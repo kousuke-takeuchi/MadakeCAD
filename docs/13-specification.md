@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4747 specification clauses** across 6 areas.
+**4757 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -881,10 +881,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A shape drawn on a sheet survives a save and reload with its kind, points and look unchanged. <sub>`a_shape_survives_a_save_and_reload`</sub>
 - A panel sheet and the panel entities on it survive a save and reload unchanged. <sub>`a_panel_sheet_survives_a_save_and_reload`</sub>
 - A project file saved before text styling existed opens with every note unstyled (left-aligned, default colour, not bold) and is brought up to the current format version. <sub>`an_old_project_file_opens_with_unstyled_notes`</sub>
-- The current file format version is 29, the version that added unnumbered block pins, spacer and caption rows and the block text size. <sub>`the_current_format_version_is_twenty_nine`</sub>
+- Unnumbered block pins, spacer and caption rows and the block text size arrived in file format version 29, so a version 28 file is brought up to the current version. <sub>`block_pin_rows_arrived_in_version_twenty_nine`</sub>
 - A version 28 file opens as version 29 with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing. <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
-- A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format: the version stays 29 because symbol definitions live in the library, not in the project. <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
+- A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format because symbol definitions live in the library, not in the project. <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - A version 27 file opens as version 28 with sheets in the zone style, the style survives save and load, and the default style is not written to the file. <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
+- A version 29 file opens as version 30 with its cross-reference style unchanged, and a sheet set to show no cross-references keeps that setting through save and load. <sub>`hidden_cross_references_round_trip`</sub>
 - A version 23 project file opens in this build and becomes the current version; its sheets get the default wire weight and still show their wire notes. <sub>`a_version_23_file_opens_as_the_current_version`</sub>
 - A version 22 project file opens in this build and becomes the current version; its blocks keep their attributes and pins unchanged. <sub>`a_version_22_file_opens_as_the_current_version`</sub>
 - A version 21 project file opens in this build and becomes the current version; its blocks keep their attributes and their 5 mm pins. <sub>`a_version_21_file_opens_as_the_current_version`</sub>
@@ -1826,6 +1827,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Shapes are drawn behind the wires, so a filled highlight box never hides the circuit on top of it. <sub>`svg_draws_shapes_behind_the_wires`</sub>
 - Rotated symbols are drawn with their shapes actually rotated (90 deg makes a resistor body vertical). <sub>`svg_renders_rotated_symbol_primitives`</sub>
 - A sheet exported as part of its project shows, next to each net label, the "/sheet.zone" address of the same-named label on the other sheet. <sub>`svg_draws_cross_reference_address_next_to_net_label`</sub>
+- A sheet set to no cross-references is exported without the "/sheet.zone" address, although the other sheet has the same label. <sub>`svg_omits_cross_reference_on_a_sheet_that_hides_them`</sub>
 - A net label with no counterpart on another sheet gets no cross-reference text. <sub>`svg_omits_cross_reference_when_there_is_no_counterpart`</sub>
 - Exporting a single sheet on its own (no project context) never draws cross-references. <sub>`svg_of_a_lone_sheet_has_no_cross_reference`</sub>
 - The sheet holding the coil shows a contact map under it: one row per contact with its terminal pair and its address. <sub>`svg_draws_the_contact_map_under_the_coil`</sub>
@@ -2507,6 +2509,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The label's own tag_dest replaces the automatic destination in both styles, even when no other sheet has the name; a blank one means automatic. <sub>`tag_dest_replaces_the_automatic_destination`</sub>
 - Untagged labels keep the zone address in both styles, and a tag_dest on an untagged label is ignored. <sub>`untagged_labels_keep_the_zone_address`</sub>
 - The zone style never lists sheet names and gives measuring code no automatic destinations; the sheet-name style gives them by label name. <sub>`automatic_destinations_for_measuring_follow_the_style`</sub>
+- A sheet set to no cross-references shows no address beside any of its labels, even when other sheets carry the same label name. <sub>`a_sheet_without_cross_references_shows_no_label_address`</sub>
+- On a sheet without cross-references a tagged label still shows the destination written in its own tag_dest, but never an automatic one. <sub>`no_cross_references_keeps_only_a_labels_own_destination`</sub>
+- Hiding cross-references on one sheet leaves the other sheets as they were: they still list that sheet's labels as destinations. <sub>`hiding_cross_references_on_one_sheet_leaves_the_others_alone`</sub>
+- A sheet without cross-references gives no address to a designator that also sits on another sheet, while the other sheet still shows its address. <sub>`a_sheet_without_cross_references_shows_no_device_address`</sub>
 - Views of one reference on two sheets print no location text for each other, because they are one part drawn in pieces, not a repeated designator. <sub>`views_show_no_location_text`</sub>
 - The project netlist lists the pins of all views under the one shared reference, and nets joined by a label across sheets stay one net. <sub>`the_project_netlist_joins_the_pins_of_all_views_under_one_reference`</sub>
 - The netlist of the whole project does not include a layout-comparison copy sheet. <sub>`the_project_netlist_skips_layout_comparison_copies`</sub>
@@ -4231,6 +4237,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - names a sheet once and falls back to the sheet number <sub>`sheetXrefs for tagged labels`</sub>
 - lets tag_dest replace the automatic destination <sub>`sheetXrefs for tagged labels`</sub>
 - keeps the zone address for an untagged label <sub>`sheetXrefs for tagged labels`</sub>
+- shows no automatic address or destination on the sheet <sub>`sheets that hide cross-references`</sub>
+- keeps a tagged label's own tag_dest <sub>`sheets that hide cross-references`</sub>
+- leaves the other sheets alone <sub>`sheets that hide cross-references`</sub>
+- gives no device address on that sheet only <sub>`sheets that hide cross-references`</sub>
 
 ### blocks
 

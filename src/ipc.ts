@@ -359,7 +359,8 @@ export type Entity =
 export type SheetKind = "schematic" | "panel";
 
 /** タグ付きネットラベルの行き先の書き方 (madake-coreの`XrefStyle`)。 */
-export type XrefStyle = "zone" | "sheet_name";
+/** "none" はこのシートに自動の相互参照を描かない (タグ付きラベル自身の tag_dest だけは出す)。 */
+export type XrefStyle = "zone" | "sheet_name" | "none";
 
 export interface Sheet {
   id: string;
@@ -499,7 +500,7 @@ export type Command =
    * (動かない・消えない)。新しい用紙の外に出たエンティティはERC警告
    * (`erc.outside_paper`) で報告するだけで、動かしたり消したりしない。
    */
-  /** シートのタグの行き先の書き方 ("zone" は旗の外へゾーン住所、"sheet_name" は旗の中へ行き先のシート名)。 */
+  /** シートのタグの行き先の書き方 ("zone" は旗の外へゾーン住所、"sheet_name" は旗の中へ行き先のシート名、"none" は自動の相互参照を描かない)。 */
   | { type: "set_sheet_xref_style"; sheet_id: string; style: XrefStyle }
   | { type: "set_sheet_paper"; sheet_id: string; size: PaperSize; orientation: Orientation }
   | { type: "add_entity"; sheet_id: string; entity: Entity }

@@ -190,6 +190,11 @@ pub fn sheet_xrefs(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, S
                 out.insert(l.id, own.to_string());
                 continue;
             }
+        }
+        if sheet.xref_style == XrefStyle::None {
+            continue;
+        }
+        if tagged {
             if sheet.xref_style == XrefStyle::SheetName {
                 if let Some(names) = dest_names_from(&sites, home, name) {
                     out.insert(l.id, names);
@@ -393,6 +398,9 @@ pub fn sheet_device_xrefs(project: &Project, sheet_id: SheetId) -> BTreeMap<Enti
     let Some(sheet) = project.sheet(sheet_id) else {
         return BTreeMap::new();
     };
+    if sheet.xref_style == XrefStyle::None {
+        return BTreeMap::new();
+    }
     let sites = device_sites(project);
     let annotated = crate::relay_xref::annotated_instances(project);
     let home = sheet.variant_of.unwrap_or(sheet_id);
@@ -1363,6 +1371,49 @@ mod tests {
         assert!(sheet_tag_dests(&p, p.sheets[0].id).is_empty());
         let (p, _) = dest_project(&["Motor"], XrefStyle::SheetName);
         assert_eq!(sheet_tag_dests(&p, p.sheets[0].id).get("PUMP").map(String::as_str), Some("Motor"));
+    }
+
+    /// A sheet set to no cross-references shows no address beside any of its labels, even when other sheets carry the same label name.
+    /// 相互参照を出さない設定のシートでは、他のシートに同名のラベルがあっても、どのラベルの脇にも住所が出ない。
+    #[test]
+    fn a_sheet_without_cross_references_shows_no_label_address() {
+        let (p, _) = dest_project(&["Motor", "Panel"], XrefStyle::None);
+        assert!(sheet_xrefs(&p, p.sheets[0].id).is_empty());
+    }
+
+    /// On a sheet without cross-references a tagged label still shows the destination written in its own tag_dest, but never an automatic one.
+    /// 相互参照を出さないシートでも、タグ付きラベルが自分の tag_dest に書いた行き先は出る。自動の行き先は出ない。
+    #[test]
+    fn no_cross_references_keeps_only_a_labels_own_destination() {
+        let (mut p, id) = dest_project(&["Motor"], XrefStyle::None);
+        tag_it(&mut p, id, &[("tag_dest", "External panel")]);
+        let sid = p.sheets[0].id;
+        assert_eq!(sheet_xrefs(&p, sid).get(&id).map(String::as_str), Some("External panel"));
+        let (mut auto, id) = dest_project(&["Motor"], XrefStyle::None);
+        tag_it(&mut auto, id, &[]);
+        let sid = auto.sheets[0].id;
+        assert!(sheet_xrefs(&auto, sid).is_empty());
+        assert!(sheet_tag_dests(&auto, sid).is_empty());
+    }
+
+    /// Hiding cross-references on one sheet leaves the other sheets as they were: they still list that sheet's labels as destinations.
+    /// あるシートで相互参照を出さなくしても、他のシートはそのまま。他のシートからは、そのシートのラベルを行き先として数える。
+    #[test]
+    fn hiding_cross_references_on_one_sheet_leaves_the_others_alone() {
+        let (p, _) = dest_project(&["Motor"], XrefStyle::None);
+        let other = p.sheets[1].id;
+        assert_eq!(sheet_xrefs(&p, other).values().cloned().collect::<Vec<_>>(), vec!["/1.A1".to_string()]);
+    }
+
+    /// A sheet without cross-references gives no address to a designator that also sits on another sheet, while the other sheet still shows its address.
+    /// 相互参照を出さないシートでは、別のシートにもある参照記号に住所が付かない。もう一方のシートには従来どおり付く。
+    #[test]
+    fn a_sheet_without_cross_references_shows_no_device_address() {
+        let mut project = two_sheet_device_project("motor", "M1");
+        project.sheets[0].xref_style = XrefStyle::None;
+        let (s1, s2) = (project.sheets[0].id, project.sheets[1].id);
+        assert!(sheet_device_xrefs(&project, s1).is_empty());
+        assert_eq!(sheet_device_xrefs(&project, s2).len(), 1);
     }
 
     /// One view of U7 on each of two sheets, each with one wired pin leading to a label `SIG`.
