@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4757仕様項目**。
+全6領域・**4762仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -481,6 +481,7 @@
 - RemoveSimCase はケースを消し、undo で同じ位置に戻す。 <sub>`remove_sim_case_and_undo_restores_the_position`</sub>
 - シートのタグの行き先の書き方を設定すると保存され、シートの情報が配信され、元に戻すと前の書き方に戻る。 <sub>`set_sheet_xref_style_stores_the_style_and_undoes`</sub>
 - 存在しないシートにタグの行き先の書き方を設定すると断られる。 <sub>`set_sheet_xref_style_refuses_an_unknown_sheet`</sub>
+- SetSheetFrameTemplateは1枚のシートに自分の図枠テンプレートを持たせる。プロジェクトの図枠と他のシートは変わらず、undoでシートはプロジェクトの図枠へ戻る。 <sub>`set_sheet_frame_template_is_undoable`</sub>
 - コマンドはJSONの snake_case の書き方名を受け取り、知らない名前は断る。 <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
 
 ### conn
@@ -822,6 +823,7 @@
 - ユーザーが`~/MadakeCAD/templates/frames`へ置いた図枠は同梱の後に並び、同梱と同じidを使えば差し替えられる。 <sub>`user_frame_templates_are_listed_after_the_bundled_ones`</sub>
 - JSONとして壊れた図枠ファイルや、読めても定義が不正な図枠ファイルは、パスと理由を添えて報告され、他の図枠はそのまま使える。 <sub>`a_broken_frame_template_file_is_reported_with_its_path`</sub>
 - 図枠を指定していないときも、誰も知らないidのときも、同梱のjis-a3へフォールバックするので図面は必ず出せる。 <sub>`an_unknown_frame_template_id_falls_back_to_jis_a3`</sub>
+- 自分の図枠テンプレートを持つシートはそれで描かれ、持たないシートはプロジェクトの図枠に従う。シートの図枠が誰も知らない名前なら既定の図枠になる。 <sub>`a_sheet_frame_template_overrides_the_projects`</sub>
 - 図枠テンプレートは用紙に依存しない定義で、シートの用紙にそのまま描かれる(図枠を替えても用紙サイズは変わらない)。 <sub>`a_frame_template_does_not_change_the_paper_size`</sub>
 - ゾーンの目盛文字はテンプレートが決める: 数字は1,2,3…、英字はA,B,C…でZの次はAへ戻る。 <sub>`zone_labels_follow_the_configured_style`</sub>
 - 図枠エディタはユーザー図枠をユーザーの置き場へ{id}.jsonとして保存し、一覧にはその編集内容がユーザー図枠として並ぶ。 <sub>`the_frame_editor_saves_a_user_frame_that_lists_back`</sub>
@@ -885,7 +887,8 @@
 - 形式28のファイルは形式29として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。 <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
 - 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (シンボルの定義はプロジェクトではなくライブラリにあるため)。 <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - 版 27 のファイルは版 28 として開き、シートはゾーン住所の書き方になる。書き方は保存して開き直しても残り、既定の書き方はファイルに書かれない。 <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
-- 版 29 のファイルは版 30 として開き、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。 <sub>`hidden_cross_references_round_trip`</sub>
+- 版 29 のファイルはこのビルドで開け、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。 <sub>`hidden_cross_references_round_trip`</sub>
+- 版 30 のファイルは版 31 として開き、どのシートもプロジェクトの図枠に従う。シート自身の図枠テンプレートは保存して開き直しても残り、持たないシートは何も書かない。 <sub>`a_sheet_frame_template_round_trips`</sub>
 - 形式23のプロジェクトファイルはこのビルドで開け、現行の形式になる。シートの配線は既定の太さで、配線注記も出たままになる。 <sub>`a_version_23_file_opens_as_the_current_version`</sub>
 - 形式22のプロジェクトファイルはこのビルドで開け、現行の形式になる。ブロックの属性とピンはそのまま残る。 <sub>`a_version_22_file_opens_as_the_current_version`</sub>
 - 形式21のプロジェクトファイルはこのビルドで開け、現行の形式になる。ブロックの属性と5mm間隔のピンはそのまま残る。 <sub>`a_version_21_file_opens_as_the_current_version`</sub>
@@ -1792,6 +1795,7 @@
 - 改訂の無い空のA4シートも従来どおりの図枠を出す(改訂欄は描かれず、表題欄のセルは空欄のまま残る)。 <sub>`an_empty_sheet_reproduces_the_previous_frame_exactly`</sub>
 - A4縦テンプレートでは190×277の図枠が描かれ、110mm幅の表題欄が右下に、ゾーン目盛は同じ4×6で出る。 <sub>`the_a4_portrait_template_draws_a_narrower_frame_and_title_block`</sub>
 - 図面は図枠テンプレートに従う: プロジェクトをA4縦へ切り替えると全シートの図枠が変わり、undoで元へ戻る。 <sub>`switching_the_project_frame_template_changes_the_output`</sub>
+- 自分の図枠テンプレートを持つシートはその図枠で書き出され、同じプロジェクトの他のシートはプロジェクトの図枠のまま。 <sub>`a_sheet_frame_template_changes_only_that_sheet`</sub>
 - 誰も知らない図枠テンプレートを指しているプロジェクトも、既定のJIS A3図枠で問題なく出力できる。 <sub>`an_unknown_frame_template_still_prints_with_the_default_frame`</sub>
 - 表題欄のセルにはバインドの解決結果が出る: 「何枚中の何枚目」・プロジェクト名・最新改訂がそのまま欄に入る。 <sub>`title_block_cells_print_resolved_binds`</sub>
 - 画像を読み込めたロゴは、ロゴ枠の中にその画像として描かれ、置き場所を示す矩形は描かれない。 <sub>`a_loaded_logo_is_drawn_as_an_image`</sub>
@@ -4678,6 +4682,7 @@
 - 図枠テンプレートを差し替えるパッチはミラーへ反映され、undoでも即座に元へ戻る <sub>`document store`</sub>
 - text_font_changed のパッチで、プロジェクトの書体の設定が切り替わり、undoで元へ戻る <sub>`document store`</sub>
 - 起動時に図枠テンプレートの一覧を読み込み、以降の描画はその定義で行う <sub>`document store: 図枠テンプレートの解決`</sub>
+- シートが自分の図枠テンプレートを持てば、そのシートを開いている間はその図枠で描く。持たないシートはプロジェクトの図枠に従う <sub>`document store: 図枠テンプレートの解決`</sub>
 - 図枠テンプレートの一覧が読めなくても図面は開ける(同梱のjis-a3で描く) <sub>`document store: 図枠テンプレートの解決`</sub>
 - プロジェクトが選んでいる図枠テンプレートの定義が、図面の描画に使われる <sub>`document store: 図枠テンプレートの解決`</sub>
 - 図枠テンプレートが未指定なら同梱のjis-a3で描く(従来どおりの見た目) <sub>`document store: 図枠テンプレートの解決`</sub>

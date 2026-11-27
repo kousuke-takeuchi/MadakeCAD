@@ -265,7 +265,7 @@ impl SharedDoc {
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
                 let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
-                let template = madake_core::frame_template::for_project(project);
+                let template = madake_core::frame_template::for_sheet(project, &sheet);
                 // 表題欄はテンプレートの隅に置かれ、改訂欄の行を上に積む
                 let (frame, title_block) = madake_core::arrange::frame_areas(&template, &sheet);
                 // 使用中の名前: 全シートのネットラベルと、置かれたシンボルのネット名

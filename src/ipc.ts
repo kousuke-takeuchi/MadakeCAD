@@ -390,6 +390,8 @@ export interface Sheet {
   hide_wire_numbers?: boolean;
   /** タグ付きネットラベルの行き先の書き方。未設定は "zone" (ゾーン住所を旗の外へ)。 */
   xref_style?: XrefStyle;
+  /** このシートだけの図枠テンプレート。未指定ならプロジェクトの図枠に従う。 */
+  frame_template?: string | null;
   /**
    * 整えバリアントの複製なら、その元シートのid (madake-coreの`Sheet::variant_of`)。
    *
@@ -502,6 +504,8 @@ export type Command =
    */
   /** シートのタグの行き先の書き方 ("zone" は旗の外へゾーン住所、"sheet_name" は旗の中へ行き先のシート名、"none" は自動の相互参照を描かない)。 */
   | { type: "set_sheet_xref_style"; sheet_id: string; style: XrefStyle }
+  /** 1枚のシートだけの図枠テンプレート (null でプロジェクトの図枠へ戻す)。 */
+  | { type: "set_sheet_frame_template"; sheet_id: string; frame_template: string | null }
   | { type: "set_sheet_paper"; sheet_id: string; size: PaperSize; orientation: Orientation }
   | { type: "add_entity"; sheet_id: string; entity: Entity }
   | { type: "update_entity"; sheet_id: string; entity: Entity }
