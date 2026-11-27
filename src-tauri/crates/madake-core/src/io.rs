@@ -824,8 +824,8 @@ mod tests {
         assert_eq!(back.sheets[0].xref_style, XrefStyle::SheetName);
     }
 
-    /// A version 29 file opens as version 30 with its cross-reference style unchanged, and a sheet set to show no cross-references keeps that setting through save and load.
-    /// 版 29 のファイルは版 30 として開き、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。
+    /// A version 29 file opens in this build with its cross-reference style unchanged, and a sheet set to show no cross-references keeps that setting through save and load.
+    /// 版 29 のファイルはこのビルドで開け、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。
     #[test]
     fn hidden_cross_references_round_trip() {
         let mut old = Project::new("t");
@@ -833,7 +833,7 @@ mod tests {
         old.sheets[0].xref_style = XrefStyle::SheetName;
         migrate(&mut old);
         assert_eq!(old.format_version, FORMAT_VERSION);
-        assert_eq!(FORMAT_VERSION, 30);
+        assert!(FORMAT_VERSION >= 30);
         assert_eq!(old.sheets[0].xref_style, XrefStyle::SheetName);
         let mut p = Project::new("t");
         p.sheets[0].xref_style = XrefStyle::None;
@@ -841,6 +841,26 @@ mod tests {
         assert!(text.contains("\"xref_style\":\"none\""), "{text}");
         let back: Project = serde_json::from_str(&text).unwrap();
         assert_eq!(back.sheets[0].xref_style, XrefStyle::None);
+    }
+
+    /// A version 30 file opens as version 31 with every sheet following the project frame, and a sheet's own frame template survives save and load; a sheet without one writes nothing.
+    /// 版 30 のファイルは版 31 として開き、どのシートもプロジェクトの図枠に従う。シート自身の図枠テンプレートは保存して開き直しても残り、持たないシートは何も書かない。
+    #[test]
+    fn a_sheet_frame_template_round_trips() {
+        let mut old = Project::new("t");
+        old.format_version = 30;
+        let mut value = serde_json::to_value(&old).unwrap();
+        assert!(value["sheets"][0].get("frame_template").is_none());
+        let mut old: Project = serde_json::from_value(value.take()).unwrap();
+        migrate(&mut old);
+        assert_eq!(old.format_version, FORMAT_VERSION);
+        assert_eq!(FORMAT_VERSION, 31);
+        assert_eq!(old.sheets[0].frame_template, None);
+        let mut p = Project::new("t");
+        p.sheets[0].frame_template = Some("jis-a4-portrait".into());
+        let text = serde_json::to_string(&p).unwrap();
+        let back: Project = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.sheets[0].frame_template.as_deref(), Some("jis-a4-portrait"));
     }
 
     /// A version 23 project file opens in this build and becomes the current version; its sheets get the default wire weight and still show their wire notes.

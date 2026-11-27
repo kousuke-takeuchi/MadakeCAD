@@ -84,6 +84,13 @@ pub enum Command {
         sheet_id: SheetId,
         style: crate::model::XrefStyle,
     },
+    /// 1枚のシートだけの図枠テンプレート ([`crate::model::Sheet::frame_template`])。`null` でプロジェクトの
+    /// 図枠に従う状態へ戻す。逆コマンドは前の指定。
+    SetSheetFrameTemplate {
+        sheet_id: SheetId,
+        #[serde(default)]
+        frame_template: Option<String>,
+    },
     /// シートの用紙サイズ・向きの変更 (G15)。既存エンティティの座標はそのまま
     /// (動かない・消えない)。ゾーン分割 (`zone_cols`/`zone_rows`) も**変えない**
     /// (シートが正。図枠テンプレートの差し替えと同じで、クロスリファレンスの
@@ -931,6 +938,18 @@ impl Engine {
                         vivid_colors: old_vivid,
                         hide_numbers: old_numbers,
                     }],
+                ))
+            }
+            Command::SetSheetFrameTemplate { sheet_id, frame_template } => {
+                let sheet = self
+                    .project
+                    .sheet_mut(*sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let old = std::mem::replace(&mut sheet.frame_template, frame_template.clone());
+                let meta = sheet_meta(sheet);
+                Ok((
+                    vec![PatchOp::SheetMetaUpdated { sheet: meta }],
+                    vec![Command::SetSheetFrameTemplate { sheet_id: *sheet_id, frame_template: old }],
                 ))
             }
             Command::SetSheetXrefStyle { sheet_id, style } => {
@@ -7119,6 +7138,26 @@ mod tests {
             .execute(Command::SetSheetXrefStyle { sheet_id: Uuid::new_v4(), style: crate::model::XrefStyle::SheetName })
             .unwrap_err();
         assert!(matches!(err, CoreError::SheetNotFound(_)), "{err:?}");
+    }
+
+    /// SetSheetFrameTemplate gives one sheet its own frame template, leaves the project frame and the other sheets alone, and undo returns the sheet to the project's frame.
+    /// SetSheetFrameTemplateは1枚のシートに自分の図枠テンプレートを持たせる。プロジェクトの図枠と他のシートは変わらず、undoでシートはプロジェクトの図枠へ戻る。
+    #[test]
+    fn set_sheet_frame_template_is_undoable() {
+        let (mut engine, sheet_id) = test_engine();
+        let patch = engine
+            .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some("jis-a4-portrait".into()) })
+            .unwrap();
+        assert!(matches!(patch.ops.as_slice(), [PatchOp::SheetMetaUpdated { sheet }] if sheet.frame_template.as_deref() == Some("jis-a4-portrait")));
+        assert_eq!(engine.project().frame_template, None);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template, None);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template.as_deref(), Some("jis-a4-portrait"));
+        let json: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_frame_template", "sheet_id": sheet_id, "frame_template": null})).unwrap();
+        assert!(matches!(json, Command::SetSheetFrameTemplate { frame_template: None, .. }));
+        let err = engine.execute(Command::SetSheetFrameTemplate { sheet_id: Uuid::new_v4(), frame_template: None });
+        assert!(err.is_err(), "知らないシートは断る");
     }
 
     /// The command takes the snake_case style names from JSON and refuses an unknown one.

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4757 specification clauses** across 6 areas.
+**4762 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -481,6 +481,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - RemoveSimCase deletes a case, and undo puts it back at the same position. <sub>`remove_sim_case_and_undo_restores_the_position`</sub>
 - Setting a sheet's tag destination style stores it, reports the sheet meta, and undo restores the previous style. <sub>`set_sheet_xref_style_stores_the_style_and_undoes`</sub>
 - Setting the style on a sheet that does not exist is refused. <sub>`set_sheet_xref_style_refuses_an_unknown_sheet`</sub>
+- SetSheetFrameTemplate gives one sheet its own frame template, leaves the project frame and the other sheets alone, and undo returns the sheet to the project's frame. <sub>`set_sheet_frame_template_is_undoable`</sub>
 - The command takes the snake_case style names from JSON and refuses an unknown one. <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
 
 ### conn
@@ -822,6 +823,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Frame templates the user drops into ~/MadakeCAD/templates/frames are listed after the bundled ones, and one with a bundled id replaces it. <sub>`user_frame_templates_are_listed_after_the_bundled_ones`</sub>
 - A frame template file that is broken JSON, or valid JSON with an invalid definition, is reported with its path and reason while the other templates stay usable. <sub>`a_broken_frame_template_file_is_reported_with_its_path`</sub>
 - Resolving no id at all, or an id nobody knows, both fall back to the bundled jis-a3 frame so the drawing still prints. <sub>`an_unknown_frame_template_id_falls_back_to_jis_a3`</sub>
+- A sheet that names its own frame template is drawn with it, while a sheet without one follows the project's frame, and an unknown sheet frame falls back to the default. <sub>`a_sheet_frame_template_overrides_the_projects`</sub>
 - A frame template is a paper-independent definition: it is drawn on whatever paper the sheet uses, so switching frames never resizes the sheet. <sub>`a_frame_template_does_not_change_the_paper_size`</sub>
 - Zone labels come from the template: numeric columns count 1,2,3 and alphabetic rows run A,B,C wrapping back to A after Z. <sub>`zone_labels_follow_the_configured_style`</sub>
 - The frame editor saves a user frame as {id}.json in the user folder, and the list then shows it as a user frame with the edits. <sub>`the_frame_editor_saves_a_user_frame_that_lists_back`</sub>
@@ -885,7 +887,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A version 28 file opens as version 29 with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing. <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
 - A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format because symbol definitions live in the library, not in the project. <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - A version 27 file opens as version 28 with sheets in the zone style, the style survives save and load, and the default style is not written to the file. <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
-- A version 29 file opens as version 30 with its cross-reference style unchanged, and a sheet set to show no cross-references keeps that setting through save and load. <sub>`hidden_cross_references_round_trip`</sub>
+- A version 29 file opens in this build with its cross-reference style unchanged, and a sheet set to show no cross-references keeps that setting through save and load. <sub>`hidden_cross_references_round_trip`</sub>
+- A version 30 file opens as version 31 with every sheet following the project frame, and a sheet's own frame template survives save and load; a sheet without one writes nothing. <sub>`a_sheet_frame_template_round_trips`</sub>
 - A version 23 project file opens in this build and becomes the current version; its sheets get the default wire weight and still show their wire notes. <sub>`a_version_23_file_opens_as_the_current_version`</sub>
 - A version 22 project file opens in this build and becomes the current version; its blocks keep their attributes and pins unchanged. <sub>`a_version_22_file_opens_as_the_current_version`</sub>
 - A version 21 project file opens in this build and becomes the current version; its blocks keep their attributes and their 5 mm pins. <sub>`a_version_21_file_opens_as_the_current_version`</sub>
@@ -1792,6 +1795,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An empty A4 sheet with no revisions also prints exactly the frame it always did: no revision table, and the title-block cells left blank rather than dropped. <sub>`an_empty_sheet_reproduces_the_previous_frame_exactly`</sub>
 - The A4 portrait template prints a 190x277 frame with its 110 mm title block in the bottom-right corner, and the same 4x6 zone ticks. <sub>`the_a4_portrait_template_draws_a_narrower_frame_and_title_block`</sub>
 - The frame template is what the drawing follows: switching the project to A4 portrait changes every sheet's frame, and it goes back on undo. <sub>`switching_the_project_frame_template_changes_the_output`</sub>
+- A sheet with its own frame template is exported with that frame, while the other sheets of the project keep the project's frame. <sub>`a_sheet_frame_template_changes_only_that_sheet`</sub>
 - A project pointing at a frame template nobody knows still prints, using the default JIS A3 frame. <sub>`an_unknown_frame_template_still_prints_with_the_default_frame`</sub>
 - Title-block cells print the resolved binds: the sheet number out of the total, the project name and the latest revision all land in the block. <sub>`title_block_cells_print_resolved_binds`</sub>
 - A logo with a loaded image is drawn as that image inside the logo box, without the placeholder rectangle. <sub>`a_loaded_logo_is_drawn_as_an_image`</sub>
@@ -4678,6 +4682,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - frame_template_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
 - text_font_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
 - loads the frame template catalogue on bootstrap <sub>`document store: 図枠テンプレートの解決`</sub>
+- uses the active sheet's own frame template before the project's <sub>`document store: 図枠テンプレートの解決`</sub>
 - still opens the drawing when the frame template catalogue cannot be read <sub>`document store: 図枠テンプレートの解決`</sub>
 - resolves the frame template the project has chosen <sub>`document store: 図枠テンプレートの解決`</sub>
 - falls back to the bundled JIS A3 frame when the project names none <sub>`document store: 図枠テンプレートの解決`</sub>

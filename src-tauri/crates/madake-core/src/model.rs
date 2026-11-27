@@ -84,7 +84,9 @@ pub type SheetId = Uuid;
 ///   使っていないファイルは版番号以外これまでと同じ
 /// - v30: 相互参照を描かないシートの書き方 ([`XrefStyle::None`]、JSON は `"xref_style": "none"`)。形式29のビルドは
 ///   知らない値を読めないので版番号で断る。使っていないファイルは版番号以外これまでと同じ
-pub const FORMAT_VERSION: u32 = 30;
+/// - v31: シートだけの図枠テンプレート ([`Sheet::frame_template`])。形式30のビルドはこの項目を黙って捨てて
+///   プロジェクトの図枠で描いてしまうので、版番号で断る。使っていないファイルは版番号以外これまでと同じ
+pub const FORMAT_VERSION: u32 = 31;
 
 fn is_false(b: &bool) -> bool {
     !*b
@@ -407,6 +409,10 @@ pub struct Sheet {
     /// タグ付きネットラベルの行き先の書き方。既定はゾーン住所を旗の外へ小さく書く (従来どおり)。
     #[serde(default, skip_serializing_if = "XrefStyle::is_default")]
     pub xref_style: XrefStyle,
+    /// このシートだけの図枠テンプレート ([`crate::frame_template::for_sheet`])。未指定ならプロジェクトの図枠
+    /// ([`Project::frame_template`]) に従う。同じ図の写しを並べ、写しだけ表題欄やロゴを変えるときに使う。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_template: Option<String>,
     /// 整えバリアントの複製なら、その元シートのid ([`crate::variants`])。
     ///
     /// 比較のために一時的に増えるシートで、比較が終われば消える。**図面全体を見渡す
@@ -451,6 +457,7 @@ impl Sheet {
             vivid_wire_colors: false,
             hide_wire_numbers: false,
             xref_style: XrefStyle::Zone,
+            frame_template: None,
             variant_of: None,
             entities: BTreeMap::new(),
         }

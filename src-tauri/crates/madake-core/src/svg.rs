@@ -1873,7 +1873,7 @@ pub fn project_sheet_to_svg(
         device_blocks: crate::relay_xref::sheet_device_blocks(project, sheet_id),
         device_descriptions: crate::panel::device_descriptions(project),
     };
-    let frame = crate::frame_template::for_project(project);
+    let frame = crate::frame_template::for_sheet(project, sheet);
     let mate_links: Vec<crate::mate::MateLink> = crate::mate::mate_links(project)
         .into_iter()
         .filter(|l| l.sheet_id == sheet_id)
@@ -2771,6 +2771,22 @@ mod tests {
         engine.undo().unwrap().unwrap();
         let undone = project_sheet_to_svg(engine.project(), sheet_id, &builtin_symbols()).unwrap();
         assert_eq!(undone, before, "undoで元の図枠へ戻る");
+    }
+
+    /// A sheet with its own frame template is exported with that frame, while the other sheets of the project keep the project's frame.
+    /// 自分の図枠テンプレートを持つシートはその図枠で書き出され、同じプロジェクトの他のシートはプロジェクトの図枠のまま。
+    #[test]
+    fn a_sheet_frame_template_changes_only_that_sheet() {
+        let mut project = Project::new("t");
+        project.sheets[0] = golden_sheet();
+        let mut second = golden_sheet();
+        second.id = uuid::Uuid::new_v4();
+        second.frame_template = Some("jis-a4-portrait".into());
+        project.sheets.push(second);
+        let first = project_sheet_to_svg(&project, project.sheets[0].id, &builtin_symbols()).unwrap();
+        let own = project_sheet_to_svg(&project, project.sheets[1].id, &builtin_symbols()).unwrap();
+        assert!(first.contains("<rect x=\"290\" y=\"255\" width=\"120\""), "{first}");
+        assert!(own.contains("<rect x=\"300\" y=\"255\" width=\"110\""), "A4縦の表題欄: {own}");
     }
 
     /// A project pointing at a frame template nobody knows still prints, using the default JIS A3 frame.

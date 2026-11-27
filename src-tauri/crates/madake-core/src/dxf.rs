@@ -968,7 +968,7 @@ pub fn project_sheet_to_dxf(
     symbols: &[SymbolDef],
 ) -> Option<(String, ExportReport)> {
     let sheet = project.sheet(sheet_id)?;
-    let frame = crate::frame_template::for_project(project);
+    let frame = crate::frame_template::for_sheet(project, sheet);
     Some(sheet_to_dxf_with_frame(
         sheet,
         symbols,

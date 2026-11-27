@@ -862,6 +862,12 @@ pub fn for_project(project: &Project) -> FrameTemplate {
     resolve(project.frame_template.as_deref())
 }
 
+/// シートを描く図枠テンプレート。シート自身の指定 ([`Sheet::frame_template`]) があればそれ、
+/// 無ければプロジェクトの図枠 ([`for_project`])。知らない名前は既定の図枠へ落とす。
+pub fn for_sheet(project: &Project, sheet: &Sheet) -> FrameTemplate {
+    resolve(sheet.frame_template.as_deref().or(project.frame_template.as_deref()))
+}
+
 /// ロゴ画像のMIME型 (拡張子で決める。大文字小文字は区別しない)。知らない拡張子はNone。
 pub fn logo_mime(path: &str) -> Option<&'static str> {
     let ext = std::path::Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
@@ -1453,6 +1459,20 @@ mod tests {
         assert_eq!(for_project(&project).id, DEFAULT_FRAME_TEMPLATE_ID);
         project.frame_template = Some("jis-a4-portrait".into());
         assert_eq!(for_project(&project).id, "jis-a4-portrait");
+    }
+
+    /// A sheet that names its own frame template is drawn with it, while a sheet without one follows the project's frame, and an unknown sheet frame falls back to the default.
+    /// 自分の図枠テンプレートを持つシートはそれで描かれ、持たないシートはプロジェクトの図枠に従う。シートの図枠が誰も知らない名前なら既定の図枠になる。
+    #[test]
+    fn a_sheet_frame_template_overrides_the_projects() {
+        let mut project = Project::new("t");
+        project.frame_template = Some("jis-a4-portrait".into());
+        let mut own = project.sheets[0].clone();
+        assert_eq!(for_sheet(&project, &own).id, "jis-a4-portrait");
+        own.frame_template = Some(DEFAULT_FRAME_TEMPLATE_ID.into());
+        assert_eq!(for_sheet(&project, &own).id, DEFAULT_FRAME_TEMPLATE_ID);
+        own.frame_template = Some("no-such-frame".into());
+        assert_eq!(for_sheet(&project, &own).id, DEFAULT_FRAME_TEMPLATE_ID);
     }
 
     /// A frame template is a paper-independent definition: it is drawn on whatever paper the sheet uses, so switching frames never resizes the sheet.
