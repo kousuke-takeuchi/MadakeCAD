@@ -152,6 +152,10 @@ export function sheetXrefs(project: Project | null, sheetId: string): Map<string
         out.set(entity.id, own);
         continue;
       }
+    }
+    // 相互参照を出さないシート: 自分の tag_dest 以外は何も付けない (madake-core xref::sheet_xrefs と同じ)
+    if (sheet.xref_style === "none") continue;
+    if (tag === "left" || tag === "right") {
       if (sheet.xref_style === "sheet_name") {
         const names = destNamesFrom(sites, sheetId, name);
         if (names) out.set(entity.id, names);
@@ -280,6 +284,7 @@ export function sheetDeviceXrefs(project: Project | null, sheetId: string): Map<
   const out = new Map<string, string>();
   const sheet = project?.sheets.find((s) => s.id === sheetId);
   if (!project || !sheet) return out;
+  if (sheet.xref_style === "none") return out;
   const sites = deviceSites(project);
   const annotated = annotatedInstances(project);
   // 案の複製は元シートの写しなので、元シートの所在を「相手先」として数えない

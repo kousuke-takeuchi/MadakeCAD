@@ -79,7 +79,7 @@ pub enum Command {
         hide_numbers: bool,
     },
     /// シートのタグの行き先の書き方 ([`crate::model::XrefStyle`])。`zone` はゾーン住所を旗の外へ、
-    /// `sheet_name` は行き先のシート名を旗の中へ書く。
+    /// `sheet_name` は行き先のシート名を旗の中へ書く。`none` はこのシートに自動の相互参照を描かない。
     SetSheetXrefStyle {
         sheet_id: SheetId,
         style: crate::model::XrefStyle,
@@ -7128,6 +7128,8 @@ mod tests {
         let id = Uuid::new_v4();
         let ok: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "sheet_name"})).unwrap();
         assert!(matches!(ok, Command::SetSheetXrefStyle { style: crate::model::XrefStyle::SheetName, .. }));
+        let none: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "none"})).unwrap();
+        assert!(matches!(none, Command::SetSheetXrefStyle { style: crate::model::XrefStyle::None, .. }));
         let bad = serde_json::from_value::<Command>(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "arrow"}));
         assert!(bad.is_err());
     }

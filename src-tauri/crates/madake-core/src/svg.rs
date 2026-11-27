@@ -3629,6 +3629,17 @@ mod tests {
         assert!((y - 19.0).abs() < 1e-9, "ラベル本文と同じベースライン: {y}");
     }
 
+    /// A sheet set to no cross-references is exported without the "/sheet.zone" address, although the other sheet has the same label.
+    /// 相互参照を出さない設定のシートは、他のシートに同名のラベルがあっても「/シート.ゾーン」の住所なしで書き出される。
+    #[test]
+    fn svg_omits_cross_reference_on_a_sheet_that_hides_them() {
+        let mut project = two_sheet_project();
+        project.sheets[0].xref_style = crate::model::XrefStyle::None;
+        let svg = project_sheet_to_svg(&project, project.sheets[0].id, &builtin_symbols()).unwrap();
+        assert!(svg.contains(">24V_1<"), "ラベル本文は残る");
+        assert!(!svg.contains(">/2.B3<"), "住所は出ない: {svg}");
+    }
+
     /// A net label with no counterpart on another sheet gets no cross-reference text.
     /// 他のシートに相手がいないネットラベルには、クロスリファレンスの文字が出ない。
     #[test]

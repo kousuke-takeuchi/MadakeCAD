@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4747仕様項目**。
+全6領域・**4757仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -881,10 +881,11 @@
 - シートに描いた図形は、種類・頂点・見た目を保ったまま保存して読み直せる。 <sub>`a_shape_survives_a_save_and_reload`</sub>
 - 盤レイアウトシートと、その上の盤エンティティは保存して読み直しても変わらない。 <sub>`a_panel_sheet_survives_a_save_and_reload`</sub>
 - テキスト装飾が無かった頃のプロジェクトファイルは、全ての注記が装飾なし (左揃え・既定色・太字でない) で開き、現行のファイル形式へ更新される。 <sub>`an_old_project_file_opens_with_unstyled_notes`</sub>
-- 現行のファイル形式バージョンは29 (ブロックの番号なしのピン・すき間と見出しの行・文字の大きさを追加した版) である。 <sub>`the_current_format_version_is_twenty_nine`</sub>
+- ブロックの番号なしのピン・すき間と見出しの行・文字の大きさはファイル形式29で加わったので、形式28のファイルは現行の形式へ上がる。 <sub>`block_pin_rows_arrived_in_version_twenty_nine`</sub>
 - 形式28のファイルは形式29として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。 <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
-- 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (形式は29のまま。シンボルの定義はプロジェクトではなくライブラリにあるため)。 <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
+- 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (シンボルの定義はプロジェクトではなくライブラリにあるため)。 <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - 版 27 のファイルは版 28 として開き、シートはゾーン住所の書き方になる。書き方は保存して開き直しても残り、既定の書き方はファイルに書かれない。 <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
+- 版 29 のファイルは版 30 として開き、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。 <sub>`hidden_cross_references_round_trip`</sub>
 - 形式23のプロジェクトファイルはこのビルドで開け、現行の形式になる。シートの配線は既定の太さで、配線注記も出たままになる。 <sub>`a_version_23_file_opens_as_the_current_version`</sub>
 - 形式22のプロジェクトファイルはこのビルドで開け、現行の形式になる。ブロックの属性とピンはそのまま残る。 <sub>`a_version_22_file_opens_as_the_current_version`</sub>
 - 形式21のプロジェクトファイルはこのビルドで開け、現行の形式になる。ブロックの属性と5mm間隔のピンはそのまま残る。 <sub>`a_version_21_file_opens_as_the_current_version`</sub>
@@ -1826,6 +1827,7 @@
 - 図形は配線より背面に描かれるので、塗りつぶした強調枠がその上の回路を隠すことはない。 <sub>`svg_draws_shapes_behind_the_wires`</sub>
 - 回転したシンボルは形状ごと回転して描かれる(90度で抵抗の本体が縦長になる)。 <sub>`svg_renders_rotated_symbol_primitives`</sub>
 - プロジェクトの一部として書き出したシートには、各ネットラベルの脇に他シートの同名ラベルの住所「/シート.ゾーン」が出る。 <sub>`svg_draws_cross_reference_address_next_to_net_label`</sub>
+- 相互参照を出さない設定のシートは、他のシートに同名のラベルがあっても「/シート.ゾーン」の住所なしで書き出される。 <sub>`svg_omits_cross_reference_on_a_sheet_that_hides_them`</sub>
 - 他のシートに相手がいないネットラベルには、クロスリファレンスの文字が出ない。 <sub>`svg_omits_cross_reference_when_there_is_no_counterpart`</sub>
 - プロジェクトの文脈なしにシート単体を書き出したときは、クロスリファレンスを描かない。 <sub>`svg_of_a_lone_sheet_has_no_cross_reference`</sub>
 - コイルのあるシートには、コイルの下に接点マップ(端子対と所在の行)が描かれる。 <sub>`svg_draws_the_contact_map_under_the_coil`</sub>
@@ -2507,6 +2509,10 @@
 - ラベル自身の tag_dest は、どちらの書き方でも自動の行き先に代わって使われ (他のシートに同名が無くても)、空白なら自動になる。 <sub>`tag_dest_replaces_the_automatic_destination`</sub>
 - タグの無いラベルは、どちらの書き方でもゾーン住所のままで、タグの無いラベルの tag_dest は無視される。 <sub>`untagged_labels_keep_the_zone_address`</sub>
 - ゾーン住所の書き方は寸法計算へ自動の行き先を渡さず、シート名の書き方はラベル名ごとに渡す。 <sub>`automatic_destinations_for_measuring_follow_the_style`</sub>
+- 相互参照を出さない設定のシートでは、他のシートに同名のラベルがあっても、どのラベルの脇にも住所が出ない。 <sub>`a_sheet_without_cross_references_shows_no_label_address`</sub>
+- 相互参照を出さないシートでも、タグ付きラベルが自分の tag_dest に書いた行き先は出る。自動の行き先は出ない。 <sub>`no_cross_references_keeps_only_a_labels_own_destination`</sub>
+- あるシートで相互参照を出さなくしても、他のシートはそのまま。他のシートからは、そのシートのラベルを行き先として数える。 <sub>`hiding_cross_references_on_one_sheet_leaves_the_others_alone`</sub>
+- 相互参照を出さないシートでは、別のシートにもある参照記号に住所が付かない。もう一方のシートには従来どおり付く。 <sub>`a_sheet_without_cross_references_shows_no_device_address`</sub>
 - 同じ参照記号の部分表示は、1つの部品を分けて描いたものであって参照記号の繰り返しではないので、お互いの場所の表記 (/2.B3 など) を出さない。 <sub>`views_show_no_location_text`</sub>
 - プロジェクトのネットリストは、すべての部分表示のピンを共通の1つの参照記号の下に並べ、ラベルでシートをまたいでつながるネットは1つのままになる。 <sub>`the_project_netlist_joins_the_pins_of_all_views_under_one_reference`</sub>
 - プロジェクト全体のネットリストには、配置比較用の複製シートは含まれない。 <sub>`the_project_netlist_skips_layout_comparison_copies`</sub>
@@ -4231,6 +4237,10 @@
 - 同名ラベルを2つ持つシートは1回だけ並び、シート名が空ならシート番号が使われる <sub>`sheetXrefs for tagged labels`</sub>
 - tag_dest は、どちらの書き方でも自動の行き先に代わって使われ、空白なら自動になる <sub>`sheetXrefs for tagged labels`</sub>
 - タグの無いラベルは、どちらの書き方でもゾーン住所のままで、tag_dest は無視される <sub>`sheetXrefs for tagged labels`</sub>
+- 相互参照を出さない設定のシートでは、他のシートに同名のラベルがあっても、タグの無いラベルにもタグ付きラベルにも自動の住所・行き先が出ない <sub>`sheets that hide cross-references`</sub>
+- 相互参照を出さないシートでも、タグ付きラベルが自分の tag_dest に書いた行き先は出る <sub>`sheets that hide cross-references`</sub>
+- あるシートで相互参照を出さなくしても、他のシートはそのシートのラベルを行き先として数える <sub>`sheets that hide cross-references`</sub>
+- 相互参照を出さないシートでは、別のシートにもある参照記号に住所が付かない。もう一方のシートには従来どおり付く <sub>`sheets that hide cross-references`</sub>
 
 ### blocks
 
