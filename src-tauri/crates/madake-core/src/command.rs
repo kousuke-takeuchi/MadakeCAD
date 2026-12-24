@@ -297,6 +297,13 @@ pub enum Command {
     RemoveMechLink {
         entity_id: EntityId,
     },
+    /// 外した対応付けを一覧の元の位置へ戻す (対応付けを外す操作の逆コマンド)。`index`は戻す位置で、
+    /// 末尾を超える値は末尾。同じ要素の対応付けがすでにあれば断る (更新は`SetMechLink`)。
+    /// 逆コマンドは`RemoveMechLink`。
+    RestoreMechLink {
+        link: MechLink,
+        index: usize,
+    },
     /// 配線の長さをまとめて書き換える (FreeCADの経路計測の書き戻し。出所も一緒に記録)。
     /// 逆コマンドは書き換え前の長さと出所。
     SetWireLengths {
@@ -1352,24 +1359,18 @@ impl Engine {
                 title,
             } => self.apply_project_meta(name, no, company, drawing_no, title),
             Command::SetMechLink { link } => {
-                let previous = self
-                    .project
-                    .mech_links
-                    .iter()
-                    .position(|l| l.entity_id == link.entity_id)
-                    .map(|i| self.project.mech_links.remove(i));
-                self.project.mech_links.push(link.clone());
-                let inverse = match previous {
-                    Some(old) => Command::SetMechLink { link: old },
-                    None => Command::RemoveMechLink {
-                        entity_id: link.entity_id,
-                    },
-                };
+                let links = &mut self.project.mech_links;
+                let mut inverse = vec![Command::RemoveMechLink { entity_id: link.entity_id }];
+                if let Some(index) = links.iter().position(|l| l.entity_id == link.entity_id) {
+                    // 更新したものは末尾へ移るので、元に戻すときは元の位置へ入れ直す
+                    inverse.push(Command::RestoreMechLink { link: links.remove(index), index });
+                }
+                links.push(link.clone());
                 Ok((
                     vec![PatchOp::MechLinksReplaced {
                         mech_links: self.project.mech_links.clone(),
                     }],
-                    vec![inverse],
+                    inverse,
                 ))
             }
             Command::RemoveMechLink { entity_id } => {
@@ -1385,7 +1386,23 @@ impl Engine {
                     vec![PatchOp::MechLinksReplaced {
                         mech_links: self.project.mech_links.clone(),
                     }],
-                    vec![Command::SetMechLink { link: old }],
+                    vec![Command::RestoreMechLink { link: old, index }],
+                ))
+            }
+            Command::RestoreMechLink { link, index } => {
+                let links = &mut self.project.mech_links;
+                if links.iter().any(|l| l.entity_id == link.entity_id) {
+                    return Err(CoreError::InvalidCommand(format!(
+                        "mech link already exists: {}",
+                        link.entity_id
+                    )));
+                }
+                links.insert((*index).min(links.len()), link.clone());
+                Ok((
+                    vec![PatchOp::MechLinksReplaced {
+                        mech_links: links.clone(),
+                    }],
+                    vec![Command::RemoveMechLink { entity_id: link.entity_id }],
                 ))
             }
             Command::SetWireLengths { sheet_id, lengths } => {
@@ -1438,17 +1455,20 @@ impl Engine {
     }
 
     /// `entity_ids`を指すFreeCAD対応付けを解除する (要素・シートの削除で使う)。
-    /// 逆コマンドは解除した対応付けの登録し直し (元の順)。
+    /// 逆コマンドは解除した対応付けを元の位置へ戻すもの。元の位置の小さい順に並べてあるので、
+    /// 順に適用すると一覧の並びが元どおりになる。
     fn remove_mech_links(
         &mut self,
         entity_ids: &std::collections::BTreeSet<EntityId>,
     ) -> (Vec<PatchOp>, Vec<Command>) {
         let mut inverse = Vec::new();
+        let mut index = 0;
         self.project.mech_links.retain(|link| {
             let remove = entity_ids.contains(&link.entity_id);
             if remove {
-                inverse.push(Command::SetMechLink { link: link.clone() });
+                inverse.push(Command::RestoreMechLink { link: link.clone(), index });
             }
+            index += 1;
             !remove
         });
         if inverse.is_empty() {
@@ -6592,29 +6612,96 @@ mod tests {
         engine.execute(Command::DeleteEntities { sheet_id, ids: vec![a] }).unwrap();
         engine.undo().unwrap().unwrap();
         assert!(engine.project().sheets[0].entities.contains_key(&a));
-        assert!(linked_ids(&engine).contains(&a) && linked_ids(&engine).contains(&b));
+        assert_eq!(linked_ids(&engine), vec![a, b]);
         engine.redo().unwrap().unwrap();
         assert!(!engine.project().sheets[0].entities.contains_key(&a));
         assert_eq!(linked_ids(&engine), vec![b]);
         engine.undo().unwrap().unwrap();
-        assert!(linked_ids(&engine).contains(&a));
+        assert_eq!(linked_ids(&engine), vec![a, b]);
+    }
+
+    /// `change`を実行して元に戻すと、プロジェクト全体が (対応付けの並び順も) 変更前と同じになることを確かめる。
+    /// やり直しと、もう一度の取り消しも同じ。
+    fn assert_undo_is_exact(engine: &mut Engine, change: Command) {
+        let before = serde_json::to_value(engine.project()).unwrap();
+        engine.execute(change).unwrap();
+        let after = serde_json::to_value(engine.project()).unwrap();
+        for _ in 0..2 {
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+            engine.redo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), after);
+        }
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// Undoing a delete, a link removal or a link update puts the FreeCAD links back in their original order, wherever in the list they were.
+    /// 要素の削除、対応付けの解除、対応付けの更新を元に戻すと、FreeCAD対応付けは一覧のどこにあったものでも元の並び順に戻る。
+    #[test]
+    fn undo_keeps_the_order_of_mech_links() {
+        let (mut engine, sheet_id, a, b) = engine_with_linked_wires();
+        let c = put(&mut engine, sheet_id, sample_wire());
+        engine.execute(Command::SetMechLink { link: mech_link(c, "Cable") }).unwrap();
+        for ids in [vec![a], vec![b], vec![c, a], vec![a, b, c]] {
+            assert_undo_is_exact(&mut engine, Command::DeleteEntities { sheet_id, ids });
+        }
+        for id in [a, b, c] {
+            assert_undo_is_exact(&mut engine, Command::RemoveMechLink { entity_id: id });
+            assert_undo_is_exact(&mut engine, Command::SetMechLink { link: mech_link(id, "Other") });
+        }
+    }
+
+    /// A FreeCAD link can be put back at a given place in the list with plain JSON (restore_mech_link): a place past the end means last, and undo takes the link out again.
+    /// FreeCAD対応付けは、素のJSON (restore_mech_link) で一覧の指定した位置へ戻せる。末尾を超える位置は末尾になり、undoで取り除かれる。
+    #[test]
+    fn restore_mech_link_inserts_at_the_given_place() {
+        let (mut engine, _, a, b) = engine_with_linked_wires();
+        let (first, last) = (Uuid::new_v4(), Uuid::new_v4());
+        for (id, index) in [(first, 0), (last, 99)] {
+            let json = serde_json::json!({"type": "restore_mech_link", "link": mech_link(id, "Box"), "index": index});
+            engine.execute(serde_json::from_value(json).unwrap()).unwrap();
+        }
+        assert_eq!(linked_ids(&engine), vec![first, a, b, last]);
+        engine.undo().unwrap().unwrap();
+        engine.undo().unwrap().unwrap();
+        assert_eq!(linked_ids(&engine), vec![a, b]);
+    }
+
+    /// Putting back a FreeCAD link for an object that already has one is refused, and the existing link stays.
+    /// すでに対応付けのある要素へFreeCAD対応付けを戻す操作は拒否され、今の対応付けが残る。
+    #[test]
+    fn restore_mech_link_refuses_an_object_that_is_already_linked() {
+        let (mut engine, _, a, b) = engine_with_linked_wires();
+        let err = engine
+            .execute(Command::RestoreMechLink { link: mech_link(a, "Other"), index: 0 })
+            .unwrap_err();
+        assert!(matches!(err, CoreError::InvalidCommand(_)), "{err}");
+        assert_eq!(linked_ids(&engine), vec![a, b]);
+        assert_eq!(engine.project().mech_links[0].object_name, "Cable");
     }
 
     /// Removing a sheet also removes the FreeCAD links of the objects on it, and undo brings the sheet and the links back.
     /// シートを削除するとその上の要素のFreeCAD対応付けも解除され、元に戻すとシートと対応付けが戻る。
     #[test]
     fn removing_a_sheet_removes_its_mech_links_and_undo_restores_them() {
-        let (mut engine, sheet_id, a, b) = engine_with_linked_wires();
-        let other = Uuid::new_v4();
-        engine.execute(Command::SetMechLink { link: mech_link(other, "Box") }).unwrap();
+        let (mut engine, sheet_id) = test_engine();
+        // シートの2本の対応付けを、ほかの対応付けの間に置く
+        let (a, b) = (put(&mut engine, sheet_id, sample_wire()), put(&mut engine, sheet_id, sample_wire()));
+        let others = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+        let order = vec![others[0], a, others[1], b, others[2]];
+        for id in &order {
+            engine.execute(Command::SetMechLink { link: mech_link(*id, "Box") }).unwrap();
+        }
+        let before = serde_json::to_value(engine.project()).unwrap();
         let patch = engine.execute(Command::RemoveSheet { sheet_id }).unwrap();
-        assert_eq!(linked_ids(&engine), vec![other]);
+        assert_eq!(linked_ids(&engine), others);
         assert!(patch.ops.iter().any(|op| matches!(op, PatchOp::MechLinksReplaced { .. })));
         engine.undo().unwrap().unwrap();
-        assert_eq!(engine.project().sheets[0].id, sheet_id);
-        assert_eq!(linked_ids(&engine), vec![other, a, b]);
+        assert_eq!(linked_ids(&engine), order);
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
         engine.redo().unwrap().unwrap();
-        assert_eq!(linked_ids(&engine), vec![other]);
+        assert_eq!(linked_ids(&engine), others);
     }
 
     /// Writing measured wire lengths back sets each wire's length and marks it as measured by FreeCAD in one undo step; a write-back that changes nothing costs no undo step at all.
