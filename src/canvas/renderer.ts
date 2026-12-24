@@ -994,8 +994,7 @@ export function drawAgentOverlay(
 ): void {
   const { regions, active } = paint;
   if (!active && regions.length === 0) return;
-  const w = ctx.canvas.width;
-  const h = ctx.canvas.height;
+  const { w, h } = canvasViewSize(ctx);
 
   // 会話ごとに色が違う (並列エージェント)。チップは代表領域の色に合わせる
   let primary: { x: number; y: number; w: number; h: number; color: string } | null = null;
@@ -1528,6 +1527,15 @@ function drawWireLegend(
   ctx.textAlign = "left";
 }
 
+/**
+ * キャンバスの画面上の大きさ (CSS px)。高解像度ディスプレイでは実サイズが倍率ぶん大きく、
+ * その倍率は描画の変換に入っているので、実サイズを変換の倍率で割る。
+ */
+export function canvasViewSize(ctx: CanvasRenderingContext2D): { w: number; h: number } {
+  const ratio = (typeof ctx.getTransform === "function" ? ctx.getTransform()?.a : 1) || 1;
+  return { w: ctx.canvas.width / ratio, h: ctx.canvas.height / ratio };
+}
+
 export function renderSheet(
   ctx: CanvasRenderingContext2D,
   sheet: Sheet,
@@ -1535,8 +1543,7 @@ export function renderSheet(
   vp: Viewport,
   opts: RenderOptions,
 ): void {
-  const w = ctx.canvas.width;
-  const h = ctx.canvas.height;
+  const { w, h } = canvasViewSize(ctx);
   ctx.fillStyle = theme.background;
   ctx.fillRect(0, 0, w, h);
 
@@ -1634,10 +1641,20 @@ export function renderSheet(
   for (const e of entities) {
     if (e.kind === "junction") {
       const s = vp.toScreen(e.at);
-      ctx.fillStyle = theme.line;
+      const selected = opts.selection.has(e.id);
+      const r = Math.max(2, junctionDotRMm(sheet) * vp.scale);
+      ctx.fillStyle = selected ? theme.selection : theme.line;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, Math.max(2, junctionDotRMm(sheet) * vp.scale), 0, Math.PI * 2);
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
       ctx.fill();
+      if (selected) {
+        // 点は小さいので、選択中は外側に輪を足して見分けやすくする
+        ctx.strokeStyle = theme.selection;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (e.kind === "net_label") {
       // 方向付きタグ (G3/G19)。attrs.tagがある時だけ旗の枠で囲む (Rust側 net_tag.rs と同形)
       const labelFont = TAG_FONT * annotationScale(sheet);
@@ -1645,12 +1662,13 @@ export function renderSheet(
       const tagged = tagDir(e) !== null;
       const xref = opts.xrefs?.get(e.id) ?? (tagged ? tagDest(e) : null);
       const tag = netTag(e, labelFont, sheet.xref_style ?? "zone", xref);
-      ctx.fillStyle = theme.annotation;
+      const labelColor = opts.selection.has(e.id) ? theme.selection : theme.annotation;
+      ctx.fillStyle = labelColor;
       setDrawingFont(ctx, labelFont, vp.scale, "monospace");
       ctx.textAlign = "left";
       if (tag) {
-        ctx.strokeStyle = theme.annotation;
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = labelColor;
+        ctx.lineWidth = opts.selection.has(e.id) ? 2 : 1;
         ctx.beginPath();
         tag.points.forEach((p, i) => {
           const t = vp.toScreen(p);

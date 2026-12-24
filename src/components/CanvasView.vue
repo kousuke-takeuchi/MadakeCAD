@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { renderSheet } from "../canvas/renderer";
+import { backingSize } from "../canvas/viewport";
+import type { WheelInput } from "../canvas/wheel";
 import { onFrameImageLoaded } from "../canvas/frameImages";
 import { setActiveStrokeFont, strokeFontLoader, textPenOf, textSpacingOf, textStretchOf } from "../canvas/strokeFont";
 import { AgentOverlay, patchOverlayTargets } from "../canvas/agentOverlay";
@@ -52,6 +54,8 @@ const simMenu = ref<{ x: number; y: number; items: SimMenuItem[] } | null>(null)
 
 function onContextMenu(e: MouseEvent) {
   simMenu.value = null;
+  // 配線・折れ線の作図中の右クリックは「確定」(メニューは出さない)
+  if (controller.onRightClick()) return;
   const sheet = store.activeSheet;
   if (!sim.panelOpen || !sheet) return;
   const p = toLocal(e);
@@ -70,7 +74,7 @@ function onSimMenuPick(item: SimMenuItem) {
 
 function onCanvasPointerMove(e: PointerEvent) {
   const p = toLocal(e);
-  controller.onPointerMove(p);
+  controller.onPointerMove(p, e);
   updateProbe(p);
 }
 
@@ -93,7 +97,8 @@ function draw() {
   if (!canvas || !sheet) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  controller.viewSize = { w: canvas.width, h: canvas.height };
+  // 描画は画面上の大きさ (CSS px) の座標で行い、高解像度ディスプレイの分は変換で拡大する
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   const now = Date.now();
   const regions = overlay.activeRegions(now);
   const annotations = store.sheetAnnotations;
@@ -213,28 +218,50 @@ store.$onAction(({ name, args, after }) => {
 });
 
 let fitted = false;
+/** 画面1pxあたりの実ピクセル数 (Retinaなら2)。キャンバスの実サイズをこの倍率で持つ。 */
+let pixelRatio = 1;
+let ratioQuery: MediaQueryList | null = null;
 
 function resize() {
   const canvas = canvasRef.value;
   const wrap = wrapRef.value;
   if (!canvas || !wrap) return;
-  canvas.width = wrap.clientWidth;
-  canvas.height = wrap.clientHeight;
-  if (!fitted && canvas.width > 0 && store.activeSheet) {
-    const { w, h } = paperSize();
-    controller.vp.fit(w, h, canvas.width, canvas.height);
+  const size = backingSize(wrap.clientWidth, wrap.clientHeight, window.devicePixelRatio);
+  pixelRatio = size.ratio;
+  canvas.width = size.width;
+  canvas.height = size.height;
+  canvas.style.width = `${wrap.clientWidth}px`;
+  canvas.style.height = `${wrap.clientHeight}px`;
+  controller.viewSize = { w: wrap.clientWidth, h: wrap.clientHeight };
+  if (!fitted && wrap.clientWidth > 0 && store.activeSheet) {
+    controller.fitSheet();
     fitted = true;
   }
   scheduleDraw();
 }
 
-function paperSize() {
-  const sheet = store.activeSheet!;
-  const dims: Record<string, [number, number]> = {
-    A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841],
+/** 別の解像度のディスプレイへ移ったら、キャンバスの実サイズを取り直す。 */
+function watchPixelRatio() {
+  ratioQuery?.removeEventListener("change", onPixelRatioChange);
+  ratioQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  ratioQuery.addEventListener("change", onPixelRatioChange);
+}
+function onPixelRatioChange() {
+  resize();
+  watchPixelRatio();
+}
+
+/** ホイールイベントから判定に要る値だけ取り出す (wheelDeltaY は標準外だが Chromium と WebKit が持つ)。 */
+function wheelInput(e: WheelEvent): WheelInput {
+  return {
+    deltaX: e.deltaX,
+    deltaY: e.deltaY,
+    deltaMode: e.deltaMode,
+    ctrlKey: e.ctrlKey,
+    metaKey: e.metaKey,
+    wheelDeltaY: (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY,
+    timeStamp: e.timeStamp,
   };
-  const [w, h] = dims[sheet.size] ?? [420, 297];
-  return sheet.orientation === "Portrait" ? { w: h, h: w } : { w, h };
 }
 
 function toLocal(ev: PointerEvent | WheelEvent | MouseEvent) {
@@ -245,23 +272,35 @@ function toLocal(ev: PointerEvent | WheelEvent | MouseEvent) {
 /**
  * キャンバスの押下。**Alt(Option)+クリックは参照サーフィン** (spec §4): 押した要素の
  * 「同じものが図面のどこに出てくるか」をポップアップで出す。素のクリックは今までどおり
- * 選択・作画なので、既存の操作は変わらない。
+ * 選択・作画なので、既存の操作は変わらない。開くのはボタンを離したとき (`onPointerUp`)。
  */
-async function onPointerDown(ev: PointerEvent) {
+/** Alt(Option) を押したまま押した位置。動かさずに離したら参照サーフィンを開く。 */
+let altPress: { local: { x: number; y: number }; clientX: number; clientY: number } | null = null;
+/** これ以上動いたらドラッグとみなす距離 (px)。 */
+const ALT_CLICK_SLOP_PX = 3;
+
+function onPointerDown(ev: PointerEvent) {
   const local = toLocal(ev);
-  if (ev.altKey && ev.button === 0 && store.activeSheet) {
-    const hit = controller.hitTest(controller.vp.toWorld(local));
-    if (hit && (await surfer.openAt(store.project, store.activeSheet.id, hit, {
-      x: ev.clientX,
-      y: ev.clientY,
-    }))) {
-      return;
-    }
-  }
+  altPress = ev.altKey && ev.button === 0 ? { local, clientX: ev.clientX, clientY: ev.clientY } : null;
   surfer.close();
   canvasRef.value?.focus();
   canvasRef.value?.setPointerCapture(ev.pointerId);
   controller.onPointerDown(local, ev);
+}
+
+/**
+ * ボタンを離した。Alt(Option) を押したまま動かさずに離したときだけ参照サーフィンを開く。
+ * 動かしていれば、部品だけを動かす Alt+ドラッグ (配線は付いてこない) として扱う。
+ */
+async function onPointerUp(ev: PointerEvent) {
+  const press = altPress;
+  altPress = null;
+  const local = toLocal(ev);
+  await controller.onPointerUp();
+  if (!press || !store.activeSheet) return;
+  if (Math.hypot(local.x - press.local.x, local.y - press.local.y) > ALT_CLICK_SLOP_PX) return;
+  const hit = controller.hitTest(controller.vp.toWorld(press.local));
+  if (hit) await surfer.openAt(store.project, store.activeSheet.id, hit, { x: press.clientX, y: press.clientY });
 }
 
 onMounted(() => {
@@ -271,6 +310,7 @@ onMounted(() => {
   observer = new ResizeObserver(resize);
   if (wrapRef.value) observer.observe(wrapRef.value);
   resize();
+  watchPixelRatio();
 });
 
 onBeforeUnmount(() => {
@@ -278,6 +318,7 @@ onBeforeUnmount(() => {
   unmounted = true;
   setActiveStrokeFont(null, "half");
   observer?.disconnect();
+  ratioQuery?.removeEventListener("change", onPixelRatioChange);
   if (raf) cancelAnimationFrame(raf);
   if (overlayRaf) cancelAnimationFrame(overlayRaf);
 });
@@ -311,14 +352,8 @@ watch(
 );
 watch(() => [sim.overlay, sim.showOnDrawing], () => scheduleDraw());
 
-watch(() => store.activeSheetId, () => {
-  const canvas = canvasRef.value;
-  if (canvas && store.activeSheet) {
-    const { w, h } = paperSize();
-    controller.vp.fit(w, h, canvas.width, canvas.height);
-  }
-  scheduleDraw();
-});
+// シートの切り替え (表示位置の復元・描きかけの破棄) はコントローラが受ける。ここは描き直すだけ
+watch(() => store.activeSheetId, () => scheduleDraw());
 </script>
 
 <template>
@@ -328,9 +363,9 @@ watch(() => store.activeSheetId, () => {
       tabindex="0"
       @pointerdown="onPointerDown"
       @pointermove="onCanvasPointerMove"
-      @pointerup="() => controller.onPointerUp()"
+      @pointerup="onPointerUp"
       @pointerleave="() => { controller.cursorScreen = null; probe = null; controller.requestRedraw(); }"
-      @wheel.prevent="(e) => controller.onWheel(toLocal(e), e.deltaY)"
+      @wheel.prevent="(e) => controller.onWheel(toLocal(e), wheelInput(e))"
       @dblclick="() => controller.onDoubleClick()"
       @contextmenu.prevent="onContextMenu"
       @dragover.prevent

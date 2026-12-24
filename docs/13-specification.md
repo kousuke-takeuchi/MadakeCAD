@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4057 specification clauses** across 6 areas.
+**4267 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3717,6 +3717,38 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - panning moves the view in screen pixels <sub>`Viewport`</sub>
 - snapping rounds to the 2.5 mm grid by default <sub>`Viewport`</sub>
 - zoom is clamped to sane bounds <sub>`Viewport`</sub>
+- fitting a rectangle centres it in the canvas and leaves the margin <sub>`Viewport`</sub>
+- fitting a small rectangle does not enlarge beyond the maximum scale <sub>`Viewport`</sub>
+- fitting a single point centres it at the maximum scale <sub>`Viewport`</sub>
+- fitting a vertical line chooses the scale from its height <sub>`Viewport`</sub>
+- fitting into a canvas smaller than the margins keeps the minimum scale <sub>`Viewport`</sub>
+- a saved view can be restored after the view has moved <sub>`Viewport`</sub>
+- doubles the pixel size on a display with a pixel ratio of 2, so the drawing stays sharp <sub>`the pixel size of the drawing canvas`</sub>
+- keeps the pixel size equal to the on-screen size on an ordinary display <sub>`the pixel size of the drawing canvas`</sub>
+- rounds the pixel size to whole pixels for a fractional pixel ratio <sub>`the pixel size of the drawing canvas`</sub>
+- treats a missing or zero pixel ratio as 1 <sub>`the pixel size of the drawing canvas`</sub>
+
+### wheel
+
+- one mouse wheel notch up zooms in by 1.15 <sub>`deciding what a wheel event does`</sub>
+- one mouse wheel notch down zooms out by the same ratio <sub>`deciding what a wheel event does`</sub>
+- a fast spin of three notches in one event zooms three steps <sub>`deciding what a wheel event does`</sub>
+- a single mouse wheel event never zooms more than double or half <sub>`deciding what a wheel event does`</sub>
+- a line-mode wheel zooms one step per three lines <sub>`deciding what a wheel event does`</sub>
+- a page-mode wheel zooms one step per page <sub>`deciding what a wheel event does`</sub>
+- pinching on a trackpad zooms in and out in proportion to the movement <sub>`deciding what a wheel event does`</sub>
+- a large pinch is limited to between half and double <sub>`deciding what a wheel event does`</sub>
+- wheeling with the command key zooms <sub>`deciding what a wheel event does`</sub>
+- a two-finger scroll pans and does not zoom <sub>`deciding what a wheel event does`</sub>
+- a diagonal two-finger scroll pans in both directions <sub>`deciding what a wheel event does`</sub>
+- a multiple of 120 inside a trackpad gesture stays a pan <sub>`deciding what a wheel event does`</sub>
+- after 250 ms of silence a multiple of 120 is a mouse wheel again <sub>`deciding what a wheel event does`</sub>
+- a pinch does not turn a following mouse wheel into a pan <sub>`deciding what a wheel event does`</sub>
+- without wheelDeltaY a large whole vertical movement is a mouse wheel <sub>`deciding what a wheel event does`</sub>
+- without wheelDeltaY small, fractional or sideways movement is a trackpad pan <sub>`deciding what a wheel event does`</sub>
+- zooms by one step for one mouse wheel notch with Ctrl held <sub>`deciding what a wheel event does`</sub>
+- zooms by one step for a slow mouse wheel notch on macOS that arrives as a small fractional value <sub>`deciding what a wheel event does`</sub>
+- keeps panning for a small two-finger scroll whose legacy delta is exactly minus three times the delta <sub>`deciding what a wheel event does`</sub>
 
 ### wireLegend
 
@@ -4147,6 +4179,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - swaps the frame handed to the canvas as soon as the project's frame changes <sub>`document store: 図枠テンプレートの解決`</sub>
 - binds the title block against the project, so each sheet knows its own number out of the total <sub>`document store: 図枠テンプレートの解決`</sub>
 - has no frame options at all when the project holds no sheet <sub>`document store: 図枠テンプレートの解決`</sub>
+- reloads the whole drawing when a change notice was skipped, so the screen matches the real drawing <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- reloads again when a newer change arrives while the first reload is still on its way <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- does not reload the drawing while change notices arrive in order <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- does not reload after a notice that replaces the whole drawing, even when its number jumps <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- keeps showing the same sheet after a reload when it still exists, and drops vanished items from the selection <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- does not apply an older notice on top of the reloaded drawing <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- enables undo after an edit made by the AI or an outside tool arrives <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- takes whether undo and redo are possible from the drawing's own history after an undo <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 
 ### frameTemplates
 
@@ -4583,6 +4625,157 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - selects a device-block coil anywhere inside the block it draws, not just the small coil <sub>`picking a symbol on the canvas`</sub>
 - still lets a block with broken attributes be picked near where it was placed <sub>`picking a symbol on the canvas`</sub>
 
+### boxSelect
+
+- dragging left to right, or straight down, is a window selection <sub>`box selection`</sub>
+- dragging right to left is a crossing selection <sub>`box selection`</sub>
+- a window selection takes a wire fully inside and not one half inside <sub>`box selection`</sub>
+- a crossing selection takes a wire that only passes through the box <sub>`box selection`</sub>
+- a crossing selection skips a slanted wire that misses the corner <sub>`box selection`</sub>
+- a crossing selection takes an outline that overlaps the box <sub>`box selection`</sub>
+- a crossing selection takes an outline that surrounds the whole box <sub>`box selection`</sub>
+- a window selection needs the whole outline inside the box <sub>`box selection`</sub>
+- a window selection needs both the lines and the outline inside <sub>`box selection`</sub>
+- touching the border counts as inside for a window selection <sub>`box selection`</sub>
+- touching the border counts for a crossing selection <sub>`box selection`</sub>
+- the two corners can be given in any order <sub>`box selection`</sub>
+- nothing is selected when there is no geometry <sub>`box selection`</sub>
+- a wire becomes the segments between its points <sub>`default geometry for box selection`</sub>
+- a wire with one point is a spot, and without points it has no geometry <sub>`default geometry for box selection`</sub>
+- a junction is a spot at its position <sub>`default geometry for box selection`</sub>
+- a harness includes the closing edge back to its first point <sub>`default geometry for box selection`</sub>
+- a rectangle shape is judged by its four sides, not its diagonal <sub>`default geometry for box selection`</sub>
+- a circle shape is window-selected only when the whole circle is inside <sub>`default geometry for box selection`</sub>
+- a polyline shape becomes the segments between its points without closing <sub>`default geometry for box selection`</sub>
+- an entity without a position point has no geometry <sub>`default geometry for box selection`</sub>
+
+### connectedTransform
+
+- shifts a point by the given amount when translating <sub>`transforming a point`</sub>
+- turns a point by 90 degrees around the pivot <sub>`transforming a point`</sub>
+- reflects a point left-right or up-down across the pivot <sub>`transforming a point`</sub>
+- keeps every pin exactly where the transform of its old position says <sub>`transforming a part`</sub>
+- adds 90 degrees to a net label when rotating <sub>`transforming other entities`</sub>
+- swaps the direction of a net label when mirroring <sub>`transforming other entities`</sub>
+- moves only the place of a text <sub>`transforming other entities`</sub>
+- translates a shape but returns nothing when asked to rotate it <sub>`transforming other entities`</sub>
+- uses the place of the part when only one part is selected <sub>`choosing the pivot of a selection`</sub>
+- uses the grid-snapped centre of everything when several things are selected <sub>`choosing the pivot of a selection`</sub>
+- returns the origin for an empty selection <sub>`choosing the pivot of a selection`</sub>
+- lengthens or shortens a straight wire when the part moves along it <sub>`wires following a moved part`</sub>
+- bends a straight wire into a Z shape when the part moves sideways <sub>`wires following a moved part`</sub>
+- slides the corner of an L-shaped wire <sub>`wires following a moved part`</sub>
+- bends a vertical wire into a Z shape with vertical exits <sub>`wires following a moved part`</sub>
+- keeps the direction of a wire attached by its first point <sub>`wires following a moved part`</sub>
+- keeps the other fields of a following wire <sub>`wires following a moved part`</sub>
+- moves the end of a diagonal wire straight to the new pin place <sub>`wires following a moved part`</sub>
+- keeps two points when the moved end lands on the far end <sub>`wires following a moved part`</sub>
+- moves a wire between two selected parts rigidly <sub>`wires following a moved part`</sub>
+- lists a selected wire among the rigidly moved ids <sub>`wires following a moved part`</sub>
+- leaves wires alone when following is turned off <sub>`wires following a moved part`</sub>
+- does not touch wires that are not on a pin <sub>`wires following a moved part`</sub>
+- changes no wire when the movement is zero <sub>`wires following a moved part`</sub>
+- keeps both wires through the old connection place when two wires meet on the moved pin <sub>`wires following a part at a shared connection`</sub>
+- keeps the wire through a junction that sits on the moved pin <sub>`wires following a part at a shared connection`</sub>
+- keeps the wire on the rotated pin with only horizontal and vertical segments <sub>`wires following a rotated or mirrored part`</sub>
+- keeps the wire on the mirrored pin with only horizontal and vertical segments <sub>`wires following a rotated or mirrored part`</sub>
+- rotates a wire whose both ends are on the selected part <sub>`wires following a rotated or mirrored part`</sub>
+- routes the wire around the part when a mirror moves its pin to the far side, without touching the other pin <sub>`following wires never touch another pin of the turned part`</sub>
+- keeps the following wire off the other pin after a 90 degree turn <sub>`following wires never touch another pin of the turned part`</sub>
+- keeps the plain shortest shape when no other pin is in the way <sub>`following wires never touch another pin of the turned part`</sub>
+- still passes through a junction on its middle after the part moves <sub>`following wires keep what was connected along them`</sub>
+- still passes under a net label placed on its middle <sub>`following wires keep what was connected along them`</sub>
+- does not run over a pin of a neighbouring part <sub>`following wires keep what was connected along them`</sub>
+- carries a wire between two moved parts together with the junction and the branch on it <sub>`following wires keep what was connected along them`</sub>
+- stretches a zero-length wire between two touching pins when one part moves away <sub>`following wires keep what was connected along them`</sub>
+- shows moved entities at their new place and reshaped wires in their new shape without changing the original <sub>`the sheet after a plan`</sub>
+- reports the pin places of every part after the edit <sub>`the result of a plan`</sub>
+- skips the pins of a part whose definition is unknown <sub>`the result of a plan`</sub>
+- does not modify the sheet <sub>`the result of a plan`</sub>
+- emits one move command followed by the wire updates <sub>`the result of a plan`</sub>
+- emits only update commands for a rotation <sub>`the result of a plan`</sub>
+
+### drawOps
+
+- draws an L-shaped wire, horizontal first, from two clicks finished with Enter <sub>`wire tool`</sub>
+- flips the corner to vertical first when / is pressed before the second click <sub>`wire tool`</sub>
+- draws the next segment vertical first after V is pressed <sub>`wire tool`</sub>
+- draws the next segment horizontal first after H is pressed <sub>`wire tool`</sub>
+- discards the half-drawn wire on Esc and stays in the wire tool <sub>`wire tool`</sub>
+- returns to the select tool on a second Esc <sub>`wire tool`</sub>
+- finishes the wire on a right click and stays in the wire tool <sub>`wire tool`</sub>
+- does not take the right click in the select tool <sub>`wire tool`</sub>
+- finishes the wire as soon as the second click lands on a part's pin <sub>`wire tool`</sub>
+- removes the last clicked point on Backspace <sub>`wire tool`</sub>
+- never deletes a selected part on Backspace while drawing <sub>`wire tool`</sub>
+- adds no duplicate point when the wire is finished with a double click <sub>`wire tool`</sub>
+- adds the wire and a junction in one edit when its end lands on another wire <sub>`wire tool`</sub>
+- adds no junction when the new wire only crosses another wire <sub>`wire tool`</sub>
+- adds a junction where the new wire passes over the end of another wire <sub>`wire tool`</sub>
+- draws a straight two-point wire when ortho is off <sub>`wire tool`</sub>
+- keeps the wire on the pin when a part is dragged, as one edit <sub>`moving, rotating and mirroring`</sub>
+- moves the part alone when Alt is held during the drag <sub>`moving, rotating and mirroring`</sub>
+- sends a single move command for a part with no wires <sub>`moving, rotating and mirroring`</sub>
+- rotates the selected part by 90 degrees in place with R <sub>`moving, rotating and mirroring`</sub>
+- mirrors the selected part left to right with X <sub>`moving, rotating and mirroring`</sub>
+- mirrors the selected part upside down with Y <sub>`moving, rotating and mirroring`</sub>
+- keeps the wire end on the rotated pin when a part is rotated <sub>`moving, rotating and mirroring`</sub>
+- does not handle R when nothing is selected <sub>`moving, rotating and mirroring`</sub>
+- mirrors the placement preview with X while placing a part <sub>`moving, rotating and mirroring`</sub>
+- places a mirrored part after X was pressed <sub>`moving, rotating and mirroring`</sub>
+- moves the selection by one grid step with an arrow key <sub>`moving, rotating and mirroring`</sub>
+- does not handle arrow keys without a selection <sub>`moving, rotating and mirroring`</sub>
+- keeps the wire on the pin when an arrow key is pressed twice in quick succession <sub>`moving connected things again and again`</sub>
+- turns the part twice when R is pressed twice in quick succession <sub>`moving connected things again and again`</sub>
+- adds no second junction when two joined wires are moved together with their junction <sub>`moving connected things again and again`</sub>
+- keeps the wire between two parts when one is moved until their pins touch, and stretches it again when moved away <sub>`moving connected things again and again`</sub>
+- tells the screen that the tool went back to select when the sheet changes <sub>`what the screen sees after a sheet switch`</sub>
+- places a wire point where the cursor points after zooming without moving the mouse <sub>`what the screen sees after a sheet switch`</sub>
+- counts the variant sheet itself when placing on it <sub>`reference numbering`</sub>
+- numbers a new part after the parts on every sheet of the project <sub>`reference numbering`</sub>
+- ignores parts on a layout variant sheet when numbering <sub>`reference numbering`</sub>
+- clears the selection when the tool changes <sub>`tools, selection and keys`</sub>
+- clears the selection on Esc in the select tool <sub>`tools, selection and keys`</sub>
+- deletes the selection with Delete in the select tool <sub>`tools, selection and keys`</sub>
+- deletes nothing with Delete while the wire tool is active <sub>`tools, selection and keys`</sub>
+- selects everything on the sheet with Cmd+A <sub>`tools, selection and keys`</sub>
+- selects everything on the sheet with Ctrl+A <sub>`tools, selection and keys`</sub>
+- leaves Cmd+W and Ctrl+W alone and does not start the wire tool <sub>`tools, selection and keys`</sub>
+- starts the wire tool with a plain W <sub>`tools, selection and keys`</sub>
+- redoes with Ctrl+Y <sub>`tools, selection and keys`</sub>
+- answers at once with an action for a key it uses <sub>`tools, selection and keys`</sub>
+- answers with nothing for a key it does not use <sub>`tools, selection and keys`</sub>
+- selects only what is completely inside a box dragged left to right <sub>`tools, selection and keys`</sub>
+- also selects what a box dragged right to left merely touches <sub>`tools, selection and keys`</sub>
+- does not pick a wire 10 screen pixels away when zoomed in <sub>`tools, selection and keys`</sub>
+- picks a wire that is 3 screen pixels away <sub>`tools, selection and keys`</sub>
+- discards a half-drawn wire and returns to select when the sheet is switched <sub>`sheets and view`</sub>
+- clears the selection when the sheet is switched <sub>`sheets and view`</sub>
+- restores each sheet's zoom and position when you come back to it <sub>`sheets and view`</sub>
+- fits the paper to the canvas when a sheet is opened for the first time <sub>`sheets and view`</sub>
+- selects the targets and brings all of them into view <sub>`sheets and view`</sub>
+- fits the whole sheet with F <sub>`sheets and view`</sub>
+- centres the selection with Shift+F <sub>`sheets and view`</sub>
+- zooms in by 1.15 with one notch of the mouse wheel <sub>`sheets and view`</sub>
+- pans without zooming on a trackpad scroll <sub>`sheets and view`</sub>
+- zooms with a pinch gesture <sub>`sheets and view`</sub>
+
+### junctions
+
+- asks for a dot where a new wire ends on the middle of another wire <sub>`adding junction dots so that edited wires connect`</sub>
+- asks for a dot where a wire ends on a corner of another wire <sub>`adding junction dots so that edited wires connect`</sub>
+- asks for a dot where a new wire passes over the end of an existing wire <sub>`adding junction dots so that edited wires connect`</sub>
+- asks for nothing where two wires only cross <sub>`adding junction dots so that edited wires connect`</sub>
+- asks for nothing where a wire end meets another wire end <sub>`adding junction dots so that edited wires connect`</sub>
+- asks for nothing where a junction dot already exists <sub>`adding junction dots so that edited wires connect`</sub>
+- asks for nothing at a symbol pin <sub>`adding junction dots so that edited wires connect`</sub>
+- asks for two dots when both ends of a new wire land on two wires <sub>`adding junction dots so that edited wires connect`</sub>
+- asks for a dot where one changed wire ends on the middle of another changed wire <sub>`adding junction dots so that edited wires connect`</sub>
+- does not compare a changed wire with its own old shape <sub>`adding junction dots so that edited wires connect`</sub>
+- returns one dot when two ends land on the same place <sub>`adding junction dots so that edited wires connect`</sub>
+- does not ask for a dot where a wire ends on itself <sub>`adding junction dots so that edited wires connect`</sub>
+- ignores wires with fewer than two points <sub>`adding junction dots so that edited wires connect`</sub>
+
 ### macroPlacement
 
 - switches to the macro tool with variant A and no rotation <sub>`starting macro placement`</sub>
@@ -4616,6 +4809,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not start footprint placement on a schematic sheet <sub>`tools that do not belong to the sheet`</sub>
 - keeps select, move and delete available on a panel sheet <sub>`tools that do not belong to the sheet`</sub>
 
+### reference
+
+- starts at 1 in an empty project <sub>`numbering the next reference designator`</sub>
+- starts at 1 without a project <sub>`numbering the next reference designator`</sub>
+- continues the numbering across all sheets <sub>`numbering the next reference designator`</sub>
+- ignores layout-comparison sheets <sub>`numbering the next reference designator`</sub>
+- ignores other prefixes that merely start with the same letters <sub>`numbering the next reference designator`</sub>
+- takes the number after the largest one even when there are gaps <sub>`numbering the next reference designator`</sub>
+- counts a number followed by suffix letters <sub>`numbering the next reference designator`</sub>
+- ignores references with a second number or no number <sub>`numbering the next reference designator`</sub>
+- ignores entities that are not symbols <sub>`numbering the next reference designator`</sub>
+
 ### shapePlacement
 
 - draws a rectangle with one drag <sub>`drawing shapes`</sub>
@@ -4632,6 +4837,32 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - places one legend block with the clicked point as its top-left corner <sub>`wire legend block on the canvas`</sub>
 - selects the legend block by clicking inside its table, and not outside it <sub>`wire legend block on the canvas`</sub>
 - moves a selected legend block by dragging it <sub>`wire legend block on the canvas`</sub>
+
+### wireRoute
+
+- treats two points closer than 0.01 mm as the same place <sub>`telling whether two points are the same place`</sub>
+- treats two points 0.01 mm or more apart as different places <sub>`telling whether two points are the same place`</sub>
+- goes sideways first and then up or down when horizontal is first <sub>`routing one L-shaped leg of a wire`</sub>
+- goes up or down first and then sideways when horizontal is not first <sub>`routing one L-shaped leg of a wire`</sub>
+- adds no corner when the target is straight across or straight up <sub>`routing one L-shaped leg of a wire`</sub>
+- adds nothing when the target is where the leg starts <sub>`routing one L-shaped leg of a wire`</sub>
+- ends exactly at an off-grid target <sub>`routing one L-shaped leg of a wire`</sub>
+- merges consecutive points at the same place <sub>`tidying a wire polyline`</sub>
+- removes a point in the middle of a straight run <sub>`tidying a wire polyline`</sub>
+- keeps the corners <sub>`tidying a wire polyline`</sub>
+- keeps the tip of a line that doubles back <sub>`tidying a wire polyline`</sub>
+- keeps the tip of a line that returns to its start <sub>`tidying a wire polyline`</sub>
+- returns an empty or single-point line as it is <sub>`tidying a wire polyline`</sub>
+- returns copies and leaves the given points untouched <sub>`tidying a wire polyline`</sub>
+- joins clicked points with L-shaped legs using the arriving point's direction <sub>`building the wire from the clicked points`</sub>
+- draws a straight leg when the leg is not orthogonal <sub>`building the wire from the clicked points`</sub>
+- adds no point for a repeated click <sub>`building the wire from the clicked points`</sub>
+- returns nothing for no clicks and one point for one click <sub>`building the wire from the clicked points`</sub>
+- accepts a point in the middle of the segment <sub>`telling whether a point is on a line segment`</sub>
+- accepts both ends of the segment <sub>`telling whether a point is on a line segment`</sub>
+- rejects a point on the line beyond the end of the segment <sub>`telling whether a point is on a line segment`</sub>
+- rejects a point 0.01 mm or more away from the segment <sub>`telling whether a point is on a line segment`</sub>
+- treats a zero-length segment as a single point <sub>`telling whether a point is on a line segment`</sub>
 
 
 ## FreeCAD add-on (MadakeCAD Link)

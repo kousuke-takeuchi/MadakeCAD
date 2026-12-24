@@ -102,6 +102,42 @@ fn execute_command(state: State<AppState>, command: Command) -> Result<Patch, St
     state.doc.execute_user(command).map_err(|e| e.to_string())
 }
 
+/// UI操作の編集を**まとめて1回の編集**として実行する(undo一発)。部品の移動に配線を追従させる・
+/// 配線と接続点を同時に置く、のように1操作が複数のコマンドになる編集が使う。由来は`user`。
+/// 途中のコマンドが失敗したら何も適用されない。
+#[tauri::command]
+fn execute_commands(state: State<AppState>, commands: Vec<Command>) -> Result<Patch, String> {
+    run_user_batch(&state.doc, commands)
+}
+
+fn run_user_batch(doc: &SharedDoc, commands: Vec<Command>) -> Result<Patch, String> {
+    doc.execute_batch_as(commands, madake_core::EditOrigin::User)
+        .map_err(|e| e.to_string())
+}
+
+/// 履歴の状態 (版番号と、元に戻す・やり直しができるか)。図面そのものは返さないので軽い。
+/// AIやMCPの編集がpatchで届いたあと、UIが「元に戻す」の可否を合わせるのに使う。
+#[derive(serde::Serialize)]
+struct HistoryState {
+    revision: u64,
+    can_undo: bool,
+    can_redo: bool,
+}
+
+#[tauri::command]
+fn history_state(state: State<AppState>) -> HistoryState {
+    history_of(&state.doc)
+}
+
+fn history_of(doc: &SharedDoc) -> HistoryState {
+    let engine = doc.engine.lock().unwrap();
+    HistoryState {
+        revision: engine.revision(),
+        can_undo: engine.can_undo(),
+        can_redo: engine.can_redo(),
+    }
+}
+
 /// 未配置部品(回路図にあって、どの盤レイアウトシートにもフットプリントが無い部品)。
 /// 外形寸法は部品DBから引き、登録の無い型番は既定の矩形になる (M4仕様 §8)。
 #[tauri::command]
@@ -1029,6 +1065,8 @@ pub fn run() {
             duplicate_symbol,
             open_symbols_folder,
             execute_command,
+            execute_commands,
+            history_state,
             list_templates,
             apply_template,
             open_templates_folder,
@@ -1091,4 +1129,70 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn doc() -> SharedDoc {
+        SharedDoc::new(madake_core::Engine::new(madake_core::Project::new("test")))
+    }
+
+    fn add_sheet(name: &str) -> Command {
+        serde_json::from_value(serde_json::json!({
+            "type": "add_sheet", "name": name, "size": "A3", "orientation": "Landscape"
+        }))
+        .unwrap()
+    }
+
+    fn remove_missing_sheet() -> Command {
+        serde_json::from_value(serde_json::json!({
+            "type": "remove_sheet", "sheet_id": "00000000-0000-4000-8000-0000000000ff"
+        }))
+        .unwrap()
+    }
+
+    /// Several edits sent together from the screen count as one edit: a single undo takes all of them back.
+    /// 画面からまとめて送った複数の編集は1回の編集として扱われ、「元に戻す」1回で全部戻る。
+    #[test]
+    fn a_batch_from_the_screen_is_one_undo_step() {
+        let doc = doc();
+        let before = doc.engine.lock().unwrap().project().sheets.len();
+        run_user_batch(&doc, vec![add_sheet("A"), add_sheet("B")]).unwrap();
+        assert_eq!(doc.engine.lock().unwrap().project().sheets.len(), before + 2);
+        doc.engine.lock().unwrap().undo().unwrap();
+        let engine = doc.engine.lock().unwrap();
+        assert_eq!(engine.project().sheets.len(), before);
+        assert!(!engine.can_undo());
+    }
+
+    /// When one edit in a batch fails, none of the edits in that batch is applied.
+    /// まとめて送った編集のうち1つでも失敗したら、そのまとまりの編集は1つも適用されない。
+    #[test]
+    fn a_failing_batch_changes_nothing() {
+        let doc = doc();
+        let before = history_of(&doc).revision;
+        let sheets = doc.engine.lock().unwrap().project().sheets.len();
+        assert!(run_user_batch(&doc, vec![add_sheet("A"), remove_missing_sheet()]).is_err());
+        assert_eq!(doc.engine.lock().unwrap().project().sheets.len(), sheets);
+        assert_eq!(history_of(&doc).revision, before);
+        assert!(!history_of(&doc).can_undo);
+    }
+
+    /// The history state says whether undo and redo are possible, and follows each edit, undo and redo.
+    /// 履歴の状態は「元に戻す」「やり直し」ができるかを返し、編集・元に戻す・やり直しのたびに変わる。
+    #[test]
+    fn history_state_follows_edits_undo_and_redo() {
+        let doc = doc();
+        let start = history_of(&doc);
+        assert!(!start.can_undo && !start.can_redo);
+        run_user_batch(&doc, vec![add_sheet("A")]).unwrap();
+        let edited = history_of(&doc);
+        assert!(edited.can_undo && !edited.can_redo);
+        assert_eq!(edited.revision, start.revision + 1);
+        doc.engine.lock().unwrap().undo().unwrap();
+        let undone = history_of(&doc);
+        assert!(!undone.can_undo && undone.can_redo);
+    }
 }
