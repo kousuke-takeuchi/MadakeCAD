@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::conn::pin_ref;
 use crate::geometry::Point;
 use crate::model::{Cable, CableCore, CoreEnd, Entity, Project, RunEnd, Sheet, Wire};
 use crate::netlist::{extract_wire_nets, pin_positions, Net, NetPin, CONNECT_EPS};
@@ -409,19 +410,6 @@ fn with_contact(text: String, contact: Option<&str>) -> String {
     }
 }
 
-/// 電線リストに載せるピンの表記。静的なプラグ・ソケットが極番号 (`pole`) を持てば、唯一のピン番号の
-/// 代わりにその極番号を使う (`X44A:2`)。極番号が無ければピン番号のまま。
-fn pin_display(sheet: &Sheet, entity_id: crate::EntityId, pin: &str) -> String {
-    if let Some(Entity::Symbol(s)) = sheet.entities.get(&entity_id) {
-        if matches!(s.symbol_id.as_str(), "connector_plug" | "connector_socket") {
-            if let Some(pole) = s.attrs.get(crate::mate::POLE_ATTR).map(|p| p.trim()).filter(|p| !p.is_empty()) {
-                return pole.to_string();
-            }
-        }
-    }
-    pin.to_string()
-}
-
 fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
     let by_id = crate::symbol::DefIndex::new(defs);
     let mut pin_hit: Option<(String, crate::EntityId, String, String)> = None;
@@ -468,7 +456,8 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
 
 /// ワイヤ端点1つの接続先表記。
 ///
-/// - シンボルのピンに一致 → `"参照記号:ピン番号"` (例 `K1:A1`、`TB1:3`)
+/// - シンボルのピンに一致 → `"参照記号:ピン番号"` (例 `K1:A1`、`TB1:3`)。ピン番号は
+///   [`crate::conn::pin_label`] の表記 (振り直した端子番号・コネクタの極番号)
 /// - ネットラベルに一致 → ラベル名 (このネットを辿った解決はしない。辿るのは
 ///   [`wire_from_to`]の役目 — G18)
 /// - どちらでもない (未接続) → 空文字
@@ -479,7 +468,7 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
 pub fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
     match resolve_endpoint(sheet, defs, at) {
         EndKind::Pin { entity_id, reference, pin, contact } => {
-            with_contact(format!("{reference}:{}", pin_display(sheet, entity_id, &pin)), contact.as_deref())
+            with_contact(pin_ref(sheet, entity_id, &reference, &pin), contact.as_deref())
         }
         EndKind::Label(name) => name,
         EndKind::None => String::new(),
@@ -511,7 +500,7 @@ fn resolve_label_end(
         .filter(|p| exclude.is_none_or(|(id, pin)| *id != p.entity_id || pin != &p.pin))
         .collect();
     match others.as_slice() {
-        [only] => (format!("{}:{}", only.reference, pin_display(sheet, only.entity_id, &only.pin)), ""),
+        [only] => (pin_ref(sheet, only.entity_id, &only.reference, &only.pin), ""),
         [] => (label_name.to_string(), REMARK_NO_DEVICE),
         _ => (label_name.to_string(), REMARK_MULTI_ENDED),
     }
@@ -576,7 +565,7 @@ fn from_to(
     for (i, kind) in kinds.iter().enumerate() {
         let text = match kind {
             EndKind::Pin { entity_id, reference, pin, contact } => {
-                with_contact(format!("{reference}:{}", pin_display(sheet, *entity_id, pin)), contact.as_deref())
+                with_contact(pin_ref(sheet, *entity_id, reference, pin), contact.as_deref())
             }
             EndKind::None => String::new(),
             EndKind::Label(name) => {
@@ -1976,5 +1965,47 @@ mod tests {
             project.sheets[0].entities.insert(e.id(), e);
         }
         assert_eq!(base_bom_rows(&project)[0][4], "2");
+    }
+
+    fn put(project: &mut Project, sheet: usize, entities: impl IntoIterator<Item = Entity>) {
+        for e in entities {
+            project.sheets[sheet].entities.insert(e.id(), e);
+        }
+    }
+
+    fn label(name: &str, x: f64, y: f64) -> Entity {
+        Entity::NetLabel(NetLabel {
+            id: Uuid::new_v4(),
+            at: Point::new(x, y),
+            name: name.into(),
+            rotation: 0,
+            attrs: Default::default(),
+        })
+    }
+
+    /// 指定のシンボルを置いたもの。
+    fn part(symbol_id: &str, reference: &str, value: &str) -> Entity {
+        let mut e = sym(reference, value);
+        if let Entity::Symbol(s) = &mut e {
+            s.symbol_id = symbol_id.into();
+        }
+        e
+    }
+
+    /// A wire on a renumbered terminal is written with the terminal's new number.
+    /// 端子番号を振り直した端子台に届く電線は、新しい端子番号で表記される。
+    #[test]
+    fn wire_ends_on_a_renumbered_terminal_use_the_new_number() {
+        let mut project = Project::new("t");
+        let mut tb = part("terminal_block_3p", "TB1", "");
+        let Entity::Symbol(s) = &mut tb else { unreachable!() };
+        s.attrs.insert("terminal_numbers".into(), "11,12,13".into());
+        let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+        let at = pin_positions(s, &def).into_iter().find(|(no, _)| no == "2").unwrap().1;
+        put(&mut project, 0, [tb, resistor("R1", 100.0, at.y), wire_between((at.x, at.y), (92.5, at.y))]);
+        let defs = sheet_symbol_defs(&project.sheets[0]);
+        assert_eq!(endpoint_label(&project.sheets[0], &defs, &at), "TB1:12");
+        let row = wire_list_rows(&project).remove(0);
+        assert_eq!(&row[1..3], ["R1:1", "TB1:12"], "{row:?}");
     }
 }
