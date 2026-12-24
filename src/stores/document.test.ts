@@ -107,6 +107,20 @@ describe("document store", () => {
     expect(store.project!.sheets.map((s) => s.id)).toEqual(["s2"]);
   });
 
+  // ja: シート移動のパッチは並び順だけを変え、表示中のシートと選択はそのままにする
+  it("a sheet_moved patch reorders the sheets and keeps the active sheet and selection", () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    const base = testProject().sheets[0];
+    store.project.sheets.push({ ...base, id: "s2" }, { ...base, id: "s3" });
+    store.activeSheetId = "s2";
+    store.selection = new Set(["e1"]);
+    store.applyPatch({ revision: 3, ops: [{ op: "sheet_moved", sheet_id: "s1", index: 2 }] });
+    expect(store.project!.sheets.map((s) => s.id)).toEqual(["s2", "s3", "s1"]);
+    expect(store.activeSheetId).toBe("s2");
+    expect([...store.selection]).toEqual(["e1"]);
+  });
+
   // ja: シートメタ更新のパッチはエンティティに触れない
   it("sheet-meta patches never touch the entities", () => {
     const store = useDocumentStore();
