@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "Embedded MCP server exposing MadakeCAD command API to AI agents"
+# Integration tests are listed below: one merged binary plus the files that set environment variables.
+autotests = false
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
@@ -23,3 +25,30 @@ base64 = "0.22"
 http-body-util = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 tower = { version = "0.5", features = ["util"] }
+
+[lib]
+doctest = false
+
+[[test]]
+name = "it"
+path = "tests/it.rs"
+
+[[test]]
+name = "agent_api"
+path = "tests/agent_api.rs"
+
+[[test]]
+name = "frame_templates_logo_api"
+path = "tests/frame_templates_logo_api.rs"
+
+[[test]]
+name = "macros_api"
+path = "tests/macros_api.rs"
+
+[[test]]
+name = "provider_api"
+path = "tests/provider_api.rs"
+
+[[test]]
+name = "symbols_api"
+path = "tests/symbols_api.rs"

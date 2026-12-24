@@ -8,6 +8,7 @@ description = "madake - MadakeCADのターミナルクライアント (Link API 
 [lib]
 name = "madake_cli"
 path = "src/lib.rs"
+doctest = false
 
 [[bin]]
 name = "madake"
