@@ -13,6 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::conn::pin_ref;
+use crate::draft::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, NetLabel, Project, Sheet, SheetId, XrefStyle};
 use crate::netlist::{extract_netlist, on_wire, Net};
@@ -568,7 +570,8 @@ pub const XREF_TABLE_COLUMNS: [&str; 5] = ["ネット", "線番", "接続先", "
 /// クロスリファレンス表の行 ([`XREF_TABLE_COLUMNS`] と同じ並び)。
 ///
 /// プロジェクト全体の統合ネット ([`extract_netlist_project`]) 1本が1行。
-/// 「接続先」はネットに繋がる全ピンの `参照記号:ピン番号`、「シート」はネットが現れるシート番号、
+/// 「接続先」はネットに繋がる全ピンの `参照記号:端子` ([`crate::conn::pin_ref`]。接点を運ぶピンは `/接点` も) で、
+/// 線番と接続先は番号の順 (K2はK10より前)。「シート」はネットが現れるシート番号、
 /// 「所在」はネットラベルの図面上の住所 (`/シート.ゾーン`)。行はネット名の昇順で決定的に並ぶ。
 pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows: Vec<Vec<String>> = extract_netlist_project(project)
@@ -582,15 +585,20 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
                 if let Some(no) = &m.net.wire_no {
                     wire_nos.insert(no.clone());
                 }
+                let sheet = project.sheet(m.sheet_id);
                 for p in &m.net.pins {
-                    pins.insert(p.to_string());
+                    pins.insert(match (sheet, &p.contact) {
+                        (Some(s), None) => pin_ref(s, p.entity_id, &p.reference, &p.pin),
+                        (Some(s), Some(c)) => format!("{}/{c}", pin_ref(s, p.entity_id, &p.reference, &p.pin)),
+                        (None, _) => p.to_string(),
+                    });
                 }
                 sheet_nos.insert(m.sheet_no);
             }
             vec![
                 net.name,
-                wire_nos.into_iter().collect::<Vec<_>>().join(", "),
-                pins.into_iter().collect::<Vec<_>>().join(", "),
+                join_natural(wire_nos),
+                join_natural(pins),
                 sheet_nos
                     .into_iter()
                     .map(|s| s.to_string())
@@ -606,6 +614,13 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
         .collect();
     rows.sort_by(|a, b| (&a[0], &a[2]).cmp(&(&b[0], &b[2])));
     rows
+}
+
+/// 重複の無い文字の集まりを、番号の順 ([`natural_cmp`]) に並べて `, ` でつなぐ。
+fn join_natural(values: BTreeSet<String>) -> String {
+    let mut values: Vec<String> = values.into_iter().collect();
+    values.sort_by(|a, b| natural_cmp(a, b));
+    values.join(", ")
 }
 
 /// クロスリファレンス表のCSV。見出しは [`XREF_TABLE_COLUMNS`]、行は [`xref_table_rows`]。
@@ -1439,5 +1454,40 @@ mod tests {
         assert_eq!(xref_addresses(&project, copy_id, "24V_1"), expected);
         assert_eq!(sheet_xrefs(&project, copy_id)[&label_id], expected[0]);
         assert_eq!(dest_sheet_names(&project, copy_id, "24V_1"), vec!["Sheet2".to_string()]);
+    }
+
+    /// The cross-reference table writes a renumbered terminal with its new number.
+    /// クロスリファレンス表では、端子番号を振り直した端子が新しい端子番号で書かれる。
+    #[test]
+    fn the_cross_reference_table_uses_renumbered_terminal_numbers() {
+        let mut project = Project::new("t");
+        let mut tb = symbol("terminal_block_3p", "TB1", 100.0, 50.0);
+        let Entity::Symbol(s) = &mut tb else { unreachable!() };
+        s.attrs.insert("terminal_numbers".into(), "11,12,13".into());
+        let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+        let at = crate::netlist::pin_positions(s, &def).into_iter().find(|(no, _)| no == "1").unwrap().1;
+        for e in [tb, wire(&[(at.x - 20.0, at.y), (at.x, at.y)])] {
+            project.sheets[0].entities.insert(e.id(), e);
+        }
+        assert_eq!(xref_table_rows(&project)[0][2], "TB1:11");
+    }
+
+    /// Pins and wire numbers in the cross-reference table are listed in number order (R2 before R10, 2 before 10).
+    /// クロスリファレンス表の接続先と線番は、番号の順に並ぶ (R2はR10より前、2は10より前)。
+    #[test]
+    fn the_cross_reference_table_lists_pins_and_numbers_in_number_order() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
+        for (i, (reference, no)) in [("R10", "10"), ("R2", "2")].into_iter().enumerate() {
+            let mut w = wire(&[(107.5, 50.0), (130.0, 50.0)]);
+            if let Entity::Wire(w) = &mut w {
+                w.net = Some(no.into());
+            }
+            for e in [symbol("resistor", reference, 100.0, 50.0), w, label("P24", 130.0, 50.0)] {
+                project.sheets[i].entities.insert(e.id(), e);
+            }
+        }
+        let rows = xref_table_rows(&project);
+        assert_eq!((rows[0][1].as_str(), rows[0][2].as_str()), ("2, 10", "R2:2, R10:2"), "{rows:?}");
     }
 }
