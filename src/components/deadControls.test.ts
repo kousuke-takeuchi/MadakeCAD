@@ -1,0 +1,104 @@
+// 画面の各部の仕様: 機能のない操作部品は表示しない。
+import { createPinia, type Pinia, setActivePinia } from "pinia";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { type Component, createSSRApp } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { i18n } from "../i18n";
+import { useUiStore } from "../stores/ui";
+import { useWireNumbersStore } from "../stores/wireNumbers";
+import ChatContextMenu from "./chat/ChatContextMenu.vue";
+import devicePanelSource from "./DevicePanel.vue?raw";
+import ProjectPanel from "./ProjectPanel.vue";
+import SettingsDialog from "./settings/SettingsDialog.vue";
+import StatusBar from "./StatusBar.vue";
+import terminalEditorSource from "./TerminalEditorDialog.vue?raw";
+import TitleBar from "./TitleBar.vue";
+import WireNumberDialog from "./WireNumberDialog.vue";
+
+let pinia: Pinia;
+
+function render(component: Component): Promise<string> {
+  const app = createSSRApp(component).use(pinia).use(i18n);
+  app.provide("controller", {
+    snapEnabled: true,
+    orthoEnabled: false,
+    cursorWorld: { x: 0, y: 0 },
+    vp: { scale: 4 },
+    requestRedraw() {},
+  });
+  return renderToString(app);
+}
+
+/** ツールチップ(title属性)の一覧。アイコンだけのボタンはこれが表示名になる。 */
+const titles = (html: string) => [...html.matchAll(/title="([^"]*)"/g)].map((m) => m[1]);
+
+describe("controls without a function", () => {
+  const original = i18n.global.locale.value;
+  beforeAll(() => {
+    i18n.global.locale.value = "ja";
+  });
+  afterAll(() => {
+    i18n.global.locale.value = original;
+  });
+  beforeEach(() => {
+    pinia = createPinia();
+    setActivePinia(pinia);
+  });
+
+  // ja: プロジェクトマネージャーのツールバーは「シートを追加」と「プロジェクトを開く」だけを表示する
+  it("shows only add sheet and open in the project manager toolbar", async () => {
+    expect(titles(await render(ProjectPanel))).toEqual(["シートを追加", "プロジェクトを開く"]);
+  });
+
+  // ja: タイトルバーに印刷ボタンは表示しない
+  it("shows no print button in the title bar", async () => {
+    const shown = titles(await render(TitleBar));
+    expect(shown).not.toContain("印刷");
+    expect(shown).toContain("設定");
+  });
+
+  // ja: ステータスバーの切り替えボタンはグリッド表示・グリッドスナップ・直交モードの3つだけになる
+  it("shows only the grid, snap and ortho toggles in the status bar", async () => {
+    expect(titles(await render(StatusBar))).toEqual(["グリッド表示", "グリッドスナップ", "直交モード"]);
+  });
+
+  // ja: ステータスバーに固定表示の「MCP 9310」「モデル」「▾」は出さない
+  it("shows no fixed MCP port, model label or dropdown mark in the status bar", async () => {
+    const html = await render(StatusBar);
+    for (const fixed of ["MCP", "9310", "モデル", "▾"]) expect(html).not.toContain(fixed);
+  });
+
+  // ja: 設定ダイアログのカテゴリは「一般」と「エージェント」の2つだけになる
+  it("lists only the General and Agent categories in the settings dialog", async () => {
+    useUiStore().settingsOpen = true;
+    const html = await render(SettingsDialog);
+    const tree = [...html.matchAll(/<button class="[^"]*tree-item[^"]*"[^>]*>([^<]*)</g)];
+    expect(tree.map((m) => m[1].trim())).toEqual(["一般", "エージェント"]);
+  });
+
+  // ja: デバイスの右クリックメニューに「未配置をまとめて配置」は表示しない
+  it("has no place-all entry in the device context menu", () => {
+    expect(devicePanelSource).not.toContain("placeAll");
+  });
+
+  // ja: チャットの「コンテキストに追加」メニューは添付と図面からの追加だけを表示する
+  it("offers only attachments and the drawing in the chat context menu", async () => {
+    const html = await render(ChatContextMenu);
+    expect(html.match(/<button/g)).toHaveLength(2);
+    expect(html).not.toContain("部品DB");
+    expect(html).not.toContain("規格");
+  });
+
+  // ja: 線番の自動採番ダイアログに、選べない「ゾーン基準」は表示しない
+  it("does not list the zone-based scheme in the wire numbering dialog", async () => {
+    useWireNumbersStore().$patch({ open: true });
+    const html = await render(WireNumberDialog);
+    expect(html).toContain("連番");
+    expect(html).not.toContain("ゾーン基準");
+  });
+
+  // ja: 端子番号の振り直しに、選べない「選択行」の指定は表示しない
+  it("has no selected-rows choice when renumbering terminals", () => {
+    expect(terminalEditorSource).not.toContain("targetSelected");
+  });
+});

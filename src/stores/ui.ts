@@ -5,6 +5,7 @@ import { i18n } from "../i18n";
 import type { ViewClass } from "../canvas/viewClasses";
 import type { SheetKind } from "../ipc";
 import { useChatStore } from "./chat";
+import { stripCommandPrefix } from "../composables/logText";
 
 /**
  * 左ドックのタブ。"chat" は chat store の panelOpen="expanded" と対で同期する。
@@ -97,7 +98,7 @@ export const useUiStore = defineStore("ui", {
       else this.hiddenViewClasses.add(c);
     },
     log(line: string) {
-      this.commandHistory.push(line);
+      this.commandHistory.push(stripCommandPrefix(line));
       if (this.commandHistory.length > 200) this.commandHistory.shift();
     },
   },

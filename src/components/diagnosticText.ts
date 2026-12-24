@@ -1,0 +1,79 @@
+// 検証・シミュレーションの指摘を、内部コードではなく文章で見せるための対応表。
+// 文章はi18nの `verification.codes.<コード>` にある。詳細はバックエンドの message が持つ。
+
+/** バックエンドが出しうる指摘コード (madake-core)。増えたらここと全ロケールに足す。 */
+export const DIAGNOSTIC_CODES = [
+  "erc.cable_core_overflow",
+  "erc.cable_core_unassigned",
+  "erc.cable_cores_shorted",
+  "erc.cable_run_end_detached",
+  "erc.coil_without_contact",
+  "erc.contact_overflow",
+  "erc.contact_pole_repeated",
+  "erc.dangling_label",
+  "erc.dangling_wire",
+  "erc.duplicate_reference",
+  "erc.empty_net_name",
+  "erc.empty_reference",
+  "erc.invalid_contact_config",
+  "erc.label_conflict",
+  "erc.leader_target_missing",
+  "erc.mate_one_sided",
+  "erc.mate_pole_mismatch",
+  "erc.mate_unknown",
+  "erc.orphan_contact",
+  "erc.outside_paper",
+  "erc.pin_group_invalid",
+  "erc.pin_group_overlap",
+  "erc.pin_group_unknown_pin",
+  "erc.pin_group_unsupported",
+  "erc.port_contact_unmatched",
+  "erc.port_label_unsplit",
+  "erc.port_to_plain_pin",
+  "erc.terminal_swap_unknown",
+  "erc.unconnected_pin",
+  "erc.view_part_mismatch",
+  "erc.view_pin_repeated",
+  "elec.approximate_mode",
+  "elec.fuse_rating",
+  "elec.no_current_attr",
+  "elec.unreachable_load",
+  "elec.voltage_drop",
+  "elec.wire_ampacity",
+  "panel.off_rail",
+  "panel.orphan_footprint",
+  "panel.overlap",
+  "panel.rail_fill",
+  "terminal.accessory_invalid",
+  "terminal.jumper_invalid",
+  "terminal.jumper_unknown_terminal",
+  "terminal.unconnected",
+  "sim.converter_overload",
+  "sim.fuse_rating",
+  "sim.load_voltage",
+  "sim.pin_rating",
+  "sim.source_overload",
+  "sim.wire_ampacity",
+  "sim.wire_unchecked",
+] as const;
+
+const known = new Set<string>(DIAGNOSTIC_CODES);
+
+/** 指摘コードの見出し文。知らないコードは汎用の文にする (コードそのものは返さない)。 */
+export function diagnosticTitle(code: string, t: (key: string) => string): string {
+  return t(known.has(code) ? `verification.codes.${code}` : "verification.unknownCode");
+}
+
+export type Severity = "error" | "warning" | "info";
+
+/** 知らない重さは「情報」の見た目・絞り込みで扱う。 */
+export function severityOf(severity: string): Severity {
+  return severity === "error" || severity === "warning" ? severity : "info";
+}
+
+const MARKS: Record<string, string> = { error: "✗", warning: "⚠", info: "ℹ" };
+
+/** 重さの印。知らない重さは中立の印にする。 */
+export function severityMark(severity: string): string {
+  return MARKS[severity] ?? "•";
+}

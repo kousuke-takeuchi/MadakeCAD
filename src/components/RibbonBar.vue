@@ -4,7 +4,7 @@ import {
   Activity, AlignJustify, Cable, Circle, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
   FileOutput, FilePlus, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Frame, Grid3x3, Hash,
   Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks, Minus,
-  Move, MoveRight, Network, Package, Pencil, Route, Rows3, Ruler, Save, Scissors, Shapes, ShieldCheck,
+  MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
   Spline, Square, SquareDashed,
   Table2, Tag, Trash2, Type,
   type LucideIcon,
@@ -102,10 +102,7 @@ async function runVerification() {
   ui.log(t("ribbon.verifyDoneLog", c));
 }
 
-/**
- * 改訂欄編集ダイアログを開く (IAでは「プロジェクト」タブ>シート>改訂欄。
- * 同タブは未実装のため、実装済みの「回路図」タブの編集グループから起動する)。
- */
+/** 改訂欄編集ダイアログを開く (リボン「回路図」タブの編集グループ)。 */
 function openRevisions() {
   const sheet = useDocumentStore().activeSheet;
   if (!sheet) {
@@ -200,21 +197,6 @@ function startWireLegend() {
   }
   controller.setTool("wire_legend");
   ui.log(t("wireLegend.startLog"));
-}
-
-function todo(name: string) {
-  ui.log(t("ribbon.todoLog", { name }));
-}
-
-/** 未実装の小ボタン (淡く出したまま、押すとログに理由を出す)。 */
-function todoItem(label: string, icon: LucideIcon): RibbonItem {
-  return {
-    label,
-    icon,
-    action: () => todo(label),
-    isDisabled: () => true,
-    title: t("panel.todoPhase"),
-  };
 }
 
 /**
@@ -373,7 +355,6 @@ async function openTerminalEditor(check = false) {
 
 /**
  * PLC I/O割付表エディタを開く。`generate`ならそのままI/O図面の生成設定まで開く。
- * IAでは「読み込み/書き出し」タブだが、同タブは未実装のため実装済みの
  * 「レポート」タブのPLC I/Oグループから起動する (端子台エディタと同じ扱い)。
  */
 async function openPlcEditor(generate = false) {
@@ -459,21 +440,7 @@ const reportGroups = computed<RibbonGroup[]>(() => [
       color: "var(--icon-edit)",
       action: () => openPdfBook(),
     },
-    small: [
-      [
-        {
-          label: t("reports.ribbonSheetify"),
-          icon: Frame,
-          action: () => openReport("wire-list", "pdf"),
-        },
-        {
-          label: t("reports.ribbonCsv"),
-          icon: FileSpreadsheet,
-          action: () => openReport("wire-list", "csv"),
-        },
-        { label: t("reports.ribbonPickTargets"), icon: ListChecks, action: () => openPdfBook() },
-      ],
-    ],
+    small: [],
   },
 ]);
 
@@ -623,8 +590,6 @@ const adminGroups = computed<RibbonGroup[]>(() => [
     },
     small: [
       [
-        { label: t("ribbon.adminSmall.partsDb"), icon: Package, action: () => todo(t("ribbon.adminSmall.partsDb")) },
-        { label: t("ribbon.adminSmall.macros"), icon: Copy, action: () => todo(t("ribbon.adminSmall.macros")) },
         { label: t("ribbon.adminSmall.userLibrary"), icon: FolderPlus, action: () => openSymbolsFolder() },
       ],
     ],
@@ -639,11 +604,6 @@ const adminGroups = computed<RibbonGroup[]>(() => [
     },
     small: [
       [
-        {
-          label: t("frameTemplates.ribbonTitleBlock"),
-          icon: Table2,
-          action: () => todo(t("frameTemplates.ribbonTitleBlock")),
-        },
         { label: t("templates.ribbonButton"), icon: LayoutTemplate, action: () => openTemplates() },
       ],
     ],
@@ -656,15 +616,14 @@ interface RibbonItem {
   action: () => void;
   isActive?: () => boolean;
   /**
-   * 使えない操作 (まだ実装していない・いまのシートでは使えない)。
-   * デザイン原則5「未実装機能もUIに見せ、操作時に未実装をログする」に従い、
-   * **見た目だけを淡くし、押すと理由をログに出す**。`disabled`属性・`aria-disabled`は
-   * 付けない: 押しても何も起きないボタンにすると「なぜ使えないか」を伝えられないため。
+   * いまのシート種別では使えない操作。**見た目だけを淡くし、押すと理由をログに出す**。
+   * `disabled`属性・`aria-disabled`は付けない: 押しても何も起きないボタンにすると
+   * 「なぜ使えないか」を伝えられないため。
    */
   isDisabled?: () => boolean;
   /** 同じ表示名が並びうるとき(最近使ったファイル)の識別子。既定はlabel。 */
   key?: string;
-  /** ツールチップ (未実装のフェーズ・使えない理由、フルパスなどの補足)。 */
+  /** ツールチップ (使い方、フルパスなどの補足)。 */
   title?: string;
 }
 interface RibbonGroup {
@@ -678,8 +637,6 @@ interface RibbonGroup {
 /**
  * 「パネル」タブ (.pen「M4デザイン - リボン パネル/レポート/管理タブ」)。
  * 盤レイアウトシートを開くと自動でこのタブになる (`ui.syncSheetKind`)。
- * Task 7で実装する操作 (バルーン採番・間隔チェック・盤の帳票) と、フェーズ6の
- * フットプリント作り込みは**淡いdisabled表示のまま並べ、押すと未実装をログする**。
  */
 const panelGroups = computed<RibbonGroup[]>(() => [
   {
@@ -729,8 +686,6 @@ const panelGroups = computed<RibbonGroup[]>(() => [
     },
     small: [
       [
-        todoItem(t("ribbon.panelSmall.insertByPart"), Cpu),
-        todoItem(t("ribbon.panelSmall.lookupEdit"), Table2),
         {
           label: t("ribbon.panelSmall.nameplate"),
           icon: Tag,
@@ -767,7 +722,6 @@ const panelGroups = computed<RibbonGroup[]>(() => [
           isDisabled: () => !onPanelSheet.value,
           title: t("panelMarks.align.ribbonHint"),
         },
-        todoItem(t("ribbon.panelSmall.alignRail"), Rows3),
       ],
       [
         {
@@ -824,25 +778,13 @@ const groups = computed<RibbonGroup[]>(() => [
       isActive: () => controller.tool === "wire",
       isDisabled: schematicOnly,
     },
-    // 5つ目 (電線品番凡例) は1列に入らないので、smallColumnsで2列目へ送る
+    // 1列に入りきらない分はsmallColumnsで2列目へ送る
     // (1列に積むとリボンの下端からはみ出し、下の画面に隠れて押せなくなる)
     small: smallColumns([
-      {
-        label: t("ribbon.buttons.multiBus"),
-        icon: AlignJustify,
-        action: () => todo(t("ribbon.buttons.multiBus")),
-        isDisabled: schematicOnly,
-      },
       {
         label: t("wireNumbers.ribbonButton"),
         icon: ListOrdered,
         action: () => openWireNumbers(),
-        isDisabled: schematicOnly,
-      },
-      {
-        label: t("ribbon.buttons.signalArrow"),
-        icon: MoveRight,
-        action: () => todo(t("ribbon.buttons.signalArrow")),
         isDisabled: schematicOnly,
       },
       {
@@ -883,12 +825,6 @@ const groups = computed<RibbonGroup[]>(() => [
     },
     small: [[
       {
-        label: t("ribbon.buttons.terminalBlock"),
-        icon: LayoutGrid,
-        action: () => openSymbolPicker(),
-        isDisabled: schematicOnly,
-      },
-      {
         label: t("templates.ribbonButton"),
         icon: LayoutTemplate,
         action: () => openTemplates(),
@@ -905,16 +841,14 @@ const groups = computed<RibbonGroup[]>(() => [
   {
     name: t("ribbon.schematicGroup.edit"),
     big: {
-      label: t("ribbon.buttons.edit"),
-      icon: Pencil,
+      label: t("ribbon.buttons.select"),
+      icon: MousePointer2,
       color: "var(--icon-edit)",
       action: () => controller.setTool("select"),
       isActive: () => controller.tool === "select",
     },
     small: [
       [
-        { label: t("ribbon.buttons.move"), icon: Move, action: () => { controller.setTool("select"); ui.log(t("ribbon.moveLog")); } },
-        { label: t("ribbon.buttons.trim"), icon: Scissors, action: () => todo(t("ribbon.buttons.trim")) },
         { label: t("ribbon.buttons.delete"), icon: Trash2, action: () => controller.deleteSelection() },
       ],
       [
@@ -982,7 +916,7 @@ const groups = computed<RibbonGroup[]>(() => [
   },
 ]);
 
-/** 表示中のタブのグループ。まだ実装していないタブはnull (プレースホルダを出す)。 */
+/** 表示中のタブのグループ。「表示」タブはグループ定義を持たないのでnull (専用の描画)。 */
 const activeGroups = computed<RibbonGroup[] | null>(() => {
   if (activeTab.value === "schematic") return groups.value;
   if (activeTab.value === "panel") return panelGroups.value;
@@ -1042,7 +976,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
           </div>
         </template>
       </template>
-      <template v-else-if="activeTab === 'view'">
+      <template v-else>
         <div class="ribbon-group">
           <div class="ribbon-group-body">
             <div v-for="(col, ci) in viewClassColumns" :key="ci" class="ribbon-smalls">
@@ -1062,9 +996,6 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
           <div class="ribbon-group-label">{{ t("view.groupLabel") }} ▾</div>
         </div>
       </template>
-      <div v-else class="ribbon-placeholder">
-        {{ t("ribbon.placeholder", { tab: t(`ribbon.tab.${activeTab}`) }) }}
-      </div>
     </div>
     <PanelAlignPopover v-if="alignOpen" @close="alignOpen = false" />
   </div>
@@ -1102,13 +1033,6 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   align-items: stretch;
   padding: 4px 6px 2px;
   height: 96px;
-}
-.ribbon-placeholder {
-  display: flex;
-  align-items: center;
-  padding: 0 16px;
-  font-size: 11px;
-  color: var(--ui-muted);
 }
 .ribbon-group {
   display: flex;
@@ -1168,7 +1092,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
 }
 .ribbon-small:hover { background: var(--hover-bg); }
 .ribbon-small.active { background: var(--sel-blue); }
-/* 使えない操作 (未実装・このシートでは使えない): 淡く出したまま押せる (押すと理由をログ) */
+/* このシートでは使えない操作: 淡く出したまま押せる (押すと理由をログ) */
 .ribbon-big.disabled,
 .ribbon-small.disabled { color: var(--off-fg); }
 .ribbon-big.disabled :deep(svg),

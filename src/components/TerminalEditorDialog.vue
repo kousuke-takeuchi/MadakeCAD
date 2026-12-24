@@ -147,11 +147,6 @@ const showRenumber = ref(false);
 const renumberStart = ref(1);
 const renumberStep = ref(1);
 const renumberPrefix = ref("");
-/**
- * 採番の対象。「選択行」はコマンドに行単位のスコープが無いためフェーズ6送りで、
- * デザインどおりラジオを並べたまま無効にする (読み取り専用の欄に化けさせない)。
- */
-const renumberScope = ref<"all" | "selected">("all");
 const renumberPopover = ref<HTMLElement | null>(null);
 /** プレビュー (適用前に、実際に付く端子番号の一覧を見せる)。 */
 const renumberPreview = computed(() =>
@@ -185,7 +180,6 @@ function toggleRenumber() {
   renumberStart.value = 1;
   renumberStep.value = 1;
   renumberPrefix.value = "";
-  renumberScope.value = "all";
   showRenumber.value = true;
 }
 
@@ -610,19 +604,6 @@ async function generateDiagram() {
               <span>{{ t("terminals.renumber.prefix") }}</span>
               <input v-model="renumberPrefix" type="text" class="popover-input mono" />
             </label>
-            <div class="popover-field">
-              <span>{{ t("terminals.renumber.target") }}</span>
-              <span class="popover-radios">
-                <label class="popover-radio">
-                  <input v-model="renumberScope" type="radio" value="all" />
-                  {{ t("terminals.renumber.targetAll") }}
-                </label>
-                <label class="popover-radio" :title="t('terminals.renumber.targetSelectedHint')">
-                  <input v-model="renumberScope" type="radio" value="selected" disabled />
-                  {{ t("terminals.renumber.targetSelected", { count: terminals.selectedTerminals.length }) }}
-                </label>
-              </span>
-            </div>
             <div class="popover-preview">
               <span>{{ t("terminals.renumber.preview") }}</span>
               <div class="popover-box" :class="{ invalid: renumberIssue !== null }">
@@ -1139,7 +1120,6 @@ async function generateDiagram() {
 .popover-radios { display: flex; gap: 10px; }
 .popover-radio { display: flex; align-items: center; gap: 4px; color: var(--ui-text); }
 .popover-radio input { margin: 0; }
-.popover-radio:has(input:disabled) { color: var(--ui-muted); }
 .popover-preview {
   display: flex;
   flex-direction: column;

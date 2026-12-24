@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 左ドック (デザイン: 「左パネル(タブ式)」)。幅340px・全高。
+// 左ドック (デザイン: 「左パネル(タブ式)」)。全高。幅は右端のドラッグで変え、折りたためる。
 // タブ行 + 「プロジェクト」= ProjectPanel / 「デバイス」= DevicePanel / 「エージェント」= ChatDock。
 // プロジェクトとエージェントは v-show で常時マウントし、タブ切替で会話やストリーミングを
 // 壊さない (デバイスタブは状態を持たないので v-if でよい)。
@@ -7,9 +7,10 @@
 // chat.panelOpen="expanded" の意味は「左ドックのエージェントタブ表示」。
 // 浮き入力カード (CanvasView の ChatPanel) の送信/展開もこの状態を立てるので、
 // ここで panelOpen ⇔ leftPanelTab を同期する。
-import { History, LoaderCircle, Minus } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, History, LoaderCircle, Minus } from "lucide-vue-next";
 import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { usePanelWidth } from "../composables/panelWidth";
 import { usePopover } from "../composables/popover";
 import { useChatStore } from "../stores/chat";
 import { useSettingsStore } from "../stores/settings";
@@ -27,6 +28,8 @@ const chat = useChatStore();
 const ui = useUiStore();
 const settings = useSettingsStore();
 const store = useDocumentStore();
+
+const { width, collapsed, setCollapsed, startResize } = usePanelWidth("madake.leftPanel");
 
 const { open: historyOpen, toggle: toggleHistory, close: closeHistory } = usePopover();
 
@@ -61,18 +64,43 @@ function minimize() {
   selectTab("project");
 }
 
+// 外からタブが切り替わったら、折りたたんでいても中身を見せる
+watch(
+  () => ui.leftPanelTab,
+  () => setCollapsed(false),
+);
+
 // 浮きカードからの送信/展開など、外から panelOpen が変わった場合もタブを合わせる。
 watch(
   () => chat.panelOpen,
   (state) => {
-    if (state === "expanded") ui.setLeftPanelTab("chat");
+    if (state === "expanded") {
+      ui.setLeftPanelTab("chat");
+      setCollapsed(false);
+    }
     else if (ui.leftPanelTab === "chat") ui.setLeftPanelTab("project");
   },
 );
 </script>
 
 <template>
-  <aside class="left-panel">
+  <aside class="left-panel" :class="{ collapsed }" :style="collapsed ? undefined : { width: `${width}px` }">
+    <button
+      v-if="collapsed"
+      class="icon-btn reopen"
+      :title="t('leftPanel.expandPanel')"
+      @click="setCollapsed(false)"
+    >
+      <ChevronRight :size="13" />
+    </button>
+    <div
+      v-else
+      class="resizer"
+      :title="t('leftPanel.resizeHint')"
+      @pointerdown="startResize"
+      @dblclick="setCollapsed(true)"
+    />
+    <div v-show="!collapsed" class="content">
     <div class="tabs" role="tablist" :aria-label="t('leftPanel.tabsLabel')">
       <button
         v-for="t in tabs"
@@ -87,6 +115,10 @@ watch(
         <span class="underline" />
       </button>
       <span class="spacer" />
+
+      <button class="icon-btn" :title="t('leftPanel.collapsePanel')" @click="setCollapsed(true)">
+        <ChevronLeft :size="13" />
+      </button>
 
       <template v-if="chatTab">
         <span class="badge" :class="{ off: !connected }">
@@ -124,12 +156,13 @@ watch(
     <DevicePanel v-if="ui.leftPanelTab === 'devices'" />
     <PanelPartsPanel v-if="ui.leftPanelTab === 'panel' && panelSheet" />
     <ChatDock v-show="chatTab" />
+    </div>
   </aside>
 </template>
 
 <style scoped>
 .left-panel {
-  width: 340px;
+  position: relative;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -140,11 +173,37 @@ watch(
   user-select: none;
 }
 
+.left-panel.collapsed {
+  width: 22px;
+  align-items: center;
+  padding-top: 6px;
+}
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 10;
+}
+.resizer:hover {
+  background: var(--acad-blue);
+}
+
 /* タブ行 */
 .tabs {
   position: relative;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;
   flex-shrink: 0;
   padding: 0 6px;
@@ -160,6 +219,7 @@ watch(
   position: absolute;
   top: calc(100% + 4px);
   right: 6px;
+  max-width: calc(100% - 12px);
   z-index: 21;
 }
 .tab {
@@ -168,7 +228,7 @@ watch(
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  padding: 7px 10px 0;
+  padding: 7px 7px 0;
   border: none;
   background: transparent;
   cursor: pointer;

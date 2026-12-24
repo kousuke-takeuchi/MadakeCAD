@@ -2,26 +2,28 @@
 // キャンバス左下の浮き入力カード (デザイン: 「AIチャットパネル」折りたたみ状態)。
 // 展開状態の会話は左ドックのエージェントタブ (LeftPanel > ChatDock) が持つので、
 // このカードは chat.panelOpen==="collapsed" の間だけ CanvasView が描く。
-// 最小化はローカル状態。図面の編集は一切行わない。
+// 最小化 (既定) はlocalStorageに残し、タイトルを押すと入力カードが開く。図面の編集は一切行わない。
 import { Maximize2, Minus, SquarePen } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useChatComposer } from "../../composables/chatComposer";
 import ChatComposerFooter from "./ChatComposerFooter.vue";
 import ChatAttachmentBar from "./ChatAttachmentBar.vue";
 import { useChatDropHandlers } from "../../composables/chatDrop";
+import { loadCardMinimized, saveCardMinimized } from "../../composables/chatCard";
 
 const { store, ui, draft, attachments, onKeydown } = useChatComposer();
 const { t } = useI18n();
 const drop = useChatDropHandlers(() => t("chat.attach.pastedName"));
 
-const minimized = ref(false);
+// 既定は最小化 (図面の表題欄に重ねない)。開いた状態は次の起動でも保つ
+const minimized = ref(loadCardMinimized());
+watch(minimized, (value) => saveCardMinimized(value));
 
 const title = computed(() => (store.messages.length ? t("chat.panel.titleActive") : t("chat.panel.titleNew")));
 
 /** 左ドックのエージェントタブを開く。 */
 function expand() {
-  minimized.value = false;
   ui.openAgentTab();
 }
 </script>
@@ -31,7 +33,7 @@ function expand() {
     <!-- 最小化: タイトルバーのみ -->
     <div v-if="minimized" class="panel minimized">
       <SquarePen :size="14" class="head-icon" />
-      <span class="head-title">{{ title }}</span>
+      <button class="open-card" @click="minimized = false"><span class="head-title">{{ title }}</span></button>
       <span class="spacer" />
       <button class="icon-btn" :title="t('chat.panel.expand')" @click="expand"><Maximize2 :size="12" /></button>
     </div>
@@ -110,6 +112,17 @@ function expand() {
   padding: 10px 12px;
   border-radius: 12px;
   box-shadow: var(--shadow-panel);
+}
+
+.open-card {
+  display: flex;
+  flex: 1;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 /* ヘッダ */

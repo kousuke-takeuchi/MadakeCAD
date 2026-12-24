@@ -17,11 +17,6 @@ function cancel() {
   if (wireNumbers.open) wireNumbers.cancel();
 }
 
-/** ゾーン基準はM4予定。選べないことをログで知らせる。 */
-function zoneUnavailable() {
-  ui.log(t("wireNumbers.zoneDisabledLog"));
-}
-
 async function run() {
   if (!wireNumbers.startValid) {
     ui.log(t("wireNumbers.invalidLog"));
@@ -63,14 +58,6 @@ async function run() {
             <span class="radio-label">{{ t("wireNumbers.sequential") }}</span>
             <span class="example mono">{{ t("wireNumbers.sequentialExample") }}</span>
           </label>
-          <div class="radio-block">
-            <label class="radio disabled" :title="t('wireNumbers.zoneDisabled')" @click="zoneUnavailable">
-              <input type="radio" value="zone" :checked="wireNumbers.method === 'zone'" disabled />
-              <span class="radio-label">{{ t("wireNumbers.zone") }}</span>
-              <span class="example mono">{{ t("wireNumbers.zoneExample") }}</span>
-            </label>
-            <span class="example indent">{{ t("wireNumbers.zoneDisabled") }}</span>
-          </div>
         </div>
 
         <div class="group">
@@ -196,14 +183,7 @@ async function run() {
   cursor: pointer;
   white-space: nowrap;
 }
-.radio-block {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.indent { padding-left: 21px; }
 .radio input { accent-color: var(--acad-blue); margin: 0; }
-.radio.disabled { cursor: default; color: var(--ui-muted); }
 .radio-label { line-height: 16px; }
 .example { font-size: 10px; color: var(--ui-placeholder); }
 .mono { font-family: var(--mono-font); }
