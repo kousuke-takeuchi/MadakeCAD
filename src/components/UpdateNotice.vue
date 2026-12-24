@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 更新の通知カード (.pen「自動更新デザイン」`qyYGO`の「起動時の通知」)。
-// 起動時の確認で新しい版が見つかったときだけ、作図画面の右下に重ねる。新しい部品ではなく
+// 起動時の確認で新しい版が見つかったときだけ、作図画面の右下 (`ToastHost`の列の一番下) に重ねる。新しい部品ではなく
 // 既存のカード (card-bg + acad-blue枠、角丸8) にDSボタン主/副を載せたもの。
 // 「後で」はこの起動中その版を出さない。ダウンロード中は進捗バーに変わる。
 import { computed } from "vue";
@@ -33,7 +33,7 @@ const line = computed(() => updateStatusLine(updates.$state));
     <div class="actions">
       <button class="link" @click="updates.openReleasePage()">{{ t("updates.releaseNotes") }}</button>
       <button class="btn secondary" :disabled="busy" @click="updates.dismiss()">{{ t("updates.notice.later") }}</button>
-      <button class="btn primary" :disabled="busy" @click="updates.install(t('updates.unsavedConfirm'))">
+      <button class="btn primary" :disabled="busy" @click="updates.install()">
         {{ updates.support === "manual" ? t("updates.openReleasePage") : t("updates.installRestart") }}
       </button>
     </div>
@@ -42,9 +42,8 @@ const line = computed(() => updateStatusLine(updates.$state));
 
 <style scoped>
 .notice {
-  position: fixed;
-  right: 16px;
-  bottom: 40px;
+  position: relative;
+  pointer-events: auto;
   width: 360px;
   display: flex;
   flex-direction: column;

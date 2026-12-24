@@ -5,6 +5,7 @@ import { i18n } from "../i18n";
 import type { ViewClass } from "../canvas/viewClasses";
 import type { SheetKind } from "../ipc";
 import { useChatStore } from "./chat";
+import { stripCommandPrefix } from "../composables/logText";
 
 /**
  * 左ドックのタブ。"chat" は chat store の panelOpen="expanded" と対で同期する。
@@ -30,6 +31,11 @@ export const useUiStore = defineStore("ui", {
     symbolPickerOpen: false,
     settingsOpen: false,
     leftPanelTab: "project" as LeftPanelTab,
+    /**
+     * 利用者が左ドックの表示を求めた回数。増えるたびに、折りたたんだ左ドックを開く。
+     * シートの切り替えなど、自動のタブ変更では増やさない。
+     */
+    leftPanelRevealRequest: 0,
     /** 表示中のリボンタブ。盤レイアウトシートを開くと「パネル」へ自動で移る。 */
     ribbonTab: "schematic" as RibbonTab,
     /**
@@ -50,8 +56,10 @@ export const useUiStore = defineStore("ui", {
     },
   },
   actions: {
+    /** 利用者の操作で左ドックのタブを開く (折りたたんでいれば、左ドックも開く)。 */
     setLeftPanelTab(tab: LeftPanelTab) {
       this.leftPanelTab = tab;
+      this.leftPanelRevealRequest += 1;
     },
     setRibbonTab(tab: RibbonTab) {
       this.ribbonTab = tab;
@@ -63,7 +71,7 @@ export const useUiStore = defineStore("ui", {
      *
      * 戻すときは**パネル系を開いていたときだけ**回路図・プロジェクトへ戻すので、
      * 自分で開いた「表示」タブなどは取り上げない。エージェントと会話中の左ドックも
-     * そのままにする (会話を見失わないため)。
+     * そのままにする (会話を見失わないため)。折りたたんだ左ドックは開かない。
      */
     syncSheetKind(kind: SheetKind) {
       if (kind === "panel") {
@@ -85,6 +93,7 @@ export const useUiStore = defineStore("ui", {
      */
     openAgentTab() {
       this.leftPanelTab = "chat";
+      this.leftPanelRevealRequest += 1;
       useChatStore().setPanel("expanded");
     },
     /** エージェントタブを閉じ、浮き入力カードへ戻す。 */
@@ -97,7 +106,7 @@ export const useUiStore = defineStore("ui", {
       else this.hiddenViewClasses.add(c);
     },
     log(line: string) {
-      this.commandHistory.push(line);
+      this.commandHistory.push(stripCommandPrefix(line));
       if (this.commandHistory.length > 200) this.commandHistory.shift();
     },
   },

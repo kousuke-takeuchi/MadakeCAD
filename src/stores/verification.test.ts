@@ -31,6 +31,15 @@ describe("verification store", () => {
     expect(store.counts).toEqual({ error: 1, warning: 2, info: 1 });
   });
 
+  // ja: 知らない重さの指摘は「情報」の件数に入る
+  it("counts a finding of unknown severity under info", async () => {
+    const store = useVerificationStore();
+    const odd = diag("not_evaluated" as Diagnostic["severity"], "erc.brand_new");
+    vi.spyOn(ipc, "verify").mockResolvedValue([diag("info", "elec.no_current_attr"), odd]);
+    await store.run(null);
+    expect(store.counts).toEqual({ error: 0, warning: 0, info: 2 });
+  });
+
   // ja: closeはパネルを閉じるが診断は保持する
   it("close hides the panel but keeps the diagnostics", async () => {
     const store = useVerificationStore();

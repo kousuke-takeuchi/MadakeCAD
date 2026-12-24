@@ -5,12 +5,14 @@
 import { LayoutPanelTop, Plus, X } from "lucide-vue-next";
 import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { addSheetCommand, isPanelSheet, sheetKind, sheetKindLabelKey } from "../canvas/sheets";
+import { isPanelSheet, sheetKind, sheetKindLabelKey } from "../canvas/sheets";
+import { useAddSheet } from "../composables/addSheet";
 import { nativeDialogs } from "../composables/nativeDialogs";
 import { usePopover } from "../composables/popover";
 import type { SheetKind } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
+import AddSheetMenu from "./AddSheetMenu.vue";
 
 const store = useDocumentStore();
 const ui = useUiStore();
@@ -19,19 +21,11 @@ const { open: addOpen, toggle: toggleAdd, close: closeAdd } = usePopover();
 
 const kindLabel = computed(() => t(sheetKindLabelKey(store.activeSheet)));
 
-/** 種別を選んでシートを追加する (`add_sheet`コマンド1回 = undo一発)。 */
+const addSheetOfKind = useAddSheet();
+
 async function addSheet(kind: SheetKind) {
   closeAdd();
-  const command = addSheetCommand(store.project, kind, store.activeSheetId);
-  await store.execute(command);
-  const sheets = store.project?.sheets ?? [];
-  store.activeSheetId = sheets[sheets.length - 1]?.id ?? null;
-  ui.log(
-    t("sheets.addedLog", {
-      name: command.type === "add_sheet" ? command.name : "",
-      kind: t(`sheets.kind.${kind}`),
-    }),
-  );
+  await addSheetOfKind(kind);
 }
 
 async function closeSheet(id: string) {
@@ -74,20 +68,7 @@ watch(
       <button class="add" :title="t('sheets.addTitle')" @click="toggleAdd()">
         <Plus :size="12" />
       </button>
-      <template v-if="addOpen">
-        <div class="backdrop" @click="closeAdd()" />
-        <div class="add-menu">
-          <div class="menu-head">{{ t("sheets.addTitle") }}</div>
-          <button class="menu-row" @click="addSheet('schematic')">
-            {{ t("sheets.addSchematic") }}
-          </button>
-          <button class="menu-row" @click="addSheet('panel')">
-            <LayoutPanelTop :size="12" class="menu-icon" />
-            {{ t("sheets.addPanel") }}
-          </button>
-          <div class="menu-hint">{{ t("sheets.addHint") }}</div>
-        </div>
-      </template>
+      <AddSheetMenu v-if="addOpen" @select="addSheet" @close="closeAdd()" />
     </div>
     <span class="spacer" />
     <span v-if="store.activeSheet" class="kind-badge" :class="{ panel: isPanelSheet(store.activeSheet) }">
@@ -157,44 +138,4 @@ watch(
   border-radius: 4px;
 }
 .add:hover { background: var(--hover-bg); }
-.backdrop { position: fixed; inset: 0; z-index: 20; }
-/* 種別の選択ポップオーバー (2階層目のモーダルを作らない) */
-.add-menu {
-  position: absolute;
-  top: calc(100% + 2px);
-  left: 0;
-  z-index: 21;
-  width: 190px;
-  padding: 4px 0 6px;
-  background: var(--card-bg);
-  border: 1px solid var(--ribbon-line);
-  border-radius: 6px;
-  box-shadow: var(--shadow-popup, 0 6px 18px rgba(0, 0, 0, 0.18));
-}
-.menu-head {
-  padding: 4px 10px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--ui-placeholder);
-}
-.menu-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  border: none;
-  background: transparent;
-  text-align: left;
-  padding: 5px 10px;
-  font-size: 11px;
-  color: var(--ui-text);
-  cursor: pointer;
-}
-.menu-row:hover { background: var(--hover-bg); }
-.menu-icon { color: var(--ribbon-icon); }
-.menu-hint {
-  padding: 4px 10px 0;
-  font-size: 10px;
-  color: var(--ui-muted);
-}
 </style>

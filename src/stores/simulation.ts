@@ -7,6 +7,7 @@ import { ipc, type EntityLoad, type Point, type SimCase, type SimFault, type Sim
 import { buildOverlay, type OverlayItem } from "../canvas/simOverlay";
 import { faultPoints } from "../canvas/simCaseView";
 import { parseSimCondition } from "./simConditions";
+import { countSeverities, type Severity } from "./severity";
 import { useDocumentStore } from "./document";
 
 /** 新しいケースの名前: 空いている一番小さい番号の「ケース N」。 */
@@ -100,11 +101,9 @@ export const useSimulationStore = defineStore("simulation", {
     findings(state): SimFinding[] {
       return state.result?.findings ?? [];
     },
-    /** 定格超過の重さごとの件数。 */
-    counts(): Record<SimFinding["severity"], number> {
-      const c = { error: 0, warning: 0, info: 0 };
-      for (const f of this.findings) c[f.severity] += 1;
-      return c;
+    /** 定格超過の重さごとの件数 (知らない重さは「情報」に数える)。 */
+    counts(): Record<Severity, number> {
+      return countSeverities(this.findings);
     },
     /** 選んでいるケースの条件のチップ (置き換え → 故障の順)。 */
     conditions(): SimConditionChip[] {

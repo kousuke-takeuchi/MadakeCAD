@@ -12,7 +12,9 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 import { ipc, type Patch, type Project } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useProjectFileStore, type RecentStorage } from "../stores/projectFile";
+import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
+import type { UnsavedChoice } from "../stores/unsavedConfirm";
 import { isMissingFileError, useFileActions, type FileDialogs } from "./fileActions";
 
 function project(name = "panel"): Project {
@@ -30,11 +32,11 @@ function edit(revision: number) {
 const memory: RecentStorage = { get: () => [], set() {} };
 
 /** ダイアログの応答を決め打ちにし、呼ばれたかを記録する。 */
-function fakeDialogs(answers: { open?: string | null; save?: string | null; discard?: boolean }) {
+function fakeDialogs(answers: { open?: string | null; save?: string | null; unsaved?: UnsavedChoice }) {
   const dialogs: FileDialogs = {
     pickOpen: vi.fn(async () => answers.open ?? null),
     pickSave: vi.fn(async () => answers.save ?? null),
-    confirmDiscard: vi.fn(async () => answers.discard ?? true),
+    confirmUnsaved: vi.fn(async () => answers.unsaved ?? "discard"),
   };
   return dialogs;
 }
@@ -136,9 +138,9 @@ describe("file menu: 新規と開く", () => {
   // ja: 未保存の編集があるときの「新規」は確認し、キャンセルすると図面はそのまま
   it("new asks before discarding unsaved changes, and cancel keeps the drawing", async () => {
     edit(2);
-    const dialogs = fakeDialogs({ discard: false });
+    const dialogs = fakeDialogs({ unsaved: "cancel" });
     expect(await useFileActions(dialogs).newProject()).toBe(false);
-    expect(dialogs.confirmDiscard).toHaveBeenCalled();
+    expect(dialogs.confirmUnsaved).toHaveBeenCalled();
     expect(ipc.newProject).not.toHaveBeenCalled();
     expect(useDocumentStore().project?.name).toBe("panel");
   });
@@ -156,7 +158,7 @@ describe("file menu: 新規と開く", () => {
     const dialogs = fakeDialogs({ open: "/work/other.mdkproj" });
     await useFileActions(dialogs).newProject();
     await useFileActions(dialogs).openProject();
-    expect(dialogs.confirmDiscard).not.toHaveBeenCalled();
+    expect(dialogs.confirmUnsaved).not.toHaveBeenCalled();
   });
 
   // ja: 「開く」はダイアログで選んだ.mdkprojを読み込み、そのパスが保存先になる
@@ -182,7 +184,7 @@ describe("file menu: 新規と開く", () => {
   // ja: 未保存の編集があるときの「開く」は確認し、キャンセルするとダイアログも出ない
   it("open asks before discarding unsaved changes; cancel shows no file dialog", async () => {
     edit(2);
-    const dialogs = fakeDialogs({ open: "/work/other.mdkproj", discard: false });
+    const dialogs = fakeDialogs({ open: "/work/other.mdkproj", unsaved: "cancel" });
     expect(await useFileActions(dialogs).openProject()).toBe(false);
     expect(dialogs.pickOpen).not.toHaveBeenCalled();
   });
@@ -234,7 +236,7 @@ describe("file menu: 新規と開く", () => {
       { name: "DXF drawing (AutoCAD Electrical / EPLAN)", extensions: ["dxf"] },
     ]);
     edit(11);
-    const cancel = fakeDialogs({ open: "/work/x.kicad_sch", discard: false });
+    const cancel = fakeDialogs({ open: "/work/x.kicad_sch", unsaved: "cancel" });
     expect(await useFileActions(cancel).importFile("kicad")).toBe(false);
     expect(cancel.pickOpen).not.toHaveBeenCalled();
   });
@@ -277,6 +279,12 @@ describe("fileActions helpers", () => {
     expect(isMissingFileError("ファイルが見つかりません")).toBe(true);
     expect(isMissingFileError("permission denied")).toBe(false);
     expect(isMissingFileError("invalid JSON at line 3")).toBe(false);
+  });
+
+  // ja: ディスクの空き容量不足や、ドライブが未接続のときの失敗は、「ファイルが無い」とは扱わない
+  it("a full disk or a disconnected drive is not taken for a missing file", () => {
+    expect(isMissingFileError("No space left on device (os error 28)")).toBe(false);
+    expect(isMissingFileError("The system cannot find the path specified. (os error 3)")).toBe(false);
   });
 });
 
@@ -428,5 +436,148 @@ describe("file menu: DXFの配線レイヤ", () => {
     const importDxf = vi.spyOn(ipc, "importDxf");
     expect(await useFileActions(fakeDialogs({})).reimportDxfWithWireLayer("WIRES")).toBe(false);
     expect(importDxf).not.toHaveBeenCalled();
+  });
+});
+
+describe("file menu: 未保存の変更の確認", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setActivePinia(createPinia());
+    useDocumentStore().project = project();
+    useDocumentStore().revision = 1;
+    useProjectFileStore().attach(memory);
+    useProjectFileStore().path = "/work/panel.mdkproj";
+    vi.spyOn(ipc, "newProject").mockResolvedValue(replaced(10, "Untitled"));
+    vi.spyOn(ipc, "saveProject").mockResolvedValue();
+    edit(2);
+  });
+
+  // ja: 確認には、開いているファイルの名前を表示する
+  it("names the open file in the confirmation", async () => {
+    const dialogs = fakeDialogs({ unsaved: "cancel" });
+    await useFileActions(dialogs).confirmClose();
+    expect(dialogs.confirmUnsaved).toHaveBeenCalledWith("panel.mdkproj");
+  });
+
+  // ja: 「保存」を選ぶと、保存してから操作を続ける
+  it("Save writes the file and then continues", async () => {
+    expect(await useFileActions(fakeDialogs({ unsaved: "save" })).newProject()).toBe(true);
+    expect(ipc.saveProject).toHaveBeenCalledWith("/work/panel.mdkproj");
+    expect(ipc.newProject).toHaveBeenCalled();
+  });
+
+  // ja: 「保存」で保存に失敗したら、操作を中止する
+  it("a failed save aborts the pending operation", async () => {
+    vi.spyOn(ipc, "saveProject").mockRejectedValue(new Error("disk full"));
+    expect(await useFileActions(fakeDialogs({ unsaved: "save" })).newProject()).toBe(false);
+    expect(ipc.newProject).not.toHaveBeenCalled();
+  });
+
+  // ja: 「保存」で保存先の選択をキャンセルしたら、操作を中止する
+  it("cancelling the save location aborts the pending operation", async () => {
+    useProjectFileStore().path = null;
+    const dialogs = fakeDialogs({ unsaved: "save", save: null });
+    expect(await useFileActions(dialogs).newProject()).toBe(false);
+    expect(ipc.newProject).not.toHaveBeenCalled();
+  });
+
+  // ja: 「保存しない」を選ぶと、保存せずに操作を続ける
+  it("Don't save continues without writing the file", async () => {
+    expect(await useFileActions(fakeDialogs({ unsaved: "discard" })).newProject()).toBe(true);
+    expect(ipc.saveProject).not.toHaveBeenCalled();
+    expect(ipc.newProject).toHaveBeenCalled();
+  });
+
+  // ja: 「キャンセル」を選ぶと、保存も操作もしない
+  it("Cancel neither saves nor continues", async () => {
+    expect(await useFileActions(fakeDialogs({ unsaved: "cancel" })).newProject()).toBe(false);
+    expect(ipc.saveProject).not.toHaveBeenCalled();
+    expect(ipc.newProject).not.toHaveBeenCalled();
+  });
+
+  // ja: 保存中に新しい編集が届いて未保存のまま残ったら、もう一度確認する
+  it("asks again when an edit arrives while the file is being saved", async () => {
+    vi.spyOn(ipc, "saveProject").mockImplementationOnce(async () => edit(3));
+    const dialogs = fakeDialogs({ unsaved: "save" });
+    expect(await useFileActions(dialogs).newProject()).toBe(true);
+    expect(dialogs.confirmUnsaved).toHaveBeenCalledTimes(2);
+    expect(ipc.saveProject).toHaveBeenCalledTimes(2);
+  });
+
+  // ja: 保存中に届いた編集の確認でキャンセルすると、操作を中止する
+  it("cancelling the second confirmation aborts the pending operation", async () => {
+    vi.spyOn(ipc, "saveProject").mockImplementationOnce(async () => edit(3));
+    const dialogs = fakeDialogs({ unsaved: "cancel" });
+    vi.mocked(dialogs.confirmUnsaved).mockResolvedValueOnce("save");
+    expect(await useFileActions(dialogs).newProject()).toBe(false);
+    expect(ipc.newProject).not.toHaveBeenCalled();
+  });
+
+  // ja: 「保存しない」を選んだあと図面が変わっていなければ、ファイルを選んだあとに再び確認しない
+  it("does not ask twice when nothing changed while the file was being chosen", async () => {
+    vi.spyOn(ipc, "loadProject").mockResolvedValue(replaced(10, "loaded"));
+    const dialogs = fakeDialogs({ open: "/work/other.mdkproj", unsaved: "discard" });
+    expect(await useFileActions(dialogs).openProject()).toBe(true);
+    expect(dialogs.confirmUnsaved).toHaveBeenCalledTimes(1);
+  });
+
+  // ja: ファイルを選んでいるあいだに編集が届いたら、読み込む前にもう一度確認する
+  it("asks again before loading when an edit arrives while the file is being chosen", async () => {
+    const load = vi.spyOn(ipc, "loadProject").mockResolvedValue(replaced(10, "loaded"));
+    const dialogs = fakeDialogs({ unsaved: "cancel" });
+    vi.mocked(dialogs.confirmUnsaved).mockResolvedValueOnce("discard");
+    vi.mocked(dialogs.pickOpen).mockImplementation(async () => {
+      edit(3);
+      return "/work/other.mdkproj";
+    });
+    expect(await useFileActions(dialogs).openProject()).toBe(false);
+    expect(dialogs.confirmUnsaved).toHaveBeenCalledTimes(2);
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("file menu: 失敗のトースト", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setActivePinia(createPinia());
+    useDocumentStore().project = project();
+    useDocumentStore().revision = 1;
+    useProjectFileStore().attach(memory);
+  });
+
+  // ja: 保存に失敗すると、理由と「名前を付けて保存」の操作を持つエラーのトーストを表示する
+  it("a failed save raises an error toast that offers Save As", async () => {
+    vi.spyOn(ipc, "saveProject").mockRejectedValue(new Error("disk full"));
+    useProjectFileStore().path = "/work/panel.mdkproj";
+    await useFileActions(fakeDialogs({})).saveProject();
+    const [toast] = useToastsStore().items;
+    expect(toast.kind).toBe("err");
+    expect(toast.body).toBe(
+      "panel.mdkproj: The disk is full. Free up some space or choose another location.",
+    );
+    expect(toast.actions).toHaveLength(1);
+  });
+
+  // ja: トーストには内部のエラー文字列を表示せず、ログにだけ残す
+  it("keeps the internal error text out of the toast and in the log", async () => {
+    vi.spyOn(ipc, "saveProject").mockRejectedValue("io error: strange (os error 99)");
+    useProjectFileStore().path = "/work/panel.mdkproj";
+    await useFileActions(fakeDialogs({})).saveProject();
+    expect(useToastsStore().items[0].body).not.toContain("os error");
+    expect(useUiStore().lastMessage).toContain("os error 99");
+  });
+
+  // ja: ファイルを開けなかったときは、エラーのトーストを表示する
+  it("a failed open raises an error toast", async () => {
+    vi.spyOn(ipc, "loadProject").mockRejectedValue(new Error("broken"));
+    await useFileActions(fakeDialogs({})).openRecent("/work/x.mdkproj");
+    expect(useToastsStore().items.map((t) => t.kind)).toEqual(["err"]);
+  });
+
+  // ja: 部品表の書き出しに失敗したときは、エラーのトーストを表示する
+  it("a failed BOM export raises an error toast", async () => {
+    vi.spyOn(ipc, "exportBom").mockRejectedValue(new Error("denied"));
+    await useFileActions(fakeDialogs({ save: "/out/bom.csv" })).exportBom();
+    expect(useToastsStore().items.map((t) => t.kind)).toEqual(["err"]);
   });
 });

@@ -13,13 +13,9 @@
     "ok": "OK",
     "cancel": "Cancelar",
     "apply": "Aplicar",
-    "placeholder": "La configuración de \"{category}\" está prevista para una fase posterior",
     "category": {
       "general": "General",
-      "agent": "Agente",
-      "chat": "Chat",
-      "mcp": "MCP",
-      "account": "Cuenta"
+      "agent": "Agente"
     },
     "general": {
       "languageGroup": "Idioma",
@@ -194,10 +190,6 @@
     "method": "Esquema de numeración",
     "sequential": "Secuencial",
     "sequentialExample": "1, 2, 3, ...",
-    "zone": "Por zona",
-    "zoneExample": "B3-1, B3-2, ...",
-    "zoneDisabled": "La numeración por zona está prevista para una fase posterior (M4)",
-    "zoneDisabledLog": "Números de hilo: la numeración por zona está prevista para una fase posterior (M4)",
     "start": "Número inicial",
     "startInvalid": "Introduzca un número entero igual o mayor que 1.",
     "scope": "Alcance",
@@ -275,6 +267,8 @@
       "plc": "E/S de PLC"
     },
     "projectGroup": {
+      "project": "Proyecto",
+      "sheet": "Hoja",
       "start": "Inicio"
     },
     "adminGroup": {
@@ -282,8 +276,6 @@
       "library": "Library"
     },
     "adminSmall": {
-      "partsDb": "Parts database",
-      "macros": "Macros",
       "userLibrary": "User library"
     },
     "panelGroup": {
@@ -293,12 +285,9 @@
       "reports": "Reports"
     },
     "panelSmall": {
-      "insertByPart": "Insert by part no.",
-      "lookupEdit": "Edit lookup",
       "nameplate": "Nameplate",
       "align": "Align",
       "distribute": "Distribute",
-      "alignRail": "Align to rail",
       "balloon": "Balloon numbers",
       "dimension": "Dimensions",
       "clearance": "Clearance check",
@@ -308,30 +297,19 @@
     "schematicGroup": {
       "wiring": "Cableado",
       "insert": "Insertar piezas",
-      "edit": "Editar esquema",
-      "verify": "Verificar / informes"
+      "numbering": "Números y etiquetas",
+      "edit": "Editar",
+      "verify": "Verificar"
     },
     "buttons": {
       "wire": "Hilo",
-      "multiBus": "Multibús",
-      "signalArrow": "Flecha de señal",
       "insertPart": "Insertar pieza",
-      "terminalBlock": "Bornera",
-      "edit": "Editar",
-      "move": "Mover",
-      "trim": "Recortar",
+      "select": "Seleccionar",
       "delete": "Eliminar",
       "verify": "Verificar",
-      "bom": "BOM",
-      "wireList": "Lista de hilos",
-      "simulation": "Simulación",
-      "svg": "Exportar SVG",
-      "pdf": "Exportar PDF"
+      "simulation": "Simulación"
     },
     "viewClassGroup": "Clases de vista",
-    "placeholder": "La pestaña \"{tab}\" está prevista para una fase posterior",
-    "todoLog": "{name}: no implementado (previsto para una fase posterior)",
-    "moveLog": "Mover: seleccione y arrastre (ajuste a cuadrícula)",
     "simFailedLog": "SIM  Error: {error}",
     "simDoneLog": "SIM  Punto de operación DC resuelto ({count} componentes)",
     "verifyDoneLog": "Verificación terminada: {error} errores / {warning} advertencias / {info} avisos"
@@ -339,8 +317,7 @@
   "templates": {
     "title": "Empezar desde una plantilla",
     "close": "Cerrar",
-    "ribbonButton": "Plantillas",
-    "ribbonPick": "Elegir plantilla",
+    "ribbonButton": "Plantillas de circuito",
     "ribbonUserFolder": "Carpeta de plantillas",
     "loading": "Cargando plantillas...",
     "empty": "No hay plantillas disponibles",
@@ -361,7 +338,6 @@
     "title": "Frame template",
     "close": "Close",
     "ribbonButton": "Frame template",
-    "ribbonTitleBlock": "Edit title block",
     "loading": "Loading frames...",
     "empty": "No frame template available",
     "addUser": "+ Load a JSON file...",
@@ -576,7 +552,7 @@
   "macros": {
     "saveTitle": "Guardar como macro de circuito",
     "close": "Cerrar",
-    "ribbonSave": "Guardar macro",
+    "ribbonSave": "Guardar como macro",
     "nameRow": "Nombre",
     "namePlaceholder": "p. ej. Arrancador de motor",
     "categoryRow": "Categoría",
@@ -612,7 +588,7 @@
     "variantCount": "{count}V",
     "searchPlaceholder": "Buscar macros",
     "loading": "Cargando macros...",
-    "empty": "Todavía no hay macros. Seleccione un circuito y use Guardar macro.",
+    "empty": "Todavía no hay macros. Seleccione un circuito y use Guardar como macro.",
     "none": "Ninguna macro seleccionada",
     "variantSwitchHint": "(Tab cambia de variante al colocar)",
     "valueSetRow": "Conjunto de valores",
@@ -791,9 +767,6 @@
     "run": "Generar",
     "running": "Generando...",
     "ribbonPlcIo": "Informe de E/S de PLC",
-    "ribbonSheetify": "Informe como hoja de plano",
-    "ribbonCsv": "Exportar como CSV",
-    "ribbonPickTargets": "Elegir qué exportar",
     "openLog": "Informes: generando \"{report}\"",
     "doneCsvLog": "Informes: se escribieron {count} fila(s) de \"{report}\" en {path}",
     "donePdfLog": "Informes: se escribieron {count} página(s) de \"{report}\" en {path}"
@@ -919,15 +892,11 @@
       "start": "Número inicial",
       "step": "Incremento",
       "prefix": "Prefijo",
-      "target": "Objetivo",
       "preview": "Vista previa",
       "cancel": "Cancelar",
       "apply": "Aplicar",
       "description": "Renumera todos los terminales de este bloque en orden de pin. La tabla, el diagrama de terminales y el plano lo siguen.",
       "note": "Los puentes y los grupos de pines se reescriben a los números nuevos en el mismo comando, así que un solo deshacer lo devuelve todo.",
-      "targetAll": "Todos los terminales",
-      "targetSelected": "Filas seleccionadas ({count})",
-      "targetSelectedHint": "Renumerar solo las filas seleccionadas está previsto para una fase posterior",
       "jumpers": "Puentes {from} → {to}",
       "issueDuplicate": "Los números de terminal se repetirían ({label} aparece {count} veces). El plano no se modifica.",
       "issueEmpty": "Un número de terminal quedaría vacío. El plano no se modifica.",
@@ -1093,8 +1062,7 @@
     "menu": {
       "reveal": "Ir al plano",
       "delete": "Eliminar",
-      "place": "Place",
-      "placeAll": "Place all unplaced…"
+      "place": "Place"
     },
     "revealLog": "Dispositivos: mostrando {function} de {reference} ({address})",
     "deletedLog": "Dispositivos: {reference} eliminado del plano ({count} elementos — Cmd+Z lo deshace)",
@@ -1110,7 +1078,6 @@
     },
     "unplacedBadge": "unplaced",
     "unplacedHint": "A contact in the part's contact configuration that is not drawn yet. Click it or drag it onto the drawing to place it",
-    "placeAllNotImplemented": "Not implemented: placing every unplaced contact at once is not available yet. Place them one by one",
     "placeStartLog": "Devices: placing {name} of {reference} (click to confirm, Esc to cancel)",
     "placedLog": "Devices: placed {label} (Cmd+Z to undo)",
     "placeChip": "Place {label}",
@@ -1208,11 +1175,7 @@
     "context": {
       "head": "Añadir contexto",
       "attach": "Añadir imagen/archivo... (PDF de hoja de datos, etc.)",
-      "fromDrawing": "Añadir desde el plano... (hoja / selección)",
-      "partsDb": "Añadir desde la base de datos de piezas...",
-      "partsDbNote": "Las referencias a la base de datos de piezas están previstas para la fase 2",
-      "standards": "Elegir una norma... (JIS C 0617 y otras)",
-      "standardsNote": "Las referencias a normas están previstas para la fase 2"
+      "fromDrawing": "Añadir desde el plano... (hoja / selección)"
     },
     "modelPicker": {
       "defaultTitle": "Modelo predeterminado de la CLI",
@@ -1305,7 +1268,10 @@
     "connected": "Conectado",
     "disconnected": "Sin conexión",
     "history": "Historial",
-    "minimize": "Minimizar"
+    "minimize": "Minimizar",
+    "resizeHint": "Arrastre para cambiar el ancho; doble clic para contraer",
+    "collapsePanel": "Contraer el panel",
+    "expandPanel": "Expandir el panel"
   },
   "view": {
     "groupLabel": "View classes",
@@ -1397,7 +1363,7 @@
     "unchangedLog": "Project information: closed without changes"
   },
   "sheetPaper": {
-    "ribbonButton": "Paper size",
+    "ribbonButton": "Papel",
     "title": "Change paper — {sheet}",
     "close": "Close",
     "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
@@ -1484,7 +1450,6 @@
       "legendRows": "Rows",
       "legendHint": "The legend is derived from the parts on this sheet every time it is drawn, so it never needs editing by hand."
     },
-    "todoPhase": "Planned for a later phase of the panel layout work",
     "legendPlacedLog": "Panel: placed the legend table (undo with Cmd+Z)",
     "balloonDoneLog": "Panel: numbered {count} part(s) in reading order (undo with Cmd+Z)",
     "balloonEmptyLog": "Panel: there is no part on this sheet to number yet.",
@@ -1551,6 +1516,27 @@
       "hint": "A shape is drawing only: it never appears in the netlist, the checks, the parts list or the wire list. Draw enclosures with a shape and keep harness boundaries for grouping wires."
     }
   },
+  "toast": {
+    "close": "Cerrar",
+    "body": "{name}: {message}",
+    "saveFailed": "No se pudo guardar",
+    "openFailed": "No se pudo abrir el archivo",
+    "importFailed": "No se pudo importar el archivo",
+    "exportFailed": "No se pudo exportar el archivo",
+    "reportFailed": "No se pudo crear el informe",
+    "newFailed": "No se pudo crear el proyecto nuevo"
+  },
+  "failure": {
+    "notFoundRead": "No se encontró el archivo. Es posible que se haya movido o eliminado.",
+    "notFoundWrite": "No se encontró la carpeta de destino. Elija otra ubicación.",
+    "permissionRead": "No tiene permiso para abrir el archivo. Compruebe los permisos de acceso.",
+    "permissionWrite": "No tiene permiso para escribir el archivo. Elija otra ubicación.",
+    "diskFull": "El disco está lleno. Libere espacio o elija otra ubicación.",
+    "inUse": "Otra aplicación está usando el archivo. Ciérrela e inténtelo de nuevo.",
+    "newerFormat": "Este archivo se creó con una versión más reciente de MadakeCAD. Actualice MadakeCAD para abrirlo.",
+    "invalidContent": "No se puede leer el contenido del archivo. El archivo está dañado o el formato no es compatible.",
+    "generic": "No se pudo completar la operación."
+  },
   "file": {
     "group": "Archivo",
     "recentGroup": "Archivos recientes",
@@ -1561,9 +1547,13 @@
     "untitled": "Sin título",
     "projectFilter": "Proyecto de MadakeCAD",
     "kicadFilter": "Esquema de KiCad",
-    "discardConfirm": "Hay cambios sin guardar. ¿Descartarlos y continuar?",
-    "discardTitle": "Cambios sin guardar",
-    "unsavedMark": "*",
+    "unsavedTitle": "Cambios sin guardar",
+    "unsavedMessage": "¿Desea guardar los cambios en «{name}»?",
+    "unsavedNote": "Si no guarda, los cambios se perderán.",
+    "unsavedDiscard": "No guardar",
+    "unsavedCancel": "Cancelar",
+    "stateSaved": "Guardado",
+    "stateUnsaved": "Hay cambios sin guardar",
     "titleNew": "Nuevo (Cmd+N)",
     "titleOpen": "Abrir (Cmd+O)",
     "titleSave": "Guardar (Cmd+S)",
@@ -1645,7 +1635,6 @@
     "loading": "Cargando..."
   },
   "titleBar": {
-    "print": "Imprimir",
     "undo": "Deshacer (Cmd+Z)",
     "redo": "Rehacer (Cmd+Shift+Z)",
     "settings": "Configuración"
@@ -1654,21 +1643,12 @@
     "grid": "Mostrar cuadrícula",
     "snap": "Ajuste a cuadrícula",
     "ortho": "Modo orto",
-    "polar": "Rastreo polar (no implementado)",
-    "osnap": "Referencia a objetos (pines)",
-    "lineweight": "Mostrar grosores de línea (no implementado)",
-    "polarLog": "Rastreo polar: no implementado",
-    "lineweightLog": "Visualización de grosores de línea: no implementada",
-    "zoom": "Zoom {percent}%",
-    "model": "Modelo"
+    "zoom": "Zoom {percent}%"
   },
   "projectPanel": {
     "title": "Gestor de proyectos",
     "addSheet": "Añadir hoja",
     "open": "Abrir proyecto",
-    "reload": "Recargar",
-    "print": "Imprimir",
-    "settings": "Configuración del proyecto",
     "untitled": "Sin título",
     "detail": "Detalles",
     "drawing": "Plano",
@@ -1677,9 +1657,7 @@
     "portrait": "vertical",
     "landscape": "horizontal",
     "sheet": "Hoja",
-    "entities": "Entidades",
-    "addedLog": "NEWSHEET  Hoja añadida",
-    "todoLog": "{name}: no implementado"
+    "entities": "Entidades"
   },
   "fileTabs": {
     "lastSheetLog": "No se puede eliminar la última hoja",
@@ -1765,6 +1743,7 @@
     "limit": "Límite",
     "ratio": "Carga",
     "overBadge": "Excede {ratio}",
+    "unnamedPart": "Componente",
     "limitKinds": {
       "wire_ampacity": "ampacidad del cable",
       "fuse_rating": "valor del fusible",
@@ -1795,7 +1774,74 @@
   "verification": {
     "title": "Verificación",
     "ok": "No se encontraron problemas",
-    "rerun": "Verificar de nuevo"
+    "rerun": "Verificar de nuevo",
+    "filterHint": "Haga clic para mostrar u ocultar",
+    "filterHidden": "Ocultos por el filtro: {count}",
+    "unknownCode": "Hay un elemento que revisar.",
+    "codes": {
+      "erc": {
+        "cable_core_overflow": "Se asignan más conductores de los que tiene el cable.",
+        "cable_core_unassigned": "Un conductor del cable no tiene destino.",
+        "cable_cores_shorted": "Hay conductores de un cable en cortocircuito.",
+        "cable_run_end_detached": "Un extremo de cable está lejos de su componente.",
+        "coil_without_contact": "Una bobina no tiene contactos.",
+        "contact_overflow": "Se usan más contactos de los disponibles.",
+        "contact_pole_repeated": "Un polo del conector está en redes distintas.",
+        "dangling_label": "Una etiqueta de red no está conectada.",
+        "dangling_wire": "Un extremo de cable no está conectado.",
+        "duplicate_reference": "Hay una referencia duplicada.",
+        "empty_net_name": "Un símbolo de alimentación no tiene nombre de red.",
+        "empty_reference": "Un símbolo no tiene referencia.",
+        "invalid_contact_config": "No se puede leer la configuración de contactos.",
+        "label_conflict": "Una red tiene etiquetas distintas.",
+        "leader_target_missing": "Una nota ha perdido su destino.",
+        "mate_one_sided": "Solo un lado indica su conector acoplado.",
+        "mate_pole_mismatch": "El número de polos de los conectores no coincide.",
+        "mate_unknown": "El conector acoplado está mal indicado.",
+        "orphan_contact": "Un contacto no tiene bobina.",
+        "outside_paper": "Un elemento está fuera del papel.",
+        "pin_group_invalid": "Un grupo de pines está mal indicado.",
+        "pin_group_overlap": "Hay grupos de pines superpuestos.",
+        "pin_group_unknown_pin": "Un grupo de pines incluye un pin inexistente.",
+        "pin_group_unsupported": "Este símbolo no puede mostrar grupos de pines.",
+        "port_contact_unmatched": "Un contacto existe en un solo puerto.",
+        "port_label_unsplit": "Una etiqueta de red no conecta entre hojas.",
+        "port_to_plain_pin": "Un puerto está conectado a un pin normal.",
+        "terminal_swap_unknown": "El intercambio interior/exterior indica un borne inexistente.",
+        "unconnected_pin": "Un pin no está conectado.",
+        "view_part_mismatch": "Las referencias de pieza de las vistas parciales difieren.",
+        "view_pin_repeated": "Un pin aparece en varias vistas parciales."
+      },
+      "elec": {
+        "approximate_mode": "Las corrientes y tensiones son aproximadas.",
+        "fuse_rating": "La corriente supera el calibre del fusible.",
+        "no_current_attr": "Un componente no tiene valor de corriente.",
+        "unreachable_load": "Una carga no está conectada a la alimentación.",
+        "voltage_drop": "La caída de tensión supera el límite.",
+        "wire_ampacity": "La corriente supera la admisible del cable."
+      },
+      "panel": {
+        "off_rail": "Un componente no está montado en carril DIN.",
+        "orphan_footprint": "Una pieza del cuadro no está en el esquema.",
+        "overlap": "Hay piezas del cuadro superpuestas.",
+        "rail_fill": "Esta es la ocupación del carril DIN."
+      },
+      "terminal": {
+        "accessory_invalid": "Un accesorio de bornes está mal indicado.",
+        "jumper_invalid": "Un puente está mal indicado.",
+        "jumper_unknown_terminal": "Un puente indica un borne inexistente.",
+        "unconnected": "Un borne no está conectado."
+      },
+      "sim": {
+        "converter_overload": "La salida del convertidor supera su valor nominal.",
+        "fuse_rating": "La corriente supera el calibre del fusible.",
+        "load_voltage": "La tensión de la carga está por debajo del mínimo.",
+        "pin_rating": "La corriente supera la admisible del pin.",
+        "source_overload": "La corriente de la fuente supera el límite.",
+        "wire_ampacity": "La corriente supera la admisible del cable.",
+        "wire_unchecked": "No se pudo comprobar la corriente admisible de un cable."
+      }
+    }
   },
   "ui": {
     "welcome": "W: cable / Supr: eliminar / Cmd+Z (Ctrl+Z): deshacer / F: ajustar hoja",
@@ -2024,7 +2070,6 @@
     "installRestart": "Update and restart",
     "openReleasePage": "Open the release page",
     "manualHint": "An app installed from a package (.deb / .rpm) is not replaced automatically. Install the new package from the release page.",
-    "unsavedConfirm": "Unsaved changes will be lost. Update and restart now?",
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",

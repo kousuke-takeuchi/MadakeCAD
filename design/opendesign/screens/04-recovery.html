@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>04 自動保存と復元</title>
+<link rel="stylesheet" href="../app.css">
+</head>
+<body>
+<div class="board">
+  <h1>04 自動保存と復元</h1>
+  <p class="lead">保存状態の表示、異常終了後の起動時に出す復元ダイアログ、バックアップ (.mdkproj.bak) からの復元です。AutoCAD の「図面修復管理」と KiCad の自動保存ファイルの復元確認に合わせ、起動時に 1 回だけ確認し、あとからもメニューで開けるようにします。</p>
+
+  <section>
+    <p class="frame-title">保存状態の表示 (タイトルバーの文書名の右)</p>
+    <div class="row">
+      <table class="tbl" style="width:760px">
+        <tr><th style="width:230px">表示</th><th style="width:150px">状態</th><th>条件と動作</th></tr>
+        <tr><td><span class="save-state" style="color:var(--ui-text)"><span class="dot"></span>保存済み</span></td><td>保存済み</td><td>最後の保存のあと、変更がありません。</td></tr>
+        <tr><td><span class="save-state unsaved" style="color:var(--ui-text)"><span class="dot"></span>未保存の変更があります</span></td><td>未保存</td><td>変更があります。クリックすると保存します。</td></tr>
+        <tr><td><span class="save-state" style="color:var(--ui-text)"><span class="dot"></span>自動保存済み 14:32</span></td><td>自動保存済み</td><td>復元用のファイルに書き込み済みです。プロジェクトファイル自体は、保存の操作をするまで変わりません。</td></tr>
+        <tr><td><span class="save-state failed" style="color:var(--ui-text)"><span class="dot"></span>保存できませんでした</span></td><td>失敗</td><td>トーストで理由を表示します。クリックすると「名前を付けて保存」を開きます。</td></tr>
+      </table>
+    </div>
+    <p class="frame-note">文書名の「*」の印は、この表示に置き換えます。自動保存の間隔は設定ダイアログの「一般」で変更します (下の画面)。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">起動時の復元ダイアログ (前回、保存せずに終了したファイルがある場合)</p>
+    <div class="row">
+      <div class="scrim-wrap">
+        <div class="dialog" style="width:620px">
+          <div class="dhead">図面の復元<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+            <div class="msgbox info"><i data-i="info" data-s="12"></i>前回、保存する前に MadakeCAD が終了しました。自動保存した内容を復元できます。</div>
+            <table class="tbl">
+              <tr><th style="width:24px"></th><th>ファイル</th><th style="width:130px">自動保存の日時</th><th style="width:130px">最後に保存した日時</th></tr>
+              <tr class="sel"><td><span class="check on"><i data-i="check" data-s="10"></i></span></td><td>制御盤A.mdkproj<div class="muted mono" style="font-size:10px">~/Documents/図面/</div></td><td class="mono">12-25 14:32</td><td class="mono">12-25 13:05</td></tr>
+              <tr><td><span class="check on"><i data-i="check" data-s="10"></i></span></td><td>名称未設定<div class="muted" style="font-size:10px">一度も保存していない図面</div></td><td class="mono">12-25 14:30</td><td class="muted">なし</td></tr>
+            </table>
+            <div class="gbox"><div class="gtitle">選択したファイルの内容</div>
+              <div class="frow"><label>自動保存の内容:</label><span>シート 4 枚、部品 58 個、配線 96 本</span></div>
+              <div class="frow"><label>最後に保存した内容:</label><span>シート 4 枚、部品 51 個、配線 80 本</span></div>
+            </div>
+          </div>
+          <div class="dfoot"><span class="btn link" style="margin-right:auto">自動保存した内容を破棄</span><span class="btn primary">復元して開く</span><span class="btn">あとで確認</span></div>
+        </div>
+      </div>
+      <div style="max-width:360px">
+        <p class="frame-note" style="margin-top:0">復元して開く: 自動保存の内容を開きます。未保存の状態で開くため、プロジェクトファイルは保存の操作をするまで変わりません。<br>あとで確認: 何も開かずに閉じます。自動保存の内容は残ります。次回の起動時と、ホームタブの「バックアップから復元」で再び選択できます。<br>自動保存した内容を破棄: 確認のあと、選択したファイルの自動保存を削除します。<br>自動保存のファイルを読み込めない場合は、行に「読み込めません」と表示し、チェックを付けられません。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">バックアップから復元 (ホームタブ > 復元)</p>
+    <div class="row">
+      <div class="scrim-wrap">
+        <div class="dialog" style="width:560px">
+          <div class="dhead">バックアップから復元 - 制御盤A.mdkproj<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+            <table class="tbl">
+              <tr><th style="width:24px"></th><th>種類</th><th style="width:130px">日時</th><th>内容</th></tr>
+              <tr><td><span class="radio"></span></td><td>現在のファイル</td><td class="mono">12-25 13:05</td><td>シート 4 枚、部品 51 個</td></tr>
+              <tr class="sel"><td><span class="radio on"></span></td><td>1 つ前の保存 (.bak)</td><td class="mono">12-25 11:48</td><td>シート 3 枚、部品 44 個</td></tr>
+              <tr><td><span class="radio"></span></td><td>自動保存</td><td class="mono">12-25 14:32</td><td>シート 4 枚、部品 58 個</td></tr>
+            </table>
+            <div class="msgbox warn"><i data-i="triangle-alert" data-s="12"></i>復元すると、選択した内容を未保存の状態で開きます。現在のファイルは、保存の操作をするまで変わりません。</div>
+          </div>
+          <div class="dfoot"><span class="btn primary">復元して開く</span><span class="btn">キャンセル</span></div>
+        </div>
+      </div>
+      <div class="dialog" style="width:420px">
+        <div class="dhead">設定 > 一般 > 保存 (追加するグループ)</div>
+        <div class="dbody">
+          <div class="gbox"><div class="gtitle">保存</div>
+            <div class="frow"><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>自動保存する</span></div>
+            <div class="frow"><label>自動保存の間隔:</label><span class="input mono" style="flex:none;width:70px">5</span>分</div>
+            <div class="frow"><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>保存時に 1 つ前の内容をバックアップ (.bak) として残す</span></div>
+            <div class="fhint" style="padding-left:0">自動保存は復元用のファイルに書き込みます。プロジェクトファイルは上書きしません。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">未保存の変更の確認 (閉じる、新規、開くの前)</p>
+    <div class="scrim-wrap">
+      <div class="dialog" style="width:420px">
+        <div class="dhead">未保存の変更<i data-i="x" data-s="13"></i></div>
+        <div class="dbody"><div>「制御盤A.mdkproj」への変更を保存しますか。<br><span class="muted" style="font-size:11px">保存しない場合、変更は失われます。</span></div></div>
+        <div class="dfoot"><span class="btn primary">保存</span><span class="btn">保存しない</span><span class="btn">キャンセル</span></div>
+      </div>
+    </div>
+    <p class="frame-note">現在は「破棄 / キャンセル」の 2 択です。「保存 / 保存しない / キャンセル」の 3 択にします (AutoCAD、KiCad と同じ)。</p>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

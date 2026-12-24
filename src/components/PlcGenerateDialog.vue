@@ -9,6 +9,7 @@
 // 文字列はすべてi18nカタログ経由 (docs/internal/specs/i18n.md)。
 import { useI18n } from "vue-i18n";
 import { X } from "lucide-vue-next";
+import { inlineErrorText } from "../composables/errorText";
 import type { LadderStyle, ModulePlacement } from "../ipc";
 import { SPLIT_UNITS, usePlcIoStore } from "../stores/plcIo";
 import { useUiStore } from "../stores/ui";
@@ -89,7 +90,7 @@ async function run() {
         </label>
 
         <p class="caption">{{ t("plcIo.generateNote") }}</p>
-        <p v-if="plc.error" class="error">{{ plc.error }}</p>
+        <p v-if="plc.error" class="error">{{ inlineErrorText(plc.error, "write") }}</p>
       </div>
 
       <div class="footer">

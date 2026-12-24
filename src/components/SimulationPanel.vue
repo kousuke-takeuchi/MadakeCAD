@@ -11,27 +11,26 @@ import { useDocumentStore } from "../stores/document";
 import { useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatProbe } from "../canvas/simOverlay";
 import { roleAttributes } from "../canvas/simCaseView";
+import { symbolName } from "../canvas/symbolLibrary";
+import { useSeverityFilter } from "../composables/severityFilter";
+import { severityOf, type Severity } from "../stores/severity";
+import { diagnosticTitle, severityMark } from "./diagnosticText";
 
 const sim = useSimulationStore();
 const store = useDocumentStore();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const controller = inject<EditorController>("controller")!;
 
 const draft = ref("");
 const invalid = ref(false);
 
-const marks: Record<SimFinding["severity"], string> = { error: "✗", warning: "⚠", info: "ℹ" };
-const severities: SimFinding["severity"][] = ["error", "warning", "info"];
+const severities: Severity[] = ["error", "warning", "info"];
 
-/** 定格超過の絞り込み (表示する重さ)。 */
-const shown = ref(new Set<SimFinding["severity"]>(severities));
-function toggleSeverity(sv: SimFinding["severity"]) {
-  const next = new Set(shown.value);
-  if (next.has(sv)) next.delete(sv);
-  else next.add(sv);
-  shown.value = next;
-}
-const visibleFindings = computed(() => sim.findings.filter((f) => shown.value.has(f.severity)));
+/** 定格超過の絞り込み。計算し直すと解除する。 */
+const { hidden, toggleSeverity, rows: visibleFindings, hiddenCount } = useSeverityFilter(
+  () => sim.findings,
+  () => sim.result,
+);
 
 /** ケースの名前の変更中の文字 (null = 変更していない) と、断られたときの印。 */
 const renaming = ref<string | null>(null);
@@ -99,7 +98,11 @@ const selected = computed(() => {
   const load = sim.selectedLoad;
   if (!load) return null;
   const e = store.activeSheet?.entities[load.entity_id];
-  const name = e && e.kind === "symbol" ? e.reference || e.symbol_id : t("simulation.wire");
+  let name = t("simulation.wire");
+  if (e && e.kind === "symbol") {
+    const def = store.resolveInstance(e);
+    name = e.reference || (def ? symbolName(def, locale.value) : t("simulation.unnamedPart"));
+  }
   return { load, name, text: formatProbe(load) };
 });
 
@@ -184,16 +187,17 @@ function pick(f: SimFinding) {
             v-for="sv in severities"
             :key="sv"
             class="filter"
-            :class="[sv, { off: !shown.has(sv) }]"
+            :class="[sv, { off: hidden.has(sv) }]"
             @click="toggleSeverity(sv)"
-          >{{ marks[sv] }} {{ sim.counts[sv] }}</button>
+          >{{ severityMark(sv) }} {{ sim.counts[sv] }}</button>
         </div>
         <div v-if="sim.findings.length === 0" class="ok-note pad">{{ t("simulation.noFindings") }}</div>
-        <button v-for="(f, i) in visibleFindings" :key="f.code + ':' + f.reference + ':' + f.entity_ids.join(',') + ':' + i" class="finding" @click="pick(f)">
-          <span class="mark" :class="f.severity">{{ marks[f.severity] }}</span>
-          <span class="code">{{ f.code }}</span>
+        <button v-for="(f, i) in visibleFindings" :key="f.code + ':' + f.reference + ':' + f.entity_ids.join(',') + ':' + i" class="finding" :data-code="f.code" @click="pick(f)">
+          <span class="mark" :class="severityOf(f.severity)">{{ severityMark(f.severity) }}</span>
+          <span class="summary">{{ diagnosticTitle(f.code, t) }}</span>
           <span class="msg">{{ f.message }}</span>
         </button>
+        <div v-if="hiddenCount" class="hint pad">{{ t("verification.filterHidden", { count: hiddenCount }) }}</div>
       </div>
       <div class="col details left-border">
         <div class="col-head">{{ t("simulation.details") }}</div>
@@ -443,6 +447,6 @@ function pick(f: SimFinding) {
 .mark.error { color: var(--err-fg); }
 .mark.warning { color: var(--warn-fg); }
 .mark.info { color: var(--info-fg); }
-.code { font-family: var(--mono-font); font-size: 10px; color: var(--ui-muted); flex: none; }
-.msg { font-size: 11px; color: var(--ui-text); }
+.summary { font-size: 11px; font-weight: 600; color: var(--ui-text); flex: none; }
+.msg { font-size: 11px; color: var(--ui-muted); }
 </style>

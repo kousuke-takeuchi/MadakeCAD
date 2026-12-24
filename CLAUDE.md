@@ -113,16 +113,19 @@ Rustは`~/.cargo/bin`にある(rustup)。PATHに無ければ `export PATH="$HOME
 
 ## デザインシステム
 
-`docs/internal/design-system.md`が共通デザインルールの正(メイン画面のCAD調トークン: ribbon-bg背景+白カード+acad-blueアクセント)。実装の色定義は`src/App.vue`のCSS変数と`src/canvas/theme.ts`のみ。コンポーネントへの生色コード直書き禁止。
+`design/opendesign/DESIGN.md`(規則)と`design/opendesign/tokens.css`(値)が共通デザインルールの正。部品ごとの詳しい寸法と実装済み画面の仕様は`docs/internal/design-system.md`。実装の色定義は`src/App.vue`のCSS変数と`src/canvas/theme.ts`のみ(`tokens.css`と同じ値に保つ)。コンポーネントへの生色コード直書き禁止。
 
 **デザイン作業の手順(必須)**: 新しい画面・UIをデザインするときは、
-1. まず`MadakeCAD.pen`の「デザインシステム - 共通コンポーネント」ボードと`docs/internal/design-system.md`を参照し、既存のトークン・コンポーネントを再利用する
-2. 足りないコンポーネントがあれば、**先にデザインシステムボードへ追加**(命名・状態バリエーション含む)してから画面で使用する
+1. まず`design/opendesign/DESIGN.md`・`components.html`・`docs/internal/design-system.md`を参照し、既存のトークン・コンポーネントを再利用する
+2. 足りないコンポーネントがあれば、**先に`components.html`・`app.css`・`DESIGN.md`へ追加**(命名・状態バリエーション含む)してから画面で使用する
 3. 追加したコンポーネントは`docs/internal/design-system.md`にも同時に記載する(両者は常に同期)
+4. **動作しない操作は画面に出さない**。隠した操作は`docs/internal/feature-inventory.md`の一覧に書き、実装した時点で戻す
 
 ## UIデザインワークフロー
 
-UIはPencil(pen.dev)で先にデザインし、確定後に実装する。デザインファイルはリポジトリ直下の`MadakeCAD.pen`(Pen.appで開く。暗号化されておりRead/Grep不可、必ずpencil MCPツールで読む)。PencilのMCPサーバーは`.mcp.json`の`pencil`(Pen.app起動中のみ接続可)。UIの見た目に関わる実装はデザイン確定前に進めないこと。
+UIはOpenDesign(open-design MCP、プロジェクトid `madakecad`)で先にデザインし、利用者の承認後に実装する(2026-12-25決定。それまでのPencilから移行)。デザインファイルは`design/opendesign/`(画面は`screens/`、一覧は`index.html`)で、OpenDesignのプロジェクトフォルダとの同期方法は`DESIGN.md`の「同期」。デザイン前に同分野の製品(AutoCAD Electrical / EPLAN / ACAD-DENKI など)の公式ヘルプを調べ、出典を`docs/internal/research/`に残す。UIの見た目に関わる実装はデザイン確定前に進めないこと。
+
+リポジトリ直下の`MadakeCAD.pen`(Pencil)は読み取り専用の保管物。編集しない。実装済み画面のボードは未移植で、画面を変更するときにその画面をOpenDesignへ移してから変更する。
 
 ## FreeCAD連携(将来フェーズM、設計済み)
 

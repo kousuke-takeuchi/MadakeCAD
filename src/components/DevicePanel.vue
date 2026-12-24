@@ -56,10 +56,6 @@ function onDragStart(event: DragEvent, reference: string, u: UnplacedFunction) {
   startPlacement(reference, u);
 }
 
-function placeAll() {
-  menu.value = null;
-  ui.log(t("devices.placeAllNotImplemented"));
-}
 
 const japanese = computed(() => locale.value === "ja");
 
@@ -184,7 +180,6 @@ watch(
       <div class="backdrop" @click="menu = null" @contextmenu.prevent="menu = null" />
       <div v-if="menu.unplaced" class="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
         <button @click="startPlacement(menu.device.reference, menu.unplaced)">{{ t("devices.menu.place") }}</button>
-        <button @click="placeAll">{{ t("devices.menu.placeAll") }}</button>
       </div>
       <div v-else class="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
         <button @click="jumpToDevice(menu.device)">{{ t("devices.menu.reveal") }}</button>

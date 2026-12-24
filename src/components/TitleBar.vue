@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { FilePlus, FolderOpen, Save, Printer, Settings, Undo2, Redo2 } from "lucide-vue-next";
+import { FilePlus, FolderOpen, Save, Settings, Undo2, Redo2 } from "lucide-vue-next";
 import AppLogo from "./AppLogo.vue";
+import { documentName, saveStateOf } from "./saveState";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
 import { inTauri } from "../ipc";
@@ -17,11 +18,10 @@ const { t } = useI18n();
 
 const emit = defineEmits<{ (e: "new"): void; (e: "open"): void; (e: "save"): void }>();
 
-/** 表示するファイル名: 開いているファイル、無ければ「<プロジェクト名>.mdkproj」。未保存なら`*`。 */
-const documentTitle = computed(() => {
-  const name = projectFile.fileName ?? `${store.project?.name || t("file.untitled")}.mdkproj`;
-  return projectFile.dirty ? `${name}${t("file.unsavedMark")}` : name;
-});
+const documentTitle = computed(() =>
+  documentName(projectFile.fileName, store.project?.name, t("file.untitled")),
+);
+const saveState = computed(() => saveStateOf(projectFile.path, projectFile.dirty));
 
 async function undo() {
   await store.undo();
@@ -42,13 +42,23 @@ async function redo() {
       <button :title="t('file.titleNew')" @click="emit('new')"><FilePlus :size="14" /></button>
       <button :title="t('file.titleOpen')" @click="emit('open')"><FolderOpen :size="14" /></button>
       <button :title="t('file.titleSave')" @click="emit('save')"><Save :size="14" /></button>
-      <button :title="t('titleBar.print')"><Printer :size="14" /></button>
       <span class="qat-sep" />
       <button :title="t('titleBar.undo')" :disabled="!store.canUndo" @click="undo"><Undo2 :size="14" /></button>
       <button :title="t('titleBar.redo')" :disabled="!store.canRedo" @click="redo"><Redo2 :size="14" /></button>
     </div>
     <div class="doc-name" data-tauri-drag-region>
-      MadakeCAD - [{{ documentTitle }}]
+      <span class="name" :title="documentTitle" data-tauri-drag-region>MadakeCAD - [{{ documentTitle }}]</span>
+      <button
+        v-if="saveState === 'unsaved'"
+        class="save-state unsaved"
+        :title="t('file.titleSave')"
+        @click="emit('save')"
+      >
+        <span class="dot" />{{ t("file.stateUnsaved") }}
+      </button>
+      <span v-else-if="saveState === 'saved'" class="save-state">
+        <span class="dot" />{{ t("file.stateSaved") }}
+      </span>
     </div>
     <div class="right-space">
       <button class="gear" :title="t('titleBar.settings')" @click="ui.settingsOpen = true"><Settings :size="14" /></button>
@@ -94,13 +104,33 @@ async function redo() {
 .qat-sep { width: 1px; height: 16px; background: rgba(255, 255, 255, 0.15); margin: 0 4px; }
 .doc-name {
   flex: 1;
-  text-align: center;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
   color: var(--tb-text);
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
+/* 長いファイル名だけを省略し、保存状態は常に全体を表示する */
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.save-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  color: var(--tb-text);
+  opacity: 0.85;
+}
+button.save-state { cursor: pointer; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok-fg); }
+.save-state.unsaved .dot { background: var(--warn-fg); }
 .right-space {
   width: 120px;
   flex: none;

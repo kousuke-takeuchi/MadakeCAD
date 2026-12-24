@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>05 自動の作図機能 (配線の引き直し、部品の並べ直し、機能シートの下書き)</title>
+<link rel="stylesheet" href="../app.css">
+</head>
+<body>
+<div class="board">
+  <h1>05 自動の作図機能</h1>
+  <p class="lead">現在はコマンドライン (madake reroute / arrange / draft) とエージェントからだけ使える 3 機能の画面です。どれも対象と設定を選ぶ小さいダイアログで、実行は 1 回の操作 (元に戻す 1 回で戻る) です。結果はトーストで知らせ、検算の結果はダイアログ内に表示します。</p>
+
+  <section>
+    <p class="frame-title">配線の引き直し (回路図タブ > 配線)</p>
+    <div class="row">
+      <div class="scrim-wrap">
+        <div class="dialog" style="width:440px">
+          <div class="dhead">配線の引き直し<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+            <div class="gbox"><div class="gtitle">対象</div>
+              <div class="frow"><span class="opt"><span class="radio"></span>選択した配線 (3 本)</span></div>
+              <div class="frow"><span class="opt"><span class="radio on"></span>現在のシート</span></div>
+              <div class="frow"><span class="opt"><span class="radio"></span>指定したネット:</span><span class="input mono" style="color:var(--ui-placeholder)">P24, N24</span></div>
+            </div>
+            <div class="msgbox info"><i data-i="info" data-s="12"></i>接続は変更しません。配線の経路だけを、部品を避けた直交の経路に引き直します。</div>
+          </div>
+          <div class="dfoot"><span class="btn primary">引き直す</span><span class="btn">キャンセル</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="toast ok"><i data-i="circle-check"></i><div><div class="ttitle">配線を引き直しました</div><div class="tbody">22 本のうち 18 本を変更しました。</div><div class="tacts"><span class="btn link">元に戻す</span></div></div><i data-i="x" data-s="12" class="tclose"></i></div>
+        <div class="toast warn" style="margin-top:8px"><i data-i="triangle-alert"></i><div><div class="ttitle">一部の配線を引き直せませんでした</div><div class="tbody">経路が見つからない配線が 2 本あります。元の経路のまま残しました。</div><div class="tacts"><span class="btn link">対象を選択</span><span class="btn link">元に戻す</span></div></div><i data-i="x" data-s="12" class="tclose"></i></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">部品の並べ直し (回路図タブ > 編集)</p>
+    <div class="row">
+      <div class="scrim-wrap">
+        <div class="dialog" style="width:440px">
+          <div class="dhead">部品の並べ直し<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+            <div class="gbox"><div class="gtitle">対象</div>
+              <div class="frow"><label>シート:</label><span class="input">制御回路 (現在のシート)<span class="caret">▼</span></span></div>
+            </div>
+            <div class="gbox"><div class="gtitle">配置</div>
+              <div class="frow"><label>配線の通り道の幅:</label><span class="input mono" style="flex:none;width:80px">10</span>mm</div>
+              <div class="fhint">部品の列のあいだにあける幅です。2.5 mm の倍数で指定します。</div>
+            </div>
+            <div class="msgbox info"><i data-i="info" data-s="12"></i>部品の並び順は変えずに整列し、すべての配線を引き直します。接続は変更しません。</div>
+          </div>
+          <div class="dfoot"><span class="btn primary">並べ直す</span><span class="btn">キャンセル</span></div>
+        </div>
+      </div>
+      <div class="scrim-wrap">
+        <div class="dialog" style="width:440px">
+          <div class="dhead">部品の並べ直し<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+            <div class="gbox"><div class="gtitle">配置</div>
+              <div class="frow"><label>配線の通り道の幅:</label><span class="input mono" style="flex:none;width:80px;border-color:var(--err-fg)">7</span>mm</div>
+            </div>
+            <div class="msgbox err"><i data-i="circle-alert" data-s="12"></i>2.5 mm の倍数を入力してください。</div>
+          </div>
+          <div class="dfoot"><span class="btn disabled">並べ直す</span><span class="btn">キャンセル</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="frame-note">入力に誤りがあるあいだ、実行ボタンは無効です (デザインシステムの既存の規則)。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">機能シートの下書き (プロジェクトタブ > 作図の開始)</p>
+    <div class="row">
+      <div class="scrim-wrap">
+        <div class="dialog" style="width:820px">
+          <div class="dhead">機能シートの下書き<i data-i="x" data-s="13"></i></div>
+          <div class="dbody" style="flex-direction:row;gap:16px">
+            <div style="flex:1;display:flex;flex-direction:column;gap:12px">
+              <div class="gbox"><div class="gtitle">元の図</div>
+                <div class="frow"><label>プロジェクトファイル:</label><span class="input mono">~/図面/全体接続図.mdkproj</span><span class="btn small">参照...</span></div>
+                <div class="fhint">機器と接続を読み取る図です。この図は変更しません。</div>
+              </div>
+              <div class="gbox"><div class="gtitle">新しいシート</div>
+                <div class="frow"><label>シート名:</label><span class="input">非常停止回路</span></div>
+                <div class="frow"><label>用紙:</label><span class="input" style="flex:none;width:90px">A3<span class="caret">▼</span></span><label style="width:auto;margin-left:16px">ピン間隔:</label><span class="input mono" style="flex:none;width:64px">5.0<span class="caret">▼</span></span>mm</div>
+              </div>
+              <div class="gbox"><div class="gtitle">電源と接地</div>
+                <div class="frow"><label>電源のネット:</label><span class="input mono">P24</span></div>
+                <div class="frow"><label>接地のネット:</label><span class="input mono" style="color:var(--ui-placeholder)">自動 (N24, PE)</span></div>
+              </div>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+              <div class="gbox"><div class="gtitle">載せる機器と列</div></div>
+              <div style="display:flex;gap:8px">
+                <div style="flex:1">
+                  <div class="input" style="margin-bottom:4px"><i data-i="search" data-s="12" class="muted"></i><span style="color:var(--ui-placeholder)">参照記号で検索</span></div>
+                  <table class="tbl">
+                    <tr><th>元の図の機器</th><th style="width:44px">ピン</th></tr>
+                    <tr><td class="mono">PB3</td><td class="num">2</td></tr>
+                    <tr class="sel"><td class="mono">K5</td><td class="num">8</td></tr>
+                    <tr><td class="mono">K6</td><td class="num">8</td></tr>
+                    <tr><td class="mono">X2</td><td class="num">12</td></tr>
+                  </table>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:4px;justify-content:center"><span class="btn small"><i data-i="chevron-right" data-s="12"></i></span><span class="btn small"><i data-i="chevron-left" data-s="12"></i></span></div>
+                <div style="flex:1.2">
+                  <table class="tbl">
+                    <tr><th style="width:36px">列</th><th>機器 (上から下)</th></tr>
+                    <tr><td class="num">1</td><td class="mono">PB1, PB2</td></tr>
+                    <tr class="sel"><td class="num">2</td><td class="mono">K1, K2</td></tr>
+                    <tr><td class="num">3</td><td class="mono">X1</td></tr>
+                  </table>
+                  <div style="display:flex;gap:4px;margin-top:4px"><span class="btn small"><i data-i="plus" data-s="12"></i>列を追加</span><span class="btn small"><i data-i="arrow-up" data-s="12"></i></span><span class="btn small"><i data-i="arrow-down" data-s="12"></i></span></div>
+                </div>
+              </div>
+              <div class="fhint" style="padding-left:0">列は左から右、機器は上から下に並びます。列は 8 列までです。同じ機器は 1 回だけ載せられます。</div>
+            </div>
+          </div>
+          <div class="dfoot"><span class="opt" style="margin-right:auto"><span class="check on"><i data-i="check" data-s="10"></i></span>作成後に元の図と接続を照合する</span><span class="btn primary">下書きを作成</span><span class="btn">キャンセル</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div class="toast ok"><i data-i="circle-check"></i><div><div class="ttitle">シート「非常停止回路」を作成しました</div><div class="tbody">元の図と接続が一致しました (機器 5 個、ネット 9 本)。</div><div class="tacts"><span class="btn link">元に戻す</span></div></div><i data-i="x" data-s="12" class="tclose"></i></div>
+      <div class="toast err"><i data-i="circle-x"></i><div><div class="ttitle">元の図と接続が一致しません</div><div class="tbody">一致しないネットが 2 本あります。作成したシートは残しています。</div><div class="tacts"><span class="btn link">検証結果を表示</span><span class="btn link">元に戻す</span></div></div><i data-i="x" data-s="12" class="tclose"></i></div>
+    </div>
+    <p class="frame-note">依頼ファイルの項目のうち、ピンの限定、図の外へ続くネットの行き先、表題欄の上書き、作成予定のシート一覧は、この画面には出しません (初版)。必要な場合は従来どおりコマンドラインかエージェントで指定します。照合 (draft-check) の不一致は、検証結果パネルに行として表示します。</p>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4467 specification clauses** across 6 areas.
+**4566 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4069,6 +4069,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not load images; an image becomes a link labelled with its alt text <sub>`reply markdown`</sub>
 - treats only http(s) URLs as safe to open externally <sub>`reply markdown`</sub>
 
+### deadControls
+
+- shows only add sheet and open in the project manager toolbar <sub>`controls without a function`</sub>
+- shows no print button in the title bar <sub>`controls without a function`</sub>
+- shows only the grid, snap and ortho toggles in the status bar <sub>`controls without a function`</sub>
+- shows no fixed MCP port, model label or dropdown mark in the status bar <sub>`controls without a function`</sub>
+- lists only the General and Agent categories in the settings dialog <sub>`controls without a function`</sub>
+- has no place-all entry in the device context menu <sub>`controls without a function`</sub>
+- offers only attachments and the drawing in the chat context menu <sub>`controls without a function`</sub>
+- does not list the zone-based scheme in the wire numbering dialog <sub>`controls without a function`</sub>
+- shows the numbering method as plain text instead of a single radio button <sub>`controls without a function`</sub>
+- has no selected-rows choice when renumbering terminals <sub>`controls without a function`</sub>
+
+### diagnosticText
+
+- has an English and a Japanese sentence for every known code <sub>`diagnostic titles`</sub>
+- shows the generic sentence for an unknown code <sub>`diagnostic titles`</sub>
+- never returns the raw code <sub>`diagnostic titles`</sub>
+- marks an unknown severity with a neutral mark <sub>`diagnostic titles`</sub>
+
 ### File keyboard shortcuts
 
 - Cmd+N is new, Cmd+O is open, Cmd+S is save and Shift+Cmd+S is save-as <sub>`editor shortcuts: ファイル操作`</sub>
@@ -4092,6 +4112,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - prints a placement as (x, y, z) mm / angle°, the same text as the FreeCAD panel <sub>`mechLink`</sub>
 - rounds computed fractions to six significant digits instead of showing 45.500000000000004 <sub>`mechLink`</sub>
 - shows only the object name until a placement has been synced <sub>`mechLink`</sub>
+
+### modalKeyGuard
+
+- keeps Delete, Undo and Escape away from the dialogs behind it <sub>`keys while the unsaved changes dialog is open`</sub>
+- leaves every key alone while the dialog is closed <sub>`keys while the unsaved changes dialog is open`</sub>
+- cancels with Escape <sub>`keys while the unsaved changes dialog is open`</sub>
+- moves the focus inside the dialog with Tab and Shift+Tab <sub>`keys while the unsaved changes dialog is open`</sub>
+- lets Enter and Space press the focused button <sub>`keys while the unsaved changes dialog is open`</sub>
+- wraps the focus around at both ends <sub>`keys while the unsaved changes dialog is open`</sub>
+- starts from the first button when the focus is outside the buttons <sub>`keys while the unsaved changes dialog is open`</sub>
 
 ### propertyCommands
 
@@ -4123,12 +4153,36 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - writes text, height, position, following and part in one update without an empty second line <sub>`nameplateUpdateCommand`</sub>
 - sends nothing for a non-positive text height or when nothing changed <sub>`nameplateUpdateCommand`</sub>
 
+### ribbonCleanup
+
+- does not show any button without a working function <sub>`ribbon`</sub>
+- labels the button that switches to the select tool as Select <sub>`ribbon`</sub>
+- has at least one button on every tab <sub>`ribbon`</sub>
+- orders the schematic tab groups by the drawing workflow <sub>`ribbon`</sub>
+- shows the schematic tab buttons in group order <sub>`ribbon`</sub>
+- orders the project tab groups as project, sheet and start <sub>`ribbon`</sub>
+- places project information and the sheet actions on the project tab <sub>`ribbon`</sub>
+- keeps the export buttons off the schematic tab <sub>`ribbon`</sub>
+
 ### ribbonLayout
 
 - keeps one column when the buttons fit in it <sub>`ribbon small-button columns`</sub>
 - moves the buttons that no longer fit into a further column <sub>`ribbon small-button columns`</sub>
 - makes no column at all for a group with no small buttons <sub>`ribbon small-button columns`</sub>
 - adds as many columns as the buttons need <sub>`ribbon small-button columns`</sub>
+
+### saveState
+
+- is saved when a file is open and unchanged <sub>`title bar save state`</sub>
+- is unsaved when there are changes, even without a file <sub>`title bar save state`</sub>
+- shows nothing for a new drawing that has no changes <sub>`title bar save state`</sub>
+- uses the file name, or the project name with the extension <sub>`title bar save state`</sub>
+
+### sheetLabel
+
+- shows just the sheet name without a file extension <sub>`project tree label`</sub>
+- numbers the sheets from one in their order <sub>`project tree rows`</sub>
+- marks panel layout sheets so that they get their own icon <sub>`project tree rows`</sub>
 
 ### symbolPickerDynamic
 
@@ -4149,6 +4203,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows a failure in red with its reason <sub>`update status line`</sub>
 - says quietly that a development build or browser mode does not check <sub>`update status line`</sub>
 - excerpts the first three non-empty note lines and keeps only the date part of the release date <sub>`update status line`</sub>
+
+### chatCard
+
+- starts minimized so that it does not cover the title block <sub>`floating agent card`</sub>
+- stays open after the user opened it <sub>`floating agent card`</sub>
 
 ### chatComposer
 
@@ -4182,6 +4241,21 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - an empty draft receives the context as-is <sub>`appendContextTag`</sub>
 - an existing draft is separated by a newline (without doubling) <sub>`appendContextTag`</sub>
 
+### errorText
+
+- says the file may have been moved or deleted when it is missing <sub>`error sentences`</sub>
+- suggests another location when the destination folder is missing <sub>`error sentences`</sub>
+- suggests another location when writing is not permitted <sub>`error sentences`</sub>
+- treats a read-only file as missing write permission <sub>`error sentences`</sub>
+- suggests checking the access rights when reading is not permitted <sub>`error sentences`</sub>
+- reports a full disk and does not mistake it for a missing file <sub>`error sentences`</sub>
+- suggests closing the other app when the file is in use <sub>`error sentences`</sub>
+- suggests updating the app for a file from a newer version <sub>`error sentences`</sub>
+- says the content cannot be read for a broken or unsupported file <sub>`error sentences`</sub>
+- falls back to a general sentence without the internal text <sub>`error sentences`</sub>
+- keeps the explanation of an input mistake inside a dialog <sub>`error sentences`</sub>
+- hides other internal text inside a dialog as well <sub>`error sentences`</sub>
+
 ### File menu (new / open / save / save as)
 
 - save overwrites the current file without showing a dialog <sub>`file menu: 保存`</sub>
@@ -4204,6 +4278,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a recent file that no longer exists is dropped from the list with the reason logged <sub>`file menu: 新規と開く`</sub>
 - a recent file that failed for a temporary reason stays in the list <sub>`file menu: 新規と開く`</sub>
 - only a missing-file failure is recognised as the file being gone <sub>`fileActions helpers`</sub>
+- a full disk or a disconnected drive is not taken for a missing file <sub>`fileActions helpers`</sub>
 - exporting DXF asks for a path defaulting to <sheet>.dxf and writes the active sheet <sub>`file menu: シートの書き出し`</sub>
 - exporting KiCad defaults to <sheet>.kicad_sch, and SVG/PDF keep their extension filters <sub>`file menu: シートの書き出し`</sub>
 - cancelling the save dialog exports nothing <sub>`file menu: シートの書き出し`</sub>
@@ -4213,6 +4288,25 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a DXF import with no wire layer logs the candidate layers and remembers them <sub>`file menu: DXFの配線レイヤ`</sub>
 - re-importing with a chosen wire layer reads the same file with only that layer as wires <sub>`file menu: DXFの配線レイヤ`</sub>
 - re-importing does nothing when no DXF import is remembered <sub>`file menu: DXFの配線レイヤ`</sub>
+- names the open file in the confirmation <sub>`file menu: 未保存の変更の確認`</sub>
+- Save writes the file and then continues <sub>`file menu: 未保存の変更の確認`</sub>
+- a failed save aborts the pending operation <sub>`file menu: 未保存の変更の確認`</sub>
+- cancelling the save location aborts the pending operation <sub>`file menu: 未保存の変更の確認`</sub>
+- Don't save continues without writing the file <sub>`file menu: 未保存の変更の確認`</sub>
+- Cancel neither saves nor continues <sub>`file menu: 未保存の変更の確認`</sub>
+- asks again when an edit arrives while the file is being saved <sub>`file menu: 未保存の変更の確認`</sub>
+- cancelling the second confirmation aborts the pending operation <sub>`file menu: 未保存の変更の確認`</sub>
+- does not ask twice when nothing changed while the file was being chosen <sub>`file menu: 未保存の変更の確認`</sub>
+- asks again before loading when an edit arrives while the file is being chosen <sub>`file menu: 未保存の変更の確認`</sub>
+- a failed save raises an error toast that offers Save As <sub>`file menu: 失敗のトースト`</sub>
+- keeps the internal error text out of the toast and in the log <sub>`file menu: 失敗のトースト`</sub>
+- a failed open raises an error toast <sub>`file menu: 失敗のトースト`</sub>
+- a failed BOM export raises an error toast <sub>`file menu: 失敗のトースト`</sub>
+
+### logText
+
+- drops the leading command-line style word <sub>`status messages`</sub>
+- keeps a message that only starts with capital letters <sub>`status messages`</sub>
 
 ### Native dialogs (confirm / notice / file picker)
 
@@ -4228,6 +4322,28 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - without a native file dialog the save target is typed in, defaulting to the file name <sub>`native dialogs: Tauri外 (ブラウザ検証) のフォールバック`</sub>
 - the path to open is typed in too, and cancelling yields null <sub>`native dialogs: Tauri外 (ブラウザ検証) のフォールバック`</sub>
 - a host without dialogs answers no and null instead of throwing <sub>`native dialogs: Tauri外 (ブラウザ検証) のフォールバック`</sub>
+
+### panelWidth
+
+- does not get narrower than 200px <sub>`left panel width`</sub>
+- does not get wider than 480px <sub>`left panel width`</sub>
+- uses 260px for a width that is not a number <sub>`left panel width`</sub>
+- starts open at 260px when nothing is saved <sub>`left panel width`</sub>
+- restores the saved width and collapsed state <sub>`left panel width`</sub>
+- falls back to the default when the saved value is broken <sub>`left panel width`</sub>
+- clamps a saved width that is out of range <sub>`left panel width`</sub>
+- opens when the user asks for the tab that is already selected <sub>`opening a collapsed left panel`</sub>
+- opens when the user opens the agent <sub>`opening a collapsed left panel`</sub>
+- stays collapsed, and stays saved as collapsed, when the sheet changes <sub>`opening a collapsed left panel`</sub>
+
+### severityFilter
+
+- shows every finding when nothing is filtered out <sub>`severity filter`</sub>
+- hides only the findings of the chosen severities <sub>`severity filter`</sub>
+- reports how many findings the filter hides <sub>`severity filter`</sub>
+- hides a finding of unknown severity together with info <sub>`severity filter`</sub>
+- shows the findings again when the same severity is toggled twice <sub>`severity filter`</sub>
+- clears the filter when a new run produces results <sub>`severity filter`</sub>
 
 ### Tidy metrics (crossings / overlaps / grid)
 
@@ -4618,6 +4734,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - saves the knowledge-file path and adopts the backend's normalized value <sub>`settings store`</sub>
 - a failed save keeps the error and leaves the shown settings untouched <sub>`settings store`</sub>
 
+### severity
+
+- treats an unknown severity as info <sub>`finding severity`</sub>
+
 ### sheetPaper
 
 - opens with the sheet's current size and orientation <sub>`sheet paper dialog store`</sub>
@@ -4639,6 +4759,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - toggled switches are passed as open_switches on the next run <sub>`simulation store`</sub>
 - failures (e.g. ngspice missing) keep the error message and still open the panel <sub>`simulation store`</sub>
 - rating findings are counted by severity and empty when the result has none <sub>`simulation store`</sub>
+- counts a rating finding of unknown severity under info <sub>`simulation store`</sub>
 - a run remembers its sheet, or the first sheet when none is given <sub>`simulation store`</sub>
 - the overlay is shown only on the sheet that was simulated <sub>`simulation store`</sub>
 - editing the drawing after a run marks the result stale <sub>`simulation store`</sub>
@@ -4767,6 +4888,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - drops the swapped attribute when every swapped terminal is swapped back <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - carries whether each row is swapped, treating a missing flag as not swapped <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 
+### toasts
+
+- lists toasts oldest first so that the newest is at the bottom <sub>`toasts`</sub>
+- removes success and information toasts after five seconds <sub>`toasts`</sub>
+- keeps error and warning toasts until they are closed <sub>`toasts`</sub>
+- shows at most the four newest toasts <sub>`toasts`</sub>
+- reveals an older toast when a shown one is closed <sub>`toasts`</sub>
+- removes a toast when it is dismissed <sub>`toasts`</sub>
+- moves a repeated toast to the newest position instead of adding another <sub>`toasts`</sub>
+- keeps toasts apart when only the title is the same <sub>`toasts`</sub>
+- restarts the five seconds when a success toast is repeated <sub>`toasts`</sub>
+- keeps at most two actions per toast <sub>`toasts`</sub>
+
 ### ui
 
 - defaults are the project tab with the chat collapsed <sub>`ui store: 左ドックのタブとチャット下書き`</sub>
@@ -4781,6 +4915,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leaves a ribbon tab the user chose after the panel tab is once shown <sub>`シート種別に合わせた画面の切り替え`</sub>
 - does not steal the left dock from an open agent conversation <sub>`シート種別に合わせた画面の切り替え`</sub>
 
+### unsavedConfirm
+
+- opens with the document name and resolves with the chosen answer <sub>`unsaved changes confirmation`</sub>
+- answers a second request with cancel while one is pending <sub>`unsaved changes confirmation`</sub>
+
 ### updates
 
 - shows the notice with the version, date and notes when the startup check finds an update <sub>`updates store`</sub>
@@ -4788,7 +4927,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - stays silent when the startup check cannot reach the server <sub>`updates store`</sub>
 - reports up to date or the reason of a failure when checked by hand <sub>`updates store`</sub>
 - counts the download progress and relaunches once the update is installed <sub>`updates store`</sub>
-- asks first when the drawing has unsaved changes and does nothing if refused <sub>`updates store`</sub>
+- asks first when the drawing has unsaved changes and does nothing if cancelled <sub>`updates store`</sub>
+- saves the drawing before updating when Save is chosen <sub>`updates store`</sub>
 - shows the reason and does not relaunch when the download or install fails <sub>`updates store`</sub>
 - hides the notice for the dismissed version for the rest of the session <sub>`updates store`</sub>
 - only opens the release page for a Linux .deb or .rpm install <sub>`updates store`</sub>
@@ -4813,6 +4953,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### verification
 
 - run fetches diagnostics, opens the panel, and counts by severity <sub>`verification store`</sub>
+- counts a finding of unknown severity under info <sub>`verification store`</sub>
 - close hides the panel but keeps the diagnostics <sub>`verification store`</sub>
 - a failed run resets the running flag and leaves diagnostics empty <sub>`verification store`</sub>
 

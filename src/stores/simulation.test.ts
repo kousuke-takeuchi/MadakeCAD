@@ -2,7 +2,7 @@ import { setActivePinia, createPinia } from "pinia";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-import { ipc, type SimOpResult } from "../ipc";
+import { ipc, type SimFinding, type SimOpResult } from "../ipc";
 import { nextCaseName, useSimulationStore } from "./simulation";
 import { useDocumentStore } from "./document";
 
@@ -64,6 +64,18 @@ describe("simulation store", () => {
     vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...result, findings: [f("error"), f("warning"), f("warning")] });
     await store.run(null);
     expect(store.counts).toEqual({ error: 1, warning: 2, info: 0 });
+  });
+
+  // ja: 知らない重さの定格超過は「情報」の件数に入る
+  it("counts a rating finding of unknown severity under info", async () => {
+    const store = useSimulationStore();
+    const odd: SimFinding = {
+      code: "sim.brand_new", severity: "not_evaluated" as SimFinding["severity"], reference: "F1",
+      entity_ids: ["e1"], value: 8, limit: 5, message: "F1",
+    };
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...result, findings: [odd] });
+    await store.run(null);
+    expect(store.counts).toEqual({ error: 0, warning: 0, info: 1 });
   });
 
 
