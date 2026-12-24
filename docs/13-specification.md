@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4265 specification clauses** across 6 areas.
+**4267 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3747,6 +3747,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - without wheelDeltaY a large whole vertical movement is a mouse wheel <sub>`deciding what a wheel event does`</sub>
 - without wheelDeltaY small, fractional or sideways movement is a trackpad pan <sub>`deciding what a wheel event does`</sub>
 - zooms by one step for one mouse wheel notch with Ctrl held <sub>`deciding what a wheel event does`</sub>
+- zooms by one step for a slow mouse wheel notch on macOS that arrives as a small fractional value <sub>`deciding what a wheel event does`</sub>
+- keeps panning for a small two-finger scroll whose legacy delta is exactly minus three times the delta <sub>`deciding what a wheel event does`</sub>
 
 ### wireLegend
 
