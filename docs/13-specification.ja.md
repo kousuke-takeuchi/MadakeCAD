@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4057仕様項目**。
+全6領域・**4233仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1017,8 +1017,15 @@
 ### ngspiceランナー
 
 - ngspiceの'print all'出力はノード電圧(v(n1)→n1)と枝電流(v1#branch)に解釈され、無関係な行は無視される。 <sub>`parse_print_all_reads_nodes_and_branches`</sub>
+- 桁数の多い計算結果も、桁を落とさずに読み取ります。 <sub>`parse_print_all_keeps_all_digits`</sub>
 - ngspiceの実行ファイルは MADAKE_NGSPICE環境変数→PATH→OS既定パス の優先順で探索され、存在しないenv指定は次へフォールバックする。 <sub>`find_in_prefers_env_then_path_then_candidates`</sub>
 - 24V・6+6Ωの分圧回路のDC動作点は中点12V・電源電流2Aになる(ngspice必須。未導入時はスキップ)。 <sub>`run_op_solves_a_divider_when_ngspice_is_installed`</sub>
+- 200V の回路でも100万分の数V の電圧差が計算結果に残り、ごく短い電線の電流を計算できます。 <sub>`small_drops_on_a_high_voltage_are_kept`</sub>
+- 回路のすべての節点に値がある計算結果は、そのまま使われる。 <sub>`a_complete_solution_is_accepted`</sub>
+- 値のない節点がある計算結果はエラーになり、どの節点かが分かる。 <sub>`a_solution_missing_a_node_is_an_error`</sub>
+- 節点のある回路で計算結果が空のときはエラーになる。 <sub>`an_empty_solution_is_an_error`</sub>
+- 数値として成り立たない値 (非数や無限大) がある計算結果はエラーになる。 <sub>`a_value_that_is_not_finite_is_an_error`</sub>
+- a_partial_output_with_a_normal_exit_is_an_error <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
 
 ### panel
 
@@ -1199,6 +1206,39 @@
 - mm で指定した範囲で切り抜けるので、エージェントはシートの一部を拡大して見られる。 <sub>`a_region_crops_the_image`</sub>
 - 上限より大きい画像は収まるように縮め、実際に使った倍率を返す。 <sub>`a_large_image_is_scaled_down_to_the_limit`</sub>
 - 用紙の外や面積の無い範囲は断る。 <sub>`an_empty_region_is_refused`</sub>
+
+### rating
+
+- 単位のない数は、その欄の単位の値として読み取ります。 <sub>`a_bare_number_is_in_the_expected_unit`</sub>
+- 500mA は 0.5A として読み取ります。 <sub>`milliamperes_are_converted`</sub>
+- 「3P 20A」の極数は読まず、定格電流は 20A になります。 <sub>`a_pole_count_is_not_the_rated_current`</sub>
+- 電圧と電流の両方が書かれた文字からは、必要な単位の値を読み取ります。 <sub>`each_unit_is_picked_from_a_combined_rating`</sub>
+- 電圧や電流の前後に DC や AC が書かれていても読み取ります。 <sub>`dc_and_ac_marks_are_accepted`</sub>
+- k などの接頭語と、V、W、Ω、sq の単位を読み取ります。 <sub>`prefixes_and_other_units_are_read`</sub>
+- 全角の数字と英字も半角と同じように読み取ります。 <sub>`full_width_characters_are_read`</sub>
+- 型番の中の数字は定格として読み取りません。 <sub>`part_numbers_are_refused`</sub>
+- 電流の値が2つ書かれた文字は読み取りません。 <sub>`two_values_are_ambiguous`</sub>
+- A・V・W の前の大文字の M は、m (ミリ) の誤記とみられるため読み取りません。 <sub>`an_upper_case_m_before_ampere_volt_or_watt_is_refused`</sub>
+- MΩ や Mohm と書いた抵抗は、メガオームとして読み取ります。 <sub>`mega_ohms_are_read`</sub>
+- すべて大文字の MOHM は、ミリとメガを区別できないため読み取りません。 <sub>`an_all_capitals_mohm_is_refused`</sub>
+- 分数で書かれた電流は読み取りません。 <sub>`fractions_are_refused`</sub>
+- 「AC100/200V」のように2つの電圧が並ぶ文字から電圧は読み取りません。並べて書かれた電流は読み取ります。 <sub>`two_voltages_sharing_a_unit_are_refused`</sub>
+- 「1 500A」のように空白で区切られた数値は読み取りません。 <sub>`a_number_split_by_a_space_is_refused`</sub>
+- 「2×5A」や「5A×2」のように個数を掛けた定格は読み取りません。 <sub>`a_rating_with_a_multiplier_is_refused`</sub>
+- 極数やシリーズ名など、数値でない文字が並んでいても定格を読み取ります。 <sub>`words_beside_a_rating_do_not_matter`</sub>
+- 電流の欄に電圧だけが書かれていても読み取りません。 <sub>`another_unit_is_refused`</sub>
+- 効率などの比率は、数値だけを受け付けます。 <sub>`a_ratio_is_only_a_bare_number`</sub>
+- 表にある太さには、それぞれの許容電流があります。 <sub>`each_size_has_its_allowable_current`</sub>
+- 14sq の電線の許容電流は 83A です。 <sub>`a_14_sq_wire_allows_83_a`</sub>
+- 表の間の太さは、1つ細い太さの値を使います。 <sub>`a_size_between_rows_uses_the_thinner_row`</sub>
+- 0.3sq より細い電線と 325sq より太い電線は判定しません。 <sub>`sizes_outside_the_table_have_no_value`</sub>
+- 0以下の太さや数値でない太さは判定しません。 <sub>`invalid_sizes_have_no_value`</sub>
+- 属性に数値が2つあると、機器名を挙げて1つだけの入力を求めます。 <sub>`an_ambiguous_attribute_is_reported`</sub>
+- 空欄の属性は指摘しません。 <sub>`an_empty_attribute_is_not_reported`</sub>
+- 負の電流は指摘します。そのままでは電流が未入力の負荷として計算されるためです。 <sub>`a_negative_current_is_reported`</sub>
+- 電圧・抵抗・効率も負の値なら同じように指摘し、0 は指摘しません。 <sub>`other_negative_ratings_are_reported`</sub>
+- 変換器の値から出力電圧を読み取れないときは、12V で計算していると知らせます。 <sub>`an_unreadable_converter_value_is_reported`</sub>
+- 属性 voltage が入力された電源では、値の文字は確かめません。 <sub>`a_source_with_a_voltage_attribute_ignores_its_value`</sub>
 
 ### relay_xref
 
@@ -1433,8 +1473,8 @@
 ### DCシミュレーション
 
 - 不正なngspice実行ファイルでのシミュレーションは明示的なエラーになる(暗黙のフォールバックはしない)。 <sub>`missing_ngspice_is_an_explicit_error`</sub>
-- DC動作点はネットごとの電圧(この例では0〜24V)と部品ごとの電流・電力を報告する(2Aランプは約2A/約48W)。 <sub>`op_reports_net_voltages_and_component_currents`</sub>
-- what-ifでスイッチを開路指定すると負荷電流はゼロになり、結果にどのスイッチを開いたかが明記される。 <sub>`open_switch_cuts_the_current`</sub>
+- スイッチを操作すると、DC動作点はネットごとの電圧(この例では0〜24V)と部品ごとの電流・電力を報告する(2Aランプは約2A/約48W)。 <sub>`op_reports_net_voltages_and_component_currents`</sub>
+- what-ifで操作状態のスイッチを開路指定すると負荷電流はゼロになり、結果にどのスイッチを開いたかが明記される。 <sub>`open_switch_cuts_the_current`</sub>
 - 2つのポートを結ぶ配線は、電圧の一覧で1ネットになる (SPICE はポートを知らないので、接点ごとに同じ電圧を写したネットにはしない)。 <sub>`a_port_wire_is_one_net_in_the_voltages`</sub>
 - 電源の役割を付けたユーザーシンボルが、負荷の役割を付けたユーザーシンボルに電流を流す: 負荷は属性 current_a どおり 2A を流し、電源とヒューズも同じ電流になる。 <sub>`a_user_source_feeds_a_user_load_at_its_current`</sub>
 - current_a の無い負荷は、これまでどおり存在を示すだけ (ごく小さい電流) になる。 <sub>`a_user_load_without_current_draws_almost_nothing`</sub>
@@ -1447,7 +1487,7 @@
 - 長く細い電線のせいで端子電圧が属性 v_min を下回る負荷は、実際に受ける電圧を添えて指摘される。 <sub>`a_load_below_its_minimum_voltage_is_a_finding`</sub>
 - 変換器は2つ目の電源電圧を作る: 出力は負荷に対して v_out を保ち、入力は「出力電力 ÷ (効率 × 入力電圧)」の電流を引く。 <sub>`a_converter_feeds_a_second_voltage_and_loads_its_input`</sub>
 - 役割「なし」のコネクタでも同じ番号のピンは電流を通し、属性 pin_rating_a を超えるピン電流はピン番号付きで指摘される。 <sub>`a_connector_pin_above_its_rating_is_a_finding`</sub>
-- 太さの許容電流を超えて流れる電線はエラーになる。許容電流の表より太い電線は判定せず、電流が表の最大を超えたときだけ情報で知らせる。 <sub>`wire_currents_are_checked_against_their_size`</sub>
+- 太さの許容電流を超えて流れる電線はエラーになる。許容電流の表の範囲外の電線は判定せず、情報で知らせる。 <sub>`wire_currents_are_checked_against_their_size`</sub>
 - シミュレーションの条件はどの項目も省略して送れる。空のオブジェクトは「図面のまま」を意味する。 <sub>`simulation_options_default_to_the_drawing_as_it_is`</sub>
 - 絶縁された変換器の出力 (帰路が入力側とつながっていない) は負極を接地の基準にするので、ネットは浮いた値でなく 0V と 12V になり、結果にもそう書かれる。 <sub>`an_isolated_converter_output_is_referenced_to_ground`</sub>
 - eta の無い変換器は効率 90% で計算し、0〜1 の外の eta も注意を出して 90% にする。 <sub>`a_converter_without_a_valid_efficiency_uses_ninety_percent`</sub>
@@ -1458,7 +1498,7 @@
 - i_limit_a を持つ変換器は、出力を短絡すると出力電流が上限で止まる (理想電源のように際限なく流さない)。上限より下ではこれまでどおり動く。 <sub>`a_current_limited_converter_stops_at_its_limit`</sub>
 - v_in_min を持つ変換器は、入力電圧がその値より低いと止まる (出力も入力電流も無い)。実際の変換器の低電圧停止と同じ。 <sub>`a_converter_below_its_minimum_input_voltage_stops`</sub>
 - 電線ごとに、電流・両端の電圧・太さから決まる許容電流と負荷率が出る。 <sub>`a_wire_load_has_current_end_voltages_and_ampacity`</sub>
-- 太さの無い電線と、許容電流の表より太い電線も電流は出るが、限度と負荷率は無い。 <sub>`a_wire_without_a_known_ampacity_has_no_limit`</sub>
+- 太さの無い電線と、許容電流の表の範囲外の電線も電流は出るが、限度と負荷率は無い。 <sub>`a_wire_without_a_known_ampacity_has_no_limit`</sub>
 - ヒューズは定格を限度として出し、ピンごとの電圧をピンの順に出す。 <sub>`a_fuse_load_uses_its_rating`</sub>
 - 役割の無いコネクタも、同じ番号のピンを電流が通るので負荷の行が出て、ピン定格が限度になる。 <sub>`a_connector_load_uses_its_pin_rating`</sub>
 - 電源は許容電流を、変換器は定格の出力電流を限度として出す。 <sub>`source_and_converter_loads_use_their_ratings`</sub>
@@ -1471,12 +1511,35 @@
 - 計算ケースを当てると、その開路・置き換え・故障が足される。同じ依頼で直接指定した値はケースより優先する。 <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
 - 計算ケースを指定した依頼はそのケースの条件で計算し、無いケースの id はエラーになる。 <sub>`options_for_case_applies_the_named_case`</sub>
 - 計算ケースの故障のうち、プロジェクトの別のシートにあるものは、このシートの計算では外す (「見つかりません」と言わない)。どのシートにも無い対象の故障は残し、計算で注意を出す。 <sub>`faults_on_other_sheets_are_left_out`</sub>
+- a_partial_solution_fails_the_simulation <sub>`a_partial_solution_fails_the_simulation`</sub>
+- シミュレーションに成功した結果には、計算できたことと計算の前提が示される。 <sub>`a_solved_result_states_its_status_and_assumptions`</sub>
+- 200V の回路で、長さが未入力の電線を端の近くの接続点で分けても、どの区間の電流も負荷の電流と同じになります。 <sub>`a_short_wire_segment_on_a_high_voltage_has_the_load_current`</sub>
+- 14sq の電線に 60A が流れても指摘はありません。 <sub>`a_14_sq_wire_at_60_a_has_no_finding`</sub>
+- 14sq の電線に 90A が流れるとエラーになり、許容電流の条件も示されます。 <sub>`a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions`</sub>
+- 400sq の電線に電流が流れると、判定していないことを知らせ、限度は出しません。 <sub>`a_400_sq_wire_is_unchecked_and_has_no_limit`</sub>
+- 置き換えた定格が読み取れないときは、機器名つきで警告します。 <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
+- a接点の押しボタンの先のランプは、押しボタンを操作すると電流が流れます。 <sub>`a_make_pushbutton_passes_current_only_when_operated`</sub>
+- 非常停止の先のランプは、非常停止を操作すると電流が止まります。 <sub>`an_emergency_stop_cuts_the_current_when_operated`</sub>
+- 結果には、操作指定した機器が示されます。 <sub>`the_result_names_the_operated_devices`</sub>
+- シミュレーションの計算の前提には、スイッチと接点をどの状態で計算したかが示されます。 <sub>`the_assumptions_state_the_contact_positions`</sub>
+- 図面の状態で開いているa接点の参照記号が結果に示され、電流が流れない理由が分かります。 <sub>`a_make_contact_open_at_rest_is_named`</sub>
+- 操作指定した接点は、開いている接点として示されません。 <sub>`an_operated_contact_is_not_named_as_open`</sub>
+- 図面の状態で閉じているb接点は、開いている接点として示されません。 <sub>`a_break_contact_is_not_named_as_open`</sub>
+- c接点は、a接点側が図面の状態で開いているため、参照記号が示されます。 <sub>`a_changeover_at_rest_is_named`</sub>
+- 開いている接点は20個まで参照記号を示し、残りは個数で示します。 <sub>`many_open_contacts_are_shortened`</sub>
+- 1つしかない電源の設定に存在しないピンがあると、シミュレーションのエラーに機器名とピン番号が示されます。 <sub>`a_source_with_a_missing_pin_is_named_in_the_simulation_error`</sub>
 
 ### SPICEネットリスト生成
 
-- 直列回路はSPICEデッキに変換される: 電圧源1つ・battery負極がGND・ワイヤごとの抵抗(ρL/A)・部品の橋・負荷の等価抵抗。 <sub>`series_circuit_builds_deck_with_source_ground_and_resistors`</sub>
+- スイッチを操作した直列回路はSPICEデッキに変換される: 電圧源1つ・battery負極がGND・ワイヤごとの抵抗(ρL/A)・部品の橋・負荷の属性 current_a を流す電流源。 <sub>`series_circuit_builds_deck_with_source_ground_and_resistors`</sub>
 - ワイヤ途中のジャンクションは、その位置の幾何学的長さ比でワイヤ抵抗を分割する。 <sub>`junction_splits_wire_resistance_proportionally`</sub>
-- 離れた場所の同名ネットラベルはmΩ抵抗で橋渡しされ、論理接続が保たれる。 <sub>`same_name_labels_are_bridged`</sub>
+- 離れた場所にある同じ名前のネットラベルは1つの節点になり、間に抵抗は入りません。 <sub>`same_name_labels_are_one_node`</sub>
+- ネットラベルでつないだ 1A のランプが40個あっても、どのランプにも電源とほぼ同じ電圧がかかります。 <sub>`many_labelled_loads_see_the_source_voltage`</sub>
+- 端子に直接置いたネットラベルで2つの電池を並列につないでも、回路計算ができます。 <sub>`batteries_in_parallel_through_labels_are_solved`</sub>
+- 両端に同じ名前のネットラベルがある電線があっても、回路計算ができます。 <sub>`a_wire_between_two_labels_of_one_name_is_harmless`</sub>
+- 24V と 12V の別々の回路があっても、それぞれのランプには属性 current_a の電流が流れます。 <sub>`a_lamp_draws_its_own_current_whatever_the_other_supply`</sub>
+- ランプは、2つの端子のどちらを電源の + 側につないでも同じ電流が流れます。 <sub>`a_lamp_has_no_polarity`</sub>
+- 直列の2つのランプも計算でき、どちらにも電流の小さいほうの値が流れます。 <sub>`lamps_in_series_are_solved`</sub>
 - 間に配線の無い2つの接地の印 (ネット名を持つシンボル) を通る帰り道は、デッキでも1つにつながったノードになる。 <sub>`a_return_path_through_two_ground_marks_is_one_node`</sub>
 - 間に配線の無い、同じ値の2つの電源の印は、接地の印と同じにデッキでも1つのノードになる。値が違えばつながらない。 <sub>`power_rails_with_the_same_value_are_one_node_in_the_deck`</sub>
 - 配線の途中のコネクタ接点は、デッキでは 0Ω の素通し (同番号ピンの橋) になり、接点の先の配線は手前の配線と同じかたまりに入る。 <sub>`a_connector_contact_is_a_pass_through_in_the_deck`</sub>
@@ -1484,10 +1547,30 @@
 - 電源の無い図面は変換できない(明示的なNoSourceエラー)。 <sub>`no_battery_is_an_error`</sub>
 - 電源が「電源の役割を付けたユーザーシンボル」だけの図面も変換できる: 電源の負極が接地になり、負荷は定電流源になり、浮いた部分も解けるよう全ノードに大きな漏れ抵抗が入る。 <sub>`a_user_source_and_load_become_spice_sources`</sub>
 - 同梱の battery と電源の役割のユーザーシンボルが両方あるときは、battery の負極が接地になる。 <sub>`a_built_in_battery_is_ground_before_a_user_source`</sub>
-- 同梱シンボルだけの図面は、これまでと同じデッキになる (漏れ抵抗の指定は足さない)。 <sub>`a_built_in_only_drawing_gets_no_shunt_option`</sub>
+- 電流を入力した負荷がない、同梱シンボルだけの図面には、漏れ抵抗の指定を足さない。 <sub>`a_built_in_only_drawing_gets_no_shunt_option`</sub>
 - ヒューズの役割を付けたピン番号1〜4の2極ブレーカーは、同梱の多極機器と同じく極ごと (1-2 と 3-4) に導通し、極どうしはつながない。 <sub>`a_two_pole_protective_device_conducts_per_pole`</sub>
 - 役割「なし」のシンボルは回路に加わらない: ピンどうしをつながず、負荷にもならない。 <sub>`a_symbol_with_no_role_adds_no_element`</sub>
 - デッキ出力は毎回同一(決定的)で、GNDノード0はbatteryの負極ピンになる。 <sub>`node_names_are_deterministic_and_ground_is_battery_minus`</sub>
+- SPICEの回路には値が必要な節点の一覧が付き、接地は一覧に入らない。 <sub>`the_deck_lists_its_nodes_without_ground`</sub>
+- 電流制限のある変換器の内部の節点も、一覧に入る。 <sub>`the_nodes_inside_a_limited_converter_are_listed`</sub>
+- 回路計算では、操作していないc接点は共通端子とb接点側だけをつなぎます。 <sub>`a_changeover_at_rest_bridges_the_break_side`</sub>
+- 回路計算では、操作したc接点は共通端子とa接点側だけをつなぎます。 <sub>`an_operated_changeover_bridges_the_make_side`</sub>
+- a接点は、機器を操作するまで回路計算では開いています。 <sub>`a_make_contact_closes_only_when_operated`</sub>
+- 属性 sim_state を operated に置き換えても、機器を操作した状態で計算します。 <sub>`a_sim_state_override_operates_the_device`</sub>
+- 1つのシンボルの属性で操作状態にすると、コイルと接点のように同じ参照記号のシンボルがすべて操作状態になります。 <sub>`symbols_sharing_a_reference_move_together`</sub>
+- b接点は、機器を操作するまで回路計算では閉じています。 <sub>`a_break_contact_opens_when_operated`</sub>
+- 開路に指定した機器は、操作状態にしても開いたままです。 <sub>`an_open_switch_wins_over_the_operated_state`</sub>
+- 接点をすべて閉じて計算するときは、a接点もb接点もつながります。 <sub>`all_closed_closes_make_and_break_contacts`</sub>
+- 接点をすべて閉じて計算するときも、c接点は指定した側だけをつなぎます。 <sub>`all_closed_keeps_one_side_of_a_changeover`</sub>
+- 接点をすべて閉じて計算するとき、3位置切替スイッチは指定した側 (端子3側または端子2側) をつなぎます。 <sub>`all_closed_picks_a_side_of_a_three_position_switch`</sub>
+- 接点をすべて閉じて計算するとき、電磁接触器の補助a接点と補助b接点はどちらもつながります。 <sub>`all_closed_closes_both_kinds_of_auxiliary_contact`</sub>
+- シミュレーションの設定で3端子すべてを指定したc接点も、つながるのは片側だけです。 <sub>`a_changeover_with_all_pins_named_connects_one_side`</sub>
+- 共通端子とa接点側だけを指定したc接点は、操作するまで開いています。 <sub>`a_changeover_with_the_make_side_named_is_open_at_rest`</sub>
+- 1つしかない電源のシミュレーションの設定に存在しないピンがあると、エラーに機器名とピン番号が示されます。 <sub>`a_source_with_a_missing_pin_is_named_in_the_error`</sub>
+- 導通するピンの組を決められない機器はどこもつながず、機器を挙げて注意を出します。 <sub>`an_undecidable_device_is_left_open_with_a_warning`</sub>
+- シミュレーションの設定で導通するピンを指定したスイッチも、操作するまでは開いています。 <sub>`explicit_pins_still_follow_the_contact_type`</sub>
+- 電池・電源の役割の部品・変換器の出力端子と、通常のランプの端子が一覧になります。 <sub>`the_deck_lists_supplies_and_lamp_terminals`</sub>
+- 入力がつながっていない変換器は入力電流を引かないので、電圧が異常な値になりません。 <sub>`an_unfed_converter_input_keeps_voltages_sane`</sub>
 
 ### stroke_font
 
@@ -1733,6 +1816,19 @@
 - 変流器は一次導体が鉄心を貫き、二次側にS1・S2の2端子を持つ。 <sub>`current_transformer_has_primary_through_and_secondary_terminals`</sub>
 - 差込接続器のプラグとソケットは向かい合う形で、プラグはくさび形、ソケットはそれを受ける半円形になる。 <sub>`connector_plug_and_socket_face_each_other`</sub>
 - 多極機器は極ごと(端子1-2・3-4・5-6)に導通するため、相どうしがつながっている扱いにはならない。 <sub>`multipole_devices_conduct_pole_by_pole`</sub>
+- 操作していないc接点は、共通端子とb接点側だけがつながります。 <sub>`a_changeover_at_rest_conducts_to_the_break_side`</sub>
+- 操作したc接点は、共通端子とa接点側だけがつながります。 <sub>`an_operated_changeover_conducts_to_the_make_side`</sub>
+- c接点がとり得るつながりは2通りに分かれ、a接点側とb接点側がつながることはありません。 <sub>`a_changeover_never_joins_its_two_fixed_contacts`</sub>
+- 11・12・14、21・22・24 の番号を持つc接点は、極ごとに切り替わります。 <sub>`iec_numbered_changeover_contacts_switch_per_pole`</sub>
+- R・S・T・U・V・W の端子を持つ機器は、R-U・S-V・T-W がつながり、相どうしはつながりません。 <sub>`rst_uvw_terminals_pair_by_phase`</sub>
+- L1〜L3・T1〜T3 の端子を持つ機器は、同じ番号のLとTがつながります。 <sub>`line_and_load_terminals_pair_by_number`</sub>
+- 「1/L1」「2/T1」のように書いた端子は、L1-T1 のように組になります。 <sub>`terminals_with_a_number_prefix_pair_by_label`</sub>
+- 主回路の1〜6と補助接点の13-14は別々の組になり、コイル端子 A1・A2 はつなぎません。 <sub>`main_poles_and_an_auxiliary_contact_pair_separately`</sub>
+- 主回路と補助a接点13-14・補助b接点21-22を持つ電磁接触器は、操作していないときは21-22だけがつながり、操作すると入れ替わります。 <sub>`auxiliary_contact_numbers_decide_make_or_break`</sub>
+- 1〜12 の通し番号を持つ機器の端子11-12は6極目として扱い、補助b接点とはみなしません。 <sub>`terminals_numbered_in_sequence_are_main_poles`</sub>
+- 端子の組を決められない3端子の機器は、どの端子もつながりません。 <sub>`an_unknown_three_pin_device_has_no_pairs`</sub>
+- 同梱のスイッチ・接点・保護機器は、a接点・b接点・c接点・中立オフ・常時閉のいずれかとして扱います。 <sub>`built_in_devices_have_a_contact_kind`</sub>
+- 3位置切替スイッチは中立では開き、操作すると共通端子と端子2がつながります。 <sub>`a_three_position_switch_is_open_at_rest`</sub>
 - 図面の補助の記号は、期待するピンを持つ: トランジスタは B C E、フォトカプラは A K C E、オペアンプは - + OUT V+ V-、TVS ダイオードは2ピン、電源の印は1ピン、コネクタ接点は同じ番号の左右2ピン。 <sub>`the_drawing_aid_symbols_have_their_pins`</sub>
 - 図面の補助の記号のピンは、すべて2.5mmグリッド上にあり、描かれたリード線の端に一致する (ピンが外形から離れて浮かない)。 <sub>`drawing_aid_symbol_pins_are_on_the_grid_and_at_lead_ends`</sub>
 - 定義の性質: 電源の印は値からネット名を取り、コネクタ接点は貫通で、それぞれ自然な分類に入る。ほかの同梱シンボルはこの性質を使わない。 <sub>`net_from_value_and_through_belong_only_to_the_new_marks`</sub>
@@ -1994,7 +2090,7 @@
 - 電源から切り離された負荷(断線・開路)は「到達不能」として報告される。 <sub>`load_cut_off_from_source_is_unreachable`</sub>
 - 負荷電流がワイヤの許容電流を超えるとエラー、ヒューズ定格を超えると警告になる。 <sub>`overloaded_wire_and_fuse_are_flagged`</sub>
 - ngspice があれば、ヒューズの役割を付けたユーザーシンボルも同梱のヒューズと同じに確かめる: シミュレーションの電流が属性 rating_a を超えると警告になる。 <sub>`a_user_fuse_is_checked_in_the_simulation`</sub>
-- 長い配線で電源電圧の3%を超える電圧降下は指摘され、短い配線では出ない。 <sub>`excessive_voltage_drop_is_flagged`</sub>
+- 電源から負荷まで往復の電圧降下が電源電圧の3%を超えると指摘し、短い電線では指摘しません。 <sub>`excessive_voltage_drop_is_flagged`</sub>
 - current_a属性が無い負荷は電流計算から除外され、Infoとして通知される。 <sub>`load_without_current_attr_gets_info_and_no_current_checks`</sub>
 - ngspiceがあれば電気検証はソルバの実測値で報告され、近似モードの通知は出ない。 <sub>`simulation_mode_reports_measured_values_when_ngspice_installed`</sub>
 - ソルバ結果が無い場合はグラフ近似にフォールバックし、その旨をInfoで明示する。 <sub>`fallback_mode_emits_approximate_info`</sub>
@@ -2036,6 +2132,89 @@
 - 同じ参照記号の部分表示が別々のピンを出している場合や、別々の参照記号が同じピンを持つ場合は指摘しない。 <sub>`views_with_different_pins_or_different_references_are_not_reported`</sub>
 - 同じ参照記号の部分表示が違う型番を持っていると、両方の部分表示を挙げて警告にする。 <sub>`views_that_disagree_on_the_part_number_are_reported`</sub>
 - 型番が空の部分表示は、型番を持つ部分表示と食い違いとは見なさない。型番が同じなら食い違わない。 <sub>`a_blank_part_number_does_not_disagree`</sub>
+- a_partial_solution_is_reported_as_a_failed_calculation <sub>`a_partial_solution_is_reported_as_a_failed_calculation`</sub>
+- a_solver_error_is_reported_with_its_reason <sub>`a_solver_error_is_reported_with_its_reason`</sub>
+- a_failed_calculation_still_checks_by_approximation <sub>`a_failed_calculation_still_checks_by_approximation`</sub>
+- ngspiceがないときは近似計算で判定したことを知らせ、回路計算は実行していないと示す。 <sub>`without_a_solver_the_report_says_it_did_not_run`</sub>
+- 回路計算ができた図面では、計算できたことと計算の前提が示される。 <sub>`a_solved_circuit_states_the_assumptions`</sub>
+- 負荷があって電源がないシートでは、電流と電圧を計算していないことを知らせる。 <sub>`a_load_without_a_source_is_not_evaluated`</sub>
+- 負荷も電源もないシートには、回路計算についての通知を出さない。 <sub>`a_sheet_without_load_and_source_has_no_calculation_note`</sub>
+- 電源を置いただけで配線していない図面でも、回路計算の失敗にはならない。 <sub>`an_unwired_source_is_not_a_failed_calculation`</sub>
+- the_fatal_error_line_is_the_reason <sub>`the_fatal_error_line_is_the_reason`</sub>
+- 14sq の電線に約60Aが流れても、許容電流の指摘は出ません。 <sub>`a_14_sq_wire_at_60_a_is_not_an_error`</sub>
+- 14sq の電線に約90Aが流れるとエラーになり、許容電流の条件も示されます。 <sub>`a_14_sq_wire_at_90_a_is_an_error_with_the_conditions`</sub>
+- 許容電流の表の範囲外の電線は、判定していないことだけを知らせます。 <sub>`a_wire_outside_the_table_is_noted_as_unchecked`</sub>
+- 計算の前提には、許容電流の条件も含まれます。 <sub>`the_assumptions_include_the_allowable_current_conditions`</sub>
+- 電流を 500mA と入力した負荷は、0.5A として計算します。 <sub>`a_load_in_milliamperes_draws_half_an_ampere`</sub>
+- 値が「3P 20A」のヒューズは、定格 20A で判定します。 <sub>`a_fuse_with_a_pole_count_is_judged_against_its_current`</sub>
+- 値が型番のヒューズは、定格を読み取れないことを機器名つきで知らせ、定格の判定はしません。 <sub>`a_fuse_with_a_part_number_is_reported_as_unreadable`</sub>
+- 数値でない電流の入力は、機器名つきで知らせます。 <sub>`an_unreadable_load_current_is_reported`</sub>
+- 値が型番の電源は 24V で計算し、そのことを知らせます。 <sub>`an_unreadable_source_voltage_is_reported`</sub>
+- c接点のb接点側とa接点側の負荷は、どちらも電源から到達できる扱いです。 <sub>`loads_on_both_sides_of_a_changeover_are_reachable`</sub>
+- c接点を切り替えたときだけ過電流になる電線は1回だけ指摘し、共通端子の電線には両側の電流を足しません。 <sub>`each_side_of_a_changeover_is_checked_separately`</sub>
+- c接点の位置に関係しない指摘は、1回だけ示されます。 <sub>`a_finding_common_to_both_sides_is_listed_once`</sub>
+- a_failure_on_either_side_of_a_changeover_is_a_failed_calculation <sub>`a_failure_on_either_side_of_a_changeover_is_a_failed_calculation`</sub>
+- 電源の両極を切り替えるc接点があっても、電源が短絡した扱いにはなりません。 <sub>`a_changeover_between_the_source_terminals_is_not_a_short`</sub>
+- シンボルで導通ピンを指定したスイッチの先の負荷は、電源から到達できる扱いです。 <sub>`a_switch_with_explicit_pins_reaches_its_load`</sub>
+- 検証ではa接点の押しボタンを閉じた状態で計算するため、その先の負荷への細い電線も指摘します。 <sub>`a_load_behind_a_make_pushbutton_is_still_checked`</sub>
+- 検証の計算の前提には、スイッチと接点を閉じた状態で、c接点は両側を計算したことが示されます。 <sub>`the_verification_assumptions_state_closed_contacts`</sub>
+- 別のシートからネットラベルで給電する負荷は、1つの回路として確認します。 <sub>`a_load_fed_from_another_sheet_is_reachable_in_the_project_check`</sub>
+- 別のシートから給電する細い電線の過電流は、その電線があるシートの指摘になります。 <sub>`a_finding_of_the_project_check_belongs_to_the_sheet_of_the_wire`</sub>
+- 電源のないシートを1枚だけ検証すると、電流と電圧は計算せず、そのことを知らせます。 <sub>`a_sheet_without_a_source_is_not_judged_on_its_own`</sub>
+- シート単体の検証では、ネットラベルの先の負荷は指摘せず、ラベルのない行き止まりの負荷は指摘します。 <sub>`a_labelled_load_is_left_to_the_project_check`</sub>
+- 電源の役割を持つユーザーシンボルから給電する負荷は、到達できる扱いです。 <sub>`a_role_source_feeds_its_load`</sub>
+- シートが1枚のプロジェクトの電気検証は、そのシート単体の検証と同じ結果になります。 <sub>`a_one_sheet_project_matches_the_sheet_check`</sub>
+- 整えバリアントの複製シートは、プロジェクト全体の回路には足しません。 <sub>`a_variant_copy_does_not_double_the_load`</sub>
+- プロジェクト全体の検証結果では、回路計算の状態と計算の前提が分かります。 <sub>`the_project_report_has_the_solve_status_and_assumptions`</sub>
+- 1本ずつは3%以下でも、往復の合計が3%を超えると、負荷ごとに1回指摘します。 <sub>`the_voltage_drop_is_summed_from_source_to_load_and_back`</sub>
+- 回路計算ができないときも電圧降下は同じ値になり、近似計算と示します。 <sub>`the_approximate_voltage_drop_matches_the_solved_one`</sub>
+- 往復の合計が3%以内なら、電圧降下は指摘しません。 <sub>`a_small_total_drop_is_not_reported`</sub>
+- 電圧降下は、行きの電線と帰りの電線の両方を足して判定します。 <sub>`the_return_wire_counts_in_the_voltage_drop`</sub>
+- 電流が流れる電線の長さが未入力なら、電圧降下を計算していない電線として知らせます。 <sub>`wires_without_a_length_are_listed`</sub>
+- 帰りの電線が切れて電流が流れない負荷には、電圧降下を指摘しません。 <sub>`a_load_without_current_has_no_voltage_drop`</sub>
+- 導通するピンの組を決められないスイッチは、開路として計算することを機器名つきで知らせます。 <sub>`a_device_left_out_of_the_calculation_is_reported`</sub>
+- 別々の電源を持つ回路が別のシートにあっても、まとめて回路計算できます。 <sub>`separate_circuits_on_two_sheets_are_solved_together`</sub>
+- 電源が変換器だけのシートは、変換器の出力を電源にして回路計算します。 <sub>`a_sheet_fed_only_by_a_converter_is_calculated`</sub>
+- 同じ参照記号を2枚のシートで1回ずつ使うと、両方のシート名を挙げてエラーになります。 <sub>`a_reference_used_on_two_sheets_is_a_duplicate`</sub>
+- 1枚のシート内の重複と別のシートの同じ参照記号は、プロジェクトの検証でまとめて1件になります。 <sub>`a_duplicate_is_reported_once_by_the_project_check`</sub>
+- 同じシートに同じ参照記号のリレーコイルを2個置くとエラーになります。 <sub>`two_coils_of_one_reference_are_a_duplicate`</sub>
+- 別々のシートに置いた場合も、同じ参照記号のリレーコイル2個はエラーになります。 <sub>`two_coils_on_two_sheets_are_a_duplicate`</sub>
+- コイル1個と接点2個を別々のシートに置いても、1つのリレーなので指摘しません。 <sub>`a_coil_and_its_contacts_on_other_sheets_are_allowed`</sub>
+- 同じ参照記号の接点だけを2枚のシートに置いても、重複とは指摘しません。 <sub>`contacts_without_a_coil_are_not_duplicates`</sub>
+- 抵抗とリレー接点が同じ参照記号を使うと、別のシートでも重複になります。 <sub>`a_resistor_sharing_a_relay_reference_is_a_duplicate`</sub>
+- 整えバリアントの複製シートは元のシートの写しなので、参照記号を重ねて数えません。 <sub>`a_variant_copy_does_not_count_as_a_duplicate`</sub>
+- プラグとソケット、コネクタの接点は、シートが分かれても同じ参照記号を使えます。 <sub>`mate_halves_and_contacts_may_share_a_reference_across_sheets`</sub>
+- つながっていない2本の配線に同じ線番を付けると、両方の配線を挙げてエラーになります。 <sub>`one_wire_number_on_two_nets_is_an_error`</sub>
+- つながった2本の配線が同じ線番を持つのは正しいので指摘しません。 <sub>`one_wire_number_on_one_net_is_allowed`</sub>
+- 同じネットラベルでつながる2枚のシートの配線は、同じ線番を付けられます。 <sub>`one_number_on_a_labelled_net_across_sheets_is_allowed`</sub>
+- 別々のシートのつながっていない配線に同じ線番を付けると、プロジェクトの検証でエラーになります。 <sub>`one_number_on_unconnected_nets_of_two_sheets_is_an_error`</sub>
+- 1つのネットの配線に違う線番が付いていると、線番を並べて警告します。 <sub>`two_numbers_on_one_net_are_a_warning`</sub>
+- ネットラベルでつながる2枚のシートで線番が違うと、プロジェクトの検証で1件の警告になります。 <sub>`two_numbers_on_a_net_across_sheets_are_a_warning`</sub>
+- 線番のない配線 (空や空白だけを含む) は、線番の指摘を出しません。 <sub>`unnumbered_wires_give_no_wire_number_findings`</sub>
+- 1枚のシート内の線番の問題は、プロジェクトの検証でも1件だけ指摘します。 <sub>`wire_number_findings_are_reported_once_by_the_project_check`</sub>
+- 抵抗のピンの上を配線が通り抜けていると、参照記号とピン番号を挙げて警告します。 <sub>`a_wire_passing_over_a_pin_is_warned`</sub>
+- ピンの上に接続点があれば意図した接続なので、警告しません。 <sub>`a_junction_on_the_pin_allows_the_wire`</sub>
+- ピンで終わる配線は普通の接続なので、警告しません。 <sub>`a_wire_ending_on_a_pin_is_not_warned`</sub>
+- 配線の曲がり角がピンに重なっていると、警告します。 <sub>`a_wire_corner_on_a_pin_is_warned`</sub>
+- コネクタの接点は配線の途中に置くものなので、警告しません。 <sub>`a_connector_contact_on_a_wire_is_not_warned`</sub>
+- 計算したどの接点の状態でも電流が流れない負荷は、判定していないことを知らせます。 <sub>`a_load_that_is_never_energized_is_listed`</sub>
+- c接点の片側でだけ電流が流れる負荷は、電流が流れない負荷として知らせません。 <sub>`a_load_energized_on_one_side_is_not_listed`</sub>
+- 電源から到達できないと指摘した負荷は、電流が流れない負荷として重ねて知らせません。 <sub>`an_unreachable_load_is_reported_only_once`</sub>
+- シート単体の検証では、別のシートから給電されうる負荷を、電流が流れない負荷として知らせません。 <sub>`a_load_fed_from_elsewhere_is_not_listed_on_one_sheet`</sub>
+- 直列の2つの電池から給電する負荷は、電圧降下を判定していないことを知らせます。 <sub>`a_load_on_two_batteries_in_series_is_listed`</sub>
+- ネットラベルでつないだ負荷が40個あっても、ラベルだけで電圧降下を指摘することはありません。 <sub>`labels_alone_cause_no_voltage_drop_finding`</sub>
+- 24V のシートと 12V のシートをまとめて検証しても、それぞれのランプの電流で判定します。 <sub>`sheets_with_different_voltages_use_their_own_load_current`</sub>
+- ヒューズの役割を持つユーザーシンボルは、回路計算ができないときも、先の負荷へ電流を通し、定格を超えると指摘します。 <sub>`a_user_fuse_is_checked_on_both_paths`</sub>
+- 3端子すべてを指定したc接点でも、b接点側からa接点側へは給電しません。 <sub>`a_named_changeover_does_not_feed_across_its_fixed_contacts`</sub>
+- 太さが未入力の電線に電流が流れるときは、判定していないことを電線ごとに知らせます。 <sub>`wires_without_a_size_are_listed`</sub>
+- c接点のどちらの状態でも電線が過電流になるときは、大きいほうの電流を示します。 <sub>`the_larger_overload_of_the_two_positions_is_shown`</sub>
+- 1つしかない電源のシミュレーションの設定に存在しないピンがあるときは、機器名とピン番号を挙げて知らせます。 <sub>`a_source_with_a_missing_pin_is_reported`</sub>
+- 整えバリアントのシートは、計算についての通知をプロジェクト全体の検証に足しません。指摘は残ります。 <sub>`variant_sheets_add_no_calculation_notes`</sub>
+- 電流のない負荷の通知は、計算の前提と同じ「未入力」という言葉で示します。 <sub>`a_missing_current_is_called_not_entered`</sub>
+- ネットラベルでつないで2枚のシートに分けた回路の電気検証は、1枚に描いた回路と同じ結果になります。 <sub>`two_joined_sheets_give_the_findings_of_one_sheet`</sub>
+- 端子に直接ネットラベルや電源の印を置いた電源からも、別のシートの負荷へ給電できます。 <sub>`a_supply_labelled_on_its_terminals_feeds_another_sheet`</sub>
+- シートごとのネットを名前でつないだ結果は、全シートを1枚に描いた図面のネットと同じです。ポートや、配線のない端子も同じです。 <sub>`joined_nets_match_the_nets_of_one_drawing`</sub>
+- 配線300本のシートが30枚あるプロジェクトの検証にかかる時間を表示します (手動で実行する計測用です)。 <sub>`the_time_to_check_a_large_project_is_printed`</sub>
 
 ### wire_legend
 
