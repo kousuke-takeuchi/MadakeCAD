@@ -253,7 +253,8 @@ pub enum Command {
     },
     /// プロジェクト名・番号と、全シート共通の表題欄の供給元となる項目の一括設定 (G16)。
     /// 各欄は省略 (キーごと書かない) すれば変更しない。`name`/`no`はプロジェクト単位、
-    /// `company`/`drawing_no`/`title`は**全シートの表題欄**へ同じ値を書く
+    /// `company`/`title`は**全シートの表題欄**へ同じ値を書く。`drawing_no`は、図番が空のシートと
+    /// 共通の図番 (最も多くのシートが使う図番) のシートにだけ書き、独自の図番のシートは残す
     /// (1コマンドでundo一発)。表題欄はシートごとに異なる値を持てるので、逆コマンドは
     /// シートごとの元の値を個別に復元する。
     SetProjectMeta {
@@ -698,13 +699,24 @@ impl Engine {
                     .position(|s| s.id == *sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let sheet = self.project.sheets.remove(index);
-                let inverse = vec![Command::RestoreSheet {
+                let (link_ops, link_inverse) =
+                    self.remove_mech_links(&sheet.entities.keys().copied().collect());
+                let mut ops = vec![PatchOp::SheetRemoved { sheet_id: *sheet_id }];
+                ops.extend(link_ops);
+                let mut inverse = vec![Command::RestoreSheet {
                     index,
                     sheet: Box::new(sheet),
                 }];
-                Ok((vec![PatchOp::SheetRemoved { sheet_id: *sheet_id }], inverse))
+                inverse.extend(link_inverse);
+                Ok((ops, inverse))
             }
             Command::RestoreSheet { index, sheet } => {
+                if self.project.sheet(sheet.id).is_some() {
+                    return Err(CoreError::InvalidCommand(format!(
+                        "sheet already exists: {}",
+                        sheet.id
+                    )));
+                }
                 let idx = (*index).min(self.project.sheets.len());
                 self.project.sheets.insert(idx, (**sheet).clone());
                 let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
@@ -987,8 +999,10 @@ impl Engine {
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let mut ops = Vec::new();
                 let mut inverse = Vec::new();
+                let mut removed = std::collections::BTreeSet::new();
                 for id in ids {
                     if let Some(old) = sheet.entities.remove(id) {
+                        removed.insert(*id);
                         ops.push(PatchOp::EntityRemoved {
                             sheet_id: *sheet_id,
                             id: *id,
@@ -1006,6 +1020,10 @@ impl Engine {
                 inverse.sort_by_key(|c| {
                     matches!(c, Command::AddEntity { entity, .. } if !entity.refs().is_empty())
                 });
+                // 消した要素のFreeCAD対応付けも解除する。戻すのは要素を戻したあと
+                let (link_ops, link_inverse) = self.remove_mech_links(&removed);
+                ops.extend(link_ops);
+                inverse.extend(link_inverse);
                 Ok((ops, inverse))
             }
             Command::MoveEntities {
@@ -1029,6 +1047,10 @@ impl Engine {
                             entity: e.clone(),
                         });
                     }
+                }
+                // 1つも動かなければ編集ではない (undoの段を作らない)
+                if moved.is_empty() {
+                    return Ok((Vec::new(), Vec::new()));
                 }
                 Ok((
                     ops,
@@ -1329,6 +1351,29 @@ impl Engine {
         }
     }
 
+    /// `entity_ids`を指すFreeCAD対応付けを解除する (要素・シートの削除で使う)。
+    /// 逆コマンドは解除した対応付けの登録し直し (元の順)。
+    fn remove_mech_links(
+        &mut self,
+        entity_ids: &std::collections::BTreeSet<EntityId>,
+    ) -> (Vec<PatchOp>, Vec<Command>) {
+        let mut inverse = Vec::new();
+        self.project.mech_links.retain(|link| {
+            let remove = entity_ids.contains(&link.entity_id);
+            if remove {
+                inverse.push(Command::SetMechLink { link: link.clone() });
+            }
+            !remove
+        });
+        if inverse.is_empty() {
+            return (Vec::new(), inverse);
+        }
+        let ops = vec![PatchOp::MechLinksReplaced {
+            mech_links: self.project.mech_links.clone(),
+        }];
+        (ops, inverse)
+    }
+
     /// [`Command::SetProjectMeta`]の適用: プロジェクト単位の欄(名前・番号)は1つの
     /// [`PatchOp::ProjectMetaChanged`]で、表題欄の欄は**シートごとに**
     /// [`PatchOp::SheetMetaUpdated`]で届く。逆コマンドも同じ形に分かれるので、
@@ -1371,22 +1416,28 @@ impl Engine {
         }
 
         if company.is_some() || drawing_no.is_some() || title.is_some() {
+            // 図番はシートごとに変えられる (SetTitleBlock) ので、書き換えるのは
+            // 空のシートと共通の図番のシートだけ
+            let common = common_drawing_no(&self.project.sheets);
             for sheet in &mut self.project.sheets {
                 let old_tb = sheet.title_block.clone();
-                let mut changed = false;
                 if let Some(c) = company {
                     sheet.title_block.company = c.clone();
-                    changed = true;
                 }
                 if let Some(d) = drawing_no {
-                    sheet.title_block.drawing_no = d.clone();
-                    changed = true;
+                    let current = &sheet.title_block.drawing_no;
+                    if current.is_empty() || common.as_ref() == Some(current) {
+                        sheet.title_block.drawing_no = d.clone();
+                    }
                 }
                 if let Some(t) = title {
                     sheet.title_block.title = t.clone();
-                    changed = true;
                 }
-                if changed {
+                let tb = &sheet.title_block;
+                // この3欄しか書き換えないので、同じならこのシートは何も変わっていない
+                if (&tb.company, &tb.drawing_no, &tb.title)
+                    != (&old_tb.company, &old_tb.drawing_no, &old_tb.title)
+                {
                     ops.push(PatchOp::SheetMetaUpdated { sheet: sheet_meta(sheet) });
                     inverse.push(Command::SetTitleBlock {
                         sheet_id: sheet.id,
@@ -1906,6 +1957,24 @@ impl Engine {
         };
         Ok((ops, inverse))
     }
+}
+
+/// プロジェクトの共通の図番: 空でない図番のうち、使っているシートが最も多いもの
+/// (同数なら前のシートの図番)。2枚以上で使われているか、シートが1枚だけのときに限る。
+fn common_drawing_no(sheets: &[Sheet]) -> Option<String> {
+    let mut best: Option<(&str, usize)> = None;
+    for sheet in sheets {
+        let no = sheet.title_block.drawing_no.as_str();
+        if no.is_empty() {
+            continue;
+        }
+        let count = sheets.iter().filter(|s| s.title_block.drawing_no == no).count();
+        if best.map_or(true, |(_, n)| count > n) {
+            best = Some((no, count));
+        }
+    }
+    best.filter(|&(_, n)| n >= 2 || sheets.len() == 1)
+        .map(|(no, _)| no.to_string())
 }
 
 /// `attrs["pin_groups"]` (`"範囲:名前,…"`) の範囲の両端 (端子番号) を`rename`
@@ -3573,6 +3642,35 @@ mod tests {
             engine.execute(Command::AddEntity { sheet_id, entity: note }).is_err(),
             "失敗したundoのあとも新しい編集は検査される"
         );
+    }
+
+    /// A sheet that is already in the project cannot be inserted a second time.
+    /// すでにプロジェクトにあるシートは、もう一度差し込むことはできない。
+    #[test]
+    fn restoring_a_sheet_that_already_exists_is_refused() {
+        let (mut engine, _) = test_engine();
+        let sheet = Box::new(engine.project().sheets[0].clone());
+        let err = engine.execute(Command::RestoreSheet { index: 1, sheet }).unwrap_err();
+        assert!(matches!(err, CoreError::InvalidCommand(_)), "{err}");
+        assert_eq!(engine.project().sheets.len(), 1);
+        assert_eq!(engine.undo_depth(), 0);
+    }
+
+    /// Moving only objects that are not on the sheet is not counted as an edit, and what was undone can still be redone.
+    /// シートに無い要素だけを移動する操作は編集に数えず、元に戻した内容はそのままやり直せる。
+    #[test]
+    fn moving_nothing_adds_no_history() {
+        let (mut engine, sheet_id) = test_engine();
+        engine.execute(Command::AddEntity { sheet_id, entity: sample_wire() }).unwrap();
+        engine.execute(Command::AddEntity { sheet_id, entity: sample_wire() }).unwrap();
+        engine.undo().unwrap().unwrap();
+        let (depth, revision) = (engine.undo_depth(), engine.revision());
+        let patch = engine
+            .execute(Command::MoveEntities { sheet_id, ids: vec![Uuid::new_v4()], dx: 5.0, dy: 0.0 })
+            .unwrap();
+        assert!(patch.ops.is_empty());
+        assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
+        assert!(engine.can_redo());
     }
 
     /// A new edit after undo clears the redo history (standard editor behavior).
@@ -5365,22 +5463,113 @@ mod tests {
     #[test]
     fn undoing_set_project_meta_restores_each_sheets_own_title_block() {
         let mut project = Project::new("t");
-        project.sheets[0].title_block.drawing_no = "OLD-1".into();
+        project.sheets[0].title_block.company = "OLD-1".into();
         project.sheets.push(Sheet::new("Sheet2", PaperSize::A3, Orientation::Landscape));
-        project.sheets[1].title_block.drawing_no = "OLD-2".into();
+        project.sheets[1].title_block.company = "OLD-2".into();
         let mut engine = Engine::new(project);
         engine
             .execute(Command::SetProjectMeta {
                 name: None,
                 no: None,
-                company: None,
-                drawing_no: Some("NEW".into()),
+                company: Some("NEW".into()),
+                drawing_no: None,
                 title: None,
             })
             .unwrap();
         engine.undo().unwrap().unwrap();
-        assert_eq!(engine.project().sheets[0].title_block.drawing_no, "OLD-1");
-        assert_eq!(engine.project().sheets[1].title_block.drawing_no, "OLD-2");
+        assert_eq!(engine.project().sheets[0].title_block.company, "OLD-1");
+        assert_eq!(engine.project().sheets[1].title_block.company, "OLD-2");
+    }
+
+    /// 図番の並びでシートを作ったプロジェクトに`set_project_meta`で図番`NEW`を書き、書いたあとの図番を返す。
+    fn drawing_nos_after_setting_new(before: &[&str]) -> (Engine, Vec<String>) {
+        let mut project = Project::new("t");
+        for i in 1..before.len() {
+            project.sheets.push(Sheet::new(&format!("S{i}"), PaperSize::A3, Orientation::Landscape));
+        }
+        for (sheet, no) in project.sheets.iter_mut().zip(before) {
+            sheet.title_block.drawing_no = no.to_string();
+        }
+        let mut engine = Engine::new(project);
+        engine
+            .execute(serde_json::from_str(r#"{"type":"set_project_meta","drawing_no":"NEW"}"#).unwrap())
+            .unwrap();
+        let after = drawing_nos(&engine);
+        (engine, after)
+    }
+
+    fn drawing_nos(engine: &Engine) -> Vec<String> {
+        engine.project().sheets.iter().map(|s| s.title_block.drawing_no.clone()).collect()
+    }
+
+    /// Changing the drawing number changes every sheet that shared the old number.
+    /// 図番を変えると、同じ図番を使っていたシートはすべて新しい図番になる。
+    #[test]
+    fn a_shared_drawing_number_changes_on_every_sheet() {
+        let (_, after) = drawing_nos_after_setting_new(&["A-1", "A-1", "A-1"]);
+        assert_eq!(after, ["NEW", "NEW", "NEW"]);
+    }
+
+    /// A project with a single sheet always takes the new drawing number.
+    /// シートが1枚だけのプロジェクトは、必ず新しい図番になる。
+    #[test]
+    fn a_single_sheet_takes_the_new_drawing_number() {
+        let (_, after) = drawing_nos_after_setting_new(&["A-1"]);
+        assert_eq!(after, ["NEW"]);
+    }
+
+    /// A sheet that was given its own drawing number keeps it when the shared number changes.
+    /// 独自の図番を付けたシートは、共通の図番を変えてもそのまま残る。
+    #[test]
+    fn a_sheet_with_its_own_drawing_number_keeps_it() {
+        let (_, after) = drawing_nos_after_setting_new(&["A-1", "B-9", "A-1"]);
+        assert_eq!(after, ["NEW", "B-9", "NEW"]);
+    }
+
+    /// Sheets without a drawing number receive the new one.
+    /// 図番が空のシートには新しい図番が入る。
+    #[test]
+    fn sheets_without_a_drawing_number_receive_it() {
+        let (_, after) = drawing_nos_after_setting_new(&["", "A-1", "A-1", ""]);
+        assert_eq!(after, ["NEW", "NEW", "NEW", "NEW"]);
+    }
+
+    /// When every numbered sheet has a different number, only the sheets without one change.
+    /// 図番がシートごとにすべて違うときは、図番が空のシートだけが変わる。
+    #[test]
+    fn with_all_different_drawing_numbers_only_empty_sheets_change() {
+        let (_, after) = drawing_nos_after_setting_new(&["A-1", "", "B-2"]);
+        assert_eq!(after, ["A-1", "NEW", "B-2"]);
+    }
+
+    /// When two numbers are used equally often, the one on the earlier sheet counts as the shared number.
+    /// 2種類の図番が同じ枚数のときは、前のシートの図番を共通の図番とみなす。
+    #[test]
+    fn a_tie_between_drawing_numbers_follows_the_earlier_sheet() {
+        let (_, after) = drawing_nos_after_setting_new(&["B-2", "A-1", "A-1", "B-2"]);
+        assert_eq!(after, ["NEW", "A-1", "A-1", "NEW"]);
+    }
+
+    /// Undoing a drawing number change restores every sheet, including the empty ones.
+    /// 図番の変更を元に戻すと、空だったシートも含めてすべて元の図番に戻る。
+    #[test]
+    fn undo_restores_the_drawing_numbers() {
+        let (mut engine, _) = drawing_nos_after_setting_new(&["A-1", "", "A-1", "B-9"]);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(drawing_nos(&engine), ["A-1", "", "A-1", "B-9"]);
+    }
+
+    /// Setting title block values that every sheet already has is not counted as an edit.
+    /// どのシートもすでに同じ値の場合、表題欄の設定は編集に数えない。
+    #[test]
+    fn setting_the_same_title_block_values_adds_no_history() {
+        let (mut engine, _) = drawing_nos_after_setting_new(&["", ""]);
+        let (depth, revision) = (engine.undo_depth(), engine.revision());
+        let patch = engine
+            .execute(serde_json::from_str(r#"{"type":"set_project_meta","drawing_no":"NEW"}"#).unwrap())
+            .unwrap();
+        assert!(patch.ops.is_empty());
+        assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
     }
 
     /// The project number command is plain JSON, so agents, the CLI and the Link API can all send it.
@@ -5504,6 +5693,69 @@ mod tests {
             engine.execute(Command::RemoveMechLink { entity_id: id }),
             Err(CoreError::EntityNotFound(_))
         ));
+    }
+
+    /// 配線2本にそれぞれFreeCADの対応付けを付けた状態 (戻り値はengineとシート、2本のid)。
+    fn engine_with_linked_wires() -> (Engine, SheetId, EntityId, EntityId) {
+        let (mut engine, sheet_id) = test_engine();
+        let (a, b) = (sample_wire(), sample_wire());
+        let (a_id, b_id) = (a.id(), b.id());
+        for entity in [a, b] {
+            let link = mech_link(entity.id(), "Cable");
+            engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+            engine.execute(Command::SetMechLink { link }).unwrap();
+        }
+        (engine, sheet_id, a_id, b_id)
+    }
+
+    fn linked_ids(engine: &Engine) -> Vec<EntityId> {
+        engine.project().mech_links.iter().map(|l| l.entity_id).collect()
+    }
+
+    /// Deleting an object also removes its FreeCAD link, and links of other objects stay.
+    /// 要素を削除するとそのFreeCAD対応付けも解除され、ほかの要素の対応付けは残る。
+    #[test]
+    fn deleting_an_entity_removes_its_mech_link() {
+        let (mut engine, sheet_id, a, b) = engine_with_linked_wires();
+        let patch = engine.execute(Command::DeleteEntities { sheet_id, ids: vec![a] }).unwrap();
+        assert_eq!(linked_ids(&engine), vec![b]);
+        assert!(patch
+            .ops
+            .iter()
+            .any(|op| matches!(op, PatchOp::MechLinksReplaced { mech_links } if mech_links.len() == 1)));
+    }
+
+    /// Undoing a delete brings back both the object and its FreeCAD link, and redo removes both again.
+    /// 削除を元に戻すと要素とFreeCAD対応付けの両方が戻り、やり直すと両方がまた消える。
+    #[test]
+    fn undo_and_redo_of_a_delete_carry_the_mech_link() {
+        let (mut engine, sheet_id, a, b) = engine_with_linked_wires();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![a] }).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert!(engine.project().sheets[0].entities.contains_key(&a));
+        assert!(linked_ids(&engine).contains(&a) && linked_ids(&engine).contains(&b));
+        engine.redo().unwrap().unwrap();
+        assert!(!engine.project().sheets[0].entities.contains_key(&a));
+        assert_eq!(linked_ids(&engine), vec![b]);
+        engine.undo().unwrap().unwrap();
+        assert!(linked_ids(&engine).contains(&a));
+    }
+
+    /// Removing a sheet also removes the FreeCAD links of the objects on it, and undo brings the sheet and the links back.
+    /// シートを削除するとその上の要素のFreeCAD対応付けも解除され、元に戻すとシートと対応付けが戻る。
+    #[test]
+    fn removing_a_sheet_removes_its_mech_links_and_undo_restores_them() {
+        let (mut engine, sheet_id, a, b) = engine_with_linked_wires();
+        let other = Uuid::new_v4();
+        engine.execute(Command::SetMechLink { link: mech_link(other, "Box") }).unwrap();
+        let patch = engine.execute(Command::RemoveSheet { sheet_id }).unwrap();
+        assert_eq!(linked_ids(&engine), vec![other]);
+        assert!(patch.ops.iter().any(|op| matches!(op, PatchOp::MechLinksReplaced { .. })));
+        engine.undo().unwrap().unwrap();
+        assert_eq!(engine.project().sheets[0].id, sheet_id);
+        assert_eq!(linked_ids(&engine), vec![other, a, b]);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(linked_ids(&engine), vec![other]);
     }
 
     /// Writing measured wire lengths back sets each wire's length and marks it as measured by FreeCAD in one undo step; a write-back that changes nothing costs no undo step at all.
