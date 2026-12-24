@@ -383,7 +383,7 @@ fn parse(text: &str) -> Result<Macro> {
 ///
 /// - 座標は基準点 ([`base_point`]) からの**相対座標**になる
 /// - ワイヤの線番 ([`crate::model::Wire::net`]) は**捨てる** (挿入先の図面で振り直す)。
-///   ネットラベルは回路の一部なのでそのまま残る
+///   ネットラベルは回路の一部なのでそのまま残る (挿入時の付け替えは [`rename_inserted`])
 /// - エンティティidはプレースホルダとして保存し、挿入のたびに振り直される
 ///
 /// 選択が空、または対象シートに無いidが混ざっているとエラー。
@@ -695,9 +695,12 @@ pub fn write_macro_to(dir: &Path, m: &Macro) -> Result<PathBuf> {
 /// - `rotation`: 0/90/180/270。回路全体を`at`まわりに回し、各シンボルの向きも回す
 /// - `value_set`: 選んだ値セットのid。指定するとプレースホルダの行き先へ値が一括で入る
 ///   (省略すると保存時の値のまま)。値は挿入と同じ1回の編集に含まれるので**undo一発**
-/// - 参照記号は図面で使用済みの最大番号の次から**自動再採番**される
-///   ([`plan_references`]。マクロ内の相対関係は保たれる)
-/// - ワイヤの線番は挿入時にクリアされる (図面ごとに振り直すもののため)
+/// - 名前の付け替えは [`rename_inserted`] の規則:
+///   - シンボルとケーブルの参照記号は、図面で使用済みの最大番号の次から**自動再採番**される
+///     (マクロ内の相対関係とゼロ埋めの桁は保たれる。嵌合相手の指定も追従する)
+///   - ワイヤの線番は消える (図面ごとに振り直すもののため)
+///   - マクロ内に2つ以上あり図面に無いネットラベル名は `名前_番号` になる (2回挿入した
+///     回路どうしがつながらないように)。それ以外のラベル名は変えない
 ///
 /// 知らない値セットid・届かない行き先は**図面を変えずに**エラーになる (値が半分だけ
 /// 入った回路は残さない)。
@@ -719,22 +722,17 @@ pub fn insert_macro(
     if let Some(value_set) = value_set {
         apply_value_set(m, value_set, &remap, &mut commands)?;
     }
-    let renames = plan_references(engine.project(), &commands);
-    for cmd in &mut commands {
-        let Command::AddEntity { entity, .. } = cmd else {
-            continue;
-        };
+    let mut entities: Vec<&mut Entity> = commands
+        .iter_mut()
+        .filter_map(|cmd| match cmd {
+            Command::AddEntity { entity, .. } => Some(entity),
+            _ => None,
+        })
+        .collect();
+    for entity in entities.iter_mut() {
         place_entity(entity, rotation, at);
-        match entity {
-            Entity::Symbol(s) => {
-                if let Some(new) = renames.get(&s.reference) {
-                    s.reference = new.clone();
-                }
-            }
-            Entity::Wire(w) => w.net = None,
-            _ => {}
-        }
     }
+    rename_inserted(engine.project(), None, &mut entities);
     engine.execute_batch(commands, origin)
 }
 
@@ -894,54 +892,143 @@ fn place_entity(entity: &mut Entity, rotation: u16, at: Point) {
     }
 }
 
-/// 参照記号の再採番計画 (マクロの記号 → 挿入後の記号)。
+/// 挿入する一群のエンティティの名前を、図面と重ならないように付け替える (マクロ挿入・シート複製の共通の規則)。
 ///
-/// 接頭辞ごとに、図面(プロジェクト全体)で使用済みの最大番号の次から、マクロ内の
-/// 番号の**小さい順**に連番を割り当てる。したがって:
+/// - **参照記号** (シンボルとケーブル。盤のフットプリントは回路図の機器を指すので触らない):
+///   接頭辞ごとに、プロジェクトの全シートで使用済みの最大番号の次から振り直す
+///   (`rename_references`)。嵌合相手 ([`crate::mate::MATES_WITH_ATTR`]) も同じ対応で書き換える
+/// - **ワイヤの線番**: 消す (図面ごとに振り直すもの)
+/// - **ネットラベル**: 一群の中だけで閉じる名前は、挿入のたびに別の名前にする (`rename_labels`)
 ///
-/// - マクロ内の相対関係は保たれる (K1/K2 → K5/K6)
-/// - 同じ記号は同じ記号のまま (コイルK1とその接点K1は挿入後も同じK5)
-/// - 既存の記号とは衝突しない (2回挿入しても重複しない)
-///
-/// 番号の無い記号 (空文字・"K"だけ等) はそのまま残す。
-pub fn plan_references(project: &Project, commands: &[Command]) -> BTreeMap<String, String> {
-    let mut used: BTreeMap<String, u32> = BTreeMap::new();
-    for sheet in &project.sheets {
-        for entity in sheet.entities.values() {
-            if let Entity::Symbol(s) = entity {
-                if let Some((prefix, n)) = split_reference(&s.reference) {
-                    let slot = used.entry(prefix).or_insert(0);
-                    *slot = (*slot).max(n);
-                }
-            }
+/// `exclude_sheet`は「一群の複製元」のように、ネット名の比較から外すシート。そのシートの名前は
+/// 既存のネットとは見なさないが、新しい名前には使わない。参照記号の使用済み番号には数える。
+pub fn rename_inserted(project: &Project, exclude_sheet: Option<SheetId>, entities: &mut [&mut Entity]) {
+    rename_references(project, entities);
+    rename_labels(project, exclude_sheet, entities);
+    for entity in entities.iter_mut() {
+        if let Entity::Wire(w) = &mut **entity {
+            w.net = None;
         }
     }
-    let mut wanted: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
-    for cmd in commands {
-        if let Command::AddEntity {
-            entity: Entity::Symbol(s),
-            ..
-        } = cmd
-        {
-            if let Some((prefix, n)) = split_reference(&s.reference) {
-                wanted.entry(prefix).or_default().insert(n);
-            }
-        }
-    }
-    let mut renames = BTreeMap::new();
-    for (prefix, numbers) in wanted {
-        let mut next = used.get(&prefix).copied().unwrap_or(0);
-        for n in numbers {
-            next += 1;
-            renames.insert(format!("{prefix}{n}"), format!("{prefix}{next}"));
-        }
-    }
-    renames
 }
 
-/// 参照記号を接頭辞と番号へ分ける ("K12" → ("K", 12))。末尾が数字でない、または
-/// 数字しかない記号はNone。
-fn split_reference(reference: &str) -> Option<(String, u32)> {
+/// 名前を付け替える対象の参照記号 (シンボルとケーブル)。
+fn device_reference(entity: &Entity) -> Option<&str> {
+    match entity {
+        Entity::Symbol(s) => Some(&s.reference),
+        Entity::Cable(c) => Some(&c.reference),
+        _ => None,
+    }
+}
+
+/// 参照記号の再採番。
+///
+/// 接頭辞ごとに、図面で使用済みの最大番号の次から、一群の中の番号の**小さい順**に連番を
+/// 割り当てる。対応は元の文字列ごとなので、コイルK1とその接点K1は同じ記号のまま、
+/// K1とK01は別の記号になる。ゼロ埋めの桁は保つ (K01 → K05)。番号の無い記号はそのまま。
+fn rename_references(project: &Project, entities: &mut [&mut Entity]) {
+    let mut used: BTreeMap<String, u32> = BTreeMap::new();
+    for entity in project.sheets.iter().flat_map(|s| s.entities.values()) {
+        if let Some((prefix, n, _)) = device_reference(entity).and_then(split_reference) {
+            let slot = used.entry(prefix).or_insert(0);
+            *slot = (*slot).max(n);
+        }
+    }
+    // 接頭辞 → (番号, 元の記号, 桁数)
+    let mut wanted: BTreeMap<String, BTreeSet<(u32, String, usize)>> = BTreeMap::new();
+    for reference in entities.iter().filter_map(|e| device_reference(e)) {
+        if let Some((prefix, n, width)) = split_reference(reference) {
+            wanted.entry(prefix).or_default().insert((n, reference.trim().to_string(), width));
+        }
+    }
+    let mut renames: BTreeMap<String, String> = BTreeMap::new();
+    for (prefix, numbers) in wanted {
+        let mut next = used.get(&prefix).copied().unwrap_or(0);
+        for (_, old, width) in numbers {
+            next = next.saturating_add(1);
+            renames.insert(old, format!("{prefix}{next:0width$}"));
+        }
+    }
+    let rename = |reference: &mut String| {
+        if let Some(new) = renames.get(reference.trim()) {
+            reference.clone_from(new);
+        }
+    };
+    for entity in entities.iter_mut() {
+        match &mut **entity {
+            Entity::Symbol(s) => {
+                rename(&mut s.reference);
+                if let Some(mate) = s.attrs.get_mut(crate::mate::MATES_WITH_ATTR) {
+                    rename(mate);
+                }
+            }
+            Entity::Cable(c) => rename(&mut c.reference),
+            _ => {}
+        }
+    }
+}
+
+/// ネットラベル名の付け替え。
+///
+/// 一群の中に2つ以上あり、図面 (`exclude_sheet`を除く) のラベル名にも線番にも無い名前は
+/// 一群の内部の配線とみなし、`名前_番号` (空いている最小の番号) に変える。そのままにすると
+/// 2回挿入した回路どうしが同じネットになるため。1つしか無いラベル (外への接続口) と、
+/// 図面にすでにある名前 (そのネットへつなぐ) は変えない。
+fn rename_labels(project: &Project, exclude_sheet: Option<SheetId>, entities: &mut [&mut Entity]) {
+    let mut outside: BTreeSet<&str> = BTreeSet::new();
+    let mut excluded: BTreeSet<&str> = BTreeSet::new();
+    for sheet in &project.sheets {
+        let names = if Some(sheet.id) == exclude_sheet {
+            &mut excluded
+        } else {
+            &mut outside
+        };
+        for entity in sheet.entities.values() {
+            match entity {
+                Entity::NetLabel(l) => {
+                    names.insert(&l.name);
+                }
+                Entity::Wire(w) => names.extend(w.net.as_deref().filter(|n| !n.is_empty())),
+                _ => {}
+            }
+        }
+    }
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for entity in entities.iter() {
+        if let Entity::NetLabel(l) = &**entity {
+            *counts.entry(l.name.clone()).or_default() += 1;
+        }
+    }
+    let mut chosen: BTreeSet<String> = BTreeSet::new();
+    let mut renames: BTreeMap<&str, String> = BTreeMap::new();
+    for (name, count) in &counts {
+        if *count < 2 || name.trim().is_empty() || outside.contains(name.as_str()) {
+            continue;
+        }
+        let mut n = 1u32;
+        let new = loop {
+            let candidate = format!("{name}_{n}");
+            let c = candidate.as_str();
+            if !outside.contains(c) && !excluded.contains(c) && !counts.contains_key(c) && !chosen.contains(c) {
+                break candidate;
+            }
+            n += 1;
+        };
+        chosen.insert(new.clone());
+        renames.insert(name, new);
+    }
+    for entity in entities.iter_mut() {
+        if let Entity::NetLabel(l) = &mut **entity {
+            if let Some(new) = renames.get(l.name.as_str()) {
+                l.name.clone_from(new);
+            }
+        }
+    }
+}
+
+/// 参照記号を接頭辞・番号・番号の桁数へ分ける ("K012" → ("K", 12, 3))。末尾が数字でない、
+/// または数字しかない記号はNone。
+fn split_reference(reference: &str) -> Option<(String, u32, usize)> {
     let r = reference.trim();
     let split = r
         .char_indices()
@@ -953,7 +1040,7 @@ fn split_reference(reference: &str) -> Option<(String, u32)> {
     if prefix.is_empty() || number.is_empty() {
         return None;
     }
-    number.parse::<u32>().ok().map(|n| (prefix.to_string(), n))
+    number.parse::<u32>().ok().map(|n| (prefix.to_string(), n, number.len()))
 }
 
 #[cfg(test)]
@@ -2417,5 +2504,310 @@ mod tests {
         for r in refs {
             assert!(sheet.entities.contains_key(&r) && !ids.contains(&r), "貼った相手を指す: {r}");
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 挿入時の名前の付け替え (参照記号・ケーブル・ネットラベル)
+    // ------------------------------------------------------------------
+
+    fn label(engine: &mut Engine, sheet_id: SheetId, name: &str, x: f64, y: f64) -> EntityId {
+        add(
+            engine,
+            sheet_id,
+            Entity::NetLabel(NetLabel {
+                id: Uuid::new_v4(),
+                at: Point::new(x, y),
+                name: name.into(),
+                rotation: 0,
+                attrs: Default::default(),
+            }),
+        )
+    }
+
+    fn cable(engine: &mut Engine, sheet_id: SheetId, reference: &str) -> EntityId {
+        add(
+            engine,
+            sheet_id,
+            Entity::Cable(crate::model::Cable {
+                id: Uuid::new_v4(),
+                reference: reference.into(),
+                part_no: String::new(),
+                core_count: 2,
+                sq: 0.0,
+                points: vec![Point::new(30.0, 30.0), Point::new(40.0, 40.0)],
+                cores: Vec::new(),
+                shield: None,
+                length_m: None,
+                run: Vec::new(),
+            }),
+        )
+    }
+
+    /// シート全体をマクロにする。
+    fn whole_sheet_macro(engine: &Engine, sheet_id: SheetId) -> Macro {
+        save_macro(engine.project(), sheet_id, &sheet_ids(engine, sheet_id), &meta("rename")).expect("保存")
+    }
+
+    fn insert_at(engine: &mut Engine, m: &Macro, sheet_id: SheetId, x: f64) {
+        insert_macro(engine, m, None, None, sheet_id, Point::new(x, 100.0), 0, EditOrigin::User).expect("挿入");
+    }
+
+    /// シート上のシンボルとケーブルの参照記号を並べ替えて返す (重複も残す)。
+    fn tags(engine: &Engine, sheet_id: SheetId) -> Vec<String> {
+        let mut out: Vec<String> = engine
+            .project()
+            .sheet(sheet_id)
+            .unwrap()
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) => Some(s.reference.clone()),
+                Entity::Cable(c) => Some(c.reference.clone()),
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn label_names(engine: &Engine, sheet_id: SheetId) -> Vec<String> {
+        let mut out: Vec<String> = engine
+            .project()
+            .sheet(sheet_id)
+            .unwrap()
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::NetLabel(l) => Some(l.name.clone()),
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// Tags with leading zeros such as K01 are renumbered too and keep their zero padding, so inserting a macro twice never repeats a tag.
+    /// K01のような先頭がゼロの参照記号もゼロ埋めを保って振り直されるので、マクロを2回挿入しても同じ記号は重なりません。
+    #[test]
+    fn zero_padded_tags_are_renumbered_with_their_padding() {
+        let (mut source, s) = new_engine();
+        symbol(&mut source, s, "relay_coil", "K01", 50.0, 50.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        insert_at(&mut engine, &m, sheet, 100.0);
+        insert_at(&mut engine, &m, sheet, 200.0);
+        assert_eq!(tags(&engine, sheet), ["K01", "K02"]);
+    }
+
+    /// When the next number needs more digits than the padding, the tag simply grows (K009 becomes K010).
+    /// 次の番号がゼロ埋めの桁より大きくなるときは、桁がそのまま増えます(K009の次はK010)。
+    #[test]
+    fn a_padded_tag_grows_past_its_padding() {
+        let (mut engine, sheet) = new_engine();
+        symbol(&mut engine, sheet, "relay_coil", "K009", 50.0, 50.0);
+        let m = whole_sheet_macro(&engine, sheet);
+        insert_at(&mut engine, &m, sheet, 200.0);
+        assert_eq!(tags(&engine, sheet), ["K009", "K010"]);
+    }
+
+    /// K1 and K01 written in one macro are two different devices and get two different new tags.
+    /// 1つのマクロにあるK1とK01は別の機器として扱い、それぞれ別の新しい記号になります。
+    #[test]
+    fn tags_that_differ_only_in_padding_stay_two_devices() {
+        let (mut source, s) = new_engine();
+        symbol(&mut source, s, "relay_coil", "K1", 50.0, 50.0);
+        symbol(&mut source, s, "relay_coil", "K01", 80.0, 50.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        symbol(&mut engine, sheet, "relay_coil", "K4", 250.0, 50.0);
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(tags(&engine, sheet), ["K05", "K4", "K6"]);
+    }
+
+    /// A coil and its contact that share one zero-padded tag still share the new tag after insertion.
+    /// ゼロ埋めの記号を共有するコイルと接点は、挿入した後も同じ新しい記号を共有します。
+    #[test]
+    fn a_coil_and_contact_keep_sharing_a_padded_tag() {
+        let (mut source, s) = new_engine();
+        symbol(&mut source, s, "relay_coil", "K01", 50.0, 50.0);
+        symbol(&mut source, s, "relay_contact_no", "K01", 80.0, 50.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        symbol(&mut engine, sheet, "relay_coil", "K3", 250.0, 50.0);
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(tags(&engine, sheet), ["K04", "K04", "K3"]);
+    }
+
+    /// Cable tags are renumbered on insert, so inserting a macro twice does not create two cables with the same tag.
+    /// ケーブルの参照記号も挿入時に振り直されるので、マクロを2回挿入しても同じ記号のケーブルはできません。
+    #[test]
+    fn cable_tags_are_renumbered_on_insert() {
+        let (mut source, s) = new_engine();
+        cable(&mut source, s, "W1");
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        insert_at(&mut engine, &m, sheet, 100.0);
+        insert_at(&mut engine, &m, sheet, 200.0);
+        assert_eq!(tags(&engine, sheet), ["W1", "W2"]);
+    }
+
+    /// A cable already in the drawing raises the starting number of the inserted cable.
+    /// 図面にすでにあるケーブルの番号の次から、挿入するケーブルの番号が始まります。
+    #[test]
+    fn an_existing_cable_raises_the_starting_number() {
+        let (mut source, s) = new_engine();
+        cable(&mut source, s, "W1");
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        cable(&mut engine, sheet, "W7");
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(tags(&engine, sheet), ["W7", "W8"]);
+    }
+
+    /// A connector that names its mating connector (mates_with) still points at its partner after both are renumbered.
+    /// 嵌合相手(mates_with)を指定したコネクタは、両方の記号が振り直された後も同じ相手を指します。
+    #[test]
+    fn a_mating_connector_reference_follows_the_new_tags() {
+        let (mut source, s) = new_engine();
+        for (reference, mate, x) in [("J1", "J2", 50.0), ("J2", "J1", 80.0)] {
+            let mut attrs = BTreeMap::new();
+            attrs.insert(crate::mate::MATES_WITH_ATTR.to_string(), mate.to_string());
+            add(
+                &mut source,
+                s,
+                Entity::Symbol(SymbolInstance {
+                    id: Uuid::new_v4(),
+                    symbol_id: "connector_2p".into(),
+                    at: Point::new(x, 50.0),
+                    rotation: 0,
+                    mirror: false,
+                    reference: reference.into(),
+                    value: String::new(),
+                    attrs,
+                }),
+            );
+        }
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        symbol(&mut engine, sheet, "connector_2p", "J5", 250.0, 50.0);
+        insert_at(&mut engine, &m, sheet, 100.0);
+        let mut pairs: Vec<(String, String)> = engine
+            .project()
+            .sheet(sheet)
+            .unwrap()
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) => s
+                    .attrs
+                    .get(crate::mate::MATES_WITH_ATTR)
+                    .map(|m| (s.reference.clone(), m.clone())),
+                _ => None,
+            })
+            .collect();
+        pairs.sort();
+        assert_eq!(pairs, [("J6".into(), "J7".into()), ("J7".into(), "J6".into())]);
+    }
+
+    /// Net labels used only inside a macro get their own name per copy, so two inserted copies are never wired together, while each copy stays connected inside.
+    /// マクロの中だけで使うネットラベルはコピーごとに別の名前になるので、2回挿入した回路どうしはつながらず、各コピーの中の接続は保たれます。
+    #[test]
+    fn internal_labels_get_a_different_name_in_each_copy() {
+        let (mut source, s) = new_engine();
+        wire(&mut source, s, &[(50.0, 50.0), (60.0, 50.0)], None);
+        wire(&mut source, s, &[(50.0, 70.0), (60.0, 70.0)], None);
+        label(&mut source, s, "X", 60.0, 50.0);
+        label(&mut source, s, "X", 60.0, 70.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        insert_at(&mut engine, &m, sheet, 100.0);
+        insert_at(&mut engine, &m, sheet, 200.0);
+        assert_eq!(label_names(&engine, sheet), ["X_1", "X_1", "X_2", "X_2"]);
+        let target = engine.project().sheet(sheet).unwrap();
+        let nets = crate::netlist::extract_netlist(target, &crate::symbol::sheet_symbol_defs(target));
+        let mut names: Vec<String> = nets.iter().map(|n| n.name.clone()).collect();
+        names.sort();
+        assert_eq!(names, ["X_1", "X_2"]);
+    }
+
+    /// A label whose name already names a net in the drawing keeps that name and joins it.
+    /// 図面にすでにある名前のネットラベルは、名前を変えずにそのネットへつながります。
+    #[test]
+    fn a_label_that_exists_in_the_drawing_keeps_its_name() {
+        let (mut source, s) = new_engine();
+        label(&mut source, s, "P24", 60.0, 50.0);
+        label(&mut source, s, "P24", 60.0, 70.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        label(&mut engine, sheet, "P24", 250.0, 50.0);
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(label_names(&engine, sheet), ["P24", "P24", "P24"]);
+    }
+
+    /// A wire number in the drawing also counts as an existing net name, so a label with that name keeps it.
+    /// 図面の線番も既存のネット名として扱うので、同じ名前のネットラベルは名前を変えません。
+    #[test]
+    fn a_label_matching_a_wire_number_keeps_its_name() {
+        let (mut source, s) = new_engine();
+        label(&mut source, s, "101", 60.0, 50.0);
+        label(&mut source, s, "101", 60.0, 70.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        wire(&mut engine, sheet, &[(250.0, 50.0), (260.0, 50.0)], Some("101"));
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(label_names(&engine, sheet), ["101", "101"]);
+    }
+
+    /// A label used only once in the macro is a connection to the outside, so its name is kept.
+    /// マクロの中に1つしかないネットラベルは外への接続口なので、名前はそのままです。
+    #[test]
+    fn a_label_used_once_keeps_its_name() {
+        let (mut source, s) = new_engine();
+        label(&mut source, s, "OUT", 60.0, 50.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        insert_at(&mut engine, &m, sheet, 100.0);
+        insert_at(&mut engine, &m, sheet, 200.0);
+        assert_eq!(label_names(&engine, sheet), ["OUT", "OUT"]);
+    }
+
+    /// A new internal label name skips numbers already taken by the drawing or by another label of the macro.
+    /// ネットラベルの新しい名前は、図面やマクロ内の別のラベルが使っている番号を飛ばして決まります。
+    #[test]
+    fn a_new_label_name_skips_names_already_taken() {
+        let (mut source, s) = new_engine();
+        label(&mut source, s, "X", 60.0, 50.0);
+        label(&mut source, s, "X", 60.0, 70.0);
+        label(&mut source, s, "X_2", 60.0, 90.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        label(&mut engine, sheet, "X_1", 250.0, 50.0);
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(label_names(&engine, sheet), ["X_1", "X_2", "X_3", "X_3"]);
+    }
+
+    /// When a sheet is left out of the comparison, its label names do not count as existing nets (they are still avoided as new names), while its tags still count as used.
+    /// 比較から外すシートがあるとき、そのシートのラベル名は既存のネットと見なさず(新しい名前には使いません)、参照記号は使用済みとして数えます。
+    #[test]
+    fn renaming_can_leave_one_sheet_out_of_the_label_comparison() {
+        let (mut engine, sheet) = new_engine();
+        symbol(&mut engine, sheet, "relay_coil", "K3", 30.0, 30.0);
+        label(&mut engine, sheet, "X", 60.0, 50.0);
+        label(&mut engine, sheet, "X", 60.0, 70.0);
+        label(&mut engine, sheet, "X_1", 60.0, 90.0);
+        let mut group: Vec<Entity> = engine.project().sheet(sheet).unwrap().entities.values().cloned().collect();
+        group.retain(|e| !matches!(e, Entity::NetLabel(l) if l.name != "X"));
+        let mut refs: Vec<&mut Entity> = group.iter_mut().collect();
+        rename_inserted(engine.project(), Some(sheet), &mut refs);
+        let mut names: Vec<String> = group
+            .iter()
+            .map(|e| match e {
+                Entity::Symbol(s) => s.reference.clone(),
+                Entity::NetLabel(l) => l.name.clone(),
+                _ => String::new(),
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, ["K4", "X_2", "X_2"]);
     }
 }
