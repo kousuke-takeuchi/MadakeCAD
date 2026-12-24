@@ -93,3 +93,10 @@ OD="$HOME/Library/Application Support/Open Design/namespaces/release-stable/data
 rsync -a --delete --exclude screenshots design/opendesign/ "$OD"   # リポジトリ → OpenDesign
 rsync -a --delete "$OD" design/opendesign/ --exclude screenshots   # OpenDesign → リポジトリ
 ```
+
+## 決定の記録
+
+| 日付 | 決定 |
+|---|---|
+| 2026-12-25 | デザインの道具を Pencil から OpenDesign へ変更 (利用者の指示)。 |
+| 2026-12-25 | 共通コンポーネントと画面 01 から 06 を利用者が承認。タブ構成の変更、タイトルバーの保存状態の表示、「未実行 / 計算できませんでした / 未評価」の表示、機能シートの下書きの初版の範囲、端子台ボタンを残す案を含む。 |
