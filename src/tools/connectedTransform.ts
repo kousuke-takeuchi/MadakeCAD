@@ -156,6 +156,15 @@ function rubberBand(points: Point[], to: Point): Point[] {
   return simplify(next);
 }
 
+/** 末尾の端はそのまま残し、そこから to まで直角に線を足した点列 (元の線の上へ折り返さない向きに出る)。 */
+function extend(points: Point[], to: Point): Point[] {
+  const e = points[points.length - 1];
+  const n = points[points.length - 2];
+  const horizontal = Math.abs(n.y - e.y) <= AXIS_EPS;
+  const corner = horizontal ? { x: e.x, y: to.y } : { x: to.x, y: e.y };
+  return simplify([...points, corner, to]);
+}
+
 export function planTransform(
   sheet: Sheet,
   resolve: (inst: SymbolInstance) => SymbolDef | undefined,
@@ -196,6 +205,24 @@ export function planTransform(
 
   if (opts.follow) {
     const attached = (p: Point) => oldPins.some((pin) => same(pin, p));
+    // 動かない側のもの (接続点・ほかの配線・動かない部品のピン) が同じ位置でつながっているか。
+    // つながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
+    const stayingPins: Point[] = [];
+    for (const [id, e] of Object.entries(sheet.entities)) {
+      if (e.kind !== "symbol" || selected.has(id)) continue;
+      const def = resolve(e);
+      if (def) for (const pin of def.pins) stayingPins.push(transformLocal(pin.at, e));
+    }
+    const sharedAt = (p: Point, selfId: string) =>
+      stayingPins.some((q) => same(q, p)) ||
+      Object.entries(sheet.entities).some(([id, o]) => {
+        if (id === selfId || selected.has(id)) return false;
+        if (o.kind === "junction") return same(o.at, p);
+        if (o.kind !== "wire" || o.points.length < 2) return false;
+        return o.points.some((b, i) => i > 0 && (same(b, p) || same(o.points[i - 1], p) || onSegment(p, o.points[i - 1], b)));
+      });
+    /** 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)。 */
+    const extendedFrom: Point[] = [];
     for (const [id, e] of Object.entries(sheet.entities)) {
       if (e.kind !== "wire" || selected.has(id) || e.points.length < 2) continue;
       const first = attached(e.points[0]);
@@ -208,7 +235,10 @@ export function planTransform(
         const end = ordered[ordered.length - 1];
         const to = transformPoint(end, t);
         if (same(to, end)) continue;
-        const routed = rubberBand(ordered, to).map((p) => ({ ...p }));
+        const shared = sharedAt(end, id);
+        if (shared && extendedFrom.some((q) => same(q, end))) continue;
+        if (shared) extendedFrom.push(end);
+        const routed = (shared ? extend(ordered, to) : rubberBand(ordered, to)).map((p) => ({ ...p }));
         const next: Entity = { ...e, points: first ? routed.reverse() : routed };
         updates.push(next);
         changed(next);

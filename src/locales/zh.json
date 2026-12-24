@@ -635,10 +635,10 @@
     "valueSetColName": "名称",
     "valueSetNeedsKeys": "至少为一个字段指定键名后才能创建参数组。",
     "place": "放置 (R = 旋转 / Tab = 变体)",
-    "placeLog": "MACRO  正在放置“{name}”: 点击位置(R 旋转,Tab 切换变体,Esc 取消)",
+    "placeLog": "正在放置宏“{name}”: 点击位置(R: 旋转,Tab: 切换变体,Esc: 取消)",
     "issue": "无法读取宏: {path} ({message})",
-    "copiedLog": "已复制 {count} 个实体: 按 Cmd+V 放置(位号将重新编号)",
-    "pasteLog": "PASTE  点击位置(R 旋转,Esc 取消)",
+    "copiedLog": "已复制 {count} 个对象: 按 Cmd+V 粘贴(位号将重新编号)",
+    "pasteLog": "点击粘贴位置(R: 旋转,Esc: 取消)",
     "folderOpenedLog": "宏: 已打开 {path}",
     "folderHintLog": "宏: 您的宏保存在 {path}"
   },
@@ -709,7 +709,7 @@
     },
     "wiredWarning": "Pins {pins} are wired: renumbering or deleting them disconnects those wires",
     "placeHint": "Place puts a ghost on the cursor (R rotates, Esc cancels)",
-    "placeLog": "INSERT  placing a block with {pins} pins: click a position (R to rotate, Esc to cancel)",
+    "placeLog": "正在放置 {pins} 引脚的模块: 点击位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
     "applyHint": "Applying counts as one edit, so Cmd+Z takes it back",
     "apply": "Apply",
     "cancel": "Cancel",
@@ -736,8 +736,8 @@
     "place": "放置",
     "partsDb": "元件数据库(共享主数据)",
     "partsHint": "放置元件时会自动填入型号和额定值(可通过 madake parts 或 AI 聊天登记元件)",
-    "placeLog": "INSERT  正在放置符号 [{symbol}]: 点击位置(R 旋转,Esc 取消)",
-    "placePartLog": "INSERT  正在放置元件 [{part}]: 点击位置(R 旋转,Esc 取消)",
+    "placeLog": "正在放置符号: 点击位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
+    "placePartLog": "正在放置元件 {part}: 点击位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
     "noSymbolLog": "元件 {part}: 未设置默认符号,或符号未知 (symbol_id: {symbol})",
     "terminalBlock": "端子排(N 极)",
     "connector": "连接器(N 极)",
@@ -1798,7 +1798,8 @@
     "rerun": "重新校验"
   },
   "ui": {
-    "welcome": "MadakeCAD 命令行(L=导线 E=删除 U=撤销)"
+    "welcome": "W: 导线 / Delete: 删除 / Cmd+Z (Ctrl+Z): 撤销 / F: 显示整张图纸",
+    "wireHint": "导线: 点击添加点。回车或右键完成,Esc 取消,/ 切换折弯方向"
   },
   "cable": {
     "kindLabel": "Cable",

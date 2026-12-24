@@ -233,6 +233,32 @@ describe("wires following a moved part", () => {
   });
 });
 
+describe("wires following a part at a shared connection", () => {
+  // ja: 部品のピンに配線が2本つながっているとき、部品を動かしても2本とも元の接続位置を通ったまま、片方がピンまで伸びる (配線どうしの接続が切れない)
+  it("keeps both wires through the old connection place when two wires meet on the moved pin", () => {
+    const sheet = sheetOf(sym("a", 20, 20), wire("w1", [25, 20], [40, 20]), wire("w2", [25, 20], [25, 40]));
+    const plan = planTransform(sheet, resolve, ["a"], move(0, -10), follow);
+    const all = [updated(plan, "w1"), updated(plan, "w2")].filter((w) => !!w);
+    // 伸びるのは1本だけ。その配線は元の接続位置 (25,20) を通り、新しいピン (25,10) で終わる
+    expect(all).toHaveLength(1);
+    const grown = all[0]!;
+    expect(grown.points.some((p) => p.x === 25 && p.y === 20)).toBe(true);
+    const ends = [grown.points[0], grown.points[grown.points.length - 1]];
+    expect(ends.some((p) => p.x === 25 && p.y === 10)).toBe(true);
+    expect(orthogonal(grown.points)).toBe(true);
+  });
+
+  // ja: ピンの位置に接続点があるときも、配線は元の接続位置を通ったままピンまで伸びる
+  it("keeps the wire through a junction that sits on the moved pin", () => {
+    const junction = { kind: "junction", id: "j", at: { x: 25, y: 20 } } as Entity;
+    const sheet = sheetOf(sym("a", 20, 20), wire("w1", [25, 20], [40, 20]), wire("w2", [25, 0], [25, 40]), junction);
+    const plan = planTransform(sheet, resolve, ["a"], move(-10, 0), follow);
+    const grown = updated(plan, "w1")!;
+    // まっすぐ伸びるので曲がり角は増えないが、線は元の接続位置 (25,20) の上を通っている
+    expect(grown.points).toEqual(pts([15, 20], [40, 20]));
+  });
+});
+
 describe("wires following a rotated or mirrored part", () => {
   const a = sym("a", 20, 20);
   const pivot = { x: 20, y: 20 };

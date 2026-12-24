@@ -635,10 +635,10 @@
     "valueSetColName": "名前",
     "valueSetNeedsKeys": "値セットを作るには、まずどれかの欄にキー名を付けてください。",
     "place": "配置 (R=回転 / Tab=バリアント)",
-    "placeLog": "MACRO  マクロ「{name}」を配置: 位置をクリック (Rで回転, Tabでバリアント, Escで解除)",
+    "placeLog": "マクロ「{name}」を配置します。位置をクリックしてください (R: 回転、Tab: バリアントの切り替え、Esc: 解除)",
     "issue": "マクロを読み込めません: {path} ({message})",
-    "copiedLog": "コピー: {count} エンティティ (⌘Vで配置。参照記号は自動で振り直されます)",
-    "pasteLog": "PASTE  位置をクリック (Rで回転, Escで解除)",
+    "copiedLog": "{count}個の要素をコピーしました (⌘V で貼り付けます。参照記号は自動で振り直されます)",
+    "pasteLog": "貼り付ける位置をクリックしてください (R: 回転、Esc: 解除)",
     "folderOpenedLog": "マクロ: {path} を開きました",
     "folderHintLog": "マクロ: 置き場は {path} です"
   },
@@ -709,7 +709,7 @@
     },
     "wiredWarning": "ピン {pins} は配線済みです。番号を変える・削除すると接続が外れます",
     "placeHint": "「配置」でカーソルにゴーストが付きます (Rで回転・Escで解除)",
-    "placeLog": "INSERT  ブロック({pins}ピン)を配置: 位置をクリック (Rで回転, Escで解除)",
+    "placeLog": "ブロック ({pins}ピン) を配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
     "applyHint": "適用すると1回の編集として履歴に載ります (⌘Zで戻せます)",
     "apply": "適用",
     "cancel": "キャンセル",
@@ -736,8 +736,8 @@
     "place": "配置",
     "partsDb": "部品DB (グローバルマスタ)",
     "partsHint": "選択して配置すると型番・定格が図面に設定されます (登録は madake parts / AIチャットから)",
-    "placeLog": "INSERT  シンボル [{symbol}] を配置: 位置をクリック (Rで回転, Escで解除)",
-    "placePartLog": "INSERT  部品 [{part}] を配置: 位置をクリック (Rで回転, Escで解除)",
+    "placeLog": "シンボルを配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
+    "placePartLog": "部品 {part} を配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
     "noSymbolLog": "部品 {part}: 既定シンボルが未設定または不明です (symbol_id: {symbol})",
     "terminalBlock": "端子台(N極)",
     "connector": "コネクタ(N極)",
@@ -1798,7 +1798,8 @@
     "rerun": "再検証"
   },
   "ui": {
-    "welcome": "MadakeCAD コマンドライン (L=配線 E=削除 U=元に戻す)"
+    "welcome": "W: 配線 / Delete: 削除 / ⌘Z (Ctrl+Z): 元に戻す / F: 全体表示",
+    "wireHint": "配線: クリックで点を追加します。Enter または右クリックで確定、Esc で取り消し、/ で折れ曲がりの向きを切り替えます"
   },
   "cable": {
     "kindLabel": "ケーブル",

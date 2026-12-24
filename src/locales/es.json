@@ -635,10 +635,10 @@
     "valueSetColName": "Nombre",
     "valueSetNeedsKeys": "Asigne una clave a al menos un campo para crear un conjunto de valores.",
     "place": "Colocar (R = rotar / Tab = variante)",
-    "placeLog": "MACRO  colocando \"{name}\": haga clic en una posición (R para rotar, Tab para variante, Esc para cancelar)",
+    "placeLog": "Colocando la macro \"{name}\": haga clic en una posición (R: rotar, Tab: siguiente variante, Esc: cancelar)",
     "issue": "No se pudo leer la macro: {path} ({message})",
-    "copiedLog": "Copiadas {count} entidades: Cmd+V para colocarlas (los designadores de referencia se renumeran)",
-    "pasteLog": "PASTE  haga clic en una posición (R para rotar, Esc para cancelar)",
+    "copiedLog": "{count} elementos copiados: Cmd+V para pegarlos (los designadores de referencia se renumeran)",
+    "pasteLog": "Haga clic en la posición donde pegar (R: rotar, Esc: cancelar)",
     "folderOpenedLog": "Macros: abierto {path}",
     "folderHintLog": "Macros: sus macros se guardan en {path}"
   },
@@ -709,7 +709,7 @@
     },
     "wiredWarning": "Pins {pins} are wired: renumbering or deleting them disconnects those wires",
     "placeHint": "Place puts a ghost on the cursor (R rotates, Esc cancels)",
-    "placeLog": "INSERT  placing a block with {pins} pins: click a position (R to rotate, Esc to cancel)",
+    "placeLog": "Colocando un bloque de {pins} pines: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "applyHint": "Applying counts as one edit, so Cmd+Z takes it back",
     "apply": "Apply",
     "cancel": "Cancel",
@@ -736,8 +736,8 @@
     "place": "Colocar",
     "partsDb": "Base de datos de piezas (maestro compartido)",
     "partsHint": "Al colocar una pieza se rellenan su número de pieza y sus características (registre piezas con madake parts o con el chat de IA)",
-    "placeLog": "INSERT  colocando el símbolo [{symbol}]: haga clic en una posición (R para rotar, Esc para cancelar)",
-    "placePartLog": "INSERT  colocando la pieza [{part}]: haga clic en una posición (R para rotar, Esc para cancelar)",
+    "placeLog": "Colocando un símbolo: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
+    "placePartLog": "Colocando la pieza {part}: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "noSymbolLog": "Pieza {part}: no tiene símbolo predeterminado o el símbolo es desconocido (symbol_id: {symbol})",
     "terminalBlock": "Bornera (N polos)",
     "connector": "Conector (N polos)",
@@ -1798,7 +1798,8 @@
     "rerun": "Verificar de nuevo"
   },
   "ui": {
-    "welcome": "Línea de comandos de MadakeCAD (L=hilo E=eliminar U=deshacer)"
+    "welcome": "W: cable / Supr: eliminar / Cmd+Z (Ctrl+Z): deshacer / F: ajustar hoja",
+    "wireHint": "Cable: haga clic para añadir puntos. Intro o clic derecho termina, Esc cancela, / cambia el sentido del codo"
   },
   "cable": {
     "kindLabel": "Cable",

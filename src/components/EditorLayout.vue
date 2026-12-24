@@ -219,7 +219,12 @@ async function onKeyDown(ev: KeyboardEvent) {
   }
   // モーダル表示中はキャンバスのショートカットを走らせない
   if (anyModalOpen()) return;
-  if (await controller.onKeyDown(ev)) ev.preventDefault();
+  // ブラウザ既定の動作 (Spaceのスクロール、Tabのフォーカス移動、Backspaceの「戻る」) は、
+  // 動作を待つ前に止める (待ってからでは間に合わない)
+  const action = controller.keyAction(ev);
+  if (!action) return;
+  ev.preventDefault();
+  await action();
 }
 function onKeyUp(ev: KeyboardEvent) {
   if (isEditableTarget(ev)) return;
