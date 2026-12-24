@@ -9,9 +9,10 @@ vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn(async () => undef
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: vi.fn() }));
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
-import { nativeDialogs } from "../composables/nativeDialogs";
 import { ipc } from "../ipc";
+import { useDocumentStore } from "./document";
 import { useProjectFileStore } from "./projectFile";
+import { useUnsavedConfirmStore } from "./unsavedConfirm";
 import { useUpdatesStore } from "./updates";
 
 type Events = (e: { event: string; data?: Record<string, number> }) => void;
@@ -89,24 +90,42 @@ describe("updates store", () => {
     vi.mocked(check).mockResolvedValue(update as never);
     const store = useUpdatesStore();
     await store.check();
-    expect(await store.install("unsaved?")).toBe(true);
+    expect(await store.install()).toBe(true);
     expect(store.downloaded).toBe(20);
     expect(store.progress).toBe(1);
     expect(store.status).toBe("installing");
     expect(relaunch).toHaveBeenCalled();
   });
 
-  // ja: 未保存の図面があるときは先に確認し、断られたらダウンロードしない
-  it("asks first when the drawing has unsaved changes and does nothing if refused", async () => {
+  // ja: 未保存の図面があるときは「保存 / 保存しない / キャンセル」を確認し、キャンセルならダウンロードしない
+  it("asks first when the drawing has unsaved changes and does nothing if cancelled", async () => {
     const update = fakeUpdate();
     vi.mocked(check).mockResolvedValue(update as never);
-    vi.spyOn(useProjectFileStore(), "dirty", "get").mockReturnValue(true);
-    const confirm = vi.spyOn(nativeDialogs, "confirm").mockResolvedValue(false);
+    useDocumentStore().revision = 2;
     const store = useUpdatesStore();
     await store.check();
-    expect(await store.install("未保存の変更は失われます")).toBe(false);
-    expect(confirm).toHaveBeenCalledWith("未保存の変更は失われます", { kind: "warning" });
+    const installing = store.install();
+    const confirm = useUnsavedConfirmStore();
+    expect(confirm.name).not.toBeNull();
+    confirm.answer("cancel");
+    expect(await installing).toBe(false);
     expect(update.downloadAndInstall).not.toHaveBeenCalled();
+  });
+
+  // ja: 確認で「保存」を選ぶと、図面を保存してから更新を始める
+  it("saves the drawing before updating when Save is chosen", async () => {
+    const update = fakeUpdate();
+    vi.mocked(check).mockResolvedValue(update as never);
+    const save = vi.spyOn(ipc, "saveProject").mockResolvedValue();
+    useDocumentStore().revision = 2;
+    useProjectFileStore().path = "/work/panel.mdkproj";
+    const store = useUpdatesStore();
+    await store.check();
+    const installing = store.install();
+    useUnsavedConfirmStore().answer("save");
+    expect(await installing).toBe(true);
+    expect(save).toHaveBeenCalledWith("/work/panel.mdkproj");
+    expect(save.mock.invocationCallOrder[0]).toBeLessThan(update.downloadAndInstall.mock.invocationCallOrder[0]);
   });
 
   // ja: ダウンロードや入れ替えに失敗したら理由を出し、再起動しない
@@ -116,7 +135,7 @@ describe("updates store", () => {
     vi.mocked(check).mockResolvedValue(update as never);
     const store = useUpdatesStore();
     await store.check();
-    expect(await store.install("x")).toBe(false);
+    expect(await store.install()).toBe(false);
     expect(store.status).toBe("error");
     expect(store.error).toContain("bad signature");
     expect(relaunch).not.toHaveBeenCalled();
@@ -140,7 +159,7 @@ describe("updates store", () => {
     vi.stubGlobal("window", { open });
     const store = useUpdatesStore();
     await store.check();
-    expect(await store.install("x")).toBe(false);
+    expect(await store.install()).toBe(false);
     expect(update.downloadAndInstall).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalled();
     vi.unstubAllGlobals();

@@ -455,7 +455,7 @@ async function changeLanguage(ev: Event) {
                 </button>
                 <template v-else>
                   <button class="btn secondary" @click="updates.openReleasePage()">{{ t("updates.releaseNotes") }}</button>
-                  <button class="btn primary" :disabled="updateBusy" @click="updates.install(t('updates.unsavedConfirm'))">
+                  <button class="btn primary" :disabled="updateBusy" @click="updates.install()">
                     {{ updates.support === "manual" ? t("updates.openReleasePage") : t("updates.installRestart") }}
                   </button>
                 </template>

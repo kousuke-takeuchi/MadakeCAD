@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // トーストの置き場。高さ0の行として作図領域の直下に置き、そこから上へ積む。
+// 更新の通知カードも同じ列の一番下に置く (高さが変わっても、トーストが上に重ならない)。
 import { CircleCheck, CircleX, Info, TriangleAlert, X, type LucideIcon } from "lucide-vue-next";
 import { useI18n } from "vue-i18n";
 import { useToastsStore, type ToastAction, type ToastKind } from "../stores/toasts";
+import UpdateNotice from "./UpdateNotice.vue";
 
 const toasts = useToastsStore();
 const { t } = useI18n();
@@ -44,6 +46,7 @@ function runAction(id: number, action: ToastAction) {
           <X :size="12" />
         </button>
       </div>
+      <UpdateNotice />
     </div>
   </div>
 </template>
@@ -54,12 +57,18 @@ function runAction(id: number, action: ToastAction) {
   position: absolute;
   right: 14px;
   bottom: 12px;
-  z-index: 150;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
+  /* カードの間のすき間は、下の作図領域がクリックを受け取る */
+  pointer-events: none;
 }
+/* 重なりの順はカードごとに決める: トーストはダイアログより手前、更新の通知は奥 */
 .toast {
+  position: relative;
+  z-index: 150;
+  pointer-events: auto;
   display: flex;
   gap: 10px;
   align-items: flex-start;

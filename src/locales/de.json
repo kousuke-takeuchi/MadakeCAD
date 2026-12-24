@@ -588,7 +588,7 @@
     "variantCount": "{count}V",
     "searchPlaceholder": "Makros durchsuchen",
     "loading": "Makros werden geladen...",
-    "empty": "Noch keine Makros. Wählen Sie eine Schaltung aus und verwenden Sie „Makro speichern“.",
+    "empty": "Noch keine Makros. Wählen Sie eine Schaltung aus und verwenden Sie „Als Makro speichern“.",
     "none": "Kein Makro ausgewählt",
     "variantSwitchHint": "(Tab wechselt beim Platzieren)",
     "valueSetRow": "Wertesatz",
@@ -1526,6 +1526,17 @@
     "reportFailed": "Die Auswertung konnte nicht erstellt werden",
     "newFailed": "Das neue Projekt konnte nicht erstellt werden"
   },
+  "failure": {
+    "notFoundRead": "Die Datei wurde nicht gefunden. Möglicherweise wurde sie verschoben oder gelöscht.",
+    "notFoundWrite": "Der Zielordner wurde nicht gefunden. Wählen Sie einen anderen Speicherort.",
+    "permissionRead": "Sie haben keine Berechtigung, die Datei zu öffnen. Prüfen Sie die Zugriffsrechte.",
+    "permissionWrite": "Sie haben keine Berechtigung, die Datei zu schreiben. Wählen Sie einen anderen Speicherort.",
+    "diskFull": "Der Datenträger ist voll. Geben Sie Speicherplatz frei oder wählen Sie einen anderen Speicherort.",
+    "inUse": "Die Datei wird von einer anderen App verwendet. Schließen Sie die App und versuchen Sie es erneut.",
+    "newerFormat": "Diese Datei wurde mit einer neueren Version von MadakeCAD erstellt. Aktualisieren Sie MadakeCAD, um sie zu öffnen.",
+    "invalidContent": "Der Inhalt der Datei kann nicht gelesen werden. Die Datei ist beschädigt oder das Format wird nicht unterstützt.",
+    "generic": "Der Vorgang konnte nicht abgeschlossen werden."
+  },
   "file": {
     "group": "Datei",
     "recentGroup": "Zuletzt verwendet",
@@ -2058,7 +2069,6 @@
     "installRestart": "Update and restart",
     "openReleasePage": "Open the release page",
     "manualHint": "An app installed from a package (.deb / .rpm) is not replaced automatically. Install the new package from the release page.",
-    "unsavedConfirm": "Unsaved changes will be lost. Update and restart now?",
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",

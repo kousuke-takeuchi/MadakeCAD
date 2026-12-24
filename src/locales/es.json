@@ -588,7 +588,7 @@
     "variantCount": "{count}V",
     "searchPlaceholder": "Buscar macros",
     "loading": "Cargando macros...",
-    "empty": "Todavía no hay macros. Seleccione un circuito y use Guardar macro.",
+    "empty": "Todavía no hay macros. Seleccione un circuito y use Guardar como macro.",
     "none": "Ninguna macro seleccionada",
     "variantSwitchHint": "(Tab cambia de variante al colocar)",
     "valueSetRow": "Conjunto de valores",
@@ -1526,6 +1526,17 @@
     "reportFailed": "No se pudo crear el informe",
     "newFailed": "No se pudo crear el proyecto nuevo"
   },
+  "failure": {
+    "notFoundRead": "No se encontró el archivo. Es posible que se haya movido o eliminado.",
+    "notFoundWrite": "No se encontró la carpeta de destino. Elija otra ubicación.",
+    "permissionRead": "No tiene permiso para abrir el archivo. Compruebe los permisos de acceso.",
+    "permissionWrite": "No tiene permiso para escribir el archivo. Elija otra ubicación.",
+    "diskFull": "El disco está lleno. Libere espacio o elija otra ubicación.",
+    "inUse": "Otra aplicación está usando el archivo. Ciérrela e inténtelo de nuevo.",
+    "newerFormat": "Este archivo se creó con una versión más reciente de MadakeCAD. Actualice MadakeCAD para abrirlo.",
+    "invalidContent": "No se puede leer el contenido del archivo. El archivo está dañado o el formato no es compatible.",
+    "generic": "No se pudo completar la operación."
+  },
   "file": {
     "group": "Archivo",
     "recentGroup": "Archivos recientes",
@@ -2058,7 +2069,6 @@
     "installRestart": "Update and restart",
     "openReleasePage": "Open the release page",
     "manualHint": "An app installed from a package (.deb / .rpm) is not replaced automatically. Install the new package from the release page.",
-    "unsavedConfirm": "Unsaved changes will be lost. Update and restart now?",
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",

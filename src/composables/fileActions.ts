@@ -14,6 +14,7 @@ import { fileNameOf, isDxfPath, isKicadPath, useProjectFileStore } from "../stor
 import { useToastsStore, type ToastAction } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 import { useUnsavedConfirmStore, type UnsavedChoice } from "../stores/unsavedConfirm";
+import { errorKindOf, errorText, osErrorCode, type FileOperation } from "./errorText";
 import { nativeDialogs, type DialogFilter, type NativeDialogs } from "./nativeDialogs";
 
 type Filter = DialogFilter;
@@ -40,14 +41,8 @@ export async function pickSave(defaultPath: string, filters: Filter[]): Promise<
  * 最近使ったファイルから恒久的に消さないための判定。
  */
 export function isMissingFileError(message: string): boolean {
-  const lower = message.toLowerCase();
-  return (
-    lower.includes("no such file") ||
-    lower.includes("not found") ||
-    lower.includes("notfound") ||
-    lower.includes("os error 2") ||
-    message.includes("見つかりません")
-  );
+  // 番号3 (Windowsの「パスが見つからない」) はドライブが未接続のときにも返るので含めない
+  return errorKindOf(message) === "notFound" && osErrorCode(message) !== 3;
 }
 
 /** 読み込める図面形式 (プロジェクト以外)。 */
@@ -85,34 +80,62 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     extensions: ["mdkproj"],
   });
 
-  /** 失敗のトースト。本文は「対象: 理由」で、同じ内容はログにも残す。 */
-  function failureToast(title: string, name: string, e: unknown, actions?: ToastAction[]) {
+  /** 失敗のトースト。本文は「対象: 利用者向けの理由」。元のエラー文字列はログだけに残す。 */
+  function failureToast(
+    title: string,
+    name: string,
+    e: unknown,
+    operation: FileOperation,
+    actions?: ToastAction[],
+  ) {
     toasts.push({
       kind: "err",
       title: i18n.global.t(`toast.${title}`),
-      body: i18n.global.t("toast.body", { name, message: String(e) }),
+      body: i18n.global.t("toast.body", { name, message: errorText(e, operation) }),
       actions,
     });
   }
 
   function saveFailed(path: string, e: unknown) {
     ui.log(t("saveFailedLog", { path, message: String(e) }));
-    failureToast("saveFailed", fileNameOf(path), e, [
+    failureToast("saveFailed", fileNameOf(path), e, "write", [
       { label: t("saveAs"), run: () => void saveProjectAs() },
     ]);
   }
 
   /**
-   * 未保存の編集があればどうするか確認し、続行してよければtrue。
-   * 「保存」は保存できたときだけ続行する。
+   * 未保存の編集があればどうするか確認する。続行してよければ、その判断が対象にした
+   * revisionを返す (中止ならnull)。「保存」は保存できたときだけ続行し、保存中に
+   * エージェントなどの編集が届いて未保存のまま残っていれば、もう一度確認する。
+   *
+   * `covered`は、すでに判断を済ませたrevision。それから図面が変わっていなければ確認しない。
    */
+  async function decideUnsaved(covered: number | null = null): Promise<number | null> {
+    while (file.dirty && store.revision !== covered) {
+      const choice = await dialogs.confirmUnsaved(
+        documentName(file.fileName, store.project?.name, t("untitled")),
+      );
+      if (choice === "cancel") return null;
+      if (choice === "discard") covered = store.revision;
+      else if (!(await saveProject())) return null;
+    }
+    return store.revision;
+  }
+
   async function confirmDiscard(): Promise<boolean> {
-    if (!file.dirty) return true;
-    const choice = await dialogs.confirmUnsaved(
-      documentName(file.fileName, store.project?.name, t("untitled")),
-    );
-    if (choice === "save") return saveProject();
-    return choice === "discard";
+    return (await decideUnsaved()) !== null;
+  }
+
+  /**
+   * 未保存の編集を確認してから、開くファイルを選んで読み込む。
+   * 選んでいるあいだに届いた編集があれば、読み込む前にもう一度確認する。
+   */
+  async function pickAndOpen(filters: Filter[]): Promise<boolean> {
+    const covered = await decideUnsaved();
+    if (covered === null) return false;
+    const path = await dialogs.pickOpen(filters);
+    if (!path || (await decideUnsaved(covered)) === null) return false;
+    return openPath(path);
   }
 
   /** 既定の保存ファイル名 (開いているファイル、無ければプロジェクト名)。 */
@@ -151,7 +174,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       if (isMissingFileError(message)) file.removeRecent(path);
       ui.log(t("openFailedLog", { path, message }));
       const title = isKicadPath(path) || isDxfPath(path) ? "importFailed" : "openFailed";
-      failureToast(title, fileNameOf(path), message);
+      failureToast(title, fileNameOf(path), message, "read");
       return false;
     }
   }
@@ -204,7 +227,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       await write(path);
     } catch (e) {
       ui.log(t("exportFailedLog", { what, path, message: String(e) }));
-      failureToast("exportFailed", fileNameOf(path), e);
+      failureToast("exportFailed", fileNameOf(path), e, "write");
       return;
     }
     ui.log(t("exportLog", { what, path }));
@@ -225,7 +248,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
         await file.create(t("untitled"));
       } catch (e) {
         ui.log(t("newFailedLog", { message: String(e) }));
-        failureToast("newFailed", t("untitled"), e);
+        failureToast("newFailed", t("untitled"), e, "write");
         return false;
       }
       ui.log(t("newLog"));
@@ -233,17 +256,11 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     },
     /** OSのダイアログでファイルを選んで開く。未保存の編集があれば先に確認する。 */
     async openProject(): Promise<boolean> {
-      if (!(await confirmDiscard())) return false;
-      const path = await dialogs.pickOpen([projectFilter(), kicadFilter(), dxfFilter()]);
-      if (!path) return false;
-      return openPath(path);
+      return pickAndOpen([projectFilter(), kicadFilter(), dxfFilter()]);
     },
     /** KiCad回路図 / DXFを選んで読み込む (リボン「読み込み/書き出し」)。未保存の編集があれば先に確認する。 */
     async importFile(kind: ImportKind): Promise<boolean> {
-      if (!(await confirmDiscard())) return false;
-      const path = await dialogs.pickOpen([kind === "kicad" ? kicadFilter() : dxfFilter()]);
-      if (!path) return false;
-      return openPath(path);
+      return pickAndOpen([kind === "kicad" ? kicadFilter() : dxfFilter()]);
     },
     /**
      * 直前に読み込んだDXFを、選んだ配線レイヤで読み直す (リボンの「配線レイヤ」ボタン)。
@@ -276,7 +293,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
         else report = await ipc.exportKicad(sheet.id, path);
       } catch (e) {
         ui.log(t("exportFailedLog", { what: t(`exportKind.${kind}`), path, message: String(e) }));
-        failureToast("exportFailed", fileNameOf(path), e);
+        failureToast("exportFailed", fileNameOf(path), e, "write");
         return false;
       }
       ui.log(t("exportLog", { what: t(`exportKind.${kind}`), path }));

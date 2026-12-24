@@ -4,48 +4,53 @@ import { X } from "lucide-vue-next";
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useUnsavedConfirmStore } from "../stores/unsavedConfirm";
+import { modalKeyGuard, nextFocusIndex } from "./modalKeyGuard";
 
 const confirm = useUnsavedConfirmStore();
 const { t } = useI18n();
+const dialog = ref<HTMLElement | null>(null);
 const saveButton = ref<HTMLButtonElement | null>(null);
 
-/**
- * 表示中のキー入力は、この下の画面へ渡さない (捕捉の段階で止める)。
- * 図面の削除や別のファイル操作が、確認の後ろで走るのを防ぐ。
- */
-function onKeyDown(ev: KeyboardEvent) {
-  ev.stopPropagation();
-  if (ev.key === "Escape") {
-    ev.preventDefault();
-    confirm.answer("cancel");
-    return;
-  }
-  if (ev.metaKey || ev.ctrlKey) ev.preventDefault();
+function moveFocus(backward: boolean) {
+  const buttons = [...(dialog.value?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+  if (!buttons.length) return;
+  const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  buttons[nextFocusIndex(current, buttons.length, backward)].focus();
 }
 
-function listen(on: boolean) {
-  if (typeof window === "undefined") return;
-  if (on) window.addEventListener("keydown", onKeyDown, true);
-  else window.removeEventListener("keydown", onKeyDown, true);
-}
+const onKeyDown = modalKeyGuard({
+  isOpen: () => confirm.name !== null,
+  cancel: () => confirm.answer("cancel"),
+  moveFocus,
+});
 
+// onMountedではなくsetupで登録する。ほかの画面の捕捉リスナーはマウント後か、開いたときに
+// 登録されるので、これが必ず先に呼ばれる
+if (typeof window !== "undefined") window.addEventListener("keydown", onKeyDown, true);
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
+
+/** 開く前にフォーカスがあった要素 (閉じたら戻す)。 */
+let previousFocus: HTMLElement | null = null;
 watch(
   () => confirm.name !== null,
   async (open) => {
-    listen(open);
-    if (!open) return;
+    if (open) previousFocus = document.activeElement as HTMLElement | null;
     await nextTick();
-    saveButton.value?.focus();
+    if (open) {
+      saveButton.value?.focus();
+      return;
+    }
+    if (previousFocus?.isConnected) previousFocus.focus();
+    previousFocus = null;
   },
 );
-onBeforeUnmount(() => listen(false));
 </script>
 
 <template>
   <div v-if="confirm.name !== null" class="overlay" @click.self="confirm.answer('cancel')">
-    <div class="dialog" role="alertdialog" aria-modal="true">
+    <div ref="dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="unsaved-changes-title">
       <div class="head">
-        <span>{{ t("file.unsavedTitle") }}</span>
+        <span id="unsaved-changes-title">{{ t("file.unsavedTitle") }}</span>
         <button class="close" :aria-label="t('file.unsavedCancel')" @click="confirm.answer('cancel')">
           <X :size="13" />
         </button>

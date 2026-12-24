@@ -44,7 +44,12 @@ export const useToastsStore = defineStore("toasts", () => {
     items.value = items.value.filter((t) => t.id !== id);
   }
 
+  /** トーストを追加する。同じ種類・題・本文のものがあれば、増やさずに最新の位置へ移す。 */
   function push(input: ToastInput): number {
+    const same = items.value.find(
+      (t) => t.kind === input.kind && t.title === input.title && t.body === input.body,
+    );
+    if (same) dismiss(same.id);
     const id = nextId++;
     items.value.push({ ...input, id, actions: (input.actions ?? []).slice(0, TOAST_ACTION_LIMIT) });
     if (input.kind === "ok" || input.kind === "info") {
