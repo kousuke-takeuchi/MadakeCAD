@@ -419,17 +419,23 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
     let defs = crate::symbol::DefIndex::new(symbols);
 
     // ノード列挙 (BTreeMap順なので決定的)
-    let mut implicit: Vec<crate::model::NetLabel> = Vec::new();
+    // ネットラベルは (位置, 前後の空白を落とした名前)。名前が空のものは無いものとして扱う
+    let mut implicit: Vec<(Point, String)> = Vec::new();
     let mut wires = Vec::new();
     let mut junctions = Vec::new();
-    let mut labels: Vec<&crate::model::NetLabel> = Vec::new();
+    let mut labels: Vec<(Point, &str)> = Vec::new();
     let mut cables = Vec::new();
     let mut pins: Vec<PinNode> = Vec::new();
     for entity in sheet.entities.values() {
         match entity {
             Entity::Wire(w) => wires.push(w),
             Entity::Junction(j) => junctions.push(j),
-            Entity::NetLabel(l) => labels.push(l),
+            Entity::NetLabel(l) => {
+                let name = l.name.trim();
+                if !name.is_empty() {
+                    labels.push((l.at, name));
+                }
+            }
             Entity::Cable(c) if c.is_run() => cables.push(c),
             Entity::Symbol(s) => {
                 if let Some(def) = defs.get(s) {
@@ -469,19 +475,13 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
             if let Some(def) = defs.get(s) {
                 if let Some(name) = def.net_name() {
                     for pin in &def.pins {
-                        implicit.push(crate::model::NetLabel {
-                            id: s.id,
-                            at: transform_local(pin.at, s),
-                            name: name.to_string(),
-                            rotation: 0,
-                            attrs: Default::default(),
-                        });
+                        implicit.push((transform_local(pin.at, s), name.trim().to_string()));
                     }
                 }
             }
         }
     }
-    labels.extend(implicit.iter());
+    labels.extend(implicit.iter().filter(|(_, n)| !n.is_empty()).map(|(at, n)| (*at, n.as_str())));
 
     // ノード番号: [wires][pins][junctions][labels]。芯はかたまりを作った後で枠どうしを結ぶ
     let wi = 0;
@@ -546,19 +546,19 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
     }
     // ラベル ⇔ Wire上の任意点 / シンボルピン、同名ラベル同士
     // (載り判定は[`label_is_attached`]と同じ2つの述語。ERCの浮きラベル判定と揃える)
-    for (l, lab) in labels.iter().enumerate() {
+    for (l, (at, name)) in labels.iter().enumerate() {
         for (a, w) in wires.iter().enumerate() {
-            if on_wire(w, &lab.at) {
+            if on_wire(w, at) {
                 ds.union(li + l, wi + a);
             }
         }
         for (p, node) in pins.iter().enumerate() {
-            if near(&node.pos, &lab.at) {
+            if near(&node.pos, at) {
                 ds.union(li + l, pi + p);
             }
         }
-        for (l2, lab2) in labels.iter().enumerate().skip(l + 1) {
-            if lab.name == lab2.name {
+        for (l2, (_, name2)) in labels.iter().enumerate().skip(l + 1) {
+            if name == name2 {
                 ds.union(li + l, li + l2);
             }
         }
@@ -670,16 +670,16 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
             .iter()
             .enumerate()
             .filter(|(l, _)| slots.is_port(roots[li + l]))
-            .map(|(l, lab)| (lab.name.as_str(), roots[li + l]))
+            .map(|(l, (_, name))| (*name, roots[li + l]))
             .collect();
-        for (l, lab) in labels.iter().enumerate() {
+        for (l, (_, own)) in labels.iter().enumerate() {
             let r = roots[li + l];
             if slots.is_port(r) {
                 continue;
             }
             for (name, pr) in &port_labels {
                 for c in &slots.contacts[pr] {
-                    if lab.name == format!("{name}.{c}") {
+                    if *own == format!("{name}.{c}") {
                         if let Some(s) = slots.contact(*pr, c) {
                             sd.union(slots.first[&r], s);
                         }
@@ -745,22 +745,22 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
             }
         }
     }
-    for (l, lab) in labels.iter().enumerate() {
+    for (l, (_, name)) in labels.iter().enumerate() {
         let r = roots[li + l];
         match slots.contacts.get(&r) {
             None => {
                 if let Some(g) = groups.get_mut(&sd.find(slots.first[&r])) {
-                    g.labels.insert(lab.name.clone());
+                    g.labels.insert(name.to_string());
                 }
             }
             Some(list) => {
                 for (i, c) in list.iter().enumerate() {
                     if let Some(g) = groups.get_mut(&sd.find(slots.first[&r] + i)) {
-                        g.labels.insert(format!("{}.{c}", lab.name));
+                        g.labels.insert(format!("{name}.{c}"));
                     }
                 }
                 if let Some(g) = groups.get_mut(&sd.find(slots.single_or_residual(r))) {
-                    g.labels.insert(lab.name.clone());
+                    g.labels.insert(name.to_string());
                 }
             }
         }
@@ -800,9 +800,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
                 }
             }
         }
-        for (l, lab) in labels.iter().enumerate() {
+        for (l, (_, name)) in labels.iter().enumerate() {
             if slots.is_port(roots[li + l]) {
-                report.port_labels.insert(lab.name.clone());
+                report.port_labels.insert(name.to_string());
             }
         }
         for (p, node) in pins.iter().enumerate() {
@@ -2251,5 +2251,44 @@ mod tests {
             terminal_jumper_links(&sheet, &crate::symbol::sheet_symbol_defs(&sheet)),
             vec![JumperLink { entity_id: tb_id, reference: "TB1".into(), pin_a: "1".into(), pin_b: "2".into() }]
         );
+    }
+
+    /// 2本の独立した配線の左端に、それぞれネットラベルを置いたシート。
+    fn two_labelled_wires(a: &str, b: &str) -> Vec<Net> {
+        let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+        for (name, y) in [(a, 50.0), (b, 70.0)] {
+            let label = Entity::NetLabel(NetLabel {
+                id: Uuid::new_v4(),
+                at: Point::new(10.0, y),
+                name: name.into(),
+                rotation: 0,
+                attrs: Default::default(),
+            });
+            for e in [wire(&[(10.0, y), (40.0, y)]), label] {
+                sheet.entities.insert(e.id(), e);
+            }
+        }
+        extract_netlist(&sheet, &builtin_symbols())
+    }
+
+    /// Spaces before or after a net label name are ignored, so "P24 " and "P24" are the same net.
+    /// ネットラベル名の前後の空白は無視するので、「P24 」と「P24」は同じネットになる。
+    #[test]
+    fn net_label_names_ignore_surrounding_spaces() {
+        let nets = two_labelled_wires("P24 ", "P24");
+        assert_eq!(nets.len(), 1);
+        assert_eq!(nets[0].name, "P24");
+        assert_eq!(nets[0].label.as_deref(), Some("P24"));
+    }
+
+    /// Net labels with a blank name neither join wires nor name a net.
+    /// 名前が空白だけのネットラベルは、配線をつながず、ネットの名前にもならない。
+    #[test]
+    fn blank_net_labels_are_ignored() {
+        let nets = two_labelled_wires("  ", "  ");
+        let mut names: Vec<&str> = nets.iter().map(|n| n.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, vec!["N001", "N002"]);
+        assert!(nets.iter().all(|n| n.label.is_none()));
     }
 }
