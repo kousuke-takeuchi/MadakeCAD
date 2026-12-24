@@ -1,0 +1,153 @@
+/* Look of the how-to pages. Colours follow the app (src/App.vue: --acad-blue). No external URLs. */
+:root {
+  --manual-ink: #1f2328;
+  --manual-sub: #59636e;
+  --manual-line: #d1d9e0;
+  --manual-page: #f2f4f5;
+  --manual-accent: #1f6fbf;
+  --manual-ok: #1a7f37;
+  --manual-ng: #cf222e;
+  --manual-wip: #9a6700;
+}
+
+/* 前提 */
+.admonition.prereq {
+  background: var(--manual-page);
+  border: 1px solid var(--manual-line);
+  border-radius: 8px;
+  font-size: 0.95em;
+}
+.admonition.prereq > .admonition-title {
+  background: transparent;
+  color: var(--manual-ink);
+  font-weight: 700;
+}
+.admonition.prereq > .admonition-title::before {
+  display: none;
+}
+
+/* 操作の流れ（1行の図） */
+.flow ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 18px;
+}
+.flow ul > li {
+  border: 1px solid var(--manual-line);
+  background: var(--manual-page);
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-size: 0.93em;
+}
+.flow ul > li:not(:last-child)::after {
+  content: "→";
+  color: var(--manual-sub);
+  margin-left: 14px;
+}
+.flow ul > li > p {
+  display: inline;
+  margin: 0;
+}
+
+/* 手順。番号は画面写真の番号と同じ見た目 */
+.steps > ol {
+  list-style: none;
+  counter-reset: manual-step;
+  padding-left: 0;
+}
+.steps > ol > li {
+  counter-increment: manual-step;
+  position: relative;
+  padding: 6px 0 6px 38px;
+  border-bottom: 1px dashed var(--manual-line);
+  margin: 0;
+}
+.steps > ol > li::before {
+  content: counter(manual-step);
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--manual-accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.steps > ol > li > p {
+  margin: 0 0 0.3em;
+}
+
+/* 結果（緑） */
+.admonition.result {
+  border-left: 4px solid var(--manual-ok);
+  background: #f0fff4;
+}
+.admonition.result > .admonition-title {
+  background: transparent;
+  color: var(--manual-ok);
+}
+.admonition.result > .admonition-title::before {
+  background-color: var(--manual-ok);
+}
+
+/* 注意（赤） */
+.admonition.warning {
+  border-left: 4px solid var(--manual-ng);
+  background: #fff5f5;
+}
+.admonition.warning > .admonition-title {
+  background: transparent;
+  color: var(--manual-ng);
+}
+.admonition.warning > .admonition-title::before {
+  background-color: var(--manual-ng);
+}
+
+/* 改修中（黄） */
+.admonition.wip {
+  border-left: 4px solid var(--manual-wip);
+  background: #fff8c5;
+}
+.admonition.wip > .admonition-title {
+  background: transparent;
+  color: var(--manual-wip);
+}
+.admonition.wip > .admonition-title::before {
+  background-color: var(--manual-wip);
+}
+
+/* 画面写真の予定地 */
+.admonition.shot-todo {
+  border: 1px dashed var(--manual-sub);
+  border-left: 1px dashed var(--manual-sub);
+  background: #fff;
+  color: var(--manual-sub);
+  font-size: 0.9em;
+}
+.admonition.shot-todo > .admonition-title {
+  background: transparent;
+  color: var(--manual-sub);
+}
+.admonition.shot-todo > .admonition-title::before {
+  display: none;
+}
+
+/* 画面写真 */
+.manual-shot img {
+  border: 1px solid var(--manual-line);
+  border-radius: 8px;
+}
+
+/* ページの最後のテストケース一覧 */
+.tc-links {
+  font-size: 0.93em;
+}
