@@ -38,7 +38,8 @@ serde_json = { workspace = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
 uuid = { workspace = true }
 
-# Build speed (see docs/internal/architecture.md "Check speed").
+# Build speed (how to run the checks: docs/02-getting-started.md).
+# A debugger shows no local variables with these settings; run with CARGO_PROFILE_DEV_DEBUG=full when you need them.
 # Line tables keep file:line in panics and backtraces; full variable debug info only made the
 # test binaries bigger and the link slower.
 [profile.dev]

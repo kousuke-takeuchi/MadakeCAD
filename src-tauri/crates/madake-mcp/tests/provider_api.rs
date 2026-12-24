@@ -180,8 +180,13 @@ struct SilentStore {
 
 impl secrets::SecretStore for SilentStore {
     fn get(&self, _: &str) -> madake_agent::Result<Option<String>> {
-        // 送り手が消えるまで待つ(時間で待たないので、混んだマシンでも結果が変わらない)
-        let _ = self.released.lock().unwrap().recv();
+        // 送り手が消えるまで待つ(混んだマシンでも結果が変わらない)。上限つきなので、読み出しを
+        // 画面の返事と同じスレッドで行う作りに変わっても固まらず、遅れて届くキーでテストが落ちる
+        let _ = self
+            .released
+            .lock()
+            .unwrap()
+            .recv_timeout(std::time::Duration::from_secs(20));
         Ok(Some("sk-ant-too-late".into()))
     }
     fn set(&self, _: &str, _: &str) -> madake_agent::Result<()> {
@@ -196,6 +201,10 @@ impl secrets::SecretStore for SilentStore {
 /// OSキーチェーンが返事をしないときも設定画面は開き、理由を表示する(固まらない)。
 #[tokio::test]
 async fn a_keychain_that_never_answers_does_not_freeze_the_settings_screen() {
+    assert!(
+        madake_mcp::agent::KEYCHAIN_TIMEOUT <= std::time::Duration::from_secs(5),
+        "設定画面を待たせる時間が長すぎる"
+    );
     let (release, released) = std::sync::mpsc::channel::<()>();
     let _store = secrets::install_store(Arc::new(SilentStore {
         released: std::sync::Mutex::new(released),
