@@ -1162,7 +1162,7 @@ mod tests {
         let (bytes, rows) =
             report_bytes(&project, ReportKind::TerminalChart, ReportFormat::Csv, Some(tb))
                 .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert!(csv.starts_with("端子,Lv,内部側,線番,電線,外部側,ジャンパ\n"), "{csv}");
         assert_eq!(rows, 4, "4極なので本文は4行");
     }
@@ -1175,7 +1175,7 @@ mod tests {
         let (bytes, rows) =
             report_bytes(&project, ReportKind::TerminalChart, ReportFormat::Csv, None)
                 .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert!(csv.starts_with("端子台,端子,Lv,内部側,"), "{csv}");
         assert!(csv.lines().nth(1).expect("1行目").starts_with("TB1,1,,"), "{csv}");
         assert_eq!(rows, 4);
@@ -1243,7 +1243,7 @@ mod tests {
         let (project, _) = tb_project();
         let (bytes, _) = report_bytes(&project, ReportKind::Xref, ReportFormat::Csv, None)
             .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert_eq!(
             csv.lines().next().expect("見出し"),
             crate::xref::XREF_TABLE_COLUMNS.join(",")
@@ -1264,7 +1264,7 @@ mod tests {
         }];
         let (bytes, rows) = report_bytes(&project, ReportKind::PlcIo, ReportFormat::Csv, None)
             .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert_eq!(
             csv.lines().next().expect("見出し"),
             crate::plc::PLC_IO_PROJECT_COLUMNS.join(",")
@@ -1335,7 +1335,7 @@ mod tests {
         let (bytes, rows) =
             report_bytes(&project, ReportKind::PanelPlacement, ReportFormat::Csv, None)
                 .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert_eq!(
             csv.lines().next().expect("見出し"),
             crate::panel::PANEL_PLACEMENT_COLUMNS.join(",")
