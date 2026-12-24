@@ -61,6 +61,14 @@ pub(crate) fn csv_row_raw(fields: &[String]) -> String {
         .join(",")
 }
 
+/// CSVの文字列をファイルに書くときのバイト列。先頭にUTF-8のBOMを付ける (日本語版の
+/// Excelは、BOMの無いUTF-8のCSVをShift_JISとして開いて文字化けする)。文字列を返す
+/// `*_csv` の関数はBOMを付けない。
+pub fn csv_file_bytes(csv: &str) -> Vec<u8> {
+    let body = csv.strip_prefix('\u{feff}').unwrap_or(csv);
+    [b"\xEF\xBB\xBF".as_slice(), body.as_bytes()].concat()
+}
+
 /// 数値をCSV向けに整形(整数なら小数点なし)。
 pub(crate) fn fmt_num(v: f64) -> String {
     if v == 0.0 {
@@ -2575,5 +2583,19 @@ mod tests {
     #[test]
     fn the_raw_row_keeps_the_text_as_it_is() {
         assert_eq!(csv_row_raw(&["-K1".to_string(), "=a,b".to_string()]), "-K1,\"=a,b\"");
+    }
+
+    /// A CSV file starts with the UTF-8 byte order mark so that Excel reads Japanese text correctly.
+    /// CSVファイルは先頭にUTF-8のBOMが付くので、Excelで日本語が文字化けしない。
+    #[test]
+    fn a_csv_file_starts_with_a_byte_order_mark() {
+        assert_eq!(csv_file_bytes("a,b\n"), b"\xEF\xBB\xBFa,b\n");
+    }
+
+    /// Text that already starts with the byte order mark does not get a second one.
+    /// すでにBOMがある文字列には、BOMを重ねて付けない。
+    #[test]
+    fn the_byte_order_mark_is_not_doubled() {
+        assert_eq!(csv_file_bytes("\u{feff}a\n"), b"\xEF\xBB\xBFa\n");
     }
 }
