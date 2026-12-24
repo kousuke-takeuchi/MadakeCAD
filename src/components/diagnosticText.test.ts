@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import en from "../locales/en.json";
 import ja from "../locales/ja.json";
-import { DIAGNOSTIC_CODES, diagnosticTitle, severityMark, severityOf } from "./diagnosticText";
+import { DIAGNOSTIC_CODES, diagnosticTitle, severityMark } from "./diagnosticText";
 
 function lookup(dict: unknown): (key: string) => string {
   return (key: string) => {
@@ -37,12 +37,6 @@ describe("diagnostic titles", () => {
   it("never returns the raw code", () => {
     const identity = (key: string) => key;
     expect(diagnosticTitle("sim.brand_new", identity)).not.toContain("brand_new");
-  });
-
-  // ja: 知らない重さは「情報」として扱う。
-  it("treats an unknown severity as info", () => {
-    expect(severityOf("not_evaluated")).toBe("info");
-    expect(severityOf("error")).toBe("error");
   });
 
   // ja: 知らない重さには中立の印を付ける。

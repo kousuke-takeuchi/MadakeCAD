@@ -12,7 +12,9 @@ import { useSimulationStore, type SimConditionChip } from "../stores/simulation"
 import { formatProbe } from "../canvas/simOverlay";
 import { roleAttributes } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
-import { diagnosticTitle, severityMark, severityOf, type Severity } from "./diagnosticText";
+import { useSeverityFilter } from "../composables/severityFilter";
+import { severityOf, type Severity } from "../stores/severity";
+import { diagnosticTitle, severityMark } from "./diagnosticText";
 
 const sim = useSimulationStore();
 const store = useDocumentStore();
@@ -24,15 +26,11 @@ const invalid = ref(false);
 
 const severities: Severity[] = ["error", "warning", "info"];
 
-/** 定格超過の絞り込み (表示する重さ)。 */
-const shown = ref(new Set<Severity>(severities));
-function toggleSeverity(sv: Severity) {
-  const next = new Set(shown.value);
-  if (next.has(sv)) next.delete(sv);
-  else next.add(sv);
-  shown.value = next;
-}
-const visibleFindings = computed(() => sim.findings.filter((f) => shown.value.has(severityOf(f.severity))));
+/** 定格超過の絞り込み。計算し直すと解除する。 */
+const { hidden, toggleSeverity, rows: visibleFindings, hiddenCount } = useSeverityFilter(
+  () => sim.findings,
+  () => sim.result,
+);
 
 /** ケースの名前の変更中の文字 (null = 変更していない) と、断られたときの印。 */
 const renaming = ref<string | null>(null);
@@ -189,7 +187,7 @@ function pick(f: SimFinding) {
             v-for="sv in severities"
             :key="sv"
             class="filter"
-            :class="[sv, { off: !shown.has(sv) }]"
+            :class="[sv, { off: hidden.has(sv) }]"
             @click="toggleSeverity(sv)"
           >{{ severityMark(sv) }} {{ sim.counts[sv] }}</button>
         </div>
@@ -199,6 +197,7 @@ function pick(f: SimFinding) {
           <span class="summary">{{ diagnosticTitle(f.code, t) }}</span>
           <span class="msg">{{ f.message }}</span>
         </button>
+        <div v-if="hiddenCount" class="hint pad">{{ t("verification.filterHidden", { count: hiddenCount }) }}</div>
       </div>
       <div class="col details left-border">
         <div class="col-head">{{ t("simulation.details") }}</div>

@@ -5,10 +5,9 @@
 // 壊さない (デバイスタブは状態を持たないので v-if でよい)。
 //
 // chat.panelOpen="expanded" の意味は「左ドックのエージェントタブ表示」。
-// 浮き入力カード (CanvasView の ChatPanel) の送信/展開もこの状態を立てるので、
-// ここで panelOpen ⇔ leftPanelTab を同期する。
+// leftPanelTab との同期は ui ストアの openAgentTab / closeAgentTab が行う。
 import { ChevronLeft, ChevronRight, History, LoaderCircle, Minus } from "lucide-vue-next";
-import { computed, watch } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePanelWidth } from "../composables/panelWidth";
 import { usePopover } from "../composables/popover";
@@ -29,7 +28,10 @@ const ui = useUiStore();
 const settings = useSettingsStore();
 const store = useDocumentStore();
 
-const { width, collapsed, setCollapsed, startResize } = usePanelWidth("madake.leftPanel");
+const { width, collapsed, setCollapsed, startResize } = usePanelWidth(
+  "madake.leftPanel",
+  () => ui.leftPanelRevealRequest,
+);
 
 const { open: historyOpen, toggle: toggleHistory, close: closeHistory } = usePopover();
 
@@ -63,24 +65,6 @@ function selectTab(tab: LeftPanelTab) {
 function minimize() {
   selectTab("project");
 }
-
-// 外からタブが切り替わったら、折りたたんでいても中身を見せる
-watch(
-  () => ui.leftPanelTab,
-  () => setCollapsed(false),
-);
-
-// 浮きカードからの送信/展開など、外から panelOpen が変わった場合もタブを合わせる。
-watch(
-  () => chat.panelOpen,
-  (state) => {
-    if (state === "expanded") {
-      ui.setLeftPanelTab("chat");
-      setCollapsed(false);
-    }
-    else if (ui.leftPanelTab === "chat") ui.setLeftPanelTab("project");
-  },
-);
 </script>
 
 <template>

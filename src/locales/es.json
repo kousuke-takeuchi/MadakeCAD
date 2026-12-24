@@ -1754,6 +1754,7 @@
     "ok": "No se encontraron problemas",
     "rerun": "Verificar de nuevo",
     "filterHint": "Haga clic para mostrar u ocultar",
+    "filterHidden": "Ocultos por el filtro: {count}",
     "unknownCode": "Hay un elemento que revisar.",
     "codes": {
       "erc": {
@@ -1773,7 +1774,7 @@
         "label_conflict": "Una red tiene etiquetas distintas.",
         "leader_target_missing": "Una nota ha perdido su destino.",
         "mate_one_sided": "Solo un lado indica su conector acoplado.",
-        "mate_pole_mismatch": "Los polos de los conectores no coinciden.",
+        "mate_pole_mismatch": "El número de polos de los conectores no coincide.",
         "mate_unknown": "El conector acoplado está mal indicado.",
         "orphan_contact": "Un contacto no tiene bobina.",
         "outside_paper": "Un elemento está fuera del papel.",
@@ -1801,7 +1802,7 @@
         "off_rail": "Un componente no está montado en carril DIN.",
         "orphan_footprint": "Una pieza del cuadro no está en el esquema.",
         "overlap": "Hay piezas del cuadro superpuestas.",
-        "rail_fill": "Revise la ocupación del carril DIN."
+        "rail_fill": "Esta es la ocupación del carril DIN."
       },
       "terminal": {
         "accessory_invalid": "Un accesorio de bornes está mal indicado.",

@@ -1754,6 +1754,7 @@
     "ok": "問題は見つかりませんでした",
     "rerun": "再検証",
     "filterHint": "クリックすると表示と非表示を切り替えます",
+    "filterHidden": "絞り込みにより {count} 件を表示していません。",
     "unknownCode": "確認が必要な項目があります。",
     "codes": {
       "erc": {
@@ -1773,7 +1774,7 @@
         "label_conflict": "1つのネットに異なるネットラベルがあります。",
         "leader_target_missing": "注記の引き出し先がありません。",
         "mate_one_sided": "嵌合相手の指定が片側だけです。",
-        "mate_pole_mismatch": "嵌合するコネクタの極が一致していません。",
+        "mate_pole_mismatch": "嵌合するコネクタの極数が一致していません。",
         "mate_unknown": "嵌合相手の指定に誤りがあります。",
         "orphan_contact": "対応するコイルがない接点があります。",
         "outside_paper": "用紙の外に配置された要素があります。",
@@ -1801,7 +1802,7 @@
         "off_rail": "DINレールに取り付けていない部品があります。",
         "orphan_footprint": "回路図にない部品が盤に配置されています。",
         "overlap": "盤の部品が重なっています。",
-        "rail_fill": "DINレールの充填率を確認してください。"
+        "rail_fill": "DINレールの充填率です。"
       },
       "terminal": {
         "accessory_invalid": "端子台の付属品の指定に誤りがあります。",

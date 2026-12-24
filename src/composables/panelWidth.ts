@@ -1,5 +1,5 @@
 // 左ドックの幅と折りたたみ。右端のドラッグで幅を変え、状態はlocalStorageに残す。
-import { onBeforeUnmount, ref } from "vue";
+import { onScopeDispose, ref, watch } from "vue";
 
 export const PANEL_DEFAULT_WIDTH = 260;
 export const PANEL_MIN_WIDTH = 200;
@@ -41,7 +41,8 @@ export function savePanelState(key: string, state: PanelState, storage: PanelSto
   }
 }
 
-export function usePanelWidth(key: string) {
+/** `revealRequest` の値が変わるたびに、折りたたんだパネルを開く。 */
+export function usePanelWidth(key: string, revealRequest: () => number) {
   const initial = loadPanelState(key);
   const width = ref(initial.width);
   const collapsed = ref(initial.collapsed);
@@ -52,6 +53,7 @@ export function usePanelWidth(key: string) {
     collapsed.value = value;
     save();
   }
+  watch(revealRequest, () => setCollapsed(false));
 
   let stop: (() => void) | null = null;
   /** 右端のつまみを押したところから、ドラッグで幅を変える。 */
@@ -78,7 +80,7 @@ export function usePanelWidth(key: string) {
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
   }
-  onBeforeUnmount(() => stop?.());
+  onScopeDispose(() => stop?.());
 
   return { width, collapsed, setCollapsed, startResize };
 }

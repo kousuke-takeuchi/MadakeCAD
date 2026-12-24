@@ -1754,6 +1754,7 @@
     "ok": "未发现问题",
     "rerun": "重新校验",
     "filterHint": "点击可显示或隐藏",
+    "filterHidden": "因筛选未显示 {count} 项。",
     "unknownCode": "有需要确认的项目。",
     "codes": {
       "erc": {
@@ -1773,7 +1774,7 @@
         "label_conflict": "同一网络上有不同的网络标签。",
         "leader_target_missing": "注释引线的目标不存在。",
         "mate_one_sided": "只有一侧指定了配对连接器。",
-        "mate_pole_mismatch": "配对连接器的极不一致。",
+        "mate_pole_mismatch": "配对连接器的极数不一致。",
         "mate_unknown": "配对连接器指定有误。",
         "orphan_contact": "有触点没有对应的线圈。",
         "outside_paper": "有对象位于图纸之外。",
@@ -1801,7 +1802,7 @@
         "off_rail": "有元件未安装在DIN导轨上。",
         "orphan_footprint": "盘面上有原理图中不存在的元件。",
         "overlap": "盘面元件重叠。",
-        "rail_fill": "请确认DIN导轨的占用率。"
+        "rail_fill": "此为DIN导轨的占用率。"
       },
       "terminal": {
         "accessory_invalid": "端子排附件指定有误。",

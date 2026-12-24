@@ -97,6 +97,14 @@ describe("controls without a function", () => {
     expect(html).not.toContain("ゾーン基準");
   });
 
+  // ja: 採番方式は「連番」だけなので、選択ボタンを付けずに値として表示する
+  it("shows the numbering method as plain text instead of a single radio button", async () => {
+    useWireNumbersStore().$patch({ open: true });
+    const html = await render(WireNumberDialog);
+    expect(html).toContain("採番方式");
+    expect(html).not.toContain('value="sequential"');
+  });
+
   // ja: 端子番号の振り直しに、選べない「選択行」の指定は表示しない
   it("has no selected-rows choice when renumbering terminals", () => {
     expect(terminalEditorSource).not.toContain("targetSelected");
