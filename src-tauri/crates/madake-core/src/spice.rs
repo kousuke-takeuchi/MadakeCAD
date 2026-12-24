@@ -123,17 +123,17 @@ fn point_key(p: Point) -> (i64, i64) {
 }
 
 /// つながったキーのまとまり。
-struct Groups<K> {
+pub(crate) struct Groups<K> {
     parent: BTreeMap<K, K>,
 }
 
 impl<K: Ord + Clone> Groups<K> {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { parent: BTreeMap::new() }
     }
 
     /// まとまりの代表。
-    fn find(&mut self, key: &K) -> K {
+    pub(crate) fn find(&mut self, key: &K) -> K {
         let mut root = key.clone();
         while let Some(next) = self.parent.get(&root) {
             root = next.clone();
@@ -147,7 +147,7 @@ impl<K: Ord + Clone> Groups<K> {
     }
 
     /// 2つをつなぐ。代表は小さいほうのキー。すでに同じまとまりなら false。
-    fn union(&mut self, a: &K, b: &K) -> bool {
+    pub(crate) fn union(&mut self, a: &K, b: &K) -> bool {
         let (a, b) = (self.find(a), self.find(b));
         if a == b {
             return false;

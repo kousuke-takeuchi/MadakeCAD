@@ -67,7 +67,7 @@ fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Pat
             assumptions: Vec::new(),
         };
     }
-    report_scoped(sheet, symbols, exe, Scope::Sheet)
+    report_scoped(sheet, symbols, &extract_netlist(sheet, symbols), exe, Scope::Sheet)
 }
 
 /// 検証する範囲。
@@ -79,17 +79,22 @@ enum Scope {
     Project,
 }
 
-fn report_scoped(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>, scope: Scope) -> VerifyReport {
-    // ネットリストは接点の状態によらないので、1回だけ作って使い回す
-    let nets = extract_netlist(sheet, symbols);
+/// `nets` は `sheet` のネットリスト (接点の状態によらないので、c接点の両側の計算で使い回す)。
+fn report_scoped(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    nets: &[Net],
+    exe: Option<&std::path::Path>,
+    scope: Scope,
+) -> VerifyReport {
     let mut solved = simulate(sheet, symbols, exe, ContactPosition::Rest);
-    let mut found = electrical(sheet, symbols, &nets, solved.result.as_ref(), scope);
+    let mut found = electrical(sheet, symbols, nets, solved.result.as_ref(), scope);
 
     // c接点があるシートは切り替えた側も計算し、初めて出た指摘を足す (近似計算は接点の側を区別しないので1回でよい)
     if exe.is_some() && solved.has_source && has_switching_contact(sheet, symbols) {
         let other = simulate(sheet, symbols, exe, ContactPosition::Operated);
         let both_solved = solved.result.is_some() && other.result.is_some();
-        merge_findings(&mut found, electrical(sheet, symbols, &nets, other.result.as_ref(), scope), both_solved);
+        merge_findings(&mut found, electrical(sheet, symbols, nets, other.result.as_ref(), scope), both_solved);
         for warning in other.device_warnings {
             if !solved.device_warnings.contains(&warning) {
                 solved.device_warnings.push(warning);
@@ -102,7 +107,7 @@ fn report_scoped(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::P
     let electrical = found.into_iter().map(|f| f.diagnostic);
     let mut diagnostics = match scope {
         Scope::Sheet => {
-            let mut all = erc(sheet, symbols, &nets);
+            let mut all = erc(sheet, symbols, nets);
             all.extend(electrical);
             // 多芯ケーブルの芯数超過 (M4 §5)
             all.extend(crate::cable::check_cables(sheet));
@@ -258,17 +263,20 @@ pub fn verify_project_report(project: &crate::model::Project) -> VerifyReport {
 
 fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::Path>) -> VerifyReport {
     let mut diags = Vec::new();
+    // 盤レイアウトと整えバリアントを除く、回路図シートのネットリスト (電気検証でも使う)
+    let mut schematic: Vec<SheetNets> = Vec::new();
     for sheet in project.sheets.iter().filter(|s| !s.is_panel()) {
-        let defs = crate::symbol::sheet_symbol_defs(sheet);
         let found = if sheet.is_variant() {
             // 計算についての通知は、プロジェクト全体の分だけを出す
-            let mut found = report_with(sheet, &defs, exe).diagnostics;
+            let mut found = report_with(sheet, &crate::symbol::sheet_symbol_defs(sheet), exe).diagnostics;
             found.retain(|d| !["elec.assumptions", "elec.not_evaluated", "elec.approximate_mode"].contains(&d.code.as_str()));
             found
         } else {
-            let mut found = erc(sheet, &defs, &extract_netlist(sheet, &defs));
+            let own = SheetNets::new(sheet);
+            let mut found = erc(sheet, &own.defs, &own.nets);
             found.extend(crate::cable::check_cables(sheet));
             found.extend(crate::port::check_ports(sheet));
+            schematic.push(own);
             found
         };
         // ラベル競合・接点の極の重なりは、シート単位ではなくプロジェクト全体で評価し直す
@@ -281,7 +289,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
                 && (variant || ![DUPLICATE_REFERENCE, WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()))
         }));
     }
-    let electrical = project_electrical(project, exe);
+    let electrical = project_electrical(&schematic, exe);
     diags.extend(electrical.diagnostics);
     let netlist = crate::xref::extract_netlist_project(project);
     diags.extend(project_label_conflicts(&netlist));
@@ -306,8 +314,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
 const SHEET_SPACING_MM: f64 = 100_000.0;
 
 /// 回路図シートを1枚にまとめて電気検証し、指摘を元のシートに割り当てる。
-fn project_electrical(project: &crate::model::Project, exe: Option<&std::path::Path>) -> VerifyReport {
-    let sheets: Vec<&Sheet> = project.sheets.iter().filter(|s| !s.is_panel() && !s.is_variant()).collect();
+fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> VerifyReport {
     let Some(first) = sheets.first() else {
         return VerifyReport {
             diagnostics: Vec::new(),
@@ -315,24 +322,168 @@ fn project_electrical(project: &crate::model::Project, exe: Option<&std::path::P
             assumptions: Vec::new(),
         };
     };
-    let (merged, defs, owner) = merged_sheet(&sheets);
-    let mut report = report_scoped(&merged, &defs, exe, Scope::Project);
+    let (merged, defs, owner) = merged_sheet(sheets);
+    let nets = joined_nets(sheets);
+    let mut report = report_scoped(&merged, &defs, &nets, exe, Scope::Project);
     for d in &mut report.diagnostics {
-        d.sheet_id = d.entity_ids.first().and_then(|id| owner.get(id)).copied().unwrap_or(first.id);
+        d.sheet_id = d.entity_ids.first().and_then(|id| owner.get(id)).copied().unwrap_or(first.sheet.id);
     }
     report
 }
 
+/// シート1枚と、そのシンボル定義・ネットリスト。
+struct SheetNets<'a> {
+    sheet: &'a Sheet,
+    defs: Vec<SymbolDef>,
+    nets: Vec<Net>,
+}
+
+impl<'a> SheetNets<'a> {
+    fn new(sheet: &'a Sheet) -> Self {
+        let defs = crate::symbol::sheet_symbol_defs(sheet);
+        let nets = extract_netlist(sheet, &defs);
+        Self { sheet, defs, nets }
+    }
+}
+
+/// シートごとのネットを、同じ名前のネットラベル (と電源の印) でつないだネットリスト。
+///
+/// 全シートを1枚に描いた図面の [`extract_netlist`] と同じまとまりになる。[`crate::xref::extract_netlist_project`] は
+/// 配線のない端子に直接置いたラベルを数えないので使わない (電源の端子にラベルだけを置いた図面で、電源が落ちてしまう)。
+fn joined_nets(sheets: &[SheetNets]) -> Vec<Net> {
+    /// つなぐ対象。端子は、シートのどのネットにも入っていない (配線のない) ものだけを使う。
+    #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+    enum Part {
+        Net(usize),
+        Name(String),
+        Pin { id: EntityId, reference: String, pin: String, contact: Option<String> },
+    }
+    let mut groups = crate::spice::Groups::new();
+    let mut parts: BTreeSet<Part> = BTreeSet::new();
+    let mut join = |name: String, other: Part| {
+        let name = Part::Name(name);
+        groups.union(&name, &other);
+        parts.extend([name, other]);
+    };
+    let mut nets: Vec<&Net> = Vec::new();
+    for SheetNets { sheet, defs, nets: own } in sheets {
+        let first = nets.len();
+        nets.extend(own);
+        let mut by_wire: BTreeMap<EntityId, Vec<usize>> = BTreeMap::new();
+        let mut by_pin: BTreeMap<(EntityId, &str), Vec<usize>> = BTreeMap::new();
+        for (ni, net) in own.iter().enumerate().map(|(i, net)| (first + i, net)) {
+            for id in &net.wire_ids {
+                by_wire.entry(*id).or_default().push(ni);
+            }
+            for p in &net.pins {
+                by_pin.entry((p.entity_id, p.pin.as_str())).or_default().push(ni);
+            }
+            // ポートから分けたネットは「ラベル.接点」の名前でつながる
+            for name in &net.contact_labels {
+                join(name.clone(), Part::Net(ni));
+            }
+        }
+
+        let index = crate::symbol::DefIndex::new(defs);
+        let mut wires = Vec::new();
+        let mut pins = Vec::new();
+        let mut labels: Vec<(String, Point)> = Vec::new();
+        for e in sheet.entities.values() {
+            match e {
+                Entity::Wire(w) => wires.push(w),
+                Entity::NetLabel(l) => labels.push((l.name.clone(), l.at)),
+                Entity::Symbol(s) => {
+                    let Some(def) = index.get(s) else { continue };
+                    for ((no, at), pin) in pin_positions(s, &def).into_iter().zip(&def.pins) {
+                        if let Some(name) = def.net_name() {
+                            labels.push((name.to_string(), at));
+                        }
+                        pins.push((s, no, at, pin.contacts.clone()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (name, at) in &labels {
+            let on_wires = wires.iter().filter(|w| on_wire(w, at)).filter_map(|w| by_wire.get(&w.id));
+            let mut touched: Vec<usize> = on_wires.flatten().copied().collect();
+            for (s, no, _, contacts) in pins.iter().filter(|p| near(&p.2, at)) {
+                if let Some(own) = by_pin.get(&(s.id, no.as_str())) {
+                    touched.extend(own);
+                    continue;
+                }
+                let pin = |contact: Option<String>| Part::Pin {
+                    id: s.id,
+                    reference: s.reference.clone(),
+                    pin: no.clone(),
+                    contact,
+                };
+                if contacts.is_empty() {
+                    join(name.clone(), pin(None));
+                }
+                for c in contacts {
+                    join(format!("{name}.{c}"), pin(Some(c.clone())));
+                }
+            }
+            for ni in touched {
+                if nets[ni].contact_labels.is_empty() {
+                    join(name.clone(), Part::Net(ni));
+                }
+            }
+        }
+    }
+
+    // まとまりごとに1つのネットにする。配線も芯もないまとまりはネットにしない
+    parts.extend((0..nets.len()).map(Part::Net));
+    let mut members: BTreeMap<Part, Vec<Part>> = BTreeMap::new();
+    for part in parts {
+        members.entry(groups.find(&part)).or_default().push(part);
+    }
+    let mut joined: Vec<Net> = Vec::new();
+    for group in members.into_values() {
+        // 並びは Part の順なので、ネットが先に来る
+        let Some(Part::Net(first)) = group.first() else { continue };
+        let mut net = nets[*first].clone();
+        let mut names: Vec<String> = Vec::new();
+        for part in group.into_iter().skip(1) {
+            match part {
+                Part::Net(ni) => {
+                    let other = nets[ni];
+                    net.wire_ids.extend(&other.wire_ids);
+                    net.pins.extend(other.pins.iter().cloned());
+                    net.cable_cores.extend(other.cable_cores.iter().cloned());
+                    net.contact = net.contact.or_else(|| other.contact.clone());
+                }
+                Part::Name(name) => names.push(name),
+                Part::Pin { id, reference, pin, contact } => {
+                    net.pins.push(crate::netlist::NetPin { reference, entity_id: id, pin, contact });
+                }
+            }
+        }
+        net.wire_ids.sort();
+        net.wire_ids.dedup();
+        // 名前は昇順に並んでいる
+        if let Some(name) = names.into_iter().next() {
+            net.name = name.clone();
+            net.label = Some(name);
+        }
+        joined.push(net);
+    }
+    // 1枚の図面のネットリストと同じ並び (配線の id の順、配線のないネットは後ろ)。同じ配線を持つポートのネットは元の順のまま
+    joined.sort_by_key(|n| (n.wire_ids.is_empty(), n.wire_ids.first().copied()));
+    joined
+}
+
 /// 回路図シートを、互いに離して1枚に並べたシート。シンボル定義と、エンティティの元のシートも返す。
-fn merged_sheet(sheets: &[&Sheet]) -> (Sheet, Vec<SymbolDef>, BTreeMap<EntityId, SheetId>) {
+fn merged_sheet(sheets: &[SheetNets]) -> (Sheet, Vec<SymbolDef>, BTreeMap<EntityId, SheetId>) {
     let mut merged = Sheet::new("project", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
     let mut owner: BTreeMap<EntityId, SheetId> = BTreeMap::new();
     let mut defs: Vec<SymbolDef> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    for (index, sheet) in sheets.iter().enumerate() {
-        for def in crate::symbol::sheet_symbol_defs(sheet) {
+    for (index, SheetNets { sheet, defs: own, .. }) in sheets.iter().enumerate() {
+        for def in own {
             if seen.insert(def.id.clone()) {
-                defs.push(def);
+                defs.push(def.clone());
             }
         }
         for (id, entity) in &sheet.entities {
@@ -4510,6 +4661,144 @@ mod tests {
         }
     }
 
+    // ---- シートごとのネットの結合 ----
+
+    /// プロジェクトのシートを、2枚目から下へずらして1枚に描いた図面。
+    fn on_one_sheet(project: &Project) -> Sheet {
+        let mut one = sheet_with(Vec::new());
+        for (index, sheet) in project.sheets.iter().enumerate() {
+            for (id, entity) in &sheet.entities {
+                let mut entity = entity.clone();
+                entity.translate(0.0, 500.0 * index as f64);
+                one.entities.insert(*id, entity);
+            }
+        }
+        one
+    }
+
+    fn electrical_findings(project: &Project, exe: Option<&std::path::Path>) -> Vec<(String, Vec<EntityId>)> {
+        let mut found: Vec<_> = project_report_with(project, exe)
+            .diagnostics
+            .into_iter()
+            .filter(|d| d.code.starts_with("elec."))
+            .map(|d| (d.code, d.entity_ids))
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// A circuit drawn on two sheets that are joined by net labels gets the same electrical findings as the circuit drawn on one sheet.
+    /// ネットラベルでつないで2枚のシートに分けた回路の電気検証は、1枚に描いた回路と同じ結果になります。
+    #[test]
+    fn two_joined_sheets_give_the_findings_of_one_sheet() {
+        let mut project = labelled_project("8");
+        set_symbol(&mut project.sheets[0], "F1", |s| s.value = "5A".into());
+        let one = project_of(vec![on_one_sheet(&project)]);
+        for exe in [None, crate::ngspice::find_ngspice()] {
+            let found = electrical_findings(&project, exe.as_deref());
+            for code in ["elec.wire_ampacity", "elec.fuse_rating"] {
+                assert!(found.iter().any(|f| f.0 == code), "{found:?}");
+            }
+            assert_eq!(found, electrical_findings(&one, exe.as_deref()));
+        }
+    }
+
+    /// 値がネット名になる電源の印。
+    fn rail(name: &str, x: f64, y: f64) -> Entity {
+        let mut e = symbol("power_rail", "", x, y);
+        if let Entity::Symbol(s) = &mut e {
+            s.value = name.into();
+        }
+        e
+    }
+
+    /// 端子に直接置いたネットラベルと電源の印だけで、別のシートへ給電する電源のシート。
+    fn supply_without_wires() -> Sheet {
+        sheet_with(vec![
+            symbol("battery", "BT1", 20.0, 40.0),
+            label_at("P24", 12.5, 40.0),
+            rail("N24", 27.5, 40.0),
+        ])
+    }
+
+    fn load_on_marks() -> Sheet {
+        sheet_with(vec![
+            part("lamp", "L1", 100.0, 40.0, &[("current_a", "1")]),
+            sized(&[(60.0, 40.0), (92.5, 40.0)], 0.75, None),
+            label_at("P24", 60.0, 40.0),
+            sized(&[(107.5, 40.0), (140.0, 40.0)], 0.75, None),
+            rail("N24", 140.0, 40.0),
+        ])
+    }
+
+    /// A supply with net labels and power marks placed directly on its terminals feeds a load on another sheet.
+    /// 端子に直接ネットラベルや電源の印を置いた電源からも、別のシートの負荷へ給電できます。
+    #[test]
+    fn a_supply_labelled_on_its_terminals_feeds_another_sheet() {
+        let project = project_of(vec![supply_without_wires(), load_on_marks()]);
+        for exe in [None, crate::ngspice::find_ngspice()] {
+            let diags = project_report_with(&project, exe.as_deref()).diagnostics;
+            assert!(of_code(&diags, "elec.unreachable_load").is_empty(), "{diags:?}");
+            assert!(of_code(&diags, "elec.load_not_energized").is_empty(), "{diags:?}");
+        }
+    }
+
+    /// Joining the nets of each sheet by name gives the same nets as one drawing that holds all sheets, also for ports and for terminals without wires.
+    /// シートごとのネットを名前でつないだ結果は、全シートを1枚に描いた図面のネットと同じです。ポートや、配線のない端子も同じです。
+    #[test]
+    fn joined_nets_match_the_nets_of_one_drawing() {
+        use crate::block::port_fixtures::{port_block, USB};
+        let port_sheet = |reference: &str, wired: bool| {
+            let port = port_block(reference, 100.0, 100.0, "right", "U3", &USB);
+            let id = port.id;
+            let mut sheet = sheet_with(vec![Entity::Symbol(port)]);
+            let at = crate::block::port_fixtures::pin_at(&sheet, id, "U3");
+            let mut add = |e: Entity| sheet.entities.insert(e.id(), e);
+            add(label_at("USB", at.x, at.y));
+            if wired {
+                add(wire(&[(at.x, at.y), (at.x + 40.0, at.y)]));
+            }
+            sheet
+        };
+        // 1つの接点だけを取り出すシート
+        let contact = sheet_with(vec![
+            symbol("lamp", "L9", 100.0, 40.0),
+            sized(&[(60.0, 40.0), (92.5, 40.0)], 0.75, None),
+            label_at("USB.VBUS", 60.0, 40.0),
+        ]);
+        // 2つの名前を1本の電線でつなぐシートと、配線のない端子どうしをつなぐシート
+        let bridge = sheet_with(vec![
+            wire(&[(0.0, 0.0), (50.0, 0.0)]),
+            label_at("A", 0.0, 0.0),
+            label_at("B", 50.0, 0.0),
+            symbol("lamp", "L8", 20.0, 40.0),
+            label_at("B", 12.5, 40.0),
+            label_at("ALONE", 27.5, 40.0),
+        ]);
+        let project = project_of(vec![
+            supply_without_wires(),
+            load_on_marks(),
+            labelled_project("1").sheets.remove(1),
+            port_sheet("U1", true),
+            port_sheet("U2", true),
+            port_sheet("U3", false),
+            contact,
+            bridge,
+            series_circuit(Some("1"), "5A", 0.75, None, false),
+        ]);
+        let one = on_one_sheet(&project);
+        let shape = |nets: Vec<Net>| {
+            nets.into_iter()
+                .map(|n| {
+                    let pins: BTreeSet<_> = n.pins.into_iter().map(|p| (p.entity_id, p.pin, p.contact)).collect();
+                    (n.wire_ids, pins, n.label, n.contact)
+                })
+                .collect::<Vec<_>>()
+        };
+        let per_sheet: Vec<SheetNets> = project.sheets.iter().map(SheetNets::new).collect();
+        assert_eq!(shape(joined_nets(&per_sheet)), shape(extract_netlist(&one, &sheet_symbol_defs(&one))));
+    }
+
     /// 30シート × (配線300本・2端子シンボル150個) のプロジェクト。電源は1枚目だけで、ほかはネットラベルで給電する。
     /// 1枚目にc接点を1個置き、電気検証が両側の2回になるようにする。
     fn large_project() -> Project {
@@ -4570,26 +4859,29 @@ mod tests {
     #[ignore = "計測用"]
     fn the_time_to_check_a_large_project_is_printed() {
         let project = large_project();
-        let sheets: Vec<&Sheet> = project.sheets.iter().collect();
-        assert!(sheets.iter().all(|s| s.entities.values().filter(|e| matches!(e, Entity::Wire(_))).count() == 300));
+        assert!(project.sheets.iter().all(|s| s.entities.values().filter(|e| matches!(e, Entity::Wire(_))).count() == 300));
         let exes = if std::env::var_os("MADAKE_PERF_SOLVE").is_some() { vec![None, crate::ngspice::find_ngspice()] } else { vec![None] };
         for exe in exes {
             let start = std::time::Instant::now();
-            let electrical = project_electrical(&project, exe.as_deref());
+            let sheets: Vec<SheetNets> = project.sheets.iter().map(SheetNets::new).collect();
+            let electrical = project_electrical(&sheets, exe.as_deref());
             let part = start.elapsed();
             let r = project_report_with(&project, exe.as_deref());
             println!("回路計算 {:?}: 電気検証 {part:?}、検証全体 {:?}", electrical.solve, start.elapsed() - part);
             assert!(!r.diagnostics.is_empty());
         }
+        let start = std::time::Instant::now();
+        let sheets: Vec<SheetNets> = project.sheets.iter().map(SheetNets::new).collect();
+        println!("シートごとのネットリスト: {:?}", start.elapsed());
+        let start = std::time::Instant::now();
+        let nets = joined_nets(&sheets);
+        println!("ネットの結合 ({} ネット): {:?}", nets.len(), start.elapsed());
         let (sheet, defs, _) = merged_sheet(&sheets);
         let start = std::time::Instant::now();
-        let nets = extract_netlist(&sheet, &defs);
-        println!("1枚にまとめたシートのネットリスト ({} ネット): {:?}", nets.len(), start.elapsed());
-        let start = std::time::Instant::now();
         electrical(&sheet, &defs, &nets, None, Scope::Project);
-        println!("ネットリストを除いた電気検証: {:?}", start.elapsed());
+        println!("近似計算の判定: {:?}", start.elapsed());
         let start = std::time::Instant::now();
-        crate::xref::extract_netlist_project(&project);
-        println!("シートごとのネットリスト: {:?}", start.elapsed());
+        crate::spice::build_deck_with(&sheet, &defs, &DeckOptions::default()).unwrap();
+        println!("デッキの作成: {:?}", start.elapsed());
     }
 }
