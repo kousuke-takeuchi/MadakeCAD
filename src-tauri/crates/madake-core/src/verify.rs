@@ -683,7 +683,7 @@ struct Solve {
 }
 
 /// 導通部品として橋を張るシンボルか (役割があれば役割、無ければカテゴリ)。
-fn is_bridging(def: &SymbolDef) -> bool {
+pub(crate) fn is_bridging(def: &SymbolDef) -> bool {
     match &def.sim {
         Some(sim) => matches!(sim.role, SimRole::Fuse | SimRole::Conductor),
         None => is_conductor(def),
@@ -711,7 +711,7 @@ fn simulate(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>,
     let opts = DeckOptions { contacts: ContactMode::AllClosed { changeover }, ..Default::default() };
     let deck = match crate::spice::build_deck_with(sheet, symbols, &opts) {
         Ok(deck) => deck,
-        Err(crate::spice::SpiceError::NoSource) => return not_run("このシートに電源がありません".into(), false),
+        Err(crate::spice::SpiceError::NoSource | crate::spice::SpiceError::SourceExcluded { .. }) => return not_run("このシートに電源がありません".into(), false),
     };
     let device_warnings = deck.device_warnings.clone();
     let Some(exe) = exe else {
@@ -826,13 +826,13 @@ fn solved_voltage_drops(sheet: &Sheet, symbols: &[SymbolDef], sim: &SimResult) -
         if el.ohms > 0.0 { (sim.volt(&el.node_a) - sim.volt(&el.node_b)).abs() / el.ohms } else { 0.0 }
     };
 
-    // 電線・ピン・導通・ラベルでつながる節点のまとまり (負荷と電源はまたがない)
+    // 電線・ピン・導通でつながる節点のまとまり (負荷と電源はまたがない)
     let conducting: Vec<&crate::spice::SpiceElement> = sim
         .deck
         .wire_elements
         .iter()
         .chain(&sim.deck.component_elements)
-        .filter(|e| matches!(e.kind, ElementKind::Wire | ElementKind::Pin(_) | ElementKind::Bridge | ElementKind::Label))
+        .filter(|e| matches!(e.kind, ElementKind::Wire | ElementKind::Pin(_) | ElementKind::Bridge))
         .collect();
     let mut neighbours: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for el in &conducting {
@@ -1261,11 +1261,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
                 }
             }
         }
-        let mut drop: f64 = wires.iter().map(|w| w.1).sum();
-        // 抵抗として扱う負荷は、電線で下がった分だけ電流も減る (回路計算と同じ値にする)
-        if def.sim.is_none() && supply.volts > 0.0 {
-            drop = supply.volts * drop / (supply.volts + drop);
-        }
+        let drop: f64 = wires.iter().map(|w| w.1).sum();
         let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
         if let Some(mut found) = voltage_drop_finding(sheet.id, label, s.id, drop, supply.volts, wires) {
             found.message.push_str(" (近似計算)");
@@ -2102,7 +2098,7 @@ mod tests {
     /// 負荷電流がワイヤの許容電流を超えるとエラー、ヒューズ定格を超えると警告になる。
     #[test]
     fn overloaded_wire_and_fuse_are_flagged() {
-        // 10A負荷: 等価抵抗モデルの実電流(約8.4A)でも0.3sq(許容3A)超過 + ヒューズ5A定格超過
+        // 10A負荷: 0.3sq(許容3A)超過 + ヒューズ5A定格超過
         let diags = run(&series_circuit(Some("10"), "5A", 0.3, None, false));
         assert!(
             diags.iter().filter(|d| d.code == "elec.wire_ampacity").count() >= 1,
@@ -3608,8 +3604,8 @@ mod tests {
         (sheet_with(entities), lamp_id, ids)
     }
 
-    /// 点灯時の電流 1.75A で、1本あたり 0.6V (2.5%) 下がる長さ。
-    const QUARTER_DROP_M: f64 = 14.6939;
+    /// ランプの電流 2A で、1本あたり 0.6V (2.5%) 下がる長さ。
+    const QUARTER_DROP_M: f64 = 12.857;
 
     fn drop_volts(message: &str) -> f64 {
         let rest = message.split("電圧降下 ").nth(1).expect(message);
@@ -3657,12 +3653,12 @@ mod tests {
     /// 電圧降下は、行きの電線と帰りの電線の両方を足して判定します。
     #[test]
     fn the_return_wire_counts_in_the_voltage_drop() {
-        // 行き 1% (0.24V) と帰り 2.5% (0.6V)。電流 1.93A
+        // 行き 1% (0.24V) と帰り 2.5% (0.6V)。電流 2A
         let sheet = sheet_with(vec![
             symbol("battery", "BT1", 20.0, 100.0),
             part("lamp", "L1", 200.0, 100.0, &[("current_a", "2")]),
-            sized(&[(27.5, 100.0), (192.5, 100.0)], 0.75, Some(5.329)),
-            sized(&[(207.5, 100.0), (207.5, 140.0), (12.5, 140.0), (12.5, 100.0)], 0.75, Some(13.323)),
+            sized(&[(27.5, 100.0), (192.5, 100.0)], 0.75, Some(5.143)),
+            sized(&[(207.5, 100.0), (207.5, 140.0), (12.5, 140.0), (12.5, 100.0)], 0.75, Some(12.857)),
         ]);
         for r in both_paths(&sheet) {
             let found = with_code(&r, "elec.voltage_drop");
@@ -4062,5 +4058,78 @@ mod tests {
             wire(&[(0.0, 10.0), (40.0, 10.0)]),
         ]);
         assert!(of_code(&run(&sheet), PIN_ON_WIRE).is_empty());
+    }
+
+    /// 30シート × (配線300本・2端子シンボル150個) のプロジェクト。電源は1枚目だけで、ほかはネットラベルで給電する。
+    /// 1枚目にc接点を1個置き、電気検証が両側の2回になるようにする。
+    fn large_project() -> Project {
+        let mut next = 0u128;
+        let mut id = move || {
+            next += 1;
+            Uuid::from_u128(next)
+        };
+        let sheets = (0..30)
+            .map(|index| {
+                let mut entities = Vec::new();
+                for (row, col) in (0..10).flat_map(|r| (0..15).map(move |c| (r, c))) {
+                    let (x, y) = (20.0 + 25.0 * col as f64, 20.0 + 25.0 * row as f64);
+                    let mut device = if (index, row, col) == (0, 0, 0) {
+                        symbol("battery", "BT1", x, y)
+                    } else {
+                        part("lamp", &format!("L{index}-{row}-{col}"), x, y, &[("current_a", "0.01")])
+                    };
+                    if let Entity::Symbol(s) = &mut device {
+                        s.id = id();
+                    }
+                    entities.push(device);
+                    // 上側 (左の端子) と下側 (右の端子) の渡り配線
+                    for (px, dy, name) in [(x - 7.5, -5.0, "P24"), (x + 7.5, 5.0, "N24")] {
+                        let mut points = vec![(px, y), (px, y + dy), (px + 25.0, y + dy)];
+                        if col < 14 {
+                            points.push((px + 25.0, y));
+                        } else {
+                            let mut label = label_at(name, px + 25.0, y + dy);
+                            if let Entity::NetLabel(l) = &mut label {
+                                l.id = id();
+                            }
+                            entities.push(label);
+                        }
+                        let mut w = sized(&points, 2.0, Some(0.1));
+                        if let Entity::Wire(w) = &mut w {
+                            w.id = id();
+                        }
+                        entities.push(w);
+                    }
+                }
+                if index == 0 {
+                    let mut contact = symbol("relay_contact_co", "K1", 390.0, 285.0);
+                    if let Entity::Symbol(s) = &mut contact {
+                        s.id = id();
+                    }
+                    entities.push(contact);
+                }
+                sheet_with(entities)
+            })
+            .collect();
+        project_of(sheets)
+    }
+
+    /// The time to check a project of 30 sheets with 300 wires each is printed (run by hand, not part of the normal tests).
+    /// 配線300本のシートが30枚あるプロジェクトの検証にかかる時間を表示します (手動で実行する計測用です)。
+    #[test]
+    #[ignore = "計測用"]
+    fn the_time_to_check_a_large_project_is_printed() {
+        let project = large_project();
+        let sheets: Vec<&Sheet> = project.sheets.iter().collect();
+        assert!(sheets.iter().all(|s| s.entities.values().filter(|e| matches!(e, Entity::Wire(_))).count() == 300));
+        let exes = if std::env::var_os("MADAKE_PERF_SOLVE").is_some() { vec![None, crate::ngspice::find_ngspice()] } else { vec![None] };
+        for exe in exes {
+            let start = std::time::Instant::now();
+            let electrical = project_electrical(&project, exe.as_deref());
+            let part = start.elapsed();
+            let r = project_report_with(&project, exe.as_deref());
+            println!("回路計算 {:?}: 電気検証 {part:?}、検証全体 {:?}", electrical.solve, start.elapsed() - part);
+            assert!(!r.diagnostics.is_empty());
+        }
     }
 }
