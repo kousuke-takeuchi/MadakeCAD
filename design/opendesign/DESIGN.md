@@ -47,8 +47,8 @@ MadakeCAD の画面デザインの正です。2026-12-25 に Pencil (`MadakeCAD.
 | 保存状態 (新規) | `.save-state` | 文書名の右。点 6px と文。保存済み (緑)、未保存 (橙)、自動保存済み (緑、時刻つき)、失敗 (赤)。 |
 | リボン | `.ribbon` `.rgroup` `.rbig` `.rsmall` | 本体の高さ 96。大ボタンはアイコン 26、小ボタンはアイコン 13 と文字 10。選択は `--sel-blue`。 |
 | 現在の電線種別 (新規) | `.rcombo` `.swatch` | 配線グループの 1 行目。線色のスウォッチ、線色名、線径。開くと最近使った電線、線色、線径のメニュー。 |
-| 左パネル | `.left` `.ltab` `.tree-row` | 既定の幅 260 (200 から 480)。右の境界をドラッグして変更、ボタンで折りたたみ。 |
-| プロパティ行 | `.prow` `.mini` `.psection` | ラベル幅 88。複数選択で値が異なる項目は「*各種*」。 |
+| 左パネル | `.left` `.ltabs` `.ltab` `.tree-row` | 既定の幅 260 (200 から 480)。右の境界をドラッグして変更、ボタンで折りたたみ。 |
+| プロパティ行 | `.props` `.phead` `.ptype` `.psection` `.prow` `.plabel` `.pvalue` | ラベル幅 88、文字 10、値の欄は白です。複数選択で値が異なる項目は「*各種*」。 |
 | ステータスバー | `.status` `.stoggle` | 高さ 26。座標、グリッド、スナップ、直交、案内文、尺度、シート名、ズーム。 |
 | ズーム (新規) | `.zoomctl` | ステータスバーの右端。全体表示、選択範囲を表示、縮小、倍率 (メニュー)、拡大。 |
 | ボタン | `.btn` `.primary` `.disabled` `.small` `.link` | 高さ 26、角丸 4。ダイアログのフッタは「OK / キャンセル / 適用」の順で、主ボタンは 1 つです。 |
@@ -62,6 +62,30 @@ MadakeCAD の画面デザインの正です。2026-12-25 に Pencil (`MadakeCAD.
 | 下部ドックパネル | `.dock` `.dkhead` `.dkrow` `.dkcols` | 検証結果、シミュレーション、検索結果。行のクリックで図面の該当箇所を表示します。 |
 | 計算状態の帯 (新規) | `.solve` `.ok` `.err` `.off` | 下部ドックパネルの見出しの直下。計算済み、計算できませんでした (理由つき)、未実行。 |
 | 未評価の表示 (新規) | `.badge.off` `circle-dashed` | 判定できなかった項目。灰色の破線の丸。合格と区別します。 |
+| ダイアログの幅をそろえるボタン | `.btn.std` `.dfoot.std` `.dim` | ダイアログのボタンは最小幅 72、太字 600 です。無効の操作は不透明度 0.5 です。 |
+| 入力欄の状態 | `.input` `.ph` `.ro` `.bad` `.sel-in` | 未入力は淡い文字、読み取り専用は `--input-bg`、誤りは赤い枠です。 |
+| APIキー欄 | `.input.secret` | 等幅です。保存済みは鍵のアイコンと伏せ字を表示し、値は読み戻しません。 |
+| ステッパー | `.stepper` `.small` `.step` `.stepv` | 通常は高さ 28、小は 24 です。 |
+| ツールバーのボタン | `.tool` `.open` `.tsep` | 高さ 24。ポップオーバーを開いているあいだは `.open` です。 |
+| アイコンボタン | `.ibtn` `.boxed` `.small` | 枠つきは 26×24、表の行内は 20×20 です。 |
+| 確認行、エラー行、補足 | `.checkline` `.errline` `.cap` | 確認行は ok、warn、err の 3 色で、アイコンを先頭に置きます。 |
+| 状態の点とピル | `.sdot` `.badge.conn` `.badge.run` `.pill` `.chip.filter` | 点は 6px です。ピルは条件や状態、`.chip.filter` は絞り込みに使います。 |
+| 進行バー | `.progress-bar` | 高さ 6。 |
+| 編集できる表 | `.egrid` `.er` `.head` `.sel` `.focus` `.ro` | 入力中のセルは内側の青い枠、読み取り専用は淡い文字です。 |
+| フォームのポップオーバー | `.popover` `.wide` `.poptitle` `.popfield` `.popinput` `.popbox` `.popacts` `.anchor` | 幅 248 (広い型は 420)。誤りは `.msgbox.err` で示し、実行ボタンを無効にします。 |
+| 浮きカード | `.floatcard` `.fchead` `.fcrow` `.fchint` | 角丸 12、影 `--shadow-popup`。検索、参照サーフィン、整列、エージェントのポップアップに使います。 |
+| シート追加メニュー | `.menu.addmenu` `.am-head` `.am-hint` | 幅 190。図面タブの「+」とリボンで同じ内容を表示します。 |
+| 作図領域のメニュー | `.cvmenu` | 暗い背景と青い枠です。取り外す操作は区切り線の下に置きます。 |
+| 更新の通知 | `.update-card` `.uc-title` `.uc-status` `.uc-acts` | 幅 360。画面の右下に表示します。 |
+| 分類ツリー | `.cattree` `.boxed` `.catitem` | ダイアログの左の分類です。件数は右端に表示します。 |
+| タイル | `.gtile` `.sym` `.row` `.sel` `.gbadge` | 選択中は青い枠 1.5px と `--sel-blue` です。 |
+| プレビュー枠 | `.pframe` `.cur` `svg.cv` | 今回の選択は青い枠です。図面の背景は `--model-bg` です。 |
+| バリアント | `.vchip` `.cur` `.saved` `.free` `.mono` | 選択中、登録済み、空きを区別します。 |
+| CAD調の編集ダイアログ | `.ed-body` `.ed-tools` `.ed-center` `.ed-canvas` `.ed-bar` `.ed-side` `.ed-foot` `.ghead` `.fr` | 左にツール列、中央に作図領域と座標バー、右に属性欄を置きます。 |
+| 図面タブ | `.ftabs` `.ftab` `.ftab-add` `.kind-badge` | 盤レイアウトシートは種類のアイコンを付けます。右端にシート種別を表示します。 |
+| エージェントの会話 | `.msgs` `.bubble` `.chat-md` `.tstep` `.tpanel` `.chat-err` | 利用者の発言は右の吹き出し、手順は 1 行で、開くと入力と結果を表示します。 |
+| エージェントの入力欄 | `.composer` `.composer-foot` `.att` `.send-btn` `.fcard` | 添付は `.att`、失敗した添付は赤です。浮きカードは作図領域の左下に表示します。 |
+| エージェント会話色 | `--agent-1` から `--agent-4` | 会話の開始順に割り当てます。編集中の表示と会話履歴だけで使います。 |
 
 アイコンは lucide です。画面のファイルでは `<i data-i="名前" data-s="大きさ">` と書き、`node design/opendesign/tools/build-icons.mjs` で `assets/icons.js` を作り直します。
 
@@ -81,8 +105,8 @@ MadakeCAD の画面デザインの正です。2026-12-25 に Pencil (`MadakeCAD.
 ## Pencil からの移行
 
 - `MadakeCAD.pen` は読み取り専用の保管物として残します。今後の編集は OpenDesign で行います。
-- 移植済み: 色と文字の規則、共通コンポーネント (`components.html`)。
-- 未移植: 実装済みの画面のボード (設定ダイアログ、部品挿入、端子台エディタ、PLC I/O、盤レイアウト、シンボルエディタ、チャットなど)。これらは実装 (`src/components/`) と `docs/internal/design-system.md` が正です。画面を変更するときに、その画面を OpenDesign へ移してから変更します。
+- 移植済み: 色と文字の規則、共通コンポーネント (`components.html`)、実装済みの画面 (`screens/10` から `screens/26`。2026-12-25 に実装 `src/components/` から移植)。画面と Vue ファイルの対応は `index.html` の表にあります。
+- 未移植: なし。Pencil のボードそのものは移していません。実装を正として画面を作り直しました。FreeCAD アドオンの画面は対象外です。
 
 ## 同期
 
@@ -100,3 +124,4 @@ rsync -a --delete "$OD" design/opendesign/ --exclude screenshots   # OpenDesign 
 |---|---|
 | 2026-12-25 | デザインの道具を Pencil から OpenDesign へ変更 (利用者の指示)。 |
 | 2026-12-25 | 共通コンポーネントと画面 01 から 06 を利用者が承認。タブ構成の変更、タイトルバーの保存状態の表示、「未実行 / 計算できませんでした / 未評価」の表示、機能シートの下書きの初版の範囲、端子台ボタンを残す案を含む。 |
+| 2026-12-25 | 実装済みの画面 17 枚 (10 から 26) を実装から移植。各画面の部品を共通コンポーネントへ統合 (利用者の依頼: OpenDesign が全画面を網羅すること)。 |
