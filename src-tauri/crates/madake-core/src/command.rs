@@ -404,8 +404,8 @@ pub struct Engine {
     revision: u64,
     undo_stack: Vec<HistoryEntry>,
     redo_stack: Vec<HistoryEntry>,
-    /// undo/redoの適用中だけtrue。以前図面にあったものをそのまま戻すので、
-    /// `AddEntity`/`UpdateEntity`の検証 ([`validate_entity`]) をしない。
+    /// undo/redoと巻き戻し ([`Engine::revert_range`]) の適用中だけtrue。以前図面にあったものを
+    /// そのまま戻すので、`AddEntity`/`UpdateEntity`の検証 ([`validate_entity`]) をしない。
     restoring: bool,
 }
 
@@ -523,6 +523,8 @@ impl Engine {
     ///   一方、redo履歴は通常の編集と同じく破棄される
     /// - 逆適用が現在の図面と衝突した場合(対象が手で削除されている等)は
     ///   [`CoreError::RevertConflict`]を返し、**何も変更しない**(部分適用しない)
+    /// - undoと同じく、以前図面にあったものを戻すので値の検査はしない ([`Self::apply_restoring`])
+    /// - 戻す内容がすでにすべて無くなっていれば、図面もrevisionも履歴も変えない
     /// - 区間に対象の編集が1件も無ければ`Ok(None)`(図面もrevisionも変わらない)
     pub fn revert_range(
         &mut self,
@@ -546,8 +548,17 @@ impl Engine {
             return Ok(None);
         }
         let (ops, inverse) = self
-            .apply_all(&inverses)
+            .apply_restoring(&inverses)
             .map_err(|e| CoreError::RevertConflict(e.to_string()))?;
+        if ops.is_empty() && inverse.is_empty() {
+            return Ok(Some(Reverted {
+                commands,
+                patch: Patch {
+                    revision: self.revision,
+                    ops,
+                },
+            }));
+        }
         self.undo_stack.push(HistoryEntry {
             forward: inverses,
             inverse,
@@ -635,7 +646,7 @@ impl Engine {
         }))
     }
 
-    /// undo/redo用の[`Self::apply_all`]。成否にかかわらず`restoring`は元へ戻す。
+    /// undo/redo・巻き戻し用の[`Self::apply_all`]。成否にかかわらず`restoring`は元へ戻す。
     fn apply_restoring(&mut self, cmds: &[Command]) -> Result<(Vec<PatchOp>, Vec<Command>)> {
         self.restoring = true;
         let applied = self.apply_all(cmds);
@@ -1357,12 +1368,13 @@ impl Engine {
                 ))
             }
             Command::RemoveMechLink { entity_id } => {
-                let index = self
-                    .project
-                    .mech_links
-                    .iter()
-                    .position(|l| l.entity_id == *entity_id)
-                    .ok_or(CoreError::EntityNotFound(*entity_id))?;
+                let Some(index) = self.project.mech_links.iter().position(|l| l.entity_id == *entity_id) else {
+                    // 巻き戻しでは、要素の削除と一緒に対応付けがすでに解除されていることがある
+                    if self.restoring {
+                        return Ok((Vec::new(), Vec::new()));
+                    }
+                    return Err(CoreError::EntityNotFound(*entity_id));
+                };
                 let old = self.project.mech_links.remove(index);
                 Ok((
                     vec![PatchOp::MechLinksReplaced {
@@ -4586,6 +4598,65 @@ mod tests {
             "部分適用しない(戻せた分も戻さない)"
         );
         assert_eq!(engine.undo_depth(), depth_before, "履歴も増えない");
+    }
+
+    /// A turn in which the agent deleted an object and then a note pointing at it can be reverted, and both come back as they were.
+    /// エージェントが要素を消し、続けてその要素を指す注記を消したターンも巻き戻せて、両方が元のとおりに戻る。
+    #[test]
+    fn revert_range_restores_a_note_deleted_after_its_leader_target() {
+        let (mut engine, sheet_id) = test_engine();
+        let target = put(&mut engine, sheet_id, sample_wire());
+        let note = put(&mut engine, sheet_id, leader_note(target));
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let start = engine.undo_depth();
+        for id in [target, note] {
+            engine
+                .execute_as(Command::DeleteEntities { sheet_id, ids: vec![id] }, EditOrigin::Agent)
+                .unwrap();
+        }
+        let reverted = engine.revert_range(start, engine.undo_depth(), EditOrigin::Agent).unwrap().unwrap();
+        assert_eq!(reverted.commands, 2);
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// When the user already deleted an object the agent had linked to FreeCAD, the agent's turn can still be reverted: the link is already gone and the rest of the turn is rolled back.
+    /// エージェントがFreeCADに対応付けた要素をユーザーが先に消していても、そのターンは巻き戻せる。対応付けはすでに無く、残りの編集が元に戻る。
+    #[test]
+    fn revert_range_accepts_a_mech_link_that_is_already_gone() {
+        let (mut engine, sheet_id) = test_engine();
+        let wire = put(&mut engine, sheet_id, sample_wire());
+        let start = engine.undo_depth();
+        let added = sample_wire();
+        let added_id = added.id();
+        for cmd in [
+            Command::SetMechLink { link: mech_link(wire, "Cable") },
+            Command::AddEntity { sheet_id, entity: added },
+        ] {
+            engine.execute_as(cmd, EditOrigin::Agent).unwrap();
+        }
+        let end = engine.undo_depth();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![wire] }).unwrap();
+        engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+        assert!(engine.project().mech_links.is_empty());
+        assert!(!engine.project().sheets[0].entities.contains_key(&added_id));
+    }
+
+    /// Reverting a turn whose changes are all gone already changes nothing and adds no undo step.
+    /// 戻す内容がすでにすべて無くなっているターンの巻き戻しは、図面を変えず、undoの段も増やさない。
+    #[test]
+    fn revert_range_with_nothing_left_to_revert_adds_no_history() {
+        let (mut engine, sheet_id) = test_engine();
+        let wire = put(&mut engine, sheet_id, sample_wire());
+        let start = engine.undo_depth();
+        engine
+            .execute_as(Command::SetMechLink { link: mech_link(wire, "Cable") }, EditOrigin::Agent)
+            .unwrap();
+        let end = engine.undo_depth();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![wire] }).unwrap();
+        let (depth, revision) = (engine.undo_depth(), engine.revision());
+        let reverted = engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+        assert!(reverted.patch.ops.is_empty());
+        assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
     }
 
     /// Commands run as one batch become a single history entry, so one undo removes all of them at once (and one redo brings them all back).
