@@ -317,10 +317,18 @@ pub fn save_project_with_chat(
     Ok(())
 }
 
+/// 図面の保存を1つずつにするロック ([`save_doc`])。
+static SAVE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// 開いている図面を`path`へ保存する。エンジンのロックは**ファイルの文字列を作る間だけ**持ち、
 /// ディスクへの書き込み (ディスクへ流す・バックアップを写す) はロックを放してから行う。
 /// 遅いディスクへ保存している間も、編集や画面の読み取りを待たせないため。
+///
+/// 保存どうしは[`SAVE_LOCK`]で1つずつ行う。エンジンのロックより先に取り、書き終わるまで持つので、
+/// あとから始めた保存の新しい内容を、先に始めた保存の古い内容で上書きすることがない。
 fn save_doc(doc: &SharedDoc, path: &Path) -> Result<(), String> {
+    // 守っている値は無いので、前の保存がパニックしていても続けてよい
+    let _saving = SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let text = {
         let engine = doc.engine.lock().unwrap();
         madake_core::io::project_text(engine.project()).map_err(|e| e.to_string())?
