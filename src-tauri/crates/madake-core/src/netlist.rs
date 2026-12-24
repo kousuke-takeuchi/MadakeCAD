@@ -174,6 +174,45 @@ pub struct StrayCore {
     pub why: String,
 }
 
+/// 端子台の渡り1本 (同じ端子台の2つの端子を短絡する)。
+#[derive(Debug, Clone, PartialEq)]
+pub struct JumperLink {
+    pub entity_id: EntityId,
+    /// 端子台の参照記号。
+    pub reference: String,
+    /// 渡りの片側の端子 (シンボル定義のピン番号。振り直した端子番号ではない)。
+    pub pin_a: String,
+    /// 渡りのもう片側の端子 (同上)。
+    pub pin_b: String,
+}
+
+/// シート上の端子台の渡り (`attrs["jumpers"]`) の一覧。読めない指定は含まない
+/// (診断は端子台チャート [`crate::terminal_chart::terminal_chart`] が出す)。
+pub fn terminal_jumper_links(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<JumperLink> {
+    use crate::terminal_chart::{
+        is_terminal_block, parse_jumpers, terminal_numbers_of, terminal_numbers_of_instance, TerminalLabels,
+    };
+    let defs = crate::symbol::DefIndex::new(symbols);
+    let mut out = Vec::new();
+    for entity in sheet.entities.values() {
+        let Entity::Symbol(s) = entity else { continue };
+        if !is_terminal_block(&s.symbol_id) {
+            continue;
+        }
+        let Some(spec) = s.attrs.get("jumpers") else { continue };
+        let Some(def) = defs.get(s) else { continue };
+        let jumpers = parse_jumpers(spec, &terminal_numbers_of_instance(&def, &s.attrs), &terminal_numbers_of(&def));
+        let labels = TerminalLabels::of(&def, &s.attrs);
+        out.extend(jumpers.pairs.iter().map(|(a, b)| JumperLink {
+            entity_id: s.id,
+            reference: s.reference.clone(),
+            pin_a: labels.raw_of(a),
+            pin_b: labels.raw_of(b),
+        }));
+    }
+    out
+}
+
 /// 配置済みピン1本 (ネットリストのノード)。
 struct PinNode {
     entity_id: EntityId,
@@ -351,6 +390,7 @@ pub fn point_is_attached(
 /// 接続ルール:
 /// - Wire同士は「端点同士の一致」または「一致点上のJunction経由」でのみ接続(交差だけでは非接続)
 /// - シンボルピン・NetLabelはWireの任意の頂点との一致で接続
+/// - 端子台の渡り ([`terminal_jumper_links`]) は2つの端子をつなぐ
 /// - 同名NetLabelのネットは統合され、ネット名はラベル名(辞書順最小)になる
 /// - 区間ケーブル ([`crate::model::Cable::run`]) の芯は、芯の行き先 ([`CoreEnd`]) が指すピン・配線と
 ///   だけ繋がる。区間の線は位置では何にも繋がらない (ピン列の上を通っても短絡しない)
@@ -495,6 +535,13 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
             if a.entity_id == b.entity_id && a.no == b.no {
                 ds.union(pi + p, pi + p2);
             }
+        }
+    }
+    // 端子台の渡りは2つの端子を短絡する
+    for link in terminal_jumper_links(sheet, symbols) {
+        let find = |no: &str| pins.iter().position(|n| n.entity_id == link.entity_id && n.no == no);
+        if let (Some(a), Some(b)) = (find(&link.pin_a), find(&link.pin_b)) {
+            ds.union(pi + a, pi + b);
         }
     }
     // ラベル ⇔ Wire上の任意点 / シンボルピン、同名ラベル同士
@@ -2131,5 +2178,78 @@ mod tests {
         let mut refs: Vec<_> = net.pins.iter().map(|p| format!("{}:{}", p.reference, p.pin)).collect();
         refs.sort();
         assert_eq!(refs, vec!["CTRL1:OUT", "R1:1"]);
+    }
+
+    /// 3極端子台 TB1 の端子 `a` と `b` の内部側に、抵抗 R1・R2 を配線したシート。
+    fn jumpered_sheet(attrs: &[(&str, &str)], a: &str, b: &str) -> (Sheet, EntityId) {
+        let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+        let mut tb = symbol("terminal_block_3p", "TB1", 100.0, 50.0);
+        let Entity::Symbol(inst) = &mut tb else { unreachable!() };
+        inst.attrs = attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let tb_id = inst.id;
+        let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+        let pins = pin_positions(inst, &def);
+        sheet.entities.insert(tb_id, tb);
+        for (reference, no) in [("R1", a), ("R2", b)] {
+            let at = pins
+                .iter()
+                .filter(|(n, _)| n == no)
+                .map(|(_, p)| *p)
+                .min_by(|p, q| p.x.total_cmp(&q.x))
+                .unwrap();
+            for e in [
+                symbol("resistor", reference, at.x - 27.5, at.y),
+                wire(&[(at.x - 20.0, at.y), (at.x, at.y)]),
+            ] {
+                sheet.entities.insert(e.id(), e);
+            }
+        }
+        (sheet, tb_id)
+    }
+
+    fn pin_sets(sheet: &Sheet) -> Vec<Vec<String>> {
+        let mut sets: Vec<Vec<String>> = extract_netlist(sheet, &crate::symbol::sheet_symbol_defs(sheet))
+            .iter()
+            .map(|n| n.pins.iter().map(|p| p.to_string()).collect())
+            .collect();
+        sets.sort();
+        sets
+    }
+
+    /// A jumper between two terminals of a terminal block joins the wires on both terminals into one net.
+    /// 端子台の2つの端子に渡りを入れると、両方の端子の配線が1つのネットになる。
+    #[test]
+    fn a_terminal_jumper_joins_the_two_terminals_into_one_net() {
+        let (sheet, _) = jumpered_sheet(&[], "1", "2");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "TB1:1"], vec!["R2:2", "TB1:2"]]);
+        let (sheet, _) = jumpered_sheet(&[("jumpers", "1-2")], "1", "2");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "R2:2", "TB1:1", "TB1:2"]]);
+    }
+
+    /// A jumper written with renumbered terminal numbers joins those terminals.
+    /// 端子番号を振り直した端子台では、振り直した番号で書いた渡りが効く。
+    #[test]
+    fn a_jumper_on_renumbered_terminals_joins_them() {
+        let (sheet, _) = jumpered_sheet(&[("terminal_numbers", "11,12,13"), ("jumpers", "11-12")], "1", "2");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "R2:2", "TB1:1", "TB1:2"]]);
+    }
+
+    /// A jumper between terminals that are not next to each other is ignored and joins nothing.
+    /// 隣り合わない端子の渡りは無効なので、何もつながない。
+    #[test]
+    fn an_invalid_jumper_joins_nothing() {
+        let (sheet, _) = jumpered_sheet(&[("jumpers", "1-3")], "1", "3");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "TB1:1"], vec!["R2:2", "TB1:3"]]);
+    }
+
+    /// The list of jumpers on a sheet names the terminal block and the two terminals each jumper shorts.
+    /// シートの渡りの一覧には、端子台と、渡りでつながる2つの端子が並ぶ。
+    #[test]
+    fn jumper_links_list_the_shorted_terminals() {
+        let (sheet, tb_id) = jumpered_sheet(&[("terminal_numbers", "11,12,13"), ("jumpers", "11-12")], "1", "2");
+        assert_eq!(
+            terminal_jumper_links(&sheet, &crate::symbol::sheet_symbol_defs(&sheet)),
+            vec![JumperLink { entity_id: tb_id, reference: "TB1".into(), pin_a: "1".into(), pin_b: "2".into() }]
+        );
     }
 }
