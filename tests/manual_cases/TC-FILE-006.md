@@ -14,7 +14,7 @@ howto: how-to/file/save-project
 ## Step
 「制御回路」シートでシンボルを1つ削除し、［ホーム］タブの［保存］をクリックする
 ## Expect
-タイトルの「*」が消えず、ステータスバーに「SAVE」で始まるメッセージが表示される
+タイトルの「*」の表示が残り、ステータスバーに「SAVE」で始まるメッセージが表示される
 
 ## Step
 ［ホーム］タブの［開く...］をクリックする
@@ -22,6 +22,6 @@ howto: how-to/file/save-project
 「保存していない編集があります。破棄して続けますか?」と表示される
 
 ## Step
-「はい」を表すボタンをクリックし、readonly-test.mdkproj を指定する
+［Yes］（Windowsでは［はい］）をクリックし、readonly-test.mdkproj を指定する
 ## Expect
 削除したシンボルが表示される

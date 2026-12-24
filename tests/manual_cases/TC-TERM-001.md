@@ -1,6 +1,6 @@
 ---
 id: TC-TERM-001
-title: 端子台エディタに端子ごとの接続先が表示される
+title: 端子台エディターに端子ごとの接続先が表示される
 objective: 端子台の接続が図面のとおりに表示されることを確認する
 priority: high
 platforms: [macos, windows, linux]
@@ -14,7 +14,7 @@ howto: how-to/terminals/open-editor
 ## Step
 ［レポート］タブをクリックし、［端子台エディタ］をクリックする
 ## Expect
-端子台エディタが開き、X1の端子1から6の行が表示される
+端子台エディターが開き、X1の端子1から6の行が表示される
 
 ## Step
 端子3、4の行を確認する

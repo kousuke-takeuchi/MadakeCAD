@@ -19,7 +19,7 @@ howto: how-to/export/svg
 ## Step
 ［SVG...］をクリックし、保存先に demo.svg を指定して保存する
 ## Expect
-指定した場所に demo.svg が作成され、ログに保存先が表示される
+指定した場所に demo.svg が作成され、ステータスバーに保存先が表示される
 
 ## Step
 作成した demo.svg を開く

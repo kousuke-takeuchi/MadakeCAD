@@ -5,7 +5,7 @@
 :::{admonition} 前提
 :class: prereq
 1. {doc}`install-addon` の手順を終えていること。
-2. 同じコンピュータでMadakeCADを起動し、プロジェクトを開いていること。
+2. 同じパソコンでMadakeCADを起動し、プロジェクトを開いていること。
 :::
 
 :::{div} flow
@@ -61,7 +61,7 @@
 | 「live follow ended」を含む文 | MadakeCADを起動して、［Connect］をクリックします |
 
 MadakeCADのポートを環境変数`MADAKE_MCP_PORT`で変更している場合は、［Port］に同じ番号を入力します。
-接続先は、このコンピュータ（`127.0.0.1`）だけです。
+接続先は、このパソコン（`127.0.0.1`）だけです。
 
 ## テストケース
 

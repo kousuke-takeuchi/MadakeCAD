@@ -1,6 +1,6 @@
 ---
 id: TC-IMPORT-004
-title: 配線レイヤがないDXFはレイヤを選んで読み込み直せる
+title: 配線レイヤがないDXFはレイヤを選択して再度読み込める
 objective: 配線レイヤのボタンで、選択したレイヤだけが配線になることを確認する
 priority: high
 platforms: [macos, windows, linux]
@@ -17,6 +17,6 @@ howto: how-to/import/dxf
 すべての線分が配線になり、［配線レイヤ］に LINES と OUTLINE のボタンが表示される
 
 ## Step
-［LINES］をクリックし、「はい」を表すボタンをクリックする
+［LINES］をクリックし、［Yes］（Windowsでは［はい］）をクリックする
 ## Expect
 LINES の線分だけが配線として表示される

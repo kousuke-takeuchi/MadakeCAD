@@ -17,11 +17,11 @@ howto: how-to/file/new-project
 「保存していない編集があります。破棄して続けますか?」と表示される
 
 ## Step
-「いいえ」を表すボタンをクリックする
+［No］（Windowsでは［いいえ］）をクリックする
 ## Expect
 demo-conveyor.mdkproj が削除後の状態のまま表示され、タイトルに「*」が付いている
 
 ## Step
-［新規］をクリックし、「はい」を表すボタンをクリックする
+［新規］をクリックし、［Yes］（Windowsでは［はい］）をクリックする
 ## Expect
 シートが1枚だけのプロジェクトが表示され、タイトルが「MadakeCAD - [無題.mdkproj]」になる

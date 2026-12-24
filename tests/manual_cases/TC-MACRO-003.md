@@ -1,7 +1,7 @@
 ---
 id: TC-MACRO-003
 title: 登録済みのバリアントは確認してから上書きする
-objective: 登録済みのキーを選んで保存すると確認の画面が表示されることを確認する
+objective: 登録済みのキーを選択して保存すると確認の画面が表示されることを確認する
 priority: high
 platforms: [macos, windows, linux]
 howto: how-to/macros/variants

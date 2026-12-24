@@ -14,7 +14,7 @@ howto: how-to/reports/terminal-chart
 ## Step
 ［レポート］タブをクリックし、［端子台チャート］をクリックする
 ## Expect
-帳票の生成画面が開く
+［帳票の生成］の画面が開く
 
 ## Step
 ［対象:］で X1 を選択し、［出力形式:］で［CSV］を選択する

@@ -80,7 +80,7 @@ MadakeCADが起動し、空のプロジェクトが表示されます。初回�
 | ソフトウェア | 用途 |
 |---|---|
 | ngspice | シミュレーションと電気検証の解析に使用します。 |
-| Claude Code CLIなど | AIアシスタントに使用します。{doc}`/how-to/agent/index` |
+| Claude Code CLIなど | AIエージェントに使用します。{doc}`/how-to/agent/index` |
 
 ## テストケース
 

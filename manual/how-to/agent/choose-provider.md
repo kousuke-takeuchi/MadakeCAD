@@ -1,6 +1,6 @@
-# プロバイダとモデルを選ぶ
+# プロバイダとモデルを選択する
 
-エージェントが使うAIサービス（プロバイダ）とモデルを選びます。
+エージェントが使うAIサービス（プロバイダ）とモデルを選択します。
 
 :::{admonition} 前提
 :class: prereq
@@ -41,9 +41,9 @@
 
 | ［プロバイダ:］の項目 | 使うもの | 状態の表示 | 必要な設定 |
 |---|---|---|---|
-| ［Anthropic Claude (Claude Code CLI)］（初期値） | このコンピュータの`claude` | ［検出済み］／［未検出］ | Claude Code CLIでのサインイン |
+| ［Anthropic Claude (Claude Code CLI)］（初期値） | このパソコンの`claude` | ［検出済み］／［未検出］ | Claude Code CLIでのサインイン |
 | ［Anthropic Claude (APIキー)］ | Anthropic API | ［キー保存済み］／［キー未設定］ | APIキー。［モデル:］の初期値は`claude-sonnet-5` |
-| ［GitHub Copilot (Copilot CLI)］ | このコンピュータの`copilot` | ［検出済み］／［未検出］ | CopilotでのGitHubサインイン。［モデル:］の初期値は`auto` |
+| ［GitHub Copilot (Copilot CLI)］ | このパソコンの`copilot` | ［検出済み］／［未検出］ | CopilotでのGitHubサインイン。［モデル:］の初期値は`auto` |
 | ［OpenAI互換API (Ollama含む)］ | OpenAI互換のサービス、またはOllama | ［使えます］／［設定が必要］ | ［接続先URL:］、［モデル:］。社外のサービスはAPIキーも必要 |
 | ［Google Gemini (APIキー)］ | Google Gemini API | ［使えます］／［設定が必要］ | APIキー。［モデル:］の初期値は`gemini-2.5-flash` |
 
@@ -66,7 +66,7 @@ Windowsで自動検出できるかは未確認です。
 6. ［接続テスト］をクリックします。
 :::
 
-ツール呼び出しに対応したモデルを選んでください。対応していないモデルは図面を編集できません。
+ツール呼び出しに対応したモデルを選択してください。対応していないモデルは図面を編集できません。
 
 ## Claude Code CLIのモデル
 

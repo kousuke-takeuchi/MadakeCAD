@@ -17,6 +17,6 @@ howto: how-to/panel/reports
 wiring.csv が作成される
 
 ## Step
-wiring.csv をテキストエディタで開く
+wiring.csv をテキストエディターで開く
 ## Expect
 1行目が「盤,機器,型番,端子,線番,行き先,線色,線径sq」で、K1 と F1 の行がある

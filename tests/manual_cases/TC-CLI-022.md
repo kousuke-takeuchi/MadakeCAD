@@ -22,7 +22,7 @@ BT2 が追加される
 ## Step
 madake undo を実行する
 ## Expect
-「元に戻しました」と表示され、BT2 が消える
+「元に戻しました」と表示され、BT2 が図面から削除される
 
 ## Step
 madake redo を実行する

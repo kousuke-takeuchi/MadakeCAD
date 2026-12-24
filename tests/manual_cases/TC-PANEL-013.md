@@ -17,6 +17,6 @@ howto: how-to/panel/reports
 placement.csv が作成される
 
 ## Step
-placement.csv をテキストエディタで開く
+placement.csv をテキストエディターで開く
 ## Expect
 1行目が「アイテム番号,参照記号,型番,X,Y,レール」で、K1 と F1 の行がある

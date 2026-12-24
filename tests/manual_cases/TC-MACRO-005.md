@@ -9,7 +9,7 @@ howto: how-to/macros/insert
 # Setup
 - demo-conveyor.mdkproj を開いている
 - マクロ「自己保持回路」が保存されている
-- MadakeCAD/macros フォルダに、内容が「abc」の broken.json を置いている
+- MadakeCAD/macros フォルダに、内容が「abc」の broken.json を保存している
 
 # Test
 ## Step

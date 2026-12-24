@@ -17,6 +17,6 @@ howto: how-to/import/dxf
 「保存していない編集があります。破棄して続けますか?」と表示される
 
 ## Step
-「いいえ」を表すボタンをクリックする
+［No］（Windowsでは［いいえ］）をクリックする
 ## Expect
 ファイルを選択する画面は表示されず、demo-conveyor.mdkproj が表示されたままになる

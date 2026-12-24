@@ -38,7 +38,7 @@
 
 :::{admonition} 結果
 :class: result
-指定した場所にPDFが作成され、下部のログにページ数と保存先が表示されます。
+指定した場所にPDFが作成され、画面下部のステータスバーにページ数と保存先が表示されます。
 :::
 
 ## ページの順番
@@ -53,7 +53,7 @@
 
 ## コマンドラインで書き出す
 
-コマンドラインでは、`--reports` を指定しないと帳票が含まれません。画面の初期状態とは異なります。`--no-cover` を指定すると表紙を付けません。詳しくは{doc}`/how-to/automation/cli`を参照してください。
+コマンドラインでは、`--reports` を指定しないと帳票が含まれません。画面の初期状態とは異なります。`--no-cover` を指定すると表紙を付けません。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
 
 ```bash
 madake export pdf-book ~/madakecad-demo/book.pdf --reports wire-list,terminal-chart,bom

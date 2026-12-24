@@ -19,7 +19,7 @@ howto: how-to/export/kicad
 ## Step
 ［KiCad回路図...］をクリックし、保存先に demo.kicad_sch を指定して保存する
 ## Expect
-指定した場所に demo.kicad_sch が作成され、ログに保存先が表示される
+指定した場所に demo.kicad_sch が作成され、ステータスバーに「書き出した内容」で始まるメッセージが表示される
 
 ## Step
 作成した demo.kicad_sch を開く

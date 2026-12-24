@@ -1,6 +1,6 @@
 ---
 id: TC-PANEL-010
-title: 凡例表を置くと番号と部品の対応が表示される
+title: 凡例表を配置すると番号と部品の対応が表示される
 objective: 凡例表に配置済みの部品が並ぶことを確認する
 priority: medium
 platforms: [macos, windows, linux]
