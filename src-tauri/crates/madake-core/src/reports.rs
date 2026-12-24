@@ -383,6 +383,7 @@ pub fn bom_csv_with(project: &Project, catalog: &BomCatalog) -> String {
 /// **嵌合相手・備考は新設でTo列の直後に入るため、CSVは従来の9列とは非互換**
 /// (旧: シート,From,To,線番,線色,線径sq,長さm,電線品番,ハーネス。列位置で読んでいる
 /// スクリプトは直す必要がある。`docs/05-wire-management.md`参照)。
+/// 「線番」は線番の無い電線ではネットのラベル名 (電位の名前) になる。
 /// 末尾の「ケーブル芯」(v17) はケーブルの芯の配線・区間ケーブルの芯の行で "W45/D-" になる。
 pub const WIRE_LIST_COLUMNS: [&str; 12] = [
     "シート",
@@ -741,6 +742,15 @@ fn core_end_kind(sheet: &Sheet, defs: &[SymbolDef], c: &Cable, core: &CableCore,
     }
 }
 
+/// 電線`wire`のネットのラベル名 (無ければ空)。線番の無い電線の線番欄に書く。
+fn label_of_wire(nets: &[Net], wire: crate::EntityId) -> String {
+    nets.iter()
+        .filter(|n| n.wire_ids.contains(&wire))
+        .find_map(|n| n.label.as_deref().map(str::trim).filter(|l| !l.is_empty()))
+        .unwrap_or_default()
+        .to_string()
+}
+
 /// From-To電線リストの行 ([`WIRE_LIST_COLUMNS`] と同じ並び)。図面シート化からも使う。
 /// 行はシート順、シート内はFrom→Toの辞書順で決定的に並ぶ。
 pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
@@ -781,7 +791,7 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
                     to,
                     mate,
                     remark,
-                    w.net.clone().unwrap_or_default(),
+                    w.net.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| label_of_wire(nets, w.id)),
                     w.color.clone(),
                     fmt_num(w.sq),
                     w.length_m.map(fmt_num).unwrap_or_default(),
@@ -807,10 +817,17 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
                     .iter()
                     .find_map(|&end| match core.end(end) {
                         Some(CoreEnd::Wire { wire }) => match sheet.entities.get(wire) {
-                            Some(Entity::Wire(w)) => w.net.clone(),
+                            Some(Entity::Wire(w)) => w.net.clone().filter(|n| !n.trim().is_empty()),
                             _ => None,
                         },
                         _ => None,
+                    })
+                    // 線番が無ければ分岐の配線のネットのラベル名 (電位の名前)
+                    .or_else(|| {
+                        RunEnd::BOTH.iter().find_map(|&end| match core.end(end) {
+                            Some(CoreEnd::Wire { wire }) => Some(label_of_wire(nets, *wire)).filter(|l| !l.is_empty()),
+                            _ => None,
+                        })
                     })
                     .unwrap_or_default();
                 sheet_rows.push(vec![
@@ -2295,5 +2312,14 @@ mod tests {
         let rows = wire_list_rows(&project);
         let row = rows.iter().find(|r| r[0] == project.sheets[0].name && r[2] == "R1:2").expect("1枚目の行");
         assert_eq!((row[1].as_str(), row[3].as_str()), ("J1:1", "J12"), "{rows:?}");
+    }
+
+    /// A wire without a wire number shows the label name of its connection in the wire number column.
+    /// 線番の無い電線は、線番の欄にその接続のラベル名が書かれる。
+    #[test]
+    fn a_wire_without_a_number_shows_the_label_name_as_its_number() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [resistor("R1", 0.0, 0.0), wire_between((7.5, 0.0), (30.0, 0.0)), label("P24", 30.0, 0.0)]);
+        assert_eq!(wire_list_rows(&project)[0][5], "P24");
     }
 }
