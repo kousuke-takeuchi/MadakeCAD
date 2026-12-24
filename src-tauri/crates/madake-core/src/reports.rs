@@ -483,34 +483,49 @@ pub fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
     }
 }
 
+/// ラベル名 (前後の空白を落とす) → そのラベルを持つネットの機器のピンと、それがあるシート。
+/// 機器の無いラベルも (空の並びで) 載る。
+type LabelIndex<'a> = BTreeMap<String, Vec<(&'a Sheet, NetPin)>>;
+
+/// 1シートぶんのネットを索引へ足す。ネット名を持つシンボル (接地の印) のピンは機器に数えない。
+fn index_labels<'a>(
+    index: &mut LabelIndex<'a>,
+    sheet: &'a Sheet,
+    nets: &[Net],
+    marks: &std::collections::BTreeSet<crate::EntityId>,
+) {
+    for net in nets {
+        let Some(label) = net.label.as_deref().map(str::trim).filter(|l| !l.is_empty()) else {
+            continue;
+        };
+        let pins = net.pins.iter().filter(|p| !marks.contains(&p.entity_id));
+        index.entry(label.to_string()).or_default().extend(pins.map(|p| (sheet, p.clone())));
+    }
+}
+
 /// ラベル端点をネット越しに辿る (G18)。
 ///
 /// `exclude`にはこのワイヤ自身の反対端がピンだったときのそのピン (entity id・ピン番号) を渡す
-/// (自分自身に辿り着かないようにするため)。ネットの中に`exclude`を除いてピンが**ちょうど1つ**
-/// あれば`"参照記号:ピン番号"`へ解決する。0個(辿る先のデバイスが無い)なら
-/// [`REMARK_NO_DEVICE`]、2個以上(多端点で1つに絞れない)なら[`REMARK_MULTI_ENDED`]の印を
-/// 添えて、表記はラベル名のまま残す。
-fn resolve_label_end(
-    sheet: &Sheet,
-    nets: &[Net],
-    marks: &std::collections::BTreeSet<crate::EntityId>,
+/// (自分自身に辿り着かないようにするため)。`index`の同じラベルのピンが`exclude`を除いて
+/// **ちょうど1つ**あれば`"参照記号:ピン番号"`へ解決し、そのピンのシートも返す。0個(辿る先の
+/// デバイスが無い)なら[`REMARK_NO_DEVICE`]、2個以上(多端点で1つに絞れない)なら
+/// [`REMARK_MULTI_ENDED`]の印を添えて、表記はラベル名のまま残す。
+fn resolve_label_end<'a>(
+    index: &LabelIndex<'a>,
     label_name: &str,
     exclude: Option<&(crate::EntityId, String)>,
-) -> (String, &'static str) {
-    let Some(net) = nets.iter().find(|n| n.label.as_deref().map(str::trim) == Some(label_name.trim())) else {
-        return (label_name.to_string(), "");
+) -> (String, &'static str, Option<&'a Sheet>) {
+    let Some(pins) = index.get(label_name.trim()) else {
+        return (label_name.to_string(), "", None);
     };
-    // 接地の印 (ネット名を持つシンボル) のピンは辿る先のデバイスに数えない
-    let others: Vec<&NetPin> = net
-        .pins
+    let others: Vec<&(&Sheet, NetPin)> = pins
         .iter()
-        .filter(|p| !marks.contains(&p.entity_id))
-        .filter(|p| exclude.is_none_or(|(id, pin)| *id != p.entity_id || pin != &p.pin))
+        .filter(|(_, p)| exclude.is_none_or(|(id, pin)| *id != p.entity_id || pin != &p.pin))
         .collect();
     match others.as_slice() {
-        [only] => (pin_ref(sheet, only.entity_id, &only.reference, &only.pin), ""),
-        [] => (label_name.to_string(), REMARK_NO_DEVICE),
-        _ => (label_name.to_string(), REMARK_MULTI_ENDED),
+        [(sheet, only)] => (pin_ref(sheet, only.entity_id, &only.reference, &only.pin), "", Some(*sheet)),
+        [] => (label_name.to_string(), REMARK_NO_DEVICE, None),
+        _ => (label_name.to_string(), REMARK_MULTI_ENDED, None),
     }
 }
 
@@ -581,7 +596,8 @@ fn reference_of(display: &str) -> Option<&str> {
 ///
 /// - From/Toは両端の接続先を解決する。ピンに届いた端はそのまま`参照記号:ピン番号`。
 ///   ネットラベルに届いた端は、そのネットの中でこのワイヤ自身の反対端を除いた
-///   ピンが**ちょうど1つ**ならそのデバイスへ辿る (G18)。それ以外はラベル名のまま残る。
+///   ピンが**ちょうど1つ**ならそのデバイスへ辿る (G18。この関数は1シートの中だけを辿り、
+///   電線リスト [`wire_list_rows`] は配置比較用の複製を除く全シートを辿る)。それ以外はラベル名のまま残る。
 ///   どちらにも届かず別の電線につながる端 (分岐・継ぎ足し) は、そのつながりの中で一番近い
 ///   機器のピンを書く ([`REMARK_BRANCH`])
 /// - 表記の辞書順で小さい方をFrom、大きい方をTo。未接続(空文字)の端は常にTo側
@@ -600,17 +616,32 @@ pub fn wire_from_to(
     nets: &[Net],
     wire: &Wire,
 ) -> (String, String, String, String) {
+    let marks = mark_ids(sheet, defs);
+    let mut index = LabelIndex::new();
+    index_labels(&mut index, sheet, nets, &marks);
+    wire_from_to_indexed(sheet, defs, nets, &marks, &index, wire)
+}
+
+/// [`wire_from_to`] の本体。ラベル端は`index`にあるシート全部から辿る
+/// (電線リストはプロジェクトの全実シートの索引を渡す)。
+fn wire_from_to_indexed<'a>(
+    sheet: &'a Sheet,
+    defs: &[SymbolDef],
+    nets: &[Net],
+    marks: &std::collections::BTreeSet<crate::EntityId>,
+    index: &LabelIndex<'a>,
+    wire: &Wire,
+) -> (String, String, String, String) {
     let (Some(a), Some(b)) = (wire.points.first(), wire.points.last()) else {
         return (String::new(), String::new(), String::new(), String::new());
     };
-    let marks = mark_ids(sheet, defs);
     let mut kinds = [resolve_endpoint(sheet, defs, a), resolve_endpoint(sheet, defs, b)];
     for (i, at) in [a, b].into_iter().enumerate() {
         if matches!(kinds[i], EndKind::None) {
-            kinds[i] = resolve_branch(sheet, defs, nets, &marks, wire, at, &kinds[1 - i]);
+            kinds[i] = resolve_branch(sheet, defs, nets, marks, wire, at, &kinds[1 - i]);
         }
     }
-    from_to(sheet, nets, &marks, kinds)
+    from_to(sheet, index, kinds)
 }
 
 /// シートに置かれた、ネット名を持つシンボル (接地の印) の entity id。
@@ -628,16 +659,17 @@ fn mark_ids(sheet: &Sheet, defs: &[SymbolDef]) -> std::collections::BTreeSet<cra
 
 /// 両端の解決結果から (From, To, 嵌合相手, 備考) を組み立てる ([`wire_from_to`] と区間ケーブルの
 /// 芯の行が共有する。規則は [`wire_from_to`] の説明のとおり)。
-fn from_to(
-    sheet: &Sheet,
-    nets: &[Net],
-    marks: &std::collections::BTreeSet<crate::EntityId>,
+fn from_to<'a>(
+    sheet: &'a Sheet,
+    index: &LabelIndex<'a>,
     kinds: [EndKind; 2],
 ) -> (String, String, String, String) {
     let mut multi = false;
     let mut no_device = false;
     let mut branch = false;
     let mut resolved: Vec<String> = Vec::with_capacity(2);
+    // 嵌合相手を探すシート (このシートと、ラベル越しに届いた機器のシート)
+    let mut sheets: Vec<&Sheet> = vec![sheet];
     for (i, kind) in kinds.iter().enumerate() {
         let text = match kind {
             EndKind::Pin { entity_id, reference, pin, contact } => {
@@ -653,7 +685,8 @@ fn from_to(
                     EndKind::Pin { entity_id, pin, .. } => Some((*entity_id, pin.clone())),
                     _ => None,
                 };
-                let (text, mark) = resolve_label_end(sheet, nets, marks, name, exclude.as_ref());
+                let (text, mark, far) = resolve_label_end(index, name, exclude.as_ref());
+                sheets.extend(far);
                 multi |= mark == REMARK_MULTI_ENDED;
                 no_device |= mark == REMARK_NO_DEVICE;
                 text
@@ -667,8 +700,8 @@ fn from_to(
     let mut mates: Vec<String> = Vec::new();
     for text in &resolved {
         if let Some(reference) = reference_of(text) {
-            let m = crate::mate::declared_mate(sheet, reference);
-            if !m.is_empty() && !mates.contains(&m) {
+            let m = sheets.iter().map(|s| crate::mate::declared_mate(s, reference)).find(|m| !m.is_empty());
+            if let Some(m) = m.filter(|m| !mates.contains(m)) {
                 mates.push(m);
             }
         }
@@ -712,10 +745,24 @@ fn core_end_kind(sheet: &Sheet, defs: &[SymbolDef], c: &Cable, core: &CableCore,
 /// 行はシート順、シート内はFrom→Toの辞書順で決定的に並ぶ。
 pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
-    for sheet in &project.sheets {
-        let defs = sheet_symbol_defs(sheet);
-        // ネットリストはワイヤごとではなくシートごとに1回だけ作る (G18の解決に全ワイヤが使う)
-        let nets = extract_wire_nets(sheet, &defs);
+    // ネットリストはワイヤごとではなくシートごとに1回だけ作る (G18の解決に全ワイヤが使う)
+    let sheets: Vec<_> = project
+        .sheets
+        .iter()
+        .map(|sheet| {
+            let defs = sheet_symbol_defs(sheet);
+            let nets = extract_wire_nets(sheet, &defs);
+            let marks = mark_ids(sheet, &defs);
+            (sheet, defs, nets, marks)
+        })
+        .collect();
+    // ラベル端は別のシートの機器まで辿るので、ラベルの索引は全シートで1つ
+    let mut index = LabelIndex::new();
+    for (sheet, _, nets, marks) in &sheets {
+        index_labels(&mut index, sheet, nets, marks);
+    }
+    for (sheet, defs, nets, marks) in &sheets {
+        let sheet: &Sheet = sheet;
         // 区間ケーブルの分岐の配線は芯の行に畳み込む (別の行にしない)
         let breakout = crate::cable::breakout_wire_ids(sheet);
         let core_labels = crate::cable::definition_core_labels(sheet);
@@ -727,7 +774,7 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
                 _ => None,
             })
             .map(|w| {
-                let (from, to, mate, remark) = wire_from_to(sheet, &defs, &nets, w);
+                let (from, to, mate, remark) = wire_from_to_indexed(sheet, defs, nets, marks, &index, w);
                 vec![
                     sheet.name.clone(),
                     from,
@@ -752,10 +799,10 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
             }
             for core in &c.cores {
                 let kinds = [
-                    core_end_kind(sheet, &defs, c, core, RunEnd::A),
-                    core_end_kind(sheet, &defs, c, core, RunEnd::B),
+                    core_end_kind(sheet, defs, c, core, RunEnd::A),
+                    core_end_kind(sheet, defs, c, core, RunEnd::B),
                 ];
-                let (from, to, mate, remark) = from_to(sheet, &nets, &mark_ids(sheet, &defs), kinds);
+                let (from, to, mate, remark) = from_to(sheet, &index, kinds);
                 let wire_no = RunEnd::BOTH
                     .iter()
                     .find_map(|&end| match core.end(end) {
@@ -2197,5 +2244,56 @@ mod tests {
         let mut project = Project::new("t");
         put(&mut project, 0, [resistor("R1", 12.5, 0.0), wire_between((20.0, 0.0), (50.0, 0.0))]);
         assert_eq!(ends(&project), vec![end("R1:2", "", "")]);
+    }
+
+    /// K1:A1 と R1:1 が、それぞれ別のシートで同じラベル P24 につながる図。
+    fn two_sheet_label_project() -> Project {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
+        let mut coil = part("relay_coil", "K1", "");
+        let Entity::Symbol(s) = &mut coil else { unreachable!() };
+        s.at = Point::new(100.0, 100.0);
+        let def = crate::symbol::resolve_symbol("relay_coil").unwrap();
+        let a1 = pin_positions(s, &def).into_iter().find(|(no, _)| no == "A1").unwrap().1;
+        put(&mut project, 0, [coil, wire_between((a1.x, a1.y), (a1.x, 20.0)), label("P24", a1.x, 20.0)]);
+        put(&mut project, 1, [resistor("R1", 100.0, 0.0), wire_between((92.5, 0.0), (50.0, 0.0)), label("P24", 50.0, 0.0)]);
+        project
+    }
+
+    /// A wire ending on a label lists the only device on the same label even when that device is on another sheet.
+    /// ラベルで終わる電線は、同じラベルの機器が別のシートに1つだけあるときも、その機器が行き先に書かれる。
+    #[test]
+    fn a_label_end_reaches_the_only_device_on_another_sheet() {
+        let rows = wire_list_rows(&two_sheet_label_project());
+        assert_eq!(&rows[0][1..3], ["K1:A1", "R1:1"], "{rows:?}");
+        assert_eq!(rows[0][4], "", "{rows:?}");
+    }
+
+    /// When several devices on other sheets share the label, the label name is kept and the row is marked "multi".
+    /// 同じラベルの機器が別のシートに複数あるときは、ラベル名のまま備考が multi になる。
+    #[test]
+    fn a_label_shared_by_devices_on_other_sheets_is_marked_multi() {
+        let mut project = two_sheet_label_project();
+        put(&mut project, 1, [resistor("R2", 100.0, 50.0), wire_between((92.5, 50.0), (50.0, 50.0)), label("P24", 50.0, 50.0)]);
+        let rows = wire_list_rows(&project);
+        let row = rows.iter().find(|r| r[2] == "P24" || r[1] == "K1:A1").expect("1枚目の行");
+        assert_eq!((&row[1..3], row[4].as_str()), (&["K1:A1".to_string(), "P24".to_string()][..], REMARK_MULTI_ENDED), "{rows:?}");
+    }
+
+    /// The mate column also shows the mate declared by a connector that is reached through a label on another sheet.
+    /// 別のシートのコネクタへラベル越しに届くときも、そのコネクタの嵌合相手が嵌合相手列に書かれる。
+    #[test]
+    fn the_mate_of_a_connector_on_another_sheet_is_listed() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
+        put(&mut project, 0, [resistor("R1", 12.5, 0.0), wire_between((20.0, 0.0), (50.0, 0.0)), label("S1", 50.0, 0.0)]);
+        let mut plug = connector("J1", Some("J12"), 100.0, 0.0);
+        let Entity::Symbol(s) = &mut plug else { unreachable!() };
+        let def = crate::symbol::resolve_symbol("connector_plug").unwrap();
+        let pin = pin_positions(s, &def)[0].1;
+        put(&mut project, 1, [plug, label("S1", pin.x, pin.y), wire_between((pin.x, pin.y), (pin.x, 40.0))]);
+        let rows = wire_list_rows(&project);
+        let row = rows.iter().find(|r| r[0] == project.sheets[0].name && r[2] == "R1:2").expect("1枚目の行");
+        assert_eq!((row[1].as_str(), row[3].as_str()), ("J1:1", "J12"), "{rows:?}");
     }
 }
