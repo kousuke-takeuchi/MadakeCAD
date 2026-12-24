@@ -21,6 +21,16 @@
 - **公開用**は`docs/`直下に読み順の連番(`01-overview.md`〜`12-roadmap.md`、目次=README.md)。**内部資料**(開発用)は`docs/internal/`
 - 既存の日本語のみの内部資料は段階的に英語正本へ移行する(移行までは日本語版が正)
 
+## 取扱説明書ルール(2026-12-25決定・必須)
+
+MadakeCADは、利用者向けの取扱説明書と手動テストケースを常に網羅した状態で持つ。
+
+- **機能を追加・変更したコミットに、その説明のページ(`manual/`)と手動テストケース(`tests/manual_cases/TC-<領域>-<番号>.md`)を含める**。画面の文言(`src/locales/ja.json`)を変えたら、説明書とテストケースの引用も同じコミットで直す
+- 説明書は日本語だけで書く(上の「英語を正本」の規則は`docs/`のもので、説明書には適用しない)。文章はmanual-kitの`ja-help-writing`、ページの組み立ては`user-manual`に従う
+- 画面のない機能、押しても動かないボタンを、動くものとして書かない。確認できなかった事実は「未確認」と書く
+- ビルドと検査: `manual/.venv/bin/python tools/manual/build.py`(警告は失敗。`scripts/check-all.sh`が`manual/.venv`のあるときに実行する)。環境の作り方、書き方、画面写真の予定は`tools/manual/README.md`
+- `tools/manual/`のツールとそのテストはmanual-kitから取り込んだもので、「テスト=詳細仕様設計書ルール」(仕様文、`gen_spec.py`)の対象外
+
 ## 必読ドキュメント
 
 - 内部資料の索引: `docs/internal/README.md`
@@ -59,6 +69,7 @@ npm run tauri dev                 # アプリ起動(vite + cargo)
 cd src-tauri && cargo test        # Rustテスト(コアはここに集中)
 npx vue-tsc --noEmit              # フロント型チェック
 python3 -m unittest discover -s freecad-addon/tests   # FreeCADアドオン(純Python部分)のテスト
+manual/.venv/bin/python tools/manual/build.py   # 取扱説明書とテスト実施画面のビルド(manual/dist/。準備はtools/manual/README.md)
 scripts/check-all.sh              # 全検査を並列に実行して1つの表で結果を出す(ブランチごとにpush前に1回。開発中は対象を絞ったテストだけ)
 ```
 

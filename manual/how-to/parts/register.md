@@ -1,0 +1,66 @@
+# 部品と電線品番表を登録する
+
+部品DBの部品と、プロジェクトの電線品番表を登録します。登録する画面はありません。自動化の機能を使います。
+
+:::{admonition} 前提
+:class: prereq
+1. アプリを起動していること。
+2. 自動化の機能を使えること（{doc}`/how-to/automation/index`）。
+:::
+
+:::{div} flow
+- 登録方法を選択
+- 内容を送信
+- 検索して確認
+:::
+
+［管理］タブの［部品DB管理］は、まだ使えません。
+
+## 部品を登録する
+
+| 方法 | 指定 |
+|---|---|
+| MCP | `upsert_part`（削除は `delete_part`）。{doc}`/how-to/automation/mcp`を参照してください。 |
+| Link API | `POST /api/v1/parts`（削除は `DELETE /api/v1/parts/{型番}`）。{doc}`/how-to/automation/link-api`を参照してください。 |
+
+型番（`part_no`）が同じ部品があると、内容が上書きされます。
+
+| 項目 | 内容 |
+|---|---|
+| `part_no` | 型番 |
+| `maker`、`name`、`category` | メーカー、名称、分類 |
+| `symbol_id` | 配置するシンボル。空だと画面から配置できません。 |
+| `rated_voltage`、`rated_current_a` | 定格電圧、定格電流 (A) |
+| `contact_config` | 接点構成（`2NO+2NC` の形式） |
+
+:::{warning}
+上書きでは、指定しなかった項目は空になります。変更するときは、すべての項目を指定してください。
+:::
+
+## 電線品番表を登録する
+
+電線品番表は、線色、線径sq、電線品番、備考（省略できます）のCSVで登録します。
+
+```text
+線色,線径sq,電線品番,備考
+赤,0.75,SAMPLE0001,
+水色,0.3,SAMPLE0002,
+```
+
+| 方法 | 指定 |
+|---|---|
+| Link API | `POST /api/v1/project/wire-parts/csv` の `csv` に、CSVの内容を指定します。 |
+| MCP、`madake exec` | `set_wire_parts` で表を指定します。 |
+
+CSVに誤りが1行でもあると、表は変更されません。
+
+:::{warning}
+登録すると、表全体が置き換わります。誤って置き換えたときは、［元に戻す］を実行してください。
+:::
+
+Link APIの `/api/v1/wire-parts` は、部品DB側の別の表です。［品番 (自動)］には使われません。
+
+## テストケース
+
+```{testcase-links} TC-PARTS-008
+```
