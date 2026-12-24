@@ -1,0 +1,49 @@
+# 実測した電線の長さを書き戻す
+
+FreeCADの経路の長さを測定して、MadakeCADの配線の長さに書き込みます。
+
+:::{admonition} 前提
+:class: prereq
+1. {doc}`route-wires` の手順で、経路を配線に対応付けていること。
+2. 経路のオブジェクトがあるFreeCADのドキュメントを表示していること。
+:::
+
+:::{div} flow
+- ［Wires］タブ
+- ［Measure routes → write back lengths］
+- ［Yes］
+- MadakeCADで確認
+:::
+
+## 手順
+
+:::{admonition} 画面写真（準備中）
+:class: shot-todo
+`freecad-writeback-confirm`: ［Write back wire lengths］の確認の画面。手順2、3の位置に番号を付ける。
+:::
+
+:::{div} steps
+1. ［Wires］タブをクリックします。
+2. ［Measure routes → write back lengths］をクリックします。
+3. 確認の画面で［Yes］をクリックします。
+:::
+
+:::{admonition} 結果
+:class: result
+長さがm単位（1mm刻み）でMadakeCADに書き込まれ、出所がFreeCADになります。
+電線リストと、検証の電圧降下の計算に使われます。
+:::
+
+:::{warning}
+手作業で入力した長さは、計測した値に置き換わります。
+MadakeCADの［元に戻す］を1回操作すると、書き戻し全体が元に戻ります。
+:::
+
+測定の対象は、表示中のFreeCADのドキュメントにある、`madake_id`が配線を指すオブジェクトすべてです。
+［Unlink］した経路も`madake_id`が残っていれば測定され、再び対応付けられます。
+対象から外す場合は、オブジェクトを削除するか、`madake_id`プロパティを空にします。
+
+## テストケース
+
+```{testcase-links} TC-FREECAD-008 TC-FREECAD-009
+```
