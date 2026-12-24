@@ -1194,6 +1194,13 @@ impl Engine {
                     let sheet = self.project.sheet(*id).expect("checked above");
                     reserve_sheet(sheet, *mode, &mut numberer);
                 }
+                // 1枚だけ振るときは、ほかのシートの線番・名前もすべて予約する
+                // (Append = そのシートにあるものを全部残す扱い)
+                if sheet_id.is_some() {
+                    for other in self.project.sheets.iter().filter(|s| !targets.contains(&s.id)) {
+                        reserve_sheet(other, RenumberMode::Append, &mut numberer);
+                    }
+                }
                 // 2周目: シート順に採番して書き込む
                 let mut ops = Vec::new();
                 let mut inverse = Vec::new();
@@ -3671,6 +3678,84 @@ mod tests {
         assert!(patch.ops.is_empty());
         assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
         assert!(engine.can_redo());
+    }
+
+    /// 1枚目に線番1・2の配線、2枚目に線番が`second`の独立した配線2本を持つプロジェクト。
+    fn two_sheet_wires(second: [Option<&str>; 2]) -> (Engine, SheetId, SheetId) {
+        let mut project = Project::new("t");
+        let mut sheet2 = Sheet::new("S2", PaperSize::A3, Orientation::Landscape);
+        let numbered = |y: f64, net: Option<&str>| {
+            let mut wire = sample_wire();
+            if let Entity::Wire(w) = &mut wire {
+                w.points = vec![Point::new(10.0, y), Point::new(50.0, y)];
+                w.net = net.map(str::to_string);
+            }
+            wire
+        };
+        for (y, net) in [(10.0, "1"), (20.0, "2")] {
+            let wire = numbered(y, Some(net));
+            project.sheets[0].entities.insert(wire.id(), wire);
+        }
+        for (y, net) in [10.0, 20.0].into_iter().zip(second) {
+            let wire = numbered(y, net);
+            sheet2.entities.insert(wire.id(), wire);
+        }
+        let (s1, s2) = (project.sheets[0].id, sheet2.id);
+        project.sheets.push(sheet2);
+        (Engine::new(project), s1, s2)
+    }
+
+    /// シートの線番を上の配線から順に並べる。
+    fn wire_numbers(engine: &Engine, sheet_id: SheetId) -> Vec<String> {
+        let mut wires: Vec<(f64, String)> = engine
+            .project()
+            .sheet(sheet_id)
+            .unwrap()
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Wire(w) => Some((w.points[0].y, w.net.clone().unwrap_or_default())),
+                _ => None,
+            })
+            .collect();
+        wires.sort_by(|a, b| a.0.total_cmp(&b.0));
+        wires.into_iter().map(|(_, n)| n).collect()
+    }
+
+    /// Numbering one sheet does not reuse wire numbers that are already on another sheet.
+    /// 1枚のシートだけに線番を振るときも、ほかのシートで使っている番号は使わない。
+    #[test]
+    fn numbering_one_sheet_skips_numbers_used_on_other_sheets() {
+        let (mut engine, s1, s2) = two_sheet_wires([None, None]);
+        engine
+            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Append, start: 1 })
+            .unwrap();
+        assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
+        assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
+    }
+
+    /// Redoing the numbers of one sheet from scratch still skips the numbers on other sheets.
+    /// 1枚のシートの番号を振り直すときも、ほかのシートの番号は飛ばす。
+    #[test]
+    fn renumbering_one_sheet_from_scratch_skips_numbers_on_other_sheets() {
+        let (mut engine, s1, s2) = two_sheet_wires([Some("8"), Some("9")]);
+        engine
+            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Renumber, start: 1 })
+            .unwrap();
+        assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
+        assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
+    }
+
+    /// Redoing the numbers of the whole project starts again from the first number.
+    /// プロジェクト全体の番号を振り直すと、最初の番号から振り直す。
+    #[test]
+    fn renumbering_the_whole_project_starts_from_the_first_number() {
+        let (mut engine, s1, s2) = two_sheet_wires([Some("8"), Some("9")]);
+        engine
+            .execute(Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1 })
+            .unwrap();
+        assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
+        assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
     }
 
     /// A new edit after undo clears the redo history (standard editor behavior).
