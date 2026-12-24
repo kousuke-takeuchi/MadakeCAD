@@ -119,7 +119,8 @@ pub fn run_op(exe: &Path, deck: &str, expected_nodes: &[String]) -> Result<BTree
         std::process::id(),
         SEQ.fetch_add(1, Ordering::Relaxed)
     ));
-    let full = format!("{deck}.control\nop\nprint all\n.endc\n.end\n");
+    // 既定の7桁では、高い電圧の回路で短い電線の電圧差が丸めで消える (電流は電圧差 / 抵抗で求める)
+    let full = format!("{deck}.control\nset numdgt=15\nop\nprint all\n.endc\n.end\n");
     std::fs::write(&file, full)?;
     let result = std::process::Command::new(exe)
         .arg("-b")
@@ -202,6 +203,14 @@ some noise line
         assert_eq!(map.len(), 3, "{map:?}");
     }
 
+    /// Values printed with many digits are read without losing them.
+    /// 桁数の多い計算結果も、桁を落とさずに読み取ります。
+    #[test]
+    fn parse_print_all_keeps_all_digits() {
+        let map = parse_print_all("n1 = 1.999998999999600e+02\nv1#branch = -1.00000060032471e+00\n");
+        assert_eq!((map["n1"], map["v1#branch"]), (199.99989999996, -1.00000060032471));
+    }
+
     /// The ngspice executable is located by priority: MADAKE_NGSPICE env var, then PATH, then OS default install paths; a missing env path falls through.
     /// ngspiceの実行ファイルは MADAKE_NGSPICE環境変数→PATH→OS既定パス の優先順で探索され、存在しないenv指定は次へフォールバックする。
     #[test]
@@ -246,6 +255,20 @@ some noise line
         assert!((map["n1"] - 24.0).abs() < 1e-6, "{map:?}");
         assert!((map["n2"] - 12.0).abs() < 1e-6, "{map:?}");
         assert!((map["v1#branch"] + 2.0).abs() < 1e-6, "{map:?}");
+    }
+
+    /// A drop of a few millionths of a volt on a 200 V circuit survives in the result, so the current of a very short wire can be calculated.
+    /// 200V の回路でも100万分の数V の電圧差が計算結果に残り、ごく短い電線の電流を計算できます。
+    #[test]
+    fn small_drops_on_a_high_voltage_are_kept() {
+        let Some(exe) = find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let deck = "* small drop\nV1 n1 0 DC 200\nR1 n1 n2 0.00001\nR2 n2 0 199.99999\n";
+        let map = run_op(&exe, deck, &["n1".to_string(), "n2".to_string()]).expect("run_op");
+        let amps = (map["n1"] - map["n2"]) / 0.00001;
+        assert!((amps - 1.0).abs() < 1e-3, "{map:?}");
     }
 
     fn solution(entries: &[(&str, f64)]) -> BTreeMap<String, f64> {
