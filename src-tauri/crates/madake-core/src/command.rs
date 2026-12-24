@@ -3758,6 +3758,61 @@ mod tests {
         assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
     }
 
+    /// Measures how long one edit, undo, redo and batch take on a large drawing (run by hand, it only prints times).
+    /// 大きな図面で編集・undo・redo・バッチ1回にかかる時間を測る (手動で実行し、時間を表示する)。
+    #[test]
+    #[ignore]
+    fn timing_of_history_operations_on_a_large_drawing() {
+        let mut project = Project::new("t");
+        let sheet_id = project.sheets[0].id;
+        let entities = &mut project.sheets[0].entities;
+        let mut first = None;
+        for i in 0..1000 {
+            let mut symbol = place("resistor");
+            if let Entity::Symbol(s) = &mut symbol {
+                s.at = Point::new(f64::from(i % 40) * 10.0, f64::from(i / 40) * 10.0);
+                s.reference = format!("R{}", i + 1);
+            }
+            first.get_or_insert(symbol.id());
+            entities.insert(symbol.id(), symbol);
+        }
+        for i in 0..3000 {
+            let mut wire = sample_wire();
+            if let Entity::Wire(w) = &mut wire {
+                let (x, y) = (f64::from(i % 60) * 7.5, f64::from(i / 60) * 5.0);
+                w.points = vec![Point::new(x, y), Point::new(x + 5.0, y)];
+            }
+            entities.insert(wire.id(), wire);
+        }
+        let mut engine = Engine::new(project);
+        let id = first.unwrap();
+        let step = || Command::MoveEntities { sheet_id, ids: vec![id], dx: 2.5, dy: 0.0 };
+        const RUNS: usize = 20;
+        let mut samples: [Vec<std::time::Duration>; 5] = Default::default();
+        for _ in 0..RUNS {
+            let t = std::time::Instant::now();
+            engine.execute(step()).unwrap();
+            samples[0].push(t.elapsed());
+            let t = std::time::Instant::now();
+            engine.undo().unwrap().unwrap();
+            samples[1].push(t.elapsed());
+            let t = std::time::Instant::now();
+            engine.redo().unwrap().unwrap();
+            samples[2].push(t.elapsed());
+            let t = std::time::Instant::now();
+            engine.execute_batch(vec![step()], EditOrigin::User).unwrap();
+            samples[3].push(t.elapsed());
+            let t = std::time::Instant::now();
+            let copy = std::hint::black_box(engine.project().clone());
+            samples[4].push(t.elapsed());
+            drop(copy);
+        }
+        for (name, mut s) in ["execute", "undo", "redo", "batch", "clone"].into_iter().zip(samples) {
+            s.sort();
+            println!("{name}: median {:?} (min {:?})", s[RUNS / 2], s[0]);
+        }
+    }
+
     /// A new edit after undo clears the redo history (standard editor behavior).
     /// undo後に新しい編集をするとredo履歴は消える(一般的なエディタと同じ挙動)。
     #[test]
