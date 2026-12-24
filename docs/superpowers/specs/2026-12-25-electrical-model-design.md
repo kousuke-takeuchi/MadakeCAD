@@ -49,7 +49,7 @@ looks like a pass.
 
 ## How established tools handle it
 
-- **Schematic CAD does little calculation; sizing tools do it from product data.** A calculation tool for
+- **Sizing tools do the calculation from product data.** A calculation tool for
   low-voltage installations sizes cables and protective devices, checks cascading and selectivity, and relies on
   a multi-manufacturer catalogue [S1]. A protection coordination tool works on time-current curves from a
   verified device library [S2]. A manufacturer's planning tool dimensions a network with short-circuit
@@ -57,7 +57,7 @@ looks like a pass.
   One vendor describes sizing in a calculation tool and exporting the result to the schematic tool [S4]. The
   point for this spec: **judging protection coordination needs manufacturer curve data**, which a drawing does
   not have.
-- **Sizing rules.** IEC 60204-1 makes current-carrying capacity depend on insulation, number of loaded
+- **Sizing rules.** IEC 60204-1 (as read from a public copy of the 2006 EN text, see Sources) makes current-carrying capacity depend on insulation, number of loaded
   conductors, installation method, grouping and ambient temperature, gives a table for PVC copper conductors at
   40 °C by installation method, and limits the voltage drop from the supply point to the load to 5 % [S5]. In
   Japan the allowable currents of insulated wire are tabulated by size (for example 2 mm² 27 A, 3.5 mm² 37 A,
@@ -118,7 +118,9 @@ Coil { rated_v, system, pickup_ratio: f64 (default 0.85), dropout_ratio: f64 (de
   `parse_quantity` accepts them.
 - Wires: `sq` and length are numbers today (`core/model.rs:1304-1310`) and stay. Insulation class and
   installation condition are project settings (below), not per wire, in the first version.
-- Nets: the potential definition of the wire number spec gives system and nominal voltage per net.
+- Nets: the potential definition of the wire number spec gives kind (`Dc` or `Ac`) and nominal voltage per net.
+  Whether an AC net is single-phase or three-phase (`Ac1` / `Ac3`) comes from the source device, not from the
+  potential; kinds `Pe`, `Signal` and `Unknown` give no system.
 
 ### 3. Result state
 
@@ -151,8 +153,9 @@ In scope, in this order:
 - **Level 2** replaces the per-wire 3 % test (`core/verify.rs:547`). The limit is a project setting with presets
   taken from the sources: 5 % ([S5]) and 2 % feeder + 2 % branch ([S7]).
 - **Level 3.** `SimCase` (`core/model.rs:180-194`) gets `states: BTreeMap<DeviceId, SwitchState>` with
-  `Operated | Released`; an operated device closes its make contacts and opens its break contacts, using the
-  function kinds of the device model. `open_switches` is migrated to it. Coil coupling: solve, set each relay to
+  `Operated | Released | ForcedOpen`; an operated device closes its make contacts and opens its break contacts,
+  using the function kinds of the device model (device stage 3). `ForcedOpen` opens every contact of the device,
+  which is what `open_switches` means today (`core/spice.rs:428`, `:536-539`); `open_switches` is migrated to it. Coil coupling: solve, set each relay to
   operated when its coil voltage is at or above pickup, released at or below dropout, solve again, at most 20
   rounds; a state that does not settle is reported as `sim.sequence_unstable` with the devices involved. Timers
   and latching behaviour are out of scope.
@@ -185,24 +188,32 @@ Out of scope, with the reason:
 ### 5. Running
 
 The solver runs on a copy of the data it needs, outside the document lock, and the result carries the document
-revision it was computed for; a result for an older revision is shown as stale. (Engine spec: revision.)
+revision it was computed for; a result for an older revision is shown as stale. The mechanism (copy, release,
+revision tag) is stage 6 of the engine spec; stage 3 of this spec uses it and does not build its own.
 
 ## File format and migration
 
-Prerequisites: migration chain (engine spec); device table (device model stage 1) for typed data; connection
-table (connection spec stage 2) for level 1.
+Prerequisites: migration chain (engine spec) for stages 2 and later; device table (device model stage 1) for
+typed data; for stage 3 the connection table (connection spec stage 2), the function kinds of device stage 3
+and the lock-free calculation of engine stage 6; for stage 4 the potentials of wire number stage 5.
 
 One `format_version` step per stage that changes the file; numbers assigned at merge time.
 
-- Stage 2 migration "typed electrical data": for each device, read the attributes that are used today
+- Stage 2 also stores the project's electrical settings (ampacity table, limits); additive, defaults equal to
+  stage 1's fixed values.
+- Stage 2 migration "typed electrical data": for each device, read `SymbolInstance.value` where today's code
+  takes an electrical value from it (source voltage `core/verify.rs:423`, `core/spice.rs:257`; fuse rating
+  `core/verify.rs:577`, `core/sim.rs:383`; converter output `core/spice.rs:485`) and the attributes that are used today
   (`voltage`, `current_a`, `rating_a`, `pin_rating_a`, `i_max_a`, `i_out_a`, `i_limit_a`, `r_int_ohm`, `v_out`,
   `eta`, `v_min`, `v_in_min`; `core/spice.rs:256-258`, `:451`, `:466`, `:485-500`, `core/sim.rs:383-501`) with
-  `parse_quantity`. A value that parses moves into `Device.electrical`; a value that does not stays as an
+  `parse_quantity`. For `value` only, the migration has its own legacy reader: a leading `DC` or `AC` followed
+  by a quantity in volts (`DC24V`) is split into `system` and `nominal_v`; this reader is not used for new input.
+  A value that parses moves into `Device.electrical`; a value that does not stays as an
   attribute and gets `elec.unreadable_value`. **A value that today reads differently from what it says (the
   `500mA` case) changes its meaning in this step**; the migration writes a list of such devices into
   `migration_notes` (engine spec, section 5) so the user can review them.
-- Stage 3 migration "switch states": `SimCase.open_switches` becomes `states` with `Released` for each named
-  device. `overrides` keep working on attribute names for one release and map to typed fields.
+- Stage 3 migration "switch states": `SimCase.open_switches` becomes `states` with `ForcedOpen` for each named
+  device, keyed by device id, so migrated cases give the same result. `overrides` keep working on attribute names for one release and map to typed fields.
 
 ## Commands
 
@@ -239,9 +250,11 @@ Running an analysis is not a command; it changes nothing in the document.
 ## Staged rollout
 
 1. **Honest results.** `parse_quantity`, `elec.unreadable_value`, analysis status with the three failure
-   causes, missing nodes not read as 0 V, sizes above the table "not judged", named ampacity tables. Works on
+   causes, missing nodes not read as 0 V, sizes above the table "not judged", the ampacity table named in the
+   result (one fixed default table; choosing a table per project is stage 2). Works on
    today's attributes and per-sheet deck. Closes D10, D11, D12. No file change.
-2. **Typed data.** `Device.electrical`, parts `ratings`, migration with the review list, the "Electrical"
+2. **Typed data.** `Device.electrical`, parts `ratings`, `SetElectricalSettings` and the stored settings,
+   migration with the review list, the "Electrical"
    section of the properties panel (designed first, per the project's design workflow; this is sub-project 3 of the simulation
    work named in `2026-11-17-sim-cases-design.md:4-5`).
 3. **Project-wide DC and contact states.** Deck from connections, accumulated drop, switch states and coil

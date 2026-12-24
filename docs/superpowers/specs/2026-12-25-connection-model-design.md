@@ -1,8 +1,7 @@
 # Physical connection model (design)
 
 Date: 2026-12-25. Status: draft for review; nothing here is approved or implemented.
-Redesign candidate R2 of the full review of 2026-12-25. Review items covered: R2, D2, D5 (report side), D6, D7,
-and the cable and terminal part of D8. Read `2026-12-25-redesign-order.md` first.
+Redesign candidate R2 of the full review of 2026-12-25. Review items covered: R2, D2, D5 (report side), D6, D7. Read `2026-12-25-redesign-order.md` first.
 
 This spec describes the **target**. Other sessions are adding stopgaps in `netlist.rs`, `reports.rs` and
 `terminal_chart.rs` on the current data model today; those should converge to the single table described here,
@@ -27,8 +26,8 @@ The drawing stores lines. Every output that needs a physical connection works it
   `core/netlist.rs`, `core/spice.rs`, `core/verify.rs`, `core/sim.rs`, `core/xref.rs`, `core/reports.rs`,
   `core/plc.rs` or `core/panel_wiring.rs` (search of commit `73ceb2e`).
 - **D7**: the terminal chart reads wires only, by matching a wire vertex to the terminal point
-  (`core/terminal_chart.rs:1285-1308`); the PLC report and the panel wiring report do the same with their own
-  matching (`core/plc.rs:306-325`, `core/panel_wiring.rs:62-82`). A cable core assigned straight to a pin
+  (`core/terminal_chart.rs:1285-1308`); the PLC report and the panel wiring report also read wires only, with
+  the netlist's point-on-wire test (`core/plc.rs:306-325`, `core/panel_wiring.rs:62-82`). A cable core assigned straight to a pin
   (`CoreEnd::Pin`, `core/model.rs:1121-1136`) is a connection in the netlist (`core/netlist.rs:558`) and appears
   in none of them. The simulation ignores cables (`core/spice.rs:242-253`).
 - The three reports and the netlist use three different tests for "this wire is on this pin": any point of a
@@ -100,15 +99,19 @@ Connection {
   net: NetId,                                // index into the project netlist of this build
   conductor: Conductor,
   wire_ids: Vec<EntityId>,                   // drawn wires on the path, for highlighting
-  number: Option<String>,                    // see the wire number spec
+  number: Option<WireNumberId>,              // wire number spec; the text of `Wire.net` until its stage 1
   length_m: Option<f64>, length_source: LengthSource,
   from_end: EndTreatment, to_end: EndTreatment,
   harness: Option<String>,
 }
-EndRef { device: DeviceId, terminal: String }          // device model spec; terminal = real terminal number
+EndRef { device: DeviceId, function: String, terminal: String, side: Option<Side> }
+  // device model spec. function = Function.key, so the plug and the socket of a mated pair are different ends.
+  // terminal = real terminal number once the resolver of device stage 3 exists, the pin name before that.
+  // side = inside | outside, only on terminals of a terminal strip.
+CableRef = Entity(EntityId) | Device(DeviceId)          // the `Cable` entity until stage 6, the cable device after
 Conductor =
   | Wire   { color, sq, part_no }
-  | Core   { cable: DeviceId, core: String }
+  | Core   { cable: CableRef, core: String }
   | Jumper { strip: DeviceId, kind: JumperKind }
   | Internal                                            // through a terminal, a mated connector pair
 EndTreatment { kind: none | ferrule | twin_ferrule | ring | fork | pin | other, part_no: String, strip_mm: Option<f64> }
@@ -123,8 +126,10 @@ connection (colour, size, part from the drawn wires on its path; a disagreement 
 Stored, because the drawing cannot say it:
 
 ```
-Project.connection_data: BTreeMap<ConnectionKey, ConnectionData>
-ConnectionData { length_m, length_source, from_end: Option<EndTreatment>, to_end: Option<EndTreatment>, note }
+Project.connection_data: Vec<ConnectionDataEntry>   // { key: ConnectionKey, data: ConnectionData }; a list in the
+                                                   // file, because a struct cannot be a JSON object key; indexed in memory
+ConnectionData { length_m, length_source, from_end: Option<EndTreatment>, to_end: Option<EndTreatment>, note,
+                 number: Option<WireNumberId> }    // number: only with numbering scope `Connection` (wire number spec, stage 6)
 Project.net_sequences: Vec<NetSequence>        // NetSequence { ends: Vec<EndRef> }: the order inside one net
 Project.termination_rules: Vec<TerminationRule>// { sq range, terminal kind of the device, EndTreatment }
 ```
@@ -165,7 +170,7 @@ Device.kind = terminal_strip:
   accessories: Vec<Accessory>  // { before: terminal key or end, kind, part_no }
   sides: SideRule              // which pin side of the symbols is internal; explicit, default "left is inside"
 Device.kind = cable:
-  cores: Vec<Core>             // { key, color, sq: Option<f64>, number: Option<String> }
+  cores: Vec<Core>             // { key, color, sq: Option<f64>, number: Option<WireNumberId> }
   shield: Option<Shield>       // { grounded, drain_core: Option<core key> }
   length_m, length_source
 ```
@@ -181,7 +186,8 @@ Device.kind = cable:
   ends. Both produce `Conductor::Core`. The two ends of a run may be on different sheets, because a `CoreEnd`
   names a device terminal, not an entity of one sheet.
 - A mated plug and socket stay two nets, as today (`docs/13-specification.md:991`); the table links the two with
-  an `Internal` connection per pole so that a From-To can be followed through the pair. (Decision 4.)
+  an `Internal` connection per pole, from the `plug` function to the `socket` function of the connector device,
+  so that a From-To can be followed through the pair. (Decision 4.)
 
 ### 5. Reports as views of the table
 
@@ -201,15 +207,19 @@ wire cut list are new kinds. `terminal_diagram` already draws from the chart alo
 
 ## File format and migration
 
-Prerequisites: the migration chain of the engine spec, and stage 1 of the device model (device ids).
+Prerequisites: the migration chain of the engine spec for stages 3 and later. Stage 1 needs nothing. Stage 2
+needs stage 1 of the device model, because an `EndRef` names a device id; terminal strips are already devices
+then (without typed content), cables are named by entity through `CableRef` until stage 6.
 
 One `format_version` step per stage that changes the file; numbers are assigned at merge time.
 
 - Stage 3 migration "terminal strips": each `terminal_block_*` symbol (`core/terminal_chart.rs:178-180`) becomes
   a strip device with its terminals; `attrs["jumpers"]`, `["terminal_numbers"]`, `["accessories"]`,
-  `["swapped"]` (`core/terminal_chart.rs:46-50`, `:435`) move into the device and are removed from the symbol;
+  `["swapped"]` (`core/terminal_chart.rs:46-50`, `:435`) move into the `content` of the strip device that
+  device stage 1 created and are removed from the symbol;
   `sides` is set so that every existing chart keeps its inside and outside (`core/terminal_chart.rs:1337`).
-- Stage 4 migration "connection data": none needed; the tables start empty. `Wire.length_m` is kept.
+- Stage 4 "connection data" and stage 5 "net sequences": additive, the tables start empty; each still gets an
+  (empty) entry in the migration table, as the engine spec requires. `Wire.length_m` is kept.
 - Stage 6 migration "cables": each `Cable` entity keeps its geometry and gets a cable device with its cores;
   `CoreEnd::Pin { part, pin }` (`core/model.rs:1121-1136`) becomes an `EndRef`.
 
@@ -231,7 +241,8 @@ All through `Engine::execute`, each with an inverse.
 
 Changed: `SetWireLengths` (`core/command.rs:287-303`) stays for one release and is applied to the connection
 that owns the wire when there is exactly one. `RenumberTerminals`, `SetTerminalNumbers`, `SetTerminalLevels`,
-`InsertSpareTerminals` (`core/command.rs:192-241`) act on the strip device. `AddCable`
+`InsertSpareTerminals` (`core/command.rs:192-241`) act on the strip device from stage 3 on (they write the
+symbol attribute until then). `AddCable`
 (`core/command.rs:896-917`) creates the cable device together with the entity.
 
 No command stores a connection. Topology is edited by drawing.
@@ -322,7 +333,8 @@ beside the table. The tests those sessions write stay as tests of the table.
    (b) Also crimp height, pull-off length and machine codes as in [S11]. Recommendation: (a); (b) only when a
    specific wire processing machine is targeted.
 6. **`Wire.length_m`.** (a) Keep as a fallback input (proposed). (b) Migrate into connection data and remove.
-   Recommendation: (a) for one release, then (b), because two places for one length will disagree.
+   Recommendation: (a). Removing the field is not part of this rollout; it is decided again after stage 4 has been
+   in use, because two places for one length will eventually disagree.
 
 ## Sources
 
