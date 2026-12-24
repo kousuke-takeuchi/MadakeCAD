@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 fn setup() -> (SharedDoc, Router) {
+    crate::isolate_user_folders();
     let doc = SharedDoc::new(Engine::new(Project::new("テストプロジェクト")));
     let agent = madake_mcp::agent::manager(&doc, 9310);
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

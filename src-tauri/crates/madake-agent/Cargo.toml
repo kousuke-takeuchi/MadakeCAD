@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "AIエージェント基盤: Claude Code CLIのstream-json駆動と会話管理"
+# Integration tests are listed below: one merged binary plus the files that set environment variables.
+autotests = false
 
 [dependencies]
 serde = { workspace = true }
@@ -19,3 +21,30 @@ calamine = "0.37"
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "io-util"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[lib]
+doctest = false
+
+[[test]]
+name = "it"
+path = "tests/it.rs"
+
+[[test]]
+name = "knowledge_docs"
+path = "tests/knowledge_docs.rs"
+
+[[test]]
+name = "knowledge_env"
+path = "tests/knowledge_env.rs"
+
+[[test]]
+name = "manager_api_provider"
+path = "tests/manager_api_provider.rs"
+
+[[test]]
+name = "manager_gemini_provider"
+path = "tests/manager_gemini_provider.rs"
+
+[[test]]
+name = "settings"
+path = "tests/settings.rs"

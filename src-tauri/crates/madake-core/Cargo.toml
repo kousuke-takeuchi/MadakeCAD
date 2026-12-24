@@ -22,3 +22,7 @@ resvg = "0.45"
 rusqlite = { version = "0.40", features = ["bundled"] }
 dirs = "6"
 base64 = "0.23"
+
+# No doc tests exist; building the empty doc-test binary only cost time.
+[lib]
+doctest = false

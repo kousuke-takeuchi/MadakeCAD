@@ -177,7 +177,8 @@ struct SlowStore;
 
 impl secrets::SecretStore for SlowStore {
     fn get(&self, _: &str) -> madake_agent::Result<Option<String>> {
-        std::thread::sleep(madake_mcp::agent::KEYCHAIN_TIMEOUT * 3);
+        // Only a little longer than the wait, so the test process is not held up by this thread at exit
+        std::thread::sleep(madake_mcp::agent::KEYCHAIN_TIMEOUT + std::time::Duration::from_secs(1));
         Ok(Some("sk-ant-too-late".into()))
     }
     fn set(&self, _: &str, _: &str) -> madake_agent::Result<()> {
