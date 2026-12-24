@@ -222,6 +222,12 @@ export const useDocumentStore = defineStore("document", {
             }
             break;
           }
+          case "sheet_moved": {
+            const sheets = this.project?.sheets;
+            const from = sheets?.findIndex((s) => s.id === op.sheet_id) ?? -1;
+            if (sheets && from >= 0) sheets.splice(op.index, 0, ...sheets.splice(from, 1));
+            break;
+          }
           case "sheet_meta_updated": {
             const sheet = this.project?.sheets.find((s) => s.id === op.sheet.id);
             if (sheet) {

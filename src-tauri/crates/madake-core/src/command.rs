@@ -30,6 +30,11 @@ pub enum Command {
         sheet_id: SheetId,
         name: String,
     },
+    /// シートの並べ替え。`index`は移動後の位置 (末尾を超える値は末尾)。
+    MoveSheet {
+        sheet_id: SheetId,
+        index: usize,
+    },
     SetTitleBlock {
         sheet_id: SheetId,
         title_block: TitleBlock,
@@ -328,6 +333,8 @@ pub enum PatchOp {
     ProjectReplaced { project: Project },
     SheetAdded { index: usize, sheet: Sheet },
     SheetRemoved { sheet_id: SheetId },
+    /// シートの並び順が変わった。`index`は移動後の位置。
+    SheetMoved { sheet_id: SheetId, index: usize },
     /// シートのメタ情報(名前・表題欄・改訂欄)更新。entitiesは含まない。
     SheetMetaUpdated { sheet: Sheet },
     EntityUpserted { sheet_id: SheetId, entity: Entity },
@@ -742,6 +749,24 @@ impl Engine {
                         sheet_id: *sheet_id,
                         name: old,
                     }],
+                ))
+            }
+            Command::MoveSheet { sheet_id, index } => {
+                let old = self
+                    .project
+                    .sheets
+                    .iter()
+                    .position(|s| s.id == *sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let new = (*index).min(self.project.sheets.len() - 1);
+                if new == old {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                let sheet = self.project.sheets.remove(old);
+                self.project.sheets.insert(new, sheet);
+                Ok((
+                    vec![PatchOp::SheetMoved { sheet_id: *sheet_id, index: new }],
+                    vec![Command::MoveSheet { sheet_id: *sheet_id, index: old }],
                 ))
             }
             Command::SetTitleBlock {
@@ -2802,6 +2827,119 @@ mod tests {
         engine.undo().unwrap().unwrap();
         assert_eq!(engine.project().sheets.len(), 2);
         assert_eq!(engine.project().sheets[1].id, new_id);
+    }
+
+    /// 3枚のシート (Sheet1, B, C) を持つエンジンと、並び順のシートid。
+    fn three_sheets() -> (Engine, Vec<SheetId>) {
+        let mut project = Project::new("test");
+        for name in ["B", "C"] {
+            project.sheets.push(Sheet::new(name, PaperSize::A3, Orientation::Landscape));
+        }
+        let ids = project.sheets.iter().map(|s| s.id).collect();
+        (Engine::new(project), ids)
+    }
+
+    fn sheet_order(engine: &Engine) -> Vec<SheetId> {
+        engine.project().sheets.iter().map(|s| s.id).collect()
+    }
+
+    /// Moving the first sheet to the last position shifts the sheets in between one place forward.
+    /// 先頭のシートを末尾へ移すと、間のシートが1つずつ前に詰まる。
+    #[test]
+    fn move_sheet_forward() {
+        let (mut engine, ids) = three_sheets();
+        let patch = engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 2 }).unwrap();
+        assert_eq!(sheet_order(&engine), vec![ids[1], ids[2], ids[0]]);
+        assert!(matches!(patch.ops[..], [PatchOp::SheetMoved { sheet_id, index: 2 }] if sheet_id == ids[0]));
+    }
+
+    /// Moving the last sheet to the front shifts the other sheets one place back.
+    /// 末尾のシートを先頭へ移すと、ほかのシートが1つずつ後ろへずれる。
+    #[test]
+    fn move_sheet_backward() {
+        let (mut engine, ids) = three_sheets();
+        engine.execute(Command::MoveSheet { sheet_id: ids[2], index: 0 }).unwrap();
+        assert_eq!(sheet_order(&engine), vec![ids[2], ids[0], ids[1]]);
+    }
+
+    /// A position past the end puts the sheet last.
+    /// シート数を超える位置を指定すると末尾に移る。
+    #[test]
+    fn move_sheet_past_the_end_goes_last() {
+        let (mut engine, ids) = three_sheets();
+        let patch = engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 99 }).unwrap();
+        assert_eq!(sheet_order(&engine), vec![ids[1], ids[2], ids[0]]);
+        assert!(matches!(patch.ops[..], [PatchOp::SheetMoved { index: 2, .. }]));
+    }
+
+    /// Moving a sheet to where it already is changes nothing and adds no undo step.
+    /// 今と同じ位置への移動は何も変えず、元に戻す履歴も増えない。
+    #[test]
+    fn move_sheet_to_the_same_place_adds_no_history() {
+        let (mut engine, ids) = three_sheets();
+        for (sheet_id, index) in [(ids[1], 1), (ids[2], 99)] {
+            let patch = engine.execute(Command::MoveSheet { sheet_id, index }).unwrap();
+            assert!(patch.ops.is_empty());
+        }
+        assert_eq!(engine.undo_depth(), 0);
+        assert_eq!(engine.revision(), 0);
+    }
+
+    /// Moving a sheet that does not exist is refused.
+    /// 存在しないシートの移動は拒否される。
+    #[test]
+    fn move_an_unknown_sheet_is_refused() {
+        let (mut engine, ids) = three_sheets();
+        let err = engine
+            .execute(Command::MoveSheet { sheet_id: Uuid::new_v4(), index: 0 })
+            .unwrap_err();
+        assert!(matches!(err, CoreError::SheetNotFound(_)), "{err:?}");
+        assert_eq!(sheet_order(&engine), ids);
+    }
+
+    /// Undoing a sheet move puts the sheets back in their previous order.
+    /// シートの移動を元に戻すと、移動前の並び順になる。
+    #[test]
+    fn undo_restores_the_sheet_order() {
+        let (mut engine, ids) = three_sheets();
+        engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 2 }).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert_eq!(sheet_order(&engine), ids);
+    }
+
+    /// Redoing an undone sheet move applies the same order again.
+    /// 元に戻した移動をやり直すと、移動後の並び順にもう一度なる。
+    #[test]
+    fn redo_repeats_the_sheet_move() {
+        let (mut engine, ids) = three_sheets();
+        engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 2 }).unwrap();
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        assert_eq!(sheet_order(&engine), vec![ids[1], ids[2], ids[0]]);
+    }
+
+    /// Moving a sheet leaves its contents and every sheet id exactly as they were.
+    /// シートを移動しても、中の要素とどのシートのidも変わらない。
+    #[test]
+    fn move_sheet_leaves_contents_and_ids_untouched() {
+        let (mut engine, ids) = three_sheets();
+        engine.execute(Command::AddEntity { sheet_id: ids[0], entity: sample_wire() }).unwrap();
+        let before = serde_json::to_value(engine.project().sheet(ids[0]).unwrap()).unwrap();
+        engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 1 }).unwrap();
+        let after = serde_json::to_value(engine.project().sheet(ids[0]).unwrap()).unwrap();
+        assert_eq!(before, after);
+        assert_eq!(sheet_order(&engine), vec![ids[1], ids[0], ids[2]]);
+    }
+
+    /// The sheet move command is plain JSON ("move_sheet" with a sheet id and a position).
+    /// シート移動のコマンドは、シートidと位置を持つ素のJSON (move_sheet) で送れる。
+    #[test]
+    fn move_sheet_is_plain_json() {
+        let id = Uuid::new_v4();
+        let json = serde_json::json!({"type": "move_sheet", "sheet_id": id, "index": 1});
+        let cmd: Command = serde_json::from_value(json.clone()).unwrap();
+        assert!(matches!(cmd, Command::MoveSheet { index: 1, .. }));
+        assert_eq!(serde_json::to_value(&cmd).unwrap(), json);
     }
 
     /// Adding a sheet without naming a kind gives an ordinary schematic sheet, and a panel-layout sheet is added by asking for the panel kind (undo removes it either way).

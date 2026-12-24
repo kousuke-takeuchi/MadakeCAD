@@ -477,6 +477,8 @@ export type Command =
     }
   | { type: "remove_sheet"; sheet_id: string }
   | { type: "rename_sheet"; sheet_id: string; name: string }
+  /** シートの並べ替え。indexは移動後の位置 (末尾を超える値は末尾)。 */
+  | { type: "move_sheet"; sheet_id: string; index: number }
   | { type: "set_title_block"; sheet_id: string; title_block: TitleBlock }
   | { type: "set_revisions"; sheet_id: string; revisions: Revision[] }
   /** シートの注記文字高 (mm) の設定。nullで既定 (2.0mm) へ戻す。範囲は1.0〜3.5mm。 */
@@ -624,6 +626,7 @@ export type PatchOp =
   | { op: "project_replaced"; project: Project }
   | { op: "sheet_added"; index: number; sheet: Sheet }
   | { op: "sheet_removed"; sheet_id: string }
+  | { op: "sheet_moved"; sheet_id: string; index: number }
   | { op: "sheet_meta_updated"; sheet: Sheet }
   | { op: "entity_upserted"; sheet_id: string; entity: Entity }
   | { op: "entity_removed"; sheet_id: string; id: string }
