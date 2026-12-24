@@ -10,6 +10,7 @@ import { X } from "lucide-vue-next";
 import { filterFor, pickSave } from "../composables/fileActions";
 import type { ReportKind } from "../ipc";
 import { REPORT_KINDS, useReportDialogStore } from "../stores/reports";
+import { inlineErrorText } from "../composables/errorText";
 import { useUiStore } from "../stores/ui";
 
 const dialog = useReportDialogStore();
@@ -111,7 +112,7 @@ async function run() {
           </div>
         </div>
 
-        <p v-if="dialog.error" class="error">{{ dialog.error }}</p>
+        <p v-if="dialog.error" class="error">{{ inlineErrorText(dialog.error, "write") }}</p>
       </div>
 
       <div class="footer">

@@ -3,14 +3,18 @@
 // Tauri外のブラウザ検証では`window.*`) を通す。webviewの`window.confirm`/`prompt`は
 // 実装が無く無言で既定値を返すので、アプリの導線から直接呼んではならない。
 // ファイルの状態(パス・未保存・最近使ったファイル)はprojectFile storeが持ち、ここは
-// ダイアログと確認、ログ出力だけを担当する。
+// ダイアログと確認、ログ出力、失敗のトーストだけを担当する。
 
 import { entityKindLabels, type EntityKind } from "../components/entityKindLabels";
+import { documentName } from "../components/saveState";
 import { i18n } from "../i18n";
 import { ipc, type ExportReport } from "../ipc";
 import { useDocumentStore } from "../stores/document";
-import { isDxfPath, isKicadPath, useProjectFileStore } from "../stores/projectFile";
+import { fileNameOf, isDxfPath, isKicadPath, useProjectFileStore } from "../stores/projectFile";
+import { useToastsStore, type ToastAction } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
+import { useUnsavedConfirmStore, type UnsavedChoice } from "../stores/unsavedConfirm";
+import { errorKindOf, errorText, osErrorCode, type FileOperation } from "./errorText";
 import { nativeDialogs, type DialogFilter, type NativeDialogs } from "./nativeDialogs";
 
 type Filter = DialogFilter;
@@ -19,8 +23,8 @@ type Filter = DialogFilter;
 export interface FileDialogs {
   pickSave(defaultPath: string, filters: Filter[]): Promise<string | null>;
   pickOpen(filters: Filter[]): Promise<string | null>;
-  /** 未保存の編集を捨ててよいかの確認。trueで続行。 */
-  confirmDiscard(message: string): Promise<boolean>;
+  /** 未保存の変更をどうするかの確認 (保存 / 保存しない / キャンセル)。 */
+  confirmUnsaved(name: string): Promise<UnsavedChoice>;
 }
 
 /**
@@ -37,14 +41,8 @@ export async function pickSave(defaultPath: string, filters: Filter[]): Promise<
  * 最近使ったファイルから恒久的に消さないための判定。
  */
 export function isMissingFileError(message: string): boolean {
-  const lower = message.toLowerCase();
-  return (
-    lower.includes("no such file") ||
-    lower.includes("not found") ||
-    lower.includes("notfound") ||
-    lower.includes("os error 2") ||
-    message.includes("見つかりません")
-  );
+  // 番号3 (Windowsの「パスが見つからない」) はドライブが未接続のときにも返るので含めない
+  return errorKindOf(message) === "notFound" && osErrorCode(message) !== 3;
 }
 
 /** 読み込める図面形式 (プロジェクト以外)。 */
@@ -63,8 +61,7 @@ export function osFileDialogs(dialogs: NativeDialogs = nativeDialogs): FileDialo
     pickSave: (defaultPath, filters) =>
       dialogs.save(defaultPath, filters, i18n.global.t("file.promptSave")),
     pickOpen: (filters) => dialogs.open(filters, i18n.global.t("file.promptOpen")),
-    confirmDiscard: (message) =>
-      dialogs.confirm(message, { title: i18n.global.t("file.discardTitle"), kind: "warning" }),
+    confirmUnsaved: (name) => useUnsavedConfirmStore().ask(name),
   };
 }
 
@@ -74,6 +71,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
   const store = useDocumentStore();
   const file = useProjectFileStore();
   const ui = useUiStore();
+  const toasts = useToastsStore();
   const t = (key: string, params?: Record<string, unknown>) =>
     i18n.global.t(`file.${key}`, params ?? {});
 
@@ -82,10 +80,62 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     extensions: ["mdkproj"],
   });
 
-  /** 未保存の編集があれば捨ててよいか確認する。無ければそのまま続行。 */
+  /** 失敗のトースト。本文は「対象: 利用者向けの理由」。元のエラー文字列はログだけに残す。 */
+  function failureToast(
+    title: string,
+    name: string,
+    e: unknown,
+    operation: FileOperation,
+    actions?: ToastAction[],
+  ) {
+    toasts.push({
+      kind: "err",
+      title: i18n.global.t(`toast.${title}`),
+      body: i18n.global.t("toast.body", { name, message: errorText(e, operation) }),
+      actions,
+    });
+  }
+
+  function saveFailed(path: string, e: unknown) {
+    ui.log(t("saveFailedLog", { path, message: String(e) }));
+    failureToast("saveFailed", fileNameOf(path), e, "write", [
+      { label: t("saveAs"), run: () => void saveProjectAs() },
+    ]);
+  }
+
+  /**
+   * 未保存の編集があればどうするか確認する。続行してよければ、その判断が対象にした
+   * revisionを返す (中止ならnull)。「保存」は保存できたときだけ続行し、保存中に
+   * エージェントなどの編集が届いて未保存のまま残っていれば、もう一度確認する。
+   *
+   * `covered`は、すでに判断を済ませたrevision。それから図面が変わっていなければ確認しない。
+   */
+  async function decideUnsaved(covered: number | null = null): Promise<number | null> {
+    while (file.dirty && store.revision !== covered) {
+      const choice = await dialogs.confirmUnsaved(
+        documentName(file.fileName, store.project?.name, t("untitled")),
+      );
+      if (choice === "cancel") return null;
+      if (choice === "discard") covered = store.revision;
+      else if (!(await saveProject())) return null;
+    }
+    return store.revision;
+  }
+
   async function confirmDiscard(): Promise<boolean> {
-    if (!file.dirty) return true;
-    return dialogs.confirmDiscard(t("discardConfirm"));
+    return (await decideUnsaved()) !== null;
+  }
+
+  /**
+   * 未保存の編集を確認してから、開くファイルを選んで読み込む。
+   * 選んでいるあいだに届いた編集があれば、読み込む前にもう一度確認する。
+   */
+  async function pickAndOpen(filters: Filter[]): Promise<boolean> {
+    const covered = await decideUnsaved();
+    if (covered === null) return false;
+    const path = await dialogs.pickOpen(filters);
+    if (!path || (await decideUnsaved(covered)) === null) return false;
+    return openPath(path);
   }
 
   /** 既定の保存ファイル名 (開いているファイル、無ければプロジェクト名)。 */
@@ -123,6 +173,8 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       // 未マウント・権限の揺れ) だけのエントリは残す
       if (isMissingFileError(message)) file.removeRecent(path);
       ui.log(t("openFailedLog", { path, message }));
+      const title = isKicadPath(path) || isDxfPath(path) ? "importFailed" : "openFailed";
+      failureToast(title, fileNameOf(path), message, "read");
       return false;
     }
   }
@@ -133,7 +185,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       ui.log(t("saveLog", { path }));
       return true;
     } catch (e) {
-      ui.log(t("saveFailedLog", { path, message: String(e) }));
+      saveFailed(path, e);
       return false;
     }
   }
@@ -143,6 +195,42 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     const path = await dialogs.pickSave(defaultSavePath(), [projectFilter()]);
     if (!path) return false;
     return saveTo(path);
+  }
+
+  /**
+   * 上書き保存。保存先が未定なら「名前を付けて保存」になる。
+   * 保存先が決まっているかの判定はstoreの`save()`に任せる (分岐は1か所)。
+   */
+  async function saveProject(): Promise<boolean> {
+    const target = file.path;
+    try {
+      if (await file.save()) {
+        ui.log(t("saveLog", { path: target }));
+        return true;
+      }
+    } catch (e) {
+      saveFailed(target ?? "", e);
+      return false;
+    }
+    return saveProjectAs();
+  }
+
+  /** 帳票CSV (部品表 / 電線リスト) を書き出す。 */
+  async function exportCsv(
+    defaultName: string,
+    what: string,
+    write: (path: string) => Promise<unknown>,
+  ): Promise<void> {
+    const path = await dialogs.pickSave(defaultName, filterFor("csv"));
+    if (!path) return;
+    try {
+      await write(path);
+    } catch (e) {
+      ui.log(t("exportFailedLog", { what, path, message: String(e) }));
+      failureToast("exportFailed", fileNameOf(path), e, "write");
+      return;
+    }
+    ui.log(t("exportLog", { what, path }));
   }
 
   return {
@@ -160,6 +248,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
         await file.create(t("untitled"));
       } catch (e) {
         ui.log(t("newFailedLog", { message: String(e) }));
+        failureToast("newFailed", t("untitled"), e, "write");
         return false;
       }
       ui.log(t("newLog"));
@@ -167,17 +256,11 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     },
     /** OSのダイアログでファイルを選んで開く。未保存の編集があれば先に確認する。 */
     async openProject(): Promise<boolean> {
-      if (!(await confirmDiscard())) return false;
-      const path = await dialogs.pickOpen([projectFilter(), kicadFilter(), dxfFilter()]);
-      if (!path) return false;
-      return openPath(path);
+      return pickAndOpen([projectFilter(), kicadFilter(), dxfFilter()]);
     },
     /** KiCad回路図 / DXFを選んで読み込む (リボン「読み込み/書き出し」)。未保存の編集があれば先に確認する。 */
     async importFile(kind: ImportKind): Promise<boolean> {
-      if (!(await confirmDiscard())) return false;
-      const path = await dialogs.pickOpen([kind === "kicad" ? kicadFilter() : dxfFilter()]);
-      if (!path) return false;
-      return openPath(path);
+      return pickAndOpen([kind === "kicad" ? kicadFilter() : dxfFilter()]);
     },
     /**
      * 直前に読み込んだDXFを、選んだ配線レイヤで読み直す (リボンの「配線レイヤ」ボタン)。
@@ -210,6 +293,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
         else report = await ipc.exportKicad(sheet.id, path);
       } catch (e) {
         ui.log(t("exportFailedLog", { what: t(`exportKind.${kind}`), path, message: String(e) }));
+        failureToast("exportFailed", fileNameOf(path), e, "write");
         return false;
       }
       ui.log(t("exportLog", { what: t(`exportKind.${kind}`), path }));
@@ -229,23 +313,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       if (!(await confirmDiscard())) return false;
       return openPath(path);
     },
-    /**
-     * 上書き保存。保存先が未定なら「名前を付けて保存」になる。
-     * 保存先が決まっているかの判定はstoreの`save()`に任せる (分岐は1か所)。
-     */
-    async saveProject(): Promise<boolean> {
-      const target = file.path;
-      try {
-        if (await file.save()) {
-          ui.log(t("saveLog", { path: target }));
-          return true;
-        }
-      } catch (e) {
-        ui.log(t("saveFailedLog", { path: target, message: String(e) }));
-        return false;
-      }
-      return saveProjectAs();
-    },
+    saveProject,
     saveProjectAs,
     exportSvg(): Promise<boolean> {
       return this.exportSheet("svg");
@@ -253,17 +321,11 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     exportPdf(): Promise<boolean> {
       return this.exportSheet("pdf");
     },
-    async exportBom() {
-      const path = await dialogs.pickSave(t("bomFile"), filterFor("csv"));
-      if (!path) return;
-      await ipc.exportBom(path);
-      ui.log(t("exportLog", { what: t("exportBom"), path }));
+    exportBom(): Promise<void> {
+      return exportCsv(t("bomFile"), t("exportBom"), (path) => ipc.exportBom(path));
     },
-    async exportWireList() {
-      const path = await dialogs.pickSave(t("wireListFile"), filterFor("csv"));
-      if (!path) return;
-      await ipc.exportWireList(path);
-      ui.log(t("exportLog", { what: t("exportWireList"), path }));
+    exportWireList(): Promise<void> {
+      return exportCsv(t("wireListFile"), t("exportWireList"), (path) => ipc.exportWireList(path));
     },
   };
 }

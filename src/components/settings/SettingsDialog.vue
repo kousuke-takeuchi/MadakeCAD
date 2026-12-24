@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 設定ダイアログ (Pencilデザイン「設定ダイアログ - CAD調リデザイン」準拠)。
 // EPLAN/ACADEのオプションダイアログ様式: 左カテゴリツリー+グループボックス+OK/キャンセル/適用。
-// 実装済みは「一般」(言語) と「エージェント」カテゴリで、他カテゴリはプレースホルダを表示する。
+// カテゴリは「一般」(言語) と「エージェント」。
 // 文字列はすべてi18nカタログ経由 (docs/internal/specs/i18n.md)。
 import { Check, KeyRound, RefreshCw, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
@@ -30,8 +30,8 @@ const settings = useSettingsStore();
 const chat = useChatStore();
 const { t, te } = useI18n();
 
-type TabId = "general" | "agent" | "chat" | "mcp" | "account";
-const tabs: TabId[] = ["general", "agent", "chat", "mcp", "account"];
+type TabId = "general" | "agent";
+const tabs: TabId[] = ["general", "agent"];
 const activeTab = ref<TabId>("agent");
 
 /** パス入力欄(適用/OKするまでは設定に反映しない)。 */
@@ -455,7 +455,7 @@ async function changeLanguage(ev: Event) {
                 </button>
                 <template v-else>
                   <button class="btn secondary" @click="updates.openReleasePage()">{{ t("updates.releaseNotes") }}</button>
-                  <button class="btn primary" :disabled="updateBusy" @click="updates.install(t('updates.unsavedConfirm'))">
+                  <button class="btn primary" :disabled="updateBusy" @click="updates.install()">
                     {{ updates.support === "manual" ? t("updates.openReleasePage") : t("updates.installRestart") }}
                   </button>
                 </template>
@@ -464,7 +464,7 @@ async function changeLanguage(ev: Event) {
             <p v-if="settings.error" class="error">{{ settings.error }}</p>
           </template>
 
-          <template v-else-if="activeTab === 'agent'">
+          <template v-else>
             <div class="group">
               <div class="group-head"><span>{{ t("settings.agent.providerGroup") }}</span><i /></div>
               <div class="form-row">
@@ -879,10 +879,6 @@ async function changeLanguage(ev: Event) {
 
             <p v-if="settings.error" class="error">{{ settingsError }}</p>
           </template>
-
-          <p v-else class="placeholder">
-            {{ t("settings.placeholder", { category: t(`settings.category.${activeTab}`) }) }}
-          </p>
         </div>
       </div>
 
@@ -1082,6 +1078,5 @@ async function changeLanguage(ev: Event) {
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.placeholder { margin: 0; font-size: 12px; color: var(--ui-muted); padding: 14px 0; }
 .error { margin: 0; font-size: 11px; color: var(--err-fg); }
 </style>

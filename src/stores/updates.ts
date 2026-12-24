@@ -16,9 +16,8 @@ import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { nativeDialogs } from "../composables/nativeDialogs";
+import { useFileActions } from "../composables/fileActions";
 import { ipc, inTauri, type UpdateSupport } from "../ipc";
-import { useProjectFileStore } from "./projectFile";
 
 /** リリースの一覧ページ (リリースノート・手動での入れ替え)。 */
 export const RELEASES_URL = "https://github.com/kousuke-takeuchi/MadakeCAD/releases/latest";
@@ -69,6 +68,8 @@ export const useUpdatesStore = defineStore("updates", {
   getters: {
     /** この環境で確認できるか (開発ビルド・ブラウザ検証モードは確認しない)。 */
     canCheck: (state) => state.support === "supported" || state.support === "manual",
+    /** 新しい版の入れ替えを始められる状態か。 */
+    isInstallable: (state) => state.status === "available",
     /** 作図画面右下の通知カードを出すか。 */
     showNotice: (state) =>
       state.foundAtStartup &&
@@ -126,17 +127,20 @@ export const useUpdatesStore = defineStore("updates", {
     },
 
     /**
-     * 更新して再起動する。未保存の図面があれば先に確認し、断られたら何もしない。
+     * 更新して再起動する。未保存の図面があれば先に確認し (保存 / 保存しない / キャンセル)、
+     * キャンセルや保存の失敗なら何もしない。
      * ダウンロード中は進み具合を持ち、入れ替えが済んだらアプリを再起動する。
      * `manual` (Linuxの.deb/.rpm) はリリースページを開くだけ。
      */
-    async install(confirmText: string): Promise<boolean> {
+    async install(): Promise<boolean> {
       if (this.support === "manual") {
         await this.openReleasePage();
         return false;
       }
-      if (!pending || this.status !== "available") return false;
-      if (useProjectFileStore().dirty && !(await nativeDialogs.confirm(confirmText, { kind: "warning" }))) return false;
+      if (!pending || !this.isInstallable) return false;
+      if (!(await useFileActions().confirmClose())) return false;
+      // 確認の表示中に状態が変わっていれば (二重に押した場合など) 始めない
+      if (!pending || !this.isInstallable) return false;
       this.status = "downloading";
       this.downloaded = 0;
       this.total = null;

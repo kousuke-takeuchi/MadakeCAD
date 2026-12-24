@@ -11,6 +11,7 @@ import { useI18n } from "vue-i18n";
 import { ListOrdered, Upload, X } from "lucide-vue-next";
 import { useDocumentStore } from "../stores/document";
 import { usePlcIoStore } from "../stores/plcIo";
+import { inlineErrorText } from "../composables/errorText";
 import { useUiStore } from "../stores/ui";
 
 const plc = usePlcIoStore();
@@ -157,7 +158,7 @@ function openGenerate() {
         </div>
 
         <p class="caption">{{ t("plcIo.note") }}</p>
-        <p v-if="plc.error" class="error">{{ plc.error }}</p>
+        <p v-if="plc.error" class="error">{{ inlineErrorText(plc.error, "read") }}</p>
       </div>
 
       <div class="footer">

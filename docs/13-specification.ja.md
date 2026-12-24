@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4467仕様項目**。
+全6領域・**4566仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4069,6 +4069,26 @@
 - 画像は読み込まず、代替文字を表示したリンクにする <sub>`reply markdown`</sub>
 - 外部で開いてよいURLはhttp(s)だけ <sub>`reply markdown`</sub>
 
+### deadControls
+
+- プロジェクトマネージャーのツールバーは「シートを追加」と「プロジェクトを開く」だけを表示する <sub>`controls without a function`</sub>
+- タイトルバーに印刷ボタンは表示しない <sub>`controls without a function`</sub>
+- ステータスバーの切り替えボタンはグリッド表示・グリッドスナップ・直交モードの3つだけになる <sub>`controls without a function`</sub>
+- ステータスバーに固定表示の「MCP 9310」「モデル」「▾」は出さない <sub>`controls without a function`</sub>
+- 設定ダイアログのカテゴリは「一般」と「エージェント」の2つだけになる <sub>`controls without a function`</sub>
+- デバイスの右クリックメニューに「未配置をまとめて配置」は表示しない <sub>`controls without a function`</sub>
+- チャットの「コンテキストに追加」メニューは添付と図面からの追加だけを表示する <sub>`controls without a function`</sub>
+- 線番の自動採番ダイアログに、選べない「ゾーン基準」は表示しない <sub>`controls without a function`</sub>
+- 採番方式は「連番」だけなので、選択ボタンを付けずに値として表示する <sub>`controls without a function`</sub>
+- 端子番号の振り直しに、選べない「選択行」の指定は表示しない <sub>`controls without a function`</sub>
+
+### diagnosticText
+
+- 知っている指摘コードには、すべて英語と日本語の文がある。 <sub>`diagnostic titles`</sub>
+- 知らないコードには汎用の文を出す。 <sub>`diagnostic titles`</sub>
+- 内部コードそのものを画面の文として返すことはない。 <sub>`diagnostic titles`</sub>
+- 知らない重さには中立の印を付ける。 <sub>`diagnostic titles`</sub>
+
 ### ファイル操作のショートカット
 
 - ⌘N=新規 / ⌘O=開く / ⌘S=保存 / ⇧⌘S=名前を付けて保存 <sub>`editor shortcuts: ファイル操作`</sub>
@@ -4092,6 +4112,16 @@
 - 配置は「(120, 45.5, 0) mm / 90°」の形で、FreeCADアドオンのパネルと同じ文面になる。 <sub>`mechLink`</sub>
 - 計算で出た端数 (45.500000000000004 のような値) は有効6桁に丸めて表示する。 <sub>`mechLink`</sub>
 - 未同期の配置は空文字になり、「3D対応付け」行はオブジェクト名だけを出す。 <sub>`mechLink`</sub>
+
+### modalKeyGuard
+
+- 確認の表示中は、Delete、元に戻す、Escのどれも、後ろのダイアログには届かない <sub>`keys while the unsaved changes dialog is open`</sub>
+- 確認を表示していないときは、キー入力をそのまま下の画面へ渡す <sub>`keys while the unsaved changes dialog is open`</sub>
+- Escを押すと、キャンセルになる <sub>`keys while the unsaved changes dialog is open`</sub>
+- Tabは次のボタン、Shift+Tabは前のボタンへ、ダイアログの中だけでフォーカスを移す <sub>`keys while the unsaved changes dialog is open`</sub>
+- EnterとSpaceは、選んでいるボタンを押す動作のまま使える <sub>`keys while the unsaved changes dialog is open`</sub>
+- フォーカスは、最後のボタンの次に最初のボタンへ、最初のボタンの前に最後のボタンへ移る <sub>`keys while the unsaved changes dialog is open`</sub>
+- ダイアログのボタン以外にフォーカスがあるときは、Tabで最初のボタンへ移る <sub>`keys while the unsaved changes dialog is open`</sub>
 
 ### propertyCommands
 
@@ -4123,12 +4153,36 @@
 - 銘板の文字・文字高・位置・追従・型番を1回のupdate_entityで書き、空の2行目は付けない <sub>`nameplateUpdateCommand`</sub>
 - 文字高が正の数でなければ、また何も変えていなければ図面を変えない <sub>`nameplateUpdateCommand`</sub>
 
+### ribbonCleanup
+
+- 機能のない操作(部品DB管理・表題欄の編集・型番から挿入・複数母線・トリムなど)はリボンに表示しない <sub>`ribbon`</sub>
+- 選択ツールに切り替える大ボタンの表示名は「選択」になる <sub>`ribbon`</sub>
+- どのタブを開いても、押せるボタンが少なくとも1つ表示される <sub>`ribbon`</sub>
+- 「回路図」タブは、部品を挿入、配線、線番とラベル、編集、図形、検証の順にグループを並べる <sub>`ribbon`</sub>
+- 「回路図」タブには、各グループの操作を決まった順に表示する <sub>`ribbon`</sub>
+- 「プロジェクト」タブは、プロジェクト、シート、作図の開始の順にグループを並べる <sub>`ribbon`</sub>
+- プロジェクト情報、シートの追加、用紙、改訂欄は「プロジェクト」タブにある <sub>`ribbon`</sub>
+- 部品表、電線リスト、SVG、PDFの書き出しは「回路図」タブに重複して表示しない <sub>`ribbon`</sub>
+
 ### ribbonLayout
 
 - 1列に入る数ちょうどの小ボタンは、1列のままで列が増えない。 <sub>`ribbon small-button columns`</sub>
 - 1列に入る数を超えた小ボタンは、リボンからはみ出さないよう次の列へ送られる。 <sub>`ribbon small-button columns`</sub>
 - 小ボタンが1つも無いグループは列も作らない (空の列が幅だけ取らない)。 <sub>`ribbon small-button columns`</sub>
 - 2列に収まらない数の小ボタンは、必要なだけ列を増やして全部が押せる位置に並ぶ。 <sub>`ribbon small-button columns`</sub>
+
+### saveState
+
+- ファイルを開いていて変更が無ければ「保存済み」になる <sub>`title bar save state`</sub>
+- 変更があれば、保存先が未定でも「未保存」になる <sub>`title bar save state`</sub>
+- 一度も保存していない変更の無い図面には、状態を表示しない <sub>`title bar save state`</sub>
+- 文書名は開いているファイル名で、無ければプロジェクト名に拡張子を付ける <sub>`title bar save state`</sub>
+
+### sheetLabel
+
+- プロジェクトツリーはシート名だけを表示し、拡張子を付けない。 <sub>`project tree label`</sub>
+- プロジェクトツリーのシートには、並び順に1からの番号を付ける <sub>`project tree rows`</sub>
+- 盤レイアウトシートの行は、盤レイアウトのアイコンで区別する <sub>`project tree rows`</sub>
 
 ### symbolPickerDynamic
 
@@ -4149,6 +4203,11 @@
 - 失敗は理由つきで赤く出す <sub>`update status line`</sub>
 - 開発ビルドとブラウザ検証モードでは、確認しないことを淡く出す <sub>`update status line`</sub>
 - リリースノートは空行を除いた先頭3行を抜粋し、公開日は日付の部分だけを使う <sub>`update status line`</sub>
+
+### chatCard
+
+- 初回起動ではエージェントの入力カードは最小化されている。 <sub>`floating agent card`</sub>
+- カードを開いた状態は次の起動でも保たれる。 <sub>`floating agent card`</sub>
 
 ### chatComposer
 
@@ -4182,6 +4241,21 @@
 - 空の下書きにはそのまま挿入される <sub>`appendContextTag`</sub>
 - 既存の下書きとは改行で区切る(改行済みなら重ねない) <sub>`appendContextTag`</sub>
 
+### errorText
+
+- 開くファイルが無いときは、移動または削除された可能性があることを表示する <sub>`error sentences`</sub>
+- 保存先のフォルダが無いときは、保存先の変更を案内する <sub>`error sentences`</sub>
+- 書き込む権限が無いときは、保存先の変更を案内する <sub>`error sentences`</sub>
+- 読み取り専用のファイルへの保存は、書き込む権限が無いときと同じ文を表示する <sub>`error sentences`</sub>
+- 開く権限が無いときは、アクセス権の確認を案内する <sub>`error sentences`</sub>
+- ディスクの空き容量が足りないときは、ファイルが無いときの文と取り違えずに表示する <sub>`error sentences`</sub>
+- ほかのアプリが使用中のファイルは、アプリの終了を案内する <sub>`error sentences`</sub>
+- 新しいバージョンで作成されたファイルは、アプリの更新を案内する <sub>`error sentences`</sub>
+- 壊れたファイルや対応していない形式のファイルは、内容を読み取れないことを表示する <sub>`error sentences`</sub>
+- 原因が分からない失敗は、内部の文字列を出さずに「処理を完了できませんでした。」と表示する <sub>`error sentences`</sub>
+- 読み込むCSVの誤りは、何行目をどう修正するかの説明をダイアログに表示する <sub>`error sentences`</sub>
+- ダイアログの中でも、入力の誤り以外の内部の文字列は表示しない <sub>`error sentences`</sub>
+
 ### ファイルメニュー (新規/開く/保存/名前を付けて保存)
 
 - 保存先が決まっていれば「保存」はダイアログを出さずに上書きする <sub>`file menu: 保存`</sub>
@@ -4204,6 +4278,7 @@
 - 無くなっていた最近使ったファイルは一覧から外し、理由をログに出す <sub>`file menu: 新規と開く`</sub>
 - 一時的に開けなかっただけ (権限・共有ドライブ未マウント) のファイルは一覧に残す <sub>`file menu: 新規と開く`</sub>
 - 「ファイルが無い」という失敗だけを見分ける (最近使ったファイルから外すかの判断に使う) <sub>`fileActions helpers`</sub>
+- ディスクの空き容量不足や、ドライブが未接続のときの失敗は、「ファイルが無い」とは扱わない <sub>`fileActions helpers`</sub>
 - DXF書き出しは「<シート名>.dxf」を既定にDXFフィルタで保存先を聞き、表示中のシートを書き出す <sub>`file menu: シートの書き出し`</sub>
 - KiCad書き出しは「<シート名>.kicad_sch」を既定にし、SVG/PDFは従来どおり拡張子のフィルタで保存する <sub>`file menu: シートの書き出し`</sub>
 - 保存ダイアログをキャンセルすると何も書き出さない <sub>`file menu: シートの書き出し`</sub>
@@ -4213,6 +4288,25 @@
 - 配線レイヤが決まらなかったDXF読み込みは、候補のレイヤ名をログで知らせて覚えておく <sub>`file menu: DXFの配線レイヤ`</sub>
 - 選んだレイヤで読み直すと、同じファイルをそのレイヤだけを配線として読み込む <sub>`file menu: DXFの配線レイヤ`</sub>
 - 直前のDXF読み込みが無ければ読み直しは何もしない <sub>`file menu: DXFの配線レイヤ`</sub>
+- 確認には、開いているファイルの名前を表示する <sub>`file menu: 未保存の変更の確認`</sub>
+- 「保存」を選ぶと、保存してから操作を続ける <sub>`file menu: 未保存の変更の確認`</sub>
+- 「保存」で保存に失敗したら、操作を中止する <sub>`file menu: 未保存の変更の確認`</sub>
+- 「保存」で保存先の選択をキャンセルしたら、操作を中止する <sub>`file menu: 未保存の変更の確認`</sub>
+- 「保存しない」を選ぶと、保存せずに操作を続ける <sub>`file menu: 未保存の変更の確認`</sub>
+- 「キャンセル」を選ぶと、保存も操作もしない <sub>`file menu: 未保存の変更の確認`</sub>
+- 保存中に新しい編集が届いて未保存のまま残ったら、もう一度確認する <sub>`file menu: 未保存の変更の確認`</sub>
+- 保存中に届いた編集の確認でキャンセルすると、操作を中止する <sub>`file menu: 未保存の変更の確認`</sub>
+- 「保存しない」を選んだあと図面が変わっていなければ、ファイルを選んだあとに再び確認しない <sub>`file menu: 未保存の変更の確認`</sub>
+- ファイルを選んでいるあいだに編集が届いたら、読み込む前にもう一度確認する <sub>`file menu: 未保存の変更の確認`</sub>
+- 保存に失敗すると、理由と「名前を付けて保存」の操作を持つエラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
+- トーストには内部のエラー文字列を表示せず、ログにだけ残す <sub>`file menu: 失敗のトースト`</sub>
+- ファイルを開けなかったときは、エラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
+- 部品表の書き出しに失敗したときは、エラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
+
+### logText
+
+- ステータスバーの文は、先頭の英大文字のコマンド名を付けずに表示する。 <sub>`status messages`</sub>
+- 型番などで始まる文は、そのまま表示する。 <sub>`status messages`</sub>
 
 ### ネイティブダイアログ (確認/通知/ファイル選択)
 
@@ -4228,6 +4322,28 @@
 - ブラウザ検証ではネイティブのファイルダイアログが無いので、保存先はファイル名を既定にして入力してもらう <sub>`native dialogs: Tauri外 (ブラウザ検証) のフォールバック`</sub>
 - ブラウザ検証で開くパスも入力してもらい、キャンセルするとnullになる <sub>`native dialogs: Tauri外 (ブラウザ検証) のフォールバック`</sub>
 - ダイアログを持たない実行環境 (テストランナー等) では確認はfalse・入力はnullになり、例外は出さない <sub>`native dialogs: Tauri外 (ブラウザ検証) のフォールバック`</sub>
+
+### panelWidth
+
+- 幅は200pxより狭くできない。 <sub>`left panel width`</sub>
+- 幅は480pxより広くできない。 <sub>`left panel width`</sub>
+- 数でない幅は既定の260pxになる。 <sub>`left panel width`</sub>
+- 初回起動では幅260pxで開いた状態になる。 <sub>`left panel width`</sub>
+- 保存した幅と折りたたみは次の起動で戻る。 <sub>`left panel width`</sub>
+- 保存内容が壊れているときは既定の状態になる。 <sub>`left panel width`</sub>
+- 範囲外の保存値は範囲内に直して使う。 <sub>`left panel width`</sub>
+- 折りたたんだ左パネルは、表示中のタブをもう一度求めても開く。 <sub>`opening a collapsed left panel`</sub>
+- 折りたたんだ左パネルは、エージェントを開くと開く。 <sub>`opening a collapsed left panel`</sub>
+- シートを切り替えても、折りたたんだ左パネルは開かず、保存した状態も変わらない。 <sub>`opening a collapsed left panel`</sub>
+
+### severityFilter
+
+- 何も絞り込んでいないときは、すべての指摘を表示する。 <sub>`severity filter`</sub>
+- 選んだ重さの指摘だけを隠す。 <sub>`severity filter`</sub>
+- 絞り込みで隠れている件数を返す。 <sub>`severity filter`</sub>
+- 知らない重さの指摘は「情報」と一緒に隠れる。 <sub>`severity filter`</sub>
+- 重さのボタンをもう一度押すと、隠した指摘を再び表示する。 <sub>`severity filter`</sub>
+- 再実行で新しい結果が出ると、絞り込みを解除してすべて表示する。 <sub>`severity filter`</sub>
 
 ### 整えメトリクス (交差・重なり・グリッド)
 
@@ -4618,6 +4734,10 @@
 - 知識ファイルのパスを保存でき、空文字はバックエンドが未設定へ正規化する <sub>`settings store`</sub>
 - save失敗時はエラーを保持し、表示中の設定を変えない <sub>`settings store`</sub>
 
+### severity
+
+- 知らない重さは「情報」として扱う。 <sub>`finding severity`</sub>
+
 ### sheetPaper
 
 - 開くと、シートの現在の用紙サイズ・向きが下書きへ複製される <sub>`sheet paper dialog store`</sub>
@@ -4639,6 +4759,7 @@
 - 開閉トグルは再実行時にopen_switchesとして渡される <sub>`simulation store`</sub>
 - 失敗時(ngspice未導入等)はエラーメッセージを保持したままパネルを開く <sub>`simulation store`</sub>
 - 定格超過は重さごとに数えられ、結果に定格超過が無ければ空になる <sub>`simulation store`</sub>
+- 知らない重さの定格超過は「情報」の件数に入る <sub>`simulation store`</sub>
 - 計算したシートを覚え、シートの指定が無ければ先頭シートを覚える <sub>`simulation store`</sub>
 - 結果は計算したシートにだけ重ね、ほかのシートを開いているときは描かない <sub>`simulation store`</sub>
 - 計算の後で図面を編集すると結果は古いとみなされ、重ねる表示は「古い」印付きになる <sub>`simulation store`</sub>
@@ -4767,6 +4888,19 @@
 - 入れ替え済みの端子をすべて戻すと、swapped 属性そのものが消える <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - グリッドの行は、チャートで内外を入れ替えた端子かどうかを運ぶ (古いチャートで欠けていれば入れ替えなし) <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 
+### toasts
+
+- 追加したトーストは、古い順に並び、最新が下に来る <sub>`toasts`</sub>
+- 成功と情報のトーストは5秒で消える <sub>`toasts`</sub>
+- エラーと警告のトーストは、閉じるまで残る <sub>`toasts`</sub>
+- 同時に表示するのは新しいほうから4件まで <sub>`toasts`</sub>
+- 表示中のトーストを閉じると、隠れていた古いトーストが表示される <sub>`toasts`</sub>
+- 閉じたトーストは一覧から消える <sub>`toasts`</sub>
+- 同じ種類、題、本文のトーストは増やさず、最新の位置へ移す <sub>`toasts`</sub>
+- 本文が違うトーストは、題が同じでも別々に表示する <sub>`toasts`</sub>
+- 同じ成功のトーストをもう一度追加すると、消えるまでの5秒を数え直す <sub>`toasts`</sub>
+- 1件のトーストに置く操作は2つまで <sub>`toasts`</sub>
+
 ### ui
 
 - 既定はプロジェクトタブ+チャット折りたたみ <sub>`ui store: 左ドックのタブとチャット下書き`</sub>
@@ -4781,6 +4915,11 @@
 - 自分で開いた表示タブは盤シートを開いても勝手に切り替わらない <sub>`シート種別に合わせた画面の切り替え`</sub>
 - エージェントと会話中は左ドックのタブを取り上げない <sub>`シート種別に合わせた画面の切り替え`</sub>
 
+### unsavedConfirm
+
+- 確認を求めると、文書名を持ってダイアログが開き、選んだ答えが返る <sub>`unsaved changes confirmation`</sub>
+- 確認の表示中に重ねて求められた確認は、キャンセルになる <sub>`unsaved changes confirmation`</sub>
+
 ### updates
 
 - 起動時の確認で新しい版が見つかると、その版と公開日・リリースノートを持って右下の通知を出す <sub>`updates store`</sub>
@@ -4788,7 +4927,8 @@
 - 起動時の確認が通信できずに失敗しても、何も表示しない <sub>`updates store`</sub>
 - 「今すぐ確認」は、最新なら「最新です」、失敗なら理由を出す <sub>`updates store`</sub>
 - 「更新して再起動」はダウンロードの進み具合を数え、入れ替えが済んだらアプリを再起動する <sub>`updates store`</sub>
-- 未保存の図面があるときは先に確認し、断られたらダウンロードしない <sub>`updates store`</sub>
+- 未保存の図面があるときは「保存 / 保存しない / キャンセル」を確認し、キャンセルならダウンロードしない <sub>`updates store`</sub>
+- 確認で「保存」を選ぶと、図面を保存してから更新を始める <sub>`updates store`</sub>
 - ダウンロードや入れ替えに失敗したら理由を出し、再起動しない <sub>`updates store`</sub>
 - 「後で」を押した版は、この起動中は通知を出さない <sub>`updates store`</sub>
 - Linuxの.deb/.rpmでは入れ替えず、リリースページを開くだけにする <sub>`updates store`</sub>
@@ -4813,6 +4953,7 @@
 ### verification
 
 - runで診断を取得してパネルを開き、severity別に件数を数える <sub>`verification store`</sub>
+- 知らない重さの指摘は「情報」の件数に入る <sub>`verification store`</sub>
 - closeはパネルを閉じるが診断は保持する <sub>`verification store`</sub>
 - 取得失敗時はrunningが戻り、診断は空のまま <sub>`verification store`</sub>
 

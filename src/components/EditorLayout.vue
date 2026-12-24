@@ -32,10 +32,11 @@ import { useNameplatesStore } from "../stores/nameplates";
 import SymbolPickerDialog from "./SymbolPickerDialog.vue";
 import SymbolEditorDialog from "./SymbolEditorDialog.vue";
 import FrameEditorDialog from "./FrameEditorDialog.vue";
-import UpdateNotice from "./UpdateNotice.vue";
 import BlockEditorDialog from "./BlockEditorDialog.vue";
 import TitleBar from "./TitleBar.vue";
 import SettingsDialog from "./settings/SettingsDialog.vue";
+import ToastHost from "./ToastHost.vue";
+import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
 import { useRevisionsStore } from "../stores/revisions";
 import { useProjectInfoStore } from "../stores/projectInfo";
 import { useSheetPaperStore } from "../stores/sheetPaper";
@@ -267,6 +268,7 @@ onBeforeUnmount(() => {
       <div class="center-col">
         <FileTabs />
         <CanvasView />
+        <ToastHost />
         <SimulationPanel />
         <VerificationPanel />
         <VariantsPanel />
@@ -292,8 +294,8 @@ onBeforeUnmount(() => {
     <NameplateDialog />
     <SymbolEditorDialog />
     <FrameEditorDialog />
-    <UpdateNotice />
     <BlockEditorDialog />
+    <UnsavedChangesDialog />
   </div>
 </template>
 

@@ -31,11 +31,14 @@ import {
   TERMINAL_LEVEL_MAX,
   useTerminalsStore,
 } from "../stores/terminals";
+import { errorText } from "../composables/errorText";
+import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
 const terminals = useTerminalsStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
+const toasts = useToastsStore();
 const reveal = useReveal();
 const { t } = useI18n();
 
@@ -66,7 +69,9 @@ async function searchTerminalParts() {
         p.symbol_id.startsWith("terminal_block_"),
     );
   } catch (e) {
-    if (seq === partSearchSeq) partError.value = String(e);
+    if (seq !== partSearchSeq) return;
+    ui.log(String(e));
+    partError.value = errorText(e, "read");
   }
 }
 
@@ -147,11 +152,6 @@ const showRenumber = ref(false);
 const renumberStart = ref(1);
 const renumberStep = ref(1);
 const renumberPrefix = ref("");
-/**
- * 採番の対象。「選択行」はコマンドに行単位のスコープが無いためフェーズ6送りで、
- * デザインどおりラジオを並べたまま無効にする (読み取り専用の欄に化けさせない)。
- */
-const renumberScope = ref<"all" | "selected">("all");
 const renumberPopover = ref<HTMLElement | null>(null);
 /** プレビュー (適用前に、実際に付く端子番号の一覧を見せる)。 */
 const renumberPreview = computed(() =>
@@ -185,7 +185,6 @@ function toggleRenumber() {
   renumberStart.value = 1;
   renumberStep.value = 1;
   renumberPrefix.value = "";
-  renumberScope.value = "all";
   showRenumber.value = true;
 }
 
@@ -530,14 +529,24 @@ function clickRow(terminal: string, event: MouseEvent) {
   terminals.toggleRow(terminal);
 }
 
+/** 帳票の書き出し失敗をログとトーストで知らせる。 */
+function reportFailed(e: unknown) {
+  ui.log(String(e));
+  toasts.push({ kind: "err", title: t("toast.reportFailed"), body: errorText(e, "write") });
+}
+
 /** 端子台チャートをCSVで書き出す (OSの保存ダイアログ経由)。 */
 async function generateChart() {
   const id = terminals.entityId;
   if (!id) return;
   const path = await pickSave(`${terminals.reference}-terminal-chart.csv`, filterFor("csv"));
   if (!path) return;
-  const count = await ipc.exportReport("terminal-chart", "csv", id, path);
-  ui.log(t("terminals.chartLog", { reference: terminals.reference, count, path }));
+  try {
+    const count = await ipc.exportReport("terminal-chart", "csv", id, path);
+    ui.log(t("terminals.chartLog", { reference: terminals.reference, count, path }));
+  } catch (e) {
+    reportFailed(e);
+  }
 }
 
 /** 端子接続図を図枠付きのPDFで書き出す。 */
@@ -546,8 +555,12 @@ async function generateDiagram() {
   if (!id) return;
   const path = await pickSave(`${terminals.reference}-terminal-diagram.pdf`, filterFor("pdf"));
   if (!path) return;
-  const count = await ipc.exportReport("terminal-diagram", "pdf", id, path);
-  ui.log(t("terminals.diagramLog", { reference: terminals.reference, count, path }));
+  try {
+    const count = await ipc.exportReport("terminal-diagram", "pdf", id, path);
+    ui.log(t("terminals.diagramLog", { reference: terminals.reference, count, path }));
+  } catch (e) {
+    reportFailed(e);
+  }
 }
 </script>
 
@@ -610,19 +623,6 @@ async function generateDiagram() {
               <span>{{ t("terminals.renumber.prefix") }}</span>
               <input v-model="renumberPrefix" type="text" class="popover-input mono" />
             </label>
-            <div class="popover-field">
-              <span>{{ t("terminals.renumber.target") }}</span>
-              <span class="popover-radios">
-                <label class="popover-radio">
-                  <input v-model="renumberScope" type="radio" value="all" />
-                  {{ t("terminals.renumber.targetAll") }}
-                </label>
-                <label class="popover-radio" :title="t('terminals.renumber.targetSelectedHint')">
-                  <input v-model="renumberScope" type="radio" value="selected" disabled />
-                  {{ t("terminals.renumber.targetSelected", { count: terminals.selectedTerminals.length }) }}
-                </label>
-              </span>
-            </div>
             <div class="popover-preview">
               <span>{{ t("terminals.renumber.preview") }}</span>
               <div class="popover-box" :class="{ invalid: renumberIssue !== null }">
@@ -1139,7 +1139,6 @@ async function generateDiagram() {
 .popover-radios { display: flex; gap: 10px; }
 .popover-radio { display: flex; align-items: center; gap: 4px; color: var(--ui-text); }
 .popover-radio input { margin: 0; }
-.popover-radio:has(input:disabled) { color: var(--ui-muted); }
 .popover-preview {
   display: flex;
   flex-direction: column;

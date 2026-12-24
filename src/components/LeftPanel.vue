@@ -1,15 +1,15 @@
 <script setup lang="ts">
-// 左ドック (デザイン: 「左パネル(タブ式)」)。幅340px・全高。
+// 左ドック (デザイン: 「左パネル(タブ式)」)。全高。幅は右端のドラッグで変え、折りたためる。
 // タブ行 + 「プロジェクト」= ProjectPanel / 「デバイス」= DevicePanel / 「エージェント」= ChatDock。
 // プロジェクトとエージェントは v-show で常時マウントし、タブ切替で会話やストリーミングを
 // 壊さない (デバイスタブは状態を持たないので v-if でよい)。
 //
 // chat.panelOpen="expanded" の意味は「左ドックのエージェントタブ表示」。
-// 浮き入力カード (CanvasView の ChatPanel) の送信/展開もこの状態を立てるので、
-// ここで panelOpen ⇔ leftPanelTab を同期する。
-import { History, LoaderCircle, Minus } from "lucide-vue-next";
-import { computed, watch } from "vue";
+// leftPanelTab との同期は ui ストアの openAgentTab / closeAgentTab が行う。
+import { ChevronLeft, ChevronRight, History, LoaderCircle, Minus } from "lucide-vue-next";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { usePanelWidth } from "../composables/panelWidth";
 import { usePopover } from "../composables/popover";
 import { useChatStore } from "../stores/chat";
 import { useSettingsStore } from "../stores/settings";
@@ -27,6 +27,16 @@ const chat = useChatStore();
 const ui = useUiStore();
 const settings = useSettingsStore();
 const store = useDocumentStore();
+
+const { width, collapsed, setCollapsed, startResize } = usePanelWidth(
+  "madake.leftPanel",
+  () => ui.leftPanelRevealRequest,
+);
+
+/** これより狭い左パネルでは、タブ行のバッジを点とアイコンだけにする。 */
+const BADGE_TEXT_MIN_WIDTH = 460;
+const compact = computed(() => width.value < BADGE_TEXT_MIN_WIDTH);
+const connectionLabel = computed(() => t(connected.value ? "leftPanel.connected" : "leftPanel.disconnected"));
 
 const { open: historyOpen, toggle: toggleHistory, close: closeHistory } = usePopover();
 
@@ -60,20 +70,27 @@ function selectTab(tab: LeftPanelTab) {
 function minimize() {
   selectTab("project");
 }
-
-// 浮きカードからの送信/展開など、外から panelOpen が変わった場合もタブを合わせる。
-watch(
-  () => chat.panelOpen,
-  (state) => {
-    if (state === "expanded") ui.setLeftPanelTab("chat");
-    else if (ui.leftPanelTab === "chat") ui.setLeftPanelTab("project");
-  },
-);
 </script>
 
 <template>
-  <aside class="left-panel">
-    <div class="tabs" role="tablist" :aria-label="t('leftPanel.tabsLabel')">
+  <aside class="left-panel" :class="{ collapsed }" :style="collapsed ? undefined : { width: `${width}px` }">
+    <button
+      v-if="collapsed"
+      class="icon-btn reopen"
+      :title="t('leftPanel.expandPanel')"
+      @click="setCollapsed(false)"
+    >
+      <ChevronRight :size="13" />
+    </button>
+    <div
+      v-else
+      class="resizer"
+      :title="t('leftPanel.resizeHint')"
+      @pointerdown="startResize"
+      @dblclick="setCollapsed(true)"
+    />
+    <div v-show="!collapsed" class="content">
+    <div class="tabs" :class="{ compact }" role="tablist" :aria-label="t('leftPanel.tabsLabel')">
       <button
         v-for="t in tabs"
         :key="t.id"
@@ -81,6 +98,7 @@ watch(
         role="tab"
         :aria-selected="ui.leftPanelTab === t.id"
         :class="{ active: ui.leftPanelTab === t.id }"
+        :title="t.label"
         @click="selectTab(t.id)"
       >
         <span class="tab-label">{{ t.label }}</span>
@@ -88,10 +106,14 @@ watch(
       </button>
       <span class="spacer" />
 
+      <button class="icon-btn" :title="t('leftPanel.collapsePanel')" @click="setCollapsed(true)">
+        <ChevronLeft :size="13" />
+      </button>
+
       <template v-if="chatTab">
-        <span class="badge" :class="{ off: !connected }">
+        <span class="badge" :class="{ off: !connected }" :title="connectionLabel">
           <span class="dot" />
-          {{ connected ? t("leftPanel.connected") : t("leftPanel.disconnected") }}
+          <span class="badge-text">{{ connectionLabel }}</span>
         </span>
         <span
           v-if="running > 0"
@@ -99,7 +121,7 @@ watch(
           :title="t('chat.parallel.runningBadgeTitle', { count: running })"
         >
           <LoaderCircle class="spin" :size="10" />
-          {{ t("chat.parallel.runningBadge", { count: running }) }}
+          <span class="badge-text">{{ t("chat.parallel.runningBadge", { count: running }) }}</span>
         </span>
         <button
           class="icon-btn"
@@ -124,12 +146,13 @@ watch(
     <DevicePanel v-if="ui.leftPanelTab === 'devices'" />
     <PanelPartsPanel v-if="ui.leftPanelTab === 'panel' && panelSheet" />
     <ChatDock v-show="chatTab" />
+    </div>
   </aside>
 </template>
 
 <style scoped>
 .left-panel {
-  width: 340px;
+  position: relative;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -138,6 +161,31 @@ watch(
   border-right: 1px solid var(--ribbon-line);
   color: var(--ui-text);
   user-select: none;
+}
+
+.left-panel.collapsed {
+  width: 22px;
+  align-items: center;
+  padding-top: 6px;
+}
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 10;
+}
+.resizer:hover {
+  background: var(--acad-blue);
 }
 
 /* タブ行 */
@@ -160,6 +208,7 @@ watch(
   position: absolute;
   top: calc(100% + 4px);
   right: 6px;
+  max-width: calc(100% - 12px);
   z-index: 21;
 }
 .tab {
@@ -167,13 +216,24 @@ watch(
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  flex-shrink: 0;
-  padding: 7px 10px 0;
+  /* 1行に収める。足りない分はタブの名前を省略する (全体はtitleで表示) */
+  flex: 0 1 auto;
+  min-width: 20px;
+  padding: 7px 7px 0;
   border: none;
   background: transparent;
   cursor: pointer;
 }
+.tab.active {
+  flex-shrink: 0.5;
+}
+.tabs.compact .tab {
+  padding: 7px 4px 0;
+}
 .tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   font-weight: 600;
   color: var(--ui-muted);
@@ -202,6 +262,7 @@ watch(
 }
 .icon-btn {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   padding: 2px;
   border: none;
@@ -214,6 +275,7 @@ watch(
 }
 .badge {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
@@ -222,6 +284,17 @@ watch(
   font-size: 10px;
   color: var(--ok-fg);
   white-space: nowrap;
+}
+.tabs.compact .badge {
+  padding: 4px;
+}
+/* 見た目だけを隠し、読み上げの対象には残す */
+.tabs.compact .badge-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .badge .dot {
   width: 6px;

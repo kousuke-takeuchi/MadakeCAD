@@ -8,6 +8,7 @@ import { Check, X } from "lucide-vue-next";
 import { filterFor, pickSave } from "../composables/fileActions";
 import { REPORT_KINDS, usePdfBookStore } from "../stores/reports";
 import { useDocumentStore } from "../stores/document";
+import { inlineErrorText } from "../composables/errorText";
 import { useUiStore } from "../stores/ui";
 
 const book = usePdfBookStore();
@@ -77,7 +78,7 @@ async function run() {
           </div>
         </div>
 
-        <p v-if="book.error" class="error">{{ book.error }}</p>
+        <p v-if="book.error" class="error">{{ inlineErrorText(book.error, "write") }}</p>
       </div>
 
       <div class="footer">

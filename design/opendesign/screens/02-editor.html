@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>02 エディタ画面 (作図ツール、ズーム、保存状態、複数選択)</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .w { stroke: #ff6b5e; stroke-width: 1.6; fill: none; }
+  .sym { stroke: #e8eaec; stroke-width: 1.4; fill: none; }
+  .ann { fill: var(--cv-annotation); font: 11px var(--mono-font); }
+  .wn { fill: var(--cv-wire-number); font: 10px var(--mono-font); }
+  .note { fill: #e8eaec; font: 11px var(--ui-font); }
+  .frame { stroke: #8a9099; stroke-width: 1; fill: none; }
+  .selbox { stroke: #6fb3ee; stroke-width: 1.5; fill: #6fb3ee22; stroke-dasharray: 4 3; }
+  .jn { fill: #ff6b5e; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>02 エディタ画面</h1>
+  <p class="lead">接続点、ネットラベル、文字、回転と反転、現在の電線種別、ズーム、保存状態、パネルの折りたたみを入れた全体像です。左パネルの既定幅は 260 にし、境界のドラッグで 200 から 480 まで変更できます。エージェントの入力カードは既定で折りたたみ、表題欄に重ねません。</p>
+
+  <section>
+    <p class="frame-title">全体 (部品 2 個と配線 1 本を複数選択した状態)</p>
+    <div class="app">
+      <div class="titlebar">
+        <span class="qbtn"><i data-i="zap" data-s="16"></i></span>
+        <div class="qat">
+          <span class="qbtn"><i data-i="file-plus"></i></span><span class="qbtn"><i data-i="folder-open"></i></span><span class="qbtn"><i data-i="save"></i></span>
+          <span class="qsep"></span>
+          <span class="qbtn"><i data-i="undo-2"></i></span><span class="qbtn"><i data-i="redo-2"></i></span>
+        </div>
+        <div class="doc">MadakeCAD - [制御盤A.mdkproj]<span class="save-state unsaved"><span class="dot"></span>未保存の変更があります</span></div>
+        <span class="qbtn"><i data-i="settings"></i></span>
+      </div>
+      <div class="ribbon">
+        <div class="ribbon-tabs"><span class="ribbon-tab">ホーム</span><span class="ribbon-tab">プロジェクト</span><span class="ribbon-tab active">回路図</span><span class="ribbon-tab">パネル</span><span class="ribbon-tab">レポート</span><span class="ribbon-tab">読み込み/書き出し</span><span class="ribbon-tab">表示</span><span class="ribbon-tab">管理</span></div>
+        <div class="ribbon-body">
+          <div class="rgroup"><div class="rgroup-body">
+            <span class="rbig"><i data-i="cpu" data-s="26" class="c-blue"></i>部品挿入</span>
+            <div class="rsmalls"><span class="rsmall"><i data-i="layout-grid" data-s="13"></i>端子台</span><span class="rsmall"><i data-i="layout-template" data-s="13"></i>回路テンプレート</span><span class="rsmall"><i data-i="copy" data-s="13"></i>マクロとして保存</span></div>
+          </div><div class="rgroup-label">部品を挿入</div></div>
+          <div class="rsep"></div>
+          <div class="rgroup"><div class="rgroup-body">
+            <span class="rbig"><i data-i="route" data-s="26" class="c-wire"></i>配線</span>
+            <div class="rsmalls"><span class="rcombo"><span class="swatch" style="background:#d33"></span>赤 0.75sq<span class="caret">▼</span></span><span class="rsmall"><i data-i="circle-dot" data-s="13"></i>接続点</span><span class="rsmall"><i data-i="cable" data-s="13"></i>ケーブル</span></div>
+            <div class="rsmalls"><span class="rsmall"><i data-i="square-dashed" data-s="13"></i>ハーネス</span><span class="rsmall"><i data-i="waypoints" data-s="13"></i>配線の引き直し</span></div>
+          </div><div class="rgroup-label">配線</div></div>
+          <div class="rsep"></div>
+          <div class="rgroup"><div class="rgroup-body">
+            <span class="rbig"><i data-i="list-ordered" data-s="26" class="c-wire"></i>線番</span>
+            <div class="rsmalls"><span class="rsmall"><i data-i="tag" data-s="13"></i>ネットラベル</span><span class="rsmall"><i data-i="type" data-s="13"></i>文字</span><span class="rsmall"><i data-i="table-2" data-s="13"></i>電線品番凡例</span></div>
+          </div><div class="rgroup-label">線番とラベル</div></div>
+          <div class="rsep"></div>
+          <div class="rgroup"><div class="rgroup-body">
+            <span class="rbig active"><i data-i="mouse-pointer-2" data-s="26" class="c-edit"></i>選択</span>
+            <div class="rsmalls"><span class="rsmall"><i data-i="rotate-cw" data-s="13"></i>回転</span><span class="rsmall"><i data-i="flip-horizontal-2" data-s="13"></i>左右反転</span><span class="rsmall"><i data-i="flip-vertical-2" data-s="13"></i>上下反転</span></div>
+            <div class="rsmalls"><span class="rsmall"><i data-i="trash-2" data-s="13"></i>削除</span><span class="rsmall"><i data-i="align-horizontal-space-around" data-s="13"></i>部品の並べ直し</span></div>
+          </div><div class="rgroup-label">編集</div></div>
+          <div class="rsep"></div>
+          <div class="rgroup"><div class="rgroup-body">
+            <span class="rbig"><i data-i="square" data-s="26" class="c-edit"></i>矩形</span>
+            <div class="rsmalls"><span class="rsmall"><i data-i="minus" data-s="13"></i>線</span><span class="rsmall"><i data-i="circle" data-s="13"></i>円</span><span class="rsmall"><i data-i="spline" data-s="13"></i>折れ線</span></div>
+          </div><div class="rgroup-label">図形</div></div>
+          <div class="rsep"></div>
+          <div class="rgroup"><div class="rgroup-body">
+            <span class="rbig"><i data-i="shield-check" data-s="26" class="c-ok"></i>検証</span>
+            <div class="rsmalls"><span class="rsmall"><i data-i="activity" data-s="13"></i>シミュレーション</span></div>
+          </div><div class="rgroup-label">検証</div></div>
+        </div>
+      </div>
+      <div class="main">
+        <div class="left">
+          <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span><span class="grow"></span><i data-i="panel-left-close" data-s="13" class="muted"></i></div>
+          <div style="display:flex;gap:3px;padding:4px 8px;border-bottom:1px solid var(--ribbon-line)"><i data-i="file-plus" data-s="12" class="c-icon"></i>&nbsp;<i data-i="folder-open" data-s="12" class="c-icon"></i></div>
+          <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+          <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+          <div class="tree-row active"><span class="no">2</span><i data-i="file" data-s="12" class="c-blue"></i>制御回路</div>
+          <div class="tree-row"><span class="no">3</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+          <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div>
+          <span class="grow"></span>
+          <div class="phead" style="font-size:10px">詳細</div>
+          <div class="prow" style="border:none"><span>シート名</span>制御回路</div>
+          <div class="prow" style="border:none"><span>図番</span><span class="mono">E-002</span></div>
+          <div class="prow" style="border:none"><span>用紙</span>A3 横</div>
+          <div class="prow" style="border:none"><span>シート</span>2 / 4</div>
+        </div>
+        <div class="center">
+          <div class="ftabs"><span class="ftab">電源回路</span><span class="ftab active">制御回路</span><span class="ftab">PLC 入力</span><span class="ftab">盤レイアウト</span><span class="ftab">+</span></div>
+          <div class="canvas">
+            <svg viewBox="0 0 780 494" preserveAspectRatio="none">
+              <rect class="frame" x="20" y="16" width="740" height="462"/>
+              <rect class="frame" x="520" y="418" width="240" height="60"/>
+              <line class="frame" x1="520" y1="448" x2="760" y2="448"/><line class="frame" x1="640" y1="418" x2="640" y2="478"/>
+              <text class="note" x="528" y="438">制御回路</text><text class="note" x="648" y="438">E-002</text><text class="note" x="528" y="468">制御盤A</text><text class="note" x="648" y="468">2 / 4</text>
+              <!-- rails -->
+              <line class="w" x1="80" y1="70" x2="80" y2="380"/><line class="w" x1="460" y1="70" x2="460" y2="380"/>
+              <text class="ann" x="70" y="60">P24</text><text class="ann" x="450" y="60">N24</text>
+              <!-- rung 1 -->
+              <line class="w" x1="80" y1="120" x2="150" y2="120"/><circle class="jn" cx="80" cy="120" r="3.2"/>
+              <path class="sym" d="M150 120 h14 M186 120 h14 M164 108 l22 12"/><text class="ann" x="160" y="100">PB1</text>
+              <line class="w" x1="200" y1="120" x2="330" y2="120"/><text class="wn" x="250" y="114">101</text>
+              <circle class="jn" cx="230" cy="120" r="3.2"/>
+              <rect class="sym" x="330" y="106" width="40" height="28"/><text class="ann" x="338" y="100">K1</text>
+              <line class="w" x1="370" y1="120" x2="460" y2="120"/><circle class="jn" cx="460" cy="120" r="3.2"/>
+              <!-- rung 2 -->
+              <line class="w" x1="80" y1="200" x2="150" y2="200"/><circle class="jn" cx="80" cy="200" r="3.2"/>
+              <path class="sym" d="M150 200 h14 M186 200 h14 M164 190 v20 M186 190 v20"/><text class="ann" x="160" y="182">K1</text>
+              <line class="w" x1="200" y1="200" x2="230" y2="200"/><line class="w" x1="230" y1="200" x2="230" y2="120"/>
+              <!-- net label -->
+              <path class="sym" d="M80 290 h60"/><path d="M140 282 h46 l8 8 l-8 8 h-46 z" fill="none" stroke="#e8d44d" stroke-width="1.2"/><text class="ann" x="146" y="294">START</text>
+              <circle class="jn" cx="80" cy="290" r="3.2"/>
+              <!-- text note -->
+              <text class="note" x="300" y="294">運転準備回路</text>
+              <!-- multi selection -->
+              <rect class="selbox" x="140" y="88" width="240" height="126"/>
+            </svg>
+            <div class="cv-chip" style="left:392px;top:92px">3 個を選択</div>
+            <!-- collapsed agent card -->
+            <div style="position:absolute;left:14px;bottom:12px;display:flex;align-items:center;gap:6px;background:var(--ribbon-bg);border:1px solid var(--ribbon-line);border-radius:var(--r-pill);padding:5px 12px;box-shadow:var(--shadow-popup);font-size:11px"><i data-i="bot" data-s="13" class="c-blue"></i>エージェントに指示<i data-i="chevron-up" data-s="12" class="muted"></i></div>
+            <!-- toast -->
+            <div class="toast err" style="position:absolute;right:14px;bottom:76px"><i data-i="circle-x"></i><div><div class="ttitle">部品を回転できませんでした</div><div class="tbody">回転後の位置が用紙の外に出ます。</div></div><i data-i="x" data-s="12" class="tclose"></i></div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="phead">プロパティ<span class="badge info">3 個を選択</span></div>
+          <div class="prow"><span>対象</span><span class="mini">すべて (3)<span style="margin-left:auto" class="muted">▼</span></span></div>
+          <div class="psection">共通</div>
+          <div class="prow"><span>種別</span><span class="muted">*各種*</span></div>
+          <div class="prow"><span>回転</span><span class="mini">0°<span style="margin-left:auto" class="muted">▼</span></span></div>
+          <div class="psection">部品 (2)</div>
+          <div class="prow"><span>参照記号</span><span class="mini varies">*各種*</span></div>
+          <div class="prow"><span>型番</span><span class="mini mono">MY2N-D2</span></div>
+          <div class="prow"><span>メーカー</span><span class="mini varies">*各種*</span></div>
+          <div class="psection">配線 (1)</div>
+          <div class="prow"><span>線色</span><span class="mini"><span class="swatch" style="background:#d33"></span>赤<span style="margin-left:auto" class="muted">▼</span></span></div>
+          <div class="prow"><span>線径</span><span class="mini mono">0.75sq<span style="margin-left:auto" class="muted">▼</span></span></div>
+          <div class="prow"><span>線番</span><span class="mini mono">101</span></div>
+          <p class="frame-note" style="padding:6px 9px;margin:0">値を入力すると、選択した対象のすべてに設定します。元に戻す操作 1 回で戻ります。</p>
+        </div>
+      </div>
+      <div class="status">
+        <span class="coords">152.50, 87.50 mm</span><span class="sep"></span>
+        <span class="stoggle on"><i data-i="grid-3x3" data-s="13"></i></span><span class="stoggle on"><i data-i="magnet" data-s="13"></i></span><span class="stoggle on"><i data-i="move-vertical" data-s="13"></i></span>
+        <span class="sep"></span>
+        <span class="hint">選択: クリックで選択、ドラッグで範囲選択。</span>
+        <span class="grow"></span>
+        <span class="muted">1:1</span>
+        <span class="muted">制御回路</span>
+        <span class="sep"></span>
+        <span class="zoomctl"><span class="zbtn"><i data-i="maximize" data-s="13"></i></span><span class="zbtn"><i data-i="scan-search" data-s="13"></i></span><span class="zbtn"><i data-i="minus" data-s="13"></i></span><span class="zval">125%&nbsp;▾</span><span class="zbtn"><i data-i="plus" data-s="13"></i></span></span>
+      </div>
+    </div>
+    <p class="frame-note">新しい要素: (1) タイトルバーの保存状態 (2) 配線グループの現在の電線種別、接続点 (3) 線番とラベルのネットラベル、文字 (4) 編集の回転、左右反転、上下反転 (5) プロパティの複数選択表示 (6) ステータスバー右端のズーム (全体表示、選択範囲を表示、縮小、倍率、拡大) (7) 作図領域右下のトースト (8) 左パネルの折りたたみボタンと番号つきシート一覧 (9) 折りたたんだエージェントの入力カード。<br>ステータスバーの案内文は作図ツールの担当セッションが日本語化します。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">複数選択のプロパティ: 状態</p>
+    <div class="row">
+      <div class="right" style="border:1px solid var(--ribbon-line)">
+        <div class="phead">プロパティ<span class="badge info">配線 5 本</span></div>
+        <div class="prow"><span>対象</span><span class="mini">配線 (5)<span style="margin-left:auto" class="muted">▼</span></span></div>
+        <div class="prow"><span>線色</span><span class="mini varies">*各種*<span style="margin-left:auto" class="muted">▼</span></span></div>
+        <div class="prow"><span>線径</span><span class="mini mono">2sq<span style="margin-left:auto" class="muted">▼</span></span></div>
+        <div class="prow"><span>線番</span><span class="muted">*各種*</span></div>
+        <div class="prow"><span>電線品番</span><span class="muted">*各種*</span></div>
+      </div>
+      <div class="right" style="border:1px solid var(--ribbon-line)">
+        <div class="phead">プロパティ<span class="badge info">文字 1 個</span></div>
+        <div class="prow"><span>文字</span><span class="mini" style="border-color:var(--acad-blue)">運転準備回路</span></div>
+        <div class="prow"><span>文字高</span><span class="mini mono">3.5 mm</span></div>
+        <div class="prow"><span>色</span><span class="mini">標準<span style="margin-left:auto" class="muted">▼</span></span></div>
+        <div class="prow"><span>回転</span><span class="mini">0°<span style="margin-left:auto" class="muted">▼</span></span></div>
+      </div>
+      <div style="max-width:420px">
+        <p class="frame-note" style="margin-top:0">選択した対象で値が異なる項目は「*各種*」と表示します (AutoCAD のプロパティパレットと同じ表記)。<br>「対象」で種類を絞ると、その種類だけの項目になります。<br>線番など対象ごとに一意の項目は、複数選択では編集できません (灰色の文字)。<br>文字は、プロパティの「文字」欄と、作図領域でのダブルクリックの両方で編集できます。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">ズームの倍率メニューと、タイトルバーの保存状態 3 種</p>
+    <div class="row">
+      <div class="menu" style="min-width:150px">
+        <div class="mitem"><i data-i="maximize"></i>全体表示</div>
+        <div class="mitem"><i data-i="scan-search"></i>選択範囲を表示</div>
+        <div class="mitem"><i data-i="square-dashed-mouse-pointer"></i>窓ズーム</div>
+        <div class="msep"></div>
+        <div class="mitem">50%</div><div class="mitem">100%</div><div class="mitem hover">200%</div><div class="mitem">400%</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div class="titlebar" style="width:520px"><div class="doc">MadakeCAD - [制御盤A.mdkproj]<span class="save-state"><span class="dot"></span>保存済み</span></div></div>
+        <div class="titlebar" style="width:520px"><div class="doc">MadakeCAD - [制御盤A.mdkproj]<span class="save-state unsaved"><span class="dot"></span>未保存の変更があります</span></div></div>
+        <div class="titlebar" style="width:520px"><div class="doc">MadakeCAD - [制御盤A.mdkproj]<span class="save-state"><span class="dot"></span>自動保存済み 14:32</span></div></div>
+        <div class="titlebar" style="width:520px"><div class="doc">MadakeCAD - [制御盤A.mdkproj]<span class="save-state failed"><span class="dot"></span>保存できませんでした</span></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

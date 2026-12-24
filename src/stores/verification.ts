@@ -2,6 +2,7 @@
 
 import { defineStore } from "pinia";
 import { ipc, type Diagnostic } from "../ipc";
+import { countSeverities, type Severity } from "./severity";
 
 interface VerificationState {
   diagnostics: Diagnostic[];
@@ -17,10 +18,9 @@ export const useVerificationStore = defineStore("verification", {
   }),
 
   getters: {
-    counts(state): { error: number; warning: number; info: number } {
-      const c = { error: 0, warning: 0, info: 0 };
-      for (const d of state.diagnostics) c[d.severity]++;
-      return c;
+    /** 重さごとの件数 (知らない重さは「情報」に数える)。 */
+    counts(state): Record<Severity, number> {
+      return countSeverities(state.diagnostics);
     },
   },
 

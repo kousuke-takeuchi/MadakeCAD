@@ -81,13 +81,15 @@ function pick(option: ModelOption) {
 
 <style scoped>
 .model-picker {
-  position: relative;
-  flex-shrink: 0;
+  /* 位置の基準は親のフッタ。左パネルが狭いときはモデル名を省略する */
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .trigger {
   display: flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
   padding: 3px 8px;
   border: none;
   border-radius: 8px;
@@ -100,10 +102,14 @@ function pick(option: ModelOption) {
   background: var(--hover-bg);
 }
 .label {
+  min-width: 0;
   font-size: 11px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .chevron {
+  flex-shrink: 0;
   color: var(--ui-muted);
 }
 .backdrop {
@@ -117,6 +123,7 @@ function pick(option: ModelOption) {
   bottom: calc(100% + 6px);
   z-index: 21;
   width: 240px;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   background: var(--card-bg);
