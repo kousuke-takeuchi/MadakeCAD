@@ -1,0 +1,57 @@
+// 作図領域の右下に重ねるトースト。失敗は閉じるまで残し、成功と情報は自動で消える。
+
+import { defineStore } from "pinia";
+import { ref, computed } from "vue";
+
+export type ToastKind = "err" | "warn" | "ok" | "info";
+
+/** トースト内のリンク風の操作。実行するとトーストは閉じる。 */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
+export interface ToastInput {
+  kind: ToastKind;
+  title: string;
+  body?: string;
+  actions?: ToastAction[];
+}
+
+export interface Toast extends ToastInput {
+  id: number;
+  actions: ToastAction[];
+}
+
+/** 成功と情報が消えるまでの時間。 */
+export const TOAST_TIMEOUT_MS = 5000;
+/** 同時に表示する件数の上限。 */
+export const TOAST_LIMIT = 4;
+/** 1件に置ける操作の上限。 */
+export const TOAST_ACTION_LIMIT = 2;
+
+export const useToastsStore = defineStore("toasts", () => {
+  const items = ref<Toast[]>([]);
+  const timers = new Map<number, ReturnType<typeof setTimeout>>();
+  let nextId = 1;
+
+  /** 表示するトースト (新しい順に上限まで。並びは古い順で、最新が下)。 */
+  const visible = computed(() => items.value.slice(-TOAST_LIMIT));
+
+  function dismiss(id: number) {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+    items.value = items.value.filter((t) => t.id !== id);
+  }
+
+  function push(input: ToastInput): number {
+    const id = nextId++;
+    items.value.push({ ...input, id, actions: (input.actions ?? []).slice(0, TOAST_ACTION_LIMIT) });
+    if (input.kind === "ok" || input.kind === "info") {
+      timers.set(id, setTimeout(() => dismiss(id), TOAST_TIMEOUT_MS));
+    }
+    return id;
+  }
+
+  return { items, visible, push, dismiss };
+});

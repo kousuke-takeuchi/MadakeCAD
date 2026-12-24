@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // リボン (Pencilデザイン準拠)。タブとグループ構成はAutoCAD Electricalの慣習に合わせる。
 import {
-  Activity, AlignJustify, Cable, Circle, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
+  Activity, AlignJustify, Cable, ChevronDown, Circle, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
   FileOutput, FilePlus, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Frame, Grid3x3, Hash,
   Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks, Minus,
   MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
@@ -22,6 +22,8 @@ import { SHAPE_TOOLS, type ShapeToolId } from "../canvas/shapes";
 import { VIEW_CLASSES, type ViewClass } from "../canvas/viewClasses";
 import type { ReportFormat, ReportKind } from "../ipc";
 import { useDocumentStore } from "../stores/document";
+import { useAddSheet } from "../composables/addSheet";
+import { usePopover } from "../composables/popover";
 import { useFileActions } from "../composables/fileActions";
 import { fileNameOf, useProjectFileStore } from "../stores/projectFile";
 import { useRevisionsStore } from "../stores/revisions";
@@ -41,10 +43,19 @@ import type { EditorController } from "../tools/controller";
 import { useUiStore, type RibbonTab } from "../stores/ui";
 import { smallColumns } from "./ribbonLayout";
 import PanelAlignPopover from "./PanelAlignPopover.vue";
+import AddSheetMenu from "./AddSheetMenu.vue";
+import type { SheetKind } from "../ipc";
 
 const controller = inject<EditorController>("controller")!;
 /** 整列・等間隔ポップオーバー (リボン「パネル」タブ>配置)。 */
 const alignOpen = ref(false);
+/** シートの種別を選ぶポップオーバー (リボン「プロジェクト」タブ>シート)。 */
+const { open: addOpen, toggle: toggleAdd, close: closeAdd } = usePopover();
+const addSheetOfKind = useAddSheet();
+async function addSheet(kind: SheetKind) {
+  closeAdd();
+  await addSheetOfKind(kind);
+}
 const ui = useUiStore();
 const files = useFileActions();
 const projectFile = useProjectFileStore();
@@ -554,8 +565,34 @@ const ioGroups = computed<RibbonGroup[]>(() => {
   return groups;
 });
 
-/** 「プロジェクト」タブ: 作図を始めるための導線 (テンプレート)。 */
+/** 「プロジェクト」タブ: プロジェクト全体とシートの操作、作図を始めるための導線。 */
 const projectGroups = computed<RibbonGroup[]>(() => [
+  {
+    name: t("ribbon.projectGroup.project"),
+    big: {
+      label: t("projectInfo.ribbonButton"),
+      icon: FileText,
+      color: "var(--acad-blue)",
+      action: () => openProjectInfo(),
+    },
+    small: [],
+  },
+  {
+    name: t("ribbon.projectGroup.sheet"),
+    big: {
+      label: t("sheets.addTitle"),
+      icon: FilePlus,
+      color: "var(--icon-edit)",
+      action: () => toggleAdd(),
+      sheetMenu: true,
+    },
+    small: [
+      [
+        { label: t("sheetPaper.ribbonButton"), icon: LayoutTemplate, action: () => openSheetPaper() },
+        { label: t("revisions.ribbonButton"), icon: FileClock, action: () => openRevisions() },
+      ],
+    ],
+  },
   {
     name: t("ribbon.projectGroup.start"),
     big: {
@@ -566,7 +603,6 @@ const projectGroups = computed<RibbonGroup[]>(() => [
     },
     small: [
       [
-        { label: t("templates.ribbonPick"), icon: LayoutGrid, action: () => openTemplates() },
         { label: t("frameTemplates.ribbonButton"), icon: Frame, action: () => openFrameTemplates() },
         { label: t("templates.ribbonUserFolder"), icon: FolderPlus, action: () => openUserFolder() },
       ],
@@ -629,7 +665,7 @@ interface RibbonItem {
 interface RibbonGroup {
   name: string;
   /** 大ボタン。無いグループ(最近使ったファイル)は小ボタンの列だけを並べる。 */
-  big?: RibbonItem & { color: string };
+  big?: RibbonItem & { color: string; sheetMenu?: boolean };
   /** 小ボタンの列(リボンの縦列)。 */
   small: RibbonItem[][];
 }
@@ -769,51 +805,6 @@ const schematicOnly = () => !onSchematicSheet.value;
 
 const groups = computed<RibbonGroup[]>(() => [
   {
-    name: t("ribbon.schematicGroup.wiring"),
-    big: {
-      label: t("ribbon.buttons.wire"),
-      icon: Route,
-      color: "var(--icon-wire)",
-      action: () => controller.setTool("wire"),
-      isActive: () => controller.tool === "wire",
-      isDisabled: schematicOnly,
-    },
-    // 1列に入りきらない分はsmallColumnsで2列目へ送る
-    // (1列に積むとリボンの下端からはみ出し、下の画面に隠れて押せなくなる)
-    small: smallColumns([
-      {
-        label: t("wireNumbers.ribbonButton"),
-        icon: ListOrdered,
-        action: () => openWireNumbers(),
-        isDisabled: schematicOnly,
-      },
-      {
-        label: t("harness.ribbonButton"),
-        icon: SquareDashed,
-        action: () => startHarness(),
-        isActive: () => controller.tool === "harness",
-        isDisabled: schematicOnly,
-        title: t("harness.ribbonHint"),
-      },
-      {
-        label: t("cable.ribbonButton"),
-        icon: Cable,
-        action: () => startCable(),
-        isActive: () => controller.tool === "cable",
-        isDisabled: schematicOnly,
-        title: t("cable.ribbonHint"),
-      },
-      {
-        label: t("wireLegend.ribbonButton"),
-        icon: Table2,
-        action: () => startWireLegend(),
-        isActive: () => controller.tool === "wire_legend",
-        isDisabled: schematicOnly,
-        title: t("wireLegend.ribbonHint"),
-      },
-    ]),
-  },
-  {
     name: t("ribbon.schematicGroup.insert"),
     big: {
       label: t("ribbon.buttons.insertPart"),
@@ -839,6 +830,55 @@ const groups = computed<RibbonGroup[]>(() => [
     ]],
   },
   {
+    name: t("ribbon.schematicGroup.wiring"),
+    big: {
+      label: t("ribbon.buttons.wire"),
+      icon: Route,
+      color: "var(--icon-wire)",
+      action: () => controller.setTool("wire"),
+      isActive: () => controller.tool === "wire",
+      isDisabled: schematicOnly,
+    },
+    small: [[
+      {
+        label: t("cable.ribbonButton"),
+        icon: Cable,
+        action: () => startCable(),
+        isActive: () => controller.tool === "cable",
+        isDisabled: schematicOnly,
+        title: t("cable.ribbonHint"),
+      },
+      {
+        label: t("harness.ribbonButton"),
+        icon: SquareDashed,
+        action: () => startHarness(),
+        isActive: () => controller.tool === "harness",
+        isDisabled: schematicOnly,
+        title: t("harness.ribbonHint"),
+      },
+    ]],
+  },
+  {
+    name: t("ribbon.schematicGroup.numbering"),
+    big: {
+      label: t("wireNumbers.ribbonButton"),
+      icon: ListOrdered,
+      color: "var(--icon-wire)",
+      action: () => openWireNumbers(),
+      isDisabled: schematicOnly,
+    },
+    small: [[
+      {
+        label: t("wireLegend.ribbonButton"),
+        icon: Table2,
+        action: () => startWireLegend(),
+        isActive: () => controller.tool === "wire_legend",
+        isDisabled: schematicOnly,
+        title: t("wireLegend.ribbonHint"),
+      },
+    ]],
+  },
+  {
     name: t("ribbon.schematicGroup.edit"),
     big: {
       label: t("ribbon.buttons.select"),
@@ -847,16 +887,9 @@ const groups = computed<RibbonGroup[]>(() => [
       action: () => controller.setTool("select"),
       isActive: () => controller.tool === "select",
     },
-    small: [
-      [
-        { label: t("ribbon.buttons.delete"), icon: Trash2, action: () => controller.deleteSelection() },
-      ],
-      [
-        { label: t("revisions.ribbonButton"), icon: FileClock, action: () => openRevisions() },
-        { label: t("projectInfo.ribbonButton"), icon: FileText, action: () => openProjectInfo() },
-        { label: t("sheetPaper.ribbonButton"), icon: LayoutTemplate, action: () => openSheetPaper() },
-      ],
-    ],
+    small: [[
+      { label: t("ribbon.buttons.delete"), icon: Trash2, action: () => controller.deleteSelection() },
+    ]],
   },
   {
     name: t("shapes.ribbonGroup"),
@@ -902,17 +935,9 @@ const groups = computed<RibbonGroup[]>(() => [
       color: "var(--ok-fg)",
       action: () => runVerification(),
     },
-    small: [
-      [
-        { label: t("ribbon.buttons.bom"), icon: FileText, action: () => files.exportBom() },
-        { label: t("ribbon.buttons.wireList"), icon: Cable, action: () => files.exportWireList() },
-        { label: t("ribbon.buttons.simulation"), icon: Activity, action: () => runSimulation() },
-      ],
-      [
-        { label: t("ribbon.buttons.svg"), icon: Image, action: () => files.exportSvg() },
-        { label: t("ribbon.buttons.pdf"), icon: FileDown, action: () => files.exportPdf() },
-      ],
-    ],
+    small: [[
+      { label: t("ribbon.buttons.simulation"), icon: Activity, action: () => runSimulation() },
+    ]],
   },
 ]);
 
@@ -948,16 +973,18 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
           <div v-if="i > 0" class="ribbon-sep" />
           <div class="ribbon-group">
             <div class="ribbon-group-body">
-              <button
-                v-if="g.big"
-                class="ribbon-big"
-                :class="{ active: g.big.isActive?.(), disabled: g.big.isDisabled?.() }"
-                :title="g.big.title"
-                @click="g.big.action()"
-              >
-                <component :is="g.big.icon" :size="26" :color="g.big.color" />
-                <span>{{ g.big.label }}</span>
-              </button>
+              <div v-if="g.big" class="ribbon-big-wrap">
+                <button
+                  class="ribbon-big"
+                  :class="{ active: g.big.isActive?.(), disabled: g.big.isDisabled?.() }"
+                  :title="g.big.title"
+                  @click="g.big.action()"
+                >
+                  <component :is="g.big.icon" :size="26" :color="g.big.color" />
+                  <span>{{ g.big.label }}<ChevronDown v-if="g.big.sheetMenu" :size="8" class="caret" /></span>
+                </button>
+                <AddSheetMenu v-if="g.big.sheetMenu && addOpen" @select="addSheet" @close="closeAdd()" />
+              </div>
               <div v-for="(col, ci) in g.small" :key="ci" class="ribbon-smalls">
                 <button
                   v-for="s in col"
@@ -972,7 +999,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
                 </button>
               </div>
             </div>
-            <div class="ribbon-group-label">{{ g.name }} ▾</div>
+            <div class="ribbon-group-label">{{ g.name }}</div>
           </div>
         </template>
       </template>
@@ -993,7 +1020,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
               </button>
             </div>
           </div>
-          <div class="ribbon-group-label">{{ t("view.groupLabel") }} ▾</div>
+          <div class="ribbon-group-label">{{ t("view.groupLabel") }}</div>
         </div>
       </template>
     </div>
@@ -1056,7 +1083,11 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   background: var(--ribbon-line);
   margin: 4px 2px;
 }
+.ribbon-big-wrap { position: relative; display: flex; }
+.caret { margin-left: 2px; color: var(--ui-muted); }
 .ribbon-big {
+  min-width: 48px;
+  white-space: nowrap;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1086,6 +1117,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   text-align: left;
   font-size: 10px;
   color: var(--ui-text);
+  white-space: nowrap;
   padding: 3px 6px;
   border-radius: 4px;
   cursor: pointer;

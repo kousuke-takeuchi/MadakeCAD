@@ -11,11 +11,13 @@ import { useI18n } from "vue-i18n";
 import { ListOrdered, Upload, X } from "lucide-vue-next";
 import { useDocumentStore } from "../stores/document";
 import { usePlcIoStore } from "../stores/plcIo";
+import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
 const plc = usePlcIoStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
+const toasts = useToastsStore();
 const { t } = useI18n();
 
 /** CSV読み込みのファイル選択 (Tauriのwebviewでもブラウザでも同じ経路)。 */
@@ -69,6 +71,7 @@ async function onCsvPicked(event: Event) {
   const csv = await file.text();
   if (!(await plc.importCsv(csv))) {
     ui.log(plc.error ?? t("plcIo.csvFailedLog", { file: file.name }));
+    toasts.push({ kind: "err", title: t("toast.importFailed"), body: plc.error ?? file.name });
     return;
   }
   // 取り込んだ行数 = 割付表に入った行 (グリッドの行数ではない)

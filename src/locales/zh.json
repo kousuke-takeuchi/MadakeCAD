@@ -183,7 +183,7 @@
     "noSheetLog": "修订表: 没有打开的图页"
   },
   "wireNumbers": {
-    "ribbonButton": "线号编号",
+    "ribbonButton": "线号",
     "title": "自动线号编号",
     "close": "关闭",
     "note": "IEC 62491: 每个网络一个线号。线号在图纸上的一处代表位置绘制一次,并贯穿到接线表。",
@@ -267,6 +267,8 @@
       "plc": "PLC I/O"
     },
     "projectGroup": {
+      "project": "项目",
+      "sheet": "图页",
       "start": "开始"
     },
     "adminGroup": {
@@ -295,8 +297,9 @@
     "schematicGroup": {
       "wiring": "布线",
       "insert": "插入元件",
-      "edit": "编辑原理图",
-      "verify": "校验/报表"
+      "numbering": "线号与标签",
+      "edit": "编辑",
+      "verify": "校验"
     },
     "buttons": {
       "wire": "导线",
@@ -304,11 +307,7 @@
       "select": "选择",
       "delete": "删除",
       "verify": "校验",
-      "bom": "物料清单",
-      "wireList": "接线表",
-      "simulation": "仿真",
-      "svg": "导出 SVG",
-      "pdf": "导出 PDF"
+      "simulation": "仿真"
     },
     "viewClassGroup": "显示类别",
     "simFailedLog": "SIM  失败: {error}",
@@ -318,8 +317,7 @@
   "templates": {
     "title": "从模板开始",
     "close": "关闭",
-    "ribbonButton": "模板",
-    "ribbonPick": "选择模板",
+    "ribbonButton": "回路模板",
     "ribbonUserFolder": "模板文件夹",
     "loading": "正在加载模板...",
     "empty": "没有可用的模板",
@@ -554,7 +552,7 @@
   "macros": {
     "saveTitle": "另存为电路宏",
     "close": "关闭",
-    "ribbonSave": "保存宏",
+    "ribbonSave": "另存为宏",
     "nameRow": "名称",
     "namePlaceholder": "例如: 电机启动器",
     "categoryRow": "分类",
@@ -1365,7 +1363,7 @@
     "unchangedLog": "Project information: closed without changes"
   },
   "sheetPaper": {
-    "ribbonButton": "Paper size",
+    "ribbonButton": "图纸",
     "title": "Change paper — {sheet}",
     "close": "Close",
     "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
@@ -1518,6 +1516,16 @@
       "hint": "A shape is drawing only: it never appears in the netlist, the checks, the parts list or the wire list. Draw enclosures with a shape and keep harness boundaries for grouping wires."
     }
   },
+  "toast": {
+    "close": "关闭",
+    "body": "{name}:{message}",
+    "saveFailed": "无法保存",
+    "openFailed": "无法打开文件",
+    "importFailed": "无法导入文件",
+    "exportFailed": "无法导出文件",
+    "reportFailed": "无法生成报表",
+    "newFailed": "无法创建新项目"
+  },
   "file": {
     "group": "文件",
     "recentGroup": "最近使用的文件",
@@ -1528,9 +1536,13 @@
     "untitled": "未命名",
     "projectFilter": "MadakeCAD 项目",
     "kicadFilter": "KiCad 原理图",
-    "discardConfirm": "有未保存的更改。是否放弃并继续?",
-    "discardTitle": "未保存的更改",
-    "unsavedMark": "*",
+    "unsavedTitle": "未保存的更改",
+    "unsavedMessage": "是否保存对“{name}”的更改?",
+    "unsavedNote": "如果不保存,更改将丢失。",
+    "unsavedDiscard": "不保存",
+    "unsavedCancel": "取消",
+    "stateSaved": "已保存",
+    "stateUnsaved": "有未保存的更改",
     "titleNew": "新建 (Cmd+N)",
     "titleOpen": "打开 (Cmd+O)",
     "titleSave": "保存 (Cmd+S)",
@@ -1634,8 +1646,7 @@
     "portrait": "纵向",
     "landscape": "横向",
     "sheet": "图页",
-    "entities": "实体数",
-    "addedLog": "NEWSHEET  已添加图页"
+    "entities": "实体数"
   },
   "fileTabs": {
     "lastSheetLog": "无法删除最后一个图页",

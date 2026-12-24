@@ -10,10 +10,12 @@ import { X } from "lucide-vue-next";
 import { filterFor, pickSave } from "../composables/fileActions";
 import type { ReportKind } from "../ipc";
 import { REPORT_KINDS, useReportDialogStore } from "../stores/reports";
+import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
 const dialog = useReportDialogStore();
 const ui = useUiStore();
+const toasts = useToastsStore();
 const { t } = useI18n();
 
 const kindLabel = computed(() => t(`reports.kind.${dialog.kind}`));
@@ -32,6 +34,7 @@ async function run() {
   const count = await dialog.run();
   if (dialog.error) {
     ui.log(dialog.error);
+    toasts.push({ kind: "err", title: t("toast.reportFailed"), body: dialog.error });
     return;
   }
   if (count === null || !request) return;

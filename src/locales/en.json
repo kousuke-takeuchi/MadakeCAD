@@ -267,6 +267,8 @@
       "plc": "PLC I/O"
     },
     "projectGroup": {
+      "project": "Project",
+      "sheet": "Sheet",
       "start": "Start"
     },
     "adminGroup": {
@@ -295,8 +297,9 @@
     "schematicGroup": {
       "wiring": "Wiring",
       "insert": "Insert parts",
-      "edit": "Edit schematic",
-      "verify": "Verify / reports"
+      "numbering": "Numbers and labels",
+      "edit": "Edit",
+      "verify": "Verify"
     },
     "buttons": {
       "wire": "Wire",
@@ -304,11 +307,7 @@
       "select": "Select",
       "delete": "Delete",
       "verify": "Verify",
-      "bom": "BOM",
-      "wireList": "Wire list",
-      "simulation": "Simulation",
-      "svg": "Export SVG",
-      "pdf": "Export PDF"
+      "simulation": "Simulation"
     },
     "viewClassGroup": "View classes",
     "simFailedLog": "SIM  Failed: {error}",
@@ -318,8 +317,7 @@
   "templates": {
     "title": "Start from a template",
     "close": "Close",
-    "ribbonButton": "Templates",
-    "ribbonPick": "Pick a template",
+    "ribbonButton": "Circuit templates",
     "ribbonUserFolder": "Template folder",
     "loading": "Loading templates...",
     "empty": "No templates available",
@@ -554,7 +552,7 @@
   "macros": {
     "saveTitle": "Save as circuit macro",
     "close": "Close",
-    "ribbonSave": "Save macro",
+    "ribbonSave": "Save as macro",
     "nameRow": "Name",
     "namePlaceholder": "e.g. Motor starter",
     "categoryRow": "Category",
@@ -1365,7 +1363,7 @@
     "unchangedLog": "Project information: closed without changes"
   },
   "sheetPaper": {
-    "ribbonButton": "Paper size",
+    "ribbonButton": "Paper",
     "title": "Change paper — {sheet}",
     "close": "Close",
     "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
@@ -1518,6 +1516,16 @@
       "hint": "A shape is drawing only: it never appears in the netlist, the checks, the parts list or the wire list. Draw enclosures with a shape and keep harness boundaries for grouping wires."
     }
   },
+  "toast": {
+    "close": "Close",
+    "body": "{name}: {message}",
+    "saveFailed": "Could not save",
+    "openFailed": "Could not open the file",
+    "importFailed": "Could not import the file",
+    "exportFailed": "Could not export the file",
+    "reportFailed": "Could not create the report",
+    "newFailed": "Could not create a new project"
+  },
   "file": {
     "group": "File",
     "recentGroup": "Recent files",
@@ -1528,9 +1536,13 @@
     "untitled": "Untitled",
     "projectFilter": "MadakeCAD project",
     "kicadFilter": "KiCad schematic",
-    "discardConfirm": "There are unsaved changes. Discard them and continue?",
-    "discardTitle": "Unsaved changes",
-    "unsavedMark": "*",
+    "unsavedTitle": "Unsaved changes",
+    "unsavedMessage": "Do you want to save the changes to \"{name}\"?",
+    "unsavedNote": "If you don't save, your changes will be lost.",
+    "unsavedDiscard": "Don't save",
+    "unsavedCancel": "Cancel",
+    "stateSaved": "Saved",
+    "stateUnsaved": "Unsaved changes",
     "titleNew": "New (Cmd+N)",
     "titleOpen": "Open (Cmd+O)",
     "titleSave": "Save (Cmd+S)",
@@ -1634,8 +1646,7 @@
     "portrait": "portrait",
     "landscape": "landscape",
     "sheet": "Sheet",
-    "entities": "Entities",
-    "addedLog": "NEWSHEET  Added a sheet"
+    "entities": "Entities"
   },
   "fileTabs": {
     "lastSheetLog": "The last sheet cannot be deleted",

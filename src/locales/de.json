@@ -267,6 +267,8 @@
       "plc": "SPS-E/A"
     },
     "projectGroup": {
+      "project": "Projekt",
+      "sheet": "Blatt",
       "start": "Start"
     },
     "adminGroup": {
@@ -295,8 +297,9 @@
     "schematicGroup": {
       "wiring": "Verdrahtung",
       "insert": "Bauteile einfügen",
-      "edit": "Schaltplan bearbeiten",
-      "verify": "Prüfen / Auswertungen"
+      "numbering": "Nummern und Beschriftung",
+      "edit": "Bearbeiten",
+      "verify": "Prüfen"
     },
     "buttons": {
       "wire": "Leitung",
@@ -304,11 +307,7 @@
       "select": "Auswählen",
       "delete": "Löschen",
       "verify": "Prüfen",
-      "bom": "Stückliste",
-      "wireList": "Leitungsliste",
-      "simulation": "Simulation",
-      "svg": "SVG exportieren",
-      "pdf": "PDF exportieren"
+      "simulation": "Simulation"
     },
     "viewClassGroup": "Ansichtsklassen",
     "simFailedLog": "SIM  Fehlgeschlagen: {error}",
@@ -318,8 +317,7 @@
   "templates": {
     "title": "Mit einer Vorlage beginnen",
     "close": "Schließen",
-    "ribbonButton": "Vorlagen",
-    "ribbonPick": "Vorlage wählen",
+    "ribbonButton": "Schaltungsvorlagen",
     "ribbonUserFolder": "Vorlagenordner",
     "loading": "Vorlagen werden geladen...",
     "empty": "Keine Vorlagen verfügbar",
@@ -554,7 +552,7 @@
   "macros": {
     "saveTitle": "Als Schaltungsmakro speichern",
     "close": "Schließen",
-    "ribbonSave": "Makro speichern",
+    "ribbonSave": "Als Makro speichern",
     "nameRow": "Name",
     "namePlaceholder": "z. B. Motorstarter",
     "categoryRow": "Kategorie",
@@ -1365,7 +1363,7 @@
     "unchangedLog": "Project information: closed without changes"
   },
   "sheetPaper": {
-    "ribbonButton": "Paper size",
+    "ribbonButton": "Papier",
     "title": "Change paper — {sheet}",
     "close": "Close",
     "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
@@ -1518,6 +1516,16 @@
       "hint": "A shape is drawing only: it never appears in the netlist, the checks, the parts list or the wire list. Draw enclosures with a shape and keep harness boundaries for grouping wires."
     }
   },
+  "toast": {
+    "close": "Schließen",
+    "body": "{name}: {message}",
+    "saveFailed": "Speichern nicht möglich",
+    "openFailed": "Die Datei konnte nicht geöffnet werden",
+    "importFailed": "Die Datei konnte nicht importiert werden",
+    "exportFailed": "Die Datei konnte nicht exportiert werden",
+    "reportFailed": "Die Auswertung konnte nicht erstellt werden",
+    "newFailed": "Das neue Projekt konnte nicht erstellt werden"
+  },
   "file": {
     "group": "Datei",
     "recentGroup": "Zuletzt verwendet",
@@ -1528,9 +1536,13 @@
     "untitled": "Unbenannt",
     "projectFilter": "MadakeCAD-Projekt",
     "kicadFilter": "KiCad-Schaltplan",
-    "discardConfirm": "Es gibt ungespeicherte Änderungen. Verwerfen und fortfahren?",
-    "discardTitle": "Nicht gespeicherte Änderungen",
-    "unsavedMark": "*",
+    "unsavedTitle": "Nicht gespeicherte Änderungen",
+    "unsavedMessage": "Möchten Sie die Änderungen an „{name}“ speichern?",
+    "unsavedNote": "Wenn Sie nicht speichern, gehen die Änderungen verloren.",
+    "unsavedDiscard": "Nicht speichern",
+    "unsavedCancel": "Abbrechen",
+    "stateSaved": "Gespeichert",
+    "stateUnsaved": "Nicht gespeicherte Änderungen",
     "titleNew": "Neu (Cmd+N)",
     "titleOpen": "Öffnen (Cmd+O)",
     "titleSave": "Speichern (Cmd+S)",
@@ -1634,8 +1646,7 @@
     "portrait": "Hochformat",
     "landscape": "Querformat",
     "sheet": "Blatt",
-    "entities": "Elemente",
-    "addedLog": "NEWSHEET  Blatt hinzugefügt"
+    "entities": "Elemente"
   },
   "fileTabs": {
     "lastSheetLog": "Das letzte Blatt kann nicht gelöscht werden",

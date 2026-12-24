@@ -31,11 +31,13 @@ import {
   TERMINAL_LEVEL_MAX,
   useTerminalsStore,
 } from "../stores/terminals";
+import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
 const terminals = useTerminalsStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
+const toasts = useToastsStore();
 const reveal = useReveal();
 const { t } = useI18n();
 
@@ -524,14 +526,24 @@ function clickRow(terminal: string, event: MouseEvent) {
   terminals.toggleRow(terminal);
 }
 
+/** 帳票の書き出し失敗をログとトーストで知らせる。 */
+function reportFailed(e: unknown) {
+  ui.log(String(e));
+  toasts.push({ kind: "err", title: t("toast.reportFailed"), body: String(e) });
+}
+
 /** 端子台チャートをCSVで書き出す (OSの保存ダイアログ経由)。 */
 async function generateChart() {
   const id = terminals.entityId;
   if (!id) return;
   const path = await pickSave(`${terminals.reference}-terminal-chart.csv`, filterFor("csv"));
   if (!path) return;
-  const count = await ipc.exportReport("terminal-chart", "csv", id, path);
-  ui.log(t("terminals.chartLog", { reference: terminals.reference, count, path }));
+  try {
+    const count = await ipc.exportReport("terminal-chart", "csv", id, path);
+    ui.log(t("terminals.chartLog", { reference: terminals.reference, count, path }));
+  } catch (e) {
+    reportFailed(e);
+  }
 }
 
 /** 端子接続図を図枠付きのPDFで書き出す。 */
@@ -540,8 +552,12 @@ async function generateDiagram() {
   if (!id) return;
   const path = await pickSave(`${terminals.reference}-terminal-diagram.pdf`, filterFor("pdf"));
   if (!path) return;
-  const count = await ipc.exportReport("terminal-diagram", "pdf", id, path);
-  ui.log(t("terminals.diagramLog", { reference: terminals.reference, count, path }));
+  try {
+    const count = await ipc.exportReport("terminal-diagram", "pdf", id, path);
+    ui.log(t("terminals.diagramLog", { reference: terminals.reference, count, path }));
+  } catch (e) {
+    reportFailed(e);
+  }
 }
 </script>
 
