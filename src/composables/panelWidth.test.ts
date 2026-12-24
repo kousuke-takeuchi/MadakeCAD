@@ -1,7 +1,10 @@
 // 左パネルの幅と折りたたみの仕様。
-import { describe, expect, it } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type EffectScope, effectScope, nextTick } from "vue";
 
-import { clampPanelWidth, loadPanelState, savePanelState } from "./panelWidth";
+import { useUiStore } from "../stores/ui";
+import { clampPanelWidth, loadPanelState, savePanelState, usePanelWidth } from "./panelWidth";
 
 function memory(initial: Record<string, string> = {}) {
   const data = { ...initial };
@@ -49,5 +52,53 @@ describe("left panel width", () => {
   // ja: 範囲外の保存値は範囲内に直して使う。
   it("clamps a saved width that is out of range", () => {
     expect(loadPanelState("k", memory({ k: '{"width":5000}' })).width).toBe(480);
+  });
+});
+
+describe("opening a collapsed left panel", () => {
+  let scope: EffectScope;
+  let storage: ReturnType<typeof memory>;
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    storage = memory({ k: '{"width":300,"collapsed":true}' });
+    vi.stubGlobal("localStorage", storage);
+    scope = effectScope();
+  });
+  afterEach(() => {
+    scope.stop();
+    vi.unstubAllGlobals();
+  });
+
+  const openPanel = () => scope.run(() => usePanelWidth("k", () => useUiStore().leftPanelRevealRequest))!;
+
+  // ja: 折りたたんだ左パネルは、表示中のタブをもう一度求めても開く。
+  it("opens when the user asks for the tab that is already selected", async () => {
+    const ui = useUiStore();
+    ui.syncSheetKind("panel");
+    const panel = openPanel();
+    ui.setLeftPanelTab("panel");
+    await nextTick();
+    expect(panel.collapsed.value).toBe(false);
+  });
+
+  // ja: 折りたたんだ左パネルは、エージェントを開くと開く。
+  it("opens when the user opens the agent", async () => {
+    const panel = openPanel();
+    useUiStore().openAgentTab();
+    await nextTick();
+    expect(panel.collapsed.value).toBe(false);
+  });
+
+  // ja: シートを切り替えても、折りたたんだ左パネルは開かず、保存した状態も変わらない。
+  it("stays collapsed, and stays saved as collapsed, when the sheet changes", async () => {
+    const ui = useUiStore();
+    const panel = openPanel();
+    ui.syncSheetKind("panel");
+    await nextTick();
+    ui.syncSheetKind("schematic");
+    await nextTick();
+    expect(panel.collapsed.value).toBe(true);
+    expect(loadPanelState("k", storage)).toEqual({ width: 300, collapsed: true });
   });
 });

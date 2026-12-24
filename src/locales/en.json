@@ -1754,6 +1754,7 @@
     "ok": "No problems found",
     "rerun": "Verify again",
     "filterHint": "Click to show or hide",
+    "filterHidden": "Hidden by the filter: {count}",
     "unknownCode": "There is an item to check.",
     "codes": {
       "erc": {
@@ -1773,7 +1774,7 @@
         "label_conflict": "One net has different net labels.",
         "leader_target_missing": "A note leader has lost its target.",
         "mate_one_sided": "Only one side names its mating connector.",
-        "mate_pole_mismatch": "Mating connector poles do not match.",
+        "mate_pole_mismatch": "Mating connectors have different pole counts.",
         "mate_unknown": "The mating connector setting is wrong.",
         "orphan_contact": "A contact has no coil.",
         "outside_paper": "An item lies outside the paper.",
@@ -1801,7 +1802,7 @@
         "off_rail": "A component is not mounted on a DIN rail.",
         "orphan_footprint": "A panel part is not in the schematic.",
         "overlap": "Panel parts overlap.",
-        "rail_fill": "Check the DIN rail fill ratio."
+        "rail_fill": "This is the DIN rail fill ratio."
       },
       "terminal": {
         "accessory_invalid": "A terminal accessory setting is wrong.",

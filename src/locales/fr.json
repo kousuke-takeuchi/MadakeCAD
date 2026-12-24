@@ -1754,6 +1754,7 @@
     "ok": "Aucun problème trouvé",
     "rerun": "Vérifier à nouveau",
     "filterHint": "Cliquez pour afficher ou masquer",
+    "filterHidden": "Masqués par le filtre : {count}",
     "unknownCode": "Un élément est à vérifier.",
     "codes": {
       "erc": {
@@ -1773,7 +1774,7 @@
         "label_conflict": "Un net porte des étiquettes différentes.",
         "leader_target_missing": "Une note a perdu sa cible.",
         "mate_one_sided": "Un seul côté désigne son connecteur associé.",
-        "mate_pole_mismatch": "Les pôles des connecteurs ne correspondent pas.",
+        "mate_pole_mismatch": "Le nombre de pôles des connecteurs ne correspond pas.",
         "mate_unknown": "Le connecteur associé est mal indiqué.",
         "orphan_contact": "Un contact n'a pas de bobine.",
         "outside_paper": "Un élément dépasse de la feuille.",
@@ -1801,7 +1802,7 @@
         "off_rail": "Un composant n'est pas monté sur un rail DIN.",
         "orphan_footprint": "Une pièce de l'armoire est absente du schéma.",
         "overlap": "Des pièces de l'armoire se chevauchent.",
-        "rail_fill": "Vérifiez le taux d'occupation du rail DIN."
+        "rail_fill": "Voici le taux d'occupation du rail DIN."
       },
       "terminal": {
         "accessory_invalid": "Un accessoire de bornier est mal indiqué.",

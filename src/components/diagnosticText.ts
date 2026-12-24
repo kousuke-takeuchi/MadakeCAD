@@ -64,13 +64,6 @@ export function diagnosticTitle(code: string, t: (key: string) => string): strin
   return t(known.has(code) ? `verification.codes.${code}` : "verification.unknownCode");
 }
 
-export type Severity = "error" | "warning" | "info";
-
-/** 知らない重さは「情報」の見た目・絞り込みで扱う。 */
-export function severityOf(severity: string): Severity {
-  return severity === "error" || severity === "warning" ? severity : "info";
-}
-
 const MARKS: Record<string, string> = { error: "✗", warning: "⚠", info: "ℹ" };
 
 /** 重さの印。知らない重さは中立の印にする。 */

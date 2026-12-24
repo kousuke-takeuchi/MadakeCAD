@@ -1754,6 +1754,7 @@
     "ok": "Keine Probleme gefunden",
     "rerun": "Erneut prüfen",
     "filterHint": "Klicken zum Ein- oder Ausblenden",
+    "filterHidden": "Durch den Filter ausgeblendet: {count}",
     "unknownCode": "Es gibt einen zu prüfenden Punkt.",
     "codes": {
       "erc": {
@@ -1773,7 +1774,7 @@
         "label_conflict": "Ein Netz hat verschiedene Netzlabels.",
         "leader_target_missing": "Einer Hinweislinie fehlt das Ziel.",
         "mate_one_sided": "Nur eine Seite nennt den Gegenstecker.",
-        "mate_pole_mismatch": "Die Pole der Steckverbinder passen nicht.",
+        "mate_pole_mismatch": "Die Polzahlen der Steckverbinder stimmen nicht überein.",
         "mate_unknown": "Die Angabe zum Gegenstecker ist fehlerhaft.",
         "orphan_contact": "Ein Kontakt hat keine Spule.",
         "outside_paper": "Ein Element liegt außerhalb des Blatts.",
@@ -1801,7 +1802,7 @@
         "off_rail": "Ein Bauteil sitzt nicht auf einer Hutschiene.",
         "orphan_footprint": "Ein Schrankbauteil fehlt im Schaltplan.",
         "overlap": "Bauteile im Schaltschrank überlappen sich.",
-        "rail_fill": "Prüfen Sie den Füllgrad der Hutschiene."
+        "rail_fill": "Dies ist der Füllgrad der Hutschiene."
       },
       "terminal": {
         "accessory_invalid": "Eine Zubehörangabe der Klemmleiste ist fehlerhaft.",

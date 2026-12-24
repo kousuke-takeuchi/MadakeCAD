@@ -53,11 +53,10 @@ async function run() {
 
         <div class="group">
           <span class="group-label">{{ t("wireNumbers.method") }}</span>
-          <label class="radio">
-            <input v-model="wireNumbers.method" type="radio" value="sequential" />
-            <span class="radio-label">{{ t("wireNumbers.sequential") }}</span>
+          <div class="fixed-value">
+            <span>{{ t("wireNumbers.sequential") }}</span>
             <span class="example mono">{{ t("wireNumbers.sequentialExample") }}</span>
-          </label>
+          </div>
         </div>
 
         <div class="group">
@@ -174,6 +173,15 @@ async function run() {
   gap: 8px;
 }
 .group-label { font-size: 11px; font-weight: 600; color: var(--ui-muted); }
+/* 選択肢が1つだけの項目は、選ばせずに値だけを表示する */
+.fixed-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ui-text);
+}
 .radio {
   display: flex;
   align-items: center;

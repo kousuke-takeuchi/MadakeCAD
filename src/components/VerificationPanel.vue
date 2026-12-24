@@ -2,13 +2,15 @@
 // 検証結果パネル (デザイン: MadakeCAD.pen「検証結果パネル」)。
 // 作図領域下部にドッキングし、行クリックで該当エンティティを選択+ズームする。
 import { X } from "lucide-vue-next";
-import { computed, inject, ref } from "vue";
+import { inject } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Diagnostic } from "../ipc";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useVerificationStore } from "../stores/verification";
-import { diagnosticTitle, severityMark, severityOf, type Severity } from "./diagnosticText";
+import { useSeverityFilter } from "../composables/severityFilter";
+import { severityOf, type Severity } from "../stores/severity";
+import { diagnosticTitle, severityMark } from "./diagnosticText";
 
 const verification = useVerificationStore();
 const store = useDocumentStore();
@@ -16,15 +18,11 @@ const { t } = useI18n();
 const controller = inject<EditorController>("controller")!;
 
 const severities: Severity[] = ["error", "warning", "info"];
-/** 隠している重さ (件数の印を押すと切り替わる)。 */
-const hidden = ref(new Set<Severity>());
-function toggleSeverity(sv: Severity) {
-  const next = new Set(hidden.value);
-  if (next.has(sv)) next.delete(sv);
-  else next.add(sv);
-  hidden.value = next;
-}
-const rows = computed(() => verification.diagnostics.filter((d) => !hidden.value.has(severityOf(d.severity))));
+/** 件数の印を押すと、その重さの行を隠す。再検証すると解除する。 */
+const { hidden, toggleSeverity, rows, hiddenCount } = useSeverityFilter(
+  () => verification.diagnostics,
+  () => verification.diagnostics,
+);
 
 /** 開いていないシートの指摘には、シート名を添える。 */
 function otherSheetName(d: Diagnostic): string {
@@ -64,6 +62,7 @@ function pick(d: Diagnostic) {
         <span class="msg">{{ d.message }}</span>
         <span v-if="otherSheetName(d)" class="sheet">{{ otherSheetName(d) }}</span>
       </button>
+      <div v-if="hiddenCount" class="hidden-note">{{ t("verification.filterHidden", { count: hiddenCount }) }}</div>
     </div>
   </div>
 </template>
@@ -137,5 +136,6 @@ function pick(d: Diagnostic) {
 .mark.info { color: var(--info-fg); }
 .summary { font-size: 11px; font-weight: 600; color: var(--ui-text); flex: none; }
 .msg { font-size: 11px; color: var(--ui-muted); }
+.hidden-note { padding: 4px 10px; font-size: 10px; color: var(--ui-muted); }
 .sheet { margin-left: auto; flex: none; font-size: 10px; color: var(--ui-muted); }
 </style>
