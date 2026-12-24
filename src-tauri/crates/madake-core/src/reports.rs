@@ -195,7 +195,8 @@ fn base_bom_rows_with(
     // 部分表示 (1つの機器を複数の図に分けて描くブロック) は、同じ参照記号なら1つの部品。
     // 型番は、シート順→シート内の並び順で最初の「空でない型番」を取る
     let mut views: BTreeMap<String, String> = BTreeMap::new();
-    for sheet in &project.sheets {
+    // 配置比較用の複製シートは数えない (この下の集計もすべて同じ)
+    for sheet in project.real_sheets() {
         let defs = defs_for(sheet);
         let marks: std::collections::BTreeSet<&str> =
             defs.iter().filter(|d| d.is_net_mark()).map(|d| d.id.as_str()).collect();
@@ -276,7 +277,7 @@ pub const BOM_ACCESSORY_KIND: &str = "端子台付属品";
 /// 電線集約行の**後ろ**に付く。
 fn accessory_rows(project: &Project) -> Vec<Vec<String>> {
     let mut groups: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
-    for sheet in &project.sheets {
+    for sheet in project.real_sheets() {
         for (id, entity) in &sheet.entities {
             let Entity::Symbol(s) = entity else { continue };
             if !crate::terminal_chart::is_terminal_block(&s.symbol_id) {
@@ -325,7 +326,7 @@ fn wire_rollup_rows(project: &Project) -> Vec<Vec<String>> {
     let mut totals: BTreeMap<String, f64> = BTreeMap::new();
     let mut unassigned = 0.0_f64;
     let mut has_unassigned = false;
-    for sheet in &project.sheets {
+    for sheet in project.real_sheets() {
         // ケーブルの芯の配線はケーブル行が数えるので、電線として重ねて足さない
         let cores = crate::cable::core_wire_ids(sheet);
         for entity in sheet.entities.values() {
@@ -757,8 +758,7 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     // ネットリストはワイヤごとではなくシートごとに1回だけ作る (G18の解決に全ワイヤが使う)
     let sheets: Vec<_> = project
-        .sheets
-        .iter()
+        .real_sheets()
         .map(|sheet| {
             let defs = sheet_symbol_defs(sheet);
             let nets = extract_wire_nets(sheet, &defs);
@@ -2321,5 +2321,58 @@ mod tests {
         let mut project = Project::new("t");
         put(&mut project, 0, [resistor("R1", 0.0, 0.0), wire_between((7.5, 0.0), (30.0, 0.0)), label("P24", 30.0, 0.0)]);
         assert_eq!(wire_list_rows(&project)[0][5], "P24");
+    }
+
+    /// 抵抗1本と1.5mの電線1本のシートに、その配置比較用の複製シートを足した図。
+    fn project_with_a_layout_copy() -> Project {
+        let mut project = Project::new("t");
+        let original = project.sheets[0].id;
+        let mut copy = Sheet::new("案1", PaperSize::A3, Orientation::Landscape);
+        copy.variant_of = Some(original);
+        project.sheets.push(copy);
+        for i in 0..2 {
+            let mut wire = wire_between((7.5, 0.0), (30.0, 0.0));
+            if let Entity::Wire(w) = &mut wire {
+                w.length_m = Some(1.5);
+            }
+            put(&mut project, i, [resistor("R1", 0.0, 0.0), wire]);
+        }
+        project
+    }
+
+    /// Layout-comparison copies of a sheet do not add to the parts quantities.
+    /// 配置比較用の複製シートは、部品表の数量に数えない。
+    #[test]
+    fn the_bom_quantity_ignores_layout_comparison_copies() {
+        let rows = base_bom_rows(&project_with_a_layout_copy());
+        assert_eq!((rows[0][1].as_str(), rows[0][4].as_str()), ("R1", "1"), "{rows:?}");
+    }
+
+    /// Layout-comparison copies of a sheet do not add to the total wire length.
+    /// 配置比較用の複製シートは、部品表の電線の合計長さに数えない。
+    #[test]
+    fn the_wire_total_length_ignores_layout_comparison_copies() {
+        let rows = bom_rows(&project_with_a_layout_copy());
+        assert_eq!(rows.last().unwrap()[4], "1.50 m", "{rows:?}");
+    }
+
+    /// Layout-comparison copies of a sheet do not add rows to the wire list.
+    /// 配置比較用の複製シートの電線は、電線リストに載せない。
+    #[test]
+    fn the_wire_list_ignores_layout_comparison_copies() {
+        assert_eq!(wire_list_rows(&project_with_a_layout_copy()).len(), 1);
+    }
+
+    /// Layout-comparison copies of a sheet do not add to the terminal block accessory count.
+    /// 配置比較用の複製シートは、端子台付属品の数量に数えない。
+    #[test]
+    fn the_accessory_count_ignores_layout_comparison_copies() {
+        let mut project = project_with_a_layout_copy();
+        for i in 0..2 {
+            put(&mut project, i, [tb_with_accessories("TB1", 2, "end:end_bracket:SAMPLE-EB")]);
+        }
+        let rows = bom_rows(&project);
+        let row = rows.iter().find(|r| r[2] == "SAMPLE-EB").expect("付属品の行");
+        assert_eq!(row[4], "1", "{rows:?}");
     }
 }
