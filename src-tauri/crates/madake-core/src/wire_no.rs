@@ -100,8 +100,14 @@ pub fn numbering_nets_with(sheet: &Sheet, mode: RenumberMode, fixed: &BTreeSet<S
             .unwrap_or(std::cmp::Ordering::Equal)
             .then(a.2.cmp(&b.2))
     });
-    // 同じ数字の線番を持つ別々のネット (ネットを分けた後など) は、順で最初のネットだけが保持する
-    let mut seen = BTreeSet::new();
+    // 同じ数字の線番を持つ別々のネット (ネットを分けた後など) は、順で最初のネットだけが保持する。
+    // 数字のラベル名は変えられないので、同じ番号のネットより先に数える
+    let mut seen: BTreeSet<String> = ordered
+        .iter()
+        .filter(|(_, _, _, n)| n.wire_ids.is_empty())
+        .filter_map(|(_, _, _, n)| n.keep.clone())
+        .filter(|k| is_generated_number(k))
+        .collect();
     ordered
         .into_iter()
         .map(|(_, _, _, mut n)| {
@@ -677,5 +683,26 @@ mod tests {
         renumber(&mut engine, None, RenumberMode::Append, 1);
         assert_eq!(net_of(&engine, s1, ids[0]).as_deref(), Some("1"));
         assert_eq!(net_of(&engine, copy_id, extra_id), None);
+    }
+
+    /// In append mode, a net numbered 5 gets a new number when another net on the sheet is labelled 5.
+    /// 追い番では、ラベル名が5のネットが別にあるとき、線番5のネットに新しい番号が付く。
+    #[test]
+    fn append_renumbers_a_net_whose_number_is_the_label_of_another_net() {
+        let label = Entity::NetLabel(NetLabel {
+            id: Uuid::new_v4(),
+            at: Point::new(0.0, 20.0),
+            name: "5".into(),
+            rotation: 0,
+            attrs: Default::default(),
+        });
+        let (mut engine, sid, ids) = engine_with(vec![
+            wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5")),
+            wire(&[(0.0, 20.0), (20.0, 20.0)], None),
+            label,
+        ]);
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("1"));
+        assert_eq!(net_of(&engine, sid, ids[1]), None);
     }
 }
