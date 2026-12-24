@@ -25,4 +25,4 @@ howto: how-to/verify/read-results
 ## Step
 erc.dangling_wire の行を1つクリックする
 ## Expect
-「制御回路」シートに切り替わり、対象の電線が選択されて拡大表示される
+「制御回路」シートに切り替わり、対象の電線が選択されて、図面の中央に表示される

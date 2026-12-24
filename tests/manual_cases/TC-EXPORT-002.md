@@ -19,7 +19,7 @@ howto: how-to/export/pdf
 ## Step
 ［PDF...］をクリックし、保存先に demo.pdf を指定して保存する
 ## Expect
-指定した場所に demo.pdf が作成され、ログに保存先が表示される
+指定した場所に demo.pdf が作成され、ステータスバーに保存先が表示される
 
 ## Step
 作成した demo.pdf を開く

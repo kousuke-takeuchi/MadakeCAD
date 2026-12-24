@@ -1,6 +1,6 @@
 ---
 id: TC-FREECAD-001
-title: アドオンを入れるとワークベンチが表示される
+title: アドオンをインストールするとワークベンチが表示される
 objective: インストール手順を確認する
 priority: high
 platforms: [macos, windows, linux]

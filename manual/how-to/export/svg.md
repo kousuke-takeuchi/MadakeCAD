@@ -30,7 +30,7 @@
 
 :::{admonition} 結果
 :class: result
-指定した場所にSVGのファイルが作成され、下部のログに保存先が表示されます。書き出すのは、表示しているシート1枚だけです。
+指定した場所にSVGのファイルが作成され、画面下部のステータスバーに保存先が表示されます。書き出すのは、表示しているシート1枚だけです。
 :::
 
 ## 書き出される内容
@@ -44,7 +44,7 @@
 
 ## コマンドラインで書き出す
 
-`--sheet` を省略すると、1枚目のシートを書き出します。シートIDは `madake project` で確認できます。出力先は絶対パスで指定します。詳しくは{doc}`/how-to/automation/cli`を参照してください。
+`--sheet` を省略すると、1枚目のシートを書き出します。シートIDは `madake project` で確認できます。出力先は絶対パスで指定します。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
 
 ```bash
 madake export svg ~/madakecad-demo/sheet.svg --sheet <シートID>

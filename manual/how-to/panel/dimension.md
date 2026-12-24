@@ -1,6 +1,6 @@
-# 寸法線を入れる
+# 寸法線を配置する
 
-盤の2点の距離を示す寸法線を置きます。
+盤の2点の距離を示す寸法線を配置します。
 
 :::{admonition} 前提
 :class: prereq
@@ -17,7 +17,7 @@
 
 :::{admonition} 画面写真（準備中）
 :class: shot-todo
-`panel-dimension`: 寸法線を置いた盤面。手順2、3の位置に番号を付ける。
+`panel-dimension`: 寸法線を配置した盤面。手順2、3の位置に番号を付ける。
 :::
 
 :::{div} steps

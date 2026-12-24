@@ -1,7 +1,7 @@
 ---
 id: TC-EXPORT-003
 title: シートをDXFに書き出せる
-objective: 表示しているシートがDXFに書き出され、内訳がログに表示されることを確認する
+objective: 表示しているシートがDXFに書き出され、件数がステータスバーに表示されることを確認する
 priority: high
 platforms: [macos, windows, linux]
 howto: how-to/export/dxf
@@ -19,7 +19,7 @@ howto: how-to/export/dxf
 ## Step
 ［DXF］をクリックし、保存先に demo.dxf を指定して保存する
 ## Expect
-指定した場所に demo.dxf が作成され、ログに保存先が表示される
+指定した場所に demo.dxf が作成され、ステータスバーに「書き出した内容」と件数が表示される
 
 ## Step
 作成した demo.dxf を開く

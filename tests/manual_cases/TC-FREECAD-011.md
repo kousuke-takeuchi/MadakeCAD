@@ -1,6 +1,6 @@
 ---
 id: TC-FREECAD-011
-title: 計測の長さを手で変更すると手入力になる
+title: 計測の長さを手作業で変更すると手入力になる
 objective: 出所の変化を確認する
 priority: high
 platforms: [macos, windows, linux]
@@ -19,4 +19,4 @@ MadakeCADでその配線を選択する
 ## Step
 ［長さ m］を「1.2」に変更して［適用］をクリックする
 ## Expect
-［FreeCAD計測］がなくなり、ログに「FreeCADで計測した長さを手入力で上書きしました」を含む文が表示される
+［FreeCAD計測］がなくなり、ステータスバーに「FreeCADで計測した長さを手入力で上書きしました」を含む文が表示される

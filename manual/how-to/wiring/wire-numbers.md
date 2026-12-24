@@ -60,4 +60,4 @@
 同じネットの線番が変更されます。
 :::
 
-コマンドラインから採番する場合は、`madake renumber` を使います。{doc}`/how-to/automation/index`を参照してください。
+コマンドラインから採番する場合は、`madake renumber` を使います。詳しくは{doc}`/how-to/automation/cli-renumber`を参照してください。

@@ -25,4 +25,4 @@ howto: how-to/simulation/ratings
 ## Step
 その行をクリックする
 ## Expect
-F1 が選択されて拡大表示される
+F1 が選択され、図面の中央に表示される

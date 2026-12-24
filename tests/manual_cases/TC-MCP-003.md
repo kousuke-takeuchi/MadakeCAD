@@ -20,4 +20,4 @@ MCPクライアントから place_symbol を symbol_id=battery、x=50、y=50、r
 ## Step
 アプリの画面をクリックし、Cmd+Z を入力する
 ## Expect
-BT2 が消える
+BT2 が図面から削除される

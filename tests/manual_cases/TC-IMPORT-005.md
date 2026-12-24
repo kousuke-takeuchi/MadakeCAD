@@ -8,7 +8,7 @@ howto: how-to/import/dxf
 ---
 # Setup
 - demo-conveyor.mdkproj を開いている
-- テキストエディタで、内容が「test」のファイル broken.dxf を作成している
+- テキストエディターで、内容が「test」のファイル broken.dxf を作成している
 
 # Test
 ## Step
