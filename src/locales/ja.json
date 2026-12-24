@@ -13,13 +13,9 @@
     "ok": "OK",
     "cancel": "キャンセル",
     "apply": "適用",
-    "placeholder": "「{category}」の設定は今後のフェーズで実装予定です",
     "category": {
       "general": "一般",
-      "agent": "エージェント",
-      "chat": "チャット",
-      "mcp": "MCP",
-      "account": "アカウント"
+      "agent": "エージェント"
     },
     "general": {
       "languageGroup": "言語",
@@ -194,10 +190,6 @@
     "method": "採番方式",
     "sequential": "連番",
     "sequentialExample": "1, 2, 3, …",
-    "zone": "ゾーン基準",
-    "zoneExample": "B3-1, B3-2, …",
-    "zoneDisabled": "ゾーン基準の採番は今後のフェーズ(M4)で対応予定",
-    "zoneDisabledLog": "線番: ゾーン基準の採番は今後のフェーズ(M4)で対応予定です",
     "start": "開始番号",
     "startInvalid": "1以上の整数を入力してください",
     "scope": "対象",
@@ -282,8 +274,6 @@
       "library": "ライブラリ"
     },
     "adminSmall": {
-      "partsDb": "部品DB管理",
-      "macros": "マクロ管理",
       "userLibrary": "ユーザーライブラリ"
     },
     "panelGroup": {
@@ -293,12 +283,9 @@
       "reports": "帳票"
     },
     "panelSmall": {
-      "insertByPart": "型番から挿入",
-      "lookupEdit": "ルックアップ編集",
       "nameplate": "銘板",
       "align": "整列",
       "distribute": "等間隔",
-      "alignRail": "レール整列",
       "balloon": "バルーン採番",
       "dimension": "寸法",
       "clearance": "間隔チェック",
@@ -313,13 +300,8 @@
     },
     "buttons": {
       "wire": "配線",
-      "multiBus": "複数母線",
-      "signalArrow": "信号矢印",
       "insertPart": "部品挿入",
-      "terminalBlock": "端子台",
-      "edit": "編集",
-      "move": "移動",
-      "trim": "トリム",
+      "select": "選択",
       "delete": "削除",
       "verify": "検証",
       "bom": "部品表",
@@ -329,9 +311,6 @@
       "pdf": "PDF出力"
     },
     "viewClassGroup": "表示クラス",
-    "placeholder": "「{tab}」タブは今後のフェーズで実装予定です",
-    "todoLog": "{name}: 未実装 (今後のフェーズで対応予定)",
-    "moveLog": "移動: 選択してドラッグ (グリッドスナップ)",
     "simFailedLog": "SIM  失敗: {error}",
     "simDoneLog": "SIM  DC動作点を計算しました (部品 {count}件)",
     "verifyDoneLog": "検証完了: エラー {error} / 警告 {warning} / 情報 {info}"
@@ -361,7 +340,6 @@
     "title": "図枠テンプレート",
     "close": "閉じる",
     "ribbonButton": "図枠テンプレート",
-    "ribbonTitleBlock": "表題欄の編集",
     "loading": "図枠を読み込んでいます...",
     "empty": "使える図枠テンプレートがありません",
     "addUser": "+ JSONを読み込み…",
@@ -791,9 +769,6 @@
     "run": "生成",
     "running": "生成中...",
     "ribbonPlcIo": "PLC I/Oレポート",
-    "ribbonSheetify": "帳票のシート化",
-    "ribbonCsv": "CSV書き出し",
-    "ribbonPickTargets": "出力対象の選択",
     "openLog": "帳票: 「{report}」を生成します",
     "doneCsvLog": "帳票: 「{report}」{count}行を {path} に書き出しました",
     "donePdfLog": "帳票: 「{report}」{count}ページを {path} に書き出しました"
@@ -919,15 +894,11 @@
       "start": "開始番号",
       "step": "増分",
       "prefix": "接頭辞",
-      "target": "対象",
       "preview": "プレビュー",
       "cancel": "キャンセル",
       "apply": "適用",
       "description": "この端子台の全端子をピン順に振り直します。チャート・端子接続図・図面がまとめて追従します。",
       "note": "ジャンパ・ピングループの指定も同じコマンドで新しい番号へ書き換わるので、⌘Z一発で元に戻ります。",
-      "targetAll": "全端子",
-      "targetSelected": "選択行 ({count})",
-      "targetSelectedHint": "選択行だけの採番は後のフェーズで対応予定",
       "jumpers": "ジャンパ {from} → {to}",
       "issueDuplicate": "端子番号が重複します ({label} が{count}件)。図面は変更されません",
       "issueEmpty": "端子番号が空欄になります。図面は変更されません",
@@ -1093,8 +1064,7 @@
     "menu": {
       "reveal": "図面へジャンプ",
       "delete": "削除",
-      "place": "配置",
-      "placeAll": "未配置をまとめて配置…"
+      "place": "配置"
     },
     "revealLog": "デバイス: {reference} の{function} ({address}) を表示しました",
     "deletedLog": "デバイス: {reference} を図面から削除しました ({count}件。Cmd+Zで元に戻せます)",
@@ -1110,7 +1080,6 @@
     },
     "unplacedBadge": "未配置",
     "unplacedHint": "部品DBの接点構成にあるが図面に無い接点。クリックかドラッグで作図領域へ置けます",
-    "placeAllNotImplemented": "未実装: 未配置の接点をまとめて配置する操作はまだありません。1つずつ配置してください",
     "placeStartLog": "デバイス: {reference} の{name}を配置します (クリックで確定・Escで中止)",
     "placedLog": "デバイス: {label} を配置しました (Cmd+Zで元に戻せます)",
     "placeChip": "{label} を配置",
@@ -1208,11 +1177,7 @@
     "context": {
       "head": "コンテキストに追加",
       "attach": "画像/ファイルを追加... (データシートPDF等)",
-      "fromDrawing": "図面から追加... (シート/選択範囲)",
-      "partsDb": "部品DBから追加...",
-      "partsDbNote": "部品DBの参照はフェーズ2で対応予定です",
-      "standards": "規格を選択... (JIS C 0617 ほか)",
-      "standardsNote": "規格の参照はフェーズ2で対応予定です"
+      "fromDrawing": "図面から追加... (シート/選択範囲)"
     },
     "modelPicker": {
       "defaultTitle": "CLIの既定モデル",
@@ -1305,7 +1270,10 @@
     "connected": "接続中",
     "disconnected": "未接続",
     "history": "履歴",
-    "minimize": "最小化"
+    "minimize": "最小化",
+    "resizeHint": "ドラッグで幅を変更できます。ダブルクリックで折りたたみます",
+    "collapsePanel": "パネルを折りたたむ",
+    "expandPanel": "パネルを展開"
   },
   "view": {
     "groupLabel": "表示クラス",
@@ -1484,7 +1452,6 @@
       "legendRows": "行数",
       "legendHint": "凡例表の中身は描画のたびにこのシートの部品から作るので、手で直す必要はありません。"
     },
-    "todoPhase": "盤レイアウトの後半フェーズで実装予定",
     "legendPlacedLog": "盤: 凡例表を置きました (Cmd+Zで戻せます)",
     "balloonDoneLog": "盤: {count}件の部品へ読み順にアイテム番号を振りました (Cmd+Zで戻せます)",
     "balloonEmptyLog": "盤: このシートにはまだ採番する部品がありません。",
@@ -1645,7 +1612,6 @@
     "loading": "読み込み中..."
   },
   "titleBar": {
-    "print": "印刷",
     "undo": "元に戻す (Cmd+Z)",
     "redo": "やり直し (Cmd+Shift+Z)",
     "settings": "設定"
@@ -1654,21 +1620,12 @@
     "grid": "グリッド表示",
     "snap": "グリッドスナップ",
     "ortho": "直交モード",
-    "polar": "極トラッキング (未実装)",
-    "osnap": "オブジェクトスナップ (ピン)",
-    "lineweight": "線の太さ表示 (未実装)",
-    "polarLog": "極トラッキング: 未実装",
-    "lineweightLog": "線の太さ表示: 未実装",
-    "zoom": "ズーム {percent}%",
-    "model": "モデル"
+    "zoom": "ズーム {percent}%"
   },
   "projectPanel": {
     "title": "プロジェクト マネージャー",
     "addSheet": "シートを追加",
     "open": "プロジェクトを開く",
-    "reload": "再読み込み",
-    "print": "印刷",
-    "settings": "プロジェクト設定",
     "untitled": "無題",
     "detail": "詳細",
     "drawing": "図面",
@@ -1678,8 +1635,7 @@
     "landscape": "横",
     "sheet": "シート",
     "entities": "要素数",
-    "addedLog": "NEWSHEET  シートを追加しました",
-    "todoLog": "{name}: 未実装"
+    "addedLog": "NEWSHEET  シートを追加しました"
   },
   "fileTabs": {
     "lastSheetLog": "最後のシートは削除できません",
@@ -1765,6 +1721,7 @@
     "limit": "限度",
     "ratio": "負荷率",
     "overBadge": "超過 {ratio}",
+    "unnamedPart": "部品",
     "limitKinds": {
       "wire_ampacity": "電線の許容電流",
       "fuse_rating": "ヒューズ定格",
@@ -1795,7 +1752,73 @@
   "verification": {
     "title": "検証結果",
     "ok": "問題は見つかりませんでした",
-    "rerun": "再検証"
+    "rerun": "再検証",
+    "filterHint": "クリックすると表示と非表示を切り替えます",
+    "unknownCode": "確認が必要な項目があります。",
+    "codes": {
+      "erc": {
+        "cable_core_overflow": "ケーブルの芯数を超えて割り当てています。",
+        "cable_core_unassigned": "行き先がないケーブルの芯があります。",
+        "cable_cores_shorted": "同じケーブルの芯が短絡しています。",
+        "cable_run_end_detached": "ケーブルの端が部品から離れています。",
+        "coil_without_contact": "接点を持たないコイルがあります。",
+        "contact_overflow": "接点の使用数が実装数を超えています。",
+        "contact_pole_repeated": "コネクタの同じ極が別々のネットにあります。",
+        "dangling_label": "どこにも接続されていないネットラベルがあります。",
+        "dangling_wire": "未接続の配線端があります。",
+        "duplicate_reference": "参照記号が重複しています。",
+        "empty_net_name": "電源記号のネット名が未入力です。",
+        "empty_reference": "参照記号が未入力のシンボルがあります。",
+        "invalid_contact_config": "接点構成を読み取れません。",
+        "label_conflict": "1つのネットに異なるネットラベルがあります。",
+        "leader_target_missing": "注記の引き出し先がありません。",
+        "mate_one_sided": "嵌合相手の指定が片側だけです。",
+        "mate_pole_mismatch": "嵌合するコネクタの極が一致していません。",
+        "mate_unknown": "嵌合相手の指定に誤りがあります。",
+        "orphan_contact": "対応するコイルがない接点があります。",
+        "outside_paper": "用紙の外に配置された要素があります。",
+        "pin_group_invalid": "ピングループの指定に誤りがあります。",
+        "pin_group_overlap": "ピングループが重複しています。",
+        "pin_group_unknown_pin": "ピングループに存在しないピンがあります。",
+        "pin_group_unsupported": "このシンボルにはピングループを表示できません。",
+        "port_contact_unmatched": "片方のポートにしかない接点があります。",
+        "port_label_unsplit": "シート間で接続されないネットラベルがあります。",
+        "port_to_plain_pin": "ポートが通常のピンに接続されています。",
+        "terminal_swap_unknown": "内外の入れ替えに存在しない端子があります。",
+        "unconnected_pin": "未接続のピンがあります。",
+        "view_part_mismatch": "部分表示の型番が一致していません。",
+        "view_pin_repeated": "同じピンが複数の部分表示にあります。"
+      },
+      "elec": {
+        "approximate_mode": "電流と電圧は近似値で判定しています。",
+        "fuse_rating": "電流がヒューズ定格を超えています。",
+        "no_current_attr": "電流値が未設定の部品があります。",
+        "unreachable_load": "電源に接続されていない負荷があります。",
+        "voltage_drop": "電圧降下が許容値を超えています。",
+        "wire_ampacity": "電流が電線の許容電流を超えています。"
+      },
+      "panel": {
+        "off_rail": "DINレールに取り付けていない部品があります。",
+        "orphan_footprint": "回路図にない部品が盤に配置されています。",
+        "overlap": "盤の部品が重なっています。",
+        "rail_fill": "DINレールの充填率を確認してください。"
+      },
+      "terminal": {
+        "accessory_invalid": "端子台の付属品の指定に誤りがあります。",
+        "jumper_invalid": "ジャンパの指定に誤りがあります。",
+        "jumper_unknown_terminal": "ジャンパに存在しない端子があります。",
+        "unconnected": "未接続の端子があります。"
+      },
+      "sim": {
+        "converter_overload": "変換器の出力電流が定格を超えています。",
+        "fuse_rating": "電流がヒューズ定格を超えています。",
+        "load_voltage": "負荷の端子電圧が下限を下回っています。",
+        "pin_rating": "電流がピンの定格を超えています。",
+        "source_overload": "電源の電流が許容値を超えています。",
+        "wire_ampacity": "電流が電線の許容電流を超えています。",
+        "wire_unchecked": "許容電流を判定できない電線があります。"
+      }
+    }
   },
   "ui": {
     "welcome": "MadakeCAD コマンドライン (L=配線 E=削除 U=元に戻す)"

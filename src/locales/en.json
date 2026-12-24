@@ -13,13 +13,9 @@
     "ok": "OK",
     "cancel": "Cancel",
     "apply": "Apply",
-    "placeholder": "\"{category}\" settings are planned for a later phase",
     "category": {
       "general": "General",
-      "agent": "Agent",
-      "chat": "Chat",
-      "mcp": "MCP",
-      "account": "Account"
+      "agent": "Agent"
     },
     "general": {
       "languageGroup": "Language",
@@ -194,10 +190,6 @@
     "method": "Numbering scheme",
     "sequential": "Sequential",
     "sequentialExample": "1, 2, 3, ...",
-    "zone": "Zone based",
-    "zoneExample": "B3-1, B3-2, ...",
-    "zoneDisabled": "Zone based numbering is planned for a later phase (M4)",
-    "zoneDisabledLog": "Wire numbers: zone based numbering is planned for a later phase (M4)",
     "start": "Start number",
     "startInvalid": "Enter a whole number of 1 or more.",
     "scope": "Target",
@@ -282,8 +274,6 @@
       "library": "Library"
     },
     "adminSmall": {
-      "partsDb": "Parts database",
-      "macros": "Macros",
       "userLibrary": "User library"
     },
     "panelGroup": {
@@ -293,12 +283,9 @@
       "reports": "Reports"
     },
     "panelSmall": {
-      "insertByPart": "Insert by part no.",
-      "lookupEdit": "Edit lookup",
       "nameplate": "Nameplate",
       "align": "Align",
       "distribute": "Distribute",
-      "alignRail": "Align to rail",
       "balloon": "Balloon numbers",
       "dimension": "Dimensions",
       "clearance": "Clearance check",
@@ -313,13 +300,8 @@
     },
     "buttons": {
       "wire": "Wire",
-      "multiBus": "Multi-bus",
-      "signalArrow": "Signal arrow",
       "insertPart": "Insert part",
-      "terminalBlock": "Terminal block",
-      "edit": "Edit",
-      "move": "Move",
-      "trim": "Trim",
+      "select": "Select",
       "delete": "Delete",
       "verify": "Verify",
       "bom": "BOM",
@@ -329,9 +311,6 @@
       "pdf": "Export PDF"
     },
     "viewClassGroup": "View classes",
-    "placeholder": "The \"{tab}\" tab is planned for a later phase",
-    "todoLog": "{name}: not implemented (planned for a later phase)",
-    "moveLog": "Move: select and drag (grid snap)",
     "simFailedLog": "SIM  Failed: {error}",
     "simDoneLog": "SIM  DC operating point solved ({count} components)",
     "verifyDoneLog": "Verification done: {error} errors / {warning} warnings / {info} info"
@@ -361,7 +340,6 @@
     "title": "Frame template",
     "close": "Close",
     "ribbonButton": "Frame template",
-    "ribbonTitleBlock": "Edit title block",
     "loading": "Loading frames...",
     "empty": "No frame template available",
     "addUser": "+ Load a JSON file...",
@@ -791,9 +769,6 @@
     "run": "Generate",
     "running": "Generating...",
     "ribbonPlcIo": "PLC I/O report",
-    "ribbonSheetify": "Report as drawing sheet",
-    "ribbonCsv": "Export as CSV",
-    "ribbonPickTargets": "Pick what to output",
     "openLog": "Reports: generating \"{report}\"",
     "doneCsvLog": "Reports: wrote {count} row(s) of \"{report}\" to {path}",
     "donePdfLog": "Reports: wrote {count} page(s) of \"{report}\" to {path}"
@@ -919,15 +894,11 @@
       "start": "Start number",
       "step": "Step",
       "prefix": "Prefix",
-      "target": "Target",
       "preview": "Preview",
       "cancel": "Cancel",
       "apply": "Apply",
       "description": "Renumbers every terminal of this block in pin order. The chart, the terminal diagram and the drawing all follow.",
       "note": "The jumper and pin-group specs are rewritten to the new numbers in the same command, so one undo puts everything back.",
-      "targetAll": "All terminals",
-      "targetSelected": "Selected rows ({count})",
-      "targetSelectedHint": "Renumbering only the selected rows is planned for a later phase",
       "jumpers": "Jumpers {from} → {to}",
       "issueDuplicate": "The terminal numbers would repeat ({label} appears {count} times). The drawing is left unchanged.",
       "issueEmpty": "A terminal number would come out empty. The drawing is left unchanged.",
@@ -1093,8 +1064,7 @@
     "menu": {
       "reveal": "Go to drawing",
       "delete": "Delete",
-      "place": "Place",
-      "placeAll": "Place all unplaced…"
+      "place": "Place"
     },
     "revealLog": "Devices: showing {function} of {reference} ({address})",
     "deletedLog": "Devices: deleted {reference} from the drawing ({count} items — Cmd+Z undoes it)",
@@ -1110,7 +1080,6 @@
     },
     "unplacedBadge": "unplaced",
     "unplacedHint": "A contact in the part's contact configuration that is not drawn yet. Click it or drag it onto the drawing to place it",
-    "placeAllNotImplemented": "Not implemented: placing every unplaced contact at once is not available yet. Place them one by one",
     "placeStartLog": "Devices: placing {name} of {reference} (click to confirm, Esc to cancel)",
     "placedLog": "Devices: placed {label} (Cmd+Z to undo)",
     "placeChip": "Place {label}",
@@ -1208,11 +1177,7 @@
     "context": {
       "head": "Add context",
       "attach": "Add image/file... (datasheet PDF etc.)",
-      "fromDrawing": "Add from the drawing... (sheet / selection)",
-      "partsDb": "Add from the parts database...",
-      "partsDbNote": "Parts database references are planned for phase 2",
-      "standards": "Pick a standard... (JIS C 0617 and others)",
-      "standardsNote": "Standard references are planned for phase 2"
+      "fromDrawing": "Add from the drawing... (sheet / selection)"
     },
     "modelPicker": {
       "defaultTitle": "CLI default model",
@@ -1305,7 +1270,10 @@
     "connected": "Connected",
     "disconnected": "Not connected",
     "history": "History",
-    "minimize": "Minimize"
+    "minimize": "Minimize",
+    "resizeHint": "Drag to resize, double-click to collapse",
+    "collapsePanel": "Collapse panel",
+    "expandPanel": "Expand panel"
   },
   "view": {
     "groupLabel": "View classes",
@@ -1484,7 +1452,6 @@
       "legendRows": "Rows",
       "legendHint": "The legend is derived from the parts on this sheet every time it is drawn, so it never needs editing by hand."
     },
-    "todoPhase": "Planned for a later phase of the panel layout work",
     "legendPlacedLog": "Panel: placed the legend table (undo with Cmd+Z)",
     "balloonDoneLog": "Panel: numbered {count} part(s) in reading order (undo with Cmd+Z)",
     "balloonEmptyLog": "Panel: there is no part on this sheet to number yet.",
@@ -1645,7 +1612,6 @@
     "loading": "Loading..."
   },
   "titleBar": {
-    "print": "Print",
     "undo": "Undo (Cmd+Z)",
     "redo": "Redo (Cmd+Shift+Z)",
     "settings": "Settings"
@@ -1654,21 +1620,12 @@
     "grid": "Show grid",
     "snap": "Grid snap",
     "ortho": "Ortho mode",
-    "polar": "Polar tracking (not implemented)",
-    "osnap": "Object snap (pins)",
-    "lineweight": "Show line weights (not implemented)",
-    "polarLog": "Polar tracking: not implemented",
-    "lineweightLog": "Line weight display: not implemented",
-    "zoom": "Zoom {percent}%",
-    "model": "Model"
+    "zoom": "Zoom {percent}%"
   },
   "projectPanel": {
     "title": "Project Manager",
     "addSheet": "Add sheet",
     "open": "Open project",
-    "reload": "Reload",
-    "print": "Print",
-    "settings": "Project settings",
     "untitled": "Untitled",
     "detail": "Details",
     "drawing": "Drawing",
@@ -1678,8 +1635,7 @@
     "landscape": "landscape",
     "sheet": "Sheet",
     "entities": "Entities",
-    "addedLog": "NEWSHEET  Added a sheet",
-    "todoLog": "{name}: not implemented"
+    "addedLog": "NEWSHEET  Added a sheet"
   },
   "fileTabs": {
     "lastSheetLog": "The last sheet cannot be deleted",
@@ -1765,6 +1721,7 @@
     "limit": "Limit",
     "ratio": "Load",
     "overBadge": "Over {ratio}",
+    "unnamedPart": "Component",
     "limitKinds": {
       "wire_ampacity": "wire ampacity",
       "fuse_rating": "fuse rating",
@@ -1795,7 +1752,73 @@
   "verification": {
     "title": "Verification",
     "ok": "No problems found",
-    "rerun": "Verify again"
+    "rerun": "Verify again",
+    "filterHint": "Click to show or hide",
+    "unknownCode": "There is an item to check.",
+    "codes": {
+      "erc": {
+        "cable_core_overflow": "More cores are assigned than the cable has.",
+        "cable_core_unassigned": "A cable core has no destination.",
+        "cable_cores_shorted": "Cores of one cable are shorted together.",
+        "cable_run_end_detached": "A cable end is away from its component.",
+        "coil_without_contact": "A coil has no contacts.",
+        "contact_overflow": "More contacts are used than the device has.",
+        "contact_pole_repeated": "One connector pole is on different nets.",
+        "dangling_label": "A net label is not connected to anything.",
+        "dangling_wire": "A wire end is not connected.",
+        "duplicate_reference": "A reference designation is duplicated.",
+        "empty_net_name": "A power symbol has no net name.",
+        "empty_reference": "A symbol has no reference designation.",
+        "invalid_contact_config": "The contact configuration cannot be read.",
+        "label_conflict": "One net has different net labels.",
+        "leader_target_missing": "A note leader has lost its target.",
+        "mate_one_sided": "Only one side names its mating connector.",
+        "mate_pole_mismatch": "Mating connector poles do not match.",
+        "mate_unknown": "The mating connector setting is wrong.",
+        "orphan_contact": "A contact has no coil.",
+        "outside_paper": "An item lies outside the paper.",
+        "pin_group_invalid": "A pin group setting is wrong.",
+        "pin_group_overlap": "Pin groups overlap.",
+        "pin_group_unknown_pin": "A pin group names a pin that does not exist.",
+        "pin_group_unsupported": "This symbol cannot show pin groups.",
+        "port_contact_unmatched": "A contact exists on one port only.",
+        "port_label_unsplit": "A net label does not connect across sheets.",
+        "port_to_plain_pin": "A port is wired to an ordinary pin.",
+        "terminal_swap_unknown": "The inner/outer swap names a missing terminal.",
+        "unconnected_pin": "A pin is not connected.",
+        "view_part_mismatch": "Part numbers differ between partial views.",
+        "view_pin_repeated": "One pin appears in several partial views."
+      },
+      "elec": {
+        "approximate_mode": "Currents and voltages are approximate.",
+        "fuse_rating": "Current exceeds the fuse rating.",
+        "no_current_attr": "A component has no current value.",
+        "unreachable_load": "A load is not connected to the supply.",
+        "voltage_drop": "Voltage drop exceeds the limit.",
+        "wire_ampacity": "Current exceeds the wire ampacity."
+      },
+      "panel": {
+        "off_rail": "A component is not mounted on a DIN rail.",
+        "orphan_footprint": "A panel part is not in the schematic.",
+        "overlap": "Panel parts overlap.",
+        "rail_fill": "Check the DIN rail fill ratio."
+      },
+      "terminal": {
+        "accessory_invalid": "A terminal accessory setting is wrong.",
+        "jumper_invalid": "A jumper setting is wrong.",
+        "jumper_unknown_terminal": "A jumper names a missing terminal.",
+        "unconnected": "A terminal is not connected."
+      },
+      "sim": {
+        "converter_overload": "Converter output current exceeds its rating.",
+        "fuse_rating": "Current exceeds the fuse rating.",
+        "load_voltage": "Load voltage is below the minimum.",
+        "pin_rating": "Current exceeds the pin rating.",
+        "source_overload": "Supply current exceeds its limit.",
+        "wire_ampacity": "Current exceeds the wire ampacity.",
+        "wire_unchecked": "A wire ampacity could not be checked."
+      }
+    }
   },
   "ui": {
     "welcome": "MadakeCAD command line (L=wire E=delete U=undo)"

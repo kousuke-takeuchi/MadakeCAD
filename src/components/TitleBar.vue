@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FilePlus, FolderOpen, Save, Printer, Settings, Undo2, Redo2 } from "lucide-vue-next";
+import { FilePlus, FolderOpen, Save, Settings, Undo2, Redo2 } from "lucide-vue-next";
 import AppLogo from "./AppLogo.vue";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
@@ -42,7 +42,6 @@ async function redo() {
       <button :title="t('file.titleNew')" @click="emit('new')"><FilePlus :size="14" /></button>
       <button :title="t('file.titleOpen')" @click="emit('open')"><FolderOpen :size="14" /></button>
       <button :title="t('file.titleSave')" @click="emit('save')"><Save :size="14" /></button>
-      <button :title="t('titleBar.print')"><Printer :size="14" /></button>
       <span class="qat-sep" />
       <button :title="t('titleBar.undo')" :disabled="!store.canUndo" @click="undo"><Undo2 :size="14" /></button>
       <button :title="t('titleBar.redo')" :disabled="!store.canRedo" @click="redo"><Redo2 :size="14" /></button>

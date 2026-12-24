@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// ステータスバー (Pencilデザイン準拠): 座標 + トグルアイコン群 + 尺度/モード/MCP。
-import { Compass, Crosshair, Grid3x3, Magnet, MoveVertical, PenLine, Settings } from "lucide-vue-next";
+// ステータスバー (Pencilデザイン準拠): 座標 + トグルアイコン群 + 尺度/ズーム/シート名。
+import { Grid3x3, Magnet, MoveVertical } from "lucide-vue-next";
 import { inject } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
@@ -43,21 +43,11 @@ const controller = inject<EditorController>("controller")!;
     >
       <MoveVertical :size="13" />
     </button>
-    <button class="toggle" :title="t('statusBar.polar')" @click="ui.log(t('statusBar.polarLog'))">
-      <Compass :size="13" />
-    </button>
-    <button class="toggle on" :title="t('statusBar.osnap')"><Crosshair :size="13" /></button>
-    <button class="toggle" :title="t('statusBar.lineweight')" @click="ui.log(t('statusBar.lineweightLog'))">
-      <PenLine :size="13" />
-    </button>
     <span class="message">{{ ui.lastMessage }}</span>
     <span class="grow" />
-    <span class="info">{{ store.activeSheet?.title_block.scale || "1:1" }} ▾</span>
+    <span class="info">{{ store.activeSheet?.title_block.scale || "1:1" }}</span>
     <span class="info">{{ t("statusBar.zoom", { percent: Math.round((controller.vp.scale / 4) * 100) }) }}</span>
-    <span class="info">{{ t("statusBar.model") }}</span>
     <span class="info">{{ store.activeSheet?.name ?? "-" }}</span>
-    <span class="mcp"><span class="dot" />MCP 9310</span>
-    <Settings :size="12" class="gear" />
   </div>
 </template>
 
@@ -103,12 +93,4 @@ const controller = inject<EditorController>("controller")!;
   margin-left: 8px;
 }
 .info { color: var(--ui-muted); }
-.mcp {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-family: "SF Mono", Menlo, monospace;
-}
-.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok-fg); }
-.gear { color: var(--ui-muted); }
 </style>

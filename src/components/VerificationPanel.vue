@@ -2,23 +2,35 @@
 // 検証結果パネル (デザイン: MadakeCAD.pen「検証結果パネル」)。
 // 作図領域下部にドッキングし、行クリックで該当エンティティを選択+ズームする。
 import { X } from "lucide-vue-next";
-import { inject } from "vue";
+import { computed, inject, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Diagnostic } from "../ipc";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useVerificationStore } from "../stores/verification";
+import { diagnosticTitle, severityMark, severityOf, type Severity } from "./diagnosticText";
 
 const verification = useVerificationStore();
 const store = useDocumentStore();
 const { t } = useI18n();
 const controller = inject<EditorController>("controller")!;
 
-const marks: Record<Diagnostic["severity"], string> = {
-  error: "✗",
-  warning: "⚠",
-  info: "ℹ",
-};
+const severities: Severity[] = ["error", "warning", "info"];
+/** 隠している重さ (件数の印を押すと切り替わる)。 */
+const hidden = ref(new Set<Severity>());
+function toggleSeverity(sv: Severity) {
+  const next = new Set(hidden.value);
+  if (next.has(sv)) next.delete(sv);
+  else next.add(sv);
+  hidden.value = next;
+}
+const rows = computed(() => verification.diagnostics.filter((d) => !hidden.value.has(severityOf(d.severity))));
+
+/** 開いていないシートの指摘には、シート名を添える。 */
+function otherSheetName(d: Diagnostic): string {
+  if (d.sheet_id === store.activeSheet?.id) return "";
+  return store.project?.sheets.find((s) => s.id === d.sheet_id)?.name ?? "";
+}
 
 function pick(d: Diagnostic) {
   if (d.sheet_id !== store.activeSheetId) store.activeSheetId = d.sheet_id;
@@ -30,19 +42,27 @@ function pick(d: Diagnostic) {
   <div v-if="verification.panelOpen" class="panel">
     <div class="head">
       <span class="title">{{ t("verification.title") }}</span>
-      <span class="badge error" v-if="verification.counts.error">✗ {{ verification.counts.error }}</span>
-      <span class="badge warning" v-if="verification.counts.warning">⚠ {{ verification.counts.warning }}</span>
-      <span class="badge info" v-if="verification.counts.info">ℹ {{ verification.counts.info }}</span>
+      <template v-for="sv in severities" :key="sv">
+        <button
+          v-if="verification.counts[sv]"
+          class="badge"
+          :class="[sv, { off: hidden.has(sv) }]"
+          :aria-pressed="!hidden.has(sv)"
+          :title="t('verification.filterHint')"
+          @click="toggleSeverity(sv)"
+        >{{ severityMark(sv) }} {{ verification.counts[sv] }}</button>
+      </template>
       <span v-if="verification.diagnostics.length === 0" class="ok-note">{{ t("verification.ok") }}</span>
       <span class="spacer" />
       <button class="rerun" @click="verification.run(null)">{{ t("verification.rerun") }}</button>
       <button class="close" @click="verification.close()"><X :size="12" /></button>
     </div>
     <div class="rows">
-      <button v-for="(d, i) in verification.diagnostics" :key="i" class="row" @click="pick(d)">
-        <span class="mark" :class="d.severity">{{ marks[d.severity] }}</span>
-        <span class="code">{{ d.code }}</span>
+      <button v-for="(d, i) in rows" :key="i" class="row" :data-code="d.code" @click="pick(d)">
+        <span class="mark" :class="severityOf(d.severity)">{{ severityMark(d.severity) }}</span>
+        <span class="summary">{{ diagnosticTitle(d.code, t) }}</span>
         <span class="msg">{{ d.message }}</span>
+        <span v-if="otherSheetName(d)" class="sheet">{{ otherSheetName(d) }}</span>
       </button>
     </div>
   </div>
@@ -72,9 +92,12 @@ function pick(d: Diagnostic) {
 .badge {
   font-size: 10px;
   font-weight: 600;
+  border: none;
   border-radius: 999px;
   padding: 1px 8px;
+  cursor: pointer;
 }
+.badge.off { opacity: 0.4; }
 .badge.error { color: var(--err-fg); background: var(--err-bg); }
 .badge.warning { color: var(--warn-fg); background: var(--warn-bg); }
 .badge.info { color: var(--info-fg); background: var(--info-bg); }
@@ -112,11 +135,7 @@ function pick(d: Diagnostic) {
 .mark.error { color: var(--err-fg); }
 .mark.warning { color: var(--warn-fg); }
 .mark.info { color: var(--info-fg); }
-.code {
-  font-family: var(--mono-font);
-  font-size: 10px;
-  color: var(--ui-muted);
-  flex: none;
-}
-.msg { font-size: 11px; color: var(--ui-text); }
+.summary { font-size: 11px; font-weight: 600; color: var(--ui-text); flex: none; }
+.msg { font-size: 11px; color: var(--ui-muted); }
+.sheet { margin-left: auto; flex: none; font-size: 10px; color: var(--ui-muted); }
 </style>

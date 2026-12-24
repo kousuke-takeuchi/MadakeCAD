@@ -13,13 +13,9 @@
     "ok": "OK",
     "cancel": "Annuler",
     "apply": "Appliquer",
-    "placeholder": "Les paramètres « {category} » sont prévus pour une phase ultérieure",
     "category": {
       "general": "Général",
-      "agent": "Agent",
-      "chat": "Chat",
-      "mcp": "MCP",
-      "account": "Compte"
+      "agent": "Agent"
     },
     "general": {
       "languageGroup": "Langue",
@@ -194,10 +190,6 @@
     "method": "Schéma de numérotation",
     "sequential": "Séquentiel",
     "sequentialExample": "1, 2, 3, ...",
-    "zone": "Par zone",
-    "zoneExample": "B3-1, B3-2, ...",
-    "zoneDisabled": "La numérotation par zone est prévue pour une phase ultérieure (M4)",
-    "zoneDisabledLog": "Numéros de fil : la numérotation par zone est prévue pour une phase ultérieure (M4)",
     "start": "Numéro de départ",
     "startInvalid": "Saisissez un nombre entier supérieur ou égal à 1.",
     "scope": "Cible",
@@ -282,8 +274,6 @@
       "library": "Library"
     },
     "adminSmall": {
-      "partsDb": "Parts database",
-      "macros": "Macros",
       "userLibrary": "User library"
     },
     "panelGroup": {
@@ -293,12 +283,9 @@
       "reports": "Reports"
     },
     "panelSmall": {
-      "insertByPart": "Insert by part no.",
-      "lookupEdit": "Edit lookup",
       "nameplate": "Nameplate",
       "align": "Align",
       "distribute": "Distribute",
-      "alignRail": "Align to rail",
       "balloon": "Balloon numbers",
       "dimension": "Dimensions",
       "clearance": "Clearance check",
@@ -313,13 +300,8 @@
     },
     "buttons": {
       "wire": "Fil",
-      "multiBus": "Multi-bus",
-      "signalArrow": "Flèche de signal",
       "insertPart": "Insérer un composant",
-      "terminalBlock": "Bornier",
-      "edit": "Modifier",
-      "move": "Déplacer",
-      "trim": "Ajuster",
+      "select": "Sélectionner",
       "delete": "Supprimer",
       "verify": "Vérifier",
       "bom": "Nomenclature",
@@ -329,9 +311,6 @@
       "pdf": "Exporter en PDF"
     },
     "viewClassGroup": "Classes d'affichage",
-    "placeholder": "L'onglet « {tab} » est prévu pour une phase ultérieure",
-    "todoLog": "{name} : non implémenté (prévu pour une phase ultérieure)",
-    "moveLog": "Déplacer : sélectionnez puis faites glisser (accrochage à la grille)",
     "simFailedLog": "SIM  Échec : {error}",
     "simDoneLog": "SIM  Point de fonctionnement DC résolu ({count} composants)",
     "verifyDoneLog": "Vérification terminée : {error} erreurs / {warning} avertissements / {info} infos"
@@ -361,7 +340,6 @@
     "title": "Frame template",
     "close": "Close",
     "ribbonButton": "Frame template",
-    "ribbonTitleBlock": "Edit title block",
     "loading": "Loading frames...",
     "empty": "No frame template available",
     "addUser": "+ Load a JSON file...",
@@ -791,9 +769,6 @@
     "run": "Générer",
     "running": "Génération...",
     "ribbonPlcIo": "Rapport E/S automate",
-    "ribbonSheetify": "Rapport en feuille de dessin",
-    "ribbonCsv": "Exporter en CSV",
-    "ribbonPickTargets": "Choisir la sortie",
     "openLog": "Rapports : génération de « {report} »",
     "doneCsvLog": "Rapports : {count} ligne(s) de « {report} » écrite(s) dans {path}",
     "donePdfLog": "Rapports : {count} page(s) de « {report} » écrite(s) dans {path}"
@@ -919,15 +894,11 @@
       "start": "Numéro de départ",
       "step": "Incrément",
       "prefix": "Préfixe",
-      "target": "Cible",
       "preview": "Aperçu",
       "cancel": "Annuler",
       "apply": "Appliquer",
       "description": "Renumérote toutes les bornes de ce bornier dans l'ordre des broches. Le tableau, le schéma de raccordement et le plan suivent.",
       "note": "Les pontages et les groupes de broches sont réécrits avec les nouveaux numéros dans la même commande : une seule annulation rétablit tout.",
-      "targetAll": "Toutes les bornes",
-      "targetSelected": "Lignes sélectionnées ({count})",
-      "targetSelectedHint": "Renuméroter uniquement les lignes sélectionnées est prévu pour une phase ultérieure",
       "jumpers": "Pontages {from} → {to}",
       "issueDuplicate": "Les numéros de borne se répéteraient ({label} apparaît {count} fois). Le plan reste inchangé.",
       "issueEmpty": "Un numéro de borne serait vide. Le plan reste inchangé.",
@@ -1093,8 +1064,7 @@
     "menu": {
       "reveal": "Aller au schéma",
       "delete": "Supprimer",
-      "place": "Place",
-      "placeAll": "Place all unplaced…"
+      "place": "Place"
     },
     "revealLog": "Appareils : affichage de {function} de {reference} ({address})",
     "deletedLog": "Appareils : {reference} supprimé du schéma ({count} éléments — Cmd+Z l'annule)",
@@ -1110,7 +1080,6 @@
     },
     "unplacedBadge": "unplaced",
     "unplacedHint": "A contact in the part's contact configuration that is not drawn yet. Click it or drag it onto the drawing to place it",
-    "placeAllNotImplemented": "Not implemented: placing every unplaced contact at once is not available yet. Place them one by one",
     "placeStartLog": "Devices: placing {name} of {reference} (click to confirm, Esc to cancel)",
     "placedLog": "Devices: placed {label} (Cmd+Z to undo)",
     "placeChip": "Place {label}",
@@ -1208,11 +1177,7 @@
     "context": {
       "head": "Ajouter du contexte",
       "attach": "Ajouter une image/un fichier... (PDF de fiche technique, etc.)",
-      "fromDrawing": "Ajouter depuis le schéma... (feuille / sélection)",
-      "partsDb": "Ajouter depuis la base de composants...",
-      "partsDbNote": "Les références à la base de composants sont prévues pour la phase 2",
-      "standards": "Choisir une norme... (JIS C 0617 et autres)",
-      "standardsNote": "Les références aux normes sont prévues pour la phase 2"
+      "fromDrawing": "Ajouter depuis le schéma... (feuille / sélection)"
     },
     "modelPicker": {
       "defaultTitle": "Modèle par défaut de la CLI",
@@ -1305,7 +1270,10 @@
     "connected": "Connecté",
     "disconnected": "Non connecté",
     "history": "Historique",
-    "minimize": "Réduire"
+    "minimize": "Réduire",
+    "resizeHint": "Faites glisser pour redimensionner, double-cliquez pour replier",
+    "collapsePanel": "Replier le panneau",
+    "expandPanel": "Déplier le panneau"
   },
   "view": {
     "groupLabel": "View classes",
@@ -1484,7 +1452,6 @@
       "legendRows": "Rows",
       "legendHint": "The legend is derived from the parts on this sheet every time it is drawn, so it never needs editing by hand."
     },
-    "todoPhase": "Planned for a later phase of the panel layout work",
     "legendPlacedLog": "Panel: placed the legend table (undo with Cmd+Z)",
     "balloonDoneLog": "Panel: numbered {count} part(s) in reading order (undo with Cmd+Z)",
     "balloonEmptyLog": "Panel: there is no part on this sheet to number yet.",
@@ -1645,7 +1612,6 @@
     "loading": "Chargement..."
   },
   "titleBar": {
-    "print": "Imprimer",
     "undo": "Annuler (Cmd+Z)",
     "redo": "Rétablir (Cmd+Shift+Z)",
     "settings": "Paramètres"
@@ -1654,21 +1620,12 @@
     "grid": "Afficher la grille",
     "snap": "Accrochage à la grille",
     "ortho": "Mode ortho",
-    "polar": "Repérage polaire (non implémenté)",
-    "osnap": "Accrochage aux objets (broches)",
-    "lineweight": "Afficher les épaisseurs de ligne (non implémenté)",
-    "polarLog": "Repérage polaire : non implémenté",
-    "lineweightLog": "Affichage des épaisseurs de ligne : non implémenté",
-    "zoom": "Zoom {percent} %",
-    "model": "Modèle"
+    "zoom": "Zoom {percent} %"
   },
   "projectPanel": {
     "title": "Gestionnaire de projet",
     "addSheet": "Ajouter une feuille",
     "open": "Ouvrir un projet",
-    "reload": "Recharger",
-    "print": "Imprimer",
-    "settings": "Paramètres du projet",
     "untitled": "Sans titre",
     "detail": "Détails",
     "drawing": "Dessin",
@@ -1678,8 +1635,7 @@
     "landscape": "paysage",
     "sheet": "Feuille",
     "entities": "Entités",
-    "addedLog": "NEWSHEET  Feuille ajoutée",
-    "todoLog": "{name} : non implémenté"
+    "addedLog": "NEWSHEET  Feuille ajoutée"
   },
   "fileTabs": {
     "lastSheetLog": "La dernière feuille ne peut pas être supprimée",
@@ -1765,6 +1721,7 @@
     "limit": "Limite",
     "ratio": "Charge",
     "overBadge": "Dépasse {ratio}",
+    "unnamedPart": "Composant",
     "limitKinds": {
       "wire_ampacity": "courant admissible du fil",
       "fuse_rating": "calibre du fusible",
@@ -1795,7 +1752,73 @@
   "verification": {
     "title": "Vérification",
     "ok": "Aucun problème trouvé",
-    "rerun": "Vérifier à nouveau"
+    "rerun": "Vérifier à nouveau",
+    "filterHint": "Cliquez pour afficher ou masquer",
+    "unknownCode": "Un élément est à vérifier.",
+    "codes": {
+      "erc": {
+        "cable_core_overflow": "Plus de conducteurs affectés que le câble n'en a.",
+        "cable_core_unassigned": "Un conducteur du câble n'a pas de destination.",
+        "cable_cores_shorted": "Des conducteurs d'un câble sont en court-circuit.",
+        "cable_run_end_detached": "Une extrémité de câble est loin de son composant.",
+        "coil_without_contact": "Une bobine n'a aucun contact.",
+        "contact_overflow": "Plus de contacts utilisés que disponibles.",
+        "contact_pole_repeated": "Un pôle de connecteur est sur des équipotentielles différentes.",
+        "dangling_label": "Une étiquette de net n'est pas connectée.",
+        "dangling_wire": "Une extrémité de fil n'est pas connectée.",
+        "duplicate_reference": "Un repère est en double.",
+        "empty_net_name": "Un symbole d'alimentation n'a pas de nom de net.",
+        "empty_reference": "Un symbole n'a pas de repère.",
+        "invalid_contact_config": "La configuration des contacts est illisible.",
+        "label_conflict": "Un net porte des étiquettes différentes.",
+        "leader_target_missing": "Une note a perdu sa cible.",
+        "mate_one_sided": "Un seul côté désigne son connecteur associé.",
+        "mate_pole_mismatch": "Les pôles des connecteurs ne correspondent pas.",
+        "mate_unknown": "Le connecteur associé est mal indiqué.",
+        "orphan_contact": "Un contact n'a pas de bobine.",
+        "outside_paper": "Un élément dépasse de la feuille.",
+        "pin_group_invalid": "Un groupe de broches est mal indiqué.",
+        "pin_group_overlap": "Des groupes de broches se chevauchent.",
+        "pin_group_unknown_pin": "Un groupe de broches cite une broche inexistante.",
+        "pin_group_unsupported": "Ce symbole ne peut pas afficher de groupes de broches.",
+        "port_contact_unmatched": "Un contact n'existe que sur un seul port.",
+        "port_label_unsplit": "Une étiquette de net ne relie pas les feuilles.",
+        "port_to_plain_pin": "Un port est câblé à une broche ordinaire.",
+        "terminal_swap_unknown": "L'inversion intérieur/extérieur cite une borne inexistante.",
+        "unconnected_pin": "Une broche n'est pas connectée.",
+        "view_part_mismatch": "Les références des vues partielles diffèrent.",
+        "view_pin_repeated": "Une broche figure dans plusieurs vues partielles."
+      },
+      "elec": {
+        "approximate_mode": "Les courants et tensions sont approximatifs.",
+        "fuse_rating": "Le courant dépasse le calibre du fusible.",
+        "no_current_attr": "Un composant n'a pas de valeur de courant.",
+        "unreachable_load": "Une charge n'est pas reliée à l'alimentation.",
+        "voltage_drop": "La chute de tension dépasse la limite.",
+        "wire_ampacity": "Le courant dépasse l'intensité admissible du fil."
+      },
+      "panel": {
+        "off_rail": "Un composant n'est pas monté sur un rail DIN.",
+        "orphan_footprint": "Une pièce de l'armoire est absente du schéma.",
+        "overlap": "Des pièces de l'armoire se chevauchent.",
+        "rail_fill": "Vérifiez le taux d'occupation du rail DIN."
+      },
+      "terminal": {
+        "accessory_invalid": "Un accessoire de bornier est mal indiqué.",
+        "jumper_invalid": "Un pontage est mal indiqué.",
+        "jumper_unknown_terminal": "Un pontage cite une borne inexistante.",
+        "unconnected": "Une borne n'est pas connectée."
+      },
+      "sim": {
+        "converter_overload": "Le courant de sortie du convertisseur dépasse son calibre.",
+        "fuse_rating": "Le courant dépasse le calibre du fusible.",
+        "load_voltage": "La tension de la charge est sous le minimum.",
+        "pin_rating": "Le courant dépasse le calibre de la broche.",
+        "source_overload": "Le courant de la source dépasse la limite.",
+        "wire_ampacity": "Le courant dépasse l'intensité admissible du fil.",
+        "wire_unchecked": "L'intensité admissible d'un fil n'a pas pu être vérifiée."
+      }
+    }
   },
   "ui": {
     "welcome": "Ligne de commande MadakeCAD (L=fil E=supprimer U=annuler)"

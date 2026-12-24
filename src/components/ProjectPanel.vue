@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // プロジェクトマネージャー (Pencilデザイン準拠): ツールバー + プロジェクトツリー + 詳細ペイン。
 import {
-  ChevronDown, File, Folder, FolderOpen, FolderPlus, Pin, Printer, RefreshCw, Settings, X,
+  ChevronDown, File, Folder, FolderOpen, FolderPlus,
 } from "lucide-vue-next";
 import { useFileActions } from "../composables/fileActions";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
+import { sheetTreeLabel } from "./sheetLabel";
 
 const store = useDocumentStore();
 const ui = useUiStore();
@@ -26,16 +27,9 @@ async function addSheet() {
   ui.log(t("projectPanel.addedLog"));
 }
 
-function todo(name: string) {
-  ui.log(t("projectPanel.todoLog", { name }));
-}
-
 const toolButtons = computed(() => [
   { icon: FolderPlus, title: t("projectPanel.addSheet"), action: addSheet },
   { icon: FolderOpen, title: t("projectPanel.open"), action: () => files.openProject() },
-  { icon: RefreshCw, title: t("projectPanel.reload"), action: () => todo(t("projectPanel.reload")) },
-  { icon: Printer, title: t("projectPanel.print"), action: () => todo(t("projectPanel.print")) },
-  { icon: Settings, title: t("projectPanel.settings"), action: () => todo(t("projectPanel.settings")) },
 ]);
 </script>
 
@@ -43,10 +37,6 @@ const toolButtons = computed(() => [
   <aside class="panel">
     <div class="panel-head">
       <span>{{ t("projectPanel.title") }}</span>
-      <span class="head-icons">
-        <Pin :size="11" />
-        <X :size="11" />
-      </span>
     </div>
     <div class="toolbar">
       <button v-for="b in toolButtons" :key="b.title" :title="b.title" @click="b.action()">
@@ -67,7 +57,7 @@ const toolButtons = computed(() => [
         @click="store.activeSheetId = s.id"
       >
         <File :size="12" :class="s.id === store.activeSheet?.id ? 'file-active' : 'muted'" />
-        {{ s.name }}.mdkproj
+        {{ sheetTreeLabel(s) }}
       </button>
     </div>
     <div class="spacer" />
@@ -114,7 +104,6 @@ const toolButtons = computed(() => [
   font-weight: 600;
   color: var(--ui-text);
 }
-.head-icons { display: flex; gap: 6px; color: var(--ui-muted); }
 .toolbar {
   display: flex;
   gap: 3px;

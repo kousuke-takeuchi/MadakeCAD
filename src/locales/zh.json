@@ -13,13 +13,9 @@
     "ok": "确定",
     "cancel": "取消",
     "apply": "应用",
-    "placeholder": "“{category}”设置计划在后续阶段实现",
     "category": {
       "general": "常规",
-      "agent": "代理",
-      "chat": "聊天",
-      "mcp": "MCP",
-      "account": "账户"
+      "agent": "代理"
     },
     "general": {
       "languageGroup": "语言",
@@ -194,10 +190,6 @@
     "method": "编号方式",
     "sequential": "顺序编号",
     "sequentialExample": "1, 2, 3, ...",
-    "zone": "按区域编号",
-    "zoneExample": "B3-1, B3-2, ...",
-    "zoneDisabled": "按区域编号计划在后续阶段(M4)实现",
-    "zoneDisabledLog": "线号: 按区域编号计划在后续阶段(M4)实现",
     "start": "起始编号",
     "startInvalid": "请输入 1 或更大的整数。",
     "scope": "范围",
@@ -282,8 +274,6 @@
       "library": "Library"
     },
     "adminSmall": {
-      "partsDb": "Parts database",
-      "macros": "Macros",
       "userLibrary": "User library"
     },
     "panelGroup": {
@@ -293,12 +283,9 @@
       "reports": "Reports"
     },
     "panelSmall": {
-      "insertByPart": "Insert by part no.",
-      "lookupEdit": "Edit lookup",
       "nameplate": "Nameplate",
       "align": "Align",
       "distribute": "Distribute",
-      "alignRail": "Align to rail",
       "balloon": "Balloon numbers",
       "dimension": "Dimensions",
       "clearance": "Clearance check",
@@ -313,13 +300,8 @@
     },
     "buttons": {
       "wire": "导线",
-      "multiBus": "多母线",
-      "signalArrow": "信号箭头",
       "insertPart": "插入元件",
-      "terminalBlock": "端子排",
-      "edit": "编辑",
-      "move": "移动",
-      "trim": "修剪",
+      "select": "选择",
       "delete": "删除",
       "verify": "校验",
       "bom": "物料清单",
@@ -329,9 +311,6 @@
       "pdf": "导出 PDF"
     },
     "viewClassGroup": "显示类别",
-    "placeholder": "“{tab}”选项卡计划在后续阶段实现",
-    "todoLog": "{name}: 尚未实现(计划在后续阶段实现)",
-    "moveLog": "移动: 选择后拖动(网格捕捉)",
     "simFailedLog": "SIM  失败: {error}",
     "simDoneLog": "SIM  已求解 DC 工作点({count} 个元件)",
     "verifyDoneLog": "校验完成: 错误 {error} / 警告 {warning} / 信息 {info}"
@@ -361,7 +340,6 @@
     "title": "Frame template",
     "close": "Close",
     "ribbonButton": "Frame template",
-    "ribbonTitleBlock": "Edit title block",
     "loading": "Loading frames...",
     "empty": "No frame template available",
     "addUser": "+ Load a JSON file...",
@@ -791,9 +769,6 @@
     "run": "生成",
     "running": "正在生成...",
     "ribbonPlcIo": "PLC I/O 报表",
-    "ribbonSheetify": "报表生成图纸页",
-    "ribbonCsv": "导出为 CSV",
-    "ribbonPickTargets": "选择输出对象",
     "openLog": "报表: 正在生成“{report}”",
     "doneCsvLog": "报表: 已将“{report}”的 {count} 行写入 {path}",
     "donePdfLog": "报表: 已将“{report}”的 {count} 页写入 {path}"
@@ -919,15 +894,11 @@
       "start": "起始编号",
       "step": "增量",
       "prefix": "前缀",
-      "target": "对象",
       "preview": "预览",
       "cancel": "取消",
       "apply": "应用",
       "description": "按引脚顺序重新编排该端子台的所有端子。图表、端子接线图和图纸都会同步更新。",
       "note": "跳线和引脚分组的设定会在同一条命令中改写为新编号，因此一次撤销即可全部还原。",
-      "targetAll": "全部端子",
-      "targetSelected": "选中行 ({count})",
-      "targetSelectedHint": "仅对选中行重新编号计划在后续阶段实现",
       "jumpers": "跳线 {from} → {to}",
       "issueDuplicate": "端子编号会重复 ({label} 共 {count} 个)。图纸不会被修改",
       "issueEmpty": "端子编号会变为空。图纸不会被修改",
@@ -1093,8 +1064,7 @@
     "menu": {
       "reveal": "转到图纸",
       "delete": "删除",
-      "place": "Place",
-      "placeAll": "Place all unplaced…"
+      "place": "Place"
     },
     "revealLog": "设备: 已显示 {reference} 的{function} ({address})",
     "deletedLog": "设备: 已从图纸中删除 {reference}({count} 项 — Cmd+Z 可撤销)",
@@ -1110,7 +1080,6 @@
     },
     "unplacedBadge": "unplaced",
     "unplacedHint": "A contact in the part's contact configuration that is not drawn yet. Click it or drag it onto the drawing to place it",
-    "placeAllNotImplemented": "Not implemented: placing every unplaced contact at once is not available yet. Place them one by one",
     "placeStartLog": "Devices: placing {name} of {reference} (click to confirm, Esc to cancel)",
     "placedLog": "Devices: placed {label} (Cmd+Z to undo)",
     "placeChip": "Place {label}",
@@ -1208,11 +1177,7 @@
     "context": {
       "head": "添加上下文",
       "attach": "添加图片/文件...(数据手册 PDF 等)",
-      "fromDrawing": "从图纸添加...(图页 / 选区)",
-      "partsDb": "从元件数据库添加...",
-      "partsDbNote": "引用元件数据库计划在第 2 阶段实现",
-      "standards": "选择标准...(JIS C 0617 等)",
-      "standardsNote": "引用标准计划在第 2 阶段实现"
+      "fromDrawing": "从图纸添加...(图页 / 选区)"
     },
     "modelPicker": {
       "defaultTitle": "CLI 默认模型",
@@ -1305,7 +1270,10 @@
     "connected": "已连接",
     "disconnected": "未连接",
     "history": "历史",
-    "minimize": "最小化"
+    "minimize": "最小化",
+    "resizeHint": "拖动可调整宽度，双击可折叠",
+    "collapsePanel": "折叠面板",
+    "expandPanel": "展开面板"
   },
   "view": {
     "groupLabel": "View classes",
@@ -1484,7 +1452,6 @@
       "legendRows": "Rows",
       "legendHint": "The legend is derived from the parts on this sheet every time it is drawn, so it never needs editing by hand."
     },
-    "todoPhase": "Planned for a later phase of the panel layout work",
     "legendPlacedLog": "Panel: placed the legend table (undo with Cmd+Z)",
     "balloonDoneLog": "Panel: numbered {count} part(s) in reading order (undo with Cmd+Z)",
     "balloonEmptyLog": "Panel: there is no part on this sheet to number yet.",
@@ -1645,7 +1612,6 @@
     "loading": "正在加载..."
   },
   "titleBar": {
-    "print": "打印",
     "undo": "撤销 (Cmd+Z)",
     "redo": "重做 (Cmd+Shift+Z)",
     "settings": "设置"
@@ -1654,21 +1620,12 @@
     "grid": "显示网格",
     "snap": "网格捕捉",
     "ortho": "正交模式",
-    "polar": "极轴追踪(未实现)",
-    "osnap": "对象捕捉(引脚)",
-    "lineweight": "显示线宽(未实现)",
-    "polarLog": "极轴追踪: 未实现",
-    "lineweightLog": "线宽显示: 未实现",
-    "zoom": "缩放 {percent}%",
-    "model": "模型"
+    "zoom": "缩放 {percent}%"
   },
   "projectPanel": {
     "title": "项目管理器",
     "addSheet": "添加图页",
     "open": "打开项目",
-    "reload": "重新加载",
-    "print": "打印",
-    "settings": "项目设置",
     "untitled": "未命名",
     "detail": "详细信息",
     "drawing": "图纸",
@@ -1678,8 +1635,7 @@
     "landscape": "横向",
     "sheet": "图页",
     "entities": "实体数",
-    "addedLog": "NEWSHEET  已添加图页",
-    "todoLog": "{name}: 尚未实现"
+    "addedLog": "NEWSHEET  已添加图页"
   },
   "fileTabs": {
     "lastSheetLog": "无法删除最后一个图页",
@@ -1765,6 +1721,7 @@
     "limit": "限值",
     "ratio": "负载率",
     "overBadge": "超出 {ratio}",
+    "unnamedPart": "元件",
     "limitKinds": {
       "wire_ampacity": "导线载流量",
       "fuse_rating": "熔断器额定",
@@ -1795,7 +1752,73 @@
   "verification": {
     "title": "校验",
     "ok": "未发现问题",
-    "rerun": "重新校验"
+    "rerun": "重新校验",
+    "filterHint": "点击可显示或隐藏",
+    "unknownCode": "有需要确认的项目。",
+    "codes": {
+      "erc": {
+        "cable_core_overflow": "分配的芯数超过了电缆芯数。",
+        "cable_core_unassigned": "有电缆芯线没有去向。",
+        "cable_cores_shorted": "同一电缆的芯线发生短接。",
+        "cable_run_end_detached": "电缆端部远离元件。",
+        "coil_without_contact": "有线圈没有任何触点。",
+        "contact_overflow": "使用的触点数超过实际数量。",
+        "contact_pole_repeated": "连接器的同一极位于不同网络。",
+        "dangling_label": "有网络标签未连接。",
+        "dangling_wire": "有导线端点未连接。",
+        "duplicate_reference": "位号重复。",
+        "empty_net_name": "电源符号未填写网络名。",
+        "empty_reference": "有符号未填写位号。",
+        "invalid_contact_config": "无法读取触点配置。",
+        "label_conflict": "同一网络上有不同的网络标签。",
+        "leader_target_missing": "注释引线的目标不存在。",
+        "mate_one_sided": "只有一侧指定了配对连接器。",
+        "mate_pole_mismatch": "配对连接器的极不一致。",
+        "mate_unknown": "配对连接器指定有误。",
+        "orphan_contact": "有触点没有对应的线圈。",
+        "outside_paper": "有对象位于图纸之外。",
+        "pin_group_invalid": "引脚组指定有误。",
+        "pin_group_overlap": "引脚组重叠。",
+        "pin_group_unknown_pin": "引脚组包含不存在的引脚。",
+        "pin_group_unsupported": "该符号无法显示引脚组。",
+        "port_contact_unmatched": "有触点只存在于一个端口。",
+        "port_label_unsplit": "有网络标签无法跨图页连接。",
+        "port_to_plain_pin": "端口连接到了普通引脚。",
+        "terminal_swap_unknown": "内外互换指定了不存在的端子。",
+        "unconnected_pin": "有引脚未连接。",
+        "view_part_mismatch": "分散表示的型号不一致。",
+        "view_pin_repeated": "同一引脚出现在多个分散表示中。"
+      },
+      "elec": {
+        "approximate_mode": "电流和电压按近似值判定。",
+        "fuse_rating": "电流超过熔断器额定值。",
+        "no_current_attr": "有元件未设置电流值。",
+        "unreachable_load": "有负载未连接到电源。",
+        "voltage_drop": "电压降超过允许值。",
+        "wire_ampacity": "电流超过导线允许载流量。"
+      },
+      "panel": {
+        "off_rail": "有元件未安装在DIN导轨上。",
+        "orphan_footprint": "盘面上有原理图中不存在的元件。",
+        "overlap": "盘面元件重叠。",
+        "rail_fill": "请确认DIN导轨的占用率。"
+      },
+      "terminal": {
+        "accessory_invalid": "端子排附件指定有误。",
+        "jumper_invalid": "跨接指定有误。",
+        "jumper_unknown_terminal": "跨接指定了不存在的端子。",
+        "unconnected": "有端子未连接。"
+      },
+      "sim": {
+        "converter_overload": "变换器输出电流超过额定值。",
+        "fuse_rating": "电流超过熔断器额定值。",
+        "load_voltage": "负载端电压低于下限。",
+        "pin_rating": "电流超过引脚额定值。",
+        "source_overload": "电源电流超过允许值。",
+        "wire_ampacity": "电流超过导线允许载流量。",
+        "wire_unchecked": "有导线的载流量无法判定。"
+      }
+    }
   },
   "ui": {
     "welcome": "MadakeCAD 命令行(L=导线 E=删除 U=撤销)"
