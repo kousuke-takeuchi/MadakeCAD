@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4057 specification clauses** across 6 areas.
+**4143 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -279,6 +279,34 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Moving entities shifts their coordinates; undo restores the original position exactly. <sub>`move_and_undo_restores_position`</sub>
 - Deleting several entities at once is a single undo step that restores all of them. <sub>`delete_multiple_and_undo`</sub>
 - Sheets can be added and removed; undoing a removal restores the sheet with its original id and position. <sub>`sheet_add_remove_undo`</sub>
+- Moving the first sheet to the last position shifts the sheets in between one place forward. <sub>`move_sheet_forward`</sub>
+- Moving the last sheet to the front shifts the other sheets one place back. <sub>`move_sheet_backward`</sub>
+- A position past the end puts the sheet last. <sub>`move_sheet_past_the_end_goes_last`</sub>
+- Moving a sheet to where it already is changes nothing and adds no undo step. <sub>`move_sheet_to_the_same_place_adds_no_history`</sub>
+- Moving a sheet that does not exist is refused. <sub>`move_an_unknown_sheet_is_refused`</sub>
+- Undoing a sheet move puts the sheets back in their previous order. <sub>`undo_restores_the_sheet_order`</sub>
+- Redoing an undone sheet move applies the same order again. <sub>`redo_repeats_the_sheet_move`</sub>
+- Moving a sheet leaves its contents and every sheet id exactly as they were. <sub>`move_sheet_leaves_contents_and_ids_untouched`</sub>
+- The sheet move command is plain JSON ("move_sheet" with a sheet id and a position). <sub>`move_sheet_is_plain_json`</sub>
+- Duplicating a sheet puts the copy right after the original, as a new sheet of its own. <sub>`duplicate_sheet_is_inserted_after_the_source`</sub>
+- The copy holds as many elements as the original, and none of them shares an id with the original. <sub>`duplicated_entities_get_new_ids`</sub>
+- A note with a leader line in the copy points at the copied element, not at the original one. <sub>`duplicated_note_leader_points_at_the_copy`</sub>
+- Without a name the copy is called "name (2)", and the next copy takes the next free number. <sub>`duplicate_sheet_default_names_count_up`</sub>
+- A name given with the command is used for the copy. <sub>`duplicate_sheet_uses_the_given_name`</sub>
+- Device tags in the copy continue after the highest number in the project, while a coil and its contact still share one tag. <sub>`duplicated_reference_designators_do_not_repeat`</sub>
+- Wire numbers are left empty in the copy, so it can be numbered again. <sub>`duplicated_wire_numbers_are_cleared`</sub>
+- A net label used twice on the original and on no other sheet gets a new name in the copy, so the two circuits are not joined. <sub>`duplicated_internal_net_labels_are_renamed`</sub>
+- A net label that also exists on a third sheet keeps its name in the copy, staying on that net. <sub>`duplicated_shared_net_labels_keep_their_name`</sub>
+- Labels that carry the name of a power mark on the same sheet keep their name in the copy, so the copied parts stay on the copied power rail. <sub>`duplicated_labels_stay_on_the_copied_power_rail`</sub>
+- When two ports are joined by labels and a part taps one contact with a "name.contact" label, all of them get the same new name in the copy, so the tap stays on the copied port. <sub>`duplicated_port_labels_and_their_contact_label_are_renamed_together`</sub>
+- When two parts tap one contact of a port that has a single label, the label of the port and both contact labels change together in the copy. <sub>`duplicated_contact_labels_follow_the_label_of_their_port`</sub>
+- Duplicating a sheet does not change the original sheet. <sub>`duplicate_sheet_leaves_the_source_unchanged`</sub>
+- Undoing a sheet duplication removes the copy. <sub>`undo_removes_the_duplicated_sheet`</sub>
+- Redoing a duplication brings back the very same copy, with the same sheet and element ids. <sub>`redo_brings_back_the_same_duplicated_sheet`</sub>
+- A panel-layout sheet can be duplicated, and its parts keep pointing at the same device tags. <sub>`duplicated_panel_sheet_keeps_footprint_references`</sub>
+- FreeCAD links stay with the original parts and are not copied. <sub>`duplicate_sheet_does_not_copy_mech_links`</sub>
+- Duplicating a sheet that does not exist is refused. <sub>`duplicate_an_unknown_sheet_is_refused`</sub>
+- The duplicate command is plain JSON ("duplicate_sheet" with a sheet id), and the name may be left out. <sub>`duplicate_sheet_is_plain_json`</sub>
 - Adding a sheet without naming a kind gives an ordinary schematic sheet, and a panel-layout sheet is added by asking for the panel kind (undo removes it either way). <sub>`add_sheet_defaults_to_schematic_and_can_add_a_panel_sheet`</sub>
 - A sheet-add command written before panel sheets existed (no kind field) still works and adds a schematic sheet. <sub>`a_sheet_add_command_without_a_kind_still_adds_a_schematic_sheet`</sub>
 - The four panel entities (panel outline, DIN rail, duct, footprint) are added, moved and deleted with the ordinary entity commands, and every step can be undone. <sub>`panel_entities_are_added_moved_and_deleted_with_undo`</sub>
@@ -310,13 +338,32 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Every execute/undo/redo increases the document revision, so clients can discard stale patches. <sub>`revision_increases_monotonically`</sub>
 - Commands targeting a non-existent sheet fail with an error and change nothing. <sub>`unknown_sheet_is_rejected`</sub>
 - Undo with an empty history returns None instead of an error. <sub>`undo_on_empty_history_returns_none`</sub>
+- Undo brings back a deleted note exactly as it was, even when the object its leader line pointed at is no longer on the drawing. <sub>`undo_restores_a_note_whose_leader_target_is_gone`</sub>
+- Every earlier edit can still be undone down to an empty history, and redoing them all gives back the same drawing. <sub>`the_whole_history_can_be_undone_and_redone`</sub>
+- Redo brings back the very same sheet that was undone, so later redo steps that draw on it still work. <sub>`redoing_an_added_sheet_brings_back_the_same_sheet`</sub>
+- Redo after undoing a delete removes the same objects again. <sub>`redo_removes_the_same_entities_again`</sub>
+- A new edit made after undo and redo is still checked, so a note pointing at a missing object is refused. <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
 - An undo that cannot be applied changes nothing and keeps the edit in the undo history (it is neither half applied nor lost). <sub>`a_failed_undo_keeps_the_edit_in_the_history`</sub>
+- A title block edit can be undone even when the opened file held a field name that is not allowed for new edits, and that field comes back. <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
+- Changes to the annotation text height and the line weights of a sheet can be undone even when the opened file held values outside the allowed range. <sub>`undo_restores_out_of_range_sheet_sizes`</sub>
+- A change of the text font can be undone even when the opened file named a font that is not included in the app. <sub>`undo_restores_a_text_font_that_is_not_included`</sub>
+- Changing or removing a simulation case can be undone even when the opened file held blank or repeated case names, and the names come back exactly as they were. <sub>`undo_restores_simulation_cases_with_blank_or_repeated_names`</sub>
+- A sheet that is already in the project cannot be inserted a second time. <sub>`restoring_a_sheet_that_already_exists_is_refused`</sub>
+- Moving only objects that are not on the sheet is not counted as an edit, and what was undone can still be redone. <sub>`moving_nothing_adds_no_history`</sub>
+- Numbering one sheet does not reuse wire numbers that are already on another sheet. <sub>`numbering_one_sheet_skips_numbers_used_on_other_sheets`</sub>
+- Redoing the numbers of one sheet from scratch still skips the numbers on other sheets. <sub>`renumbering_one_sheet_from_scratch_skips_numbers_on_other_sheets`</sub>
+- Copies made for comparing tidy layouts hold the same circuit as their original, so renumbering the original or one copy does not skip the numbers of the others, while numbers on unrelated sheets are still skipped. <sub>`renumbering_one_sheet_ignores_its_tidy_variant_copies`</sub>
+- Redoing the numbers of the whole project starts again from the first number. <sub>`renumbering_the_whole_project_starts_from_the_first_number`</sub>
+- Measures how long one edit, undo, redo and batch take on a large drawing (run by hand, it only prints times). <sub>`timing_of_history_operations_on_a_large_drawing`</sub>
 - A new edit after undo clears the redo history (standard editor behavior). <sub>`new_edit_after_undo_clears_redo`</sub>
 - Updating an entity that does not exist fails and does not sneak the new entity into the sheet. <sub>`updating_a_missing_entity_fails_without_inserting_it`</sub>
 - Every history entry records who made the edit; plain execute() counts as a user edit. <sub>`execute_as_records_the_edit_origin`</sub>
 - Reverting a range rolls back only the agent's edits in it and keeps the user's own edits, even when they were interleaved. <sub>`revert_range_rolls_back_agent_edits_and_keeps_user_edits`</sub>
 - A revert is a normal edit in the history, so undoing it brings the agent's work back. <sub>`revert_range_is_itself_undoable`</sub>
 - If the agent's edit cannot be undone against the current drawing (the user deleted the target), the whole revert is refused and nothing changes. <sub>`revert_range_refuses_conflicting_reverts_without_partial_changes`</sub>
+- A turn in which the agent deleted an object and then a note pointing at it can be reverted, and both come back as they were. <sub>`revert_range_restores_a_note_deleted_after_its_leader_target`</sub>
+- When the user already deleted an object the agent had linked to FreeCAD, the agent's turn can still be reverted: the link is already gone and the rest of the turn is rolled back. <sub>`revert_range_accepts_a_mech_link_that_is_already_gone`</sub>
+- Reverting a turn whose changes are all gone already changes nothing and adds no undo step. <sub>`revert_range_with_nothing_left_to_revert_adds_no_history`</sub>
 - Commands run as one batch become a single history entry, so one undo removes all of them at once (and one redo brings them all back). <sub>`execute_batch_is_undone_in_one_step`</sub>
 - If any command in a batch fails, the whole batch is refused: the drawing is unchanged and nothing lands in the history. <sub>`execute_batch_refuses_everything_when_one_command_fails`</sub>
 - An empty batch changes nothing at all: no history entry and no new document revision. <sub>`empty_batch_changes_nothing`</sub>
@@ -391,12 +438,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - `set_project_meta` sets the project name and number in one command, leaving every sheet's title block untouched when those fields are omitted. <sub>`set_project_meta_sets_name_and_number`</sub>
 - `set_project_meta` writes the title-block fields (company, drawing number, title) to every sheet in the project with one undoable command. <sub>`set_project_meta_writes_title_block_to_every_sheet`</sub>
 - Undoing `set_project_meta` restores each sheet's own previous title block, even when the sheets had different values beforehand (not a single shared value). <sub>`undoing_set_project_meta_restores_each_sheets_own_title_block`</sub>
+- Changing the drawing number changes every sheet that shared the old number. <sub>`a_shared_drawing_number_changes_on_every_sheet`</sub>
+- A project with a single sheet always takes the new drawing number. <sub>`a_single_sheet_takes_the_new_drawing_number`</sub>
+- A sheet that was given its own drawing number keeps it when the shared number changes. <sub>`a_sheet_with_its_own_drawing_number_keeps_it`</sub>
+- Sheets without a drawing number receive the new one. <sub>`sheets_without_a_drawing_number_receive_it`</sub>
+- When every numbered sheet has a different number, only the sheets without one change. <sub>`with_all_different_drawing_numbers_only_empty_sheets_change`</sub>
+- When two numbers are used equally often, the one on the earlier sheet counts as the shared number. <sub>`a_tie_between_drawing_numbers_follows_the_earlier_sheet`</sub>
+- Undoing a drawing number change restores every sheet, including the empty ones. <sub>`undo_restores_the_drawing_numbers`</sub>
+- Setting title block values that every sheet already has is not counted as an edit. <sub>`setting_the_same_title_block_values_adds_no_history`</sub>
 - The project number command is plain JSON, so agents, the CLI and the Link API can all send it. <sub>`set_project_meta_command_is_plain_json`</sub>
 - Undoing the very first project number puts the project back to having no number at all, not to an empty one. <sub>`undoing_the_first_project_number_restores_the_unset_state`</sub>
 - Sending the project number as null clears it back to unset, which is how a number set by mistake is removed. <sub>`a_null_project_number_clears_it`</sub>
 - Undoing a cleared project number brings the previous number back exactly as it was. <sub>`undoing_a_cleared_project_number_brings_it_back`</sub>
 - Leaving the project number out of the command leaves an existing number untouched, even while other fields change. <sub>`omitting_the_project_number_leaves_it_untouched`</sub>
 - Registering a FreeCAD link stores it under the entity id, registering again replaces it, removing it takes it away, and each step undoes back to the previous list. <sub>`mech_links_are_upserted_removed_and_undone`</sub>
+- Deleting an object also removes its FreeCAD link, and links of other objects stay. <sub>`deleting_an_entity_removes_its_mech_link`</sub>
+- Undoing a delete brings back both the object and its FreeCAD link, and redo removes both again. <sub>`undo_and_redo_of_a_delete_carry_the_mech_link`</sub>
+- Undoing a delete, a link removal or a link update puts the FreeCAD links back in their original order, wherever in the list they were. <sub>`undo_keeps_the_order_of_mech_links`</sub>
+- A FreeCAD link can be put back at a given place in the list with plain JSON (restore_mech_link): a place past the end means last, and undo takes the link out again. <sub>`restore_mech_link_inserts_at_the_given_place`</sub>
+- Putting back a FreeCAD link for an object that already has one is refused, and the existing link stays. <sub>`restore_mech_link_refuses_an_object_that_is_already_linked`</sub>
+- Removing a sheet also removes the FreeCAD links of the objects on it, and undo brings the sheet and the links back. <sub>`removing_a_sheet_removes_its_mech_links_and_undo_restores_them`</sub>
 - Writing measured wire lengths back sets each wire's length and marks it as measured by FreeCAD in one undo step; a write-back that changes nothing costs no undo step at all. <sub>`wire_lengths_write_back_with_their_source`</sub>
 - A write-back naming a wire that is not on the sheet changes nothing: the other wires of the same batch keep their lengths and no undo step is created. <sub>`wire_lengths_write_back_is_all_or_nothing`</sub>
 - Setting a sheet's wire style stores the line weight and the "hide wire notes" switch, and undo puts both back. <sub>`set_sheet_wire_style_stores_weight_and_hidden_notes_and_undoes`</sub>
@@ -778,6 +839,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A version 19 project file opens in this build and becomes the current version, with no revision or title block data lost. <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - A project saved to .mdkproj and loaded back is identical, including all entities. <sub>`project_file_roundtrip`</sub>
 - Saving over an existing file keeps the previous content next to it as a .bak file. <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
+- Saving in two steps (make the file text first, write it later) writes the same file as a normal save and keeps the previous content as a .bak file. <sub>`saving_prepared_text_writes_the_same_file_as_a_normal_save`</sub>
+- The text made for a two-step save is a snapshot: edits made after it was taken are not in the saved file. <sub>`prepared_text_does_not_follow_later_edits`</sub>
 - Only one backup is kept: the third save replaces the backup with the second content. <sub>`only_the_latest_previous_content_is_kept_as_a_backup`</sub>
 - The first save of a new file makes no backup and leaves no other file in the folder. <sub>`the_first_save_makes_no_backup_and_leaves_no_temporary_file`</sub>
 - A save that cannot finish leaves the existing file exactly as it was and no half-written file beside it. <sub>`a_save_that_fails_leaves_the_existing_file_untouched`</sub>
@@ -908,6 +971,23 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A placeholder follows a new variant to the symbol with the same designator, so inserting that variant with a value set fills it in too. <sub>`placeholders_follow_a_new_variant_by_designator`</sub>
 - Without a variant key, or when no existing macro is given, saving makes a new macro exactly as before. <sub>`saving_without_a_variant_or_existing_macro_makes_a_new_macro`</sub>
 - A harness copied with the cable selected before its wires and part is saved with the cable last, pastes in one edit, and the pasted cable's cores point at the pasted wires and part. <sub>`a_cable_selected_first_pastes_after_its_wires`</sub>
+- Tags with leading zeros such as K01 are renumbered too and keep their zero padding, so inserting a macro twice never repeats a tag. <sub>`zero_padded_tags_are_renumbered_with_their_padding`</sub>
+- When the next number needs more digits than the padding, the tag simply grows (K009 becomes K010). <sub>`a_padded_tag_grows_past_its_padding`</sub>
+- K1 and K01 written in one macro are two different devices and get two different new tags. <sub>`tags_that_differ_only_in_padding_stay_two_devices`</sub>
+- A coil and its contact that share one zero-padded tag still share the new tag after insertion. <sub>`a_coil_and_contact_keep_sharing_a_padded_tag`</sub>
+- Cable tags are renumbered on insert, so inserting a macro twice does not create two cables with the same tag. <sub>`cable_tags_are_renumbered_on_insert`</sub>
+- A cable already in the drawing raises the starting number of the inserted cable. <sub>`an_existing_cable_raises_the_starting_number`</sub>
+- A connector that names its mating connector (mates_with) still points at its partner after both are renumbered. <sub>`a_mating_connector_reference_follows_the_new_tags`</sub>
+- Net labels used only inside a macro get their own name per copy, so two inserted copies are never wired together, while each copy stays connected inside. <sub>`internal_labels_get_a_different_name_in_each_copy`</sub>
+- A label whose name already names a net in the drawing keeps that name and joins it. <sub>`a_label_that_exists_in_the_drawing_keeps_its_name`</sub>
+- A wire number in the drawing also counts as an existing net name, so a label with that name keeps it. <sub>`a_label_matching_a_wire_number_keeps_its_name`</sub>
+- A power mark in the drawing also counts as an existing net name, so inserted labels with that name keep it and join the power net. <sub>`a_label_matching_a_power_mark_in_the_drawing_keeps_its_name`</sub>
+- When the macro itself holds a power mark, its labels with the same name are not renamed, so they stay on that power net. <sub>`a_label_matching_a_power_mark_in_the_macro_keeps_its_name`</sub>
+- When the drawing already has the port name or one of its contact names, the inserted port label and contact labels all keep their names and join it. <sub>`port_and_contact_labels_keep_their_names_when_the_drawing_has_one_of_them`</sub>
+- A new port name skips numbers whose contact names are already in the drawing. <sub>`a_new_port_name_skips_numbers_used_by_contact_labels`</sub>
+- A label used only once in the macro is a connection to the outside, so its name is kept. <sub>`a_label_used_once_keeps_its_name`</sub>
+- A new internal label name skips numbers already taken by the drawing or by another label of the macro. <sub>`a_new_label_name_skips_names_already_taken`</sub>
+- When a sheet is left out of the comparison, its label names do not count as existing nets (they are still avoided as new names), while its tags still count as used. <sub>`renaming_can_leave_one_sheet_out_of_the_label_comparison`</sub>
 
 ### mate
 
@@ -2302,6 +2382,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - While an agent turn is running, open_project refuses instead of cancelling that turn, so an agent connected over MCP cannot cut off its own reply. <sub>`opening_is_refused_while_an_agent_turn_is_running`</sub>
 - Saving from the in-app tool window writes the drawing only; the chat history is saved only where the agent manager is attached. <sub>`saving_without_the_agent_manager_writes_the_drawing_only`</sub>
 - The MCP server offers open_project and save_project, and their descriptions say which file types they take and that opening replaces the drawing. <sub>`the_server_offers_open_and_save_with_clear_descriptions`</sub>
+- When several saves of one drawing overlap while it is being edited, the file ends up holding the newest drawing, and the backup file can be opened too. <sub>`overlapping_saves_leave_the_newest_drawing_in_the_file`</sub>
 
 ### provider_api
 
@@ -4133,6 +4214,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - entity_upserted / entity_removed patches update the mirrored sheet <sub>`document store`</sub>
 - project_replaced swaps the whole mirrored project <sub>`document store`</sub>
 - sheet add/remove patches keep sheet order <sub>`document store`</sub>
+- a sheet_moved patch reorders the sheets and keeps the active sheet and selection <sub>`document store`</sub>
 - sheet-meta patches never touch the entities <sub>`document store`</sub>
 - sheet-meta patches drop the settings that are no longer set <sub>`document store`</sub>
 - patches with an older revision are discarded (duplicate delivery is safe) <sub>`document store`</sub>
@@ -4284,6 +4366,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### projectInfo
 
 - opens with the project's name/number and the active sheet's title block <sub>`project info dialog store`</sub>
+- shows the drawing number shared by the most sheets, not the one of the active sheet <sub>`project info dialog store`</sub>
+- shows the drawing number of the earlier sheet when two are used equally often <sub>`project info dialog store`</sub>
+- leaves the drawing number empty when no two sheets share one <sub>`project info dialog store`</sub>
 - sends no command when nothing changed <sub>`project info dialog store`</sub>
 - sends only the changed fields, leaving the rest undefined <sub>`project info dialog store`</sub>
 - sends every field when every field is changed <sub>`project info dialog store`</sub>
@@ -4653,6 +4738,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - A patch is applied only when its revision is newer than the last one seen; duplicates and older patches are ignored. <sub>`test_only_newer_revisions_are_accepted`</sub>
 - The panel reloads when the shown sheet's entities change or when sheets are added, removed, renamed or the project is replaced, but not for edits on another sheet. <sub>`test_refresh_is_needed_for_the_shown_sheet_and_structural_changes`</sub>
+- Reordering sheets in MadakeCAD reloads the panel even when another sheet is shown, so the sheet list keeps the same order. <sub>`test_reordering_sheets_reloads_whatever_sheet_is_shown`</sub>
 - Before a sheet has been chosen, any entity change reloads the panel so the first view is current. <sub>`test_with_no_sheet_shown_yet_any_entity_change_reloads`</sub>
 - Adding, replacing or undoing a FreeCAD link in MadakeCAD reloads the panel even while a sheet is shown, so the linked-object and placement columns never show links that are gone. <sub>`test_a_change_to_the_freecad_links_reloads_whatever_sheet_is_shown`</sub>
 - An op is scoped to the sheet named by its sheet_id or by the sheet it carries; an op naming no sheet is project-wide and always reloads, so a new project-wide op is never missed. <sub>`test_an_op_that_names_no_sheet_counts_as_project_wide`</sub>
