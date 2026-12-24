@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4057 specification clauses** across 6 areas.
+**4171 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -235,6 +235,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The printed sheet draws a single-line cable as a thick line with a slash, a bar across the plug pins it lands on, fan lines to the breakout wires with the core names, and the cable label. <sub>`the_printed_sheet_draws_a_run_cable`</sub>
 - Several cores may land on one port pin as long as each names a different contact; two cores on the same contact are refused. <sub>`cores_on_one_port_pin_need_different_contacts`</sub>
 - A core end without a contact is written without a "contact" key, so files without ports do not change. <sub>`a_pin_end_without_contact_has_no_contact_key`</sub>
+- A cable on a layout-comparison copy of a sheet is not counted again in the cable list or in the parts list. <sub>`a_layout_copy_does_not_double_the_cables`</sub>
+- Cable numbers are listed in numeric order, so W2 comes before W10, both in the cable list and in the parts list. <sub>`cable_references_are_listed_in_numeric_order`</sub>
+- Two cores landing on terminals that are joined only by a terminal block jumper are not reported as a short. <sub>`cores_joined_only_by_a_terminal_jumper_are_not_a_short`</sub>
+- Two cores tied together by a wire are still reported as a short even when a terminal block jumper is present. <sub>`cores_joined_by_a_wire_are_a_short_even_with_a_jumper`</sub>
 
 ### cable_run
 
@@ -417,6 +421,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Setting a sheet's tag destination style stores it, reports the sheet meta, and undo restores the previous style. <sub>`set_sheet_xref_style_stores_the_style_and_undoes`</sub>
 - Setting the style on a sheet that does not exist is refused. <sub>`set_sheet_xref_style_refuses_an_unknown_sheet`</sub>
 - The command takes the snake_case style names from JSON and refuses an unknown one. <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
+
+### conn
+
+- A layout-comparison copy of a sheet is not one of the real sheets, and the remaining sheets keep their sheet numbers. <sub>`real_sheets_skip_layout_comparison_copies`</sub>
+- A terminal whose numbers were renumbered is written with its new number. <sub>`a_renumbered_terminal_is_written_with_its_new_number`</sub>
+- A terminal block without renumbering, and any other symbol, keeps the pin number of its symbol. <sub>`pins_without_an_override_keep_their_number`</sub>
+- A plug or socket that has a pole number is written with the pole number instead of its only pin number. <sub>`a_plug_with_a_pole_number_is_written_with_the_pole`</sub>
+- On a sheet, a pin is written as reference and terminal joined by a colon, with the renumbered terminal number; an unknown entity keeps the raw pin. <sub>`pin_ref_joins_reference_and_label`</sub>
+- A wire ending on a terminal is one connection, with the wire number, the wire itself and what is at its other end. <sub>`a_wire_ending_on_the_pin_leads_to_its_other_end`</sub>
+- A terminal that sits in the middle of a wire is connected to both ends of that wire. <sub>`a_pin_in_the_middle_of_a_wire_leads_to_both_ends`</sub>
+- A cable core that lands directly on a terminal is a connection to the other end of that core, even though no wire is drawn. <sub>`a_cable_core_landing_on_the_pin_leads_to_its_other_end`</sub>
+- When the other end of a core continues as a wire, the destination is what that wire reaches and the wire number is the one written on it. <sub>`a_core_with_a_breakout_wire_takes_its_destination_and_number_from_the_wire`</sub>
+- When a part has two connection points with the same number, a core is found only at the point it lands on. <sub>`a_core_is_found_only_at_its_own_connection_point`</sub>
+- A wire that crosses one side of a terminal and ends on its other side does not list the terminal itself as a destination. <sub>`a_terminal_is_never_its_own_destination`</sub>
+- From the terminal where a cable core's breakout wire ends, the destination is the far end of the core, with the core and cable names. <sub>`a_breakout_wire_leads_through_the_core_to_its_other_end`</sub>
+- When a core continues as a wire at both ends, each terminal leads to the terminal at the end of the other wire. <sub>`a_core_with_wires_at_both_ends_leads_from_terminal_to_terminal`</sub>
 
 ### connector
 
@@ -1013,6 +1033,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A plain wire labelled J7.2 on a sheet that also has a port labelled J7 stays an ordinary net named J7.2 when the port has no contact 2, and the port's nets do not take its pins. <sub>`a_dotted_label_with_no_matching_contact_is_an_ordinary_net_name`</sub>
 - When the port labelled J7 does have a contact named 2, a plain wire labelled J7.2 taps that contact and joins its net. <sub>`a_dotted_label_on_a_real_port_net_still_taps_the_contact`</sub>
 - A block whose only pins have no numbers joins nets under the pin names, so a wire to such a pin is a named net pin and not an unconnected one. <sub>`unnumbered_block_pins_join_nets_under_their_names`</sub>
+- A jumper between two terminals of a terminal block joins the wires on both terminals into one net. <sub>`a_terminal_jumper_joins_the_two_terminals_into_one_net`</sub>
+- A jumper written with renumbered terminal numbers joins those terminals. <sub>`a_jumper_on_renumbered_terminals_joins_them`</sub>
+- A jumper between terminals that are not next to each other is ignored and joins nothing. <sub>`an_invalid_jumper_joins_nothing`</sub>
+- The list of jumpers on a sheet names the terminal block and the two terminals each jumper shorts. <sub>`jumper_links_list_the_shorted_terminals`</sub>
+- Spaces before or after a net label name are ignored, so "P24 " and "P24" are the same net. <sub>`net_label_names_ignore_surrounding_spaces`</sub>
+- Net labels with a blank name neither join wires nor name a net. <sub>`blank_net_labels_are_ignored`</sub>
+- When wires with different numbers are joined, the numerically smaller number is used ("9" before "10", "W9" before "W10"). <sub>`the_numerically_smaller_wire_number_wins`</sub>
+- A hand-written name wins over a plain number when wires are joined. <sub>`a_hand_written_wire_name_wins_over_a_number`</sub>
+- A net that has two different wire numbers written on it is reported, with the number that is used listed first. <sub>`a_net_with_two_wire_numbers_is_reported`</sub>
+- A net whose wires all carry the same number is not reported. <sub>`a_net_with_one_wire_number_is_not_reported`</sub>
+- A jumper between two levels of one pole of a multi-level terminal block joins those two terminals into one net. <sub>`a_jumper_between_levels_joins_the_two_terminals`</sub>
 
 ### ngspice runner
 
@@ -1072,6 +1103,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The panel wiring lists, for each part on a panel sheet, every wire on its pins in the schematic: pin, wire number, the other end, colour and gauge. <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
 - A run-cable breakout wire on a pin is listed with its core's colour and the cable's gauge, not blank. <sub>`a_breakout_wire_is_listed_with_the_core_colour_and_cable_gauge`</sub>
 - The panel wiring sheet draws each part with its terminal rows, and is an empty heading page when no panel has parts. <sub>`the_panel_wiring_sheet_draws_parts_or_an_empty_page`</sub>
+- A block part is listed with its own pin names and what each pin is wired to. <sub>`a_block_is_listed_under_its_own_pin_names`</sub>
+- A renumbered terminal block is listed with its new terminal numbers. <sub>`a_renumbered_terminal_block_is_listed_with_its_new_numbers`</sub>
+- A part wired only by a cable core gets a row with the core's destination, colour and gauge. <sub>`a_part_fed_only_by_a_cable_core_gets_a_row`</sub>
+- Layout-comparison copies of the schematic and panel sheets do not add the same wiring again. <sub>`layout_copies_do_not_double_the_panel_wiring`</sub>
+- A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination. <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
+- A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination. <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
 
 ### Parts database
 
@@ -1162,6 +1199,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A module definition knows which dynamic symbol to place: input modules use plc_di_{n}p and output modules plc_do_{n}p. <sub>`a_module_definition_names_its_drawing_symbol`</sub>
 - A module definition survives the round trip through the parts-database JSON column. <sub>`a_module_definition_round_trips_through_json`</sub>
 - The assignment table is written to CSV as address, signal name and comment, and reading it back gives the same rows. <sub>`the_assignment_table_round_trips_through_csv`</sub>
+- A signal name or comment that starts with a minus or equals sign comes back unchanged after writing the assignment table to CSV and reading it again. <sub>`names_starting_with_a_sign_survive_the_csv_round_trip`</sub>
 - A CSV without a header row is read as data, so a spreadsheet exported without titles still loads. <sub>`a_csv_without_a_header_row_is_still_read`</sub>
 - Importing a CSV replaces only the target module's rows and leaves other modules untouched; one undo puts the old table back. <sub>`importing_a_csv_replaces_only_the_target_module`</sub>
 - A CSV row without the three columns is refused, and the drawing keeps its old assignment table. <sub>`a_malformed_csv_row_is_refused_without_changing_the_table`</sub>
@@ -1184,6 +1222,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Only a page generated with the same ladder style and rung spacing can be shared; otherwise the next module starts a new page. <sub>`a_page_of_another_style_or_spacing_is_not_shared`</sub>
 - A rung spacing that is not a positive multiple of the 2.5 mm grid is refused, so generated pages stay on grid. <sub>`an_off_grid_rung_spacing_is_refused`</sub>
 - The I/O report lists every point as address, signal name, target, wire number and comment, with the module reference in front for the whole project. <sub>`the_io_report_lists_address_signal_target_wire_number_and_comment`</sub>
+- A point wired by a cable core gets the core's other end as its target and the number of the wire the core continues as. <sub>`a_point_fed_by_a_cable_core_gets_its_target_and_wire_number`</sub>
+- A module on a layout-comparison copy of a sheet is neither listed again nor read a second time. <sub>`a_layout_copy_does_not_double_the_module_or_its_targets`</sub>
+- A layout-comparison copy added after the last I/O page does not receive the next module; it still shares the real page. <sub>`a_layout_copy_is_not_chosen_as_the_page_to_share`</sub>
+- A CSV saved by Excel with a byte-order mark at the start is read the same as one without it. <sub>`a_csv_starting_with_a_byte_order_mark_is_read_like_any_other`</sub>
+- A point wired to a cable core's breakout wire gets the part at the other end of the cable as its target. <sub>`a_point_on_a_breakout_wire_gets_the_other_end_of_the_cable`</sub>
 
 ### port
 
@@ -1248,6 +1291,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A coil turned 90 or 270 degrees sends its leads straight up and down to the top and bottom edge, and they never run through a line of the contact image, however many contacts the block lists. <sub>`a_turned_device_blocks_leads_run_vertically_without_crossing_the_rows`</sub>
 - The device block stays upright whatever the rotation: the outline keeps its size and position, and only the pins turn, so the leads reach the turned pins along their own axis. <sub>`device_block_bounds_stay_upright_when_the_instance_turns`</sub>
 - The device block's contact rows sit directly under the header rows, and the outline's total height covers every row with no gap. <sub>`device_block_layout_stacks_contact_rows_under_the_header`</sub>
+- Relays on a layout-comparison copy sheet are not counted a second time. <sub>`layout_comparison_copies_are_not_counted_as_relay_parts`</sub>
+- A layout-comparison copy sheet shows the same contact table and coil location as its original. <sub>`a_layout_comparison_copy_shows_its_own_contact_table`</sub>
+- The coils and contacts on a copy sheet are also treated as already labelled, so no second location note is added to them. <sub>`copied_coils_and_contacts_count_as_annotated`</sub>
 
 ### Reports as drawing sheets
 
@@ -1281,6 +1327,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A project with no panel sheet still produces the placement table, with the column headings and no rows. <sub>`the_panel_placement_table_of_a_project_without_panels_is_empty`</sub>
 - With a stroke font every report page, of every kind, is lettered with strokes and keeps no text element. <sub>`every_report_page_uses_the_stroke_font`</sub>
 - After writing the reports of a project with a stroke font, the reports of a project without one are exactly what they would be on their own. <sub>`the_stroke_font_of_one_project_does_not_leak_into_the_next_reports`</sub>
+- A report saved as CSV starts with the byte order mark, while the CSV text handed to programs does not. <sub>`only_the_saved_csv_has_a_byte_order_mark`</sub>
 
 ### Reports (BOM / wire list)
 
@@ -1339,6 +1386,49 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Views of one reference on several sheets are one part in the parts list: the reference is listed once and the quantity is 1, while a view of another reference with the same part number adds one more. <sub>`views_on_two_sheets_count_once_in_the_bom`</sub>
 - The parts list takes the part number of a unit from the first view, in sheet order, that has a non-blank one. <sub>`the_bom_takes_the_part_number_from_the_first_view_that_has_one`</sub>
 - Blocks that are not views still count one each, even with the same reference and part number. <sub>`plain_blocks_still_count_one_each_in_the_bom`</sub>
+- A wire on a renumbered terminal is written with the terminal's new number. <sub>`wire_ends_on_a_renumbered_terminal_use_the_new_number`</sub>
+- Blanks around a net label name are not written in the wire list. <sub>`blanks_around_a_label_name_are_not_listed`</sub>
+- A wire that ends on a junction in the middle of another wire lists the nearest device on that connection and is marked "branch". <sub>`a_branch_end_on_a_junction_lists_the_nearest_device`</sub>
+- Without a junction dot, a wire ending in the middle of another wire is not connected, so that end stays blank. <sub>`an_end_on_the_middle_of_a_wire_without_a_junction_stays_empty`</sub>
+- When one connection is drawn as two wires, each row names the device at the far side and is marked "branch". <sub>`a_wire_drawn_in_two_pieces_lists_the_far_device_on_both_rows`</sub>
+- A joined end with no other device on the connection is written as the connection's label name. <sub>`a_joined_end_without_a_device_lists_the_label_name`</sub>
+- A wire end that is joined to nothing stays blank and has no remark. <sub>`a_dangling_end_stays_empty_without_a_remark`</sub>
+- A wire ending on a label lists the only device on the same label even when that device is on another sheet. <sub>`a_label_end_reaches_the_only_device_on_another_sheet`</sub>
+- When several devices on other sheets share the label, the label name is kept and the row is marked "multi". <sub>`a_label_shared_by_devices_on_other_sheets_is_marked_multi`</sub>
+- The mate column also shows the mate declared by a connector that is reached through a label on another sheet. <sub>`the_mate_of_a_connector_on_another_sheet_is_listed`</sub>
+- A wire without a wire number shows the label name of its connection in the wire number column. <sub>`a_wire_without_a_number_shows_the_label_name_as_its_number`</sub>
+- Layout-comparison copies of a sheet do not add to the parts quantities. <sub>`the_bom_quantity_ignores_layout_comparison_copies`</sub>
+- Layout-comparison copies of a sheet do not add to the total wire length. <sub>`the_wire_total_length_ignores_layout_comparison_copies`</sub>
+- Layout-comparison copies of a sheet do not add rows to the wire list. <sub>`the_wire_list_ignores_layout_comparison_copies`</sub>
+- Layout-comparison copies of a sheet do not add to the terminal block accessory count. <sub>`the_accessory_count_ignores_layout_comparison_copies`</sub>
+- A relay drawn as a coil and several contacts is one part in the parts list, with the coil's part number. <sub>`a_relay_coil_and_its_contacts_count_as_one_part`</sub>
+- Two relays with the same part number share one parts list row with quantity 2. <sub>`two_relays_of_the_same_part_number_share_a_row`</sub>
+- Contacts of one relay without a drawn coil still count as one part. <sub>`contacts_without_a_coil_count_as_one_part`</sub>
+- A coil and contacts drawn on different sheets count as one relay. <sub>`a_coil_and_contacts_on_different_sheets_count_as_one_part`</sub>
+- Single-pole plugs and sockets that share one reference designator count as one connector. <sub>`connector_halves_of_one_reference_count_as_one_part`</sub>
+- Reference designators in a parts list row are listed in number order (K2 before K10). <sub>`bom_references_are_listed_in_number_order`</sub>
+- Terminal blocks in an accessory row are listed in number order. <sub>`accessory_references_are_listed_in_number_order`</sub>
+- A CSV field containing a carriage return is wrapped in quotes. <sub>`a_field_with_a_carriage_return_is_quoted`</sub>
+- Text that a spreadsheet would run as a formula is written with a leading single quote. <sub>`a_field_that_looks_like_a_formula_is_neutralised`</sub>
+- Plain numbers and ordinary text are written unchanged. <sub>`numbers_and_ordinary_text_are_not_changed`</sub>
+- A neutralised field that contains a comma is still wrapped in quotes. <sub>`a_neutralised_field_with_a_comma_is_still_quoted`</sub>
+- Files meant to be imported again keep their text exactly, without the added quote. <sub>`the_raw_row_keeps_the_text_as_it_is`</sub>
+- A CSV file starts with the UTF-8 byte order mark so that Excel reads Japanese text correctly. <sub>`a_csv_file_starts_with_a_byte_order_mark`</sub>
+- Text that already starts with the byte order mark does not get a second one. <sub>`the_byte_order_mark_is_not_doubled`</sub>
+- A plug and a socket that share a reference but have different part numbers are listed as two rows. <sub>`connector_halves_with_different_part_numbers_keep_both_rows`</sub>
+- Connector halves of one reference whose part numbers agree are counted as one connector. <sub>`connector_halves_with_the_same_part_number_count_as_one`</sub>
+- A wire between a label and a joint keeps the label name when the only device is the one already written at the joint end. <sub>`a_label_end_does_not_repeat_the_device_of_the_joined_end`</sub>
+- A short wire between two joints lists the device on each side, even when one device is nearest to both joints. <sub>`a_wire_between_two_joints_lists_the_device_on_each_side`</sub>
+- When both ends of a wire lead only to the same terminal, it is written once and the other end stays blank. <sub>`a_wire_whose_both_ends_lead_to_one_pin_lists_it_once`</sub>
+- A wire with the same label at both ends lists the only device on that label once and keeps the label name at the other end. <sub>`a_wire_between_two_labels_lists_the_only_device_once`</sub>
+- A branch follows the drawn wires to the device they reach, not to a neighbouring terminal joined by a jumper. <sub>`a_branch_end_follows_the_wires_and_not_a_terminal_jumper`</sub>
+- A label end of a wire on a jumpered terminal lists the only other device on the label, not the jumpered neighbour. <sub>`a_label_end_does_not_count_the_terminals_joined_by_a_jumper`</sub>
+- A label with no device other than the jumpered terminal block keeps the label name and is marked "none". <sub>`a_label_end_with_only_the_jumpered_block_is_marked_none`</sub>
+- When a connection on one sheet carries two labels, another sheet that uses either of them reaches its device. <sub>`a_label_end_reaches_a_device_through_any_label_of_the_connection`</sub>
+- A terminal drawn on two sheets is one terminal, so a wire from it to a label does not lead back to itself. <sub>`a_pin_drawn_on_two_sheets_is_not_its_own_destination`</sub>
+- A terminal drawn on two sheets counts once, so the single push button on the label is still found. <sub>`a_pin_drawn_on_two_sheets_counts_once_as_a_destination`</sub>
+- Blanks around a wire number are not written in the wire number column. <sub>`blanks_around_a_wire_number_are_not_listed`</sub>
+- When a cable core continues as a wire that is joined to another wire, both rows list the devices at the two ends. <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
 
 ### route
 
@@ -1888,6 +1978,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An empty swap setting means no terminal is swapped. <sub>`an_empty_swap_setting_swaps_nothing`</sub>
 - A swap setting naming a terminal the block does not have ignores just that item and the terminal check warns about it. <sub>`an_unknown_swapped_terminal_is_ignored_and_warned_about`</sub>
 - On a three-level block, swapping and sorting at the same time keep the sorted row order and swap only the named terminals. <sub>`swapping_and_sorting_a_three_level_block_work_together`</sub>
+- A terminal fed only by a cable core is not a spare: the chart shows where the core goes, the core's colour and gauge, and the cable. <sub>`a_cable_fed_terminal_shows_the_core_destination_and_specification`</sub>
+- The terminal check does not report a terminal as unconnected when a cable core lands on it. <sub>`the_check_does_not_report_a_cable_fed_terminal_as_unconnected`</sub>
+- A cable core landing on the second connection point of a terminal is shown on that side (the outside). <sub>`a_core_on_the_second_connection_point_is_on_the_outside`</sub>
+- A wire that runs through a terminal's connection point without bending or ending there is connected to it. <sub>`a_wire_passing_through_a_connection_point_is_connected`</sub>
+- One wire drawn straight across both connection points of a terminal shows the left end on the inside and the right end on the outside. <sub>`a_wire_across_both_connection_points_splits_into_inside_and_outside`</sub>
+- Terminal blocks on a layout-comparison copy of a sheet are not listed a second time. <sub>`a_layout_copy_does_not_list_its_terminal_blocks_again`</sub>
+- A wire that crosses the inside point of a terminal and ends on its outside point is listed on the inside only. <sub>`a_wire_ending_on_the_far_side_of_a_terminal_is_listed_on_the_side_it_comes_from`</sub>
+- A wire that leaves a terminal on the outside and turns back to the left still shows its far end on the outside. <sub>`a_wire_that_doubles_back_keeps_its_far_end_on_the_side_it_leaves`</sub>
+- A wire that only loops from one side of a terminal to its other side leaves the terminal in use, without a destination. <sub>`a_wire_looping_back_to_the_same_terminal_has_no_destination`</sub>
+- A terminal wired to a cable core's breakout wire shows the part at the other end of the cable and the cable name. <sub>`a_terminal_on_a_breakout_wire_shows_the_other_end_of_the_cable`</sub>
 
 ### Terminal connection diagrams
 
@@ -1895,6 +1995,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The terminal diagram follows the same row order as the chart (the editor): when `row_order` groups the jumpered poles first, the strip's boxes stack in that order too, not plain terminal-number order. <sub>`the_strip_follows_the_chart_row_order_not_plain_terminal_order`</sub>
 - The outside of the panel is drawn to the left of the strip and the inside to the right, each under its own caption. <sub>`the_outside_is_on_the_left_and_the_inside_on_the_right`</sub>
 - A terminal with nothing wired to it stays in the strip as a lightly filled box marked as a spare. <sub>`a_spare_terminal_stays_in_the_strip_lightly_filled`</sub>
+- A terminal fed only by a cable core is drawn as a wired terminal, not as a spare. <sub>`a_cable_fed_terminal_is_not_drawn_as_a_spare`</sub>
 - Wires of the same harness are gathered into one bracket at the outer end of their lead lines, labelled with the harness name. <sub>`wires_of_one_harness_are_gathered_into_a_bracket`</sub>
 - A wire that belongs to no harness gets no bracket at all. <sub>`a_wire_without_a_harness_gets_no_bracket`</sub>
 - A saddle jumper between neighbouring terminals is drawn as a vertical link on the inside edge of the terminal boxes. <sub>`a_jumper_is_drawn_on_the_inside_edge_of_the_boxes`</sub>
@@ -2068,6 +2169,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The renumber command is plain JSON ({"type":"renumber_wires","mode":"append","start":1}), so AI agents and the CLI can send it. <sub>`renumber_command_is_plain_json`</sub>
 - Renumbering wires on a sheet with a connector-to-connector single-line cable numbers the drawn wires 1, 2 with no gap left by the cable's wire-less core nets. <sub>`core_only_nets_take_no_wire_number`</sub>
 - A wire between two USB ports carries four contact nets but gets one wire number, and the next wire gets the next number. <sub>`a_usb_wire_between_two_ports_gets_one_wire_number`</sub>
+- Terminals joined by a jumper are one net, so automatic numbering gives the wires on both of them the same number. <sub>`jumpered_terminals_get_one_wire_number`</sub>
+- When two separate nets carry the same number (for example after a net was cut in two), append mode keeps it on the upper net and gives the lower one a new number. <sub>`append_renumbers_the_second_net_with_a_duplicate_number`</sub>
+- The same hand-written name on two separate nets is left as it is. <sub>`a_hand_written_name_on_two_nets_is_left_alone`</sub>
+- The renumber preview lists a hand-typed number as changing when it is not on the fixed list. <sub>`preview_lists_a_number_that_is_not_fixed`</sub>
+- A fixed number stays on its wire and is not given to any other net. <sub>`a_fixed_number_is_kept_and_not_reused`</sub>
+- Previewing a renumber does not change the drawing. <sub>`preview_changes_nothing`</sub>
+- Applying the previewed changes writes exactly the numbers the preview showed. <sub>`applying_the_preview_writes_the_previewed_numbers`</sub>
+- With no fixed numbers the preview gives the same result as actually renumbering. <sub>`preview_without_fixed_numbers_matches_renumbering`</sub>
+- Numbering the whole project leaves the wires on a layout-comparison copy sheet untouched. <sub>`numbering_the_project_skips_layout_comparison_copies`</sub>
+- In append mode, a net numbered 5 gets a new number when another net on the sheet is labelled 5. <sub>`append_renumbers_a_net_whose_number_is_the_label_of_another_net`</sub>
 
 ### wire_note
 
@@ -2098,6 +2209,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A malformed CSV (wrong number of columns, a non-numeric gauge, or an empty part number) is refused and no row is taken. <sub>`a_malformed_csv_is_refused`</sub>
 - Importing a CSV replaces the whole table through the command engine, and one undo brings the previous table back. <sub>`importing_a_csv_replaces_the_table_and_undo_restores_it`</sub>
 - A CSV that cannot be read leaves the table exactly as it was. <sub>`a_csv_that_cannot_be_read_leaves_the_table_unchanged`</sub>
+- A wire part CSV saved by Excel with a byte-order mark at the start is read the same as one without it. <sub>`a_csv_starting_with_a_byte_order_mark_is_read_like_any_other`</sub>
 
 ### xref
 
@@ -2136,6 +2248,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The zone style never lists sheet names and gives measuring code no automatic destinations; the sheet-name style gives them by label name. <sub>`automatic_destinations_for_measuring_follow_the_style`</sub>
 - Views of one reference on two sheets print no location text for each other, because they are one part drawn in pieces, not a repeated designator. <sub>`views_show_no_location_text`</sub>
 - The project netlist lists the pins of all views under the one shared reference, and nets joined by a label across sheets stay one net. <sub>`the_project_netlist_joins_the_pins_of_all_views_under_one_reference`</sub>
+- The netlist of the whole project does not include a layout-comparison copy sheet. <sub>`the_project_netlist_skips_layout_comparison_copies`</sub>
+- A label on a copy sheet is not listed as a second place of the same label. <sub>`label_places_skip_layout_comparison_copies`</sub>
+- A copy sheet shows the same cross-references as its original, and never points back to the original. <sub>`a_copy_sheet_shows_the_cross_references_of_its_original`</sub>
+- The cross-reference table writes a renumbered terminal with its new number. <sub>`the_cross_reference_table_uses_renumbered_terminal_numbers`</sub>
+- Pins and wire numbers in the cross-reference table are listed in number order (R2 before R10, 2 before 10). <sub>`the_cross_reference_table_lists_pins_and_numbers_in_number_order`</sub>
 
 
 ## Automation APIs (MCP / REST)
