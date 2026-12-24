@@ -39,6 +39,8 @@ export class WheelClassifier {
   classify(ev: WheelInput): WheelAction {
     // ピンチは ctrl + wheel として届く
     if (ev.ctrlKey || ev.metaKey) {
+      // Ctrl を押しながらのマウスホイールは1段ずつ (ピンチの式だと1段で上限まで飛ぶ)
+      if (looksLikeMouseWheel(ev)) return { kind: "zoom", factor: clampFactor(1.15 ** wheelSteps(ev)) };
       return { kind: "zoom", factor: clampFactor(Math.exp(-ev.deltaY * 0.01)) };
     }
     // トラックパッドも途中で120の倍数を出すことがあるので、直前の判定を引き継ぐ

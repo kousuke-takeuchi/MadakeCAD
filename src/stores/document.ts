@@ -65,6 +65,8 @@ interface DocumentState {
   selection: Set<string>;
   /** 図面全体の読み直しが走っているか (重ねて走らせない)。 */
   resyncing: boolean;
+  /** 読み直しの途中で、また読み直しが必要になった。 */
+  resyncAgain: boolean;
 }
 
 export const useDocumentStore = defineStore("document", {
@@ -78,6 +80,7 @@ export const useDocumentStore = defineStore("document", {
     activeSheetId: null,
     selection: new Set(),
     resyncing: false,
+    resyncAgain: false,
   }),
 
   getters: {
@@ -300,19 +303,29 @@ export const useDocumentStore = defineStore("document", {
      * 読めなかったときは今の状態のまま続ける (次のpatchでまた試す)。
      */
     async resync() {
-      if (this.resyncing) return;
+      // 読み直しの途中でまた取りこぼしたら、終わったあとにもう一度読む
+      if (this.resyncing) {
+        this.resyncAgain = true;
+        return;
+      }
       this.resyncing = true;
       try {
-        const snapshot = await ipc.getProject();
-        if (!snapshot?.project || snapshot.revision < this.revision) return;
-        this.project = snapshot.project;
-        this.revision = snapshot.revision;
-        this.canUndo = snapshot.can_undo;
-        this.canRedo = snapshot.can_redo;
-        const sheet =
-          snapshot.project.sheets.find((s) => s.id === this.activeSheetId) ?? snapshot.project.sheets[0];
-        this.activeSheetId = sheet?.id ?? null;
-        this.selection = new Set([...this.selection].filter((id) => !!sheet && id in sheet.entities));
+        for (let attempt = 0; attempt < 5; attempt++) {
+          this.resyncAgain = false;
+          const snapshot = await ipc.getProject();
+          if (!snapshot?.project) break;
+          // 読んでいる間に先の版のpatchが当たっていたら、この写しは古い。読み直す
+          if (snapshot.revision < this.revision) continue;
+          this.project = snapshot.project;
+          this.revision = snapshot.revision;
+          this.canUndo = snapshot.can_undo;
+          this.canRedo = snapshot.can_redo;
+          const sheet =
+            snapshot.project.sheets.find((s) => s.id === this.activeSheetId) ?? snapshot.project.sheets[0];
+          this.activeSheetId = sheet?.id ?? null;
+          this.selection = new Set([...this.selection].filter((id) => !!sheet && id in sheet.entities));
+          if (!this.resyncAgain) break;
+        }
       } catch {
         // 読めなくても図面は開いたままにする
       } finally {

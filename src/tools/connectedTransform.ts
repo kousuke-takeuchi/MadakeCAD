@@ -165,6 +165,34 @@ function extend(points: Point[], to: Point): Point[] {
   return simplify([...points, corner, to]);
 }
 
+/** 回り込むときに試すずらし量 (mm)。小さい順・両側。 */
+const DETOUR_OFFSETS = [5, -5, 10, -10, 15, -15, 20, -20];
+
+/**
+ * `base` の末尾から、ピン `to` へ**部品の外側から**入る経路の候補。
+ * ピンから外向きにグリッド1つ分出た点を経由し、まず直角の2通り、だめなら横へずらして回り込む。
+ */
+function detours(base: Point[], to: Point, centre: Point | undefined): Point[][] {
+  const n = base[base.length - 1];
+  const dx = centre ? to.x - centre.x : 0;
+  const dy = centre ? to.y - centre.y : 0;
+  if (Math.abs(dx) <= AXIS_EPS && Math.abs(dy) <= AXIS_EPS) return [];
+  const horizontal = Math.abs(dx) >= Math.abs(dy);
+  const stub = horizontal ? { x: to.x + Math.sign(dx) * GRID, y: to.y } : { x: to.x, y: to.y + Math.sign(dy) * GRID };
+  const out: Point[][] = [
+    [...base, { x: stub.x, y: n.y }, stub, to],
+    [...base, { x: n.x, y: stub.y }, stub, to],
+  ];
+  for (const o of DETOUR_OFFSETS) {
+    out.push(
+      horizontal
+        ? [...base, { x: n.x, y: stub.y + o }, { x: stub.x, y: stub.y + o }, stub, to]
+        : [...base, { x: stub.x + o, y: n.y }, { x: stub.x + o, y: stub.y }, stub, to],
+    );
+  }
+  return out.map(simplify);
+}
+
 export function planTransform(
   sheet: Sheet,
   resolve: (inst: SymbolInstance) => SymbolDef | undefined,
@@ -191,6 +219,8 @@ export function planTransform(
 
   const oldPins: Point[] = [];
   const pinsAfter: Point[] = [];
+  /** 編集後の各ピンと、そのピンを持つ部品の位置 (ピンから外へ出る向きを決めるのに使う)。 */
+  const afterPins: { at: Point; centre: Point }[] = [];
   for (const [id, e] of Object.entries(sheet.entities)) {
     if (e.kind !== "symbol") continue;
     const def = resolve(e);
@@ -199,50 +229,108 @@ export function planTransform(
     const after = moved ? (transformEntity(e, t) as Entity & SymbolInstance) : e;
     for (const pin of def.pins) {
       if (moved) oldPins.push(transformLocal(pin.at, e));
-      pinsAfter.push(transformLocal(pin.at, after));
+      const at = transformLocal(pin.at, after);
+      pinsAfter.push(at);
+      afterPins.push({ at, centre: after.at });
     }
   }
 
   if (opts.follow) {
-    const attached = (p: Point) => oldPins.some((pin) => same(pin, p));
-    // 動かない側のもの (接続点・ほかの配線・動かない部品のピン) が同じ位置でつながっているか。
-    // つながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
     const stayingPins: Point[] = [];
     for (const [id, e] of Object.entries(sheet.entities)) {
       if (e.kind !== "symbol" || selected.has(id)) continue;
       const def = resolve(e);
       if (def) for (const pin of def.pins) stayingPins.push(transformLocal(pin.at, e));
     }
-    const sharedAt = (p: Point, selfId: string) =>
-      stayingPins.some((q) => same(q, p)) ||
-      Object.entries(sheet.entities).some(([id, o]) => {
-        if (id === selfId || selected.has(id)) return false;
-        if (o.kind === "junction") return same(o.at, p);
-        if (o.kind !== "wire" || o.points.length < 2) return false;
-        return o.points.some((b, i) => i > 0 && (same(b, p) || same(o.points[i - 1], p) || onSegment(p, o.points[i - 1], b)));
-      });
+    type WireEntity = Extract<Entity, { kind: "wire" }>;
+    const wires = Object.values(sheet.entities).filter(
+      (e): e is WireEntity => e.kind === "wire" && !selected.has(e.id) && e.points.length >= 2,
+    );
+    const onPath = (p: Point, points: Point[]) =>
+      points.some((b, i) => same(b, p) || (i > 0 && onSegment(p, points[i - 1], b)));
+    const isDot = (w: WireEntity) => w.points.every((p) => same(p, w.points[0]));
+
+    // 1) 両端とも動くものにつながった配線は、形を変えずに一緒に運ぶ。運ぶ配線の上に端がある配線も同じ
+    //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す)
+    const carried = new Set<string>();
+    const riding = (p: Point) =>
+      oldPins.some((pin) => same(pin, p)) || wires.some((w) => carried.has(w.id) && onPath(p, w.points));
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const w of wires) {
+        if (carried.has(w.id)) continue;
+        if (!riding(w.points[0]) || !riding(w.points[w.points.length - 1])) continue;
+        if (isDot(w) && stayingPins.some((q) => same(q, w.points[0]))) continue;
+        carried.add(w.id);
+        grew = true;
+      }
+    }
+    carried.forEach(applyRigid);
+    // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
+    for (const [id, e] of Object.entries(sheet.entities)) {
+      if (selected.has(id) || (e.kind !== "junction" && e.kind !== "net_label")) continue;
+      if (wires.some((w) => carried.has(w.id) && onPath(e.at, w.points))) {
+        carried.add(id);
+        applyRigid(id);
+      }
+    }
+
+    // 2) 動かない側のもの (接続点・ネットラベル・ほかの配線の端・動かない部品のピン)
+    const fixedMarks: Point[] = [...stayingPins];
+    for (const [id, e] of Object.entries(sheet.entities)) {
+      if (selected.has(id) || carried.has(id)) continue;
+      if (e.kind === "junction" || e.kind === "net_label") fixedMarks.push(e.at);
+    }
+    const fixedEnds = (selfId: string): Point[] =>
+      wires
+        .filter((w) => w.id !== selfId && !carried.has(w.id))
+        .flatMap((w) => [w.points[0], w.points[w.points.length - 1]])
+        .filter((p) => !riding(p));
+    /** 同じ位置に、ほかの動かない配線が通っているか (端でも途中でも)。 */
+    const wireThrough = (p: Point, selfId: string) =>
+      wires.some((w) => w.id !== selfId && !carried.has(w.id) && onPath(p, w.points));
+
     /** 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)。 */
     const extendedFrom: Point[] = [];
-    for (const [id, e] of Object.entries(sheet.entities)) {
-      if (e.kind !== "wire" || selected.has(id) || e.points.length < 2) continue;
-      const first = attached(e.points[0]);
-      const last = attached(e.points[e.points.length - 1]);
-      if (first && last) {
-        applyRigid(id);
-      } else if (first || last) {
-        // 追従する端が末尾になる向きで計算し、元の向きに戻す
-        const ordered = first ? [...e.points].reverse() : e.points;
-        const end = ordered[ordered.length - 1];
-        const to = transformPoint(end, t);
-        if (same(to, end)) continue;
-        const shared = sharedAt(end, id);
-        if (shared && extendedFrom.some((q) => same(q, end))) continue;
-        if (shared) extendedFrom.push(end);
-        const routed = (shared ? extend(ordered, to) : rubberBand(ordered, to)).map((p) => ({ ...p }));
-        const next: Entity = { ...e, points: first ? routed.reverse() : routed };
-        updates.push(next);
-        changed(next);
-      }
+    for (const e of wires) {
+      if (carried.has(e.id)) continue;
+      const first = riding(e.points[0]);
+      const last = riding(e.points[e.points.length - 1]);
+      if (!first && !last) continue;
+      // 追従する端が末尾になる向きで計算し、元の向きに戻す
+      const reversed = first && !last;
+      const ordered = reversed ? [...e.points].reverse() : e.points;
+      const end = ordered[ordered.length - 1];
+      const to = transformPoint(end, t);
+      if (same(to, end)) continue;
+      const marks = [...fixedMarks, ...fixedEnds(e.id)];
+      // 元の配線に乗っていたもの。追従後の経路も必ずここを通す (つながりを切らない)
+      const kept = marks.filter((q) => !same(q, end) && onPath(q, ordered));
+      // 動く端と同じ位置でつながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
+      const shared = !isDot(e) && (marks.some((q) => same(q, end)) || wireThrough(end, e.id));
+      if (shared && extendedFrom.some((q) => same(q, end))) continue;
+      if (shared) extendedFrom.push(end);
+      // 新しく触れてはいけないもの: ほかのピン、元の配線に乗っていなかった接続点・配線の端
+      const far = ordered[0];
+      const avoid = [
+        ...afterPins.map((pin) => pin.at).filter((q) => !stayingPins.some((s) => same(s, q)) || !onPath(q, ordered)),
+        ...marks.filter((q) => !onPath(q, ordered)),
+      ].filter((q) => !same(q, to) && !same(q, far));
+      const keeps = (c: Point[]) => kept.every((q) => onPath(q, c));
+      const clear = (c: Point[]) => !avoid.some((q) => onPath(q, c));
+      const centre = afterPins.find(({ at }) => same(at, to))?.centre;
+      const candidates = [
+        shared ? extend(ordered, to) : rubberBand(ordered, to),
+        ...(shared ? [] : detours(ordered.slice(0, -1), to, centre)),
+        extend(ordered, to),
+        ...detours(ordered, to, centre),
+      ];
+      const choice =
+        candidates.find((c) => keeps(c) && clear(c)) ?? candidates.find(keeps) ?? extend(ordered, to);
+      const routed = choice.map((p) => ({ ...p }));
+      const next: Entity = { ...e, points: reversed ? routed.reverse() : routed };
+      updates.push(next);
+      changed(next);
     }
   }
 
@@ -257,4 +345,15 @@ export function planCommands(sheetId: string, plan: TransformPlan, t: Transform)
   }
   for (const entity of plan.updates) commands.push({ type: "update_entity", sheet_id: sheetId, entity });
   return commands;
+}
+
+/** 計画を当てたあとのシート (図面は書き換えない。接続点の過不足を調べるのに使う)。 */
+export function applyPlan(sheet: Sheet, plan: TransformPlan, t: Transform): Sheet {
+  const entities = { ...sheet.entities };
+  for (const id of plan.rigidIds) {
+    const next = entities[id] && transformEntity(entities[id], t);
+    if (next) entities[id] = next;
+  }
+  for (const e of plan.updates) entities[e.id] = e;
+  return { ...sheet, entities };
 }

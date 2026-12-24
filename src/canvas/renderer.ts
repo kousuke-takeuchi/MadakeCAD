@@ -1532,7 +1532,7 @@ function drawWireLegend(
  * その倍率は描画の変換に入っているので、実サイズを変換の倍率で割る。
  */
 export function canvasViewSize(ctx: CanvasRenderingContext2D): { w: number; h: number } {
-  const ratio = typeof ctx.getTransform === "function" ? ctx.getTransform().a || 1 : 1;
+  const ratio = (typeof ctx.getTransform === "function" ? ctx.getTransform()?.a : 1) || 1;
   return { w: ctx.canvas.width / ratio, h: ctx.canvas.height / ratio };
 }
 

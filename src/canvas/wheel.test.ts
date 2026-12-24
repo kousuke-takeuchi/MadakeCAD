@@ -120,4 +120,17 @@ describe("deciding what a wheel event does", () => {
     expect(new WheelClassifier().classify(ev({ deltaY: 80.5 })).kind).toBe("pan");
     expect(new WheelClassifier().classify(ev({ deltaX: 1, deltaY: 100 })).kind).toBe("pan");
   });
+
+  // ja: Ctrl を押しながらマウスホイールを1段回すと、1段分だけ拡大する (一気に上限まで飛ばない)
+  it("zooms by one step for one mouse wheel notch with Ctrl held", () => {
+    const action = new WheelClassifier().classify({
+      deltaX: 0,
+      deltaY: -100,
+      deltaMode: 0,
+      ctrlKey: true,
+      wheelDeltaY: 120,
+      timeStamp: 0,
+    });
+    expect(action).toEqual({ kind: "zoom", factor: 1.15 });
+  });
 });
