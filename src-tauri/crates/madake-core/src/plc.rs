@@ -14,13 +14,14 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::{Command, EditOrigin, Engine, Patch};
+use crate::conn::pin_connections;
 use crate::geometry::Point;
 use crate::model::{
     Entity, EntityId, Junction, NetLabel, Orientation, PaperSize, PlcAssignment, Project, Sheet,
     SheetId, SymbolInstance, TextEntity, Wire,
 };
-use crate::netlist::{on_wire, pin_positions};
-use crate::reports::{csv_row, endpoint_label};
+use crate::netlist::pin_positions;
+use crate::reports::csv_row;
 use crate::symbol::{resolve_symbol, sheet_symbol_defs, PLC_POINT_MAX, PLC_POINT_PITCH_MM};
 use crate::{CoreError, Result};
 
@@ -195,7 +196,7 @@ pub fn kind_of_symbol(symbol_id: &str) -> Option<PlcIoKind> {
 /// 図面に置かれている全PLCモジュール (シート順→参照記号順)。
 pub fn plc_modules(project: &Project) -> Vec<PlcModuleInfo> {
     let mut out = Vec::new();
-    for sheet in &project.sheets {
+    for sheet in project.real_sheets() {
         let mut on_sheet: Vec<&SymbolInstance> = sheet
             .entities
             .values()
@@ -244,8 +245,7 @@ pub fn assigned_module_refs(project: &Project) -> Vec<String> {
 /// 生成したページの両方に置かれる) ので、**すべての置き場所の結線をまとめて**読む。
 pub fn plc_points(project: &Project, module_ref: &str) -> Vec<PlcPoint> {
     let placed: Vec<(&Sheet, &SymbolInstance)> = project
-        .sheets
-        .iter()
+        .real_sheets()
         .flat_map(|sheet| {
             sheet.entities.values().filter_map(move |e| match e {
                 Entity::Symbol(s) if is_plc_module(&s.symbol_id) && s.reference == module_ref => {
@@ -281,10 +281,10 @@ pub fn plc_points(project: &Project, module_ref: &str) -> Vec<PlcPoint> {
         .collect()
 }
 
-/// モジュールの1点に繋がっている電線から接続先と線番を読み、`targets`/`numbers`へ足す
+/// モジュールの1点に繋がっている配線・ケーブルの芯から接続先と線番を読み、`targets`/`numbers`へ足す
 /// (同じものは重複させない)。
 ///
-/// 接続先は電線の**反対側**の端の表記 ([`endpoint_label`])。
+/// 接続先は電線の**反対側**の端の表記 ([`pin_connections`])。
 fn point_connection(
     sheet: &Sheet,
     inst: &SymbolInstance,
@@ -303,23 +303,13 @@ fn point_connection(
         return;
     };
     let defs = sheet_symbol_defs(sheet);
-    for entity in sheet.entities.values() {
-        let Entity::Wire(w) = entity else { continue };
-        if !on_wire(w, &at) {
-            continue;
+    for c in pin_connections(sheet, &defs, inst.id, pin_no, &at, None) {
+        if !c.wire_no.is_empty() && !numbers.contains(&c.wire_no) {
+            numbers.push(c.wire_no);
         }
-        if let Some(no) = w.net.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
-            if !numbers.contains(&no.to_string()) {
-                numbers.push(no.to_string());
-            }
-        }
-        for end in [w.points.first(), w.points.last()].into_iter().flatten() {
-            if end.distance_to(&at) < crate::netlist::CONNECT_EPS {
-                continue;
-            }
-            let label = endpoint_label(sheet, &defs, end);
-            if !label.is_empty() && !targets.contains(&label) {
-                targets.push(label);
+        for dest in c.dests {
+            if !targets.contains(&dest) {
+                targets.push(dest);
             }
         }
     }
@@ -402,6 +392,8 @@ pub(crate) fn split_csv_line(line: &str) -> Vec<String> {
 /// (半端に取り込まれた表を残さない)。空行は読み飛ばす。
 pub fn parse_assignments_csv(text: &str, module_ref: &str) -> Result<Vec<PlcAssignment>> {
     let mut out = Vec::new();
+    // Excelが書くUTF-8のBOMは読み飛ばす (見出し行の判定に混ざらないように)
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     for (i, line) in text.lines().enumerate() {
         let line = line.trim_end_matches('\r');
         if line.trim().is_empty() {
@@ -588,9 +580,9 @@ struct LadderPage {
     next_rung: usize,
 }
 
-/// 同居先の候補 = 最後のシートが、同じ形式・同じラング間隔で生成したI/Oページならそのページ。
+/// 同居先の候補 = 配置比較用の複製を除いた最後のシートが、同じ形式・同じラング間隔で生成したI/Oページならそのページ。
 fn last_ladder_page(project: &Project, options: &PlcSheetOptions) -> Option<LadderPage> {
-    let (index, sheet) = project.sheets.iter().enumerate().last()?;
+    let (sheet_no, sheet) = project.real_sheets_numbered().last()?;
     let spacing = fmt_mm(options.rung_spacing_mm);
     let mut end: Option<usize> = None;
     for e in sheet.entities.values() {
@@ -609,7 +601,7 @@ fn last_ladder_page(project: &Project, options: &PlcSheetOptions) -> Option<Ladd
     }
     end.map(|last| LadderPage {
         sheet_id: sheet.id,
-        sheet_no: index + 1,
+        sheet_no,
         next_rung: last + 2,
     })
 }
@@ -1755,4 +1747,76 @@ mod tests {
         ys.sort_by(|a, b| a.partial_cmp(b).unwrap());
         ys
     }
+
+    /// A point wired by a cable core gets the core's other end as its target and the number of the wire the core continues as.
+    /// ケーブルの芯でつながる点にも接続先が入り、芯が分かれた配線の線番が入る。
+    #[test]
+    fn a_point_fed_by_a_cable_core_gets_its_target_and_wire_number() {
+        use crate::cable::test_support::{connector, core, insert, pin_end, run_cable, wire};
+        let (mut project, plc) = project_with_module(4);
+        project.plc_assignments = vec![assignment("PLC1", "X0", "起動押釦", "")];
+        let sheet = &mut project.sheets[0];
+        insert(sheet, Entity::Symbol(connector(3, "J1", 50.0, 50.0, false)));
+        let mut w = wire(&[(57.5, 45.0), (77.5, 45.0)]);
+        w.net = Some("101".into());
+        let w = insert(sheet, Entity::Wire(w));
+        let mut cable = run_cable("W1", 0.2, vec![core("1", "red", CoreEnd::Wire { wire: w }, pin_end(plc, "1"))]);
+        if let Entity::Cable(c) = &mut cable {
+            c.run = vec![Point::new(80.0, 45.0), Point::new(190.0, 45.0)];
+        }
+        insert(sheet, cable);
+        let points = plc_points(&project, "PLC1");
+        assert_eq!((points[0].target.as_str(), points[0].wire_no.as_str()), ("J1:1", "101"));
+    }
+
+    /// A module on a layout-comparison copy of a sheet is neither listed again nor read a second time.
+    /// 配置比較用の複製シートにあるモジュールは、一覧に重ねて載らず、接続先も二重に読まれない。
+    #[test]
+    fn a_layout_copy_does_not_double_the_module_or_its_targets() {
+        use crate::cable::test_support::{add_layout_copy, connector, core, insert, pin_end, run_cable};
+        let (mut project, plc) = project_with_module(4);
+        project.plc_assignments = vec![assignment("PLC1", "X0", "起動押釦", "")];
+        let sheet = &mut project.sheets[0];
+        let j1 = insert(sheet, Entity::Symbol(connector(3, "J1", 50.0, 50.0, false)));
+        insert(sheet, run_cable("W1", 0.2, vec![core("1", "red", pin_end(j1, "1"), pin_end(plc, "1"))]));
+        add_layout_copy(&mut project, 0);
+        // 複製側では接続先の機器の記号を変え、読まれていないことが分かるようにする
+        if let Some(Entity::Symbol(s)) = project.sheets[1].entities.get_mut(&j1) {
+            s.reference = "J9".into();
+        }
+        assert_eq!(plc_modules(&project).len(), 1);
+        assert_eq!(plc_points(&project, "PLC1")[0].target, "J1:1");
+    }
+
+    /// A layout-comparison copy added after the last I/O page does not receive the next module; it still shares the real page.
+    /// 最後のI/Oページの後ろに配置比較用の複製シートがあっても、次のモジュールは元のページに同居する。
+    #[test]
+    fn a_layout_copy_is_not_chosen_as_the_page_to_share() {
+        let mut engine = Engine::new(Project::new("plc"));
+        let options = PlcSheetOptions { placement: ModulePlacement::ShareIfFits, ..Default::default() };
+        generate(&mut engine, "PLC1", 8, &options);
+        let mut project = engine.project().clone();
+        let page = project.sheets.len() - 1;
+        crate::cable::test_support::add_layout_copy(&mut project, page);
+        let mut engine = Engine::new(project);
+        generate(&mut engine, "PLC2", 8, &options);
+        assert_eq!(engine.project().sheets.len(), page + 2, "ページは増えない");
+        assert_eq!(module_symbols(&engine.project().sheets[page], "PLC2"), ["plc_di_8p"]);
+    }
+
+    /// A CSV saved by Excel with a byte-order mark at the start is read the same as one without it.
+    /// 先頭にBOMが付くExcelのCSVも、BOMが無いCSVと同じように読み込まれる。
+    #[test]
+    fn a_csv_starting_with_a_byte_order_mark_is_read_like_any_other() {
+        let plain = format!("{}\nX0,起動押釦,常時開\n", PLC_ASSIGNMENT_COLUMNS.join(","));
+        let read = |text: &str| -> Vec<(String, String, String)> {
+            parse_assignments_csv(text, "PLC1")
+                .expect("読み込み")
+                .into_iter()
+                .map(|a| (a.address, a.signal_name, a.comment))
+                .collect()
+        };
+        assert_eq!(read(&format!("\u{feff}{plain}")), read(&plain));
+    }
 }
+
