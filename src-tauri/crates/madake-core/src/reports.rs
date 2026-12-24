@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::conn::pin_ref;
+use crate::draft::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Cable, CableCore, CoreEnd, Entity, Project, RunEnd, Sheet, Wire};
 use crate::netlist::{extract_wire_nets, on_wire, pin_positions, Net, NetPin, CONNECT_EPS};
@@ -287,7 +288,7 @@ fn base_bom_rows_with(
     let mut rows: Vec<Vec<String>> = groups
         .into_iter()
         .map(|((value, symbol_id), mut refs)| {
-            refs.sort();
+            refs.sort_by(|a, b| natural_cmp(a, b));
             let mut items: Vec<u32> = refs
                 .iter()
                 .filter_map(|r| item_numbers.get(r.trim()).copied())
@@ -347,7 +348,7 @@ fn accessory_rows(project: &Project) -> Vec<Vec<String>> {
     groups
         .into_iter()
         .map(|(part_no, (count, mut refs))| {
-            refs.sort();
+            refs.sort_by(|a, b| natural_cmp(a, b));
             vec![
                 String::new(),
                 refs.join(", "),
@@ -2492,5 +2493,26 @@ mod tests {
         let rows = bom_brief(&project);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!((rows[0].0.as_str(), rows[0].1.as_str(), rows[0].3.as_str()), ("J5", "SAMPLE-CN", "1"));
+    }
+
+    /// Reference designators in a parts list row are listed in number order (K2 before K10).
+    /// 部品表の1行の参照記号は、番号の順に並ぶ (K2はK10より前)。
+    #[test]
+    fn bom_references_are_listed_in_number_order() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [sym("K10", "A"), sym("K2", "A"), sym("K1", "A")]);
+        assert_eq!(base_bom_rows(&project)[0][1], "K1, K2, K10");
+    }
+
+    /// Terminal blocks in an accessory row are listed in number order.
+    /// 端子台付属品の行の端子台は、番号の順に並ぶ。
+    #[test]
+    fn accessory_references_are_listed_in_number_order() {
+        let mut project = Project::new("t");
+        let tbs = ["TB10", "TB2", "TB1"].map(|r| tb_with_accessories(r, 2, "end:end_bracket:SAMPLE-EB"));
+        put(&mut project, 0, tbs);
+        let rows = bom_rows(&project);
+        let row = rows.iter().find(|r| r[2] == "SAMPLE-EB").expect("付属品の行");
+        assert_eq!(row[1], "TB1, TB2, TB10");
     }
 }
