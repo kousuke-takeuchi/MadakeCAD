@@ -1367,9 +1367,13 @@ mod tests {
         let raw = run(&parse(&["madake", "draft", path, "--json"]), &api).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&raw).unwrap(), reply);
         let sent = api.calls()[0].clone();
-        let expected = dir.join("src/big.mdkproj").display().to_string();
-        assert!(sent.contains(&format!("\"source_path\":\"{expected}\"")), "{sent}");
-        assert!(sent.contains("\"columns\":[[\"U1\"]]"), "{sent}");
+        // 送ったJSONを読み直して比べる (Windowsのパスは区切りの\がJSONの中で\\になるため、文字列のままでは比べられない)
+        let body = sent.strip_prefix("draft(").and_then(|s| s.strip_suffix(')')).expect("draft(...)の形");
+        let body: Value = serde_json::from_str(body).expect("送った依頼はJSON");
+        let expected = dir.join("src/big.mdkproj");
+        assert!(expected.is_absolute(), "{}", expected.display());
+        assert_eq!(body["source_path"], json!(expected.display().to_string()), "{sent}");
+        assert_eq!(body["columns"], json!([["U1"]]), "{sent}");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1425,12 +1429,15 @@ mod tests {
     #[test]
     fn draft_check_sends_the_path_and_the_ignored_references() {
         let api = FakeApi { result: json!({"ok": true, "source_nets": 6, "matched": 6}), ..Default::default() };
-        let out = run(&parse(&["madake", "draft-check", "/tmp/src.mdkproj", "--ignore", "J7", "--ignore", "TB1"]), &api).unwrap();
+        // どのOSでも絶対パスになる場所 (/tmp/... はWindowsではドライブ名が無く、絶対パスではない)
+        let source = std::env::temp_dir().join("src.mdkproj").display().to_string();
+        let out = run(&parse(&["madake", "draft-check", &source, "--ignore", "J7", "--ignore", "TB1"]), &api).unwrap();
         assert!(out.contains("合っています") && out.contains('6'), "{out}");
-        assert_eq!(api.calls(), vec![r#"draft_check(/tmp/src.mdkproj, ["J7", "TB1"])"#.to_string()]);
+        assert_eq!(api.calls(), vec![format!(r#"draft_check({source}, ["J7", "TB1"])"#)]);
         run(&parse(&["madake", "draft-check", "rel.mdkproj"]), &api).unwrap();
         let sent = api.calls()[1].clone();
-        assert!(sent.starts_with("draft_check(/") && sent.contains("rel.mdkproj"), "{sent}");
+        let path = sent.strip_prefix("draft_check(").and_then(|s| s.strip_suffix(", [])")).expect("draft_check(パス, [])の形");
+        assert!(std::path::Path::new(path).is_absolute() && path.ends_with("rel.mdkproj"), "{sent}");
     }
 
     /// madake draft-check fails (non-zero exit) when the sheets do not match, and the error carries the report with the problem pins.
