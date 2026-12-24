@@ -405,7 +405,9 @@ pub struct Engine {
     undo_stack: Vec<HistoryEntry>,
     redo_stack: Vec<HistoryEntry>,
     /// undo/redoと巻き戻し ([`Engine::revert_range`]) の適用中だけtrue。以前図面にあったものを
-    /// そのまま戻すので、`AddEntity`/`UpdateEntity`の検証 ([`validate_entity`]) をしない。
+    /// そのまま戻すので、`AddEntity`/`UpdateEntity`の検証 ([`validate_entity`]) と、表題欄・文字高・
+    /// 線の太さ・書体・計算ケースの値の検査をしない (手で書き換えたファイルには範囲外の値もあり、
+    /// 検査するとその編集より前の履歴が全部戻せなくなる)。シートや要素があるかどうかは調べる。
     restoring: bool,
 }
 
@@ -825,7 +827,8 @@ impl Engine {
                     .project
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
-                if let Some(bad) = title_block.fields.keys().find(|k| !crate::model::valid_field_name(k)) {
+                let bad = title_block.fields.keys().find(|k| !crate::model::valid_field_name(k));
+                if let Some(bad) = bad.filter(|_| !self.restoring) {
                     return Err(CoreError::InvalidCommand(format!("表題欄の欄の名前「{bad}」は a-z・0-9・_ の1〜32文字で書いてください")));
                 }
                 let old = sheet.title_block.clone();
@@ -859,7 +862,7 @@ impl Engine {
                 ))
             }
             Command::SetSheetAnnotationText { sheet_id, height_mm } => {
-                if let Some(h) = height_mm {
+                if let Some(h) = height_mm.as_ref().filter(|_| !self.restoring) {
                     if !h.is_finite()
                         || *h < MIN_ANNOTATION_TEXT_MM
                         || *h > MAX_ANNOTATION_TEXT_MM
@@ -886,7 +889,7 @@ impl Engine {
             }
             Command::SetSheetWireStyle { sheet_id, weight_mm, hide_notes, symbol_weight_mm, vivid_colors, hide_numbers } => {
                 for (what, value) in [("wire weight", weight_mm), ("symbol weight", symbol_weight_mm)] {
-                    if let Some(w) = value {
+                    if let Some(w) = value.as_ref().filter(|_| !self.restoring) {
                         if !w.is_finite()
                             || *w < crate::model::MIN_WIRE_WEIGHT_MM
                             || *w > crate::model::MAX_WIRE_WEIGHT_MM
@@ -1164,15 +1167,17 @@ impl Engine {
                 ))
             }
             Command::SetSimCase { case, at } => {
-                let name = case.name.trim();
-                if name.is_empty() {
-                    return Err(CoreError::InvalidCommand("計算ケースの名前が空です".into()));
-                }
-                if self.project.sim_cases.iter().any(|c| c.id != case.id && c.name.trim() == name) {
-                    return Err(CoreError::InvalidCommand(format!("計算ケース「{name}」は既にあります")));
-                }
                 let mut stored = case.clone();
-                stored.name = name.to_string();
+                if !self.restoring {
+                    let name = case.name.trim();
+                    if name.is_empty() {
+                        return Err(CoreError::InvalidCommand("計算ケースの名前が空です".into()));
+                    }
+                    if self.project.sim_cases.iter().any(|c| c.id != case.id && c.name.trim() == name) {
+                        return Err(CoreError::InvalidCommand(format!("計算ケース「{name}」は既にあります")));
+                    }
+                    stored.name = name.to_string();
+                }
                 let inverse = match self.project.sim_cases.iter().position(|c| c.id == case.id) {
                     Some(i) => {
                         let old = std::mem::replace(&mut self.project.sim_cases[i], stored);
@@ -1209,7 +1214,7 @@ impl Engine {
                 ))
             }
             Command::SetTextFont { text_font } => {
-                if let Some(tf) = text_font {
+                if let Some(tf) = text_font.as_ref().filter(|_| !self.restoring) {
                     if crate::stroke_font::font(&tf.id).is_none() {
                         return Err(CoreError::InvalidCommand(format!("同梱していない書体です: {}", tf.id)));
                     }
@@ -4216,6 +4221,94 @@ mod tests {
             engine.execute(Command::AddEntity { sheet_id, entity: note }).is_err(),
             "失敗したundoのあとも新しい編集は検査される"
         );
+    }
+
+    /// 読み込んだプロジェクトに`change`を1回実行し、元に戻すと読み込んだときの内容に戻ることを確かめる。
+    /// やり直しと、もう一度の取り消しもできること。
+    fn assert_undo_restores_the_loaded_project(project: Project, change: Command) {
+        let loaded = serde_json::to_value(&project).unwrap();
+        let mut engine = Engine::new(project);
+        engine.execute(change).unwrap();
+        let changed = serde_json::to_value(engine.project()).unwrap();
+        assert_ne!(changed, loaded);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), loaded);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), changed);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), loaded);
+    }
+
+    /// A title block edit can be undone even when the opened file held a field name that is not allowed for new edits, and that field comes back.
+    /// 開いたファイルの表題欄に、新しい編集では使えない名前の欄があっても、表題欄の変更は元に戻せて、その欄も戻る。
+    #[test]
+    fn undo_restores_a_title_block_field_with_a_name_that_is_not_allowed() {
+        let mut project = Project::new("t");
+        project.sheets[0].title_block.fields.insert("Bad Name".into(), "x".into());
+        let sheet_id = project.sheets[0].id;
+        assert_undo_restores_the_loaded_project(
+            project,
+            Command::SetTitleBlock { sheet_id, title_block: TitleBlock::default() },
+        );
+    }
+
+    /// Changes to the annotation text height and the line weights of a sheet can be undone even when the opened file held values outside the allowed range.
+    /// 開いたファイルの注記の文字高や線の太さが範囲の外でも、それらの変更は元に戻せて、元の値に戻る。
+    #[test]
+    fn undo_restores_out_of_range_sheet_sizes() {
+        let mut project = Project::new("t");
+        let sheet = &mut project.sheets[0];
+        sheet.annotation_text_mm = Some(99.0);
+        sheet.wire_weight_mm = Some(99.0);
+        sheet.symbol_weight_mm = Some(0.0);
+        let sheet_id = sheet.id;
+        assert_undo_restores_the_loaded_project(
+            project.clone(),
+            Command::SetSheetAnnotationText { sheet_id, height_mm: None },
+        );
+        assert_undo_restores_the_loaded_project(
+            project,
+            Command::SetSheetWireStyle {
+                sheet_id,
+                weight_mm: None,
+                hide_notes: false,
+                symbol_weight_mm: None,
+                vivid_colors: false,
+                hide_numbers: false,
+            },
+        );
+    }
+
+    /// A change of the text font can be undone even when the opened file named a font that is not included in the app.
+    /// 開いたファイルの書体がアプリに入っていないものでも、書体の変更は元に戻せて、元の指定に戻る。
+    #[test]
+    fn undo_restores_a_text_font_that_is_not_included() {
+        let mut project = Project::new("t");
+        project.text_font =
+            Some(serde_json::from_value(serde_json::json!({"id": "no_such_font", "stretch": 99.0, "pen_mm": 99.0})).unwrap());
+        assert_undo_restores_the_loaded_project(project, Command::SetTextFont { text_font: None });
+    }
+
+    /// Changing or removing a simulation case can be undone even when the opened file held blank or repeated case names, and the names come back exactly as they were.
+    /// 開いたファイルの計算ケースの名前が空だったり重なっていたりしても、ケースの変更と削除は元に戻せて、名前は元のとおりに戻る。
+    #[test]
+    fn undo_restores_simulation_cases_with_blank_or_repeated_names() {
+        let case = |name: &str| SimCase {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            open_switches: Vec::new(),
+            overrides: Default::default(),
+            faults: Vec::new(),
+        };
+        let mut project = Project::new("t");
+        project.sim_cases = vec![case(" "), case("A"), case(" A ")];
+        for i in 0..3 {
+            let mut renamed = project.sim_cases[i].clone();
+            renamed.name = "B".into();
+            assert_undo_restores_the_loaded_project(project.clone(), Command::SetSimCase { case: renamed, at: None });
+            let id = project.sim_cases[i].id;
+            assert_undo_restores_the_loaded_project(project.clone(), Command::RemoveSimCase { id });
+        }
     }
 
     /// A sheet that is already in the project cannot be inserted a second time.
