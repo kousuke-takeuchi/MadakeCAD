@@ -9,8 +9,8 @@
 # The manual checks (manual-tools, manual-build) run when manual/.venv exists and are reported as
 # SKIP otherwise.
 #
-# Not covered: the installers of the `bundle` job (`npx tauri build` on three platforms). The
-# Tauri shell is only compile-checked here (`cargo check -p madake-cad`).
+# Not covered: the installers of the `bundle` job (`npx tauri build` on three platforms).
+# The Tauri shell is compiled and its own tests run in the tauri-check step (`cargo test -p madake-cad`).
 #
 # Logs go to $CHECK_LOG_DIR (default: a new temp directory). The total is compared with
 # $CHECK_BUDGET seconds (default 180).
@@ -48,7 +48,7 @@ rust_lane() {
     step rust-test sh -c "cd src-tauri && cargo test --no-fail-fast -p madake-core -p madake-cli"
   else
     step rust-test sh -c "cd src-tauri && cargo test --no-fail-fast -p madake-core -p madake-mcp -p madake-agent -p madake-cli"
-    step tauri-check sh -c "{ [ -d dist ] || npx vite build; } && cd src-tauri && cargo check -p madake-cad"
+    step tauri-check sh -c "{ [ -d dist ] || npx vite build; } && cd src-tauri && cargo test -p madake-cad"
   fi
 }
 
