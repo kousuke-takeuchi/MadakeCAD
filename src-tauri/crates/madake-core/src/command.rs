@@ -1281,8 +1281,11 @@ impl Engine {
                 }
                 // 1枚だけ振るときは、ほかのシートの線番・名前もすべて予約する
                 // (Append = そのシートにあるものを全部残す扱い)
-                if sheet_id.is_some() {
-                    for other in self.project.sheets.iter().filter(|s| !targets.contains(&s.id)) {
+                // 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、予約しない
+                if let Some(target) = sheet_id.and_then(|id| self.project.sheet(id)) {
+                    let original = |s: &Sheet| s.variant_of.unwrap_or(s.id);
+                    let family = original(target);
+                    for other in self.project.sheets.iter().filter(|s| original(s) != family) {
                         reserve_sheet(other, RenumberMode::Append, &mut numberer);
                     }
                 }
@@ -4424,6 +4427,28 @@ mod tests {
             .unwrap();
         assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
         assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
+    }
+
+    /// Copies made for comparing tidy layouts hold the same circuit as their original, so renumbering the original or one copy does not skip the numbers of the others, while numbers on unrelated sheets are still skipped.
+    /// 整えバリアントの複製は元のシートと同じ回路なので、元のシートや複製の1枚の番号を振り直すとき、互いの番号は飛ばさない。関係の無いシートの番号は飛ばす。
+    #[test]
+    fn renumbering_one_sheet_ignores_its_tidy_variant_copies() {
+        let (engine, s1, _) = two_sheet_wires([Some("4"), None]);
+        let mut project = engine.project().clone();
+        let copies: Vec<Sheet> = (0..2)
+            .map(|_| crate::variants::duplicate_sheet(project.sheet(s1).unwrap(), "整え").0)
+            .collect();
+        let copy = copies[0].id;
+        project.sheets.extend(copies);
+        for target in [s1, copy] {
+            let mut engine = Engine::new(project.clone());
+            for (start, expected) in [(1, ["1", "2"]), (3, ["3", "5"])] {
+                engine
+                    .execute(Command::RenumberWires { sheet_id: Some(target), mode: RenumberMode::Renumber, start })
+                    .unwrap();
+                assert_eq!(wire_numbers(&engine, target), expected);
+            }
+        }
     }
 
     /// Redoing the numbers of the whole project starts again from the first number.
