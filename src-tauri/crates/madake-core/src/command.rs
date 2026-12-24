@@ -30,6 +30,18 @@ pub enum Command {
         sheet_id: SheetId,
         name: String,
     },
+    /// シートの並べ替え。`index`は移動後の位置 (末尾を超える値は末尾)。
+    MoveSheet {
+        sheet_id: SheetId,
+        index: usize,
+    },
+    /// シートを複製して元のすぐ後ろへ入れる。参照記号・内部のネットラベルはマクロ挿入と同じ規則で
+    /// 付け替え、線番は消す。`name`を省くと「元の名前 (2)」(使用中なら次の番号)。
+    DuplicateSheet {
+        sheet_id: SheetId,
+        #[serde(default)]
+        name: Option<String>,
+    },
     SetTitleBlock {
         sheet_id: SheetId,
         title_block: TitleBlock,
@@ -253,7 +265,8 @@ pub enum Command {
     },
     /// プロジェクト名・番号と、全シート共通の表題欄の供給元となる項目の一括設定 (G16)。
     /// 各欄は省略 (キーごと書かない) すれば変更しない。`name`/`no`はプロジェクト単位、
-    /// `company`/`drawing_no`/`title`は**全シートの表題欄**へ同じ値を書く
+    /// `company`/`title`は**全シートの表題欄**へ同じ値を書く。`drawing_no`は、図番が空のシートと
+    /// 共通の図番 (最も多くのシートが使う図番) のシートにだけ書き、独自の図番のシートは残す
     /// (1コマンドでundo一発)。表題欄はシートごとに異なる値を持てるので、逆コマンドは
     /// シートごとの元の値を個別に復元する。
     SetProjectMeta {
@@ -283,6 +296,13 @@ pub enum Command {
     /// FreeCADオブジェクトとの対応付けを外す。
     RemoveMechLink {
         entity_id: EntityId,
+    },
+    /// 外した対応付けを一覧の元の位置へ戻す (対応付けを外す操作の逆コマンド)。`index`は戻す位置で、
+    /// 末尾を超える値は末尾。同じ要素の対応付けがすでにあれば断る (更新は`SetMechLink`)。
+    /// 逆コマンドは`RemoveMechLink`。
+    RestoreMechLink {
+        link: MechLink,
+        index: usize,
     },
     /// 配線の長さをまとめて書き換える (FreeCADの経路計測の書き戻し。出所も一緒に記録)。
     /// 逆コマンドは書き換え前の長さと出所。
@@ -327,6 +347,8 @@ pub enum PatchOp {
     ProjectReplaced { project: Project },
     SheetAdded { index: usize, sheet: Sheet },
     SheetRemoved { sheet_id: SheetId },
+    /// シートの並び順が変わった。`index`は移動後の位置。
+    SheetMoved { sheet_id: SheetId, index: usize },
     /// シートのメタ情報(名前・表題欄・改訂欄)更新。entitiesは含まない。
     SheetMetaUpdated { sheet: Sheet },
     EntityUpserted { sheet_id: SheetId, entity: Entity },
@@ -389,6 +411,11 @@ pub struct Engine {
     revision: u64,
     undo_stack: Vec<HistoryEntry>,
     redo_stack: Vec<HistoryEntry>,
+    /// undo/redoと巻き戻し ([`Engine::revert_range`]) の適用中だけtrue。以前図面にあったものを
+    /// そのまま戻すので、`AddEntity`/`UpdateEntity`の検証 ([`validate_entity`]) と、表題欄・文字高・
+    /// 線の太さ・書体・計算ケースの値の検査をしない (手で書き換えたファイルには範囲外の値もあり、
+    /// 検査するとその編集より前の履歴が全部戻せなくなる)。シートや要素があるかどうかは調べる。
+    restoring: bool,
 }
 
 impl Engine {
@@ -398,6 +425,7 @@ impl Engine {
             revision: 0,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            restoring: false,
         }
     }
 
@@ -504,6 +532,8 @@ impl Engine {
     ///   一方、redo履歴は通常の編集と同じく破棄される
     /// - 逆適用が現在の図面と衝突した場合(対象が手で削除されている等)は
     ///   [`CoreError::RevertConflict`]を返し、**何も変更しない**(部分適用しない)
+    /// - undoと同じく、以前図面にあったものを戻すので値の検査はしない ([`Self::apply_restoring`])
+    /// - 戻す内容がすでにすべて無くなっていれば、図面もrevisionも履歴も変えない
     /// - 区間に対象の編集が1件も無ければ`Ok(None)`(図面もrevisionも変わらない)
     pub fn revert_range(
         &mut self,
@@ -527,8 +557,17 @@ impl Engine {
             return Ok(None);
         }
         let (ops, inverse) = self
-            .apply_all(&inverses)
+            .apply_restoring(&inverses)
             .map_err(|e| CoreError::RevertConflict(e.to_string()))?;
+        if ops.is_empty() && inverse.is_empty() {
+            return Ok(Some(Reverted {
+                commands,
+                patch: Patch {
+                    revision: self.revision,
+                    ops,
+                },
+            }));
+        }
         self.undo_stack.push(HistoryEntry {
             forward: inverses,
             inverse,
@@ -562,20 +601,28 @@ impl Engine {
         !self.redo_stack.is_empty()
     }
 
+    /// 直前の編集を元に戻す。戻すものが無ければ`Ok(None)`。
+    ///
+    /// redo履歴には**逆コマンドの逆**を積む (元のコマンドは再実行しない)。元のコマンドを
+    /// 再実行すると`AddSheet`のように新しいidを作るものがあり、後に続くredoが失敗するため。
     pub fn undo(&mut self) -> Result<Option<Patch>> {
         let Some(entry) = self.undo_stack.pop() else {
             return Ok(None);
         };
         // 戻せなかったら図面は適用前のまま (apply_all が戻す)、編集も履歴へ戻す。
         // 取り出したまま返すと、その編集は二度と元に戻せなくなる
-        let ops = match self.apply_all(&entry.inverse) {
-            Ok((ops, _)) => ops,
+        let (ops, forward) = match self.apply_restoring(&entry.inverse) {
+            Ok(applied) => applied,
             Err(e) => {
                 self.undo_stack.push(entry);
                 return Err(e);
             }
         };
-        self.redo_stack.push(entry);
+        self.redo_stack.push(HistoryEntry {
+            forward,
+            inverse: entry.inverse,
+            origin: entry.origin,
+        });
         self.revision += 1;
         Ok(Some(Patch {
             revision: self.revision,
@@ -583,12 +630,13 @@ impl Engine {
         }))
     }
 
+    /// 元に戻した編集をやり直す。同じシート・同じ要素がそのまま戻る。
     pub fn redo(&mut self) -> Result<Option<Patch>> {
         let Some(entry) = self.redo_stack.pop() else {
             return Ok(None);
         };
         // undo と同じく、やり直せなかった編集は redo 履歴へ戻す
-        let (ops, inverse) = match self.apply_all(&entry.forward) {
+        let (ops, inverse) = match self.apply_restoring(&entry.forward) {
             Ok(applied) => applied,
             Err(e) => {
                 self.redo_stack.push(entry);
@@ -605,6 +653,14 @@ impl Engine {
             revision: self.revision,
             ops,
         }))
+    }
+
+    /// undo/redo・巻き戻し用の[`Self::apply_all`]。成否にかかわらず`restoring`は元へ戻す。
+    fn apply_restoring(&mut self, cmds: &[Command]) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        self.restoring = true;
+        let applied = self.apply_all(cmds);
+        self.restoring = false;
+        applied
     }
 
     /// コマンド列を順に適用する。**途中で失敗したら適用前の状態へ戻して`Err`**
@@ -677,13 +733,24 @@ impl Engine {
                     .position(|s| s.id == *sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let sheet = self.project.sheets.remove(index);
-                let inverse = vec![Command::RestoreSheet {
+                let (link_ops, link_inverse) =
+                    self.remove_mech_links(&sheet.entities.keys().copied().collect());
+                let mut ops = vec![PatchOp::SheetRemoved { sheet_id: *sheet_id }];
+                ops.extend(link_ops);
+                let mut inverse = vec![Command::RestoreSheet {
                     index,
                     sheet: Box::new(sheet),
                 }];
-                Ok((vec![PatchOp::SheetRemoved { sheet_id: *sheet_id }], inverse))
+                inverse.extend(link_inverse);
+                Ok((ops, inverse))
             }
             Command::RestoreSheet { index, sheet } => {
+                if self.project.sheet(sheet.id).is_some() {
+                    return Err(CoreError::InvalidCommand(format!(
+                        "sheet already exists: {}",
+                        sheet.id
+                    )));
+                }
                 let idx = (*index).min(self.project.sheets.len());
                 self.project.sheets.insert(idx, (**sheet).clone());
                 let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
@@ -711,6 +778,54 @@ impl Engine {
                     }],
                 ))
             }
+            Command::MoveSheet { sheet_id, index } => {
+                let old = self
+                    .project
+                    .sheets
+                    .iter()
+                    .position(|s| s.id == *sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let new = (*index).min(self.project.sheets.len() - 1);
+                if new == old {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                let sheet = self.project.sheets.remove(old);
+                self.project.sheets.insert(new, sheet);
+                Ok((
+                    vec![PatchOp::SheetMoved { sheet_id: *sheet_id, index: new }],
+                    vec![Command::MoveSheet { sheet_id: *sheet_id, index: old }],
+                ))
+            }
+            Command::DuplicateSheet { sheet_id, name } => {
+                let position = self
+                    .project
+                    .sheets
+                    .iter()
+                    .position(|s| s.id == *sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let source = &self.project.sheets[position];
+                let (mut sheet, _) = crate::variants::duplicate_sheet(source, "");
+                sheet.variant_of = None;
+                sheet.name = match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+                    Some(name) => name.to_string(),
+                    None => {
+                        let mut n = 2u32;
+                        loop {
+                            let candidate = format!("{} ({n})", source.name);
+                            if !self.project.sheets.iter().any(|s| s.name == candidate) {
+                                break candidate;
+                            }
+                            n += 1;
+                        }
+                    }
+                };
+                let mut entities: Vec<&mut Entity> = sheet.entities.values_mut().collect();
+                crate::macros::rename_inserted(&self.project, Some(*sheet_id), &mut entities);
+                let index = position + 1;
+                self.project.sheets.insert(index, sheet.clone());
+                let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
+                Ok((vec![PatchOp::SheetAdded { index, sheet }], inverse))
+            }
             Command::SetTitleBlock {
                 sheet_id,
                 title_block,
@@ -719,7 +834,8 @@ impl Engine {
                     .project
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
-                if let Some(bad) = title_block.fields.keys().find(|k| !crate::model::valid_field_name(k)) {
+                let bad = title_block.fields.keys().find(|k| !crate::model::valid_field_name(k));
+                if let Some(bad) = bad.filter(|_| !self.restoring) {
                     return Err(CoreError::InvalidCommand(format!("表題欄の欄の名前「{bad}」は a-z・0-9・_ の1〜32文字で書いてください")));
                 }
                 let old = sheet.title_block.clone();
@@ -753,7 +869,7 @@ impl Engine {
                 ))
             }
             Command::SetSheetAnnotationText { sheet_id, height_mm } => {
-                if let Some(h) = height_mm {
+                if let Some(h) = height_mm.as_ref().filter(|_| !self.restoring) {
                     if !h.is_finite()
                         || *h < MIN_ANNOTATION_TEXT_MM
                         || *h > MAX_ANNOTATION_TEXT_MM
@@ -780,7 +896,7 @@ impl Engine {
             }
             Command::SetSheetWireStyle { sheet_id, weight_mm, hide_notes, symbol_weight_mm, vivid_colors, hide_numbers } => {
                 for (what, value) in [("wire weight", weight_mm), ("symbol weight", symbol_weight_mm)] {
-                    if let Some(w) = value {
+                    if let Some(w) = value.as_ref().filter(|_| !self.restoring) {
                         if !w.is_finite()
                             || *w < crate::model::MIN_WIRE_WEIGHT_MM
                             || *w > crate::model::MAX_WIRE_WEIGHT_MM
@@ -855,12 +971,14 @@ impl Engine {
                 ))
             }
             Command::AddEntity { sheet_id, entity } => {
-                validate_entity(
-                    entity,
-                    self.project
-                        .sheet(*sheet_id)
-                        .ok_or(CoreError::SheetNotFound(*sheet_id))?,
-                )?;
+                if !self.restoring {
+                    validate_entity(
+                        entity,
+                        self.project
+                            .sheet(*sheet_id)
+                            .ok_or(CoreError::SheetNotFound(*sheet_id))?,
+                    )?;
+                }
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
@@ -924,12 +1042,14 @@ impl Engine {
                 })
             }
             Command::UpdateEntity { sheet_id, entity } => {
-                validate_entity(
-                    entity,
-                    self.project
-                        .sheet(*sheet_id)
-                        .ok_or(CoreError::SheetNotFound(*sheet_id))?,
-                )?;
+                if !self.restoring {
+                    validate_entity(
+                        entity,
+                        self.project
+                            .sheet(*sheet_id)
+                            .ok_or(CoreError::SheetNotFound(*sheet_id))?,
+                    )?;
+                }
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
@@ -962,8 +1082,10 @@ impl Engine {
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let mut ops = Vec::new();
                 let mut inverse = Vec::new();
+                let mut removed = std::collections::BTreeSet::new();
                 for id in ids {
                     if let Some(old) = sheet.entities.remove(id) {
+                        removed.insert(*id);
                         ops.push(PatchOp::EntityRemoved {
                             sheet_id: *sheet_id,
                             id: *id,
@@ -981,6 +1103,10 @@ impl Engine {
                 inverse.sort_by_key(|c| {
                     matches!(c, Command::AddEntity { entity, .. } if !entity.refs().is_empty())
                 });
+                // 消した要素のFreeCAD対応付けも解除する。戻すのは要素を戻したあと
+                let (link_ops, link_inverse) = self.remove_mech_links(&removed);
+                ops.extend(link_ops);
+                inverse.extend(link_inverse);
                 Ok((ops, inverse))
             }
             Command::MoveEntities {
@@ -1004,6 +1130,10 @@ impl Engine {
                             entity: e.clone(),
                         });
                     }
+                }
+                // 1つも動かなければ編集ではない (undoの段を作らない)
+                if moved.is_empty() {
+                    return Ok((Vec::new(), Vec::new()));
                 }
                 Ok((
                     ops,
@@ -1044,15 +1174,17 @@ impl Engine {
                 ))
             }
             Command::SetSimCase { case, at } => {
-                let name = case.name.trim();
-                if name.is_empty() {
-                    return Err(CoreError::InvalidCommand("計算ケースの名前が空です".into()));
-                }
-                if self.project.sim_cases.iter().any(|c| c.id != case.id && c.name.trim() == name) {
-                    return Err(CoreError::InvalidCommand(format!("計算ケース「{name}」は既にあります")));
-                }
                 let mut stored = case.clone();
-                stored.name = name.to_string();
+                if !self.restoring {
+                    let name = case.name.trim();
+                    if name.is_empty() {
+                        return Err(CoreError::InvalidCommand("計算ケースの名前が空です".into()));
+                    }
+                    if self.project.sim_cases.iter().any(|c| c.id != case.id && c.name.trim() == name) {
+                        return Err(CoreError::InvalidCommand(format!("計算ケース「{name}」は既にあります")));
+                    }
+                    stored.name = name.to_string();
+                }
                 let inverse = match self.project.sim_cases.iter().position(|c| c.id == case.id) {
                     Some(i) => {
                         let old = std::mem::replace(&mut self.project.sim_cases[i], stored);
@@ -1089,7 +1221,7 @@ impl Engine {
                 ))
             }
             Command::SetTextFont { text_font } => {
-                if let Some(tf) = text_font {
+                if let Some(tf) = text_font.as_ref().filter(|_| !self.restoring) {
                     if crate::stroke_font::font(&tf.id).is_none() {
                         return Err(CoreError::InvalidCommand(format!("同梱していない書体です: {}", tf.id)));
                     }
@@ -1146,6 +1278,16 @@ impl Engine {
                 for id in &targets {
                     let sheet = self.project.sheet(*id).expect("checked above");
                     reserve_sheet(sheet, *mode, &mut numberer);
+                }
+                // 1枚だけ振るときは、ほかのシートの線番・名前もすべて予約する
+                // (Append = そのシートにあるものを全部残す扱い)
+                // 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、予約しない
+                if let Some(target) = sheet_id.and_then(|id| self.project.sheet(id)) {
+                    let original = |s: &Sheet| s.variant_of.unwrap_or(s.id);
+                    let family = original(target);
+                    for other in self.project.sheets.iter().filter(|s| original(s) != family) {
+                        reserve_sheet(other, RenumberMode::Append, &mut numberer);
+                    }
                 }
                 // 2周目: シート順に採番して書き込む
                 let mut ops = Vec::new();
@@ -1220,39 +1362,50 @@ impl Engine {
                 title,
             } => self.apply_project_meta(name, no, company, drawing_no, title),
             Command::SetMechLink { link } => {
-                let previous = self
-                    .project
-                    .mech_links
-                    .iter()
-                    .position(|l| l.entity_id == link.entity_id)
-                    .map(|i| self.project.mech_links.remove(i));
-                self.project.mech_links.push(link.clone());
-                let inverse = match previous {
-                    Some(old) => Command::SetMechLink { link: old },
-                    None => Command::RemoveMechLink {
-                        entity_id: link.entity_id,
-                    },
-                };
+                let links = &mut self.project.mech_links;
+                let mut inverse = vec![Command::RemoveMechLink { entity_id: link.entity_id }];
+                if let Some(index) = links.iter().position(|l| l.entity_id == link.entity_id) {
+                    // 更新したものは末尾へ移るので、元に戻すときは元の位置へ入れ直す
+                    inverse.push(Command::RestoreMechLink { link: links.remove(index), index });
+                }
+                links.push(link.clone());
                 Ok((
                     vec![PatchOp::MechLinksReplaced {
                         mech_links: self.project.mech_links.clone(),
                     }],
-                    vec![inverse],
+                    inverse,
                 ))
             }
             Command::RemoveMechLink { entity_id } => {
-                let index = self
-                    .project
-                    .mech_links
-                    .iter()
-                    .position(|l| l.entity_id == *entity_id)
-                    .ok_or(CoreError::EntityNotFound(*entity_id))?;
+                let Some(index) = self.project.mech_links.iter().position(|l| l.entity_id == *entity_id) else {
+                    // 巻き戻しでは、要素の削除と一緒に対応付けがすでに解除されていることがある
+                    if self.restoring {
+                        return Ok((Vec::new(), Vec::new()));
+                    }
+                    return Err(CoreError::EntityNotFound(*entity_id));
+                };
                 let old = self.project.mech_links.remove(index);
                 Ok((
                     vec![PatchOp::MechLinksReplaced {
                         mech_links: self.project.mech_links.clone(),
                     }],
-                    vec![Command::SetMechLink { link: old }],
+                    vec![Command::RestoreMechLink { link: old, index }],
+                ))
+            }
+            Command::RestoreMechLink { link, index } => {
+                let links = &mut self.project.mech_links;
+                if links.iter().any(|l| l.entity_id == link.entity_id) {
+                    return Err(CoreError::InvalidCommand(format!(
+                        "mech link already exists: {}",
+                        link.entity_id
+                    )));
+                }
+                links.insert((*index).min(links.len()), link.clone());
+                Ok((
+                    vec![PatchOp::MechLinksReplaced {
+                        mech_links: links.clone(),
+                    }],
+                    vec![Command::RemoveMechLink { entity_id: link.entity_id }],
                 ))
             }
             Command::SetWireLengths { sheet_id, lengths } => {
@@ -1304,6 +1457,32 @@ impl Engine {
         }
     }
 
+    /// `entity_ids`を指すFreeCAD対応付けを解除する (要素・シートの削除で使う)。
+    /// 逆コマンドは解除した対応付けを元の位置へ戻すもの。元の位置の小さい順に並べてあるので、
+    /// 順に適用すると一覧の並びが元どおりになる。
+    fn remove_mech_links(
+        &mut self,
+        entity_ids: &std::collections::BTreeSet<EntityId>,
+    ) -> (Vec<PatchOp>, Vec<Command>) {
+        let mut inverse = Vec::new();
+        let mut index = 0;
+        self.project.mech_links.retain(|link| {
+            let remove = entity_ids.contains(&link.entity_id);
+            if remove {
+                inverse.push(Command::RestoreMechLink { link: link.clone(), index });
+            }
+            index += 1;
+            !remove
+        });
+        if inverse.is_empty() {
+            return (Vec::new(), inverse);
+        }
+        let ops = vec![PatchOp::MechLinksReplaced {
+            mech_links: self.project.mech_links.clone(),
+        }];
+        (ops, inverse)
+    }
+
     /// [`Command::SetProjectMeta`]の適用: プロジェクト単位の欄(名前・番号)は1つの
     /// [`PatchOp::ProjectMetaChanged`]で、表題欄の欄は**シートごとに**
     /// [`PatchOp::SheetMetaUpdated`]で届く。逆コマンドも同じ形に分かれるので、
@@ -1346,22 +1525,28 @@ impl Engine {
         }
 
         if company.is_some() || drawing_no.is_some() || title.is_some() {
+            // 図番はシートごとに変えられる (SetTitleBlock) ので、書き換えるのは
+            // 空のシートと共通の図番のシートだけ
+            let common = common_drawing_no(&self.project.sheets);
             for sheet in &mut self.project.sheets {
                 let old_tb = sheet.title_block.clone();
-                let mut changed = false;
                 if let Some(c) = company {
                     sheet.title_block.company = c.clone();
-                    changed = true;
                 }
                 if let Some(d) = drawing_no {
-                    sheet.title_block.drawing_no = d.clone();
-                    changed = true;
+                    let current = &sheet.title_block.drawing_no;
+                    if current.is_empty() || common.as_ref() == Some(current) {
+                        sheet.title_block.drawing_no = d.clone();
+                    }
                 }
                 if let Some(t) = title {
                     sheet.title_block.title = t.clone();
-                    changed = true;
                 }
-                if changed {
+                let tb = &sheet.title_block;
+                // この3欄しか書き換えないので、同じならこのシートは何も変わっていない
+                if (&tb.company, &tb.drawing_no, &tb.title)
+                    != (&old_tb.company, &old_tb.drawing_no, &old_tb.title)
+                {
                     ops.push(PatchOp::SheetMetaUpdated { sheet: sheet_meta(sheet) });
                     inverse.push(Command::SetTitleBlock {
                         sheet_id: sheet.id,
@@ -1881,6 +2066,24 @@ impl Engine {
         };
         Ok((ops, inverse))
     }
+}
+
+/// プロジェクトの共通の図番: 空でない図番のうち、使っているシートが最も多いもの
+/// (同数なら前のシートの図番)。2枚以上で使われているか、シートが1枚だけのときに限る。
+fn common_drawing_no(sheets: &[Sheet]) -> Option<String> {
+    let mut best: Option<(&str, usize)> = None;
+    for sheet in sheets {
+        let no = sheet.title_block.drawing_no.as_str();
+        if no.is_empty() {
+            continue;
+        }
+        let count = sheets.iter().filter(|s| s.title_block.drawing_no == no).count();
+        if best.map_or(true, |(_, n)| count > n) {
+            best = Some((no, count));
+        }
+    }
+    best.filter(|&(_, n)| n >= 2 || sheets.len() == 1)
+        .map(|(no, _)| no.to_string())
 }
 
 /// `attrs["pin_groups"]` (`"範囲:名前,…"`) の範囲の両端 (端子番号) を`rename`
@@ -2703,6 +2906,499 @@ mod tests {
         assert_eq!(engine.project().sheets[1].id, new_id);
     }
 
+    /// 3枚のシート (Sheet1, B, C) を持つエンジンと、並び順のシートid。
+    fn three_sheets() -> (Engine, Vec<SheetId>) {
+        let mut project = Project::new("test");
+        for name in ["B", "C"] {
+            project.sheets.push(Sheet::new(name, PaperSize::A3, Orientation::Landscape));
+        }
+        let ids = project.sheets.iter().map(|s| s.id).collect();
+        (Engine::new(project), ids)
+    }
+
+    fn sheet_order(engine: &Engine) -> Vec<SheetId> {
+        engine.project().sheets.iter().map(|s| s.id).collect()
+    }
+
+    /// Moving the first sheet to the last position shifts the sheets in between one place forward.
+    /// 先頭のシートを末尾へ移すと、間のシートが1つずつ前に詰まる。
+    #[test]
+    fn move_sheet_forward() {
+        let (mut engine, ids) = three_sheets();
+        let patch = engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 2 }).unwrap();
+        assert_eq!(sheet_order(&engine), vec![ids[1], ids[2], ids[0]]);
+        assert!(matches!(patch.ops[..], [PatchOp::SheetMoved { sheet_id, index: 2 }] if sheet_id == ids[0]));
+    }
+
+    /// Moving the last sheet to the front shifts the other sheets one place back.
+    /// 末尾のシートを先頭へ移すと、ほかのシートが1つずつ後ろへずれる。
+    #[test]
+    fn move_sheet_backward() {
+        let (mut engine, ids) = three_sheets();
+        engine.execute(Command::MoveSheet { sheet_id: ids[2], index: 0 }).unwrap();
+        assert_eq!(sheet_order(&engine), vec![ids[2], ids[0], ids[1]]);
+    }
+
+    /// A position past the end puts the sheet last.
+    /// シート数を超える位置を指定すると末尾に移る。
+    #[test]
+    fn move_sheet_past_the_end_goes_last() {
+        let (mut engine, ids) = three_sheets();
+        let patch = engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 99 }).unwrap();
+        assert_eq!(sheet_order(&engine), vec![ids[1], ids[2], ids[0]]);
+        assert!(matches!(patch.ops[..], [PatchOp::SheetMoved { index: 2, .. }]));
+    }
+
+    /// Moving a sheet to where it already is changes nothing and adds no undo step.
+    /// 今と同じ位置への移動は何も変えず、元に戻す履歴も増えない。
+    #[test]
+    fn move_sheet_to_the_same_place_adds_no_history() {
+        let (mut engine, ids) = three_sheets();
+        for (sheet_id, index) in [(ids[1], 1), (ids[2], 99)] {
+            let patch = engine.execute(Command::MoveSheet { sheet_id, index }).unwrap();
+            assert!(patch.ops.is_empty());
+        }
+        assert_eq!(engine.undo_depth(), 0);
+        assert_eq!(engine.revision(), 0);
+    }
+
+    /// Moving a sheet that does not exist is refused.
+    /// 存在しないシートの移動は拒否される。
+    #[test]
+    fn move_an_unknown_sheet_is_refused() {
+        let (mut engine, ids) = three_sheets();
+        let err = engine
+            .execute(Command::MoveSheet { sheet_id: Uuid::new_v4(), index: 0 })
+            .unwrap_err();
+        assert!(matches!(err, CoreError::SheetNotFound(_)), "{err:?}");
+        assert_eq!(sheet_order(&engine), ids);
+    }
+
+    /// Undoing a sheet move puts the sheets back in their previous order.
+    /// シートの移動を元に戻すと、移動前の並び順になる。
+    #[test]
+    fn undo_restores_the_sheet_order() {
+        let (mut engine, ids) = three_sheets();
+        engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 2 }).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert_eq!(sheet_order(&engine), ids);
+    }
+
+    /// Redoing an undone sheet move applies the same order again.
+    /// 元に戻した移動をやり直すと、移動後の並び順にもう一度なる。
+    #[test]
+    fn redo_repeats_the_sheet_move() {
+        let (mut engine, ids) = three_sheets();
+        engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 2 }).unwrap();
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        assert_eq!(sheet_order(&engine), vec![ids[1], ids[2], ids[0]]);
+    }
+
+    /// Moving a sheet leaves its contents and every sheet id exactly as they were.
+    /// シートを移動しても、中の要素とどのシートのidも変わらない。
+    #[test]
+    fn move_sheet_leaves_contents_and_ids_untouched() {
+        let (mut engine, ids) = three_sheets();
+        engine.execute(Command::AddEntity { sheet_id: ids[0], entity: sample_wire() }).unwrap();
+        let before = serde_json::to_value(engine.project().sheet(ids[0]).unwrap()).unwrap();
+        engine.execute(Command::MoveSheet { sheet_id: ids[0], index: 1 }).unwrap();
+        let after = serde_json::to_value(engine.project().sheet(ids[0]).unwrap()).unwrap();
+        assert_eq!(before, after);
+        assert_eq!(sheet_order(&engine), vec![ids[1], ids[0], ids[2]]);
+    }
+
+    /// The sheet move command is plain JSON ("move_sheet" with a sheet id and a position).
+    /// シート移動のコマンドは、シートidと位置を持つ素のJSON (move_sheet) で送れる。
+    #[test]
+    fn move_sheet_is_plain_json() {
+        let id = Uuid::new_v4();
+        let json = serde_json::json!({"type": "move_sheet", "sheet_id": id, "index": 1});
+        let cmd: Command = serde_json::from_value(json.clone()).unwrap();
+        assert!(matches!(cmd, Command::MoveSheet { index: 1, .. }));
+        assert_eq!(serde_json::to_value(&cmd).unwrap(), json);
+    }
+
+    fn put(engine: &mut Engine, sheet_id: SheetId, entity: Entity) -> EntityId {
+        let id = entity.id();
+        engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        id
+    }
+
+    /// シートを複製し、追加されたシート (元のすぐ後ろ) のコピーを返す。
+    fn duplicate(engine: &mut Engine, source: SheetId, name: Option<&str>) -> Sheet {
+        let patch = engine
+            .execute(Command::DuplicateSheet { sheet_id: source, name: name.map(str::to_string) })
+            .unwrap();
+        let [PatchOp::SheetAdded { index, sheet }] = &patch.ops[..] else {
+            panic!("シート追加のパッチであること: {:?}", patch.ops)
+        };
+        assert_eq!(engine.project().sheets[*index].id, sheet.id);
+        sheet.clone()
+    }
+
+    fn part(symbol_id: &str, reference: &str) -> Entity {
+        let mut entity = place(symbol_id);
+        if let Entity::Symbol(s) = &mut entity {
+            s.reference = reference.into();
+        }
+        entity
+    }
+
+    fn net_label(name: &str) -> Entity {
+        Entity::NetLabel(NetLabel {
+            id: Uuid::new_v4(),
+            at: Point::new(30.0, 30.0),
+            name: name.into(),
+            rotation: 0,
+            attrs: Default::default(),
+        })
+    }
+
+    fn references(sheet: &Sheet) -> Vec<String> {
+        let mut found: Vec<String> = sheet
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) => Some(s.reference.clone()),
+                _ => None,
+            })
+            .collect();
+        found.sort();
+        found
+    }
+
+    fn label_names(sheet: &Sheet) -> Vec<String> {
+        sheet
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::NetLabel(l) => Some(l.name.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Duplicating a sheet puts the copy right after the original, as a new sheet of its own.
+    /// シートを複製すると、コピーは元のすぐ後ろに、別の新しいシートとして入る。
+    #[test]
+    fn duplicate_sheet_is_inserted_after_the_source() {
+        let (mut engine, ids) = three_sheets();
+        let copy = duplicate(&mut engine, ids[1], None);
+        assert!(!ids.contains(&copy.id));
+        assert_eq!(sheet_order(&engine), vec![ids[0], ids[1], copy.id, ids[2]]);
+        assert_eq!(copy.variant_of, None);
+    }
+
+    /// The copy holds as many elements as the original, and none of them shares an id with the original.
+    /// コピーには元と同じ数の要素が入り、どの要素も元とは別のidになる。
+    #[test]
+    fn duplicated_entities_get_new_ids() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, sample_wire());
+        put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        let copy = duplicate(&mut engine, sheet_id, None);
+        let source = engine.project().sheet(sheet_id).unwrap();
+        assert_eq!(copy.entities.len(), source.entities.len());
+        assert!(copy.entities.keys().all(|id| !source.entities.contains_key(id)));
+        assert!(copy.entities.iter().all(|(id, e)| *id == e.id()));
+    }
+
+    /// A note with a leader line in the copy points at the copied element, not at the original one.
+    /// コピーの引き出し線つき注記は、元ではなくコピーされた要素を指す。
+    #[test]
+    fn duplicated_note_leader_points_at_the_copy() {
+        let (mut engine, sheet_id) = test_engine();
+        let target = put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        let mut note = styled_note(None);
+        if let Entity::Text(t) = &mut note {
+            t.leader_to = Some(target);
+        }
+        put(&mut engine, sheet_id, note);
+        let copy = duplicate(&mut engine, sheet_id, None);
+        let leader = copy
+            .entities
+            .values()
+            .find_map(|e| match e {
+                Entity::Text(t) => t.leader_to,
+                _ => None,
+            })
+            .expect("引き出し先がある");
+        assert!(matches!(copy.entities.get(&leader), Some(Entity::Symbol(_))));
+    }
+
+    /// Without a name the copy is called "name (2)", and the next copy takes the next free number.
+    /// 名前を指定しないとコピーは「元の名前 (2)」になり、次の複製は空いている次の番号になる。
+    #[test]
+    fn duplicate_sheet_default_names_count_up() {
+        let (mut engine, sheet_id) = test_engine();
+        let source = engine.project().sheets[0].name.clone();
+        assert_eq!(duplicate(&mut engine, sheet_id, None).name, format!("{source} (2)"));
+        assert_eq!(duplicate(&mut engine, sheet_id, None).name, format!("{source} (3)"));
+        assert_eq!(duplicate(&mut engine, sheet_id, Some("  ")).name, format!("{source} (4)"));
+    }
+
+    /// A name given with the command is used for the copy.
+    /// 名前を指定して複製すると、コピーはその名前になる。
+    #[test]
+    fn duplicate_sheet_uses_the_given_name() {
+        let (mut engine, sheet_id) = test_engine();
+        assert_eq!(duplicate(&mut engine, sheet_id, Some("予備回路")).name, "予備回路");
+    }
+
+    /// Device tags in the copy continue after the highest number in the project, while a coil and its contact still share one tag.
+    /// コピーの機器の参照記号はプロジェクトの最大番号の続きになり、同じ記号のコイルと接点はコピーでも同じ記号のままになる。
+    #[test]
+    fn duplicated_reference_designators_do_not_repeat() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, part("relay_coil", "K01"));
+        put(&mut engine, sheet_id, part("relay_contact_no", "K01"));
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert_eq!(references(&copy), vec!["K02", "K02"]);
+    }
+
+    /// Wire numbers are left empty in the copy, so it can be numbered again.
+    /// コピーの線番は空になる (改めて採番できる)。
+    #[test]
+    fn duplicated_wire_numbers_are_cleared() {
+        let (mut engine, sheet_id) = test_engine();
+        let mut wire = sample_wire();
+        if let Entity::Wire(w) = &mut wire {
+            w.net = Some("101".into());
+        }
+        put(&mut engine, sheet_id, wire);
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert!(copy.entities.values().all(|e| matches!(e, Entity::Wire(w) if w.net.is_none())));
+    }
+
+    /// A net label used twice on the original and on no other sheet gets a new name in the copy, so the two circuits are not joined.
+    /// 元のシートにだけ2か所あるネットラベルは、コピーでは別の名前になり、2つの回路がつながらない。
+    #[test]
+    fn duplicated_internal_net_labels_are_renamed() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, net_label("SIG"));
+        put(&mut engine, sheet_id, net_label("SIG"));
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert_eq!(label_names(&copy), vec!["SIG_1", "SIG_1"]);
+    }
+
+    /// A net label that also exists on a third sheet keeps its name in the copy, staying on that net.
+    /// ほかのシートにもあるネットラベルは、コピーでも名前が変わらず、同じネットのままになる。
+    #[test]
+    fn duplicated_shared_net_labels_keep_their_name() {
+        let (mut engine, ids) = three_sheets();
+        put(&mut engine, ids[0], net_label("P24"));
+        put(&mut engine, ids[0], net_label("P24"));
+        put(&mut engine, ids[2], net_label("P24"));
+        let copy = duplicate(&mut engine, ids[0], None);
+        assert_eq!(label_names(&copy), vec!["P24", "P24"]);
+    }
+
+    /// 名前のラベルを、配線の右端 (130, `y`) に付けた抵抗を1つ置く。
+    fn put_labelled_resistor(engine: &mut Engine, sheet_id: SheetId, reference: &str, y: f64, name: &str) {
+        put_resistor_wire(engine, sheet_id, reference, y);
+        put_label_at(engine, sheet_id, name, Point::new(130.0, y));
+    }
+
+    /// 2番ピンから (130, `y`) まで配線を引いた抵抗を1つ置く。
+    fn put_resistor_wire(engine: &mut Engine, sheet_id: SheetId, reference: &str, y: f64) {
+        let mut resistor = part("resistor", reference);
+        if let Entity::Symbol(s) = &mut resistor {
+            s.at = Point::new(100.0, y);
+        }
+        put(engine, sheet_id, resistor);
+        put_wire(engine, sheet_id, Point::new(107.5, y), Point::new(130.0, y));
+    }
+
+    fn put_wire(engine: &mut Engine, sheet_id: SheetId, from: Point, to: Point) {
+        let mut wire = sample_wire();
+        if let Entity::Wire(w) = &mut wire {
+            w.points = vec![from, to];
+        }
+        put(engine, sheet_id, wire);
+    }
+
+    fn put_label_at(engine: &mut Engine, sheet_id: SheetId, name: &str, at: Point) {
+        let mut label = net_label(name);
+        if let Entity::NetLabel(l) = &mut label {
+            l.at = at;
+        }
+        put(engine, sheet_id, label);
+    }
+
+    /// シートのネット (名前, ピンの参照記号の並び)。
+    fn nets_with_parts(sheet: &Sheet) -> Vec<(String, Vec<String>)> {
+        crate::netlist::extract_netlist(sheet, &crate::symbol::sheet_symbol_defs(sheet))
+            .into_iter()
+            .map(|n| (n.name, n.pins.into_iter().map(|p| p.reference).collect()))
+            .collect()
+    }
+
+    /// Labels that carry the name of a power mark on the same sheet keep their name in the copy, so the copied parts stay on the copied power rail.
+    /// 同じシートの電源の印と同じ名前のネットラベルは、コピーでも名前が変わらず、コピーした部品はコピーした電源につながったままになる。
+    #[test]
+    fn duplicated_labels_stay_on_the_copied_power_rail() {
+        let (mut engine, sheet_id) = test_engine();
+        put_resistor_wire(&mut engine, sheet_id, "R1", 50.0);
+        put_labelled_resistor(&mut engine, sheet_id, "R2", 100.0, "P24");
+        put_labelled_resistor(&mut engine, sheet_id, "R3", 150.0, "P24");
+        let mut rail = part("power_rail", "");
+        if let Entity::Symbol(s) = &mut rail {
+            s.at = Point::new(130.0, 50.0);
+            s.value = "P24".into();
+        }
+        put(&mut engine, sheet_id, rail);
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert_eq!(label_names(&copy), ["P24", "P24"]);
+        let nets = nets_with_parts(&copy);
+        let (_, parts) = nets.iter().find(|(name, _)| name == "P24").expect("P24のネット");
+        assert_eq!(parts, &["", "R4", "R5", "R6"], "{nets:?}");
+    }
+
+    /// USB のポート (ピン `no`) を1つ置き、ピンから横へ `dx` だけ配線を引いて、その先にラベルを付ける。
+    fn put_labelled_port(engine: &mut Engine, sheet_id: SheetId, reference: &str, x: f64, no: &str, dx: f64, name: &str) {
+        use crate::block::port_fixtures::{pin_at, port_block, USB};
+        let side = if dx > 0.0 { "right" } else { "left" };
+        let id = put(engine, sheet_id, Entity::Symbol(port_block(reference, x, 100.0, side, no, &USB)));
+        let from = pin_at(engine.project().sheet(sheet_id).unwrap(), id, no);
+        let to = Point::new(from.x + dx, from.y);
+        put_wire(engine, sheet_id, from, to);
+        put_label_at(engine, sheet_id, name, to);
+    }
+
+    /// When two ports are joined by labels and a part taps one contact with a "name.contact" label, all of them get the same new name in the copy, so the tap stays on the copied port.
+    /// ラベルでつないだ2つのポートの1つの接点に「名前.接点」のラベルで部品をつないでいるとき、コピーではどのラベルも同じ新しい名前になり、部品はコピーしたポートにつながったままになる。
+    #[test]
+    fn duplicated_port_labels_and_their_contact_label_are_renamed_together() {
+        let (mut engine, sheet_id) = test_engine();
+        put_labelled_port(&mut engine, sheet_id, "CN1", 100.0, "U3", 10.0, "USB_MIC");
+        put_labelled_port(&mut engine, sheet_id, "CN2", 200.0, "P1", -10.0, "USB_MIC");
+        put_labelled_resistor(&mut engine, sheet_id, "R1", 150.0, "USB_MIC.VBUS");
+        let copy = duplicate(&mut engine, sheet_id, None);
+        let mut names = label_names(&copy);
+        names.sort();
+        assert_eq!(names, ["USB_MIC_1", "USB_MIC_1", "USB_MIC_1.VBUS"]);
+        let nets = nets_with_parts(&copy);
+        let (_, parts) = nets.iter().find(|(name, _)| name == "USB_MIC_1.VBUS").expect("VBUSのネット");
+        assert_eq!(parts, &["CN3", "CN4", "R2"], "{nets:?}");
+    }
+
+    /// When two parts tap one contact of a port that has a single label, the label of the port and both contact labels change together in the copy.
+    /// ラベルが1つだけのポートの同じ接点に2つの部品をつないでいるとき、コピーではポートのラベルと2つの接点のラベルが一緒に変わる。
+    #[test]
+    fn duplicated_contact_labels_follow_the_label_of_their_port() {
+        let (mut engine, sheet_id) = test_engine();
+        put_labelled_port(&mut engine, sheet_id, "CN1", 100.0, "U3", 10.0, "USB_MIC");
+        put_labelled_resistor(&mut engine, sheet_id, "R1", 150.0, "USB_MIC.VBUS");
+        put_labelled_resistor(&mut engine, sheet_id, "R2", 180.0, "USB_MIC.VBUS");
+        let copy = duplicate(&mut engine, sheet_id, None);
+        let mut names = label_names(&copy);
+        names.sort();
+        assert_eq!(names, ["USB_MIC_1", "USB_MIC_1.VBUS", "USB_MIC_1.VBUS"]);
+        let nets = nets_with_parts(&copy);
+        let (_, parts) = nets.iter().find(|(name, _)| name == "USB_MIC_1.VBUS").expect("VBUSのネット");
+        assert_eq!(parts, &["CN2", "R3", "R4"], "{nets:?}");
+    }
+
+    /// Duplicating a sheet does not change the original sheet.
+    /// シートを複製しても、元のシートは何も変わらない。
+    #[test]
+    fn duplicate_sheet_leaves_the_source_unchanged() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        put(&mut engine, sheet_id, net_label("SIG"));
+        put(&mut engine, sheet_id, net_label("SIG"));
+        let before = serde_json::to_value(engine.project().sheet(sheet_id).unwrap()).unwrap();
+        duplicate(&mut engine, sheet_id, None);
+        let after = serde_json::to_value(engine.project().sheet(sheet_id).unwrap()).unwrap();
+        assert_eq!(before, after);
+    }
+
+    /// Undoing a sheet duplication removes the copy.
+    /// シートの複製を元に戻すと、コピーが消える。
+    #[test]
+    fn undo_removes_the_duplicated_sheet() {
+        let (mut engine, ids) = three_sheets();
+        duplicate(&mut engine, ids[0], None);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(sheet_order(&engine), ids);
+    }
+
+    /// Redoing a duplication brings back the very same copy, with the same sheet and element ids.
+    /// 複製をやり直すと、シートも要素も同じidのまま、同じコピーが戻る。
+    #[test]
+    fn redo_brings_back_the_same_duplicated_sheet() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        let copy = duplicate(&mut engine, sheet_id, None);
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        let back = engine.project().sheet(copy.id).expect("同じidのシート");
+        assert_eq!(serde_json::to_value(back).unwrap(), serde_json::to_value(&copy).unwrap());
+    }
+
+    /// A panel-layout sheet can be duplicated, and its parts keep pointing at the same device tags.
+    /// 盤レイアウトシートも複製でき、盤の部品は同じ参照記号を指したままになる。
+    #[test]
+    fn duplicated_panel_sheet_keeps_footprint_references() {
+        let (mut engine, _) = test_engine();
+        engine
+            .execute(Command::AddSheet {
+                name: "盤".into(),
+                size: PaperSize::A3,
+                orientation: Orientation::Landscape,
+                kind: SheetKind::Panel,
+            })
+            .unwrap();
+        let panel = engine.project().sheets[1].id;
+        for entity in sample_panel_entities() {
+            put(&mut engine, panel, entity);
+        }
+        let copy = duplicate(&mut engine, panel, None);
+        assert_eq!(copy.kind, SheetKind::Panel);
+        assert!(copy
+            .entities
+            .values()
+            .any(|e| matches!(e, Entity::Footprint(f) if f.reference == "K1")));
+    }
+
+    /// FreeCAD links stay with the original parts and are not copied.
+    /// FreeCADとの対応付けは元の部品だけに残り、コピーには付かない。
+    #[test]
+    fn duplicate_sheet_does_not_copy_mech_links() {
+        let (mut engine, sheet_id) = test_engine();
+        let target = put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        let link: MechLink = serde_json::from_value(serde_json::json!({"entity_id": target})).unwrap();
+        engine.execute(Command::SetMechLink { link }).unwrap();
+        duplicate(&mut engine, sheet_id, None);
+        let linked: Vec<EntityId> = engine.project().mech_links.iter().map(|l| l.entity_id).collect();
+        assert_eq!(linked, vec![target]);
+    }
+
+    /// Duplicating a sheet that does not exist is refused.
+    /// 存在しないシートの複製は拒否される。
+    #[test]
+    fn duplicate_an_unknown_sheet_is_refused() {
+        let (mut engine, ids) = three_sheets();
+        let err = engine
+            .execute(Command::DuplicateSheet { sheet_id: Uuid::new_v4(), name: None })
+            .unwrap_err();
+        assert!(matches!(err, CoreError::SheetNotFound(_)), "{err:?}");
+        assert_eq!(sheet_order(&engine), ids);
+    }
+
+    /// The duplicate command is plain JSON ("duplicate_sheet" with a sheet id), and the name may be left out.
+    /// シート複製のコマンドは、シートidを持つ素のJSON (duplicate_sheet) で送れ、名前は省略できる。
+    #[test]
+    fn duplicate_sheet_is_plain_json() {
+        let id = Uuid::new_v4();
+        let json = serde_json::json!({"type": "duplicate_sheet", "sheet_id": id});
+        let cmd: Command = serde_json::from_value(json).unwrap();
+        assert!(matches!(&cmd, Command::DuplicateSheet { name: None, .. }));
+        let back: Command = serde_json::from_str(&serde_json::to_string(&cmd).unwrap()).unwrap();
+        assert!(matches!(back, Command::DuplicateSheet { sheet_id, name: None } if sheet_id == id));
+    }
+
     /// Adding a sheet without naming a kind gives an ordinary schematic sheet, and a panel-layout sheet is added by asking for the panel kind (undo removes it either way).
     /// 種別を指定しないシート追加は通常の回路図シートになり、盤レイアウトシートは種別を指定して追加する(どちらもundoで消える)。
     #[test]
@@ -3417,43 +4113,409 @@ mod tests {
         assert!(engine.redo().unwrap().is_none());
     }
 
+    /// 別の要素 (`target_id`) へ引き出し線を引いた注記。
+    fn leader_note(target_id: EntityId) -> Entity {
+        let mut note = styled_note(None);
+        if let Entity::Text(t) = &mut note {
+            t.leader_to = Some(target_id);
+        }
+        note
+    }
+
+    /// 引き出し先の配線を先に消し、あとから注記を消した状態を作る (戻り値は engine と注記のid、配線のid)。
+    fn engine_with_dangling_leader() -> (Engine, SheetId, EntityId, EntityId) {
+        let (mut engine, sheet_id) = test_engine();
+        let target = sample_wire();
+        let target_id = target.id();
+        engine.execute(Command::AddEntity { sheet_id, entity: target }).unwrap();
+        let note = leader_note(target_id);
+        let note_id = note.id();
+        engine.execute(Command::AddEntity { sheet_id, entity: note }).unwrap();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![target_id] }).unwrap();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![note_id] }).unwrap();
+        (engine, sheet_id, note_id, target_id)
+    }
+
+    /// Undo brings back a deleted note exactly as it was, even when the object its leader line pointed at is no longer on the drawing.
+    /// 引き出し先がもう図面に無くても、消した注記はundoで元の内容のまま戻る。
+    #[test]
+    fn undo_restores_a_note_whose_leader_target_is_gone() {
+        let (mut engine, sheet_id, note_id, target_id) = engine_with_dangling_leader();
+        engine.undo().unwrap().unwrap();
+        let entities = &engine.project().sheet(sheet_id).unwrap().entities;
+        let Some(Entity::Text(t)) = entities.get(&note_id) else { panic!("注記が戻っていない") };
+        assert_eq!(t.leader_to, Some(target_id), "引き出し先の指定も元のまま");
+        assert!(!entities.contains_key(&target_id));
+    }
+
+    /// Every earlier edit can still be undone down to an empty history, and redoing them all gives back the same drawing.
+    /// どの編集も履歴が空になるまで元に戻せて、すべてやり直すと同じ図面になる。
+    #[test]
+    fn the_whole_history_can_be_undone_and_redone() {
+        let (mut engine, _, _, _) = engine_with_dangling_leader();
+        let before = serde_json::to_value(engine.project()).unwrap();
+        while engine.undo().unwrap().is_some() {}
+        assert_eq!(engine.undo_depth(), 0);
+        assert!(engine.project().sheets[0].entities.is_empty());
+        while engine.redo().unwrap().is_some() {}
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// Redo brings back the very same sheet that was undone, so later redo steps that draw on it still work.
+    /// 取り消したシートの追加をやり直すと同じシートが戻り、そのシートに描いた内容も続けてやり直せる。
+    #[test]
+    fn redoing_an_added_sheet_brings_back_the_same_sheet() {
+        let (mut engine, _) = test_engine();
+        engine
+            .execute(Command::AddSheet {
+                name: "S2".into(),
+                size: PaperSize::A3,
+                orientation: Orientation::Landscape,
+                kind: SheetKind::Schematic,
+            })
+            .unwrap();
+        let sheet_id = engine.project().sheets[1].id;
+        engine.execute(Command::AddEntity { sheet_id, entity: sample_wire() }).unwrap();
+        engine.undo().unwrap().unwrap();
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheets[1].id, sheet_id);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheets[1].entities.len(), 1);
+    }
+
+    /// Redo after undoing a delete removes the same objects again.
+    /// 削除を元に戻してからやり直すと、同じ要素がもう一度削除される。
+    #[test]
+    fn redo_removes_the_same_entities_again() {
+        let (mut engine, sheet_id) = test_engine();
+        let (a, b, keep) = (sample_wire(), sample_wire(), sample_wire());
+        let ids = vec![a.id(), b.id()];
+        let keep_id = keep.id();
+        for entity in [a, b, keep] {
+            engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        }
+        engine.execute(Command::DeleteEntities { sheet_id, ids }).unwrap();
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        let entities = &engine.project().sheets[0].entities;
+        assert_eq!(entities.len(), 1);
+        assert!(entities.contains_key(&keep_id));
+    }
+
+    /// A new edit made after undo and redo is still checked, so a note pointing at a missing object is refused.
+    /// undoやredoをしたあとの新しい編集も検査され、存在しない要素を指す注記は拒否される。
+    #[test]
+    fn edits_after_undo_and_redo_are_still_checked() {
+        let (mut engine, sheet_id, _, _) = engine_with_dangling_leader();
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        let note = leader_note(Uuid::new_v4());
+        assert!(engine.execute(Command::AddEntity { sheet_id, entity: note }).is_err());
+    }
+
     /// An undo that cannot be applied changes nothing and keeps the edit in the undo history (it is neither half applied nor lost).
     /// 適用できないundoは図面を何も変えず、その編集をundo履歴に残す (半分だけ戻ることも、失われることもない)。
     #[test]
     fn a_failed_undo_keeps_the_edit_in_the_history() {
         let (mut engine, sheet_id) = test_engine();
-        let target = sample_wire();
-        let target_id = target.id();
-        engine.execute(Command::AddEntity { sheet_id, entity: target }).unwrap();
-        let other = sample_wire();
-        let other_id = other.id();
-        engine.execute(Command::AddEntity { sheet_id, entity: other }).unwrap();
-        let note = Entity::Text(TextEntity {
-            id: Uuid::new_v4(),
-            at: Point::new(20.0, 20.0),
-            text: "対象あり".into(),
-            height: 2.5,
-            rotation: 0,
-            anchor: TextAnchor::Start,
-            color: None,
-            bold: false,
-            leader_to: Some(target_id),
-            spacing: None,
-            stretch: None,
-        });
-        let note_id = note.id();
-        engine.execute(Command::AddEntity { sheet_id, entity: note }).unwrap();
-        // 引き出し先を先に消し、別の編集で注記ともう1本の配線を消す。後の編集のundoは注記を戻せない
-        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![target_id] }).unwrap();
-        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![other_id, note_id] }).unwrap();
+        let (a, b) = (sample_wire(), sample_wire());
+        let a_id = a.id();
+        let mut recolored = [a.clone(), b.clone()];
+        for e in &mut recolored {
+            if let Entity::Wire(w) = e {
+                w.color = "blue".into();
+            }
+        }
+        engine.execute(Command::AddEntity { sheet_id, entity: a }).unwrap();
+        engine.execute(Command::AddEntity { sheet_id, entity: b }).unwrap();
+        let updates = recolored.map(|entity| Command::UpdateEntity { sheet_id, entity }).to_vec();
+        engine.execute_batch(updates, EditOrigin::User).unwrap();
+        // 通常の操作では起きない壊れ方を直接作る (戻す相手の1本が消えている)
+        engine.project.sheets[0].entities.remove(&a_id);
         let depth = engine.undo_depth();
-        let before = engine.project().sheet(sheet_id).unwrap().entities.len();
+        let before = serde_json::to_value(engine.project()).unwrap();
         assert!(engine.undo().is_err());
         assert_eq!(engine.undo_depth(), depth, "履歴に残る");
         assert!(!engine.can_redo());
-        let sheet = engine.project().sheet(sheet_id).unwrap();
-        assert_eq!(sheet.entities.len(), before, "半分だけ戻さない");
-        assert!(!sheet.entities.contains_key(&other_id));
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "半分だけ戻さない");
+        let note = leader_note(Uuid::new_v4());
+        assert!(
+            engine.execute(Command::AddEntity { sheet_id, entity: note }).is_err(),
+            "失敗したundoのあとも新しい編集は検査される"
+        );
+    }
+
+    /// 読み込んだプロジェクトに`change`を1回実行し、元に戻すと読み込んだときの内容に戻ることを確かめる。
+    /// やり直しと、もう一度の取り消しもできること。
+    fn assert_undo_restores_the_loaded_project(project: Project, change: Command) {
+        let loaded = serde_json::to_value(&project).unwrap();
+        let mut engine = Engine::new(project);
+        engine.execute(change).unwrap();
+        let changed = serde_json::to_value(engine.project()).unwrap();
+        assert_ne!(changed, loaded);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), loaded);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), changed);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), loaded);
+    }
+
+    /// A title block edit can be undone even when the opened file held a field name that is not allowed for new edits, and that field comes back.
+    /// 開いたファイルの表題欄に、新しい編集では使えない名前の欄があっても、表題欄の変更は元に戻せて、その欄も戻る。
+    #[test]
+    fn undo_restores_a_title_block_field_with_a_name_that_is_not_allowed() {
+        let mut project = Project::new("t");
+        project.sheets[0].title_block.fields.insert("Bad Name".into(), "x".into());
+        let sheet_id = project.sheets[0].id;
+        assert_undo_restores_the_loaded_project(
+            project,
+            Command::SetTitleBlock { sheet_id, title_block: TitleBlock::default() },
+        );
+    }
+
+    /// Changes to the annotation text height and the line weights of a sheet can be undone even when the opened file held values outside the allowed range.
+    /// 開いたファイルの注記の文字高や線の太さが範囲の外でも、それらの変更は元に戻せて、元の値に戻る。
+    #[test]
+    fn undo_restores_out_of_range_sheet_sizes() {
+        let mut project = Project::new("t");
+        let sheet = &mut project.sheets[0];
+        sheet.annotation_text_mm = Some(99.0);
+        sheet.wire_weight_mm = Some(99.0);
+        sheet.symbol_weight_mm = Some(0.0);
+        let sheet_id = sheet.id;
+        assert_undo_restores_the_loaded_project(
+            project.clone(),
+            Command::SetSheetAnnotationText { sheet_id, height_mm: None },
+        );
+        assert_undo_restores_the_loaded_project(
+            project,
+            Command::SetSheetWireStyle {
+                sheet_id,
+                weight_mm: None,
+                hide_notes: false,
+                symbol_weight_mm: None,
+                vivid_colors: false,
+                hide_numbers: false,
+            },
+        );
+    }
+
+    /// A change of the text font can be undone even when the opened file named a font that is not included in the app.
+    /// 開いたファイルの書体がアプリに入っていないものでも、書体の変更は元に戻せて、元の指定に戻る。
+    #[test]
+    fn undo_restores_a_text_font_that_is_not_included() {
+        let mut project = Project::new("t");
+        project.text_font =
+            Some(serde_json::from_value(serde_json::json!({"id": "no_such_font", "stretch": 99.0, "pen_mm": 99.0})).unwrap());
+        assert_undo_restores_the_loaded_project(project, Command::SetTextFont { text_font: None });
+    }
+
+    /// Changing or removing a simulation case can be undone even when the opened file held blank or repeated case names, and the names come back exactly as they were.
+    /// 開いたファイルの計算ケースの名前が空だったり重なっていたりしても、ケースの変更と削除は元に戻せて、名前は元のとおりに戻る。
+    #[test]
+    fn undo_restores_simulation_cases_with_blank_or_repeated_names() {
+        let case = |name: &str| SimCase {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            open_switches: Vec::new(),
+            overrides: Default::default(),
+            faults: Vec::new(),
+        };
+        let mut project = Project::new("t");
+        project.sim_cases = vec![case(" "), case("A"), case(" A ")];
+        for i in 0..3 {
+            let mut renamed = project.sim_cases[i].clone();
+            renamed.name = "B".into();
+            assert_undo_restores_the_loaded_project(project.clone(), Command::SetSimCase { case: renamed, at: None });
+            let id = project.sim_cases[i].id;
+            assert_undo_restores_the_loaded_project(project.clone(), Command::RemoveSimCase { id });
+        }
+    }
+
+    /// A sheet that is already in the project cannot be inserted a second time.
+    /// すでにプロジェクトにあるシートは、もう一度差し込むことはできない。
+    #[test]
+    fn restoring_a_sheet_that_already_exists_is_refused() {
+        let (mut engine, _) = test_engine();
+        let sheet = Box::new(engine.project().sheets[0].clone());
+        let err = engine.execute(Command::RestoreSheet { index: 1, sheet }).unwrap_err();
+        assert!(matches!(err, CoreError::InvalidCommand(_)), "{err}");
+        assert_eq!(engine.project().sheets.len(), 1);
+        assert_eq!(engine.undo_depth(), 0);
+    }
+
+    /// Moving only objects that are not on the sheet is not counted as an edit, and what was undone can still be redone.
+    /// シートに無い要素だけを移動する操作は編集に数えず、元に戻した内容はそのままやり直せる。
+    #[test]
+    fn moving_nothing_adds_no_history() {
+        let (mut engine, sheet_id) = test_engine();
+        engine.execute(Command::AddEntity { sheet_id, entity: sample_wire() }).unwrap();
+        engine.execute(Command::AddEntity { sheet_id, entity: sample_wire() }).unwrap();
+        engine.undo().unwrap().unwrap();
+        let (depth, revision) = (engine.undo_depth(), engine.revision());
+        let patch = engine
+            .execute(Command::MoveEntities { sheet_id, ids: vec![Uuid::new_v4()], dx: 5.0, dy: 0.0 })
+            .unwrap();
+        assert!(patch.ops.is_empty());
+        assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
+        assert!(engine.can_redo());
+    }
+
+    /// 1枚目に線番1・2の配線、2枚目に線番が`second`の独立した配線2本を持つプロジェクト。
+    fn two_sheet_wires(second: [Option<&str>; 2]) -> (Engine, SheetId, SheetId) {
+        let mut project = Project::new("t");
+        let mut sheet2 = Sheet::new("S2", PaperSize::A3, Orientation::Landscape);
+        let numbered = |y: f64, net: Option<&str>| {
+            let mut wire = sample_wire();
+            if let Entity::Wire(w) = &mut wire {
+                w.points = vec![Point::new(10.0, y), Point::new(50.0, y)];
+                w.net = net.map(str::to_string);
+            }
+            wire
+        };
+        for (y, net) in [(10.0, "1"), (20.0, "2")] {
+            let wire = numbered(y, Some(net));
+            project.sheets[0].entities.insert(wire.id(), wire);
+        }
+        for (y, net) in [10.0, 20.0].into_iter().zip(second) {
+            let wire = numbered(y, net);
+            sheet2.entities.insert(wire.id(), wire);
+        }
+        let (s1, s2) = (project.sheets[0].id, sheet2.id);
+        project.sheets.push(sheet2);
+        (Engine::new(project), s1, s2)
+    }
+
+    /// シートの線番を上の配線から順に並べる。
+    fn wire_numbers(engine: &Engine, sheet_id: SheetId) -> Vec<String> {
+        let mut wires: Vec<(f64, String)> = engine
+            .project()
+            .sheet(sheet_id)
+            .unwrap()
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Wire(w) => Some((w.points[0].y, w.net.clone().unwrap_or_default())),
+                _ => None,
+            })
+            .collect();
+        wires.sort_by(|a, b| a.0.total_cmp(&b.0));
+        wires.into_iter().map(|(_, n)| n).collect()
+    }
+
+    /// Numbering one sheet does not reuse wire numbers that are already on another sheet.
+    /// 1枚のシートだけに線番を振るときも、ほかのシートで使っている番号は使わない。
+    #[test]
+    fn numbering_one_sheet_skips_numbers_used_on_other_sheets() {
+        let (mut engine, s1, s2) = two_sheet_wires([None, None]);
+        engine
+            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Append, start: 1 })
+            .unwrap();
+        assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
+        assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
+    }
+
+    /// Redoing the numbers of one sheet from scratch still skips the numbers on other sheets.
+    /// 1枚のシートの番号を振り直すときも、ほかのシートの番号は飛ばす。
+    #[test]
+    fn renumbering_one_sheet_from_scratch_skips_numbers_on_other_sheets() {
+        let (mut engine, s1, s2) = two_sheet_wires([Some("8"), Some("9")]);
+        engine
+            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Renumber, start: 1 })
+            .unwrap();
+        assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
+        assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
+    }
+
+    /// Copies made for comparing tidy layouts hold the same circuit as their original, so renumbering the original or one copy does not skip the numbers of the others, while numbers on unrelated sheets are still skipped.
+    /// 整えバリアントの複製は元のシートと同じ回路なので、元のシートや複製の1枚の番号を振り直すとき、互いの番号は飛ばさない。関係の無いシートの番号は飛ばす。
+    #[test]
+    fn renumbering_one_sheet_ignores_its_tidy_variant_copies() {
+        let (engine, s1, _) = two_sheet_wires([Some("4"), None]);
+        let mut project = engine.project().clone();
+        let copies: Vec<Sheet> = (0..2)
+            .map(|_| crate::variants::duplicate_sheet(project.sheet(s1).unwrap(), "整え").0)
+            .collect();
+        let copy = copies[0].id;
+        project.sheets.extend(copies);
+        for target in [s1, copy] {
+            let mut engine = Engine::new(project.clone());
+            for (start, expected) in [(1, ["1", "2"]), (3, ["3", "5"])] {
+                engine
+                    .execute(Command::RenumberWires { sheet_id: Some(target), mode: RenumberMode::Renumber, start })
+                    .unwrap();
+                assert_eq!(wire_numbers(&engine, target), expected);
+            }
+        }
+    }
+
+    /// Redoing the numbers of the whole project starts again from the first number.
+    /// プロジェクト全体の番号を振り直すと、最初の番号から振り直す。
+    #[test]
+    fn renumbering_the_whole_project_starts_from_the_first_number() {
+        let (mut engine, s1, s2) = two_sheet_wires([Some("8"), Some("9")]);
+        engine
+            .execute(Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1 })
+            .unwrap();
+        assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
+        assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
+    }
+
+    /// Measures how long one edit, undo, redo and batch take on a large drawing (run by hand, it only prints times).
+    /// 大きな図面で編集・undo・redo・バッチ1回にかかる時間を測る (手動で実行し、時間を表示する)。
+    #[test]
+    #[ignore]
+    fn timing_of_history_operations_on_a_large_drawing() {
+        let mut project = Project::new("t");
+        let sheet_id = project.sheets[0].id;
+        let entities = &mut project.sheets[0].entities;
+        let mut first = None;
+        for i in 0..1000 {
+            let mut symbol = place("resistor");
+            if let Entity::Symbol(s) = &mut symbol {
+                s.at = Point::new(f64::from(i % 40) * 10.0, f64::from(i / 40) * 10.0);
+                s.reference = format!("R{}", i + 1);
+            }
+            first.get_or_insert(symbol.id());
+            entities.insert(symbol.id(), symbol);
+        }
+        for i in 0..3000 {
+            let mut wire = sample_wire();
+            if let Entity::Wire(w) = &mut wire {
+                let (x, y) = (f64::from(i % 60) * 7.5, f64::from(i / 60) * 5.0);
+                w.points = vec![Point::new(x, y), Point::new(x + 5.0, y)];
+            }
+            entities.insert(wire.id(), wire);
+        }
+        let mut engine = Engine::new(project);
+        let id = first.unwrap();
+        let step = || Command::MoveEntities { sheet_id, ids: vec![id], dx: 2.5, dy: 0.0 };
+        const RUNS: usize = 20;
+        let mut samples: [Vec<std::time::Duration>; 5] = Default::default();
+        for _ in 0..RUNS {
+            let t = std::time::Instant::now();
+            engine.execute(step()).unwrap();
+            samples[0].push(t.elapsed());
+            let t = std::time::Instant::now();
+            engine.undo().unwrap().unwrap();
+            samples[1].push(t.elapsed());
+            let t = std::time::Instant::now();
+            engine.redo().unwrap().unwrap();
+            samples[2].push(t.elapsed());
+            let t = std::time::Instant::now();
+            engine.execute_batch(vec![step()], EditOrigin::User).unwrap();
+            samples[3].push(t.elapsed());
+            let t = std::time::Instant::now();
+            let copy = std::hint::black_box(engine.project().clone());
+            samples[4].push(t.elapsed());
+            drop(copy);
+        }
+        for (name, mut s) in ["execute", "undo", "redo", "batch", "clone"].into_iter().zip(samples) {
+            s.sort();
+            println!("{name}: median {:?} (min {:?})", s[RUNS / 2], s[0]);
+        }
     }
 
     /// A new edit after undo clears the redo history (standard editor behavior).
@@ -3674,6 +4736,65 @@ mod tests {
             "部分適用しない(戻せた分も戻さない)"
         );
         assert_eq!(engine.undo_depth(), depth_before, "履歴も増えない");
+    }
+
+    /// A turn in which the agent deleted an object and then a note pointing at it can be reverted, and both come back as they were.
+    /// エージェントが要素を消し、続けてその要素を指す注記を消したターンも巻き戻せて、両方が元のとおりに戻る。
+    #[test]
+    fn revert_range_restores_a_note_deleted_after_its_leader_target() {
+        let (mut engine, sheet_id) = test_engine();
+        let target = put(&mut engine, sheet_id, sample_wire());
+        let note = put(&mut engine, sheet_id, leader_note(target));
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let start = engine.undo_depth();
+        for id in [target, note] {
+            engine
+                .execute_as(Command::DeleteEntities { sheet_id, ids: vec![id] }, EditOrigin::Agent)
+                .unwrap();
+        }
+        let reverted = engine.revert_range(start, engine.undo_depth(), EditOrigin::Agent).unwrap().unwrap();
+        assert_eq!(reverted.commands, 2);
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// When the user already deleted an object the agent had linked to FreeCAD, the agent's turn can still be reverted: the link is already gone and the rest of the turn is rolled back.
+    /// エージェントがFreeCADに対応付けた要素をユーザーが先に消していても、そのターンは巻き戻せる。対応付けはすでに無く、残りの編集が元に戻る。
+    #[test]
+    fn revert_range_accepts_a_mech_link_that_is_already_gone() {
+        let (mut engine, sheet_id) = test_engine();
+        let wire = put(&mut engine, sheet_id, sample_wire());
+        let start = engine.undo_depth();
+        let added = sample_wire();
+        let added_id = added.id();
+        for cmd in [
+            Command::SetMechLink { link: mech_link(wire, "Cable") },
+            Command::AddEntity { sheet_id, entity: added },
+        ] {
+            engine.execute_as(cmd, EditOrigin::Agent).unwrap();
+        }
+        let end = engine.undo_depth();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![wire] }).unwrap();
+        engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+        assert!(engine.project().mech_links.is_empty());
+        assert!(!engine.project().sheets[0].entities.contains_key(&added_id));
+    }
+
+    /// Reverting a turn whose changes are all gone already changes nothing and adds no undo step.
+    /// 戻す内容がすでにすべて無くなっているターンの巻き戻しは、図面を変えず、undoの段も増やさない。
+    #[test]
+    fn revert_range_with_nothing_left_to_revert_adds_no_history() {
+        let (mut engine, sheet_id) = test_engine();
+        let wire = put(&mut engine, sheet_id, sample_wire());
+        let start = engine.undo_depth();
+        engine
+            .execute_as(Command::SetMechLink { link: mech_link(wire, "Cable") }, EditOrigin::Agent)
+            .unwrap();
+        let end = engine.undo_depth();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![wire] }).unwrap();
+        let (depth, revision) = (engine.undo_depth(), engine.revision());
+        let reverted = engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+        assert!(reverted.patch.ops.is_empty());
+        assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
     }
 
     /// Commands run as one batch become a single history entry, so one undo removes all of them at once (and one redo brings them all back).
@@ -5246,22 +6367,113 @@ mod tests {
     #[test]
     fn undoing_set_project_meta_restores_each_sheets_own_title_block() {
         let mut project = Project::new("t");
-        project.sheets[0].title_block.drawing_no = "OLD-1".into();
+        project.sheets[0].title_block.company = "OLD-1".into();
         project.sheets.push(Sheet::new("Sheet2", PaperSize::A3, Orientation::Landscape));
-        project.sheets[1].title_block.drawing_no = "OLD-2".into();
+        project.sheets[1].title_block.company = "OLD-2".into();
         let mut engine = Engine::new(project);
         engine
             .execute(Command::SetProjectMeta {
                 name: None,
                 no: None,
-                company: None,
-                drawing_no: Some("NEW".into()),
+                company: Some("NEW".into()),
+                drawing_no: None,
                 title: None,
             })
             .unwrap();
         engine.undo().unwrap().unwrap();
-        assert_eq!(engine.project().sheets[0].title_block.drawing_no, "OLD-1");
-        assert_eq!(engine.project().sheets[1].title_block.drawing_no, "OLD-2");
+        assert_eq!(engine.project().sheets[0].title_block.company, "OLD-1");
+        assert_eq!(engine.project().sheets[1].title_block.company, "OLD-2");
+    }
+
+    /// 図番の並びでシートを作ったプロジェクトに`set_project_meta`で図番`NEW`を書き、書いたあとの図番を返す。
+    fn drawing_nos_after_setting_new(before: &[&str]) -> (Engine, Vec<String>) {
+        let mut project = Project::new("t");
+        for i in 1..before.len() {
+            project.sheets.push(Sheet::new(&format!("S{i}"), PaperSize::A3, Orientation::Landscape));
+        }
+        for (sheet, no) in project.sheets.iter_mut().zip(before) {
+            sheet.title_block.drawing_no = no.to_string();
+        }
+        let mut engine = Engine::new(project);
+        engine
+            .execute(serde_json::from_str(r#"{"type":"set_project_meta","drawing_no":"NEW"}"#).unwrap())
+            .unwrap();
+        let after = drawing_nos(&engine);
+        (engine, after)
+    }
+
+    fn drawing_nos(engine: &Engine) -> Vec<String> {
+        engine.project().sheets.iter().map(|s| s.title_block.drawing_no.clone()).collect()
+    }
+
+    /// Changing the drawing number changes every sheet that shared the old number.
+    /// 図番を変えると、同じ図番を使っていたシートはすべて新しい図番になる。
+    #[test]
+    fn a_shared_drawing_number_changes_on_every_sheet() {
+        let (_, after) = drawing_nos_after_setting_new(&["A-1", "A-1", "A-1"]);
+        assert_eq!(after, ["NEW", "NEW", "NEW"]);
+    }
+
+    /// A project with a single sheet always takes the new drawing number.
+    /// シートが1枚だけのプロジェクトは、必ず新しい図番になる。
+    #[test]
+    fn a_single_sheet_takes_the_new_drawing_number() {
+        let (_, after) = drawing_nos_after_setting_new(&["A-1"]);
+        assert_eq!(after, ["NEW"]);
+    }
+
+    /// A sheet that was given its own drawing number keeps it when the shared number changes.
+    /// 独自の図番を付けたシートは、共通の図番を変えてもそのまま残る。
+    #[test]
+    fn a_sheet_with_its_own_drawing_number_keeps_it() {
+        let (_, after) = drawing_nos_after_setting_new(&["A-1", "B-9", "A-1"]);
+        assert_eq!(after, ["NEW", "B-9", "NEW"]);
+    }
+
+    /// Sheets without a drawing number receive the new one.
+    /// 図番が空のシートには新しい図番が入る。
+    #[test]
+    fn sheets_without_a_drawing_number_receive_it() {
+        let (_, after) = drawing_nos_after_setting_new(&["", "A-1", "A-1", ""]);
+        assert_eq!(after, ["NEW", "NEW", "NEW", "NEW"]);
+    }
+
+    /// When every numbered sheet has a different number, only the sheets without one change.
+    /// 図番がシートごとにすべて違うときは、図番が空のシートだけが変わる。
+    #[test]
+    fn with_all_different_drawing_numbers_only_empty_sheets_change() {
+        let (_, after) = drawing_nos_after_setting_new(&["A-1", "", "B-2"]);
+        assert_eq!(after, ["A-1", "NEW", "B-2"]);
+    }
+
+    /// When two numbers are used equally often, the one on the earlier sheet counts as the shared number.
+    /// 2種類の図番が同じ枚数のときは、前のシートの図番を共通の図番とみなす。
+    #[test]
+    fn a_tie_between_drawing_numbers_follows_the_earlier_sheet() {
+        let (_, after) = drawing_nos_after_setting_new(&["B-2", "A-1", "A-1", "B-2"]);
+        assert_eq!(after, ["NEW", "A-1", "A-1", "NEW"]);
+    }
+
+    /// Undoing a drawing number change restores every sheet, including the empty ones.
+    /// 図番の変更を元に戻すと、空だったシートも含めてすべて元の図番に戻る。
+    #[test]
+    fn undo_restores_the_drawing_numbers() {
+        let (mut engine, _) = drawing_nos_after_setting_new(&["A-1", "", "A-1", "B-9"]);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(drawing_nos(&engine), ["A-1", "", "A-1", "B-9"]);
+    }
+
+    /// Setting title block values that every sheet already has is not counted as an edit.
+    /// どのシートもすでに同じ値の場合、表題欄の設定は編集に数えない。
+    #[test]
+    fn setting_the_same_title_block_values_adds_no_history() {
+        let (mut engine, _) = drawing_nos_after_setting_new(&["", ""]);
+        let (depth, revision) = (engine.undo_depth(), engine.revision());
+        let patch = engine
+            .execute(serde_json::from_str(r#"{"type":"set_project_meta","drawing_no":"NEW"}"#).unwrap())
+            .unwrap();
+        assert!(patch.ops.is_empty());
+        assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
     }
 
     /// The project number command is plain JSON, so agents, the CLI and the Link API can all send it.
@@ -5385,6 +6597,136 @@ mod tests {
             engine.execute(Command::RemoveMechLink { entity_id: id }),
             Err(CoreError::EntityNotFound(_))
         ));
+    }
+
+    /// 配線2本にそれぞれFreeCADの対応付けを付けた状態 (戻り値はengineとシート、2本のid)。
+    fn engine_with_linked_wires() -> (Engine, SheetId, EntityId, EntityId) {
+        let (mut engine, sheet_id) = test_engine();
+        let (a, b) = (sample_wire(), sample_wire());
+        let (a_id, b_id) = (a.id(), b.id());
+        for entity in [a, b] {
+            let link = mech_link(entity.id(), "Cable");
+            engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+            engine.execute(Command::SetMechLink { link }).unwrap();
+        }
+        (engine, sheet_id, a_id, b_id)
+    }
+
+    fn linked_ids(engine: &Engine) -> Vec<EntityId> {
+        engine.project().mech_links.iter().map(|l| l.entity_id).collect()
+    }
+
+    /// Deleting an object also removes its FreeCAD link, and links of other objects stay.
+    /// 要素を削除するとそのFreeCAD対応付けも解除され、ほかの要素の対応付けは残る。
+    #[test]
+    fn deleting_an_entity_removes_its_mech_link() {
+        let (mut engine, sheet_id, a, b) = engine_with_linked_wires();
+        let patch = engine.execute(Command::DeleteEntities { sheet_id, ids: vec![a] }).unwrap();
+        assert_eq!(linked_ids(&engine), vec![b]);
+        assert!(patch
+            .ops
+            .iter()
+            .any(|op| matches!(op, PatchOp::MechLinksReplaced { mech_links } if mech_links.len() == 1)));
+    }
+
+    /// Undoing a delete brings back both the object and its FreeCAD link, and redo removes both again.
+    /// 削除を元に戻すと要素とFreeCAD対応付けの両方が戻り、やり直すと両方がまた消える。
+    #[test]
+    fn undo_and_redo_of_a_delete_carry_the_mech_link() {
+        let (mut engine, sheet_id, a, b) = engine_with_linked_wires();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![a] }).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert!(engine.project().sheets[0].entities.contains_key(&a));
+        assert_eq!(linked_ids(&engine), vec![a, b]);
+        engine.redo().unwrap().unwrap();
+        assert!(!engine.project().sheets[0].entities.contains_key(&a));
+        assert_eq!(linked_ids(&engine), vec![b]);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(linked_ids(&engine), vec![a, b]);
+    }
+
+    /// `change`を実行して元に戻すと、プロジェクト全体が (対応付けの並び順も) 変更前と同じになることを確かめる。
+    /// やり直しと、もう一度の取り消しも同じ。
+    fn assert_undo_is_exact(engine: &mut Engine, change: Command) {
+        let before = serde_json::to_value(engine.project()).unwrap();
+        engine.execute(change).unwrap();
+        let after = serde_json::to_value(engine.project()).unwrap();
+        for _ in 0..2 {
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+            engine.redo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), after);
+        }
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// Undoing a delete, a link removal or a link update puts the FreeCAD links back in their original order, wherever in the list they were.
+    /// 要素の削除、対応付けの解除、対応付けの更新を元に戻すと、FreeCAD対応付けは一覧のどこにあったものでも元の並び順に戻る。
+    #[test]
+    fn undo_keeps_the_order_of_mech_links() {
+        let (mut engine, sheet_id, a, b) = engine_with_linked_wires();
+        let c = put(&mut engine, sheet_id, sample_wire());
+        engine.execute(Command::SetMechLink { link: mech_link(c, "Cable") }).unwrap();
+        for ids in [vec![a], vec![b], vec![c, a], vec![a, b, c]] {
+            assert_undo_is_exact(&mut engine, Command::DeleteEntities { sheet_id, ids });
+        }
+        for id in [a, b, c] {
+            assert_undo_is_exact(&mut engine, Command::RemoveMechLink { entity_id: id });
+            assert_undo_is_exact(&mut engine, Command::SetMechLink { link: mech_link(id, "Other") });
+        }
+    }
+
+    /// A FreeCAD link can be put back at a given place in the list with plain JSON (restore_mech_link): a place past the end means last, and undo takes the link out again.
+    /// FreeCAD対応付けは、素のJSON (restore_mech_link) で一覧の指定した位置へ戻せる。末尾を超える位置は末尾になり、undoで取り除かれる。
+    #[test]
+    fn restore_mech_link_inserts_at_the_given_place() {
+        let (mut engine, _, a, b) = engine_with_linked_wires();
+        let (first, last) = (Uuid::new_v4(), Uuid::new_v4());
+        for (id, index) in [(first, 0), (last, 99)] {
+            let json = serde_json::json!({"type": "restore_mech_link", "link": mech_link(id, "Box"), "index": index});
+            engine.execute(serde_json::from_value(json).unwrap()).unwrap();
+        }
+        assert_eq!(linked_ids(&engine), vec![first, a, b, last]);
+        engine.undo().unwrap().unwrap();
+        engine.undo().unwrap().unwrap();
+        assert_eq!(linked_ids(&engine), vec![a, b]);
+    }
+
+    /// Putting back a FreeCAD link for an object that already has one is refused, and the existing link stays.
+    /// すでに対応付けのある要素へFreeCAD対応付けを戻す操作は拒否され、今の対応付けが残る。
+    #[test]
+    fn restore_mech_link_refuses_an_object_that_is_already_linked() {
+        let (mut engine, _, a, b) = engine_with_linked_wires();
+        let err = engine
+            .execute(Command::RestoreMechLink { link: mech_link(a, "Other"), index: 0 })
+            .unwrap_err();
+        assert!(matches!(err, CoreError::InvalidCommand(_)), "{err}");
+        assert_eq!(linked_ids(&engine), vec![a, b]);
+        assert_eq!(engine.project().mech_links[0].object_name, "Cable");
+    }
+
+    /// Removing a sheet also removes the FreeCAD links of the objects on it, and undo brings the sheet and the links back.
+    /// シートを削除するとその上の要素のFreeCAD対応付けも解除され、元に戻すとシートと対応付けが戻る。
+    #[test]
+    fn removing_a_sheet_removes_its_mech_links_and_undo_restores_them() {
+        let (mut engine, sheet_id) = test_engine();
+        // シートの2本の対応付けを、ほかの対応付けの間に置く
+        let (a, b) = (put(&mut engine, sheet_id, sample_wire()), put(&mut engine, sheet_id, sample_wire()));
+        let others = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+        let order = vec![others[0], a, others[1], b, others[2]];
+        for id in &order {
+            engine.execute(Command::SetMechLink { link: mech_link(*id, "Box") }).unwrap();
+        }
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let patch = engine.execute(Command::RemoveSheet { sheet_id }).unwrap();
+        assert_eq!(linked_ids(&engine), others);
+        assert!(patch.ops.iter().any(|op| matches!(op, PatchOp::MechLinksReplaced { .. })));
+        engine.undo().unwrap().unwrap();
+        assert_eq!(linked_ids(&engine), order);
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(linked_ids(&engine), others);
     }
 
     /// Writing measured wire lengths back sets each wire's length and marks it as measured by FreeCAD in one undo step; a write-back that changes nothing costs no undo step at all.

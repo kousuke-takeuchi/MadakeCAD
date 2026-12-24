@@ -10,6 +10,7 @@ STRUCTURAL_OPS = {
     "project_replaced",
     "sheet_added",
     "sheet_removed",
+    "sheet_moved",
     "sheet_meta_updated",
     "wire_parts_replaced",
     "plc_assignments_replaced",
