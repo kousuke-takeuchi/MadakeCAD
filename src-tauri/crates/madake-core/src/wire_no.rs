@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Entity, EntityId, Sheet};
+use crate::command::Command;
+use crate::model::{Entity, EntityId, Project, Sheet, SheetId, WireNumber};
 use crate::netlist::extract_wire_nets;
 use crate::symbol::sheet_symbol_defs;
 
@@ -57,6 +58,12 @@ fn net_anchor(sheet: &Sheet, wire_ids: &[EntityId]) -> (f64, f64) {
 /// シートのネットを採番順 (上→下、同じ高さなら左→右) に並べ、
 /// 各ネットが既存の名前・線番を保持するかどうかを判定する。
 pub fn numbering_nets(sheet: &Sheet, mode: RenumberMode) -> Vec<NumberingNet> {
+    numbering_nets_with(sheet, mode, &BTreeSet::new())
+}
+
+/// [`numbering_nets`] に、固定する線番を加えたもの。`fixed` にある線番のネットは、
+/// 振り直し ([`RenumberMode::Renumber`]) でも保持する。
+pub fn numbering_nets_with(sheet: &Sheet, mode: RenumberMode, fixed: &BTreeSet<String>) -> Vec<NumberingNet> {
     let nets = extract_wire_nets(sheet, &sheet_symbol_defs(sheet));
     let mut ordered: Vec<(f64, f64, EntityId, NumberingNet)> = nets
         .into_iter()
@@ -72,7 +79,9 @@ pub fn numbering_nets(sheet: &Sheet, mode: RenumberMode) -> Vec<NumberingNet> {
             } else {
                 let keep = match (&net.wire_no, mode) {
                     (Some(no), RenumberMode::Append) => Some(no.clone()),
-                    (Some(no), RenumberMode::Renumber) if !is_generated_number(no) => {
+                    (Some(no), RenumberMode::Renumber)
+                        if !is_generated_number(no) || fixed.iter().any(|f| f.trim() == no) =>
+                    {
                         Some(no.clone())
                     }
                     _ => None,
@@ -139,7 +148,17 @@ impl Numberer {
 /// 1シート分の採番結果 (wire id, 新しい線番) を返す。
 /// 保持するネットも同値へ揃えるため、ネット内の全Wireが結果に含まれる。
 pub fn plan_sheet(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numberer) -> Vec<(EntityId, String)> {
-    let nets = numbering_nets(sheet, mode);
+    plan_sheet_with(sheet, mode, numberer, &BTreeSet::new())
+}
+
+/// [`plan_sheet`] に、固定する線番を加えたもの ([`numbering_nets_with`])。
+pub fn plan_sheet_with(
+    sheet: &Sheet,
+    mode: RenumberMode,
+    numberer: &mut Numberer,
+    fixed: &BTreeSet<String>,
+) -> Vec<(EntityId, String)> {
+    let nets = numbering_nets_with(sheet, mode, fixed);
     let mut out = Vec::new();
     for net in &nets {
         if let Some(keep) = &net.keep {
@@ -161,11 +180,74 @@ pub fn plan_sheet(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numberer) ->
 
 /// 採番前に、対象シートで既に使われている名前・線番を予約する。
 pub fn reserve_sheet(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numberer) {
-    for net in numbering_nets(sheet, mode) {
+    reserve_sheet_with(sheet, mode, numberer, &BTreeSet::new())
+}
+
+/// [`reserve_sheet`] に、固定する線番を加えたもの ([`numbering_nets_with`])。
+pub fn reserve_sheet_with(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numberer, fixed: &BTreeSet<String>) {
+    for net in numbering_nets_with(sheet, mode, fixed) {
         if let Some(keep) = net.keep {
             numberer.reserve(&keep);
         }
     }
+}
+
+/// 採番で変わる線番1件。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct WireNumberChange {
+    pub sheet_id: SheetId,
+    pub wire_id: EntityId,
+    pub old: Option<String>,
+    pub new: String,
+}
+
+/// 採番を実行せずに、変わる線番だけを返す。手順は `Command::RenumberWires` と同じ
+/// (対象シート全体の予約のあと、シート順に採番)。`fixed` の線番は保持し、ほかのネットには配らない。
+/// `sheet_id` が None なら複製シートを除く全シート。存在しないシートなら空。
+pub fn preview_renumber(
+    project: &Project,
+    sheet_id: Option<SheetId>,
+    mode: RenumberMode,
+    start: u32,
+    fixed: &BTreeSet<String>,
+) -> Vec<WireNumberChange> {
+    let targets: Vec<&Sheet> = match sheet_id {
+        Some(id) => project.sheet(id).into_iter().collect(),
+        None => project.real_sheets().collect(),
+    };
+    let mut numberer = Numberer::new(start);
+    for number in fixed {
+        numberer.reserve(number.trim());
+    }
+    for sheet in &targets {
+        reserve_sheet_with(sheet, mode, &mut numberer, fixed);
+    }
+    let mut out = Vec::new();
+    for sheet in &targets {
+        for (wire_id, new) in plan_sheet_with(sheet, mode, &mut numberer, fixed) {
+            let Some(Entity::Wire(w)) = sheet.entities.get(&wire_id) else { continue };
+            if w.net.as_deref().map(str::trim) != Some(new.as_str()) {
+                out.push(WireNumberChange { sheet_id: sheet.id, wire_id, old: w.net.clone(), new });
+            }
+        }
+    }
+    out
+}
+
+/// preview の結果をそのまま書き込むコマンド列 (シートごとに `Command::SetWireNumbers` 1件)。
+pub fn changes_to_commands(changes: &[WireNumberChange]) -> Vec<Command> {
+    let mut by_sheet: Vec<(SheetId, Vec<WireNumber>)> = Vec::new();
+    for change in changes {
+        let number = WireNumber { wire_id: change.wire_id, number: Some(change.new.clone()) };
+        match by_sheet.iter_mut().find(|(id, _)| *id == change.sheet_id) {
+            Some((_, numbers)) => numbers.push(number),
+            None => by_sheet.push((change.sheet_id, vec![number])),
+        }
+    }
+    by_sheet
+        .into_iter()
+        .map(|(sheet_id, numbers)| Command::SetWireNumbers { sheet_id, numbers })
+        .collect()
 }
 
 #[cfg(test)]
@@ -173,7 +255,8 @@ mod tests {
     use crate::command::{Command, Engine};
     use crate::geometry::Point;
     use crate::model::*;
-    use crate::wire_no::RenumberMode;
+    use crate::wire_no::{changes_to_commands, preview_renumber, RenumberMode, WireNumberChange};
+    use std::collections::BTreeSet;
     use uuid::Uuid;
 
     fn wire(points: &[(f64, f64)], net: Option<&str>) -> Entity {
@@ -507,5 +590,74 @@ mod tests {
         renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
         assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("P24"));
         assert_eq!(net_of(&engine, sid, ids[1]).as_deref(), Some("P24"));
+    }
+
+    fn fixed(numbers: &[&str]) -> BTreeSet<String> {
+        numbers.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn numbers_of(engine: &Engine, sid: SheetId, ids: &[EntityId]) -> Vec<Option<String>> {
+        ids.iter().map(|id| net_of(engine, sid, *id)).collect()
+    }
+
+    /// The renumber preview lists a hand-typed number as changing when it is not on the fixed list.
+    /// 固定する線番に入れていない手入力の番号は、振り直しのプレビューに「変わる線番」として出る。
+    #[test]
+    fn preview_lists_a_number_that_is_not_fixed() {
+        let (engine, sid, ids) = three_rows(Some("100"));
+        let changes = preview_renumber(engine.project(), Some(sid), RenumberMode::Renumber, 1, &fixed(&[]));
+        assert!(changes.contains(&WireNumberChange { sheet_id: sid, wire_id: ids[1], old: Some("100".into()), new: "2".into() }));
+        assert_eq!(changes.len(), 3);
+    }
+
+    /// A fixed number stays on its wire and is not given to any other net.
+    /// 固定した線番はその配線に残り、ほかのネットには使われない。
+    #[test]
+    fn a_fixed_number_is_kept_and_not_reused() {
+        let (engine, sid, ids) = three_rows(Some("100"));
+        let changes = preview_renumber(engine.project(), Some(sid), RenumberMode::Renumber, 100, &fixed(&["100"]));
+        let new: Vec<(EntityId, &str)> = changes.iter().map(|c| (c.wire_id, c.new.as_str())).collect();
+        assert_eq!(new, vec![(ids[0], "101"), (ids[2], "102")]);
+    }
+
+    /// Previewing a renumber does not change the drawing.
+    /// 振り直しのプレビューをしても、図面は変わらない。
+    #[test]
+    fn preview_changes_nothing() {
+        let (engine, sid, ids) = three_rows(Some("100"));
+        preview_renumber(engine.project(), None, RenumberMode::Renumber, 1, &fixed(&[]));
+        assert_eq!(numbers_of(&engine, sid, &ids), vec![None, Some("100".into()), None]);
+    }
+
+    /// Applying the previewed changes writes exactly the numbers the preview showed.
+    /// プレビューの内容を反映すると、プレビューに出たとおりの線番が書き込まれる。
+    #[test]
+    fn applying_the_preview_writes_the_previewed_numbers() {
+        let (mut engine, sid, ids) = three_rows(Some("100"));
+        let changes = preview_renumber(engine.project(), None, RenumberMode::Renumber, 100, &fixed(&["100"]));
+        for command in changes_to_commands(&changes) {
+            engine.execute(command).unwrap();
+        }
+        assert_eq!(
+            numbers_of(&engine, sid, &ids),
+            vec![Some("101".into()), Some("100".into()), Some("102".into())]
+        );
+    }
+
+    /// With no fixed numbers the preview gives the same result as actually renumbering.
+    /// 固定する線番が無ければ、プレビューは実際の振り直しと同じ結果になる。
+    #[test]
+    fn preview_without_fixed_numbers_matches_renumbering() {
+        for mode in [RenumberMode::Append, RenumberMode::Renumber] {
+            let (engine, sid, ids) = three_rows(Some("2"));
+            let changes = preview_renumber(engine.project(), None, mode, 1, &fixed(&[]));
+            let mut applied = Engine::new(engine.project().clone());
+            for command in changes_to_commands(&changes) {
+                applied.execute(command).unwrap();
+            }
+            let mut renumbered = Engine::new(engine.project().clone());
+            renumber(&mut renumbered, None, mode, 1);
+            assert_eq!(numbers_of(&applied, sid, &ids), numbers_of(&renumbered, sid, &ids));
+        }
     }
 }
