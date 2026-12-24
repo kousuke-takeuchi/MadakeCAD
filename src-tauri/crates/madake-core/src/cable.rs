@@ -322,12 +322,13 @@ pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
 
 /// シート上のケーブルのERC:
 /// - 割り当てた芯が芯数を超えていれば Error ([`CABLE_CORE_OVERFLOW`]。区間ケーブルは芯の数)
-/// - 1本のケーブルの芯2本が同じネットにあれば Error ([`CABLE_CORES_SHORTED`])
+/// - 1本のケーブルの芯2本が同じネットにあれば Error ([`CABLE_CORES_SHORTED`]。端子台の渡りだけで
+///   つながる芯は意図した共通接続なので数えない)
 /// - 区間ケーブルの芯の行き先が無ければ Error ([`CABLE_CORE_UNASSIGNED`])
 /// - 芯が着く部品から1本線の端が [`RUN_END_DETACH_MM`] より離れていれば Warning ([`CABLE_RUN_END_DETACHED`])
 pub fn check_cables(sheet: &Sheet) -> Vec<Diagnostic> {
     let defs = sheet_symbol_defs(sheet);
-    let nets = crate::netlist::extract_netlist(sheet, &defs);
+    let nets = crate::netlist::extract_netlist_without_jumpers(sheet, &defs);
     let mut out = Vec::new();
     for e in sheet.entities.values() {
         let Entity::Cable(c) = e else { continue };
@@ -1481,5 +1482,36 @@ mod tests {
         let listed: Vec<String> = cable_list_rows(&p).into_iter().map(|r| r[0].clone()).collect();
         assert_eq!(listed, ["W2", "W10"]);
         assert_eq!(cable_bom_rows(&p)[0][1], "W2, W10");
+    }
+
+    /// 渡り1-2を入れた端子台TB1の端子1・2と、J1の端子1・2を、ケーブルW1の芯1・2で結んだシート。
+    fn two_cores_on_jumpered_terminals() -> Sheet {
+        use test_support::{connector, core, insert, pin_end, run_cable};
+        let mut sheet = Sheet::new("t", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
+        let j1 = insert(&mut sheet, Entity::Symbol(connector(3, "J1", 50.0, 50.0, false)));
+        let mut tb = connector(3, "TB1", 150.0, 50.0, false);
+        tb.symbol_id = "terminal_block_3p".into();
+        tb.attrs.insert("jumpers".into(), "1-2".into());
+        let tb = insert(&mut sheet, Entity::Symbol(tb));
+        let cores = ["1", "2"].map(|n| core(n, "", pin_end(j1, n), pin_end(tb, n))).to_vec();
+        insert(&mut sheet, run_cable("W1", 0.3, cores));
+        sheet
+    }
+
+    /// Two cores landing on terminals that are joined only by a terminal block jumper are not reported as a short.
+    /// 端子台の渡りだけでつながる2つの端子に芯が1本ずつ着いていても、短絡とは報告されない。
+    #[test]
+    fn cores_joined_only_by_a_terminal_jumper_are_not_a_short() {
+        let diags = check_cables(&two_cores_on_jumpered_terminals());
+        assert!(diags.iter().all(|d| d.code != CABLE_CORES_SHORTED), "{diags:?}");
+    }
+
+    /// Two cores tied together by a wire are still reported as a short even when a terminal block jumper is present.
+    /// 端子台に渡りがあっても、配線で直結された2本の芯は短絡として報告される。
+    #[test]
+    fn cores_joined_by_a_wire_are_a_short_even_with_a_jumper() {
+        let mut sheet = two_cores_on_jumpered_terminals();
+        test_support::insert(&mut sheet, Entity::Wire(test_support::wire(&[(57.5, 45.0), (57.5, 50.0)])));
+        assert!(check_cables(&sheet).iter().any(|d| d.code == CABLE_CORES_SHORTED));
     }
 }

@@ -445,21 +445,28 @@ pub fn point_is_attached(
 ///   ピン名と同じ接点に入る (仕様 2026-10-25-port-contacts-design §2)。ポートが無ければ
 ///   [`extract_wire_nets`] と全く同じ
 pub fn extract_netlist(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Net> {
-    build(sheet, symbols, true).0
+    build(sheet, symbols, true, true).0
+}
+
+/// [`extract_netlist`] から端子台の渡りを除いたもの。渡りは意図した共通接続なので、
+/// ケーブルの芯の短絡の検査 ([`crate::cable::check_cables`]) は渡りでつながっただけの芯を数えない。
+pub(crate) fn extract_netlist_without_jumpers(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Net> {
+    build(sheet, symbols, true, false).0
 }
 
 /// 描いた配線のまとまりごとに1ネットのネットリスト (ポートを分けない、v17までの [`extract_netlist`])。
 /// 線番の採番・線番の描画・電線リストのように、配線1本を1件として扱う所が使う。
 pub fn extract_wire_nets(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Net> {
-    build(sheet, symbols, false).0
+    build(sheet, symbols, false, true).0
 }
 
 /// ポートのまわりの ERC の材料 ([`crate::port::check_ports`])。
 pub(crate) fn port_report(sheet: &Sheet, symbols: &[SymbolDef]) -> PortReport {
-    build(sheet, symbols, true).1
+    build(sheet, symbols, true, true).1
 }
 
-fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortReport) {
+/// ネットリストの本体。`split`ならポートを接点ごとに分け、`jumpers`なら端子台の渡りで端子をつなぐ。
+fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (Vec<Net>, PortReport) {
     let defs = crate::symbol::DefIndex::new(symbols);
 
     // ノード列挙 (BTreeMap順なので決定的)
@@ -582,7 +589,8 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
         }
     }
     // 端子台の渡りは2つの端子を短絡する
-    for link in terminal_jumper_links(sheet, symbols) {
+    let links = if jumpers { terminal_jumper_links(sheet, symbols) } else { Vec::new() };
+    for link in links {
         let find = |no: &str| pins.iter().position(|n| n.entity_id == link.entity_id && n.no == no);
         if let (Some(a), Some(b)) = (find(&link.pin_a), find(&link.pin_b)) {
             ds.union(pi + a, pi + b);
@@ -2393,5 +2401,28 @@ mod tests {
     fn a_net_with_one_wire_number_is_not_reported() {
         let (sheet, _) = joined_wires("9", " 9 ");
         assert!(wire_number_conflicts(&sheet, &builtin_symbols()).is_empty());
+    }
+
+    /// A jumper between two levels of one pole of a multi-level terminal block joins those two terminals into one net.
+    /// 多段端子台の同じ極の段と段に渡りを入れると、その2つの端子が1つのネットになる。
+    #[test]
+    fn a_jumper_between_levels_joins_the_two_terminals() {
+        let nets = |jumpers: &str| {
+            let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+            let mut tb = symbol("terminal_block_2p_2l", "TB1", 100.0, 50.0);
+            let Entity::Symbol(inst) = &mut tb else { unreachable!() };
+            inst.attrs.insert("jumpers".into(), jumpers.into());
+            let def = crate::symbol::resolve_symbol("terminal_block_2p_2l").unwrap();
+            let pins = pin_positions(inst, &def);
+            let xs = |no: &str| pins.iter().filter(|(n, _)| n == no).map(|(_, p)| *p).collect::<Vec<_>>();
+            let a = xs("1a").into_iter().min_by(|p, q| p.x.total_cmp(&q.x)).unwrap();
+            let b = xs("1b").into_iter().max_by(|p, q| p.x.total_cmp(&q.x)).unwrap();
+            for e in [tb, wire(&[(a.x - 20.0, a.y), (a.x, a.y)]), wire(&[(b.x, b.y), (b.x + 20.0, b.y)])] {
+                sheet.entities.insert(e.id(), e);
+            }
+            pin_sets(&sheet)
+        };
+        assert_eq!(nets(""), vec![vec!["TB1:1a"], vec!["TB1:1b"]]);
+        assert_eq!(nets("1a-1b"), vec![vec!["TB1:1a", "TB1:1b"]]);
     }
 }
