@@ -13,6 +13,8 @@ pub enum NgspiceError {
     Spawn(String),
     #[error("ngspiceがエラー終了しました: {0}")]
     Failed(String),
+    #[error("ngspiceの計算結果に、値のない節点があります ({}個)", .missing.len())]
+    Incomplete { missing: Vec<String> },
     #[error("一時ファイルの作成に失敗しました: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -95,8 +97,20 @@ pub fn parse_print_all(output: &str) -> BTreeMap<String, f64> {
     map
 }
 
-/// デッキを`.op`で実行し、ノード電圧(+枝電流)マップを返す。
-pub fn run_op(exe: &Path, deck: &str) -> Result<BTreeMap<String, f64>, NgspiceError> {
+/// 解が揃っているかを確かめる。`expected`の節点がすべてあり、値がすべて有限でなければエラー。
+/// ngspiceは解けなくても終了コード0で一部の値だけを出すことがあり、欠けた値を0Vと読むと誤って合格になる。
+pub fn check_solution(map: &BTreeMap<String, f64>, expected: &[String]) -> Result<(), NgspiceError> {
+    let mut missing: Vec<String> = expected.iter().filter(|n| !map.contains_key(*n)).cloned().collect();
+    missing.extend(map.iter().filter(|(_, v)| !v.is_finite()).map(|(k, _)| k.clone()));
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(NgspiceError::Incomplete { missing })
+    }
+}
+
+/// デッキを`.op`で実行し、ノード電圧(+枝電流)マップを返す。`expected_nodes`の値が揃わなければエラー。
+pub fn run_op(exe: &Path, deck: &str, expected_nodes: &[String]) -> Result<BTreeMap<String, f64>, NgspiceError> {
     // 並列実行(テスト含む)で衝突しないよう、PID+連番で一意にする
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir();
@@ -121,7 +135,49 @@ pub fn run_op(exe: &Path, deck: &str) -> Result<BTreeMap<String, f64>, NgspiceEr
             String::from_utf8_lossy(&output.stderr)
         )));
     }
-    Ok(parse_print_all(&stdout))
+    let map = parse_print_all(&stdout);
+    check_solution(&map, expected_nodes)?;
+    Ok(map)
+}
+
+/// テスト用の偽のngspice (シェルスクリプト)。
+#[cfg(all(test, unix))]
+pub(crate) mod fake {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    pub(crate) struct FakeExe {
+        dir: PathBuf,
+        pub(crate) path: PathBuf,
+    }
+
+    impl Drop for FakeExe {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.dir).ok();
+        }
+    }
+
+    pub(crate) fn exe(body: &str) -> FakeExe {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "madake-fake-ng-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ngspice");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // 並列のテストが子プロセスを作る瞬間は実行できないことがある (ETXTBSY) ので、実行できるまで待つ
+        for _ in 0..100 {
+            if std::process::Command::new(&path).output().is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        FakeExe { dir, path }
+    }
 }
 
 #[cfg(test)]
@@ -186,9 +242,63 @@ some noise line
         };
         // 24V - 6Ω - 6Ω 分圧: 中点12V、電流2A
         let deck = "* divider\nV1 n1 0 DC 24\nR1 n1 n2 6\nR2 n2 0 6\n";
-        let map = run_op(&exe, deck).expect("run_op");
+        let map = run_op(&exe, deck, &["n1".to_string(), "n2".to_string()]).expect("run_op");
         assert!((map["n1"] - 24.0).abs() < 1e-6, "{map:?}");
         assert!((map["n2"] - 12.0).abs() < 1e-6, "{map:?}");
         assert!((map["v1#branch"] + 2.0).abs() < 1e-6, "{map:?}");
+    }
+
+    fn solution(entries: &[(&str, f64)]) -> BTreeMap<String, f64> {
+        entries.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// A result that has a value for every node of the circuit is accepted.
+    /// 回路のすべての節点に値がある計算結果は、そのまま使われる。
+    #[test]
+    fn a_complete_solution_is_accepted() {
+        let map = solution(&[("n1", 24.0), ("n2", 0.0), ("v1#branch", -2.0)]);
+        assert!(check_solution(&map, &names(&["n1", "n2"])).is_ok());
+    }
+
+    /// A result that lacks the value of a node is an error that names the node.
+    /// 値のない節点がある計算結果はエラーになり、どの節点かが分かる。
+    #[test]
+    fn a_solution_missing_a_node_is_an_error() {
+        let err = check_solution(&solution(&[("n1", 24.0)]), &names(&["n1", "n2"])).unwrap_err();
+        assert!(matches!(&err, NgspiceError::Incomplete { missing } if missing == &names(&["n2"])), "{err:?}");
+        assert!(err.to_string().contains("1個"), "{err}");
+    }
+
+    /// An empty result for a circuit that has nodes is an error.
+    /// 節点のある回路で計算結果が空のときはエラーになる。
+    #[test]
+    fn an_empty_solution_is_an_error() {
+        let err = check_solution(&BTreeMap::new(), &names(&["n1"])).unwrap_err();
+        assert!(matches!(err, NgspiceError::Incomplete { .. }), "{err:?}");
+    }
+
+    /// A value that is not a finite number is an error.
+    /// 数値として成り立たない値 (非数や無限大) がある計算結果はエラーになる。
+    #[test]
+    fn a_value_that_is_not_finite_is_an_error() {
+        for bad in [f64::NAN, f64::INFINITY] {
+            let err = check_solution(&solution(&[("n1", bad)]), &names(&["n1"])).unwrap_err();
+            assert!(matches!(err, NgspiceError::Incomplete { .. }), "{err:?}");
+        }
+    }
+
+    /// A solver that ends normally but prints only some of the nodes is an error, not a result.
+    /// ngspiceが正常終了しても、一部の節点の値しか出力しないときはエラーになる。
+    #[cfg(unix)]
+    #[test]
+    fn a_partial_output_with_a_normal_exit_is_an_error() {
+        let ng = fake::exe("echo 'v(n1) = 2.400000e+01'\nexit 0");
+        let deck = "* divider\nV1 n1 0 DC 24\nR1 n1 n2 6\nR2 n2 0 6\n";
+        let err = run_op(&ng.path, deck, &names(&["n1", "n2"])).unwrap_err();
+        assert!(matches!(err, NgspiceError::Incomplete { .. }), "{err:?}");
     }
 }
