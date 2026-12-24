@@ -1,5 +1,6 @@
 // 作図操作 (配線ツール、移動・回転・反転、採番、選択とキー操作、シートと表示) の仕様テスト。
 import { createPinia, setActivePinia } from "pinia";
+import { reactive, watchEffect } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -84,7 +85,8 @@ function seedSheets(...sheets: Sheet[]) {
 
 /** 1mm = 1px にして、画面座標をそのまま用紙座標として書けるようにする。 */
 function controllerAt(doc: ReturnType<typeof useDocumentStore>): EditorController {
-  const controller = new EditorController(doc);
+  const controller = reactive(new EditorController(doc)) as EditorController;
+  controller.attach();
   controller.vp.scale = 1;
   return controller;
 }
@@ -534,7 +536,126 @@ describe("moving, rotating and mirroring", () => {
   });
 });
 
+describe("moving connected things again and again", () => {
+  /** 送られた編集を少し遅れて図面へ反映する、本物に近い相手。 */
+  function liveBackend(doc: ReturnType<typeof useDocumentStore>) {
+    const edits: Command[][] = [];
+    const apply = (commands: Command[]) => {
+      const sheet = doc.project!.sheets[0];
+      for (const c of commands) {
+        if (c.type === "move_entities") {
+          for (const id of c.ids) {
+            const e = sheet.entities[id] as Entity & { at?: Point; points?: Point[] };
+            if (e.at) e.at = { x: e.at.x + c.dx, y: e.at.y + c.dy };
+            if (e.points) e.points = e.points.map((p) => ({ x: p.x + c.dx, y: p.y + c.dy }));
+          }
+        } else if (c.type === "update_entity" || c.type === "add_entity") {
+          sheet.entities[c.entity.id] = c.entity;
+        } else if (c.type === "delete_entities") {
+          for (const id of c.ids) delete sheet.entities[id];
+        }
+      }
+    };
+    const later = async (commands: Command[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      edits.push(commands);
+      apply(commands);
+      return emptyPatch;
+    };
+    vi.spyOn(ipc, "executeCommand").mockImplementation((command) => later([command]));
+    vi.spyOn(ipc, "executeBatch").mockImplementation((commands) => later(commands));
+    return edits;
+  }
+  const pointsOf = (doc: ReturnType<typeof useDocumentStore>, id: string) =>
+    (doc.project!.sheets[0].entities[id] as Entity & { points: Point[] }).points;
+
+  // ja: 矢印キーを続けて2回押しても、2回目は1回目が反映された図面から計算されるので、配線の端はピンに付いたままになる
+  it("keeps the wire on the pin when an arrow key is pressed twice in quick succession", async () => {
+    const { doc, controller } = setup(part("r", 40, 20), wire("w", [0, 20], [35, 20]));
+    liveBackend(doc);
+    doc.selection = new Set(["r"]);
+    await Promise.all([controller.onKeyDown(key("ArrowRight")), controller.onKeyDown(key("ArrowRight"))]);
+    expect((doc.project!.sheets[0].entities.r as Entity & { at: Point }).at).toEqual({ x: 45, y: 20 });
+    expect(pointsOf(doc, "w")).toEqual([
+      { x: 0, y: 20 },
+      { x: 40, y: 20 },
+    ]);
+  });
+
+  // ja: R を続けて2回押すと、部品は2回分 (180度) 回る
+  it("turns the part twice when R is pressed twice in quick succession", async () => {
+    const { doc, controller } = setup(part("r", 40, 20));
+    liveBackend(doc);
+    doc.selection = new Set(["r"]);
+    await Promise.all([controller.onKeyDown(key("r")), controller.onKeyDown(key("r"))]);
+    expect((doc.project!.sheets[0].entities.r as Entity & { rotation: number }).rotation).toBe(180);
+  });
+
+  // ja: T字につながった2本の配線と接続点をまとめて動かしても、接続点は増えない
+  it("adds no second junction when two joined wires are moved together with their junction", async () => {
+    const junction: Entity = { kind: "junction", id: "j", at: { x: 20, y: 20 } };
+    const { doc, controller } = setup(wire("h", [0, 20], [40, 20]), wire("v", [20, 20], [20, 40]), junction);
+    const edits = liveBackend(doc);
+    doc.selection = new Set(["h", "v", "j"]);
+    await controller.onKeyDown(key("ArrowRight"));
+    await controller.onKeyDown(key("ArrowRight"));
+    expect(edits.flat().filter((c) => c.type === "add_entity")).toEqual([]);
+    const junctions = Object.values(doc.project!.sheets[0].entities).filter((e) => e.kind === "junction");
+    expect(junctions).toHaveLength(1);
+  });
+
+  // ja: 配線でつないだ2つの部品を、ピンが重なる位置まで寄せても配線は消えない (長さの無い配線として残り、ピン同士はつながったまま)。離すと元の配線に戻る
+  it("keeps the wire between two parts when one is moved until their pins touch, and stretches it again when moved away", async () => {
+    const { doc, controller } = setup(part("q", 20, 20), part("p", 40, 20, "R2"), wire("w", [25, 20], [35, 20]));
+    const edits = liveBackend(doc);
+    doc.selection = new Set(["p"]);
+    for (let i = 0; i < 4; i++) await controller.onKeyDown(key("ArrowLeft"));
+    expect(edits.flat().some((c) => c.type === "delete_entities")).toBe(false);
+    expect(pointsOf(doc, "w").every((p) => p.x === 25 && p.y === 20)).toBe(true);
+    await controller.onKeyDown(key("ArrowRight"));
+    expect(pointsOf(doc, "w")).toEqual([
+      { x: 25, y: 20 },
+      { x: 27.5, y: 20 },
+    ]);
+  });
+});
+
+describe("what the screen sees after a sheet switch", () => {
+  // ja: 配線ツールのままシートを切り替えると選択ツールへ戻り、その変化は画面 (リボンのボタンの強調など) にも伝わる
+  it("tells the screen that the tool went back to select when the sheet changes", () => {
+    const doc = seedSheets(sheetOf("sheet-1", []), sheetOf("sheet-2", []));
+    const controller = controllerAt(doc);
+    controller.setTool("wire");
+    const seen: string[] = [];
+    const stop = watchEffect(() => seen.push(controller.tool), { flush: "sync" });
+    doc.activeSheetId = "sheet-2";
+    stop();
+    expect(seen).toEqual(["wire", "select"]);
+  });
+
+  // ja: マウスを動かさずに拡大してからクリックしても、配線の点は拡大後にカーソルが指している位置に置かれる
+  it("places a wire point where the cursor points after zooming without moving the mouse", () => {
+    const { controller } = setup();
+    controller.viewSize = { w: 400, h: 300 };
+    controller.setTool("wire");
+    controller.onPointerMove({ x: 100, y: 100 });
+    controller.onWheel({ x: 0, y: 0 }, { deltaX: 0, deltaY: -100, deltaMode: 0, ctrlKey: false, wheelDeltaY: 120, timeStamp: 1 });
+    const expected = controller.vp.snap(controller.vp.toWorld({ x: 100, y: 100 }));
+    expect(controller.cursorWorld).toEqual(expected);
+  });
+});
+
 describe("reference numbering", () => {
+  // ja: 配置案の複製シートに部品を置くときは、そのシートにある番号も数える (同じシートで番号が重ならない)
+  it("counts the variant sheet itself when placing on it", () => {
+    const doc = seedSheets(
+      sheetOf("variant", [part("a", 10, 10, "R1"), part("b", 30, 10, "R2")], { variant_of: "main" } as Partial<Sheet>),
+      sheetOf("main", [part("c", 10, 10, "R1")]),
+    );
+    const controller = controllerAt(doc);
+    expect(controller.nextReference("R")).toBe("R3");
+  });
+
   // ja: 参照記号はプロジェクトの全シートを通して採番する
   it("numbers a new part after the parts on every sheet of the project", () => {
     const doc = seedSheets(sheetOf("sheet-1", [part("p1", 100, 100)]), sheetOf("sheet-2", []));

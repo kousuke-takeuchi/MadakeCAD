@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4247仕様項目**。
+全6領域・**4265仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3746,6 +3746,7 @@
 - ピンチ操作は、直後のマウスホイールの判定に影響しない <sub>`deciding what a wheel event does`</sub>
 - wheelDeltaYが無い環境では、大きな整数の縦移動をマウスホイールと判断する <sub>`deciding what a wheel event does`</sub>
 - wheelDeltaYが無い環境では、小さい・小数・横を含む移動はトラックパッドと判断する <sub>`deciding what a wheel event does`</sub>
+- Ctrl を押しながらマウスホイールを1段回すと、1段分だけ拡大する (一気に上限まで飛ばない) <sub>`deciding what a wheel event does`</sub>
 
 ### wireLegend
 
@@ -4177,6 +4178,7 @@
 - 表題欄のバインドはプロジェクト文脈で解決される(「3枚中2枚目」がシートごとに入る) <sub>`document store: 図枠テンプレートの解決`</sub>
 - シートが1枚も無ければ図枠の描画情報は無い(空の図面でも落ちない) <sub>`document store: 図枠テンプレートの解決`</sub>
 - 変更の通知が1つ抜けて届いたら、図面全体を読み直して画面を実際の図面に合わせる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 読み直している間に次の変更が届いて、読んだ内容のほうが古くなったら、もう一度読み直す (抜けた変更を取りこぼしたままにしない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 変更の通知が順番どおりに届いている間は、図面を読み直さない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 図面を丸ごと差し替える通知 (図面を開いたとき) は、番号が飛んでいても読み直さない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 読み直したあとも、表示中のシートが残っていればそのシートを表示し続け、消えた要素は選択から外す <sub>`document store: 版番号の抜けと履歴の状態`</sub>
@@ -4676,6 +4678,15 @@
 - 部品を回転すると配線の端は回転後のピンに乗り、すべての区間は水平か垂直のままになる <sub>`wires following a rotated or mirrored part`</sub>
 - 部品を左右反転すると配線の端は反転後のピンに乗り、すべての区間は水平か垂直のままになる <sub>`wires following a rotated or mirrored part`</sub>
 - 両端が同じ部品につながる配線は、部品と一緒に回転する <sub>`wires following a rotated or mirrored part`</sub>
+- 部品を左右に反転すると、左のピンにつながっていた配線は部品をよけて反対側へ回り込む (もう一方のピンには触れないので、部品が短絡しない) <sub>`following wires never touch another pin of the turned part`</sub>
+- 部品を90度回しても、追従した配線はもう一方のピンに触れない <sub>`following wires never touch another pin of the turned part`</sub>
+- 配線が別のピンに触れない普通の移動では、回り込まずに最短の形のまま追従する <sub>`following wires never touch another pin of the turned part`</sub>
+- 配線の途中に別の配線が接続点でつながっているとき、部品を動かしても追従した配線はその接続点を通ったままになる (分岐が外れない) <sub>`following wires keep what was connected along them`</sub>
+- 配線の途中に置いたネットラベルも、部品を動かしたあと配線の上に残る (ネット名が消えない) <sub>`following wires keep what was connected along them`</sub>
+- 追従した配線は、近くにある別の部品のピンの上を通らない (つないでいない部品とつながらない) <sub>`following wires keep what was connected along them`</sub>
+- 選んだ2つの部品の間の配線は形を変えずに一緒に動き、その配線から分岐した配線と接続点も付いていく <sub>`following wires keep what was connected along them`</sub>
+- ピン同士が重なった位置に残っている長さの無い配線は、片方の部品を離すとその間をつなぐ配線に戻る <sub>`following wires keep what was connected along them`</sub>
+- 計画を当てたあとのシートでは、一緒に動かしたものは新しい位置に、形を変えた配線は新しい形になっている (元のシートは変わらない) <sub>`the sheet after a plan`</sub>
 - 変更後のピン位置には、動いた部品と動かない部品の両方のピンが含まれる <sub>`the result of a plan`</sub>
 - 定義が見つからない部品のピンは数えない <sub>`the result of a plan`</sub>
 - 計画を立てても元の図面は書き換わらない <sub>`the result of a plan`</sub>
@@ -4712,6 +4723,13 @@
 - 反転した状態で配置した部品は、反転して置かれる <sub>`moving, rotating and mirroring`</sub>
 - 矢印キーは選択中のものをグリッド1つ分 (2.5mm) 動かす <sub>`moving, rotating and mirroring`</sub>
 - 何も選んでいないときの矢印キーは使われない <sub>`moving, rotating and mirroring`</sub>
+- 矢印キーを続けて2回押しても、2回目は1回目が反映された図面から計算されるので、配線の端はピンに付いたままになる <sub>`moving connected things again and again`</sub>
+- R を続けて2回押すと、部品は2回分 (180度) 回る <sub>`moving connected things again and again`</sub>
+- T字につながった2本の配線と接続点をまとめて動かしても、接続点は増えない <sub>`moving connected things again and again`</sub>
+- 配線でつないだ2つの部品を、ピンが重なる位置まで寄せても配線は消えない (長さの無い配線として残り、ピン同士はつながったまま)。離すと元の配線に戻る <sub>`moving connected things again and again`</sub>
+- 配線ツールのままシートを切り替えると選択ツールへ戻り、その変化は画面 (リボンのボタンの強調など) にも伝わる <sub>`what the screen sees after a sheet switch`</sub>
+- マウスを動かさずに拡大してからクリックしても、配線の点は拡大後にカーソルが指している位置に置かれる <sub>`what the screen sees after a sheet switch`</sub>
+- 配置案の複製シートに部品を置くときは、そのシートにある番号も数える (同じシートで番号が重ならない) <sub>`reference numbering`</sub>
 - 参照記号はプロジェクトの全シートを通して採番する <sub>`reference numbering`</sub>
 - 比較用の配置案シートの部品は採番に数えない <sub>`reference numbering`</sub>
 - ツールを切り替えると選択が外れる <sub>`tools, selection and keys`</sub>

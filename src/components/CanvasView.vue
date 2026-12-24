@@ -272,23 +272,35 @@ function toLocal(ev: PointerEvent | WheelEvent | MouseEvent) {
 /**
  * キャンバスの押下。**Alt(Option)+クリックは参照サーフィン** (spec §4): 押した要素の
  * 「同じものが図面のどこに出てくるか」をポップアップで出す。素のクリックは今までどおり
- * 選択・作画なので、既存の操作は変わらない。
+ * 選択・作画なので、既存の操作は変わらない。開くのはボタンを離したとき (`onPointerUp`)。
  */
-async function onPointerDown(ev: PointerEvent) {
+/** Alt(Option) を押したまま押した位置。動かさずに離したら参照サーフィンを開く。 */
+let altPress: { local: { x: number; y: number }; clientX: number; clientY: number } | null = null;
+/** これ以上動いたらドラッグとみなす距離 (px)。 */
+const ALT_CLICK_SLOP_PX = 3;
+
+function onPointerDown(ev: PointerEvent) {
   const local = toLocal(ev);
-  if (ev.altKey && ev.button === 0 && store.activeSheet) {
-    const hit = controller.hitTest(controller.vp.toWorld(local));
-    if (hit && (await surfer.openAt(store.project, store.activeSheet.id, hit, {
-      x: ev.clientX,
-      y: ev.clientY,
-    }))) {
-      return;
-    }
-  }
+  altPress = ev.altKey && ev.button === 0 ? { local, clientX: ev.clientX, clientY: ev.clientY } : null;
   surfer.close();
   canvasRef.value?.focus();
   canvasRef.value?.setPointerCapture(ev.pointerId);
   controller.onPointerDown(local, ev);
+}
+
+/**
+ * ボタンを離した。Alt(Option) を押したまま動かさずに離したときだけ参照サーフィンを開く。
+ * 動かしていれば、部品だけを動かす Alt+ドラッグ (配線は付いてこない) として扱う。
+ */
+async function onPointerUp(ev: PointerEvent) {
+  const press = altPress;
+  altPress = null;
+  const local = toLocal(ev);
+  await controller.onPointerUp();
+  if (!press || !store.activeSheet) return;
+  if (Math.hypot(local.x - press.local.x, local.y - press.local.y) > ALT_CLICK_SLOP_PX) return;
+  const hit = controller.hitTest(controller.vp.toWorld(press.local));
+  if (hit) await surfer.openAt(store.project, store.activeSheet.id, hit, { x: press.clientX, y: press.clientY });
 }
 
 onMounted(() => {
@@ -351,7 +363,7 @@ watch(() => store.activeSheetId, () => scheduleDraw());
       tabindex="0"
       @pointerdown="onPointerDown"
       @pointermove="onCanvasPointerMove"
-      @pointerup="() => controller.onPointerUp()"
+      @pointerup="onPointerUp"
       @pointerleave="() => { controller.cursorScreen = null; probe = null; controller.requestRedraw(); }"
       @wheel.prevent="(e) => controller.onWheel(toLocal(e), wheelInput(e))"
       @dblclick="() => controller.onDoubleClick()"

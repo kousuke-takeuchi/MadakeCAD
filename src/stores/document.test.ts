@@ -362,6 +362,30 @@ describe("document store: 版番号の抜けと履歴の状態", () => {
     expect(store.revision).toBe(4);
   });
 
+  // ja: 読み直している間に次の変更が届いて、読んだ内容のほうが古くなったら、もう一度読み直す (抜けた変更を取りこぼしたままにしない)
+  it("reloads again when a newer change arrives while the first reload is still on its way", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    store.revision = 1;
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 4, can_undo: true, can_redo: false });
+    let release: (() => void) | null = null;
+    const stale = { revision: 3, project: { ...testProject(), name: "stale" }, can_undo: true, can_redo: false };
+    const fresh = { revision: 4, project: { ...testProject(), name: "fresh" }, can_undo: true, can_redo: false };
+    const getProject = vi
+      .spyOn(ipc, "getProject")
+      .mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve(stale))))
+      .mockResolvedValue(fresh);
+    store.applyPatch({ revision: 3, ops: [] });
+    await flush();
+    store.applyPatch({ revision: 4, ops: [] });
+    release!();
+    await flush();
+    await flush();
+    expect(getProject).toHaveBeenCalledTimes(2);
+    expect(store.project?.name).toBe("fresh");
+    expect(store.revision).toBe(4);
+  });
+
   // ja: 変更の通知が順番どおりに届いている間は、図面を読み直さない
   it("does not reload the drawing while change notices arrive in order", async () => {
     const store = useDocumentStore();

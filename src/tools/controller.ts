@@ -50,7 +50,7 @@ import { WheelClassifier, type WheelInput } from "../canvas/wheel";
 import { paperSizeMm } from "../canvas/frameTemplate";
 import { watch } from "vue";
 import { boxMode, boxSelect, defaultGeometry, type EntityGeometry } from "./boxSelect";
-import { planCommands, planTransform, selectionPivot, type Transform, type TransformPlan } from "./connectedTransform";
+import { applyPlan, planCommands, planTransform, selectionPivot, type Transform, type TransformPlan } from "./connectedTransform";
 import { missingJunctions } from "./junctions";
 import { nextReference as nextProjectReference } from "./reference";
 import { expandAnchors, samePoint, type WireAnchor } from "./wireRoute";
@@ -61,6 +61,7 @@ import {
   type Entity,
   type Macro,
   type Point,
+  type Sheet,
   type SymbolInstance,
   type UnplacedComponent,
   type DimAnchor,
@@ -237,11 +238,17 @@ export class EditorController {
   private rubberEnd: Pt = { x: 0, y: 0 };
   private spaceHeld = false;
 
-  constructor(private store: DocumentStore) {
-    // シートの切り替えはどこから起きても (タブ・ツリー・検証結果のジャンプ) ここで受ける。
-    // 同期で受けるのは、切り替えた直後に呼ばれる reveal より先に表示位置を戻しておくため
-    watch(
-      () => store.activeSheetId,
+  constructor(private store: DocumentStore) {}
+
+  /**
+   * シートの切り替えを受け取り始める。切り替えはどこから起きても (タブ・ツリー・検証結果のジャンプ) ここで受ける。
+   * 画面が使うリアクティブな自分 (`reactive(controller)`) から呼ぶこと: そうしないと、ここで戻した
+   * ツールや表示位置がリボン・ステータスバーへ伝わらない。
+   * 同期で受けるのは、切り替えた直後に呼ばれる reveal より先に表示位置を戻しておくため。
+   */
+  attach(): () => void {
+    return watch(
+      () => this.store.activeSheetId,
       (next, prev) => this.onSheetChanged(next, prev),
       { flush: "sync" },
     );
@@ -274,6 +281,7 @@ export class EditorController {
     if (!sheet || this.viewSize.w <= 0 || this.viewSize.h <= 0) return;
     const { w, h } = paperSizeMm(sheet);
     this.vp.fit(w, h, this.viewSize.w, this.viewSize.h);
+    this.syncCursor();
     this.requestRedraw();
   }
 
@@ -285,6 +293,7 @@ export class EditorController {
     const bounds = this.boundsOf(ids);
     if (!bounds || this.viewSize.w <= 0) return;
     this.vp.fitRect(bounds.min, bounds.max, this.viewSize.w, this.viewSize.h, 60, 40);
+    this.syncCursor();
     this.requestRedraw();
   }
 
@@ -292,6 +301,7 @@ export class EditorController {
   zoomBy(factor: number) {
     const anchor = this.cursorScreen ?? { x: this.viewSize.w / 2, y: this.viewSize.h / 2 };
     this.vp.zoomAt(anchor, factor);
+    this.syncCursor();
     this.requestRedraw();
   }
 
@@ -416,6 +426,7 @@ export class EditorController {
     const changed = this.tool !== tool;
     this.tool = tool;
     this.placeMirror = false;
+    this.placeRotation = 0;
     this.dimFirst = null;
     this.placeReference = null;
     this.placeLabel = null;
@@ -816,12 +827,19 @@ export class EditorController {
     this.requestRedraw();
   }
 
+  /** 表示位置や倍率を変えたあと、カーソルが指す図面上の位置を合わせ直す (プレビューと確定がずれないように)。 */
+  private syncCursor() {
+    if (!this.cursorScreen) return;
+    const world = this.vp.toWorld(this.cursorScreen);
+    this.cursorRaw = world;
+    this.cursorWorld = this.snapEnabled ? this.vp.snap(world) : world;
+  }
+
   onPointerMove(screen: Pt, ev?: { altKey: boolean }) {
     this.cursorScreen = screen;
-    const world = this.vp.toWorld(screen);
-    this.cursorRaw = world;
     if (ev) this.altHeld = ev.altKey;
-    this.cursorWorld = this.snapEnabled ? this.vp.snap(world) : world;
+    this.syncCursor();
+    const world = this.vp.toWorld(screen);
     switch (this.dragMode) {
       case "pan":
         this.vp.pan(screen.x - this.dragStartScreen.x, screen.y - this.dragStartScreen.y);
@@ -949,6 +967,7 @@ export class EditorController {
     const action = this.wheel.classify(ev);
     if (action.kind === "zoom") this.vp.zoomAt(screen, action.factor);
     else this.vp.pan(action.dx, action.dy);
+    this.syncCursor();
     this.requestRedraw();
   }
 
@@ -1168,12 +1187,12 @@ export class EditorController {
    * 選択したものを、その中心で90度回す・左右に反転する・上下に反転する。
    * 部品のピンにつながった配線は追従する。1回の編集 (元に戻す1回で戻る)。
    */
-  private async transformSelection(kind: "rotate" | "mirror_x" | "mirror_y") {
-    const sheet = this.store.activeSheet;
-    if (!sheet) return;
-    const pivot = selectionPivot(sheet, [...this.store.selection]);
-    await this.commitTransform({ kind, pivot }, true);
+  private transformSelection(kind: "rotate" | "mirror_x" | "mirror_y"): Promise<void> {
+    return this.commitTransform((sheet, ids) => ({ kind, pivot: selectionPivot(sheet, ids) }), true);
   }
+
+  /** 編集を1つずつ順に流すための列 (前の編集が図面に反映されてから次を計算する)。 */
+  private editQueue: Promise<void> = Promise.resolve();
 
   /** 移動ドラッグ中の計画 (追従する配線をプレビューに出す)。 */
   private planMove(): TransformPlan | null {
@@ -1192,22 +1211,42 @@ export class EditorController {
    * 選択したものを動かす・回す・反転する。`follow`なら部品のピンにつながった配線の端も追従し、
    * 動いた配線の端がほかの配線の途中に乗ったらそこへ接続点を足す。全部で1回の編集。
    */
-  private async commitTransform(t: Transform, follow: boolean) {
+  private commitTransform(
+    transform: Transform | ((sheet: Sheet, ids: string[]) => Transform),
+    follow: boolean,
+  ): Promise<void> {
+    // キーを続けて押したとき、前の編集が届く前の図面から次を計算すると配線がピンから外れる。順に流す
+    const step = this.editQueue.then(() => this.commitTransformNow(transform, follow));
+    this.editQueue = step.catch(() => undefined);
+    return step;
+  }
+
+  private async commitTransformNow(
+    transform: Transform | ((sheet: Sheet, ids: string[]) => Transform),
+    follow: boolean,
+  ) {
     const sheet = this.store.activeSheet;
     const ids = [...this.store.selection];
     if (!sheet || !ids.length) return;
+    const t = typeof transform === "function" ? transform(sheet, ids) : transform;
     const plan = planTransform(sheet, this.store.resolveInstance, ids, t, { follow });
-    // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す
+    // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
+    // ただし2つのピンが重なった位置なら残す (配線を消すとピン同士のつながりが無くなるため)
+    const joinsPins = (p: Point) => plan.pinsAfter.filter((q) => samePoint(q, p)).length >= 2;
     const dead = new Set(
       plan.updates
-        .filter((e) => e.kind === "wire" && e.points.every((p) => samePoint(p, e.points[0])))
+        .filter(
+          (e) => e.kind === "wire" && e.points.every((p) => samePoint(p, e.points[0])) && !joinsPins(e.points[0]),
+        )
         .map((e) => e.id),
     );
     const commands = planCommands(sheet.id, { ...plan, updates: plan.updates.filter((e) => !dead.has(e.id)) }, t);
     if (dead.size) commands.push({ type: "delete_entities", sheet_id: sheet.id, ids: [...dead] });
+    // 接続点の過不足は、編集後の図面で調べる (一緒に動かした接続点は動いた先にある)
+    const after = applyPlan(sheet, plan, t);
     const remaining = {
-      ...sheet,
-      entities: Object.fromEntries(Object.entries(sheet.entities).filter(([id]) => !dead.has(id))),
+      ...after,
+      entities: Object.fromEntries(Object.entries(after.entities).filter(([id]) => !dead.has(id))),
     };
     const changed = plan.changedWires.filter((w) => !dead.has(w.id));
     for (const at of missingJunctions(remaining, changed, plan.pinsAfter)) {
@@ -1276,7 +1315,7 @@ export class EditorController {
    * シートごとに数えると2枚目の最初のリレーもK1になり、帳票で1枚目のK1と同じ機器になる。
    */
   nextReference(prefix: string): string {
-    return nextProjectReference(this.store.project, prefix);
+    return nextProjectReference(this.store.project, prefix, this.store.activeSheetId);
   }
 
   /**

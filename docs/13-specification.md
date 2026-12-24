@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4247 specification clauses** across 6 areas.
+**4265 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3746,6 +3746,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a pinch does not turn a following mouse wheel into a pan <sub>`deciding what a wheel event does`</sub>
 - without wheelDeltaY a large whole vertical movement is a mouse wheel <sub>`deciding what a wheel event does`</sub>
 - without wheelDeltaY small, fractional or sideways movement is a trackpad pan <sub>`deciding what a wheel event does`</sub>
+- zooms by one step for one mouse wheel notch with Ctrl held <sub>`deciding what a wheel event does`</sub>
 
 ### wireLegend
 
@@ -4177,6 +4178,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - binds the title block against the project, so each sheet knows its own number out of the total <sub>`document store: 図枠テンプレートの解決`</sub>
 - has no frame options at all when the project holds no sheet <sub>`document store: 図枠テンプレートの解決`</sub>
 - reloads the whole drawing when a change notice was skipped, so the screen matches the real drawing <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- reloads again when a newer change arrives while the first reload is still on its way <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - does not reload the drawing while change notices arrive in order <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - does not reload after a notice that replaces the whole drawing, even when its number jumps <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - keeps showing the same sheet after a reload when it still exists, and drops vanished items from the selection <sub>`document store: 版番号の抜けと履歴の状態`</sub>
@@ -4676,6 +4678,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the wire on the rotated pin with only horizontal and vertical segments <sub>`wires following a rotated or mirrored part`</sub>
 - keeps the wire on the mirrored pin with only horizontal and vertical segments <sub>`wires following a rotated or mirrored part`</sub>
 - rotates a wire whose both ends are on the selected part <sub>`wires following a rotated or mirrored part`</sub>
+- routes the wire around the part when a mirror moves its pin to the far side, without touching the other pin <sub>`following wires never touch another pin of the turned part`</sub>
+- keeps the following wire off the other pin after a 90 degree turn <sub>`following wires never touch another pin of the turned part`</sub>
+- keeps the plain shortest shape when no other pin is in the way <sub>`following wires never touch another pin of the turned part`</sub>
+- still passes through a junction on its middle after the part moves <sub>`following wires keep what was connected along them`</sub>
+- still passes under a net label placed on its middle <sub>`following wires keep what was connected along them`</sub>
+- does not run over a pin of a neighbouring part <sub>`following wires keep what was connected along them`</sub>
+- carries a wire between two moved parts together with the junction and the branch on it <sub>`following wires keep what was connected along them`</sub>
+- stretches a zero-length wire between two touching pins when one part moves away <sub>`following wires keep what was connected along them`</sub>
+- shows moved entities at their new place and reshaped wires in their new shape without changing the original <sub>`the sheet after a plan`</sub>
 - reports the pin places of every part after the edit <sub>`the result of a plan`</sub>
 - skips the pins of a part whose definition is unknown <sub>`the result of a plan`</sub>
 - does not modify the sheet <sub>`the result of a plan`</sub>
@@ -4712,6 +4723,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - places a mirrored part after X was pressed <sub>`moving, rotating and mirroring`</sub>
 - moves the selection by one grid step with an arrow key <sub>`moving, rotating and mirroring`</sub>
 - does not handle arrow keys without a selection <sub>`moving, rotating and mirroring`</sub>
+- keeps the wire on the pin when an arrow key is pressed twice in quick succession <sub>`moving connected things again and again`</sub>
+- turns the part twice when R is pressed twice in quick succession <sub>`moving connected things again and again`</sub>
+- adds no second junction when two joined wires are moved together with their junction <sub>`moving connected things again and again`</sub>
+- keeps the wire between two parts when one is moved until their pins touch, and stretches it again when moved away <sub>`moving connected things again and again`</sub>
+- tells the screen that the tool went back to select when the sheet changes <sub>`what the screen sees after a sheet switch`</sub>
+- places a wire point where the cursor points after zooming without moving the mouse <sub>`what the screen sees after a sheet switch`</sub>
+- counts the variant sheet itself when placing on it <sub>`reference numbering`</sub>
 - numbers a new part after the parts on every sheet of the project <sub>`reference numbering`</sub>
 - ignores parts on a layout variant sheet when numbering <sub>`reference numbering`</sub>
 - clears the selection when the tool changes <sub>`tools, selection and keys`</sub>
