@@ -230,7 +230,7 @@ async fn the_plc_io_report_is_exported_like_any_other_report() {
     let csv = std::fs::read_to_string(&path).expect("書き出したCSV");
     assert_eq!(
         csv.lines().next().unwrap(),
-        "モジュール,アドレス,信号名,接続先,線番,コメント"
+        "\u{feff}モジュール,アドレス,信号名,接続先,線番,コメント"
     );
     assert!(csv.contains("PLC1,X0,起動押釦"), "{csv}");
     std::fs::remove_file(&path).ok();
