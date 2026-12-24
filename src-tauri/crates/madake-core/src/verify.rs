@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
-use crate::netlist::{extract_netlist, on_wire, pin_positions, CONNECT_EPS};
+use crate::netlist::{extract_netlist, on_wire, pin_positions, Net, CONNECT_EPS};
 use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
-use crate::spice::{ContactMode, DeckOptions};
+use crate::spice::{is_fuse, potential_groups, ContactMode, DeckOptions};
 use crate::symbol::{ContactKind, ContactPosition, SimRole, SymbolDef};
 use crate::EntityId;
 
@@ -80,17 +80,16 @@ enum Scope {
 }
 
 fn report_scoped(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>, scope: Scope) -> VerifyReport {
-    let check = |sim: Option<&SimResult>| match scope {
-        Scope::Sheet => verify_sheet_with(sheet, symbols, sim),
-        Scope::Project => electrical(sheet, symbols, sim, scope),
-    };
+    // ネットリストは接点の状態によらないので、1回だけ作って使い回す
+    let nets = extract_netlist(sheet, symbols);
     let mut solved = simulate(sheet, symbols, exe, ContactPosition::Rest);
-    let mut diagnostics = check(solved.result.as_ref());
+    let mut found = electrical(sheet, symbols, &nets, solved.result.as_ref(), scope);
 
-    // c接点があるシートは切り替えた側も計算し、初めて出た指摘を足す
-    if solved.has_source && has_switching_contact(sheet, symbols) {
+    // c接点があるシートは切り替えた側も計算し、初めて出た指摘を足す (近似計算は接点の側を区別しないので1回でよい)
+    if exe.is_some() && solved.has_source && has_switching_contact(sheet, symbols) {
         let other = simulate(sheet, symbols, exe, ContactPosition::Operated);
-        merge_findings(&mut diagnostics, check(other.result.as_ref()));
+        let both_solved = solved.result.is_some() && other.result.is_some();
+        merge_findings(&mut found, electrical(sheet, symbols, &nets, other.result.as_ref(), scope), both_solved);
         for warning in other.device_warnings {
             if !solved.device_warnings.contains(&warning) {
                 solved.device_warnings.push(warning);
@@ -100,6 +99,18 @@ fn report_scoped(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::P
             solved.status = other.status;
         }
     }
+    let electrical = found.into_iter().map(|f| f.diagnostic);
+    let mut diagnostics = match scope {
+        Scope::Sheet => {
+            let mut all = erc(sheet, symbols, &nets);
+            all.extend(electrical);
+            // 多芯ケーブルの芯数超過 (M4 §5)
+            all.extend(crate::cable::check_cables(sheet));
+            all.extend(crate::port::check_ports(sheet));
+            all
+        }
+        Scope::Project => electrical.collect(),
+    };
 
     for (id, message) in &solved.device_warnings {
         diagnostics.push(Diagnostic {
@@ -152,31 +163,66 @@ fn report_scoped(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::P
     VerifyReport { diagnostics, solve: solved.status, assumptions }
 }
 
-/// c接点を切り替えた側の指摘を足す。同じ指摘は1回だけにする。
-fn merge_findings(found: &mut Vec<Diagnostic>, other: Vec<Diagnostic>) {
-    for d in other {
-        match d.code.as_str() {
+/// 電気検証の指摘と、同じ指摘どうしで重さを比べる値 (電流や電圧降下の割合。比べるものがなければ 0)。
+struct Finding {
+    diagnostic: Diagnostic,
+    magnitude: f64,
+}
+
+impl Finding {
+    /// 重い順に比べるための値 (エラーが先、同じなら値の大きいほう)。
+    fn is_worse_than(&self, other: &Finding) -> bool {
+        let rank = |f: &Finding| match f.diagnostic.severity {
+            Severity::Error => 2,
+            Severity::Warning => 1,
+            Severity::Info => 0,
+        };
+        rank(self).cmp(&rank(other)).then(self.magnitude.total_cmp(&other.magnitude)).is_gt()
+    }
+}
+
+/// c接点を切り替えた側の指摘を足す。同じ指摘は1回だけにし、重いほうを残す。
+/// `both_solved` は両側とも回路計算ができたとき。
+fn merge_findings(found: &mut Vec<Finding>, other: Vec<Finding>, both_solved: bool) {
+    // 電流が流れない負荷は、両側のどちらでも流れないものだけを知らせる
+    if both_solved {
+        let idle = |list: &[Finding]| -> BTreeSet<EntityId> {
+            let of_code = list.iter().filter(|f| f.diagnostic.code == LOAD_NOT_ENERGIZED);
+            of_code.flat_map(|f| f.diagnostic.entity_ids.iter().copied()).collect()
+        };
+        let in_other = idle(&other);
+        found.retain(|f| f.diagnostic.code != LOAD_NOT_ENERGIZED || in_other.contains(&f.diagnostic.entity_ids[0]));
+    }
+    for f in other {
+        let d = &f.diagnostic;
+        if both_solved && d.code == LOAD_NOT_ENERGIZED {
+            continue;
+        }
+        let same = found.iter_mut().find(|g| {
+            let g = &g.diagnostic;
+            g.code == d.code
+                && match d.code.as_str() {
+                    VOLTAGE_DROP_UNEVALUATED => true,
+                    // 電圧降下は負荷 (先頭) ごと
+                    VOLTAGE_DROP => g.entity_ids.first() == d.entity_ids.first(),
+                    _ => g.entity_ids == d.entity_ids,
+                }
+        });
+        match same {
+            None => found.push(f),
             // 長さが未入力の電線は、両側の分をまとめて1件にする
-            VOLTAGE_DROP_UNEVALUATED => match found.iter_mut().find(|f| f.code == d.code) {
-                Some(f) => {
-                    for id in d.entity_ids {
-                        if !f.entity_ids.contains(&id) {
-                            f.entity_ids.push(id);
-                        }
+            Some(g) if d.code == VOLTAGE_DROP_UNEVALUATED => {
+                let ids = &mut g.diagnostic.entity_ids;
+                for id in &d.entity_ids {
+                    if !ids.contains(id) {
+                        ids.push(*id);
                     }
-                    f.message = unevaluated_message(f.entity_ids.len());
                 }
-                None => found.push(d),
-            },
-            // 電圧降下は負荷 (先頭) ごと
-            VOLTAGE_DROP => {
-                if !found.iter().any(|f| f.code == d.code && f.entity_ids.first() == d.entity_ids.first()) {
-                    found.push(d);
-                }
+                g.diagnostic.message = unevaluated_message(ids.len());
             }
-            _ => {
-                if !found.iter().any(|f| f.code == d.code && f.entity_ids == d.entity_ids) {
-                    found.push(d);
+            Some(g) => {
+                if f.is_worse_than(g) {
+                    *g = f;
                 }
             }
         }
@@ -215,9 +261,12 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     for sheet in project.sheets.iter().filter(|s| !s.is_panel()) {
         let defs = crate::symbol::sheet_symbol_defs(sheet);
         let found = if sheet.is_variant() {
-            report_with(sheet, &defs, exe).diagnostics
+            // 計算についての通知は、プロジェクト全体の分だけを出す
+            let mut found = report_with(sheet, &defs, exe).diagnostics;
+            found.retain(|d| !["elec.assumptions", "elec.not_evaluated", "elec.approximate_mode"].contains(&d.code.as_str()));
+            found
         } else {
-            let mut found = erc(sheet, &defs);
+            let mut found = erc(sheet, &defs, &extract_netlist(sheet, &defs));
             found.extend(crate::cable::check_cables(sheet));
             found.extend(crate::port::check_ports(sheet));
             found
@@ -234,13 +283,14 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     }
     let electrical = project_electrical(project, exe);
     diags.extend(electrical.diagnostics);
-    diags.extend(project_label_conflicts(project));
-    diags.extend(project_contact_poles(project));
+    let netlist = crate::xref::extract_netlist_project(project);
+    diags.extend(project_label_conflicts(&netlist));
+    diags.extend(project_contact_poles(project, &netlist));
     // 1つの機器を複数の図に分けて描く部分表示は、ピンの重なりと型番の食い違いをプロジェクト全体で見る
     diags.extend(view_diagnostics(project));
     // 参照記号の重複と線番は、シートを跨いで数える
     diags.extend(project_duplicate_references(project));
-    diags.extend(project_wire_numbers(project));
+    diags.extend(project_wire_numbers(project, &netlist));
     // コイル⇔接点も1デバイスがシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::relay_xref::relay_diagnostics(project));
     // 盤レイアウト (回路図と盤の突き合わせ) もプロジェクト全体で評価する
@@ -265,6 +315,16 @@ fn project_electrical(project: &crate::model::Project, exe: Option<&std::path::P
             assumptions: Vec::new(),
         };
     };
+    let (merged, defs, owner) = merged_sheet(&sheets);
+    let mut report = report_scoped(&merged, &defs, exe, Scope::Project);
+    for d in &mut report.diagnostics {
+        d.sheet_id = d.entity_ids.first().and_then(|id| owner.get(id)).copied().unwrap_or(first.id);
+    }
+    report
+}
+
+/// 回路図シートを、互いに離して1枚に並べたシート。シンボル定義と、エンティティの元のシートも返す。
+fn merged_sheet(sheets: &[&Sheet]) -> (Sheet, Vec<SymbolDef>, BTreeMap<EntityId, SheetId>) {
     let mut merged = Sheet::new("project", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
     let mut owner: BTreeMap<EntityId, SheetId> = BTreeMap::new();
     let mut defs: Vec<SymbolDef> = Vec::new();
@@ -282,18 +342,14 @@ fn project_electrical(project: &crate::model::Project, exe: Option<&std::path::P
             owner.insert(*id, sheet.id);
         }
     }
-    let mut report = report_scoped(&merged, &defs, exe, Scope::Project);
-    for d in &mut report.diagnostics {
-        d.sheet_id = d.entity_ids.first().and_then(|id| owner.get(id)).copied().unwrap_or(first.id);
-    }
-    report
+    (merged, defs, owner)
 }
 
 /// 1つのネットに異なるネットラベルが混在している状態 (異電位ネットの直結) を
 /// プロジェクト全体の統合ネットで探す。シートを跨いで繋がったネットも1件にまとまる。
-fn project_label_conflicts(project: &crate::model::Project) -> Vec<Diagnostic> {
+fn project_label_conflicts(netlist: &crate::xref::ProjectNetlist) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
-    for net in crate::xref::extract_netlist_project(project).nets {
+    for net in &netlist.nets {
         if net.label_names.len() < 2 {
             continue;
         }
@@ -320,7 +376,7 @@ fn project_label_conflicts(project: &crate::model::Project) -> Vec<Diagnostic> {
 
 /// 同じコネクタ (参照記号) の同じ極の接点が、プロジェクト全体の統合ネットで別々のネットにある、の指摘。
 /// ネットラベルでつながったシートを跨ぐネットは1つのネットとして数える。1組につき1件だけ出す。
-fn project_contact_poles(project: &crate::model::Project) -> Vec<Diagnostic> {
+fn project_contact_poles(project: &crate::model::Project, netlist: &crate::xref::ProjectNetlist) -> Vec<Diagnostic> {
     let mut by_pole: BTreeMap<(String, String), BTreeMap<usize, Vec<(SheetId, EntityId)>>> = BTreeMap::new();
     let mut through_by_sheet: BTreeMap<SheetId, BTreeSet<String>> = BTreeMap::new();
     for sheet in &project.sheets {
@@ -331,7 +387,7 @@ fn project_contact_poles(project: &crate::model::Project) -> Vec<Diagnostic> {
             .collect();
         through_by_sheet.insert(sheet.id, throughs);
     }
-    for (ni, net) in crate::xref::extract_netlist_project(project).nets.iter().enumerate() {
+    for (ni, net) in netlist.nets.iter().enumerate() {
         for member in &net.members {
             let (Some(sheet), Some(throughs)) =
                 (project.sheet(member.sheet_id), through_by_sheet.get(&member.sheet_id))
@@ -534,10 +590,17 @@ fn wire_number_findings<'a>(
 }
 
 /// 整えバリアントと盤面を除く全シートの線番の検査。同名のネットラベルでつながったシートは1つのネット。
-fn project_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
-    let mut schematic = project.clone();
-    schematic.sheets.retain(|s| !s.is_variant() && !s.is_panel());
-    let nets: Vec<Vec<(SheetId, EntityId)>> = crate::xref::extract_netlist_project(&schematic)
+/// `all` はプロジェクトの全シートのネットリスト (除くシートがなければそのまま使う)。
+fn project_wire_numbers(project: &crate::model::Project, all: &crate::xref::ProjectNetlist) -> Vec<Diagnostic> {
+    let excluded = |s: &Sheet| s.is_variant() || s.is_panel();
+    let schematic = project.sheets.iter().any(excluded).then(|| {
+        let mut schematic = project.clone();
+        schematic.sheets.retain(|s| !excluded(s));
+        crate::xref::extract_netlist_project(&schematic)
+    });
+    let nets: Vec<Vec<(SheetId, EntityId)>> = schematic
+        .as_ref()
+        .unwrap_or(all)
         .nets
         .iter()
         .map(|n| n.members.iter().flat_map(|m| m.net.wire_ids.iter().map(|id| (m.sheet_id, *id))).collect())
@@ -638,19 +701,6 @@ pub const VIEW_PART_MISMATCH: &str = "erc.view_part_mismatch";
 /// 浮きネットラベル (配線にもピンにも載っていない) の診断コード。
 pub const DANGLING_LABEL: &str = "erc.dangling_label";
 
-pub(crate) fn verify_sheet_with(
-    sheet: &Sheet,
-    symbols: &[SymbolDef],
-    sim: Option<&SimResult>,
-) -> Vec<Diagnostic> {
-    let mut diags = erc(sheet, symbols);
-    diags.extend(electrical(sheet, symbols, sim, Scope::Sheet));
-    // 多芯ケーブルの芯数超過 (M4 §5)
-    diags.extend(crate::cable::check_cables(sheet));
-    diags.extend(crate::port::check_ports(sheet));
-    diags
-}
-
 /// ngspiceによるDC動作点の解。
 pub(crate) struct SimResult {
     /// ノード名(小文字)→電圧。枝電流("v1#branch")も含む。
@@ -669,6 +719,11 @@ impl SimResult {
                 f64::NAN
             })
         }
+    }
+
+    /// 素子を流れる電流 (A)。
+    fn amps(&self, el: &crate::spice::SpiceElement) -> f64 {
+        if el.ohms > 0.0 { (self.volt(&el.node_a) - self.volt(&el.node_b)).abs() / el.ohms } else { 0.0 }
     }
 }
 
@@ -711,7 +766,13 @@ fn simulate(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>,
     let opts = DeckOptions { contacts: ContactMode::AllClosed { changeover }, ..Default::default() };
     let deck = match crate::spice::build_deck_with(sheet, symbols, &opts) {
         Ok(deck) => deck,
-        Err(crate::spice::SpiceError::NoSource | crate::spice::SpiceError::SourceExcluded { .. }) => return not_run("このシートに電源がありません".into(), false),
+        Err(e) => {
+            let device_warnings = match e {
+                crate::spice::SpiceError::NoSource => Vec::new(),
+                crate::spice::SpiceError::SourceExcluded { devices } => devices,
+            };
+            return Solve { device_warnings, ..not_run("このシートに電源がありません".into(), false) };
+        }
     };
     let device_warnings = deck.device_warnings.clone();
     let Some(exe) = exe else {
@@ -753,6 +814,10 @@ const COPPER_RESISTIVITY: f64 = 0.0175;
 const VOLTAGE_DROP_RATIO: f64 = 0.03;
 const VOLTAGE_DROP: &str = "elec.voltage_drop";
 const VOLTAGE_DROP_UNEVALUATED: &str = "elec.voltage_drop_unevaluated";
+/// 給電する電源を1つに決められず、電圧降下を判定していない負荷。
+const VOLTAGE_DROP_NO_SUPPLY: &str = "elec.voltage_drop_unevaluated_load";
+/// 回路計算で電流が流れなかった負荷。
+const LOAD_NOT_ENERGIZED: &str = "elec.load_not_energized";
 /// 電圧降下の指摘に載せる電線の数の上限。
 const VOLTAGE_DROP_WIRES: usize = 5;
 /// 電源電圧が読み取れないときの既定値 (V)。
@@ -786,6 +851,28 @@ fn unevaluated_message(count: usize) -> String {
     format!("長さが未入力の電線が {count} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します")
 }
 
+/// 給電する電源を1つに決められない負荷の指摘。
+fn no_supply_finding(sheet_id: SheetId, label: &str, load: EntityId) -> Finding {
+    Finding {
+        diagnostic: Diagnostic {
+            severity: Severity::Info,
+            code: VOLTAGE_DROP_NO_SUPPLY.into(),
+            message: format!("{label}: 給電する電源を1つに決められないため、電圧降下は判定していません"),
+            sheet_id,
+            entity_ids: vec![load],
+        },
+        magnitude: 0.0,
+    }
+}
+
+/// 電線ごとの電圧降下を大きい順に並べ、指摘に載せる数だけ残す。
+fn largest_drops(wires: impl IntoIterator<Item = (EntityId, f64)>) -> Vec<(EntityId, f64)> {
+    let mut wires: Vec<(EntityId, f64)> = wires.into_iter().filter(|w| w.1 > 1e-6).collect();
+    wires.sort_by(|a, b| b.1.total_cmp(&a.1));
+    wires.truncate(VOLTAGE_DROP_WIRES);
+    wires
+}
+
 /// 電圧降下の指摘。`wires` は電線ごとの降下で、大きい順に [`VOLTAGE_DROP_WIRES`] 本まで載せる。
 fn voltage_drop_finding(
     sheet_id: SheetId,
@@ -793,18 +880,16 @@ fn voltage_drop_finding(
     load: EntityId,
     drop: f64,
     supply_volts: f64,
-    mut wires: Vec<(EntityId, f64)>,
-) -> Option<Diagnostic> {
+    wires: impl IntoIterator<Item = (EntityId, f64)>,
+) -> Option<Finding> {
     let limit = supply_volts * VOLTAGE_DROP_RATIO;
     if supply_volts <= 0.0 || drop <= limit + 1e-9 {
         return None;
     }
-    wires.retain(|w| w.1 > 1e-6);
-    wires.sort_by(|a, b| b.1.total_cmp(&a.1));
     let mut entity_ids = vec![load];
-    entity_ids.extend(wires.iter().take(VOLTAGE_DROP_WIRES).map(|w| w.0));
+    entity_ids.extend(largest_drops(wires).iter().map(|w| w.0));
     let volts = (supply_volts * 100.0).round() / 100.0;
-    Some(Diagnostic {
+    let diagnostic = Diagnostic {
         severity: Severity::Warning,
         code: VOLTAGE_DROP.into(),
         message: format!(
@@ -814,28 +899,29 @@ fn voltage_drop_finding(
         ),
         sheet_id,
         entity_ids,
-    })
+    };
+    Some(Finding { diagnostic, magnitude: drop / supply_volts })
 }
 
+/// 回路計算で、負荷に電流が流れたとみなす割合 (属性 current_a に対する比)。
+/// 開いた経路でも漏れ抵抗や、電流が未入力の負荷 (1 MΩ) を通ってわずかに流れるため、0 とは比べない。
+const ENERGIZED_RATIO: f64 = 0.01;
+
 /// 回路計算の解から、電源から負荷まで (往復) の電圧降下を負荷ごとに判定する。
-fn solved_voltage_drops(sheet: &Sheet, symbols: &[SymbolDef], sim: &SimResult) -> Vec<Diagnostic> {
+fn solved_voltage_drops(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    sim: &SimResult,
+    load_amps: &BTreeMap<EntityId, f64>,
+) -> Vec<Finding> {
     use crate::spice::ElementKind;
     let defs = crate::symbol::DefIndex::new(symbols);
     let opts = DeckOptions::default();
-    let amps_of = |el: &crate::spice::SpiceElement| {
-        if el.ohms > 0.0 { (sim.volt(&el.node_a) - sim.volt(&el.node_b)).abs() / el.ohms } else { 0.0 }
-    };
 
     // 電線・ピン・導通でつながる節点のまとまり (負荷と電源はまたがない)
-    let conducting: Vec<&crate::spice::SpiceElement> = sim
-        .deck
-        .wire_elements
-        .iter()
-        .chain(&sim.deck.component_elements)
-        .filter(|e| matches!(e.kind, ElementKind::Wire | ElementKind::Pin(_) | ElementKind::Bridge))
-        .collect();
     let mut neighbours: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for el in &conducting {
+    let elements = sim.deck.wire_elements.iter().chain(&sim.deck.component_elements);
+    for el in elements.filter(|e| matches!(e.kind, ElementKind::Wire | ElementKind::Pin(_) | ElementKind::Bridge)) {
         neighbours.entry(&el.node_a).or_default().push(&el.node_b);
         neighbours.entry(&el.node_b).or_default().push(&el.node_a);
     }
@@ -852,31 +938,34 @@ fn solved_voltage_drops(sheet: &Sheet, symbols: &[SymbolDef], sim: &SimResult) -
     }
     let same = |a: &str, b: &str| a == b || component.get(a).is_some_and(|c| component.get(b) == Some(c));
 
-    let mut diags = Vec::new();
+    // まとまりごとに、降下の大きい電線
+    let mut wire_drops: BTreeMap<usize, BTreeMap<EntityId, f64>> = BTreeMap::new();
     let mut unevaluated: BTreeSet<EntityId> = BTreeSet::new();
     for el in &sim.deck.wire_elements {
+        if let Some(index) = component.get(el.node_a.as_str()) {
+            let drop = (sim.volt(&el.node_a) - sim.volt(&el.node_b)).abs();
+            *wire_drops.entry(*index).or_default().entry(el.entity_id).or_insert(0.0) += drop;
+        }
         let Some(Entity::Wire(w)) = sheet.entities.get(&el.entity_id) else { continue };
-        if w.length_m.is_none_or(|l| l <= 0.0) && amps_of(el) > 1e-6 {
+        if w.length_m.is_none_or(|l| l <= 0.0) && sim.amps(el) > 1e-6 {
             unevaluated.insert(w.id);
         }
     }
+    let wire_drops: BTreeMap<usize, Vec<(EntityId, f64)>> =
+        wire_drops.into_iter().map(|(index, wires)| (index, largest_drops(wires))).collect();
+    let drops_at = |node: &str| component.get(node).and_then(|c| wire_drops.get(c)).into_iter().flatten().copied();
+
+    let mut found = Vec::new();
     for t in &sim.deck.load_terminals {
         let Some(Entity::Symbol(s)) = sheet.entities.get(&t.entity_id) else { continue };
         let Some(def) = defs.get(s) else { continue };
-        if opts.number(s, "current_a").is_none_or(|a| a <= 0.0) {
-            continue;
-        }
-        let amps = sim
-            .deck
-            .component_elements
-            .iter()
-            .filter(|e| e.entity_id == s.id && e.kind == ElementKind::Load)
-            .map(amps_of)
-            .fold(0.0, f64::max);
+        let Some(rated) = opts.number(s, "current_a").filter(|a| *a > 0.0) else { continue };
+        let amps = load_amps.get(&s.id).copied().unwrap_or(0.0);
         if amps <= 1e-6 {
             continue;
         }
-        // 負荷の両端が、同じ電源の + 側と − 側につながる組を探す (片側だけなら直列の負荷なので判定しない)
+        let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
+        // 負荷の両端が、同じ電源の + 側と − 側につながる組を探す (直列の負荷や直列の電源では見つからない)
         let supply = sim
             .deck
             .supplies
@@ -888,40 +977,50 @@ fn solved_voltage_drops(sheet: &Sheet, symbols: &[SymbolDef], sim: &SimResult) -
                     .map(|(p, m)| (supply, p, m, sim.volt(&supply.plus) - sim.volt(&supply.minus)))
             })
             .max_by(|a, b| a.3.total_cmp(&b.3));
-        let Some((supply, plus, minus, volts)) = supply else { continue };
-        let drop = volts - (sim.volt(plus) - sim.volt(minus));
-        let mut per_wire: BTreeMap<EntityId, f64> = BTreeMap::new();
-        for el in &sim.deck.wire_elements {
-            if same(&el.node_a, &supply.plus) || same(&el.node_a, &supply.minus) {
-                *per_wire.entry(el.entity_id).or_insert(0.0) += (sim.volt(&el.node_a) - sim.volt(&el.node_b)).abs();
+        let Some((supply, plus, minus, volts)) = supply else {
+            if amps >= rated * ENERGIZED_RATIO {
+                found.push(no_supply_finding(sheet.id, label, s.id));
             }
-        }
-        let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
-        diags.extend(voltage_drop_finding(sheet.id, label, s.id, drop, volts, per_wire.into_iter().collect()));
+            continue;
+        };
+        let drop = volts - (sim.volt(plus) - sim.volt(minus));
+        // + 側と − 側が同じまとまりのとき (電源の短絡など) は、同じ電線を2回載せない
+        let far = drops_at(&supply.minus).filter(|_| !same(&supply.plus, &supply.minus));
+        found.extend(voltage_drop_finding(sheet.id, label, s.id, drop, volts, drops_at(&supply.plus).chain(far)));
     }
     if !unevaluated.is_empty() {
-        diags.push(Diagnostic {
-            severity: Severity::Info,
-            code: VOLTAGE_DROP_UNEVALUATED.into(),
-            message: unevaluated_message(unevaluated.len()),
-            sheet_id: sheet.id,
-            entity_ids: unevaluated.into_iter().collect(),
+        found.push(Finding {
+            diagnostic: Diagnostic {
+                severity: Severity::Info,
+                code: VOLTAGE_DROP_UNEVALUATED.into(),
+                message: unevaluated_message(unevaluated.len()),
+                sheet_id: sheet.id,
+                entity_ids: unevaluated.into_iter().collect(),
+            },
+            magnitude: 0.0,
         });
     }
-    diags
+    found
 }
 
-fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, scope: Scope) -> Vec<Diagnostic> {
+/// 太さが未入力の電線の指摘。
+const NO_SIZE_MESSAGE: &str = "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません";
+
+/// 電気検証。`nets` は `sheet` のネットリスト。
+fn electrical(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    nets: &[Net],
+    sim: Option<&SimResult>,
+    scope: Scope,
+) -> Vec<Finding> {
     let defs = crate::symbol::DefIndex::new(symbols);
-    let nets = extract_netlist(sheet, symbols);
-    let mut diags = Vec::new();
-    let diag = |severity: Severity, code: &str, message: String, ids: Vec<EntityId>| Diagnostic {
-        severity,
-        code: code.into(),
-        message,
-        sheet_id: sheet.id,
-        entity_ids: ids,
+    let mut found: Vec<Finding> = Vec::new();
+    let rated = |severity: Severity, code: &str, message: String, ids: Vec<EntityId>, magnitude: f64| Finding {
+        diagnostic: Diagnostic { severity, code: code.into(), message, sheet_id: sheet.id, entity_ids: ids },
+        magnitude,
     };
+    let diag = |severity: Severity, code: &str, message: String, ids: Vec<EntityId>| rated(severity, code, message, ids, 0.0);
 
     // (シンボルid, ピン番号) → ネット番号 (ポートのピンは接点ごとに複数のネットに入る)
     let mut pin_net: BTreeMap<(EntityId, &str), Vec<usize>> = BTreeMap::new();
@@ -944,7 +1043,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
     // 定格として読み取れない文字 (計算では使わないので、入力した人に知らせる)
     let opts = DeckOptions::default();
     for issue in rating_issues(sheet, symbols, &opts) {
-        diags.push(diag(Severity::Warning, "elec.rating_unreadable", issue.message, vec![issue.entity_id]));
+        found.push(diag(Severity::Warning, "elec.rating_unreadable", issue.message, vec![issue.entity_id]));
     }
 
     // ネットごとの負荷電流合計 + 電流不明の負荷をInfo
@@ -962,10 +1061,10 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
                     net_current[ni] += amps;
                 }
             }
-            None if opts.attr(s, "current_a").is_none_or(|t| t.trim().is_empty()) => diags.push(diag(
+            None if opts.attr(s, "current_a").is_none_or(|t| t.trim().is_empty()) => found.push(diag(
                 Severity::Info,
                 "elec.no_current_attr",
-                format!("{label}: 属性 current_a が未設定のため電流計算から除外しました"),
+                format!("{label}: 属性 current_a が未入力のため電流計算から除外しました"),
                 vec![s.id],
             )),
             // 入力はあるが読み取れない: elec.rating_unreadable で知らせている
@@ -1000,7 +1099,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
         }
     }
     if supplies.is_empty() {
-        return diags;
+        return found;
     }
 
     // 電源到達性: 電源のネットから導通部品を橋渡しにBFS
@@ -1017,13 +1116,9 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
-        if is_conductor(&def) {
-            // 導通ピンの指定があればそのまとまり、無ければいずれかの状態でつながり得る組
-            let groups: Vec<Vec<&str>> = match &def.sim {
-                Some(sim) if !sim.pins.is_empty() => vec![sim.pins.iter().map(String::as_str).collect()],
-                _ => crate::symbol::conducting_pin_groups(&def),
-            };
-            for group in groups {
+        if is_conductor(&def) || is_bridging(&def) {
+            // いずれかの状態でつながり得る組 (導通ピンの指定があれば、それに従う)
+            for group in potential_groups(&def) {
                 let mut ns = BTreeSet::new();
                 for no in group {
                     if let Some(v) = pin_net.get(&(s.id, no)) {
@@ -1036,18 +1131,49 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
             }
         }
     }
+    // ネットごとの、橋でつながる相手のネット
+    let mut across: Vec<Vec<usize>> = vec![Vec::new(); nets.len()];
+    for bridge in &bridges {
+        for &ni in bridge {
+            across[ni].extend(bridge.iter().copied().filter(|other| *other != ni));
+        }
+    }
     while let Some(ni) = queue.pop() {
-        for bridge in &bridges {
-            if bridge.contains(&ni) {
-                for &other in bridge {
-                    if !reachable[other] {
-                        reachable[other] = true;
-                        queue.push(other);
-                    }
-                }
+        for &other in &across[ni] {
+            if !reachable[other] {
+                reachable[other] = true;
+                queue.push(other);
             }
         }
     }
+    // シート単体では、ネットラベルや電源の印につながる先は別のシートから給電されうるので指摘しない
+    let fed_elsewhere = |start: usize| {
+        let mut seen = BTreeSet::from([start]);
+        let mut queue = vec![start];
+        while let Some(ni) = queue.pop() {
+            if nets[ni].label.is_some() {
+                return true;
+            }
+            for &other in &across[ni] {
+                if seen.insert(other) {
+                    queue.push(other);
+                }
+            }
+        }
+        false
+    };
+    let left_to_project = |ni: usize| scope == Scope::Sheet && !reachable[ni] && fed_elsewhere(ni);
+    // 負荷の2つの端子のネット
+    let terminals_of = |s: &crate::model::SymbolInstance, def: &SymbolDef| -> Vec<usize> {
+        match &def.sim {
+            Some(sim) if sim.role == SimRole::Load => {
+                sim.pins.iter().take(2).filter_map(|n| pin_net.get(&(s.id, n.trim()))?.first().copied()).collect()
+            }
+            _ => nets_of(s, def),
+        }
+    };
+    // 電源から到達できないと指摘した負荷 (計算していないことを重ねて知らせない)
+    let mut unreachable: BTreeSet<EntityId> = BTreeSet::new();
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
@@ -1065,31 +1191,29 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
             pin_count.insert(pin.number.as_str());
         }
         let all_pins_wired = ns.len() >= pin_count.len().min(2);
-        // シート単体では、ネットラベルや電源の印につながる先は別のシートから給電されうるので指摘しない
-        let fed_elsewhere = |start: usize| {
-            let mut seen = BTreeSet::from([start]);
-            let mut queue = vec![start];
-            while let Some(ni) = queue.pop() {
-                if nets[ni].label.is_some() {
-                    return true;
-                }
-                for &other in bridges.iter().filter(|b| b.contains(&ni)).flatten() {
-                    if seen.insert(other) {
-                        queue.push(other);
-                    }
-                }
-            }
-            false
-        };
-        let dead = ns.iter().any(|&ni| !reachable[ni] && !(scope == Scope::Sheet && fed_elsewhere(ni)));
+        let dead = ns.iter().any(|&ni| !reachable[ni] && !left_to_project(ni));
         if !all_pins_wired || dead {
-            diags.push(diag(
+            found.push(diag(
                 Severity::Warning,
                 "elec.unreachable_load",
                 format!("{label}: 電源から到達できません (断線または開路)"),
                 vec![s.id],
             ));
+            unreachable.insert(s.id);
         }
+    }
+    // 電流が入力され、両端が配線され、このシートの電源で判定する負荷 (指摘済みのものを除く)
+    let mut judged_loads: Vec<(&crate::model::SymbolInstance, String, f64, [usize; 2])> = Vec::new();
+    for e in sheet.entities.values() {
+        let Entity::Symbol(s) = e else { continue };
+        let Some(def) = defs.get(s).filter(|d| draws_current(d)) else { continue };
+        let Some(amps) = opts.number(s, "current_a").filter(|a| *a > 0.0) else { continue };
+        let [a, b, ..] = terminals_of(s, &def)[..] else { continue };
+        if unreachable.contains(&s.id) || left_to_project(a) || left_to_project(b) {
+            continue;
+        }
+        let label = if s.reference.is_empty() { def.id.clone() } else { s.reference.clone() };
+        judged_loads.push((s, label, amps, [a, b]));
     }
 
     // ngspiceのDC動作点が得られた場合: 実解の電流・電圧で判定する
@@ -1097,45 +1221,53 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
         // ワイヤごとの電流 (分割素子の最大)
         let mut per_wire: BTreeMap<EntityId, f64> = BTreeMap::new();
         for el in &sim.deck.wire_elements {
-            let dv = (sim.volt(&el.node_a) - sim.volt(&el.node_b)).abs();
-            let amps = if el.ohms > 0.0 { dv / el.ohms } else { 0.0 };
+            let amps = sim.amps(el);
             let e = per_wire.entry(el.entity_id).or_insert(0.0);
             *e = e.max(amps);
         }
         for (wid, amps) in &per_wire {
             let Some(Entity::Wire(w)) = sheet.entities.get(wid) else { continue };
-            if w.sq > 0.0 && *amps > 1e-6 {
+            if *amps <= 1e-6 {
+                continue;
+            }
+            if w.sq <= 0.0 {
+                found.push(diag(Severity::Info, "elec.wire_unchecked", NO_SIZE_MESSAGE.into(), vec![w.id]));
+            } else {
                 match ampacity(w.sq) {
-                    Some(cap) if *amps > cap + 1e-9 => diags.push(diag(
+                    Some(cap) if *amps > cap + 1e-9 => found.push(rated(
                         Severity::Error,
                         "elec.wire_ampacity",
                         format!("電線 {}sq の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", w.sq),
                         vec![w.id],
+                        *amps,
                     )),
                     Some(_) => {}
-                    None => diags.push(diag(
+                    None => found.push(rated(
                         Severity::Info,
                         "elec.wire_unchecked",
                         unchecked_message(w.sq, *amps),
                         vec![w.id],
+                        *amps,
                     )),
                 }
             }
         }
         // ヒューズの実電流
         let mut comp_amps: BTreeMap<EntityId, f64> = BTreeMap::new();
+        let mut load_amps: BTreeMap<EntityId, f64> = BTreeMap::new();
         for el in &sim.deck.component_elements {
-            let dv = (sim.volt(&el.node_a) - sim.volt(&el.node_b)).abs();
-            let amps = if el.ohms > 0.0 { dv / el.ohms } else { 0.0 };
+            let amps = sim.amps(el);
+            if el.kind == crate::spice::ElementKind::Load {
+                load_amps.insert(el.entity_id, amps);
+            }
             let e = comp_amps.entry(el.entity_id).or_insert(0.0);
             *e = e.max(amps);
         }
         for e in sheet.entities.values() {
             let Entity::Symbol(s) = e else { continue };
             let Some(def) = defs.get(s) else { continue };
-            // 同梱の fuse か、役割が fuse のシンボル。定格は属性 rating_a、無ければ値の文字
-            let fuse_role = def.sim.as_ref().map(|r| r.role == crate::symbol::SimRole::Fuse);
-            if !(fuse_role == Some(true) || (fuse_role.is_none() && def.id == "fuse")) {
+            // 定格は属性 rating_a、無ければ値の文字
+            if !is_fuse(&def) {
                 continue;
             }
             let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
@@ -1143,18 +1275,36 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
             let amps = comp_amps.get(&s.id).copied().unwrap_or(0.0);
             let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
             if amps > rating + 1e-9 {
-                diags.push(diag(
+                found.push(rated(
                     Severity::Warning,
                     "elec.fuse_rating",
                     format!(
                         "{label}: 電流 {amps:.2}A がヒューズ定格 {rating}A を超えています (シミュレーション値)"
                     ),
                     vec![s.id],
+                    amps,
                 ));
             }
         }
-        diags.extend(solved_voltage_drops(sheet, symbols, sim));
-        return diags;
+        let drops = solved_voltage_drops(sheet, symbols, sim, &load_amps);
+        let judged: BTreeSet<EntityId> = drops
+            .iter()
+            .filter(|f| f.diagnostic.code == VOLTAGE_DROP)
+            .filter_map(|f| f.diagnostic.entity_ids.first().copied())
+            .collect();
+        for (s, label, amps, _) in &judged_loads {
+            let flowing = load_amps.get(&s.id).copied().unwrap_or(0.0);
+            if flowing < amps * ENERGIZED_RATIO && !judged.contains(&s.id) {
+                found.push(diag(
+                    Severity::Info,
+                    LOAD_NOT_ENERGIZED,
+                    format!("{label}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路と、区間ケーブルを経由する回路は計算の対象外のため、電線の太さと電圧降下は判定していません"),
+                    vec![s.id],
+                ));
+            }
+        }
+        found.extend(drops);
+        return found;
     }
 
     // 回路計算の結果がないときのフォールバック: グラフ近似で判定 (理由は report_with が指摘に出す)
@@ -1183,9 +1333,13 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
         }
         for wid in &net.wire_ids {
             let Some(Entity::Wire(w)) = sheet.entities.get(wid) else { continue };
-            if w.sq > 0.0 {
+            if w.sq <= 0.0 {
+                if amps > 1e-6 {
+                    found.push(diag(Severity::Info, "elec.wire_unchecked", NO_SIZE_MESSAGE.into(), vec![w.id]));
+                }
+            } else {
                 match ampacity(w.sq) {
-                    Some(cap) if amps > cap + 1e-9 => diags.push(diag(
+                    Some(cap) if amps > cap + 1e-9 => found.push(diag(
                         Severity::Error,
                         "elec.wire_ampacity",
                         format!(
@@ -1195,7 +1349,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
                         vec![w.id],
                     )),
                     Some(_) => {}
-                    None if amps > 1e-6 => diags.push(diag(
+                    None if amps > 1e-6 => found.push(diag(
                         Severity::Info,
                         "elec.wire_unchecked",
                         unchecked_message(w.sq, amps),
@@ -1208,11 +1362,12 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
     }
 
     // 電源から負荷まで (往復) の電圧降下。負荷の両側のネットから、それぞれ一番近い電源のネットまで導通部品をたどる
+    let supply_nets: BTreeSet<usize> = supplies.iter().flat_map(|s| s.nets.iter().copied()).collect();
     let path_to_supply = |start: usize| -> Option<(usize, Vec<usize>)> {
         let mut from: BTreeMap<usize, usize> = BTreeMap::from([(start, start)]);
         let mut queue = std::collections::VecDeque::from([start]);
         while let Some(ni) = queue.pop_front() {
-            if supplies.iter().any(|s| s.nets.contains(&ni)) {
+            if supply_nets.contains(&ni) {
                 let mut path = vec![ni];
                 let mut at = ni;
                 while at != start {
@@ -1221,7 +1376,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
                 }
                 return Some((ni, path));
             }
-            for &other in bridges.iter().filter(|b| b.contains(&ni)).flatten() {
+            for &other in &across[ni] {
                 if let std::collections::btree_map::Entry::Vacant(slot) = from.entry(other) {
                     slot.insert(ni);
                     queue.push_back(other);
@@ -1234,38 +1389,40 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
         Some(Entity::Wire(w)) => Some(w),
         _ => None,
     };
-    for e in sheet.entities.values() {
-        let Entity::Symbol(s) = e else { continue };
-        let Some(def) = defs.get(s) else { continue };
-        if !draws_current(&def) || opts.number(s, "current_a").is_none_or(|a| a <= 0.0) {
+    // ネットごとの、電線の降下の合計と、降下の大きい電線
+    let net_drops: Vec<(f64, Vec<(EntityId, f64)>)> = nets
+        .iter()
+        .enumerate()
+        .map(|(ni, net)| {
+            let wires: Vec<(EntityId, f64)> = net
+                .wire_ids
+                .iter()
+                .filter_map(wire_of)
+                .filter_map(|w| {
+                    let len = w.length_m.filter(|l| *l > 0.0 && w.sq > 0.0)?;
+                    Some((w.id, COPPER_RESISTIVITY * len / w.sq * net_current[ni]))
+                })
+                .collect();
+            (wires.iter().map(|w| w.1).sum(), largest_drops(wires))
+        })
+        .collect();
+    for (s, label, _, [a, b]) in &judged_loads {
+        let supply = path_to_supply(*a).zip(path_to_supply(*b)).and_then(|((end_a, path_a), (end_b, path_b))| {
+            let supply = supplies
+                .iter()
+                .filter(|s| end_a != end_b && s.nets.contains(&end_a) && s.nets.contains(&end_b))
+                .max_by(|a, b| a.volts.total_cmp(&b.volts))?;
+            Some((supply, path_a.into_iter().chain(path_b).collect::<Vec<usize>>()))
+        });
+        let Some((supply, path)) = supply else {
+            found.push(no_supply_finding(sheet.id, label, s.id));
             continue;
-        }
-        let terminals: Vec<usize> = match &def.sim {
-            Some(sim) if sim.role == SimRole::Load => {
-                sim.pins.iter().take(2).filter_map(|n| pin_net.get(&(s.id, n.trim()))?.first().copied()).collect()
-            }
-            _ => nets_of(s, &def),
         };
-        let [a, b, ..] = terminals[..] else { continue };
-        let (Some((end_a, path_a)), Some((end_b, path_b))) = (path_to_supply(a), path_to_supply(b)) else { continue };
-        let supply = supplies
-            .iter()
-            .filter(|s| end_a != end_b && s.nets.contains(&end_a) && s.nets.contains(&end_b))
-            .max_by(|a, b| a.volts.total_cmp(&b.volts));
-        let Some(supply) = supply else { continue };
-        let mut wires = Vec::new();
-        for ni in path_a.into_iter().chain(path_b) {
-            for w in nets[ni].wire_ids.iter().filter_map(wire_of) {
-                if let Some(len) = w.length_m.filter(|l| *l > 0.0 && w.sq > 0.0) {
-                    wires.push((w.id, COPPER_RESISTIVITY * len / w.sq * net_current[ni]));
-                }
-            }
-        }
-        let drop: f64 = wires.iter().map(|w| w.1).sum();
-        let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
-        if let Some(mut found) = voltage_drop_finding(sheet.id, label, s.id, drop, supply.volts, wires) {
-            found.message.push_str(" (近似計算)");
-            diags.push(found);
+        let drop: f64 = path.iter().map(|ni| net_drops[*ni].0).sum();
+        let wires = path.iter().flat_map(|ni| net_drops[*ni].1.iter().copied());
+        if let Some(mut finding) = voltage_drop_finding(sheet.id, label, s.id, drop, supply.volts, wires) {
+            finding.diagnostic.message.push_str(" (近似計算)");
+            found.push(finding);
         }
     }
     let unevaluated: BTreeSet<EntityId> = nets
@@ -1277,7 +1434,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
         .map(|w| w.id)
         .collect();
     if !unevaluated.is_empty() {
-        diags.push(diag(
+        found.push(diag(
             Severity::Info,
             VOLTAGE_DROP_UNEVALUATED,
             unevaluated_message(unevaluated.len()),
@@ -1289,7 +1446,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
-        if def.id != "fuse" {
+        if !is_fuse(&def) {
             continue;
         }
         let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
@@ -1300,7 +1457,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
             .map(|ni| net_current[ni])
             .fold(0.0f64, f64::max);
         if max_amps > rating + 1e-9 {
-            diags.push(diag(
+            found.push(diag(
                 Severity::Warning,
                 "elec.fuse_rating",
                 format!("{label}: 負荷電流 {max_amps}A がヒューズ定格 {rating}A を超えています"),
@@ -1309,16 +1466,16 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>, sco
         }
     }
 
-    diags
+    found
 }
 
 fn near(a: &Point, b: &Point) -> bool {
     a.distance_to(b) < CONNECT_EPS
 }
 
-fn erc(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Diagnostic> {
+/// 図面の規則の検査 (ERC)。`nets` は `sheet` のネットリスト。
+fn erc(sheet: &Sheet, symbols: &[SymbolDef], nets: &[Net]) -> Vec<Diagnostic> {
     let defs = crate::symbol::DefIndex::new(symbols);
-    let nets = extract_netlist(sheet, symbols);
     let mut diags = Vec::new();
     let diag = |severity: Severity, code: &str, message: String, ids: Vec<EntityId>| Diagnostic {
         severity,
@@ -1572,7 +1729,7 @@ fn erc(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Diagnostic> {
     }
 
     // 1ネット上の異名ネットラベル(異電位ネットの直結の代表例)
-    for net in &nets {
+    for net in nets {
         let net_wires: Vec<&crate::model::Wire> = net
             .wire_ids
             .iter()
@@ -4060,6 +4217,299 @@ mod tests {
         assert!(of_code(&run(&sheet), PIN_ON_WIRE).is_empty());
     }
 
+    // ---- 計算の対象にならなかった負荷・電線と、部品の設定の誤り ----
+
+    /// ランプ L1 の手前に、同時にはつながらない2つのc接点がある図面 (K1 のb接点側の先に、K2 のa接点側)。
+    fn never_energized_sheet() -> (Sheet, EntityId) {
+        let lamp = part("lamp", "L1", 300.0, 100.0, &[("current_a", "1")]);
+        let id = lamp.id();
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", 20.0, 100.0),
+            symbol("relay_contact_co", "K1", 100.0, 100.0),
+            symbol("relay_contact_co", "K2", 200.0, 102.5),
+            lamp,
+            wire(&[(27.5, 100.0), (92.5, 100.0)]),
+            wire(&[(107.5, 102.5), (192.5, 102.5)]),
+            wire(&[(207.5, 100.0), (292.5, 100.0)]),
+            wire(&[(307.5, 100.0), (307.5, 200.0), (12.5, 200.0), (12.5, 100.0)]),
+        ]);
+        (sheet, id)
+    }
+
+    /// A load that draws no current in any calculated contact position is listed as not judged.
+    /// 計算したどの接点の状態でも電流が流れない負荷は、判定していないことを知らせます。
+    #[test]
+    fn a_load_that_is_never_energized_is_listed() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let (sheet, id) = never_energized_sheet();
+        let r = report(&sheet, Some(&exe));
+        assert_eq!(r.solve, SolveStatus::Solved, "{:?}", r.diagnostics);
+        assert!(with_code(&r, "elec.unreachable_load").is_empty(), "{:?}", r.diagnostics);
+        let found = with_code(&r, "elec.load_not_energized");
+        assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+        assert_eq!((found[0].severity, &found[0].entity_ids), (Severity::Info, &vec![id]));
+        assert_eq!(
+            found[0].message,
+            "L1: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路と、区間ケーブルを経由する回路は計算の対象外のため、電線の太さと電圧降下は判定していません"
+        );
+    }
+
+    /// A load that is energized on one side of a changeover contact only is not listed as carrying no current.
+    /// c接点の片側でだけ電流が流れる負荷は、電流が流れない負荷として知らせません。
+    #[test]
+    fn a_load_energized_on_one_side_is_not_listed() {
+        let (sheet, _, _) = changeover_sheet((Some("1"), Some("1")), (0.75, 0.75, 0.75));
+        for r in both_paths(&sheet) {
+            assert!(with_code(&r, "elec.load_not_energized").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A load that is already reported as unreachable is not listed again as carrying no current.
+    /// 電源から到達できないと指摘した負荷は、電流が流れない負荷として重ねて知らせません。
+    #[test]
+    fn an_unreachable_load_is_reported_only_once() {
+        for r in both_paths(&series_circuit(Some("1.0"), "5A", 0.75, None, true)) {
+            assert_eq!(with_code(&r, "elec.unreachable_load").len(), 1, "{:?}", r.diagnostics);
+            assert!(with_code(&r, "elec.load_not_energized").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// On one sheet, a load between net labels that are fed elsewhere is not listed as carrying no current.
+    /// シート単体の検証では、別のシートから給電されうる負荷を、電流が流れない負荷として知らせません。
+    #[test]
+    fn a_load_fed_from_elsewhere_is_not_listed_on_one_sheet() {
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", 20.0, 40.0),
+            part("lamp", "L2", 100.0, 100.0, &[("current_a", "1")]),
+            wire(&[(60.0, 100.0), (92.5, 100.0)]),
+            label_at("P99", 60.0, 100.0),
+            wire(&[(107.5, 100.0), (140.0, 100.0)]),
+            label_at("N99", 140.0, 100.0),
+        ]);
+        for r in both_paths(&sheet) {
+            assert!(with_code(&r, "elec.load_not_energized").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A load fed by two batteries in series has no single supply to compare with, and the check says so.
+    /// 直列の2つの電池から給電する負荷は、電圧降下を判定していないことを知らせます。
+    #[test]
+    fn a_load_on_two_batteries_in_series_is_listed() {
+        let lamp = part("lamp", "L1", 60.0, 150.0, &[("current_a", "1")]);
+        let id = lamp.id();
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", 20.0, 100.0),
+            symbol("battery", "BT2", 60.0, 100.0),
+            lamp,
+            wire(&[(27.5, 100.0), (52.5, 100.0)]),
+            wire(&[(12.5, 100.0), (12.5, 150.0), (52.5, 150.0)]),
+            wire(&[(67.5, 100.0), (67.5, 150.0)]),
+        ]);
+        for r in both_paths(&sheet) {
+            let found = with_code(&r, VOLTAGE_DROP_NO_SUPPLY);
+            assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+            assert_eq!((found[0].severity, &found[0].entity_ids), (Severity::Info, &vec![id]));
+            assert_eq!(found[0].message, "L1: 給電する電源を1つに決められないため、電圧降下は判定していません");
+        }
+    }
+
+    /// Forty labelled loads on one supply get no voltage drop finding, because net labels add no resistance.
+    /// ネットラベルでつないだ負荷が40個あっても、ラベルだけで電圧降下を指摘することはありません。
+    #[test]
+    fn labels_alone_cause_no_voltage_drop_finding() {
+        let mut entities = vec![
+            symbol("battery", "BT1", 20.0, 0.0),
+            label_at("P24", 12.5, 0.0),
+            label_at("N24", 27.5, 0.0),
+        ];
+        for i in 1..=40 {
+            let y = 20.0 * i as f64;
+            entities.extend([
+                part("lamp", &format!("L{i}"), 20.0, y, &[("current_a", "1")]),
+                sized(&[(12.5, y), (0.0, y)], 0.75, Some(0.1)),
+                label_at("P24", 0.0, y),
+                sized(&[(27.5, y), (40.0, y)], 0.75, Some(0.1)),
+                label_at("N24", 40.0, y),
+            ]);
+        }
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let r = report(&sheet_with(entities), Some(&exe));
+        assert_eq!(r.solve, SolveStatus::Solved, "{:?}", r.diagnostics);
+        assert!(with_code(&r, "elec.voltage_drop").is_empty(), "{:?}", r.diagnostics);
+    }
+
+    /// A 24 V sheet and a 12 V sheet checked together each use their own lamp current.
+    /// 24V のシートと 12V のシートをまとめて検証しても、それぞれのランプの電流で判定します。
+    #[test]
+    fn sheets_with_different_voltages_use_their_own_load_current() {
+        if crate::ngspice::find_ngspice().is_none() {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        }
+        let sheets = ["24V", "12V"].map(|volts| {
+            let mut sheet = series_circuit(Some("10"), "20A", 0.5, None, false);
+            set_symbol(&mut sheet, "BT1", |s| s.value = volts.into());
+            sheet
+        });
+        let ids = [sheets[0].id, sheets[1].id];
+        let r = verify_project_report(&project_of(sheets.into()));
+        for id in ids {
+            let found: Vec<_> =
+                r.diagnostics.iter().filter(|d| d.code == "elec.wire_ampacity" && d.sheet_id == id).collect();
+            assert_eq!(found.len(), 4, "{:?}", r.diagnostics);
+            assert!(found.iter().all(|d| d.message.contains("電流 10.00A")), "{found:?}");
+        }
+    }
+
+    fn user_symbol(id: &str, category: &str, sim: serde_json::Value, pins: &[(&str, f64, f64)]) -> SymbolDef {
+        let pins: Vec<serde_json::Value> =
+            pins.iter().map(|(n, x, y)| serde_json::json!({"number": n, "at": {"x": x, "y": y}})).collect();
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "name_ja": id, "category": category, "ref_prefix": "X",
+            "primitives": [], "free_pins": true, "sim": sim, "pins": pins
+        }))
+        .unwrap()
+    }
+
+    /// A user symbol with the fuse role passes power to the load behind it and is judged against its rating, also without a circuit calculation.
+    /// ヒューズの役割を持つユーザーシンボルは、回路計算ができないときも、先の負荷へ電流を通し、定格を超えると指摘します。
+    #[test]
+    fn a_user_fuse_is_checked_on_both_paths() {
+        let mut sheet = series_circuit(Some("8"), "5A", 0.75, None, false);
+        let id = set_symbol(&mut sheet, "F1", |s| s.symbol_id = "u_fuse".into());
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(user_symbol("u_fuse", "user", serde_json::json!({"role": "fuse"}), &[("1", -7.5, 0.0), ("2", 7.5, 0.0)]));
+        for exe in [None, crate::ngspice::find_ngspice()] {
+            let r = report_with(&sheet, &defs, exe.as_deref());
+            let found = with_code(&r, "elec.fuse_rating");
+            assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+            assert_eq!(found[0].entity_ids, vec![id]);
+            assert!(with_code(&r, "elec.unreachable_load").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A changeover contact with all three pins named does not pass power from the break side to the make side.
+    /// 3端子すべてを指定したc接点でも、b接点側からa接点側へは給電しません。
+    #[test]
+    fn a_named_changeover_does_not_feed_across_its_fixed_contacts() {
+        let mut sheet = sheet_with(vec![
+            symbol("battery", "BT1", 200.0, 102.5),
+            symbol("relay_contact_co", "K1", 100.0, 100.0),
+            part("lamp", "L1", 200.0, 60.0, &[("current_a", "1")]),
+            // 電源 → b接点側、a接点側 → ランプ。共通端子は未配線
+            wire(&[(107.5, 102.5), (192.5, 102.5)]),
+            wire(&[(107.5, 97.5), (107.5, 60.0), (192.5, 60.0)]),
+            wire(&[(207.5, 60.0), (207.5, 102.5)]),
+        ]);
+        set_symbol(&mut sheet, "K1", |s| s.symbol_id = "u_co".into());
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(user_symbol(
+            "u_co",
+            "switch",
+            serde_json::json!({"role": "conductor", "pins": ["11", "12", "14"]}),
+            &[("11", -7.5, 0.0), ("12", 7.5, 2.5), ("14", 7.5, -2.5)],
+        ));
+        for exe in [None, crate::ngspice::find_ngspice()] {
+            let r = report_with(&sheet, &defs, exe.as_deref());
+            assert_eq!(with_code(&r, "elec.unreachable_load").len(), 1, "{:?}", r.diagnostics);
+        }
+    }
+
+    /// Current-carrying wires whose size is not entered are listed as not judged.
+    /// 太さが未入力の電線に電流が流れるときは、判定していないことを電線ごとに知らせます。
+    #[test]
+    fn wires_without_a_size_are_listed() {
+        let sheet = series_circuit(Some("1"), "5A", 0.0, Some(1.0), false);
+        for r in both_paths(&sheet) {
+            let found = with_code(&r, "elec.wire_unchecked");
+            assert_eq!(found.len(), 4, "{:?}", r.diagnostics);
+            for d in found {
+                assert_eq!((d.severity, d.entity_ids.len()), (Severity::Info, 1));
+                assert_eq!(d.message, "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません");
+            }
+        }
+    }
+
+    /// When a wire is overloaded in both positions of a changeover contact, the larger current is shown.
+    /// c接点のどちらの状態でも電線が過電流になるときは、大きいほうの電流を示します。
+    #[test]
+    fn the_larger_overload_of_the_two_positions_is_shown() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        for lamps in [("14", "40"), ("40", "14")] {
+            let (sheet, common, _) = changeover_sheet((Some(lamps.0), Some(lamps.1)), (0.75, 14.0, 14.0));
+            let r = report(&sheet, Some(&exe));
+            let found = with_code(&r, "elec.wire_ampacity");
+            assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+            assert_eq!(found[0].entity_ids, vec![common]);
+            assert!(found[0].message.contains("電流 40.00A"), "{found:?}");
+        }
+    }
+
+    /// When the only source has a wrong pin in its simulation setting, the check names the device instead of only saying that there is no source.
+    /// 1つしかない電源のシミュレーションの設定に存在しないピンがあるときは、機器名とピン番号を挙げて知らせます。
+    #[test]
+    fn a_source_with_a_missing_pin_is_reported() {
+        let mut sheet = series_circuit(Some("1"), "5A", 0.75, None, false);
+        let id = set_symbol(&mut sheet, "BT1", |s| s.symbol_id = "u_src".into());
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(user_symbol(
+            "u_src",
+            "user",
+            serde_json::json!({"role": "source", "pins": ["1", "9"]}),
+            &[("1", -7.5, 0.0), ("2", 7.5, 0.0)],
+        ));
+        for exe in [None, crate::ngspice::find_ngspice()] {
+            let r = report_with(&sheet, &defs, exe.as_deref());
+            let found = with_code(&r, "elec.device_excluded");
+            assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+            assert_eq!(found[0].entity_ids, vec![id]);
+            assert!(found[0].message.contains("BT1") && found[0].message.contains("ピン9"), "{found:?}");
+        }
+    }
+
+    /// Tidy-up variant sheets add no notes about the calculation to the project check, but their real findings stay.
+    /// 整えバリアントのシートは、計算についての通知をプロジェクト全体の検証に足しません。指摘は残ります。
+    #[test]
+    fn variant_sheets_add_no_calculation_notes() {
+        let sheet = series_circuit(Some("8"), "5A", 0.75, Some(0.1), false);
+        let copy = |sheet: &Sheet| {
+            let mut copy = sheet.clone();
+            copy.id = Uuid::new_v4();
+            copy.variant_of = Some(sheet.id);
+            copy
+        };
+        let sourceless = sheet_with(vec![symbol("lamp", "L9", 100.0, 50.0)]);
+        let (first, second) = (copy(&sheet), copy(&sourceless));
+        let first_id = first.id;
+        let project = project_of(vec![sheet, sourceless, first, second]);
+        for exe in [None, crate::ngspice::find_ngspice()] {
+            let diags = project_report_with(&project, exe.as_deref()).diagnostics;
+            assert_eq!(of_code(&diags, "elec.assumptions").len(), 1, "{diags:?}");
+            assert_eq!(of_code(&diags, "elec.not_evaluated").len(), 0, "{diags:?}");
+            assert_eq!(of_code(&diags, "elec.approximate_mode").len(), usize::from(exe.is_none()), "{diags:?}");
+            assert!(of_code(&diags, "elec.fuse_rating").iter().any(|d| d.sheet_id == first_id), "{diags:?}");
+        }
+    }
+
+    /// A load without a current is described as not entered, the same word the assumptions use.
+    /// 電流のない負荷の通知は、計算の前提と同じ「未入力」という言葉で示します。
+    #[test]
+    fn a_missing_current_is_called_not_entered() {
+        for r in both_paths(&series_circuit(None, "5A", 0.75, None, false)) {
+            let found = with_code(&r, "elec.no_current_attr");
+            assert_eq!(found[0].message, "L1: 属性 current_a が未入力のため電流計算から除外しました");
+        }
+    }
+
     /// 30シート × (配線300本・2端子シンボル150個) のプロジェクト。電源は1枚目だけで、ほかはネットラベルで給電する。
     /// 1枚目にc接点を1個置き、電気検証が両側の2回になるようにする。
     fn large_project() -> Project {
@@ -4131,5 +4581,15 @@ mod tests {
             println!("回路計算 {:?}: 電気検証 {part:?}、検証全体 {:?}", electrical.solve, start.elapsed() - part);
             assert!(!r.diagnostics.is_empty());
         }
+        let (sheet, defs, _) = merged_sheet(&sheets);
+        let start = std::time::Instant::now();
+        let nets = extract_netlist(&sheet, &defs);
+        println!("1枚にまとめたシートのネットリスト ({} ネット): {:?}", nets.len(), start.elapsed());
+        let start = std::time::Instant::now();
+        electrical(&sheet, &defs, &nets, None, Scope::Project);
+        println!("ネットリストを除いた電気検証: {:?}", start.elapsed());
+        let start = std::time::Instant::now();
+        crate::xref::extract_netlist_project(&project);
+        println!("シートごとのネットリスト: {:?}", start.elapsed());
     }
 }
