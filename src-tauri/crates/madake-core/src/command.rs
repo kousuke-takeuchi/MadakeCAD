@@ -1139,7 +1139,7 @@ impl Engine {
                         }
                         vec![*id]
                     }
-                    None => self.project.sheets.iter().map(|s| s.id).collect(),
+                    None => self.project.real_sheets().map(|s| s.id).collect(),
                 };
                 // 1周目: 対象シート全体で保持される名前・線番を予約 (図面全体で番号が重複しない)
                 let mut numberer = Numberer::new(*start);
