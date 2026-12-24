@@ -773,6 +773,26 @@ mod tests {
         assert!(spares.iter().all(|t| t.0 < box_left()));
     }
 
+    /// A terminal fed only by a cable core is drawn as a wired terminal, not as a spare.
+    /// ケーブルの芯だけがつながる端子は、予備ではなく結線済みの端子として描かれる。
+    #[test]
+    fn a_cable_fed_terminal_is_not_drawn_as_a_spare() {
+        use crate::cable::test_support::{core, pin_end, run_cable};
+        let (mut project, tb) = demo();
+        let re1 = project.sheets[0]
+            .entities
+            .values()
+            .find_map(|e| match e {
+                Entity::Symbol(s) if s.reference == "RE1" => Some(s.id),
+                _ => None,
+            })
+            .expect("RE1");
+        let cable = run_cable("W1", 0.2, vec![core("1", "red", pin_end(tb, "4"), pin_end(re1, "2"))]);
+        project.sheets[0].entities.insert(cable.id(), cable);
+        let svg = &terminal_diagram_svg(&project, tb)[0];
+        assert_eq!(boxes(svg)[3].4, BOX_FILL, "端子4は結線済み");
+    }
+
     /// Wires of the same harness are gathered into one bracket at the outer end of their lead lines, labelled with the harness name.
     /// 同じハーネスに属する電線は引出線の外端で1つのブラケットにまとめられ、ハーネス名が添えられる。
     #[test]
