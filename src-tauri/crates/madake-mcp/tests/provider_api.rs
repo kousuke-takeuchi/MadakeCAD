@@ -172,13 +172,16 @@ async fn choosing_the_anthropic_api_is_reflected_in_the_provider_status() {
     assert_eq!(provider["api_model"], "claude-opus-4-6");
 }
 
-/// 遅い保管先(OSの許可待ちで返ってこないキーチェーンの再現)。
-struct SlowStore;
+/// 返事をしない保管先(OSの許可待ちで返ってこないキーチェーンの再現)。
+/// テストが送り手を手放すまで読み出しは終わらない。
+struct SilentStore {
+    released: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
 
-impl secrets::SecretStore for SlowStore {
+impl secrets::SecretStore for SilentStore {
     fn get(&self, _: &str) -> madake_agent::Result<Option<String>> {
-        // Only a little longer than the wait, so the test process is not held up by this thread at exit
-        std::thread::sleep(madake_mcp::agent::KEYCHAIN_TIMEOUT + std::time::Duration::from_secs(1));
+        // 送り手が消えるまで待つ(時間で待たないので、混んだマシンでも結果が変わらない)
+        let _ = self.released.lock().unwrap().recv();
         Ok(Some("sk-ant-too-late".into()))
     }
     fn set(&self, _: &str, _: &str) -> madake_agent::Result<()> {
@@ -193,17 +196,22 @@ impl secrets::SecretStore for SlowStore {
 /// OSキーチェーンが返事をしないときも設定画面は開き、理由を表示する(固まらない)。
 #[tokio::test]
 async fn a_keychain_that_never_answers_does_not_freeze_the_settings_screen() {
-    let _store = secrets::install_store(Arc::new(SlowStore));
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let _store = secrets::install_store(Arc::new(SilentStore {
+        released: std::sync::Mutex::new(released),
+    }));
     let router = setup();
 
-    let started = std::time::Instant::now();
-    let (status, provider) = call(&router, "GET", "/api/v1/agent/provider", None).await;
+    // 保管先はまだ返事をしていない。それでも画面への返事が来ることを確かめる
+    let answer = tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        call(&router, "GET", "/api/v1/agent/provider", None),
+    )
+    .await;
+    drop(release);
+    let (status, provider) = answer.expect("待ち続けている(設定画面が固まる)");
 
     assert_eq!(status, StatusCode::OK);
-    assert!(
-        started.elapsed() < madake_mcp::agent::KEYCHAIN_TIMEOUT * 2,
-        "待ち続けている(設定画面が固まる)"
-    );
     assert_eq!(provider["api_key_saved"], false);
     let reason = provider["keychain_error"].as_str().unwrap_or_default();
     assert!(
