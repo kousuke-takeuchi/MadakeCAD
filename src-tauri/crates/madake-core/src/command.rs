@@ -35,6 +35,13 @@ pub enum Command {
         sheet_id: SheetId,
         index: usize,
     },
+    /// シートを複製して元のすぐ後ろへ入れる。参照記号・内部のネットラベルはマクロ挿入と同じ規則で
+    /// 付け替え、線番は消す。`name`を省くと「元の名前 (2)」(使用中なら次の番号)。
+    DuplicateSheet {
+        sheet_id: SheetId,
+        #[serde(default)]
+        name: Option<String>,
+    },
     SetTitleBlock {
         sheet_id: SheetId,
         title_block: TitleBlock,
@@ -768,6 +775,36 @@ impl Engine {
                     vec![PatchOp::SheetMoved { sheet_id: *sheet_id, index: new }],
                     vec![Command::MoveSheet { sheet_id: *sheet_id, index: old }],
                 ))
+            }
+            Command::DuplicateSheet { sheet_id, name } => {
+                let position = self
+                    .project
+                    .sheets
+                    .iter()
+                    .position(|s| s.id == *sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let source = &self.project.sheets[position];
+                let (mut sheet, _) = crate::variants::duplicate_sheet(source, "");
+                sheet.variant_of = None;
+                sheet.name = match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+                    Some(name) => name.to_string(),
+                    None => {
+                        let mut n = 2u32;
+                        loop {
+                            let candidate = format!("{} ({n})", source.name);
+                            if !self.project.sheets.iter().any(|s| s.name == candidate) {
+                                break candidate;
+                            }
+                            n += 1;
+                        }
+                    }
+                };
+                let mut entities: Vec<&mut Entity> = sheet.entities.values_mut().collect();
+                crate::macros::rename_inserted(&self.project, Some(*sheet_id), &mut entities);
+                let index = position + 1;
+                self.project.sheets.insert(index, sheet.clone());
+                let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
+                Ok((vec![PatchOp::SheetAdded { index, sheet }], inverse))
             }
             Command::SetTitleBlock {
                 sheet_id,
@@ -2940,6 +2977,280 @@ mod tests {
         let cmd: Command = serde_json::from_value(json.clone()).unwrap();
         assert!(matches!(cmd, Command::MoveSheet { index: 1, .. }));
         assert_eq!(serde_json::to_value(&cmd).unwrap(), json);
+    }
+
+    fn put(engine: &mut Engine, sheet_id: SheetId, entity: Entity) -> EntityId {
+        let id = entity.id();
+        engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        id
+    }
+
+    /// シートを複製し、追加されたシート (元のすぐ後ろ) のコピーを返す。
+    fn duplicate(engine: &mut Engine, source: SheetId, name: Option<&str>) -> Sheet {
+        let patch = engine
+            .execute(Command::DuplicateSheet { sheet_id: source, name: name.map(str::to_string) })
+            .unwrap();
+        let [PatchOp::SheetAdded { index, sheet }] = &patch.ops[..] else {
+            panic!("シート追加のパッチであること: {:?}", patch.ops)
+        };
+        assert_eq!(engine.project().sheets[*index].id, sheet.id);
+        sheet.clone()
+    }
+
+    fn part(symbol_id: &str, reference: &str) -> Entity {
+        let mut entity = place(symbol_id);
+        if let Entity::Symbol(s) = &mut entity {
+            s.reference = reference.into();
+        }
+        entity
+    }
+
+    fn net_label(name: &str) -> Entity {
+        Entity::NetLabel(NetLabel {
+            id: Uuid::new_v4(),
+            at: Point::new(30.0, 30.0),
+            name: name.into(),
+            rotation: 0,
+            attrs: Default::default(),
+        })
+    }
+
+    fn references(sheet: &Sheet) -> Vec<String> {
+        let mut found: Vec<String> = sheet
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) => Some(s.reference.clone()),
+                _ => None,
+            })
+            .collect();
+        found.sort();
+        found
+    }
+
+    fn label_names(sheet: &Sheet) -> Vec<String> {
+        sheet
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::NetLabel(l) => Some(l.name.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Duplicating a sheet puts the copy right after the original, as a new sheet of its own.
+    /// シートを複製すると、コピーは元のすぐ後ろに、別の新しいシートとして入る。
+    #[test]
+    fn duplicate_sheet_is_inserted_after_the_source() {
+        let (mut engine, ids) = three_sheets();
+        let copy = duplicate(&mut engine, ids[1], None);
+        assert!(!ids.contains(&copy.id));
+        assert_eq!(sheet_order(&engine), vec![ids[0], ids[1], copy.id, ids[2]]);
+        assert_eq!(copy.variant_of, None);
+    }
+
+    /// The copy holds as many elements as the original, and none of them shares an id with the original.
+    /// コピーには元と同じ数の要素が入り、どの要素も元とは別のidになる。
+    #[test]
+    fn duplicated_entities_get_new_ids() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, sample_wire());
+        put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        let copy = duplicate(&mut engine, sheet_id, None);
+        let source = engine.project().sheet(sheet_id).unwrap();
+        assert_eq!(copy.entities.len(), source.entities.len());
+        assert!(copy.entities.keys().all(|id| !source.entities.contains_key(id)));
+        assert!(copy.entities.iter().all(|(id, e)| *id == e.id()));
+    }
+
+    /// A note with a leader line in the copy points at the copied element, not at the original one.
+    /// コピーの引き出し線つき注記は、元ではなくコピーされた要素を指す。
+    #[test]
+    fn duplicated_note_leader_points_at_the_copy() {
+        let (mut engine, sheet_id) = test_engine();
+        let target = put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        let mut note = styled_note(None);
+        if let Entity::Text(t) = &mut note {
+            t.leader_to = Some(target);
+        }
+        put(&mut engine, sheet_id, note);
+        let copy = duplicate(&mut engine, sheet_id, None);
+        let leader = copy
+            .entities
+            .values()
+            .find_map(|e| match e {
+                Entity::Text(t) => t.leader_to,
+                _ => None,
+            })
+            .expect("引き出し先がある");
+        assert!(matches!(copy.entities.get(&leader), Some(Entity::Symbol(_))));
+    }
+
+    /// Without a name the copy is called "name (2)", and the next copy takes the next free number.
+    /// 名前を指定しないとコピーは「元の名前 (2)」になり、次の複製は空いている次の番号になる。
+    #[test]
+    fn duplicate_sheet_default_names_count_up() {
+        let (mut engine, sheet_id) = test_engine();
+        let source = engine.project().sheets[0].name.clone();
+        assert_eq!(duplicate(&mut engine, sheet_id, None).name, format!("{source} (2)"));
+        assert_eq!(duplicate(&mut engine, sheet_id, None).name, format!("{source} (3)"));
+        assert_eq!(duplicate(&mut engine, sheet_id, Some("  ")).name, format!("{source} (4)"));
+    }
+
+    /// A name given with the command is used for the copy.
+    /// 名前を指定して複製すると、コピーはその名前になる。
+    #[test]
+    fn duplicate_sheet_uses_the_given_name() {
+        let (mut engine, sheet_id) = test_engine();
+        assert_eq!(duplicate(&mut engine, sheet_id, Some("予備回路")).name, "予備回路");
+    }
+
+    /// Device tags in the copy continue after the highest number in the project, while a coil and its contact still share one tag.
+    /// コピーの機器の参照記号はプロジェクトの最大番号の続きになり、同じ記号のコイルと接点はコピーでも同じ記号のままになる。
+    #[test]
+    fn duplicated_reference_designators_do_not_repeat() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, part("relay_coil", "K01"));
+        put(&mut engine, sheet_id, part("relay_contact_no", "K01"));
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert_eq!(references(&copy), vec!["K02", "K02"]);
+    }
+
+    /// Wire numbers are left empty in the copy, so it can be numbered again.
+    /// コピーの線番は空になる (改めて採番できる)。
+    #[test]
+    fn duplicated_wire_numbers_are_cleared() {
+        let (mut engine, sheet_id) = test_engine();
+        let mut wire = sample_wire();
+        if let Entity::Wire(w) = &mut wire {
+            w.net = Some("101".into());
+        }
+        put(&mut engine, sheet_id, wire);
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert!(copy.entities.values().all(|e| matches!(e, Entity::Wire(w) if w.net.is_none())));
+    }
+
+    /// A net label used twice on the original and on no other sheet gets a new name in the copy, so the two circuits are not joined.
+    /// 元のシートにだけ2か所あるネットラベルは、コピーでは別の名前になり、2つの回路がつながらない。
+    #[test]
+    fn duplicated_internal_net_labels_are_renamed() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, net_label("SIG"));
+        put(&mut engine, sheet_id, net_label("SIG"));
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert_eq!(label_names(&copy), vec!["SIG_1", "SIG_1"]);
+    }
+
+    /// A net label that also exists on a third sheet keeps its name in the copy, staying on that net.
+    /// ほかのシートにもあるネットラベルは、コピーでも名前が変わらず、同じネットのままになる。
+    #[test]
+    fn duplicated_shared_net_labels_keep_their_name() {
+        let (mut engine, ids) = three_sheets();
+        put(&mut engine, ids[0], net_label("P24"));
+        put(&mut engine, ids[0], net_label("P24"));
+        put(&mut engine, ids[2], net_label("P24"));
+        let copy = duplicate(&mut engine, ids[0], None);
+        assert_eq!(label_names(&copy), vec!["P24", "P24"]);
+    }
+
+    /// Duplicating a sheet does not change the original sheet.
+    /// シートを複製しても、元のシートは何も変わらない。
+    #[test]
+    fn duplicate_sheet_leaves_the_source_unchanged() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        put(&mut engine, sheet_id, net_label("SIG"));
+        put(&mut engine, sheet_id, net_label("SIG"));
+        let before = serde_json::to_value(engine.project().sheet(sheet_id).unwrap()).unwrap();
+        duplicate(&mut engine, sheet_id, None);
+        let after = serde_json::to_value(engine.project().sheet(sheet_id).unwrap()).unwrap();
+        assert_eq!(before, after);
+    }
+
+    /// Undoing a sheet duplication removes the copy.
+    /// シートの複製を元に戻すと、コピーが消える。
+    #[test]
+    fn undo_removes_the_duplicated_sheet() {
+        let (mut engine, ids) = three_sheets();
+        duplicate(&mut engine, ids[0], None);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(sheet_order(&engine), ids);
+    }
+
+    /// Redoing a duplication brings back the very same copy, with the same sheet and element ids.
+    /// 複製をやり直すと、シートも要素も同じidのまま、同じコピーが戻る。
+    #[test]
+    fn redo_brings_back_the_same_duplicated_sheet() {
+        let (mut engine, sheet_id) = test_engine();
+        put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        let copy = duplicate(&mut engine, sheet_id, None);
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        let back = engine.project().sheet(copy.id).expect("同じidのシート");
+        assert_eq!(serde_json::to_value(back).unwrap(), serde_json::to_value(&copy).unwrap());
+    }
+
+    /// A panel-layout sheet can be duplicated, and its parts keep pointing at the same device tags.
+    /// 盤レイアウトシートも複製でき、盤の部品は同じ参照記号を指したままになる。
+    #[test]
+    fn duplicated_panel_sheet_keeps_footprint_references() {
+        let (mut engine, _) = test_engine();
+        engine
+            .execute(Command::AddSheet {
+                name: "盤".into(),
+                size: PaperSize::A3,
+                orientation: Orientation::Landscape,
+                kind: SheetKind::Panel,
+            })
+            .unwrap();
+        let panel = engine.project().sheets[1].id;
+        for entity in sample_panel_entities() {
+            put(&mut engine, panel, entity);
+        }
+        let copy = duplicate(&mut engine, panel, None);
+        assert_eq!(copy.kind, SheetKind::Panel);
+        assert!(copy
+            .entities
+            .values()
+            .any(|e| matches!(e, Entity::Footprint(f) if f.reference == "K1")));
+    }
+
+    /// FreeCAD links stay with the original parts and are not copied.
+    /// FreeCADとの対応付けは元の部品だけに残り、コピーには付かない。
+    #[test]
+    fn duplicate_sheet_does_not_copy_mech_links() {
+        let (mut engine, sheet_id) = test_engine();
+        let target = put(&mut engine, sheet_id, part("relay_coil", "K1"));
+        let link: MechLink = serde_json::from_value(serde_json::json!({"entity_id": target})).unwrap();
+        engine.execute(Command::SetMechLink { link }).unwrap();
+        duplicate(&mut engine, sheet_id, None);
+        let linked: Vec<EntityId> = engine.project().mech_links.iter().map(|l| l.entity_id).collect();
+        assert_eq!(linked, vec![target]);
+    }
+
+    /// Duplicating a sheet that does not exist is refused.
+    /// 存在しないシートの複製は拒否される。
+    #[test]
+    fn duplicate_an_unknown_sheet_is_refused() {
+        let (mut engine, ids) = three_sheets();
+        let err = engine
+            .execute(Command::DuplicateSheet { sheet_id: Uuid::new_v4(), name: None })
+            .unwrap_err();
+        assert!(matches!(err, CoreError::SheetNotFound(_)), "{err:?}");
+        assert_eq!(sheet_order(&engine), ids);
+    }
+
+    /// The duplicate command is plain JSON ("duplicate_sheet" with a sheet id), and the name may be left out.
+    /// シート複製のコマンドは、シートidを持つ素のJSON (duplicate_sheet) で送れ、名前は省略できる。
+    #[test]
+    fn duplicate_sheet_is_plain_json() {
+        let id = Uuid::new_v4();
+        let json = serde_json::json!({"type": "duplicate_sheet", "sheet_id": id});
+        let cmd: Command = serde_json::from_value(json).unwrap();
+        assert!(matches!(&cmd, Command::DuplicateSheet { name: None, .. }));
+        let back: Command = serde_json::from_str(&serde_json::to_string(&cmd).unwrap()).unwrap();
+        assert!(matches!(back, Command::DuplicateSheet { sheet_id, name: None } if sheet_id == id));
     }
 
     /// Adding a sheet without naming a kind gives an ordinary schematic sheet, and a panel-layout sheet is added by asking for the panel kind (undo removes it either way).
