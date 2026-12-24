@@ -91,7 +91,17 @@ pub fn numbering_nets(sheet: &Sheet, mode: RenumberMode) -> Vec<NumberingNet> {
             .unwrap_or(std::cmp::Ordering::Equal)
             .then(a.2.cmp(&b.2))
     });
-    ordered.into_iter().map(|(_, _, _, n)| n).collect()
+    // 同じ数字の線番を持つ別々のネット (ネットを分けた後など) は、順で最初のネットだけが保持する
+    let mut seen = BTreeSet::new();
+    ordered
+        .into_iter()
+        .map(|(_, _, _, mut n)| {
+            if !n.wire_ids.is_empty() && n.keep.as_ref().is_some_and(|k| is_generated_number(k) && !seen.insert(k.clone())) {
+                n.keep = None;
+            }
+            n
+        })
+        .collect()
 }
 
 /// 連番の発行器。既に使われている名前・線番を避けて番号を配る。
@@ -471,5 +481,31 @@ mod tests {
         assert_eq!(net_of(&engine, sid, id1).as_deref(), Some("1"));
         assert_eq!(net_of(&engine, sid, id2).as_deref(), Some("1"));
         assert_eq!(crate::xref::extract_netlist_project(engine.project()).nets.len(), 1);
+    }
+
+    /// When two separate nets carry the same number (for example after a net was cut in two), append mode keeps it on the upper net and gives the lower one a new number.
+    /// 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など)、追い番では上のネットが番号を保ち、下のネットには新しい番号が付く。
+    #[test]
+    fn append_renumbers_the_second_net_with_a_duplicate_number() {
+        let (mut engine, sid, ids) = engine_with(vec![
+            wire(&[(0.0, 20.0), (20.0, 20.0)], Some("5")),
+            wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5")),
+        ]);
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(net_of(&engine, sid, ids[1]).as_deref(), Some("5"));
+        assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("1"));
+    }
+
+    /// The same hand-written name on two separate nets is left as it is.
+    /// 別々の2つのネットに付いた同じ手書きの名前は、そのまま残る。
+    #[test]
+    fn a_hand_written_name_on_two_nets_is_left_alone() {
+        let (mut engine, sid, ids) = engine_with(vec![
+            wire(&[(0.0, 10.0), (20.0, 10.0)], Some("P24")),
+            wire(&[(0.0, 20.0), (20.0, 20.0)], Some("P24")),
+        ]);
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("P24"));
+        assert_eq!(net_of(&engine, sid, ids[1]).as_deref(), Some("P24"));
     }
 }
