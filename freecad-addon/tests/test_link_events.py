@@ -31,6 +31,11 @@ class PatchFollowerTest(unittest.TestCase):
         self.assertTrue(refresh_needed({"ops": [{"op": "sheet_meta_updated", "sheet": {"id": "s2"}}]}, "s1"))
         self.assertFalse(refresh_needed({"ops": []}, "s1"))
 
+    def test_reordering_sheets_reloads_whatever_sheet_is_shown(self):
+        """Reordering sheets in MadakeCAD reloads the panel even when another sheet is shown, so the sheet list keeps the same order.
+        MadakeCADでシートを並べ替えると、別のシートを表示中でもパネルを再読込し、シート一覧の順番をそろえる。"""
+        self.assertTrue(refresh_needed({"ops": [{"op": "sheet_moved", "sheet_id": "s2", "index": 0}]}, "s1"))
+
     def test_with_no_sheet_shown_yet_any_entity_change_reloads(self):
         """Before a sheet has been chosen, any entity change reloads the panel so the first view is current.
         シートをまだ選んでいない間は、どの要素の変更でも再読込して最初の表示が最新になるようにする。"""

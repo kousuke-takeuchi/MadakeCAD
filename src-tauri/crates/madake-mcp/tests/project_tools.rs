@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use madake_core::{Engine, Project};
+use madake_core::{Command, Engine, Project};
 use madake_mcp::agent::{manager, open_project_tool, save_project_tool};
 use madake_mcp::SharedDoc;
 use uuid::Uuid;
@@ -126,4 +126,35 @@ fn the_server_offers_open_and_save_with_clear_descriptions() {
     assert!(open.contains(".mdkproj") && open.contains("置き換"), "{open}");
     let save = find("save_project");
     assert!(save.contains(".mdkproj"), "{save}");
+}
+
+/// When several saves of one drawing overlap while it is being edited, the file ends up holding the newest drawing, and the backup file can be opened too.
+/// 編集中に同じ図面の保存がいくつも重なっても、最後にファイルに残るのは最新の図面で、バックアップのファイルも開ける。
+#[test]
+fn overlapping_saves_leave_the_newest_drawing_in_the_file() {
+    const THREADS: usize = 8;
+    const SAVES: usize = 10;
+    let dir = temp_dir();
+    let path = dir.join("重なる保存.mdkproj");
+    let doc = doc_named("図面");
+    let sheet_id = doc.engine.lock().unwrap().project().sheets[0].id;
+    for round in 0..SAVES {
+        let start = std::sync::Barrier::new(THREADS);
+        std::thread::scope(|scope| {
+            for thread in 0..THREADS {
+                let (doc, path, start) = (&doc, &path, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    let name = format!("{round}-{thread}");
+                    doc.engine.lock().unwrap().execute(Command::RenameSheet { sheet_id, name }).unwrap();
+                    save_project_tool(doc, None, path).unwrap();
+                });
+            }
+        });
+        let saved = madake_core::io::load_project(&path).unwrap();
+        let open = serde_json::to_value(doc.engine.lock().unwrap().project()).unwrap();
+        assert_eq!(serde_json::to_value(&saved).unwrap(), open, "{round}回目");
+        madake_core::io::load_project(&madake_core::io::backup_path(&path)).expect("バックアップも開ける");
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }

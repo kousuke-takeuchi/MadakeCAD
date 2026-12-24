@@ -3,6 +3,7 @@
 // モデル(document ストアのミラー)を直接書き換えてはならない。
 
 import { defineStore } from "pinia";
+import type { Project } from "../ipc";
 import { useDocumentStore } from "./document";
 
 interface ProjectInfoDraft {
@@ -25,6 +26,26 @@ function empty(): ProjectInfoDraft {
   return { name: "", no: "", company: "", drawingNo: "", title: "" };
 }
 
+/**
+ * プロジェクトの共通の図番。エンジンの`common_drawing_no` (command.rs) と同じ規則:
+ * 空でない図番のうち、使っているシートが最も多いもの (同数なら前のシートの図番)。
+ * 2枚以上で使われているか、シートが1枚だけのときに限る。無ければ空文字。
+ */
+function commonDrawingNo(project: Project | null): string {
+  const numbers = (project?.sheets ?? []).map((s) => s.title_block.drawing_no ?? "");
+  let best = "";
+  let bestCount = 0;
+  for (const no of numbers) {
+    if (no === "") continue;
+    const count = numbers.filter((n) => n === no).length;
+    if (count > bestCount) {
+      best = no;
+      bestCount = count;
+    }
+  }
+  return bestCount >= 2 || numbers.length === 1 ? best : "";
+}
+
 export const useProjectInfoStore = defineStore("projectInfo", {
   state: (): ProjectInfoState => ({
     open: false,
@@ -45,9 +66,10 @@ export const useProjectInfoStore = defineStore("projectInfo", {
 
   actions: {
     /**
-     * プロジェクト名・番号と、現在のシートの表題欄(会社名・図番・表題)を下書きへ
-     * 複製してダイアログを開く。表題欄側は全シート共通の値として編集する
-     * (保存時に全シートへ同じ値を書く)。
+     * プロジェクト名・番号、現在のシートの会社名・表題、プロジェクトの共通の図番を
+     * 下書きへ複製してダイアログを開く。会社名・表題は、変えて保存すると全シートへ
+     * 同じ値を書く。図番は、空のシートと共通の図番のシートだけに書き、独自の図番の
+     * シートは変えない。そのため現在のシートではなく共通の図番を出す。
      */
     openDialog() {
       const doc = useDocumentStore();
@@ -57,7 +79,7 @@ export const useProjectInfoStore = defineStore("projectInfo", {
         name: project?.name ?? "",
         no: project?.no ?? "",
         company: sheet?.title_block.company ?? "",
-        drawingNo: sheet?.title_block.drawing_no ?? "",
+        drawingNo: commonDrawingNo(project),
         title: sheet?.title_block.title ?? "",
       };
       this.draft = { ...draft };
