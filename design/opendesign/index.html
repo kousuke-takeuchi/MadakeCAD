@@ -8,18 +8,53 @@
 <body>
 <div class="board">
   <h1>MadakeCAD デザイン一覧</h1>
-  <p class="lead">MadakeCAD の画面デザインです。規則は DESIGN.md、値は tokens.css、部品の見た目は app.css が正です。状態の列は、利用者の承認の状況です。</p>
-  <table class="tbl" style="width:900px">
-    <tr><th style="width:240px">画面</th><th>内容</th><th style="width:110px">状態</th></tr>
-    <tr><td><a href="components.html">デザインシステム - 共通コンポーネント</a></td><td>色、文字、ボタン、入力欄、リボン、メニュー、トースト、ダイアログ、下部ドックパネル</td><td>承認済み 2026-12-25</td></tr>
-    <tr><td><a href="screens/01-ribbon.html">01 リボンとメニューの構成</a></td><td>作図の流れに沿ったタブとグループ、現在の電線種別、右クリックメニュー</td><td>承認済み 2026-12-25</td></tr>
-    <tr><td><a href="screens/02-editor.html">02 エディタ画面</a></td><td>接続点、ネットラベル、文字、回転と反転、ズーム、保存状態、複数選択のプロパティ、トースト</td><td>承認済み 2026-12-25</td></tr>
-    <tr><td><a href="screens/03-sheets.html">03 シートの操作</a></td><td>名前の変更、並べ替え、複製、シートのプロパティ (表題欄)</td><td>承認済み 2026-12-25</td></tr>
-    <tr><td><a href="screens/04-recovery.html">04 自動保存と復元</a></td><td>保存状態、起動時の復元、バックアップから復元、未保存の変更の確認</td><td>承認済み 2026-12-25</td></tr>
-    <tr><td><a href="screens/05-auto-tools.html">05 自動の作図機能</a></td><td>配線の引き直し、部品の並べ直し、機能シートの下書き</td><td>承認済み 2026-12-25</td></tr>
-    <tr><td><a href="screens/06-results.html">06 検証結果とシミュレーション結果</a></td><td>計算の状態 (計算済み、失敗、未実行)、未評価の項目、絞り込み</td><td>承認済み 2026-12-25</td></tr>
-  </table>
-  <p class="frame-note">Pencil (MadakeCAD.pen) の既存ボードのうち、実装済みの画面は移植していません。移植の方針は DESIGN.md の「Pencil からの移行」を参照してください。</p>
+  <p class="lead">MadakeCAD の画面デザインです。規則は DESIGN.md、値は tokens.css、部品の見た目は app.css が正です。01 から 06 は新しい画面の案、10 から 26 は実装済みの画面を実装 (src/components/) から移したものです。</p>
+
+  <section>
+    <p class="frame-title">デザインシステム</p>
+    <table class="tbl" style="width:1000px">
+      <tr><th style="width:280px">画面</th><th>内容</th><th style="width:150px">状態</th></tr>
+      <tr><td><a href="components.html">共通コンポーネント</a></td><td>色、文字、ボタン、入力欄、リボン、メニュー、トースト、ダイアログ、表、下部ドックパネルなど</td><td>承認済み 2026-12-25</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <p class="frame-title">新しい画面の案 (2026-12-25 承認)</p>
+    <table class="tbl" style="width:1000px">
+      <tr><th style="width:280px">画面</th><th>内容</th><th style="width:150px">実装</th></tr>
+      <tr><td><a href="screens/01-ribbon.html">01 リボンとメニューの構成</a></td><td>作図の流れに沿ったタブとグループ、現在の電線種別、右クリックメニュー</td><td>タブ構成のみ実装済み</td></tr>
+      <tr><td><a href="screens/02-editor.html">02 エディタ画面</a></td><td>接続点、ネットラベル、文字、回転と反転、ズーム、保存状態、複数選択のプロパティ、トースト</td><td>保存状態、トースト、シート番号のみ実装済み</td></tr>
+      <tr><td><a href="screens/03-sheets.html">03 シートの操作</a></td><td>名前の変更、並べ替え、複製、シートのプロパティ (表題欄)</td><td>未実装</td></tr>
+      <tr><td><a href="screens/04-recovery.html">04 自動保存と復元</a></td><td>保存状態、起動時の復元、バックアップから復元、未保存の変更の確認</td><td>未保存の変更の確認のみ実装済み</td></tr>
+      <tr><td><a href="screens/05-auto-tools.html">05 自動の作図機能</a></td><td>配線の引き直し、部品の並べ直し、機能シートの下書き</td><td>未実装</td></tr>
+      <tr><td><a href="screens/06-results.html">06 検証結果とシミュレーション結果</a></td><td>計算の状態 (計算済み、失敗、未実行)、未評価の項目、絞り込み</td><td>絞り込みと文での表示のみ実装済み</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <p class="frame-title">実装済みの画面 (実装から移植。実装と対応する Vue ファイル)</p>
+    <table class="tbl" style="width:1000px">
+      <tr><th style="width:280px">画面</th><th>対応する実装 (src/components/)</th></tr>
+      <tr><td><a href="screens/10-settings.html">10 設定</a></td><td class="mono">settings/SettingsDialog.vue</td></tr>
+      <tr><td><a href="screens/11-symbol-picker.html">11 部品挿入</a></td><td class="mono">SymbolPickerDialog.vue, SymbolPreview.vue, MacroPreview.vue, BlockPinsEditor.vue, BlockPinColumn.vue, BlockEditorDialog.vue</td></tr>
+      <tr><td><a href="screens/12-macro-save.html">12 回路マクロの保存</a></td><td class="mono">MacroSaveDialog.vue</td></tr>
+      <tr><td><a href="screens/13-terminal-editor.html">13 端子台エディタ</a></td><td class="mono">TerminalEditorDialog.vue</td></tr>
+      <tr><td><a href="screens/14-plc-io.html">14 PLC I/O</a></td><td class="mono">PlcIoDialog.vue, PlcGenerateDialog.vue</td></tr>
+      <tr><td><a href="screens/15-reports.html">15 帳票と PDF 一括出力</a></td><td class="mono">ReportDialog.vue, PdfBookDialog.vue</td></tr>
+      <tr><td><a href="screens/16-sheet-dialogs.html">16 シート関連のダイアログ</a></td><td class="mono">WireNumberDialog.vue, RevisionsDialog.vue, ProjectInfoDialog.vue, SheetPaperDialog.vue, NameplateDialog.vue</td></tr>
+      <tr><td><a href="screens/17-templates.html">17 回路テンプレートと図枠テンプレート</a></td><td class="mono">TemplateDialog.vue, TemplatePreview.vue, FrameTemplateDialog.vue, FrameTemplatePreview.vue</td></tr>
+      <tr><td><a href="screens/18-frame-editor.html">18 図枠エディタ</a></td><td class="mono">FrameEditorDialog.vue, FrameEditorCanvas.vue</td></tr>
+      <tr><td><a href="screens/19-symbol-editor.html">19 シンボルエディタ</a></td><td class="mono">SymbolEditorDialog.vue, SymbolEditorCanvas.vue</td></tr>
+      <tr><td><a href="screens/20-properties.html">20 プロパティパネル</a></td><td class="mono">PropertiesPanel.vue</td></tr>
+      <tr><td><a href="screens/21-left-panels.html">21 左パネル</a></td><td class="mono">LeftPanel.vue, ProjectPanel.vue, DevicePanel.vue, PanelPartsPanel.vue, AddSheetMenu.vue</td></tr>
+      <tr><td><a href="screens/22-panel-layout.html">22 盤レイアウト</a></td><td class="mono">FileTabs.vue, RibbonBar.vue (パネルタブ), PanelAlignPopover.vue</td></tr>
+      <tr><td><a href="screens/23-search-sim.html">23 検索、シミュレーション、検証、更新の通知</a></td><td class="mono">SearchBar.vue, SearchResultsPanel.vue, SurferPopup.vue, VariantsPanel.vue, SimulationPanel.vue, SimContextMenu.vue, VerificationPanel.vue, UpdateNotice.vue</td></tr>
+      <tr><td><a href="screens/24-ribbon-current.html">24 リボン、タイトルバー、ステータスバー (現在の実装)</a></td><td class="mono">RibbonBar.vue, TitleBar.vue, StatusBar.vue, ToastHost.vue, UnsavedChangesDialog.vue</td></tr>
+      <tr><td><a href="screens/25-chat-dock.html">25 エージェント (左パネル)</a></td><td class="mono">chat/ChatDock.vue, ChatMessage.vue, ChatMarkdown.vue, ThinkingRow.vue, ToolGroup.vue, ToolStep.vue, ChatAttachmentBar.vue, AttachmentChip.vue, ChatComposerFooter.vue</td></tr>
+      <tr><td><a href="screens/26-chat-popups.html">26 エージェント (入力カードとポップアップ)</a></td><td class="mono">chat/ChatPanel.vue, ChatHistoryPopup.vue, ModelPicker.vue, ChatTidyMenu.vue, ChatContextMenu.vue</td></tr>
+    </table>
+    <p class="frame-note">画面を持たない実装: AppLogo.vue (ロゴ)、CanvasView.vue (作図領域。02 と 22 に含む)、EditorLayout.vue (全体の配置。02 に含む)。<br>FreeCAD アドオン (freecad-addon/) の画面は FreeCAD の標準部品で作るため、対象外です。<br>実装済みの画面を変更するときは、先に該当の画面をここで変更し、承認を得てから実装します。</p>
+  </section>
 </div>
 </body>
 </html>

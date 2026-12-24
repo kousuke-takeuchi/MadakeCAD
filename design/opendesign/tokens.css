@@ -40,6 +40,11 @@
   --cv-annotation: #e8d44d;
   --cv-wire-number: #9fd8ff;
   --cv-paper-line: #e8eaec;
+  /* agent conversation colours (docs/internal/design-system.md) */
+  --agent-1: #29d3e6;
+  --agent-2: #ffb454;
+  --agent-3: #b48cff;
+  --agent-4: #ff6fd8;
   /* shadows */
   --shadow-popup: 0 6px 18px #00000028;
   --shadow-panel: 0 6px 22px #00000030;
