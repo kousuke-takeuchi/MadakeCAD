@@ -1,0 +1,372 @@
+# Physical connection model (design)
+
+Date: 2026-12-25. Status: draft for review; nothing here is approved or implemented.
+Redesign candidate R2 of the full review of 2026-12-25. Review items covered: R2, D2, D5 (report side), D6, D7,
+and the cable and terminal part of D8. Read `2026-12-25-redesign-order.md` first.
+
+This spec describes the **target**. Other sessions are adding stopgaps in `netlist.rs`, `reports.rs` and
+`terminal_chart.rs` on the current data model today; those should converge to the single table described here,
+and the last section of "Staged rollout" says how.
+
+Path shorthand: `core/` = `src-tauri/crates/madake-core/src/`, `mcp/` = `src-tauri/crates/madake-mcp/src/`.
+Line numbers are those of commit `73ceb2e`. Sources `[S1]`... are at the end. Examples are invented.
+
+## Problem
+
+The drawing stores lines. Every output that needs a physical connection works it out again, each in its own way.
+
+- A `Wire` is a polyline with one colour, one size, one length and one text (`core/model.rs:1296-1324`). It has
+  no ends as data: no From, no To, no termination. A terminal block is a symbol with text attributes
+  (`jumpers`, `terminal_numbers`, `accessories`, `swapped`; `core/terminal_chart.rs:46`, `:50`, `:435`, `:1136`),
+  not an object (`core/terminal_chart.rs:178-180`).
+- **D6**: the wire list has one row per drawn `Wire` (`core/reports.rs:651-675`). An end is resolved only when it
+  sits exactly on a pin or a label (`core/reports.rs:425-467`); an end on a junction or on another wire is empty
+  (`core/reports.rs:465`, `:581`). A label is followed on its own sheet only (`core/reports.rs:496-518`), so a
+  destination on another sheet is not found. The list is therefore a list of drawn segments, not From-To.
+- **D2**: a terminal jumper is drawn and listed and is not a connection: `jumper` does not occur in
+  `core/netlist.rs`, `core/spice.rs`, `core/verify.rs`, `core/sim.rs`, `core/xref.rs`, `core/reports.rs`,
+  `core/plc.rs` or `core/panel_wiring.rs` (search of commit `73ceb2e`).
+- **D7**: the terminal chart reads wires only, by matching a wire vertex to the terminal point
+  (`core/terminal_chart.rs:1285-1308`); the PLC report and the panel wiring report do the same with their own
+  matching (`core/plc.rs:306-325`, `core/panel_wiring.rs:62-82`). A cable core assigned straight to a pin
+  (`CoreEnd::Pin`, `core/model.rs:1121-1136`) is a connection in the netlist (`core/netlist.rs:558`) and appears
+  in none of them. The simulation ignores cables (`core/spice.rs:242-253`).
+- The three reports and the netlist use three different tests for "this wire is on this pin": any point of a
+  segment (`core/netlist.rs:484-487`), a vertex (`core/terminal_chart.rs:1287`), the first or last point
+  (`core/reports.rs:546`).
+- Two kinds of cable live in one struct: a definition line over drawn wires, which the netlist ignores
+  (`core/netlist.rs:420`), and a run with assigned ends, which it follows (`core/netlist.rs:393`). A cable has
+  one size and one length; a core has a name and a colour (`core/model.rs:1024-1052`, `:1091-1106`). Both ends of
+  a run must be on one sheet (`docs/superpowers/specs/2026-10-25-cable-breakout-design.md:236`).
+- The inside and the outside of a terminal are decided by where the pin is on the paper
+  (`core/terminal_chart.rs:1337`).
+- Ferrules, crimp terminals and mark tubes do not exist in the code (search of `src/`, `src-tauri/`,
+  `freecad-addon/`); the gap is recorded in `docs/internal/specs/reproduction-gaps.md:81`.
+- The netlist is per sheet (`core/netlist.rs:363`); the project netlist joins sheets by label name only
+  (`core/xref.rs:461-465`, `:501-516`) and is used by few callers (`core/verify.rs:84`, `:122`,
+  `core/xref.rs:572`, `core/draft.rs:473`). The Link API and MCP return one sheet (`mcp/link_api.rs:118-125`,
+  `mcp/lib.rs:1982-1989`).
+- The FreeCAD add-on writes a length to a wire entity, and pairs 3D segments with wire ids by position in a
+  list (`freecad-addon/madakecad_link/routes.py:43-72`), which is arbitrary for a net with three or more parts.
+
+## How established tools model it
+
+- **EPLAN.** Lines between connection points are graphics until connections are generated; a generated
+  connection is an object with a source and a target, and takes its data from project settings, potentials or
+  connection definition points [S1]. A connection has, per end, a wire termination processing, a sleeve
+  cross-section and a stripping length, besides colour, cross-section, length and part [S2]. Inside a net the
+  order of targets is given by the direction of the T-node symbols; with point junctions the order is not read
+  from the drawing and the pairs are stored in a net definition point [S3][S4]. A cable is a cable definition and
+  connections become its conductors by sharing its tag [S5]. A terminal strip is a device; a multi-level terminal
+  has levels; jumpers are wire, saddle, insertable or switching jumpers; the strip editor has one row per
+  terminal with internal and external targets [S6][S7][S8][S9]. Terminal diagram, cable diagram and connection
+  list are reports generated from that data [S10]. A manufacturing export maps each termination value to a
+  machine command, a crimp element and a stripping length [S11].
+- **AutoCAD Electrical.** For a wire network with three or more components the From-To pairs are ambiguous; four
+  mechanisms decide them in a fixed precedence: an explicit wire sequence, angled tees, shared location, and a
+  default sort order [S12]. The From/To report has one line per wire and extra lines for larger networks; cable
+  and terminal reports read the same data [S13]. A cable marker on a wire makes it a cable conductor, and the
+  catalog tracks used and free conductors [S14]. The Terminal Strip Editor shows internal destination, terminal
+  and external destination, and edits levels, jumpers, spare terminals and accessories [S15].
+- **Zuken E3.series.** A cable is a device from the component database with a fixed conductor set; conductors are
+  assigned to connections and unused ones stay available; terminal plans and connection lists update from the
+  same database [S16].
+- **Wiring PLAN (with ACAD-DENKI).** From-To information comes from the schematic and part positions from the
+  layout; the outputs are a From-To list per panel, circuit class, wire type and size with the crimp terminal
+  size per wire, mark tube data and wire cut data [S17][S18].
+- **Standards.** IEC 61082-1 lists connection tables in three forms: terminal-oriented, with remote end
+  designations, and connection-oriented [S19]. JIS C 2805 covers crimp terminals for copper wire and their
+  designation [S20].
+
+Common ground: connections are objects that are generated from the drawing, carry their own end data, and feed
+every list. The order inside a net is explicit where the drawing does not say it.
+
+## Proposed model
+
+### 1. Three layers
+
+1. **Drawing**: wires, junctions, labels, cable lines. It says what is joined. It stays as it is.
+2. **Project netlist**: one function for the whole project. It joins by drawn wires, junctions, labels across
+   sheets, terminal through-connections, **jumpers**, and **cable cores** of both cable kinds. It is the only
+   place that decides "this conductor is on this terminal"; the three tests of today are removed.
+3. **Connection table**: for each net, the physical conductors, each from one terminal to one terminal. Every
+   report, the simulation and the Link API read this table.
+
+```
+ConnectionTable = Vec<Connection>            // derived; never stored whole
+Connection {
+  key: ConnectionKey,                        // { a: EndRef, b: EndRef, ordinal: u32 }, a <= b
+  from: EndRef, to: EndRef,                  // direction for printing
+  net: NetId,                                // index into the project netlist of this build
+  conductor: Conductor,
+  wire_ids: Vec<EntityId>,                   // drawn wires on the path, for highlighting
+  number: Option<String>,                    // see the wire number spec
+  length_m: Option<f64>, length_source: LengthSource,
+  from_end: EndTreatment, to_end: EndTreatment,
+  harness: Option<String>,
+}
+EndRef { device: DeviceId, terminal: String }          // device model spec; terminal = real terminal number
+Conductor =
+  | Wire   { color, sq, part_no }
+  | Core   { cable: DeviceId, core: String }
+  | Jumper { strip: DeviceId, kind: JumperKind }
+  | Internal                                            // through a terminal, a mated connector pair
+EndTreatment { kind: none | ferrule | twin_ferrule | ring | fork | pin | other, part_no: String, strip_mm: Option<f64> }
+```
+
+### 2. What is stored and what is derived
+
+Derived on every build: the nets, the list of connections, their `wire_ids`, and the conductor data of a wire
+connection (colour, size, part from the drawn wires on its path; a disagreement along the path is the diagnostic
+`conn.attribute_conflict`).
+
+Stored, because the drawing cannot say it:
+
+```
+Project.connection_data: BTreeMap<ConnectionKey, ConnectionData>
+ConnectionData { length_m, length_source, from_end: Option<EndTreatment>, to_end: Option<EndTreatment>, note }
+Project.net_sequences: Vec<NetSequence>        // NetSequence { ends: Vec<EndRef> }: the order inside one net
+Project.termination_rules: Vec<TerminationRule>// { sq range, terminal kind of the device, EndTreatment }
+```
+
+- The key of a connection is the pair of terminals it joins. Redrawing a wire does not change it. It changes
+  exactly when the From or the To changes, which is when the stored length and terminations must be looked at
+  again. Stored data whose key no longer exists is reported (`conn.data_orphaned`) and removed by a command, not
+  silently. This is decision 1 below.
+- An end treatment that is not stored comes from `termination_rules` (size and the terminal kind of the device,
+  which the parts database already has as `terminal_kind`, `core/parts.rs:88`). This is the table of [S11] in
+  small.
+- A length is stored per connection. `Wire.length_m` (`core/model.rs:1305-1310`) stays as an input for drawings
+  without lengths per connection and is used only when the connection has exactly one drawn wire.
+
+### 3. Order inside a net
+
+A net with two terminals has one connection. A net with n terminals has n-1 connections; which ones is decided
+in this precedence (the shape of [S12], reduced to what this application has):
+
+1. a stored `NetSequence` whose ends are exactly the terminals of the net;
+2. the drawing: terminals are chained in the order in which the drawn wire path visits them, starting from the
+   terminal that is first in reading order (sheet, then top to bottom, then left to right); a branch at a
+   junction is appended after the trunk;
+3. limits from the part: a terminal that accepts one conductor (data on the part, stage 4) is never the middle
+   of a chain; the build reports `conn.terminal_overfilled` when no order satisfies the limits.
+
+A terminal strip terminal splits a net into its inside and its outside (the netlist joins them, the table does
+not chain through them), so the chart can print both sides.
+
+### 4. Terminal strips, cables and connectors as devices
+
+These are devices of the device model spec, with typed content instead of text attributes.
+
+```
+Device.kind = terminal_strip:
+  terminals: Vec<Terminal>     // { key, number, level: u8, part_no, spare: bool }; number unique in the strip
+  jumpers: Vec<Jumper>         // { from: terminal key, to: terminal key, kind: bar | wire | plug }
+  accessories: Vec<Accessory>  // { before: terminal key or end, kind, part_no }
+  sides: SideRule              // which pin side of the symbols is internal; explicit, default "left is inside"
+Device.kind = cable:
+  cores: Vec<Core>             // { key, color, sq: Option<f64>, number: Option<String> }
+  shield: Option<Shield>       // { grounded, drain_core: Option<core key> }
+  length_m, length_source
+```
+
+- A strip may be drawn by several symbols on several sheets; each symbol places a range of terminals. Today one
+  symbol is one strip (`core/symbol.rs:1608-1656`).
+- A jumper may join any two terminals of a strip; today only neighbours are accepted
+  (`core/terminal_chart.rs:1107`). The netlist joins the jumpered terminals; the table lists the jumper as a
+  connection with `Conductor::Jumper` (D2).
+- A core takes its colour and size from the cable part (a core table per cable part in the parts database, as in
+  [S14][S16]); the cable-wide size stays as the default (`core/model.rs:1024-1052`).
+- Both drawing styles of a cable stay: the definition line marks drawn wires as cores, the run assigns cores to
+  ends. Both produce `Conductor::Core`. The two ends of a run may be on different sheets, because a `CoreEnd`
+  names a device terminal, not an entity of one sheet.
+- A mated plug and socket stay two nets, as today (`docs/13-specification.md:991`); the table links the two with
+  an `Internal` connection per pole so that a From-To can be followed through the pair. (Decision 4.)
+
+### 5. Reports as views of the table
+
+| Output | Rows |
+|---|---|
+| Wire list (From-To) | every connection with `Wire` or `Core`; columns of today (`core/reports.rs:381-394`) plus both end treatments |
+| Terminal chart and diagram | connections with an end on the strip, grouped by terminal, inside and outside by `SideRule`; jumpers from the strip |
+| Cable list | connections with `Core`, grouped by cable; free cores from the device |
+| Panel wiring | connections with an end on the device of a footprint |
+| PLC I/O | connections with an end on a PLC module terminal |
+| Harness table | connections by `harness`; ends, lengths, terminations |
+| Mark tube data | one row per connection end: number, text direction, quantity (the content of [S18]) |
+| Wire cut list | connections with `Wire`: part, size, colour, length, both terminations |
+
+The report kinds of today (`core/report_sheet.rs:88-107`) keep their names; harness table, mark tube data and
+wire cut list are new kinds. `terminal_diagram` already draws from the chart alone (`core/terminal_diagram.rs:9`).
+
+## File format and migration
+
+Prerequisites: the migration chain of the engine spec, and stage 1 of the device model (device ids).
+
+One `format_version` step per stage that changes the file; numbers are assigned at merge time.
+
+- Stage 3 migration "terminal strips": each `terminal_block_*` symbol (`core/terminal_chart.rs:178-180`) becomes
+  a strip device with its terminals; `attrs["jumpers"]`, `["terminal_numbers"]`, `["accessories"]`,
+  `["swapped"]` (`core/terminal_chart.rs:46-50`, `:435`) move into the device and are removed from the symbol;
+  `sides` is set so that every existing chart keeps its inside and outside (`core/terminal_chart.rs:1337`).
+- Stage 4 migration "connection data": none needed; the tables start empty. `Wire.length_m` is kept.
+- Stage 6 migration "cables": each `Cable` entity keeps its geometry and gets a cable device with its cores;
+  `CoreEnd::Pin { part, pin }` (`core/model.rs:1121-1136`) becomes an `EndRef`.
+
+Old files open at every stage. A newer file is refused by an older build (`core/io.rs:145-159`).
+
+## Commands
+
+All through `Engine::execute`, each with an inverse.
+
+| Command | Does | Inverse |
+|---|---|---|
+| `SetConnectionData { key, data }` | Stores or clears length and end treatments of one connection | the previous data |
+| `SetConnectionLengths { lengths: Vec<(key, length_m, source)> }` | Bulk length write (FreeCAD) | the previous lengths |
+| `SetNetSequence { ends }` / `RemoveNetSequence { ends }` | Fixes or frees the order of one net | the previous sequence |
+| `SetTerminationRules { rules }` | Replaces the rule table | the old table |
+| `PruneConnectionData` | Removes data whose key no longer exists | restores it |
+| `SetStripTerminals`, `SetStripJumpers`, `SetStripAccessories`, `SetStripSides` | Edit a strip device | the old value |
+| `SetCableCores { cable, cores }`, `AssignCore { cable, core, end_a, end_b }` | Edit a cable device | the old value |
+
+Changed: `SetWireLengths` (`core/command.rs:287-303`) stays for one release and is applied to the connection
+that owns the wire when there is exactly one. `RenumberTerminals`, `SetTerminalNumbers`, `SetTerminalLevels`,
+`InsertSpareTerminals` (`core/command.rs:192-241`) act on the strip device. `AddCable`
+(`core/command.rs:896-917`) creates the cable device together with the entity.
+
+No command stores a connection. Topology is edited by drawing.
+
+## Effects
+
+- **Netlist**: `extract_netlist_project` (`core/xref.rs:461-465`) becomes the one netlist, in the netlist module,
+  with jumpers and both cable kinds. The per-sheet functions (`core/netlist.rs:363-369`) become filters of it.
+  A cache keyed by sheet revision is in the engine spec.
+- **Reports**: as in the table above. The wire list resolves T-junctions and other sheets (D6); the chart, the
+  PLC report and the panel wiring show cable cores (D7) and real terminal numbers (D5).
+- **Verification**: `conn.attribute_conflict`, `conn.data_orphaned`, `conn.terminal_overfilled`,
+  `conn.sequence_stale`, `conn.termination_missing` (off by default), `strip.jumper_unknown_terminal`. The
+  cable checks (`core/cable.rs:22-28`) stay.
+- **Simulation**: the deck is built from connections (one resistor per connection from length and size, 1 mΩ
+  when unknown, as `core/spice.rs:344-347` does per wire today), so jumpers and cores conduct and other sheets
+  are included. Details in the electrical spec.
+- **MCP**: `get_netlist` gains `scope: project`; new `get_connections` (filters: device, strip, cable, net) and
+  `set_connection_data`; `connect_cable` (`mcp/lib.rs:1886`) creates the cable device.
+- **Link API**: `GET /api/v1/netlist?scope=project`, `GET /api/v1/connections`, and the commands above through
+  `POST /api/v1/commands` (`mcp/link_api.rs:146-183`).
+- **CLI**: `madake connections [--device TAG] [--strip TAG] [--cable TAG]`; `madake export wire-list` and the
+  other report kinds keep their names; new kinds `harness`, `mark-tubes`, `wire-cut`.
+- **FreeCAD add-on**: routes are made per connection (two device ids and two terminals), which removes the
+  positional pairing of `routes.py:43-72`; lengths are written with `SetConnectionLengths`. `mech_links` for
+  parts are keyed by device (device model spec); a link to a wire entity is replaced by a link to a connection
+  key. Geometry stays owned by FreeCAD, electrical data by MadakeCAD, as today.
+- **KiCad and DXF**: the drawing export is unchanged (wires, junctions, labels; `core/kicad.rs:740-841`,
+  `core/dxf.rs:1264-1339`). Jumpers and cables are not part of those drawings today
+  (`docs/superpowers/specs/2026-10-25-cable-breakout-design.md:169`) and stay out; the connection table is
+  exported as CSV instead. Import produces drawings only; connection data starts empty.
+
+## Staged rollout
+
+1. **One netlist.** Project netlist with jumpers and both cable kinds; one "conductor on terminal" test;
+   per-sheet views. Outputs change only where they were wrong (D2). No file change.
+2. **Connection table.** Derived From-To with the default order; wire list, terminal chart, PLC report and panel
+   wiring read it (D6, D7, D5 with the resolver of the device model). No file change.
+3. **Terminal strips as devices.** Migration, strip commands, explicit sides, jumpers between any terminals,
+   strips over several symbols.
+4. **Connection data.** Lengths and end treatments per connection, termination rules, terminal capacity from
+   the part; FreeCAD write-back per connection.
+5. **Net sequences.** Editing the order of a net in the interface (designed first, per the project's design workflow).
+6. **Cables as devices.** Cores from the part, runs across sheets, shield drain as a core.
+7. **Manufacturing outputs.** Harness table, mark tube data, wire cut list.
+
+**Convergence of today's stopgaps.** A stopgap that makes `netlist.rs` read jumpers from the symbol attribute, or
+makes a report follow a net, is a partial stage 1 or 2. When stage 1 lands, the jumper reading moves behind the
+one netlist function; when stage 2 lands, each report's own end resolution (`core/reports.rs:425-518`,
+`core/terminal_chart.rs:1285-1308`, `core/plc.rs:306-325`, `core/panel_wiring.rs:62-82`) is deleted, not kept
+beside the table. The tests those sessions write stay as tests of the table.
+
+## Test plan
+
+- Netlist: a jumper joins two terminals; a core assigned pin to pin is in the net of both pins; a label joins
+  two sheets; a mated pair stays two nets; a wire end on the middle of a wire without a junction does not join
+  (as `core/netlist.rs:352` states today).
+- Table: two terminals give one connection; a T with three terminals gives two, in drawing order; a stored
+  sequence overrides it; a sequence naming a terminal that left the net is reported and ignored; a one-conductor
+  terminal is never mid-chain; redrawing a wire keeps the key and its stored data; moving a wire end to another
+  terminal orphans the data and reports it.
+- Reports: wire list rows for the T case, for another sheet, for a core without a breakout wire; chart with a
+  core on a terminal; chart sides after mirroring the symbol stay as stored; a renumbered terminal in every
+  report.
+- Migration: strips with jumpers, custom numbers, accessories and swapped sides give the same chart CSV before
+  and after; cable runs keep their cores.
+- Commands: each command and its undo; prune and its undo.
+- Link API, MCP, CLI: connections with each filter; lengths written by key.
+- FreeCAD add-on (pure Python): route stubs per connection; length commands by key.
+
+## Decisions for the user
+
+1. **Stored or derived connections.** (a) Derived table plus stored data keyed by the terminal pair (proposed).
+   (b) Connections stored in the file and reconciled after every edit, as EPLAN generates them [S1].
+   Recommendation: (a). (b) makes every drawing edit also edit a second structure inside the same undo step, and
+   a reconciliation error loses data; (a) keeps the drawing as the only source of topology and stores only what
+   cannot be drawn.
+2. **Default order in a net.** (a) Follow the drawn path from the first terminal in reading order (proposed).
+   (b) Sort by device location, then tag. (c) Require the user to fix every net of three or more.
+   Recommendation: (a) until devices have locations, then offer (b) as a project setting, the way [S12] ranks
+   shared location above the default sort.
+3. **Where the inside of a terminal is.** (a) Stored per strip, default "left on paper" (proposed). (b) Keep
+   paper position. Recommendation: (a); mirroring a symbol must not swap the chart.
+4. **Mated connector pairs.** (a) Two nets, linked in the table by an internal connection (proposed). (b) Join
+   plug and socket into one net. Recommendation: (a); it keeps today's verification and wire numbers per side,
+   and still lets a report follow the pair.
+5. **Scope of end treatments in the first version.** (a) Kind, part number and stripping length (proposed).
+   (b) Also crimp height, pull-off length and machine codes as in [S11]. Recommendation: (a); (b) only when a
+   specific wire processing machine is targeted.
+6. **`Wire.length_m`.** (a) Keep as a fallback input (proposed). (b) Migrate into connection data and remove.
+   Recommendation: (a) for one release, then (b), because two places for one length will disagree.
+
+## Sources
+
+- [S1] EPLAN Help, "Connections: Principle":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2026/Content/htm/connectionbrowsergui_k_prinzipverbindungen.htm
+- [S2] EPLAN Help, "Connection Properties":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2025/Content/htm/connectionbrowsergui_k_verbindungseigenschaften.htm
+- [S3] EPLAN Help, "Connection Symbols: Representation of the Connection Direction":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2022/Content/htm/egedgui_k_darstellungverbindungspunkte.htm
+- [S4] EPLAN Help, "Net-Based Connections: Principle":
+  https://eplan.help/en-us/Infoportal/Content/Plattform/2.9/Content/htm/netbasedwires_k_prinzip.htm
+- [S5] EPLAN Help, "Definition of Cables":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2.9/Content/htm/cablegui_k_arbeitsweise.htm
+- [S6] EPLAN Help, "Using Main Terminals":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2026/Content/htm/terminalgui_k_hauptklemmen.htm
+- [S7] EPLAN Help, "Multi-level Terminals":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2025/Content/htm/terminalgui_k_mehrstockklemmen.htm
+- [S8] EPLAN Help, "Creating Jumpers":
+  https://www.eplan.help/en-US/Infoportal/Content/Plattform/2026/Content/htm/terminalgui_h_brueckenarbeiten.htm
+- [S9] EPLAN Help, "Dialog Edit terminal strip":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2024/Content/htm/stripmanagementgui_d_klemmenleistebearbeiten.htm
+- [S10] EPLAN Help, "Function-related Reports":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2022/Content/htm/formgeneratorgui_k_funktionsbezogen.htm
+- [S11] EPLAN Help, "Tab Wire termination processing (Komax - Zeta)":
+  https://www.eplan.help/en-us/Infoportal/Content/Plattform/2025/Content/htm/productionwiringgui_r_verbindungsendebehandlungkomax.htm
+- [S12] Autodesk Help, AutoCAD Electrical, "About Controlling Wire From/To Report Connection Sequencing":
+  https://help.autodesk.com/cloudhelp/2026/ENU/AutoCAD-Electrical/files/GUID-15059C10-5FFD-4AD6-AD0F-94E31A094939.htm
+- [S13] Autodesk Help, "About Schematic Reports":
+  https://help.autodesk.com/cloudhelp/2019/ENU/AutoCAD-Electrical/files/GUID-984D9F7F-80D5-44AD-BCFD-6EAE759E4220.htm
+- [S14] Autodesk Help, "About Cable Markers":
+  https://help.autodesk.com/cloudhelp/2015/ENU/AutoCAD-Electrical/files/GUID-931A0934-FDAD-4B1C-9843-ABE35205112C.htm
+- [S15] Autodesk Help, "Terminal Strip Tab (Terminal Strip Editor Dialog Box)":
+  https://help.autodesk.com/cloudhelp/2015/ENU/AutoCAD-Electrical/files/GUID-A6F3EEF1-5099-4642-80C4-439E68D302E4.htm
+- [S16] Zuken, "First Steps: Getting Acquainted with E3.series":
+  https://www.zuken.com/doc/e3/series/en/Content/quicktour_e.pdf
+- [S17] Zuken Alfatech, "基本機能- 盤配線支援システム Wiring Plan 2D/3D":
+  https://www.alfatech.jp/products/acad-wp/function2.html
+- [S18] Zuken Alfatech, "マークチューブ/器具ラベル出力オプション チューブマーカーリンク":
+  https://www.alfatech.jp/products/hotmarkerlink/
+- [S19] IEC 61082-1:2014 preview (contents: 9.3 connection tables):
+  https://assets.vde-verlag.de/iec-normen/preview-pdf/info_iec61082-1%7Bed3.0%7Db.pdf
+- [S20] JIS C 2805:2010 preview (scope and contents):
+  https://webdesk.jsa.or.jp/preview/pre_jis_c_02805_000_000_2010_j_ed10_ch.pdf
+
+Not confirmed from a public page, and therefore not relied on: wire list column names of Japanese tools (only
+feature descriptions are public), a marking sleeve field in EPLAN, wire end fields in E3.series, and the models
+of SEE Electrical and WSCAD.
