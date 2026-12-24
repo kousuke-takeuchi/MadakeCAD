@@ -182,10 +182,38 @@ fn base_bom_rows(project: &Project) -> Vec<Vec<String>> {
     base_bom_rows_with(project, crate::symbol::sheet_symbol_defs)
 }
 
+/// 複数のシンボルで描く機器1台ぶん。型番はコイルのもの、無ければ最初の空でないもの。
+#[derive(Default)]
+struct Device {
+    value: String,
+    coil_value: String,
+    /// 最初に見つかったシンボル。
+    symbol_id: String,
+    has_coil: bool,
+}
+
+impl Device {
+    fn add(&mut self, s: &crate::model::SymbolInstance, coil: bool) {
+        if self.symbol_id.is_empty() {
+            self.symbol_id = s.symbol_id.clone();
+        }
+        self.has_coil |= coil;
+        if !s.value.trim().is_empty() {
+            if self.value.is_empty() {
+                self.value = s.value.clone();
+            }
+            if coil && self.coil_value.is_empty() {
+                self.coil_value = s.value.clone();
+            }
+        }
+    }
+}
+
 /// [`base_bom_rows`] の本体。シートのシンボル定義の引き方を渡せる (テストでユーザーシンボルを足すため)。
 /// ネット名を持つシンボル (接地の印・電源の印) は部品ではないので載せない。
 /// 貫通のシンボル (コネクタの接点) は、同じ参照記号を1つのコネクタとして数える。
 /// 部分表示のブロックも同じ参照記号を1つの部品として数える (型番は最初に空でないもの)。
+/// リレー (コイルと接点) と1極のプラグ・ソケットも、参照記号があれば1台にまとめる ([`Device`])。
 fn base_bom_rows_with(
     project: &Project,
     defs_for: impl Fn(&crate::model::Sheet) -> Vec<crate::symbol::SymbolDef>,
@@ -195,6 +223,9 @@ fn base_bom_rows_with(
     // 部分表示 (1つの機器を複数の図に分けて描くブロック) は、同じ参照記号なら1つの部品。
     // 型番は、シート順→シート内の並び順で最初の「空でない型番」を取る
     let mut views: BTreeMap<String, String> = BTreeMap::new();
+    // 複数のシンボルで描く機器 (リレーのコイルと接点、1極のプラグ・ソケット) は参照記号ごとに1台
+    let mut relays: BTreeMap<String, Device> = BTreeMap::new();
+    let mut halves: BTreeMap<String, Device> = BTreeMap::new();
     // 配置比較用の複製シートは数えない (この下の集計もすべて同じ)
     for sheet in project.real_sheets() {
         let defs = defs_for(sheet);
@@ -214,6 +245,19 @@ fn base_bom_rows_with(
                     }
                     continue;
                 }
+                let reference = s.reference.trim();
+                if !reference.is_empty() {
+                    let relay = crate::relay_xref::relay_role(&s.symbol_id);
+                    if relay.is_some() {
+                        let device = relays.entry(reference.to_string()).or_default();
+                        device.add(s, relay == Some(crate::relay_xref::RelayRole::Coil));
+                        continue;
+                    }
+                    if crate::mate::is_mate_half(&s.symbol_id) {
+                        halves.entry(reference.to_string()).or_default().add(s, false);
+                        continue;
+                    }
+                }
                 // 貫通のシンボル (コネクタの接点) は、同じ参照記号を1つのコネクタとして数える (値は極の番号なので行を分けない)
                 if throughs.contains(s.symbol_id.as_str()) {
                     let refs = groups.entry((String::new(), s.symbol_id.clone())).or_default();
@@ -228,6 +272,11 @@ fn base_bom_rows_with(
                     .push(s.reference.clone());
             }
         }
+    }
+    for (reference, device) in relays.into_iter().chain(halves) {
+        let symbol_id = if device.has_coil { crate::relay_xref::COIL_SYMBOL_ID.to_string() } else { device.symbol_id };
+        let value = if device.coil_value.is_empty() { device.value } else { device.coil_value };
+        groups.entry((value, symbol_id)).or_default().push(reference);
     }
     for (reference, value) in views {
         groups
@@ -2374,5 +2423,74 @@ mod tests {
         let rows = bom_rows(&project);
         let row = rows.iter().find(|r| r[2] == "SAMPLE-EB").expect("付属品の行");
         assert_eq!(row[4], "1", "{rows:?}");
+    }
+
+    /// (参照記号, 型番/値, シンボル, 数量)。
+    fn bom_brief(project: &Project) -> Vec<(String, String, String, String)> {
+        base_bom_rows(project).into_iter().map(|r| (r[1].clone(), r[2].clone(), r[3].clone(), r[4].clone())).collect()
+    }
+
+    fn brief(a: &str, b: &str, c: &str, d: &str) -> (String, String, String, String) {
+        (a.into(), b.into(), c.into(), d.into())
+    }
+
+    /// A relay drawn as a coil and several contacts is one part in the parts list, with the coil's part number.
+    /// コイルと複数の接点に分けて描いたリレーは、部品表ではコイルの型番の1台になる。
+    #[test]
+    fn a_relay_coil_and_its_contacts_count_as_one_part() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [
+            part("relay_contact_no", "K1", ""),
+            part("relay_coil", "K1", "MY2N"),
+            part("relay_contact_no", "K1", ""),
+            part("relay_contact_nc", "K1", ""),
+        ]);
+        assert_eq!(bom_brief(&project), vec![brief("K1", "MY2N", "relay_coil", "1")]);
+    }
+
+    /// Two relays with the same part number share one parts list row with quantity 2.
+    /// 型番が同じリレー2台は、部品表の1行にまとまって数量が2になる。
+    #[test]
+    fn two_relays_of_the_same_part_number_share_a_row() {
+        let mut project = Project::new("t");
+        for k in ["K1", "K2"] {
+            put(&mut project, 0, [part("relay_coil", k, "MY2N"), part("relay_contact_no", k, "")]);
+        }
+        assert_eq!(bom_brief(&project), vec![brief("K1, K2", "MY2N", "relay_coil", "2")]);
+    }
+
+    /// Contacts of one relay without a drawn coil still count as one part.
+    /// コイルを描いていないリレーの接点だけでも、1台として数える。
+    #[test]
+    fn contacts_without_a_coil_count_as_one_part() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [part("relay_contact_no", "K1", ""), part("relay_contact_no", "K1", "")]);
+        assert_eq!(bom_brief(&project), vec![brief("K1", "", "relay_contact_no", "1")]);
+    }
+
+    /// A coil and contacts drawn on different sheets count as one relay.
+    /// コイルと接点が別のシートにあっても、リレー1台として数える。
+    #[test]
+    fn a_coil_and_contacts_on_different_sheets_count_as_one_part() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
+        put(&mut project, 0, [part("relay_coil", "K1", "MY2N")]);
+        put(&mut project, 1, [part("relay_contact_no", "K1", "")]);
+        assert_eq!(bom_brief(&project), vec![brief("K1", "MY2N", "relay_coil", "1")]);
+    }
+
+    /// Single-pole plugs and sockets that share one reference designator count as one connector.
+    /// 参照記号が同じ1極のプラグとソケットは、まとめて1個のコネクタとして数える。
+    #[test]
+    fn connector_halves_of_one_reference_count_as_one_part() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [
+            part("connector_plug", "J5", "SAMPLE-CN"),
+            part("connector_plug", "J5", ""),
+            part("connector_socket", "J5", ""),
+        ]);
+        let rows = bom_brief(&project);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!((rows[0].0.as_str(), rows[0].1.as_str(), rows[0].3.as_str()), ("J5", "SAMPLE-CN", "1"));
     }
 }
