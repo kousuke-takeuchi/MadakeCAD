@@ -4,7 +4,7 @@
 //! 検証エンジン(verify)と違い近似フォールバックはしない: シミュレーションは
 //! 「実解を見る」機能なので、ngspice未導入は明示エラーで導入を案内する。
 //!
-//! 条件 ([`SimOptions`]): スイッチの開路、部品の属性の置き換え (例: モーターの拘束電流)、
+//! 条件 ([`SimOptions`]): スイッチの開路と操作指定、部品の属性の置き換え (例: モーターの拘束電流)、
 //! ネットの地絡。結果の [`SimFinding`] は定格を超えた所 (ヒューズ・ピン・電源・変換器・電線・負荷の電圧)。
 
 use std::collections::BTreeMap;
@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Entity, Sheet};
-use crate::spice::ElementKind;
+use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
+use crate::spice::{ContactMode, ElementKind};
 use crate::symbol::{SimRole, SymbolDef};
 use crate::verify::Severity;
 use crate::EntityId;
@@ -27,6 +28,28 @@ pub enum SimError {
     Deck(#[from] crate::spice::SpiceError),
     #[error("ngspiceの実行に失敗しました: {0}")]
     Ngspice(#[from] crate::ngspice::NgspiceError),
+}
+
+/// 計算の前提のうち、シミュレーションと図面の検証が同じ文を出すもの。
+pub const ASSUMPTIONS: &[&str] = &[
+    "直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。",
+    "電流 (current_a) が未入力の負荷は、電流が流れないもの (1 MΩ) として計算しています。",
+    "突入電流と始動電流は計算していません。",
+    "ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。",
+    crate::rating::AMPACITY_NOTE,
+];
+
+/// 計算の前提。共通の文に、接点の扱いの文を足す。
+pub fn assumptions(contacts: ContactMode) -> Vec<&'static str> {
+    let contact_note = match contacts {
+        ContactMode::AsDrawn => {
+            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算しています。操作した状態は、機器を操作指定して計算してください。"
+        }
+        ContactMode::AllClosed { .. } => {
+            "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。"
+        }
+    };
+    ASSUMPTIONS.iter().copied().chain([contact_note]).collect()
 }
 
 /// シミュレーションの条件。全項目が省略可 (省略 = 図面のまま)。
@@ -44,6 +67,9 @@ pub struct SimOptions {
     /// 故障 (電線・ピンで指定した短絡、電線の断線)。
     #[serde(default)]
     pub faults: Vec<crate::model::SimFault>,
+    /// 操作した状態にする機器の参照記号 (a接点は閉、b接点は開、c接点はa接点側)。
+    #[serde(default)]
+    pub operated: Vec<String>,
 }
 
 impl SimOptions {
@@ -145,6 +171,10 @@ pub struct SimOpResult {
     pub findings: Vec<SimFinding>,
     /// 電線・部品ごとの電流・電圧・限度・負荷率 (図面に重ねる表示とプローブ)。電線が先、それぞれ id 順。
     pub loads: Vec<EntityLoad>,
+    /// 計算の状態。結果が返るときは常に計算できている。
+    pub status: crate::verify::SolveStatus,
+    /// 計算の前提。
+    pub assumptions: Vec<String>,
 }
 
 /// 計算ケースを指定した依頼の条件。ケースの開路・置き換え・故障を `base` に足す (直接指定が優先)。
@@ -212,6 +242,21 @@ pub fn simulate_op_with(
     simulate_op_opts_with(exe, sheet, symbols, &opts)
 }
 
+/// 図面の状態で開いている接点の注意。開いている接点がなければ None。
+fn open_contacts_warning(references: &[String]) -> Option<String> {
+    /// 参照記号を示す数の上限。
+    const LISTED: usize = 20;
+    if references.is_empty() {
+        return None;
+    }
+    let listed = references[..references.len().min(LISTED)].join(", ");
+    let rest = match references.len().saturating_sub(LISTED) {
+        0 => String::new(),
+        n => format!(" ほか{n}個"),
+    };
+    Some(format!("図面の状態で開いている接点: {listed}{rest} (操作指定で閉じた状態を計算できます)"))
+}
+
 /// 実行ファイルと条件を指定して解く。
 pub fn simulate_op_opts_with(
     exe: &std::path::Path,
@@ -225,14 +270,20 @@ pub fn simulate_op_opts_with(
         overrides: opts.overrides.clone(),
         shorts: opts.shorts.clone(),
         faults: opts.faults.clone(),
+        contacts: ContactMode::AsDrawn,
+        operated: opts.operated.clone(),
     };
     let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
-    let volts = crate::ngspice::run_op(exe, &deck.deck)?;
+    let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
     let volt_of = |node: &str| -> f64 {
         if node == "0" {
             0.0
         } else {
-            volts.get(node).copied().unwrap_or(0.0)
+            // run_op が全節点の値を確かめているので、ここで欠けるのは不具合。0V とは読まない
+            volts.get(node).copied().unwrap_or_else(|| {
+                debug_assert!(false, "解にない節点: {node}");
+                f64::NAN
+            })
         }
     };
 
@@ -240,10 +291,14 @@ pub fn simulate_op_opts_with(
     if !open_switches.is_empty() {
         warnings.push(format!("開路指定: {}", open_switches.join(", ")));
     }
+    if !opts.operated.is_empty() {
+        warnings.push(format!("操作指定: {}", opts.operated.join(", ")));
+    }
     for (r, attrs) in &opts.overrides {
         let list: Vec<String> = attrs.iter().map(|(k, v)| format!("{k}={v}")).collect();
         warnings.push(format!("置き換え: {r} {}", list.join(" ")));
     }
+    warnings.extend(open_contacts_warning(&deck.open_at_rest));
     warnings.extend(deck.warnings.iter().cloned());
 
     // ネット電圧: ネットの配線に対応するSPICE素子の両端ノード電圧のmin/max
@@ -280,7 +335,7 @@ pub fn simulate_op_opts_with(
     // 部品電流・電力: 部品由来の橋/負荷素子から算出
     let mut per_component: BTreeMap<EntityId, (f64, f64)> = BTreeMap::new();
     for el in &deck.component_elements {
-        if matches!(el.kind, ElementKind::Label | ElementKind::Short(_) | ElementKind::Tie) {
+        if matches!(el.kind, ElementKind::Short(_) | ElementKind::Tie) {
             continue;
         }
         let dv = (volt_of(&el.node_a) - volt_of(&el.node_b)).abs();
@@ -322,6 +377,8 @@ pub fn simulate_op_opts_with(
         warnings,
         findings,
         loads,
+        status: crate::verify::SolveStatus::Solved,
+        assumptions: assumptions(ContactMode::AsDrawn).iter().map(|s| s.to_string()).collect(),
     })
 }
 
@@ -335,9 +392,7 @@ fn loads(
     volt_of: &dyn Fn(&str) -> f64,
     amps_of: &dyn Fn(&crate::spice::SpiceElement) -> f64,
 ) -> Vec<EntityLoad> {
-    use crate::verify::{ampacity, parse_number, AMPACITY};
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
-    let table_max_sq = AMPACITY.last().map(|&(sq, _)| sq).unwrap_or(0.0);
     let mut out = Vec::new();
 
     // 電線: 区間を弧長の順に並べてあるので、最初の区間の node_a が始点、最後の区間の node_b が終点
@@ -349,7 +404,7 @@ fn loads(
         let Some(Entity::Wire(w)) = sheet.entities.get(&id) else { continue };
         let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
         let volts = vec![volt_of(&els[0].node_a), volt_of(&els[els.len() - 1].node_b)];
-        let limit = (w.sq > 0.0 && w.sq <= table_max_sq + 1e-9).then(|| ampacity(w.sq));
+        let limit = ampacity(w.sq);
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
@@ -361,10 +416,10 @@ fn loads(
         });
     }
 
-    // 部品: ラベル橋・短絡・接地の基準は数えない
+    // 部品: 短絡・接地の基準は数えない
     let mut by_symbol: BTreeMap<EntityId, Vec<&crate::spice::SpiceElement>> = BTreeMap::new();
     for el in &deck.component_elements {
-        if matches!(el.kind, ElementKind::Label | ElementKind::Short(_) | ElementKind::Tie) {
+        if matches!(el.kind, ElementKind::Short(_) | ElementKind::Tie) {
             continue;
         }
         by_symbol.entry(el.entity_id).or_default().push(el);
@@ -379,8 +434,8 @@ fn loads(
         };
         let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
         let mut candidates: Vec<(LimitKind, f64, f64)> = Vec::new(); // (種類, 限度, その限度と比べる電流)
-        if role == Some(SimRole::Fuse) || (role.is_none() && def.id == "fuse") {
-            if let Some(r) = opts.number(s, "rating_a").or_else(|| parse_number(&s.value)) {
+        if crate::spice::is_fuse(def) {
+            if let Some(r) = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok()) {
                 candidates.push((LimitKind::FuseRating, r, max_kind(&|k| matches!(k, ElementKind::Bridge))));
             }
         }
@@ -424,7 +479,6 @@ fn findings(
     volt_of: &dyn Fn(&str) -> f64,
     amps_of: &dyn Fn(&crate::spice::SpiceElement) -> f64,
 ) -> Vec<SimFinding> {
-    use crate::verify::{ampacity, parse_number, AMPACITY};
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
     let mut out: Vec<SimFinding> = Vec::new();
     // 部品ごとの素子
@@ -453,8 +507,8 @@ fn findings(
             });
         };
         // ヒューズ: 役割 fuse か同梱の fuse。定格は rating_a、無ければ値の文字
-        if role == Some(SimRole::Fuse) || (role.is_none() && def.id == "fuse") {
-            let rating = opts.number(s, "rating_a").or_else(|| parse_number(&s.value));
+        if crate::spice::is_fuse(def) {
+            let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
             if let Some(rating) = rating {
                 let amps = max_of(els, &|k| matches!(k, ElementKind::Bridge));
                 if amps > rating + 1e-9 {
@@ -510,8 +564,7 @@ fn findings(
             _ => {}
         }
     }
-    // 電線の許容電流 (sq の表)。表より太い電線は判定できないので、表の最大を超えたときだけ情報で知らせる
-    let table_max = AMPACITY.last().map(|&(sq, amps)| (sq, amps)).unwrap_or((0.0, 0.0));
+    // 電線の許容電流 (sq の表)。表の範囲外の太さは、電流が流れていれば判定していないことを知らせる
     let mut per_wire: BTreeMap<EntityId, f64> = BTreeMap::new();
     for el in &deck.wire_elements {
         let e = per_wire.entry(el.entity_id).or_insert(0.0);
@@ -519,38 +572,39 @@ fn findings(
     }
     for (wid, amps) in per_wire {
         let Some(Entity::Wire(w)) = sheet.entities.get(&wid) else { continue };
-        if w.sq <= 0.0 {
+        if w.sq <= 0.0 || amps <= 1e-6 {
             continue;
         }
-        if w.sq > table_max.0 + 1e-9 {
-            if amps > table_max.1 + 1e-9 {
-                out.push(SimFinding {
-                    code: "sim.wire_unchecked".into(),
-                    severity: Severity::Info,
-                    reference: String::new(),
-                    entity_ids: vec![w.id],
-                    value: amps,
-                    limit: table_max.1,
-                    message: format!(
-                        "ワイヤ {}sq の電流 {amps:.2}A: 許容電流の表は {}sq までのため判定していません",
-                        w.sq, table_max.0
-                    ),
-                });
-            }
-            continue;
-        }
-        let cap = ampacity(w.sq);
-        if amps > cap + 1e-9 {
-            out.push(SimFinding {
-                code: "sim.wire_ampacity".into(),
-                severity: Severity::Error,
-                reference: String::new(),
-                entity_ids: vec![w.id],
-                value: amps,
-                limit: cap,
-                message: format!("ワイヤ {}sq の許容電流 {cap}A を電流 {amps:.2}A が超えています", w.sq),
-            });
-        }
+        let (code, severity, limit, message) = match ampacity(w.sq) {
+            Some(cap) if amps > cap + 1e-9 => (
+                "sim.wire_ampacity",
+                Severity::Error,
+                cap,
+                format!("電線 {}sq の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", w.sq),
+            ),
+            Some(_) => continue,
+            None => ("sim.wire_unchecked", Severity::Info, 0.0, unchecked_message(w.sq, amps)),
+        };
+        out.push(SimFinding {
+            code: code.into(),
+            severity,
+            reference: String::new(),
+            entity_ids: vec![w.id],
+            value: amps,
+            limit,
+            message,
+        });
+    }
+    for issue in rating_issues(sheet, symbols, opts) {
+        out.push(SimFinding {
+            code: "sim.rating_unreadable".into(),
+            severity: Severity::Warning,
+            reference: issue.reference,
+            entity_ids: vec![issue.entity_id],
+            value: 0.0,
+            limit: 0.0,
+            message: issue.message,
+        });
     }
     let rank = |s: &Severity| match s {
         Severity::Error => 0,
@@ -637,8 +691,8 @@ mod tests {
         assert!(matches!(err, SimError::Ngspice(_)), "{err:?}");
     }
 
-    /// The DC operating point reports per-net voltages (0-24 V here) and per-component current and power (a 2 A lamp shows ~2 A / ~48 W).
-    /// DC動作点はネットごとの電圧(この例では0〜24V)と部品ごとの電流・電力を報告する(2Aランプは約2A/約48W)。
+    /// With the switch operated, the DC operating point reports per-net voltages (0-24 V here) and per-component current and power (a 2 A lamp shows ~2 A / ~48 W).
+    /// スイッチを操作すると、DC動作点はネットごとの電圧(この例では0〜24V)と部品ごとの電流・電力を報告する(2Aランプは約2A/約48W)。
     #[test]
     fn op_reports_net_voltages_and_component_currents() {
         let Some(exe) = crate::ngspice::find_ngspice() else {
@@ -646,7 +700,8 @@ mod tests {
             return;
         };
         let sheet = series_circuit("2");
-        let r = simulate_op_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &[]).unwrap();
+        let opts = SimOptions { operated: vec!["SW1".into()], ..Default::default() };
+        let r = simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap();
         assert!((r.voltage - 24.0).abs() < 1e-9);
         // 2A負荷 (24V/12Ω)。配線・橋は1mΩなのでほぼ2A
         let l1 = r.components.iter().find(|c| c.reference == "L1").unwrap();
@@ -660,8 +715,8 @@ mod tests {
         assert!((vmax - 24.0).abs() < 0.01, "{vmax}");
     }
 
-    /// Declaring a switch open in the what-if analysis drops the load current to zero, and the result notes which switches were opened.
-    /// what-ifでスイッチを開路指定すると負荷電流はゼロになり、結果にどのスイッチを開いたかが明記される。
+    /// Declaring an operated switch open in the what-if analysis drops the load current to zero, and the result notes which switches were opened.
+    /// what-ifで操作状態のスイッチを開路指定すると負荷電流はゼロになり、結果にどのスイッチを開いたかが明記される。
     #[test]
     fn open_switch_cuts_the_current() {
         let Some(exe) = crate::ngspice::find_ngspice() else {
@@ -669,13 +724,8 @@ mod tests {
             return;
         };
         let sheet = series_circuit("2");
-        let r = simulate_op_with(
-            &exe,
-            &sheet,
-            &sheet_symbol_defs(&sheet),
-            &["SW1".to_string()],
-        )
-        .unwrap();
+        let opts = SimOptions { open_switches: vec!["SW1".into()], operated: vec!["SW1".into()], ..Default::default() };
+        let r = simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap();
         let l1 = r.components.iter().find(|c| c.reference == "L1").unwrap();
         assert!(l1.amps < 1e-3, "開路で電流はほぼ0: {l1:?}");
         assert!(r.warnings.iter().any(|w| w.contains("SW1")));
@@ -797,7 +847,10 @@ mod tests {
     }
 
     fn run(sheet: &Sheet, opts: &SimOptions) -> Option<SimOpResult> {
-        let exe = crate::ngspice::find_ngspice()?;
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return None;
+        };
         Some(simulate_op_opts_with(&exe, sheet, &role_defs(), opts).unwrap())
     }
 
@@ -971,15 +1024,15 @@ mod tests {
         assert!(f.reference == "CN1" && f.message.contains("ピン1"), "{f:?}");
     }
 
-    /// A wire carrying more than the ampacity of its size is an error; a wire thicker than the ampacity table is not judged and is only noted when its current exceeds the table.
-    /// 太さの許容電流を超えて流れる電線はエラーになる。許容電流の表より太い電線は判定せず、電流が表の最大を超えたときだけ情報で知らせる。
+    /// A wire carrying more than the ampacity of its size is an error; a wire outside the ampacity table is not judged and is noted as information.
+    /// 太さの許容電流を超えて流れる電線はエラーになる。許容電流の表の範囲外の電線は判定せず、情報で知らせる。
     #[test]
     fn wire_currents_are_checked_against_their_size() {
         let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
         place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "24")]);
         place(&mut sheet, "t_load", "LD1", 50.0, 100.0, &[("current_a", "40")]);
         let thin = add_wire(&mut sheet, &[(0.0, 100.0), (50.0, 100.0)], 2.0, None);
-        let thick = add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], 8.0, None);
+        let thick = add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], 400.0, None);
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let e = r.findings.iter().find(|f| f.code == "sim.wire_ampacity").expect("ampacity finding");
         assert_eq!(e.entity_ids, vec![thin]);
@@ -1075,7 +1128,10 @@ mod tests {
     /// 同梱の battery の電圧も置き換えられる (属性 voltage)。例: 残量が少ないときの電圧で計算する。
     #[test]
     fn the_built_in_battery_voltage_can_be_overridden() {
-        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
         let sheet = series_circuit("2");
         let mut opts = SimOptions::default();
         opts.overrides.insert("BT1".into(), [("voltage".to_string(), "20".to_string())].into_iter().collect());
@@ -1093,7 +1149,10 @@ mod tests {
         defs.push(role_def("t_bad", SimRole::Load, &[("1", 0.0, 0.0), ("2", 0.0, 10.0)], &["1", "9"]));
         let mut sheet = role_series(&[("voltage", "24")], &[], &[("current_a", "2")]);
         place(&mut sheet, "t_bad", "LD9", 90.0, 100.0, &[("current_a", "5")]);
-        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
         let r = simulate_op_opts_with(&exe, &sheet, &defs, &SimOptions::default()).unwrap();
         assert!(r.warnings.iter().any(|w| w.contains("LD9") && w.contains("ピン9")), "{:?}", r.warnings);
         assert!((amps(&r, "BT1") - 2.0).abs() < 0.02);
@@ -1169,15 +1228,15 @@ mod tests {
         assert!((l.ratio.unwrap() - 0.5).abs() < 0.01);
     }
 
-    /// A wire without a size, or thicker than the ampacity table, still reports its current but has no limit and no ratio.
-    /// 太さの無い電線と、許容電流の表より太い電線も電流は出るが、限度と負荷率は無い。
+    /// A wire without a size, or outside the ampacity table, still reports its current but has no limit and no ratio.
+    /// 太さの無い電線と、許容電流の表の範囲外の電線も電流は出るが、限度と負荷率は無い。
     #[test]
     fn a_wire_without_a_known_ampacity_has_no_limit() {
         let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
         place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "24")]);
         place(&mut sheet, "t_load", "LD1", 50.0, 100.0, &[("current_a", "6")]);
         let bare = add_wire(&mut sheet, &[(0.0, 100.0), (50.0, 100.0)], 0.0, None);
-        let thick = add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], 8.0, None);
+        let thick = add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], 400.0, None);
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         for id in [bare, thick] {
             let l = load_of(&r, id);
@@ -1385,5 +1444,234 @@ mod tests {
         assert_eq!(on1.faults, vec![SimFault::Open { wire_id: gone }]);
         let on2 = options_for_case(&p, Some(s2), Some(case.id), SimOptions::default()).unwrap();
         assert_eq!(on2.faults.len(), 2);
+    }
+
+    /// A solver that returns only part of the circuit makes the simulation fail instead of showing 0 V.
+    /// ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。
+    #[test]
+    #[cfg(unix)]
+    fn a_partial_solution_fails_the_simulation() {
+        let ng = crate::ngspice::fake::exe("echo 'v(n1) = 2.400000e+01'\nexit 0");
+        let sheet = series_circuit("2");
+        let err = simulate_op_with(&ng.path, &sheet, &sheet_symbol_defs(&sheet), &[]).unwrap_err();
+        assert!(
+            matches!(err, SimError::Ngspice(crate::ngspice::NgspiceError::Incomplete { .. })),
+            "{err:?}"
+        );
+    }
+
+    /// A successful simulation says that it was solved and lists the assumptions of the calculation.
+    /// シミュレーションに成功した結果には、計算できたことと計算の前提が示される。
+    #[test]
+    fn a_solved_result_states_its_status_and_assumptions() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let sheet = series_circuit("2");
+        let r = simulate_op_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &[]).unwrap();
+        assert_eq!(r.status, crate::verify::SolveStatus::Solved);
+        assert!(!r.assumptions.is_empty());
+        assert_eq!(r.assumptions, assumptions(ContactMode::AsDrawn));
+    }
+
+    /// 電源 → ヒューズ (定格 500A) → 負荷の直列回路で、電線の太さと負荷の電流を指定する。
+    fn loop_of(sq: f64, current: &str) -> Sheet {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "24")]);
+        place(&mut sheet, "t_load", "LD1", 50.0, 100.0, &[("current_a", current)]);
+        add_wire(&mut sheet, &[(0.0, 100.0), (50.0, 100.0)], sq, None);
+        add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], sq, None);
+        sheet
+    }
+
+    /// On a 200 V circuit a wire without a length that is split by a junction close to its end carries the load current in every segment.
+    /// 200V の回路で、長さが未入力の電線を端の近くの接続点で分けても、どの区間の電流も負荷の電流と同じになります。
+    #[test]
+    fn a_short_wire_segment_on_a_high_voltage_has_the_load_current() {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "200")]);
+        place(&mut sheet, "t_load", "LD1", 250.0, 100.0, &[("current_a", "1")]);
+        add_wire(&mut sheet, &[(0.0, 100.0), (250.0, 100.0)], 0.3, None);
+        add_wire(&mut sheet, &[(250.0, 110.0), (0.0, 110.0)], 0.3, None);
+        let j = Entity::Junction(Junction { id: Uuid::new_v4(), at: Point::new(2.5, 100.0) });
+        sheet.entities.insert(j.id(), j);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let wires: Vec<&EntityLoad> = r.loads.iter().filter(|l| l.kind == LoadKind::Wire).collect();
+        assert_eq!(wires.len(), 2);
+        assert!(wires.iter().all(|l| (l.amps - 1.0).abs() < 0.01), "{wires:?}");
+        // 区間ごとの電流も確かめる
+        let deck = crate::spice::build_deck(&sheet, &role_defs()).unwrap();
+        assert_eq!(deck.wire_elements.len(), 3);
+        let volts = crate::ngspice::run_op(&crate::ngspice::find_ngspice().unwrap(), &deck.deck, &deck.nodes).unwrap();
+        let at = |n: &str| volts.get(n).copied().unwrap_or(0.0);
+        for el in &deck.wire_elements {
+            let amps = (at(&el.node_a) - at(&el.node_b)).abs() / el.ohms;
+            assert!((amps - 1.0).abs() < 0.01, "{el:?}: {amps}");
+        }
+    }
+
+    /// A 14 sq wire carrying 60 A has no finding.
+    /// 14sq の電線に 60A が流れても指摘はありません。
+    #[test]
+    fn a_14_sq_wire_at_60_a_has_no_finding() {
+        let Some(r) = run(&loop_of(14.0, "60"), &SimOptions::default()) else { return };
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+    }
+
+    /// A 14 sq wire carrying 90 A is an error that states the conditions of the allowable current.
+    /// 14sq の電線に 90A が流れるとエラーになり、許容電流の条件も示されます。
+    #[test]
+    fn a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions() {
+        let Some(r) = run(&loop_of(14.0, "90"), &SimOptions::default()) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.wire_ampacity").expect("ampacity finding");
+        assert_eq!((f.severity, f.limit), (Severity::Error, 83.0));
+        assert_eq!(
+            f.message,
+            "電線 14sq の許容電流 83A を、電流 90.00A が超えています (ビニル絶縁電線、周囲温度30℃、気中1条布設の値。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません)"
+        );
+    }
+
+    /// A 400 sq wire carrying current is noted as not judged and has no limit.
+    /// 400sq の電線に電流が流れると、判定していないことを知らせ、限度は出しません。
+    #[test]
+    fn a_400_sq_wire_is_unchecked_and_has_no_limit() {
+        let Some(r) = run(&loop_of(400.0, "12"), &SimOptions::default()) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.wire_unchecked").expect("unchecked note");
+        assert_eq!(f.severity, Severity::Info);
+        assert_eq!(f.message, "電線 400sq (電流 12.00A): 許容電流の表 (0.3〜325sq) の範囲外のため、判定していません");
+        assert!(r.loads.iter().filter(|l| l.kind == LoadKind::Wire).all(|l| l.limit.is_none()), "{:?}", r.loads);
+        assert!(r.findings.iter().all(|f| f.code != "sim.wire_ampacity"));
+    }
+
+    /// A replaced rating that cannot be read is a warning with the device name.
+    /// 置き換えた定格が読み取れないときは、機器名つきで警告します。
+    #[test]
+    fn an_unreadable_replaced_rating_is_a_finding() {
+        let sheet = role_series(&[("voltage", "24")], &[("rating_a", "5")], &[("current_a", "2")]);
+        let attrs: BTreeMap<String, String> = [("rating_a".to_string(), "abc".to_string())].into_iter().collect();
+        let opts = SimOptions { overrides: [("F1".to_string(), attrs)].into_iter().collect(), ..Default::default() };
+        let Some(r) = run(&sheet, &opts) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.rating_unreadable").expect("unreadable finding");
+        assert_eq!((f.severity, f.value, f.limit), (Severity::Warning, 0.0, 0.0));
+        assert_eq!(f.reference, "F1");
+        assert_eq!(f.entity_ids, vec![id_of(&sheet, "F1")]);
+        assert!(f.message.starts_with("F1: 属性 rating_a の値「abc」"), "{f:?}");
+    }
+
+    /// battery - F1 - (指定の接点 SW1) - 2A のランプ の直列回路を、操作指定を付けて解く。
+    fn run_contact(symbol_id: &str, operated: &[&str]) -> Option<SimOpResult> {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return None;
+        };
+        let mut sheet = series_circuit("2");
+        for e in sheet.entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                if s.reference == "SW1" {
+                    s.symbol_id = symbol_id.into();
+                }
+            }
+        }
+        let opts = SimOptions { operated: operated.iter().map(|r| r.to_string()).collect(), ..Default::default() };
+        Some(simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap())
+    }
+
+    /// A lamp behind a make pushbutton draws no current until the pushbutton is operated.
+    /// a接点の押しボタンの先のランプは、押しボタンを操作すると電流が流れます。
+    #[test]
+    fn a_make_pushbutton_passes_current_only_when_operated() {
+        let Some(rest) = run_contact("pushbutton_no", &[]) else { return };
+        assert!(amps(&rest, "L1") < 1e-3, "{:?}", rest.components);
+        let Some(pushed) = run_contact("pushbutton_no", &["SW1"]) else { return };
+        assert!((amps(&pushed, "L1") - 2.0).abs() < 0.01, "{:?}", pushed.components);
+    }
+
+    /// A lamp behind an emergency stop draws current until the emergency stop is operated.
+    /// 非常停止の先のランプは、非常停止を操作すると電流が止まります。
+    #[test]
+    fn an_emergency_stop_cuts_the_current_when_operated() {
+        let Some(rest) = run_contact("emergency_stop", &[]) else { return };
+        assert!((amps(&rest, "L1") - 2.0).abs() < 0.01, "{:?}", rest.components);
+        let Some(pushed) = run_contact("emergency_stop", &["SW1"]) else { return };
+        assert!(amps(&pushed, "L1") < 1e-3, "{:?}", pushed.components);
+    }
+
+    /// The result names the devices that were operated.
+    /// 結果には、操作指定した機器が示されます。
+    #[test]
+    fn the_result_names_the_operated_devices() {
+        let Some(r) = run_contact("pushbutton_no", &["K1", "SW1"]) else { return };
+        assert!(r.warnings.iter().any(|w| w == "操作指定: K1, SW1"), "{:?}", r.warnings);
+    }
+
+    /// The assumptions of a simulation say which state the switches and contacts are calculated in.
+    /// シミュレーションの計算の前提には、スイッチと接点をどの状態で計算したかが示されます。
+    #[test]
+    fn the_assumptions_state_the_contact_positions() {
+        let Some(r) = run_contact("pushbutton_no", &[]) else { return };
+        let sentence = "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算しています。操作した状態は、機器を操作指定して計算してください。";
+        assert!(r.assumptions.iter().any(|a| a == sentence), "{:?}", r.assumptions);
+    }
+
+    fn open_contacts(r: &SimOpResult) -> Vec<&String> {
+        r.warnings.iter().filter(|w| w.contains("開いている接点")).collect()
+    }
+
+    /// The result names the make contact that is open in the drawing, so the user knows why no current flows.
+    /// 図面の状態で開いているa接点の参照記号が結果に示され、電流が流れない理由が分かります。
+    #[test]
+    fn a_make_contact_open_at_rest_is_named() {
+        let Some(r) = run_contact("pushbutton_no", &[]) else { return };
+        assert_eq!(open_contacts(&r), ["図面の状態で開いている接点: SW1 (操作指定で閉じた状態を計算できます)"]);
+    }
+
+    /// A contact that is operated is no longer named as open.
+    /// 操作指定した接点は、開いている接点として示されません。
+    #[test]
+    fn an_operated_contact_is_not_named_as_open() {
+        let Some(r) = run_contact("pushbutton_no", &["SW1"]) else { return };
+        assert!(open_contacts(&r).is_empty(), "{:?}", r.warnings);
+    }
+
+    /// A break contact is closed in the drawing and is not named as open.
+    /// 図面の状態で閉じているb接点は、開いている接点として示されません。
+    #[test]
+    fn a_break_contact_is_not_named_as_open() {
+        let Some(r) = run_contact("emergency_stop", &[]) else { return };
+        assert!(open_contacts(&r).is_empty(), "{:?}", r.warnings);
+    }
+
+    /// A changeover contact is named because its make side is open in the drawing.
+    /// c接点は、a接点側が図面の状態で開いているため、参照記号が示されます。
+    #[test]
+    fn a_changeover_at_rest_is_named() {
+        let Some(r) = run_contact("relay_contact_co", &[]) else { return };
+        assert_eq!(open_contacts(&r).len(), 1, "{:?}", r.warnings);
+    }
+
+    /// Up to twenty open contacts are named, and the rest are given as a number.
+    /// 開いている接点は20個まで参照記号を示し、残りは個数で示します。
+    #[test]
+    fn many_open_contacts_are_shortened() {
+        let references: Vec<String> = (10..33).map(|n| format!("K{n}")).collect();
+        let text = open_contacts_warning(&references).unwrap();
+        assert!(text.contains("K29 ほか3個 (") && !text.contains("K30"), "{text}");
+        assert!(!open_contacts_warning(&references[..20]).unwrap().contains("ほか"));
+    }
+
+    /// When the only source names a pin that does not exist, the simulation error names the device and the pin.
+    /// 1つしかない電源の設定に存在しないピンがあると、シミュレーションのエラーに機器名とピン番号が示されます。
+    #[test]
+    fn a_source_with_a_missing_pin_is_named_in_the_simulation_error() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let defs = [role_def("u_bad", SimRole::Source, &[("1", 0.0, 0.0), ("2", 10.0, 0.0)], &["1", "9"])];
+        let mut sheet = Sheet::new("s", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
+        place(&mut sheet, "u_bad", "PS1", 20.0, 20.0, &[]);
+        let err = simulate_op_opts_with(&exe, &sheet, &defs, &SimOptions::default()).unwrap_err().to_string();
+        assert!(err.contains("PS1") && err.contains("ピン9"), "{err}");
     }
 }

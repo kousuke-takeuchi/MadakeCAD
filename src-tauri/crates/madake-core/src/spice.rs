@@ -10,12 +10,16 @@ use std::collections::BTreeMap;
 
 use crate::geometry::Point;
 use crate::model::{Sheet, SymbolInstance};
-use crate::symbol::{SimRole, SymbolDef};
+use crate::rating::{parse_quantity, Unit};
+use crate::symbol::{
+    conducting_pin_groups, conducting_pin_groups_at, contact_kind, pole_kind, pole_pairs, ContactKind, ContactPosition,
+    SimRole, SymbolDef,
+};
 use crate::EntityId;
 
 /// 銅の抵抗率 (Ω·mm²/m)。verify.rsと共通。
 pub const COPPER_RESISTIVITY: f64 = 0.0175;
-/// 長さ未設定ワイヤ・導通部品・ラベル橋の微小抵抗 (Ω)。
+/// 長さ未設定ワイヤ・導通部品の微小抵抗 (Ω)。
 pub const BRIDGE_OHMS: f64 = 1e-3;
 /// current_a未設定の負荷の等価抵抗 (Ω)。存在だけ表現する。
 pub const UNKNOWN_LOAD_OHMS: f64 = 1e6;
@@ -26,8 +30,11 @@ pub const DEFAULT_ETA: f64 = 0.9;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum SpiceError {
-    #[error("電源(battery)がありません")]
+    #[error("このシートに電源がありません")]
     NoSource,
+    /// 電源のシンボルはあるが、役割が使うピンが見つからない。部品ごとの注意が付く。
+    #[error("このシートに電源がありません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
+    SourceExcluded { devices: Vec<(EntityId, String)> },
 }
 
 /// 抵抗素子の由来の種類 (判定で使う)。
@@ -47,8 +54,6 @@ pub enum ElementKind {
     ConverterIn,
     /// 変換器の出力側の検出抵抗。
     ConverterOut,
-    /// 同名ネットラベル・ネット名シンボルの橋。
-    Label,
     /// 短絡指定 (ネットから接地へ)。ネット名付き。
     Short(String),
     /// 接地につながっていない回路 (絶縁された変換器の出力など) の負極を接地へ結ぶ基準。電流は数えない。
@@ -58,7 +63,7 @@ pub enum ElementKind {
 /// デッキ中の抵抗素子1つ。電流はノード電圧差/ohmsで後計算する。
 #[derive(Debug, Clone)]
 pub struct SpiceElement {
-    /// 由来エンティティ(ワイヤ/シンボル/ネットラベル)。
+    /// 由来エンティティ(ワイヤ/シンボル)。
     pub entity_id: EntityId,
     /// SPICE素子名 (例: "R3")。
     pub name: String,
@@ -68,7 +73,8 @@ pub struct SpiceElement {
     pub kind: ElementKind,
 }
 
-/// 役割が負荷の部品の端子 (端子電圧の判定に使う)。
+/// 負荷の部品 (役割が負荷、または従来の扱いの負荷) の端子 (端子電圧の判定に使う)。
+/// 従来の扱いの負荷はピン番号の順で、極性は分からない。
 #[derive(Debug, Clone)]
 pub struct LoadTerminals {
     pub entity_id: EntityId,
@@ -76,27 +82,90 @@ pub struct LoadTerminals {
     pub minus: String,
 }
 
+/// 電源 (電池・電源の役割の部品・変換器の出力) の端子。
+#[derive(Debug, Clone)]
+pub struct SupplyTerminals {
+    pub entity_id: EntityId,
+    pub plus: String,
+    pub minus: String,
+}
+
 #[derive(Debug)]
 pub struct SpiceDeck {
+    /// 電源の端子ノード。
+    pub supplies: Vec<SupplyTerminals>,
     /// SPICEネットリスト本文 (.end含まず。解析コマンドはランナーが付ける)。
     pub deck: String,
     /// 電源電圧 (V)。最初の電源の電圧。
     pub voltage: f64,
     /// ワイヤ由来の抵抗素子 (分割されたワイヤは複数エントリ)。
     pub wire_elements: Vec<SpiceElement>,
-    /// 部品・ラベル橋由来の抵抗素子 (ヒューズ電流の算出などに使う)。
+    /// 部品由来の抵抗素子 (ヒューズ電流の算出などに使う)。
     pub component_elements: Vec<SpiceElement>,
-    /// 役割が負荷の部品の端子ノード。
+    /// 負荷の部品の端子ノード。
     pub load_terminals: Vec<LoadTerminals>,
     /// 部品ごとのピンのノード (定義のピンの順、同じ番号は最初の点)。回路につながらないピンは入らない。
     pub pin_nodes: Vec<(EntityId, Vec<(String, String)>)>,
     /// 組み立て時の注意 (見つからない短絡ネット・参照記号など)。
     pub warnings: Vec<String>,
+    /// 回路計算から外した部品・開路にした部品の注意 (`warnings` にも入る)。検証が部品ごとの指摘にする。
+    pub device_warnings: Vec<(EntityId, String)>,
+    /// 図面の状態で開いている接点を持ち、操作すると閉じる機器の参照記号 (昇順・重複なし)。
+    /// 操作した機器と開路に指定した機器は入らない。
+    pub open_at_rest: Vec<String>,
+    /// デッキ本文に出てくる節点名 (接地の "0" を除く。小文字・昇順・重複なし)。解に値が要る節点。
+    pub nodes: Vec<String>,
 }
 
 /// 座標→ノードクラスタキー (0.01mm量子化。実座標は2.5mmグリッド上なので十分)。
-fn node_key(p: Point) -> (i64, i64) {
+fn point_key(p: Point) -> (i64, i64) {
     (((p.x * 100.0).round()) as i64, ((p.y * 100.0).round()) as i64)
+}
+
+/// つながったキーのまとまり。
+pub(crate) struct Groups<K> {
+    parent: BTreeMap<K, K>,
+}
+
+impl<K: Ord + Clone> Groups<K> {
+    pub(crate) fn new() -> Self {
+        Self { parent: BTreeMap::new() }
+    }
+
+    /// まとまりの代表。
+    pub(crate) fn find(&mut self, key: &K) -> K {
+        let mut root = key.clone();
+        while let Some(next) = self.parent.get(&root) {
+            root = next.clone();
+        }
+        // 次から速くたどれるように、途中のキーを代表へ直接つなぐ
+        let mut at = key.clone();
+        while at != root {
+            at = self.parent.insert(at, root.clone()).unwrap_or_else(|| root.clone());
+        }
+        root
+    }
+
+    /// 2つをつなぐ。代表は小さいほうのキー。すでに同じまとまりなら false。
+    pub(crate) fn union(&mut self, a: &K, b: &K) -> bool {
+        let (a, b) = (self.find(a), self.find(b));
+        if a == b {
+            return false;
+        }
+        let (root, child) = if a < b { (a, b) } else { (b, a) };
+        self.parent.insert(child, root);
+        true
+    }
+}
+
+/// 回路計算での接点の扱い。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ContactMode {
+    /// 図面の状態 (a接点は開、b接点は閉、c接点はb接点側)。操作指定した機器は切り替わる。
+    #[default]
+    AsDrawn,
+    /// a接点とb接点は閉じ、c接点は指定した側につなぐ (電線の太さの検証に使う)。
+    AllClosed { changeover: ContactPosition },
 }
 
 /// デッキ生成オプション。
@@ -110,6 +179,10 @@ pub struct DeckOptions {
     pub shorts: Vec<String>,
     /// 故障 (電線・ピンで指定した短絡、電線の断線)。
     pub faults: Vec<crate::model::SimFault>,
+    /// 接点の扱い。
+    pub contacts: ContactMode,
+    /// 操作した状態にする機器の参照記号。
+    pub operated: Vec<String>,
 }
 
 impl DeckOptions {
@@ -122,10 +195,120 @@ impl DeckOptions {
             .map(String::as_str)
     }
 
-    /// 部品の属性を数で読む (例: "2.5A" → 2.5)。
+    /// 部品の属性を、キーの単位の数で読む (例: current_a の "500mA" → 0.5)。読み取れなければ None。
     pub fn number(&self, s: &SymbolInstance, key: &str) -> Option<f64> {
-        self.attr(s, key).and_then(crate::verify::parse_number)
+        let unit = if key.ends_with("_a") {
+            Unit::Ampere
+        } else if key == "voltage" || key.starts_with("v_") {
+            Unit::Volt
+        } else if key.ends_with("_ohm") {
+            Unit::Ohm
+        } else {
+            Unit::Ratio
+        };
+        self.attr(s, key).and_then(|text| parse_quantity(text, unit).ok())
     }
+}
+
+/// ヒューズとして定格を判定するシンボルか (役割がヒューズ、または役割のない同梱の fuse)。
+pub(crate) fn is_fuse(def: &SymbolDef) -> bool {
+    match &def.sim {
+        Some(sim) => sim.role == SimRole::Fuse,
+        None => def.id == "fuse",
+    }
+}
+
+/// 導通部品がつなぐピンのまとまり。None は組を決められない。
+/// `explicit` はシンボル定義で指定した導通ピン (空なら指定なし)。
+fn contact_groups<'a>(
+    def: &'a SymbolDef,
+    explicit: &'a [String],
+    mode: ContactMode,
+    operated: bool,
+) -> Option<Vec<Vec<&'a str>>> {
+    let kind = contact_kind(def);
+    let position = if operated { ContactPosition::Operated } else { ContactPosition::Rest };
+    if matches!(kind, ContactKind::Changeover | ContactKind::CentreOff) {
+        if conducting_pin_groups(def).is_empty() {
+            return None;
+        }
+        let groups = match (mode, kind) {
+            (ContactMode::AsDrawn, _) => conducting_pin_groups_at(def, position),
+            // 中立では閉じた側が無いので、端子3側 (b接点側にあたる) と端子2側を計算する
+            (ContactMode::AllClosed { changeover: ContactPosition::Rest }, ContactKind::CentreOff) => {
+                conducting_pin_groups(def).into_iter().skip(1).collect()
+            }
+            (ContactMode::AllClosed { changeover }, _) => conducting_pin_groups_at(def, changeover),
+        };
+        return Some(only_explicit(groups, explicit));
+    }
+    if !explicit.is_empty() {
+        let pins: Vec<&str> = explicit.iter().map(String::as_str).collect();
+        let closed = mode != ContactMode::AsDrawn
+            || match pole_kind(def, &pins) {
+                ContactKind::Make => operated,
+                ContactKind::Break => !operated,
+                _ => true,
+            };
+        return Some(if closed { vec![pins] } else { Vec::new() });
+    }
+    let all = pole_pairs(def)?;
+    Some(match mode {
+        ContactMode::AsDrawn => conducting_pin_groups_at(def, position),
+        ContactMode::AllClosed { .. } => all,
+    })
+}
+
+/// まとまりを、シンボル定義で指定した導通ピンだけにする (指定がなければそのまま)。
+fn only_explicit<'a>(groups: Vec<Vec<&'a str>>, explicit: &[String]) -> Vec<Vec<&'a str>> {
+    if explicit.is_empty() {
+        return groups;
+    }
+    groups
+        .into_iter()
+        .map(|g| g.into_iter().filter(|n| explicit.iter().any(|e| e.trim() == n.trim())).collect::<Vec<_>>())
+        .filter(|g| g.len() >= 2)
+        .collect()
+}
+
+/// シンボル定義で指定した導通ピン (役割がヒューズか導通のとき)。
+fn explicit_pins(def: &SymbolDef) -> &[String] {
+    match &def.sim {
+        Some(sim) if matches!(sim.role, SimRole::Fuse | SimRole::Conductor) => &sim.pins,
+        _ => &[],
+    }
+}
+
+/// いずれかの状態でつながり得るピンのまとまり (電源からの到達性に使う)。回路計算と同じ規則で、指定した導通ピンに従う。
+pub(crate) fn potential_groups(def: &SymbolDef) -> Vec<Vec<&str>> {
+    let explicit = explicit_pins(def);
+    let switching = matches!(contact_kind(def), ContactKind::Changeover | ContactKind::CentreOff);
+    if explicit.is_empty() || switching {
+        only_explicit(conducting_pin_groups(def), explicit)
+    } else {
+        vec![explicit.iter().map(String::as_str).collect()]
+    }
+}
+
+/// 操作していないときに開いていて、操作すると閉じる接点があるか。
+fn closes_when_operated(def: &SymbolDef) -> bool {
+    let groups = |operated| contact_groups(def, explicit_pins(def), ContactMode::AsDrawn, operated).unwrap_or_default();
+    let rest = groups(false);
+    groups(true).iter().any(|g| !rest.contains(g))
+}
+
+fn label_of<'a>(s: &'a SymbolInstance, def: &'a SymbolDef) -> &'a str {
+    if s.reference.is_empty() { &def.id } else { &s.reference }
+}
+
+/// 役割が使うピンのうち、シンボルにないものがあれば、その部品を除いたという注意。
+fn missing_pin_message(s: &SymbolInstance, def: &SymbolDef) -> Option<String> {
+    let has = |number: &str| def.pins.iter().any(|p| p.number.trim() == number.trim());
+    let missing = def.sim.as_ref()?.pins.iter().find(|n| !has(n))?;
+    Some(format!(
+        "{}: シミュレーションの役割が使うピン{missing}が見つからないため、この部品を除きました",
+        label_of(s, def)
+    ))
 }
 
 /// シートからSPICEデッキを組み立てる。
@@ -145,7 +328,8 @@ enum Extra {
     /// 電圧源 (+, −, 電圧)。
     Volt { name: String, plus: Node, minus: Node, volts: f64, owner: (EntityId, String), limit: Option<OutLimit> },
     /// 負荷の電流源 (端子電圧 1V 以上で定電流)。電流は from から素子を通って to へ流れる。
-    Amp { name: String, from: Node, to: Node, amps: f64 },
+    /// `both_ways` は極性のない負荷で、端子電圧が逆なら電流も逆に流れる。
+    Amp { name: String, from: Node, to: Node, amps: f64, both_ways: bool },
     /// 変換器の入力 (定電力の電流源)。出力側の電圧源の電流から入力電流を決める。
     ConverterInput {
         name: String,
@@ -190,7 +374,7 @@ pub fn build_deck_with(
 ) -> Result<SpiceDeck, SpiceError> {
     use crate::model::Entity;
     use crate::netlist::{pin_positions, segment_distance, CONNECT_EPS};
-    use crate::verify::{is_conductor, is_load, parse_number};
+    use crate::verify::{is_conductor, is_load};
     use std::collections::BTreeSet;
 
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
@@ -253,16 +437,55 @@ pub fn build_deck_with(
             | Entity::Dimension(_) => {}
         }
     }
+    // 同じ名前のネットラベル (と印) の点は、間に抵抗を入れず1つの節点にする
+    let alias: BTreeMap<(i64, i64), (i64, i64)> = {
+        let mut groups = Groups::new();
+        for points in labels.values() {
+            for (_, p) in points {
+                groups.union(&point_key(points[0].1), &point_key(*p));
+            }
+        }
+        labels.values().flatten().map(|(_, p)| (point_key(*p), groups.find(&point_key(*p)))).collect()
+    };
+    let node_key = |p: Point| {
+        let key = point_key(p);
+        alias.get(&key).copied().unwrap_or(key)
+    };
     let source_volts = |s: &SymbolInstance| {
-        opts.number(s, "voltage").or_else(|| parse_number(&s.value)).unwrap_or(24.0)
+        opts.number(s, "voltage").or_else(|| parse_quantity(&s.value, Unit::Volt).ok()).unwrap_or(24.0)
+    };
+    // 電池も役割の電源も無いシートは、変換器の出力を電源にする
+    let first_converter = sheet.entities.values().find_map(|e| {
+        let Entity::Symbol(s) = e else { return None };
+        let def = defs.get(s.symbol_id.as_str())?;
+        let sim = def.sim.as_ref().filter(|sim| sim.role == SimRole::Converter)?;
+        let pins = pin_positions(s, def);
+        let ends: Option<Vec<Point>> = sim.pins.iter().map(|n| pin_of(&pins, n)).collect();
+        ends.filter(|e| e.len() == 4).map(|e| (s, e[3]))
+    });
+    let converter_volts = |s: &SymbolInstance| {
+        opts.number(s, "v_out").or_else(|| parse_quantity(&s.value, Unit::Volt).ok()).unwrap_or(12.0)
     };
     let (voltage, gnd_key) = if let Some((s, _, pins)) = batteries.first() {
         let minus = pins.last().map(|(_, p)| *p).expect("battery has pins");
         (source_volts(s), node_key(minus))
     } else if let Some((s, _, _, m)) = role_sources.first() {
         (source_volts(s), node_key(*m))
+    } else if let Some((s, m)) = first_converter {
+        (converter_volts(s), node_key(m))
     } else {
-        return Err(SpiceError::NoSource);
+        // 電源のシンボルがあるのに使えないときは、その理由を知らせる
+        let devices: Vec<(EntityId, String)> = sheet
+            .entities
+            .values()
+            .filter_map(|e| {
+                let Entity::Symbol(s) = e else { return None };
+                let def = defs.get(s.symbol_id.as_str())?;
+                def.sim.as_ref().filter(|sim| matches!(sim.role, SimRole::Source | SimRole::Converter))?;
+                missing_pin_message(s, def).map(|message| (s.id, message))
+            })
+            .collect();
+        return Err(if devices.is_empty() { SpiceError::NoSource } else { SpiceError::SourceExcluded { devices } });
     };
     for r in opts.overrides.keys() {
         let found = sheet
@@ -280,6 +503,8 @@ pub fn build_deck_with(
     let mut component_elements = Vec::new();
     let mut extras: Vec<Extra> = Vec::new();
     let mut raw_loads: Vec<(EntityId, (i64, i64), (i64, i64))> = Vec::new();
+    let mut raw_supplies: Vec<(EntityId, Node, Node)> = Vec::new();
+    let mut device_warnings: Vec<(EntityId, String)> = Vec::new();
     let mut raw_pin_nodes: Vec<(EntityId, Vec<(String, String)>)> = Vec::new();
     let next_name = |seq: &mut usize| {
         *seq += 1;
@@ -304,6 +529,10 @@ pub fn build_deck_with(
         }
     }
 
+    // 分割点を x 座標の順に並べ、電線ごとに近くの点だけを調べる
+    let mut by_x: Vec<(f64, usize)> = attachments.iter().enumerate().map(|(i, p)| (p.x, i)).collect();
+    by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+
     // ワイヤ → 分割点で区切った抵抗列
     for e in sheet.entities.values() {
         let Entity::Wire(w) = e else { continue };
@@ -324,20 +553,30 @@ pub fn build_deck_with(
             (0.0, w.points[0]),
             (total, *w.points.last().unwrap()),
         ];
-        for ap in &attachments {
-            for (i, seg) in w.points.windows(2).enumerate() {
-                if segment_distance(ap, &seg[0], &seg[1]) < CONNECT_EPS {
-                    let (dx, dy) = (seg[1].x - seg[0].x, seg[1].y - seg[0].y);
-                    let len2 = dx * dx + dy * dy;
-                    let t = if len2 < 1e-12 {
-                        0.0
-                    } else {
-                        (((ap.x - seg[0].x) * dx + (ap.y - seg[0].y) * dy) / len2).clamp(0.0, 1.0)
-                    };
-                    cuts.push((cum[i] + t * (cum[i + 1] - cum[i]), *ap));
-                    break;
+        let mut hits: Vec<(usize, usize)> = Vec::new(); // (分割点, 線分)
+        for (i, seg) in w.points.windows(2).enumerate() {
+            let (min_x, max_x) = (seg[0].x.min(seg[1].x) - CONNECT_EPS, seg[0].x.max(seg[1].x) + CONNECT_EPS);
+            let (min_y, max_y) = (seg[0].y.min(seg[1].y) - CONNECT_EPS, seg[0].y.max(seg[1].y) + CONNECT_EPS);
+            let from = by_x.partition_point(|(x, _)| *x < min_x);
+            for &(_, index) in by_x[from..].iter().take_while(|(x, _)| *x <= max_x) {
+                let ap = &attachments[index];
+                if (min_y..=max_y).contains(&ap.y) && segment_distance(ap, &seg[0], &seg[1]) < CONNECT_EPS {
+                    hits.push((index, i));
                 }
             }
+        }
+        hits.sort_unstable();
+        hits.dedup_by_key(|h| h.0);
+        for (index, i) in hits {
+            let (ap, seg) = (&attachments[index], &w.points[i..i + 2]);
+            let (dx, dy) = (seg[1].x - seg[0].x, seg[1].y - seg[0].y);
+            let len2 = dx * dx + dy * dy;
+            let t = if len2 < 1e-12 {
+                0.0
+            } else {
+                (((ap.x - seg[0].x) * dx + (ap.y - seg[0].y) * dy) / len2).clamp(0.0, 1.0)
+            };
+            cuts.push((cum[i] + t * (cum[i + 1] - cum[i]), *ap));
         }
         cuts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
         cuts.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-6);
@@ -348,10 +587,11 @@ pub fn build_deck_with(
         for pair in cuts.windows(2) {
             let (t0, p0) = pair[0];
             let (t1, p1) = pair[1];
-            let (ka, kb) = (node_key(p0), node_key(p1));
-            if ka == kb {
+            if point_key(p0) == point_key(p1) {
                 continue;
             }
+            // 両端が同じ名前のラベルなら ka == kb で、電流は流れない (デッキには書かない)
+            let (ka, kb) = (node_key(p0), node_key(p1));
             used_keys.insert(ka);
             used_keys.insert(kb);
             wire_elements.push(SpiceElement {
@@ -364,6 +604,25 @@ pub fn build_deck_with(
             });
         }
     }
+
+    // 操作した状態の参照記号 (操作指定と、属性 sim_state)。同じ参照記号の部品は一緒に切り替わる
+    let state_operated = |s: &SymbolInstance| opts.attr(s, "sim_state").is_some_and(|v| v.trim() == "operated");
+    let operated_refs: BTreeSet<&str> = sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Symbol(s) if state_operated(s) => Some(s.reference.as_str()),
+            _ => None,
+        })
+        .chain(opts.operated.iter().map(String::as_str))
+        .filter(|r| !r.is_empty())
+        .collect();
+    let undecided_warning = |s: &SymbolInstance, def: &SymbolDef| {
+        let label = label_of(s, def);
+        format!("{label}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください")
+    };
+
+    let mut open_at_rest: BTreeSet<String> = BTreeSet::new();
 
     // シンボル → 導通橋(1mΩ)・端子台の同番号貫通・負荷・電源・変換器
     for e in sheet.entities.values() {
@@ -417,30 +676,41 @@ pub fn build_deck_with(
             raw_pin_nodes.push((s.id, list));
         }
         // 役割が使うピンが見つからなければ、黙って落とさず知らせる
-        if let Some(sim) = &def.sim {
-            if let Some(missing) = sim.pins.iter().find(|n| first_of(n).is_none()) {
-                warnings.push(format!(
-                    "{}: シミュレーションの役割が使うピン{missing}が見つからないため、この部品を除きました",
-                    if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() }
-                ));
-            }
+        if let Some(message) = missing_pin_message(s, def) {
+            device_warnings.push((s.id, message.clone()));
+            warnings.push(message);
         }
         let is_open = opts.open_switches.iter().any(|r| r == &s.reference);
+        let operated = state_operated(s) || operated_refs.contains(s.reference.as_str());
+        if opts.contacts == ContactMode::AsDrawn
+            && !is_open
+            && !operated
+            && crate::verify::is_bridging(def)
+            && closes_when_operated(def)
+        {
+            open_at_rest.insert(label_of(s, def).to_string());
+        }
+        // 負荷の端子 (+, −, 極性がない)
+        let mut load: Option<(Point, Point, bool)> = None;
         if let Some(sim) = &def.sim {
             match sim.role {
                 SimRole::None => {}
                 SimRole::Fuse | SimRole::Conductor => {
                     if !is_open {
-                        // ピン指定が無ければ同梱と同じ極の規則 (1..2n の番号なら 1-2 / 3-4 …、それ以外は全ピン)
-                        let groups: Vec<Vec<&str>> = if sim.pins.is_empty() {
-                            crate::symbol::conducting_pin_groups(def)
-                        } else {
-                            vec![sim.pins.iter().map(String::as_str).collect()]
-                        };
-                        for numbers in groups {
-                            let pts: Vec<Point> = numbers.iter().filter_map(|n| first_of(n)).collect();
-                            for p in pts.iter().skip(1) {
-                                push(key(pts[0]), key(*p), BRIDGE_OHMS, ElementKind::Bridge, &mut used_keys);
+                        // ピン指定が無ければ同梱と同じ極の規則と接点の状態
+                        match contact_groups(def, &sim.pins, opts.contacts, operated) {
+                            Some(groups) => {
+                                for numbers in groups {
+                                    let pts: Vec<Point> = numbers.iter().filter_map(|n| first_of(n)).collect();
+                                    for p in pts.iter().skip(1) {
+                                        push(key(pts[0]), key(*p), BRIDGE_OHMS, ElementKind::Bridge, &mut used_keys);
+                                    }
+                                }
+                            }
+                            None => {
+                                let message = undecided_warning(s, def);
+                                device_warnings.push((s.id, message.clone()));
+                                warnings.push(message);
                             }
                         }
                     }
@@ -458,31 +728,18 @@ pub fn build_deck_with(
                         owner: (s.id, s.reference.clone()),
                         limit: None,
                     });
+                    raw_supplies.push((s.id, Node::Key(node_key(p)), Node::Key(node_key(m))));
                     push(inner, key(p), r, ElementKind::Source, &mut used_keys);
                 }
                 SimRole::Load => {
                     let (Some(p), Some(m)) = (sim.pins.first().and_then(|n| first_of(n)), sim.pins.get(1).and_then(|n| first_of(n))) else { continue };
-                    raw_loads.push((s.id, node_key(p), node_key(m)));
-                    match opts.number(s, "current_a").filter(|a| *a > 0.0) {
-                        Some(amps) => {
-                            let inner = next_internal("l");
-                            used_keys.insert(node_key(m));
-                            extras.push(Extra::Amp {
-                                name: format!("B{}", inner.to_uppercase()),
-                                from: Node::Internal(inner.clone()),
-                                to: Node::Key(node_key(m)),
-                                amps,
-                            });
-                            push(key(p), inner, BRIDGE_OHMS, ElementKind::Load, &mut used_keys);
-                        }
-                        None => push(key(p), key(m), UNKNOWN_LOAD_OHMS, ElementKind::Load, &mut used_keys),
-                    }
+                    load = Some((p, m, false));
                 }
                 SimRole::Converter => {
                     let ends: Option<Vec<Point>> = sim.pins.iter().map(|n| first_of(n)).collect();
                     let Some(ends) = ends.filter(|e| e.len() == 4) else { continue };
                     let (ip, im, op, om) = (ends[0], ends[1], ends[2], ends[3]);
-                    let v_out = opts.number(s, "v_out").or_else(|| parse_number(&s.value)).unwrap_or(12.0);
+                    let v_out = converter_volts(s);
                     let eta = match opts.number(s, "eta") {
                         Some(e) if e > 0.0 && e <= 1.0 => e,
                         Some(e) => {
@@ -527,50 +784,73 @@ pub fn build_deck_with(
                     });
                     push(key(ip), ci, BRIDGE_OHMS, ElementKind::ConverterIn, &mut used_keys);
                     push(co, key(op), BRIDGE_OHMS, ElementKind::ConverterOut, &mut used_keys);
+                    raw_supplies.push((s.id, Node::Key(node_key(op)), Node::Key(node_key(om))));
                 }
             }
-            continue;
-        }
-        // 番号代表点 (番号ごとの先頭)
-        let reps: Vec<crate::geometry::Point> = by_no.values().map(|pts| pts[0]).collect();
-        if is_conductor(def) {
+        } else if is_conductor(def) {
             // what-if: 指定された参照記号の導通部品は開路扱い(橋を張らない)
             if !is_open {
                 // 多極機器は極ごと(1-2 / 3-4 / …)に橋を張り、相どうしは短絡させない
-                for group in crate::symbol::conducting_pin_groups(def) {
-                    let pts: Vec<crate::geometry::Point> =
-                        group.iter().filter_map(|no| by_no.get(*no).map(|v| v[0])).collect();
-                    for p in pts.iter().skip(1) {
-                        push(key(pts[0]), key(*p), BRIDGE_OHMS, ElementKind::Bridge, &mut used_keys);
+                match contact_groups(def, &[], opts.contacts, operated) {
+                    Some(groups) => {
+                        for group in groups {
+                            let pts: Vec<Point> = group.iter().filter_map(|no| first_of(no)).collect();
+                            for p in pts.iter().skip(1) {
+                                push(key(pts[0]), key(*p), BRIDGE_OHMS, ElementKind::Bridge, &mut used_keys);
+                            }
+                        }
+                    }
+                    None => {
+                        let message = undecided_warning(s, def);
+                        device_warnings.push((s.id, message.clone()));
+                        warnings.push(message);
                     }
                 }
             }
-        } else if is_load(def) && reps.len() >= 2 {
-            let ohms = match opts.number(s, "current_a") {
-                Some(a) if a > 0.0 => voltage / a,
-                _ => UNKNOWN_LOAD_OHMS,
-            };
-            push(key(reps[0]), key(reps[1]), ohms, ElementKind::Load, &mut used_keys);
+        } else if is_load(def) {
+            // 番号の昇順の最初の2つが端子。定義に極性がないので、逆向きにつないでも同じ電流が流れる
+            let mut ends = by_no.values().map(|pts| pts[0]);
+            if let (Some(p), Some(m)) = (ends.next(), ends.next()) {
+                load = (node_key(p) != node_key(m)).then_some((p, m, true));
+            }
+        }
+        if let Some((p, m, both_ways)) = load {
+            raw_loads.push((s.id, node_key(p), node_key(m)));
+            match opts.number(s, "current_a").filter(|a| *a > 0.0) {
+                Some(amps) => {
+                    let inner = next_internal("l");
+                    used_keys.insert(node_key(m));
+                    extras.push(Extra::Amp {
+                        name: format!("B{}", inner.to_uppercase()),
+                        from: Node::Internal(inner.clone()),
+                        to: Node::Key(node_key(m)),
+                        amps,
+                        both_ways,
+                    });
+                    push(key(p), inner, BRIDGE_OHMS, ElementKind::Load, &mut used_keys);
+                }
+                None => push(key(p), key(m), UNKNOWN_LOAD_OHMS, ElementKind::Load, &mut used_keys),
+            }
         }
     }
 
-    // 同名ネットラベルの橋
-    for (_, group) in labels {
-        for pair in group.windows(2) {
-            let (ka, kb) = (node_key(pair[0].1), node_key(pair[1].1));
-            if ka == kb {
-                continue;
-            }
-            used_keys.insert(ka);
-            used_keys.insert(kb);
+    // 並列の電池などで電圧源だけの閉路ができると解けないので、閉路を作る電池には内部抵抗を入れる
+    let mut battery_inner: BTreeMap<EntityId, String> = BTreeMap::new();
+    let mut joined: Groups<(i64, i64)> = Groups::new();
+    for (s, _, pins) in &batteries {
+        let (Some((_, p)), Some((_, m))) = (pins.first(), pins.last()) else { continue };
+        if !joined.union(&node_key(*p), &node_key(*m)) {
+            let inner = next_internal("b");
+            used_keys.insert(node_key(*p));
             component_elements.push(SpiceElement {
-                entity_id: pair[1].0,
+                entity_id: s.id,
                 name: next_name(&mut seq),
-                node_a: format!("{ka:?}"),
-                node_b: format!("{kb:?}"),
+                node_a: inner.clone(),
+                node_b: format!("{:?}", node_key(*p)),
                 ohms: BRIDGE_OHMS,
-                kind: ElementKind::Label,
+                kind: ElementKind::Source,
             });
+            battery_inner.insert(s.id, inner);
         }
     }
 
@@ -578,43 +858,26 @@ pub fn build_deck_with(
     // 絶縁された変換器の出力が漏れ抵抗だけで決まる変な電位にならないようにする (共通の帰路を持つ機器と同じ扱い)
     {
         let gnd = format!("{gnd_key:?}");
-        let mut parent: BTreeMap<String, String> = BTreeMap::new();
-        fn find(parent: &mut BTreeMap<String, String>, x: &str) -> String {
-            let p = parent.get(x).cloned().unwrap_or_else(|| x.to_string());
-            if p == x {
-                return p;
-            }
-            let r = find(parent, &p);
-            parent.insert(x.to_string(), r.clone());
-            r
-        }
-        let mut union = |parent: &mut BTreeMap<String, String>, a: &str, b: &str| {
-            let (ra, rb) = (find(parent, a), find(parent, b));
-            if ra != rb {
-                parent.insert(ra, rb);
-            }
-        };
+        let mut groups: Groups<String> = Groups::new();
         let raw = |n: &Node| match n {
             Node::Key(k) => format!("{k:?}"),
             Node::Internal(s) => s.clone(),
         };
         for el in wire_elements.iter().chain(component_elements.iter()) {
-            union(&mut parent, &el.node_a, &el.node_b);
-        }
-        if let Some((s, _, pins)) = batteries.first() {
-            let _ = s;
-            union(&mut parent, &format!("{:?}", node_key(pins[0].1)), &gnd);
+            groups.union(&el.node_a, &el.node_b);
         }
         for x in &extras {
             if let Extra::Volt { plus, minus, .. } = x {
-                union(&mut parent, &raw(plus), &raw(minus));
+                groups.union(&raw(plus), &raw(minus));
             }
+        }
+        if let Some((_, _, pins)) = batteries.first() {
+            groups.union(&format!("{:?}", node_key(pins[0].1)), &gnd);
         }
         for x in &extras {
             let Extra::Volt { minus, owner, .. } = x else { continue };
             let m = raw(minus);
-            if find(&mut parent, &m) != find(&mut parent, &gnd) {
-                union(&mut parent, &m, &gnd);
+            if groups.union(&m, &gnd) {
                 used_keys.insert(gnd_key);
                 component_elements.push(SpiceElement {
                     entity_id: owner.0,
@@ -708,6 +971,18 @@ pub fn build_deck_with(
         warnings.push(format!("短絡指定: {label}"));
     }
 
+    // 配線していない電源のピンにも節点を割り当てる (接地とみなすと電源の短絡になり、計算できない)。
+    // 両方のピンがどこにもつながらない電源は接地から浮くので、漏れ抵抗を入れて解けるようにする
+    let mut floating_source = false;
+    for (_, _, pins) in &batteries {
+        let mut unwired = true;
+        for (_, p) in pins {
+            let key = node_key(*p);
+            unwired &= used_keys.insert(key) && key != gnd_key;
+        }
+        floating_source |= unwired;
+    }
+
     // ノード命名: GND=0、その他はキー昇順にn1..
     let mut names: BTreeMap<(i64, i64), String> = BTreeMap::new();
     names.insert(gnd_key, "0".into());
@@ -740,6 +1015,22 @@ pub fn build_deck_with(
             minus: node_name(&Node::Key(m)),
         })
         .collect();
+    let mut supplies: Vec<SupplyTerminals> = batteries
+        .iter()
+        .filter_map(|(s, _, pins)| {
+            let (p, m) = (pins.first()?.1, pins.last()?.1);
+            Some(SupplyTerminals {
+                entity_id: s.id,
+                plus: node_name(&Node::Key(node_key(p))),
+                minus: node_name(&Node::Key(node_key(m))),
+            })
+        })
+        .collect();
+    supplies.extend(raw_supplies.iter().map(|(id, p, m)| SupplyTerminals {
+        entity_id: *id,
+        plus: node_name(p),
+        minus: node_name(m),
+    }));
     let pin_nodes = raw_pin_nodes
         .into_iter()
         .map(|(id, list)| {
@@ -762,6 +1053,7 @@ pub fn build_deck_with(
             .get(&node_key(pins[0].1))
             .cloned()
             .unwrap_or_else(|| "0".into());
+        let plus = battery_inner.get(&s.id).cloned().unwrap_or(plus);
         let minus = names
             .get(&node_key(pins.last().unwrap().1))
             .cloned()
@@ -780,10 +1072,11 @@ pub fn build_deck_with(
                 deck.push_str(&format!("B{name} {p}x {m} V = {v}\n"));
                 deck.push_str(&format!("{name} {p}x {p} DC 0\n"));
             }
-            Extra::Amp { name, from, to, amps } => {
+            Extra::Amp { name, from, to, amps, both_ways } => {
                 // 定電流。ただし端子電圧が 1V を下回ると電流も比例して減る (経路が切れたとき電圧が暴れないように)
                 let (f, t) = (node_name(from), node_name(to));
-                deck.push_str(&format!("{name} {f} {t} I = {amps}*min(max(v({f},{t}),0),1)\n"));
+                let lowest = if *both_ways { -1 } else { 0 };
+                deck.push_str(&format!("{name} {f} {t} I = {amps}*min(max(v({f},{t}),{lowest}),1)\n"));
             }
             Extra::ConverterInput { name, from, to, out_src, out_p, out_m, eta, limit } => {
                 // 入力電流 = 出力電力 / (効率 × 入力電圧)。電圧源の電流は流れ込む向きが正なので符号を反転
@@ -794,21 +1087,41 @@ pub fn build_deck_with(
                     None => format!("max(-i({out_src}),0)"),
                     Some(_) => format!("max(i({out_src}),0)"),
                 };
-                deck.push_str(&format!("{name} {f} {t} I = max(v({op},{om}),0)*{out_i}/({eta}*max(v({f},{t}),1))\n"));
+                // 入力がつながっていないシートでも解けるように、入力電圧が 1V を下回ると電流も比例して減らす
+                deck.push_str(&format!(
+                    "{name} {f} {t} I = max(v({op},{om}),0)*{out_i}/({eta}*max(v({f},{t}),1))*min(max(v({f},{t}),0),1)\n"
+                ));
             }
         }
     }
-    for el in wire_elements.iter().chain(component_elements.iter()) {
+    for el in wire_elements.iter().chain(component_elements.iter()).filter(|el| el.node_a != el.node_b) {
         deck.push_str(&format!(
             "{} {} {} {}\n",
             el.name, el.node_a, el.node_b, el.ohms
         ));
     }
-    if has_roles {
+    // 負荷の電流源の先が開いていても解けるように、漏れ抵抗を入れる
+    let has_loads = extras.iter().any(|x| matches!(x, Extra::Amp { .. }));
+    if has_roles || floating_source || has_loads {
         deck.push_str(&format!(".options rshunt={SHUNT_OHMS}\n"));
     }
 
+    // 素子の行 (名前 節点 節点 …) の節点が、解に値が要る節点
+    let nodes: BTreeSet<String> = deck
+        .lines()
+        .filter(|line| !line.starts_with(['*', '.']))
+        .flat_map(|line| line.split_whitespace().skip(1).take(2))
+        .filter(|node| *node != "0")
+        .map(str::to_ascii_lowercase)
+        .collect();
+    // 両端が同じ節点で、ほかに何もつながらない電線は、電圧が決まらないので除く
+    wire_elements.retain(|el| el.node_a != el.node_b || el.node_a == "0" || nodes.contains(&el.node_a));
+    let nodes = nodes.into_iter().collect();
+
     Ok(SpiceDeck {
+        supplies,
+        device_warnings,
+        open_at_rest: open_at_rest.into_iter().collect(),
         deck,
         voltage,
         wire_elements,
@@ -816,6 +1129,7 @@ pub fn build_deck_with(
         load_terminals,
         pin_nodes,
         warnings,
+        nodes,
     })
 }
 
@@ -834,6 +1148,7 @@ mod tests {
     use super::*;
     use crate::geometry::Point;
     use crate::model::*;
+    use crate::symbol::ContactPosition;
     use crate::symbol::sheet_symbol_defs;
     use std::collections::BTreeMap;
     use uuid::Uuid;
@@ -873,8 +1188,8 @@ mod tests {
         sheet
     }
 
-    /// A series circuit converts to a SPICE deck: one voltage source, ground at the battery minus pin, one resistor per wire (rho*L/A) plus component bridges and the load's equivalent resistance.
-    /// 直列回路はSPICEデッキに変換される: 電圧源1つ・battery負極がGND・ワイヤごとの抵抗(ρL/A)・部品の橋・負荷の等価抵抗。
+    /// A series circuit with its switch operated converts to a SPICE deck: one voltage source, ground at the battery minus pin, one resistor per wire (rho*L/A) plus component bridges, and a current source that draws the load's current_a.
+    /// スイッチを操作した直列回路はSPICEデッキに変換される: 電圧源1つ・battery負極がGND・ワイヤごとの抵抗(ρL/A)・部品の橋・負荷の属性 current_a を流す電流源。
     #[test]
     fn series_circuit_builds_deck_with_source_ground_and_resistors() {
         let mut lamp = SymbolInstance {
@@ -909,7 +1224,8 @@ mod tests {
                 Some(2.0),
             ),
         ]);
-        let deck = build_deck(&sheet, &sheet_symbol_defs(&sheet)).expect("deck");
+        let opts = DeckOptions { operated: vec!["SW1".into()], ..Default::default() };
+        let deck = build_deck_with(&sheet, &sheet_symbol_defs(&sheet), &opts).expect("deck");
         assert!((deck.voltage - 24.0).abs() < 1e-9);
         // 電圧源とGND(0)がある
         assert!(deck.deck.contains("DC 24"), "{}", deck.deck);
@@ -919,10 +1235,10 @@ mod tests {
         for el in &deck.wire_elements {
             assert!((el.ohms - 0.0175 * 2.0 / 0.75).abs() < 1e-9, "{el:?}");
         }
-        // 部品: ヒューズ+スイッチ(1mΩ) と 負荷(24/2=12Ω)
+        // 部品: ヒューズ・スイッチ・負荷の電流の検出 (どれも1mΩ) と、負荷の電流源
         let ohms: Vec<f64> = deck.component_elements.iter().map(|e| e.ohms).collect();
-        assert_eq!(ohms.iter().filter(|&&o| (o - BRIDGE_OHMS).abs() < 1e-12).count(), 2, "{ohms:?}");
-        assert_eq!(ohms.iter().filter(|&&o| (o - 12.0).abs() < 1e-9).count(), 1, "{ohms:?}");
+        assert_eq!(ohms.iter().filter(|&&o| (o - BRIDGE_OHMS).abs() < 1e-12).count(), 3, "{ohms:?}");
+        assert_eq!(deck.deck.lines().filter(|l| l.starts_with("BL") && l.contains("I = 2*")).count(), 1, "{}", deck.deck);
         // デッキの素子行数 = 電圧源1 + 抵抗7
         let elems = deck.deck.lines().filter(|l| l.starts_with('R') || l.starts_with('V')).count();
         assert_eq!(elems, 8, "{}", deck.deck);
@@ -960,10 +1276,10 @@ mod tests {
         );
     }
 
-    /// Same-named net labels in different places are bridged with a milliohm resistor, preserving their logical connection.
-    /// 離れた場所の同名ネットラベルはmΩ抵抗で橋渡しされ、論理接続が保たれる。
+    /// Same-named net labels in different places are one node, with no resistance between them.
+    /// 離れた場所にある同じ名前のネットラベルは1つの節点になり、間に抵抗は入りません。
     #[test]
-    fn same_name_labels_are_bridged() {
+    fn same_name_labels_are_one_node() {
         let mk_label = |x: f64, y: f64| {
             Entity::NetLabel(NetLabel {
                 id: Uuid::new_v4(),
@@ -981,12 +1297,166 @@ mod tests {
             mk_label(100.0, 50.0),
         ]);
         let deck = build_deck(&sheet, &sheet_symbol_defs(&sheet)).expect("deck");
-        // 同名ラベル2点の橋(1mΩ)がある
-        assert!(
-            deck.component_elements.iter().any(|e| (e.ohms - BRIDGE_OHMS).abs() < 1e-12),
-            "{:?}",
-            deck.component_elements
-        );
+        assert!(deck.component_elements.is_empty(), "{:?}", deck.component_elements);
+        let [a, b] = &deck.wire_elements[..] else { panic!("{:?}", deck.wire_elements) };
+        assert!([&a.node_a, &a.node_b].iter().any(|n| [&b.node_a, &b.node_b].contains(n)), "{}", deck.deck);
+    }
+
+    fn label(name: &str, x: f64, y: f64) -> Entity {
+        Entity::NetLabel(NetLabel { id: Uuid::new_v4(), at: Point::new(x, y), name: name.into(), rotation: 0, attrs: Default::default() })
+    }
+
+    fn lamp(reference: &str, x: f64, y: f64, current: &str) -> Entity {
+        let mut e = symbol("lamp", reference, x, y, "");
+        if let Entity::Symbol(s) = &mut e {
+            s.attrs.insert("current_a".into(), current.into());
+        }
+        e
+    }
+
+    /// 解いて、部品ごとの負荷の電流 (参照記号 → A) と端子電圧を返す。ngspice が無ければ None。
+    fn solved_loads(sheet: &Sheet, defs: &[SymbolDef]) -> Option<BTreeMap<String, (f64, f64)>> {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return None;
+        };
+        let deck = build_deck(sheet, defs).unwrap();
+        let volts = crate::ngspice::run_op(&exe, &deck.deck, &deck.nodes).unwrap_or_else(|e| panic!("{e}\n{}", deck.deck));
+        let at = |n: &str| if n == "0" { 0.0 } else { volts[n] };
+        let mut out = BTreeMap::new();
+        for t in &deck.load_terminals {
+            let Some(Entity::Symbol(s)) = sheet.entities.get(&t.entity_id) else { continue };
+            let el = deck.component_elements.iter().find(|e| e.entity_id == s.id && e.kind == ElementKind::Load).unwrap();
+            let amps = (at(&el.node_a) - at(&el.node_b)).abs() / el.ohms;
+            out.insert(s.reference.clone(), (amps, (at(&t.plus) - at(&t.minus)).abs()));
+        }
+        Some(out)
+    }
+
+    /// Forty 1 A lamps connected through net labels each see the full source voltage, however many labels there are.
+    /// ネットラベルでつないだ 1A のランプが40個あっても、どのランプにも電源とほぼ同じ電圧がかかります。
+    #[test]
+    fn many_labelled_loads_see_the_source_voltage() {
+        let mut entities = vec![
+            symbol("battery", "BT1", 20.0, 0.0, "24"),
+            wire(&[(12.5, 0.0), (0.0, 0.0)], 100.0, None),
+            label("P24", 0.0, 0.0),
+            wire(&[(27.5, 0.0), (40.0, 0.0)], 100.0, None),
+            label("N24", 40.0, 0.0),
+        ];
+        for i in 1..=40 {
+            let y = 20.0 * i as f64;
+            entities.extend([
+                lamp(&format!("L{i}"), 20.0, y, "1"),
+                wire(&[(12.5, y), (0.0, y)], 0.75, None),
+                label("P24", 0.0, y),
+                wire(&[(27.5, y), (40.0, y)], 0.75, None),
+                label("N24", 40.0, y),
+            ]);
+        }
+        let sheet = sheet_with(entities);
+        let Some(loads) = solved_loads(&sheet, &sheet_symbol_defs(&sheet)) else { return };
+        assert_eq!(loads.len(), 40);
+        for (reference, (amps, volts)) in loads {
+            assert!((amps - 1.0).abs() < 1e-3 && volts > 23.9, "{reference}: {amps}A {volts}V");
+        }
+    }
+
+    /// Two batteries joined in parallel by labels placed directly on their terminals are still calculated.
+    /// 端子に直接置いたネットラベルで2つの電池を並列につないでも、回路計算ができます。
+    #[test]
+    fn batteries_in_parallel_through_labels_are_solved() {
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", 20.0, 0.0, "24"),
+            label("P24", 12.5, 0.0),
+            label("N24", 27.5, 0.0),
+            symbol("battery", "BT2", 20.0, 40.0, "24"),
+            label("P24", 12.5, 40.0),
+            label("N24", 27.5, 40.0),
+            lamp("L1", 20.0, 80.0, "2"),
+            label("P24", 12.5, 80.0),
+            label("N24", 27.5, 80.0),
+        ]);
+        let Some(loads) = solved_loads(&sheet, &sheet_symbol_defs(&sheet)) else { return };
+        assert!((loads["L1"].0 - 2.0).abs() < 1e-3, "{loads:?}");
+    }
+
+    /// A wire whose two ends carry the same net label is short-circuited by the label and does not stop the calculation.
+    /// 両端に同じ名前のネットラベルがある電線があっても、回路計算ができます。
+    #[test]
+    fn a_wire_between_two_labels_of_one_name_is_harmless() {
+        for connected in [true, false] {
+            let name = if connected { "P24" } else { "X" };
+            let sheet = sheet_with(vec![
+                symbol("battery", "BT1", 20.0, 0.0, "24"),
+                label("P24", 12.5, 0.0),
+                label("N24", 27.5, 0.0),
+                lamp("L1", 20.0, 80.0, "2"),
+                label("P24", 12.5, 80.0),
+                label("N24", 27.5, 80.0),
+                label(name, 0.0, 120.0),
+                wire(&[(0.0, 120.0), (40.0, 120.0)], 0.75, None),
+                label(name, 40.0, 120.0),
+            ]);
+            let Some(loads) = solved_loads(&sheet, &sheet_symbol_defs(&sheet)) else { return };
+            assert!((loads["L1"].0 - 2.0).abs() < 1e-3, "{loads:?}");
+        }
+    }
+
+    /// Two separate circuits of 24 V and 12 V on one drawing each give their lamp its own current.
+    /// 24V と 12V の別々の回路があっても、それぞれのランプには属性 current_a の電流が流れます。
+    #[test]
+    fn a_lamp_draws_its_own_current_whatever_the_other_supply() {
+        let mut entities = Vec::new();
+        for (i, volts) in ["24", "12"].iter().enumerate() {
+            let y = 50.0 * i as f64;
+            entities.extend([
+                symbol("battery", &format!("BT{i}"), 20.0, y, volts),
+                lamp(&format!("L{i}"), 80.0, y, "10"),
+                wire(&[(27.5, y), (72.5, y)], 5.5, None),
+                wire(&[(87.5, y), (87.5, y + 20.0), (12.5, y + 20.0), (12.5, y)], 5.5, None),
+            ]);
+        }
+        let sheet = sheet_with(entities);
+        let Some(loads) = solved_loads(&sheet, &sheet_symbol_defs(&sheet)) else { return };
+        assert!((loads["L0"].0 - 10.0).abs() < 1e-3 && (loads["L0"].1 - 24.0).abs() < 0.1, "{loads:?}");
+        assert!((loads["L1"].0 - 10.0).abs() < 1e-3 && (loads["L1"].1 - 12.0).abs() < 0.1, "{loads:?}");
+    }
+
+    /// A lamp draws its current whichever of its two terminals is on the plus side.
+    /// ランプは、2つの端子のどちらを電源の + 側につないでも同じ電流が流れます。
+    #[test]
+    fn a_lamp_has_no_polarity() {
+        for (plus, minus) in [("P24", "N24"), ("N24", "P24")] {
+            let sheet = sheet_with(vec![
+                symbol("battery", "BT1", 20.0, 0.0, "24"),
+                label("P24", 12.5, 0.0),
+                label("N24", 27.5, 0.0),
+                lamp("L1", 20.0, 80.0, "2"),
+                label(plus, 12.5, 80.0),
+                label(minus, 27.5, 80.0),
+            ]);
+            let Some(loads) = solved_loads(&sheet, &sheet_symbol_defs(&sheet)) else { return };
+            assert!((loads["L1"].0 - 2.0).abs() < 1e-3, "{plus}: {loads:?}");
+        }
+    }
+
+    /// Two lamps in series are solved, and the current of the smaller lamp flows through both.
+    /// 直列の2つのランプも計算でき、どちらにも電流の小さいほうの値が流れます。
+    #[test]
+    fn lamps_in_series_are_solved() {
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", 20.0, 0.0, "24"),
+            label("P24", 12.5, 0.0),
+            label("N24", 27.5, 0.0),
+            lamp("L1", 20.0, 80.0, "1"),
+            lamp("L2", 60.0, 80.0, "2"),
+            label("P24", 12.5, 80.0),
+            wire(&[(27.5, 80.0), (52.5, 80.0)], 0.75, None),
+            label("N24", 67.5, 80.0),
+        ]);
+        let Some(loads) = solved_loads(&sheet, &sheet_symbol_defs(&sheet)) else { return };
+        assert!(loads.values().all(|(amps, _)| (amps - 1.0).abs() < 1e-3), "{loads:?}");
     }
 
     /// A return path through two ground marks (symbols with a net name) with no wire between them is one connected node in the deck.
@@ -1171,8 +1641,8 @@ mod tests {
         assert!(deck.deck.lines().any(|l| l.starts_with("V1 ") && l.contains(" 0 DC 24")), "{}", deck.deck);
     }
 
-    /// A drawing with only built-in symbols gets the same deck as before (no shunt option is added).
-    /// 同梱シンボルだけの図面は、これまでと同じデッキになる (漏れ抵抗の指定は足さない)。
+    /// A drawing of built-in symbols without a load that has a current gets no shunt option.
+    /// 電流を入力した負荷がない、同梱シンボルだけの図面には、漏れ抵抗の指定を足さない。
     #[test]
     fn a_built_in_only_drawing_gets_no_shunt_option() {
         let sheet = sheet_with(vec![
@@ -1237,5 +1707,317 @@ mod tests {
         let w = &d1.wire_elements[0];
         assert!(w.node_a == "0" || w.node_b == "0", "{w:?}");
         let _ = BTreeMap::<String, f64>::new();
+    }
+
+    /// The deck lists every node the solver has to give a value for, and ground is not in the list.
+    /// SPICEの回路には値が必要な節点の一覧が付き、接地は一覧に入らない。
+    #[test]
+    fn the_deck_lists_its_nodes_without_ground() {
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", 60.0, 100.0, "DC24V"),
+            symbol("fuse", "F1", 100.0, 100.0, "5A"),
+            wire(&[(67.5, 100.0), (92.5, 100.0)], 0.75, None),
+            wire(&[(107.5, 100.0), (120.0, 100.0), (120.0, 140.0), (52.5, 140.0), (52.5, 100.0)], 0.75, None),
+        ]);
+        let deck = build_deck(&sheet, &sheet_symbol_defs(&sheet)).unwrap();
+        assert_eq!(deck.nodes, ["n1", "n2", "n3"].map(String::from), "{}", deck.deck);
+    }
+
+    /// The nodes inside a current-limited converter are in the list too.
+    /// 電流制限のある変換器の内部の節点も、一覧に入る。
+    #[test]
+    fn the_nodes_inside_a_limited_converter_are_listed() {
+        let conv = role_symbol("t_conv", "converter", &[("1", 0.0), ("2", 10.0), ("3", 20.0), ("4", 30.0)], &["1", "2", "3", "4"]);
+        let mut sheet = sheet_with(vec![
+            symbol("battery", "BT1", 60.0, 100.0, "DC24V"),
+            symbol("t_conv", "U1", 150.0, 100.0, "12"),
+        ]);
+        for e in sheet.entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                if s.reference == "U1" {
+                    s.attrs.insert("i_limit_a".into(), "1".into());
+                }
+            }
+        }
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(conv);
+        let deck = build_deck(&sheet, &defs).unwrap();
+        for node in ["ci1", "co2", "co2x"] {
+            assert!(deck.nodes.iter().any(|n| n == node), "{node}: {:?}\n{}", deck.nodes, deck.deck);
+        }
+        assert!(deck.nodes.iter().all(|n| n != "0"));
+    }
+
+    /// 電源と指定したシンボル1つ (参照記号 K1) の図面のデッキを作り、その部品の橋がつなぐピンの組を返す。
+    fn bridged_pins(symbol_id: &str, extra: Vec<Entity>, defs: &[SymbolDef], opts: &DeckOptions) -> (Vec<(String, String)>, Vec<String>) {
+        let device = symbol(symbol_id, "K1", 100.0, 100.0, "");
+        let id = device.id();
+        let mut entities = vec![symbol("battery", "BT1", 0.0, 0.0, "DC24V"), device];
+        entities.extend(extra);
+        let sheet = sheet_with(entities);
+        let mut all = crate::symbol::builtin_symbols();
+        all.extend(defs.iter().cloned());
+        let deck = build_deck_with(&sheet, &all, opts).expect("deck");
+        let nodes = &deck.pin_nodes.iter().find(|(e, _)| *e == id).expect("pin nodes").1;
+        let pin_at = |node: &str| nodes.iter().find(|(_, n)| n == node).map(|(no, _)| no.clone()).unwrap_or_default();
+        let pairs = deck
+            .component_elements
+            .iter()
+            .filter(|e| e.entity_id == id && e.kind == ElementKind::Bridge)
+            .map(|e| (pin_at(&e.node_a), pin_at(&e.node_b)))
+            .collect();
+        (pairs, deck.warnings)
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    fn operate(reference: &str) -> DeckOptions {
+        DeckOptions { operated: vec![reference.into()], ..Default::default() }
+    }
+
+    fn all_closed(changeover: ContactPosition) -> DeckOptions {
+        DeckOptions { contacts: ContactMode::AllClosed { changeover }, ..Default::default() }
+    }
+
+    fn sim_state_override() -> DeckOptions {
+        let attrs = [("sim_state".to_string(), "operated".to_string())].into_iter().collect();
+        DeckOptions { overrides: [("K1".to_string(), attrs)].into_iter().collect(), ..Default::default() }
+    }
+
+    /// In the calculation a changeover contact that is not operated connects only the common terminal and the break side.
+    /// 回路計算では、操作していないc接点は共通端子とb接点側だけをつなぎます。
+    #[test]
+    fn a_changeover_at_rest_bridges_the_break_side() {
+        let (got, _) = bridged_pins("relay_contact_co", vec![], &[], &DeckOptions::default());
+        assert_eq!(got, pairs(&[("11", "12")]));
+    }
+
+    /// In the calculation an operated changeover contact connects only the common terminal and the make side.
+    /// 回路計算では、操作したc接点は共通端子とa接点側だけをつなぎます。
+    #[test]
+    fn an_operated_changeover_bridges_the_make_side() {
+        let (got, _) = bridged_pins("relay_contact_co", vec![], &[], &operate("K1"));
+        assert_eq!(got, pairs(&[("11", "14")]));
+    }
+
+    /// A make contact is open in the calculation until the device is operated.
+    /// a接点は、機器を操作するまで回路計算では開いています。
+    #[test]
+    fn a_make_contact_closes_only_when_operated() {
+        assert!(bridged_pins("relay_contact_no", vec![], &[], &DeckOptions::default()).0.is_empty());
+        assert_eq!(bridged_pins("relay_contact_no", vec![], &[], &operate("K1")).0, pairs(&[("1", "2")]));
+    }
+
+    /// Replacing the attribute sim_state with operated for one run also operates the device.
+    /// 属性 sim_state を operated に置き換えても、機器を操作した状態で計算します。
+    #[test]
+    fn a_sim_state_override_operates_the_device() {
+        assert_eq!(bridged_pins("relay_contact_no", vec![], &[], &sim_state_override()).0, pairs(&[("1", "2")]));
+    }
+
+    /// Operating one symbol of a reference through its attribute operates every symbol with that reference, such as a relay coil and its contacts.
+    /// 1つのシンボルの属性で操作状態にすると、コイルと接点のように同じ参照記号のシンボルがすべて操作状態になります。
+    #[test]
+    fn symbols_sharing_a_reference_move_together() {
+        let mut coil = symbol("relay_coil", "K1", 200.0, 200.0, "");
+        if let Entity::Symbol(s) = &mut coil {
+            s.attrs.insert("sim_state".into(), "operated".into());
+        }
+        assert_eq!(bridged_pins("relay_contact_no", vec![coil], &[], &DeckOptions::default()).0, pairs(&[("1", "2")]));
+    }
+
+    /// A break contact is closed in the calculation until the device is operated.
+    /// b接点は、機器を操作するまで回路計算では閉じています。
+    #[test]
+    fn a_break_contact_opens_when_operated() {
+        assert_eq!(bridged_pins("relay_contact_nc", vec![], &[], &DeckOptions::default()).0, pairs(&[("1", "2")]));
+        assert!(bridged_pins("relay_contact_nc", vec![], &[], &operate("K1")).0.is_empty());
+    }
+
+    /// A device given as open stays open even when it is also operated.
+    /// 開路に指定した機器は、操作状態にしても開いたままです。
+    #[test]
+    fn an_open_switch_wins_over_the_operated_state() {
+        let opts = DeckOptions { open_switches: vec!["K1".into()], ..operate("K1") };
+        assert!(bridged_pins("relay_contact_no", vec![], &[], &opts).0.is_empty());
+    }
+
+    /// When contacts are all taken as closed, both make and break contacts connect.
+    /// 接点をすべて閉じて計算するときは、a接点もb接点もつながります。
+    #[test]
+    fn all_closed_closes_make_and_break_contacts() {
+        for id in ["relay_contact_no", "relay_contact_nc"] {
+            assert_eq!(bridged_pins(id, vec![], &[], &all_closed(ContactPosition::Rest)).0, pairs(&[("1", "2")]), "{id}");
+        }
+    }
+
+    /// When contacts are all taken as closed, a changeover contact is calculated on the side that was asked for.
+    /// 接点をすべて閉じて計算するときも、c接点は指定した側だけをつなぎます。
+    #[test]
+    fn all_closed_keeps_one_side_of_a_changeover() {
+        for (side, fixed) in [(ContactPosition::Rest, "12"), (ContactPosition::Operated, "14")] {
+            assert_eq!(bridged_pins("relay_contact_co", vec![], &[], &all_closed(side)).0, pairs(&[("11", fixed)]));
+        }
+    }
+
+    /// When contacts are all taken as closed, a three-position switch is calculated on the side that was asked for: terminal 3 or terminal 2.
+    /// 接点をすべて閉じて計算するとき、3位置切替スイッチは指定した側 (端子3側または端子2側) をつなぎます。
+    #[test]
+    fn all_closed_picks_a_side_of_a_three_position_switch() {
+        for (side, fixed) in [(ContactPosition::Rest, "3"), (ContactPosition::Operated, "2")] {
+            assert_eq!(bridged_pins("switch_3pos", vec![], &[], &all_closed(side)).0, pairs(&[("1", fixed)]));
+        }
+    }
+
+    /// When contacts are all taken as closed, both the make and the break auxiliary contact of a contactor connect.
+    /// 接点をすべて閉じて計算するとき、電磁接触器の補助a接点と補助b接点はどちらもつながります。
+    #[test]
+    fn all_closed_closes_both_kinds_of_auxiliary_contact() {
+        let numbers = ["1", "2", "13", "14", "21", "22"];
+        let pins: Vec<(&str, f64)> = numbers.iter().enumerate().map(|(i, n)| (*n, 5.0 * i as f64)).collect();
+        let mut def = role_symbol("u_contactor", "conductor", &pins, &[]);
+        def.category = "switch".into();
+        let (got, _) = bridged_pins("u_contactor", vec![], &[def], &all_closed(ContactPosition::Rest));
+        assert_eq!(got, pairs(&[("1", "2"), ("13", "14"), ("21", "22")]));
+    }
+
+    /// 端子 11 (共通)・12 (b接点側)・14 (a接点側) を持ち、導通するピンを指定したc接点。
+    fn explicit_changeover(sim_pins: &[&str]) -> SymbolDef {
+        let mut def = role_symbol("u_co", "conductor", &[("11", 0.0), ("12", 10.0), ("14", 20.0)], sim_pins);
+        def.category = "switch".into();
+        def
+    }
+
+    /// A changeover contact whose three pins are all named in the simulation setting still connects only one side at a time.
+    /// シミュレーションの設定で3端子すべてを指定したc接点も、つながるのは片側だけです。
+    #[test]
+    fn a_changeover_with_all_pins_named_connects_one_side() {
+        let defs = [explicit_changeover(&["11", "12", "14"])];
+        assert_eq!(bridged_pins("u_co", vec![], &defs, &DeckOptions::default()).0, pairs(&[("11", "12")]));
+        assert_eq!(bridged_pins("u_co", vec![], &defs, &operate("K1")).0, pairs(&[("11", "14")]));
+        assert_eq!(bridged_pins("u_co", vec![], &defs, &all_closed(ContactPosition::Operated)).0, pairs(&[("11", "14")]));
+    }
+
+    /// A changeover contact of which only the common and make terminals are named is open until it is operated.
+    /// 共通端子とa接点側だけを指定したc接点は、操作するまで開いています。
+    #[test]
+    fn a_changeover_with_the_make_side_named_is_open_at_rest() {
+        let defs = [explicit_changeover(&["11", "14"])];
+        assert!(bridged_pins("u_co", vec![], &defs, &DeckOptions::default()).0.is_empty());
+        assert_eq!(bridged_pins("u_co", vec![], &defs, &operate("K1")).0, pairs(&[("11", "14")]));
+    }
+
+    /// When the only source names a pin that it does not have, the error says which device and pin are wrong.
+    /// 1つしかない電源のシミュレーションの設定に存在しないピンがあると、エラーに機器名とピン番号が示されます。
+    #[test]
+    fn a_source_with_a_missing_pin_is_named_in_the_error() {
+        let defs = [role_symbol("u_src", "source", &[("+", 0.0), ("-", 10.0)], &["+", "9"])];
+        let source = symbol("u_src", "PS1", 0.0, 0.0, "24");
+        let id = source.id();
+        let err = build_deck(&sheet_with(vec![source]), &defs).unwrap_err();
+        assert!(matches!(&err, SpiceError::SourceExcluded { devices } if devices.len() == 1 && devices[0].0 == id), "{err:?}");
+        assert_eq!(
+            err.to_string(),
+            "このシートに電源がありません。PS1: シミュレーションの役割が使うピン9が見つからないため、この部品を除きました"
+        );
+    }
+
+    /// A device whose terminals cannot be paired connects nothing and the result warns about it by name.
+    /// 導通するピンの組を決められない機器はどこもつながず、機器を挙げて注意を出します。
+    #[test]
+    fn an_undecidable_device_is_left_open_with_a_warning() {
+        let defs = [role_symbol("u_cond", "conductor", &[("X", 0.0), ("Y", 10.0), ("Z", 20.0)], &[])];
+        let (got, warnings) = bridged_pins("u_cond", vec![], &defs, &DeckOptions::default());
+        assert!(got.is_empty());
+        assert_eq!(
+            warnings,
+            ["K1: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください"]
+        );
+    }
+
+    /// Terminals named in the symbol's simulation setting still follow the contact type: a switch stays open until operated.
+    /// シミュレーションの設定で導通するピンを指定したスイッチも、操作するまでは開いています。
+    #[test]
+    fn explicit_pins_still_follow_the_contact_type() {
+        let mut def = role_symbol("u_sw_no", "conductor", &[("X", 0.0), ("Y", 10.0), ("Z", 20.0)], &["X", "Y"]);
+        def.category = "switch".into();
+        let defs = [def];
+        assert!(bridged_pins("u_sw_no", vec![], &defs, &DeckOptions::default()).0.is_empty());
+        assert_eq!(bridged_pins("u_sw_no", vec![], &defs, &operate("K1")).0, pairs(&[("X", "Y")]));
+    }
+
+    /// The deck lists the output terminals of the battery, of a user power supply and of a converter, and the terminals of plain lamps.
+    /// 電池・電源の役割の部品・変換器の出力端子と、通常のランプの端子が一覧になります。
+    #[test]
+    fn the_deck_lists_supplies_and_lamp_terminals() {
+        let def = |id: &str, role: &str, pins: &[(&str, f64, f64)]| -> SymbolDef {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "name": id, "name_ja": id, "category": "user", "ref_prefix": "X",
+                "primitives": [], "free_pins": true,
+                "sim": {"role": role, "pins": pins.iter().map(|p| p.0).collect::<Vec<_>>()},
+                "pins": pins.iter().map(|p| serde_json::json!({"number": p.0, "at": {"x": p.1, "y": p.2}})).collect::<Vec<_>>()
+            }))
+            .unwrap()
+        };
+        let battery = symbol("battery", "BT1", 20.0, 20.0, "24");
+        let source = symbol("u_src", "PS1", 20.0, 60.0, "12");
+        let converter = symbol("u_conv", "U1", 80.0, 60.0, "5");
+        let lamp = symbol("lamp", "L1", 80.0, 20.0, "");
+        let ids = [battery.id(), source.id(), converter.id()];
+        let lamp_id = lamp.id();
+        let sheet = sheet_with(vec![battery, source, converter, lamp]);
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(def("u_src", "source", &[("1", 0.0, 0.0), ("2", 0.0, 10.0)]));
+        defs.push(def("u_conv", "converter", &[("a", 0.0, 0.0), ("b", 0.0, 10.0), ("c", 10.0, 0.0), ("d", 10.0, 10.0)]));
+        let deck = build_deck(&sheet, &defs).unwrap();
+        for id in ids {
+            let s = deck.supplies.iter().find(|s| s.entity_id == id).expect("supply");
+            assert_ne!(s.plus, s.minus);
+        }
+        assert_eq!(deck.supplies.len(), 3);
+        assert!(deck.load_terminals.iter().any(|t| t.entity_id == lamp_id));
+    }
+
+    /// A converter whose input is not wired on the sheet draws no current, so no voltage becomes absurd.
+    /// 入力がつながっていない変換器は入力電流を引かないので、電圧が異常な値になりません。
+    #[test]
+    fn an_unfed_converter_input_keeps_voltages_sane() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let def: SymbolDef = serde_json::from_value(serde_json::json!({
+            "id": "u_conv", "name": "u", "name_ja": "u", "category": "user", "ref_prefix": "U",
+            "primitives": [], "free_pins": true, "sim": {"role": "converter", "pins": ["a", "b", "c", "d"]},
+            "pins": [
+                {"number": "a", "at": {"x": 0.0, "y": 0.0}}, {"number": "b", "at": {"x": 0.0, "y": 10.0}},
+                {"number": "c", "at": {"x": 10.0, "y": 0.0}}, {"number": "d", "at": {"x": 10.0, "y": 10.0}}
+            ]
+        }))
+        .unwrap();
+        let sheet = sheet_with(vec![
+            symbol("u_conv", "U1", 40.0, 40.0, "12"),
+            wire(&[(40.0, 40.0), (20.0, 40.0)], 0.75, None),
+            wire(&[(40.0, 50.0), (20.0, 50.0)], 0.75, None),
+            symbol("resistor", "R1", 100.0, 40.0, ""),
+            symbol("lamp", "L1", 100.0, 80.0, ""),
+            wire(&[(50.0, 40.0), (70.0, 40.0), (70.0, 80.0), (92.5, 80.0)], 0.75, None),
+            wire(&[(107.5, 80.0), (120.0, 80.0), (120.0, 50.0), (50.0, 50.0)], 0.75, None),
+        ]);
+        let mut sheet = sheet;
+        for e in sheet.entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                if s.reference == "L1" {
+                    s.attrs.insert("current_a".into(), "1".into());
+                }
+            }
+        }
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(def);
+        let deck = build_deck(&sheet, &defs).unwrap();
+        let volts = crate::ngspice::run_op(&exe, &deck.deck, &deck.nodes).unwrap();
+        assert!(volts.values().all(|v| v.abs() < 100.0), "{volts:?}");
     }
 }
