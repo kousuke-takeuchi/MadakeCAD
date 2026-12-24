@@ -280,6 +280,12 @@ describe("fileActions helpers", () => {
     expect(isMissingFileError("permission denied")).toBe(false);
     expect(isMissingFileError("invalid JSON at line 3")).toBe(false);
   });
+
+  // ja: ディスクの空き容量不足や、ドライブが未接続のときの失敗は、「ファイルが無い」とは扱わない
+  it("a full disk or a disconnected drive is not taken for a missing file", () => {
+    expect(isMissingFileError("No space left on device (os error 28)")).toBe(false);
+    expect(isMissingFileError("The system cannot find the path specified. (os error 3)")).toBe(false);
+  });
 });
 
 describe("file menu: シートの書き出し", () => {
@@ -488,6 +494,46 @@ describe("file menu: 未保存の変更の確認", () => {
     expect(ipc.saveProject).not.toHaveBeenCalled();
     expect(ipc.newProject).not.toHaveBeenCalled();
   });
+
+  // ja: 保存中に新しい編集が届いて未保存のまま残ったら、もう一度確認する
+  it("asks again when an edit arrives while the file is being saved", async () => {
+    vi.spyOn(ipc, "saveProject").mockImplementationOnce(async () => edit(3));
+    const dialogs = fakeDialogs({ unsaved: "save" });
+    expect(await useFileActions(dialogs).newProject()).toBe(true);
+    expect(dialogs.confirmUnsaved).toHaveBeenCalledTimes(2);
+    expect(ipc.saveProject).toHaveBeenCalledTimes(2);
+  });
+
+  // ja: 保存中に届いた編集の確認でキャンセルすると、操作を中止する
+  it("cancelling the second confirmation aborts the pending operation", async () => {
+    vi.spyOn(ipc, "saveProject").mockImplementationOnce(async () => edit(3));
+    const dialogs = fakeDialogs({ unsaved: "cancel" });
+    vi.mocked(dialogs.confirmUnsaved).mockResolvedValueOnce("save");
+    expect(await useFileActions(dialogs).newProject()).toBe(false);
+    expect(ipc.newProject).not.toHaveBeenCalled();
+  });
+
+  // ja: 「保存しない」を選んだあと図面が変わっていなければ、ファイルを選んだあとに再び確認しない
+  it("does not ask twice when nothing changed while the file was being chosen", async () => {
+    vi.spyOn(ipc, "loadProject").mockResolvedValue(replaced(10, "loaded"));
+    const dialogs = fakeDialogs({ open: "/work/other.mdkproj", unsaved: "discard" });
+    expect(await useFileActions(dialogs).openProject()).toBe(true);
+    expect(dialogs.confirmUnsaved).toHaveBeenCalledTimes(1);
+  });
+
+  // ja: ファイルを選んでいるあいだに編集が届いたら、読み込む前にもう一度確認する
+  it("asks again before loading when an edit arrives while the file is being chosen", async () => {
+    const load = vi.spyOn(ipc, "loadProject").mockResolvedValue(replaced(10, "loaded"));
+    const dialogs = fakeDialogs({ unsaved: "cancel" });
+    vi.mocked(dialogs.confirmUnsaved).mockResolvedValueOnce("discard");
+    vi.mocked(dialogs.pickOpen).mockImplementation(async () => {
+      edit(3);
+      return "/work/other.mdkproj";
+    });
+    expect(await useFileActions(dialogs).openProject()).toBe(false);
+    expect(dialogs.confirmUnsaved).toHaveBeenCalledTimes(2);
+    expect(load).not.toHaveBeenCalled();
+  });
 });
 
 describe("file menu: 失敗のトースト", () => {
@@ -506,8 +552,19 @@ describe("file menu: 失敗のトースト", () => {
     await useFileActions(fakeDialogs({})).saveProject();
     const [toast] = useToastsStore().items;
     expect(toast.kind).toBe("err");
-    expect(toast.body).toContain("disk full");
+    expect(toast.body).toBe(
+      "panel.mdkproj: The disk is full. Free up some space or choose another location.",
+    );
     expect(toast.actions).toHaveLength(1);
+  });
+
+  // ja: トーストには内部のエラー文字列を表示せず、ログにだけ残す
+  it("keeps the internal error text out of the toast and in the log", async () => {
+    vi.spyOn(ipc, "saveProject").mockRejectedValue("io error: strange (os error 99)");
+    useProjectFileStore().path = "/work/panel.mdkproj";
+    await useFileActions(fakeDialogs({})).saveProject();
+    expect(useToastsStore().items[0].body).not.toContain("os error");
+    expect(useUiStore().lastMessage).toContain("os error 99");
   });
 
   // ja: ファイルを開けなかったときは、エラーのトーストを表示する

@@ -31,6 +31,7 @@ import {
   TERMINAL_LEVEL_MAX,
   useTerminalsStore,
 } from "../stores/terminals";
+import { errorText } from "../composables/errorText";
 import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
@@ -68,7 +69,9 @@ async function searchTerminalParts() {
         p.symbol_id.startsWith("terminal_block_"),
     );
   } catch (e) {
-    if (seq === partSearchSeq) partError.value = String(e);
+    if (seq !== partSearchSeq) return;
+    ui.log(String(e));
+    partError.value = errorText(e, "read");
   }
 }
 
@@ -529,7 +532,7 @@ function clickRow(terminal: string, event: MouseEvent) {
 /** 帳票の書き出し失敗をログとトーストで知らせる。 */
 function reportFailed(e: unknown) {
   ui.log(String(e));
-  toasts.push({ kind: "err", title: t("toast.reportFailed"), body: String(e) });
+  toasts.push({ kind: "err", title: t("toast.reportFailed"), body: errorText(e, "write") });
 }
 
 /** 端子台チャートをCSVで書き出す (OSの保存ダイアログ経由)。 */

@@ -33,6 +33,11 @@ const { width, collapsed, setCollapsed, startResize } = usePanelWidth(
   () => ui.leftPanelRevealRequest,
 );
 
+/** これより狭い左パネルでは、タブ行のバッジを点とアイコンだけにする。 */
+const BADGE_TEXT_MIN_WIDTH = 460;
+const compact = computed(() => width.value < BADGE_TEXT_MIN_WIDTH);
+const connectionLabel = computed(() => t(connected.value ? "leftPanel.connected" : "leftPanel.disconnected"));
+
 const { open: historyOpen, toggle: toggleHistory, close: closeHistory } = usePopover();
 
 /** 盤レイアウトシートを開いているあいだだけ「未配置部品」タブを出す (M4 §8)。 */
@@ -85,7 +90,7 @@ function minimize() {
       @dblclick="setCollapsed(true)"
     />
     <div v-show="!collapsed" class="content">
-    <div class="tabs" role="tablist" :aria-label="t('leftPanel.tabsLabel')">
+    <div class="tabs" :class="{ compact }" role="tablist" :aria-label="t('leftPanel.tabsLabel')">
       <button
         v-for="t in tabs"
         :key="t.id"
@@ -93,6 +98,7 @@ function minimize() {
         role="tab"
         :aria-selected="ui.leftPanelTab === t.id"
         :class="{ active: ui.leftPanelTab === t.id }"
+        :title="t.label"
         @click="selectTab(t.id)"
       >
         <span class="tab-label">{{ t.label }}</span>
@@ -105,9 +111,9 @@ function minimize() {
       </button>
 
       <template v-if="chatTab">
-        <span class="badge" :class="{ off: !connected }">
+        <span class="badge" :class="{ off: !connected }" :title="connectionLabel">
           <span class="dot" />
-          {{ connected ? t("leftPanel.connected") : t("leftPanel.disconnected") }}
+          <span class="badge-text">{{ connectionLabel }}</span>
         </span>
         <span
           v-if="running > 0"
@@ -115,7 +121,7 @@ function minimize() {
           :title="t('chat.parallel.runningBadgeTitle', { count: running })"
         >
           <LoaderCircle class="spin" :size="10" />
-          {{ t("chat.parallel.runningBadge", { count: running }) }}
+          <span class="badge-text">{{ t("chat.parallel.runningBadge", { count: running }) }}</span>
         </span>
         <button
           class="icon-btn"
@@ -187,7 +193,6 @@ function minimize() {
   position: relative;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 2px;
   flex-shrink: 0;
   padding: 0 6px;
@@ -211,13 +216,24 @@ function minimize() {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  flex-shrink: 0;
+  /* 1行に収める。足りない分はタブの名前を省略する (全体はtitleで表示) */
+  flex: 0 1 auto;
+  min-width: 20px;
   padding: 7px 7px 0;
   border: none;
   background: transparent;
   cursor: pointer;
 }
+.tab.active {
+  flex-shrink: 0.5;
+}
+.tabs.compact .tab {
+  padding: 7px 4px 0;
+}
 .tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   font-weight: 600;
   color: var(--ui-muted);
@@ -246,6 +262,7 @@ function minimize() {
 }
 .icon-btn {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   padding: 2px;
   border: none;
@@ -258,6 +275,7 @@ function minimize() {
 }
 .badge {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
@@ -266,6 +284,17 @@ function minimize() {
   font-size: 10px;
   color: var(--ok-fg);
   white-space: nowrap;
+}
+.tabs.compact .badge {
+  padding: 4px;
+}
+/* 見た目だけを隠し、読み上げの対象には残す */
+.tabs.compact .badge-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .badge .dot {
   width: 6px;

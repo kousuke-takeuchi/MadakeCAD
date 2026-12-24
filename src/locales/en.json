@@ -588,7 +588,7 @@
     "variantCount": "{count}V",
     "searchPlaceholder": "Search macros",
     "loading": "Loading macros...",
-    "empty": "No macros yet. Select a circuit and use Save macro.",
+    "empty": "No macros yet. Select a circuit and use Save as macro.",
     "none": "No macro selected",
     "variantSwitchHint": "(Tab switches while placing)",
     "valueSetRow": "Value set",
@@ -1526,6 +1526,17 @@
     "reportFailed": "Could not create the report",
     "newFailed": "Could not create a new project"
   },
+  "failure": {
+    "notFoundRead": "The file was not found. It may have been moved or deleted.",
+    "notFoundWrite": "The destination folder was not found. Choose another location.",
+    "permissionRead": "You don't have permission to open the file. Check its access rights.",
+    "permissionWrite": "You don't have permission to write the file. Choose another location.",
+    "diskFull": "The disk is full. Free up some space or choose another location.",
+    "inUse": "The file is in use by another app. Close that app and try again.",
+    "newerFormat": "This file was created with a newer version of MadakeCAD. Update MadakeCAD to open it.",
+    "invalidContent": "The file content cannot be read. The file is damaged or its format is not supported.",
+    "generic": "The operation could not be completed."
+  },
   "file": {
     "group": "File",
     "recentGroup": "Recent files",
@@ -2058,7 +2069,6 @@
     "installRestart": "Update and restart",
     "openReleasePage": "Open the release page",
     "manualHint": "An app installed from a package (.deb / .rpm) is not replaced automatically. Install the new package from the release page.",
-    "unsavedConfirm": "Unsaved changes will be lost. Update and restart now?",
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",

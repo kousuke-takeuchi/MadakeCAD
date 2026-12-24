@@ -61,6 +61,35 @@ describe("toasts", () => {
     expect(toasts.items).toHaveLength(0);
   });
 
+  // ja: 同じ種類、題、本文のトーストは増やさず、最新の位置へ移す
+  it("moves a repeated toast to the newest position instead of adding another", () => {
+    const toasts = useToastsStore();
+    toasts.push({ kind: "err", title: "a", body: "x" });
+    toasts.push({ kind: "err", title: "b" });
+    toasts.push({ kind: "err", title: "a", body: "x" });
+    expect(toasts.items.map((t) => t.title)).toEqual(["b", "a"]);
+  });
+
+  // ja: 本文が違うトーストは、題が同じでも別々に表示する
+  it("keeps toasts apart when only the title is the same", () => {
+    const toasts = useToastsStore();
+    toasts.push({ kind: "err", title: "a", body: "x" });
+    toasts.push({ kind: "err", title: "a", body: "y" });
+    expect(toasts.items).toHaveLength(2);
+  });
+
+  // ja: 同じ成功のトーストをもう一度追加すると、消えるまでの5秒を数え直す
+  it("restarts the five seconds when a success toast is repeated", () => {
+    const toasts = useToastsStore();
+    toasts.push({ kind: "ok", title: "a" });
+    vi.advanceTimersByTime(TOAST_TIMEOUT_MS - 1);
+    toasts.push({ kind: "ok", title: "a" });
+    vi.advanceTimersByTime(TOAST_TIMEOUT_MS - 1);
+    expect(toasts.items).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(toasts.items).toHaveLength(0);
+  });
+
   // ja: 1件のトーストに置く操作は2つまで
   it("keeps at most two actions per toast", () => {
     const toasts = useToastsStore();

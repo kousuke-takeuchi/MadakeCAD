@@ -588,7 +588,7 @@
     "variantCount": "{count}V",
     "searchPlaceholder": "Rechercher des macros",
     "loading": "Chargement des macros...",
-    "empty": "Aucune macro pour l'instant. Sélectionnez un circuit et utilisez Enregistrer la macro.",
+    "empty": "Aucune macro pour l'instant. Sélectionnez un circuit et utilisez Enregistrer en macro.",
     "none": "Aucune macro sélectionnée",
     "variantSwitchHint": "(Tab change de variante pendant le placement)",
     "valueSetRow": "Jeu de valeurs",
@@ -1526,6 +1526,17 @@
     "reportFailed": "Impossible de créer le rapport",
     "newFailed": "Impossible de créer le nouveau projet"
   },
+  "failure": {
+    "notFoundRead": "Le fichier est introuvable. Il a peut-être été déplacé ou supprimé.",
+    "notFoundWrite": "Le dossier de destination est introuvable. Choisissez un autre emplacement.",
+    "permissionRead": "Vous n'êtes pas autorisé à ouvrir le fichier. Vérifiez les droits d'accès.",
+    "permissionWrite": "Vous n'êtes pas autorisé à écrire le fichier. Choisissez un autre emplacement.",
+    "diskFull": "Le disque est plein. Libérez de l'espace ou choisissez un autre emplacement.",
+    "inUse": "Le fichier est utilisé par une autre application. Fermez-la, puis réessayez.",
+    "newerFormat": "Ce fichier a été créé avec une version plus récente de MadakeCAD. Mettez MadakeCAD à jour pour l'ouvrir.",
+    "invalidContent": "Le contenu du fichier est illisible. Le fichier est endommagé ou son format n'est pas pris en charge.",
+    "generic": "L'opération n'a pas pu être terminée."
+  },
   "file": {
     "group": "Fichier",
     "recentGroup": "Fichiers récents",
@@ -2058,7 +2069,6 @@
     "installRestart": "Update and restart",
     "openReleasePage": "Open the release page",
     "manualHint": "An app installed from a package (.deb / .rpm) is not replaced automatically. Install the new package from the release page.",
-    "unsavedConfirm": "Unsaved changes will be lost. Update and restart now?",
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",

@@ -120,10 +120,11 @@ function openCompare() {
 }
 .row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .chip {
-  flex: 1;
+  flex: 1 0 72px;
   padding: 8px 0;
   border: 1px solid var(--ribbon-line);
   border-radius: 9px;
@@ -143,7 +144,7 @@ function openCompare() {
   cursor: default;
 }
 .count {
-  flex: 1;
+  flex: 1 0 44px;
   padding: 9px 0;
   border: 1px solid var(--ribbon-line);
   border-radius: 9px;

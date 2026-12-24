@@ -35,8 +35,7 @@ const { open: tidyOpen, toggle: toggleTidy, close: closeTidy } = usePopover();
         <ChatTidyMenu class="context-popup" @close="closeTidy()" />
       </template>
     </div>
-    <span class="spacer" />
-    <span class="token" :title="usageTooltip"><Zap :size="11" class="zap" />{{ tokenBadge }}</span>
+    <span class="token" :title="usageTooltip"><Zap :size="11" class="zap" /><span class="token-text">{{ tokenBadge }}</span></span>
     <ModelPicker :model-value="store.model" @update:model-value="store.setModel($event)" />
     <button v-if="store.streaming" class="send stop" :title="t('chat.composer.stop')" @click="onCancel">
       <Square :size="11" />
@@ -57,14 +56,13 @@ const { open: tidyOpen, toggle: toggleTidy, close: closeTidy } = usePopover();
 .footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  /* 幅が狭いとき (左パネル260px以下) だけ、間隔を4pxまで詰める */
+  gap: clamp(4px, calc(6% - 10px), 8px);
   flex-shrink: 0;
-}
-.spacer {
-  flex: 1;
+  /* ポップアップ (コンテキスト / 整え / モデル) の位置と最大幅の基準 */
+  position: relative;
 }
 .attach-wrap {
-  position: relative;
   display: flex;
   flex-shrink: 0;
 }
@@ -73,11 +71,12 @@ const { open: tidyOpen, toggle: toggleTidy, close: closeTidy } = usePopover();
   inset: 0;
   z-index: 20;
 }
-/* フッタの上へせり上げる。入力カードは画面左寄せなので左端合わせ */
+/* フッタの上へせり上げ、フッタの左端に合わせる。フッタより広くはしない */
 .context-popup {
   position: absolute;
   left: 0;
   bottom: calc(100% + 6px);
+  max-width: 100%;
   z-index: 21;
 }
 .attach {
@@ -99,11 +98,20 @@ const { open: tidyOpen, toggle: toggleTidy, close: closeTidy } = usePopover();
   display: flex;
   align-items: center;
   gap: 3px;
+  min-width: 11px;
+  margin-left: auto;
+  overflow: hidden;
   font-size: 11px;
   color: var(--ui-muted);
   white-space: nowrap;
 }
+.token-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .zap {
+  flex-shrink: 0;
   color: var(--warn-fg);
 }
 .send {

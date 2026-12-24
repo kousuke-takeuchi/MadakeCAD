@@ -47,7 +47,7 @@ async function redo() {
       <button :title="t('titleBar.redo')" :disabled="!store.canRedo" @click="redo"><Redo2 :size="14" /></button>
     </div>
     <div class="doc-name" data-tauri-drag-region>
-      MadakeCAD - [{{ documentTitle }}]
+      <span class="name" :title="documentTitle" data-tauri-drag-region>MadakeCAD - [{{ documentTitle }}]</span>
       <button
         v-if="saveState === 'unsaved'"
         class="save-state unsaved"
@@ -104,14 +104,18 @@ async function redo() {
 .qat-sep { width: 1px; height: 16px; background: rgba(255, 255, 255, 0.15); margin: 0 4px; }
 .doc-name {
   flex: 1;
-  text-align: center;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
   color: var(--tb-text);
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
+/* 長いファイル名だけを省略し、保存状態は常に全体を表示する */
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .save-state {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
