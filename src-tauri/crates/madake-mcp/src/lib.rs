@@ -1126,6 +1126,9 @@ pub struct SimulateOpParams {
     /// 開路として扱うスイッチ/接点の参照記号 (what-if)。
     #[serde(default)]
     pub open_switches: Vec<String>,
+    /// 操作した状態にする機器の参照記号 (a接点は閉、b接点は開、c接点はa接点側になる)。省略時は図面の状態。
+    #[serde(default)]
+    pub operated: Vec<String>,
     /// 部品の属性の置き換え (参照記号 → {属性: 値})。例: {"M1": {"current_a": "40"}} でモーターの拘束電流。
     #[serde(default)]
     pub overrides: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
@@ -2250,7 +2253,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "DC動作点シミュレーション(ngspice)を実行し、各ネットの電圧(min/max)・各部品の電流/電力を返す。open_switchesでスイッチ/接点を開路にしたwhat-if解析ができる。overridesで部品の属性をその1回だけ置き換え (例: 拘束電流)、shortsでネットを接地へ短絡させる。電源は同梱のbatteryか、シンボル定義のsim.roleがsourceの部品 (属性voltage/r_int_ohm/i_max_a)。負荷は属性current_a (sim.role loadは定電流、v_min)、ヒューズはrating_a、変換器はv_out/eta/i_out_a/i_limit_a(電流制限)/v_in_min(入力の低電圧停止)、コネクタのピン定格はpin_rating_a。findingsに定格超過 (sim.fuse_rating/pin_rating/source_overload/converter_overload/load_voltage/wire_ampacity) を重い順に返す"
+        description = "DC動作点シミュレーション(ngspice)を実行し、各ネットの電圧(min/max)・各部品の電流/電力を返す。スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算する。operatedに参照記号を渡すとその機器を操作した状態にし、open_switchesでスイッチ/接点を開路にしたwhat-if解析ができる。overridesで部品の属性をその1回だけ置き換え (例: 拘束電流)、shortsでネットを接地へ短絡させる。電源は同梱のbatteryか、シンボル定義のsim.roleがsourceの部品 (属性voltage/r_int_ohm/i_max_a)。負荷は属性current_a (sim.role loadは定電流、v_min)、ヒューズはrating_a、変換器はv_out/eta/i_out_a/i_limit_a(電流制限)/v_in_min(入力の低電圧停止)、コネクタのピン定格はpin_rating_a。findingsに定格超過 (sim.fuse_rating/pin_rating/source_overload/converter_overload/load_voltage/wire_ampacity) を重い順に返す"
     )]
     fn simulate_op(
         &self,
@@ -2267,6 +2270,7 @@ impl MadakeMcp {
             overrides: p.overrides,
             shorts: p.shorts,
             faults: Vec::new(),
+            operated: p.operated,
         };
         let opts = madake_core::sim::options_for_case(engine.project(), Some(sheet.id), p.case_id, opts)
             .map_err(|e| ErrorData::invalid_params(e, None))?;
