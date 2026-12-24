@@ -25,7 +25,7 @@ pub const REMARK_BRANCH: &str = "branch";
 
 /// CSVフィールドのエスケープ(カンマ・引用符・改行を含む場合はクォート)。
 pub(crate) fn csv_escape(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
+    if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
         s.to_string()
@@ -2514,5 +2514,12 @@ mod tests {
         let rows = bom_rows(&project);
         let row = rows.iter().find(|r| r[2] == "SAMPLE-EB").expect("付属品の行");
         assert_eq!(row[1], "TB1, TB2, TB10");
+    }
+
+    /// A CSV field containing a carriage return is wrapped in quotes.
+    /// 復帰文字を含むCSVの欄は、引用符で囲まれる。
+    #[test]
+    fn a_field_with_a_carriage_return_is_quoted() {
+        assert_eq!(csv_escape("a\rb"), "\"a\rb\"");
     }
 }
