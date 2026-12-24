@@ -83,3 +83,16 @@ export class Viewport {
     this.originY = v.originY;
   }
 }
+
+/**
+ * キャンバスの実ピクセル数。画面上の大きさ (CSS px) にディスプレイの倍率 (devicePixelRatio) を掛ける。
+ * 描画側は同じ倍率を変換に入れ、座標は画面上の大きさのまま扱う。
+ */
+export function backingSize(
+  cssW: number,
+  cssH: number,
+  pixelRatio: number | undefined,
+): { ratio: number; width: number; height: number } {
+  const ratio = pixelRatio && pixelRatio > 0 ? pixelRatio : 1;
+  return { ratio, width: Math.round(cssW * ratio), height: Math.round(cssH * ratio) };
+}

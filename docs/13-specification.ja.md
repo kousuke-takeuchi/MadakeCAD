@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4057仕様項目**。
+全6領域・**4247仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3717,6 +3717,35 @@
 - パンはスクリーンpx単位でビューを動かす <sub>`Viewport`</sub>
 - スナップは既定で2.5mmグリッドへ丸める <sub>`Viewport`</sub>
 - ズーム倍率は妥当な範囲に制限される <sub>`Viewport`</sub>
+- 範囲を指定して合わせると、余白を残して中央に収まる <sub>`Viewport`</sub>
+- 部品1つのような小さい範囲は、上限の倍率より大きく拡大しない <sub>`Viewport`</sub>
+- 大きさの無い範囲(1点)は、上限の倍率でその点を中央に表示する <sub>`Viewport`</sub>
+- 幅の無い範囲(縦線)は、高さに合わせて倍率を決める <sub>`Viewport`</sub>
+- キャンバスが余白より小さくても、倍率は下限を下回らない <sub>`Viewport`</sub>
+- 保存した表示位置は、ビューを動かした後でも元に戻せる <sub>`Viewport`</sub>
+- 高解像度ディスプレイ (倍率2) では、キャンバスの実ピクセル数を画面上の大きさの2倍にする (図面がぼやけない) <sub>`the pixel size of the drawing canvas`</sub>
+- 普通のディスプレイ (倍率1) では、実ピクセル数は画面上の大きさと同じ <sub>`the pixel size of the drawing canvas`</sub>
+- 倍率が半端な値 (1.5) のときは、実ピクセル数を整数に丸める <sub>`the pixel size of the drawing canvas`</sub>
+- 倍率が取れない (0や未定義) ときは倍率1として扱う <sub>`the pixel size of the drawing canvas`</sub>
+
+### wheel
+
+- マウスホイールを上に1段回すと1.15倍に拡大する <sub>`deciding what a wheel event does`</sub>
+- マウスホイールを下に1段回すと同じ割合で縮小する <sub>`deciding what a wheel event does`</sub>
+- 1回の通知で3段分回すと、3段分まとめて拡大する <sub>`deciding what a wheel event does`</sub>
+- 非常に速く回しても、1回の拡大は2倍まで、縮小は半分までになる <sub>`deciding what a wheel event does`</sub>
+- 行単位で通知するマウスホイールは、3行を1段として拡大縮小する <sub>`deciding what a wheel event does`</sub>
+- ページ単位で通知するマウスホイールは、1ページを1段として扱う <sub>`deciding what a wheel event does`</sub>
+- トラックパッドのピンチは、指の動きの量に応じて拡大縮小する <sub>`deciding what a wheel event does`</sub>
+- ピンチの大きな動きも、1回の拡大縮小は半分から2倍までに収まる <sub>`deciding what a wheel event does`</sub>
+- Cmdキーを押しながらのホイールは拡大縮小になる <sub>`deciding what a wheel event does`</sub>
+- 2本指スクロールは画面を指の動きに沿って移動し、拡大縮小しない <sub>`deciding what a wheel event does`</sub>
+- 斜めの2本指スクロールは縦横の両方に移動する <sub>`deciding what a wheel event does`</sub>
+- トラックパッド操作の途中で120の倍数が来ても、移動のままになる <sub>`deciding what a wheel event does`</sub>
+- 250ミリ秒操作が無ければ、120の倍数は再びマウスホイールとして扱う <sub>`deciding what a wheel event does`</sub>
+- ピンチ操作は、直後のマウスホイールの判定に影響しない <sub>`deciding what a wheel event does`</sub>
+- wheelDeltaYが無い環境では、大きな整数の縦移動をマウスホイールと判断する <sub>`deciding what a wheel event does`</sub>
+- wheelDeltaYが無い環境では、小さい・小数・横を含む移動はトラックパッドと判断する <sub>`deciding what a wheel event does`</sub>
 
 ### wireLegend
 
@@ -4147,6 +4176,15 @@
 - 図枠を差し替えるとキャンバスへ渡す図枠定義もその場で入れ替わる(全シートに効く) <sub>`document store: 図枠テンプレートの解決`</sub>
 - 表題欄のバインドはプロジェクト文脈で解決される(「3枚中2枚目」がシートごとに入る) <sub>`document store: 図枠テンプレートの解決`</sub>
 - シートが1枚も無ければ図枠の描画情報は無い(空の図面でも落ちない) <sub>`document store: 図枠テンプレートの解決`</sub>
+- 変更の通知が1つ抜けて届いたら、図面全体を読み直して画面を実際の図面に合わせる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 変更の通知が順番どおりに届いている間は、図面を読み直さない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 図面を丸ごと差し替える通知 (図面を開いたとき) は、番号が飛んでいても読み直さない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 読み直したあとも、表示中のシートが残っていればそのシートを表示し続け、消えた要素は選択から外す <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 読み直しの途中に届いた古い通知は、読み直した図面へ重ねて当てない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- AIや外部ツールの編集が届いたら「元に戻す」が使えるようになる (可否は図面の側から受け取る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 元に戻したあとの「元に戻す」「やり直し」の可否は、図面の側の履歴から受け取る <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 
 ### frameTemplates
 
@@ -4583,6 +4621,141 @@
 - 実機ブロックで表示したコイルは、描かれているブロックの外形の中ならどこをクリックしても選べる (G7) <sub>`picking a symbol on the canvas`</sub>
 - 属性が壊れていて描けないブロックも、置いた位置の近くをクリックすれば選べる(直せる) <sub>`picking a symbol on the canvas`</sub>
 
+### boxSelect
+
+- 左から右へ(または真下へ)ドラッグすると窓選択になる <sub>`box selection`</sub>
+- 右から左へドラッグすると交差選択になる <sub>`box selection`</sub>
+- 窓選択は枠の中に全部入った配線を選び、半分だけ入った配線は選ばない <sub>`box selection`</sub>
+- 交差選択は、端が枠の外にあって枠を通り抜けるだけの配線も選ぶ <sub>`box selection`</sub>
+- 交差選択は、枠の角をかすめない斜めの配線は選ばない <sub>`box selection`</sub>
+- 交差選択は、枠と重なる外形の部品を選ぶ <sub>`box selection`</sub>
+- 交差選択は、部品の外形の内側に枠を描いた場合もその部品を選ぶ <sub>`box selection`</sub>
+- 窓選択は外形の全体が枠に入ったときだけ部品を選ぶ <sub>`box selection`</sub>
+- 外形と配線の両方を持つものは、窓選択では両方が入ったときだけ選ぶ <sub>`box selection`</sub>
+- 枠の線上に接しているものは、窓選択では内側とみなす <sub>`box selection`</sub>
+- 枠の線に接するだけの配線や外形も、交差選択で選ぶ <sub>`box selection`</sub>
+- 枠の2つの角はどの順番で指定しても同じ結果になる <sub>`box selection`</sub>
+- 形状が分からないものや形状が空のものは選ばない <sub>`box selection`</sub>
+- 配線は隣り合う点を結ぶ線分になる <sub>`default geometry for box selection`</sub>
+- 点が1つの配線は、その位置の大きさの無い矩形になり、点が無ければ対象外になる <sub>`default geometry for box selection`</sub>
+- ジャンクションは置かれた位置の大きさの無い矩形になる <sub>`default geometry for box selection`</sub>
+- ハーネス囲みは、最後の点から最初の点へ戻る辺も含む <sub>`default geometry for box selection`</sub>
+- 矩形の図形は、対角線ではなく4辺で判定する <sub>`default geometry for box selection`</sub>
+- 円の図形は、円周の全体が枠に入ったときに窓選択できる <sub>`default geometry for box selection`</sub>
+- 折れ線の図形は、点を順に結ぶ線分になる <sub>`default geometry for box selection`</sub>
+- 位置の点を持たないものは対象外になる <sub>`default geometry for box selection`</sub>
+
+### connectedTransform
+
+- 移動は点を指定した量だけずらす <sub>`transforming a point`</sub>
+- 回転は基準点を中心に、部品の回転角を90度増やすのと同じ向きに点を回す <sub>`transforming a point`</sub>
+- 左右反転はXを、上下反転はYを基準点の反対側へ移す <sub>`transforming a point`</sub>
+- どの向きと反転の部品を回転・反転しても、すべてのピンは点を同じように変換した位置に来る <sub>`transforming a part`</sub>
+- ネットラベルは回転すると向きが90度増える <sub>`transforming other entities`</sub>
+- ネットラベルは左右反転で0度と180度が、上下反転で90度と270度が入れ替わる <sub>`transforming other entities`</sub>
+- テキストは回転しても位置だけが変わり、文字の向きは変わらない <sub>`transforming other entities`</sub>
+- 図形は移動できるが、回転はできないので何も返さない <sub>`transforming other entities`</sub>
+- 部品を1つだけ選んだときは、その部品の配置点が回転の中心になる <sub>`choosing the pivot of a selection`</sub>
+- 複数を選んだときは、全体を囲む四角の中心をグリッドに合わせた点が中心になる <sub>`choosing the pivot of a selection`</sub>
+- 何も選んでいないときは原点を返す <sub>`choosing the pivot of a selection`</sub>
+- 配線に沿って部品を動かすと、水平な配線は2点のまま長さが変わる <sub>`wires following a moved part`</sub>
+- 配線と直角に部品を動かすと、両端が水平に出るZ形に折れ、反対側の端は動かない <sub>`wires following a moved part`</sub>
+- L字の配線は、部品を動かすと曲がり角が滑って3点のまま追従する <sub>`wires following a moved part`</sub>
+- 縦の区間で終わる配線を横に動かすと、縦に出るZ形になる <sub>`wires following a moved part`</sub>
+- 始点がピンにつながる配線は、点の並び順を保ったまま追従する <sub>`wires following a moved part`</sub>
+- 追従する配線は色や線径などの属性を保つ <sub>`wires following a moved part`</sub>
+- 斜めの区間で終わる配線は、端の点を新しいピン位置に差し替える <sub>`wires following a moved part`</sub>
+- 端が反対側の端に重なる移動では、配線は2点のまま残る <sub>`wires following a moved part`</sub>
+- 両端が選んだ部品につながる配線は、形を変えずにまとめて移動する <sub>`wires following a moved part`</sub>
+- 選んだ配線は移動対象にそのまま含まれる <sub>`wires following a moved part`</sub>
+- 追従を切ると、選んでいない配線は変わらない <sub>`wires following a moved part`</sub>
+- ピンにつながっていない配線は変わらない <sub>`wires following a moved part`</sub>
+- 動きがゼロのときは配線を書き換えない <sub>`wires following a moved part`</sub>
+- 部品のピンに配線が2本つながっているとき、部品を動かしても2本とも元の接続位置を通ったまま、片方がピンまで伸びる (配線どうしの接続が切れない) <sub>`wires following a part at a shared connection`</sub>
+- ピンの位置に接続点があるときも、配線は元の接続位置を通ったままピンまで伸びる <sub>`wires following a part at a shared connection`</sub>
+- 部品を回転すると配線の端は回転後のピンに乗り、すべての区間は水平か垂直のままになる <sub>`wires following a rotated or mirrored part`</sub>
+- 部品を左右反転すると配線の端は反転後のピンに乗り、すべての区間は水平か垂直のままになる <sub>`wires following a rotated or mirrored part`</sub>
+- 両端が同じ部品につながる配線は、部品と一緒に回転する <sub>`wires following a rotated or mirrored part`</sub>
+- 変更後のピン位置には、動いた部品と動かない部品の両方のピンが含まれる <sub>`the result of a plan`</sub>
+- 定義が見つからない部品のピンは数えない <sub>`the result of a plan`</sub>
+- 計画を立てても元の図面は書き換わらない <sub>`the result of a plan`</sub>
+- 移動の命令は、まとめて移動する命令の後に配線の書き換えが続く <sub>`the result of a plan`</sub>
+- 回転の命令は書き換えだけで、移動の命令は出ない <sub>`the result of a plan`</sub>
+
+### drawOps
+
+- 縦横にずれた2点をクリックしてEnterを押すと、横から先のL字の配線ができ、配線ツールのままになる <sub>`wire tool`</sub>
+- 2点目の前に / を押すと折れ曲がりの向きが入れ替わり、縦から先になる <sub>`wire tool`</sub>
+- 配線を描いている間にVを押すと、次の区間は縦から先になる <sub>`wire tool`</sub>
+- 配線を描いている間にHを押すと、次の区間は横から先になる <sub>`wire tool`</sub>
+- 描いている途中でEscを押すと配線は捨てられ、配線ツールのままになる <sub>`wire tool`</sub>
+- 配線を捨てたあとにもう一度Escを押すと選択ツールへ戻る <sub>`wire tool`</sub>
+- 配線ツールで右クリックすると配線が確定し、配線ツールのままになる <sub>`wire tool`</sub>
+- 選択ツールでの右クリックはツールでは使わない (メニューを出せる) <sub>`wire tool`</sub>
+- 2点目で部品のピンをクリックすると、Enterなしで配線が確定する <sub>`wire tool`</sub>
+- 描いている途中のBackspaceは、最後に打った点を取り消す <sub>`wire tool`</sub>
+- 配線ツールのBackspaceは、選択中の部品があっても削除しない <sub>`wire tool`</sub>
+- ダブルクリックで確定しても、同じ点が二重に入ることはない <sub>`wire tool`</sub>
+- 配線の端がほかの配線の途中に乗ると、配線と接続点が1回の編集で追加される <sub>`wire tool`</sub>
+- ほかの配線の途中を横切るだけなら、接続点は付かない <sub>`wire tool`</sub>
+- 新しい配線がほかの配線の端の上を通ると、その端に接続点が付く <sub>`wire tool`</sub>
+- 直交モードを切ると、配線は2点を結ぶ斜めの直線になる <sub>`wire tool`</sub>
+- 部品をドラッグすると、ピンにつないだ配線の端が追従し、全体が1回の編集になる <sub>`moving, rotating and mirroring`</sub>
+- Altを押しながらドラッグすると、配線は残して部品だけが動く <sub>`moving, rotating and mirroring`</sub>
+- 配線のない部品のドラッグは、移動のコマンド1つだけになる <sub>`moving, rotating and mirroring`</sub>
+- Rキーは選択中の部品をその場で90度回転する <sub>`moving, rotating and mirroring`</sub>
+- Xキーは選択中の部品を左右に反転する <sub>`moving, rotating and mirroring`</sub>
+- Yキーは選択中の部品を上下に反転する <sub>`moving, rotating and mirroring`</sub>
+- 配線のついた部品を回転すると、配線の端は回転後のピンの位置につながったままになる <sub>`moving, rotating and mirroring`</sub>
+- 何も選んでいないときのRキーは使われない <sub>`moving, rotating and mirroring`</sub>
+- 部品の配置中にXを押すと、カーソルの仮表示が左右反転する <sub>`moving, rotating and mirroring`</sub>
+- 反転した状態で配置した部品は、反転して置かれる <sub>`moving, rotating and mirroring`</sub>
+- 矢印キーは選択中のものをグリッド1つ分 (2.5mm) 動かす <sub>`moving, rotating and mirroring`</sub>
+- 何も選んでいないときの矢印キーは使われない <sub>`moving, rotating and mirroring`</sub>
+- 参照記号はプロジェクトの全シートを通して採番する <sub>`reference numbering`</sub>
+- 比較用の配置案シートの部品は採番に数えない <sub>`reference numbering`</sub>
+- ツールを切り替えると選択が外れる <sub>`tools, selection and keys`</sub>
+- 選択ツールでEscを押すと選択が外れる <sub>`tools, selection and keys`</sub>
+- 選択ツールでDeleteを押すと選択中のものが削除される <sub>`tools, selection and keys`</sub>
+- 配線ツールの使用中はDeleteを押しても何も削除されない <sub>`tools, selection and keys`</sub>
+- Cmd+Aで、シート上のすべてが選択される <sub>`tools, selection and keys`</sub>
+- Ctrl+Aで、シート上のすべてが選択される <sub>`tools, selection and keys`</sub>
+- CmdやCtrlとWの組み合わせは使わず、配線ツールにも切り替わらない <sub>`tools, selection and keys`</sub>
+- Wキーだけを押すと配線ツールになる <sub>`tools, selection and keys`</sub>
+- Ctrl+Yでやり直しができる <sub>`tools, selection and keys`</sub>
+- 使うキーには、ブラウザ既定の動作を止められるように動作がすぐ返る <sub>`tools, selection and keys`</sub>
+- 使わないキーには何も返さない <sub>`tools, selection and keys`</sub>
+- 左から右へ囲むと、枠に全部入ったものだけが選択される <sub>`tools, selection and keys`</sub>
+- 右から左へ囲むと、枠に触れただけのものも選択される <sub>`tools, selection and keys`</sub>
+- 拡大表示では、画面上で10px離れた配線はつかめない <sub>`tools, selection and keys`</sub>
+- 画面上で3pxしか離れていない配線はつかめる <sub>`tools, selection and keys`</sub>
+- 配線を描いている途中でシートを切り替えると、描きかけは捨てられて選択ツールに戻る <sub>`sheets and view`</sub>
+- シートを切り替えると選択が外れる <sub>`sheets and view`</sub>
+- 表示の拡大率と位置はシートごとに覚えている <sub>`sheets and view`</sub>
+- 初めて開くシートは、用紙全体がキャンバスに収まるように表示される <sub>`sheets and view`</sub>
+- ジャンプ先の表示では、対象がすべて選択されて画面内に収まる <sub>`sheets and view`</sub>
+- Fキーで用紙全体を表示する <sub>`sheets and view`</sub>
+- Shift+Fで、選択中のものが画面の中央に表示される <sub>`sheets and view`</sub>
+- マウスのホイールを1段回すと1.15倍に拡大する <sub>`sheets and view`</sub>
+- トラックパッドのスクロールは表示位置を動かし、拡大率は変えない <sub>`sheets and view`</sub>
+- トラックパッドのピンチ操作で拡大する <sub>`sheets and view`</sub>
+
+### junctions
+
+- 新しい配線の端が別の配線の途中に届くと、そこに接続点が必要になる <sub>`adding junction dots so that edited wires connect`</sub>
+- 折れ線の途中の曲がり角に端が届いても、接続点が必要になる <sub>`adding junction dots so that edited wires connect`</sub>
+- 新しい配線が既存の配線の端の上を通ると、そこに接続点が必要になる <sub>`adding junction dots so that edited wires connect`</sub>
+- 配線の途中どうしが交差しても接続ではないので、接続点は要らない <sub>`adding junction dots so that edited wires connect`</sub>
+- 端と端が重なれば接続済みなので、接続点は要らない <sub>`adding junction dots so that edited wires connect`</sub>
+- すでに接続点がある場所には足さない <sub>`adding junction dots so that edited wires connect`</sub>
+- シンボルのピンの位置は、ピンが配線をつなぐので接続点は要らない <sub>`adding junction dots so that edited wires connect`</sub>
+- 新しい配線の両端がそれぞれ別の配線の途中に届くと、接続点が2つ必要になる <sub>`adding junction dots so that edited wires connect`</sub>
+- 同時に変えた配線どうしでも、一方の端が他方の途中に届けば接続点が必要になる <sub>`adding junction dots so that edited wires connect`</sub>
+- 同じ配線を置き換えるときは、置き換える前の形とは比べない <sub>`adding junction dots so that edited wires connect`</sub>
+- 2本の端が同じ場所に届いても、接続点は1つだけ <sub>`adding junction dots so that edited wires connect`</sub>
+- 配線の端がその配線自身の途中に重なっても、接続点は足さない <sub>`adding junction dots so that edited wires connect`</sub>
+- 点が2つ未満の配線は無視する <sub>`adding junction dots so that edited wires connect`</sub>
+
 ### macroPlacement
 
 - マクロを配置し始めるとマクロツールになり、バリアントAで回転0のゴーストが出る <sub>`starting macro placement`</sub>
@@ -4616,6 +4789,18 @@
 - 回路図シートでは未配置部品の配置も始まらない (置き場所が無い)。 <sub>`tools that do not belong to the sheet`</sub>
 - 盤シートでも選択・移動・削除はこれまでどおり使える。 <sub>`tools that do not belong to the sheet`</sub>
 
+### reference
+
+- 部品が1つも無いプロジェクトでは1番から始まる <sub>`numbering the next reference designator`</sub>
+- プロジェクトが開かれていないときは1番になる <sub>`numbering the next reference designator`</sub>
+- 番号は全シートを通して続く <sub>`numbering the next reference designator`</sub>
+- 配置案の比較用の複製シートは数えない <sub>`numbering the next reference designator`</sub>
+- 頭の文字が同じだけの別の接頭辞は数えない <sub>`numbering the next reference designator`</sub>
+- 欠番があっても最大の番号の次になる <sub>`numbering the next reference designator`</sub>
+- K12Aのように後ろに文字が付く番号も数える <sub>`numbering the next reference designator`</sub>
+- 番号の後に別の数字が続く記号や番号の無い記号は数えない <sub>`numbering the next reference designator`</sub>
+- 部品以外の要素は数えない <sub>`numbering the next reference designator`</sub>
+
 ### shapePlacement
 
 - 矩形ツールは1回のドラッグで矩形を1つ作る(undo一発で消える) <sub>`drawing shapes`</sub>
@@ -4632,6 +4817,32 @@
 - 電線品番凡例ツールは、クリックした位置を表の左上にしてブロックを1つ置く (置いたらツールは選択へ戻る)。 <sub>`wire legend block on the canvas`</sub>
 - 表の矩形の中をクリックすると凡例ブロックが選べ、外をクリックすると選べない。 <sub>`wire legend block on the canvas`</sub>
 - 選んだ凡例ブロックはドラッグで動かせる (置き場所だけが動き、中身は動かした先のシートから導出し直される)。 <sub>`wire legend block on the canvas`</sub>
+
+### wireRoute
+
+- 0.01mm より近い2点は同じ場所とみなす <sub>`telling whether two points are the same place`</sub>
+- 0.01mm 以上離れた2点は別の場所とみなす <sub>`telling whether two points are the same place`</sub>
+- 横を先にすると、まず横へ進んでから縦に曲がって行き先へ届く <sub>`routing one L-shaped leg of a wire`</sub>
+- 縦を先にすると、まず縦へ進んでから横に曲がって行き先へ届く <sub>`routing one L-shaped leg of a wire`</sub>
+- 行き先が真横か真上にあれば、曲がり角なしでまっすぐ届く <sub>`routing one L-shaped leg of a wire`</sub>
+- 始点と行き先が同じなら、何も足さない <sub>`routing one L-shaped leg of a wire`</sub>
+- 行き先がグリッドから外れたピンでも、その位置ちょうどで終わる <sub>`routing one L-shaped leg of a wire`</sub>
+- 同じ場所が続く点は1つにまとめる <sub>`tidying a wire polyline`</sub>
+- まっすぐな線の途中にある点は取り除く <sub>`tidying a wire polyline`</sub>
+- 曲がり角は残す <sub>`tidying a wire polyline`</sub>
+- 行って戻る折り返しの点は残す <sub>`tidying a wire polyline`</sub>
+- 始点へ戻る折り返しでも、折り返し点は残す <sub>`tidying a wire polyline`</sub>
+- 点が無い、または1点だけのときはそのまま返す <sub>`tidying a wire polyline`</sub>
+- 返す点はコピーで、元の点を書き換えない <sub>`tidying a wire polyline`</sub>
+- 直交のときは、クリックした点の間を着く側の指定に従ったL字でつなぐ <sub>`building the wire from the clicked points`</sub>
+- 直交でないときは、クリックした点の間をまっすぐつなぐ <sub>`building the wire from the clicked points`</sub>
+- 同じ場所を2回クリックしても、点は増えない <sub>`building the wire from the clicked points`</sub>
+- クリックが無ければ空、1回だけなら1点になる <sub>`building the wire from the clicked points`</sub>
+- 線分の途中にある点は、線分の上にあると判定する <sub>`telling whether a point is on a line segment`</sub>
+- 線分の両端も、線分の上にあると判定する <sub>`telling whether a point is on a line segment`</sub>
+- 線分の延長上の点は、上にないと判定する <sub>`telling whether a point is on a line segment`</sub>
+- 線分から 0.01mm 以上離れた点は、上にないと判定する <sub>`telling whether a point is on a line segment`</sub>
+- 長さゼロの線分では、その点と同じ場所だけを上にあると判定する <sub>`telling whether a point is on a line segment`</sub>
 
 
 ## FreeCADアドオン (MadakeCAD Link)

@@ -635,10 +635,10 @@
     "valueSetColName": "Name",
     "valueSetNeedsKeys": "Give a key to at least one field to build a value set.",
     "place": "Place (R = rotate / Tab = variant)",
-    "placeLog": "MACRO  placing \"{name}\": click a position (R to rotate, Tab for variant, Esc to cancel)",
+    "placeLog": "Placing macro \"{name}\": click a position (R: rotate, Tab: next variant, Esc: cancel)",
     "issue": "Macro could not be read: {path} ({message})",
-    "copiedLog": "Copied {count} entities: Cmd+V to place them (reference designators are renumbered)",
-    "pasteLog": "PASTE  click a position (R to rotate, Esc to cancel)",
+    "copiedLog": "Copied {count} items: Cmd+V to paste them (reference designators are renumbered)",
+    "pasteLog": "Click the position to paste at (R: rotate, Esc: cancel)",
     "folderOpenedLog": "Macros: opened {path}",
     "folderHintLog": "Macros: your macros live in {path}"
   },
@@ -709,7 +709,7 @@
     },
     "wiredWarning": "Pins {pins} are wired: renumbering or deleting them disconnects those wires",
     "placeHint": "Place puts a ghost on the cursor (R rotates, Esc cancels)",
-    "placeLog": "INSERT  placing a block with {pins} pins: click a position (R to rotate, Esc to cancel)",
+    "placeLog": "Placing a block with {pins} pins: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
     "applyHint": "Applying counts as one edit, so Cmd+Z takes it back",
     "apply": "Apply",
     "cancel": "Cancel",
@@ -736,8 +736,8 @@
     "place": "Place",
     "partsDb": "Parts database (shared master)",
     "partsHint": "Placing a part fills in its part number and rating (register parts with madake parts or the AI chat)",
-    "placeLog": "INSERT  placing symbol [{symbol}]: click a position (R to rotate, Esc to cancel)",
-    "placePartLog": "INSERT  placing part [{part}]: click a position (R to rotate, Esc to cancel)",
+    "placeLog": "Placing a symbol: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
+    "placePartLog": "Placing part {part}: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
     "noSymbolLog": "Part {part}: no default symbol, or the symbol is unknown (symbol_id: {symbol})",
     "terminalBlock": "Terminal block (N poles)",
     "connector": "Connector (N poles)",
@@ -1798,7 +1798,8 @@
     "rerun": "Verify again"
   },
   "ui": {
-    "welcome": "MadakeCAD command line (L=wire E=delete U=undo)"
+    "welcome": "W: wire / Delete: delete / Cmd+Z (Ctrl+Z): undo / F: fit sheet",
+    "wireHint": "Wire: click to add points. Enter or right-click finishes, Esc cancels, / flips the bend direction"
   },
   "cable": {
     "kindLabel": "Cable",
