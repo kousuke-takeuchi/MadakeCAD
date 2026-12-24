@@ -133,4 +133,30 @@ describe("deciding what a wheel event does", () => {
     });
     expect(action).toEqual({ kind: "zoom", factor: 1.15 });
   });
+
+  // ja: macOS のマウスをゆっくり1段回したとき (細かい値で届く) も、移動ではなく1段分の拡大になる
+  it("zooms by one step for a slow mouse wheel notch on macOS that arrives as a small fractional value", () => {
+    const action = new WheelClassifier().classify({
+      deltaX: 0,
+      deltaY: -4.000244140625,
+      deltaMode: 0,
+      ctrlKey: false,
+      wheelDeltaY: 12,
+      timeStamp: 0,
+    });
+    expect(action).toEqual({ kind: "zoom", factor: 1.15 });
+  });
+
+  // ja: トラックパッドの2本指スクロール (wheelDeltaY が deltaY のちょうど -3倍) は、値が小さくても移動のまま
+  it("keeps panning for a small two-finger scroll whose legacy delta is exactly minus three times the delta", () => {
+    const action = new WheelClassifier().classify({
+      deltaX: 0,
+      deltaY: 4,
+      deltaMode: 0,
+      ctrlKey: false,
+      wheelDeltaY: -12,
+      timeStamp: 0,
+    });
+    expect(action).toEqual({ kind: "pan", dx: 0, dy: -4 });
+  });
 });

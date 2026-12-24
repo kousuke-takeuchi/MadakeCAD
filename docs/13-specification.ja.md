@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4265仕様項目**。
+全6領域・**4267仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3747,6 +3747,8 @@
 - wheelDeltaYが無い環境では、大きな整数の縦移動をマウスホイールと判断する <sub>`deciding what a wheel event does`</sub>
 - wheelDeltaYが無い環境では、小さい・小数・横を含む移動はトラックパッドと判断する <sub>`deciding what a wheel event does`</sub>
 - Ctrl を押しながらマウスホイールを1段回すと、1段分だけ拡大する (一気に上限まで飛ばない) <sub>`deciding what a wheel event does`</sub>
+- macOS のマウスをゆっくり1段回したとき (細かい値で届く) も、移動ではなく1段分の拡大になる <sub>`deciding what a wheel event does`</sub>
+- トラックパッドの2本指スクロール (wheelDeltaY が deltaY のちょうど -3倍) は、値が小さくても移動のまま <sub>`deciding what a wheel event does`</sub>
 
 ### wireLegend
 
