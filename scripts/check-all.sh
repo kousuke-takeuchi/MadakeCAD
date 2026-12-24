@@ -6,6 +6,9 @@
 #   scripts/check-all.sh --fast     skip the Rust tests of the API and agent crates and the
 #                                   compile check of the Tauri shell
 #
+# The manual checks (manual-tools, manual-build) run when manual/.venv exists and are reported as
+# SKIP otherwise.
+#
 # Not covered: the installers of the `bundle` job (`npx tauri build` on three platforms). The
 # Tauri shell is only compile-checked here (`cargo check -p madake-cad`).
 #
@@ -53,13 +56,32 @@ vitest_lane() { step vitest npx vitest run; }
 
 types_lane() { step vue-tsc npx vue-tsc --noEmit; }
 
+# skip NAME REASON...: record a check that cannot run here as "SKIP 0 NAME REASON" (it counts as a result).
+skip() {
+  local name=$1; shift
+  echo "SKIP 0 $name ($*)" >>"$LOG_DIR/results"
+}
+
+# The user manual (manual/, tools/manual/). It needs its own Python environment:
+#   python3.12 -m venv manual/.venv && manual/.venv/bin/pip install -r manual/requirements-dev.txt
+manual_steps() {
+  if [ -x manual/.venv/bin/python ]; then
+    step manual-tools manual/.venv/bin/python -m pytest -q -p no:cacheprovider tools/manual/tests
+    step manual-build manual/.venv/bin/python tools/manual/build.py
+  else
+    skip manual-tools "manual/.venv not set up; see tools/manual/README.md"
+    skip manual-build "manual/.venv not set up; see tools/manual/README.md"
+  fi
+}
+
 misc_lane() {
   step spec python3 scripts/gen_spec.py --check
   step freecad python3 -m unittest discover -s freecad-addon/tests
+  manual_steps
 }
 
-EXPECTED=6
-[ "$FAST" = 1 ] && EXPECTED=5
+EXPECTED=8
+[ "$FAST" = 1 ] && EXPECTED=7
 
 echo "logs: $LOG_DIR"
 start=$(date +%s)
