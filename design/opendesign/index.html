@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>MadakeCAD デザイン一覧</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="board">
+  <h1>MadakeCAD デザイン一覧</h1>
+  <p class="lead">MadakeCAD の画面デザインです。規則は DESIGN.md、値は tokens.css、部品の見た目は app.css が正です。状態の列は、利用者の承認の状況です。</p>
+  <table class="tbl" style="width:900px">
+    <tr><th style="width:240px">画面</th><th>内容</th><th style="width:110px">状態</th></tr>
+    <tr><td><a href="components.html">デザインシステム - 共通コンポーネント</a></td><td>色、文字、ボタン、入力欄、リボン、メニュー、トースト、ダイアログ、下部ドックパネル</td><td>移植 (承認待ち)</td></tr>
+    <tr><td><a href="screens/01-ribbon.html">01 リボンとメニューの構成</a></td><td>作図の流れに沿ったタブとグループ、現在の電線種別、右クリックメニュー</td><td>承認待ち</td></tr>
+    <tr><td><a href="screens/02-editor.html">02 エディタ画面</a></td><td>接続点、ネットラベル、文字、回転と反転、ズーム、保存状態、複数選択のプロパティ、トースト</td><td>承認待ち</td></tr>
+    <tr><td><a href="screens/03-sheets.html">03 シートの操作</a></td><td>名前の変更、並べ替え、複製、シートのプロパティ (表題欄)</td><td>承認待ち</td></tr>
+    <tr><td><a href="screens/04-recovery.html">04 自動保存と復元</a></td><td>保存状態、起動時の復元、バックアップから復元、未保存の変更の確認</td><td>承認待ち</td></tr>
+    <tr><td><a href="screens/05-auto-tools.html">05 自動の作図機能</a></td><td>配線の引き直し、部品の並べ直し、機能シートの下書き</td><td>承認待ち</td></tr>
+    <tr><td><a href="screens/06-results.html">06 検証結果とシミュレーション結果</a></td><td>計算の状態 (計算済み、失敗、未実行)、未評価の項目、絞り込み</td><td>承認待ち</td></tr>
+  </table>
+  <p class="frame-note">Pencil (MadakeCAD.pen) の既存ボードのうち、実装済みの画面は移植していません。移植の方針は DESIGN.md の「Pencil からの移行」を参照してください。</p>
+</div>
+</body>
+</html>

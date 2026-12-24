@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>06 検証結果とシミュレーション結果</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .dk { width: 900px; border: 1px solid var(--ribbon-line); }
+  .c-sev { width: 18px; } .c-where { width: 96px; } .c-msg { flex: 1; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>06 検証結果とシミュレーション結果</h1>
+  <p class="lead">計算の状態 (計算済み、失敗と理由、未実行) と、「未評価」の項目を表示します。計算に失敗した場合に合格と見えないことが目的です (レビュー D10)。列と絞り込みは EPLAN のメッセージ管理と KiCad の ERC ダイアログ (重要度のチェックで絞り込み、行の選択で該当箇所へ移動) に合わせます。内部コードは表示しません。</p>
+
+  <section>
+    <p class="frame-title">検証結果: 計算済み (エラーと警告あり)</p>
+    <div class="dock dk">
+      <div class="dkhead"><b>検証結果</b>
+        <span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 2</span>
+        <span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 3</span>
+        <span class="badge info"><i data-i="info" data-s="10"></i>情報 1</span>
+        <span class="badge off sel">未評価 2</span>
+        <span class="grow"></span>
+        <span class="input" style="height:22px;width:150px;font-size:10px">すべてのシート<span class="caret">▼</span></span>
+        <span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div>
+      <div class="solve ok"><i data-i="circle-check" data-s="13" class="fg-ok"></i><b>電気検証: 計算済み</b><span class="muted">12-25 14:40 に実行。図面の検査 28 項目、電気の検査 9 項目。</span></div>
+      <div class="dkcols"><span class="c-sev"></span><span class="c-where">シート · 位置</span><span class="c-msg">内容</span></div>
+      <div class="dkrow sel"><span class="mark fg-err"><i data-i="circle-x" data-s="12"></i></span><span class="where">2 · C2</span><b style="font-weight:600">未接続の端子があります。</b><span class="detail">K1 の端子 A2 に配線がありません。</span></div>
+      <div class="dkrow"><span class="mark fg-err"><i data-i="circle-x" data-s="12"></i></span><span class="where">1 · B3 / 2 · D1</span><b style="font-weight:600">参照記号が重複しています。</b><span class="detail">K1 が 2 か所にあります。</span></div>
+      <div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">2 · B4</span><b style="font-weight:600">配線の端が接続されていません。</b></div>
+      <div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">1 · E2</span><b style="font-weight:600">電線の許容電流を超えています。</b><span class="detail">線番 12: 0.75sq の許容電流 7 A に対して 9.2 A です。</span></div>
+      <div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">3 · A5</span><b style="font-weight:600">電圧降下が大きい負荷があります。</b><span class="detail">M1: 4.8 % (目安 3 %)。</span></div>
+      <div class="dkrow"><span class="mark fg-off"><i data-i="circle-dashed" data-s="12"></i></span><span class="where">1 · D4</span><b style="font-weight:600">評価できない項目があります。</b><span class="detail">F2 のヒューズ定格: 定格電流が入力されていません。</span></div>
+      <div class="dkrow"><span class="mark fg-off"><i data-i="circle-dashed" data-s="12"></i></span><span class="where">3 · C1</span><b style="font-weight:600">評価できない項目があります。</b><span class="detail">線番 31 の許容電流: 14sq は許容電流表にありません。</span></div>
+    </div>
+    <p class="frame-note">重要度のバッジは絞り込みのボタンを兼ねます (枠つき = 表示中)。図では情報を非表示にしています。<br>「未評価」は、検査に必要な値がないなどの理由で判定できなかった項目です。合格とは区別し、灰色の破線の丸で表示します。<br>行をクリックすると、該当のシートに切り替えて対象を選択し、表示します。「シート · 位置」はシート番号とゾーンです。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">検証結果: 電気検証に失敗 / 未実行 / 問題なし</p>
+    <div class="dock dk">
+      <div class="dkhead"><b>検証結果</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 1</span><span class="grow"></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div>
+      <div class="solve err"><i data-i="circle-x" data-s="13" class="fg-err"></i><b>電気検証: 計算できませんでした</b><span>回路の計算が収束しませんでした。電源と負荷の接続を確認してください。</span><span class="grow"></span><span class="btn link">詳細</span></div>
+      <div class="dkrow"><span class="mark fg-err"><i data-i="circle-x" data-s="12"></i></span><span class="where">2 · C2</span><b style="font-weight:600">未接続の端子があります。</b><span class="detail">K1 の端子 A2 に配線がありません。</span></div>
+      <div class="dkrow"><span class="mark fg-off"><i data-i="circle-dashed" data-s="12"></i></span><span class="where">全体</span><span class="muted">電気の検査 9 項目は評価していません。</span></div>
+    </div>
+    <div class="dock dk" style="margin-top:12px">
+      <div class="dkhead"><b>検証結果</b><span class="grow"></span><span class="btn link">検証を実行</span><i data-i="x" data-s="12" class="muted"></i></div>
+      <div class="solve off"><i data-i="circle-dashed" data-s="13" class="fg-off"></i><b>未実行</b><span class="muted">図面を変更したあと、検証を実行していません。前回の結果: エラー 2、警告 3 (12-25 14:40)。</span></div>
+    </div>
+    <div class="dock dk" style="margin-top:12px">
+      <div class="dkhead"><b>検証結果</b><span class="grow"></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div>
+      <div class="solve ok"><i data-i="circle-check" data-s="13" class="fg-ok"></i><b>問題はありません</b><span class="muted">12-25 14:52 に実行。図面の検査 28 項目、電気の検査 9 項目。未評価 0。</span></div>
+    </div>
+    <p class="frame-note">「問題はありません」は、計算済みで、エラー、警告、未評価がすべて 0 のときだけ表示します。<br>計算に失敗した場合は、図面の検査の結果だけを行に出し、電気の検査は「評価していません」の 1 行にまとめます。<br>図面を変更すると状態を「未実行」に戻します。前回の件数は参考として 1 行で残します。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">シミュレーション結果: 計算済み (未評価あり) / 失敗</p>
+    <div class="dock dk">
+      <div class="dkhead"><b>シミュレーション</b><span class="chip on">通常運転</span><span class="chip">非常停止</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>定格超過 1</span><span class="badge off sel">未評価 1</span><span class="grow"></span><span class="btn link">再計算</span><i data-i="x" data-s="12" class="muted"></i></div>
+      <div class="solve ok"><i data-i="circle-check" data-s="13" class="fg-ok"></i><b>計算済み</b><span class="muted">直流の動作点。シート「制御回路」、12-25 14:41。</span></div>
+      <table class="tbl" style="border:none">
+        <tr><th style="width:24px"></th><th style="width:80px">参照記号</th><th>部品</th><th style="width:80px">電圧</th><th style="width:80px">電流</th><th style="width:80px">定格</th><th>判定</th></tr>
+        <tr><td></td><td class="mono">PS1</td><td>直流電源</td><td class="num">24.0 V</td><td class="num">1.84 A</td><td class="num">5 A</td><td><span class="fg-ok">定格内</span></td></tr>
+        <tr class="sel"><td class="fg-warn"><i data-i="triangle-alert" data-s="12"></i></td><td class="mono">F1</td><td>ヒューズ</td><td class="num">0.1 V</td><td class="num">1.84 A</td><td class="num">1 A</td><td><span class="fg-warn">定格電流を超えています。</span></td></tr>
+        <tr><td></td><td class="mono">K1</td><td>リレー (コイル)</td><td class="num">23.6 V</td><td class="num">0.04 A</td><td class="num">24 V</td><td><span class="fg-ok">定格内</span></td></tr>
+        <tr><td class="fg-off"><i data-i="circle-dashed" data-s="12"></i></td><td class="mono">M1</td><td>モーター</td><td class="num">23.1 V</td><td class="num muted">なし</td><td class="num muted">なし</td><td><span class="muted">未評価: 電流の値が入力されていません。</span></td></tr>
+      </table>
+    </div>
+    <div class="dock dk" style="margin-top:12px">
+      <div class="dkhead"><b>シミュレーション</b><span class="chip on">通常運転</span><span class="grow"></span><span class="btn link">再計算</span><i data-i="x" data-s="12" class="muted"></i></div>
+      <div class="solve err"><i data-i="circle-x" data-s="13" class="fg-err"></i><b>計算できませんでした</b><span>電源がありません。直流電源を配置して接続してください。</span></div>
+      <div class="dkrow"><span class="muted">結果はありません。電圧と電流の値は表示しません。</span></div>
+    </div>
+    <p class="frame-note">計算に失敗した場合は表を出しません (結果のない節点を 0 V と表示しないため)。<br>値のない欄は「なし」と表示し、0 と区別します。<br>ほかの失敗理由の例: 「計算が収束しませんでした。」「計算プログラム (ngspice) を起動できませんでした。」理由が分類できない場合は、一般的な文と、計算プログラムの出力を「詳細」で表示します。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">状態の表示: 部品 (新規「計算状態の帯」)</p>
+    <div class="row">
+      <div style="width:420px;display:flex;flex-direction:column;gap:6px">
+        <div class="solve ok" style="border:1px solid var(--ribbon-line)"><i data-i="circle-check" data-s="13" class="fg-ok"></i><b>計算済み</b><span class="muted">ok-bg + ok-fg</span></div>
+        <div class="solve err" style="border:1px solid var(--ribbon-line)"><i data-i="circle-x" data-s="13" class="fg-err"></i><b>計算できませんでした</b><span class="muted">err-bg + 理由の文</span></div>
+        <div class="solve off" style="border:1px solid var(--ribbon-line)"><i data-i="circle-dashed" data-s="13" class="fg-off"></i><b>未実行</b><span class="muted">off-bg + off-fg</span></div>
+      </div>
+      <p class="frame-note" style="margin-top:0;max-width:420px">下部ドックパネルの見出しの直下に置く 1 行です。アイコン 13、太字の状態名、説明の文 (11px) の順に並べます。検証結果とシミュレーションで同じ部品を使います。</p>
+    </div>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>01 リボンとメニューの構成</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .rb { width: max-content; min-width: 1180px; border: 1px solid var(--ribbon-line); box-shadow: var(--shadow-popup); }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>01 リボンとメニューの構成</h1>
+  <p class="lead">作図の流れ (部品を配置、配線、線番とラベル、編集、検証、出力) の順にグループを並べます。動作する操作だけを載せます。タブの並びは AutoCAD Electrical の「プロジェクト / 回路図 / パネル / レポート / データの読み込み・書き出し」に合わせます。「新規」の印は今回追加する操作です。</p>
+
+  <section>
+    <p class="frame-title">タブ「ホーム」</p>
+    <div class="rb ribbon">
+      <div class="ribbon-tabs"><span class="ribbon-tab active">ホーム</span><span class="ribbon-tab">プロジェクト</span><span class="ribbon-tab">回路図</span><span class="ribbon-tab">パネル</span><span class="ribbon-tab">レポート</span><span class="ribbon-tab">読み込み/書き出し</span><span class="ribbon-tab">表示</span><span class="ribbon-tab">管理</span></div>
+      <div class="ribbon-body">
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="save" data-s="26" class="c-blue"></i>保存</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="file-plus" data-s="13"></i>新規</span><span class="rsmall"><i data-i="folder-open" data-s="13"></i>開く...</span><span class="rsmall"><i data-i="file-output" data-s="13"></i>名前を付けて保存...</span></div>
+        </div><div class="rgroup-label">ファイル</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <div class="rsmalls"><span class="rsmall"><i data-i="history" data-s="13"></i>バックアップから復元...<span class="new-tag">新規</span></span></div>
+        </div><div class="rgroup-label">復元</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <div class="rsmalls"><span class="rsmall"><i data-i="file" data-s="13"></i>制御盤A.mdkproj</span><span class="rsmall"><i data-i="file" data-s="13"></i>搬送装置.mdkproj</span><span class="rsmall"><i data-i="file" data-s="13"></i>試験機.mdkproj</span></div>
+        </div><div class="rgroup-label">最近使ったファイル</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">タブ「プロジェクト」: シートの操作を集めます</p>
+    <div class="rb ribbon">
+      <div class="ribbon-tabs"><span class="ribbon-tab">ホーム</span><span class="ribbon-tab active">プロジェクト</span><span class="ribbon-tab">回路図</span><span class="ribbon-tab">パネル</span><span class="ribbon-tab">レポート</span><span class="ribbon-tab">読み込み/書き出し</span><span class="ribbon-tab">表示</span><span class="ribbon-tab">管理</span></div>
+      <div class="ribbon-body">
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="file-text" data-s="26" class="c-blue"></i>プロジェクト情報</span>
+        </div><div class="rgroup-label">プロジェクト</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="file-plus" data-s="26" class="c-edit"></i>シートを追加<span class="caret">▼</span></span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="settings-2" data-s="13"></i>シートのプロパティ<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="copy" data-s="13"></i>シートを複製<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="arrow-up-down" data-s="13"></i>シートの並べ替え<span class="new-tag">新規</span></span></div>
+          <div class="rsmalls"><span class="rsmall"><i data-i="layout-template" data-s="13"></i>用紙</span><span class="rsmall"><i data-i="file-clock" data-s="13"></i>改訂欄</span></div>
+        </div><div class="rgroup-label">シート</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="layout-template" data-s="26" class="c-blue"></i>回路テンプレート</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="frame" data-s="13"></i>図枠テンプレート</span><span class="rsmall"><i data-i="file-stack" data-s="13"></i>機能シートの下書き...<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="folder-plus" data-s="13"></i>テンプレートのフォルダ</span></div>
+        </div><div class="rgroup-label">作図の開始</div></div>
+      </div>
+    </div>
+    <p class="frame-note">改訂欄、プロジェクト情報、用紙は「回路図」タブの編集グループから移します。シートを追加の ▼ は回路図と盤レイアウトの選択です。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">タブ「回路図」: 部品を挿入 → 配線 → 線番とラベル → 編集 → 図形 → 検証</p>
+    <div class="rb ribbon">
+      <div class="ribbon-tabs"><span class="ribbon-tab">ホーム</span><span class="ribbon-tab">プロジェクト</span><span class="ribbon-tab active">回路図</span><span class="ribbon-tab">パネル</span><span class="ribbon-tab">レポート</span><span class="ribbon-tab">読み込み/書き出し</span><span class="ribbon-tab">表示</span><span class="ribbon-tab">管理</span></div>
+      <div class="ribbon-body">
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="cpu" data-s="26" class="c-blue"></i>部品挿入</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="layout-grid" data-s="13"></i>端子台</span><span class="rsmall"><i data-i="layout-template" data-s="13"></i>回路テンプレート</span><span class="rsmall"><i data-i="copy" data-s="13"></i>マクロとして保存</span></div>
+        </div><div class="rgroup-label">部品を挿入</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig active"><i data-i="route" data-s="26" class="c-wire"></i>配線</span>
+          <div class="rsmalls">
+            <span class="rcombo"><span class="swatch" style="background:#d33"></span>赤 0.75sq<span class="caret">▼</span></span>
+            <span class="rsmall"><i data-i="circle-dot" data-s="13"></i>接続点<span class="new-tag">新規</span></span>
+            <span class="rsmall"><i data-i="cable" data-s="13"></i>ケーブル</span>
+          </div>
+          <div class="rsmalls"><span class="rsmall"><i data-i="square-dashed" data-s="13"></i>ハーネス</span><span class="rsmall"><i data-i="waypoints" data-s="13"></i>配線の引き直し<span class="new-tag">新規</span></span></div>
+        </div><div class="rgroup-label">配線</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="list-ordered" data-s="26" class="c-wire"></i>線番</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="tag" data-s="13"></i>ネットラベル<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="type" data-s="13"></i>文字<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="table-2" data-s="13"></i>電線品番凡例</span></div>
+        </div><div class="rgroup-label">線番とラベル</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="mouse-pointer-2" data-s="26" class="c-edit"></i>選択</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="rotate-cw" data-s="13"></i>回転<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="flip-horizontal-2" data-s="13"></i>左右反転<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="flip-vertical-2" data-s="13"></i>上下反転<span class="new-tag">新規</span></span></div>
+          <div class="rsmalls"><span class="rsmall"><i data-i="trash-2" data-s="13"></i>削除</span><span class="rsmall"><i data-i="align-horizontal-space-around" data-s="13"></i>部品の並べ直し<span class="new-tag">新規</span></span></div>
+        </div><div class="rgroup-label">編集</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="square" data-s="26" class="c-edit"></i>矩形</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="minus" data-s="13"></i>線</span><span class="rsmall"><i data-i="circle" data-s="13"></i>円</span><span class="rsmall"><i data-i="spline" data-s="13"></i>折れ線</span></div>
+        </div><div class="rgroup-label">図形</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="shield-check" data-s="26" class="c-ok"></i>検証</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="activity" data-s="13"></i>シミュレーション</span></div>
+        </div><div class="rgroup-label">検証</div></div>
+      </div>
+    </div>
+    <p class="frame-note">部品表、電線リスト、SVG、PDF の書き出しは「レポート」「読み込み/書き出し」タブだけに置きます (現在は検証グループにも重複しています)。「編集」は「選択」に改名します。複数母線、信号矢印、トリム、移動は載せません (未実装、または選択ツールと同じ動作のため)。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">現在の電線種別の選択 (配線グループのコンボを開いた状態)<span class="new-tag">新規</span></p>
+    <div class="row">
+      <div class="menu" style="min-width:250px">
+        <div class="mhead">最近使った電線</div>
+        <div class="mitem hover"><span class="swatch" style="background:#d33"></span>赤 0.75sq<span class="key">KIV 0.75 赤</span></div>
+        <div class="mitem"><span class="swatch" style="background:#222"></span>黒 2sq<span class="key">KIV 2 黒</span></div>
+        <div class="mitem"><span class="swatch" style="background:#2a8a3e"></span>緑 5.5sq<span class="key">KIV 5.5 緑</span></div>
+        <div class="msep"></div>
+        <div class="mhead">線色</div>
+        <div style="display:flex;gap:5px;padding:4px 10px">
+          <span class="swatch" style="background:#222"></span><span class="swatch" style="background:#fff"></span><span class="swatch" style="background:#d33;outline:1.5px solid var(--acad-blue);outline-offset:1px"></span><span class="swatch" style="background:#2a8a3e"></span><span class="swatch" style="background:#e3c21c"></span><span class="swatch" style="background:#2563c9"></span><span class="swatch" style="background:#8a5a2b"></span><span class="swatch" style="background:#e07b1a"></span><span class="swatch" style="background:#888"></span><span class="swatch" style="background:#8e44ad"></span>
+        </div>
+        <div class="mhead">線径 (sq)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;padding:4px 10px;max-width:240px">
+          <span class="chip">0.3</span><span class="chip">0.5</span><span class="chip on">0.75</span><span class="chip">1.25</span><span class="chip">2</span><span class="chip">3.5</span><span class="chip">5.5</span><span class="chip">8</span><span class="chip">14</span><span class="chip">22</span><span class="chip">38</span><span class="chip">60</span><span class="chip">100</span>
+        </div>
+        <div class="msep"></div>
+        <div class="mitem"><i data-i="pipette"></i>配線から取得</div>
+      </div>
+      <div>
+        <p class="frame-note" style="margin-top:0">選択した線色と線径は、次に引く配線に使います。コンボには線色のスウォッチと線径を常に表示します。<br>右端の灰色の文字は、線色と線径から引き当てた電線品番です。該当がない場合は表示しません。<br>線径は 5.5sq より太い 8 から 100sq まで選択できます。<br>「配線から取得」は、クリックした配線の線色と線径を現在の設定にします。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">タブ「表示」: 表示クラスに加えてズームを置きます</p>
+    <div class="rb ribbon">
+      <div class="ribbon-tabs"><span class="ribbon-tab">ホーム</span><span class="ribbon-tab">プロジェクト</span><span class="ribbon-tab">回路図</span><span class="ribbon-tab">パネル</span><span class="ribbon-tab">レポート</span><span class="ribbon-tab">読み込み/書き出し</span><span class="ribbon-tab active">表示</span><span class="ribbon-tab">管理</span></div>
+      <div class="ribbon-body">
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="maximize" data-s="26" class="c-blue"></i>全体表示<span class="new-tag" style="margin:0">新規</span></span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="scan-search" data-s="13"></i>選択範囲を表示<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="square-dashed-mouse-pointer" data-s="13"></i>窓ズーム<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="zoom-in" data-s="13"></i>100%<span class="new-tag">新規</span></span></div>
+        </div><div class="rgroup-label">ズーム</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <div class="rsmalls"><span class="rsmall active"><i data-i="route" data-s="13"></i>配線</span><span class="rsmall active"><i data-i="cpu" data-s="13"></i>シンボル</span><span class="rsmall active"><i data-i="tag" data-s="13"></i>参照記号</span></div>
+          <div class="rsmalls"><span class="rsmall active"><i data-i="hash" data-s="13"></i>ネットラベル</span><span class="rsmall active"><i data-i="list-ordered" data-s="13"></i>線番</span><span class="rsmall muted"><i data-i="ruler" data-s="13"></i>配線注記</span></div>
+          <div class="rsmalls"><span class="rsmall active"><i data-i="frame" data-s="13"></i>図枠</span><span class="rsmall active"><i data-i="grid-3x3" data-s="13"></i>グリッド</span></div>
+        </div><div class="rgroup-label">表示クラス</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <div class="rsmalls"><span class="rsmall active"><i data-i="panel-left" data-s="13"></i>プロジェクト<span class="new-tag">新規</span></span><span class="rsmall active"><i data-i="panel-right" data-s="13"></i>プロパティ<span class="new-tag">新規</span></span><span class="rsmall"><i data-i="bot" data-s="13"></i>エージェント<span class="new-tag">新規</span></span></div>
+        </div><div class="rgroup-label">パネル</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">タブ「レポート」「管理」: 動作しない小ボタンを除いた構成</p>
+    <div class="rb ribbon">
+      <div class="ribbon-tabs"><span class="ribbon-tab active">レポート</span></div>
+      <div class="ribbon-body">
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="table-2" data-s="26" class="c-ok"></i>端子台チャート</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="file-text" data-s="13"></i>部品表</span><span class="rsmall"><i data-i="cable" data-s="13"></i>電線リスト</span><span class="rsmall"><i data-i="cable" data-s="13"></i>ケーブル一覧</span></div>
+          <div class="rsmalls"><span class="rsmall"><i data-i="network" data-s="13"></i>クロスリファレンス表</span><span class="rsmall"><i data-i="cpu" data-s="13"></i>PLC I/O 一覧</span></div>
+        </div><div class="rgroup-label">帳票</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="layout-grid" data-s="26" class="c-blue"></i>端子台エディタ</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="route" data-s="13"></i>端子接続図</span><span class="rsmall"><i data-i="list-checks" data-s="13"></i>端子台チェック</span></div>
+        </div><div class="rgroup-label">端子台</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="cpu" data-s="26" class="c-wire"></i>PLC I/O 割付表</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="grid-3x3" data-s="13"></i>I/O 図面を生成</span></div>
+        </div><div class="rgroup-label">PLC I/O</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="file-down" data-s="26" class="c-edit"></i>PDF 一括出力</span>
+        </div><div class="rgroup-label">出力</div></div>
+      </div>
+    </div>
+    <div class="rb ribbon" style="margin-top:12px">
+      <div class="ribbon-tabs"><span class="ribbon-tab active">管理</span></div>
+      <div class="ribbon-body">
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="shapes" data-s="26" class="c-blue"></i>シンボルエディタ</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="folder-plus" data-s="13"></i>ユーザーライブラリ</span></div>
+        </div><div class="rgroup-label">ライブラリ</div></div>
+        <div class="rsep"></div>
+        <div class="rgroup"><div class="rgroup-body">
+          <span class="rbig"><i data-i="frame" data-s="26" class="c-edit"></i>図枠テンプレート</span>
+          <div class="rsmalls"><span class="rsmall"><i data-i="layout-template" data-s="13"></i>回路テンプレート</span></div>
+        </div><div class="rgroup-label">テンプレート</div></div>
+      </div>
+    </div>
+    <p class="frame-note">部品DB管理、マクロ管理、表題欄の編集は、画面を実装した時点で管理タブに戻します (docs/internal/feature-inventory.md の一覧)。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">作図領域の右クリックメニュー<span class="new-tag">新規</span></p>
+    <div class="row">
+      <div><div class="menu">
+        <div class="mhead">部品を選択中</div>
+        <div class="mitem"><i data-i="rotate-cw"></i>回転<span class="key">R</span></div>
+        <div class="mitem"><i data-i="flip-horizontal-2"></i>左右反転<span class="key">X</span></div>
+        <div class="mitem"><i data-i="flip-vertical-2"></i>上下反転<span class="key">Y</span></div>
+        <div class="msep"></div>
+        <div class="mitem"><i data-i="scissors"></i>切り取り<span class="key">⌘X</span></div>
+        <div class="mitem"><i data-i="copy"></i>コピー<span class="key">⌘C</span></div>
+        <div class="mitem"><i data-i="copy-plus"></i>複製<span class="key">⌘D</span></div>
+        <div class="mitem danger"><i data-i="trash-2"></i>削除<span class="key">Del</span></div>
+        <div class="msep"></div>
+        <div class="mitem"><i data-i="scan-search"></i>選択範囲を表示</div>
+        <div class="mitem"><i data-i="settings-2"></i>プロパティ</div>
+      </div></div>
+      <div><div class="menu">
+        <div class="mhead">配線の作図中</div>
+        <div class="mitem hover"><i data-i="check"></i>確定<span class="key">Enter</span></div>
+        <div class="mitem"><i data-i="undo-2"></i>1 点戻す<span class="key">Backspace</span></div>
+        <div class="mitem"><i data-i="x"></i>キャンセル<span class="key">Esc</span></div>
+      </div></div>
+      <div><div class="menu">
+        <div class="mhead">何も選択していないとき</div>
+        <div class="mitem"><i data-i="clipboard"></i>貼り付け<span class="key">⌘V</span></div>
+        <div class="mitem"><i data-i="square-dashed-mouse-pointer"></i>すべて選択<span class="key">⌘A</span></div>
+        <div class="msep"></div>
+        <div class="mitem"><i data-i="maximize"></i>全体表示<span class="key">F</span></div>
+        <div class="mitem"><i data-i="settings-2"></i>シートのプロパティ</div>
+      </div></div>
+    </div>
+    <p class="frame-note">キー操作の割り当ては作図ツールの担当セッションの設計に合わせて確定します。ここでは位置と項目だけを決めます。</p>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

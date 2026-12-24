@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>03 シートの操作</title>
+<link rel="stylesheet" href="../app.css">
+</head>
+<body>
+<div class="board">
+  <h1>03 シートの操作</h1>
+  <p class="lead">名前の変更、並べ替え、複製、シートごとの表題欄の編集です。入口は、プロジェクトツリーと図面タブの右クリックメニュー、リボン「プロジェクト」タブのシートグループの 3 か所で、同じ項目を出します (AutoCAD Electrical のプロジェクトマネージャ、EPLAN のページナビゲータと同じ構成)。</p>
+
+  <section>
+    <p class="frame-title">プロジェクトツリー: 右クリックメニュー、名前の変更中、ドラッグでの並べ替え</p>
+    <div class="row">
+      <div class="left" style="height:300px;border:1px solid var(--ribbon-line);position:relative">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div class="tree-row active"><span class="no">2</span><i data-i="file" data-s="12" class="c-blue"></i>制御回路</div>
+        <div class="tree-row"><span class="no">3</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div>
+        <div class="menu" style="position:absolute;left:120px;top:92px">
+          <div class="mitem"><i data-i="folder-open"></i>開く</div>
+          <div class="mitem hover"><i data-i="pencil"></i>名前の変更<span class="key">F2</span></div>
+          <div class="mitem"><i data-i="copy"></i>複製</div>
+          <div class="msep"></div>
+          <div class="mitem"><i data-i="arrow-up"></i>上へ移動</div>
+          <div class="mitem"><i data-i="arrow-down"></i>下へ移動</div>
+          <div class="msep"></div>
+          <div class="mitem"><i data-i="file-plus"></i>シートを追加</div>
+          <div class="mitem"><i data-i="settings-2"></i>シートのプロパティ...</div>
+          <div class="msep"></div>
+          <div class="mitem danger"><i data-i="trash-2"></i>削除</div>
+        </div>
+      </div>
+      <div class="left" style="height:300px;border:1px solid var(--ribbon-line)">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div class="tree-row active"><span class="no">2</span><i data-i="file" data-s="12" class="c-blue"></i><span class="mini" style="border-color:var(--acad-blue);font-size:11px">制御回路 1</span></div>
+        <div class="msgbox err" style="margin:2px 9px 2px 46px"><i data-i="circle-alert" data-s="12"></i>同じ名前のシートがあります。</div>
+        <div class="tree-row"><span class="no">3</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+        <p class="frame-note" style="padding:8px 9px">名前の変更: その場で入力します。Enter で確定、Esc で取り消します。空の名前と重複した名前は確定できません。</p>
+      </div>
+      <div class="left" style="height:300px;border:1px solid var(--ribbon-line)">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div style="height:2px;background:var(--acad-blue);margin:0 9px 0 28px"></div>
+        <div class="tree-row"><span class="no">2</span><i data-i="file" data-s="12" class="muted"></i>制御回路</div>
+        <div class="tree-row" style="background:var(--hover-bg);opacity:.7"><i data-i="grip-vertical" data-s="12" class="muted"></i><i data-i="file" data-s="12" class="c-blue"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div>
+        <p class="frame-note" style="padding:8px 9px">並べ替え: 行をドラッグします。挿入位置を青い線で示します。図面タブも同じ順になります。シート番号 (n / 全体) とクロスリファレンスの所在は、新しい順で振り直します。</p>
+      </div>
+    </div>
+    <p class="frame-note">複製は「制御回路 (2)」の名前で、元のシートの直後に追加します。複製したシートの参照記号は、プロジェクト全体で重複しない番号に振り直します (レビュー U4 の修正と同じ規則)。削除は確認ダイアログを表示します。すべての操作は「元に戻す」1 回で戻ります。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">シートのプロパティ (シートごとの表題欄)</p>
+    <div class="row">
+      <div class="scrim-wrap">
+        <div class="dialog" style="width:560px">
+          <div class="dhead">シートのプロパティ - 制御回路<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+            <div class="gbox"><div class="gtitle">シート</div>
+              <div class="frow"><label>シート名:</label><span class="input">制御回路</span></div>
+              <div class="frow"><label>種別:</label><span class="muted">回路図</span></div>
+              <div class="frow"><label>用紙:</label><span class="input" style="flex:none;width:90px">A3<span class="caret">▼</span></span><span class="input" style="flex:none;width:90px">横<span class="caret">▼</span></span></div>
+              <div class="frow"><label>図枠:</label><span class="input">JIS A3 (プロジェクトの設定)<span class="caret">▼</span></span></div>
+            </div>
+            <div class="gbox"><div class="gtitle">表題欄</div>
+              <div class="frow"><label>品名:</label><span class="input">制御回路</span></div>
+              <div class="frow"><label>図番:</label><span class="input mono">E-002</span></div>
+              <div class="frow"><label>尺度:</label><span class="input mono" style="flex:none;width:90px">1:1</span><label style="width:auto;margin-left:16px">日付:</label><span class="input mono" style="flex:none;width:120px">2026-12-25</span></div>
+              <div class="frow"><label>設計:</label><span class="input" style="flex:none;width:120px">設計 太郎</span><label style="width:auto;margin-left:16px">製図:</label><span class="input" style="flex:none;width:120px">製図 花子</span></div>
+              <div class="frow"><label>検図:</label><span class="input" style="flex:none;width:120px"></span><label style="width:auto;margin-left:16px">承認:</label><span class="input" style="flex:none;width:120px"></span></div>
+              <div class="frow"><label>会社名:</label><span class="input" style="color:var(--ui-placeholder)">サンプル電機 (プロジェクト情報の値)</span></div>
+              <div class="fhint">空欄の項目は、プロジェクト情報の値を使います。入力するとこのシートだけの値になります。</div>
+            </div>
+            <div class="gbox"><div class="gtitle">図枠の追加の欄</div>
+              <div class="frow"><label class="mono">{field.装置名}:</label><span class="input">搬送装置 1 号機</span></div>
+              <div class="fhint">図枠テンプレートが持つ自由な欄です。欄がない図枠では、このグループを表示しません。</div>
+            </div>
+          </div>
+          <div class="dfoot"><span class="btn link" style="margin-right:auto">改訂欄を編集...</span><span class="btn primary">OK</span><span class="btn">キャンセル</span><span class="btn">適用</span></div>
+        </div>
+      </div>
+      <div style="max-width:380px">
+        <p class="frame-note" style="margin-top:0">現在の「用紙」ダイアログと「プロジェクト情報」の表題欄を、シート単位でまとめる画面です。<br>用紙、図枠、表題欄の変更は、OK または適用で 1 回の操作として確定します。<br>「適用」は閉じずに反映します。作図領域の表題欄で結果を確認できます。<br>作図領域の表題欄をダブルクリックしても、このダイアログを開きます。<br>何も選択していないときのプロパティパネルにも、シート名と図番の行を表示します。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">図面タブの右クリックメニューと、削除の確認</p>
+    <div class="row">
+      <div style="width:520px">
+        <div class="ftabs"><span class="ftab">電源回路</span><span class="ftab active">制御回路</span><span class="ftab">PLC 入力</span><span class="ftab">盤レイアウト</span><span class="ftab">+</span></div>
+        <div class="menu" style="margin:2px 0 0 86px">
+          <div class="mitem"><i data-i="pencil"></i>名前の変更</div>
+          <div class="mitem"><i data-i="copy"></i>複製</div>
+          <div class="mitem"><i data-i="arrow-left"></i>左へ移動</div>
+          <div class="mitem"><i data-i="arrow-right"></i>右へ移動</div>
+          <div class="msep"></div>
+          <div class="mitem"><i data-i="settings-2"></i>シートのプロパティ...</div>
+          <div class="mitem danger"><i data-i="trash-2"></i>削除</div>
+        </div>
+      </div>
+      <div class="scrim-wrap">
+        <div class="dialog" style="width:380px">
+          <div class="dhead">シートの削除<i data-i="x" data-s="13"></i></div>
+          <div class="dbody"><div>シート「制御回路」を削除します。<br><span class="muted" style="font-size:11px">部品 14 個と配線 22 本が含まれています。削除後も「元に戻す」で戻せます。</span></div></div>
+          <div class="dfoot"><span class="btn primary">削除</span><span class="btn">キャンセル</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
