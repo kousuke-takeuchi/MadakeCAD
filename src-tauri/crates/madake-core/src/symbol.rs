@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::Point;
@@ -410,26 +412,199 @@ fn circle_with_text(r: f64, marks: &[(f64, &str, f64)]) -> Vec<Primitive> {
     v
 }
 
-/// 導通判定で「同時につながる」ピン番号のまとまり。
-/// 端子が1/2, 3/4, … と極対で並ぶ多極機器は極ごとに分かれ、相どうしは短絡しない。
-pub fn conducting_pin_groups(def: &SymbolDef) -> Vec<Vec<&str>> {
+/// 導通する部品の動き方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContactKind {
+    /// 常に閉 (ヒューズ・遮断器・断路器など)。
+    Closed,
+    /// a接点: 操作すると閉じる。
+    Make,
+    /// b接点: 操作すると開く。
+    Break,
+    /// c接点: 共通端子をb接点側とa接点側で切り替える。
+    Changeover,
+    /// 中立で開く3位置の切替。
+    CentreOff,
+}
+
+/// 接点の状態。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContactPosition {
+    /// 操作していない (非励磁)。
+    Rest,
+    /// 操作した (励磁)。
+    Operated,
+}
+
+/// 導通する部品の動き方。回路計算が導通部品として扱うシンボルでだけ意味を持つ。
+pub fn contact_kind(def: &SymbolDef) -> ContactKind {
+    let fuse_role = def.sim.as_ref().is_some_and(|s| s.role == SimRole::Fuse);
+    if fuse_role || def.category == "protection" {
+        ContactKind::Closed
+    } else if changeover_poles(def).is_some() {
+        ContactKind::Changeover
+    } else if def.id == "switch_3pos" {
+        ContactKind::CentreOff
+    } else if def.id.ends_with("_nc") || def.id == "emergency_stop" {
+        ContactKind::Break
+    } else if def.category == "switch" || def.id.contains("contact") || def.id.ends_with("_no") {
+        ContactKind::Make
+    } else {
+        ContactKind::Closed
+    }
+}
+
+/// ピン番号の一覧 (重複を除き、定義の順)。
+fn pin_numbers(def: &SymbolDef) -> Vec<&str> {
     let mut numbers: Vec<&str> = Vec::new();
     for pin in &def.pins {
         if !numbers.contains(&pin.number.as_str()) {
             numbers.push(pin.number.as_str());
         }
     }
-    let one_point_each = numbers.len() == def.pins.len();
-    let parsed: Option<Vec<usize>> = numbers.iter().map(|n| n.parse::<usize>().ok()).collect();
-    if let (true, Some(ns)) = (one_point_each, parsed) {
-        let consecutive = ns.len() >= 4
-            && ns.len() % 2 == 0
-            && ns.iter().enumerate().all(|(i, &n)| n == i + 1);
-        if consecutive {
-            return numbers.chunks(2).map(|c| c.to_vec()).collect();
+    numbers
+}
+
+/// 組を決めるときの端子の呼び名。IECの「1/L1」の「1/」は読み飛ばし、大文字にそろえる。
+fn terminal_label(number: &str) -> String {
+    let t = number.trim();
+    let t = match t.split_once('/') {
+        Some((n, rest)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => rest,
+        _ => t,
+    };
+    t.to_ascii_uppercase()
+}
+
+fn is_coil_label(label: &str) -> bool {
+    label == "A1" || label == "A2"
+}
+
+/// 端子の呼び名の相手 (L1→T1、R→U、1→2、13→14)。組の先頭側でなければ None。
+fn partner_label(label: &str) -> Option<String> {
+    Some(match label {
+        "L1" => "T1".into(),
+        "L2" => "T2".into(),
+        "L3" => "T3".into(),
+        "R" => "U".into(),
+        "S" => "V".into(),
+        "T" => "W".into(),
+        _ => {
+            // 1桁は主回路の 1-2 / 3-4 …、2桁は十の位が同じ補助接点の 1-2 / 3-4
+            let n: u32 = label.parse().ok()?;
+            let ok = if n < 10 { n % 2 == 1 } else { n < 100 && matches!(n % 10, 1 | 3) };
+            if !ok {
+                return None;
+            }
+            (n + 1).to_string()
+        }
+    })
+}
+
+/// 呼び名で全ての端子 (コイルを除く) が組になれば、その組。
+fn pairs_by_label<'a>(numbers: &[&'a str]) -> Option<Vec<Vec<&'a str>>> {
+    let rest: Vec<(&'a str, String)> =
+        numbers.iter().map(|n| (*n, terminal_label(n))).filter(|(_, l)| !is_coil_label(l)).collect();
+    let mut used = vec![false; rest.len()];
+    let mut pairs = Vec::new();
+    for i in 0..rest.len() {
+        let Some(want) = partner_label(&rest[i].1) else { continue };
+        let found = (0..rest.len()).find(|&j| !used[j] && j != i && rest[j].1 == want);
+        if let (false, Some(j)) = (used[i], found) {
+            used[i] = true;
+            used[j] = true;
+            pairs.push(vec![rest[i].0, rest[j].0]);
         }
     }
-    vec![numbers]
+    (!pairs.is_empty() && used.iter().all(|u| *u)).then_some(pairs)
+}
+
+/// 状態によらない極の組。None は組を決められない。同じ番号だけのピン (貫通) は組なし。
+pub fn pole_pairs(def: &SymbolDef) -> Option<Vec<Vec<&str>>> {
+    let numbers = pin_numbers(def);
+    if numbers.len() < 2 {
+        return Some(Vec::new());
+    }
+    if numbers.len() == def.pins.len() && numbers.len() % 2 == 0 {
+        let mut parsed: Vec<(usize, &str)> =
+            numbers.iter().filter_map(|n| n.trim().parse().ok().map(|v| (v, *n))).collect();
+        parsed.sort_by_key(|p| p.0);
+        if parsed.len() == numbers.len() && parsed.iter().enumerate().all(|(i, p)| p.0 == i + 1) {
+            return Some(parsed.chunks(2).map(|c| vec![c[0].1, c[1].1]).collect());
+        }
+    }
+    pairs_by_label(&numbers).or_else(|| (numbers.len() == 2).then(|| vec![numbers]))
+}
+
+/// c接点の極ごとの (共通端子, a接点側, b接点側)。c接点でなければ None、
+/// c接点なのに3端子の組を作れなければ空。
+fn changeover_poles(def: &SymbolDef) -> Option<Vec<[&str; 3]>> {
+    let named = |name: &str| -> Vec<&str> {
+        def.pins.iter().filter(|p| p.name.trim().eq_ignore_ascii_case(name)).map(|p| p.number.as_str()).collect()
+    };
+    let (com, no, nc) = (named("COM"), named("NO"), named("NC"));
+    if !com.is_empty() && !no.is_empty() && !nc.is_empty() {
+        let complete = com.len() == no.len() && com.len() == nc.len();
+        let poles = if complete { com.len() } else { 0 };
+        return Some((0..poles).map(|i| [com[i], no[i], nc[i]]).collect());
+    }
+    // IECの番号: 十の位が極、一の位は 1 = 共通端子、2 = b接点側、4 = a接点側
+    let mut poles: BTreeMap<u32, BTreeMap<u32, &str>> = BTreeMap::new();
+    for number in pin_numbers(def) {
+        let label = terminal_label(number);
+        if is_coil_label(&label) {
+            continue;
+        }
+        let n: u32 = label.parse().ok().filter(|n| (10..100).contains(n))?;
+        poles.entry(n / 10).or_default().insert(n % 10, number);
+    }
+    let iec = !poles.is_empty() && poles.values().all(|p| p.keys().copied().eq([1, 2, 4]));
+    iec.then(|| poles.values().map(|p| [p[&1], p[&4], p[&2]]).collect())
+}
+
+/// 3位置切替スイッチの、共通端子 (1) と指定した端子の組。
+fn centre_off_pair<'a>(def: &'a SymbolDef, other: &str) -> Vec<Vec<&'a str>> {
+    let find = |no: &str| def.pins.iter().map(|p| p.number.as_str()).find(|n| n.trim() == no);
+    match (find("1"), find(other)) {
+        (Some(com), Some(to)) => vec![vec![com, to]],
+        _ => Vec::new(),
+    }
+}
+
+/// 指定した状態でつながるピン番号のまとまり。組を決められない部品は空。
+pub fn conducting_pin_groups_at(def: &SymbolDef, position: ContactPosition) -> Vec<Vec<&str>> {
+    let operated = position == ContactPosition::Operated;
+    let pairs = || pole_pairs(def).unwrap_or_default();
+    match contact_kind(def) {
+        ContactKind::Closed => pairs(),
+        ContactKind::Make if operated => pairs(),
+        ContactKind::Break if !operated => pairs(),
+        ContactKind::Make | ContactKind::Break => Vec::new(),
+        ContactKind::Changeover => changeover_poles(def)
+            .unwrap_or_default()
+            .iter()
+            .map(|[com, no, nc]| vec![*com, if operated { *no } else { *nc }])
+            .collect(),
+        ContactKind::CentreOff if operated => centre_off_pair(def, "2"),
+        ContactKind::CentreOff => Vec::new(),
+    }
+}
+
+/// いずれかの状態でつながり得るピン番号のまとまり (電源からの到達性に使う)。
+/// 多極機器は極ごとに分かれ、c接点はb接点側とa接点側を別のまとまりにする。
+pub fn conducting_pin_groups(def: &SymbolDef) -> Vec<Vec<&str>> {
+    match contact_kind(def) {
+        ContactKind::Closed | ContactKind::Make | ContactKind::Break => pole_pairs(def).unwrap_or_default(),
+        ContactKind::Changeover => {
+            let mut groups = conducting_pin_groups_at(def, ContactPosition::Rest);
+            groups.extend(conducting_pin_groups_at(def, ContactPosition::Operated));
+            groups
+        }
+        ContactKind::CentreOff => {
+            let mut groups = centre_off_pair(def, "2");
+            groups.extend(centre_off_pair(def, "3"));
+            groups
+        }
+    }
 }
 
 /// 拡声器 (スピーカー)。
@@ -2836,9 +3011,131 @@ mod tests {
         // 2端子の機器は従来どおり1グループ
         let spst = def("switch_spst");
         assert_eq!(conducting_pin_groups(&spst), vec![vec!["1", "2"]]);
-        // 番号が連番でない切替接点は1グループのまま (共通端子で全体がつながる)
-        let co = def("relay_contact_co");
-        assert_eq!(conducting_pin_groups(&co).len(), 1);
+    }
+
+    /// 指定した番号 (名前なし) のピンを持つ、導通部品のテスト用シンボル。
+    fn lettered(numbers: &[&str]) -> SymbolDef {
+        let pins: Vec<serde_json::Value> = numbers
+            .iter()
+            .enumerate()
+            .map(|(i, n)| serde_json::json!({"number": n, "at": {"x": 0.0, "y": 2.5 * i as f64}}))
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "id": "u_switch", "name": "u", "name_ja": "u", "category": "switch", "ref_prefix": "Q",
+            "primitives": [], "pins": pins
+        }))
+        .unwrap()
+    }
+
+    /// A changeover contact that is not operated connects the common terminal to the break side only.
+    /// 操作していないc接点は、共通端子とb接点側だけがつながります。
+    #[test]
+    fn a_changeover_at_rest_conducts_to_the_break_side() {
+        for (id, com, fixed) in [("relay_contact_co", "11", "12"), ("switch_spdt", "1", "3")] {
+            assert_eq!(conducting_pin_groups_at(&def(id), ContactPosition::Rest), vec![vec![com, fixed]], "{id}");
+        }
+    }
+
+    /// An operated changeover contact connects the common terminal to the make side only.
+    /// 操作したc接点は、共通端子とa接点側だけがつながります。
+    #[test]
+    fn an_operated_changeover_conducts_to_the_make_side() {
+        for (id, com, fixed) in [("relay_contact_co", "11", "14"), ("switch_spdt", "1", "2")] {
+            assert_eq!(conducting_pin_groups_at(&def(id), ContactPosition::Operated), vec![vec![com, fixed]], "{id}");
+        }
+    }
+
+    /// The paths a changeover contact can take are two separate ones, so the make side and the break side are never connected to each other.
+    /// c接点がとり得るつながりは2通りに分かれ、a接点側とb接点側がつながることはありません。
+    #[test]
+    fn a_changeover_never_joins_its_two_fixed_contacts() {
+        assert_eq!(conducting_pin_groups(&def("relay_contact_co")), vec![vec!["11", "12"], vec!["11", "14"]]);
+        assert_eq!(conducting_pin_groups(&def("switch_spdt")), vec![vec!["1", "3"], vec!["1", "2"]]);
+    }
+
+    /// Changeover contacts numbered the IEC way (11/12/14, 21/22/24) switch pole by pole.
+    /// 11・12・14、21・22・24 の番号を持つc接点は、極ごとに切り替わります。
+    #[test]
+    fn iec_numbered_changeover_contacts_switch_per_pole() {
+        let d = lettered(&["11", "12", "14", "21", "22", "24"]);
+        assert_eq!(contact_kind(&d), ContactKind::Changeover);
+        assert_eq!(conducting_pin_groups_at(&d, ContactPosition::Rest), vec![vec!["11", "12"], vec!["21", "22"]]);
+        assert_eq!(conducting_pin_groups_at(&d, ContactPosition::Operated), vec![vec!["11", "14"], vec!["21", "24"]]);
+    }
+
+    /// A device with terminals R, S, T, U, V, W connects R-U, S-V and T-W, never one phase to another.
+    /// R・S・T・U・V・W の端子を持つ機器は、R-U・S-V・T-W がつながり、相どうしはつながりません。
+    #[test]
+    fn rst_uvw_terminals_pair_by_phase() {
+        let d = lettered(&["R", "S", "T", "U", "V", "W"]);
+        assert_eq!(pole_pairs(&d), Some(vec![vec!["R", "U"], vec!["S", "V"], vec!["T", "W"]]));
+    }
+
+    /// A device with terminals L1, L2, L3, T1, T2, T3 connects each L terminal to the T terminal of the same number.
+    /// L1〜L3・T1〜T3 の端子を持つ機器は、同じ番号のLとTがつながります。
+    #[test]
+    fn line_and_load_terminals_pair_by_number() {
+        let d = lettered(&["L1", "L2", "L3", "T1", "T2", "T3"]);
+        assert_eq!(pole_pairs(&d), Some(vec![vec!["L1", "T1"], vec!["L2", "T2"], vec!["L3", "T3"]]));
+    }
+
+    /// Terminals written like 1/L1 and 2/T1 are paired by the part after the slash.
+    /// 「1/L1」「2/T1」のように書いた端子は、L1-T1 のように組になります。
+    #[test]
+    fn terminals_with_a_number_prefix_pair_by_label() {
+        let d = lettered(&["1/L1", "3/L2", "5/L3", "2/T1", "4/T2", "6/T3"]);
+        assert_eq!(pole_pairs(&d), Some(vec![vec!["1/L1", "2/T1"], vec!["3/L2", "4/T2"], vec!["5/L3", "6/T3"]]));
+    }
+
+    /// Main poles 1 to 6 and an auxiliary contact 13-14 are paired separately, and the coil terminals A1 and A2 are left alone.
+    /// 主回路の1〜6と補助接点の13-14は別々の組になり、コイル端子 A1・A2 はつなぎません。
+    #[test]
+    fn main_poles_and_an_auxiliary_contact_pair_separately() {
+        let d = lettered(&["A1", "A2", "1", "2", "3", "4", "5", "6", "13", "14"]);
+        assert_eq!(pole_pairs(&d), Some(vec![vec!["1", "2"], vec!["3", "4"], vec!["5", "6"], vec!["13", "14"]]));
+    }
+
+    /// When the terminals of a three-terminal device cannot be paired, nothing is connected.
+    /// 端子の組を決められない3端子の機器は、どの端子もつながりません。
+    #[test]
+    fn an_unknown_three_pin_device_has_no_pairs() {
+        let d = lettered(&["X", "Y", "Z"]);
+        assert_eq!(pole_pairs(&d), None);
+        assert!(conducting_pin_groups(&d).is_empty());
+        assert!(conducting_pin_groups_at(&d, ContactPosition::Operated).is_empty());
+    }
+
+    /// Each built-in switch, contact and protective device behaves as a make, break, changeover, centre-off or always-closed contact.
+    /// 同梱のスイッチ・接点・保護機器は、a接点・b接点・c接点・中立オフ・常時閉のいずれかとして扱います。
+    #[test]
+    fn built_in_devices_have_a_contact_kind() {
+        use ContactKind::*;
+        for (id, kind) in [
+            ("pushbutton_no", Make),
+            ("switch_spst", Make),
+            ("relay_contact_no", Make),
+            ("contactor_3p", Make),
+            ("pushbutton_nc", Break),
+            ("relay_contact_nc", Break),
+            ("emergency_stop", Break),
+            ("fuse", Closed),
+            ("breaker_3p", Closed),
+            ("switch_3pos", CentreOff),
+            ("relay_contact_co", Changeover),
+            ("switch_spdt", Changeover),
+        ] {
+            assert_eq!(contact_kind(&def(id)), kind, "{id}");
+        }
+    }
+
+    /// A three-position switch is open in the centre and connects the common terminal to the first contact when operated.
+    /// 3位置切替スイッチは中立では開き、操作すると共通端子と端子2がつながります。
+    #[test]
+    fn a_three_position_switch_is_open_at_rest() {
+        let d = def("switch_3pos");
+        assert!(conducting_pin_groups_at(&d, ContactPosition::Rest).is_empty());
+        assert_eq!(conducting_pin_groups_at(&d, ContactPosition::Operated), vec![vec!["1", "2"]]);
+        assert_eq!(conducting_pin_groups(&d), vec![vec!["1", "2"], vec!["1", "3"]]);
     }
 
     /// The drawing-aid symbols exist with the pins a reader expects: transistors B C E, photocoupler A K C E, op-amp - + OUT V+ V-, two-pin TVS diode, one-pin power rail, two same-numbered contact pins.

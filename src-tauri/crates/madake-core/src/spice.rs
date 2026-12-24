@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 use crate::geometry::Point;
 use crate::model::{Sheet, SymbolInstance};
 use crate::rating::{parse_quantity, Unit};
-use crate::symbol::{SimRole, SymbolDef};
+use crate::symbol::{
+    conducting_pin_groups, conducting_pin_groups_at, contact_kind, pole_pairs, ContactKind, ContactPosition, SimRole, SymbolDef,
+};
 use crate::EntityId;
 
 /// 銅の抵抗率 (Ω·mm²/m)。verify.rsと共通。
@@ -102,6 +104,16 @@ fn node_key(p: Point) -> (i64, i64) {
     (((p.x * 100.0).round()) as i64, ((p.y * 100.0).round()) as i64)
 }
 
+/// 回路計算での接点の扱い。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ContactMode {
+    /// 図面の状態 (a接点は開、b接点は閉、c接点はb接点側)。操作指定した機器は切り替わる。
+    #[default]
+    AsDrawn,
+    /// a接点とb接点は閉じ、c接点は指定した側につなぐ (電線の太さの検証に使う)。
+    AllClosed { changeover: ContactPosition },
+}
+
 /// デッキ生成オプション。
 #[derive(Debug, Default, Clone)]
 pub struct DeckOptions {
@@ -113,6 +125,10 @@ pub struct DeckOptions {
     pub shorts: Vec<String>,
     /// 故障 (電線・ピンで指定した短絡、電線の断線)。
     pub faults: Vec<crate::model::SimFault>,
+    /// 接点の扱い。
+    pub contacts: ContactMode,
+    /// 操作した状態にする機器の参照記号。
+    pub operated: Vec<String>,
 }
 
 impl DeckOptions {
@@ -138,6 +154,43 @@ impl DeckOptions {
         };
         self.attr(s, key).and_then(|text| parse_quantity(text, unit).ok())
     }
+}
+
+/// 導通部品がつなぐピンのまとまり。None は組を決められない。
+/// `explicit` はシンボル定義で指定した導通ピン (空なら指定なし)。
+fn contact_groups<'a>(
+    def: &'a SymbolDef,
+    explicit: &'a [String],
+    mode: ContactMode,
+    operated: bool,
+) -> Option<Vec<Vec<&'a str>>> {
+    let kind = contact_kind(def);
+    if !explicit.is_empty() {
+        let closed = mode != ContactMode::AsDrawn
+            || match kind {
+                ContactKind::Make | ContactKind::CentreOff => operated,
+                ContactKind::Break => !operated,
+                ContactKind::Closed | ContactKind::Changeover => true,
+            };
+        return Some(if closed { vec![explicit.iter().map(String::as_str).collect()] } else { Vec::new() });
+    }
+    let decided = match kind {
+        ContactKind::Changeover | ContactKind::CentreOff => !conducting_pin_groups(def).is_empty(),
+        _ => pole_pairs(def).is_some(),
+    };
+    if !decided {
+        return None;
+    }
+    let position = if operated { ContactPosition::Operated } else { ContactPosition::Rest };
+    Some(match (mode, kind) {
+        (ContactMode::AsDrawn, _) => conducting_pin_groups_at(def, position),
+        (ContactMode::AllClosed { changeover }, ContactKind::Changeover) => conducting_pin_groups_at(def, changeover),
+        // 中立では閉じた側が無いので、操作していなければ端子3側を閉じる
+        (ContactMode::AllClosed { .. }, ContactKind::CentreOff) => {
+            conducting_pin_groups(def).into_iter().nth(if operated { 0 } else { 1 }).into_iter().collect()
+        }
+        (ContactMode::AllClosed { .. }, _) => pole_pairs(def).unwrap_or_default(),
+    })
 }
 
 /// シートからSPICEデッキを組み立てる。
@@ -377,6 +430,23 @@ pub fn build_deck_with(
         }
     }
 
+    // 操作した状態の参照記号 (操作指定と、属性 sim_state)。同じ参照記号の部品は一緒に切り替わる
+    let state_operated = |s: &SymbolInstance| opts.attr(s, "sim_state").is_some_and(|v| v.trim() == "operated");
+    let operated_refs: BTreeSet<&str> = sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Symbol(s) if state_operated(s) => Some(s.reference.as_str()),
+            _ => None,
+        })
+        .chain(opts.operated.iter().map(String::as_str))
+        .filter(|r| !r.is_empty())
+        .collect();
+    let undecided_warning = |s: &SymbolInstance, def: &SymbolDef| {
+        let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
+        format!("{label}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください")
+    };
+
     // シンボル → 導通橋(1mΩ)・端子台の同番号貫通・負荷・電源・変換器
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
@@ -438,22 +508,23 @@ pub fn build_deck_with(
             }
         }
         let is_open = opts.open_switches.iter().any(|r| r == &s.reference);
+        let operated = state_operated(s) || operated_refs.contains(s.reference.as_str());
         if let Some(sim) = &def.sim {
             match sim.role {
                 SimRole::None => {}
                 SimRole::Fuse | SimRole::Conductor => {
                     if !is_open {
-                        // ピン指定が無ければ同梱と同じ極の規則 (1..2n の番号なら 1-2 / 3-4 …、それ以外は全ピン)
-                        let groups: Vec<Vec<&str>> = if sim.pins.is_empty() {
-                            crate::symbol::conducting_pin_groups(def)
-                        } else {
-                            vec![sim.pins.iter().map(String::as_str).collect()]
-                        };
-                        for numbers in groups {
-                            let pts: Vec<Point> = numbers.iter().filter_map(|n| first_of(n)).collect();
-                            for p in pts.iter().skip(1) {
-                                push(key(pts[0]), key(*p), BRIDGE_OHMS, ElementKind::Bridge, &mut used_keys);
+                        // ピン指定が無ければ同梱と同じ極の規則と接点の状態
+                        match contact_groups(def, &sim.pins, opts.contacts, operated) {
+                            Some(groups) => {
+                                for numbers in groups {
+                                    let pts: Vec<Point> = numbers.iter().filter_map(|n| first_of(n)).collect();
+                                    for p in pts.iter().skip(1) {
+                                        push(key(pts[0]), key(*p), BRIDGE_OHMS, ElementKind::Bridge, &mut used_keys);
+                                    }
+                                }
                             }
+                            None => warnings.push(undecided_warning(s, def)),
                         }
                     }
                 }
@@ -549,12 +620,16 @@ pub fn build_deck_with(
             // what-if: 指定された参照記号の導通部品は開路扱い(橋を張らない)
             if !is_open {
                 // 多極機器は極ごと(1-2 / 3-4 / …)に橋を張り、相どうしは短絡させない
-                for group in crate::symbol::conducting_pin_groups(def) {
-                    let pts: Vec<crate::geometry::Point> =
-                        group.iter().filter_map(|no| by_no.get(*no).map(|v| v[0])).collect();
-                    for p in pts.iter().skip(1) {
-                        push(key(pts[0]), key(*p), BRIDGE_OHMS, ElementKind::Bridge, &mut used_keys);
+                match contact_groups(def, &[], opts.contacts, operated) {
+                    Some(groups) => {
+                        for group in groups {
+                            let pts: Vec<Point> = group.iter().filter_map(|no| first_of(no)).collect();
+                            for p in pts.iter().skip(1) {
+                                push(key(pts[0]), key(*p), BRIDGE_OHMS, ElementKind::Bridge, &mut used_keys);
+                            }
+                        }
                     }
+                    None => warnings.push(undecided_warning(s, def)),
                 }
             }
         } else if is_load(def) && reps.len() >= 2 {
@@ -869,6 +944,7 @@ mod tests {
     use super::*;
     use crate::geometry::Point;
     use crate::model::*;
+    use crate::symbol::ContactPosition;
     use crate::symbol::sheet_symbol_defs;
     use std::collections::BTreeMap;
     use uuid::Uuid;
@@ -908,8 +984,8 @@ mod tests {
         sheet
     }
 
-    /// A series circuit converts to a SPICE deck: one voltage source, ground at the battery minus pin, one resistor per wire (rho*L/A) plus component bridges and the load's equivalent resistance.
-    /// 直列回路はSPICEデッキに変換される: 電圧源1つ・battery負極がGND・ワイヤごとの抵抗(ρL/A)・部品の橋・負荷の等価抵抗。
+    /// A series circuit with its switch operated converts to a SPICE deck: one voltage source, ground at the battery minus pin, one resistor per wire (rho*L/A) plus component bridges and the load's equivalent resistance.
+    /// スイッチを操作した直列回路はSPICEデッキに変換される: 電圧源1つ・battery負極がGND・ワイヤごとの抵抗(ρL/A)・部品の橋・負荷の等価抵抗。
     #[test]
     fn series_circuit_builds_deck_with_source_ground_and_resistors() {
         let mut lamp = SymbolInstance {
@@ -944,7 +1020,8 @@ mod tests {
                 Some(2.0),
             ),
         ]);
-        let deck = build_deck(&sheet, &sheet_symbol_defs(&sheet)).expect("deck");
+        let opts = DeckOptions { operated: vec!["SW1".into()], ..Default::default() };
+        let deck = build_deck_with(&sheet, &sheet_symbol_defs(&sheet), &opts).expect("deck");
         assert!((deck.voltage - 24.0).abs() < 1e-9);
         // 電圧源とGND(0)がある
         assert!(deck.deck.contains("DC 24"), "{}", deck.deck);
@@ -1311,5 +1388,152 @@ mod tests {
             assert!(deck.nodes.iter().any(|n| n == node), "{node}: {:?}\n{}", deck.nodes, deck.deck);
         }
         assert!(deck.nodes.iter().all(|n| n != "0"));
+    }
+
+    /// 電源と指定したシンボル1つ (参照記号 K1) の図面のデッキを作り、その部品の橋がつなぐピンの組を返す。
+    fn bridged_pins(symbol_id: &str, extra: Vec<Entity>, defs: &[SymbolDef], opts: &DeckOptions) -> (Vec<(String, String)>, Vec<String>) {
+        let device = symbol(symbol_id, "K1", 100.0, 100.0, "");
+        let id = device.id();
+        let mut entities = vec![symbol("battery", "BT1", 0.0, 0.0, "DC24V"), device];
+        entities.extend(extra);
+        let sheet = sheet_with(entities);
+        let mut all = crate::symbol::builtin_symbols();
+        all.extend(defs.iter().cloned());
+        let deck = build_deck_with(&sheet, &all, opts).expect("deck");
+        let nodes = &deck.pin_nodes.iter().find(|(e, _)| *e == id).expect("pin nodes").1;
+        let pin_at = |node: &str| nodes.iter().find(|(_, n)| n == node).map(|(no, _)| no.clone()).unwrap_or_default();
+        let pairs = deck
+            .component_elements
+            .iter()
+            .filter(|e| e.entity_id == id && e.kind == ElementKind::Bridge)
+            .map(|e| (pin_at(&e.node_a), pin_at(&e.node_b)))
+            .collect();
+        (pairs, deck.warnings)
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    fn operate(reference: &str) -> DeckOptions {
+        DeckOptions { operated: vec![reference.into()], ..Default::default() }
+    }
+
+    fn all_closed(changeover: ContactPosition) -> DeckOptions {
+        DeckOptions { contacts: ContactMode::AllClosed { changeover }, ..Default::default() }
+    }
+
+    fn sim_state_override() -> DeckOptions {
+        let attrs = [("sim_state".to_string(), "operated".to_string())].into_iter().collect();
+        DeckOptions { overrides: [("K1".to_string(), attrs)].into_iter().collect(), ..Default::default() }
+    }
+
+    /// In the calculation a changeover contact that is not operated connects only the common terminal and the break side.
+    /// 回路計算では、操作していないc接点は共通端子とb接点側だけをつなぎます。
+    #[test]
+    fn a_changeover_at_rest_bridges_the_break_side() {
+        let (got, _) = bridged_pins("relay_contact_co", vec![], &[], &DeckOptions::default());
+        assert_eq!(got, pairs(&[("11", "12")]));
+    }
+
+    /// In the calculation an operated changeover contact connects only the common terminal and the make side.
+    /// 回路計算では、操作したc接点は共通端子とa接点側だけをつなぎます。
+    #[test]
+    fn an_operated_changeover_bridges_the_make_side() {
+        let (got, _) = bridged_pins("relay_contact_co", vec![], &[], &operate("K1"));
+        assert_eq!(got, pairs(&[("11", "14")]));
+    }
+
+    /// A make contact is open in the calculation until the device is operated.
+    /// a接点は、機器を操作するまで回路計算では開いています。
+    #[test]
+    fn a_make_contact_closes_only_when_operated() {
+        assert!(bridged_pins("relay_contact_no", vec![], &[], &DeckOptions::default()).0.is_empty());
+        assert_eq!(bridged_pins("relay_contact_no", vec![], &[], &operate("K1")).0, pairs(&[("1", "2")]));
+    }
+
+    /// Replacing the attribute sim_state with operated for one run also operates the device.
+    /// 属性 sim_state を operated に置き換えても、機器を操作した状態で計算します。
+    #[test]
+    fn a_sim_state_override_operates_the_device() {
+        assert_eq!(bridged_pins("relay_contact_no", vec![], &[], &sim_state_override()).0, pairs(&[("1", "2")]));
+    }
+
+    /// Operating one symbol of a reference through its attribute operates every symbol with that reference, such as a relay coil and its contacts.
+    /// 1つのシンボルの属性で操作状態にすると、コイルと接点のように同じ参照記号のシンボルがすべて操作状態になります。
+    #[test]
+    fn symbols_sharing_a_reference_move_together() {
+        let mut coil = symbol("relay_coil", "K1", 200.0, 200.0, "");
+        if let Entity::Symbol(s) = &mut coil {
+            s.attrs.insert("sim_state".into(), "operated".into());
+        }
+        assert_eq!(bridged_pins("relay_contact_no", vec![coil], &[], &DeckOptions::default()).0, pairs(&[("1", "2")]));
+    }
+
+    /// A break contact is closed in the calculation until the device is operated.
+    /// b接点は、機器を操作するまで回路計算では閉じています。
+    #[test]
+    fn a_break_contact_opens_when_operated() {
+        assert_eq!(bridged_pins("relay_contact_nc", vec![], &[], &DeckOptions::default()).0, pairs(&[("1", "2")]));
+        assert!(bridged_pins("relay_contact_nc", vec![], &[], &operate("K1")).0.is_empty());
+    }
+
+    /// A device given as open stays open even when it is also operated.
+    /// 開路に指定した機器は、操作状態にしても開いたままです。
+    #[test]
+    fn an_open_switch_wins_over_the_operated_state() {
+        let opts = DeckOptions { open_switches: vec!["K1".into()], ..operate("K1") };
+        assert!(bridged_pins("relay_contact_no", vec![], &[], &opts).0.is_empty());
+    }
+
+    /// When contacts are all taken as closed, both make and break contacts connect.
+    /// 接点をすべて閉じて計算するときは、a接点もb接点もつながります。
+    #[test]
+    fn all_closed_closes_make_and_break_contacts() {
+        for id in ["relay_contact_no", "relay_contact_nc"] {
+            assert_eq!(bridged_pins(id, vec![], &[], &all_closed(ContactPosition::Rest)).0, pairs(&[("1", "2")]), "{id}");
+        }
+    }
+
+    /// When contacts are all taken as closed, a changeover contact is calculated on the side that was asked for.
+    /// 接点をすべて閉じて計算するときも、c接点は指定した側だけをつなぎます。
+    #[test]
+    fn all_closed_keeps_one_side_of_a_changeover() {
+        for (side, fixed) in [(ContactPosition::Rest, "12"), (ContactPosition::Operated, "14")] {
+            assert_eq!(bridged_pins("relay_contact_co", vec![], &[], &all_closed(side)).0, pairs(&[("11", fixed)]));
+        }
+    }
+
+    /// When contacts are all taken as closed, a three-position switch connects to terminal 3, or to terminal 2 when operated.
+    /// 接点をすべて閉じて計算するとき、3位置切替スイッチは端子3側を、操作状態では端子2側をつなぎます。
+    #[test]
+    fn all_closed_picks_a_side_of_a_three_position_switch() {
+        assert_eq!(bridged_pins("switch_3pos", vec![], &[], &all_closed(ContactPosition::Rest)).0, pairs(&[("1", "3")]));
+        let opts = DeckOptions { operated: vec!["K1".into()], ..all_closed(ContactPosition::Rest) };
+        assert_eq!(bridged_pins("switch_3pos", vec![], &[], &opts).0, pairs(&[("1", "2")]));
+    }
+
+    /// A device whose terminals cannot be paired connects nothing and the result warns about it by name.
+    /// 導通するピンの組を決められない機器はどこもつながず、機器を挙げて注意を出します。
+    #[test]
+    fn an_undecidable_device_is_left_open_with_a_warning() {
+        let defs = [role_symbol("u_cond", "conductor", &[("X", 0.0), ("Y", 10.0), ("Z", 20.0)], &[])];
+        let (got, warnings) = bridged_pins("u_cond", vec![], &defs, &DeckOptions::default());
+        assert!(got.is_empty());
+        assert_eq!(
+            warnings,
+            ["K1: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください"]
+        );
+    }
+
+    /// Terminals named in the symbol's simulation setting still follow the contact type: a switch stays open until operated.
+    /// シミュレーションの設定で導通するピンを指定したスイッチも、操作するまでは開いています。
+    #[test]
+    fn explicit_pins_still_follow_the_contact_type() {
+        let mut def = role_symbol("u_sw_no", "conductor", &[("X", 0.0), ("Y", 10.0), ("Z", 20.0)], &["X", "Y"]);
+        def.category = "switch".into();
+        let defs = [def];
+        assert!(bridged_pins("u_sw_no", vec![], &defs, &DeckOptions::default()).0.is_empty());
+        assert_eq!(bridged_pins("u_sw_no", vec![], &defs, &operate("K1")).0, pairs(&[("X", "Y")]));
     }
 }
