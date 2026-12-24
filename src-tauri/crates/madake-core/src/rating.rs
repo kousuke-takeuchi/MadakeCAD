@@ -63,6 +63,8 @@ pub enum RatingError {
     NoQuantity,
     Ambiguous,
     WrongUnit,
+    /// 負の値 (読み取れるが、定格としては使えない)。
+    Negative,
 }
 
 /// 全角の英数字と記号を半角にし、Ω と µ の表記をそろえる。
@@ -128,8 +130,55 @@ fn ends_token(chars: &[char], at: usize) -> bool {
     }
 }
 
+fn skip_spaces_back(chars: &[char], mut at: usize) -> usize {
+    while at > 0 && chars[at - 1].is_whitespace() {
+        at -= 1;
+    }
+    at
+}
+
+/// 個数を掛ける記号か。
+fn is_multiplier(c: char) -> bool {
+    "×✕xX*".contains(c)
+}
+
+/// `at` の直前 (空白を除く) で、単位のない数が終わっているか ("1 500A" の 1)。"3P" や "NV-63" の数字は当たらない。
+fn follows_bare_number(chars: &[char], at: usize) -> bool {
+    let mut i = at;
+    while i > 0 && (chars[i - 1].is_ascii_digit() || ".,".contains(chars[i - 1])) {
+        i -= 1;
+    }
+    if !chars[i..at].iter().any(char::is_ascii_digit) {
+        return false;
+    }
+    match i.checked_sub(1).map(|p| chars[p]) {
+        None => true,
+        Some('+' | '-') => i == 1 || chars[i - 2].is_whitespace(),
+        Some(c) => !(c.is_alphanumeric() || "_~〜".contains(c)),
+    }
+}
+
+/// `at`〜`end` の数量が、分数・単位を共有する2つの値・空白で切れた数・個数を掛けた値の一部か。
+/// 一部だけを読むと間違った値になるので、数量として使わない。
+fn is_fragment(chars: &[char], at: usize, end: usize) -> bool {
+    let before = skip_spaces_back(chars, at);
+    let digit_before = |i: usize| i > 0 && chars[i - 1].is_ascii_digit();
+    if let Some(&c) = before.checked_sub(1).and_then(|i| chars.get(i)) {
+        if (c == '/' || is_multiplier(c)) && digit_before(skip_spaces_back(chars, before - 1)) {
+            return true;
+        }
+    }
+    if before < at && follows_bare_number(chars, before) {
+        return true;
+    }
+    let after = skip_spaces(chars, end);
+    chars.get(after).is_some_and(|c| is_multiplier(*c))
+        && chars.get(skip_spaces(chars, after + 1)).is_some_and(char::is_ascii_digit)
+}
+
 /// 数値の直後の単位 (接頭語つき) を読む。(単位, 倍率, 次の位置)。
-fn unit_at(chars: &[char], at: usize) -> Option<(Unit, f64, usize)> {
+/// 倍率の None は、m (ミリ) の誤記とみられる大文字の M (MA, MV, MW, MOHM)。
+fn unit_at(chars: &[char], at: usize) -> Option<(Unit, Option<f64>, usize)> {
     const UNITS: &[(&str, Unit)] = &[
         ("sq", Unit::Sq),
         ("mm2", Unit::Sq),
@@ -154,17 +203,19 @@ fn unit_at(chars: &[char], at: usize) -> Option<(Unit, f64, usize)> {
                 continue;
             }
             let Some(end) = eat(chars, start, word) else { continue };
+            let refused = prefix == Some('M')
+                && (unit != Unit::Ohm || (word != "Ω" && chars[start..end].iter().all(char::is_ascii_uppercase)));
             let end = eat_dc_ac(chars, end).unwrap_or(end);
             if ends_token(chars, end) {
-                return Some((unit, scale, end));
+                return Some((unit, (!refused).then_some(scale), end));
             }
         }
     }
     None
 }
 
-/// `at` から始まる数量 (値, 単位, 次の位置)。
-fn quantity_at(chars: &[char], at: usize) -> Option<(f64, Unit, usize)> {
+/// `at` から始まる数量 (値, 単位, 次の位置)。値の None は接頭語を読み取れないもの。
+fn quantity_at(chars: &[char], at: usize) -> Option<(Option<f64>, Unit, usize)> {
     let start = eat_dc_ac(chars, at).map_or(at, |i| skip_spaces(chars, i));
     let mut i = start;
     if matches!(chars.get(i), Some('+' | '-')) {
@@ -180,13 +231,14 @@ fn quantity_at(chars: &[char], at: usize) -> Option<(f64, Unit, usize)> {
     }
     let number: f64 = chars[start..i].iter().collect::<String>().parse().ok()?;
     let (unit, scale, end) = unit_at(chars, skip_spaces(chars, i))?;
-    Some((number * scale, unit, end))
+    Some((scale.map(|scale| number * scale), unit, end))
 }
 
 /// 文字列を読み、基本単位 (A, V, W, Ω, mm²) の値にする。
 ///
 /// 数値だけの文字はその欄の単位の値。単位つきの数量は文字全体から探し、欲しい単位の値が1つだけならその値。
-/// 型番の中の数字 (FA-2015 など) は数量とみなさない。
+/// 型番の中の数字 (FA-2015 など) は数量とみなさない。欲しい単位の数量に、分数や掛け算の一部 (1/2A, 2×5A など) や
+/// 大文字の M (500MA) があれば、残りの数量からも読み取らない。
 pub fn parse_quantity(text: &str, unit: Unit) -> Result<f64, RatingError> {
     let chars = normalize(text);
     let whole: String = chars.iter().collect();
@@ -195,20 +247,25 @@ pub fn parse_quantity(text: &str, unit: Unit) -> Result<f64, RatingError> {
             return Ok(v);
         }
     }
-    let mut found: Vec<(f64, Unit)> = Vec::new();
+    let mut found: Vec<(Result<f64, RatingError>, Unit)> = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         match quantity_at(&chars, i).filter(|_| starts_token(&chars, i)) {
             Some((value, u, end)) => {
+                let value = if is_fragment(&chars, i, end) {
+                    Err(RatingError::Ambiguous)
+                } else {
+                    value.ok_or(RatingError::NoQuantity)
+                };
                 found.push((value, u));
                 i = end;
             }
             None => i += 1,
         }
     }
-    let mut values = found.iter().filter(|(_, u)| *u == unit).map(|(v, _)| *v);
-    match values.next() {
-        Some(first) if values.all(|v| (v - first).abs() <= first.abs() * 1e-9) => Ok(first),
+    let values: Vec<f64> = found.iter().filter(|(_, u)| *u == unit).map(|(v, _)| *v).collect::<Result<_, _>>()?;
+    match values.split_first() {
+        Some((first, rest)) if rest.iter().all(|v| (v - first).abs() <= first.abs() * 1e-9) => Ok(*first),
         Some(_) => Err(RatingError::Ambiguous),
         None if found.is_empty() => Err(RatingError::NoQuantity),
         None => Err(RatingError::WrongUnit),
@@ -253,8 +310,14 @@ const ATTRIBUTES: &[(&str, Unit)] = &[
 ];
 
 fn attribute_message(label: &str, key: &str, text: &str, unit: Unit, error: RatingError) -> String {
-    if error == RatingError::Ambiguous {
-        return format!("{label}: 属性 {key} の値「{text}」に数値が複数あります。1つだけ入力してください");
+    match error {
+        RatingError::Ambiguous => {
+            return format!("{label}: 属性 {key} の値「{text}」に数値が複数あります。1つだけ入力してください");
+        }
+        RatingError::Negative => {
+            return format!("{label}: 属性 {key} の値「{text}」が負の値です。0 以上の値を入力してください");
+        }
+        RatingError::NoQuantity | RatingError::WrongUnit => {}
     }
     let how = match unit {
         Unit::Ampere => "数値と単位 (例: 5A、500mA)",
@@ -287,7 +350,8 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         let filled = |key: &str| opts.attr(s, key).filter(|t| !t.trim().is_empty());
         for &(key, unit) in ATTRIBUTES {
             let Some(text) = filled(key) else { continue };
-            if let Err(error) = parse_quantity(text, unit) {
+            let read = parse_quantity(text, unit).and_then(|v| if v < 0.0 { Err(RatingError::Negative) } else { Ok(v) });
+            if let Err(error) = read {
                 push(key, text, error, attribute_message(label, key, text, unit, error));
             }
         }
@@ -304,20 +368,20 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
                 push("value", value, error, message);
             }
         };
-        if (role == Some(SimRole::Fuse) || (role.is_none() && def.id == "fuse")) && opts.number(s, "rating_a").is_none() {
+        if crate::spice::is_fuse(&def) && opts.number(s, "rating_a").is_none() {
             check_value(
                 Unit::Ampere,
                 format!("{label}: 値「{value}」から定格電流を読み取れません。属性 rating_a に定格電流を入力してください"),
             );
         }
-        let source_message = |volts: u32, key: &str| {
-            format!("{label}: 値「{value}」から電源電圧を読み取れません。{volts}V として計算しています。属性 {key} に電圧を入力してください")
+        let source_message = |what: &str, volts: u32, key: &str| {
+            format!("{label}: 値「{value}」から{what}を読み取れません。{volts}V として計算しています。属性 {key} に電圧を入力してください")
         };
         if (role == Some(SimRole::Source) || (role.is_none() && def.id == "battery")) && filled("voltage").is_none() {
-            check_value(Unit::Volt, source_message(24, "voltage"));
+            check_value(Unit::Volt, source_message("電源電圧", 24, "voltage"));
         }
         if role == Some(SimRole::Converter) && filled("v_out").is_none() {
-            check_value(Unit::Volt, source_message(12, "v_out"));
+            check_value(Unit::Volt, source_message("出力電圧", 12, "v_out"));
         }
     }
     out
@@ -418,6 +482,77 @@ mod tests {
     #[test]
     fn two_values_are_ambiguous() {
         assert_eq!(amps("5A/10A"), Err(RatingError::Ambiguous));
+    }
+
+    /// An upper-case M before A, V or W is refused, because it usually means milli typed in capitals.
+    /// A・V・W の前の大文字の M は、m (ミリ) の誤記とみられるため読み取りません。
+    #[test]
+    fn an_upper_case_m_before_ampere_volt_or_watt_is_refused() {
+        for (text, unit) in [("500MA", Unit::Ampere), ("10MV", Unit::Volt), ("5MW", Unit::Watt), ("500MA 5A", Unit::Ampere)] {
+            assert_eq!(parse_quantity(text, unit), Err(RatingError::NoQuantity), "{text}");
+        }
+    }
+
+    /// Mega-ohms are read when written with the ohm sign or as Mohm.
+    /// MΩ や Mohm と書いた抵抗は、メガオームとして読み取ります。
+    #[test]
+    fn mega_ohms_are_read() {
+        for text in ["10MΩ", "10Mohm", "10 Mohms"] {
+            assert_eq!(parse_quantity(text, Unit::Ohm), Ok(10e6), "{text}");
+        }
+    }
+
+    /// MOHM in capitals only is refused, because milli and mega cannot be told apart.
+    /// すべて大文字の MOHM は、ミリとメガを区別できないため読み取りません。
+    #[test]
+    fn an_all_capitals_mohm_is_refused() {
+        for text in ["10MOHM", "10MOHMS"] {
+            assert_eq!(parse_quantity(text, Unit::Ohm), Err(RatingError::NoQuantity), "{text}");
+        }
+    }
+
+    /// A current written as a fraction is refused.
+    /// 分数で書かれた電流は読み取りません。
+    #[test]
+    fn fractions_are_refused() {
+        for text in ["1/2A", "3/4A", "1 1/2A", "1 / 2A", "１／２Ａ"] {
+            assert_eq!(amps(text), Err(RatingError::Ambiguous), "{text}");
+        }
+    }
+
+    /// Two voltages that share one unit, such as AC100/200V, are refused, while the current next to them is still read.
+    /// 「AC100/200V」のように2つの電圧が並ぶ文字から電圧は読み取りません。並べて書かれた電流は読み取ります。
+    #[test]
+    fn two_voltages_sharing_a_unit_are_refused() {
+        assert_eq!(parse_quantity("AC100/200V", Unit::Volt), Err(RatingError::Ambiguous));
+        assert_eq!(amps("AC100/200V 5A"), Ok(5.0));
+    }
+
+    /// A number split by a space, such as 1 500A, is refused.
+    /// 「1 500A」のように空白で区切られた数値は読み取りません。
+    #[test]
+    fn a_number_split_by_a_space_is_refused() {
+        for text in ["1 500A", "1 000A", "1.5 2A", "5, 10A"] {
+            assert_eq!(amps(text), Err(RatingError::Ambiguous), "{text}");
+        }
+    }
+
+    /// A rating multiplied by a count is refused, whichever side the count is on.
+    /// 「2×5A」や「5A×2」のように個数を掛けた定格は読み取りません。
+    #[test]
+    fn a_rating_with_a_multiplier_is_refused() {
+        for text in ["2×5A", "5A×2", "2x5A", "2*5A", "5A*2", "5Ax2", "2 x 5A", "5A x 2", "２＊５Ａ"] {
+            assert!(amps(text).is_err(), "{text}: {:?}", amps(text));
+        }
+    }
+
+    /// Text beside a rating that is not a number, such as poles or a series name, does not prevent reading it.
+    /// 極数やシリーズ名など、数値でない文字が並んでいても定格を読み取ります。
+    #[test]
+    fn words_beside_a_rating_do_not_matter() {
+        for text in ["2P2E 20A", "NV-63 20A", "3P/20A", "20A 3P", "250V, 20A", "1φ 20A"] {
+            assert_eq!(amps(text), Ok(20.0), "{text}");
+        }
     }
 
     /// A voltage is not accepted where a current is expected.
@@ -521,6 +656,27 @@ mod tests {
         assert!(issues("u_load", "", &[("current_a", " "), ("v_min", "")]).is_empty());
     }
 
+    /// A negative current is reported, because a load with it would otherwise be calculated as an unknown load.
+    /// 負の電流は指摘します。そのままでは電流が未入力の負荷として計算されるためです。
+    #[test]
+    fn a_negative_current_is_reported() {
+        let found = issues("u_load", "", &[("current_a", "-2")]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].error, RatingError::Negative);
+        assert_eq!(found[0].message, "X1: 属性 current_a の値「-2」が負の値です。0 以上の値を入力してください");
+    }
+
+    /// A negative voltage, resistance or efficiency is reported the same way, and zero is accepted.
+    /// 電圧・抵抗・効率も負の値なら同じように指摘し、0 は指摘しません。
+    #[test]
+    fn other_negative_ratings_are_reported() {
+        for (key, text) in [("voltage", "-24V"), ("r_int_ohm", "-0.1"), ("eta", "-0.9")] {
+            let found = issues("u_load", "", &[(key, text)]);
+            assert!(found.len() == 1 && found[0].error == RatingError::Negative, "{key}: {found:?}");
+        }
+        assert!(issues("u_load", "", &[("current_a", "0")]).is_empty());
+    }
+
     /// A converter whose output voltage cannot be read from its value says that 12 V is used.
     /// 変換器の値から出力電圧を読み取れないときは、12V で計算していると知らせます。
     #[test]
@@ -530,7 +686,7 @@ mod tests {
         assert_eq!(found[0].field, "value");
         assert_eq!(
             found[0].message,
-            "X1: 値「SD-25B-12」から電源電圧を読み取れません。12V として計算しています。属性 v_out に電圧を入力してください"
+            "X1: 値「SD-25B-12」から出力電圧を読み取れません。12V として計算しています。属性 v_out に電圧を入力してください"
         );
     }
 

@@ -169,6 +169,14 @@ impl DeckOptions {
     }
 }
 
+/// ヒューズとして定格を判定するシンボルか (役割がヒューズ、または役割のない同梱の fuse)。
+pub(crate) fn is_fuse(def: &SymbolDef) -> bool {
+    match &def.sim {
+        Some(sim) => sim.role == SimRole::Fuse,
+        None => def.id == "fuse",
+    }
+}
+
 /// 導通部品がつなぐピンのまとまり。None は組を決められない。
 /// `explicit` はシンボル定義で指定した導通ピン (空なら指定なし)。
 fn contact_groups<'a>(

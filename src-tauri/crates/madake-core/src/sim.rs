@@ -418,7 +418,7 @@ fn loads(
         };
         let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
         let mut candidates: Vec<(LimitKind, f64, f64)> = Vec::new(); // (種類, 限度, その限度と比べる電流)
-        if role == Some(SimRole::Fuse) || (role.is_none() && def.id == "fuse") {
+        if crate::spice::is_fuse(def) {
             if let Some(r) = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok()) {
                 candidates.push((LimitKind::FuseRating, r, max_kind(&|k| matches!(k, ElementKind::Bridge))));
             }
@@ -491,7 +491,7 @@ fn findings(
             });
         };
         // ヒューズ: 役割 fuse か同梱の fuse。定格は rating_a、無ければ値の文字
-        if role == Some(SimRole::Fuse) || (role.is_none() && def.id == "fuse") {
+        if crate::spice::is_fuse(def) {
             let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
             if let Some(rating) = rating {
                 let amps = max_of(els, &|k| matches!(k, ElementKind::Bridge));
