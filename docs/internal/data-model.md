@@ -7,6 +7,7 @@ MadakeCADの永続データは3系統ある:
 | データ | 形式 | 場所 | マスタ権 |
 |---|---|---|---|
 | 図面ドキュメント | `.mdkproj`(整形JSON) | ユーザーが選ぶパス | 図面の全て(自己完結) |
+| 図面のバックアップ | `<ファイル名>.mdkproj.bak` | `.mdkproj`の隣 | 1つ前の保存の内容(保存のたびに入れ替わる。`io::backup_path`) |
 | 部品DB | SQLite | アプリデータdir `MadakeCAD/parts.sqlite`(`MADAKE_PARTS_DB`で変更可) | 部品・電線品番のマスタ |
 | チャット履歴 | `<プロジェクト名>.chat.json` | `.mdkproj`の隣 | AI会話 |
 
