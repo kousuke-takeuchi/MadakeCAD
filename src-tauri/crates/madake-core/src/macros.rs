@@ -654,7 +654,8 @@ pub fn base_point(entities: &[&Entity]) -> Point {
 fn derive_id(name: &str) -> String {
     let mut id = String::new();
     for ch in name.chars() {
-        if ch.is_ascii_alphanumeric() {
+        // 日本語などの文字も残す (英数字だけにすると「モータ1」と「ポンプ1」が同じ「1」になり、保存で上書きし合う)
+        if ch.is_alphanumeric() {
             id.push(ch.to_ascii_lowercase());
         } else if !id.ends_with('_') {
             id.push('_');
@@ -682,7 +683,7 @@ pub fn write_macro_to(dir: &Path, m: &Macro) -> Result<PathBuf> {
     let file: String = m
         .id
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
         .collect();
     let path = dir.join(format!("{file}.json"));
     std::fs::write(&path, serde_json::to_string_pretty(m)?)?;
@@ -1459,6 +1460,42 @@ mod tests {
         )
         .expect("保存");
         assert_eq!(m.id, "motor_starter_dol");
+    }
+
+    /// Macros whose names differ only in Japanese text get different ids and different files, so saving one does not overwrite the other.
+    /// 日本語の部分だけが違う名前のマクロは、別のidと別のファイルになる(片方の保存でもう片方が上書きされない)。
+    #[test]
+    fn macros_with_different_japanese_names_do_not_share_a_file() {
+        let (mut engine, sheet_id) = new_engine();
+        let s = symbol(&mut engine, sheet_id, "lamp", "L1", 50.0, 50.0);
+        let save = |name: &str| {
+            save_macro(engine.project(), sheet_id, &[s], &MacroMeta { name: name.into(), ..Default::default() }).expect("保存")
+        };
+        let motor = save("モータ1");
+        let pump = save("ポンプ1");
+        assert_eq!(motor.id, "モータ1");
+        assert_ne!(motor.id, pump.id);
+        let dir = std::env::temp_dir().join(format!("madake-macro-names-{}", Uuid::new_v4().simple()));
+        let a = write_macro_to(&dir, &motor).expect("書き出し");
+        let b = write_macro_to(&dir, &pump).expect("書き出し");
+        assert_ne!(a, b);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Characters that cannot be part of a file name are replaced in the macro's file name, so a name like "A/B: 1" cannot leave the macros folder.
+    /// ファイル名に使えない文字はマクロのファイル名で置き換えられる(「A/B: 1」のような名前でもマクロのフォルダの外へ出ない)。
+    #[test]
+    fn a_macro_file_name_never_leaves_the_folder() {
+        let (mut engine, sheet_id) = new_engine();
+        let s = symbol(&mut engine, sheet_id, "lamp", "L1", 50.0, 50.0);
+        let mut m = save_macro(engine.project(), sheet_id, &[s], &MacroMeta { name: "x".into(), ..Default::default() }).expect("保存");
+        m.id = "../A/B: 1".into();
+        let dir = std::env::temp_dir().join(format!("madake-macro-safe-{}", Uuid::new_v4().simple()));
+        let path = write_macro_to(&dir, &m).expect("書き出し");
+        assert_eq!(path.parent(), Some(dir.as_path()));
+        assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("___A_B__1.json"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// Inserting a macro puts its base point exactly under the cursor position.

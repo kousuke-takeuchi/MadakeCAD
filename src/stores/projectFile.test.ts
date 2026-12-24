@@ -60,6 +60,62 @@ describe("projectFile store: 開いているファイルと未保存の編集", 
     expect(file.fileName).toBeNull();
   });
 
+  /** 図面の通知の受け口をつないで、届いた通知を渡す関数を返す。 */
+  async function connect(): Promise<(p: Patch) => void> {
+    let handler: ((p: Patch) => void) | null = null;
+    vi.spyOn(ipc, "getProject").mockResolvedValue({ revision: 5, project: project(), can_undo: false, can_redo: false });
+    vi.spyOn(ipc, "listSymbols").mockResolvedValue([]);
+    vi.spyOn(ipc, "listFrameTemplates").mockResolvedValue({ templates: [], issues: [] });
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 6, can_undo: false, can_redo: false });
+    vi.spyOn(ipc, "onPatch").mockImplementation(async (h) => {
+      handler = h;
+      return () => {};
+    });
+    await useDocumentStore().bootstrap();
+    return (p) => handler!(p);
+  }
+
+  // ja: 画面の外 (madake open・MCP・AI) が別の図面に入れ替えると保存先を忘れる (上書き保存で前のファイルを別の図面で上書きしない)
+  it("forgets the save location when the drawing is replaced from outside the window, so saving cannot overwrite the previous file", async () => {
+    const deliver = await connect();
+    vi.spyOn(ipc, "loadProject").mockResolvedValue(replaced(6, "a"));
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    await file.open("/work/a.mdkproj");
+    expect(file.path).toBe("/work/a.mdkproj");
+    deliver(replaced(7, "b"));
+    expect(file.path).toBeNull();
+    expect(file.dirty).toBe(true);
+    const save = vi.spyOn(ipc, "saveProject").mockResolvedValue();
+    expect(await file.save()).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  // ja: 画面の「開く」は、同じ入れ替えの通知が先に届いても、開いたファイルを保存先として覚える
+  it("keeps the opened file as the save location even when the notice of the same replacement arrives first", async () => {
+    const deliver = await connect();
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    vi.spyOn(ipc, "loadProject").mockImplementation(async () => {
+      deliver(replaced(6, "a"));
+      return replaced(6, "a");
+    });
+    await file.open("/work/a.mdkproj");
+    expect(file.path).toBe("/work/a.mdkproj");
+    expect(file.dirty).toBe(false);
+  });
+
+  // ja: 画面の「開く」の通知があとから届いても、保存先は変わらない
+  it("does not forget the save location when the notice of the window's own open arrives afterwards", async () => {
+    const deliver = await connect();
+    vi.spyOn(ipc, "loadProject").mockResolvedValue(replaced(6, "a"));
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    await file.open("/work/a.mdkproj");
+    deliver(replaced(6, "a"));
+    expect(file.path).toBe("/work/a.mdkproj");
+  });
+
   // ja: 図面を編集すると未保存の編集ありになる
   it("editing the drawing marks it as having unsaved changes", () => {
     const file = useProjectFileStore();

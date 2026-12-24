@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4742仕様項目**。
+全6領域・**4747仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -963,6 +963,8 @@
 - マクロの保存では線番は捨てられ(図面ごとに振り直すため)、ネットラベルは回路の一部としてそのまま残る。 <sub>`saving_a_macro_drops_wire_numbers_but_keeps_net_labels`</sub>
 - 選択が空のマクロ保存は拒否され、そのシートに無いエンティティidは黙って飛ばさずエラーになる。 <sub>`saving_a_macro_refuses_an_empty_or_unknown_selection`</sub>
 - idを指定せずに保存したマクロは名前から安定したidが作られる(保存ダイアログは名前だけ聞けばよい)。 <sub>`a_macro_without_an_id_derives_one_from_its_name`</sub>
+- 日本語の部分だけが違う名前のマクロは、別のidと別のファイルになる(片方の保存でもう片方が上書きされない)。 <sub>`macros_with_different_japanese_names_do_not_share_a_file`</sub>
+- ファイル名に使えない文字はマクロのファイル名で置き換えられる(「A/B: 1」のような名前でもマクロのフォルダの外へ出ない)。 <sub>`a_macro_file_name_never_leaves_the_folder`</sub>
 - マクロを挿入すると、基準点がちょうど指定した位置(カーソル位置)へ来る。 <sub>`inserting_a_macro_lands_the_base_point_on_the_cursor`</sub>
 - 回転を指定して挿入すると、回路全体が挿入点を中心に回り、各シンボルの向きも一緒に回る。 <sub>`inserting_a_macro_rotated_turns_the_whole_circuit`</sub>
 - マクロの挿入では参照記号が図面で使用済みの最大値の次から振り直され、マクロ内の関係は保たれる(K1/K2は別のリレーのまま、コイルとその接点は同じ記号を共有し続ける)。 <sub>`inserting_a_macro_renumbers_references_after_the_existing_ones`</sub>
@@ -4788,6 +4790,9 @@
 ### プロジェクトファイル (開く/保存/最近使ったファイル)
 
 - 起動直後は読み込み済みの図面が「保存済み」の基準になり、未保存の編集は無い <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 画面の外 (madake open・MCP・AI) が別の図面に入れ替えると保存先を忘れる (上書き保存で前のファイルを別の図面で上書きしない) <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 画面の「開く」は、同じ入れ替えの通知が先に届いても、開いたファイルを保存先として覚える <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 画面の「開く」の通知があとから届いても、保存先は変わらない <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - 図面を編集すると未保存の編集ありになる <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - undoで保存時と同じ内容に戻しても未保存の印は消えない (revisionは戻らない) <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - ファイルを開くとそのパスが保存先になり、未保存の編集は無くなる <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
