@@ -23,8 +23,19 @@ pub const REMARK_NO_DEVICE: &str = "none";
 /// ネットのラベル名を書く。"multi"・"none"が当てはまるときはそちらを優先する。
 pub const REMARK_BRANCH: &str = "branch";
 
-/// CSVフィールドのエスケープ(カンマ・引用符・改行を含む場合はクォート)。
+/// CSVフィールドのエスケープ。[`csv_escape_raw`] に加えて、表計算ソフトが数式として実行する
+/// 文字列 (`=` `+` `-` `@` で始まり、数値でないもの。例 `=A1+K1`、`-K1:A1`) は先頭に`'`を付ける
+/// (OWASPの推奨する無効化)。読み込み直すCSVには使わない ([`csv_row_raw`])。
 pub(crate) fn csv_escape(s: &str) -> String {
+    if s.starts_with(['=', '+', '-', '@']) && s.parse::<f64>().is_err() {
+        csv_escape_raw(&format!("'{s}"))
+    } else {
+        csv_escape_raw(s)
+    }
+}
+
+/// 文字を変えないCSVフィールドのエスケープ(カンマ・引用符・改行を含む場合はクォート)。
+pub(crate) fn csv_escape_raw(s: &str) -> String {
     if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
@@ -36,6 +47,16 @@ pub(crate) fn csv_row(fields: &[String]) -> String {
     fields
         .iter()
         .map(|f| csv_escape(f))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// [`csv_row`] の文字を変えない版。書き出したものを読み込み直すCSVに使う。
+#[allow(dead_code)]
+pub(crate) fn csv_row_raw(fields: &[String]) -> String {
+    fields
+        .iter()
+        .map(|f| csv_escape_raw(f))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -2521,5 +2542,38 @@ mod tests {
     #[test]
     fn a_field_with_a_carriage_return_is_quoted() {
         assert_eq!(csv_escape("a\rb"), "\"a\rb\"");
+    }
+
+    /// Text that a spreadsheet would run as a formula is written with a leading single quote.
+    /// 表計算ソフトが数式として実行する文字列は、先頭に一重引用符を付けて書き出す。
+    #[test]
+    fn a_field_that_looks_like_a_formula_is_neutralised() {
+        assert_eq!(csv_escape("=A1+K1"), "'=A1+K1");
+        assert_eq!(csv_escape("-K1"), "'-K1");
+        assert_eq!(csv_escape("+K1"), "'+K1");
+        assert_eq!(csv_escape("@K1"), "'@K1");
+    }
+
+    /// Plain numbers and ordinary text are written unchanged.
+    /// 数値と普通の文字列は、そのまま書き出す。
+    #[test]
+    fn numbers_and_ordinary_text_are_not_changed() {
+        for s in ["-12.5", "+5", "K1", ""] {
+            assert_eq!(csv_escape(s), s);
+        }
+    }
+
+    /// A neutralised field that contains a comma is still wrapped in quotes.
+    /// 一重引用符を付けた欄にカンマがあれば、引用符でも囲む。
+    #[test]
+    fn a_neutralised_field_with_a_comma_is_still_quoted() {
+        assert_eq!(csv_escape("=A1,B1"), "\"'=A1,B1\"");
+    }
+
+    /// Files meant to be imported again keep their text exactly, without the added quote.
+    /// 読み込み直すためのCSVは、一重引用符を付けずに元の文字列のまま書き出す。
+    #[test]
+    fn the_raw_row_keeps_the_text_as_it_is() {
+        assert_eq!(csv_row_raw(&["-K1".to_string(), "=a,b".to_string()]), "-K1,\"=a,b\"");
     }
 }
