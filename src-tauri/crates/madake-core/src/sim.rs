@@ -4,7 +4,7 @@
 //! 検証エンジン(verify)と違い近似フォールバックはしない: シミュレーションは
 //! 「実解を見る」機能なので、ngspice未導入は明示エラーで導入を案内する。
 //!
-//! 条件 ([`SimOptions`]): スイッチの開路、部品の属性の置き換え (例: モーターの拘束電流)、
+//! 条件 ([`SimOptions`]): スイッチの開路と操作指定、部品の属性の置き換え (例: モーターの拘束電流)、
 //! ネットの地絡。結果の [`SimFinding`] は定格を超えた所 (ヒューズ・ピン・電源・変換器・電線・負荷の電圧)。
 
 use std::collections::BTreeMap;
@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{Entity, Sheet};
 use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
-use crate::spice::ElementKind;
+use crate::spice::{ContactMode, ElementKind};
 use crate::symbol::{SimRole, SymbolDef};
 use crate::verify::Severity;
 use crate::EntityId;
@@ -30,7 +30,7 @@ pub enum SimError {
     Ngspice(#[from] crate::ngspice::NgspiceError),
 }
 
-/// 計算の前提。シミュレーションと図面の検証が同じ文を出す。
+/// 計算の前提のうち、シミュレーションと図面の検証が同じ文を出すもの。
 pub const ASSUMPTIONS: &[&str] = &[
     "直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。",
     "電流 (current_a) が未入力の負荷は、電流が流れないもの (1 MΩ) として計算しています。",
@@ -38,6 +38,19 @@ pub const ASSUMPTIONS: &[&str] = &[
     "ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。",
     crate::rating::AMPACITY_NOTE,
 ];
+
+/// 計算の前提。共通の文に、接点の扱いの文を足す。
+pub fn assumptions(contacts: ContactMode) -> Vec<&'static str> {
+    let contact_note = match contacts {
+        ContactMode::AsDrawn => {
+            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算しています。操作した状態は、機器を操作指定して計算してください。"
+        }
+        ContactMode::AllClosed { .. } => {
+            "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。"
+        }
+    };
+    ASSUMPTIONS.iter().copied().chain([contact_note]).collect()
+}
 
 /// シミュレーションの条件。全項目が省略可 (省略 = 図面のまま)。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
@@ -54,6 +67,9 @@ pub struct SimOptions {
     /// 故障 (電線・ピンで指定した短絡、電線の断線)。
     #[serde(default)]
     pub faults: Vec<crate::model::SimFault>,
+    /// 操作した状態にする機器の参照記号 (a接点は閉、b接点は開、c接点はa接点側)。
+    #[serde(default)]
+    pub operated: Vec<String>,
 }
 
 impl SimOptions {
@@ -239,6 +255,8 @@ pub fn simulate_op_opts_with(
         overrides: opts.overrides.clone(),
         shorts: opts.shorts.clone(),
         faults: opts.faults.clone(),
+        contacts: ContactMode::AsDrawn,
+        operated: opts.operated.clone(),
     };
     let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
     let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
@@ -257,6 +275,9 @@ pub fn simulate_op_opts_with(
     let mut warnings = Vec::new();
     if !open_switches.is_empty() {
         warnings.push(format!("開路指定: {}", open_switches.join(", ")));
+    }
+    if !opts.operated.is_empty() {
+        warnings.push(format!("操作指定: {}", opts.operated.join(", ")));
     }
     for (r, attrs) in &opts.overrides {
         let list: Vec<String> = attrs.iter().map(|(k, v)| format!("{k}={v}")).collect();
@@ -341,7 +362,7 @@ pub fn simulate_op_opts_with(
         findings,
         loads,
         status: crate::verify::SolveStatus::Solved,
-        assumptions: ASSUMPTIONS.iter().map(|s| s.to_string()).collect(),
+        assumptions: assumptions(ContactMode::AsDrawn).iter().map(|s| s.to_string()).collect(),
     })
 }
 
@@ -654,8 +675,8 @@ mod tests {
         assert!(matches!(err, SimError::Ngspice(_)), "{err:?}");
     }
 
-    /// The DC operating point reports per-net voltages (0-24 V here) and per-component current and power (a 2 A lamp shows ~2 A / ~48 W).
-    /// DC動作点はネットごとの電圧(この例では0〜24V)と部品ごとの電流・電力を報告する(2Aランプは約2A/約48W)。
+    /// With the switch operated, the DC operating point reports per-net voltages (0-24 V here) and per-component current and power (a 2 A lamp shows ~2 A / ~48 W).
+    /// スイッチを操作すると、DC動作点はネットごとの電圧(この例では0〜24V)と部品ごとの電流・電力を報告する(2Aランプは約2A/約48W)。
     #[test]
     fn op_reports_net_voltages_and_component_currents() {
         let Some(exe) = crate::ngspice::find_ngspice() else {
@@ -663,7 +684,8 @@ mod tests {
             return;
         };
         let sheet = series_circuit("2");
-        let r = simulate_op_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &[]).unwrap();
+        let opts = SimOptions { operated: vec!["SW1".into()], ..Default::default() };
+        let r = simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap();
         assert!((r.voltage - 24.0).abs() < 1e-9);
         // 2A負荷 (24V/12Ω)。配線・橋は1mΩなのでほぼ2A
         let l1 = r.components.iter().find(|c| c.reference == "L1").unwrap();
@@ -677,8 +699,8 @@ mod tests {
         assert!((vmax - 24.0).abs() < 0.01, "{vmax}");
     }
 
-    /// Declaring a switch open in the what-if analysis drops the load current to zero, and the result notes which switches were opened.
-    /// what-ifでスイッチを開路指定すると負荷電流はゼロになり、結果にどのスイッチを開いたかが明記される。
+    /// Declaring an operated switch open in the what-if analysis drops the load current to zero, and the result notes which switches were opened.
+    /// what-ifで操作状態のスイッチを開路指定すると負荷電流はゼロになり、結果にどのスイッチを開いたかが明記される。
     #[test]
     fn open_switch_cuts_the_current() {
         let Some(exe) = crate::ngspice::find_ngspice() else {
@@ -686,13 +708,8 @@ mod tests {
             return;
         };
         let sheet = series_circuit("2");
-        let r = simulate_op_with(
-            &exe,
-            &sheet,
-            &sheet_symbol_defs(&sheet),
-            &["SW1".to_string()],
-        )
-        .unwrap();
+        let opts = SimOptions { open_switches: vec!["SW1".into()], operated: vec!["SW1".into()], ..Default::default() };
+        let r = simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap();
         let l1 = r.components.iter().find(|c| c.reference == "L1").unwrap();
         assert!(l1.amps < 1e-3, "開路で電流はほぼ0: {l1:?}");
         assert!(r.warnings.iter().any(|w| w.contains("SW1")));
@@ -1430,7 +1447,7 @@ mod tests {
         let r = simulate_op_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &[]).unwrap();
         assert_eq!(r.status, crate::verify::SolveStatus::Solved);
         assert!(!r.assumptions.is_empty());
-        assert_eq!(r.assumptions, ASSUMPTIONS);
+        assert_eq!(r.assumptions, assumptions(ContactMode::AsDrawn));
     }
 
     /// 電源 → ヒューズ (定格 500A) → 負荷の直列回路で、電線の太さと負荷の電流を指定する。
@@ -1489,5 +1506,60 @@ mod tests {
         assert_eq!(f.reference, "F1");
         assert_eq!(f.entity_ids, vec![id_of(&sheet, "F1")]);
         assert!(f.message.starts_with("F1: 属性 rating_a の値「abc」"), "{f:?}");
+    }
+
+    /// battery - F1 - (指定の接点 SW1) - 2A のランプ の直列回路を、操作指定を付けて解く。
+    fn run_contact(symbol_id: &str, operated: &[&str]) -> Option<SimOpResult> {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return None;
+        };
+        let mut sheet = series_circuit("2");
+        for e in sheet.entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                if s.reference == "SW1" {
+                    s.symbol_id = symbol_id.into();
+                }
+            }
+        }
+        let opts = SimOptions { operated: operated.iter().map(|r| r.to_string()).collect(), ..Default::default() };
+        Some(simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap())
+    }
+
+    /// A lamp behind a make pushbutton draws no current until the pushbutton is operated.
+    /// a接点の押しボタンの先のランプは、押しボタンを操作すると電流が流れます。
+    #[test]
+    fn a_make_pushbutton_passes_current_only_when_operated() {
+        let Some(rest) = run_contact("pushbutton_no", &[]) else { return };
+        assert!(amps(&rest, "L1") < 1e-3, "{:?}", rest.components);
+        let Some(pushed) = run_contact("pushbutton_no", &["SW1"]) else { return };
+        assert!((amps(&pushed, "L1") - 2.0).abs() < 0.01, "{:?}", pushed.components);
+    }
+
+    /// A lamp behind an emergency stop draws current until the emergency stop is operated.
+    /// 非常停止の先のランプは、非常停止を操作すると電流が止まります。
+    #[test]
+    fn an_emergency_stop_cuts_the_current_when_operated() {
+        let Some(rest) = run_contact("emergency_stop", &[]) else { return };
+        assert!((amps(&rest, "L1") - 2.0).abs() < 0.01, "{:?}", rest.components);
+        let Some(pushed) = run_contact("emergency_stop", &["SW1"]) else { return };
+        assert!(amps(&pushed, "L1") < 1e-3, "{:?}", pushed.components);
+    }
+
+    /// The result names the devices that were operated.
+    /// 結果には、操作指定した機器が示されます。
+    #[test]
+    fn the_result_names_the_operated_devices() {
+        let Some(r) = run_contact("pushbutton_no", &["K1", "SW1"]) else { return };
+        assert!(r.warnings.iter().any(|w| w == "操作指定: K1, SW1"), "{:?}", r.warnings);
+    }
+
+    /// The assumptions of a simulation say which state the switches and contacts are calculated in.
+    /// シミュレーションの計算の前提には、スイッチと接点をどの状態で計算したかが示されます。
+    #[test]
+    fn the_assumptions_state_the_contact_positions() {
+        let Some(r) = run_contact("pushbutton_no", &[]) else { return };
+        let sentence = "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算しています。操作した状態は、機器を操作指定して計算してください。";
+        assert!(r.assumptions.iter().any(|a| a == sentence), "{:?}", r.assumptions);
     }
 }

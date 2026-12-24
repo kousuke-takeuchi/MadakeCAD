@@ -9,8 +9,8 @@ use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
 use crate::netlist::{extract_netlist, on_wire, pin_positions, CONNECT_EPS};
 use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
-use crate::spice::DeckOptions;
-use crate::symbol::SymbolDef;
+use crate::spice::{ContactMode, DeckOptions};
+use crate::symbol::{ContactKind, ContactPosition, SimRole, SymbolDef};
 use crate::EntityId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -67,8 +67,23 @@ fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Pat
             assumptions: Vec::new(),
         };
     }
-    let solved = simulate(sheet, symbols, exe);
+    let mut solved = simulate(sheet, symbols, exe, ContactPosition::Rest);
     let mut diagnostics = verify_sheet_with(sheet, symbols, solved.result.as_ref());
+
+    // c接点があるシートは切り替えた側も計算し、初めて出た指摘を足す
+    if solved.has_source && has_switching_contact(sheet, symbols) {
+        let other = simulate(sheet, symbols, exe, ContactPosition::Operated);
+        let found: BTreeSet<(String, Vec<EntityId>)> =
+            diagnostics.iter().map(|d| (d.code.clone(), d.entity_ids.clone())).collect();
+        diagnostics.extend(
+            verify_sheet_with(sheet, symbols, other.result.as_ref())
+                .into_iter()
+                .filter(|d| !found.contains(&(d.code.clone(), d.entity_ids.clone()))),
+        );
+        if matches!(other.status, SolveStatus::Failed { .. }) && !matches!(solved.status, SolveStatus::Failed { .. }) {
+            solved.status = other.status;
+        }
+    }
 
     let mut note = |severity: Severity, code: &str, message: String| {
         diagnostics.push(Diagnostic { severity, code: code.into(), message, sheet_id: sheet.id, entity_ids: Vec::new() });
@@ -88,8 +103,9 @@ fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Pat
                 "ngspiceが見つからないため、電流と電圧は近似計算で判定しています。ngspiceを導入すると回路計算で判定します".into(),
             ),
         }
-        assumptions = crate::sim::ASSUMPTIONS.iter().map(|s| s.to_string()).collect();
-        note(Severity::Info, "elec.assumptions", format!("計算の前提: {}", crate::sim::ASSUMPTIONS.join(" ")));
+        let list = crate::sim::assumptions(ContactMode::AllClosed { changeover: ContactPosition::Rest });
+        note(Severity::Info, "elec.assumptions", format!("計算の前提: {}", list.join(" ")));
+        assumptions = list.into_iter().map(str::to_string).collect();
     } else {
         let defs = crate::symbol::DefIndex::new(symbols);
         let has_load = sheet
@@ -410,14 +426,33 @@ struct Solve {
     has_source: bool,
 }
 
+/// 導通部品として橋を張るシンボルか (役割があれば役割、無ければカテゴリ)。
+fn is_bridging(def: &SymbolDef) -> bool {
+    match &def.sim {
+        Some(sim) => matches!(sim.role, SimRole::Fuse | SimRole::Conductor),
+        None => is_conductor(def),
+    }
+}
+
+/// 両側を計算する接点 (c接点・3位置の切替) がシートにあるか。
+fn has_switching_contact(sheet: &Sheet, symbols: &[SymbolDef]) -> bool {
+    let defs = crate::symbol::DefIndex::new(symbols);
+    sheet.entities.values().any(|e| {
+        matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| is_bridging(&d)
+            && matches!(crate::symbol::contact_kind(&d), ContactKind::Changeover | ContactKind::CentreOff)))
+    })
+}
+
 /// SPICE化してngspiceで解く。解けないときは理由を状態に残す。
-fn simulate(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>) -> Solve {
+/// 接点は閉じ、c接点は `changeover` の側につなぐ。
+fn simulate(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>, changeover: ContactPosition) -> Solve {
     let not_run = |reason: String, has_source: bool| Solve {
         status: SolveStatus::NotRun { reason },
         result: None,
         has_source,
     };
-    let deck = match crate::spice::build_deck(sheet, symbols) {
+    let opts = DeckOptions { contacts: ContactMode::AllClosed { changeover }, ..Default::default() };
+    let deck = match crate::spice::build_deck_with(sheet, symbols, &opts) {
         Ok(deck) => deck,
         Err(crate::spice::SpiceError::NoSource) => return not_run("このシートに電源がありません".into(), false),
     };
@@ -459,7 +494,7 @@ const VOLTAGE_DROP_RATIO: f64 = 0.03;
 /// 電源電圧が読み取れないときの既定値 (V)。
 const DEFAULT_VOLTAGE: f64 = 24.0;
 
-/// 導通扱いの2ピン部品 (静的検証なのでスイッチ・接点は閉として扱う)。
+/// 導通部品 (スイッチ・接点・保護機器)。検証ではスイッチと接点を閉として扱う。
 pub(crate) fn is_conductor(def: &SymbolDef) -> bool {
     def.category == "switch" || def.category == "protection" || def.id.contains("contact")
 }
@@ -559,7 +594,12 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
         if is_conductor(&def) {
-            for group in crate::symbol::conducting_pin_groups(&def) {
+            // 導通ピンの指定があればそのまとまり、無ければいずれかの状態でつながり得る組
+            let groups: Vec<Vec<&str>> = match &def.sim {
+                Some(sim) if !sim.pins.is_empty() => vec![sim.pins.iter().map(String::as_str).collect()],
+                _ => crate::symbol::conducting_pin_groups(&def),
+            };
+            for group in groups {
                 let mut ns = BTreeSet::new();
                 for no in group {
                     if let Some(v) = pin_net.get(&(s.id, no)) {
@@ -2507,11 +2547,12 @@ mod tests {
         };
         let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&exe));
         assert_eq!(r.solve, SolveStatus::Solved, "{:?}", r.diagnostics);
-        assert_eq!(r.assumptions, crate::sim::ASSUMPTIONS);
+        let expected = crate::sim::assumptions(ContactMode::AllClosed { changeover: ContactPosition::Rest });
+        assert_eq!(r.assumptions, expected);
         let found = with_code(&r, "elec.assumptions");
         assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
         assert_eq!(found[0].severity, Severity::Info);
-        assert_eq!(found[0].message, format!("計算の前提: {}", crate::sim::ASSUMPTIONS.join(" ")));
+        assert_eq!(found[0].message, format!("計算の前提: {}", expected.join(" ")));
     }
 
     /// A sheet with a load but no power source says that current and voltage were not calculated.
@@ -2696,6 +2737,173 @@ mod tests {
                 found[0].message,
                 "BT1: 値「FA-2015」から電源電圧を読み取れません。24V として計算しています。属性 voltage に電圧を入力してください"
             );
+        }
+    }
+
+    /// 電源 BT1 と c接点 K1 の共通端子、b接点側にランプ LA、a接点側にランプ LB をつないだ図面。
+    /// `lamps` は (LA の電流, LB の電流)、`sq` は共通端子・LA・LB の電線の太さ。
+    fn changeover_sheet(lamps: (Option<&str>, Option<&str>), sq: (f64, f64, f64)) -> (Sheet, EntityId, EntityId) {
+        let lamp = |reference: &str, y: f64, current: Option<&str>| {
+            let mut e = symbol("lamp", reference, 150.0, y);
+            if let Entity::Symbol(s) = &mut e {
+                if let Some(c) = current {
+                    s.attrs.insert("current_a".into(), c.into());
+                }
+            }
+            e
+        };
+        let sized = |points: &[(f64, f64)], sq: f64| {
+            let mut e = wire(points);
+            if let Entity::Wire(w) = &mut e {
+                w.sq = sq;
+            }
+            e
+        };
+        // リレー接点(c接点)のピン: COM (92.5,100)、NO (107.5,97.5)、NC (107.5,102.5)
+        let common = sized(&[(27.5, 100.0), (92.5, 100.0)], sq.0);
+        let to_a = sized(&[(107.5, 102.5), (120.0, 102.5), (120.0, 130.0), (142.5, 130.0)], sq.1);
+        let to_b = sized(&[(107.5, 97.5), (120.0, 97.5), (120.0, 70.0), (142.5, 70.0)], sq.2);
+        let (common_id, b_id) = (common.id(), to_b.id());
+        let mut battery = symbol("battery", "BT1", 20.0, 100.0);
+        if let Entity::Symbol(s) = &mut battery {
+            s.value = "DC24V".into();
+        }
+        let sheet = sheet_with(vec![
+            battery,
+            symbol("relay_contact_co", "K1", 100.0, 100.0),
+            lamp("LA", 130.0, lamps.0),
+            lamp("LB", 70.0, lamps.1),
+            common,
+            to_a,
+            to_b,
+            sized(&[(157.5, 130.0), (170.0, 130.0), (170.0, 160.0), (12.5, 160.0), (12.5, 100.0)], 14.0),
+            sized(&[(157.5, 70.0), (180.0, 70.0), (180.0, 130.0), (157.5, 130.0)], 14.0),
+        ]);
+        (sheet, common_id, b_id)
+    }
+
+    /// Loads on either side of a changeover contact count as reachable from the source.
+    /// c接点のb接点側とa接点側の負荷は、どちらも電源から到達できる扱いです。
+    #[test]
+    fn loads_on_both_sides_of_a_changeover_are_reachable() {
+        let (sheet, _, _) = changeover_sheet((Some("1"), Some("1")), (0.75, 0.75, 0.75));
+        for r in both_paths(&sheet) {
+            assert!(with_code(&r, "elec.unreachable_load").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A wire that is overloaded only when the changeover contact is operated is reported once, and the common wire is not charged with both sides at once.
+    /// c接点を切り替えたときだけ過電流になる電線は1回だけ指摘し、共通端子の電線には両側の電流を足しません。
+    #[test]
+    fn each_side_of_a_changeover_is_checked_separately() {
+        // 0.75sq は 12A まで。LA 8A と LB 13A は同時には流れない
+        let (sheet, common, to_b) = changeover_sheet((Some("8"), Some("13")), (1.25, 0.75, 0.75));
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let r = report(&sheet, Some(&exe));
+        assert_eq!(r.solve, SolveStatus::Solved, "{:?}", r.diagnostics);
+        let found = with_code(&r, "elec.wire_ampacity");
+        assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+        assert_eq!(found[0].entity_ids, vec![to_b]);
+        assert_ne!(found[0].entity_ids, vec![common]);
+    }
+
+    /// A finding that does not depend on the changeover position is listed only once.
+    /// c接点の位置に関係しない指摘は、1回だけ示されます。
+    #[test]
+    fn a_finding_common_to_both_sides_is_listed_once() {
+        let (sheet, _, _) = changeover_sheet((None, Some("1")), (0.75, 0.75, 0.75));
+        for r in both_paths(&sheet) {
+            assert_eq!(with_code(&r, "elec.no_current_attr").len(), 1, "{:?}", r.diagnostics);
+            assert_eq!(with_code(&r, "elec.assumptions").len(), 1, "{:?}", r.diagnostics);
+        }
+    }
+
+    /// When only the second calculation of a changeover contact fails, the sheet is still reported as a failed calculation.
+    /// c接点の切り替え後の計算だけが失敗しても、回路計算の失敗として示します。
+    #[cfg(unix)]
+    #[test]
+    fn a_failure_on_either_side_of_a_changeover_is_a_failed_calculation() {
+        let Some(real) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let ng = crate::ngspice::fake::exe(&format!(
+            "[ $# -eq 0 ] && exit 0\nif [ -e \"$0.used\" ]; then exit 1; fi\n: > \"$0.used\"\nexec '{}' \"$@\"",
+            real.display()
+        ));
+        let (sheet, _, _) = changeover_sheet((Some("1"), Some("1")), (0.75, 0.75, 0.75));
+        assert_solve_failed(&report(&sheet, Some(&ng.path)));
+    }
+
+    /// A changeover contact that selects between the two source terminals does not short the source.
+    /// 電源の両極を切り替えるc接点があっても、電源が短絡した扱いにはなりません。
+    #[test]
+    fn a_changeover_between_the_source_terminals_is_not_a_short() {
+        let mut lamp = symbol("lamp", "LA", 60.0, 100.0);
+        if let Entity::Symbol(s) = &mut lamp {
+            s.attrs.insert("current_a".into(), "1".into());
+        }
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", 20.0, 40.0),
+            symbol("relay_contact_co", "K1", 100.0, 100.0),
+            lamp,
+            // COM → ランプ
+            wire(&[(92.5, 100.0), (67.5, 100.0)]),
+            // NO → 電源の +
+            wire(&[(107.5, 97.5), (120.0, 97.5), (120.0, 20.0), (12.5, 20.0), (12.5, 40.0)]),
+            // NC → 電源の −、ランプの戻りも電源の −
+            wire(&[(107.5, 102.5), (130.0, 102.5), (130.0, 40.0), (27.5, 40.0)]),
+            wire(&[(52.5, 100.0), (40.0, 100.0), (40.0, 40.0), (27.5, 40.0)]),
+        ]);
+        for r in both_paths(&sheet) {
+            assert!(with_code(&r, "elec.wire_ampacity").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A switch whose conducting pins are set in the symbol passes power to the load behind it.
+    /// シンボルで導通ピンを指定したスイッチの先の負荷は、電源から到達できる扱いです。
+    #[test]
+    fn a_switch_with_explicit_pins_reaches_its_load() {
+        let mut sheet = series_circuit(Some("1"), "5A", 0.75, None, false);
+        set_symbol(&mut sheet, "SW1", |s| s.symbol_id = "u_switch".into());
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(
+            serde_json::from_value(serde_json::json!({
+                "id": "u_switch", "name": "u", "name_ja": "u", "category": "switch", "ref_prefix": "SW",
+                "primitives": [], "free_pins": true, "sim": {"role": "conductor", "pins": ["X", "Y"]},
+                "pins": [
+                    {"number": "X", "at": {"x": -7.5, "y": 0.0}},
+                    {"number": "Y", "at": {"x": 7.5, "y": 0.0}},
+                    {"number": "Z", "at": {"x": 0.0, "y": 5.0}}
+                ]
+            }))
+            .unwrap(),
+        );
+        let r = report_with(&sheet, &defs, None);
+        assert!(with_code(&r, "elec.unreachable_load").is_empty(), "{:?}", r.diagnostics);
+    }
+
+    /// Verification takes a make pushbutton as closed, so a thin wire to the load behind it is still reported.
+    /// 検証ではa接点の押しボタンを閉じた状態で計算するため、その先の負荷への細い電線も指摘します。
+    #[test]
+    fn a_load_behind_a_make_pushbutton_is_still_checked() {
+        let mut sheet = series_circuit(Some("13"), "100A", 0.75, None, false);
+        set_symbol(&mut sheet, "SW1", |s| s.symbol_id = "pushbutton_no".into());
+        for r in both_paths(&sheet) {
+            assert!(!with_code(&r, "elec.wire_ampacity").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// The assumptions of a verification say that switches and contacts are calculated closed and changeover contacts on both sides.
+    /// 検証の計算の前提には、スイッチと接点を閉じた状態で、c接点は両側を計算したことが示されます。
+    #[test]
+    fn the_verification_assumptions_state_closed_contacts() {
+        let sentence = "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。";
+        for r in both_paths(&series_circuit(Some("1"), "5A", 0.75, None, false)) {
+            assert!(r.assumptions.iter().any(|a| a == sentence), "{:?}", r.assumptions);
         }
     }
 }
