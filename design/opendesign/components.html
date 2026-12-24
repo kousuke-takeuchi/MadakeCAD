@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>MadakeCAD デザインシステム - 共通コンポーネント</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  .sw { width: 128px; font-size: var(--fs-caption); }
+  .sw i { display: block; height: 34px; border: 1px solid var(--ribbon-line); border-radius: var(--r-sm); margin-bottom: 3px; }
+  .cell { display: flex; flex-direction: column; gap: 8px; }
+  .line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .card { background: var(--ribbon-bg); border: 1px solid var(--ribbon-line); border-radius: var(--r-md); padding: 14px; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>デザインシステム - 共通コンポーネント</h1>
+  <p class="lead">Pencil の「デザインシステム - 共通コンポーネント」「デザインガイドライン - Foundations」ボードを移植したものです。値は tokens.css、規則は DESIGN.md が正です。「新規」の印は 2026-12-25 の UI 整理で追加した部品です。</p>
+
+  <section>
+    <p class="frame-title">カラートークン</p>
+    <div class="row" style="gap:10px">
+      <div class="sw"><i style="background:var(--tb-bg)"></i>tb-bg タイトルバー</div>
+      <div class="sw"><i style="background:var(--model-bg)"></i>model-bg 作図領域</div>
+      <div class="sw"><i style="background:var(--ribbon-bg)"></i>ribbon-bg UI背景</div>
+      <div class="sw"><i style="background:var(--ribbon-strip)"></i>ribbon-strip タブ帯</div>
+      <div class="sw"><i style="background:var(--palette-bg)"></i>palette-bg パネル</div>
+      <div class="sw"><i style="background:var(--palette-head)"></i>palette-head 見出し帯</div>
+      <div class="sw"><i style="background:var(--status-bg)"></i>status-bg</div>
+      <div class="sw"><i style="background:var(--hover-bg)"></i>hover-bg</div>
+      <div class="sw"><i style="background:var(--sel-blue)"></i>sel-blue 選択</div>
+      <div class="sw"><i style="background:var(--acad-blue)"></i>acad-blue アクセント</div>
+      <div class="sw"><i style="background:var(--ribbon-icon)"></i>ribbon-icon</div>
+      <div class="sw"><i style="background:var(--icon-wire)"></i>icon-wire 配線</div>
+      <div class="sw"><i style="background:var(--icon-edit)"></i>icon-edit 編集</div>
+      <div class="sw"><i style="background:var(--ok-fg)"></i>ok 成功</div>
+      <div class="sw"><i style="background:var(--info-fg)"></i>info 情報</div>
+      <div class="sw"><i style="background:var(--warn-fg)"></i>warn 警告</div>
+      <div class="sw"><i style="background:var(--err-fg)"></i>err エラー</div>
+      <div class="sw"><i style="background:var(--off-fg)"></i>off 無効・未評価</div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">タイポグラフィ (最小 10px)</p>
+    <div class="card" style="display:flex;flex-direction:column;gap:6px;width:640px">
+      <div style="font-size:17px;font-weight:700">title 17 / 700 ダイアログ見出し</div>
+      <div style="font-size:12px">body 12 本文・メニュー項目・タブ</div>
+      <div style="font-size:11px;font-weight:600">label 11 / 600 パネル見出し・フォームラベル</div>
+      <div style="font-size:10px" class="muted">caption 10 補助文・バッジ・リボン小ボタン</div>
+      <div class="mono" style="font-size:11px">mono 11 X1-12  0.75sq  24.5 V</div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">ボタン・入力欄・選択</p>
+    <div class="card cell" style="width:640px">
+      <div class="line">
+        <span class="btn primary">OK</span><span class="btn">キャンセル</span><span class="btn disabled">適用</span>
+        <span class="btn small">参照...</span><span class="btn link">再検証</span>
+      </div>
+      <div class="line">
+        <span class="input" style="width:160px">制御盤 1</span>
+        <span class="input focus mono" style="width:120px">K1</span>
+        <span class="input" style="width:150px">A3 横<span class="caret">▼</span></span>
+      </div>
+      <div class="line">
+        <span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>表紙を含める</span>
+        <span class="opt"><span class="check"></span>改訂欄を含める</span>
+        <span class="opt"><span class="radio on"></span>現在のシート</span>
+        <span class="opt"><span class="radio"></span>プロジェクト全体</span>
+      </div>
+      <div class="line">
+        <span class="badge err"><i data-i="circle-x" data-s="10"></i>2</span>
+        <span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>5</span>
+        <span class="badge info"><i data-i="info" data-s="10"></i>1</span>
+        <span class="badge ok">計算済み</span>
+        <span class="badge off">未評価 3<span class="new-tag" style="margin:0">新規</span></span>
+        <span class="chip on">すべて</span><span class="chip">参照記号</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">リボン (大ボタン・小ボタン・現在の電線種別<span class="new-tag">新規</span>)</p>
+    <div class="card" style="padding:0;width:760px">
+      <div class="ribbon">
+        <div class="ribbon-tabs"><span class="ribbon-tab">ホーム</span><span class="ribbon-tab active">回路図</span><span class="ribbon-tab">レポート</span></div>
+        <div class="ribbon-body">
+          <div class="rgroup"><div class="rgroup-body">
+            <span class="rbig active"><i data-i="route" data-s="26" class="c-wire"></i>配線</span>
+            <div class="rsmalls">
+              <span class="rcombo"><span class="swatch" style="background:#d33"></span>赤 0.75sq<span class="caret">▼</span></span>
+              <span class="rsmall"><i data-i="circle-dot" data-s="13"></i>接続点</span>
+              <span class="rsmall off"><i data-i="rows-3" data-s="13"></i>DINレール</span>
+            </div>
+          </div><div class="rgroup-label">配線</div></div>
+          <div class="rsep"></div>
+          <div class="rgroup"><div class="rgroup-body">
+            <span class="rbig"><i data-i="cpu" data-s="26" class="c-blue"></i>部品挿入</span>
+            <span class="rbig"><i data-i="shield-check" data-s="26" class="c-ok"></i>検証<span class="caret">▼</span></span>
+          </div><div class="rgroup-label">状態: 既定 / 選択 / このシートでは使用不可 (淡色)</div></div>
+        </div>
+      </div>
+    </div>
+    <p class="frame-note">動作しない操作は表示しません (2026-12-25 改定)。淡色は「いまのシート種別では使用できない」操作だけに使います。押すと理由をステータスバーに表示します。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">メニュー・トースト<span class="new-tag">新規</span></p>
+    <div class="row">
+      <div class="menu">
+        <div class="mitem"><i data-i="pencil"></i>名前の変更<span class="key">F2</span></div>
+        <div class="mitem hover"><i data-i="copy"></i>複製</div>
+        <div class="msep"></div>
+        <div class="mitem danger"><i data-i="trash-2"></i>削除</div>
+      </div>
+      <div class="cell">
+        <div class="toast err"><i data-i="circle-x"></i><div><div class="ttitle">配線を作成できませんでした</div><div class="tbody">始点と終点が同じ位置です。</div></div><i data-i="x" data-s="12" class="tclose"></i></div>
+        <div class="toast warn"><i data-i="triangle-alert"></i><div><div class="ttitle">保存できませんでした</div><div class="tbody">保存先に書き込めません。</div><div class="tacts"><span class="btn link">名前を付けて保存</span></div></div><i data-i="x" data-s="12" class="tclose"></i></div>
+        <div class="toast ok"><i data-i="circle-check"></i><div><div class="ttitle">配線を引き直しました</div><div class="tbody">12 本を変更しました。</div><div class="tacts"><span class="btn link">元に戻す</span></div></div><i data-i="x" data-s="12" class="tclose"></i></div>
+      </div>
+    </div>
+    <p class="frame-note">トースト: 作図領域の右下に重ねます。幅 340、白カード、左に状態色の帯 3px。エラーは閉じるまで表示し、成功と情報は 5 秒で消えます。同じ内容はステータスバーの履歴にも残します。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">CAD調ダイアログ・表・下部ドックパネル</p>
+    <div class="row">
+      <div class="dialog" style="width:420px">
+        <div class="dhead">シートのプロパティ<i data-i="x" data-s="13"></i></div>
+        <div class="dbody">
+          <div class="gbox"><div class="gtitle">シート</div>
+            <div class="frow"><label>シート名:</label><span class="input">制御回路</span></div>
+            <div class="fhint">図面タブとプロジェクトツリーに表示します。</div>
+          </div>
+        </div>
+        <div class="dfoot"><span class="btn primary">OK</span><span class="btn">キャンセル</span><span class="btn disabled">適用</span></div>
+      </div>
+      <div class="dock" style="width:520px;border:1px solid var(--ribbon-line)">
+        <div class="dkhead"><b>検証結果</b><span class="badge err">2</span><span class="badge warn">1</span><span class="grow"></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div>
+        <div class="dkrow sel"><span class="mark fg-err"><i data-i="circle-x" data-s="12"></i></span><span class="where">1 · C2</span>未接続の端子があります。<span class="detail">K1 の端子 A2</span></div>
+        <div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">2 · B4</span>配線の端が接続されていません。</div>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="assets/icons.js"></script>
+</body>
+</html>
