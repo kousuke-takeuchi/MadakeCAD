@@ -2157,7 +2157,7 @@ impl MadakeMcp {
         let engine = self.doc.engine.lock().unwrap();
         let catalog = bom_catalog(engine.project(), &self.parts);
         let csv = madake_core::reports::bom_csv_with(engine.project(), &catalog);
-        std::fs::write(&p.path, csv).map_err(internal)?;
+        std::fs::write(&p.path, madake_core::reports::csv_file_bytes(&csv)).map_err(internal)?;
         json_ok(&serde_json::json!({ "written": p.path }))
     }
 
@@ -2168,7 +2168,7 @@ impl MadakeMcp {
     ) -> Result<String, ErrorData> {
         let engine = self.doc.engine.lock().unwrap();
         let csv = madake_core::reports::wire_list_csv(engine.project());
-        std::fs::write(&p.path, csv).map_err(internal)?;
+        std::fs::write(&p.path, madake_core::reports::csv_file_bytes(&csv)).map_err(internal)?;
         json_ok(&serde_json::json!({ "written": p.path }))
     }
 

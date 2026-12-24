@@ -152,7 +152,7 @@ impl ReportKind {
 )]
 #[serde(rename_all = "kebab-case")]
 pub enum ReportFormat {
-    /// 表計算ソフトで開けるCSV (UTF-8)。
+    /// 表計算ソフトで開けるCSV (BOM付きUTF-8)。
     Csv,
     /// 図枠+表題欄付きのA4横ページを綴じたPDF。
     Pdf,
@@ -213,7 +213,7 @@ pub fn report_bytes_with(
             let csv = report_csv_with(project, kind, entity_id, catalog)?;
             // 見出し行を除いた本文の行数
             let rows = csv.lines().count().saturating_sub(1);
-            Ok((csv.into_bytes(), rows))
+            Ok((crate::reports::csv_file_bytes(&csv), rows))
         }
         ReportFormat::Pdf => {
             let pages = report_pages_with(project, kind, entity_id, catalog)?;
@@ -1162,7 +1162,7 @@ mod tests {
         let (bytes, rows) =
             report_bytes(&project, ReportKind::TerminalChart, ReportFormat::Csv, Some(tb))
                 .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert!(csv.starts_with("端子,Lv,内部側,線番,電線,外部側,ジャンパ\n"), "{csv}");
         assert_eq!(rows, 4, "4極なので本文は4行");
     }
@@ -1175,7 +1175,7 @@ mod tests {
         let (bytes, rows) =
             report_bytes(&project, ReportKind::TerminalChart, ReportFormat::Csv, None)
                 .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert!(csv.starts_with("端子台,端子,Lv,内部側,"), "{csv}");
         assert!(csv.lines().nth(1).expect("1行目").starts_with("TB1,1,,"), "{csv}");
         assert_eq!(rows, 4);
@@ -1243,7 +1243,7 @@ mod tests {
         let (project, _) = tb_project();
         let (bytes, _) = report_bytes(&project, ReportKind::Xref, ReportFormat::Csv, None)
             .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert_eq!(
             csv.lines().next().expect("見出し"),
             crate::xref::XREF_TABLE_COLUMNS.join(",")
@@ -1264,7 +1264,7 @@ mod tests {
         }];
         let (bytes, rows) = report_bytes(&project, ReportKind::PlcIo, ReportFormat::Csv, None)
             .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert_eq!(
             csv.lines().next().expect("見出し"),
             crate::plc::PLC_IO_PROJECT_COLUMNS.join(",")
@@ -1335,7 +1335,7 @@ mod tests {
         let (bytes, rows) =
             report_bytes(&project, ReportKind::PanelPlacement, ReportFormat::Csv, None)
                 .expect("CSV");
-        let csv = String::from_utf8(bytes).expect("UTF-8");
+        let csv = String::from_utf8(bytes).expect("UTF-8").replacen('\u{feff}', "", 1);
         assert_eq!(
             csv.lines().next().expect("見出し"),
             crate::panel::PANEL_PLACEMENT_COLUMNS.join(",")
@@ -1429,5 +1429,16 @@ mod tests {
         let (bytes, _) = report_bytes_with(&stroked, ReportKind::WireList, ReportFormat::Pdf, None, &BomCatalog::new()).expect("PDF");
         assert!(bytes.starts_with(b"%PDF-"));
         assert_eq!(all(&plain), fresh);
+    }
+
+    /// A report saved as CSV starts with the byte order mark, while the CSV text handed to programs does not.
+    /// CSVで保存する帳票は先頭にBOMが付き、プログラムに渡すCSVの文字列には付かない。
+    #[test]
+    fn only_the_saved_csv_has_a_byte_order_mark() {
+        let project = Project::new("t");
+        let (bytes, rows) = report_bytes(&project, ReportKind::WireList, ReportFormat::Csv, None).expect("CSV");
+        assert!(bytes.starts_with(b"\xEF\xBB\xBF"));
+        assert_eq!(rows, 0);
+        assert!(!report_csv(&project, ReportKind::WireList, None).expect("CSV").starts_with('\u{feff}'));
     }
 }

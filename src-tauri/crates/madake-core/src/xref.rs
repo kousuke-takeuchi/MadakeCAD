@@ -13,6 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::conn::pin_ref;
+use crate::draft::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, NetLabel, Project, Sheet, SheetId, XrefStyle};
 use crate::netlist::{extract_netlist, on_wire, Net};
@@ -98,10 +100,10 @@ pub fn zone_at(sheet: &Sheet, p: Point) -> String {
 }
 
 /// プロジェクト内の全ネットラベルの所在を、ラベル名ごとにまとめて返す。
-/// 並びはシート順→ゾーン順→ラベルid順で決定的。
+/// 並びはシート順→ゾーン順→ラベルid順で決定的。配置比較用の複製シートは数えない。
 pub fn label_sites(project: &Project) -> BTreeMap<String, Vec<NetSite>> {
     let mut out: BTreeMap<String, Vec<NetSite>> = BTreeMap::new();
-    for (i, sheet) in project.sheets.iter().enumerate() {
+    for (sheet_no, sheet) in project.real_sheets_numbered() {
         for entity in sheet.entities.values() {
             let Entity::NetLabel(l) = entity else { continue };
             let name = l.name.trim();
@@ -110,7 +112,7 @@ pub fn label_sites(project: &Project) -> BTreeMap<String, Vec<NetSite>> {
             }
             out.entry(name.to_string()).or_default().push(NetSite {
                 sheet_id: sheet.id,
-                sheet_no: i + 1,
+                sheet_no,
                 sheet_name: sheet.name.clone(),
                 zone: zone_at(sheet, l.at),
                 label_id: l.id,
@@ -133,11 +135,12 @@ pub fn xref_sites(project: &Project, sheet_id: SheetId, label_name: &str) -> Vec
     if name.is_empty() {
         return Vec::new();
     }
+    let home = home_sheet_of(project, sheet_id);
     label_sites(project)
         .remove(name)
         .unwrap_or_default()
         .into_iter()
-        .filter(|s| s.sheet_id != sheet_id)
+        .filter(|s| s.sheet_id != home)
         .collect()
 }
 
@@ -173,6 +176,7 @@ pub fn sheet_xrefs(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, S
         return BTreeMap::new();
     };
     let sites = label_sites(project);
+    let home = home_sheet_of(project, sheet_id);
     let mut out = BTreeMap::new();
     for entity in sheet.entities.values() {
         let Entity::NetLabel(l) = entity else { continue };
@@ -187,7 +191,7 @@ pub fn sheet_xrefs(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, S
                 continue;
             }
             if sheet.xref_style == XrefStyle::SheetName {
-                if let Some(names) = dest_names_from(&sites, sheet_id, name) {
+                if let Some(names) = dest_names_from(&sites, home, name) {
                     out.insert(l.id, names);
                 }
                 continue;
@@ -199,7 +203,7 @@ pub fn sheet_xrefs(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, S
             .map(|v| v.as_slice())
             .unwrap_or_default()
             .iter()
-            .filter(|s| s.sheet_id != sheet_id)
+            .filter(|s| s.sheet_id != home)
             .map(|s| s.address())
             .filter(|a| seen.insert(a.clone()))
             .collect();
@@ -223,7 +227,7 @@ pub fn tag_dest_names(project: &Project, sheet_id: SheetId, label_name: &str) ->
     if name.is_empty() {
         return None;
     }
-    dest_names_from(&label_sites(project), sheet_id, name)
+    dest_names_from(&label_sites(project), home_sheet_of(project, sheet_id), name)
 }
 
 /// ラベル名の所在 (`sites`) のうち、`sheet_id` 以外のシートの名前を、シート順に1回ずつ。シート名が空ならシート番号。
@@ -242,7 +246,7 @@ pub fn dest_sheet_names(project: &Project, sheet_id: SheetId, label_name: &str) 
     if name.is_empty() {
         return Vec::new();
     }
-    dest_sheet_names_from(&label_sites(project), sheet_id, name)
+    dest_sheet_names_from(&label_sites(project), home_sheet_of(project, sheet_id), name)
 }
 
 /// 行き先の名前の一覧を、旗に書くとおり (2枚までと、3枚以上なら「他」) につなぐ。空なら `None`。
@@ -271,7 +275,7 @@ pub fn sheet_tag_dests(project: &Project, sheet_id: SheetId) -> BTreeMap<String,
     for entity in sheet.entities.values() {
         let Entity::NetLabel(l) = entity else { continue };
         let name = l.name.trim();
-        if let Some(text) = dest_names_from(&sites, sheet_id, name) {
+        if let Some(text) = dest_names_from(&sites, home_sheet_of(project, sheet_id), name) {
             out.insert(name.to_string(), text);
         }
     }
@@ -460,7 +464,7 @@ pub fn xref_text_at(label: &NetLabel, font: f64) -> Point {
 
 /// プロジェクト全体のネットリスト。シートごとのネットリストを取り、**同名ネットラベル**を
 /// 共有するネット同士をシートを跨いで1つに統合する。統合されたネットは帳票・検証で
-/// 1ネットとして数える。
+/// 1ネットとして数える。配置比較用の複製シートは含まない。
 pub fn extract_netlist_project(project: &Project) -> ProjectNetlist {
     extract_netlist_project_with(project, crate::symbol::sheet_symbol_defs)
 }
@@ -473,7 +477,7 @@ pub(crate) fn extract_netlist_project_with(
     // シート単位ネットを平坦に並べ、載っているラベルを添える
     let mut members: Vec<NetMember> = Vec::new();
     let mut member_names: Vec<BTreeSet<String>> = Vec::new();
-    for (i, sheet) in project.sheets.iter().enumerate() {
+    for (sheet_no, sheet) in project.real_sheets_numbered() {
         let defs = defs_for(sheet);
         for net in extract_netlist(sheet, &defs) {
             let (label_ids, names) = labels_on_net(sheet, &defs, &net);
@@ -481,7 +485,7 @@ pub(crate) fn extract_netlist_project_with(
             let names = if net.contact_labels.is_empty() { names } else { net.contact_labels.iter().cloned().collect() };
             members.push(NetMember {
                 sheet_id: sheet.id,
-                sheet_no: i + 1,
+                sheet_no,
                 net,
                 label_ids,
             });
@@ -489,37 +493,13 @@ pub(crate) fn extract_netlist_project_with(
         }
     }
 
-    // ラベル名を共有するネット同士を統合 (同じ名前を持つ最初のネットへ寄せる)
-    let mut parent: Vec<usize> = (0..members.len()).collect();
-    fn find(parent: &mut Vec<usize>, i: usize) -> usize {
-        if parent[i] != i {
-            let r = find(parent, parent[i]);
-            parent[i] = r;
-        }
-        parent[i]
-    }
-    let mut first_by_name: BTreeMap<&str, usize> = BTreeMap::new();
-    for (i, names) in member_names.iter().enumerate() {
-        for name in names {
-            match first_by_name.get(name.as_str()) {
-                Some(&j) => {
-                    let (a, b) = (find(&mut parent, i), find(&mut parent, j));
-                    if a != b {
-                        parent[a] = b;
-                    }
-                }
-                None => {
-                    first_by_name.insert(name.as_str(), i);
-                }
-            }
-        }
-    }
+    // ラベル名を共有するネット同士を統合
+    let roots = merge_by_name(&member_names);
 
     // グループ化 (代表→メンバ番号)。並びは最初に現れた順で決定的
     let mut order: Vec<usize> = Vec::new();
     let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for i in 0..members.len() {
-        let root = find(&mut parent, i);
+    for (i, &root) in roots.iter().enumerate() {
         if !groups.contains_key(&root) {
             order.push(root);
         }
@@ -560,13 +540,39 @@ pub(crate) fn extract_netlist_project_with(
     ProjectNetlist { nets }
 }
 
+/// ラベル名を1つでも共有するネット同士をまとめ、ネットごとに代表の番号を返す
+/// (`names[i]` はi番目のネットに付いている全ラベル名)。
+pub(crate) fn merge_by_name(names: &[BTreeSet<String>]) -> Vec<usize> {
+    fn find(parent: &mut Vec<usize>, i: usize) -> usize {
+        if parent[i] != i {
+            let r = find(parent, parent[i]);
+            parent[i] = r;
+        }
+        parent[i]
+    }
+    let mut parent: Vec<usize> = (0..names.len()).collect();
+    let mut first_by_name: BTreeMap<&str, usize> = BTreeMap::new();
+    for (i, own) in names.iter().enumerate() {
+        for name in own {
+            // 同じ名前を持つ最初のネットへ寄せる
+            let j = *first_by_name.entry(name.as_str()).or_insert(i);
+            let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+            if a != b {
+                parent[a] = b;
+            }
+        }
+    }
+    (0..names.len()).map(|i| find(&mut parent, i)).collect()
+}
+
 /// クロスリファレンス表 (ネット所在一覧) の列見出し。
 pub const XREF_TABLE_COLUMNS: [&str; 5] = ["ネット", "線番", "接続先", "シート", "所在"];
 
 /// クロスリファレンス表の行 ([`XREF_TABLE_COLUMNS`] と同じ並び)。
 ///
 /// プロジェクト全体の統合ネット ([`extract_netlist_project`]) 1本が1行。
-/// 「接続先」はネットに繋がる全ピンの `参照記号:ピン番号`、「シート」はネットが現れるシート番号、
+/// 「接続先」はネットに繋がる全ピンの `参照記号:端子` ([`crate::conn::pin_ref`]。接点を運ぶピンは `/接点` も) で、
+/// 線番と接続先は番号の順 (K2はK10より前)。「シート」はネットが現れるシート番号、
 /// 「所在」はネットラベルの図面上の住所 (`/シート.ゾーン`)。行はネット名の昇順で決定的に並ぶ。
 pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows: Vec<Vec<String>> = extract_netlist_project(project)
@@ -580,15 +586,20 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
                 if let Some(no) = &m.net.wire_no {
                     wire_nos.insert(no.clone());
                 }
+                let sheet = project.sheet(m.sheet_id);
                 for p in &m.net.pins {
-                    pins.insert(p.to_string());
+                    pins.insert(match (sheet, &p.contact) {
+                        (Some(s), None) => pin_ref(s, p.entity_id, &p.reference, &p.pin),
+                        (Some(s), Some(c)) => format!("{}/{c}", pin_ref(s, p.entity_id, &p.reference, &p.pin)),
+                        (None, _) => p.to_string(),
+                    });
                 }
                 sheet_nos.insert(m.sheet_no);
             }
             vec![
                 net.name,
-                wire_nos.into_iter().collect::<Vec<_>>().join(", "),
-                pins.into_iter().collect::<Vec<_>>().join(", "),
+                join_natural(wire_nos),
+                join_natural(pins),
                 sheet_nos
                     .into_iter()
                     .map(|s| s.to_string())
@@ -604,6 +615,13 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
         .collect();
     rows.sort_by(|a, b| (&a[0], &a[2]).cmp(&(&b[0], &b[2])));
     rows
+}
+
+/// 重複の無い文字の集まりを、番号の順 ([`natural_cmp`]) に並べて `, ` でつなぐ。
+fn join_natural(values: BTreeSet<String>) -> String {
+    let mut values: Vec<String> = values.into_iter().collect();
+    values.sort_by(|a, b| natural_cmp(a, b));
+    values.join(", ")
 }
 
 /// クロスリファレンス表のCSV。見出しは [`XREF_TABLE_COLUMNS`]、行は [`xref_table_rows`]。
@@ -1391,5 +1409,86 @@ mod tests {
         assert_eq!(pins, vec!["U7:1", "U7:3"]);
         let apart = extract_netlist_project(&two_view_project(["SIG", "OTHER"]));
         assert_eq!(apart.nets.len(), 2);
+    }
+
+    /// [`two_sheet_project`] に、シート1の配置比較用の複製シートを足す。戻り値は複製の (プロジェクト, シートid, ラベルid)。
+    fn two_sheet_project_with_copy() -> (Project, SheetId, EntityId) {
+        let mut project = two_sheet_project();
+        let mut copy = Sheet::new("案1", PaperSize::A3, Orientation::Landscape);
+        copy.variant_of = Some(project.sheets[0].id);
+        let name = label("24V_1", 20.0, 20.0);
+        let label_id = name.id();
+        for e in [wire(&[(20.0, 20.0), (60.0, 20.0)]), name] {
+            copy.entities.insert(e.id(), e);
+        }
+        let copy_id = copy.id;
+        project.sheets.push(copy);
+        (project, copy_id, label_id)
+    }
+
+    /// The netlist of the whole project does not include a layout-comparison copy sheet.
+    /// プロジェクト全体のネットリストには、配置比較用の複製シートは含まれない。
+    #[test]
+    fn the_project_netlist_skips_layout_comparison_copies() {
+        let (project, ..) = two_sheet_project_with_copy();
+        let nets = extract_netlist_project(&project).nets;
+        assert_eq!(nets.len(), 1);
+        assert_eq!(nets[0].members.len(), 2);
+    }
+
+    /// A label on a copy sheet is not listed as a second place of the same label.
+    /// 複製シートのラベルは、同じラベルの所在として重ねて数えない。
+    #[test]
+    fn label_places_skip_layout_comparison_copies() {
+        let (project, ..) = two_sheet_project_with_copy();
+        assert_eq!(label_sites(&project)["24V_1"].len(), 2);
+    }
+
+    /// A copy sheet shows the same cross-references as its original, and never points back to the original.
+    /// 複製シートには元のシートと同じ相手先が表示され、元のシートは相手先にならない。
+    #[test]
+    fn a_copy_sheet_shows_the_cross_references_of_its_original() {
+        let (project, copy_id, label_id) = two_sheet_project_with_copy();
+        let original = project.sheets[0].id;
+        let expected = xref_addresses(&project, original, "24V_1");
+        assert_eq!(expected.len(), 1);
+        assert_eq!(xref_addresses(&project, copy_id, "24V_1"), expected);
+        assert_eq!(sheet_xrefs(&project, copy_id)[&label_id], expected[0]);
+        assert_eq!(dest_sheet_names(&project, copy_id, "24V_1"), vec!["Sheet2".to_string()]);
+    }
+
+    /// The cross-reference table writes a renumbered terminal with its new number.
+    /// クロスリファレンス表では、端子番号を振り直した端子が新しい端子番号で書かれる。
+    #[test]
+    fn the_cross_reference_table_uses_renumbered_terminal_numbers() {
+        let mut project = Project::new("t");
+        let mut tb = symbol("terminal_block_3p", "TB1", 100.0, 50.0);
+        let Entity::Symbol(s) = &mut tb else { unreachable!() };
+        s.attrs.insert("terminal_numbers".into(), "11,12,13".into());
+        let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+        let at = crate::netlist::pin_positions(s, &def).into_iter().find(|(no, _)| no == "1").unwrap().1;
+        for e in [tb, wire(&[(at.x - 20.0, at.y), (at.x, at.y)])] {
+            project.sheets[0].entities.insert(e.id(), e);
+        }
+        assert_eq!(xref_table_rows(&project)[0][2], "TB1:11");
+    }
+
+    /// Pins and wire numbers in the cross-reference table are listed in number order (R2 before R10, 2 before 10).
+    /// クロスリファレンス表の接続先と線番は、番号の順に並ぶ (R2はR10より前、2は10より前)。
+    #[test]
+    fn the_cross_reference_table_lists_pins_and_numbers_in_number_order() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
+        for (i, (reference, no)) in [("R10", "10"), ("R2", "2")].into_iter().enumerate() {
+            let mut w = wire(&[(107.5, 50.0), (130.0, 50.0)]);
+            if let Entity::Wire(w) = &mut w {
+                w.net = Some(no.into());
+            }
+            for e in [symbol("resistor", reference, 100.0, 50.0), w, label("P24", 130.0, 50.0)] {
+                project.sheets[i].entities.insert(e.id(), e);
+            }
+        }
+        let rows = xref_table_rows(&project);
+        assert_eq!((rows[0][1].as_str(), rows[0][2].as_str()), ("2, 10", "R2:2, R10:2"), "{rows:?}");
     }
 }

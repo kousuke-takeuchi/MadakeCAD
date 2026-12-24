@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::draft::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Cable, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet};
 use crate::netlist::pin_positions;
@@ -234,14 +235,15 @@ fn end_devices(sheet: &Sheet, wires: &[&crate::model::Wire], first: bool) -> Str
             out.push(device);
         }
     }
-    out.sort();
+    out.sort_by(|a, b| natural_cmp(a, b));
     out.join(", ")
 }
 
-/// ケーブル一覧の行 ([`CABLE_LIST_COLUMNS`] と同じ並び)。全シートのケーブルを参照記号順に。
+/// ケーブル一覧の行 ([`CABLE_LIST_COLUMNS`] と同じ並び)。全シート (配置比較用の複製は除く) の
+/// ケーブルを参照記号順 (数字は数値順) に。
 pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows: Vec<(String, Vec<String>)> = Vec::new();
-    for sheet in &project.sheets {
+    for sheet in project.real_sheets() {
         for e in sheet.entities.values() {
             let Entity::Cable(c) = e else { continue };
             let (from, to) = if c.is_run() {
@@ -273,7 +275,7 @@ pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
             ));
         }
     }
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows.sort_by(|a, b| natural_cmp(&a.0, &b.0));
     rows.into_iter().map(|(_, r)| r).collect()
 }
 
@@ -292,7 +294,7 @@ pub fn cable_list_csv(project: &Project) -> String {
 /// 合計の長さ (`12.50 m`)、1本でも長さが無ければ本数。型番の無いケーブルは載せない。
 pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
     let mut groups: BTreeMap<String, (Vec<String>, Vec<Option<f64>>)> = BTreeMap::new();
-    for sheet in &project.sheets {
+    for sheet in project.real_sheets() {
         for e in sheet.entities.values() {
             let Entity::Cable(c) = e else { continue };
             let part = c.part_no.trim();
@@ -307,7 +309,7 @@ pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
     groups
         .into_iter()
         .map(|(part, (mut refs, lengths))| {
-            refs.sort();
+            refs.sort_by(|a, b| natural_cmp(a, b));
             let qty = if lengths.iter().all(Option::is_some) {
                 format!("{:.2} m", lengths.iter().flatten().sum::<f64>())
             } else {
@@ -320,12 +322,13 @@ pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
 
 /// シート上のケーブルのERC:
 /// - 割り当てた芯が芯数を超えていれば Error ([`CABLE_CORE_OVERFLOW`]。区間ケーブルは芯の数)
-/// - 1本のケーブルの芯2本が同じネットにあれば Error ([`CABLE_CORES_SHORTED`])
+/// - 1本のケーブルの芯2本が同じネットにあれば Error ([`CABLE_CORES_SHORTED`]。端子台の渡りだけで
+///   つながる芯は意図した共通接続なので数えない)
 /// - 区間ケーブルの芯の行き先が無ければ Error ([`CABLE_CORE_UNASSIGNED`])
 /// - 芯が着く部品から1本線の端が [`RUN_END_DETACH_MM`] より離れていれば Warning ([`CABLE_RUN_END_DETACHED`])
 pub fn check_cables(sheet: &Sheet) -> Vec<Diagnostic> {
     let defs = sheet_symbol_defs(sheet);
-    let nets = crate::netlist::extract_netlist(sheet, &defs);
+    let nets = crate::netlist::extract_netlist_without_jumpers(sheet, &defs);
     let mut out = Vec::new();
     for e in sheet.entities.values() {
         let Entity::Cable(c) = e else { continue };
@@ -589,7 +592,7 @@ fn run_end_devices(sheet: &Sheet, c: &Cable, end: RunEnd) -> String {
             out.push(device);
         }
     }
-    out.sort();
+    out.sort_by(|a, b| natural_cmp(a, b));
     out.join(", ")
 }
 
@@ -746,6 +749,41 @@ pub(crate) mod test_support {
         let id = e.id();
         sheet.entities.insert(id, e);
         id
+    }
+
+    /// 部品`part`の端子`pin`に直接着く芯の端。
+    pub(crate) fn pin_end(part: EntityId, pin: &str) -> CoreEnd {
+        CoreEnd::Pin { part, pin: pin.into(), index: None, contact: None }
+    }
+
+    /// 芯1本。
+    pub(crate) fn core(name: &str, color: &str, a: CoreEnd, b: CoreEnd) -> CableCore {
+        CableCore { core: name.into(), color: color.into(), wire: None, end_a: Some(a), end_b: Some(b) }
+    }
+
+    /// 区間ケーブル (型番`CAB`、長さ未記入)。区間は (0,0)→(10,0) に固定。分岐の配線を持つ芯を
+    /// 使うテストは、配線のどちらの端が分岐側かを決めるために`run`を置き直す。
+    pub(crate) fn run_cable(reference: &str, sq: f64, cores: Vec<CableCore>) -> Entity {
+        Entity::Cable(Cable {
+            id: Uuid::new_v4(),
+            reference: reference.into(),
+            part_no: "CAB".into(),
+            core_count: cores.len(),
+            sq,
+            points: Vec::new(),
+            cores,
+            shield: None,
+            length_m: None,
+            run: vec![Point::new(0.0, 0.0), Point::new(10.0, 0.0)],
+        })
+    }
+
+    /// `original`の配置比較用の複製シートをプロジェクトの末尾に足す。
+    pub(crate) fn add_layout_copy(project: &mut Project, original: usize) {
+        let mut copy = project.sheets[original].clone();
+        copy.id = Uuid::new_v4();
+        copy.variant_of = Some(project.sheets[original].id);
+        project.sheets.push(copy);
     }
 
     /// LTEハーネス45の芯 (呼び名, 線色)。
@@ -1016,7 +1054,8 @@ mod tests {
         );
         let (csv, count) =
             report_bytes(engine.project(), ReportKind::CableList, ReportFormat::Csv, None).unwrap();
-        assert!(String::from_utf8(csv).unwrap().starts_with(&CABLE_LIST_COLUMNS.join(",")));
+        let csv = String::from_utf8(csv).unwrap().replacen('\u{feff}', "", 1);
+        assert!(csv.starts_with(&CABLE_LIST_COLUMNS.join(",")));
         assert_eq!(count, 1);
     }
 
@@ -1413,5 +1452,66 @@ mod tests {
         assert!(!json.contains("contact"), "{json}");
         let back: CoreEnd = serde_json::from_str(r#"{"kind":"pin","part":"00000000-0000-0000-0000-000000000000","pin":"U3","contact":"D+"}"#).unwrap();
         assert!(matches!(back, CoreEnd::Pin { contact: Some(c), .. } if c == "D+"));
+    }
+
+    /// ケーブル`refs`を1枚のシートに置いたプロジェクト (型番はすべて同じ)。
+    fn project_with_cables(refs: &[&str]) -> Project {
+        let mut p = Project::new("ケーブル");
+        for r in refs {
+            let e = test_support::run_cable(r, 0.3, Vec::new());
+            p.sheets[0].entities.insert(e.id(), e);
+        }
+        p
+    }
+
+    /// A cable on a layout-comparison copy of a sheet is not counted again in the cable list or in the parts list.
+    /// 配置比較用の複製シートにあるケーブルは、ケーブル一覧にも部品表にも重ねて数えられない。
+    #[test]
+    fn a_layout_copy_does_not_double_the_cables() {
+        let mut p = project_with_cables(&["W1"]);
+        test_support::add_layout_copy(&mut p, 0);
+        assert_eq!(cable_list_rows(&p).len(), 1);
+        assert_eq!(cable_bom_rows(&p)[0][4], "1");
+    }
+
+    /// Cable numbers are listed in numeric order, so W2 comes before W10, both in the cable list and in the parts list.
+    /// ケーブルの記号は数の順に並ぶので、ケーブル一覧でも部品表でも W2 が W10 より先になる。
+    #[test]
+    fn cable_references_are_listed_in_numeric_order() {
+        let p = project_with_cables(&["W10", "W2"]);
+        let listed: Vec<String> = cable_list_rows(&p).into_iter().map(|r| r[0].clone()).collect();
+        assert_eq!(listed, ["W2", "W10"]);
+        assert_eq!(cable_bom_rows(&p)[0][1], "W2, W10");
+    }
+
+    /// 渡り1-2を入れた端子台TB1の端子1・2と、J1の端子1・2を、ケーブルW1の芯1・2で結んだシート。
+    fn two_cores_on_jumpered_terminals() -> Sheet {
+        use test_support::{connector, core, insert, pin_end, run_cable};
+        let mut sheet = Sheet::new("t", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
+        let j1 = insert(&mut sheet, Entity::Symbol(connector(3, "J1", 50.0, 50.0, false)));
+        let mut tb = connector(3, "TB1", 150.0, 50.0, false);
+        tb.symbol_id = "terminal_block_3p".into();
+        tb.attrs.insert("jumpers".into(), "1-2".into());
+        let tb = insert(&mut sheet, Entity::Symbol(tb));
+        let cores = ["1", "2"].map(|n| core(n, "", pin_end(j1, n), pin_end(tb, n))).to_vec();
+        insert(&mut sheet, run_cable("W1", 0.3, cores));
+        sheet
+    }
+
+    /// Two cores landing on terminals that are joined only by a terminal block jumper are not reported as a short.
+    /// 端子台の渡りだけでつながる2つの端子に芯が1本ずつ着いていても、短絡とは報告されない。
+    #[test]
+    fn cores_joined_only_by_a_terminal_jumper_are_not_a_short() {
+        let diags = check_cables(&two_cores_on_jumpered_terminals());
+        assert!(diags.iter().all(|d| d.code != CABLE_CORES_SHORTED), "{diags:?}");
+    }
+
+    /// Two cores tied together by a wire are still reported as a short even when a terminal block jumper is present.
+    /// 端子台に渡りがあっても、配線で直結された2本の芯は短絡として報告される。
+    #[test]
+    fn cores_joined_by_a_wire_are_a_short_even_with_a_jumper() {
+        let mut sheet = two_cores_on_jumpered_terminals();
+        test_support::insert(&mut sheet, Entity::Wire(test_support::wire(&[(57.5, 45.0), (57.5, 50.0)])));
+        assert!(check_cables(&sheet).iter().any(|d| d.code == CABLE_CORES_SHORTED));
     }
 }

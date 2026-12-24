@@ -174,6 +174,45 @@ pub struct StrayCore {
     pub why: String,
 }
 
+/// 端子台の渡り1本 (同じ端子台の2つの端子を短絡する)。
+#[derive(Debug, Clone, PartialEq)]
+pub struct JumperLink {
+    pub entity_id: EntityId,
+    /// 端子台の参照記号。
+    pub reference: String,
+    /// 渡りの片側の端子 (シンボル定義のピン番号。振り直した端子番号ではない)。
+    pub pin_a: String,
+    /// 渡りのもう片側の端子 (同上)。
+    pub pin_b: String,
+}
+
+/// シート上の端子台の渡り (`attrs["jumpers"]`) の一覧。読めない指定は含まない
+/// (診断は端子台チャート [`crate::terminal_chart::terminal_chart`] が出す)。
+pub fn terminal_jumper_links(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<JumperLink> {
+    use crate::terminal_chart::{
+        is_terminal_block, parse_jumpers, terminal_numbers_of, terminal_numbers_of_instance, TerminalLabels,
+    };
+    let defs = crate::symbol::DefIndex::new(symbols);
+    let mut out = Vec::new();
+    for entity in sheet.entities.values() {
+        let Entity::Symbol(s) = entity else { continue };
+        if !is_terminal_block(&s.symbol_id) {
+            continue;
+        }
+        let Some(spec) = s.attrs.get("jumpers") else { continue };
+        let Some(def) = defs.get(s) else { continue };
+        let jumpers = parse_jumpers(spec, &terminal_numbers_of_instance(&def, &s.attrs), &terminal_numbers_of(&def));
+        let labels = TerminalLabels::of(&def, &s.attrs);
+        out.extend(jumpers.pairs.iter().map(|(a, b)| JumperLink {
+            entity_id: s.id,
+            reference: s.reference.clone(),
+            pin_a: labels.raw_of(a),
+            pin_b: labels.raw_of(b),
+        }));
+    }
+    out
+}
+
 /// 配置済みピン1本 (ネットリストのノード)。
 struct PinNode {
     entity_id: EntityId,
@@ -235,13 +274,57 @@ impl Slots {
     }
 }
 
-/// 線番の選び方: 手動の名前 (数字以外) を自動採番より先に、その次は辞書順。
+/// 線番の優先順: 手動の名前 (数字以外) を自動採番より先に、同じ種類どうしは数の大きさを
+/// 考えた順 (「9」は「10」の前)、それも同じなら文字列の順。
+fn wire_no_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let generated = crate::wire_no::is_generated_number;
+    generated(a)
+        .cmp(&generated(b))
+        .then_with(|| crate::draft::natural_cmp(a, b))
+        .then_with(|| a.cmp(b))
+}
+
+/// ネットに使う線番 ([`wire_no_order`] で最初のもの)。
 fn pick_wire_no(nos: &[String]) -> Option<String> {
-    nos.iter()
-        .min_by(|a, b| {
-            (crate::wire_no::is_generated_number(a), *a).cmp(&(crate::wire_no::is_generated_number(b), *b))
+    nos.iter().min_by(|a, b| wire_no_order(a, b)).cloned()
+}
+
+/// 1つのネットに2種類以上の線番が書かれている箇所。
+#[derive(Debug, Clone, PartialEq)]
+pub struct WireNumberConflict {
+    pub net_name: String,
+    /// ネットの線番として使われるもの。
+    pub chosen: String,
+    /// 書かれている線番 (重複なし、優先順)。
+    pub numbers: Vec<String>,
+    /// ネットの配線すべて。
+    pub wire_ids: Vec<EntityId>,
+}
+
+/// 線番が食い違っているネットの一覧 (配線ごとのネット [`extract_wire_nets`] で調べる)。
+pub fn wire_number_conflicts(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<WireNumberConflict> {
+    extract_wire_nets(sheet, symbols)
+        .into_iter()
+        .filter_map(|net| {
+            let mut numbers: Vec<String> = net
+                .wire_ids
+                .iter()
+                .filter_map(|id| match sheet.entities.get(id) {
+                    Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                    _ => None,
+                })
+                .map(str::to_string)
+                .collect();
+            numbers.sort_by(|a, b| wire_no_order(a, b));
+            numbers.dedup();
+            (numbers.len() > 1).then(|| WireNumberConflict {
+                net_name: net.name,
+                chosen: numbers[0].clone(),
+                numbers,
+                wire_ids: net.wire_ids,
+            })
         })
-        .cloned()
+        .collect()
 }
 
 fn stray(report: &mut PortReport, c: &Cable, core: &CableCore, why: String) {
@@ -351,6 +434,7 @@ pub fn point_is_attached(
 /// 接続ルール:
 /// - Wire同士は「端点同士の一致」または「一致点上のJunction経由」でのみ接続(交差だけでは非接続)
 /// - シンボルピン・NetLabelはWireの任意の頂点との一致で接続
+/// - 端子台の渡り ([`terminal_jumper_links`]) は2つの端子をつなぐ
 /// - 同名NetLabelのネットは統合され、ネット名はラベル名(辞書順最小)になる
 /// - 区間ケーブル ([`crate::model::Cable::run`]) の芯は、芯の行き先 ([`CoreEnd`]) が指すピン・配線と
 ///   だけ繋がる。区間の線は位置では何にも繋がらない (ピン列の上を通っても短絡しない)
@@ -361,35 +445,48 @@ pub fn point_is_attached(
 ///   ピン名と同じ接点に入る (仕様 2026-10-25-port-contacts-design §2)。ポートが無ければ
 ///   [`extract_wire_nets`] と全く同じ
 pub fn extract_netlist(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Net> {
-    build(sheet, symbols, true).0
+    build(sheet, symbols, true, true).0
+}
+
+/// [`extract_netlist`] から端子台の渡りを除いたもの。渡りは意図した共通接続なので、
+/// ケーブルの芯の短絡の検査 ([`crate::cable::check_cables`]) は渡りでつながっただけの芯を数えない。
+pub(crate) fn extract_netlist_without_jumpers(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Net> {
+    build(sheet, symbols, true, false).0
 }
 
 /// 描いた配線のまとまりごとに1ネットのネットリスト (ポートを分けない、v17までの [`extract_netlist`])。
 /// 線番の採番・線番の描画・電線リストのように、配線1本を1件として扱う所が使う。
 pub fn extract_wire_nets(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Net> {
-    build(sheet, symbols, false).0
+    build(sheet, symbols, false, true).0
 }
 
 /// ポートのまわりの ERC の材料 ([`crate::port::check_ports`])。
 pub(crate) fn port_report(sheet: &Sheet, symbols: &[SymbolDef]) -> PortReport {
-    build(sheet, symbols, true).1
+    build(sheet, symbols, true, true).1
 }
 
-fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortReport) {
+/// ネットリストの本体。`split`ならポートを接点ごとに分け、`jumpers`なら端子台の渡りで端子をつなぐ。
+fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (Vec<Net>, PortReport) {
     let defs = crate::symbol::DefIndex::new(symbols);
 
     // ノード列挙 (BTreeMap順なので決定的)
-    let mut implicit: Vec<crate::model::NetLabel> = Vec::new();
+    // ネットラベルは (位置, 前後の空白を落とした名前)。名前が空のものは無いものとして扱う
+    let mut implicit: Vec<(Point, String)> = Vec::new();
     let mut wires = Vec::new();
     let mut junctions = Vec::new();
-    let mut labels: Vec<&crate::model::NetLabel> = Vec::new();
+    let mut labels: Vec<(Point, &str)> = Vec::new();
     let mut cables = Vec::new();
     let mut pins: Vec<PinNode> = Vec::new();
     for entity in sheet.entities.values() {
         match entity {
             Entity::Wire(w) => wires.push(w),
             Entity::Junction(j) => junctions.push(j),
-            Entity::NetLabel(l) => labels.push(l),
+            Entity::NetLabel(l) => {
+                let name = l.name.trim();
+                if !name.is_empty() {
+                    labels.push((l.at, name));
+                }
+            }
             Entity::Cable(c) if c.is_run() => cables.push(c),
             Entity::Symbol(s) => {
                 if let Some(def) = defs.get(s) {
@@ -429,19 +526,13 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
             if let Some(def) = defs.get(s) {
                 if let Some(name) = def.net_name() {
                     for pin in &def.pins {
-                        implicit.push(crate::model::NetLabel {
-                            id: s.id,
-                            at: transform_local(pin.at, s),
-                            name: name.to_string(),
-                            rotation: 0,
-                            attrs: Default::default(),
-                        });
+                        implicit.push((transform_local(pin.at, s), name.trim().to_string()));
                     }
                 }
             }
         }
     }
-    labels.extend(implicit.iter());
+    labels.extend(implicit.iter().filter(|(_, n)| !n.is_empty()).map(|(at, n)| (*at, n.as_str())));
 
     // ノード番号: [wires][pins][junctions][labels]。芯はかたまりを作った後で枠どうしを結ぶ
     let wi = 0;
@@ -497,21 +588,29 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
             }
         }
     }
+    // 端子台の渡りは2つの端子を短絡する
+    let links = if jumpers { terminal_jumper_links(sheet, symbols) } else { Vec::new() };
+    for link in links {
+        let find = |no: &str| pins.iter().position(|n| n.entity_id == link.entity_id && n.no == no);
+        if let (Some(a), Some(b)) = (find(&link.pin_a), find(&link.pin_b)) {
+            ds.union(pi + a, pi + b);
+        }
+    }
     // ラベル ⇔ Wire上の任意点 / シンボルピン、同名ラベル同士
     // (載り判定は[`label_is_attached`]と同じ2つの述語。ERCの浮きラベル判定と揃える)
-    for (l, lab) in labels.iter().enumerate() {
+    for (l, (at, name)) in labels.iter().enumerate() {
         for (a, w) in wires.iter().enumerate() {
-            if on_wire(w, &lab.at) {
+            if on_wire(w, at) {
                 ds.union(li + l, wi + a);
             }
         }
         for (p, node) in pins.iter().enumerate() {
-            if near(&node.pos, &lab.at) {
+            if near(&node.pos, at) {
                 ds.union(li + l, pi + p);
             }
         }
-        for (l2, lab2) in labels.iter().enumerate().skip(l + 1) {
-            if lab.name == lab2.name {
+        for (l2, (_, name2)) in labels.iter().enumerate().skip(l + 1) {
+            if name == name2 {
                 ds.union(li + l, li + l2);
             }
         }
@@ -623,16 +722,16 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
             .iter()
             .enumerate()
             .filter(|(l, _)| slots.is_port(roots[li + l]))
-            .map(|(l, lab)| (lab.name.as_str(), roots[li + l]))
+            .map(|(l, (_, name))| (*name, roots[li + l]))
             .collect();
-        for (l, lab) in labels.iter().enumerate() {
+        for (l, (_, own)) in labels.iter().enumerate() {
             let r = roots[li + l];
             if slots.is_port(r) {
                 continue;
             }
             for (name, pr) in &port_labels {
                 for c in &slots.contacts[pr] {
-                    if lab.name == format!("{name}.{c}") {
+                    if *own == format!("{name}.{c}") {
                         if let Some(s) = slots.contact(*pr, c) {
                             sd.union(slots.first[&r], s);
                         }
@@ -698,22 +797,22 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
             }
         }
     }
-    for (l, lab) in labels.iter().enumerate() {
+    for (l, (_, name)) in labels.iter().enumerate() {
         let r = roots[li + l];
         match slots.contacts.get(&r) {
             None => {
                 if let Some(g) = groups.get_mut(&sd.find(slots.first[&r])) {
-                    g.labels.insert(lab.name.clone());
+                    g.labels.insert(name.to_string());
                 }
             }
             Some(list) => {
                 for (i, c) in list.iter().enumerate() {
                     if let Some(g) = groups.get_mut(&sd.find(slots.first[&r] + i)) {
-                        g.labels.insert(format!("{}.{c}", lab.name));
+                        g.labels.insert(format!("{name}.{c}"));
                     }
                 }
                 if let Some(g) = groups.get_mut(&sd.find(slots.single_or_residual(r))) {
-                    g.labels.insert(lab.name.clone());
+                    g.labels.insert(name.to_string());
                 }
             }
         }
@@ -753,9 +852,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -> (Vec<Net>, PortRe
                 }
             }
         }
-        for (l, lab) in labels.iter().enumerate() {
+        for (l, (_, name)) in labels.iter().enumerate() {
             if slots.is_port(roots[li + l]) {
-                report.port_labels.insert(lab.name.clone());
+                report.port_labels.insert(name.to_string());
             }
         }
         for (p, node) in pins.iter().enumerate() {
@@ -2131,5 +2230,199 @@ mod tests {
         let mut refs: Vec<_> = net.pins.iter().map(|p| format!("{}:{}", p.reference, p.pin)).collect();
         refs.sort();
         assert_eq!(refs, vec!["CTRL1:OUT", "R1:1"]);
+    }
+
+    /// 3極端子台 TB1 の端子 `a` と `b` の内部側に、抵抗 R1・R2 を配線したシート。
+    fn jumpered_sheet(attrs: &[(&str, &str)], a: &str, b: &str) -> (Sheet, EntityId) {
+        let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+        let mut tb = symbol("terminal_block_3p", "TB1", 100.0, 50.0);
+        let Entity::Symbol(inst) = &mut tb else { unreachable!() };
+        inst.attrs = attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let tb_id = inst.id;
+        let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+        let pins = pin_positions(inst, &def);
+        sheet.entities.insert(tb_id, tb);
+        for (reference, no) in [("R1", a), ("R2", b)] {
+            let at = pins
+                .iter()
+                .filter(|(n, _)| n == no)
+                .map(|(_, p)| *p)
+                .min_by(|p, q| p.x.total_cmp(&q.x))
+                .unwrap();
+            for e in [
+                symbol("resistor", reference, at.x - 27.5, at.y),
+                wire(&[(at.x - 20.0, at.y), (at.x, at.y)]),
+            ] {
+                sheet.entities.insert(e.id(), e);
+            }
+        }
+        (sheet, tb_id)
+    }
+
+    fn pin_sets(sheet: &Sheet) -> Vec<Vec<String>> {
+        let mut sets: Vec<Vec<String>> = extract_netlist(sheet, &crate::symbol::sheet_symbol_defs(sheet))
+            .iter()
+            .map(|n| n.pins.iter().map(|p| p.to_string()).collect())
+            .collect();
+        sets.sort();
+        sets
+    }
+
+    /// A jumper between two terminals of a terminal block joins the wires on both terminals into one net.
+    /// 端子台の2つの端子に渡りを入れると、両方の端子の配線が1つのネットになる。
+    #[test]
+    fn a_terminal_jumper_joins_the_two_terminals_into_one_net() {
+        let (sheet, _) = jumpered_sheet(&[], "1", "2");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "TB1:1"], vec!["R2:2", "TB1:2"]]);
+        let (sheet, _) = jumpered_sheet(&[("jumpers", "1-2")], "1", "2");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "R2:2", "TB1:1", "TB1:2"]]);
+    }
+
+    /// A jumper written with renumbered terminal numbers joins those terminals.
+    /// 端子番号を振り直した端子台では、振り直した番号で書いた渡りが効く。
+    #[test]
+    fn a_jumper_on_renumbered_terminals_joins_them() {
+        let (sheet, _) = jumpered_sheet(&[("terminal_numbers", "11,12,13"), ("jumpers", "11-12")], "1", "2");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "R2:2", "TB1:1", "TB1:2"]]);
+    }
+
+    /// A jumper between terminals that are not next to each other is ignored and joins nothing.
+    /// 隣り合わない端子の渡りは無効なので、何もつながない。
+    #[test]
+    fn an_invalid_jumper_joins_nothing() {
+        let (sheet, _) = jumpered_sheet(&[("jumpers", "1-3")], "1", "3");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "TB1:1"], vec!["R2:2", "TB1:3"]]);
+    }
+
+    /// The list of jumpers on a sheet names the terminal block and the two terminals each jumper shorts.
+    /// シートの渡りの一覧には、端子台と、渡りでつながる2つの端子が並ぶ。
+    #[test]
+    fn jumper_links_list_the_shorted_terminals() {
+        let (sheet, tb_id) = jumpered_sheet(&[("terminal_numbers", "11,12,13"), ("jumpers", "11-12")], "1", "2");
+        assert_eq!(
+            terminal_jumper_links(&sheet, &crate::symbol::sheet_symbol_defs(&sheet)),
+            vec![JumperLink { entity_id: tb_id, reference: "TB1".into(), pin_a: "1".into(), pin_b: "2".into() }]
+        );
+    }
+
+    /// 2本の独立した配線の左端に、それぞれネットラベルを置いたシート。
+    fn two_labelled_wires(a: &str, b: &str) -> Vec<Net> {
+        let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+        for (name, y) in [(a, 50.0), (b, 70.0)] {
+            let label = Entity::NetLabel(NetLabel {
+                id: Uuid::new_v4(),
+                at: Point::new(10.0, y),
+                name: name.into(),
+                rotation: 0,
+                attrs: Default::default(),
+            });
+            for e in [wire(&[(10.0, y), (40.0, y)]), label] {
+                sheet.entities.insert(e.id(), e);
+            }
+        }
+        extract_netlist(&sheet, &builtin_symbols())
+    }
+
+    /// Spaces before or after a net label name are ignored, so "P24 " and "P24" are the same net.
+    /// ネットラベル名の前後の空白は無視するので、「P24 」と「P24」は同じネットになる。
+    #[test]
+    fn net_label_names_ignore_surrounding_spaces() {
+        let nets = two_labelled_wires("P24 ", "P24");
+        assert_eq!(nets.len(), 1);
+        assert_eq!(nets[0].name, "P24");
+        assert_eq!(nets[0].label.as_deref(), Some("P24"));
+    }
+
+    /// Net labels with a blank name neither join wires nor name a net.
+    /// 名前が空白だけのネットラベルは、配線をつながず、ネットの名前にもならない。
+    #[test]
+    fn blank_net_labels_are_ignored() {
+        let nets = two_labelled_wires("  ", "  ");
+        let mut names: Vec<&str> = nets.iter().map(|n| n.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, vec!["N001", "N002"]);
+        assert!(nets.iter().all(|n| n.label.is_none()));
+    }
+
+    /// つながった2本の配線に、それぞれ線番を書いたシート。
+    fn joined_wires(a: &str, b: &str) -> (Sheet, Vec<EntityId>) {
+        let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+        let mut ids = Vec::new();
+        for (no, x0, x1) in [(a, 10.0, 40.0), (b, 40.0, 70.0)] {
+            let mut e = wire(&[(x0, 50.0), (x1, 50.0)]);
+            let Entity::Wire(w) = &mut e else { unreachable!() };
+            w.net = Some(no.into());
+            ids.push(w.id);
+            sheet.entities.insert(e.id(), e);
+        }
+        ids.sort();
+        (sheet, ids)
+    }
+
+    fn joined_wire_no(a: &str, b: &str) -> Option<String> {
+        extract_netlist(&joined_wires(a, b).0, &builtin_symbols())[0].wire_no.clone()
+    }
+
+    /// When wires with different numbers are joined, the numerically smaller number is used ("9" before "10", "W9" before "W10").
+    /// 線番の違う配線がつながると、数として小さい番号が使われる (「10」より「9」、「W10」より「W9」)。
+    #[test]
+    fn the_numerically_smaller_wire_number_wins() {
+        assert_eq!(joined_wire_no("9", "10").as_deref(), Some("9"));
+        assert_eq!(joined_wire_no("10", "9").as_deref(), Some("9"));
+        assert_eq!(joined_wire_no("W10", "W9").as_deref(), Some("W9"));
+    }
+
+    /// A hand-written name wins over a plain number when wires are joined.
+    /// 配線がつながるとき、手書きの名前は数字だけの線番より優先される。
+    #[test]
+    fn a_hand_written_wire_name_wins_over_a_number() {
+        assert_eq!(joined_wire_no("5", "A1").as_deref(), Some("A1"));
+    }
+
+    /// A net that has two different wire numbers written on it is reported, with the number that is used listed first.
+    /// 1つのネットに2種類の線番があると報告され、使われる線番が先頭に並ぶ。
+    #[test]
+    fn a_net_with_two_wire_numbers_is_reported() {
+        let (sheet, ids) = joined_wires("10", "9");
+        assert_eq!(
+            wire_number_conflicts(&sheet, &builtin_symbols()),
+            vec![WireNumberConflict {
+                net_name: "9".into(),
+                chosen: "9".into(),
+                numbers: vec!["9".into(), "10".into()],
+                wire_ids: ids,
+            }]
+        );
+    }
+
+    /// A net whose wires all carry the same number is not reported.
+    /// 配線の線番がすべて同じネットは、報告されない。
+    #[test]
+    fn a_net_with_one_wire_number_is_not_reported() {
+        let (sheet, _) = joined_wires("9", " 9 ");
+        assert!(wire_number_conflicts(&sheet, &builtin_symbols()).is_empty());
+    }
+
+    /// A jumper between two levels of one pole of a multi-level terminal block joins those two terminals into one net.
+    /// 多段端子台の同じ極の段と段に渡りを入れると、その2つの端子が1つのネットになる。
+    #[test]
+    fn a_jumper_between_levels_joins_the_two_terminals() {
+        let nets = |jumpers: &str| {
+            let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+            let mut tb = symbol("terminal_block_2p_2l", "TB1", 100.0, 50.0);
+            let Entity::Symbol(inst) = &mut tb else { unreachable!() };
+            inst.attrs.insert("jumpers".into(), jumpers.into());
+            let def = crate::symbol::resolve_symbol("terminal_block_2p_2l").unwrap();
+            let pins = pin_positions(inst, &def);
+            let xs = |no: &str| pins.iter().filter(|(n, _)| n == no).map(|(_, p)| *p).collect::<Vec<_>>();
+            let a = xs("1a").into_iter().min_by(|p, q| p.x.total_cmp(&q.x)).unwrap();
+            let b = xs("1b").into_iter().max_by(|p, q| p.x.total_cmp(&q.x)).unwrap();
+            for e in [tb, wire(&[(a.x - 20.0, a.y), (a.x, a.y)]), wire(&[(b.x, b.y), (b.x + 20.0, b.y)])] {
+                sheet.entities.insert(e.id(), e);
+            }
+            pin_sets(&sheet)
+        };
+        assert_eq!(nets(""), vec![vec!["TB1:1a"], vec!["TB1:1b"]]);
+        assert_eq!(nets("1a-1b"), vec![vec!["TB1:1a", "TB1:1b"]]);
     }
 }

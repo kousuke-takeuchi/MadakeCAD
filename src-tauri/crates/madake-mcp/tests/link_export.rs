@@ -806,7 +806,7 @@ async fn export_report_writes_csv_and_pdf_per_report() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let csv = std::fs::read_to_string(&csv_path).unwrap();
-    assert!(csv.starts_with("シート,From,To,"), "{csv}");
+    assert!(csv.starts_with("\u{feff}シート,From,To,"), "{csv}");
 
     // クロスリファレンス表の図面シートPDF
     let pdf_path = dir.join("xref.pdf");
