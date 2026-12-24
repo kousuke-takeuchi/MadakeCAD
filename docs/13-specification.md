@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4057 specification clauses** across 6 areas.
+**4233 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1017,8 +1017,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### ngspice runner
 
 - The ngspice 'print all' output parses into node voltages (v(n1) -> n1) and branch currents (v1#branch), ignoring noise lines. <sub>`parse_print_all_reads_nodes_and_branches`</sub>
+- Values printed with many digits are read without losing them. <sub>`parse_print_all_keeps_all_digits`</sub>
 - The ngspice executable is located by priority: MADAKE_NGSPICE env var, then PATH, then OS default install paths; a missing env path falls through. <sub>`find_in_prefers_env_then_path_then_candidates`</sub>
 - Running a DC operating point on a 24 V / 6+6 ohm divider yields 12 V at the midpoint and 2 A of source current (requires ngspice; skipped otherwise). <sub>`run_op_solves_a_divider_when_ngspice_is_installed`</sub>
+- A drop of a few millionths of a volt on a 200 V circuit survives in the result, so the current of a very short wire can be calculated. <sub>`small_drops_on_a_high_voltage_are_kept`</sub>
+- A result that has a value for every node of the circuit is accepted. <sub>`a_complete_solution_is_accepted`</sub>
+- A result that lacks the value of a node is an error that names the node. <sub>`a_solution_missing_a_node_is_an_error`</sub>
+- An empty result for a circuit that has nodes is an error. <sub>`an_empty_solution_is_an_error`</sub>
+- A value that is not a finite number is an error. <sub>`a_value_that_is_not_finite_is_an_error`</sub>
+- a partial output with a normal exit is an error <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
 
 ### panel
 
@@ -1199,6 +1206,39 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A region in millimetres crops the image, so the agent can zoom into one part of the sheet. <sub>`a_region_crops_the_image`</sub>
 - An image larger than the limit is scaled down to fit, and the scale actually used is reported. <sub>`a_large_image_is_scaled_down_to_the_limit`</sub>
 - A region outside the paper or with no area is refused. <sub>`an_empty_region_is_refused`</sub>
+
+### rating
+
+- A number without a unit is read in the unit of the field. <sub>`a_bare_number_is_in_the_expected_unit`</sub>
+- 500mA is read as 0.5 A. <sub>`milliamperes_are_converted`</sub>
+- The number of poles in "3P 20A" is not taken as the rated current. <sub>`a_pole_count_is_not_the_rated_current`</sub>
+- A text with voltage and current gives the value of the unit that is asked for. <sub>`each_unit_is_picked_from_a_combined_rating`</sub>
+- DC or AC written before or after the voltage or current does not matter. <sub>`dc_and_ac_marks_are_accepted`</sub>
+- Prefixes such as k and the units V, W, ohm and sq are read. <sub>`prefixes_and_other_units_are_read`</sub>
+- Full-width characters are read like half-width ones. <sub>`full_width_characters_are_read`</sub>
+- Digits inside a part number are not read as a rating. <sub>`part_numbers_are_refused`</sub>
+- Two different currents in one text are refused. <sub>`two_values_are_ambiguous`</sub>
+- An upper-case M before A, V or W is refused, because it usually means milli typed in capitals. <sub>`an_upper_case_m_before_ampere_volt_or_watt_is_refused`</sub>
+- Mega-ohms are read when written with the ohm sign or as Mohm. <sub>`mega_ohms_are_read`</sub>
+- MOHM in capitals only is refused, because milli and mega cannot be told apart. <sub>`an_all_capitals_mohm_is_refused`</sub>
+- A current written as a fraction is refused. <sub>`fractions_are_refused`</sub>
+- Two voltages that share one unit, such as AC100/200V, are refused, while the current next to them is still read. <sub>`two_voltages_sharing_a_unit_are_refused`</sub>
+- A number split by a space, such as 1 500A, is refused. <sub>`a_number_split_by_a_space_is_refused`</sub>
+- A rating multiplied by a count is refused, whichever side the count is on. <sub>`a_rating_with_a_multiplier_is_refused`</sub>
+- Text beside a rating that is not a number, such as poles or a series name, does not prevent reading it. <sub>`words_beside_a_rating_do_not_matter`</sub>
+- A voltage is not accepted where a current is expected. <sub>`another_unit_is_refused`</sub>
+- A ratio such as the efficiency accepts only a number. <sub>`a_ratio_is_only_a_bare_number`</sub>
+- Each wire size of the table has its allowable current. <sub>`each_size_has_its_allowable_current`</sub>
+- A 14 sq wire allows 83 A. <sub>`a_14_sq_wire_allows_83_a`</sub>
+- A size between two rows uses the thinner one. <sub>`a_size_between_rows_uses_the_thinner_row`</sub>
+- Wires thinner than 0.3 sq or thicker than 325 sq are not evaluated. <sub>`sizes_outside_the_table_have_no_value`</sub>
+- A size of zero or less, or a size that is not a number, is not evaluated. <sub>`invalid_sizes_have_no_value`</sub>
+- An attribute with two values names the device and asks for one value. <sub>`an_ambiguous_attribute_is_reported`</sub>
+- An empty attribute is not reported. <sub>`an_empty_attribute_is_not_reported`</sub>
+- A negative current is reported, because a load with it would otherwise be calculated as an unknown load. <sub>`a_negative_current_is_reported`</sub>
+- A negative voltage, resistance or efficiency is reported the same way, and zero is accepted. <sub>`other_negative_ratings_are_reported`</sub>
+- A converter whose output voltage cannot be read from its value says that 12 V is used. <sub>`an_unreadable_converter_value_is_reported`</sub>
+- The value of a power source is not checked when the voltage attribute is set. <sub>`a_source_with_a_voltage_attribute_ignores_its_value`</sub>
 
 ### relay_xref
 
@@ -1433,8 +1473,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### DC simulation
 
 - Simulation with an invalid ngspice binary fails with an explicit error (no silent fallback). <sub>`missing_ngspice_is_an_explicit_error`</sub>
-- The DC operating point reports per-net voltages (0-24 V here) and per-component current and power (a 2 A lamp shows ~2 A / ~48 W). <sub>`op_reports_net_voltages_and_component_currents`</sub>
-- Declaring a switch open in the what-if analysis drops the load current to zero, and the result notes which switches were opened. <sub>`open_switch_cuts_the_current`</sub>
+- With the switch operated, the DC operating point reports per-net voltages (0-24 V here) and per-component current and power (a 2 A lamp shows ~2 A / ~48 W). <sub>`op_reports_net_voltages_and_component_currents`</sub>
+- Declaring an operated switch open in the what-if analysis drops the load current to zero, and the result notes which switches were opened. <sub>`open_switch_cuts_the_current`</sub>
 - A wire between two ports is one net in the voltage list, not one per contact with the same copied voltage, because SPICE does not know ports. <sub>`a_port_wire_is_one_net_in_the_voltages`</sub>
 - A user symbol marked as a source drives a user symbol marked as a load: the load draws exactly its current_a (2 A) and the source and fuse carry the same current. <sub>`a_user_source_feeds_a_user_load_at_its_current`</sub>
 - A load without current_a only marks its presence (a tiny placeholder current), as before. <sub>`a_user_load_without_current_draws_almost_nothing`</sub>
@@ -1447,7 +1487,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A load whose terminal voltage falls below its v_min because of long thin wires is reported with the voltage it actually gets. <sub>`a_load_below_its_minimum_voltage_is_a_finding`</sub>
 - A converter makes a second supply voltage: its output holds v_out for the load, and its input draws output power divided by efficiency and input voltage. <sub>`a_converter_feeds_a_second_voltage_and_loads_its_input`</sub>
 - A connector symbol with no role still passes current through its same-numbered pins, and a pin current above pin_rating_a is reported with the pin number. <sub>`a_connector_pin_above_its_rating_is_a_finding`</sub>
-- A wire carrying more than the ampacity of its size is an error; a wire thicker than the ampacity table is not judged and is only noted when its current exceeds the table. <sub>`wire_currents_are_checked_against_their_size`</sub>
+- A wire carrying more than the ampacity of its size is an error; a wire outside the ampacity table is not judged and is noted as information. <sub>`wire_currents_are_checked_against_their_size`</sub>
 - Simulation options can be sent with any field left out; an empty object means "the drawing as it is". <sub>`simulation_options_default_to_the_drawing_as_it_is`</sub>
 - An isolated converter output (its return not tied to the input side) is referenced to ground at its minus, so its nets read 0 V and 12 V instead of floating values, and the result says so. <sub>`an_isolated_converter_output_is_referenced_to_ground`</sub>
 - A converter without eta uses 90 % efficiency, and an eta outside 0 to 1 also falls back to 90 % with a warning. <sub>`a_converter_without_a_valid_efficiency_uses_ninety_percent`</sub>
@@ -1458,7 +1498,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A converter with i_limit_a holds its output current at the limit when its output is shorted, instead of an ideal source driving an endless current; below the limit it behaves as before. <sub>`a_current_limited_converter_stops_at_its_limit`</sub>
 - A converter with v_in_min stops (no output, no input current) when its input voltage is below that value, like a real converter's undervoltage lockout. <sub>`a_converter_below_its_minimum_input_voltage_stops`</sub>
 - Each wire reports its current, the voltage at both ends and, from its size, the ampacity limit and the load ratio. <sub>`a_wire_load_has_current_end_voltages_and_ampacity`</sub>
-- A wire without a size, or thicker than the ampacity table, still reports its current but has no limit and no ratio. <sub>`a_wire_without_a_known_ampacity_has_no_limit`</sub>
+- A wire without a size, or outside the ampacity table, still reports its current but has no limit and no ratio. <sub>`a_wire_without_a_known_ampacity_has_no_limit`</sub>
 - A fuse reports its rating as the limit, and the voltage at each of its pins in pin order. <sub>`a_fuse_load_uses_its_rating`</sub>
 - A connector without a role still gets a load entry, limited by its pin rating, because current flows through its same-numbered pins. <sub>`a_connector_load_uses_its_pin_rating`</sub>
 - A source reports its maximum current as the limit and a converter its rated output current. <sub>`source_and_converter_loads_use_their_ratings`</sub>
@@ -1471,12 +1511,35 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Applying a study case adds its switches, overrides and faults; values given explicitly in the same request win over the case. <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
 - A simulation request naming a study case uses that case's conditions, and an unknown case id is an error. <sub>`options_for_case_applies_the_named_case`</sub>
 - A study case's faults that sit on another sheet of the project are left out when simulating this sheet (no "not found" warning); faults whose target is on no sheet are kept so the simulation can warn about them. <sub>`faults_on_other_sheets_are_left_out`</sub>
+- a partial solution fails the simulation <sub>`a_partial_solution_fails_the_simulation`</sub>
+- A successful simulation says that it was solved and lists the assumptions of the calculation. <sub>`a_solved_result_states_its_status_and_assumptions`</sub>
+- On a 200 V circuit a wire without a length that is split by a junction close to its end carries the load current in every segment. <sub>`a_short_wire_segment_on_a_high_voltage_has_the_load_current`</sub>
+- A 14 sq wire carrying 60 A has no finding. <sub>`a_14_sq_wire_at_60_a_has_no_finding`</sub>
+- A 14 sq wire carrying 90 A is an error that states the conditions of the allowable current. <sub>`a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions`</sub>
+- A 400 sq wire carrying current is noted as not judged and has no limit. <sub>`a_400_sq_wire_is_unchecked_and_has_no_limit`</sub>
+- A replaced rating that cannot be read is a warning with the device name. <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
+- A lamp behind a make pushbutton draws no current until the pushbutton is operated. <sub>`a_make_pushbutton_passes_current_only_when_operated`</sub>
+- A lamp behind an emergency stop draws current until the emergency stop is operated. <sub>`an_emergency_stop_cuts_the_current_when_operated`</sub>
+- The result names the devices that were operated. <sub>`the_result_names_the_operated_devices`</sub>
+- The assumptions of a simulation say which state the switches and contacts are calculated in. <sub>`the_assumptions_state_the_contact_positions`</sub>
+- The result names the make contact that is open in the drawing, so the user knows why no current flows. <sub>`a_make_contact_open_at_rest_is_named`</sub>
+- A contact that is operated is no longer named as open. <sub>`an_operated_contact_is_not_named_as_open`</sub>
+- A break contact is closed in the drawing and is not named as open. <sub>`a_break_contact_is_not_named_as_open`</sub>
+- A changeover contact is named because its make side is open in the drawing. <sub>`a_changeover_at_rest_is_named`</sub>
+- Up to twenty open contacts are named, and the rest are given as a number. <sub>`many_open_contacts_are_shortened`</sub>
+- When the only source names a pin that does not exist, the simulation error names the device and the pin. <sub>`a_source_with_a_missing_pin_is_named_in_the_simulation_error`</sub>
 
 ### SPICE netlist generation
 
-- A series circuit converts to a SPICE deck: one voltage source, ground at the battery minus pin, one resistor per wire (rho*L/A) plus component bridges and the load's equivalent resistance. <sub>`series_circuit_builds_deck_with_source_ground_and_resistors`</sub>
+- A series circuit with its switch operated converts to a SPICE deck: one voltage source, ground at the battery minus pin, one resistor per wire (rho*L/A) plus component bridges, and a current source that draws the load's current_a. <sub>`series_circuit_builds_deck_with_source_ground_and_resistors`</sub>
 - A junction resting mid-wire splits that wire's resistance proportionally to the geometric length on each side. <sub>`junction_splits_wire_resistance_proportionally`</sub>
-- Same-named net labels in different places are bridged with a milliohm resistor, preserving their logical connection. <sub>`same_name_labels_are_bridged`</sub>
+- Same-named net labels in different places are one node, with no resistance between them. <sub>`same_name_labels_are_one_node`</sub>
+- Forty 1 A lamps connected through net labels each see the full source voltage, however many labels there are. <sub>`many_labelled_loads_see_the_source_voltage`</sub>
+- Two batteries joined in parallel by labels placed directly on their terminals are still calculated. <sub>`batteries_in_parallel_through_labels_are_solved`</sub>
+- A wire whose two ends carry the same net label is short-circuited by the label and does not stop the calculation. <sub>`a_wire_between_two_labels_of_one_name_is_harmless`</sub>
+- Two separate circuits of 24 V and 12 V on one drawing each give their lamp its own current. <sub>`a_lamp_draws_its_own_current_whatever_the_other_supply`</sub>
+- A lamp draws its current whichever of its two terminals is on the plus side. <sub>`a_lamp_has_no_polarity`</sub>
+- Two lamps in series are solved, and the current of the smaller lamp flows through both. <sub>`lamps_in_series_are_solved`</sub>
 - A return path through two ground marks (symbols with a net name) with no wire between them is one connected node in the deck. <sub>`a_return_path_through_two_ground_marks_is_one_node`</sub>
 - Two power rails with the same value and no wire between them are one node in the deck, like two ground marks; a different value is not joined. <sub>`power_rails_with_the_same_value_are_one_node_in_the_deck`</sub>
 - A connector contact on a wire is a zero-ohm pass-through in the deck: the wire beyond it is in the same node cluster as the wire before it. <sub>`a_connector_contact_is_a_pass_through_in_the_deck`</sub>
@@ -1484,10 +1547,30 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A drawing without a power source cannot be converted (explicit NoSource error). <sub>`no_battery_is_an_error`</sub>
 - A drawing whose only source is a user symbol with the source role can be converted: the source's minus pin is ground, the load becomes a constant current source, and every node gets a high-value shunt so isolated parts still solve. <sub>`a_user_source_and_load_become_spice_sources`</sub>
 - When a built-in battery and a user source are both on the sheet, ground is the battery's minus pin. <sub>`a_built_in_battery_is_ground_before_a_user_source`</sub>
-- A drawing with only built-in symbols gets the same deck as before (no shunt option is added). <sub>`a_built_in_only_drawing_gets_no_shunt_option`</sub>
+- A drawing of built-in symbols without a load that has a current gets no shunt option. <sub>`a_built_in_only_drawing_gets_no_shunt_option`</sub>
 - A two-pole breaker with the fuse role and pins numbered 1 to 4 conducts per pole (1-2 and 3-4), never between the poles, as built-in multi-pole devices do. <sub>`a_two_pole_protective_device_conducts_per_pole`</sub>
 - A symbol with the "none" role takes no part in the circuit: it neither bridges its pins nor acts as a load. <sub>`a_symbol_with_no_role_adds_no_element`</sub>
 - Deck output is deterministic across runs, and the ground node 0 is the battery's minus pin. <sub>`node_names_are_deterministic_and_ground_is_battery_minus`</sub>
+- The deck lists every node the solver has to give a value for, and ground is not in the list. <sub>`the_deck_lists_its_nodes_without_ground`</sub>
+- The nodes inside a current-limited converter are in the list too. <sub>`the_nodes_inside_a_limited_converter_are_listed`</sub>
+- In the calculation a changeover contact that is not operated connects only the common terminal and the break side. <sub>`a_changeover_at_rest_bridges_the_break_side`</sub>
+- In the calculation an operated changeover contact connects only the common terminal and the make side. <sub>`an_operated_changeover_bridges_the_make_side`</sub>
+- A make contact is open in the calculation until the device is operated. <sub>`a_make_contact_closes_only_when_operated`</sub>
+- Replacing the attribute sim_state with operated for one run also operates the device. <sub>`a_sim_state_override_operates_the_device`</sub>
+- Operating one symbol of a reference through its attribute operates every symbol with that reference, such as a relay coil and its contacts. <sub>`symbols_sharing_a_reference_move_together`</sub>
+- A break contact is closed in the calculation until the device is operated. <sub>`a_break_contact_opens_when_operated`</sub>
+- A device given as open stays open even when it is also operated. <sub>`an_open_switch_wins_over_the_operated_state`</sub>
+- When contacts are all taken as closed, both make and break contacts connect. <sub>`all_closed_closes_make_and_break_contacts`</sub>
+- When contacts are all taken as closed, a changeover contact is calculated on the side that was asked for. <sub>`all_closed_keeps_one_side_of_a_changeover`</sub>
+- When contacts are all taken as closed, a three-position switch is calculated on the side that was asked for: terminal 3 or terminal 2. <sub>`all_closed_picks_a_side_of_a_three_position_switch`</sub>
+- When contacts are all taken as closed, both the make and the break auxiliary contact of a contactor connect. <sub>`all_closed_closes_both_kinds_of_auxiliary_contact`</sub>
+- A changeover contact whose three pins are all named in the simulation setting still connects only one side at a time. <sub>`a_changeover_with_all_pins_named_connects_one_side`</sub>
+- A changeover contact of which only the common and make terminals are named is open until it is operated. <sub>`a_changeover_with_the_make_side_named_is_open_at_rest`</sub>
+- When the only source names a pin that it does not have, the error says which device and pin are wrong. <sub>`a_source_with_a_missing_pin_is_named_in_the_error`</sub>
+- A device whose terminals cannot be paired connects nothing and the result warns about it by name. <sub>`an_undecidable_device_is_left_open_with_a_warning`</sub>
+- Terminals named in the symbol's simulation setting still follow the contact type: a switch stays open until operated. <sub>`explicit_pins_still_follow_the_contact_type`</sub>
+- The deck lists the output terminals of the battery, of a user power supply and of a converter, and the terminals of plain lamps. <sub>`the_deck_lists_supplies_and_lamp_terminals`</sub>
+- A converter whose input is not wired on the sheet draws no current, so no voltage becomes absurd. <sub>`an_unfed_converter_input_keeps_voltages_sane`</sub>
 
 ### stroke_font
 
@@ -1733,6 +1816,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The current transformer has the primary conductor passing through the core and two secondary terminals S1/S2. <sub>`current_transformer_has_primary_through_and_secondary_terminals`</sub>
 - The plug and the socket of a connector pair face each other: the plug is a wedge, the socket the cup that receives it. <sub>`connector_plug_and_socket_face_each_other`</sub>
 - A multi-pole device conducts pole by pole (terminals 1-2, 3-4, 5-6), so the phases are never treated as connected to each other. <sub>`multipole_devices_conduct_pole_by_pole`</sub>
+- A changeover contact that is not operated connects the common terminal to the break side only. <sub>`a_changeover_at_rest_conducts_to_the_break_side`</sub>
+- An operated changeover contact connects the common terminal to the make side only. <sub>`an_operated_changeover_conducts_to_the_make_side`</sub>
+- The paths a changeover contact can take are two separate ones, so the make side and the break side are never connected to each other. <sub>`a_changeover_never_joins_its_two_fixed_contacts`</sub>
+- Changeover contacts numbered the IEC way (11/12/14, 21/22/24) switch pole by pole. <sub>`iec_numbered_changeover_contacts_switch_per_pole`</sub>
+- A device with terminals R, S, T, U, V, W connects R-U, S-V and T-W, never one phase to another. <sub>`rst_uvw_terminals_pair_by_phase`</sub>
+- A device with terminals L1, L2, L3, T1, T2, T3 connects each L terminal to the T terminal of the same number. <sub>`line_and_load_terminals_pair_by_number`</sub>
+- Terminals written like 1/L1 and 2/T1 are paired by the part after the slash. <sub>`terminals_with_a_number_prefix_pair_by_label`</sub>
+- Main poles 1 to 6 and an auxiliary contact 13-14 are paired separately, and the coil terminals A1 and A2 are left alone. <sub>`main_poles_and_an_auxiliary_contact_pair_separately`</sub>
+- A contactor has main poles, a make auxiliary contact 13-14 and a break auxiliary contact 21-22: at rest only 21-22 conducts, and operating it reverses all of them. <sub>`auxiliary_contact_numbers_decide_make_or_break`</sub>
+- Terminals 11 and 12 of a device numbered from 1 to 12 without gaps are its sixth pole, not an auxiliary break contact. <sub>`terminals_numbered_in_sequence_are_main_poles`</sub>
+- When the terminals of a three-terminal device cannot be paired, nothing is connected. <sub>`an_unknown_three_pin_device_has_no_pairs`</sub>
+- Each built-in switch, contact and protective device behaves as a make, break, changeover, centre-off or always-closed contact. <sub>`built_in_devices_have_a_contact_kind`</sub>
+- A three-position switch is open in the centre and connects the common terminal to the first contact when operated. <sub>`a_three_position_switch_is_open_at_rest`</sub>
 - The drawing-aid symbols exist with the pins a reader expects: transistors B C E, photocoupler A K C E, op-amp - + OUT V+ V-, two-pin TVS diode, one-pin power rail, two same-numbered contact pins. <sub>`the_drawing_aid_symbols_have_their_pins`</sub>
 - Every pin of the drawing-aid symbols is on the 2.5 mm grid and is the end of a drawn lead line (no pin floats away from the outline). <sub>`drawing_aid_symbol_pins_are_on_the_grid_and_at_lead_ends`</sub>
 - Definition properties: the power rail takes its net name from the value, the connector contact is a pass-through, and both are in their natural categories; nothing else uses these properties. <sub>`net_from_value_and_through_belong_only_to_the_new_marks`</sub>
@@ -1994,7 +2090,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A load cut off from the power source (broken wire or open path) is reported as unreachable. <sub>`load_cut_off_from_source_is_unreachable`</sub>
 - A load current exceeding the wire's ampacity is an error, and exceeding the fuse rating is a warning. <sub>`overloaded_wire_and_fuse_are_flagged`</sub>
 - With ngspice, a user symbol with the fuse role is checked like the built-in fuse: a simulated current above its rating_a is a fuse warning. <sub>`a_user_fuse_is_checked_in_the_simulation`</sub>
-- Voltage drop above 3 % of the supply voltage on a long wire is flagged; a short wire passes. <sub>`excessive_voltage_drop_is_flagged`</sub>
+- A total voltage drop from the source to the load and back above 3 % of the supply voltage is flagged; short wires pass. <sub>`excessive_voltage_drop_is_flagged`</sub>
 - A load without a current_a attribute is excluded from current checks and reported as an Info note. <sub>`load_without_current_attr_gets_info_and_no_current_checks`</sub>
 - With ngspice installed, electrical findings carry solver-measured values and no approximate-mode note appears. <sub>`simulation_mode_reports_measured_values_when_ngspice_installed`</sub>
 - Without a solver result, checks fall back to a graph approximation and say so with an Info note. <sub>`fallback_mode_emits_approximate_info`</sub>
@@ -2036,6 +2132,89 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Views that show different pins of one reference, or the same pin key under two different references, are not reported. <sub>`views_with_different_pins_or_different_references_are_not_reported`</sub>
 - Views of one reference that carry two different part numbers are reported as a warning that names both views. <sub>`views_that_disagree_on_the_part_number_are_reported`</sub>
 - A view with a blank part number does not disagree with one that has it, and equal part numbers agree. <sub>`a_blank_part_number_does_not_disagree`</sub>
+- a partial solution is reported as a failed calculation <sub>`a_partial_solution_is_reported_as_a_failed_calculation`</sub>
+- a solver error is reported with its reason <sub>`a_solver_error_is_reported_with_its_reason`</sub>
+- a failed calculation still checks by approximation <sub>`a_failed_calculation_still_checks_by_approximation`</sub>
+- Without ngspice the check says that it used the approximate method, and reports that no calculation ran. <sub>`without_a_solver_the_report_says_it_did_not_run`</sub>
+- A solved circuit is marked as solved and states the assumptions of the calculation. <sub>`a_solved_circuit_states_the_assumptions`</sub>
+- A sheet with a load but no power source says that current and voltage were not calculated. <sub>`a_load_without_a_source_is_not_evaluated`</sub>
+- A sheet with neither a load nor a power source gets no note about the calculation. <sub>`a_sheet_without_load_and_source_has_no_calculation_note`</sub>
+- A power source that is placed but not wired yet is calculated without a failure warning. <sub>`an_unwired_source_is_not_a_failed_calculation`</sub>
+- the fatal error line is the reason <sub>`the_fatal_error_line_is_the_reason`</sub>
+- A 14 sq wire carrying about 60 A is within its allowable current. <sub>`a_14_sq_wire_at_60_a_is_not_an_error`</sub>
+- A 14 sq wire carrying about 90 A is an error that states the conditions of the allowable current. <sub>`a_14_sq_wire_at_90_a_is_an_error_with_the_conditions`</sub>
+- A wire outside the allowable current table is only noted as not judged. <sub>`a_wire_outside_the_table_is_noted_as_unchecked`</sub>
+- The assumptions of the calculation include the conditions of the allowable current. <sub>`the_assumptions_include_the_allowable_current_conditions`</sub>
+- A load entered as 500mA draws 0.5 A. <sub>`a_load_in_milliamperes_draws_half_an_ampere`</sub>
+- A fuse valued "3P 20A" is judged against 20 A. <sub>`a_fuse_with_a_pole_count_is_judged_against_its_current`</sub>
+- A fuse whose value is a part number is reported by name and is not judged. <sub>`a_fuse_with_a_part_number_is_reported_as_unreadable`</sub>
+- A load current that is not a number is reported with the device name. <sub>`an_unreadable_load_current_is_reported`</sub>
+- A battery whose value is a part number is calculated as 24 V and says so. <sub>`an_unreadable_source_voltage_is_reported`</sub>
+- Loads on either side of a changeover contact count as reachable from the source. <sub>`loads_on_both_sides_of_a_changeover_are_reachable`</sub>
+- A wire that is overloaded only when the changeover contact is operated is reported once, and the common wire is not charged with both sides at once. <sub>`each_side_of_a_changeover_is_checked_separately`</sub>
+- A finding that does not depend on the changeover position is listed only once. <sub>`a_finding_common_to_both_sides_is_listed_once`</sub>
+- a failure on either side of a changeover is a failed calculation <sub>`a_failure_on_either_side_of_a_changeover_is_a_failed_calculation`</sub>
+- A changeover contact that selects between the two source terminals does not short the source. <sub>`a_changeover_between_the_source_terminals_is_not_a_short`</sub>
+- A switch whose conducting pins are set in the symbol passes power to the load behind it. <sub>`a_switch_with_explicit_pins_reaches_its_load`</sub>
+- Verification takes a make pushbutton as closed, so a thin wire to the load behind it is still reported. <sub>`a_load_behind_a_make_pushbutton_is_still_checked`</sub>
+- The assumptions of a verification say that switches and contacts are calculated closed and changeover contacts on both sides. <sub>`the_verification_assumptions_state_closed_contacts`</sub>
+- A load fed from another sheet through net labels is checked as part of one circuit. <sub>`a_load_fed_from_another_sheet_is_reachable_in_the_project_check`</sub>
+- A thin wire on a sheet fed from another sheet is reported on the sheet that holds the wire. <sub>`a_finding_of_the_project_check_belongs_to_the_sheet_of_the_wire`</sub>
+- Checking a sheet without a source on its own calculates nothing and says so. <sub>`a_sheet_without_a_source_is_not_judged_on_its_own`</sub>
+- On one sheet, a load between net labels that are not fed there is not reported, but a load on unlabelled dead-end wires is. <sub>`a_labelled_load_is_left_to_the_project_check`</sub>
+- A user power supply symbol with the source role feeds its load, so the load is not reported as unreachable. <sub>`a_role_source_feeds_its_load`</sub>
+- A project with one schematic sheet has the same electrical findings as that sheet checked on its own. <sub>`a_one_sheet_project_matches_the_sheet_check`</sub>
+- A tidy-up variant copy of a sheet is not added to the circuit of the project check. <sub>`a_variant_copy_does_not_double_the_load`</sub>
+- The project report tells whether the circuit was solved and which assumptions were used. <sub>`the_project_report_has_the_solve_status_and_assumptions`</sub>
+- Five series wires that each stay under 3 % are reported once for the load, with the total of the whole way there and back. <sub>`the_voltage_drop_is_summed_from_source_to_load_and_back`</sub>
+- Without a circuit calculation the voltage drop is the same and is marked as approximate. <sub>`the_approximate_voltage_drop_matches_the_solved_one`</sub>
+- A total voltage drop under 3 % is not reported. <sub>`a_small_total_drop_is_not_reported`</sub>
+- The wire back to the source counts as much as the wire to the load. <sub>`the_return_wire_counts_in_the_voltage_drop`</sub>
+- Current-carrying wires with no length are listed, because their voltage drop cannot be calculated. <sub>`wires_without_a_length_are_listed`</sub>
+- A load that no current reaches because the way back is broken gets no voltage drop finding. <sub>`a_load_without_current_has_no_voltage_drop`</sub>
+- A switch whose conducting pins cannot be decided is reported as left out of the calculation. <sub>`a_device_left_out_of_the_calculation_is_reported`</sub>
+- Separate circuits with their own batteries on different sheets are calculated together without a failure. <sub>`separate_circuits_on_two_sheets_are_solved_together`</sub>
+- A sheet whose only supply is a converter fed from another sheet is calculated from the converter output. <sub>`a_sheet_fed_only_by_a_converter_is_calculated`</sub>
+- The same reference designator used once on each of two sheets is an error that names both sheets. <sub>`a_reference_used_on_two_sheets_is_a_duplicate`</sub>
+- A reference repeated on one sheet and used again on another is reported once by the project check. <sub>`a_duplicate_is_reported_once_by_the_project_check`</sub>
+- Two relay coils with one reference on one sheet are an error. <sub>`two_coils_of_one_reference_are_a_duplicate`</sub>
+- Two relay coils with one reference on different sheets are an error too. <sub>`two_coils_on_two_sheets_are_a_duplicate`</sub>
+- One coil and two contacts of one reference spread over sheets are one relay, so nothing is reported. <sub>`a_coil_and_its_contacts_on_other_sheets_are_allowed`</sub>
+- Contacts of one reference on two sheets without a coil are not a duplicate. <sub>`contacts_without_a_coil_are_not_duplicates`</sub>
+- A resistor that shares its reference with a relay contact on another sheet is a duplicate. <sub>`a_resistor_sharing_a_relay_reference_is_a_duplicate`</sub>
+- A tidy-up variant sheet is a copy of its source sheet, so its references are not counted again. <sub>`a_variant_copy_does_not_count_as_a_duplicate`</sub>
+- A plug and socket, or connector contacts, may share one reference across sheets. <sub>`mate_halves_and_contacts_may_share_a_reference_across_sheets`</sub>
+- One wire number on two unconnected wires is an error that names both wires. <sub>`one_wire_number_on_two_nets_is_an_error`</sub>
+- The same number on two wires of one net is normal and is not reported. <sub>`one_wire_number_on_one_net_is_allowed`</sub>
+- Wires on two sheets joined by the same net label may carry the same number. <sub>`one_number_on_a_labelled_net_across_sheets_is_allowed`</sub>
+- The same number on unconnected wires of two sheets is one error in the project check. <sub>`one_number_on_unconnected_nets_of_two_sheets_is_an_error`</sub>
+- One net whose wires carry two different numbers is a warning that lists them. <sub>`two_numbers_on_one_net_are_a_warning`</sub>
+- Different numbers on two sheets of one labelled net are one warning in the project check. <sub>`two_numbers_on_a_net_across_sheets_are_a_warning`</sub>
+- Wires without a number (empty or blank) give no wire number findings. <sub>`unnumbered_wires_give_no_wire_number_findings`</sub>
+- Wire number problems inside one sheet are reported once by the project check. <sub>`wire_number_findings_are_reported_once_by_the_project_check`</sub>
+- A wire drawn straight across a resistor pin is warned, naming the reference and the pin. <sub>`a_wire_passing_over_a_pin_is_warned`</sub>
+- A junction on the pin shows that the connection is intended, so nothing is warned. <sub>`a_junction_on_the_pin_allows_the_wire`</sub>
+- A wire that ends on a pin is a normal connection and is not warned. <sub>`a_wire_ending_on_a_pin_is_not_warned`</sub>
+- A wire that turns a corner exactly on a pin is warned. <sub>`a_wire_corner_on_a_pin_is_warned`</sub>
+- A connector contact is meant to sit on a wire, so it is not warned. <sub>`a_connector_contact_on_a_wire_is_not_warned`</sub>
+- A load that draws no current in any calculated contact position is listed as not judged. <sub>`a_load_that_is_never_energized_is_listed`</sub>
+- A load that is energized on one side of a changeover contact only is not listed as carrying no current. <sub>`a_load_energized_on_one_side_is_not_listed`</sub>
+- A load that is already reported as unreachable is not listed again as carrying no current. <sub>`an_unreachable_load_is_reported_only_once`</sub>
+- On one sheet, a load between net labels that are fed elsewhere is not listed as carrying no current. <sub>`a_load_fed_from_elsewhere_is_not_listed_on_one_sheet`</sub>
+- A load fed by two batteries in series has no single supply to compare with, and the check says so. <sub>`a_load_on_two_batteries_in_series_is_listed`</sub>
+- Forty labelled loads on one supply get no voltage drop finding, because net labels add no resistance. <sub>`labels_alone_cause_no_voltage_drop_finding`</sub>
+- A 24 V sheet and a 12 V sheet checked together each use their own lamp current. <sub>`sheets_with_different_voltages_use_their_own_load_current`</sub>
+- A user symbol with the fuse role passes power to the load behind it and is judged against its rating, also without a circuit calculation. <sub>`a_user_fuse_is_checked_on_both_paths`</sub>
+- A changeover contact with all three pins named does not pass power from the break side to the make side. <sub>`a_named_changeover_does_not_feed_across_its_fixed_contacts`</sub>
+- Current-carrying wires whose size is not entered are listed as not judged. <sub>`wires_without_a_size_are_listed`</sub>
+- When a wire is overloaded in both positions of a changeover contact, the larger current is shown. <sub>`the_larger_overload_of_the_two_positions_is_shown`</sub>
+- When the only source has a wrong pin in its simulation setting, the check names the device instead of only saying that there is no source. <sub>`a_source_with_a_missing_pin_is_reported`</sub>
+- Tidy-up variant sheets add no notes about the calculation to the project check, but their real findings stay. <sub>`variant_sheets_add_no_calculation_notes`</sub>
+- A load without a current is described as not entered, the same word the assumptions use. <sub>`a_missing_current_is_called_not_entered`</sub>
+- A circuit drawn on two sheets that are joined by net labels gets the same electrical findings as the circuit drawn on one sheet. <sub>`two_joined_sheets_give_the_findings_of_one_sheet`</sub>
+- A supply with net labels and power marks placed directly on its terminals feeds a load on another sheet. <sub>`a_supply_labelled_on_its_terminals_feeds_another_sheet`</sub>
+- Joining the nets of each sheet by name gives the same nets as one drawing that holds all sheets, also for ports and for terminals without wires. <sub>`joined_nets_match_the_nets_of_one_drawing`</sub>
+- The time to check a project of 30 sheets with 300 wires each is printed (run by hand, not part of the normal tests). <sub>`the_time_to_check_a_large_project_is_printed`</sub>
 
 ### wire_legend
 
