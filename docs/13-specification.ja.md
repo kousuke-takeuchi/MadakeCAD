@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4057仕様項目**。
+全6領域・**4143仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -279,6 +279,34 @@
 - 移動でエンティティの座標が動き、undoで元の位置に正確に戻る。 <sub>`move_and_undo_restores_position`</sub>
 - 複数エンティティの一括削除は1回のundoで全て復元される。 <sub>`delete_multiple_and_undo`</sub>
 - シートは追加・削除でき、削除のundoは元のid・位置のままシートを復元する。 <sub>`sheet_add_remove_undo`</sub>
+- 先頭のシートを末尾へ移すと、間のシートが1つずつ前に詰まる。 <sub>`move_sheet_forward`</sub>
+- 末尾のシートを先頭へ移すと、ほかのシートが1つずつ後ろへずれる。 <sub>`move_sheet_backward`</sub>
+- シート数を超える位置を指定すると末尾に移る。 <sub>`move_sheet_past_the_end_goes_last`</sub>
+- 今と同じ位置への移動は何も変えず、元に戻す履歴も増えない。 <sub>`move_sheet_to_the_same_place_adds_no_history`</sub>
+- 存在しないシートの移動は拒否される。 <sub>`move_an_unknown_sheet_is_refused`</sub>
+- シートの移動を元に戻すと、移動前の並び順になる。 <sub>`undo_restores_the_sheet_order`</sub>
+- 元に戻した移動をやり直すと、移動後の並び順にもう一度なる。 <sub>`redo_repeats_the_sheet_move`</sub>
+- シートを移動しても、中の要素とどのシートのidも変わらない。 <sub>`move_sheet_leaves_contents_and_ids_untouched`</sub>
+- シート移動のコマンドは、シートidと位置を持つ素のJSON (move_sheet) で送れる。 <sub>`move_sheet_is_plain_json`</sub>
+- シートを複製すると、コピーは元のすぐ後ろに、別の新しいシートとして入る。 <sub>`duplicate_sheet_is_inserted_after_the_source`</sub>
+- コピーには元と同じ数の要素が入り、どの要素も元とは別のidになる。 <sub>`duplicated_entities_get_new_ids`</sub>
+- コピーの引き出し線つき注記は、元ではなくコピーされた要素を指す。 <sub>`duplicated_note_leader_points_at_the_copy`</sub>
+- 名前を指定しないとコピーは「元の名前 (2)」になり、次の複製は空いている次の番号になる。 <sub>`duplicate_sheet_default_names_count_up`</sub>
+- 名前を指定して複製すると、コピーはその名前になる。 <sub>`duplicate_sheet_uses_the_given_name`</sub>
+- コピーの機器の参照記号はプロジェクトの最大番号の続きになり、同じ記号のコイルと接点はコピーでも同じ記号のままになる。 <sub>`duplicated_reference_designators_do_not_repeat`</sub>
+- コピーの線番は空になる (改めて採番できる)。 <sub>`duplicated_wire_numbers_are_cleared`</sub>
+- 元のシートにだけ2か所あるネットラベルは、コピーでは別の名前になり、2つの回路がつながらない。 <sub>`duplicated_internal_net_labels_are_renamed`</sub>
+- ほかのシートにもあるネットラベルは、コピーでも名前が変わらず、同じネットのままになる。 <sub>`duplicated_shared_net_labels_keep_their_name`</sub>
+- 同じシートの電源の印と同じ名前のネットラベルは、コピーでも名前が変わらず、コピーした部品はコピーした電源につながったままになる。 <sub>`duplicated_labels_stay_on_the_copied_power_rail`</sub>
+- ラベルでつないだ2つのポートの1つの接点に「名前.接点」のラベルで部品をつないでいるとき、コピーではどのラベルも同じ新しい名前になり、部品はコピーしたポートにつながったままになる。 <sub>`duplicated_port_labels_and_their_contact_label_are_renamed_together`</sub>
+- ラベルが1つだけのポートの同じ接点に2つの部品をつないでいるとき、コピーではポートのラベルと2つの接点のラベルが一緒に変わる。 <sub>`duplicated_contact_labels_follow_the_label_of_their_port`</sub>
+- シートを複製しても、元のシートは何も変わらない。 <sub>`duplicate_sheet_leaves_the_source_unchanged`</sub>
+- シートの複製を元に戻すと、コピーが消える。 <sub>`undo_removes_the_duplicated_sheet`</sub>
+- 複製をやり直すと、シートも要素も同じidのまま、同じコピーが戻る。 <sub>`redo_brings_back_the_same_duplicated_sheet`</sub>
+- 盤レイアウトシートも複製でき、盤の部品は同じ参照記号を指したままになる。 <sub>`duplicated_panel_sheet_keeps_footprint_references`</sub>
+- FreeCADとの対応付けは元の部品だけに残り、コピーには付かない。 <sub>`duplicate_sheet_does_not_copy_mech_links`</sub>
+- 存在しないシートの複製は拒否される。 <sub>`duplicate_an_unknown_sheet_is_refused`</sub>
+- シート複製のコマンドは、シートidを持つ素のJSON (duplicate_sheet) で送れ、名前は省略できる。 <sub>`duplicate_sheet_is_plain_json`</sub>
 - 種別を指定しないシート追加は通常の回路図シートになり、盤レイアウトシートは種別を指定して追加する(どちらもundoで消える)。 <sub>`add_sheet_defaults_to_schematic_and_can_add_a_panel_sheet`</sub>
 - 盤シートが無かった頃に書かれたシート追加コマンド(種別の欄が無い)もそのまま動き、回路図シートを追加する。 <sub>`a_sheet_add_command_without_a_kind_still_adds_a_schematic_sheet`</sub>
 - 盤エンティティ4種(盤外形・DINレール・ダクト・フットプリント)は通常のエンティティ用コマンドで追加・移動・削除でき、どの操作もundoで戻せる。 <sub>`panel_entities_are_added_moved_and_deleted_with_undo`</sub>
@@ -310,13 +338,32 @@
 - execute/undo/redoのたびにドキュメントrevisionが増加し、クライアントは古いpatchを破棄できる。 <sub>`revision_increases_monotonically`</sub>
 - 存在しないシートへのCommandはエラーになり、何も変更されない。 <sub>`unknown_sheet_is_rejected`</sub>
 - 履歴が空のときのundoはエラーではなくNoneを返す。 <sub>`undo_on_empty_history_returns_none`</sub>
+- 引き出し先がもう図面に無くても、消した注記はundoで元の内容のまま戻る。 <sub>`undo_restores_a_note_whose_leader_target_is_gone`</sub>
+- どの編集も履歴が空になるまで元に戻せて、すべてやり直すと同じ図面になる。 <sub>`the_whole_history_can_be_undone_and_redone`</sub>
+- 取り消したシートの追加をやり直すと同じシートが戻り、そのシートに描いた内容も続けてやり直せる。 <sub>`redoing_an_added_sheet_brings_back_the_same_sheet`</sub>
+- 削除を元に戻してからやり直すと、同じ要素がもう一度削除される。 <sub>`redo_removes_the_same_entities_again`</sub>
+- undoやredoをしたあとの新しい編集も検査され、存在しない要素を指す注記は拒否される。 <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
 - 適用できないundoは図面を何も変えず、その編集をundo履歴に残す (半分だけ戻ることも、失われることもない)。 <sub>`a_failed_undo_keeps_the_edit_in_the_history`</sub>
+- 開いたファイルの表題欄に、新しい編集では使えない名前の欄があっても、表題欄の変更は元に戻せて、その欄も戻る。 <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
+- 開いたファイルの注記の文字高や線の太さが範囲の外でも、それらの変更は元に戻せて、元の値に戻る。 <sub>`undo_restores_out_of_range_sheet_sizes`</sub>
+- 開いたファイルの書体がアプリに入っていないものでも、書体の変更は元に戻せて、元の指定に戻る。 <sub>`undo_restores_a_text_font_that_is_not_included`</sub>
+- 開いたファイルの計算ケースの名前が空だったり重なっていたりしても、ケースの変更と削除は元に戻せて、名前は元のとおりに戻る。 <sub>`undo_restores_simulation_cases_with_blank_or_repeated_names`</sub>
+- すでにプロジェクトにあるシートは、もう一度差し込むことはできない。 <sub>`restoring_a_sheet_that_already_exists_is_refused`</sub>
+- シートに無い要素だけを移動する操作は編集に数えず、元に戻した内容はそのままやり直せる。 <sub>`moving_nothing_adds_no_history`</sub>
+- 1枚のシートだけに線番を振るときも、ほかのシートで使っている番号は使わない。 <sub>`numbering_one_sheet_skips_numbers_used_on_other_sheets`</sub>
+- 1枚のシートの番号を振り直すときも、ほかのシートの番号は飛ばす。 <sub>`renumbering_one_sheet_from_scratch_skips_numbers_on_other_sheets`</sub>
+- 整えバリアントの複製は元のシートと同じ回路なので、元のシートや複製の1枚の番号を振り直すとき、互いの番号は飛ばさない。関係の無いシートの番号は飛ばす。 <sub>`renumbering_one_sheet_ignores_its_tidy_variant_copies`</sub>
+- プロジェクト全体の番号を振り直すと、最初の番号から振り直す。 <sub>`renumbering_the_whole_project_starts_from_the_first_number`</sub>
+- 大きな図面で編集・undo・redo・バッチ1回にかかる時間を測る (手動で実行し、時間を表示する)。 <sub>`timing_of_history_operations_on_a_large_drawing`</sub>
 - undo後に新しい編集をするとredo履歴は消える(一般的なエディタと同じ挙動)。 <sub>`new_edit_after_undo_clears_redo`</sub>
 - 存在しないエンティティの更新は失敗し、その要素がシートへ紛れ込むこともない。 <sub>`updating_a_missing_entity_fails_without_inserting_it`</sub>
 - 履歴の各エントリは編集の由来(誰の編集か)を記録し、通常のexecute()はユーザー編集として扱う。 <sub>`execute_as_records_the_edit_origin`</sub>
 - 区間の巻き戻しはその中のエージェント編集だけを戻し、間に挟まったユーザー編集はそのまま残す。 <sub>`revert_range_rolls_back_agent_edits_and_keeps_user_edits`</sub>
 - 巻き戻しも通常の編集として履歴に乗るため、undoすればエージェントの編集が戻ってくる。 <sub>`revert_range_is_itself_undoable`</sub>
 - エージェントの編集を現在の図面へ逆適用できない場合(対象をユーザーが消した等)、巻き戻し全体を拒否し何も変更しない。 <sub>`revert_range_refuses_conflicting_reverts_without_partial_changes`</sub>
+- エージェントが要素を消し、続けてその要素を指す注記を消したターンも巻き戻せて、両方が元のとおりに戻る。 <sub>`revert_range_restores_a_note_deleted_after_its_leader_target`</sub>
+- エージェントがFreeCADに対応付けた要素をユーザーが先に消していても、そのターンは巻き戻せる。対応付けはすでに無く、残りの編集が元に戻る。 <sub>`revert_range_accepts_a_mech_link_that_is_already_gone`</sub>
+- 戻す内容がすでにすべて無くなっているターンの巻き戻しは、図面を変えず、undoの段も増やさない。 <sub>`revert_range_with_nothing_left_to_revert_adds_no_history`</sub>
 - バッチとしてまとめて実行したコマンド列は履歴1件になり、undo一発で全部消え、redo一発で全部戻る。 <sub>`execute_batch_is_undone_in_one_step`</sub>
 - バッチ内の1つでも失敗したらバッチ全体を拒否し、図面は変わらず履歴にも残らない。 <sub>`execute_batch_refuses_everything_when_one_command_fails`</sub>
 - 空のバッチは何も変えない(履歴も増えず、ドキュメントrevisionも進まない)。 <sub>`empty_batch_changes_nothing`</sub>
@@ -391,12 +438,26 @@
 - `set_project_meta`はプロジェクト名と番号を1コマンドで設定し、その欄を省略すれば全シートの表題欄には触れない。 <sub>`set_project_meta_sets_name_and_number`</sub>
 - `set_project_meta`は表題欄の欄(会社名・図番・表題)をプロジェクトの全シートへ1つのundo可能なコマンドで書き込む。 <sub>`set_project_meta_writes_title_block_to_every_sheet`</sub>
 - `set_project_meta`のundoは、各シートがそれぞれ異なる元の値を持っていた場合でも、シートごとの元の表題欄を正しく復元する(共通の1値には戻さない)。 <sub>`undoing_set_project_meta_restores_each_sheets_own_title_block`</sub>
+- 図番を変えると、同じ図番を使っていたシートはすべて新しい図番になる。 <sub>`a_shared_drawing_number_changes_on_every_sheet`</sub>
+- シートが1枚だけのプロジェクトは、必ず新しい図番になる。 <sub>`a_single_sheet_takes_the_new_drawing_number`</sub>
+- 独自の図番を付けたシートは、共通の図番を変えてもそのまま残る。 <sub>`a_sheet_with_its_own_drawing_number_keeps_it`</sub>
+- 図番が空のシートには新しい図番が入る。 <sub>`sheets_without_a_drawing_number_receive_it`</sub>
+- 図番がシートごとにすべて違うときは、図番が空のシートだけが変わる。 <sub>`with_all_different_drawing_numbers_only_empty_sheets_change`</sub>
+- 2種類の図番が同じ枚数のときは、前のシートの図番を共通の図番とみなす。 <sub>`a_tie_between_drawing_numbers_follows_the_earlier_sheet`</sub>
+- 図番の変更を元に戻すと、空だったシートも含めてすべて元の図番に戻る。 <sub>`undo_restores_the_drawing_numbers`</sub>
+- どのシートもすでに同じ値の場合、表題欄の設定は編集に数えない。 <sub>`setting_the_same_title_block_values_adds_no_history`</sub>
 - プロジェクト番号のコマンドは素のJSONで表現できるので、AI・CLI・Link APIのどこからでも送れる。 <sub>`set_project_meta_command_is_plain_json`</sub>
 - 番号が無かったプロジェクトに初めて番号を付けてundoすると、空の番号ではなく「番号なし」に戻る。 <sub>`undoing_the_first_project_number_restores_the_unset_state`</sub>
 - プロジェクト番号にnullを送ると未設定へ戻る(間違って付けた番号を消す手段)。 <sub>`a_null_project_number_clears_it`</sub>
 - 消したプロジェクト番号をundoすると、元の番号がそのまま戻る。 <sub>`undoing_a_cleared_project_number_brings_it_back`</sub>
 - コマンドからプロジェクト番号の欄を省くと、ほかの欄を変えても既にある番号はそのまま残る。 <sub>`omitting_the_project_number_leaves_it_untouched`</sub>
 - FreeCAD対応付けを登録するとentity idをキーに保存され、再登録で置き換わり、解除で消える。各操作はundoで直前の一覧に戻る。 <sub>`mech_links_are_upserted_removed_and_undone`</sub>
+- 要素を削除するとそのFreeCAD対応付けも解除され、ほかの要素の対応付けは残る。 <sub>`deleting_an_entity_removes_its_mech_link`</sub>
+- 削除を元に戻すと要素とFreeCAD対応付けの両方が戻り、やり直すと両方がまた消える。 <sub>`undo_and_redo_of_a_delete_carry_the_mech_link`</sub>
+- 要素の削除、対応付けの解除、対応付けの更新を元に戻すと、FreeCAD対応付けは一覧のどこにあったものでも元の並び順に戻る。 <sub>`undo_keeps_the_order_of_mech_links`</sub>
+- FreeCAD対応付けは、素のJSON (restore_mech_link) で一覧の指定した位置へ戻せる。末尾を超える位置は末尾になり、undoで取り除かれる。 <sub>`restore_mech_link_inserts_at_the_given_place`</sub>
+- すでに対応付けのある要素へFreeCAD対応付けを戻す操作は拒否され、今の対応付けが残る。 <sub>`restore_mech_link_refuses_an_object_that_is_already_linked`</sub>
+- シートを削除するとその上の要素のFreeCAD対応付けも解除され、元に戻すとシートと対応付けが戻る。 <sub>`removing_a_sheet_removes_its_mech_links_and_undo_restores_them`</sub>
 - 計測した電線長の書き戻しは、各配線の長さを設定して出所を「FreeCAD計測」にする1回の編集になる。何も変わらない書き戻しはundoの段を作らない。 <sub>`wire_lengths_write_back_with_their_source`</sub>
 - シートに無い配線が混ざった書き戻しは何も変えない。同じ一括分の他の配線も元のままで、undoの段もできない。 <sub>`wire_lengths_write_back_is_all_or_nothing`</sub>
 - シートの配線の描き方を設定すると、線の太さと「配線注記を描かない」が保存され、元に戻すと両方とも前の値に戻る。 <sub>`set_sheet_wire_style_stores_weight_and_hidden_notes_and_undoes`</sub>
@@ -778,6 +839,8 @@
 - 形式19のプロジェクトファイルはこのビルドで開け、現行の形式になる。改訂や表題欄のデータは失われない。 <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - .mdkprojへ保存して読み直したプロジェクトは、全エンティティを含めて同一である。 <sub>`project_file_roundtrip`</sub>
 - 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。 <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
+- 2段階の保存 (先にファイルの文字列を作り、後で書き込む) は通常の保存と同じファイルを書き、1つ前の内容を .bak ファイルとして残す。 <sub>`saving_prepared_text_writes_the_same_file_as_a_normal_save`</sub>
+- 2段階の保存で作った文字列はその時点の写しで、作った後の編集は保存したファイルに入らない。 <sub>`prepared_text_does_not_follow_later_edits`</sub>
 - 残すバックアップは1つだけで、3回目の保存では2回目の内容に入れ替わる。 <sub>`only_the_latest_previous_content_is_kept_as_a_backup`</sub>
 - 新しいファイルへの最初の保存ではバックアップを作らず、フォルダにほかのファイルも残さない。 <sub>`the_first_save_makes_no_backup_and_leaves_no_temporary_file`</sub>
 - 最後まで終えられなかった保存は、元のファイルをそのまま残し、書きかけのファイルも隣に残さない。 <sub>`a_save_that_fails_leaves_the_existing_file_untouched`</sub>
@@ -908,6 +971,23 @@
 - プレースホルダは新しいバリアントでも参照記号が同じシンボルへ結び付くので、そのバリアントを値セット付きで挿入しても値が入る。 <sub>`placeholders_follow_a_new_variant_by_designator`</sub>
 - バリアントキーが無いとき、または既存マクロが無いときは、従来どおり新しいマクロとして保存される。 <sub>`saving_without_a_variant_or_existing_macro_makes_a_new_macro`</sub>
 - ケーブルを配線や部品より先に選んで写したハーネスは、ケーブルを最後にして保存され、1回の編集で貼り付けられ、貼ったケーブルの芯は貼った配線と部品を指す。 <sub>`a_cable_selected_first_pastes_after_its_wires`</sub>
+- K01のような先頭がゼロの参照記号もゼロ埋めを保って振り直されるので、マクロを2回挿入しても同じ記号は重なりません。 <sub>`zero_padded_tags_are_renumbered_with_their_padding`</sub>
+- 次の番号がゼロ埋めの桁より大きくなるときは、桁がそのまま増えます(K009の次はK010)。 <sub>`a_padded_tag_grows_past_its_padding`</sub>
+- 1つのマクロにあるK1とK01は別の機器として扱い、それぞれ別の新しい記号になります。 <sub>`tags_that_differ_only_in_padding_stay_two_devices`</sub>
+- ゼロ埋めの記号を共有するコイルと接点は、挿入した後も同じ新しい記号を共有します。 <sub>`a_coil_and_contact_keep_sharing_a_padded_tag`</sub>
+- ケーブルの参照記号も挿入時に振り直されるので、マクロを2回挿入しても同じ記号のケーブルはできません。 <sub>`cable_tags_are_renumbered_on_insert`</sub>
+- 図面にすでにあるケーブルの番号の次から、挿入するケーブルの番号が始まります。 <sub>`an_existing_cable_raises_the_starting_number`</sub>
+- 嵌合相手(mates_with)を指定したコネクタは、両方の記号が振り直された後も同じ相手を指します。 <sub>`a_mating_connector_reference_follows_the_new_tags`</sub>
+- マクロの中だけで使うネットラベルはコピーごとに別の名前になるので、2回挿入した回路どうしはつながらず、各コピーの中の接続は保たれます。 <sub>`internal_labels_get_a_different_name_in_each_copy`</sub>
+- 図面にすでにある名前のネットラベルは、名前を変えずにそのネットへつながります。 <sub>`a_label_that_exists_in_the_drawing_keeps_its_name`</sub>
+- 図面の線番も既存のネット名として扱うので、同じ名前のネットラベルは名前を変えません。 <sub>`a_label_matching_a_wire_number_keeps_its_name`</sub>
+- 図面の電源の印も既存のネット名として扱うので、同じ名前のネットラベルは名前を変えずにその電源へつながります。 <sub>`a_label_matching_a_power_mark_in_the_drawing_keeps_its_name`</sub>
+- マクロの中に電源の印があれば、同じ名前のネットラベルは名前を変えず、その電源につながったままになります。 <sub>`a_label_matching_a_power_mark_in_the_macro_keeps_its_name`</sub>
+- 図面にポートの名前か、その接点の名前がすでにあれば、挿入したポートのラベルと接点のラベルはどれも名前を変えずにつながります。 <sub>`port_and_contact_labels_keep_their_names_when_the_drawing_has_one_of_them`</sub>
+- ポートの新しい名前は、図面がその接点の名前に使っている番号を飛ばして決まります。 <sub>`a_new_port_name_skips_numbers_used_by_contact_labels`</sub>
+- マクロの中に1つしかないネットラベルは外への接続口なので、名前はそのままです。 <sub>`a_label_used_once_keeps_its_name`</sub>
+- ネットラベルの新しい名前は、図面やマクロ内の別のラベルが使っている番号を飛ばして決まります。 <sub>`a_new_label_name_skips_names_already_taken`</sub>
+- 比較から外すシートがあるとき、そのシートのラベル名は既存のネットと見なさず(新しい名前には使いません)、参照記号は使用済みとして数えます。 <sub>`renaming_can_leave_one_sheet_out_of_the_label_comparison`</sub>
 
 ### mate
 
@@ -2302,6 +2382,7 @@
 - エージェントの応答中は、open_project はそのターンを中断せずに断る。MCP でつながったエージェントが自分の応答を断ち切らないようにするため。 <sub>`opening_is_refused_while_an_agent_turn_is_running`</sub>
 - アプリ内のツール窓口から保存すると図面だけを書く。チャット履歴はエージェント管理が付いているときだけ保存する。 <sub>`saving_without_the_agent_manager_writes_the_drawing_only`</sub>
 - MCP サーバーは open_project と save_project を公開し、説明には扱うファイルの種類と「開くと図面が置き換わる」ことが書かれている。 <sub>`the_server_offers_open_and_save_with_clear_descriptions`</sub>
+- 編集中に同じ図面の保存がいくつも重なっても、最後にファイルに残るのは最新の図面で、バックアップのファイルも開ける。 <sub>`overlapping_saves_leave_the_newest_drawing_in_the_file`</sub>
 
 ### provider_api
 
@@ -4133,6 +4214,7 @@
 - entity_upserted / entity_removed パッチがミラーのシートを更新する <sub>`document store`</sub>
 - project_replacedでミラーのプロジェクト全体が置き換わる <sub>`document store`</sub>
 - シート追加・削除のパッチは並び順を保つ <sub>`document store`</sub>
+- シート移動のパッチは並び順だけを変え、表示中のシートと選択はそのままにする <sub>`document store`</sub>
 - シートメタ更新のパッチはエンティティに触れない <sub>`document store`</sub>
 - シートメタ更新のパッチに無い項目は消える。配線の太さと配線注記の非表示を元に戻すと、キャンバスも既定へ戻る <sub>`document store`</sub>
 - 古いrevisionのパッチは破棄される(二重配信しても安全) <sub>`document store`</sub>
@@ -4284,6 +4366,9 @@
 ### projectInfo
 
 - 開くと、プロジェクト名・番号と現在のシートの表題欄が下書きへ複製される <sub>`project info dialog store`</sub>
+- 図番には表示中のシートの図番ではなく、最も多くのシートで使われている共通の図番が入る <sub>`project info dialog store`</sub>
+- 同じ枚数で使われている図番が2つあれば、前のシートの図番が入る <sub>`project info dialog store`</sub>
+- どのシートの図番も違うか空なら、共通の図番は無いので図番は空になる <sub>`project info dialog store`</sub>
 - 何も変えずに保存してもコマンドは送られない <sub>`project info dialog store`</sub>
 - 変えた欄だけがset_project_metaコマンドに載り、他の欄はundefinedのまま(触っていないシートの値を壊さない) <sub>`project info dialog store`</sub>
 - 名前・会社名・図番・表題をすべて変えれば、すべての欄がコマンドに載る <sub>`project info dialog store`</sub>
@@ -4653,6 +4738,7 @@
 
 - patchは前回より新しいrevisionのときだけ受け入れられ、重複や古いpatchは無視される。 <sub>`test_only_newer_revisions_are_accepted`</sub>
 - 表示中シートの要素が変わったとき、またはシートの追加・削除・改名やプロジェクト置換のときにパネルは再読込し、別シートの編集では再読込しない。 <sub>`test_refresh_is_needed_for_the_shown_sheet_and_structural_changes`</sub>
+- MadakeCADでシートを並べ替えると、別のシートを表示中でもパネルを再読込し、シート一覧の順番をそろえる。 <sub>`test_reordering_sheets_reloads_whatever_sheet_is_shown`</sub>
 - シートをまだ選んでいない間は、どの要素の変更でも再読込して最初の表示が最新になるようにする。 <sub>`test_with_no_sheet_shown_yet_any_entity_change_reloads`</sub>
 - MadakeCAD側で3D対応付けを追加・置換・undoすると、シート表示中でもパネルを再読込するので、対応付け列・配置列に消えた対応付けが残らない。 <sub>`test_a_change_to_the_freecad_links_reloads_whatever_sheet_is_shown`</sub>
 - opの範囲はsheet_idか持っているsheetのidで決まり、シートを示さないopはプロジェクト全体として常に再読込する(新しい全体opを取りこぼさない)。 <sub>`test_an_op_that_names_no_sheet_counts_as_project_wide`</sub>
