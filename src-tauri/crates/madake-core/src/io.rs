@@ -40,11 +40,23 @@ impl ExportReport {
 /// 流してから、名前の付け替えで置き換える。置き換える前のファイルは隣に`<ファイル名>.bak`として
 /// 1世代だけ残す ([`backup_path`])。
 pub fn save_project(path: &Path, project: &Project) -> Result<()> {
-    let json = {
-        let _file = crate::model::FileWriteGuard::new();
-        serde_json::to_string_pretty(project)?
-    };
-    write_replacing(path, json.as_bytes())
+    save_project_text(path, &project_text(project)?)
+}
+
+/// 保存するファイルの文字列を作る ([`save_project`]の前半)。ディスクには触れない。
+///
+/// 図面を他の処理と共有しているとき (エンジンのロックの中) は、ここまでをロックの中で済ませ、
+/// 書き込み ([`save_project_text`]) はロックを放してから行う。ディスクへ流す間や
+/// バックアップを写す間、編集や画面の読み取りを待たせないため。
+pub fn project_text(project: &Project) -> Result<String> {
+    let _file = crate::model::FileWriteGuard::new();
+    Ok(serde_json::to_string_pretty(project)?)
+}
+
+/// [`project_text`]で作った文字列を保存する ([`save_project`]の後半)。書き込み方は[`save_project`]と
+/// 同じで、一時ファイルからの入れ替えと`.bak`を残す動きも変わらない。
+pub fn save_project_text(path: &Path, text: &str) -> Result<()> {
+    write_replacing(path, text.as_bytes())
 }
 
 /// 保存のたびに1つ前の内容を残すファイルの場所 (`a.mdkproj` → `a.mdkproj.bak`)。
@@ -259,6 +271,40 @@ mod tests {
         assert_eq!(load_project(&path).unwrap().name, "second");
         let backup = dir.join("drawing.mdkproj.bak");
         assert_eq!(load_project(&backup).unwrap().name, "first");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Saving in two steps (make the file text first, write it later) writes the same file as a normal save and keeps the previous content as a .bak file.
+    /// 2段階の保存 (先にファイルの文字列を作り、後で書き込む) は通常の保存と同じファイルを書き、1つ前の内容を .bak ファイルとして残す。
+    #[test]
+    fn saving_prepared_text_writes_the_same_file_as_a_normal_save() {
+        let dir = save_dir("prepared-text");
+        let normal = dir.join("normal.mdkproj");
+        let staged = dir.join("staged.mdkproj");
+        let project = Project::new("second");
+        save_project(&normal, &Project::new("first")).unwrap();
+        save_project(&normal, &project).unwrap();
+        save_project(&staged, &Project::new("first")).unwrap();
+        let text = project_text(&project).unwrap();
+        save_project_text(&staged, &text).unwrap();
+
+        assert_eq!(std::fs::read(&staged).unwrap(), std::fs::read(&normal).unwrap());
+        assert_eq!(load_project(&backup_path(&staged)).unwrap().name, "first");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The text made for a two-step save is a snapshot: edits made after it was taken are not in the saved file.
+    /// 2段階の保存で作った文字列はその時点の写しで、作った後の編集は保存したファイルに入らない。
+    #[test]
+    fn prepared_text_does_not_follow_later_edits() {
+        let dir = save_dir("prepared-snapshot");
+        let path = dir.join("drawing.mdkproj");
+        let mut project = Project::new("before");
+        let text = project_text(&project).unwrap();
+        project.name = "after".into();
+        save_project_text(&path, &text).unwrap();
+
+        assert_eq!(load_project(&path).unwrap().name, "before");
         std::fs::remove_dir_all(&dir).ok();
     }
 

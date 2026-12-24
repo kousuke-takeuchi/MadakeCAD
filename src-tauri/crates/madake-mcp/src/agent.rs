@@ -312,12 +312,20 @@ pub fn save_project_with_chat(
     agent: &AgentManager,
     path: &Path,
 ) -> Result<(), String> {
-    {
-        let engine = doc.engine.lock().unwrap();
-        madake_core::io::save_project(path, engine.project()).map_err(|e| e.to_string())?;
-    }
+    save_doc(doc, path)?;
     save_chat_beside(agent, path);
     Ok(())
+}
+
+/// 開いている図面を`path`へ保存する。エンジンのロックは**ファイルの文字列を作る間だけ**持ち、
+/// ディスクへの書き込み (ディスクへ流す・バックアップを写す) はロックを放してから行う。
+/// 遅いディスクへ保存している間も、編集や画面の読み取りを待たせないため。
+fn save_doc(doc: &SharedDoc, path: &Path) -> Result<(), String> {
+    let text = {
+        let engine = doc.engine.lock().unwrap();
+        madake_core::io::project_text(engine.project()).map_err(|e| e.to_string())?
+    };
+    madake_core::io::save_project_text(path, &text).map_err(|e| e.to_string())
 }
 
 /// MCP ツール open_project の本体。`.mdkproj` を開き、開いていた図面と置き換える。
@@ -347,10 +355,7 @@ pub fn open_project_tool(doc: &SharedDoc, agent: Option<&AgentManager>, path: &P
 pub fn save_project_tool(doc: &SharedDoc, agent: Option<&AgentManager>, path: &Path) -> Result<(), String> {
     match agent {
         Some(agent) => save_project_with_chat(doc, agent, path),
-        None => {
-            let engine = doc.engine.lock().unwrap();
-            madake_core::io::save_project(path, engine.project()).map_err(|e| e.to_string())
-        }
+        None => save_doc(doc, path),
     }
 }
 
