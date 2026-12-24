@@ -267,6 +267,8 @@
       "plc": "E/S automate"
     },
     "projectGroup": {
+      "project": "Projet",
+      "sheet": "Feuille",
       "start": "Démarrer"
     },
     "adminGroup": {
@@ -295,8 +297,9 @@
     "schematicGroup": {
       "wiring": "Câblage",
       "insert": "Insérer des composants",
-      "edit": "Modifier le schéma",
-      "verify": "Vérification / rapports"
+      "numbering": "Numéros et étiquettes",
+      "edit": "Édition",
+      "verify": "Vérification"
     },
     "buttons": {
       "wire": "Fil",
@@ -304,11 +307,7 @@
       "select": "Sélectionner",
       "delete": "Supprimer",
       "verify": "Vérifier",
-      "bom": "Nomenclature",
-      "wireList": "Liste des fils",
-      "simulation": "Simulation",
-      "svg": "Exporter en SVG",
-      "pdf": "Exporter en PDF"
+      "simulation": "Simulation"
     },
     "viewClassGroup": "Classes d'affichage",
     "simFailedLog": "SIM  Échec : {error}",
@@ -318,8 +317,7 @@
   "templates": {
     "title": "Démarrer à partir d'un modèle",
     "close": "Fermer",
-    "ribbonButton": "Modèles",
-    "ribbonPick": "Choisir un modèle",
+    "ribbonButton": "Modèles de circuit",
     "ribbonUserFolder": "Dossier des modèles",
     "loading": "Chargement des modèles...",
     "empty": "Aucun modèle disponible",
@@ -554,7 +552,7 @@
   "macros": {
     "saveTitle": "Enregistrer comme macro de circuit",
     "close": "Fermer",
-    "ribbonSave": "Enregistrer la macro",
+    "ribbonSave": "Enregistrer en macro",
     "nameRow": "Nom",
     "namePlaceholder": "ex. Démarreur moteur",
     "categoryRow": "Catégorie",
@@ -1365,7 +1363,7 @@
     "unchangedLog": "Project information: closed without changes"
   },
   "sheetPaper": {
-    "ribbonButton": "Paper size",
+    "ribbonButton": "Papier",
     "title": "Change paper — {sheet}",
     "close": "Close",
     "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
@@ -1518,6 +1516,16 @@
       "hint": "A shape is drawing only: it never appears in the netlist, the checks, the parts list or the wire list. Draw enclosures with a shape and keep harness boundaries for grouping wires."
     }
   },
+  "toast": {
+    "close": "Fermer",
+    "body": "{name} : {message}",
+    "saveFailed": "Impossible d'enregistrer",
+    "openFailed": "Impossible d'ouvrir le fichier",
+    "importFailed": "Impossible d'importer le fichier",
+    "exportFailed": "Impossible d'exporter le fichier",
+    "reportFailed": "Impossible de créer le rapport",
+    "newFailed": "Impossible de créer le nouveau projet"
+  },
   "file": {
     "group": "Fichier",
     "recentGroup": "Fichiers récents",
@@ -1528,9 +1536,13 @@
     "untitled": "Sans titre",
     "projectFilter": "Projet MadakeCAD",
     "kicadFilter": "Schéma KiCad",
-    "discardConfirm": "Il y a des modifications non enregistrées. Les abandonner et continuer ?",
-    "discardTitle": "Modifications non enregistrées",
-    "unsavedMark": "*",
+    "unsavedTitle": "Modifications non enregistrées",
+    "unsavedMessage": "Voulez-vous enregistrer les modifications apportées à « {name} » ?",
+    "unsavedNote": "Si vous n'enregistrez pas, les modifications seront perdues.",
+    "unsavedDiscard": "Ne pas enregistrer",
+    "unsavedCancel": "Annuler",
+    "stateSaved": "Enregistré",
+    "stateUnsaved": "Modifications non enregistrées",
     "titleNew": "Nouveau (Cmd+N)",
     "titleOpen": "Ouvrir (Cmd+O)",
     "titleSave": "Enregistrer (Cmd+S)",
@@ -1634,8 +1646,7 @@
     "portrait": "portrait",
     "landscape": "paysage",
     "sheet": "Feuille",
-    "entities": "Entités",
-    "addedLog": "NEWSHEET  Feuille ajoutée"
+    "entities": "Entités"
   },
   "fileTabs": {
     "lastSheetLog": "La dernière feuille ne peut pas être supprimée",

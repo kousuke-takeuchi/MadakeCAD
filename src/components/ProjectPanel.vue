@@ -1,34 +1,23 @@
 <script setup lang="ts">
 // プロジェクトマネージャー (Pencilデザイン準拠): ツールバー + プロジェクトツリー + 詳細ペイン。
 import {
-  ChevronDown, File, Folder, FolderOpen, FolderPlus,
+  ChevronDown, File, Folder, FolderOpen, FolderPlus, LayoutPanelTop,
 } from "lucide-vue-next";
+import { useAddSheet } from "../composables/addSheet";
 import { useFileActions } from "../composables/fileActions";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDocumentStore } from "../stores/document";
-import { useUiStore } from "../stores/ui";
-import { sheetTreeLabel } from "./sheetLabel";
+import { sheetTreeRows } from "./sheetLabel";
 
 const store = useDocumentStore();
-const ui = useUiStore();
 const files = useFileActions();
 const { t } = useI18n();
-
-async function addSheet() {
-  await store.execute({
-    type: "add_sheet",
-    name: `Sheet${(store.project?.sheets.length ?? 0) + 1}`,
-    size: "A3",
-    orientation: "Landscape",
-  });
-  const sheets = store.project?.sheets ?? [];
-  store.activeSheetId = sheets[sheets.length - 1]?.id ?? null;
-  ui.log(t("projectPanel.addedLog"));
-}
+const addSheet = useAddSheet();
+const rows = computed(() => sheetTreeRows(store.project?.sheets ?? []));
 
 const toolButtons = computed(() => [
-  { icon: FolderPlus, title: t("projectPanel.addSheet"), action: addSheet },
+  { icon: FolderPlus, title: t("projectPanel.addSheet"), action: () => addSheet("schematic") },
   { icon: FolderOpen, title: t("projectPanel.open"), action: () => files.openProject() },
 ]);
 </script>
@@ -50,14 +39,19 @@ const toolButtons = computed(() => [
         <span class="project-name">{{ store.project?.name ?? t("projectPanel.untitled") }}</span>
       </div>
       <button
-        v-for="s in store.project?.sheets ?? []"
+        v-for="s in rows"
         :key="s.id"
         class="row"
         :class="{ active: s.id === store.activeSheet?.id }"
         @click="store.activeSheetId = s.id"
       >
-        <File :size="12" :class="s.id === store.activeSheet?.id ? 'file-active' : 'muted'" />
-        {{ sheetTreeLabel(s) }}
+        <span class="no">{{ s.no }}</span>
+        <component
+          :is="s.panel ? LayoutPanelTop : File"
+          :size="12"
+          :class="s.id === store.activeSheet?.id ? 'file-active' : 'muted'"
+        />
+        {{ s.label }}
       </button>
     </div>
     <div class="spacer" />
@@ -146,6 +140,13 @@ const toolButtons = computed(() => [
   font-size: 11px;
   color: var(--ui-text);
   cursor: pointer;
+}
+.no {
+  width: 16px;
+  flex: none;
+  font-family: var(--mono-font);
+  font-size: 10px;
+  color: var(--ui-muted);
 }
 .row:hover { background: var(--hover-bg); }
 .row.active { background: var(--sel-blue); }

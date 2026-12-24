@@ -8,11 +8,13 @@ import { Check, X } from "lucide-vue-next";
 import { filterFor, pickSave } from "../composables/fileActions";
 import { REPORT_KINDS, usePdfBookStore } from "../stores/reports";
 import { useDocumentStore } from "../stores/document";
+import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
 const book = usePdfBookStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
+const toasts = useToastsStore();
 const { t } = useI18n();
 
 function cancel() {
@@ -29,6 +31,7 @@ async function run() {
   const pages = await book.run();
   if (book.error) {
     ui.log(book.error);
+    toasts.push({ kind: "err", title: t("toast.reportFailed"), body: book.error });
     return;
   }
   if (pages === null || !request) return;

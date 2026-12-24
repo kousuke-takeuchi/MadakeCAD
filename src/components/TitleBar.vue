@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FilePlus, FolderOpen, Save, Settings, Undo2, Redo2 } from "lucide-vue-next";
 import AppLogo from "./AppLogo.vue";
+import { documentName, saveStateOf } from "./saveState";
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
 import { inTauri } from "../ipc";
@@ -17,11 +18,10 @@ const { t } = useI18n();
 
 const emit = defineEmits<{ (e: "new"): void; (e: "open"): void; (e: "save"): void }>();
 
-/** 表示するファイル名: 開いているファイル、無ければ「<プロジェクト名>.mdkproj」。未保存なら`*`。 */
-const documentTitle = computed(() => {
-  const name = projectFile.fileName ?? `${store.project?.name || t("file.untitled")}.mdkproj`;
-  return projectFile.dirty ? `${name}${t("file.unsavedMark")}` : name;
-});
+const documentTitle = computed(() =>
+  documentName(projectFile.fileName, store.project?.name, t("file.untitled")),
+);
+const saveState = computed(() => saveStateOf(projectFile.path, projectFile.dirty));
 
 async function undo() {
   await store.undo();
@@ -48,6 +48,17 @@ async function redo() {
     </div>
     <div class="doc-name" data-tauri-drag-region>
       MadakeCAD - [{{ documentTitle }}]
+      <button
+        v-if="saveState === 'unsaved'"
+        class="save-state unsaved"
+        :title="t('file.titleSave')"
+        @click="emit('save')"
+      >
+        <span class="dot" />{{ t("file.stateUnsaved") }}
+      </button>
+      <span v-else-if="saveState === 'saved'" class="save-state">
+        <span class="dot" />{{ t("file.stateSaved") }}
+      </span>
     </div>
     <div class="right-space">
       <button class="gear" :title="t('titleBar.settings')" @click="ui.settingsOpen = true"><Settings :size="14" /></button>
@@ -100,6 +111,22 @@ async function redo() {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  color: var(--tb-text);
+  opacity: 0.85;
+}
+button.save-state { cursor: pointer; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok-fg); }
+.save-state.unsaved .dot { background: var(--warn-fg); }
 .right-space {
   width: 120px;
   flex: none;

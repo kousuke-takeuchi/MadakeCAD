@@ -36,6 +36,8 @@ import UpdateNotice from "./UpdateNotice.vue";
 import BlockEditorDialog from "./BlockEditorDialog.vue";
 import TitleBar from "./TitleBar.vue";
 import SettingsDialog from "./settings/SettingsDialog.vue";
+import ToastHost from "./ToastHost.vue";
+import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
 import { useRevisionsStore } from "../stores/revisions";
 import { useProjectInfoStore } from "../stores/projectInfo";
 import { useSheetPaperStore } from "../stores/sheetPaper";
@@ -246,6 +248,7 @@ onBeforeUnmount(() => {
       <div class="center-col">
         <FileTabs />
         <CanvasView />
+        <ToastHost />
         <SimulationPanel />
         <VerificationPanel />
         <VariantsPanel />
@@ -273,6 +276,7 @@ onBeforeUnmount(() => {
     <FrameEditorDialog />
     <UpdateNotice />
     <BlockEditorDialog />
+    <UnsavedChangesDialog />
   </div>
 </template>
 

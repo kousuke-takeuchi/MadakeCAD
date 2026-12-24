@@ -183,7 +183,7 @@
     "noSheetLog": "改訂欄: シートが開かれていません"
   },
   "wireNumbers": {
-    "ribbonButton": "線番採番",
+    "ribbonButton": "線番",
     "title": "線番の自動採番",
     "close": "閉じる",
     "note": "IEC 62491: 1ネット=1線番。図面上はネットの代表1箇所に表示され、電線リストと連動",
@@ -267,6 +267,8 @@
       "plc": "PLC I/O"
     },
     "projectGroup": {
+      "project": "プロジェクト",
+      "sheet": "シート",
       "start": "作図の開始"
     },
     "adminGroup": {
@@ -295,8 +297,9 @@
     "schematicGroup": {
       "wiring": "配線",
       "insert": "部品を挿入",
-      "edit": "回路図を編集",
-      "verify": "検証/レポート"
+      "numbering": "線番とラベル",
+      "edit": "編集",
+      "verify": "検証"
     },
     "buttons": {
       "wire": "配線",
@@ -304,11 +307,7 @@
       "select": "選択",
       "delete": "削除",
       "verify": "検証",
-      "bom": "部品表",
-      "wireList": "電線リスト",
-      "simulation": "シミュレーション",
-      "svg": "SVG出力",
-      "pdf": "PDF出力"
+      "simulation": "シミュレーション"
     },
     "viewClassGroup": "表示クラス",
     "simFailedLog": "SIM  失敗: {error}",
@@ -318,9 +317,8 @@
   "templates": {
     "title": "テンプレートから開始",
     "close": "閉じる",
-    "ribbonButton": "テンプレート",
-    "ribbonPick": "テンプレートを選ぶ",
-    "ribbonUserFolder": "テンプレートフォルダ",
+    "ribbonButton": "回路テンプレート",
+    "ribbonUserFolder": "テンプレートのフォルダ",
     "loading": "テンプレートを読み込んでいます...",
     "empty": "使えるテンプレートがありません",
     "none": "テンプレートが選ばれていません",
@@ -554,7 +552,7 @@
   "macros": {
     "saveTitle": "回路マクロとして保存",
     "close": "閉じる",
-    "ribbonSave": "マクロ保存",
+    "ribbonSave": "マクロとして保存",
     "nameRow": "名前",
     "namePlaceholder": "例: モータ起動回路",
     "categoryRow": "カテゴリ",
@@ -1365,7 +1363,7 @@
     "unchangedLog": "プロジェクト情報: 変更なしで閉じました"
   },
   "sheetPaper": {
-    "ribbonButton": "用紙サイズ",
+    "ribbonButton": "用紙",
     "title": "用紙変更 — {sheet}",
     "close": "閉じる",
     "note": "既存のエンティティは座標を保ったまま動かず、消えもしません。新しい用紙の外に出たものはERC警告として報告されます。",
@@ -1518,6 +1516,16 @@
       "hint": "図形は作図だけの要素です。ネットリスト・検証・部品表・電線リストのどれにも出てきません。筐体の囲みは図形で描き、ハーネス境界は電線をまとめる用途に使ってください。"
     }
   },
+  "toast": {
+    "close": "閉じる",
+    "body": "{name}: {message}",
+    "saveFailed": "保存できませんでした",
+    "openFailed": "ファイルを開けませんでした",
+    "importFailed": "ファイルを読み込めませんでした",
+    "exportFailed": "ファイルを書き出せませんでした",
+    "reportFailed": "帳票を作成できませんでした",
+    "newFailed": "新しいプロジェクトを作成できませんでした"
+  },
   "file": {
     "group": "ファイル",
     "recentGroup": "最近使ったファイル",
@@ -1528,9 +1536,13 @@
     "untitled": "無題",
     "projectFilter": "MadakeCADプロジェクト",
     "kicadFilter": "KiCad回路図",
-    "discardConfirm": "保存していない編集があります。破棄して続けますか?",
-    "discardTitle": "未保存の編集",
-    "unsavedMark": "*",
+    "unsavedTitle": "未保存の変更",
+    "unsavedMessage": "「{name}」への変更を保存しますか。",
+    "unsavedNote": "保存しない場合、変更は失われます。",
+    "unsavedDiscard": "保存しない",
+    "unsavedCancel": "キャンセル",
+    "stateSaved": "保存済み",
+    "stateUnsaved": "未保存の変更があります",
     "titleNew": "新規 (Cmd+N)",
     "titleOpen": "開く (Cmd+O)",
     "titleSave": "保存 (Cmd+S)",
@@ -1634,8 +1646,7 @@
     "portrait": "縦",
     "landscape": "横",
     "sheet": "シート",
-    "entities": "要素数",
-    "addedLog": "NEWSHEET  シートを追加しました"
+    "entities": "要素数"
   },
   "fileTabs": {
     "lastSheetLog": "最後のシートは削除できません",

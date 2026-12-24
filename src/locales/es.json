@@ -267,6 +267,8 @@
       "plc": "E/S de PLC"
     },
     "projectGroup": {
+      "project": "Proyecto",
+      "sheet": "Hoja",
       "start": "Inicio"
     },
     "adminGroup": {
@@ -295,8 +297,9 @@
     "schematicGroup": {
       "wiring": "Cableado",
       "insert": "Insertar piezas",
-      "edit": "Editar esquema",
-      "verify": "Verificar / informes"
+      "numbering": "Números y etiquetas",
+      "edit": "Editar",
+      "verify": "Verificar"
     },
     "buttons": {
       "wire": "Hilo",
@@ -304,11 +307,7 @@
       "select": "Seleccionar",
       "delete": "Eliminar",
       "verify": "Verificar",
-      "bom": "BOM",
-      "wireList": "Lista de hilos",
-      "simulation": "Simulación",
-      "svg": "Exportar SVG",
-      "pdf": "Exportar PDF"
+      "simulation": "Simulación"
     },
     "viewClassGroup": "Clases de vista",
     "simFailedLog": "SIM  Error: {error}",
@@ -318,8 +317,7 @@
   "templates": {
     "title": "Empezar desde una plantilla",
     "close": "Cerrar",
-    "ribbonButton": "Plantillas",
-    "ribbonPick": "Elegir plantilla",
+    "ribbonButton": "Plantillas de circuito",
     "ribbonUserFolder": "Carpeta de plantillas",
     "loading": "Cargando plantillas...",
     "empty": "No hay plantillas disponibles",
@@ -554,7 +552,7 @@
   "macros": {
     "saveTitle": "Guardar como macro de circuito",
     "close": "Cerrar",
-    "ribbonSave": "Guardar macro",
+    "ribbonSave": "Guardar como macro",
     "nameRow": "Nombre",
     "namePlaceholder": "p. ej. Arrancador de motor",
     "categoryRow": "Categoría",
@@ -1365,7 +1363,7 @@
     "unchangedLog": "Project information: closed without changes"
   },
   "sheetPaper": {
-    "ribbonButton": "Paper size",
+    "ribbonButton": "Papel",
     "title": "Change paper — {sheet}",
     "close": "Close",
     "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
@@ -1518,6 +1516,16 @@
       "hint": "A shape is drawing only: it never appears in the netlist, the checks, the parts list or the wire list. Draw enclosures with a shape and keep harness boundaries for grouping wires."
     }
   },
+  "toast": {
+    "close": "Cerrar",
+    "body": "{name}: {message}",
+    "saveFailed": "No se pudo guardar",
+    "openFailed": "No se pudo abrir el archivo",
+    "importFailed": "No se pudo importar el archivo",
+    "exportFailed": "No se pudo exportar el archivo",
+    "reportFailed": "No se pudo crear el informe",
+    "newFailed": "No se pudo crear el proyecto nuevo"
+  },
   "file": {
     "group": "Archivo",
     "recentGroup": "Archivos recientes",
@@ -1528,9 +1536,13 @@
     "untitled": "Sin título",
     "projectFilter": "Proyecto de MadakeCAD",
     "kicadFilter": "Esquema de KiCad",
-    "discardConfirm": "Hay cambios sin guardar. ¿Descartarlos y continuar?",
-    "discardTitle": "Cambios sin guardar",
-    "unsavedMark": "*",
+    "unsavedTitle": "Cambios sin guardar",
+    "unsavedMessage": "¿Desea guardar los cambios en «{name}»?",
+    "unsavedNote": "Si no guarda, los cambios se perderán.",
+    "unsavedDiscard": "No guardar",
+    "unsavedCancel": "Cancelar",
+    "stateSaved": "Guardado",
+    "stateUnsaved": "Hay cambios sin guardar",
     "titleNew": "Nuevo (Cmd+N)",
     "titleOpen": "Abrir (Cmd+O)",
     "titleSave": "Guardar (Cmd+S)",
@@ -1634,8 +1646,7 @@
     "portrait": "vertical",
     "landscape": "horizontal",
     "sheet": "Hoja",
-    "entities": "Entidades",
-    "addedLog": "NEWSHEET  Hoja añadida"
+    "entities": "Entidades"
   },
   "fileTabs": {
     "lastSheetLog": "No se puede eliminar la última hoja",
