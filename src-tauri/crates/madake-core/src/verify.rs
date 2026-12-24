@@ -223,8 +223,14 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
             found
         };
         // ラベル競合・接点の極の重なりは、シート単位ではなくプロジェクト全体で評価し直す
-        // (ラベルでつながったシートを跨ぐネットを1つとして数えるため。二重に出さない)
-        diags.extend(found.into_iter().filter(|d| d.code != LABEL_CONFLICT && d.code != CONTACT_POLE_REPEATED));
+        // (ラベルでつながったシートを跨ぐネットを1つとして数えるため。二重に出さない)。
+        // 参照記号の重複と線番も同じ。ただし整えバリアントはプロジェクト全体の対象外なので、そのシートの分を残す
+        let variant = sheet.is_variant();
+        diags.extend(found.into_iter().filter(|d| {
+            d.code != LABEL_CONFLICT
+                && d.code != CONTACT_POLE_REPEATED
+                && (variant || ![DUPLICATE_REFERENCE, WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()))
+        }));
     }
     let electrical = project_electrical(project, exe);
     diags.extend(electrical.diagnostics);
@@ -232,8 +238,9 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(project_contact_poles(project));
     // 1つの機器を複数の図に分けて描く部分表示は、ピンの重なりと型番の食い違いをプロジェクト全体で見る
     diags.extend(view_diagnostics(project));
-    // 部分表示と普通のシンボルが別々のシートで同じ参照記号を使う重複も、プロジェクト全体で見る
-    diags.extend(project_view_duplicates(project));
+    // 参照記号の重複と線番は、シートを跨いで数える
+    diags.extend(project_duplicate_references(project));
+    diags.extend(project_wire_numbers(project));
     // コイル⇔接点も1デバイスがシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::relay_xref::relay_diagnostics(project));
     // 盤レイアウト (回路図と盤の突き合わせ) もプロジェクト全体で評価する
@@ -366,53 +373,176 @@ fn project_contact_poles(project: &crate::model::Project) -> Vec<Diagnostic> {
     diags
 }
 
-/// 部分表示 ([`crate::block::is_view`]) と普通のシンボルが同じ参照記号を使っている、の指摘をシートを跨いで出す
-/// (`erc.duplicate_reference`)。1枚のシートの中に両方があればシートの検証が既に指摘するので、どのシートにも両方が
-/// 揃っていない参照記号だけを、参照記号ごとに1件出す。ネットの印と、整えバリアント・盤面のシートは数えない。
-fn project_view_duplicates(project: &crate::model::Project) -> Vec<Diagnostic> {
-    // 参照記号 → (シートid, entity id, 部分表示か)。シート順・シートの中の並び順
-    let mut by_ref: BTreeMap<String, Vec<(SheetId, EntityId, bool)>> = BTreeMap::new();
-    for sheet in &project.sheets {
-        if sheet.is_variant() || sheet.is_panel() {
+/// 参照記号を使っているシンボル1個。
+struct RefMember {
+    sheet_id: SheetId,
+    entity_id: EntityId,
+    /// 参照記号を分け合える種類の分類。
+    kind: String,
+    /// リレーのコイルか ([`crate::relay_xref::relay_role`])。
+    coil: bool,
+}
+
+/// シートのシンボルを参照記号ごとに集める。空の参照記号と、ネットの印 (接地・電源) は数えない。
+fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMap<String, Vec<RefMember>>) {
+    let defs = crate::symbol::DefIndex::new(symbols);
+    for e in sheet.entities.values() {
+        let Entity::Symbol(s) = e else { continue };
+        let reference = s.reference.trim();
+        let def = defs.get(s);
+        if reference.is_empty() || def.as_ref().is_some_and(|d| d.is_net_mark()) {
             continue;
         }
-        let defs = crate::symbol::sheet_symbol_defs(sheet);
-        let index = crate::symbol::DefIndex::new(&defs);
-        for e in sheet.entities.values() {
-            let Entity::Symbol(s) = e else { continue };
-            let reference = s.reference.trim();
-            if reference.is_empty() || index.get(s).is_some_and(|d| d.is_net_mark()) {
-                continue;
-            }
-            by_ref.entry(reference.to_string()).or_default().push((sheet.id, s.id, crate::block::is_view(s)));
-        }
-    }
-    let mut diags = Vec::new();
-    for (reference, members) in &by_ref {
-        if !members.iter().any(|m| m.2) || !members.iter().any(|m| !m.2) {
-            continue;
-        }
-        let sheets: BTreeSet<SheetId> = members.iter().map(|m| m.0).collect();
-        let mixed_on_one_sheet = sheets.iter().any(|id| {
-            let on: Vec<_> = members.iter().filter(|m| m.0 == *id).collect();
-            on.iter().any(|m| m.2) && on.iter().any(|m| !m.2)
+        let kind = if crate::block::is_view(s) {
+            // 部分表示は、同じ参照記号どうしなら何個あっても1つの部品 (普通のシンボルと分け合えば重複)
+            VIEW_KIND.to_string()
+        } else if crate::mate::is_mate_half(&s.symbol_id) {
+            MATE_HALF.to_string()
+        } else if def.as_ref().is_some_and(|d| d.through) {
+            // 貫通のシンボル (コネクタの接点) は、同じ参照記号 (コネクタ名) で何個置いてもよい
+            format!("{THROUGH_KIND}:{}", s.symbol_id)
+        } else {
+            def.as_ref().map(|d| d.category.clone()).unwrap_or_default()
+        };
+        by_ref.entry(reference.to_string()).or_default().push(RefMember {
+            sheet_id: sheet.id,
+            entity_id: s.id,
+            kind,
+            coil: crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil),
         });
-        if mixed_on_one_sheet {
+    }
+}
+
+/// 参照記号の重複 (`erc.duplicate_reference`)。1枚のシートとプロジェクト全体で同じ規則を使う。
+/// 分け合えるのは、部分表示どうし、嵌合するプラグ+ソケット、同じ貫通シンボル、
+/// コイルが1個以下のリレー (コイル+接点)。
+fn duplicate_reference_findings(
+    by_ref: &BTreeMap<String, Vec<RefMember>>,
+    sheet_name: impl Fn(SheetId) -> String,
+) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    for (reference, members) in by_ref {
+        let all = |kind: &str| members.iter().all(|m| m.kind == kind);
+        let relay = all("relay");
+        let coils = members.iter().filter(|m| m.coil).count();
+        let shared_ok = (relay && coils <= 1)
+            || all(MATE_HALF)
+            || all(VIEW_KIND)
+            // 貫通のシンボルだけが、同じ種類どうしで1つの参照記号を分け合う
+            || (members[0].kind.starts_with(THROUGH_KIND) && all(&members[0].kind));
+        if members.len() < 2 || shared_ok {
             continue;
         }
-        let first_plain = members.iter().find(|m| !m.2).map_or(members[0].0, |m| m.0);
+        let mut sheets: Vec<SheetId> = Vec::new();
+        for m in members {
+            if !sheets.contains(&m.sheet_id) {
+                sheets.push(m.sheet_id);
+            }
+        }
+        let message = if relay {
+            format!("リレー {reference} のコイルが{coils}個あります。コイルは1つの参照記号に1個だけ置けます")
+        } else if sheets.len() > 1 {
+            let names: Vec<String> = sheets.iter().map(|id| sheet_name(*id)).collect();
+            format!("参照記号 {reference} が{}回使われています (シート: {})", members.len(), names.join("、"))
+        } else {
+            format!("参照記号 {reference} が{}回使われています", members.len())
+        };
         diags.push(Diagnostic {
             severity: Severity::Error,
-            code: "erc.duplicate_reference".into(),
-            message: format!(
-                "参照記号 {reference} が、部分表示と普通のシンボルで別々のシートに{}回使われています",
-                members.len()
-            ),
-            sheet_id: first_plain,
-            entity_ids: members.iter().map(|m| m.1).collect(),
+            code: DUPLICATE_REFERENCE.into(),
+            message,
+            sheet_id: members[0].sheet_id,
+            entity_ids: members.iter().map(|m| m.entity_id).collect(),
         });
     }
     diags
+}
+
+/// 整えバリアントと盤面を除く全シートの参照記号の重複。
+fn project_duplicate_references(project: &crate::model::Project) -> Vec<Diagnostic> {
+    let mut by_ref = BTreeMap::new();
+    for sheet in project.sheets.iter().filter(|s| !s.is_variant() && !s.is_panel()) {
+        collect_references(sheet, &crate::symbol::sheet_symbol_defs(sheet), &mut by_ref);
+    }
+    duplicate_reference_findings(&by_ref, |id| project.sheet(id).map(|s| s.name.clone()).unwrap_or_default())
+}
+
+/// 線番 ([`crate::model::Wire::net`]) の検査。`nets` はネットごとの配線。
+/// (1) 同じ線番が別々のネットの配線にある、(2) 1つのネットに違う線番がある、を指摘する。
+///
+/// 接続側の変更で [`crate::netlist`] が線番の衝突を報告するようになったら、
+/// ここで数え直さずにネットリストの衝突の一覧を読めばよい。
+fn wire_number_findings<'a>(
+    sheet_of: impl Fn(SheetId) -> Option<&'a Sheet>,
+    nets: &[Vec<(SheetId, EntityId)>],
+) -> Vec<Diagnostic> {
+    // ポートのネットは接点ごとに分かれ、1本の配線を共有する。配線を共有するネットは同じネットとして数える
+    let mut group: Vec<usize> = (0..nets.len()).collect();
+    let mut first_by_wire: BTreeMap<EntityId, usize> = BTreeMap::new();
+    for (ni, net) in nets.iter().enumerate() {
+        for (_, id) in net {
+            let other = *first_by_wire.entry(*id).or_insert(ni);
+            let (from, to) = (group[ni], group[other]);
+            if from != to {
+                group.iter_mut().filter(|g| **g == from).for_each(|g| *g = to);
+            }
+        }
+    }
+
+    let mut diags = Vec::new();
+    let mut by_number: BTreeMap<&str, (BTreeSet<usize>, Vec<(SheetId, EntityId)>)> = BTreeMap::new();
+    let mut conflicts: BTreeSet<BTreeSet<EntityId>> = BTreeSet::new();
+    for (ni, net) in nets.iter().enumerate() {
+        let mut numbers = BTreeSet::new();
+        let mut numbered = Vec::new();
+        for &(sheet_id, id) in net {
+            let Some(Entity::Wire(w)) = sheet_of(sheet_id).and_then(|s| s.entities.get(&id)) else { continue };
+            let Some(number) = w.net.as_deref().map(str::trim).filter(|n| !n.is_empty()) else { continue };
+            numbers.insert(number);
+            numbered.push((sheet_id, id));
+            let entry = by_number.entry(number).or_default();
+            entry.0.insert(group[ni]);
+            if !entry.1.contains(&(sheet_id, id)) {
+                entry.1.push((sheet_id, id));
+            }
+        }
+        if numbers.len() >= 2 && conflicts.insert(numbered.iter().map(|(_, id)| *id).collect()) {
+            diags.push(Diagnostic {
+                severity: Severity::Warning,
+                code: WIRE_NUMBER_CONFLICT.into(),
+                message: format!(
+                    "1つのネットに異なる線番があります: {}",
+                    numbers.into_iter().collect::<Vec<_>>().join(", ")
+                ),
+                sheet_id: numbered[0].0,
+                entity_ids: numbered.iter().map(|(_, id)| *id).collect(),
+            });
+        }
+    }
+    for (number, (groups, wires)) in by_number {
+        if groups.len() >= 2 {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: WIRE_NUMBER_DUPLICATE.into(),
+                message: format!("線番 {number} が、別々の{}つのネットに使われています", groups.len()),
+                sheet_id: wires[0].0,
+                entity_ids: wires.iter().map(|(_, id)| *id).collect(),
+            });
+        }
+    }
+    diags
+}
+
+/// 整えバリアントと盤面を除く全シートの線番の検査。同名のネットラベルでつながったシートは1つのネット。
+fn project_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
+    let mut schematic = project.clone();
+    schematic.sheets.retain(|s| !s.is_variant() && !s.is_panel());
+    let nets: Vec<Vec<(SheetId, EntityId)>> = crate::xref::extract_netlist_project(&schematic)
+        .nets
+        .iter()
+        .map(|n| n.members.iter().flat_map(|m| m.net.wire_ids.iter().map(|id| (m.sheet_id, *id))).collect())
+        .collect();
+    wire_number_findings(|id| project.sheet(id), &nets)
 }
 
 /// 部分表示 ([`crate::block::is_view`]) のプロジェクト全体の検査。参照記号ごとに、シート順→シート内の並び順で
@@ -480,6 +610,14 @@ fn view_diagnostics(project: &crate::model::Project) -> Vec<Diagnostic> {
     diags
 }
 
+/// 参照記号の重複の診断コード。
+const DUPLICATE_REFERENCE: &str = "erc.duplicate_reference";
+/// 同じ線番が別々のネットにある、の診断コード。
+const WIRE_NUMBER_DUPLICATE: &str = "erc.wire_number_duplicate";
+/// 1つのネットに違う線番がある、の診断コード。
+const WIRE_NUMBER_CONFLICT: &str = "erc.wire_number_conflict";
+/// 配線がピンの上を通り抜けて接続されている、の診断コード。
+const PIN_ON_WIRE: &str = "erc.pin_on_wire";
 /// ネットラベル競合の診断コード。シート単位・プロジェクト全体で共通。
 const LABEL_CONFLICT: &str = "erc.label_conflict";
 /// 参照記号の重複判定で、嵌合1極のプラグ/ソケットをまとめる分類名。
@@ -1317,47 +1455,15 @@ fn erc(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Diagnostic> {
         }
     }
 
-    // 参照記号の重複。リレー同士(コイル+接点、多接点)と、嵌合するプラグ+ソケットは正当なので除外
-    let mut by_ref: BTreeMap<&str, Vec<(EntityId, String)>> = BTreeMap::new();
-    for e in sheet.entities.values() {
-        if let Entity::Symbol(s) = e {
-            // 接地の印 (ネット名を持つシンボル) は部品ではないので、同じ参照記号でも重複にしない
-            if s.reference.trim().is_empty() || defs.get(s).is_some_and(|d| d.is_net_mark()) {
-                continue;
-            }
-            let category = defs
-                .get(s)
-                .map(|d| d.category.clone())
-                .unwrap_or_default();
-            let kind = if crate::block::is_view(s) {
-                // 部分表示は、同じ参照記号どうしなら何個あっても1つの部品 (普通のシンボルと分け合えば重複)
-                VIEW_KIND.to_string()
-            } else if crate::mate::is_mate_half(&s.symbol_id) {
-                MATE_HALF.to_string()
-            } else if defs.get(s).is_some_and(|d| d.through) {
-                // 貫通のシンボル (コネクタの接点) は、同じ参照記号 (コネクタ名) で何個置いてもよい
-                format!("{THROUGH_KIND}:{}", s.symbol_id)
-            } else {
-                category
-            };
-            by_ref.entry(s.reference.as_str()).or_default().push((s.id, kind));
-        }
-    }
-    for (reference, members) in &by_ref {
-        let shared_ok = members.iter().all(|(_, cat)| cat == "relay")
-            || members.iter().all(|(_, cat)| cat == MATE_HALF)
-            || members.iter().all(|(_, cat)| cat == VIEW_KIND)
-            // 貫通のシンボルだけが、同じ種類どうしで1つの参照記号を分け合う
-            || members.iter().all(|(_, cat)| cat.starts_with(THROUGH_KIND) && cat == &members[0].1);
-        if members.len() >= 2 && !shared_ok {
-            diags.push(diag(
-                Severity::Error,
-                "erc.duplicate_reference",
-                format!("参照記号 {reference} が{}回使われています", members.len()),
-                members.iter().map(|(id, _)| *id).collect(),
-            ));
-        }
-    }
+    // 参照記号の重複 (このシートの中。シートを跨ぐ分はプロジェクトの検証が同じ規則で数える)
+    let mut by_ref = BTreeMap::new();
+    collect_references(sheet, symbols, &mut by_ref);
+    diags.extend(duplicate_reference_findings(&by_ref, |_| sheet.name.clone()));
+
+    // 線番の重複と食い違い
+    let wire_nets: Vec<Vec<(SheetId, EntityId)>> =
+        nets.iter().map(|n| n.wire_ids.iter().map(|id| (sheet.id, *id)).collect()).collect();
+    diags.extend(wire_number_findings(|_| Some(sheet), &wire_nets));
 
     // 宙ぶらりんワイヤ端点(ピン・ジャンクション・他ワイヤ端点・ネットラベルのどれにも一致しない)
     let mut pin_points = Vec::new();
@@ -1419,6 +1525,35 @@ fn erc(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Diagnostic> {
                 format!("どこにも接続されていないワイヤ端点があります ({dangling}箇所)"),
                 vec![w.id],
             ));
+        }
+    }
+
+    // 配線がピンの上を通り抜けている: ネットリストは線の途中のピンもつなぐので、意図しない接続になりうる。
+    // 接続点があれば意図した接続。貫通のシンボル (コネクタの接点) は配線の途中に置くものなので対象外
+    for e in sheet.entities.values() {
+        let Entity::Symbol(s) = e else { continue };
+        let Some(def) = defs.get(s) else { continue };
+        if def.through {
+            continue;
+        }
+        let label = if s.reference.is_empty() { s.symbol_id.as_str() } else { s.reference.as_str() };
+        let mut reported = BTreeSet::new();
+        for (pin, at) in pin_positions(s, &def) {
+            if reported.contains(&pin) || junctions.iter().any(|j| near(j, &at)) {
+                continue;
+            }
+            let passing = wires.iter().find(|w| {
+                on_wire(w, &at) && ![w.points.first(), w.points.last()].into_iter().flatten().any(|p| near(p, &at))
+            });
+            if let Some(w) = passing {
+                diags.push(diag(
+                    Severity::Warning,
+                    PIN_ON_WIRE,
+                    format!("{label} のピン {pin}: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください"),
+                    vec![s.id, w.id],
+                ));
+                reported.insert(pin);
+            }
         }
     }
 
@@ -3655,5 +3790,277 @@ mod tests {
                 assert!(with_code(&r, code).is_empty(), "{code}: {:?}", r.diagnostics);
             }
         }
+    }
+
+    const DUP_REF: &str = "erc.duplicate_reference";
+
+    fn numbered(no: &str, points: &[(f64, f64)]) -> Entity {
+        let mut e = wire(points);
+        if let Entity::Wire(w) = &mut e {
+            w.net = Some(no.into());
+        }
+        e
+    }
+
+    /// The same reference designator used once on each of two sheets is an error that names both sheets.
+    /// 同じ参照記号を2枚のシートで1回ずつ使うと、両方のシート名を挙げてエラーになります。
+    #[test]
+    fn a_reference_used_on_two_sheets_is_a_duplicate() {
+        let (a, b) = (symbol("resistor", "R1", 100.0, 50.0), symbol("resistor", "R1", 100.0, 50.0));
+        let (ida, idb) = (a.id(), b.id());
+        let mut project = project_with(vec![vec![a], vec![b]]);
+        project.sheets[0].name = "主回路".into();
+        project.sheets[1].name = "制御回路".into();
+        let hits = of_code(&verify_project(&project), DUP_REF);
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].severity, Severity::Error);
+        assert_eq!(hits[0].message, "参照記号 R1 が2回使われています (シート: 主回路、制御回路)");
+        assert_eq!(hits[0].sheet_id, project.sheets[0].id);
+        assert_eq!(hits[0].entity_ids, vec![ida, idb]);
+    }
+
+    /// A reference repeated on one sheet and used again on another is reported once by the project check.
+    /// 1枚のシート内の重複と別のシートの同じ参照記号は、プロジェクトの検証でまとめて1件になります。
+    #[test]
+    fn a_duplicate_is_reported_once_by_the_project_check() {
+        let project = project_with(vec![
+            vec![symbol("resistor", "R1", 100.0, 50.0), symbol("resistor", "R1", 150.0, 50.0)],
+            vec![symbol("resistor", "R1", 100.0, 50.0)],
+        ]);
+        let hits = of_code(&verify_project(&project), DUP_REF);
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].entity_ids.len(), 3);
+    }
+
+    /// Two relay coils with one reference on one sheet are an error.
+    /// 同じシートに同じ参照記号のリレーコイルを2個置くとエラーになります。
+    #[test]
+    fn two_coils_of_one_reference_are_a_duplicate() {
+        let sheet = sheet_with(vec![symbol("relay_coil", "K1", 100.0, 50.0), symbol("relay_coil", "K1", 150.0, 50.0)]);
+        let hits = of_code(&run(&sheet), DUP_REF);
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].severity, Severity::Error);
+        assert_eq!(hits[0].message, "リレー K1 のコイルが2個あります。コイルは1つの参照記号に1個だけ置けます");
+    }
+
+    /// Two relay coils with one reference on different sheets are an error too.
+    /// 別々のシートに置いた場合も、同じ参照記号のリレーコイル2個はエラーになります。
+    #[test]
+    fn two_coils_on_two_sheets_are_a_duplicate() {
+        let project = project_with(vec![
+            vec![symbol("relay_coil", "K1", 100.0, 50.0)],
+            vec![symbol("relay_coil", "K1", 100.0, 50.0)],
+        ]);
+        let hits = of_code(&verify_project(&project), DUP_REF);
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert!(hits[0].message.starts_with("リレー K1 のコイルが2個あります"), "{hits:?}");
+    }
+
+    /// One coil and two contacts of one reference spread over sheets are one relay, so nothing is reported.
+    /// コイル1個と接点2個を別々のシートに置いても、1つのリレーなので指摘しません。
+    #[test]
+    fn a_coil_and_its_contacts_on_other_sheets_are_allowed() {
+        let project = project_with(vec![
+            vec![symbol("relay_coil", "K1", 100.0, 50.0)],
+            vec![symbol("relay_contact_no", "K1", 100.0, 50.0), symbol("relay_contact_nc", "K1", 150.0, 50.0)],
+        ]);
+        assert!(of_code(&verify_project(&project), DUP_REF).is_empty());
+    }
+
+    /// Contacts of one reference on two sheets without a coil are not a duplicate.
+    /// 同じ参照記号の接点だけを2枚のシートに置いても、重複とは指摘しません。
+    #[test]
+    fn contacts_without_a_coil_are_not_duplicates() {
+        let project = project_with(vec![
+            vec![symbol("relay_contact_no", "K1", 100.0, 50.0)],
+            vec![symbol("relay_contact_no", "K1", 100.0, 50.0)],
+        ]);
+        assert!(of_code(&verify_project(&project), DUP_REF).is_empty());
+    }
+
+    /// A resistor that shares its reference with a relay contact on another sheet is a duplicate.
+    /// 抵抗とリレー接点が同じ参照記号を使うと、別のシートでも重複になります。
+    #[test]
+    fn a_resistor_sharing_a_relay_reference_is_a_duplicate() {
+        let project = project_with(vec![
+            vec![symbol("resistor", "K1", 100.0, 50.0)],
+            vec![symbol("relay_contact_no", "K1", 100.0, 50.0)],
+        ]);
+        assert_eq!(of_code(&verify_project(&project), DUP_REF).len(), 1);
+    }
+
+    /// A tidy-up variant sheet is a copy of its source sheet, so its references are not counted again.
+    /// 整えバリアントの複製シートは元のシートの写しなので、参照記号を重ねて数えません。
+    #[test]
+    fn a_variant_copy_does_not_count_as_a_duplicate() {
+        let mut project = project_with(vec![
+            vec![symbol("resistor", "R1", 100.0, 50.0), numbered("101", &[(0.0, 100.0), (20.0, 100.0)])],
+            vec![symbol("resistor", "R1", 100.0, 50.0), numbered("101", &[(0.0, 100.0), (20.0, 100.0)])],
+        ]);
+        project.sheets[1].variant_of = Some(project.sheets[0].id);
+        let diags = verify_project(&project);
+        assert!(of_code(&diags, DUP_REF).is_empty(), "{diags:?}");
+        assert!(of_code(&diags, "erc.wire_number_duplicate").is_empty(), "{diags:?}");
+    }
+
+    /// A plug and socket, or connector contacts, may share one reference across sheets.
+    /// プラグとソケット、コネクタの接点は、シートが分かれても同じ参照記号を使えます。
+    #[test]
+    fn mate_halves_and_contacts_may_share_a_reference_across_sheets() {
+        let project = project_with(vec![
+            vec![symbol("connector_plug", "J5", 100.0, 50.0), with_ref_value(mark("connector_contact", 100.0, 100.0), "J7", "1")],
+            vec![symbol("connector_socket", "J5", 100.0, 50.0), with_ref_value(mark("connector_contact", 100.0, 100.0), "J7", "2")],
+        ]);
+        assert!(of_code(&verify_project(&project), DUP_REF).is_empty());
+    }
+
+    /// One wire number on two unconnected wires is an error that names both wires.
+    /// つながっていない2本の配線に同じ線番を付けると、両方の配線を挙げてエラーになります。
+    #[test]
+    fn one_wire_number_on_two_nets_is_an_error() {
+        let (a, b) = (numbered("101", &[(0.0, 10.0), (20.0, 10.0)]), numbered(" 101 ", &[(0.0, 30.0), (20.0, 30.0)]));
+        let (ida, idb) = (a.id(), b.id());
+        let hits = of_code(&run(&sheet_with(vec![a, b])), "erc.wire_number_duplicate");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].severity, Severity::Error);
+        assert_eq!(hits[0].message, "線番 101 が、別々の2つのネットに使われています");
+        assert!(hits[0].entity_ids.len() == 2 && hits[0].entity_ids.contains(&ida) && hits[0].entity_ids.contains(&idb));
+    }
+
+    /// The same number on two wires of one net is normal and is not reported.
+    /// つながった2本の配線が同じ線番を持つのは正しいので指摘しません。
+    #[test]
+    fn one_wire_number_on_one_net_is_allowed() {
+        let sheet = sheet_with(vec![
+            numbered("101", &[(0.0, 10.0), (20.0, 10.0)]),
+            numbered("101", &[(20.0, 10.0), (40.0, 10.0)]),
+        ]);
+        let diags = run(&sheet);
+        assert!(!diags.iter().any(|d| d.code.starts_with("erc.wire_number")), "{diags:?}");
+    }
+
+    /// Wires on two sheets joined by the same net label may carry the same number.
+    /// 同じネットラベルでつながる2枚のシートの配線は、同じ線番を付けられます。
+    #[test]
+    fn one_number_on_a_labelled_net_across_sheets_is_allowed() {
+        let sheet = || vec![numbered("101", &[(0.0, 10.0), (20.0, 10.0)]), net_label_named("P24", 0.0, 10.0)];
+        let project = project_with(vec![sheet(), sheet()]);
+        let diags = verify_project(&project);
+        assert!(!diags.iter().any(|d| d.code.starts_with("erc.wire_number")), "{diags:?}");
+    }
+
+    /// The same number on unconnected wires of two sheets is one error in the project check.
+    /// 別々のシートのつながっていない配線に同じ線番を付けると、プロジェクトの検証でエラーになります。
+    #[test]
+    fn one_number_on_unconnected_nets_of_two_sheets_is_an_error() {
+        let sheet = || vec![numbered("101", &[(0.0, 10.0), (20.0, 10.0)])];
+        let project = project_with(vec![sheet(), sheet()]);
+        let hits = of_code(&verify_project(&project), "erc.wire_number_duplicate");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].entity_ids.len(), 2);
+    }
+
+    /// One net whose wires carry two different numbers is a warning that lists them.
+    /// 1つのネットの配線に違う線番が付いていると、線番を並べて警告します。
+    #[test]
+    fn two_numbers_on_one_net_are_a_warning() {
+        let sheet = sheet_with(vec![
+            numbered("102", &[(0.0, 10.0), (20.0, 10.0)]),
+            numbered("101", &[(20.0, 10.0), (40.0, 10.0)]),
+            wire(&[(40.0, 10.0), (60.0, 10.0)]),
+        ]);
+        let hits = of_code(&run(&sheet), "erc.wire_number_conflict");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].severity, Severity::Warning);
+        assert_eq!(hits[0].message, "1つのネットに異なる線番があります: 101, 102");
+        assert_eq!(hits[0].entity_ids.len(), 2);
+    }
+
+    /// Different numbers on two sheets of one labelled net are one warning in the project check.
+    /// ネットラベルでつながる2枚のシートで線番が違うと、プロジェクトの検証で1件の警告になります。
+    #[test]
+    fn two_numbers_on_a_net_across_sheets_are_a_warning() {
+        let sheet = |no: &str| vec![numbered(no, &[(0.0, 10.0), (20.0, 10.0)]), net_label_named("P24", 0.0, 10.0)];
+        let project = project_with(vec![sheet("101"), sheet("102")]);
+        assert_eq!(of_code(&verify_project(&project), "erc.wire_number_conflict").len(), 1);
+    }
+
+    /// Wires without a number (empty or blank) give no wire number findings.
+    /// 線番のない配線 (空や空白だけを含む) は、線番の指摘を出しません。
+    #[test]
+    fn unnumbered_wires_give_no_wire_number_findings() {
+        let sheet = sheet_with(vec![
+            numbered("", &[(0.0, 10.0), (20.0, 10.0)]),
+            numbered("  ", &[(0.0, 30.0), (20.0, 30.0)]),
+            wire(&[(0.0, 50.0), (20.0, 50.0)]),
+        ]);
+        let diags = run(&sheet);
+        assert!(!diags.iter().any(|d| d.code.starts_with("erc.wire_number")), "{diags:?}");
+    }
+
+    /// Wire number problems inside one sheet are reported once by the project check.
+    /// 1枚のシート内の線番の問題は、プロジェクトの検証でも1件だけ指摘します。
+    #[test]
+    fn wire_number_findings_are_reported_once_by_the_project_check() {
+        let project = project_with(vec![vec![
+            numbered("101", &[(0.0, 10.0), (20.0, 10.0)]),
+            numbered("101", &[(0.0, 30.0), (20.0, 30.0)]),
+            numbered("102", &[(0.0, 50.0), (20.0, 50.0)]),
+            numbered("103", &[(20.0, 50.0), (40.0, 50.0)]),
+        ]]);
+        let diags = verify_project(&project);
+        assert_eq!(of_code(&diags, "erc.wire_number_duplicate").len(), 1, "{diags:?}");
+        assert_eq!(of_code(&diags, "erc.wire_number_conflict").len(), 1, "{diags:?}");
+    }
+
+    const PIN_ON_WIRE: &str = "erc.pin_on_wire";
+
+    /// A wire drawn straight across a resistor pin is warned, naming the reference and the pin.
+    /// 抵抗のピンの上を配線が通り抜けていると、参照記号とピン番号を挙げて警告します。
+    #[test]
+    fn a_wire_passing_over_a_pin_is_warned() {
+        let (r, w) = (symbol("resistor", "R1", 100.0, 50.0), wire(&[(92.5, 30.0), (92.5, 70.0)]));
+        let (idr, idw) = (r.id(), w.id());
+        let hits = of_code(&run(&sheet_with(vec![r, w])), PIN_ON_WIRE);
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].severity, Severity::Warning);
+        assert_eq!(hits[0].message, "R1 のピン 1: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください");
+        assert_eq!(hits[0].entity_ids, vec![idr, idw]);
+    }
+
+    /// A junction on the pin shows that the connection is intended, so nothing is warned.
+    /// ピンの上に接続点があれば意図した接続なので、警告しません。
+    #[test]
+    fn a_junction_on_the_pin_allows_the_wire() {
+        let junction = Entity::Junction(Junction { id: Uuid::new_v4(), at: Point::new(92.5, 50.0) });
+        let sheet = sheet_with(vec![symbol("resistor", "R1", 100.0, 50.0), wire(&[(92.5, 30.0), (92.5, 70.0)]), junction]);
+        assert!(of_code(&run(&sheet), PIN_ON_WIRE).is_empty());
+    }
+
+    /// A wire that ends on a pin is a normal connection and is not warned.
+    /// ピンで終わる配線は普通の接続なので、警告しません。
+    #[test]
+    fn a_wire_ending_on_a_pin_is_not_warned() {
+        let sheet = sheet_with(vec![symbol("resistor", "R1", 100.0, 50.0), wire(&[(70.0, 50.0), (92.5, 50.0)])]);
+        assert!(of_code(&run(&sheet), PIN_ON_WIRE).is_empty());
+    }
+
+    /// A wire that turns a corner exactly on a pin is warned.
+    /// 配線の曲がり角がピンに重なっていると、警告します。
+    #[test]
+    fn a_wire_corner_on_a_pin_is_warned() {
+        let sheet = sheet_with(vec![symbol("resistor", "R1", 100.0, 50.0), wire(&[(92.5, 30.0), (92.5, 50.0), (70.0, 50.0)])]);
+        assert_eq!(of_code(&run(&sheet), PIN_ON_WIRE).len(), 1);
+    }
+
+    /// A connector contact is meant to sit on a wire, so it is not warned.
+    /// コネクタの接点は配線の途中に置くものなので、警告しません。
+    #[test]
+    fn a_connector_contact_on_a_wire_is_not_warned() {
+        let sheet = sheet_with(vec![
+            with_ref_value(mark("connector_contact", 20.0, 10.0), "J7", "1"),
+            wire(&[(0.0, 10.0), (40.0, 10.0)]),
+        ]);
+        assert!(of_code(&run(&sheet), PIN_ON_WIRE).is_empty());
     }
 }
