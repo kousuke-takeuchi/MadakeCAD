@@ -46,6 +46,8 @@ import { usePdfBookStore, useReportDialogStore } from "../stores/reports";
 import { useMacrosStore } from "../stores/macros";
 import { useSymbolEditorStore } from "../stores/symbolEditor";
 import { useFrameEditorStore } from "../stores/frameEditor";
+import { useFrameTemplatesStore } from "../stores/frameTemplates";
+import { useTemplatesStore } from "../stores/templates";
 import { useBlockEditorStore } from "../stores/blockEditor";
 import { useSearchStore } from "../stores/search";
 
@@ -64,8 +66,12 @@ const macros = useMacrosStore();
 const nameplates = useNameplatesStore();
 const symbolEditor = useSymbolEditorStore();
 const frameEditor = useFrameEditorStore();
+const frameTemplates = useFrameTemplatesStore();
+const templates = useTemplatesStore();
 const blockEditor = useBlockEditorStore();
 const controller = reactive(new EditorController(store)) as EditorController;
+// リアクティブな側で受ける (シートを切り替えて戻したツールと表示位置がリボンとステータスバーへ伝わる)
+const detachController = controller.attach();
 provide("controller", controller);
 const files = useFileActions();
 
@@ -90,6 +96,8 @@ function anyModalOpen(): boolean {
     nameplates.open ||
     symbolEditor.open ||
     frameEditor.open ||
+    frameTemplates.open ||
+    templates.open ||
     blockEditor.active
   );
 }
@@ -105,6 +113,11 @@ const fileActionOf: Record<FileShortcut, () => Promise<boolean>> = {
 function isEditableTarget(ev: KeyboardEvent) {
   const t = ev.target as HTMLElement | null;
   return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+}
+
+function isActivatableTarget(ev: KeyboardEvent) {
+  const t = ev.target as HTMLElement | null;
+  return !!t?.closest?.('button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"]');
 }
 
 async function onKeyDown(ev: KeyboardEvent) {
@@ -219,7 +232,14 @@ async function onKeyDown(ev: KeyboardEvent) {
   }
   // モーダル表示中はキャンバスのショートカットを走らせない
   if (anyModalOpen()) return;
-  if (await controller.onKeyDown(ev)) ev.preventDefault();
+  // ブラウザ既定の動作 (Spaceのスクロール、Tabのフォーカス移動、Backspaceの「戻る」) は、
+  // 動作を待つ前に止める (待ってからでは間に合わない)
+  // フォーカスのあるボタンやリンクの Space / Enter は、そのボタンの操作として通す
+  if ((ev.key === " " || ev.key === "Enter") && isActivatableTarget(ev)) return;
+  const action = controller.keyAction(ev);
+  if (!action) return;
+  ev.preventDefault();
+  await action();
 }
 function onKeyUp(ev: KeyboardEvent) {
   if (isEditableTarget(ev)) return;
@@ -231,6 +251,7 @@ onMounted(() => {
   window.addEventListener("keyup", onKeyUp);
 });
 onBeforeUnmount(() => {
+  detachController();
   window.removeEventListener("keydown", onKeyDown);
   window.removeEventListener("keyup", onKeyUp);
 });

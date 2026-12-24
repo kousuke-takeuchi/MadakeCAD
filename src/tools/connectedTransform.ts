@@ -1,0 +1,359 @@
+// 部品の移動・90度回転・反転に、ピンにつながった配線を追従させる計画を作る純関数。
+// 図面は書き換えず、Engine に流す Command (move_entities / update_entity) の材料を返す。
+// ジャンクションの追加・削除は呼び出し側の役目。座標は用紙mm (左上原点、Y下向き)。
+import { transformLocal } from "../canvas/dynamicSymbol";
+import type { Command, Entity, Point, Sheet, SymbolDef, SymbolInstance } from "../ipc";
+
+export type Transform =
+  | { kind: "translate"; dx: number; dy: number }
+  | { kind: "rotate"; pivot: Point } // SymbolInstance.rotation += 90 と同じ向き
+  | { kind: "mirror_x"; pivot: Point } // 左右反転
+  | { kind: "mirror_y"; pivot: Point }; // 上下反転
+
+export interface TransformPlan {
+  /** 1つの `move_entities` で動かすid (移動のみ。回転・反転では空)。 */
+  rigidIds: string[];
+  /** `update_entity` で書き込む変換後のエンティティ。 */
+  updates: Entity[];
+  /** 形が変わる全配線の編集後の点列 (ジャンクション確認・プレビュー用)。 */
+  changedWires: { id: string; points: Point[] }[];
+  /** 編集後のシート上の全ピン位置。 */
+  pinsAfter: Point[];
+}
+
+const GRID = 2.5;
+/** 接続とみなす距離 (Rust側のネットリストと同じ)。 */
+const CONNECT_EPS = 0.01;
+/** 水平・垂直の判定誤差。 */
+const AXIS_EPS = 1e-9;
+
+const same = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) <= CONNECT_EPS;
+const snap = (v: number) => Math.round(v / GRID) * GRID;
+
+export function transformPoint(p: Point, t: Transform): Point {
+  switch (t.kind) {
+    case "translate":
+      return { x: p.x + t.dx, y: p.y + t.dy };
+    case "rotate":
+      return { x: t.pivot.x - (p.y - t.pivot.y), y: t.pivot.y + (p.x - t.pivot.x) };
+    case "mirror_x":
+      return { x: 2 * t.pivot.x - p.x, y: p.y };
+    case "mirror_y":
+      return { x: p.x, y: 2 * t.pivot.y - p.y };
+  }
+}
+
+/** 変換後のエンティティ。この種類が受け付けない変換なら null。 */
+export function transformEntity(e: Entity, t: Transform): Entity | null {
+  const move = (p: Point) => transformPoint(p, t);
+  switch (e.kind) {
+    case "symbol": {
+      const at = move(e.at);
+      if (t.kind === "translate") return { ...e, at };
+      if (t.kind === "rotate") return { ...e, at, rotation: (e.rotation + 90) % 360 };
+      // 反転は「ローカルXの反転 → 回転」の順で表すため、回転角も裏返る
+      const base = t.kind === "mirror_x" ? 360 : 540;
+      return { ...e, at, rotation: (base - e.rotation) % 360, mirror: !e.mirror };
+    }
+    case "wire":
+      return { ...e, points: e.points.map(move) };
+    case "junction":
+    case "text":
+      return { ...e, at: move(e.at) };
+    case "net_label": {
+      let rotation = e.rotation;
+      if (t.kind === "rotate") rotation = (rotation + 90) % 360;
+      else if (t.kind === "mirror_x" && rotation % 180 === 0) rotation = (rotation + 180) % 360;
+      else if (t.kind === "mirror_y" && rotation % 180 === 90) rotation = (rotation + 180) % 360;
+      return { ...e, at: move(e.at), rotation };
+    }
+    case "harness":
+    case "shape":
+      return t.kind === "translate" ? { ...e, points: e.points.map(move) } : null;
+    default:
+      return null;
+  }
+}
+
+/** 選択を回転・反転するときの基準点。 */
+export function selectionPivot(sheet: Sheet, ids: string[]): Point {
+  const selected = ids.map((id) => sheet.entities[id]).filter((e): e is Entity => !!e);
+  if (selected.length === 1 && selected[0].kind === "symbol") return { ...selected[0].at };
+  const anchors = selected.flatMap((e) => {
+    switch (e.kind) {
+      case "symbol":
+      case "junction":
+      case "net_label":
+      case "text":
+        return [e.at];
+      case "wire":
+        return e.points;
+      default:
+        return [];
+    }
+  });
+  if (anchors.length === 0) return { x: 0, y: 0 };
+  const xs = anchors.map((p) => p.x);
+  const ys = anchors.map((p) => p.y);
+  return {
+    x: snap((Math.min(...xs) + Math.max(...xs)) / 2),
+    y: snap((Math.min(...ys) + Math.max(...ys)) / 2),
+  };
+}
+
+/**
+ * 末尾の区間 N-E を、端が to に移るように組み直す (N-E が水平の場合の形)。
+ * 垂直の場合は呼び出し側がX/Yを入れ替えて同じ処理を使う。
+ */
+function rerouteHorizontal(points: Point[], to: Point): Point[] {
+  const head = points.slice(0, -1);
+  const n = head[head.length - 1];
+  const p = head[head.length - 2];
+  // 手前が垂直なら、曲がり角を滑らせる
+  if (p && Math.abs(p.x - n.x) <= AXIS_EPS) return [...head.slice(0, -1), { x: n.x, y: to.y }, to];
+  if (Math.abs(to.y - n.y) <= AXIS_EPS || Math.abs(to.x - n.x) <= AXIS_EPS) return [...head, to];
+  const mx = snap((n.x + to.x) / 2);
+  return [...head, { x: mx, y: n.y }, { x: mx, y: to.y }, to];
+}
+
+const swapXY = (p: Point): Point => ({ x: p.y, y: p.x });
+
+/** 重なる点と、前後の点を結ぶ線分上にある中間点を取り除く。両端の点は動かさない。 */
+function simplify(points: Point[]): Point[] {
+  const out: Point[] = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const q = points[i];
+    if (same(out[out.length - 1], q)) {
+      // 終点は正確な値を残す
+      if (i === points.length - 1 && out.length > 1) out[out.length - 1] = q;
+      continue;
+    }
+    while (out.length > 1 && onSegment(out[out.length - 1], out[out.length - 2], q)) out.pop();
+    out.push(q);
+  }
+  // 1点に潰れる場合は、反対側の端と移動した端の2点を残す
+  return out.length < 2 ? [points[0], points[points.length - 1]] : out;
+}
+
+function onSegment(p: Point, a: Point, b: Point): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return false;
+  const u = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+  if (u < 0 || u > 1) return false;
+  return same(p, { x: a.x + u * dx, y: a.y + u * dy });
+}
+
+/** 末尾の端を to へ引き伸ばした点列。先頭の端は動かさない。 */
+function rubberBand(points: Point[], to: Point): Point[] {
+  const e = points[points.length - 1];
+  const n = points[points.length - 2];
+  let next: Point[];
+  if (Math.abs(n.y - e.y) <= AXIS_EPS) next = rerouteHorizontal(points, to);
+  else if (Math.abs(n.x - e.x) <= AXIS_EPS) next = rerouteHorizontal(points.map(swapXY), swapXY(to)).map(swapXY);
+  else next = [...points.slice(0, -1), to];
+  return simplify(next);
+}
+
+/** 末尾の端はそのまま残し、そこから to まで直角に線を足した点列 (元の線の上へ折り返さない向きに出る)。 */
+function extend(points: Point[], to: Point): Point[] {
+  const e = points[points.length - 1];
+  const n = points[points.length - 2];
+  const horizontal = Math.abs(n.y - e.y) <= AXIS_EPS;
+  const corner = horizontal ? { x: e.x, y: to.y } : { x: to.x, y: e.y };
+  return simplify([...points, corner, to]);
+}
+
+/** 回り込むときに試すずらし量 (mm)。小さい順・両側。 */
+const DETOUR_OFFSETS = [5, -5, 10, -10, 15, -15, 20, -20];
+
+/**
+ * `base` の末尾から、ピン `to` へ**部品の外側から**入る経路の候補。
+ * ピンから外向きにグリッド1つ分出た点を経由し、まず直角の2通り、だめなら横へずらして回り込む。
+ */
+function detours(base: Point[], to: Point, centre: Point | undefined): Point[][] {
+  const n = base[base.length - 1];
+  const dx = centre ? to.x - centre.x : 0;
+  const dy = centre ? to.y - centre.y : 0;
+  if (Math.abs(dx) <= AXIS_EPS && Math.abs(dy) <= AXIS_EPS) return [];
+  const horizontal = Math.abs(dx) >= Math.abs(dy);
+  const stub = horizontal ? { x: to.x + Math.sign(dx) * GRID, y: to.y } : { x: to.x, y: to.y + Math.sign(dy) * GRID };
+  const out: Point[][] = [
+    [...base, { x: stub.x, y: n.y }, stub, to],
+    [...base, { x: n.x, y: stub.y }, stub, to],
+  ];
+  for (const o of DETOUR_OFFSETS) {
+    out.push(
+      horizontal
+        ? [...base, { x: n.x, y: stub.y + o }, { x: stub.x, y: stub.y + o }, stub, to]
+        : [...base, { x: stub.x + o, y: n.y }, { x: stub.x + o, y: stub.y }, stub, to],
+    );
+  }
+  return out.map(simplify);
+}
+
+export function planTransform(
+  sheet: Sheet,
+  resolve: (inst: SymbolInstance) => SymbolDef | undefined,
+  ids: string[],
+  t: Transform,
+  opts: { follow: boolean },
+): TransformPlan {
+  const selected = new Set(ids.filter((id) => sheet.entities[id]));
+  const rigidIds: string[] = [];
+  const updates: Entity[] = [];
+  const changedWires: TransformPlan["changedWires"] = [];
+  const changed = (e: Entity) => {
+    if (e.kind === "wire") changedWires.push({ id: e.id, points: e.points });
+  };
+  /** 形を変えずにエンティティ全体を変換する。 */
+  const applyRigid = (id: string) => {
+    const next = transformEntity(sheet.entities[id], t);
+    if (t.kind === "translate") rigidIds.push(id);
+    else if (next) updates.push(next);
+    if (next) changed(next);
+  };
+
+  selected.forEach(applyRigid);
+
+  const oldPins: Point[] = [];
+  const pinsAfter: Point[] = [];
+  /** 編集後の各ピンと、そのピンを持つ部品の位置 (ピンから外へ出る向きを決めるのに使う)。 */
+  const afterPins: { at: Point; centre: Point }[] = [];
+  for (const [id, e] of Object.entries(sheet.entities)) {
+    if (e.kind !== "symbol") continue;
+    const def = resolve(e);
+    if (!def) continue;
+    const moved = selected.has(id);
+    const after = moved ? (transformEntity(e, t) as Entity & SymbolInstance) : e;
+    for (const pin of def.pins) {
+      if (moved) oldPins.push(transformLocal(pin.at, e));
+      const at = transformLocal(pin.at, after);
+      pinsAfter.push(at);
+      afterPins.push({ at, centre: after.at });
+    }
+  }
+
+  if (opts.follow) {
+    const stayingPins: Point[] = [];
+    for (const [id, e] of Object.entries(sheet.entities)) {
+      if (e.kind !== "symbol" || selected.has(id)) continue;
+      const def = resolve(e);
+      if (def) for (const pin of def.pins) stayingPins.push(transformLocal(pin.at, e));
+    }
+    type WireEntity = Extract<Entity, { kind: "wire" }>;
+    const wires = Object.values(sheet.entities).filter(
+      (e): e is WireEntity => e.kind === "wire" && !selected.has(e.id) && e.points.length >= 2,
+    );
+    const onPath = (p: Point, points: Point[]) =>
+      points.some((b, i) => same(b, p) || (i > 0 && onSegment(p, points[i - 1], b)));
+    const isDot = (w: WireEntity) => w.points.every((p) => same(p, w.points[0]));
+
+    // 1) 両端とも動くものにつながった配線は、形を変えずに一緒に運ぶ。運ぶ配線の上に端がある配線も同じ
+    //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す)
+    const carried = new Set<string>();
+    const riding = (p: Point) =>
+      oldPins.some((pin) => same(pin, p)) || wires.some((w) => carried.has(w.id) && onPath(p, w.points));
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const w of wires) {
+        if (carried.has(w.id)) continue;
+        if (!riding(w.points[0]) || !riding(w.points[w.points.length - 1])) continue;
+        if (isDot(w) && stayingPins.some((q) => same(q, w.points[0]))) continue;
+        carried.add(w.id);
+        grew = true;
+      }
+    }
+    carried.forEach(applyRigid);
+    // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
+    for (const [id, e] of Object.entries(sheet.entities)) {
+      if (selected.has(id) || (e.kind !== "junction" && e.kind !== "net_label")) continue;
+      if (wires.some((w) => carried.has(w.id) && onPath(e.at, w.points))) {
+        carried.add(id);
+        applyRigid(id);
+      }
+    }
+
+    // 2) 動かない側のもの (接続点・ネットラベル・ほかの配線の端・動かない部品のピン)
+    const fixedMarks: Point[] = [...stayingPins];
+    for (const [id, e] of Object.entries(sheet.entities)) {
+      if (selected.has(id) || carried.has(id)) continue;
+      if (e.kind === "junction" || e.kind === "net_label") fixedMarks.push(e.at);
+    }
+    const fixedEnds = (selfId: string): Point[] =>
+      wires
+        .filter((w) => w.id !== selfId && !carried.has(w.id))
+        .flatMap((w) => [w.points[0], w.points[w.points.length - 1]])
+        .filter((p) => !riding(p));
+    /** 同じ位置に、ほかの動かない配線が通っているか (端でも途中でも)。 */
+    const wireThrough = (p: Point, selfId: string) =>
+      wires.some((w) => w.id !== selfId && !carried.has(w.id) && onPath(p, w.points));
+
+    /** 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)。 */
+    const extendedFrom: Point[] = [];
+    for (const e of wires) {
+      if (carried.has(e.id)) continue;
+      const first = riding(e.points[0]);
+      const last = riding(e.points[e.points.length - 1]);
+      if (!first && !last) continue;
+      // 追従する端が末尾になる向きで計算し、元の向きに戻す
+      const reversed = first && !last;
+      const ordered = reversed ? [...e.points].reverse() : e.points;
+      const end = ordered[ordered.length - 1];
+      const to = transformPoint(end, t);
+      if (same(to, end)) continue;
+      const marks = [...fixedMarks, ...fixedEnds(e.id)];
+      // 元の配線に乗っていたもの。追従後の経路も必ずここを通す (つながりを切らない)
+      const kept = marks.filter((q) => !same(q, end) && onPath(q, ordered));
+      // 動く端と同じ位置でつながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
+      const shared = !isDot(e) && (marks.some((q) => same(q, end)) || wireThrough(end, e.id));
+      if (shared && extendedFrom.some((q) => same(q, end))) continue;
+      if (shared) extendedFrom.push(end);
+      // 新しく触れてはいけないもの: ほかのピン、元の配線に乗っていなかった接続点・配線の端
+      const far = ordered[0];
+      const avoid = [
+        ...afterPins.map((pin) => pin.at).filter((q) => !stayingPins.some((s) => same(s, q)) || !onPath(q, ordered)),
+        ...marks.filter((q) => !onPath(q, ordered)),
+      ].filter((q) => !same(q, to) && !same(q, far));
+      const keeps = (c: Point[]) => kept.every((q) => onPath(q, c));
+      const clear = (c: Point[]) => !avoid.some((q) => onPath(q, c));
+      const centre = afterPins.find(({ at }) => same(at, to))?.centre;
+      const candidates = [
+        shared ? extend(ordered, to) : rubberBand(ordered, to),
+        ...(shared ? [] : detours(ordered.slice(0, -1), to, centre)),
+        extend(ordered, to),
+        ...detours(ordered, to, centre),
+      ];
+      const choice =
+        candidates.find((c) => keeps(c) && clear(c)) ?? candidates.find(keeps) ?? extend(ordered, to);
+      const routed = choice.map((p) => ({ ...p }));
+      const next: Entity = { ...e, points: reversed ? routed.reverse() : routed };
+      updates.push(next);
+      changed(next);
+    }
+  }
+
+  return { rigidIds, updates, changedWires, pinsAfter };
+}
+
+/** 計画を Command の列にする (ジャンクションの命令は含まない)。 */
+export function planCommands(sheetId: string, plan: TransformPlan, t: Transform): Command[] {
+  const commands: Command[] = [];
+  if (t.kind === "translate" && plan.rigidIds.length > 0) {
+    commands.push({ type: "move_entities", sheet_id: sheetId, ids: [...plan.rigidIds], dx: t.dx, dy: t.dy });
+  }
+  for (const entity of plan.updates) commands.push({ type: "update_entity", sheet_id: sheetId, entity });
+  return commands;
+}
+
+/** 計画を当てたあとのシート (図面は書き換えない。接続点の過不足を調べるのに使う)。 */
+export function applyPlan(sheet: Sheet, plan: TransformPlan, t: Transform): Sheet {
+  const entities = { ...sheet.entities };
+  for (const id of plan.rigidIds) {
+    const next = entities[id] && transformEntity(entities[id], t);
+    if (next) entities[id] = next;
+  }
+  for (const e of plan.updates) entities[e.id] = e;
+  return { ...sheet, entities };
+}

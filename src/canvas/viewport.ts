@@ -56,4 +56,43 @@ export class Viewport {
     this.originX = (canvasW - paperW * this.scale) / 2;
     this.originY = (canvasH - paperH * this.scale) / 2;
   }
+
+  /**
+   * ワールド座標の矩形 [min, max] を余白つきで中央に収める。
+   * 部品1つが巨大にならないよう倍率は maxScale まで。大きさの無い矩形 (1点) は maxScale で中央に置く。
+   */
+  fitRect(min: Pt, max: Pt, canvasW: number, canvasH: number, marginPx = 40, maxScale = 12): void {
+    const w = Math.abs(max.x - min.x);
+    const h = Math.abs(max.y - min.y);
+    const sx = w > 0 ? (canvasW - marginPx * 2) / w : Infinity;
+    const sy = h > 0 ? (canvasH - marginPx * 2) / h : Infinity;
+    this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(sx, sy, maxScale)));
+    this.originX = canvasW / 2 - ((min.x + max.x) / 2) * this.scale;
+    this.originY = canvasH / 2 - ((min.y + max.y) / 2) * this.scale;
+  }
+
+  /** 現在の表示位置の控え。 */
+  getView(): { scale: number; originX: number; originY: number } {
+    return { scale: this.scale, originX: this.originX, originY: this.originY };
+  }
+
+  /** getView で控えた表示位置へ戻す。 */
+  setView(v: { scale: number; originX: number; originY: number }): void {
+    this.scale = v.scale;
+    this.originX = v.originX;
+    this.originY = v.originY;
+  }
+}
+
+/**
+ * キャンバスの実ピクセル数。画面上の大きさ (CSS px) にディスプレイの倍率 (devicePixelRatio) を掛ける。
+ * 描画側は同じ倍率を変換に入れ、座標は画面上の大きさのまま扱う。
+ */
+export function backingSize(
+  cssW: number,
+  cssH: number,
+  pixelRatio: number | undefined,
+): { ratio: number; width: number; height: number } {
+  const ratio = pixelRatio && pixelRatio > 0 ? pixelRatio : 1;
+  return { ratio, width: Math.round(cssW * ratio), height: Math.round(cssH * ratio) };
 }

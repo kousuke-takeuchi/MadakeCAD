@@ -45,13 +45,23 @@ import {
 import { noteBounds } from "../canvas/textStyle";
 import { panelTheme, theme, wireColorScreen } from "../canvas/theme";
 import { legendRect as wireLegendRect, wireLegendAddCommand } from "../canvas/wireLegend";
-import { Viewport, type Pt } from "../canvas/viewport";
+import { GRID_PITCH, Viewport, type Pt } from "../canvas/viewport";
+import { WheelClassifier, type WheelInput } from "../canvas/wheel";
+import { paperSizeMm } from "../canvas/frameTemplate";
+import { watch } from "vue";
+import { boxMode, boxSelect, defaultGeometry, type EntityGeometry } from "./boxSelect";
+import { applyPlan, planCommands, planTransform, selectionPivot, type Transform, type TransformPlan } from "./connectedTransform";
+import { missingJunctions } from "./junctions";
+import { nextReference as nextProjectReference } from "./reference";
+import { expandAnchors, samePoint, type WireAnchor } from "./wireRoute";
 import { i18n } from "../i18n";
 import {
   ipc,
+  type Command,
   type Entity,
   type Macro,
   type Point,
+  type Sheet,
   type SymbolInstance,
   type UnplacedComponent,
   type DimAnchor,
@@ -132,10 +142,16 @@ export type MacroApplyArgs =
 
 type DocumentStore = ReturnType<typeof useDocumentStore>;
 
-/** 選択ヒット判定の許容距離 (mm)。 */
-const HIT_TOLERANCE = 2.0;
-/** シンボル外形の外側でも掴める幅 (mm)。 */
-const SYMBOL_HIT_PAD = 1.0;
+/** 選択ヒット判定の許容距離 (画面px)。拡大率によらず同じ掴みやすさにする。 */
+const HIT_TOLERANCE_PX = 5;
+/** シンボル外形の外側でも掴める幅 (画面px)。 */
+const SYMBOL_HIT_PAD_PX = 3;
+/** これより小さいドラッグ (画面px) は範囲選択として扱わない。 */
+const BOX_MIN_PX = 3;
+/** ジャンプ先を表示するときの拡大率の上限 (px/mm)。部品1個でも周りが見える大きさ。 */
+const REVEAL_MAX_SCALE = 8;
+/** キーでの拡大・縮小の1回分。 */
+const KEY_ZOOM_STEP = 1.25;
 /** 定義を引けないシンボル(属性が壊れたブロック等)のクリック判定半径 (mm)。 */
 const SYMBOL_HIT_RADIUS = 9.0;
 
@@ -189,7 +205,21 @@ export class EditorController {
   /** キャンバスの現在サイズ(px)。CanvasViewが描画時に更新する。 */
   viewSize = { w: 0, h: 0 };
 
-  private wirePoints: Pt[] = [];
+  /** 配置中のシンボルを左右反転して置くか (X / Y キーで切り替える)。 */
+  placeMirror = false;
+  /** 配線ツールで打ち終えた点。点と点の間は確定時に直角の折れ線でつなぐ。 */
+  private wireAnchors: WireAnchor[] = [];
+  /** 次の区間を横から先に引くか (false = 縦から先)。/ キーで切り替える。 */
+  private wireHorizontalFirst = true;
+  /** 吸着前のカーソル位置 (用紙mm)。配線プレビューがグリッド外のピンへ吸着するのに使う。 */
+  private cursorRaw: Pt | null = null;
+  /** Alt (Option) を押している間は、部品を動かしても配線を追従させない。 */
+  private altHeld = false;
+  /** 移動ドラッグ中の計画 (追従する配線のプレビュー用)。 */
+  private movePlan: TransformPlan | null = null;
+  /** シートごとの表示位置 (シートを切り替えても拡大率と位置を覚えておく)。 */
+  private views = new Map<string, { scale: number; originX: number; originY: number }>();
+  private wheel = new WheelClassifier();
   /** 折れ線ツールで打ち終えた点 (ダブルクリック・Enter・Escで確定する)。 */
   private shapePoints: Pt[] = [];
   private dragMode:
@@ -209,6 +239,164 @@ export class EditorController {
   private spaceHeld = false;
 
   constructor(private store: DocumentStore) {}
+
+  /**
+   * シートの切り替えを受け取り始める。切り替えはどこから起きても (タブ・ツリー・検証結果のジャンプ) ここで受ける。
+   * 画面が使うリアクティブな自分 (`reactive(controller)`) から呼ぶこと: そうしないと、ここで戻した
+   * ツールや表示位置がリボン・ステータスバーへ伝わらない。
+   * 同期で受けるのは、切り替えた直後に呼ばれる reveal より先に表示位置を戻しておくため。
+   */
+  attach(): () => void {
+    return watch(
+      () => this.store.activeSheetId,
+      (next, prev) => this.onSheetChanged(next, prev),
+      { flush: "sync" },
+    );
+  }
+
+  /**
+   * 表示するシートが変わった: 描きかけの配線・図形を捨て、選択ツールへ戻し、選択を外す
+   * (前のシートの描きかけが新しいシートへ確定されないように)。表示位置はシートごとに覚えておき、
+   * 初めて開くシートは用紙全体を表示する。
+   */
+  private onSheetChanged(next: string | null, prev: string | null) {
+    if (prev) this.views.set(prev, this.vp.getView());
+    this.wireAnchors = [];
+    this.shapePoints = [];
+    this.dimFirst = null;
+    this.dragMode = "none";
+    this.moveDelta = { x: 0, y: 0 };
+    this.movePlan = null;
+    if (this.tool !== "select") this.setTool("select");
+    this.store.selection = new Set();
+    const saved = next ? this.views.get(next) : undefined;
+    if (saved) this.vp.setView(saved);
+    else this.fitSheet();
+    this.requestRedraw();
+  }
+
+  /** 用紙全体が収まるように表示する (F / Home)。 */
+  fitSheet() {
+    const sheet = this.store.activeSheet;
+    if (!sheet || this.viewSize.w <= 0 || this.viewSize.h <= 0) return;
+    const { w, h } = paperSizeMm(sheet);
+    this.vp.fit(w, h, this.viewSize.w, this.viewSize.h);
+    this.syncCursor();
+    this.requestRedraw();
+  }
+
+  /** 選択範囲が収まるように表示する (Shift+F)。何も選んでいなければ図面の要素全体。 */
+  zoomToSelection() {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    const ids = this.store.selection.size ? [...this.store.selection] : Object.keys(sheet.entities);
+    const bounds = this.boundsOf(ids);
+    if (!bounds || this.viewSize.w <= 0) return;
+    this.vp.fitRect(bounds.min, bounds.max, this.viewSize.w, this.viewSize.h, 60, 40);
+    this.syncCursor();
+    this.requestRedraw();
+  }
+
+  /** カーソル位置 (キャンバスの外なら中央) を中心に拡大・縮小する (+ / -)。 */
+  zoomBy(factor: number) {
+    const anchor = this.cursorScreen ?? { x: this.viewSize.w / 2, y: this.viewSize.h / 2 };
+    this.vp.zoomAt(anchor, factor);
+    this.syncCursor();
+    this.requestRedraw();
+  }
+
+  /**
+   * エンティティが図面上で占める範囲 (範囲選択とジャンプ先の表示が使う)。
+   * シンボルは外形、注記は文字の範囲、盤の要素は矩形、配線・図形は線分。
+   */
+  private geometryOf = (e: Entity): EntityGeometry | null => {
+    const sheet = this.store.activeSheet;
+    const rect = (r: { x: number; y: number; w: number; h: number }): EntityGeometry => ({
+      rect: { min: { x: r.x, y: r.y }, max: { x: r.x + r.w, y: r.y + r.h } },
+    });
+    switch (e.kind) {
+      case "symbol": {
+        const def = this.store.resolveInstance(e);
+        if (!def) return { rect: { min: e.at, max: e.at } };
+        const block = this.store.sheetAnnotations?.relay.deviceBlocks.get(e.id);
+        return { rect: block ? deviceBlockBounds(e, block) : symbolBounds(e, def) };
+      }
+      case "text":
+        return { rect: noteBounds(e) };
+      case "footprint":
+        return rect(footprintRect(e));
+      case "din_rail":
+        return rect(railRect(e));
+      case "duct":
+        return rect({ x: e.at.x, y: e.at.y, w: e.w, h: e.h });
+      case "panel_outline":
+        return rect(panelOutlineRect(e));
+      case "panel_legend":
+        return sheet ? rect(legendRect(sheet, e)) : null;
+      case "wire_legend":
+        return sheet ? rect(wireLegendRect(sheet, this.store.project?.wire_parts, e)) : null;
+    }
+    if (isCable(e)) {
+      const pts = cablePoints(e);
+      return { segments: pts.slice(1).map((p, i): [Point, Point] => [pts[i], p]) };
+    }
+    return defaultGeometry(e);
+  };
+
+  /** 指定したエンティティ全部を囲む範囲 (用紙mm)。1つも範囲を持たなければnull。 */
+  private boundsOf(ids: string[]): { min: Pt; max: Pt } | null {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return null;
+    const pts: Point[] = [];
+    for (const id of ids) {
+      const e = sheet.entities[id];
+      const g = e ? this.geometryOf(e) : null;
+      if (!g) continue;
+      if (g.rect) pts.push(g.rect.min, g.rect.max);
+      for (const [a, b] of g.segments ?? []) pts.push(a, b);
+    }
+    if (!pts.length) return null;
+    return {
+      min: { x: Math.min(...pts.map((p) => p.x)), y: Math.min(...pts.map((p) => p.y)) },
+      max: { x: Math.max(...pts.map((p) => p.x)), y: Math.max(...pts.map((p) => p.y)) },
+    };
+  }
+
+  /** シート上の全シンボルのピン位置 (用紙mm)。 */
+  private allPins(): Point[] {
+    const sheet = this.store.activeSheet;
+    const pins: Point[] = [];
+    if (!sheet) return pins;
+    for (const e of Object.values(sheet.entities)) {
+      if (e.kind !== "symbol") continue;
+      const def = this.store.resolveInstance(e);
+      if (def) for (const pin of def.pins) pins.push(transformLocal(pin.at, e));
+    }
+    return pins;
+  }
+
+  /**
+   * コマンドを実行する。2つ以上なら1回の編集としてまとめる (元に戻す1回で全体が戻る)。
+   * 失敗したら理由をステータスバーへ出す (図面は変わらない)。
+   */
+  private async run(commands: Command[]) {
+    if (!commands.length) return;
+    try {
+      if (commands.length === 1) await this.store.execute(commands[0]);
+      else await this.store.executeBatch(commands);
+    } catch (e) {
+      useUiStore().log(String(e));
+    }
+  }
+
+  /** 接続点を1つ置くコマンド。 */
+  private junctionCommand(sheetId: string, at: Point): Command {
+    return {
+      type: "add_entity",
+      sheet_id: sheetId,
+      entity: { kind: "junction", id: crypto.randomUUID(), at: { x: at.x, y: at.y } },
+    };
+  }
 
   /**
    * ツールが表示中のシートで使えるか (M4 §8)。回路図のツールは盤レイアウトシートでは
@@ -235,7 +423,10 @@ export class EditorController {
       );
       return;
     }
+    const changed = this.tool !== tool;
     this.tool = tool;
+    this.placeMirror = false;
+    this.placeRotation = 0;
     this.dimFirst = null;
     this.placeReference = null;
     this.placeLabel = null;
@@ -246,9 +437,14 @@ export class EditorController {
       this.macroVariantIndex = 0;
     }
     if (tool !== "footprint") this.placeFootprint = null;
-    this.wirePoints = [];
+    this.wireAnchors = [];
     this.shapePoints = [];
     this.dragMode = "none";
+    if (changed) {
+      // 前のツールで選んでいたものを、次のツールのキー操作 (削除など) に巻き込まない
+      this.store.selection = new Set();
+      if (tool === "wire") useUiStore().log(i18n.global.t("ui.wireHint"));
+    }
     this.requestRedraw();
   }
 
@@ -294,6 +490,7 @@ export class EditorController {
    */
   startMacroPlacement(macro: Macro, opts: { fromLibrary?: boolean; valueSet?: string | null } = {}) {
     this.tool = "macro";
+    this.store.selection = new Set();
     this.placeMacro = {
       macro,
       fromLibrary: opts.fromLibrary ?? true,
@@ -303,7 +500,7 @@ export class EditorController {
     this.placeRotation = 0;
     this.placeSymbolId = null;
     this.placePart = null;
-    this.wirePoints = [];
+    this.wireAnchors = [];
     this.dragMode = "none";
     this.requestRedraw();
   }
@@ -380,12 +577,22 @@ export class EditorController {
     return this.snapEnabled ? this.vp.snap(p) : p;
   }
 
-  /** 直交モード: 直前点から支配軸方向に拘束した点を返す。 */
-  private ortho(from: Pt, to: Pt): Pt {
-    if (!this.orthoEnabled) return to;
-    return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
-      ? { x: to.x, y: from.y }
-      : { x: from.x, y: to.y };
+  /**
+   * 配線の点を置く位置。グリッド外のピン (free_pins のシンボル) が近ければそのピンちょうど、
+   * それ以外はグリッド。
+   */
+  private wireTarget(world: Pt): Pt {
+    return offGridPinNear(this.store.activeSheet, this.store.resolveInstance, world) ?? this.snap(world);
+  }
+
+  /** 描きかけの配線にカーソルまでの区間を足した折れ線 (プレビュー用)。 */
+  private wirePreviewPoints(): Point[] {
+    if (!this.wireAnchors.length) return [];
+    const to = this.cursorRaw ? this.wireTarget(this.cursorRaw) : this.cursorWorld;
+    return expandAnchors([
+      ...this.wireAnchors,
+      { at: to, horizontalFirst: this.wireHorizontalFirst, ortho: this.orthoEnabled },
+    ]);
   }
 
   /**
@@ -402,6 +609,9 @@ export class EditorController {
     if (!sheet) return null;
     const blocks = this.store.sheetAnnotations?.relay.deviceBlocks;
     const entities = Object.values(sheet.entities);
+    // 許容距離は画面上の大きさで決める (縮小表示でも拡大表示でも同じ掴みやすさ)
+    const HIT_TOLERANCE = HIT_TOLERANCE_PX / this.vp.scale;
+    const SYMBOL_HIT_PAD = SYMBOL_HIT_PAD_PX / this.vp.scale;
     for (const e of entities) {
       if (e.kind === "symbol") {
         const def = this.store.resolveInstance(e);
@@ -521,15 +731,19 @@ export class EditorController {
         break;
       }
       case "wire": {
-        // グリッド外のピン (free_pins のシンボル) が近ければ、グリッドより先にそのピンちょうどへ吸着する。
-        // 直交の拘束はかけない (ピンから外れると接続されないため)
-        const pin = offGridPinNear(this.store.activeSheet, this.store.resolveInstance, world);
-        const base = pin
-          ? pin
-          : this.wirePoints.length
-            ? this.ortho(this.wirePoints[this.wirePoints.length - 1], this.snap(world))
-            : this.snap(world);
-        this.wirePoints.push(base);
+        const target = this.wireTarget(world);
+        const last = this.wireAnchors[this.wireAnchors.length - 1];
+        // 同じ位置への2回目のクリック (ダブルクリックの2打目) は点を増やさない
+        if (last && samePoint(last.at, target)) break;
+        this.wireAnchors.push({
+          at: target,
+          horizontalFirst: this.wireHorizontalFirst,
+          ortho: this.orthoEnabled,
+        });
+        // ピンに着いたら配線を確定する (配線ツールのまま次の配線を始められる)
+        if (this.wireAnchors.length >= 2 && this.allPins().some((pin) => samePoint(pin, target))) {
+          void this.commitWire();
+        }
         break;
       }
       case "place":
@@ -613,10 +827,19 @@ export class EditorController {
     this.requestRedraw();
   }
 
-  onPointerMove(screen: Pt) {
-    this.cursorScreen = screen;
-    const world = this.vp.toWorld(screen);
+  /** 表示位置や倍率を変えたあと、カーソルが指す図面上の位置を合わせ直す (プレビューと確定がずれないように)。 */
+  private syncCursor() {
+    if (!this.cursorScreen) return;
+    const world = this.vp.toWorld(this.cursorScreen);
+    this.cursorRaw = world;
     this.cursorWorld = this.snapEnabled ? this.vp.snap(world) : world;
+  }
+
+  onPointerMove(screen: Pt, ev?: { altKey: boolean }) {
+    this.cursorScreen = screen;
+    if (ev) this.altHeld = ev.altKey;
+    this.syncCursor();
+    const world = this.vp.toWorld(screen);
     switch (this.dragMode) {
       case "pan":
         this.vp.pan(screen.x - this.dragStartScreen.x, screen.y - this.dragStartScreen.y);
@@ -628,6 +851,7 @@ export class EditorController {
           y: world.y - this.dragStartWorld.y,
         });
         this.moveDelta = this.railSnappedDelta(snapped);
+        this.movePlan = this.planMove();
         break;
       }
       case "rubber":
@@ -648,39 +872,23 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     switch (this.dragMode) {
       case "move": {
-        if (sheet && (this.moveDelta.x !== 0 || this.moveDelta.y !== 0) && this.store.selection.size) {
-          await this.store.execute({
-            type: "move_entities",
-            sheet_id: sheet.id,
-            ids: [...this.store.selection],
-            dx: this.moveDelta.x,
-            dy: this.moveDelta.y,
-          });
-        }
+        const delta = this.moveDelta;
         this.moveDelta = { x: 0, y: 0 };
+        this.movePlan = null;
+        if (delta.x !== 0 || delta.y !== 0) {
+          await this.commitTransform({ kind: "translate", dx: delta.x, dy: delta.y }, !this.altHeld);
+        }
         break;
       }
       case "rubber": {
         if (sheet) {
-          const x0 = Math.min(this.dragStartWorld.x, this.rubberEnd.x);
-          const x1 = Math.max(this.dragStartWorld.x, this.rubberEnd.x);
-          const y0 = Math.min(this.dragStartWorld.y, this.rubberEnd.y);
-          const y1 = Math.max(this.dragStartWorld.y, this.rubberEnd.y);
-          if (x1 - x0 > 0.5 || y1 - y0 > 0.5) {
+          const a = this.dragStartWorld;
+          const b = this.rubberEnd;
+          const px = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) * this.vp.scale;
+          if (px > BOX_MIN_PX) {
+            // 左から右は窓選択 (全部入ったもの)、右から左は交差選択 (触れたものも)
             const sel = new Set(this.store.selection);
-            for (const e of Object.values(sheet.entities)) {
-              const pts: Point[] =
-                e.kind === "wire" || e.kind === "harness" || e.kind === "shape"
-                  ? e.points
-                  : isCable(e)
-                    ? cablePoints(e)
-                    : "at" in e && e.kind !== "dimension"
-                      ? [e.at]
-                      : [];
-              if (pts.length && pts.every((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1)) {
-                sel.add(e.id);
-              }
-            }
+            for (const id of boxSelect(sheet, this.geometryOf, a, b, boxMode(a, b))) sel.add(id);
             this.store.selection = sel;
           }
         }
@@ -751,39 +959,48 @@ export class EditorController {
     this.requestRedraw();
   }
 
-  onWheel(screen: Pt, deltaY: number) {
-    this.vp.zoomAt(screen, deltaY < 0 ? 1.15 : 1 / 1.15);
+  /**
+   * ホイール・トラックパッド。マウスのホイールとピンチ (Ctrl+ホイール) はカーソル位置を中心に
+   * 拡大・縮小し、トラックパッドの2本指スクロールは表示位置を動かす。
+   */
+  onWheel(screen: Pt, ev: WheelInput) {
+    const action = this.wheel.classify(ev);
+    if (action.kind === "zoom") this.vp.zoomAt(screen, action.factor);
+    else this.vp.pan(action.dx, action.dy);
+    this.syncCursor();
     this.requestRedraw();
   }
 
-  /** エンティティ群を選択し、先頭をキャンバス中央へ表示する (検証結果パネルの行クリック用)。 */
+  /**
+   * エンティティ群を選択し、全部が見える位置と大きさで表示する
+   * (検証結果・検索結果・デバイスナビゲータ・参照サーフィンのジャンプ)。
+   */
   reveal(entityIds: string[]) {
     const sheet = this.store.activeSheet;
     if (!sheet || entityIds.length === 0) return;
-    this.store.selection = new Set(entityIds.filter((id) => id in sheet.entities));
-    const first = entityIds.map((id) => sheet.entities[id]).find(Boolean);
-    if (!first) return;
-    const firstPoints =
-      first.kind === "wire" || first.kind === "harness" || first.kind === "shape"
-        ? first.points
-        : isCable(first)
-          ? cablePoints(first)
-          : null;
-    const target: Pt | null = firstPoints
-      ? firstPoints.length
-        ? {
-            x: (firstPoints[0].x + firstPoints[firstPoints.length - 1].x) / 2,
-            y: (firstPoints[0].y + firstPoints[firstPoints.length - 1].y) / 2,
-          }
-        : null
-      : "at" in first && first.kind !== "dimension"
-        ? first.at
-        : null;
-    if (target && this.viewSize.w > 0) {
-      this.vp.originX = this.viewSize.w / 2 - target.x * this.vp.scale;
-      this.vp.originY = this.viewSize.h / 2 - target.y * this.vp.scale;
+    const ids = entityIds.filter((id) => id in sheet.entities);
+    this.store.selection = new Set(ids);
+    const bounds = this.boundsOf(ids);
+    if (bounds && this.viewSize.w > 0) {
+      this.vp.fitRect(bounds.min, bounds.max, this.viewSize.w, this.viewSize.h, 80, REVEAL_MAX_SCALE);
     }
     this.requestRedraw();
+  }
+
+  /**
+   * 右クリック。配線ツールでは描きかけの配線を確定し (ツールはそのまま)、折れ線ツールでは
+   * 折れ線を確定する。ツールが右クリックを使ったらtrue (呼び出し側はメニューを出さない)。
+   */
+  onRightClick(): boolean {
+    if (this.tool === "wire") {
+      void this.commitWire();
+      return true;
+    }
+    if (this.tool === "shape_polyline" && this.shapePoints.length) {
+      void this.commitPolyline();
+      return true;
+    }
+    return false;
   }
 
   onDoubleClick() {
@@ -792,71 +1009,270 @@ export class EditorController {
     if (this.tool === "shape_polyline") void this.commitPolyline();
   }
 
+  /** キー入力を処理する。処理したらtrue (テストと、待ってから結果を見たい呼び出し用)。 */
   async onKeyDown(ev: KeyboardEvent): Promise<boolean> {
+    const action = this.keyAction(ev);
+    if (!action) return false;
+    await action();
+    return true;
+  }
+
+  /**
+   * キー入力に対する動作を**その場で**決めて返す (このキーを使わなければnull)。
+   * 呼び出し側は、動作が返ったらすぐブラウザ既定の動作 (Spaceのスクロール、Tabのフォーカス移動、
+   * Backspaceの「戻る」) を止めてから、返った動作を実行する。
+   */
+  keyAction(ev: KeyboardEvent): (() => void | Promise<void>) | null {
     const mod = ev.metaKey || ev.ctrlKey;
+    const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (ev.key === "Alt") {
+      this.altHeld = true;
+      return null;
+    }
     if (ev.code === "Space") {
-      this.spaceHeld = true;
-      return true;
+      return () => {
+        this.spaceHeld = true;
+      };
     }
-    if (mod && ev.key.toLowerCase() === "z") {
-      if (ev.shiftKey) await this.store.redo();
-      else await this.store.undo();
-      this.requestRedraw();
-      return true;
+    if (mod) {
+      const hasSelection = this.store.selection.size > 0;
+      switch (key) {
+        case "z":
+          return async () => {
+            if (ev.shiftKey) await this.store.redo();
+            else await this.store.undo();
+            this.requestRedraw();
+          };
+        case "y":
+          return async () => {
+            await this.store.redo();
+            this.requestRedraw();
+          };
+        // ⌘C/X/V/D: 選択範囲を無名マクロとして覚え、貼り付け・複製は同じ配置モードで置く。
+        // 選択が空のときはキー入力を横取りしない (通常のコピーを邪魔しない)
+        case "c":
+          return hasSelection ? async () => void (await this.copySelection()) : null;
+        case "x":
+          return hasSelection ? () => this.cutSelection() : null;
+        case "d":
+          return hasSelection ? () => this.duplicateSelection() : null;
+        case "v":
+          return useMacrosStore().clipboard ? () => void this.pasteMacro() : null;
+        case "a":
+          return () => this.selectAll();
+      }
+      // それ以外の ⌘/Ctrl との組み合わせ (⌘W でウィンドウを閉じる等) はツールのキーとして扱わない
+      return null;
     }
-    // ⌘C/V: 選択範囲を無名マクロとして覚え、貼り付けは同じ配置モードで置く
-    if (mod && ev.key.toLowerCase() === "c") return await this.copySelection();
-    if (mod && ev.key.toLowerCase() === "v") return this.pasteMacro();
-    switch (ev.key) {
+    switch (key) {
       case "Escape":
-        if (this.tool === "wire" && this.wirePoints.length) void this.commitWire();
-        else if (this.tool === "shape_polyline" && this.shapePoints.length) void this.commitPolyline();
-        else this.setTool("select");
-        return true;
+        return () => {
+          // 描きかけの配線は捨てる (配線ツールのまま)。確定は Enter・右クリック・ダブルクリック
+          if (this.tool === "wire" && this.wireAnchors.length) {
+            this.wireAnchors = [];
+            this.requestRedraw();
+          } else if (this.tool === "shape_polyline" && this.shapePoints.length) void this.commitPolyline();
+          else if (this.tool !== "select") this.setTool("select");
+          else {
+            this.store.selection = new Set();
+            this.requestRedraw();
+          }
+        };
       case "Delete":
+        // 削除は選択ツールのときだけ (ほかのツールの最中に部品が消えないように)
+        return this.tool === "select" ? () => this.deleteSelection() : null;
       case "Backspace":
-        await this.deleteSelection();
-        return true;
-      case "w":
-      case "W":
-        this.setTool("wire");
-        return true;
-      case "r":
-      case "R":
-        // 盤のフットプリントは0度と90度だけ (v1の描画がこの2つしか持たない)
-        if (this.tool === "footprint") {
-          this.placeRotation = this.placeRotation === 0 ? 90 : 0;
-          this.requestRedraw();
-          return true;
-        }
-        if (this.tool === "place" || this.tool === "macro") {
-          this.placeRotation = (this.placeRotation + 90) % 360;
-          this.requestRedraw();
-          return true;
-        }
-        return false;
-      case "Tab":
-        if (this.tool === "macro" && this.placeMacro) {
-          this.cycleMacroVariant();
-          return true;
-        }
-        return false;
-      case "Enter":
+        // Backspace は使っているツールのもの: 配線・折れ線では最後の点を1つ戻す
         if (this.tool === "wire") {
-          void this.commitWire();
-          return true;
+          return () => {
+            this.wireAnchors.pop();
+            this.requestRedraw();
+          };
         }
         if (this.tool === "shape_polyline") {
-          void this.commitPolyline();
-          return true;
+          return () => {
+            this.shapePoints.pop();
+            this.requestRedraw();
+          };
         }
-        return false;
+        return this.tool === "select" ? () => this.deleteSelection() : () => {};
+      case "w":
+        return () => this.setTool("wire");
+      case "r":
+        // 盤のフットプリントは0度と90度だけ (v1の描画がこの2つしか持たない)
+        if (this.tool === "footprint") {
+          return () => {
+            this.placeRotation = this.placeRotation === 0 ? 90 : 0;
+            this.requestRedraw();
+          };
+        }
+        if (this.tool === "place" || this.tool === "macro") {
+          return () => {
+            this.placeRotation = (this.placeRotation + 90) % 360;
+            this.requestRedraw();
+          };
+        }
+        return this.canTransformSelection() ? () => this.transformSelection("rotate") : null;
+      case "x":
+      case "y":
+        // 反転: X = 左右、Y = 上下。配置中のシンボルにも、置いたあとの選択にも効く
+        if (this.tool === "place") {
+          return () => {
+            this.placeMirror = !this.placeMirror;
+            this.placeRotation = ((key === "x" ? 360 : 540) - this.placeRotation) % 360;
+            this.requestRedraw();
+          };
+        }
+        return this.canTransformSelection()
+          ? () => this.transformSelection(key === "x" ? "mirror_x" : "mirror_y")
+          : null;
+      case "/":
+        // 配線の折れ曲がりの向き (横から先 / 縦から先) を入れ替える
+        if (this.tool !== "wire") return null;
+        return () => {
+          this.wireHorizontalFirst = !this.wireHorizontalFirst;
+          this.requestRedraw();
+        };
+      case "h":
+      case "v":
+        // AutoCAD Electrical と同じ: H = 横から先、V = 縦から先 (配線を描いている間だけ)
+        if (this.tool !== "wire" || !this.wireAnchors.length) return null;
+        return () => {
+          this.wireHorizontalFirst = key === "h";
+          this.requestRedraw();
+        };
+      case "Tab":
+        return this.tool === "macro" && this.placeMacro ? () => this.cycleMacroVariant() : null;
+      case "Enter":
+        if (this.tool === "wire") return () => void this.commitWire();
+        if (this.tool === "shape_polyline") return () => void this.commitPolyline();
+        return null;
+      case "f":
+        return ev.shiftKey ? () => this.zoomToSelection() : () => this.fitSheet();
+      case "Home":
+        return () => this.fitSheet();
+      case "+":
+      case "=":
+      case ";":
+        // 日本語配列では + が Shift+; にある
+        if (key === ";" && !ev.shiftKey) return null;
+        return () => this.zoomBy(KEY_ZOOM_STEP);
+      case "-":
+        return () => this.zoomBy(1 / KEY_ZOOM_STEP);
+      case "ArrowLeft":
+      case "ArrowRight":
+      case "ArrowUp":
+      case "ArrowDown": {
+        // 選択したものをグリッド1つ分動かす (配線は追従する。Alt を押していれば部品だけ)
+        if (this.tool !== "select" || !this.store.selection.size) return null;
+        const dx = key === "ArrowLeft" ? -GRID_PITCH : key === "ArrowRight" ? GRID_PITCH : 0;
+        const dy = key === "ArrowUp" ? -GRID_PITCH : key === "ArrowDown" ? GRID_PITCH : 0;
+        return () => this.commitTransform({ kind: "translate", dx, dy }, !ev.altKey);
+      }
     }
-    return false;
+    return null;
   }
 
   onKeyUp(ev: KeyboardEvent) {
     if (ev.code === "Space") this.spaceHeld = false;
+    if (ev.key === "Alt") this.altHeld = false;
+  }
+
+  /** 選択ツールで何か選んでいて、回転・反転できるか。 */
+  private canTransformSelection(): boolean {
+    return this.tool === "select" && this.store.selection.size > 0;
+  }
+
+  /**
+   * 選択したものを、その中心で90度回す・左右に反転する・上下に反転する。
+   * 部品のピンにつながった配線は追従する。1回の編集 (元に戻す1回で戻る)。
+   */
+  private transformSelection(kind: "rotate" | "mirror_x" | "mirror_y"): Promise<void> {
+    return this.commitTransform((sheet, ids) => ({ kind, pivot: selectionPivot(sheet, ids) }), true);
+  }
+
+  /** 編集を1つずつ順に流すための列 (前の編集が図面に反映されてから次を計算する)。 */
+  private editQueue: Promise<void> = Promise.resolve();
+
+  /** 移動ドラッグ中の計画 (追従する配線をプレビューに出す)。 */
+  private planMove(): TransformPlan | null {
+    const sheet = this.store.activeSheet;
+    if (!sheet || (this.moveDelta.x === 0 && this.moveDelta.y === 0)) return null;
+    return planTransform(
+      sheet,
+      this.store.resolveInstance,
+      [...this.store.selection],
+      { kind: "translate", dx: this.moveDelta.x, dy: this.moveDelta.y },
+      { follow: !this.altHeld },
+    );
+  }
+
+  /**
+   * 選択したものを動かす・回す・反転する。`follow`なら部品のピンにつながった配線の端も追従し、
+   * 動いた配線の端がほかの配線の途中に乗ったらそこへ接続点を足す。全部で1回の編集。
+   */
+  private commitTransform(
+    transform: Transform | ((sheet: Sheet, ids: string[]) => Transform),
+    follow: boolean,
+  ): Promise<void> {
+    // キーを続けて押したとき、前の編集が届く前の図面から次を計算すると配線がピンから外れる。順に流す
+    const step = this.editQueue.then(() => this.commitTransformNow(transform, follow));
+    this.editQueue = step.catch(() => undefined);
+    return step;
+  }
+
+  private async commitTransformNow(
+    transform: Transform | ((sheet: Sheet, ids: string[]) => Transform),
+    follow: boolean,
+  ) {
+    const sheet = this.store.activeSheet;
+    const ids = [...this.store.selection];
+    if (!sheet || !ids.length) return;
+    const t = typeof transform === "function" ? transform(sheet, ids) : transform;
+    const plan = planTransform(sheet, this.store.resolveInstance, ids, t, { follow });
+    // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
+    // ただし2つのピンが重なった位置なら残す (配線を消すとピン同士のつながりが無くなるため)
+    const joinsPins = (p: Point) => plan.pinsAfter.filter((q) => samePoint(q, p)).length >= 2;
+    const dead = new Set(
+      plan.updates
+        .filter(
+          (e) => e.kind === "wire" && e.points.every((p) => samePoint(p, e.points[0])) && !joinsPins(e.points[0]),
+        )
+        .map((e) => e.id),
+    );
+    const commands = planCommands(sheet.id, { ...plan, updates: plan.updates.filter((e) => !dead.has(e.id)) }, t);
+    if (dead.size) commands.push({ type: "delete_entities", sheet_id: sheet.id, ids: [...dead] });
+    // 接続点の過不足は、編集後の図面で調べる (一緒に動かした接続点は動いた先にある)
+    const after = applyPlan(sheet, plan, t);
+    const remaining = {
+      ...after,
+      entities: Object.fromEntries(Object.entries(after.entities).filter(([id]) => !dead.has(id))),
+    };
+    const changed = plan.changedWires.filter((w) => !dead.has(w.id));
+    for (const at of missingJunctions(remaining, changed, plan.pinsAfter)) {
+      commands.push(this.junctionCommand(sheet.id, at));
+    }
+    await this.run(commands);
+    this.requestRedraw();
+  }
+
+  /** ⌘A: 表示中のシートの要素を全部選ぶ (選択ツールへ戻る)。 */
+  selectAll() {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    if (this.tool !== "select") this.setTool("select");
+    this.store.selection = new Set(Object.keys(sheet.entities));
+    this.requestRedraw();
+  }
+
+  /** ⌘X: 選択範囲を覚えてから削除する (⌘Vで別の場所へ置ける)。 */
+  async cutSelection() {
+    if (await this.copySelection()) await this.deleteSelection();
+  }
+
+  /** ⌘D: 選択範囲の複製をカーソルに付けて、置く位置を選ぶ。 */
+  async duplicateSelection() {
+    if (await this.copySelection()) this.pasteMacro();
   }
 
   /**
@@ -894,19 +1310,12 @@ export class EditorController {
     this.requestRedraw();
   }
 
-  /** 参照記号の自動採番 (接頭辞 + 既存最大値+1)。 */
+  /**
+   * 参照記号の自動採番 (接頭辞 + 既存最大値+1)。**プロジェクト全体**で数える:
+   * シートごとに数えると2枚目の最初のリレーもK1になり、帳票で1枚目のK1と同じ機器になる。
+   */
   nextReference(prefix: string): string {
-    const sheet = this.store.activeSheet;
-    let max = 0;
-    if (sheet) {
-      for (const e of Object.values(sheet.entities)) {
-        if (e.kind === "symbol" && e.reference.startsWith(prefix)) {
-          const num = parseInt(e.reference.slice(prefix.length), 10);
-          if (!Number.isNaN(num)) max = Math.max(max, num);
-        }
-      }
-    }
-    return `${prefix}${max + 1}`;
+    return nextProjectReference(this.store.project, prefix, this.store.activeSheetId);
   }
 
   /**
@@ -920,7 +1329,7 @@ export class EditorController {
       symbol_id: this.placeSymbolId,
       at: this.cursorWorld,
       rotation: this.placeRotation,
-      mirror: false,
+      mirror: this.placeMirror,
       reference: "",
       value: "",
       attrs: this.placePart?.attrs ?? {},
@@ -996,7 +1405,7 @@ export class EditorController {
       symbol_id: ghost.symbol_id,
       at,
       rotation: this.placeRotation,
-      mirror: false,
+      mirror: this.placeMirror,
       // 値がネット名になる印 (電源の印) は部品ではないので、参照記号を振らない
       reference: this.placeReference ?? (def.net_from_value ? "" : this.nextReference(def.ref_prefix)),
       value: this.placePart?.value ?? "",
@@ -1012,10 +1421,16 @@ export class EditorController {
     this.requestRedraw();
   }
 
+  /**
+   * 描きかけの配線を確定する (Enter・右クリック・ダブルクリック・ピンへの到着)。
+   * 配線の端がほかの配線の途中に乗ったとき、ほかの配線の端がこの配線の途中に乗ったときは、
+   * そこへ接続点を足す (配線と接続点で1回の編集)。途中どうしが交差しただけではつながない。
+   * 確定後も配線ツールのまま。
+   */
   private async commitWire() {
     const sheet = this.store.activeSheet;
-    const pts = this.wirePoints;
-    this.wirePoints = [];
+    const pts = expandAnchors(this.wireAnchors);
+    this.wireAnchors = [];
     if (!sheet || pts.length < 2) {
       this.requestRedraw();
       return;
@@ -1030,7 +1445,11 @@ export class EditorController {
       part_no: null,
       net: null,
     };
-    await this.store.execute({ type: "add_entity", sheet_id: sheet.id, entity });
+    const commands: Command[] = [{ type: "add_entity", sheet_id: sheet.id, entity }];
+    for (const at of missingJunctions(sheet, [{ id: entity.id, points: pts }], this.allPins())) {
+      commands.push(this.junctionCommand(sheet.id, at));
+    }
+    await this.run(commands);
     this.requestRedraw();
   }
 
@@ -1060,14 +1479,13 @@ export class EditorController {
   renderPreview(ctx: CanvasRenderingContext2D) {
     const vp = this.vp;
     // 配線プレビュー
-    if (this.tool === "wire" && this.wirePoints.length) {
-      const last = this.wirePoints[this.wirePoints.length - 1];
-      const next = this.ortho(last, this.cursorWorld);
+    if (this.tool === "wire" && this.wireAnchors.length) {
+      // 確定したときと同じ直角の折れ線を、カーソル (近くのピン) まで出す
       ctx.strokeStyle = wireColorScreen(this.wireColor);
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = Math.max(1.2, 0.35 * vp.scale);
       ctx.beginPath();
-      [...this.wirePoints, next].forEach((p, i) => {
+      this.wirePreviewPoints().forEach((p, i) => {
         const s = vp.toScreen(p);
         if (i === 0) ctx.moveTo(s.x, s.y);
         else ctx.lineTo(s.x, s.y);
@@ -1133,6 +1551,19 @@ export class EditorController {
             const s = vp.toScreen({ x: e.at.x + this.moveDelta.x, y: e.at.y + this.moveDelta.y });
             ctx.strokeRect(s.x - 4, s.y - 4, 8, 8);
           }
+        }
+        // 追従する配線 (選択していないが、動かす部品のピンにつながっている配線) の確定後の形
+        const stroke = (points: Point[]) => {
+          ctx.beginPath();
+          points.forEach((p, i) => {
+            const s = vp.toScreen(p);
+            if (i === 0) ctx.moveTo(s.x, s.y);
+            else ctx.lineTo(s.x, s.y);
+          });
+          ctx.stroke();
+        };
+        for (const w of this.movePlan?.changedWires ?? []) {
+          if (!this.store.selection.has(w.id)) stroke(w.points);
         }
         ctx.setLineDash([]);
       }
@@ -1213,8 +1644,11 @@ export class EditorController {
       ctx.fillStyle = theme.selectionFill;
       ctx.strokeStyle = theme.selection;
       ctx.lineWidth = 1;
+      // 交差選択 (右から左) は破線の枠で見分ける
+      if (boxMode(this.dragStartWorld, this.rubberEnd) === "crossing") ctx.setLineDash([5, 3]);
       ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
       ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+      ctx.setLineDash([]);
     }
     // ピンスナップマーカー: カーソル近傍のピンに菱形
     const sheet = this.store.activeSheet;

@@ -649,6 +649,13 @@ export interface ProjectSnapshot {
   can_redo: boolean;
 }
 
+/** 履歴の状態 (Rustの`HistoryState`)。 */
+export interface HistoryState {
+  revision: number;
+  can_undo: boolean;
+  can_redo: boolean;
+}
+
 /** ピンの接続方向 (シンボルの外側へ電線が出る向き。回転0度基準)。 */
 export type PinDir = "up" | "down" | "left" | "right";
 
@@ -1308,6 +1315,13 @@ interface Ipc {
   /** ユーザーシンボルの置き場をOSのファイラで開く (無ければ作る)。戻り値=そのパス。 */
   openSymbolsFolder(): Promise<string>;
   executeCommand(command: Command): Promise<Patch>;
+  /**
+   * 複数のコマンドを**1回の編集**として実行する (元に戻す1回で全体が戻る)。
+   * 途中のコマンドが失敗したら何も適用されない。空の配列は何もしない。
+   */
+  executeBatch(commands: Command[]): Promise<Patch>;
+  /** 履歴の状態 (版番号と、元に戻す・やり直しができるか)。図面は返さないので軽い。 */
+  historyState(): Promise<HistoryState>;
   undo(): Promise<Patch | null>;
   redo(): Promise<Patch | null>;
   saveProject(path: string): Promise<void>;
@@ -1457,6 +1471,8 @@ const tauriIpc: Ipc = {
   duplicateSymbol: (sourceId: string) => invoke<SymbolDef>("duplicate_symbol", { sourceId }),
   openSymbolsFolder: () => invoke<string>("open_symbols_folder"),
   executeCommand: (command: Command) => invoke<Patch>("execute_command", { command }),
+  executeBatch: (commands: Command[]) => invoke<Patch>("execute_commands", { commands }),
+  historyState: () => invoke<HistoryState>("history_state"),
   undo: () => invoke<Patch | null>("undo"),
   redo: () => invoke<Patch | null>("redo"),
   saveProject: (path: string) => invoke<void>("save_project", { path }),
@@ -1597,6 +1613,18 @@ const httpIpc: Ipc = {
       body: JSON.stringify([command]),
     });
     return patches[0];
+  },
+  executeBatch: async (commands) => {
+    const patches = await http<Patch[]>("/commands?batch=true", {
+      method: "POST",
+      body: JSON.stringify(commands),
+    });
+    return patches[0];
+  },
+  // Link APIには履歴だけを返す口が無いので、スナップショットから拾う (ブラウザ検証モード専用)
+  historyState: async () => {
+    const snap = await http<ProjectSnapshot>("/project");
+    return { revision: snap.revision, can_undo: snap.can_undo, can_redo: snap.can_redo };
   },
   undo: () => http<Patch | null>("/undo", { method: "POST", body: "{}" }),
   redo: () => http<Patch | null>("/redo", { method: "POST", body: "{}" }),

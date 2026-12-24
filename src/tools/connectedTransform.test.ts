@@ -1,0 +1,459 @@
+// 部品の移動・回転・反転に配線を追従させる計画 (connectedTransform) の仕様
+import { describe, expect, it } from "vitest";
+
+import { transformLocal } from "../canvas/dynamicSymbol";
+import type { Entity, Point, Sheet, SymbolDef, SymbolInstance, Wire } from "../ipc";
+import {
+  applyPlan,
+  planCommands,
+  planTransform,
+  selectionPivot,
+  transformEntity,
+  transformPoint,
+  type Transform,
+} from "./connectedTransform";
+
+const def: SymbolDef = {
+  id: "r",
+  name: "R",
+  name_ja: "抵抗",
+  category: "passive",
+  ref_prefix: "R",
+  primitives: [],
+  pins: [
+    { number: "1", name: "", at: { x: -5, y: 0 }, dir: "left" },
+    { number: "2", name: "", at: { x: 5, y: 0 }, dir: "right" },
+  ],
+} as unknown as SymbolDef;
+const resolve = (_: SymbolInstance) => def;
+
+const sym = (id: string, x: number, y: number, rotation = 0, mirror = false) =>
+  ({ kind: "symbol", id, symbol_id: "r", at: { x, y }, rotation, mirror, reference: id, value: "", attrs: {} }) as Entity &
+    SymbolInstance;
+const pts = (...xy: [number, number][]): Point[] => xy.map(([x, y]) => ({ x, y }));
+const wire = (id: string, ...xy: [number, number][]) =>
+  ({ kind: "wire", id, points: pts(...xy), color: "red", sq: 0.75, length_m: null, part_no: null, net: "N1" }) as Entity &
+    Wire;
+const sheetOf = (...es: Entity[]) =>
+  ({ entities: Object.fromEntries(es.map((e) => [(e as { id: string }).id, e])) }) as unknown as Sheet;
+
+const move = (dx: number, dy: number): Transform => ({ kind: "translate", dx, dy });
+const follow = { follow: true };
+const updated = (plan: { updates: Entity[] }, id: string) =>
+  plan.updates.find((e) => (e as { id: string }).id === id) as (Entity & Wire) | undefined;
+const orthogonal = (ps: Point[]) => ps.slice(1).every((p, i) => p.x === ps[i].x || p.y === ps[i].y);
+
+describe("transforming a point", () => {
+  // ja: 移動は点を指定した量だけずらす
+  it("shifts a point by the given amount when translating", () => {
+    expect(transformPoint({ x: 1, y: 2 }, move(2.5, -5))).toEqual({ x: 3.5, y: -3 });
+  });
+
+  // ja: 回転は基準点を中心に、部品の回転角を90度増やすのと同じ向きに点を回す
+  it("turns a point by 90 degrees around the pivot", () => {
+    expect(transformPoint({ x: 15, y: 10 }, { kind: "rotate", pivot: { x: 10, y: 10 } })).toEqual({ x: 10, y: 15 });
+  });
+
+  // ja: 左右反転はXを、上下反転はYを基準点の反対側へ移す
+  it("reflects a point left-right or up-down across the pivot", () => {
+    const pivot = { x: 10, y: 10 };
+    expect(transformPoint({ x: 15, y: 12 }, { kind: "mirror_x", pivot })).toEqual({ x: 5, y: 12 });
+    expect(transformPoint({ x: 15, y: 12 }, { kind: "mirror_y", pivot })).toEqual({ x: 15, y: 8 });
+  });
+});
+
+describe("transforming a part", () => {
+  // ja: どの向きと反転の部品を回転・反転しても、すべてのピンは点を同じように変換した位置に来る
+  it("keeps every pin exactly where the transform of its old position says", () => {
+    const pivot = { x: 30, y: 20 };
+    const transforms: Transform[] = [
+      { kind: "rotate", pivot },
+      { kind: "mirror_x", pivot },
+      { kind: "mirror_y", pivot },
+    ];
+    for (const rotation of [0, 90, 180, 270]) {
+      for (const mirror of [false, true]) {
+        for (const t of transforms) {
+          const before = sym("a", 40, 25, rotation, mirror);
+          const after = transformEntity(before, t) as Entity & SymbolInstance;
+          for (const local of [...def.pins.map((p) => p.at), { x: 2.5, y: 7.5 }]) {
+            const want = transformPoint(transformLocal(local, before), t);
+            const got = transformLocal(local, after);
+            expect(got.x).toBeCloseTo(want.x, 9);
+            expect(got.y).toBeCloseTo(want.y, 9);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("transforming other entities", () => {
+  const pivot = { x: 0, y: 0 };
+  const label = { kind: "net_label", id: "n", at: { x: 5, y: 0 }, name: "A", rotation: 0 } as unknown as Entity;
+
+  // ja: ネットラベルは回転すると向きが90度増える
+  it("adds 90 degrees to a net label when rotating", () => {
+    expect(transformEntity(label, { kind: "rotate", pivot })).toMatchObject({ at: { x: 0, y: 5 }, rotation: 90 });
+  });
+
+  // ja: ネットラベルは左右反転で0度と180度が、上下反転で90度と270度が入れ替わる
+  it("swaps the direction of a net label when mirroring", () => {
+    expect(transformEntity(label, { kind: "mirror_x", pivot })).toMatchObject({ rotation: 180 });
+    expect(transformEntity(label, { kind: "mirror_y", pivot })).toMatchObject({ rotation: 0 });
+    const up = { ...label, rotation: 90 } as Entity;
+    expect(transformEntity(up, { kind: "mirror_y", pivot })).toMatchObject({ rotation: 270 });
+  });
+
+  // ja: テキストは回転しても位置だけが変わり、文字の向きは変わらない
+  it("moves only the place of a text", () => {
+    const text = { kind: "text", id: "t", at: { x: 5, y: 0 }, text: "a", height: 3, rotation: 0 } as unknown as Entity;
+    expect(transformEntity(text, { kind: "rotate", pivot })).toMatchObject({ at: { x: 0, y: 5 }, rotation: 0 });
+  });
+
+  // ja: 図形は移動できるが、回転はできないので何も返さない
+  it("translates a shape but returns nothing when asked to rotate it", () => {
+    const shape = { kind: "shape", id: "s", points: pts([0, 0], [5, 5]) } as unknown as Entity;
+    expect(transformEntity(shape, move(5, 0))).toMatchObject({ points: pts([5, 0], [10, 5]) });
+    expect(transformEntity(shape, { kind: "rotate", pivot })).toBeNull();
+  });
+});
+
+describe("choosing the pivot of a selection", () => {
+  // ja: 部品を1つだけ選んだときは、その部品の配置点が回転の中心になる
+  it("uses the place of the part when only one part is selected", () => {
+    expect(selectionPivot(sheetOf(sym("a", 11, 13)), ["a"])).toEqual({ x: 11, y: 13 });
+  });
+
+  // ja: 複数を選んだときは、全体を囲む四角の中心をグリッドに合わせた点が中心になる
+  it("uses the grid-snapped centre of everything when several things are selected", () => {
+    const sheet = sheetOf(sym("a", 10, 10), wire("w", [20, 10], [22.5, 25]));
+    expect(selectionPivot(sheet, ["a", "w"])).toEqual({ x: 17.5, y: 17.5 });
+  });
+
+  // ja: 何も選んでいないときは原点を返す
+  it("returns the origin for an empty selection", () => {
+    expect(selectionPivot(sheetOf(), [])).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe("wires following a moved part", () => {
+  // 部品aのピンは (15,20) と (25,20)。配線は右ピンから右へ
+  const a = sym("a", 20, 20);
+
+  // ja: 配線に沿って部品を動かすと、水平な配線は2点のまま長さが変わる
+  it("lengthens or shortens a straight wire when the part moves along it", () => {
+    const plan = planTransform(sheetOf(a, wire("w", [25, 20], [40, 20])), resolve, ["a"], move(-5, 0), follow);
+    expect(updated(plan, "w")?.points).toEqual(pts([20, 20], [40, 20]));
+  });
+
+  // ja: 配線と直角に部品を動かすと、両端が水平に出るZ形に折れ、反対側の端は動かない
+  it("bends a straight wire into a Z shape when the part moves sideways", () => {
+    const plan = planTransform(sheetOf(a, wire("w", [40, 20], [25, 20])), resolve, ["a"], move(0, 10), follow);
+    const points = updated(plan, "w")!.points;
+    expect(points).toEqual(pts([40, 20], [32.5, 20], [32.5, 30], [25, 30]));
+    expect(orthogonal(points)).toBe(true);
+  });
+
+  // ja: L字の配線は、部品を動かすと曲がり角が滑って3点のまま追従する
+  it("slides the corner of an L-shaped wire", () => {
+    const sheet = sheetOf(a, wire("w", [40, 40], [40, 20], [25, 20]));
+    const plan = planTransform(sheet, resolve, ["a"], move(0, 5), follow);
+    expect(updated(plan, "w")?.points).toEqual(pts([40, 40], [40, 25], [25, 25]));
+  });
+
+  // ja: 縦の区間で終わる配線を横に動かすと、縦に出るZ形になる
+  it("bends a vertical wire into a Z shape with vertical exits", () => {
+    const plan = planTransform(sheetOf(a, wire("w", [25, 40], [25, 20])), resolve, ["a"], move(5, 0), follow);
+    expect(updated(plan, "w")?.points).toEqual(pts([25, 40], [25, 30], [30, 30], [30, 20]));
+  });
+
+  // ja: 始点がピンにつながる配線は、点の並び順を保ったまま追従する
+  it("keeps the direction of a wire attached by its first point", () => {
+    const plan = planTransform(sheetOf(a, wire("w", [25, 20], [40, 20])), resolve, ["a"], move(0, 10), follow);
+    expect(updated(plan, "w")?.points).toEqual(pts([25, 30], [32.5, 30], [32.5, 20], [40, 20]));
+    expect(plan.changedWires).toEqual([{ id: "w", points: updated(plan, "w")!.points }]);
+  });
+
+  // ja: 追従する配線は色や線径などの属性を保つ
+  it("keeps the other fields of a following wire", () => {
+    const plan = planTransform(sheetOf(a, wire("w", [25, 20], [40, 20])), resolve, ["a"], move(5, 0), follow);
+    expect(updated(plan, "w")).toMatchObject({ color: "red", sq: 0.75, net: "N1" });
+  });
+
+  // ja: 斜めの区間で終わる配線は、端の点を新しいピン位置に差し替える
+  it("moves the end of a diagonal wire straight to the new pin place", () => {
+    const plan = planTransform(sheetOf(a, wire("w", [40, 30], [25, 20])), resolve, ["a"], move(0, -5), follow);
+    expect(updated(plan, "w")?.points).toEqual(pts([40, 30], [25, 15]));
+  });
+
+  // ja: 端が反対側の端に重なる移動では、配線は2点のまま残る
+  it("keeps two points when the moved end lands on the far end", () => {
+    const plan = planTransform(sheetOf(a, wire("w", [25, 20], [40, 20])), resolve, ["a"], move(15, 0), follow);
+    expect(updated(plan, "w")?.points).toEqual(pts([40, 20], [40, 20]));
+  });
+
+  // ja: 両端が選んだ部品につながる配線は、形を変えずにまとめて移動する
+  it("moves a wire between two selected parts rigidly", () => {
+    const sheet = sheetOf(a, sym("b", 50, 20), wire("w", [25, 20], [45, 20]));
+    const plan = planTransform(sheet, resolve, ["a", "b"], move(0, 5), follow);
+    expect(plan.rigidIds).toEqual(["a", "b", "w"]);
+    expect(plan.updates).toEqual([]);
+    expect(plan.changedWires).toEqual([{ id: "w", points: pts([25, 25], [45, 25]) }]);
+  });
+
+  // ja: 選んだ配線は移動対象にそのまま含まれる
+  it("lists a selected wire among the rigidly moved ids", () => {
+    const sheet = sheetOf(a, wire("w", [25, 20], [40, 20]));
+    const plan = planTransform(sheet, resolve, ["a", "w"], move(5, 5), follow);
+    expect(plan.rigidIds).toEqual(["a", "w"]);
+    expect(plan.changedWires).toEqual([{ id: "w", points: pts([30, 25], [45, 25]) }]);
+    expect(plan.updates).toEqual([]);
+  });
+
+  // ja: 追従を切ると、選んでいない配線は変わらない
+  it("leaves wires alone when following is turned off", () => {
+    const sheet = sheetOf(a, wire("w", [25, 20], [40, 20]));
+    const plan = planTransform(sheet, resolve, ["a"], move(0, 10), { follow: false });
+    expect(plan.updates).toEqual([]);
+    expect(plan.changedWires).toEqual([]);
+  });
+
+  // ja: ピンにつながっていない配線は変わらない
+  it("does not touch wires that are not on a pin", () => {
+    const sheet = sheetOf(a, wire("w", [25, 22.5], [40, 22.5]));
+    const plan = planTransform(sheet, resolve, ["a"], move(0, 10), follow);
+    expect(plan.updates).toEqual([]);
+    expect(plan.changedWires).toEqual([]);
+  });
+
+  // ja: 動きがゼロのときは配線を書き換えない
+  it("changes no wire when the movement is zero", () => {
+    const sheet = sheetOf(a, wire("w", [25, 20], [40, 20]));
+    expect(planTransform(sheet, resolve, ["a"], move(0, 0), follow).changedWires).toEqual([]);
+  });
+});
+
+describe("wires following a part at a shared connection", () => {
+  // ja: 部品のピンに配線が2本つながっているとき、部品を動かしても2本とも元の接続位置を通ったまま、片方がピンまで伸びる (配線どうしの接続が切れない)
+  it("keeps both wires through the old connection place when two wires meet on the moved pin", () => {
+    const sheet = sheetOf(sym("a", 20, 20), wire("w1", [25, 20], [40, 20]), wire("w2", [25, 20], [25, 40]));
+    const plan = planTransform(sheet, resolve, ["a"], move(0, -10), follow);
+    const all = [updated(plan, "w1"), updated(plan, "w2")].filter((w) => !!w);
+    // 伸びるのは1本だけ。その配線は元の接続位置 (25,20) を通り、新しいピン (25,10) で終わる
+    expect(all).toHaveLength(1);
+    const grown = all[0]!;
+    expect(grown.points.some((p) => p.x === 25 && p.y === 20)).toBe(true);
+    const ends = [grown.points[0], grown.points[grown.points.length - 1]];
+    expect(ends.some((p) => p.x === 25 && p.y === 10)).toBe(true);
+    expect(orthogonal(grown.points)).toBe(true);
+  });
+
+  // ja: ピンの位置に接続点があるときも、配線は元の接続位置を通ったままピンまで伸びる
+  it("keeps the wire through a junction that sits on the moved pin", () => {
+    const junction = { kind: "junction", id: "j", at: { x: 25, y: 20 } } as Entity;
+    const sheet = sheetOf(sym("a", 20, 20), wire("w1", [25, 20], [40, 20]), wire("w2", [25, 0], [25, 40]), junction);
+    const plan = planTransform(sheet, resolve, ["a"], move(-10, 0), follow);
+    const grown = updated(plan, "w1")!;
+    // まっすぐ伸びるので曲がり角は増えないが、線は元の接続位置 (25,20) の上を通っている
+    expect(grown.points).toEqual(pts([15, 20], [40, 20]));
+  });
+});
+
+describe("wires following a rotated or mirrored part", () => {
+  const a = sym("a", 20, 20);
+  const pivot = { x: 20, y: 20 };
+
+  // ja: 部品を回転すると配線の端は回転後のピンに乗り、すべての区間は水平か垂直のままになる
+  it("keeps the wire on the rotated pin with only horizontal and vertical segments", () => {
+    const sheet = sheetOf(a, wire("w", [25, 20], [40, 20]));
+    const plan = planTransform(sheet, resolve, ["a"], { kind: "rotate", pivot }, follow);
+    const points = updated(plan, "w")!.points;
+    expect(points[0]).toEqual({ x: 20, y: 25 });
+    expect(points[points.length - 1]).toEqual({ x: 40, y: 20 });
+    expect(orthogonal(points)).toBe(true);
+    expect(plan.rigidIds).toEqual([]);
+    expect(updated(plan, "a")).toMatchObject({ rotation: 90 });
+  });
+
+  // ja: 部品を左右反転すると配線の端は反転後のピンに乗り、すべての区間は水平か垂直のままになる
+  it("keeps the wire on the mirrored pin with only horizontal and vertical segments", () => {
+    const sheet = sheetOf(a, wire("w", [25, 20], [40, 20], [40, 30]));
+    const plan = planTransform(sheet, resolve, ["a"], { kind: "mirror_x", pivot }, follow);
+    const points = updated(plan, "w")!.points;
+    expect(points[0]).toEqual({ x: 15, y: 20 });
+    expect(points[points.length - 1]).toEqual({ x: 40, y: 30 });
+    expect(orthogonal(points)).toBe(true);
+  });
+
+  // ja: 両端が同じ部品につながる配線は、部品と一緒に回転する
+  it("rotates a wire whose both ends are on the selected part", () => {
+    const sheet = sheetOf(a, wire("w", [15, 20], [15, 10], [25, 10], [25, 20]));
+    const plan = planTransform(sheet, resolve, ["a"], { kind: "rotate", pivot }, follow);
+    expect(updated(plan, "w")?.points).toEqual(pts([20, 15], [30, 15], [30, 25], [20, 25]));
+  });
+});
+
+describe("following wires never touch another pin of the turned part", () => {
+  const touches = (ps: Point[], q: Point) =>
+    ps.slice(1).some((b, i) => {
+      const a = ps[i];
+      const inX = q.x >= Math.min(a.x, b.x) - 1e-6 && q.x <= Math.max(a.x, b.x) + 1e-6;
+      const inY = q.y >= Math.min(a.y, b.y) - 1e-6 && q.y <= Math.max(a.y, b.y) + 1e-6;
+      return inX && inY && (Math.abs(a.x - b.x) < 1e-6 || Math.abs(a.y - b.y) < 1e-6);
+    });
+
+  // ja: 部品を左右に反転すると、左のピンにつながっていた配線は部品をよけて反対側へ回り込む (もう一方のピンには触れないので、部品が短絡しない)
+  it("routes the wire around the part when a mirror moves its pin to the far side, without touching the other pin", () => {
+    const sheet = sheetOf(sym("a", 20, 20), wire("w", [0, 20], [15, 20]));
+    const plan = planTransform(sheet, resolve, ["a"], { kind: "mirror_x", pivot: { x: 20, y: 20 } }, follow);
+    const w = updated(plan, "w")!;
+    // 反転後: ピン1は (25,20)、ピン2は (15,20)
+    expect(w.points[w.points.length - 1]).toEqual({ x: 25, y: 20 });
+    expect(w.points[0]).toEqual({ x: 0, y: 20 });
+    expect(touches(w.points, { x: 15, y: 20 })).toBe(false);
+    expect(orthogonal(w.points)).toBe(true);
+  });
+
+  // ja: 部品を90度回しても、追従した配線はもう一方のピンに触れない
+  it("keeps the following wire off the other pin after a 90 degree turn", () => {
+    const sheet = sheetOf(sym("a", 20, 20), wire("w", [20, 0], [15, 0], [15, 20]));
+    const plan = planTransform(sheet, resolve, ["a"], { kind: "rotate", pivot: { x: 20, y: 20 } }, follow);
+    const w = updated(plan, "w")!;
+    // 回転後: ピン1は (20,15)、ピン2は (20,25)
+    expect(w.points[w.points.length - 1]).toEqual({ x: 20, y: 15 });
+    expect(touches(w.points, { x: 20, y: 25 })).toBe(false);
+    expect(orthogonal(w.points)).toBe(true);
+  });
+
+  // ja: 配線が別のピンに触れない普通の移動では、回り込まずに最短の形のまま追従する
+  it("keeps the plain shortest shape when no other pin is in the way", () => {
+    const sheet = sheetOf(sym("a", 20, 20), wire("w", [0, 20], [15, 20]));
+    const plan = planTransform(sheet, resolve, ["a"], move(5, 0), follow);
+    expect(updated(plan, "w")!.points).toEqual(pts([0, 20], [20, 20]));
+  });
+});
+
+describe("following wires keep what was connected along them", () => {
+  const junction = (id: string, x: number, y: number) => ({ kind: "junction", id, at: { x, y } }) as Entity;
+  const label = (id: string, x: number, y: number) =>
+    ({ kind: "net_label", id, at: { x, y }, rotation: 0, name: "P24" }) as unknown as Entity;
+  const on = (ps: Point[], q: Point) =>
+    ps.slice(1).some((b, i) => {
+      const a = ps[i];
+      const inX = q.x >= Math.min(a.x, b.x) - 1e-6 && q.x <= Math.max(a.x, b.x) + 1e-6;
+      const inY = q.y >= Math.min(a.y, b.y) - 1e-6 && q.y <= Math.max(a.y, b.y) + 1e-6;
+      return inX && inY && (Math.abs(a.x - b.x) < 1e-6 || Math.abs(a.y - b.y) < 1e-6);
+    });
+
+  // ja: 配線の途中に別の配線が接続点でつながっているとき、部品を動かしても追従した配線はその接続点を通ったままになる (分岐が外れない)
+  it("still passes through a junction on its middle after the part moves", () => {
+    const sheet = sheetOf(
+      sym("a", 45, 20),
+      wire("w", [0, 0], [0, 20], [40, 20]),
+      wire("b", [20, 40], [20, 20]),
+      junction("j", 20, 20),
+    );
+    const w = updated(planTransform(sheet, resolve, ["a"], move(0, 2.5), follow), "w")!;
+    expect(w.points[w.points.length - 1]).toEqual({ x: 40, y: 22.5 });
+    expect(on(w.points, { x: 20, y: 20 })).toBe(true);
+    expect(orthogonal(w.points)).toBe(true);
+  });
+
+  // ja: 配線の途中に置いたネットラベルも、部品を動かしたあと配線の上に残る (ネット名が消えない)
+  it("still passes under a net label placed on its middle", () => {
+    const sheet = sheetOf(sym("a", 45, 20), wire("w", [0, 0], [0, 20], [40, 20]), label("n", 20, 20));
+    const w = updated(planTransform(sheet, resolve, ["a"], move(0, 2.5), follow), "w")!;
+    expect(w.points[w.points.length - 1]).toEqual({ x: 40, y: 22.5 });
+    expect(on(w.points, { x: 20, y: 20 })).toBe(true);
+  });
+
+  // ja: 追従した配線は、近くにある別の部品のピンの上を通らない (つないでいない部品とつながらない)
+  it("does not run over a pin of a neighbouring part", () => {
+    const sheet = sheetOf(sym("a", 45, 20), sym("b", 30, 22.5), wire("w", [30, 20], [40, 20]));
+    const w = updated(planTransform(sheet, resolve, ["a"], move(0, 2.5), follow), "w")!;
+    expect(w.points[0]).toEqual({ x: 30, y: 20 });
+    expect(w.points[w.points.length - 1]).toEqual({ x: 40, y: 22.5 });
+    expect(on(w.points, { x: 35, y: 22.5 })).toBe(false);
+    expect(on(w.points, { x: 25, y: 22.5 })).toBe(false);
+  });
+
+  // ja: 選んだ2つの部品の間の配線は形を変えずに一緒に動き、その配線から分岐した配線と接続点も付いていく
+  it("carries a wire between two moved parts together with the junction and the branch on it", () => {
+    const sheet = sheetOf(
+      sym("a", 20, 20),
+      sym("b", 40, 20),
+      wire("w", [25, 20], [35, 20]),
+      wire("t", [30, 20], [30, 40]),
+      junction("j", 30, 20),
+    );
+    const plan = planTransform(sheet, resolve, ["a", "b"], move(0, 5), follow);
+    expect([...plan.rigidIds].sort()).toEqual(["a", "b", "j", "w"]);
+    expect(updated(plan, "t")!.points).toEqual(pts([30, 25], [30, 40]));
+  });
+
+  // ja: ピン同士が重なった位置に残っている長さの無い配線は、片方の部品を離すとその間をつなぐ配線に戻る
+  it("stretches a zero-length wire between two touching pins when one part moves away", () => {
+    const sheet = sheetOf(sym("a", 20, 20), sym("b", 30, 20), wire("d", [25, 20], [25, 20]));
+    const plan = planTransform(sheet, resolve, ["b"], move(5, 0), follow);
+    expect(plan.rigidIds).toEqual(["b"]);
+    expect(updated(plan, "d")!.points).toEqual(pts([25, 20], [30, 20]));
+  });
+});
+
+describe("the sheet after a plan", () => {
+  // ja: 計画を当てたあとのシートでは、一緒に動かしたものは新しい位置に、形を変えた配線は新しい形になっている (元のシートは変わらない)
+  it("shows moved entities at their new place and reshaped wires in their new shape without changing the original", () => {
+    const j = { kind: "junction", id: "j", at: { x: 15, y: 20 } } as Entity;
+    const sheet = sheetOf(sym("a", 20, 20), wire("w", [0, 20], [15, 20]), j);
+    const t = move(0, 5);
+    const plan = planTransform(sheet, resolve, ["a", "j"], t, follow);
+    const after = applyPlan(sheet, plan, t);
+    expect((after.entities.a as Entity & SymbolInstance).at).toEqual({ x: 20, y: 25 });
+    expect((after.entities.j as { at: Point }).at).toEqual({ x: 15, y: 25 });
+    expect((after.entities.w as Entity & Wire).points).toEqual(updated(plan, "w")!.points);
+    expect((sheet.entities.j as { at: Point }).at).toEqual({ x: 15, y: 20 });
+  });
+});
+
+describe("the result of a plan", () => {
+  const a = sym("a", 20, 20);
+  const b = sym("b", 60, 20);
+
+  // ja: 変更後のピン位置には、動いた部品と動かない部品の両方のピンが含まれる
+  it("reports the pin places of every part after the edit", () => {
+    const plan = planTransform(sheetOf(a, b), resolve, ["a"], move(0, 10), follow);
+    expect(plan.pinsAfter).toEqual(pts([15, 30], [25, 30], [55, 20], [65, 20]));
+  });
+
+  // ja: 定義が見つからない部品のピンは数えない
+  it("skips the pins of a part whose definition is unknown", () => {
+    const plan = planTransform(sheetOf(a), () => undefined, ["a"], move(0, 10), follow);
+    expect(plan.pinsAfter).toEqual([]);
+  });
+
+  // ja: 計画を立てても元の図面は書き換わらない
+  it("does not modify the sheet", () => {
+    const sheet = sheetOf(a, wire("w", [25, 20], [40, 20]));
+    const snapshot = structuredClone(sheet);
+    planTransform(sheet, resolve, ["a"], move(5, 10), follow);
+    planTransform(sheet, resolve, ["a", "w"], { kind: "rotate", pivot: { x: 0, y: 0 } }, follow);
+    expect(sheet).toEqual(snapshot);
+  });
+
+  // ja: 移動の命令は、まとめて移動する命令の後に配線の書き換えが続く
+  it("emits one move command followed by the wire updates", () => {
+    const plan = planTransform(sheetOf(a, wire("w", [25, 20], [40, 20])), resolve, ["a"], move(5, 0), follow);
+    expect(planCommands("s", plan, move(5, 0))).toEqual([
+      { type: "move_entities", sheet_id: "s", ids: ["a"], dx: 5, dy: 0 },
+      { type: "update_entity", sheet_id: "s", entity: plan.updates[0] },
+    ]);
+  });
+
+  // ja: 回転の命令は書き換えだけで、移動の命令は出ない
+  it("emits only update commands for a rotation", () => {
+    const t: Transform = { kind: "rotate", pivot: { x: 20, y: 20 } };
+    const plan = planTransform(sheetOf(a), resolve, ["a"], t, follow);
+    expect(planCommands("s", plan, t)).toEqual([{ type: "update_entity", sheet_id: "s", entity: plan.updates[0] }]);
+  });
+});
