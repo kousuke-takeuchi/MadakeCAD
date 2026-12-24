@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use crate::geometry::Point;
 use crate::model::{Sheet, SymbolInstance};
+use crate::rating::{parse_quantity, Unit};
 use crate::symbol::{SimRole, SymbolDef};
 use crate::EntityId;
 
@@ -124,9 +125,18 @@ impl DeckOptions {
             .map(String::as_str)
     }
 
-    /// 部品の属性を数で読む (例: "2.5A" → 2.5)。
+    /// 部品の属性を、キーの単位の数で読む (例: current_a の "500mA" → 0.5)。読み取れなければ None。
     pub fn number(&self, s: &SymbolInstance, key: &str) -> Option<f64> {
-        self.attr(s, key).and_then(crate::verify::parse_number)
+        let unit = if key.ends_with("_a") {
+            Unit::Ampere
+        } else if key == "voltage" || key.starts_with("v_") {
+            Unit::Volt
+        } else if key.ends_with("_ohm") {
+            Unit::Ohm
+        } else {
+            Unit::Ratio
+        };
+        self.attr(s, key).and_then(|text| parse_quantity(text, unit).ok())
     }
 }
 
@@ -192,7 +202,7 @@ pub fn build_deck_with(
 ) -> Result<SpiceDeck, SpiceError> {
     use crate::model::Entity;
     use crate::netlist::{pin_positions, segment_distance, CONNECT_EPS};
-    use crate::verify::{is_conductor, is_load, parse_number};
+    use crate::verify::{is_conductor, is_load};
     use std::collections::BTreeSet;
 
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
@@ -256,7 +266,7 @@ pub fn build_deck_with(
         }
     }
     let source_volts = |s: &SymbolInstance| {
-        opts.number(s, "voltage").or_else(|| parse_number(&s.value)).unwrap_or(24.0)
+        opts.number(s, "voltage").or_else(|| parse_quantity(&s.value, Unit::Volt).ok()).unwrap_or(24.0)
     };
     let (voltage, gnd_key) = if let Some((s, _, pins)) = batteries.first() {
         let minus = pins.last().map(|(_, p)| *p).expect("battery has pins");
@@ -484,7 +494,7 @@ pub fn build_deck_with(
                     let ends: Option<Vec<Point>> = sim.pins.iter().map(|n| first_of(n)).collect();
                     let Some(ends) = ends.filter(|e| e.len() == 4) else { continue };
                     let (ip, im, op, om) = (ends[0], ends[1], ends[2], ends[3]);
-                    let v_out = opts.number(s, "v_out").or_else(|| parse_number(&s.value)).unwrap_or(12.0);
+                    let v_out = opts.number(s, "v_out").or_else(|| parse_quantity(&s.value, Unit::Volt).ok()).unwrap_or(12.0);
                     let eta = match opts.number(s, "eta") {
                         Some(e) if e > 0.0 && e <= 1.0 => e,
                         Some(e) => {

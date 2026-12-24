@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Entity, Sheet};
+use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
 use crate::spice::ElementKind;
 use crate::symbol::{SimRole, SymbolDef};
 use crate::verify::Severity;
@@ -35,6 +36,7 @@ pub const ASSUMPTIONS: &[&str] = &[
     "電流 (current_a) が未入力の負荷は、電流が流れないもの (1 MΩ) として計算しています。",
     "突入電流と始動電流は計算していません。",
     "ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。",
+    crate::rating::AMPACITY_NOTE,
 ];
 
 /// シミュレーションの条件。全項目が省略可 (省略 = 図面のまま)。
@@ -353,9 +355,7 @@ fn loads(
     volt_of: &dyn Fn(&str) -> f64,
     amps_of: &dyn Fn(&crate::spice::SpiceElement) -> f64,
 ) -> Vec<EntityLoad> {
-    use crate::verify::{ampacity, parse_number, AMPACITY};
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
-    let table_max_sq = AMPACITY.last().map(|&(sq, _)| sq).unwrap_or(0.0);
     let mut out = Vec::new();
 
     // 電線: 区間を弧長の順に並べてあるので、最初の区間の node_a が始点、最後の区間の node_b が終点
@@ -367,7 +367,7 @@ fn loads(
         let Some(Entity::Wire(w)) = sheet.entities.get(&id) else { continue };
         let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
         let volts = vec![volt_of(&els[0].node_a), volt_of(&els[els.len() - 1].node_b)];
-        let limit = (w.sq > 0.0 && w.sq <= table_max_sq + 1e-9).then(|| ampacity(w.sq));
+        let limit = ampacity(w.sq);
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
@@ -398,7 +398,7 @@ fn loads(
         let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
         let mut candidates: Vec<(LimitKind, f64, f64)> = Vec::new(); // (種類, 限度, その限度と比べる電流)
         if role == Some(SimRole::Fuse) || (role.is_none() && def.id == "fuse") {
-            if let Some(r) = opts.number(s, "rating_a").or_else(|| parse_number(&s.value)) {
+            if let Some(r) = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok()) {
                 candidates.push((LimitKind::FuseRating, r, max_kind(&|k| matches!(k, ElementKind::Bridge))));
             }
         }
@@ -442,7 +442,6 @@ fn findings(
     volt_of: &dyn Fn(&str) -> f64,
     amps_of: &dyn Fn(&crate::spice::SpiceElement) -> f64,
 ) -> Vec<SimFinding> {
-    use crate::verify::{ampacity, parse_number, AMPACITY};
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
     let mut out: Vec<SimFinding> = Vec::new();
     // 部品ごとの素子
@@ -472,7 +471,7 @@ fn findings(
         };
         // ヒューズ: 役割 fuse か同梱の fuse。定格は rating_a、無ければ値の文字
         if role == Some(SimRole::Fuse) || (role.is_none() && def.id == "fuse") {
-            let rating = opts.number(s, "rating_a").or_else(|| parse_number(&s.value));
+            let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
             if let Some(rating) = rating {
                 let amps = max_of(els, &|k| matches!(k, ElementKind::Bridge));
                 if amps > rating + 1e-9 {
@@ -528,8 +527,7 @@ fn findings(
             _ => {}
         }
     }
-    // 電線の許容電流 (sq の表)。表より太い電線は判定できないので、表の最大を超えたときだけ情報で知らせる
-    let table_max = AMPACITY.last().map(|&(sq, amps)| (sq, amps)).unwrap_or((0.0, 0.0));
+    // 電線の許容電流 (sq の表)。表の範囲外の太さは、電流が流れていれば判定していないことを知らせる
     let mut per_wire: BTreeMap<EntityId, f64> = BTreeMap::new();
     for el in &deck.wire_elements {
         let e = per_wire.entry(el.entity_id).or_insert(0.0);
@@ -537,38 +535,39 @@ fn findings(
     }
     for (wid, amps) in per_wire {
         let Some(Entity::Wire(w)) = sheet.entities.get(&wid) else { continue };
-        if w.sq <= 0.0 {
+        if w.sq <= 0.0 || amps <= 1e-6 {
             continue;
         }
-        if w.sq > table_max.0 + 1e-9 {
-            if amps > table_max.1 + 1e-9 {
-                out.push(SimFinding {
-                    code: "sim.wire_unchecked".into(),
-                    severity: Severity::Info,
-                    reference: String::new(),
-                    entity_ids: vec![w.id],
-                    value: amps,
-                    limit: table_max.1,
-                    message: format!(
-                        "ワイヤ {}sq の電流 {amps:.2}A: 許容電流の表は {}sq までのため判定していません",
-                        w.sq, table_max.0
-                    ),
-                });
-            }
-            continue;
-        }
-        let cap = ampacity(w.sq);
-        if amps > cap + 1e-9 {
-            out.push(SimFinding {
-                code: "sim.wire_ampacity".into(),
-                severity: Severity::Error,
-                reference: String::new(),
-                entity_ids: vec![w.id],
-                value: amps,
-                limit: cap,
-                message: format!("ワイヤ {}sq の許容電流 {cap}A を電流 {amps:.2}A が超えています", w.sq),
-            });
-        }
+        let (code, severity, limit, message) = match ampacity(w.sq) {
+            Some(cap) if amps > cap + 1e-9 => (
+                "sim.wire_ampacity",
+                Severity::Error,
+                cap,
+                format!("電線 {}sq の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", w.sq),
+            ),
+            Some(_) => continue,
+            None => ("sim.wire_unchecked", Severity::Info, 0.0, unchecked_message(w.sq, amps)),
+        };
+        out.push(SimFinding {
+            code: code.into(),
+            severity,
+            reference: String::new(),
+            entity_ids: vec![w.id],
+            value: amps,
+            limit,
+            message,
+        });
+    }
+    for issue in rating_issues(sheet, symbols, opts) {
+        out.push(SimFinding {
+            code: "sim.rating_unreadable".into(),
+            severity: Severity::Warning,
+            reference: issue.reference,
+            entity_ids: vec![issue.entity_id],
+            value: 0.0,
+            limit: 0.0,
+            message: issue.message,
+        });
     }
     let rank = |s: &Severity| match s {
         Severity::Error => 0,
@@ -989,15 +988,15 @@ mod tests {
         assert!(f.reference == "CN1" && f.message.contains("ピン1"), "{f:?}");
     }
 
-    /// A wire carrying more than the ampacity of its size is an error; a wire thicker than the ampacity table is not judged and is only noted when its current exceeds the table.
-    /// 太さの許容電流を超えて流れる電線はエラーになる。許容電流の表より太い電線は判定せず、電流が表の最大を超えたときだけ情報で知らせる。
+    /// A wire carrying more than the ampacity of its size is an error; a wire outside the ampacity table is not judged and is noted as information.
+    /// 太さの許容電流を超えて流れる電線はエラーになる。許容電流の表の範囲外の電線は判定せず、情報で知らせる。
     #[test]
     fn wire_currents_are_checked_against_their_size() {
         let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
         place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "24")]);
         place(&mut sheet, "t_load", "LD1", 50.0, 100.0, &[("current_a", "40")]);
         let thin = add_wire(&mut sheet, &[(0.0, 100.0), (50.0, 100.0)], 2.0, None);
-        let thick = add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], 8.0, None);
+        let thick = add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], 400.0, None);
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let e = r.findings.iter().find(|f| f.code == "sim.wire_ampacity").expect("ampacity finding");
         assert_eq!(e.entity_ids, vec![thin]);
@@ -1187,15 +1186,15 @@ mod tests {
         assert!((l.ratio.unwrap() - 0.5).abs() < 0.01);
     }
 
-    /// A wire without a size, or thicker than the ampacity table, still reports its current but has no limit and no ratio.
-    /// 太さの無い電線と、許容電流の表より太い電線も電流は出るが、限度と負荷率は無い。
+    /// A wire without a size, or outside the ampacity table, still reports its current but has no limit and no ratio.
+    /// 太さの無い電線と、許容電流の表の範囲外の電線も電流は出るが、限度と負荷率は無い。
     #[test]
     fn a_wire_without_a_known_ampacity_has_no_limit() {
         let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
         place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "24")]);
         place(&mut sheet, "t_load", "LD1", 50.0, 100.0, &[("current_a", "6")]);
         let bare = add_wire(&mut sheet, &[(0.0, 100.0), (50.0, 100.0)], 0.0, None);
-        let thick = add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], 8.0, None);
+        let thick = add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], 400.0, None);
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         for id in [bare, thick] {
             let l = load_of(&r, id);
@@ -1432,5 +1431,63 @@ mod tests {
         assert_eq!(r.status, crate::verify::SolveStatus::Solved);
         assert!(!r.assumptions.is_empty());
         assert_eq!(r.assumptions, ASSUMPTIONS);
+    }
+
+    /// 電源 → ヒューズ (定格 500A) → 負荷の直列回路で、電線の太さと負荷の電流を指定する。
+    fn loop_of(sq: f64, current: &str) -> Sheet {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "24")]);
+        place(&mut sheet, "t_load", "LD1", 50.0, 100.0, &[("current_a", current)]);
+        add_wire(&mut sheet, &[(0.0, 100.0), (50.0, 100.0)], sq, None);
+        add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], sq, None);
+        sheet
+    }
+
+    /// A 14 sq wire carrying 60 A has no finding.
+    /// 14sq の電線に 60A が流れても指摘はありません。
+    #[test]
+    fn a_14_sq_wire_at_60_a_has_no_finding() {
+        let Some(r) = run(&loop_of(14.0, "60"), &SimOptions::default()) else { return };
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+    }
+
+    /// A 14 sq wire carrying 90 A is an error that states the conditions of the allowable current.
+    /// 14sq の電線に 90A が流れるとエラーになり、許容電流の条件も示されます。
+    #[test]
+    fn a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions() {
+        let Some(r) = run(&loop_of(14.0, "90"), &SimOptions::default()) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.wire_ampacity").expect("ampacity finding");
+        assert_eq!((f.severity, f.limit), (Severity::Error, 83.0));
+        assert_eq!(
+            f.message,
+            "電線 14sq の許容電流 83A を、電流 90.00A が超えています (ビニル絶縁電線、周囲温度30℃、気中1条布設の値。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません)"
+        );
+    }
+
+    /// A 400 sq wire carrying current is noted as not judged and has no limit.
+    /// 400sq の電線に電流が流れると、判定していないことを知らせ、限度は出しません。
+    #[test]
+    fn a_400_sq_wire_is_unchecked_and_has_no_limit() {
+        let Some(r) = run(&loop_of(400.0, "12"), &SimOptions::default()) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.wire_unchecked").expect("unchecked note");
+        assert_eq!(f.severity, Severity::Info);
+        assert_eq!(f.message, "電線 400sq (電流 12.00A): 許容電流の表 (0.3〜325sq) の範囲外のため、判定していません");
+        assert!(r.loads.iter().filter(|l| l.kind == LoadKind::Wire).all(|l| l.limit.is_none()), "{:?}", r.loads);
+        assert!(r.findings.iter().all(|f| f.code != "sim.wire_ampacity"));
+    }
+
+    /// A replaced rating that cannot be read is a warning with the device name.
+    /// 置き換えた定格が読み取れないときは、機器名つきで警告します。
+    #[test]
+    fn an_unreadable_replaced_rating_is_a_finding() {
+        let sheet = role_series(&[("voltage", "24")], &[("rating_a", "5")], &[("current_a", "2")]);
+        let attrs: BTreeMap<String, String> = [("rating_a".to_string(), "abc".to_string())].into_iter().collect();
+        let opts = SimOptions { overrides: [("F1".to_string(), attrs)].into_iter().collect(), ..Default::default() };
+        let Some(r) = run(&sheet, &opts) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.rating_unreadable").expect("unreadable finding");
+        assert_eq!((f.severity, f.value, f.limit), (Severity::Warning, 0.0, 0.0));
+        assert_eq!(f.reference, "F1");
+        assert_eq!(f.entity_ids, vec![id_of(&sheet, "F1")]);
+        assert!(f.message.starts_with("F1: 属性 rating_a の値「abc」"), "{f:?}");
     }
 }

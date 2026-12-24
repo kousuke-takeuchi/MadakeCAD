@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
 use crate::netlist::{extract_netlist, on_wire, pin_positions, CONNECT_EPS};
+use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
+use crate::spice::DeckOptions;
 use crate::symbol::SymbolDef;
 use crate::EntityId;
 
@@ -457,36 +459,6 @@ const VOLTAGE_DROP_RATIO: f64 = 0.03;
 /// 電源電圧が読み取れないときの既定値 (V)。
 const DEFAULT_VOLTAGE: f64 = 24.0;
 
-/// sq→許容電流(A) の第一版テーブル (AVS系の慣用値)。表にないsqは直近下位を使う。
-pub(crate) const AMPACITY: &[(f64, f64)] = &[
-    (0.3, 7.0),
-    (0.5, 9.0),
-    (0.75, 12.0),
-    (1.25, 16.0),
-    (2.0, 22.0),
-    (3.5, 33.0),
-];
-
-pub(crate) fn ampacity(sq: f64) -> f64 {
-    let mut amps = AMPACITY[0].1;
-    for &(s, a) in AMPACITY {
-        if sq + 1e-9 >= s {
-            amps = a;
-        }
-    }
-    amps
-}
-
-/// 文字列先頭付近の数値を読む (例: "5A"→5, "DC24V"→24)。
-pub(crate) fn parse_number(s: &str) -> Option<f64> {
-    let start = s.find(|c: char| c.is_ascii_digit())?;
-    let rest = &s[start..];
-    let end = rest
-        .find(|c: char| !c.is_ascii_digit() && c != '.')
-        .unwrap_or(rest.len());
-    rest[..end].parse().ok()
-}
-
 /// 導通扱いの2ピン部品 (静的検証なのでスイッチ・接点は閉として扱う)。
 pub(crate) fn is_conductor(def: &SymbolDef) -> bool {
     def.category == "switch" || def.category == "protection" || def.id.contains("contact")
@@ -527,6 +499,12 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
         out.into_iter().collect()
     };
 
+    // 定格として読み取れない文字 (計算では使わないので、入力した人に知らせる)
+    let opts = DeckOptions::default();
+    for issue in rating_issues(sheet, symbols, &opts) {
+        diags.push(diag(Severity::Warning, "elec.rating_unreadable", issue.message, vec![issue.entity_id]));
+    }
+
     // ネットごとの負荷電流合計 + 電流不明の負荷をInfo
     let mut net_current = vec![0.0f64; nets.len()];
     let mut source_voltage = None;
@@ -535,25 +513,27 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
         let Some(def) = defs.get(s) else { continue };
         if def.id == "battery" {
             if source_voltage.is_none() {
-                source_voltage = parse_number(&s.value);
+                source_voltage = opts.number(s, "voltage").or_else(|| parse_quantity(&s.value, Unit::Volt).ok());
             }
         }
         if !is_load(&def) {
             continue;
         }
         let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
-        match s.attrs.get("current_a").and_then(|v| parse_number(v)) {
+        match opts.number(s, "current_a").filter(|a| *a >= 0.0) {
             Some(amps) => {
                 for ni in nets_of(s, &def) {
                     net_current[ni] += amps;
                 }
             }
-            None => diags.push(diag(
+            None if opts.attr(s, "current_a").is_none_or(|t| t.trim().is_empty()) => diags.push(diag(
                 Severity::Info,
                 "elec.no_current_attr",
                 format!("{label}: 属性 current_a が未設定のため電流計算から除外しました"),
                 vec![s.id],
             )),
+            // 入力はあるが読み取れない: elec.rating_unreadable で知らせている
+            None => {}
         }
     }
     let voltage = source_voltage.unwrap_or(DEFAULT_VOLTAGE);
@@ -645,17 +625,20 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
         for (wid, (amps, drop)) in &per_wire {
             let Some(Entity::Wire(w)) = sheet.entities.get(wid) else { continue };
             if w.sq > 0.0 && *amps > 1e-6 {
-                let cap = ampacity(w.sq);
-                if *amps > cap + 1e-9 {
-                    diags.push(diag(
+                match ampacity(w.sq) {
+                    Some(cap) if *amps > cap + 1e-9 => diags.push(diag(
                         Severity::Error,
                         "elec.wire_ampacity",
-                        format!(
-                            "ワイヤ {}sq の許容電流 {cap}A を電流 {amps:.2}A が超えています (シミュレーション値)",
-                            w.sq
-                        ),
+                        format!("電線 {}sq の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", w.sq),
                         vec![w.id],
-                    ));
+                    )),
+                    Some(_) => {}
+                    None => diags.push(diag(
+                        Severity::Info,
+                        "elec.wire_unchecked",
+                        unchecked_message(w.sq, *amps),
+                        vec![w.id],
+                    )),
                 }
             }
             if w.length_m.is_some() {
@@ -689,7 +672,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
             if !(fuse_role == Some(true) || (fuse_role.is_none() && def.id == "fuse")) {
                 continue;
             }
-            let rating = s.attrs.get("rating_a").and_then(|v| parse_number(v)).or_else(|| parse_number(&s.value));
+            let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
             let Some(rating) = rating else { continue };
             let amps = comp_amps.get(&s.id).copied().unwrap_or(0.0);
             let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
@@ -734,17 +717,24 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
         for wid in &net.wire_ids {
             let Some(Entity::Wire(w)) = sheet.entities.get(wid) else { continue };
             if w.sq > 0.0 {
-                let cap = ampacity(w.sq);
-                if amps > cap + 1e-9 {
-                    diags.push(diag(
+                match ampacity(w.sq) {
+                    Some(cap) if amps > cap + 1e-9 => diags.push(diag(
                         Severity::Error,
                         "elec.wire_ampacity",
                         format!(
-                            "ワイヤ {}sq の許容電流 {cap}A を負荷電流 {amps}A が超えています (ネット {})",
+                            "電線 {}sq (ネット {}) の許容電流 {cap}A を、負荷電流 {amps:.2}A が超えています ({AMPACITY_SHORT})",
                             w.sq, net.name
                         ),
                         vec![w.id],
-                    ));
+                    )),
+                    Some(_) => {}
+                    None if amps > 1e-6 => diags.push(diag(
+                        Severity::Info,
+                        "elec.wire_unchecked",
+                        unchecked_message(w.sq, amps),
+                        vec![w.id],
+                    )),
+                    None => {}
                 }
                 if let Some(len) = w.length_m {
                     let drop = 2.0 * COPPER_RESISTIVITY * len / w.sq * amps;
@@ -774,7 +764,8 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
         if def.id != "fuse" {
             continue;
         }
-        let Some(rating) = parse_number(&s.value) else { continue };
+        let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
+        let Some(rating) = rating else { continue };
         let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
         let max_amps = nets_of(s, &def)
             .into_iter()
@@ -1582,7 +1573,7 @@ mod tests {
     /// 負荷電流がワイヤの許容電流を超えるとエラー、ヒューズ定格を超えると警告になる。
     #[test]
     fn overloaded_wire_and_fuse_are_flagged() {
-        // 10A負荷: 等価抵抗モデルの実電流(約8.4A)でも0.3sq(許容7A)超過 + ヒューズ5A定格超過
+        // 10A負荷: 等価抵抗モデルの実電流(約8.4A)でも0.3sq(許容3A)超過 + ヒューズ5A定格超過
         let diags = run(&series_circuit(Some("10"), "5A", 0.3, None, false));
         assert!(
             diags.iter().filter(|d| d.code == "elec.wire_ampacity").count() >= 1,
@@ -2569,5 +2560,142 @@ mod tests {
         let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
         let SolveStatus::Failed { reason } = &r.solve else { panic!("{:?}", r.solve) };
         assert!(reason.contains("shorted VSRC"), "{reason}");
+    }
+
+    /// 近似計算と、ngspiceがあれば回路計算の両方の検証結果。
+    fn both_paths(sheet: &Sheet) -> Vec<VerifyReport> {
+        let mut out = vec![report(sheet, None)];
+        match crate::ngspice::find_ngspice() {
+            Some(exe) => out.push(report(sheet, Some(&exe))),
+            None => eprintln!("ngspice未検出のためスキップ"),
+        }
+        out
+    }
+
+    fn set_symbol(sheet: &mut Sheet, reference: &str, f: impl Fn(&mut SymbolInstance)) -> Uuid {
+        for e in sheet.entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                if s.reference == reference {
+                    f(s);
+                    return s.id;
+                }
+            }
+        }
+        panic!("{reference}")
+    }
+
+    /// A 14 sq wire carrying about 60 A is within its allowable current.
+    /// 14sq の電線に約60Aが流れても、許容電流の指摘は出ません。
+    #[test]
+    fn a_14_sq_wire_at_60_a_is_not_an_error() {
+        for r in both_paths(&series_circuit(Some("60"), "100A", 14.0, None, false)) {
+            assert!(with_code(&r, "elec.wire_ampacity").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A 14 sq wire carrying about 90 A is an error that states the conditions of the allowable current.
+    /// 14sq の電線に約90Aが流れるとエラーになり、許容電流の条件も示されます。
+    #[test]
+    fn a_14_sq_wire_at_90_a_is_an_error_with_the_conditions() {
+        for r in both_paths(&series_circuit(Some("90"), "100A", 14.0, None, false)) {
+            let found = with_code(&r, "elec.wire_ampacity");
+            assert!(!found.is_empty(), "{:?}", r.diagnostics);
+            assert_eq!(found[0].severity, Severity::Error);
+            assert!(found[0].message.starts_with("電線 14sq"), "{found:?}");
+            assert!(found[0].message.ends_with(
+                "(ビニル絶縁電線、周囲温度30℃、気中1条布設の値。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません)"
+            ), "{found:?}");
+        }
+    }
+
+    /// A wire outside the allowable current table is only noted as not judged.
+    /// 許容電流の表の範囲外の電線は、判定していないことだけを知らせます。
+    #[test]
+    fn a_wire_outside_the_table_is_noted_as_unchecked() {
+        for r in both_paths(&series_circuit(Some("12"), "100A", 400.0, None, false)) {
+            let found = with_code(&r, "elec.wire_unchecked");
+            assert!(!found.is_empty(), "{:?}", r.diagnostics);
+            assert_eq!(found[0].severity, Severity::Info);
+            assert!(found[0].message.contains("許容電流の表 (0.3〜325sq) の範囲外"), "{found:?}");
+            assert!(with_code(&r, "elec.wire_ampacity").is_empty());
+        }
+    }
+
+    /// The assumptions of the calculation include the conditions of the allowable current.
+    /// 計算の前提には、許容電流の条件も含まれます。
+    #[test]
+    fn the_assumptions_include_the_allowable_current_conditions() {
+        for r in both_paths(&series_circuit(Some("1"), "5A", 0.75, None, false)) {
+            assert!(r.assumptions.iter().any(|a| a == crate::rating::AMPACITY_NOTE), "{:?}", r.assumptions);
+        }
+    }
+
+    /// A load entered as 500mA draws 0.5 A.
+    /// 電流を 500mA と入力した負荷は、0.5A として計算します。
+    #[test]
+    fn a_load_in_milliamperes_draws_half_an_ampere() {
+        for r in both_paths(&series_circuit(Some("500mA"), "5A", 0.75, None, false)) {
+            assert!(with_code(&r, "elec.wire_ampacity").is_empty(), "{:?}", r.diagnostics);
+            assert!(with_code(&r, "elec.fuse_rating").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A fuse valued "3P 20A" is judged against 20 A.
+    /// 値が「3P 20A」のヒューズは、定格 20A で判定します。
+    #[test]
+    fn a_fuse_with_a_pole_count_is_judged_against_its_current() {
+        for r in both_paths(&series_circuit(Some("10"), "3P 20A", 2.0, None, false)) {
+            assert!(with_code(&r, "elec.fuse_rating").is_empty(), "{:?}", r.diagnostics);
+        }
+        for r in both_paths(&series_circuit(Some("30"), "3P 20A", 5.5, None, false)) {
+            let found = with_code(&r, "elec.fuse_rating");
+            assert!(found.len() == 1 && found[0].message.contains("定格 20A"), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A fuse whose value is a part number is reported by name and is not judged.
+    /// 値が型番のヒューズは、定格を読み取れないことを機器名つきで知らせ、定格の判定はしません。
+    #[test]
+    fn a_fuse_with_a_part_number_is_reported_as_unreadable() {
+        for r in both_paths(&series_circuit(Some("10"), "FA-2015", 2.0, None, false)) {
+            let found = with_code(&r, "elec.rating_unreadable");
+            assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+            assert_eq!(found[0].severity, Severity::Warning);
+            assert_eq!(found[0].entity_ids.len(), 1);
+            assert_eq!(found[0].message, "F1: 値「FA-2015」から定格電流を読み取れません。属性 rating_a に定格電流を入力してください");
+            assert!(with_code(&r, "elec.fuse_rating").is_empty());
+        }
+    }
+
+    /// A load current that is not a number is reported with the device name.
+    /// 数値でない電流の入力は、機器名つきで知らせます。
+    #[test]
+    fn an_unreadable_load_current_is_reported() {
+        for r in both_paths(&series_circuit(Some("abc"), "5A", 0.75, None, false)) {
+            let found = with_code(&r, "elec.rating_unreadable");
+            assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+            assert_eq!(
+                found[0].message,
+                "L1: 属性 current_a の値「abc」を定格として読み取れません。数値と単位 (例: 5A、500mA) で入力してください"
+            );
+            assert!(with_code(&r, "elec.no_current_attr").is_empty());
+        }
+    }
+
+    /// A battery whose value is a part number is calculated as 24 V and says so.
+    /// 値が型番の電源は 24V で計算し、そのことを知らせます。
+    #[test]
+    fn an_unreadable_source_voltage_is_reported() {
+        let mut sheet = series_circuit(Some("1"), "5A", 0.75, None, false);
+        let id = set_symbol(&mut sheet, "BT1", |s| s.value = "FA-2015".into());
+        for r in both_paths(&sheet) {
+            let found = with_code(&r, "elec.rating_unreadable");
+            assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+            assert_eq!(found[0].entity_ids, vec![id]);
+            assert_eq!(
+                found[0].message,
+                "BT1: 値「FA-2015」から電源電圧を読み取れません。24V として計算しています。属性 voltage に電圧を入力してください"
+            );
+        }
     }
 }
