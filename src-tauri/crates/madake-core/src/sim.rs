@@ -242,6 +242,21 @@ pub fn simulate_op_with(
     simulate_op_opts_with(exe, sheet, symbols, &opts)
 }
 
+/// 図面の状態で開いている接点の注意。開いている接点がなければ None。
+fn open_contacts_warning(references: &[String]) -> Option<String> {
+    /// 参照記号を示す数の上限。
+    const LISTED: usize = 20;
+    if references.is_empty() {
+        return None;
+    }
+    let listed = references[..references.len().min(LISTED)].join(", ");
+    let rest = match references.len().saturating_sub(LISTED) {
+        0 => String::new(),
+        n => format!(" ほか{n}個"),
+    };
+    Some(format!("図面の状態で開いている接点: {listed}{rest} (操作指定で閉じた状態を計算できます)"))
+}
+
 /// 実行ファイルと条件を指定して解く。
 pub fn simulate_op_opts_with(
     exe: &std::path::Path,
@@ -283,6 +298,7 @@ pub fn simulate_op_opts_with(
         let list: Vec<String> = attrs.iter().map(|(k, v)| format!("{k}={v}")).collect();
         warnings.push(format!("置き換え: {r} {}", list.join(" ")));
     }
+    warnings.extend(open_contacts_warning(&deck.open_at_rest));
     warnings.extend(deck.warnings.iter().cloned());
 
     // ネット電圧: ネットの配線に対応するSPICE素子の両端ノード電圧のmin/max
@@ -1596,5 +1612,66 @@ mod tests {
         let Some(r) = run_contact("pushbutton_no", &[]) else { return };
         let sentence = "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算しています。操作した状態は、機器を操作指定して計算してください。";
         assert!(r.assumptions.iter().any(|a| a == sentence), "{:?}", r.assumptions);
+    }
+
+    fn open_contacts(r: &SimOpResult) -> Vec<&String> {
+        r.warnings.iter().filter(|w| w.contains("開いている接点")).collect()
+    }
+
+    /// The result names the make contact that is open in the drawing, so the user knows why no current flows.
+    /// 図面の状態で開いているa接点の参照記号が結果に示され、電流が流れない理由が分かります。
+    #[test]
+    fn a_make_contact_open_at_rest_is_named() {
+        let Some(r) = run_contact("pushbutton_no", &[]) else { return };
+        assert_eq!(open_contacts(&r), ["図面の状態で開いている接点: SW1 (操作指定で閉じた状態を計算できます)"]);
+    }
+
+    /// A contact that is operated is no longer named as open.
+    /// 操作指定した接点は、開いている接点として示されません。
+    #[test]
+    fn an_operated_contact_is_not_named_as_open() {
+        let Some(r) = run_contact("pushbutton_no", &["SW1"]) else { return };
+        assert!(open_contacts(&r).is_empty(), "{:?}", r.warnings);
+    }
+
+    /// A break contact is closed in the drawing and is not named as open.
+    /// 図面の状態で閉じているb接点は、開いている接点として示されません。
+    #[test]
+    fn a_break_contact_is_not_named_as_open() {
+        let Some(r) = run_contact("emergency_stop", &[]) else { return };
+        assert!(open_contacts(&r).is_empty(), "{:?}", r.warnings);
+    }
+
+    /// A changeover contact is named because its make side is open in the drawing.
+    /// c接点は、a接点側が図面の状態で開いているため、参照記号が示されます。
+    #[test]
+    fn a_changeover_at_rest_is_named() {
+        let Some(r) = run_contact("relay_contact_co", &[]) else { return };
+        assert_eq!(open_contacts(&r).len(), 1, "{:?}", r.warnings);
+    }
+
+    /// Up to twenty open contacts are named, and the rest are given as a number.
+    /// 開いている接点は20個まで参照記号を示し、残りは個数で示します。
+    #[test]
+    fn many_open_contacts_are_shortened() {
+        let references: Vec<String> = (10..33).map(|n| format!("K{n}")).collect();
+        let text = open_contacts_warning(&references).unwrap();
+        assert!(text.contains("K29 ほか3個 (") && !text.contains("K30"), "{text}");
+        assert!(!open_contacts_warning(&references[..20]).unwrap().contains("ほか"));
+    }
+
+    /// When the only source names a pin that does not exist, the simulation error names the device and the pin.
+    /// 1つしかない電源の設定に存在しないピンがあると、シミュレーションのエラーに機器名とピン番号が示されます。
+    #[test]
+    fn a_source_with_a_missing_pin_is_named_in_the_simulation_error() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let defs = [role_def("u_bad", SimRole::Source, &[("1", 0.0, 0.0), ("2", 10.0, 0.0)], &["1", "9"])];
+        let mut sheet = Sheet::new("s", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
+        place(&mut sheet, "u_bad", "PS1", 20.0, 20.0, &[]);
+        let err = simulate_op_opts_with(&exe, &sheet, &defs, &SimOptions::default()).unwrap_err().to_string();
+        assert!(err.contains("PS1") && err.contains("ピン9"), "{err}");
     }
 }
