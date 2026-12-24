@@ -4,6 +4,7 @@
 
 import { deviceDescriptions } from "../canvas/panelMarks";
 import { defineStore } from "pinia";
+import { useProjectFileStore } from "./projectFile";
 import { resolveInstanceDef, resolveSymbolDef } from "../canvas/dynamicSymbol";
 import {
   sheetCoilLocations,
@@ -175,7 +176,13 @@ export const useDocumentStore = defineStore("document", {
       await this.loadFrameTemplates();
       await ipc.onPatch((patch) => {
         // 自分の編集は戻り値で適用済みなので、ここで新しく当たるのは他所 (AI・外部ツール) の編集
-        if (this.applyPatch(patch)) void this.refreshHistory();
+        if (!this.applyPatch(patch)) return;
+        void this.refreshHistory();
+        // 画面の「開く」「新規」は戻り値で適用したあと自分で保存先を決める (通知が先に届いた
+        // 場合も、そのあとで決め直す)。ここで新しく当たった入れ替えは外からのもの
+        if (patch.ops.some((op) => op.op === "project_replaced")) {
+          useProjectFileStore().replacedFromOutside();
+        }
       });
     },
 

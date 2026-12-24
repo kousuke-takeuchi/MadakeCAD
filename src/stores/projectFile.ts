@@ -127,6 +127,16 @@ export const useProjectFileStore = defineStore("projectFile", {
       doc.canRedo = false;
     },
 
+    /**
+     * 画面の外 (madake open・MCP・Link API・AI) が図面をまるごと入れ替えたときに呼ぶ。
+     * 前のファイルの保存先を忘れる: 覚えたままだと、次の上書き保存が前のファイルを
+     * 別の図面で上書きする。入れ替え後の図面は未保存として扱い、保存は保存先を聞く。
+     */
+    replacedFromOutside() {
+      this.path = null;
+      this.lastDxf = null;
+    },
+
     /** 空の新規プロジェクトを始める。保存先は無く、未保存の編集も無い状態から始まる。 */
     async create(name: string): Promise<Patch> {
       const patch = await ipc.newProject(name);

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4742 specification clauses** across 6 areas.
+**4747 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -963,6 +963,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Wire numbers are dropped when a macro is saved (they are renumbered per drawing), while net labels are kept as part of the circuit. <sub>`saving_a_macro_drops_wire_numbers_but_keeps_net_labels`</sub>
 - Saving refuses an empty selection, and an entity id that is not on the sheet is reported instead of silently skipped. <sub>`saving_a_macro_refuses_an_empty_or_unknown_selection`</sub>
 - A macro saved without an id gets a stable one derived from its name, so the save dialog only has to ask for a name. <sub>`a_macro_without_an_id_derives_one_from_its_name`</sub>
+- Macros whose names differ only in Japanese text get different ids and different files, so saving one does not overwrite the other. <sub>`macros_with_different_japanese_names_do_not_share_a_file`</sub>
+- Characters that cannot be part of a file name are replaced in the macro's file name, so a name like "A/B: 1" cannot leave the macros folder. <sub>`a_macro_file_name_never_leaves_the_folder`</sub>
 - Inserting a macro puts its base point exactly under the cursor position. <sub>`inserting_a_macro_lands_the_base_point_on_the_cursor`</sub>
 - Inserting a macro rotated turns the whole circuit around the insertion point and turns each symbol with it. <sub>`inserting_a_macro_rotated_turns_the_whole_circuit`</sub>
 - Inserting a macro renumbers its reference designators from the highest one already used in the project, keeping the macro's own relations (K1/K2 stay two different relays, and a coil and its contact keep sharing one designator). <sub>`inserting_a_macro_renumbers_references_after_the_existing_ones`</sub>
@@ -4788,6 +4790,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### Project file (open / save / recent files)
 
 - right after startup the loaded drawing counts as saved, with nothing unsaved <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- forgets the save location when the drawing is replaced from outside the window, so saving cannot overwrite the previous file <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- keeps the opened file as the save location even when the notice of the same replacement arrives first <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- does not forget the save location when the notice of the window's own open arrives afterwards <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - editing the drawing marks it as having unsaved changes <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - undoing back to the saved content still counts as unsaved <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - opening a file makes its path the save target and clears unsaved changes <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
