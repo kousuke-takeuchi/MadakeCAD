@@ -7,14 +7,14 @@
 //!   反映する。`参照記号:端子` を書く出力は必ずこれを通す (電線リスト・端子台チャートの接続先・
 //!   PLC入出力表の接続先・盤内配線図・クロスリファレンス表)。
 
-use crate::cable::{breakout_far_point, effective_wire};
+use crate::cable::{breakout_far_point, breakout_point, effective_wire};
 use crate::draft::natural_cmp;
 use crate::geometry::Point;
 use crate::harness::harness_name_of_wire;
-use crate::model::{Cable, CableCore, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet, SymbolInstance};
-use crate::netlist::{on_wire, CONNECT_EPS};
+use crate::model::{Cable, CableCore, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet, SymbolInstance, Wire};
+use crate::netlist::{on_wire, pin_positions, CONNECT_EPS};
 use crate::reports::endpoint_label;
-use crate::symbol::SymbolDef;
+use crate::symbol::{DefIndex, SymbolDef};
 use crate::terminal_chart::{is_terminal_block, TerminalLabels};
 
 impl Project {
@@ -81,16 +81,18 @@ pub struct PinConnection {
     pub color: String,
     pub sq: f64,
     pub part_no: String,
-    /// ハーネス名。芯はケーブルの参照記号。
+    /// ハーネス名。芯と、芯から分かれた配線はケーブルの参照記号。
     pub harness: String,
-    /// `W45/D-` の形のケーブル芯。配線では空。
+    /// `W45/D-` の形のケーブル芯。芯から分かれた配線でもその芯。それ以外の配線では空。
     pub cable_core: String,
 }
 
 /// 接続点 `at` (シンボル `part` の端子 `raw_pin`) に繋がる電線を集める。
 ///
 /// - 配線は、ネットリストと同じく `at` が線分上のどこかにあれば繋がる ([`on_wire`])。
-///   反対側は配線の端点のうち `at` でないもの (途中にある端子は両端)。
+///   反対側は配線の端点のうち、この端子の接続点でないもの (途中にある端子は両端)。端子台の
+///   左右の接続点は同じ端子なので、片側を通ってもう片側で終わる配線でも自分自身は反対側に数えない。
+///   区間ケーブルの芯から分かれた配線なら、分岐の先は芯のもう一方の端になる ([`wire_far_dest`])。
 /// - 区間ケーブルの芯は、端がこの端子に直接着くもの。反対側は芯のもう一方の端。
 /// - `index` は同じ番号の接続点が複数あるときの何番目か (1始まり。定義順、[`CoreEnd::Pin`] と同じ)。
 ///   `Some` はその接続点に着く芯だけ、`None` は番号が同じ接続点すべての芯。配線には効かない。
@@ -104,6 +106,14 @@ pub fn pin_connections(
     at: &Point,
     index: Option<u32>,
 ) -> Vec<PinConnection> {
+    // この端子の接続点すべて (端子台の左右など)
+    let own: Vec<Point> = match sheet.entities.get(&part) {
+        Some(Entity::Symbol(s)) => DefIndex::new(defs)
+            .get(s)
+            .map(|def| pin_positions(s, &def).into_iter().filter(|(no, _)| no == raw_pin).map(|(_, p)| p).collect())
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
     let mut out: Vec<PinConnection> = sheet
         .entities
         .values()
@@ -115,20 +125,21 @@ pub fn pin_connections(
             let far_points: Vec<Point> = [w.points.first(), w.points.last()]
                 .into_iter()
                 .flatten()
-                .filter(|p| p.distance_to(at) >= CONNECT_EPS)
+                .filter(|p| p.distance_to(at) >= CONNECT_EPS && own.iter().all(|o| p.distance_to(o) >= CONNECT_EPS))
                 .copied()
                 .collect();
             let spec = effective_wire(sheet, w);
+            let core = core_of_breakout(sheet, w.id);
             PinConnection {
                 wire_id: Some(w.id),
                 wire_no: w.net.as_deref().unwrap_or("").trim().to_string(),
-                dests: unique_names(far_points.iter().map(|p| endpoint_label(sheet, defs, p))),
+                dests: unique_names(far_points.iter().map(|p| wire_far_dest(sheet, defs, w, p))),
                 far_points,
                 color: spec.color,
                 sq: spec.sq,
                 part_no: spec.part_no.unwrap_or_default(),
-                harness: harness_name_of_wire(sheet, w),
-                cable_core: String::new(),
+                harness: core.map_or_else(|| harness_name_of_wire(sheet, w), |(c, ..)| c.reference.clone()),
+                cable_core: core.map(|(c, k, _)| format!("{}/{}", c.reference, k.core)).unwrap_or_default(),
             }
         })
         .collect();
@@ -155,11 +166,7 @@ pub fn pin_connections(
             .then(a.0.id.cmp(&b.0.id))
     });
     out.extend(cores.into_iter().map(|(c, core, end)| {
-        let other = match end {
-            RunEnd::A => RunEnd::B,
-            RunEnd::B => RunEnd::A,
-        };
-        let (dest, wire_no) = core_far_end(sheet, defs, c, core, other);
+        let (dest, wire_no) = core_far_end(sheet, defs, c, core, other_end(end));
         PinConnection {
             wire_id: None,
             wire_no,
@@ -175,8 +182,45 @@ pub fn pin_connections(
     out
 }
 
+/// 区間ケーブルのもう一方の端。
+pub(crate) fn other_end(end: RunEnd) -> RunEnd {
+    match end {
+        RunEnd::A => RunEnd::B,
+        RunEnd::B => RunEnd::A,
+    }
+}
+
+/// 配線`wire`が区間ケーブルの芯から分かれたものなら、その (ケーブル, 芯, 配線が着く端)。
+pub(crate) fn core_of_breakout(sheet: &Sheet, wire: EntityId) -> Option<(&Cable, &CableCore, RunEnd)> {
+    sheet.entities.values().find_map(|e| {
+        let Entity::Cable(c) = e else { return None };
+        if !c.is_run() {
+            return None;
+        }
+        c.cores.iter().find_map(|core| {
+            RunEnd::BOTH
+                .into_iter()
+                .find(|&end| matches!(core.end(end), Some(CoreEnd::Wire { wire: w }) if *w == wire))
+                .map(|end| (c, core, end))
+        })
+    })
+}
+
+/// 配線`w`の端`far`にあるものの表記。芯から分かれた配線の分岐側の端なら、芯のもう一方の端にあるもの。
+pub(crate) fn wire_far_dest(sheet: &Sheet, defs: &[SymbolDef], w: &Wire, far: &Point) -> String {
+    if let Some((c, core, end)) = core_of_breakout(sheet, w.id) {
+        if breakout_point(sheet, c, end, w.id).is_some_and(|p| p.distance_to(far) < CONNECT_EPS) {
+            let (dest, _) = core_far_end(sheet, defs, c, core, other_end(end));
+            if !dest.is_empty() {
+                return dest;
+            }
+        }
+    }
+    endpoint_label(sheet, defs, far)
+}
+
 /// 空と重複を除いた名前の列 (出た順)。
-fn unique_names(names: impl IntoIterator<Item = String>) -> Vec<String> {
+pub(crate) fn unique_names(names: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for n in names {
         if !n.is_empty() && !out.contains(&n) {
@@ -395,5 +439,52 @@ mod tests {
         assert_eq!(pin_connections(&sheet, &defs, j1, "1", &away, Some(1)).len(), 0);
         assert_eq!(pin_connections(&sheet, &defs, j1, "1", &away, Some(2)).len(), 1);
     }
-}
 
+    /// A wire that crosses one side of a terminal and ends on its other side does not list the terminal itself as a destination.
+    /// 端子の片側を通ってもう片側で終わる配線では、その端子自身は接続先に出ない。
+    #[test]
+    fn a_terminal_is_never_its_own_destination() {
+        let mut sheet = wired(&[(107.5, 50.0), (152.5, 50.0)]);
+        sheet.entities.retain(|_, e| !matches!(e, Entity::Symbol(s) if s.reference == "R2"));
+        let mut tb = symbol("terminal_block_1p", "TB1", &[]);
+        tb.at = Point::new(150.0, 50.0);
+        let (id, def) = (tb.id, crate::symbol::resolve_symbol("terminal_block_1p").unwrap());
+        let points = crate::netlist::pin_positions(&tb, &def);
+        sheet.entities.insert(id, Entity::Symbol(tb));
+        let defs = sheet_symbol_defs(&sheet);
+        assert_eq!(points.len(), 2);
+        for (pin, at) in points {
+            let c = pin_connections(&sheet, &defs, id, &pin, &at, None);
+            assert_eq!(c.len(), 1, "{at:?}");
+            assert_eq!(c[0].dests, ["R1:2"], "{at:?}");
+        }
+    }
+
+    /// From the terminal where a cable core's breakout wire ends, the destination is the far end of the core, with the core and cable names.
+    /// ケーブルの芯から分かれた配線が着く端子では、芯の反対側が接続先になり、芯とケーブルの名前も分かる。
+    #[test]
+    fn a_breakout_wire_leads_through_the_core_to_its_other_end() {
+        let lte = lte_sheet();
+        let c = connections_of(&lte.sheet, "J45", "2");
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].dests, ["USB1:2"]);
+        assert_eq!((c[0].cable_core.as_str(), c[0].harness.as_str()), ("W45/D-", "W45"));
+    }
+
+    /// When a core continues as a wire at both ends, each terminal leads to the terminal at the end of the other wire.
+    /// 芯の両側が配線に分かれている場合は、もう片方の配線の先の端子が接続先になる。
+    #[test]
+    fn a_core_with_wires_at_both_ends_leads_from_terminal_to_terminal() {
+        use crate::cable::test_support::{core, insert, run_cable, wire};
+        let mut sheet = wired(&[(107.5, 50.0), (110.0, 50.0)]);
+        let left = sheet.entities.values().find_map(|e| if let Entity::Wire(w) = e { Some(w.id) } else { None }).unwrap();
+        let right = insert(&mut sheet, Entity::Wire(wire(&[(122.5, 50.0), (120.0, 50.0)])));
+        let mut cable = run_cable("W1", 0.2, vec![core("1", "red", CoreEnd::Wire { wire: left }, CoreEnd::Wire { wire: right })]);
+        if let Entity::Cable(c) = &mut cable {
+            c.run = vec![Point::new(111.0, 50.0), Point::new(119.0, 50.0)];
+        }
+        insert(&mut sheet, cable);
+        assert_eq!(connections_of(&sheet, "R1", "2")[0].dests, ["R2:1"]);
+        assert_eq!(connections_of(&sheet, "R2", "1")[0].dests, ["R1:2"]);
+    }
+}

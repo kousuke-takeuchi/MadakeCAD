@@ -8,11 +8,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::conn::{pin_connections, PinConnection};
+use crate::conn::{pin_connections, unique_names, wire_far_dest, PinConnection};
 use crate::geometry::Point;
-use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance};
-use crate::netlist::{transform_local, CONNECT_EPS};
-use crate::reports::{csv_row, endpoint_label, fmt_num};
+use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, Wire};
+use crate::netlist::{segment_distance, transform_local, CONNECT_EPS};
+use crate::reports::{csv_row, fmt_num};
 use crate::symbol::{parse_terminal_no, resolve_symbol, sheet_symbol_defs, SymbolDef};
 use crate::verify::{Diagnostic, Severity};
 
@@ -1302,35 +1302,65 @@ fn side_at(sheet: &Sheet, defs: &[SymbolDef], tb_id: EntityId, raw_no: &str, at:
     side
 }
 
-/// 1本の配線が端子の2つの接続点を**通り抜ける**とき (どちらの端も接続点に無いとき) は、
-/// 配線の両端をそれぞれ近い方の接続点の側に分ける。分けないと両側に両端が並んでしまう。
+/// 配線`w`の端 (`from_start`なら始点、でなければ終点) から、配線に沿って`at`に着くまでの長さ。
+fn distance_along(w: &Wire, from_start: bool, at: &Point) -> f64 {
+    let mut points = w.points.clone();
+    if !from_start {
+        points.reverse();
+    }
+    let mut length = 0.0;
+    for seg in points.windows(2) {
+        if segment_distance(at, &seg[0], &seg[1]) < CONNECT_EPS {
+            return length + seg[0].distance_to(at);
+        }
+        length += seg[0].distance_to(&seg[1]);
+    }
+    f64::INFINITY
+}
+
+/// 1本の配線が端子の2つの接続点の両方に触れるとき、配線の両端を1つずつどちらかの側に分ける。
+/// 分けないと両側に同じ接続先が並んでしまう。
+///
+/// 端は、そこから配線に沿ってたどって**先に着く接続点**の側に載せる (直線距離では比べないので、
+/// 折り返す配線でも出ていく側に載る)。通り抜ける配線は両側に1つずつ、片側を通ってもう片側の
+/// 接続点で終わる配線は来た側だけに載る。2つの接続点の間は端子の中なので、端が1つも載らない側は
+/// この配線につながっていないものとする。両端とも端子自身の接続点なら (端子の左右を結ぶだけの配線)、
+/// 接続先の無い配線として両側に残す。
 fn split_passing_wires(sheet: &Sheet, defs: &[SymbolDef], a: (&mut Side, Point), b: (&mut Side, Point)) {
     let ((a, at_a), (b, at_b)) = (a, b);
-    let mut changed = false;
-    for ca in a.conns.iter_mut().filter(|c| c.wire_id.is_some()) {
-        let Some(cb) = b.conns.iter_mut().find(|c| c.wire_id == ca.wire_id) else {
-            continue;
-        };
-        let at_connection = |p: &Point| p.distance_to(&at_a) < CONNECT_EPS || p.distance_to(&at_b) < CONNECT_EPS;
-        if ca.far_points.len() != 2 || cb.far_points.len() != 2 || ca.far_points.iter().any(at_connection) {
+    let shared: Vec<EntityId> = a
+        .conns
+        .iter()
+        .filter_map(|c| c.wire_id)
+        .filter(|id| b.conns.iter().any(|c| c.wire_id == Some(*id)))
+        .collect();
+    for id in shared {
+        let Some(Entity::Wire(w)) = sheet.entities.get(&id) else { continue };
+        let ends: Vec<Point> =
+            a.conns.iter().filter(|c| c.wire_id == Some(id)).flat_map(|c| c.far_points.iter().copied()).collect();
+        if ends.is_empty() {
             continue;
         }
-        ca.far_points.retain(|p| p.distance_to(&at_a) < p.distance_to(&at_b));
-        cb.far_points.retain(|p| p.distance_to(&at_b) < p.distance_to(&at_a));
-        for c in [ca, cb] {
-            c.dests = c
-                .far_points
-                .iter()
-                .map(|p| endpoint_label(sheet, defs, p))
-                .filter(|l| !l.is_empty())
-                .collect();
+        let (mut near_a, mut near_b) = (Vec::new(), Vec::new());
+        for (end, from_start) in [(w.points.first(), true), (w.points.last(), false)] {
+            let Some(end) = end.filter(|p| ends.contains(p)) else { continue };
+            if distance_along(w, from_start, &at_a) <= distance_along(w, from_start, &at_b) {
+                near_a.push(*end);
+            } else {
+                near_b.push(*end);
+            }
         }
-        changed = true;
+        for (side, far_points) in [(&mut *a, near_a), (&mut *b, near_b)] {
+            if far_points.is_empty() {
+                side.conns.retain(|c| c.wire_id != Some(id));
+            } else if let Some(c) = side.conns.iter_mut().find(|c| c.wire_id == Some(id)) {
+                c.dests = unique_names(far_points.iter().map(|p| wire_far_dest(sheet, defs, w, p)));
+                c.far_points = far_points;
+            }
+        }
     }
-    if changed {
-        a.relabel();
-        b.relabel();
-    }
+    a.relabel();
+    b.relabel();
 }
 
 /// 電線の仕様表記 (線色・線径sq・品番)。空の項目は省く。
@@ -3252,5 +3282,64 @@ mod tests {
         assert_eq!(terminal_block_ids(&project), [id]);
         assert_eq!(terminal_block_infos(&project, None).len(), 1);
     }
-}
 
+    /// A wire that crosses the inside point of a terminal and ends on its outside point is listed on the inside only.
+    /// 端子の内部側の接続点を通って外部側の接続点で終わる配線は、内部側にだけ載る。
+    #[test]
+    fn a_wire_ending_on_the_far_side_of_a_terminal_is_listed_on_the_side_it_comes_from() {
+        let (mut sheet, id) = sheet_with_tb(4, 0);
+        add_resistor(&mut sheet, "R1", 70.0, 42.5);
+        add_wire(&mut sheet, (77.5, 42.5), (102.5, 42.5), |w| w.color = "red".into());
+        let chart = terminal_chart(&sheet, id).expect("chart");
+        let r = row(&chart, "1");
+        assert_eq!((r.internal.as_str(), r.external.as_str()), ("R1:2", ""));
+        assert_eq!((r.internal_wire.as_str(), r.external_wire.as_str()), ("red", ""));
+        assert!(!r.spare);
+    }
+
+    /// A wire that leaves a terminal on the outside and turns back to the left still shows its far end on the outside.
+    /// 端子の外部側から出て左へ折り返す配線でも、その先の接続先は外部側に載る。
+    #[test]
+    fn a_wire_that_doubles_back_keeps_its_far_end_on_the_side_it_leaves() {
+        let (mut sheet, id) = sheet_with_tb(4, 0);
+        add_resistor(&mut sheet, "R1", 70.0, 42.5);
+        add_resistor(&mut sheet, "R2", 42.5, 30.0);
+        add_wire(&mut sheet, (77.5, 42.5), (50.0, 30.0), |w| {
+            w.points.splice(1..1, [Point::new(110.0, 42.5), Point::new(110.0, 30.0)]);
+        });
+        let chart = terminal_chart(&sheet, id).expect("chart");
+        let r = row(&chart, "1");
+        assert_eq!((r.internal.as_str(), r.external.as_str()), ("R1:2", "R2:2"));
+    }
+
+    /// A wire that only loops from one side of a terminal to its other side leaves the terminal in use, without a destination.
+    /// 端子の片側からもう片側へ戻るだけの配線では、端子は予備にならず、接続先は空欄になる。
+    #[test]
+    fn a_wire_looping_back_to_the_same_terminal_has_no_destination() {
+        let (mut sheet, id) = sheet_with_tb(4, 0);
+        add_wire(&mut sheet, (97.5, 42.5), (102.5, 42.5), |w| {
+            w.points.splice(1..1, [Point::new(97.5, 30.0), Point::new(102.5, 30.0)]);
+        });
+        let chart = terminal_chart(&sheet, id).expect("chart");
+        let r = row(&chart, "1");
+        assert_eq!((r.internal.as_str(), r.external.as_str(), r.spare), ("", "", false));
+    }
+
+    /// A terminal wired to a cable core's breakout wire shows the part at the other end of the cable and the cable name.
+    /// ケーブルの芯から分かれた配線が着く端子には、ケーブルの反対側の機器とケーブル名が載る。
+    #[test]
+    fn a_terminal_on_a_breakout_wire_shows_the_other_end_of_the_cable() {
+        use crate::cable::test_support::{connector, core, insert, pin_end, run_cable, wire};
+        let (mut sheet, id) = sheet_with_tb(4, 0);
+        let j1 = insert(&mut sheet, Entity::Symbol(connector(3, "J1", 30.0, 50.0, false)));
+        let w = insert(&mut sheet, Entity::Wire(wire(&[(77.5, 42.5), (97.5, 42.5)])));
+        let mut cable = run_cable("W1", 0.2, vec![core("1", "red", pin_end(j1, "1"), crate::model::CoreEnd::Wire { wire: w })]);
+        if let Entity::Cable(c) = &mut cable {
+            c.run = vec![Point::new(37.5, 45.0), Point::new(75.0, 42.5)];
+        }
+        insert(&mut sheet, cable);
+        let chart = terminal_chart(&sheet, id).expect("chart");
+        let r = row(&chart, "1");
+        assert_eq!((r.internal.as_str(), r.external.as_str(), r.internal_harness.as_str()), ("J1:1", "", "W1"));
+    }
+}
