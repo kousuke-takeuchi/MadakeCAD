@@ -1025,7 +1025,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A result that lacks the value of a node is an error that names the node. <sub>`a_solution_missing_a_node_is_an_error`</sub>
 - An empty result for a circuit that has nodes is an error. <sub>`an_empty_solution_is_an_error`</sub>
 - A value that is not a finite number is an error. <sub>`a_value_that_is_not_finite_is_an_error`</sub>
-- a partial output with a normal exit is an error <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
+- A solver that ends normally but prints only some of the nodes is an error, not a result. <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
 
 ### panel
 
@@ -1511,7 +1511,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Applying a study case adds its switches, overrides and faults; values given explicitly in the same request win over the case. <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
 - A simulation request naming a study case uses that case's conditions, and an unknown case id is an error. <sub>`options_for_case_applies_the_named_case`</sub>
 - A study case's faults that sit on another sheet of the project are left out when simulating this sheet (no "not found" warning); faults whose target is on no sheet are kept so the simulation can warn about them. <sub>`faults_on_other_sheets_are_left_out`</sub>
-- a partial solution fails the simulation <sub>`a_partial_solution_fails_the_simulation`</sub>
+- A solver that returns only part of the circuit makes the simulation fail instead of showing 0 V. <sub>`a_partial_solution_fails_the_simulation`</sub>
 - A successful simulation says that it was solved and lists the assumptions of the calculation. <sub>`a_solved_result_states_its_status_and_assumptions`</sub>
 - On a 200 V circuit a wire without a length that is split by a junction close to its end carries the load current in every segment. <sub>`a_short_wire_segment_on_a_high_voltage_has_the_load_current`</sub>
 - A 14 sq wire carrying 60 A has no finding. <sub>`a_14_sq_wire_at_60_a_has_no_finding`</sub>
@@ -2132,15 +2132,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Views that show different pins of one reference, or the same pin key under two different references, are not reported. <sub>`views_with_different_pins_or_different_references_are_not_reported`</sub>
 - Views of one reference that carry two different part numbers are reported as a warning that names both views. <sub>`views_that_disagree_on_the_part_number_are_reported`</sub>
 - A view with a blank part number does not disagree with one that has it, and equal part numbers agree. <sub>`a_blank_part_number_does_not_disagree`</sub>
-- a partial solution is reported as a failed calculation <sub>`a_partial_solution_is_reported_as_a_failed_calculation`</sub>
-- a solver error is reported with its reason <sub>`a_solver_error_is_reported_with_its_reason`</sub>
-- a failed calculation still checks by approximation <sub>`a_failed_calculation_still_checks_by_approximation`</sub>
+- When ngspice ends normally but returns only part of the result, a warning says the calculation failed. <sub>`a_partial_solution_is_reported_as_a_failed_calculation`</sub>
+- When ngspice stops with an error, a warning says the calculation failed and gives the reason. <sub>`a_solver_error_is_reported_with_its_reason`</sub>
+- When the calculation fails, currents are still checked by the approximate method. <sub>`a_failed_calculation_still_checks_by_approximation`</sub>
 - Without ngspice the check says that it used the approximate method, and reports that no calculation ran. <sub>`without_a_solver_the_report_says_it_did_not_run`</sub>
 - A solved circuit is marked as solved and states the assumptions of the calculation. <sub>`a_solved_circuit_states_the_assumptions`</sub>
 - A sheet with a load but no power source says that current and voltage were not calculated. <sub>`a_load_without_a_source_is_not_evaluated`</sub>
 - A sheet with neither a load nor a power source gets no note about the calculation. <sub>`a_sheet_without_load_and_source_has_no_calculation_note`</sub>
 - A power source that is placed but not wired yet is calculated without a failure warning. <sub>`an_unwired_source_is_not_a_failed_calculation`</sub>
-- the fatal error line is the reason <sub>`the_fatal_error_line_is_the_reason`</sub>
+- The reason of a failed calculation is the fatal error line of ngspice, not a follow-on message. <sub>`the_fatal_error_line_is_the_reason`</sub>
 - A 14 sq wire carrying about 60 A is within its allowable current. <sub>`a_14_sq_wire_at_60_a_is_not_an_error`</sub>
 - A 14 sq wire carrying about 90 A is an error that states the conditions of the allowable current. <sub>`a_14_sq_wire_at_90_a_is_an_error_with_the_conditions`</sub>
 - A wire outside the allowable current table is only noted as not judged. <sub>`a_wire_outside_the_table_is_noted_as_unchecked`</sub>
@@ -2153,7 +2153,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Loads on either side of a changeover contact count as reachable from the source. <sub>`loads_on_both_sides_of_a_changeover_are_reachable`</sub>
 - A wire that is overloaded only when the changeover contact is operated is reported once, and the common wire is not charged with both sides at once. <sub>`each_side_of_a_changeover_is_checked_separately`</sub>
 - A finding that does not depend on the changeover position is listed only once. <sub>`a_finding_common_to_both_sides_is_listed_once`</sub>
-- a failure on either side of a changeover is a failed calculation <sub>`a_failure_on_either_side_of_a_changeover_is_a_failed_calculation`</sub>
+- When only the second calculation of a changeover contact fails, the sheet is still reported as a failed calculation. <sub>`a_failure_on_either_side_of_a_changeover_is_a_failed_calculation`</sub>
 - A changeover contact that selects between the two source terminals does not short the source. <sub>`a_changeover_between_the_source_terminals_is_not_a_short`</sub>
 - A switch whose conducting pins are set in the symbol passes power to the load behind it. <sub>`a_switch_with_explicit_pins_reaches_its_load`</sub>
 - Verification takes a make pushbutton as closed, so a thin wire to the load behind it is still reported. <sub>`a_load_behind_a_make_pushbutton_is_still_checked`</sub>

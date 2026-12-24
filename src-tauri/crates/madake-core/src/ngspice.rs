@@ -316,8 +316,8 @@ some noise line
 
     /// A solver that ends normally but prints only some of the nodes is an error, not a result.
     /// ngspiceが正常終了しても、一部の節点の値しか出力しないときはエラーになる。
-    #[cfg(unix)]
     #[test]
+    #[cfg(unix)]
     fn a_partial_output_with_a_normal_exit_is_an_error() {
         let ng = fake::exe("echo 'v(n1) = 2.400000e+01'\nexit 0");
         let deck = "* divider\nV1 n1 0 DC 24\nR1 n1 n2 6\nR2 n2 0 6\n";
