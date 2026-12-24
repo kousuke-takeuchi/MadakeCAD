@@ -274,13 +274,57 @@ impl Slots {
     }
 }
 
-/// 線番の選び方: 手動の名前 (数字以外) を自動採番より先に、その次は辞書順。
+/// 線番の優先順: 手動の名前 (数字以外) を自動採番より先に、同じ種類どうしは数の大きさを
+/// 考えた順 (「9」は「10」の前)、それも同じなら文字列の順。
+fn wire_no_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let generated = crate::wire_no::is_generated_number;
+    generated(a)
+        .cmp(&generated(b))
+        .then_with(|| crate::draft::natural_cmp(a, b))
+        .then_with(|| a.cmp(b))
+}
+
+/// ネットに使う線番 ([`wire_no_order`] で最初のもの)。
 fn pick_wire_no(nos: &[String]) -> Option<String> {
-    nos.iter()
-        .min_by(|a, b| {
-            (crate::wire_no::is_generated_number(a), *a).cmp(&(crate::wire_no::is_generated_number(b), *b))
+    nos.iter().min_by(|a, b| wire_no_order(a, b)).cloned()
+}
+
+/// 1つのネットに2種類以上の線番が書かれている箇所。
+#[derive(Debug, Clone, PartialEq)]
+pub struct WireNumberConflict {
+    pub net_name: String,
+    /// ネットの線番として使われるもの。
+    pub chosen: String,
+    /// 書かれている線番 (重複なし、優先順)。
+    pub numbers: Vec<String>,
+    /// ネットの配線すべて。
+    pub wire_ids: Vec<EntityId>,
+}
+
+/// 線番が食い違っているネットの一覧 (配線ごとのネット [`extract_wire_nets`] で調べる)。
+pub fn wire_number_conflicts(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<WireNumberConflict> {
+    extract_wire_nets(sheet, symbols)
+        .into_iter()
+        .filter_map(|net| {
+            let mut numbers: Vec<String> = net
+                .wire_ids
+                .iter()
+                .filter_map(|id| match sheet.entities.get(id) {
+                    Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                    _ => None,
+                })
+                .map(str::to_string)
+                .collect();
+            numbers.sort_by(|a, b| wire_no_order(a, b));
+            numbers.dedup();
+            (numbers.len() > 1).then(|| WireNumberConflict {
+                net_name: net.name,
+                chosen: numbers[0].clone(),
+                numbers,
+                wire_ids: net.wire_ids,
+            })
         })
-        .cloned()
+        .collect()
 }
 
 fn stray(report: &mut PortReport, c: &Cable, core: &CableCore, why: String) {
@@ -2290,5 +2334,64 @@ mod tests {
         names.sort();
         assert_eq!(names, vec!["N001", "N002"]);
         assert!(nets.iter().all(|n| n.label.is_none()));
+    }
+
+    /// つながった2本の配線に、それぞれ線番を書いたシート。
+    fn joined_wires(a: &str, b: &str) -> (Sheet, Vec<EntityId>) {
+        let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+        let mut ids = Vec::new();
+        for (no, x0, x1) in [(a, 10.0, 40.0), (b, 40.0, 70.0)] {
+            let mut e = wire(&[(x0, 50.0), (x1, 50.0)]);
+            let Entity::Wire(w) = &mut e else { unreachable!() };
+            w.net = Some(no.into());
+            ids.push(w.id);
+            sheet.entities.insert(e.id(), e);
+        }
+        ids.sort();
+        (sheet, ids)
+    }
+
+    fn joined_wire_no(a: &str, b: &str) -> Option<String> {
+        extract_netlist(&joined_wires(a, b).0, &builtin_symbols())[0].wire_no.clone()
+    }
+
+    /// When wires with different numbers are joined, the numerically smaller number is used ("9" before "10", "W9" before "W10").
+    /// 線番の違う配線がつながると、数として小さい番号が使われる (「10」より「9」、「W10」より「W9」)。
+    #[test]
+    fn the_numerically_smaller_wire_number_wins() {
+        assert_eq!(joined_wire_no("9", "10").as_deref(), Some("9"));
+        assert_eq!(joined_wire_no("10", "9").as_deref(), Some("9"));
+        assert_eq!(joined_wire_no("W10", "W9").as_deref(), Some("W9"));
+    }
+
+    /// A hand-written name wins over a plain number when wires are joined.
+    /// 配線がつながるとき、手書きの名前は数字だけの線番より優先される。
+    #[test]
+    fn a_hand_written_wire_name_wins_over_a_number() {
+        assert_eq!(joined_wire_no("5", "A1").as_deref(), Some("A1"));
+    }
+
+    /// A net that has two different wire numbers written on it is reported, with the number that is used listed first.
+    /// 1つのネットに2種類の線番があると報告され、使われる線番が先頭に並ぶ。
+    #[test]
+    fn a_net_with_two_wire_numbers_is_reported() {
+        let (sheet, ids) = joined_wires("10", "9");
+        assert_eq!(
+            wire_number_conflicts(&sheet, &builtin_symbols()),
+            vec![WireNumberConflict {
+                net_name: "9".into(),
+                chosen: "9".into(),
+                numbers: vec!["9".into(), "10".into()],
+                wire_ids: ids,
+            }]
+        );
+    }
+
+    /// A net whose wires all carry the same number is not reported.
+    /// 配線の線番がすべて同じネットは、報告されない。
+    #[test]
+    fn a_net_with_one_wire_number_is_not_reported() {
+        let (sheet, _) = joined_wires("9", " 9 ");
+        assert!(wire_number_conflicts(&sheet, &builtin_symbols()).is_empty());
     }
 }
