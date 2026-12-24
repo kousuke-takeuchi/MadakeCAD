@@ -92,6 +92,8 @@ pub struct SpiceDeck {
     pub pin_nodes: Vec<(EntityId, Vec<(String, String)>)>,
     /// 組み立て時の注意 (見つからない短絡ネット・参照記号など)。
     pub warnings: Vec<String>,
+    /// デッキ本文に出てくる節点名 (接地の "0" を除く。小文字・昇順・重複なし)。解に値が要る節点。
+    pub nodes: Vec<String>,
 }
 
 /// 座標→ノードクラスタキー (0.01mm量子化。実座標は2.5mmグリッド上なので十分)。
@@ -708,6 +710,18 @@ pub fn build_deck_with(
         warnings.push(format!("短絡指定: {label}"));
     }
 
+    // 配線していない電源のピンにも節点を割り当てる (接地とみなすと電源の短絡になり、計算できない)。
+    // 両方のピンがどこにもつながらない電源は接地から浮くので、漏れ抵抗を入れて解けるようにする
+    let mut floating_source = false;
+    for (_, _, pins) in &batteries {
+        let mut unwired = true;
+        for (_, p) in pins {
+            let key = node_key(*p);
+            unwired &= used_keys.insert(key) && key != gnd_key;
+        }
+        floating_source |= unwired;
+    }
+
     // ノード命名: GND=0、その他はキー昇順にn1..
     let mut names: BTreeMap<(i64, i64), String> = BTreeMap::new();
     names.insert(gnd_key, "0".into());
@@ -804,9 +818,19 @@ pub fn build_deck_with(
             el.name, el.node_a, el.node_b, el.ohms
         ));
     }
-    if has_roles {
+    if has_roles || floating_source {
         deck.push_str(&format!(".options rshunt={SHUNT_OHMS}\n"));
     }
+
+    // 素子の行 (名前 節点 節点 …) の節点が、解に値が要る節点
+    let nodes: BTreeSet<String> = deck
+        .lines()
+        .filter(|line| !line.starts_with(['*', '.']))
+        .flat_map(|line| line.split_whitespace().skip(1).take(2))
+        .filter(|node| *node != "0")
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let nodes = nodes.into_iter().collect();
 
     Ok(SpiceDeck {
         deck,
@@ -816,6 +840,7 @@ pub fn build_deck_with(
         load_terminals,
         pin_nodes,
         warnings,
+        nodes,
     })
 }
 
@@ -1237,5 +1262,44 @@ mod tests {
         let w = &d1.wire_elements[0];
         assert!(w.node_a == "0" || w.node_b == "0", "{w:?}");
         let _ = BTreeMap::<String, f64>::new();
+    }
+
+    /// The deck lists every node the solver has to give a value for, and ground is not in the list.
+    /// SPICEの回路には値が必要な節点の一覧が付き、接地は一覧に入らない。
+    #[test]
+    fn the_deck_lists_its_nodes_without_ground() {
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", 60.0, 100.0, "DC24V"),
+            symbol("fuse", "F1", 100.0, 100.0, "5A"),
+            wire(&[(67.5, 100.0), (92.5, 100.0)], 0.75, None),
+            wire(&[(107.5, 100.0), (120.0, 100.0), (120.0, 140.0), (52.5, 140.0), (52.5, 100.0)], 0.75, None),
+        ]);
+        let deck = build_deck(&sheet, &sheet_symbol_defs(&sheet)).unwrap();
+        assert_eq!(deck.nodes, ["n1", "n2", "n3"].map(String::from), "{}", deck.deck);
+    }
+
+    /// The nodes inside a current-limited converter are in the list too.
+    /// 電流制限のある変換器の内部の節点も、一覧に入る。
+    #[test]
+    fn the_nodes_inside_a_limited_converter_are_listed() {
+        let conv = role_symbol("t_conv", "converter", &[("1", 0.0), ("2", 10.0), ("3", 20.0), ("4", 30.0)], &["1", "2", "3", "4"]);
+        let mut sheet = sheet_with(vec![
+            symbol("battery", "BT1", 60.0, 100.0, "DC24V"),
+            symbol("t_conv", "U1", 150.0, 100.0, "12"),
+        ]);
+        for e in sheet.entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                if s.reference == "U1" {
+                    s.attrs.insert("i_limit_a".into(), "1".into());
+                }
+            }
+        }
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(conv);
+        let deck = build_deck(&sheet, &defs).unwrap();
+        for node in ["ci1", "co2", "co2x"] {
+            assert!(deck.nodes.iter().any(|n| n == node), "{node}: {:?}\n{}", deck.nodes, deck.deck);
+        }
+        assert!(deck.nodes.iter().all(|n| n != "0"));
     }
 }

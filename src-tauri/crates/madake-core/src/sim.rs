@@ -29,6 +29,14 @@ pub enum SimError {
     Ngspice(#[from] crate::ngspice::NgspiceError),
 }
 
+/// 計算の前提。シミュレーションと図面の検証が同じ文を出す。
+pub const ASSUMPTIONS: &[&str] = &[
+    "直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。",
+    "電流 (current_a) が未入力の負荷は、電流が流れないもの (1 MΩ) として計算しています。",
+    "突入電流と始動電流は計算していません。",
+    "ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。",
+];
+
 /// シミュレーションの条件。全項目が省略可 (省略 = 図面のまま)。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SimOptions {
@@ -145,6 +153,10 @@ pub struct SimOpResult {
     pub findings: Vec<SimFinding>,
     /// 電線・部品ごとの電流・電圧・限度・負荷率 (図面に重ねる表示とプローブ)。電線が先、それぞれ id 順。
     pub loads: Vec<EntityLoad>,
+    /// 計算の状態。結果が返るときは常に計算できている。
+    pub status: crate::verify::SolveStatus,
+    /// 計算の前提。
+    pub assumptions: Vec<String>,
 }
 
 /// 計算ケースを指定した依頼の条件。ケースの開路・置き換え・故障を `base` に足す (直接指定が優先)。
@@ -227,12 +239,16 @@ pub fn simulate_op_opts_with(
         faults: opts.faults.clone(),
     };
     let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
-    let volts = crate::ngspice::run_op(exe, &deck.deck)?;
+    let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
     let volt_of = |node: &str| -> f64 {
         if node == "0" {
             0.0
         } else {
-            volts.get(node).copied().unwrap_or(0.0)
+            // run_op が全節点の値を確かめているので、ここで欠けるのは不具合。0V とは読まない
+            volts.get(node).copied().unwrap_or_else(|| {
+                debug_assert!(false, "解にない節点: {node}");
+                f64::NAN
+            })
         }
     };
 
@@ -322,6 +338,8 @@ pub fn simulate_op_opts_with(
         warnings,
         findings,
         loads,
+        status: crate::verify::SolveStatus::Solved,
+        assumptions: ASSUMPTIONS.iter().map(|s| s.to_string()).collect(),
     })
 }
 
@@ -1385,5 +1403,34 @@ mod tests {
         assert_eq!(on1.faults, vec![SimFault::Open { wire_id: gone }]);
         let on2 = options_for_case(&p, Some(s2), Some(case.id), SimOptions::default()).unwrap();
         assert_eq!(on2.faults.len(), 2);
+    }
+
+    /// A solver that returns only part of the circuit makes the simulation fail instead of showing 0 V.
+    /// ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。
+    #[cfg(unix)]
+    #[test]
+    fn a_partial_solution_fails_the_simulation() {
+        let ng = crate::ngspice::fake::exe("echo 'v(n1) = 2.400000e+01'\nexit 0");
+        let sheet = series_circuit("2");
+        let err = simulate_op_with(&ng.path, &sheet, &sheet_symbol_defs(&sheet), &[]).unwrap_err();
+        assert!(
+            matches!(err, SimError::Ngspice(crate::ngspice::NgspiceError::Incomplete { .. })),
+            "{err:?}"
+        );
+    }
+
+    /// A successful simulation says that it was solved and lists the assumptions of the calculation.
+    /// シミュレーションに成功した結果には、計算できたことと計算の前提が示される。
+    #[test]
+    fn a_solved_result_states_its_status_and_assumptions() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let sheet = series_circuit("2");
+        let r = simulate_op_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &[]).unwrap();
+        assert_eq!(r.status, crate::verify::SolveStatus::Solved);
+        assert!(!r.assumptions.is_empty());
+        assert_eq!(r.assumptions, ASSUMPTIONS);
     }
 }

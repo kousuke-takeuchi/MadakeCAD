@@ -30,18 +30,89 @@ pub struct Diagnostic {
     pub entity_ids: Vec<EntityId>,
 }
 
+/// 回路計算 (ngspice) の状態。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum SolveStatus {
+    /// 回路計算の結果で判定した。
+    Solved,
+    /// 回路計算を実行したが失敗した。
+    Failed { reason: String },
+    /// 回路計算を実行していない。
+    NotRun { reason: String },
+}
+
+/// シート1枚の検証結果と、回路計算の状態・前提。
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub struct VerifyReport {
+    pub diagnostics: Vec<Diagnostic>,
+    pub solve: SolveStatus,
+    /// 計算の前提。電流と電圧を評価していなければ空。
+    pub assumptions: Vec<String>,
+}
+
+/// シート1枚の検証。指摘に加えて、回路計算の状態と計算の前提を返す (UI向け)。
+pub fn verify_sheet_report(sheet: &Sheet, symbols: &[SymbolDef]) -> VerifyReport {
+    report_with(sheet, symbols, crate::ngspice::find_ngspice().as_deref())
+}
+
+/// ngspiceの実行ファイルを指定して検証する (None は未検出)。
+fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>) -> VerifyReport {
+    if sheet.is_panel() {
+        return VerifyReport {
+            diagnostics: Vec::new(),
+            solve: SolveStatus::NotRun { reason: "盤レイアウトシートは回路計算の対象外です".into() },
+            assumptions: Vec::new(),
+        };
+    }
+    let solved = simulate(sheet, symbols, exe);
+    let mut diagnostics = verify_sheet_with(sheet, symbols, solved.result.as_ref());
+
+    let mut note = |severity: Severity, code: &str, message: String| {
+        diagnostics.push(Diagnostic { severity, code: code.into(), message, sheet_id: sheet.id, entity_ids: Vec::new() });
+    };
+    let mut assumptions = Vec::new();
+    if solved.has_source {
+        match &solved.status {
+            SolveStatus::Solved => {}
+            SolveStatus::Failed { reason } => note(
+                Severity::Warning,
+                "elec.solve_failed",
+                format!("回路計算に失敗しました。電流と電圧は近似計算で判定しています (原因: {reason})"),
+            ),
+            SolveStatus::NotRun { .. } => note(
+                Severity::Info,
+                "elec.approximate_mode",
+                "ngspiceが見つからないため、電流と電圧は近似計算で判定しています。ngspiceを導入すると回路計算で判定します".into(),
+            ),
+        }
+        assumptions = crate::sim::ASSUMPTIONS.iter().map(|s| s.to_string()).collect();
+        note(Severity::Info, "elec.assumptions", format!("計算の前提: {}", crate::sim::ASSUMPTIONS.join(" ")));
+    } else {
+        let defs = crate::symbol::DefIndex::new(symbols);
+        let has_load = sheet
+            .entities
+            .values()
+            .any(|e| matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| is_load(&d))));
+        if has_load {
+            note(
+                Severity::Info,
+                "elec.not_evaluated",
+                "このシートに電源がないため、電流と電圧は計算していません".into(),
+            );
+        }
+    }
+    VerifyReport { diagnostics, solve: solved.status, assumptions }
+}
+
 /// シート1枚のERC+電気検証。電流・電圧はngspiceのDC動作点解析を優先し、
-/// ngspice未導入(またはSPICE化不能)ならグラフ近似へフォールバックする。
+/// ngspice未導入または計算の失敗ならグラフ近似へフォールバックする (その旨を指摘に出す)。
 ///
 /// **盤レイアウトシート ([`crate::model::SheetKind::Panel`]) は対象外**。配線を持たない
 /// シートなので、未接続ピンや宙ぶらりんの配線として指摘されるものが無い。盤の検査は
 /// プロジェクト全体で行う ([`verify_project`] → [`crate::panel::panel_diagnostics`])。
 pub fn verify_sheet(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Diagnostic> {
-    if sheet.is_panel() {
-        return Vec::new();
-    }
-    let sim = simulate(sheet, symbols);
-    verify_sheet_with(sheet, symbols, sim.as_ref())
+    verify_sheet_report(sheet, symbols).diagnostics
 }
 
 /// プロジェクト全体のERC+電気検証。シートごとの検証に加え、ネットラベル関連のチェック
@@ -320,17 +391,63 @@ impl SimResult {
         if node == "0" {
             0.0
         } else {
-            self.voltages.get(node).copied().unwrap_or(0.0)
+            // run_op が全節点の値を確かめているので、ここで欠けるのは不具合。0V とは読まない
+            self.voltages.get(node).copied().unwrap_or_else(|| {
+                debug_assert!(false, "解にない節点: {node}");
+                f64::NAN
+            })
         }
     }
 }
 
-/// SPICE化してngspiceで解く。ngspice未検出・電源なし・実行失敗はNone。
-fn simulate(sheet: &Sheet, symbols: &[SymbolDef]) -> Option<SimResult> {
-    let deck = crate::spice::build_deck(sheet, symbols).ok()?;
-    let exe = crate::ngspice::find_ngspice()?;
-    let voltages = crate::ngspice::run_op(&exe, &deck.deck).ok()?;
-    Some(SimResult { voltages, deck })
+/// 回路計算の結果と、実行できたかどうか。
+struct Solve {
+    status: SolveStatus,
+    result: Option<SimResult>,
+    /// シートに電源がある (電流と電圧を評価する)。
+    has_source: bool,
+}
+
+/// SPICE化してngspiceで解く。解けないときは理由を状態に残す。
+fn simulate(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>) -> Solve {
+    let not_run = |reason: String, has_source: bool| Solve {
+        status: SolveStatus::NotRun { reason },
+        result: None,
+        has_source,
+    };
+    let deck = match crate::spice::build_deck(sheet, symbols) {
+        Ok(deck) => deck,
+        Err(crate::spice::SpiceError::NoSource) => return not_run("このシートに電源がありません".into(), false),
+    };
+    let Some(exe) = exe else {
+        return not_run("ngspiceが見つかりません".into(), true);
+    };
+    match crate::ngspice::run_op(exe, &deck.deck, &deck.nodes) {
+        Ok(voltages) => Solve {
+            status: SolveStatus::Solved,
+            result: Some(SimResult { voltages, deck }),
+            has_source: true,
+        },
+        Err(e) => Solve {
+            status: SolveStatus::Failed { reason: short_reason(&e) },
+            result: None,
+            has_source: true,
+        },
+    }
+}
+
+/// 指摘に載せる失敗の原因。ngspiceのエラー終了は出力全体が入っているので、エラーの1行だけにする。
+fn short_reason(error: &crate::ngspice::NgspiceError) -> String {
+    let crate::ngspice::NgspiceError::Failed(output) = error else {
+        return error.to_string();
+    };
+    let mut lines = output.lines().map(str::trim).filter(|l| !l.is_empty());
+    let find = |word: &str| lines.clone().find(|l| l.to_ascii_lowercase().contains(word));
+    let line = find("fatal").or_else(|| find("error")).or_else(|| lines.next_back());
+    match line {
+        Some(line) => format!("ngspiceがエラー終了しました: {}", line.chars().take(200).collect::<String>()),
+        None => "ngspiceがエラー終了しました".into(),
+    }
 }
 
 /// 銅の抵抗率 (Ω·mm²/m)。
@@ -413,12 +530,10 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
     // ネットごとの負荷電流合計 + 電流不明の負荷をInfo
     let mut net_current = vec![0.0f64; nets.len()];
     let mut source_voltage = None;
-    let mut has_battery = false;
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
         if def.id == "battery" {
-            has_battery = true;
             if source_voltage.is_none() {
                 source_voltage = parse_number(&s.value);
             }
@@ -592,15 +707,7 @@ fn electrical(sheet: &Sheet, symbols: &[SymbolDef], sim: Option<&SimResult>) -> 
         return diags;
     }
 
-    // ngspice未検出時のフォールバック: グラフ近似で判定 (Infoで明示)
-    if has_battery {
-        diags.push(diag(
-            Severity::Info,
-            "elec.approximate_mode",
-            "ngspice未検出のため電流・電圧はグラフ近似で判定しました (ngspiceを導入すると実回路解析になります)".into(),
-            Vec::new(),
-        ));
-    }
+    // 回路計算の結果がないときのフォールバック: グラフ近似で判定 (理由は report_with が指摘に出す)
 
     // 直列経路の近似: 導通部品(ヒューズ・スイッチ・接点)越しに電流を伝播する。
     // 橋の両側は同じ電流が流れるとみなしmaxを採る(並列分岐では過小評価になり得る第一版の割り切り)
@@ -1452,7 +1559,7 @@ mod tests {
         // 近似モードのInfo(ngspice未導入環境)は「問題」ではないので除外して判定
         let elec: Vec<_> = diags
             .iter()
-            .filter(|d| d.code.starts_with("elec.") && d.code != "elec.approximate_mode")
+            .filter(|d| d.code.starts_with("elec.") && d.code != "elec.approximate_mode" && d.code != "elec.assumptions")
             .collect();
         assert!(elec.is_empty(), "{elec:?}");
     }
@@ -1601,7 +1708,7 @@ mod tests {
     #[test]
     fn fallback_mode_emits_approximate_info() {
         let sheet = series_circuit(Some("1.0"), "5A", 0.75, None, false);
-        let diags = verify_sheet_with(&sheet, &sheet_symbol_defs(&sheet), None);
+        let diags = report_with(&sheet, &sheet_symbol_defs(&sheet), None).diagnostics;
         assert!(
             diags
                 .iter()
@@ -2331,5 +2438,136 @@ mod tests {
             vec![crate::block::test_view("U7", " P24X ", 40.0, 40.0, r#"{"left":[{"no":"6"}]}"#)],
         ]);
         assert!(of_code(&verify_project(&project), "erc.view_part_mismatch").is_empty());
+    }
+
+    fn report(sheet: &Sheet, exe: Option<&std::path::Path>) -> VerifyReport {
+        report_with(sheet, &sheet_symbol_defs(sheet), exe)
+    }
+
+    fn with_code<'a>(r: &'a VerifyReport, code: &str) -> Vec<&'a Diagnostic> {
+        r.diagnostics.iter().filter(|d| d.code == code).collect()
+    }
+
+    #[cfg(unix)]
+    fn assert_solve_failed(r: &VerifyReport) {
+        let found = with_code(r, "elec.solve_failed");
+        assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+        assert_eq!(found[0].severity, Severity::Warning);
+        assert!(found[0].entity_ids.is_empty());
+        let SolveStatus::Failed { reason } = &r.solve else { panic!("{:?}", r.solve) };
+        assert!(!reason.is_empty() && found[0].message.contains(reason.as_str()), "{found:?}");
+        assert!(with_code(r, "elec.approximate_mode").is_empty());
+        assert!(
+            r.diagnostics.iter().all(|d| !d.message.contains("見つから") && !d.message.contains("未検出")),
+            "{:?}",
+            r.diagnostics
+        );
+    }
+
+    /// When ngspice ends normally but returns only part of the result, a warning says the calculation failed.
+    /// ngspiceが一部の結果しか返さないときは、回路計算の失敗を警告する。
+    #[cfg(unix)]
+    #[test]
+    fn a_partial_solution_is_reported_as_a_failed_calculation() {
+        let ng = crate::ngspice::fake::exe("echo 'v(n1) = 2.400000e+01'\nexit 0");
+        let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
+        assert_solve_failed(&r);
+    }
+
+    /// When ngspice stops with an error, a warning says the calculation failed and gives the reason.
+    /// ngspiceがエラーで終了したときは、回路計算の失敗を原因とともに警告する。
+    #[cfg(unix)]
+    #[test]
+    fn a_solver_error_is_reported_with_its_reason() {
+        let ng = crate::ngspice::fake::exe("echo 'Error: singular matrix'\nexit 1");
+        let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
+        assert_solve_failed(&r);
+        assert!(with_code(&r, "elec.solve_failed")[0].message.contains("singular matrix"));
+    }
+
+    /// When the calculation fails, currents are still checked by the approximate method.
+    /// 回路計算に失敗しても、電流は近似計算で確認される。
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_calculation_still_checks_by_approximation() {
+        let ng = crate::ngspice::fake::exe("exit 1");
+        let r = report(&series_circuit(Some("10"), "5A", 0.3, None, false), Some(&ng.path));
+        assert!(!with_code(&r, "elec.wire_ampacity").is_empty(), "{:?}", r.diagnostics);
+    }
+
+    /// Without ngspice the check says that it used the approximate method, and reports that no calculation ran.
+    /// ngspiceがないときは近似計算で判定したことを知らせ、回路計算は実行していないと示す。
+    #[test]
+    fn without_a_solver_the_report_says_it_did_not_run() {
+        let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), None);
+        let found = with_code(&r, "elec.approximate_mode");
+        assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+        assert_eq!(found[0].severity, Severity::Info);
+        assert!(matches!(&r.solve, SolveStatus::NotRun { reason } if !reason.is_empty()), "{:?}", r.solve);
+    }
+
+    /// A solved circuit is marked as solved and states the assumptions of the calculation.
+    /// 回路計算ができた図面では、計算できたことと計算の前提が示される。
+    #[test]
+    fn a_solved_circuit_states_the_assumptions() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&exe));
+        assert_eq!(r.solve, SolveStatus::Solved, "{:?}", r.diagnostics);
+        assert_eq!(r.assumptions, crate::sim::ASSUMPTIONS);
+        let found = with_code(&r, "elec.assumptions");
+        assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+        assert_eq!(found[0].severity, Severity::Info);
+        assert_eq!(found[0].message, format!("計算の前提: {}", crate::sim::ASSUMPTIONS.join(" ")));
+    }
+
+    /// A sheet with a load but no power source says that current and voltage were not calculated.
+    /// 負荷があって電源がないシートでは、電流と電圧を計算していないことを知らせる。
+    #[test]
+    fn a_load_without_a_source_is_not_evaluated() {
+        let r = report(&sheet_with(vec![symbol("lamp", "L1", 100.0, 50.0)]), None);
+        let found = with_code(&r, "elec.not_evaluated");
+        assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+        assert_eq!(found[0].severity, Severity::Info);
+        assert!(matches!(r.solve, SolveStatus::NotRun { .. }));
+        assert!(r.assumptions.is_empty());
+        assert!(with_code(&r, "elec.assumptions").is_empty());
+    }
+
+    /// A sheet with neither a load nor a power source gets no note about the calculation.
+    /// 負荷も電源もないシートには、回路計算についての通知を出さない。
+    #[test]
+    fn a_sheet_without_load_and_source_has_no_calculation_note() {
+        let r = report(&sheet_with(vec![symbol("resistor", "R1", 100.0, 50.0)]), None);
+        for code in ["elec.not_evaluated", "elec.assumptions", "elec.approximate_mode", "elec.solve_failed"] {
+            assert!(with_code(&r, code).is_empty(), "{code}: {:?}", r.diagnostics);
+        }
+        assert!(r.assumptions.is_empty());
+    }
+
+    /// A power source that is placed but not wired yet is calculated without a failure warning.
+    /// 電源を置いただけで配線していない図面でも、回路計算の失敗にはならない。
+    #[test]
+    fn an_unwired_source_is_not_a_failed_calculation() {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
+        let sheet = sheet_with(vec![symbol("battery", "BT1", 100.0, 50.0), symbol("battery", "BT2", 200.0, 50.0)]);
+        let r = report(&sheet, Some(&exe));
+        assert_eq!(r.solve, SolveStatus::Solved, "{:?}", r.diagnostics);
+    }
+
+    /// The reason of a failed calculation is the fatal error line of ngspice, not a follow-on message.
+    /// 回路計算の失敗の原因には、後に続くメッセージではなくngspiceの致命的エラーの行を示す。
+    #[cfg(unix)]
+    #[test]
+    fn the_fatal_error_line_is_the_reason() {
+        let ng = crate::ngspice::fake::exe("echo 'Error: incomplete netlist'\necho 'Fatal error: shorted VSRC' >&2\nexit 1");
+        let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
+        let SolveStatus::Failed { reason } = &r.solve else { panic!("{:?}", r.solve) };
+        assert!(reason.contains("shorted VSRC"), "{reason}");
     }
 }
