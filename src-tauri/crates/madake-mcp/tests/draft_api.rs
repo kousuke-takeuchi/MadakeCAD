@@ -382,7 +382,7 @@ async fn two_drafts_and_a_check_through_the_link_api() {
     assert_eq!(check["source_nets"], check["matched"], "{check}");
 }
 
-/// Writes both drafted sheets as SVG for a look with a renderer (run by hand: `cargo test -p madake-mcp --test draft_api -- --ignored`).
+/// Writes both drafted sheets as SVG for a look with a renderer (run by hand: `cargo test -p madake-mcp --test it draft_api:: -- --ignored`).
 /// 下書きした2枚をSVGに書き出す (目で見るための手動の試験。--ignored を付けて実行する)。
 #[tokio::test]
 #[ignore]

@@ -208,8 +208,8 @@ revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複
 | 対象 | 場所 | 実行 |
 |---|---|---|
 | コアロジック | 各`.rs`の`#[cfg(test)]`(madake-coreに集中) | `cd src-tauri && cargo test` |
-| Link API統合 | `madake-mcp/tests/link_export.rs`・`agent_api.rs`(サーバ不要、Router直呼び) | 同上 |
-| AIチャット | `madake-agent/tests/`(claudeはフェイクスクリプト) | 同上 |
+| Link API統合 | `madake-mcp/tests/link_export.rs`・`agent_api.rs`(サーバ不要、Router直呼び)。新しいファイルは`tests/it.rs`に`mod`で足す(環境変数を書き換えるものは`Cargo.toml`に単独の`[[test]]`) | `cargo test -p madake-mcp --test it <ファイル名>::` |
+| AIチャット | `madake-agent/tests/`(claudeはフェイクスクリプト)。ファイルの足し方は上と同じ | `cargo test -p madake-agent --test it <ファイル名>::` |
 | フロントの純ロジック | `src/**/*.test.ts`(ストア・dynamicSymbol・viewport等) | `npx vitest run` |
 | UIの見た目・操作 | ブラウザ http://localhost:1420 (実バックエンド接続) | 手動/ブラウザ自動化 |
 | ngspice実機 | 検出時のみ走るテスト(未導入環境ではスキップ) | 同上 |

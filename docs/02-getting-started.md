@@ -48,7 +48,11 @@ python3 -m unittest discover -s freecad-addon/tests   # FreeCAD add-on's pure-Py
 
 `cargo test` from `src-tauri` already covers the whole workspace (`Cargo.toml` has no `default-members`), so it is equivalent to `cargo test --workspace`.
 
-`scripts/check-all.sh` runs all of the above at the same time and prints one table with the result and the seconds of each check (about one minute once the Rust build is warm; `--fast` leaves out the API and agent crates). Run it once per branch before a push. The time budget is 180 seconds for the whole run; when a run goes over it, find the slow step and fix it instead of waiting.
+`scripts/check-all.sh` runs the checks above at the same time and prints one table with the result and the seconds of each check (one to two minutes once the Rust build is warm). Its Rust step tests the four library crates, as CI does, and then compile-checks the Tauri shell with `cargo check -p madake-cad`; the installers of CI's `bundle` job are not built. `--fast` leaves out the API and agent crates and the shell check. Run it once per branch before a push. The time budget is 180 seconds for the whole run; when a run goes over it, find the slow step and fix it instead of waiting.
+
+The development profile keeps only line numbers as debug information and builds the dependencies and `madake-core` with `opt-level = 1` (the tests run about ten times faster). A debugger therefore shows no local variables; set `CARGO_PROFILE_DEV_DEBUG=full` for a run where you need them.
+
+Integration tests of `madake-mcp` and `madake-agent` are not picked up by file name: a new file under `tests/` must be added as `mod <name>;` in `tests/it.rs` (one merged binary), or, when it sets environment variables, as its own `[[test]]` in the crate's `Cargo.toml`. A test in `it.rs` fails when a file is in neither. Run one file of the merged binary with `cargo test -p madake-mcp --test it <file name>::`.
 
 While the app runs, a built-in server listens on `127.0.0.1:9310` (MCP at `/mcp`, REST at `/api/v1`).
 

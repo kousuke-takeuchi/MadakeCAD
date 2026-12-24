@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4050仕様項目**。
+全6領域・**4057仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -781,6 +781,11 @@
 - 残すバックアップは1つだけで、3回目の保存では2回目の内容に入れ替わる。 <sub>`only_the_latest_previous_content_is_kept_as_a_backup`</sub>
 - 新しいファイルへの最初の保存ではバックアップを作らず、フォルダにほかのファイルも残さない。 <sub>`the_first_save_makes_no_backup_and_leaves_no_temporary_file`</sub>
 - 最後まで終えられなかった保存は、元のファイルをそのまま残し、書きかけのファイルも隣に残さない。 <sub>`a_save_that_fails_leaves_the_existing_file_untouched`</sub>
+- 読み取り専用の図面は置き換えない。保存は断られ、ファイルもフォルダの中身も元のまま残る。 <sub>`a_read_only_file_is_not_replaced`</sub>
+- バックアップを書けないとき、エラーはバックアップのファイル名を挙げ、別の名前での保存を案内する。 <sub>`a_backup_that_cannot_be_written_is_named_in_the_error`</sub>
+- シンボリックリンクを通して保存すると、リンクの先のファイルが置き換わり、リンクは残る。 <sub>`saving_through_a_link_replaces_the_file_it_points_to`</sub>
+- 保存したファイルは、保存する前のファイルのアクセス権を引き継ぐ。 <sub>`a_saved_file_keeps_its_access_rights`</sub>
+- ディスクへ流す操作に対応していない保存先でも保存は断らない。空き容量の不足は断る理由になる。 <sub>`only_an_unsupported_flush_is_ignored`</sub>
 - 存在しないフォルダへの保存は、何も作らずにエラーで断る。 <sub>`saving_into_a_missing_folder_is_refused`</sub>
 - 保存された.mdkprojはformat_version付きの整形JSONで、gitの差分が読みやすい。 <sub>`saved_file_is_pretty_json_with_format_version`</sub>
 - 存在しないファイルの読み込みはパニックせずエラーを返す。 <sub>`loading_missing_file_is_an_error`</sub>
@@ -2245,6 +2250,10 @@
 - この起動のidを持つエージェント自身のリクエストと、ヘッダの無い外部クライアントは今までどおり通る。 <sub>`this_run_and_external_clients_are_served`</sub>
 - アプリを起動するたびに別のインスタンスidになる。 <sub>`each_app_run_gets_its_own_instance_id`</sub>
 
+### it
+
+- このフォルダのテストファイルは必ず実行される。まとめた実行ファイルのモジュールか、Cargo.tomlに書いた単独のテストのどちらかになっている。 <sub>`every_test_file_is_registered`</sub>
+
 ### REST Link API
 
 - RESTの部品エンドポイントは検索(サンプル含む)・登録更新・カテゴリ絞り込み・削除・電線品番一覧に対応する。 <sub>`parts_endpoints_search_upsert_delete`</sub>
@@ -2535,6 +2544,10 @@
 - 「models/」付きで貼り付けたモデル名でも、正しいエンドポイントへ1回だけつながる。 <sub>`a_model_name_with_the_models_prefix_still_works`</sub>
 - モデル名が無いときは通信する前にターンを止め、どこを埋めればよいかを伝える。 <sub>`an_empty_model_name_stops_before_any_request`</sub>
 - 発言に付けた画像とPDFは、inline_dataの部品として本文の部品の前に載ってGeminiへ届く。 <sub>`attachments_reach_gemini_as_inline_data_parts`</sub>
+
+### it
+
+- このフォルダのテストファイルは必ず実行される。まとめた実行ファイルのモジュールか、Cargo.tomlに書いた単独のテストのどちらかになっている。 <sub>`every_test_file_is_registered`</sub>
 
 ### 規格知識の注入
 

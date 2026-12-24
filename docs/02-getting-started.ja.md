@@ -48,7 +48,11 @@ python3 -m unittest discover -s freecad-addon/tests   # FreeCADアドオンの�
 
 `src-tauri`での`cargo test`は`Cargo.toml`に`default-members`が無いためワークスペース全体を対象にする(`cargo test --workspace`と同じ)。
 
-`scripts/check-all.sh`は上の検査を全部同時に走らせ、検査ごとの結果と秒数を1つの表で出す(Rustのビルドが済んでいれば約1分。`--fast`はAPIとエージェントのクレートを省く)。ブランチごとにpushの前に1回走らせる。全体の時間の上限は180秒で、超えたら待たずに遅い検査を見つけて直す。
+`scripts/check-all.sh`は上の検査を同時に実行し、検査ごとの結果と秒数を1つの表で出す(Rustのビルドが済んでいれば1〜2分)。Rustの検査はCIと同じ4つのライブラリクレートをテストし、続けてTauri本体を`cargo check -p madake-cad`でコンパイルだけ確認する。CIの`bundle`ジョブのインストーラは作らない。`--fast`はAPIとエージェントのクレート、Tauri本体の確認を省く。ブランチごとにpushの前に1回実行する。全体の時間の上限は180秒で、超えたら待たずに遅い検査を見つけて直す。
+
+開発用のプロファイルはデバッグ情報を行番号だけにし、依存クレートと`madake-core`を`opt-level = 1`でビルドする(テストの実行が約10倍速くなる)。そのためデバッガにローカル変数は出ない。必要なときは`CARGO_PROFILE_DEV_DEBUG=full`を付けて実行する。
+
+`madake-mcp`と`madake-agent`の統合テストは、ファイル名では拾われない。`tests/`に足したファイルは、`tests/it.rs`に`mod <名前>;`として足す(1本にまとめた実行ファイル)。環境変数を書き換えるテストは、クレートの`Cargo.toml`に単独の`[[test]]`として足す。どちらにも無いファイルがあると`it.rs`のテストが失敗する。まとめた実行ファイルの1ファイル分だけを実行するには`cargo test -p madake-mcp --test it <ファイル名>::`を使う。
 
 アプリ起動:
 

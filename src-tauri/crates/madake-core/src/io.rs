@@ -56,30 +56,77 @@ pub fn backup_path(path: &Path) -> std::path::PathBuf {
 
 /// `path`を`contents`で置き換える。途中で失敗したら`path`は元のまま残り、一時ファイルは消す。
 ///
-/// 一時ファイルは保存先と同じフォルダに置く (名前の付け替えを同じファイルシステムの中で済ませるため)。
-/// 既にファイルがあれば、置き換える前に`.bak`へ写す。写せなければ保存そのものをやめる
-/// (1つ前の内容を残せないまま上書きしない)。
+/// - 一時ファイルは保存先と同じフォルダに置く (名前の付け替えを同じファイルシステムの中で済ませるため)。
+/// - 保存先がシンボリックリンクなら、リンクの先のファイルを置き換える (リンクは残す)。
+/// - 読み取り専用のファイルは置き換えずに断る (名前の付け替えはファイルの属性を見ないため、ここで調べる)。
+/// - 既にファイルがあれば、置き換える前に`.bak`へ写す。写しも一時ファイル経由なので、写しに失敗しても
+///   前の`.bak`は残る。写せなければ保存そのものをやめる (1つ前の内容を残せないまま上書きしない)。
+/// - 置き換えたあとのファイルは、元のファイルの権限を引き継ぐ。
 fn write_replacing(path: &Path, contents: &[u8]) -> Result<()> {
     use std::io::Write;
-    let dir = path
+    // 既にあるファイルは実体の場所へ直す (リンクをたどる)。無ければ渡された場所のまま
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let existing = std::fs::metadata(&target).ok().filter(|m| m.is_file());
+    if existing.as_ref().is_some_and(|m| m.permissions().readonly()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("{} は読み取り専用です。別の名前で保存してください", target.display()),
+        )
+        .into());
+    }
+    let dir = target
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let temp = dir.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // 残ってしまったときにどの図面のものか分かる名前にする
+    let unique = uuid::Uuid::new_v4();
+    let temp = dir.join(format!(".{name}.{unique}.tmp"));
+    let backup_temp = dir.join(format!(".{name}.{unique}.bak.tmp"));
+    let backup = backup_path(&target);
+
     let written = (|| -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&temp)?;
-        file.write_all(contents)?;
-        file.sync_all()?;
-        if path.is_file() {
-            std::fs::copy(path, backup_path(path))?;
+        {
+            let mut file = std::fs::File::create(&temp)?;
+            file.write_all(contents)?;
+            sync_to_disk(&file)?;
         }
-        std::fs::rename(&temp, path)
+        if let Some(meta) = &existing {
+            std::fs::set_permissions(&temp, meta.permissions())?;
+            std::fs::copy(&target, &backup_temp)
+                .and_then(|_| std::fs::rename(&backup_temp, &backup))
+                .map_err(|e| {
+                    std::io::Error::new(
+                        e.kind(),
+                        format!(
+                            "バックアップ {} を作れないため保存をやめました ({e})。別の名前で保存してください",
+                            backup.display()
+                        ),
+                    )
+                })?;
+        }
+        std::fs::rename(&temp, &target)
     })();
     if let Err(e) = written {
         let _ = std::fs::remove_file(&temp);
+        let _ = std::fs::remove_file(&backup_temp);
         return Err(e.into());
     }
     Ok(())
+}
+
+/// 書いた内容をディスクへ流す。流す操作そのものに対応していない保存先 (一部のネットワークドライブ)
+/// では流さずに続ける。空き容量の不足や読み書きの失敗はそのままエラーにする。
+fn sync_to_disk(file: &std::fs::File) -> std::io::Result<()> {
+    match file.sync_all() {
+        Err(e) if sync_is_unsupported(&e) => Ok(()),
+        other => other,
+    }
+}
+
+/// ディスクへ流す操作に保存先が対応していないことを表すエラーか (ENOTTY=25, EINVAL=22, ENOTSUP=45/95)。
+fn sync_is_unsupported(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::Unsupported || matches!(e.raw_os_error(), Some(22 | 25 | 45 | 95))
 }
 
 /// プロジェクトを読み込む。アプリより新しい形式のファイルは断り ([`check_format_version`])、
@@ -273,6 +320,94 @@ mod tests {
         names.sort();
         assert_eq!(names, ["drawing.mdkproj", "drawing.mdkproj.bak"]);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A read-only drawing is not replaced: the save is refused and the file and its folder stay as they were.
+    /// 読み取り専用の図面は置き換えない。保存は断られ、ファイルもフォルダの中身も元のまま残る。
+    #[test]
+    fn a_read_only_file_is_not_replaced() {
+        let dir = save_dir("read-only");
+        let path = dir.join("drawing.mdkproj");
+        save_project(&path, &Project::new("kept")).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&path, perms).unwrap();
+
+        let error = save_project(&path, &Project::new("lost")).unwrap_err().to_string();
+
+        assert!(error.contains("読み取り専用"), "理由が伝わらない: {error}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        std::fs::set_permissions(&path, perms).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// When the backup cannot be written, the error names the backup file and suggests saving under another name.
+    /// バックアップを書けないとき、エラーはバックアップのファイル名を挙げ、別の名前での保存を案内する。
+    #[test]
+    fn a_backup_that_cannot_be_written_is_named_in_the_error() {
+        let dir = save_dir("backup-error");
+        let path = dir.join("drawing.mdkproj");
+        save_project(&path, &Project::new("kept")).unwrap();
+        std::fs::create_dir(dir.join("drawing.mdkproj.bak")).unwrap();
+
+        let error = save_project(&path, &Project::new("lost")).unwrap_err().to_string();
+
+        assert!(error.contains("drawing.mdkproj.bak"), "{error}");
+        assert!(error.contains("別の名前で保存"), "{error}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    /// Saving through a symbolic link replaces the file the link points to and keeps the link.
+    /// シンボリックリンクを通して保存すると、リンクの先のファイルが置き換わり、リンクは残る。
+    #[test]
+    fn saving_through_a_link_replaces_the_file_it_points_to() {
+        let dir = save_dir("link");
+        let real_dir = dir.join("real");
+        std::fs::create_dir(&real_dir).unwrap();
+        let real = real_dir.join("drawing.mdkproj");
+        save_project(&real, &Project::new("first")).unwrap();
+        let link = dir.join("link.mdkproj");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        save_project(&link, &Project::new("second")).unwrap();
+
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(load_project(&real).unwrap().name, "second");
+        assert_eq!(load_project(&real_dir.join("drawing.mdkproj.bak")).unwrap().name, "first");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    /// A saved file keeps the access rights the file had before the save.
+    /// 保存したファイルは、保存する前のファイルのアクセス権を引き継ぐ。
+    #[test]
+    fn a_saved_file_keeps_its_access_rights() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = save_dir("rights");
+        let path = dir.join("drawing.mdkproj");
+        save_project(&path, &Project::new("first")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+        save_project(&path, &Project::new("second")).unwrap();
+
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A storage that cannot flush to disk is not a reason to refuse a save, but a full disk is.
+    /// ディスクへ流す操作に対応していない保存先でも保存は断らない。空き容量の不足は断る理由になる。
+    #[test]
+    fn only_an_unsupported_flush_is_ignored() {
+        assert!(sync_is_unsupported(&std::io::Error::from(std::io::ErrorKind::Unsupported)));
+        assert!(sync_is_unsupported(&std::io::Error::from_raw_os_error(25)));
+        assert!(!sync_is_unsupported(&std::io::Error::from(std::io::ErrorKind::StorageFull)));
+        assert!(!sync_is_unsupported(&std::io::Error::from(std::io::ErrorKind::PermissionDenied)));
     }
 
     /// Saving into a folder that does not exist is refused with an error instead of creating anything.

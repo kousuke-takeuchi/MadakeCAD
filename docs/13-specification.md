@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4050 specification clauses** across 6 areas.
+**4057 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -781,6 +781,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Only one backup is kept: the third save replaces the backup with the second content. <sub>`only_the_latest_previous_content_is_kept_as_a_backup`</sub>
 - The first save of a new file makes no backup and leaves no other file in the folder. <sub>`the_first_save_makes_no_backup_and_leaves_no_temporary_file`</sub>
 - A save that cannot finish leaves the existing file exactly as it was and no half-written file beside it. <sub>`a_save_that_fails_leaves_the_existing_file_untouched`</sub>
+- A read-only drawing is not replaced: the save is refused and the file and its folder stay as they were. <sub>`a_read_only_file_is_not_replaced`</sub>
+- When the backup cannot be written, the error names the backup file and suggests saving under another name. <sub>`a_backup_that_cannot_be_written_is_named_in_the_error`</sub>
+- Saving through a symbolic link replaces the file the link points to and keeps the link. <sub>`saving_through_a_link_replaces_the_file_it_points_to`</sub>
+- A saved file keeps the access rights the file had before the save. <sub>`a_saved_file_keeps_its_access_rights`</sub>
+- A storage that cannot flush to disk is not a reason to refuse a save, but a full disk is. <sub>`only_an_unsupported_flush_is_ignored`</sub>
 - Saving into a folder that does not exist is refused with an error instead of creating anything. <sub>`saving_into_a_missing_folder_is_refused`</sub>
 - The saved .mdkproj file is pretty-printed JSON with a format_version field, so it diffs well in git. <sub>`saved_file_is_pretty_json_with_format_version`</sub>
 - Loading a missing file returns an error instead of panicking. <sub>`loading_missing_file_is_an_error`</sub>
@@ -2179,7 +2184,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Over MCP the draft tool adds the sheet and the check tool reports a half-drawn set as not ok, then ok once both sheets exist. <sub>`the_mcp_tools_draft_and_check`</sub>
 - The Link API draft endpoint returns the plan summary with the new sheet id, and refuses bad bodies with 400 and no change. <sub>`the_link_api_drafts_and_refuses_bad_bodies`</sub>
 - Two draft requests that together cover the source, then the check, all through the Link API: the check says ok. <sub>`two_drafts_and_a_check_through_the_link_api`</sub>
-- Writes both drafted sheets as SVG for a look with a renderer (run by hand: `cargo test -p madake-mcp --test draft_api -- --ignored`). <sub>`export_the_drafted_sheets_as_svg`</sub>
+- Writes both drafted sheets as SVG for a look with a renderer (run by hand: `cargo test -p madake-mcp --test it draft_api:: -- --ignored`). <sub>`export_the_drafted_sheets_as_svg`</sub>
 - planned_sheets is read by the MCP parameter type, including its hand-written reader, and a wrong type is refused. <sub>`planned_sheets_round_trips_through_the_mcp_params`</sub>
 - The draft tool description tells the caller to pass the names of all sheets so that tags keep room for them. <sub>`the_draft_tool_description_mentions_planned_sheets`</sub>
 - Through the Link API, planned_sheets reaches the planner: a blank entry is refused (400, and the planner's message names the field), and nothing changes. <sub>`the_link_api_reads_planned_sheets`</sub>
@@ -2244,6 +2249,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A request carrying another app run's instance id is refused before it reaches the drawing, so an agent CLI left over from a crashed or restarted app cannot edit the new session. <sub>`a_request_from_an_earlier_app_run_is_refused`</sub>
 - The agent's own requests (this run's id) and external clients without the header are served as before. <sub>`this_run_and_external_clients_are_served`</sub>
 - Every app run gets its own instance id. <sub>`each_app_run_gets_its_own_instance_id`</sub>
+
+### it
+
+- Every test file in this folder is run: it is either a module of the merged binary or listed as its own test in Cargo.toml. <sub>`every_test_file_is_registered`</sub>
 
 ### REST Link API
 
@@ -2535,6 +2544,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A model name pasted with the "models/" prefix still reaches the right endpoint exactly once. <sub>`a_model_name_with_the_models_prefix_still_works`</sub>
 - With no model name saved the turn stops before any request, telling the user which box to fill in. <sub>`an_empty_model_name_stops_before_any_request`</sub>
 - An image and a PDF attached to the message reach Gemini as inline data parts before the text part. <sub>`attachments_reach_gemini_as_inline_data_parts`</sub>
+
+### it
+
+- Every test file in this folder is run: it is either a module of the merged binary or listed as its own test in Cargo.toml. <sub>`every_test_file_is_registered`</sub>
 
 ### Standards knowledge injection
 
