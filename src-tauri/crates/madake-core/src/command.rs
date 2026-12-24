@@ -389,6 +389,9 @@ pub struct Engine {
     revision: u64,
     undo_stack: Vec<HistoryEntry>,
     redo_stack: Vec<HistoryEntry>,
+    /// undo/redoの適用中だけtrue。以前図面にあったものをそのまま戻すので、
+    /// `AddEntity`/`UpdateEntity`の検証 ([`validate_entity`]) をしない。
+    restoring: bool,
 }
 
 impl Engine {
@@ -398,6 +401,7 @@ impl Engine {
             revision: 0,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            restoring: false,
         }
     }
 
@@ -562,20 +566,28 @@ impl Engine {
         !self.redo_stack.is_empty()
     }
 
+    /// 直前の編集を元に戻す。戻すものが無ければ`Ok(None)`。
+    ///
+    /// redo履歴には**逆コマンドの逆**を積む (元のコマンドは再実行しない)。元のコマンドを
+    /// 再実行すると`AddSheet`のように新しいidを作るものがあり、後に続くredoが失敗するため。
     pub fn undo(&mut self) -> Result<Option<Patch>> {
         let Some(entry) = self.undo_stack.pop() else {
             return Ok(None);
         };
         // 戻せなかったら図面は適用前のまま (apply_all が戻す)、編集も履歴へ戻す。
         // 取り出したまま返すと、その編集は二度と元に戻せなくなる
-        let ops = match self.apply_all(&entry.inverse) {
-            Ok((ops, _)) => ops,
+        let (ops, forward) = match self.apply_restoring(&entry.inverse) {
+            Ok(applied) => applied,
             Err(e) => {
                 self.undo_stack.push(entry);
                 return Err(e);
             }
         };
-        self.redo_stack.push(entry);
+        self.redo_stack.push(HistoryEntry {
+            forward,
+            inverse: entry.inverse,
+            origin: entry.origin,
+        });
         self.revision += 1;
         Ok(Some(Patch {
             revision: self.revision,
@@ -583,12 +595,13 @@ impl Engine {
         }))
     }
 
+    /// 元に戻した編集をやり直す。同じシート・同じ要素がそのまま戻る。
     pub fn redo(&mut self) -> Result<Option<Patch>> {
         let Some(entry) = self.redo_stack.pop() else {
             return Ok(None);
         };
         // undo と同じく、やり直せなかった編集は redo 履歴へ戻す
-        let (ops, inverse) = match self.apply_all(&entry.forward) {
+        let (ops, inverse) = match self.apply_restoring(&entry.forward) {
             Ok(applied) => applied,
             Err(e) => {
                 self.redo_stack.push(entry);
@@ -605,6 +618,14 @@ impl Engine {
             revision: self.revision,
             ops,
         }))
+    }
+
+    /// undo/redo用の[`Self::apply_all`]。成否にかかわらず`restoring`は元へ戻す。
+    fn apply_restoring(&mut self, cmds: &[Command]) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        self.restoring = true;
+        let applied = self.apply_all(cmds);
+        self.restoring = false;
+        applied
     }
 
     /// コマンド列を順に適用する。**途中で失敗したら適用前の状態へ戻して`Err`**
@@ -855,12 +876,14 @@ impl Engine {
                 ))
             }
             Command::AddEntity { sheet_id, entity } => {
-                validate_entity(
-                    entity,
-                    self.project
-                        .sheet(*sheet_id)
-                        .ok_or(CoreError::SheetNotFound(*sheet_id))?,
-                )?;
+                if !self.restoring {
+                    validate_entity(
+                        entity,
+                        self.project
+                            .sheet(*sheet_id)
+                            .ok_or(CoreError::SheetNotFound(*sheet_id))?,
+                    )?;
+                }
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
@@ -924,12 +947,14 @@ impl Engine {
                 })
             }
             Command::UpdateEntity { sheet_id, entity } => {
-                validate_entity(
-                    entity,
-                    self.project
-                        .sheet(*sheet_id)
-                        .ok_or(CoreError::SheetNotFound(*sheet_id))?,
-                )?;
+                if !self.restoring {
+                    validate_entity(
+                        entity,
+                        self.project
+                            .sheet(*sheet_id)
+                            .ok_or(CoreError::SheetNotFound(*sheet_id))?,
+                    )?;
+                }
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
@@ -3417,43 +3442,137 @@ mod tests {
         assert!(engine.redo().unwrap().is_none());
     }
 
+    /// 別の要素 (`target_id`) へ引き出し線を引いた注記。
+    fn leader_note(target_id: EntityId) -> Entity {
+        let mut note = styled_note(None);
+        if let Entity::Text(t) = &mut note {
+            t.leader_to = Some(target_id);
+        }
+        note
+    }
+
+    /// 引き出し先の配線を先に消し、あとから注記を消した状態を作る (戻り値は engine と注記のid、配線のid)。
+    fn engine_with_dangling_leader() -> (Engine, SheetId, EntityId, EntityId) {
+        let (mut engine, sheet_id) = test_engine();
+        let target = sample_wire();
+        let target_id = target.id();
+        engine.execute(Command::AddEntity { sheet_id, entity: target }).unwrap();
+        let note = leader_note(target_id);
+        let note_id = note.id();
+        engine.execute(Command::AddEntity { sheet_id, entity: note }).unwrap();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![target_id] }).unwrap();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![note_id] }).unwrap();
+        (engine, sheet_id, note_id, target_id)
+    }
+
+    /// Undo brings back a deleted note exactly as it was, even when the object its leader line pointed at is no longer on the drawing.
+    /// 引き出し先がもう図面に無くても、消した注記はundoで元の内容のまま戻る。
+    #[test]
+    fn undo_restores_a_note_whose_leader_target_is_gone() {
+        let (mut engine, sheet_id, note_id, target_id) = engine_with_dangling_leader();
+        engine.undo().unwrap().unwrap();
+        let entities = &engine.project().sheet(sheet_id).unwrap().entities;
+        let Some(Entity::Text(t)) = entities.get(&note_id) else { panic!("注記が戻っていない") };
+        assert_eq!(t.leader_to, Some(target_id), "引き出し先の指定も元のまま");
+        assert!(!entities.contains_key(&target_id));
+    }
+
+    /// Every earlier edit can still be undone down to an empty history, and redoing them all gives back the same drawing.
+    /// どの編集も履歴が空になるまで元に戻せて、すべてやり直すと同じ図面になる。
+    #[test]
+    fn the_whole_history_can_be_undone_and_redone() {
+        let (mut engine, _, _, _) = engine_with_dangling_leader();
+        let before = serde_json::to_value(engine.project()).unwrap();
+        while engine.undo().unwrap().is_some() {}
+        assert_eq!(engine.undo_depth(), 0);
+        assert!(engine.project().sheets[0].entities.is_empty());
+        while engine.redo().unwrap().is_some() {}
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// Redo brings back the very same sheet that was undone, so later redo steps that draw on it still work.
+    /// 取り消したシートの追加をやり直すと同じシートが戻り、そのシートに描いた内容も続けてやり直せる。
+    #[test]
+    fn redoing_an_added_sheet_brings_back_the_same_sheet() {
+        let (mut engine, _) = test_engine();
+        engine
+            .execute(Command::AddSheet {
+                name: "S2".into(),
+                size: PaperSize::A3,
+                orientation: Orientation::Landscape,
+                kind: SheetKind::Schematic,
+            })
+            .unwrap();
+        let sheet_id = engine.project().sheets[1].id;
+        engine.execute(Command::AddEntity { sheet_id, entity: sample_wire() }).unwrap();
+        engine.undo().unwrap().unwrap();
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheets[1].id, sheet_id);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheets[1].entities.len(), 1);
+    }
+
+    /// Redo after undoing a delete removes the same objects again.
+    /// 削除を元に戻してからやり直すと、同じ要素がもう一度削除される。
+    #[test]
+    fn redo_removes_the_same_entities_again() {
+        let (mut engine, sheet_id) = test_engine();
+        let (a, b, keep) = (sample_wire(), sample_wire(), sample_wire());
+        let ids = vec![a.id(), b.id()];
+        let keep_id = keep.id();
+        for entity in [a, b, keep] {
+            engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        }
+        engine.execute(Command::DeleteEntities { sheet_id, ids }).unwrap();
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        let entities = &engine.project().sheets[0].entities;
+        assert_eq!(entities.len(), 1);
+        assert!(entities.contains_key(&keep_id));
+    }
+
+    /// A new edit made after undo and redo is still checked, so a note pointing at a missing object is refused.
+    /// undoやredoをしたあとの新しい編集も検査され、存在しない要素を指す注記は拒否される。
+    #[test]
+    fn edits_after_undo_and_redo_are_still_checked() {
+        let (mut engine, sheet_id, _, _) = engine_with_dangling_leader();
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        let note = leader_note(Uuid::new_v4());
+        assert!(engine.execute(Command::AddEntity { sheet_id, entity: note }).is_err());
+    }
+
     /// An undo that cannot be applied changes nothing and keeps the edit in the undo history (it is neither half applied nor lost).
     /// 適用できないundoは図面を何も変えず、その編集をundo履歴に残す (半分だけ戻ることも、失われることもない)。
     #[test]
     fn a_failed_undo_keeps_the_edit_in_the_history() {
         let (mut engine, sheet_id) = test_engine();
-        let target = sample_wire();
-        let target_id = target.id();
-        engine.execute(Command::AddEntity { sheet_id, entity: target }).unwrap();
-        let other = sample_wire();
-        let other_id = other.id();
-        engine.execute(Command::AddEntity { sheet_id, entity: other }).unwrap();
-        let note = Entity::Text(TextEntity {
-            id: Uuid::new_v4(),
-            at: Point::new(20.0, 20.0),
-            text: "対象あり".into(),
-            height: 2.5,
-            rotation: 0,
-            anchor: TextAnchor::Start,
-            color: None,
-            bold: false,
-            leader_to: Some(target_id),
-            spacing: None,
-            stretch: None,
-        });
-        let note_id = note.id();
-        engine.execute(Command::AddEntity { sheet_id, entity: note }).unwrap();
-        // 引き出し先を先に消し、別の編集で注記ともう1本の配線を消す。後の編集のundoは注記を戻せない
-        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![target_id] }).unwrap();
-        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![other_id, note_id] }).unwrap();
+        let (a, b) = (sample_wire(), sample_wire());
+        let a_id = a.id();
+        let mut recolored = [a.clone(), b.clone()];
+        for e in &mut recolored {
+            if let Entity::Wire(w) = e {
+                w.color = "blue".into();
+            }
+        }
+        engine.execute(Command::AddEntity { sheet_id, entity: a }).unwrap();
+        engine.execute(Command::AddEntity { sheet_id, entity: b }).unwrap();
+        let updates = recolored.map(|entity| Command::UpdateEntity { sheet_id, entity }).to_vec();
+        engine.execute_batch(updates, EditOrigin::User).unwrap();
+        // 通常の操作では起きない壊れ方を直接作る (戻す相手の1本が消えている)
+        engine.project.sheets[0].entities.remove(&a_id);
         let depth = engine.undo_depth();
-        let before = engine.project().sheet(sheet_id).unwrap().entities.len();
+        let before = serde_json::to_value(engine.project()).unwrap();
         assert!(engine.undo().is_err());
         assert_eq!(engine.undo_depth(), depth, "履歴に残る");
         assert!(!engine.can_redo());
-        let sheet = engine.project().sheet(sheet_id).unwrap();
-        assert_eq!(sheet.entities.len(), before, "半分だけ戻さない");
-        assert!(!sheet.entities.contains_key(&other_id));
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "半分だけ戻さない");
+        let note = leader_note(Uuid::new_v4());
+        assert!(
+            engine.execute(Command::AddEntity { sheet_id, entity: note }).is_err(),
+            "失敗したundoのあとも新しい編集は検査される"
+        );
     }
 
     /// A new edit after undo clears the redo history (standard editor behavior).
