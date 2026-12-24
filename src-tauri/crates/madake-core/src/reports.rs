@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::conn::pin_ref;
 use crate::geometry::Point;
 use crate::model::{Cable, CableCore, CoreEnd, Entity, Project, RunEnd, Sheet, Wire};
-use crate::netlist::{extract_wire_nets, pin_positions, Net, NetPin, CONNECT_EPS};
+use crate::netlist::{extract_wire_nets, on_wire, pin_positions, Net, NetPin, CONNECT_EPS};
 use crate::symbol::{sheet_symbol_defs, SymbolDef};
 
 /// 電線リスト・From-To帳票の備考欄に立てる、ネットの相手が**複数**あって1つに絞れなかった
@@ -16,6 +16,11 @@ pub const REMARK_MULTI_ENDED: &str = "multi";
 /// 同じく備考欄の印で、ネットにデバイスのピンが**1つも**無く辿る先が無かったとき (G18)。
 /// 多端点 ([`REMARK_MULTI_ENDED`]) とは原因が違うので別の印にする。
 pub const REMARK_NO_DEVICE: &str = "none";
+
+/// 同じく備考欄の印で、電線の端がピンにもラベルにも届かず、別の電線につながっているとき (分岐・
+/// 継ぎ足し)。行き先には、そのつながりの中で端に一番近い機器のピンを書く。機器が無ければ
+/// ネットのラベル名を書く。"multi"・"none"が当てはまるときはそちらを優先する。
+pub const REMARK_BRANCH: &str = "branch";
 
 /// CSVフィールドのエスケープ(カンマ・引用符・改行を含む場合はクォート)。
 pub(crate) fn csv_escape(s: &str) -> String {
@@ -399,6 +404,8 @@ pub const WIRE_LIST_COLUMNS: [&str; 12] = [
 enum EndKind {
     Pin { entity_id: crate::EntityId, reference: String, pin: String, contact: Option<String> },
     Label(String),
+    /// 別の電線につながる端の行き先 ([`resolve_branch`] が決めた表記)。
+    Branch(String),
     None,
 }
 
@@ -471,7 +478,7 @@ pub fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
         EndKind::Pin { entity_id, reference, pin, contact } => {
             with_contact(pin_ref(sheet, entity_id, &reference, &pin), contact.as_deref())
         }
-        EndKind::Label(name) => name,
+        EndKind::Label(name) | EndKind::Branch(name) => name,
         EndKind::None => String::new(),
     }
 }
@@ -507,6 +514,63 @@ fn resolve_label_end(
     }
 }
 
+/// 点`at`で終わる電線`wire`の端が、別の電線につながっているか。[`crate::netlist`] が電線どうしを
+/// 結ぶのと同じ2通り: 別の電線の端点が同じ位置にある、または接続点があって別の電線がそこを通る。
+fn is_joined(sheet: &Sheet, wire: &Wire, at: &Point) -> bool {
+    let near = |p: &Point| p.distance_to(at) < CONNECT_EPS;
+    let others = || {
+        sheet.entities.values().filter_map(|e| match e {
+            Entity::Wire(w) if w.id != wire.id => Some(w),
+            _ => None,
+        })
+    };
+    others().any(|w| w.points.first().is_some_and(near) || w.points.last().is_some_and(near))
+        || (sheet.entities.values().any(|e| matches!(e, Entity::Junction(j) if near(&j.at)))
+            && others().any(|w| on_wire(w, at)))
+}
+
+/// ピンにもラベルにも届かない端`at`を、電線のネットから解決する。候補はネットの機器のピン
+/// (ネット名を持つシンボルと、この電線の反対端のピンは除く) で、端に一番近いもの (同じ距離なら
+/// 表記の辞書順) を選ぶ。候補が無ければネットのラベル名。どこにもつながらない端は`None`のまま。
+fn resolve_branch(
+    sheet: &Sheet,
+    defs: &[SymbolDef],
+    nets: &[Net],
+    marks: &std::collections::BTreeSet<crate::EntityId>,
+    wire: &Wire,
+    at: &Point,
+    other: &EndKind,
+) -> EndKind {
+    if !is_joined(sheet, wire, at) {
+        return EndKind::None;
+    }
+    let by_id = crate::symbol::DefIndex::new(defs);
+    let own = || nets.iter().filter(|n| n.wire_ids.contains(&wire.id));
+    let nearest = own()
+        .flat_map(|n| &n.pins)
+        .filter(|p| !marks.contains(&p.entity_id))
+        .filter(|p| !matches!(other, EndKind::Pin { entity_id, pin, .. } if *entity_id == p.entity_id && *pin == p.pin))
+        .filter_map(|p| {
+            let Some(Entity::Symbol(s)) = sheet.entities.get(&p.entity_id) else { return None };
+            let def = by_id.get(s)?;
+            let distance = pin_positions(s, &def)
+                .iter()
+                .filter(|(no, _)| *no == p.pin)
+                .map(|(_, pos)| pos.distance_to(at))
+                .min_by(f64::total_cmp)?;
+            let text = with_contact(pin_ref(sheet, p.entity_id, &p.reference, &p.pin), p.contact.as_deref());
+            // 計算の誤差で同じ距離が食い違わないように、0.001mmに丸めて比べる
+            Some(((distance * 1000.0).round() as i64, text))
+        })
+        .min();
+    match nearest {
+        Some((_, text)) => EndKind::Branch(text),
+        None => own()
+            .find_map(|n| n.label.as_deref().map(str::trim).filter(|l| !l.is_empty()))
+            .map_or(EndKind::None, |l| EndKind::Branch(l.to_string())),
+    }
+}
+
 /// 表記から参照記号部分を取り出す (`"K1:A1"` → `"K1"`)。ラベル名のまま (コロンを含まない)
 /// なら解決先のデバイスが無いので嵌合相手も引けない。
 fn reference_of(display: &str) -> Option<&str> {
@@ -517,13 +581,16 @@ fn reference_of(display: &str) -> Option<&str> {
 ///
 /// - From/Toは両端の接続先を解決する。ピンに届いた端はそのまま`参照記号:ピン番号`。
 ///   ネットラベルに届いた端は、そのネットの中でこのワイヤ自身の反対端を除いた
-///   ピンが**ちょうど1つ**ならそのデバイスへ辿る (G18)。それ以外はラベル名のまま残る
+///   ピンが**ちょうど1つ**ならそのデバイスへ辿る (G18)。それ以外はラベル名のまま残る。
+///   どちらにも届かず別の電線につながる端 (分岐・継ぎ足し) は、そのつながりの中で一番近い
+///   機器のピンを書く ([`REMARK_BRANCH`])
 /// - 表記の辞書順で小さい方をFrom、大きい方をTo。未接続(空文字)の端は常にTo側
 /// - 嵌合相手はFrom/Toが指すデバイスのうち、コネクタが`mates_with`を宣言していれば
 ///   その値をカンマ区切りで列挙する (G14。From側→To側の順。重複は1つにまとめる)
 /// - 備考はFrom/Toのどちらかがネットを1対1で辿れなかったときに立つ (G18):
 ///   多端点で絞れなければ[`REMARK_MULTI_ENDED`] ("multi")、辿る先のデバイスが
-///   無ければ[`REMARK_NO_DEVICE`] ("none")。両方当てはまるときは"multi"を優先する
+///   無ければ[`REMARK_NO_DEVICE`] ("none")。分岐の端は[`REMARK_BRANCH`] ("branch")。
+///   重なるときは"multi"、"none"、"branch"の順に優先する
 ///
 /// `nets`はこのシートの配線ごとのネットリスト ([`crate::netlist::extract_wire_nets`]) を呼び出し側から渡す
 /// (電線リストは1シートに何十本もワイヤがあるので、シートに1回だけ作る)。
@@ -536,7 +603,14 @@ pub fn wire_from_to(
     let (Some(a), Some(b)) = (wire.points.first(), wire.points.last()) else {
         return (String::new(), String::new(), String::new(), String::new());
     };
-    from_to(sheet, nets, &mark_ids(sheet, defs), [resolve_endpoint(sheet, defs, a), resolve_endpoint(sheet, defs, b)])
+    let marks = mark_ids(sheet, defs);
+    let mut kinds = [resolve_endpoint(sheet, defs, a), resolve_endpoint(sheet, defs, b)];
+    for (i, at) in [a, b].into_iter().enumerate() {
+        if matches!(kinds[i], EndKind::None) {
+            kinds[i] = resolve_branch(sheet, defs, nets, &marks, wire, at, &kinds[1 - i]);
+        }
+    }
+    from_to(sheet, nets, &marks, kinds)
 }
 
 /// シートに置かれた、ネット名を持つシンボル (接地の印) の entity id。
@@ -562,6 +636,7 @@ fn from_to(
 ) -> (String, String, String, String) {
     let mut multi = false;
     let mut no_device = false;
+    let mut branch = false;
     let mut resolved: Vec<String> = Vec::with_capacity(2);
     for (i, kind) in kinds.iter().enumerate() {
         let text = match kind {
@@ -569,6 +644,10 @@ fn from_to(
                 with_contact(pin_ref(sheet, *entity_id, reference, pin), contact.as_deref())
             }
             EndKind::None => String::new(),
+            EndKind::Branch(text) => {
+                branch = true;
+                text.clone()
+            }
             EndKind::Label(name) => {
                 let exclude = match &kinds[1 - i] {
                     EndKind::Pin { entity_id, pin, .. } => Some((*entity_id, pin.clone())),
@@ -600,6 +679,8 @@ fn from_to(
         REMARK_MULTI_ENDED
     } else if no_device {
         REMARK_NO_DEVICE
+    } else if branch {
+        REMARK_BRANCH
     } else {
         ""
     };
@@ -2018,5 +2099,103 @@ mod tests {
         put(&mut project, 0, [resistor("R1", 0.0, 0.0), wire_between((7.5, 0.0), (30.0, 0.0)), label("P24 ", 30.0, 0.0)]);
         let row = wire_list_rows(&project).remove(0);
         assert_eq!(&row[1..3], ["P24", "R1:2"], "{row:?}");
+    }
+
+    /// 電線リストの行を (From, To, 備考) にしたもの。
+    fn ends(project: &Project) -> Vec<(String, String, String)> {
+        let mut rows: Vec<(String, String, String)> =
+            wire_list_rows(project).into_iter().map(|r| (r[1].clone(), r[2].clone(), r[4].clone())).collect();
+        rows.sort();
+        rows
+    }
+
+    fn end(from: &str, to: &str, remark: &str) -> (String, String, String) {
+        (from.into(), to.into(), remark.into())
+    }
+
+    fn vertical_resistor(reference: &str, x: f64, y: f64) -> Entity {
+        let mut e = resistor(reference, x, y);
+        if let Entity::Symbol(s) = &mut e {
+            s.rotation = 90;
+        }
+        e
+    }
+
+    fn junction(x: f64, y: f64) -> Entity {
+        Entity::Junction(Junction { id: Uuid::new_v4(), at: Point::new(x, y) })
+    }
+
+    /// R2:1 (0,0) と R3:1 (100,0) を結ぶ電線の (30,0) へ、R1:2 (20,40) から電線を下ろした図。
+    fn t_branch_project() -> Project {
+        let mut project = Project::new("t");
+        let mut branch = wire_between((20.0, 40.0), (30.0, 0.0));
+        if let Entity::Wire(w) = &mut branch {
+            w.points.insert(1, Point::new(30.0, 40.0));
+        }
+        put(&mut project, 0, [
+            resistor("R1", 12.5, 40.0),
+            vertical_resistor("R2", 0.0, 7.5),
+            vertical_resistor("R3", 100.0, 7.5),
+            wire_between((0.0, 0.0), (100.0, 0.0)),
+            branch,
+        ]);
+        project
+    }
+
+    /// A wire that ends on a junction in the middle of another wire lists the nearest device on that connection and is marked "branch".
+    /// 別の電線の途中の接続点で終わる電線は、つながっている機器のうち一番近いものが行き先に書かれ、備考が branch になる。
+    #[test]
+    fn a_branch_end_on_a_junction_lists_the_nearest_device() {
+        let mut project = t_branch_project();
+        put(&mut project, 0, [junction(30.0, 0.0)]);
+        let rows = ends(&project);
+        assert!(rows.contains(&end("R1:2", "R2:1", REMARK_BRANCH)), "{rows:?}");
+    }
+
+    /// Without a junction dot, a wire ending in the middle of another wire is not connected, so that end stays blank.
+    /// 接続点が無ければ、別の電線の途中で終わる端はつながっていないので空欄のままになる。
+    #[test]
+    fn an_end_on_the_middle_of_a_wire_without_a_junction_stays_empty() {
+        let rows = ends(&t_branch_project());
+        assert!(rows.contains(&end("R1:2", "", "")), "{rows:?}");
+    }
+
+    /// When one connection is drawn as two wires, each row names the device at the far side and is marked "branch".
+    /// 1本の接続を2本の電線に分けて描いたときは、どちらの行にも反対側の機器が書かれ、備考が branch になる。
+    #[test]
+    fn a_wire_drawn_in_two_pieces_lists_the_far_device_on_both_rows() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [
+            resistor("R1", 12.5, 0.0),
+            resistor("R2", 87.5, 0.0),
+            wire_between((20.0, 0.0), (50.0, 0.0)),
+            wire_between((50.0, 0.0), (80.0, 0.0)),
+        ]);
+        let row = end("R1:2", "R2:1", REMARK_BRANCH);
+        assert_eq!(ends(&project), vec![row.clone(), row]);
+    }
+
+    /// A joined end with no other device on the connection is written as the connection's label name.
+    /// つながった先に他の機器が無い端は、その接続のラベル名が書かれる。
+    #[test]
+    fn a_joined_end_without_a_device_lists_the_label_name() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [
+            resistor("R1", 12.5, 0.0),
+            wire_between((20.0, 0.0), (50.0, 0.0)),
+            wire_between((50.0, 0.0), (80.0, 0.0)),
+            label("P24", 80.0, 0.0),
+        ]);
+        let rows = ends(&project);
+        assert!(rows.contains(&end("P24", "R1:2", REMARK_BRANCH)), "{rows:?}");
+    }
+
+    /// A wire end that is joined to nothing stays blank and has no remark.
+    /// どこにもつながっていない電線の端は空欄で、備考も付かない。
+    #[test]
+    fn a_dangling_end_stays_empty_without_a_remark() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [resistor("R1", 12.5, 0.0), wire_between((20.0, 0.0), (50.0, 0.0))]);
+        assert_eq!(ends(&project), vec![end("R1:2", "", "")]);
     }
 }
