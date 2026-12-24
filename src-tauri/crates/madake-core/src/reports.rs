@@ -1,6 +1,6 @@
 //! 帳票生成: BOM(部品表)とFrom-To電線リストのCSV出力。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::conn::pin_ref;
 use crate::draft::natural_cmp;
@@ -211,7 +211,7 @@ fn base_bom_rows(project: &Project) -> Vec<Vec<String>> {
     base_bom_rows_with(project, crate::symbol::sheet_symbol_defs)
 }
 
-/// 複数のシンボルで描く機器1台ぶん。型番はコイルのもの、無ければ最初の空でないもの。
+/// 複数のシンボルで描くリレー1台ぶん。型番はコイルのもの、無ければ最初の空でないもの。
 #[derive(Default)]
 struct Device {
     value: String,
@@ -242,7 +242,8 @@ impl Device {
 /// ネット名を持つシンボル (接地の印・電源の印) は部品ではないので載せない。
 /// 貫通のシンボル (コネクタの接点) は、同じ参照記号を1つのコネクタとして数える。
 /// 部分表示のブロックも同じ参照記号を1つの部品として数える (型番は最初に空でないもの)。
-/// リレー (コイルと接点) と1極のプラグ・ソケットも、参照記号があれば1台にまとめる ([`Device`])。
+/// リレー (コイルと接点) も、参照記号があれば1台にまとめる ([`Device`])。1極のプラグ・ソケットも
+/// 同じ参照記号なら1つのコネクタだが、空でない型番が2種類以上あれば型番ごとに1行にする。
 fn base_bom_rows_with(
     project: &Project,
     defs_for: impl Fn(&crate::model::Sheet) -> Vec<crate::symbol::SymbolDef>,
@@ -252,9 +253,10 @@ fn base_bom_rows_with(
     // 部分表示 (1つの機器を複数の図に分けて描くブロック) は、同じ参照記号なら1つの部品。
     // 型番は、シート順→シート内の並び順で最初の「空でない型番」を取る
     let mut views: BTreeMap<String, String> = BTreeMap::new();
-    // 複数のシンボルで描く機器 (リレーのコイルと接点、1極のプラグ・ソケット) は参照記号ごとに1台
+    // リレーのコイルと接点は参照記号ごとに1台
     let mut relays: BTreeMap<String, Device> = BTreeMap::new();
-    let mut halves: BTreeMap<String, Device> = BTreeMap::new();
+    // 1極のプラグ・ソケット: 参照記号 → (型番, シンボル) の集まり
+    let mut halves: BTreeMap<String, BTreeSet<(String, String)>> = BTreeMap::new();
     // 配置比較用の複製シートは数えない (この下の集計もすべて同じ)
     for sheet in project.real_sheets() {
         let defs = defs_for(sheet);
@@ -283,7 +285,8 @@ fn base_bom_rows_with(
                         continue;
                     }
                     if crate::mate::is_mate_half(&s.symbol_id) {
-                        halves.entry(reference.to_string()).or_default().add(s, false);
+                        let half = (s.value.trim().to_string(), s.symbol_id.clone());
+                        halves.entry(reference.to_string()).or_default().insert(half);
                         continue;
                     }
                 }
@@ -302,10 +305,23 @@ fn base_bom_rows_with(
             }
         }
     }
-    for (reference, device) in relays.into_iter().chain(halves) {
+    for (reference, device) in relays {
         let symbol_id = if device.has_coil { crate::relay_xref::COIL_SYMBOL_ID.to_string() } else { device.symbol_id };
         let value = if device.coil_value.is_empty() { device.value } else { device.coil_value };
         groups.entry((value, symbol_id)).or_default().push(reference);
+    }
+    for (reference, parts) in halves {
+        // 型番ごとに1行 (シンボルは名前順で最初のもの)。型番の無い片側は、型番のある行に含める
+        let mut by_value: BTreeMap<String, String> = BTreeMap::new();
+        for (value, symbol_id) in parts {
+            by_value.entry(value).or_insert(symbol_id);
+        }
+        if by_value.len() > 1 {
+            by_value.remove("");
+        }
+        for key in by_value {
+            groups.entry(key).or_default().push(reference.clone());
+        }
     }
     for (reference, value) in views {
         groups
@@ -2596,5 +2612,30 @@ mod tests {
     #[test]
     fn the_byte_order_mark_is_not_doubled() {
         assert_eq!(csv_file_bytes("\u{feff}a\n"), b"\xEF\xBB\xBFa\n");
+    }
+
+    /// A plug and a socket that share a reference but have different part numbers are listed as two rows.
+    /// 参照記号が同じプラグとソケットでも、型番が違えば部品表では別々の行になる。
+    #[test]
+    fn connector_halves_with_different_part_numbers_keep_both_rows() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [
+            part("connector_plug", "J5", "XHP-2"),
+            part("connector_socket", "J5", "B2B-XH"),
+            part("connector_socket", "J5", ""),
+        ]);
+        assert_eq!(
+            bom_brief(&project),
+            vec![brief("J5", "B2B-XH", "connector_socket", "1"), brief("J5", "XHP-2", "connector_plug", "1")]
+        );
+    }
+
+    /// Connector halves of one reference whose part numbers agree are counted as one connector.
+    /// 参照記号が同じプラグとソケットは、型番も同じなら1個のコネクタとして数える。
+    #[test]
+    fn connector_halves_with_the_same_part_number_count_as_one() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [part("connector_socket", "J5", "SAMPLE-CN"), part("connector_plug", "J5", " SAMPLE-CN ")]);
+        assert_eq!(bom_brief(&project), vec![brief("J5", "SAMPLE-CN", "connector_plug", "1")]);
     }
 }
