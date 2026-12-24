@@ -319,7 +319,7 @@ pub fn simulate_op_opts_with(
     // 部品電流・電力: 部品由来の橋/負荷素子から算出
     let mut per_component: BTreeMap<EntityId, (f64, f64)> = BTreeMap::new();
     for el in &deck.component_elements {
-        if matches!(el.kind, ElementKind::Label | ElementKind::Short(_) | ElementKind::Tie) {
+        if matches!(el.kind, ElementKind::Short(_) | ElementKind::Tie) {
             continue;
         }
         let dv = (volt_of(&el.node_a) - volt_of(&el.node_b)).abs();
@@ -400,10 +400,10 @@ fn loads(
         });
     }
 
-    // 部品: ラベル橋・短絡・接地の基準は数えない
+    // 部品: 短絡・接地の基準は数えない
     let mut by_symbol: BTreeMap<EntityId, Vec<&crate::spice::SpiceElement>> = BTreeMap::new();
     for el in &deck.component_elements {
-        if matches!(el.kind, ElementKind::Label | ElementKind::Short(_) | ElementKind::Tie) {
+        if matches!(el.kind, ElementKind::Short(_) | ElementKind::Tie) {
             continue;
         }
         by_symbol.entry(el.entity_id).or_default().push(el);
@@ -831,7 +831,10 @@ mod tests {
     }
 
     fn run(sheet: &Sheet, opts: &SimOptions) -> Option<SimOpResult> {
-        let exe = crate::ngspice::find_ngspice()?;
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return None;
+        };
         Some(simulate_op_opts_with(&exe, sheet, &role_defs(), opts).unwrap())
     }
 
@@ -1109,7 +1112,10 @@ mod tests {
     /// 同梱の battery の電圧も置き換えられる (属性 voltage)。例: 残量が少ないときの電圧で計算する。
     #[test]
     fn the_built_in_battery_voltage_can_be_overridden() {
-        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
         let sheet = series_circuit("2");
         let mut opts = SimOptions::default();
         opts.overrides.insert("BT1".into(), [("voltage".to_string(), "20".to_string())].into_iter().collect());
@@ -1127,7 +1133,10 @@ mod tests {
         defs.push(role_def("t_bad", SimRole::Load, &[("1", 0.0, 0.0), ("2", 0.0, 10.0)], &["1", "9"]));
         let mut sheet = role_series(&[("voltage", "24")], &[], &[("current_a", "2")]);
         place(&mut sheet, "t_bad", "LD9", 90.0, 100.0, &[("current_a", "5")]);
-        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return;
+        };
         let r = simulate_op_opts_with(&exe, &sheet, &defs, &SimOptions::default()).unwrap();
         assert!(r.warnings.iter().any(|w| w.contains("LD9") && w.contains("ピン9")), "{:?}", r.warnings);
         assert!((amps(&r, "BT1") - 2.0).abs() < 0.02);
@@ -1458,6 +1467,32 @@ mod tests {
         add_wire(&mut sheet, &[(0.0, 100.0), (50.0, 100.0)], sq, None);
         add_wire(&mut sheet, &[(50.0, 110.0), (0.0, 110.0)], sq, None);
         sheet
+    }
+
+    /// On a 200 V circuit a wire without a length that is split by a junction close to its end carries the load current in every segment.
+    /// 200V の回路で、長さが未入力の電線を端の近くの接続点で分けても、どの区間の電流も負荷の電流と同じになります。
+    #[test]
+    fn a_short_wire_segment_on_a_high_voltage_has_the_load_current() {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "200")]);
+        place(&mut sheet, "t_load", "LD1", 250.0, 100.0, &[("current_a", "1")]);
+        add_wire(&mut sheet, &[(0.0, 100.0), (250.0, 100.0)], 0.3, None);
+        add_wire(&mut sheet, &[(250.0, 110.0), (0.0, 110.0)], 0.3, None);
+        let j = Entity::Junction(Junction { id: Uuid::new_v4(), at: Point::new(2.5, 100.0) });
+        sheet.entities.insert(j.id(), j);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let wires: Vec<&EntityLoad> = r.loads.iter().filter(|l| l.kind == LoadKind::Wire).collect();
+        assert_eq!(wires.len(), 2);
+        assert!(wires.iter().all(|l| (l.amps - 1.0).abs() < 0.01), "{wires:?}");
+        // 区間ごとの電流も確かめる
+        let deck = crate::spice::build_deck(&sheet, &role_defs()).unwrap();
+        assert_eq!(deck.wire_elements.len(), 3);
+        let volts = crate::ngspice::run_op(&crate::ngspice::find_ngspice().unwrap(), &deck.deck, &deck.nodes).unwrap();
+        let at = |n: &str| volts.get(n).copied().unwrap_or(0.0);
+        for el in &deck.wire_elements {
+            let amps = (at(&el.node_a) - at(&el.node_b)).abs() / el.ohms;
+            assert!((amps - 1.0).abs() < 0.01, "{el:?}: {amps}");
+        }
     }
 
     /// A 14 sq wire carrying 60 A has no finding.
