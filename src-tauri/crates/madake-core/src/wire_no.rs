@@ -660,4 +660,22 @@ mod tests {
             assert_eq!(numbers_of(&applied, sid, &ids), numbers_of(&renumbered, sid, &ids));
         }
     }
+
+    /// Numbering the whole project leaves the wires on a layout-comparison copy sheet untouched.
+    /// 図面全体の採番では、配置比較用の複製シートの配線は変わらない。
+    #[test]
+    fn numbering_the_project_skips_layout_comparison_copies() {
+        let (engine, s1, ids) = three_rows(None);
+        let mut project = engine.project().clone();
+        let mut copy = Sheet::new("案1", PaperSize::A3, Orientation::Landscape);
+        copy.variant_of = Some(s1);
+        let extra = wire(&[(0.0, 10.0), (20.0, 10.0)], None);
+        let (copy_id, extra_id) = (copy.id, extra.id());
+        copy.entities.insert(extra_id, extra);
+        project.sheets.push(copy);
+        let mut engine = Engine::new(project);
+        renumber(&mut engine, None, RenumberMode::Append, 1);
+        assert_eq!(net_of(&engine, s1, ids[0]).as_deref(), Some("1"));
+        assert_eq!(net_of(&engine, copy_id, extra_id), None);
+    }
 }
