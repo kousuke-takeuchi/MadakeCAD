@@ -52,7 +52,6 @@ pub(crate) fn csv_row(fields: &[String]) -> String {
 }
 
 /// [`csv_row`] の文字を変えない版。書き出したものを読み込み直すCSVに使う。
-#[allow(dead_code)]
 pub(crate) fn csv_row_raw(fields: &[String]) -> String {
     fields
         .iter()

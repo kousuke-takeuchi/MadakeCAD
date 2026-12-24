@@ -77,7 +77,7 @@ pub fn wire_parts_csv(project: &Project) -> String {
     let mut out = WIRE_PARTS_COLUMNS.join(",");
     out.push('\n');
     for p in &project.wire_parts {
-        out.push_str(&crate::reports::csv_row(&[
+        out.push_str(&crate::reports::csv_row_raw(&[
             p.color.clone(),
             crate::reports::fmt_num(p.sq),
             p.part_no.clone(),
