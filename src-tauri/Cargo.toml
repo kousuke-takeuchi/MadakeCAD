@@ -52,3 +52,10 @@ opt-level = 1
 # The core's generated-sheet tests (draft, arrange, route) spend their time in core code.
 [profile.dev.package.madake-core]
 opt-level = 1
+
+# Installer size: symbols are stripped and the whole program is optimized as one unit.
+# Panics still unwind (a failing command must not take the whole app down).
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

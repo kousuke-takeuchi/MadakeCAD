@@ -129,4 +129,9 @@ jobs:
       # tagged release. No signing: no secrets are used and nothing is uploaded — release.yml owns
       # the artifacts (M6 spec §3 keeps signing/notarization as post-release work).
       # (No signing env vars are set at all — Tauri only signs when a key is provided.)
+      # Whole-program optimization is switched off here: this job checks that the installers
+      # still build, not how small they are. release.yml builds with the full release profile.
       - run: npx tauri build
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
