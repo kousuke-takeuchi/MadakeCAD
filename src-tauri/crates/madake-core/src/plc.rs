@@ -351,7 +351,7 @@ pub fn assignments_csv(project: &Project, module_ref: &str) -> String {
         .iter()
         .filter(|a| a.module_ref == module_ref)
     {
-        out.push_str(&csv_row(&[
+        out.push_str(&crate::reports::csv_row_raw(&[
             a.address.clone(),
             a.signal_name.clone(),
             a.comment.clone(),
@@ -1138,6 +1138,17 @@ mod tests {
             ]
         );
         assert!(rows.iter().all(|r| r.module_ref == "PLC1"));
+    }
+
+    /// A signal name or comment that starts with a minus or equals sign comes back unchanged after writing the assignment table to CSV and reading it again.
+    /// マイナスや等号で始まる信号名・コメントは、割付表をCSVに書き出して読み直しても変わらない。
+    #[test]
+    fn names_starting_with_a_sign_survive_the_csv_round_trip() {
+        let mut project = Project::new("t");
+        project.plc_assignments = vec![assignment("PLC1", "X0", "-K1 運転", "=A1+K1")];
+        let rows = parse_assignments_csv(&assignments_csv(&project, "PLC1"), "PLC1").expect("読める");
+        assert_eq!(rows[0].signal_name, "-K1 運転");
+        assert_eq!(rows[0].comment, "=A1+K1");
     }
 
     /// A CSV without a header row is read as data, so a spreadsheet exported without titles still loads.

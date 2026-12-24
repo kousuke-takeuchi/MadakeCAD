@@ -428,7 +428,8 @@ pub fn distribute_moves(
 /// 部品表の銘板行 (型番ごとの数。部品表の先頭5列の形)。型番の無い銘板は載せない。
 pub fn nameplate_bom_rows(project: &Project) -> Vec<Vec<String>> {
     let mut groups: BTreeMap<String, usize> = BTreeMap::new();
-    for sheet in &project.sheets {
+    // 配置比較用の複製シートは数えない (元シートの写しなので二重になる)
+    for sheet in project.real_sheets() {
         for np in nameplates(sheet) {
             let part = np.part_no.trim();
             if !part.is_empty() {
