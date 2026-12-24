@@ -493,37 +493,13 @@ pub(crate) fn extract_netlist_project_with(
         }
     }
 
-    // ラベル名を共有するネット同士を統合 (同じ名前を持つ最初のネットへ寄せる)
-    let mut parent: Vec<usize> = (0..members.len()).collect();
-    fn find(parent: &mut Vec<usize>, i: usize) -> usize {
-        if parent[i] != i {
-            let r = find(parent, parent[i]);
-            parent[i] = r;
-        }
-        parent[i]
-    }
-    let mut first_by_name: BTreeMap<&str, usize> = BTreeMap::new();
-    for (i, names) in member_names.iter().enumerate() {
-        for name in names {
-            match first_by_name.get(name.as_str()) {
-                Some(&j) => {
-                    let (a, b) = (find(&mut parent, i), find(&mut parent, j));
-                    if a != b {
-                        parent[a] = b;
-                    }
-                }
-                None => {
-                    first_by_name.insert(name.as_str(), i);
-                }
-            }
-        }
-    }
+    // ラベル名を共有するネット同士を統合
+    let roots = merge_by_name(&member_names);
 
     // グループ化 (代表→メンバ番号)。並びは最初に現れた順で決定的
     let mut order: Vec<usize> = Vec::new();
     let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for i in 0..members.len() {
-        let root = find(&mut parent, i);
+    for (i, &root) in roots.iter().enumerate() {
         if !groups.contains_key(&root) {
             order.push(root);
         }
@@ -562,6 +538,31 @@ pub(crate) fn extract_netlist_project_with(
         });
     }
     ProjectNetlist { nets }
+}
+
+/// ラベル名を1つでも共有するネット同士をまとめ、ネットごとに代表の番号を返す
+/// (`names[i]` はi番目のネットに付いている全ラベル名)。
+pub(crate) fn merge_by_name(names: &[BTreeSet<String>]) -> Vec<usize> {
+    fn find(parent: &mut Vec<usize>, i: usize) -> usize {
+        if parent[i] != i {
+            let r = find(parent, parent[i]);
+            parent[i] = r;
+        }
+        parent[i]
+    }
+    let mut parent: Vec<usize> = (0..names.len()).collect();
+    let mut first_by_name: BTreeMap<&str, usize> = BTreeMap::new();
+    for (i, own) in names.iter().enumerate() {
+        for name in own {
+            // 同じ名前を持つ最初のネットへ寄せる
+            let j = *first_by_name.entry(name.as_str()).or_insert(i);
+            let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+            if a != b {
+                parent[a] = b;
+            }
+        }
+    }
+    (0..names.len()).map(|i| find(&mut parent, i)).collect()
 }
 
 /// クロスリファレンス表 (ネット所在一覧) の列見出し。
