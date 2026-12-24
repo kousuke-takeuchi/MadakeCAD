@@ -479,6 +479,8 @@ export type Command =
   | { type: "rename_sheet"; sheet_id: string; name: string }
   /** シートの並べ替え。indexは移動後の位置 (末尾を超える値は末尾)。 */
   | { type: "move_sheet"; sheet_id: string; index: number }
+  /** シートを複製して元のすぐ後ろへ入れる。nameを省くと「元の名前 (2)」。 */
+  | { type: "duplicate_sheet"; sheet_id: string; name?: string | null }
   | { type: "set_title_block"; sheet_id: string; title_block: TitleBlock }
   | { type: "set_revisions"; sheet_id: string; revisions: Revision[] }
   /** シートの注記文字高 (mm) の設定。nullで既定 (2.0mm) へ戻す。範囲は1.0〜3.5mm。 */
