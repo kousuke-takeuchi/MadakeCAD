@@ -3154,6 +3154,67 @@ mod tests {
         assert_eq!(label_names(&copy), vec!["P24", "P24"]);
     }
 
+    /// 名前のラベルを、配線の右端 (130, `y`) に付けた抵抗を1つ置く。
+    fn put_labelled_resistor(engine: &mut Engine, sheet_id: SheetId, reference: &str, y: f64, name: &str) {
+        put_resistor_wire(engine, sheet_id, reference, y);
+        put_label_at(engine, sheet_id, name, Point::new(130.0, y));
+    }
+
+    /// 2番ピンから (130, `y`) まで配線を引いた抵抗を1つ置く。
+    fn put_resistor_wire(engine: &mut Engine, sheet_id: SheetId, reference: &str, y: f64) {
+        let mut resistor = part("resistor", reference);
+        if let Entity::Symbol(s) = &mut resistor {
+            s.at = Point::new(100.0, y);
+        }
+        put(engine, sheet_id, resistor);
+        put_wire(engine, sheet_id, Point::new(107.5, y), Point::new(130.0, y));
+    }
+
+    fn put_wire(engine: &mut Engine, sheet_id: SheetId, from: Point, to: Point) {
+        let mut wire = sample_wire();
+        if let Entity::Wire(w) = &mut wire {
+            w.points = vec![from, to];
+        }
+        put(engine, sheet_id, wire);
+    }
+
+    fn put_label_at(engine: &mut Engine, sheet_id: SheetId, name: &str, at: Point) {
+        let mut label = net_label(name);
+        if let Entity::NetLabel(l) = &mut label {
+            l.at = at;
+        }
+        put(engine, sheet_id, label);
+    }
+
+    /// シートのネット (名前, ピンの参照記号の並び)。
+    fn nets_with_parts(sheet: &Sheet) -> Vec<(String, Vec<String>)> {
+        crate::netlist::extract_netlist(sheet, &crate::symbol::sheet_symbol_defs(sheet))
+            .into_iter()
+            .map(|n| (n.name, n.pins.into_iter().map(|p| p.reference).collect()))
+            .collect()
+    }
+
+    /// Labels that carry the name of a power mark on the same sheet keep their name in the copy, so the copied parts stay on the copied power rail.
+    /// 同じシートの電源の印と同じ名前のネットラベルは、コピーでも名前が変わらず、コピーした部品はコピーした電源につながったままになる。
+    #[test]
+    fn duplicated_labels_stay_on_the_copied_power_rail() {
+        let (mut engine, sheet_id) = test_engine();
+        put_resistor_wire(&mut engine, sheet_id, "R1", 50.0);
+        put_labelled_resistor(&mut engine, sheet_id, "R2", 100.0, "P24");
+        put_labelled_resistor(&mut engine, sheet_id, "R3", 150.0, "P24");
+        let mut rail = part("power_rail", "");
+        if let Entity::Symbol(s) = &mut rail {
+            s.at = Point::new(130.0, 50.0);
+            s.value = "P24".into();
+        }
+        put(&mut engine, sheet_id, rail);
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert_eq!(label_names(&copy), ["P24", "P24"]);
+        let nets = nets_with_parts(&copy);
+        let (_, parts) = nets.iter().find(|(name, _)| name == "P24").expect("P24のネット");
+        assert_eq!(parts, &["", "R4", "R5", "R6"], "{nets:?}");
+    }
+
     /// Duplicating a sheet does not change the original sheet.
     /// シートを複製しても、元のシートは何も変わらない。
     #[test]

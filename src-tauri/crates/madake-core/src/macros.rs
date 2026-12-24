@@ -34,7 +34,7 @@ use uuid::Uuid;
 
 use crate::command::{Command, EditOrigin, Engine, Patch};
 use crate::geometry::Point;
-use crate::model::{Entity, EntityId, Project, SheetId};
+use crate::model::{Entity, EntityId, Orientation, PaperSize, Project, Sheet, SheetId};
 use crate::netlist::rotate_local;
 use crate::symbol::resolve_symbol;
 use crate::templates::TemplateIssue;
@@ -968,15 +968,42 @@ fn rename_references(project: &Project, entities: &mut [&mut Entity]) {
     }
 }
 
+/// 一群のエンティティが使っているシンボルの定義。ユーザーシンボルの読み込みが1回で済むように、
+/// シンボルの種類ごとに1つずつ仮のシートへ集めて [`crate::symbol::sheet_symbol_defs`] で引く。
+fn symbol_defs_in_use<'a>(entities: impl Iterator<Item = &'a Entity>) -> Vec<crate::symbol::SymbolDef> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut sheet = Sheet::new("", PaperSize::A4, Orientation::Landscape);
+    for entity in entities {
+        if let Entity::Symbol(s) = entity {
+            if seen.insert(&s.symbol_id) {
+                sheet.entities.insert(Uuid::new_v4(), entity.clone());
+            }
+        }
+    }
+    crate::symbol::sheet_symbol_defs(&sheet)
+}
+
 /// ネットラベル名の付け替え。
 ///
 /// 一群の中に2つ以上あり、図面 (`exclude_sheet`を除く) のラベル名にも線番にも無い名前は
 /// 一群の内部の配線とみなし、`名前_番号` (空いている最小の番号) に変える。そのままにすると
 /// 2回挿入した回路どうしが同じネットになるため。1つしか無いラベル (外への接続口) と、
 /// 図面にすでにある名前 (そのネットへつなぐ) は変えない。
+///
+/// ネット名の印 (電源・接地の印。[`crate::symbol::SymbolDef::net_name`]) は、ネットリストで
+/// ネットラベルと同じ働きをするので、図面の印の名前も一群の中の印の名前も「すでにある名前」に数える。
 fn rename_labels(project: &Project, exclude_sheet: Option<SheetId>, entities: &mut [&mut Entity]) {
-    let mut outside: BTreeSet<&str> = BTreeSet::new();
-    let mut excluded: BTreeSet<&str> = BTreeSet::new();
+    let defs = {
+        let drawing = project.sheets.iter().flat_map(|s| s.entities.values());
+        symbol_defs_in_use(drawing.chain(entities.iter().map(|e| &**e)))
+    };
+    let marks = crate::symbol::DefIndex::new(&defs);
+    let mark_name = |entity: &Entity| match entity {
+        Entity::Symbol(s) => marks.get(s).and_then(|def| def.net_name().map(str::to_string)),
+        _ => None,
+    };
+    let mut outside: BTreeSet<String> = entities.iter().filter_map(|e| mark_name(e)).collect();
+    let mut excluded: BTreeSet<String> = BTreeSet::new();
     for sheet in &project.sheets {
         let names = if Some(sheet.id) == exclude_sheet {
             &mut excluded
@@ -986,10 +1013,10 @@ fn rename_labels(project: &Project, exclude_sheet: Option<SheetId>, entities: &m
         for entity in sheet.entities.values() {
             match entity {
                 Entity::NetLabel(l) => {
-                    names.insert(&l.name);
+                    names.insert(l.name.clone());
                 }
-                Entity::Wire(w) => names.extend(w.net.as_deref().filter(|n| !n.is_empty())),
-                _ => {}
+                Entity::Wire(w) => names.extend(w.net.clone().filter(|n| !n.is_empty())),
+                _ => names.extend(mark_name(entity)),
             }
         }
     }
@@ -1046,7 +1073,7 @@ fn split_reference(reference: &str) -> Option<(String, u32, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Orientation, PaperSize, TextEntity};
+    use crate::model::TextEntity;
     use crate::model::{NetLabel, SymbolInstance, Wire};
     use crate::netlist::pin_positions;
     use crate::verify::{verify_project, Severity};
@@ -2756,6 +2783,40 @@ mod tests {
         wire(&mut engine, sheet, &[(250.0, 50.0), (260.0, 50.0)], Some("101"));
         insert_at(&mut engine, &m, sheet, 100.0);
         assert_eq!(label_names(&engine, sheet), ["101", "101"]);
+    }
+
+    /// 名前`value`の電源の印を置く。
+    fn power_rail(engine: &mut Engine, sheet_id: SheetId, value: &str, x: f64, y: f64) {
+        let id = symbol(engine, sheet_id, "power_rail", "", x, y);
+        set_value(engine, sheet_id, id, value);
+    }
+
+    /// A power mark in the drawing also counts as an existing net name, so inserted labels with that name keep it and join the power net.
+    /// 図面の電源の印も既存のネット名として扱うので、同じ名前のネットラベルは名前を変えずにその電源へつながります。
+    #[test]
+    fn a_label_matching_a_power_mark_in_the_drawing_keeps_its_name() {
+        let (mut source, s) = new_engine();
+        label(&mut source, s, "P24", 60.0, 50.0);
+        label(&mut source, s, "P24", 60.0, 70.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        power_rail(&mut engine, sheet, "P24", 250.0, 50.0);
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(label_names(&engine, sheet), ["P24", "P24"]);
+    }
+
+    /// When the macro itself holds a power mark, its labels with the same name are not renamed, so they stay on that power net.
+    /// マクロの中に電源の印があれば、同じ名前のネットラベルは名前を変えず、その電源につながったままになります。
+    #[test]
+    fn a_label_matching_a_power_mark_in_the_macro_keeps_its_name() {
+        let (mut source, s) = new_engine();
+        power_rail(&mut source, s, "P24", 60.0, 30.0);
+        label(&mut source, s, "P24", 60.0, 50.0);
+        label(&mut source, s, "P24", 60.0, 70.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(label_names(&engine, sheet), ["P24", "P24"]);
     }
 
     /// A label used only once in the macro is a connection to the outside, so its name is kept.
