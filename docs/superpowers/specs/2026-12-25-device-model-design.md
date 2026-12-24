@@ -12,8 +12,8 @@ Sources `[S1]`... are listed at the end. Examples (`K1`, `RLY-24V`, `=A1+P1-K1`)
 
 There is no device in the data. A device exists only as symbols that happen to carry the same text.
 
-- The model stores one string per symbol: `SymbolInstance.reference: String` and the part number as free text in
-  `value` (`core/model.rs:1266-1284`). `Project` has no device or part table (`core/model.rs:141-177`).
+- The model stores one string per symbol: `SymbolInstance.reference: String` and one free text `value` that holds a part number or
+  a value such as a resistance (`core/model.rs:1266-1284`). `Project` has no device or part table (`core/model.rs:141-177`).
 - Seven places group symbols by that string, each with its own rules: `relay_xref::relay_devices`
   (`core/relay_xref.rs:319-369`), `xref::device_sites` (`core/xref.rs:315-346`), `search::device_tree`
   (`core/search.rs:343-432`), `panel::schematic_devices` (`core/panel.rs:696-722`), the bill of materials
@@ -24,12 +24,13 @@ There is no device in the data. A device exists only as symbols that happen to c
   contacts, a breaker with an alarm contact, or a push button with contact blocks cannot be expressed. Blocks have
   a separate mechanism (`block_view`, `core/block.rs:46`, `:69-71`).
 - **D3**: the bill of materials counts symbols. The group key is `(value, symbol_id)` and every instance adds one
-  entry (`core/reports.rs:188`, `:218-221`, `:250`), so one relay drawn as a coil and two contacts gives two rows
+  entry, except that block views and through symbols are grouped by reference first
+  (`core/reports.rs:188`, `:218-221`, `:250`), so one relay drawn as a coil and two contacts gives two rows
   and a quantity of three.
-- **D4**: contact terminal numbers are not data. The contact symbols have fixed pins `1` / `2`
+- **D4**: contact terminal numbers are not data. The make and break contact symbols have fixed pins `1` / `2`
   (`core/symbol.rs:875-892`); `13-14`, `21-22` are generated from the position of the contact in reading order
   (`core/relay_xref.rs:227-234`, `:254-265`, order at `:360`). Moving a contact renumbers the others, and the wire
-  list prints `K1:1` / `K1:2` for every contact (`core/reports.rs:444-448`).
+  list prints `K1:1` / `K1:2` for every make or break contact (`core/reports.rs:444-448`).
 - **D5**: a per-instance terminal number exists only for terminal blocks (`core/terminal_chart.rs:435`,
   `:508-510`), and the wire list and the panel wiring report do not read it (`core/reports.rs:444-448`,
   `core/panel_wiring.rs:63-75`).
@@ -73,8 +74,9 @@ There is no device in the data. A device exists only as symbols that happen to c
   terminals use two digits, the first for the position and the second for the function (1-2 break, 3-4 make);
   coil terminals are A1 / A2; main poles are 1-2, 3-4, 5-6 [S19][S20].
 
-What all four tools share: the device is an object, symbols refer to it, the part supplies the terminal numbers,
-and counts and cross-references are derived from the device.
+What the tools share: one tag stands for one device however many symbols draw it, the part supplies the terminal
+numbers, and counts and cross-references are derived per device. EPLAN and E3.series hold the device as an object
+that symbols refer to; AutoCAD Electrical holds it on the parent symbol with copies on the children.
 
 ## Proposed model
 
@@ -87,12 +89,15 @@ Project.tag_style: TagStyle                     // Plain (default) | Aspects
 Device {
   id: DeviceId,
   tag: DeviceTag,
+  tag_fixed: bool,               // true: RenumberDevices leaves the tag alone
   kind: DeviceKind,              // general | relay | contactor | breaker | switch | terminal_strip | connector
                                  // | cable | plc_module | block
   parts: Vec<DevicePart>,        // first entry is the main part; may be empty
   description: String,
   attrs: BTreeMap<String,String>,// device-level attributes that are not typed yet
   functions: Vec<Function>,      // stable order; the part decides it
+  content: DeviceContent,        // none | terminal_strip { .. } | cable { .. }; the typed content of strips
+                                 // and cables is defined in the connection spec and is `none` until its stages
 }
 DeviceTag { function: String, location: String, product: String }   // "=", "+", "-" aspects; first two may be empty
 DevicePart { part_no: String, quantity: u32 }
@@ -100,7 +105,7 @@ Function {
   key: String,                   // unique inside the device, for example "coil", "13-14", "main", "X1:3"
   kind: FunctionKind,            // coil | contact_no | contact_nc | contact_co | main_pole | terminal | pin | whole
   terminals: Vec<String>,        // real terminal numbers in the pin order of the symbol kind
-  origin: FunctionOrigin,        // part | manual
+  origin: FunctionOrigin,        // part | manual | generated
 }
 
 SymbolInstance.device: Option<DeviceId>         // new
@@ -135,10 +140,12 @@ SymbolInstance.function: Option<String>         // new; Function.key. None means
   (`core/variants.rs:84-86` gives new entity ids only). Everything derived from devices therefore counts once
   (D14), and placements on sheets with `variant_of` set (`core/model.rs:414`) are ignored by the "one placement"
   rule.
-- `Footprint.reference` (`core/model.rs:1223`), `Cable.reference` (`core/model.rs:1024-1050`),
-  `PlcAssignment.module_ref` (`core/model.rs:293`) and the keys of `SimCase.open_switches` / `overrides`
-  (`core/model.rs:181-194`) become device ids in the file, with the tag shown in the interface. Cables and
-  terminal strips as devices are detailed in `2026-12-25-connection-model-design.md`.
+- Other places that name a device by its reference text move to device ids, each in the stage that owns it:
+  `Footprint.reference` (`core/model.rs:1223`) and `PlcAssignment.module_ref` (`core/model.rs:293`) in stage 1 of
+  this spec (migration step 6); `Cable.reference` (`core/model.rs:1024-1050`) in stage 6 of the connection spec;
+  the keys of `SimCase.open_switches` / `overrides` (`core/model.rs:181-194`) in stage 3 of the electrical spec.
+  Until its stage, each keeps the text and is resolved through `device_index`. The typed content of terminal
+  strips and cables is defined in `2026-12-25-connection-model-design.md`.
 
 ### 2. Derived data (no storage)
 
@@ -166,15 +173,21 @@ Migration "devices" (stage 1), per project:
 1. Collect symbols by trimmed `reference`, over all sheets, skipping empty references and net marks.
 2. A group becomes **one device** when all members are of one compatible kind, by the rules the verification
    already uses (`core/verify.rs:855-859`): relay category, mate halves, block views, one through symbol. Symbols
-   on a layout-comparison sheet join the device of their original.
+   on a layout-comparison sheet join the device of their original. The two halves of a mated pair become two
+   functions, `plug` and `socket`, of the one device, so their terminals stay distinct ends.
 3. Any other group with more than one member becomes **one device per member**, all with the same tag. Such files
    open and work; the check `device.tag_duplicate` lists them. Nothing is renamed silently. (Decision 3.)
 4. `Device.parts` = the first non-empty `value` of the group (the rule of `core/panel.rs:696-722` and
-   `core/search.rs:378-382`). `Device.kind` from the symbol category.
+   `core/search.rs:378-382`), except for through symbols, whose `value` is a pole number
+   (`core/symbol.rs:1763-1771`). The text keeps today's double meaning of part number or value: a resistor with
+   `10kΩ` gets that text as its part entry, exactly the key the bill of materials uses today. Telling values
+   from part numbers is stage 2 of the electrical spec. `Device.kind` from the symbol category.
 5. Relay functions: read `contact_config` from the coil (`core/relay_xref.rs:350-357`), generate the template,
    and assign contacts to functions in today's reading order (`core/relay_xref.rs:360`), so that every existing
    drawing shows the same terminal numbers as before the migration.
-6. Terminal blocks: `attrs["terminal_numbers"]` becomes `Function.terminals`.
+6. `Footprint.reference` and `PlcAssignment.module_ref` get the id of the device with that tag beside the text.
+   Terminal block symbols become devices of kind `terminal_strip` with `content: none`; their attributes
+   (`terminal_numbers`, `jumpers`) stay on the symbol until stage 3 of the connection spec.
 7. `tag = { function: "", location: "", product: reference }`; `tag_style = Plain`.
 
 Files without `devices` load through this migration. Newer files are refused by older builds through the version
@@ -191,7 +204,7 @@ All through `Engine::execute`, each with an inverse.
 | `UpdateDevice { id, tag?, parts?, description?, attrs? }` | Renames or re-parts; updates the `reference` copy of every placement; refuses a duplicate tag | `UpdateDevice` with the old values |
 | `SetDeviceFunctions { id, functions }` | Replaces the function list (part change, manual terminal numbers); refuses removing a placed function | the old list |
 | `PlaceFunction { entity_id, device_id, function }` | Points a symbol at a function | the previous link |
-| `RenumberDevices { scope, rule }` | Renumbers tags by the project rule; skips fixed tags | `UpdateDevice` list |
+| `RenumberDevices { scope, rule }` | Renumbers tags by the project rule; skips devices with `tag_fixed` | `UpdateDevice` list |
 | `SetTagStyle { style }` | Plain / Aspects | the old style |
 
 Changed commands:
@@ -206,7 +219,8 @@ Changed commands:
 - `DeleteEntities`: a device left with no placement is kept when it has a part (it is still bought) and removed
   when it has none; the inverse restores it.
 - `RestoreSheet` (`core/command.rs:686-697`) carries the devices its symbols need.
-- `RenumberTerminals`, `SetTerminalNumbers` (`core/command.rs:192-207`) write `Function.terminals`.
+- `RenumberTerminals`, `SetTerminalNumbers` (`core/command.rs:192-207`) are unchanged by this spec. They keep
+  writing the symbol attribute until stage 3 of the connection spec moves terminal strips into device content.
 
 Patches: `DeviceUpserted { device }`, `DeviceRemoved { id }`, `TagStyleChanged`; not whole-table replacement.
 
@@ -235,7 +249,7 @@ Patches: `DeviceUpserted { device }`, `DeviceRemoved { id }`, `TagStyleChanged`;
   (Decision 5.)
 - **KiCad** (`core/kicad.rs:879`, `:885-894`, `:381-480`): export stays one symbol per instance with the same
   `Reference`; import reads `unit` and makes one device per reference. Round-tripping hidden properties is a
-  separate defect (attributes are not read back, `core/kicad.rs:446-476`) and stays out of this spec.
+  separate defect (only the block attributes are read back, `core/kicad.rs:446-476`) and stays out of this spec.
 - **DXF** (`core/dxf.rs:553-584`, `:1994-2011`): export writes `TAG1` on the symbol of the main function and
   `TAG2` on the others, the convention of [S8]; `TERMnn` carries real terminal numbers; import treats `TAG2` as a
   placement of the device named by it.
@@ -300,7 +314,7 @@ Each test carries its two specification sentences.
    with (a) as the default until then. The letters of the 2009 and 2019 editions differ [S15], so a preset must
    name its edition.
 7. **Default terminal numbers when the part has none.** (a) Generate by the two-digit rule [S19][S20]
-   (proposed). (b) Leave empty and report. Recommendation: (a), marked as generated so that a later part
+   (proposed). (b) Leave empty and report. Recommendation: (a), with `origin: generated` so that a later part
    assignment may replace them.
 
 ## Sources

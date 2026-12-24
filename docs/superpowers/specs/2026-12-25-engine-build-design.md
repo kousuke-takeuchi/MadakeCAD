@@ -20,9 +20,9 @@ Path shorthand: `core/` = `src-tauri/crates/madake-core/src/`, `mcp/` = `src-tau
 
 ### File layer
 
-8. There is no migration chain. `migrate` only raises the version number (`core/io.rs:161-170`), and it runs on the typed `Project` after `serde_json::from_str` (`core/io.rs:134-140`). All steps up to version 29 (`core/model.rs:85`) were additive with defaults. The other five specs of this set each change the meaning or the place of existing fields, which this function cannot express.
+8. There is no migration chain. `migrate` only raises the version number (`core/io.rs:161-170`), and it runs on the typed `Project` after `serde_json::from_str` (`core/io.rs:134-140`). All steps up to version 29 (`core/model.rs:85`) were additive with defaults. The other four specs of this set each change the meaning or the place of existing fields, which this function cannot express.
 9. There is no autosave and no crash recovery (review D1, second half). A search of `src-tauri/` and `src/` for autosave, recovery and journal code finds none. The first half of D1 is already fixed on `master`: saving writes a temporary file, keeps the previous content as `<name>.mdkproj.bak` and renames (`core/io.rs:42-48`, `:51-55`, `:65-116`).
-10. The save state lives only in the webview. "Unsaved" is `revision !== savedRevision` in `src/stores/projectFile.ts:101-103`, with the known limit that undoing back to the saved content still shows unsaved (`src/stores/projectFile.ts:96-97`). The Rust side has no saved revision and no current file path, so an MCP or CLI client cannot ask whether there are unsaved edits. The file path is set only by the store's own actions (`src/stores/projectFile.ts:140-145`, `:184-186`); a project replaced from outside arrives as a `project_replaced` patch (`src/stores/document.ts:209`) that does not touch the path. A sibling session reported that saving after such a replace writes to the old path; this was not reproduced here.
+10. The save state lives only in the webview. "Unsaved" is `revision !== savedRevision` in `src/stores/projectFile.ts:101-103`, with the known limit that undoing back to the saved content still shows unsaved (`src/stores/projectFile.ts:96-97`). The Rust side has no saved revision and no current file path, so an MCP or CLI client cannot ask whether there are unsaved edits. The file path is set only by the store's own actions (open `src/stores/projectFile.ts:140-145`, imports `:156`, `:172`, save-as `:193-196`); a project replaced from outside arrives as a `project_replaced` patch (`src/stores/document.ts:209`) that does not touch the path. A sibling session reported that saving after such a replace writes to the old path; this was not reproduced here.
 
 ### Build
 
@@ -105,17 +105,20 @@ Loading becomes:
 
 1. Parse the file into `serde_json::Value`.
 2. Read `format_version`. Reject a newer file as today (`core/io.rs:145-159`).
-3. Run each step from the file's version to the current one. A step is a function `fn(&mut Value) -> Result<()>` registered in one table with its target version and a one-line description.
+3. Run each step from the file's version to the current one. A step is registered in one table with its target version and a one-line description, and has one or both of two parts.
+   - A raw part, `fn(&mut Value) -> Result<()>`, for changes of shape: renaming, moving or retyping a field.
 4. Deserialise the result into `Project`.
+5. Run the typed parts, `fn(&mut Project) -> Result<()>`, in version order. A typed part is for a step that needs derived data such as nets or symbol categories (the device, terminal strip and wire number migrations do). The old field it reads stays in the struct as a legacy field that is read but never written, and the part empties it. A typed part may use only the project itself and the bundled symbol library, never user folders, the parts database or the network, so the same file migrates the same way on every machine. The plan must check that a project file carries every symbol definition a typed part needs.
 
 Rules:
 
+- A legacy field is removed from the struct by a later raw part, once no typed part reads it.
 - Additive changes with a default still need a table entry (it may be empty), so the table is the full history and replaces the doc comment at `core/model.rs:11-84` as the record.
 - Each step has a fixture file of the previous version under `tests/fixtures/` and a test that opens it and checks the migrated content. One such fixture exists (`format27-drawing.mdkproj`).
 - Steps never delete information they cannot place: unknown or unplaceable values move to a `migration_notes` list in the project (shown once after opening) rather than vanish.
 - A migrated file is not written back until the user saves. The first save keeps the old file as `.bak` through the existing path (`core/io.rs:94-107`). Because the next save overwrites that `.bak`, the first save after a step marked "changes meaning" also keeps `<name>.v<old>.mdkproj.bak`, which later saves do not touch. (Decision 6.)
 
-This is a prerequisite of the other five specs. The format number each of them takes is assigned when its branch merges, not in the spec; see the order document.
+This is a prerequisite of the other four specs. The format number each of them takes is assigned when its branch merges, not in the spec; see the order document.
 
 ### 6. The document session owns the file state
 
@@ -185,21 +188,23 @@ Target layers, each a crate, lower ones never naming higher ones:
 1. `madake-model`: `geometry`, `model`, `shape`, `caption`, `stroke_font`, `harness`. Data only.
 2. `madake-symbols`: `symbol`, `symbol_library`, `block`, `connector`, `templates`, `text_style`.
 3. `madake-net`: `netlist`, `mate`, `wire_no`, `cable`, `pin_wiring`, `port`, `xref`, `net_tag`, `tidy`, `pin_groups`, `terminal_chart`, `relay_xref`.
-4. `madake-reports`: `wire_note`, `wire_parts`, `wire_legend`, `panel`, `plc`, `reports`, `parts`, `leader`, `frame_template`.
+4. `madake-reports`: `wire_note`, `wire_parts`, `wire_legend`, `panel`, `plc`, `reports`, `leader`, `frame_template`.
+   `madake-parts` beside it: `parts` (the SQLite parts database), once it no longer reaches up (last row of the table below).
 5. `madake-engine`: `command`, `io`, `variants`, `macros`.
 6. `madake-check`: `verify`, `spice`, `sim`, `ngspice`.
 7. `madake-render`: `svg`, `search`, `cable_run`.
 
-With this assignment, 31 of the 251 module-to-module dependencies between crates point upward (script count). They fall into a few repeated causes, each with one fix:
+Among the 44 base modules the script counts 254 module-to-module dependencies; 184 of them cross the proposed crates and 30 point upward. They fall into a few repeated causes, each with one fix:
 
 | Cause | Examples | Fix |
 |---|---|---|
 | Model types that live in a feature module | `model` uses `block` (`core/model.rs:844-845`), `plc::PlcSheetOptions` (`core/model.rs:172`), `shape` (`core/model.rs:1439`); `shape` uses `text_style` (`core/shape.rs:15`, `:33`) | Move the stored types into `madake-model`; the feature module keeps the behaviour. |
 | `Diagnostic` and `Severity` defined in `verify` | `mate` (`core/mate.rs:23`), `panel` (`core/panel.rs:27`), `relay_xref` (`core/relay_xref.rs:22`), `port` (`core/port.rs:9`), `cable` (`core/cable.rs:19`), `terminal_chart` (`core/terminal_chart.rs:16`) | Move both types to `madake-model`. The wire-number and electrical specs add diagnostics and need the same home. |
-| Text metrics and drawing constants in `svg` | `symbol` (`core/symbol.rs:285`), `net_tag` (`core/net_tag.rs:19`), `wire_note` (`core/wire_note.rs:117`, `:120`), `relay_xref` (`core/relay_xref.rs:527`, `:763`, `:795`), `xref` (`core/xref.rs:89`, `:431-439`), `leader` (`core/leader.rs:55`), `text_style` (`core/text_style.rs:110`, `:127`), `frame_template` (`core/frame_template.rs:683`, `:701`) | A small `metrics` module in `madake-model` or `madake-symbols` holds text measurement and the shared sizes; `svg` uses it. |
+| Text metrics, bounds helpers and drawing constants in `svg` | `symbol` (`core/symbol.rs:285`), `net_tag` (`core/net_tag.rs:19`), `wire_note` (`core/wire_note.rs:117`, `:120`), `relay_xref` (`core/relay_xref.rs:527`, `:763`, `:795`), `xref` (`core/xref.rs:89`, `:431-439`), `leader` (`core/leader.rs:55`), `text_style` (`core/text_style.rs:110`, `:127`), `frame_template` (`core/frame_template.rs:683`, `:701`) | A small `metrics` module in `madake-model` or `madake-symbols` holds text measurement, the bounds and anchor helpers these lines use, and the shared sizes; `svg` uses it. `frame_template`'s use (`effective_rev`) moves with the frame code. |
 | Geometry helpers in `netlist` and `tidy` | `text_style` uses `netlist::transform_local` (`core/text_style.rs:106`), `connector` uses `netlist::rotate_arc_angles` (`core/connector.rs:191`); `block` and `symbol_library` use `tidy` | Move the helpers to `geometry`. |
-| Feature modules that build commands | `templates` (`core/templates.rs:38`), `plc` (`core/plc.rs:16`), `cable` | The function that returns `Vec<Command>` moves to `madake-engine`; the feature module returns plain data. |
-| Mutual use between neighbours | `netlist` and `mate` (`core/netlist.rs:396`), `netlist` and `wire_no` (`core/netlist.rs:242`), `spice` and `verify` (`core/spice.rs:127`, `:193`; `core/verify.rs:315`, `:330-332`), `reports` and `terminal_chart` (`core/terminal_chart.rs:14`, `core/reports.rs:276-279`), `symbol` and `block` / `symbol_library` (`core/symbol.rs:1678-1680`, `:1736`, `:1749-1750`, `:1855`) | Kept in the same crate (they are, in the list above) or split by moving the shared type down. |
+| Feature modules that build commands | `templates` (`core/templates.rs:38`), `plc` (`core/plc.rs:16`) | The function that returns `Vec<Command>` moves to `madake-engine`; the feature module returns plain data. |
+| Mutual use between neighbours | `netlist` and `mate` (`core/netlist.rs:396`), `netlist` and `wire_no` (`core/netlist.rs:242`), `spice` and `verify` (`core/spice.rs:127`, `:193`; `core/verify.rs:315`, `:330-332`), `reports` and `terminal_chart` (`core/terminal_chart.rs:14`, `core/reports.rs:276-279`), `symbol` and `block` / `symbol_library` (`core/symbol.rs:1678-1680`, `:1736`, `:1749-1750`, `:1855`) | Kept in the same crate (all but `reports` and `terminal_chart` are, in the list above) or split by moving the shared type down. |
+| Net-level modules that call report helpers | `cable` (`core/cable.rs:17`), `xref` (`core/xref.rs:614`) use `reports::csv_row` and `endpoint_label`; `relay_xref` uses `wire_note` types (`core/relay_xref.rs:23`); `terminal_chart` uses `reports` (`core/terminal_chart.rs:14`) | Move the small helper (`csv_row`) down to the model layer; move the caller's report-writing function up into `madake-reports`. |
 | `parts` reaching up | `core/parts.rs:115-119`, `:587-588`, `:622` use `panel`, `plc`, `reports` | The parts database (SQLite) becomes its own crate that knows only `madake-model`; the callers pass what it needs. This also confines `rusqlite`. |
 
 Stage B is done as a sequence of small moves inside the single base crate first: each row of the table is one or more commits that remove upward `use` lines, checked by a script that fails when a lower module names a higher one. Only when a layer has no upward edge is it extracted, bottom first: `madake-model`, then `madake-symbols`, then `madake-net`, and so on. The app builds and all tests pass after every commit.
@@ -256,7 +261,7 @@ Every stage leaves the application usable and all tests passing.
 4. Session file state and `doc:file` (section 6); lag resync (section 3).
 5. Autosave and recovery (section 7).
 6. `Derived` stage one and revision-tagged long calculations (section 4).
-7. Rollback benchmark, then inverse-based rollback or shared sheets if the number calls for it (section 2); history limit and rule C (section 1).
+7. History limit and rule C (section 1). Rollback benchmark, then inverse-based rollback if the number calls for it (section 2).
 8. Crate Stage B cuts and extractions (section 8), interleaved with the other specs' stages.
 9. `Derived` stage two (per-sheet), if stage six's numbers still show repeated work.
 
@@ -281,7 +286,7 @@ Each test carries the two-line English and Japanese specification sentence the p
    (a) Inverse-based rollback in `apply_all`. No data structure change; depends on rule B.
    (b) Shared sheets (`Arc<Sheet>`, copy on write). Also makes snapshots for long calculations cheap; touches every sheet mutation.
    (c) Keep the full copy.
-   Recommendation: measure first; adopt (a) if the copy is a visible share of one edit on the largest sample project, and keep (c) otherwise. Consider (b) only if section 4's snapshots also show up in measurements.
+   Recommendation: (a), gated by the benchmark: it is built only if the copy is a visible share of one edit on the largest sample project, and (c) stays until then. (b) is reconsidered only if section 4's snapshots also show up in measurements.
 
 2. What happens when an undo still fails.
    (a) Report `HistoryCorrupt`, drop that entry and older ones, keep redo.
@@ -304,7 +309,7 @@ Each test carries the two-line English and Japanese specification sentence the p
 5. How far to split the crates.
    (a) Stage A only.
    (b) Stage A, then the Stage B cuts inside the base without extracting crates.
-   (c) Stage A and full Stage B (seven base crates).
+   (c) Stage A and full Stage B (seven base crates and the parts crate).
    Recommendation: commit to (b) now and decide (c) from Stage A's timings. The cuts in (b) are worth doing regardless, because the other specs need `Diagnostic` and the stored types in a low layer.
 
 6. Extra backup at a meaning-changing migration.

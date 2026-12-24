@@ -62,7 +62,7 @@ the mark of "this was typed by a person".
 - **ACAD-DENKI.** Wire numbers are entered by hand or automatically for a range, a drawing or the project, with
   a project-wide list and a check, while editing, for duplicate numbers and for different numbers on one net
   [S13].
-- **Standards and practice.** IEC 60204-1 requires each conductor to be identifiable at each termination in
+- **Standards and practice.** IEC 60204-1 (as read from a public copy of the 2006 EN text, see Sources) requires each conductor to be identifiable at each termination in
   accordance with the technical documentation, and recommends number, letter, colour or a combination [S14].
   IEC 62491 gives rules for labelling cables and cores [S15]. No public Japanese standard for wire numbers was
   found; a patent's background section states the usual rule: one number per same-potential wiring, unique over
@@ -87,7 +87,7 @@ NetLabel.potential: Option<PotentialDef>      // a label can define the potentia
 PotentialDef { kind: Dc | Ac | Pe | Signal | Unknown, nominal_v: Option<f64>, pole: L1|L2|L3|N|Plus|Minus|None }
 
 Project.wire_numbers: BTreeMap<WireNumberId, WireNumber>
-WireNumber { id, text: String, state: Auto | Manual | Issued }
+WireNumber { id, text: String, state: Auto | Manual | Issued, seq: u64 }   // seq: order of issue, project counter
 Wire.number: Option<WireNumberId>             // replaces the number role of Wire.net
 Core.number: Option<WireNumberId>             // cable cores (connection spec)
 Wire.net_name: Option<String>                 // replaces the name role of Wire.net; rarely used, labels are preferred
@@ -160,9 +160,10 @@ Nets change when the drawing changes. The number table makes both cases visible 
   mode `New` gives it a new number. Nothing is changed without a run, because a wire that is being redrawn
   splits and rejoins many times.
 - **Merge** (two numbers on one net). Reported as `wireno.net_has_two`. The number shown is chosen by state,
-  `Issued` over `Manual` over `Auto`, then by order of issue; never by string order. A run in any mode makes all
-  wires of the net point at the winner and removes the losing number if it is `Auto`. Two `Manual` or `Issued`
-  numbers on one net stay as a diagnostic until a person decides.
+  `Issued` over `Manual` over `Auto`, then by order of issue (`seq`); never by string order. A run makes all
+  wires of the net point at the winner and removes a losing number when the run's mode may replace its state
+  (the table in section 3): a losing `Auto` in any mode, a losing `Manual` only in mode `All`, an `Issued`
+  never. What remains stays as a diagnostic until a person decides.
 - **New wire on a numbered net.** The properties panel and every report read the number from the net, so the
   wire shows it at once; the next run writes the pointer.
 - **Duplicates.** `wireno.duplicate_text`: two numbers with equal text inside `unique_in`.
@@ -171,9 +172,12 @@ Nets change when the drawing changes. The number table makes both cases visible 
 
 ## File format and migration
 
-Prerequisite: the migration chain of the engine spec. One `format_version` step; number assigned at merge time.
+Prerequisite: the migration chain of the engine spec. One `format_version` step for stage 1 (below) and one
+additive step for stage 5 (`NetLabel.potential`); numbers assigned at merge time.
 
-Migration "wire numbers", per project, over the project netlist of the old file:
+Migration "wire numbers" (stage 1). It needs the nets of the old file, so it is a typed step in the sense of
+the engine spec (section 5): it runs after deserialisation, with `Wire.net` kept readable as a legacy field.
+Per project:
 
 1. For each net, collect the non-empty `Wire.net` values of its wires.
 2. One value, all digits: one `WireNumber { text, state: Manual }`; every wire of the net points at it.
@@ -181,8 +185,8 @@ Migration "wire numbers", per project, over the project netlist of the old file:
 3. One value, not all digits: one `WireNumber { state: Manual }`, and the same text as `net_name`, so the net
    keeps its name.
 4. Several values: one number per distinct value, each wire keeps pointing at its own; the result is the
-   `wireno.net_has_two` diagnostic. The printed number is the one `pick_wire_no` chose
-   (`core/netlist.rs:238-245`), so the drawing does not change.
+   `wireno.net_has_two` diagnostic. The number `pick_wire_no` chose (`core/netlist.rs:238-245`) gets the
+   lowest `seq` of the net, so it wins the merge rule of section 4 and the drawing does not change.
 5. `wire_numbering` = the Sequential preset, `unique_in: Project`, `through_terminal: Keep`.
 6. `Wire.net` is removed from the file.
 
@@ -195,7 +199,7 @@ All through `Engine::execute`, each with an inverse.
 
 | Command | Does | Inverse |
 |---|---|---|
-| `SetWireNumber { anchors: Vec<wire or core>, text, state }` | Gives the net of the anchors one number: all its wires and cores point at it. Empty text clears. Refuses a duplicate text unless `allow_duplicate` | the previous pointers and numbers |
+| `SetWireNumber { anchors: Vec<wire or core>, text, state, allow_duplicate: bool }` | Gives the net of the anchors one number: all its wires and cores point at it. Empty text clears. Refuses a duplicate text unless `allow_duplicate` | the previous pointers and numbers |
 | `SetWireNumberState { ids, state }` | Auto / Manual / Issued | the previous states |
 | `RenumberWires { target, mode }` | As in section 3 | the previous pointers and numbers |
 | `SetWireNumbering { rule }` | Replaces the project rule; does not renumber | the old rule |
@@ -235,10 +239,12 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
 
 ## Staged rollout
 
-1. **Number table.** Format step and migration; `SetWireNumber` on the net; canvas and reports print per net;
-   the three diagnostics. The numbering algorithm is unchanged. Closes the visible half of D8.
-2. **States and modes.** `Manual` and `Issued`, the three modes, project-wide reservation. Closes D9 and the
-   rest of D8.
+1. **Number table.** Format step and migration, with the three states stored from the start; `SetWireNumber`
+   on the net; canvas and reports print per net; the three diagnostics. The numbering algorithm is unchanged and
+   today's two modes map onto the new ones: append (`core/wire_no.rs:43-55`) is `New`, renumber is `All`.
+   Closes the visible half of D8.
+2. **States and modes.** Mode `ExceptManual`, `SetWireNumberState` and the interface for `Manual` and `Issued`,
+   project-wide reservation. Closes D9 and the rest of D8.
 3. **Across sheets.** One number for a labelled net over the project, printed once per sheet. Needs stage 1 of
    the connection spec (one project netlist).
 4. **Formats.** `NumberingRule` with tokens and presets; settings dialog designed first, per the project's design workflow.
