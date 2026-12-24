@@ -438,11 +438,12 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
                     }
                 }
             }
-            Entity::NetLabel(l)
-                if l.at.distance_to(at) < CONNECT_EPS
-                    && label_hit.as_ref().is_none_or(|cur| l.name < *cur) =>
-            {
-                label_hit = Some(l.name.clone());
+            // ラベル名は前後の空白を落として読む (空白だけのラベルは無いのと同じ)
+            Entity::NetLabel(l) if l.at.distance_to(at) < CONNECT_EPS => {
+                let name = l.name.trim();
+                if !name.is_empty() && label_hit.as_ref().is_none_or(|cur| name < cur.as_str()) {
+                    label_hit = Some(name.to_string());
+                }
             }
             _ => {}
         }
@@ -489,7 +490,7 @@ fn resolve_label_end(
     label_name: &str,
     exclude: Option<&(crate::EntityId, String)>,
 ) -> (String, &'static str) {
-    let Some(net) = nets.iter().find(|n| n.label.as_deref() == Some(label_name)) else {
+    let Some(net) = nets.iter().find(|n| n.label.as_deref().map(str::trim) == Some(label_name.trim())) else {
         return (label_name.to_string(), "");
     };
     // 接地の印 (ネット名を持つシンボル) のピンは辿る先のデバイスに数えない
@@ -2007,5 +2008,15 @@ mod tests {
         assert_eq!(endpoint_label(&project.sheets[0], &defs, &at), "TB1:12");
         let row = wire_list_rows(&project).remove(0);
         assert_eq!(&row[1..3], ["R1:1", "TB1:12"], "{row:?}");
+    }
+
+    /// Blanks around a net label name are not written in the wire list.
+    /// ネットラベル名の前後の空白は、電線リストに書かれない。
+    #[test]
+    fn blanks_around_a_label_name_are_not_listed() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [resistor("R1", 0.0, 0.0), wire_between((7.5, 0.0), (30.0, 0.0)), label("P24 ", 30.0, 0.0)]);
+        let row = wire_list_rows(&project).remove(0);
+        assert_eq!(&row[1..3], ["P24", "R1:2"], "{row:?}");
     }
 }
