@@ -518,21 +518,41 @@ fn pairs_by_label<'a>(numbers: &[&'a str]) -> Option<Vec<Vec<&'a str>>> {
     (!pairs.is_empty() && used.iter().all(|u| *u)).then_some(pairs)
 }
 
+/// 端子が 1 からの通し番号 (偶数個) なら、番号順の2つずつの組。
+fn sequential_pairs(def: &SymbolDef) -> Option<Vec<Vec<&str>>> {
+    let numbers = pin_numbers(def);
+    if numbers.len() != def.pins.len() || numbers.len() % 2 != 0 {
+        return None;
+    }
+    let mut parsed: Vec<(usize, &str)> = numbers.iter().filter_map(|n| n.trim().parse().ok().map(|v| (v, *n))).collect();
+    parsed.sort_by_key(|p| p.0);
+    let in_sequence = parsed.len() == numbers.len() && parsed.iter().enumerate().all(|(i, p)| p.0 == i + 1);
+    in_sequence.then(|| parsed.chunks(2).map(|c| vec![c[0].1, c[1].1]).collect())
+}
+
 /// 状態によらない極の組。None は組を決められない。同じ番号だけのピン (貫通) は組なし。
 pub fn pole_pairs(def: &SymbolDef) -> Option<Vec<Vec<&str>>> {
     let numbers = pin_numbers(def);
     if numbers.len() < 2 {
         return Some(Vec::new());
     }
-    if numbers.len() == def.pins.len() && numbers.len() % 2 == 0 {
-        let mut parsed: Vec<(usize, &str)> =
-            numbers.iter().filter_map(|n| n.trim().parse().ok().map(|v| (v, *n))).collect();
-        parsed.sort_by_key(|p| p.0);
-        if parsed.len() == numbers.len() && parsed.iter().enumerate().all(|(i, p)| p.0 == i + 1) {
-            return Some(parsed.chunks(2).map(|c| vec![c[0].1, c[1].1]).collect());
+    sequential_pairs(def)
+        .or_else(|| pairs_by_label(&numbers))
+        .or_else(|| (numbers.len() == 2).then(|| vec![numbers]))
+}
+
+/// 極の組1つの動き方。IECの2桁の補助接点の番号 (x1-x2 はb接点、x3-x4 はa接点) なら番号で決まり、
+/// それ以外は部品の動き方と同じ。通し番号の機器の 11-12 などは補助接点ではない。
+pub(crate) fn pole_kind(def: &SymbolDef, pair: &[&str]) -> ContactKind {
+    let number = |pin: &str| terminal_label(pin).parse::<u32>().ok().filter(|n| (10..100).contains(n));
+    if let [a, b] = pair {
+        if let (Some(a), Some(b)) = (number(a), number(b)) {
+            if b == a + 1 && matches!(a % 10, 1 | 3) && sequential_pairs(def).is_none() {
+                return if a % 10 == 1 { ContactKind::Break } else { ContactKind::Make };
+            }
         }
     }
-    pairs_by_label(&numbers).or_else(|| (numbers.len() == 2).then(|| vec![numbers]))
+    contact_kind(def)
 }
 
 /// c接点の極ごとの (共通端子, a接点側, b接点側)。c接点でなければ None、
@@ -573,12 +593,16 @@ fn centre_off_pair<'a>(def: &'a SymbolDef, other: &str) -> Vec<Vec<&'a str>> {
 /// 指定した状態でつながるピン番号のまとまり。組を決められない部品は空。
 pub fn conducting_pin_groups_at(def: &SymbolDef, position: ContactPosition) -> Vec<Vec<&str>> {
     let operated = position == ContactPosition::Operated;
-    let pairs = || pole_pairs(def).unwrap_or_default();
     match contact_kind(def) {
-        ContactKind::Closed => pairs(),
-        ContactKind::Make if operated => pairs(),
-        ContactKind::Break if !operated => pairs(),
-        ContactKind::Make | ContactKind::Break => Vec::new(),
+        ContactKind::Closed | ContactKind::Make | ContactKind::Break => pole_pairs(def)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|pair| match pole_kind(def, pair) {
+                ContactKind::Make => operated,
+                ContactKind::Break => !operated,
+                _ => true,
+            })
+            .collect(),
         ContactKind::Changeover => changeover_poles(def)
             .unwrap_or_default()
             .iter()
@@ -3093,6 +3117,29 @@ mod tests {
     fn main_poles_and_an_auxiliary_contact_pair_separately() {
         let d = lettered(&["A1", "A2", "1", "2", "3", "4", "5", "6", "13", "14"]);
         assert_eq!(pole_pairs(&d), Some(vec![vec!["1", "2"], vec!["3", "4"], vec!["5", "6"], vec!["13", "14"]]));
+    }
+
+    /// A contactor has main poles, a make auxiliary contact 13-14 and a break auxiliary contact 21-22: at rest only 21-22 conducts, and operating it reverses all of them.
+    /// 主回路と補助a接点13-14・補助b接点21-22を持つ電磁接触器は、操作していないときは21-22だけがつながり、操作すると入れ替わります。
+    #[test]
+    fn auxiliary_contact_numbers_decide_make_or_break() {
+        let d = lettered(&["1", "2", "3", "4", "5", "6", "13", "14", "21", "22"]);
+        assert_eq!(contact_kind(&d), ContactKind::Make);
+        assert_eq!(conducting_pin_groups_at(&d, ContactPosition::Rest), vec![vec!["21", "22"]]);
+        assert_eq!(
+            conducting_pin_groups_at(&d, ContactPosition::Operated),
+            vec![vec!["1", "2"], vec!["3", "4"], vec!["5", "6"], vec!["13", "14"]]
+        );
+    }
+
+    /// Terminals 11 and 12 of a device numbered from 1 to 12 without gaps are its sixth pole, not an auxiliary break contact.
+    /// 1〜12 の通し番号を持つ機器の端子11-12は6極目として扱い、補助b接点とはみなしません。
+    #[test]
+    fn terminals_numbered_in_sequence_are_main_poles() {
+        let numbers: Vec<String> = (1..=12).map(|n| n.to_string()).collect();
+        let d = lettered(&numbers.iter().map(String::as_str).collect::<Vec<_>>());
+        assert!(conducting_pin_groups_at(&d, ContactPosition::Rest).is_empty());
+        assert_eq!(conducting_pin_groups_at(&d, ContactPosition::Operated).len(), 6);
     }
 
     /// When the terminals of a three-terminal device cannot be paired, nothing is connected.
