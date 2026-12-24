@@ -3215,6 +3215,51 @@ mod tests {
         assert_eq!(parts, &["", "R4", "R5", "R6"], "{nets:?}");
     }
 
+    /// USB のポート (ピン `no`) を1つ置き、ピンから横へ `dx` だけ配線を引いて、その先にラベルを付ける。
+    fn put_labelled_port(engine: &mut Engine, sheet_id: SheetId, reference: &str, x: f64, no: &str, dx: f64, name: &str) {
+        use crate::block::port_fixtures::{pin_at, port_block, USB};
+        let side = if dx > 0.0 { "right" } else { "left" };
+        let id = put(engine, sheet_id, Entity::Symbol(port_block(reference, x, 100.0, side, no, &USB)));
+        let from = pin_at(engine.project().sheet(sheet_id).unwrap(), id, no);
+        let to = Point::new(from.x + dx, from.y);
+        put_wire(engine, sheet_id, from, to);
+        put_label_at(engine, sheet_id, name, to);
+    }
+
+    /// When two ports are joined by labels and a part taps one contact with a "name.contact" label, all of them get the same new name in the copy, so the tap stays on the copied port.
+    /// ラベルでつないだ2つのポートの1つの接点に「名前.接点」のラベルで部品をつないでいるとき、コピーではどのラベルも同じ新しい名前になり、部品はコピーしたポートにつながったままになる。
+    #[test]
+    fn duplicated_port_labels_and_their_contact_label_are_renamed_together() {
+        let (mut engine, sheet_id) = test_engine();
+        put_labelled_port(&mut engine, sheet_id, "CN1", 100.0, "U3", 10.0, "USB_MIC");
+        put_labelled_port(&mut engine, sheet_id, "CN2", 200.0, "P1", -10.0, "USB_MIC");
+        put_labelled_resistor(&mut engine, sheet_id, "R1", 150.0, "USB_MIC.VBUS");
+        let copy = duplicate(&mut engine, sheet_id, None);
+        let mut names = label_names(&copy);
+        names.sort();
+        assert_eq!(names, ["USB_MIC_1", "USB_MIC_1", "USB_MIC_1.VBUS"]);
+        let nets = nets_with_parts(&copy);
+        let (_, parts) = nets.iter().find(|(name, _)| name == "USB_MIC_1.VBUS").expect("VBUSのネット");
+        assert_eq!(parts, &["CN3", "CN4", "R2"], "{nets:?}");
+    }
+
+    /// When two parts tap one contact of a port that has a single label, the label of the port and both contact labels change together in the copy.
+    /// ラベルが1つだけのポートの同じ接点に2つの部品をつないでいるとき、コピーではポートのラベルと2つの接点のラベルが一緒に変わる。
+    #[test]
+    fn duplicated_contact_labels_follow_the_label_of_their_port() {
+        let (mut engine, sheet_id) = test_engine();
+        put_labelled_port(&mut engine, sheet_id, "CN1", 100.0, "U3", 10.0, "USB_MIC");
+        put_labelled_resistor(&mut engine, sheet_id, "R1", 150.0, "USB_MIC.VBUS");
+        put_labelled_resistor(&mut engine, sheet_id, "R2", 180.0, "USB_MIC.VBUS");
+        let copy = duplicate(&mut engine, sheet_id, None);
+        let mut names = label_names(&copy);
+        names.sort();
+        assert_eq!(names, ["USB_MIC_1", "USB_MIC_1.VBUS", "USB_MIC_1.VBUS"]);
+        let nets = nets_with_parts(&copy);
+        let (_, parts) = nets.iter().find(|(name, _)| name == "USB_MIC_1.VBUS").expect("VBUSのネット");
+        assert_eq!(parts, &["CN2", "R3", "R4"], "{nets:?}");
+    }
+
     /// Duplicating a sheet does not change the original sheet.
     /// シートを複製しても、元のシートは何も変わらない。
     #[test]
