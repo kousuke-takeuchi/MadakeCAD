@@ -94,6 +94,8 @@ pub fn wire_parts_csv(project: &Project) -> String {
 /// **1行も採用しない** (半端に取り込まれた表を残さない)。空行は読み飛ばす。
 pub fn parse_wire_parts_csv(text: &str) -> Result<Vec<WirePart>> {
     let mut out = Vec::new();
+    // Excelが書くUTF-8のBOMは読み飛ばす (見出し行の判定に混ざらないように)
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     for (i, line) in text.lines().enumerate() {
         let line = line.trim_end_matches('\r');
         if line.trim().is_empty() {
@@ -349,5 +351,15 @@ mod tests {
         assert!(import_wire_parts_csv(&mut engine, "水色,0.3\n", EditOrigin::Mcp).is_err());
         assert_eq!(engine.project().wire_parts[0].part_no, "OLD0001");
         assert!(!engine.can_undo(), "履歴も積まれない");
+    }
+
+    /// A wire part CSV saved by Excel with a byte-order mark at the start is read the same as one without it.
+    /// 先頭にBOMが付くExcelの電線品番表CSVも、BOMが無いCSVと同じように読み込まれる。
+    #[test]
+    fn a_csv_starting_with_a_byte_order_mark_is_read_like_any_other() {
+        let csv = format!("\u{feff}{}\n水色,0.3,SAMPLE0001,\n", WIRE_PARTS_COLUMNS.join(","));
+        let rows = parse_wire_parts_csv(&csv).expect("読める");
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].color.as_str(), rows[0].part_no.as_str()), ("水色", "SAMPLE0001"));
     }
 }
