@@ -434,4 +434,42 @@ mod tests {
         assert_eq!(net_of(&engine, sheet_id, ids[2]).as_deref(), Some("1"));
         assert_eq!(net_of(&engine, sheet_id, ids[3]).as_deref(), Some("2"));
     }
+
+    /// Terminals joined by a jumper are one net, so automatic numbering gives the wires on both of them the same number.
+    /// 渡りでつないだ端子は1つのネットなので、自動採番では両方の端子の配線に同じ線番が入る。
+    #[test]
+    fn jumpered_terminals_get_one_wire_number() {
+        let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+        let tb = SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "terminal_block_3p".into(),
+            at: Point::new(100.0, 50.0),
+            rotation: 0,
+            mirror: false,
+            reference: "TB1".into(),
+            value: String::new(),
+            attrs: [("jumpers".to_string(), "1-2".to_string())].into_iter().collect(),
+        };
+        let pins = crate::netlist::pin_positions(&tb, &def);
+        let wires: Vec<Entity> = ["1", "2"]
+            .iter()
+            .map(|no| {
+                let at = pins
+                    .iter()
+                    .filter(|(n, _)| n == no)
+                    .map(|(_, p)| *p)
+                    .min_by(|p, q| p.x.total_cmp(&q.x))
+                    .unwrap();
+                wire(&[(at.x - 20.0, at.y), (at.x, at.y)], None)
+            })
+            .collect();
+        let (id1, id2) = (wires[0].id(), wires[1].id());
+        let mut all = wires;
+        all.push(Entity::Symbol(tb));
+        let (mut engine, sid, _) = engine_with(all);
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(net_of(&engine, sid, id1).as_deref(), Some("1"));
+        assert_eq!(net_of(&engine, sid, id2).as_deref(), Some("1"));
+        assert_eq!(crate::xref::extract_netlist_project(engine.project()).nets.len(), 1);
+    }
 }
