@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4045仕様項目**。
+全6領域・**4050仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -777,6 +777,11 @@
 
 - 形式19のプロジェクトファイルはこのビルドで開け、現行の形式になる。改訂や表題欄のデータは失われない。 <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - .mdkprojへ保存して読み直したプロジェクトは、全エンティティを含めて同一である。 <sub>`project_file_roundtrip`</sub>
+- 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。 <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
+- 残すバックアップは1つだけで、3回目の保存では2回目の内容に入れ替わる。 <sub>`only_the_latest_previous_content_is_kept_as_a_backup`</sub>
+- 新しいファイルへの最初の保存ではバックアップを作らず、フォルダにほかのファイルも残さない。 <sub>`the_first_save_makes_no_backup_and_leaves_no_temporary_file`</sub>
+- 最後まで終えられなかった保存は、元のファイルをそのまま残し、書きかけのファイルも隣に残さない。 <sub>`a_save_that_fails_leaves_the_existing_file_untouched`</sub>
+- 存在しないフォルダへの保存は、何も作らずにエラーで断る。 <sub>`saving_into_a_missing_folder_is_refused`</sub>
 - 保存された.mdkprojはformat_version付きの整形JSONで、gitの差分が読みやすい。 <sub>`saved_file_is_pretty_json_with_format_version`</sub>
 - 存在しないファイルの読み込みはパニックせずエラーを返す。 <sub>`loading_missing_file_is_an_error`</sub>
 - PLC割付表が無かった頃の古いプロジェクトファイルもそのまま開ける (割付表は空になり、現行のファイル形式へ更新される)。 <sub>`an_old_project_file_opens_with_an_empty_plc_assignment_table`</sub>

@@ -35,12 +35,50 @@ impl ExportReport {
 
 /// プロジェクトを整形JSONで保存する(git差分が読める形式)。接点かコネクタのあるブロックは種類`port_block`で書く
 /// ([`crate::model::FileWriteGuard`])。
+///
+/// 書きかけで止まっても元のファイルを壊さない: 同じフォルダの一時ファイルへ全部書いてディスクへ
+/// 流してから、名前の付け替えで置き換える。置き換える前のファイルは隣に`<ファイル名>.bak`として
+/// 1世代だけ残す ([`backup_path`])。
 pub fn save_project(path: &Path, project: &Project) -> Result<()> {
     let json = {
         let _file = crate::model::FileWriteGuard::new();
         serde_json::to_string_pretty(project)?
     };
-    std::fs::write(path, json)?;
+    write_replacing(path, json.as_bytes())
+}
+
+/// 保存のたびに1つ前の内容を残すファイルの場所 (`a.mdkproj` → `a.mdkproj.bak`)。
+pub fn backup_path(path: &Path) -> std::path::PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(".bak");
+    path.with_file_name(name)
+}
+
+/// `path`を`contents`で置き換える。途中で失敗したら`path`は元のまま残り、一時ファイルは消す。
+///
+/// 一時ファイルは保存先と同じフォルダに置く (名前の付け替えを同じファイルシステムの中で済ませるため)。
+/// 既にファイルがあれば、置き換える前に`.bak`へ写す。写せなければ保存そのものをやめる
+/// (1つ前の内容を残せないまま上書きしない)。
+fn write_replacing(path: &Path, contents: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let dir = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let temp = dir.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    let written = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(contents)?;
+        file.sync_all()?;
+        if path.is_file() {
+            std::fs::copy(path, backup_path(path))?;
+        }
+        std::fs::rename(&temp, path)
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&temp);
+        return Err(e.into());
+    }
     Ok(())
 }
 
@@ -152,6 +190,101 @@ mod tests {
         assert_eq!(loaded.sheets.len(), 1);
         assert_eq!(loaded.sheets[0].entities.len(), 1);
         std::fs::remove_file(&path).ok();
+    }
+
+    /// 保存のテスト用の空フォルダ (テストごとに別の名前)。
+    fn save_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("madake-save-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Saving over an existing file keeps the previous content next to it as a .bak file.
+    /// 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。
+    #[test]
+    fn saving_over_a_file_keeps_the_previous_content_as_a_backup() {
+        let dir = save_dir("backup");
+        let path = dir.join("drawing.mdkproj");
+        save_project(&path, &Project::new("first")).unwrap();
+        save_project(&path, &Project::new("second")).unwrap();
+
+        assert_eq!(load_project(&path).unwrap().name, "second");
+        let backup = dir.join("drawing.mdkproj.bak");
+        assert_eq!(load_project(&backup).unwrap().name, "first");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Only one backup is kept: the third save replaces the backup with the second content.
+    /// 残すバックアップは1つだけで、3回目の保存では2回目の内容に入れ替わる。
+    #[test]
+    fn only_the_latest_previous_content_is_kept_as_a_backup() {
+        let dir = save_dir("one-backup");
+        let path = dir.join("drawing.mdkproj");
+        for name in ["first", "second", "third"] {
+            save_project(&path, &Project::new(name)).unwrap();
+        }
+
+        assert_eq!(load_project(&dir.join("drawing.mdkproj.bak")).unwrap().name, "second");
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["drawing.mdkproj", "drawing.mdkproj.bak"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The first save of a new file makes no backup and leaves no other file in the folder.
+    /// 新しいファイルへの最初の保存ではバックアップを作らず、フォルダにほかのファイルも残さない。
+    #[test]
+    fn the_first_save_makes_no_backup_and_leaves_no_temporary_file() {
+        let dir = save_dir("first");
+        let path = dir.join("new.mdkproj");
+        save_project(&path, &Project::new("new")).unwrap();
+
+        let names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["new.mdkproj"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A save that cannot finish leaves the existing file exactly as it was and no half-written file beside it.
+    /// 最後まで終えられなかった保存は、元のファイルをそのまま残し、書きかけのファイルも隣に残さない。
+    #[test]
+    fn a_save_that_fails_leaves_the_existing_file_untouched() {
+        let dir = save_dir("fails");
+        let path = dir.join("drawing.mdkproj");
+        save_project(&path, &Project::new("kept")).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        // バックアップの名前をフォルダでふさぐ: 1つ前の内容を写せないので、保存は置き換えの前に止まる
+        std::fs::create_dir(dir.join("drawing.mdkproj.bak")).unwrap();
+
+        let result = save_project(&path, &Project::new("lost"));
+
+        assert!(result.is_err(), "写せないのに保存が成功した");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["drawing.mdkproj", "drawing.mdkproj.bak"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Saving into a folder that does not exist is refused with an error instead of creating anything.
+    /// 存在しないフォルダへの保存は、何も作らずにエラーで断る。
+    #[test]
+    fn saving_into_a_missing_folder_is_refused() {
+        let dir = save_dir("missing");
+        let path = dir.join("no-such-folder").join("drawing.mdkproj");
+
+        assert!(save_project(&path, &Project::new("x")).is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// The saved .mdkproj file is pretty-printed JSON with a format_version field, so it diffs well in git.

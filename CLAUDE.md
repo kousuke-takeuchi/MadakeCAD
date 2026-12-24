@@ -59,6 +59,7 @@ npm run tauri dev                 # アプリ起動(vite + cargo)
 cd src-tauri && cargo test        # Rustテスト(コアはここに集中)
 npx vue-tsc --noEmit              # フロント型チェック
 python3 -m unittest discover -s freecad-addon/tests   # FreeCADアドオン(純Python部分)のテスト
+scripts/check-all.sh              # 全検査を並列に実行して1つの表で結果を出す(ブランチごとにpush前に1回。開発中は対象を絞ったテストだけ)
 ```
 
 ターミナルから起動中のアプリを操作する`madake` CLI(廃止したコマンドラインUIの代替):

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4045 specification clauses** across 6 areas.
+**4050 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -777,6 +777,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - A version 19 project file opens in this build and becomes the current version, with no revision or title block data lost. <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - A project saved to .mdkproj and loaded back is identical, including all entities. <sub>`project_file_roundtrip`</sub>
+- Saving over an existing file keeps the previous content next to it as a .bak file. <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
+- Only one backup is kept: the third save replaces the backup with the second content. <sub>`only_the_latest_previous_content_is_kept_as_a_backup`</sub>
+- The first save of a new file makes no backup and leaves no other file in the folder. <sub>`the_first_save_makes_no_backup_and_leaves_no_temporary_file`</sub>
+- A save that cannot finish leaves the existing file exactly as it was and no half-written file beside it. <sub>`a_save_that_fails_leaves_the_existing_file_untouched`</sub>
+- Saving into a folder that does not exist is refused with an error instead of creating anything. <sub>`saving_into_a_missing_folder_is_refused`</sub>
 - The saved .mdkproj file is pretty-printed JSON with a format_version field, so it diffs well in git. <sub>`saved_file_is_pretty_json_with_format_version`</sub>
 - Loading a missing file returns an error instead of panicking. <sub>`loading_missing_file_is_an_error`</sub>
 - A project file saved before the PLC assignment table existed still opens: it gets an empty table and is brought up to the current format version. <sub>`an_old_project_file_opens_with_an_empty_plc_assignment_table`</sub>

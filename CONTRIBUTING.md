@@ -25,6 +25,8 @@ Thanks for your interest. MadakeCAD is an industrial electrical-drawing CAD (Tau
    python3 scripts/gen_spec.py --check   # spec docs are up to date
    ```
 
+   `scripts/check-all.sh` runs these four in parallel and prints one summary.
+
 4. Keep commits small and descriptive. Commit messages may be Japanese or English.
 5. Open a pull request using the template; link the spec/plan you followed.
 
