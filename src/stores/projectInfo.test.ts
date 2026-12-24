@@ -62,6 +62,40 @@ describe("project info dialog store", () => {
     expect(info.dirty).toBe(false);
   });
 
+  /** 図番だけが違うシートを並べたプロジェクトで、`active`番目のシートを表示してダイアログを開く。 */
+  function openWithDrawingNumbers(numbers: string[], active: number) {
+    const doc = useDocumentStore();
+    const p = project();
+    const [base] = p.sheets;
+    p.sheets = numbers.map((drawing_no, i) => ({
+      ...base,
+      id: `s${i + 1}`,
+      title_block: { ...base.title_block, drawing_no },
+    }));
+    doc.project = p;
+    doc.activeSheetId = `s${active + 1}`;
+    const info = useProjectInfoStore();
+    info.openDialog();
+    return info;
+  }
+
+  // ja: 図番には表示中のシートの図番ではなく、最も多くのシートで使われている共通の図番が入る
+  it("shows the drawing number shared by the most sheets, not the one of the active sheet", () => {
+    expect(openWithDrawingNumbers(["A-1", "A-1", "B-9"], 2).draft.drawingNo).toBe("A-1");
+    expect(openWithDrawingNumbers(["B-9", "", "A-1", "A-1"], 0).draft.drawingNo).toBe("A-1");
+  });
+
+  // ja: 同じ枚数で使われている図番が2つあれば、前のシートの図番が入る
+  it("shows the drawing number of the earlier sheet when two are used equally often", () => {
+    expect(openWithDrawingNumbers(["", "B-9", "A-1", "A-1", "B-9"], 2).draft.drawingNo).toBe("B-9");
+  });
+
+  // ja: どのシートの図番も違うか空なら、共通の図番は無いので図番は空になる
+  it("leaves the drawing number empty when no two sheets share one", () => {
+    expect(openWithDrawingNumbers(["A-1", "A-2", ""], 0).draft.drawingNo).toBe("");
+    expect(openWithDrawingNumbers(["", ""], 0).draft.drawingNo).toBe("");
+  });
+
   // ja: 何も変えずに保存してもコマンドは送られない
   it("sends no command when nothing changed", async () => {
     const doc = useDocumentStore();
