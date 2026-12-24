@@ -1,0 +1,5 @@
+# トラブルシューティング
+
+```{toctree}
+common-issues
+```

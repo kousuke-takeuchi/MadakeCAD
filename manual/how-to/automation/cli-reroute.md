@@ -1,0 +1,71 @@
+# 配線を自動で引き直す
+
+つながりを変えずに、シートの配線を直角の線に引き直します。この機能は画面にはありません。`madake` コマンド、MCP、Link APIから使います。
+
+:::{admonition} 前提
+:class: prereq
+1. {doc}`/how-to/automation/cli` の手順で `madake` コマンドをインストールしていること。
+2. MadakeCADを起動し、プロジェクトを開いていること。
+:::
+
+:::{div} flow
+- 引き直しを実行
+- 結果と画面を確認
+- 必要なら元に戻す
+:::
+
+## 手順
+
+:::{div} steps
+1. 先頭のシートの全配線を引き直します。
+
+   ```bash
+   madake reroute
+   ```
+
+2. 画面で配線を確認します。
+3. 結果を取り消す場合は、次のコマンドを実行します。
+
+   ```bash
+   madake undo
+   ```
+:::
+
+:::{admonition} 結果
+:class: result
+引き直したネット名が表示されます。あわせて、交差と重なりの件数、配線長の合計が、実行前と実行後の値で表示されます。
+シンボル、文字、ほかのネットを避け、曲がりと交差が少ない経路になります。
+:::
+
+## オプション
+
+| オプション | 内容 |
+|---|---|
+| `--sheet <シートID>` | 対象のシートを指定します。省略すると先頭のシートです。 |
+| `--net <ネット名>` | 引き直すネットを指定します。繰り返し指定できます。省略すると全ネットです。 |
+
+```bash
+madake reroute --net P24 --net N24
+```
+
+## そのままになるネット
+
+引き直せないネットは、元の配線を残し、「そのままのネット:」の下に理由を英語で表示します。
+
+| 表示される理由 | 意味 |
+|---|---|
+| `no such net` | 指定した名前のネットがありません。 |
+| `wires differ in colour, cross-section, part number, wire number, dash or weight` | 配線の色、線径、品番、線番、線の種類が混在しています。 |
+| `wires carry lengths from different sources (length_source)` | 電線長の出どころが混在しています。 |
+| `a wire has a free end that touches nothing` | どこにもつながらない配線の端があります。 |
+| `a cable run uses these wires (cable)` | ケーブルが使う配線です。 |
+| `wires are shared by several nets (port contacts)` | 複数のネットが配線を共有しています。 |
+| `another entity points at a wire or junction here (cable core, note leader, dimension or FreeCAD link)` | ケーブルの芯、引き出し線、寸法、FreeCADの対応付けが参照しています。 |
+| `no route found; the old wires are kept` | 経路が見つかりません。 |
+
+すべての変更は1回の編集です。元に戻す操作1回で、実行前の図面に戻ります。
+
+## テストケース
+
+```{testcase-links} TC-CLI-014
+```
