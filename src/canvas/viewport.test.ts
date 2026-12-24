@@ -47,4 +47,61 @@ describe("Viewport", () => {
     vp.zoomAt({ x: 0, y: 0 }, 1e-12);
     expect(vp.scale).toBeGreaterThanOrEqual(0.05);
   });
+
+  // ja: 範囲を指定して合わせると、余白を残して中央に収まる
+  it("fitting a rectangle centres it in the canvas and leaves the margin", () => {
+    const vp = new Viewport();
+    vp.fitRect({ x: 100, y: 50 }, { x: 300, y: 100 }, 880, 480, 40);
+    expect(vp.scale).toBeCloseTo(4);
+    const c = vp.toScreen({ x: 200, y: 75 });
+    expect(c.x).toBeCloseTo(440);
+    expect(c.y).toBeCloseTo(240);
+    expect(vp.toScreen({ x: 100, y: 50 }).x).toBeCloseTo(40);
+  });
+
+  // ja: 部品1つのような小さい範囲は、上限の倍率より大きく拡大しない
+  it("fitting a small rectangle does not enlarge beyond the maximum scale", () => {
+    const vp = new Viewport();
+    vp.fitRect({ x: 10, y: 10 }, { x: 12, y: 11 }, 800, 600);
+    expect(vp.scale).toBe(12);
+    expect(vp.toScreen({ x: 11, y: 10.5 })).toEqual({ x: 400, y: 300 });
+  });
+
+  // ja: 大きさの無い範囲(1点)は、上限の倍率でその点を中央に表示する
+  it("fitting a single point centres it at the maximum scale", () => {
+    const vp = new Viewport();
+    vp.fitRect({ x: 50, y: 20 }, { x: 50, y: 20 }, 800, 600, 40, 8);
+    expect(vp.scale).toBe(8);
+    expect(vp.toScreen({ x: 50, y: 20 })).toEqual({ x: 400, y: 300 });
+  });
+
+  // ja: 幅の無い範囲(縦線)は、高さに合わせて倍率を決める
+  it("fitting a vertical line chooses the scale from its height", () => {
+    const vp = new Viewport();
+    vp.fitRect({ x: 50, y: 0 }, { x: 50, y: 260 }, 800, 600, 40);
+    expect(vp.scale).toBeCloseTo(2);
+  });
+
+  // ja: キャンバスが余白より小さくても、倍率は下限を下回らない
+  it("fitting into a canvas smaller than the margins keeps the minimum scale", () => {
+    const vp = new Viewport();
+    vp.fitRect({ x: 0, y: 0 }, { x: 0, y: 0 }, 80, 80, 40);
+    expect(vp.scale).toBe(12);
+    vp.fitRect({ x: 0, y: 0 }, { x: 100, y: 100 }, 50, 50, 40);
+    expect(vp.scale).toBe(0.05);
+  });
+
+  // ja: 保存した表示位置は、ビューを動かした後でも元に戻せる
+  it("a saved view can be restored after the view has moved", () => {
+    const vp = new Viewport();
+    vp.scale = 3;
+    vp.originX = 7;
+    vp.originY = 9;
+    const saved = vp.getView();
+    vp.zoomAt({ x: 100, y: 100 }, 2);
+    vp.pan(5, 5);
+    expect(saved).toEqual({ scale: 3, originX: 7, originY: 9 });
+    vp.setView(saved);
+    expect(vp.getView()).toEqual({ scale: 3, originX: 7, originY: 9 });
+  });
 });
