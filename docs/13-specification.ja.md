@@ -1025,7 +1025,7 @@
 - 値のない節点がある計算結果はエラーになり、どの節点かが分かる。 <sub>`a_solution_missing_a_node_is_an_error`</sub>
 - 節点のある回路で計算結果が空のときはエラーになる。 <sub>`an_empty_solution_is_an_error`</sub>
 - 数値として成り立たない値 (非数や無限大) がある計算結果はエラーになる。 <sub>`a_value_that_is_not_finite_is_an_error`</sub>
-- a_partial_output_with_a_normal_exit_is_an_error <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
+- ngspiceが正常終了しても、一部の節点の値しか出力しないときはエラーになる。 <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
 
 ### panel
 
@@ -1511,7 +1511,7 @@
 - 計算ケースを当てると、その開路・置き換え・故障が足される。同じ依頼で直接指定した値はケースより優先する。 <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
 - 計算ケースを指定した依頼はそのケースの条件で計算し、無いケースの id はエラーになる。 <sub>`options_for_case_applies_the_named_case`</sub>
 - 計算ケースの故障のうち、プロジェクトの別のシートにあるものは、このシートの計算では外す (「見つかりません」と言わない)。どのシートにも無い対象の故障は残し、計算で注意を出す。 <sub>`faults_on_other_sheets_are_left_out`</sub>
-- a_partial_solution_fails_the_simulation <sub>`a_partial_solution_fails_the_simulation`</sub>
+- ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。 <sub>`a_partial_solution_fails_the_simulation`</sub>
 - シミュレーションに成功した結果には、計算できたことと計算の前提が示される。 <sub>`a_solved_result_states_its_status_and_assumptions`</sub>
 - 200V の回路で、長さが未入力の電線を端の近くの接続点で分けても、どの区間の電流も負荷の電流と同じになります。 <sub>`a_short_wire_segment_on_a_high_voltage_has_the_load_current`</sub>
 - 14sq の電線に 60A が流れても指摘はありません。 <sub>`a_14_sq_wire_at_60_a_has_no_finding`</sub>
@@ -2132,15 +2132,15 @@
 - 同じ参照記号の部分表示が別々のピンを出している場合や、別々の参照記号が同じピンを持つ場合は指摘しない。 <sub>`views_with_different_pins_or_different_references_are_not_reported`</sub>
 - 同じ参照記号の部分表示が違う型番を持っていると、両方の部分表示を挙げて警告にする。 <sub>`views_that_disagree_on_the_part_number_are_reported`</sub>
 - 型番が空の部分表示は、型番を持つ部分表示と食い違いとは見なさない。型番が同じなら食い違わない。 <sub>`a_blank_part_number_does_not_disagree`</sub>
-- a_partial_solution_is_reported_as_a_failed_calculation <sub>`a_partial_solution_is_reported_as_a_failed_calculation`</sub>
-- a_solver_error_is_reported_with_its_reason <sub>`a_solver_error_is_reported_with_its_reason`</sub>
-- a_failed_calculation_still_checks_by_approximation <sub>`a_failed_calculation_still_checks_by_approximation`</sub>
+- ngspiceが一部の結果しか返さないときは、回路計算の失敗を警告する。 <sub>`a_partial_solution_is_reported_as_a_failed_calculation`</sub>
+- ngspiceがエラーで終了したときは、回路計算の失敗を原因とともに警告する。 <sub>`a_solver_error_is_reported_with_its_reason`</sub>
+- 回路計算に失敗しても、電流は近似計算で確認される。 <sub>`a_failed_calculation_still_checks_by_approximation`</sub>
 - ngspiceがないときは近似計算で判定したことを知らせ、回路計算は実行していないと示す。 <sub>`without_a_solver_the_report_says_it_did_not_run`</sub>
 - 回路計算ができた図面では、計算できたことと計算の前提が示される。 <sub>`a_solved_circuit_states_the_assumptions`</sub>
 - 負荷があって電源がないシートでは、電流と電圧を計算していないことを知らせる。 <sub>`a_load_without_a_source_is_not_evaluated`</sub>
 - 負荷も電源もないシートには、回路計算についての通知を出さない。 <sub>`a_sheet_without_load_and_source_has_no_calculation_note`</sub>
 - 電源を置いただけで配線していない図面でも、回路計算の失敗にはならない。 <sub>`an_unwired_source_is_not_a_failed_calculation`</sub>
-- the_fatal_error_line_is_the_reason <sub>`the_fatal_error_line_is_the_reason`</sub>
+- 回路計算の失敗の原因には、後に続くメッセージではなくngspiceの致命的エラーの行を示す。 <sub>`the_fatal_error_line_is_the_reason`</sub>
 - 14sq の電線に約60Aが流れても、許容電流の指摘は出ません。 <sub>`a_14_sq_wire_at_60_a_is_not_an_error`</sub>
 - 14sq の電線に約90Aが流れるとエラーになり、許容電流の条件も示されます。 <sub>`a_14_sq_wire_at_90_a_is_an_error_with_the_conditions`</sub>
 - 許容電流の表の範囲外の電線は、判定していないことだけを知らせます。 <sub>`a_wire_outside_the_table_is_noted_as_unchecked`</sub>
@@ -2153,7 +2153,7 @@
 - c接点のb接点側とa接点側の負荷は、どちらも電源から到達できる扱いです。 <sub>`loads_on_both_sides_of_a_changeover_are_reachable`</sub>
 - c接点を切り替えたときだけ過電流になる電線は1回だけ指摘し、共通端子の電線には両側の電流を足しません。 <sub>`each_side_of_a_changeover_is_checked_separately`</sub>
 - c接点の位置に関係しない指摘は、1回だけ示されます。 <sub>`a_finding_common_to_both_sides_is_listed_once`</sub>
-- a_failure_on_either_side_of_a_changeover_is_a_failed_calculation <sub>`a_failure_on_either_side_of_a_changeover_is_a_failed_calculation`</sub>
+- c接点の切り替え後の計算だけが失敗しても、回路計算の失敗として示します。 <sub>`a_failure_on_either_side_of_a_changeover_is_a_failed_calculation`</sub>
 - 電源の両極を切り替えるc接点があっても、電源が短絡した扱いにはなりません。 <sub>`a_changeover_between_the_source_terminals_is_not_a_short`</sub>
 - シンボルで導通ピンを指定したスイッチの先の負荷は、電源から到達できる扱いです。 <sub>`a_switch_with_explicit_pins_reaches_its_load`</sub>
 - 検証ではa接点の押しボタンを閉じた状態で計算するため、その先の負荷への細い電線も指摘します。 <sub>`a_load_behind_a_make_pushbutton_is_still_checked`</sub>

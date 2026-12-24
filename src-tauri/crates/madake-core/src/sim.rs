@@ -1448,8 +1448,8 @@ mod tests {
 
     /// A solver that returns only part of the circuit makes the simulation fail instead of showing 0 V.
     /// ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。
-    #[cfg(unix)]
     #[test]
+    #[cfg(unix)]
     fn a_partial_solution_fails_the_simulation() {
         let ng = crate::ngspice::fake::exe("echo 'v(n1) = 2.400000e+01'\nexit 0");
         let sheet = series_circuit("2");

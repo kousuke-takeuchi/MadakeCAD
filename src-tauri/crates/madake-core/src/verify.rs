@@ -3289,8 +3289,8 @@ mod tests {
 
     /// When ngspice ends normally but returns only part of the result, a warning says the calculation failed.
     /// ngspiceが一部の結果しか返さないときは、回路計算の失敗を警告する。
-    #[cfg(unix)]
     #[test]
+    #[cfg(unix)]
     fn a_partial_solution_is_reported_as_a_failed_calculation() {
         let ng = crate::ngspice::fake::exe("echo 'v(n1) = 2.400000e+01'\nexit 0");
         let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
@@ -3299,8 +3299,8 @@ mod tests {
 
     /// When ngspice stops with an error, a warning says the calculation failed and gives the reason.
     /// ngspiceがエラーで終了したときは、回路計算の失敗を原因とともに警告する。
-    #[cfg(unix)]
     #[test]
+    #[cfg(unix)]
     fn a_solver_error_is_reported_with_its_reason() {
         let ng = crate::ngspice::fake::exe("echo 'Error: singular matrix'\nexit 1");
         let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
@@ -3310,8 +3310,8 @@ mod tests {
 
     /// When the calculation fails, currents are still checked by the approximate method.
     /// 回路計算に失敗しても、電流は近似計算で確認される。
-    #[cfg(unix)]
     #[test]
+    #[cfg(unix)]
     fn a_failed_calculation_still_checks_by_approximation() {
         let ng = crate::ngspice::fake::exe("exit 1");
         let r = report(&series_circuit(Some("10"), "5A", 0.3, None, false), Some(&ng.path));
@@ -3386,8 +3386,8 @@ mod tests {
 
     /// The reason of a failed calculation is the fatal error line of ngspice, not a follow-on message.
     /// 回路計算の失敗の原因には、後に続くメッセージではなくngspiceの致命的エラーの行を示す。
-    #[cfg(unix)]
     #[test]
+    #[cfg(unix)]
     fn the_fatal_error_line_is_the_reason() {
         let ng = crate::ngspice::fake::exe("echo 'Error: incomplete netlist'\necho 'Fatal error: shorted VSRC' >&2\nexit 1");
         let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
@@ -3615,8 +3615,8 @@ mod tests {
 
     /// When only the second calculation of a changeover contact fails, the sheet is still reported as a failed calculation.
     /// c接点の切り替え後の計算だけが失敗しても、回路計算の失敗として示します。
-    #[cfg(unix)]
     #[test]
+    #[cfg(unix)]
     fn a_failure_on_either_side_of_a_changeover_is_a_failed_calculation() {
         let Some(real) = crate::ngspice::find_ngspice() else {
             eprintln!("ngspice未検出のためスキップ");
