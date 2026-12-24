@@ -748,14 +748,14 @@ fn export_report(
 fn export_bom(state: State<AppState>, path: String) -> Result<(), String> {
     let engine = state.doc.engine.lock().unwrap();
     let catalog = madake_mcp::bom_catalog(engine.project(), &state.parts);
-    std::fs::write(&path, madake_core::reports::bom_csv_with(engine.project(), &catalog))
+    std::fs::write(&path, madake_core::reports::csv_file_bytes(&madake_core::reports::bom_csv_with(engine.project(), &catalog)))
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn export_wire_list(state: State<AppState>, path: String) -> Result<(), String> {
     let engine = state.doc.engine.lock().unwrap();
-    std::fs::write(&path, madake_core::reports::wire_list_csv(engine.project()))
+    std::fs::write(&path, madake_core::reports::csv_file_bytes(&madake_core::reports::wire_list_csv(engine.project())))
         .map_err(|e| e.to_string())
 }
 

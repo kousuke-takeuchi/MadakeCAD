@@ -316,9 +316,32 @@ pub struct DeviceBlock {
 
 /// プロジェクト内の全リレーデバイス (参照記号の昇順)。同じ参照記号のコイルと接点が
 /// 1デバイスにまとまる。参照記号が空のシンボルはどのデバイスにも属さない。
+///
+/// 配置比較用の複製シート ([`Sheet::variant_of`]) は数えない。
 pub fn relay_devices(project: &Project) -> Vec<RelayDevice> {
+    collect_devices(project.real_sheets_numbered())
+}
+
+/// シート`sheet_id`の描画が引くデバイス。`sheet_id`が複製シートなら、元シートの代わりに複製を
+/// 元シートの番号で数える (複製にも元シートと同じ接点表・所在を出し、二重には数えない)。
+fn devices_seen_from(project: &Project, sheet_id: SheetId) -> Vec<RelayDevice> {
+    let Some(copy) = project.sheet(sheet_id).filter(|s| s.is_variant()) else {
+        return relay_devices(project);
+    };
+    let position = |id: Option<SheetId>| project.sheets.iter().position(|s| Some(s.id) == id);
+    let number = position(copy.variant_of).or_else(|| position(Some(copy.id))).map_or(1, |i| i + 1);
+    collect_devices(
+        project
+            .real_sheets_numbered()
+            .filter(|(_, s)| Some(s.id) != copy.variant_of)
+            .chain([(number, copy)]),
+    )
+}
+
+/// (シート番号, シート) の並びからリレーデバイスを組み立てる。
+fn collect_devices<'a>(sheets: impl Iterator<Item = (usize, &'a Sheet)>) -> Vec<RelayDevice> {
     let mut by_ref: BTreeMap<String, RelayDevice> = BTreeMap::new();
-    for (i, sheet) in project.sheets.iter().enumerate() {
+    for (sheet_no, sheet) in sheets {
         for entity in sheet.entities.values() {
             let Entity::Symbol(s) = entity else { continue };
             let Some(role) = relay_role(&s.symbol_id) else { continue };
@@ -339,7 +362,7 @@ pub fn relay_devices(project: &Project) -> Vec<RelayDevice> {
                 role,
                 entity_id: s.id,
                 sheet_id: sheet.id,
-                sheet_no: i + 1,
+                sheet_no,
                 sheet_name: sheet.name.clone(),
                 zone: crate::xref::zone_at(sheet, s.at),
             };
@@ -378,7 +401,7 @@ pub fn sheet_contact_maps(
 ) -> BTreeMap<EntityId, Vec<ContactMapRow>> {
     let mut out = BTreeMap::new();
     let sheet = project.sheet(sheet_id);
-    for device in relay_devices(project) {
+    for device in devices_seen_from(project, sheet_id) {
         let rows = device.contact_map();
         if rows.is_empty() {
             continue;
@@ -408,7 +431,7 @@ pub fn sheet_device_blocks(project: &Project, sheet_id: SheetId) -> BTreeMap<Ent
     let Some(sheet) = project.sheet(sheet_id) else {
         return out;
     };
-    let devices = relay_devices(project);
+    let devices = devices_seen_from(project, sheet_id);
     for entity in sheet.entities.values() {
         let Entity::Symbol(s) = entity else { continue };
         if s.symbol_id != COIL_SYMBOL_ID || !is_device_block(s) {
@@ -433,7 +456,10 @@ pub fn sheet_device_blocks(project: &Project, sheet_id: SheetId) -> BTreeMap<Ent
 /// 何も描かないリレーシンボルは避けない (何の所在も出ないままになってしまうので)。
 pub fn annotated_instances(project: &Project) -> std::collections::BTreeSet<EntityId> {
     let mut out = std::collections::BTreeSet::new();
-    for device in relay_devices(project) {
+    // 複製シートのコイル・接点にも接点表と所在が描かれるので、複製から見たデバイスも加える
+    let copies = project.sheets.iter().filter(|s| s.is_variant());
+    let seen = relay_devices(project).into_iter().chain(copies.flat_map(|c| devices_seen_from(project, c.id)));
+    for device in seen {
         // 接点マップ (別表) か実機ブロックが描かれるコイル
         let has_rows = !device.contact_map().is_empty();
         for coil in &device.coils {
@@ -453,7 +479,7 @@ pub fn annotated_instances(project: &Project) -> std::collections::BTreeSet<Enti
 /// コイルの見つからない接点は含まれない (何も描かない)。
 pub fn sheet_coil_locations(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, String> {
     let mut out = BTreeMap::new();
-    for device in relay_devices(project) {
+    for device in devices_seen_from(project, sheet_id) {
         let Some(location) = device.coil_location() else { continue };
         for contact in device.contacts.iter().filter(|c| c.sheet_id == sheet_id) {
             out.insert(contact.entity_id, location.clone());
@@ -2024,5 +2050,58 @@ mod tests {
         assert!((layout.contact_row_top(0) - (layout.y + layout.row_h * 2.0)).abs() < 1e-9);
         assert!((layout.contact_row_top(1) - (layout.y + layout.row_h * 3.0)).abs() < 1e-9);
         assert!((layout.height() - layout.row_h * 4.0).abs() < 1e-9);
+    }
+
+    /// コイルK1と接点K1を置いたシートと、その配置比較用の複製シート。戻り値は
+    /// (プロジェクト, 複製シートid, 複製のコイルid, 複製の接点id)。
+    fn project_with_copy() -> (Project, SheetId, EntityId, EntityId) {
+        let coil = symbol(COIL_SYMBOL_ID, "K1", 20.0, 20.0);
+        let contact = symbol(CONTACT_NO_SYMBOL_ID, "K1", 60.0, 20.0);
+        let copies = [
+            symbol(COIL_SYMBOL_ID, "K1", 20.0, 20.0),
+            symbol(CONTACT_NO_SYMBOL_ID, "K1", 60.0, 20.0),
+        ];
+        let (coil_id, contact_id) = (copies[0].id(), copies[1].id());
+        let mut project = project_with(1, vec![(0, coil), (0, contact)]);
+        let mut copy = Sheet::new("案1", PaperSize::A3, Orientation::Landscape);
+        copy.variant_of = Some(project.sheets[0].id);
+        for e in copies {
+            copy.entities.insert(e.id(), e);
+        }
+        let copy_id = copy.id;
+        project.sheets.push(copy);
+        (project, copy_id, coil_id, contact_id)
+    }
+
+    /// Relays on a layout-comparison copy sheet are not counted a second time.
+    /// 配置比較用の複製シートのリレーは、二重に数えない。
+    #[test]
+    fn layout_comparison_copies_are_not_counted_as_relay_parts() {
+        let (project, ..) = project_with_copy();
+        let devices = relay_devices(&project);
+        assert_eq!((devices[0].coils.len(), devices[0].contacts.len()), (1, 1));
+    }
+
+    /// A layout-comparison copy sheet shows the same contact table and coil location as its original.
+    /// 配置比較用の複製シートにも、元のシートと同じ接点表とコイルの所在が表示される。
+    #[test]
+    fn a_layout_comparison_copy_shows_its_own_contact_table() {
+        let (project, copy_id, coil_id, contact_id) = project_with_copy();
+        let original = project.sheets[0].id;
+        let maps = sheet_contact_maps(&project, copy_id);
+        assert_eq!(maps[&coil_id].len(), sheet_contact_maps(&project, original).values().next().unwrap().len());
+        assert_eq!(
+            sheet_coil_locations(&project, copy_id).get(&contact_id),
+            sheet_coil_locations(&project, original).values().next()
+        );
+    }
+
+    /// The coils and contacts on a copy sheet are also treated as already labelled, so no second location note is added to them.
+    /// 複製シートのコイルと接点も所在を表示済みとして扱うので、所在の注記は重ねて付かない。
+    #[test]
+    fn copied_coils_and_contacts_count_as_annotated() {
+        let (project, _, coil_id, contact_id) = project_with_copy();
+        let annotated = annotated_instances(&project);
+        assert!(annotated.contains(&coil_id) && annotated.contains(&contact_id));
     }
 }

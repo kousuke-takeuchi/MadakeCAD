@@ -1017,7 +1017,7 @@ async fn post_export_bom(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let engine = api.doc.engine.lock().unwrap();
     let catalog = crate::bom_catalog(engine.project(), &api.parts);
-    std::fs::write(&body.path, madake_core::reports::bom_csv_with(engine.project(), &catalog))
+    std::fs::write(&body.path, madake_core::reports::csv_file_bytes(&madake_core::reports::bom_csv_with(engine.project(), &catalog)))
         .map_err(bad_request)?;
     Ok(Json(serde_json::json!({ "written": body.path })))
 }
@@ -1029,7 +1029,7 @@ async fn post_export_wire_list(
     let engine = doc.engine.lock().unwrap();
     std::fs::write(
         &body.path,
-        madake_core::reports::wire_list_csv(engine.project()),
+        madake_core::reports::csv_file_bytes(&madake_core::reports::wire_list_csv(engine.project())),
     )
     .map_err(bad_request)?;
     Ok(Json(serde_json::json!({ "written": body.path })))

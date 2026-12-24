@@ -7,12 +7,15 @@
 //! 中身は毎回図面から導出する派生帳票で、編集はしない (線番・行き先を直すのは回路図)。
 //! CSV ([`panel_wiring_csv`]) と図枠付きの図面ページ ([`panel_wiring_svg`]) の2様式。
 
-use crate::model::{Entity, Project, SheetKind};
-use crate::netlist::{on_wire, pin_positions};
+use std::collections::BTreeSet;
+
+use crate::conn::{instance_pin_label, pin_connections};
+use crate::model::{Entity, EntityId, Project, SheetKind};
+use crate::netlist::pin_positions;
 use crate::report_sheet::{body_bottom, page_open, report_title_block, table_top, ReportKind, ReportMeta, REPORT_PAPER};
-use crate::reports::{csv_row, endpoint_label};
+use crate::reports::csv_row;
 use crate::svg::{line_el, rect_el, text_el, FRAME_MARGIN};
-use crate::symbol::sheet_symbol_defs;
+use crate::symbol::{sheet_symbol_defs, DefIndex};
 
 /// 盤内配線図 (CSV) の列見出し。
 pub const PANEL_WIRING_COLUMNS: [&str; 8] =
@@ -46,37 +49,40 @@ fn pin_key(pin: &str) -> (u32, String) {
 /// 盤レイアウトシートごと・部品ごと (盤の読み順) の配線。回路図に無い部品は端子の行が無い。
 pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
     let mut out = Vec::new();
-    for panel in project.sheets.iter().filter(|s| s.kind == SheetKind::Panel) {
+    // 配置比較用の複製シートは、盤も回路図も数えない
+    for panel in project.real_sheets().filter(|s| s.kind == SheetKind::Panel) {
         for fp in crate::panel::item_order(panel) {
             let reference = fp.reference.trim();
             if reference.is_empty() {
                 continue;
             }
             let mut rows: Vec<WiringRow> = Vec::new();
-            for sheet in project.sheets.iter().filter(|s| s.kind != SheetKind::Panel) {
+            for sheet in project.real_sheets().filter(|s| s.kind != SheetKind::Panel) {
                 let defs = sheet_symbol_defs(sheet);
+                let index = DefIndex::new(&defs);
                 for e in sheet.entities.values() {
                     let Entity::Symbol(s) = e else { continue };
                     if s.reference.trim() != reference {
                         continue;
                     }
-                    let Some(def) = defs.iter().find(|d| d.id == s.symbol_id) else { continue };
-                    for (pin, at) in pin_positions(s, def) {
-                        for w in sheet.entities.values().filter_map(|e| match e {
-                            Entity::Wire(w) if on_wire(w, &at) => Some(w),
-                            _ => None,
-                        }) {
-                            let spec = crate::cable::effective_wire(sheet, w);
-                            let far = [w.points.first(), w.points.last()]
-                                .into_iter()
-                                .flatten()
-                                .find(|p| p.distance_to(&at) >= crate::netlist::CONNECT_EPS);
+                    let Some(def) = index.get(s) else { continue };
+                    let pins = pin_positions(s, &def);
+                    // 端子の左右の接続点の両方に触れる配線は、その端子に1行だけ
+                    let mut seen: BTreeSet<(&str, EntityId)> = BTreeSet::new();
+                    for (i, (pin, at)) in pins.iter().enumerate() {
+                        // 同じ番号の接続点のうち何番目か (ケーブルの芯を接続点ごとに1回だけ数える)
+                        let nth = pins[..i].iter().filter(|(no, _)| no == pin).count() as u32 + 1;
+                        let label = instance_pin_label(s, pin);
+                        for c in pin_connections(sheet, &defs, s.id, pin, at, Some(nth)) {
+                            if c.wire_id.is_some_and(|id| !seen.insert((pin, id))) {
+                                continue;
+                            }
                             rows.push(WiringRow {
-                                pin: pin.clone(),
-                                wire_no: w.net.clone().unwrap_or_default(),
-                                dest: far.map(|p| endpoint_label(sheet, &defs, p)).unwrap_or_default(),
-                                color: spec.color,
-                                sq: spec.sq,
+                                pin: label.clone(),
+                                wire_no: c.wire_no,
+                                dest: c.dests.join(", "),
+                                color: c.color,
+                                sq: c.sq,
                             });
                         }
                     }
@@ -297,5 +303,172 @@ mod tests {
         assert!(pages[0].contains("101  →F1:1  black 1.25"), "{}", pages[0]);
         let empty = panel_wiring_svg(&Project::new("空"));
         assert_eq!(empty.len(), 1);
+    }
+
+    /// 盤シートに参照記号`reference`のフットプリントを足す。
+    fn add_footprint(p: &mut Project, reference: &str) {
+        let fp = Entity::Footprint(Footprint {
+            id: Uuid::new_v4(),
+            at: Point::new(150.0, 100.0),
+            w: 20.0,
+            h: 40.0,
+            rotation: 0,
+            reference: reference.into(),
+            part_no: String::new(),
+            item_no: None,
+        });
+        p.sheets[1].entities.insert(fp.id(), fp);
+    }
+
+    fn rows_of(p: &Project, reference: &str) -> Vec<WiringRow> {
+        panel_wiring(p).into_iter().find(|d| d.reference == reference).expect("機器").rows
+    }
+
+    /// A block part is listed with its own pin names and what each pin is wired to.
+    /// ブロックの部品は、そのブロック自身の端子名と接続先が並ぶ。
+    #[test]
+    fn a_block_is_listed_under_its_own_pin_names() {
+        let mut p = project();
+        let attrs = [("block_pins".to_string(), r#"{"left":[{"no":"IN1"}],"right":[{"no":"OUT1"}]}"#.to_string())];
+        let block = Entity::Symbol(SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: crate::block::BLOCK_SYMBOL_ID.into(),
+            at: Point::new(100.0, 150.0),
+            rotation: 0,
+            mirror: false,
+            reference: "CTRL1".into(),
+            value: String::new(),
+            attrs: attrs.into_iter().collect(),
+        });
+        let r = Entity::Symbol(SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "resistor".into(),
+            at: Point::new(150.0, 150.0),
+            rotation: 0,
+            mirror: false,
+            reference: "R1".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        });
+        let Entity::Symbol(inst) = &block else { panic!("ブロック") };
+        let def = crate::block::block_symbol(&inst.attrs).expect("ブロックの定義");
+        let out1 = pin_positions(inst, &def).into_iter().find(|(no, _)| no == "OUT1").unwrap().1;
+        // R1のピン1 (x=142.5) へ配線
+        let r = {
+            let mut r = r;
+            if let Entity::Symbol(s) = &mut r {
+                s.at.y = out1.y;
+            }
+            r
+        };
+        let w = Entity::Wire(crate::cable::test_support::wire(&[(out1.x, out1.y), (142.5, out1.y)]));
+        for e in [block, r, w] {
+            p.sheets[0].entities.insert(e.id(), e);
+        }
+        add_footprint(&mut p, "CTRL1");
+        let rows = rows_of(&p, "CTRL1");
+        let listed: Vec<(&str, &str)> = rows.iter().map(|r| (r.pin.as_str(), r.dest.as_str())).collect();
+        assert_eq!(listed, [("OUT1", "R1:1")]);
+    }
+
+    /// A renumbered terminal block is listed with its new terminal numbers.
+    /// 端子番号を振り直した端子台は、新しい端子番号で並ぶ。
+    #[test]
+    fn a_renumbered_terminal_block_is_listed_with_its_new_numbers() {
+        let mut p = project();
+        let tb = SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "terminal_block_3p".into(),
+            at: Point::new(100.0, 150.0),
+            rotation: 0,
+            mirror: false,
+            reference: "TB1".into(),
+            value: String::new(),
+            attrs: [("terminal_numbers".to_string(), "11,12,13".to_string())].into_iter().collect(),
+        };
+        let def = crate::symbol::resolve_symbol(&tb.symbol_id).unwrap();
+        let at = pin_positions(&tb, &def).into_iter().find(|(no, _)| no == "1").unwrap().1;
+        let w = Entity::Wire(crate::cable::test_support::wire(&[(at.x, at.y), (at.x - 20.0, at.y)]));
+        for e in [Entity::Symbol(tb), w] {
+            p.sheets[0].entities.insert(e.id(), e);
+        }
+        add_footprint(&mut p, "TB1");
+        assert_eq!(rows_of(&p, "TB1")[0].pin, "11");
+    }
+
+    /// A part wired only by a cable core gets a row with the core's destination, colour and gauge.
+    /// ケーブルの芯だけでつながる部品にも、芯の行き先・線色・線径の行が出る。
+    #[test]
+    fn a_part_fed_only_by_a_cable_core_gets_a_row() {
+        use crate::cable::test_support::{core, pin_end, run_cable};
+        let mut p = project();
+        let id = |p: &Project, r: &str| {
+            p.sheets[0]
+                .entities
+                .values()
+                .find_map(|e| match e {
+                    Entity::Symbol(s) if s.reference == r => Some(s.id),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (k1, f1) = (id(&p, "K1"), id(&p, "F1"));
+        let cable = run_cable("W1", 0.2, vec![core("1", "red", pin_end(k1, "1"), pin_end(f1, "2"))]);
+        p.sheets[0].entities.insert(cable.id(), cable);
+        assert_eq!(
+            rows_of(&p, "K1")[0],
+            WiringRow { pin: "1".into(), wire_no: String::new(), dest: "F1:2".into(), color: "red".into(), sq: 0.2 }
+        );
+    }
+
+    /// Layout-comparison copies of the schematic and panel sheets do not add the same wiring again.
+    /// 回路図や盤の配置比較用の複製シートがあっても、同じ配線が重ねて並ばない。
+    #[test]
+    fn layout_copies_do_not_double_the_panel_wiring() {
+        let mut p = project();
+        crate::cable::test_support::add_layout_copy(&mut p, 0);
+        crate::cable::test_support::add_layout_copy(&mut p, 1);
+        let wiring = panel_wiring(&p);
+        assert_eq!(wiring.len(), 1);
+        assert_eq!(wiring[0].rows.len(), 1);
+    }
+
+    /// A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination.
+    /// ケーブルの芯から分かれた配線が着く部品には、ケーブルの反対側の機器が行き先として並ぶ。
+    #[test]
+    fn a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable() {
+        let mut p = project();
+        p.sheets[0] = crate::cable::test_support::lte_sheet().sheet;
+        add_footprint(&mut p, "J45");
+        let rows = rows_of(&p, "J45");
+        let listed: Vec<(&str, &str)> = rows.iter().map(|r| (r.pin.as_str(), r.dest.as_str())).collect();
+        assert_eq!(listed, [("1", "USB1:1"), ("2", "USB1:2"), ("3", "USB1:3"), ("4", "USB1:4")]);
+    }
+
+    /// A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination.
+    /// 端子の両側の接続点に触れる配線は1行だけ並び、その端子自身は行き先に出ない。
+    #[test]
+    fn a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself() {
+        let mut p = project();
+        let tb = SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "terminal_block_1p".into(),
+            at: Point::new(200.0, 50.0),
+            rotation: 0,
+            mirror: false,
+            reference: "TB1".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        };
+        let def = crate::symbol::resolve_symbol(&tb.symbol_id).unwrap();
+        let right = pin_positions(&tb, &def).into_iter().map(|(_, p)| p).max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+        // F1のピン2 (137.5,50) から、左の接続点を通って右の接続点まで
+        let w = Entity::Wire(crate::cable::test_support::wire(&[(137.5, 50.0), (right.x, right.y)]));
+        for e in [Entity::Symbol(tb), w] {
+            p.sheets[0].entities.insert(e.id(), e);
+        }
+        add_footprint(&mut p, "TB1");
+        let rows = rows_of(&p, "TB1");
+        assert_eq!(rows.iter().map(|r| r.dest.as_str()).collect::<Vec<_>>(), ["F1:2"]);
     }
 }
