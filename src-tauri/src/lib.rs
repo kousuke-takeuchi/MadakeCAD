@@ -102,6 +102,36 @@ fn execute_command(state: State<AppState>, command: Command) -> Result<Patch, St
     state.doc.execute_user(command).map_err(|e| e.to_string())
 }
 
+/// UI操作の編集を**まとめて1回の編集**として実行する(undo一発)。部品の移動に配線を追従させる・
+/// 配線と接続点を同時に置く、のように1操作が複数のコマンドになる編集が使う。由来は`user`。
+/// 途中のコマンドが失敗したら何も適用されない。
+#[tauri::command]
+fn execute_commands(state: State<AppState>, commands: Vec<Command>) -> Result<Patch, String> {
+    state
+        .doc
+        .execute_batch_as(commands, madake_core::EditOrigin::User)
+        .map_err(|e| e.to_string())
+}
+
+/// 履歴の状態 (版番号と、元に戻す・やり直しができるか)。図面そのものは返さないので軽い。
+/// AIやMCPの編集がpatchで届いたあと、UIが「元に戻す」の可否を合わせるのに使う。
+#[derive(serde::Serialize)]
+struct HistoryState {
+    revision: u64,
+    can_undo: bool,
+    can_redo: bool,
+}
+
+#[tauri::command]
+fn history_state(state: State<AppState>) -> HistoryState {
+    let engine = state.doc.engine.lock().unwrap();
+    HistoryState {
+        revision: engine.revision(),
+        can_undo: engine.can_undo(),
+        can_redo: engine.can_redo(),
+    }
+}
+
 /// 未配置部品(回路図にあって、どの盤レイアウトシートにもフットプリントが無い部品)。
 /// 外形寸法は部品DBから引き、登録の無い型番は既定の矩形になる (M4仕様 §8)。
 #[tauri::command]
@@ -1029,6 +1059,8 @@ pub fn run() {
             duplicate_symbol,
             open_symbols_folder,
             execute_command,
+            execute_commands,
+            history_state,
             list_templates,
             apply_template,
             open_templates_folder,

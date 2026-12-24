@@ -63,6 +63,8 @@ interface DocumentState {
   activeSheetId: string | null;
   /** 選択中エンティティid集合。 */
   selection: Set<string>;
+  /** 図面全体の読み直しが走っているか (重ねて走らせない)。 */
+  resyncing: boolean;
 }
 
 export const useDocumentStore = defineStore("document", {
@@ -75,6 +77,7 @@ export const useDocumentStore = defineStore("document", {
     frameTemplates: [],
     activeSheetId: null,
     selection: new Set(),
+    resyncing: false,
   }),
 
   getters: {
@@ -167,7 +170,10 @@ export const useDocumentStore = defineStore("document", {
       this.symbols = symbols;
       this.activeSheetId = snapshot.project.sheets[0]?.id ?? null;
       await this.loadFrameTemplates();
-      await ipc.onPatch((patch) => this.applyPatch(patch));
+      await ipc.onPatch((patch) => {
+        // 自分の編集は戻り値で適用済みなので、ここで新しく当たるのは他所 (AI・外部ツール) の編集
+        if (this.applyPatch(patch)) void this.refreshHistory();
+      });
     },
 
     /**
@@ -199,11 +205,18 @@ export const useDocumentStore = defineStore("document", {
       }
     },
 
-    /** Rustからのpatchをミラーに適用する。 */
-    applyPatch(patch: Patch) {
-      // エンジンのrevisionは単調増加。同一patchがinvoke戻り値とdoc:patchイベントの
-      // 両方から届くため、適用済み(以下)のrevisionは捨てる
-      if (patch.revision <= this.revision) return;
+    /**
+     * Rustからのpatchをミラーに適用する。適用したらtrue、適用済み(重複)で捨てたらfalse。
+     *
+     * エンジンのrevisionは編集ごとに1ずつ増える。番号が飛んで届いたら途中のpatchを
+     * 取りこぼしているので、届いた分は当てたうえで図面全体を読み直す (`resync`)。
+     */
+    applyPatch(patch: Patch): boolean {
+      // 同一patchがinvoke戻り値とdoc:patchイベントの両方から届くため、適用済み(以下)のrevisionは捨てる
+      if (patch.revision <= this.revision) return false;
+      // 図面を丸ごと差し替えるpatchは全状態を持つので、番号が飛んでいても取りこぼしは無い
+      const replaces = patch.ops.some((op) => op.op === "project_replaced");
+      const gap = patch.revision > this.revision + 1 && !replaces;
       for (const op of patch.ops) {
         switch (op.op) {
           case "project_replaced":
@@ -277,6 +290,49 @@ export const useDocumentStore = defineStore("document", {
         }
       }
       this.revision = patch.revision;
+      if (gap) void this.resync();
+      return true;
+    },
+
+    /**
+     * 図面全体を読み直してミラーを合わせ直す (patchを取りこぼしたとき)。
+     * 表示中のシートは残っていればそのまま、消えた要素は選択から外す。
+     * 読めなかったときは今の状態のまま続ける (次のpatchでまた試す)。
+     */
+    async resync() {
+      if (this.resyncing) return;
+      this.resyncing = true;
+      try {
+        const snapshot = await ipc.getProject();
+        if (!snapshot?.project || snapshot.revision < this.revision) return;
+        this.project = snapshot.project;
+        this.revision = snapshot.revision;
+        this.canUndo = snapshot.can_undo;
+        this.canRedo = snapshot.can_redo;
+        const sheet =
+          snapshot.project.sheets.find((s) => s.id === this.activeSheetId) ?? snapshot.project.sheets[0];
+        this.activeSheetId = sheet?.id ?? null;
+        this.selection = new Set([...this.selection].filter((id) => !!sheet && id in sheet.entities));
+      } catch {
+        // 読めなくても図面は開いたままにする
+      } finally {
+        this.resyncing = false;
+      }
+    },
+
+    /**
+     * 「元に戻す」「やり直し」の可否を図面の側の履歴から受け取る。
+     * AIや外部ツールの編集はpatchだけが届くので、こちらで数えていると可否がずれる。
+     */
+    async refreshHistory() {
+      try {
+        const state = await ipc.historyState();
+        if (!state) return;
+        this.canUndo = state.can_undo;
+        this.canRedo = state.can_redo;
+      } catch {
+        // 取れなければ今の表示のまま
+      }
     },
 
     /**
@@ -299,20 +355,27 @@ export const useDocumentStore = defineStore("document", {
       this.canRedo = false;
     },
 
+    /**
+     * 複数のコマンドを1回の編集として実行する (元に戻す1回で全体が戻る)。
+     * 空の配列は何も送らずnullを返す。
+     */
+    async executeBatch(commands: Command[]): Promise<Patch | null> {
+      if (commands.length === 0) return null;
+      const patch = await ipc.executeBatch(commands);
+      this.applyEdit(patch);
+      return patch;
+    },
+
     async undo() {
       const patch = await ipc.undo();
       if (patch) this.applyPatch(patch);
-      const snap = await ipc.getProject();
-      this.canUndo = snap.can_undo;
-      this.canRedo = snap.can_redo;
+      await this.refreshHistory();
     },
 
     async redo() {
       const patch = await ipc.redo();
       if (patch) this.applyPatch(patch);
-      const snap = await ipc.getProject();
-      this.canUndo = snap.can_undo;
-      this.canRedo = snap.can_redo;
+      await this.refreshHistory();
     },
   },
 });

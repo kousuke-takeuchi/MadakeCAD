@@ -327,3 +327,150 @@ describe("document store: 図枠テンプレートの解決", () => {
     expect(store.frameOptions).toBeNull();
   });
 });
+
+describe("document store: 版番号の抜けと履歴の状態", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.restoreAllMocks();
+  });
+
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  function backendAt(revision: number, project: Project, canUndo = true, canRedo = false) {
+    const getProject = vi
+      .spyOn(ipc, "getProject")
+      .mockResolvedValue({ revision, project, can_undo: canUndo, can_redo: canRedo });
+    const historyState = vi
+      .spyOn(ipc, "historyState")
+      .mockResolvedValue({ revision, can_undo: canUndo, can_redo: canRedo });
+    return { getProject, historyState };
+  }
+
+  // ja: 変更の通知が1つ抜けて届いたら、図面全体を読み直して画面を実際の図面に合わせる
+  it("reloads the whole drawing when a change notice was skipped, so the screen matches the real drawing", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    store.revision = 1;
+    const real = { ...testProject(), name: "real" };
+    const { getProject } = backendAt(4, real);
+    store.applyPatch({ revision: 3, ops: [] });
+    await flush();
+    expect(getProject).toHaveBeenCalledTimes(1);
+    expect(store.project?.name).toBe("real");
+    expect(store.revision).toBe(4);
+  });
+
+  // ja: 変更の通知が順番どおりに届いている間は、図面を読み直さない
+  it("does not reload the drawing while change notices arrive in order", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    store.revision = 1;
+    const { getProject } = backendAt(2, testProject());
+    store.applyPatch({ revision: 2, ops: [] });
+    await flush();
+    expect(getProject).not.toHaveBeenCalled();
+    expect(store.revision).toBe(2);
+  });
+
+  // ja: 図面を丸ごと差し替える通知 (図面を開いたとき) は、番号が飛んでいても読み直さない
+  it("does not reload after a notice that replaces the whole drawing, even when its number jumps", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    store.revision = 1;
+    const { getProject } = backendAt(9, testProject());
+    store.applyPatch({ revision: 9, ops: [{ op: "project_replaced", project: { ...testProject(), name: "opened" } }] });
+    await flush();
+    expect(getProject).not.toHaveBeenCalled();
+    expect(store.project?.name).toBe("opened");
+  });
+
+  // ja: 読み直したあとも、表示中のシートが残っていればそのシートを表示し続け、消えた要素は選択から外す
+  it("keeps showing the same sheet after a reload when it still exists, and drops vanished items from the selection", async () => {
+    const store = useDocumentStore();
+    const project = testProject();
+    project.sheets.push({ ...project.sheets[0], id: "s2", name: "Sheet2" });
+    store.project = project;
+    store.revision = 1;
+    store.activeSheetId = "s2";
+    store.selection = new Set(["gone"]);
+    const real = testProject();
+    real.sheets.push({ ...real.sheets[0], id: "s2", name: "Sheet2" });
+    backendAt(5, real);
+    store.applyPatch({ revision: 4, ops: [] });
+    await flush();
+    expect(store.activeSheetId).toBe("s2");
+    expect(store.selection.size).toBe(0);
+  });
+
+  // ja: 読み直しの途中に届いた古い通知は、読み直した図面へ重ねて当てない
+  it("does not apply an older notice on top of the reloaded drawing", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    store.revision = 1;
+    backendAt(6, { ...testProject(), name: "real" });
+    store.applyPatch({ revision: 3, ops: [] });
+    await flush();
+    store.applyPatch({ revision: 5, ops: [{ op: "project_meta_changed", name: "stale", no: null }] });
+    expect(store.project?.name).toBe("real");
+    expect(store.revision).toBe(6);
+  });
+
+  // ja: AIや外部ツールの編集が届いたら「元に戻す」が使えるようになる (可否は図面の側から受け取る)
+  it("enables undo after an edit made by the AI or an outside tool arrives", async () => {
+    const store = useDocumentStore();
+    let handler: ((p: import("../ipc").Patch) => void) | null = null;
+    vi.spyOn(ipc, "getProject").mockResolvedValue({ revision: 0, project: testProject(), can_undo: false, can_redo: false });
+    vi.spyOn(ipc, "listSymbols").mockResolvedValue([]);
+    vi.spyOn(ipc, "listFrameTemplates").mockResolvedValue({ templates: [], issues: [] });
+    vi.spyOn(ipc, "onPatch").mockImplementation(async (h) => {
+      handler = h;
+      return () => {};
+    });
+    await store.bootstrap();
+    expect(store.canUndo).toBe(false);
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 1, can_undo: true, can_redo: false });
+    handler!({ revision: 1, ops: [] });
+    await flush();
+    expect(store.canUndo).toBe(true);
+  });
+
+  // ja: 元に戻したあとの「元に戻す」「やり直し」の可否は、図面の側の履歴から受け取る
+  it("takes whether undo and redo are possible from the drawing's own history after an undo", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    store.revision = 1;
+    store.canUndo = true;
+    vi.spyOn(ipc, "undo").mockResolvedValue({ revision: 2, ops: [] });
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 2, can_undo: false, can_redo: true });
+    await store.undo();
+    expect(store.canUndo).toBe(false);
+    expect(store.canRedo).toBe(true);
+  });
+
+  // ja: 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る)
+  it("sends several commands as one edit, so one undo takes all of them back", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    const batch = vi.spyOn(ipc, "executeBatch").mockResolvedValue({ revision: 1, ops: [] });
+    const single = vi.spyOn(ipc, "executeCommand");
+    await store.executeBatch([
+      { type: "delete_entities", sheet_id: "s1", ids: ["a"] },
+      { type: "delete_entities", sheet_id: "s1", ids: ["b"] },
+    ]);
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(single).not.toHaveBeenCalled();
+    expect(store.canUndo).toBe(true);
+  });
+
+  // ja: まとめて実行するコマンドが1つも無ければ、図面には何も送らない
+  it("sends nothing when the list of commands is empty", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    const batch = vi.spyOn(ipc, "executeBatch");
+    await store.executeBatch([]);
+    expect(batch).not.toHaveBeenCalled();
+    expect(store.canUndo).toBe(false);
+  });
+});
