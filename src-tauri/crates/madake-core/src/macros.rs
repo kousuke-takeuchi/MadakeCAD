@@ -992,6 +992,10 @@ fn symbol_defs_in_use<'a>(entities: impl Iterator<Item = &'a Entity>) -> Vec<cra
 ///
 /// ネット名の印 (電源・接地の印。[`crate::symbol::SymbolDef::net_name`]) は、ネットリストで
 /// ネットラベルと同じ働きをするので、図面の印の名前も一群の中の印の名前も「すでにある名前」に数える。
+///
+/// ポートのラベル`名前`は「名前.接点」のネットに分かれ、`名前.接点`のラベルはその接点につながる
+/// ([`crate::netlist::extract_netlist`])。そこで一群に`名前`のラベルがあれば、`名前.…`のラベルと
+/// 合わせて1つの組とみなす。変えるかどうかは組の全体で決め、変えるときは`名前`の部分だけを揃えて変える。
 fn rename_labels(project: &Project, exclude_sheet: Option<SheetId>, entities: &mut [&mut Entity]) {
     let defs = {
         let drawing = project.sheets.iter().flat_map(|s| s.entities.values());
@@ -1020,34 +1024,57 @@ fn rename_labels(project: &Project, exclude_sheet: Option<SheetId>, entities: &m
             }
         }
     }
+    let labels: BTreeSet<String> = entities
+        .iter()
+        .filter_map(|e| match &**e {
+            Entity::NetLabel(l) if !l.name.trim().is_empty() => Some(l.name.clone()),
+            _ => None,
+        })
+        .collect();
+    // 組の名前: 点の前がラベルにあるうちで最も短いもの。無ければそのラベル自身
+    let family_of = |name: &str| -> String {
+        name.match_indices('.')
+            .map(|(dot, _)| &name[..dot])
+            .find(|base| labels.contains(*base))
+            .unwrap_or(name)
+            .to_string()
+    };
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for entity in entities.iter() {
         if let Entity::NetLabel(l) = &**entity {
-            *counts.entry(l.name.clone()).or_default() += 1;
+            if labels.contains(&l.name) {
+                *counts.entry(family_of(&l.name)).or_default() += 1;
+            }
         }
     }
+    // `base`か`base.…`の名前がすでに使われているか
+    let used = |names: &BTreeSet<String>, base: &str| {
+        names
+            .iter()
+            .any(|n| n.strip_prefix(base).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')))
+    };
     let mut chosen: BTreeSet<String> = BTreeSet::new();
     let mut renames: BTreeMap<&str, String> = BTreeMap::new();
-    for (name, count) in &counts {
-        if *count < 2 || name.trim().is_empty() || outside.contains(name.as_str()) {
+    for (base, count) in &counts {
+        if *count < 2 || used(&outside, base) {
             continue;
         }
         let mut n = 1u32;
         let new = loop {
-            let candidate = format!("{name}_{n}");
-            let c = candidate.as_str();
-            if !outside.contains(c) && !excluded.contains(c) && !counts.contains_key(c) && !chosen.contains(c) {
+            let candidate = format!("{base}_{n}");
+            if ![&outside, &excluded, &labels, &chosen].iter().any(|names| used(names, &candidate)) {
                 break candidate;
             }
             n += 1;
         };
         chosen.insert(new.clone());
-        renames.insert(name, new);
+        renames.insert(base, new);
     }
     for entity in entities.iter_mut() {
         if let Entity::NetLabel(l) = &mut **entity {
-            if let Some(new) = renames.get(l.name.as_str()) {
-                l.name.clone_from(new);
+            let base = family_of(&l.name);
+            if let Some(new) = renames.get(base.as_str()) {
+                l.name.replace_range(..base.len(), new);
             }
         }
     }
@@ -2817,6 +2844,38 @@ mod tests {
         let (mut engine, sheet) = new_engine();
         insert_at(&mut engine, &m, sheet, 100.0);
         assert_eq!(label_names(&engine, sheet), ["P24", "P24"]);
+    }
+
+    /// When the drawing already has the port name or one of its contact names, the inserted port label and contact labels all keep their names and join it.
+    /// 図面にポートの名前か、その接点の名前がすでにあれば、挿入したポートのラベルと接点のラベルはどれも名前を変えずにつながります。
+    #[test]
+    fn port_and_contact_labels_keep_their_names_when_the_drawing_has_one_of_them() {
+        let (mut source, s) = new_engine();
+        label(&mut source, s, "BUS", 60.0, 50.0);
+        label(&mut source, s, "BUS", 60.0, 70.0);
+        label(&mut source, s, "BUS.VBUS", 60.0, 90.0);
+        let m = whole_sheet_macro(&source, s);
+        for existing in ["BUS", "BUS.VBUS"] {
+            let (mut engine, sheet) = new_engine();
+            let other = label(&mut engine, sheet, existing, 250.0, 50.0);
+            insert_at(&mut engine, &m, sheet, 100.0);
+            engine.execute(Command::DeleteEntities { sheet_id: sheet, ids: vec![other] }).unwrap();
+            assert_eq!(label_names(&engine, sheet), ["BUS", "BUS", "BUS.VBUS"], "{existing}");
+        }
+    }
+
+    /// A new port name skips numbers whose contact names are already in the drawing.
+    /// ポートの新しい名前は、図面がその接点の名前に使っている番号を飛ばして決まります。
+    #[test]
+    fn a_new_port_name_skips_numbers_used_by_contact_labels() {
+        let (mut source, s) = new_engine();
+        label(&mut source, s, "BUS", 60.0, 50.0);
+        label(&mut source, s, "BUS.VBUS", 60.0, 70.0);
+        let m = whole_sheet_macro(&source, s);
+        let (mut engine, sheet) = new_engine();
+        label(&mut engine, sheet, "BUS_1.GND", 250.0, 50.0);
+        insert_at(&mut engine, &m, sheet, 100.0);
+        assert_eq!(label_names(&engine, sheet), ["BUS_1.GND", "BUS_2", "BUS_2.VBUS"]);
     }
 
     /// A label used only once in the macro is a connection to the outside, so its name is kept.
