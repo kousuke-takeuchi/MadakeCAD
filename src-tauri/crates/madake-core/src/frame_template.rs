@@ -643,8 +643,13 @@ impl FrameTemplate {
             return Err("revision_block.rows_fixed は1以上".into());
         }
         if let Some(path) = self.logo.as_ref().and_then(|l| l.path.as_deref()) {
+            // どのOSで読んでも同じ答えにする: Windowsでは "/x" も "C:x" も絶対パスではないが、フォルダの外を指す
             let p = std::path::Path::new(path);
-            if p.is_absolute() || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            let leaves_folder = path.starts_with(['/', '\\'])
+                || path.contains(':')
+                || path.split(['/', '\\']).any(|part| part == "..")
+                || p.components().any(|c| !matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
+            if leaves_folder {
                 return Err(format!("logo.path はテンプレートのフォルダの中だけ: {path}"));
             }
         }
@@ -1642,6 +1647,10 @@ mod tests {
             ("revision_block.rows_fixed", Box::new(|t| t.revision_block.rows_fixed = Some(0))),
             ("logo.path", Box::new(|t| t.logo = Some(LogoFrame { x: 0.0, y: 0.0, w: 10.0, h: 5.0, path: Some("../x.png".into()), data_url: None }))),
             ("logo.path", Box::new(|t| t.logo = Some(LogoFrame { x: 0.0, y: 0.0, w: 10.0, h: 5.0, path: Some("/etc/x.png".into()), data_url: None }))),
+            ("logo.path", Box::new(|t| t.logo = Some(LogoFrame { x: 0.0, y: 0.0, w: 10.0, h: 5.0, path: Some("C:/x.png".into()), data_url: None }))),
+            ("logo.path", Box::new(|t| t.logo = Some(LogoFrame { x: 0.0, y: 0.0, w: 10.0, h: 5.0, path: Some("C:x.png".into()), data_url: None }))),
+            ("logo.path", Box::new(|t| t.logo = Some(LogoFrame { x: 0.0, y: 0.0, w: 10.0, h: 5.0, path: Some(r"\\server\share\x.png".into()), data_url: None }))),
+            ("logo.path", Box::new(|t| t.logo = Some(LogoFrame { x: 0.0, y: 0.0, w: 10.0, h: 5.0, path: Some(r"img\..\..\x.png".into()), data_url: None }))),
         ];
         for (name, edit) in cases {
             let mut t = base();
