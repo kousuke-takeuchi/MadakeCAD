@@ -7,8 +7,10 @@
 //! 中身は毎回図面から導出する派生帳票で、編集はしない (線番・行き先を直すのは回路図)。
 //! CSV ([`panel_wiring_csv`]) と図枠付きの図面ページ ([`panel_wiring_svg`]) の2様式。
 
+use std::collections::BTreeSet;
+
 use crate::conn::{instance_pin_label, pin_connections};
-use crate::model::{Entity, Project, SheetKind};
+use crate::model::{Entity, EntityId, Project, SheetKind};
 use crate::netlist::pin_positions;
 use crate::report_sheet::{body_bottom, page_open, report_title_block, table_top, ReportKind, ReportMeta, REPORT_PAPER};
 use crate::reports::csv_row;
@@ -65,19 +67,24 @@ pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
                     }
                     let Some(def) = index.get(s) else { continue };
                     let pins = pin_positions(s, &def);
+                    // 端子の左右の接続点の両方に触れる配線は、その端子に1行だけ
+                    let mut seen: BTreeSet<(&str, EntityId)> = BTreeSet::new();
                     for (i, (pin, at)) in pins.iter().enumerate() {
                         // 同じ番号の接続点のうち何番目か (ケーブルの芯を接続点ごとに1回だけ数える)
                         let nth = pins[..i].iter().filter(|(no, _)| no == pin).count() as u32 + 1;
                         let label = instance_pin_label(s, pin);
-                        rows.extend(pin_connections(sheet, &defs, s.id, pin, at, Some(nth)).into_iter().map(|c| {
-                            WiringRow {
+                        for c in pin_connections(sheet, &defs, s.id, pin, at, Some(nth)) {
+                            if c.wire_id.is_some_and(|id| !seen.insert((pin, id))) {
+                                continue;
+                            }
+                            rows.push(WiringRow {
                                 pin: label.clone(),
                                 wire_no: c.wire_no,
                                 dest: c.dests.join(", "),
                                 color: c.color,
                                 sq: c.sq,
-                            }
-                        }));
+                            });
+                        }
                     }
                 }
             }
@@ -425,5 +432,43 @@ mod tests {
         assert_eq!(wiring.len(), 1);
         assert_eq!(wiring[0].rows.len(), 1);
     }
-}
 
+    /// A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination.
+    /// ケーブルの芯から分かれた配線が着く部品には、ケーブルの反対側の機器が行き先として並ぶ。
+    #[test]
+    fn a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable() {
+        let mut p = project();
+        p.sheets[0] = crate::cable::test_support::lte_sheet().sheet;
+        add_footprint(&mut p, "J45");
+        let rows = rows_of(&p, "J45");
+        let listed: Vec<(&str, &str)> = rows.iter().map(|r| (r.pin.as_str(), r.dest.as_str())).collect();
+        assert_eq!(listed, [("1", "USB1:1"), ("2", "USB1:2"), ("3", "USB1:3"), ("4", "USB1:4")]);
+    }
+
+    /// A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination.
+    /// 端子の両側の接続点に触れる配線は1行だけ並び、その端子自身は行き先に出ない。
+    #[test]
+    fn a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself() {
+        let mut p = project();
+        let tb = SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "terminal_block_1p".into(),
+            at: Point::new(200.0, 50.0),
+            rotation: 0,
+            mirror: false,
+            reference: "TB1".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        };
+        let def = crate::symbol::resolve_symbol(&tb.symbol_id).unwrap();
+        let right = pin_positions(&tb, &def).into_iter().map(|(_, p)| p).max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+        // F1のピン2 (137.5,50) から、左の接続点を通って右の接続点まで
+        let w = Entity::Wire(crate::cable::test_support::wire(&[(137.5, 50.0), (right.x, right.y)]));
+        for e in [Entity::Symbol(tb), w] {
+            p.sheets[0].entities.insert(e.id(), e);
+        }
+        add_footprint(&mut p, "TB1");
+        let rows = rows_of(&p, "TB1");
+        assert_eq!(rows.iter().map(|r| r.dest.as_str()).collect::<Vec<_>>(), ["F1:2"]);
+    }
+}

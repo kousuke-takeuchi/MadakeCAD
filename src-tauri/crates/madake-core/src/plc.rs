@@ -1829,5 +1829,25 @@ mod tests {
         };
         assert_eq!(read(&format!("\u{feff}{plain}")), read(&plain));
     }
-}
 
+    /// A point wired to a cable core's breakout wire gets the part at the other end of the cable as its target.
+    /// ケーブルの芯から分かれた配線が着く点には、ケーブルの反対側の機器が接続先として入る。
+    #[test]
+    fn a_point_on_a_breakout_wire_gets_the_other_end_of_the_cable() {
+        use crate::cable::test_support::{connector, core, insert, pin_end, run_cable, wire};
+        let (mut project, plc) = project_with_module(4);
+        project.plc_assignments = vec![assignment("PLC1", "X0", "起動押釦", "")];
+        let sheet = &mut project.sheets[0];
+        let Some(Entity::Symbol(inst)) = sheet.entities.get(&plc) else { panic!("モジュール") };
+        let def = resolve_symbol(&inst.symbol_id).unwrap();
+        let at = pin_positions(inst, &def).into_iter().find(|(no, _)| no == "1").unwrap().1;
+        let j1 = insert(sheet, Entity::Symbol(connector(3, "J1", 50.0, 50.0, false)));
+        let w = insert(sheet, Entity::Wire(wire(&[(at.x - 20.0, at.y), (at.x, at.y)])));
+        let mut cable = run_cable("W1", 0.2, vec![core("1", "red", pin_end(j1, "1"), CoreEnd::Wire { wire: w })]);
+        if let Entity::Cable(c) = &mut cable {
+            c.run = vec![Point::new(57.5, 45.0), Point::new(at.x - 22.0, at.y)];
+        }
+        insert(sheet, cable);
+        assert_eq!(plc_points(&project, "PLC1")[0].target, "J1:1");
+    }
+}
