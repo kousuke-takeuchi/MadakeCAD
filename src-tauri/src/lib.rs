@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+mod quit;
 mod updates;
 
 use std::sync::Arc;
@@ -995,7 +996,16 @@ pub fn run() {
     // 保存済みのアプリ設定(claude実行パス・図面の自動読み取り)を反映してから起動する
     madake_mcp::agent::load_and_apply_settings(&agent);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // macOSの「終了」(⌘Q) を、未保存の確認が出る経路 (ウィンドウの閉じる要求) へ通す
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(quit::app_menu);
+    builder
+        .on_menu_event(|app, event| {
+            if quit::is_quit_menu(event.id().as_ref()) {
+                quit::request_quit(app);
+            }
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
