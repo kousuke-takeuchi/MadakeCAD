@@ -1308,20 +1308,32 @@ pub(crate) fn midpoint(a: &Point, b: &Point) -> Point {
     Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
 }
 
-/// 線番 (IEC 62491)。ネットごとに代表線分の中点へ1回だけ描く。
-/// 横向きの線分なら上へ、縦向きなら左へ [`WIRE_NO_GAP`] だけ離す。線番の無いネットは描かない。
-fn render_wire_numbers(out: &mut String, sheet: &Sheet, symbols: &[SymbolDef]) {
+/// 線番の文字列 (前後の空白は落とす) → その番号を書いた配線。線番の昇順。
+///
+/// キャンバス (`src/canvas/wireNumbers.ts`) と同じで、ネットではなく線番の文字列で束ねる。
+/// 渡りで1つのネットになった配線に2つの番号があれば、それぞれを自分の配線に描く。
+pub(crate) fn wires_by_number(sheet: &Sheet) -> std::collections::BTreeMap<&str, Vec<crate::model::EntityId>> {
+    let mut out: std::collections::BTreeMap<&str, Vec<crate::model::EntityId>> = Default::default();
+    for (id, entity) in &sheet.entities {
+        let Entity::Wire(w) = entity else { continue };
+        if let Some(no) = w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            out.entry(no).or_default().push(*id);
+        }
+    }
+    out
+}
+
+/// 線番 (IEC 62491)。線番ごとに、その番号を持つ配線の代表線分の中点へ1回だけ描く。
+/// 横向きの線分なら上へ、縦向きなら左へ [`WIRE_NO_GAP`] だけ離す。線番の無い配線には描かない。
+fn render_wire_numbers(out: &mut String, sheet: &Sheet) {
     if sheet.hide_wire_numbers {
         return;
     }
     // 文字も配線からの逃がしも、シートの注記文字高 (G20) に合わせて一緒に伸縮する
     let scale = sheet.annotation_scale();
     let (font, gap) = (WIRE_NO_FONT * scale, WIRE_NO_GAP * scale);
-    for net in crate::netlist::extract_wire_nets(sheet, symbols) {
-        let Some(no) = net.wire_no.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
-            continue;
-        };
-        let Some((a, b)) = longest_segment(sheet, &net.wire_ids) else {
+    for (no, wire_ids) in wires_by_number(sheet) {
+        let Some((a, b)) = longest_segment(sheet, &wire_ids) else {
             continue;
         };
         let mid = midpoint(&a, &b);
@@ -2124,11 +2136,53 @@ fn sheet_to_svg_with_xrefs(
             }
         }
     }
-    render_wire_numbers(&mut out, sheet, symbols);
+    render_wire_numbers(&mut out, sheet);
     render_wire_notes(&mut out, sheet);
     render_wire_legends(&mut out, sheet, wire_parts);
     out.push_str("</svg>\n");
     out
+}
+
+/// テスト用: 端子台 TB1 の端子1と2を渡りでつなぎ、端子1側の配線に線番`a`、端子2側に`b`を書いたシート。
+#[cfg(test)]
+pub(crate) fn jumpered_numbered_sheet(a: &str, b: &str) -> Sheet {
+    let mut sheet = Sheet::new("t", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
+    let id = uuid::Uuid::new_v4();
+    let inst = crate::model::SymbolInstance {
+        id,
+        symbol_id: "terminal_block_3p".into(),
+        at: Point::new(100.0, 50.0),
+        rotation: 0,
+        mirror: false,
+        reference: "TB1".into(),
+        value: String::new(),
+        attrs: [("jumpers".to_string(), "1-2".to_string())].into(),
+    };
+    let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+    let pins = crate::netlist::pin_positions(&inst, &def);
+    sheet.entities.insert(id, Entity::Symbol(inst));
+    for (pin, no) in [("1", a), ("2", b)] {
+        let at = pins
+            .iter()
+            .filter(|(n, _)| n == pin)
+            .map(|(_, p)| *p)
+            .min_by(|p, q| p.x.total_cmp(&q.x))
+            .unwrap();
+        let wire = Entity::Wire(crate::model::Wire {
+            id: uuid::Uuid::new_v4(),
+            points: vec![Point::new(at.x - 30.0, at.y), at],
+            color: "black".into(),
+            sq: 0.3,
+            length_m: None,
+            length_source: Default::default(),
+            part_no: None,
+            net: Some(no.into()),
+            dashed: false,
+            weight_mm: None,
+        });
+        sheet.entities.insert(wire.id(), wire);
+    }
+    sheet
 }
 
 #[cfg(test)]
@@ -6274,5 +6328,23 @@ mod tests {
         }
         let svg = project_sheet_to_svg(&plain, plain.sheets[0].id, &builtin_symbols()).unwrap();
         assert!(svg.contains(">/2.B3<"), "{svg}");
+    }
+
+    /// When a jumper joins wires numbered 5 and 6, the SVG prints both numbers, each on its own wire.
+    /// 渡りで線番5と6の配線がつながっていても、SVGにはそれぞれの配線に5と6の両方が描かれる。
+    #[test]
+    fn svg_prints_both_wire_numbers_of_a_jumpered_net() {
+        let sheet = jumpered_numbered_sheet("5", "6");
+        let svg = sheet_to_svg(&sheet, &crate::symbol::sheet_symbol_defs(&sheet), &[]);
+        let size = format!("font-size=\"{}\"", n(WIRE_NO_FONT));
+        let y_of = |no: &str| {
+            let hits: Vec<_> = svg
+                .lines()
+                .filter(|l| l.contains("monospace") && l.contains(&size) && l.contains(&format!(">{no}<")))
+                .collect();
+            assert_eq!(hits.len(), 1, "線番{no}は1つ: {svg}");
+            attr(hits[0], "y").unwrap()
+        };
+        assert_ne!(y_of("5"), y_of("6"), "それぞれの配線の上に描く");
     }
 }

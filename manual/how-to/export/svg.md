@@ -42,6 +42,8 @@
 | 用紙 | シートの用紙サイズと向き |
 | クロスリファレンス | 他のシートにある同名のネットラベルの位置、リレーのコイルと接点の位置を追記 |
 
+線番は、番号ごとに1か所に出力します。端子台の渡りでつながった配線に異なる線番がある場合は、両方の線番をそれぞれの配線に出力します。
+
 ## コマンドラインで書き出す
 
 `--sheet` を省略すると、1枚目のシートを書き出します。シートIDは `madake project` で確認できます。出力先は絶対パスで指定します。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
@@ -54,5 +56,5 @@ madake export svg ~/madakecad-demo/sheet.svg --sheet <シートID>
 
 ## テストケース
 
-```{testcase-links} TC-EXPORT-001
+```{testcase-links} TC-EXPORT-001 TC-EXPORT-006
 ```
