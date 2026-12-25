@@ -14,7 +14,7 @@ howto: how-to/file/save-project
 ## Step
 「制御回路」シートでシンボルを1つ削除する
 ## Expect
-タイトルに「*」が付く
+タイトルに［未保存の変更があります］と表示される
 
 ## Step
 ［ホーム］タブの［名前を付けて保存...］をクリックし、demo-copy.mdkproj を指定して保存する

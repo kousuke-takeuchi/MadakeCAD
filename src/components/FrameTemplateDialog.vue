@@ -20,6 +20,7 @@ import { useFrameTemplatesStore, type FrameApplyResult } from "../stores/frameTe
 import { useUiStore } from "../stores/ui";
 import FrameTemplatePreview from "./FrameTemplatePreview.vue";
 
+import { useModal } from "./modalRegistry";
 const frames = useFrameTemplatesStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
@@ -76,6 +77,9 @@ async function apply() {
 async function ok() {
   log(await frames.ok());
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => frames.open, cancel);
 </script>
 
 <template>

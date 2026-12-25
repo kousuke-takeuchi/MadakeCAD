@@ -104,6 +104,9 @@ pub enum ReportKind {
     CableList,
     /// 盤内配線図 (盤に置いた部品ごとに、端子の線番・行き先・線色/sq)。
     PanelWiring,
+    /// PLC I/O割付表 (モジュール1つぶんのアドレス・信号名・コメント。CSVは読み込み直せる)。
+    /// 対象はモジュールのシンボルのentity idで指定する (モジュールが1つなら省略できる)。
+    PlcAssignments,
 }
 
 impl ReportKind {
@@ -132,6 +135,7 @@ impl ReportKind {
             ReportKind::PanelPlacement => "盤内部品配置表",
             ReportKind::CableList => "ケーブル一覧",
             ReportKind::PanelWiring => "盤内配線図",
+            ReportKind::PlcAssignments => "PLC I/O割付表",
         }
     }
 
@@ -155,6 +159,10 @@ impl ReportKind {
             ReportKind::PanelPlacement => panel_placement_sheet_svg(project),
             ReportKind::CableList => cable_list_sheet_svg(project),
             ReportKind::PanelWiring => crate::panel_wiring::panel_wiring_svg(project),
+            ReportKind::PlcAssignments => crate::plc::assigned_module_refs(project)
+                .iter()
+                .flat_map(|module_ref| plc_assignments_sheet_svg(project, module_ref))
+                .collect(),
         }
     }
 }
@@ -178,6 +186,8 @@ pub enum ReportError {
     UnsupportedFormat(ReportKind, ReportFormat),
     /// 対象に指定されたIDの端子台が見つからない。
     TerminalBlockNotFound,
+    /// PLC I/O割付表の対象のモジュールが決まらない (指定が無く複数ある、指定が見つからない)。
+    PlcModuleNotFound,
     /// PDFの組み立てに失敗した。
     Pdf(String),
 }
@@ -189,6 +199,7 @@ impl std::fmt::Display for ReportError {
                 write!(f, "「{}」はCSVでは出力できません (図面のためPDFを選んでください)", kind.title())
             }
             ReportError::TerminalBlockNotFound => write!(f, "指定された端子台が見つかりません"),
+            ReportError::PlcModuleNotFound => write!(f, "PLCモジュールを1つ指定してください"),
             ReportError::Pdf(e) => write!(f, "PDFの生成に失敗しました: {e}"),
         }
     }
@@ -262,6 +273,10 @@ pub fn report_csv_with(
         (ReportKind::PanelPlacement, _) => Ok(panel_placement_csv(project)),
         (ReportKind::CableList, _) => Ok(crate::cable::cable_list_csv(project)),
         (ReportKind::PanelWiring, _) => Ok(crate::panel_wiring::panel_wiring_csv(project)),
+        (ReportKind::PlcAssignments, id) => Ok(crate::plc::assignments_csv(
+            project,
+            &plc_module_ref(project, id)?,
+        )),
         (ReportKind::TerminalChart, None) => {
             Ok(crate::terminal_chart::terminal_charts_csv(project))
         }
@@ -298,6 +313,10 @@ pub fn report_pages_with(
     // 帳票のページ (PDFの元) もプロジェクトの書体で描く
     let _font = crate::svg::text_font_scope(project.text_font.as_ref());
     match (kind, entity_id) {
+        (ReportKind::PlcAssignments, id) => Ok(plc_assignments_sheet_svg(
+            project,
+            &plc_module_ref(project, id)?,
+        )),
         (ReportKind::TerminalChart, Some(id)) => {
             terminal_chart_sheet_svg(project, id).ok_or(ReportError::TerminalBlockNotFound)
         }
@@ -676,12 +695,45 @@ pub fn plc_io_sheet_svg(project: &Project) -> Vec<String> {
     )
 }
 
+/// PLC I/O割付表の対象モジュールの参照記号。`entity_id`はモジュールのシンボル。
+/// 省略できるのは、割付表と図面を合わせてモジュールが1つだけのとき。
+fn plc_module_ref(project: &Project, entity_id: Option<EntityId>) -> Result<String, ReportError> {
+    let placed = crate::plc::plc_modules(project);
+    let found = match entity_id {
+        Some(id) => placed.into_iter().find(|m| m.entity_id == id).map(|m| m.reference),
+        None => {
+            let mut refs = crate::plc::assigned_module_refs(project);
+            refs.extend(placed.into_iter().map(|m| m.reference));
+            refs.sort();
+            refs.dedup();
+            (refs.len() == 1).then(|| refs.remove(0))
+        }
+    };
+    found.ok_or(ReportError::PlcModuleNotFound)
+}
+
+/// PLC I/O割付表 (モジュール1つぶん) の図面ページ。
+fn plc_assignments_sheet_svg(project: &Project, module_ref: &str) -> Vec<String> {
+    let meta = ReportMeta::from_project(project).with_col_ratios(&[18.0, 38.0, 44.0]);
+    let rows: Vec<Vec<String>> = project
+        .plc_assignments
+        .iter()
+        .filter(|a| a.module_ref == module_ref)
+        .map(|a| vec![a.address.clone(), a.signal_name.clone(), a.comment.clone()])
+        .collect();
+    report_sheet_svg(
+        &format!("{} {module_ref}", ReportKind::PlcAssignments.title()),
+        &crate::plc::PLC_ASSIGNMENT_COLUMNS,
+        &rows,
+        &meta,
+    )
+}
+
 /// 全シートのうち最も新しい改訂 (日付が最大。同日ならシート順で後のもの)。改訂が無ければNone。
+/// 配置比較用の複製シートは見ない。
 pub fn latest_revision(project: &Project) -> Option<(String, &crate::model::Revision)> {
     project
-        .sheets
-        .iter()
-        .enumerate()
+        .real_sheets_numbered()
         .flat_map(|(i, s)| s.revisions.iter().enumerate().map(move |(j, r)| (i, j, s, r)))
         .max_by(|a, b| (&a.3.date, a.0, a.1).cmp(&(&b.3.date, b.0, b.1)))
         .map(|(_, _, s, r)| (s.name.clone(), r))
@@ -732,13 +784,12 @@ pub fn cover_sheet_svg(project: &Project) -> String {
         "start",
         "図面一覧",
     );
+    // 複製シートは載せない。番号はプロジェクトの並びのまま (図面上の住所と一致させる)
     let mut rows: Vec<Vec<String>> = project
-        .sheets
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
+        .real_sheets_numbered()
+        .map(|(no, s)| {
             vec![
-                (i + 1).to_string(),
+                no.to_string(),
                 s.name.clone(),
                 s.title_block.drawing_no.clone(),
                 s.title_block.title.clone(),
@@ -1455,5 +1506,97 @@ mod tests {
         assert!(bytes.starts_with(b"\xEF\xBB\xBF"));
         assert_eq!(rows, 0);
         assert!(!report_csv(&project, ReportKind::WireList, None).expect("CSV").starts_with('\u{feff}'));
+    }
+
+    /// The cover page lists no layout-comparison copy, and a revision written only on a copy is not shown as the newest one.
+    /// 表紙のシート一覧に配置比較用の複製シートは出ず、複製にだけ書いた改訂は最新改訂にならない。
+    #[test]
+    fn the_cover_page_ignores_layout_comparison_copies() {
+        let plain = Project::new("t");
+        let mut copied = plain.clone();
+        let (mut copy, _) = crate::variants::duplicate_sheet(&plain.sheets[0], "案A");
+        copy.revisions = vec![Revision { mark: "Z".into(), date: "2099-01-01".into(), ..Default::default() }];
+        copied.sheets.push(copy);
+        assert_eq!(cover_sheet_svg(&copied), cover_sheet_svg(&plain));
+        assert!(latest_revision(&copied).is_none());
+    }
+
+    /// The sheet numbers on the cover follow the order in the project, so they match the sheet numbers in drawing addresses even when a copy sits between sheets.
+    /// 表紙のシート番号はプロジェクトの並びの番号で、途中に複製シートがあっても図面上の住所のシート番号と一致する。
+    #[test]
+    fn the_cover_page_keeps_the_project_sheet_numbers() {
+        let mut project = Project::new("t");
+        let (copy, _) = crate::variants::duplicate_sheet(&project.sheets[0], "案A");
+        project.sheets.push(copy);
+        project.sheets.push(Sheet::new("後ろ", PaperSize::A3, Orientation::Landscape));
+        let t = texts(&cover_sheet_svg(&project));
+        assert!(t.contains(&"3".to_string()), "{t:?}");
+        assert!(!t.contains(&"2".to_string()), "{t:?}");
+    }
+
+    /// PLC1とPLC2の割付表と、PLC1のシンボル1つを持つ図面 (戻り値の2つ目はシンボルのid)。
+    fn two_assigned_plc_modules() -> (Project, EntityId) {
+        let mut project = Project::new("t");
+        let id = uuid::Uuid::new_v4();
+        let symbol = crate::model::SymbolInstance {
+            id,
+            symbol_id: "plc_di_8p".into(),
+            at: crate::geometry::Point::new(200.0, 100.0),
+            rotation: 0,
+            mirror: false,
+            reference: "PLC1".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        };
+        project.sheets[0]
+            .entities
+            .insert(id, crate::model::Entity::Symbol(symbol));
+        project.plc_assignments = [("PLC1", "X0", "+24V"), ("PLC2", "X10", "=A1")]
+            .map(|(module_ref, address, signal)| crate::model::PlcAssignment {
+                id: uuid::Uuid::new_v4(),
+                module_ref: module_ref.into(),
+                address: address.into(),
+                signal_name: signal.into(),
+                comment: "a,b".into(),
+            })
+            .to_vec();
+        (project, id)
+    }
+
+    /// The assignment table of the chosen PLC module is exported as a CSV file that imports back with the same values.
+    /// 選んだPLCモジュールの割付表はCSVファイルに書き出せて、読み込み直すと同じ値になる。
+    #[test]
+    fn an_exported_assignment_table_imports_back() {
+        let (project, id) = two_assigned_plc_modules();
+        let (bytes, rows) =
+            report_bytes(&project, ReportKind::PlcAssignments, ReportFormat::Csv, Some(id))
+                .expect("CSV");
+        assert_eq!(rows, 1);
+        let back = crate::plc::parse_assignments_csv(&String::from_utf8(bytes).unwrap(), "PLC1")
+            .expect("読める");
+        assert_eq!(back.len(), 1);
+        assert_eq!(
+            (back[0].address.as_str(), back[0].signal_name.as_str(), back[0].comment.as_str()),
+            ("X0", "+24V", "a,b")
+        );
+    }
+
+    /// With only one PLC module in the project, the assignment table is exported without choosing a module.
+    /// PLCモジュールが1つだけなら、モジュールを指定しなくても割付表を書き出せる。
+    #[test]
+    fn the_only_plc_module_needs_no_choice() {
+        let (mut project, _) = two_assigned_plc_modules();
+        project.plc_assignments.truncate(1);
+        let csv = report_csv(&project, ReportKind::PlcAssignments, None).expect("CSV");
+        assert!(csv.contains("X0,+24V"), "{csv}");
+    }
+
+    /// With two or more PLC modules, exporting the assignment table without choosing one is refused.
+    /// PLCモジュールが2つ以上あるのに指定せず割付表を書き出そうとすると、エラーになる。
+    #[test]
+    fn several_plc_modules_need_a_choice() {
+        let (project, _) = two_assigned_plc_modules();
+        let error = report_csv(&project, ReportKind::PlcAssignments, None).unwrap_err();
+        assert_eq!(error, ReportError::PlcModuleNotFound);
     }
 }

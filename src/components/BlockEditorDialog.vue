@@ -8,6 +8,7 @@ import { useBlockEditorStore } from "../stores/blockEditor";
 import { useUiStore } from "../stores/ui";
 import BlockPinsEditor from "./BlockPinsEditor.vue";
 
+import { useModal } from "./modalRegistry";
 const editor = useBlockEditorStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -23,6 +24,9 @@ async function apply() {
   ui.log(t("blockEditor.updatedLog", { reference, pins }));
   if (dropped) ui.log(t("blockEditor.droppedLog", { pins: dropped }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => editor.active && editor.mode === "edit", () => editor.close());
 </script>
 
 <template>
@@ -41,10 +45,10 @@ async function apply() {
       <div class="footer">
         <span class="hint">{{ t("blockEditor.applyHint") }}</span>
         <span class="spacer" />
-        <button class="btn secondary" @click="editor.close()">{{ t("blockEditor.cancel") }}</button>
         <button class="btn primary" :disabled="!editor.canApply" @click="apply">
           {{ t("blockEditor.apply") }}
         </button>
+        <button class="btn secondary" @click="editor.close()">{{ t("blockEditor.cancel") }}</button>
       </div>
     </div>
   </div>

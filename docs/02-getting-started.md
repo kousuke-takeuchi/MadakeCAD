@@ -85,4 +85,4 @@ madake status            # verify connection to the running app
 
 ## 6. UI development notes
 
-With `npm run tauri dev` running, opening http://localhost:1420 in a browser connects the frontend to the real backend over the REST API — handy for screenshots and click-through testing. Visual changes are designed first in `MadakeCAD.pen` (Pencil); see the internal [design system](internal/design-system.md).
+With `npm run tauri dev` running, opening http://localhost:1420 in a browser connects the frontend to the real backend over the REST API — handy for screenshots and click-through testing. Visual changes are designed first in OpenDesign (`design/opendesign/`); see the internal [design system](internal/design-system.md).

@@ -20,8 +20,13 @@
     "general": {
       "languageGroup": "Langue",
       "displayLanguage": "Langue d'affichage :",
-      "languageHint": "L'anglais est la langue par défaut. Les changements s'appliquent immédiatement (sans redémarrage). Les catalogues chinois, espagnol, français et allemand sont maintenus par la communauté ; une chaîne manquante est affichée en anglais.",
-      "languageChangedLog": "Paramètres : langue d'affichage définie sur {language}"
+      "languageHint": "Le premier démarrage suit la langue du système. Les changements s'appliquent immédiatement (sans redémarrage). Le chinois, l'espagnol, le français et l'allemand sont traduits en partie ; un texte non traduit est affiché en anglais.",
+      "languageChangedLog": "Paramètres : langue d'affichage définie sur {language}",
+      "saveGroup": "Enregistrement",
+      "autosaveEnabled": "Enregistrer automatiquement",
+      "autosaveInterval": "Intervalle d'enregistrement auto :",
+      "autosaveMinutes": "min",
+      "autosaveHint": "L'enregistrement automatique écrit dans un fichier de récupération. Il n'écrase pas le fichier du projet."
     },
     "agent": {
       "providerGroup": "Fournisseur",
@@ -162,7 +167,7 @@
     "title": "Modifier le tableau des révisions",
     "close": "Fermer",
     "note": "ISO 7200 / JIS Z 8311 : le tableau se place directement au-dessus du cartouche et s'empile de la plus ancienne en bas à la plus récente en haut.",
-    "hint": "Les indices avancent automatiquement (A, B, C...). L'enregistrement exécute une seule commande (annulable) et met à jour le tableau des révisions et l'indice Rév. du cartouche.",
+    "hint": "Les repères avancent automatiquement (A, B, C...). L'enregistrement met à jour le tableau des révisions et la Rév. du cartouche. L'enregistrement est une seule modification (Cmd+Z l'annule).",
     "col": {
       "mark": "Indice",
       "date": "Date",
@@ -250,6 +255,8 @@
     "jumpLog": "Renvoi : saut vers {address} ({sheet})"
   },
   "ribbon": {
+    "restoreGroup": "Restauration",
+    "restoreFromBackup": "Restaurer depuis une sauvegarde...",
     "tab": {
       "home": "Accueil",
       "project": "Projet",
@@ -553,6 +560,7 @@
     "saveTitle": "Enregistrer comme macro de circuit",
     "close": "Fermer",
     "ribbonSave": "Enregistrer en macro",
+    "ribbonFolder": "Dossier des macros",
     "nameRow": "Nom",
     "namePlaceholder": "ex. Démarreur moteur",
     "categoryRow": "Catégorie",
@@ -612,9 +620,11 @@
     "valueSetNeedsKeys": "Attribuez une clé à au moins un champ pour créer un jeu de valeurs.",
     "place": "Placer (R = rotation / Tab = variante)",
     "placeLog": "Placement de la macro « {name} » : cliquez sur une position (R : tourner, Tab : variante suivante, Échap : annuler)",
+    "placeMirrorLog": "Placement de la macro « {name} » : cliquez sur une position (R : tourner, X / Y : miroir, Tab : variante suivante, Échap : annuler)",
     "issue": "La macro n'a pas pu être lue : {path} ({message})",
     "copiedLog": "{count} éléments copiés : Cmd+V pour les coller (les repères sont renumérotés)",
     "pasteLog": "Cliquez sur la position où coller (R : tourner, Échap : annuler)",
+    "pasteMirrorLog": "Cliquez sur la position où coller (R : tourner, X / Y : miroir, Échap : annuler)",
     "folderOpenedLog": "Macros : {path} ouvert",
     "folderHintLog": "Macros : vos macros se trouvent dans {path}"
   },
@@ -711,8 +721,9 @@
     "levelsHint": "1-{max} (level letter added to pin numbers: 1a, 1b, ...)",
     "place": "Placer",
     "partsDb": "Base de données de composants (référentiel partagé)",
-    "partsHint": "Le placement d'un composant renseigne sa référence et ses caractéristiques (enregistrez des composants avec madake parts ou via le chat IA)",
+    "partsHint": "Placer une pièce renseigne sa référence et ses caractéristiques (enregistrez les pièces depuis le chat IA)",
     "placeLog": "Placement d'un symbole : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
+    "placeNamedLog": "Placement du symbole « {name} » : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
     "placePartLog": "Placement du composant {part} : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
     "noSymbolLog": "Composant {part} : aucun symbole par défaut, ou symbole inconnu (symbol_id : {symbol})",
     "terminalBlock": "Bornier (N pôles)",
@@ -775,7 +786,7 @@
     "ribbonButton": "Dossier PDF",
     "title": "Exporter l'ensemble du dossier de plans en un seul PDF",
     "close": "Fermer",
-    "note": "Ordre des pages : couverture (nom du projet, liste des feuilles, dernière révision), chaque feuille de schéma, puis les rapports choisis.",
+    "note": "Ordre des pages : couverture (nom du projet, liste des feuilles, dernière révision), toutes les feuilles (schémas et implantation d'armoire), puis les rapports choisis.",
     "reportsLabel": "Rapports :",
     "coverLabel": "Couverture :",
     "cover": "Ajouter la page de couverture",
@@ -815,7 +826,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Sélectionnez des bornes voisines et ajoutez un pont de liaison. Chaque modification passe par une commande, donc Cmd+Z l'annule.",
+    "jumperHint": "Sélectionnez des bornes voisines et ajoutez un pont. Cmd+Z l'annule.",
     "check": "Vérifier le bornier",
     "checkPending": "Pas encore vérifié",
     "checkOk": "Aucun problème trouvé",
@@ -825,7 +836,7 @@
     "insertSpare": "Insert spare",
     "spareInsert": {
       "title": "Insert spare terminal",
-      "description": "One update_entity (symbol_id + terminal_numbers)",
+      "description": "Insère des bornes de réserve à la position choisie. L'insertion est une seule modification (Cmd+Z l'annule).",
       "positionLabel": "Insert position:",
       "positionEnd": "At the end",
       "positionAfter": "After {after}",
@@ -850,7 +861,7 @@
     "levels": {
       "label": "Étages",
       "description": "Fait basculer ce bornier entre un étage et plusieurs étages. La disposition des broches, le tableau et le schéma de raccordement suivent.",
-      "hint": "Réduire les étages est refusé si un câblage, un pontet, un groupe de broches ou un accessoire fait encore référence à l'étage qui disparaîtrait. L'étage 1 revient au symbol_id à un seul étage (jamais un alias « _1l »).",
+      "hint": "Le nombre d'étages ne peut pas être réduit tant que l'étage supprimé porte du câblage, des ponts, des groupes de broches ou des accessoires.",
       "range": "Étages 1-{max} ; hors de cette plage, c'est refusé.",
       "preview": "Aperçu",
       "previewNumbers": "Numéros de borne {from} → {to}",
@@ -896,7 +907,7 @@
       "cancel": "Annuler",
       "apply": "Appliquer",
       "description": "Renumérote toutes les bornes de ce bornier dans l'ordre des broches. Le tableau, le schéma de raccordement et le plan suivent.",
-      "note": "Les pontages et les groupes de broches sont réécrits avec les nouveaux numéros dans la même commande : une seule annulation rétablit tout.",
+      "note": "Les ponts et les groupes de broches sont réécrits en même temps avec les nouveaux numéros. Cmd+Z l'annule.",
       "jumpers": "Pontages {from} → {to}",
       "issueDuplicate": "Les numéros de borne se répéteraient ({label} apparaît {count} fois). Le plan reste inchangé.",
       "issueEmpty": "Un numéro de borne serait vide. Le plan reste inchangé.",
@@ -914,7 +925,7 @@
       "search": "Search by part number or name",
       "results": "Results ({count})",
       "empty": "No terminal block parts found",
-      "hint": "The kind comes from the parts database's terminal_kind column. It is copied to the terminal block on assignment and read by the chart and the terminal check",
+      "hint": "Le type est le type de borne enregistré dans la base de pièces. Il est copié sur le bornier à l'affectation et utilisé par le tableau et le contrôle des bornes.",
       "cancel": "Cancel",
       "apply": "Assign",
       "assignedLog": "Terminal block: assigned part {partNo} to {reference} (Cmd+Z undoes it)"
@@ -972,7 +983,7 @@
     "noModules": "Aucun module automate n'est encore placé. Placez-en un depuis Insérer un composant (catégorie « plc » de la bibliothèque de composants).",
     "importCsv": "Importer un CSV...",
     "save": "Enregistrer",
-    "generateSheet": "Générer la page de feuille E/S",
+    "generateSheet": "Générer la feuille E/S",
     "generateTitle": "Paramètres de génération de la feuille E/S",
     "ladderGroup": "Schéma ladder",
     "ladderStyle": {
@@ -994,6 +1005,7 @@
     "openLog": "E/S automate : modification de la table d'affectation des modules placés",
     "noSheetLog": "E/S automate : aucune feuille n'est ouverte",
     "noModuleLog": "E/S automate : aucun module automate n'est placé dans ce projet",
+    "invalidStartAddress": "L'adresse de départ « {value} » ne correspond pas au format d'adresse de ce module. Saisissez-la comme « {example} »",
     "autoNumberLog": "E/S automate : adresses de {reference} remplies à partir de {start}",
     "savedLog": "E/S automate : {count} ligne(s) de {reference} enregistrée(s) (annuler avec Cmd+Z)",
     "noChangeLog": "E/S automate : rien à enregistrer",
@@ -1017,13 +1029,13 @@
     "filter": {
       "all": "Tous",
       "reference": "Repère",
-      "value": "Référence",
+      "value": "Référence / valeur",
       "net": "Réseau",
       "text": "Texte"
     },
     "kind": {
       "reference": "Repère (désignateur de référence)",
-      "value": "Référence (n° de pièce)",
+      "value": "Référence / valeur",
       "net": "Nom du réseau",
       "wireNo": "Numéro de fil",
       "text": "Note de texte"
@@ -1138,14 +1150,14 @@
       "connectFailedLog": "AGENT   Impossible de se connecter à l'agent : {error}",
       "emptyConnected": "Dites à l'agent ce qu'il doit faire sur le schéma. Les modifications sont appliquées automatiquement et peuvent être annulées ensuite.",
       "emptyDisconnected": "Aucun fournisseur d'IA n'est prêt. Choisissez-en un dans Paramètres > Agent (Claude Code CLI, clé API, Copilot CLI, Ollama...).",
-      "replyPlaceholder": "Saisissez une réponse... (⌘Enter / Ctrl+Enter)"
+      "replyPlaceholder": "Saisissez une réponse... (Cmd+Enter)"
     },
     "panel": {
       "titleActive": "Agent de circuit",
       "titleNew": "Nouvel agent",
       "expand": "Agrandir",
       "minimize": "Réduire",
-      "placeholder": "Demandez ce que vous voulez... (ex. ajouter un fusible sur le rail 24 V) (⌘Enter / Ctrl+Enter)"
+      "placeholder": "Demandez ce que vous voulez... (ex. ajouter un fusible sur le rail 24 V) (Cmd+Enter)"
     },
     "message": {
       "working": "L'agent travaille...",
@@ -1167,10 +1179,10 @@
     "composer": {
       "addContext": "Ajouter du contexte",
       "stop": "Arrêter",
-      "send": "Envoyer (⌘Enter / Ctrl+Enter)",
+      "send": "Envoyer (Cmd+Enter)",
       "sendFailedLog": "AGENT   Envoi impossible (voir l'erreur dans le chat)",
       "cancelFailedLog": "AGENT   Échec de l'arrêt : {error}",
-      "interrupt": "Interrupt and send (⌘Enter / Ctrl+Enter) — stops the running turn first"
+      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
     },
     "context": {
       "head": "Ajouter du contexte",
@@ -1348,13 +1360,13 @@
     "ribbonButton": "Project info",
     "title": "Project information",
     "close": "Close",
-    "note": "Name and number are set on the project. Company, drawing number and title are written to every sheet's title block at once.",
+    "note": "Le nom et le numéro du projet sont définis sur le projet. La société et le titre sont écrits dans le cartouche de toutes les feuilles. Le numéro de plan est écrit sur les feuilles sans numéro et sur celles qui utilisent le numéro commun.",
     "name": "Project name",
     "no": "Project number",
     "company": "Company",
     "drawingNo": "Drawing number",
     "titleBlockTitle": "Title",
-    "hint": "Saving runs one command (undoable). Only the fields you changed are written; the title block fields overwrite every sheet. The company, drawing number and title shown here are read from the sheet you are on, and saving applies them to all of them.",
+    "hint": "Seuls les champs modifiés sont enregistrés. Société et titre affichent les valeurs de la feuille courante. Le numéro de plan affiche le numéro commun à plusieurs feuilles ; une feuille avec son propre numéro le conserve. L'enregistrement est une seule modification (Cmd+Z l'annule).",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1371,7 +1383,7 @@
     "orientation": "Orientation",
     "landscape": "Landscape",
     "portrait": "Portrait",
-    "hint": "Saving runs one command (undoable).",
+    "hint": "L'enregistrement est une seule modification (Cmd+Z l'annule).",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1389,7 +1401,7 @@
     "errorHint": "The list of unplaced parts could not be read: {error}",
     "status": {
       "sized": "from parts DB",
-      "default": "auto size",
+      "default": "contour par défaut",
       "unregistered": "unregistered"
     },
     "statusHint": {
@@ -1524,7 +1536,18 @@
     "importFailed": "Impossible d'importer le fichier",
     "exportFailed": "Impossible d'exporter le fichier",
     "reportFailed": "Impossible de créer le rapport",
-    "newFailed": "Impossible de créer le nouveau projet"
+    "newFailed": "Impossible de créer le nouveau projet",
+    "imported": "Fichier importé",
+    "importedCounts": "{symbols} symboles, {wires} fils et {labels} étiquettes importés.",
+    "importedSkipped": "{count} types n'ont pas été importés : {items}",
+    "importedWarnings": "Remarque : {items}",
+    "exportedPartly": "Certains éléments n'ont pas été écrits",
+    "exportedSkipped": "Non écrit : {items}",
+    "more": "{items} et {count} de plus",
+    "symbolsLoadFailed": "Impossible de charger la liste des symboles",
+    "frameTemplatesLoadFailed": "Impossible de charger les modèles de cadre",
+    "frameTemplatesFallback": "Le dessin est affiché avec le cadre standard JIS A3.",
+    "macroInsertFailed": "Impossible d'insérer la macro"
   },
   "failure": {
     "notFoundRead": "Le fichier est introuvable. Il a peut-être été déplacé ou supprimé.",
@@ -1844,8 +1867,9 @@
     }
   },
   "ui": {
-    "welcome": "W : fil / Suppr : supprimer / Cmd+Z (Ctrl+Z) : annuler / F : ajuster la feuille",
-    "wireHint": "Fil : cliquez pour ajouter des points. Entrée ou clic droit termine, Échap annule, / inverse le sens du coude"
+    "welcome": "W : fil / Suppr : supprimer / Cmd+Z : annuler / F : ajuster la feuille",
+    "wireHint": "Fil : cliquez pour ajouter des points. Entrée ou clic droit termine, Échap annule, / inverse le sens du coude",
+    "transformSkippedLog": "{count} éléments sélectionnés n'ont pas été modifiés : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant"
   },
   "cable": {
     "kindLabel": "Cable",
@@ -1920,7 +1944,7 @@
       "pitchAuto": "auto",
       "distributeH": "Distribute horizontally",
       "distributeV": "Distribute vertically",
-      "hint": "One command, one undo. Parts on a rail are not moved vertically.",
+      "hint": "L'alignement est une seule modification (Cmd+Z l'annule). Les pièces sur un rail ne sont pas déplacées verticalement.",
       "doneLog": "Panel: aligned {count} parts ({mode}) (Cmd+Z to undo)",
       "distributedLog": "Panel: distributed {count} parts (Cmd+Z to undo)",
       "mode": {
@@ -1960,7 +1984,7 @@
       "logo": "Drag the logo frame (one; drawing again replaces it)",
       "zone": "Set the zone divisions and labels on the right"
     },
-    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\n⌘Z = undo",
+    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\nCmd+Z = undo",
     "origin": "Origin (0,0) top left",
     "status": "Paper {paper} · grid 1 mm · {at} mm",
     "hidePlaceholders": "Hide placeholders",
@@ -2058,6 +2082,44 @@
     "discard": "Discard and close",
     "keepEditing": "Keep editing",
     "savedLog": "Frame: saved {id} (every sheet using this frame is updated)"
+  },
+  "recovery": {
+    "stateAutosaved": "Enregistré automatiquement {time}",
+    "stateFailed": "Échec de l'enregistrement",
+    "autosaveFailed": "Échec de l'enregistrement automatique",
+    "title": "Récupération de schémas",
+    "lead": "MadakeCAD s'est fermé avant l'enregistrement des modifications. Vous pouvez restaurer le contenu enregistré automatiquement.",
+    "leadRemaining": "Des enregistrements automatiques contiennent encore des modifications non enregistrées. Vous pouvez restaurer le contenu enregistré automatiquement.",
+    "file": "Fichier",
+    "autosavedAt": "Enregistrement auto",
+    "savedAt": "Dernier enregistrement",
+    "none": "Aucun",
+    "unreadable": "Illisible",
+    "neverSaved": "Schéma jamais enregistré",
+    "contentTitle": "Contenu du fichier sélectionné",
+    "autosaveContent": "Contenu enregistré automatiquement :",
+    "savedContent": "Dernier contenu enregistré :",
+    "summary": "Folios : {sheets}, composants : {parts}, fils : {wires}",
+    "discard": "Supprimer le contenu enregistré automatiquement",
+    "discardConfirm": "Les enregistrements automatiques sélectionnés ({count}) seront supprimés. Cette action est irréversible.",
+    "restore": "Restaurer et ouvrir",
+    "later": "Plus tard",
+    "close": "Fermer",
+    "backupTitle": "Restaurer depuis une sauvegarde - {name}",
+    "kind": "Type",
+    "time": "Date et heure",
+    "content": "Contenu",
+    "kindCurrent": "Fichier actuel",
+    "kindBak": "Enregistrement précédent (.bak)",
+    "kindAutosave": "Enregistrement auto",
+    "summaryShort": "Folios : {sheets}, composants : {parts}",
+    "backupWarning": "Le contenu sélectionné s'ouvre comme non enregistré. Le fichier actuel ne change pas tant que vous n'enregistrez pas.",
+    "cancel": "Annuler",
+    "noBackup": "Aucune sauvegarde",
+    "noBackupUnsaved": "Un schéma jamais enregistré n'a pas de sauvegarde.",
+    "noBackupFile": "Il n'y a rien à restaurer.",
+    "restoreFailed": "Échec de la restauration",
+    "discardFailed": "Échec de la suppression"
   },
   "updates": {
     "group": "Updates",

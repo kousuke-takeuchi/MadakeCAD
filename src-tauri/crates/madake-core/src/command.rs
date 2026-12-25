@@ -83,10 +83,17 @@ pub enum Command {
         hide_numbers: bool,
     },
     /// シートのタグの行き先の書き方 ([`crate::model::XrefStyle`])。`zone` はゾーン住所を旗の外へ、
-    /// `sheet_name` は行き先のシート名を旗の中へ書く。
+    /// `sheet_name` は行き先のシート名を旗の中へ書く。`none` はこのシートに自動の相互参照を描かない。
     SetSheetXrefStyle {
         sheet_id: SheetId,
         style: crate::model::XrefStyle,
+    },
+    /// 1枚のシートだけの図枠テンプレート ([`crate::model::Sheet::frame_template`])。`null` でプロジェクトの
+    /// 図枠に従う状態へ戻す。逆コマンドは前の指定。
+    SetSheetFrameTemplate {
+        sheet_id: SheetId,
+        #[serde(default)]
+        frame_template: Option<String>,
     },
     /// シートの用紙サイズ・向きの変更 (G15)。既存エンティティの座標はそのまま
     /// (動かない・消えない)。ゾーン分割 (`zone_cols`/`zone_rows`) も**変えない**
@@ -468,6 +475,8 @@ struct HistoryEntry {
 pub struct Engine {
     project: Project,
     revision: u64,
+    /// 図面を最後に丸ごと置き換えたときのrevision ([`Engine::drawing_revision`])。
+    drawing_revision: u64,
     undo_stack: Vec<HistoryEntry>,
     redo_stack: Vec<HistoryEntry>,
     /// undo/redoと巻き戻し ([`Engine::revert_range`]) の適用中だけtrue。以前図面にあったものを
@@ -482,6 +491,7 @@ impl Engine {
         Self {
             project,
             revision: 0,
+            drawing_revision: 0,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             restoring: false,
@@ -496,12 +506,19 @@ impl Engine {
         self.revision
     }
 
+    /// いまの図面になった (最後に[`Self::replace_project`]した) ときのrevision。編集では変わらず、
+    /// 入れ替えのたびに違う値になるので、どの図面のものかの区別に使える。
+    pub fn drawing_revision(&self) -> u64 {
+        self.drawing_revision
+    }
+
     /// プロジェクトを丸ごと置換(新規作成・読込)。履歴はクリアされる。
     pub fn replace_project(&mut self, project: Project) -> Patch {
         self.project = project;
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.revision += 1;
+        self.drawing_revision = self.revision;
         Patch {
             revision: self.revision,
             ops: vec![PatchOp::ProjectReplaced {
@@ -615,9 +632,17 @@ impl Engine {
         if inverses.is_empty() {
             return Ok(None);
         }
-        let (ops, inverse) = self
+        let (mut ops, mut inverse) = self
             .apply_restoring(&inverses)
             .map_err(|e| CoreError::RevertConflict(e.to_string()))?;
+        // シートの並びを変えない編集なので、ここで書き直した文字は履歴に残し、undoで元のとおりに戻す
+        let notes = self.restored_note_updates(&ops);
+        if !notes.is_empty() {
+            let (note_ops, note_inverse) = self.apply_restoring(&notes).expect("文字は直前に存在を確認済み");
+            ops.extend(note_ops);
+            inverse.splice(0..0, note_inverse);
+            inverses.extend(notes);
+        }
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Some(Reverted {
                 commands,
@@ -771,6 +796,51 @@ impl Engine {
     }
 
     fn apply(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        let (mut ops, inverse) = self.apply_command(cmd)?;
+        // シートの番号が変わる編集では、PLC I/O図面の続き参照 (/シート番号) も書き直す。
+        // 番号は並びから決まり、逆コマンドの適用でもここを通るので、書き直しは履歴に残さない
+        // (残すと、取り除いたシートの文字を戻そうとしてundoが失敗する)
+        let renumbers = matches!(
+            cmd,
+            Command::RemoveSheet { .. }
+                | Command::RestoreSheet { .. }
+                | Command::MoveSheet { .. }
+                | Command::DuplicateSheet { .. }
+        );
+        if renumbers && !ops.is_empty() {
+            for (sheet_id, entity) in crate::plc::continuation_note_updates(&self.project) {
+                if let Some(sheet) = self.project.sheet_mut(sheet_id) {
+                    sheet.entities.insert(entity.id(), entity.clone());
+                    ops.push(PatchOp::EntityUpserted { sheet_id, entity });
+                }
+            }
+        }
+        Ok((ops, inverse))
+    }
+
+    /// 巻き戻しで戻した続き参照の文字のうち、番号がいまのシートの並びと合わないものを書き直すコマンド。
+    /// 巻き戻す編集のあとにシートの番号が変わっていると、戻した文字は当時の番号のままになる。対象は
+    /// `ops`で戻した文字と、戻したモジュールが指す文字だけ。
+    fn restored_note_updates(&self, ops: &[PatchOp]) -> Vec<Command> {
+        let mut restored = std::collections::BTreeSet::new();
+        for op in ops {
+            let PatchOp::EntityUpserted { entity, .. } = op else { continue };
+            restored.insert(entity.id());
+            if let Entity::Symbol(s) = entity {
+                for attr in [crate::plc::PLC_PREV_NOTE_ATTR, crate::plc::PLC_NEXT_NOTE_ATTR] {
+                    let note = s.attrs.get(attr).and_then(|link| link.split_once('/'));
+                    restored.extend(note.and_then(|(_, id)| id.parse::<EntityId>().ok()));
+                }
+            }
+        }
+        crate::plc::continuation_note_updates(&self.project)
+            .into_iter()
+            .filter(|(_, entity)| restored.contains(&entity.id()))
+            .map(|(sheet_id, entity)| Command::UpdateEntity { sheet_id, entity })
+            .collect()
+    }
+
+    fn apply_command(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
         match cmd {
             Command::AddSheet {
                 name,
@@ -990,6 +1060,20 @@ impl Engine {
                         vivid_colors: old_vivid,
                         hide_numbers: old_numbers,
                     }],
+                ))
+            }
+            Command::SetSheetFrameTemplate { sheet_id, frame_template } => {
+                let sheet = self
+                    .project
+                    .sheet_mut(*sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                // 空の名前は「シート自身の図枠なし」(描く側ごとに読み方が分かれないように)
+                let new = frame_template.clone().filter(|id| !id.trim().is_empty());
+                let old = std::mem::replace(&mut sheet.frame_template, new);
+                let meta = sheet_meta(sheet);
+                Ok((
+                    vec![PatchOp::SheetMetaUpdated { sheet: meta }],
+                    vec![Command::SetSheetFrameTemplate { sheet_id: *sheet_id, frame_template: old }],
                 ))
             }
             Command::SetSheetXrefStyle { sheet_id, style } => {
@@ -4895,6 +4979,88 @@ mod tests {
         assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
     }
 
+    /// 分割したモジュールの「続き → /N」を持つページ (3枚目) と、その次のページ (4枚目) がある図面。
+    /// (エンジン, ページのid, モジュールのid, 文字のid) を返す。
+    fn continued_module() -> (Engine, SheetId, EntityId, EntityId) {
+        let mut project = Project::new("t");
+        for name in ["2", "3", "4"] {
+            project.sheets.push(Sheet::new(name, PaperSize::A3, Orientation::Landscape));
+        }
+        let (page, next) = (project.sheets[2].id, project.sheets[3].id);
+        let Entity::Text(mut note) = styled_note(None) else { panic!("文字ではない") };
+        note.text = "続き → /4".into();
+        let mut module = part("resistor", "PLC1");
+        if let Entity::Symbol(s) = &mut module {
+            s.attrs.insert(crate::plc::PLC_NEXT_NOTE_ATTR.into(), format!("{next}/{}", note.id));
+        }
+        let (module_id, note_id) = (module.id(), note.id);
+        let sheet = project.sheet_mut(page).unwrap();
+        sheet.entities.insert(module_id, module);
+        sheet.entities.insert(note_id, Entity::Text(note));
+        (Engine::new(project), page, module_id, note_id)
+    }
+
+    /// 「続き」の文字と位置。
+    fn note_at(engine: &Engine, page: SheetId, note: EntityId) -> (String, f64) {
+        let Entity::Text(t) = &engine.project().sheet(page).unwrap().entities[&note] else { panic!("文字ではない") };
+        (t.text.clone(), t.at.x)
+    }
+
+    /// When an agent moved, deleted or edited a PLC continuation note or its module and the user then removed a sheet, reverting the agent's turn writes the current sheet number in the note, sends it to the screen, and can be undone and redone.
+    /// エージェントがPLCの「続き」の文字やモジュールを変更・削除し、そのあと利用者がシートを削除した場合でも、ターンを巻き戻すと「続き」はいまのシート番号になり、画面にも届く。巻き戻しは元に戻すことも、やり直すこともできる。
+    #[test]
+    fn reverting_an_edit_of_a_continuation_note_writes_the_current_sheet_number() {
+        for case in ["update", "delete_note", "delete_module"] {
+            let (mut engine, page, module, note) = continued_module();
+            let x = note_at(&engine, page, note).1;
+            let cmd = match case {
+                "update" => {
+                    let mut moved = engine.project().sheet(page).unwrap().entities[&note].clone();
+                    moved.translate(10.0, 0.0);
+                    Command::UpdateEntity { sheet_id: page, entity: moved }
+                }
+                "delete_note" => Command::DeleteEntities { sheet_id: page, ids: vec![note] },
+                _ => Command::DeleteEntities { sheet_id: page, ids: vec![module] },
+            };
+            let start = engine.undo_depth();
+            engine.execute_as(cmd, EditOrigin::Agent).unwrap();
+            let end = engine.undo_depth();
+            let blank = engine.project().sheets[1].id;
+            engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap();
+            let before = serde_json::to_value(engine.project()).unwrap();
+
+            let reverted = engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+            assert_eq!(note_at(&engine, page, note), ("続き → /3".to_string(), x), "{case}");
+            let last = reverted.patch.ops.iter().rev().find_map(|op| match op {
+                PatchOp::EntityUpserted { entity: Entity::Text(t), .. } => Some(t.text.clone()),
+                _ => None,
+            });
+            assert_eq!(last.as_deref(), Some("続き → /3"), "{case}");
+
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "{case}");
+            engine.redo().unwrap().unwrap();
+            assert_eq!(note_at(&engine, page, note), ("続き → /3".to_string(), x), "{case}");
+        }
+    }
+
+    /// When a batch that removes a sheet fails halfway, the PLC continuation note goes back to its number together with the sheet.
+    /// シートの削除を含む一括編集が途中で失敗すると、シートと一緒にPLCの「続き」の番号も元に戻る。
+    #[test]
+    fn a_failed_batch_puts_the_continuation_number_back() {
+        let (mut engine, page, _, _) = continued_module();
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let blank = engine.project().sheets[1].id;
+        let commands = vec![
+            Command::RemoveSheet { sheet_id: blank },
+            Command::MoveSheet { sheet_id: page, index: 0 },
+            Command::RemoveSheet { sheet_id: Uuid::new_v4() },
+        ];
+        assert!(engine.execute_batch(commands, EditOrigin::User).is_err());
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        assert!(!engine.can_undo());
+    }
+
     /// Commands run as one batch become a single history entry, so one undo removes all of them at once (and one redo brings them all back).
     /// バッチとしてまとめて実行したコマンド列は履歴1件になり、undo一発で全部消え、redo一発で全部戻る。
     #[test]
@@ -7543,6 +7709,42 @@ mod tests {
         assert!(matches!(err, CoreError::SheetNotFound(_)), "{err:?}");
     }
 
+    /// SetSheetFrameTemplate gives one sheet its own frame template, leaves the project frame and the other sheets alone, and undo returns the sheet to the project's frame.
+    /// SetSheetFrameTemplateは1枚のシートに自分の図枠テンプレートを持たせる。プロジェクトの図枠と他のシートは変わらず、undoでシートはプロジェクトの図枠へ戻る。
+    #[test]
+    fn set_sheet_frame_template_is_undoable() {
+        let (mut engine, sheet_id) = test_engine();
+        let patch = engine
+            .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some("jis-a4-portrait".into()) })
+            .unwrap();
+        assert!(matches!(patch.ops.as_slice(), [PatchOp::SheetMetaUpdated { sheet }] if sheet.frame_template.as_deref() == Some("jis-a4-portrait")));
+        assert_eq!(engine.project().frame_template, None);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template, None);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template.as_deref(), Some("jis-a4-portrait"));
+        let json: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_frame_template", "sheet_id": sheet_id, "frame_template": null})).unwrap();
+        assert!(matches!(json, Command::SetSheetFrameTemplate { frame_template: None, .. }));
+        let err = engine.execute(Command::SetSheetFrameTemplate { sheet_id: Uuid::new_v4(), frame_template: None });
+        assert!(err.is_err(), "知らないシートは断る");
+    }
+
+    /// An empty or blank frame name means no frame of its own, so the sheet is drawn with the project's frame.
+    /// 空または空白だけの図枠名は「シート自身の図枠なし」として扱い、シートはプロジェクトの図枠で描かれる。
+    #[test]
+    fn a_blank_sheet_frame_template_means_the_project_frame() {
+        for blank in ["", "  "] {
+            let (mut engine, sheet_id) = test_engine();
+            engine
+                .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some("jis-a4-portrait".into()) })
+                .unwrap();
+            engine
+                .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some(blank.into()) })
+                .unwrap();
+            assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template, None);
+        }
+    }
+
     /// The command takes the snake_case style names from JSON and refuses an unknown one.
     /// コマンドはJSONの snake_case の書き方名を受け取り、知らない名前は断る。
     #[test]
@@ -7550,6 +7752,8 @@ mod tests {
         let id = Uuid::new_v4();
         let ok: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "sheet_name"})).unwrap();
         assert!(matches!(ok, Command::SetSheetXrefStyle { style: crate::model::XrefStyle::SheetName, .. }));
+        let none: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "none"})).unwrap();
+        assert!(matches!(none, Command::SetSheetXrefStyle { style: crate::model::XrefStyle::None, .. }));
         let bad = serde_json::from_value::<Command>(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "arrow"}));
         assert!(bad.is_err());
     }

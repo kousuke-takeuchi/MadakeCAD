@@ -11,6 +11,7 @@ import { useDocumentStore } from "../stores/document";
 import { inlineErrorText } from "../composables/errorText";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const book = usePdfBookStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
@@ -35,6 +36,9 @@ async function run() {
   if (pages === null || !request) return;
   ui.log(t("pdfBook.doneLog", { count: pages, path: request.path }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => book.open, cancel);
 </script>
 
 <template>
@@ -82,10 +86,10 @@ async function run() {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("pdfBook.cancel") }}</button>
         <button class="btn primary" :disabled="!book.request || book.running" @click="run">
           {{ book.running ? t("pdfBook.running") : t("pdfBook.run") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("pdfBook.cancel") }}</button>
       </div>
     </div>
   </div>

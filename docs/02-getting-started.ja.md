@@ -80,7 +80,7 @@ madake status                                            # 起動中アプリへ
 
 `npm run tauri dev` 起動中に http://localhost:1420 をブラウザで開くと、フロントがLink API経由で実バックエンドに接続される。スクリーンショット・クリック操作の検証はこの経路で行う(ネイティブウィンドウのキャプチャ不要)。
 
-UIの見た目を変える場合は先に`MadakeCAD.pen`でデザイン(ワークフローは[design-system](internal/design-system.md)参照)。
+UIの見た目を変える場合は先にOpenDesign(`design/opendesign/`)でデザイン(ワークフローは[design-system](internal/design-system.md)参照)。
 
 ## 6. トラブルシューティング
 

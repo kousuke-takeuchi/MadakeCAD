@@ -111,11 +111,200 @@ describe("transforming other entities", () => {
     expect(transformEntity(text, { kind: "rotate", pivot })).toMatchObject({ at: { x: 0, y: 5 }, rotation: 0 });
   });
 
-  // ja: 図形は移動できるが、回転はできないので何も返さない
-  it("translates a shape but returns nothing when asked to rotate it", () => {
-    const shape = { kind: "shape", id: "s", points: pts([0, 0], [5, 5]) } as unknown as Entity;
-    expect(transformEntity(shape, move(5, 0))).toMatchObject({ points: pts([5, 0], [10, 5]) });
-    expect(transformEntity(shape, { kind: "rotate", pivot })).toBeNull();
+  const rotate: Transform = { kind: "rotate", pivot };
+  const mirrorX: Transform = { kind: "mirror_x", pivot };
+  const mirrorY: Transform = { kind: "mirror_y", pivot };
+  const as = (e: object) => e as unknown as Entity;
+
+  // ja: 図形は、移動・回転・反転のどれでも頂点がそのまま変換される
+  it("moves, rotates and mirrors the points of a shape", () => {
+    const shape = as({ kind: "shape", id: "s", shape: "line", points: pts([0, 0], [5, 2.5]) });
+    expect(transformEntity(shape, move(5, 0))).toMatchObject({ points: pts([5, 0], [10, 2.5]) });
+    expect(transformEntity(shape, rotate)).toMatchObject({ points: [{ x: 0, y: 0 }, { x: -2.5, y: 5 }] });
+    expect(transformEntity(shape, mirrorX)).toMatchObject({ points: [{ x: 0, y: 0 }, { x: -5, y: 2.5 }] });
+    expect(transformEntity(shape, mirrorY)).toMatchObject({ points: [{ x: 0, y: 0 }, { x: 5, y: -2.5 }] });
+  });
+
+  // ja: 矩形の図形は、回転すると縦横が入れ替わった矩形になる
+  it("turns a rectangle shape into one with its width and height swapped", () => {
+    const rect = as({ kind: "shape", id: "s", shape: "rect", points: pts([0, 0], [10, 5]) });
+    const next = transformEntity(rect, rotate) as Entity & { points: Point[] };
+    const [a, b] = next.points;
+    expect(Math.abs(b.x - a.x)).toBe(5);
+    expect(Math.abs(b.y - a.y)).toBe(10);
+  });
+
+  // ja: 円の図形は、回転しても半径が変わらない
+  it("keeps the radius of a circle shape when rotating", () => {
+    const circle = as({ kind: "shape", id: "s", shape: "circle", points: pts([5, 0], [10, 0]) });
+    const [c, rim] = (transformEntity(circle, rotate) as Entity & { points: Point[] }).points;
+    expect(c).toEqual({ x: 0, y: 5 });
+    expect(Math.hypot(rim.x - c.x, rim.y - c.y)).toBe(5);
+  });
+
+  // ja: ハーネス境界は、回転と反転で頂点が変換され、名前と備考は変わらない
+  it("rotates and mirrors a harness boundary and keeps its name", () => {
+    const harness = as({ kind: "harness", id: "h", name: "W1", note: "n", points: pts([0, 0], [10, 0], [10, 5], [0, 5]) });
+    expect(transformEntity(harness, rotate)).toMatchObject({
+      name: "W1",
+      note: "n",
+      points: [{ x: 0, y: 0 }, { x: 0, y: 10 }, { x: -5, y: 10 }, { x: -5, y: 0 }],
+    });
+    expect(transformEntity(harness, mirrorX)).toMatchObject({
+      points: [{ x: 0, y: 0 }, { x: -10, y: 0 }, { x: -10, y: 5 }, { x: 0, y: 5 }],
+    });
+  });
+
+  // ja: ケーブルの定義線は、回転と反転で2点が変換され、芯線の割当は変わらない
+  it("rotates and mirrors a cable definition line and keeps its cores", () => {
+    const cores = [{ core: "1", color: "red", wire: "w1" }];
+    const cable = as({ kind: "cable", id: "c", reference: "W1", points: pts([0, 0], [5, 10]), cores });
+    expect(transformEntity(cable, rotate)).toMatchObject({ points: [{ x: 0, y: 0 }, { x: -10, y: 5 }], cores });
+    expect(transformEntity(cable, mirrorY)).toMatchObject({ points: [{ x: 0, y: 0 }, { x: 5, y: -10 }], cores });
+  });
+
+  // ja: 区間ケーブルは、1本線の区間も一緒に回転する
+  it("rotates the run of a run cable too", () => {
+    const cable = as({ kind: "run_cable", id: "c", points: [], run: pts([0, 0], [10, 0]), cores: [] });
+    expect(transformEntity(cable, rotate)).toMatchObject({ run: [{ x: 0, y: 0 }, { x: 0, y: 10 }] });
+  });
+
+  // ja: フットプリントは、回転するたびに0度と90度が入れ替わり、占める矩形が基準点のまわりを回る
+  it("toggles a footprint between 0 and 90 degrees and turns its rectangle about the pivot", () => {
+    const fp = as({ kind: "footprint", id: "f", at: { x: 10, y: 0 }, w: 20, h: 40, rotation: 0, reference: "K1" });
+    const once = transformEntity(fp, rotate) as Entity & { at: Point; rotation: number; w: number; h: number };
+    // 矩形 (10,0)-(30,40) は (-40,10)-(0,30) へ回る。部品そのものの幅と高さは変えない
+    expect(once).toMatchObject({ at: { x: -40, y: 10 }, rotation: 90, w: 20, h: 40 });
+    expect(transformEntity(once, rotate)).toMatchObject({ at: { x: -30, y: -40 }, rotation: 0 });
+  });
+
+  // ja: フットプリントは、反転しても向きは変わらず、位置だけが基準点の反対側へ移る
+  it("mirrors only the place of a footprint", () => {
+    const fp = as({ kind: "footprint", id: "f", at: { x: 10, y: 5 }, w: 20, h: 40, rotation: 90, reference: "K1" });
+    // 90度の部品が占める矩形は幅40・高さ20
+    expect(transformEntity(fp, mirrorX)).toMatchObject({ at: { x: -50, y: 5 }, rotation: 90 });
+    expect(transformEntity(fp, mirrorY)).toMatchObject({ at: { x: 10, y: -25 }, rotation: 90 });
+  });
+
+  // ja: ダクトと盤枠は、回転すると幅と高さが入れ替わる
+  it("swaps the width and height of a duct and an enclosure when rotating", () => {
+    for (const kind of ["duct", "panel_outline"]) {
+      const box = as({ kind, id: "d", at: { x: 0, y: 0 }, w: 100, h: 20, name: "" });
+      expect(transformEntity(box, rotate)).toMatchObject({ at: { x: -20, y: 0 }, w: 20, h: 100 });
+      expect(transformEntity(box, mirrorX)).toMatchObject({ at: { x: -100, y: 0 }, w: 100, h: 20 });
+    }
+  });
+
+  // ja: DINレールは水平にしか置けないので、回転は受け付けない (そのまま残る)
+  it("refuses to rotate a DIN rail, which can only be horizontal", () => {
+    const rail = as({ kind: "din_rail", id: "r", y: 10, x1: 20, x2: 120 });
+    expect(transformEntity(rail, rotate)).toBeNull();
+  });
+
+  // ja: DINレールは、左右反転で左右の位置が、上下反転で高さが、基準点の反対側へ移る
+  it("mirrors a DIN rail", () => {
+    const rail = as({ kind: "din_rail", id: "r", y: 10, x1: 20, x2: 120 });
+    expect(transformEntity(rail, mirrorX)).toMatchObject({ y: 10, x1: -120, x2: -20 });
+    expect(transformEntity(rail, mirrorY)).toMatchObject({ y: -10, x1: 20, x2: 120 });
+  });
+
+  // ja: 単独の銘板は、回転と反転で中心の位置だけが移り、大きさと文字の向きは変わらない
+  it("moves the centre of a standalone nameplate and keeps its size", () => {
+    const plate = as({ kind: "nameplate", id: "n", footprint: null, at: { x: 10, y: 0 }, w: 30, h: 10, lines: ["A"] });
+    // 中心 (25,5) は回転で (-5,25) へ移る
+    expect(transformEntity(plate, rotate)).toMatchObject({ at: { x: -20, y: 20 }, w: 30, h: 10 });
+    expect(transformEntity(plate, mirrorX)).toMatchObject({ at: { x: -40, y: 0 }, w: 30, h: 10 });
+  });
+
+  // ja: 部品に結び付いた銘板は、部品に付いて動くので、回転と反転では変換しない
+  it("leaves a nameplate bound to a part alone, because it follows the part", () => {
+    const plate = as({ kind: "nameplate", id: "n", footprint: "f", at: { x: 10, y: 0 }, w: 30, h: 10, lines: [] });
+    expect(transformEntity(plate, rotate)).toBeNull();
+    expect(transformEntity(plate, mirrorX)).toBeNull();
+  });
+
+  // ja: 凡例表は、表の大きさが分かれば中心の位置を移し、表の向きは変えない
+  it("moves the centre of a legend table when its size is known", () => {
+    const legend = as({ kind: "wire_legend", id: "l", at: { x: 10, y: 0 } });
+    const boxOf = () => ({ x: 10, y: 0, w: 40, h: 20 });
+    // 中心 (30,10) は左右反転で (-30,10) へ移る
+    expect(transformEntity(legend, mirrorX, boxOf)).toMatchObject({ at: { x: -50, y: 0 } });
+    expect(transformEntity(as({ ...legend, kind: "panel_legend" }), mirrorX, boxOf)).toMatchObject({ at: { x: -50, y: 0 } });
+  });
+
+  // ja: 凡例表の大きさが分からないときは、左上の位置を変換する
+  it("transforms the corner of a legend table when its size is unknown", () => {
+    const legend = as({ kind: "wire_legend", id: "l", at: { x: 10, y: 0 } });
+    expect(transformEntity(legend, mirrorX)).toMatchObject({ at: { x: -10, y: 0 } });
+  });
+
+  // ja: 寸法線は、回転すると水平と垂直が入れ替わり、寸法線の位置と点の端点も一緒に回る
+  it("swaps a dimension between horizontal and vertical when rotating", () => {
+    const dim = as({
+      kind: "dimension",
+      id: "d",
+      a: { kind: "point", at: { x: 0, y: 10 } },
+      b: { kind: "footprint", id: "f" },
+      axis: "horizontal",
+      at: 30,
+    });
+    // 結び付いた部品も一緒に回す場合
+    const turned = transformEntity(dim, { kind: "rotate", pivot: { x: 5, y: 5 } }, undefined, new Set(["f"]));
+    expect(turned).toMatchObject({
+      axis: "vertical",
+      at: -20,
+      a: { kind: "point", at: { x: 0, y: 0 } },
+      b: { kind: "footprint", id: "f" },
+    });
+    expect(transformEntity(turned!, { kind: "rotate", pivot: { x: 5, y: 5 } }, undefined, new Set(["f"]))).toMatchObject({
+      axis: "horizontal",
+      at: -20,
+    });
+  });
+
+  // ja: 寸法線は、寸法線と直角の向きの反転でだけ位置が変わる
+  it("mirrors the place of a dimension line only across its own direction", () => {
+    const horizontal = as({ kind: "dimension", id: "d", a: { kind: "footprint", id: "f" }, b: { kind: "footprint", id: "g" }, axis: "horizontal", at: 30 });
+    const vertical = as({ ...horizontal, axis: "vertical" });
+    const p = { x: 10, y: 10 };
+    const both = new Set(["f", "g"]); // 結び付いた部品も一緒に反転する場合
+    expect(transformEntity(horizontal, { kind: "mirror_x", pivot: p }, undefined, both)).toMatchObject({ at: 30 });
+    expect(transformEntity(horizontal, { kind: "mirror_y", pivot: p }, undefined, both)).toMatchObject({ at: -10 });
+    expect(transformEntity(vertical, { kind: "mirror_x", pivot: p }, undefined, both)).toMatchObject({ at: -10 });
+    expect(transformEntity(vertical, { kind: "mirror_y", pivot: p }, undefined, both)).toMatchObject({ at: 30 });
+  });
+
+  // ja: どの種類の要素も、同じ基準点で4回まわすと元の位置と向きへ戻る
+  it("returns every kind of entity to where it started after four rotations", () => {
+    const samples = [
+      as({ kind: "shape", id: "s", shape: "rect", points: pts([0, 0], [10, 5]) }),
+      as({ kind: "harness", id: "h", name: "W1", note: "", points: pts([0, 0], [10, 0], [10, 5], [0, 5]) }),
+      as({ kind: "cable", id: "c", points: pts([0, 0], [5, 10]), cores: [] }),
+      as({ kind: "footprint", id: "f", at: { x: 10, y: 0 }, w: 20, h: 40, rotation: 0 }),
+      as({ kind: "duct", id: "d", at: { x: 0, y: 0 }, w: 100, h: 20 }),
+      as({ kind: "nameplate", id: "n", footprint: null, at: { x: 10, y: 0 }, w: 30, h: 10 }),
+      as({ kind: "dimension", id: "m", a: { kind: "point", at: { x: 0, y: 10 } }, b: { kind: "point", at: { x: 20, y: 10 } }, axis: "horizontal", at: 30 }),
+    ];
+    const t: Transform = { kind: "rotate", pivot: { x: 7.5, y: 2.5 } };
+    for (const sample of samples) {
+      let e = sample;
+      for (let i = 0; i < 4; i++) e = transformEntity(e, t)!;
+      expect(e).toEqual(sample);
+    }
+  });
+
+  // ja: どの種類の要素も、同じ基準点で2回反転すると元へ戻る
+  it("returns every kind of entity to where it started after mirroring twice", () => {
+    const samples = [
+      as({ kind: "shape", id: "s", shape: "line", points: pts([0, 0], [10, 5]) }),
+      as({ kind: "footprint", id: "f", at: { x: 10, y: 0 }, w: 20, h: 40, rotation: 90 }),
+      as({ kind: "din_rail", id: "r", y: 10, x1: 20, x2: 120 }),
+      as({ kind: "panel_outline", id: "o", at: { x: 0, y: 0 }, w: 100, h: 20, name: "" }),
+    ];
+    for (const kind of ["mirror_x", "mirror_y"] as const) {
+      const t: Transform = { kind, pivot: { x: 7.5, y: 2.5 } };
+      for (const sample of samples) expect(transformEntity(transformEntity(sample, t)!, t)).toEqual(sample);
+    }
   });
 });
 
@@ -125,10 +314,140 @@ describe("choosing the pivot of a selection", () => {
     expect(selectionPivot(sheetOf(sym("a", 11, 13)), ["a"])).toEqual({ x: 11, y: 13 });
   });
 
-  // ja: 複数を選んだときは、全体を囲む四角の中心をグリッドに合わせた点が中心になる
-  it("uses the grid-snapped centre of everything when several things are selected", () => {
+  // ja: 複数を選んで回転するときは、全体を囲む四角の中心が基準になる。中心のままでは点がグリッドから外れる場合だけ、横へ1.25mmずらす
+  it("rotates several things about the centre of everything, shifted 1.25 mm sideways only when points would leave the grid", () => {
     const sheet = sheetOf(sym("a", 10, 10), wire("w", [20, 10], [22.5, 25]));
-    expect(selectionPivot(sheet, ["a", "w"])).toEqual({ x: 17.5, y: 17.5 });
+    expect(selectionPivot(sheet, ["a", "w"])).toEqual({ x: 15, y: 17.5 });
+  });
+
+  // ja: 反転するときは、全体を囲む四角の中心そのものが基準になる
+  it("mirrors about the exact centre of everything", () => {
+    const sheet = sheetOf(sym("a", 10, 10), wire("w", [20, 10], [22.5, 25]));
+    expect(selectionPivot(sheet, ["a", "w"], undefined, "mirror_x")).toEqual({ x: 16.25, y: 17.5 });
+  });
+
+  // ja: キーで反転を2回くり返すと、幅がグリッドの奇数個ぶんの図形やDINレールも元の位置へ戻る (少しずつずれていかない)
+  it("brings shapes and rails back after mirroring twice with the pivot the keys use", () => {
+    const samples = [
+      { kind: "shape", id: "e", shape: "rect", points: pts([10, 10], [12.5, 15]) },
+      { kind: "din_rail", id: "e", y: 10, x1: 10, x2: 22.5 },
+      { kind: "duct", id: "e", at: { x: 0, y: 0 }, w: 40, h: 22.5 },
+    ] as unknown as Entity[];
+    for (const kind of ["mirror_x", "mirror_y"] as const) {
+      for (const start of samples) {
+        let e = start;
+        for (let i = 0; i < 2; i++) {
+          e = transformEntity(e, { kind, pivot: selectionPivot(sheetOf(e), ["e"], undefined, kind) })!;
+        }
+        expect(e).toEqual(start);
+      }
+    }
+  });
+
+  // ja: キーで回転を4回くり返すと、縦横がグリッドの奇数個ぶん違う図形やダクトも元の位置へ戻り、途中もグリッドから外れない
+  it("brings shapes and ducts back after four rotations with the pivot the keys use, staying on the grid", () => {
+    const onGrid = (v: number) => Math.abs(v / 2.5 - Math.round(v / 2.5)) < 1e-9;
+    const samples = [
+      { kind: "shape", id: "e", shape: "rect", points: pts([0, 0], [5, 2.5]) },
+      { kind: "duct", id: "e", at: { x: 0, y: 0 }, w: 40, h: 22.5 },
+      { kind: "panel_outline", id: "e", at: { x: 10, y: 20 }, w: 22.5, h: 100, name: "" },
+    ] as unknown as Entity[];
+    for (const start of samples) {
+      let e = start;
+      for (let i = 0; i < 4; i++) {
+        e = transformEntity(e, { kind: "rotate", pivot: selectionPivot(sheetOf(e), ["e"]) })!;
+        const corners = "points" in e ? (e.points as Point[]) : [(e as unknown as { at: Point }).at];
+        for (const c of corners) expect(onGrid(c.x) && onGrid(c.y)).toBe(true);
+      }
+      if ("points" in start) {
+        // 図形は点の並びが一巡するので、占める範囲で比べる
+        const range = (x: Entity) => {
+          const p = (x as unknown as { points: Point[] }).points;
+          return [Math.min(p[0].x, p[1].x), Math.min(p[0].y, p[1].y), Math.max(p[0].x, p[1].x), Math.max(p[0].y, p[1].y)];
+        };
+        expect(range(e)).toEqual(range(start));
+      } else expect(e).toEqual(start);
+    }
+  });
+
+  // ja: 円を1つ選んで反転しても回転しても、円は動かない (円の中心が基準になる)
+  it("leaves a single circle where it is when mirrored or rotated", () => {
+    const circle = { kind: "shape", id: "c", shape: "circle", points: pts([50, 50], [60, 50]) } as unknown as Entity;
+    for (const kind of ["rotate", "mirror_x", "mirror_y"] as const) {
+      const pivot = selectionPivot(sheetOf(circle), ["c"], undefined, kind);
+      expect(pivot).toEqual({ x: 50, y: 50 });
+      const next = transformEntity(circle, { kind, pivot }) as unknown as { points: Point[] };
+      expect(next.points[0]).toEqual({ x: 50, y: 50 });
+    }
+  });
+
+  // ja: 部品に結び付いた銘板は、基準点の計算に数えない (銘板が持つ古い位置に引っ張られない)
+  it("ignores a nameplate bound to a part when choosing the pivot", () => {
+    const fp = { kind: "footprint", id: "f", at: { x: 200, y: 100 }, w: 20, h: 40, rotation: 0 } as unknown as Entity;
+    const plate = { kind: "nameplate", id: "n", at: { x: 0, y: 0 }, w: 20, h: 8, footprint: "f", text: "" } as unknown as Entity;
+    expect(selectionPivot(sheetOf(fp, plate), ["f", "n"], undefined, "mirror_x")).toEqual({ x: 210, y: 120 });
+  });
+
+  // ja: 部品に結び付いた寸法線だけを選んで回転や反転をしても、寸法線は変わらない (部品が動かないので、測る向きも線の位置もそのまま)
+  it("does not rotate or mirror a dimension bound to parts that stay", () => {
+    const dim = {
+      kind: "dimension", id: "d", axis: "horizontal", at: 100,
+      a: { kind: "footprint", id: "f1" }, b: { kind: "footprint", id: "f2" },
+    } as unknown as Entity;
+    for (const kind of ["rotate", "mirror_x", "mirror_y"] as const) {
+      expect(transformEntity(dim, { kind, pivot: { x: 0, y: 0 } })).toBeNull();
+      expect(transformEntity(dim, { kind, pivot: { x: 0, y: 0 } }, undefined, new Set(["f1"]))).toBeNull();
+    }
+  });
+
+  // ja: 寸法線を、結び付いた部品と一緒に選んで回転すると、寸法線も一緒に回る
+  it("rotates a dimension together with the parts it is bound to", () => {
+    const dim = {
+      kind: "dimension", id: "d", axis: "horizontal", at: 100,
+      a: { kind: "footprint", id: "f1" }, b: { kind: "footprint", id: "f2" },
+    } as unknown as Entity;
+    const next = transformEntity(dim, { kind: "rotate", pivot: { x: 50, y: 50 } }, undefined, new Set(["f1", "f2"]));
+    expect(next).toMatchObject({ axis: "vertical", at: 0 });
+  });
+
+  // ja: 部品に結び付いた寸法線も、移動はできる
+  it("still moves a dimension bound to parts", () => {
+    const dim = {
+      kind: "dimension", id: "d", axis: "horizontal", at: 100,
+      a: { kind: "footprint", id: "f1" }, b: { kind: "footprint", id: "f2" },
+    } as unknown as Entity;
+    expect(transformEntity(dim, move(5, 10))).toMatchObject({ at: 110 });
+  });
+
+  // ja: フットプリントを1つだけ選んだときは、その矩形の中心が回転の中心になる (その場で回る)
+  it("turns a single footprint about the centre of its rectangle", () => {
+    const fp = { kind: "footprint", id: "f", at: { x: 10, y: 0 }, w: 21, h: 40, rotation: 0 } as unknown as Entity;
+    expect(selectionPivot(sheetOf(fp), ["f"])).toEqual({ x: 20.5, y: 20 });
+  });
+
+  // ja: フットプリントを1つだけ選んで4回まわすと、元の位置へ戻る
+  it("brings a single footprint back after four rotations about its own centre", () => {
+    const start = { kind: "footprint", id: "f", at: { x: 10, y: 0 }, w: 21, h: 40, rotation: 0 } as unknown as Entity;
+    let e = start;
+    for (let i = 0; i < 4; i++) {
+      e = transformEntity(e, { kind: "rotate", pivot: selectionPivot(sheetOf(e), ["f"]) })!;
+    }
+    expect(e).toEqual(start);
+  });
+
+  // ja: 図形・ハーネス・ケーブルだけを選んだときも、選んだもの全体の中心が回転の中心になる
+  it("uses the centre of shapes, harnesses and cables when only those are selected", () => {
+    const shape = { kind: "shape", id: "s", shape: "rect", points: pts([0, 0], [10, 20]) } as unknown as Entity;
+    const cable = { kind: "cable", id: "c", points: pts([20, 0], [30, 20]), cores: [] } as unknown as Entity;
+    expect(selectionPivot(sheetOf(shape), ["s"])).toEqual({ x: 5, y: 10 });
+    expect(selectionPivot(sheetOf(shape, cable), ["s", "c"])).toEqual({ x: 15, y: 10 });
+  });
+
+  // ja: 盤の要素を複数選んだときは、占める矩形全体の中心をグリッドに合わせた点が中心になる
+  it("uses the centre of the rectangles of several panel elements", () => {
+    const fp = { kind: "footprint", id: "f", at: { x: 0, y: 0 }, w: 20, h: 40, rotation: 0 } as unknown as Entity;
+    const rail = { kind: "din_rail", id: "r", y: 60, x1: 0, x2: 100 } as unknown as Entity;
+    expect(selectionPivot(sheetOf(fp, rail), ["f", "r"])).toEqual({ x: 50, y: 30 });
   });
 
   // ja: 何も選んでいないときは原点を返す

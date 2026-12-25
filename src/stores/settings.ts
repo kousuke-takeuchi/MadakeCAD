@@ -68,7 +68,7 @@ export interface AppSettings {
   auto_apply: boolean;
   /** 送信のたびに図面コンテキストをエージェントへ渡す */
   auto_read_drawing: boolean;
-  /** UI表示言語 (BCP 47小文字。既定は "en"。未知の値はenへフォールバック) */
+  /** UI表示言語 (BCP 47小文字)。空は「まだ選んでいない」でシステムの言語に従う。未知の値はenへフォールバック */
   language: string;
   /**
    * エージェントへ追加で読ませる知識ファイル (Markdown) のパス。nullなら同梱の規格ノートのみ。
@@ -96,6 +96,10 @@ export interface AppSettings {
   default_frame_template: string | null;
   /** 起動時に新しい版を確認する (アプリ内アップデート。既定はtrue) */
   check_updates: boolean;
+  /** 未保存の変更を復元用のファイルへ自動保存する (既定はtrue) */
+  autosave_enabled: boolean;
+  /** 自動保存の間隔 (分。1〜60) */
+  autosave_interval_min: number;
 }
 
 export function defaultSettings(): AppSettings {
@@ -103,7 +107,7 @@ export function defaultSettings(): AppSettings {
     claude_path: null,
     auto_apply: true,
     auto_read_drawing: true,
-    language: "en",
+    language: "",
     knowledge_path: null,
     provider: "claude_cli",
     api_model: "claude-sonnet-5",
@@ -114,6 +118,8 @@ export function defaultSettings(): AppSettings {
     gemini_model: DEFAULT_GEMINI_MODEL,
     default_frame_template: null,
     check_updates: true,
+    autosave_enabled: true,
+    autosave_interval_min: 5,
   };
 }
 

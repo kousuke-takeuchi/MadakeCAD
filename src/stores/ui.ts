@@ -27,7 +27,12 @@ export type RibbonTab =
 
 export const useUiStore = defineStore("ui", {
   state: () => ({
-    commandHistory: [i18n.global.t("ui.welcome")] as string[],
+    /** 操作の記録 (新しいものが末尾)。起動時の案内は入れない: 表示するときにその時点の言語で作る。 */
+    commandHistory: [] as string[],
+    /** これまでに記録した件数 (履歴は古いものを捨てるので、件数は別に数える)。 */
+    logCount: 0,
+    /** この件数までの記録は、ステータスバーに表示しない (ツールを抜けたときの案内文など)。 */
+    clearedCount: 0,
     symbolPickerOpen: false,
     settingsOpen: false,
     leftPanelTab: "project" as LeftPanelTab,
@@ -50,9 +55,14 @@ export const useUiStore = defineStore("ui", {
     isClassVisible(state): (c: ViewClass) => boolean {
       return (c) => !state.hiddenViewClasses.has(c);
     },
-    /** ステータスバーに出す直近メッセージ。 */
+    /**
+     * ステータスバーに出す直近メッセージ。まだ何も記録していないとき、ツールを抜けたあとは、
+     * 基本の操作の案内を表示中の言語で出す (言語を切り替えると案内も切り替わる)。
+     */
     lastMessage(state): string {
-      return state.commandHistory[state.commandHistory.length - 1] ?? "";
+      const last = state.commandHistory[state.commandHistory.length - 1];
+      if (last === undefined || state.logCount <= state.clearedCount) return i18n.global.t("ui.welcome");
+      return last;
     },
   },
   actions: {
@@ -101,13 +111,25 @@ export const useUiStore = defineStore("ui", {
       if (this.leftPanelTab === "chat") this.leftPanelTab = "project";
       useChatStore().setPanel("collapsed");
     },
+    /** 表示クラスを表示へ戻す (すでに表示中なら何もしない)。 */
+    showViewClass(c: ViewClass) {
+      this.hiddenViewClasses.delete(c);
+    },
     toggleViewClass(c: ViewClass) {
       if (this.hiddenViewClasses.has(c)) this.hiddenViewClasses.delete(c);
       else this.hiddenViewClasses.add(c);
     },
     log(line: string) {
       this.commandHistory.push(stripCommandPrefix(line));
+      this.logCount += 1;
       if (this.commandHistory.length > 200) this.commandHistory.shift();
+    },
+    /**
+     * ステータスバーのメッセージを基本の案内へ戻す (記録は残す)。ツールを抜けたときに呼ぶ:
+     * 「クリックで点を追加します」のようなツールの案内が、選択ツールへ戻ったあとも残らないようにする。
+     */
+    clearMessage() {
+      this.clearedCount = this.logCount;
     },
   },
 });

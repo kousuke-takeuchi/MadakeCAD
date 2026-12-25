@@ -5,10 +5,14 @@ on:
     branches: [master]
   pull_request:
 
-# Superseded runs are cancelled so a push does not keep three OS matrices burning.
+# Superseded runs of a pull request are cancelled so a push does not keep three OS matrices
+# burning. Runs on master are left to finish: the Rust build cache is saved when a job ends, and
+# a cancelled job saves nothing. On 2026-12-24 three master pushes in a row were cancelled before
+# the Windows bundle job (the slowest) got that far, so the next run rebuilt all 411 crates there
+# (16 minutes, against 7 with the cache) while macOS and Linux had already saved theirs.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default; no job here needs to write to the repository.
 permissions:
@@ -18,14 +22,23 @@ jobs:
   rust:
     name: Rust tests
     runs-on: ubuntu-latest
+    # The solver tests start ngspice and wait for it without a time limit of their own.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      # madake-cad (Tauri shell) is excluded: it needs webkit system libs and has no tests of its own
-      # (the `bundle` job below is what compiles it, on all three platforms)
+      # The solver tests skip themselves when ngspice is missing, so without this step they would
+      # pass without running. Ubuntu package `ngspice` (universe), binary /usr/bin/ngspice.
+      - name: Install ngspice
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ngspice
+          ngspice --version
+      # madake-cad (Tauri shell) is excluded here: it needs the webkit system libs. Its own tests
+      # run in the macOS leg of `rust-cross`, and the `bundle` job compiles it on all three platforms
       - name: cargo test
         working-directory: src-tauri
         run: cargo test -p madake-core -p madake-mcp -p madake-agent -p madake-cli
@@ -33,13 +46,17 @@ jobs:
   rust-cross:
     name: Rust tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          # macOS runs the full suite (the agent tests use a bash fake CLI)
+          # macOS runs the full suite (the agent tests use a bash fake CLI), and the tests of the
+          # Tauri shell (madake-cad): no system packages are needed for it there. Its build
+          # script reads the built frontend, hence the Node steps (`shell: true`)
           - os: macos-latest
-            packages: -p madake-core -p madake-mcp -p madake-agent -p madake-cli
+            packages: -p madake-core -p madake-mcp -p madake-agent -p madake-cli -p madake-cad
+            shell: true
           # Windows runs the OS-independent crates (no bash for the agent fakes)
           - os: windows-latest
             packages: -p madake-core -p madake-cli
@@ -49,6 +66,41 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      # ngspice, so the solver tests run instead of skipping (see the `rust` job).
+      # macOS: Homebrew formula `ngspice`.
+      - name: Install ngspice (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ngspice
+          ngspice --version
+      # Windows: MSYS2 package `mingw-w64-ucrt-x86_64-ngspice` (ships ucrt64/bin/ngspice.exe and
+      # the console build ngspice_con.exe). The action sets up its own MSYS2 and does not put it on
+      # PATH for other shells, so the console build is handed to the tests through MADAKE_NGSPICE
+      # (its location comes from the action's `msys2-location` output).
+      - name: Install ngspice (Windows)
+        if: runner.os == 'Windows'
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-ngspice
+      - name: Point the tests at ngspice (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Join-Path "${{ steps.msys2.outputs.msys2-location }}" "ucrt64\bin\ngspice_con.exe"
+          if (-not (Test-Path $exe)) { throw "ngspice not found at $exe" }
+          "MADAKE_NGSPICE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/setup-node@v4
+        if: matrix.shell
+        with:
+          node-version: 20
+          cache: npm
+      - name: Build the frontend (the Tauri shell embeds dist/)
+        if: matrix.shell
+        run: |
+          npm ci
+          npx vite build
       - name: cargo test
         working-directory: src-tauri
         run: cargo test ${{ matrix.packages }}
@@ -101,6 +153,23 @@ jobs:
       # against CRLF-checked-out files and fail for a reason that is not a spec problem.
       - run: python3 scripts/gen_spec.py --check
 
+  manual:
+    name: User manual (build & tool tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: manual/requirements*.txt
+      - run: python -m pip install -r manual/requirements-dev.txt
+      # Same two steps as `manual_steps` in scripts/check-all.sh. The build fails on any Sphinx
+      # warning, on a test case id that does not exist and on output that would need the network.
+      # Ubuntu only: the build reads Markdown and writes HTML, nothing in it depends on the OS.
+      - run: python -m pytest -q -p no:cacheprovider tools/manual/tests
+      - run: python tools/manual/build.py
+
   bundle:
     name: Bundle build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -108,6 +177,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, macos-latest, windows-latest]
+    # Whole-program optimization is switched off here: this job checks that the installers
+    # still build, not how small they are. release.yml builds with the full release profile.
+    # Set for the whole job, not only the build step: rust-cache puts CARGO_* variables into
+    # its cache key, so a change of these values starts a new cache instead of restoring
+    # artifacts built with the old ones.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -129,9 +206,4 @@ jobs:
       # tagged release. No signing: no secrets are used and nothing is uploaded — release.yml owns
       # the artifacts (M6 spec §3 keeps signing/notarization as post-release work).
       # (No signing env vars are set at all — Tauri only signs when a key is provided.)
-      # Whole-program optimization is switched off here: this job checks that the installers
-      # still build, not how small they are. release.yml builds with the full release profile.
       - run: npx tauri build
-        env:
-          CARGO_PROFILE_RELEASE_LTO: "false"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"

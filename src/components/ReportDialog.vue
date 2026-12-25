@@ -13,6 +13,7 @@ import { REPORT_KINDS, useReportDialogStore } from "../stores/reports";
 import { inlineErrorText } from "../composables/errorText";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const dialog = useReportDialogStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -39,6 +40,9 @@ async function run() {
   const key = request.format === "csv" ? "reports.doneCsvLog" : "reports.donePdfLog";
   ui.log(t(key, { report: kindLabel.value, count, path: request.path }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => dialog.open, cancel);
 </script>
 
 <template>
@@ -116,10 +120,10 @@ async function run() {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("reports.cancel") }}</button>
         <button class="btn primary" :disabled="!dialog.request || dialog.running" @click="run">
           {{ dialog.running ? t("reports.running") : t("reports.run") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("reports.cancel") }}</button>
       </div>
     </div>
   </div>

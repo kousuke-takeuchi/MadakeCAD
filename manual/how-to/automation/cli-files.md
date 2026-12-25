@@ -71,5 +71,5 @@ madake open ~/madakecad-demo/demo-import.dxf --wire-layer WIRES
 
 ## テストケース
 
-```{testcase-links} TC-CLI-008 TC-CLI-009 TC-CLI-024
+```{testcase-links} TC-CLI-008 TC-CLI-009 TC-CLI-032
 ```

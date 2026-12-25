@@ -14,7 +14,7 @@ howto: how-to/import/dxf
 ## Step
 ［読み込み/書き出し］タブの［DXF (ACADE/EPLAN)...］をクリックし、demo-import.dxf を指定する
 ## Expect
-配線と文字が表示され、タイトルが「MadakeCAD - [demo-import.mdkproj*]」になる
+配線と文字が表示され、タイトルが「MadakeCAD - [demo-import.mdkproj*]」になる。図面の右下に通知「ファイルを読み込みました」が表示される
 
 ## Step
 リボンを確認する
