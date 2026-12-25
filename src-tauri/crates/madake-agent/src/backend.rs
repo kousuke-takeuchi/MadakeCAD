@@ -429,21 +429,15 @@ impl ClaudeCodeCliBackend {
 ///
 /// 1. 名前だけ (標準ライブラリが`PATH`から`.exe`を探す)
 /// 2. `%USERPROFILE%\.local\bin\<名前>.exe` (公式インストーラの置き場所)
-/// 3. `PATH`の各フォルダと`%APPDATA%\npm`の`<名前>.cmd` (npmが置くのは`.cmd`で、
-///    名前だけでは見つからない)
 ///
-/// `PATH`の相対指定は、作業フォルダに置かれたファイルを実行しないように読み飛ばす。
+/// npmが作る`<名前>.cmd`は候補にしない。`--version`は動くので検出はできるが、標準ライブラリは
+/// 改行を含む引数を`.cmd`へ渡すことを断るため、複数行のプロンプトを送るターンが必ず失敗する。
 pub fn cli_candidates(
     name: &str,
     unix_home_dirs: &[&str],
     windows: bool,
     env: impl Fn(&str) -> Option<OsString>,
 ) -> Vec<PathBuf> {
-    let var = |key: &str| {
-        env(key)
-            .map(|v| v.to_string_lossy().into_owned())
-            .filter(|v| !v.is_empty())
-    };
     let mut candidates = vec![PathBuf::from(name)];
     if !windows {
         if let Some(home) = env("HOME") {
@@ -454,23 +448,10 @@ pub fn cli_candidates(
         candidates.push(PathBuf::from(format!("/opt/homebrew/bin/{name}")));
         return candidates;
     }
-    // macOSのテストでも同じ結果になるように、区切りは自分で組み立てる
-    let join = |dir: &str, file: String| {
-        PathBuf::from(format!("{}\\{file}", dir.trim_end_matches(['\\', '/'])))
-    };
-    if let Some(home) = var("USERPROFILE") {
-        candidates.push(join(&home, format!(".local\\bin\\{name}.exe")));
-    }
-    let path = var("PATH").unwrap_or_default();
-    let npm = var("APPDATA").map(|d| format!("{}\\npm", d.trim_end_matches('\\')));
-    for dir in path.split(';').map(|d| d.trim().trim_matches('"')).chain(npm.as_deref()) {
-        let bytes = dir.as_bytes();
-        let absolute = dir.starts_with("\\\\")
-            || (bytes.len() >= 3 && bytes[1] == b':' && matches!(bytes[2], b'\\' | b'/'));
-        let candidate = join(dir, format!("{name}.cmd"));
-        if absolute && !candidates.contains(&candidate) {
-            candidates.push(candidate);
-        }
+    if let Some(home) = env("USERPROFILE").filter(|v| !v.is_empty()) {
+        // macOSのテストでも同じ結果になるように、区切りは自分で組み立てる
+        let home = home.to_string_lossy();
+        candidates.push(PathBuf::from(format!("{}\\.local\\bin\\{name}.exe", home.trim_end_matches(['\\', '/']))));
     }
     candidates
 }
