@@ -14,7 +14,7 @@ howto: how-to/file/open-project
 ## Step
 ［ホーム］タブの［開く...］をクリックし、demo-conveyor.mdkproj を指定する
 ## Expect
-「制御回路」シートが表示され、タイトルが「MadakeCAD - [demo-conveyor.mdkproj]」になる
+「制御回路」シートが表示され、タイトルが「MadakeCAD - [demo-conveyor.mdkproj]」になり、［保存済み］と表示される
 
 ## Step
 ［ホーム］タブを確認する
