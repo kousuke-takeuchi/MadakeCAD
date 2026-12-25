@@ -24,10 +24,30 @@ pub const REMARK_NO_DEVICE: &str = "none";
 pub const REMARK_BRANCH: &str = "branch";
 
 /// CSVフィールドのエスケープ。[`csv_escape_raw`] に加えて、表計算ソフトが数式として実行する
-/// 文字列 (`=` `+` `-` `@` で始まり、数値でないもの。例 `=A1+K1`、`-K1:A1`) は先頭に`'`を付ける
-/// (OWASPの推奨する無効化)。読み込み直すCSVには使わない ([`csv_row_raw`])。
+/// 文字列は先頭に`'`を付ける (OWASPの推奨する無効化)。読み込み直すCSVには使わない ([`csv_row_raw`])。
+///
+/// - `=` `@` 全角の`＝` `＠` タブ 改行 復帰文字で始まるものは、必ず`'`を付ける
+///   (全角の記号を数式の始まりとして読む言語設定がある)
+/// - `+` `-` 全角の`＋` `－` で始まるものは、符号の後が空か、「ASCII数字で始まり、Unicodeの英数字と`.`だけ」の
+///   ときは付けない (`-` `+24V` `-0.3sq` `-12.5` `+24Ｖ`)。表計算ソフトはこの形を数値か文字列としか
+///   読めない。セル参照 (英字で始まる。`+A1` `+P24`)、関数呼び出しやDDE (演算子や `(` `|` `!` が要る)
+///   を作れないので、何も計算されない
+/// - それ以外の`+` `-` 始まりには付ける (`+P24` `-A1` `+SUM(1)` `-1+1` `--1` `+ 24V`)。
+///   符号の後が全角数字のもの (`＋２４Ｖ`) にも付ける
 pub(crate) fn csv_escape(s: &str) -> String {
-    if s.starts_with(['=', '+', '-', '@']) && s.parse::<f64>().is_err() {
+    let mut chars = s.chars();
+    let formula = match chars.next() {
+        Some('=' | '@' | '＝' | '＠' | '\t' | '\n' | '\r') => true,
+        Some('+' | '-' | '＋' | '－') => {
+            let rest = chars.as_str();
+            let plain = rest.is_empty()
+                || (rest.starts_with(|c: char| c.is_ascii_digit())
+                    && rest.chars().all(|c| c.is_alphanumeric() || c == '.'));
+            !plain
+        }
+        _ => false,
+    };
+    if formula {
         csv_escape_raw(&format!("'{s}"))
     } else {
         csv_escape_raw(s)
@@ -155,7 +175,8 @@ pub fn bom_rows(project: &Project) -> Vec<Vec<String>> {
 /// 部品表の行 ([`BOM_COLUMNS`] と同じ並び)。図面シート化からも使う。
 ///
 /// 先頭5列は図面から: 全シート横断で (型番/値, シンボル) ごとに集計し、参照記号を昇順で
-/// 列挙する。アイテム番号は参照記号ごとに [`crate::panel::item_numbers`] から引き、
+/// 列挙する。部品の行は、行の中で一番小さい参照記号の順 (英字、次に番号) に並ぶ。参照記号の
+/// 無い行は部品の行の最後。同じ参照記号なら型番、シンボルの順。アイテム番号は参照記号ごとに [`crate::panel::item_numbers`] から引き、
 /// 1行に複数の部品がまとまっているときは番号を小さい順に並べる。電線集約行・端子台付属品行が
 /// この順で後ろに続く。
 ///
@@ -329,10 +350,21 @@ fn base_bom_rows_with(
             .or_default()
             .push(reference);
     }
+    // 部品の行は参照記号の順。BTreeMapの(型番, シンボル)順を安定ソートで保つので、同順はその順になる
+    let mut groups: Vec<((String, String), Vec<String>)> = groups.into_iter().collect();
+    for (_, refs) in &mut groups {
+        refs.sort_by(|a, b| natural_cmp(a, b));
+    }
+    fn first_reference(refs: &[String]) -> Option<&str> {
+        refs.iter().map(|r| r.trim()).find(|r| !r.is_empty())
+    }
+    groups.sort_by(|(_, a), (_, b)| match (first_reference(a), first_reference(b)) {
+        (Some(a), Some(b)) => natural_cmp(a, b),
+        (a, b) => a.is_none().cmp(&b.is_none()),
+    });
     let mut rows: Vec<Vec<String>> = groups
         .into_iter()
-        .map(|((value, symbol_id), mut refs)| {
-            refs.sort_by(|a, b| natural_cmp(a, b));
+        .map(|((value, symbol_id), refs)| {
             let mut items: Vec<u32> = refs
                 .iter()
                 .filter_map(|r| item_numbers.get(r.trim()).copied())
@@ -498,7 +530,14 @@ pub const WIRE_LIST_COLUMNS: [&str; 12] = [
 /// ワイヤ端点1つの解決結果。ピンかネットラベルかを区別する (G18: ラベル端をネット越しに
 /// 辿るには、反対端がピンかどうかを先に知る必要があるため`endpoint_label`より詳しい)。
 enum EndKind {
-    Pin { entity_id: crate::EntityId, reference: String, pin: String, contact: Option<String> },
+    /// `stacked`は同じ点に重なった、それ以外の端子 (シンボルのid, ピン番号)。同じ端子を2回描いたものは含まない。
+    Pin {
+        entity_id: crate::EntityId,
+        reference: String,
+        pin: String,
+        contact: Option<String>,
+        stacked: Vec<(EntityId, String)>,
+    },
     Label(String),
     /// 別の電線につながる端 ([`joint_end`])。行き先は反対側の端と合わせて [`from_to`] が決める。
     Joint(Joint),
@@ -515,7 +554,7 @@ fn with_contact(text: String, contact: Option<&str>) -> String {
 
 fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
     let by_id = crate::symbol::DefIndex::new(defs);
-    let mut pin_hit: Option<(String, crate::EntityId, String, String)> = None;
+    let mut pin_hits: Vec<(String, crate::EntityId, String, String)> = Vec::new();
     let mut label_hit: Option<String> = None;
     for entity in sheet.entities.values() {
         match entity {
@@ -534,10 +573,7 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
                 }
                 for (no, pos) in pin_positions(s, &def) {
                     if pos.distance_to(at) < CONNECT_EPS {
-                        let text = format!("{}:{}", s.reference, no);
-                        if pin_hit.as_ref().is_none_or(|(cur, ..)| text < *cur) {
-                            pin_hit = Some((text, s.id, s.reference.clone(), no));
-                        }
+                        pin_hits.push((format!("{}:{}", s.reference, no), s.id, s.reference.clone(), no));
                     }
                 }
             }
@@ -551,8 +587,17 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
             _ => {}
         }
     }
-    match (pin_hit, label_hit) {
-        (Some((_, entity_id, reference, pin)), _) => EndKind::Pin { entity_id, reference, pin, contact: None },
+    pin_hits.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut pin_hits = pin_hits.into_iter();
+    match (pin_hits.next(), label_hit) {
+        (Some((_, entity_id, reference, pin)), _) => {
+            let first = pin_key(sheet, entity_id, &pin);
+            let stacked = pin_hits
+                .map(|(_, id, _, no)| (id, no))
+                .filter(|(id, no)| pin_key(sheet, *id, no) != first)
+                .collect();
+            EndKind::Pin { entity_id, reference, pin, contact: None, stacked }
+        }
         (None, Some(l)) => EndKind::Label(l),
         (None, None) => EndKind::None,
     }
@@ -567,11 +612,12 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
 /// - どちらでもない (未接続) → 空文字
 ///
 /// 同じ点に複数の候補があるときはピンを優先し、同種の候補同士では辞書順で最小のものを選ぶ
-/// (出力を決定的にするため)。貫通端子台の左右の接続点は同じピン番号を持つので、
+/// (出力を決定的にするため)。重ねた端子が他にもあることは、電線リストでは備考の
+/// [`REMARK_MULTI_ENDED`] で示す ([`wire_from_to`])。貫通端子台の左右の接続点は同じピン番号を持つので、
 /// 内側・外側どちらのワイヤも同じ `TB1:1` 表記になる。
 pub fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
     match resolve_endpoint(sheet, defs, at) {
-        EndKind::Pin { entity_id, reference, pin, contact } => {
+        EndKind::Pin { entity_id, reference, pin, contact, .. } => {
             with_contact(pin_ref(sheet, entity_id, &reference, &pin), contact.as_deref())
         }
         EndKind::Label(name) => name,
@@ -676,12 +722,14 @@ fn resolve_label_end<'i, 'a>(
     }
 }
 
-/// 電線の端`kind`の側にある端子。ピンに着く端はそのピン、別の電線につながる端はその先で届く機器の
+/// 電線の端`kind`の側にある端子。ピンに着く端はそのピンと同じ点に重なったピン、別の電線につながる端はその先で届く機器の
 /// ピンすべて。端子台の端子なら、渡りでつながる同じ端子台の端子も含む (渡りは端子台の中の接続で、
 /// ラベルの行き先ではない)。
 fn pins_beside(sheet: &Sheet, defs: &[SymbolDef], kind: &EndKind) -> BTreeSet<PinKey> {
     let mut pins: Vec<(EntityId, String)> = match kind {
-        EndKind::Pin { entity_id, pin, .. } => vec![(*entity_id, pin.clone())],
+        EndKind::Pin { entity_id, pin, stacked, .. } => {
+            std::iter::once((*entity_id, pin.clone())).chain(stacked.iter().cloned()).collect()
+        }
         EndKind::Joint(joint) => joint.pins.iter().map(|p| (p.entity_id, p.pin.clone())).collect(),
         EndKind::Label(_) | EndKind::None => Vec::new(),
     };
@@ -820,11 +868,14 @@ fn joint_end(ws: &WireSheet, wire: &Wire, at: &Point) -> EndKind {
 fn pick_joint_pins<'k>(sheet: &Sheet, kinds: &'k [EndKind; 2]) -> [Option<&'k JointPin>; 2] {
     let candidates = |i: usize| -> Vec<&'k JointPin> {
         let EndKind::Joint(joint) = &kinds[i] else { return Vec::new() };
-        let other = match &kinds[1 - i] {
-            EndKind::Pin { entity_id, pin, .. } => Some(pin_key(sheet, *entity_id, pin)),
-            _ => None,
+        let others: Vec<PinKey> = match &kinds[1 - i] {
+            EndKind::Pin { entity_id, pin, stacked, .. } => std::iter::once((entity_id, pin))
+                .chain(stacked.iter().map(|(id, no)| (id, no)))
+                .map(|(id, no)| pin_key(sheet, *id, no))
+                .collect(),
+            _ => Vec::new(),
         };
-        joint.pins.iter().filter(|p| other.as_ref() != Some(&p.key)).collect()
+        joint.pins.iter().filter(|p| !others.contains(&p.key)).collect()
     };
     let (a, b) = (candidates(0), candidates(1));
     let (Some(a0), Some(b0)) = (a.first().copied(), b.first().copied()) else {
@@ -856,12 +907,14 @@ fn reference_of(display: &str) -> Option<&str> {
 ///   電線リスト [`wire_list_rows`] は配置比較用の複製を除く全シートを辿る)。それ以外はラベル名のまま残る。
 ///   どちらにも届かず別の電線につながる端 (分岐・継ぎ足し) は、つながる電線をたどって届く
 ///   機器のうち一番近いピンを書く ([`REMARK_BRANCH`]、[`joint_end`])
+/// - 重ねた複数の端子に届いた端は、分岐の端と同じく1つだけを書いて備考で知らせる。表記の辞書順で
+///   先の端子を書き、備考は[`REMARK_MULTI_ENDED`]
 /// - 両端に同じ端子は書かない。候補が反対側の端子しか無ければ、ラベル端はラベル名のまま
 ///   (備考は"none")、別の電線につながる端はネットのラベル名 (無ければ空欄) にする
 /// - 表記の辞書順で小さい方をFrom、大きい方をTo。未接続(空文字)の端は常にTo側
 /// - 嵌合相手はFrom/Toが指すデバイスのうち、コネクタが`mates_with`を宣言していれば
 ///   その値をカンマ区切りで列挙する (G14。From側→To側の順。重複は1つにまとめる)
-/// - 備考はFrom/Toのどちらかがネットを1対1で辿れなかったときに立つ (G18):
+/// - 備考はFrom/Toのどちらかの行き先が1つに決まらなかったときに立つ (G18):
 ///   多端点で絞れなければ[`REMARK_MULTI_ENDED`] ("multi")、辿る先のデバイスが
 ///   無ければ[`REMARK_NO_DEVICE`] ("none")。分岐の端は[`REMARK_BRANCH`] ("branch")。
 ///   重なるときは"multi"、"none"、"branch"の順に優先する
@@ -939,7 +992,8 @@ fn from_to(ws: &WireSheet, index: &LabelIndex, kinds: [EndKind; 2]) -> (String, 
     let mut sheets: Vec<&Sheet> = vec![sheet];
     for (i, kind) in kinds.iter().enumerate() {
         let text = match kind {
-            EndKind::Pin { entity_id, reference, pin, contact } => {
+            EndKind::Pin { entity_id, reference, pin, contact, stacked } => {
+                multi |= !stacked.is_empty();
                 with_contact(pin_ref(sheet, *entity_id, reference, pin), contact.as_deref())
             }
             EndKind::None => String::new(),
@@ -1003,6 +1057,8 @@ fn core_end_kind(ws: &WireSheet, c: &Cable, core: &CableCore, end: RunEnd) -> En
                 reference: s.reference.clone(),
                 pin: pin.clone(),
                 contact: contact.clone(),
+                // 芯の行き先は端子を名指ししているので、重なった端子があっても1つに決まる
+                stacked: Vec::new(),
             },
             _ => EndKind::None,
         },
@@ -3009,5 +3065,224 @@ mod tests {
         assert_eq!((vbus[1].as_str(), vbus[2].as_str(), vbus[4].as_str()), ("R1:1", "USB1:1", REMARK_BRANCH));
         let joined = rows.iter().find(|r| r[11].is_empty()).expect("継いだ電線の行");
         assert_eq!((joined[1].as_str(), joined[2].as_str(), joined[4].as_str()), ("R1:1", "USB1:1", REMARK_BRANCH));
+    }
+
+    /// (参照記号, 型番/値) の並び。部品の行だけを取り出す。
+    fn part_order(project: &Project) -> Vec<(String, String)> {
+        bom_rows(project)
+            .into_iter()
+            .filter(|r| r[3] == "resistor")
+            .map(|r| (r[1].clone(), r[2].clone()))
+            .collect()
+    }
+
+    fn parts_of(list: &[(&str, &str)]) -> Project {
+        let mut project = Project::new("t");
+        put(&mut project, 0, list.iter().map(|(r, v)| sym(r, v)));
+        project
+    }
+
+    fn order(list: &[(&str, &str)]) -> Vec<String> {
+        part_order(&parts_of(list)).into_iter().map(|(r, _)| r).collect()
+    }
+
+    /// Parts list rows are ordered by reference designator, letters first and then the number, so K2 comes before K10 whatever the part numbers are.
+    /// 部品表の行は参照記号の順 (英字、次に番号) に並び、型番に関係なくK2はK10より前になる。
+    #[test]
+    fn bom_rows_are_ordered_by_reference_in_number_order() {
+        let rows = order(&[("R1", "A"), ("K10", "B"), ("PB1", "C"), ("K2", "D"), ("F2", "E"), ("F1", "F")]);
+        assert_eq!(rows, ["F1", "F2", "K2", "K10", "PB1", "R1"]);
+    }
+
+    /// A row holding several parts is placed by its smallest reference designator, so the row "R1, R5" comes before the row "R2".
+    /// 複数の部品がまとまった行は一番小さい参照記号の位置に並び、「R1, R5」の行は「R2」の行より前になる。
+    #[test]
+    fn a_grouped_row_is_ordered_by_its_smallest_reference() {
+        assert_eq!(order(&[("R2", "A"), ("R5", "B"), ("R1", "B")]), ["R1, R5", "R2"]);
+    }
+
+    /// A row without any reference designator comes after the rows that have one.
+    /// 参照記号の無い行は、参照記号のある行の後ろに並ぶ。
+    #[test]
+    fn a_row_without_a_reference_comes_last() {
+        let rows = part_order(&parts_of(&[("", "A"), ("Z1", "B")]));
+        assert_eq!(rows, [("Z1".to_string(), "B".to_string()), (String::new(), "A".to_string())]);
+    }
+
+    /// Rows that start with the same reference designator are ordered by part number.
+    /// 先頭の参照記号が同じ行は、型番の順に並ぶ。
+    #[test]
+    fn rows_with_the_same_reference_are_ordered_by_part_number() {
+        let rows = part_order(&parts_of(&[("R1", "B"), ("R1", "A")]));
+        assert_eq!(rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(), ["A", "B"]);
+    }
+
+    /// Rows with the same reference designator and part number are ordered by symbol.
+    /// 参照記号も型番も同じ行は、シンボルの順に並ぶ。
+    #[test]
+    fn rows_with_the_same_reference_and_part_number_are_ordered_by_symbol() {
+        let mut project = Project::new("t");
+        put(&mut project, 0, [part("resistor", "R1", "A"), part("capacitor", "R1", "A")]);
+        let symbols: Vec<String> = bom_rows(&project).into_iter().map(|r| r[3].clone()).collect();
+        assert_eq!(symbols, ["capacitor", "resistor"]);
+    }
+
+    /// Wire rows stay after the part rows even though they carry no reference designator.
+    /// 電線の行は、部品の行の後ろのままになる。
+    #[test]
+    fn wire_rows_stay_after_the_part_rows() {
+        let mut project = parts_of(&[("", "A"), ("R1", "B")]);
+        let mut wire = wire_between((7.5, 0.0), (30.0, 0.0));
+        if let Entity::Wire(w) = &mut wire {
+            w.length_m = Some(1.0);
+        }
+        put(&mut project, 0, [wire]);
+        let kinds: Vec<String> = bom_rows(&project).into_iter().map(|r| r[3].clone()).collect();
+        assert_eq!(kinds, ["resistor", "resistor", BOM_WIRE_KIND]);
+    }
+
+    /// Text starting with an equals sign or an at sign is always written with a leading single quote.
+    /// イコールかアットマークで始まる文字列には、必ず一重引用符を付ける。
+    #[test]
+    fn a_field_starting_with_equals_or_at_is_guarded() {
+        for s in ["=1", "=", "@1", "@"] {
+            assert_eq!(csv_escape(s), format!("'{s}"));
+        }
+    }
+
+    /// Text starting with a tab is written with a leading single quote.
+    /// タブで始まる文字列には、一重引用符を付ける。
+    #[test]
+    fn a_field_starting_with_a_tab_is_guarded() {
+        assert_eq!(csv_escape("\t=1"), "'\t=1");
+    }
+
+    /// Text starting with a carriage return is written with a leading single quote and wrapped in quotes.
+    /// 復帰文字で始まる文字列には、一重引用符を付けて引用符で囲む。
+    #[test]
+    fn a_field_starting_with_a_carriage_return_is_guarded() {
+        assert_eq!(csv_escape("\r=1"), "\"'\r=1\"");
+    }
+
+    /// A lone plus or minus sign is written unchanged.
+    /// プラスやマイナスの記号1文字だけの欄は、そのまま書き出す。
+    #[test]
+    fn a_lone_sign_is_not_changed() {
+        for s in ["-", "+"] {
+            assert_eq!(csv_escape(s), s);
+        }
+    }
+
+    /// Electrical values made of a sign, a digit, and then only letters, digits and dots are written unchanged.
+    /// +24Vや-0.3sqのように、符号の後が数字で始まり文字・数字・ピリオドだけの値は、そのまま書き出す。
+    #[test]
+    fn signed_electrical_values_are_not_changed() {
+        for s in ["+24V", "-0.3sq", "+5", "-12.5", "+24Ｖ"] {
+            assert_eq!(csv_escape(s), s);
+        }
+    }
+
+    /// Text with a sign followed by anything else, which a spreadsheet could calculate, is written with a leading single quote.
+    /// 符号の後が数字で始まらない文字列や、記号や空白を含む文字列には、一重引用符を付ける。
+    #[test]
+    fn signed_text_that_could_be_a_formula_is_guarded() {
+        for s in ["+P24", "-A1", "+SUM(1)", "-1+1", "--1", "+ 24V", "-2+3+cmd|' /C calc'!A0", "+24V 電源"] {
+            assert!(csv_escape(s).starts_with('\''), "{s}: {}", csv_escape(s));
+        }
+    }
+
+    /// Text starting with a line feed is written with a leading single quote and wrapped in quotes.
+    /// 改行で始まる文字列には、一重引用符を付けて引用符で囲む。
+    #[test]
+    fn a_field_starting_with_a_line_feed_is_guarded() {
+        assert_eq!(csv_escape("\n=1"), "\"'\n=1\"");
+    }
+
+    /// A line feed inside the text, not at its start, only wraps the field in quotes.
+    /// 途中に改行がある文字列は、引用符で囲むだけで、一重引用符は付けない。
+    #[test]
+    fn a_line_feed_inside_a_field_adds_no_single_quote() {
+        assert_eq!(csv_escape("a\n=1"), "\"a\n=1\"");
+    }
+
+    /// Text starting with a full-width equals sign or at sign is always written with a leading single quote.
+    /// 全角のイコールかアットマークで始まる文字列には、必ず一重引用符を付ける。
+    #[test]
+    fn a_field_starting_with_full_width_equals_or_at_is_guarded() {
+        for s in ["＝1", "＝", "＝A1", "＠1", "＠"] {
+            assert_eq!(csv_escape(s), format!("'{s}"));
+        }
+    }
+
+    /// A lone full-width sign, or a full-width sign followed by a digit and then only letters, digits and dots, is written unchanged.
+    /// 全角の符号だけの欄や、符号の後が半角数字で始まり文字・数字・ピリオドだけの値は、そのまま書き出す。
+    #[test]
+    fn full_width_signed_values_are_not_changed() {
+        for s in ["－", "＋", "＋24V", "－0.3sq", "－12.5"] {
+            assert_eq!(csv_escape(s), s);
+        }
+    }
+
+    /// A full-width sign followed by anything else is written with a leading single quote, as with a half-width sign.
+    /// 全角の符号の後がそれ以外の文字列には、半角の符号と同じように一重引用符を付ける。
+    #[test]
+    fn full_width_signed_text_that_could_be_a_formula_is_guarded() {
+        for s in ["＋P24", "－A1", "＋SUM(1)", "－1+1", "－1＋1", "－－1", "＋ 24V", "＋２４Ｖ"] {
+            assert_eq!(csv_escape(s), format!("'{s}"));
+        }
+    }
+
+    /// A wire end on two stacked terminals lists the alphabetically first one, and the remark "multi" tells that there is more than one.
+    /// 2つの端子を重ねた位置で終わる電線は、名前順で先の端子が行き先に書かれ、行き先が複数あることを示す multi が備考に付く。
+    #[test]
+    fn a_wire_end_on_stacked_pins_is_marked_multi() {
+        let mut project = Project::new("t");
+        put(
+            &mut project,
+            0,
+            [
+                resistor("R2", 12.5, 0.0),
+                resistor("R1", 27.5, 0.0),
+                wire_between((20.0, 0.0), (20.0, 50.0)),
+                resistor("R3", 27.5, 50.0),
+            ],
+        );
+        assert_eq!(ends(&project), vec![end("R1:1", "R3:1", REMARK_MULTI_ENDED)]);
+    }
+
+    /// The same terminal drawn twice on one point counts as one destination, so no remark is added.
+    /// 同じ端子を同じ位置に2回描いても行き先は1つと数えるので、備考は付かない。
+    #[test]
+    fn a_terminal_drawn_twice_on_one_point_is_one_destination() {
+        let mut project = Project::new("t");
+        put(
+            &mut project,
+            0,
+            [
+                resistor("R1", 27.5, 0.0),
+                resistor("R1", 27.5, 0.0),
+                wire_between((20.0, 0.0), (20.0, 50.0)),
+                resistor("R3", 27.5, 50.0),
+            ],
+        );
+        assert_eq!(ends(&project), vec![end("R1:1", "R3:1", "")]);
+    }
+
+    /// When a wire runs from two stacked terminals to a label, neither of the two is taken as the device behind the label.
+    /// 重ねた2つの端子からラベルへ引いた電線では、その2つのどちらもラベルの先の機器とは数えない。
+    #[test]
+    fn stacked_pins_are_not_the_destination_of_their_own_label() {
+        let mut project = Project::new("t");
+        put(
+            &mut project,
+            0,
+            [
+                resistor("R1", 12.5, 0.0),
+                resistor("R2", 27.5, 0.0),
+                wire_between((20.0, 0.0), (20.0, 50.0)),
+                label("P24", 20.0, 50.0),
+            ],
+        );
+        assert_eq!(ends(&project), vec![end("P24", "R1:2", REMARK_MULTI_ENDED)]);
     }
 }

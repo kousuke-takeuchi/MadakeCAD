@@ -727,15 +727,15 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// The current file format version is 29, the version that added unnumbered block pins, spacer and caption rows and the block text size.
-    /// 現行のファイル形式バージョンは29 (ブロックの番号なしのピン・すき間と見出しの行・文字の大きさを追加した版) である。
+    /// Unnumbered block pins, spacer and caption rows and the block text size arrived in file format version 29, so a version 28 file is brought up to the current version.
+    /// ブロックの番号なしのピン・すき間と見出しの行・文字の大きさはファイル形式29で加わったので、形式28のファイルは現行の形式へ上がる。
     #[test]
-    fn the_current_format_version_is_twenty_nine() {
-        assert_eq!(FORMAT_VERSION, 29);
+    fn block_pin_rows_arrived_in_version_twenty_nine() {
+        assert!(FORMAT_VERSION >= 29);
         let mut old = Project::new("x");
         old.format_version = 28;
         migrate(&mut old);
-        assert_eq!(old.format_version, 29);
+        assert_eq!(old.format_version, FORMAT_VERSION);
     }
 
     /// A version 28 file opens as version 29 with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing.
@@ -779,11 +779,10 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format: the version stays 29 because symbol definitions live in the library, not in the project.
-    /// 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (形式は29のまま。シンボルの定義はプロジェクトではなくライブラリにあるため)。
+    /// A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format because symbol definitions live in the library, not in the project.
+    /// 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (シンボルの定義はプロジェクトではなくライブラリにあるため)。
     #[test]
     fn drawing_aid_symbols_need_no_new_file_format() {
-        assert_eq!(FORMAT_VERSION, 29);
         let mut p = Project::new("aids");
         for (id, reference, value) in [("power_rail", "", "P24X"), ("connector_contact", "J7", "2"), ("opamp", "U3", "TL072")] {
             let e = Entity::Symbol(SymbolInstance {
@@ -802,7 +801,7 @@ mod tests {
         let mut back: Project = serde_json::from_str(&text).unwrap();
         migrate(&mut back);
         assert_eq!(serde_json::to_string_pretty(&back).unwrap(), text);
-        assert_eq!(back.format_version, 29);
+        assert_eq!(back.format_version, FORMAT_VERSION);
     }
 
     /// A version 27 file opens as version 28 with sheets in the zone style, the style survives save and load, and the default style is not written to the file.
@@ -823,6 +822,45 @@ mod tests {
         assert!(text.contains("\"xref_style\":\"sheet_name\""), "{text}");
         let back: Project = serde_json::from_str(&text).unwrap();
         assert_eq!(back.sheets[0].xref_style, XrefStyle::SheetName);
+    }
+
+    /// A version 29 file opens in this build with its cross-reference style unchanged, and a sheet set to show no cross-references keeps that setting through save and load.
+    /// 版 29 のファイルはこのビルドで開け、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。
+    #[test]
+    fn hidden_cross_references_round_trip() {
+        let mut old = Project::new("t");
+        old.format_version = 29;
+        old.sheets[0].xref_style = XrefStyle::SheetName;
+        migrate(&mut old);
+        assert_eq!(old.format_version, FORMAT_VERSION);
+        assert!(FORMAT_VERSION >= 30);
+        assert_eq!(old.sheets[0].xref_style, XrefStyle::SheetName);
+        let mut p = Project::new("t");
+        p.sheets[0].xref_style = XrefStyle::None;
+        let text = serde_json::to_string(&p).unwrap();
+        assert!(text.contains("\"xref_style\":\"none\""), "{text}");
+        let back: Project = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.sheets[0].xref_style, XrefStyle::None);
+    }
+
+    /// A version 30 file opens as version 31 with every sheet following the project frame, and a sheet's own frame template survives save and load; a sheet without one writes nothing.
+    /// 版 30 のファイルは版 31 として開き、どのシートもプロジェクトの図枠に従う。シート自身の図枠テンプレートは保存して開き直しても残り、持たないシートは何も書かない。
+    #[test]
+    fn a_sheet_frame_template_round_trips() {
+        let mut old = Project::new("t");
+        old.format_version = 30;
+        let mut value = serde_json::to_value(&old).unwrap();
+        assert!(value["sheets"][0].get("frame_template").is_none());
+        let mut old: Project = serde_json::from_value(value.take()).unwrap();
+        migrate(&mut old);
+        assert_eq!(old.format_version, FORMAT_VERSION);
+        assert_eq!(FORMAT_VERSION, 31);
+        assert_eq!(old.sheets[0].frame_template, None);
+        let mut p = Project::new("t");
+        p.sheets[0].frame_template = Some("jis-a4-portrait".into());
+        let text = serde_json::to_string(&p).unwrap();
+        let back: Project = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.sheets[0].frame_template.as_deref(), Some("jis-a4-portrait"));
     }
 
     /// A version 23 project file opens in this build and becomes the current version; its sheets get the default wire weight and still show their wire notes.

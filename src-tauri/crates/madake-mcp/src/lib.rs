@@ -265,7 +265,7 @@ impl SharedDoc {
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
                 let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
-                let template = madake_core::frame_template::for_project(project);
+                let template = madake_core::frame_template::for_sheet(project, &sheet);
                 // 表題欄はテンプレートの隅に置かれ、改訂欄の行を上に積む
                 let (frame, title_block) = madake_core::arrange::frame_areas(&template, &sheet);
                 // 使用中の名前: 全シートのネットラベルと、置かれたシンボルのネット名
@@ -1196,11 +1196,12 @@ pub struct TerminalRefParams {
 pub struct ExportReportParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement`。
+    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `plc-assignments`。
     pub kind: madake_core::report_sheet::ReportKind,
     /// 出力形式。`csv`(表計算用) / `pdf`(図枠+表題欄付きのA4横ページ)。
     pub format: madake_core::report_sheet::ReportFormat,
     /// 端子台チャート・端子接続図の対象を1つの端子台に絞る場合のentity id。省略時は全端子台。
+    /// `plc-assignments`ではPLCモジュールのシンボルのentity id。モジュールが1つなら省略できる。
     #[serde(default)]
     pub entity_id: Option<Uuid>,
 }
@@ -1372,7 +1373,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "任意の編集コマンド列を実行する。シート追加(add_sheet: name/size/orientation。kind=\"panel\"で2D盤レイアウトシート、省略時は回路図)/削除/改名、エンティティ追加(add_entity)/更新/削除/移動、表題欄設定(set_title_block)のほか、改訂欄の書き換え(set_revisions: 記号/日付/内容/承認の行リスト。表題欄のRevは最新行に連動)、シートの注記文字高の設定(set_sheet_annotation_text: height_mm=1.0〜3.5mm。配線注記・線番・ネットタグの大きさが一緒に変わる。nullで既定2.0mmへ戻す)、シートの配線の描き方の設定(set_sheet_wire_style: weight_mm=0.18〜1.0mm で配線の線の太さ、nullで既定0.35mm。hide_notes=true で配線注記=線径・色名・長さを描かない。symbol_weight_mm=0.18〜1.0mm でシンボル・ブロックの外形の線の太さ、nullで既定0.3mm。vivid_colors=true で配線を純色で描く。hide_numbers=true で線番 (配線のネット名・番号の文字) を描かない。5つは必ず一緒に設定され、省略した値は既定へ戻る。シートのタグの行き先の書き方はset_sheet_xref_style(sheet_id/style=zone|sheet_name。zoneはゾーン住所を旗の外へ、sheet_nameは他のシートの名前を旗の中へ書く。ネットラベルのattrs.tag_destは行き先の自由な文字、attrs.tag_flow=\"out\"は旗の先端を本体の遠い端へ置く)。配線エンティティは dashed=true と weight_mm=0.18〜2.0mm を、図形の線は arrow_end=true を持てる。set_text_font の text_font.pen_mm=0.1〜1.0mm で文字を一定の太さで描き、text_font.spacing=0.3〜3 で全ての文字の字間を、text_font.stretch=0.3〜3 で字の横の伸縮率 (字形と送り) を変える。注記 (text) も spacing と stretch を持てる)、線番のネット単位自動採番(renumber_wires: mode=append で未採番のネットだけ追い番、mode=renumber で全振り直し、sheet_id省略で図面全体、start=開始番号)、線番の個別指定(set_wire_numbers)、PLC I/O割付表の置換(set_plc_assignments)、シートの用紙サイズ・向きの変更(set_sheet_paper: sheet_id/size/orientation。既存エンティティの座標もゾーン分割もそのまま。新しい用紙の外に出たエンティティはERC警告erc.outside_paperで報告するだけで動かさない)、プロジェクト名・番号・表題欄の一括設定(set_project_meta: name?/no?/company?/drawing_no?/title?。省略した欄は変更しない。noだけは3状態で、null を送るとプロジェクト番号を未設定へ戻す。company/drawing_no/titleは全シートの表題欄へ同じ値を書き込む)が使える。ハーネス境界は専用コマンドではなくadd_entityでkind=\"harness\"のエンティティ(points=矩形4点・name・note)を追加する(内包した配線が電線リストのハーネス列に載る)。**ハーネスは電線をまとめる境界専用**で、筐体・強調枠・注記の枠はadd_entityでkind=\"shape\"の図形(shape=\"rect\"は対角2点・\"line\"は両端2点・\"circle\"は中心と円周上の1点・\"polyline\"はN点。points・stroke=色トークン(default/accent/warning/success/muted)・stroke_width_mm=0.1〜2.0・fill=色トークンかnull・dashed=true/false)を使う。図形は電気的な意味を持たず、ネットリスト・ERC・部品表・電線リストのどれにも出てこないので、筐体をハーネスで囲んだときのように電線リストのハーネス列が汚れない。端子台のサドルジャンパも専用コマンドではなくupdate_entityで端子台シンボルのattrs[\"jumpers\"]を書き換える(値は隣り合う端子の対をカンマ区切りにした\"1-2,3-4\"。端子の並び順に正規化し、全て外すときは属性ごと削除)。**多段端子台 (terminal_block_{n}p_{levels}l) では段記号まで書く**: \"1a-1b\"=同じ極の隣の段、\"1a-2a\"=同じ段の隣の極。段記号なしの数字だけの指定と、存在しない端子・隣り合わない端子を指す指定は拒否され、端子台チェックがエラーとして報告する。ジャンパは端子台エディタ・端子台チャート・端子接続図と図面上のジャンパバーに反映され、undoで戻る。盤レイアウトシートの盤外形・DINレール・ダクト・フットプリントも専用コマンドではなくadd_entityでkind=\"panel_outline\"(at/w/h/name)・\"din_rail\"(y=取付線・x1・x2)・\"duct\"(at/w/h)・\"footprint\"(at/w/h/rotation=0か90/reference=回路図の参照記号/part_no/item_no=バルーンのアイテム番号)・\"panel_legend\"(at=凡例表の左上。中身はそのシートのフットプリントから自動で導出する)を追加する。盤のアイテム番号(バルーン)は renumber_panel_items(sheet_id) で読み順に1..Nを自動採番し、set_panel_item_numbers(sheet_id/numbers=[{footprint_id,item_no}]) で個別に指定できる(item_no=nullで消す)。番号は部品表(BOM)のアイテム番号列と盤内部品配置表(帳票 panel-placement)に連動する。回路図シートには電線品番凡例ブロックもadd_entityでkind=\"wire_legend\"(at=表の左上)として置ける。中身(線色・sq・電線品番・使用長合計)はそのシートの配線から自動で導出し、ネットリスト・ERC・部品表・電線リストのどれにも出てこない。部品表(BOM)には部品行の後ろへ電線品番ごとの集約行(数量欄にプロジェクト全体の使用長合計をm単位・小数第2位まで、品番が引けない配線は\"(未割当)\"の1行にまとめる)が自動で付く。各コマンドの完全なスキーマは入力スキーマを参照。実行結果のpatchを返す"
+        description = "任意の編集コマンド列を実行する。シート追加(add_sheet: name/size/orientation。kind=\"panel\"で2D盤レイアウトシート、省略時は回路図)/削除/改名、エンティティ追加(add_entity)/更新/削除/移動、表題欄設定(set_title_block)のほか、改訂欄の書き換え(set_revisions: 記号/日付/内容/承認の行リスト。表題欄のRevは最新行に連動)、シートの注記文字高の設定(set_sheet_annotation_text: height_mm=1.0〜3.5mm。配線注記・線番・ネットタグの大きさが一緒に変わる。nullで既定2.0mmへ戻す)、シートの配線の描き方の設定(set_sheet_wire_style: weight_mm=0.18〜1.0mm で配線の線の太さ、nullで既定0.35mm。hide_notes=true で配線注記=線径・色名・長さを描かない。symbol_weight_mm=0.18〜1.0mm でシンボル・ブロックの外形の線の太さ、nullで既定0.3mm。vivid_colors=true で配線を純色で描く。hide_numbers=true で線番 (配線のネット名・番号の文字) を描かない。5つは必ず一緒に設定され、省略した値は既定へ戻る。シートのタグの行き先の書き方はset_sheet_xref_style(sheet_id/style=zone|sheet_name|none。zoneはゾーン住所を旗の外へ、sheet_nameは他のシートの名前を旗の中へ書く。noneはそのシートに自動の相互参照 (ラベル・デバイスの住所) を描かない。ネットラベルのattrs.tag_destは行き先の自由な文字、attrs.tag_flow=\"out\"は旗の先端を本体の遠い端へ置く)。配線エンティティは dashed=true と weight_mm=0.18〜2.0mm を、図形の線は arrow_end=true を持てる。set_text_font の text_font.pen_mm=0.1〜1.0mm で文字を一定の太さで描き、text_font.spacing=0.3〜3 で全ての文字の字間を、text_font.stretch=0.3〜3 で字の横の伸縮率 (字形と送り) を変える。注記 (text) も spacing と stretch を持てる)、線番のネット単位自動採番(renumber_wires: mode=append で未採番のネットだけ追い番、mode=renumber で全振り直し、sheet_id省略で図面全体、start=開始番号)、線番の個別指定(set_wire_numbers)、PLC I/O割付表の置換(set_plc_assignments)、シートの用紙サイズ・向きの変更(set_sheet_paper: sheet_id/size/orientation。既存エンティティの座標もゾーン分割もそのまま。新しい用紙の外に出たエンティティはERC警告erc.outside_paperで報告するだけで動かさない)、プロジェクト名・番号・表題欄の一括設定(set_project_meta: name?/no?/company?/drawing_no?/title?。省略した欄は変更しない。noだけは3状態で、null を送るとプロジェクト番号を未設定へ戻す。company/drawing_no/titleは全シートの表題欄へ同じ値を書き込む)が使える。ハーネス境界は専用コマンドではなくadd_entityでkind=\"harness\"のエンティティ(points=矩形4点・name・note)を追加する(内包した配線が電線リストのハーネス列に載る)。**ハーネスは電線をまとめる境界専用**で、筐体・強調枠・注記の枠はadd_entityでkind=\"shape\"の図形(shape=\"rect\"は対角2点・\"line\"は両端2点・\"circle\"は中心と円周上の1点・\"polyline\"はN点。points・stroke=色トークン(default/accent/warning/success/muted)・stroke_width_mm=0.1〜2.0・fill=色トークンかnull・dashed=true/false)を使う。図形は電気的な意味を持たず、ネットリスト・ERC・部品表・電線リストのどれにも出てこないので、筐体をハーネスで囲んだときのように電線リストのハーネス列が汚れない。端子台のサドルジャンパも専用コマンドではなくupdate_entityで端子台シンボルのattrs[\"jumpers\"]を書き換える(値は隣り合う端子の対をカンマ区切りにした\"1-2,3-4\"。端子の並び順に正規化し、全て外すときは属性ごと削除)。**多段端子台 (terminal_block_{n}p_{levels}l) では段記号まで書く**: \"1a-1b\"=同じ極の隣の段、\"1a-2a\"=同じ段の隣の極。段記号なしの数字だけの指定と、存在しない端子・隣り合わない端子を指す指定は拒否され、端子台チェックがエラーとして報告する。ジャンパは端子台エディタ・端子台チャート・端子接続図と図面上のジャンパバーに反映され、undoで戻る。盤レイアウトシートの盤外形・DINレール・ダクト・フットプリントも専用コマンドではなくadd_entityでkind=\"panel_outline\"(at/w/h/name)・\"din_rail\"(y=取付線・x1・x2)・\"duct\"(at/w/h)・\"footprint\"(at/w/h/rotation=0か90/reference=回路図の参照記号/part_no/item_no=バルーンのアイテム番号)・\"panel_legend\"(at=凡例表の左上。中身はそのシートのフットプリントから自動で導出する)を追加する。盤のアイテム番号(バルーン)は renumber_panel_items(sheet_id) で読み順に1..Nを自動採番し、set_panel_item_numbers(sheet_id/numbers=[{footprint_id,item_no}]) で個別に指定できる(item_no=nullで消す)。番号は部品表(BOM)のアイテム番号列と盤内部品配置表(帳票 panel-placement)に連動する。回路図シートには電線品番凡例ブロックもadd_entityでkind=\"wire_legend\"(at=表の左上)として置ける。中身(線色・sq・電線品番・使用長合計)はそのシートの配線から自動で導出し、ネットリスト・ERC・部品表・電線リストのどれにも出てこない。部品表(BOM)には部品行の後ろへ電線品番ごとの集約行(数量欄にプロジェクト全体の使用長合計をm単位・小数第2位まで、品番が引けない配線は\"(未割当)\"の1行にまとめる)が自動で付く。各コマンドの完全なスキーマは入力スキーマを参照。実行結果のpatchを返す"
     )]
     fn execute_commands(
         &self,
@@ -2135,7 +2136,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス。嵌合相手はG14の`mates_with`宣言、備考はネットラベルを1対1で辿れなかった行に付く`multi`の印) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。entity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
+        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス。嵌合相手はG14の`mates_with`宣言、備考は端を機器まで1対1で辿れなかった行に付く印: `multi`=行き先が複数、`none`=ネットに機器が無い、`branch`=端が別の電線につながる分岐) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
     )]
     fn export_report(
         &self,
@@ -2330,7 +2331,7 @@ impl MadakeMcp {
         description = "DXF(AutoCAD Electrical / EPLANが書き出した図面、またはMadakeCADのDXF)を読み込み、現在のプロジェクトを置き換える。配線レイヤの線分→配線、MDK_<symbol_id>ブロック→シンボル、WIRENOレイヤの文字→線番。未対応ブロックはスキップ報告"
     )]
     fn import_dxf(&self, Parameters(p): Parameters<ImportDxfParams>) -> Result<String, ErrorData> {
-        let input = std::fs::read_to_string(&p.path).map_err(internal)?;
+        let input = madake_core::dxf::decode_dxf_bytes(&std::fs::read(&p.path).map_err(internal)?);
         let name = std::path::Path::new(&p.path)
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
