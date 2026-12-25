@@ -864,9 +864,10 @@ async fn post_export_pdf(
 #[derive(Deserialize)]
 struct ExportPdfBookBody {
     path: String,
-    /// 回路図の後ろに付ける帳票 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `panel-placement`)。
+    /// 回路図の後ろに付ける帳票 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring`)。
+    /// 省略時は全部 (この順)、空の配列は帳票なし。
     #[serde(default)]
-    include_reports: Vec<madake_core::report_sheet::ReportKind>,
+    include_reports: Option<Vec<madake_core::report_sheet::ReportKind>>,
     /// 表紙を付けるか (既定: 付ける)。
     #[serde(default = "default_true")]
     cover: bool,
@@ -883,7 +884,9 @@ async fn post_export_pdf_book(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let engine = api.doc.engine.lock().unwrap();
     let options = madake_core::pdf::PdfBookOptions {
-        include_reports: body.include_reports,
+        include_reports: body
+            .include_reports
+            .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
         cover: body.cover,
     };
     let catalog = crate::bom_catalog(engine.project(), &api.parts);

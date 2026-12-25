@@ -107,6 +107,19 @@ pub enum ReportKind {
 }
 
 impl ReportKind {
+    /// 全部の帳票。アプリの「PDF一括出力」が最初に選んでいる並び (綴じる順)。
+    pub const ALL: [ReportKind; 9] = [
+        ReportKind::WireList,
+        ReportKind::TerminalChart,
+        ReportKind::TerminalDiagram,
+        ReportKind::Bom,
+        ReportKind::CableList,
+        ReportKind::Xref,
+        ReportKind::PlcIo,
+        ReportKind::PanelPlacement,
+        ReportKind::PanelWiring,
+    ];
+
     /// 帳票名 (ページ左上と表題欄に出る)。
     pub fn title(self) -> &'static str {
         match self {

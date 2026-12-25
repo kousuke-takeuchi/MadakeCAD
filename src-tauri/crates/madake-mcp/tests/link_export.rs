@@ -890,3 +890,39 @@ async fn export_report_bom_looks_part_numbers_up_in_the_parts_database() {
     assert!(csv.contains(",,合計,,,,単価未登録 1 行を除く,,JPY,3000,\n"), "{csv}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Without include_reports the PDF book holds every report, and an empty list leaves them all out.
+/// include_reports を省くと一括PDFに全部の帳票が付き、空の配列にすると帳票は付かない。
+#[tokio::test]
+async fn export_pdf_book_attaches_every_report_unless_told_otherwise() {
+    let doc = SharedDoc::new(Engine::new(Project::new("PDF一括の既定")));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    let parts = madake_mcp::open_parts(&unique_parts_db("book-default")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc.clone(), agent, parts);
+    let dir = std::env::temp_dir().join(format!("madake-pdf-book-default-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("book.pdf");
+    let all = {
+        let engine = doc.engine.lock().unwrap();
+        let options = madake_core::pdf::PdfBookOptions {
+            include_reports: madake_core::report_sheet::ReportKind::ALL.to_vec(),
+            cover: true,
+        };
+        madake_core::pdf::project_pdf_pages(engine.project(), &options).len()
+    };
+    for (extra, pages) in [(json!({}), all), (json!({ "include_reports": [] }), 2)] {
+        let mut body = extra;
+        body["path"] = json!(out.to_string_lossy());
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/export/pdf-book")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let answer: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(answer["pages"], json!(pages), "{answer}");
+    }
+    assert!(all > 2);
+}

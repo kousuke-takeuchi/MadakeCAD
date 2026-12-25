@@ -174,7 +174,7 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 | POST | `/export/pdf` | シートをPDFに書き出します。 |
 | POST | `/export/dxf` | シートをDXFに書き出します。 |
 | POST | `/export/kicad` | シートをKiCadの回路図に書き出します。 |
-| POST | `/export/pdf-book` | 図面一式を1つのPDFに書き出します。 |
+| POST | `/export/pdf-book` | 図面一式を1つのPDFに書き出します。`include_reports` を省くと9種の帳票がすべて付き、`[]` を指定すると付きません。 |
 | POST | `/export/report` | 帳票1種類を書き出します。 |
 | POST | `/export/bom` | 部品表をCSVに書き出します。 |
 | POST | `/export/wire-list` | From-To電線リストをCSVに書き出します。 |

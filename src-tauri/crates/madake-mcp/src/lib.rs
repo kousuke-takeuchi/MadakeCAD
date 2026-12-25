@@ -1172,9 +1172,9 @@ pub struct ImportDxfParams {
 pub struct ExportPdfBookParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement`。省略時は帳票なし。
+    /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring`。省略時は全部 (この順)、空の配列は帳票なし。
     #[serde(default)]
-    pub include_reports: Vec<madake_core::report_sheet::ReportKind>,
+    pub include_reports: Option<Vec<madake_core::report_sheet::ReportKind>>,
     /// 表紙を付けるか。省略時は付ける。
     #[serde(default)]
     pub cover: Option<bool>,
@@ -2233,7 +2233,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / xref(クロスリファレンス表) を並べた順に帳票ページが付く。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
+        description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / cable-list(ケーブル一覧) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / panel-wiring(盤内配線図) を並べた順に帳票ページが付く。include_reportsを省くと9種すべてがこの順で付き(アプリの「PDF一括出力」の初期状態と同じ)、空の配列なら帳票は付かない。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
     )]
     fn export_pdf_book(
         &self,
@@ -2241,7 +2241,9 @@ impl MadakeMcp {
     ) -> Result<String, ErrorData> {
         let engine = self.doc.engine.lock().unwrap();
         let options = madake_core::pdf::PdfBookOptions {
-            include_reports: p.include_reports,
+            include_reports: p
+                .include_reports
+                .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
             cover: p.cover.unwrap_or(true),
         };
         let catalog = bom_catalog(engine.project(), &self.parts);
