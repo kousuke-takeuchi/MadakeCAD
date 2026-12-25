@@ -26,6 +26,15 @@ function valueAt(catalog: Record<string, unknown>, key: string): unknown {
   return key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], catalog);
 }
 
+/** パターンに当たる文を "ロケール: キー" の形で列挙する。 */
+function valuesMatching(pattern: RegExp, locales = Object.keys(CATALOGS)): string[] {
+  return locales.flatMap((locale) =>
+    keysOf(CATALOGS[locale])
+      .filter((key) => pattern.test(String(valueAt(CATALOGS[locale], key))))
+      .map((key) => `${locale}: ${key}`),
+  );
+}
+
 /** 文字列中の名前付きプレースホルダ (`{count}` 等) を昇順で列挙する。 */
 function placeholdersOf(text: string): string[] {
   return (text.match(/\{[a-zA-Z_]+\}/g) ?? []).sort();
@@ -44,6 +53,59 @@ describe("i18n", () => {
       for (const key of keysOf(catalog)) {
         expect(String(valueAt(catalog, key)), `${locale}: ${key}`).not.toMatch(/⌘|⇧|Ctrl\s?\+|Strg\s?\+/);
       }
+    }
+  });
+
+  // ja: どの言語の画面の文にも、長いダッシュ(em dash)を使わない(見出しは「: 」で区切る)
+  it("uses no em dash in any catalog", () => {
+    expect(valuesMatching(/\u2014/)).toEqual([]);
+  });
+
+  // ja: どの言語の画面の文にも、言葉の代わりの記号(✓、⚡、✕)を使わない
+  it("uses no symbol in place of a word in any catalog", () => {
+    expect(valuesMatching(/[✓⚡✕]/)).toEqual([]);
+  });
+
+  // ja: どの言語の画面にも、内部の名前(ツール名、属性名、Command、ERC)を表示しない
+  it("shows no internal identifier in any catalog", () => {
+    expect(
+      valuesMatching(/connect_cable|update_entity|symbol_id|terminal_kind|terminal_numbers|revision_block|\bCommand\b|\bERC\b/),
+    ).toEqual([]);
+  });
+
+  // ja: 日本語の画面は用語集の語を使う(接続点、部品、文字、元に戻す。ジャンクションやエンティティは使わない)
+  it("uses the glossary words in Japanese", () => {
+    const banned = /ジャンクション|エンティティ|コンポーネント|ワイヤーカラー|(?<!コン)テキスト|\bundo\b|\bredo\b|編集コマンド/;
+    expect(valuesMatching(banned, ["ja"])).toEqual([]);
+  });
+
+  // ja: 日本語の画面で「チェック」と言うのは端子台チェックとチェックマークだけで、ほかは「検証」と言う
+  it("says 検証 rather than チェック except for the terminal block check", () => {
+    const hits = valuesMatching(/チェック(?!マーク)/, ["ja"]).filter((hit) => !hit.startsWith("ja: terminals."));
+    expect(hits).toEqual([]);
+  });
+
+  // ja: 更新の説明文は「です・ます」で書く
+  it("writes the update explanations in polite Japanese", () => {
+    for (const text of [ja.updates.autoCheckDesc, ja.updates.manualHint]) {
+      for (const sentence of text.split("。").filter(Boolean)) expect(sentence).toMatch(/(ます|です|ません|ください)$/);
+    }
+  });
+
+  // ja: テンプレートのフォルダを開くボタンは、ファイルの読み込みではなく「フォルダを開く」と書く
+  it("labels the template buttons as opening a folder", () => {
+    expect(ja.templates.addUser).toBe("テンプレートのフォルダを開く");
+    expect(ja.frameTemplates.addUser).toBe("図枠テンプレートのフォルダを開く");
+    expect(en.frameTemplates.addUser).not.toContain("JSON");
+  });
+
+  // ja: ブロックのピン表の説明は、編集中のブロックのピッチと外形の刻み(5mmまたは2.5mm)を表示する
+  it("shows the pin pitch and size step of the edited block", () => {
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      const texts = catalog.blockEditor as Record<string, string>;
+      expect(texts.pinTableHint, locale).toContain("{pitch}");
+      expect(texts.width, locale).toContain("{step}");
+      expect(texts.height, locale).toContain("{step}");
     }
   });
 

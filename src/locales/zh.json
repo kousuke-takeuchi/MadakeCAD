@@ -329,7 +329,7 @@
     "loading": "正在加载模板...",
     "empty": "没有可用的模板",
     "none": "未选择模板",
-    "addUser": "+ 添加自定义模板...",
+    "addUser": "打开模板文件夹",
     "undoHint": "应用模板只算一次编辑,如果不合适,按一次 Cmd+Z 即可撤销。",
     "issue": "无法读取模板: {path} ({message})",
     "cancel": "取消",
@@ -347,7 +347,7 @@
     "ribbonButton": "Frame template",
     "loading": "Loading frames...",
     "empty": "No frame template available",
-    "addUser": "+ Load a JSON file...",
+    "addUser": "打开图框模板文件夹",
     "inUse": "in use",
     "noSheet": "No sheet is open, so there is nothing to preview",
     "noBinds": "This title block holds fixed text only",
@@ -419,7 +419,7 @@
   },
   "symbolEditor": {
     "title": "Symbol editor",
-    "titleWith": "Symbol editor — {name}",
+    "titleWith": "符号编辑器: {name}",
     "library": "Library: User",
     "kind": "Kind: user symbol",
     "close": "Close",
@@ -575,7 +575,7 @@
     "saveAsVariant": "Save as variant {key}",
     "variantSavedHint": "Already saved (saving it asks before overwriting)",
     "variantNew": "{key} new",
-    "variantExistingHint": "Adds variant {key} to the existing macro. ✓ = already saved (choosing one asks before overwriting). Placeholders and value sets are kept from the macro and follow symbols with the same designator.",
+    "variantExistingHint": "在现有宏中添加变体 {key}。带对勾的表示已保存 (选择后会先确认是否覆盖)。沿用宏的占位符和取值组,并对应到参照代号相同的符号。",
     "compareSaved": "A (saved)",
     "compareCurrent": "{key} (this selection)",
     "overwriteTitle": "Overwrite variant {key}?",
@@ -632,7 +632,7 @@
     "title": "Edit the pin table of {reference}",
     "close": "Close",
     "pinTable": "Pin table",
-    "pinTableHint": "Pin numbers are unique within the block; pins sit on a 5 mm pitch",
+    "pinTableHint": "引脚编号在功能块内唯一。引脚间距为 {pitch}mm",
     "colNo": "Number",
     "colName": "Pin name",
     "colContacts": "触点",
@@ -672,8 +672,8 @@
     "size": "Outline",
     "sizeAuto": "Automatic ({w}x{h} mm)",
     "sizeManual": "By hand",
-    "width": "Width (mm, 5 mm steps)",
-    "height": "Height (mm, 5 mm steps)",
+    "width": "宽度 (mm,步进 {step}mm)",
+    "height": "高度 (mm,步进 {step}mm)",
     "previewUnavailable": "The preview needs a pin table without problems",
     "issue": {
       "duplicate": "Pin number {no} is used twice",
@@ -802,7 +802,7 @@
   "terminals": {
     "ribbonButton": "端子排编辑器",
     "title": "端子排编辑器",
-    "titleWith": "端子排编辑器 - {reference}({poles} 极)",
+    "titleWith": "端子排编辑器: {reference}({poles} 极)",
     "close": "关闭",
     "blockLabel": "端子排:",
     "blockOption": "{reference}({poles} 极,{sheet})",
@@ -883,7 +883,7 @@
     "noBlockLog": "端子排编辑器: 此图页上没有端子排",
     "jumperAddedLog": "端子排编辑器: 已在 {reference} 上添加跳线 {jumper}(Cmd+Z 可撤销)",
     "jumperRemovedLog": "端子排编辑器: 已删除 {reference} 端子 {terminals} 上的跳线(Cmd+Z 可撤销)",
-    "checkLog": "端子排编辑器: 已检查 {reference} - {result}",
+    "checkLog": "端子排编辑器: 已检查 {reference}。结果: {result}",
     "chartLog": "端子排编辑器: 已将 {reference} 的端子排表({count} 行)写入 {path}",
     "diagramLog": "端子排编辑器: 已将 {reference} 的端子接线图({count} 页)写入 {path}",
     "sort": {
@@ -965,10 +965,10 @@
     "ribbonButton": "PLC I/O 表",
     "ribbonGenerate": "生成 I/O 图页",
     "title": "PLC I/O 分配表",
-    "titleWith": "PLC I/O 分配表 - {reference}",
+    "titleWith": "PLC I/O 分配表: {reference}",
     "close": "关闭",
     "moduleLabel": "模块:",
-    "moduleOption": "{reference} - {value}({kind} {points} 点)",
+    "moduleOption": "{reference}: {value}({kind} {points} 点)",
     "startAddress": "起始地址:",
     "autoNumber": "自动填充地址",
     "col": {
@@ -1048,7 +1048,7 @@
       "terminal": "端子排,端子 {terminals}",
       "body": "元件"
     },
-    "revealLog": "搜索: 已显示 {text} ({address}) — 第 {index} 项,共 {count} 项"
+    "revealLog": "搜索: 已显示 {text} ({address}),第 {index} 项,共 {count} 项"
   },
   "devices": {
     "tab": "设备",
@@ -1077,7 +1077,8 @@
       "place": "Place"
     },
     "revealLog": "设备: 已显示 {reference} 的{function} ({address})",
-    "deletedLog": "设备: 已从图纸中删除 {reference}({count} 项 — Cmd+Z 可撤销)",
+    "deletedLog": "设备: 已从图纸中删除 {reference}({count} 项,Cmd+Z 可撤销)",
+    "deleteConfirm": "要从图纸中删除 {reference} 吗?将删除所有图页上的 {count} 个元素。(Cmd+Z 可撤销)",
     "unplaced": {
       "contactNo": "contact {terminals} NO",
       "contactNc": "contact {terminals} NC",
@@ -1116,7 +1117,6 @@
       "variantHead": "方案数",
       "variantNone": "不生成多方案",
       "startedLog": "AGENT   正在整理({mode})- 单轮执行,Cmd+Z 可撤销",
-      "busyLog": "AGENT   代理仍在回复中,请等待本轮结束",
       "sendFailed": "AGENT   无法发送整理请求(详见聊天中的错误信息)",
       "variantStartedLog": "AGENT   正在以 {count} 个方案整理({mode})- 每个方案一个对话,并行运行;请在比较面板中选择一个",
       "variantNoSheetLog": "AGENT   没有打开的图页,无法生成整理方案",
@@ -1157,11 +1157,11 @@
       "titleNew": "新建代理",
       "expand": "展开",
       "minimize": "最小化",
-      "placeholder": "随意提问...(例如: 在 24 V 母线上加一个熔断器) (Cmd+Enter)"
+      "placeholder": "随意提问...(例如: 在 24 V 母线上加一个熔断器)。按 Cmd+Enter 发送"
     },
     "message": {
       "working": "代理正在工作...",
-      "applied": "✓ 已应用到图纸 (rev {rev})",
+      "applied": "已应用到图纸",
       "undone": "已撤销",
       "undo": "撤销",
       "thought": "Thought for {s} s",
@@ -1182,7 +1182,7 @@
       "send": "发送 (Cmd+Enter)",
       "sendFailedLog": "AGENT   发送失败(详见聊天中的错误信息)",
       "cancelFailedLog": "AGENT   取消失败: {error}",
-      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
+      "interrupt": "打断并发送 (Cmd+Enter)。先中止正在进行的回合"
     },
     "context": {
       "head": "添加上下文",
@@ -1193,7 +1193,6 @@
       "defaultTitle": "CLI 默认模型",
       "search": "搜索模型...",
       "empty": "没有匹配的模型",
-      "morePlanned": "更多提供商即将推出",
       "defaultLabel": "默认模型",
       "defaultSub": "CLI 设置",
       "subscription": "订阅"
@@ -1206,7 +1205,7 @@
       "update": "已更新{kind} {label}",
       "updateUnnamed": "已更新{kind}",
       "runCommand": "已执行 {command}",
-      "runCommands": "已执行 {count} 条编辑命令",
+      "runCommands": "已执行 {count} 项编辑",
       "getNetlist": "已读取网表",
       "getProject": "已读取整个图纸",
       "listSymbols": "已列出符号",
@@ -1215,7 +1214,7 @@
       "exportWireList": "已导出接线表 CSV ({file})",
       "undo": "已撤销上一次编辑",
       "redo": "已重做被撤销的编辑",
-      "command": "命令",
+      "command": "编辑",
       "duplicateSymbol": "Duplicate symbol {symbol}",
       "saveUserSymbol": "Save user symbol {symbol}",
       "saveUserSymbolUnnamed": "Save user symbol",
@@ -1376,9 +1375,9 @@
   },
   "sheetPaper": {
     "ribbonButton": "图纸",
-    "title": "Change paper — {sheet}",
+    "title": "更改图纸幅面: {sheet}",
     "close": "Close",
-    "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
+    "note": "现有元素保持原位置,不会移动或删除。超出新图纸的元素会作为验证警告报告。",
     "size": "Size",
     "orientation": "Orientation",
     "landscape": "Landscape",
@@ -1409,7 +1408,7 @@
       "default": "The part number has no outline in the parts database, so the default rectangle is used.",
       "unregistered": "This part has no part number yet, so the default rectangle is used."
     },
-    "placeLog": "Panel: placing {reference} — click on the panel (R turns it, Esc cancels)",
+    "placeLog": "盘面: 放置 {reference}。请点击盘面 (R 旋转,Esc 取消)",
     "placedLog": "Panel: placed {reference} {part} (undo with Cmd+Z)",
     "schematicToolLog": "The schematic tools (wiring, part insertion …) cannot be used on a panel layout sheet.",
     "panelToolLog": "The panel tools (enclosure, DIN rail, duct) can only be used on a panel layout sheet.",
@@ -1465,7 +1464,7 @@
     "legendPlacedLog": "Panel: placed the legend table (undo with Cmd+Z)",
     "balloonDoneLog": "Panel: numbered {count} part(s) in reading order (undo with Cmd+Z)",
     "balloonEmptyLog": "Panel: there is no part on this sheet to number yet.",
-    "clearanceDoneLog": "Panel checks done: {error} error(s) / {warning} warning(s) / {info} note(s) — see the verification panel"
+    "clearanceDoneLog": "盘面检查完成: 错误 {error} / 警告 {warning} / 提示 {info}。请查看验证面板"
   },
   "sheets": {
     "addTitle": "Add sheet",
@@ -1558,6 +1557,11 @@
     "inUse": "文件正被其他应用使用。请关闭该应用后重试。",
     "newerFormat": "该文件由更高版本的 MadakeCAD 创建。请更新 MadakeCAD 后再打开。",
     "invalidContent": "无法读取文件内容。文件已损坏或格式不受支持。",
+    "settingsLoad": "无法加载设置。请关闭设置后重新打开。",
+    "settingsSave": "无法保存设置。请重试。",
+    "apiKeySave": "无法将 API 密钥保存到系统钥匙串。请检查钥匙串的访问权限。",
+    "apiKeyRemove": "无法从系统钥匙串删除 API 密钥。请检查钥匙串的访问权限。",
+    "providerStatus": "无法读取提供方的状态。请关闭设置后重新打开。",
     "generic": "无法完成操作。"
   },
   "file": {
@@ -1746,7 +1750,7 @@
     "netVoltages": "网络电压",
     "componentCurrents": "元件电流",
     "conditions": "条件",
-    "shortChip": "⚡ 短路 {net}",
+    "shortChip": "短路 {net}",
     "removeCondition": "移除此条件",
     "conditionHint": "例: M1.current_a=40 / short P24",
     "addCondition": "添加",
@@ -1790,7 +1794,7 @@
     "drawingValue": "图纸值",
     "caseValue": "此工况的值",
     "missing": "找不到",
-    "openChip": "✕ 断线 {label}",
+    "openChip": "断线 {label}",
     "caseBase": "工况",
     "pinTarget": "{reference} 引脚 {pin}"
   },
@@ -1894,10 +1898,10 @@
     "colEndA": "End A",
     "colEndB": "End B",
     "endWire": "breakout wire",
-    "runHint": "Cores are joined end to end by their assignments: the pin where the single line lands, or the breakout wire the core continues as. Redraw the cable with connect_cable to change them",
+    "runHint": "芯线按分配情况两端贯通: 单线所接的引脚,或芯线分支后延续的导线。如需更改分配,请向代理发出指示",
     "assigned": "assigned",
     "spare": "spare",
-    "overflowHint": "More wires are assigned than the cable has cores (ERC: cable core overflow)",
+    "overflowHint": "分配的导线多于电缆芯数 (验证警告: 超出电缆芯数)",
     "hint": "Cores come from the wires the definition line crosses; redraw the line to change the assignment"
   },
   "panelMarks": {
@@ -1905,7 +1909,7 @@
     "nameplate": {
       "kindLabel": "Nameplate",
       "ribbonHint": "Click a part (footprint) to attach a nameplate to it, or empty space for a standalone one",
-      "titleFor": "Insert nameplate — {reference}",
+      "titleFor": "插入铭牌: {reference}",
       "titleAlone": "Insert nameplate (standalone)",
       "alone": "standalone",
       "line1": "Line 1",
@@ -1961,8 +1965,8 @@
     "edit": "Edit…",
     "newFromCopy": "New (from a copy)",
     "editHint": "Open the selected frame in the frame editor (a bundled frame opens as a copy)",
-    "title": "Frame editor — {name}",
-    "titleDirty": "Frame editor — {name} · unsaved changes",
+    "title": "图框编辑器: {name}",
+    "titleDirty": "图框编辑器: {name} · 有未保存的更改",
     "close": "Close",
     "tool": {
       "select": "Select",
@@ -1991,7 +1995,7 @@
     "showValues": "Show real values (current project)",
     "newText": "Text",
     "props": {
-      "head": "Properties — {what}",
+      "head": "属性: {what}",
       "template": "Whole frame",
       "line": "Rule",
       "logo": "Logo frame",
@@ -2125,17 +2129,17 @@
     "group": "Updates",
     "current": "Current version",
     "autoCheck": "Check for updates at startup",
-    "autoCheckDesc": "When GitHub has a newer release, a notice appears at the bottom right of the drawing. \"Check now\" works even when this is off.",
+    "autoCheckDesc": "当 GitHub 上有新版本时,绘图画面右下角会显示通知。即使关闭此项,也可以使用“立即检查”。",
     "statusLabel": "Status",
     "checkNow": "Check now",
     "releaseNotes": "Release notes",
     "installRestart": "Update and restart",
     "openReleasePage": "Open the release page",
-    "manualHint": "An app installed from a package (.deb / .rpm) is not replaced automatically. Install the new package from the release page.",
+    "manualHint": "通过软件包 (.deb / .rpm) 安装的应用不会自动更新。请从发布页面安装新的软件包。",
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",
-      "upToDate": "✓ Up to date (last checked {time})",
+      "upToDate": "已是最新版本 (上次检查 {time})",
       "available": "v{version} is available",
       "availableOn": "v{version} is available ({date})",
       "downloading": "Downloading {done} / {total} MB",

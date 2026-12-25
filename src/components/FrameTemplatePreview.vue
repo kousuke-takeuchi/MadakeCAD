@@ -75,3 +75,11 @@ watch(
 <template>
   <canvas ref="canvasRef" :width="width" :height="height" />
 </template>
+
+<style scoped>
+/* 置き場所の列が描画幅より狭いときは、縦横比を保って縮めて表示する */
+canvas {
+  max-width: 100%;
+  height: auto;
+}
+</style>

@@ -10,7 +10,7 @@
 // 文字列はすべてi18nカタログ経由 (docs/internal/specs/i18n.md)。
 import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { TriangleAlert, X } from "lucide-vue-next";
+import { Check, TriangleAlert, X } from "lucide-vue-next";
 import { useMacrosStore } from "../stores/macros";
 import { useUiStore } from "../stores/ui";
 import MacroPreview from "./MacroPreview.vue";
@@ -146,7 +146,8 @@ useModal(() => macros.saveOpen, () => macros.cancelSave());
                 :title="c.state === 'saved' ? t('macros.variantSavedHint') : ''"
                 @click="macros.chooseVariant(c.key)"
               >
-                {{ c.state === "saved" || c.overwrite ? `${c.key} ✓` : c.state === "selected" ? t("macros.variantNew", { key: c.key }) : c.key }}
+                {{ c.state === "selected" && !c.overwrite ? t("macros.variantNew", { key: c.key }) : c.key }}
+                <Check v-if="c.state === 'saved' || c.overwrite" :size="10" class="saved-mark" />
               </button>
             </template>
           </span>
@@ -373,6 +374,7 @@ useModal(() => macros.saveOpen, () => macros.cancelSave());
   color: var(--ui-text);
 }
 /* DSバリアントチップ 登録済/選択/空き (.pen dfMl4 / h7DZn / UhfCL) */
+.saved-mark { margin-left: 3px; vertical-align: -1px; }
 .chip.variant {
   font-family: var(--mono-font);
   font-size: 10px;

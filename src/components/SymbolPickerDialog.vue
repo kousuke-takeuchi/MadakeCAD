@@ -450,7 +450,7 @@ useModal(
   background: var(--ribbon-bg);
   border: 1px solid var(--ribbon-line);
   border-radius: 4px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow-panel-lg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -658,7 +658,7 @@ useModal(
   position: relative;
   display: block;
   border: 1px solid var(--ribbon-line);
-  border-radius: 3px;
+  border-radius: 2px;
   overflow: hidden;
   background: var(--card-bg);
 }

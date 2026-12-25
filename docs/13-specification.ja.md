@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5159仕様項目**。
+全6領域・**5195仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4452,6 +4452,8 @@
 - 端子台チェックの指摘は、1件ごとに重要度の印、内容の文、対象の説明を表示する <sub>`terminal block check findings`</sub>
 - 指摘の文に内部のコード(terminal.unconnected など)は表示しない <sub>`terminal block check findings`</sub>
 - 知らないコードの指摘も、汎用の文と説明で表示する <sub>`terminal block check findings`</sub>
+- エラーの指摘の行はエラーの色、警告の指摘の行は警告の色で表示する <sub>`terminal block check findings`</sub>
+- チェック結果の1行は、エラーがあればエラーの色、警告だけなら警告の色、指摘なしなら正常の色になる <sub>`terminal block check findings`</sub>
 - 指摘が1件も無いときは、一覧を表示しない <sub>`terminal block check findings`</sub>
 - チェック結果は、指摘の配列でも、配列を包んだ形でも読める <sub>`check result shapes`</sub>
 - 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
@@ -4498,6 +4500,14 @@
 - 図面に置ける全てのエンティティ種別に「種類」行のラベルがある (電線品番凡例ブロックも盤の凡例表も含む)。 <sub>`entity kind labels`</sub>
 - ラベルが引くi18nキーは英語・日本語の両方に実体があり、空文字にならない。 <sub>`entity kind labels`</sub>
 - 電線品番凡例ブロックを選ぶと、種別の名前が出る (英語・日本語それぞれの短い名前)。 <sub>`entity kind labels`</sub>
+
+### layoutFit
+
+- ウィンドウが狭いときは、リボンはどのグループも縮めずに横へスクロールする <sub>`layout at narrow widths`</sub>
+- リボンから開くシート追加のメニューは、左パネルと作図キャンバスより手前に表示する <sub>`layout at narrow widths`</sub>
+- リボンから開くシート追加のメニューは、ダイアログより奥に表示する <sub>`layout at narrow widths`</sub>
+- 図枠のプレビューは、列が狭いときは縦横比を保って縮む <sub>`layout at narrow widths`</sub>
+- シンボルエディタの座標の行は、折り返さず1行で表示する <sub>`layout at narrow widths`</sub>
 
 ### FreeCAD対応付けの表示 (プロパティパネル)
 
@@ -4659,6 +4669,13 @@
 - ブラウザ検証では未保存の編集があるときだけ離脱確認を出す <sub>`close guard: ブラウザ検証`</sub>
 - ブラウザ検証でもガードを取り外すと離脱確認は出なくなる <sub>`close guard: ブラウザ検証`</sub>
 
+### deviceRemoval
+
+- 削除の前に、参照記号と削除する要素の件数、元に戻せることを示して確認する <sub>`removing a device from the device navigator`</sub>
+- 確認で「はい」を選ぶと、デバイスを削除する <sub>`removing a device from the device navigator`</sub>
+- デバイスを削除すると、参照記号と削除した要素の件数をログに残す <sub>`removing a device from the device navigator`</sub>
+- 確認でキャンセルすると、何も削除しない <sub>`removing a device from the device navigator`</sub>
+
 ### drawingContext
 
 - 選択が無ければコンテキストはシート全体になる <sub>`drawingContextTag`</sub>
@@ -4683,6 +4700,9 @@
 - 原因が分からない失敗は、内部の文字列を出さずに「処理を完了できませんでした。」と表示する <sub>`error sentences`</sub>
 - 読み込むCSVの誤りは、何行目をどう修正するかの説明をダイアログに表示する <sub>`error sentences`</sub>
 - ダイアログの中でも、入力の誤り以外の内部の文字列は表示しない <sub>`error sentences`</sub>
+- 失敗した操作が分からないときは、内部のエラー文字列ではなく「処理を完了できませんでした。」と表示する <sub>`settings dialog error`</sub>
+- APIキーが空のまま保存すると、入力を促す文を表示する <sub>`settings dialog error`</sub>
+- エラーが無いときは、設定ダイアログにエラーの文を表示しない <sub>`settings dialog error`</sub>
 
 ### ファイルメニュー (新規/開く/保存/名前を付けて保存)
 
@@ -4769,6 +4789,25 @@
 - 折りたたんだ左パネルは、エージェントを開くと開く。 <sub>`opening a collapsed left panel`</sub>
 - シートを切り替えても、折りたたんだ左パネルは開かず、保存した状態も変わらない。 <sub>`opening a collapsed left panel`</sub>
 
+### popover
+
+- ポップアップは、押したボタンの左下にそろえて表示する <sub>`position of a popup fixed to the screen`</sub>
+- ボタンが画面の右端に近いときは、ポップアップが画面からはみ出さない位置まで左へ寄せる <sub>`position of a popup fixed to the screen`</sub>
+- ボタンの左側が画面の外に隠れているときは、ポップアップを画面の左端に表示する <sub>`position of a popup fixed to the screen`</sub>
+- Escキーを押すと、ポップアップを閉じる <sub>`closing a popup`</sub>
+- 画面の座標に固定したポップアップは、ウィンドウの大きさを変えると閉じる <sub>`closing a popup`</sub>
+- ボタンに付いて動くポップアップは、ウィンドウの大きさを変えても開いたままにする <sub>`closing a popup`</sub>
+
+### settingsFailure
+
+- 設定を読み込めないときは、設定を開き直すことを案内する <sub>`sentence for a failed settings operation`</sub>
+- 設定を保存できないときは、保存先の変更ではなく、もう一度実行することを案内する <sub>`sentence for a failed settings operation`</sub>
+- APIキーを保存できないときは、OSのキーチェーンに保存できなかったことを表示する <sub>`sentence for a failed settings operation`</sub>
+- APIキーを削除できないときは、OSのキーチェーンから削除できなかったことを表示する <sub>`sentence for a failed settings operation`</sub>
+- プロバイダの状態を読み込めないときは、設定を開き直すことを案内する <sub>`sentence for a failed settings operation`</sub>
+- 設定の読み込みに失敗した後でプロバイダの状態を読み込めても、設定を読み込めなかったことを表示し続ける <sub>`sentence for a failed settings operation`</sub>
+- 失敗の後で設定を保存できると、エラーの文は表示しない <sub>`sentence for a failed settings operation`</sub>
+
 ### severityFilter
 
 - 何も絞り込んでいないときは、すべての指摘を表示する。 <sub>`severity filter`</sub>
@@ -4801,6 +4840,14 @@
 
 - 英語のシステムでは英語で起動し、訳のない文言も英語で表示する <sub>`i18n`</sub>
 - どのカタログでも、ショートカットは「Cmd+Z」の形で書く(表示のときにOSの修飾キーへ置き換える。「⌘」「Ctrl+」「Strg+」の直書きは不可) <sub>`i18n`</sub>
+- どの言語の画面の文にも、長いダッシュ(em dash)を使わない(見出しは「: 」で区切る) <sub>`i18n`</sub>
+- どの言語の画面の文にも、言葉の代わりの記号(✓、⚡、✕)を使わない <sub>`i18n`</sub>
+- どの言語の画面にも、内部の名前(ツール名、属性名、Command、ERC)を表示しない <sub>`i18n`</sub>
+- 日本語の画面は用語集の語を使う(接続点、部品、文字、元に戻す。ジャンクションやエンティティは使わない) <sub>`i18n`</sub>
+- 日本語の画面で「チェック」と言うのは端子台チェックとチェックマークだけで、ほかは「検証」と言う <sub>`i18n`</sub>
+- 更新の説明文は「です・ます」で書く <sub>`i18n`</sub>
+- テンプレートのフォルダを開くボタンは、ファイルの読み込みではなく「フォルダを開く」と書く <sub>`i18n`</sub>
+- ブロックのピン表の説明は、編集中のブロックのピッチと外形の刻み(5mmまたは2.5mm)を表示する <sub>`i18n`</sub>
 - 言語をまだ選んでいない設定(空)はシステムの言語で表示し、日本語のシステムでは日本語になる <sub>`i18n`</sub>
 - 設定で選んだ言語は、システムの言語より優先する <sub>`i18n`</sub>
 - 設定の言語が未対応の値なら、システムの言語にかかわらず英語で表示する <sub>`i18n`</sub>
@@ -4920,7 +4967,8 @@
 - 図面が変われば読み直す <sub>`デバイスツリーの読み込み`</sub>
 - デバイス行をたたむと機能の行が隠れ、もう一度たたむと戻る <sub>`折りたたみと選択`</sub>
 - 行を選ぶと選択が保持される <sub>`折りたたみと選択`</sub>
-- デバイスの削除はCommand経由なのでCmd+Zで戻せる。シートを跨ぐぶんはシートごとに送る <sub>`デバイスの削除`</sub>
+- 2枚のシートにまたがるデバイスの削除は、1回の編集として実行されるため、元に戻す1回で全シートが戻る <sub>`デバイスの削除`</sub>
+- デバイスの削除に失敗したときは、選択中の行をそのまま残す <sub>`デバイスの削除`</sub>
 - 1つのシンボルが複数の機能を持つ端子台でも、削除は1回だけ送る <sub>`デバイスの削除`</sub>
 - 消したデバイスの行が選ばれていたら、選択も外してツリーを読み直す <sub>`デバイスの削除`</sub>
 

@@ -20,7 +20,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ undo: [] }>();
 
-/** 「✓ 図面に適用済み (rev N)」を出すか。 */
+/** 「図面に適用済み」を出すか。 */
 const applied = computed(() => appliedCommandCount(props.message) > 0 && !props.message.undone);
 
 const items = computed(() => displayItems(props.message));
@@ -77,7 +77,7 @@ const showProgress = computed(() => {
     </div>
 
     <div v-if="applied || message.undone" class="action-row">
-      <span v-if="applied" class="applied">{{ t("chat.message.applied", { rev: message.applied_revisions.end }) }}</span>
+      <span v-if="applied" class="applied">{{ t("chat.message.applied") }}</span>
       <span v-else class="undone-label">{{ t("chat.message.undone") }}</span>
       <button v-if="applied && canUndo" class="undo" @click="emit('undo')">{{ t("chat.message.undo") }}</button>
     </div>
