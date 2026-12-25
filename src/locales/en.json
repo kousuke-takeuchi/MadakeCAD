@@ -20,8 +20,13 @@
     "general": {
       "languageGroup": "Language",
       "displayLanguage": "Display language:",
-      "languageHint": "English is the default. Changes apply immediately (no restart). Chinese, Spanish, French and German catalogs are community-maintained; a missing string falls back to English.",
-      "languageChangedLog": "Settings: display language set to {language}"
+      "languageHint": "The first start follows the system language. Changes apply immediately (no restart). Chinese, Spanish, French and German are partly translated; a missing string is shown in English.",
+      "languageChangedLog": "Settings: display language set to {language}",
+      "saveGroup": "Saving",
+      "autosaveEnabled": "Autosave",
+      "autosaveInterval": "Autosave interval:",
+      "autosaveMinutes": "min",
+      "autosaveHint": "Autosave writes to a recovery file. It never overwrites the project file."
     },
     "agent": {
       "providerGroup": "Provider",
@@ -162,7 +167,7 @@
     "title": "Edit revision table",
     "close": "Close",
     "note": "ISO 7200 / JIS Z 8311: the table sits directly above the title block and stacks from old at the bottom to newest at the top.",
-    "hint": "Marks advance automatically (A, B, C ...). Saving runs one command (undoable) and updates the revision table and the title block Rev.",
+    "hint": "Marks advance automatically (A, B, C ...). Saving updates the revision table and the title block Rev. Saving is a single edit (Cmd+Z takes it back).",
     "col": {
       "mark": "Mark",
       "date": "Date",
@@ -250,6 +255,8 @@
     "jumpLog": "Cross-reference: jumped to {address} ({sheet})"
   },
   "ribbon": {
+    "restoreGroup": "Restore",
+    "restoreFromBackup": "Restore from backup...",
     "tab": {
       "home": "Home",
       "project": "Project",
@@ -553,6 +560,7 @@
     "saveTitle": "Save as circuit macro",
     "close": "Close",
     "ribbonSave": "Save as macro",
+    "ribbonFolder": "Macro folder",
     "nameRow": "Name",
     "namePlaceholder": "e.g. Motor starter",
     "categoryRow": "Category",
@@ -571,10 +579,10 @@
     "compareSaved": "A (saved)",
     "compareCurrent": "{key} (this selection)",
     "overwriteTitle": "Overwrite variant {key}?",
-    "overwriteBody": "Variant {key} of \"{name}\" will be replaced with this selection ({count} entities). The other variants and the value sets stay as they are.",
+    "overwriteBody": "Variant {key} of \"{name}\" will be replaced with this selection ({count} elements). The other variants and the value sets stay as they are.",
     "saveToFree": "Save to another variant ({key})",
     "overwrite": "Overwrite",
-    "previewCount": "Preview of the selection: {count} entities",
+    "previewCount": "Preview of the selection: {count} elements",
     "saveHint": "Reference designators and wire numbers are stored as they are, then renumbered or cleared on insert. Saved in: {path}",
     "cancel": "Cancel",
     "save": "Save",
@@ -602,7 +610,7 @@
     "placeholderColCurrent": "Current",
     "placeholderColKey": "Key",
     "placeholderKeyPlaceholder": "e.g. rating",
-    "placeholderFieldValue": "Value / part no.",
+    "placeholderFieldValue": "Part no. / value",
     "placeholderEmpty": "The selection has no symbol to give a key to.",
     "valueSetSection": "Value sets",
     "valueSetAdd": "+ Add value set",
@@ -713,11 +721,11 @@
     "levelsHint": "1-{max} (level letter added to pin numbers: 1a, 1b, ...)",
     "place": "Place",
     "partsDb": "Parts database (shared master)",
-    "partsHint": "Placing a part fills in its part number and rating (register parts with madake parts or the AI chat)",
+    "partsHint": "Placing a part fills in its part number and rating (register parts from the AI chat)",
     "placeLog": "Placing a symbol: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
     "placeNamedLog": "Placing the symbol \"{name}\": click a position (R: rotate, X / Y: mirror, Esc: cancel)",
     "placePartLog": "Placing part {part}: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
-    "noSymbolLog": "Part {part}: no default symbol, or the symbol is unknown (symbol_id: {symbol})",
+    "noSymbolLog": "Part {part}: no default symbol, or the symbol is unknown (symbol: {symbol})",
     "terminalBlock": "Terminal block (N poles)",
     "connector": "Connector (N poles)",
     "category": {
@@ -778,7 +786,7 @@
     "ribbonButton": "PDF book",
     "title": "Export the whole drawing set as one PDF",
     "close": "Close",
-    "note": "Page order: cover (project name, sheet list, latest revision), every schematic sheet, then the reports you pick.",
+    "note": "Page order: cover (project name, sheet list, latest revision), every sheet (schematic and panel layout), then the reports you pick.",
     "reportsLabel": "Reports:",
     "coverLabel": "Cover:",
     "cover": "Add the cover page",
@@ -818,7 +826,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Select neighbouring terminals and add a saddle jumper. Every edit goes through a command, so Cmd+Z takes it back.",
+    "jumperHint": "Select neighbouring terminals and add a saddle jumper. Cmd+Z takes it back.",
     "check": "Check terminal block",
     "checkPending": "Not checked yet",
     "checkOk": "No problem found",
@@ -828,7 +836,7 @@
     "insertSpare": "Insert spare",
     "spareInsert": {
       "title": "Insert spare terminal",
-      "description": "One update_entity (symbol_id + terminal_numbers)",
+      "description": "Inserts spare terminals at the chosen position. The insertion is a single edit (Cmd+Z takes it back).",
       "positionLabel": "Insert position:",
       "positionEnd": "At the end",
       "positionAfter": "After {after}",
@@ -853,7 +861,7 @@
     "levels": {
       "label": "Levels",
       "description": "Changes this block between single-level and multi-level. The pin layout, chart and connection diagram all follow.",
-      "hint": "Decreasing levels is refused if wiring, jumpers, pin groups or accessories still reference the level that would disappear. Level 1 goes back to the plain single-level symbol id (never a \"_1l\" alias).",
+      "hint": "Levels cannot be decreased while wiring, jumpers, pin groups or accessories still use the level that would disappear.",
       "range": "Levels 1-{max}; anything outside that range is refused.",
       "preview": "Preview",
       "previewNumbers": "Terminal numbers {from} → {to}",
@@ -899,7 +907,7 @@
       "cancel": "Cancel",
       "apply": "Apply",
       "description": "Renumbers every terminal of this block in pin order. The chart, the terminal diagram and the drawing all follow.",
-      "note": "The jumper and pin-group specs are rewritten to the new numbers in the same command, so one undo puts everything back.",
+      "note": "The jumper and pin-group specs are rewritten to the new numbers at the same time. Cmd+Z takes it back.",
       "jumpers": "Jumpers {from} → {to}",
       "issueDuplicate": "The terminal numbers would repeat ({label} appears {count} times). The drawing is left unchanged.",
       "issueEmpty": "A terminal number would come out empty. The drawing is left unchanged.",
@@ -917,7 +925,7 @@
       "search": "Search by part number or name",
       "results": "Results ({count})",
       "empty": "No terminal block parts found",
-      "hint": "The kind comes from the parts database's terminal_kind column. It is copied to the terminal block on assignment and read by the chart and the terminal check",
+      "hint": "The kind is the terminal kind registered in the parts database. It is copied to the terminal block on assignment and used by the chart and the terminal check.",
       "cancel": "Cancel",
       "apply": "Assign",
       "assignedLog": "Terminal block: assigned part {partNo} to {reference} (Cmd+Z undoes it)"
@@ -975,7 +983,7 @@
     "noModules": "No PLC module is placed yet. Place one from Insert part (parts library category \"plc\").",
     "importCsv": "Import CSV...",
     "save": "Save",
-    "generateSheet": "Generate I/O sheet page",
+    "generateSheet": "Generate I/O sheet",
     "generateTitle": "I/O sheet generation settings",
     "ladderGroup": "Ladder",
     "ladderStyle": {
@@ -1011,7 +1019,7 @@
     "saveOptions": "Save these settings with the project (defaults for the next generation)"
   },
   "search": {
-    "placeholder": "Search (designator, part no., net)",
+    "placeholder": "Search (designator, part no. / value, net)",
     "count": "{count} found",
     "hint": "Enter = next result, Shift+Enter = previous, Esc = close",
     "close": "Close",
@@ -1020,13 +1028,13 @@
     "filter": {
       "all": "All",
       "reference": "Designator",
-      "value": "Part no.",
+      "value": "Part no. / value",
       "net": "Net",
       "text": "Text"
     },
     "kind": {
       "reference": "Reference designator",
-      "value": "Part number",
+      "value": "Part no. / value",
       "net": "Net name",
       "wireNo": "Wire number",
       "text": "Text note"
@@ -1141,14 +1149,14 @@
       "connectFailedLog": "AGENT   Could not connect to the agent: {error}",
       "emptyConnected": "Tell the agent what to do with the drawing. Edits are applied automatically and can be undone later.",
       "emptyDisconnected": "No AI provider is ready. Pick one in Settings > Agent (Claude Code CLI, API key, Copilot CLI, Ollama, ...).",
-      "replyPlaceholder": "Type a reply... (⌘Enter / Ctrl+Enter to send, Enter for a new line)"
+      "replyPlaceholder": "Type a reply... (Cmd+Enter to send, Enter for a new line)"
     },
     "panel": {
       "titleActive": "Circuit agent",
       "titleNew": "New agent",
       "expand": "Expand",
       "minimize": "Minimize",
-      "placeholder": "Ask for anything... (e.g. add a fuse to the 24 V rail) — ⌘Enter / Ctrl+Enter to send"
+      "placeholder": "Ask for anything... (e.g. add a fuse to the 24 V rail) — Cmd+Enter to send"
     },
     "message": {
       "working": "The agent is working...",
@@ -1170,10 +1178,10 @@
     "composer": {
       "addContext": "Add context",
       "stop": "Stop",
-      "send": "Send (⌘Enter / Ctrl+Enter)",
+      "send": "Send (Cmd+Enter)",
       "sendFailedLog": "AGENT   Could not send (see the error in the chat)",
       "cancelFailedLog": "AGENT   Cancel failed: {error}",
-      "interrupt": "Interrupt and send (⌘Enter / Ctrl+Enter) — stops the running turn first"
+      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
     },
     "context": {
       "head": "Add context",
@@ -1351,13 +1359,13 @@
     "ribbonButton": "Project info",
     "title": "Project information",
     "close": "Close",
-    "note": "Name and number are set on the project. Company, drawing number and title are written to every sheet's title block at once.",
+    "note": "The project name and number are set on the project. Company and title are written to every sheet's title block. The drawing number is written to sheets with no drawing number and to sheets that use the common drawing number.",
     "name": "Project name",
     "no": "Project number",
     "company": "Company",
     "drawingNo": "Drawing number",
     "titleBlockTitle": "Title",
-    "hint": "Saving runs one command (undoable). Only the fields you changed are written; the title block fields overwrite every sheet. The company, drawing number and title shown here are read from the sheet you are on, and saving applies them to all of them.",
+    "hint": "Only the fields you changed are saved. Company and title show the values of the sheet you are on. The drawing number shows the number shared by several sheets; a sheet with its own drawing number keeps it. Saving is a single edit (Cmd+Z takes it back).",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1369,12 +1377,12 @@
     "ribbonButton": "Paper",
     "title": "Change paper — {sheet}",
     "close": "Close",
-    "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
+    "note": "Existing elements keep their positions; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning.",
     "size": "Size",
     "orientation": "Orientation",
     "landscape": "Landscape",
     "portrait": "Portrait",
-    "hint": "Saving runs one command (undoable).",
+    "hint": "Saving is a single edit (Cmd+Z takes it back).",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1392,7 +1400,7 @@
     "errorHint": "The list of unplaced parts could not be read: {error}",
     "status": {
       "sized": "from parts DB",
-      "default": "auto size",
+      "default": "default outline",
       "unregistered": "unregistered"
     },
     "statusHint": {
@@ -1528,6 +1536,13 @@
     "exportFailed": "Could not export the file",
     "reportFailed": "Could not create the report",
     "newFailed": "Could not create a new project",
+    "imported": "File imported",
+    "importedCounts": "Imported {symbols} symbols, {wires} wires and {labels} labels.",
+    "importedSkipped": "{count} kinds were not imported: {items}",
+    "importedWarnings": "Note: {items}",
+    "exportedPartly": "Some items were not written",
+    "exportedSkipped": "Not written: {items}",
+    "more": "{items}, and {count} more",
     "symbolsLoadFailed": "The symbol list could not be loaded",
     "frameTemplatesLoadFailed": "The frame templates could not be loaded",
     "frameTemplatesFallback": "The drawing is shown with the standard JIS A3 frame.",
@@ -1668,7 +1683,7 @@
   },
   "fileTabs": {
     "lastSheetLog": "The last sheet cannot be deleted",
-    "deleteConfirm": "Delete this sheet? (undo restores it)"
+    "deleteConfirm": "Delete this sheet? (Cmd+Z restores it)"
   },
   "properties": {
     "title": "Properties",
@@ -1851,7 +1866,7 @@
     }
   },
   "ui": {
-    "welcome": "W: wire / Delete: delete / Cmd+Z (Ctrl+Z): undo / F: fit sheet",
+    "welcome": "W: wire / Delete: delete / Cmd+Z: undo / F: fit sheet",
     "wireHint": "Wire: click to add points. Enter or right-click finishes, Esc cancels, / flips the bend direction",
     "transformSkippedLog": "{count} selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part"
   },
@@ -1928,7 +1943,7 @@
       "pitchAuto": "auto",
       "distributeH": "Distribute horizontally",
       "distributeV": "Distribute vertically",
-      "hint": "One command, one undo. Parts on a rail are not moved vertically.",
+      "hint": "Aligning is a single edit (Cmd+Z takes it back). Parts on a rail are not moved vertically.",
       "doneLog": "Panel: aligned {count} parts ({mode}) (Cmd+Z to undo)",
       "distributedLog": "Panel: distributed {count} parts (Cmd+Z to undo)",
       "mode": {
@@ -1968,7 +1983,7 @@
       "logo": "Drag the logo frame (one; drawing again replaces it)",
       "zone": "Set the zone divisions and labels on the right"
     },
-    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\n⌘Z = undo",
+    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\nCmd+Z = undo",
     "origin": "Origin (0,0) top left",
     "status": "Paper {paper} · grid 1 mm · {at} mm",
     "hidePlaceholders": "Hide placeholders",
@@ -2066,6 +2081,44 @@
     "discard": "Discard and close",
     "keepEditing": "Keep editing",
     "savedLog": "Frame: saved {id} (every sheet using this frame is updated)"
+  },
+  "recovery": {
+    "stateAutosaved": "Autosaved {time}",
+    "stateFailed": "Could not save",
+    "autosaveFailed": "Could not autosave",
+    "title": "Drawing recovery",
+    "lead": "MadakeCAD closed before the last changes were saved. You can restore the autosaved content.",
+    "leadRemaining": "Some unsaved content remains as autosaves. You can restore the autosaved content.",
+    "file": "File",
+    "autosavedAt": "Autosaved at",
+    "savedAt": "Last saved at",
+    "none": "None",
+    "unreadable": "Cannot be read",
+    "neverSaved": "Drawing never saved",
+    "contentTitle": "Content of the selected file",
+    "autosaveContent": "Autosaved content:",
+    "savedContent": "Last saved content:",
+    "summary": "Sheets: {sheets}, parts: {parts}, wires: {wires}",
+    "discard": "Discard autosaved content",
+    "discardConfirm": "Delete the selected autosaves ({count}). This cannot be undone.",
+    "restore": "Restore and open",
+    "later": "Decide later",
+    "close": "Close",
+    "backupTitle": "Restore from backup - {name}",
+    "kind": "Type",
+    "time": "Date and time",
+    "content": "Content",
+    "kindCurrent": "Current file",
+    "kindBak": "Previous save (.bak)",
+    "kindAutosave": "Autosave",
+    "summaryShort": "Sheets: {sheets}, parts: {parts}",
+    "backupWarning": "The selected content opens as unsaved. The current file does not change until you save.",
+    "cancel": "Cancel",
+    "noBackup": "No backup",
+    "noBackupUnsaved": "A drawing that has never been saved has no backup.",
+    "noBackupFile": "There is nothing to restore.",
+    "restoreFailed": "Could not restore",
+    "discardFailed": "Could not delete"
   },
   "updates": {
     "group": "Updates",

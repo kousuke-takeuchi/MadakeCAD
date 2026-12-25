@@ -86,10 +86,10 @@ useModal(() => book.open, cancel);
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("pdfBook.cancel") }}</button>
         <button class="btn primary" :disabled="!book.request || book.running" @click="run">
           {{ book.running ? t("pdfBook.running") : t("pdfBook.run") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("pdfBook.cancel") }}</button>
       </div>
     </div>
   </div>

@@ -6,10 +6,12 @@ import { closeGuard } from "./composables/closeGuard";
 import { useFileActions } from "./composables/fileActions";
 import { useDocumentStore } from "./stores/document";
 import { useProjectFileStore } from "./stores/projectFile";
+import { useRecoveryStore } from "./stores/recovery";
 
 const store = useDocumentStore();
 const projectFile = useProjectFileStore();
 const files = useFileActions();
+const recovery = useRecoveryStore();
 const { t } = useI18n();
 const ready = ref(false);
 const error = ref<string | null>(null);
@@ -23,15 +25,24 @@ onMounted(async () => {
     // ウィンドウを閉じる / リロードするときも未保存の編集を確認する
     detachCloseGuard = await closeGuard.install({
       dirty: () => projectFile.dirty,
-      confirmDiscard: () => files.confirmClose(),
+      // 閉じることが決まったら自動保存を消す (残るのは異常終了のときだけにする)
+      confirmDiscard: async () => {
+        const close = await files.confirmClose();
+        if (close) await recovery.closing();
+        return close;
+      },
     });
     ready.value = true;
+    // 自動保存を始め、前回残った自動保存があれば復元のダイアログを出す
+    recovery.start();
+    void recovery.checkStartup();
   } catch (e) {
     error.value = String(e);
   }
 });
 
 onBeforeUnmount(() => {
+  recovery.stop();
   detachCloseGuard?.();
   detachCloseGuard = null;
 });

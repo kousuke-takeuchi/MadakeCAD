@@ -6,13 +6,18 @@ import { useSettingsStore, settingsApi, defaultSettings, type AppSettings } from
 describe("settings store", () => {
   beforeEach(() => setActivePinia(createPinia()));
 
+  // ja: 既定では表示言語を選んでいない状態(空)で、画面はシステムの言語で表示される
+  it("leaves the display language unset by default so the system language is used", () => {
+    expect(defaultSettings().language).toBe("");
+  });
+
   // ja: 既定値は自動適用・図面自動読み取りがON
   it("defaults enable auto-apply and auto-read-drawing", () => {
     expect(defaultSettings()).toEqual({
       claude_path: null,
       auto_apply: true,
       auto_read_drawing: true,
-      language: "en",
+      language: "",
       knowledge_path: null,
       provider: "claude_cli",
       api_model: "claude-sonnet-5",
@@ -23,6 +28,8 @@ describe("settings store", () => {
       gemini_model: "gemini-2.5-flash",
       default_frame_template: null,
       check_updates: true,
+      autosave_enabled: true,
+      autosave_interval_min: 5,
     });
     expect(useSettingsStore().settings).toEqual(defaultSettings());
   });
@@ -60,6 +67,8 @@ describe("settings store", () => {
       gemini_model: "gemini-2.5-flash",
       default_frame_template: "jis-a4-portrait",
       check_updates: false,
+      autosave_enabled: false,
+      autosave_interval_min: 10,
     };
     vi.spyOn(settingsApi, "get").mockResolvedValue(stored);
 

@@ -3,7 +3,7 @@
 import {
   Activity, AlignJustify, Cable, ChevronDown, Circle, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
   FileOutput, FilePlus, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Frame, Grid3x3, Hash,
-  Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks, Minus,
+  History, Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks, Minus,
   MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
   Spline, Square, SquareDashed,
   Table2, Tag, Trash2, Type,
@@ -26,6 +26,7 @@ import { useAddSheet } from "../composables/addSheet";
 import { usePopover } from "../composables/popover";
 import { useFileActions } from "../composables/fileActions";
 import { fileNameOf, useProjectFileStore } from "../stores/projectFile";
+import { useRecoveryStore } from "../stores/recovery";
 import { useRevisionsStore } from "../stores/revisions";
 import { useProjectInfoStore } from "../stores/projectInfo";
 import { useSheetPaperStore } from "../stores/sheetPaper";
@@ -59,6 +60,7 @@ async function addSheet(kind: SheetKind) {
 const ui = useUiStore();
 const files = useFileActions();
 const projectFile = useProjectFileStore();
+const recovery = useRecoveryStore();
 const verification = useVerificationStore();
 const simulation = useSimulationStore();
 const revisions = useRevisionsStore();
@@ -331,6 +333,12 @@ async function saveMacro() {
   }
 }
 
+/** ユーザーマクロの置き場をファイラで開く (リボン「管理」タブ>ライブラリの小ボタン。開けない環境ではパスを案内する)。 */
+async function openMacrosFolder() {
+  const { path, opened } = await macros.openUserFolder();
+  ui.log(t(opened ? "macros.folderOpenedLog" : "macros.folderHintLog", { path }));
+}
+
 /** ユーザーテンプレートの置き場をファイラで開く (開けない環境ではパスを案内する)。 */
 async function openUserFolder() {
   const { path, opened } = await templates.openUserFolder();
@@ -478,6 +486,20 @@ const homeGroups = computed<RibbonGroup[]>(() => {
         { label: t("file.open"), icon: FolderOpen, action: () => files.openProject() },
         { label: t("file.saveAs"), icon: FileOutput, action: () => files.saveProjectAs() },
       ]),
+    },
+    {
+      name: t("ribbon.restoreGroup"),
+      small: [
+        [
+          {
+            label: t("ribbon.restoreFromBackup"),
+            icon: History,
+            // 保存先も残った自動保存も無いときは薄くする。押すと理由をトーストで示す
+            isDisabled: () => !projectFile.path && recovery.entries.length === 0,
+            action: () => recovery.openFromRibbon(),
+          },
+        ],
+      ],
     },
   ];
   const recent = projectFile.recent.map<RibbonItem>((path) => ({
@@ -627,6 +649,7 @@ const adminGroups = computed<RibbonGroup[]>(() => [
     small: [
       [
         { label: t("ribbon.adminSmall.userLibrary"), icon: FolderPlus, action: () => openSymbolsFolder() },
+        { label: t("macros.ribbonFolder"), icon: FolderOpen, action: () => openMacrosFolder() },
       ],
     ],
   },

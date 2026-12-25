@@ -364,6 +364,14 @@ async function useOllamaPreset() {
   await settings.loadProviderStatus();
 }
 
+/** 自動保存の間隔 (分) を保存する。1〜60の外や空欄は、範囲の端か今の値に直して見せる。 */
+async function changeAutosaveInterval(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const minutes = Math.round(Number(input.value)) || settings.settings.autosave_interval_min;
+  await settings.save({ autosave_interval_min: Math.min(60, Math.max(1, minutes)) });
+  input.value = String(settings.settings.autosave_interval_min);
+}
+
 /** 表示言語を保存して即時切替する。 */
 async function changeLanguage(ev: Event) {
   const language = (ev.target as HTMLSelectElement).value;
@@ -414,6 +422,38 @@ useModal(() => ui.settingsOpen, close);
                 </select>
               </div>
               <p class="caption indent-label">{{ t("settings.general.languageHint") }}</p>
+            </div>
+
+            <div class="group">
+              <div class="group-head"><span>{{ t("settings.general.saveGroup") }}</span><i /></div>
+              <label class="check-row">
+                <button
+                  class="checkbox"
+                  :class="{ on: settings.settings.autosave_enabled }"
+                  role="checkbox"
+                  :aria-checked="settings.settings.autosave_enabled"
+                  :disabled="settings.saving"
+                  @click="settings.save({ autosave_enabled: !settings.settings.autosave_enabled })"
+                >
+                  <Check v-if="settings.settings.autosave_enabled" :size="11" :stroke-width="3" />
+                </button>
+                <span class="check-label">{{ t("settings.general.autosaveEnabled") }}</span>
+              </label>
+              <div class="form-row">
+                <label class="form-label" for="autosave-interval">{{ t("settings.general.autosaveInterval") }}</label>
+                <input
+                  id="autosave-interval"
+                  class="field input mono interval"
+                  type="number"
+                  min="1"
+                  max="60"
+                  :value="settings.settings.autosave_interval_min"
+                  :disabled="settings.saving || !settings.settings.autosave_enabled"
+                  @change="changeAutosaveInterval"
+                />
+                <span class="check-label">{{ t("settings.general.autosaveMinutes") }}</span>
+              </div>
+              <p class="caption">{{ t("settings.general.autosaveHint") }}</p>
             </div>
 
             <!-- アップデート (.pen「自動更新デザイン」`qyYGO`) -->
@@ -1002,6 +1042,7 @@ useModal(() => ui.settingsOpen, close);
 .field.mono-field .muted { color: var(--ui-placeholder); }
 .field.input { outline: none; font-size: 11px; }
 .field.input:focus { border-color: var(--acad-blue); }
+.field.interval { width: 70px; }
 .field.select { width: 220px; outline: none; cursor: pointer; }
 .field.select.wide { width: 300px; }
 .field.select:focus { border-color: var(--acad-blue); }

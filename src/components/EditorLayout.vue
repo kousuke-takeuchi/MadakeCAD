@@ -35,6 +35,8 @@ import TitleBar from "./TitleBar.vue";
 import SettingsDialog from "./settings/SettingsDialog.vue";
 import ToastHost from "./ToastHost.vue";
 import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
+import RecoveryDialog from "./RecoveryDialog.vue";
+import BackupRestoreDialog from "./BackupRestoreDialog.vue";
 import { useSymbolEditorStore } from "../stores/symbolEditor";
 import { useSearchStore } from "../stores/search";
 import { anyModalOpen, closeTopModal, topModalAllowsHistory } from "./modalRegistry";
@@ -165,6 +167,8 @@ onBeforeUnmount(() => {
     <SymbolEditorDialog />
     <FrameEditorDialog />
     <BlockEditorDialog />
+    <RecoveryDialog />
+    <BackupRestoreDialog />
     <UnsavedChangesDialog />
   </div>
 </template>

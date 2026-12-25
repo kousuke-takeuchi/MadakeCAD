@@ -20,8 +20,13 @@
     "general": {
       "languageGroup": "Idioma",
       "displayLanguage": "Idioma de la interfaz:",
-      "languageHint": "El inglés es el idioma predeterminado. Los cambios se aplican de inmediato (sin reiniciar). Los catálogos de chino, español, francés y alemán los mantiene la comunidad; si falta una cadena se muestra en inglés.",
-      "languageChangedLog": "Configuración: idioma de la interfaz establecido en {language}"
+      "languageHint": "El primer inicio usa el idioma del sistema. Los cambios se aplican de inmediato (sin reiniciar). El chino, el español, el francés y el alemán están traducidos en parte; el texto sin traducir se muestra en inglés.",
+      "languageChangedLog": "Configuración: idioma de la interfaz establecido en {language}",
+      "saveGroup": "Guardado",
+      "autosaveEnabled": "Guardar automáticamente",
+      "autosaveInterval": "Intervalo de autoguardado:",
+      "autosaveMinutes": "min",
+      "autosaveHint": "El autoguardado escribe en un archivo de recuperación. No sobrescribe el archivo del proyecto."
     },
     "agent": {
       "providerGroup": "Proveedor",
@@ -162,7 +167,7 @@
     "title": "Editar tabla de revisiones",
     "close": "Cerrar",
     "note": "ISO 7200 / JIS Z 8311: la tabla se sitúa justo encima del cajetín y se apila de la más antigua abajo a la más reciente arriba.",
-    "hint": "Las marcas avanzan automáticamente (A, B, C ...). Guardar ejecuta un solo comando (reversible) y actualiza la tabla de revisiones y la Rev. del cajetín.",
+    "hint": "Las marcas avanzan automáticamente (A, B, C...). Al guardar se actualizan la tabla de revisiones y la Rev. del cajetín. Guardar es una sola edición (Cmd+Z la deshace).",
     "col": {
       "mark": "Marca",
       "date": "Fecha",
@@ -250,6 +255,8 @@
     "jumpLog": "Referencia cruzada: salto a {address} ({sheet})"
   },
   "ribbon": {
+    "restoreGroup": "Restaurar",
+    "restoreFromBackup": "Restaurar desde copia de seguridad...",
     "tab": {
       "home": "Inicio",
       "project": "Proyecto",
@@ -553,6 +560,7 @@
     "saveTitle": "Guardar como macro de circuito",
     "close": "Cerrar",
     "ribbonSave": "Guardar como macro",
+    "ribbonFolder": "Carpeta de macros",
     "nameRow": "Nombre",
     "namePlaceholder": "p. ej. Arrancador de motor",
     "categoryRow": "Categoría",
@@ -713,11 +721,11 @@
     "levelsHint": "1-{max} (level letter added to pin numbers: 1a, 1b, ...)",
     "place": "Colocar",
     "partsDb": "Base de datos de piezas (maestro compartido)",
-    "partsHint": "Al colocar una pieza se rellenan su número de pieza y sus características (registre piezas con madake parts o con el chat de IA)",
+    "partsHint": "Al colocar una pieza se rellenan su número de pieza y sus valores nominales (registre piezas desde el chat de IA)",
     "placeLog": "Colocando un símbolo: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "placeNamedLog": "Colocando el símbolo \"{name}\": haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "placePartLog": "Colocando la pieza {part}: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
-    "noSymbolLog": "Pieza {part}: no tiene símbolo predeterminado o el símbolo es desconocido (symbol_id: {symbol})",
+    "noSymbolLog": "Pieza {part}: no tiene símbolo predeterminado o el símbolo es desconocido (símbolo: {symbol})",
     "terminalBlock": "Bornera (N polos)",
     "connector": "Conector (N polos)",
     "category": {
@@ -778,7 +786,7 @@
     "ribbonButton": "Libro PDF",
     "title": "Exportar todo el conjunto de planos como un solo PDF",
     "close": "Cerrar",
-    "note": "Orden de páginas: portada (nombre del proyecto, lista de hojas, última revisión), todas las hojas de esquema y después los informes que elija.",
+    "note": "Orden de las páginas: portada (nombre del proyecto, lista de hojas, última revisión), todas las hojas (esquemas y disposición del armario) y los informes elegidos.",
     "reportsLabel": "Informes:",
     "coverLabel": "Portada:",
     "cover": "Añadir la portada",
@@ -818,7 +826,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Seleccione bornes contiguos y añada un puente. Cada edición pasa por un comando, así que Cmd+Z la revierte.",
+    "jumperHint": "Seleccione bornes contiguos y añada un puente. Cmd+Z lo deshace.",
     "check": "Comprobar bornera",
     "checkPending": "Sin comprobar todavía",
     "checkOk": "No se encontraron problemas",
@@ -828,7 +836,7 @@
     "insertSpare": "Insert spare",
     "spareInsert": {
       "title": "Insert spare terminal",
-      "description": "One update_entity (symbol_id + terminal_numbers)",
+      "description": "Inserta bornes de reserva en la posición elegida. La inserción es una sola edición (Cmd+Z la deshace).",
       "positionLabel": "Insert position:",
       "positionEnd": "At the end",
       "positionAfter": "After {after}",
@@ -853,7 +861,7 @@
     "levels": {
       "label": "Niveles",
       "description": "Cambia este bloque entre un nivel y varios niveles. La disposición de pines, la tabla y el diagrama de conexión se actualizan en consecuencia.",
-      "hint": "Reducir los niveles se rechaza si el cableado, los puentes, los grupos de pines o los accesorios siguen haciendo referencia al nivel que desaparecería. El nivel 1 vuelve al symbol_id de un solo nivel (nunca a un alias \"_1l\").",
+      "hint": "No se pueden reducir los niveles mientras el nivel que desaparecería tenga cableado, puentes, grupos de pines o accesorios.",
       "range": "Niveles 1-{max}; fuera de ese rango se rechaza.",
       "preview": "Vista previa",
       "previewNumbers": "Números de borne {from} → {to}",
@@ -899,7 +907,7 @@
       "cancel": "Cancelar",
       "apply": "Aplicar",
       "description": "Renumera todos los terminales de este bloque en orden de pin. La tabla, el diagrama de terminales y el plano lo siguen.",
-      "note": "Los puentes y los grupos de pines se reescriben a los números nuevos en el mismo comando, así que un solo deshacer lo devuelve todo.",
+      "note": "Las especificaciones de puentes y grupos de pines se reescriben a la vez con los números nuevos. Cmd+Z lo deshace.",
       "jumpers": "Puentes {from} → {to}",
       "issueDuplicate": "Los números de terminal se repetirían ({label} aparece {count} veces). El plano no se modifica.",
       "issueEmpty": "Un número de terminal quedaría vacío. El plano no se modifica.",
@@ -917,7 +925,7 @@
       "search": "Search by part number or name",
       "results": "Results ({count})",
       "empty": "No terminal block parts found",
-      "hint": "The kind comes from the parts database's terminal_kind column. It is copied to the terminal block on assignment and read by the chart and the terminal check",
+      "hint": "El tipo es el tipo de borne registrado en la base de datos de piezas. Al asignar se copia a la regleta y lo usan el diagrama y la comprobación de bornes.",
       "cancel": "Cancel",
       "apply": "Assign",
       "assignedLog": "Terminal block: assigned part {partNo} to {reference} (Cmd+Z undoes it)"
@@ -975,7 +983,7 @@
     "noModules": "Todavía no hay ningún módulo de PLC colocado. Coloque uno desde Insertar pieza (categoría \"plc\" de la biblioteca de piezas).",
     "importCsv": "Importar CSV...",
     "save": "Guardar",
-    "generateSheet": "Generar página de hoja de E/S",
+    "generateSheet": "Generar hoja de E/S",
     "generateTitle": "Ajustes de generación de la hoja de E/S",
     "ladderGroup": "Escalera (ladder)",
     "ladderStyle": {
@@ -1020,13 +1028,13 @@
     "filter": {
       "all": "Todo",
       "reference": "Designador",
-      "value": "N.º de pieza",
+      "value": "N.º de pieza / valor",
       "net": "Red",
       "text": "Texto"
     },
     "kind": {
       "reference": "Designador de referencia",
-      "value": "Número de pieza",
+      "value": "N.º de pieza / valor",
       "net": "Nombre de red",
       "wireNo": "Número de hilo",
       "text": "Nota de texto"
@@ -1141,14 +1149,14 @@
       "connectFailedLog": "AGENT   No se pudo conectar con el agente: {error}",
       "emptyConnected": "Indique al agente qué hacer con el plano. Las ediciones se aplican automáticamente y se pueden deshacer más tarde.",
       "emptyDisconnected": "Ningún proveedor de IA está listo. Elija uno en Configuración > Agente (Claude Code CLI, clave de API, Copilot CLI, Ollama, ...).",
-      "replyPlaceholder": "Escriba una respuesta... (⌘Enter / Ctrl+Enter)"
+      "replyPlaceholder": "Escriba una respuesta... (Cmd+Enter)"
     },
     "panel": {
       "titleActive": "Agente de circuitos",
       "titleNew": "Nuevo agente",
       "expand": "Expandir",
       "minimize": "Minimizar",
-      "placeholder": "Pida lo que necesite... (p. ej. añadir un fusible a la línea de 24 V) (⌘Enter / Ctrl+Enter)"
+      "placeholder": "Pida lo que necesite... (p. ej. añadir un fusible a la línea de 24 V) (Cmd+Enter)"
     },
     "message": {
       "working": "El agente está trabajando...",
@@ -1170,10 +1178,10 @@
     "composer": {
       "addContext": "Añadir contexto",
       "stop": "Detener",
-      "send": "Enviar (⌘Enter / Ctrl+Enter)",
+      "send": "Enviar (Cmd+Enter)",
       "sendFailedLog": "AGENT   No se pudo enviar (vea el error en el chat)",
       "cancelFailedLog": "AGENT   Error al cancelar: {error}",
-      "interrupt": "Interrupt and send (⌘Enter / Ctrl+Enter) — stops the running turn first"
+      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
     },
     "context": {
       "head": "Añadir contexto",
@@ -1351,13 +1359,13 @@
     "ribbonButton": "Project info",
     "title": "Project information",
     "close": "Close",
-    "note": "Name and number are set on the project. Company, drawing number and title are written to every sheet's title block at once.",
+    "note": "El nombre y el número del proyecto se definen en el proyecto. La empresa y el título se escriben en el cajetín de todas las hojas. El número de plano se escribe en las hojas sin número y en las que usan el número común.",
     "name": "Project name",
     "no": "Project number",
     "company": "Company",
     "drawingNo": "Drawing number",
     "titleBlockTitle": "Title",
-    "hint": "Saving runs one command (undoable). Only the fields you changed are written; the title block fields overwrite every sheet. The company, drawing number and title shown here are read from the sheet you are on, and saving applies them to all of them.",
+    "hint": "Solo se guardan los campos modificados. Empresa y título muestran los valores de la hoja actual. El número de plano muestra el número común a varias hojas; una hoja con número propio lo conserva. Guardar es una sola edición (Cmd+Z la deshace).",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1374,7 +1382,7 @@
     "orientation": "Orientation",
     "landscape": "Landscape",
     "portrait": "Portrait",
-    "hint": "Saving runs one command (undoable).",
+    "hint": "Guardar es una sola edición (Cmd+Z la deshace).",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1392,7 +1400,7 @@
     "errorHint": "The list of unplaced parts could not be read: {error}",
     "status": {
       "sized": "from parts DB",
-      "default": "auto size",
+      "default": "contorno predeterminado",
       "unregistered": "unregistered"
     },
     "statusHint": {
@@ -1528,6 +1536,13 @@
     "exportFailed": "No se pudo exportar el archivo",
     "reportFailed": "No se pudo crear el informe",
     "newFailed": "No se pudo crear el proyecto nuevo",
+    "imported": "Archivo importado",
+    "importedCounts": "Se importaron {symbols} símbolos, {wires} cables y {labels} etiquetas.",
+    "importedSkipped": "{count} tipos no se importaron: {items}",
+    "importedWarnings": "Nota: {items}",
+    "exportedPartly": "Algunos elementos no se escribieron",
+    "exportedSkipped": "No escrito: {items}",
+    "more": "{items} y {count} más",
     "symbolsLoadFailed": "No se pudo cargar la lista de símbolos",
     "frameTemplatesLoadFailed": "No se pudieron cargar las plantillas de marco",
     "frameTemplatesFallback": "El dibujo se muestra con el marco estándar JIS A3.",
@@ -1851,7 +1866,7 @@
     }
   },
   "ui": {
-    "welcome": "W: cable / Supr: eliminar / Cmd+Z (Ctrl+Z): deshacer / F: ajustar hoja",
+    "welcome": "W: cable / Supr: eliminar / Cmd+Z: deshacer / F: ajustar hoja",
     "wireHint": "Cable: haga clic para añadir puntos. Intro o clic derecho termina, Esc cancela, / cambia el sentido del codo",
     "transformSkippedLog": "{count} elementos seleccionados no se modificaron: un carril DIN no se puede rotar y una placa vinculada a un componente sigue al componente"
   },
@@ -1928,7 +1943,7 @@
       "pitchAuto": "auto",
       "distributeH": "Distribute horizontally",
       "distributeV": "Distribute vertically",
-      "hint": "One command, one undo. Parts on a rail are not moved vertically.",
+      "hint": "Alinear es una sola edición (Cmd+Z la deshace). Las piezas sobre un carril no se mueven en vertical.",
       "doneLog": "Panel: aligned {count} parts ({mode}) (Cmd+Z to undo)",
       "distributedLog": "Panel: distributed {count} parts (Cmd+Z to undo)",
       "mode": {
@@ -1968,7 +1983,7 @@
       "logo": "Drag the logo frame (one; drawing again replaces it)",
       "zone": "Set the zone divisions and labels on the right"
     },
-    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\n⌘Z = undo",
+    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\nCmd+Z = undo",
     "origin": "Origin (0,0) top left",
     "status": "Paper {paper} · grid 1 mm · {at} mm",
     "hidePlaceholders": "Hide placeholders",
@@ -2066,6 +2081,44 @@
     "discard": "Discard and close",
     "keepEditing": "Keep editing",
     "savedLog": "Frame: saved {id} (every sheet using this frame is updated)"
+  },
+  "recovery": {
+    "stateAutosaved": "Autoguardado {time}",
+    "stateFailed": "No se pudo guardar",
+    "autosaveFailed": "No se pudo autoguardar",
+    "title": "Recuperación de planos",
+    "lead": "MadakeCAD se cerró antes de guardar los cambios. Puede restaurar el contenido autoguardado.",
+    "leadRemaining": "Quedan autoguardados con contenido no guardado. Puede restaurar el contenido autoguardado.",
+    "file": "Archivo",
+    "autosavedAt": "Autoguardado el",
+    "savedAt": "Último guardado",
+    "none": "Ninguno",
+    "unreadable": "No se puede leer",
+    "neverSaved": "Plano nunca guardado",
+    "contentTitle": "Contenido del archivo seleccionado",
+    "autosaveContent": "Contenido autoguardado:",
+    "savedContent": "Último contenido guardado:",
+    "summary": "Hojas: {sheets}, componentes: {parts}, cables: {wires}",
+    "discard": "Descartar el contenido autoguardado",
+    "discardConfirm": "Se eliminarán los autoguardados seleccionados ({count}). No se puede deshacer.",
+    "restore": "Restaurar y abrir",
+    "later": "Decidir más tarde",
+    "close": "Cerrar",
+    "backupTitle": "Restaurar desde copia de seguridad - {name}",
+    "kind": "Tipo",
+    "time": "Fecha y hora",
+    "content": "Contenido",
+    "kindCurrent": "Archivo actual",
+    "kindBak": "Guardado anterior (.bak)",
+    "kindAutosave": "Autoguardado",
+    "summaryShort": "Hojas: {sheets}, componentes: {parts}",
+    "backupWarning": "El contenido seleccionado se abre sin guardar. El archivo actual no cambia hasta que guarde.",
+    "cancel": "Cancelar",
+    "noBackup": "Sin copia de seguridad",
+    "noBackupUnsaved": "Un plano que nunca se ha guardado no tiene copia de seguridad.",
+    "noBackupFile": "No hay nada que restaurar.",
+    "restoreFailed": "No se pudo restaurar",
+    "discardFailed": "No se pudo eliminar"
   },
   "updates": {
     "group": "Updates",

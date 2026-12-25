@@ -53,7 +53,7 @@ shots:
     marks:
       - {role: "tab", name: "エージェント", n: 1}
       - {css: ".dock textarea", n: 2}
-      - {role: "button", name: "送信 (⌘Enter / Ctrl+Enter)", within: ".dock", n: 3}
+      - {role: "button", name: "送信 (Cmd+Enter)", within: ".dock", n: 3}
   - id: agent-ask-context
     role: none
     url: /
@@ -74,7 +74,7 @@ shots:
       - {upload: {role: "button", name: "画像/ファイルを追加... (データシートPDF等)"}, value: "../src-tauri/icons/128x128.png"}
     marks:
       - {role: "button", name: "コンテキストに追加", within: ".dock", n: 1}
-      - {role: "button", name: "送信 (⌘Enter / Ctrl+Enter)", within: ".dock", n: 4}
+      - {role: "button", name: "送信 (Cmd+Enter)", within: ".dock", n: 4}
   - id: agent-tidy-menu
     role: none
     url: /

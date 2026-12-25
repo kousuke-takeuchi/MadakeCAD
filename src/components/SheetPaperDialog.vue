@@ -70,10 +70,10 @@ useModal(() => paper.open, cancel);
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("sheetPaper.cancel") }}</button>
         <button class="btn primary" :disabled="paper.saving" @click="save">
           {{ paper.saving ? t("sheetPaper.saving") : t("sheetPaper.save") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("sheetPaper.cancel") }}</button>
       </div>
     </div>
   </div>

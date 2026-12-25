@@ -32,8 +32,10 @@ import {
   annotationTextCommand,
   harnessUpdateCommand,
   cableUpdateCommand,
+  hasApplicableProperties,
   nameplateUpdateCommand,
   symbolAttrs,
+  symbolDisplayName,
   wireNumberCommand,
   wireUpdateCommand,
 } from "./propertyCommands";
@@ -46,7 +48,7 @@ import {
 const store = useDocumentStore();
 const ui = useUiStore();
 const blockEditor = useBlockEditorStore();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const controller = inject<EditorController>("controller")!;
 
 const selected = computed<Entity | null>(() => {
@@ -590,7 +592,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       </div>
       <div class="prow">
         <span class="plabel">{{ t("properties.symbol") }}</span>
-        <span class="pvalue">{{ selected.symbol_id }}</span>
+        <span class="pvalue" :title="selected.symbol_id">{{ symbolDisplayName(selected.symbol_id, store.resolveSymbol(selected.symbol_id), locale) }}</span>
       </div>
       <div v-if="mechLink" class="prow">
         <span class="plabel">{{ t("mech.linkLabel") }}</span>
@@ -1021,7 +1023,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       </div>
     </template>
 
-    <div v-if="selected" class="apply-row">
+    <div v-if="selected && hasApplicableProperties(selected.kind)" class="apply-row">
       <button class="apply" @click="apply">{{ t("properties.apply") }}</button>
     </div>
   </aside>

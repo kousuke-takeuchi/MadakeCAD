@@ -14,7 +14,7 @@ howto: how-to/file/save-project
 ## Step
 ウィンドウの閉じるボタンをクリックする
 ## Expect
-［未保存の変更］の画面が表示される
+［未保存の変更］の画面に「「demo-conveyor.mdkproj」への変更を保存しますか。」と表示される
 
 ## Step
 ［キャンセル］をクリックする

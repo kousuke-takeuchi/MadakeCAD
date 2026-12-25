@@ -10,7 +10,25 @@ import { MATES_WITH_ATTR, isConnectorInstance } from "../canvas/mate";
 import { DEVICE_BLOCK_ATTR } from "../canvas/relayXref";
 import { FUNCTION_LABEL_ATTR } from "../canvas/textStyle";
 import { isCable } from "../canvas/cable";
-import type { Command, Entity, Sheet, SymbolInstance } from "../ipc";
+import { symbolName } from "../canvas/symbolLibrary";
+import type { Command, Entity, Sheet, SymbolDef, SymbolInstance } from "../ipc";
+
+/** プロパティパネルに編集できる項目が無い要素の種類 (表示だけ)。 */
+const READ_ONLY_KINDS: ReadonlySet<Entity["kind"]> = new Set(["junction", "dimension", "panel_legend", "wire_legend"]);
+
+/** 「適用」ボタンを出すか。編集できる項目が無い要素では、押しても何も起きないので出さない。 */
+export function hasApplicableProperties(kind: Entity["kind"]): boolean {
+  return !READ_ONLY_KINDS.has(kind);
+}
+
+/** 「シンボル」欄に出す名称。ライブラリにあれば名称 (画面の言語)、無ければid。 */
+export function symbolDisplayName(
+  symbolId: string,
+  def: Pick<SymbolDef, "id" | "name" | "name_ja"> | undefined,
+  locale: string,
+): string {
+  return def ? symbolName(def as SymbolDef, locale) : symbolId;
+}
 
 /**
  * プロパティパネルが確定するシンボルの`attrs` (G4 機能ラベル・G7 実機ブロック・G14 嵌合相手)。

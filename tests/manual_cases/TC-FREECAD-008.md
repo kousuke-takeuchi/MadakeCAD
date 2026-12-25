@@ -24,6 +24,6 @@ howto: how-to/freecad/write-back-lengths
 対象の行の［Length m］が0.5、［Source］が freecad になる
 
 ## Step
-MadakeCADで［元に戻す (Cmd+Z)］を1回クリックする
+MadakeCADで［元に戻す (Ctrl+Z)］（macOSは［元に戻す (Cmd+Z)］）を1回クリックする
 ## Expect
 配線の長さと出所が書き戻し前の値に戻る

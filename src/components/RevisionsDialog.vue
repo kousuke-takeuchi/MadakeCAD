@@ -113,10 +113,10 @@ useModal(() => revisions.open, cancel);
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("revisions.cancel") }}</button>
         <button class="btn primary" :disabled="revisions.saving" @click="save">
           {{ revisions.saving ? t("revisions.saving") : t("revisions.save") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("revisions.cancel") }}</button>
       </div>
     </div>
   </div>

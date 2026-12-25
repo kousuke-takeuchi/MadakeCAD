@@ -70,3 +70,39 @@ const MARKS: Record<string, string> = { error: "✗", warning: "⚠", info: "ℹ
 export function severityMark(severity: string): string {
   return MARKS[severity] ?? "•";
 }
+
+/** 一覧に出す指摘1件 (バックエンドの`Diagnostic`のうち、表示に使う項目)。 */
+export interface DiagnosticRow {
+  severity: "error" | "warning" | "info";
+  code: string;
+  message: string;
+  sheet_id: string;
+  entity_ids: string[];
+}
+
+/**
+ * バックエンドが返したチェック結果を、表示用の行の一覧にそろえる。
+ * 配列をそのまま返す形と、`{ diagnostics: [...] }`で包んだ形の両方を受ける。説明文の無い指摘は
+ * 空の説明に、知らない重要度は「情報」にする (読めない項目が1つあっても、ほかの指摘を表示する)。
+ */
+export function normalizeDiagnostics(raw: unknown): DiagnosticRow[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === "object" && Array.isArray((raw as { diagnostics?: unknown }).diagnostics)
+      ? (raw as { diagnostics: unknown[] }).diagnostics
+      : [];
+  const rows: DiagnosticRow[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const d = item as Record<string, unknown>;
+    const severity = d.severity === "error" || d.severity === "warning" ? d.severity : "info";
+    rows.push({
+      severity,
+      code: typeof d.code === "string" ? d.code : "",
+      message: typeof d.message === "string" ? d.message : "",
+      sheet_id: typeof d.sheet_id === "string" ? d.sheet_id : "",
+      entity_ids: Array.isArray(d.entity_ids) ? d.entity_ids.filter((id): id is string => typeof id === "string") : [],
+    });
+  }
+  return rows;
+}
