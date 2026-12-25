@@ -40,7 +40,15 @@ function moduleOption(reference: string, value: string, kind: string, points: nu
 }
 
 function close() {
-  plc.close();
+  void plc.requestClose();
+}
+
+/** 確認が終わるまで、一覧の表示は今のモジュールのままにする (切り替われば追従する)。 */
+function onModuleChange(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const reference = select.value;
+  select.value = plc.moduleRef ?? "";
+  void plc.requestSelectModule(reference);
 }
 
 function fillAddresses() {
@@ -98,7 +106,7 @@ function openGenerate() {
             class="input"
             :disabled="plc.modules.length === 0"
             :value="plc.moduleRef ?? ''"
-            @change="plc.selectModule(($event.target as HTMLSelectElement).value)"
+            @change="onModuleChange"
           >
             <option v-for="m in plc.modules" :key="m.entity_id" :value="m.reference">
               {{ moduleOption(m.reference, m.value, m.kind, m.points) }}

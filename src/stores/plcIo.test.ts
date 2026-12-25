@@ -13,8 +13,10 @@ import {
   type PlcPoint,
   type Project,
 } from "../ipc";
+import { i18n } from "../i18n";
 import { useDocumentStore } from "./document";
 import { autoAddress, autoAddresses, parseAddressIndex, usePlcIoStore } from "./plcIo";
+import { useUnsavedConfirmStore, type UnsavedChoice } from "./unsavedConfirm";
 
 /** 三菱の16点入力ユニット (X0から8進で数える)。 */
 const di16: PlcModuleSpec = {
@@ -504,5 +506,142 @@ describe("PLC I/O sheet generation settings", () => {
       address_style: "mitsubishi",
     });
     expect(store.rows[0].autoAddress).toBe("X0");
+  });
+});
+
+/** 図面に置かれた2枚目のモジュールPLC2。 */
+const module2: PlcModuleInfo = { ...module1, entity_id: "e2", reference: "PLC2" };
+
+/** PLC1の表を開き、1行目の信号名を未保存のまま編集した状態。 */
+async function edited() {
+  mockBackend({ modules: [module1, module2] });
+  const store = await opened();
+  store.updateRow(0, { signalName: "非常停止入力" });
+  return store;
+}
+
+/** 確認ダイアログに答えて、操作が終わるまで待つ。 */
+async function answer(choice: UnsavedChoice, pending: Promise<void>) {
+  useUnsavedConfirmStore().answer(choice);
+  await pending;
+}
+
+describe("PLC I/O editor with unsaved changes", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.restoreAllMocks();
+  });
+
+  // ja: 保存していない編集があるまま閉じると、表の名前を示して保存するかを確認する
+  it("asks whether to save, naming the table, before closing with unsaved edits", async () => {
+    const store = await edited();
+    const pending = store.requestClose();
+    expect(useUnsavedConfirmStore().name).toBe(i18n.global.t("plcIo.titleWith", { reference: "PLC1" }));
+    expect(store.open).toBe(true);
+    await answer("cancel", pending);
+  });
+
+  // ja: 確認で「保存」を選ぶと、割付表を保存してから閉じる
+  it("saves the table and then closes when the user chooses to save", async () => {
+    const sent = spyCommands();
+    const store = await edited();
+    await answer("save", store.requestClose());
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: "set_plc_assignments" });
+    expect(store.open).toBe(false);
+  });
+
+  // ja: 保存に失敗したら閉じずに、入力した内容とエラーを残す
+  it("stays open with the edits when saving fails on close", async () => {
+    vi.spyOn(ipc, "executeCommand").mockRejectedValue(new Error("書き込めません"));
+    const store = await edited();
+    await answer("save", store.requestClose());
+    expect(store.open).toBe(true);
+    expect(store.rows[0].signalName).toBe("非常停止入力");
+    expect(store.dirty).toBe(true);
+    expect(store.error).toContain("書き込めません");
+  });
+
+  // ja: 確認で「保存しない」を選ぶと、何も保存せずに閉じる
+  it("closes without saving when the user chooses not to save", async () => {
+    const sent = spyCommands();
+    const store = await edited();
+    await answer("discard", store.requestClose());
+    expect(sent).toEqual([]);
+    expect(store.open).toBe(false);
+  });
+
+  // ja: 確認で「キャンセル」を選ぶと、表は開いたままで入力した内容も残る
+  it("keeps the table open with its edits when the user cancels closing", async () => {
+    const sent = spyCommands();
+    const store = await edited();
+    await answer("cancel", store.requestClose());
+    expect(sent).toEqual([]);
+    expect(store.open).toBe(true);
+    expect(store.rows[0].signalName).toBe("非常停止入力");
+  });
+
+  // ja: 編集していなければ、確認せずにそのまま閉じる
+  it("closes without asking when nothing was edited", async () => {
+    mockBackend();
+    const store = await opened();
+    await store.requestClose();
+    expect(useUnsavedConfirmStore().name).toBeNull();
+    expect(store.open).toBe(false);
+  });
+
+  // ja: 保存していない編集があるまま別のモジュールを選ぶと、切り替える前に保存するかを確認する
+  it("asks whether to save before switching to another module with unsaved edits", async () => {
+    const store = await edited();
+    const pending = store.requestSelectModule("PLC2");
+    expect(useUnsavedConfirmStore().name).toBe(i18n.global.t("plcIo.titleWith", { reference: "PLC1" }));
+    expect(store.moduleRef).toBe("PLC1");
+    await answer("cancel", pending);
+  });
+
+  // ja: モジュールの切り替えで「保存」を選ぶと、元のモジュールの表を保存してから切り替える
+  it("saves the current module and then switches when the user chooses to save", async () => {
+    const sent = spyCommands();
+    const store = await edited();
+    await answer("save", store.requestSelectModule("PLC2"));
+    const command = sent[0] as { assignments: PlcAssignment[] };
+    expect(command.assignments[0]).toMatchObject({ module_ref: "PLC1", signal_name: "非常停止入力" });
+    expect(store.moduleRef).toBe("PLC2");
+  });
+
+  // ja: モジュールの切り替えで保存に失敗したら、切り替えずに入力した内容を残す
+  it("stays on the current module with the edits when saving fails on switching", async () => {
+    vi.spyOn(ipc, "executeCommand").mockRejectedValue(new Error("書き込めません"));
+    const store = await edited();
+    await answer("save", store.requestSelectModule("PLC2"));
+    expect(store.moduleRef).toBe("PLC1");
+    expect(store.rows[0].signalName).toBe("非常停止入力");
+  });
+
+  // ja: モジュールの切り替えで「保存しない」を選ぶと、何も保存せずに切り替える
+  it("switches without saving when the user chooses not to save", async () => {
+    const sent = spyCommands();
+    const store = await edited();
+    await answer("discard", store.requestSelectModule("PLC2"));
+    expect(sent).toEqual([]);
+    expect(store.moduleRef).toBe("PLC2");
+    expect(store.dirty).toBe(false);
+  });
+
+  // ja: モジュールの切り替えで「キャンセル」を選ぶと、元のモジュールと入力した内容が残る
+  it("stays on the current module with its edits when the user cancels switching", async () => {
+    const store = await edited();
+    await answer("cancel", store.requestSelectModule("PLC2"));
+    expect(store.moduleRef).toBe("PLC1");
+    expect(store.rows[0].signalName).toBe("非常停止入力");
+  });
+
+  // ja: 編集していなければ、確認せずにそのままモジュールを切り替える
+  it("switches modules without asking when nothing was edited", async () => {
+    mockBackend({ modules: [module1, module2] });
+    const store = await opened();
+    await store.requestSelectModule("PLC2");
+    expect(useUnsavedConfirmStore().name).toBeNull();
+    expect(store.moduleRef).toBe("PLC2");
   });
 });
