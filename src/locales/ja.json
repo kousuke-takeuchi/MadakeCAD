@@ -44,8 +44,6 @@
       "redetect": "再検出",
       "detecting": "検出中...",
       "settingsGroup": "エージェント設定",
-      "autoApprove": "自動許可モード",
-      "autoApproveDesc": "確認なしでClaudeが図面の編集を続けます。すべての編集は元に戻せます (現在は常に自動で適用します)",
       "autoRead": "図面の自動読み取り",
       "autoReadDesc": "会話開始時にプロジェクトとネットリストを共有します",
       "advancedGroup": "詳細設定",

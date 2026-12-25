@@ -142,8 +142,8 @@ async fn verify_returns_diagnostics() {
     assert!(codes.contains(&"erc.unconnected_pin"), "{codes:?}");
 }
 
-/// GET /api/v1/verify/report returns the diagnostics together with the calculation state and its assumptions.
-/// GET /api/v1/verify/report は指摘と一緒に、回路計算の状態と計算の前提を返す。
+/// GET /api/v1/verify/report returns the diagnostics together with the calculation state, its assumptions and the revision of the drawing it was calculated from.
+/// GET /api/v1/verify/report は指摘と一緒に、回路計算の状態、計算の前提、計算したときの図面のrevisionを返す。
 #[tokio::test]
 async fn verify_report_returns_the_state_and_assumptions() {
     let mut project = Project::new("検証テスト");
@@ -161,6 +161,15 @@ async fn verify_report_returns_the_state_and_assumptions() {
     });
     project.sheets[0].entities.insert(entity.id(), entity);
     let doc = SharedDoc::new(Engine::new(project));
+    // 1回編集して、revisionを0から進めておく
+    let revision = {
+        let mut engine = doc.engine.lock().unwrap();
+        engine
+            .execute(madake_core::Command::RenameSheet { sheet_id, name: "検証".into() })
+            .expect("rename");
+        engine.revision()
+    };
+    assert!(revision > 0);
     let agent = madake_mcp::agent::manager(&doc, 9310);
     agent.set_executable(Some(fake_claude()));
     let parts = madake_mcp::open_parts(
@@ -182,6 +191,7 @@ async fn verify_report_returns_the_state_and_assumptions() {
     // 電源のない図面なので、回路計算は実行せず、前提もない
     assert_eq!(body["solve"]["state"], "not_run", "{body:?}");
     assert_eq!(body["solve"]["cause"], "no_source", "{body:?}");
+    assert_eq!(body["revision"], serde_json::json!(revision), "{body:?}");
     assert_eq!(body["assumptions"], serde_json::json!([]));
     let diags = body["diagnostics"].as_array().expect("diagnostics array");
     let codes: Vec<&str> = diags.iter().filter_map(|d| d["code"].as_str()).collect();
@@ -325,6 +335,8 @@ async fn simulate_op_returns_result() {
     let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["voltage"], 24.0);
+    // 計算したときの図面のrevisionが付く (画面が結果の古さを判定するのに使う)
+    assert!(body["revision"].is_u64(), "{body:?}");
     let l1_amps = |body: &Value| {
         body["components"]
             .as_array()
@@ -932,10 +944,10 @@ async fn export_report_bom_looks_part_numbers_up_in_the_parts_database() {
     assert_eq!(res.status(), StatusCode::OK);
     let csv = std::fs::read_to_string(&csv_path).unwrap();
     assert!(
-        csv.contains(",\"K1, K2\",TEST-BOM-01,relay_coil,2,MakerR,Relay,1500,JPY,3000,https://example.com/relay\n"),
+        csv.contains(",\"K1, K2\",TEST-BOM-01,リレーコイル,2,MakerR,Relay,1500,JPY,3000,https://example.com/relay\n"),
         "{csv}"
     );
-    assert!(csv.contains(",K3,TEST-BOM-99,relay_coil,1,,,,,,\n"), "{csv}");
+    assert!(csv.contains(",K3,TEST-BOM-99,リレーコイル,1,,,,,,\n"), "{csv}");
     assert!(csv.contains(",,合計,,,,単価未登録 1 行を除く,,JPY,3000,\n"), "{csv}");
     std::fs::remove_dir_all(&dir).ok();
 }

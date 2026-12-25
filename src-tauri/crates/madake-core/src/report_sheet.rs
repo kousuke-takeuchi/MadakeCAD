@@ -1133,7 +1133,8 @@ mod tests {
         assert!(t.contains(&"参照記号".to_string()), "{t:?}");
         assert!(t.contains(&"TB1".to_string()), "{t:?}");
         assert!(t.contains(&"端子台 BN4P".to_string()), "{t:?}");
-        assert!(t.contains(&"terminal_block_4p".to_string()), "{t:?}");
+        let name = crate::symbol::resolve_symbol("terminal_block_4p").unwrap().name_ja;
+        assert!(t.contains(&name), "{t:?}");
     }
 
     /// Exporting the BOM with a parts catalog fills the catalog columns in both the CSV and the PDF, and the CSV row count includes the total row.

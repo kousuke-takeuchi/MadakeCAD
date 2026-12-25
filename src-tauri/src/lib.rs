@@ -464,7 +464,7 @@ fn simulate_op(
     shorts: Option<Vec<String>>,
     case_id: Option<madake_core::EntityId>,
     operated: Option<Vec<String>>,
-) -> Result<madake_core::sim::SimOpResult, String> {
+) -> Result<madake_mcp::link_api::AtRevision<madake_core::sim::SimOpResult>, String> {
     let engine = state.doc.engine.lock().unwrap();
     let project = engine.project();
     let sheet = match sheet_id {
@@ -480,7 +480,8 @@ fn simulate_op(
         operated: operated.unwrap_or_default(),
     };
     let opts = madake_core::sim::options_for_case(project, Some(sheet.id), case_id, opts)?;
-    madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &opts).map_err(|e| e.to_string())
+    let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &opts).map_err(|e| e.to_string())?;
+    Ok(madake_mcp::link_api::AtRevision { revision: engine.revision(), result })
 }
 
 #[tauri::command]
@@ -514,24 +515,25 @@ fn run_verification(
     ))
 }
 
-/// `run_verification` の指摘に、回路計算の状態と計算の前提を添えて返す。
+/// `run_verification` の指摘に、回路計算の状態と計算の前提、計算したときの図面のrevisionを添えて返す。
 #[tauri::command]
 fn run_verification_report(
     state: State<AppState>,
     sheet_id: Option<madake_core::SheetId>,
-) -> Result<madake_core::verify::VerifyReport, String> {
+) -> Result<madake_mcp::link_api::AtRevision<madake_core::verify::VerifyReport>, String> {
     let engine = state.doc.engine.lock().unwrap();
     let project = engine.project();
-    let Some(id) = sheet_id else {
-        return Ok(madake_core::verify::verify_project_report(project));
+    let revision = engine.revision();
+    let report = match sheet_id {
+        None => madake_core::verify::verify_project_report(project),
+        Some(id) => {
+            let sheet = project
+                .sheet(id)
+                .ok_or_else(|| format!("sheet not found: {id}"))?;
+            madake_core::verify::verify_sheet_report(sheet, &sheet_symbol_defs(sheet))
+        }
     };
-    let sheet = project
-        .sheet(id)
-        .ok_or_else(|| format!("sheet not found: {id}"))?;
-    Ok(madake_core::verify::verify_sheet_report(
-        sheet,
-        &sheet_symbol_defs(sheet),
-    ))
+    Ok(madake_mcp::link_api::AtRevision { revision, result: report })
 }
 
 #[tauri::command]

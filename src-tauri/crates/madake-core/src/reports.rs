@@ -175,7 +175,7 @@ pub fn bom_rows(project: &Project) -> Vec<Vec<String>> {
 /// 部品表の行 ([`BOM_COLUMNS`] と同じ並び)。図面シート化からも使う。
 ///
 /// 先頭5列は図面から: 全シート横断で (型番/値, シンボル) ごとに集計し、参照記号を昇順で
-/// 列挙する。部品の行は、行の中で一番小さい参照記号の順 (英字、次に番号) に並ぶ。参照記号の
+/// 列挙する。「シンボル」欄はシンボルの日本語名 (無ければ英語名、定義が無ければid)。集計はidで行う。部品の行は、行の中で一番小さい参照記号の順 (英字、次に番号) に並ぶ。参照記号の
 /// 無い行は部品の行の最後。同じ参照記号なら型番、シンボルの順。アイテム番号は参照記号ごとに [`crate::panel::item_numbers`] から引き、
 /// 1行に複数の部品がまとまっているときは番号を小さい順に並べる。電線集約行・端子台付属品行が
 /// この順で後ろに続く。
@@ -270,6 +270,8 @@ fn base_bom_rows_with(
     defs_for: impl Fn(&crate::model::Sheet) -> Vec<crate::symbol::SymbolDef>,
 ) -> Vec<Vec<String>> {
     let item_numbers = crate::panel::item_numbers(project);
+    // シンボルの列に印字する名前 (id → 名前)。集計と並び順はidのままで、印字だけを置き換える
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
     let mut groups: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     // 部分表示 (1つの機器を複数の図に分けて描くブロック) は、同じ参照記号なら1つの部品。
     // 型番は、シート順→シート内の並び順で最初の「空でない型番」を取る
@@ -281,6 +283,11 @@ fn base_bom_rows_with(
     // 配置比較用の複製シートは数えない (この下の集計もすべて同じ)
     for sheet in project.real_sheets() {
         let defs = defs_for(sheet);
+        for d in &defs {
+            if let Some(name) = [&d.name_ja, &d.name].into_iter().find(|n| !n.trim().is_empty()) {
+                names.entry(d.id.clone()).or_insert_with(|| name.clone());
+            }
+        }
         let marks: std::collections::BTreeSet<&str> =
             defs.iter().filter(|d| d.is_net_mark()).map(|d| d.id.as_str()).collect();
         let throughs: std::collections::BTreeSet<&str> =
@@ -379,7 +386,7 @@ fn base_bom_rows_with(
                     .join(", "),
                 refs.join(", "),
                 value,
-                symbol_id,
+                names.get(&symbol_id).cloned().unwrap_or(symbol_id),
                 refs.len().to_string(),
             ]
         })
@@ -1121,7 +1128,7 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
                     mate,
                     remark,
                     wire_number(w).unwrap_or_else(|| label_of_wire(nets, w.id)),
-                    w.color.clone(),
+                    crate::wire_note::color_report(&w.color),
                     fmt_num(w.sq),
                     w.length_m.map(fmt_num).unwrap_or_default(),
                     crate::wire_parts::wire_part_number(project, w).unwrap_or_default(),
@@ -1166,7 +1173,7 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
                     mate,
                     remark,
                     wire_no,
-                    core.color.clone(),
+                    crate::wire_note::color_report(&core.color),
                     fmt_num(c.sq),
                     c.length_m.map(fmt_num).unwrap_or_default(),
                     c.part_no.clone(),
@@ -1325,7 +1332,7 @@ mod tests {
             defs
         });
         assert_eq!(rows.len(), 1, "{rows:?}");
-        assert_eq!(rows[0][3], "test_blank_mark");
+        assert_eq!(rows[0][3], "ネットの印");
     }
 
     /// The parts list leaves out power rails, and counts the contacts of one connector designator as one connector (several designators, several rows' worth).
@@ -1350,7 +1357,7 @@ mod tests {
         put("power_rail", "", "V5");
         let rows = base_bom_rows(&project);
         assert_eq!(rows.len(), 1, "{rows:?}");
-        assert_eq!((rows[0][1].as_str(), rows[0][3].as_str(), rows[0][4].as_str()), ("J7, J8", "connector_contact", "2"));
+        assert_eq!((rows[0][1].as_str(), rows[0][3].as_str(), rows[0][4].as_str()), ("J7, J8", "コネクタ接点(配線の途中)", "2"));
     }
 
     fn mark_at(x: f64, y: f64) -> Entity {
@@ -1480,7 +1487,7 @@ mod tests {
         project.sheet_mut(sid).unwrap().entities.insert(e.id(), e);
         let row = bom_rows(&project).into_iter().next().expect("1行");
         assert_eq!(row[0], "");
-        assert_eq!(&row[1..5], ["R1", "10k", "resistor", "1"]);
+        assert_eq!(&row[1..5], ["R1", "10k", "抵抗器", "1"]);
     }
 
     /// The BOM has no wire roll-up rows at all when the project has no wires (a project with only components is unaffected).
@@ -1589,7 +1596,7 @@ mod tests {
         let rows = bom_rows_with(&priced_project(), &BomCatalog::new());
         let b = row_of(&rows, "SAMPLE-B");
         assert_eq!(b.len(), BOM_COLUMNS.len());
-        assert_eq!(&b[1..5], ["R3", "SAMPLE-B", "resistor", "1"]);
+        assert_eq!(&b[1..5], ["R3", "SAMPLE-B", "抵抗器", "1"]);
         assert!(b[5..].iter().all(String::is_empty), "{b:?}");
         assert!(rows.iter().all(|r| r[2] != BOM_TOTAL), "単価が無ければ合計行は出ない");
     }
@@ -1652,7 +1659,7 @@ mod tests {
         let mut lines = csv.lines();
         assert_eq!(lines.next().unwrap(), BOM_COLUMNS.join(","));
         assert!(
-            csv.contains(",\"R1, R2\",SAMPLE-A,resistor,2,MakerA,Resistor A,12.5,JPY,25,https://example.com/Resistor A\n"),
+            csv.contains(",\"R1, R2\",SAMPLE-A,抵抗器,2,MakerA,Resistor A,12.5,JPY,25,https://example.com/Resistor A\n"),
             "{csv}"
         );
     }
@@ -1804,7 +1811,7 @@ mod tests {
         let bom = bom_rows(&project);
         assert!(
             bom.iter()
-                .any(|r| r[1] == "CTRL1" && r[2] == "MainController" && r[3] == "block" && r[4] == "1"),
+                .any(|r| r[1] == "CTRL1" && r[2] == "MainController" && r[3] == "ブロック(汎用機器)" && r[4] == "1"),
             "部品表にブロックが無い: {bom:?}"
         );
     }
@@ -2139,6 +2146,93 @@ mod tests {
         assert_eq!(by_no("2")[10], "", "囲みの外は空欄");
     }
 
+    /// The symbol column of the parts list prints each symbol's Japanese name, not its library key.
+    /// 部品表のシンボルの列には、ライブラリのキーではなくシンボルの日本語名が出る。
+    #[test]
+    fn bom_prints_the_japanese_symbol_name() {
+        let mut project = Project::new("t");
+        let sid = project.sheets[0].id;
+        let e = sym("R1", "10k");
+        project.sheet_mut(sid).unwrap().entities.insert(e.id(), e);
+        let name = crate::symbol::resolve_symbol("resistor").unwrap().name_ja;
+        assert_eq!(data_rows(&bom_csv(&project))[0][3], name);
+    }
+
+    /// A symbol without a Japanese name is printed with its English name, without any name with its key, and an unknown symbol with its key.
+    /// 日本語名の無いシンボルは英語名、名前がどちらも無いシンボルと定義の見つからないシンボルはキーで出る。
+    #[test]
+    fn bom_symbol_cell_falls_back_to_the_name_and_then_the_key() {
+        let mut project = Project::new("t");
+        let sid = project.sheets[0].id;
+        let sheet = project.sheet_mut(sid).unwrap();
+        for (r, id) in [("R1", "test_english"), ("R2", "test_nameless"), ("R3", "test_unknown")] {
+            let mut e = sym(r, "");
+            if let Entity::Symbol(s) = &mut e {
+                s.symbol_id = id.into();
+            }
+            sheet.entities.insert(e.id(), e);
+        }
+        let rows = base_bom_rows_with(&project, |_| {
+            let mut english = crate::symbol::test_net_mark("test_english", "");
+            english.name_ja = " ".into();
+            let mut nameless = crate::symbol::test_net_mark("test_nameless", "");
+            nameless.name_ja = String::new();
+            nameless.name = String::new();
+            vec![english, nameless]
+        });
+        let cells: Vec<&str> = rows.iter().map(|r| r[3].as_str()).collect();
+        assert_eq!(cells, ["Net mark", "test_nameless", "test_unknown"]);
+    }
+
+    /// Two different symbols that happen to share a name stay on separate rows of the parts list.
+    /// 名前が同じでも別のシンボルは、部品表で別の行のままになる。
+    #[test]
+    fn bom_keeps_two_symbols_with_the_same_name_on_separate_rows() {
+        let mut project = Project::new("t");
+        let sid = project.sheets[0].id;
+        let sheet = project.sheet_mut(sid).unwrap();
+        for (r, id) in [("X1", "test_a"), ("X2", "test_b")] {
+            let mut e = sym(r, "SAME");
+            if let Entity::Symbol(s) = &mut e {
+                s.symbol_id = id.into();
+            }
+            sheet.entities.insert(e.id(), e);
+        }
+        let rows = base_bom_rows_with(&project, |_| {
+            ["test_a", "test_b"].map(|id| crate::symbol::test_net_mark(id, "")).to_vec()
+        });
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!((rows[0][3].as_str(), rows[1][3].as_str()), ("ネットの印", "ネットの印"));
+    }
+
+    /// The colour column of the wire list prints the Japanese name of a standard colour and leaves any other text as typed.
+    /// 電線リストの線色の列は、標準の色を日本語名で出し、それ以外の文字は入力のまま出す。
+    #[test]
+    fn wire_list_prints_japanese_colour_names() {
+        for (stored, printed) in [("red", "赤"), ("light_blue", "水色"), ("水色", "水色"), ("TB-Rd", "TB-Rd"), ("", "")] {
+            let project = one_wire_project(|w| w.color = stored.into());
+            assert_eq!(data_rows(&wire_list_csv(&project))[0][6], printed, "{stored:?}");
+        }
+    }
+
+    /// A wire stored as light_blue still finds its part number in a table row written as 水色.
+    /// light_blueで保存した配線も、「水色」と書いた電線品番表の行から品番を引ける。
+    #[test]
+    fn wire_list_finds_the_part_number_from_a_japanese_table_row() {
+        let mut project = one_wire_project(|w| {
+            w.color = "light_blue".into();
+            w.sq = 0.3;
+        });
+        project.wire_parts = vec![WirePart {
+            part_no: "SAMPLE0001".into(),
+            color: "水色".into(),
+            sq: 0.3,
+            note: String::new(),
+        }];
+        let row = data_rows(&wire_list_csv(&project))[0].clone();
+        assert_eq!((row[6].as_str(), row[9].as_str()), ("水色", "SAMPLE0001"));
+    }
+
     /// The wire list contains each wire's color, gauge, length and part number.
     /// 電線リストには各ワイヤの線色・線径・長さ・品番が載る。
     #[test]
@@ -2150,7 +2244,7 @@ mod tests {
             w.part_no = Some("SAMPLE0001".into());
         });
         let row = data_rows(&wire_list_csv(&project))[0].clone();
-        assert_eq!(&row[6..11], ["red", "0.75", "0.4", "SAMPLE0001", ""]);
+        assert_eq!(&row[6..11], ["赤", "0.75", "0.4", "SAMPLE0001", ""]);
     }
 
     /// The part-number column of the wire list is filled from the project's wire-part table (colour + gauge), so wires never have to be given a part number one by one.
@@ -2246,7 +2340,7 @@ mod tests {
         assert_eq!(rows.len(), 4, "{rows:?}");
         assert_eq!(
             rows[0],
-            ["Sheet1", "J45:1", "USB1:1", "", "", "", "red", "0.2", "0.3", "", "W45", "W45/VBUS"]
+            ["Sheet1", "J45:1", "USB1:1", "", "", "", "赤", "0.2", "0.3", "", "W45", "W45/VBUS"]
                 .map(String::from)
                 .to_vec()
         );
@@ -2727,7 +2821,7 @@ mod tests {
             part("relay_contact_no", "K1", ""),
             part("relay_contact_nc", "K1", ""),
         ]);
-        assert_eq!(bom_brief(&project), vec![brief("K1", "MY2N", "relay_coil", "1")]);
+        assert_eq!(bom_brief(&project), vec![brief("K1", "MY2N", "リレーコイル", "1")]);
     }
 
     /// Two relays with the same part number share one parts list row with quantity 2.
@@ -2738,7 +2832,7 @@ mod tests {
         for k in ["K1", "K2"] {
             put(&mut project, 0, [part("relay_coil", k, "MY2N"), part("relay_contact_no", k, "")]);
         }
-        assert_eq!(bom_brief(&project), vec![brief("K1, K2", "MY2N", "relay_coil", "2")]);
+        assert_eq!(bom_brief(&project), vec![brief("K1, K2", "MY2N", "リレーコイル", "2")]);
     }
 
     /// Contacts of one relay without a drawn coil still count as one part.
@@ -2747,7 +2841,7 @@ mod tests {
     fn contacts_without_a_coil_count_as_one_part() {
         let mut project = Project::new("t");
         put(&mut project, 0, [part("relay_contact_no", "K1", ""), part("relay_contact_no", "K1", "")]);
-        assert_eq!(bom_brief(&project), vec![brief("K1", "", "relay_contact_no", "1")]);
+        assert_eq!(bom_brief(&project), vec![brief("K1", "", "リレー接点(a接点)", "1")]);
     }
 
     /// A coil and contacts drawn on different sheets count as one relay.
@@ -2758,7 +2852,7 @@ mod tests {
         project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
         put(&mut project, 0, [part("relay_coil", "K1", "MY2N")]);
         put(&mut project, 1, [part("relay_contact_no", "K1", "")]);
-        assert_eq!(bom_brief(&project), vec![brief("K1", "MY2N", "relay_coil", "1")]);
+        assert_eq!(bom_brief(&project), vec![brief("K1", "MY2N", "リレーコイル", "1")]);
     }
 
     /// Single-pole plugs and sockets that share one reference designator count as one connector.
@@ -2863,7 +2957,7 @@ mod tests {
         ]);
         assert_eq!(
             bom_brief(&project),
-            vec![brief("J5", "B2B-XH", "connector_socket", "1"), brief("J5", "XHP-2", "connector_plug", "1")]
+            vec![brief("J5", "B2B-XH", "差込接続器 ソケット(雌)", "1"), brief("J5", "XHP-2", "差込接続器 プラグ(雄)", "1")]
         );
     }
 
@@ -2873,7 +2967,7 @@ mod tests {
     fn connector_halves_with_the_same_part_number_count_as_one() {
         let mut project = Project::new("t");
         put(&mut project, 0, [part("connector_socket", "J5", "SAMPLE-CN"), part("connector_plug", "J5", " SAMPLE-CN ")]);
-        assert_eq!(bom_brief(&project), vec![brief("J5", "SAMPLE-CN", "connector_plug", "1")]);
+        assert_eq!(bom_brief(&project), vec![brief("J5", "SAMPLE-CN", "差込接続器 プラグ(雄)", "1")]);
     }
 
     /// A wire between a label and a joint keeps the label name when the only device is the one already written at the joint end.
@@ -3073,7 +3167,7 @@ mod tests {
     fn part_order(project: &Project) -> Vec<(String, String)> {
         bom_rows(project)
             .into_iter()
-            .filter(|r| r[3] == "resistor")
+            .filter(|r| r[3] == "抵抗器")
             .map(|r| (r[1].clone(), r[2].clone()))
             .collect()
     }
@@ -3126,7 +3220,7 @@ mod tests {
         let mut project = Project::new("t");
         put(&mut project, 0, [part("resistor", "R1", "A"), part("capacitor", "R1", "A")]);
         let symbols: Vec<String> = bom_rows(&project).into_iter().map(|r| r[3].clone()).collect();
-        assert_eq!(symbols, ["capacitor", "resistor"]);
+        assert_eq!(symbols, ["コンデンサ", "抵抗器"]);
     }
 
     /// Wire rows stay after the part rows even though they carry no reference designator.
@@ -3140,7 +3234,7 @@ mod tests {
         }
         put(&mut project, 0, [wire]);
         let kinds: Vec<String> = bom_rows(&project).into_iter().map(|r| r[3].clone()).collect();
-        assert_eq!(kinds, ["resistor", "resistor", BOM_WIRE_KIND]);
+        assert_eq!(kinds, ["抵抗器", "抵抗器", BOM_WIRE_KIND]);
     }
 
     /// Text starting with an equals sign or an at sign is always written with a leading single quote.

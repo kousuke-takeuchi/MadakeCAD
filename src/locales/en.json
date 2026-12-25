@@ -44,8 +44,6 @@
       "redetect": "Re-detect",
       "detecting": "Detecting...",
       "settingsGroup": "Agent settings",
-      "autoApprove": "Auto-approve mode",
-      "autoApproveDesc": "Claude keeps editing the drawing without confirmation. Every edit can be undone (always on in A1)",
       "autoRead": "Auto-read drawing",
       "autoReadDesc": "Shares the project and netlist when a conversation starts",
       "advancedGroup": "Advanced",

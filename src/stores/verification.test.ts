@@ -14,7 +14,14 @@ const diag = (severity: Diagnostic["severity"], code: string): Diagnostic => ({
   entity_ids: ["e1"],
 });
 
-const report = (diagnostics: Diagnostic[] = [], solve: SolveStatus = { state: "solved" }, assumptions: string[] = []): VerifyReport => ({
+/** 検証の結果。revisionを省くと、いまの図面のrevisionで計算した結果になる。 */
+const report = (
+  diagnostics: Diagnostic[] = [],
+  solve: SolveStatus = { state: "solved" },
+  assumptions: string[] = [],
+  revision: number = useDocumentStore().revision,
+): VerifyReport => ({
+  revision,
   diagnostics,
   solve,
   assumptions,
@@ -130,10 +137,26 @@ describe("verification store", () => {
     doc.revision = 3;
     const store = useVerificationStore();
     vi.spyOn(ipc, "verifyReport").mockImplementation(async () => {
+      const result = report([]);
       doc.revision = 4;
-      return report([]);
+      return result;
     });
     await store.run(null);
+    expect(store.stale).toBe(true);
+  });
+
+  // ja: 図面の変更の通知が検証の結果より遅れて届いても、結果は古い扱いにならない
+  it("does not treat a result as stale when the drawing's change arrives after the result", async () => {
+    const doc = useDocumentStore();
+    doc.revision = 3;
+    const store = useVerificationStore();
+    answer(report([], { state: "solved" }, [], 5));
+    await store.run(null);
+    expect(store.stale).toBe(false);
+    doc.revision = 5;
+    expect(store.stale).toBe(false);
+    expect(store.passed).toBe(true);
+    doc.revision = 6;
     expect(store.stale).toBe(true);
   });
 

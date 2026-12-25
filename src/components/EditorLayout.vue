@@ -141,10 +141,13 @@ onBeforeUnmount(() => {
         <FileTabs />
         <CanvasView />
         <ToastHost />
-        <SimulationPanel />
-        <VerificationPanel />
-        <VariantsPanel />
-        <SearchResultsPanel />
+        <!-- 下部のパネルは同時に開ける。合計の高さを抑えて、図面の表示を半分以上残す (各パネルが縮む) -->
+        <div class="bottom-panels">
+          <SimulationPanel />
+          <VerificationPanel />
+          <VariantsPanel />
+          <SearchResultsPanel />
+        </div>
       </div>
       <PropertiesPanel />
     </div>
@@ -191,5 +194,17 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+.bottom-panels {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 45%;
+  overflow-y: auto;
+}
+/* 各パネルは自分の高さの上限まで広がり、足りないときは縮んで中の一覧がスクロールする (見出しは隠れない) */
+.bottom-panels > .panel {
+  flex: 0 1 auto;
+  min-height: 72px;
 }
 </style>

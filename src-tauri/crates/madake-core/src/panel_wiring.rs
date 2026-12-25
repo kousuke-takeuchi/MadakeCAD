@@ -14,6 +14,7 @@ use crate::model::{Entity, EntityId, Project, SheetKind};
 use crate::netlist::pin_positions;
 use crate::report_sheet::{body_bottom, page_open, report_title_block, table_top, ReportKind, ReportMeta, REPORT_PAPER};
 use crate::reports::csv_row;
+use crate::wire_note::color_report;
 use crate::svg::{line_el, rect_el, text_el, FRAME_MARGIN};
 use crate::symbol::{sheet_symbol_defs, DefIndex};
 
@@ -122,7 +123,7 @@ pub fn panel_wiring_csv(project: &Project) -> String {
                 r.pin.clone(),
                 r.wire_no.clone(),
                 r.dest.clone(),
-                r.color.clone(),
+                color_report(&r.color),
                 sq_text(r.sq),
             ]));
             out.push('\n');
@@ -191,7 +192,7 @@ pub fn panel_wiring_svg(project: &Project) -> Vec<String> {
                     let edge = x + BOX_W;
                     text_el(&mut out, edge - 1.5, cy + FONT * 0.35, FONT, "#000", "end", &r.pin);
                     line_el(&mut out, edge, cy, edge + LEAD, cy, 0.25, "#000");
-                    let spec = [r.color.as_str(), &sq_text(r.sq)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+                    let spec = [color_report(&r.color).as_str(), &sq_text(r.sq)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
                     let label = [r.wire_no.as_str(), &format!("→{}", r.dest), spec.as_str()]
                         .into_iter()
                         .filter(|s| !s.is_empty() && *s != "→")
@@ -275,7 +276,17 @@ mod tests {
         );
         let csv = panel_wiring_csv(&project());
         assert!(csv.starts_with(&PANEL_WIRING_COLUMNS.join(",")));
-        assert!(csv.contains("盤 CP-1,K1,SAMPLE-K,2,101,F1:1,black,1.25\n"), "{csv}");
+        assert!(csv.contains("盤 CP-1,K1,SAMPLE-K,2,101,F1:1,黒,1.25\n"), "{csv}");
+    }
+
+    /// The colour column and the sheet of the panel wiring print the Japanese colour name.
+    /// 盤内配線図の線色の列と図面ページには、日本語の色名が出る。
+    #[test]
+    fn the_panel_wiring_prints_japanese_colour_names() {
+        let csv = panel_wiring_csv(&project());
+        assert!(csv.contains(",F1:1,黒,1.25\n"), "{csv}");
+        let pages = panel_wiring_svg(&project()).join("");
+        assert!(pages.contains("黒 1.25") && !pages.contains("black 1.25"), "{pages}");
     }
 
     /// A run-cable breakout wire on a pin is listed with its core's colour and the cable's gauge, not blank.
@@ -301,7 +312,7 @@ mod tests {
         let pages = panel_wiring_svg(&project());
         assert_eq!(pages.len(), 1);
         assert!(pages[0].contains("K1  SAMPLE-K"));
-        assert!(pages[0].contains("101  →F1:1  black 1.25"), "{}", pages[0]);
+        assert!(pages[0].contains("101  →F1:1  黒 1.25"), "{}", pages[0]);
         let empty = panel_wiring_svg(&Project::new("空"));
         assert_eq!(empty.len(), 1);
     }

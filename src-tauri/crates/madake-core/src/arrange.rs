@@ -301,11 +301,33 @@ pub fn units(sheet: &Sheet, defs: &[SymbolDef]) -> Vec<Unit> {
         }
     }
 
-    mains
+    // ピンどうしが同じ位置の単位は、離すと接続が切れるので1つにまとめる (主は小さい方のid)。
+    // 基準の点は、まとめた主のうち一番左 (同じなら上) のもの (idの並びに左右されない)。
+    let mut anchors: BTreeMap<EntityId, Point> =
+        mains.iter().map(|m| (*m, anchor_of(&sheet.entities[m]).unwrap_or(Point::new(0.0, 0.0)))).collect();
+    for (i, a) in pp.iter().enumerate() {
+        for b in pp.iter().skip(i + 1).filter(|b| b.entity != a.entity && near(a.pos, b.pos)) {
+            let of = |e: EntityId| members.iter().find(|(_, s)| s.contains(&e)).map(|(m, _)| *m);
+            let (Some(x), Some(y)) = (of(a.entity), of(b.entity)) else { continue };
+            if x == y {
+                continue;
+            }
+            let (keep, gone) = (x.min(y), x.max(y));
+            let set = members.remove(&gone).unwrap_or_default();
+            members.entry(keep).or_default().extend(set);
+            if let Some(q) = anchors.remove(&gone) {
+                let p = anchors.entry(keep).or_insert(q);
+                if q.x.total_cmp(&p.x).then(q.y.total_cmp(&p.y)).is_lt() {
+                    *p = q;
+                }
+            }
+        }
+    }
+
+    members
         .iter()
-        .map(|m| {
-            let set = &members[m];
-            let anchor = anchor_of(&sheet.entities[m]).unwrap_or(Point::new(0.0, 0.0));
+        .map(|(m, set)| {
+            let anchor = anchors[m];
             let mut b: Option<(f64, f64, f64, f64)> = None;
             for id in set {
                 let Some(e) = sheet.entities.get(id) else { continue };
@@ -2644,6 +2666,30 @@ mod tests {
         let after = apply(&sh, &arrange(&sh));
         assert_eq!(at_of(&after, c1).x, at_of(&after, c2).x);
         assert_eq!(at_of(&after, c1).x, 100.0);
+    }
+
+    /// Parts whose pins coincide move as one unit.
+    /// ピンが重なる部品は1つの単位として動く。
+    #[test]
+    fn parts_joined_pin_to_pin_move_as_one_unit() {
+        let mut sh = new_sheet();
+        let parts = [
+            place(&mut sh, "box2", (50.0, 50.0), "A1"),
+            place(&mut sh, "box2", (70.0, 50.0), "A2"),
+            place(&mut sh, "box2", (90.0, 50.0), "A3"),
+        ];
+        let a4 = place(&mut sh, "box2", (113.0, 50.0), "A4");
+        old_wire(&mut sh, &[(100.0, 50.0), (103.0, 50.0)]);
+        let us = units(&sh, &defs());
+        assert_eq!(us.len(), 2, "A1-A3 are one unit");
+        let plan = arrange(&sh);
+        let after = apply(&sh, &plan);
+        assert!(at_of(&after, a4).x > 113.0, "A4 is pushed away");
+        for w in parts.windows(2) {
+            let (a, b) = (at_of(&after, w[0]), at_of(&after, w[1]));
+            assert_eq!((b.x - a.x, b.y - a.y), (20.0, 0.0));
+        }
+        assert_eq!(pin_partition(&sh, &defs()), pin_partition(&after, &defs()));
     }
 
     /// A power mark, a tag label and a nearby note move together with their part.
