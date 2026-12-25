@@ -76,4 +76,64 @@ describe("simulation right-click menu", () => {
     expect(nearestPin(sym, { ...def, pins: [] } as SymbolDef, at(0, 10))).toBeNull();
     expect(simMenuItems("f1", sheet, () => undefined, at(0, 10), null)).toEqual([]);
   });
+
+  const part = (over: object) => ({ id: "x", pins: [], category: "switch", ...over }) as unknown as SymbolDef;
+  const kinds = (d: SymbolDef) => simMenuItems("f1", sheet, () => d, at(0, 10), null).map((i) => i.kind);
+
+  // ja: 切り替えられる部品の上では「操作した状態にする」と「開路にする」が出る
+  it("offers to operate or open a part that can switch", () => {
+    for (const d of [
+      part({}),
+      part({ category: "relay", id: "relay_contact_no" }),
+      part({ category: "user", id: "my_contact" }),
+      part({ category: "user", sim: { role: "conductor" } }),
+    ]) {
+      expect(kinds(d), JSON.stringify(d)).toEqual(["operate", "open_switch"]);
+    }
+  });
+
+  // ja: ヒューズと遮断器は常に閉じているので、「開路にする」だけが出る
+  it("offers only to open a fuse or a breaker", () => {
+    for (const d of [
+      part({ category: "protection" }),
+      part({ category: "protection", id: "fuse" }),
+      part({ category: "user", sim: { role: "fuse" } }),
+    ]) {
+      expect(kinds(d), JSON.stringify(d)).toEqual(["open_switch"]);
+    }
+  });
+
+  // ja: すでに操作指定があるヒューズでは「操作を解除」が出る
+  it("offers to release a fuse the case already operates", () => {
+    const c = { ...caseWith([]), operated: ["F1"] };
+    const items = simMenuItems("f1", sheet, () => part({ category: "protection" }), at(0, 10), c);
+    expect(items.map((i) => i.kind)).toEqual(["release", "open_switch"]);
+  });
+
+  // ja: ランプ、コイル、電源、コネクタ接点のように切り替えない部品では出さない
+  it("offers neither on parts that do not switch", () => {
+    for (const d of [
+      part({ category: "output", id: "lamp" }),
+      part({ category: "relay", id: "relay_coil" }),
+      part({ category: "switch", sim: { role: "source" } }),
+      part({ category: "connector", id: "connector_contact", through: true }),
+    ]) {
+      expect(kinds(d), JSON.stringify(d)).toEqual([]);
+    }
+  });
+
+  // ja: ケースで操作中、開路中の部品では「操作を解除」「開路を解除」が出る
+  it("offers to release or close a part the case already operates or opens", () => {
+    const c = { ...caseWith([]), operated: ["F1"], open_switches: ["F1"] };
+    expect(simMenuItems("f1", sheet, () => part({}), at(0, 10), c)).toEqual([
+      { kind: "release", reference: "F1" },
+      { kind: "close_switch", reference: "F1" },
+    ]);
+  });
+
+  // ja: 参照記号の無い部品では操作も開路も出さない
+  it("offers neither on a part without a reference", () => {
+    const blank = { id: "s", entities: { f1: { ...sym, reference: "" } } } as unknown as Sheet;
+    expect(simMenuItems("f1", blank, () => part({}), at(0, 10), null)).toEqual([]);
+  });
 });

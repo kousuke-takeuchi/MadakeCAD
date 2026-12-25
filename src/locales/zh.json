@@ -319,7 +319,8 @@
     "viewClassGroup": "显示类别",
     "simFailedLog": "SIM  失败: {error}",
     "simDoneLog": "SIM  已求解 DC 工作点({count} 个元件)",
-    "verifyDoneLog": "校验完成: 错误 {error} / 警告 {warning} / 信息 {info}"
+    "verifyDoneLog": "校验完成: 错误 {error} / 警告 {warning} / 信息 {info}",
+    "verifyFailedLog": "无法进行检查：{error}"
   },
   "templates": {
     "title": "从模板开始",
@@ -1729,7 +1730,11 @@
       "gray": "灰",
       "pink": "粉",
       "light_blue": "浅蓝"
-    }
+    },
+    "ratingFromPartLog": "{reference}: 已设置元件数据库中的额定值 (额定电流 {amps} A)。",
+    "contactFromPartLog": "{reference}: 已设置元件数据库中的触点配置 ({contacts})。",
+    "ratingClearedLog": "{reference}: 已删除原型号的额定值。",
+    "applyFailedLog": "{reference}: 无法应用更改: {message}"
   },
   "viewClass": {
     "wires": "导线",
@@ -1782,7 +1787,11 @@
       "shortWire": "在此短路",
       "openWire": "在此断线",
       "shortPin": "在引脚 {pin} 短路",
-      "remove": "移除此条件"
+      "remove": "移除此条件",
+      "operate": "设为已操作",
+      "release": "解除操作",
+      "openSwitch": "设为开路",
+      "closeSwitch": "解除开路"
     },
     "normalCase": "常规",
     "newCase": "新建工况",
@@ -1796,7 +1805,21 @@
     "missing": "找不到",
     "openChip": "断线 {label}",
     "caseBase": "工况",
-    "pinTarget": "{reference} 引脚 {pin}"
+    "pinTarget": "{reference} 引脚 {pin}",
+    "band": {
+      "failed": "计算失败",
+      "notRun": "未运行",
+      "staleText": "图纸修改后尚未计算。重新运行即可更新。",
+      "solved": "已计算",
+      "solvedText": "直流工作点。图页“{sheet}”，{time}。"
+    },
+    "noResult": "没有结果。不显示电压和电流值。",
+    "warnings": "注意事项 {count} 条",
+    "operateChip": "操作 {reference}",
+    "openSwitchChip": "开路 {reference}",
+    "autoOperatedChip": "{reference}（由线圈动作）",
+    "conditionHintAll": "例：M1.current_a=40 / operate K1 / open SW1 / short P24",
+    "conditionInvalidAll": "请按“参照代号.属性=值”“operate 参照代号”“open 参照代号”或“short 网络名”的格式输入"
   },
   "verification": {
     "title": "校验",
@@ -1837,7 +1860,10 @@
         "terminal_swap_unknown": "内外互换指定了不存在的端子。",
         "unconnected_pin": "有引脚未连接。",
         "view_part_mismatch": "分散表示的型号不一致。",
-        "view_pin_repeated": "同一引脚出现在多个分散表示中。"
+        "view_pin_repeated": "同一引脚出现在多个分散表示中。",
+        "wire_number_duplicate": "线号重复。",
+        "wire_number_conflict": "一个网络有不同的线号。",
+        "pin_on_wire": "有引脚落在导线中段。"
       },
       "elec": {
         "approximate_mode": "电流和电压按近似值判定。",
@@ -1845,7 +1871,17 @@
         "no_current_attr": "有元件未设置电流值。",
         "unreachable_load": "有负载未连接到电源。",
         "voltage_drop": "电压降超过允许值。",
-        "wire_ampacity": "电流超过导线允许载流量。"
+        "wire_ampacity": "电流超过导线允许载流量。",
+        "solve_failed": "无法计算电流和电压。",
+        "not_evaluated": "有无法评估的项目。",
+        "assumptions": "计算基于一些前提。",
+        "rating_unreadable": "无法读取额定值。",
+        "wire_unchecked": "有无法判定允许电流的电线。",
+        "voltage_drop_unevaluated": "未评估电压降。",
+        "voltage_drop_unevaluated_load": "有无法评估电压降的负载。",
+        "load_not_energized": "有因未通电而未评估的负载。",
+        "device_excluded": "有未纳入计算的元件。",
+        "exclusive_contacts": "同时闭合所有触点会使电源短路。"
       },
       "panel": {
         "off_rail": "有元件未安装在DIN导轨上。",
@@ -1866,8 +1902,28 @@
         "pin_rating": "电流超过引脚额定值。",
         "source_overload": "电源电流超过允许值。",
         "wire_ampacity": "电流超过导线允许载流量。",
-        "wire_unchecked": "有导线的载流量无法判定。"
+        "wire_unchecked": "有导线的载流量无法判定。",
+        "rating_unreadable": "无法读取额定值。",
+        "contacts_unstable": "触点状态无法确定。"
       }
+    },
+    "unevaluated": "未评估",
+    "runCheck": "运行检查",
+    "detail": "详细信息",
+    "assumptions": "计算前提",
+    "band": {
+      "callFailed": "无法进行检查",
+      "notRun": "未运行",
+      "staleText": "图纸修改后尚未检查。上次结果：错误 {error}，警告 {warning}（{time}）。",
+      "solveFailed": "电气检查：计算失败",
+      "approxFallback": "电流和电压按近似计算进行判定。",
+      "approxTitle": "电气检查：近似计算",
+      "noSolver": "未找到计算程序 (ngspice)，电流和电压按近似计算进行判定。",
+      "passed": "没有问题",
+      "nothingToSolve": "{time} 运行。没有需要计算的电流和电压。",
+      "notEvaluated": "电气检查：未评估",
+      "solved": "电气检查：已计算",
+      "ranAt": "{time} 运行。"
     }
   },
   "ui": {

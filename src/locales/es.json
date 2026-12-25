@@ -319,7 +319,8 @@
     "viewClassGroup": "Clases de vista",
     "simFailedLog": "SIM  Error: {error}",
     "simDoneLog": "SIM  Punto de operación DC resuelto ({count} componentes)",
-    "verifyDoneLog": "Verificación terminada: {error} errores / {warning} advertencias / {info} avisos"
+    "verifyDoneLog": "Verificación terminada: {error} errores / {warning} advertencias / {info} avisos",
+    "verifyFailedLog": "No se pudo verificar: {error}"
   },
   "templates": {
     "title": "Empezar desde una plantilla",
@@ -1729,7 +1730,11 @@
       "gray": "gris",
       "pink": "rosa",
       "light_blue": "azul claro"
-    }
+    },
+    "ratingFromPartLog": "{reference}: Se han asignado los valores nominales de la base de datos de piezas (corriente nominal {amps} A).",
+    "contactFromPartLog": "{reference}: Se ha asignado la configuración de contactos de la base de datos de piezas ({contacts}).",
+    "ratingClearedLog": "{reference}: Se han eliminado los valores nominales del número de pieza anterior.",
+    "applyFailedLog": "{reference}: No se ha podido aplicar el cambio: {message}"
   },
   "viewClass": {
     "wires": "Hilos",
@@ -1782,7 +1787,11 @@
       "shortWire": "Cortocircuito aquí",
       "openWire": "Corte aquí",
       "shortPin": "Cortocircuito en el pin {pin}",
-      "remove": "Quitar esta condición"
+      "remove": "Quitar esta condición",
+      "operate": "Marcar como accionado",
+      "release": "Quitar accionamiento",
+      "openSwitch": "Abrir el circuito",
+      "closeSwitch": "Quitar apertura"
     },
     "normalCase": "Normal",
     "newCase": "Nuevo caso",
@@ -1796,7 +1805,21 @@
     "missing": "no encontrado",
     "openChip": "Corte {label}",
     "caseBase": "Caso",
-    "pinTarget": "{reference} pin {pin}"
+    "pinTarget": "{reference} pin {pin}",
+    "band": {
+      "failed": "El cálculo falló",
+      "notRun": "Sin ejecutar",
+      "staleText": "El plano cambió y no se ha calculado desde entonces. Vuelva a ejecutar para actualizar.",
+      "solved": "Calculado",
+      "solvedText": "Punto de operación en CC. Hoja «{sheet}», {time}."
+    },
+    "noResult": "No hay resultado. No se muestran valores de tensión ni de corriente.",
+    "warnings": "Avisos ({count})",
+    "operateChip": "Accionado {reference}",
+    "openSwitchChip": "Abierto {reference}",
+    "autoOperatedChip": "{reference} (accionado por la bobina)",
+    "conditionHintAll": "p. ej. M1.current_a=40 / operate K1 / open SW1 / short P24",
+    "conditionInvalidAll": "Escriba «REF.ATRIBUTO=VALOR», «operate REF», «open REF» o «short RED»."
   },
   "verification": {
     "title": "Verificación",
@@ -1837,7 +1860,10 @@
         "terminal_swap_unknown": "El intercambio interior/exterior indica un borne inexistente.",
         "unconnected_pin": "Un pin no está conectado.",
         "view_part_mismatch": "Las referencias de pieza de las vistas parciales difieren.",
-        "view_pin_repeated": "Un pin aparece en varias vistas parciales."
+        "view_pin_repeated": "Un pin aparece en varias vistas parciales.",
+        "wire_number_duplicate": "Hay un número de cable duplicado.",
+        "wire_number_conflict": "Una red tiene números de cable distintos.",
+        "pin_on_wire": "Un pin está sobre el tramo de un cable."
       },
       "elec": {
         "approximate_mode": "Las corrientes y tensiones son aproximadas.",
@@ -1845,7 +1871,17 @@
         "no_current_attr": "Un componente no tiene valor de corriente.",
         "unreachable_load": "Una carga no está conectada a la alimentación.",
         "voltage_drop": "La caída de tensión supera el límite.",
-        "wire_ampacity": "La corriente supera la admisible del cable."
+        "wire_ampacity": "La corriente supera la admisible del cable.",
+        "solve_failed": "No se pudieron calcular las corrientes y tensiones.",
+        "not_evaluated": "Hay elementos que no se pudieron evaluar.",
+        "assumptions": "El cálculo se basa en supuestos.",
+        "rating_unreadable": "No se puede leer un valor nominal.",
+        "wire_unchecked": "No se pudo comprobar la corriente admisible de algunos cables.",
+        "voltage_drop_unevaluated": "No se evaluó la caída de tensión.",
+        "voltage_drop_unevaluated_load": "No se pudo evaluar la caída de tensión de algunas cargas.",
+        "load_not_energized": "Algunas cargas no están alimentadas y no se evaluaron.",
+        "device_excluded": "Algunos dispositivos quedan fuera del cálculo.",
+        "exclusive_contacts": "Cerrar todos los contactos a la vez cortocircuitaría la alimentación."
       },
       "panel": {
         "off_rail": "Un componente no está montado en carril DIN.",
@@ -1866,8 +1902,28 @@
         "pin_rating": "La corriente supera la admisible del pin.",
         "source_overload": "La corriente de la fuente supera el límite.",
         "wire_ampacity": "La corriente supera la admisible del cable.",
-        "wire_unchecked": "No se pudo comprobar la corriente admisible de un cable."
+        "wire_unchecked": "No se pudo comprobar la corriente admisible de un cable.",
+        "rating_unreadable": "No se puede leer un valor nominal.",
+        "contacts_unstable": "El estado de los contactos no se estabiliza."
       }
+    },
+    "unevaluated": "Sin evaluar",
+    "runCheck": "Ejecutar verificación",
+    "detail": "Detalles",
+    "assumptions": "Supuestos",
+    "band": {
+      "callFailed": "No se pudo verificar",
+      "notRun": "Sin ejecutar",
+      "staleText": "El plano cambió y no se ha verificado desde entonces. Último resultado: errores {error}, advertencias {warning} ({time}).",
+      "solveFailed": "Verificación eléctrica: el cálculo falló",
+      "approxFallback": "Las corrientes y tensiones se evalúan con un cálculo aproximado.",
+      "approxTitle": "Verificación eléctrica: aproximada",
+      "noSolver": "No se encontró el programa de cálculo (ngspice), por lo que las corrientes y tensiones se evalúan con un cálculo aproximado.",
+      "passed": "No se encontraron problemas",
+      "nothingToSolve": "Ejecutado el {time}. No hay corrientes ni tensiones que calcular.",
+      "notEvaluated": "Verificación eléctrica: sin evaluar",
+      "solved": "Verificación eléctrica: calculada",
+      "ranAt": "Ejecutado el {time}."
     }
   },
   "ui": {

@@ -13,6 +13,6 @@ howto: how-to/simulation/command-line
 
 # Test
 ## Step
-ターミナルで madake sim --set L1.current_a=3 を実行する
+ターミナルで madake sim --operate PB1 --set F1.rating_a=2 --set L1.current_a=3 を実行する
 ## Expect
-「DC動作点 (電源 24V)」「ネット電圧:」「定格超過:」が表示され、sim.fuse_rating の行がある
+「DC動作点 (電源 24V)」「ネット電圧:」「定格超過:」が表示され、sim.fuse_rating の行がある。続けて「操作した機器:」と「計算の前提:」が表示される

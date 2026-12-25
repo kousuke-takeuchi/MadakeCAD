@@ -86,7 +86,9 @@ pub type SheetId = Uuid;
 ///   知らない値を読めないので版番号で断る。使っていないファイルは版番号以外これまでと同じ
 /// - v31: シートだけの図枠テンプレート ([`Sheet::frame_template`])。形式30のビルドはこの項目を黙って捨てて
 ///   プロジェクトの図枠で描いてしまうので、版番号で断る。使っていないファイルは版番号以外これまでと同じ
-pub const FORMAT_VERSION: u32 = 31;
+/// - v32: 計算ケースの操作する機器 ([`SimCase::operated`])。形式31のビルドは項目を黙って落とすので、版番号で断る。
+///   使っていないファイルは版番号以外これまでと同じ (計算ケースがあるファイルは空の一覧が増える)
+pub const FORMAT_VERSION: u32 = 32;
 
 fn is_false(b: &bool) -> bool {
     !*b
@@ -199,6 +201,9 @@ pub struct SimCase {
     /// 故障 (短絡・断線)。ネット名でなく電線・ピンの id で覚える (図面を編集しても指す先が変わらない)。
     #[serde(default)]
     pub faults: Vec<SimFault>,
+    /// 操作した状態にする機器の参照記号。
+    #[serde(default)]
+    pub operated: Vec<String>,
 }
 
 /// 計算ケースの故障1つ。

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5195仕様項目**。
+全6領域・**5393仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -537,6 +537,22 @@
 - どの辺でも、絵は決まった枠 (辺の内側1.5mmから外側2.5mm、辺に沿って両端のピンから2mm) の外へ出ない。 <sub>`every_picture_stays_inside_its_envelope`</sub>
 - USB-C メスの口は、どの辺でも、ブロックをどう回転・ミラーしても閉じた角丸の穴のまま: 弧の端は口の直線の端に合い、弧は外へふくらむ。 <sub>`the_usb_c_opening_stays_closed_at_every_rotation_and_mirror`</sub>
 
+### contact_short
+
+- 正転と逆転の接触器は、どちらか一方を開いた2つの状態に分けます。 <sub>`one_pair_gives_two_states`</sub>
+- 1つだけしか閉じてはいけない3つの接触器は、1つずつ閉じた3つの状態に分けます。 <sub>`three_exclusive_contactors_give_three_states`</sub>
+- 互いに関係のない5組の正転・逆転は6つの状態で足り、どの接触器もどれかの状態で閉じています。 <sub>`independent_pairs_do_not_multiply`</sub>
+- 手で操作するスイッチが手前に2つあっても閉じたままにし、どの接触器もどれかの状態で閉じています。 <sub>`pairs_behind_switches_split_only_by_their_contactors`</sub>
+- 参照記号は番号の順に選ぶので、K10 より先に K2 を開きます。 <sub>`references_are_taken_in_number_order`</sub>
+- 状態の数が上限の16に達すると、閉じた状態を計算しない接触器を挙げます。 <sub>`contactors_beyond_the_limit_are_listed`</sub>
+- 1つの機器が閉じるだけで起きる短絡と、接点を通らない短絡は、分けません。 <sub>`a_short_through_one_device_is_not_split`</sub>
+- 2つの機器を通る短絡が別にあっても、1つの機器だけで起きる短絡を見つけ、分けません。 <sub>`a_one_device_short_is_found_among_others`</sub>
+- 別々の機器のb接点は何も動いていないとき同時に閉じているので、それらを通る短絡は分けません。 <sub>`a_short_at_rest_is_not_split`</sub>
+- 1つの機器のa接点とb接点は同時に閉じないので、その機器を開いた状態だけになります。 <sub>`a_make_and_break_pair_of_one_device_is_opened`</sub>
+- 参照記号のない接点は区別できないので、その短絡は分けられないものとして返します。 <sub>`contacts_without_a_reference_are_undecided`</sub>
+- 図面の短絡がある電源と別の電源は、それぞれ分けて調べます。 <sub>`supplies_are_examined_one_by_one`</sub>
+- 配線と閉じた接点でつながる節点だけを、つながっていると判定します。 <sub>`connected_follows_wires_and_contacts`</sub>
+
 ### draft
 
 - 下書きの見本の元の図のファイルを作り直す。普段は走らせず、手で動かしたときだけ作り直す。 <sub>`write_the_draft_fixture`</sub>
@@ -920,7 +936,7 @@
 - 盤レイアウトシートと、その上の盤エンティティは保存して読み直しても変わらない。 <sub>`a_panel_sheet_survives_a_save_and_reload`</sub>
 - テキスト装飾が無かった頃のプロジェクトファイルは、全ての注記が装飾なし (左揃え・既定色・太字でない) で開き、現行のファイル形式へ更新される。 <sub>`an_old_project_file_opens_with_unstyled_notes`</sub>
 - ブロックの番号なしのピン・すき間と見出しの行・文字の大きさはファイル形式29で加わったので、形式28のファイルは現行の形式へ上がる。 <sub>`block_pin_rows_arrived_in_version_twenty_nine`</sub>
-- 形式28のファイルは形式29として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。 <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
+- 形式28のファイルは現行の形式として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。 <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
 - 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (シンボルの定義はプロジェクトではなくライブラリにあるため)。 <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - 版 27 のファイルは版 28 として開き、シートはゾーン住所の書き方になる。書き方は保存して開き直しても残り、既定の書き方はファイルに書かれない。 <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
 - 版 29 のファイルはこのビルドで開け、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。 <sub>`hidden_cross_references_round_trip`</sub>
@@ -954,6 +970,8 @@
 - 接点が無くコネクタだけを持つブロックも種類「port_block」で保存され、読み直すとコネクタ付きで戻り、IPC・MCP の JSON は「symbol」のまま。コネクタを消せばまた「symbol」で保存される。 <sub>`a_block_with_connectors_is_saved_as_port_block`</sub>
 - 形式24のプロジェクトファイルはこのビルドで開け、現行の形式になる。配線は実線・シートの太さのまま、外形の太さも変わらず、書体のペンの太さは未設定になる。 <sub>`a_version_24_file_opens_as_the_current_version`</sub>
 - 版 26 のプロジェクトは計算ケースなしの版 27 として開き、計算ケースは保存して開き直しても残る。 <sub>`sim_cases_load_from_old_files_and_round_trip`</sub>
+- 形式31のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ現行の形式として開きます。操作する機器は形式32で加わりました。 <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
+- 計算ケースの操作する機器は、保存して開き直しても残ります。 <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 
 ### KiCadインポート / エクスポート
 
@@ -1424,6 +1442,9 @@
 - 電圧と電流の両方が書かれた文字からは、必要な単位の値を読み取ります。 <sub>`each_unit_is_picked_from_a_combined_rating`</sub>
 - 電圧や電流の前後に DC や AC が書かれていても読み取ります。 <sub>`dc_and_ac_marks_are_accepted`</sub>
 - k などの接頭語と、V、W、Ω、sq の単位を読み取ります。 <sub>`prefixes_and_other_units_are_read`</sub>
+- VA は電力として読み取り、電圧や電流とは区別します。 <sub>`volt_amperes_are_power`</sub>
+- 直流の電圧として、1つだけの電圧 (交流の印があるものを除く) か、複数の中でDCの印があるただ1つを使います。 <sub>`the_direct_voltage_is_chosen_by_its_mark`</sub>
+- φ22 のような直径は、交流の相数とは区別します。 <sub>`a_diameter_is_not_a_phase_count`</sub>
 - 全角の数字と英字も半角と同じように読み取ります。 <sub>`full_width_characters_are_read`</sub>
 - 型番の中の数字は定格として読み取りません。 <sub>`part_numbers_are_refused`</sub>
 - 電流の値が2つ書かれた文字は読み取りません。 <sub>`two_values_are_ambiguous`</sub>
@@ -1797,8 +1818,10 @@
 - 電線で指定した断線はその電線を回路から外し、その先の負荷には電流が流れない。 <sub>`an_open_wire_stops_the_current`</sub>
 - 電線・部品・ピンが無くなった故障は、注意を出して飛ばし、計算はそのまま成功する。 <sub>`faults_on_missing_targets_are_skipped_with_warnings`</sub>
 - 計算ケースを当てると、その開路・置き換え・故障が足される。同じ依頼で直接指定した値はケースより優先する。 <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
+- 計算ケースの操作する機器は、依頼で指定した機器に重複なく足されます。 <sub>`a_study_case_adds_its_operated_devices`</sub>
 - 計算ケースを指定した依頼はそのケースの条件で計算し、無いケースの id はエラーになる。 <sub>`options_for_case_applies_the_named_case`</sub>
 - 計算ケースの故障のうち、プロジェクトの別のシートにあるものは、このシートの計算では外す (「見つかりません」と言わない)。どのシートにも無い対象の故障は残し、計算で注意を出す。 <sub>`faults_on_other_sheets_are_left_out`</sub>
+- 計算ケースで指定した機器のうち、別のシートにあるものは、このシートの計算では外します。どのシートにもない機器は残し、注意を出します。 <sub>`devices_on_other_sheets_are_left_out`</sub>
 - ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。 <sub>`a_partial_solution_fails_the_simulation`</sub>
 - シミュレーションに成功した結果には、計算できたことと計算の前提が示される。 <sub>`a_solved_result_states_its_status_and_assumptions`</sub>
 - 200V の回路で、長さが未入力の電線を端の近くの接続点で分けても、どの区間の電流も負荷の電流と同じになります。 <sub>`a_short_wire_segment_on_a_high_voltage_has_the_load_current`</sub>
@@ -1816,6 +1839,40 @@
 - c接点は、a接点側が図面の状態で開いているため、参照記号が示されます。 <sub>`a_changeover_at_rest_is_named`</sub>
 - 開いている接点は20個まで参照記号を示し、残りは個数で示します。 <sub>`many_open_contacts_are_shortened`</sub>
 - 1つしかない電源の設定に存在しないピンがあると、シミュレーションのエラーに機器名とピン番号が示されます。 <sub>`a_source_with_a_missing_pin_is_named_in_the_simulation_error`</sub>
+- 端子台の渡りだけでつながった2つの端子を通って、その先のランプに電流が流れます。 <sub>`a_terminal_jumper_carries_current`</sub>
+- 区間ケーブルの芯だけでつながったランプは点灯し、電源の電圧がそのまま届きます。 <sub>`a_run_cable_core_feeds_a_lamp`</sub>
+- 長さと太さのあるケーブルは、銅の抵抗の分だけ電圧が下がります (0.75sq で 100 m、2A なら約 4.67V)。 <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
+- 存在しないピンを指す芯の端は、何も言わずに飛ばし、計算はそのまま成功します。 <sub>`a_core_with_an_unresolvable_end_is_ignored`</sub>
+- ポートのピンに着く芯は計算せず、その芯が何本あっても注意はケーブルごとに1件だけ出します。 <sub>`a_core_on_a_port_pin_is_a_warning`</sub>
+- ブロックの普通のピンに着く芯は、ほかのピンと同じように計算します。 <sub>`a_core_on_a_block_pin_is_calculated`</sub>
+- 太さの許容電流を超えて電流が流れるケーブルの芯は、ケーブル名と芯の名前を示すエラーになります。 <sub>`a_cable_core_above_its_ampacity_is_an_error`</sub>
+- 許容電流の表より太いケーブルの芯は、合格ではなく「判定していない」と知らせます。 <sub>`a_cable_core_outside_the_table_is_unchecked`</sub>
+- 区間ケーブルは、芯の電流と太さの許容電流を持つ項目として、負荷の一覧に並びます。 <sub>`a_cable_has_a_load_entry`</sub>
+- 押しボタンを操作するとコイルに電圧がかかり、同じ参照記号のa接点が閉じてランプが点灯します。 <sub>`an_energized_coil_closes_its_contact`</sub>
+- 何も操作していなければコイルに電圧はかからず、ランプは消えたままです。 <sub>`nothing_operates_at_rest`</sub>
+- 開いている接点の注意には、コイルが動いた後もまだ開いている接点だけを並べます。 <sub>`the_open_contact_warning_lists_the_final_state`</sub>
+- 手で操作した自己保持のリレーは、自分の接点を通ってコイルに電圧がかかり続けます。 <sub>`a_self_holding_relay_stays_energized`</sub>
+- インターロックが働き、K1 に電圧がかかっている間は、K1 の b接点が K2 を動かしません。 <sub>`a_break_contact_interlocks_another_coil`</sub>
+- 定格の半分の電圧しかかからないコイルは、接点を動かしません。 <sub>`a_coil_at_half_voltage_does_not_operate`</sub>
+- 定格電圧は値の欄から読むので、48V のコイルは 24V の電源では動きません。 <sub>`a_coil_rated_above_the_supply_does_not_operate`</sub>
+- コイルは定格電圧のちょうど80%で動きます (30V のコイルに 24V)。 <sub>`a_coil_operates_at_eighty_percent_of_its_rating`</sub>
+- 値の欄の電圧のうち、コイルの定格として使うのは直流だけで、接点の交流の定格は使いません。 <sub>`the_coil_rating_is_the_direct_voltage`</sub>
+- 電圧がかかっているのに動作電圧に届かないコイルは、両方の電圧を示して注意します。 <sub>`a_coil_below_its_pickup_voltage_is_a_warning`</sub>
+- 動作したコイル、電圧のないコイル、手で操作したコイルには、動作電圧の注意を出しません。 <sub>`a_coil_that_needs_no_notice_has_no_pickup_warning`</sub>
+- 12個のリレーが順に動く回路は、すべて動作した状態に落ち着き、安定しないとは知らせません。 <sub>`a_chain_of_twelve_relays_settles`</sub>
+- 同じ状態に戻らないまま上限の回数に達したときは、計算した回数を示して最後の結果を表示します。 <sub>`reaching_the_limit_without_a_repeat_has_its_own_text`</sub>
+- 図面にない参照記号を指定すると注意を出し、操作した機器の一覧には入れません。 <sub>`unknown_references_are_warnings`</sub>
+- 自分の b接点で切れるコイルは状態が安定しないので、計算を打ち切って最後の結果を返し、そのことを知らせます。 <sub>`a_buzzer_circuit_stops_with_an_unstable_finding`</sub>
+- コイルに電圧がかからないリレーを手で操作すると、指定どおりに計算して注意を出します。 <sub>`operating_an_unpowered_relay_is_a_warning`</sub>
+- 操作と開路の両方に指定した機器は、開いたままです。 <sub>`open_wins_over_an_energized_coil`</sub>
+- 図面の属性で操作状態にした機器も、操作した機器の一覧に並びます。 <sub>`a_device_operated_by_attribute_is_listed`</sub>
+- 計算の前提には、定格電圧の80%以上がかかったコイルに接点が連動することを示します。 <sub>`the_assumptions_describe_the_coil_rule`</sub>
+- 値の欄に電力があるランプは、電力を電圧で割った電流が流れます。 <sub>`a_lamp_draws_the_current_of_its_wattage`</sub>
+- 値の欄に電流があるランプは、その電流が流れます。 <sub>`a_lamp_draws_the_current_in_its_value`</sub>
+- 値の欄が型番だけなら電流は流れず、読み取れない定格としても指摘しません。 <sub>`a_part_number_in_the_value_is_not_a_rating`</sub>
+- 同梱の電池は、負荷の電流が最大電流を超えると過負荷を指摘します。 <sub>`a_bundled_battery_above_its_maximum_current_is_a_finding`</sub>
+- 長くて細い電線の先で下限の電圧に届かない同梱のランプは、指摘になります。 <sub>`a_bundled_load_below_its_minimum_voltage_is_a_finding`</sub>
+- 同梱のランプには極性がないので、逆向きにつないでも電圧が足りていれば指摘しません。 <sub>`a_reversed_bundled_load_is_compared_by_absolute_voltage`</sub>
 
 ### SPICEネットリスト生成
 
@@ -1859,6 +1916,18 @@
 - シミュレーションの設定で導通するピンを指定したスイッチも、操作するまでは開いています。 <sub>`explicit_pins_still_follow_the_contact_type`</sub>
 - 電池・電源の役割の部品・変換器の出力端子と、通常のランプの端子が一覧になります。 <sub>`the_deck_lists_supplies_and_lamp_terminals`</sub>
 - 入力がつながっていない変換器は入力電流を引かないので、電圧が異常な値になりません。 <sub>`an_unfed_converter_input_keeps_voltages_sane`</sub>
+- 属性 current_a があれば、値の欄より優先します。 <sub>`the_current_attribute_wins_over_the_value`</sub>
+- 属性 current_a が読み取れないときは電流なしとし、値の欄は代わりに使いません。 <sub>`an_unreadable_current_attribute_does_not_fall_back`</sub>
+- 空欄の current_a は未入力として扱い、値の欄を使います。 <sub>`a_blank_current_attribute_uses_the_value`</sub>
+- 電力 (W、kW、VA) は、同じ値の欄に書いた直流の電圧で割ります。 <sub>`watts_use_the_voltage_in_the_value`</sub>
+- 電圧の書いていない電力からは電流を計算しません。何Vで使う値か分からないためです。 <sub>`watts_without_a_voltage_give_no_current`</sub>
+- 交流の機器の電力からは電流を計算しません。 <sub>`watts_of_an_ac_device_give_no_current`</sub>
+- リレーコイルの値の欄の「5A」や「2a」は接点の定格や数なので、コイルの電流としては読みません。 <sub>`a_coil_never_reads_amperes_from_its_value`</sub>
+- リレーコイルの電流は、属性 current_a か、値の欄の電力と直流の電圧から求めます。 <sub>`a_coil_current_comes_from_its_attribute_or_power`</sub>
+- 負荷の値の欄からは、大文字の A や mA などで書いた電流を読み取ります。 <sub>`a_load_reads_amperes_with_an_upper_case_a`</sub>
+- 小文字の a は接点の数とみなし、電流が2つある値はどちらか決められないので、電流として読み取りません。 <sub>`a_load_ignores_contact_counts_and_double_currents`</sub>
+- 単位のない数字、型番、0、負の値からは電流を読み取りません。 <sub>`values_without_a_positive_rating_give_no_current`</sub>
+- シミュレーションの役割を持たない同梱部品も、電源、ヒューズ、負荷、導通部品として判定します。 <sub>`bundled_symbols_have_an_effective_role`</sub>
 
 ### stroke_font
 
@@ -2445,6 +2514,9 @@
 - 同じ参照記号の部分表示を1枚のシートに何個置いても、1つの部品なので参照記号の重複とは指摘しない。 <sub>`views_of_one_reference_on_one_sheet_are_not_duplicates`</sub>
 - 部分表示が普通のシンボルと参照記号を分け合っているときは、今までどおり重複として指摘する。 <sub>`a_view_and_a_plain_symbol_of_one_reference_are_duplicates`</sub>
 - 部分表示と、同じ参照記号の普通のシンボルが別々のシートにあると、プロジェクトの検証が重複として1件だけ指摘し、両方を挙げる。 <sub>`a_view_and_a_plain_symbol_on_two_sheets_are_one_duplicate`</sub>
+- 図面に配置したPLCモジュールと、生成したI/O図面の同じモジュールは、同じ参照記号を使っても重複とは指摘しない。 <sub>`a_placed_plc_module_and_its_io_drawing_are_not_duplicates`</sub>
+- 入力モジュールと出力モジュールが同じ参照記号を使うと、重複として指摘する。 <sub>`an_input_and_an_output_plc_module_of_one_reference_are_a_duplicate`</sub>
+- PLCモジュールと普通のシンボルが同じ参照記号を使うと、重複として指摘する。 <sub>`a_plc_module_and_a_plain_symbol_of_one_reference_are_a_duplicate`</sub>
 - 1枚のシートに部分表示と普通のシンボルが既に同居していれば、別のシートにもう1つ部分表示があっても、指摘は1件のまま。 <sub>`a_mixed_reference_is_reported_once_even_across_sheets`</sub>
 - 同じ参照記号の部分表示を何枚かのシートに分けて置き、普通のシンボルが無ければ、重複とは指摘しない。 <sub>`views_on_several_sheets_are_not_duplicates`</sub>
 - 部分表示の印が無い普通のブロックを同じ参照記号で2個置いたときは、今までどおり重複として指摘する。 <sub>`two_plain_blocks_of_one_reference_are_still_duplicates`</sub>
@@ -2536,6 +2608,38 @@
 - 端子に直接ネットラベルや電源の印を置いた電源からも、別のシートの負荷へ給電できます。 <sub>`a_supply_labelled_on_its_terminals_feeds_another_sheet`</sub>
 - シートごとのネットを名前でつないだ結果は、全シートを1枚に描いた図面のネットと同じです。ポートや、配線のない端子も同じです。 <sub>`joined_nets_match_the_nets_of_one_drawing`</sub>
 - 配線300本のシートが30枚あるプロジェクトの検証にかかる時間を表示します (手動で実行する計測用です)。 <sub>`the_time_to_check_a_large_project_is_printed`</sub>
+- 正転と逆転の回路は接触器を片方ずつに分けて計算するので、誤った過電流は指摘されません。 <sub>`a_reversing_circuit_reports_no_false_overcurrent`</sub>
+- 同時に閉じない接点を分けて計算したことを通知し、計算の前提にも同じ内容を載せます。 <sub>`a_reversing_circuit_says_it_was_calculated_separately`</sub>
+- 何も操作していない状態でも短絡している回路は、これまでどおり過電流を指摘します。 <sub>`a_short_at_rest_is_still_an_overcurrent`</sub>
+- 1つだけしか閉じてはいけない3つの接触器も、誤った過電流を出さずに計算します。 <sub>`three_exclusive_contactors_are_calculated_separately`</sub>
+- 主スイッチの先で配線を − 側につなぎ間違えた回路は本当の短絡なので、過電流を指摘します。 <sub>`a_short_behind_a_main_switch_is_an_overcurrent`</sub>
+- 1つのリレーのa接点が電源の両端をつなぐ回路は、リレーが動くと短絡するので、過電流を指摘します。 <sub>`a_single_relay_contact_across_the_supply_is_an_overcurrent`</sub>
+- 同じリレーの2つのa接点を直列にした回路は、両方が同時に閉じるので、これも短絡です。 <sub>`two_contacts_of_one_relay_across_the_supply_are_an_overcurrent`</sub>
+- スイッチと押しボタンは人が操作し、同時に閉じることがあるので、両方を通る短絡は過電流を指摘します。 <sub>`a_switch_and_a_push_button_across_the_supply_are_an_overcurrent`</sub>
+- スイッチの先に別々のリレーのb接点が直列にある回路は、何も動いていないとき両方が閉じているので、短絡として指摘します。 <sub>`break_contacts_behind_a_switch_are_an_overcurrent`</sub>
+- 1つのリレーのa接点とb接点を直列にした回路は、両方が同時に閉じることがないので、過電流を指摘しません。 <sub>`a_make_and_a_break_contact_of_one_relay_are_not_a_short`</sub>
+- 正転と逆転の回路と並んで本当の短絡があるときも、過電流を指摘します。 <sub>`a_real_short_beside_a_reversing_circuit_is_an_overcurrent`</sub>
+- 主スイッチとヒューズの先にあるHブリッジは、リレーだけを分けて計算し、主スイッチは常に閉じたままです。 <sub>`an_h_bridge_behind_a_main_switch_keeps_the_switch_closed`</sub>
+- 2つのスイッチの先に正転・逆転のモータが3台または5台ある回路では、部品を置いた順によらず、細い正転側の電線を必ず指摘します。 <sub>`a_thin_forward_feed_of_reversing_motors_is_always_reported`</sub>
+- 計算しきれない数の正転・逆転のモータがあると、計算していない接触器の名前を警告と計算の前提に示します。 <sub>`contactors_left_out_of_the_calculation_are_named`</sub>
+- 短絡させる接点を区別できないときは、すべて閉じた状態で計算していることを警告します。 <sub>`contacts_without_a_reference_are_reported_as_undecided`</sub>
+- 接点を閉じても電源が短絡しないシートには通知を出さず、これまでどおり判定します。 <sub>`a_sheet_without_a_contact_short_has_no_note`</sub>
+- ネットラベルでつないだ2枚のシートに描いた正転と逆転の回路も、プロジェクトの検証で分けて計算します。 <sub>`a_reversing_circuit_on_two_sheets_is_calculated_separately`</sub>
+- 値の欄に電力と電圧だけを書いたランプも、電流の計算に含めます。 <sub>`a_load_current_is_read_from_the_value`</sub>
+- 電圧のない電力の値からは電流を計算せず、電流が未入力の負荷として知らせます。電線の超過は指摘しません。 <sub>`a_power_without_a_voltage_is_not_a_current`</sub>
+- 電流が分からないリレーコイルには、電力と電圧の入力を案内します。値の欄の電流は接点の定格とみなすためです。 <sub>`a_coil_without_a_current_is_told_to_enter_its_power`</sub>
+- 属性にも値にも電流がない負荷には、入力のしかたを知らせます。 <sub>`a_load_without_any_current_is_told_how_to_enter_it`</sub>
+- 端子台の渡りを通して給電するランプは、電源につながっていて電流が流れます。 <sub>`a_lamp_behind_a_terminal_jumper_is_fed`</sub>
+- 区間ケーブルだけで給電するランプは、電源につながっていて電流が流れます。 <sub>`a_lamp_behind_a_run_cable_is_fed`</sub>
+- 許容電流を超える電流が流れるケーブルの芯は、ケーブルと芯の名前を示してエラーにします。 <sub>`an_overloaded_cable_core_is_an_error`</sub>
+- 許容電流の表にない太さや太さが未入力のケーブルの芯は、判定していないことを知らせます。 <sub>`a_cable_core_without_a_usable_size_is_unchecked`</sub>
+- 長さを入力した区間ケーブルは、その抵抗の分も電圧降下に含めます。 <sub>`a_long_run_cable_causes_a_voltage_drop`</sub>
+- 端子台の渡りでつながる配線には同じ線番を付けられます。シート単体でもプロジェクト全体でも指摘しません。 <sub>`jumpered_wires_may_share_a_number`</sub>
+- 端子台の渡りでつながる配線の線番が違うと、同じネットなので警告します。 <sub>`jumpered_wires_with_two_numbers_are_a_warning`</sub>
+- ngspiceがないときの計算しない理由は、計算プログラムがないことです。 <sub>`a_missing_solver_is_its_own_cause`</sub>
+- 電源がないときの理由は、ngspiceがない場合でも電源がないことです。 <sub>`a_missing_source_is_its_own_cause`</sub>
+- 盤レイアウトのシートや回路図シートのないプロジェクトは、計算の対象外です。 <sub>`a_panel_is_not_applicable_to_the_calculation`</sub>
+- 計算の状態は、理由の分類をプログラムで読める言葉にして画面へ渡します。 <sub>`the_state_is_written_with_its_cause`</sub>
 
 ### wire_legend
 
@@ -2798,6 +2902,7 @@
 
 - RESTの部品エンドポイントは検索(サンプル含む)・登録更新・カテゴリ絞り込み・削除・電線品番一覧に対応する。 <sub>`parts_endpoints_search_upsert_delete`</sub>
 - GET /api/v1/verify は図面の診断(空参照・未接続ピンなど)をJSONで返す。 <sub>`verify_returns_diagnostics`</sub>
+- GET /api/v1/verify/report は指摘と一緒に、回路計算の状態と計算の前提を返す。 <sub>`verify_report_returns_the_state_and_assumptions`</sub>
 - POST /api/v1/import/kicad は開いているプロジェクトを変換結果で置き換え、patchとインポートレポートを返す。 <sub>`import_kicad_replaces_project_and_reports`</sub>
 - POST /api/v1/simulate/op はDC動作点を解き、ネット電圧・部品電流・定格超過を返す。本文の属性の置き換えと短絡はその1回だけに効き、保存した計算ケースは case_id で指定できる (無い id は断る)(ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_returns_result`</sub>
 - POST /api/v1/export/pdf は指定パスへ正しいPDFファイルを書き出す。 <sub>`export_pdf_writes_pdf_file`</sub>
@@ -2808,6 +2913,7 @@
 - 端子台エンドポイントは図面の端子台を一覧し、1台のチャートとチェック結果を返す。 <sub>`terminal_endpoints_list_chart_and_check`</sub>
 - POST /api/v1/export/report は帳票1種をCSVまたは図枠付きPDFで書き出し、図面である端子接続図のCSVは拒否する。 <sub>`export_report_writes_csv_and_pdf_per_report`</sub>
 - POST /api/v1/export/report の部品表は、部品DBからメーカ・品名・単価・金額・購入先の欄を埋め、部品DBに無い型番ではそれらを空欄にする。 <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
+- POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 
 ### 回路マクロ (REST)
@@ -3341,6 +3447,7 @@
 - madake netlistは--sheetオプションをAPIへ引き渡す。 <sub>`netlist_forwards_sheet_option`</sub>
 - madake sim --case は計算ケースの名前か id を受けて id を送る。無いケースは、あるケースの名前を添えて断る。 <sub>`sim_resolves_a_case_name_to_its_id`</sub>
 - madake sim は、開路のスイッチ、--set 参照記号.属性=値 の置き換え、--short の短絡ネットを1回の依頼にまとめて送る。 <sub>`sim_forwards_overrides_and_shorts`</sub>
+- madake sim --operate に並べた機器は、操作する機器として送られる。 <sub>`sim_forwards_operated_devices`</sub>
 - 参照記号.属性=値 の形でない --set は、正しい形の例を添えて断られ、何も送られない。 <sub>`sim_refuses_a_malformed_set`</sub>
 - madake exportは種別・出力パス・シート指定をAPIへ引き渡す。 <sub>`export_forwards_kind_path_and_sheet`</sub>
 - madake export dxf / kicadはDXF・KiCadのエンドポイントでシート1枚を書き出し(シート指定可)、書き出した種別の件数と出せなかったものを表示する。 <sub>`export_dxf_and_kicad_forward_to_their_endpoints`</sub>
@@ -3407,6 +3514,16 @@
 - openのメッセージには読み込んだパスと結果のrevisionが含まれる。 <sub>`opened_reports_path_and_revision`</sub>
 - madake netlist はポートのピンを接点付き (39:U3/VBUS) で書く。 <sub>`netlist_shows_port_contacts`</sub>
 - シミュレーションの要約は、電圧と電流の後に定格超過を並べ、エラー・警告・情報を別の印で示す。 <sub>`sim_summary_lists_findings`</sub>
+- シミュレーションの要約は、操作した機器を並べ、そのうちコイルの通電で動いたものを示す。 <sub>`sim_summary_lists_operated_devices`</sub>
+- 操作した機器がすべて手で指定したものなら、要約はコイルによる動作を書かない。 <sub>`sim_summary_omits_the_coil_note_without_coil_driven_devices`</sub>
+- シミュレーションの要約の最後には、見出しを付けて、計算の前提を1行ずつ示す。 <sub>`sim_summary_lists_assumptions`</sub>
+- 指摘がなく回路計算ができた図面では、問題がないことと計算済みであることを表示します。 <sub>`verify_says_no_problems_when_calculated`</sub>
+- 情報の指摘は一覧に出しますが、問題には数えません。 <sub>`verify_does_not_count_notes_as_problems`</sub>
+- エラーや警告があるときは件数と内容を表示し、問題がないとは表示しません。 <sub>`verify_lists_problems`</sub>
+- 回路計算に失敗したときやngspiceがないときは、問題がないとは表示しません。 <sub>`verify_claims_no_pass_without_a_calculation`</sub>
+- 計算するものがない図面では、電気検証を評価していない理由を表示します。 <sub>`verify_says_why_it_was_not_evaluated`</sub>
+- 判定できなかった指摘があるときは、その件数を表示し、問題がないとは表示しません。 <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
+- エラーがあるときも、判定できなかった項目の件数を表示します。 <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
 
 
 ## フロントエンド (エディタUI)
@@ -3990,6 +4107,8 @@
 - 太字の注記はキャンバスでも SVG と同じ bold の太さで描き、ストロークフォントでは線が通常の注記の1.5倍の太さになる <sub>`note weight`</sub>
 - 90・180・270度回した注記は、キャンバスでも基準点を中心に時計回りへ回して描く。回していない注記は回さない <sub>`note weight`</sub>
 - 超過の電線は赤、注意の電線は橙の太い下敷き線で塗り、超過にだけ札を描く <sub>`simulation overlay painting`</sub>
+- 超過した区間ケーブルは、区間に沿って電線と同じ太い下敷き線で塗り、中ほどに札を描く <sub>`simulation overlay painting`</sub>
+- 区間の無いケーブルは、重ねる表示では何も描かない <sub>`simulation overlay painting`</sub>
 - 古い結果は薄く塗り、札は描かない <sub>`simulation overlay painting`</sub>
 - 結果にあっても図面から消えた物は描かずに飛ばす <sub>`simulation overlay painting`</sub>
 - 計算ケースの短絡と断線の印は、結果が古くても描く (条件そのものなので) <sub>`simulation overlay painting`</sub>
@@ -4062,6 +4181,8 @@
 
 - 選んだ部品で編集できる値は役割で決まり、どの部品でもピン定格を最後に足す <sub>`simulation case view helpers`</sub>
 - 短絡の印は電線の始点かピンの点、断線の印は電線の長さの半分の所に置き、消えた対象は飛ばす <sub>`simulation case view helpers`</sub>
+- 同梱の電池、ヒューズ、出力機器、リレーのコイル、LED は、役割の指定が無くても役割に合う値を編集できる <sub>`simulation case view helpers`</sub>
+- シンボルに役割の指定があれば、id や分類より指定を使う <sub>`simulation case view helpers`</sub>
 
 ### simMenu
 
@@ -4072,6 +4193,12 @@
 - 何も無い所や、電線・部品以外 (接続点など) では何も出さない <sub>`simulation right-click menu`</sub>
 - コネクタ接点の上では、ピン番号ではなく極の番号がピンとして選ばれる <sub>`simulation right-click menu`</sub>
 - 定義の引けない部品やピンの無い部品では短絡を出さない <sub>`simulation right-click menu`</sub>
+- 切り替えられる部品の上では「操作した状態にする」と「開路にする」が出る <sub>`simulation right-click menu`</sub>
+- ヒューズと遮断器は常に閉じているので、「開路にする」だけが出る <sub>`simulation right-click menu`</sub>
+- すでに操作指定があるヒューズでは「操作を解除」が出る <sub>`simulation right-click menu`</sub>
+- ランプ、コイル、電源、コネクタ接点のように切り替えない部品では出さない <sub>`simulation right-click menu`</sub>
+- ケースで操作中、開路中の部品では「操作を解除」「開路を解除」が出る <sub>`simulation right-click menu`</sub>
+- 参照記号の無い部品では操作も開路も出さない <sub>`simulation right-click menu`</sub>
 
 ### simOverlay
 
@@ -4079,6 +4206,8 @@
 - 超過の札は「電流 (小数1桁) A / 限度 A」 <sub>`simulation overlay`</sub>
 - 重ねる表示には注意と超過だけが入り、超過にだけ札が付く <sub>`simulation overlay`</sub>
 - 計算の後で消された電線・部品は重ねる表示から外れる <sub>`simulation overlay`</sub>
+- 許容電流を超えた区間ケーブルも、電線と同じように重ねる表示に入る <sub>`simulation overlay`</sub>
+- 許容電流を超えた電源も、部品として重ねる表示に入る <sub>`simulation overlay`</sub>
 - 古い結果 (loads の無い結果) でも空の表示になり、落ちない <sub>`simulation overlay`</sub>
 - プローブは電流・電圧・限度・負荷率を読める文字にし、限度が無ければ限度と負荷率は出さない <sub>`simulation overlay`</sub>
 
@@ -4478,6 +4607,7 @@
 - 知らないコードには汎用の文を出す。 <sub>`diagnostic titles`</sub>
 - 内部コードそのものを画面の文として返すことはない。 <sub>`diagnostic titles`</sub>
 - 知らない重さには中立の印を付ける。 <sub>`diagnostic titles`</sub>
+- 検証とシミュレーションが出す指摘には、すべての言語で見出しがある。 <sub>`diagnostic titles`</sub>
 
 ### dialogFooter
 
@@ -4539,6 +4669,26 @@
 - 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
 - テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
 - 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
+
+### partRating
+
+- ヒューズ以外のシンボルには、部品の定格電流を属性 current_a に、接点構成を contact_config に書く <sub>`ratings written from a part`</sub>
+- ヒューズのシンボルには、部品の定格電流をヒューズの定格 (rating_a) に書き、current_a には書かない <sub>`ratings written from a part`</sub>
+- 部品DBに値の無い項目は写さない (定格電流 0 は値として写す) <sub>`ratings written from a part`</sub>
+- 役割がヒューズのシンボルと、役割の指定が無い同梱のヒューズをヒューズとして扱う <sub>`ratings written from a part`</sub>
+- ほかの役割のシンボルと定義の無いシンボルは、ヒューズとして扱わない <sub>`ratings written from a part`</sub>
+- 型番が1件と一致すればその部品を返す (大文字小文字と前後の空白は区別しない) <sub>`finding the part for a typed value`</sub>
+- 一致する型番が無ければ、部品なしとして扱う <sub>`finding the part for a typed value`</sub>
+- 同じ型番の部品が複数あれば、部品なしとして扱う <sub>`finding the part for a typed value`</sub>
+- 値が空のときは部品DBを調べない <sub>`finding the part for a typed value`</sub>
+- 部品DBを調べられないときは、部品なしとして扱う <sub>`finding the part for a typed value`</sub>
+- 型番を部品DBに無い値へ変えると、前の部品から入った定格電流と接点構成を削除し、ほかの属性は残す <sub>`attributes after the part number changes`</sub>
+- ヒューズでは、前の部品から入ったヒューズの定格 (rating_a) を削除する <sub>`attributes after the part number changes`</sub>
+- 前の部品の値と異なる属性は別の方法で入れたものなので、部品DBに無い値へ変えても残す <sub>`attributes after the part number changes`</sub>
+- 前の値が部品DBの型番でなければ、属性を変えない <sub>`attributes after the part number changes`</sub>
+- 新しい型番が部品DBにあれば、別の方法で入れた属性も新しい部品の定格に置き換える <sub>`attributes after the part number changes`</sub>
+- 新しい部品に無い項目は、前の部品から入った値を残さない <sub>`attributes after the part number changes`</sub>
+- 計算に使った元の属性は書き換えない <sub>`attributes after the part number changes`</sub>
 
 ### propertyCommands
 
@@ -4621,6 +4771,41 @@
 - プロジェクトツリーはシート名だけを表示し、拡張子を付けない。 <sub>`project tree label`</sub>
 - プロジェクトツリーのシートには、並び順に1からの番号を付ける <sub>`project tree rows`</sub>
 - 盤レイアウトシートの行は、盤レイアウトのアイコンで区別する <sub>`project tree rows`</sub>
+
+### solveBand
+
+- 実行した時刻は、端末の時刻で「月-日 時:分」を2桁ずつ表示する。 <sub>`run time on the status band`</sub>
+- 時刻が無ければ空にする。 <sub>`run time on the status band`</sub>
+- まだ検証していなければ帯を出さない。 <sub>`verification status band`</sub>
+- 検証を実行できなかったときは、赤い帯に理由を出す。 <sub>`verification status band`</sub>
+- 図面を変更したあとは「未実行」にし、前回のエラーと警告の件数と時刻を出す。 <sub>`verification status band`</sub>
+- 電気の計算に失敗したときは赤い帯にし、詳しい理由は「詳細」で開けるようにする。 <sub>`verification status band`</sub>
+- 計算プログラムが無いときは、近似計算で判定していることを灰色の帯で知らせる。 <sub>`verification status band`</sub>
+- 計算の対象が無く指摘も無ければ「問題はありません」と出す。 <sub>`verification status band`</sub>
+- 計算の対象が無く指摘があれば、評価していないことと理由を出す。 <sub>`verification status band`</sub>
+- 計算済みで合格なら「問題はありません」、そうでなければ「計算済み」と実行した時刻を出す。 <sub>`verification status band`</sub>
+- 計算していなければ帯を出さない。 <sub>`simulation status band`</sub>
+- 計算できなかったときは、赤い帯に理由を出す。 <sub>`simulation status band`</sub>
+- 図面を変更したあとは「未実行」にする。 <sub>`simulation status band`</sub>
+- 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
+
+### symbolApply
+
+- 部品DBを調べている間に部品を移動しても、適用で元の位置に戻らない <sub>`applying symbol properties`</sub>
+- 部品DBを調べている間に部品が削除されたら、何も変更しない <sub>`applying symbol properties`</sub>
+- 調べている間に型番が別の編集で変わったら、変わった後の型番の定格を削除する <sub>`applying symbol properties`</sub>
+- Enter キーを続けて2回押しても、変更は1回だけになる <sub>`applying symbol properties`</sub>
+- 適用の途中で別の内容を適用すると、前の適用が終わってから順に反映する <sub>`applying symbol properties`</sub>
+- 部品DBを調べられなくても、型番の変更は反映する <sub>`applying symbol properties`</sub>
+- 型番/値を変えていないときは、部品DBを調べず定格も変えない <sub>`applying symbol properties`</sub>
+- 変更に失敗したら、理由をメッセージで表示する <sub>`applying symbol properties`</sub>
+- 変更に失敗した後も、次の適用は反映する <sub>`applying symbol properties`</sub>
+- ヒューズの型番を入力すると、ヒューズの定格を設定し、設定した電流をメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
+- 型番を部品DBに無い値へ変えると、前の型番の定格を削除したことをメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
+- 接点構成だけを設定したときは、接点構成をメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
+- 定格が変わらないときは、定格のメッセージを表示しない <sub>`messages about ratings from the parts database`</sub>
+- 参照記号が空の部品は、メッセージで「部品」と表示する <sub>`messages about ratings from the parts database`</sub>
+- 実機ブロックの表示を切り替えると、変更が反映された後にメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
 
 ### symbolPickerDynamic
 
@@ -4816,6 +5001,7 @@
 - 知らない重さの指摘は「情報」と一緒に隠れる。 <sub>`severity filter`</sub>
 - 重さのボタンをもう一度押すと、隠した指摘を再び表示する。 <sub>`severity filter`</sub>
 - 再実行で新しい結果が出ると、絞り込みを解除してすべて表示する。 <sub>`severity filter`</sub>
+- 「未評価」を隠すと判定できなかった指摘だけが隠れ、同じ重さのほかの指摘は残る。 <sub>`severity filter`</sub>
 
 ### 整えメトリクス (交差・重なり・グリッド)
 
@@ -5305,6 +5491,9 @@
 ### severity
 
 - 知らない重さは「情報」として扱う。 <sub>`finding severity`</sub>
+- 判定できなかった指摘のコードは「未評価」とみなし、それ以外のコードはみなさない。 <sub>`finding severity`</sub>
+- 判定できなかった指摘は、重さに関わらず「未評価」として表示する。 <sub>`finding severity`</sub>
+- 件数はエラー、警告、情報、未評価に分けて数え、1件を二重に数えない。 <sub>`finding severity`</sub>
 
 ### sheetPaper
 
@@ -5320,6 +5509,9 @@
 - どちらの形でもない入力 (値の無い置き換え・ネット名の無い短絡・ただの文字) は読めないと返す <sub>`simulation condition input`</sub>
 - 大文字の SHORT、全角の空白、日本語入力の全角の ． ＝ も読める。値には空白や = を含められる <sub>`simulation condition input`</sub>
 - 短絡のネット名の後ろに余計な語があれば読めないと返す <sub>`simulation condition input`</sub>
+- 「操作 K1」と「operate K1」は、部品を操作した状態にする条件として読む (カンマで複数指定できる) <sub>`simulation condition input`</sub>
+- 「開路 SW1」と「open SW1」は、部品を開路にする条件として読む <sub>`simulation condition input`</sub>
+- 参照記号が無い、空の区切りがある、空白で並べた入力は読めないと返す <sub>`simulation condition input`</sub>
 
 ### simulation
 
@@ -5352,6 +5544,16 @@
 - 続けて速く編集しても、編集は1つずつ順に保存され、どれも失われない (「通常」から2つ足してもケースは1つ) <sub>`simulation store`</sub>
 - 新しいケースの名前の頭は画面の言語に合わせて変えられる <sub>`simulation store`</sub>
 - 故障のチップは、電線かどうか・参照記号・ピン番号を言語に依らない形で持つ <sub>`simulation store`</sub>
+- 判定できなかった項目は警告ではなく「未評価」の件数に入る <sub>`simulation store`</sub>
+- 計算した時刻を覚え、失敗すると消す <sub>`simulation store`</sub>
+- 条件のチップは、値の置き換え、操作した部品、開路にした部品、故障の順に並ぶ <sub>`simulation store`</sub>
+- どのシートにも無い参照記号の操作と開路は「見つからない」印付きになる <sub>`simulation store`</sub>
+- 操作の一覧が無い古いケースも読める <sub>`simulation store`</sub>
+- 部品を操作した状態にすると同じ部品の開路は外れ、開路にすると操作は外れる <sub>`simulation store`</sub>
+- 同じ部品を2回操作しても1つだけ保存し、図面に無い参照記号も受け付ける <sub>`simulation store`</sub>
+- 「操作 K1,K2」と「開路 SW1」の入力は、ケースの操作と開路に入る <sub>`simulation store`</sub>
+- 操作と開路のチップは1つずつ外せ、まとめて外すと操作も消える <sub>`simulation store`</sub>
+- 新しいケースは、操作した部品が無い状態で作られる <sub>`simulation store`</sub>
 
 ### 開始テンプレート
 
@@ -5530,10 +5732,18 @@
 
 ### verification
 
-- runで診断を取得してパネルを開き、severity別に件数を数える <sub>`verification store`</sub>
+- 検証を実行すると指摘を取得してパネルを開き、エラー、警告、情報、未評価の件数を数える <sub>`verification store`</sub>
 - 知らない重さの指摘は「情報」の件数に入る <sub>`verification store`</sub>
-- closeはパネルを閉じるが診断は保持する <sub>`verification store`</sub>
-- 取得失敗時はrunningが戻り、診断は空のまま <sub>`verification store`</sub>
+- 計算の前提、計算の失敗、近似計算の知らせは行にも件数にも入れない <sub>`verification store`</sub>
+- 計算済みで指摘がなければ合格とする。情報だけの指摘は合格を妨げない <sub>`verification store`</sub>
+- エラー、警告、未評価のどれかが1件でもあれば合格としない <sub>`verification store`</sub>
+- 計算に失敗した場合や計算プログラムがない場合は、指摘がなくても合格としない <sub>`verification store`</sub>
+- 計算の対象がない図面は、指摘がなければ合格とする <sub>`verification store`</sub>
+- 検証のあとに図面を編集すると結果は古くなり、合格の扱いではなくなる <sub>`verification store`</sub>
+- 検証中に図面を編集すると、その結果は最初から古いとみなす <sub>`verification store`</sub>
+- 閉じるとパネルは隠れるが、指摘は保持する <sub>`verification store`</sub>
+- 検証を実行できないときはパネルを開いて理由を保持し、前回の指摘を消す <sub>`verification store`</sub>
+- 次の検証が成功すると、前回の失敗の理由は消える <sub>`verification store`</sub>
 
 ### blockPlacement
 

@@ -237,8 +237,13 @@ pub fn plc_modules(project: &Project) -> Vec<PlcModuleInfo> {
 /// - 入力と出力が同じ参照記号を使っている
 /// - 生成ではなく配置したシンボルどうしで、型番が違うか、同じ点番号を持つ
 pub fn duplicate_module_refs(project: &Project) -> Vec<String> {
+    duplicate_module_refs_among(project.real_sheets())
+}
+
+/// [`duplicate_module_refs`] を、渡したシートの中だけで数える (検証の参照記号の重複で使う)。
+pub(crate) fn duplicate_module_refs_among<'a>(sheets: impl IntoIterator<Item = &'a Sheet>) -> Vec<String> {
     let mut placed: std::collections::BTreeMap<&str, Vec<&SymbolInstance>> = Default::default();
-    for sheet in project.real_sheets() {
+    for sheet in sheets {
         for e in sheet.entities.values() {
             if let Entity::Symbol(s) = e {
                 if is_plc_module(&s.symbol_id) && !s.reference.is_empty() {

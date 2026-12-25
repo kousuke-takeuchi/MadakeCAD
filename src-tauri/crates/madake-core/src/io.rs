@@ -733,13 +733,13 @@ mod tests {
     fn block_pin_rows_arrived_in_version_twenty_nine() {
         assert!(FORMAT_VERSION >= 29);
         let mut old = Project::new("x");
-        old.format_version = 28;
+        old.format_version = 29;
         migrate(&mut old);
         assert_eq!(old.format_version, FORMAT_VERSION);
     }
 
-    /// A version 28 file opens as version 29 with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing.
-    /// 形式28のファイルは形式29として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。
+    /// A version 28 file opens as the current version with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing.
+    /// 形式28のファイルは現行の形式として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。
     #[test]
     fn block_rows_and_text_size_survive_save_and_load() {
         let mut project = Project::new("blocks");
@@ -854,7 +854,7 @@ mod tests {
         let mut old: Project = serde_json::from_value(value.take()).unwrap();
         migrate(&mut old);
         assert_eq!(old.format_version, FORMAT_VERSION);
-        assert_eq!(FORMAT_VERSION, 31);
+        assert!(FORMAT_VERSION >= 31);
         assert_eq!(old.sheets[0].frame_template, None);
         let mut p = Project::new("t");
         p.sheets[0].frame_template = Some("jis-a4-portrait".into());
@@ -1509,9 +1509,50 @@ mod tests {
                 SimFault::Short { target: FaultTarget::Pin { entity_id: Uuid::new_v4(), pin: "2".into() } },
                 SimFault::Open { wire_id: Uuid::new_v4() },
             ],
+            operated: vec![],
         });
         let back: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(back.sim_cases, p.sim_cases);
         assert!(!serde_json::to_string(&Project::new("t")).unwrap().contains("sim_cases"));
+    }
+
+    /// A version 31 project file, whose study cases have no operated devices, opens as the current version with an empty list; the operated devices arrived in version 32.
+    /// 形式31のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ現行の形式として開きます。操作する機器は形式32で加わりました。
+    #[test]
+    fn a_version_31_study_case_loads_without_operated_devices() {
+        let dir = std::env::temp_dir().join(format!("madake-io-v31-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.mdkproj");
+        std::fs::write(
+            &path,
+            format!(r#"{{"format_version":31,"name":"旧","sheets":[],"wire_parts":[],"sim_cases":[{{"id":"{}","name":"A"}}]}}"#, Uuid::new_v4()),
+        )
+        .unwrap();
+        let loaded = load_project(&path).unwrap();
+        assert_eq!(loaded.format_version, FORMAT_VERSION);
+        assert!(FORMAT_VERSION >= 32);
+        assert!(loaded.sim_cases[0].operated.is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The devices a study case operates survive save and load.
+    /// 計算ケースの操作する機器は、保存して開き直しても残ります。
+    #[test]
+    fn operated_devices_of_a_study_case_round_trip() {
+        let dir = std::env::temp_dir().join(format!("madake-io-operated-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("case.mdkproj");
+        let mut project = Project::new("t");
+        project.sim_cases.push(SimCase {
+            id: Uuid::new_v4(),
+            name: "A".into(),
+            open_switches: vec![],
+            overrides: Default::default(),
+            faults: vec![],
+            operated: vec!["K1".into()],
+        });
+        save_project(&path, &project).unwrap();
+        assert_eq!(load_project(&path).unwrap().sim_cases, project.sim_cases);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

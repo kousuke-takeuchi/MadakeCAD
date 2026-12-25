@@ -319,7 +319,8 @@
     "viewClassGroup": "表示クラス",
     "simFailedLog": "SIM  失敗: {error}",
     "simDoneLog": "SIM  DC動作点を計算しました (部品 {count}件)",
-    "verifyDoneLog": "検証完了: エラー {error} / 警告 {warning} / 情報 {info}"
+    "verifyDoneLog": "検証完了: エラー {error} / 警告 {warning} / 情報 {info}",
+    "verifyFailedLog": "検証できませんでした: {error}"
   },
   "templates": {
     "title": "テンプレートから開始",
@@ -1729,7 +1730,11 @@
       "gray": "灰",
       "pink": "桃",
       "light_blue": "水色"
-    }
+    },
+    "ratingFromPartLog": "{reference}: 部品DBの定格を設定しました (定格電流 {amps} A)。",
+    "contactFromPartLog": "{reference}: 部品DBの接点構成を設定しました ({contacts})。",
+    "ratingClearedLog": "{reference}: 前の型番の定格を削除しました。",
+    "applyFailedLog": "{reference}: 変更を適用できませんでした: {message}"
   },
   "viewClass": {
     "wires": "配線",
@@ -1782,7 +1787,11 @@
       "shortWire": "ここで短絡",
       "openWire": "ここで断線",
       "shortPin": "ピン {pin} で短絡",
-      "remove": "この条件を外す"
+      "remove": "この条件を外す",
+      "operate": "操作した状態にする",
+      "release": "操作を解除",
+      "openSwitch": "開路にする",
+      "closeSwitch": "開路を解除"
     },
     "normalCase": "通常",
     "newCase": "新しいケース",
@@ -1796,7 +1805,21 @@
     "missing": "見つかりません",
     "openChip": "断線 {label}",
     "caseBase": "ケース",
-    "pinTarget": "{reference} ピン{pin}"
+    "pinTarget": "{reference} ピン{pin}",
+    "band": {
+      "failed": "計算できませんでした",
+      "notRun": "未実行",
+      "staleText": "図面を変更したあと、計算していません。再実行すると更新します。",
+      "solved": "計算済み",
+      "solvedText": "直流の動作点。シート「{sheet}」、{time}。"
+    },
+    "noResult": "結果はありません。電圧と電流の値は表示しません。",
+    "warnings": "注意 {count} 件",
+    "operateChip": "操作 {reference}",
+    "openSwitchChip": "開路 {reference}",
+    "autoOperatedChip": "{reference} (コイルにより動作)",
+    "conditionHintAll": "例: M1.current_a=40 / 操作 K1 / 開路 SW1 / 短絡 P24",
+    "conditionInvalidAll": "「参照記号.属性=値」「操作 参照記号」「開路 参照記号」「短絡 ネット名」のいずれかの形式で入力してください"
   },
   "verification": {
     "title": "検証結果",
@@ -1837,7 +1860,10 @@
         "terminal_swap_unknown": "内外の入れ替えに存在しない端子があります。",
         "unconnected_pin": "未接続のピンがあります。",
         "view_part_mismatch": "部分表示の型番が一致していません。",
-        "view_pin_repeated": "同じピンが複数の部分表示にあります。"
+        "view_pin_repeated": "同じピンが複数の部分表示にあります。",
+        "wire_number_duplicate": "線番が重複しています。",
+        "wire_number_conflict": "1つのネットに異なる線番があります。",
+        "pin_on_wire": "ピンが配線の途中に重なっています。"
       },
       "elec": {
         "approximate_mode": "電流と電圧は近似値で判定しています。",
@@ -1845,7 +1871,17 @@
         "no_current_attr": "電流値が未設定の部品があります。",
         "unreachable_load": "電源に接続されていない負荷があります。",
         "voltage_drop": "電圧降下が許容値を超えています。",
-        "wire_ampacity": "電流が電線の許容電流を超えています。"
+        "wire_ampacity": "電流が電線の許容電流を超えています。",
+        "solve_failed": "電流と電圧を計算できませんでした。",
+        "not_evaluated": "評価できない項目があります。",
+        "assumptions": "計算の前提があります。",
+        "rating_unreadable": "定格の値を読み取れません。",
+        "wire_unchecked": "許容電流を判定できない電線があります。",
+        "voltage_drop_unevaluated": "電圧降下を評価していません。",
+        "voltage_drop_unevaluated_load": "電圧降下を評価できない負荷があります。",
+        "load_not_energized": "通電しないため評価していない負荷があります。",
+        "device_excluded": "計算の対象に含めていない部品があります。",
+        "exclusive_contacts": "接点をすべて閉じると電源が短絡する回路があります。"
       },
       "panel": {
         "off_rail": "DINレールに取り付けていない部品があります。",
@@ -1866,8 +1902,28 @@
         "pin_rating": "電流がピンの定格を超えています。",
         "source_overload": "電源の電流が許容値を超えています。",
         "wire_ampacity": "電流が電線の許容電流を超えています。",
-        "wire_unchecked": "許容電流を判定できない電線があります。"
+        "wire_unchecked": "許容電流を判定できない電線があります。",
+        "rating_unreadable": "定格の値を読み取れません。",
+        "contacts_unstable": "接点の状態が定まりません。"
       }
+    },
+    "unevaluated": "未評価",
+    "runCheck": "検証を実行",
+    "detail": "詳細",
+    "assumptions": "計算の前提",
+    "band": {
+      "callFailed": "検証できませんでした",
+      "notRun": "未実行",
+      "staleText": "図面を変更したあと、検証を実行していません。前回の結果: エラー {error}、警告 {warning} ({time})。",
+      "solveFailed": "電気検証: 計算できませんでした",
+      "approxFallback": "電流と電圧は近似計算で判定しています。",
+      "approxTitle": "電気検証: 近似計算",
+      "noSolver": "計算プログラム (ngspice) が見つからないため、電流と電圧は近似計算で判定しています。",
+      "passed": "問題はありません",
+      "nothingToSolve": "{time} に実行。電流と電圧の計算の対象はありません。",
+      "notEvaluated": "電気検証: 評価していません",
+      "solved": "電気検証: 計算済み",
+      "ranAt": "{time} に実行。"
     }
   },
   "ui": {

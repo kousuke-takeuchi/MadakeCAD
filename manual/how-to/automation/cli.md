@@ -64,7 +64,7 @@
 :::{admonition} 結果
 :class: result
 `madake status` は、接続先、プロジェクト名、シート名などを表示します。
-`madake verify` は、エラー、警告、情報の件数と内容を表示します。
+`madake verify` は、エラー、警告、情報の件数と内容、電気検証の状態を表示します。
 `madake export bom` は、書き出し先と行数を表示します。
 :::
 
