@@ -984,7 +984,7 @@ async fn get_terminal_check(
 #[derive(Deserialize)]
 struct ExportReportBody {
     path: String,
-    /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `panel-placement`)。
+    /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring`)。
     kind: madake_core::report_sheet::ReportKind,
     /// 出力形式 (`csv` / `pdf`)。
     format: madake_core::report_sheet::ReportFormat,
