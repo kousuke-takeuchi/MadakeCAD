@@ -56,7 +56,7 @@ PLCモジュールの割付表と、図面の接続先、線番を一覧にし�
 
 ## コマンドラインで書き出す
 
-起動中のアプリに対して、次のコマンドでも書き出せます。出力先は絶対パスで指定します。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
+起動中のアプリに対して、次のコマンドでも書き出せます。相対パスは、コマンドを実行したフォルダから解釈します。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
 
 ```bash
 madake export plc-io ~/madakecad-demo/plc-io.csv
