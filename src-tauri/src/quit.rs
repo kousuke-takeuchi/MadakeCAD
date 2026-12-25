@@ -129,11 +129,11 @@ pub fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Me
 mod tests {
     use super::*;
 
-    /// Choosing Quit from the app menu asks the window to close, so the unsaved-changes question appears.
-    /// アプリのメニューの「終了」は自前の項目で、ウィンドウの「閉じる要求」に変わる(未保存の確認が出る)。
+    /// Only the app's own Quit menu item (id "madake-quit") is treated as a request to quit.
+    /// アプリ自前の「終了」メニュー項目(id "madake-quit")だけを、終了の要求として扱う。
     #[test]
     fn the_quit_menu_item_is_recognised() {
-        assert!(is_quit_menu(QUIT_MENU_ID));
+        assert!(is_quit_menu("madake-quit"));
     }
 
     /// Other menu items (copy, paste, close window and so on) do not quit the app.

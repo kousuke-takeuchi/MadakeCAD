@@ -16,7 +16,7 @@
 // this script builds for the architecture of rustc. They differ when an x64 Node.js runs on an
 // Apple silicon Mac (Rosetta): pass the same --target to both commands there.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -79,4 +79,6 @@ function main() {
   console.log(`sidecar: ${dest}`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+// Run only as a script (not when a test imports the helpers). Compare real paths: the checkout
+// may be reached through a symlink.
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) main();

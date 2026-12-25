@@ -14,10 +14,10 @@ howto: how-to/file/save-project
 ## Step
 `Cmd+Q` を押す
 ## Expect
-「保存していない編集があります。破棄して続けますか?」と表示される
+「未保存の変更」の確認が表示され、「demo-conveyor.mdkproj」への変更を保存するかどうかを尋ねられる
 
 ## Step
-［No］をクリックする
+［キャンセル］をクリックする
 ## Expect
 アプリは終了せず、編集内容が表示されたままになる
 
@@ -27,6 +27,6 @@ howto: how-to/file/save-project
 同じ確認が表示される
 
 ## Step
-［Yes］をクリックする
+［保存しない］をクリックする
 ## Expect
-アプリが終了する
+アプリが終了する。もう一度起動して demo-conveyor.mdkproj を開くと、削除したシンボルが残っている
