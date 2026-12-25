@@ -592,6 +592,20 @@ describe("document store: 版番号の抜けと履歴の状態", () => {
     expect(store.canRedo).toBe(false);
   });
 
+  // ja: 履歴の状態を問い合わせている間に自分で編集したときは、編集後の状態を表示する (問い合わせの古い答えで上書きしない)
+  it("keeps the state of the user's own edit when an earlier history answer arrives late", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store);
+    let answer: (s: import("../ipc").HistoryState) => void = () => {};
+    vi.spyOn(ipc, "historyState").mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    notify({ revision: 1, ops: [] });
+    store.applyEdit({ revision: 2, ops: [] });
+    answer({ revision: 1, can_undo: false, can_redo: true });
+    await flush();
+    expect(store.canUndo).toBe(true);
+    expect(store.canRedo).toBe(false);
+  });
+
   // ja: 履歴の状態を取得できなかったときは、今の表示のまま続ける
   it("keeps the current undo state when the history cannot be read", async () => {
     const store = useDocumentStore();

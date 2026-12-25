@@ -206,6 +206,19 @@ describe("elements hidden by a display class", () => {
     expect([...doc.selection]).toEqual(["p1"]);
   });
 
+  // ja: 寸法ツールで非表示の盤の部品の位置をクリックしても、その部品には結び付かない (クリックした点から測る)
+  it("are not bound by the dimension tool", () => {
+    const { controller, ui } = setup([footprint("f1", 40, 40)], "panel");
+    controller.setTool("dimension");
+    controller.onPointerDown({ x: 45, y: 45 }, down());
+    expect(controller.dimFirst).toEqual({ kind: "footprint", id: "f1" });
+    controller.setTool("select");
+    ui.toggleViewClass("panel");
+    controller.setTool("dimension");
+    controller.onPointerDown({ x: 45, y: 45 }, down());
+    expect(controller.dimFirst).toEqual({ kind: "point", at: { x: 45, y: 45 } });
+  });
+
   // ja: 参照記号や線番のように要素を持たない表示クラスを非表示にしても、選択は変わらない
   it("keep the selection when a class without elements is hidden", () => {
     const { doc, controller, ui } = setup([part("p1", 100, 100)]);
@@ -457,6 +470,14 @@ describe("the status bar hint of a tool", () => {
     expect(ui.lastMessage).toBe(en.ui.wireHint);
     await controller.onKeyDown(key("Escape"));
     expect(controller.tool).toBe("select");
+    expect(ui.lastMessage).toBe(en.ui.welcome);
+  });
+
+  // ja: 配線ツールから別のツールへ直接切り替えたときも、配線の案内は残らない
+  it("does not keep the wire hint when switching straight to another tool", () => {
+    const { controller, ui } = setup([]);
+    controller.setTool("wire");
+    controller.setTool("harness");
     expect(ui.lastMessage).toBe(en.ui.welcome);
   });
 

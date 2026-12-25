@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4862 specification clauses** across 6 areas.
+**4874 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4724,6 +4724,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - follows an undo made by an outside tool <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - does not ask for the history again when a notice it already applied arrives twice <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - keeps the newest history state when an older answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- keeps the state of the user's own edit when an earlier history answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - keeps the current undo state when the history cannot be read <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - takes whether undo and redo are possible from the drawing's own history after an undo <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
@@ -5254,7 +5255,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns every kind of entity to where it started after four rotations <sub>`transforming other entities`</sub>
 - returns every kind of entity to where it started after mirroring twice <sub>`transforming other entities`</sub>
 - uses the place of the part when only one part is selected <sub>`choosing the pivot of a selection`</sub>
-- uses the grid-snapped centre of everything when several things are selected <sub>`choosing the pivot of a selection`</sub>
+- rotates several things about the centre of everything, shifted 1.25 mm sideways only when points would leave the grid <sub>`choosing the pivot of a selection`</sub>
+- mirrors about the exact centre of everything <sub>`choosing the pivot of a selection`</sub>
+- brings shapes and rails back after mirroring twice with the pivot the keys use <sub>`choosing the pivot of a selection`</sub>
+- brings shapes and ducts back after four rotations with the pivot the keys use, staying on the grid <sub>`choosing the pivot of a selection`</sub>
+- leaves a single circle where it is when mirrored or rotated <sub>`choosing the pivot of a selection`</sub>
+- ignores a nameplate bound to a part when choosing the pivot <sub>`choosing the pivot of a selection`</sub>
+- does not rotate or mirror a dimension bound to parts that stay <sub>`choosing the pivot of a selection`</sub>
+- rotates a dimension together with the parts it is bound to <sub>`choosing the pivot of a selection`</sub>
+- still moves a dimension bound to parts <sub>`choosing the pivot of a selection`</sub>
 - turns a single footprint about the centre of its rectangle <sub>`choosing the pivot of a selection`</sub>
 - brings a single footprint back after four rotations about its own centre <sub>`choosing the pivot of a selection`</sub>
 - uses the centre of shapes, harnesses and cables when only those are selected <sub>`choosing the pivot of a selection`</sub>
@@ -5380,6 +5389,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - moves wires, junctions, shapes and cable lines across the base point <sub>`mirroring a macro`</sub>
 - turns a net label to face the other way <sub>`mirroring a macro`</sub>
 - keeps wire ends on the mirrored pins <sub>`mirroring a macro`</sub>
+- mirrors a macro whose parts leave out the rotation <sub>`mirroring a macro`</sub>
 - mirrors every variant <sub>`mirroring a macro`</sub>
 - keeps ids, core assignments, placeholders and value sets <sub>`mirroring a macro`</sub>
 - leaves the original macro untouched <sub>`mirroring a macro`</sub>
@@ -5443,6 +5453,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leave nothing to delete when everything selected was hidden <sub>`elements hidden by a display class`</sub>
 - can be picked again once the class is shown <sub>`elements hidden by a display class`</sub>
 - are shown again when a jump selects them <sub>`elements hidden by a display class`</sub>
+- are not bound by the dimension tool <sub>`elements hidden by a display class`</sub>
 - keep the selection when a class without elements is hidden <sub>`elements hidden by a display class`</sub>
 - R turns a selected shape a quarter turn about its centre <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
 - X and Y mirror a selected shape <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
@@ -5463,6 +5474,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - hides an internal reason behind a plain sentence <sub>`a macro that cannot be inserted`</sub>
 - shows no toast when the macro is inserted <sub>`a macro that cannot be inserted`</sub>
 - goes back to the basic hint when Esc leaves the wire tool <sub>`the status bar hint of a tool`</sub>
+- does not keep the wire hint when switching straight to another tool <sub>`the status bar hint of a tool`</sub>
 - clears a hint logged by the screen after entering a tool <sub>`the status bar hint of a tool`</sub>
 - clears the macro placement hint on Esc <sub>`the status bar hint of a tool`</sub>
 - clears the hint when a sheet switch ends the tool <sub>`the status bar hint of a tool`</sub>
