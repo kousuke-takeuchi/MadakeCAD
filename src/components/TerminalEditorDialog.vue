@@ -1,18 +1,16 @@
 <script setup lang="ts">
-// 端子台エディタ (Pencilデザイン「M4デザイン - 端子台チャート/帳票様式」の
-// 「端子台エディタ」準拠)。CAD調モーダル(幅広): palette-headヘッダ+端子台切替
-// ドロップダウン+ツールバー+白グリッド+フッタ(チェック結果+生成ボタン)。
+// 端子台エディタ (デザイン: design/opendesign/screens/13-terminal-editor.html)。
+// CAD調モーダル(幅広): ヘッダ+端子台切替ドロップダウン+ツールバー+白グリッド+
+// フッタ(チェック結果+生成ボタン)。
 //
-// グリッドの中身は図面から導出した端子台チャートそのもので、ここで編集できるのは
-// ジャンパ・並べ替え順 (row_order)・端子番号 (terminal_numbers)・段数 (symbol_id)・
-// 予備端子 (symbol_id+terminal_numbers) (どれもupdate_entity/RenumberTerminals/
-// SetTerminalNumbers/SetTerminalLevels/InsertSpareTerminalsコマンド1回。Cmd+Zで戻る)。
-// 並べ替え・Lv列・図面へジャンプ・端子番号の自動採番・多段端子の生成解除・予備端子の挿入は
-// ここで実装済み。v1で実装しない操作 (アクセサリ・内外スワップ) は無効化した
-// プレースホルダとして並べ、型番・配置の列は出さない (フェーズ2)。
+// グリッドの中身は図面から導出した端子台チャートそのもの。ツールバーから、ジャンパ、
+// 並べ替え順、端子番号の採番、段数、予備端子、部品割当、付属品、内外の入れ替え、
+// 図面へのジャンプを実行できる。図面への書き込みはすべて stores/terminals.ts 経由の
+// Command で、Cmd+Z で戻せる。
 // 文字列はすべてi18nカタログ経由 (docs/internal/specs/i18n.md)。
 import { computed, onUnmounted, ref, watch } from "vue";
 import TerminalCheckList from "./TerminalCheckList.vue";
+import { checkTone } from "./diagnosticText";
 import { useI18n } from "vue-i18n";
 import { ArrowLeftRight, Layers, ListOrdered, Minus, Package, Plus, Puzzle, ShieldCheck, SquareStack, Trash2, TriangleAlert, Unplug, X } from "lucide-vue-next";
 import { clampLevels } from "./symbolPickerDynamic";
@@ -718,7 +716,7 @@ useModal(() => terminals.open, close, { allowsHistory: true });
               <span>{{ t("terminals.levels.blockers") }}</span>
               <div class="popover-box invalid">
                 <span v-for="b in levelsBlockers" :key="b.terminal" class="mono map">
-                  {{ b.terminal }}<template v-if="b.connection"> — {{ b.connection }}</template>
+                  {{ b.terminal }}<template v-if="b.connection">: {{ b.connection }}</template>
                   ({{ t(`terminals.levels.blocker.${b.reason}`) }})
                 </span>
               </div>
@@ -978,7 +976,7 @@ useModal(() => terminals.open, close, { allowsHistory: true });
           <ShieldCheck :size="13" />
           {{ t("terminals.check") }}
         </button>
-        <span class="check-result" :class="{ ok: terminals.diagnostics !== null && terminals.checkOk }">
+        <span class="check-result" :class="checkTone(terminals.diagnostics)">
           {{ checkText }}
         </span>
         <span class="spacer" />
@@ -1299,6 +1297,8 @@ useModal(() => terminals.open, close, { allowsHistory: true });
 }
 .check-result { font-size: 10px; color: var(--ui-muted); }
 .check-result.ok { color: var(--ok-fg); }
+.check-result.error { color: var(--err-fg); }
+.check-result.warning { color: var(--warn-fg); }
 .btn {
   display: flex;
   align-items: center;

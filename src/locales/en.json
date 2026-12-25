@@ -319,7 +319,8 @@
     "viewClassGroup": "View classes",
     "simFailedLog": "SIM  Failed: {error}",
     "simDoneLog": "SIM  DC operating point solved ({count} components)",
-    "verifyDoneLog": "Verification done: {error} errors / {warning} warnings / {info} info"
+    "verifyDoneLog": "Verification done: {error} errors / {warning} warnings / {info} info",
+    "verifyFailedLog": "Check could not run: {error}"
   },
   "templates": {
     "title": "Start from a template",
@@ -329,7 +330,7 @@
     "loading": "Loading templates...",
     "empty": "No templates available",
     "none": "No template selected",
-    "addUser": "+ Add your own template...",
+    "addUser": "Open the template folder",
     "undoHint": "Applying is a single edit, so one Cmd+Z takes it back if it does not fit.",
     "issue": "Template could not be read: {path} ({message})",
     "cancel": "Cancel",
@@ -347,7 +348,7 @@
     "ribbonButton": "Frame template",
     "loading": "Loading frames...",
     "empty": "No frame template available",
-    "addUser": "+ Load a JSON file...",
+    "addUser": "Open the frame template folder",
     "inUse": "in use",
     "noSheet": "No sheet is open, so there is nothing to preview",
     "noBinds": "This title block holds fixed text only",
@@ -419,7 +420,7 @@
   },
   "symbolEditor": {
     "title": "Symbol editor",
-    "titleWith": "Symbol editor — {name}",
+    "titleWith": "Symbol editor: {name}",
     "library": "Library: User",
     "kind": "Kind: user symbol",
     "close": "Close",
@@ -575,7 +576,7 @@
     "saveAsVariant": "Save as variant {key}",
     "variantSavedHint": "Already saved (saving it asks before overwriting)",
     "variantNew": "{key} new",
-    "variantExistingHint": "Adds variant {key} to the existing macro. ✓ = already saved (choosing one asks before overwriting). Placeholders and value sets are kept from the macro and follow symbols with the same designator.",
+    "variantExistingHint": "Adds variant {key} to the existing macro. A check mark means already saved (choosing one asks before overwriting). Placeholders and value sets are kept from the macro and follow symbols with the same designator.",
     "compareSaved": "A (saved)",
     "compareCurrent": "{key} (this selection)",
     "overwriteTitle": "Overwrite variant {key}?",
@@ -632,7 +633,7 @@
     "title": "Edit the pin table of {reference}",
     "close": "Close",
     "pinTable": "Pin table",
-    "pinTableHint": "Pin numbers are unique within the block; pins sit on a 5 mm pitch",
+    "pinTableHint": "Pin numbers are unique within the block. Pins sit on a {pitch} mm pitch",
     "colNo": "Number",
     "colName": "Pin name",
     "colContacts": "Contacts",
@@ -672,8 +673,8 @@
     "size": "Outline",
     "sizeAuto": "Automatic ({w}x{h} mm)",
     "sizeManual": "By hand",
-    "width": "Width (mm, 5 mm steps)",
-    "height": "Height (mm, 5 mm steps)",
+    "width": "Width (mm, {step} mm steps)",
+    "height": "Height (mm, {step} mm steps)",
     "previewUnavailable": "The preview needs a pin table without problems",
     "issue": {
       "duplicate": "Pin number {no} is used twice",
@@ -802,7 +803,7 @@
   "terminals": {
     "ribbonButton": "Terminal editor",
     "title": "Terminal strip editor",
-    "titleWith": "Terminal strip editor - {reference} ({poles} poles)",
+    "titleWith": "Terminal strip editor: {reference} ({poles} poles)",
     "close": "Close",
     "blockLabel": "Terminal block:",
     "blockOption": "{reference} ({poles} poles, {sheet})",
@@ -883,7 +884,7 @@
     "noBlockLog": "Terminal editor: this sheet has no terminal block",
     "jumperAddedLog": "Terminal editor: jumper {jumper} added to {reference} (undo with Cmd+Z)",
     "jumperRemovedLog": "Terminal editor: jumpers on terminal(s) {terminals} of {reference} removed (undo with Cmd+Z)",
-    "checkLog": "Terminal editor: {reference} checked - {result}",
+    "checkLog": "Terminal editor: {reference} checked. Result: {result}",
     "chartLog": "Terminal editor: wrote the chart of {reference} ({count} row(s)) to {path}",
     "diagramLog": "Terminal editor: wrote the connection diagram of {reference} ({count} page(s)) to {path}",
     "sort": {
@@ -965,10 +966,10 @@
     "ribbonButton": "PLC I/O table",
     "ribbonGenerate": "Generate I/O sheet",
     "title": "PLC I/O assignment table",
-    "titleWith": "PLC I/O assignment table - {reference}",
+    "titleWith": "PLC I/O assignment table: {reference}",
     "close": "Close",
     "moduleLabel": "Module:",
-    "moduleOption": "{reference} - {value} ({kind} {points} pts)",
+    "moduleOption": "{reference}: {value} ({kind} {points} pts)",
     "startAddress": "Start address:",
     "autoNumber": "Fill addresses",
     "col": {
@@ -1048,7 +1049,7 @@
       "terminal": "Terminal block, terminals {terminals}",
       "body": "Part"
     },
-    "revealLog": "Search: showing {text} ({address}) — {index} of {count}"
+    "revealLog": "Search: showing {text} ({address}), {index} of {count}"
   },
   "devices": {
     "tab": "Devices",
@@ -1077,7 +1078,8 @@
       "place": "Place"
     },
     "revealLog": "Devices: showing {function} of {reference} ({address})",
-    "deletedLog": "Devices: deleted {reference} from the drawing ({count} items — Cmd+Z undoes it)",
+    "deletedLog": "Devices: deleted {reference} from the drawing ({count} items, Cmd+Z undoes it)",
+    "deleteConfirm": "Delete {reference} from the drawing? This removes {count} element(s) on all sheets. (Cmd+Z restores them)",
     "unplaced": {
       "contactNo": "contact {terminals} NO",
       "contactNc": "contact {terminals} NC",
@@ -1116,7 +1118,6 @@
       "variantHead": "VARIANTS",
       "variantNone": "No variants",
       "startedLog": "AGENT   Tidying up ({mode}) - to revert the whole run, use Undo below the reply",
-      "busyLog": "AGENT   The agent is still answering; wait until the turn is done",
       "sendFailed": "AGENT   Could not send the tidy request (see the error in the chat)",
       "variantStartedLog": "AGENT   Tidying up ({mode}) as {count} variants - one conversation each, running in parallel; pick one in the comparison panel",
       "variantNoSheetLog": "AGENT   No sheet is open to make tidy variants of",
@@ -1157,11 +1158,11 @@
       "titleNew": "New agent",
       "expand": "Expand",
       "minimize": "Minimize",
-      "placeholder": "Ask for anything... (e.g. add a fuse to the 24 V rail) — Cmd+Enter to send"
+      "placeholder": "Ask for anything... (e.g. add a fuse to the 24 V rail). Cmd+Enter to send"
     },
     "message": {
       "working": "The agent is working...",
-      "applied": "✓ Applied to the drawing (rev {rev})",
+      "applied": "Applied to the drawing",
       "undone": "Undone",
       "undo": "Undo",
       "thought": "Thought for {s} s",
@@ -1182,7 +1183,7 @@
       "send": "Send (Cmd+Enter)",
       "sendFailedLog": "AGENT   Could not send (see the error in the chat)",
       "cancelFailedLog": "AGENT   Cancel failed: {error}",
-      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
+      "interrupt": "Interrupt and send (Cmd+Enter). Stops the running turn first"
     },
     "context": {
       "head": "Add context",
@@ -1193,7 +1194,6 @@
       "defaultTitle": "CLI default model",
       "search": "Search models...",
       "empty": "No matching model",
-      "morePlanned": "More providers coming",
       "defaultLabel": "Default model",
       "defaultSub": "CLI setting",
       "subscription": "Subscription"
@@ -1215,7 +1215,7 @@
       "exportWireList": "Exported wire list CSV ({file})",
       "undo": "Undid the last edit",
       "redo": "Redid the undone edit",
-      "command": "command",
+      "command": "edit",
       "duplicateSymbol": "Duplicate symbol {symbol}",
       "saveUserSymbol": "Save user symbol {symbol}",
       "saveUserSymbolUnnamed": "Save user symbol",
@@ -1376,9 +1376,9 @@
   },
   "sheetPaper": {
     "ribbonButton": "Paper",
-    "title": "Change paper — {sheet}",
+    "title": "Change paper: {sheet}",
     "close": "Close",
-    "note": "Existing elements keep their positions; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning.",
+    "note": "Existing elements keep their positions; nothing is moved or deleted. Anything left outside the new paper is reported as a check warning.",
     "size": "Size",
     "orientation": "Orientation",
     "landscape": "Landscape",
@@ -1409,7 +1409,7 @@
       "default": "The part number has no outline in the parts database, so the default rectangle is used.",
       "unregistered": "This part has no part number yet, so the default rectangle is used."
     },
-    "placeLog": "Panel: placing {reference} — click on the panel (R turns it, Esc cancels)",
+    "placeLog": "Panel: placing {reference}. Click on the panel (R turns it, Esc cancels)",
     "placedLog": "Panel: placed {reference} {part} (undo with Cmd+Z)",
     "schematicToolLog": "The schematic tools (wiring, part insertion …) cannot be used on a panel layout sheet.",
     "panelToolLog": "The panel tools (enclosure, DIN rail, duct) can only be used on a panel layout sheet.",
@@ -1465,7 +1465,7 @@
     "legendPlacedLog": "Panel: placed the legend table (undo with Cmd+Z)",
     "balloonDoneLog": "Panel: numbered {count} part(s) in reading order (undo with Cmd+Z)",
     "balloonEmptyLog": "Panel: there is no part on this sheet to number yet.",
-    "clearanceDoneLog": "Panel checks done: {error} error(s) / {warning} warning(s) / {info} note(s) — see the verification panel"
+    "clearanceDoneLog": "Panel checks done: {error} error(s) / {warning} warning(s) / {info} note(s). See the verification panel"
   },
   "sheets": {
     "addTitle": "Add sheet",
@@ -1558,6 +1558,11 @@
     "inUse": "The file is in use by another app. Close that app and try again.",
     "newerFormat": "This file was created with a newer version of MadakeCAD. Update MadakeCAD to open it.",
     "invalidContent": "The file content cannot be read. The file is damaged or its format is not supported.",
+    "settingsLoad": "The settings could not be loaded. Close the settings and open them again.",
+    "settingsSave": "The settings could not be saved. Try again.",
+    "apiKeySave": "The API key could not be saved to the OS keychain. Check the access rights of the keychain.",
+    "apiKeyRemove": "The API key could not be removed from the OS keychain. Check the access rights of the keychain.",
+    "providerStatus": "The provider status could not be read. Close the settings and open them again.",
     "generic": "The operation could not be completed."
   },
   "file": {
@@ -1725,7 +1730,11 @@
       "gray": "gray",
       "pink": "pink",
       "light_blue": "light blue"
-    }
+    },
+    "ratingFromPartLog": "{reference}: Set the rating from the parts database (rated current {amps} A).",
+    "contactFromPartLog": "{reference}: Set the contact configuration from the parts database ({contacts}).",
+    "ratingClearedLog": "{reference}: Removed the rating of the previous part number.",
+    "applyFailedLog": "{reference}: Could not apply the change: {message}"
   },
   "viewClass": {
     "wires": "Wires",
@@ -1746,7 +1755,7 @@
     "netVoltages": "Net voltages",
     "componentCurrents": "Component currents",
     "conditions": "Conditions",
-    "shortChip": "⚡ Short {net}",
+    "shortChip": "Short {net}",
     "removeCondition": "Remove this condition",
     "conditionHint": "e.g. M1.current_a=40 / short P24",
     "addCondition": "Add",
@@ -1778,7 +1787,11 @@
       "shortWire": "Short here",
       "openWire": "Break here",
       "shortPin": "Short at pin {pin}",
-      "remove": "Remove this condition"
+      "remove": "Remove this condition",
+      "operate": "Set as operated",
+      "release": "Release",
+      "openSwitch": "Set as open",
+      "closeSwitch": "Remove open"
     },
     "normalCase": "Normal",
     "newCase": "New case",
@@ -1790,9 +1803,23 @@
     "drawingValue": "Drawing",
     "caseValue": "In this case",
     "missing": "missing",
-    "openChip": "✕ Break {label}",
+    "openChip": "Break {label}",
     "caseBase": "Case",
-    "pinTarget": "{reference} pin {pin}"
+    "pinTarget": "{reference} pin {pin}",
+    "band": {
+      "failed": "Calculation failed",
+      "notRun": "Not run",
+      "staleText": "The drawing changed and has not been calculated since. Run again to update.",
+      "solved": "Calculated",
+      "solvedText": "DC operating point. Sheet \"{sheet}\", {time}."
+    },
+    "noResult": "There is no result. Voltage and current values are not shown.",
+    "warnings": "Notes ({count})",
+    "operateChip": "Operated {reference}",
+    "openSwitchChip": "Open {reference}",
+    "autoOperatedChip": "{reference} (operated by its coil)",
+    "conditionHintAll": "e.g. M1.current_a=40 / operate K1 / open SW1 / short P24",
+    "conditionInvalidAll": "Enter \"REF.ATTR=VALUE\", \"operate REF\", \"open REF\" or \"short NET\"."
   },
   "verification": {
     "title": "Verification",
@@ -1833,7 +1860,10 @@
         "terminal_swap_unknown": "The inner/outer swap names a missing terminal.",
         "unconnected_pin": "A pin is not connected.",
         "view_part_mismatch": "Part numbers differ between partial views.",
-        "view_pin_repeated": "One pin appears in several partial views."
+        "view_pin_repeated": "One pin appears in several partial views.",
+        "wire_number_duplicate": "A wire number is duplicated.",
+        "wire_number_conflict": "One net has different wire numbers.",
+        "pin_on_wire": "A pin lies on the middle of a wire."
       },
       "elec": {
         "approximate_mode": "Currents and voltages are approximate.",
@@ -1841,7 +1871,17 @@
         "no_current_attr": "A component has no current value.",
         "unreachable_load": "A load is not connected to the supply.",
         "voltage_drop": "Voltage drop exceeds the limit.",
-        "wire_ampacity": "Current exceeds the wire ampacity."
+        "wire_ampacity": "Current exceeds the wire ampacity.",
+        "solve_failed": "Currents and voltages could not be calculated.",
+        "not_evaluated": "Some items could not be evaluated.",
+        "assumptions": "The calculation is based on assumptions.",
+        "rating_unreadable": "A rating value cannot be read.",
+        "wire_unchecked": "The ampacity of some wires could not be checked.",
+        "voltage_drop_unevaluated": "Voltage drop was not evaluated.",
+        "voltage_drop_unevaluated_load": "The voltage drop of some loads could not be evaluated.",
+        "load_not_energized": "Some loads are not energized and were not evaluated.",
+        "device_excluded": "Some devices are left out of the calculation.",
+        "exclusive_contacts": "Closing all contacts at once would short the supply."
       },
       "panel": {
         "off_rail": "A component is not mounted on a DIN rail.",
@@ -1862,8 +1902,28 @@
         "pin_rating": "Current exceeds the pin rating.",
         "source_overload": "Supply current exceeds its limit.",
         "wire_ampacity": "Current exceeds the wire ampacity.",
-        "wire_unchecked": "A wire ampacity could not be checked."
+        "wire_unchecked": "A wire ampacity could not be checked.",
+        "rating_unreadable": "A rating value cannot be read.",
+        "contacts_unstable": "The contact states do not settle."
       }
+    },
+    "unevaluated": "Not evaluated",
+    "runCheck": "Run check",
+    "detail": "Details",
+    "assumptions": "Assumptions",
+    "band": {
+      "callFailed": "Check could not run",
+      "notRun": "Not run",
+      "staleText": "The drawing changed and has not been checked since. Last result: {error} errors, {warning} warnings ({time}).",
+      "solveFailed": "Electrical check: calculation failed",
+      "approxFallback": "Currents and voltages are judged by an approximate calculation.",
+      "approxTitle": "Electrical check: approximate",
+      "noSolver": "The calculation program (ngspice) was not found, so currents and voltages are judged by an approximate calculation.",
+      "passed": "No problems found",
+      "nothingToSolve": "Run at {time}. There are no currents or voltages to calculate.",
+      "notEvaluated": "Electrical check: not evaluated",
+      "solved": "Electrical check: calculated",
+      "ranAt": "Run at {time}."
     }
   },
   "ui": {
@@ -1894,10 +1954,10 @@
     "colEndA": "End A",
     "colEndB": "End B",
     "endWire": "breakout wire",
-    "runHint": "Cores are joined end to end by their assignments: the pin where the single line lands, or the breakout wire the core continues as. Redraw the cable with connect_cable to change them",
+    "runHint": "Cores are joined end to end by their assignments: the pin where the single line lands, or the breakout wire the core continues as. To change the assignments, ask the agent",
     "assigned": "assigned",
     "spare": "spare",
-    "overflowHint": "More wires are assigned than the cable has cores (ERC: cable core overflow)",
+    "overflowHint": "More wires are assigned than the cable has cores (check warning: cable core overflow)",
     "hint": "Cores come from the wires the definition line crosses; redraw the line to change the assignment"
   },
   "panelMarks": {
@@ -1905,7 +1965,7 @@
     "nameplate": {
       "kindLabel": "Nameplate",
       "ribbonHint": "Click a part (footprint) to attach a nameplate to it, or empty space for a standalone one",
-      "titleFor": "Insert nameplate — {reference}",
+      "titleFor": "Insert nameplate: {reference}",
       "titleAlone": "Insert nameplate (standalone)",
       "alone": "standalone",
       "line1": "Line 1",
@@ -1961,8 +2021,8 @@
     "edit": "Edit…",
     "newFromCopy": "New (from a copy)",
     "editHint": "Open the selected frame in the frame editor (a bundled frame opens as a copy)",
-    "title": "Frame editor — {name}",
-    "titleDirty": "Frame editor — {name} · unsaved changes",
+    "title": "Frame editor: {name}",
+    "titleDirty": "Frame editor: {name} · unsaved changes",
     "close": "Close",
     "tool": {
       "select": "Select",
@@ -1991,7 +2051,7 @@
     "showValues": "Show real values (current project)",
     "newText": "Text",
     "props": {
-      "head": "Properties — {what}",
+      "head": "Properties: {what}",
       "template": "Whole frame",
       "line": "Rule",
       "logo": "Logo frame",
@@ -2135,7 +2195,7 @@
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",
-      "upToDate": "✓ Up to date (last checked {time})",
+      "upToDate": "Up to date (last checked {time})",
       "available": "v{version} is available",
       "availableOn": "v{version} is available ({date})",
       "downloading": "Downloading {done} / {total} MB",

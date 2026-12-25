@@ -2,7 +2,7 @@
 // モデルピッカー (デザイン: 「AIチャット - ポップアップ集」モデルピッカー)。
 // A1はAnthropicグループのみ。選択値はそのまま Claude Code CLI の `--model` へ渡る
 // (nullはCLI側の既定モデル)。
-import { ChevronDown, Plus, Search } from "lucide-vue-next";
+import { ChevronDown, Search } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePopover } from "../../composables/popover";
@@ -70,10 +70,6 @@ function pick(option: ModelOption) {
           <span v-if="option.sub" class="option-sub">{{ option.sub }}</span>
         </button>
         <div v-if="!filtered.length" class="empty">{{ t("chat.modelPicker.empty") }}</div>
-        <div class="add-row">
-          <Plus :size="12" />
-          <span>{{ t("chat.modelPicker.morePlanned") }}</span>
-        </div>
       </div>
     </template>
   </div>
@@ -199,14 +195,5 @@ function pick(option: ModelOption) {
   padding: 8px 12px;
   font-size: 11px;
   color: var(--ui-muted);
-}
-.add-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--ribbon-line);
-  font-size: 11px;
-  color: var(--off-fg);
 }
 </style>

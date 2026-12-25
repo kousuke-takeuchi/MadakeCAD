@@ -271,6 +271,7 @@ pub fn conveyor_project() -> Result<Project> {
             open_switches: open.iter().map(|s| s.to_string()).collect(),
             overrides: BTreeMap::new(),
             faults,
+            operated: Vec::new(),
         },
         at: None,
     };

@@ -1253,6 +1253,45 @@ describe("simulation overlay painting", () => {
     expect(texts).toEqual(["12.0A / 10A"]);
   });
 
+  /** 線の通り道と札の位置を記録する描画先 (用紙座標へ戻して返す)。 */
+  function recPath(vp: Viewport) {
+    const { ctx, strokes, rects, texts } = rec();
+    const path: Point[] = [];
+    const labels: Point[] = [];
+    const round = (p: Point) => ({ x: Math.round(p.x), y: Math.round(p.y) });
+    Object.assign(ctx, {
+      moveTo: (x: number, y: number) => path.push(round(vp.toWorld({ x, y }))),
+      lineTo: (x: number, y: number) => path.push(round(vp.toWorld({ x, y }))),
+      fillText: (_t: string, x: number, y: number) => labels.push(round(vp.toWorld({ x: x - 8, y }))),
+    });
+    return { ctx, strokes, rects, texts, path, labels };
+  }
+  const run = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 40 }, { x: 60, y: 40 }];
+  const runItems = new Map([["c1", { entityId: "c1", kind: "wire" as const, level: "over" as const, label: "12.0A / 10A" }]]);
+
+  // ja: 超過した区間ケーブルは、区間に沿って電線と同じ太い下敷き線で塗り、中ほどに札を描く
+  it("paints an overloaded run cable along its run like a wire, with the label at its middle", () => {
+    const vp = new Viewport();
+    const { ctx, strokes, path, labels } = recPath(vp);
+    const sheet = sheetOf({ c1: { kind: "run_cable", id: "c1", points: [], run } });
+    drawSimUnderlay(ctx, vp, sheet, new Map(), { items: runItems, stale: false });
+    drawSimLabels(ctx, vp, sheet, new Map(), { items: runItems, stale: false });
+    expect(strokes.map((s) => [s.style, s.width])).toEqual([[theme.simOver, 7]]);
+    expect(path).toEqual(run);
+    expect(labels).toEqual([{ x: 20, y: 20 }]);
+  });
+
+  // ja: 区間の無いケーブルは、重ねる表示では何も描かない
+  it("paints nothing for a cable without a run", () => {
+    const vp = new Viewport();
+    const { ctx, strokes, labels } = recPath(vp);
+    const sheet = sheetOf({ c1: { kind: "cable", id: "c1", points: [{ x: 0, y: 0 }, { x: 20, y: 0 }] } });
+    drawSimUnderlay(ctx, vp, sheet, new Map(), { items: runItems, stale: false });
+    drawSimLabels(ctx, vp, sheet, new Map(), { items: runItems, stale: false });
+    expect(strokes).toEqual([]);
+    expect(labels).toEqual([]);
+  });
+
   // ja: 古い結果は薄く塗り、札は描かない
   it("a stale result is painted faintly and without labels", () => {
     const vp = new Viewport();

@@ -11,7 +11,7 @@ const { t } = useI18n();
 
 <template>
   <ul v-if="diagnostics.length > 0" class="check-list">
-    <li v-for="(d, i) in diagnostics" :key="i" class="check-row" :data-code="d.code">
+    <li v-for="(d, i) in diagnostics" :key="i" class="check-row" :class="d.severity" :data-code="d.code">
       <span class="mark" :class="d.severity">{{ severityMark(d.severity) }}</span>
       <span class="summary">{{ diagnosticTitle(d.code, t) }}</span>
       <span v-if="d.message" class="msg">{{ d.message }}</span>
@@ -41,5 +41,7 @@ const { t } = useI18n();
 .mark.warning { color: var(--warn-fg); }
 .mark.info { color: var(--info-fg); }
 .summary { flex: none; font-size: 11px; font-weight: 600; color: var(--ui-text); }
+.check-row.error .summary { color: var(--err-fg); }
+.check-row.warning .summary { color: var(--warn-fg); }
 .msg { font-size: 11px; color: var(--ui-muted); }
 </style>

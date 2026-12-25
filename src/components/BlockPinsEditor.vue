@@ -9,7 +9,7 @@ import { ChevronDown, ChevronRight, Minus, Plus } from "lucide-vue-next";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { BLOCK_EXTRA_SIDES, snapSize, type BlockIssue, type BlockSide } from "../canvas/blockEditor";
-import { blockSizeStep } from "../canvas/dynamicSymbol";
+import { blockPitchMm, blockSizeStep } from "../canvas/dynamicSymbol";
 import { useBlockEditorStore } from "../stores/blockEditor";
 import BlockPinColumn from "./BlockPinColumn.vue";
 import SymbolPreview from "./SymbolPreview.vue";
@@ -91,7 +91,7 @@ function setSize(key: "w" | "h", value: number) {
   <div v-if="editor.draft" class="pins-editor">
     <div class="head">
       <span class="title">{{ t("blockEditor.pinTable") }}</span>
-      <span class="hint">{{ t("blockEditor.pinTableHint") }}</span>
+      <span class="hint">{{ t("blockEditor.pinTableHint", { pitch: blockPitchMm(editor.pitch) }) }}</span>
       <span class="spacer" />
       <span class="size-row">
         <span class="size-label">{{ t("blockEditor.size") }}</span>
@@ -109,7 +109,7 @@ function setSize(key: "w" | "h", value: number) {
             :key="key"
             class="stepper"
             :class="{ off: editor.sizeMode === 'auto' }"
-            :title="t(key === 'w' ? 'blockEditor.width' : 'blockEditor.height')"
+            :title="t(key === 'w' ? 'blockEditor.width' : 'blockEditor.height', { step: sizeStep })"
           >
             <button
               class="step"

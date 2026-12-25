@@ -519,7 +519,7 @@ useModal(() => editor.open && !!draft.value, () => void editor.requestClose());
 
 /* --- ツール列 --- */
 .tools {
-  width: 132px;
+  width: 140px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -530,9 +530,10 @@ useModal(() => editor.open && !!draft.value, () => void editor.requestClose());
 .tool-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 6px;
+  white-space: nowrap;
   border: none;
   border-radius: 4px;
   background: transparent;
