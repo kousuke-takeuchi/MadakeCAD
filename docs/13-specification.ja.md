@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4747仕様項目**。
+全6領域・**4753仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5417,6 +5417,11 @@
 - opの範囲はsheet_idか持っているsheetのidで決まり、シートを示さないopはプロジェクト全体として常に再読込する(新しい全体opを取りこぼさない)。 <sub>`test_an_op_that_names_no_sheet_counts_as_project_wide`</sub>
 - ポート設定は1〜65535の整数を保持し、それ以外(文字列・0・大きすぎる値)は既定の9310へ戻る。 <sub>`test_port_setting_accepts_valid_ports_and_falls_back_to_the_default`</sub>
 
+### link_initgui
+
+- FreeCADはInitGui.pyに自身のファイル名を渡さずに実行する。その場合もワークベンチは登録され、アイコンはアドオンのresourcesフォルダにあるファイルを指す。 <sub>`test_the_workbench_registers_when_freecad_runs_initgui_without_a_file_name`</sub>
+- ワークベンチを最初に開くと、コマンドが1回だけ登録され、「MadakeCAD Link」のツールバーとメニューに並ぶ。 <sub>`test_opening_the_workbench_puts_its_commands_on_a_toolbar_and_a_menu`</sub>
+
 ### 部品対応付け・電線長書き戻し
 
 - 部品リストはシンボルごとに1行(シート・参照記号順)で、型番の3Dモデルと対応付け済みのFreeCADオブジェクト名を持つ。 <sub>`test_part_rows_list_symbols_with_their_3d_model_and_linked_object`</sub>
@@ -5428,6 +5433,10 @@
 - 書き戻しはシートごとに1つのset_wire_lengthsコマンドで、各項目はm単位の長さと出所"freecad"を持つ(MadakeCADが手入力の上書きを警告できる)。 <sub>`test_write_back_is_one_command_per_sheet_with_the_freecad_source`</sub>
 - 計測時に経路オブジェクトを配線の対応付けとして登録するが、すでに同じオブジェクトに対応付いている配線は登録し直さない。 <sub>`test_routes_are_linked_only_when_not_already_linked_to_that_object`</sub>
 - 配線の経路オブジェクトを別のものに付け替えても、その配線に同期済みの配置は保たれるので、計測でFreeCADがマスタのジオメトリが消えない。 <sub>`test_relinking_a_route_to_another_object_keeps_its_synced_placement`</sub>
+- 対応付けを解除すると、そのIDを持つFreeCADオブジェクトすべてからMadakeCADのIDが外れる。ほかの部品や配線のオブジェクトは変わらない。 <sub>`test_unlinking_removes_the_id_from_the_freecad_objects_of_that_entity_only`</sub>
+- 経路の対応付けを解除したあとの計測では、その経路は対象外になる。長さは書き戻されず、配線に再び対応付けられることもない。 <sub>`test_an_unlinked_route_is_not_measured_or_linked_again`</sub>
+- FreeCADがオブジェクトからプロパティを削除できない場合は、IDを空にする。この場合も次の計測の対象から外れる。 <sub>`test_an_object_whose_property_cannot_be_removed_gets_an_empty_id`</sub>
+- 空のIDはどのオブジェクトにも一致しない。IDが空または無いオブジェクトは変更されない。 <sub>`test_unlinking_without_an_id_touches_nothing`</sub>
 
 ### プロジェクト概要・ネットリスト表示
 
