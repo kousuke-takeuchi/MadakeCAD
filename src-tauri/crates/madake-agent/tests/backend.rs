@@ -1,6 +1,6 @@
 //! ClaudeCodeCliBackendのテスト。本物のclaudeは呼ばず、fixtureを吐くフェイクCLIを使う。
 
-use madake_agent::backend::ClaudeCodeCliBackend;
+use madake_agent::backend::{cli_candidates, ClaudeCodeCliBackend};
 use madake_agent::{AgentEvent, Attachment};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -372,4 +372,69 @@ async fn attachments_reach_the_cli_as_stream_json_content_blocks() {
 fn plain_turns_keep_the_text_input() {
     let args = backend("fake_claude.sh").build_args(None, Path::new("/tmp/mcp.json"), None);
     assert!(!args.iter().any(|a| a == "--input-format"));
+}
+
+fn env_of(vars: &[(&'static str, &'static str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> {
+    let vars = vars.to_vec();
+    move |key| {
+        vars.iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| std::ffi::OsString::from(v))
+    }
+}
+
+/// On Windows the CLI is also looked for where the installer and npm put it, including the .cmd files npm creates.
+/// Windowsでは、公式インストーラとnpmの置き場所も探す。npmが作る.cmdファイルも対象になる。
+#[test]
+fn windows_candidates_cover_the_installer_and_npm_locations() {
+    let env = env_of(&[
+        ("USERPROFILE", r"C:\Users\demo"),
+        ("APPDATA", r"C:\Users\demo\AppData\Roaming"),
+        ("PATH", r#"C:\Windows;"C:\Program Files\nodejs\";.;tools"#),
+    ]);
+    let candidates = cli_candidates("claude", &[".local/bin"], true, env);
+    let expected: Vec<PathBuf> = [
+        "claude",
+        r"C:\Users\demo\.local\bin\claude.exe",
+        r"C:\Windows\claude.cmd",
+        r"C:\Program Files\nodejs\claude.cmd",
+        r"C:\Users\demo\AppData\Roaming\npm\claude.cmd",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    assert_eq!(candidates, expected);
+}
+
+/// Without the Windows folders in the environment, only the bare name is tried.
+/// Windowsのフォルダを示す環境変数が無いときは、名前だけを試す。
+#[test]
+fn windows_candidates_without_any_variable_are_just_the_name() {
+    assert_eq!(
+        cli_candidates("copilot", &[".local/bin"], true, env_of(&[])),
+        vec![PathBuf::from("copilot")]
+    );
+}
+
+/// On macOS and Linux the candidates are the name, the folders under HOME and the two common install folders.
+/// macOSとLinuxの候補は、名前、HOMEの下のフォルダ、よくあるインストール先2か所の順になる。
+#[test]
+fn unix_candidates_are_unchanged() {
+    let candidates = cli_candidates(
+        "copilot",
+        &[".local/bin", ".npm-global/bin"],
+        false,
+        env_of(&[("HOME", "/home/demo")]),
+    );
+    let expected: Vec<PathBuf> = [
+        "copilot",
+        "/home/demo/.local/bin/copilot",
+        "/home/demo/.npm-global/bin/copilot",
+        "/usr/local/bin/copilot",
+        "/opt/homebrew/bin/copilot",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    assert_eq!(candidates, expected);
 }
