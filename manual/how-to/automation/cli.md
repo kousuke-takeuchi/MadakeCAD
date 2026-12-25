@@ -26,7 +26,7 @@
 | Linux（`.deb`、`.rpm`） | `/usr/bin/madake` |
 
 macOSとWindowsでは、この場所はコマンドの検索先（PATH）に含まれません。場所を含めて入力するか、PATHに追加します。
-`.AppImage` では、`madake` コマンドを直接実行できるかどうかは未確認です。各OSのインストーラーでの配置は、実機では未確認です。
+`.AppImage` では、`madake` コマンドを直接実行できるかどうかは未確認です。WindowsとLinuxでの配置は、実機では未確認です。
 
 :::{div} steps
 1. ターミナルで、次のコマンドを実行します（macOSの例）。

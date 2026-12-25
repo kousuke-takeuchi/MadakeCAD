@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script without type declarations
-import { hostTriple, sidecarFileName, targetArg } from "./prepare-sidecar.mjs";
+import { hostTriple, rustArch, sidecarFileName, targetArg } from "./prepare-sidecar.mjs";
 
 describe("prepare-sidecar (bundling the madake command into the installers)", () => {
   // ja: インストーラーへ同梱するmadakeコマンドのファイル名は、macOSとLinuxでは「madake-ターゲット名」になる。
@@ -25,6 +25,12 @@ describe("prepare-sidecar (bundling the madake command into the installers)", ()
   // ja: --target でターゲットを指定できる(Intel Mac向けのビルドなど)。
   it("accepts a target with --target", () => {
     expect(targetArg(["--target", "x86_64-apple-darwin"])).toBe("x86_64-apple-darwin");
+  });
+
+  // ja: Node.jsとRustでアーキテクチャの呼び名が違っても、同じものとして比べられる(x64=x86_64、arm64=aarch64)。
+  it("matches the architecture names of Node.js and Rust", () => {
+    expect(rustArch("x64")).toBe("x86_64");
+    expect(rustArch("arm64")).toBe("aarch64");
   });
 
   // ja: --target の後にターゲット名が無ければエラーにする。
