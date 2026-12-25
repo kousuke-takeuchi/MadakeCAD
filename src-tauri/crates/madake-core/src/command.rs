@@ -2082,7 +2082,9 @@ impl Engine {
             .sheet_mut(sheet_id)
             .ok_or(CoreError::SheetNotFound(sheet_id))?;
         let blank = |number: &Option<String>| number.as_deref().is_none_or(|n| n.trim().is_empty());
-        if numbers.iter().any(|n| n.fixed == Some(true) && blank(&n.number)) {
+        // 元に戻すときは、以前図面にあった状態をそのまま戻す
+        let restoring = self.restoring;
+        if !restoring && numbers.iter().any(|n| n.fixed == Some(true) && blank(&n.number)) {
             return Err(CoreError::InvalidCommand("線番の無い配線は固定できません".to_string()));
         }
         let mut ops = Vec::new();
@@ -2091,7 +2093,7 @@ impl Engine {
             let Some(Entity::Wire(w)) = sheet.entities.get_mut(wire_id) else {
                 continue;
             };
-            let fixed = !blank(number) && fixed.unwrap_or(w.net_fixed);
+            let fixed = (restoring || !blank(number)) && fixed.unwrap_or(w.net_fixed);
             if w.net == *number && w.net_fixed == fixed {
                 continue;
             }
@@ -2103,6 +2105,8 @@ impl Engine {
                 entity: Entity::Wire(w.clone()),
             });
         }
+        // 同じ配線が2回あっても最初の値へ戻るよう、変えたのと逆の順に戻す
+        old.reverse();
         let inverse = if old.is_empty() {
             Vec::new()
         } else {
@@ -2156,12 +2160,17 @@ fn rewrite_pin_group_ranges(spec: &str, rename: &std::collections::BTreeMap<Stri
         .join(",")
 }
 
+/// 線番の無い配線に付いた固定の印を外す。
+pub(crate) fn clear_stray_mark(entity: &mut Entity) {
+    if let Entity::Wire(w) = entity {
+        w.net_fixed &= w.net.as_deref().is_some_and(|n| !n.trim().is_empty());
+    }
+}
+
 /// 線番の無い配線に固定の印が付かないようにした写し。
 fn without_stray_mark(entity: &Entity) -> Entity {
     let mut entity = entity.clone();
-    if let Entity::Wire(w) = &mut entity {
-        w.net_fixed &= w.net.as_deref().is_some_and(|n| !n.trim().is_empty());
-    }
+    clear_stray_mark(&mut entity);
     entity
 }
 
@@ -6263,6 +6272,51 @@ mod tests {
         engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
         let moved: Vec<_> = pin.iter().map(|p| p.translated(25.0, 10.0)).collect();
         assert_eq!(terminal_pin_points(&engine, sheet_id, id, "1"), moved);
+    }
+
+    /// 線番の無い配線に固定の印が付いた図面 (手で書き換えたファイルなど) と、その配線のid。
+    fn engine_with_stray_mark() -> (Engine, SheetId, EntityId) {
+        let mut project = Project::new("t");
+        let sheet_id = project.sheets[0].id;
+        let Entity::Wire(mut w) = sample_wire() else { unreachable!() };
+        (w.net, w.net_fixed) = (None, true);
+        let id = w.id;
+        project.sheets[0].entities.insert(id, Entity::Wire(w));
+        (Engine::new(project), sheet_id, id)
+    }
+
+    /// A number edit can be undone even when the wire had a fixed mark without a number before.
+    /// 線番の無い配線に固定の印だけが付いていた図面でも、線番の変更は元に戻せる。
+    #[test]
+    fn a_number_edit_on_a_wire_with_a_stray_mark_can_be_undone() {
+        let (mut engine, sheet_id, id) = engine_with_stray_mark();
+        let numbers = vec![WireNumber { wire_id: id, number: Some("7".into()), fixed: None }];
+        engine.execute(Command::SetWireNumbers { sheet_id, numbers }).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert!(matches!(&engine.project().sheet(sheet_id).unwrap().entities[&id], Entity::Wire(w) if w.net.is_none()));
+    }
+
+    /// When one command changes the same wire's number twice, one undo brings back the number from before the command.
+    /// 1つのコマンドで同じ配線の線番を2回変えても、1回のundoでコマンドの前の線番に戻る。
+    #[test]
+    fn undo_restores_the_first_number_when_a_wire_is_listed_twice() {
+        let (mut engine, sheet_id) = test_engine();
+        let entity = sample_wire();
+        let id = entity.id();
+        engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        let number = |n: &str, fixed| WireNumber { wire_id: id, number: Some(n.into()), fixed };
+        engine.execute(Command::SetWireNumbers { sheet_id, numbers: vec![number("1", Some(true))] }).unwrap();
+        let state = |engine: &Engine| match &engine.project().sheet(sheet_id).unwrap().entities[&id] {
+            Entity::Wire(w) => (w.net.clone(), w.net_fixed),
+            other => panic!("配線ではない: {other:?}"),
+        };
+        let numbers = vec![number("2", Some(false)), number("3", None)];
+        engine.execute(Command::SetWireNumbers { sheet_id, numbers }).unwrap();
+        assert_eq!(state(&engine), (Some("3".to_string()), false));
+        engine.undo().unwrap();
+        assert_eq!(state(&engine), (Some("1".to_string()), true));
+        engine.redo().unwrap();
+        assert_eq!(state(&engine), (Some("3".to_string()), false));
     }
 
     /// Duplicating a sheet drops the fixed marks together with the wire numbers.
