@@ -1772,6 +1772,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         };
         f(&mut w);
         sheet.entities.insert(w.id, Entity::Wire(w));
@@ -3422,6 +3423,7 @@ mod tests {
             let wire = Entity::Wire(Wire {
                 id: Uuid::new_v4(),
                 points: vec![at, Point::new(at.x + dx, at.y)],
+                net_fixed: false,
                 color: "red".into(),
                 sq: 0.75,
                 length_m: None,

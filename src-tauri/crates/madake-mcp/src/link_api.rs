@@ -328,6 +328,11 @@ struct ApplyMacroBody {
     /// 0/90/180/270。省略時は0。
     #[serde(default)]
     rotation: u16,
+    /// 左右反転・上下反転して挿入する (回転の前に反転)。省略時はfalse。
+    #[serde(default)]
+    mirror_x: bool,
+    #[serde(default)]
+    mirror_y: bool,
 }
 
 /// 回路マクロをシートへ挿入する。**1回の編集**として履歴に乗る(undo一発)。
@@ -336,13 +341,14 @@ async fn post_apply_macro(
     Json(body): Json<ApplyMacroBody>,
 ) -> Result<Json<Patch>, ApiError> {
     let sheet_id = resolve_sheet(&doc, body.sheet_id)?;
-    doc.apply_macro(
+    doc.apply_macro_mirrored(
         &body.id,
         body.variant.as_deref(),
         body.value_set.as_deref(),
         sheet_id,
         body.at,
         body.rotation,
+        madake_core::macros::Mirror { x: body.mirror_x, y: body.mirror_y },
         doc.mcp_origin(),
     )
     .map(Json)
@@ -364,6 +370,10 @@ struct ApplyMacroInlineBody {
     at: madake_core::Point,
     #[serde(default)]
     rotation: u16,
+    #[serde(default)]
+    mirror_x: bool,
+    #[serde(default)]
+    mirror_y: bool,
 }
 
 /// マクロ**そのもの**をシートへ挿入する(idを引かない)。`POST /macros/apply`と同じく
@@ -373,13 +383,14 @@ async fn post_apply_macro_inline(
     Json(body): Json<ApplyMacroInlineBody>,
 ) -> Result<Json<Patch>, ApiError> {
     let sheet_id = resolve_sheet(&doc, body.sheet_id)?;
-    doc.insert_macro(
+    doc.insert_macro_mirrored(
         &body.macro_def,
         body.variant.as_deref(),
         body.value_set.as_deref(),
         sheet_id,
         body.at,
         body.rotation,
+        madake_core::macros::Mirror { x: body.mirror_x, y: body.mirror_y },
         doc.mcp_origin(),
     )
     .map(Json)
@@ -883,9 +894,10 @@ async fn post_export_pdf(
 #[derive(Deserialize)]
 struct ExportPdfBookBody {
     path: String,
-    /// 回路図の後ろに付ける帳票 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `panel-placement`)。
+    /// 回路図の後ろに付ける帳票 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring`)。
+    /// 省略時は全部 (この順)、空の配列は帳票なし。
     #[serde(default)]
-    include_reports: Vec<madake_core::report_sheet::ReportKind>,
+    include_reports: Option<Vec<madake_core::report_sheet::ReportKind>>,
     /// 表紙を付けるか (既定: 付ける)。
     #[serde(default = "default_true")]
     cover: bool,
@@ -902,7 +914,9 @@ async fn post_export_pdf_book(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let engine = api.doc.engine.lock().unwrap();
     let options = madake_core::pdf::PdfBookOptions {
-        include_reports: body.include_reports,
+        include_reports: body
+            .include_reports
+            .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
         cover: body.cover,
     };
     let catalog = crate::bom_catalog(engine.project(), &api.parts);
@@ -1000,7 +1014,7 @@ async fn get_terminal_check(
 #[derive(Deserialize)]
 struct ExportReportBody {
     path: String,
-    /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `panel-placement` / `plc-assignments`)。
+    /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `plc-assignments`)。
     kind: madake_core::report_sheet::ReportKind,
     /// 出力形式 (`csv` / `pdf`)。
     format: madake_core::report_sheet::ReportFormat,
@@ -1093,13 +1107,16 @@ struct AgentSendBody {
     /// 添付 (画像・PDF)。ファイルのパスかbase64の中身。省略時は添付なし。
     #[serde(default)]
     attachments: Vec<madake_agent::AttachmentInput>,
+    /// 画面に表示しているシート。省略時は先頭シート。
+    #[serde(default)]
+    sheet_id: Option<Uuid>,
 }
 
 async fn post_agent_send(
     State(state): State<AgentApi>,
     Json(body): Json<AgentSendBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let context = crate::agent::drawing_context(&state.doc);
+    let context = crate::agent::drawing_context_for(&state.doc, body.sheet_id);
     let attachments =
         madake_agent::attachments::resolve_all(&body.attachments).map_err(bad_request)?;
     let id = state
@@ -1319,7 +1336,7 @@ pub fn is_local_origin(origin: &str) -> bool {
 /// `http://127.0.0.1:9310/api/v1/agent/send`を叩けてしまう(それだけでAIに図面を
 /// 編集させられる)。Originが付かないリクエスト(curl・CLI・Tauri webview)は許可し、
 /// ローカル以外のOriginが付いていれば403で拒否する。
-async fn guard_origin(
+pub(crate) async fn guard_origin(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
@@ -1330,7 +1347,7 @@ async fn guard_origin(
         }
         Some(_) => (
             StatusCode::FORBIDDEN,
-            "MadakeCAD Link APIはローカルからのみ利用できます",
+            "MadakeCADのサーバーはローカルからのみ利用できます",
         )
             .into_response(),
     }

@@ -556,6 +556,7 @@ mod tests {
             part_no: None,
             net: no.map(str::to_string),
             dashed: false, weight_mm: None,
+            net_fixed: false,
         })
     }
 

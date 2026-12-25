@@ -1117,7 +1117,7 @@
       },
       "variantHead": "バリアント数",
       "variantNone": "反復しない",
-      "startedLog": "AGENT   {mode}で整えます (1ターン。Cmd+Zで戻せます)",
+      "startedLog": "AGENT   {mode}で整えます (まとめて戻すには、回答の下の「元に戻す」を使います)",
       "sendFailed": "AGENT   整えの送信に失敗しました (詳細はチャットのエラー表示を参照)",
       "variantStartedLog": "AGENT   {mode}を{count}案で整えます (案ごとに別の会話で並列実行。比較パネルで採用する案を選びます)",
       "variantNoSheetLog": "AGENT   整え案を作るシートが開かれていません",

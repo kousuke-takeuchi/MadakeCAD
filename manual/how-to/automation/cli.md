@@ -4,7 +4,7 @@
 
 :::{admonition} 前提
 :class: prereq
-1. MadakeCADのソースコードと、Rustの開発環境（`cargo`）があること。
+1. MadakeCADをインストールしていること。
 2. MadakeCADを起動し、プロジェクトを開いていること。
 :::
 
@@ -17,7 +17,33 @@
 
 ## インストール
 
-アプリのインストーラーには、`madake` コマンドは含まれません。ソースコードからインストールします。
+配布版のインストーラーは、`madake` コマンドをアプリと一緒にインストールします。インストール先は次のとおりです。
+
+| OS | `madake` コマンドの場所 |
+|---|---|
+| macOS | `/Applications/MadakeCAD.app/Contents/MacOS/madake` |
+| Windows | MadakeCADのインストール先フォルダの `madake.exe` |
+| Linux（`.deb`、`.rpm`） | `/usr/bin/madake` |
+
+macOSとWindowsでは、この場所はコマンドの検索先（PATH）に含まれません。場所を含めて入力するか、PATHに追加します。
+`.AppImage` では、`madake` コマンドを直接実行できるかどうかは未確認です。WindowsとLinuxでの配置は、実機では未確認です。
+
+:::{div} steps
+1. ターミナルで、次のコマンドを実行します（macOSの例）。
+
+   ```bash
+   /Applications/MadakeCAD.app/Contents/MacOS/madake --version
+   ```
+:::
+
+:::{admonition} 結果
+:class: result
+`madake 0.1.0` のように、コマンド名とバージョンが表示されます。
+:::
+
+### ソースコードからインストールする
+
+お使いの版に `madake` コマンドが含まれない場合や、開発中の版を使う場合は、ソースコードからインストールします。Rustの開発環境（`cargo`）が必要です。
 
 :::{div} steps
 1. ターミナルで、ソースコードの `src-tauri` フォルダへ移動します。
@@ -32,11 +58,6 @@
    ```bash
    madake --version
    ```
-:::
-
-:::{admonition} 結果
-:class: result
-`madake 0.1.0` のように、コマンド名とバージョンが表示されます。
 :::
 
 ## 最初の操作
@@ -54,7 +75,7 @@
    madake verify
    ```
 
-3. 部品表をCSVファイルに書き出します。保存先は絶対パス（一番上のフォルダから書いたパス）で指定します。
+3. 部品表をCSVファイルに書き出します。相対パスを指定すると、コマンドを実行したフォルダに書き出します。
 
    ```bash
    madake export bom ~/madakecad-demo/bom.csv
@@ -106,5 +127,5 @@ madake: MadakeCADアプリが起動していません (127.0.0.1:9310 に接続�
 
 ## テストケース
 
-```{testcase-links} TC-CLI-001 TC-CLI-002 TC-CLI-003 TC-CLI-004 TC-CLI-005 TC-CLI-006 TC-CLI-007
+```{testcase-links} TC-CLI-001 TC-CLI-002 TC-CLI-003 TC-CLI-004 TC-CLI-005 TC-CLI-006 TC-CLI-007 TC-CLI-030
 ```

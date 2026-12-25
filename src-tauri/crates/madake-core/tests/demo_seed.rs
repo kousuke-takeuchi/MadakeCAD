@@ -212,7 +212,7 @@ fn wire_numbers_start_at_one_and_are_complete() {
     assert_eq!(numbers.iter().next(), Some(&1));
     for mode in [madake_core::RenumberMode::Append, madake_core::RenumberMode::Renumber] {
         let mut engine = madake_core::Engine::new(p.clone());
-        let patch = engine.execute(Command::RenumberWires { sheet_id: None, mode, start: 1 }).unwrap();
+        let patch = engine.execute(Command::RenumberWires { sheet_id: None, mode, start: 1, fixed: Vec::new() }).unwrap();
         assert!(patch.ops.is_empty(), "{mode:?}: {:?}", patch.ops);
     }
 }

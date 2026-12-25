@@ -13,6 +13,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use madake_core::macros::Mirror;
 use madake_core::{resolve_symbol, sheet_symbol_defs, Command, EditOrigin, Engine, Entity, Patch, Point, SymbolInstance, Wire};
 use axum::response::IntoResponse;
 use rmcp::handler::server::wrapper::Parameters;
@@ -578,7 +579,23 @@ impl SharedDoc {
         rotation: u16,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::macros::apply(
+        self.apply_macro_mirrored(macro_id, variant, value_set, sheet_id, at, rotation, Mirror::default(), origin)
+    }
+
+    /// [`Self::apply_macro`]の反転つき (反転してから回す)。
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_macro_mirrored(
+        &self,
+        macro_id: &str,
+        variant: Option<&str>,
+        value_set: Option<&str>,
+        sheet_id: Uuid,
+        at: Point,
+        rotation: u16,
+        mirror: Mirror,
+        origin: EditOrigin,
+    ) -> madake_core::Result<Patch> {
+        let patch = madake_core::macros::apply_mirrored(
             &mut self.engine.lock().unwrap(),
             macro_id,
             variant,
@@ -586,6 +603,7 @@ impl SharedDoc {
             sheet_id,
             at,
             rotation,
+            mirror,
             origin,
         )?;
         let _ = self.patches.send(patch.clone());
@@ -607,7 +625,23 @@ impl SharedDoc {
         rotation: u16,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::macros::insert_macro(
+        self.insert_macro_mirrored(m, variant, value_set, sheet_id, at, rotation, Mirror::default(), origin)
+    }
+
+    /// [`Self::insert_macro`]の反転つき (反転してから回す)。
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_macro_mirrored(
+        &self,
+        m: &madake_core::macros::Macro,
+        variant: Option<&str>,
+        value_set: Option<&str>,
+        sheet_id: Uuid,
+        at: Point,
+        rotation: u16,
+        mirror: Mirror,
+        origin: EditOrigin,
+    ) -> madake_core::Result<Patch> {
+        let patch = madake_core::macros::insert_macro_mirrored(
             &mut self.engine.lock().unwrap(),
             m,
             variant,
@@ -615,6 +649,7 @@ impl SharedDoc {
             sheet_id,
             at,
             rotation,
+            mirror,
             origin,
         )?;
         let _ = self.patches.send(patch.clone());
@@ -1087,6 +1122,23 @@ pub struct ApplyMacroParams {
     pub at: Point,
     /// 回転角。0/90/180/270。省略時は0。
     pub rotation: Option<u16>,
+    /// 左右反転して挿入する (基準点を中心に、回転の前に反転する)。省略時はfalse。
+    pub mirror_x: Option<bool>,
+    /// 上下反転して挿入する。省略時はfalse。
+    pub mirror_y: Option<bool>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct TransformEntitiesParams {
+    /// 対象のシートID。省略時は先頭シート。
+    pub sheet_id: Option<Uuid>,
+    /// 対象のエンティティid。
+    pub ids: Vec<Uuid>,
+    /// 操作。{"kind":"translate","dx":mm,"dy":mm} / {"kind":"rotate"} (+90度) / {"kind":"mirror_x"} (左右反転) / {"kind":"mirror_y"} (上下反転)。
+    /// 回転・反転の基準点 pivot={"x","y"} は省略できる (部品1つならその配置点、それ以外は選んだものの中心をグリッドに合わせた点)。
+    pub transform: madake_core::transform::Transform,
+    /// 部品のピンにつながった配線を追従させる。省略時はtrue。
+    pub follow_wires: Option<bool>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -1172,9 +1224,9 @@ pub struct ImportDxfParams {
 pub struct ExportPdfBookParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement`。省略時は帳票なし。
+    /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring`。省略時は全部 (この順)、空の配列は帳票なし。
     #[serde(default)]
-    pub include_reports: Vec<madake_core::report_sheet::ReportKind>,
+    pub include_reports: Option<Vec<madake_core::report_sheet::ReportKind>>,
     /// 表紙を付けるか。省略時は付ける。
     #[serde(default)]
     pub cover: Option<bool>,
@@ -1196,7 +1248,7 @@ pub struct TerminalRefParams {
 pub struct ExportReportParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `plc-assignments`。
+    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `plc-assignments`。
     pub kind: madake_core::report_sheet::ReportKind,
     /// 出力形式。`csv`(表計算用) / `pdf`(図枠+表題欄付きのA4横ページ)。
     pub format: madake_core::report_sheet::ReportFormat,
@@ -1373,7 +1425,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "任意の編集コマンド列を実行する。シート追加(add_sheet: name/size/orientation。kind=\"panel\"で2D盤レイアウトシート、省略時は回路図)/削除/改名、エンティティ追加(add_entity)/更新/削除/移動、表題欄設定(set_title_block)のほか、改訂欄の書き換え(set_revisions: 記号/日付/内容/承認の行リスト。表題欄のRevは最新行に連動)、シートの注記文字高の設定(set_sheet_annotation_text: height_mm=1.0〜3.5mm。配線注記・線番・ネットタグの大きさが一緒に変わる。nullで既定2.0mmへ戻す)、シートの配線の描き方の設定(set_sheet_wire_style: weight_mm=0.18〜1.0mm で配線の線の太さ、nullで既定0.35mm。hide_notes=true で配線注記=線径・色名・長さを描かない。symbol_weight_mm=0.18〜1.0mm でシンボル・ブロックの外形の線の太さ、nullで既定0.3mm。vivid_colors=true で配線を純色で描く。hide_numbers=true で線番 (配線のネット名・番号の文字) を描かない。5つは必ず一緒に設定され、省略した値は既定へ戻る。シートのタグの行き先の書き方はset_sheet_xref_style(sheet_id/style=zone|sheet_name|none。zoneはゾーン住所を旗の外へ、sheet_nameは他のシートの名前を旗の中へ書く。noneはそのシートに自動の相互参照 (ラベル・デバイスの住所) を描かない。ネットラベルのattrs.tag_destは行き先の自由な文字、attrs.tag_flow=\"out\"は旗の先端を本体の遠い端へ置く)。配線エンティティは dashed=true と weight_mm=0.18〜2.0mm を、図形の線は arrow_end=true を持てる。set_text_font の text_font.pen_mm=0.1〜1.0mm で文字を一定の太さで描き、text_font.spacing=0.3〜3 で全ての文字の字間を、text_font.stretch=0.3〜3 で字の横の伸縮率 (字形と送り) を変える。注記 (text) も spacing と stretch を持てる)、線番のネット単位自動採番(renumber_wires: mode=append で未採番のネットだけ追い番、mode=renumber で全振り直し、sheet_id省略で図面全体、start=開始番号)、線番の個別指定(set_wire_numbers)、PLC I/O割付表の置換(set_plc_assignments)、シートの用紙サイズ・向きの変更(set_sheet_paper: sheet_id/size/orientation。既存エンティティの座標もゾーン分割もそのまま。新しい用紙の外に出たエンティティはERC警告erc.outside_paperで報告するだけで動かさない)、プロジェクト名・番号・表題欄の一括設定(set_project_meta: name?/no?/company?/drawing_no?/title?。省略した欄は変更しない。noだけは3状態で、null を送るとプロジェクト番号を未設定へ戻す。company/drawing_no/titleは全シートの表題欄へ同じ値を書き込む)が使える。ハーネス境界は専用コマンドではなくadd_entityでkind=\"harness\"のエンティティ(points=矩形4点・name・note)を追加する(内包した配線が電線リストのハーネス列に載る)。**ハーネスは電線をまとめる境界専用**で、筐体・強調枠・注記の枠はadd_entityでkind=\"shape\"の図形(shape=\"rect\"は対角2点・\"line\"は両端2点・\"circle\"は中心と円周上の1点・\"polyline\"はN点。points・stroke=色トークン(default/accent/warning/success/muted)・stroke_width_mm=0.1〜2.0・fill=色トークンかnull・dashed=true/false)を使う。図形は電気的な意味を持たず、ネットリスト・ERC・部品表・電線リストのどれにも出てこないので、筐体をハーネスで囲んだときのように電線リストのハーネス列が汚れない。端子台のサドルジャンパも専用コマンドではなくupdate_entityで端子台シンボルのattrs[\"jumpers\"]を書き換える(値は隣り合う端子の対をカンマ区切りにした\"1-2,3-4\"。端子の並び順に正規化し、全て外すときは属性ごと削除)。**多段端子台 (terminal_block_{n}p_{levels}l) では段記号まで書く**: \"1a-1b\"=同じ極の隣の段、\"1a-2a\"=同じ段の隣の極。段記号なしの数字だけの指定と、存在しない端子・隣り合わない端子を指す指定は拒否され、端子台チェックがエラーとして報告する。ジャンパは端子台エディタ・端子台チャート・端子接続図と図面上のジャンパバーに反映され、undoで戻る。盤レイアウトシートの盤外形・DINレール・ダクト・フットプリントも専用コマンドではなくadd_entityでkind=\"panel_outline\"(at/w/h/name)・\"din_rail\"(y=取付線・x1・x2)・\"duct\"(at/w/h)・\"footprint\"(at/w/h/rotation=0か90/reference=回路図の参照記号/part_no/item_no=バルーンのアイテム番号)・\"panel_legend\"(at=凡例表の左上。中身はそのシートのフットプリントから自動で導出する)を追加する。盤のアイテム番号(バルーン)は renumber_panel_items(sheet_id) で読み順に1..Nを自動採番し、set_panel_item_numbers(sheet_id/numbers=[{footprint_id,item_no}]) で個別に指定できる(item_no=nullで消す)。番号は部品表(BOM)のアイテム番号列と盤内部品配置表(帳票 panel-placement)に連動する。回路図シートには電線品番凡例ブロックもadd_entityでkind=\"wire_legend\"(at=表の左上)として置ける。中身(線色・sq・電線品番・使用長合計)はそのシートの配線から自動で導出し、ネットリスト・ERC・部品表・電線リストのどれにも出てこない。部品表(BOM)には部品行の後ろへ電線品番ごとの集約行(数量欄にプロジェクト全体の使用長合計をm単位・小数第2位まで、品番が引けない配線は\"(未割当)\"の1行にまとめる)が自動で付く。各コマンドの完全なスキーマは入力スキーマを参照。実行結果のpatchを返す"
+        description = "任意の編集コマンド列を実行する。シート追加(add_sheet: name/size/orientation。kind=\"panel\"で2D盤レイアウトシート、省略時は回路図)/削除/改名、エンティティ追加(add_entity)/更新/削除/移動、表題欄設定(set_title_block)のほか、改訂欄の書き換え(set_revisions: 記号/日付/内容/承認の行リスト。表題欄のRevは最新行に連動)、シートの注記文字高の設定(set_sheet_annotation_text: height_mm=1.0〜3.5mm。配線注記・線番・ネットタグの大きさが一緒に変わる。nullで既定2.0mmへ戻す)、シートの配線の描き方の設定(set_sheet_wire_style: weight_mm=0.18〜1.0mm で配線の線の太さ、nullで既定0.35mm。hide_notes=true で配線注記=線径・色名・長さを描かない。symbol_weight_mm=0.18〜1.0mm でシンボル・ブロックの外形の線の太さ、nullで既定0.3mm。vivid_colors=true で配線を純色で描く。hide_numbers=true で線番 (配線のネット名・番号の文字) を描かない。5つは必ず一緒に設定され、省略した値は既定へ戻る。シートのタグの行き先の書き方はset_sheet_xref_style(sheet_id/style=zone|sheet_name|none。zoneはゾーン住所を旗の外へ、sheet_nameは他のシートの名前を旗の中へ書く。noneはそのシートに自動の相互参照 (ラベル・デバイスの住所) を描かない。ネットラベルのattrs.tag_destは行き先の自由な文字、attrs.tag_flow=\"out\"は旗の先端を本体の遠い端へ置く)。配線エンティティは dashed=true と weight_mm=0.18〜2.0mm を、図形の線は arrow_end=true を持てる。set_text_font の text_font.pen_mm=0.1〜1.0mm で文字を一定の太さで描き、text_font.spacing=0.3〜3 で全ての文字の字間を、text_font.stretch=0.3〜3 で字の横の伸縮率 (字形と送り) を変える。注記 (text) も spacing と stretch を持てる)、線番のネット単位自動採番(renumber_wires: mode=append で未採番のネットだけ追い番、mode=renumber で全振り直し、sheet_id省略で図面全体、start=開始番号、fixed=この実行で変えない線番の一覧。固定の印がある線番は指定しなくても変わらず、ほかのネットにも配らない)、線番の個別指定(set_wire_numbers: numbers=[{wire_id,number,fixed?}]。fixed=trueで線番を固定し採番で変わらなくする・falseで解除・省略で変更なし。number=nullは線番と固定の両方を消す。固定や解除はネットの配線すべて(get_netlistのwire_ids)を指定する。固定した配線はエンティティのnet_fixed=true)、PLC I/O割付表の置換(set_plc_assignments)、シートの用紙サイズ・向きの変更(set_sheet_paper: sheet_id/size/orientation。既存エンティティの座標もゾーン分割もそのまま。新しい用紙の外に出たエンティティはERC警告erc.outside_paperで報告するだけで動かさない)、プロジェクト名・番号・表題欄の一括設定(set_project_meta: name?/no?/company?/drawing_no?/title?。省略した欄は変更しない。noだけは3状態で、null を送るとプロジェクト番号を未設定へ戻す。company/drawing_no/titleは全シートの表題欄へ同じ値を書き込む)が使える。ハーネス境界は専用コマンドではなくadd_entityでkind=\"harness\"のエンティティ(points=矩形4点・name・note)を追加する(内包した配線が電線リストのハーネス列に載る)。**ハーネスは電線をまとめる境界専用**で、筐体・強調枠・注記の枠はadd_entityでkind=\"shape\"の図形(shape=\"rect\"は対角2点・\"line\"は両端2点・\"circle\"は中心と円周上の1点・\"polyline\"はN点。points・stroke=色トークン(default/accent/warning/success/muted)・stroke_width_mm=0.1〜2.0・fill=色トークンかnull・dashed=true/false)を使う。図形は電気的な意味を持たず、ネットリスト・ERC・部品表・電線リストのどれにも出てこないので、筐体をハーネスで囲んだときのように電線リストのハーネス列が汚れない。端子台のサドルジャンパも専用コマンドではなくupdate_entityで端子台シンボルのattrs[\"jumpers\"]を書き換える(値は隣り合う端子の対をカンマ区切りにした\"1-2,3-4\"。端子の並び順に正規化し、全て外すときは属性ごと削除)。**多段端子台 (terminal_block_{n}p_{levels}l) では段記号まで書く**: \"1a-1b\"=同じ極の隣の段、\"1a-2a\"=同じ段の隣の極。段記号なしの数字だけの指定と、存在しない端子・隣り合わない端子を指す指定は拒否され、端子台チェックがエラーとして報告する。ジャンパは端子台エディタ・端子台チャート・端子接続図と図面上のジャンパバーに反映され、undoで戻る。盤レイアウトシートの盤外形・DINレール・ダクト・フットプリントも専用コマンドではなくadd_entityでkind=\"panel_outline\"(at/w/h/name)・\"din_rail\"(y=取付線・x1・x2)・\"duct\"(at/w/h)・\"footprint\"(at/w/h/rotation=0か90/reference=回路図の参照記号/part_no/item_no=バルーンのアイテム番号)・\"panel_legend\"(at=凡例表の左上。中身はそのシートのフットプリントから自動で導出する)を追加する。盤のアイテム番号(バルーン)は renumber_panel_items(sheet_id) で読み順に1..Nを自動採番し、set_panel_item_numbers(sheet_id/numbers=[{footprint_id,item_no}]) で個別に指定できる(item_no=nullで消す)。番号は部品表(BOM)のアイテム番号列と盤内部品配置表(帳票 panel-placement)に連動する。回路図シートには電線品番凡例ブロックもadd_entityでkind=\"wire_legend\"(at=表の左上)として置ける。中身(線色・sq・電線品番・使用長合計)はそのシートの配線から自動で導出し、ネットリスト・ERC・部品表・電線リストのどれにも出てこない。部品表(BOM)には部品行の後ろへ電線品番ごとの集約行(数量欄にプロジェクト全体の使用長合計をm単位・小数第2位まで、品番が引けない配線は\"(未割当)\"の1行にまとめる)が自動で付く。各コマンドの完全なスキーマは入力スキーマを参照。実行結果のpatchを返す"
     )]
     fn execute_commands(
         &self,
@@ -1395,6 +1447,26 @@ impl MadakeMcp {
             patches.push(patch);
         }
         json_ok(&patches)
+    }
+
+    #[tool(
+        description = "図面の要素を移動・90度回転・左右反転・上下反転する (transform_entities コマンド)。部品のピンにつながった配線は追従し、必要な接続点も足される。ピンが配線の途中や角に載っていた場合は、その配線は動かさず、元の位置からピンまでの配線を足してつながりを保つ (follow_wires=false で部品だけを動かす)。undo一発で戻る。無いid、DINレールを含む回転、部品を含めない寸法線の回転は、何も変えずに拒否する。文字・表・単独の銘板は位置だけが移り、向きは変わらない"
+    )]
+    fn transform_entities(
+        &self,
+        Parameters(p): Parameters<TransformEntitiesParams>,
+    ) -> Result<String, ErrorData> {
+        let sheet_id = self.resolve_sheet(p.sheet_id)?;
+        let patch = self
+            .doc
+            .execute(Command::TransformEntities {
+                sheet_id,
+                ids: p.ids,
+                transform: p.transform,
+                follow_wires: p.follow_wires.unwrap_or(true),
+            })
+            .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        json_ok(&patch)
     }
 
     #[tool(
@@ -1506,13 +1578,14 @@ impl MadakeMcp {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         let patch = self
             .doc
-            .apply_macro(
+            .apply_macro_mirrored(
                 &p.macro_id,
                 p.variant.as_deref(),
                 p.value_set.as_deref(),
                 sheet_id,
                 p.at,
                 p.rotation.unwrap_or(0),
+                Mirror { x: p.mirror_x.unwrap_or(false), y: p.mirror_y.unwrap_or(false) },
                 self.doc.mcp_origin(),
             )
             .map_err(internal)?;
@@ -1569,7 +1642,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "PLC I/O図面(ラダーページ)を新しいシートとして生成する。縦バスから各点へ1点=1ラングで横ラングを引き、モジュールのシンボルと信号名のテキストを置く。割付表に行が足りなければアドレスを自動採番して表にも入れる(三菱=8進のX0,X1..X7,X10、Siemens=%I0.0のバイト.ビット、Allen-Bradley=I:0/0のワード/ビット)。生成は1回の編集として履歴に乗るためundo一発でページごと消える。v1が対応するのはラダー形式=縦バス+横ラング・配置方針=モジュールごとに新ラダーのみ"
+        description = "PLC I/O図面(ラダーページ)を新しいシートとして生成する。縦バスから各点へ1点=1ラングで横ラングを引き、モジュールのシンボルと、各点のアドレス+信号名のテキストを置く。割付表に行が足りなければアドレスを自動採番して表にも入れる(三菱=8進のX0,X1..X7,X10、Siemens=%I0.0のバイト.ビット、Allen-Bradley=I:0/0のワード/ビット)。生成は1回の編集として履歴に乗るためundo一発でページごと消える。このツールが作るのは縦バス+横ラングの新しいシート (A3横、名前は「PLC <参照記号>」) だけで、1ページに収まらない点数でも分割しない。横バス+縦ラングと、前のI/Oページへの同居・分割は指定できない (アプリのPLC I/Oの生成設定か、Link APIの POST /api/v1/plc/generate の options で指定する)"
     )]
     fn generate_plc_sheet(
         &self,
@@ -1661,6 +1734,7 @@ impl MadakeMcp {
             part_no: p.part_no,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         let patch = self
             .doc
@@ -1753,6 +1827,7 @@ impl MadakeMcp {
                         length_source: Default::default(),
                         part_no: c.part_no.or_else(|| p.part_no.clone()),
                         net: None,
+                        net_fixed: false,
                     });
                 }
             }
@@ -2136,7 +2211,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス。嵌合相手はG14の`mates_with`宣言、備考は端を機器まで1対1で辿れなかった行に付く印: `multi`=行き先が複数、`none`=ネットに機器が無い、`branch`=端が別の電線につながる分岐) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
+        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス/ケーブル芯。嵌合相手はG14の`mates_with`宣言、備考は端を機器まで1対1で辿れなかった行に付く印: `multi`=行き先が複数、`none`=ネットに機器が無い、`branch`=端が別の電線につながる分岐) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / cable-list(ケーブル一覧) / panel-wiring(盤内配線図) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
     )]
     fn export_report(
         &self,
@@ -2234,7 +2309,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / xref(クロスリファレンス表) を並べた順に帳票ページが付く。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
+        description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / cable-list(ケーブル一覧) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / panel-wiring(盤内配線図) を並べた順に帳票ページが付く。include_reportsを省くと9種すべてがこの順で付き(アプリの「PDF一括出力」の初期状態と同じ)、空の配列なら帳票は付かない。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
     )]
     fn export_pdf_book(
         &self,
@@ -2242,7 +2317,9 @@ impl MadakeMcp {
     ) -> Result<String, ErrorData> {
         let engine = self.doc.engine.lock().unwrap();
         let options = madake_core::pdf::PdfBookOptions {
-            include_reports: p.include_reports,
+            include_reports: p
+                .include_reports
+                .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
             cover: p.cover.unwrap_or(true),
         };
         let catalog = bom_catalog(engine.project(), &self.parts);
@@ -2397,7 +2474,8 @@ impl ServerHandler for MadakeMcp {
             "MadakeCAD - 産業用電気図面CAD。開いているプロジェクトの図面(シンボル配置・配線)を \
              読み取り・編集できる。座標系は用紙mm単位・左上原点。編集はundo/redo履歴に乗り、\
              UIへリアルタイム反映される。帳票はFrom-To電線リスト・端子台チャート・端子接続図・\
-             部品表・クロスリファレンス表の5種で、export_report(CSV/図枠付きPDF)または\
+             部品表・クロスリファレンス表・PLC I/Oレポート・盤内部品配置表・ケーブル一覧・盤内配線図の\
+             9種で、export_report(CSV/図枠付きPDF)または\
              export_pdf_book(表紙+回路図全シート+帳票を1PDFへ)で出力する。"
                 .into(),
         );
@@ -2449,9 +2527,11 @@ pub fn router(
             }
         },
     );
+    // rmcpが調べるのはHostだけでOriginは素通しなので、Link APIと同じ規則を掛ける
     axum::Router::new()
         .nest_service("/mcp", service)
         .layer(guard)
+        .layer(axum::middleware::from_fn(link_api::guard_origin))
         .merge(link_api::router(doc, agent, parts))
 }
 

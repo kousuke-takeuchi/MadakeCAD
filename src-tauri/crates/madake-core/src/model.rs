@@ -88,7 +88,8 @@ pub type SheetId = Uuid;
 ///   プロジェクトの図枠で描いてしまうので、版番号で断る。使っていないファイルは版番号以外これまでと同じ
 /// - v32: 計算ケースの操作する機器 ([`SimCase::operated`])。形式31のビルドは項目を黙って落とすので、版番号で断る。
 ///   使っていないファイルは版番号以外これまでと同じ (計算ケースがあるファイルは空の一覧が増える)
-pub const FORMAT_VERSION: u32 = 32;
+/// - v33: 線番の固定の印 ([`Wire::net_fixed`])。古いビルドは版番号で断る。使っていないファイルは版番号以外これまでと同じ
+pub const FORMAT_VERSION: u32 = 33;
 
 fn is_false(b: &bool) -> bool {
     !*b
@@ -1341,6 +1342,9 @@ pub struct Wire {
     /// ネット名(明示指定時のみ。通常はネットリスト抽出で導出)。
     #[serde(default)]
     pub net: Option<String>,
+    /// 線番の固定 (既定=false)。固定した線番は自動採番で変わらない。線番の無い配線には付かない。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub net_fixed: bool,
     /// 破線で描くか (既定=false = 実線)。母線のように線種で区別する配線に使う。
     #[serde(default, skip_serializing_if = "is_false")]
     pub dashed: bool,
@@ -1357,6 +1361,9 @@ pub struct WireNumber {
     pub wire_id: EntityId,
     #[serde(default)]
     pub number: Option<String>,
+    /// 線番の固定。省略すると今の固定を変えない (線番を消すと固定も外れる)。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<bool>,
 }
 
 /// 1つのフットプリントへのアイテム番号の割り当て (`set_panel_item_numbers` コマンドの要素)。
@@ -1588,6 +1595,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         wire.translate(5.0, 2.5);
         let Entity::Wire(w) = &wire else { panic!() };

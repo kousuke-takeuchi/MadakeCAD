@@ -110,6 +110,19 @@ pub enum ReportKind {
 }
 
 impl ReportKind {
+    /// 全部の帳票。アプリの「PDF一括出力」が最初に選んでいる並び (綴じる順)。
+    pub const ALL: [ReportKind; 9] = [
+        ReportKind::WireList,
+        ReportKind::TerminalChart,
+        ReportKind::TerminalDiagram,
+        ReportKind::Bom,
+        ReportKind::CableList,
+        ReportKind::Xref,
+        ReportKind::PlcIo,
+        ReportKind::PanelPlacement,
+        ReportKind::PanelWiring,
+    ];
+
     /// 帳票名 (ページ左上と表題欄に出る)。
     pub fn title(self) -> &'static str {
         match self {
@@ -989,6 +1002,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         for entity in [tb, r1, wire] {
             engine
@@ -1000,6 +1014,7 @@ mod tests {
                 sheet_id: None,
                 mode: crate::wire_no::RenumberMode::Append,
                 start: 1,
+                fixed: Vec::new(),
             })
             .expect("線番");
         (engine.project().clone(), tb_id)

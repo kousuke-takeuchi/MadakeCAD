@@ -1117,7 +1117,7 @@
       },
       "variantHead": "VARIANTES",
       "variantNone": "Sin variantes",
-      "startedLog": "AGENT   Ordenando ({mode}) - un solo turno, deshacer con Cmd+Z",
+      "startedLog": "AGENT   Ordenando ({mode}) - para revertir todo, use «Deshacer» debajo de la respuesta",
       "sendFailed": "AGENT   No se pudo enviar la solicitud de ordenación (vea el error en el chat)",
       "variantStartedLog": "AGENT   Ordenando ({mode}) en {count} variantes - una conversación por variante, en paralelo; elija una en el panel de comparación",
       "variantNoSheetLog": "AGENT   No hay ninguna hoja abierta de la que crear variantes de ordenación",

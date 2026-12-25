@@ -50,7 +50,7 @@
 :::
 
 :::{warning}
-ファイルの場所は絶対パスで指定します。相対パスは、ターミナルのフォルダではなく、アプリが動いているフォルダから解釈されます。
+同じ名前のファイルがある場合、`madake save` は確認せずに上書きします。相対パスは、コマンドを実行したフォルダから解釈します。
 :::
 
 ## 開けるファイル
@@ -71,5 +71,5 @@ madake open ~/madakecad-demo/demo-import.dxf --wire-layer WIRES
 
 ## テストケース
 
-```{testcase-links} TC-CLI-008 TC-CLI-009
+```{testcase-links} TC-CLI-008 TC-CLI-009 TC-CLI-032
 ```

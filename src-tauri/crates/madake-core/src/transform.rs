@@ -1,0 +1,953 @@
+//! 部品・図形の移動・90度回転・反転と、部品のピンにつながった配線の追従。
+//!
+//! 画面側 `src/tools/connectedTransform.ts` (計画) と `src/tools/controller.ts` の
+//! `commitTransformNow` (長さの無くなった配線の削除・接続点の追加) と同じ結果になるようにしてある。
+//! ただし、動かしたピンが配線の途中や角に載っていたときにつなぎ直す処理 (`attach_middle_pins`) は
+//! こちらだけにある (画面側は配線の端だけを見る)。
+//! 図面は書き換えず、[`crate::command::Command::TransformEntities`] が流すコマンド列を作る
+//! ([`transform_commands`])。座標は用紙mm (左上原点、Y下向き)。
+
+use std::borrow::Cow;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeSet, HashSet};
+use std::hash::{Hash, Hasher};
+
+use serde::{Deserialize, Serialize};
+
+use crate::command::Command;
+use crate::geometry::Point;
+use crate::model::{DimAnchor, DimAxis, Entity, EntityId, Junction, ShapeKind, Sheet, SymbolInstance, Wire, WirePart};
+use crate::netlist::transform_local;
+use crate::symbol::SymbolDef;
+use crate::{CoreError, Result};
+
+/// 変形の種類。`pivot` (回転・反転の基準点) を省くと [`selection_pivot`] で決める。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Transform {
+    /// 平行移動 (mm)。
+    Translate { dx: f64, dy: f64 },
+    /// +90度回転 (`SymbolInstance.rotation` を90増やすのと同じ向き)。
+    Rotate {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pivot: Option<Point>,
+    },
+    /// 左右反転 (基準点を通る縦線で折り返す)。
+    MirrorX {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pivot: Option<Point>,
+    },
+    /// 上下反転 (基準点を通る横線で折り返す)。
+    MirrorY {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pivot: Option<Point>,
+    },
+}
+
+/// 変形の計画 (`planTransform` の結果と同じ)。
+#[derive(Debug, Default)]
+pub struct TransformPlan {
+    /// 1つの `move_entities` で動かすid (移動のみ。回転・反転では空)。
+    pub rigid_ids: Vec<EntityId>,
+    /// `update_entity` で書き込む変換後のエンティティ。
+    pub updates: Vec<Entity>,
+    /// 形が変わる全配線の編集後の点列。
+    pub changed_wires: Vec<(EntityId, Vec<Point>)>,
+    /// 編集後のシート上の全ピン位置。
+    pub pins_after: Vec<Point>,
+    /// 配線の途中や角に載っていたピンへ、元の位置から足す配線。idは仮のもの (写した配線のid) で、
+    /// [`transform_commands`] が決める。
+    pub links: Vec<Wire>,
+    /// 配線どうしをピンの代わりにつなぐ接続点の位置 (ピンが離れた元の位置)。
+    pub ties: Vec<Point>,
+}
+
+const GRID: f64 = 2.5;
+/// 接続とみなす距離 (ネットリストと同じ)。
+const CONNECT_EPS: f64 = crate::netlist::CONNECT_EPS;
+/// 水平・垂直の判定誤差。
+const AXIS_EPS: f64 = 1e-9;
+/// 回り込むときに試すずらし量 (mm)。小さい順・両側。
+const DETOUR_OFFSETS: [f64; 8] = [5.0, -5.0, 10.0, -10.0, 15.0, -15.0, 20.0, -20.0];
+
+fn same(a: Point, b: Point) -> bool {
+    a.distance_to(&b) <= CONNECT_EPS
+}
+
+/// グリッドへの丸め (画面側の `Math.round` と同じく、ちょうど半分は大きい方へ)。
+fn snap(v: f64) -> f64 {
+    (v / GRID + 0.5).floor() * GRID
+}
+
+/// 変形を点に当てる。基準点を省いた回転・反転は原点が基準。
+pub fn transform_point(p: Point, t: &Transform) -> Point {
+    match *t {
+        Transform::Translate { dx, dy } => p.translated(dx, dy),
+        Transform::Rotate { pivot } => {
+            let c = pivot.unwrap_or_default();
+            Point::new(c.x - (p.y - c.y), c.y + (p.x - c.x))
+        }
+        Transform::MirrorX { pivot } => Point::new(2.0 * pivot.unwrap_or_default().x - p.x, p.y),
+        Transform::MirrorY { pivot } => Point::new(p.x, 2.0 * pivot.unwrap_or_default().y - p.y),
+    }
+}
+
+/// 左上角と寸法で持つ矩形を変形する (回転で幅と高さが入れ替わる)。戻り値は (左上角, 幅, 高さ)。
+fn transform_box(at: Point, w: f64, h: f64, t: &Transform) -> (Point, f64, f64) {
+    let centre = transform_point(Point::new(at.x + w / 2.0, at.y + h / 2.0), t);
+    let (w, h) = if matches!(t, Transform::Rotate { .. }) { (h, w) } else { (w, h) };
+    (Point::new(centre.x - w / 2.0, centre.y - h / 2.0), w, h)
+}
+
+/// 向きを変えられない箱 (表・銘板) の左上角: 中心だけを移し、縦横はそのまま。
+fn transform_upright(at: Point, w: f64, h: f64, t: &Transform) -> Point {
+    let centre = transform_point(Point::new(at.x + w / 2.0, at.y + h / 2.0), t);
+    Point::new(centre.x - w / 2.0, centre.y - h / 2.0)
+}
+
+/// 変換後のエンティティ。`table` は表 (凡例表・電線品番凡例) の現在の幅と高さ
+/// (分からなければ左上の点だけを移す)。正しく変換できない種類は理由つきで断る。
+///
+/// - 文字は位置だけを移し、向きは変えない (画面側と同じ)
+/// - 部品に結び付いた銘板は部品に付いて動くので、回転・反転では変えない
+/// - フットプリントの回転は0度と90度の行き来 (矩形なので180度は0度と同じ)
+pub fn transform_entity(e: &Entity, t: &Transform, table: Option<(f64, f64)>) -> Result<Entity> {
+    let mut next = e.clone();
+    if let Transform::Translate { dx, dy } = *t {
+        next.translate(dx, dy);
+        return Ok(next);
+    }
+    let rotating = matches!(t, Transform::Rotate { .. });
+    let move_all = |points: &mut Vec<Point>| {
+        for p in points {
+            *p = transform_point(*p, t);
+        }
+    };
+    match &mut next {
+        Entity::Symbol(s) => {
+            s.at = transform_point(s.at, t);
+            if rotating {
+                s.rotation = (s.rotation + 90) % 360;
+            } else {
+                // 反転は「ローカルXの反転 → 回転」の順で表すため、回転角も裏返る
+                let base = if matches!(t, Transform::MirrorX { .. }) { 360 } else { 540 };
+                s.rotation = (base - i32::from(s.rotation)).rem_euclid(360) as u16;
+                s.mirror = !s.mirror;
+            }
+        }
+        Entity::Wire(w) => move_all(&mut w.points),
+        Entity::Harness(h) => move_all(&mut h.points),
+        Entity::Shape(s) => move_all(&mut s.points),
+        Entity::Cable(c) => {
+            move_all(&mut c.points);
+            move_all(&mut c.run);
+        }
+        Entity::Junction(j) => j.at = transform_point(j.at, t),
+        Entity::Text(x) => x.at = transform_point(x.at, t),
+        Entity::NetLabel(l) => {
+            l.at = transform_point(l.at, t);
+            let flips = match t {
+                Transform::MirrorX { .. } => l.rotation % 180 == 0,
+                Transform::MirrorY { .. } => l.rotation % 180 == 90,
+                _ => false,
+            };
+            if rotating {
+                l.rotation = (l.rotation + 90) % 360;
+            } else if flips {
+                l.rotation = (l.rotation + 180) % 360;
+            }
+        }
+        Entity::PanelOutline(o) => (o.at, o.w, o.h) = transform_box(o.at, o.w, o.h, t),
+        Entity::Duct(d) => (d.at, d.w, d.h) = transform_box(d.at, d.w, d.h, t),
+        Entity::Footprint(f) => {
+            let (w, h) = crate::panel::footprint_size(f);
+            f.at = transform_box(f.at, w, h, t).0;
+            if rotating {
+                f.rotation = if f.rotation % 180 == 90 { 0 } else { 90 };
+            }
+        }
+        Entity::PanelLegend(l) => {
+            let (w, h) = table.unwrap_or_default();
+            l.at = transform_upright(l.at, w, h, t);
+        }
+        Entity::WireLegend(l) => {
+            let (w, h) = table.unwrap_or_default();
+            l.at = transform_upright(l.at, w, h, t);
+        }
+        Entity::Nameplate(n) => {
+            if n.footprint.is_none() {
+                n.at = transform_upright(n.at, n.w, n.h, t);
+            }
+        }
+        Entity::DinRail(r) => {
+            if rotating {
+                return Err(CoreError::InvalidCommand(format!(
+                    "din_rail は回転できません (DINレールは水平だけ): {}",
+                    r.id
+                )));
+            }
+            r.x1 = transform_point(Point::new(r.x1, r.y), t).x;
+            r.x2 = transform_point(Point::new(r.x2, r.y), t).x;
+            r.y = transform_point(Point::new(r.x1, r.y), t).y;
+        }
+        Entity::Dimension(d) => {
+            for anchor in [&mut d.a, &mut d.b] {
+                if let DimAnchor::Point { at } = anchor {
+                    *at = transform_point(*at, t);
+                }
+            }
+            // 寸法線の位置は、線の上の1点を変換して向きに合う座標を取り出す
+            let on_line = match d.axis {
+                DimAxis::Horizontal => Point::new(0.0, d.at),
+                DimAxis::Vertical => Point::new(d.at, 0.0),
+            };
+            let moved = transform_point(on_line, t);
+            if rotating {
+                d.axis = match d.axis {
+                    DimAxis::Horizontal => DimAxis::Vertical,
+                    DimAxis::Vertical => DimAxis::Horizontal,
+                };
+            }
+            d.at = match d.axis {
+                DimAxis::Horizontal => moved.y,
+                DimAxis::Vertical => moved.x,
+            };
+        }
+    }
+    Ok(next)
+}
+
+/// 表の現在の幅と高さ (表でなければ None)。
+fn table_size(sheet: &Sheet, wire_parts: &[WirePart], e: &Entity) -> Option<(f64, f64)> {
+    let (min, max) = match e {
+        Entity::PanelLegend(l) => crate::panel::legend_rect(sheet, l),
+        Entity::WireLegend(l) => crate::wire_legend::legend_rect_with(sheet, wire_parts, l),
+        _ => return None,
+    };
+    Some((max.x - min.x, max.y - min.y))
+}
+
+/// 基準点を決めるときに、画面側が数えない種類 (図形・盤の要素など) が占める範囲の点。
+fn extent_points(sheet: &Sheet, wire_parts: &[WirePart], e: &Entity) -> Vec<Point> {
+    let rect = |min: Point, max: Point| vec![min, max];
+    let sized = |at: Point, w: f64, h: f64| vec![at, at.translated(w, h)];
+    match e {
+        Entity::Shape(s) => match (s.shape, s.points.as_slice()) {
+            (ShapeKind::Circle, [c, edge]) => {
+                let r = c.distance_to(edge);
+                rect(c.translated(-r, -r), c.translated(r, r))
+            }
+            _ => s.points.clone(),
+        },
+        Entity::Harness(h) => h.points.clone(),
+        Entity::Cable(c) => c.points.iter().chain(&c.run).copied().collect(),
+        Entity::PanelOutline(o) => sized(o.at, o.w, o.h),
+        Entity::Duct(d) => sized(d.at, d.w, d.h),
+        Entity::Footprint(f) => {
+            let (min, max) = crate::panel::footprint_rect(f);
+            rect(min, max)
+        }
+        Entity::PanelLegend(_) | Entity::WireLegend(_) => {
+            let at = match e {
+                Entity::PanelLegend(l) => l.at,
+                Entity::WireLegend(l) => l.at,
+                _ => unreachable!("表だけがここへ来る"),
+            };
+            let (w, h) = table_size(sheet, wire_parts, e).unwrap_or_default();
+            sized(at, w, h)
+        }
+        Entity::Nameplate(n) => crate::panel::nameplate_rect(sheet, n).map(|(a, b)| rect(a, b)).unwrap_or_default(),
+        Entity::DinRail(r) => rect(Point::new(r.x1, r.y), Point::new(r.x2, r.y)),
+        Entity::Dimension(d) => [&d.a, &d.b]
+            .into_iter()
+            .filter_map(|a| crate::panel::dim_anchor_point(sheet, a))
+            .map(|p| match d.axis {
+                DimAxis::Horizontal => Point::new(p.x, d.at),
+                DimAxis::Vertical => Point::new(d.at, p.y),
+            })
+            .collect(),
+        Entity::Symbol(_) | Entity::Wire(_) | Entity::Junction(_) | Entity::NetLabel(_) | Entity::Text(_) => Vec::new(),
+    }
+}
+
+/// 選択を回転・反転するときの基準点 (画面側の `selectionPivot` と同じ)。
+///
+/// 部品1つだけならその配置点。そうでなければ部品・接続点・ネットラベル・文字・配線の点を囲む
+/// 四角の中心をグリッドに合わせる。それらが1つも無い (図形や盤の要素だけ) ときは、選んだもの全体の
+/// 範囲の中心 (画面側は回転できない種類なので原点を返す)。
+pub fn selection_pivot(sheet: &Sheet, wire_parts: &[WirePart], ids: &[EntityId]) -> Point {
+    let selected: Vec<&Entity> = ids.iter().filter_map(|id| sheet.entities.get(id)).collect();
+    if let [Entity::Symbol(s)] = selected.as_slice() {
+        return s.at;
+    }
+    let mut anchors: Vec<Point> = selected
+        .iter()
+        .flat_map(|e| match e {
+            Entity::Symbol(s) => vec![s.at],
+            Entity::Junction(j) => vec![j.at],
+            Entity::NetLabel(l) => vec![l.at],
+            Entity::Text(x) => vec![x.at],
+            Entity::Wire(w) => w.points.clone(),
+            _ => Vec::new(),
+        })
+        .collect();
+    if anchors.is_empty() {
+        anchors = selected.iter().flat_map(|e| extent_points(sheet, wire_parts, e)).collect();
+    }
+    if anchors.is_empty() {
+        return Point::default();
+    }
+    let middle = |values: Vec<f64>| {
+        let min = values.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        snap((min + max) / 2.0)
+    };
+    Point::new(middle(anchors.iter().map(|p| p.x).collect()), middle(anchors.iter().map(|p| p.y).collect()))
+}
+
+/// 基準点を省いた回転・反転に、選択から決めた基準点を入れる。
+fn with_pivot(sheet: &Sheet, wire_parts: &[WirePart], ids: &[EntityId], t: &Transform) -> Transform {
+    let pick = |pivot: Option<Point>| Some(pivot.unwrap_or_else(|| selection_pivot(sheet, wire_parts, ids)));
+    match *t {
+        Transform::Translate { .. } => *t,
+        Transform::Rotate { pivot } => Transform::Rotate { pivot: pick(pivot) },
+        Transform::MirrorX { pivot } => Transform::MirrorX { pivot: pick(pivot) },
+        Transform::MirrorY { pivot } => Transform::MirrorY { pivot: pick(pivot) },
+    }
+}
+
+/// 末尾の区間 N-E を、端が to に移るように組み直す (N-E が水平の場合の形)。
+/// 垂直の場合は呼び出し側がX/Yを入れ替えて同じ処理を使う。
+fn reroute_horizontal(points: &[Point], to: Point) -> Vec<Point> {
+    let head = &points[..points.len() - 1];
+    let n = head[head.len() - 1];
+    let mut out = head.to_vec();
+    // 手前が垂直なら、曲がり角を滑らせる
+    if head.len() >= 2 && (head[head.len() - 2].x - n.x).abs() <= AXIS_EPS {
+        out.pop();
+        out.extend([Point::new(n.x, to.y), to]);
+        return out;
+    }
+    if (to.y - n.y).abs() <= AXIS_EPS || (to.x - n.x).abs() <= AXIS_EPS {
+        out.push(to);
+        return out;
+    }
+    let mx = snap((n.x + to.x) / 2.0);
+    out.extend([Point::new(mx, n.y), Point::new(mx, to.y), to]);
+    out
+}
+
+fn swap_xy(p: Point) -> Point {
+    Point::new(p.y, p.x)
+}
+
+/// `p` が線分 ab の上にあるか (長さの無い線分は何も乗せない)。
+fn on_segment(p: Point, a: Point, b: Point) -> bool {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    if len2 == 0.0 {
+        return false;
+    }
+    let u = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+    (0.0..=1.0).contains(&u) && same(p, Point::new(a.x + u * dx, a.y + u * dy))
+}
+
+/// `p` が折れ線の頂点か区間の上にあるか。
+fn on_path(p: Point, points: &[Point]) -> bool {
+    points.iter().enumerate().any(|(i, &b)| same(b, p) || (i > 0 && on_segment(p, points[i - 1], b)))
+}
+
+/// 重なる点と、前後の点を結ぶ線分上にある中間点を取り除く。両端の点は動かさない。
+fn simplify(points: Vec<Point>) -> Vec<Point> {
+    let mut out = vec![points[0]];
+    for i in 1..points.len() {
+        let q = points[i];
+        if same(out[out.len() - 1], q) {
+            // 終点は正確な値を残す
+            if i == points.len() - 1 && out.len() > 1 {
+                *out.last_mut().expect("out は空にならない") = q;
+            }
+            continue;
+        }
+        while out.len() > 1 && on_segment(out[out.len() - 1], out[out.len() - 2], q) {
+            out.pop();
+        }
+        out.push(q);
+    }
+    // 1点に潰れる場合は、反対側の端と移動した端の2点を残す
+    if out.len() < 2 {
+        vec![points[0], points[points.len() - 1]]
+    } else {
+        out
+    }
+}
+
+/// 末尾の端を to へ引き伸ばした点列。先頭の端は動かさない。
+fn rubber_band(points: &[Point], to: Point) -> Vec<Point> {
+    let e = points[points.len() - 1];
+    let n = points[points.len() - 2];
+    let next = if (n.y - e.y).abs() <= AXIS_EPS {
+        reroute_horizontal(points, to)
+    } else if (n.x - e.x).abs() <= AXIS_EPS {
+        let swapped: Vec<Point> = points.iter().copied().map(swap_xy).collect();
+        reroute_horizontal(&swapped, swap_xy(to)).into_iter().map(swap_xy).collect()
+    } else {
+        let mut out = points[..points.len() - 1].to_vec();
+        out.push(to);
+        out
+    };
+    simplify(next)
+}
+
+/// 末尾の端はそのまま残し、そこから to まで直角に線を足した点列 (元の線の上へ折り返さない向きに出る)。
+fn extend(points: &[Point], to: Point) -> Vec<Point> {
+    let e = points[points.len() - 1];
+    let n = points[points.len() - 2];
+    let horizontal = (n.y - e.y).abs() <= AXIS_EPS;
+    let corner = if horizontal { Point::new(e.x, to.y) } else { Point::new(to.x, e.y) };
+    let mut out = points.to_vec();
+    out.extend([corner, to]);
+    simplify(out)
+}
+
+/// `base` の末尾から、ピン `to` へ**部品の外側から**入る経路の候補。
+/// ピンから外向きにグリッド1つ分出た点を経由し、まず直角の2通り、だめなら横へずらして回り込む。
+fn detours(base: &[Point], to: Point, centre: Option<Point>) -> Vec<Vec<Point>> {
+    let n = base[base.len() - 1];
+    let (dx, dy) = centre.map_or((0.0, 0.0), |c| (to.x - c.x, to.y - c.y));
+    if dx.abs() <= AXIS_EPS && dy.abs() <= AXIS_EPS {
+        return Vec::new();
+    }
+    let horizontal = dx.abs() >= dy.abs();
+    let stub = if horizontal {
+        Point::new(to.x + GRID.copysign(dx), to.y)
+    } else {
+        Point::new(to.x, to.y + GRID.copysign(dy))
+    };
+    let with = |tail: &[Point]| {
+        let mut out = base.to_vec();
+        out.extend_from_slice(tail);
+        out
+    };
+    let mut out = vec![
+        with(&[Point::new(stub.x, n.y), stub, to]),
+        with(&[Point::new(n.x, stub.y), stub, to]),
+    ];
+    for o in DETOUR_OFFSETS {
+        out.push(if horizontal {
+            with(&[Point::new(n.x, stub.y + o), Point::new(stub.x, stub.y + o), stub, to])
+        } else {
+            with(&[Point::new(stub.x + o, n.y), Point::new(stub.x + o, stub.y), stub, to])
+        });
+    }
+    out.into_iter().map(simplify).collect()
+}
+
+/// 追従を考える配線 (選んでいない、2点以上の配線)。
+struct Follower<'a> {
+    id: EntityId,
+    points: &'a [Point],
+}
+
+/// 変形の計画を立てる (画面側の `planTransform` と同じ手順)。図面は書き換えない。
+///
+/// 無いidは [`CoreError::EntityNotFound`]、正しく変換できない種類は
+/// [`CoreError::InvalidCommand`] で、どちらも何もせずに断る。
+pub fn plan_transform<'a>(
+    sheet: &Sheet,
+    wire_parts: &[WirePart],
+    resolve: &dyn Fn(&SymbolInstance) -> Option<Cow<'a, SymbolDef>>,
+    ids: &[EntityId],
+    t: &Transform,
+    follow: bool,
+) -> Result<TransformPlan> {
+    let mut selected = BTreeSet::new();
+    let mut order = Vec::new();
+    for &id in ids {
+        if !sheet.entities.contains_key(&id) {
+            return Err(CoreError::EntityNotFound(id));
+        }
+        if selected.insert(id) {
+            order.push(id);
+        }
+    }
+    let t = with_pivot(sheet, wire_parts, &order, t);
+    let translating = matches!(t, Transform::Translate { .. });
+    // 部品を含めずに寸法線だけを回すと、測る向きが変わって別の寸法になる
+    if matches!(t, Transform::Rotate { .. }) {
+        for id in &order {
+            if let Entity::Dimension(d) = &sheet.entities[id] {
+                if [&d.a, &d.b].into_iter().filter_map(DimAnchor::entity).any(|f| !selected.contains(&f)) {
+                    return Err(CoreError::InvalidCommand(format!(
+                        "dimension は測っている部品と一緒に選んだときだけ回転できます: {id}"
+                    )));
+                }
+            }
+        }
+    }
+
+    let mut plan = TransformPlan::default();
+    for &id in &order {
+        apply_rigid(sheet, wire_parts, &t, translating, id, &mut plan)?;
+    }
+
+    let mut old_pins = Vec::new();
+    // 編集後の各ピンと、そのピンを持つ部品の位置 (ピンから外へ出る向きを決めるのに使う)
+    let mut after_pins: Vec<(Point, Point)> = Vec::new();
+    let mut staying_pins = Vec::new();
+    // 動かすピン: 元の位置、動いた後の位置、動いた後の部品の位置
+    let mut moving_pins: Vec<(Point, Point, Point)> = Vec::new();
+    for (id, e) in &sheet.entities {
+        let Entity::Symbol(inst) = e else { continue };
+        let Some(def) = resolve(inst) else { continue };
+        let moved = selected.contains(id);
+        let after = match (moved, transform_entity(e, &t, None)?) {
+            (true, Entity::Symbol(s)) => s,
+            _ => inst.clone(),
+        };
+        for pin in &def.pins {
+            if moved {
+                old_pins.push(transform_local(pin.at, inst));
+            } else {
+                staying_pins.push(transform_local(pin.at, inst));
+            }
+            let at = transform_local(pin.at, &after);
+            if moved {
+                moving_pins.push((transform_local(pin.at, inst), at, after.at));
+            }
+            plan.pins_after.push(at);
+            after_pins.push((at, after.at));
+        }
+    }
+    if !follow {
+        return Ok(plan);
+    }
+
+    let wires: Vec<Follower> = sheet
+        .entities
+        .iter()
+        .filter_map(|(&id, e)| match e {
+            Entity::Wire(w) if !selected.contains(&id) && w.points.len() >= 2 => {
+                Some(Follower { id, points: &w.points })
+            }
+            _ => None,
+        })
+        .collect();
+    let is_dot = |w: &Follower| w.points.iter().all(|&p| same(p, w.points[0]));
+
+    // 1) 両端とも動くものにつながった配線は、形を変えずに一緒に運ぶ。運ぶ配線の上に端がある配線も同じ
+    //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す)
+    let mut carried: HashSet<EntityId> = HashSet::new();
+    let mut carried_order = Vec::new();
+    let riding = |carried: &HashSet<EntityId>, p: Point| {
+        old_pins.iter().any(|&pin| same(pin, p))
+            || wires.iter().any(|w| carried.contains(&w.id) && on_path(p, w.points))
+    };
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for w in &wires {
+            if carried.contains(&w.id) {
+                continue;
+            }
+            if !riding(&carried, w.points[0]) || !riding(&carried, w.points[w.points.len() - 1]) {
+                continue;
+            }
+            if is_dot(w) && staying_pins.iter().any(|&q| same(q, w.points[0])) {
+                continue;
+            }
+            carried.insert(w.id);
+            carried_order.push(w.id);
+            grew = true;
+        }
+    }
+    for &id in &carried_order {
+        apply_rigid(sheet, wire_parts, &t, translating, id, &mut plan)?;
+    }
+    // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
+    for (&id, e) in &sheet.entities {
+        let at = match e {
+            Entity::Junction(j) => j.at,
+            Entity::NetLabel(l) => l.at,
+            _ => continue,
+        };
+        if selected.contains(&id) {
+            continue;
+        }
+        if wires.iter().any(|w| carried.contains(&w.id) && on_path(at, w.points)) {
+            carried.insert(id);
+            apply_rigid(sheet, wire_parts, &t, translating, id, &mut plan)?;
+        }
+    }
+
+    // 2) 動かない側のもの (接続点・ネットラベル・ほかの配線の端・動かない部品のピン)
+    let mut fixed_marks = staying_pins.clone();
+    for (id, e) in &sheet.entities {
+        if selected.contains(id) || carried.contains(id) {
+            continue;
+        }
+        match e {
+            Entity::Junction(j) => fixed_marks.push(j.at),
+            Entity::NetLabel(l) => fixed_marks.push(l.at),
+            _ => {}
+        }
+    }
+    // 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)
+    let mut extended_from: Vec<Point> = Vec::new();
+    for w in &wires {
+        if carried.contains(&w.id) {
+            continue;
+        }
+        let first = riding(&carried, w.points[0]);
+        let last = riding(&carried, w.points[w.points.len() - 1]);
+        if !first && !last {
+            continue;
+        }
+        // 追従する端が末尾になる向きで計算し、元の向きに戻す
+        let reversed = first && !last;
+        let mut ordered = w.points.to_vec();
+        if reversed {
+            ordered.reverse();
+        }
+        let end = ordered[ordered.len() - 1];
+        let to = transform_point(end, &t);
+        if same(to, end) {
+            continue;
+        }
+        let others = || wires.iter().filter(|o| o.id != w.id && !carried.contains(&o.id));
+        let mut marks = fixed_marks.clone();
+        marks.extend(
+            others()
+                .flat_map(|o| [o.points[0], o.points[o.points.len() - 1]])
+                .filter(|&p| !riding(&carried, p)),
+        );
+        // 途中に載っていた動くピン。追従後の経路は、その元の位置か動いた後の位置を通す
+        // (元の位置を通るなら `attach_middle_pins` がそこからピンまでつなぐ)
+        let riders: Vec<(Point, Point)> =
+            moving_pins.iter().filter(|m| on_middle(m.0, &ordered)).map(|m| (m.0, m.1)).collect();
+        // 元の配線に乗っていたもの。追従後の経路も必ずここを通す (つながりを切らない)
+        let kept: Vec<Point> = marks.iter().copied().filter(|&q| !same(q, end) && on_path(q, &ordered)).collect();
+        // 動く端と同じ位置でつながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
+        let shared = !is_dot(w) && (marks.iter().any(|&q| same(q, end)) || others().any(|o| on_path(end, o.points)));
+        if shared && extended_from.iter().any(|&q| same(q, end)) {
+            continue;
+        }
+        if shared {
+            extended_from.push(end);
+        }
+        // 新しく触れてはいけないもの: ほかのピン、元の配線に乗っていなかった接続点・配線の端
+        let far = ordered[0];
+        let avoid: Vec<Point> = after_pins
+            .iter()
+            .map(|&(at, _)| at)
+            .filter(|&q| !staying_pins.iter().any(|&s| same(s, q)) || !on_path(q, &ordered))
+            .chain(marks.iter().copied().filter(|&q| !on_path(q, &ordered)))
+            .filter(|&q| !same(q, to) && !same(q, far))
+            .collect();
+        let keeps = |c: &[Point]| {
+            kept.iter().all(|&q| on_path(q, c)) && riders.iter().all(|&(p, q)| on_path(p, c) || on_path(q, c))
+        };
+        let clear = |c: &[Point]| !avoid.iter().any(|&q| on_path(q, c));
+        let centre = after_pins.iter().find(|&&(at, _)| same(at, to)).map(|&(_, c)| c);
+        let mut candidates = vec![if shared { extend(&ordered, to) } else { rubber_band(&ordered, to) }];
+        if !shared {
+            candidates.extend(detours(&ordered[..ordered.len() - 1], to, centre));
+        }
+        candidates.push(extend(&ordered, to));
+        candidates.extend(detours(&ordered, to, centre));
+        let mut routed = candidates
+            .iter()
+            .find(|c| keeps(c) && clear(c))
+            .or_else(|| candidates.iter().find(|c| keeps(c)))
+            .cloned()
+            .unwrap_or_else(|| extend(&ordered, to));
+        if reversed {
+            routed.reverse();
+        }
+        let Some(Entity::Wire(original)) = sheet.entities.get(&w.id) else { continue };
+        let mut next = original.clone();
+        next.points = routed;
+        plan.changed_wires.push((next.id, next.points.clone()));
+        plan.updates.push(Entity::Wire(next));
+    }
+    let resting: Vec<EntityId> = wires.iter().map(|w| w.id).filter(|id| !carried.contains(id)).collect();
+    attach_middle_pins(sheet, &resting, &moving_pins, &fixed_marks, &mut plan);
+    Ok(plan)
+}
+
+/// 動かしたピンが配線の途中や角に載っていたとき (ネットリストではつながっている)、離れたピンを
+/// 元の位置からつなぎ直す。`resting` は一緒には運ばない配線、`fixed_marks` は動かないピン・接続点・ラベル。
+///
+/// - 途中に載っていた配線がすべて動いた後のピンの上も通るなら、何もしない (配線に沿って動いただけ)
+/// - 元の位置とピンの両方を通る配線があれば (その位置に端がある配線が伸びた場合)、元の位置で
+///   交わる配線どうしを接続点でつなぐ
+/// - どちらでもなければ、元の位置からピンまで直角の配線を足す。曲がりは1か所まで。それではほかの
+///   ピンや配線の端に触れるときだけ、部品の外側から回り込む ([`detours`])
+fn attach_middle_pins(
+    sheet: &Sheet,
+    resting: &[EntityId],
+    moving_pins: &[(Point, Point, Point)],
+    fixed_marks: &[Point],
+    plan: &mut TransformPlan,
+) {
+    let wire_of = |id: &EntityId| match sheet.entities.get(id) {
+        Some(Entity::Wire(w)) => Some(w),
+        _ => None,
+    };
+    let olds: Vec<&Wire> = resting.iter().filter_map(wire_of).collect();
+    // 編集後の点列 (`olds` と同じ並び。後ろに足した配線が続く)
+    let mut paths: Vec<Vec<Point>> = olds
+        .iter()
+        .map(|w| plan.changed_wires.iter().find(|(id, _)| *id == w.id).map_or_else(|| w.points.clone(), |(_, p)| p.clone()))
+        .collect();
+    let mut done: Vec<Point> = Vec::new();
+    for &(from, to, centre) in moving_pins {
+        if same(from, to) || done.iter().any(|&p| same(p, from)) {
+            continue;
+        }
+        done.push(from);
+        let through: Vec<usize> = (0..olds.len()).filter(|&i| on_middle(from, &olds[i].points)).collect();
+        if through.iter().all(|&i| on_path(to, &paths[i])) {
+            continue;
+        }
+        if paths.iter().any(|p| on_path(from, p) && on_path(to, p)) {
+            if paths.iter().filter(|p| on_path(from, p)).count() >= 2 {
+                plan.ties.push(from);
+            }
+            continue;
+        }
+        // 触れてはいけないもの: 載っていた配線の上にないピン・接続点・ラベル・配線の端
+        let own = |q: Point| through.iter().any(|&i| on_path(q, &olds[i].points) || on_path(q, &paths[i]));
+        // 同じ配線に載っていたピンの行き先は同じネットなので、触れてもよい
+        let partner = |q: Point| moving_pins.iter().any(|m| same(m.1, q) && own(m.0));
+        let avoid: Vec<Point> = plan
+            .pins_after
+            .iter()
+            .chain(fixed_marks)
+            .copied()
+            .chain(paths.iter().flat_map(|p| [p[0], p[p.len() - 1]]))
+            .filter(|&q| !same(q, to) && !same(q, from) && !own(q) && !partner(q))
+            .collect();
+        let clear = |c: &[Point]| !avoid.iter().any(|&q| on_path(q, c));
+        // 載っていた配線に重ねて引かない
+        let apart = |c: &[Point]| {
+            let half = Point::new((c[0].x + c[1].x) / 2.0, (c[0].y + c[1].y) / 2.0);
+            !through.iter().any(|&i| on_path(half, &paths[i]))
+        };
+        let mut candidates: Vec<Vec<Point>> = [Point::new(from.x, to.y), Point::new(to.x, from.y)]
+            .into_iter()
+            .map(|corner| simplify(vec![from, corner, to]))
+            .collect();
+        candidates.extend(detours(&[from], to, Some(centre)));
+        let points = candidates
+            .iter()
+            .find(|c| clear(c) && apart(c))
+            .or_else(|| candidates.iter().find(|c| clear(c)))
+            .unwrap_or(&candidates[0])
+            .clone();
+        paths.push(points.clone());
+        // 長さは写さない (元の配線が持つ。写すと部品表と電線リストで2回数えられる)
+        plan.links.push(Wire { points, length_m: None, length_source: Default::default(), ..olds[through[0]].clone() });
+    }
+}
+
+/// 形を変えずにエンティティ全体を変換して計画へ入れる。
+fn apply_rigid(
+    sheet: &Sheet,
+    wire_parts: &[WirePart],
+    t: &Transform,
+    translating: bool,
+    id: EntityId,
+    plan: &mut TransformPlan,
+) -> Result<()> {
+    let e = &sheet.entities[&id];
+    let next = transform_entity(e, t, table_size(sheet, wire_parts, e))?;
+    if let Entity::Wire(w) = &next {
+        plan.changed_wires.push((id, w.points.clone()));
+    }
+    if translating {
+        plan.rigid_ids.push(id);
+    } else {
+        plan.updates.push(next);
+    }
+    Ok(())
+}
+
+// ---- 接続点 (画面側 `src/tools/junctions.ts` と同じ) ----
+
+fn same_point(a: Point, b: Point) -> bool {
+    a.distance_to(&b) < CONNECT_EPS
+}
+
+/// `p` が配線の端ではない場所 (途中の曲がり角を含む) に乗っているか。
+fn on_middle(p: Point, points: &[Point]) -> bool {
+    if same_point(points[0], p) || same_point(points[points.len() - 1], p) {
+        return false;
+    }
+    points.windows(2).any(|s| {
+        let (a, b) = (s[0], s[1]);
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let len2 = dx * dx + dy * dy;
+        let u = if len2 == 0.0 { 0.0 } else { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) };
+        same_point(p, Point::new(a.x + dx * u, a.y + dy * u))
+    })
+}
+
+/// 足すべき接続点の位置 (重複なし)。`sheet` は編集後のシート、`changed` は形を変えた配線、
+/// `pins` は編集後のすべてのシンボルピンの位置。
+fn missing_junctions(sheet: &Sheet, changed: &[(EntityId, Vec<Point>)], pins: &[Point]) -> Vec<Point> {
+    let changed_ids: HashSet<EntityId> = changed.iter().map(|(id, _)| *id).collect();
+    let mut others: Vec<(EntityId, &[Point])> = Vec::new();
+    let mut existing = pins.to_vec();
+    for (&id, e) in &sheet.entities {
+        match e {
+            Entity::Junction(j) => existing.push(j.at),
+            Entity::Wire(w) if !changed_ids.contains(&id) && w.points.len() >= 2 => others.push((id, &w.points)),
+            _ => {}
+        }
+    }
+    let edited: Vec<(EntityId, &[Point])> =
+        changed.iter().filter(|(_, p)| p.len() >= 2).map(|(id, p)| (*id, p.as_slice())).collect();
+    let mut all = others.clone();
+    all.extend(edited.iter().copied());
+
+    let mut result: Vec<Point> = Vec::new();
+    for (from, onto) in [(&edited, &all), (&others, &edited)] {
+        for &(id, points) in from {
+            for p in [points[0], points[points.len() - 1]] {
+                if existing.iter().chain(&result).any(|&q| same_point(p, q)) {
+                    continue;
+                }
+                if onto.iter().any(|&(other, target)| other != id && on_middle(p, target)) {
+                    result.push(p);
+                }
+            }
+        }
+    }
+    result
+}
+
+/// 足す接続点のid ([`derived_id`])。
+fn junction_id(sheet: &Sheet, at: Point) -> EntityId {
+    derived_id(sheet, (at.x.to_bits(), at.y.to_bits()))
+}
+
+/// 足す配線のid ([`derived_id`])。両端の位置から決める。
+fn link_id(sheet: &Sheet, points: &[Point]) -> EntityId {
+    let (a, b) = (points[0], points[points.len() - 1]);
+    derived_id(sheet, ("wire", a.x.to_bits(), a.y.to_bits(), b.x.to_bits(), b.y.to_bits()))
+}
+
+/// 足すもののid。やり直し (redo) で同じidになるよう、シートと位置 (`key`) から決める
+/// (後の編集がこのidを指していても、やり直しで迷子にならない)。
+fn derived_id(sheet: &Sheet, key: impl Hash) -> EntityId {
+    for salt in 0u32.. {
+        let half = |part: u8| {
+            let mut h = DefaultHasher::new();
+            (sheet.id, &key, salt, part).hash(&mut h);
+            h.finish().to_le_bytes()
+        };
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&half(0));
+        bytes[8..].copy_from_slice(&half(1));
+        let id = uuid::Builder::from_random_bytes(bytes).into_uuid();
+        if !sheet.entities.contains_key(&id) {
+            return id;
+        }
+    }
+    unreachable!("salt は使い切れない")
+}
+
+/// 変形を1回の編集にするコマンド列 (画面側の `commitTransformNow` と同じ中身)。
+/// 何も変わらないときは空。
+pub fn transform_commands(
+    sheet: &Sheet,
+    wire_parts: &[WirePart],
+    ids: &[EntityId],
+    t: &Transform,
+    follow: bool,
+) -> Result<Vec<Command>> {
+    let symbols = crate::symbol::sheet_symbol_defs(sheet);
+    let defs = crate::symbol::DefIndex::new(&symbols);
+    let plan = plan_transform(sheet, wire_parts, &|inst| defs.get(inst), ids, t, follow)?;
+    let sheet_id = sheet.id;
+
+    // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
+    // ただし2つのピンが重なった位置なら残す (配線を消すとピン同士のつながりが無くなるため)
+    let joins_pins = |p: Point| plan.pins_after.iter().filter(|&&q| same_point(q, p)).count() >= 2;
+    let dead: Vec<EntityId> = plan
+        .updates
+        .iter()
+        .filter_map(|e| match e {
+            Entity::Wire(w)
+                if w.points.iter().all(|&p| same_point(p, w.points[0]))
+                    && w.points.first().is_some_and(|&p| !joins_pins(p)) =>
+            {
+                Some(w.id)
+            }
+            _ => None,
+        })
+        .collect();
+
+    let mut commands = Vec::new();
+    // 編集後のシート (接続点の過不足を調べるのに使う)
+    let mut after = sheet.clone();
+    match *t {
+        Transform::Translate { dx, dy } if !plan.rigid_ids.is_empty() && (dx != 0.0 || dy != 0.0) => {
+            for id in &plan.rigid_ids {
+                if let Some(e) = after.entities.get_mut(id) {
+                    e.translate(dx, dy);
+                }
+            }
+            commands.push(Command::MoveEntities { sheet_id, ids: plan.rigid_ids.clone(), dx, dy });
+        }
+        _ => {}
+    }
+    for e in &plan.updates {
+        let id = e.id();
+        after.entities.insert(id, e.clone());
+        if dead.contains(&id) {
+            continue;
+        }
+        // 変わらないものは書き込まない (何も変わらない操作で元に戻す段を作らない)
+        if serde_json::to_value(e)? != serde_json::to_value(&sheet.entities[&id])? {
+            commands.push(Command::UpdateEntity { sheet_id, entity: e.clone() });
+        }
+    }
+    if !dead.is_empty() {
+        for id in &dead {
+            after.entities.remove(id);
+        }
+        commands.push(Command::DeleteEntities { sheet_id, ids: dead.clone() });
+    }
+    if commands.is_empty() {
+        return Ok(commands);
+    }
+    let mut changed: Vec<(EntityId, Vec<Point>)> =
+        plan.changed_wires.iter().filter(|(id, _)| !dead.contains(id)).cloned().collect();
+    for link in &plan.links {
+        let id = link_id(&after, &link.points);
+        let entity = Entity::Wire(Wire { id, ..link.clone() });
+        changed.push((id, link.points.clone()));
+        after.entities.insert(id, entity.clone());
+        commands.push(Command::AddEntity { sheet_id, entity });
+    }
+    let mut spots = missing_junctions(&after, &changed, &plan.pins_after);
+    for &at in &plan.ties {
+        let marked = after.entities.values().any(|e| matches!(e, Entity::Junction(j) if same_point(j.at, at)));
+        if !marked && !plan.pins_after.iter().chain(&spots).any(|&q| same_point(q, at)) {
+            spots.push(at);
+        }
+    }
+    for at in spots {
+        let id = junction_id(&after, at);
+        let entity = Entity::Junction(Junction { id, at });
+        after.entities.insert(id, entity.clone());
+        commands.push(Command::AddEntity { sheet_id, entity });
+    }
+    Ok(commands)
+}
+
+#[cfg(test)]
+#[path = "transform_tests.rs"]
+mod tests;

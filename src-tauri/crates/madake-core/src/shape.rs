@@ -358,6 +358,7 @@ mod tests {
             net: None,
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         for e in [coil, wire] {
             sheet.entities.insert(e.id(), e);

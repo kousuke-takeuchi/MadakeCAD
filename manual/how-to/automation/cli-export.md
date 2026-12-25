@@ -23,7 +23,7 @@
    madake export pdf ~/madakecad-demo/sheet.pdf
    ```
 
-2. 表紙、全シート、帳票を1つのPDFに書き出します。
+2. 表紙、全シート、部品表と電線リストを1つのPDFに書き出します。`--reports` を省くと、9種の帳票がすべて付きます。`--reports none` を指定すると、帳票は付きません。
 
    ```bash
    madake export pdf-book ~/madakecad-demo/book.pdf --reports wire-list,bom
@@ -42,7 +42,7 @@
 :::
 
 :::{warning}
-同じ名前のファイルは、確認せずに上書きします。保存先は絶対パスで指定してください。相対パスは、アプリが動いているフォルダから解釈されます。
+同じ名前のファイルは、確認せずに上書きします。相対パスは、コマンドを実行したフォルダから解釈します。
 :::
 
 ## 書き出せる種類
@@ -70,5 +70,5 @@
 
 ## テストケース
 
-```{testcase-links} TC-CLI-010 TC-CLI-011 TC-CLI-012
+```{testcase-links} TC-CLI-010 TC-CLI-011 TC-CLI-012 TC-CLI-025
 ```

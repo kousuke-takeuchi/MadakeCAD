@@ -8,6 +8,14 @@ name: Release
 #   Windows .msi and the NSIS setup .exe
 #   Linux   .AppImage, .deb and .rpm
 #
+# Every installer also carries the `madake` command line tool as a bundled external binary
+# (Tauri "sidecar"). scripts/prepare-sidecar.mjs builds it to
+# src-tauri/binaries/madake-<target triple>[.exe] and the stamp step below lists it in
+# bundle.externalBin (runner copy only: listed in the repository's tauri.conf.json it would make
+# every `cargo test` / `tauri dev` fail while the file is not built). Installed location:
+# macOS MadakeCAD.app/Contents/MacOS/madake, Windows next to MadakeCAD.exe, Linux .deb/.rpm
+# /usr/bin/madake.
+#
 # The release tag decides the version: tag `v1.2.3` builds version 1.2.3 (stamped into
 # src-tauri/tauri.conf.json on the runner only, so the repository never needs a version bump
 # commit first). The tag must be `vX.Y.Z` with numbers only, because the Windows .msi format
@@ -125,7 +133,20 @@ jobs:
           workspaces: src-tauri
           key: release-${{ matrix.target }}
       - run: npm ci
-      - name: Stamp the release version (and updater artifacts) into tauri.conf.json (runner copy only)
+      - name: Build the madake command line tool for bundling (src-tauri/binaries/)
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          # `madake --version` prints the release version, like the app (crates/madake-cli/src/cli.rs)
+          MADAKE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if [ -n "$TARGET" ]; then
+            node scripts/prepare-sidecar.mjs --target "$TARGET"
+          else
+            node scripts/prepare-sidecar.mjs
+          fi
+          ls -l src-tauri/binaries
+      - name: Stamp the release version (and updater artifacts, bundled CLI) into tauri.conf.json (runner copy only)
         id: stamp
         shell: bash
         env:
@@ -144,10 +165,12 @@ jobs:
             }
             if (!signing) console.log("::warning::TAURI_SIGNING_PRIVATE_KEY is not set: building installers without in-app update files.");
             conf.bundle.createUpdaterArtifacts = signing;
+            // The madake CLI built by the previous step (scripts/prepare-sidecar.mjs)
+            conf.bundle.externalBin = ["binaries/madake"];
             fs.writeFileSync(path, JSON.stringify(conf, null, 2) + "\n");
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `updater=${signing}\n`);
           '
-          grep -E '"version"|createUpdaterArtifacts' src-tauri/tauri.conf.json
+          grep -E '"version"|createUpdaterArtifacts|binaries/madake' src-tauri/tauri.conf.json
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

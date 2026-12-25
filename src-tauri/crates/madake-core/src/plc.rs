@@ -1175,6 +1175,7 @@ fn wire(points: Vec<Point>) -> Entity {
         length_source: Default::default(),
         part_no: None,
         net: None,
+        net_fixed: false,
     })
 }
 
@@ -1434,6 +1435,7 @@ mod tests {
             part_no: None,
             net: Some("101".into()),
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         let sheet = project.sheet_mut(sid).unwrap();
         for e in [r1, wire] {

@@ -22,6 +22,8 @@ AIアプリなどのMCPクライアント（MCPで接続する側のプログラ
 | URL | `http://127.0.0.1:9310/mcp` |
 | 通信方式 | Streamable HTTP |
 
+接続できるのは、このパソコンからだけです。`Origin` ヘッダーを付けたリクエストは、このパソコン（`localhost`、`127.0.0.1` など）のページからのものだけを受け付けます。ほかのサイトのWebページからのリクエストは、403で断ります。
+
 ## 手順
 
 :::{div} steps
@@ -72,6 +74,7 @@ MCPクライアントから図面を読み取り、編集できます。編集�
 |---|---|
 | `execute_commands` | 編集コマンドの列を実行します。シート、表題欄、線番、端子台、盤レイアウトも編集できます。 |
 | `place_symbol` | シンボルを配置し、ピンの位置を返します。 |
+| `transform_entities` | 要素を移動、回転、反転します。部品に接続している配線は追従します（{doc}`/how-to/automation/cli-transform`）。 |
 | `draw_wire` | 配線を描きます。 |
 | `get_pins` | 配置済みの部品のピンを返します。 |
 | `connect_pins` | 2本のピンを名前で指定して配線します。 |
@@ -104,7 +107,7 @@ MCPクライアントから図面を読み取り、編集できます。編集�
 | `apply_template` | 開始テンプレートをシートに適用します。 |
 | `list_macros` | 回路マクロの一覧を返します。 |
 | `save_macro` | 図面の一部を回路マクロとして保存します。 |
-| `apply_macro` | 回路マクロをシートに挿入します。 |
+| `apply_macro` | 回路マクロをシートに挿入します。`mirror_x`、`mirror_y` で反転して挿入できます。 |
 
 ### PLC、端子台、部品DB
 
@@ -135,7 +138,18 @@ MCPクライアントから図面を読み取り、編集できます。編集�
 | `export_bom` | 部品表をCSVに書き出します。 |
 | `export_wire_list` | From-To電線リストをCSVに書き出します。 |
 
+### 線番の固定
+
+`execute_commands` ツールで、次の指定ができます。
+
+| コマンド | 指定 | 内容 |
+|---|---|---|
+| `renumber_wires` | `fixed`（線番の一覧） | この実行で変更しない線番です。 |
+| `set_wire_numbers` | `numbers` の各項目の `fixed`（`true` または `false`） | 配線の線番を固定、または解除します。省略すると変わりません。 |
+
+固定した線番は、自動採番で変わりません。指定の方法は{doc}`/how-to/automation/cli-renumber`を参照してください。
+
 ## テストケース
 
-```{testcase-links} TC-MCP-001 TC-MCP-002 TC-MCP-003 TC-MCP-004
+```{testcase-links} TC-MCP-001 TC-MCP-002 TC-MCP-003 TC-MCP-004 TC-MCP-005 TC-MCP-006
 ```
