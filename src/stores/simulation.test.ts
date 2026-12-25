@@ -63,7 +63,7 @@ describe("simulation store", () => {
     });
     vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...result, findings: [f("error"), f("warning"), f("warning")] });
     await store.run(null);
-    expect(store.counts).toEqual({ error: 1, warning: 2, info: 0 });
+    expect(store.counts).toEqual({ error: 1, warning: 2, info: 0, unevaluated: 0 });
   });
 
   // ja: 知らない重さの定格超過は「情報」の件数に入る
@@ -75,7 +75,7 @@ describe("simulation store", () => {
     };
     vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...result, findings: [odd] });
     await store.run(null);
-    expect(store.counts).toEqual({ error: 0, warning: 0, info: 1 });
+    expect(store.counts).toEqual({ error: 0, warning: 0, info: 1, unevaluated: 0 });
   });
 
 
@@ -376,5 +376,116 @@ describe("simulation store", () => {
     const store = useSimulationStore();
     store.selectCase("c1");
     expect(store.conditions.map((c) => [c.wire, c.reference, c.pin])).toEqual([[true, undefined, undefined], [false, "F1", "2"]]);
+  });
+
+  // ja: 判定できなかった項目は警告ではなく「未評価」の件数に入る
+  it("counts an unjudged finding as not evaluated instead of a warning", async () => {
+    const store = useSimulationStore();
+    const unchecked: SimFinding = { code: "sim.wire_unchecked", severity: "warning", reference: "W1", entity_ids: ["w1"], value: 0, limit: 0, message: "m" };
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...result, findings: [unchecked] });
+    await store.run(null);
+    expect(store.counts).toEqual({ error: 0, warning: 0, info: 0, unevaluated: 1 });
+  });
+
+  // ja: 計算した時刻を覚え、失敗すると消す
+  it("remembers when the result was calculated and forgets it on failure", async () => {
+    const store = useSimulationStore();
+    const spy = vi.spyOn(ipc, "simulateOp").mockResolvedValue(result);
+    await store.run(null);
+    expect(store.ranAt).toBeInstanceOf(Date);
+    spy.mockRejectedValue(new Error("x"));
+    await store.run(null);
+    expect(store.ranAt).toBeNull();
+  });
+
+  const docWithParts = (cases: unknown[] = []) => {
+    const doc = docWith([]);
+    const symbol = (id: string, reference: string) => ({ kind: "symbol", id, symbol_id: "x", reference });
+    (doc.project!.sheets as unknown as { id: string; entities: Record<string, unknown> }[])[0].entities = { k1: symbol("k1", "K1"), sw: symbol("sw", "SW1") };
+    doc.project!.sim_cases = cases as never;
+    fakeExecute(doc);
+    return doc;
+  };
+  const oneCase = (over: object = {}) => ({ id: "c1", name: "c", open_switches: [], operated: [], overrides: {}, faults: [], ...over });
+
+  // ja: 条件のチップは、値の置き換え、操作した部品、開路にした部品、故障の順に並ぶ
+  it("lists chips as overrides, operated devices, opened switches, then faults", () => {
+    docWithParts([oneCase({ overrides: { K1: { v_min: "20" } }, operated: ["K1"], open_switches: ["SW1"], faults: [{ kind: "open", wire_id: "gone" }] })]);
+    const store = useSimulationStore();
+    store.selectCase("c1");
+    expect(store.conditions.map((c) => [c.kind, c.label, c.key])).toEqual([
+      ["set", "K1.v_min=20", "set:K1.v_min"],
+      ["operate", "K1", "operate:K1"],
+      ["open_switch", "SW1", "switch:SW1"],
+      ["open", "", "open:0"],
+    ]);
+  });
+
+  // ja: どのシートにも無い参照記号の操作と開路は「見つからない」印付きになる
+  it("marks an operated or opened reference that no sheet has", () => {
+    docWithParts([oneCase({ operated: ["K9"], open_switches: ["SW1"] })]);
+    const store = useSimulationStore();
+    store.selectCase("c1");
+    expect(store.conditions.map((c) => c.missing)).toEqual([true, false]);
+  });
+
+  // ja: 操作の一覧が無い古いケースも読める
+  it("reads an older case that has no operated list", () => {
+    docWithParts([{ id: "c1", name: "c", open_switches: ["SW1"], overrides: {}, faults: [] }]);
+    const store = useSimulationStore();
+    store.selectCase("c1");
+    expect(store.conditions.map((c) => c.kind)).toEqual(["open_switch"]);
+  });
+
+  // ja: 部品を操作した状態にすると同じ部品の開路は外れ、開路にすると操作は外れる
+  it("keeps a device either operated or opened, never both", async () => {
+    docWithParts();
+    const store = useSimulationStore();
+    await store.setOpenSwitch("SW1", true);
+    await store.setOperated("SW1", true);
+    expect([store.selectedCase?.operated, store.selectedCase?.open_switches]).toEqual([["SW1"], []]);
+    await store.setOpenSwitch("SW1", true);
+    expect([store.selectedCase?.operated, store.selectedCase?.open_switches]).toEqual([[], ["SW1"]]);
+    await store.setOpenSwitch("SW1", false);
+    expect(store.selectedCase?.open_switches).toEqual([]);
+  });
+
+  // ja: 同じ部品を2回操作しても1つだけ保存し、図面に無い参照記号も受け付ける
+  it("stores a reference once and accepts one that is not on any sheet", async () => {
+    docWithParts();
+    const store = useSimulationStore();
+    await store.setOperated("K9", true);
+    await store.setOperated("K9", true);
+    expect(store.selectedCase?.operated).toEqual(["K9"]);
+  });
+
+  // ja: 「操作 K1,K2」と「開路 SW1」の入力は、ケースの操作と開路に入る
+  it("adds operated devices and opened switches from the condition input", async () => {
+    docWithParts();
+    const store = useSimulationStore();
+    expect(await store.addCondition("操作 K1,K2")).toBe(true);
+    expect(await store.addCondition("open SW1")).toBe(true);
+    expect(store.selectedCase?.operated).toEqual(["K1", "K2"]);
+    expect(store.selectedCase?.open_switches).toEqual(["SW1"]);
+  });
+
+  // ja: 操作と開路のチップは1つずつ外せ、まとめて外すと操作も消える
+  it("removes operate and open chips one by one, and clearing removes operated devices too", async () => {
+    docWithParts([oneCase({ operated: ["K1", "K2"], open_switches: ["SW1"] })]);
+    const store = useSimulationStore();
+    store.selectCase("c1");
+    await store.removeCondition("operate:K1");
+    await store.removeCondition("switch:SW1");
+    expect([store.selectedCase?.operated, store.selectedCase?.open_switches]).toEqual([["K2"], []]);
+    await store.clearConditions();
+    expect(store.selectedCase?.operated).toEqual([]);
+  });
+
+  // ja: 新しいケースは、操作した部品が無い状態で作られる
+  it("creates a new case with no operated devices", async () => {
+    docWithParts();
+    const store = useSimulationStore();
+    await store.newCase();
+    expect(store.selectedCase?.operated).toEqual([]);
   });
 });

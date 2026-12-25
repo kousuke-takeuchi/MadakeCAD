@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5195 specification clauses** across 6 areas.
+**5393 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -537,6 +537,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - No picture ever leaves its envelope (1.5 mm inside to 2.5 mm outside the edge, 2 mm beyond its outer pins along the edge), on any side. <sub>`every_picture_stays_inside_its_envelope`</sub>
 - A USB-C socket's opening stays a closed rounded slot on every side and at every rotation and mirror of the block: each arc ends where a straight edge of the opening ends and bulges outward. <sub>`the_usb_c_opening_stays_closed_at_every_rotation_and_mirror`</sub>
 
+### contact_short
+
+- A forward and a reverse contactor give two states, each with one of them open. <sub>`one_pair_gives_two_states`</sub>
+- Three contactors of which only one may close give three states, each with one of them closed. <sub>`three_exclusive_contactors_give_three_states`</sub>
+- Five independent pairs need only six states, and every contactor is closed in at least one of them. <sub>`independent_pairs_do_not_multiply`</sub>
+- Switches worked by hand in front of the pairs change nothing: they stay closed and each contactor still closes in some state. <sub>`pairs_behind_switches_split_only_by_their_contactors`</sub>
+- References are taken in number order, so K2 is opened before K10. <sub>`references_are_taken_in_number_order`</sub>
+- When the limit of sixteen states is reached, the contactors that never close are listed. <sub>`contactors_beyond_the_limit_are_listed`</sub>
+- A short that one device closes by itself, or that needs no contact at all, is not split. <sub>`a_short_through_one_device_is_not_split`</sub>
+- A short through one device is found even when a shorter way through two devices exists. <sub>`a_one_device_short_is_found_among_others`</sub>
+- Break contacts of different devices are closed together at rest, so a short through them is not split. <sub>`a_short_at_rest_is_not_split`</sub>
+- A make and a break contact of one device never close together, so the device is opened in the only state. <sub>`a_make_and_break_pair_of_one_device_is_opened`</sub>
+- Contacts without a reference cannot be told apart, so the short is reported as undecided. <sub>`contacts_without_a_reference_are_undecided`</sub>
+- A supply shorted by the drawing does not keep another supply from being split. <sub>`supplies_are_examined_one_by_one`</sub>
+- Nodes are connected when wires and closed contacts join them, and separate otherwise. <sub>`connected_follows_wires_and_contacts`</sub>
+
 ### draft
 
 - Rebuilds the draft fixture file; ignored by default and run by hand only. <sub>`write_the_draft_fixture`</sub>
@@ -920,7 +936,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A panel sheet and the panel entities on it survive a save and reload unchanged. <sub>`a_panel_sheet_survives_a_save_and_reload`</sub>
 - A project file saved before text styling existed opens with every note unstyled (left-aligned, default colour, not bold) and is brought up to the current format version. <sub>`an_old_project_file_opens_with_unstyled_notes`</sub>
 - Unnumbered block pins, spacer and caption rows and the block text size arrived in file format version 29, so a version 28 file is brought up to the current version. <sub>`block_pin_rows_arrived_in_version_twenty_nine`</sub>
-- A version 28 file opens as version 29 with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing. <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
+- A version 28 file opens as the current version with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing. <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
 - A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format because symbol definitions live in the library, not in the project. <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - A version 27 file opens as version 28 with sheets in the zone style, the style survives save and load, and the default style is not written to the file. <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
 - A version 29 file opens in this build with its cross-reference style unchanged, and a sheet set to show no cross-references keeps that setting through save and load. <sub>`hidden_cross_references_round_trip`</sub>
@@ -954,6 +970,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A block whose pins have only connectors (no contacts) is also saved under the kind "port_block" and comes back with its connectors, IPC/MCP JSON still says "symbol", and once its connectors are removed it is saved as "symbol" again. <sub>`a_block_with_connectors_is_saved_as_port_block`</sub>
 - A version 24 project file opens in this build and becomes the current version; wires stay solid at the sheet's weight, outlines keep their weight and the text font has no fixed pen. <sub>`a_version_24_file_opens_as_the_current_version`</sub>
 - A version 26 project file opens as version 27 with no study cases, and study cases survive save and load. <sub>`sim_cases_load_from_old_files_and_round_trip`</sub>
+- A version 31 project file, whose study cases have no operated devices, opens as the current version with an empty list; the operated devices arrived in version 32. <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
+- The devices a study case operates survive save and load. <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 
 ### KiCad import / export
 
@@ -1424,6 +1442,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A text with voltage and current gives the value of the unit that is asked for. <sub>`each_unit_is_picked_from_a_combined_rating`</sub>
 - DC or AC written before or after the voltage or current does not matter. <sub>`dc_and_ac_marks_are_accepted`</sub>
 - Prefixes such as k and the units V, W, ohm and sq are read. <sub>`prefixes_and_other_units_are_read`</sub>
+- Volt-amperes are read as power, and are not mistaken for a voltage or a current. <sub>`volt_amperes_are_power`</sub>
+- The direct voltage is the only voltage unless it is marked AC, or the one marked DC among several. <sub>`the_direct_voltage_is_chosen_by_its_mark`</sub>
+- A diameter such as φ22 is not taken for the number of phases. <sub>`a_diameter_is_not_a_phase_count`</sub>
 - Full-width characters are read like half-width ones. <sub>`full_width_characters_are_read`</sub>
 - Digits inside a part number are not read as a rating. <sub>`part_numbers_are_refused`</sub>
 - Two different currents in one text are refused. <sub>`two_values_are_ambiguous`</sub>
@@ -1797,8 +1818,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A break chosen on a wire removes it from the circuit, so the load behind it gets no current. <sub>`an_open_wire_stops_the_current`</sub>
 - A fault whose wire, part or pin no longer exists is skipped with a warning and the run still succeeds. <sub>`faults_on_missing_targets_are_skipped_with_warnings`</sub>
 - Applying a study case adds its switches, overrides and faults; values given explicitly in the same request win over the case. <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
+- A study case's operated devices are added to the ones given in the request, without duplicates. <sub>`a_study_case_adds_its_operated_devices`</sub>
 - A simulation request naming a study case uses that case's conditions, and an unknown case id is an error. <sub>`options_for_case_applies_the_named_case`</sub>
 - A study case's faults that sit on another sheet of the project are left out when simulating this sheet (no "not found" warning); faults whose target is on no sheet are kept so the simulation can warn about them. <sub>`faults_on_other_sheets_are_left_out`</sub>
+- Devices of a study case that are on another sheet are left out for this sheet; a device on no sheet is kept so a warning can be given. <sub>`devices_on_other_sheets_are_left_out`</sub>
 - A solver that returns only part of the circuit makes the simulation fail instead of showing 0 V. <sub>`a_partial_solution_fails_the_simulation`</sub>
 - A successful simulation says that it was solved and lists the assumptions of the calculation. <sub>`a_solved_result_states_its_status_and_assumptions`</sub>
 - On a 200 V circuit a wire without a length that is split by a junction close to its end carries the load current in every segment. <sub>`a_short_wire_segment_on_a_high_voltage_has_the_load_current`</sub>
@@ -1816,6 +1839,40 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A changeover contact is named because its make side is open in the drawing. <sub>`a_changeover_at_rest_is_named`</sub>
 - Up to twenty open contacts are named, and the rest are given as a number. <sub>`many_open_contacts_are_shortened`</sub>
 - When the only source names a pin that does not exist, the simulation error names the device and the pin. <sub>`a_source_with_a_missing_pin_is_named_in_the_simulation_error`</sub>
+- Two terminals joined only by a terminal block jumper carry the current to the lamp behind them. <sub>`a_terminal_jumper_carries_current`</sub>
+- A lamp fed only through a core of a run cable lights: the supply voltage reaches it. <sub>`a_run_cable_core_feeds_a_lamp`</sub>
+- A cable with a length and a wire size drops voltage by its copper resistance (100 m of 0.75 sq at 2 A drops about 4.67 V). <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
+- A core end that points at a pin that does not exist is skipped silently, and the calculation still succeeds. <sub>`a_core_with_an_unresolvable_end_is_ignored`</sub>
+- Cores that land on a port pin are not calculated, and one warning is given for the cable however many such cores it has. <sub>`a_core_on_a_port_pin_is_a_warning`</sub>
+- A core that lands on an ordinary pin of a block is calculated like any other pin. <sub>`a_core_on_a_block_pin_is_calculated`</sub>
+- A cable core carrying more than the allowable current of its size is an error on the cable, naming the cable and the core. <sub>`a_cable_core_above_its_ampacity_is_an_error`</sub>
+- A cable core thicker than the allowable current table is reported as not judged, not as passed. <sub>`a_cable_core_outside_the_table_is_unchecked`</sub>
+- A run cable is listed among the loads with its core current and the allowable current of its size. <sub>`a_cable_has_a_load_entry`</sub>
+- Pressing the button energizes the coil, and the make contact with the same reference closes and lights the lamp. <sub>`an_energized_coil_closes_its_contact`</sub>
+- With nothing operated, no coil is energized and the lamp stays dark. <sub>`nothing_operates_at_rest`</sub>
+- The warning about open contacts lists only the contacts that are still open after the coils have acted. <sub>`the_open_contact_warning_lists_the_final_state`</sub>
+- A self-holding relay operated by hand keeps its coil energized through its own contact. <sub>`a_self_holding_relay_stays_energized`</sub>
+- An interlock works: while K1 is energized its break contact keeps K2 from picking up. <sub>`a_break_contact_interlocks_another_coil`</sub>
+- A coil that gets only half of its rated voltage does not operate its contact. <sub>`a_coil_at_half_voltage_does_not_operate`</sub>
+- The rated voltage is read from the value field: a 48 V coil does not operate on a 24 V supply. <sub>`a_coil_rated_above_the_supply_does_not_operate`</sub>
+- A coil operates at exactly 80 % of its rated voltage (24 V on a 30 V coil). <sub>`a_coil_operates_at_eighty_percent_of_its_rating`</sub>
+- Only a direct voltage in the value is the coil rating; the alternating voltage of the contacts is ignored. <sub>`the_coil_rating_is_the_direct_voltage`</sub>
+- A coil that has some voltage but less than it needs is named in a warning with both voltages. <sub>`a_coil_below_its_pickup_voltage_is_a_warning`</sub>
+- A coil that operates, one without voltage, and one operated by hand get no pickup warning. <sub>`a_coil_that_needs_no_notice_has_no_pickup_warning`</sub>
+- Twelve relays that switch on one after another all operate, and the result is not called unstable. <sub>`a_chain_of_twelve_relays_settles`</sub>
+- When the limit is reached before any state repeats, the notice says how many times it was calculated. <sub>`reaching_the_limit_without_a_repeat_has_its_own_text`</sub>
+- A reference that is not on the sheet is a warning and is not listed among the operated devices. <sub>`unknown_references_are_warnings`</sub>
+- A coil fed through its own break contact never settles: the run stops, keeps the last result and says so. <sub>`a_buzzer_circuit_stops_with_an_unstable_finding`</sub>
+- Operating by hand a relay whose coil has no voltage is calculated as asked, with a warning. <sub>`operating_an_unpowered_relay_is_a_warning`</sub>
+- A device listed both as operated and as open stays open. <sub>`open_wins_over_an_energized_coil`</sub>
+- A device operated by its drawing attribute is listed among the operated ones. <sub>`a_device_operated_by_attribute_is_listed`</sub>
+- The assumptions say that contacts follow their coil once it has 80 % of its rated voltage. <sub>`the_assumptions_describe_the_coil_rule`</sub>
+- A lamp with a wattage in its value draws the watts divided by the volts. <sub>`a_lamp_draws_the_current_of_its_wattage`</sub>
+- A lamp with a current in its value draws that current. <sub>`a_lamp_draws_the_current_in_its_value`</sub>
+- A part number in the value draws nothing and is not reported as an unreadable rating. <sub>`a_part_number_in_the_value_is_not_a_rating`</sub>
+- The bundled battery reports an overload when the load draws more than its maximum current. <sub>`a_bundled_battery_above_its_maximum_current_is_a_finding`</sub>
+- A bundled lamp below its minimum voltage at the end of a long thin wire is a finding. <sub>`a_bundled_load_below_its_minimum_voltage_is_a_finding`</sub>
+- A bundled lamp has no polarity, so connecting it the other way round with enough voltage is not a finding. <sub>`a_reversed_bundled_load_is_compared_by_absolute_voltage`</sub>
 
 ### SPICE netlist generation
 
@@ -1859,6 +1916,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Terminals named in the symbol's simulation setting still follow the contact type: a switch stays open until operated. <sub>`explicit_pins_still_follow_the_contact_type`</sub>
 - The deck lists the output terminals of the battery, of a user power supply and of a converter, and the terminals of plain lamps. <sub>`the_deck_lists_supplies_and_lamp_terminals`</sub>
 - A converter whose input is not wired on the sheet draws no current, so no voltage becomes absurd. <sub>`an_unfed_converter_input_keeps_voltages_sane`</sub>
+- The current_a attribute wins over what the value field says. <sub>`the_current_attribute_wins_over_the_value`</sub>
+- An unreadable current_a gives no current; the value field is not used instead. <sub>`an_unreadable_current_attribute_does_not_fall_back`</sub>
+- A blank current_a counts as not entered, so the value field is used. <sub>`a_blank_current_attribute_uses_the_value`</sub>
+- Watts or volt-amperes are divided by the direct voltage written next to them. <sub>`watts_use_the_voltage_in_the_value`</sub>
+- Watts without a voltage give no current, because the voltage they are meant for is not known. <sub>`watts_without_a_voltage_give_no_current`</sub>
+- Watts of an alternating current device give no current. <sub>`watts_of_an_ac_device_give_no_current`</sub>
+- Amperes in the value of a relay coil are contact ratings or contact counts, never the coil current. <sub>`a_coil_never_reads_amperes_from_its_value`</sub>
+- The current of a relay coil comes from its attribute, or from its power and direct voltage. <sub>`a_coil_current_comes_from_its_attribute_or_power`</sub>
+- A load reads a current written with an upper-case A or with a prefix such as mA. <sub>`a_load_reads_amperes_with_an_upper_case_a`</sub>
+- A lower-case a is a contact count, and two currents in one value cannot be told apart, so neither is read. <sub>`a_load_ignores_contact_counts_and_double_currents`</sub>
+- A bare number, a part number, zero or a negative value gives no current. <sub>`values_without_a_positive_rating_give_no_current`</sub>
+- Bundled parts without a simulation role are still judged as a source, fuse, load or conductor. <sub>`bundled_symbols_have_an_effective_role`</sub>
 
 ### stroke_font
 
@@ -2445,6 +2514,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Views of one reference on one sheet are one part, so the duplicate reference check stays quiet. <sub>`views_of_one_reference_on_one_sheet_are_not_duplicates`</sub>
 - A view that shares its reference with an ordinary symbol is still a duplicate. <sub>`a_view_and_a_plain_symbol_of_one_reference_are_duplicates`</sub>
 - A view on one sheet and an ordinary symbol of the same reference on another sheet are one duplicate, reported once by the project check with both entities. <sub>`a_view_and_a_plain_symbol_on_two_sheets_are_one_duplicate`</sub>
+- A PLC module placed on a drawing and the same module on its generated I/O drawing share one reference without a duplicate report. <sub>`a_placed_plc_module_and_its_io_drawing_are_not_duplicates`</sub>
+- An input module and an output module that use one reference are a duplicate. <sub>`an_input_and_an_output_plc_module_of_one_reference_are_a_duplicate`</sub>
+- A PLC module and an ordinary symbol that use one reference are a duplicate. <sub>`a_plc_module_and_a_plain_symbol_of_one_reference_are_a_duplicate`</sub>
 - When one sheet already holds a view and an ordinary symbol of one reference, a further view on another sheet does not add a second report. <sub>`a_mixed_reference_is_reported_once_even_across_sheets`</sub>
 - Views of one reference spread over several sheets, with no ordinary symbol of that reference, are not a duplicate. <sub>`views_on_several_sheets_are_not_duplicates`</sub>
 - Two plain blocks of one reference (not views) are still duplicates. <sub>`two_plain_blocks_of_one_reference_are_still_duplicates`</sub>
@@ -2536,6 +2608,38 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A supply with net labels and power marks placed directly on its terminals feeds a load on another sheet. <sub>`a_supply_labelled_on_its_terminals_feeds_another_sheet`</sub>
 - Joining the nets of each sheet by name gives the same nets as one drawing that holds all sheets, also for ports and for terminals without wires. <sub>`joined_nets_match_the_nets_of_one_drawing`</sub>
 - The time to check a project of 30 sheets with 300 wires each is printed (run by hand, not part of the normal tests). <sub>`the_time_to_check_a_large_project_is_printed`</sub>
+- A forward and reverse circuit is calculated one contactor at a time, so no false overcurrent is reported. <sub>`a_reversing_circuit_reports_no_false_overcurrent`</sub>
+- A note says that the contacts that never close together were calculated separately, and the assumptions say the same. <sub>`a_reversing_circuit_says_it_was_calculated_separately`</sub>
+- A short circuit that exists with nothing operated is still reported as an overcurrent. <sub>`a_short_at_rest_is_still_an_overcurrent`</sub>
+- Three contactors of which only one may close at a time are calculated without a false overcurrent. <sub>`three_exclusive_contactors_are_calculated_separately`</sub>
+- A wire joined to the wrong side behind a main switch is a real short, so the overcurrent is reported. <sub>`a_short_behind_a_main_switch_is_an_overcurrent`</sub>
+- A single make contact of a relay across the supply shorts it when the relay acts, so the overcurrent is reported. <sub>`a_single_relay_contact_across_the_supply_is_an_overcurrent`</sub>
+- Two make contacts of the same relay in series close together, so they are a short too. <sub>`two_contacts_of_one_relay_across_the_supply_are_an_overcurrent`</sub>
+- A switch and a push button are worked by hand and may close together, so a short through both is reported. <sub>`a_switch_and_a_push_button_across_the_supply_are_an_overcurrent`</sub>
+- Two break contacts of different relays behind a switch are both closed at rest, so the switch shorts the supply. <sub>`break_contacts_behind_a_switch_are_an_overcurrent`</sub>
+- A make and a break contact of one relay in series never close together, so no overcurrent is reported. <sub>`a_make_and_a_break_contact_of_one_relay_are_not_a_short`</sub>
+- A real short next to a forward and reverse circuit is still reported as an overcurrent. <sub>`a_real_short_beside_a_reversing_circuit_is_an_overcurrent`</sub>
+- An H-bridge behind a main switch and a fuse is split by its relays, and the main switch stays closed throughout. <sub>`an_h_bridge_behind_a_main_switch_keeps_the_switch_closed`</sub>
+- Three or five reversing motors behind two switches always report a thin forward feed, whatever order the parts were placed in. <sub>`a_thin_forward_feed_of_reversing_motors_is_always_reported`</sub>
+- With more reversing motors than can be calculated, a warning and the assumptions name the contactors that were left out. <sub>`contactors_left_out_of_the_calculation_are_named`</sub>
+- When the contacts that short the supply cannot be told apart, a warning says everything was calculated closed. <sub>`contacts_without_a_reference_are_reported_as_undecided`</sub>
+- A sheet whose contacts never short the supply gets no note and is checked as before. <sub>`a_sheet_without_a_contact_short_has_no_note`</sub>
+- The project check also separates a forward and reverse circuit drawn on two sheets joined by net labels. <sub>`a_reversing_circuit_on_two_sheets_is_calculated_separately`</sub>
+- A lamp that gives its power and voltage only in the value is included in the current calculation. <sub>`a_load_current_is_read_from_the_value`</sub>
+- A power written without a voltage gives no current: the load is reported as not entered and no wire is blamed. <sub>`a_power_without_a_voltage_is_not_a_current`</sub>
+- A relay coil without a known current is told to enter its power and voltage, because amperes in its value are contact ratings. <sub>`a_coil_without_a_current_is_told_to_enter_its_power`</sub>
+- A load with neither a current attribute nor a current in the value is told how to enter one. <sub>`a_load_without_any_current_is_told_how_to_enter_it`</sub>
+- A lamp fed through a terminal jumper is connected to the supply and carries current. <sub>`a_lamp_behind_a_terminal_jumper_is_fed`</sub>
+- A lamp fed only through a run cable is connected to the supply and carries current. <sub>`a_lamp_behind_a_run_cable_is_fed`</sub>
+- A cable core above the allowable current of its size is an error that names the cable and the core. <sub>`an_overloaded_cable_core_is_an_error`</sub>
+- A cable core outside the allowable current table, or without a size, is reported as not judged. <sub>`a_cable_core_without_a_usable_size_is_unchecked`</sub>
+- The voltage drop includes the resistance of a run cable that has a length. <sub>`a_long_run_cable_causes_a_voltage_drop`</sub>
+- Wires joined by a terminal jumper may carry the same wire number, on one sheet and in the project check. <sub>`jumpered_wires_may_share_a_number`</sub>
+- Different numbers on wires joined by a terminal jumper are a warning, because they are one net. <sub>`jumpered_wires_with_two_numbers_are_a_warning`</sub>
+- When ngspice is missing, the reason for not calculating is that there is no solver. <sub>`a_missing_solver_is_its_own_cause`</sub>
+- Without a power source the reason is that there is no source, even when ngspice is also missing. <sub>`a_missing_source_is_its_own_cause`</sub>
+- A panel layout sheet, or a project without schematic sheets, is outside the calculation. <sub>`a_panel_is_not_applicable_to_the_calculation`</sub>
+- The calculation state is written for the screen with its cause in words a program can read. <sub>`the_state_is_written_with_its_cause`</sub>
 
 ### wire_legend
 
@@ -2798,6 +2902,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - The REST parts endpoints support searching (sample data included), upserting, category filtering, deleting, and listing wire parts. <sub>`parts_endpoints_search_upsert_delete`</sub>
 - GET /api/v1/verify returns the drawing's diagnostics as JSON (e.g. empty reference and unconnected pins). <sub>`verify_returns_diagnostics`</sub>
+- GET /api/v1/verify/report returns the diagnostics together with the calculation state and its assumptions. <sub>`verify_report_returns_the_state_and_assumptions`</sub>
 - POST /api/v1/import/kicad replaces the open project with the converted schematic and returns a patch plus an import report. <sub>`import_kicad_replaces_project_and_reports`</sub>
 - POST /api/v1/simulate/op solves the DC operating point and returns net voltages, component currents and rating findings; attribute overrides and shorts in the body change only that run, and a saved study case can be named by case_id (an unknown id is refused) (requires ngspice; skipped otherwise). <sub>`simulate_op_returns_result`</sub>
 - POST /api/v1/export/pdf writes a valid PDF file to the requested path. <sub>`export_pdf_writes_pdf_file`</sub>
@@ -2808,6 +2913,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The terminal endpoints list the terminal blocks of the drawing and return one block's chart and check result. <sub>`terminal_endpoints_list_chart_and_check`</sub>
 - POST /api/v1/export/report writes one report as CSV or as framed PDF pages, and refuses CSV for the graphical terminal diagram. <sub>`export_report_writes_csv_and_pdf_per_report`</sub>
 - POST /api/v1/export/report fills the BOM's maker, name, price, amount and purchase columns from the parts database, and leaves them empty for a part number the database does not know. <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
+- POST /api/v1/simulate/op takes the devices to operate from the body and lists them in the result (requires ngspice; skipped otherwise). <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text. <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 
 ### Circuit macros (REST)
@@ -3341,6 +3447,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake netlist forwards the --sheet option to the API. <sub>`netlist_forwards_sheet_option`</sub>
 - madake sim --case accepts a study case's name or id and sends its id; an unknown case is refused with the names that exist. <sub>`sim_resolves_a_case_name_to_its_id`</sub>
 - madake sim sends the open switches, every --set REF.ATTR=VALUE as an attribute override and every --short as a net to short, in one request. <sub>`sim_forwards_overrides_and_shorts`</sub>
+- madake sim --operate sends the listed devices as the ones to operate. <sub>`sim_forwards_operated_devices`</sub>
 - A --set without the REF.ATTR=VALUE shape is refused with an example of the right form, before anything is sent. <sub>`sim_refuses_a_malformed_set`</sub>
 - madake export forwards kind, output path and optional sheet to the API. <sub>`export_forwards_kind_path_and_sheet`</sub>
 - madake export dxf / kicad write one sheet through the DXF and KiCad endpoints (sheet selectable) and print the export breakdown: how many of each kind was written and what could not be written. <sub>`export_dxf_and_kicad_forward_to_their_endpoints`</sub>
@@ -3407,6 +3514,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Open messages include the loaded path and resulting revision. <sub>`opened_reports_path_and_revision`</sub>
 - madake netlist writes a port pin with its contact (39:U3/VBUS). <sub>`netlist_shows_port_contacts`</sub>
 - The simulation summary lists rating findings after the voltages and currents, marking errors, warnings and notes differently. <sub>`sim_summary_lists_findings`</sub>
+- The simulation summary names the operated devices, saying which of them act because their coil is energized. <sub>`sim_summary_lists_operated_devices`</sub>
+- When every operated device was operated by hand, the summary does not mention coil-driven ones. <sub>`sim_summary_omits_the_coil_note_without_coil_driven_devices`</sub>
+- The simulation summary ends with the assumptions of the calculation, one per line under a heading. <sub>`sim_summary_lists_assumptions`</sub>
+- A calculated drawing with no findings says there are no problems and that the calculation ran. <sub>`verify_says_no_problems_when_calculated`</sub>
+- Informational notes are listed but are not counted as problems. <sub>`verify_does_not_count_notes_as_problems`</sub>
+- Errors and warnings are listed with their counts, without the no problems line. <sub>`verify_lists_problems`</sub>
+- When the calculation failed or ngspice is missing, no pass is claimed. <sub>`verify_claims_no_pass_without_a_calculation`</sub>
+- A drawing with nothing to calculate says why the electrical check was not evaluated. <sub>`verify_says_why_it_was_not_evaluated`</sub>
+- Findings that could not be judged are counted on their own line, and the no problems line is not shown. <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
+- The count of items that were not judged is also shown when there are errors. <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
 
 
 ## Frontend (editor UI)
@@ -3990,6 +4107,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - draws a bold note with the bold weight, and with a stroke font 1.5 times as thick <sub>`note weight`</sub>
 - turns a rotated note clockwise about its anchor, and leaves an unrotated note alone <sub>`note weight`</sub>
 - paints over wires red and near wires amber under the ink, and labels only over items <sub>`simulation overlay painting`</sub>
+- paints an overloaded run cable along its run like a wire, with the label at its middle <sub>`simulation overlay painting`</sub>
+- paints nothing for a cable without a run <sub>`simulation overlay painting`</sub>
 - a stale result is painted faintly and without labels <sub>`simulation overlay painting`</sub>
 - items no longer on the sheet are skipped <sub>`simulation overlay painting`</sub>
 - draws a mark for each fault of the case, also when the result is stale <sub>`simulation overlay painting`</sub>
@@ -4062,6 +4181,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - the editable attributes follow the part's role, always ending with the pin rating <sub>`simulation case view helpers`</sub>
 - places short marks at the wire start or the pin and break marks halfway along the wire, skipping missing targets <sub>`simulation case view helpers`</sub>
+- offers role values for bundled symbols that carry no role <sub>`simulation case view helpers`</sub>
+- prefers the role of the definition over the id and category <sub>`simulation case view helpers`</sub>
 
 ### simMenu
 
@@ -4072,6 +4193,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - offers nothing on empty canvas or on other kinds of entities <sub>`simulation right-click menu`</sub>
 - picks a connector contact by its pole <sub>`simulation right-click menu`</sub>
 - offers no pin short for a part without a definition or pins <sub>`simulation right-click menu`</sub>
+- offers to operate or open a part that can switch <sub>`simulation right-click menu`</sub>
+- offers only to open a fuse or a breaker <sub>`simulation right-click menu`</sub>
+- offers to release a fuse the case already operates <sub>`simulation right-click menu`</sub>
+- offers neither on parts that do not switch <sub>`simulation right-click menu`</sub>
+- offers to release or close a part the case already operates or opens <sub>`simulation right-click menu`</sub>
+- offers neither on a part without a reference <sub>`simulation right-click menu`</sub>
 
 ### simOverlay
 
@@ -4079,6 +4206,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - an over label reads current with one decimal over the limit <sub>`simulation overlay`</sub>
 - the overlay holds only near and over items, and only over items get a label <sub>`simulation overlay`</sub>
 - entities deleted after the run are left out <sub>`simulation overlay`</sub>
+- keeps an overloaded run cable like a wire <sub>`simulation overlay`</sub>
+- keeps an overloaded source as a component <sub>`simulation overlay`</sub>
 - a result without loads gives an empty overlay <sub>`simulation overlay`</sub>
 - the probe text shows current, voltages, limit and ratio, without limit and ratio when there is none <sub>`simulation overlay`</sub>
 
@@ -4478,6 +4607,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows the generic sentence for an unknown code <sub>`diagnostic titles`</sub>
 - never returns the raw code <sub>`diagnostic titles`</sub>
 - marks an unknown severity with a neutral mark <sub>`diagnostic titles`</sub>
+- has a title in every language for each code the check and the simulation can report <sub>`diagnostic titles`</sub>
 
 ### dialogFooter
 
@@ -4539,6 +4669,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - each full-screen dialog component calls useModal <sub>`every dialog registers itself`</sub>
 - the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
 - the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
+
+### partRating
+
+- writes the rated current to current_a and the contact configuration for a symbol that is not a fuse <sub>`ratings written from a part`</sub>
+- writes the rated current to rating_a instead of current_a for a fuse <sub>`ratings written from a part`</sub>
+- copies only the values the part has <sub>`ratings written from a part`</sub>
+- treats a symbol with the fuse role and the bundled fuse without a role as a fuse <sub>`ratings written from a part`</sub>
+- does not treat other roles or a missing definition as a fuse <sub>`ratings written from a part`</sub>
+- finds the part when exactly one part number matches, ignoring case and surrounding spaces <sub>`finding the part for a typed value`</sub>
+- finds nothing when no part number matches <sub>`finding the part for a typed value`</sub>
+- finds nothing when the part number is ambiguous <sub>`finding the part for a typed value`</sub>
+- does not search for an empty value <sub>`finding the part for a typed value`</sub>
+- finds nothing when the search fails <sub>`finding the part for a typed value`</sub>
+- removes the ratings that came from the old part and keeps the other attributes <sub>`attributes after the part number changes`</sub>
+- removes the fuse rating that came from the old part <sub>`attributes after the part number changes`</sub>
+- leaves attributes that differ from the old part's values <sub>`attributes after the part number changes`</sub>
+- changes nothing when neither the old nor the new value is a part <sub>`attributes after the part number changes`</sub>
+- overwrites attributes entered another way with the new part's ratings <sub>`attributes after the part number changes`</sub>
+- does not keep an old part's value for an item the new part lacks <sub>`attributes after the part number changes`</sub>
+- does not modify the attributes it was given <sub>`attributes after the part number changes`</sub>
 
 ### propertyCommands
 
@@ -4621,6 +4771,41 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows just the sheet name without a file extension <sub>`project tree label`</sub>
 - numbers the sheets from one in their order <sub>`project tree rows`</sub>
 - marks panel layout sheets so that they get their own icon <sub>`project tree rows`</sub>
+
+### solveBand
+
+- shows the run time as MM-DD HH:mm in local time <sub>`run time on the status band`</sub>
+- is empty without a time <sub>`run time on the status band`</sub>
+- shows no band before the first run <sub>`verification status band`</sub>
+- shows a red band with the message when the check could not run <sub>`verification status band`</sub>
+- shows not run with the previous counts after the drawing changed <sub>`verification status band`</sub>
+- shows a red band and keeps the raw reason as a detail when the calculation failed <sub>`verification status band`</sub>
+- says that the values are approximate when the solver is missing <sub>`verification status band`</sub>
+- shows no problems when there is nothing to calculate and nothing was found <sub>`verification status band`</sub>
+- shows not evaluated with the reason when there is nothing to calculate but something was found <sub>`verification status band`</sub>
+- shows no problems when solved and passed, and solved otherwise <sub>`verification status band`</sub>
+- shows no band before the first run <sub>`simulation status band`</sub>
+- shows a red band with the message when the calculation failed <sub>`simulation status band`</sub>
+- shows not run after the drawing changed <sub>`simulation status band`</sub>
+- shows solved with the sheet and time of the result <sub>`simulation status band`</sub>
+
+### symbolApply
+
+- keeps a move made while the parts database is searched <sub>`applying symbol properties`</sub>
+- sends nothing when the symbol is deleted while the parts database is searched <sub>`applying symbol properties`</sub>
+- removes the rating of the part number set by another edit during the search <sub>`applying symbol properties`</sub>
+- sends one update when the same edit is applied twice in a row <sub>`applying symbol properties`</sub>
+- applies a different edit after the pending one instead of dropping it <sub>`applying symbol properties`</sub>
+- still applies the value when the parts search fails <sub>`applying symbol properties`</sub>
+- does not search or change the ratings when the value is unchanged <sub>`applying symbol properties`</sub>
+- reports a refused update as a message <sub>`applying symbol properties`</sub>
+- applies the next edit after a failed one <sub>`applying symbol properties`</sub>
+- sets the fuse rating and reports the current for a fuse part number <sub>`messages about ratings from the parts database`</sub>
+- reports that the old part's rating was removed <sub>`messages about ratings from the parts database`</sub>
+- reports the contact configuration when only that was set <sub>`messages about ratings from the parts database`</sub>
+- reports nothing when the ratings stay the same <sub>`messages about ratings from the parts database`</sub>
+- names a symbol without a reference generically <sub>`messages about ratings from the parts database`</sub>
+- reports a device block switch only after the update succeeds <sub>`messages about ratings from the parts database`</sub>
 
 ### symbolPickerDynamic
 
@@ -4816,6 +5001,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - hides a finding of unknown severity together with info <sub>`severity filter`</sub>
 - shows the findings again when the same severity is toggled twice <sub>`severity filter`</sub>
 - clears the filter when a new run produces results <sub>`severity filter`</sub>
+- hides only the unjudged findings when not evaluated is filtered out <sub>`severity filter`</sub>
 
 ### Tidy metrics (crossings / overlaps / grid)
 
@@ -5305,6 +5491,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### severity
 
 - treats an unknown severity as info <sub>`finding severity`</sub>
+- recognises the codes that mean a check could not be judged <sub>`finding severity`</sub>
+- shows an unjudged finding as not evaluated whatever its severity <sub>`finding severity`</sub>
+- counts errors, warnings, info and not evaluated without counting a finding twice <sub>`finding severity`</sub>
 
 ### sheetPaper
 
@@ -5320,6 +5509,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - refuses input that is neither form <sub>`simulation condition input`</sub>
 - accepts upper-case SHORT, full-width spaces and full-width punctuation, and values with spaces or = <sub>`simulation condition input`</sub>
 - refuses a short with extra words after the net name <sub>`simulation condition input`</sub>
+- reads 操作 REF and operate REF as operated devices, several separated by commas <sub>`simulation condition input`</sub>
+- reads 開路 REF and open REF as opened switches <sub>`simulation condition input`</sub>
+- refuses operate or open without a proper reference list <sub>`simulation condition input`</sub>
 
 ### simulation
 
@@ -5352,6 +5544,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - quick successive edits are saved one after another and none is lost <sub>`simulation store`</sub>
 - the new-case name prefix follows the language set by the panel <sub>`simulation store`</sub>
 - fault chips carry the wire flag, reference and pin instead of translated text <sub>`simulation store`</sub>
+- counts an unjudged finding as not evaluated instead of a warning <sub>`simulation store`</sub>
+- remembers when the result was calculated and forgets it on failure <sub>`simulation store`</sub>
+- lists chips as overrides, operated devices, opened switches, then faults <sub>`simulation store`</sub>
+- marks an operated or opened reference that no sheet has <sub>`simulation store`</sub>
+- reads an older case that has no operated list <sub>`simulation store`</sub>
+- keeps a device either operated or opened, never both <sub>`simulation store`</sub>
+- stores a reference once and accepts one that is not on any sheet <sub>`simulation store`</sub>
+- adds operated devices and opened switches from the condition input <sub>`simulation store`</sub>
+- removes operate and open chips one by one, and clearing removes operated devices too <sub>`simulation store`</sub>
+- creates a new case with no operated devices <sub>`simulation store`</sub>
 
 ### Start templates
 
@@ -5530,10 +5732,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### verification
 
-- run fetches diagnostics, opens the panel, and counts by severity <sub>`verification store`</sub>
+- run fetches the findings, opens the panel, and counts errors, warnings, info and not evaluated <sub>`verification store`</sub>
 - counts a finding of unknown severity under info <sub>`verification store`</sub>
-- close hides the panel but keeps the diagnostics <sub>`verification store`</sub>
-- a failed run resets the running flag and leaves diagnostics empty <sub>`verification store`</sub>
+- keeps the assumption, solve failure and approximation notices out of the rows and counts <sub>`verification store`</sub>
+- passes when solved with no findings, or with info findings only <sub>`verification store`</sub>
+- does not pass with any error, warning or unjudged finding <sub>`verification store`</sub>
+- does not pass when the calculation failed or the solver is missing <sub>`verification store`</sub>
+- passes a drawing that has nothing to calculate <sub>`verification store`</sub>
+- marks the result stale and no longer passed after the drawing changes <sub>`verification store`</sub>
+- treats a result as stale when the drawing changed while it was running <sub>`verification store`</sub>
+- close hides the panel but keeps the findings <sub>`verification store`</sub>
+- opens the panel with the reason and drops the old findings when the check cannot run <sub>`verification store`</sub>
+- clears the failure reason on the next successful run <sub>`verification store`</sub>
 
 ### blockPlacement
 

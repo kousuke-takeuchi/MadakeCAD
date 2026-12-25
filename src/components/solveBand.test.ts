@@ -1,0 +1,127 @@
+// 下部パネルの「計算状態の帯」に何を出すかの仕様。
+import { describe, expect, it } from "vitest";
+import { formatRunTime, simulationBand, verificationBand, type VerificationBandState } from "./solveBand";
+
+const ranAt = new Date(2026, 0, 5, 9, 7);
+const base: VerificationBandState = {
+  error: null,
+  solve: { state: "solved" },
+  stale: false,
+  passed: true,
+  counts: { error: 0, warning: 0 },
+  ranAt,
+};
+const band = (over: Partial<VerificationBandState> = {}) => verificationBand({ ...base, ...over });
+
+describe("run time on the status band", () => {
+  // ja: 実行した時刻は、端末の時刻で「月-日 時:分」を2桁ずつ表示する。
+  it("shows the run time as MM-DD HH:mm in local time", () => {
+    expect(formatRunTime(ranAt)).toBe("01-05 09:07");
+    expect(formatRunTime(new Date(2026, 11, 25, 14, 40))).toBe("12-25 14:40");
+  });
+
+  // ja: 時刻が無ければ空にする。
+  it("is empty without a time", () => {
+    expect(formatRunTime(null)).toBe("");
+  });
+});
+
+describe("verification status band", () => {
+  // ja: まだ検証していなければ帯を出さない。
+  it("shows no band before the first run", () => {
+    expect(band({ solve: null, ranAt: null, passed: false })).toBeNull();
+  });
+
+  // ja: 検証を実行できなかったときは、赤い帯に理由を出す。
+  it("shows a red band with the message when the check could not run", () => {
+    expect(band({ error: "down", solve: null })).toEqual({ kind: "err", titleKey: "verification.band.callFailed", text: "down" });
+  });
+
+  // ja: 図面を変更したあとは「未実行」にし、前回のエラーと警告の件数と時刻を出す。
+  it("shows not run with the previous counts after the drawing changed", () => {
+    expect(band({ stale: true, passed: false, counts: { error: 2, warning: 3 } })).toEqual({
+      kind: "off",
+      titleKey: "verification.band.notRun",
+      textKey: "verification.band.staleText",
+      params: { error: 2, warning: 3, time: "01-05 09:07" },
+    });
+  });
+
+  // ja: 電気の計算に失敗したときは赤い帯にし、詳しい理由は「詳細」で開けるようにする。
+  it("shows a red band and keeps the raw reason as a detail when the calculation failed", () => {
+    expect(band({ solve: { state: "failed", reason: "timestep too small" }, passed: false })).toEqual({
+      kind: "err",
+      titleKey: "verification.band.solveFailed",
+      textKey: "verification.band.approxFallback",
+      detail: "timestep too small",
+    });
+  });
+
+  // ja: 計算プログラムが無いときは、近似計算で判定していることを灰色の帯で知らせる。
+  it("says that the values are approximate when the solver is missing", () => {
+    expect(band({ solve: { state: "not_run", reason: "r", cause: "no_solver" }, passed: false })).toEqual({
+      kind: "off",
+      titleKey: "verification.band.approxTitle",
+      textKey: "verification.band.noSolver",
+    });
+  });
+
+  // ja: 計算の対象が無く指摘も無ければ「問題はありません」と出す。
+  it("shows no problems when there is nothing to calculate and nothing was found", () => {
+    expect(band({ solve: { state: "not_run", reason: "r", cause: "no_source" } })).toEqual({
+      kind: "ok",
+      titleKey: "verification.band.passed",
+      textKey: "verification.band.nothingToSolve",
+      params: { time: "01-05 09:07" },
+    });
+  });
+
+  // ja: 計算の対象が無く指摘があれば、評価していないことと理由を出す。
+  it("shows not evaluated with the reason when there is nothing to calculate but something was found", () => {
+    expect(band({ solve: { state: "not_run", reason: "電源がありません。", cause: "no_source" }, passed: false })).toEqual({
+      kind: "off",
+      titleKey: "verification.band.notEvaluated",
+      text: "電源がありません。",
+    });
+  });
+
+  // ja: 計算済みで合格なら「問題はありません」、そうでなければ「計算済み」と実行した時刻を出す。
+  it("shows no problems when solved and passed, and solved otherwise", () => {
+    const params = { time: "01-05 09:07" };
+    expect(band()).toEqual({ kind: "ok", titleKey: "verification.band.passed", textKey: "verification.band.ranAt", params });
+    expect(band({ passed: false })).toEqual({ kind: "ok", titleKey: "verification.band.solved", textKey: "verification.band.ranAt", params });
+  });
+});
+
+describe("simulation status band", () => {
+  const sim = { error: null, stale: false, hasResult: true, sheetName: "制御回路", ranAt };
+
+  // ja: 計算していなければ帯を出さない。
+  it("shows no band before the first run", () => {
+    expect(simulationBand({ ...sim, hasResult: false })).toBeNull();
+  });
+
+  // ja: 計算できなかったときは、赤い帯に理由を出す。
+  it("shows a red band with the message when the calculation failed", () => {
+    expect(simulationBand({ ...sim, hasResult: false, error: "電源がありません。" })).toEqual({
+      kind: "err",
+      titleKey: "simulation.band.failed",
+      text: "電源がありません。",
+    });
+  });
+
+  // ja: 図面を変更したあとは「未実行」にする。
+  it("shows not run after the drawing changed", () => {
+    expect(simulationBand({ ...sim, stale: true })).toEqual({ kind: "off", titleKey: "simulation.band.notRun", textKey: "simulation.band.staleText" });
+  });
+
+  // ja: 結果があれば「計算済み」と、計算したシートと時刻を出す。
+  it("shows solved with the sheet and time of the result", () => {
+    expect(simulationBand(sim)).toEqual({
+      kind: "ok",
+      titleKey: "simulation.band.solved",
+      textKey: "simulation.band.solvedText",
+      params: { sheet: "制御回路", time: "01-05 09:07" },
+    });
+  });
+});

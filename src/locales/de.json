@@ -319,7 +319,8 @@
     "viewClassGroup": "Ansichtsklassen",
     "simFailedLog": "SIM  Fehlgeschlagen: {error}",
     "simDoneLog": "SIM  DC-Arbeitspunkt berechnet ({count} Bauteile)",
-    "verifyDoneLog": "Prüfung abgeschlossen: {error} Fehler / {warning} Warnungen / {info} Hinweise"
+    "verifyDoneLog": "Prüfung abgeschlossen: {error} Fehler / {warning} Warnungen / {info} Hinweise",
+    "verifyFailedLog": "Prüfung nicht möglich: {error}"
   },
   "templates": {
     "title": "Mit einer Vorlage beginnen",
@@ -1729,7 +1730,11 @@
       "gray": "grau",
       "pink": "rosa",
       "light_blue": "hellblau"
-    }
+    },
+    "ratingFromPartLog": "{reference}: Nennwerte aus der Bauteildatenbank übernommen (Nennstrom {amps} A).",
+    "contactFromPartLog": "{reference}: Kontaktbestückung aus der Bauteildatenbank übernommen ({contacts}).",
+    "ratingClearedLog": "{reference}: Nennwerte der vorherigen Artikelnummer entfernt.",
+    "applyFailedLog": "{reference}: Änderung konnte nicht übernommen werden: {message}"
   },
   "viewClass": {
     "wires": "Leitungen",
@@ -1782,7 +1787,11 @@
       "shortWire": "Hier kurzschließen",
       "openWire": "Hier unterbrechen",
       "shortPin": "Kurzschluss an Pin {pin}",
-      "remove": "Diese Bedingung entfernen"
+      "remove": "Diese Bedingung entfernen",
+      "operate": "Als betätigt setzen",
+      "release": "Betätigung aufheben",
+      "openSwitch": "Als offen setzen",
+      "closeSwitch": "Öffnung aufheben"
     },
     "normalCase": "Normal",
     "newCase": "Neuer Fall",
@@ -1796,7 +1805,21 @@
     "missing": "fehlt",
     "openChip": "Unterbrechung {label}",
     "caseBase": "Fall",
-    "pinTarget": "{reference} Pin {pin}"
+    "pinTarget": "{reference} Pin {pin}",
+    "band": {
+      "failed": "Berechnung fehlgeschlagen",
+      "notRun": "Nicht ausgeführt",
+      "staleText": "Die Zeichnung wurde geändert und seitdem nicht berechnet. Zum Aktualisieren erneut ausführen.",
+      "solved": "Berechnet",
+      "solvedText": "DC-Arbeitspunkt. Blatt „{sheet}“, {time}."
+    },
+    "noResult": "Es liegt kein Ergebnis vor. Spannungs- und Stromwerte werden nicht angezeigt.",
+    "warnings": "Hinweise ({count})",
+    "operateChip": "Betätigt {reference}",
+    "openSwitchChip": "Offen {reference}",
+    "autoOperatedChip": "{reference} (durch Spule betätigt)",
+    "conditionHintAll": "z. B. M1.current_a=40 / operate K1 / open SW1 / short P24",
+    "conditionInvalidAll": "Geben Sie „REF.ATTR=WERT“, „operate REF“, „open REF“ oder „short NETZ“ ein."
   },
   "verification": {
     "title": "Prüfung",
@@ -1837,7 +1860,10 @@
         "terminal_swap_unknown": "Der Innen/Außen-Tausch nennt eine fehlende Klemme.",
         "unconnected_pin": "Ein Pin ist nicht verbunden.",
         "view_part_mismatch": "Die Artikelnummern der Teildarstellungen weichen ab.",
-        "view_pin_repeated": "Ein Pin erscheint in mehreren Teildarstellungen."
+        "view_pin_repeated": "Ein Pin erscheint in mehreren Teildarstellungen.",
+        "wire_number_duplicate": "Eine Leitungsnummer ist doppelt vergeben.",
+        "wire_number_conflict": "Ein Netz hat verschiedene Leitungsnummern.",
+        "pin_on_wire": "Ein Pin liegt mitten auf einer Leitung."
       },
       "elec": {
         "approximate_mode": "Ströme und Spannungen sind Näherungswerte.",
@@ -1845,7 +1871,17 @@
         "no_current_attr": "Ein Bauteil hat keinen Stromwert.",
         "unreachable_load": "Eine Last ist nicht mit der Versorgung verbunden.",
         "voltage_drop": "Der Spannungsfall übersteigt den Grenzwert.",
-        "wire_ampacity": "Der Strom übersteigt die Strombelastbarkeit."
+        "wire_ampacity": "Der Strom übersteigt die Strombelastbarkeit.",
+        "solve_failed": "Ströme und Spannungen konnten nicht berechnet werden.",
+        "not_evaluated": "Einige Punkte konnten nicht bewertet werden.",
+        "assumptions": "Die Berechnung beruht auf Annahmen.",
+        "rating_unreadable": "Ein Bemessungswert kann nicht gelesen werden.",
+        "wire_unchecked": "Die Strombelastbarkeit einiger Leitungen konnte nicht geprüft werden.",
+        "voltage_drop_unevaluated": "Der Spannungsfall wurde nicht bewertet.",
+        "voltage_drop_unevaluated_load": "Der Spannungsfall einiger Verbraucher konnte nicht bewertet werden.",
+        "load_not_energized": "Einige Verbraucher sind nicht bestromt und wurden nicht bewertet.",
+        "device_excluded": "Einige Geräte sind nicht in die Berechnung einbezogen.",
+        "exclusive_contacts": "Würden alle Kontakte gleichzeitig schließen, wäre die Versorgung kurzgeschlossen."
       },
       "panel": {
         "off_rail": "Ein Bauteil sitzt nicht auf einer Hutschiene.",
@@ -1866,8 +1902,28 @@
         "pin_rating": "Der Strom übersteigt den Pin-Nennwert.",
         "source_overload": "Der Versorgungsstrom übersteigt den Grenzwert.",
         "wire_ampacity": "Der Strom übersteigt die Strombelastbarkeit.",
-        "wire_unchecked": "Eine Strombelastbarkeit konnte nicht geprüft werden."
+        "wire_unchecked": "Eine Strombelastbarkeit konnte nicht geprüft werden.",
+        "rating_unreadable": "Ein Bemessungswert kann nicht gelesen werden.",
+        "contacts_unstable": "Die Kontaktzustände stellen sich nicht stabil ein."
       }
+    },
+    "unevaluated": "Nicht bewertet",
+    "runCheck": "Prüfung ausführen",
+    "detail": "Details",
+    "assumptions": "Annahmen",
+    "band": {
+      "callFailed": "Prüfung nicht möglich",
+      "notRun": "Nicht ausgeführt",
+      "staleText": "Die Zeichnung wurde geändert und seitdem nicht geprüft. Letztes Ergebnis: Fehler {error}, Warnungen {warning} ({time}).",
+      "solveFailed": "Elektrische Prüfung: Berechnung fehlgeschlagen",
+      "approxFallback": "Ströme und Spannungen werden mit einer Näherungsrechnung beurteilt.",
+      "approxTitle": "Elektrische Prüfung: Näherung",
+      "noSolver": "Das Berechnungsprogramm (ngspice) wurde nicht gefunden. Ströme und Spannungen werden mit einer Näherungsrechnung beurteilt.",
+      "passed": "Keine Probleme gefunden",
+      "nothingToSolve": "Ausgeführt am {time}. Es gibt keine Ströme oder Spannungen zu berechnen.",
+      "notEvaluated": "Elektrische Prüfung: nicht bewertet",
+      "solved": "Elektrische Prüfung: berechnet",
+      "ranAt": "Ausgeführt am {time}."
     }
   },
   "ui": {

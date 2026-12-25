@@ -4376,6 +4376,7 @@ mod tests {
             open_switches: Vec::new(),
             overrides: Default::default(),
             faults: Vec::new(),
+            operated: Vec::new(),
         };
         let mut project = Project::new("t");
         project.sim_cases = vec![case(" "), case("A"), case(" A ")];
@@ -7081,6 +7082,7 @@ mod tests {
             id: Uuid::new_v4(),
             name: name.into(),
             open_switches: vec![],
+            operated: vec![],
             overrides: [("M1".to_string(), [("current_a".to_string(), "40".to_string())].into_iter().collect())]
                 .into_iter()
                 .collect(),

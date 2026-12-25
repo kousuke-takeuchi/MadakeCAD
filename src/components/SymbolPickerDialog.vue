@@ -20,8 +20,8 @@ import {
   macroVariantLabel,
 } from "../canvas/macroPreview";
 import { groupSymbolsByCategory } from "../canvas/symbolLibrary";
-import { CONTACT_CONFIG_ATTR } from "../canvas/relayXref";
 import type { Part } from "../ipc";
+import { partAttrs, ratingTarget } from "./partRating";
 import type { EditorController } from "../tools/controller";
 import { useBlockEditorStore } from "../stores/blockEditor";
 import { useDocumentStore } from "../stores/document";
@@ -180,18 +180,16 @@ function placeDynamic() {
   pick(dynamicSymbolId(selectedDyn.value, pinCount.value, levelCount.value));
 }
 
-/** 部品DBの部品を配置: 既定シンボルを型番(value)・定格(attrs.current_a)付きで置く。 */
+/** 部品DBの部品を配置: 既定シンボルを型番(value)・定格(attrs。ヒューズはrating_a、ほかはcurrent_a)付きで置く。 */
 function pickPart(part: Part) {
-  if (!part.symbol_id || !store.resolveSymbol(part.symbol_id)) {
+  const def = part.symbol_id ? store.resolveSymbol(part.symbol_id) : undefined;
+  if (!def) {
     ui.log(
       t("symbolPicker.noSymbolLog", { part: part.part_no, symbol: part.symbol_id || "-" }),
     );
     return;
   }
-  const attrs: Record<string, string> = {};
-  if (part.rated_current_a != null) attrs.current_a = String(part.rated_current_a);
-  // 接点構成はコイル⇔接点XRefの接点数検証に使う (図面はDBのスナップショット)
-  if (part.contact_config) attrs[CONTACT_CONFIG_ATTR] = part.contact_config;
+  const attrs = partAttrs(part, ratingTarget(def));
   controller.setTool("place", part.symbol_id, { value: part.part_no, attrs });
   ui.symbolPickerOpen = false;
   ui.log(t("symbolPicker.placePartLog", { part: part.part_no }));

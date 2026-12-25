@@ -35,7 +35,7 @@ import {
 // 循環import防止のため定義はdynamicSymbol.tsへ移した。他モジュールとの互換のため再エクスポートする
 export { symbolBounds, transformLocal } from "./dynamicSymbol";
 import { LEADER_STROKE_MM, leaderFor } from "./leader";
-import { drawCable, isCable } from "./cable";
+import { drawCable, isCable, isRunCable } from "./cable";
 import { DIM_FONT, DIM_TICK, dimensionGeometry, nameplateLines, nameplateRect } from "./panelMarks";
 import { HARNESS_DASH, HARNESS_FONT, harnessLabelAt } from "./harness";
 import { MATE_LINE_DASH, mateLinkSegment, type MateLink } from "./mate";
@@ -259,7 +259,13 @@ function simColor(level: OverlayItem["level"]): string {
   return level === "over" ? theme.simOver : theme.simNear;
 }
 
-/** 注意・超過の電線と部品を図面の下に塗る (電線は太い下敷き線、部品は外形の枠)。 */
+/** 重ね表示で線として塗る点の並び (電線と、区間のあるケーブルの区間)。線でなければnull。 */
+function simLinePoints(e: Sheet["entities"][string]): Point[] | null {
+  const points = e.kind === "wire" ? e.points : isCable(e) && isRunCable(e) ? e.run : undefined;
+  return points && points.length >= 2 ? points : null;
+}
+
+/** 注意・超過の電線と部品を図面の下に塗る (電線と区間ケーブルは太い下敷き線、部品は外形の枠)。 */
 export function drawSimUnderlay(
   ctx: CanvasRenderingContext2D,
   vp: Viewport,
@@ -275,12 +281,13 @@ export function drawSimUnderlay(
     const e = sheet.entities[item.entityId];
     if (!e) continue;
     ctx.strokeStyle = simColor(item.level);
-    if (e.kind === "wire" && e.points.length >= 2) {
+    const path = simLinePoints(e);
+    if (path) {
       ctx.lineWidth = SIM_UNDERLAY_PX;
       ctx.beginPath();
-      const p0 = vp.toScreen(e.points[0]);
+      const p0 = vp.toScreen(path[0]);
       ctx.moveTo(p0.x, p0.y);
-      for (const p of e.points.slice(1)) {
+      for (const p of path.slice(1)) {
         const s = vp.toScreen(p);
         ctx.lineTo(s.x, s.y);
       }
@@ -314,11 +321,12 @@ export function drawSimLabels(
     if (!item.label) continue;
     const e = sheet.entities[item.entityId];
     if (!e) continue;
+    const path = simLinePoints(e);
     let anchor: { x: number; y: number } | null = null;
-    if (e.kind === "wire" && e.points.length >= 2) {
-      const mid = Math.floor((e.points.length - 1) / 2);
-      const a = e.points[mid];
-      const b = e.points[mid + 1];
+    if (path) {
+      const mid = Math.floor((path.length - 1) / 2);
+      const a = path[mid];
+      const b = path[mid + 1];
       anchor = vp.toScreen({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     } else if (e.kind === "symbol") {
       const def = defs.get(e.symbol_id);

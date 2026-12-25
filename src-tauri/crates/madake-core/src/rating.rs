@@ -176,9 +176,18 @@ fn is_fragment(chars: &[char], at: usize, end: usize) -> bool {
         && chars.get(skip_spaces(chars, after + 1)).is_some_and(char::is_ascii_digit)
 }
 
-/// 数値の直後の単位 (接頭語つき) を読む。(単位, 倍率, 次の位置)。
-/// 倍率の None は、m (ミリ) の誤記とみられる大文字の M (MA, MV, MW, MOHM)。
-fn unit_at(chars: &[char], at: usize) -> Option<(Unit, Option<f64>, usize)> {
+/// 読み取った単位。
+struct UnitAt {
+    unit: Unit,
+    /// 接頭語の倍率。None は、m (ミリ) の誤記とみられる大文字の M (MA, MV, MW, MOHM)。
+    scale: Option<f64>,
+    /// 単位が大文字で終わる (5A は true、接点の数の 2a は false)。
+    upper: bool,
+    end: usize,
+}
+
+/// 数値の直後の単位 (接頭語つき) を読む。
+fn unit_at(chars: &[char], at: usize) -> Option<UnitAt> {
     const UNITS: &[(&str, Unit)] = &[
         ("sq", Unit::Sq),
         ("mm2", Unit::Sq),
@@ -188,6 +197,7 @@ fn unit_at(chars: &[char], at: usize) -> Option<(Unit, Option<f64>, usize)> {
         ("A", Unit::Ampere),
         ("V", Unit::Volt),
         ("W", Unit::Watt),
+        ("VA", Unit::Watt),
     ];
     // 接頭語の m と M は別のもの
     const PREFIXES: &[(Option<char>, f64)] =
@@ -205,17 +215,28 @@ fn unit_at(chars: &[char], at: usize) -> Option<(Unit, Option<f64>, usize)> {
             let Some(end) = eat(chars, start, word) else { continue };
             let refused = prefix == Some('M')
                 && (unit != Unit::Ohm || (word != "Ω" && chars[start..end].iter().all(char::is_ascii_uppercase)));
+            let upper = chars[end - 1].is_uppercase();
             let end = eat_dc_ac(chars, end).unwrap_or(end);
             if ends_token(chars, end) {
-                return Some((unit, (!refused).then_some(scale), end));
+                return Some(UnitAt { unit, scale: (!refused).then_some(scale), upper, end });
             }
         }
     }
     None
 }
 
-/// `at` から始まる数量 (値, 単位, 次の位置)。値の None は接頭語を読み取れないもの。
-fn quantity_at(chars: &[char], at: usize) -> Option<(Option<f64>, Unit, usize)> {
+/// 文字列の中の数量1つ。
+struct Quantity {
+    /// 1つの値として読めなければエラー (接頭語を読み取れない、分数や掛け算の一部)。
+    value: Result<f64, RatingError>,
+    unit: Unit,
+    upper: bool,
+    start: usize,
+    end: usize,
+}
+
+/// `at` から始まる数量。
+fn quantity_at(chars: &[char], at: usize) -> Option<Quantity> {
     let start = eat_dc_ac(chars, at).map_or(at, |i| skip_spaces(chars, i));
     let mut i = start;
     if matches!(chars.get(i), Some('+' | '-')) {
@@ -230,8 +251,103 @@ fn quantity_at(chars: &[char], at: usize) -> Option<(Option<f64>, Unit, usize)> 
         i = skip_digits(chars, i + 1);
     }
     let number: f64 = chars[start..i].iter().collect::<String>().parse().ok()?;
-    let (unit, scale, end) = unit_at(chars, skip_spaces(chars, i))?;
-    Some((scale.map(|scale| number * scale), unit, end))
+    let UnitAt { unit, scale, upper, end } = unit_at(chars, skip_spaces(chars, i))?;
+    let value = if is_fragment(chars, at, end) {
+        Err(RatingError::Ambiguous)
+    } else {
+        scale.map(|scale| number * scale).ok_or(RatingError::NoQuantity)
+    };
+    Some(Quantity { value, unit, upper, start: at, end })
+}
+
+/// 文字列の中の数量すべて (型番の中の数字は除く)。
+fn quantities(chars: &[char]) -> Vec<Quantity> {
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        match quantity_at(chars, i).filter(|_| starts_token(chars, i)) {
+            Some(q) => {
+                i = q.end;
+                found.push(q);
+            }
+            None => i += 1,
+        }
+    }
+    found
+}
+
+/// 電圧の直流・交流の印。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Dc,
+    Ac,
+}
+
+/// 電圧の前後に書かれた直流・交流の印 (DC24V, 24VDC, 24V AC)。両用の AC/DC は直流とする。
+fn mark_of(chars: &[char], q: &Quantity) -> Option<Mark> {
+    let mark_at = |at: usize| {
+        let word = |w: &str| eat(chars, at, w).is_some_and(|end| !chars.get(end).is_some_and(|c| c.is_alphabetic()));
+        if word("DC") {
+            Some(Mark::Dc)
+        } else {
+            word("AC").then_some(Mark::Ac)
+        }
+    };
+    let leading = mark_at(q.start);
+    let attached = q.end.checked_sub(2).filter(|at| *at > q.start && chars[at - 1].eq_ignore_ascii_case(&'V')).and_then(mark_at);
+    // 空白をはさんだ印。次の電圧の印 (24V DC12V) は数えない
+    let next = skip_spaces(chars, q.end);
+    let spaced = || mark_at(next).filter(|_| !quantity_at(chars, next).is_some_and(|q| q.unit == Unit::Volt));
+    let after = if attached.is_some() { q.end } else { next + 2 };
+    let mark = attached.or(leading).or_else(spaced)?;
+    let both = leading.is_none() && chars.get(after) == Some(&'/') && mark_at(after + 1).is_some_and(|other| other != mark);
+    Some(if both { Mark::Dc } else { mark })
+}
+
+/// 交流の相数の表記 (三相、3φ など) があるか。
+fn names_phases(chars: &[char]) -> bool {
+    let text: String = chars.iter().collect();
+    if text.contains("三相") || text.contains("単相") {
+        return true;
+    }
+    chars.iter().enumerate().any(|(i, c)| {
+        // 直径の φ22 や 22φ は相数ではない
+        "φϕΦ".contains(*c) && i > 0 && "13".contains(chars[i - 1]) && (i == 1 || !(chars[i - 2].is_ascii_digit() || chars[i - 2] == '.'))
+    })
+}
+
+/// 値の文字に書かれた、直流の回路で使う電圧。1つだけなら直流か印のないもの、複数なら直流の印があるただ1つ。
+pub(crate) fn direct_voltage(text: &str) -> Option<f64> {
+    let chars = normalize(text);
+    let volts: Vec<_> = quantities(&chars).into_iter().filter(|q| q.unit == Unit::Volt).map(|q| (mark_of(&chars, &q), q.value)).collect();
+    let chosen = match volts.as_slice() {
+        [(mark, value)] => (*mark != Some(Mark::Ac)).then_some(*value),
+        _ => {
+            let mut direct = volts.iter().filter(|(mark, _)| *mark == Some(Mark::Dc));
+            direct.next().filter(|_| direct.next().is_none()).map(|(_, value)| *value)
+        }
+    };
+    chosen?.ok().filter(|v| *v > 0.0)
+}
+
+/// 値の文字に書かれた負荷の電流。大文字の A で書いた1つだけを読む (2a は接点の数)。
+/// 電流が書かれていなければ Ok(None)、電流らしい値が複数あるなど1つに決められなければ Err。
+pub(crate) fn written_current(text: &str) -> Result<Option<f64>, RatingError> {
+    let amps: Vec<Quantity> = quantities(&normalize(text)).into_iter().filter(|q| q.unit == Unit::Ampere).collect();
+    match amps.as_slice() {
+        [q] if q.upper => q.value.map(Some),
+        all if all.iter().any(|q| q.upper) => Err(RatingError::Ambiguous),
+        _ => Ok(None),
+    }
+}
+
+/// 値の文字に書かれた電力 (W、kW、VA) を、同じ文字の直流の電圧で割った電流。交流の機器と、電圧のないものは None。
+pub(crate) fn current_from_power(text: &str) -> Option<f64> {
+    if names_phases(&normalize(text)) {
+        return None;
+    }
+    let volts = direct_voltage(text)?;
+    parse_quantity(text, Unit::Watt).ok().map(|watts| watts / volts)
 }
 
 /// 文字列を読み、基本単位 (A, V, W, Ω, mm²) の値にする。
@@ -247,23 +363,8 @@ pub fn parse_quantity(text: &str, unit: Unit) -> Result<f64, RatingError> {
             return Ok(v);
         }
     }
-    let mut found: Vec<(Result<f64, RatingError>, Unit)> = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        match quantity_at(&chars, i).filter(|_| starts_token(&chars, i)) {
-            Some((value, u, end)) => {
-                let value = if is_fragment(&chars, i, end) {
-                    Err(RatingError::Ambiguous)
-                } else {
-                    value.ok_or(RatingError::NoQuantity)
-                };
-                found.push((value, u));
-                i = end;
-            }
-            None => i += 1,
-        }
-    }
-    let values: Vec<f64> = found.iter().filter(|(_, u)| *u == unit).map(|(v, _)| *v).collect::<Result<_, _>>()?;
+    let found = quantities(&chars);
+    let values: Vec<f64> = found.iter().filter(|q| q.unit == unit).map(|q| q.value).collect::<Result<_, _>>()?;
     match values.split_first() {
         Some((first, rest)) if rest.iter().all(|v| (v - first).abs() <= first.abs() * 1e-9) => Ok(*first),
         Some(_) => Err(RatingError::Ambiguous),
@@ -458,6 +559,52 @@ mod tests {
             let got = parse_quantity(text, unit).unwrap_or(f64::NAN);
             assert!((got - value).abs() < 1e-12, "{text}: {got}");
         }
+    }
+
+    /// Volt-amperes are read as power, and are not mistaken for a voltage or a current.
+    /// VA は電力として読み取り、電圧や電流とは区別します。
+    #[test]
+    fn volt_amperes_are_power() {
+        assert_eq!(parse_quantity("1.5kVA", Unit::Watt), Ok(1500.0));
+        assert_eq!(parse_quantity("100VA", Unit::Volt), Err(RatingError::WrongUnit));
+        assert_eq!(amps("100VA"), Err(RatingError::WrongUnit));
+    }
+
+    /// The direct voltage is the only voltage unless it is marked AC, or the one marked DC among several.
+    /// 直流の電圧として、1つだけの電圧 (交流の印があるものを除く) か、複数の中でDCの印があるただ1つを使います。
+    #[test]
+    fn the_direct_voltage_is_chosen_by_its_mark() {
+        for (text, volts) in [
+            ("DC24V", Some(24.0)),
+            ("24VDC", Some(24.0)),
+            ("24V DC", Some(24.0)),
+            ("24V", Some(24.0)),
+            ("AC/DC24V", Some(24.0)),
+            ("24V AC/DC", Some(24.0)),
+            ("24VAC/DC", Some(24.0)),
+            ("24VDC 10A 250VAC", Some(24.0)),
+            ("250V DC24V", Some(24.0)),
+            ("AC100V", None),
+            ("100VAC", None),
+            ("100V AC", None),
+            ("AC 100V", None),
+            ("24V 250V", None),
+            ("DC12V DC24V", None),
+            ("DC12/24V", None),
+            ("MY2N", None),
+        ] {
+            assert_eq!(direct_voltage(text), volts, "{text}");
+        }
+    }
+
+    /// A diameter such as φ22 is not taken for the number of phases.
+    /// φ22 のような直径は、交流の相数とは区別します。
+    #[test]
+    fn a_diameter_is_not_a_phase_count() {
+        for text in ["φ22 24V 6W", "22φ 24V 6W", "φ3 24V 6W"] {
+            assert_eq!(current_from_power(text), Some(0.25), "{text}");
+        }
+        assert_eq!(current_from_power("3φ 24V 6W"), None);
     }
 
     /// Full-width characters are read like half-width ones.
