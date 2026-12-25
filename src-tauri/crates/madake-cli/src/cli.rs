@@ -7,8 +7,8 @@ use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 
 use crate::client::{
-    base_url, looks_like_uuid, CliError, ExportKind, LinkApi, RenumberMode, ReportFormat,
-    ReportKind, DEFAULT_PORT,
+    base_url, looks_like_uuid, CliError, ExportKind, LinkApi, RenumberMode, ReportChoice,
+    ReportFormat, ReportKind, DEFAULT_PORT,
 };
 use crate::format;
 
@@ -122,9 +122,9 @@ pub enum Commands {
         /// 帳票の出力形式 (省略時は出力先の拡張子から判定。.pdf以外はcsv)
         #[arg(long, value_enum, value_name = "FORMAT")]
         format: Option<ReportFormat>,
-        /// 一括PDFに付ける帳票 (pdf-bookのみ有効。カンマ区切りで並べた順に付く)
+        /// 一括PDFに付ける帳票 (pdf-bookのみ有効。カンマ区切りで並べた順に付く。省略時は9種すべて、noneで帳票なし)
         #[arg(long, value_enum, value_delimiter = ',', value_name = "KIND")]
-        reports: Vec<ReportKind>,
+        reports: Vec<ReportChoice>,
         /// 一括PDFの表紙を付けない (pdf-bookのみ有効)
         #[arg(long)]
         no_cover: bool,
@@ -238,6 +238,33 @@ fn resolve_terminal(
             many.iter().map(|b| label(b)).collect::<Vec<_>>().join(", ")
         ))),
     }
+}
+
+/// `--reports` を一括PDFに付ける帳票にする。省略は全部 (アプリのダイアログの初期状態と同じ)、
+/// `none` は帳票なし。
+fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError> {
+    if chosen == [ReportChoice::None] {
+        return Ok(Vec::new());
+    }
+    let chosen = if chosen.is_empty() {
+        // `--reports` の選択肢の並びはダイアログと同じ
+        <ReportChoice as clap::ValueEnum>::value_variants()
+            .iter()
+            .filter(|c| **c != ReportChoice::None)
+            .copied()
+            .collect()
+    } else {
+        chosen.to_vec()
+    };
+    chosen
+        .into_iter()
+        .map(|c| match c {
+            ReportChoice::Kind(kind) => Ok(kind),
+            ReportChoice::None => Err(CliError::Usage(
+                "--reports の none は、ほかの帳票と一緒に指定できません".into(),
+            )),
+        })
+        .collect()
 }
 
 /// サブコマンドを実行し、標準出力に出す文字列を返す。
@@ -367,7 +394,9 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                     )));
                 }
                 let result = match kind {
-                    ExportKind::PdfBook => api.export_pdf_book(path, reports, !no_cover)?,
+                    ExportKind::PdfBook => {
+                        api.export_pdf_book(path, &pdf_book_reports(reports)?, !no_cover)?
+                    }
                     _ => api.export(*kind, path, sheet.as_deref())?,
                 };
                 return Ok(if cli.json {
@@ -798,7 +827,7 @@ mod tests {
     fn export_pdf_book_can_drop_the_cover() {
         let api = FakeApi::default();
         run(
-            &parse(&["madake", "export", "pdf-book", &tmp("book.pdf"), "--no-cover"]),
+            &parse(&["madake", "export", "pdf-book", &tmp("book.pdf"), "--no-cover", "--reports", "none"]),
             &api,
         )
         .unwrap();
@@ -806,6 +835,35 @@ mod tests {
             api.calls(),
             vec![format!("export_pdf_book({}, [], cover=false)", tmp("book.pdf"))]
         );
+    }
+
+    /// Without --reports, madake export pdf-book attaches all nine reports, in the same order as the dialog in the app.
+    /// --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で9種の帳票をすべて付ける。
+    #[test]
+    fn export_pdf_book_attaches_every_report_by_default() {
+        let api = FakeApi::default();
+        run(&parse(&["madake", "export", "pdf-book", &tmp("book.pdf")]), &api).unwrap();
+        let all = [
+            "wire-list", "terminal-chart", "terminal-diagram", "bom", "cable-list", "xref",
+            "plc-io", "panel-placement", "panel-wiring",
+        ];
+        assert_eq!(
+            api.calls(),
+            vec![format!("export_pdf_book({}, {all:?}, cover=true)", tmp("book.pdf"))]
+        );
+    }
+
+    /// --reports none together with a report name is refused before anything is written.
+    /// --reports の none を帳票名と一緒に指定すると、何も書き出さずに断る。
+    #[test]
+    fn export_pdf_book_refuses_none_mixed_with_reports() {
+        let api = FakeApi::default();
+        let result = run(
+            &parse(&["madake", "export", "pdf-book", &tmp("book.pdf"), "--reports", "none,bom"]),
+            &api,
+        );
+        assert!(matches!(result, Err(CliError::Usage(_))));
+        assert!(api.calls().is_empty());
     }
 
     fn terminal_list() -> Value {
