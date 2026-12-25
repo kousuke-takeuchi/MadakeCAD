@@ -116,10 +116,10 @@ async function run() {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("reports.cancel") }}</button>
         <button class="btn primary" :disabled="!dialog.request || dialog.running" @click="run">
           {{ dialog.running ? t("reports.running") : t("reports.run") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("reports.cancel") }}</button>
       </div>
     </div>
   </div>

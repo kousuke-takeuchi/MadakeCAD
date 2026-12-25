@@ -7,7 +7,7 @@ platforms: [macos, windows, linux]
 howto: how-to/file/open-project
 ---
 # Setup
-- demo-conveyor.mdkproj のコピー newer.mdkproj をテキストエディターで開き、format_version の値を 9999 に変更して保存している
+- demo-conveyor.mdkproj のコピー newer.mdkproj をテキストエディタで開き、format_version の値を 9999 に変更して保存している
 - demo-empty.mdkproj を開いている
 
 # Test

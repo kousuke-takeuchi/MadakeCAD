@@ -94,10 +94,10 @@ async function run() {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("plcIo.cancel") }}</button>
         <button class="btn primary" :disabled="!plc.canGenerate || plc.saving" @click="run">
           {{ t("plcIo.generate") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("plcIo.cancel") }}</button>
       </div>
     </div>
   </div>

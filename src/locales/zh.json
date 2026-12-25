@@ -20,8 +20,13 @@
     "general": {
       "languageGroup": "语言",
       "displayLanguage": "显示语言:",
-      "languageHint": "默认为英语。更改立即生效(无需重启)。中文、西班牙语、法语和德语的语言包由社区维护,缺失的字符串将回退为英语。",
-      "languageChangedLog": "设置: 显示语言已设为{language}"
+      "languageHint": "首次启动时使用系统语言。更改立即生效(无需重启)。中文、西班牙语、法语和德语仅部分翻译,未翻译的文字以英语显示。",
+      "languageChangedLog": "设置: 显示语言已设为{language}",
+      "saveGroup": "保存",
+      "autosaveEnabled": "自动保存",
+      "autosaveInterval": "自动保存间隔:",
+      "autosaveMinutes": "分钟",
+      "autosaveHint": "自动保存会写入恢复用文件，不会覆盖项目文件。"
     },
     "agent": {
       "providerGroup": "提供商",
@@ -162,7 +167,7 @@
     "title": "编辑修订表",
     "close": "关闭",
     "note": "ISO 7200 / JIS Z 8311: 修订表紧贴标题栏上方,从下往上堆叠,旧修订在下、最新修订在最上。",
-    "hint": "修订标记自动递增(A、B、C ...)。保存时执行一条命令(可撤销),同时更新修订表和标题栏的 Rev.。",
+    "hint": "标记自动递增 (A、B、C...)。保存后会更新图框的修订栏和标题栏的 Rev.。保存是一次编辑 (可用 Cmd+Z 撤销)。",
     "col": {
       "mark": "标记",
       "date": "日期",
@@ -250,6 +255,8 @@
     "jumpLog": "交叉引用: 已跳转到 {address} ({sheet})"
   },
   "ribbon": {
+    "restoreGroup": "恢复",
+    "restoreFromBackup": "从备份恢复...",
     "tab": {
       "home": "主页",
       "project": "项目",
@@ -553,6 +560,7 @@
     "saveTitle": "另存为电路宏",
     "close": "关闭",
     "ribbonSave": "另存为宏",
+    "ribbonFolder": "宏文件夹",
     "nameRow": "名称",
     "namePlaceholder": "例如: 电机启动器",
     "categoryRow": "分类",
@@ -711,10 +719,10 @@
     "levelsHint": "1-{max} (level letter added to pin numbers: 1a, 1b, ...)",
     "place": "放置",
     "partsDb": "元件数据库(共享主数据)",
-    "partsHint": "放置元件时会自动填入型号和额定值(可通过 madake parts 或 AI 聊天登记元件)",
+    "partsHint": "选择并放置后,型号和额定值会写入图纸 (可通过 AI 聊天登记部件)",
     "placeLog": "正在放置符号: 点击位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
     "placePartLog": "正在放置元件 {part}: 点击位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
-    "noSymbolLog": "元件 {part}: 未设置默认符号,或符号未知 (symbol_id: {symbol})",
+    "noSymbolLog": "元件 {part}: 未设置默认符号,或符号未知 (符号: {symbol})",
     "terminalBlock": "端子排(N 极)",
     "connector": "连接器(N 极)",
     "category": {
@@ -775,7 +783,7 @@
     "ribbonButton": "PDF 合集",
     "title": "将整套图纸导出为一个 PDF",
     "close": "关闭",
-    "note": "页面顺序: 封面(项目名称、图页列表、最新修订)→ 全部原理图图页 → 所选报表。",
+    "note": "页面顺序: 封面 (项目名称、图页列表、最新修订)、全部图页 (原理图和盘面布置)、所选报表。",
     "reportsLabel": "报表:",
     "coverLabel": "封面:",
     "cover": "添加封面页",
@@ -815,7 +823,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "选择相邻端子并添加跨接跳线。所有编辑都通过命令执行,可用 Cmd+Z 撤销。",
+    "jumperHint": "选择相邻的端子并加装鞍形跳线。可用 Cmd+Z 撤销。",
     "check": "检查端子排",
     "checkPending": "尚未检查",
     "checkOk": "未发现问题",
@@ -825,7 +833,7 @@
     "insertSpare": "Insert spare",
     "spareInsert": {
       "title": "Insert spare terminal",
-      "description": "One update_entity (symbol_id + terminal_numbers)",
+      "description": "在指定位置插入备用端子。插入是一次编辑 (可用 Cmd+Z 撤销)。",
       "positionLabel": "Insert position:",
       "positionEnd": "At the end",
       "positionAfter": "After {after}",
@@ -850,7 +858,7 @@
     "levels": {
       "label": "层数",
       "description": "在单层与多层之间切换此端子排。引脚布局、表格和接线图都会随之更新。",
-      "hint": "如果消失的那一层仍被接线、跳线、引脚分组或附件引用,减少层数的操作将被拒绝。层数为 1 时会回到单层的 symbol_id(不会使用 \"_1l\" 别名)。",
+      "hint": "如果要去掉的层上还有接线、跳线、引脚组或附件的指定,则不能减少层数。",
       "range": "层数为 1〜{max};超出该范围将被拒绝。",
       "preview": "预览",
       "previewNumbers": "端子编号 {from} → {to}",
@@ -896,7 +904,7 @@
       "cancel": "取消",
       "apply": "应用",
       "description": "按引脚顺序重新编排该端子台的所有端子。图表、端子接线图和图纸都会同步更新。",
-      "note": "跳线和引脚分组的设定会在同一条命令中改写为新编号，因此一次撤销即可全部还原。",
+      "note": "跳线和引脚组的指定也会同时改写为新编号。可用 Cmd+Z 撤销。",
       "jumpers": "跳线 {from} → {to}",
       "issueDuplicate": "端子编号会重复 ({label} 共 {count} 个)。图纸不会被修改",
       "issueEmpty": "端子编号会变为空。图纸不会被修改",
@@ -914,7 +922,7 @@
       "search": "Search by part number or name",
       "results": "Results ({count})",
       "empty": "No terminal block parts found",
-      "hint": "The kind comes from the parts database's terminal_kind column. It is copied to the terminal block on assignment and read by the chart and the terminal check",
+      "hint": "类别取自部件库中登记的端子类别。分配后写入端子排,并用于端子图表的「型号」和端子排检查。",
       "cancel": "Cancel",
       "apply": "Assign",
       "assignedLog": "Terminal block: assigned part {partNo} to {reference} (Cmd+Z undoes it)"
@@ -1017,13 +1025,13 @@
     "filter": {
       "all": "全部",
       "reference": "位号",
-      "value": "型号",
+      "value": "型号 / 值",
       "net": "网络",
       "text": "文本"
     },
     "kind": {
       "reference": "位号",
-      "value": "型号",
+      "value": "型号 / 值",
       "net": "网络名称",
       "wireNo": "线号",
       "text": "注释文本"
@@ -1138,14 +1146,14 @@
       "connectFailedLog": "AGENT   无法连接代理: {error}",
       "emptyConnected": "告诉代理要对图纸做什么。编辑会自动应用,之后可以撤销。",
       "emptyDisconnected": "没有可用的 AI 提供商。请在“设置 > 代理”中选择一个(Claude Code CLI、API 密钥、Copilot CLI、Ollama 等)。",
-      "replyPlaceholder": "输入回复... (⌘Enter / Ctrl+Enter)"
+      "replyPlaceholder": "输入回复... (Cmd+Enter)"
     },
     "panel": {
       "titleActive": "电路代理",
       "titleNew": "新建代理",
       "expand": "展开",
       "minimize": "最小化",
-      "placeholder": "随意提问...(例如: 在 24 V 母线上加一个熔断器) (⌘Enter / Ctrl+Enter)"
+      "placeholder": "随意提问...(例如: 在 24 V 母线上加一个熔断器) (Cmd+Enter)"
     },
     "message": {
       "working": "代理正在工作...",
@@ -1167,10 +1175,10 @@
     "composer": {
       "addContext": "添加上下文",
       "stop": "停止",
-      "send": "发送 (⌘Enter / Ctrl+Enter)",
+      "send": "发送 (Cmd+Enter)",
       "sendFailedLog": "AGENT   发送失败(详见聊天中的错误信息)",
       "cancelFailedLog": "AGENT   取消失败: {error}",
-      "interrupt": "Interrupt and send (⌘Enter / Ctrl+Enter) — stops the running turn first"
+      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
     },
     "context": {
       "head": "添加上下文",
@@ -1348,13 +1356,13 @@
     "ribbonButton": "Project info",
     "title": "Project information",
     "close": "Close",
-    "note": "Name and number are set on the project. Company, drawing number and title are written to every sheet's title block at once.",
+    "note": "项目名称和项目编号是整个项目的设置。公司名称和标题会写入所有图页的标题栏。图号会写入图号为空的图页和使用共同图号的图页。",
     "name": "Project name",
     "no": "Project number",
     "company": "Company",
     "drawingNo": "Drawing number",
     "titleBlockTitle": "Title",
-    "hint": "Saving runs one command (undoable). Only the fields you changed are written; the title block fields overwrite every sheet. The company, drawing number and title shown here are read from the sheet you are on, and saving applies them to all of them.",
+    "hint": "只保存已更改的项目。公司名称和标题显示当前图页的值。图号显示多个图页共同使用的图号;有独立图号的图页保持不变。保存是一次编辑 (可用 Cmd+Z 撤销)。",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1371,7 +1379,7 @@
     "orientation": "Orientation",
     "landscape": "Landscape",
     "portrait": "Portrait",
-    "hint": "Saving runs one command (undoable).",
+    "hint": "保存是一次编辑 (可用 Cmd+Z 撤销)。",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1389,7 +1397,7 @@
     "errorHint": "The list of unplaced parts could not be read: {error}",
     "status": {
       "sized": "from parts DB",
-      "default": "auto size",
+      "default": "默认外形",
       "unregistered": "unregistered"
     },
     "statusHint": {
@@ -1524,7 +1532,14 @@
     "importFailed": "无法导入文件",
     "exportFailed": "无法导出文件",
     "reportFailed": "无法生成报表",
-    "newFailed": "无法创建新项目"
+    "newFailed": "无法创建新项目",
+    "imported": "已导入文件",
+    "importedCounts": "已导入 {symbols} 个符号、{wires} 条导线、{labels} 个标签。",
+    "importedSkipped": "有 {count} 种内容未导入: {items}",
+    "importedWarnings": "注意: {items}",
+    "exportedPartly": "部分内容未能导出",
+    "exportedSkipped": "未导出的内容: {items}",
+    "more": "{items},另有 {count} 项"
   },
   "failure": {
     "notFoundRead": "找不到文件。文件可能已被移动或删除。",
@@ -1844,7 +1859,7 @@
     }
   },
   "ui": {
-    "welcome": "W: 导线 / Delete: 删除 / Cmd+Z (Ctrl+Z): 撤销 / F: 显示整张图纸",
+    "welcome": "W: 导线 / Delete: 删除 / Cmd+Z: 撤销 / F: 显示整张图纸",
     "wireHint": "导线: 点击添加点。回车或右键完成,Esc 取消,/ 切换折弯方向"
   },
   "cable": {
@@ -1920,7 +1935,7 @@
       "pitchAuto": "auto",
       "distributeH": "Distribute horizontally",
       "distributeV": "Distribute vertically",
-      "hint": "One command, one undo. Parts on a rail are not moved vertically.",
+      "hint": "对齐是一次编辑 (可用 Cmd+Z 撤销)。导轨上的部件不会上下移动。",
       "doneLog": "Panel: aligned {count} parts ({mode}) (Cmd+Z to undo)",
       "distributedLog": "Panel: distributed {count} parts (Cmd+Z to undo)",
       "mode": {
@@ -1960,7 +1975,7 @@
       "logo": "Drag the logo frame (one; drawing again replaces it)",
       "zone": "Set the zone divisions and labels on the right"
     },
-    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\n⌘Z = undo",
+    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\nCmd+Z = undo",
     "origin": "Origin (0,0) top left",
     "status": "Paper {paper} · grid 1 mm · {at} mm",
     "hidePlaceholders": "Hide placeholders",
@@ -2058,6 +2073,43 @@
     "discard": "Discard and close",
     "keepEditing": "Keep editing",
     "savedLog": "Frame: saved {id} (every sheet using this frame is updated)"
+  },
+  "recovery": {
+    "stateAutosaved": "已自动保存 {time}",
+    "stateFailed": "无法保存",
+    "autosaveFailed": "无法自动保存",
+    "title": "图纸恢复",
+    "lead": "上次 MadakeCAD 在保存之前已退出。可以恢复自动保存的内容。",
+    "file": "文件",
+    "autosavedAt": "自动保存时间",
+    "savedAt": "最后保存时间",
+    "none": "无",
+    "unreadable": "无法读取",
+    "neverSaved": "从未保存过的图纸",
+    "contentTitle": "所选文件的内容",
+    "autosaveContent": "自动保存的内容:",
+    "savedContent": "最后保存的内容:",
+    "summary": "图页 {sheets} 张，元件 {parts} 个，导线 {wires} 条",
+    "discard": "丢弃自动保存的内容",
+    "discardConfirm": "将删除所选的 {count} 项自动保存。此操作无法撤销。",
+    "restore": "恢复并打开",
+    "later": "稍后确认",
+    "close": "关闭",
+    "backupTitle": "从备份恢复 - {name}",
+    "kind": "类型",
+    "time": "日期时间",
+    "content": "内容",
+    "kindCurrent": "当前文件",
+    "kindBak": "上一次保存 (.bak)",
+    "kindAutosave": "自动保存",
+    "summaryShort": "图页 {sheets} 张，元件 {parts} 个",
+    "backupWarning": "所选内容将以未保存状态打开。在执行保存操作之前，当前文件不会改变。",
+    "cancel": "取消",
+    "noBackup": "没有备份",
+    "noBackupUnsaved": "从未保存过的图纸没有备份。",
+    "noBackupFile": "没有可恢复的文件。",
+    "restoreFailed": "无法恢复",
+    "discardFailed": "无法删除"
   },
   "updates": {
     "group": "Updates",
