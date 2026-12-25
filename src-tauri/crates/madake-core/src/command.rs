@@ -199,8 +199,8 @@ pub enum Command {
     },
     /// 端子台1台の端子番号の自動採番 (spec §1.1)。ピン順に開始番号・増分・接頭辞で
     /// 振り直す (`attrs["terminal_numbers"]`)。多段端子台は段記号を保って極だけ採番する
-    /// (`11a`,`11b`,…)。同じコマンドで`attrs["jumpers"]`・`attrs["pin_groups"]`の
-    /// 端子番号も新しい番号へ書き換える。逆コマンドは採番前の番号 (`SetTerminalNumbers`)。
+    /// (`11a`,`11b`,…)。同じコマンドでジャンパ・ピングループ・
+    /// 付属品の位置・内外の入れ替えの端子番号も新しい番号へ書き換える。逆コマンドは採番前の端子台へ戻す`UpdateEntity`。
     RenumberTerminals {
         sheet_id: SheetId,
         entity_id: EntityId,
@@ -1626,11 +1626,6 @@ impl Engine {
         require_terminal_block(&inst.symbol_id)?;
         let raw = crate::terminal_chart::terminal_numbers_of(&def);
         let old_display = crate::terminal_chart::terminal_numbers_of_instance(&def, &inst.attrs);
-        // 「上書きが効いていたか」= キーがあり値が妥当だったか ([`terminal_numbers_override`])。
-        // 展開後の値が既定と同じかどうか (`old_display != raw`) では判定しない: キーはあるが
-        // 既定と同じ値を明示的に書いていた場合と、キーはあるが無効な値でフォールバックして
-        // いた場合の両方を「上書きなし」と誤判定し、undoでそのキーを消してしまう (Task 3 ルーリング3a)
-        let had_override = crate::terminal_chart::terminal_numbers_override(&def, &inst.attrs).is_some();
 
         let new_display = match &numbers {
             Some(v) => {
@@ -1651,16 +1646,8 @@ impl Engine {
 
         let rename: std::collections::BTreeMap<String, String> =
             old_display.iter().cloned().zip(new_display.iter().cloned()).collect();
-        let new_jumpers = inst
-            .attrs
-            .get("jumpers")
-            .map(|spec| crate::terminal_chart::rewrite_jumper_labels(spec, &rename));
-        let new_pin_groups = inst
-            .attrs
-            .get(crate::pin_groups::PIN_GROUPS_ATTR)
-            .map(|spec| rewrite_pin_group_ranges(spec, &rename));
-
         // ここまでは読み取りだけ。検証・計算が済んだので、ここから先だけ書き込む
+        let old = inst.clone();
         let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
         let Some(Entity::Symbol(inst)) = sheet.entities.get_mut(&entity_id) else {
             unreachable!("直前に存在を確認済み");
@@ -1676,27 +1663,11 @@ impl Engine {
                 inst.attrs.remove(crate::terminal_chart::TERMINAL_NUMBERS_ATTR);
             }
         }
-        if let Some(nj) = new_jumpers {
-            if nj.is_empty() {
-                inst.attrs.remove("jumpers");
-            } else {
-                inst.attrs.insert("jumpers".to_string(), nj);
-            }
-        }
-        if let Some(npg) = new_pin_groups {
-            if npg.is_empty() {
-                inst.attrs.remove(crate::pin_groups::PIN_GROUPS_ATTR);
-            } else {
-                inst.attrs.insert(crate::pin_groups::PIN_GROUPS_ATTR.to_string(), npg);
-            }
-        }
+        follow_terminal_labels(&mut inst.attrs, &rename);
 
         let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
-        let inverse = vec![Command::SetTerminalNumbers {
-            sheet_id,
-            entity_id,
-            numbers: if had_override { Some(old_display) } else { None },
-        }];
+        // 逆コマンドは変更前のインスタンスへ戻す (端子番号を指す指定も1回のundoでそのまま戻る)
+        let inverse = vec![Command::UpdateEntity { sheet_id, entity: Entity::Symbol(old) }];
         Ok((ops, inverse))
     }
 
@@ -1865,13 +1836,6 @@ impl Engine {
         }
 
         // ここまでは読み取りだけ。検証が済んだので、ここから先だけ書き込む
-        let new_jumpers = inst.attrs.get("jumpers").map(|spec| crate::terminal_chart::rewrite_jumper_labels(spec, &rename));
-        let new_pin_groups =
-            inst.attrs.get(crate::pin_groups::PIN_GROUPS_ATTR).map(|spec| rewrite_pin_group_ranges(spec, &rename));
-        let new_accessories = inst
-            .attrs
-            .get("accessories")
-            .map(|spec| crate::terminal_chart::rewrite_accessory_labels(spec, &rename));
         // 段aのピンを用紙上の同じ座標に留めるための平行移動 (回転・反転を通した向きで)
         let shift = crate::netlist::rotate_local(
             crate::geometry::Point::new(crate::symbol::level_origin_shift(old_levels, levels), 0.0),
@@ -1894,27 +1858,7 @@ impl Engine {
                 new_display.join(","),
             );
         }
-        if let Some(nj) = new_jumpers {
-            if nj.is_empty() {
-                inst.attrs.remove("jumpers");
-            } else {
-                inst.attrs.insert("jumpers".to_string(), nj);
-            }
-        }
-        if let Some(npg) = new_pin_groups {
-            if npg.is_empty() {
-                inst.attrs.remove(crate::pin_groups::PIN_GROUPS_ATTR);
-            } else {
-                inst.attrs.insert(crate::pin_groups::PIN_GROUPS_ATTR.to_string(), npg);
-            }
-        }
-        if let Some(na) = new_accessories {
-            if na.is_empty() {
-                inst.attrs.remove("accessories");
-            } else {
-                inst.attrs.insert("accessories".to_string(), na);
-            }
-        }
+        follow_terminal_labels(&mut inst.attrs, &rename);
 
         let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
         let inverse = vec![Command::SetTerminalLevels { sheet_id, entity_id, levels: old_levels }];
@@ -1974,16 +1918,6 @@ impl Engine {
                 rename.insert(old_label.clone(), new_label.clone());
             }
         }
-        let new_jumpers =
-            inst.attrs.get("jumpers").map(|spec| crate::terminal_chart::rewrite_jumper_labels(spec, &rename));
-        let new_pin_groups = inst
-            .attrs
-            .get(crate::pin_groups::PIN_GROUPS_ATTR)
-            .map(|spec| rewrite_pin_group_ranges(spec, &rename));
-        let new_accessories = inst
-            .attrs
-            .get("accessories")
-            .map(|spec| crate::terminal_chart::rewrite_accessory_labels(spec, &rename));
         let old = inst.clone();
 
         let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
@@ -2000,27 +1934,7 @@ impl Engine {
                 new_display.join(","),
             );
         }
-        if let Some(nj) = new_jumpers {
-            if nj.is_empty() {
-                inst.attrs.remove("jumpers");
-            } else {
-                inst.attrs.insert("jumpers".to_string(), nj);
-            }
-        }
-        if let Some(npg) = new_pin_groups {
-            if npg.is_empty() {
-                inst.attrs.remove(crate::pin_groups::PIN_GROUPS_ATTR);
-            } else {
-                inst.attrs.insert(crate::pin_groups::PIN_GROUPS_ATTR.to_string(), npg);
-            }
-        }
-        if let Some(na) = new_accessories {
-            if na.is_empty() {
-                inst.attrs.remove("accessories");
-            } else {
-                inst.attrs.insert("accessories".to_string(), na);
-            }
-        }
+        follow_terminal_labels(&mut inst.attrs, &rename);
 
         let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
         let inverse = vec![Command::UpdateEntity { sheet_id, entity: Entity::Symbol(old) }];
@@ -2107,6 +2021,38 @@ fn rewrite_pin_group_ranges(spec: &str, rename: &std::collections::BTreeMap<Stri
         })
         .collect::<Vec<_>>()
         .join(",")
+}
+
+/// 端子番号が `rename` (旧表示ラベル→新表示ラベル) で変わるとき、端子番号を指している指定
+/// (ジャンパ・ピングループ・付属品の位置・内外の入れ替え) を、同じ端子を指すように書き換える。
+fn follow_terminal_labels(
+    attrs: &mut std::collections::BTreeMap<String, String>,
+    rename: &std::collections::BTreeMap<String, String>,
+) {
+    use crate::terminal_chart::{rewrite_accessory_labels, rewrite_jumper_labels, ACCESSORIES_ATTR, SWAPPED_ATTR};
+    let swapped = |spec: &str| {
+        spec.split(',')
+            .map(|item| match rename.get(item.trim()) {
+                Some(new) => item.replacen(item.trim(), new, 1),
+                None => item.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    for key in ["jumpers", crate::pin_groups::PIN_GROUPS_ATTR, ACCESSORIES_ATTR, SWAPPED_ATTR] {
+        let Some(spec) = attrs.get(key) else { continue };
+        let new = match key {
+            "jumpers" => rewrite_jumper_labels(spec, rename),
+            ACCESSORIES_ATTR => rewrite_accessory_labels(spec, rename),
+            SWAPPED_ATTR => swapped(spec),
+            _ => rewrite_pin_group_ranges(spec, rename),
+        };
+        if new.is_empty() {
+            attrs.remove(key);
+        } else {
+            attrs.insert(key.to_string(), new);
+        }
+    }
 }
 
 /// 端子番号を振れるのは端子台シンボルだけ (`RenumberTerminals`/`SetTerminalNumbers`)。
@@ -5161,8 +5107,8 @@ mod tests {
         );
     }
 
-    /// A jumper item the editor cannot read (or that names a terminal the block does not have) is carried through a renumbering unchanged, so the design check keeps pointing at it and undo brings the attribute back byte for byte here — this holds whenever the old and new label sets do not overlap (see `undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap` for the documented exception).
-    /// 読めないジャンパの項目 (や端子台に無い端子を指す項目) は採番をそのまま通り抜けるので、図面検証はそれを指し続け、undoで属性は1バイトも変わらず戻る (ここでは旧番号と新番号のラベル集合が重ならないため。重なる場合の例外は`undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap`を参照)。
+    /// A jumper item the editor cannot read (or that names a terminal the block does not have) is carried through a renumbering unchanged, so the design check keeps pointing at it and undo brings the attribute back byte for byte here.
+    /// 読めないジャンパの項目 (や端子台に無い端子を指す項目) は採番をそのまま通り抜けるので、図面検証はそれを指し続け、undoで属性は1バイトも変わらず戻る。
     #[test]
     fn a_broken_jumper_item_survives_a_renumbering_and_comes_back_unchanged_on_undo() {
         let (mut engine, sheet_id, id) = terminal_engine("terminal_block_8p");
@@ -5193,10 +5139,10 @@ mod tests {
         );
     }
 
-    /// The undo of a renumbering does NOT always restore an unreadable jumper item byte for byte: when the old and new label sets overlap, a token the forward rewrite could not resolve as an old label (because it never existed under the old numbering) can become resolvable as a new label on the reverse pass, so the reverse rewrite touches an item the forward rewrite left alone. This is a documented corner case (docs/05-wire-management), not a bug this task fixes.
-    /// 採番のundoは、読めないジャンパの項目を必ずしも1バイトも変えずに戻すとは限らない: 旧番号と新番号のラベル集合が重なると、順方向では旧番号として解決できなかったトークン(旧番号には存在しなかったため)が、逆方向では新番号として解決できてしまうことがあり、順方向では触れなかった項目に逆方向だけが触れてしまう。これはドキュメント化済みの境界事例 (docs/05-wire-management) であり、このタスクで直す不具合ではない。
+    /// Undo restores an unreadable jumper item exactly even when the old and new terminal numbers overlap.
+    /// 旧番号と新番号が重なる場合でも、undoは読めないジャンパの項目を1バイトも変えずに元へ戻す。
     #[test]
-    fn undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap() {
+    fn undoing_a_renumbering_restores_an_unreadable_item_when_old_and_new_labels_overlap() {
         let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
         // 「5」は旧番号(1..4)には存在しないが、開始番号2の採番後の新番号(2..5)には存在するようになる
         // (旧集合{1,2,3,4}と新集合{2,3,4,5}が重なる)
@@ -5210,11 +5156,7 @@ mod tests {
             "採番時点では「5」を旧番号として解決できないので、項目はそのまま残る"
         );
         engine.undo().unwrap();
-        assert_ne!(
-            jumpers_attr(&engine, sheet_id, id).as_deref(),
-            Some("5-2"),
-            "undoでは「5」が新番号として解決できてしまうため、1バイトも変わらずには戻らない (境界事例)"
-        );
+        assert_eq!(jumpers_attr(&engine, sheet_id, id).as_deref(), Some("5-2"));
     }
 
     /// Undoing a renumbering restores a pin-group spec byte for byte, spacing included: the rewrite only replaces the terminal-number tokens it recognises.
@@ -5935,6 +5877,100 @@ mod tests {
             Some("1,2,3,5,6,7,8,9,4")
         );
         assert_eq!(jumpers_attr(&engine, sheet_id, id).as_deref(), Some("5-6"), "4→5・5→6に追従");
+    }
+
+    /// 端子台1台の属性 (`attrs`) の写し。
+    fn terminal_attrs(engine: &Engine, sheet_id: SheetId, id: EntityId) -> std::collections::BTreeMap<String, String> {
+        match engine.project().sheet(sheet_id).unwrap().entities.get(&id) {
+            Some(Entity::Symbol(s)) => s.attrs.clone(),
+            other => panic!("シンボルではない: {other:?}"),
+        }
+    }
+
+    /// 4極の端子台に、端子2の前の付属品・末尾の付属品・端子3の内外スワップを指定したエンジン。
+    fn terminal_engine_with_accessory_and_swap() -> (Engine, SheetId, EntityId) {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+        for (key, value) in [("accessories", "2:partition:SAMPLE-PT,end:end_bracket:SAMPLE-EB"), ("swapped", "3")] {
+            let cmd = set_attr_command(&engine, sheet_id, id, key, value);
+            engine.execute(cmd).unwrap();
+        }
+        (engine, sheet_id, id)
+    }
+
+    /// After renumbering a terminal block, each accessory stays in front of the same terminal and each swapped terminal stays swapped.
+    /// 端子番号を振り直した後も、付属品は同じ端子の前に残り、内外を入れ替えた端子は入れ替わったままになる。
+    #[test]
+    fn renumbering_terminals_keeps_accessories_and_swaps_on_the_same_terminals() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        engine
+            .execute(Command::RenumberTerminals { sheet_id, entity_id: id, start: 11, step: 1, prefix: String::new() })
+            .unwrap();
+        let attrs = terminal_attrs(&engine, sheet_id, id);
+        assert_eq!(attrs["accessories"], "12:partition:SAMPLE-PT,end:end_bracket:SAMPLE-EB");
+        assert_eq!(attrs["swapped"], "13");
+    }
+
+    /// Typing new terminal numbers in a different order moves each accessory and swap with its terminal.
+    /// 端子番号を並べ替えて直接指定すると、付属品と内外スワップは元の端子について移る。
+    #[test]
+    fn setting_terminal_numbers_moves_accessories_and_swaps_with_their_terminals() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        let numbers = Some(["4", "3", "2", "1"].map(String::from).to_vec());
+        engine.execute(Command::SetTerminalNumbers { sheet_id, entity_id: id, numbers }).unwrap();
+        let attrs = terminal_attrs(&engine, sheet_id, id);
+        assert_eq!(attrs["accessories"], "3:partition:SAMPLE-PT,end:end_bracket:SAMPLE-EB");
+        assert_eq!(attrs["swapped"], "2");
+    }
+
+    /// One undo after renumbering terminals restores the numbers, accessories and swaps exactly, even entries that named a terminal the block did not have.
+    /// 端子番号の振り直しは1回のundoで、番号・付属品・内外スワップがそのまま元に戻る (端子台に無い番号を指していた項目も含む)。
+    #[test]
+    fn undo_of_a_terminal_renumbering_restores_accessories_and_swaps_exactly() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        let cmd = set_attr_command(&engine, sheet_id, id, "swapped", "3,11");
+        engine.execute(cmd).unwrap();
+        let before = terminal_attrs(&engine, sheet_id, id);
+        engine
+            .execute(Command::RenumberTerminals { sheet_id, entity_id: id, start: 11, step: 1, prefix: String::new() })
+            .unwrap();
+        let after = terminal_attrs(&engine, sheet_id, id);
+        engine.undo().unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id), before);
+        engine.redo().unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id), after);
+    }
+
+    /// Inserting spare terminals keeps a swapped terminal swapped under its new number, and accessories stay on the same terminals; one undo restores both.
+    /// 予備端子を挿入して番号が繰り下がっても、内外を入れ替えた端子は新しい番号で入れ替わったままになり、付属品も同じ端子に残る。1回のundoで元に戻る。
+    #[test]
+    fn inserting_spares_keeps_swaps_and_accessories_on_the_same_terminals() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        let before = terminal_attrs(&engine, sheet_id, id);
+        engine
+            .execute(Command::InsertSpareTerminals {
+                sheet_id,
+                entity_id: id,
+                after: Some("1".to_string()),
+                count: 2,
+                renumber_following: true,
+            })
+            .unwrap();
+        let attrs = terminal_attrs(&engine, sheet_id, id);
+        assert_eq!(attrs["swapped"], "5");
+        assert_eq!(attrs["accessories"], "4:partition:SAMPLE-PT,end:end_bracket:SAMPLE-EB");
+        engine.undo().unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id), before);
+    }
+
+    /// Adding a level to a terminal block keeps a swapped terminal swapped on its first level, and one undo restores it.
+    /// 段を増やしても、内外を入れ替えた端子は1段目で入れ替わったままになり、1回のundoで元に戻る。
+    #[test]
+    fn adding_a_level_keeps_a_swapped_terminal_swapped() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        engine.execute(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 2 }).unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id)["swapped"], "3a");
+        engine.undo().unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id)["swapped"], "3");
     }
 
     /// A count of zero is refused without touching the drawing.
