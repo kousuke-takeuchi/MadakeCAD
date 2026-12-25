@@ -22,6 +22,7 @@ import { useUiStore } from "../stores/ui";
 import SymbolEditorCanvas from "./SymbolEditorCanvas.vue";
 import SymbolPreview from "./SymbolPreview.vue";
 
+import { useModal } from "./modalRegistry";
 const editor = useSymbolEditorStore();
 const ui = useUiStore();
 const { t, te, locale } = useI18n();
@@ -79,6 +80,9 @@ async function openFolder() {
   const { path, opened } = await editor.openUserFolder();
   ui.log(t(opened ? "symbolEditor.folderOpenedLog" : "symbolEditor.folderHintLog", { path }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => editor.open && !!editor.draft, () => (editor.pickerOpen ? editor.closePicker() : close()));
 </script>
 
 <template>
@@ -327,10 +331,10 @@ async function openFolder() {
           <button class="btn secondary" @click="discard">{{ t("symbolEditor.discard") }}</button>
         </template>
         <template v-else>
-          <button class="btn secondary" @click="close">{{ t("symbolEditor.cancel") }}</button>
           <button class="btn primary" :disabled="!editor.canSave" @click="save">
             {{ t(editor.saving ? "symbolEditor.saving" : "symbolEditor.save") }}
           </button>
+          <button class="btn secondary" @click="close">{{ t("symbolEditor.cancel") }}</button>
         </template>
       </div>
     </div>

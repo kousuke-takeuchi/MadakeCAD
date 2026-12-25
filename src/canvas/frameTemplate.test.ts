@@ -117,6 +117,32 @@ describe("表題欄のバインド解決", () => {
     expect(resolveBinds("{title_block.rev}", ctx)).toBe("A");
   });
 
+  // ja: 配置比較用の複製シートは全シート数に数えないので、シート1枚と複製2枚なら元のシートの全シート数は1になる
+  it("does not count layout-comparison copies in the sheet total", () => {
+    const original = sheet();
+    const copies = ["c1", "c2"].map((id) => sheet([], { id, variant_of: original.id }));
+    const project = { name: "t", sheets: [original, ...copies] } as unknown as Project;
+    expect(bindContextForProject(project, original)).toMatchObject({ sheetNo: 1, sheetTotal: 1 });
+  });
+
+  // ja: 複製シートの全シート数は、そのシート自身の番号より小さくならない
+  it("never shows a copy a sheet total below its own number", () => {
+    const original = sheet();
+    const copies = ["c1", "c2"].map((id) => sheet([], { id, variant_of: original.id }));
+    const project = { name: "t", sheets: [original, ...copies] } as unknown as Project;
+    expect(bindContextForProject(project, copies[0])).toMatchObject({ sheetNo: 2, sheetTotal: 2 });
+    expect(bindContextForProject(project, copies[1])).toMatchObject({ sheetNo: 3, sheetTotal: 3 });
+  });
+
+  // ja: 複製シートが途中にあるときの全シート数は、複製でない最後のシートの番号になる
+  it("uses the number of the last original sheet as the total when a copy sits in between", () => {
+    const original = sheet();
+    const last = sheet([], { id: "s3" });
+    const project = { name: "t", sheets: [original, sheet([], { id: "c1", variant_of: original.id }), last] } as unknown as Project;
+    expect(bindContextForProject(project, original).sheetTotal).toBe(3);
+    expect(bindContextForProject(project, last)).toMatchObject({ sheetNo: 3, sheetTotal: 3 });
+  });
+
   // ja: {date} {scale} {designer} {approver} は表題欄の日付・尺度・設計・承認の別名として同じ値になる
   it("treats {date}, {scale}, {designer} and {approver} as aliases of the title-block fields", () => {
     const ctx = bindContextForSheet(sheet());

@@ -968,7 +968,7 @@ pub fn project_sheet_to_dxf(
     symbols: &[SymbolDef],
 ) -> Option<(String, ExportReport)> {
     let sheet = project.sheet(sheet_id)?;
-    let frame = crate::frame_template::for_project(project);
+    let frame = crate::frame_template::for_sheet(project, sheet);
     Some(sheet_to_dxf_with_frame(
         sheet,
         symbols,
@@ -1283,17 +1283,10 @@ pub fn sheet_to_dxf_with_frame(
             w.pair(30, 0);
         }
     }
-    // 線番
-    for net in crate::netlist::extract_wire_nets(sheet, symbols) {
-        let Some(no) = net
-            .wire_no
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        else {
-            continue;
-        };
-        let Some((a, b)) = crate::svg::longest_segment(sheet, &net.wire_ids) else {
+    // 線番。シートが線番を描かない設定なら出さない (SVG・画面と同じ)
+    let numbers = if sheet.hide_wire_numbers { Vec::new() } else { crate::svg::wires_by_number(sheet, symbols) };
+    for (no, wire_ids) in numbers {
+        let Some((a, b)) = crate::svg::longest_segment(sheet, &wire_ids) else {
             continue;
         };
         let mid = crate::svg::midpoint(&a, &b);
@@ -1452,6 +1445,47 @@ pub struct DxfImportOptions {
 
 /// グループコードと値の並び。
 type Pairs = Vec<(i32, String)>;
+
+/// DXFファイルの中身を文字列にする。
+///
+/// UTF-8 (BOMは落とす) として正しければそのまま読む (AutoCAD 2007以降はコードページの指定に
+/// 関係なくUTF-8)。そうでなければヘッダの`$DWGCODEPAGE`の文字コードで読み、指定が無いか
+/// 知らない指定ならShift_JIS (CP932) とみなす。
+pub fn decode_dxf_bytes(bytes: &[u8]) -> String {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.to_string();
+    }
+    code_page_of(bytes)
+        .unwrap_or(encoding_rs::SHIFT_JIS)
+        .decode_without_bom_handling(bytes)
+        .0
+        .into_owned()
+}
+
+/// ヘッダの`$DWGCODEPAGE` (変数名の次が群コード3、その次が値) が指す文字コード。
+fn code_page_of(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
+    let mut lines = bytes.split(|b| *b == b'\n').map(<[u8]>::trim_ascii);
+    lines.find(|line| *line == b"$DWGCODEPAGE")?;
+    let name = lines.nth(1)?.to_ascii_uppercase();
+    Some(match name.as_slice() {
+        b"ANSI_874" => encoding_rs::WINDOWS_874,
+        b"ANSI_932" => encoding_rs::SHIFT_JIS,
+        b"ANSI_936" => encoding_rs::GBK,
+        b"ANSI_949" => encoding_rs::EUC_KR,
+        b"ANSI_950" => encoding_rs::BIG5,
+        b"ANSI_1250" => encoding_rs::WINDOWS_1250,
+        b"ANSI_1251" => encoding_rs::WINDOWS_1251,
+        b"ANSI_1252" => encoding_rs::WINDOWS_1252,
+        b"ANSI_1253" => encoding_rs::WINDOWS_1253,
+        b"ANSI_1254" => encoding_rs::WINDOWS_1254,
+        b"ANSI_1255" => encoding_rs::WINDOWS_1255,
+        b"ANSI_1256" => encoding_rs::WINDOWS_1256,
+        b"ANSI_1257" => encoding_rs::WINDOWS_1257,
+        b"ANSI_1258" => encoding_rs::WINDOWS_1258,
+        _ => return None,
+    })
+}
 
 /// DXFを (コード, 値) の並びへ分解する。
 pub fn parse_pairs(input: &str) -> Result<Pairs, DxfError> {
@@ -3433,5 +3467,116 @@ mod tests {
         assert!(crate::block::is_view(&back("U7")));
         assert!(!crate::block::is_view(&back("U8")));
         assert!(dxf.contains("BLOCK_VIEW"), "部分表示の属性が書き出される");
+    }
+
+    /// When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer.
+    /// 渡りで線番5と6の配線がつながっていても、DXFの線番レイヤには5と6の両方が書き出される。
+    #[test]
+    fn dxf_prints_both_wire_numbers_of_a_jumpered_net() {
+        assert_eq!(exported_wire_numbers(&crate::svg::jumpered_numbered_sheet("5", "6")), vec!["5", "6"]);
+    }
+
+    /// 書き出したDXFの線番レイヤの文字 (文字順)。
+    fn exported_wire_numbers(sheet: &Sheet) -> Vec<String> {
+        let (dxf, _) = sheet_to_dxf(sheet, &crate::symbol::sheet_symbol_defs(sheet), &[]);
+        let pairs = parse_pairs(&dxf).unwrap();
+        let mut numbers: Vec<String> = records(&pairs)
+            .iter()
+            .filter(|r| r.kind == "TEXT" && r.layer() == LAYER_WIRENO)
+            .map(|r| r.text())
+            .collect();
+        numbers.sort();
+        numbers
+    }
+
+    /// When two wires that are not connected both carry number 5, the DXF carries 5 for each of them.
+    /// つながっていない2本の配線がどちらも線番5のとき、DXFにはそれぞれの配線の5が書き出される。
+    #[test]
+    fn dxf_prints_the_same_wire_number_on_each_unconnected_net() {
+        assert_eq!(exported_wire_numbers(&crate::svg::numbered_rows_sheet(&["5", "5"])), vec!["5", "5"]);
+    }
+
+    /// A sheet set to hide its wire numbers is exported to DXF without them, and its wires are still drawn.
+    /// 線番を描かない設定のシートをDXFに書き出すと、線番は出力されず、配線は出力される。
+    #[test]
+    fn dxf_leaves_out_hidden_wire_numbers() {
+        let mut sheet = crate::svg::numbered_rows_sheet(&["5", "6"]);
+        sheet.hide_wire_numbers = true;
+        assert!(exported_wire_numbers(&sheet).is_empty());
+        let (_, report) = sheet_to_dxf(&sheet, &defs(&sheet), &[]);
+        assert_eq!(report.counts.get("wire"), Some(&2));
+    }
+
+    /// DXFの1行テキスト1つだけを持つファイルを組み立てる。`codepage`はヘッダの文字コード指定。
+    fn dxf_with_text(codepage: Option<&str>, text: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"0\nSECTION\n2\nHEADER\n");
+        if let Some(cp) = codepage {
+            out.extend_from_slice(format!("9\n$DWGCODEPAGE\n3\n{cp}\n").as_bytes());
+        }
+        out.extend_from_slice(b"0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\nMISC\n10\n10\n20\n10\n40\n2.5\n1\n");
+        out.extend_from_slice(text);
+        out.extend_from_slice(b"\n0\nENDSEC\n0\nEOF\n");
+        out
+    }
+
+    /// 読み込んだシートの注記の文字。
+    fn imported_texts(bytes: &[u8]) -> Vec<String> {
+        let (project, _) = import_dxf(&decode_dxf_bytes(bytes), "t", &DxfImportOptions::default()).unwrap();
+        project.sheets[0]
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Text(t) => Some(t.text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn sjis(s: &str) -> Vec<u8> {
+        encoding_rs::SHIFT_JIS.encode(s).0.into_owned()
+    }
+
+    /// A Shift_JIS DXF that declares code page ANSI_932 is imported with its Japanese text intact.
+    /// 文字コードにANSI_932を指定したShift_JISのDXFは、日本語が化けずに読み込まれる。
+    #[test]
+    fn a_shift_jis_dxf_keeps_its_japanese_text() {
+        let bytes = dxf_with_text(Some("ANSI_932"), &sjis("制御盤の表示"));
+        assert_eq!(imported_texts(&bytes), vec!["制御盤の表示"]);
+    }
+
+    /// A DXF that is not UTF-8 and names no code page is read as Shift_JIS.
+    /// UTF-8ではなく文字コードの指定もないDXFは、Shift_JISとして読み込まれる。
+    #[test]
+    fn a_dxf_without_a_code_page_falls_back_to_shift_jis() {
+        let bytes = dxf_with_text(None, &sjis("非常停止"));
+        assert_eq!(imported_texts(&bytes), vec!["非常停止"]);
+    }
+
+    /// A code page other than Japanese written in the DXF header is honoured, so Western accented letters survive.
+    /// DXFのヘッダに書かれた日本語以外の文字コードも使われ、欧文のアクセント付き文字が化けない。
+    #[test]
+    fn a_western_code_page_is_honoured() {
+        let bytes = dxf_with_text(Some("ANSI_1252"), b"Schl\xfctz 24V");
+        assert_eq!(imported_texts(&bytes), vec!["Schl\u{fc}tz 24V"]);
+    }
+
+    /// A UTF-8 DXF that starts with a byte order mark is imported, and the mark does not appear in the text.
+    /// 先頭にBOMが付いたUTF-8のDXFも読み込まれ、BOMは文字に混ざらない。
+    #[test]
+    fn a_utf8_dxf_with_a_bom_is_read() {
+        let mut bytes = vec![0xef, 0xbb, 0xbf];
+        bytes.extend(dxf_with_text(None, "電源".as_bytes()));
+        assert!(!decode_dxf_bytes(&bytes).starts_with('\u{feff}'));
+        assert_eq!(imported_texts(&bytes), vec!["電源"]);
+    }
+
+    /// A plain UTF-8 DXF is read as it is, even when its header names an older code page.
+    /// UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。
+    #[test]
+    fn a_utf8_dxf_is_unchanged_whatever_the_header_says() {
+        let bytes = dxf_with_text(Some("ANSI_1252"), "電源".as_bytes());
+        assert_eq!(decode_dxf_bytes(&bytes).as_bytes(), &bytes[..]);
+        assert_eq!(imported_texts(&bytes), vec!["電源"]);
     }
 }

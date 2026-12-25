@@ -887,7 +887,7 @@ fn random_source(seed: u64, cols: usize, rows: usize, pins: usize, nets: usize, 
 }
 
 /// An invented sheet of 8 columns of 5 units (8 pins each, U1 to U40) and 120 nets: in each pair of columns (1-2, 3-4, 5-6, 7-8) the units of a row are
-/// joined pin to pin (a third of these nets also leave the sheet to X1 to X3, so they carry tags), neighbours in the left column of a pair are joined,
+/// joined pin to pin (a third of these nets also leave the sheet to X1 and X2, so they carry tags), neighbours in the left column of a pair are joined,
 /// and 24 nets run from a left column of a pair to the right column of the next pair, over three columns.
 fn large_source() -> (Project, Vec<Vec<String>>) {
     let name = |c: usize, r: usize| format!("U{}", c * 5 + r + 1);
@@ -916,7 +916,7 @@ fn large_source() -> (Project, Vec<Vec<String>>) {
     list.retain(|(_, m)| m.iter().all(|p| seen.insert(p.clone())));
     assert_eq!(list.len(), 120);
     let mut units: Vec<(String, usize)> = (0..8).flat_map(|c| (0..5).map(move |r| (name(c, r), 8))).collect();
-    units.extend((1..=3).map(|i| (format!("X{i}"), 30)));
+    units.extend((1..=2).map(|i| (format!("X{i}"), 30)));
     let u: Vec<(&str, usize)> = units.iter().map(|(r, n)| (r.as_str(), *n)).collect();
     let m: Vec<(&str, Vec<(&str, &str)>)> = list.iter().map(|(n, m)| (n.as_str(), m.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect())).collect();
     let nets: Vec<(&str, &[(&str, &str)])> = m.iter().map(|(n, m)| (*n, m.as_slice())).collect();

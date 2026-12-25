@@ -66,18 +66,43 @@ export function zoneAt(sheet: Sheet, p: Point): string {
   return `${String.fromCharCode(65 + (row % 26))}${col + 1}`;
 }
 
+/** ゾーンアドレスの順 (行の英字→列の数)。文字列のまま比べると "A10" が "A2" より前になる。 */
+export function compareZones(a: string, b: string): number {
+  return a.charCodeAt(0) - b.charCodeAt(0) || Number(a.slice(1)) - Number(b.slice(1));
+}
+
+/** 所在の並び: シート→ゾーン→上から下→左から右→id (madake-core xref::site_order と同じ)。 */
+function compareSites(
+  a: { sheet_no: number; zone: string },
+  b: { sheet_no: number; zone: string },
+  pa: Point,
+  pb: Point,
+  idA: string,
+  idB: string,
+): number {
+  return (
+    a.sheet_no - b.sheet_no ||
+    compareZones(a.zone, b.zone) ||
+    pa.y - pb.y ||
+    pa.x - pb.x ||
+    (idA < idB ? -1 : idA > idB ? 1 : 0)
+  );
+}
+
 /**
  * プロジェクト内の全ネットラベルの所在を、ラベル名ごとにまとめて返す。
- * 並びはシート順→ゾーン順→ラベルid順で決定的。
+ * 並びはシート順→ゾーン順→位置 (上から下、左から右) →ラベルid順で決定的。
  */
 export function labelSites(project: Project): Map<string, NetSite[]> {
   const out = new Map<string, NetSite[]>();
+  const placed = new Map<string, Point>();
   project.sheets.forEach((sheet, i) => {
     for (const entity of Object.values(sheet.entities)) {
       if (entity.kind !== "net_label") continue;
       const name = entity.name.trim();
       if (!name) continue;
       const zone = zoneAt(sheet, entity.at);
+      placed.set(entity.id, entity.at);
       const site: NetSite = {
         sheet_id: sheet.id,
         sheet_no: i + 1,
@@ -93,11 +118,8 @@ export function labelSites(project: Project): Map<string, NetSite[]> {
     }
   });
   for (const sites of out.values()) {
-    sites.sort(
-      (a, b) =>
-        a.sheet_no - b.sheet_no ||
-        (a.zone < b.zone ? -1 : a.zone > b.zone ? 1 : 0) ||
-        (a.label_id < b.label_id ? -1 : a.label_id > b.label_id ? 1 : 0),
+    sites.sort((a, b) =>
+      compareSites(a, b, placed.get(a.label_id)!, placed.get(b.label_id)!, a.label_id, b.label_id),
     );
   }
   return out;
@@ -152,6 +174,10 @@ export function sheetXrefs(project: Project | null, sheetId: string): Map<string
         out.set(entity.id, own);
         continue;
       }
+    }
+    // 相互参照を出さないシート: 自分の tag_dest 以外は何も付けない (madake-core xref::sheet_xrefs と同じ)
+    if (sheet.xref_style === "none") continue;
+    if (tag === "left" || tag === "right") {
       if (sheet.xref_style === "sheet_name") {
         const names = destNamesFrom(sites, sheetId, name);
         if (names) out.set(entity.id, names);
@@ -215,6 +241,7 @@ export interface DeviceSite {
  */
 export function deviceSites(project: Project): Map<string, DeviceSite[]> {
   const out = new Map<string, DeviceSite[]>();
+  const placed = new Map<string, Point>();
   const annotated = annotatedInstances(project);
   project.sheets.forEach((sheet, i) => {
     if (sheet.variant_of) return;
@@ -225,6 +252,7 @@ export function deviceSites(project: Project): Map<string, DeviceSite[]> {
       const reference = entity.reference.trim();
       if (!reference) continue;
       const zone = zoneAt(sheet, entity.at);
+      placed.set(entity.id, entity.at);
       const site: DeviceSite = {
         sheet_id: sheet.id,
         sheet_no: i + 1,
@@ -240,11 +268,8 @@ export function deviceSites(project: Project): Map<string, DeviceSite[]> {
     }
   });
   for (const sites of out.values()) {
-    sites.sort(
-      (a, b) =>
-        a.sheet_no - b.sheet_no ||
-        (a.zone < b.zone ? -1 : a.zone > b.zone ? 1 : 0) ||
-        (a.entity_id < b.entity_id ? -1 : a.entity_id > b.entity_id ? 1 : 0),
+    sites.sort((a, b) =>
+      compareSites(a, b, placed.get(a.entity_id)!, placed.get(b.entity_id)!, a.entity_id, b.entity_id),
     );
   }
   return out;
@@ -280,6 +305,7 @@ export function sheetDeviceXrefs(project: Project | null, sheetId: string): Map<
   const out = new Map<string, string>();
   const sheet = project?.sheets.find((s) => s.id === sheetId);
   if (!project || !sheet) return out;
+  if (sheet.xref_style === "none") return out;
   const sites = deviceSites(project);
   const annotated = annotatedInstances(project);
   // 案の複製は元シートの写しなので、元シートの所在を「相手先」として数えない

@@ -394,12 +394,15 @@ export function bindContextForSheet(sheet: Sheet): BindContext {
 
 /** プロジェクトの中の1シートとしての文脈 (シート番号・総数が入る)。 */
 export function bindContextForProject(project: Project, sheet: Sheet): BindContext {
-  const index = project.sheets.findIndex((s) => s.id === sheet.id);
+  const sheetNo = Math.max(0, project.sheets.findIndex((s) => s.id === sheet.id)) + 1;
+  // 配置比較用の複製シートは総数に数えない。総数は「複製でない最後のシートの番号」で、自分の番号を
+  // 下回らない (madake-core frame_template::BindContext::for_project と同じ)
+  const lastReal = project.sheets.reduce((last, s, i) => (s.variant_of ? last : i + 1), 0);
   return {
     ...bindContextForSheet(sheet),
     projectName: project.name,
-    sheetNo: (index < 0 ? 0 : index) + 1,
-    sheetTotal: project.sheets.length,
+    sheetNo,
+    sheetTotal: Math.max(lastReal, sheetNo),
   };
 }
 

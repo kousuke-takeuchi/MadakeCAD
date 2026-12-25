@@ -359,7 +359,8 @@ export type Entity =
 export type SheetKind = "schematic" | "panel";
 
 /** タグ付きネットラベルの行き先の書き方 (madake-coreの`XrefStyle`)。 */
-export type XrefStyle = "zone" | "sheet_name";
+/** "none" はこのシートに自動の相互参照を描かない (タグ付きラベル自身の tag_dest だけは出す)。 */
+export type XrefStyle = "zone" | "sheet_name" | "none";
 
 export interface Sheet {
   id: string;
@@ -389,6 +390,8 @@ export interface Sheet {
   hide_wire_numbers?: boolean;
   /** タグ付きネットラベルの行き先の書き方。未設定は "zone" (ゾーン住所を旗の外へ)。 */
   xref_style?: XrefStyle;
+  /** このシートだけの図枠テンプレート。未指定ならプロジェクトの図枠に従う。 */
+  frame_template?: string | null;
   /**
    * 整えバリアントの複製なら、その元シートのid (madake-coreの`Sheet::variant_of`)。
    *
@@ -499,8 +502,10 @@ export type Command =
    * (動かない・消えない)。新しい用紙の外に出たエンティティはERC警告
    * (`erc.outside_paper`) で報告するだけで、動かしたり消したりしない。
    */
-  /** シートのタグの行き先の書き方 ("zone" は旗の外へゾーン住所、"sheet_name" は旗の中へ行き先のシート名)。 */
+  /** シートのタグの行き先の書き方 ("zone" は旗の外へゾーン住所、"sheet_name" は旗の中へ行き先のシート名、"none" は自動の相互参照を描かない)。 */
   | { type: "set_sheet_xref_style"; sheet_id: string; style: XrefStyle }
+  /** 1枚のシートだけの図枠テンプレート (null でプロジェクトの図枠へ戻す)。 */
+  | { type: "set_sheet_frame_template"; sheet_id: string; frame_template: string | null }
   | { type: "set_sheet_paper"; sheet_id: string; size: PaperSize; orientation: Orientation }
   | { type: "add_entity"; sheet_id: string; entity: Entity }
   | { type: "update_entity"; sheet_id: string; entity: Entity }
@@ -1327,7 +1332,68 @@ export type ReportKind =
 /** 帳票の出力形式 (CSV or 図枠付き図面シートのPDF)。 */
 export type ReportFormat = "csv" | "pdf";
 
-interface Ipc {
+/** 図面の内訳 (Rustの`ProjectSummary`)。 */
+export interface ProjectSummary {
+  sheets: number;
+  parts: number;
+  wires: number;
+}
+
+export interface AutosaveMeta {
+  id: string;
+  original_path: string | null;
+  project_name: string;
+  /** UNIX秒。 */
+  saved_at: number;
+  summary: ProjectSummary;
+}
+
+/** 復元の一覧の1行 (Rustの`AutosaveEntry`)。 */
+export interface AutosaveEntry {
+  id: string;
+  original_path: string | null;
+  project_name: string;
+  saved_at: number;
+  summary: ProjectSummary | null;
+  file_time: number | null;
+  file_summary: ProjectSummary | null;
+  readable: boolean;
+}
+
+export type BackupKind = "current" | "bak" | "autosave";
+
+export interface BackupCandidate {
+  kind: BackupKind;
+  /** 自動保存のid (`stageAutosave`に渡す)。自動保存でなければnull。 */
+  id: string | null;
+  time: number;
+  summary: ProjectSummary | null;
+  readable: boolean;
+}
+
+export interface RestoreResult {
+  patch: Patch;
+  original_path: string | null;
+}
+
+/** 自動保存と復元の口。Tauri外では何もしない (一覧は空)。 */
+interface RecoveryIpc {
+  /**
+   * `revision`は画面が見ている版。図面がそれと違えば、何も書かず`"stale"`を返す
+   * (画面の持つ保存先が、入れ替わる前の図面のものかもしれない)。
+   */
+  writeAutosave(originalPath: string | null, revision: number): Promise<AutosaveMeta | "stale" | null>;
+  listAutosaves(): Promise<AutosaveEntry[]>;
+  discardAutosave(id: string): Promise<void>;
+  listBackups(path: string): Promise<BackupCandidate[]>;
+  /** 復元する内容を読んで預ける。図面はまだ変わらない。 */
+  stageAutosave(id: string): Promise<void>;
+  stageBackup(path: string, kind: BackupKind): Promise<void>;
+  /** 預けた内容で図面を入れ替える。 */
+  restoreStaged(): Promise<RestoreResult>;
+}
+
+interface Ipc extends RecoveryIpc {
   getProject(): Promise<ProjectSnapshot>;
   /** 部品挿入に並ぶ全シンボル (同梱+ユーザーの`~/MadakeCAD/symbols`。ユーザーが後ろ)。 */
   listSymbols(): Promise<SymbolDef[]>;
@@ -1493,6 +1559,14 @@ interface Ipc {
 }
 
 const tauriIpc: Ipc = {
+  writeAutosave: async (originalPath, revision) =>
+    (await invoke<AutosaveMeta | null>("write_autosave", { originalPath, revision })) ?? "stale",
+  listAutosaves: () => invoke<AutosaveEntry[]>("list_autosaves"),
+  discardAutosave: (id) => invoke<void>("discard_autosave", { id }),
+  listBackups: (path) => invoke<BackupCandidate[]>("list_backups", { path }),
+  stageAutosave: (id) => invoke<void>("stage_autosave", { id }),
+  stageBackup: (path, kind) => invoke<void>("stage_backup", { path, kind }),
+  restoreStaged: () => invoke<RestoreResult>("restore_staged"),
   getProject: () => invoke<ProjectSnapshot>("get_project"),
   listSymbols: () => invoke<SymbolDef[]>("list_symbols"),
   listUserSymbols: () => invoke<SymbolLibrary>("list_user_symbols"),
@@ -1613,6 +1687,13 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const httpIpc: Ipc = {
+  writeAutosave: () => Promise.resolve(null),
+  listAutosaves: () => Promise.resolve([]),
+  discardAutosave: () => Promise.resolve(),
+  listBackups: () => Promise.resolve([]),
+  stageAutosave: () => Promise.reject(new Error("browser mode: not supported")),
+  stageBackup: () => Promise.reject(new Error("browser mode: not supported")),
+  restoreStaged: () => Promise.reject(new Error("browser mode: not supported")),
   getProject: () => http<ProjectSnapshot>("/project"),
   listSymbols: () => http<SymbolDef[]>("/symbols"),
   listUserSymbols: () => http<SymbolLibrary>("/symbols/user"),

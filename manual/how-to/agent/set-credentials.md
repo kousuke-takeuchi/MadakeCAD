@@ -55,7 +55,7 @@ APIキーを使うプロバイダのキーを登録します。CLIを使う場�
 
 :::{tab-item} Windows
 :sync: windows
-資格情報マネージャに保存されます。
+資格情報マネージャーに保存されます。
 :::
 
 :::{tab-item} Linux

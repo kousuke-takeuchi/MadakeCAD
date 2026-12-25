@@ -20,8 +20,13 @@
     "general": {
       "languageGroup": "Sprache",
       "displayLanguage": "Anzeigesprache:",
-      "languageHint": "Englisch ist die Standardsprache. Änderungen gelten sofort (kein Neustart nötig). Die Kataloge für Chinesisch, Spanisch, Französisch und Deutsch werden von der Community gepflegt; fehlende Texte werden auf Englisch angezeigt.",
-      "languageChangedLog": "Einstellungen: Anzeigesprache auf {language} gesetzt"
+      "languageHint": "Der erste Start folgt der Systemsprache. Änderungen gelten sofort (kein Neustart nötig). Chinesisch, Spanisch, Französisch und Deutsch sind teilweise übersetzt; nicht übersetzte Texte werden auf Englisch angezeigt.",
+      "languageChangedLog": "Einstellungen: Anzeigesprache auf {language} gesetzt",
+      "saveGroup": "Speichern",
+      "autosaveEnabled": "Automatisch speichern",
+      "autosaveInterval": "Speicherintervall:",
+      "autosaveMinutes": "Min.",
+      "autosaveHint": "Das automatische Speichern schreibt in eine Wiederherstellungsdatei. Die Projektdatei wird nicht überschrieben."
     },
     "agent": {
       "providerGroup": "Anbieter",
@@ -162,7 +167,7 @@
     "title": "Änderungstabelle bearbeiten",
     "close": "Schließen",
     "note": "ISO 7200 / JIS Z 8311: Die Tabelle sitzt direkt über dem Schriftfeld und wird von der ältesten Änderung unten zur neuesten oben gestapelt.",
-    "hint": "Die Kennbuchstaben werden automatisch fortgezählt (A, B, C ...). Speichern führt einen einzigen Befehl aus (rückgängig machbar) und aktualisiert die Änderungstabelle sowie die Rev. im Schriftfeld.",
+    "hint": "Die Kennzeichen zählen automatisch weiter (A, B, C ...). Beim Speichern werden die Änderungstabelle und die Rev. im Schriftfeld aktualisiert. Speichern ist eine einzige Bearbeitung (Cmd+Z macht sie rückgängig).",
     "col": {
       "mark": "Index",
       "date": "Datum",
@@ -250,6 +255,8 @@
     "jumpLog": "Querverweis: zu {address} ({sheet}) gesprungen"
   },
   "ribbon": {
+    "restoreGroup": "Wiederherstellen",
+    "restoreFromBackup": "Aus Sicherung wiederherstellen...",
     "tab": {
       "home": "Start",
       "project": "Projekt",
@@ -554,6 +561,7 @@
     "saveTitle": "Als Schaltungsmakro speichern",
     "close": "Schließen",
     "ribbonSave": "Als Makro speichern",
+    "ribbonFolder": "Makroordner",
     "nameRow": "Name",
     "namePlaceholder": "z. B. Motorstarter",
     "categoryRow": "Kategorie",
@@ -613,9 +621,11 @@
     "valueSetNeedsKeys": "Weisen Sie mindestens einem Feld einen Schlüssel zu, um einen Wertesatz anzulegen.",
     "place": "Platzieren (R = drehen / Tab = Variante)",
     "placeLog": "Makro „{name}“ wird platziert: Position anklicken (R: drehen, Tab: nächste Variante, Esc: abbrechen)",
+    "placeMirrorLog": "Makro „{name}“ wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Tab: nächste Variante, Esc: abbrechen)",
     "issue": "Makro konnte nicht gelesen werden: {path} ({message})",
     "copiedLog": "{count} Elemente kopiert: Cmd+V zum Einfügen (Betriebsmittelkennzeichen werden neu nummeriert)",
     "pasteLog": "Einfügeposition anklicken (R: drehen, Esc: abbrechen)",
+    "pasteMirrorLog": "Position zum Einfügen anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
     "folderOpenedLog": "Makros: {path} geöffnet",
     "folderHintLog": "Makros: Ihre Makros liegen in {path}"
   },
@@ -712,10 +722,11 @@
     "levelsHint": "1-{max} (level letter added to pin numbers: 1a, 1b, ...)",
     "place": "Platzieren",
     "partsDb": "Bauteildatenbank (gemeinsamer Stamm)",
-    "partsHint": "Beim Auswählen und Platzieren werden Teilenummer und Bemessungswerte in die Zeichnung übernommen. Teile werden über den KI-Chat registriert.",
+    "partsHint": "Beim Platzieren werden Artikelnummer und Nennwerte eingetragen (Teile über den KI-Chat registrieren)",
     "placeLog": "Symbol wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
+    "placeNamedLog": "Symbol „{name}“ wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
     "placePartLog": "Bauteil {part} wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
-    "noSymbolLog": "Bauteil {part}: kein Standardsymbol, oder das Symbol ist unbekannt (symbol_id: {symbol})",
+    "noSymbolLog": "Bauteil {part}: kein Standardsymbol, oder das Symbol ist unbekannt (Symbol: {symbol})",
     "terminalBlock": "Klemmleiste (N Pole)",
     "connector": "Steckverbinder (N Pole)",
     "category": {
@@ -776,7 +787,7 @@
     "ribbonButton": "PDF-Mappe",
     "title": "Gesamten Zeichnungssatz als eine PDF-Datei exportieren",
     "close": "Schließen",
-    "note": "Seitenreihenfolge: Deckblatt (Projektname, Blattliste, letzte Änderung), alle Schaltplanblätter, danach die gewählten Auswertungen.",
+    "note": "Seitenfolge: Deckblatt (Projektname, Blattliste, letzte Revision), alle Blätter (Schaltplan und Schrankaufbau), dann die gewählten Berichte.",
     "reportsLabel": "Auswertungen:",
     "coverLabel": "Deckblatt:",
     "cover": "Deckblatt hinzufügen",
@@ -816,7 +827,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Wählen Sie benachbarte Klemmen aus und fügen Sie eine Steckbrücke hinzu. Jede Bearbeitung läuft über einen Befehl, sodass Cmd+Z sie zurücknimmt.",
+    "jumperHint": "Benachbarte Klemmen auswählen und eine Brücke einsetzen. Cmd+Z macht es rückgängig.",
     "check": "Klemmleiste prüfen",
     "checkPending": "Noch nicht geprüft",
     "checkOk": "Kein Problem gefunden",
@@ -826,7 +837,7 @@
     "insertSpare": "Insert spare",
     "spareInsert": {
       "title": "Insert spare terminal",
-      "description": "One update_entity (symbol_id + terminal_numbers)",
+      "description": "Fügt Reserveklemmen an der gewählten Position ein. Das Einfügen ist eine einzige Bearbeitung (Cmd+Z macht sie rückgängig).",
       "positionLabel": "Insert position:",
       "positionEnd": "At the end",
       "positionAfter": "After {after}",
@@ -851,7 +862,7 @@
     "levels": {
       "label": "Ebenen",
       "description": "Wechselt diese Klemmenleiste zwischen einstufig und mehrstufig. Pinbelegung, Tabelle und Anschlussplan folgen.",
-      "hint": "Das Verringern der Ebenen wird abgelehnt, wenn Verdrahtung, Brücken, Pin-Gruppen oder Zubehör noch auf die verschwindende Ebene verweisen. Ebene 1 führt zurück zur einstufigen symbol_id (niemals zu einem \"_1l\"-Alias).",
+      "hint": "Die Etagenzahl lässt sich nicht verringern, solange die entfallende Etage noch Verdrahtung, Brücken, Pin-Gruppen oder Zubehör trägt.",
       "range": "Ebenen 1-{max}; außerhalb dieses Bereichs wird abgelehnt.",
       "preview": "Vorschau",
       "previewNumbers": "Klemmennummern {from} → {to}",
@@ -897,7 +908,7 @@
       "cancel": "Abbrechen",
       "apply": "Anwenden",
       "description": "Nummeriert alle Klemmen dieser Klemmenleiste in Pin-Reihenfolge neu. Tabelle, Klemmenplan und Zeichnung folgen.",
-      "note": "Brücken und Pin-Gruppen werden im selben Befehl auf die neuen Nummern umgeschrieben, ein einzelnes Rückgängig stellt alles wieder her.",
+      "note": "Brücken- und Pin-Gruppen-Angaben werden gleichzeitig auf die neuen Nummern umgeschrieben. Cmd+Z macht es rückgängig.",
       "jumpers": "Brücken {from} → {to}",
       "issueDuplicate": "Die Klemmennummern würden sich wiederholen ({label} kommt {count}-mal vor). Die Zeichnung bleibt unverändert.",
       "issueEmpty": "Eine Klemmennummer wäre leer. Die Zeichnung bleibt unverändert.",
@@ -915,7 +926,7 @@
       "search": "Search by part number or name",
       "results": "Results ({count})",
       "empty": "No terminal block parts found",
-      "hint": "The kind comes from the parts database's terminal_kind column. It is copied to the terminal block on assignment and read by the chart and the terminal check",
+      "hint": "Die Art ist die in der Teiledatenbank eingetragene Klemmenart. Sie wird bei der Zuweisung auf die Klemmenleiste übernommen und vom Klemmenplan und der Klemmenprüfung verwendet.",
       "cancel": "Cancel",
       "apply": "Assign",
       "assignedLog": "Terminal block: assigned part {partNo} to {reference} (Cmd+Z undoes it)"
@@ -973,7 +984,7 @@
     "noModules": "Noch kein SPS-Modul platziert. Platzieren Sie eines über „Bauteil einfügen“ (Bibliothekskategorie „plc“).",
     "importCsv": "CSV importieren...",
     "save": "Speichern",
-    "generateSheet": "E/A-Blattseite erzeugen",
+    "generateSheet": "E/A-Blatt erzeugen",
     "generateTitle": "Einstellungen für die E/A-Blatterzeugung",
     "ladderGroup": "Strompfade",
     "ladderStyle": {
@@ -995,6 +1006,7 @@
     "openLog": "SPS-E/A: Zuordnungstabelle der platzierten Module wird bearbeitet",
     "noSheetLog": "SPS-E/A: kein Blatt geöffnet",
     "noModuleLog": "SPS-E/A: In diesem Projekt ist kein SPS-Modul platziert",
+    "invalidStartAddress": "Die Startadresse „{value}“ passt nicht zum Adressformat dieser Baugruppe. Geben Sie sie wie „{example}“ ein",
     "autoNumberLog": "SPS-E/A: Adressen von {reference} ab {start} gefüllt",
     "savedLog": "SPS-E/A: {count} Zeile(n) von {reference} gespeichert (rückgängig mit Cmd+Z)",
     "noChangeLog": "SPS-E/A: nichts zu speichern",
@@ -1018,13 +1030,13 @@
     "filter": {
       "all": "Alle",
       "reference": "BMK",
-      "value": "Artikelnr.",
+      "value": "Artikelnr. / Wert",
       "net": "Netz",
       "text": "Text"
     },
     "kind": {
       "reference": "Betriebsmittelkennzeichen",
-      "value": "Artikelnummer",
+      "value": "Artikelnr. / Wert",
       "net": "Netzname",
       "wireNo": "Leitungsnummer",
       "text": "Textnotiz"
@@ -1139,14 +1151,14 @@
       "connectFailedLog": "AGENT   Verbindung zum Agenten fehlgeschlagen: {error}",
       "emptyConnected": "Sagen Sie dem Agenten, was er mit der Zeichnung tun soll. Änderungen werden automatisch übernommen und können später rückgängig gemacht werden.",
       "emptyDisconnected": "Kein KI-Anbieter ist bereit. Wählen Sie einen unter Einstellungen > Agent (Claude Code CLI, API-Schlüssel, Copilot CLI, Ollama, ...).",
-      "replyPlaceholder": "Antwort eingeben... (⌘Enter / Ctrl+Enter)"
+      "replyPlaceholder": "Antwort eingeben... (Cmd+Enter)"
     },
     "panel": {
       "titleActive": "Schaltungsagent",
       "titleNew": "Neuer Agent",
       "expand": "Vergrößern",
       "minimize": "Minimieren",
-      "placeholder": "Fragen Sie nach Beliebigem... (z. B. Sicherung in die 24-V-Schiene einfügen) (⌘Enter / Ctrl+Enter)"
+      "placeholder": "Fragen Sie nach Beliebigem... (z. B. Sicherung in die 24-V-Schiene einfügen) (Cmd+Enter)"
     },
     "message": {
       "working": "Der Agent arbeitet...",
@@ -1168,10 +1180,10 @@
     "composer": {
       "addContext": "Kontext hinzufügen",
       "stop": "Stopp",
-      "send": "Senden (⌘Enter / Ctrl+Enter)",
+      "send": "Senden (Cmd+Enter)",
       "sendFailedLog": "AGENT   Senden fehlgeschlagen (siehe Fehler im Chat)",
       "cancelFailedLog": "AGENT   Abbrechen fehlgeschlagen: {error}",
-      "interrupt": "Interrupt and send (⌘Enter / Ctrl+Enter) — stops the running turn first"
+      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
     },
     "context": {
       "head": "Kontext hinzufügen",
@@ -1349,13 +1361,13 @@
     "ribbonButton": "Project info",
     "title": "Project information",
     "close": "Close",
-    "note": "Name and number are set on the project. Company, drawing number and title are written to every sheet's title block at once.",
+    "note": "Projektname und Projektnummer gelten für das ganze Projekt. Firma und Titel werden in das Schriftfeld aller Blätter geschrieben. Die Zeichnungsnummer wird in Blätter ohne Nummer und in Blätter mit der gemeinsamen Nummer geschrieben.",
     "name": "Project name",
     "no": "Project number",
     "company": "Company",
     "drawingNo": "Drawing number",
     "titleBlockTitle": "Title",
-    "hint": "Saving runs one command (undoable). Only the fields you changed are written; the title block fields overwrite every sheet. The company, drawing number and title shown here are read from the sheet you are on, and saving applies them to all of them.",
+    "hint": "Nur geänderte Felder werden gespeichert. Firma und Titel zeigen die Werte des aktuellen Blatts. Die Zeichnungsnummer zeigt die von mehreren Blättern gemeinsam verwendete Nummer; ein Blatt mit eigener Nummer behält sie. Speichern ist eine einzige Bearbeitung (Cmd+Z macht sie rückgängig).",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1372,7 +1384,7 @@
     "orientation": "Orientation",
     "landscape": "Landscape",
     "portrait": "Portrait",
-    "hint": "Saving runs one command (undoable).",
+    "hint": "Speichern ist eine einzige Bearbeitung (Cmd+Z macht sie rückgängig).",
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving...",
@@ -1390,7 +1402,7 @@
     "errorHint": "The list of unplaced parts could not be read: {error}",
     "status": {
       "sized": "from parts DB",
-      "default": "auto size",
+      "default": "Standardumriss",
       "unregistered": "unregistered"
     },
     "statusHint": {
@@ -1525,7 +1537,18 @@
     "importFailed": "Die Datei konnte nicht importiert werden",
     "exportFailed": "Die Datei konnte nicht exportiert werden",
     "reportFailed": "Die Auswertung konnte nicht erstellt werden",
-    "newFailed": "Das neue Projekt konnte nicht erstellt werden"
+    "newFailed": "Das neue Projekt konnte nicht erstellt werden",
+    "imported": "Datei importiert",
+    "importedCounts": "{symbols} Symbole, {wires} Leitungen und {labels} Beschriftungen importiert.",
+    "importedSkipped": "{count} Arten wurden nicht importiert: {items}",
+    "importedWarnings": "Hinweis: {items}",
+    "exportedPartly": "Einige Elemente wurden nicht geschrieben",
+    "exportedSkipped": "Nicht geschrieben: {items}",
+    "more": "{items} und {count} weitere",
+    "symbolsLoadFailed": "Die Symbolliste konnte nicht geladen werden",
+    "frameTemplatesLoadFailed": "Die Rahmenvorlagen konnten nicht geladen werden",
+    "frameTemplatesFallback": "Die Zeichnung wird mit dem Standardrahmen JIS A3 angezeigt.",
+    "macroInsertFailed": "Das Makro konnte nicht eingefügt werden"
   },
   "failure": {
     "notFoundRead": "Die Datei wurde nicht gefunden. Möglicherweise wurde sie verschoben oder gelöscht.",
@@ -1900,8 +1923,9 @@
     }
   },
   "ui": {
-    "welcome": "W: Leitung / Entf: Löschen / Cmd+Z (Strg+Z): Rückgängig / F: Blatt einpassen",
-    "wireHint": "Leitung: Klicken setzt Punkte. Eingabe oder Rechtsklick beendet, Esc bricht ab, / wechselt die Knickrichtung"
+    "welcome": "W: Leitung / Entf: Löschen / Cmd+Z: Rückgängig / F: Blatt einpassen",
+    "wireHint": "Leitung: Klicken setzt Punkte. Eingabe oder Rechtsklick beendet, Esc bricht ab, / wechselt die Knickrichtung",
+    "transformSkippedLog": "{count} ausgewählte Elemente wurden nicht geändert: Eine DIN-Schiene kann nicht gedreht werden, und ein an ein Bauteil gebundenes Schild folgt dem Bauteil"
   },
   "cable": {
     "kindLabel": "Cable",
@@ -1976,7 +2000,7 @@
       "pitchAuto": "auto",
       "distributeH": "Distribute horizontally",
       "distributeV": "Distribute vertically",
-      "hint": "One command, one undo. Parts on a rail are not moved vertically.",
+      "hint": "Ausrichten ist eine einzige Bearbeitung (Cmd+Z macht sie rückgängig). Teile auf einer Schiene werden nicht vertikal verschoben.",
       "doneLog": "Panel: aligned {count} parts ({mode}) (Cmd+Z to undo)",
       "distributedLog": "Panel: distributed {count} parts (Cmd+Z to undo)",
       "mode": {
@@ -2016,7 +2040,7 @@
       "logo": "Drag the logo frame (one; drawing again replaces it)",
       "zone": "Set the zone divisions and labels on the right"
     },
-    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\n⌘Z = undo",
+    "keysHint": "Shift = horizontal/vertical\nAlt = no snapping\nCmd+Z = undo",
     "origin": "Origin (0,0) top left",
     "status": "Paper {paper} · grid 1 mm · {at} mm",
     "hidePlaceholders": "Hide placeholders",
@@ -2114,6 +2138,44 @@
     "discard": "Discard and close",
     "keepEditing": "Keep editing",
     "savedLog": "Frame: saved {id} (every sheet using this frame is updated)"
+  },
+  "recovery": {
+    "stateAutosaved": "Automatisch gespeichert {time}",
+    "stateFailed": "Speichern fehlgeschlagen",
+    "autosaveFailed": "Automatisches Speichern fehlgeschlagen",
+    "title": "Zeichnung wiederherstellen",
+    "lead": "MadakeCAD wurde beendet, bevor die Änderungen gespeichert waren. Sie können den automatisch gespeicherten Inhalt wiederherstellen.",
+    "leadRemaining": "Nicht gespeicherte Inhalte sind noch als automatische Speicherungen vorhanden. Sie können den automatisch gespeicherten Inhalt wiederherstellen.",
+    "file": "Datei",
+    "autosavedAt": "Automatisch gespeichert",
+    "savedAt": "Zuletzt gespeichert",
+    "none": "Keine",
+    "unreadable": "Nicht lesbar",
+    "neverSaved": "Noch nie gespeicherte Zeichnung",
+    "contentTitle": "Inhalt der ausgewählten Datei",
+    "autosaveContent": "Automatisch gespeicherter Inhalt:",
+    "savedContent": "Zuletzt gespeicherter Inhalt:",
+    "summary": "Blätter: {sheets}, Bauteile: {parts}, Leitungen: {wires}",
+    "discard": "Automatisch gespeicherten Inhalt verwerfen",
+    "discardConfirm": "Die ausgewählten automatischen Sicherungen ({count}) werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
+    "restore": "Wiederherstellen und öffnen",
+    "later": "Später prüfen",
+    "close": "Schließen",
+    "backupTitle": "Aus Sicherung wiederherstellen - {name}",
+    "kind": "Art",
+    "time": "Datum und Uhrzeit",
+    "content": "Inhalt",
+    "kindCurrent": "Aktuelle Datei",
+    "kindBak": "Vorherige Speicherung (.bak)",
+    "kindAutosave": "Automatische Sicherung",
+    "summaryShort": "Blätter: {sheets}, Bauteile: {parts}",
+    "backupWarning": "Der ausgewählte Inhalt wird als nicht gespeichert geöffnet. Die aktuelle Datei bleibt unverändert, bis Sie speichern.",
+    "cancel": "Abbrechen",
+    "noBackup": "Keine Sicherung",
+    "noBackupUnsaved": "Eine noch nie gespeicherte Zeichnung hat keine Sicherung.",
+    "noBackupFile": "Es gibt nichts wiederherzustellen.",
+    "restoreFailed": "Wiederherstellen fehlgeschlagen",
+    "discardFailed": "Löschen fehlgeschlagen"
   },
   "updates": {
     "group": "Updates",

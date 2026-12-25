@@ -12,6 +12,7 @@ import { templateDescription, templateName, useTemplatesStore } from "../stores/
 import { useUiStore } from "../stores/ui";
 import TemplatePreview from "./TemplatePreview.vue";
 
+import { useModal } from "./modalRegistry";
 const templates = useTemplatesStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
@@ -46,6 +47,9 @@ async function apply() {
     }),
   );
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => templates.open, cancel);
 </script>
 
 <template>
@@ -112,7 +116,6 @@ async function apply() {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("templates.cancel") }}</button>
         <button
           class="btn primary"
           :disabled="!templates.selected || templates.running"
@@ -120,6 +123,7 @@ async function apply() {
         >
           {{ templates.running ? t("templates.applying") : t("templates.apply") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("templates.cancel") }}</button>
       </div>
     </div>
   </div>

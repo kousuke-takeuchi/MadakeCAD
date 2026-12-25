@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4942 specification clauses** across 6 areas.
+**5357 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -115,6 +115,27 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Port-contact names such as "BUS.VBUS" are never borrowed as a fallback label name, because no label with that text is on the sheet. <sub>`contact_net_names_are_not_borrowed_for_labels`</sub>
 - A kept link whose wire has no points is skipped instead of panicking. <sub>`a_kept_link_without_points_is_skipped`</sub>
 - When every stub candidate would touch something, the plain 2.5 mm stub is used and the stub check then refuses it, naming the stub. <sub>`a_stub_with_no_free_candidate_is_refused_by_the_stub_check`</sub>
+
+### autosave
+
+- The summary counts the sheets, the placed parts and the wires of every sheet. <sub>`summary_counts_sheets_parts_and_wires`</sub>
+- Autosaving keeps the drawing in the recovery folder and leaves the project file as it was. <sub>`autosave_does_not_touch_the_project_file`</sub>
+- Autosaving the same drawing again during one run replaces the older content instead of adding an entry. <sub>`a_newer_autosave_replaces_the_older_one`</sub>
+- An autosave left over from an earlier run stays as it was when the same file is autosaved again. <sub>`a_leftover_of_an_earlier_run_is_not_overwritten`</sub>
+- A drawing that was never saved gets a new entry for each run and for each drawing that replaces it, with no last-saved information. <sub>`an_unsaved_drawing_is_kept_per_run_and_drawing`</sub>
+- Nothing is autosaved while the window has not caught up with the drawing, and a replaced drawing counts as another one. <sub>`a_window_that_is_behind_gets_no_snapshot`</sub>
+- Autosaves of another MadakeCAD that is still running are not offered; once it has ended, they are. <sub>`autosaves_of_a_running_app_are_hidden_until_it_ends`</sub>
+- The marker file of an app that ended long ago is cleaned up, while the one of a running app stays. <sub>`old_markers_are_cleaned_up`</sub>
+- An entry whose original file was removed is still listed and can be loaded. <sub>`a_missing_original_file_does_not_hide_the_entry`</sub>
+- A broken recovery file is listed as unreadable and loading it is an error. <sub>`a_broken_recovery_file_is_listed_as_unreadable`</sub>
+- An entry that lost its information file is still listed, as a drawing with no original file. <sub>`a_missing_information_file_keeps_the_entry`</sub>
+- Discarding removes the entry, and discarding it again is not an error. <sub>`discard_removes_the_entry`</sub>
+- An id that points outside the recovery folder is rejected. <sub>`an_id_outside_the_folder_is_rejected`</sub>
+- With no recovery folder yet, the list is empty. <sub>`no_folder_means_no_entries`</sub>
+- The restore choices for a file are the file itself, the previous save and the autosave, each loadable. <sub>`backup_choices_are_current_previous_and_autosave`</sub>
+- When several autosaves of one file are left, the restore choices show only the newest one. <sub>`the_newest_autosave_of_a_file_is_offered`</sub>
+- A file saved only once offers no previous save and no autosave. <sub>`a_file_saved_once_has_only_the_current_choice`</sub>
+- A broken previous save is offered as unreadable. <sub>`a_broken_previous_save_is_marked_unreadable`</sub>
 
 ### block
 
@@ -481,6 +502,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - RemoveSimCase deletes a case, and undo puts it back at the same position. <sub>`remove_sim_case_and_undo_restores_the_position`</sub>
 - Setting a sheet's tag destination style stores it, reports the sheet meta, and undo restores the previous style. <sub>`set_sheet_xref_style_stores_the_style_and_undoes`</sub>
 - Setting the style on a sheet that does not exist is refused. <sub>`set_sheet_xref_style_refuses_an_unknown_sheet`</sub>
+- SetSheetFrameTemplate gives one sheet its own frame template, leaves the project frame and the other sheets alone, and undo returns the sheet to the project's frame. <sub>`set_sheet_frame_template_is_undoable`</sub>
+- An empty or blank frame name means no frame of its own, so the sheet is drawn with the project's frame. <sub>`a_blank_sheet_frame_template_means_the_project_frame`</sub>
 - The command takes the snake_case style names from JSON and refuses an unknown one. <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
 
 ### conn
@@ -498,6 +521,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire that crosses one side of a terminal and ends on its other side does not list the terminal itself as a destination. <sub>`a_terminal_is_never_its_own_destination`</sub>
 - From the terminal where a cable core's breakout wire ends, the destination is the far end of the core, with the core and cable names. <sub>`a_breakout_wire_leads_through_the_core_to_its_other_end`</sub>
 - When a core continues as a wire at both ends, each terminal leads to the terminal at the end of the other wire. <sub>`a_core_with_wires_at_both_ends_leads_from_terminal_to_terminal`</sub>
+- Two terminals placed on exactly the same point are connected to each other without a wire, so there is no wire number, colour or gauge. <sub>`a_pin_stacked_on_another_pin_leads_to_that_pin`</sub>
+- Terminals that are close together but not on the same point are not connected. <sub>`a_pin_next_to_another_pin_is_not_connected`</sub>
+- A terminal that has both a wire and another part's terminal on it leads to the far end of the wire and to that terminal. <sub>`a_stacked_pin_with_a_wire_leads_to_both`</sub>
+- The same terminal drawn twice on one point is not listed as its own destination. <sub>`a_terminal_drawn_twice_on_one_point_is_not_its_own_destination`</sub>
+- A terminal placed directly on a ground mark leads to the net name of the mark. <sub>`a_pin_on_a_ground_mark_leads_to_its_net_name`</sub>
 
 ### connector
 
@@ -808,6 +836,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The TAG1/CAT attributes of a block with top pins are right-justified (group 72 = 2) with their anchor left of the box; a block without top pins keeps them centred (72 = 1). <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
 - Blocks with unnumbered pins, spacer and caption rows and a text size export to DXF and import back with the same pin table, text size and drawing. <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
 - A view block exported to DXF imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
+- When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer. <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- When two wires that are not connected both carry number 5, the DXF carries 5 for each of them. <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
+- A sheet set to hide its wire numbers is exported to DXF without them, and its wires are still drawn. <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
+- A Shift_JIS DXF that declares code page ANSI_932 is imported with its Japanese text intact. <sub>`a_shift_jis_dxf_keeps_its_japanese_text`</sub>
+- A DXF that is not UTF-8 and names no code page is read as Shift_JIS. <sub>`a_dxf_without_a_code_page_falls_back_to_shift_jis`</sub>
+- A code page other than Japanese written in the DXF header is honoured, so Western accented letters survive. <sub>`a_western_code_page_is_honoured`</sub>
+- A UTF-8 DXF that starts with a byte order mark is imported, and the mark does not appear in the text. <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
+- A plain UTF-8 DXF is read as it is, even when its header names an older code page. <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 
 ### Frame templates (plot frames)
 
@@ -838,6 +874,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Frame templates the user drops into ~/MadakeCAD/templates/frames are listed after the bundled ones, and one with a bundled id replaces it. <sub>`user_frame_templates_are_listed_after_the_bundled_ones`</sub>
 - A frame template file that is broken JSON, or valid JSON with an invalid definition, is reported with its path and reason while the other templates stay usable. <sub>`a_broken_frame_template_file_is_reported_with_its_path`</sub>
 - Resolving no id at all, or an id nobody knows, both fall back to the bundled jis-a3 frame so the drawing still prints. <sub>`an_unknown_frame_template_id_falls_back_to_jis_a3`</sub>
+- A sheet that names its own frame template is drawn with it, while a sheet without one follows the project's frame, and an unknown sheet frame falls back to the default. <sub>`a_sheet_frame_template_overrides_the_projects`</sub>
 - A frame template is a paper-independent definition: it is drawn on whatever paper the sheet uses, so switching frames never resizes the sheet. <sub>`a_frame_template_does_not_change_the_paper_size`</sub>
 - Zone labels come from the template: numeric columns count 1,2,3 and alphabetic rows run A,B,C wrapping back to A after Z. <sub>`zone_labels_follow_the_configured_style`</sub>
 - The frame editor saves a user frame as {id}.json in the user folder, and the list then shows it as a user frame with the edits. <sub>`the_frame_editor_saves_a_user_frame_that_lists_back`</sub>
@@ -851,6 +888,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Broken values are refused with a message that names the item. <sub>`invalid_new_items_are_refused_by_name`</sub>
 - Values that are not finite numbers, too many columns, a column without width and bad mark or revision styles are refused by name. <sub>`more_invalid_items_are_refused_by_name`</sub>
 - The mark and revision styles are optional too: defaults are 4 mm trim insets, 15 mm arms and an equilateral triangle 0.8 of the row high, and a template using every style item survives a write and a read. <sub>`mark_and_revision_styles_default_and_round_trip`</sub>
+- The total number of sheets written in the title block does not count a layout-comparison copy, and the copy itself is never numbered above the total. <sub>`the_sheet_total_bind_ignores_layout_comparison_copies`</sub>
 
 ### Geometry & coordinates
 
@@ -897,10 +935,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A shape drawn on a sheet survives a save and reload with its kind, points and look unchanged. <sub>`a_shape_survives_a_save_and_reload`</sub>
 - A panel sheet and the panel entities on it survive a save and reload unchanged. <sub>`a_panel_sheet_survives_a_save_and_reload`</sub>
 - A project file saved before text styling existed opens with every note unstyled (left-aligned, default colour, not bold) and is brought up to the current format version. <sub>`an_old_project_file_opens_with_unstyled_notes`</sub>
-- The current file format version is 30, the version that added the operated devices of study cases. <sub>`the_current_format_version_is_thirty`</sub>
+- Unnumbered block pins, spacer and caption rows and the block text size arrived in file format version 29, so a version 28 file is brought up to the current version. <sub>`block_pin_rows_arrived_in_version_twenty_nine`</sub>
 - A version 28 file opens as the current version with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing. <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
-- A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no file format change of their own because symbol definitions live in the library, not in the project. <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
+- A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format because symbol definitions live in the library, not in the project. <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - A version 27 file opens as version 28 with sheets in the zone style, the style survives save and load, and the default style is not written to the file. <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
+- A version 29 file opens in this build with its cross-reference style unchanged, and a sheet set to show no cross-references keeps that setting through save and load. <sub>`hidden_cross_references_round_trip`</sub>
+- A version 30 file opens as version 31 with every sheet following the project frame, and a sheet's own frame template survives save and load; a sheet without one writes nothing. <sub>`a_sheet_frame_template_round_trips`</sub>
 - A version 23 project file opens in this build and becomes the current version; its sheets get the default wire weight and still show their wire notes. <sub>`a_version_23_file_opens_as_the_current_version`</sub>
 - A version 22 project file opens in this build and becomes the current version; its blocks keep their attributes and pins unchanged. <sub>`a_version_22_file_opens_as_the_current_version`</sub>
 - A version 21 project file opens in this build and becomes the current version; its blocks keep their attributes and their 5 mm pins. <sub>`a_version_21_file_opens_as_the_current_version`</sub>
@@ -930,7 +970,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A block whose pins have only connectors (no contacts) is also saved under the kind "port_block" and comes back with its connectors, IPC/MCP JSON still says "symbol", and once its connectors are removed it is saved as "symbol" again. <sub>`a_block_with_connectors_is_saved_as_port_block`</sub>
 - A version 24 project file opens in this build and becomes the current version; wires stay solid at the sheet's weight, outlines keep their weight and the text font has no fixed pen. <sub>`a_version_24_file_opens_as_the_current_version`</sub>
 - A version 26 project file opens as version 27 with no study cases, and study cases survive save and load. <sub>`sim_cases_load_from_old_files_and_round_trip`</sub>
-- A version 29 project file, whose study cases have no operated devices, opens as version 30 with an empty list. <sub>`a_version_29_study_case_loads_without_operated_devices`</sub>
+- A version 31 project file, whose study cases have no operated devices, opens as the current version with an empty list; the operated devices arrived in version 32. <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - The devices a study case operates survive save and load. <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 
 ### KiCad import / export
@@ -962,6 +1002,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A dashed wire with its own weight exports to KiCad as a dashed stroke of that width and imports back dashed with the same weight; a plain wire stays solid with no weight of its own. <sub>`a_dashed_wire_survives_a_kicad_round_trip`</sub>
 - A block whose pins have no numbers exports to KiCad keyed by pin name, and a block with spacer and caption rows and a text size imports back drawn the same, with the same pin table. <sub>`unnumbered_pins_and_pin_rows_survive_a_kicad_round_trip`</sub>
 - A view block exported to KiCad imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_kicad_round_trip`</sub>
+- When a jumper joins wires numbered 5 and 6, the KiCad file has a label for each of the two numbers. <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
+- When two wires that are not connected both carry number 5, the KiCad file has a label 5 on each of them. <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
+- Number 5 on a net that has its own net label is left out, but another net also numbered 5 still gets its label. <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- Wire numbers are exported to KiCad even from a sheet set to hide them, because KiCad uses them as net names. <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
+- Every kind of element the KiCad import cannot bring in is listed with how many there were. <sub>`import_counts_every_kind_it_leaves_out`</sub>
+- The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
+- A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 
 ### leader
 
@@ -1144,6 +1191,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net that has two different wire numbers written on it is reported, with the number that is used listed first. <sub>`a_net_with_two_wire_numbers_is_reported`</sub>
 - A net whose wires all carry the same number is not reported. <sub>`a_net_with_one_wire_number_is_not_reported`</sub>
 - A jumper between two levels of one pole of a multi-level terminal block joins those two terminals into one net. <sub>`a_jumper_between_levels_joins_the_two_terminals`</sub>
+- Two pins placed on exactly the same point are connected, even without a wire. <sub>`two_pins_on_one_point_form_one_net`</sub>
+- Three pins stacked on one point form a single net. <sub>`three_pins_on_one_point_form_one_net`</sub>
+- A wire that reaches two stacked pins joins its far end to both of them. <sub>`a_wire_to_stacked_pins_joins_one_net`</sub>
+- Two different pins of one part that sit on the same point are connected. <sub>`pins_of_one_symbol_on_one_point_are_connected`</sub>
+- Pins that are 2.5 mm apart are not connected without a wire. <sub>`pins_one_grid_apart_are_not_connected`</sub>
+- A net made only of stacked pins is numbered after the wired nets, so their automatic names do not change. <sub>`a_stacked_pin_net_is_named_after_the_wired_nets`</sub>
+- A net label placed on stacked pins gives the net its name. <sub>`a_label_on_stacked_pins_names_the_net`</sub>
+- Stacked pins give the same pins per net as the same drawing with a zero-length wire, in every kind of netlist. <sub>`stacked_pins_need_no_zero_length_wire`</sub>
 
 ### ngspice runner
 
@@ -1204,6 +1259,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Vertical alignment leaves a footprint mounted on a DIN rail where it is, so nothing is pulled off its rail. <sub>`vertical_alignment_keeps_rail_mounted_footprints_on_their_rail`</sub>
 - Distributing spaces the footprints evenly between the outer two, or at a given centre pitch from the first. <sub>`distributing_spaces_footprints_evenly_or_at_a_pitch`</sub>
 - Aligning fewer than two footprints, distributing fewer than three without a pitch, or a non-positive pitch is refused. <sub>`too_few_footprints_or_a_bad_pitch_is_refused`</sub>
+- The item numbers used by the parts list ignore layout-comparison copies of a panel sheet. <sub>`item_numbers_ignore_layout_comparison_copies`</sub>
+- The panel placement table does not list the parts of layout-comparison copies a second time. <sub>`the_placement_table_ignores_layout_comparison_copies`</sub>
+- Device descriptions for nameplates are not taken from layout-comparison copies of a circuit sheet. <sub>`device_descriptions_ignore_layout_comparison_copies`</sub>
 
 ### panel_wiring
 
@@ -1216,6 +1274,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Layout-comparison copies of the schematic and panel sheets do not add the same wiring again. <sub>`layout_copies_do_not_double_the_panel_wiring`</sub>
 - A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination. <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
 - A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination. <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
+- A pin placed directly on another part's pin is listed with that pin as its destination, and the wire number, colour and gauge stay empty. <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
 
 ### Parts database
 
@@ -1255,6 +1314,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An SVG image embedded as a data URI is converted too: the PDF is produced and is larger than the same page without the image. <sub>`an_embedded_svg_image_reaches_the_pdf`</sub>
 - With a stroke font every page of the PDF book (the cover, every sheet and every kind of report) is lettered with strokes and keeps no text element. <sub>`every_page_of_the_pdf_book_uses_the_stroke_font`</sub>
 - After exporting the book of a project with a stroke font, the book of a project without one is exactly what it would be on its own. <sub>`the_stroke_font_of_one_book_does_not_leak_into_the_next`</sub>
+- A layout-comparison copy of a sheet adds no page to the PDF book and changes nothing on the other pages, including the list and the totals. <sub>`the_pdf_book_ignores_layout_comparison_copies`</sub>
 
 ### pin_groups
 
@@ -1334,6 +1394,30 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A layout-comparison copy added after the last I/O page does not receive the next module; it still shares the real page. <sub>`a_layout_copy_is_not_chosen_as_the_page_to_share`</sub>
 - A CSV saved by Excel with a byte-order mark at the start is read the same as one without it. <sub>`a_csv_starting_with_a_byte_order_mark_is_read_like_any_other`</sub>
 - A point wired to a cable core's breakout wire gets the part at the other end of the cable as its target. <sub>`a_point_on_a_breakout_wire_gets_the_other_end_of_the_cable`</sub>
+- Values with signs, commas, quotation marks and Japanese come back unchanged after writing the table to CSV and reading it again. <sub>`special_characters_survive_the_csv_round_trip`</sub>
+- A comment with a line break is still one row after writing it to CSV and reading it again. <sub>`a_line_break_inside_a_cell_survives_the_csv_round_trip`</sub>
+- A CSV with a quotation mark that is never closed is refused with the line where it opened. <sub>`an_unclosed_quote_is_refused`</sub>
+- Two separate modules with the same reference on different sheets are both listed and marked as duplicates. <sub>`two_modules_with_one_reference_are_marked_as_duplicates`</sub>
+- An input module and an output module sharing one reference are duplicates even when their point numbers differ. <sub>`an_input_and_an_output_module_with_one_reference_are_duplicates`</sub>
+- Pieces of one module that cover different points are not duplicates. <sub>`pieces_of_one_module_are_not_duplicates`</sub>
+- The module on a generated I/O page is the same module as the one already placed, not a duplicate. <sub>`a_generated_page_is_not_a_duplicate_of_the_placed_module`</sub>
+- The I/O report marks the module name of every row whose reference is used by two modules. <sub>`the_io_report_marks_a_duplicated_module_reference`</sub>
+- Moving a generated page updates the sheet numbers written in the continuation notes of a split module. <sub>`moving_a_sheet_updates_the_continuation_numbers`</sub>
+- Removing a sheet in front of the generated pages updates the continuation numbers, and undo puts the old numbers back. <sub>`removing_a_sheet_updates_the_continuation_numbers_and_undo_restores_them`</sub>
+- A continuation note that the user rewrote is left as it is when sheets move. <sub>`a_rewritten_continuation_note_is_not_touched`</sub>
+- Undoing and redoing a sheet move keeps the continuation numbers equal to the current sheet order every time. <sub>`undo_and_redo_of_a_sheet_move_keep_the_continuation_numbers_right`</sub>
+- Undoing and redoing a sheet removal keeps the continuation numbers equal to the current sheet order every time. <sub>`undo_and_redo_of_a_sheet_removal_keep_the_continuation_numbers_right`</sub>
+- A copy of a split page continues to the same next page as the original, and undo and redo of the copy keep every number right. <sub>`a_copied_page_continues_to_the_same_next_page_as_the_original`</sub>
+- The note on a copied page keeps following its next page when sheets are removed later. <sub>`the_note_on_a_copied_page_follows_later_sheet_changes`</sub>
+- A sheet put back at a different position gets the numbers of its new position, and undo and redo still work. <sub>`a_sheet_restored_at_another_position_gets_the_current_numbers`</sub>
+- After a split page and a blank sheet are removed, reverting only the page removal can itself be undone, and the older edits can be undone too. <sub>`reverting_the_removal_of_a_split_page_can_be_undone`</sub>
+- Reverting a sheet move keeps a continuation note that the user rewrote afterwards. <sub>`reverting_a_sheet_move_keeps_a_note_the_user_rewrote`</sub>
+- Repeating undo and redo sends the same number of changes to the screen every time. <sub>`repeated_undo_and_redo_do_not_grow_the_changes`</sub>
+- Moving a sheet behind the split pages changes no continuation number, so only the move itself is sent to the screen. <sub>`a_move_that_changes_no_number_rewrites_no_note`</sub>
+- A continuation note pasted onto another sheet through a macro keeps its text when sheet numbers change, and the original still follows. <sub>`a_continuation_note_pasted_by_a_macro_is_left_alone`</sub>
+- A long CSV with a stray quotation mark near the top is refused with the line of that mark, without a long wait. <sub>`a_long_csv_with_a_stray_quote_is_refused`</sub>
+- Escaped quotation marks next to a line break inside a cell do not end the cell. <sub>`escaped_quotes_around_a_line_break_stay_inside_the_cell`</sub>
+- A PLC point placed directly on a device's pin lists that pin as its target, although there is no wire and so no wire number. <sub>`a_point_stacked_on_a_device_pin_gets_that_pin_as_its_target`</sub>
 
 ### port
 
@@ -1437,6 +1521,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Relays on a layout-comparison copy sheet are not counted a second time. <sub>`layout_comparison_copies_are_not_counted_as_relay_parts`</sub>
 - A layout-comparison copy sheet shows the same contact table and coil location as its original. <sub>`a_layout_comparison_copy_shows_its_own_contact_table`</sub>
 - The coils and contacts on a copy sheet are also treated as already labelled, so no second location note is added to them. <sub>`copied_coils_and_contacts_count_as_annotated`</sub>
+- Contacts in the same zone are numbered from top to bottom, then from left to right, no matter what internal ids they have. <sub>`contacts_in_one_zone_are_ordered_by_position`</sub>
+- Zones are compared by their column number, so a contact in column 2 comes before one in column 10. <sub>`zone_columns_are_ordered_numerically`</sub>
+- Each pin pair stays with the same position on a duplicated sheet, although every copied part gets a new id. <sub>`pin_pairs_keep_their_positions_on_a_duplicated_sheet`</sub>
+- Contacts drawn on exactly the same spot are ordered make, break, changeover, so their pin pairs do not depend on ids. <sub>`stacked_contacts_are_ordered_by_kind`</sub>
+- A sheet set to no cross-references draws neither the contact table under a coil nor the coil location beside a contact. <sub>`a_sheet_without_cross_references_shows_no_relay_address`</sub>
+- Other sheets still list the contacts that sit on a sheet without cross-references. <sub>`contacts_on_a_sheet_without_cross_references_are_still_listed_elsewhere`</sub>
+- On a sheet without cross-references a device block keeps its terminals and the dash for unused contacts, but the addresses of the used contacts are blank. <sub>`a_device_block_without_cross_references_has_blank_addresses`</sub>
 
 ### Reports as drawing sheets
 
@@ -1471,6 +1562,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - With a stroke font every report page, of every kind, is lettered with strokes and keeps no text element. <sub>`every_report_page_uses_the_stroke_font`</sub>
 - After writing the reports of a project with a stroke font, the reports of a project without one are exactly what they would be on their own. <sub>`the_stroke_font_of_one_project_does_not_leak_into_the_next_reports`</sub>
 - A report saved as CSV starts with the byte order mark, while the CSV text handed to programs does not. <sub>`only_the_saved_csv_has_a_byte_order_mark`</sub>
+- The cover page lists no layout-comparison copy, and a revision written only on a copy is not shown as the newest one. <sub>`the_cover_page_ignores_layout_comparison_copies`</sub>
+- The sheet numbers on the cover follow the order in the project, so they match the sheet numbers in drawing addresses even when a copy sits between sheets. <sub>`the_cover_page_keeps_the_project_sheet_numbers`</sub>
+- The assignment table of the chosen PLC module is exported as a CSV file that imports back with the same values. <sub>`an_exported_assignment_table_imports_back`</sub>
+- With only one PLC module in the project, the assignment table is exported without choosing a module. <sub>`the_only_plc_module_needs_no_choice`</sub>
+- With two or more PLC modules, exporting the assignment table without choosing one is refused. <sub>`several_plc_modules_need_a_choice`</sub>
 
 ### Reports (BOM / wire list)
 
@@ -1572,6 +1668,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A terminal drawn on two sheets counts once, so the single push button on the label is still found. <sub>`a_pin_drawn_on_two_sheets_counts_once_as_a_destination`</sub>
 - Blanks around a wire number are not written in the wire number column. <sub>`blanks_around_a_wire_number_are_not_listed`</sub>
 - When a cable core continues as a wire that is joined to another wire, both rows list the devices at the two ends. <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
+- Parts list rows are ordered by reference designator, letters first and then the number, so K2 comes before K10 whatever the part numbers are. <sub>`bom_rows_are_ordered_by_reference_in_number_order`</sub>
+- A row holding several parts is placed by its smallest reference designator, so the row "R1, R5" comes before the row "R2". <sub>`a_grouped_row_is_ordered_by_its_smallest_reference`</sub>
+- A row without any reference designator comes after the rows that have one. <sub>`a_row_without_a_reference_comes_last`</sub>
+- Rows that start with the same reference designator are ordered by part number. <sub>`rows_with_the_same_reference_are_ordered_by_part_number`</sub>
+- Rows with the same reference designator and part number are ordered by symbol. <sub>`rows_with_the_same_reference_and_part_number_are_ordered_by_symbol`</sub>
+- Wire rows stay after the part rows even though they carry no reference designator. <sub>`wire_rows_stay_after_the_part_rows`</sub>
+- Text starting with an equals sign or an at sign is always written with a leading single quote. <sub>`a_field_starting_with_equals_or_at_is_guarded`</sub>
+- Text starting with a tab is written with a leading single quote. <sub>`a_field_starting_with_a_tab_is_guarded`</sub>
+- Text starting with a carriage return is written with a leading single quote and wrapped in quotes. <sub>`a_field_starting_with_a_carriage_return_is_guarded`</sub>
+- A lone plus or minus sign is written unchanged. <sub>`a_lone_sign_is_not_changed`</sub>
+- Electrical values made of a sign, a digit, and then only letters, digits and dots are written unchanged. <sub>`signed_electrical_values_are_not_changed`</sub>
+- Text with a sign followed by anything else, which a spreadsheet could calculate, is written with a leading single quote. <sub>`signed_text_that_could_be_a_formula_is_guarded`</sub>
+- Text starting with a line feed is written with a leading single quote and wrapped in quotes. <sub>`a_field_starting_with_a_line_feed_is_guarded`</sub>
+- A line feed inside the text, not at its start, only wraps the field in quotes. <sub>`a_line_feed_inside_a_field_adds_no_single_quote`</sub>
+- Text starting with a full-width equals sign or at sign is always written with a leading single quote. <sub>`a_field_starting_with_full_width_equals_or_at_is_guarded`</sub>
+- A lone full-width sign, or a full-width sign followed by a digit and then only letters, digits and dots, is written unchanged. <sub>`full_width_signed_values_are_not_changed`</sub>
+- A full-width sign followed by anything else is written with a leading single quote, as with a half-width sign. <sub>`full_width_signed_text_that_could_be_a_formula_is_guarded`</sub>
+- A wire end on two stacked terminals lists the alphabetically first one, and the remark "multi" tells that there is more than one. <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
+- The same terminal drawn twice on one point counts as one destination, so no remark is added. <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
+- When a wire runs from two stacked terminals to a label, neither of the two is taken as the device behind the label. <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
 
 ### route
 
@@ -1860,6 +1976,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An empty A4 sheet with no revisions also prints exactly the frame it always did: no revision table, and the title-block cells left blank rather than dropped. <sub>`an_empty_sheet_reproduces_the_previous_frame_exactly`</sub>
 - The A4 portrait template prints a 190x277 frame with its 110 mm title block in the bottom-right corner, and the same 4x6 zone ticks. <sub>`the_a4_portrait_template_draws_a_narrower_frame_and_title_block`</sub>
 - The frame template is what the drawing follows: switching the project to A4 portrait changes every sheet's frame, and it goes back on undo. <sub>`switching_the_project_frame_template_changes_the_output`</sub>
+- A sheet with its own frame template is exported with that frame, while the other sheets of the project keep the project's frame. <sub>`a_sheet_frame_template_changes_only_that_sheet`</sub>
 - A project pointing at a frame template nobody knows still prints, using the default JIS A3 frame. <sub>`an_unknown_frame_template_still_prints_with_the_default_frame`</sub>
 - Title-block cells print the resolved binds: the sheet number out of the total, the project name and the latest revision all land in the block. <sub>`title_block_cells_print_resolved_binds`</sub>
 - A logo with a loaded image is drawn as that image inside the logo box, without the placeholder rectangle. <sub>`a_loaded_logo_is_drawn_as_an_image`</sub>
@@ -1895,6 +2012,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Shapes are drawn behind the wires, so a filled highlight box never hides the circuit on top of it. <sub>`svg_draws_shapes_behind_the_wires`</sub>
 - Rotated symbols are drawn with their shapes actually rotated (90 deg makes a resistor body vertical). <sub>`svg_renders_rotated_symbol_primitives`</sub>
 - A sheet exported as part of its project shows, next to each net label, the "/sheet.zone" address of the same-named label on the other sheet. <sub>`svg_draws_cross_reference_address_next_to_net_label`</sub>
+- A sheet set to no cross-references is exported without the "/sheet.zone" address, although the other sheet has the same label. <sub>`svg_omits_cross_reference_on_a_sheet_that_hides_them`</sub>
 - A net label with no counterpart on another sheet gets no cross-reference text. <sub>`svg_omits_cross_reference_when_there_is_no_counterpart`</sub>
 - Exporting a single sheet on its own (no project context) never draws cross-references. <sub>`svg_of_a_lone_sheet_has_no_cross_reference`</sub>
 - The sheet holding the coil shows a contact map under it: one row per contact with its terminal pair and its address. <sub>`svg_draws_the_contact_map_under_the_coil`</sub>
@@ -1999,6 +2117,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A block without block_number_align, or with any value other than "edge", renders byte-identical SVG to before, so old files do not change. <sub>`a_block_without_edge_alignment_renders_byte_identical_svg`</sub>
 - A format-27 file (tagged and plain labels on three sheets, blocks of every older kind, ground marks) opens in this build and every sheet renders byte-identical SVG to what the format-27 build drew. <sub>`a_format_27_file_renders_byte_identical_svg_after_migration`</sub>
 - A sheet exported as part of its project draws no "/sheet.zone" text beside a view of a unit whose other views are on another sheet. <sub>`svg_draws_no_location_text_beside_views`</sub>
+- When a jumper joins wires numbered 5 and 6, the SVG prints both numbers, each on its own wire. <sub>`svg_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- When two wires that are not connected both carry number 5, the SVG prints 5 on each of them. <sub>`svg_prints_the_same_wire_number_on_each_unconnected_net`</sub>
+- Wires joined only by a jumper are separate sides, so number 5 written on both sides is printed on both. <sub>`svg_prints_the_same_wire_number_on_both_sides_of_a_jumper`</sub>
+- Two pieces of wire joined by the same net label are one net, so their number is printed once. <sub>`svg_prints_a_wire_number_once_across_equal_net_labels`</sub>
+- Exporting a drawing with repeated wire numbers twice gives exactly the same file. <sub>`svg_with_repeated_wire_numbers_is_the_same_every_time`</sub>
 
 ### Symbol library
 
@@ -2235,6 +2358,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire that leaves a terminal on the outside and turns back to the left still shows its far end on the outside. <sub>`a_wire_that_doubles_back_keeps_its_far_end_on_the_side_it_leaves`</sub>
 - A wire that only loops from one side of a terminal to its other side leaves the terminal in use, without a destination. <sub>`a_wire_looping_back_to_the_same_terminal_has_no_destination`</sub>
 - A terminal wired to a cable core's breakout wire shows the part at the other end of the cable and the cable name. <sub>`a_terminal_on_a_breakout_wire_shows_the_other_end_of_the_cable`</sub>
+- A terminal strip with every terminal wired and no faulty setting has no check messages. <sub>`a_clean_terminal_strip_has_no_check_messages`</sub>
+- A jumper that cannot be read is listed as an error naming the strip and the text entered. <sub>`an_unreadable_jumper_is_listed_with_its_message`</sub>
+- A jumper to a terminal the strip does not have is listed as an error. <sub>`a_jumper_to_a_missing_terminal_is_listed`</sub>
+- An accessory setting that cannot be read is listed as a warning. <sub>`a_broken_accessory_is_listed_as_a_warning`</sub>
+- Swapping inside and outside for a terminal the strip does not have is listed as a warning with that terminal number. <sub>`an_unknown_swapped_terminal_is_listed_with_its_number`</sub>
+- Each terminal without any wire is listed as information with its number. <sub>`each_spare_terminal_is_listed`</sub>
+- Messages are sorted by strip name and then by terminal number, counting numbers by value so TB2 comes before TB10. <sub>`check_messages_are_ordered_by_strip_then_terminal`</sub>
+- Strips on a layout-comparison copy sheet are not checked a second time. <sub>`copy_sheets_are_not_checked_twice`</sub>
+- Project verification reports faulty jumper settings of terminal strips. <sub>`project_verification_reports_terminal_strip_problems`</sub>
+- Project verification does not repeat unwired terminals, which the unconnected pin check already reports. <sub>`project_verification_does_not_repeat_spare_terminals`</sub>
+- A terminal placed directly on another part's pin is not a spare: the chart shows that pin on the side where it touches, with no wire. <sub>`a_terminal_stacked_on_another_pin_shows_that_pin`</sub>
+- The terminal check does not report a terminal as unconnected when another part's pin is placed on it. <sub>`the_check_does_not_report_a_stacked_terminal_as_unconnected`</sub>
 
 ### Terminal connection diagrams
 
@@ -2308,6 +2443,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - On a sheet that hides wire numbers, a hidden wire number is not counted as text that overlaps something. <sub>`hidden_wire_numbers_are_not_counted_as_text`</sub>
 - In the sheet-name style a tagged label's destination is measured as its own text box and the name box moves with the wider flag; automatic destinations come in by label name. <sub>`the_destination_inside_a_flag_is_measured`</sub>
 - An own tag_dest is measured too, without any automatic destination. <sub>`an_own_tag_dest_is_measured_without_automatic_ones`</sub>
+- When a jumper joins wires numbered 5 and 6, both printed numbers are measured, each at its own place. <sub>`both_wire_numbers_of_a_jumpered_net_are_measured`</sub>
+- When two unconnected wires both carry number 5, both printed numbers are measured. <sub>`the_same_number_on_two_nets_is_measured_twice`</sub>
+- A note placed over the second number of a jumpered net is reported as overlapping text. <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
 
 ### Tidy variants (sheet copies / adopt)
 
@@ -2376,6 +2514,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Views of one reference on one sheet are one part, so the duplicate reference check stays quiet. <sub>`views_of_one_reference_on_one_sheet_are_not_duplicates`</sub>
 - A view that shares its reference with an ordinary symbol is still a duplicate. <sub>`a_view_and_a_plain_symbol_of_one_reference_are_duplicates`</sub>
 - A view on one sheet and an ordinary symbol of the same reference on another sheet are one duplicate, reported once by the project check with both entities. <sub>`a_view_and_a_plain_symbol_on_two_sheets_are_one_duplicate`</sub>
+- A PLC module placed on a drawing and the same module on its generated I/O drawing share one reference without a duplicate report. <sub>`a_placed_plc_module_and_its_io_drawing_are_not_duplicates`</sub>
+- An input module and an output module that use one reference are a duplicate. <sub>`an_input_and_an_output_plc_module_of_one_reference_are_a_duplicate`</sub>
+- A PLC module and an ordinary symbol that use one reference are a duplicate. <sub>`a_plc_module_and_a_plain_symbol_of_one_reference_are_a_duplicate`</sub>
 - When one sheet already holds a view and an ordinary symbol of one reference, a further view on another sheet does not add a second report. <sub>`a_mixed_reference_is_reported_once_even_across_sheets`</sub>
 - Views of one reference spread over several sheets, with no ordinary symbol of that reference, are not a duplicate. <sub>`views_on_several_sheets_are_not_duplicates`</sub>
 - Two plain blocks of one reference (not views) are still duplicates. <sub>`two_plain_blocks_of_one_reference_are_still_duplicates`</sub>
@@ -2532,7 +2673,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Renumbering wires on a sheet with a connector-to-connector single-line cable numbers the drawn wires 1, 2 with no gap left by the cable's wire-less core nets. <sub>`core_only_nets_take_no_wire_number`</sub>
 - A wire between two USB ports carries four contact nets but gets one wire number, and the next wire gets the next number. <sub>`a_usb_wire_between_two_ports_gets_one_wire_number`</sub>
 - Terminals joined by a jumper are one net, so automatic numbering gives the wires on both of them the same number. <sub>`jumpered_terminals_get_one_wire_number`</sub>
-- When two separate nets carry the same number (for example after a net was cut in two), append mode keeps it on the upper net and gives the lower one a new number. <sub>`append_renumbers_the_second_net_with_a_duplicate_number`</sub>
+- When two separate nets carry the same number (for example after a net was cut in two), append mode leaves both as they are. <sub>`append_keeps_a_duplicate_number_on_two_nets`</sub>
+- In renumber mode, a fixed number found on two separate nets stays on the upper one only. <sub>`renumber_keeps_a_duplicate_fixed_number_on_the_upper_net_only`</sub>
 - The same hand-written name on two separate nets is left as it is. <sub>`a_hand_written_name_on_two_nets_is_left_alone`</sub>
 - The renumber preview lists a hand-typed number as changing when it is not on the fixed list. <sub>`preview_lists_a_number_that_is_not_fixed`</sub>
 - A fixed number stays on its wire and is not given to any other net. <sub>`a_fixed_number_is_kept_and_not_reused`</sub>
@@ -2540,7 +2682,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Applying the previewed changes writes exactly the numbers the preview showed. <sub>`applying_the_preview_writes_the_previewed_numbers`</sub>
 - With no fixed numbers the preview gives the same result as actually renumbering. <sub>`preview_without_fixed_numbers_matches_renumbering`</sub>
 - Numbering the whole project leaves the wires on a layout-comparison copy sheet untouched. <sub>`numbering_the_project_skips_layout_comparison_copies`</sub>
-- In append mode, a net numbered 5 gets a new number when another net on the sheet is labelled 5. <sub>`append_renumbers_a_net_whose_number_is_the_label_of_another_net`</sub>
+- In append mode, a net numbered 5 keeps its number even when another net on the sheet is labelled 5. <sub>`append_keeps_a_number_that_is_the_label_of_another_net`</sub>
+- In append mode, wires numbered 5 and 6 keep their own numbers even when a jumper joins them into one net. <sub>`append_keeps_both_numbers_of_a_jumpered_net`</sub>
+- In a net with two numbers, an unnumbered wire gets the number of the wires it is directly connected to, not across the jumper. <sub>`append_gives_a_wire_the_number_of_its_own_side_of_a_jumper`</sub>
+- An unnumbered wire whose own side of the jumper has no number stays unnumbered when the net has two numbers. <sub>`append_leaves_a_wire_empty_when_its_side_has_no_number`</sub>
+- In append mode, wires numbered 5 and 6 that meet at a junction keep their numbers, and an unnumbered wire touching both stays empty. <sub>`append_leaves_an_ambiguous_wire_at_a_junction_empty`</sub>
+- In append mode, a number printed on a wire of a labelled net is not given to another net. <sub>`append_does_not_reuse_a_number_printed_on_a_labelled_net`</sub>
+- Renumber mode gives all wires of a jumpered net one new number, even when they carried 5 and 6. <sub>`renumber_gives_a_jumpered_net_one_new_number`</sub>
+- Undo after an append numbering of a net with two numbers puts every wire back as it was. <sub>`undo_restores_a_net_with_two_numbers`</sub>
+- The append preview lists only the wire that gets a number, never a wire that already has one. <sub>`append_preview_never_lists_a_numbered_wire`</sub>
+- The list of conflicts names each sheet and the numbers that meet in one net. <sub>`conflicting_numbers_are_listed_per_sheet`</sub>
+- A drawing whose nets each carry one number has no conflicts to report. <sub>`a_clean_drawing_has_no_conflicts`</sub>
+- Asking for the conflicts of a sheet that does not exist gives an empty list. <sub>`conflicts_of_an_unknown_sheet_are_empty`</sub>
+- Previewing one sheet skips the numbers used on the other sheets. <sub>`preview_of_one_sheet_skips_numbers_used_on_other_sheets`</sub>
+- Applying the preview of one sheet gives the same drawing as actually numbering that sheet. <sub>`preview_of_one_sheet_matches_numbering_that_sheet`</sub>
+- Previewing a sheet does not avoid the numbers on its own layout-comparison copy, which is the same circuit. <sub>`preview_of_one_sheet_ignores_its_own_layout_copy`</sub>
+- Previewing a sheet that does not exist gives an empty list. <sub>`preview_of_an_unknown_sheet_is_empty`</sub>
 
 ### wire_note
 
@@ -2608,6 +2765,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The label's own tag_dest replaces the automatic destination in both styles, even when no other sheet has the name; a blank one means automatic. <sub>`tag_dest_replaces_the_automatic_destination`</sub>
 - Untagged labels keep the zone address in both styles, and a tag_dest on an untagged label is ignored. <sub>`untagged_labels_keep_the_zone_address`</sub>
 - The zone style never lists sheet names and gives measuring code no automatic destinations; the sheet-name style gives them by label name. <sub>`automatic_destinations_for_measuring_follow_the_style`</sub>
+- A sheet set to no cross-references shows no address beside any of its labels, even when other sheets carry the same label name. <sub>`a_sheet_without_cross_references_shows_no_label_address`</sub>
+- On a sheet without cross-references a tagged label still shows the destination written in its own tag_dest, but never an automatic one. <sub>`no_cross_references_keeps_only_a_labels_own_destination`</sub>
+- Hiding cross-references on one sheet leaves the other sheets as they were: they still list that sheet's labels as destinations. <sub>`hiding_cross_references_on_one_sheet_leaves_the_others_alone`</sub>
+- A sheet without cross-references gives no address to a designator that also sits on another sheet, while the other sheet still shows its address. <sub>`a_sheet_without_cross_references_shows_no_device_address`</sub>
 - Views of one reference on two sheets print no location text for each other, because they are one part drawn in pieces, not a repeated designator. <sub>`views_show_no_location_text`</sub>
 - The project netlist lists the pins of all views under the one shared reference, and nets joined by a label across sheets stay one net. <sub>`the_project_netlist_joins_the_pins_of_all_views_under_one_reference`</sub>
 - The netlist of the whole project does not include a layout-comparison copy sheet. <sub>`the_project_netlist_skips_layout_comparison_copies`</sub>
@@ -2615,6 +2776,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A copy sheet shows the same cross-references as its original, and never points back to the original. <sub>`a_copy_sheet_shows_the_cross_references_of_its_original`</sub>
 - The cross-reference table writes a renumbered terminal with its new number. <sub>`the_cross_reference_table_uses_renumbered_terminal_numbers`</sub>
 - Pins and wire numbers in the cross-reference table are listed in number order (R2 before R10, 2 before 10). <sub>`the_cross_reference_table_lists_pins_and_numbers_in_number_order`</sub>
+- Places of one label are listed by zone column number, so column 2 comes before column 10. <sub>`label_places_are_ordered_by_zone_number`</sub>
+- Places of one label inside the same zone are listed from top to bottom, then from left to right, whatever internal ids they have. <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
+- Places of one device are ordered in the same way: by zone column number, then by position. <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
+- In the project netlist, the label places of one net are also listed by zone column number, even when the net carries several label names. <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
 
 
 ## Automation APIs (MCP / REST)
@@ -2749,6 +2914,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /api/v1/export/report writes one report as CSV or as framed PDF pages, and refuses CSV for the graphical terminal diagram. <sub>`export_report_writes_csv_and_pdf_per_report`</sub>
 - POST /api/v1/export/report fills the BOM's maker, name, price, amount and purchase columns from the parts database, and leaves them empty for a part number the database does not know. <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
 - POST /api/v1/simulate/op takes the devices to operate from the body and lists them in the result (requires ngspice; skipped otherwise). <sub>`simulate_op_takes_operated_devices`</sub>
+- POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text. <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 
 ### Circuit macros (REST)
 
@@ -3190,9 +3356,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Saving creates the settings directory if needed. <sub>`save_creates_the_settings_directory`</sub>
 - Blank executable paths are normalized away instead of being stored. <sub>`normalized_drops_blank_paths`</sub>
 - The settings path honors its environment-variable override. <sub>`settings_path_honors_the_env_override`</sub>
-- The default UI language is English. <sub>`default_language_is_english`</sub>
-- A settings file saved before the language field existed loads with English. <sub>`old_settings_file_without_language_loads_as_english`</sub>
-- Normalization lowercases the language tag and turns blank input into English. <sub>`language_is_normalized_to_lowercase_and_blank_becomes_english`</sub>
+- Until the user picks a language, no language is stored, so the screen follows the system language. <sub>`default_language_is_unset_so_the_system_language_is_used`</sub>
+- A settings file saved before the language field existed loads with no language chosen. <sub>`old_settings_file_without_language_loads_with_no_language_chosen`</sub>
+- Normalization lowercases the language tag and turns blank input into "no language chosen". <sub>`language_is_normalized_to_lowercase_and_blank_becomes_unset`</sub>
 - The language choice survives a save/load round trip. <sub>`language_round_trips_through_save_and_load`</sub>
 - By default no extra knowledge file is configured (only the bundled standards note is used). <sub>`default_knowledge_path_is_unset`</sub>
 - A settings file saved before the knowledge-file field existed loads with it unset. <sub>`old_settings_file_without_knowledge_path_loads_unset`</sub>
@@ -3223,6 +3389,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The default frame template id is trimmed, and an empty entry means "no default" rather than an empty id. <sub>`default_frame_template_is_trimmed_and_blank_means_unset`</sub>
 - The chosen default frame template is still there after saving and reloading the settings. <sub>`default_frame_template_round_trips_through_save_and_load`</sub>
 - Out of the box the app checks for a newer version at startup; a settings file written before the option existed also checks. <sub>`update_checks_are_on_by_default_and_for_old_settings_files`</sub>
+- Out of the box the drawing is autosaved every 5 minutes; a settings file written before the options existed does the same. <sub>`autosave_is_on_every_five_minutes_by_default_and_for_old_settings_files`</sub>
+- An autosave interval outside 1 to 60 minutes is brought back into that range. <sub>`autosave_interval_is_kept_between_1_and_60_minutes`</sub>
 
 ### tool_bridge
 
@@ -3597,6 +3765,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - ends an outside number 0.5 mm outside the box edge with block_number_align edge <sub>`block pin rows and text size (Rust twin)`</sub>
 - draws exactly as before without block_number_align or with another value <sub>`block pin rows and text size (Rust twin)`</sub>
 - draws the default size exactly like a block without the attribute <sub>`block pin rows and text size (Rust twin)`</sub>
+- shows the Japanese name in the Japanese interface <sub>`symbolDisplayName`</sub>
+- shows the English name in other languages <sub>`symbolDisplayName`</sub>
+- falls back to the English name when there is no Japanese name <sub>`symbolDisplayName`</sub>
+- gives no name, never the internal id, for an unknown or unnamed symbol <sub>`symbolDisplayName`</sub>
+- names a dynamic terminal block instead of showing its id <sub>`symbolDisplayName`</sub>
 
 ### frameEditor
 
@@ -3645,6 +3818,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - numbers zone columns 1,2,3 and letters zone rows A,B,C, wrapping back to A after Z <sub>`図枠テンプレート (jis-a3の既定値)`</sub>
 - resolves a free title block field through {field.name}, and a missing name to empty text <sub>`表題欄のバインド解決`</sub>
 - resolves every documented bind to its value <sub>`表題欄のバインド解決`</sub>
+- does not count layout-comparison copies in the sheet total <sub>`表題欄のバインド解決`</sub>
+- never shows a copy a sheet total below its own number <sub>`表題欄のバインド解決`</sub>
+- uses the number of the last original sheet as the total when a copy sits in between <sub>`表題欄のバインド解決`</sub>
 - treats {date}, {scale}, {designer} and {approver} as aliases of the title-block fields <sub>`表題欄のバインド解決`</sub>
 - turns an unknown bind into an empty string instead of failing <sub>`表題欄のバインド解決`</sub>
 - leaves plain text and an unclosed brace exactly as they are <sub>`表題欄のバインド解決`</sub>
@@ -3863,6 +4039,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - groups the coil and contacts that share a reference into one device <sub>`relayXref`</sub>
 - ignores symbols that are neither relay coils nor relay contacts <sub>`relayXref`</sub>
 - orders the contacts of a device by sheet and then by zone <sub>`relayXref`</sub>
+- orders contacts in one zone from top to bottom and left to right, whatever their ids <sub>`relayXref`</sub>
 - builds terminal pairs from the contact position and its function digits <sub>`relayXref`</sub>
 - lists every placed contact with its terminal pair and address <sub>`relayXref`</sub>
 - adds a dash row for every unused contact of the assigned part <sub>`relayXref`</sub>
@@ -3888,6 +4065,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - grows the device block for the part number and keeps the pins reachable <sub>`relayXref`</sub>
 - keeps the row dividers clear of the height the leads attach at <sub>`relayXref`</sub>
 - stacks the device block's contact rows under the header <sub>`relayXref`</sub>
+- draws neither the contact table nor the coil location on that sheet <sub>`相互参照を出さないシートのリレー`</sub>
+- still lists the contacts of that sheet on the other sheets <sub>`相互参照を出さないシートのリレー`</sub>
+- blanks the addresses in a device block but keeps its terminals <sub>`相互参照を出さないシートのリレー`</sub>
 
 ### renderer
 
@@ -4254,6 +4434,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - zooms by one step for one mouse wheel notch with Ctrl held <sub>`deciding what a wheel event does`</sub>
 - zooms by one step for a slow mouse wheel notch on macOS that arrives as a small fractional value <sub>`deciding what a wheel event does`</sub>
 - keeps panning for a small two-finger scroll whose legacy delta is exactly minus three times the delta <sub>`deciding what a wheel event does`</sub>
+- pans sideways for a shift-wheel that arrives as a horizontal movement <sub>`deciding what a wheel event does`</sub>
+- zooms one step per three lines for a line-mode wheel with Ctrl held <sub>`deciding what a wheel event does`</sub>
+- zooms a ctrl pinch by its movement whatever the legacy delta says <sub>`deciding what a wheel event does`</sub>
+- does nothing for an event whose movement is not a number <sub>`deciding what a wheel event does`</sub>
+- does not zoom when the gesture starts <sub>`deciding what a WebKit pinch gesture does`</sub>
+- zooms in by how far the fingers opened <sub>`deciding what a WebKit pinch gesture does`</sub>
+- zooms out by how far the fingers closed <sub>`deciding what a WebKit pinch gesture does`</sub>
+- applies only the change since the previous event <sub>`deciding what a WebKit pinch gesture does`</sub>
+- limits one event to between half and double <sub>`deciding what a WebKit pinch gesture does`</sub>
+- does nothing when the scale did not change <sub>`deciding what a WebKit pinch gesture does`</sub>
+- starts each gesture from its own scale <sub>`deciding what a WebKit pinch gesture does`</sub>
+- leaves the zoom to ctrl-wheel events when the same pinch arrives both ways <sub>`deciding what a WebKit pinch gesture does`</sub>
+- zooms from gesture events again 250 ms after a ctrl-wheel zoom <sub>`deciding what a WebKit pinch gesture does`</sub>
+- ignores a scale that is zero, negative or not a number <sub>`deciding what a WebKit pinch gesture does`</sub>
 
 ### wireLegend
 
@@ -4357,6 +4551,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - names a sheet once and falls back to the sheet number <sub>`sheetXrefs for tagged labels`</sub>
 - lets tag_dest replace the automatic destination <sub>`sheetXrefs for tagged labels`</sub>
 - keeps the zone address for an untagged label <sub>`sheetXrefs for tagged labels`</sub>
+- shows no automatic address or destination on the sheet <sub>`sheets that hide cross-references`</sub>
+- keeps a tagged label's own tag_dest <sub>`sheets that hide cross-references`</sub>
+- leaves the other sheets alone <sub>`sheets that hide cross-references`</sub>
+- gives no device address on that sheet only <sub>`sheets that hide cross-references`</sub>
+- orders the places of a label by zone number and then by position <sub>`所在の並び順`</sub>
+- orders the places of a device in the same way <sub>`所在の並び順`</sub>
 
 ### blocks
 
@@ -4375,6 +4575,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps only http(s) links and turns javascript:, file: and data: links into plain text <sub>`reply markdown`</sub>
 - does not load images; an image becomes a link labelled with its alt text <sub>`reply markdown`</sub>
 - treats only http(s) URLs as safe to open externally <sub>`reply markdown`</sub>
+
+### TerminalCheckList
+
+- shows each finding with its severity mark, a sentence and the detail <sub>`terminal block check findings`</sub>
+- does not print the internal code in the text of a finding <sub>`terminal block check findings`</sub>
+- shows a finding with an unknown code using the generic sentence <sub>`terminal block check findings`</sub>
+- shows no list when there are no findings <sub>`terminal block check findings`</sub>
+- reads a plain list of findings and a wrapped list <sub>`check result shapes`</sub>
+- treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
+- treats an unreadable result as no findings <sub>`check result shapes`</sub>
 
 ### deadControls
 
@@ -4396,6 +4606,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - never returns the raw code <sub>`diagnostic titles`</sub>
 - marks an unknown severity with a neutral mark <sub>`diagnostic titles`</sub>
 - has a title in every language for each code the check and the simulation can report <sub>`diagnostic titles`</sub>
+
+### dialogFooter
+
+- puts the action button first and Cancel to its right in every dialog and popover <sub>`dialog footers`</sub>
 
 ### File keyboard shortcuts
 
@@ -4430,6 +4644,21 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lets Enter and Space press the focused button <sub>`keys while the unsaved changes dialog is open`</sub>
 - wraps the focus around at both ends <sub>`keys while the unsaved changes dialog is open`</sub>
 - starts from the first button when the focus is outside the buttons <sub>`keys while the unsaved changes dialog is open`</sub>
+
+### modalRegistry
+
+- reports no open dialog at first <sub>`the registry of open dialogs`</sub>
+- counts a registered dialog as open only while it is open <sub>`the registry of open dialogs`</sub>
+- counts a dialog that is already open when it registers <sub>`the registry of open dialogs`</sub>
+- closes only the dialog opened last <sub>`the registry of open dialogs`</sub>
+- orders dialogs by when they opened, not by when they registered <sub>`the registry of open dialogs`</sub>
+- keeps counting a dialog that stays open after its close handler runs <sub>`the registry of open dialogs`</sub>
+- blocks the new, open and save shortcuts while any registered dialog is open <sub>`the registry of open dialogs`</sub>
+- allows undo behind a dialog only when the top dialog asks for it <sub>`the registry of open dialogs`</sub>
+- forgets a dialog whose component is removed while it is open <sub>`the registry of open dialogs`</sub>
+- each full-screen dialog component calls useModal <sub>`every dialog registers itself`</sub>
+- the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
+- the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
 
 ### partRating
 
@@ -4480,9 +4709,27 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the kind, run and core ends of a single-line cable <sub>`cableUpdateCommand`</sub>
 - writes text, height, position, following and part in one update without an empty second line <sub>`nameplateUpdateCommand`</sub>
 - sends nothing for a non-positive text height or when nothing changed <sub>`nameplateUpdateCommand`</sub>
+- offers no Apply button for elements that have nothing to edit <sub>`hasApplicableProperties`</sub>
+- offers the Apply button for elements with editable fields <sub>`hasApplicableProperties`</sub>
+- shows the symbol's name instead of its internal id <sub>`symbolDisplayName`</sub>
+- falls back to the id for a symbol that is not in the library <sub>`symbolDisplayName`</sub>
+
+### recoveryScreens
+
+- shows the file, the content comparison and the three buttons <sub>`recovery dialog`</sub>
+- marks a drawing never saved and shows no last-saved time <sub>`recovery dialog`</sub>
+- mentions the last exit only at startup, not when opened from the ribbon <sub>`recovery dialog`</sub>
+- disables an unreadable row and the restore button <sub>`recovery dialog`</sub>
+- lists the three choices with a warning and two buttons <sub>`backup restore dialog`</sub>
+- shows the autosave time <sub>`save state in the title bar`</sub>
+- goes back to unsaved after a further change <sub>`save state in the title bar`</sub>
+- shows that saving failed <sub>`save state in the title bar`</sub>
+- has the restore group on the Home tab <sub>`ribbon and settings`</sub>
+- offers autosave on/off and the interval in the general settings, with no .bak switch <sub>`ribbon and settings`</sub>
 
 ### ribbonCleanup
 
+- offers a button that opens the user macro folder in the library group of the Manage tab <sub>`ribbon`</sub>
 - does not show any button without a working function <sub>`ribbon`</sub>
 - labels the button that switches to the select tool as Select <sub>`ribbon`</sub>
 - has at least one button on every tab <sub>`ribbon`</sub>
@@ -4505,6 +4752,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - is unsaved when there are changes, even without a file <sub>`title bar save state`</sub>
 - shows nothing for a new drawing that has no changes <sub>`title bar save state`</sub>
 - uses the file name, or the project name with the extension <sub>`title bar save state`</sub>
+- shows autosaved when the unsaved changes are already autosaved <sub>`title bar save state`</sub>
+- shows the failure first while there are unsaved changes <sub>`title bar save state`</sub>
+- does not show the failure when nothing is unsaved <sub>`title bar save state`</sub>
 
 ### sheetLabel
 
@@ -4648,6 +4898,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - without an open sheet the export logs a hint and shows no dialog <sub>`file menu: シートの書き出し`</sub>
 - a failed export is logged with its reason <sub>`file menu: シートの書き出し`</sub>
 - a DXF or KiCad export logs what it wrote per kind and what it could not write <sub>`file menu: シートの書き出し`</sub>
+- an export that could not write everything shows what was left out in a warning toast <sub>`file menu: シートの書き出し`</sub>
+- an export that wrote everything shows no toast <sub>`file menu: シートの書き出し`</sub>
 - a DXF import with no wire layer logs the candidate layers and remembers them <sub>`file menu: DXFの配線レイヤ`</sub>
 - re-importing with a chosen wire layer reads the same file with only that layer as wires <sub>`file menu: DXFの配線レイヤ`</sub>
 - re-importing does nothing when no DXF import is remembered <sub>`file menu: DXFの配線レイヤ`</sub>
@@ -4664,6 +4916,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a failed save raises an error toast that offers Save As <sub>`file menu: 失敗のトースト`</sub>
 - keeps the internal error text out of the toast and in the log <sub>`file menu: 失敗のトースト`</sub>
 - a failed open raises an error toast <sub>`file menu: 失敗のトースト`</sub>
+- an import shows the imported counts in a toast <sub>`file menu: 失敗のトースト`</sub>
+- an import that skipped something shows what was skipped in a warning toast <sub>`file menu: 失敗のトースト`</sub>
+- lists the first three skipped kinds and counts the rest <sub>`file menu: 失敗のトースト`</sub>
 - a failed BOM export raises an error toast <sub>`file menu: 失敗のトースト`</sub>
 
 ### logText
@@ -4730,7 +4985,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### i18n
 
-- defaults to English and falls back to English <sub>`i18n`</sub>
+- starts in English on an English system and falls back to English <sub>`i18n`</sub>
+- writes shortcuts as Cmd+key in every catalog so they can follow the platform <sub>`i18n`</sub>
+- follows the system language while no language has been chosen <sub>`i18n`</sub>
+- prefers the chosen language over the system language <sub>`i18n`</sub>
+- shows English for an unsupported language setting <sub>`i18n`</sub>
 - ships English, Japanese, Chinese, Spanish, French and German catalogs <sub>`i18n`</sub>
 - keeps every catalog key-identical to the English one <sub>`i18n`</sub>
 - rejects empty strings in any catalog <sub>`i18n`</sub>
@@ -4740,6 +4999,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - names every connector kind in every locale <sub>`i18n`</sub>
 - shows each language name as its own endonym <sub>`i18n`</sub>
 - resolves language tags leniently and falls back to English for unknown values <sub>`i18n`</sub>
+
+### platform
+
+- shows shortcuts with Cmd on macOS <sub>`shortcut labels`</sub>
+- shows the same shortcuts with Ctrl on Windows and Linux <sub>`shortcut labels`</sub>
+- converts every shortcut in one message <sub>`shortcut labels`</sub>
+- leaves text without shortcuts unchanged <sub>`shortcut labels`</sub>
+- treats macOS and iPad as Cmd platforms and Windows and Linux as Ctrl platforms <sub>`host environment`</sub>
+- reads the system languages in order of preference <sub>`host environment`</sub>
+- is fixed to macOS and English while tests run <sub>`host environment`</sub>
+- starts in Japanese on a Japanese system <sub>`system language`</sub>
+- matches on the language part of a regional tag <sub>`system language`</sub>
+- falls through to the next preferred language that is supported <sub>`system language`</sub>
+- starts in English when no system language is supported <sub>`system language`</sub>
 
 ### chat
 
@@ -4851,7 +5124,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - frame_template_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
 - text_font_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
 - loads the frame template catalogue on bootstrap <sub>`document store: 図枠テンプレートの解決`</sub>
+- uses the active sheet's own frame template before the project's <sub>`document store: 図枠テンプレートの解決`</sub>
 - still opens the drawing when the frame template catalogue cannot be read <sub>`document store: 図枠テンプレートの解決`</sub>
+- warns with a toast when the frame template catalogue cannot be read <sub>`document store: 図枠テンプレートの解決`</sub>
+- shows no toast when the frame template catalogue loads <sub>`document store: 図枠テンプレートの解決`</sub>
+- reports a failed symbol reload with a toast and keeps the current list <sub>`document store: 図枠テンプレートの解決`</sub>
+- replaces the symbol list without a toast when the reload succeeds <sub>`document store: 図枠テンプレートの解決`</sub>
 - resolves the frame template the project has chosen <sub>`document store: 図枠テンプレートの解決`</sub>
 - falls back to the bundled JIS A3 frame when the project names none <sub>`document store: 図枠テンプレートの解決`</sub>
 - falls back to JIS A3 for a frame id this installation does not know <sub>`document store: 図枠テンプレートの解決`</sub>
@@ -4865,6 +5143,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps showing the same sheet after a reload when it still exists, and drops vanished items from the selection <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - does not apply an older notice on top of the reloaded drawing <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - enables undo after an edit made by the AI or an outside tool arrives <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- disables redo after an outside edit clears the redo history <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- follows an undo made by an outside tool <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- does not ask for the history again when a notice it already applied arrives twice <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- keeps the newest history state when an older answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- keeps the state of the user's own edit when an earlier history answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- keeps the current undo state when the history cannot be read <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - takes whether undo and redo are possible from the drawing's own history after an undo <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
@@ -4949,6 +5233,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - takes the target and the wire number of each point from the drawing <sub>`PLC I/O assignment editor`</sub>
 - fills every address from the start address without touching signal names <sub>`PLC I/O assignment editor`</sub>
 - renumbers from the start address the user typed <sub>`PLC I/O assignment editor`</sub>
+- reports an error and changes no address when the start address does not match the style <sub>`PLC I/O assignment editor`</sub>
+- numbers from the first address when the start address is left empty <sub>`PLC I/O assignment editor`</sub>
+- accepts the last octal digit as a start address and continues with X10 <sub>`PLC I/O assignment editor`</sub>
 - saves the whole table with a single set_plc_assignments command <sub>`PLC I/O assignment editor`</sub>
 - keeps the rows of the other modules untouched when saving <sub>`PLC I/O assignment editor`</sub>
 - keeps the id of the rows that already exist in the table <sub>`PLC I/O assignment editor`</sub>
@@ -4969,6 +5256,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not save the settings when saving with the project is unchecked <sub>`PLC I/O sheet generation settings`</sub>
 - saves the pending edits before generating the sheet <sub>`PLC I/O sheet generation settings`</sub>
 - falls back to the default address style when the module is not in the parts library <sub>`PLC I/O sheet generation settings`</sub>
+- asks whether to save, naming the table, before closing with unsaved edits <sub>`PLC I/O editor with unsaved changes`</sub>
+- saves the table and then closes when the user chooses to save <sub>`PLC I/O editor with unsaved changes`</sub>
+- stays open with the edits when saving fails on close <sub>`PLC I/O editor with unsaved changes`</sub>
+- closes without saving when the user chooses not to save <sub>`PLC I/O editor with unsaved changes`</sub>
+- keeps the table open with its edits when the user cancels closing <sub>`PLC I/O editor with unsaved changes`</sub>
+- closes without asking when nothing was edited <sub>`PLC I/O editor with unsaved changes`</sub>
+- asks whether to save before switching to another module with unsaved edits <sub>`PLC I/O editor with unsaved changes`</sub>
+- saves the current module and then switches when the user chooses to save <sub>`PLC I/O editor with unsaved changes`</sub>
+- stays on the current module with the edits when saving fails on switching <sub>`PLC I/O editor with unsaved changes`</sub>
+- switches without saving when the user chooses not to save <sub>`PLC I/O editor with unsaved changes`</sub>
+- stays on the current module with its edits when the user cancels switching <sub>`PLC I/O editor with unsaved changes`</sub>
+- switches modules without asking when nothing was edited <sub>`PLC I/O editor with unsaved changes`</sub>
 
 ### Project file (open / save / recent files)
 
@@ -5055,6 +5354,45 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - the provider status reports the Gemini model and whether a key is saved <sub>`Google Gemini provider`</sub>
 - a rejected key fails the connection test with its own error kind <sub>`Google Gemini provider`</sub>
 
+### recovery
+
+- writes an autosave every five minutes only while there are unsaved changes <sub>`recovery store: autosave timer`</sub>
+- does not rewrite when nothing changed since the last autosave <sub>`recovery store: autosave timer`</sub>
+- writes nothing when autosave is turned off <sub>`recovery store: autosave timer`</sub>
+- uses the new interval once it is changed <sub>`recovery store: autosave timer`</sub>
+- reports a failed autosave with one toast <sub>`recovery store: autosave timer`</sub>
+- tries again a second later when the window was behind the drawing <sub>`recovery store: autosave timer`</sub>
+- removes the entry after a successful save <sub>`recovery store: when the entry is removed`</sub>
+- keeps the entry and marks the failure when saving fails <sub>`recovery store: when the entry is removed`</sub>
+- removes the entry after a new drawing replaced the old one <sub>`recovery store: when the entry is removed`</sub>
+- keeps the entry when the drawing is replaced from outside the window <sub>`recovery store: when the entry is removed`</sub>
+- keeps an autosave that was being written when the drawing was replaced from outside <sub>`recovery store: when the entry is removed`</sub>
+- removes the entry when the notice of the window's own New arrives first <sub>`recovery store: when the entry is removed`</sub>
+- waits for an autosave being written and removes it when closing <sub>`recovery store: when the entry is removed`</sub>
+- does not remove a leftover of an earlier run when the same file is saved <sub>`recovery store: when the entry is removed`</sub>
+- removes the entry when closing is confirmed <sub>`recovery store: when the entry is removed`</sub>
+- is no longer autosaved after its own entry is discarded <sub>`recovery store: when the entry is removed`</sub>
+- removes an autosave that finishes after the save did <sub>`recovery store: when the entry is removed`</sub>
+- opens no dialog when nothing is left over <sub>`recovery store: startup dialog`</sub>
+- opens the dialog once when entries exist, with the readable ones checked <sub>`recovery store: startup dialog`</sub>
+- cannot check or restore an unreadable row <sub>`recovery store: startup dialog`</sub>
+- discards the chosen entries and closes when none are left <sub>`recovery store: startup dialog`</sub>
+- opens the restored drawing as unsaved with its original path <sub>`recovery store: restore`</sub>
+- keeps the restored entry when the restored drawing is closed without saving <sub>`recovery store: restore`</sub>
+- reads the newly chosen entry after an earlier restore was cancelled <sub>`recovery store: restore`</sub>
+- replaces nothing when the unsaved-changes confirmation is cancelled <sub>`recovery store: restore`</sub>
+- writes the restored content again even if saving removed the entry <sub>`recovery store: restore`</sub>
+- shows why and changes nothing when the content cannot be read <sub>`recovery store: restore`</sub>
+- opens with the previous save selected <sub>`recovery store: restore from backup`</sub>
+- opens the chosen backup as unsaved without writing the file <sub>`recovery store: restore from backup`</sub>
+- removes the restored autosave on the next save even with autosave off <sub>`recovery store: restore from backup`</sub>
+- cannot select an unreadable backup <sub>`recovery store: restore from backup`</sub>
+- opens the recovery dialog from the ribbon when the drawing has no file <sub>`recovery store: restore from backup`</sub>
+- does not list the open drawing's own autosave <sub>`recovery store: restore from backup`</sub>
+- does not list the open drawing's autosave that is still being written <sub>`recovery store: restore from backup`</sub>
+- offers the kept entry without a restart after a replacement from outside <sub>`recovery store: restore from backup`</sub>
+- explains that there is no backup for a drawing never saved <sub>`recovery store: restore from backup`</sub>
+
 ### Reports (BOM / wire list)
 
 - offers the nine report kinds of the reports tab <sub>`report generation dialog store`</sub>
@@ -5093,6 +5431,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### AI settings
 
+- leaves the display language unset by default so the system language is used <sub>`settings store`</sub>
 - defaults enable auto-apply and auto-read-drawing <sub>`settings store`</sub>
 - starts with no global default frame template <sub>`settings store`</sub>
 - saves the global default frame template chosen in the frame picker <sub>`settings store`</sub>
@@ -5223,6 +5562,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reloads the grid when the drawing changes from outside the editor, e.g. an undo <sub>`terminal strip editor store`</sub>
 - does not fetch anything while the editor is closed <sub>`terminal strip editor store`</sub>
 - summarizes the terminal block check as counts per severity <sub>`terminal strip editor store`</sub>
+- keeps each finding of the terminal block check, most severe first <sub>`terminal strip editor store`</sub>
+- shows the findings when the check result arrives wrapped or without a message <sub>`terminal strip editor store`</sub>
 - reports a clean terminal block when the check finds nothing <sub>`terminal strip editor store`</sub>
 - clears the selection and the previous check result when another block is picked <sub>`terminal strip editor store`</sub>
 - shows an empty grid on a sheet without any terminal block <sub>`terminal strip editor store`</sub>
@@ -5297,6 +5638,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns to the schematic tab and the project tree on a schematic sheet <sub>`シート種別に合わせた画面の切り替え`</sub>
 - leaves a ribbon tab the user chose after the panel tab is once shown <sub>`シート種別に合わせた画面の切り替え`</sub>
 - does not steal the left dock from an open agent conversation <sub>`シート種別に合わせた画面の切り替え`</sub>
+- the startup hint follows the language once the settings have loaded <sub>`ui store: the status bar message`</sub>
+- the startup hint is not part of the message history <sub>`ui store: the status bar message`</sub>
+- a logged message replaces the hint <sub>`ui store: the status bar message`</sub>
+- clearing the message returns to the hint and keeps the history <sub>`ui store: the status bar message`</sub>
+- a message logged after clearing is shown <sub>`ui store: the status bar message`</sub>
+- the newest message still shows after the history passes its 200 line limit <sub>`ui store: the status bar message`</sub>
 
 ### unsavedConfirm
 
@@ -5312,6 +5659,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts the download progress and relaunches once the update is installed <sub>`updates store`</sub>
 - asks first when the drawing has unsaved changes and does nothing if cancelled <sub>`updates store`</sub>
 - saves the drawing before updating when Save is chosen <sub>`updates store`</sub>
+- removes the drawing's autosave right before relaunching when Don't Save is chosen <sub>`updates store`</sub>
+- autosaves edits made during the download instead of removing the autosave <sub>`updates store`</sub>
 - shows the reason and does not relaunch when the download or install fails <sub>`updates store`</sub>
 - hides the notice for the dismissed version for the rest of the session <sub>`updates store`</sub>
 - only opens the release page for a Linux .deb or .rpm install <sub>`updates store`</sub>
@@ -5392,9 +5741,39 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - adds 90 degrees to a net label when rotating <sub>`transforming other entities`</sub>
 - swaps the direction of a net label when mirroring <sub>`transforming other entities`</sub>
 - moves only the place of a text <sub>`transforming other entities`</sub>
-- translates a shape but returns nothing when asked to rotate it <sub>`transforming other entities`</sub>
+- moves, rotates and mirrors the points of a shape <sub>`transforming other entities`</sub>
+- turns a rectangle shape into one with its width and height swapped <sub>`transforming other entities`</sub>
+- keeps the radius of a circle shape when rotating <sub>`transforming other entities`</sub>
+- rotates and mirrors a harness boundary and keeps its name <sub>`transforming other entities`</sub>
+- rotates and mirrors a cable definition line and keeps its cores <sub>`transforming other entities`</sub>
+- rotates the run of a run cable too <sub>`transforming other entities`</sub>
+- toggles a footprint between 0 and 90 degrees and turns its rectangle about the pivot <sub>`transforming other entities`</sub>
+- mirrors only the place of a footprint <sub>`transforming other entities`</sub>
+- swaps the width and height of a duct and an enclosure when rotating <sub>`transforming other entities`</sub>
+- refuses to rotate a DIN rail, which can only be horizontal <sub>`transforming other entities`</sub>
+- mirrors a DIN rail <sub>`transforming other entities`</sub>
+- moves the centre of a standalone nameplate and keeps its size <sub>`transforming other entities`</sub>
+- leaves a nameplate bound to a part alone, because it follows the part <sub>`transforming other entities`</sub>
+- moves the centre of a legend table when its size is known <sub>`transforming other entities`</sub>
+- transforms the corner of a legend table when its size is unknown <sub>`transforming other entities`</sub>
+- swaps a dimension between horizontal and vertical when rotating <sub>`transforming other entities`</sub>
+- mirrors the place of a dimension line only across its own direction <sub>`transforming other entities`</sub>
+- returns every kind of entity to where it started after four rotations <sub>`transforming other entities`</sub>
+- returns every kind of entity to where it started after mirroring twice <sub>`transforming other entities`</sub>
 - uses the place of the part when only one part is selected <sub>`choosing the pivot of a selection`</sub>
-- uses the grid-snapped centre of everything when several things are selected <sub>`choosing the pivot of a selection`</sub>
+- rotates several things about the centre of everything, shifted 1.25 mm sideways only when points would leave the grid <sub>`choosing the pivot of a selection`</sub>
+- mirrors about the exact centre of everything <sub>`choosing the pivot of a selection`</sub>
+- brings shapes and rails back after mirroring twice with the pivot the keys use <sub>`choosing the pivot of a selection`</sub>
+- brings shapes and ducts back after four rotations with the pivot the keys use, staying on the grid <sub>`choosing the pivot of a selection`</sub>
+- leaves a single circle where it is when mirrored or rotated <sub>`choosing the pivot of a selection`</sub>
+- ignores a nameplate bound to a part when choosing the pivot <sub>`choosing the pivot of a selection`</sub>
+- does not rotate or mirror a dimension bound to parts that stay <sub>`choosing the pivot of a selection`</sub>
+- rotates a dimension together with the parts it is bound to <sub>`choosing the pivot of a selection`</sub>
+- still moves a dimension bound to parts <sub>`choosing the pivot of a selection`</sub>
+- turns a single footprint about the centre of its rectangle <sub>`choosing the pivot of a selection`</sub>
+- brings a single footprint back after four rotations about its own centre <sub>`choosing the pivot of a selection`</sub>
+- uses the centre of shapes, harnesses and cables when only those are selected <sub>`choosing the pivot of a selection`</sub>
+- uses the centre of the rectangles of several panel elements <sub>`choosing the pivot of a selection`</sub>
 - returns the origin for an empty selection <sub>`choosing the pivot of a selection`</sub>
 - lengthens or shortens a straight wire when the part moves along it <sub>`wires following a moved part`</sub>
 - bends a straight wire into a Z shape when the part moves sideways <sub>`wires following a moved part`</sub>
@@ -5510,6 +5889,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not ask for a dot where a wire ends on itself <sub>`adding junction dots so that edited wires connect`</sub>
 - ignores wires with fewer than two points <sub>`adding junction dots so that edited wires connect`</sub>
 
+### macroMirror
+
+- moves each part across the base point and flips the part itself <sub>`mirroring a macro`</sub>
+- moves wires, junctions, shapes and cable lines across the base point <sub>`mirroring a macro`</sub>
+- turns a net label to face the other way <sub>`mirroring a macro`</sub>
+- keeps wire ends on the mirrored pins <sub>`mirroring a macro`</sub>
+- mirrors a macro whose parts leave out the rotation <sub>`mirroring a macro`</sub>
+- mirrors every variant <sub>`mirroring a macro`</sub>
+- keeps ids, core assignments, placeholders and value sets <sub>`mirroring a macro`</sub>
+- leaves the original macro untouched <sub>`mirroring a macro`</sub>
+- gives the original layout back when mirrored twice <sub>`mirroring a macro`</sub>
+
 ### macroPlacement
 
 - switches to the macro tool with variant A and no rotation <sub>`starting macro placement`</sub>
@@ -5554,6 +5945,50 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts a number followed by suffix letters <sub>`numbering the next reference designator`</sub>
 - ignores references with a second number or no number <sub>`numbering the next reference designator`</sub>
 - ignores entities that are not symbols <sub>`numbering the next reference designator`</sub>
+
+### selectionRules
+
+- cannot be picked with a click <sub>`elements hidden by a display class`</sub>
+- lets a visible wire under a hidden part be picked <sub>`elements hidden by a display class`</sub>
+- applies to every kind of element <sub>`elements hidden by a display class`</sub>
+- applies to panel elements on a panel sheet <sub>`elements hidden by a display class`</sub>
+- are left out of a box selection <sub>`elements hidden by a display class`</sub>
+- are left out of select all <sub>`elements hidden by a display class`</sub>
+- drop out of the selection when their class is hidden <sub>`elements hidden by a display class`</sub>
+- are not deleted by Delete after being hidden while selected <sub>`elements hidden by a display class`</sub>
+- leave nothing to delete when everything selected was hidden <sub>`elements hidden by a display class`</sub>
+- can be picked again once the class is shown <sub>`elements hidden by a display class`</sub>
+- are shown again when a jump selects them <sub>`elements hidden by a display class`</sub>
+- are not bound by the dimension tool <sub>`elements hidden by a display class`</sub>
+- keep the selection when a class without elements is hidden <sub>`elements hidden by a display class`</sub>
+- R turns a selected shape a quarter turn about its centre <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- X and Y mirror a selected shape <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- R turns a selected harness boundary and a cable <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- turns parts and shapes together as one edit <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- R toggles a selected footprint between 0 and 90 degrees in place <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- X mirrors several panel elements about their common centre <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- leaves a DIN rail alone on R and says how many items were left <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- sends no edit when nothing selected can be rotated <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- shows no left-alone message when everything was transformed <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- X places the macro mirrored left to right <sub>`mirroring a macro while placing it`</sub>
+- Y places the macro mirrored top to bottom <sub>`mirroring a macro while placing it`</sub>
+- pressing X twice puts the macro back as it was <sub>`mirroring a macro while placing it`</sub>
+- keeps the chosen variant and value set when mirrored <sub>`mirroring a macro while placing it`</sub>
+- mirrors pasted items too <sub>`mirroring a macro while placing it`</sub>
+- starts the next placement unmirrored <sub>`mirroring a macro while placing it`</sub>
+- shows a toast and stays in macro placement <sub>`a macro that cannot be inserted`</sub>
+- hides an internal reason behind a plain sentence <sub>`a macro that cannot be inserted`</sub>
+- shows no toast when the macro is inserted <sub>`a macro that cannot be inserted`</sub>
+- goes back to the basic hint when Esc leaves the wire tool <sub>`the status bar hint of a tool`</sub>
+- does not keep the wire hint when switching straight to another tool <sub>`the status bar hint of a tool`</sub>
+- clears a hint logged by the screen after entering a tool <sub>`the status bar hint of a tool`</sub>
+- clears the macro placement hint on Esc <sub>`the status bar hint of a tool`</sub>
+- clears the hint when a sheet switch ends the tool <sub>`the status bar hint of a tool`</sub>
+- keeps a message when the select tool is chosen again <sub>`the status bar hint of a tool`</sub>
+- shows the result message after a reserved contact is placed and the tool ends <sub>`the status bar hint of a tool`</sub>
+- the startup hint names only keys that work <sub>`the status bar hint of a tool`</sub>
+- zooms about the pinch position <sub>`pinch zoom from WebKit gesture events`</sub>
+- zooms about the cursor when the event carries no position <sub>`pinch zoom from WebKit gesture events`</sub>
 
 ### shapePlacement
 
@@ -5624,6 +6059,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An op is scoped to the sheet named by its sheet_id or by the sheet it carries; an op naming no sheet is project-wide and always reloads, so a new project-wide op is never missed. <sub>`test_an_op_that_names_no_sheet_counts_as_project_wide`</sub>
 - The port setting keeps integers from 1 to 65535 and falls back to 9310 for anything else (text, 0, too large). <sub>`test_port_setting_accepts_valid_ports_and_falls_back_to_the_default`</sub>
 
+### link_initgui
+
+- FreeCAD runs InitGui.py without telling it its own file name; the workbench still registers, and its icon is the file shipped in the add-on's resources folder. <sub>`test_the_workbench_registers_when_freecad_runs_initgui_without_a_file_name`</sub>
+- When the workbench is first opened, its commands are registered once and placed on the "MadakeCAD Link" toolbar and menu. <sub>`test_opening_the_workbench_puts_its_commands_on_a_toolbar_and_a_menu`</sub>
+
 ### Part linking & wire-length write-back
 
 - The parts list has one row per symbol, sorted by sheet and designator, with the 3D model of its part number and the FreeCAD object it is linked to. <sub>`test_part_rows_list_symbols_with_their_3d_model_and_linked_object`</sub>
@@ -5635,6 +6075,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The write-back is one set_wire_lengths command per sheet whose entries carry the metre length and the source "freecad", so MadakeCAD can warn before a manual overwrite. <sub>`test_write_back_is_one_command_per_sheet_with_the_freecad_source`</sub>
 - Measuring also registers the route object as the wire's link, but only when the wire is not already linked to that same object. <sub>`test_routes_are_linked_only_when_not_already_linked_to_that_object`</sub>
 - Pointing a wire at a different route object keeps the placement already synced for that wire, so measuring never erases geometry FreeCAD masters. <sub>`test_relinking_a_route_to_another_object_keeps_its_synced_placement`</sub>
+- Unlinking takes the MadakeCAD id off every FreeCAD object that carried it, and leaves objects of other parts and wires as they are. <sub>`test_unlinking_removes_the_id_from_the_freecad_objects_of_that_entity_only`</sub>
+- After a route is unlinked, the next measurement skips it: its length is not written and it is not linked to the wire again. <sub>`test_an_unlinked_route_is_not_measured_or_linked_again`</sub>
+- If FreeCAD cannot remove the property from an object, the id is emptied instead, which also takes the object out of the next measurement. <sub>`test_an_object_whose_property_cannot_be_removed_gets_an_empty_id`</sub>
+- If one object refuses to give up its id, the remaining objects are still cleared, and the one that kept its id is named so the user can clear it by hand. <sub>`test_an_object_that_refuses_the_change_is_reported_and_the_others_are_still_cleared`</sub>
+- An empty id never matches: objects with an empty or missing id are left alone. <sub>`test_unlinking_without_an_id_touches_nothing`</sub>
 
 ### Project overview & netlist view
 

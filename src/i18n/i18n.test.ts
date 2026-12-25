@@ -32,10 +32,37 @@ function placeholdersOf(text: string): string[] {
 }
 
 describe("i18n", () => {
-  // ja: UIの既定言語は英語で、フォールバックも英語
-  it("defaults to English and falls back to English", () => {
+  // ja: 英語のシステムでは英語で起動し、訳のない文言も英語で表示する
+  it("starts in English on an English system and falls back to English", () => {
     expect(i18n.global.locale.value).toBe("en");
     expect(i18n.global.fallbackLocale.value).toBe("en");
+  });
+
+  // ja: どのカタログでも、ショートカットは「Cmd+Z」の形で書く(表示のときにOSの修飾キーへ置き換える。「⌘」「Ctrl+」「Strg+」の直書きは不可)
+  it("writes shortcuts as Cmd+key in every catalog so they can follow the platform", () => {
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      for (const key of keysOf(catalog)) {
+        expect(String(valueAt(catalog, key)), `${locale}: ${key}`).not.toMatch(/⌘|⇧|Ctrl\s?\+|Strg\s?\+/);
+      }
+    }
+  });
+
+  // ja: 言語をまだ選んでいない設定(空)はシステムの言語で表示し、日本語のシステムでは日本語になる
+  it("follows the system language while no language has been chosen", () => {
+    expect(resolveLocale("", ["ja-JP", "en-US"])).toBe("ja");
+    expect(resolveLocale(null, ["fr-FR"])).toBe("fr");
+    expect(resolveLocale("  ", ["ko-KR"])).toBe("en");
+  });
+
+  // ja: 設定で選んだ言語は、システムの言語より優先する
+  it("prefers the chosen language over the system language", () => {
+    expect(resolveLocale("en", ["ja-JP"])).toBe("en");
+    expect(resolveLocale("de", ["ja-JP"])).toBe("de");
+  });
+
+  // ja: 設定の言語が未対応の値なら、システムの言語にかかわらず英語で表示する
+  it("shows English for an unsupported language setting", () => {
+    expect(resolveLocale("xx", ["ja-JP"])).toBe("en");
   });
 
   // ja: 実装済みロケールは英語・日本語・中国語・スペイン語・フランス語・ドイツ語の6つ
@@ -119,14 +146,11 @@ describe("i18n", () => {
     }
   });
 
-  // ja: 言語タグは大文字・余白があっても解決でき、未知・空の値は英語になる
+  // ja: 言語タグは大文字・余白があっても解決でき、未知の値は英語になる
   it("resolves language tags leniently and falls back to English for unknown values", () => {
     expect(resolveLocale("ja")).toBe("ja");
     expect(resolveLocale(" JA ")).toBe("ja");
     expect(resolveLocale("de")).toBe("de");
     expect(resolveLocale("pt")).toBe("en");
-    expect(resolveLocale("")).toBe("en");
-    expect(resolveLocale(null)).toBe("en");
-    expect(resolveLocale(undefined)).toBe("en");
   });
 });

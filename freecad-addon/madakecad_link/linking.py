@@ -141,6 +141,41 @@ def remove_mech_link_command(entity_id: str) -> dict:
     return {"type": "remove_mech_link", "entity_id": entity_id}
 
 
+def untag_objects(objects, entity_id: str, property_name: str = "madake_id") -> list:
+    """Take the MadakeCAD id off every FreeCAD object that carries ``entity_id``.
+
+    Unlinking only removes the link stored in MadakeCAD. An object that kept its
+    ``madake_id`` would be measured, and so linked again, by the next write-back.
+    The property is removed where FreeCAD allows it (``removeProperty``, for properties
+    added at run time) and emptied otherwise. One object that refuses both does not
+    stop the others. Returns ``(changed, failed)``: the names of the objects whose id
+    came off, and of those that still carry it.
+    """
+    changed = []
+    failed = []
+    if not entity_id:
+        return changed, failed
+    for obj in objects:
+        if getattr(obj, property_name, None) != entity_id:
+            continue
+        removed = False
+        remove = getattr(obj, "removeProperty", None)
+        if remove is not None:
+            try:
+                remove(property_name)
+                removed = getattr(obj, property_name, None) != entity_id
+            except Exception:  # FreeCAD refuses for locked or non-dynamic properties
+                removed = False
+        if not removed:
+            try:
+                setattr(obj, property_name, "")
+            except Exception:  # read-only property: report it, go on with the rest
+                failed.append(getattr(obj, "Name", ""))
+                continue
+        changed.append(getattr(obj, "Name", ""))
+    return changed, failed
+
+
 def length_m_from_mm(length_mm: float) -> float:
     """FreeCAD shape lengths are millimetres; MadakeCAD stores metres rounded to 1 mm."""
     return round(float(length_mm) / 1000.0, 3)

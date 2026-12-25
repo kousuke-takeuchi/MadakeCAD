@@ -12,6 +12,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { ipc } from "../ipc";
 import { useDocumentStore } from "./document";
 import { useProjectFileStore } from "./projectFile";
+import { useRecoveryStore } from "./recovery";
 import { useUnsavedConfirmStore } from "./unsavedConfirm";
 import { useUpdatesStore } from "./updates";
 
@@ -128,9 +129,44 @@ describe("updates store", () => {
     expect(save.mock.invocationCallOrder[0]).toBeLessThan(update.downloadAndInstall.mock.invocationCallOrder[0]);
   });
 
+  // ja: 「保存しない」を選んで更新すると、再起動の直前にこの図面の自動保存を削除する
+  it("removes the drawing's autosave right before relaunching when Don't Save is chosen", async () => {
+    const update = fakeUpdate();
+    vi.mocked(check).mockResolvedValue(update as never);
+    const closing = vi.spyOn(useRecoveryStore(), "closing").mockResolvedValue();
+    useDocumentStore().revision = 2;
+    const store = useUpdatesStore();
+    await store.check();
+    const installing = store.install();
+    useUnsavedConfirmStore().answer("discard");
+    expect(await installing).toBe(true);
+    expect(closing).toHaveBeenCalledTimes(1);
+    const at = closing.mock.invocationCallOrder[0];
+    expect(at).toBeGreaterThan(update.downloadAndInstall.mock.invocationCallOrder[0]);
+    expect(at).toBeLessThan(vi.mocked(relaunch).mock.invocationCallOrder[0]);
+  });
+
+  // ja: ダウンロードの間に図面を編集したら、その内容を自動保存してから再起動し、次の起動時に復元できるようにする
+  it("autosaves edits made during the download instead of removing the autosave", async () => {
+    const update = fakeUpdate();
+    update.downloadAndInstall.mockImplementation(async () => {
+      useDocumentStore().revision = 3;
+    });
+    vi.mocked(check).mockResolvedValue(update as never);
+    const recovery = useRecoveryStore();
+    const closing = vi.spyOn(recovery, "closing").mockResolvedValue();
+    const write = vi.spyOn(recovery, "writeNow").mockResolvedValue();
+    const store = useUpdatesStore();
+    await store.check();
+    expect(await store.install()).toBe(true);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(closing).not.toHaveBeenCalled();
+  });
+
   // ja: ダウンロードや入れ替えに失敗したら理由を出し、再起動しない
   it("shows the reason and does not relaunch when the download or install fails", async () => {
     const update = fakeUpdate();
+    const closing = vi.spyOn(useRecoveryStore(), "closing").mockResolvedValue();
     update.downloadAndInstall.mockRejectedValue(new Error("bad signature"));
     vi.mocked(check).mockResolvedValue(update as never);
     const store = useUpdatesStore();
@@ -139,6 +175,7 @@ describe("updates store", () => {
     expect(store.status).toBe("error");
     expect(store.error).toContain("bad signature");
     expect(relaunch).not.toHaveBeenCalled();
+    expect(closing).not.toHaveBeenCalled();
   });
 
   // ja: 「後で」を押した版は、この起動中は通知を出さない

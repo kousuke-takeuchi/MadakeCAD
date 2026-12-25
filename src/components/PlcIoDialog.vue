@@ -14,6 +14,7 @@ import { usePlcIoStore } from "../stores/plcIo";
 import { inlineErrorText } from "../composables/errorText";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const plc = usePlcIoStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
@@ -40,11 +41,22 @@ function moduleOption(reference: string, value: string, kind: string, points: nu
 }
 
 function close() {
-  plc.close();
+  void plc.requestClose();
+}
+
+/** 確認が終わるまで、一覧の表示は今のモジュールのままにする (切り替われば追従する)。 */
+function onModuleChange(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const reference = select.value;
+  select.value = plc.moduleRef ?? "";
+  void plc.requestSelectModule(reference);
 }
 
 function fillAddresses() {
-  plc.fillAddresses();
+  if (!plc.fillAddresses()) {
+    if (plc.error) ui.log(inlineErrorText(plc.error, "read"));
+    return;
+  }
   ui.log(t("plcIo.autoNumberLog", { reference: plc.moduleRef ?? "", start: plc.rows[0]?.address ?? "" }));
 }
 
@@ -80,6 +92,9 @@ function openGenerate() {
   plc.openGenerate();
   ui.log(t("plcIo.generateOpenLog", { reference: plc.moduleRef ?? "" }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => plc.open, close);
 </script>
 
 <template>
@@ -98,7 +113,7 @@ function openGenerate() {
             class="input"
             :disabled="plc.modules.length === 0"
             :value="plc.moduleRef ?? ''"
-            @change="plc.selectModule(($event.target as HTMLSelectElement).value)"
+            @change="onModuleChange"
           >
             <option v-for="m in plc.modules" :key="m.entity_id" :value="m.reference">
               {{ moduleOption(m.reference, m.value, m.kind, m.points) }}

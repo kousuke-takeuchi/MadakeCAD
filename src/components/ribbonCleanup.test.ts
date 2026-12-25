@@ -50,6 +50,11 @@ describe("ribbon", () => {
   });
   beforeEach(() => setActivePinia(createPinia()));
 
+  // ja: 「管理」タブのライブラリには、ユーザーのマクロを置くフォルダを開く「マクロのフォルダ」がある
+  it("offers a button that opens the user macro folder in the library group of the Manage tab", async () => {
+    expect(await buttonLabels("admin")).toContain("マクロのフォルダ");
+  });
+
   // ja: 機能のない操作(部品DB管理・表題欄の編集・型番から挿入・複数母線・トリムなど)はリボンに表示しない
   it("does not show any button without a working function", async () => {
     const labels = await allLabels();

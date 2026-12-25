@@ -74,8 +74,9 @@ pub struct AppSettings {
     pub auto_apply: bool,
     /// 送信のたびに図面コンテキストを`--append-system-prompt`で渡す。
     pub auto_read_drawing: bool,
-    /// UI表示言語(BCP 47の言語タグ小文字。既定は`"en"`)。
-    /// 未知の値はフロントエンド側で`en`へフォールバックする。
+    /// UI表示言語(BCP 47の言語タグ小文字)。既定は空で、「利用者がまだ言語を選んでいない」を表す。
+    /// 空のときはフロントエンドがシステムの言語で表示する。未知の値はフロントエンド側で`en`へ
+    /// フォールバックする。
     pub language: String,
     /// エージェントへ追加で読ませる知識ファイル(Markdown)。`None`なら同梱ノートのみ。
     ///
@@ -121,7 +122,15 @@ pub struct AppSettings {
     /// 確認先はGitHub Releasesの`latest.json` (tauri-plugin-updater)。オフにしても設定の
     /// 「今すぐ確認」からは確認できる。
     pub check_updates: bool,
+    /// 未保存の変更を復元用のファイルへ自動保存する。既定はtrue。
+    pub autosave_enabled: bool,
+    /// 自動保存の間隔 (分)。[`MIN_AUTOSAVE_INTERVAL_MIN`]〜[`MAX_AUTOSAVE_INTERVAL_MIN`]へ丸める。
+    pub autosave_interval_min: u32,
 }
+
+/// 自動保存の間隔の下限と上限 (分)。
+pub const MIN_AUTOSAVE_INTERVAL_MIN: u32 = 1;
+pub const MAX_AUTOSAVE_INTERVAL_MIN: u32 = 60;
 
 impl Default for AppSettings {
     fn default() -> Self {
@@ -129,7 +138,7 @@ impl Default for AppSettings {
             claude_path: None,
             auto_apply: true,
             auto_read_drawing: true,
-            language: "en".into(),
+            language: String::new(),
             knowledge_path: None,
             provider: AgentProvider::ClaudeCli,
             api_model: crate::anthropic::DEFAULT_API_MODEL.into(),
@@ -140,6 +149,8 @@ impl Default for AppSettings {
             gemini_model: crate::gemini::DEFAULT_GEMINI_MODEL.into(),
             default_frame_template: None,
             check_updates: true,
+            autosave_enabled: true,
+            autosave_interval_min: 5,
         }
     }
 }
@@ -151,12 +162,7 @@ impl AppSettings {
     pub fn normalized(mut self) -> Self {
         self.claude_path = normalize_path(self.claude_path);
         self.knowledge_path = normalize_path(self.knowledge_path);
-        let language = self.language.trim().to_ascii_lowercase();
-        self.language = if language.is_empty() {
-            "en".into()
-        } else {
-            language
-        };
+        self.language = self.language.trim().to_ascii_lowercase();
         let api_model = self.api_model.trim();
         self.api_model = if api_model.is_empty() {
             crate::anthropic::DEFAULT_API_MODEL.into()
@@ -190,6 +196,9 @@ impl AppSettings {
             .default_frame_template
             .map(|id| id.trim().to_string())
             .filter(|id| !id.is_empty());
+        self.autosave_interval_min = self
+            .autosave_interval_min
+            .clamp(MIN_AUTOSAVE_INTERVAL_MIN, MAX_AUTOSAVE_INTERVAL_MIN);
         self
     }
 }

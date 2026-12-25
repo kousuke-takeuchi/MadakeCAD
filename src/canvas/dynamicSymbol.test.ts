@@ -15,6 +15,7 @@ import {
   pinGroupPaperBoxes,
   resolveSymbolDef,
   symbolBounds,
+  symbolDisplayName,
   throughPinKey,
   transformLocal,
 } from "./dynamicSymbol";
@@ -1254,3 +1255,37 @@ describe("block pin rows and text size (Rust twin)", () => {
     expect(sym(pins, { block_pin_text: "2" })).toEqual(sym(pins));
   });
 });
+
+describe("symbolDisplayName", () => {
+  const def = { id: "res", name: "Resistor", name_ja: "抵抗" } as SymbolDef;
+
+  // ja: 日本語の画面では、シンボルの日本語名を表示する
+  it("shows the Japanese name in the Japanese interface", () => {
+    expect(symbolDisplayName(def, "ja")).toBe("抵抗");
+  });
+
+  // ja: 日本語以外の画面では、シンボルの英語名を表示する
+  it("shows the English name in other languages", () => {
+    expect(symbolDisplayName(def, "en")).toBe("Resistor");
+    expect(symbolDisplayName(def, "de")).toBe("Resistor");
+  });
+
+  // ja: 日本語名が無いシンボルは、日本語の画面でも英語名を表示する
+  it("falls back to the English name when there is no Japanese name", () => {
+    expect(symbolDisplayName({ ...def, name_ja: "" }, "ja")).toBe("Resistor");
+  });
+
+  // ja: 定義が見つからないシンボルや名前の無いシンボルは、内部のidを表示せず、名前なしとして扱う
+  it("gives no name, never the internal id, for an unknown or unnamed symbol", () => {
+    expect(symbolDisplayName(undefined, "ja")).toBeNull();
+    expect(symbolDisplayName({ ...def, name: "", name_ja: "" }, "en")).toBeNull();
+  });
+
+  // ja: 極数で形が決まる端子台も、idではなく名前を表示する
+  it("names a dynamic terminal block instead of showing its id", () => {
+    const name = symbolDisplayName(resolveSymbolDef("terminal_block_3p", new Map()), "en");
+    expect(name).toBeTruthy();
+    expect(name).not.toContain("terminal_block");
+  });
+});
+

@@ -4,6 +4,7 @@
 //! [`command::Engine`] で実行され、UI(Tauri IPC)とAI(MCPサーバー)が同じAPIを共有する。
 
 pub mod arrange;
+pub mod autosave;
 pub mod block;
 pub mod cable;
 pub mod cable_run;

@@ -4,7 +4,7 @@
 
 import { defineStore } from "pinia";
 import { ipc, type KicadImportResult, type Patch } from "../ipc";
-import { useDocumentStore } from "./document";
+import { dropPendingHistory, useDocumentStore } from "./document";
 
 /** 最近使ったファイルの上限 (リボンのホームタブに3件ずつの縦列で並ぶ)。 */
 export const RECENT_LIMIT = 8;
@@ -123,6 +123,7 @@ export const useProjectFileStore = defineStore("projectFile", {
     applyReplacement(patch: Patch) {
       const doc = useDocumentStore();
       doc.applyPatch(patch);
+      dropPendingHistory();
       doc.canUndo = false;
       doc.canRedo = false;
     },
