@@ -82,7 +82,7 @@ describe("recovery store: autosave timer", () => {
     edit();
     await tick(5);
     expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
-    expect(ipc.writeAutosave).toHaveBeenCalledWith(null);
+    expect(ipc.writeAutosave).toHaveBeenCalledWith(null, 2);
     expect(useRecoveryStore().autosaved).toEqual({ revision: 2, time: 100 });
   });
 
@@ -119,12 +119,33 @@ describe("recovery store: autosave timer", () => {
     expect(useToastsStore().items).toHaveLength(1);
     expect(useRecoveryStore().autosaved).toBeNull();
   });
+
+  // ja: 画面が図面の変化に追いついていなくて書けなかったときは、「自動保存済み」にせず、1秒後にもう一度書く
+  it("tries again a second later when the window was behind the drawing", async () => {
+    vi.mocked(ipc.writeAutosave).mockResolvedValueOnce("stale");
+    edit();
+    await tick(5);
+    expect(useRecoveryStore().autosaved).toBeNull();
+    expect(useToastsStore().items).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(2);
+    expect(useRecoveryStore().autosaved).toEqual({ revision: 2, time: 100 });
+  });
 });
 
 describe("recovery store: when the entry is removed", () => {
   async function autosaved() {
     edit();
     await tick(5);
+  }
+
+  /** 次の自動保存を、返した関数を呼ぶまで書き終わらないようにする。 */
+  function slowWrite(id: string): () => void {
+    let finish!: () => void;
+    vi.mocked(ipc.writeAutosave).mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve(meta(id)))),
+    );
+    return () => finish();
   }
 
   // ja: 保存できたら、この図面の自動保存を削除する
@@ -153,12 +174,71 @@ describe("recovery store: when the entry is removed", () => {
     expect(ipc.discardAutosave).toHaveBeenCalledWith("u-now");
   });
 
-  // ja: 画面の外から図面が入れ替わったときは、前の図面の自動保存を残す
+  // ja: 画面の外から図面が入れ替わったときは、新しい図面を自動保存しても、保存しても、前の図面の自動保存を残す
   it("keeps the entry when the drawing is replaced from outside the window", async () => {
     await autosaved();
     useProjectFileStore().replacedFromOutside();
-    await useProjectFileStore().create("x");
+    edit();
+    vi.mocked(ipc.writeAutosave).mockResolvedValue(meta("u-next"));
+    await useRecoveryStore().writeNow();
     expect(ipc.discardAutosave).not.toHaveBeenCalled();
+    await useProjectFileStore().saveAs("/work/next.mdkproj");
+    expect(vi.mocked(ipc.discardAutosave).mock.calls).toEqual([["u-next"]]);
+  });
+
+  // ja: 自動保存を書いている間に画面の外から図面が入れ替わっても、書き終わった前の図面の自動保存を残す
+  it("keeps an autosave that was being written when the drawing was replaced from outside", async () => {
+    const finish = slowWrite("u-late");
+    edit();
+    await tick(5);
+    useProjectFileStore().replacedFromOutside();
+    finish();
+    await tick(0);
+    expect(ipc.discardAutosave).not.toHaveBeenCalled();
+    expect(useRecoveryStore().autosaved).toBeNull();
+  });
+
+  // ja: 新規作成の知らせが画面の外からの入れ替えと同じ形で先に届いても、前の図面の自動保存を削除する
+  it("removes the entry when the notice of the window's own New arrives first", async () => {
+    const finish = slowWrite("u-late");
+    edit();
+    await tick(5);
+    vi.mocked(ipc.newProject).mockImplementation(async () => {
+      useProjectFileStore().replacedFromOutside();
+      finish();
+      await Promise.resolve();
+      return replaced(20);
+    });
+    await useProjectFileStore().create("x");
+    await tick(0);
+    expect(ipc.discardAutosave).toHaveBeenCalledWith("u-late");
+  });
+
+  // ja: 自動保存を書いている間にウィンドウを閉じるときは、書き終わるのを待ってから削除する
+  it("waits for an autosave being written and removes it when closing", async () => {
+    const finish = slowWrite("u-late");
+    edit();
+    await tick(5);
+    let closed = false;
+    const closing = useRecoveryStore().closing().then(() => (closed = true));
+    await tick(0);
+    expect(closed).toBe(false);
+    finish();
+    await closing;
+    expect(ipc.discardAutosave).toHaveBeenCalledWith("u-late");
+  });
+
+  // ja: 前回の起動で残った自動保存は、同じファイルを開いて編集し保存しても、削除しない
+  it("does not remove a leftover of an earlier run when the same file is saved", async () => {
+    vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("p-left")]);
+    const recovery = useRecoveryStore();
+    await recovery.checkStartup();
+    recovery.later();
+    useProjectFileStore().path = "/work/panel.mdkproj";
+    await autosaved();
+    await useProjectFileStore().save();
+    expect(vi.mocked(ipc.discardAutosave).mock.calls).toEqual([["u-now"]]);
+    expect(recovery.entries.map((e) => e.id)).toEqual(["p-left"]);
   });
 
   // ja: ウィンドウを閉じることが確定したら、この図面の自動保存を削除する
@@ -175,12 +255,9 @@ describe("recovery store: when the entry is removed", () => {
     expect(useRecoveryStore().autosaved).toBeNull();
   });
 
-  // ja: 保存の最中に書き終わった自動保存は、残さず削除する
+  // ja: 保存が終わったあとに書き終わった自動保存は、残さず削除する
   it("removes an autosave that finishes after the save did", async () => {
-    let finish!: () => void;
-    vi.mocked(ipc.writeAutosave).mockReturnValue(
-      new Promise((resolve) => (finish = () => resolve(meta("u-late")))),
-    );
+    const finish = slowWrite("u-late");
     edit();
     await tick(5);
     await useProjectFileStore().saveAs("/work/a.mdkproj");
@@ -242,8 +319,6 @@ describe("recovery store: startup dialog", () => {
 describe("recovery store: restore", () => {
   // ja: 復元した図面は、元の保存先を持つ未保存の状態で開き、自動保存はまだ残る
   it("opens the restored drawing as unsaved with its original path", async () => {
-    // 保存先が同じなので、書き直す自動保存のidは変わらない
-    vi.mocked(ipc.writeAutosave).mockResolvedValue(meta("p-a"));
     vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("p-a")]);
     const recovery = useRecoveryStore();
     await recovery.checkStartup();
@@ -255,7 +330,32 @@ describe("recovery store: restore", () => {
     expect(ipc.discardAutosave).not.toHaveBeenCalled();
     expect(recovery.dialogOpen).toBe(false);
     await useProjectFileStore().saveAs("/work/panel.mdkproj");
-    expect(ipc.discardAutosave).toHaveBeenCalledWith("p-a");
+    expect(vi.mocked(ipc.discardAutosave).mock.calls.flat().sort()).toEqual(["p-a", "u-now"]);
+  });
+
+  // ja: 復元した図面を保存しないで閉じると、復元に使った自動保存は残り、次の起動時にまた選べる
+  it("keeps the restored entry when the restored drawing is closed without saving", async () => {
+    vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("p-a")]);
+    const recovery = useRecoveryStore();
+    await recovery.checkStartup();
+    await recovery.restore("p-a", async () => true);
+    await recovery.closing();
+    expect(vi.mocked(ipc.discardAutosave).mock.calls).toEqual([["u-now"]]);
+  });
+
+  // ja: 確認でキャンセルしたあとに別の行を復元すると、あとで選んだ内容を読み直して開く
+  it("reads the newly chosen entry after an earlier restore was cancelled", async () => {
+    edit();
+    vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("p-a"), entry("p-b")]);
+    const recovery = useRecoveryStore();
+    await recovery.checkStartup();
+    await recovery.restore("p-a", async () => false);
+    await recovery.restore("p-b", async () => true);
+    expect(vi.mocked(ipc.stageAutosave).mock.calls).toEqual([["p-a"], ["p-b"]]);
+    expect(ipc.restoreStaged).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ipc.stageAutosave).mock.invocationCallOrder[1]).toBeLessThan(
+      vi.mocked(ipc.restoreStaged).mock.invocationCallOrder[0],
+    );
   });
 
   // ja: 未保存の変更の確認でキャンセルすると、図面は入れ替わらない
@@ -283,7 +383,7 @@ describe("recovery store: restore", () => {
       await useProjectFileStore().saveAs("/work/panel.mdkproj");
       return true;
     });
-    expect(ipc.writeAutosave).toHaveBeenCalledWith("/work/panel.mdkproj");
+    expect(ipc.writeAutosave).toHaveBeenCalledWith("/work/panel.mdkproj", 10);
   });
 
   // ja: 読み込みに失敗したら、図面は変えずに理由をトーストで知らせる
@@ -300,9 +400,9 @@ describe("recovery store: restore", () => {
 
 describe("recovery store: restore from backup", () => {
   const candidates: BackupCandidate[] = [
-    { kind: "current", time: 30, summary, readable: true },
-    { kind: "bak", time: 10, summary, readable: true },
-    { kind: "autosave", time: 40, summary, readable: true },
+    { kind: "current", id: null, time: 30, summary, readable: true },
+    { kind: "bak", id: null, time: 10, summary, readable: true },
+    { kind: "autosave", id: "p-a", time: 40, summary, readable: true },
   ];
 
   // ja: 「バックアップから復元」は1つ前の保存を最初に選んだ状態で開く
@@ -331,13 +431,14 @@ describe("recovery store: restore from backup", () => {
   // ja: 自動保存を選んで復元すると、自動保存がオフでも、次に保存したときにその自動保存を削除する
   it("removes the restored autosave on the next save even with autosave off", async () => {
     vi.spyOn(ipc, "listBackups").mockResolvedValue(candidates);
-    vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("p-a")]);
     useSettingsStore().settings = { ...defaultSettings(), autosave_enabled: false };
     useProjectFileStore().path = "/work/panel.mdkproj";
     const recovery = useRecoveryStore();
     await recovery.openFromRibbon();
     recovery.selectBackup("autosave");
     await recovery.restoreBackup(async () => true);
+    expect(ipc.stageAutosave).toHaveBeenCalledWith("p-a");
+    expect(ipc.stageBackup).not.toHaveBeenCalled();
     await useProjectFileStore().saveAs("/work/panel.mdkproj");
     expect(ipc.discardAutosave).toHaveBeenCalledWith("p-a");
   });
@@ -346,7 +447,7 @@ describe("recovery store: restore from backup", () => {
   it("cannot select an unreadable backup", async () => {
     vi.spyOn(ipc, "listBackups").mockResolvedValue([
       candidates[0],
-      { kind: "bak", time: 10, summary: null, readable: false },
+      { kind: "bak", id: null, time: 10, summary: null, readable: false },
     ]);
     useProjectFileStore().path = "/work/panel.mdkproj";
     const recovery = useRecoveryStore();
@@ -363,6 +464,49 @@ describe("recovery store: restore from backup", () => {
     await recovery.openFromRibbon();
     expect(recovery.dialogOpen).toBe(true);
     expect(recovery.backup).toBeNull();
+  });
+
+  // ja: 一度も保存していない図面では、いま開いている図面自身の自動保存は一覧に出さない
+  it("does not list the open drawing's own autosave", async () => {
+    edit();
+    await tick(5);
+    vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("u-now", { original_path: null })]);
+    const recovery = useRecoveryStore();
+    await recovery.openFromRibbon();
+    expect(recovery.dialogOpen).toBe(false);
+    expect(recovery.entries).toEqual([]);
+    expect(useToastsStore().items[0].kind).toBe("info");
+  });
+
+  // ja: 自動保存を書いている間に「バックアップから復元」を開いても、いま開いている図面自身の自動保存は出さない
+  it("does not list the open drawing's autosave that is still being written", async () => {
+    let finish!: () => void;
+    vi.mocked(ipc.writeAutosave).mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve(meta("u-now")))),
+    );
+    edit();
+    await tick(5);
+    vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("u-now", { original_path: null })]);
+    const recovery = useRecoveryStore();
+    const opening = recovery.openFromRibbon();
+    finish();
+    await opening;
+    expect(recovery.dialogOpen).toBe(false);
+  });
+
+  // ja: 画面の外から図面が入れ替わると、残した前の図面の自動保存を、再起動しなくても一覧で選べる
+  it("offers the kept entry without a restart after a replacement from outside", async () => {
+    edit();
+    await tick(5);
+    vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("u-now", { original_path: null })]);
+    const recovery = useRecoveryStore();
+    useProjectFileStore().replacedFromOutside();
+    await tick(0);
+    expect(recovery.entries.map((e) => e.id)).toEqual(["u-now"]);
+    expect(recovery.dialogOpen).toBe(false);
+    await recovery.openFromRibbon();
+    expect(recovery.dialogOpen).toBe(true);
+    expect(recovery.atStartup).toBe(false);
   });
 
   // ja: 一度も保存していない図面で自動保存も無ければ、バックアップが無いことを知らせる

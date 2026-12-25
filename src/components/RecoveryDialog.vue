@@ -46,7 +46,7 @@ async function restore() {
         <button class="rc-close" :aria-label="t('recovery.close')" @click="recovery.later()"><X :size="13" /></button>
       </div>
       <div class="rc-body">
-        <div class="rc-msg info"><Info :size="12" />{{ t("recovery.lead") }}</div>
+        <div class="rc-msg info"><Info :size="12" />{{ t(recovery.atStartup ? "recovery.lead" : "recovery.leadRemaining") }}</div>
         <table class="rc-table">
           <thead>
             <tr>

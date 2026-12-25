@@ -55,6 +55,7 @@ beforeEach(() => {
 describe("recovery dialog", () => {
   function open(entries: AutosaveEntry[], selected = entries[0].id) {
     const recovery = useRecoveryStore();
+    recovery.atStartup = true;
     recovery.entries = entries;
     recovery.selectedId = selected;
     recovery.checked = entries.filter((e) => e.readable).map((e) => e.id);
@@ -86,6 +87,16 @@ describe("recovery dialog", () => {
     expect(shown).toContain("なし");
   });
 
+  // ja: 起動時は前回の終了を知らせ、リボンから開いたときは残っている自動保存があることだけを知らせる
+  it("mentions the last exit only at startup, not when opened from the ribbon", async () => {
+    open([entry({})]);
+    expect(text(await render(RecoveryDialog))).toContain("前回、保存する前に MadakeCAD が終了しました。");
+    useRecoveryStore().atStartup = false;
+    const shown = text(await render(RecoveryDialog));
+    expect(shown).not.toContain("前回、");
+    expect(shown).toContain("保存していない内容の自動保存が残っています。");
+  });
+
   // ja: 読み込めない行は「読み込めません」と表示し、チェックできず、復元ボタンを押せない
   it("disables an unreadable row and the restore button", async () => {
     open([entry({ readable: false, summary: null })]);
@@ -104,6 +115,7 @@ describe("backup restore dialog", () => {
       selected: "bak",
       candidates: (["current", "bak", "autosave"] as const).map((kind) => ({
         kind,
+        id: null,
         time: 1_800_000_000,
         summary,
         readable: true,

@@ -1,7 +1,7 @@
 ---
 id: TC-FILE-011
 title: ［あとで確認］を選んでも自動保存が残る
-objective: 何も開かずに閉じ、次の起動時にもう一度選べることを確認する
+objective: 何も開かずに閉じたあと、同じファイルを編集して保存しても、次の起動時に元の自動保存を選べることを確認する
 priority: medium
 platforms: [macos, windows, linux]
 howto: how-to/file/autosave
@@ -19,6 +19,16 @@ MadakeCADを起動し、［図面の復元］の画面で［あとで確認］�
 画面が閉じ、何も開かれない
 
 ## Step
-MadakeCADを終了して、もう一度起動する
+recover-test.mdkproj を開き、「制御回路」シートに部品を1つ配置して、タイトルに［自動保存済み］と表示されるまで待つ
 ## Expect
-［図面の復元］の画面に recover-test.mdkproj がもう一度表示される
+L1 が残っている図面に、部品が1つ追加されている
+
+## Step
+保存してからMadakeCADを終了し、もう一度起動する
+## Expect
+［図面の復元］の画面に recover-test.mdkproj が1行だけ表示され、［自動保存の日時］が最初の自動保存の時刻と同じである
+
+## Step
+recover-test.mdkproj の行をクリックし、［復元して開く］をクリックする
+## Expect
+L1 が削除された図面が表示される

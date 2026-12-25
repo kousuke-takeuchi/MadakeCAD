@@ -1334,6 +1334,8 @@ export type BackupKind = "current" | "bak" | "autosave";
 
 export interface BackupCandidate {
   kind: BackupKind;
+  /** 自動保存のid (`stageAutosave`に渡す)。自動保存でなければnull。 */
+  id: string | null;
   time: number;
   summary: ProjectSummary | null;
   readable: boolean;
@@ -1346,7 +1348,11 @@ export interface RestoreResult {
 
 /** 自動保存と復元の口。Tauri外では何もしない (一覧は空)。 */
 interface RecoveryIpc {
-  writeAutosave(originalPath: string | null): Promise<AutosaveMeta | null>;
+  /**
+   * `revision`は画面が見ている版。図面がそれと違えば、何も書かず`"stale"`を返す
+   * (画面の持つ保存先が、入れ替わる前の図面のものかもしれない)。
+   */
+  writeAutosave(originalPath: string | null, revision: number): Promise<AutosaveMeta | "stale" | null>;
   listAutosaves(): Promise<AutosaveEntry[]>;
   discardAutosave(id: string): Promise<void>;
   listBackups(path: string): Promise<BackupCandidate[]>;
@@ -1521,7 +1527,8 @@ interface Ipc extends RecoveryIpc {
 }
 
 const tauriIpc: Ipc = {
-  writeAutosave: (originalPath) => invoke<AutosaveMeta>("write_autosave", { originalPath }),
+  writeAutosave: async (originalPath, revision) =>
+    (await invoke<AutosaveMeta | null>("write_autosave", { originalPath, revision })) ?? "stale",
   listAutosaves: () => invoke<AutosaveEntry[]>("list_autosaves"),
   discardAutosave: (id) => invoke<void>("discard_autosave", { id }),
   listBackups: (path) => invoke<BackupCandidate[]>("list_backups", { path }),

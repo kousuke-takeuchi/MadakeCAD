@@ -1,6 +1,9 @@
 // 自動保存と復元。未保存の変更を一定の間隔で復元用のファイルへ書き、保存・新規・開く・終了で
 // 消す (残るのは異常終了のときだけ)。ファイルの読み書きはRust側で行う。
 //
+// 消すのはこの起動で書いたものだけ。前回の起動で残ったものは、「自動保存した内容を破棄」か、
+// 復元して保存したときにだけ消す。
+//
 // 保存や図面の入れ替えは`projectFile`の操作を購読して知る (呼び出し元ごとに手を入れない)。
 
 import { defineStore } from "pinia";
@@ -16,6 +19,20 @@ import { useUiStore } from "./ui";
 
 /** 図面をまるごと入れ替える`projectFile`の操作。 */
 const REPLACING = ["create", "open", "importKicad", "importDxf"];
+
+/** 自動保存の書き直しまでの待ち時間 (画面が図面の変化に追いつくのを待つ)。 */
+const RETRY_MS = 1000;
+
+/**
+ * 書き込み中の自動保存。書いている間に図面が入れ替わったり保存されたりすると、`fate`が
+ * `current` (いまの図面のもの) から`keep` (残す) か`remove` (書き終わったら消す) に変わる。
+ */
+interface PendingWrite {
+  fate: "current" | "keep" | "remove";
+  /** 書き終わったときのid。 */
+  id: string | null;
+  done: Promise<void>;
+}
 
 export interface BackupDialog {
   path: string;
@@ -38,17 +55,20 @@ export const useRecoveryStore = defineStore("recovery", () => {
   /** 起動時の復元ダイアログ。 */
   const entries = ref<AutosaveEntry[]>([]);
   const dialogOpen = ref(false);
+  /** 起動時の確認として開いたか (リボンから開いたときはfalse)。 */
+  const atStartup = ref(false);
   const selectedId = ref<string | null>(null);
   const checked = ref<string[]>([]);
   /** 「バックアップから復元」ダイアログ。nullなら閉じている。 */
   const backup = ref<BackupDialog | null>(null);
   const busy = ref(false);
 
-  /** いま開いている図面のものである自動保存のid。 */
+  /** この起動で書いた、いま開いている図面の自動保存のid。 */
   let owned = new Set<string>();
-  /** 保存や入れ替えのたびに増える。書き込みの途中で増えたら、書いたものは古いので消す。 */
-  let generation = 0;
-  let writing = false;
+  /** いまの図面の復元に使った、前回の起動の自動保存のid。保存できたときだけ消す。 */
+  let restored = new Set<string>();
+  let pending: PendingWrite | null = null;
+  let retry: ReturnType<typeof setTimeout> | null = null;
   let failureShown = false;
   let startupChecked = false;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -65,6 +85,8 @@ export const useRecoveryStore = defineStore("recovery", () => {
       try {
         await ipc.discardAutosave(id);
         entries.value = entries.value.filter((e) => e.id !== id);
+        restored.delete(id);
+        // 置き換わった古いものは`owned`に無いので、ここで状態は変わらない
         if (owned.delete(id)) autosaved.value = null;
       } catch (e) {
         toastError("discardFailed", e, "write");
@@ -72,43 +94,77 @@ export const useRecoveryStore = defineStore("recovery", () => {
     }
   }
 
-  /** いまの図面の自動保存を忘れる (ファイルは残す)。 */
-  function forget(): Set<string> {
+  /**
+   * いまの図面の自動保存を手放し、この起動で書いたもののidを返す (ファイルはまだ残っている)。
+   * 書き込み中のものは、書き終わったときに`fate`のとおりにする。
+   */
+  function forget(fate: "keep" | "remove"): Set<string> {
     const previous = owned;
     owned = new Set();
-    generation += 1;
+    restored = new Set();
+    if (pending?.fate === "current") pending.fate = fate;
+    if (retry !== null) clearTimeout(retry);
+    retry = null;
     autosaved.value = null;
     saveFailed.value = false;
     return previous;
   }
 
-  /** 未保存の変更があり、前回の自動保存から変わっていれば書く。 */
-  async function writeNow() {
-    if (writing || !settings.settings.autosave_enabled || !file.dirty) return;
+  /**
+   * 入れ替えの前に、いまの図面の自動保存を控える。返した関数を入れ替えの後で呼ぶと、控えたものを
+   * 手放してidを返す。この画面からの入れ替えでも、知らせが先に届くと外からの入れ替えとして
+   * 手放されるので、後から調べても分からない。
+   */
+  function capture(): () => Set<string> {
+    const before = [...owned];
+    const write = pending?.fate === "current" ? pending : null;
+    return () => {
+      const ids = new Set([...before, ...forget("remove")]);
+      if (write) write.fate = "remove";
+      if (write?.id) ids.add(write.id);
+      return ids;
+    };
+  }
+
+  async function write(own: PendingWrite) {
     const revision = doc.revision;
-    if (autosaved.value?.revision === revision) return;
-    const started = generation;
-    writing = true;
     try {
-      const meta = await ipc.writeAutosave(file.path);
-      if (!meta) return;
-      if (generation !== started) {
-        await remove([meta.id]);
+      const meta = await ipc.writeAutosave(file.path, revision);
+      if (meta === "stale") {
+        // 図面がこの画面より先に進んでいる。追いついたころにもう一度書く
+        if (own.fate === "current") retry ??= setTimeout(retryWrite, RETRY_MS);
         return;
       }
-      // 同じ図面の古い自動保存 (復元元や、保存先が無かった頃のもの) は置き換わった
-      const stale = [...owned].filter((id) => id !== meta.id);
+      if (!meta) return;
+      own.id = meta.id;
+      if (own.fate === "remove") return await remove([meta.id]);
+      if (own.fate === "keep") return;
+      // 同じ図面の、この起動で書いた古い自動保存 (保存先が無かった頃のものなど) は置き換わった
+      const replaced = [...owned].filter((id) => id !== meta.id);
       owned = new Set([meta.id]);
       autosaved.value = { revision, time: meta.saved_at };
       failureShown = false;
-      await remove(stale);
+      await remove(replaced);
     } catch (e) {
       // 間隔ごとに同じ失敗を重ねて出さない
       if (!failureShown) toastError("autosaveFailed", e, "write");
       failureShown = true;
-    } finally {
-      writing = false;
     }
+  }
+
+  /** 未保存の変更があり、前回の自動保存から変わっていれば書く。 */
+  async function writeNow() {
+    if (pending || !settings.settings.autosave_enabled || !file.dirty) return;
+    if (autosaved.value?.revision === doc.revision) return;
+    const own: PendingWrite = { fate: "current", id: null, done: Promise.resolve() };
+    pending = own;
+    own.done = write(own).finally(() => (pending = null));
+    await own.done;
+  }
+
+  function retryWrite() {
+    retry = null;
+    void writeNow();
   }
 
   function restartTimer() {
@@ -126,13 +182,19 @@ export const useRecoveryStore = defineStore("recovery", () => {
     const unsubscribe = file.$onAction(({ name, after, onError }) => {
       if (name === "replacedFromOutside") {
         // 画面の外からの入れ替え: 確認を経ていないので、前の図面の自動保存は残す
-        after(() => void forget());
-      } else if (name === "saveAs" || REPLACING.includes(name)) {
-        const before = [...owned];
-        after(async () => {
-          await remove(new Set([...before, ...forget()]));
+        after(() => {
+          forget("keep");
+          void refreshEntries();
         });
-        if (name === "saveAs") onError(() => (saveFailed.value = true));
+      } else if (name === "saveAs") {
+        after(() => {
+          const used = [...restored];
+          void remove(new Set([...used, ...forget("remove")]));
+        });
+        onError(() => (saveFailed.value = true));
+      } else if (REPLACING.includes(name)) {
+        const release = capture();
+        after(() => void remove(release()));
       }
     }, true);
     const unwatch = watch(
@@ -148,27 +210,45 @@ export const useRecoveryStore = defineStore("recovery", () => {
     stops = [];
     if (timer !== null) clearInterval(timer);
     timer = null;
+    if (retry !== null) clearTimeout(retry);
+    retry = null;
   }
 
-  /** ウィンドウを閉じることが決まった (保存したか「保存しない」を選んだ)。 */
+  /**
+   * アプリを終えることが決まった (保存したか「保存しない」を選んだ)。書き込み中のものは
+   * 書き終わるのを待つ (待たずに終えると、消すつもりの内容が残る)。
+   */
   async function closing() {
-    await remove(forget());
+    const written = pending?.done;
+    const ids = forget("remove");
+    await written;
+    await remove(ids);
   }
 
-  function showEntries(found: AutosaveEntry[]) {
+  function showEntries(found: AutosaveEntry[], startup: boolean) {
+    atStartup.value = startup;
     entries.value = found;
     checked.value = found.filter((e) => e.readable).map((e) => e.id);
     selectedId.value = (found.find((e) => e.readable) ?? found[0])?.id ?? null;
     dialogOpen.value = found.length > 0;
   }
 
+  /** 残っている自動保存。いま開いている図面自身のものは含めない。 */
   async function listEntries(): Promise<AutosaveEntry[]> {
+    // 書き込み中のものは、書き終わるまでどの図面のものか決まらない
+    await pending?.done;
     try {
-      return await ipc.listAutosaves();
+      return (await ipc.listAutosaves()).filter((e) => !owned.has(e.id));
     } catch (e) {
       useUiStore().log(String(e));
       return [];
     }
+  }
+
+  /** 一覧を読み直す (リボンのボタンを使えるかどうかに反映する)。表示中のダイアログは変えない。 */
+  async function refreshEntries() {
+    const found = await listEntries();
+    if (!dialogOpen.value) entries.value = found;
   }
 
   /** 起動時の確認 (1回だけ)。 */
@@ -176,7 +256,7 @@ export const useRecoveryStore = defineStore("recovery", () => {
     if (startupChecked) return;
     startupChecked = true;
     const found = await listEntries();
-    if (found.length) showEntries(found);
+    if (found.length) showEntries(found, true);
   }
 
   function toggle(id: string) {
@@ -216,14 +296,14 @@ export const useRecoveryStore = defineStore("recovery", () => {
     try {
       await stage();
       if (file.dirty && !(await confirm())) return false;
-      const before = [...owned];
+      const release = capture();
       const { patch, original_path } = await ipc.restoreStaged();
       file.applyReplacement(patch);
       file.path = original_path;
       file.lastDxf = null;
       // どのrevisionとも一致しない値: ファイルに書くまで未保存として扱う
       file.savedRevision = -1;
-      return { previous: new Set([...before, ...forget()]) };
+      return { previous: release() };
     } catch (e) {
       toastError("restoreFailed", e, "read");
       return false;
@@ -237,13 +317,20 @@ export const useRecoveryStore = defineStore("recovery", () => {
     if (!entries.value.find((e) => e.id === id)?.readable) return false;
     const done = await replaceWith(() => ipc.stageAutosave(id), confirm);
     if (!done) return false;
-    done.previous.delete(id);
-    await remove(done.previous);
-    owned = new Set([id]);
     dialogOpen.value = false;
-    // 確認の「保存」で消えていても、復元した内容がすぐに残るようにする
-    await writeNow();
+    await keepRestored(id, done.previous);
     return true;
+  }
+
+  /** 自動保存から復元したあと: 復元元を残したまま、入れ替わる前の図面のものを消す。 */
+  async function keepRestored(id: string, previous: Set<string>) {
+    // この起動で書いたものから復元したなら、書き直したときに置き換えてよい
+    if (previous.delete(id)) owned = new Set([id]);
+    else restored = new Set([id]);
+    await remove(previous);
+    // 確認の「保存」で消えていても、復元した内容がすぐに残るようにする
+    await pending?.done;
+    await writeNow();
   }
 
   function selectBackup(kind: BackupKind) {
@@ -256,16 +343,15 @@ export const useRecoveryStore = defineStore("recovery", () => {
     const current = backup.value;
     const kind = current?.selected;
     if (!current || !kind) return false;
-    const done = await replaceWith(() => ipc.stageBackup(current.path, kind), confirm);
+    const id = current.candidates.find((c) => c.kind === kind)?.id ?? null;
+    const done = await replaceWith(
+      () => (id === null ? ipc.stageBackup(current.path, kind) : ipc.stageAutosave(id)),
+      confirm,
+    );
     if (!done) return false;
-    await remove(kind === "autosave" ? [] : done.previous);
     backup.value = null;
-    if (kind === "autosave") {
-      // 自動保存がオフで書き直さなくても、次の保存で消せるようにidを覚える
-      const same = (await listEntries()).filter((e) => e.original_path === current.path);
-      owned = new Set(same.map((e) => e.id));
-      await writeNow();
-    }
+    if (id === null) await remove(done.previous);
+    else await keepRestored(id, done.previous);
     return true;
   }
 
@@ -274,7 +360,8 @@ export const useRecoveryStore = defineStore("recovery", () => {
     const path = file.path;
     if (!path) {
       const found = await listEntries();
-      if (found.length) showEntries(found);
+      entries.value = found;
+      if (found.length) showEntries(found, false);
       else toasts.push({ kind: "info", title: t("noBackup"), body: t("noBackupUnsaved") });
       return;
     }
@@ -304,6 +391,7 @@ export const useRecoveryStore = defineStore("recovery", () => {
     saveFailed,
     entries,
     dialogOpen,
+    atStartup,
     selectedId,
     checked,
     backup,

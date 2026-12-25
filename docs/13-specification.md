@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4847 specification clauses** across 6 areas.
+**4866 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -120,8 +120,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - The summary counts the sheets, the placed parts and the wires of every sheet. <sub>`summary_counts_sheets_parts_and_wires`</sub>
 - Autosaving keeps the drawing in the recovery folder and leaves the project file as it was. <sub>`autosave_does_not_touch_the_project_file`</sub>
-- A newer autosave of the same file replaces the older one instead of adding a second entry. <sub>`a_newer_autosave_replaces_the_older_one`</sub>
-- A drawing that was never saved gets its own entry per session, with no last-saved information. <sub>`an_unsaved_drawing_is_kept_per_session`</sub>
+- Autosaving the same drawing again during one run replaces the older content instead of adding an entry. <sub>`a_newer_autosave_replaces_the_older_one`</sub>
+- An autosave left over from an earlier run stays as it was when the same file is autosaved again. <sub>`a_leftover_of_an_earlier_run_is_not_overwritten`</sub>
+- A drawing that was never saved gets a new entry for each run and for each drawing that replaces it, with no last-saved information. <sub>`an_unsaved_drawing_is_kept_per_run_and_drawing`</sub>
+- Nothing is autosaved while the window has not caught up with the drawing, and a replaced drawing counts as another one. <sub>`a_window_that_is_behind_gets_no_snapshot`</sub>
+- Autosaves of another MadakeCAD that is still running are not offered; once it has ended, they are. <sub>`autosaves_of_a_running_app_are_hidden_until_it_ends`</sub>
+- The marker file of an app that ended long ago is cleaned up, while the one of a running app stays. <sub>`old_markers_are_cleaned_up`</sub>
 - An entry whose original file was removed is still listed and can be loaded. <sub>`a_missing_original_file_does_not_hide_the_entry`</sub>
 - A broken recovery file is listed as unreadable and loading it is an error. <sub>`a_broken_recovery_file_is_listed_as_unreadable`</sub>
 - An entry that lost its information file is still listed, as a drawing with no original file. <sub>`a_missing_information_file_keeps_the_entry`</sub>
@@ -129,6 +133,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An id that points outside the recovery folder is rejected. <sub>`an_id_outside_the_folder_is_rejected`</sub>
 - With no recovery folder yet, the list is empty. <sub>`no_folder_means_no_entries`</sub>
 - The restore choices for a file are the file itself, the previous save and the autosave, each loadable. <sub>`backup_choices_are_current_previous_and_autosave`</sub>
+- When several autosaves of one file are left, the restore choices show only the newest one. <sub>`the_newest_autosave_of_a_file_is_offered`</sub>
 - A file saved only once offers no previous save and no autosave. <sub>`a_file_saved_once_has_only_the_current_choice`</sub>
 - A broken previous save is offered as unreadable. <sub>`a_broken_previous_save_is_marked_unreadable`</sub>
 
@@ -4374,6 +4379,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - shows the file, the content comparison and the three buttons <sub>`recovery dialog`</sub>
 - marks a drawing never saved and shows no last-saved time <sub>`recovery dialog`</sub>
+- mentions the last exit only at startup, not when opened from the ribbon <sub>`recovery dialog`</sub>
 - disables an unreadable row and the restore button <sub>`recovery dialog`</sub>
 - lists the three choices with a warning and two buttons <sub>`backup restore dialog`</sub>
 - shows the autosave time <sub>`save state in the title bar`</sub>
@@ -4408,7 +4414,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows nothing for a new drawing that has no changes <sub>`title bar save state`</sub>
 - uses the file name, or the project name with the extension <sub>`title bar save state`</sub>
 - shows autosaved when the unsaved changes are already autosaved <sub>`title bar save state`</sub>
-- shows the failure before any other state <sub>`title bar save state`</sub>
+- shows the failure first while there are unsaved changes <sub>`title bar save state`</sub>
+- does not show the failure when nothing is unsaved <sub>`title bar save state`</sub>
 
 ### sheetLabel
 
@@ -4965,10 +4972,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - writes nothing when autosave is turned off <sub>`recovery store: autosave timer`</sub>
 - uses the new interval once it is changed <sub>`recovery store: autosave timer`</sub>
 - reports a failed autosave with one toast <sub>`recovery store: autosave timer`</sub>
+- tries again a second later when the window was behind the drawing <sub>`recovery store: autosave timer`</sub>
 - removes the entry after a successful save <sub>`recovery store: when the entry is removed`</sub>
 - keeps the entry and marks the failure when saving fails <sub>`recovery store: when the entry is removed`</sub>
 - removes the entry after a new drawing replaced the old one <sub>`recovery store: when the entry is removed`</sub>
 - keeps the entry when the drawing is replaced from outside the window <sub>`recovery store: when the entry is removed`</sub>
+- keeps an autosave that was being written when the drawing was replaced from outside <sub>`recovery store: when the entry is removed`</sub>
+- removes the entry when the notice of the window's own New arrives first <sub>`recovery store: when the entry is removed`</sub>
+- waits for an autosave being written and removes it when closing <sub>`recovery store: when the entry is removed`</sub>
+- does not remove a leftover of an earlier run when the same file is saved <sub>`recovery store: when the entry is removed`</sub>
 - removes the entry when closing is confirmed <sub>`recovery store: when the entry is removed`</sub>
 - is no longer autosaved after its own entry is discarded <sub>`recovery store: when the entry is removed`</sub>
 - removes an autosave that finishes after the save did <sub>`recovery store: when the entry is removed`</sub>
@@ -4977,6 +4989,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - cannot check or restore an unreadable row <sub>`recovery store: startup dialog`</sub>
 - discards the chosen entries and closes when none are left <sub>`recovery store: startup dialog`</sub>
 - opens the restored drawing as unsaved with its original path <sub>`recovery store: restore`</sub>
+- keeps the restored entry when the restored drawing is closed without saving <sub>`recovery store: restore`</sub>
+- reads the newly chosen entry after an earlier restore was cancelled <sub>`recovery store: restore`</sub>
 - replaces nothing when the unsaved-changes confirmation is cancelled <sub>`recovery store: restore`</sub>
 - writes the restored content again even if saving removed the entry <sub>`recovery store: restore`</sub>
 - shows why and changes nothing when the content cannot be read <sub>`recovery store: restore`</sub>
@@ -4985,6 +4999,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - removes the restored autosave on the next save even with autosave off <sub>`recovery store: restore from backup`</sub>
 - cannot select an unreadable backup <sub>`recovery store: restore from backup`</sub>
 - opens the recovery dialog from the ribbon when the drawing has no file <sub>`recovery store: restore from backup`</sub>
+- does not list the open drawing's own autosave <sub>`recovery store: restore from backup`</sub>
+- does not list the open drawing's autosave that is still being written <sub>`recovery store: restore from backup`</sub>
+- offers the kept entry without a restart after a replacement from outside <sub>`recovery store: restore from backup`</sub>
 - explains that there is no backup for a drawing never saved <sub>`recovery store: restore from backup`</sub>
 
 ### Reports (BOM / wire list)
@@ -5231,6 +5248,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts the download progress and relaunches once the update is installed <sub>`updates store`</sub>
 - asks first when the drawing has unsaved changes and does nothing if cancelled <sub>`updates store`</sub>
 - saves the drawing before updating when Save is chosen <sub>`updates store`</sub>
+- removes the drawing's autosave right before relaunching when Don't Save is chosen <sub>`updates store`</sub>
+- autosaves edits made during the download instead of removing the autosave <sub>`updates store`</sub>
 - shows the reason and does not relaunch when the download or install fails <sub>`updates store`</sub>
 - hides the notice for the dismissed version for the rest of the session <sub>`updates store`</sub>
 - only opens the release page for a Linux .deb or .rpm install <sub>`updates store`</sub>

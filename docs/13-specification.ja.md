@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4847仕様項目**。
+全6領域・**4866仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -120,8 +120,12 @@
 
 - 内訳は、すべてのシートを合わせたシート数・配置した部品数・配線数になる。 <sub>`summary_counts_sheets_parts_and_wires`</sub>
 - 自動保存は図面を復元用のフォルダに残し、プロジェクトファイルは書き換えない。 <sub>`autosave_does_not_touch_the_project_file`</sub>
-- 同じファイルをもう一度自動保存すると、件数は増えず新しい内容に置き換わる。 <sub>`a_newer_autosave_replaces_the_older_one`</sub>
-- 一度も保存していない図面は起動ごとに別の項目になり、最後に保存した情報は持たない。 <sub>`an_unsaved_drawing_is_kept_per_session`</sub>
+- 起動中に同じ図面をもう一度自動保存すると、件数は増えず新しい内容に置き換わる。 <sub>`a_newer_autosave_replaces_the_older_one`</sub>
+- 前回の起動で残った自動保存は、同じファイルをもう一度自動保存しても、内容が変わらずに残る。 <sub>`a_leftover_of_an_earlier_run_is_not_overwritten`</sub>
+- 一度も保存していない図面は、起動ごと、図面の入れ替えごとに別の項目になり、最後に保存した情報は持たない。 <sub>`an_unsaved_drawing_is_kept_per_run_and_drawing`</sub>
+- 画面が図面の変化に追いついていない間は自動保存せず、入れ替わった図面は別の図面として扱う。 <sub>`a_window_that_is_behind_gets_no_snapshot`</sub>
+- 起動中のほかのMadakeCADの自動保存は一覧と選択肢に出さず、そのアプリが終わると出す。 <sub>`autosaves_of_a_running_app_are_hidden_until_it_ends`</sub>
+- 以前に終わったアプリの起動中の印は片付け、起動中のアプリの印は残す。 <sub>`old_markers_are_cleaned_up`</sub>
 - 元のファイルが無くなっていても一覧に残り、内容を読み込める。 <sub>`a_missing_original_file_does_not_hide_the_entry`</sub>
 - 壊れた復元用ファイルは「読み込めない」項目として並び、読み込むとエラーになる。 <sub>`a_broken_recovery_file_is_listed_as_unreadable`</sub>
 - 付帯情報が無くなった項目も、元のファイルが分からない図面として一覧に残る。 <sub>`a_missing_information_file_keeps_the_entry`</sub>
@@ -129,6 +133,7 @@
 - 復元用のフォルダの外を指すidは受け付けない。 <sub>`an_id_outside_the_folder_is_rejected`</sub>
 - 復元用のフォルダがまだ無いときは、一覧は空になる。 <sub>`no_folder_means_no_entries`</sub>
 - ファイルの復元の選択肢は、現在のファイル・1つ前の保存・自動保存で、それぞれ読み込める。 <sub>`backup_choices_are_current_previous_and_autosave`</sub>
+- 1つのファイルの自動保存がいくつも残っているときは、復元の選択肢にいちばん新しいものだけを出す。 <sub>`the_newest_autosave_of_a_file_is_offered`</sub>
 - 一度だけ保存したファイルには、1つ前の保存も自動保存も並ばない。 <sub>`a_file_saved_once_has_only_the_current_choice`</sub>
 - 壊れた1つ前の保存は「読み込めない」選択肢として並ぶ。 <sub>`a_broken_previous_save_is_marked_unreadable`</sub>
 
@@ -4374,6 +4379,7 @@
 
 - ファイル名とフォルダ、選んだ行の内訳、3つのボタンを表示する <sub>`recovery dialog`</sub>
 - 一度も保存していない図面は、その旨を表示し、最後に保存した日時は「なし」になる <sub>`recovery dialog`</sub>
+- 起動時は前回の終了を知らせ、リボンから開いたときは残っている自動保存があることだけを知らせる <sub>`recovery dialog`</sub>
 - 読み込めない行は「読み込めません」と表示し、チェックできず、復元ボタンを押せない <sub>`recovery dialog`</sub>
 - ファイル名を題に出し、3種類の行と注意書き、2つのボタンを表示する <sub>`backup restore dialog`</sub>
 - 自動保存できていれば、時刻つきの「自動保存済み」を表示する <sub>`save state in the title bar`</sub>
@@ -4408,7 +4414,8 @@
 - 一度も保存していない変更の無い図面には、状態を表示しない <sub>`title bar save state`</sub>
 - 文書名は開いているファイル名で、無ければプロジェクト名に拡張子を付ける <sub>`title bar save state`</sub>
 - 変更のあとに自動保存できていれば「自動保存済み」になる <sub>`title bar save state`</sub>
-- 保存に失敗すると、ほかの状態より先に「保存できませんでした」になる <sub>`title bar save state`</sub>
+- 未保存の変更があるときに保存に失敗すると、「自動保存済み」より先に「保存できませんでした」になる <sub>`title bar save state`</sub>
+- 保存に失敗しても、未保存の変更が無ければ「保存できませんでした」にはならない <sub>`title bar save state`</sub>
 
 ### sheetLabel
 
@@ -4965,18 +4972,25 @@
 - 「自動保存する」をオフにすると、変更があっても書かない <sub>`recovery store: autosave timer`</sub>
 - 間隔を変えると、新しい間隔で自動保存する <sub>`recovery store: autosave timer`</sub>
 - 自動保存に失敗したら、理由を知らせるトーストを1回だけ出す <sub>`recovery store: autosave timer`</sub>
+- 画面が図面の変化に追いついていなくて書けなかったときは、「自動保存済み」にせず、1秒後にもう一度書く <sub>`recovery store: autosave timer`</sub>
 - 保存できたら、この図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
 - 保存に失敗したら自動保存を残し、失敗の状態にする。次の保存が成功すると解除する <sub>`recovery store: when the entry is removed`</sub>
 - 新規作成で図面が入れ替わったら、前の図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
-- 画面の外から図面が入れ替わったときは、前の図面の自動保存を残す <sub>`recovery store: when the entry is removed`</sub>
+- 画面の外から図面が入れ替わったときは、新しい図面を自動保存しても、保存しても、前の図面の自動保存を残す <sub>`recovery store: when the entry is removed`</sub>
+- 自動保存を書いている間に画面の外から図面が入れ替わっても、書き終わった前の図面の自動保存を残す <sub>`recovery store: when the entry is removed`</sub>
+- 新規作成の知らせが画面の外からの入れ替えと同じ形で先に届いても、前の図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
+- 自動保存を書いている間にウィンドウを閉じるときは、書き終わるのを待ってから削除する <sub>`recovery store: when the entry is removed`</sub>
+- 前回の起動で残った自動保存は、同じファイルを開いて編集し保存しても、削除しない <sub>`recovery store: when the entry is removed`</sub>
 - ウィンドウを閉じることが確定したら、この図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
 - いまの図面の自動保存を破棄すると、「自動保存済み」ではなくなる <sub>`recovery store: when the entry is removed`</sub>
-- 保存の最中に書き終わった自動保存は、残さず削除する <sub>`recovery store: when the entry is removed`</sub>
+- 保存が終わったあとに書き終わった自動保存は、残さず削除する <sub>`recovery store: when the entry is removed`</sub>
 - 自動保存が残っていなければ、起動時にダイアログを出さない <sub>`recovery store: startup dialog`</sub>
 - 自動保存が残っていれば、起動時に1回だけダイアログを出し、読めるものにすべてチェックを付ける <sub>`recovery store: startup dialog`</sub>
 - 読み込めない行はチェックできず、復元もできない <sub>`recovery store: startup dialog`</sub>
 - 破棄すると指定した自動保存を削除し、残りが無くなればダイアログを閉じる <sub>`recovery store: startup dialog`</sub>
 - 復元した図面は、元の保存先を持つ未保存の状態で開き、自動保存はまだ残る <sub>`recovery store: restore`</sub>
+- 復元した図面を保存しないで閉じると、復元に使った自動保存は残り、次の起動時にまた選べる <sub>`recovery store: restore`</sub>
+- 確認でキャンセルしたあとに別の行を復元すると、あとで選んだ内容を読み直して開く <sub>`recovery store: restore`</sub>
 - 未保存の変更の確認でキャンセルすると、図面は入れ替わらない <sub>`recovery store: restore`</sub>
 - 確認で「保存」して自動保存が消えても、復元した内容をすぐに自動保存し直す <sub>`recovery store: restore`</sub>
 - 読み込みに失敗したら、図面は変えずに理由をトーストで知らせる <sub>`recovery store: restore`</sub>
@@ -4985,6 +4999,9 @@
 - 自動保存を選んで復元すると、自動保存がオフでも、次に保存したときにその自動保存を削除する <sub>`recovery store: restore from backup`</sub>
 - 読み込めないバックアップは選べない <sub>`recovery store: restore from backup`</sub>
 - 一度も保存していない図面では、残っている自動保存があれば「図面の復元」を開く <sub>`recovery store: restore from backup`</sub>
+- 一度も保存していない図面では、いま開いている図面自身の自動保存は一覧に出さない <sub>`recovery store: restore from backup`</sub>
+- 自動保存を書いている間に「バックアップから復元」を開いても、いま開いている図面自身の自動保存は出さない <sub>`recovery store: restore from backup`</sub>
+- 画面の外から図面が入れ替わると、残した前の図面の自動保存を、再起動しなくても一覧で選べる <sub>`recovery store: restore from backup`</sub>
 - 一度も保存していない図面で自動保存も無ければ、バックアップが無いことを知らせる <sub>`recovery store: restore from backup`</sub>
 
 ### 帳票 (部品表 / 電線リスト)
@@ -5231,6 +5248,8 @@
 - 「更新して再起動」はダウンロードの進み具合を数え、入れ替えが済んだらアプリを再起動する <sub>`updates store`</sub>
 - 未保存の図面があるときは「保存 / 保存しない / キャンセル」を確認し、キャンセルならダウンロードしない <sub>`updates store`</sub>
 - 確認で「保存」を選ぶと、図面を保存してから更新を始める <sub>`updates store`</sub>
+- 「保存しない」を選んで更新すると、再起動の直前にこの図面の自動保存を削除する <sub>`updates store`</sub>
+- ダウンロードの間に図面を編集したら、その内容を自動保存してから再起動し、次の起動時に復元できるようにする <sub>`updates store`</sub>
 - ダウンロードや入れ替えに失敗したら理由を出し、再起動しない <sub>`updates store`</sub>
 - 「後で」を押した版は、この起動中は通知を出さない <sub>`updates store`</sub>
 - Linuxの.deb/.rpmでは入れ替えず、リリースページを開くだけにする <sub>`updates store`</sub>

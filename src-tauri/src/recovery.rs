@@ -7,7 +7,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use madake_core::autosave::{self, AutosaveEntry, AutosaveMeta, BackupCandidate, BackupKind};
+use madake_core::autosave::{
+    self, AutosaveEntry, AutosaveMeta, BackupCandidate, BackupKind, SessionLock,
+};
 use madake_core::{Patch, Project};
 use tauri::{Manager, State};
 
@@ -16,10 +18,13 @@ use crate::AppState;
 /// 復元を待っている内容と、その保存先。
 static STAGED: Mutex<Option<(Project, Option<PathBuf>)>> = Mutex::new(None);
 
-/// 一度も保存していない図面の自動保存を区別する、起動ごとの鍵。
+/// このアプリが起動中であることの印。最初に自動保存するときに取り、終了まで持つ。
+static LOCK: Mutex<Option<SessionLock>> = Mutex::new(None);
+
+/// 自動保存をほかの起動のものと区別する、起動ごとの鍵。
 fn session_key() -> &'static str {
     static KEY: OnceLock<String> = OnceLock::new();
-    KEY.get_or_init(|| uuid::Uuid::new_v4().to_string())
+    KEY.get_or_init(|| uuid::Uuid::new_v4().simple().to_string())
 }
 
 fn autosave_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -30,31 +35,51 @@ fn autosave_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .join("autosave"))
 }
 
+/// 起動中の印を付ける。付けられなくても自動保存は続ける (ほかに起動したアプリの一覧に出るだけ)。
+fn hold_lock(dir: &Path) {
+    let mut lock = LOCK.lock().unwrap();
+    if lock.is_none() {
+        *lock = autosave::lock_session(dir, session_key()).ok();
+    }
+}
+
 fn stage(project: Project, original: Option<PathBuf>) {
     *STAGED.lock().unwrap() = Some((project, original));
 }
 
-/// 開いている図面を復元用のフォルダへ書く。`original_path`は画面が持っている保存先。
+/// 開いている図面を復元用のフォルダへ書く。`original_path`は画面が持っている保存先、`revision`は
+/// 画面が見ている版。図面が画面より先に進んでいれば、何も書かずNoneを返す。
 #[tauri::command(async)]
 pub(crate) fn write_autosave(
     app: tauri::AppHandle,
     state: State<AppState>,
     original_path: Option<String>,
-) -> Result<AutosaveMeta, String> {
+    revision: u64,
+) -> Result<Option<AutosaveMeta>, String> {
     // ロックは写しを取る間だけ持つ (ディスクへの書き込み中も編集できる)
-    let project = state.doc.engine.lock().unwrap().project().clone();
+    let snapshot = autosave::snapshot(&state.doc.engine.lock().unwrap(), revision);
+    let Some((drawing, project)) = snapshot else {
+        return Ok(None);
+    };
+    let dir = autosave_dir(&app)?;
+    hold_lock(&dir);
     autosave::write_autosave(
-        &autosave_dir(&app)?,
+        &dir,
         original_path.as_deref().map(Path::new),
         session_key(),
+        drawing,
         &project,
     )
+    .map(Some)
     .map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
 pub(crate) fn list_autosaves(app: tauri::AppHandle) -> Result<Vec<AutosaveEntry>, String> {
-    Ok(autosave::list_autosaves(&autosave_dir(&app)?))
+    Ok(autosave::list_autosaves(
+        &autosave_dir(&app)?,
+        session_key(),
+    ))
 }
 
 #[tauri::command]
@@ -70,6 +95,7 @@ pub(crate) fn list_backups(
     Ok(autosave::backup_candidates(
         Path::new(&path),
         &autosave_dir(&app)?,
+        session_key(),
     ))
 }
 
@@ -82,14 +108,9 @@ pub(crate) fn stage_autosave(app: tauri::AppHandle, id: String) -> Result<(), St
 }
 
 #[tauri::command(async)]
-pub(crate) fn stage_backup(
-    app: tauri::AppHandle,
-    path: String,
-    kind: BackupKind,
-) -> Result<(), String> {
+pub(crate) fn stage_backup(path: String, kind: BackupKind) -> Result<(), String> {
     let path = PathBuf::from(path);
-    let project =
-        autosave::load_backup(&path, &autosave_dir(&app)?, kind).map_err(|e| e.to_string())?;
+    let project = autosave::load_backup(&path, kind).map_err(|e| e.to_string())?;
     stage(project, Some(path));
     Ok(())
 }

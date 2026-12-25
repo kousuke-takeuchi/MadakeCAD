@@ -2080,6 +2080,7 @@
     "autosaveFailed": "Automatisches Speichern fehlgeschlagen",
     "title": "Zeichnung wiederherstellen",
     "lead": "MadakeCAD wurde beendet, bevor die Änderungen gespeichert waren. Sie können den automatisch gespeicherten Inhalt wiederherstellen.",
+    "leadRemaining": "Nicht gespeicherte Inhalte sind noch als automatische Speicherungen vorhanden. Sie können den automatisch gespeicherten Inhalt wiederherstellen.",
     "file": "Datei",
     "autosavedAt": "Automatisch gespeichert",
     "savedAt": "Zuletzt gespeichert",

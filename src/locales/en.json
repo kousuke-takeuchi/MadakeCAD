@@ -2080,6 +2080,7 @@
     "autosaveFailed": "Could not autosave",
     "title": "Drawing recovery",
     "lead": "MadakeCAD closed before the last changes were saved. You can restore the autosaved content.",
+    "leadRemaining": "Some unsaved content remains as autosaves. You can restore the autosaved content.",
     "file": "File",
     "autosavedAt": "Autosaved at",
     "savedAt": "Last saved at",

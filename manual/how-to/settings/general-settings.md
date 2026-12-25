@@ -70,5 +70,5 @@
 
 ## テストケース
 
-```{testcase-links} TC-SET-003 TC-SET-004 TC-FILE-015
+```{testcase-links} TC-SET-003 TC-SET-004
 ```
