@@ -612,9 +612,11 @@
     "valueSetNeedsKeys": "Asigne una clave a al menos un campo para crear un conjunto de valores.",
     "place": "Colocar (R = rotar / Tab = variante)",
     "placeLog": "Colocando la macro \"{name}\": haga clic en una posición (R: rotar, Tab: siguiente variante, Esc: cancelar)",
+    "placeMirrorLog": "Colocando la macro \"{name}\": haga clic en una posición (R: rotar, X / Y: reflejar, Tab: siguiente variante, Esc: cancelar)",
     "issue": "No se pudo leer la macro: {path} ({message})",
     "copiedLog": "{count} elementos copiados: Cmd+V para pegarlos (los designadores de referencia se renumeran)",
     "pasteLog": "Haga clic en la posición donde pegar (R: rotar, Esc: cancelar)",
+    "pasteMirrorLog": "Haga clic en la posición donde pegar (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "folderOpenedLog": "Macros: abierto {path}",
     "folderHintLog": "Macros: sus macros se guardan en {path}"
   },
@@ -713,6 +715,7 @@
     "partsDb": "Base de datos de piezas (maestro compartido)",
     "partsHint": "Al colocar una pieza se rellenan su número de pieza y sus características (registre piezas con madake parts o con el chat de IA)",
     "placeLog": "Colocando un símbolo: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
+    "placeNamedLog": "Colocando el símbolo \"{name}\": haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "placePartLog": "Colocando la pieza {part}: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "noSymbolLog": "Pieza {part}: no tiene símbolo predeterminado o el símbolo es desconocido (symbol_id: {symbol})",
     "terminalBlock": "Bornera (N polos)",
@@ -1524,7 +1527,11 @@
     "importFailed": "No se pudo importar el archivo",
     "exportFailed": "No se pudo exportar el archivo",
     "reportFailed": "No se pudo crear el informe",
-    "newFailed": "No se pudo crear el proyecto nuevo"
+    "newFailed": "No se pudo crear el proyecto nuevo",
+    "symbolsLoadFailed": "No se pudo cargar la lista de símbolos",
+    "frameTemplatesLoadFailed": "No se pudieron cargar las plantillas de marco",
+    "frameTemplatesFallback": "El dibujo se muestra con el marco estándar JIS A3.",
+    "macroInsertFailed": "No se pudo insertar la macro"
   },
   "failure": {
     "notFoundRead": "No se encontró el archivo. Es posible que se haya movido o eliminado.",
@@ -1845,7 +1852,8 @@
   },
   "ui": {
     "welcome": "W: cable / Supr: eliminar / Cmd+Z (Ctrl+Z): deshacer / F: ajustar hoja",
-    "wireHint": "Cable: haga clic para añadir puntos. Intro o clic derecho termina, Esc cancela, / cambia el sentido del codo"
+    "wireHint": "Cable: haga clic para añadir puntos. Intro o clic derecho termina, Esc cancela, / cambia el sentido del codo",
+    "transformSkippedLog": "{count} elementos seleccionados no se modificaron: un carril DIN no se puede rotar y una placa vinculada a un componente sigue al componente"
   },
   "cable": {
     "kindLabel": "Cable",

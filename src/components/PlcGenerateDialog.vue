@@ -14,6 +14,7 @@ import type { LadderStyle, ModulePlacement } from "../ipc";
 import { SPLIT_UNITS, usePlcIoStore } from "../stores/plcIo";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const plc = usePlcIoStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -33,6 +34,9 @@ async function run() {
   }
   ui.log(t("plcIo.generatedLog", { reference, spacing: plc.options.rung_spacing_mm }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => plc.open && plc.generateOpen, cancel);
 </script>
 
 <template>

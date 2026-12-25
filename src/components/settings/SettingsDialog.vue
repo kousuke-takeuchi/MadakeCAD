@@ -19,6 +19,7 @@ import { useUiStore } from "../../stores/ui";
 import { useUpdatesStore } from "../../stores/updates";
 import { notesExcerpt, updateStatusLine } from "../updateStatus";
 
+import { useModal } from "../modalRegistry";
 const ui = useUiStore();
 /** アプリ内アップデート (.pen「自動更新デザイン」`qyYGO`の設定 > 一般 > アップデート)。 */
 const updates = useUpdatesStore();
@@ -370,6 +371,9 @@ async function changeLanguage(ev: Event) {
   setLocale(settings.settings.language);
   ui.log(t("settings.general.languageChangedLog", { language: t(`language.${activeLocale.value}`) }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => ui.settingsOpen, close);
 </script>
 
 <template>

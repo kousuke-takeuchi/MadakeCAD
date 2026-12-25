@@ -9,6 +9,7 @@ import { useI18n } from "vue-i18n";
 import { useProjectInfoStore } from "../stores/projectInfo";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const info = useProjectInfoStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -26,6 +27,9 @@ async function save() {
   }
   ui.log(dirty && sent ? t("projectInfo.savedLog") : t("projectInfo.unchangedLog"));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => info.open, cancel);
 </script>
 
 <template>

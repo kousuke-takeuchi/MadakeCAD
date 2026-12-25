@@ -612,9 +612,11 @@
     "valueSetNeedsKeys": "Attribuez une clé à au moins un champ pour créer un jeu de valeurs.",
     "place": "Placer (R = rotation / Tab = variante)",
     "placeLog": "Placement de la macro « {name} » : cliquez sur une position (R : tourner, Tab : variante suivante, Échap : annuler)",
+    "placeMirrorLog": "Placement de la macro « {name} » : cliquez sur une position (R : tourner, X / Y : miroir, Tab : variante suivante, Échap : annuler)",
     "issue": "La macro n'a pas pu être lue : {path} ({message})",
     "copiedLog": "{count} éléments copiés : Cmd+V pour les coller (les repères sont renumérotés)",
     "pasteLog": "Cliquez sur la position où coller (R : tourner, Échap : annuler)",
+    "pasteMirrorLog": "Cliquez sur la position où coller (R : tourner, X / Y : miroir, Échap : annuler)",
     "folderOpenedLog": "Macros : {path} ouvert",
     "folderHintLog": "Macros : vos macros se trouvent dans {path}"
   },
@@ -713,6 +715,7 @@
     "partsDb": "Base de données de composants (référentiel partagé)",
     "partsHint": "Le placement d'un composant renseigne sa référence et ses caractéristiques (enregistrez des composants avec madake parts ou via le chat IA)",
     "placeLog": "Placement d'un symbole : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
+    "placeNamedLog": "Placement du symbole « {name} » : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
     "placePartLog": "Placement du composant {part} : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
     "noSymbolLog": "Composant {part} : aucun symbole par défaut, ou symbole inconnu (symbol_id : {symbol})",
     "terminalBlock": "Bornier (N pôles)",
@@ -1524,7 +1527,11 @@
     "importFailed": "Impossible d'importer le fichier",
     "exportFailed": "Impossible d'exporter le fichier",
     "reportFailed": "Impossible de créer le rapport",
-    "newFailed": "Impossible de créer le nouveau projet"
+    "newFailed": "Impossible de créer le nouveau projet",
+    "symbolsLoadFailed": "Impossible de charger la liste des symboles",
+    "frameTemplatesLoadFailed": "Impossible de charger les modèles de cadre",
+    "frameTemplatesFallback": "Le dessin est affiché avec le cadre standard JIS A3.",
+    "macroInsertFailed": "Impossible d'insérer la macro"
   },
   "failure": {
     "notFoundRead": "Le fichier est introuvable. Il a peut-être été déplacé ou supprimé.",
@@ -1845,7 +1852,8 @@
   },
   "ui": {
     "welcome": "W : fil / Suppr : supprimer / Cmd+Z (Ctrl+Z) : annuler / F : ajuster la feuille",
-    "wireHint": "Fil : cliquez pour ajouter des points. Entrée ou clic droit termine, Échap annule, / inverse le sens du coude"
+    "wireHint": "Fil : cliquez pour ajouter des points. Entrée ou clic droit termine, Échap annule, / inverse le sens du coude",
+    "transformSkippedLog": "{count} éléments sélectionnés n'ont pas été modifiés : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant"
   },
   "cable": {
     "kindLabel": "Cable",

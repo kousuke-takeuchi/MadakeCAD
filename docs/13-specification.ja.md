@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4754仕様項目**。
+全6領域・**4881仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3483,6 +3483,11 @@
 - block_number_align が "edge" なら、外の番号は外形の辺から0.5mm外で終わり、箱から離れる向きへ伸びる (左右とも)。上下の番号は変わらない <sub>`block pin rows and text size (Rust twin)`</sub>
 - block_number_align が無い・"edge" 以外のときは、今までと全く同じ絵になり、断りもしない <sub>`block pin rows and text size (Rust twin)`</sub>
 - 2mm を明示しても今までと同じ絵になる (属性を使わないブロックは変わらない) <sub>`block pin rows and text size (Rust twin)`</sub>
+- 日本語の画面では、シンボルの日本語名を表示する <sub>`symbolDisplayName`</sub>
+- 日本語以外の画面では、シンボルの英語名を表示する <sub>`symbolDisplayName`</sub>
+- 日本語名が無いシンボルは、日本語の画面でも英語名を表示する <sub>`symbolDisplayName`</sub>
+- 定義が見つからないシンボルや名前の無いシンボルは、内部のidを表示せず、名前なしとして扱う <sub>`symbolDisplayName`</sub>
+- 極数で形が決まる端子台も、idではなく名前を表示する <sub>`symbolDisplayName`</sub>
 
 ### frameEditor
 
@@ -4128,6 +4133,20 @@
 - Ctrl を押しながらマウスホイールを1段回すと、1段分だけ拡大する (一気に上限まで飛ばない) <sub>`deciding what a wheel event does`</sub>
 - macOS のマウスをゆっくり1段回したとき (細かい値で届く) も、移動ではなく1段分の拡大になる <sub>`deciding what a wheel event does`</sub>
 - トラックパッドの2本指スクロール (wheelDeltaY が deltaY のちょうど -3倍) は、値が小さくても移動のまま <sub>`deciding what a wheel event does`</sub>
+- Shift を押しながらのマウスホイール (macOS では横方向の移動量として届く) は、表示を横へ移動する <sub>`deciding what a wheel event does`</sub>
+- Ctrl を押しながらの行単位のマウスホイールは、3行を1段として拡大縮小する <sub>`deciding what a wheel event does`</sub>
+- ピンチ (Ctrl 付きで届く細かい移動量) は、wheelDeltaY の値に関係なく指の動きの量で拡大縮小する <sub>`deciding what a wheel event does`</sub>
+- 移動量が数値でないイベントでは、表示を動かさない <sub>`deciding what a wheel event does`</sub>
+- 指を置いただけ (ジェスチャの開始) では拡大縮小しない <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 指を開くと、開いた割合だけ拡大する <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 指を閉じると、閉じた割合だけ縮小する <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 続けて届くイベントでは、前のイベントからの変化分だけ拡大する (合計が指の開き具合と同じになる) <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 1回のイベントでは、2倍・半分までしか拡大縮小しない <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 指の開き具合が変わらないイベントでは何もしない <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 新しいピンチを始めると、前のピンチの開き具合を引き継がない <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 同じピンチが Ctrl+ホイールでも届く環境では、ジェスチャイベントの側では拡大しない (2回拡大しない) <sub>`deciding what a WebKit pinch gesture does`</sub>
+- Ctrl+ホイールの拡大から250ミリ秒たてば、ジェスチャイベントのピンチで拡大できる <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 開き具合が0以下や数値でないイベントは無視する <sub>`deciding what a WebKit pinch gesture does`</sub>
 
 ### wireLegend
 
@@ -4303,6 +4322,21 @@
 - EnterとSpaceは、選んでいるボタンを押す動作のまま使える <sub>`keys while the unsaved changes dialog is open`</sub>
 - フォーカスは、最後のボタンの次に最初のボタンへ、最初のボタンの前に最後のボタンへ移る <sub>`keys while the unsaved changes dialog is open`</sub>
 - ダイアログのボタン以外にフォーカスがあるときは、Tabで最初のボタンへ移る <sub>`keys while the unsaved changes dialog is open`</sub>
+
+### modalRegistry
+
+- ダイアログが1つも開いていなければ、図面のキー操作は止まらない <sub>`the registry of open dialogs`</sub>
+- 登録したダイアログが開くと、開いている間だけ「ダイアログが開いている」と判定する <sub>`the registry of open dialogs`</sub>
+- 登録した時点ですでに開いているダイアログも、開いていると判定する <sub>`the registry of open dialogs`</sub>
+- Esc は最後に開いたダイアログだけを閉じる (下のダイアログは開いたまま) <sub>`the registry of open dialogs`</sub>
+- 登録の順ではなく、開いた順で最前面を決める <sub>`the registry of open dialogs`</sub>
+- 閉じる処理が確認を出して開いたままにするダイアログは、開いていると判定し続ける <sub>`the registry of open dialogs`</sub>
+- ダイアログが開いている間は、新規・開く・保存のショートカットが効かない <sub>`the registry of open dialogs`</sub>
+- 開いたままの「元に戻す」は、それを受け付けるダイアログ (端子台エディタ) が最前面のときだけ効く <sub>`the registry of open dialogs`</sub>
+- 開いたまま画面から外されたダイアログは、台帳から消える <sub>`the registry of open dialogs`</sub>
+- 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
+- テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
+- 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
 
 ### propertyCommands
 
@@ -4669,6 +4703,10 @@
 - text_font_changed のパッチで、プロジェクトの書体の設定が切り替わり、undoで元へ戻る <sub>`document store`</sub>
 - 起動時に図枠テンプレートの一覧を読み込み、以降の描画はその定義で行う <sub>`document store: 図枠テンプレートの解決`</sub>
 - 図枠テンプレートの一覧が読めなくても図面は開ける(同梱のjis-a3で描く) <sub>`document store: 図枠テンプレートの解決`</sub>
+- 図枠テンプレートの一覧が読めなかったときは、標準の図枠で表示することを警告のトーストで伝える <sub>`document store: 図枠テンプレートの解決`</sub>
+- 図枠テンプレートの一覧が読めたときは、トーストを出さない <sub>`document store: 図枠テンプレートの解決`</sub>
+- シンボルの一覧が読めなかったときは、失敗をトーストで伝え、今の一覧のまま続ける <sub>`document store: 図枠テンプレートの解決`</sub>
+- シンボルの一覧を読み直せたときは、新しい一覧に替わり、トーストは出ない <sub>`document store: 図枠テンプレートの解決`</sub>
 - プロジェクトが選んでいる図枠テンプレートの定義が、図面の描画に使われる <sub>`document store: 図枠テンプレートの解決`</sub>
 - 図枠テンプレートが未指定なら同梱のjis-a3で描く(従来どおりの見た目) <sub>`document store: 図枠テンプレートの解決`</sub>
 - 他所で作った図面が知らない図枠idを持っていても、jis-a3で開けて図面は失われない <sub>`document store: 図枠テンプレートの解決`</sub>
@@ -4682,6 +4720,12 @@
 - 読み直したあとも、表示中のシートが残っていればそのシートを表示し続け、消えた要素は選択から外す <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 読み直しの途中に届いた古い通知は、読み直した図面へ重ねて当てない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - AIや外部ツールの編集が届いたら「元に戻す」が使えるようになる (可否は図面の側から受け取る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- AIや外部ツールが編集すると、やり直しの履歴は消えるので「やり直し」は使えなくなる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- AIや外部ツールが「元に戻す」を実行して履歴が空になると、「元に戻す」は使えなくなり「やり直し」が使える <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- すでに適用した変更通知がもう一度届いても、履歴の状態は問い合わせない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 外からの編集が続けて届いたときは、最後に問い合わせた履歴の状態を表示する (古い答えが後から届いても戻らない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 履歴の状態を問い合わせている間に自分で編集したときは、編集後の状態を表示する (問い合わせの古い答えで上書きしない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 履歴の状態を取得できなかったときは、今の表示のまま続ける <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 元に戻したあとの「元に戻す」「やり直し」の可否は、図面の側の履歴から受け取る <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
@@ -5098,6 +5142,12 @@
 - 回路図シートへ戻すと回路図タブとプロジェクトツリーへ戻る <sub>`シート種別に合わせた画面の切り替え`</sub>
 - 自分で開いた表示タブは盤シートを開いても勝手に切り替わらない <sub>`シート種別に合わせた画面の切り替え`</sub>
 - エージェントと会話中は左ドックのタブを取り上げない <sub>`シート種別に合わせた画面の切り替え`</sub>
+- 起動直後のステータスバーは、設定の言語が読み込まれたあと、その言語で基本の操作を案内する <sub>`ui store: the status bar message`</sub>
+- 起動時の案内は操作の記録には入らない <sub>`ui store: the status bar message`</sub>
+- 操作のメッセージが出ると、案内の代わりにそのメッセージを表示する <sub>`ui store: the status bar message`</sub>
+- メッセージを消すと基本の案内へ戻り、記録は残る <sub>`ui store: the status bar message`</sub>
+- メッセージを消したあとに出たメッセージは表示する <sub>`ui store: the status bar message`</sub>
+- 記録が上限の200件を超えても、新しいメッセージを表示する <sub>`ui store: the status bar message`</sub>
 
 ### unsavedConfirm
 
@@ -5185,9 +5235,39 @@
 - ネットラベルは回転すると向きが90度増える <sub>`transforming other entities`</sub>
 - ネットラベルは左右反転で0度と180度が、上下反転で90度と270度が入れ替わる <sub>`transforming other entities`</sub>
 - テキストは回転しても位置だけが変わり、文字の向きは変わらない <sub>`transforming other entities`</sub>
-- 図形は移動できるが、回転はできないので何も返さない <sub>`transforming other entities`</sub>
+- 図形は、移動・回転・反転のどれでも頂点がそのまま変換される <sub>`transforming other entities`</sub>
+- 矩形の図形は、回転すると縦横が入れ替わった矩形になる <sub>`transforming other entities`</sub>
+- 円の図形は、回転しても半径が変わらない <sub>`transforming other entities`</sub>
+- ハーネス境界は、回転と反転で頂点が変換され、名前と備考は変わらない <sub>`transforming other entities`</sub>
+- ケーブルの定義線は、回転と反転で2点が変換され、芯線の割当は変わらない <sub>`transforming other entities`</sub>
+- 区間ケーブルは、1本線の区間も一緒に回転する <sub>`transforming other entities`</sub>
+- フットプリントは、回転するたびに0度と90度が入れ替わり、占める矩形が基準点のまわりを回る <sub>`transforming other entities`</sub>
+- フットプリントは、反転しても向きは変わらず、位置だけが基準点の反対側へ移る <sub>`transforming other entities`</sub>
+- ダクトと盤枠は、回転すると幅と高さが入れ替わる <sub>`transforming other entities`</sub>
+- DINレールは水平にしか置けないので、回転は受け付けない (そのまま残る) <sub>`transforming other entities`</sub>
+- DINレールは、左右反転で左右の位置が、上下反転で高さが、基準点の反対側へ移る <sub>`transforming other entities`</sub>
+- 単独の銘板は、回転と反転で中心の位置だけが移り、大きさと文字の向きは変わらない <sub>`transforming other entities`</sub>
+- 部品に結び付いた銘板は、部品に付いて動くので、回転と反転では変換しない <sub>`transforming other entities`</sub>
+- 凡例表は、表の大きさが分かれば中心の位置を移し、表の向きは変えない <sub>`transforming other entities`</sub>
+- 凡例表の大きさが分からないときは、左上の位置を変換する <sub>`transforming other entities`</sub>
+- 寸法線は、回転すると水平と垂直が入れ替わり、寸法線の位置と点の端点も一緒に回る <sub>`transforming other entities`</sub>
+- 寸法線は、寸法線と直角の向きの反転でだけ位置が変わる <sub>`transforming other entities`</sub>
+- どの種類の要素も、同じ基準点で4回まわすと元の位置と向きへ戻る <sub>`transforming other entities`</sub>
+- どの種類の要素も、同じ基準点で2回反転すると元へ戻る <sub>`transforming other entities`</sub>
 - 部品を1つだけ選んだときは、その部品の配置点が回転の中心になる <sub>`choosing the pivot of a selection`</sub>
-- 複数を選んだときは、全体を囲む四角の中心をグリッドに合わせた点が中心になる <sub>`choosing the pivot of a selection`</sub>
+- 複数を選んで回転するときは、全体を囲む四角の中心が基準になる。中心のままでは点がグリッドから外れる場合だけ、横へ1.25mmずらす <sub>`choosing the pivot of a selection`</sub>
+- 反転するときは、全体を囲む四角の中心そのものが基準になる <sub>`choosing the pivot of a selection`</sub>
+- キーで反転を2回くり返すと、幅がグリッドの奇数個ぶんの図形やDINレールも元の位置へ戻る (少しずつずれていかない) <sub>`choosing the pivot of a selection`</sub>
+- キーで回転を4回くり返すと、縦横がグリッドの奇数個ぶん違う図形やダクトも元の位置へ戻り、途中もグリッドから外れない <sub>`choosing the pivot of a selection`</sub>
+- 円を1つ選んで反転しても回転しても、円は動かない (円の中心が基準になる) <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた銘板は、基準点の計算に数えない (銘板が持つ古い位置に引っ張られない) <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた寸法線だけを選んで回転や反転をしても、寸法線は変わらない (部品が動かないので、測る向きも線の位置もそのまま) <sub>`choosing the pivot of a selection`</sub>
+- 寸法線を、結び付いた部品と一緒に選んで回転すると、寸法線も一緒に回る <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた寸法線も、移動はできる <sub>`choosing the pivot of a selection`</sub>
+- フットプリントを1つだけ選んだときは、その矩形の中心が回転の中心になる (その場で回る) <sub>`choosing the pivot of a selection`</sub>
+- フットプリントを1つだけ選んで4回まわすと、元の位置へ戻る <sub>`choosing the pivot of a selection`</sub>
+- 図形・ハーネス・ケーブルだけを選んだときも、選んだもの全体の中心が回転の中心になる <sub>`choosing the pivot of a selection`</sub>
+- 盤の要素を複数選んだときは、占める矩形全体の中心をグリッドに合わせた点が中心になる <sub>`choosing the pivot of a selection`</sub>
 - 何も選んでいないときは原点を返す <sub>`choosing the pivot of a selection`</sub>
 - 配線に沿って部品を動かすと、水平な配線は2点のまま長さが変わる <sub>`wires following a moved part`</sub>
 - 配線と直角に部品を動かすと、両端が水平に出るZ形に折れ、反対側の端は動かない <sub>`wires following a moved part`</sub>
@@ -5303,6 +5383,18 @@
 - 配線の端がその配線自身の途中に重なっても、接続点は足さない <sub>`adding junction dots so that edited wires connect`</sub>
 - 点が2つ未満の配線は無視する <sub>`adding junction dots so that edited wires connect`</sub>
 
+### macroMirror
+
+- 反転したマクロでは、部品が基準点の反対側へ移り、部品自身も左右に反転する <sub>`mirroring a macro`</sub>
+- 配線、接続点、図形、ケーブルの定義線も、基準点の反対側へ移る <sub>`mirroring a macro`</sub>
+- ネットラベルは、位置が移り、向きが左右で入れ替わる <sub>`mirroring a macro`</sub>
+- 配線の両端は、反転したあとも部品のピンと同じ位置に残る (つながりは変わらない) <sub>`mirroring a macro`</sub>
+- 回転角を省いた部品やネットラベルを含むマクロも反転できる (回転角は0として扱う) <sub>`mirroring a macro`</sub>
+- すべてのバリアントを反転する <sub>`mirroring a macro`</sub>
+- 要素のid、芯線の割当、プレースホルダ、値セットは変わらない <sub>`mirroring a macro`</sub>
+- 元のマクロは書き換えない (同じマクロを反転なしでも置ける) <sub>`mirroring a macro`</sub>
+- 2回反転すると元のマクロと同じ配置に戻る <sub>`mirroring a macro`</sub>
+
 ### macroPlacement
 
 - マクロを配置し始めるとマクロツールになり、バリアントAで回転0のゴーストが出る <sub>`starting macro placement`</sub>
@@ -5347,6 +5439,50 @@
 - K12Aのように後ろに文字が付く番号も数える <sub>`numbering the next reference designator`</sub>
 - 番号の後に別の数字が続く記号や番号の無い記号は数えない <sub>`numbering the next reference designator`</sub>
 - 部品以外の要素は数えない <sub>`numbering the next reference designator`</sub>
+
+### selectionRules
+
+- 表示クラスで非表示にした部品は、クリックしても選択されない <sub>`elements hidden by a display class`</sub>
+- 非表示の部品の下にある、表示中の配線はクリックで選択できる <sub>`elements hidden by a display class`</sub>
+- どの種類の要素も、属する表示クラスを非表示にするとクリックで選択できなくなる <sub>`elements hidden by a display class`</sub>
+- 非表示にした盤の要素は、盤レイアウトシートでもクリックで選択できない <sub>`elements hidden by a display class`</sub>
+- 範囲選択は、非表示の要素を選択に含めない <sub>`elements hidden by a display class`</sub>
+- すべて選択 (Cmd+A / Ctrl+A) は、非表示の要素を選択に含めない <sub>`elements hidden by a display class`</sub>
+- 選択中の要素の表示クラスを非表示にすると、その要素は選択から外れる <sub>`elements hidden by a display class`</sub>
+- 選択中の要素を非表示にしてから Delete を押しても、非表示の要素は削除されない <sub>`elements hidden by a display class`</sub>
+- 非表示の要素だけを選んでいた場合、非表示にしたあとの Delete は何も削除しない <sub>`elements hidden by a display class`</sub>
+- 表示クラスを表示へ戻すと、また選択できる <sub>`elements hidden by a display class`</sub>
+- 検索結果などからのジャンプ先が非表示の表示クラスなら、その表示クラスを表示へ戻して選択する <sub>`elements hidden by a display class`</sub>
+- 寸法ツールで非表示の盤の部品の位置をクリックしても、その部品には結び付かない (クリックした点から測る) <sub>`elements hidden by a display class`</sub>
+- 参照記号や線番のように要素を持たない表示クラスを非表示にしても、選択は変わらない <sub>`elements hidden by a display class`</sub>
+- 図形を選んで R を押すと、図形が中心のまわりに90度回る (1回の編集) <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- 図形を選んで X を押すと左右に、Y を押すと上下に反転する <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- ハーネス境界とケーブルも、選んで R を押すと回る <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- 部品と図形を一緒に選んで回すと、両方が同じ中心のまわりに回り、元に戻す1回で戻る <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- フットプリントを選んで R を押すと、その場で0度と90度が入れ替わる <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- 盤の要素を複数選んで X を押すと、全体の中心で左右に反転する <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- DINレールは回転できないので、R を押しても変更されず、変更しなかった数をステータスバーに表示する <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- 回転できない要素だけを選んで R を押したときは、図面を変更しない <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- すべての要素を変換できたときは、変更しなかった数のメッセージを表示しない <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- マクロの配置中に X を押すと、左右に反転したマクロを置く <sub>`mirroring a macro while placing it`</sub>
+- マクロの配置中に Y を押すと、上下に反転したマクロを置く (左右反転して180度回したもの) <sub>`mirroring a macro while placing it`</sub>
+- X を2回押すと反転が解け、ライブラリのマクロとして置く <sub>`mirroring a macro while placing it`</sub>
+- 反転したマクロでも、Tab で選んだバリアントと、選んだ値セットで置く <sub>`mirroring a macro while placing it`</sub>
+- 貼り付け (Cmd+V / Ctrl+V) で置く要素も、X で反転できる <sub>`mirroring a macro while placing it`</sub>
+- 別のマクロを配置し始めると、前の配置の反転は引き継がない <sub>`mirroring a macro while placing it`</sub>
+- マクロを挿入できなかったときは、トーストで失敗を伝え、配置を続けられる <sub>`a macro that cannot be inserted`</sub>
+- 理由が内部のエラーのときは、トーストには一般的な説明だけを表示する <sub>`a macro that cannot be inserted`</sub>
+- マクロを挿入できたときは、トーストを表示しない <sub>`a macro that cannot be inserted`</sub>
+- 配線ツールに入ると配線の案内を表示し、Esc で選択ツールへ戻ると基本の案内へ戻る <sub>`the status bar hint of a tool`</sub>
+- 配線ツールから別のツールへ直接切り替えたときも、配線の案内は残らない <sub>`the status bar hint of a tool`</sub>
+- ツールに入ったあとに画面が出した案内も、選択ツールへ戻ると消える <sub>`the status bar hint of a tool`</sub>
+- マクロの配置を Esc でやめたときも、配置の案内は消える <sub>`the status bar hint of a tool`</sub>
+- シートを切り替えてツールが選択ツールへ戻ったときも、案内は消える <sub>`the status bar hint of a tool`</sub>
+- 選択ツールのまま出たメッセージは、選択ツールを選び直しても消えない <sub>`the status bar hint of a tool`</sub>
+- 予約接点を置いて選択ツールへ戻ったときは、置いた結果のメッセージを表示する <sub>`the status bar hint of a tool`</sub>
+- 起動時の案内に挙げるキー (W、Delete、Cmd+Z / Ctrl+Z、F) は、どれも実際に動作する <sub>`the status bar hint of a tool`</sub>
+- トラックパッドのピンチ (ジェスチャイベント) は、指の位置を中心に拡大する <sub>`pinch zoom from WebKit gesture events`</sub>
+- ジェスチャイベントが位置を持たないときは、カーソルの位置を中心に拡大する <sub>`pinch zoom from WebKit gesture events`</sub>
 
 ### shapePlacement
 

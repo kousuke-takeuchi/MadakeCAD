@@ -5,6 +5,8 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { useDocumentStore } from "./document";
 import { ipc, type FrameTemplate, type Project, type Sheet } from "../ipc";
 import { DEFAULT_FRAME_TEMPLATE } from "../canvas/frameTemplate";
+import { useToastsStore } from "./toasts";
+import { setLocale } from "../i18n";
 
 function testProject(): Project {
   const sheet: Sheet = {
@@ -275,6 +277,50 @@ describe("document store: 図枠テンプレートの解決", () => {
     expect(store.frameTemplate.id).toBe("jis-a3");
   });
 
+  // ja: 図枠テンプレートの一覧が読めなかったときは、標準の図枠で表示することを警告のトーストで伝える
+  it("warns with a toast when the frame template catalogue cannot be read", async () => {
+    setLocale("en");
+    const store = useDocumentStore();
+    vi.spyOn(ipc, "listFrameTemplates").mockRejectedValue(new Error("permission denied"));
+    await store.loadFrameTemplates();
+    const [toast] = useToastsStore().items;
+    expect(toast.kind).toBe("warn");
+    expect(toast.title).toBe("The frame templates could not be loaded");
+    expect(toast.body).toContain("JIS A3");
+    expect(toast.body).not.toContain("permission denied");
+  });
+
+  // ja: 図枠テンプレートの一覧が読めたときは、トーストを出さない
+  it("shows no toast when the frame template catalogue loads", async () => {
+    const store = useDocumentStore();
+    vi.spyOn(ipc, "listFrameTemplates").mockResolvedValue({ templates: [frameTemplate("jis-a3")], issues: [] });
+    await store.loadFrameTemplates();
+    expect(useToastsStore().items).toEqual([]);
+  });
+
+  // ja: シンボルの一覧が読めなかったときは、失敗をトーストで伝え、今の一覧のまま続ける
+  it("reports a failed symbol reload with a toast and keeps the current list", async () => {
+    setLocale("en");
+    const store = useDocumentStore();
+    store.symbols = [{ id: "res" } as import("../ipc").SymbolDef];
+    vi.spyOn(ipc, "listSymbols").mockRejectedValue(new Error("No such file or directory (os error 2)"));
+    const symbols = await store.reloadSymbols();
+    expect(symbols.map((d) => d.id)).toEqual(["res"]);
+    const [toast] = useToastsStore().items;
+    expect(toast.kind).toBe("err");
+    expect(toast.title).toBe("The symbol list could not be loaded");
+    expect(toast.body).not.toContain("os error");
+  });
+
+  // ja: シンボルの一覧を読み直せたときは、新しい一覧に替わり、トーストは出ない
+  it("replaces the symbol list without a toast when the reload succeeds", async () => {
+    const store = useDocumentStore();
+    vi.spyOn(ipc, "listSymbols").mockResolvedValue([{ id: "coil" } as import("../ipc").SymbolDef]);
+    await store.reloadSymbols();
+    expect(store.symbols.map((d) => d.id)).toEqual(["coil"]);
+    expect(useToastsStore().items).toEqual([]);
+  });
+
   // ja: プロジェクトが選んでいる図枠テンプレートの定義が、図面の描画に使われる
   it("resolves the frame template the project has chosen", () => {
     const store = useDocumentStore();
@@ -470,6 +516,102 @@ describe("document store: 版番号の抜けと履歴の状態", () => {
     expect(store.canUndo).toBe(false);
     vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 1, can_undo: true, can_redo: false });
     handler!({ revision: 1, ops: [] });
+    await flush();
+    expect(store.canUndo).toBe(true);
+  });
+
+  /** 起動して、外からの変更通知を流し込む口を返す。 */
+  async function bootstrapped(store: ReturnType<typeof useDocumentStore>, canUndo = false, canRedo = false) {
+    let handler: ((p: import("../ipc").Patch) => void) | null = null;
+    vi.spyOn(ipc, "getProject").mockResolvedValue({
+      revision: 0,
+      project: testProject(),
+      can_undo: canUndo,
+      can_redo: canRedo,
+    });
+    vi.spyOn(ipc, "listSymbols").mockResolvedValue([]);
+    vi.spyOn(ipc, "listFrameTemplates").mockResolvedValue({ templates: [], issues: [] });
+    vi.spyOn(ipc, "onPatch").mockImplementation(async (h) => {
+      handler = h;
+      return () => {};
+    });
+    await store.bootstrap();
+    return (patch: import("../ipc").Patch) => handler!(patch);
+  }
+
+  // ja: AIや外部ツールが編集すると、やり直しの履歴は消えるので「やり直し」は使えなくなる
+  it("disables redo after an outside edit clears the redo history", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store, true, true);
+    expect(store.canRedo).toBe(true);
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 1, can_undo: true, can_redo: false });
+    notify({ revision: 1, ops: [] });
+    await flush();
+    expect(store.canRedo).toBe(false);
+  });
+
+  // ja: AIや外部ツールが「元に戻す」を実行して履歴が空になると、「元に戻す」は使えなくなり「やり直し」が使える
+  it("follows an undo made by an outside tool", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store, true, false);
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 1, can_undo: false, can_redo: true });
+    notify({ revision: 1, ops: [] });
+    await flush();
+    expect(store.canUndo).toBe(false);
+    expect(store.canRedo).toBe(true);
+  });
+
+  // ja: すでに適用した変更通知がもう一度届いても、履歴の状態は問い合わせない
+  it("does not ask for the history again when a notice it already applied arrives twice", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store);
+    const history = vi
+      .spyOn(ipc, "historyState")
+      .mockResolvedValue({ revision: 1, can_undo: true, can_redo: false });
+    notify({ revision: 1, ops: [] });
+    notify({ revision: 1, ops: [] });
+    await flush();
+    expect(history).toHaveBeenCalledTimes(1);
+  });
+
+  // ja: 外からの編集が続けて届いたときは、最後に問い合わせた履歴の状態を表示する (古い答えが後から届いても戻らない)
+  it("keeps the newest history state when an older answer arrives late", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store);
+    let answerFirst: (s: import("../ipc").HistoryState) => void = () => {};
+    vi.spyOn(ipc, "historyState")
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({ revision: 2, can_undo: true, can_redo: false });
+    notify({ revision: 1, ops: [] });
+    notify({ revision: 2, ops: [] });
+    await flush();
+    expect(store.canUndo).toBe(true);
+    answerFirst({ revision: 1, can_undo: false, can_redo: true });
+    await flush();
+    expect(store.canUndo).toBe(true);
+    expect(store.canRedo).toBe(false);
+  });
+
+  // ja: 履歴の状態を問い合わせている間に自分で編集したときは、編集後の状態を表示する (問い合わせの古い答えで上書きしない)
+  it("keeps the state of the user's own edit when an earlier history answer arrives late", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store);
+    let answer: (s: import("../ipc").HistoryState) => void = () => {};
+    vi.spyOn(ipc, "historyState").mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    notify({ revision: 1, ops: [] });
+    store.applyEdit({ revision: 2, ops: [] });
+    answer({ revision: 1, can_undo: false, can_redo: true });
+    await flush();
+    expect(store.canUndo).toBe(true);
+    expect(store.canRedo).toBe(false);
+  });
+
+  // ja: 履歴の状態を取得できなかったときは、今の表示のまま続ける
+  it("keeps the current undo state when the history cannot be read", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store, true, false);
+    vi.spyOn(ipc, "historyState").mockRejectedValue(new Error("offline"));
+    notify({ revision: 1, ops: [] });
     await flush();
     expect(store.canUndo).toBe(true);
   });
