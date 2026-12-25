@@ -232,7 +232,8 @@ pub fn nameplate_rect(sheet: &Sheet, np: &Nameplate) -> Option<(Point, Point)> {
 /// 銘板の1行目を回路図に追従させるのに使う ([`nameplate_lines`])。
 pub fn device_descriptions(project: &Project) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    for sheet in &project.sheets {
+    // 配置比較用の複製シートは見ない
+    for sheet in project.real_sheets() {
         for e in sheet.entities.values() {
             if let Entity::Symbol(s) = e {
                 if let Some(label) = crate::text_style::function_label(s) {
@@ -535,7 +536,8 @@ pub fn balloon(fp: &Footprint) -> Option<Balloon> {
 /// (同じ参照記号が複数の盤にあるときは一番小さい番号)。部品表との連動に使う。
 pub fn item_numbers(project: &Project) -> BTreeMap<String, u32> {
     let mut map: BTreeMap<String, u32> = BTreeMap::new();
-    for sheet in project.sheets.iter().filter(|s| s.is_panel()) {
+    // 配置比較用の複製シートの番号は使わない
+    for sheet in project.real_sheets().filter(|s| s.is_panel()) {
         for fp in footprints(sheet) {
             let (Some(no), reference) = (fp.item_no, fp.reference.trim()) else {
                 continue;
@@ -653,7 +655,8 @@ fn fmt_mm(v: f64) -> String {
 /// 左上角** (モデルの`at`と同じ) で、レール欄は乗っているレールの番号 (乗っていなければ空欄)。
 pub fn panel_placement_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
-    for sheet in project.sheets.iter().filter(|s| s.is_panel()) {
+    // 配置比較用の複製シートは載せない (元シートの写しなので二重になる)
+    for sheet in project.real_sheets().filter(|s| s.is_panel()) {
         for fp in item_order(sheet) {
             rows.push(vec![
                 fp.item_no.map(|n| n.to_string()).unwrap_or_default(),
@@ -1698,5 +1701,57 @@ mod tests {
         assert!(distribute_moves(&sheet, &[a, b], DimAxis::Horizontal, None).is_err());
         assert!(distribute_moves(&sheet, &[a, b], DimAxis::Horizontal, Some(0.0)).is_err());
         assert!(distribute_moves(&sheet, &[a, b], DimAxis::Horizontal, Some(30.0)).is_ok());
+    }
+
+    /// 盤と回路図に部品を置いたプロジェクトと、各シートの配置比較用の複製を足して中身を変えたもの。
+    fn with_and_without_copies() -> (Project, Project) {
+        let mut plain = Project::new("t");
+        let mut s = symbol("K1", "MY2N");
+        if let Entity::Symbol(s) = &mut s {
+            s.symbol_id = "resistor".into();
+        }
+        plain.sheets[0].entities.insert(s.id(), s);
+        plain.sheets.push(panel_sheet(vec![numbered("K1", "MY2N", (100.0, 100.0), 5)]));
+        let mut copied = plain.clone();
+        for i in 0..2 {
+            let (mut copy, _) = crate::variants::duplicate_sheet(&plain.sheets[i], "案A");
+            for e in copy.entities.values_mut() {
+                match e {
+                    Entity::Footprint(f) => f.item_no = Some(1),
+                    Entity::Symbol(s) => {
+                        s.reference = "K9".into();
+                        s.attrs.insert(crate::text_style::FUNCTION_LABEL_ATTR.into(), "複製の説明".into());
+                    }
+                    _ => {}
+                }
+            }
+            copied.sheets.push(copy);
+        }
+        (plain, copied)
+    }
+
+    /// The item numbers used by the parts list ignore layout-comparison copies of a panel sheet.
+    /// 部品表に使うアイテム番号は、配置比較用の複製シートの番号を使わない。
+    #[test]
+    fn item_numbers_ignore_layout_comparison_copies() {
+        let (plain, copied) = with_and_without_copies();
+        assert_eq!(item_numbers(&copied), item_numbers(&plain));
+    }
+
+    /// The panel placement table does not list the parts of layout-comparison copies a second time.
+    /// 盤内部品配置表は、配置比較用の複製シートの部品を重ねて載せない。
+    #[test]
+    fn the_placement_table_ignores_layout_comparison_copies() {
+        let (plain, copied) = with_and_without_copies();
+        assert_eq!(panel_placement_rows(&copied), panel_placement_rows(&plain));
+        assert_eq!(panel_placement_rows(&copied).len(), 1);
+    }
+
+    /// Device descriptions for nameplates are not taken from layout-comparison copies of a circuit sheet.
+    /// 銘板に使う機器の説明は、配置比較用の複製シートからは取らない。
+    #[test]
+    fn device_descriptions_ignore_layout_comparison_copies() {
+        let (plain, copied) = with_and_without_copies();
+        assert_eq!(device_descriptions(&copied), device_descriptions(&plain));
     }
 }

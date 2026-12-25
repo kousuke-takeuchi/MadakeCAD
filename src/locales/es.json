@@ -1005,6 +1005,7 @@
     "openLog": "E/S de PLC: editando la tabla de asignación de los módulos colocados",
     "noSheetLog": "E/S de PLC: no hay ninguna hoja abierta",
     "noModuleLog": "E/S de PLC: no hay ningún módulo de PLC colocado en este proyecto",
+    "invalidStartAddress": "La dirección inicial «{value}» no coincide con el formato de direcciones de este módulo. Escríbala como «{example}»",
     "autoNumberLog": "E/S de PLC: direcciones de {reference} rellenadas a partir de {start}",
     "savedLog": "E/S de PLC: guardadas {count} fila(s) de {reference} (deshacer con Cmd+Z)",
     "noChangeLog": "E/S de PLC: nada que guardar",

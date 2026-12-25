@@ -1005,6 +1005,7 @@
     "openLog": "SPS-E/A: Zuordnungstabelle der platzierten Module wird bearbeitet",
     "noSheetLog": "SPS-E/A: kein Blatt geöffnet",
     "noModuleLog": "SPS-E/A: In diesem Projekt ist kein SPS-Modul platziert",
+    "invalidStartAddress": "Die Startadresse „{value}“ passt nicht zum Adressformat dieser Baugruppe. Geben Sie sie wie „{example}“ ein",
     "autoNumberLog": "SPS-E/A: Adressen von {reference} ab {start} gefüllt",
     "savedLog": "SPS-E/A: {count} Zeile(n) von {reference} gespeichert (rückgängig mit Cmd+Z)",
     "noChangeLog": "SPS-E/A: nichts zu speichern",

@@ -128,8 +128,11 @@ export const useDocumentStore = defineStore("document", {
      */
     frameTemplate(state): FrameTemplate {
       const byId = (id: string) => state.frameTemplates.find((t) => t.id === id);
+      // シート自身の図枠 > プロジェクトの図枠 (madake-core frame_template::for_sheet と同じ)
+      const sheet =
+        state.project?.sheets.find((s) => s.id === state.activeSheetId) ?? state.project?.sheets[0];
       return (
-        byId(state.project?.frame_template ?? "") ??
+        byId(sheet?.frame_template || state.project?.frame_template || "") ??
         byId(DEFAULT_FRAME_TEMPLATE_ID) ??
         DEFAULT_FRAME_TEMPLATE
       );

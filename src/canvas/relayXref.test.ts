@@ -112,6 +112,15 @@ describe("relayXref", () => {
     expect(device.contacts.map((c) => c.address)).toEqual(["/1.B3", "/2.A1"]);
   });
 
+  // ja: 同じゾーンにある接点は、内部のidに関係なく、上から下、同じ高さなら左から右の順に番号が付く。
+  it("orders contacts in one zone from top to bottom and left to right, whatever their ids", () => {
+    const lower = symbol("relay_contact_no", "K1", 20, 30);
+    const right = symbol("relay_contact_no", "K1", 40, 20);
+    const left = symbol("relay_contact_no", "K1", 20, 20);
+    const device = relayDevices(project([[lower, right, left]]))[0];
+    expect(device.contacts.map((c) => c.entityId)).toEqual([left.id, right.id, lower.id]);
+  });
+
   // ja: 端子対はIEC 60947-1に従い、先頭の数字が接点の連番、末尾がa接点なら3/4・b接点なら1/2になる。
   it("builds terminal pairs from the contact position and its function digits", () => {
     expect(terminalPair(1, "contact_no")).toBe("13-14");
@@ -487,5 +496,44 @@ describe("relayXref", () => {
     expect(layout.contactRowTop(0)).toBeCloseTo(layout.y + layout.rowH * 2, 9);
     expect(layout.contactRowTop(1)).toBeCloseTo(layout.y + layout.rowH * 3, 9);
     expect(layout.height).toBeCloseTo(layout.rowH * 4, 9);
+  });
+});
+
+describe("相互参照を出さないシートのリレー", () => {
+  /** シート1にコイルとa接点、シート2にもa接点を置き、hidden番目のシートを相互参照なしにする。 */
+  function hiding(hidden: number, coilAttrs: Record<string, string> = {}): Project {
+    const p = project([
+      [symbol("relay_coil", "K1", 20, 20, coilAttrs), symbol("relay_contact_no", "K1", 250, 70)],
+      [symbol("relay_contact_no", "K1", 250, 70)],
+    ]);
+    p.sheets[hidden].xref_style = "none";
+    return p;
+  }
+
+  // ja: 相互参照を出さない設定のシートには、コイルの下の接点表も、接点の脇のコイルの所在も出ない
+  it("draws neither the contact table nor the coil location on that sheet", () => {
+    const p = hiding(0);
+    expect(sheetContactMaps(p, "sheet-1").size).toBe(0);
+    expect(sheetCoilLocations(p, "sheet-1").size).toBe(0);
+    expect([...sheetCoilLocations(p, "sheet-2").values()]).toEqual(["(/1.A1)"]);
+  });
+
+  // ja: 相互参照を出さないシートにある接点も、他のシートの接点表には従来どおり並ぶ
+  it("still lists the contacts of that sheet on the other sheets", () => {
+    const p = hiding(1);
+    const rows = [...sheetContactMaps(p, "sheet-1").values()].flat();
+    expect(rows.map((r) => r.address)).toEqual(["/1.B3", "/2.B3"]);
+    expect(sheetCoilLocations(p, "sheet-2").size).toBe(0);
+  });
+
+  // ja: 相互参照を出さないシートの実機ブロックには、端子と未使用の接点の「—」は残り、使用中の接点の所在は空欄になる
+  it("blanks the addresses in a device block but keeps its terminals", () => {
+    const p = hiding(0, { [DEVICE_BLOCK_ATTR]: "true", contact_config: "3NO" });
+    const rows = [...sheetDeviceBlocks(p, "sheet-1").values()].flatMap((b) => b.contacts);
+    expect(rows.map((r) => [r.terminals, r.address])).toEqual([
+      ["13-14", ""],
+      ["23-24", ""],
+      ["33-34", CONTACT_UNUSED],
+    ]);
   });
 });
