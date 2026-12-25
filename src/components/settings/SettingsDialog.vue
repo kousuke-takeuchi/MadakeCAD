@@ -16,6 +16,7 @@ import {
   type AgentProvider,
 } from "../../stores/settings";
 import { useUiStore } from "../../stores/ui";
+import { settingsErrorText } from "../../composables/errorText";
 import { useUpdatesStore } from "../../stores/updates";
 import { notesExcerpt, updateStatusLine } from "../updateStatus";
 
@@ -270,9 +271,13 @@ const testErrorText = computed(() => {
   return te(key) ? t(key) : (result.error ?? "");
 });
 
-/** ストアが立てた合図(`empty-api-key`)は翻訳して出す。それ以外は原文のまま。 */
-const settingsError = computed(() =>
-  settings.error === "empty-api-key" ? t("settings.agent.apiKeyEmpty") : settings.error,
+/** 画面には利用者向けの1文を出し、内部のエラー文字列はログに残す。 */
+const settingsError = computed(() => settingsErrorText(settings.error));
+watch(
+  () => settings.error,
+  (error) => {
+    if (error && error !== "empty-api-key") ui.log(error);
+  },
 );
 
 function providerLabelKey(p: AgentProvider): string {
@@ -505,7 +510,7 @@ useModal(() => ui.settingsOpen, close);
                 </template>
               </div>
             </div>
-            <p v-if="settings.error" class="error">{{ settings.error }}</p>
+            <p v-if="settings.error" class="error">{{ settingsError }}</p>
           </template>
 
           <template v-else>

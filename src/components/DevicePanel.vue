@@ -18,6 +18,7 @@ import {
   type DeviceRow,
 } from "../canvas/deviceTree";
 import type { EditorController } from "../tools/controller";
+import { confirmAndRemoveDevice } from "../composables/deviceRemoval";
 import { useReveal } from "../composables/reveal";
 import type { DeviceNode, UnplacedFunction } from "../ipc";
 import { rowKey, useDevicesStore } from "../stores/devices";
@@ -102,8 +103,7 @@ function jumpToDevice(device: DeviceNode) {
 
 async function removeDevice(device: DeviceNode) {
   menu.value = null;
-  const count = await devices.deleteDevice(device);
-  ui.log(t("devices.deletedLog", { reference: device.reference, count }));
+  await confirmAndRemoveDevice(device);
 }
 
 onMounted(() => void devices.load());
