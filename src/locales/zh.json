@@ -1556,6 +1556,11 @@
     "inUse": "文件正被其他应用使用。请关闭该应用后重试。",
     "newerFormat": "该文件由更高版本的 MadakeCAD 创建。请更新 MadakeCAD 后再打开。",
     "invalidContent": "无法读取文件内容。文件已损坏或格式不受支持。",
+    "settingsLoad": "无法加载设置。请关闭设置后重新打开。",
+    "settingsSave": "无法保存设置。请重试。",
+    "apiKeySave": "无法将 API 密钥保存到系统钥匙串。请检查钥匙串的访问权限。",
+    "apiKeyRemove": "无法从系统钥匙串删除 API 密钥。请检查钥匙串的访问权限。",
+    "providerStatus": "无法读取提供方的状态。请关闭设置后重新打开。",
     "generic": "无法完成操作。"
   },
   "file": {

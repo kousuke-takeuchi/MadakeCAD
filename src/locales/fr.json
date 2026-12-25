@@ -1556,6 +1556,11 @@
     "inUse": "Le fichier est utilisé par une autre application. Fermez-la, puis réessayez.",
     "newerFormat": "Ce fichier a été créé avec une version plus récente de MadakeCAD. Mettez MadakeCAD à jour pour l'ouvrir.",
     "invalidContent": "Le contenu du fichier est illisible. Le fichier est endommagé ou son format n'est pas pris en charge.",
+    "settingsLoad": "Les paramètres n'ont pas pu être chargés. Fermez les paramètres, puis ouvrez-les à nouveau.",
+    "settingsSave": "Les paramètres n'ont pas pu être enregistrés. Réessayez.",
+    "apiKeySave": "La clé API n'a pas pu être enregistrée dans le trousseau du système. Vérifiez les droits d'accès du trousseau.",
+    "apiKeyRemove": "La clé API n'a pas pu être supprimée du trousseau du système. Vérifiez les droits d'accès du trousseau.",
+    "providerStatus": "L'état du fournisseur n'a pas pu être lu. Fermez les paramètres, puis ouvrez-les à nouveau.",
     "generic": "L'opération n'a pas pu être terminée."
   },
   "file": {

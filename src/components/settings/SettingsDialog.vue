@@ -17,6 +17,7 @@ import {
 } from "../../stores/settings";
 import { useUiStore } from "../../stores/ui";
 import { settingsErrorText } from "../../composables/errorText";
+import { useSettingsFailure } from "../../composables/settingsFailure";
 import { useUpdatesStore } from "../../stores/updates";
 import { notesExcerpt, updateStatusLine } from "../updateStatus";
 
@@ -272,7 +273,8 @@ const testErrorText = computed(() => {
 });
 
 /** 画面には利用者向けの1文を出し、内部のエラー文字列はログに残す。 */
-const settingsError = computed(() => settingsErrorText(settings.error));
+const failedOperation = useSettingsFailure();
+const settingsError = computed(() => settingsErrorText(settings.error, failedOperation.value));
 watch(
   () => settings.error,
   (error) => {

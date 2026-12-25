@@ -92,16 +92,20 @@ describe("error sentences", () => {
 });
 
 describe("settings dialog error", () => {
-  // ja: 設定の保存に失敗しても、内部のエラー文字列は画面に表示せず、利用者向けの1文を表示する
-  it("shows a sentence instead of the raw error", () => {
-    const text = settingsErrorText("io error: broken pipe (os error 99)");
+  // ja: 失敗した操作が分からないときは、内部のエラー文字列ではなく「処理を完了できませんでした。」と表示する
+  it("shows a general sentence instead of the raw error when the failed operation is unknown", () => {
+    const text = settingsErrorText("io error: broken pipe (os error 99)", null);
     expect(text).not.toContain("os error");
     expect(text).toBe(i18n.global.t("failure.generic"));
   });
 
-  // ja: APIキーが空のまま保存すると入力を促す文を表示し、エラーが無ければ何も表示しない
-  it("asks for the API key when it is empty and shows nothing without an error", () => {
-    expect(settingsErrorText("empty-api-key")).toBe(i18n.global.t("settings.agent.apiKeyEmpty"));
-    expect(settingsErrorText(null)).toBe("");
+  // ja: APIキーが空のまま保存すると、入力を促す文を表示する
+  it("asks for the API key when it is empty", () => {
+    expect(settingsErrorText("empty-api-key", "saveApiKey")).toBe(i18n.global.t("settings.agent.apiKeyEmpty"));
+  });
+
+  // ja: エラーが無いときは、設定ダイアログにエラーの文を表示しない
+  it("shows nothing without an error", () => {
+    expect(settingsErrorText(null, "save")).toBe("");
   });
 });
