@@ -1,7 +1,7 @@
 ---
 id: TC-SET-004
-title: 未実装の分類には設定項目がないことが表示される
-objective: チャット、MCP、アカウントの分類に案内の文だけが表示されることを確認する
+title: 設定の画面の分類は［一般］と［エージェント］である
+objective: 設定項目のある分類だけが表示されることを確認する
 priority: low
 platforms: [macos, windows, linux]
 howto: how-to/settings/general-settings
@@ -12,16 +12,11 @@ howto: how-to/settings/general-settings
 
 # Test
 ## Step
-左側の［チャット］をクリックする
+左側の分類の一覧を確認する
 ## Expect
-「「チャット」の設定は今後のフェーズで実装予定です」と表示される
+［一般］と［エージェント］の2つだけが表示される
 
 ## Step
-左側の［MCP］をクリックする
+左側の［一般］をクリックする
 ## Expect
-「「MCP」の設定は今後のフェーズで実装予定です」と表示される
-
-## Step
-左側の［アカウント］をクリックする
-## Expect
-「「アカウント」の設定は今後のフェーズで実装予定です」と表示される
+［表示言語:］と［アップデート］が表示される

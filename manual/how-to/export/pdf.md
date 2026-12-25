@@ -50,7 +50,7 @@
 madake export pdf ~/madakecad-demo/sheet.pdf --sheet <シートID>
 ```
 
-［回路図］タブの［PDF出力］をクリックしても書き出せます。すべてのシートを1つのPDFにまとめる場合は、{doc}`/how-to/reports/pdf-book`を参照してください。
+すべてのシートを1つのPDFにまとめる場合は、{doc}`/how-to/reports/pdf-book`を参照してください。
 
 ## テストケース
 

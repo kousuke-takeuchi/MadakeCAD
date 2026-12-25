@@ -14,4 +14,4 @@ howto: how-to/file/recent-files
 ## Step
 ［ホーム］タブの［最近使ったファイル］で gone.mdkproj をクリックする
 ## Expect
-ステータスバーに「OPEN」で始まるメッセージが表示され、gone.mdkproj が一覧から削除される
+「ファイルを開けませんでした」の通知が表示され、gone.mdkproj が一覧から削除される

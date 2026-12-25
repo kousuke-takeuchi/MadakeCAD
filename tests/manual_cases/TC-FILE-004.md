@@ -14,7 +14,7 @@ howto: how-to/file/save-project
 ## Step
 「制御回路」シートでシンボルを1つ削除し、［ホーム］タブの［保存］をクリックする
 ## Expect
-タイトルの「*」の表示がなくなり、同じフォルダに save-test.mdkproj.bak が作成される
+タイトルに［保存済み］と表示され、同じフォルダに save-test.mdkproj.bak が作成される
 
 ## Step
 save-test.mdkproj.bak をコピーして before.mdkproj に名前を変更し、開く
