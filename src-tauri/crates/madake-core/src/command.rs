@@ -79,10 +79,17 @@ pub enum Command {
         hide_numbers: bool,
     },
     /// シートのタグの行き先の書き方 ([`crate::model::XrefStyle`])。`zone` はゾーン住所を旗の外へ、
-    /// `sheet_name` は行き先のシート名を旗の中へ書く。
+    /// `sheet_name` は行き先のシート名を旗の中へ書く。`none` はこのシートに自動の相互参照を描かない。
     SetSheetXrefStyle {
         sheet_id: SheetId,
         style: crate::model::XrefStyle,
+    },
+    /// 1枚のシートだけの図枠テンプレート ([`crate::model::Sheet::frame_template`])。`null` でプロジェクトの
+    /// 図枠に従う状態へ戻す。逆コマンドは前の指定。
+    SetSheetFrameTemplate {
+        sheet_id: SheetId,
+        #[serde(default)]
+        frame_template: Option<String>,
     },
     /// シートの用紙サイズ・向きの変更 (G15)。既存エンティティの座標はそのまま
     /// (動かない・消えない)。ゾーン分割 (`zone_cols`/`zone_rows`) も**変えない**
@@ -722,6 +729,29 @@ impl Engine {
     }
 
     fn apply(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        let (mut ops, inverse) = self.apply_command(cmd)?;
+        // シートの番号が変わる編集では、PLC I/O図面の続き参照 (/シート番号) も書き直す。
+        // 番号は並びから決まり、逆コマンドの適用でもここを通るので、書き直しは履歴に残さない
+        // (残すと、取り除いたシートの文字を戻そうとしてundoが失敗する)
+        let renumbers = matches!(
+            cmd,
+            Command::RemoveSheet { .. }
+                | Command::RestoreSheet { .. }
+                | Command::MoveSheet { .. }
+                | Command::DuplicateSheet { .. }
+        );
+        if renumbers && !ops.is_empty() {
+            for (sheet_id, entity) in crate::plc::continuation_note_updates(&self.project) {
+                if let Some(sheet) = self.project.sheet_mut(sheet_id) {
+                    sheet.entities.insert(entity.id(), entity.clone());
+                    ops.push(PatchOp::EntityUpserted { sheet_id, entity });
+                }
+            }
+        }
+        Ok((ops, inverse))
+    }
+
+    fn apply_command(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
         match cmd {
             Command::AddSheet {
                 name,
@@ -941,6 +971,20 @@ impl Engine {
                         vivid_colors: old_vivid,
                         hide_numbers: old_numbers,
                     }],
+                ))
+            }
+            Command::SetSheetFrameTemplate { sheet_id, frame_template } => {
+                let sheet = self
+                    .project
+                    .sheet_mut(*sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                // 空の名前は「シート自身の図枠なし」(描く側ごとに読み方が分かれないように)
+                let new = frame_template.clone().filter(|id| !id.trim().is_empty());
+                let old = std::mem::replace(&mut sheet.frame_template, new);
+                let meta = sheet_meta(sheet);
+                Ok((
+                    vec![PatchOp::SheetMetaUpdated { sheet: meta }],
+                    vec![Command::SetSheetFrameTemplate { sheet_id: *sheet_id, frame_template: old }],
                 ))
             }
             Command::SetSheetXrefStyle { sheet_id, style } => {
@@ -7131,6 +7175,42 @@ mod tests {
         assert!(matches!(err, CoreError::SheetNotFound(_)), "{err:?}");
     }
 
+    /// SetSheetFrameTemplate gives one sheet its own frame template, leaves the project frame and the other sheets alone, and undo returns the sheet to the project's frame.
+    /// SetSheetFrameTemplateは1枚のシートに自分の図枠テンプレートを持たせる。プロジェクトの図枠と他のシートは変わらず、undoでシートはプロジェクトの図枠へ戻る。
+    #[test]
+    fn set_sheet_frame_template_is_undoable() {
+        let (mut engine, sheet_id) = test_engine();
+        let patch = engine
+            .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some("jis-a4-portrait".into()) })
+            .unwrap();
+        assert!(matches!(patch.ops.as_slice(), [PatchOp::SheetMetaUpdated { sheet }] if sheet.frame_template.as_deref() == Some("jis-a4-portrait")));
+        assert_eq!(engine.project().frame_template, None);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template, None);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template.as_deref(), Some("jis-a4-portrait"));
+        let json: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_frame_template", "sheet_id": sheet_id, "frame_template": null})).unwrap();
+        assert!(matches!(json, Command::SetSheetFrameTemplate { frame_template: None, .. }));
+        let err = engine.execute(Command::SetSheetFrameTemplate { sheet_id: Uuid::new_v4(), frame_template: None });
+        assert!(err.is_err(), "知らないシートは断る");
+    }
+
+    /// An empty or blank frame name means no frame of its own, so the sheet is drawn with the project's frame.
+    /// 空または空白だけの図枠名は「シート自身の図枠なし」として扱い、シートはプロジェクトの図枠で描かれる。
+    #[test]
+    fn a_blank_sheet_frame_template_means_the_project_frame() {
+        for blank in ["", "  "] {
+            let (mut engine, sheet_id) = test_engine();
+            engine
+                .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some("jis-a4-portrait".into()) })
+                .unwrap();
+            engine
+                .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some(blank.into()) })
+                .unwrap();
+            assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template, None);
+        }
+    }
+
     /// The command takes the snake_case style names from JSON and refuses an unknown one.
     /// コマンドはJSONの snake_case の書き方名を受け取り、知らない名前は断る。
     #[test]
@@ -7138,6 +7218,8 @@ mod tests {
         let id = Uuid::new_v4();
         let ok: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "sheet_name"})).unwrap();
         assert!(matches!(ok, Command::SetSheetXrefStyle { style: crate::model::XrefStyle::SheetName, .. }));
+        let none: Command = serde_json::from_value(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "none"})).unwrap();
+        assert!(matches!(none, Command::SetSheetXrefStyle { style: crate::model::XrefStyle::None, .. }));
         let bad = serde_json::from_value::<Command>(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "arrow"}));
         assert!(bad.is_err());
     }

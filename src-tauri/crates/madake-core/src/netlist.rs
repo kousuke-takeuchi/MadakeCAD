@@ -290,7 +290,7 @@ fn pick_wire_no(nos: &[String]) -> Option<String> {
 }
 
 /// 1つのネットに2種類以上の線番が書かれている箇所。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct WireNumberConflict {
     pub net_name: String,
     /// ネットの線番として使われるもの。
@@ -434,11 +434,13 @@ pub fn point_is_attached(
 /// 接続ルール:
 /// - Wire同士は「端点同士の一致」または「一致点上のJunction経由」でのみ接続(交差だけでは非接続)
 /// - シンボルピン・NetLabelはWireの任意の頂点との一致で接続
+/// - 同じ位置 ([`CONNECT_EPS`]) に重ねたシンボルピンどうしは、配線が無くても接続 (そのネットの `wire_ids` は空)
 /// - 端子台の渡り ([`terminal_jumper_links`]) は2つの端子をつなぐ
 /// - 同名NetLabelのネットは統合され、ネット名はラベル名(辞書順最小)になる
 /// - 区間ケーブル ([`crate::model::Cable::run`]) の芯は、芯の行き先 ([`CoreEnd`]) が指すピン・配線と
 ///   だけ繋がる。区間の線は位置では何にも繋がらない (ピン列の上を通っても短絡しない)
-/// - 配線か区間ケーブルの芯を1つ以上含むまとまりをネットにする。芯だけのネットは配線のあるネットの後ろ
+/// - 配線か区間ケーブルの芯を1つ以上含むまとまりと、重ねたピンのまとまりをネットにする。
+///   並びは配線のあるネット、芯だけのネット、重ねたピンだけのネットの順
 /// - 無名ネットは決定的な順序で "N001" から連番
 /// - **ポート** (接点を持つピン、[`crate::symbol::PinDef::contacts`]) を含むまとまりは接点ごとのネット
 ///   「<名前>.<接点>」に分かれる。配線・ラベル・かみ合わせの片側は全部の接点を運び、普通のピンは
@@ -458,6 +460,12 @@ pub(crate) fn extract_netlist_without_jumpers(sheet: &Sheet, symbols: &[SymbolDe
 /// 線番の採番・線番の描画・電線リストのように、配線1本を1件として扱う所が使う。
 pub fn extract_wire_nets(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Net> {
     build(sheet, symbols, false, true).0
+}
+
+/// [`extract_wire_nets`] から端子台の渡りを除いたもの。追い番 ([`crate::wire_no`]) が、渡りを
+/// 越えずに直接つながった配線を調べるのに使う。
+pub(crate) fn extract_wire_nets_without_jumpers(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Net> {
+    build(sheet, symbols, false, false).0
 }
 
 /// ポートのまわりの ERC の材料 ([`crate::port::check_ports`])。
@@ -580,11 +588,18 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (V
             }
         }
     }
-    // 同一シンボル内の同一ピン番号の接続点は内部短絡(端子台の左右貫通)
+    // 同一シンボル内の同一ピン番号の接続点は内部短絡(端子台の左右貫通)。
+    // 同じ位置に重ねた別々のピンは、配線が無くてもつながる (接続点どうしの一致)
+    let mut touching: BTreeSet<usize> = BTreeSet::new();
     for (p, a) in pins.iter().enumerate() {
         for (p2, b) in pins.iter().enumerate().skip(p + 1) {
-            if a.entity_id == b.entity_id && a.no == b.no {
+            let same_terminal = a.entity_id == b.entity_id && a.no == b.no;
+            let coincide = near(&a.pos, &b.pos);
+            if same_terminal || coincide {
                 ds.union(pi + p, pi + p2);
+            }
+            if coincide && !same_terminal {
+                touching.extend([p, p2]);
             }
         }
     }
@@ -741,7 +756,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (V
         }
     }
 
-    // グループ化 (配線か区間ケーブルの芯を1つ以上含むグループだけをネットにする)
+    // グループ化 (配線か区間ケーブルの芯を1つ以上含むグループと、重ねたピンのグループだけをネットにする)
     #[derive(Default)]
     struct Group {
         wire_ids: Vec<EntityId>,
@@ -781,6 +796,11 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (V
             reference: c.reference.clone(),
             core: core.core.clone(),
         });
+    }
+    for &p in &touching {
+        for (s, _) in pin_slots(p) {
+            groups.entry(sd.find(s)).or_default();
+        }
     }
     for (p, node) in pins.iter().enumerate() {
         for (s, contact) in pin_slots(p) {
@@ -891,7 +911,8 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (V
         }
     }
 
-    // 決定的順序: 配線のあるネットが先 (最小wire id)、芯だけのネットはその後ろ、同じかたまりの接点は接点の順
+    // 決定的順序: 配線のあるネットが先 (最小wire id)、芯だけのネット、重ねたピンだけのネットの順、
+    // 同じかたまりの接点は接点の順
     let mut ordered: Vec<Group> = groups.into_values().collect();
     for g in &mut ordered {
         g.ports.sort();
@@ -899,6 +920,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (V
     ordered.sort_by_key(|g| {
         (
             g.wire_ids.is_empty(),
+            g.wire_ids.is_empty() && g.cable_cores.is_empty(),
             g.wire_ids.iter().min().copied(),
             g.cable_cores.iter().map(|c| (c.cable_id, c.core.clone())).min(),
             g.ports.first().map_or(0, |p| p.1),
@@ -2424,5 +2446,118 @@ mod tests {
         };
         assert_eq!(nets(""), vec![vec!["TB1:1a"], vec!["TB1:1b"]]);
         assert_eq!(nets("1a-1b"), vec![vec!["TB1:1a", "TB1:1b"]]);
+    }
+
+    /// ピンを "R1:2" の形にして、ネットごとに並べた一覧。
+    fn stacked_sets(nets: &[Net]) -> Vec<Vec<String>> {
+        let mut sets: Vec<Vec<String>> = nets.iter().map(|n| n.pins.iter().map(|p| p.to_string()).collect()).collect();
+        sets.sort();
+        sets
+    }
+
+    fn stacked_sheet(entities: impl IntoIterator<Item = Entity>) -> Sheet {
+        let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
+        for e in entities {
+            sheet.entities.insert(e.id(), e);
+        }
+        sheet
+    }
+
+    /// Two pins placed on exactly the same point are connected, even without a wire.
+    /// 2つのピンをまったく同じ位置に重ねると、配線が無くてもつながります。
+    #[test]
+    fn two_pins_on_one_point_form_one_net() {
+        // R1のピン2とR2のピン1はどちらも (107.5, 50)
+        let sheet = stacked_sheet([symbol("resistor", "R1", 100.0, 50.0), symbol("resistor", "R2", 115.0, 50.0)]);
+        let nets = extract_netlist(&sheet, &builtin_symbols());
+        assert_eq!(stacked_sets(&nets), vec![vec!["R1:2", "R2:1"]]);
+        assert!(nets[0].wire_ids.is_empty());
+    }
+
+    /// Three pins stacked on one point form a single net.
+    /// 3つのピンが同じ位置に重なると、1つのネットになります。
+    #[test]
+    fn three_pins_on_one_point_form_one_net() {
+        let mut down = symbol("resistor", "R3", 107.5, 57.5);
+        let Entity::Symbol(s) = &mut down else { unreachable!() };
+        s.rotation = 90;
+        let sheet = stacked_sheet([symbol("resistor", "R1", 100.0, 50.0), symbol("resistor", "R2", 115.0, 50.0), down]);
+        let nets = extract_netlist(&sheet, &builtin_symbols());
+        assert_eq!(stacked_sets(&nets), vec![vec!["R1:2", "R2:1", "R3:1"]]);
+    }
+
+    /// A wire that reaches two stacked pins joins its far end to both of them.
+    /// 重なった2つのピンに配線をつなぐと、配線の先のピンも同じネットになります。
+    #[test]
+    fn a_wire_to_stacked_pins_joins_one_net() {
+        let sheet = stacked_sheet([
+            symbol("resistor", "R1", 100.0, 50.0),
+            symbol("resistor", "R2", 115.0, 50.0),
+            symbol("resistor", "R3", 150.0, 50.0),
+            wire(&[(107.5, 50.0), (107.5, 60.0), (142.5, 60.0), (142.5, 50.0)]),
+        ]);
+        let nets = extract_netlist(&sheet, &builtin_symbols());
+        assert_eq!(stacked_sets(&nets), vec![vec!["R1:2", "R2:1", "R3:1"]]);
+        assert_eq!(nets[0].wire_ids.len(), 1);
+    }
+
+    /// Two different pins of one part that sit on the same point are connected.
+    /// 1つの部品の別々のピンが同じ位置にあるときも、つながります。
+    #[test]
+    fn pins_of_one_symbol_on_one_point_are_connected() {
+        let mut symbols = builtin_symbols();
+        let def = symbols.iter_mut().find(|d| d.id == "resistor").unwrap();
+        def.pins[1].at = def.pins[0].at;
+        let sheet = stacked_sheet([symbol("resistor", "R1", 100.0, 50.0)]);
+        assert_eq!(stacked_sets(&extract_netlist(&sheet, &symbols)), vec![vec!["R1:1", "R1:2"]]);
+    }
+
+    /// Pins that are 2.5 mm apart are not connected without a wire.
+    /// 2.5mm離れたピンどうしは、配線が無ければつながりません。
+    #[test]
+    fn pins_one_grid_apart_are_not_connected() {
+        let sheet = stacked_sheet([symbol("resistor", "R1", 100.0, 50.0), symbol("resistor", "R2", 117.5, 50.0)]);
+        assert!(extract_netlist(&sheet, &builtin_symbols()).is_empty());
+    }
+
+    /// A net made only of stacked pins is numbered after the wired nets, so their automatic names do not change.
+    /// ピンを重ねただけのネットの自動名は配線のあるネットの後ろになり、配線のあるネットの名前は変わりません。
+    #[test]
+    fn a_stacked_pin_net_is_named_after_the_wired_nets() {
+        let sheet = stacked_sheet([
+            symbol("resistor", "R1", 100.0, 50.0),
+            symbol("resistor", "R2", 115.0, 50.0),
+            wire(&[(0.0, 10.0), (20.0, 10.0)]),
+        ]);
+        let nets = extract_netlist(&sheet, &builtin_symbols());
+        let names: Vec<(&str, usize)> = nets.iter().map(|n| (n.name.as_str(), n.pins.len())).collect();
+        assert_eq!(names, vec![("N001", 0), ("N002", 2)]);
+    }
+
+    /// A net label placed on stacked pins gives the net its name.
+    /// 重ねたピンの位置にネットラベルを置くと、そのネットの名前になります。
+    #[test]
+    fn a_label_on_stacked_pins_names_the_net() {
+        let label = Entity::NetLabel(NetLabel { id: Uuid::new_v4(), at: Point::new(107.5, 50.0), name: "P24".into(), rotation: 0, attrs: Default::default() });
+        let sheet = stacked_sheet([symbol("resistor", "R1", 100.0, 50.0), symbol("resistor", "R2", 115.0, 50.0), label]);
+        let nets = extract_netlist(&sheet, &builtin_symbols());
+        assert_eq!(nets.len(), 1);
+        assert_eq!(nets[0].name, "P24");
+    }
+
+    /// Stacked pins give the same pins per net as the same drawing with a zero-length wire, in every kind of netlist.
+    /// ピンを重ねた図面は、長さ0の配線を置いた図面と同じつながりになり、どの方法で調べても変わりません。
+    #[test]
+    fn stacked_pins_need_no_zero_length_wire() {
+        let parts = [symbol("resistor", "R1", 100.0, 50.0), symbol("resistor", "R2", 115.0, 50.0)];
+        let bare = stacked_sheet(parts.clone());
+        let wired = stacked_sheet(parts.into_iter().chain([wire(&[(107.5, 50.0), (107.5, 50.0)])]));
+        let symbols = builtin_symbols();
+        let want = vec![vec!["R1:2".to_string(), "R2:1".to_string()]];
+        for sheet in [&bare, &wired] {
+            assert_eq!(stacked_sets(&extract_netlist(sheet, &symbols)), want);
+            assert_eq!(stacked_sets(&extract_wire_nets(sheet, &symbols)), want);
+            assert_eq!(stacked_sets(&extract_netlist_without_jumpers(sheet, &symbols)), want);
+        }
     }
 }

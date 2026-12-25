@@ -1005,6 +1005,7 @@
     "openLog": "PLC I/O: editing the assignment table of the placed modules",
     "noSheetLog": "PLC I/O: no sheet is open",
     "noModuleLog": "PLC I/O: no PLC module is placed in this project",
+    "invalidStartAddress": "Start address “{value}” does not match the address format of this module. Enter it like “{example}”",
     "autoNumberLog": "PLC I/O: addresses of {reference} filled from {start}",
     "savedLog": "PLC I/O: saved {count} row(s) of {reference} (undo with Cmd+Z)",
     "noChangeLog": "PLC I/O: nothing to save",

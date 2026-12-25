@@ -260,6 +260,21 @@ describe("document store: 図枠テンプレートの解決", () => {
     expect(store.frameTemplates.map((t) => t.id)).toEqual(["jis-a3"]);
   });
 
+  // ja: シートが自分の図枠テンプレートを持てば、そのシートを開いている間はその図枠で描く。持たないシートはプロジェクトの図枠に従う
+  it("uses the active sheet's own frame template before the project's", () => {
+    const store = useDocumentStore();
+    store.frameTemplates = [frameTemplate("jis-a3"), frameTemplate("plain"), frameTemplate("jis-a4-portrait")];
+    const project = testProject();
+    project.frame_template = "jis-a4-portrait";
+    const own = { ...project.sheets[0], id: "own", frame_template: "plain" };
+    project.sheets = [project.sheets[0], own];
+    store.project = project;
+    store.activeSheetId = project.sheets[0].id;
+    expect(store.frameTemplate.id).toBe("jis-a4-portrait");
+    store.activeSheetId = "own";
+    expect(store.frameTemplate.id).toBe("plain");
+  });
+
   // ja: 図枠テンプレートの一覧が読めなくても図面は開ける(同梱のjis-a3で描く)
   it("still opens the drawing when the frame template catalogue cannot be read", async () => {
     const store = useDocumentStore();

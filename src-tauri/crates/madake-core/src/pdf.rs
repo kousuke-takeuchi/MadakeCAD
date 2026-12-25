@@ -106,6 +106,7 @@ pub fn project_sheet_to_pdf(
 
 /// PDF一括出力のページ順を組み立てる (1要素=1ページのSVG)。
 /// **表紙 → 回路図の全シート → 選択した帳票**の順。表紙・帳票は [`PdfBookOptions`] で選ぶ。
+/// 配置比較用の複製シートは配る図面一式に含めない (1枚だけ書き出すのは [`project_sheet_to_pdf`])。
 pub fn project_pdf_pages(project: &Project, options: &PdfBookOptions) -> Vec<String> {
     project_pdf_pages_with(project, options, &crate::reports::BomCatalog::new())
 }
@@ -123,7 +124,7 @@ pub fn project_pdf_pages_with(
     if options.cover {
         pages.push(crate::report_sheet::cover_sheet_svg(project));
     }
-    for sheet in &project.sheets {
+    for sheet in project.real_sheets() {
         if let Some(svg) = crate::svg::project_sheet_to_svg(project, sheet.id, &sheet_symbol_defs(sheet))
         {
             pages.push(svg);
@@ -609,5 +610,18 @@ mod tests {
         stroked.text_font = Some(TextFont { id: "kst32b".into(), latin: Latin::Half, pen_mm: None, spacing: None, stretch: None, });
         assert_ne!(project_pdf_pages(&stroked, &options), fresh);
         assert_eq!(project_pdf_pages(&plain, &options), fresh);
+    }
+
+    /// A layout-comparison copy of a sheet adds no page to the PDF book and changes nothing on the other pages, including the list and the totals.
+    /// 配置比較用の複製シートがあってもPDF一括出力のページは増えず、表紙のシート一覧・帳票の数量・各ページの内容は複製が無いときと同じになる。
+    #[test]
+    fn the_pdf_book_ignores_layout_comparison_copies() {
+        let (plain, options) = full_book();
+        let mut copied = plain.clone();
+        for i in 0..plain.sheets.len() {
+            let (copy, _) = crate::variants::duplicate_sheet(&plain.sheets[i], "案A");
+            copied.sheets.push(copy);
+        }
+        assert_eq!(project_pdf_pages(&copied, &options), project_pdf_pages(&plain, &options));
     }
 }

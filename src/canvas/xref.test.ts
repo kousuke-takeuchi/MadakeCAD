@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 import type { Entity, NetLabel, Project, Sheet, SymbolInstance } from "../ipc";
 import {
   NET_LABEL_RISE,
+  deviceSites,
   deviceXrefAddresses,
   deviceXrefAt,
+  labelSites,
   sheetDeviceXrefs,
   sheetXrefs,
   xrefJumpTarget,
@@ -329,7 +331,7 @@ describe("G13 device cross-reference", () => {
   });
 });
 
-function destProject(others: string[], style: "zone" | "sheet_name", extra: Record<string, string> = {}): Project {
+function destProject(others: string[], style: "zone" | "sheet_name" | "none", extra: Record<string, string> = {}): Project {
   const own = { ...(netLabel("own", "PUMP", 20, 20) as NetLabel & { kind: "net_label" }), attrs: { tag: "right", ...extra } };
   const first = { ...sheet("s1", "Power", [own]), xref_style: style };
   const rest = others.map((name, i) => sheet(`o${i}`, name, [netLabel(`far${i}`, "PUMP", 250, 70)]));
@@ -370,5 +372,63 @@ describe("sheetXrefs for tagged labels", () => {
       (p.sheets[0].entities.own as NetLabel).attrs = { tag_dest: "Ignored" };
       expect(sheetXrefs(p, "s1").get("own")).toBe("/2.B3");
     }
+  });
+});
+
+describe("sheets that hide cross-references", () => {
+  // ja: 相互参照を出さない設定のシートでは、他のシートに同名のラベルがあっても、タグの無いラベルにもタグ付きラベルにも自動の住所・行き先が出ない
+  it("shows no automatic address or destination on the sheet", () => {
+    const untagged = destProject(["Motor", "Panel"], "none");
+    (untagged.sheets[0].entities.own as NetLabel).attrs = {};
+    expect(sheetXrefs(untagged, "s1").size).toBe(0);
+    expect(sheetXrefs(destProject(["Motor"], "none"), "s1").size).toBe(0);
+  });
+
+  // ja: 相互参照を出さないシートでも、タグ付きラベルが自分の tag_dest に書いた行き先は出る
+  it("keeps a tagged label's own tag_dest", () => {
+    expect(sheetXrefs(destProject(["Motor"], "none", { tag_dest: "Field" }), "s1").get("own")).toBe("Field");
+  });
+
+  // ja: あるシートで相互参照を出さなくしても、他のシートはそのシートのラベルを行き先として数える
+  it("leaves the other sheets alone", () => {
+    expect(sheetXrefs(destProject(["Motor"], "none"), "o0").get("far0")).toBe("/1.A1");
+  });
+
+  // ja: 相互参照を出さないシートでは、別のシートにもある参照記号に住所が付かない。もう一方のシートには従来どおり付く
+  it("gives no device address on that sheet only", () => {
+    const project = twoSheetDeviceProject("motor", "M1");
+    project.sheets[0].xref_style = "none";
+    expect(sheetDeviceXrefs(project, "s1").size).toBe(0);
+    expect(sheetDeviceXrefs(project, "s2").size).toBe(1);
+  });
+});
+
+describe("所在の並び順", () => {
+  function oneSheet(entities: Entity[]): Project {
+    const s = { ...sheet("s1", "Sheet1", entities), zone_cols: 12 };
+    return { format_version: 1, name: "t", wire_parts: [], plc_assignments: [], sheets: [s] };
+  }
+
+  // ja: 同じラベルの所在は、ゾーンの列を数の大きさで比べ、同じゾーンの中では上から下、左から右の順に並ぶ
+  it("orders the places of a label by zone number and then by position", () => {
+    const p = oneSheet([
+      netLabel("a", "P24", 320, 20),
+      netLabel("b", "P24", 50, 30),
+      netLabel("c", "P24", 60, 20),
+      netLabel("d", "P24", 50, 20),
+    ]);
+    const sites = labelSites(p).get("P24")!;
+    expect(sites.map((s) => s.label_id)).toEqual(["d", "c", "b", "a"]);
+    expect(sites.map((s) => s.zone)).toEqual(["A2", "A2", "A2", "A10"]);
+  });
+
+  // ja: 同じ参照記号の機器の所在も、ゾーンの列の数、同じゾーンの中では位置の順に並ぶ
+  it("orders the places of a device in the same way", () => {
+    const p = oneSheet([
+      symbolEntity("a", "motor", "M1", 320, 20),
+      symbolEntity("b", "motor", "M1", 50, 30),
+      symbolEntity("c", "motor", "M1", 50, 20),
+    ]);
+    expect(deviceSites(p).get("M1")!.map((s) => s.entity_id)).toEqual(["c", "b", "a"]);
   });
 });

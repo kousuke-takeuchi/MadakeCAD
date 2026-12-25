@@ -301,6 +301,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(project_wire_numbers(project, &netlist));
     // コイル⇔接点も1デバイスがシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::relay_xref::relay_diagnostics(project));
+    diags.extend(crate::terminal_chart::terminal_diagnostics(project));
     // 盤レイアウト (回路図と盤の突き合わせ) もプロジェクト全体で評価する
     diags.extend(crate::panel::panel_diagnostics(project));
     // 嵌合コネクタ対 (G14) もmates_withが他シートの参照記号を指しうるので、プロジェクト全体で評価する

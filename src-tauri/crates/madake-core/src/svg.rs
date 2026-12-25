@@ -1308,8 +1308,39 @@ pub(crate) fn midpoint(a: &Point, b: &Point) -> Point {
     Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
 }
 
-/// 線番 (IEC 62491)。ネットごとに代表線分の中点へ1回だけ描く。
-/// 横向きの線分なら上へ、縦向きなら左へ [`WIRE_NO_GAP`] だけ離す。線番の無いネットは描かない。
+/// 図面に1回ずつ書く線番: (線番の文字列 (前後の空白は落とす), その番号を書いた配線) の一覧。
+///
+/// 端子台の渡りを越えずにつながった配線 ([`crate::netlist::extract_wire_nets_without_jumpers`]) のうち、
+/// 同じ番号を書いたものが1件になる。渡りの両側の番号はそれぞれの配線に、つながっていないネットの
+/// 同じ番号 (追い番は重複を残す) はそれぞれのネットに描く。
+///
+/// 並びは線番の文字列の昇順、同じ番号の中では一番小さい配線idの順。SVG・PDF・DXF・KiCadの書き出しと
+/// 文字の重なりの検査 ([`crate::tidy::text_boxes`]) が共通で使う。
+pub(crate) fn wires_by_number<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Vec<(&'a str, Vec<crate::model::EntityId>)> {
+    let number = |id: &crate::model::EntityId| match sheet.entities.get(id) {
+        Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        _ => None,
+    };
+    // 線番の無いシートでは、つながりを調べない
+    if !sheet.entities.keys().any(|id| number(id).is_some()) {
+        return Vec::new();
+    }
+    let mut out: Vec<(&str, Vec<crate::model::EntityId>)> = Vec::new();
+    for net in crate::netlist::extract_wire_nets_without_jumpers(sheet, symbols) {
+        let mut groups: std::collections::BTreeMap<&str, Vec<crate::model::EntityId>> = Default::default();
+        for id in net.wire_ids {
+            if let Some(no) = number(&id) {
+                groups.entry(no).or_default().push(id);
+            }
+        }
+        out.extend(groups);
+    }
+    out.sort_by(|a, b| a.0.cmp(b.0).then_with(|| a.1.iter().min().cmp(&b.1.iter().min())));
+    out
+}
+
+/// 線番 (IEC 62491)。[`wires_by_number`] の1件ごとに、その配線の代表線分の中点へ1回だけ描く。
+/// 横向きの線分なら上へ、縦向きなら左へ [`WIRE_NO_GAP`] だけ離す。線番の無い配線には描かない。
 fn render_wire_numbers(out: &mut String, sheet: &Sheet, symbols: &[SymbolDef]) {
     if sheet.hide_wire_numbers {
         return;
@@ -1317,11 +1348,8 @@ fn render_wire_numbers(out: &mut String, sheet: &Sheet, symbols: &[SymbolDef]) {
     // 文字も配線からの逃がしも、シートの注記文字高 (G20) に合わせて一緒に伸縮する
     let scale = sheet.annotation_scale();
     let (font, gap) = (WIRE_NO_FONT * scale, WIRE_NO_GAP * scale);
-    for net in crate::netlist::extract_wire_nets(sheet, symbols) {
-        let Some(no) = net.wire_no.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
-            continue;
-        };
-        let Some((a, b)) = longest_segment(sheet, &net.wire_ids) else {
+    for (no, wire_ids) in wires_by_number(sheet, symbols) {
+        let Some((a, b)) = longest_segment(sheet, &wire_ids) else {
             continue;
         };
         let mid = midpoint(&a, &b);
@@ -1873,7 +1901,7 @@ pub fn project_sheet_to_svg(
         device_blocks: crate::relay_xref::sheet_device_blocks(project, sheet_id),
         device_descriptions: crate::panel::device_descriptions(project),
     };
-    let frame = crate::frame_template::for_project(project);
+    let frame = crate::frame_template::for_sheet(project, sheet);
     let mate_links: Vec<crate::mate::MateLink> = crate::mate::mate_links(project)
         .into_iter()
         .filter(|l| l.sheet_id == sheet_id)
@@ -2129,6 +2157,72 @@ fn sheet_to_svg_with_xrefs(
     render_wire_legends(&mut out, sheet, wire_parts);
     out.push_str("</svg>\n");
     out
+}
+
+/// テスト用: 端子台 TB1 の端子1と2を渡りでつなぎ、端子1側の配線に線番`a`、端子2側に`b`を書いたシート。
+#[cfg(test)]
+pub(crate) fn jumpered_numbered_sheet(a: &str, b: &str) -> Sheet {
+    let mut sheet = Sheet::new("t", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
+    let id = uuid::Uuid::new_v4();
+    let inst = crate::model::SymbolInstance {
+        id,
+        symbol_id: "terminal_block_3p".into(),
+        at: Point::new(100.0, 50.0),
+        rotation: 0,
+        mirror: false,
+        reference: "TB1".into(),
+        value: String::new(),
+        attrs: [("jumpers".to_string(), "1-2".to_string())].into(),
+    };
+    let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+    let pins = crate::netlist::pin_positions(&inst, &def);
+    sheet.entities.insert(id, Entity::Symbol(inst));
+    for (pin, no) in [("1", a), ("2", b)] {
+        let at = pins
+            .iter()
+            .filter(|(n, _)| n == pin)
+            .map(|(_, p)| *p)
+            .min_by(|p, q| p.x.total_cmp(&q.x))
+            .unwrap();
+        let wire = Entity::Wire(crate::model::Wire {
+            id: uuid::Uuid::new_v4(),
+            points: vec![Point::new(at.x - 30.0, at.y), at],
+            color: "black".into(),
+            sq: 0.3,
+            length_m: None,
+            length_source: Default::default(),
+            part_no: None,
+            net: Some(no.into()),
+            dashed: false,
+            weight_mm: None,
+        });
+        sheet.entities.insert(wire.id(), wire);
+    }
+    sheet
+}
+
+/// テスト用: 互いにつながらない横線を上から並べ、それぞれに線番を書いたシート (1本目は y=50、間隔20mm、
+/// 長さは1本目が一番長い)。
+#[cfg(test)]
+pub(crate) fn numbered_rows_sheet(numbers: &[&str]) -> Sheet {
+    let mut sheet = Sheet::new("t", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
+    for (i, no) in numbers.iter().enumerate() {
+        let y = 50.0 + 20.0 * i as f64;
+        let wire = Entity::Wire(crate::model::Wire {
+            id: uuid::Uuid::new_v4(),
+            points: vec![Point::new(50.0, y), Point::new(150.0 - 10.0 * i as f64, y)],
+            color: "black".into(),
+            sq: 0.3,
+            length_m: None,
+            length_source: Default::default(),
+            part_no: None,
+            net: Some((*no).into()),
+            dashed: false,
+            weight_mm: None,
+        });
+        sheet.entities.insert(wire.id(), wire);
+    }
+    sheet
 }
 
 #[cfg(test)]
@@ -2771,6 +2865,22 @@ mod tests {
         engine.undo().unwrap().unwrap();
         let undone = project_sheet_to_svg(engine.project(), sheet_id, &builtin_symbols()).unwrap();
         assert_eq!(undone, before, "undoで元の図枠へ戻る");
+    }
+
+    /// A sheet with its own frame template is exported with that frame, while the other sheets of the project keep the project's frame.
+    /// 自分の図枠テンプレートを持つシートはその図枠で書き出され、同じプロジェクトの他のシートはプロジェクトの図枠のまま。
+    #[test]
+    fn a_sheet_frame_template_changes_only_that_sheet() {
+        let mut project = Project::new("t");
+        project.sheets[0] = golden_sheet();
+        let mut second = golden_sheet();
+        second.id = uuid::Uuid::new_v4();
+        second.frame_template = Some("jis-a4-portrait".into());
+        project.sheets.push(second);
+        let first = project_sheet_to_svg(&project, project.sheets[0].id, &builtin_symbols()).unwrap();
+        let own = project_sheet_to_svg(&project, project.sheets[1].id, &builtin_symbols()).unwrap();
+        assert!(first.contains("<rect x=\"290\" y=\"255\" width=\"120\""), "{first}");
+        assert!(own.contains("<rect x=\"300\" y=\"255\" width=\"110\""), "A4縦の表題欄: {own}");
     }
 
     /// A project pointing at a frame template nobody knows still prints, using the default JIS A3 frame.
@@ -3627,6 +3737,17 @@ mod tests {
             .expect("XRefテキスト");
         assert!(x > 20.0, "ラベル(x=20)の右: {x}");
         assert!((y - 19.0).abs() < 1e-9, "ラベル本文と同じベースライン: {y}");
+    }
+
+    /// A sheet set to no cross-references is exported without the "/sheet.zone" address, although the other sheet has the same label.
+    /// 相互参照を出さない設定のシートは、他のシートに同名のラベルがあっても「/シート.ゾーン」の住所なしで書き出される。
+    #[test]
+    fn svg_omits_cross_reference_on_a_sheet_that_hides_them() {
+        let mut project = two_sheet_project();
+        project.sheets[0].xref_style = crate::model::XrefStyle::None;
+        let svg = project_sheet_to_svg(&project, project.sheets[0].id, &builtin_symbols()).unwrap();
+        assert!(svg.contains(">24V_1<"), "ラベル本文は残る");
+        assert!(!svg.contains(">/2.B3<"), "住所は出ない: {svg}");
     }
 
     /// A net label with no counterpart on another sheet gets no cross-reference text.
@@ -6247,5 +6368,81 @@ mod tests {
         }
         let svg = project_sheet_to_svg(&plain, plain.sheets[0].id, &builtin_symbols()).unwrap();
         assert!(svg.contains(">/2.B3<"), "{svg}");
+    }
+
+    /// When a jumper joins wires numbered 5 and 6, the SVG prints both numbers, each on its own wire.
+    /// 渡りで線番5と6の配線がつながっていても、SVGにはそれぞれの配線に5と6の両方が描かれる。
+    #[test]
+    fn svg_prints_both_wire_numbers_of_a_jumpered_net() {
+        let sheet = jumpered_numbered_sheet("5", "6");
+        let svg = sheet_to_svg(&sheet, &crate::symbol::sheet_symbol_defs(&sheet), &[]);
+        let size = format!("font-size=\"{}\"", n(WIRE_NO_FONT));
+        let y_of = |no: &str| {
+            let hits: Vec<_> = svg
+                .lines()
+                .filter(|l| l.contains("monospace") && l.contains(&size) && l.contains(&format!(">{no}<")))
+                .collect();
+            assert_eq!(hits.len(), 1, "線番{no}は1つ: {svg}");
+            attr(hits[0], "y").unwrap()
+        };
+        assert_ne!(y_of("5"), y_of("6"), "それぞれの配線の上に描く");
+    }
+
+    /// SVGに描かれた線番`no`の文字のY座標 (上から順)。
+    fn wire_number_ys(svg: &str, no: &str) -> Vec<f64> {
+        let size = format!("font-size=\"{}\"", n(WIRE_NO_FONT));
+        let mut ys: Vec<f64> = svg
+            .lines()
+            .filter(|l| l.contains("monospace") && l.contains(&size) && l.contains(&format!(">{no}<")))
+            .map(|l| attr(l, "y").unwrap())
+            .collect();
+        ys.sort_by(f64::total_cmp);
+        ys
+    }
+
+    /// When two wires that are not connected both carry number 5, the SVG prints 5 on each of them.
+    /// つながっていない2本の配線がどちらも線番5のとき、SVGにはそれぞれの配線に5が描かれる。
+    #[test]
+    fn svg_prints_the_same_wire_number_on_each_unconnected_net() {
+        let sheet = numbered_rows_sheet(&["5", "5"]);
+        let svg = sheet_to_svg(&sheet, &crate::symbol::sheet_symbol_defs(&sheet), &[]);
+        assert_eq!(wire_number_ys(&svg, "5"), vec![50.0 - WIRE_NO_GAP, 70.0 - WIRE_NO_GAP]);
+    }
+
+    /// Wires joined only by a jumper are separate sides, so number 5 written on both sides is printed on both.
+    /// 渡りだけでつながる2本の配線がどちらも線番5のとき、SVGには渡りの両側に5が描かれる。
+    #[test]
+    fn svg_prints_the_same_wire_number_on_both_sides_of_a_jumper() {
+        let sheet = jumpered_numbered_sheet("5", "5");
+        let svg = sheet_to_svg(&sheet, &crate::symbol::sheet_symbol_defs(&sheet), &[]);
+        assert_eq!(wire_number_ys(&svg, "5").len(), 2, "{svg}");
+    }
+
+    /// Two pieces of wire joined by the same net label are one net, so their number is printed once.
+    /// 同じ名前のネットラベルでつながる2本の配線は1つのネットなので、線番は1か所だけに描かれる。
+    #[test]
+    fn svg_prints_a_wire_number_once_across_equal_net_labels() {
+        let mut sheet = numbered_rows_sheet(&["5", "5"]);
+        for y in [50.0, 70.0] {
+            let label = Entity::NetLabel(NetLabel {
+                id: Uuid::new_v4(),
+                at: Point::new(50.0, y),
+                name: "RUN".into(),
+                rotation: 0,
+                attrs: Default::default(),
+            });
+            sheet.entities.insert(label.id(), label);
+        }
+        let svg = sheet_to_svg(&sheet, &crate::symbol::sheet_symbol_defs(&sheet), &[]);
+        assert_eq!(wire_number_ys(&svg, "5"), vec![50.0 - WIRE_NO_GAP], "一番長い線分の上だけ");
+    }
+
+    /// Exporting a drawing with repeated wire numbers twice gives exactly the same file.
+    /// 同じ線番が何度も出てくる図面でも、2回書き出した内容は完全に同じになる。
+    #[test]
+    fn svg_with_repeated_wire_numbers_is_the_same_every_time() {
+        let sheet = numbered_rows_sheet(&["5", "6", "5", "5"]);
+        let defs = crate::symbol::sheet_symbol_defs(&sheet);
+        assert_eq!(sheet_to_svg(&sheet, &defs, &[]), sheet_to_svg(&sheet.clone(), &defs, &[]));
     }
 }

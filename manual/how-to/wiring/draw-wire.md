@@ -61,6 +61,7 @@
 |---|---|
 | 配線の端点どうしが同じ位置にある | 接続される |
 | 端子が配線の上にある | 接続される |
+| 端子どうしが同じ位置にある（配線なし） | 接続される |
 | 配線の端点が別の配線の途中にある | 接続点が自動で追加され、接続される |
 | 配線どうしが途中で交差する | 接続されない |
 
@@ -77,5 +78,5 @@
 
 ## テストケース
 
-```{testcase-links} TC-WIRE-001 TC-WIRE-002 TC-WIRE-003 TC-WIRE-004 TC-WIRE-005 TC-WIRE-006 TC-WIRE-007
+```{testcase-links} TC-WIRE-001 TC-WIRE-002 TC-WIRE-003 TC-WIRE-004 TC-WIRE-005 TC-WIRE-006 TC-WIRE-007 TC-VERIFY-006
 ```
