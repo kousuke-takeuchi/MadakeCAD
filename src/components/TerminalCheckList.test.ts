@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSSRApp } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { i18n } from "../i18n";
-import { type DiagnosticRow, normalizeDiagnostics } from "./diagnosticText";
+import { checkTone, type DiagnosticRow, normalizeDiagnostics } from "./diagnosticText";
 import TerminalCheckList from "./TerminalCheckList.vue";
 
 function render(diagnostics: DiagnosticRow[]): Promise<string> {
@@ -33,7 +33,7 @@ describe("terminal block check findings", () => {
       row("error", "terminal.jumper_invalid", "X1: 1-3"),
       row("info", "terminal.unconnected", "X1:4"),
     ]);
-    expect(html.match(/class="check-row"/g)).toHaveLength(2);
+    expect(html.match(/<li class="[^"]*check-row/g)).toHaveLength(2);
     expect(html).toContain(i18n.global.t("verification.codes.terminal.jumper_invalid"));
     expect(html).toContain("X1: 1-3");
     expect(html).toContain(i18n.global.t("verification.codes.terminal.unconnected"));
@@ -51,6 +51,22 @@ describe("terminal block check findings", () => {
     const html = await render([row("warning", "terminal.future_rule", "X1:9")]);
     expect(html).toContain(i18n.global.t("verification.unknownCode"));
     expect(html).toContain("X1:9");
+  });
+
+  // ja: エラーの指摘の行はエラーの色、警告の指摘の行は警告の色で表示する
+  it("marks error and warning rows so that they take their severity colour", async () => {
+    const html = await render([row("error", "terminal.jumper_invalid", ""), row("warning", "terminal.unconnected", "")]);
+    expect(html).toContain('<li class="error check-row"');
+    expect(html).toContain('<li class="warning check-row"');
+  });
+
+  // ja: チェック結果の1行は、エラーがあればエラーの色、警告だけなら警告の色、指摘なしなら正常の色になる
+  it("colours the result line by the most serious finding", () => {
+    expect(checkTone([{ severity: "warning" }, { severity: "error" }])).toBe("error");
+    expect(checkTone([{ severity: "info" }, { severity: "warning" }])).toBe("warning");
+    expect(checkTone([])).toBe("ok");
+    expect(checkTone([{ severity: "info" }])).toBe("");
+    expect(checkTone(null)).toBe("");
   });
 
   // ja: 指摘が1件も無いときは、一覧を表示しない

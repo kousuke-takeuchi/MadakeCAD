@@ -33,6 +33,7 @@ function refEnabled(row: BlockPinRow): boolean {
       <span class="lbl">{{ t("blockEditor.colContacts") }}</span>
       <span class="lbl">{{ t("blockEditor.colConnector") }}</span>
       <span class="lbl ref">{{ t("blockEditor.colConnectorRef") }}</span>
+      <span class="lbl-actions" />
     </div>
     <div v-for="(row, i) in editor.draft.rows[side]" :key="`${side}-${i}`" class="row" :class="{ special: isSpecialRow(row) }">
       <span class="row-no">{{ i + 1 }}</span>
@@ -132,9 +133,20 @@ function refEnabled(row: BlockPinRow): boolean {
 .col-name { font-size: 10px; font-weight: 600; color: var(--ui-text); }
 .col-count { font-size: 10px; color: var(--ui-muted); }
 .col-labels { display: flex; gap: 4px; padding-left: 18px; }
-.lbl { flex: 1; font-size: 10px; color: var(--ui-placeholder); }
+/* 見出しは入力欄と同じ幅の取り方 (左右の余白7px=入力欄の枠線+内側余白) にして、列の左端をそろえる */
+.lbl {
+  flex: 1;
+  min-width: 0;
+  padding: 0 7px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  color: var(--ui-placeholder);
+}
 .lbl.no { flex: none; width: 58px; }
 .lbl.ref { flex: none; width: 52px; }
+.lbl-actions { flex: none; width: 68px; }
 .row { display: flex; align-items: center; gap: 4px; }
 .row-no { width: 14px; flex: none; font-size: 10px; color: var(--ui-muted); }
 .cell {

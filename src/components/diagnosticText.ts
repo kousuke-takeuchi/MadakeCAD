@@ -106,3 +106,11 @@ export function normalizeDiagnostics(raw: unknown): DiagnosticRow[] {
   }
   return rows;
 }
+
+/** チェック結果の1行の色。指摘が無ければok、あればいちばん重い指摘の重さ (未実行・情報だけは色なし)。 */
+export function checkTone(diagnostics: readonly { severity: string }[] | null): "ok" | "error" | "warning" | "" {
+  if (diagnostics === null) return "";
+  if (diagnostics.length === 0) return "ok";
+  if (diagnostics.some((d) => d.severity === "error")) return "error";
+  return diagnostics.some((d) => d.severity === "warning") ? "warning" : "";
+}

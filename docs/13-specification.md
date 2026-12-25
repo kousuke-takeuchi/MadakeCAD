@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5159 specification clauses** across 6 areas.
+**5195 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4452,6 +4452,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows each finding with its severity mark, a sentence and the detail <sub>`terminal block check findings`</sub>
 - does not print the internal code in the text of a finding <sub>`terminal block check findings`</sub>
 - shows a finding with an unknown code using the generic sentence <sub>`terminal block check findings`</sub>
+- marks error and warning rows so that they take their severity colour <sub>`terminal block check findings`</sub>
+- colours the result line by the most serious finding <sub>`terminal block check findings`</sub>
 - shows no list when there are no findings <sub>`terminal block check findings`</sub>
 - reads a plain list of findings and a wrapped list <sub>`check result shapes`</sub>
 - treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
@@ -4498,6 +4500,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - has a label for every entity kind that can be placed on a sheet <sub>`entity kind labels`</sub>
 - resolves every label through keys that exist in both languages <sub>`entity kind labels`</sub>
 - names the wire legend block in both languages <sub>`entity kind labels`</sub>
+
+### layoutFit
+
+- scrolls the ribbon sideways instead of clipping any group <sub>`layout at narrow widths`</sub>
+- shows the add-sheet menu in front of the left panel and the canvas <sub>`layout at narrow widths`</sub>
+- keeps the add-sheet menu behind the dialogs <sub>`layout at narrow widths`</sub>
+- shrinks the frame preview to its column <sub>`layout at narrow widths`</sub>
+- keeps the symbol editor coordinate bar on one line <sub>`layout at narrow widths`</sub>
 
 ### FreeCAD link display (properties panel)
 
@@ -4659,6 +4669,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - in a plain browser the leave confirmation appears only when something is unsaved <sub>`close guard: ブラウザ検証`</sub>
 - detaching the guard removes the browser leave confirmation <sub>`close guard: ブラウザ検証`</sub>
 
+### deviceRemoval
+
+- asks first, naming the designator, the number of elements and that it can be undone <sub>`removing a device from the device navigator`</sub>
+- removes the device when the question is confirmed <sub>`removing a device from the device navigator`</sub>
+- logs the designator and the number of removed elements after a removal <sub>`removing a device from the device navigator`</sub>
+- removes nothing when the question is cancelled <sub>`removing a device from the device navigator`</sub>
+
 ### drawingContext
 
 - with no selection the context covers the whole sheet <sub>`drawingContextTag`</sub>
@@ -4683,6 +4700,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - falls back to a general sentence without the internal text <sub>`error sentences`</sub>
 - keeps the explanation of an input mistake inside a dialog <sub>`error sentences`</sub>
 - hides other internal text inside a dialog as well <sub>`error sentences`</sub>
+- shows a general sentence instead of the raw error when the failed operation is unknown <sub>`settings dialog error`</sub>
+- asks for the API key when it is empty <sub>`settings dialog error`</sub>
+- shows nothing without an error <sub>`settings dialog error`</sub>
 
 ### File menu (new / open / save / save as)
 
@@ -4769,6 +4789,25 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - opens when the user opens the agent <sub>`opening a collapsed left panel`</sub>
 - stays collapsed, and stays saved as collapsed, when the sheet changes <sub>`opening a collapsed left panel`</sub>
 
+### popover
+
+- opens at the bottom left of the button <sub>`position of a popup fixed to the screen`</sub>
+- moves left so that it does not leave the right edge of the screen <sub>`position of a popup fixed to the screen`</sub>
+- stays inside the left edge when the button is partly scrolled out <sub>`position of a popup fixed to the screen`</sub>
+- closes on Esc <sub>`closing a popup`</sub>
+- closes a popup fixed to the screen when the window is resized <sub>`closing a popup`</sub>
+- keeps a popup that moves with its button open when the window is resized <sub>`closing a popup`</sub>
+
+### settingsFailure
+
+- suggests opening the settings again when they cannot be loaded <sub>`sentence for a failed settings operation`</sub>
+- suggests trying again, not another location, when the settings cannot be saved <sub>`sentence for a failed settings operation`</sub>
+- names the OS keychain when the API key cannot be saved <sub>`sentence for a failed settings operation`</sub>
+- names the OS keychain when the API key cannot be removed <sub>`sentence for a failed settings operation`</sub>
+- suggests opening the settings again when the provider status cannot be read <sub>`sentence for a failed settings operation`</sub>
+- keeps the load failure when the provider status is read successfully afterwards <sub>`sentence for a failed settings operation`</sub>
+- shows no error once the settings are saved after a failure <sub>`sentence for a failed settings operation`</sub>
+
 ### severityFilter
 
 - shows every finding when nothing is filtered out <sub>`severity filter`</sub>
@@ -4801,6 +4840,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - starts in English on an English system and falls back to English <sub>`i18n`</sub>
 - writes shortcuts as Cmd+key in every catalog so they can follow the platform <sub>`i18n`</sub>
+- uses no em dash in any catalog <sub>`i18n`</sub>
+- uses no symbol in place of a word in any catalog <sub>`i18n`</sub>
+- shows no internal identifier in any catalog <sub>`i18n`</sub>
+- uses the glossary words in Japanese <sub>`i18n`</sub>
+- says 検証 rather than チェック except for the terminal block check <sub>`i18n`</sub>
+- writes the update explanations in polite Japanese <sub>`i18n`</sub>
+- labels the template buttons as opening a folder <sub>`i18n`</sub>
+- shows the pin pitch and size step of the edited block <sub>`i18n`</sub>
 - follows the system language while no language has been chosen <sub>`i18n`</sub>
 - prefers the chosen language over the system language <sub>`i18n`</sub>
 - shows English for an unsupported language setting <sub>`i18n`</sub>
@@ -4920,7 +4967,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - the tree is reloaded once the drawing has changed <sub>`デバイスツリーの読み込み`</sub>
 - collapsing a device hides its functions and expanding brings them back <sub>`折りたたみと選択`</sub>
 - a picked row stays selected <sub>`折りたたみと選択`</sub>
-- deleting a device goes through the command engine, one command per sheet <sub>`デバイスの削除`</sub>
+- deletes a device on two sheets in one undo step <sub>`デバイスの削除`</sub>
+- keeps the selected row when deleting the device fails <sub>`デバイスの削除`</sub>
 - a terminal block whose one symbol carries several functions is deleted only once <sub>`デバイスの削除`</sub>
 - deleting the selected device clears the selection and reloads the tree <sub>`デバイスの削除`</sub>
 

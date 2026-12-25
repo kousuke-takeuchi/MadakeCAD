@@ -30,10 +30,6 @@ async function onMode(mode: TidyMode) {
     await variants.start(mode, count.value);
     return;
   }
-  if (chat.streaming) {
-    ui.log(t("chat.tidy.busyLog"));
-    return;
-  }
   ui.log(t("chat.tidy.startedLog", { mode: t(`chat.tidy.mode.${mode}`) }));
   await runTidy(mode);
 }

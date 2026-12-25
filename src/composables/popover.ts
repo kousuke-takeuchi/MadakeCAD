@@ -6,13 +6,31 @@
 //    伝播して「開いた直後に閉じる」ため、あえてbackdrop方式で統一している。
 //  - Esc: keydownの購読はこのcomposableが持つ(開いている間だけ張る)。
 
-import { onBeforeUnmount, ref, watch } from "vue";
+import { onScopeDispose, ref, watch } from "vue";
 
 export interface PopoverOptions {
   /** 開いた直後に呼ばれる(検索欄へのフォーカス等)。 */
   onOpen?: () => void | Promise<void>;
   /** 閉じた直後に呼ばれる(検索語のクリア等)。 */
   onClose?: () => void;
+  /** 画面の座標に固定して開くポップアップは、ウィンドウの大きさが変わったら閉じる(位置がずれるため)。 */
+  closeOnResize?: boolean;
+}
+
+/** ポップアップと画面の端のあいだに残す余白 (px)。 */
+const EDGE_MARGIN = 4;
+
+/**
+ * 画面の座標に固定するポップアップの左上の位置。ボタンの左下にそろえ、
+ * 右端からはみ出すときは画面に収まるところまで左へ寄せる。
+ */
+export function anchoredPosition(
+  anchor: { left: number; bottom: number },
+  popupWidth: number,
+  viewportWidth: number,
+): { left: number; top: number } {
+  const maxLeft = viewportWidth - popupWidth - EDGE_MARGIN;
+  return { left: Math.max(EDGE_MARGIN, Math.min(anchor.left, maxLeft)), top: anchor.bottom };
 }
 
 export function usePopover(options: PopoverOptions = {}) {
@@ -36,18 +54,24 @@ export function usePopover(options: PopoverOptions = {}) {
     close();
   }
 
+  function removeListeners() {
+    window.removeEventListener("keydown", onWindowKeydown, { capture: true });
+    window.removeEventListener("resize", close);
+  }
+
   watch(open, (isOpen) => {
     if (isOpen) {
+      if (options.closeOnResize) window.addEventListener("resize", close);
       window.addEventListener("keydown", onWindowKeydown, { capture: true });
       void options.onOpen?.();
     } else {
-      window.removeEventListener("keydown", onWindowKeydown, { capture: true });
+      removeListeners();
       options.onClose?.();
     }
   });
 
   // 開いたままアンマウントされてもリスナを残さない
-  onBeforeUnmount(() => window.removeEventListener("keydown", onWindowKeydown, { capture: true }));
+  onScopeDispose(removeListeners);
 
   return { open, toggle, close };
 }

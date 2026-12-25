@@ -329,7 +329,7 @@
     "loading": "Vorlagen werden geladen...",
     "empty": "Keine Vorlagen verfügbar",
     "none": "Keine Vorlage ausgewählt",
-    "addUser": "+ Eigene Vorlage hinzufügen...",
+    "addUser": "Vorlagenordner öffnen",
     "undoHint": "Das Anwenden ist eine einzige Bearbeitung; ein Cmd+Z nimmt sie zurück, falls sie nicht passt.",
     "issue": "Vorlage konnte nicht gelesen werden: {path} ({message})",
     "cancel": "Abbrechen",
@@ -347,7 +347,7 @@
     "ribbonButton": "Frame template",
     "loading": "Loading frames...",
     "empty": "No frame template available",
-    "addUser": "+ Load a JSON file...",
+    "addUser": "Ordner für Rahmenvorlagen öffnen",
     "inUse": "in use",
     "noSheet": "No sheet is open, so there is nothing to preview",
     "noBinds": "This title block holds fixed text only",
@@ -419,7 +419,7 @@
   },
   "symbolEditor": {
     "title": "Symbol editor",
-    "titleWith": "Symbol editor — {name}",
+    "titleWith": "Symboleditor: {name}",
     "library": "Library: User",
     "kind": "Kind: user symbol",
     "close": "Close",
@@ -575,7 +575,7 @@
     "saveAsVariant": "Save as variant {key}",
     "variantSavedHint": "Already saved (saving it asks before overwriting)",
     "variantNew": "{key} new",
-    "variantExistingHint": "Adds variant {key} to the existing macro. ✓ = already saved (choosing one asks before overwriting). Placeholders and value sets are kept from the macro and follow symbols with the same designator.",
+    "variantExistingHint": "Fügt die Variante {key} zum vorhandenen Makro hinzu. Ein Häkchen bedeutet bereits gespeichert (bei Auswahl wird vor dem Überschreiben gefragt). Platzhalter und Wertesätze des Makros bleiben erhalten und gelten für Symbole mit demselben Betriebsmittelkennzeichen.",
     "compareSaved": "A (saved)",
     "compareCurrent": "{key} (this selection)",
     "overwriteTitle": "Overwrite variant {key}?",
@@ -632,7 +632,7 @@
     "title": "Edit the pin table of {reference}",
     "close": "Close",
     "pinTable": "Pin table",
-    "pinTableHint": "Pin numbers are unique within the block; pins sit on a 5 mm pitch",
+    "pinTableHint": "Pinnummern sind im Block eindeutig. Die Pins liegen im {pitch}-mm-Raster",
     "colNo": "Number",
     "colName": "Pin name",
     "colContacts": "Kontakte",
@@ -672,8 +672,8 @@
     "size": "Outline",
     "sizeAuto": "Automatic ({w}x{h} mm)",
     "sizeManual": "By hand",
-    "width": "Width (mm, 5 mm steps)",
-    "height": "Height (mm, 5 mm steps)",
+    "width": "Breite (mm, Schritte von {step} mm)",
+    "height": "Höhe (mm, Schritte von {step} mm)",
     "previewUnavailable": "The preview needs a pin table without problems",
     "issue": {
       "duplicate": "Pin number {no} is used twice",
@@ -802,7 +802,7 @@
   "terminals": {
     "ribbonButton": "Klemmen-Editor",
     "title": "Klemmleisten-Editor",
-    "titleWith": "Klemmleisten-Editor - {reference} ({poles} Pole)",
+    "titleWith": "Klemmleisten-Editor: {reference} ({poles} Pole)",
     "close": "Schließen",
     "blockLabel": "Klemmleiste:",
     "blockOption": "{reference} ({poles} Pole, {sheet})",
@@ -883,7 +883,7 @@
     "noBlockLog": "Klemmen-Editor: Dieses Blatt hat keine Klemmleiste",
     "jumperAddedLog": "Klemmen-Editor: Brücke {jumper} zu {reference} hinzugefügt (rückgängig mit Cmd+Z)",
     "jumperRemovedLog": "Klemmen-Editor: Brücken an Klemme(n) {terminals} von {reference} entfernt (rückgängig mit Cmd+Z)",
-    "checkLog": "Klemmen-Editor: {reference} geprüft - {result}",
+    "checkLog": "Klemmen-Editor: {reference} geprüft. Ergebnis: {result}",
     "chartLog": "Klemmen-Editor: Klemmenplan von {reference} ({count} Zeile(n)) nach {path} geschrieben",
     "diagramLog": "Klemmen-Editor: Klemmenanschlussplan von {reference} ({count} Seite(n)) nach {path} geschrieben",
     "sort": {
@@ -965,10 +965,10 @@
     "ribbonButton": "SPS-E/A-Tabelle",
     "ribbonGenerate": "E/A-Blatt erzeugen",
     "title": "SPS-E/A-Zuordnungstabelle",
-    "titleWith": "SPS-E/A-Zuordnungstabelle - {reference}",
+    "titleWith": "SPS-E/A-Zuordnungstabelle: {reference}",
     "close": "Schließen",
     "moduleLabel": "Modul:",
-    "moduleOption": "{reference} - {value} ({kind} {points} Kanäle)",
+    "moduleOption": "{reference}: {value} ({kind} {points} Kanäle)",
     "startAddress": "Startadresse:",
     "autoNumber": "Adressen füllen",
     "col": {
@@ -1048,7 +1048,7 @@
       "terminal": "Klemmleiste, Klemmen {terminals}",
       "body": "Bauteil"
     },
-    "revealLog": "Suche: {text} ({address}) angezeigt — {index} von {count}"
+    "revealLog": "Suche: {text} ({address}) angezeigt, {index} von {count}"
   },
   "devices": {
     "tab": "Betriebsmittel",
@@ -1077,7 +1077,8 @@
       "place": "Place"
     },
     "revealLog": "Betriebsmittel: {function} von {reference} ({address}) angezeigt",
-    "deletedLog": "Betriebsmittel: {reference} aus der Zeichnung gelöscht ({count} Elemente — Cmd+Z macht es rückgängig)",
+    "deletedLog": "Betriebsmittel: {reference} aus der Zeichnung gelöscht ({count} Elemente, Cmd+Z macht es rückgängig)",
+    "deleteConfirm": "{reference} aus der Zeichnung löschen? Dabei werden {count} Element(e) auf allen Blättern entfernt. (Cmd+Z stellt sie wieder her)",
     "unplaced": {
       "contactNo": "contact {terminals} NO",
       "contactNc": "contact {terminals} NC",
@@ -1116,7 +1117,6 @@
       "variantHead": "VARIANTEN",
       "variantNone": "Keine Varianten",
       "startedLog": "AGENT   Aufräumen ({mode}) - ein Durchgang, rückgängig mit Cmd+Z",
-      "busyLog": "AGENT   Der Agent antwortet noch; warten Sie, bis der Durchgang abgeschlossen ist",
       "sendFailed": "AGENT   Die Aufräumanfrage konnte nicht gesendet werden (siehe Fehler im Chat)",
       "variantStartedLog": "AGENT   Aufräumen ({mode}) als {count} Varianten - je eine Unterhaltung, parallel ausgeführt; wählen Sie eine im Vergleichsfenster",
       "variantNoSheetLog": "AGENT   Kein Blatt geöffnet, von dem Aufräumvarianten erstellt werden könnten",
@@ -1157,11 +1157,11 @@
       "titleNew": "Neuer Agent",
       "expand": "Vergrößern",
       "minimize": "Minimieren",
-      "placeholder": "Fragen Sie nach Beliebigem... (z. B. Sicherung in die 24-V-Schiene einfügen) (Cmd+Enter)"
+      "placeholder": "Fragen Sie nach Beliebigem... (z. B. Sicherung in die 24-V-Schiene einfügen). Senden mit Cmd+Enter"
     },
     "message": {
       "working": "Der Agent arbeitet...",
-      "applied": "✓ In die Zeichnung übernommen (Rev. {rev})",
+      "applied": "In die Zeichnung übernommen",
       "undone": "Rückgängig gemacht",
       "undo": "Rückgängig",
       "thought": "Thought for {s} s",
@@ -1182,7 +1182,7 @@
       "send": "Senden (Cmd+Enter)",
       "sendFailedLog": "AGENT   Senden fehlgeschlagen (siehe Fehler im Chat)",
       "cancelFailedLog": "AGENT   Abbrechen fehlgeschlagen: {error}",
-      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
+      "interrupt": "Unterbrechen und senden (Cmd+Enter). Der laufende Durchgang wird zuerst abgebrochen"
     },
     "context": {
       "head": "Kontext hinzufügen",
@@ -1193,7 +1193,6 @@
       "defaultTitle": "CLI-Standardmodell",
       "search": "Modelle durchsuchen...",
       "empty": "Kein passendes Modell",
-      "morePlanned": "Weitere Anbieter folgen",
       "defaultLabel": "Standardmodell",
       "defaultSub": "CLI-Einstellung",
       "subscription": "Abonnement"
@@ -1206,7 +1205,7 @@
       "update": "{kind} {label} aktualisiert",
       "updateUnnamed": "{kind} aktualisiert",
       "runCommand": "{command} ausgeführt",
-      "runCommands": "{count} Bearbeitungsbefehle ausgeführt",
+      "runCommands": "{count} Bearbeitungen ausgeführt",
       "getNetlist": "Netzliste gelesen",
       "getProject": "Gesamte Zeichnung gelesen",
       "listSymbols": "Symbole aufgelistet",
@@ -1215,7 +1214,7 @@
       "exportWireList": "Leitungslisten-CSV exportiert ({file})",
       "undo": "Letzte Bearbeitung rückgängig gemacht",
       "redo": "Rückgängig gemachte Bearbeitung wiederhergestellt",
-      "command": "Befehl",
+      "command": "Bearbeitung",
       "duplicateSymbol": "Duplicate symbol {symbol}",
       "saveUserSymbol": "Save user symbol {symbol}",
       "saveUserSymbolUnnamed": "Save user symbol",
@@ -1376,9 +1375,9 @@
   },
   "sheetPaper": {
     "ribbonButton": "Papier",
-    "title": "Change paper — {sheet}",
+    "title": "Papierformat ändern: {sheet}",
     "close": "Close",
-    "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
+    "note": "Vorhandene Elemente behalten ihre Position; nichts wird verschoben oder gelöscht. Was außerhalb des neuen Blatts liegt, wird als Prüfwarnung gemeldet.",
     "size": "Size",
     "orientation": "Orientation",
     "landscape": "Landscape",
@@ -1409,7 +1408,7 @@
       "default": "The part number has no outline in the parts database, so the default rectangle is used.",
       "unregistered": "This part has no part number yet, so the default rectangle is used."
     },
-    "placeLog": "Panel: placing {reference} — click on the panel (R turns it, Esc cancels)",
+    "placeLog": "Schrank: {reference} platzieren. Auf den Schrank klicken (R dreht, Esc bricht ab)",
     "placedLog": "Panel: placed {reference} {part} (undo with Cmd+Z)",
     "schematicToolLog": "The schematic tools (wiring, part insertion …) cannot be used on a panel layout sheet.",
     "panelToolLog": "The panel tools (enclosure, DIN rail, duct) can only be used on a panel layout sheet.",
@@ -1465,7 +1464,7 @@
     "legendPlacedLog": "Panel: placed the legend table (undo with Cmd+Z)",
     "balloonDoneLog": "Panel: numbered {count} part(s) in reading order (undo with Cmd+Z)",
     "balloonEmptyLog": "Panel: there is no part on this sheet to number yet.",
-    "clearanceDoneLog": "Panel checks done: {error} error(s) / {warning} warning(s) / {info} note(s) — see the verification panel"
+    "clearanceDoneLog": "Schrankprüfung abgeschlossen: {error} Fehler / {warning} Warnungen / {info} Hinweise. Siehe Prüfungsfenster"
   },
   "sheets": {
     "addTitle": "Add sheet",
@@ -1558,6 +1557,11 @@
     "inUse": "Die Datei wird von einer anderen App verwendet. Schließen Sie die App und versuchen Sie es erneut.",
     "newerFormat": "Diese Datei wurde mit einer neueren Version von MadakeCAD erstellt. Aktualisieren Sie MadakeCAD, um sie zu öffnen.",
     "invalidContent": "Der Inhalt der Datei kann nicht gelesen werden. Die Datei ist beschädigt oder das Format wird nicht unterstützt.",
+    "settingsLoad": "Die Einstellungen konnten nicht geladen werden. Schließen Sie die Einstellungen und öffnen Sie sie erneut.",
+    "settingsSave": "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+    "apiKeySave": "Der API-Schlüssel konnte nicht im Schlüsselbund des Betriebssystems gespeichert werden. Prüfen Sie die Zugriffsrechte des Schlüsselbunds.",
+    "apiKeyRemove": "Der API-Schlüssel konnte nicht aus dem Schlüsselbund des Betriebssystems entfernt werden. Prüfen Sie die Zugriffsrechte des Schlüsselbunds.",
+    "providerStatus": "Der Status des Anbieters konnte nicht gelesen werden. Schließen Sie die Einstellungen und öffnen Sie sie erneut.",
     "generic": "Der Vorgang konnte nicht abgeschlossen werden."
   },
   "file": {
@@ -1746,7 +1750,7 @@
     "netVoltages": "Netzspannungen",
     "componentCurrents": "Bauteilströme",
     "conditions": "Bedingungen",
-    "shortChip": "⚡ Kurzschluss {net}",
+    "shortChip": "Kurzschluss {net}",
     "removeCondition": "Diese Bedingung entfernen",
     "conditionHint": "z. B. M1.current_a=40 / short P24",
     "addCondition": "Hinzufügen",
@@ -1790,7 +1794,7 @@
     "drawingValue": "Plan",
     "caseValue": "In diesem Fall",
     "missing": "fehlt",
-    "openChip": "✕ Unterbrechung {label}",
+    "openChip": "Unterbrechung {label}",
     "caseBase": "Fall",
     "pinTarget": "{reference} Pin {pin}"
   },
@@ -1894,10 +1898,10 @@
     "colEndA": "End A",
     "colEndB": "End B",
     "endWire": "breakout wire",
-    "runHint": "Cores are joined end to end by their assignments: the pin where the single line lands, or the breakout wire the core continues as. Redraw the cable with connect_cable to change them",
+    "runHint": "Die Adern werden gemäß ihrer Zuordnung durchverbunden: am Pin, an dem die Einzellinie ankommt, oder an der abzweigenden Leitung, als die die Ader weiterläuft. Zum Ändern der Zuordnung beauftragen Sie den Agenten",
     "assigned": "assigned",
     "spare": "spare",
-    "overflowHint": "More wires are assigned than the cable has cores (ERC: cable core overflow)",
+    "overflowHint": "Es sind mehr Leitungen zugeordnet, als das Kabel Adern hat (Prüfwarnung: Aderzahl überschritten)",
     "hint": "Cores come from the wires the definition line crosses; redraw the line to change the assignment"
   },
   "panelMarks": {
@@ -1905,7 +1909,7 @@
     "nameplate": {
       "kindLabel": "Nameplate",
       "ribbonHint": "Click a part (footprint) to attach a nameplate to it, or empty space for a standalone one",
-      "titleFor": "Insert nameplate — {reference}",
+      "titleFor": "Typenschild einfügen: {reference}",
       "titleAlone": "Insert nameplate (standalone)",
       "alone": "standalone",
       "line1": "Line 1",
@@ -1961,8 +1965,8 @@
     "edit": "Edit…",
     "newFromCopy": "New (from a copy)",
     "editHint": "Open the selected frame in the frame editor (a bundled frame opens as a copy)",
-    "title": "Frame editor — {name}",
-    "titleDirty": "Frame editor — {name} · unsaved changes",
+    "title": "Zeichnungsrahmen-Editor: {name}",
+    "titleDirty": "Zeichnungsrahmen-Editor: {name} · nicht gespeicherte Änderungen",
     "close": "Close",
     "tool": {
       "select": "Select",
@@ -1991,7 +1995,7 @@
     "showValues": "Show real values (current project)",
     "newText": "Text",
     "props": {
-      "head": "Properties — {what}",
+      "head": "Eigenschaften: {what}",
       "template": "Whole frame",
       "line": "Rule",
       "logo": "Logo frame",
@@ -2125,17 +2129,17 @@
     "group": "Updates",
     "current": "Current version",
     "autoCheck": "Check for updates at startup",
-    "autoCheckDesc": "When GitHub has a newer release, a notice appears at the bottom right of the drawing. \"Check now\" works even when this is off.",
+    "autoCheckDesc": "Wenn auf GitHub eine neuere Version verfügbar ist, erscheint unten rechts in der Zeichnung ein Hinweis. „Jetzt prüfen“ funktioniert auch, wenn diese Option ausgeschaltet ist.",
     "statusLabel": "Status",
     "checkNow": "Check now",
     "releaseNotes": "Release notes",
     "installRestart": "Update and restart",
     "openReleasePage": "Open the release page",
-    "manualHint": "An app installed from a package (.deb / .rpm) is not replaced automatically. Install the new package from the release page.",
+    "manualHint": "Eine aus einem Paket (.deb / .rpm) installierte App wird nicht automatisch ersetzt. Installieren Sie das neue Paket von der Release-Seite.",
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",
-      "upToDate": "✓ Up to date (last checked {time})",
+      "upToDate": "Auf dem neuesten Stand (zuletzt geprüft {time})",
       "available": "v{version} is available",
       "availableOn": "v{version} is available ({date})",
       "downloading": "Downloading {done} / {total} MB",
