@@ -612,9 +612,11 @@
     "valueSetNeedsKeys": "Give a key to at least one field to build a value set.",
     "place": "Place (R = rotate / Tab = variant)",
     "placeLog": "Placing macro \"{name}\": click a position (R: rotate, Tab: next variant, Esc: cancel)",
+    "placeMirrorLog": "Placing macro \"{name}\": click a position (R: rotate, X / Y: mirror, Tab: next variant, Esc: cancel)",
     "issue": "Macro could not be read: {path} ({message})",
     "copiedLog": "Copied {count} items: Cmd+V to paste them (reference designators are renumbered)",
     "pasteLog": "Click the position to paste at (R: rotate, Esc: cancel)",
+    "pasteMirrorLog": "Click the position to paste at (R: rotate, X / Y: mirror, Esc: cancel)",
     "folderOpenedLog": "Macros: opened {path}",
     "folderHintLog": "Macros: your macros live in {path}"
   },
@@ -1850,7 +1852,8 @@
   },
   "ui": {
     "welcome": "W: wire / Delete: delete / Cmd+Z (Ctrl+Z): undo / F: fit sheet",
-    "wireHint": "Wire: click to add points. Enter or right-click finishes, Esc cancels, / flips the bend direction"
+    "wireHint": "Wire: click to add points. Enter or right-click finishes, Esc cancels, / flips the bend direction",
+    "transformSkippedLog": "{count} selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part"
   },
   "cable": {
     "kindLabel": "Cable",

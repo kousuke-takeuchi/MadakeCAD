@@ -612,9 +612,11 @@
     "valueSetNeedsKeys": "値セットを作るには、まずどれかの欄にキー名を付けてください。",
     "place": "配置 (R=回転 / Tab=バリアント)",
     "placeLog": "マクロ「{name}」を配置します。位置をクリックしてください (R: 回転、Tab: バリアントの切り替え、Esc: 解除)",
+    "placeMirrorLog": "マクロ「{name}」を配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Tab: バリアントの切り替え、Esc: 解除)",
     "issue": "マクロを読み込めません: {path} ({message})",
     "copiedLog": "{count}個の要素をコピーしました (⌘V で貼り付けます。参照記号は自動で振り直されます)",
     "pasteLog": "貼り付ける位置をクリックしてください (R: 回転、Esc: 解除)",
+    "pasteMirrorLog": "貼り付ける位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
     "folderOpenedLog": "マクロ: {path} を開きました",
     "folderHintLog": "マクロ: 置き場は {path} です"
   },
@@ -1850,7 +1852,8 @@
   },
   "ui": {
     "welcome": "W: 配線 / Delete: 削除 / ⌘Z (Ctrl+Z): 元に戻す / F: 全体表示",
-    "wireHint": "配線: クリックで点を追加します。Enter または右クリックで確定、Esc で取り消し、/ で折れ曲がりの向きを切り替えます"
+    "wireHint": "配線: クリックで点を追加します。Enter または右クリックで確定、Esc で取り消し、/ で折れ曲がりの向きを切り替えます",
+    "transformSkippedLog": "選択した要素のうち{count}個は変更していません。DINレールは回転できません。部品に結び付けた銘板は部品に合わせて移動します"
   },
   "cable": {
     "kindLabel": "ケーブル",

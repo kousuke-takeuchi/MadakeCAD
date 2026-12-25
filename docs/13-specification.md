@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4747 specification clauses** across 6 areas.
+**4862 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3483,6 +3483,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - ends an outside number 0.5 mm outside the box edge with block_number_align edge <sub>`block pin rows and text size (Rust twin)`</sub>
 - draws exactly as before without block_number_align or with another value <sub>`block pin rows and text size (Rust twin)`</sub>
 - draws the default size exactly like a block without the attribute <sub>`block pin rows and text size (Rust twin)`</sub>
+- shows the Japanese name in the Japanese interface <sub>`symbolDisplayName`</sub>
+- shows the English name in other languages <sub>`symbolDisplayName`</sub>
+- falls back to the English name when there is no Japanese name <sub>`symbolDisplayName`</sub>
+- gives no name, never the internal id, for an unknown or unnamed symbol <sub>`symbolDisplayName`</sub>
+- names a dynamic terminal block instead of showing its id <sub>`symbolDisplayName`</sub>
 
 ### frameEditor
 
@@ -4128,6 +4133,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - zooms by one step for one mouse wheel notch with Ctrl held <sub>`deciding what a wheel event does`</sub>
 - zooms by one step for a slow mouse wheel notch on macOS that arrives as a small fractional value <sub>`deciding what a wheel event does`</sub>
 - keeps panning for a small two-finger scroll whose legacy delta is exactly minus three times the delta <sub>`deciding what a wheel event does`</sub>
+- pans sideways for a shift-wheel that arrives as a horizontal movement <sub>`deciding what a wheel event does`</sub>
+- zooms one step per three lines for a line-mode wheel with Ctrl held <sub>`deciding what a wheel event does`</sub>
+- zooms a ctrl pinch by its movement whatever the legacy delta says <sub>`deciding what a wheel event does`</sub>
+- does nothing for an event whose movement is not a number <sub>`deciding what a wheel event does`</sub>
+- does not zoom when the gesture starts <sub>`deciding what a WebKit pinch gesture does`</sub>
+- zooms in by how far the fingers opened <sub>`deciding what a WebKit pinch gesture does`</sub>
+- zooms out by how far the fingers closed <sub>`deciding what a WebKit pinch gesture does`</sub>
+- applies only the change since the previous event <sub>`deciding what a WebKit pinch gesture does`</sub>
+- limits one event to between half and double <sub>`deciding what a WebKit pinch gesture does`</sub>
+- does nothing when the scale did not change <sub>`deciding what a WebKit pinch gesture does`</sub>
+- starts each gesture from its own scale <sub>`deciding what a WebKit pinch gesture does`</sub>
+- leaves the zoom to ctrl-wheel events when the same pinch arrives both ways <sub>`deciding what a WebKit pinch gesture does`</sub>
+- zooms from gesture events again 250 ms after a ctrl-wheel zoom <sub>`deciding what a WebKit pinch gesture does`</sub>
+- ignores a scale that is zero, negative or not a number <sub>`deciding what a WebKit pinch gesture does`</sub>
 
 ### wireLegend
 
@@ -4303,6 +4322,21 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lets Enter and Space press the focused button <sub>`keys while the unsaved changes dialog is open`</sub>
 - wraps the focus around at both ends <sub>`keys while the unsaved changes dialog is open`</sub>
 - starts from the first button when the focus is outside the buttons <sub>`keys while the unsaved changes dialog is open`</sub>
+
+### modalRegistry
+
+- reports no open dialog at first <sub>`the registry of open dialogs`</sub>
+- counts a registered dialog as open only while it is open <sub>`the registry of open dialogs`</sub>
+- counts a dialog that is already open when it registers <sub>`the registry of open dialogs`</sub>
+- closes only the dialog opened last <sub>`the registry of open dialogs`</sub>
+- orders dialogs by when they opened, not by when they registered <sub>`the registry of open dialogs`</sub>
+- keeps counting a dialog that stays open after its close handler runs <sub>`the registry of open dialogs`</sub>
+- blocks the new, open and save shortcuts while any registered dialog is open <sub>`the registry of open dialogs`</sub>
+- allows undo behind a dialog only when the top dialog asks for it <sub>`the registry of open dialogs`</sub>
+- forgets a dialog whose component is removed while it is open <sub>`the registry of open dialogs`</sub>
+- each full-screen dialog component calls useModal <sub>`every dialog registers itself`</sub>
+- the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
+- the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
 
 ### propertyCommands
 
@@ -4669,6 +4703,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - text_font_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
 - loads the frame template catalogue on bootstrap <sub>`document store: 図枠テンプレートの解決`</sub>
 - still opens the drawing when the frame template catalogue cannot be read <sub>`document store: 図枠テンプレートの解決`</sub>
+- warns with a toast when the frame template catalogue cannot be read <sub>`document store: 図枠テンプレートの解決`</sub>
+- shows no toast when the frame template catalogue loads <sub>`document store: 図枠テンプレートの解決`</sub>
+- reports a failed symbol reload with a toast and keeps the current list <sub>`document store: 図枠テンプレートの解決`</sub>
+- replaces the symbol list without a toast when the reload succeeds <sub>`document store: 図枠テンプレートの解決`</sub>
 - resolves the frame template the project has chosen <sub>`document store: 図枠テンプレートの解決`</sub>
 - falls back to the bundled JIS A3 frame when the project names none <sub>`document store: 図枠テンプレートの解決`</sub>
 - falls back to JIS A3 for a frame id this installation does not know <sub>`document store: 図枠テンプレートの解決`</sub>
@@ -4682,6 +4720,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps showing the same sheet after a reload when it still exists, and drops vanished items from the selection <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - does not apply an older notice on top of the reloaded drawing <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - enables undo after an edit made by the AI or an outside tool arrives <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- disables redo after an outside edit clears the redo history <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- follows an undo made by an outside tool <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- does not ask for the history again when a notice it already applied arrives twice <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- keeps the newest history state when an older answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- keeps the current undo state when the history cannot be read <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - takes whether undo and redo are possible from the drawing's own history after an undo <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
@@ -5098,6 +5141,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns to the schematic tab and the project tree on a schematic sheet <sub>`シート種別に合わせた画面の切り替え`</sub>
 - leaves a ribbon tab the user chose after the panel tab is once shown <sub>`シート種別に合わせた画面の切り替え`</sub>
 - does not steal the left dock from an open agent conversation <sub>`シート種別に合わせた画面の切り替え`</sub>
+- the startup hint follows the language once the settings have loaded <sub>`ui store: the status bar message`</sub>
+- the startup hint is not part of the message history <sub>`ui store: the status bar message`</sub>
+- a logged message replaces the hint <sub>`ui store: the status bar message`</sub>
+- clearing the message returns to the hint and keeps the history <sub>`ui store: the status bar message`</sub>
+- a message logged after clearing is shown <sub>`ui store: the status bar message`</sub>
+- the newest message still shows after the history passes its 200 line limit <sub>`ui store: the status bar message`</sub>
 
 ### unsavedConfirm
 
@@ -5185,9 +5234,31 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - adds 90 degrees to a net label when rotating <sub>`transforming other entities`</sub>
 - swaps the direction of a net label when mirroring <sub>`transforming other entities`</sub>
 - moves only the place of a text <sub>`transforming other entities`</sub>
-- translates a shape but returns nothing when asked to rotate it <sub>`transforming other entities`</sub>
+- moves, rotates and mirrors the points of a shape <sub>`transforming other entities`</sub>
+- turns a rectangle shape into one with its width and height swapped <sub>`transforming other entities`</sub>
+- keeps the radius of a circle shape when rotating <sub>`transforming other entities`</sub>
+- rotates and mirrors a harness boundary and keeps its name <sub>`transforming other entities`</sub>
+- rotates and mirrors a cable definition line and keeps its cores <sub>`transforming other entities`</sub>
+- rotates the run of a run cable too <sub>`transforming other entities`</sub>
+- toggles a footprint between 0 and 90 degrees and turns its rectangle about the pivot <sub>`transforming other entities`</sub>
+- mirrors only the place of a footprint <sub>`transforming other entities`</sub>
+- swaps the width and height of a duct and an enclosure when rotating <sub>`transforming other entities`</sub>
+- refuses to rotate a DIN rail, which can only be horizontal <sub>`transforming other entities`</sub>
+- mirrors a DIN rail <sub>`transforming other entities`</sub>
+- moves the centre of a standalone nameplate and keeps its size <sub>`transforming other entities`</sub>
+- leaves a nameplate bound to a part alone, because it follows the part <sub>`transforming other entities`</sub>
+- moves the centre of a legend table when its size is known <sub>`transforming other entities`</sub>
+- transforms the corner of a legend table when its size is unknown <sub>`transforming other entities`</sub>
+- swaps a dimension between horizontal and vertical when rotating <sub>`transforming other entities`</sub>
+- mirrors the place of a dimension line only across its own direction <sub>`transforming other entities`</sub>
+- returns every kind of entity to where it started after four rotations <sub>`transforming other entities`</sub>
+- returns every kind of entity to where it started after mirroring twice <sub>`transforming other entities`</sub>
 - uses the place of the part when only one part is selected <sub>`choosing the pivot of a selection`</sub>
 - uses the grid-snapped centre of everything when several things are selected <sub>`choosing the pivot of a selection`</sub>
+- turns a single footprint about the centre of its rectangle <sub>`choosing the pivot of a selection`</sub>
+- brings a single footprint back after four rotations about its own centre <sub>`choosing the pivot of a selection`</sub>
+- uses the centre of shapes, harnesses and cables when only those are selected <sub>`choosing the pivot of a selection`</sub>
+- uses the centre of the rectangles of several panel elements <sub>`choosing the pivot of a selection`</sub>
 - returns the origin for an empty selection <sub>`choosing the pivot of a selection`</sub>
 - lengthens or shortens a straight wire when the part moves along it <sub>`wires following a moved part`</sub>
 - bends a straight wire into a Z shape when the part moves sideways <sub>`wires following a moved part`</sub>
@@ -5303,6 +5374,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not ask for a dot where a wire ends on itself <sub>`adding junction dots so that edited wires connect`</sub>
 - ignores wires with fewer than two points <sub>`adding junction dots so that edited wires connect`</sub>
 
+### macroMirror
+
+- moves each part across the base point and flips the part itself <sub>`mirroring a macro`</sub>
+- moves wires, junctions, shapes and cable lines across the base point <sub>`mirroring a macro`</sub>
+- turns a net label to face the other way <sub>`mirroring a macro`</sub>
+- keeps wire ends on the mirrored pins <sub>`mirroring a macro`</sub>
+- mirrors every variant <sub>`mirroring a macro`</sub>
+- keeps ids, core assignments, placeholders and value sets <sub>`mirroring a macro`</sub>
+- leaves the original macro untouched <sub>`mirroring a macro`</sub>
+- gives the original layout back when mirrored twice <sub>`mirroring a macro`</sub>
+
 ### macroPlacement
 
 - switches to the macro tool with variant A and no rotation <sub>`starting macro placement`</sub>
@@ -5347,6 +5429,48 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts a number followed by suffix letters <sub>`numbering the next reference designator`</sub>
 - ignores references with a second number or no number <sub>`numbering the next reference designator`</sub>
 - ignores entities that are not symbols <sub>`numbering the next reference designator`</sub>
+
+### selectionRules
+
+- cannot be picked with a click <sub>`elements hidden by a display class`</sub>
+- lets a visible wire under a hidden part be picked <sub>`elements hidden by a display class`</sub>
+- applies to every kind of element <sub>`elements hidden by a display class`</sub>
+- applies to panel elements on a panel sheet <sub>`elements hidden by a display class`</sub>
+- are left out of a box selection <sub>`elements hidden by a display class`</sub>
+- are left out of select all <sub>`elements hidden by a display class`</sub>
+- drop out of the selection when their class is hidden <sub>`elements hidden by a display class`</sub>
+- are not deleted by Delete after being hidden while selected <sub>`elements hidden by a display class`</sub>
+- leave nothing to delete when everything selected was hidden <sub>`elements hidden by a display class`</sub>
+- can be picked again once the class is shown <sub>`elements hidden by a display class`</sub>
+- are shown again when a jump selects them <sub>`elements hidden by a display class`</sub>
+- keep the selection when a class without elements is hidden <sub>`elements hidden by a display class`</sub>
+- R turns a selected shape a quarter turn about its centre <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- X and Y mirror a selected shape <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- R turns a selected harness boundary and a cable <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- turns parts and shapes together as one edit <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- R toggles a selected footprint between 0 and 90 degrees in place <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- X mirrors several panel elements about their common centre <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- leaves a DIN rail alone on R and says how many items were left <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- sends no edit when nothing selected can be rotated <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- shows no left-alone message when everything was transformed <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- X places the macro mirrored left to right <sub>`mirroring a macro while placing it`</sub>
+- Y places the macro mirrored top to bottom <sub>`mirroring a macro while placing it`</sub>
+- pressing X twice puts the macro back as it was <sub>`mirroring a macro while placing it`</sub>
+- keeps the chosen variant and value set when mirrored <sub>`mirroring a macro while placing it`</sub>
+- mirrors pasted items too <sub>`mirroring a macro while placing it`</sub>
+- starts the next placement unmirrored <sub>`mirroring a macro while placing it`</sub>
+- shows a toast and stays in macro placement <sub>`a macro that cannot be inserted`</sub>
+- hides an internal reason behind a plain sentence <sub>`a macro that cannot be inserted`</sub>
+- shows no toast when the macro is inserted <sub>`a macro that cannot be inserted`</sub>
+- goes back to the basic hint when Esc leaves the wire tool <sub>`the status bar hint of a tool`</sub>
+- clears a hint logged by the screen after entering a tool <sub>`the status bar hint of a tool`</sub>
+- clears the macro placement hint on Esc <sub>`the status bar hint of a tool`</sub>
+- clears the hint when a sheet switch ends the tool <sub>`the status bar hint of a tool`</sub>
+- keeps a message when the select tool is chosen again <sub>`the status bar hint of a tool`</sub>
+- shows the result message after a reserved contact is placed and the tool ends <sub>`the status bar hint of a tool`</sub>
+- the startup hint names only keys that work <sub>`the status bar hint of a tool`</sub>
+- zooms about the pinch position <sub>`pinch zoom from WebKit gesture events`</sub>
+- zooms about the cursor when the event carries no position <sub>`pinch zoom from WebKit gesture events`</sub>
 
 ### shapePlacement
 

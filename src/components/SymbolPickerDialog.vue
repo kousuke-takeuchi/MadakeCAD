@@ -209,7 +209,7 @@ function placeMacro() {
   controller.startMacroPlacement(macro, { fromLibrary: true, valueSet: macros.valueSetId });
   controller.macroVariantIndex = Math.max(0, macros.variantKeys.indexOf(macros.variantKey));
   ui.symbolPickerOpen = false;
-  ui.log(t("macros.placeLog", { name: macroName(macro, locale.value) }));
+  ui.log(t("macros.placeMirrorLog", { name: macroName(macro, locale.value) }));
 }
 
 // 開いている間は、図面側のキー操作を止める。Esc はピン表の編集を先に閉じ、次にこのダイアログを閉じる

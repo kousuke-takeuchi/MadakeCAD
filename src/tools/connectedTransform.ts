@@ -43,9 +43,72 @@ export function transformPoint(p: Point, t: Transform): Point {
   }
 }
 
-/** 変換後のエンティティ。この種類が受け付けない変換なら null。 */
-export function transformEntity(e: Entity, t: Transform): Entity | null {
+/** 用紙上の矩形 (左上角と幅・高さ、mm)。 */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * 図面から決まる大きさを引く口。凡例表のように、自分では大きさを持たない要素の矩形を返す
+ * (分からなければnull)。渡さなければ、そうした要素は基準位置だけを変換する。
+ */
+export type BoxOf = (e: Entity) => Box | null;
+
+/** 矩形を変換したあとの、軸に平行な外接矩形。回転では幅と高さが入れ替わる。 */
+export function transformBox(box: Box, t: Transform): Box {
+  const a = transformPoint({ x: box.x, y: box.y }, t);
+  const b = transformPoint({ x: box.x + box.w, y: box.y + box.h }, t);
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    w: Math.abs(b.x - a.x),
+    h: Math.abs(b.y - a.y),
+  };
+}
+
+/** 向きを変えられない矩形 (表・銘板) の移動先: 中心だけを変換し、大きさと向きは保つ。 */
+function recentred(box: Box, t: Transform): Point {
+  const c = transformPoint({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, t);
+  return { x: c.x - box.w / 2, y: c.y - box.h / 2 };
+}
+
+/** フットプリントが占める矩形 (90度回転なら幅と高さが入れ替わる)。 */
+function footprintBox(e: Extract<Entity, { kind: "footprint" }>): Box {
+  const turned = e.rotation % 180 === 90;
+  return { x: e.at.x, y: e.at.y, w: turned ? e.h : e.w, h: turned ? e.w : e.h };
+}
+
+/** 自分で大きさを持つ要素の矩形 (持たなければnull)。 */
+function ownBox(e: Entity): Box | null {
+  switch (e.kind) {
+    case "footprint":
+      return footprintBox(e);
+    case "duct":
+    case "panel_outline":
+      return { x: e.at.x, y: e.at.y, w: e.w, h: e.h };
+    case "nameplate":
+      // 部品に結び付いた銘板は部品の位置から描くので、自分の位置を持たない
+      return e.footprint ? null : { x: e.at.x, y: e.at.y, w: e.w, h: e.h };
+    default:
+      return null;
+  }
+}
+
+/**
+ * 変換後のエンティティ。この種類が受け付けない変換なら null (その要素は動かさない)。
+ *
+ * - 部品・配線・図形・ハーネス・ケーブルは、点と向きをそのまま変換する
+ * - フットプリント・ダクト・盤枠は矩形として変換する (回転で縦横が入れ替わる)
+ * - 凡例表と単独の銘板は、中心の位置だけを変換する (文字の向きは変えない)
+ * - DINレールは水平にしか描けないので、回転は受け付けない
+ * - 部品に結び付いた銘板は、部品に付いて動くので変換しない
+ */
+export function transformEntity(e: Entity, t: Transform, boxOf?: BoxOf): Entity | null {
   const move = (p: Point) => transformPoint(p, t);
+  const rigid = t.kind === "translate";
   switch (e.kind) {
     case "symbol": {
       const at = move(e.at);
@@ -69,29 +132,107 @@ export function transformEntity(e: Entity, t: Transform): Entity | null {
     }
     case "harness":
     case "shape":
-      return t.kind === "translate" ? { ...e, points: e.points.map(move) } : null;
-    default:
-      return null;
+      return { ...e, points: e.points.map(move) };
+    case "cable":
+    case "run_cable":
+      return { ...e, points: e.points.map(move), ...(e.run ? { run: e.run.map(move) } : {}) };
+    case "footprint": {
+      const box = transformBox(footprintBox(e), t);
+      const at = { x: box.x, y: box.y };
+      // 盤の部品は0度と90度だけ (描画がこの2つしか持たない)
+      return t.kind === "rotate" ? { ...e, at, rotation: e.rotation % 180 === 0 ? 90 : 0 } : { ...e, at };
+    }
+    case "duct":
+    case "panel_outline": {
+      const box = transformBox({ x: e.at.x, y: e.at.y, w: e.w, h: e.h }, t);
+      return { ...e, at: { x: box.x, y: box.y }, w: box.w, h: box.h };
+    }
+    case "din_rail": {
+      if (t.kind === "rotate") return null;
+      const a = move({ x: e.x1, y: e.y });
+      const b = move({ x: e.x2, y: e.y });
+      return { ...e, y: a.y, x1: Math.min(a.x, b.x), x2: Math.max(a.x, b.x) };
+    }
+    case "nameplate": {
+      const box = ownBox(e);
+      if (!box) return rigid ? { ...e, at: move(e.at) } : null;
+      return { ...e, at: rigid ? move(e.at) : recentred(box, t) };
+    }
+    case "panel_legend":
+    case "wire_legend": {
+      const box = rigid ? null : (boxOf?.(e) ?? null);
+      return { ...e, at: box ? recentred(box, t) : move(e.at) };
+    }
+    case "dimension": {
+      const anchor = (a: typeof e.a): typeof e.a => (a.kind === "point" ? { kind: "point", at: move(a.at) } : a);
+      const next = { ...e, a: anchor(e.a), b: anchor(e.b) };
+      const horizontal = e.axis === "horizontal";
+      // `at`は寸法線の位置: 水平寸法ならY、垂直寸法ならX
+      switch (t.kind) {
+        case "translate":
+          return { ...next, at: e.at + (horizontal ? t.dy : t.dx) };
+        case "rotate":
+          return horizontal
+            ? { ...next, axis: "vertical", at: t.pivot.x - (e.at - t.pivot.y) }
+            : { ...next, axis: "horizontal", at: t.pivot.y + (e.at - t.pivot.x) };
+        case "mirror_x":
+          return horizontal ? next : { ...next, at: 2 * t.pivot.x - e.at };
+        case "mirror_y":
+          return horizontal ? { ...next, at: 2 * t.pivot.y - e.at } : next;
+      }
+    }
   }
 }
 
-/** 選択を回転・反転するときの基準点。 */
-export function selectionPivot(sheet: Sheet, ids: string[]): Point {
-  const selected = ids.map((id) => sheet.entities[id]).filter((e): e is Entity => !!e);
-  if (selected.length === 1 && selected[0].kind === "symbol") return { ...selected[0].at };
-  const anchors = selected.flatMap((e) => {
-    switch (e.kind) {
-      case "symbol":
-      case "junction":
-      case "net_label":
-      case "text":
-        return [e.at];
-      case "wire":
-        return e.points;
-      default:
-        return [];
+/** 回転・反転の基準点を決めるのに使う、要素の代表点。 */
+function pivotAnchors(e: Entity, boxOf?: BoxOf): Point[] {
+  switch (e.kind) {
+    case "symbol":
+    case "junction":
+    case "net_label":
+    case "text":
+      return [e.at];
+    case "wire":
+    case "harness":
+    case "shape":
+      return e.points;
+    case "cable":
+    case "run_cable":
+      return e.run?.length ? e.run : e.points;
+    case "din_rail":
+      return [
+        { x: e.x1, y: e.y },
+        { x: e.x2, y: e.y },
+      ];
+    case "dimension":
+      return [e.a, e.b].flatMap((a) => (a.kind === "point" ? [a.at] : []));
+    default: {
+      const box = ownBox(e) ?? boxOf?.(e) ?? null;
+      if (box) {
+        return [
+          { x: box.x, y: box.y },
+          { x: box.x + box.w, y: box.y + box.h },
+        ];
+      }
+      return "at" in e && typeof e.at === "object" ? [e.at] : [];
     }
-  });
+  }
+}
+
+/**
+ * 選択を回転・反転するときの基準点。
+ * 部品1つならその基準位置、矩形の要素 (フットプリント・ダクト・盤枠・銘板・凡例表) 1つならその中心
+ * (その場で回る)、それ以外は選択全体の中心をグリッドに合わせた点。
+ */
+export function selectionPivot(sheet: Sheet, ids: string[], boxOf?: BoxOf): Point {
+  const selected = ids.map((id) => sheet.entities[id]).filter((e): e is Entity => !!e);
+  if (selected.length === 1) {
+    const only = selected[0];
+    if (only.kind === "symbol") return { ...only.at };
+    const box = ownBox(only) ?? (only.kind === "panel_legend" || only.kind === "wire_legend" ? boxOf?.(only) : null);
+    if (box) return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  }
+  const anchors = selected.flatMap((e) => pivotAnchors(e, boxOf));
   if (anchors.length === 0) return { x: 0, y: 0 };
   const xs = anchors.map((p) => p.x);
   const ys = anchors.map((p) => p.y);
@@ -198,7 +339,7 @@ export function planTransform(
   resolve: (inst: SymbolInstance) => SymbolDef | undefined,
   ids: string[],
   t: Transform,
-  opts: { follow: boolean },
+  opts: { follow: boolean; boxOf?: BoxOf },
 ): TransformPlan {
   const selected = new Set(ids.filter((id) => sheet.entities[id]));
   const rigidIds: string[] = [];
@@ -209,7 +350,7 @@ export function planTransform(
   };
   /** 形を変えずにエンティティ全体を変換する。 */
   const applyRigid = (id: string) => {
-    const next = transformEntity(sheet.entities[id], t);
+    const next = transformEntity(sheet.entities[id], t, opts.boxOf);
     if (t.kind === "translate") rigidIds.push(id);
     else if (next) updates.push(next);
     if (next) changed(next);
