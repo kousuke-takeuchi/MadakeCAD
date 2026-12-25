@@ -2080,6 +2080,7 @@
     "autosaveFailed": "无法自动保存",
     "title": "图纸恢复",
     "lead": "上次 MadakeCAD 在保存之前已退出。可以恢复自动保存的内容。",
+    "leadRemaining": "仍有未保存内容的自动保存。可以恢复自动保存的内容。",
     "file": "文件",
     "autosavedAt": "自动保存时间",
     "savedAt": "最后保存时间",

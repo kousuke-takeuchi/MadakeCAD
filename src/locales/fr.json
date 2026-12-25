@@ -2080,6 +2080,7 @@
     "autosaveFailed": "Échec de l'enregistrement automatique",
     "title": "Récupération de schémas",
     "lead": "MadakeCAD s'est fermé avant l'enregistrement des modifications. Vous pouvez restaurer le contenu enregistré automatiquement.",
+    "leadRemaining": "Des enregistrements automatiques contiennent encore des modifications non enregistrées. Vous pouvez restaurer le contenu enregistré automatiquement.",
     "file": "Fichier",
     "autosavedAt": "Enregistrement auto",
     "savedAt": "Dernier enregistrement",

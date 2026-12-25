@@ -168,8 +168,8 @@ specは`docs/superpowers/specs/2026-08-20-madakecad-design.md`、実装経緯は
 | macOSビルド | ✅ | 開発は`npm run tauri dev` |
 | Windows/Linuxビルド | ✅ | CI(`ci.yml`): `rust-cross`がmacOS(4クレート)とWindows(`madake-core`/`madake-cli`)でcargo test、`frontend`(vitest+vue-tsc)と`freecad`(Python)は3OSマトリクス、`bundle`が3OSで`tauri build`(未署名・成果物は保存しない)。`spec`(gen_spec --check)は生成結果がOSに依らないのでUbuntuのみ。OS別のビルド依存は`docs/02-getting-started.md`。ngspice探索・PDFフォントはOS別に解決(M6) |
 | 配布パッケージ/自動更新 | 🔶 | `release.yml`(GitHubのリリース公開`release: published`/手動=既存リリースのタグ指定)がtauri-actionでmacOS `.dmg`(arm64/x86_64)・Windows `.msi`/NSIS・Linux `.AppImage`/`.deb`/`.rpm`をビルドし、そのリリースへ添付(`releaseId`)。バージョンはタグ`vX.Y.Z`(数字のみ。MSIの制約)をランナー上の`tauri.conf.json`へ書き込む。**アプリ内アップデート**(2026-10-16): tauri-plugin-updater(確認先=最新リリースの`latest.json`、署名はリポジトリのシークレット`TAURI_SIGNING_PRIVATE_KEY`、公開鍵は`tauri.conf.json`)+`src-tauri/src/updates.rs`(開発ビルド=確認しない/Linuxの.deb・.rpm=知らせるだけ)+`stores/updates.ts`(起動時の確認・今すぐ確認・未保存確認つき更新と再起動・後で)+設定「アップデート」欄+`UpdateNotice.vue`。コード署名・notarizationは公開後 |
-| 自動保存・クラッシュ復旧 | ⬜ | 未着手 |
-| i18n | ✅ | 6言語(en/ja/zh/es/fr/de)のカタログ+言語設定(即時反映)。全カタログのキー・プレースホルダ・複数形の一致をテストで強制。UI文字列はカタログ必須、翻訳者向け手順は`specs/i18n.md` §6。**翻訳率はen/jaが100%、zh/es/fr/deは約6割**(残りは英語のまま。テストでは区別できない)(M6) |
+| 自動保存・クラッシュ復旧 | 🔶 | 一定間隔(既定5分。設定>一般>保存)で復元用のファイルへ書く(`madake-core/src/autosave.rs`、`src-tauri/src/recovery.rs`、`src/stores/recovery.ts`)。プロジェクトファイルは上書きしない。異常終了後の起動時に「図面の復元」を表示し、ホームタブの「バックアップから復元」で現在のファイル、1つ前の保存(.bak)、自動保存から選べる。未実装: `.bak`を残さない設定(11節)、ファイルを開いているときにほかの図面の自動保存を選ぶ入口。実機での確認は未実施 |
+| i18n | ✅ | 6言語(en/ja/zh/es/fr/de)のカタログ+言語設定(即時反映)。初回はシステムの言語で表示し、ショートカットの修飾キーはOSに合わせる(`src/i18n/platform.ts`)。全カタログのキー・プレースホルダ・複数形の一致をテストで強制。UI文字列はカタログ必須、翻訳者向け手順は`specs/i18n.md` §6。**翻訳率はen/jaが100%、zh/es/fr/deは約6割**(残りは英語のまま。テストでは区別できない)(M6) |
 | コミュニティ整備 | ✅ | `CONTRIBUTING.md`(+ja)・`CODE_OF_CONDUCT.md`・`SECURITY.md`・Issue/PRテンプレート・`scripts/audit_confidential.py`(社外秘用語の履歴監査)(M6) |
 | 公開手順書 | ✅ | `internal/release-runbook.md`: 機密の最終確認(唯一のゲート)→公開方法のA/B案→可視性・トピック・脆弱性報告窓口→タグと配布物→公開後の初動。**不可逆操作なので実行はしていない**(M6) |
 

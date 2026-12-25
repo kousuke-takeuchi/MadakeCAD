@@ -2080,6 +2080,7 @@
     "autosaveFailed": "No se pudo autoguardar",
     "title": "Recuperación de planos",
     "lead": "MadakeCAD se cerró antes de guardar los cambios. Puede restaurar el contenido autoguardado.",
+    "leadRemaining": "Quedan autoguardados con contenido no guardado. Puede restaurar el contenido autoguardado.",
     "file": "Archivo",
     "autosavedAt": "Autoguardado el",
     "savedAt": "Último guardado",

@@ -8,7 +8,7 @@ const sources = import.meta.glob("./**/*.vue", { query: "?raw", eager: true, imp
 
 /** フッタ (`class="footer"`、ポップオーバーの`popover-actions`など) の中身を、ファイルごとに取り出す。 */
 function footers(source: string): string[] {
-  const pattern = /\n( *)<(footer|div) class="(?:footer|dfoot|actions|popover-actions)[^"]*"[^>]*>(.*?)\n\1<\/\2>/gs;
+  const pattern = /\n( *)<(footer|div) class="(?:footer|dfoot|rc-foot|actions|popover-actions)[^"]*"[^>]*>(.*?)\n\1<\/\2>/gs;
   return [...source.matchAll(pattern)].map((m) => m[3]);
 }
 
