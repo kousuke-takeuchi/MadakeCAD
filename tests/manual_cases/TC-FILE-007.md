@@ -14,9 +14,9 @@ howto: how-to/file/save-project
 ## Step
 ウィンドウの閉じるボタンをクリックする
 ## Expect
-「保存していない編集があります。破棄して続けますか?」と表示される
+「「demo-conveyor.mdkproj」への変更を保存しますか。」と表示される
 
 ## Step
-［No］（Windowsでは［いいえ］）をクリックする
+［キャンセル］をクリックする
 ## Expect
 ウィンドウは閉じず、編集内容が表示されたままになる
