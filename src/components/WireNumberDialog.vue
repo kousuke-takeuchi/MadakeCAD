@@ -100,7 +100,6 @@ async function run() {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("wireNumbers.cancel") }}</button>
         <button
           class="btn primary"
           :disabled="wireNumbers.running || !wireNumbers.startValid"
@@ -108,6 +107,7 @@ async function run() {
         >
           {{ wireNumbers.running ? t("wireNumbers.running") : t("wireNumbers.run") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("wireNumbers.cancel") }}</button>
       </div>
     </div>
   </div>

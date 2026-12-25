@@ -112,7 +112,6 @@ async function apply() {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("templates.cancel") }}</button>
         <button
           class="btn primary"
           :disabled="!templates.selected || templates.running"
@@ -120,6 +119,7 @@ async function apply() {
         >
           {{ templates.running ? t("templates.applying") : t("templates.apply") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("templates.cancel") }}</button>
       </div>
     </div>
   </div>

@@ -256,11 +256,11 @@ function report(result: Awaited<ReturnType<typeof macros.save>>) {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="macros.cancelSave()">
-          {{ t("macros.cancel") }}
-        </button>
         <button class="btn primary" :disabled="!macros.canSave" @click="save()">
           {{ saveLabel }}
+        </button>
+        <button class="btn secondary" @click="macros.cancelSave()">
+          {{ t("macros.cancel") }}
         </button>
       </div>
 

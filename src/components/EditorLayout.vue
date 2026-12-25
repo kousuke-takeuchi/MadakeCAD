@@ -37,6 +37,9 @@ import TitleBar from "./TitleBar.vue";
 import SettingsDialog from "./settings/SettingsDialog.vue";
 import ToastHost from "./ToastHost.vue";
 import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
+import RecoveryDialog from "./RecoveryDialog.vue";
+import BackupRestoreDialog from "./BackupRestoreDialog.vue";
+import { useRecoveryStore } from "../stores/recovery";
 import { useRevisionsStore } from "../stores/revisions";
 import { useProjectInfoStore } from "../stores/projectInfo";
 import { useSheetPaperStore } from "../stores/sheetPaper";
@@ -62,6 +65,7 @@ const wireNumbers = useWireNumbersStore();
 const terminals = useTerminalsStore();
 const plcIo = usePlcIoStore();
 const reportDialog = useReportDialogStore();
+const recovery = useRecoveryStore();
 const pdfBook = usePdfBookStore();
 const macros = useMacrosStore();
 const nameplates = useNameplatesStore();
@@ -99,7 +103,9 @@ function anyModalOpen(): boolean {
     frameEditor.open ||
     frameTemplates.open ||
     templates.open ||
-    blockEditor.active
+    blockEditor.active ||
+    recovery.dialogOpen ||
+    recovery.backup !== null
   );
 }
 
@@ -295,6 +301,8 @@ onBeforeUnmount(() => {
     <SymbolEditorDialog />
     <FrameEditorDialog />
     <BlockEditorDialog />
+    <RecoveryDialog />
+    <BackupRestoreDialog />
     <UnsavedChangesDialog />
   </div>
 </template>

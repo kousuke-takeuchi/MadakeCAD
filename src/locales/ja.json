@@ -20,8 +20,13 @@
     "general": {
       "languageGroup": "言語",
       "displayLanguage": "表示言語:",
-      "languageHint": "既定は英語。変更は即時反映(再起動不要)。中国語・スペイン語・フランス語・ドイツ語のカタログはコミュニティで保守し、未訳の文字列は英語になります。",
-      "languageChangedLog": "設定: 表示言語を{language}にしました"
+      "languageHint": "初回はシステムの言語で表示します。変更はすぐに反映されます (再起動は不要です)。中国語、スペイン語、フランス語、ドイツ語は一部が未翻訳で、未翻訳の文言は英語で表示します。",
+      "languageChangedLog": "設定: 表示言語を{language}にしました",
+      "saveGroup": "保存",
+      "autosaveEnabled": "自動保存する",
+      "autosaveInterval": "自動保存の間隔:",
+      "autosaveMinutes": "分",
+      "autosaveHint": "自動保存は復元用のファイルに書き込みます。プロジェクトファイルは上書きしません。"
     },
     "agent": {
       "providerGroup": "プロバイダ",
@@ -40,7 +45,7 @@
       "detecting": "検出中...",
       "settingsGroup": "エージェント設定",
       "autoApprove": "自動許可モード",
-      "autoApproveDesc": "確認なしでClaudeが図面編集を続行します。全編集はundoで戻せます (A1では常に自動適用)",
+      "autoApproveDesc": "確認なしでClaudeが図面の編集を続けます。すべての編集は元に戻せます (現在は常に自動で適用します)",
       "autoRead": "図面の自動読み取り",
       "autoReadDesc": "会話開始時にプロジェクトとネットリストを共有します",
       "advancedGroup": "詳細設定",
@@ -63,7 +68,7 @@
       "apiGroup": "Anthropic API",
       "apiKeyLabel": "APIキー:",
       "apiKeyPlaceholder": "sk-ant-...",
-      "apiKeyHint": "キーはOSのキーチェーン (macOSキーチェーン / Windows資格情報マネージャ / Secret Service) に保存します。設定ファイルには書き込まず、保存後に再表示することもありません。",
+      "apiKeyHint": "キーはOSのキーチェーン (macOSキーチェーン / Windows資格情報マネージャー / Secret Service) に保存します。設定ファイルには書き込みません。保存後は再表示しません。",
       "apiKeySave": "保存",
       "apiKeyRemove": "削除",
       "apiKeyEmpty": "APIキーを入力してから保存してください。",
@@ -162,7 +167,7 @@
     "title": "改訂欄の編集",
     "close": "閉じる",
     "note": "ISO 7200 / JIS Z 8311: 表題欄の直上に、古い改訂から下へ積む(最新が最上段)",
-    "hint": "記号は自動で次のアルファベット。保存でCommand実行(undo可)、図枠の改訂欄と表題欄Rev.が更新される",
+    "hint": "記号は自動で次のアルファベットになります。保存すると、図枠の改訂欄と表題欄のRev.が更新されます。保存は1回の編集です (Cmd+Zで元に戻せます)。",
     "col": {
       "mark": "記号",
       "date": "日付",
@@ -178,7 +183,7 @@
     "save": "保存",
     "saving": "保存中...",
     "openLog": "改訂欄: 「{sheet}」を編集します",
-    "savedLog": "改訂欄: {count}行を保存しました (⌘Zで元に戻せます)",
+    "savedLog": "改訂欄: {count}行を保存しました (Cmd+Zで元に戻せます)",
     "unchangedLog": "改訂欄: 変更なしで閉じました",
     "noSheetLog": "改訂欄: シートが開かれていません"
   },
@@ -250,6 +255,8 @@
     "jumpLog": "クロスリファレンス: {address} ({sheet}) へジャンプしました"
   },
   "ribbon": {
+    "restoreGroup": "復元",
+    "restoreFromBackup": "バックアップから復元...",
     "tab": {
       "home": "ホーム",
       "project": "プロジェクト",
@@ -411,8 +418,8 @@
     "folderHintLog": "図枠テンプレート: {path} へ.jsonを置くと一覧に並びます"
   },
   "symbolEditor": {
-    "title": "シンボルエディター",
-    "titleWith": "シンボルエディター — {name}",
+    "title": "シンボルエディタ",
+    "titleWith": "シンボルエディタ — {name}",
     "library": "ライブラリ: ユーザー",
     "kind": "種別: ユーザーシンボル",
     "close": "閉じる",
@@ -553,6 +560,7 @@
     "saveTitle": "回路マクロとして保存",
     "close": "閉じる",
     "ribbonSave": "マクロとして保存",
+    "ribbonFolder": "マクロのフォルダ",
     "nameRow": "名前",
     "namePlaceholder": "例: モータ起動回路",
     "categoryRow": "カテゴリ",
@@ -571,10 +579,10 @@
     "compareSaved": "A (登録済)",
     "compareCurrent": "{key} (今回の選択)",
     "overwriteTitle": "バリアント{key}を上書きしますか?",
-    "overwriteBody": "「{name}」のバリアント{key}を今回の選択 ({count}エンティティ) で置き換えます。他のバリアントと値セットはそのまま残ります。",
+    "overwriteBody": "「{name}」のバリアント{key}を今回の選択 ({count}個の要素) で置き換えます。他のバリアントと値セットはそのまま残ります。",
     "saveToFree": "別のバリアント ({key}) に保存",
     "overwrite": "上書き",
-    "previewCount": "選択範囲のプレビュー: {count} エンティティ",
+    "previewCount": "選択範囲のプレビュー: {count}個の要素",
     "saveHint": "参照記号・線番は保存時のまま記録し、挿入時に再採番/クリアされます。保存先: {path}",
     "cancel": "キャンセル",
     "save": "保存",
@@ -602,7 +610,7 @@
     "placeholderColCurrent": "現在値",
     "placeholderColKey": "キー",
     "placeholderKeyPlaceholder": "例: rating",
-    "placeholderFieldValue": "型番・値",
+    "placeholderFieldValue": "型番/値",
     "placeholderEmpty": "選択範囲にキーを付けられるシンボルがありません。",
     "valueSetSection": "値セット",
     "valueSetAdd": "+ 値セットを追加",
@@ -613,7 +621,7 @@
     "place": "配置 (R=回転 / Tab=バリアント)",
     "placeLog": "マクロ「{name}」を配置します。位置をクリックしてください (R: 回転、Tab: バリアントの切り替え、Esc: 解除)",
     "issue": "マクロを読み込めません: {path} ({message})",
-    "copiedLog": "{count}個の要素をコピーしました (⌘V で貼り付けます。参照記号は自動で振り直されます)",
+    "copiedLog": "{count}個の要素をコピーしました (Cmd+V で貼り付けます。参照記号は自動で振り直されます)",
     "pasteLog": "貼り付ける位置をクリックしてください (R: 回転、Esc: 解除)",
     "folderOpenedLog": "マクロ: {path} を開きました",
     "folderHintLog": "マクロ: 置き場は {path} です"
@@ -686,7 +694,7 @@
     "wiredWarning": "ピン {pins} は配線済みです。番号を変える・削除すると接続が外れます",
     "placeHint": "「配置」でカーソルにゴーストが付きます (Rで回転・Escで解除)",
     "placeLog": "ブロック ({pins}ピン) を配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
-    "applyHint": "適用すると1回の編集として履歴に載ります (⌘Zで戻せます)",
+    "applyHint": "適用すると1回の編集として履歴に載ります (Cmd+Zで戻せます)",
     "apply": "適用",
     "cancel": "キャンセル",
     "editPins": "ピン表を編集…",
@@ -711,10 +719,10 @@
     "levelsHint": "1〜{max} (ピン番号に段記号が付く: 1a, 1b, …)",
     "place": "配置",
     "partsDb": "部品DB (グローバルマスタ)",
-    "partsHint": "選択して配置すると型番・定格が図面に設定されます (登録は madake parts / AIチャットから)",
+    "partsHint": "選択して配置すると、型番と定格が図面に設定されます (部品の登録はAIチャットから行えます)",
     "placeLog": "シンボルを配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
     "placePartLog": "部品 {part} を配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
-    "noSymbolLog": "部品 {part}: 既定シンボルが未設定または不明です (symbol_id: {symbol})",
+    "noSymbolLog": "部品 {part}: 既定のシンボルが未設定か、見つかりません (シンボル: {symbol})",
     "terminalBlock": "端子台(N極)",
     "connector": "コネクタ(N極)",
     "category": {
@@ -775,7 +783,7 @@
     "ribbonButton": "PDF一括",
     "title": "図面一式をPDF1ファイルへ",
     "close": "閉じる",
-    "note": "ページ順は 表紙(プロジェクト名・シート一覧・最新改訂) → 回路図の全シート → 選んだ帳票",
+    "note": "ページの順番は、表紙 (プロジェクト名、シート一覧、最新の改訂)、全シート (回路図と盤レイアウト)、選択した帳票です。",
     "reportsLabel": "含める帳票:",
     "coverLabel": "表紙:",
     "cover": "表紙を付ける",
@@ -815,7 +823,7 @@
     "swapHint": "選んだ端子の内部側と外部側を入れ替えます (もう一度押すと戻ります)",
     "swapped": "スワップ",
     "swapLog": "{reference}: 端子 {terminals} の内外を入れ替えました",
-    "jumperHint": "隣り合う端子を選んでサドルジャンパを掛けます。編集はCommand経由なのでCmd+Zで戻せます",
+    "jumperHint": "隣り合う端子を選択して、サドルジャンパを取り付けます。Cmd+Zで元に戻せます。",
     "check": "端子台チェック",
     "checkPending": "未チェック",
     "checkOk": "問題なし",
@@ -825,7 +833,7 @@
     "insertSpare": "予備挿入",
     "spareInsert": {
       "title": "予備端子の挿入",
-      "description": "update_entity 1回 (symbol_id + terminal_numbers)",
+      "description": "指定した位置に予備端子を挿入します。挿入は1回の編集です (Cmd+Zで元に戻せます)。",
       "positionLabel": "挿入位置:",
       "positionEnd": "末尾",
       "positionAfter": "{after}の後ろ",
@@ -850,7 +858,7 @@
     "levels": {
       "label": "段数",
       "description": "この端子台を単段⇔多段に切り替えます。ピン配置・チャート・接続図がすべて追従します。",
-      "hint": "消える段に結線・ジャンパ・ピングループ・付属品の指定が残っていると、段を減らす操作は拒否されます。段数1は`_1l`の別名ではなく単段のsymbol_idへ戻ります。",
+      "hint": "減らす段に配線、ジャンパ、ピングループ、付属品の指定が残っている場合、段数は減らせません。",
       "range": "1〜{max}。範囲外 (0段・4段以上) は拒否",
       "preview": "プレビュー",
       "previewNumbers": "端子番号 {from} → {to}",
@@ -896,7 +904,7 @@
       "cancel": "キャンセル",
       "apply": "適用",
       "description": "この端子台の全端子をピン順に振り直します。チャート・端子接続図・図面がまとめて追従します。",
-      "note": "ジャンパ・ピングループの指定も同じコマンドで新しい番号へ書き換わるので、⌘Z一発で元に戻ります。",
+      "note": "ジャンパとピングループの指定も、同時に新しい番号へ書き換えます。Cmd+Zで元に戻せます。",
       "jumpers": "ジャンパ {from} → {to}",
       "issueDuplicate": "端子番号が重複します ({label} が{count}件)。図面は変更されません",
       "issueEmpty": "端子番号が空欄になります。図面は変更されません",
@@ -914,7 +922,7 @@
       "search": "型番・品名で検索",
       "results": "結果 ({count}件)",
       "empty": "端子台の部品が見つかりません",
-      "hint": "種別は部品DBの terminal_kind 列。割当時に端子台へ写し、チャートの「型番」と端子台チェックが読みます",
+      "hint": "種別は部品DBに登録した端子台の種別です。割り当てると端子台に反映され、端子台チャートの「型番」と端子台チェックに使われます。",
       "cancel": "キャンセル",
       "apply": "割当",
       "assignedLog": "端子台: {reference} に型番 {partNo} を割り当てました (Cmd+Zで元に戻せます)"
@@ -972,7 +980,7 @@
     "noModules": "PLCモジュールがまだ置かれていません。「部品挿入」から配置してください(部品DBのカテゴリ「plc」)",
     "importCsv": "CSV読み込み…",
     "save": "保存",
-    "generateSheet": "I/O図面ページを生成",
+    "generateSheet": "I/O図面を生成",
     "generateTitle": "I/O図面の生成設定",
     "ladderGroup": "ラダー",
     "ladderStyle": {
@@ -1008,7 +1016,7 @@
     "saveOptions": "この設定をプロジェクトに保存 (次回の生成の初期値)"
   },
   "search": {
-    "placeholder": "検索 (参照記号・型番・ネット)",
+    "placeholder": "検索 (参照記号、型番/値、ネット)",
     "count": "{count}件",
     "hint": "Enter=次の結果へ、Shift+Enter=前へ、Esc=閉じる",
     "close": "閉じる",
@@ -1017,13 +1025,13 @@
     "filter": {
       "all": "すべて",
       "reference": "参照記号",
-      "value": "型番",
+      "value": "型番/値",
       "net": "ネット",
       "text": "テキスト"
     },
     "kind": {
       "reference": "参照記号",
-      "value": "型番",
+      "value": "型番/値",
       "net": "ネット名",
       "wireNo": "線番",
       "text": "注記テキスト"
@@ -1138,14 +1146,14 @@
       "connectFailedLog": "AGENT   エージェント接続に失敗: {error}",
       "emptyConnected": "図面について指示してください。編集は自動で適用され、あとから元に戻せます。",
       "emptyDisconnected": "使えるAIプロバイダがありません。設定 > エージェント で選んでください (Claude Code CLI・APIキー・Copilot CLI・Ollama など)。",
-      "replyPlaceholder": "返信を入力... (⌘Enter / Ctrl+Enter で送信、Enter は改行)"
+      "replyPlaceholder": "返信を入力... (Cmd+Enter で送信、Enter は改行)"
     },
     "panel": {
       "titleActive": "回路エージェント",
       "titleNew": "新規エージェント",
       "expand": "展開",
       "minimize": "最小化",
-      "placeholder": "何でも指示できます... (例: 24V系にヒューズを追加して) — ⌘Enter / Ctrl+Enter で送信"
+      "placeholder": "何でも指示できます... (例: 24V系にヒューズを追加して) — Cmd+Enter で送信"
     },
     "message": {
       "working": "エージェントが作業しています...",
@@ -1167,10 +1175,10 @@
     "composer": {
       "addContext": "コンテキストに追加",
       "stop": "停止",
-      "send": "送信 (⌘Enter / Ctrl+Enter)",
+      "send": "送信 (Cmd+Enter)",
       "sendFailedLog": "AGENT   送信に失敗しました (詳細はチャットのエラー表示を参照)",
       "cancelFailedLog": "AGENT   キャンセル失敗: {error}",
-      "interrupt": "割り込んで送信 (⌘Enter / Ctrl+Enter) — 実行中のターンを中断して送ります"
+      "interrupt": "割り込んで送信 (Cmd+Enter) — 実行中のターンを中断して送ります"
     },
     "context": {
       "head": "コンテキストに追加",
@@ -1348,13 +1356,13 @@
     "ribbonButton": "プロジェクト情報",
     "title": "プロジェクト情報",
     "close": "閉じる",
-    "note": "名前・番号はプロジェクト単位です。会社名・図番・表題は全シートの表題欄へ一括で書き込まれます。",
+    "note": "プロジェクト名とプロジェクト番号は、プロジェクト全体の設定です。会社名と表題は、全シートの表題欄に書き込みます。図番は、図番が空のシートと、共通の図番のシートに書き込みます。",
     "name": "プロジェクト名",
     "no": "プロジェクト番号",
     "company": "会社名",
     "drawingNo": "図番",
     "titleBlockTitle": "表題",
-    "hint": "保存はコマンド1回 (undo可)。変更した欄だけが送られます。表題欄の欄は全シートを上書きします。ここに出ている会社名・図番・表題は表示中のシートから読んだ値で、保存すると全シートへ同じ値が入ります。",
+    "hint": "変更した項目だけを保存します。会社名と表題には、表示中のシートの値を表示します。図番には、複数のシートで共通の図番を表示します。独自の図番を持つシートの図番は変わりません。保存は1回の編集です (Cmd+Zで元に戻せます)。",
     "cancel": "キャンセル",
     "save": "保存",
     "saving": "保存中...",
@@ -1366,12 +1374,12 @@
     "ribbonButton": "用紙",
     "title": "用紙変更 — {sheet}",
     "close": "閉じる",
-    "note": "既存のエンティティは座標を保ったまま動かず、消えもしません。新しい用紙の外に出たものはERC警告として報告されます。",
+    "note": "既存の要素は、位置を保ったまま残ります。新しい用紙の外に出た要素は、ERCの警告として報告されます。",
     "size": "サイズ",
     "orientation": "向き",
     "landscape": "横",
     "portrait": "縦",
-    "hint": "保存はコマンド1回 (undo可)。",
+    "hint": "保存は1回の編集です (Cmd+Zで元に戻せます)。",
     "cancel": "キャンセル",
     "save": "保存",
     "saving": "保存中...",
@@ -1389,13 +1397,13 @@
     "errorHint": "未配置部品の一覧を読めませんでした: {error}",
     "status": {
       "sized": "部品DBの外形",
-      "default": "寸法から自動",
+      "default": "既定の外形",
       "unregistered": "未登録"
     },
     "statusHint": {
       "sized": "外形寸法は部品DBに登録されているものです。",
-      "default": "この型番の外形が部品DBに無いため、既定の矩形で置きます。",
-      "unregistered": "型番がまだ入っていないため、既定の矩形で置きます。"
+      "default": "この型番の外形が部品DBに無いため、既定の外形 (矩形) で配置します。",
+      "unregistered": "型番が未入力のため、既定の外形 (矩形) で配置します。"
     },
     "placeLog": "盤: {reference} を配置します。盤面をクリック (Rで向き、Escで中止)",
     "placedLog": "盤: {reference} {part} を配置しました (Cmd+Zで戻せます)",
@@ -1524,7 +1532,14 @@
     "importFailed": "ファイルを読み込めませんでした",
     "exportFailed": "ファイルを書き出せませんでした",
     "reportFailed": "帳票を作成できませんでした",
-    "newFailed": "新しいプロジェクトを作成できませんでした"
+    "newFailed": "新しいプロジェクトを作成できませんでした",
+    "imported": "ファイルを読み込みました",
+    "importedCounts": "シンボル {symbols} 個、配線 {wires} 本、ラベル {labels} 個を読み込みました。",
+    "importedSkipped": "読み込まなかった種類が {count} 件あります: {items}",
+    "importedWarnings": "注意: {items}",
+    "exportedPartly": "一部を書き出せませんでした",
+    "exportedSkipped": "書き出せなかった要素: {items}",
+    "more": "{items}、ほか {count} 件"
   },
   "failure": {
     "notFoundRead": "ファイルが見つかりません。移動または削除された可能性があります。",
@@ -1661,7 +1676,7 @@
   },
   "fileTabs": {
     "lastSheetLog": "最後のシートは削除できません",
-    "deleteConfirm": "このシートを削除しますか?(undoで戻せます)"
+    "deleteConfirm": "このシートを削除しますか。(Cmd+Zで元に戻せます)"
   },
   "properties": {
     "title": "プロパティ",
@@ -1844,7 +1859,7 @@
     }
   },
   "ui": {
-    "welcome": "W: 配線 / Delete: 削除 / ⌘Z (Ctrl+Z): 元に戻す / F: 全体表示",
+    "welcome": "W: 配線 / Delete: 削除 / Cmd+Z: 元に戻す / F: 全体表示",
     "wireHint": "配線: クリックで点を追加します。Enter または右クリックで確定、Esc で取り消し、/ で折れ曲がりの向きを切り替えます"
   },
   "cable": {
@@ -1920,7 +1935,7 @@
       "pitchAuto": "自動",
       "distributeH": "水平に等間隔",
       "distributeV": "垂直に等間隔",
-      "hint": "Command 1回でundo一発。レール上の部品は上下方向には動かさない。",
+      "hint": "整列は1回の編集です (Cmd+Zで元に戻せます)。レール上の部品は上下方向に移動しません。",
       "doneLog": "盤: {count}個を{mode}に揃えました (Cmd+Zで元に戻せます)",
       "distributedLog": "盤: {count}個を等間隔に並べました (Cmd+Zで元に戻せます)",
       "mode": {
@@ -1960,7 +1975,7 @@
       "logo": "ドラッグでロゴ枠を描く (1つ。描き直すと置き換え)",
       "zone": "ゾーンの分割数と目盛の文字を右で設定する"
     },
-    "keysHint": "Shift=水平/垂直\nAlt=スナップ解除\n⌘Z=元に戻す",
+    "keysHint": "Shift=水平/垂直\nAlt=スナップ解除\nCmd+Z=元に戻す",
     "origin": "原点 (0,0) 左上",
     "status": "用紙 {paper} ・ グリッド 1mm ・ {at} mm",
     "hidePlaceholders": "プレースホルダを隠す",
@@ -2058,6 +2073,43 @@
     "discard": "破棄して閉じる",
     "keepEditing": "編集を続ける",
     "savedLog": "図枠: {id} を保存しました (この図枠を使う全シートに反映)"
+  },
+  "recovery": {
+    "stateAutosaved": "自動保存済み {time}",
+    "stateFailed": "保存できませんでした",
+    "autosaveFailed": "自動保存できませんでした",
+    "title": "図面の復元",
+    "lead": "前回、保存する前に MadakeCAD が終了しました。自動保存した内容を復元できます。",
+    "file": "ファイル",
+    "autosavedAt": "自動保存の日時",
+    "savedAt": "最後に保存した日時",
+    "none": "なし",
+    "unreadable": "読み込めません",
+    "neverSaved": "一度も保存していない図面",
+    "contentTitle": "選択したファイルの内容",
+    "autosaveContent": "自動保存の内容:",
+    "savedContent": "最後に保存した内容:",
+    "summary": "シート {sheets} 枚、部品 {parts} 個、配線 {wires} 本",
+    "discard": "自動保存した内容を破棄",
+    "discardConfirm": "選択した {count} 件の自動保存を削除します。元に戻せません。",
+    "restore": "復元して開く",
+    "later": "あとで確認",
+    "close": "閉じる",
+    "backupTitle": "バックアップから復元 - {name}",
+    "kind": "種類",
+    "time": "日時",
+    "content": "内容",
+    "kindCurrent": "現在のファイル",
+    "kindBak": "1 つ前の保存 (.bak)",
+    "kindAutosave": "自動保存",
+    "summaryShort": "シート {sheets} 枚、部品 {parts} 個",
+    "backupWarning": "復元すると、選択した内容を未保存の状態で開きます。現在のファイルは、保存の操作をするまで変わりません。",
+    "cancel": "キャンセル",
+    "noBackup": "バックアップがありません",
+    "noBackupUnsaved": "一度も保存していない図面には、バックアップがありません。",
+    "noBackupFile": "復元できるファイルがありません。",
+    "restoreFailed": "復元できませんでした",
+    "discardFailed": "削除できませんでした"
   },
   "updates": {
     "group": "アップデート",

@@ -40,11 +40,11 @@ shots:
     page: how-to/agent/ask
     steps:
       - {click: {role: tab, name: "エージェント"}}
-      - {fill: {placeholder: "返信を入力... (⌘Enter / Ctrl+Enter で送信、Enter は改行)", value: "制御回路シートの24V系にヒューズを追加して"}}
+      - {fill: {placeholder: "返信を入力... (Cmd+Enter で送信、Enter は改行)", value: "制御回路シートの24V系にヒューズを追加して"}}
     marks:
       - {role: tab, name: "エージェント", n: 1}
-      - {placeholder: "返信を入力... (⌘Enter / Ctrl+Enter で送信、Enter は改行)", n: 2}
-      - {role: button, name: "送信 (⌘Enter / Ctrl+Enter)", n: 3}
+      - {placeholder: "返信を入力... (Cmd+Enter で送信、Enter は改行)", n: 2}
+      - {role: button, name: "送信 (Cmd+Enter)", n: 3}
   - id: agent-ask-context
     role: none
     url: /

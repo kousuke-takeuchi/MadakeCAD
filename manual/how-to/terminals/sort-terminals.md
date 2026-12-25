@@ -5,11 +5,11 @@
 :::{admonition} 前提
 :class: prereq
 1. 端子台を配置したシートを表示していること。
-2. 端子台エディターの開き方は{doc}`/how-to/terminals/open-editor`を参照してください。
+2. 端子台エディタの開き方は{doc}`/how-to/terminals/open-editor`を参照してください。
 :::
 
 :::{div} flow
-- 端子台エディター
+- 端子台エディタ
 - ［並べ替え:］
 - 順番を選択
 :::
@@ -18,11 +18,11 @@
 
 :::{admonition} 画面写真（準備中）
 :class: shot-todo
-`terminals-sort-editor`: 端子台エディターのツールバー。手順2の位置に番号を付ける。
+`terminals-sort-editor`: 端子台エディタのツールバー。手順2の位置に番号を付ける。
 :::
 
 :::{div} steps
-1. 端子台エディターを開きます。
+1. 端子台エディタを開きます。
 2. ［並べ替え:］で順番を選択します。
 :::
 

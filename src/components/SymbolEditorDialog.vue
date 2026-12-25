@@ -327,10 +327,10 @@ async function openFolder() {
           <button class="btn secondary" @click="discard">{{ t("symbolEditor.discard") }}</button>
         </template>
         <template v-else>
-          <button class="btn secondary" @click="close">{{ t("symbolEditor.cancel") }}</button>
           <button class="btn primary" :disabled="!editor.canSave" @click="save">
             {{ t(editor.saving ? "symbolEditor.saving" : "symbolEditor.save") }}
           </button>
+          <button class="btn secondary" @click="close">{{ t("symbolEditor.cancel") }}</button>
         </template>
       </div>
     </div>
