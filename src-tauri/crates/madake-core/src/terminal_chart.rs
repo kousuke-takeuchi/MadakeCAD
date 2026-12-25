@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::conn::{pin_connections, unique_names, wire_far_dest, PinConnection};
+use crate::draft::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, Wire};
 use crate::netlist::{segment_distance, transform_local, CONNECT_EPS};
@@ -1568,56 +1569,110 @@ pub fn terminal_charts_csv(project: &Project) -> String {
     out
 }
 
-/// 端子台チェック: 未結線の端子 (Info) と不正なジャンパ (Error) を報告する。
-pub fn check_terminal_block(sheet: &Sheet, tb_id: EntityId) -> Vec<Diagnostic> {
+/// 端子台チェックの指摘1件。
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TerminalCheckMessage {
+    pub severity: Severity,
+    /// 診断コード ([`JUMPER_INVALID`] など)。
+    pub code: String,
+    /// 端子台の参照記号 (例 "TB1")。
+    pub reference: String,
+    /// 対象の端子番号。指定 (ジャンパ・付属品) そのものの指摘はNone。
+    pub terminal: Option<String>,
+    pub sheet_id: SheetId,
+    /// 端子台シンボルのentity id。
+    pub entity_id: EntityId,
+    /// 利用者向けの本文。
+    pub message: String,
+}
+
+impl From<TerminalCheckMessage> for Diagnostic {
+    fn from(m: TerminalCheckMessage) -> Self {
+        Diagnostic {
+            severity: m.severity,
+            code: m.code,
+            message: m.message,
+            sheet_id: m.sheet_id,
+            entity_ids: vec![m.entity_id],
+        }
+    }
+}
+
+/// 端子台1つ分の指摘 (ジャンパ → 付属品 → 内外スワップ → 予備端子の順)。
+fn strip_messages(sheet: &Sheet, tb_id: EntityId) -> Vec<TerminalCheckMessage> {
     let Some(chart) = terminal_chart(sheet, tb_id) else {
         return Vec::new();
     };
-    let mut diags: Vec<Diagnostic> = chart
-        .jumper_issues
-        .iter()
-        .map(|i| Diagnostic {
-            severity: Severity::Error,
-            code: i.code.clone(),
-            message: format!(
-                "端子台 {} のジャンパ「{}」: {}",
-                chart.reference, i.text, i.message
-            ),
-            sheet_id: sheet.id,
-            entity_ids: vec![tb_id],
+    let tb = &chart.reference;
+    let message = |severity, code: &str, terminal: Option<&String>, message: String| TerminalCheckMessage {
+        severity,
+        code: code.to_string(),
+        reference: tb.clone(),
+        terminal: terminal.cloned(),
+        sheet_id: sheet.id,
+        entity_id: tb_id,
+        message,
+    };
+    let jumpers = chart.jumper_issues.iter().map(|i| {
+        message(Severity::Error, &i.code, None, format!("端子台 {tb} のジャンパ「{}」: {}", i.text, i.message))
+    });
+    let accessories = chart.accessory_issues.iter().map(|i| {
+        message(Severity::Warning, ACCESSORY_INVALID, None, format!("端子台 {tb} の付属品「{}」: {}", i.text, i.message))
+    });
+    let swaps = chart.swap_unknown.iter().map(|t| {
+        message(
+            Severity::Warning,
+            TERMINAL_SWAP_UNKNOWN,
+            Some(t),
+            format!("端子台 {tb} の内外スワップ指定にある端子 {t} はこの端子台にありません (無視しました)"),
+        )
+    });
+    let spares = chart.rows.iter().filter(|r| r.spare).map(|r| {
+        message(
+            Severity::Info,
+            TERMINAL_UNCONNECTED,
+            Some(&r.terminal),
+            format!("端子台 {tb} の端子 {} は未結線です (予備端子)", r.terminal),
+        )
+    });
+    jumpers.chain(accessories).chain(swaps).chain(spares).collect()
+}
+
+/// 端子台チェック: 未結線の端子 (Info) と不正なジャンパ (Error) を報告する。
+pub fn check_terminal_block(sheet: &Sheet, tb_id: EntityId) -> Vec<Diagnostic> {
+    strip_messages(sheet, tb_id).into_iter().map(Diagnostic::from).collect()
+}
+
+/// プロジェクト内の全端子台のチェック結果。配置比較用の複製シートは数えない。
+///
+/// 並びは参照記号の自然順 (TB2はTB10の前) → 端子番号の自然順 (番号を持たない指定の指摘が先)。
+pub fn terminal_check_messages(project: &Project) -> Vec<TerminalCheckMessage> {
+    let mut out: Vec<TerminalCheckMessage> = project
+        .real_sheets()
+        .flat_map(|sheet| {
+            terminal_blocks(sheet).into_iter().flat_map(|tb| strip_messages(sheet, tb.id))
         })
         .collect();
-    diags.extend(chart.accessory_issues.iter().map(|i| Diagnostic {
-        severity: Severity::Warning,
-        code: ACCESSORY_INVALID.into(),
-        message: format!(
-            "端子台 {} の付属品「{}」: {}",
-            chart.reference, i.text, i.message
-        ),
-        sheet_id: sheet.id,
-        entity_ids: vec![tb_id],
-    }));
-    diags.extend(chart.swap_unknown.iter().map(|t| Diagnostic {
-        severity: Severity::Warning,
-        code: TERMINAL_SWAP_UNKNOWN.into(),
-        message: format!(
-            "端子台 {} の内外スワップ指定にある端子 {} はこの端子台にありません (無視しました)",
-            chart.reference, t
-        ),
-        sheet_id: sheet.id,
-        entity_ids: vec![tb_id],
-    }));
-    diags.extend(chart.rows.iter().filter(|r| r.spare).map(|r| Diagnostic {
-        severity: Severity::Info,
-        code: TERMINAL_UNCONNECTED.into(),
-        message: format!(
-            "端子台 {} の端子 {} は未結線です (予備端子)",
-            chart.reference, r.terminal
-        ),
-        sheet_id: sheet.id,
-        entity_ids: vec![tb_id],
-    }));
-    diags
+    // 安定ソート: 同じ参照記号・端子の指摘はシート順と規則の順のまま
+    out.sort_by(|a, b| {
+        natural_cmp(&a.reference, &b.reference).then_with(|| match (&a.terminal, &b.terminal) {
+            (Some(x), Some(y)) => natural_cmp(x, y),
+            (x, y) => x.is_some().cmp(&y.is_some()),
+        })
+    });
+    out
+}
+
+/// プロジェクトの検証に載せる端子台の指摘。
+///
+/// 予備端子 ([`TERMINAL_UNCONNECTED`]) は含めない: 配線の無い端子は検証の
+/// `erc.unconnected_pin` がすでに報告するので、二重になる。
+pub fn terminal_diagnostics(project: &Project) -> Vec<Diagnostic> {
+    terminal_check_messages(project)
+        .into_iter()
+        .filter(|m| m.code != TERMINAL_UNCONNECTED)
+        .map(Diagnostic::from)
+        .collect()
 }
 
 #[cfg(test)]
@@ -3341,5 +3396,153 @@ mod tests {
         let chart = terminal_chart(&sheet, id).expect("chart");
         let r = row(&chart, "1");
         assert_eq!((r.internal.as_str(), r.external.as_str(), r.internal_harness.as_str()), ("J1:1", "", "W1"));
+    }
+
+    /// 端子台を1つ持つシートの端子台に属性を足して、プロジェクトにする。
+    fn project_with_tb(reference: &str, poles: usize, attrs: &[(&str, &str)]) -> (Project, EntityId) {
+        let (mut sheet, id) = sheet_with_tb(poles, 0);
+        let Some(Entity::Symbol(tb)) = sheet.entities.get_mut(&id) else { unreachable!() };
+        tb.reference = reference.into();
+        for (k, v) in attrs {
+            tb.attrs.insert(k.to_string(), v.to_string());
+        }
+        let mut project = Project::new("t");
+        project.sheets = vec![sheet];
+        (project, id)
+    }
+
+    /// 2本の端子すべてに配線した端子台。
+    fn wired_project(attrs: &[(&str, &str)]) -> Project {
+        let (mut project, id) = project_with_tb("TB1", 2, attrs);
+        let Entity::Symbol(tb) = project.sheets[0].entities[&id].clone() else { unreachable!() };
+        let def = resolve_symbol(&tb.symbol_id).unwrap();
+        for pin in &def.pins {
+            let at = transform_local(pin.at, &tb);
+            let dx = if pin.at.x < 0.0 { -10.0 } else { 10.0 };
+            let wire = Entity::Wire(Wire {
+                id: Uuid::new_v4(),
+                points: vec![at, Point::new(at.x + dx, at.y)],
+                color: "red".into(),
+                sq: 0.75,
+                length_m: None,
+                part_no: None,
+                net: None,
+                length_source: LengthSource::Manual,
+                dashed: false,
+                weight_mm: None,
+            });
+            project.sheets[0].entities.insert(wire.id(), wire);
+        }
+        project
+    }
+
+    /// A terminal strip with every terminal wired and no faulty setting has no check messages.
+    /// すべての端子に配線があり指定にも誤りが無い端子台には、チェックの指摘が出ない。
+    #[test]
+    fn a_clean_terminal_strip_has_no_check_messages() {
+        let messages = terminal_check_messages(&wired_project(&[("jumpers", "1-2")]));
+        assert!(messages.is_empty(), "{messages:?}");
+    }
+
+    /// A jumper that cannot be read is listed as an error naming the strip and the text entered.
+    /// 読み取れないジャンパは、端子台と入力した内容を示すエラーとして一覧に出る。
+    #[test]
+    fn an_unreadable_jumper_is_listed_with_its_message() {
+        let messages = terminal_check_messages(&wired_project(&[("jumpers", "x")]));
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert_eq!((messages[0].severity, messages[0].code.as_str()), (Severity::Error, JUMPER_INVALID));
+        assert_eq!(messages[0].reference, "TB1");
+        assert_eq!(messages[0].terminal, None);
+        assert_eq!(messages[0].message, "端子台 TB1 のジャンパ「x」: 「端子番号-端子番号」の形式で書いてください");
+    }
+
+    /// A jumper to a terminal the strip does not have is listed as an error.
+    /// 端子台に無い端子を指すジャンパは、エラーとして一覧に出る。
+    #[test]
+    fn a_jumper_to_a_missing_terminal_is_listed() {
+        let messages = terminal_check_messages(&wired_project(&[("jumpers", "2-9")]));
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert_eq!(messages[0].code, JUMPER_UNKNOWN_TERMINAL);
+        assert!(messages[0].message.contains('9'), "{}", messages[0].message);
+    }
+
+    /// An accessory setting that cannot be read is listed as a warning.
+    /// 読み取れない付属品の指定は、警告として一覧に出る。
+    #[test]
+    fn a_broken_accessory_is_listed_as_a_warning() {
+        let messages = terminal_check_messages(&wired_project(&[(ACCESSORIES_ATTR, "abc")]));
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert_eq!((messages[0].severity, messages[0].code.as_str()), (Severity::Warning, ACCESSORY_INVALID));
+        assert!(messages[0].message.starts_with("端子台 TB1 の付属品「abc」: "), "{}", messages[0].message);
+    }
+
+    /// Swapping inside and outside for a terminal the strip does not have is listed as a warning with that terminal number.
+    /// 端子台に無い端子の内外スワップ指定は、その端子番号つきの警告として一覧に出る。
+    #[test]
+    fn an_unknown_swapped_terminal_is_listed_with_its_number() {
+        let messages = terminal_check_messages(&wired_project(&[(SWAPPED_ATTR, "7")]));
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert_eq!(messages[0].code, TERMINAL_SWAP_UNKNOWN);
+        assert_eq!(messages[0].terminal.as_deref(), Some("7"));
+    }
+
+    /// Each terminal without any wire is listed as information with its number.
+    /// 配線の無い端子は1個ずつ、端子番号つきの情報として一覧に出る。
+    #[test]
+    fn each_spare_terminal_is_listed() {
+        let (project, id) = project_with_tb("TB1", 2, &[]);
+        let messages = terminal_check_messages(&project);
+        let listed: Vec<_> = messages.iter().map(|m| (m.severity, m.terminal.as_deref(), m.entity_id)).collect();
+        assert_eq!(listed, vec![(Severity::Info, Some("1"), id), (Severity::Info, Some("2"), id)]);
+        assert_eq!(messages[0].sheet_id, project.sheets[0].id);
+    }
+
+    /// Messages are sorted by strip name and then by terminal number, counting numbers by value so TB2 comes before TB10.
+    /// 指摘は端子台の名前順、次に端子番号順に並び、数字は大きさで比べるのでTB2はTB10より前になる。
+    #[test]
+    fn check_messages_are_ordered_by_strip_then_terminal() {
+        let (mut project, _) = project_with_tb("TB10", 2, &[]);
+        let (other, _) = project_with_tb("TB2", 10, &[("jumpers", "x")]);
+        project.sheets.extend(other.sheets);
+        let keys: Vec<(String, Option<String>)> = terminal_check_messages(&project)
+            .into_iter()
+            .map(|m| (m.reference, m.terminal))
+            .collect();
+        let mut want = vec![("TB2".to_string(), None)];
+        want.extend((1..=10).map(|n| ("TB2".to_string(), Some(n.to_string()))));
+        want.extend((1..=2).map(|n| ("TB10".to_string(), Some(n.to_string()))));
+        assert_eq!(keys, want);
+    }
+
+    /// Strips on a layout-comparison copy sheet are not checked a second time.
+    /// 配置比較用の複製シートの端子台は、二重にチェックしない。
+    #[test]
+    fn copy_sheets_are_not_checked_twice() {
+        let (mut project, _) = project_with_tb("TB1", 2, &[]);
+        let (copy, _) = project_with_tb("TB1", 2, &[]);
+        let original = project.sheets[0].id;
+        project.sheets.extend(copy.sheets.into_iter().map(|mut s| {
+            s.variant_of = Some(original);
+            s
+        }));
+        assert_eq!(terminal_check_messages(&project).len(), 2);
+    }
+
+    /// Project verification reports faulty jumper settings of terminal strips.
+    /// プロジェクトの検証は、端子台の誤ったジャンパ指定を報告する。
+    #[test]
+    fn project_verification_reports_terminal_strip_problems() {
+        let diags = crate::verify::verify_project(&wired_project(&[("jumpers", "x")]));
+        assert_eq!(diags.iter().filter(|d| d.code == JUMPER_INVALID).count(), 1, "{diags:?}");
+    }
+
+    /// Project verification does not repeat unwired terminals, which the unconnected pin check already reports.
+    /// 配線の無い端子は未接続ピンの指摘に出るので、プロジェクトの検証で重ねて報告しない。
+    #[test]
+    fn project_verification_does_not_repeat_spare_terminals() {
+        let (project, _) = project_with_tb("TB1", 2, &[]);
+        let diags = crate::verify::verify_project(&project);
+        assert!(diags.iter().any(|d| d.code == "erc.unconnected_pin"), "{diags:?}");
+        assert!(!diags.iter().any(|d| d.code == TERMINAL_UNCONNECTED), "{diags:?}");
     }
 }

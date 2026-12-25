@@ -117,7 +117,7 @@ pub struct RelayDevice {
     pub reference: String,
     /// コイル (通常1個。2個以上あれば重複配置)。
     pub coils: Vec<RelayFunction>,
-    /// 接点 (図面の読み順: シート番号→ゾーン→id)。この並びが端子対の連番になる。
+    /// 接点 (図面の読み順: シート番号→ゾーン→位置)。この並びが端子対の連番になる。
     pub contacts: Vec<RelayFunction>,
     /// 接点構成の生文字列 (`attrs["contact_config"]`。未設定なら空)。
     pub contact_config_raw: String,
@@ -341,6 +341,8 @@ fn devices_seen_from(project: &Project, sheet_id: SheetId) -> Vec<RelayDevice> {
 /// (シート番号, シート) の並びからリレーデバイスを組み立てる。
 fn collect_devices<'a>(sheets: impl Iterator<Item = (usize, &'a Sheet)>) -> Vec<RelayDevice> {
     let mut by_ref: BTreeMap<String, RelayDevice> = BTreeMap::new();
+    // 読み順の並べ替えに使う配置位置
+    let mut placed: BTreeMap<EntityId, Point> = BTreeMap::new();
     for (sheet_no, sheet) in sheets {
         for entity in sheet.entities.values() {
             let Entity::Symbol(s) = entity else { continue };
@@ -357,6 +359,7 @@ fn collect_devices<'a>(sheets: impl Iterator<Item = (usize, &'a Sheet)>) -> Vec<
                     contacts: Vec::new(),
                     contact_config_raw: String::new(),
                 });
+            placed.insert(s.id, s.at);
             let function = RelayFunction {
                 reference: reference.to_string(),
                 role,
@@ -380,15 +383,38 @@ fn collect_devices<'a>(sheets: impl Iterator<Item = (usize, &'a Sheet)>) -> Vec<
             }
         }
     }
-    let order = |f: &RelayFunction| (f.sheet_no, f.zone.clone(), f.entity_id);
     by_ref
         .into_values()
         .map(|mut d| {
-            d.coils.sort_by_key(order);
-            d.contacts.sort_by_key(order);
+            d.coils.sort_by(|a, b| reading_order(a, b, &placed));
+            d.contacts.sort_by(|a, b| reading_order(a, b, &placed));
             d
         })
         .collect()
+}
+
+/// 図面の読み順: シート → ゾーン (行の英字、列の数) → 上から下 → 左から右。
+/// 同じ位置に重なったものは種別順 (a接点、b接点、c接点)、最後にentity id。
+/// entity idは乱数なので、先に使うとファイルや複製シートごとに端子対が入れ替わる。
+fn reading_order(
+    a: &RelayFunction,
+    b: &RelayFunction,
+    placed: &BTreeMap<EntityId, Point>,
+) -> std::cmp::Ordering {
+    // ゾーンは "A10" が "A2" より前にならないように、行と列に分けて比べる
+    let zone = |f: &RelayFunction| {
+        let mut chars = f.zone.chars();
+        let row = chars.next();
+        (row, chars.as_str().parse::<u32>().unwrap_or(0))
+    };
+    let (pa, pb) = (placed[&a.entity_id], placed[&b.entity_id]);
+    a.sheet_no
+        .cmp(&b.sheet_no)
+        .then_with(|| zone(a).cmp(&zone(b)))
+        .then_with(|| pa.y.total_cmp(&pb.y))
+        .then_with(|| pa.x.total_cmp(&pb.x))
+        .then_with(|| a.role.cmp(&b.role))
+        .then_with(|| a.entity_id.cmp(&b.entity_id))
 }
 
 /// シート1枚分の接点マップ表 (コイルのentity id → 表の行)。SVG・キャンバスの描画はこれを引く。
@@ -2103,5 +2129,109 @@ mod tests {
         let (project, _, coil_id, contact_id) = project_with_copy();
         let annotated = annotated_instances(&project);
         assert!(annotated.contains(&coil_id) && annotated.contains(&contact_id));
+    }
+
+    /// 接点1つを、指定したidで置く (idの順と位置の順を食い違わせるため)。
+    fn contact_with_id(symbol_id: &str, id: u128, x: f64, y: f64) -> Entity {
+        let Entity::Symbol(mut s) = symbol(symbol_id, "K1", x, y) else { unreachable!() };
+        s.id = Uuid::from_u128(id);
+        Entity::Symbol(s)
+    }
+
+    /// 接点の並びを、置いた位置の列にする。
+    fn contact_positions(project: &Project, device: &RelayDevice) -> Vec<(usize, f64, f64)> {
+        device
+            .contacts
+            .iter()
+            .map(|c| match &project.sheet(c.sheet_id).unwrap().entities[&c.entity_id] {
+                Entity::Symbol(s) => (c.sheet_no, s.at.x, s.at.y),
+                _ => unreachable!(),
+            })
+            .collect()
+    }
+
+    /// Contacts in the same zone are numbered from top to bottom, then from left to right, no matter what internal ids they have.
+    /// 同じゾーンにある接点は、内部のidに関係なく、上から下、同じ高さなら左から右の順に番号が付く。
+    #[test]
+    fn contacts_in_one_zone_are_ordered_by_position() {
+        let project = project_with(
+            1,
+            vec![
+                (0, contact_with_id(CONTACT_NO_SYMBOL_ID, 3, 20.0, 20.0)),
+                (0, contact_with_id(CONTACT_NO_SYMBOL_ID, 2, 40.0, 20.0)),
+                (0, contact_with_id(CONTACT_NO_SYMBOL_ID, 1, 20.0, 30.0)),
+            ],
+        );
+        let device = &relay_devices(&project)[0];
+        assert!(device.contacts.iter().all(|c| c.zone == "A1"), "3つとも同じゾーン");
+        assert_eq!(
+            contact_positions(&project, device),
+            vec![(1, 20.0, 20.0), (1, 40.0, 20.0), (1, 20.0, 30.0)]
+        );
+    }
+
+    /// Zones are compared by their column number, so a contact in column 2 comes before one in column 10.
+    /// ゾーンの列は数の大きさで比べるので、2列目の接点は10列目の接点より前に並ぶ。
+    #[test]
+    fn zone_columns_are_ordered_numerically() {
+        let mut project = project_with(1, vec![]);
+        project.sheets[0].zone_cols = 12;
+        for e in [
+            contact_with_id(CONTACT_NO_SYMBOL_ID, 1, 320.0, 20.0),
+            contact_with_id(CONTACT_NO_SYMBOL_ID, 2, 50.0, 20.0),
+        ] {
+            project.sheets[0].entities.insert(e.id(), e);
+        }
+        let zones: Vec<String> =
+            relay_devices(&project)[0].contacts.iter().map(|c| c.zone.clone()).collect();
+        assert_eq!(zones, vec!["A2", "A10"]);
+    }
+
+    /// Each pin pair stays with the same position on a duplicated sheet, although every copied part gets a new id.
+    /// シートを複製すると部品のidは変わるが、端子対と接点の位置の組み合わせは変わらない。
+    #[test]
+    fn pin_pairs_keep_their_positions_on_a_duplicated_sheet() {
+        let project = project_with(
+            2,
+            vec![
+                (0, contact_with_id(CONTACT_NO_SYMBOL_ID, 11, 20.0, 20.0)),
+                (0, contact_with_id(CONTACT_NC_SYMBOL_ID, 12, 20.0, 30.0)),
+                (1, contact_with_id(CONTACT_NO_SYMBOL_ID, 22, 20.0, 20.0)),
+                (1, contact_with_id(CONTACT_NC_SYMBOL_ID, 21, 20.0, 30.0)),
+            ],
+        );
+        let device = &relay_devices(&project)[0];
+        let positions = contact_positions(&project, device);
+        let pairs: Vec<(String, f64)> = device
+            .contact_map()
+            .into_iter()
+            .zip(&positions)
+            .map(|(row, p)| (row.terminals, p.2))
+            .collect();
+        assert_eq!(
+            pairs,
+            vec![
+                ("13-14".to_string(), 20.0),
+                ("21-22".to_string(), 30.0),
+                ("33-34".to_string(), 20.0),
+                ("41-42".to_string(), 30.0),
+            ]
+        );
+    }
+
+    /// Contacts drawn on exactly the same spot are ordered make, break, changeover, so their pin pairs do not depend on ids.
+    /// まったく同じ位置に重ねて置いた接点は、a接点、b接点、c接点の順に並ぶので、端子対はidに左右されない。
+    #[test]
+    fn stacked_contacts_are_ordered_by_kind() {
+        let project = project_with(
+            1,
+            vec![
+                (0, contact_with_id(CONTACT_CO_SYMBOL_ID, 1, 20.0, 20.0)),
+                (0, contact_with_id(CONTACT_NC_SYMBOL_ID, 2, 20.0, 20.0)),
+                (0, contact_with_id(CONTACT_NO_SYMBOL_ID, 3, 20.0, 20.0)),
+            ],
+        );
+        let roles: Vec<RelayRole> = relay_devices(&project)[0].contacts.iter().map(|c| c.role).collect();
+        assert_eq!(roles, vec![RelayRole::ContactNo, RelayRole::ContactNc, RelayRole::ContactCo]);
     }
 }

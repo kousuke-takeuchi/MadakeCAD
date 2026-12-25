@@ -112,6 +112,15 @@ describe("relayXref", () => {
     expect(device.contacts.map((c) => c.address)).toEqual(["/1.B3", "/2.A1"]);
   });
 
+  // ja: 同じゾーンにある接点は、内部のidに関係なく、上から下、同じ高さなら左から右の順に番号が付く。
+  it("orders contacts in one zone from top to bottom and left to right, whatever their ids", () => {
+    const lower = symbol("relay_contact_no", "K1", 20, 30);
+    const right = symbol("relay_contact_no", "K1", 40, 20);
+    const left = symbol("relay_contact_no", "K1", 20, 20);
+    const device = relayDevices(project([[lower, right, left]]))[0];
+    expect(device.contacts.map((c) => c.entityId)).toEqual([left.id, right.id, lower.id]);
+  });
+
   // ja: 端子対はIEC 60947-1に従い、先頭の数字が接点の連番、末尾がa接点なら3/4・b接点なら1/2になる。
   it("builds terminal pairs from the contact position and its function digits", () => {
     expect(terminalPair(1, "contact_no")).toBe("13-14");
