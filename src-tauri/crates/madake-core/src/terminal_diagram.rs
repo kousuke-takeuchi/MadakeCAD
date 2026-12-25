@@ -620,6 +620,7 @@ mod tests {
             part_no: part.map(str::to_string),
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         })
     }
 

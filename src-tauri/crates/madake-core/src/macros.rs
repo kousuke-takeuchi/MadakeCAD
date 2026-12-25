@@ -466,6 +466,7 @@ fn relative_commands(picked: &[&Entity]) -> Result<(Point, Vec<serde_json::Value
         entity.translate(-base.x, -base.y);
         if let Entity::Wire(w) = &mut entity {
             w.net = None;
+            w.net_fixed = false;
         }
         commands.push(serde_json::to_value(Command::AddEntity {
             sheet_id: Uuid::nil(),
@@ -954,6 +955,7 @@ pub fn rename_inserted(project: &Project, exclude_sheet: Option<SheetId>, entiti
     for entity in entities.iter_mut() {
         if let Entity::Wire(w) = &mut **entity {
             w.net = None;
+            w.net_fixed = false;
         }
     }
 }
@@ -1196,6 +1198,7 @@ mod tests {
                 part_no: None,
                 net: net.map(|s| s.to_string()),
                 dashed: false, weight_mm: None,
+                net_fixed: false,
             }),
         )
     }

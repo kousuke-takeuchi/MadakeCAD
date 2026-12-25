@@ -249,6 +249,7 @@ madake renumber --mode append --start 1
 | `--sheet <ID>` | 既定はプロジェクト全体です。 |
 | `--mode <append\|renumber>` | 既定は `append` です。 |
 | `--start <START>` | 既定は1です。 |
+| `--fixed <FIXED>...` | この実行で変更しない線番です。空白かカンマで区切ります。 |
 | 出力 | 線番を書いた配線の本数。変更がない場合はその旨 |
 | 終了コード | 0、1、2 |
 

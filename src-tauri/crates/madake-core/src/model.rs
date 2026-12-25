@@ -82,7 +82,8 @@ pub type SheetId = Uuid;
 ///   `{"caption":"…"}`) と、ブロックの文字の高さ (属性 `block_pin_text`)。属性の中身なので JSON の形は変わらないが、
 ///   形式28のビルドは知らない項目を読めずブロックを見本の箱にしてしまう (ピンが消えて配線が外れる) ので、版番号で断る。
 ///   使っていないファイルは版番号以外これまでと同じ
-pub const FORMAT_VERSION: u32 = 29;
+/// - v30: 線番の固定の印 ([`Wire::net_fixed`])。形式29のビルドは版番号で断る。使っていないファイルは版番号以外これまでと同じ
+pub const FORMAT_VERSION: u32 = 30;
 
 fn is_false(b: &bool) -> bool {
     !*b
@@ -1314,6 +1315,9 @@ pub struct Wire {
     /// ネット名(明示指定時のみ。通常はネットリスト抽出で導出)。
     #[serde(default)]
     pub net: Option<String>,
+    /// 線番の固定 (既定=false)。固定した線番は自動採番で変わらない。線番の無い配線には付かない。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub net_fixed: bool,
     /// 破線で描くか (既定=false = 実線)。母線のように線種で区別する配線に使う。
     #[serde(default, skip_serializing_if = "is_false")]
     pub dashed: bool,
@@ -1330,6 +1334,9 @@ pub struct WireNumber {
     pub wire_id: EntityId,
     #[serde(default)]
     pub number: Option<String>,
+    /// 線番の固定。省略すると今の固定を変えない (線番を消すと固定も外れる)。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<bool>,
 }
 
 /// 1つのフットプリントへのアイテム番号の割り当て (`set_panel_item_numbers` コマンドの要素)。
@@ -1561,6 +1568,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         wire.translate(5.0, 2.5);
         let Entity::Wire(w) = &wire else { panic!() };

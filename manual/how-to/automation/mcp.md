@@ -138,6 +138,17 @@ MCPクライアントから図面を読み取り、編集できます。編集�
 | `export_bom` | 部品表をCSVに書き出します。 |
 | `export_wire_list` | From-To電線リストをCSVに書き出します。 |
 
+### 線番の固定
+
+`execute_commands` ツールで、次の指定ができます。
+
+| コマンド | 指定 | 内容 |
+|---|---|---|
+| `renumber_wires` | `fixed`（線番の一覧） | この実行で変更しない線番です。 |
+| `set_wire_numbers` | `numbers` の各項目の `fixed`（`true` または `false`） | 配線の線番を固定、または解除します。省略すると変わりません。 |
+
+固定した線番は、自動採番で変わりません。指定の方法は{doc}`/how-to/automation/cli-renumber`を参照してください。
+
 ## テストケース
 
 ```{testcase-links} TC-MCP-001 TC-MCP-002 TC-MCP-003 TC-MCP-004 TC-MCP-005 TC-MCP-006
