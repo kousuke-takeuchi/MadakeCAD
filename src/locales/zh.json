@@ -44,8 +44,6 @@
       "redetect": "重新检测",
       "detecting": "正在检测...",
       "settingsGroup": "代理设置",
-      "autoApprove": "自动批准模式",
-      "autoApproveDesc": "Claude 无需确认即可继续编辑图纸。所有编辑均可撤销(A1 阶段始终开启)",
       "autoRead": "自动读取图纸",
       "autoReadDesc": "对话开始时共享项目和网表",
       "advancedGroup": "高级",

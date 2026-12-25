@@ -44,8 +44,6 @@
       "redetect": "Erneut erkennen",
       "detecting": "Erkennung läuft...",
       "settingsGroup": "Agent-Einstellungen",
-      "autoApprove": "Automatisch genehmigen",
-      "autoApproveDesc": "Claude bearbeitet die Zeichnung ohne Rückfrage weiter. Jede Änderung lässt sich rückgängig machen (in A1 immer aktiv)",
       "autoRead": "Zeichnung automatisch lesen",
       "autoReadDesc": "Übergibt Projekt und Netzliste zu Beginn jeder Unterhaltung",
       "advancedGroup": "Erweitert",

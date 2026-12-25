@@ -114,12 +114,6 @@ const activeLocale = computed(() => resolveLocale(settings.settings.language));
 
 const checks = computed(() => [
   {
-    key: "auto_apply" as const,
-    label: t("settings.agent.autoApprove"),
-    description: t("settings.agent.autoApproveDesc"),
-    value: settings.settings.auto_apply,
-  },
-  {
     key: "auto_read_drawing" as const,
     label: t("settings.agent.autoRead"),
     description: t("settings.agent.autoReadDesc"),
@@ -245,10 +239,9 @@ async function confirm() {
   if (await apply()) close();
 }
 
-async function toggle(key: "auto_apply" | "auto_read_drawing", value: boolean) {
-  const patch = key === "auto_apply" ? { auto_apply: value } : { auto_read_drawing: value };
-  if (!(await settings.save(patch))) return;
-  const label = t(key === "auto_apply" ? "settings.agent.autoApprove" : "settings.agent.autoRead");
+async function toggle(_key: "auto_read_drawing", value: boolean) {
+  if (!(await settings.save({ auto_read_drawing: value }))) return;
+  const label = t("settings.agent.autoRead");
   ui.log(t(value ? "settings.agent.toggleOnLog" : "settings.agent.toggleOffLog", { label }));
 }
 

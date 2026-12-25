@@ -44,8 +44,6 @@
       "redetect": "Volver a detectar",
       "detecting": "Detectando...",
       "settingsGroup": "Ajustes del agente",
-      "autoApprove": "Modo de aprobación automática",
-      "autoApproveDesc": "Claude sigue editando el plano sin pedir confirmación. Cada edición se puede deshacer (siempre activo en A1)",
       "autoRead": "Lectura automática del plano",
       "autoReadDesc": "Comparte el proyecto y la lista de redes al iniciar una conversación",
       "advancedGroup": "Avanzado",

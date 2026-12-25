@@ -44,8 +44,6 @@
       "redetect": "Redétecter",
       "detecting": "Détection...",
       "settingsGroup": "Paramètres de l'agent",
-      "autoApprove": "Mode approbation automatique",
-      "autoApproveDesc": "Claude continue de modifier le schéma sans confirmation. Chaque modification peut être annulée (toujours actif en A1)",
       "autoRead": "Lecture automatique du schéma",
       "autoReadDesc": "Partage le projet et la netlist au début d'une conversation",
       "advancedGroup": "Avancé",

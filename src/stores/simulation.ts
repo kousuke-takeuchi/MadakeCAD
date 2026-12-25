@@ -71,7 +71,8 @@ export const useSimulationStore = defineStore("simulation", {
     },
     /** 計算の後で図面が変わったか。 */
     stale(state): boolean {
-      return state.result !== null && state.resultRevision !== useDocumentStore().revision;
+      // 結果のrevisionは計算した側の番号。画面の図面は変更の通知が遅れて届くことがあるので、結果より先へ進んだときだけ古い
+      return state.result !== null && state.resultRevision !== null && useDocumentStore().revision > state.resultRevision;
     },
     /** 図面に重ねる表示。パネルが閉じている・切ってある・結果が無い・別のシートなら null。 */
     overlay(state): { items: Map<string, OverlayItem>; stale: boolean; faults: { kind: "short" | "open"; at: Point }[] } | null {
@@ -163,7 +164,7 @@ export const useSimulationStore = defineStore("simulation", {
         this.error = null;
         // 計算したシート (指定が無ければ先頭シート)。定格超過の行から部品へ移るとき、このシートへ切り替える
         this.sheetId = sheetId ?? useDocumentStore().project?.sheets[0]?.id ?? null;
-        this.resultRevision = revisionAtStart;
+        this.resultRevision = this.result.revision ?? revisionAtStart;
         this.ranAt = new Date();
       } catch (e) {
         this.result = null;

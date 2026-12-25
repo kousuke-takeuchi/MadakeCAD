@@ -717,7 +717,7 @@ async fn post_simulate_op(
         .map_err(bad_request)?;
     let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &options)
         .map_err(bad_request)?;
-    Ok(Json(serde_json::json!(result)))
+    Ok(Json(serde_json::json!(AtRevision { revision: engine.revision(), result })))
 }
 
 #[derive(Deserialize)]
@@ -836,13 +836,23 @@ async fn get_verify(
     Ok(Json(serde_json::json!(diags)))
 }
 
-/// `/verify` の指摘に、回路計算の状態と計算の前提を添えて返す。
+/// 検証やシミュレーションの結果に、計算したときの図面のrevisionを添えたもの。画面はこの番号と手元の図面の
+/// 番号を比べて、結果が古いかを判定する (画面への変更の通知は遅れて届くことがあるので、画面側の番号は使えない)。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AtRevision<T> {
+    pub revision: u64,
+    #[serde(flatten)]
+    pub result: T,
+}
+
+/// `/verify` の指摘に、回路計算の状態と計算の前提、計算したときの図面のrevisionを添えて返す。
 async fn get_verify_report(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
-) -> Result<Json<madake_core::verify::VerifyReport>, ApiError> {
+) -> Result<Json<AtRevision<madake_core::verify::VerifyReport>>, ApiError> {
     let engine = doc.engine.lock().unwrap();
     let project = engine.project();
+    let revision = engine.revision();
     let report = match q.sheet_id {
         Some(id) => {
             let sheet = project
@@ -852,7 +862,7 @@ async fn get_verify_report(
         }
         None => madake_core::verify::verify_project_report(project),
     };
-    Ok(Json(report))
+    Ok(Json(AtRevision { revision, result: report }))
 }
 
 /// 図面の整い具合 (配線交差数・ラベル/シンボルの重なり数・グリッド外の点数) と、

@@ -46,16 +46,26 @@ export function todayIso(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** 保存する一覧を整える: 各欄をトリムし、全欄が空の行を落とす。 */
+/**
+ * 保存する一覧を整える: 各欄をトリムし、全欄が空の行を落とす。
+ * 改訂番号、承認、個数はこのダイアログに欄が無い (図枠テンプレートや読み込みで入る) ので、そのまま残す。
+ */
 function normalize(draft: readonly Revision[]): Revision[] {
   return draft
-    .map((r) => ({
-      mark: r.mark.trim(),
-      date: r.date.trim(),
-      description: r.description.trim(),
-      by: r.by.trim(),
-    }))
-    .filter((r) => r.mark || r.date || r.description || r.by);
+    .map((r) => {
+      const row: Revision = {
+        mark: r.mark.trim(),
+        date: r.date.trim(),
+        description: r.description.trim(),
+        by: r.by.trim(),
+      };
+      for (const key of ["rev_no", "approved", "count"] as const) {
+        const value = (r[key] ?? "").trim();
+        if (value) row[key] = value;
+      }
+      return row;
+    })
+    .filter((r) => r.mark || r.date || r.description || r.by || r.rev_no || r.approved || r.count);
 }
 
 interface RevisionsState {

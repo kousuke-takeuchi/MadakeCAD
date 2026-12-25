@@ -41,9 +41,12 @@ export const useVerificationStore = defineStore("verification", {
     counts(state): Record<FindingClass, number> {
       return countClasses(state.diagnostics);
     },
-    /** 検証の後で図面が変わったか。 */
+    /**
+     * 検証の後で図面が変わったか。結果のrevisionは計算した側が返した番号。画面の図面は変更の通知が
+     * 遅れて届くことがあり、その間は結果より古い番号を持つので、結果より先へ進んだときだけ古いとする。
+     */
     stale(state): boolean {
-      return state.solve !== null && state.resultRevision !== useDocumentStore().revision;
+      return state.solve !== null && state.resultRevision !== null && useDocumentStore().revision > state.resultRevision;
     },
     /** 問題がないと言えるか。古い結果、失敗、計算プログラムなし、未評価があるときは言えない。 */
     passed(): boolean {
@@ -58,6 +61,7 @@ export const useVerificationStore = defineStore("verification", {
     /** 検証を実行して結果パネルを開く。sheetId=nullで全シート。失敗しても例外にせず error に残す。 */
     async run(sheetId: string | null) {
       this.running = true;
+      // 古い版のアプリ本体は結果にrevisionを付けないので、そのときは始めたときの図面の番号を使う
       const revisionAtStart = useDocumentStore().revision;
       try {
         const report = await ipc.verifyReport(sheetId);
@@ -65,7 +69,7 @@ export const useVerificationStore = defineStore("verification", {
         this.solve = report.solve;
         this.assumptions = report.assumptions;
         this.ranAt = new Date();
-        this.resultRevision = revisionAtStart;
+        this.resultRevision = report.revision ?? revisionAtStart;
         this.sheetId = sheetId;
         this.error = null;
       } catch (e) {

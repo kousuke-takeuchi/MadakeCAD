@@ -152,6 +152,23 @@ describe("revisions dialog store", () => {
     expect(store.open).toBe(false);
   });
 
+  // ja: ダイアログに欄の無い改訂番号、承認、個数は、ほかの欄を編集して保存しても残る
+  it("keeps the revision number, approval and count of a row when other fields are edited", async () => {
+    const sent = spyCommands();
+    const store = useRevisionsStore();
+    store.openFor(sheet([{ ...rev("A", "初版"), rev_no: "E-204", approved: "山田", count: "2" }, rev("B", "誤記")]));
+    store.updateRow(0, { description: "初版発行" });
+    await store.save();
+    expect(sent[0]).toEqual({
+      type: "set_revisions",
+      sheet_id: "s1",
+      revisions: [
+        { mark: "A", date: "2026-01-01", description: "初版発行", by: "", rev_no: "E-204", approved: "山田", count: "2" },
+        { mark: "B", date: "2026-01-01", description: "誤記", by: "" },
+      ],
+    });
+  });
+
   // ja: 全欄が空のまま残った行は保存時に取り除かれ、前後の空白も落とされる
   it("drops rows left completely blank and trims the remaining text", async () => {
     const sent = spyCommands();

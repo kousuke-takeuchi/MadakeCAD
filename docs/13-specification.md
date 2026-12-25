@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5512 specification clauses** across 6 areas.
+**5523 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -33,6 +33,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When a net is joined by labels instead of wires, its short wires keep the fixed mark of the number they carry, and never fix another number. <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
 - Parts keep their left-to-right and top-to-bottom order. <sub>`order_is_kept_in_both_directions`</sub>
 - Parts in one column whose origins differ by 2.5 mm end on the same x. <sub>`nearly_aligned_parts_line_up`</sub>
+- Parts whose pins coincide move as one unit. <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
 - A power mark, a tag label and a nearby note move together with their part. <sub>`satellites_move_with_their_part`</sub>
 - An enclosure rectangle around two parts stretches with the gap between them. <sub>`an_enclosure_stretches_with_its_contents`</sub>
 - When the arranged drawing would not fit in the frame, nothing is planned and the reason gives the size. <sub>`a_drawing_that_would_not_fit_is_refused`</sub>
@@ -1289,6 +1290,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### panel_wiring
 
 - The panel wiring lists, for each part on a panel sheet, every wire on its pins in the schematic: pin, wire number, the other end, colour and gauge. <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
+- The colour column and the sheet of the panel wiring print the Japanese colour name. <sub>`the_panel_wiring_prints_japanese_colour_names`</sub>
 - A run-cable breakout wire on a pin is listed with its core's colour and the cable's gauge, not blank. <sub>`a_breakout_wire_is_listed_with_the_core_colour_and_cable_gauge`</sub>
 - The panel wiring sheet draws each part with its terminal rows, and is an empty heading page when no panel has parts. <sub>`the_panel_wiring_sheet_draws_parts_or_an_empty_page`</sub>
 - A block part is listed with its own pin names and what each pin is wired to. <sub>`a_block_is_listed_under_its_own_pin_names`</sub>
@@ -1633,6 +1635,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Both sides of a feed-through terminal share one terminal number, so wires on the inside and the outside of the same terminal are both written as "TB1:1". <sub>`both_sides_of_a_feed_through_terminal_use_the_same_terminal_number`</sub>
 - The wire list keeps the wire-number column introduced with wire numbering: it holds the number written on the wire, or is empty when the wire is not numbered yet. <sub>`wire_list_has_a_wire_number_column`</sub>
 - The wire list keeps the harness column: it carries the name of the harness boundary that fully encloses the wire, and stays empty for wires outside every harness. <sub>`wire_list_has_a_harness_column`</sub>
+- The symbol column of the parts list prints each symbol's Japanese name, not its library key. <sub>`bom_prints_the_japanese_symbol_name`</sub>
+- A symbol without a Japanese name is printed with its English name, without any name with its key, and an unknown symbol with its key. <sub>`bom_symbol_cell_falls_back_to_the_name_and_then_the_key`</sub>
+- Two different symbols that happen to share a name stay on separate rows of the parts list. <sub>`bom_keeps_two_symbols_with_the_same_name_on_separate_rows`</sub>
+- The colour column of the wire list prints the Japanese name of a standard colour and leaves any other text as typed. <sub>`wire_list_prints_japanese_colour_names`</sub>
+- A wire stored as light_blue still finds its part number in a table row written as 水色. <sub>`wire_list_finds_the_part_number_from_a_japanese_table_row`</sub>
 - The wire list contains each wire's color, gauge, length and part number. <sub>`wire_list_contains_attributes`</sub>
 - The part-number column of the wire list is filled from the project's wire-part table (colour + gauge), so wires never have to be given a part number one by one. <sub>`wire_list_part_number_comes_from_the_wire_part_table`</sub>
 - A combination that is not in the wire-part table leaves the part-number column empty. <sub>`wire_list_part_number_is_empty_when_the_table_has_no_match`</sub>
@@ -2807,6 +2814,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire that has a gauge, a colour and a cut length is annotated "0.75sq 白 0.4m" on the drawing. <sub>`note_shows_gauge_colour_and_length`</sub>
 - A missing attribute is simply left out of the note, so a wire without a length reads "0.75sq 白". <sub>`note_omits_missing_attributes`</sub>
 - A plain black wire with no gauge and no length gets no note, because black is the default colour and "黒" on every line only clutters the sheet; a black wire with a gauge or length still names its colour. <sub>`a_plain_black_wire_gets_no_note`</sub>
+- Reports print the twelve standard colours by their Japanese names and every other stored text unchanged. <sub>`reports_print_the_standard_colours_in_japanese`</sub>
 - A wire with no gauge, no colour and no length gets no note at all instead of an empty one. <sub>`wire_without_attributes_has_no_note`</sub>
 - Colour names are matched ignoring capitals and surrounding space: a known colour prints its display name, and one the drawing does not know prints as typed but lower-cased. <sub>`colour_names_are_matched_ignoring_capitals_and_space`</sub>
 - The note of a horizontal wire sits below the wire, on the opposite side from its wire number. <sub>`horizontal_wire_note_sits_below_the_wire`</sub>
@@ -3008,7 +3016,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - The REST parts endpoints support searching (sample data included), upserting, category filtering, deleting, and listing wire parts. <sub>`parts_endpoints_search_upsert_delete`</sub>
 - GET /api/v1/verify returns the drawing's diagnostics as JSON (e.g. empty reference and unconnected pins). <sub>`verify_returns_diagnostics`</sub>
-- GET /api/v1/verify/report returns the diagnostics together with the calculation state and its assumptions. <sub>`verify_report_returns_the_state_and_assumptions`</sub>
+- GET /api/v1/verify/report returns the diagnostics together with the calculation state, its assumptions and the revision of the drawing it was calculated from. <sub>`verify_report_returns_the_state_and_assumptions`</sub>
 - POST /api/v1/import/kicad replaces the open project with the converted schematic and returns a patch plus an import report. <sub>`import_kicad_replaces_project_and_reports`</sub>
 - POST /api/v1/simulate/op solves the DC operating point and returns net voltages, component currents and rating findings; attribute overrides and shorts in the body change only that run, and a saved study case can be named by case_id (an unknown id is refused) (requires ngspice; skipped otherwise). <sub>`simulate_op_returns_result`</sub>
 - POST /api/v1/export/pdf writes a valid PDF file to the requested path. <sub>`export_pdf_writes_pdf_file`</sub>
@@ -5598,6 +5606,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends nothing when the dialog is cancelled <sub>`revisions dialog store`</sub>
 - reflects row edits and deletions in the saved list <sub>`revisions dialog store`</sub>
 - skips the command when nothing was edited <sub>`revisions dialog store`</sub>
+- keeps the revision number, approval and count of a row when other fields are edited <sub>`revisions dialog store`</sub>
 - drops rows left completely blank and trims the remaining text <sub>`revisions dialog store`</sub>
 - keeps the dialog open and reports the error when saving fails <sub>`revisions dialog store`</sub>
 
@@ -5651,6 +5660,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - turning off the drawing toggle or closing the panel hides the overlay <sub>`simulation store`</sub>
 - the selected wire or part's values can be looked up <sub>`simulation store`</sub>
 - an edit made while the simulation runs marks its result stale <sub>`simulation store`</sub>
+- does not treat a result as stale when the drawing's change arrives after the result <sub>`simulation store`</sub>
 - adding a condition while Normal is selected creates and selects Case 1 <sub>`simulation store`</sub>
 - new case names take the first free number <sub>`simulation store`</sub>
 - runs with the selected case and builds chips from it, marking faults whose wire is gone <sub>`simulation store`</sub>
@@ -5866,6 +5876,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - passes a drawing that has nothing to calculate <sub>`verification store`</sub>
 - marks the result stale and no longer passed after the drawing changes <sub>`verification store`</sub>
 - treats a result as stale when the drawing changed while it was running <sub>`verification store`</sub>
+- does not treat a result as stale when the drawing's change arrives after the result <sub>`verification store`</sub>
 - close hides the panel but keeps the findings <sub>`verification store`</sub>
 - opens the panel with the reason and drops the old findings when the check cannot run <sub>`verification store`</sub>
 - clears the failure reason on the next successful run <sub>`verification store`</sub>

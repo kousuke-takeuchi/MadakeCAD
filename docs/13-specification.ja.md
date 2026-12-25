@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5512仕様項目**。
+全6領域・**5523仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -33,6 +33,7 @@
 - 配線の代わりにラベルでつないだとき、短い配線には同じ線番の固定の印が残り、別の線番が固定されることはない。 <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
 - 部品の左右・上下の並び順は変わらない。 <sub>`order_is_kept_in_both_directions`</sub>
 - 同じ列で原点の差が2.5mmの部品は、同じxにそろう。 <sub>`nearly_aligned_parts_line_up`</sub>
+- ピンが重なる部品は1つの単位として動く。 <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
 - 電源マーク・タグのラベル・近くの注記は、部品と一緒に動く。 <sub>`satellites_move_with_their_part`</sub>
 - 2つの部品を囲む枠は、部品の間の空きに合わせて伸びる。 <sub>`an_enclosure_stretches_with_its_contents`</sub>
 - 並べた図面が図枠に収まらないときは計画を作らず、理由に大きさを書く。 <sub>`a_drawing_that_would_not_fit_is_refused`</sub>
@@ -1289,6 +1290,7 @@
 ### panel_wiring
 
 - 盤内配線図は、盤に置いた部品ごとに、回路図でそのピンに繋がる電線を端子・線番・行き先・線色・線径で並べる。 <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
+- 盤内配線図の線色の列と図面ページには、日本語の色名が出る。 <sub>`the_panel_wiring_prints_japanese_colour_names`</sub>
 - ピンに着く区間ケーブルの分岐の配線は、空欄ではなく芯の線色とケーブルの線径で並ぶ。 <sub>`a_breakout_wire_is_listed_with_the_core_colour_and_cable_gauge`</sub>
 - 盤内配線図の図面ページは部品ごとに端子の行を描き、盤に部品が無ければ見出しだけのページになる。 <sub>`the_panel_wiring_sheet_draws_parts_or_an_empty_page`</sub>
 - ブロックの部品は、そのブロック自身の端子名と接続先が並ぶ。 <sub>`a_block_is_listed_under_its_own_pin_names`</sub>
@@ -1633,6 +1635,11 @@
 - 貫通端子の左右は同じ端子番号なので、同じ端子の内側・外側につながる電線はどちらも「TB1:1」と書かれる。 <sub>`both_sides_of_a_feed_through_terminal_use_the_same_terminal_number`</sub>
 - 電線リストには線番採番で入った線番の列があり、そのワイヤに書かれた線番が入る (未採番なら空欄)。 <sub>`wire_list_has_a_wire_number_column`</sub>
 - 電線リストにはハーネス列があり、そのワイヤを完全に囲んでいるハーネス境界の名前が入る (どの囲みにも入らない線は空欄)。 <sub>`wire_list_has_a_harness_column`</sub>
+- 部品表のシンボルの列には、ライブラリのキーではなくシンボルの日本語名が出る。 <sub>`bom_prints_the_japanese_symbol_name`</sub>
+- 日本語名の無いシンボルは英語名、名前がどちらも無いシンボルと定義の見つからないシンボルはキーで出る。 <sub>`bom_symbol_cell_falls_back_to_the_name_and_then_the_key`</sub>
+- 名前が同じでも別のシンボルは、部品表で別の行のままになる。 <sub>`bom_keeps_two_symbols_with_the_same_name_on_separate_rows`</sub>
+- 電線リストの線色の列は、標準の色を日本語名で出し、それ以外の文字は入力のまま出す。 <sub>`wire_list_prints_japanese_colour_names`</sub>
+- light_blueで保存した配線も、「水色」と書いた電線品番表の行から品番を引ける。 <sub>`wire_list_finds_the_part_number_from_a_japanese_table_row`</sub>
 - 電線リストには各ワイヤの線色・線径・長さ・品番が載る。 <sub>`wire_list_contains_attributes`</sub>
 - 電線リストの品番列はプロジェクトの電線品番表 (線色+線径) から埋まるので、ワイヤ1本ずつ品番を書く必要はない。 <sub>`wire_list_part_number_comes_from_the_wire_part_table`</sub>
 - 電線品番表に無い線色+線径の組み合わせは、品番の列が空欄のままになる。 <sub>`wire_list_part_number_is_empty_when_the_table_has_no_match`</sub>
@@ -2807,6 +2814,7 @@
 - 線径・線色・電線長がそろったワイヤには「0.75sq 白 0.4m」という注記が付く。 <sub>`note_shows_gauge_colour_and_length`</sub>
 - 欠けている属性は注記から省かれ、長さの無いワイヤは「0.75sq 白」と書かれる。 <sub>`note_omits_missing_attributes`</sub>
 - 線径も長さも無い黒の配線には注記を付けない (黒は既定の色で、全ての線に「黒」と書くと図面が埋まるため)。線径か長さのある黒の配線は色名も書く。 <sub>`a_plain_black_wire_gets_no_note`</sub>
+- 帳票は標準の12色を日本語の色名で印字し、それ以外の保存された文字はそのまま印字する。 <sub>`reports_print_the_standard_colours_in_japanese`</sub>
 - 線径も色も長さも無いワイヤには、空の注記ではなく注記そのものが付かない。 <sub>`wire_without_attributes_has_no_note`</sub>
 - 色名は英字の大小と前後の空白を無視して照合される。知っている色は表示用の名前で、知らない色は入力のまま (ただし小文字にそろえて) 書かれる。 <sub>`colour_names_are_matched_ignoring_capitals_and_space`</sub>
 - 横向きのワイヤの注記は配線の下に置かれ、上に出る線番とは反対側になる。 <sub>`horizontal_wire_note_sits_below_the_wire`</sub>
@@ -3008,7 +3016,7 @@
 
 - RESTの部品エンドポイントは検索(サンプル含む)・登録更新・カテゴリ絞り込み・削除・電線品番一覧に対応する。 <sub>`parts_endpoints_search_upsert_delete`</sub>
 - GET /api/v1/verify は図面の診断(空参照・未接続ピンなど)をJSONで返す。 <sub>`verify_returns_diagnostics`</sub>
-- GET /api/v1/verify/report は指摘と一緒に、回路計算の状態と計算の前提を返す。 <sub>`verify_report_returns_the_state_and_assumptions`</sub>
+- GET /api/v1/verify/report は指摘と一緒に、回路計算の状態、計算の前提、計算したときの図面のrevisionを返す。 <sub>`verify_report_returns_the_state_and_assumptions`</sub>
 - POST /api/v1/import/kicad は開いているプロジェクトを変換結果で置き換え、patchとインポートレポートを返す。 <sub>`import_kicad_replaces_project_and_reports`</sub>
 - POST /api/v1/simulate/op はDC動作点を解き、ネット電圧・部品電流・定格超過を返す。本文の属性の置き換えと短絡はその1回だけに効き、保存した計算ケースは case_id で指定できる (無い id は断る)(ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_returns_result`</sub>
 - POST /api/v1/export/pdf は指定パスへ正しいPDFファイルを書き出す。 <sub>`export_pdf_writes_pdf_file`</sub>
@@ -5598,6 +5606,7 @@
 - キャンセルするとコマンドは送られず、編集内容は捨てられる <sub>`revisions dialog store`</sub>
 - 行の削除と内容の書き換えは保存する一覧に反映される <sub>`revisions dialog store`</sub>
 - 何も編集せずに保存したときはコマンドを送らない(無駄なundo履歴を作らない) <sub>`revisions dialog store`</sub>
+- ダイアログに欄の無い改訂番号、承認、個数は、ほかの欄を編集して保存しても残る <sub>`revisions dialog store`</sub>
 - 全欄が空のまま残った行は保存時に取り除かれ、前後の空白も落とされる <sub>`revisions dialog store`</sub>
 - 保存に失敗したらダイアログは開いたままエラーを表示する <sub>`revisions dialog store`</sub>
 
@@ -5651,6 +5660,7 @@
 - 「図面に重ねる」を切ると表示が消え、パネルを閉じても消える <sub>`simulation store`</sub>
 - 図面で選んだ電線・部品の値を引ける (値の無い物を選んでいれば空) <sub>`simulation store`</sub>
 - 計算中に図面を編集すると、その結果は最初から古いとみなされる (計算を始めたときの図面で判定する) <sub>`simulation store`</sub>
+- 図面の変更の通知が計算の結果より遅れて届いても、結果は古い扱いにならない <sub>`simulation store`</sub>
 - 「通常」のまま条件を足すと「ケース 1」が作られて選ばれ、条件はそのケースに入る <sub>`simulation store`</sub>
 - ケースの名前は空いている一番小さい番号になる <sub>`simulation store`</sub>
 - 選んだケースで計算し、条件のチップはそのケースから作られる (消えた電線を指す故障は「見つからない」印付き) <sub>`simulation store`</sub>
@@ -5866,6 +5876,7 @@
 - 計算の対象がない図面は、指摘がなければ合格とする <sub>`verification store`</sub>
 - 検証のあとに図面を編集すると結果は古くなり、合格の扱いではなくなる <sub>`verification store`</sub>
 - 検証中に図面を編集すると、その結果は最初から古いとみなす <sub>`verification store`</sub>
+- 図面の変更の通知が検証の結果より遅れて届いても、結果は古い扱いにならない <sub>`verification store`</sub>
 - 閉じるとパネルは隠れるが、指摘は保持する <sub>`verification store`</sub>
 - 検証を実行できないときはパネルを開いて理由を保持し、前回の指摘を消す <sub>`verification store`</sub>
 - 次の検証が成功すると、前回の失敗の理由は消える <sub>`verification store`</sub>

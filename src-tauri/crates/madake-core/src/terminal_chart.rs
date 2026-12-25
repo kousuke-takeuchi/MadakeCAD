@@ -1368,7 +1368,7 @@ fn split_passing_wires(sheet: &Sheet, defs: &[SymbolDef], a: (&mut Side, Point),
 fn wire_desc(c: &PinConnection) -> String {
     let sq = fmt_num(c.sq);
     [
-        c.color.clone(),
+        crate::wire_note::color_report(&c.color),
         if sq.is_empty() { String::new() } else { format!("{sq}sq") },
         c.part_no.clone(),
     ]
@@ -1875,7 +1875,7 @@ mod tests {
         let chart = terminal_chart(&sheet, id).expect("chart");
         let r = row(&chart, "1");
         assert_eq!(r.wire_no, "12");
-        assert_eq!(r.wire, "red 0.75sq SAMPLE0001");
+        assert_eq!(r.wire, "赤 0.75sq SAMPLE0001");
     }
 
     /// A run-cable breakout wire has no colour or gauge of its own, so the row shows the core's colour and the cable's gauge and part number.
@@ -1888,7 +1888,7 @@ mod tests {
         let wire = sheet.entities.values().find_map(|e| if let Entity::Wire(w) = e { Some(w.id) } else { None }).unwrap();
         crate::cable::test_support::attach_breakout_core(&mut sheet, wire, "green", 0.2, "CAB-4C");
         let chart = terminal_chart(&sheet, id).expect("chart");
-        assert_eq!(row(&chart, "1").wire, "green 0.2sq CAB-4C");
+        assert_eq!(row(&chart, "1").wire, "緑 0.2sq CAB-4C");
     }
 
     /// When the wire on the inside differs from the wire on the outside, the row lists both.
@@ -1905,7 +1905,7 @@ mod tests {
             w.sq = 0.75;
         });
         let chart = terminal_chart(&sheet, id).expect("chart");
-        assert_eq!(row(&chart, "1").wire, "black 0.3sq / red 0.75sq");
+        assert_eq!(row(&chart, "1").wire, "黒 0.3sq / 赤 0.75sq");
     }
 
     /// Besides the combined wire column, each row keeps the wire of the inside and of the outside separately.
@@ -1923,8 +1923,8 @@ mod tests {
         });
         let chart = terminal_chart(&sheet, id).expect("chart");
         let r = row(&chart, "1");
-        assert_eq!(r.internal_wire, "black 0.3sq");
-        assert_eq!(r.external_wire, "red 0.75sq");
+        assert_eq!(r.internal_wire, "黒 0.3sq");
+        assert_eq!(r.external_wire, "赤 0.75sq");
         assert_eq!(row(&chart, "2").internal_wire, "", "未結線の端子は空欄");
     }
 
@@ -3275,7 +3275,7 @@ mod tests {
         let r = row(&chart, "1");
         assert!(!r.spare);
         assert_eq!((r.internal.as_str(), r.external.as_str()), ("J1:1", ""));
-        assert_eq!((r.wire.as_str(), r.internal_harness.as_str()), ("red 0.2sq CAB", "W1"));
+        assert_eq!((r.wire.as_str(), r.internal_harness.as_str()), ("赤 0.2sq CAB", "W1"));
     }
 
     /// The terminal check does not report a terminal as unconnected when a cable core lands on it.
@@ -3349,7 +3349,7 @@ mod tests {
         let chart = terminal_chart(&sheet, id).expect("chart");
         let r = row(&chart, "1");
         assert_eq!((r.internal.as_str(), r.external.as_str()), ("R1:2", ""));
-        assert_eq!((r.internal_wire.as_str(), r.external_wire.as_str()), ("red", ""));
+        assert_eq!((r.internal_wire.as_str(), r.external_wire.as_str()), ("赤", ""));
         assert!(!r.spare);
     }
 

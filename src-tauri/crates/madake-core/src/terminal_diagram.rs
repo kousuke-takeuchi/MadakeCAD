@@ -858,12 +858,12 @@ mod tests {
     fn each_lead_line_carries_the_wire_specification() {
         let (project, tb) = demo();
         let svg = &terminal_diagram_svg(&project, tb)[0];
-        let (x, y) = text_at(svg, "red 0.75sq KIV0.75R");
+        let (x, y) = text_at(svg, "赤 0.75sq KIV0.75R");
         assert!(x < box_left(), "端子1の外部側の引出線に添う");
         assert!(y > row_y(0) && y < row_y(0) + TERM_PITCH / 2.0, "線の下に書く");
-        assert_eq!(text_at(svg, "black 0.75sq").1, y + TERM_PITCH, "端子2は1つ下");
+        assert_eq!(text_at(svg, "黒 0.75sq").1, y + TERM_PITCH, "端子2は1つ下");
         // 内部側の電線も同じ書式で、内部側の引出線に添って載る
-        let internal: Vec<_> = texts(svg).into_iter().filter(|t| t.2 == "green 0.5sq").collect();
+        let internal: Vec<_> = texts(svg).into_iter().filter(|t| t.2 == "緑 0.5sq").collect();
         assert_eq!(internal.len(), 3, "内部側の3本: {internal:?}");
         assert!(internal.iter().all(|t| t.0 > box_right()), "{internal:?}");
     }
@@ -880,13 +880,13 @@ mod tests {
             }
         }
         let svg = &terminal_diagram_svg(&project, tb)[0];
-        let (x3, _) = text_at(svg, "white 1.25sq");
+        let (x3, _) = text_at(svg, "白 1.25sq");
         assert!(x3 > box_right(), "端子3の外部側の電線が内部側へ移る");
-        let (x5, _) = text_at(svg, "blue 2sq");
+        let (x5, _) = text_at(svg, "青 2sq");
         assert!(x5 > box_right(), "端子5の外部側の電線も内部側へ移る");
         let greens: Vec<_> = texts(svg)
             .into_iter()
-            .filter(|t| t.2 == "green 0.5sq")
+            .filter(|t| t.2 == "緑 0.5sq")
             .collect();
         assert_eq!(
             greens.iter().filter(|t| t.0 < box_left()).count(),
@@ -894,7 +894,7 @@ mod tests {
             "端子5の内部側だけが外部側へ: {greens:?}"
         );
         assert!(
-            text_at(svg, "red 0.75sq KIV0.75R").0 < box_left(),
+            text_at(svg, "赤 0.75sq KIV0.75R").0 < box_left(),
             "端子1はそのまま"
         );
     }

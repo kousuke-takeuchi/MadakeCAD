@@ -49,6 +49,20 @@ pub fn color_display(color: &str) -> String {
     color_ja(&color.trim().to_lowercase()).to_string()
 }
 
+/// 帳票に印字する線色名。[`color_ja`]が知っている色名 (前後の空白と英字の大小は無視) は日本語名、
+/// それ以外は利用者が入力した文字のまま (図面の注記と違い、小文字にもそろえない)。
+///
+/// **帳票に線色を書く箇所は全部これを通す**。保存した値と電線品番表の引き当ては変えない。
+pub fn color_report(color: &str) -> String {
+    let key = color.trim().to_lowercase();
+    let ja = color_ja(&key);
+    if ja == key {
+        color.to_string()
+    } else {
+        ja.to_string()
+    }
+}
+
 /// 線色名 → 図面に書く日本語の色名。未知の色名・`#`始まりの色はそのまま返す。
 pub fn color_ja(color: &str) -> &str {
     match color {
@@ -193,6 +207,19 @@ mod tests {
         assert_eq!(wire_note_text(&w).as_deref(), Some("0.75sq 黒"));
         let w = wire(&[(0.0, 0.0), (10.0, 0.0)], "red", 0.0, None);
         assert_eq!(wire_note_text(&w).as_deref(), Some("赤"));
+    }
+
+    /// Reports print the twelve standard colours by their Japanese names and every other stored text unchanged.
+    /// 帳票は標準の12色を日本語の色名で印字し、それ以外の保存された文字はそのまま印字する。
+    #[test]
+    fn reports_print_the_standard_colours_in_japanese() {
+        for (stored, printed) in [
+            ("red", "赤"), ("black", "黒"), ("white", "白"), ("blue", "青"), ("yellow", "黄"), ("green", "緑"),
+            ("orange", "橙"), ("purple", "紫"), ("brown", "茶"), ("gray", "灰"), ("pink", "桃"), ("light_blue", "水色"),
+            ("水色", "水色"), ("Turquoise", "Turquoise"), ("#FF0000", "#FF0000"), ("", ""),
+        ] {
+            assert_eq!(color_report(stored), printed, "{stored:?}");
+        }
     }
 
     /// A wire with no gauge, no colour and no length gets no note at all instead of an empty one.

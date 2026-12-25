@@ -892,7 +892,7 @@ mod tests {
         project.sheets = vec![sheet];
         let rows = crate::reports::wire_list_rows(&project);
         assert_eq!(rows.len(), 4);
-        assert!(rows.iter().any(|r| r[6] == "green" && r[11] == "W45/D+"), "{rows:?}");
+        assert!(rows.iter().any(|r| r[6] == "緑" && r[11] == "W45/D+"), "{rows:?}");
     }
 
     /// When the label wires run vertically the labels sit side by side, so the core pitch grows to the widest label plus a gap and no two labels overlap; the run direction follows the first via point.

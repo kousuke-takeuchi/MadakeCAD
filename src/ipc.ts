@@ -813,6 +813,8 @@ export type SolveStatus =
 
 /** 図面検証の結果と、電気の計算の状態・前提。 */
 export interface VerifyReport {
+  /** 計算したときの図面のrevision (古い版のアプリ本体は返さない)。 */
+  revision?: number;
   diagnostics: Diagnostic[];
   solve: SolveStatus;
   assumptions: string[];
@@ -820,6 +822,8 @@ export interface VerifyReport {
 
 /** DC動作点シミュレーションの結果。 */
 export interface SimOpResult {
+  /** 計算したときの図面のrevision (古い版のアプリ本体は返さない)。 */
+  revision?: number;
   voltage: number;
   nets: { name: string; volts_min: number; volts_max: number; wire_ids: string[] }[];
   components: { reference: string; entity_id: string; amps: number; watts: number }[];

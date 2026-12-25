@@ -179,6 +179,20 @@ describe("simulation store", () => {
     expect(store.stale).toBe(true);
   });
 
+  // ja: 図面の変更の通知が計算の結果より遅れて届いても、結果は古い扱いにならない
+  it("does not treat a result as stale when the drawing's change arrives after the result", async () => {
+    const doc = docWith(["w1"]);
+    const store = useSimulationStore();
+    const ahead = doc.revision + 2;
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...withLoads(["w1"]), revision: ahead });
+    await store.run("s1");
+    expect(store.stale).toBe(false);
+    doc.revision = ahead;
+    expect(store.stale).toBe(false);
+    doc.revision = ahead + 1;
+    expect(store.stale).toBe(true);
+  });
+
   const fakeExecute = (doc: ReturnType<typeof useDocumentStore>) =>
     vi.spyOn(doc, "execute").mockImplementation(async (cmd) => {
       const cases = doc.project!.sim_cases ?? (doc.project!.sim_cases = []);
