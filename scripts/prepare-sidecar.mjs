@@ -12,6 +12,9 @@
 // (`cargo test`, `tauri dev`) and fails when the file is missing. For a local installer:
 //   node scripts/prepare-sidecar.mjs
 //   npx tauri build --config '{"bundle":{"externalBin":["binaries/madake"]}}'
+// Without --target the Tauri CLI bundles for the architecture of the Node.js that runs it, and
+// this script builds for the architecture of rustc. They differ when an x64 Node.js runs on an
+// Apple silicon Mac (Rosetta): pass the same --target to both commands there.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,6 +32,11 @@ export function hostTriple(rustcVerbose) {
   return line.slice("host:".length).trim();
 }
 
+/** The first part of a Rust target triple for a Node.js `process.arch` value. */
+export function rustArch(nodeArch) {
+  return { x64: "x86_64", arm64: "aarch64", ia32: "i686" }[nodeArch] ?? nodeArch;
+}
+
 /** `--target <triple>` from the arguments, or null. */
 export function targetArg(argv) {
   const i = argv.indexOf("--target");
@@ -43,6 +51,12 @@ function main() {
   const tauriDir = join(root, "src-tauri");
   const explicit = targetArg(process.argv.slice(2));
   const triple = explicit ?? hostTriple(execFileSync("rustc", ["-vV"], { encoding: "utf8" }));
+  if (!explicit && !triple.startsWith(rustArch(process.arch))) {
+    console.warn(
+      `warning: Node.js is ${process.arch} but rustc builds for ${triple}. ` +
+        "The Tauri CLI looks for the sidecar of the Node.js architecture: pass the same --target to this script and to tauri build.",
+    );
+  }
   const args = ["build", "--release", "-p", "madake-cli"];
   if (explicit) args.push("--target", explicit);
   execFileSync("cargo", args, { cwd: tauriDir, stdio: "inherit" });
