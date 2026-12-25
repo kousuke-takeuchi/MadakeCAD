@@ -1299,7 +1299,7 @@ pub fn is_local_origin(origin: &str) -> bool {
 /// `http://127.0.0.1:9310/api/v1/agent/send`を叩けてしまう(それだけでAIに図面を
 /// 編集させられる)。Originが付かないリクエスト(curl・CLI・Tauri webview)は許可し、
 /// ローカル以外のOriginが付いていれば403で拒否する。
-async fn guard_origin(
+pub(crate) async fn guard_origin(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
@@ -1310,7 +1310,7 @@ async fn guard_origin(
         }
         Some(_) => (
             StatusCode::FORBIDDEN,
-            "MadakeCAD Link APIはローカルからのみ利用できます",
+            "MadakeCADのサーバーはローカルからのみ利用できます",
         )
             .into_response(),
     }
