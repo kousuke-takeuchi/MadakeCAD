@@ -56,9 +56,14 @@
 
 対応付けを解除するには、行を選択して［Unlink］をクリックします。
 
-:::{warning}
-［Unlink］は、FreeCADのオブジェクトの`madake_id`プロパティを削除しません。
+:::{admonition} 結果
+:class: result
+［FreeCAD object］の列が空になります。
+FreeCADで開いているドキュメントのうち、その部品の`madake_id`を持つオブジェクトから、`madake_id`プロパティが削除されます。
 :::
+
+MadakeCADの［元に戻す］で解除を取り消すと、MadakeCADの対応付けは元に戻ります。
+FreeCADのオブジェクトの`madake_id`は元に戻りません。もう一度［Link selected object］で対応付けます。
 
 ## 列の内容
 
@@ -84,5 +89,5 @@ MadakeCADでプロジェクトを保存してください。
 
 ## テストケース
 
-```{testcase-links} TC-FREECAD-004 TC-FREECAD-005 TC-FREECAD-006
+```{testcase-links} TC-FREECAD-004 TC-FREECAD-005 TC-FREECAD-006 TC-FREECAD-013
 ```
