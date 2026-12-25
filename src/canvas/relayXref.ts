@@ -151,7 +151,7 @@ export function allocateContacts(config: ContactConfig, used: ContactConfig): Co
 export interface RelayDevice {
   reference: string;
   coils: RelayFunction[];
-  /** 接点 (図面の読み順: シート番号→ゾーン→id)。この並びが端子対の連番になる。 */
+  /** 接点 (図面の読み順: シート番号→ゾーン→位置)。この並びが端子対の連番になる。 */
   contacts: RelayFunction[];
   /** 接点構成の生文字列 (未設定なら空)。 */
   contactConfigRaw: string;
@@ -237,6 +237,8 @@ function buildContactMap(contacts: RelayFunction[], config: ContactConfig | null
 export function relayDevices(project: Project | null): RelayDevice[] {
   if (!project) return [];
   const byRef = new Map<string, { coils: RelayFunction[]; contacts: RelayFunction[]; raw: string }>();
+  // 読み順の並べ替えに使う配置位置
+  const placed = new Map<string, { x: number; y: number }>();
   project.sheets.forEach((sheet, i) => {
     for (const entity of Object.values(sheet.entities)) {
       if (entity.kind !== "symbol") continue;
@@ -250,6 +252,7 @@ export function relayDevices(project: Project | null): RelayDevice[] {
         byRef.set(reference, device);
       }
       const zone = zoneAt(sheet, entity.at);
+      placed.set(entity.id, entity.at);
       const fn: RelayFunction = {
         reference,
         role,
@@ -267,10 +270,21 @@ export function relayDevices(project: Project | null): RelayDevice[] {
       if (raw && (!device.raw || role === "coil")) device.raw = raw;
     }
   });
-  const byOrder = (a: RelayFunction, b: RelayFunction) =>
-    a.sheetNo - b.sheetNo ||
-    (a.zone < b.zone ? -1 : a.zone > b.zone ? 1 : 0) ||
-    (a.entityId < b.entityId ? -1 : a.entityId > b.entityId ? 1 : 0);
+  // Rust側 relay_xref::reading_order と同一: シート→ゾーン(行、列の数)→y→x→種別→id
+  const roleRank: RelayRole[] = ["coil", "contact_no", "contact_nc", "contact_co"];
+  const byOrder = (a: RelayFunction, b: RelayFunction) => {
+    const pa = placed.get(a.entityId)!;
+    const pb = placed.get(b.entityId)!;
+    return (
+      a.sheetNo - b.sheetNo ||
+      a.zone.charCodeAt(0) - b.zone.charCodeAt(0) ||
+      Number(a.zone.slice(1)) - Number(b.zone.slice(1)) ||
+      pa.y - pb.y ||
+      pa.x - pb.x ||
+      roleRank.indexOf(a.role) - roleRank.indexOf(b.role) ||
+      (a.entityId < b.entityId ? -1 : a.entityId > b.entityId ? 1 : 0)
+    );
+  };
   return [...byRef.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([reference, d]) => {
