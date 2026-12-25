@@ -23,7 +23,7 @@ madake [--port <番号>] [--json] <サブコマンド>
 
 エラーの内容は標準エラー出力に表示します。`draft-check` の結果は、不一致でも標準出力に表示します。
 
-ファイルの場所は、`exec` と `draft` の依頼ファイル以外は、絶対パスで指定してください。`draft-check` の元の図面は、相対パスも使えます。
+ファイルの場所は、絶対パスと相対パスのどちらでも指定できます。相対パスは、コマンドを実行したフォルダから解釈します。依頼ファイルの中の `source_path` に書いた相対パスは、依頼ファイルのフォルダから解釈します。
 
 ## status
 
@@ -188,7 +188,7 @@ madake export wire-list ~/madakecad-demo/wires.csv
 | `--sheet <ID>` | `svg`、`pdf`、`dxf`、`kicad` の対象です。既定は先頭のシートです。帳票では `--terminal` と併用して、端子台を探すシートを指定します。`pdf-book` では使いません。 |
 | `--terminal <REF\|ID>` | `terminal-chart`、`terminal-diagram` の対象を1台に限定します。既定は全台です。 |
 | `--format <csv\|pdf>` | 帳票の形式です。既定は拡張子が `.pdf` ならPDF、それ以外はCSVです。 |
-| `--reports <KIND,...>` | `pdf-book` に付ける帳票です。`wire-list`、`terminal-chart`、`terminal-diagram`、`bom`、`xref`、`plc-io`、`panel-placement`、`cable-list`、`panel-wiring` を指定できます。既定はなしです。 |
+| `--reports <KIND,...>` | `pdf-book` に付ける帳票です。`wire-list`、`terminal-chart`、`terminal-diagram`、`bom`、`xref`、`plc-io`、`panel-placement`、`cable-list`、`panel-wiring` を指定できます。並べた順に付きます。既定は9種すべてです。帳票を付けない場合は `none` を指定します。 |
 | `--no-cover` | `pdf-book` の表紙を付けません。既定は表紙ありです。 |
 | 出力 | 書き出し先。`pdf-book` はページ数、帳票は行数またはページ数。DXFとKiCadは内容の件数と、書き出せなかったもの |
 | 終了コード | 0、1、2 |

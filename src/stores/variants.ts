@@ -137,6 +137,8 @@ export const useVariantsStore = defineStore("variants", {
         chat.newConversation();
         const conversationId = await chat.send(
           tidyPrompt(mode, copy, mapSelection(selection, info.id_map)),
+          undefined,
+          info.sheet_id,
         );
         variants.push({ ...info, conversationId, metrics: null });
       }

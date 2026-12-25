@@ -1103,7 +1103,7 @@
       },
       "variantHead": "VARIANTES",
       "variantNone": "Aucune variante",
-      "startedLog": "AGENT   Rangement ({mode}) - un seul tour, annuler avec Cmd+Z",
+      "startedLog": "AGENT   Rangement ({mode}) - pour tout annuler, utilisez « Annuler » sous la réponse",
       "busyLog": "AGENT   L'agent est encore en train de répondre ; attendez la fin du tour",
       "sendFailed": "AGENT   Impossible d'envoyer la demande de rangement (voir l'erreur dans le chat)",
       "variantStartedLog": "AGENT   Rangement ({mode}) en {count} variantes - une conversation par variante, en parallèle ; choisissez-en une dans le panneau de comparaison",

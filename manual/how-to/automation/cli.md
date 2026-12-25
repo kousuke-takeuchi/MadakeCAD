@@ -75,7 +75,7 @@ macOSとWindowsでは、この場所はコマンドの検索先（PATH）に含�
    madake verify
    ```
 
-3. 部品表をCSVファイルに書き出します。保存先は絶対パス（一番上のフォルダから書いたパス）で指定します。
+3. 部品表をCSVファイルに書き出します。相対パスを指定すると、コマンドを実行したフォルダに書き出します。
 
    ```bash
    madake export bom ~/madakecad-demo/bom.csv
