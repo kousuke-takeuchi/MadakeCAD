@@ -383,10 +383,10 @@ fn env_of(vars: &[(&'static str, &'static str)]) -> impl Fn(&str) -> Option<std:
     }
 }
 
-/// On Windows the CLI is also looked for where the installer and npm put it, including the .cmd files npm creates.
-/// Windowsでは、公式インストーラとnpmの置き場所も探す。npmが作る.cmdファイルも対象になる。
+/// On Windows the CLI is looked for by name and where the native installer puts its .exe; the .cmd files npm creates are not offered, because sending an instruction through them always fails.
+/// Windowsでは、名前と、公式インストーラが.exeを置く場所を探す。npmが作る.cmdファイルは、指示の送信が必ず失敗するため候補にしない。
 #[test]
-fn windows_candidates_cover_the_installer_and_npm_locations() {
+fn windows_candidates_are_the_name_and_the_installer_exe() {
     let env = env_of(&[
         ("USERPROFILE", r"C:\Users\demo"),
         ("APPDATA", r"C:\Users\demo\AppData\Roaming"),
@@ -396,9 +396,6 @@ fn windows_candidates_cover_the_installer_and_npm_locations() {
     let expected: Vec<PathBuf> = [
         "claude",
         r"C:\Users\demo\.local\bin\claude.exe",
-        r"C:\Windows\claude.cmd",
-        r"C:\Program Files\nodejs\claude.cmd",
-        r"C:\Users\demo\AppData\Roaming\npm\claude.cmd",
     ]
     .iter()
     .map(PathBuf::from)
