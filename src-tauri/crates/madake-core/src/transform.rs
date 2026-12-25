@@ -2,6 +2,8 @@
 //!
 //! 画面側 `src/tools/connectedTransform.ts` (計画) と `src/tools/controller.ts` の
 //! `commitTransformNow` (長さの無くなった配線の削除・接続点の追加) と同じ結果になるようにしてある。
+//! ただし、動かしたピンが配線の途中や角に載っていたときにつなぎ直す処理 (`attach_middle_pins`) は
+//! こちらだけにある (画面側は配線の端だけを見る)。
 //! 図面は書き換えず、[`crate::command::Command::TransformEntities`] が流すコマンド列を作る
 //! ([`transform_commands`])。座標は用紙mm (左上原点、Y下向き)。
 
@@ -14,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::geometry::Point;
-use crate::model::{DimAnchor, DimAxis, Entity, EntityId, Junction, ShapeKind, Sheet, SymbolInstance, WirePart};
+use crate::model::{DimAnchor, DimAxis, Entity, EntityId, Junction, ShapeKind, Sheet, SymbolInstance, Wire, WirePart};
 use crate::netlist::transform_local;
 use crate::symbol::SymbolDef;
 use crate::{CoreError, Result};
@@ -53,6 +55,11 @@ pub struct TransformPlan {
     pub changed_wires: Vec<(EntityId, Vec<Point>)>,
     /// 編集後のシート上の全ピン位置。
     pub pins_after: Vec<Point>,
+    /// 配線の途中や角に載っていたピンへ、元の位置から足す配線。idは仮のもの (写した配線のid) で、
+    /// [`transform_commands`] が決める。
+    pub links: Vec<Wire>,
+    /// 配線どうしをピンの代わりにつなぐ接続点の位置 (ピンが離れた元の位置)。
+    pub ties: Vec<Point>,
 }
 
 const GRID: f64 = 2.5;
@@ -488,6 +495,8 @@ pub fn plan_transform<'a>(
     // 編集後の各ピンと、そのピンを持つ部品の位置 (ピンから外へ出る向きを決めるのに使う)
     let mut after_pins: Vec<(Point, Point)> = Vec::new();
     let mut staying_pins = Vec::new();
+    // 動かすピン: 元の位置、動いた後の位置、動いた後の部品の位置
+    let mut moving_pins: Vec<(Point, Point, Point)> = Vec::new();
     for (id, e) in &sheet.entities {
         let Entity::Symbol(inst) = e else { continue };
         let Some(def) = resolve(inst) else { continue };
@@ -503,6 +512,9 @@ pub fn plan_transform<'a>(
                 staying_pins.push(transform_local(pin.at, inst));
             }
             let at = transform_local(pin.at, &after);
+            if moved {
+                moving_pins.push((transform_local(pin.at, inst), at, after.at));
+            }
             plan.pins_after.push(at);
             after_pins.push((at, after.at));
         }
@@ -609,6 +621,10 @@ pub fn plan_transform<'a>(
                 .flat_map(|o| [o.points[0], o.points[o.points.len() - 1]])
                 .filter(|&p| !riding(&carried, p)),
         );
+        // 途中に載っていた動くピン。追従後の経路は、その元の位置か動いた後の位置を通す
+        // (元の位置を通るなら `attach_middle_pins` がそこからピンまでつなぐ)
+        let riders: Vec<(Point, Point)> =
+            moving_pins.iter().filter(|m| on_middle(m.0, &ordered)).map(|m| (m.0, m.1)).collect();
         // 元の配線に乗っていたもの。追従後の経路も必ずここを通す (つながりを切らない)
         let kept: Vec<Point> = marks.iter().copied().filter(|&q| !same(q, end) && on_path(q, &ordered)).collect();
         // 動く端と同じ位置でつながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
@@ -628,7 +644,9 @@ pub fn plan_transform<'a>(
             .chain(marks.iter().copied().filter(|&q| !on_path(q, &ordered)))
             .filter(|&q| !same(q, to) && !same(q, far))
             .collect();
-        let keeps = |c: &[Point]| kept.iter().all(|&q| on_path(q, c));
+        let keeps = |c: &[Point]| {
+            kept.iter().all(|&q| on_path(q, c)) && riders.iter().all(|&(p, q)| on_path(p, c) || on_path(q, c))
+        };
         let clear = |c: &[Point]| !avoid.iter().any(|&q| on_path(q, c));
         let centre = after_pins.iter().find(|&&(at, _)| same(at, to)).map(|&(_, c)| c);
         let mut candidates = vec![if shared { extend(&ordered, to) } else { rubber_band(&ordered, to) }];
@@ -652,7 +670,85 @@ pub fn plan_transform<'a>(
         plan.changed_wires.push((next.id, next.points.clone()));
         plan.updates.push(Entity::Wire(next));
     }
+    let resting: Vec<EntityId> = wires.iter().map(|w| w.id).filter(|id| !carried.contains(id)).collect();
+    attach_middle_pins(sheet, &resting, &moving_pins, &fixed_marks, &mut plan);
     Ok(plan)
+}
+
+/// 動かしたピンが配線の途中や角に載っていたとき (ネットリストではつながっている)、離れたピンを
+/// 元の位置からつなぎ直す。`resting` は一緒には運ばない配線、`fixed_marks` は動かないピン・接続点・ラベル。
+///
+/// - 途中に載っていた配線がすべて動いた後のピンの上も通るなら、何もしない (配線に沿って動いただけ)
+/// - 元の位置とピンの両方を通る配線があれば (その位置に端がある配線が伸びた場合)、元の位置で
+///   交わる配線どうしを接続点でつなぐ
+/// - どちらでもなければ、元の位置からピンまで直角の配線を足す。曲がりは1か所まで。それではほかの
+///   ピンや配線の端に触れるときだけ、部品の外側から回り込む ([`detours`])
+fn attach_middle_pins(
+    sheet: &Sheet,
+    resting: &[EntityId],
+    moving_pins: &[(Point, Point, Point)],
+    fixed_marks: &[Point],
+    plan: &mut TransformPlan,
+) {
+    let wire_of = |id: &EntityId| match sheet.entities.get(id) {
+        Some(Entity::Wire(w)) => Some(w),
+        _ => None,
+    };
+    let olds: Vec<&Wire> = resting.iter().filter_map(wire_of).collect();
+    // 編集後の点列 (`olds` と同じ並び。後ろに足した配線が続く)
+    let mut paths: Vec<Vec<Point>> = olds
+        .iter()
+        .map(|w| plan.changed_wires.iter().find(|(id, _)| *id == w.id).map_or_else(|| w.points.clone(), |(_, p)| p.clone()))
+        .collect();
+    let mut done: Vec<Point> = Vec::new();
+    for &(from, to, centre) in moving_pins {
+        if same(from, to) || done.iter().any(|&p| same(p, from)) {
+            continue;
+        }
+        done.push(from);
+        let through: Vec<usize> = (0..olds.len()).filter(|&i| on_middle(from, &olds[i].points)).collect();
+        if through.iter().all(|&i| on_path(to, &paths[i])) {
+            continue;
+        }
+        if paths.iter().any(|p| on_path(from, p) && on_path(to, p)) {
+            if paths.iter().filter(|p| on_path(from, p)).count() >= 2 {
+                plan.ties.push(from);
+            }
+            continue;
+        }
+        // 触れてはいけないもの: 載っていた配線の上にないピン・接続点・ラベル・配線の端
+        let own = |q: Point| through.iter().any(|&i| on_path(q, &olds[i].points) || on_path(q, &paths[i]));
+        // 同じ配線に載っていたピンの行き先は同じネットなので、触れてもよい
+        let partner = |q: Point| moving_pins.iter().any(|m| same(m.1, q) && own(m.0));
+        let avoid: Vec<Point> = plan
+            .pins_after
+            .iter()
+            .chain(fixed_marks)
+            .copied()
+            .chain(paths.iter().flat_map(|p| [p[0], p[p.len() - 1]]))
+            .filter(|&q| !same(q, to) && !same(q, from) && !own(q) && !partner(q))
+            .collect();
+        let clear = |c: &[Point]| !avoid.iter().any(|&q| on_path(q, c));
+        // 載っていた配線に重ねて引かない
+        let apart = |c: &[Point]| {
+            let half = Point::new((c[0].x + c[1].x) / 2.0, (c[0].y + c[1].y) / 2.0);
+            !through.iter().any(|&i| on_path(half, &paths[i]))
+        };
+        let mut candidates: Vec<Vec<Point>> = [Point::new(from.x, to.y), Point::new(to.x, from.y)]
+            .into_iter()
+            .map(|corner| simplify(vec![from, corner, to]))
+            .collect();
+        candidates.extend(detours(&[from], to, Some(centre)));
+        let points = candidates
+            .iter()
+            .find(|c| clear(c) && apart(c))
+            .or_else(|| candidates.iter().find(|c| clear(c)))
+            .unwrap_or(&candidates[0])
+            .clone();
+        paths.push(points.clone());
+        // 長さは写さない (元の配線が持つ。写すと部品表と電線リストで2回数えられる)
+        plan.links.push(Wire { points, length_m: None, length_source: Default::default(), ..olds[through[0]].clone() });
+    }
 }
 
 /// 形を変えずにエンティティ全体を変換して計画へ入れる。
@@ -731,13 +827,24 @@ fn missing_junctions(sheet: &Sheet, changed: &[(EntityId, Vec<Point>)], pins: &[
     result
 }
 
-/// 足す接続点のid。やり直し (redo) で同じidになるよう、シートと位置から決める
-/// (後の編集がこのidを指していても、やり直しで迷子にならない)。
+/// 足す接続点のid ([`derived_id`])。
 fn junction_id(sheet: &Sheet, at: Point) -> EntityId {
+    derived_id(sheet, (at.x.to_bits(), at.y.to_bits()))
+}
+
+/// 足す配線のid ([`derived_id`])。両端の位置から決める。
+fn link_id(sheet: &Sheet, points: &[Point]) -> EntityId {
+    let (a, b) = (points[0], points[points.len() - 1]);
+    derived_id(sheet, ("wire", a.x.to_bits(), a.y.to_bits(), b.x.to_bits(), b.y.to_bits()))
+}
+
+/// 足すもののid。やり直し (redo) で同じidになるよう、シートと位置 (`key`) から決める
+/// (後の編集がこのidを指していても、やり直しで迷子にならない)。
+fn derived_id(sheet: &Sheet, key: impl Hash) -> EntityId {
     for salt in 0u32.. {
         let half = |part: u8| {
             let mut h = DefaultHasher::new();
-            (sheet.id, at.x.to_bits(), at.y.to_bits(), salt, part).hash(&mut h);
+            (sheet.id, &key, salt, part).hash(&mut h);
             h.finish().to_le_bytes()
         };
         let mut bytes = [0u8; 16];
@@ -816,9 +923,23 @@ pub fn transform_commands(
     if commands.is_empty() {
         return Ok(commands);
     }
-    let changed: Vec<(EntityId, Vec<Point>)> =
+    let mut changed: Vec<(EntityId, Vec<Point>)> =
         plan.changed_wires.iter().filter(|(id, _)| !dead.contains(id)).cloned().collect();
-    for at in missing_junctions(&after, &changed, &plan.pins_after) {
+    for link in &plan.links {
+        let id = link_id(&after, &link.points);
+        let entity = Entity::Wire(Wire { id, ..link.clone() });
+        changed.push((id, link.points.clone()));
+        after.entities.insert(id, entity.clone());
+        commands.push(Command::AddEntity { sheet_id, entity });
+    }
+    let mut spots = missing_junctions(&after, &changed, &plan.pins_after);
+    for &at in &plan.ties {
+        let marked = after.entities.values().any(|e| matches!(e, Entity::Junction(j) if same_point(j.at, at)));
+        if !marked && !plan.pins_after.iter().chain(&spots).any(|&q| same_point(q, at)) {
+            spots.push(at);
+        }
+    }
+    for at in spots {
         let id = junction_id(&after, at);
         let entity = Entity::Junction(Junction { id, at });
         after.entities.insert(id, entity.clone());
