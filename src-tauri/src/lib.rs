@@ -331,16 +331,19 @@ fn apply_macro(
     sheet_id: madake_core::SheetId,
     at: madake_core::Point,
     rotation: Option<u16>,
+    mirror_x: Option<bool>,
+    mirror_y: Option<bool>,
 ) -> Result<Patch, String> {
     state
         .doc
-        .apply_macro(
+        .apply_macro_mirrored(
             &macro_id,
             variant.as_deref(),
             value_set.as_deref(),
             sheet_id,
             at,
             rotation.unwrap_or(0),
+            madake_core::macros::Mirror { x: mirror_x.unwrap_or(false), y: mirror_y.unwrap_or(false) },
             madake_core::EditOrigin::User,
         )
         .map_err(|e| e.to_string())
@@ -357,16 +360,19 @@ fn apply_macro_inline(
     sheet_id: madake_core::SheetId,
     at: madake_core::Point,
     rotation: Option<u16>,
+    mirror_x: Option<bool>,
+    mirror_y: Option<bool>,
 ) -> Result<Patch, String> {
     state
         .doc
-        .insert_macro(
+        .insert_macro_mirrored(
             &r#macro,
             variant.as_deref(),
             value_set.as_deref(),
             sheet_id,
             at,
             rotation.unwrap_or(0),
+            madake_core::macros::Mirror { x: mirror_x.unwrap_or(false), y: mirror_y.unwrap_or(false) },
             madake_core::EditOrigin::User,
         )
         .map_err(|e| e.to_string())

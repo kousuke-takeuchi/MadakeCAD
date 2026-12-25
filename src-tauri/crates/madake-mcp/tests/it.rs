@@ -20,6 +20,7 @@ mod templates_api;
 mod tidy_api;
 mod tool_bridge;
 mod tools;
+mod transform_api;
 mod wire_parts_api;
 
 /// Points the user's own folders (frame templates, start templates) at empty folders made for
