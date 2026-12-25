@@ -718,6 +718,7 @@ pub(crate) mod test_support {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         }
     }
 
@@ -933,6 +934,7 @@ mod tests {
                 part_no: None,
                 net: None,
                 dashed: false, weight_mm: None,
+                net_fixed: false,
             };
             wires.push(w.id);
             engine.execute(Command::AddEntity { sheet_id, entity: Entity::Wire(w) }).unwrap();

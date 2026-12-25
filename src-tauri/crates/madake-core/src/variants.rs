@@ -386,6 +386,7 @@ mod tests {
             part_no: None,
             net: Some("101".into()),
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         // 引き出し線つき注記 (G20): 対象はシンボル。複製で写し替えが要る唯一のフィールド
         let note = Entity::Text(TextEntity {

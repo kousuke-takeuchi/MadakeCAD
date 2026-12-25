@@ -727,15 +727,40 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// The current file format version is 29, the version that added unnumbered block pins, spacer and caption rows and the block text size.
-    /// 現行のファイル形式バージョンは29 (ブロックの番号なしのピン・すき間と見出しの行・文字の大きさを追加した版) である。
+    /// The current file format version is 30, the version that added the fixed mark on wire numbers.
+    /// 現行のファイル形式バージョンは30 (線番の固定の印を追加した版) である。
     #[test]
-    fn the_current_format_version_is_twenty_nine() {
-        assert_eq!(FORMAT_VERSION, 29);
+    fn the_current_format_version_is_thirty() {
+        assert_eq!(FORMAT_VERSION, 30);
         let mut old = Project::new("x");
-        old.format_version = 28;
+        old.format_version = 29;
         migrate(&mut old);
-        assert_eq!(old.format_version, 29);
+        assert_eq!(old.format_version, 30);
+    }
+
+    /// A version 29 file opens with no wire number fixed, and a fixed mark survives save and load while unmarked wires are written as before.
+    /// 形式29のファイルは固定の印がない状態で開く。固定の印は保存して開き直しても残り、印の無い配線は前と同じ内容で保存される。
+    #[test]
+    fn the_fixed_wire_number_mark_survives_save_and_load() {
+        let old: Entity = serde_json::from_str(r#"{"kind":"wire","id":"00000000-0000-4000-8000-000000000001","points":[{"x":0,"y":0},{"x":10,"y":0}],"net":"5"}"#).unwrap();
+        assert!(matches!(&old, Entity::Wire(w) if !w.net_fixed));
+        assert!(!serde_json::to_string(&old).unwrap().contains("net_fixed"));
+        let mut project = Project::new("fixed");
+        project.format_version = 29;
+        let Entity::Wire(mut w) = old else { unreachable!() };
+        w.net_fixed = true;
+        let id = w.id;
+        project.sheets[0].entities.insert(id, Entity::Wire(w));
+        let dir = std::env::temp_dir().join(format!("madake-io-v29-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("p.mdkproj");
+        std::fs::write(&path, serde_json::to_string_pretty(&project).unwrap()).unwrap();
+        let loaded = load_project(&path).unwrap();
+        assert_eq!(loaded.format_version, FORMAT_VERSION);
+        save_project(&path, &loaded).unwrap();
+        let again = load_project(&path).unwrap();
+        assert!(matches!(&again.sheets[0].entities[&id], Entity::Wire(w) if w.net_fixed));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// A version 28 file opens as version 29 with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing.
@@ -779,11 +804,11 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format: the version stays 29 because symbol definitions live in the library, not in the project.
-    /// 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (形式は29のまま。シンボルの定義はプロジェクトではなくライブラリにあるため)。
+    /// A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format: the version stays 30 because symbol definitions live in the library, not in the project.
+    /// 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (形式は30のまま。シンボルの定義はプロジェクトではなくライブラリにあるため)。
     #[test]
     fn drawing_aid_symbols_need_no_new_file_format() {
-        assert_eq!(FORMAT_VERSION, 29);
+        assert_eq!(FORMAT_VERSION, 30);
         let mut p = Project::new("aids");
         for (id, reference, value) in [("power_rail", "", "P24X"), ("connector_contact", "J7", "2"), ("opamp", "U3", "TL072")] {
             let e = Entity::Symbol(SymbolInstance {
@@ -802,7 +827,7 @@ mod tests {
         let mut back: Project = serde_json::from_str(&text).unwrap();
         migrate(&mut back);
         assert_eq!(serde_json::to_string_pretty(&back).unwrap(), text);
-        assert_eq!(back.format_version, 29);
+        assert_eq!(back.format_version, 30);
     }
 
     /// A version 27 file opens as version 28 with sheets in the zone style, the style survives save and load, and the default style is not written to the file.
@@ -1428,6 +1453,7 @@ mod tests {
             net: None,
             dashed: false,
             weight_mm: None,
+            net_fixed: false,
         });
         let id = wire.id();
         project.sheets[0].entities.insert(id, wire);
