@@ -994,6 +994,7 @@
     "openLog": "PLC I/O: 図面に置かれているPLCモジュールの割付表を編集します",
     "noSheetLog": "PLC I/O: シートが開かれていません",
     "noModuleLog": "PLC I/O: このプロジェクトにはPLCモジュールがありません",
+    "invalidStartAddress": "開始アドレス「{value}」は、このモジュールのアドレスの形式と合いません。「{example}」の形式で入力してください",
     "autoNumberLog": "PLC I/O: {reference} のアドレスを {start} から自動採番しました",
     "savedLog": "PLC I/O: {reference} の割付表{count}行を保存しました (Cmd+Zで元に戻せます)",
     "noChangeLog": "PLC I/O: 変更はありません",

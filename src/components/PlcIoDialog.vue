@@ -44,7 +44,10 @@ function close() {
 }
 
 function fillAddresses() {
-  plc.fillAddresses();
+  if (!plc.fillAddresses()) {
+    if (plc.error) ui.log(inlineErrorText(plc.error, "read"));
+    return;
+  }
   ui.log(t("plcIo.autoNumberLog", { reference: plc.moduleRef ?? "", start: plc.rows[0]?.address ?? "" }));
 }
 

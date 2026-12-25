@@ -236,6 +236,37 @@ describe("PLC I/O assignment editor", () => {
     expect(store.rows.map((r) => r.address).slice(0, 3)).toEqual(["X20", "X21", "X22"]);
   });
 
+  // ja: アドレス体系に合わない開始アドレスで自動採番するとエラーになり、表は変わらない
+  it("reports an error and changes no address when the start address does not match the style", async () => {
+    mockBackend();
+    const store = await opened();
+    store.startAddress = "X8";
+    expect(store.fillAddresses()).toBe(false);
+    expect(store.error).toMatch(/invalid command: .*X8.*X0/);
+    expect(store.rows.every((r) => r.address === "")).toBe(true);
+  });
+
+  // ja: 開始アドレスが空欄なら先頭のアドレスから採番し、前のエラーは消える
+  it("numbers from the first address when the start address is left empty", async () => {
+    mockBackend();
+    const store = await opened();
+    store.startAddress = "Y0";
+    store.fillAddresses();
+    store.startAddress = "  ";
+    expect(store.fillAddresses()).toBe(true);
+    expect(store.error).toBeNull();
+    expect(store.rows[0].address).toBe("X0");
+  });
+
+  // ja: 8進の最後の桁の7は開始アドレスにでき、その次はX10になる
+  it("accepts the last octal digit as a start address and continues with X10", async () => {
+    mockBackend();
+    const store = await opened();
+    store.startAddress = "X7";
+    expect(store.fillAddresses()).toBe(true);
+    expect(store.rows.map((r) => r.address).slice(0, 2)).toEqual(["X7", "X10"]);
+  });
+
   // ja: 保存はset_plc_assignmentsコマンド1回で、編集した表がまとめてプロジェクトへ入る
   it("saves the whole table with a single set_plc_assignments command", async () => {
     mockBackend();
