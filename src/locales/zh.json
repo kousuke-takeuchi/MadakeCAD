@@ -1103,7 +1103,7 @@
       },
       "variantHead": "方案数",
       "variantNone": "不生成多方案",
-      "startedLog": "AGENT   正在整理({mode})- 单轮执行,Cmd+Z 可撤销",
+      "startedLog": "AGENT   正在整理({mode})- 如需整体撤销,请使用回复下方的“撤销”",
       "busyLog": "AGENT   代理仍在回复中,请等待本轮结束",
       "sendFailed": "AGENT   无法发送整理请求(详见聊天中的错误信息)",
       "variantStartedLog": "AGENT   正在以 {count} 个方案整理({mode})- 每个方案一个对话,并行运行;请在比较面板中选择一个",
