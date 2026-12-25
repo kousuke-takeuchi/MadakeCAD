@@ -1196,7 +1196,7 @@ pub struct TerminalRefParams {
 pub struct ExportReportParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement`。
+    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring`。
     pub kind: madake_core::report_sheet::ReportKind,
     /// 出力形式。`csv`(表計算用) / `pdf`(図枠+表題欄付きのA4横ページ)。
     pub format: madake_core::report_sheet::ReportFormat,
@@ -1568,7 +1568,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "PLC I/O図面(ラダーページ)を新しいシートとして生成する。縦バスから各点へ1点=1ラングで横ラングを引き、モジュールのシンボルと信号名のテキストを置く。割付表に行が足りなければアドレスを自動採番して表にも入れる(三菱=8進のX0,X1..X7,X10、Siemens=%I0.0のバイト.ビット、Allen-Bradley=I:0/0のワード/ビット)。生成は1回の編集として履歴に乗るためundo一発でページごと消える。v1が対応するのはラダー形式=縦バス+横ラング・配置方針=モジュールごとに新ラダーのみ"
+        description = "PLC I/O図面(ラダーページ)を新しいシートとして生成する。縦バスから各点へ1点=1ラングで横ラングを引き、モジュールのシンボルと、各点のアドレス+信号名のテキストを置く。割付表に行が足りなければアドレスを自動採番して表にも入れる(三菱=8進のX0,X1..X7,X10、Siemens=%I0.0のバイト.ビット、Allen-Bradley=I:0/0のワード/ビット)。生成は1回の編集として履歴に乗るためundo一発でページごと消える。このツールが作るのは縦バス+横ラングの新しいシート (A3横、名前は「PLC <参照記号>」) だけで、1ページに収まらない点数でも分割しない。横バス+縦ラングと、前のI/Oページへの同居・分割は指定できない (アプリのPLC I/Oの生成設定か、Link APIの POST /api/v1/plc/generate の options で指定する)"
     )]
     fn generate_plc_sheet(
         &self,
@@ -2135,7 +2135,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス。嵌合相手はG14の`mates_with`宣言、備考はネットラベルを1対1で辿れなかった行に付く`multi`の印) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。entity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
+        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス/ケーブル芯。嵌合相手はG14の`mates_with`宣言。備考の印は、`multi`=ネットラベルの先が2か所以上あって1つに絞れない、`none`=ネットラベルの先に機器のピンが無い、`branch`=端が別の電線につながる分岐・継ぎ足し (行き先はつながる電線をたどって届く一番近いピン)。重なるときはmulti、none、branchの順で1つだけ付く) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / cable-list(ケーブル一覧) / panel-wiring(盤内配線図)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。entity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
     )]
     fn export_report(
         &self,
@@ -2398,7 +2398,8 @@ impl ServerHandler for MadakeMcp {
             "MadakeCAD - 産業用電気図面CAD。開いているプロジェクトの図面(シンボル配置・配線)を \
              読み取り・編集できる。座標系は用紙mm単位・左上原点。編集はundo/redo履歴に乗り、\
              UIへリアルタイム反映される。帳票はFrom-To電線リスト・端子台チャート・端子接続図・\
-             部品表・クロスリファレンス表の5種で、export_report(CSV/図枠付きPDF)または\
+             部品表・クロスリファレンス表・PLC I/Oレポート・盤内部品配置表・ケーブル一覧・盤内配線図の\
+             9種で、export_report(CSV/図枠付きPDF)または\
              export_pdf_book(表紙+回路図全シート+帳票を1PDFへ)で出力する。"
                 .into(),
         );
