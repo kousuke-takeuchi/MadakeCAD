@@ -29,7 +29,7 @@ manual/.venv/bin/python -m pytest -q -p no:cacheprovider tools/manual/tests
 
 `tests/manual_cases/TC-<AREA>-<NNN>.md`（`manual/conf.py` の `testcases_dir`）。1件1ファイルで、ファイル名と `id` を同じにする。
 `platforms` に書ける値は `macos`、`windows`、`linux`（`conf.py` の `testcases_platforms`）。
-前提条件に使うデモデータは `tests/manual_cases/_demo/README.md` に定義する。デモデータを作るコマンドはまだ無い。
+前提条件に使うデモデータは `tests/manual_cases/_demo/README.md` に定義する。デモデータは `scripts/seed-demo.sh --app-data` で作る。
 
 説明のページからケースへのリンクは、ページの最後に `testcase-links` を書く。題はケースのファイルから読む。
 
