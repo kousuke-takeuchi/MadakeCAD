@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Build the `madake` command line tool and put it where the Tauri bundler looks for bundled
 // external binaries (sidecars): src-tauri/binaries/madake-<target triple>[.exe].
 //

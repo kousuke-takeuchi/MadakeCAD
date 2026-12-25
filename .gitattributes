@@ -6,3 +6,6 @@ src-tauri/crates/madake-core/tests/golden/** text eol=lf
 # Bundled stroke font files are byte-exact copies of the original archive
 # (cp932 text with CRLF/LF as shipped). Never convert line endings.
 src-tauri/resources/stroke_fonts/** -text
+
+# Node scripts that the tests import. Keep them LF on every OS.
+scripts/*.mjs text eol=lf
