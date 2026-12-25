@@ -1941,6 +1941,7 @@ mod tests {
                 net: None,
                 dashed: false,
                 weight_mm: None,
+                net_fixed: false,
             }),
         );
         id

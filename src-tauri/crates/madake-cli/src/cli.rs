@@ -159,6 +159,9 @@ pub enum Commands {
         /// 開始番号
         #[arg(long, default_value_t = 1)]
         start: u32,
+        /// 変えない線番 (空白かカンマで区切って複数指定)
+        #[arg(long, num_args = 1.., value_delimiter = ',', value_name = "線番")]
+        fixed: Vec<String>,
     },
     /// Command配列のJSONファイルを実行する (Commandエンジン経由)
     Exec {
@@ -427,7 +430,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             }
             Ok(format::opened(&patch, path))
         }
-        Commands::Renumber { sheet, mode, start } => {
+        Commands::Renumber { sheet, mode, start, fixed } => {
             // 薄いクライアント: 採番ロジックはコア側。ここはCommandを組み立てて送るだけ
             let mut cmd = serde_json::json!({
                 "type": "renumber_wires",
@@ -436,6 +439,9 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             });
             if let Some(id) = sheet {
                 cmd["sheet_id"] = Value::String(id.clone());
+            }
+            if !fixed.is_empty() {
+                cmd["fixed"] = serde_json::json!(fixed);
             }
             let patches = api.exec(Value::Array(vec![cmd]))?;
             if cli.json {
@@ -1286,6 +1292,21 @@ mod tests {
         assert_eq!(
             sent,
             json!([{ "type": "renumber_wires", "sheet_id": "s1", "mode": "renumber", "start": 100 }])
+        );
+    }
+
+    /// madake renumber sends the wire numbers given with --fixed, separated by spaces or commas, so they stay unchanged.
+    /// madake renumberは--fixedに空白かカンマで区切って指定した線番を、変えない線番としてコマンドへ載せる。
+    #[test]
+    fn renumber_forwards_the_fixed_numbers() {
+        let api = FakeApi { result: json!([]), ..Default::default() };
+        run(&parse(&["madake", "renumber", "--fixed", "100", "101,102"]), &api).unwrap();
+        let calls = api.calls();
+        let sent: Value = serde_json::from_str(calls[0].trim_start_matches("exec(").trim_end_matches(')'))
+            .expect("送信したCommand");
+        assert_eq!(
+            sent,
+            json!([{ "type": "renumber_wires", "mode": "append", "start": 1, "fixed": ["100", "101", "102"] }])
         );
     }
 

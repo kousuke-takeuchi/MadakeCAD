@@ -242,6 +242,7 @@ mod tests {
             part_no: None,
             net: Some("101".into()),
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         sch.entities.insert(w.id(), w);
         let mut panel = Sheet::new_kind("盤 CP-1", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
