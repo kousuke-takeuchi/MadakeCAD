@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import os
-
 import FreeCADGui  # type: ignore
 
-ICON = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources", "madakecad_link.svg")
+from .paths import ICON_PATH as ICON
 
 _panel = None
 

@@ -50,6 +50,8 @@
 | 端子の内部側の縁 | ジャンパ |
 | 引出線の外端 | 同じハーネスの電線をまとめる括弧とハーネス名 |
 
+ケーブルの芯だけがつながる端子も、接続している端子として描きます。
+
 ［対象:］で端子台を1つ選択できます。［プロジェクト全体］の場合は、すべての端子台を出力します。端子が多い端子台は複数のページに分かれます。用紙はA4横です。
 
 ## コマンドラインで書き出す
@@ -62,5 +64,5 @@ madake export terminal-diagram ~/madakecad-demo/X1.pdf --terminal X1
 
 ## テストケース
 
-```{testcase-links} TC-REPORT-003 TC-REPORT-004
+```{testcase-links} TC-REPORT-003 TC-REPORT-004 TC-REPORT-025
 ```

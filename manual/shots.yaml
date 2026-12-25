@@ -1,15 +1,23 @@
-# 画面写真の一覧。manual-kit の manual_shots.py（スキル manual-screenshots）の書式。
+# 画面写真の一覧。tools/manual/manual_shots.py の書式 (manual-kit の manual-screenshots を取り込んで拡張)。
 # まだ1枚も撮っていない。撮る手順と前提は tools/manual/README.md の「画面写真」を参照。
-# 各項目: id（画像は manual/_images/<id>.png）、role（ログインは無いので none）、url、steps、marks。
-#   page は独自のキーで、その画像を載せる説明のページ（manual/ からの docname）。
+# 各項目: id（画像は manual/_images/<id>.png）、role（ログインは無いので none）、url、page、steps、marks。
+#   page は、その画像を載せる説明のページ（manual/ からの docname）。
 #   marks の n は、説明のページの手順の番号。
+#   manual があるものは、手での操作が必要か、図面を書き換えるため、通常の実行では撮らない。
 # 位置の指定（locator）は Vue のコンポーネントから導いたもので、実機では未確認。
-# 「図面上の操作が必要」などのコメントがある項目は、撮る前に手で状態を作る。
 settings:
   base_url: http://localhost:1420
   images_dir: _images
   viewport: {width: 1440, height: 900}
   locale: ja-JP
+  # 表示言語を日本語にする。GET の応答だけを差し替え、PUT は送らない (利用者の設定ファイルを書き換えない)
+  app_settings: {language: ja}
+  # 「最近使ったファイル」の表示用 (ファイル名だけが画面に出る)
+  local_storage: {madakecad.recentProjects: '["/madakecad-demo/demo-conveyor.mdkproj"]'}
+  # 日本語の表示になり、デモプロジェクトが開いていることを確かめてから、手順を始める
+  ready:
+    - {role: button, name: "回路図", within: ".ribbon-tabs"}
+    - {css: ".file-tabs button.tab", has_text: "制御回路"}
 
 shots:
   # ---- agent ----
@@ -18,178 +26,198 @@ shots:
     url: /
     page: how-to/agent/choose-provider
     steps:
-      - {click: {role: button, name: "設定"}}
-      - {wait: {text: "プロバイダ:"}}
+      - {click: {role: "button", name: "設定"}}
+      - {wait: {css: "#agent-provider"}}
     marks:
-      - {role: button, name: "エージェント", n: 2}
-      - {label: "プロバイダ:", n: 3}
+      - {role: "button", name: "エージェント", within: ".dialog", n: 2}
+      - {css: "#agent-provider", n: 3}
+  # APIキーが保存されていない環境で撮る (保存済みだと入力欄と［保存］が出ない)
   - id: agent-credentials-apikey
     role: none
     url: /
     page: how-to/agent/set-credentials
     steps:
-      - {click: {role: button, name: "設定"}}
-      - {select: {label: "プロバイダ:", value: "anthropic_api"}}
-      - {wait: {text: "APIキー:"}}
+      - {click: {role: "button", name: "設定"}}
+      - {select: {css: "#agent-provider"}, value: "Anthropic Claude (APIキー)"}
+      - {wait: {css: "#api-key"}}
     marks:
-      - {label: "APIキー:", n: 2}
-      - {role: button, name: "保存", n: 3}
+      - {css: "#api-key", n: 2}
+      - {role: "button", name: "保存", within: ".dialog", n: 3}
   - id: agent-ask-panel
     role: none
     url: /
     page: how-to/agent/ask
     steps:
-      - {click: {role: tab, name: "エージェント"}}
-      - {fill: {placeholder: "返信を入力... (⌘Enter / Ctrl+Enter で送信、Enter は改行)", value: "制御回路シートの24V系にヒューズを追加して"}}
+      - {click: {role: "tab", name: "エージェント"}}
+      - {fill: {css: ".dock textarea"}, value: "制御回路シートの24V系にヒューズを追加して"}
     marks:
-      - {role: tab, name: "エージェント", n: 1}
-      - {placeholder: "返信を入力... (⌘Enter / Ctrl+Enter で送信、Enter は改行)", n: 2}
-      - {role: button, name: "送信 (⌘Enter / Ctrl+Enter)", n: 3}
+      - {role: "tab", name: "エージェント", n: 1}
+      - {css: ".dock textarea", n: 2}
+      - {role: "button", name: "送信 (⌘Enter / Ctrl+Enter)", within: ".dock", n: 3}
   - id: agent-ask-context
     role: none
     url: /
     page: how-to/agent/ask
     steps:
-      - {click: {role: tab, name: "エージェント"}}
-      - {click: {role: button, name: "コンテキストに追加"}}
+      - {click: {role: "tab", name: "エージェント"}}
+      - {click: {role: "button", name: "コンテキストに追加", within: ".dock"}}
     marks:
-      - {role: button, name: "コンテキストに追加", n: 2}
-      - {role: button, name: "図面から追加... (シート/選択範囲)", n: 3}
-  # Needs a PNG attached first (file chooser); attach tests/manual_cases demo image by drag and drop.
+      - {role: "button", name: "コンテキストに追加", within: ".dock", n: 2}
+      - {role: "button", name: "図面から追加... (シート/選択範囲)", n: 3}
   - id: agent-attach-chips
     role: none
     url: /
     page: how-to/agent/attach
     steps:
-      - {click: {role: tab, name: "エージェント"}}
+      - {click: {role: "tab", name: "エージェント"}}
+      - {click: {role: "button", name: "コンテキストに追加", within: ".dock"}}
+      - {upload: {role: "button", name: "画像/ファイルを追加... (データシートPDF等)"}, value: "../src-tauri/icons/128x128.png"}
     marks:
-      - {role: button, name: "コンテキストに追加", n: 1}
+      - {role: "button", name: "コンテキストに追加", within: ".dock", n: 1}
+      - {role: "button", name: "送信 (⌘Enter / Ctrl+Enter)", within: ".dock", n: 4}
   - id: agent-tidy-menu
     role: none
     url: /
     page: how-to/agent/tidy
     steps:
-      - {click: {role: tab, name: "エージェント"}}
-      - {click: {role: button, name: "整える"}}
+      - {click: {role: "tab", name: "エージェント"}}
+      - {click: {role: "button", name: "整える", within: ".dock"}}
     marks:
-      - {role: button, name: "整える", n: 2}
-      - {role: button, name: "配置整理", n: 3}
+      - {role: "button", name: "整える", within: ".dock", n: 2}
+      - {role: "button", name: "配置整理", within: ".dock", n: 3}
   - id: agent-variants-start
     role: none
     url: /
     page: how-to/agent/variants
     steps:
-      - {click: {role: tab, name: "エージェント"}}
-      - {click: {role: button, name: "整える"}}
-      - {click: {role: button, name: "3"}}
+      - {click: {role: "tab", name: "エージェント"}}
+      - {click: {role: "button", name: "整える", within: ".dock"}}
+      - {click: {role: "button", name: "3", within: ".dock"}}
     marks:
-      - {role: button, name: "整える", n: 1}
-      - {role: button, name: "3", n: 2}
-      - {role: button, name: "配置整理", n: 3}
-  # Needs a working provider: a variant run must be in progress or finished.
+      - {role: "button", name: "整える", within: ".dock", n: 1}
+      - {role: "button", name: "3", within: ".dock", n: 2}
+      - {role: "button", name: "配置整理", within: ".dock", n: 3}
   - id: agent-variants-panel
     role: none
     url: /
     page: how-to/agent/variants
+    manual: "使えるAIプロバイダーで実行してから撮る (整え案を2件以上で実行し、比較の欄を表示する)"
     steps:
-      - {wait: {text: "整え案の比較"}}
+      - {click: {role: "tab", name: "エージェント"}}
     marks:
-      - {role: button, name: "表示", n: 1}
-      - {role: button, name: "この案を採用", n: 2}
+      - {role: "button", name: "表示", within: ".center-col .panel", n: 1}
+      - {role: "button", name: "この案を採用", within: ".center-col .panel", n: 2}
+  # 会話履歴には、このMacの実際の会話が表示される。撮った画像をコミットする前に内容を確認する
   - id: agent-history-popup
     role: none
     url: /
     page: how-to/agent/history
     steps:
-      - {click: {role: tab, name: "エージェント"}}
-      - {click: {role: button, name: "履歴"}}
+      - {click: {role: "tab", name: "エージェント"}}
+      - {click: {role: "button", name: "履歴"}}
     marks:
-      - {role: button, name: "履歴", n: 2}
-      - {role: button, name: "新規会話", n: 3}
+      - {role: "button", name: "履歴", n: 2}
+      - {role: "button", name: "新規会話", n: 3}
   - id: agent-usage-badge
     role: none
     url: /
     page: how-to/agent/usage
     steps:
-      - {click: {role: tab, name: "エージェント"}}
+      - {click: {role: "tab", name: "エージェント"}}
     marks:
-      - {text: "1x", n: 1}
-  # Needs a working provider: a turn must be running.
+      - {css: ".dock .token", n: 1}
   - id: agent-stop-button
     role: none
     url: /
     page: how-to/agent/stop
+    manual: "使えるAIプロバイダーで実行してから撮る (応答の途中で撮る)"
     steps:
-      - {click: {role: tab, name: "エージェント"}}
-      - {wait: {text: "エージェントが作業しています..."}}
+      - {click: {role: "tab", name: "エージェント"}}
     marks:
-      - {role: button, name: "停止", n: 1}
-  # Needs a working provider: a finished turn that edited the drawing.
+      - {role: "button", name: "停止", within: ".dock", n: 1}
   - id: agent-undo-button
     role: none
     url: /
     page: how-to/agent/undo
+    manual: "使えるAIプロバイダーで実行してから撮る (図面を編集する指示を1回実行する)"
     steps:
-      - {click: {role: tab, name: "エージェント"}}
-      - {wait: {text: "図面に適用済み"}}
+      - {click: {role: "tab", name: "エージェント"}}
+      - {wait: {text: "図面に適用済み", within: ".dock"}}
     marks:
-      - {role: button, name: "元に戻す", n: 1}
+      - {role: "button", name: "元に戻す", within: ".dock", nth: -1, n: 1}
 
   # ---- editing ----
   - id: editing-screen-overview
     role: none
     url: /
     page: reference/screen
-    steps: []
-    marks: []
+    marks:
+      - {css: ".editor > .titlebar", n: 1, badge: "bottom"}
+      - {css: ".ribbon", n: 2}
+      - {css: ".left-panel", n: 3}
+      - {css: ".file-tabs", n: 4}
+      - {css: ".canvas-wrap", n: 5}
+      - {css: ".main-row > aside.panel", n: 6}
+      - {css: ".statusbar", n: 7, badge: "top"}
   - id: editing-view-tab
     role: none
     url: /
     page: how-to/editing/view-classes
     steps:
-      - {click: {role: button, name: "表示"}}
+      - {click: {role: "button", name: "表示", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "表示", n: 1}
-      - {role: button, name: "線番", n: 2}
+      - {role: "button", name: "表示", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "線番", within: ".ribbon-body", n: 2}
   - id: editing-shapes
     role: none
     url: /
     page: how-to/editing/shapes
     steps:
-      - {click: {role: button, name: "回路図"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "回路図", n: 1}
-      - {role: button, name: "矩形", n: 2}
+      - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "矩形", within: ".ribbon-body", n: 2}
   - id: editing-selected
     role: none
     url: /
     page: how-to/editing/select-move-delete
     steps:
-      - {click: {role: tab, name: "デバイス"}}
-      - {click: {text: "コイル"}}
-    marks: []
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "K1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
   - id: editing-undo-buttons
     role: none
     url: /
     page: how-to/editing/undo-redo
-    steps: []
     marks:
-      - {role: button, name: "元に戻す (Cmd+Z)", n: 1}
-      - {role: button, name: "やり直し (Cmd+Shift+Z)", n: 2}
+      - {role: "button", name: "元に戻す (Cmd+Z)", n: 1}
+      - {role: "button", name: "やり直し (Cmd+Shift+Z)", n: 2}
   - id: editing-properties
     role: none
     url: /
     page: how-to/editing/properties
-    # 図面上の操作が必要なため、撮影前の手順は手作業で追加する
-    steps: []
-    marks: []
+    steps:
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
+    marks:
+      - {css: ".main-row > aside.panel", n: 2}
+      - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 3}
   - id: editing-search
     role: none
     url: /
     page: how-to/editing/search
-    # 図面上の操作が必要なため、撮影前の手順は手作業で追加する
-    steps: []
-    marks: []
+    steps:
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "K1"}
+      - {wait: {css: ".center-col .panel button.row"}}
+    marks:
+      - {css: ".search-bar input", n: 2}
+      - {css: ".center-col .panel button.row", n: 4}
 
   # ---- export ----
   - id: export-svg-ribbon
@@ -197,41 +225,38 @@ shots:
     url: /
     page: how-to/export/svg
     steps:
-      - {click: {role: button, name: "読み込み/書き出し"}}
-      - {wait: {text: "SVG..."}}
+      - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "読み込み/書き出し", n: 2}
-      - {role: button, name: "SVG...", n: 3}
+      - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 2}
+      - {role: "button", name: "SVG...", within: ".ribbon-body", n: 3}
   - id: export-pdf-ribbon
     role: none
     url: /
     page: how-to/export/pdf
     steps:
-      - {click: {role: button, name: "読み込み/書き出し"}}
-      - {wait: {text: "PDF..."}}
+      - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "読み込み/書き出し", n: 2}
-      - {role: button, name: "PDF...", n: 3}
+      - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 2}
+      - {role: "button", name: "PDF...", within: ".ribbon-body", n: 3}
   - id: export-dxf-ribbon
     role: none
     url: /
     page: how-to/export/dxf
     steps:
-      - {click: {role: button, name: "読み込み/書き出し"}}
-      - {wait: {text: "DXF"}}
+      - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "読み込み/書き出し", n: 2}
-      - {role: button, name: "DXF", n: 3}
+      - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 2}
+      - {role: "button", name: "DXF", within: ".ribbon-body", n: 3}
+  # ［KiCad回路図...］は読み込みと書き出しの両方にある。nth: 1 が書き出し側
   - id: export-kicad-ribbon
     role: none
     url: /
     page: how-to/export/kicad
     steps:
-      - {click: {role: button, name: "読み込み/書き出し"}}
-      - {wait: {text: "KiCad回路図..."}}
+      - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "読み込み/書き出し", n: 2}
-      - {role: button, name: "KiCad回路図...", n: 3}
+      - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 2}
+      - {role: "button", name: "KiCad回路図...", within: ".ribbon-body", nth: 1, n: 3}
 
   # ---- file ----
   - id: file-home-ribbon
@@ -239,225 +264,239 @@ shots:
     url: /
     page: how-to/file/new-project
     steps:
-      - {click: {role: button, name: "ホーム"}}
-      - {wait: {text: "名前を付けて保存..."}}
+      - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "ホーム", n: 1}
-      - {role: button, name: "新規", n: 2}
+      - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "新規", within: ".ribbon-body", n: 2}
   - id: file-open-ribbon
     role: none
     url: /
     page: how-to/file/open-project
     steps:
-      - {click: {role: button, name: "ホーム"}}
-      - {wait: {text: "名前を付けて保存..."}}
+      - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "ホーム", n: 1}
-      - {role: button, name: "開く...", n: 2}
+      - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "開く...", within: ".ribbon-body", n: 2}
   - id: file-save-ribbon
     role: none
     url: /
     page: how-to/file/save-project
     steps:
-      - {click: {role: button, name: "ホーム"}}
-      - {wait: {text: "名前を付けて保存..."}}
+      - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "ホーム", n: 1}
-      - {role: button, name: "保存", n: 2}
+      - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "保存", within: ".ribbon-body", n: 2}
+  # 最近使ったファイルは settings.local_storage で用意する
   - id: file-recent-ribbon
     role: none
     url: /
     page: how-to/file/recent-files
     steps:
-      - {click: {role: button, name: "ホーム"}}
-      - {wait: {text: "最近使ったファイル"}}
+      - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "ホーム", n: 1}
-      - {text: "最近使ったファイル", n: 2}
+      - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
+      - {text: "最近使ったファイル", exact: True, within: ".ribbon-body", n: 2}
 
-  # ---- freecad ----
-  # Needs demo data with a mech link and a FreeCAD-measured wire (see demo additions).
+  # ---- freecad (アプリ側の画面。FreeCADアドオンの画面はこのスクリプトでは撮れない) ----
   - id: freecad-mad-part-link
     role: none
     url: /
     page: how-to/freecad/check-in-madakecad
     steps:
-      - {click: {role: tab, name: "デバイス"}}
-      - {click: {text: "F1"}}
-      - {wait: {text: "3D対応付け"}}
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "F1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
     marks:
-      - {text: "F1", n: 1}
-      - {text: "3D対応付け", n: 2}
-  # The wire has to be selected on the canvas (no locator for canvas entities); select it by hand before the shot.
+      - {css: ".canvas-wrap", n: 1}
+      - {css: ".main-row > aside.panel .prow", has_text: "3D対応付け", n: 2}
   - id: freecad-mad-wire-length
     role: none
     url: /
     page: how-to/freecad/check-in-madakecad
-    steps:
-      - {wait: {text: "FreeCAD計測"}}
+    manual: "FreeCADで計測した長さを持つ配線をクリックして選択する"
     marks:
-      - {text: "FreeCAD計測", n: 4}
+      - {text: "FreeCAD計測", exact: True, within: ".main-row > aside.panel", n: 4}
 
   # ---- import ----
+  # ［KiCad回路図...］の1つ目 (nth: 0) が読み込み側
   - id: import-ribbon
     role: none
     url: /
     page: how-to/import/kicad
     steps:
-      - {click: {role: button, name: "読み込み/書き出し"}}
-      - {wait: {text: "DXF (ACADE/EPLAN)..."}}
+      - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "読み込み/書き出し", n: 1}
-      # 同じ名称のボタンが書き出しにもある。最初の一致 (読み込みグループ) に番号を付ける
-      - {text: "KiCad回路図...", n: 2}
+      - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "KiCad回路図...", within: ".ribbon-body", nth: 0, n: 2}
   - id: import-dxf-ribbon
     role: none
     url: /
     page: how-to/import/dxf
     steps:
-      - {click: {role: button, name: "読み込み/書き出し"}}
-      - {wait: {text: "DXF (ACADE/EPLAN)..."}}
+      - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "読み込み/書き出し", n: 1}
-      - {role: button, name: "DXF (ACADE/EPLAN)...", n: 2}
-  # 配線レイヤのないDXFを読み込んだ後の状態。ブラウザではパスの入力欄が表示されるため、撮影時に手で読み込む
+      - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "DXF (ACADE/EPLAN)...", within: ".ribbon-body", n: 2}
+  # 開いている図面が読み込んだDXFに置き換わる。保存済みの状態で撮り、撮ったあとデモを開き直す
   - id: import-dxf-wire-layer
     role: none
     url: /
     page: how-to/import/dxf
+    manual: "開いている図面を置き換える。--only で指定して、最後に撮る"
     steps:
-      - {click: {role: button, name: "読み込み/書き出し"}}
-      - {wait: {text: "配線レイヤ"}}
+      - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+      - {prompt: "~/madakecad-demo/demo-import-nolayer.dxf"}
+      - {click: {role: "button", name: "DXF (ACADE/EPLAN)...", within: ".ribbon-body"}}
+      - {wait: {text: "配線レイヤ", exact: True, within: ".ribbon-body"}}
     marks:
-      - {text: "配線レイヤ", n: 1}
+      - {text: "配線レイヤ", exact: True, within: ".ribbon-body", n: 1}
 
   # ---- macros ----
+  # 回路の代わりに K1 の1要素を選んで画面を開く (ドラッグでの範囲選択は手順にできない)
   - id: macros-save-dialog
     role: none
     url: /
     page: how-to/macros/save
-    # 事前に回路を選択しておく (キャンバス上のドラッグは未指定)
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "マクロ保存"}}
-      - {wait: {text: "回路マクロとして保存"}}
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "K1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+      - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
     marks:
       - {placeholder: "例: モータ起動回路", n: 4}
       - {placeholder: "例: モータ制御 (任意)", n: 5}
-      - {role: button, name: "保存", n: 6}
+      - {role: "button", name: "保存", within: ".dialog", n: 6}
   - id: macros-save-variant
     role: none
     url: /
     page: how-to/macros/variants
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "マクロ保存"}}
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "K1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+      - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
       - {fill: {placeholder: "例: モータ起動回路"}, value: "自己保持"}
-      - {click: {text: "自己保持回路"}}
+      - {click: {css: ".dialog li button", has_text: "自己保持回路"}}
     marks:
       - {placeholder: "例: モータ起動回路", n: 3}
-      - {text: "バリアント", n: 4}
-      - {role: button, name: "バリアントBとして保存", n: 5}
+      - {text: "バリアント", exact: True, within: ".dialog", n: 4}
+      - {role: "button", name: "バリアントBとして保存", within: ".dialog", n: 5}
   - id: macros-picker
     role: none
     url: /
     page: how-to/macros/insert
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "部品挿入"}}
-      - {click: {role: button, name: "マクロ"}}
-      - {wait: {text: "配置 (R=回転 / Tab=バリアント)"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+      - {click: {role: "button", name: "マクロ", within: ".dialog"}}
+      - {click: {css: ".dialog button", has_text: "自己保持回路"}}
     marks:
-      - {role: button, name: "マクロ", n: 3}
-      - {text: "自己保持回路", n: 4}
-      - {role: button, name: "配置 (R=回転 / Tab=バリアント)", n: 5}
+      - {role: "button", name: "マクロ", within: ".dialog", n: 3}
+      - {css: ".dialog button", has_text: "自己保持回路", n: 4}
+      - {role: "button", name: "配置 (R=回転 / Tab=バリアント)", within: ".dialog", n: 5}
 
-  # ---- panel ----
-  # 盤の画面はデモの「盤レイアウト」シートを開いた状態から撮る (盤面のクリックが要る状態は手順を追加すること)
+  # ---- panel (盤の画面は「盤レイアウト」シートのタブを押してから撮る) ----
   - id: panel-add-sheet
     role: none
     url: /
     page: how-to/panel/add-sheet
     steps:
-      - {click: {role: button, name: "シートを追加"}}
+      - {click: {role: "button", name: "シートを追加", within: ".file-tabs"}}
     marks:
-      - {role: button, name: "シートを追加", n: 1}
-      - {role: button, name: "盤レイアウト", n: 2}
+      - {role: "button", name: "シートを追加", within: ".file-tabs", n: 1}
+      - {role: "button", name: "盤レイアウト", within: ".file-tabs .add-wrap", nth: -1, n: 2}
   - id: panel-draw-tools
     role: none
     url: /
     page: how-to/panel/draw-enclosure
     steps:
-      - {click: {text: "盤レイアウト"}}
+      - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
     marks:
-      - {role: button, name: "盤筐体", n: 2}
+      - {role: "button", name: "盤筐体", within: ".ribbon-body", n: 2}
   - id: panel-unplaced
     role: none
     url: /
     page: how-to/panel/place-parts
     steps:
-      - {click: {text: "盤レイアウト"}}
-      - {click: {role: button, name: "未配置部品"}}
+      - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+      - {click: {role: "button", name: "未配置部品", within: ".ribbon-body"}}
     marks:
-      - {text: "X1", n: 2}
+      - {css: ".left-panel button.row", has_text: "X1", n: 2}
+      - {css: ".canvas-wrap", n: 3}
   - id: panel-align
     role: none
     url: /
     page: how-to/panel/align
+    manual: "盤の部品を2つ以上 Shift+クリックで選択してから［整列］を開き直す"
     steps:
-      - {click: {text: "盤レイアウト"}}
-      - {click: {role: button, name: "整列"}}
+      - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+      - {click: {role: "button", name: "整列", within: ".ribbon-body"}}
     marks:
-      - {text: "ピッチ", n: 4}
+      - {role: "button", name: "整列", within: ".ribbon-body", n: 3}
   - id: panel-nameplate
     role: none
     url: /
     page: how-to/panel/nameplate
+    manual: "部品をクリックして銘板の画面を開く"
     steps:
-      - {click: {text: "盤レイアウト"}}
-      - {click: {role: button, name: "銘板"}}
+      - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+      - {click: {role: "button", name: "銘板", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "銘板", n: 1}
+      - {css: ".dialog label", has_text: "1行目", n: 3}
+      - {role: "button", name: "挿入", within: ".dialog", n: 4}
+  # ［バルーン採番］は図面を書き換えるため、通常の実行では撮らない
   - id: panel-balloon
     role: none
     url: /
     page: how-to/panel/balloon
+    manual: "図面の採番を書き換える。--only で撮り、撮ったあと madake undo"
     steps:
-      - {click: {text: "盤レイアウト"}}
-      - {click: {role: button, name: "バルーン採番"}}
+      - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+      - {click: {role: "button", name: "バルーン採番", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "バルーン採番", n: 2}
+      - {role: "button", name: "バルーン採番", within: ".ribbon-body", n: 2}
   - id: panel-dimension
     role: none
     url: /
     page: how-to/panel/dimension
+    manual: "盤面を2点クリックして寸法線を配置する (撮ったあと madake undo)"
     steps:
-      - {click: {text: "盤レイアウト"}}
-      - {click: {role: button, name: "寸法"}}
+      - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+      - {click: {role: "button", name: "寸法", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "寸法", n: 1}
+      - {role: "button", name: "寸法", within: ".ribbon-body", n: 1}
   - id: panel-clearance
     role: none
     url: /
     page: how-to/panel/clearance-check
     steps:
-      - {click: {text: "盤レイアウト"}}
-      - {click: {role: button, name: "間隔チェック"}}
-      - {wait: {text: "検証結果"}}
+      - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+      - {click: {role: "button", name: "間隔チェック", within: ".ribbon-body"}}
+      - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
     marks:
-      - {text: "検証結果", n: 2}
+      - {text: "検証結果", exact: True, within: ".center-col", n: 2}
   - id: panel-report
     role: none
     url: /
     page: how-to/panel/reports
     steps:
-      - {click: {text: "盤レイアウト"}}
-      - {click: {role: button, name: "配置表"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+      - {click: {role: "button", name: "配置表", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 2}
-      - {role: button, name: "参照...", n: 3}
-      - {role: button, name: "生成", n: 4}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 2}
+      - {role: "button", name: "参照...", within: ".dialog", n: 3}
+      - {role: "button", name: "生成", within: ".dialog", n: 4}
 
   # ---- parts ----
   - id: parts-place-ribbon
@@ -465,40 +504,47 @@ shots:
     url: /
     page: how-to/parts/place
     steps:
-      - {click: {role: button, name: "回路図"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "回路図", n: 1}
-      - {role: button, name: "部品挿入", n: 2}
+      - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "部品挿入", within: ".ribbon-body", n: 2}
   - id: parts-place-dialog
     role: none
     url: /
     page: how-to/parts/place
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "部品挿入"}}
-      - {fill: {placeholder: "検索 (名称・記号)", value: "DEMO"}}
-      - {wait: {text: "DEMO-FU-2A"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+      - {fill: {placeholder: "検索 (名称・記号)"}, value: "DEMO"}
+      - {wait: {text: "DEMO-FU-2A", exact: True, within: ".dialog"}}
     marks:
       - {placeholder: "検索 (名称・記号)", n: 3}
-      - {text: "DEMO-FU-2A", n: 4}
-  # 部品と電線の選択はキャンバス上の操作。撮影手順を書けないため手動で選択する
+      - {css: ".dialog button", has_text: "DEMO-FU-2A", n: 4}
   - id: parts-number-properties
     role: none
     url: /
     page: how-to/parts/part-number
     steps:
-      - {wait: {text: "プロパティ"}}
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "F1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
     marks:
-      - {text: "型番/値", n: 2}
-      - {role: button, name: "適用", n: 3}
+      - {css: ".main-row > aside.panel .prow", has_text: "型番/値", n: 2}
+      - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 3}
   - id: parts-wire-properties
     role: none
     url: /
     page: how-to/parts/wire-parts
     steps:
-      - {wait: {text: "プロパティ"}}
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
     marks:
-      - {text: "品番 (自動)", n: 2}
+      - {css: ".main-row > aside.panel .prow", has_text: "品番 (自動)", n: 2}
 
   # ---- plc ----
   - id: plc-picker-parts
@@ -506,317 +552,309 @@ shots:
     url: /
     page: how-to/plc/place-module
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "部品挿入"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
       - {fill: {placeholder: "検索 (名称・記号)"}, value: "MDK-PLC"}
-      - {wait: {text: "部品DB (グローバルマスタ)"}}
+      - {wait: {text: "MDK-PLC-DI16-MITSUBISHI", exact: True, within: ".dialog"}}
     marks:
       - {placeholder: "検索 (名称・記号)", n: 3}
-      - {text: "MDK-PLC-DI16-MITSUBISHI", n: 4}
+      - {css: ".dialog button", has_text: "MDK-PLC-DI16-MITSUBISHI", n: 4}
   - id: plc-io-table
     role: none
     url: /
     page: how-to/plc/io-table
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "PLC I/O割付表"}}
-      - {wait: {text: "モジュール:"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
+      - {wait: {text: "モジュール:", exact: True, within: ".dialog"}}
     marks:
-      - {text: "モジュール:", n: 3}
-      - {text: "信号名", n: 4}
-      - {role: button, name: "保存", n: 5}
-      - {text: "閉じる", n: 6}
+      - {text: "モジュール:", exact: True, within: ".dialog", n: 3}
+      - {text: "信号名", exact: True, within: ".dialog", n: 4}
+      - {role: "button", name: "保存", within: ".dialog .footer", n: 5}
+      - {role: "button", name: "閉じる", within: ".dialog .footer", n: 6}
   - id: plc-address-fill
     role: none
     url: /
     page: how-to/plc/address-fill
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "PLC I/O割付表"}}
-      - {wait: {text: "開始アドレス:"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
+      - {wait: {text: "開始アドレス:", exact: True, within: ".dialog"}}
     marks:
-      - {text: "開始アドレス:", n: 2}
-      - {role: button, name: "自動採番で埋める", n: 3}
+      - {text: "開始アドレス:", exact: True, within: ".dialog", n: 2}
+      - {role: "button", name: "自動採番で埋める", within: ".dialog", n: 3}
   - id: plc-import-csv
     role: none
     url: /
     page: how-to/plc/import-csv
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "PLC I/O割付表"}}
-      - {wait: {text: "CSV読み込み…"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
+      - {wait: {role: "button", name: "CSV読み込み…", within: ".dialog"}}
     marks:
-      - {role: button, name: "CSV読み込み…", n: 2}
+      - {role: "button", name: "CSV読み込み…", within: ".dialog", n: 2}
   - id: plc-generate-dialog
     role: none
     url: /
     page: how-to/plc/generate-drawing
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "I/O図面を生成"}}
-      - {wait: {text: "I/O図面の生成設定"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "I/O図面を生成", within: ".ribbon-body"}}
+      - {wait: {text: "I/O図面の生成設定", exact: True}}
     marks:
-      - {text: "ラダー", n: 4}
-      - {text: "モジュール配置", n: 5}
-      - {role: button, name: "生成", n: 6}
+      - {css: ".dialog label", has_text: "縦バス + 横ラング", n: 4}
+      - {text: "モジュール配置", exact: True, within: ".dialog", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 6}
 
   # ---- reports ----
+  # 帳票の画面は、ボタンを押して開くだけで、生成はしない
   - id: reports-wire-list-ribbon
     role: none
     url: /
     page: how-to/reports/wire-list
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "From-To電線リスト"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "From-To電線リスト", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "From-To電線リスト", within: ".ribbon-body", n: 2}
   - id: reports-wire-list-dialog
     role: none
     url: /
     page: how-to/reports/wire-list
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "From-To電線リスト"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "From-To電線リスト", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-terminal-chart-ribbon
     role: none
     url: /
     page: how-to/reports/terminal-chart
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "端子台チャート"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "端子台チャート", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "端子台チャート", within: ".ribbon-body", n: 2}
   - id: reports-terminal-chart-dialog
     role: none
     url: /
     page: how-to/reports/terminal-chart
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台チャート"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台チャート", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-terminal-diagram-ribbon
     role: none
     url: /
     page: how-to/reports/terminal-diagram
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "端子接続図"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "端子接続図", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "端子接続図", within: ".ribbon-body", n: 2}
   - id: reports-terminal-diagram-dialog
     role: none
     url: /
     page: how-to/reports/terminal-diagram
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子接続図"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子接続図", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-bom-ribbon
     role: none
     url: /
     page: how-to/reports/bom
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "部品表 (BOM)"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "部品表 (BOM)", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "部品表 (BOM)", within: ".ribbon-body", n: 2}
   - id: reports-bom-dialog
     role: none
     url: /
     page: how-to/reports/bom
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "部品表 (BOM)"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "部品表 (BOM)", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-cable-list-ribbon
     role: none
     url: /
     page: how-to/reports/cable-list
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "ケーブル一覧"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "ケーブル一覧", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "ケーブル一覧", within: ".ribbon-body", n: 2}
   - id: reports-cable-list-dialog
     role: none
     url: /
     page: how-to/reports/cable-list
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "ケーブル一覧"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "ケーブル一覧", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-xref-table-ribbon
     role: none
     url: /
     page: how-to/reports/xref-table
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "クロスリファレンス表"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "クロスリファレンス表", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "クロスリファレンス表", within: ".ribbon-body", n: 2}
   - id: reports-xref-table-dialog
     role: none
     url: /
     page: how-to/reports/xref-table
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "クロスリファレンス表"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "クロスリファレンス表", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-plc-io-ribbon
     role: none
     url: /
     page: how-to/reports/plc-io
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "PLC I/Oレポート"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "PLC I/Oレポート", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "PLC I/Oレポート", within: ".ribbon-body", nth: 0, n: 2}
   - id: reports-plc-io-dialog
     role: none
     url: /
     page: how-to/reports/plc-io
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "PLC I/Oレポート"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "PLC I/Oレポート", within: ".ribbon-body", nth: 0}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-panel-placement-ribbon
     role: none
     url: /
     page: how-to/reports/panel-placement
     steps:
-      - {click: {role: button, name: "パネル"}}
-      - {wait: {text: "配置表"}}
+      - {click: {role: "button", name: "パネル", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "パネル", n: 1}
-      - {role: button, name: "配置表", n: 2}
+      - {role: "button", name: "パネル", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "配置表", within: ".ribbon-body", n: 2}
   - id: reports-panel-placement-dialog
     role: none
     url: /
     page: how-to/reports/panel-placement
     steps:
-      - {click: {role: button, name: "パネル"}}
-      - {click: {role: button, name: "配置表"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "パネル", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "配置表", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-panel-wiring-ribbon
     role: none
     url: /
     page: how-to/reports/panel-wiring
     steps:
-      - {click: {role: button, name: "パネル"}}
-      - {wait: {text: "盤内配線図"}}
+      - {click: {role: "button", name: "パネル", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "パネル", n: 1}
-      - {role: button, name: "盤内配線図", n: 2}
+      - {role: "button", name: "パネル", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "盤内配線図", within: ".ribbon-body", n: 2}
   - id: reports-panel-wiring-dialog
     role: none
     url: /
     page: how-to/reports/panel-wiring
     steps:
-      - {click: {role: button, name: "パネル"}}
-      - {click: {role: button, name: "盤内配線図"}}
-      - {wait: {text: "帳票の生成"}}
+      - {click: {role: "button", name: "パネル", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "盤内配線図", within: ".ribbon-body"}}
+      - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
     marks:
-      - {text: "出力形式:", n: 3}
+      - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
       - {placeholder: "書き出すファイルの絶対パス", n: 4}
-      - {role: button, name: "生成", n: 5}
+      - {role: "button", name: "生成", within: ".dialog", n: 5}
   - id: reports-pdf-book-ribbon
     role: none
     url: /
     page: how-to/reports/pdf-book
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "PDF一括"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "PDF一括", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "PDF一括", within: ".ribbon-body", n: 2}
   - id: reports-pdf-book-dialog
     role: none
     url: /
     page: how-to/reports/pdf-book
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "PDF一括"}}
-      - {wait: {text: "図面一式をPDF1ファイルへ"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "PDF一括", within: ".ribbon-body"}}
+      - {wait: {text: "図面一式をPDF1ファイルへ", exact: True, within: ".dialog"}}
     marks:
-      - {text: "含める帳票:", n: 3}
-      - {text: "表紙を付ける", n: 4}
+      - {text: "含める帳票:", exact: True, within: ".dialog", n: 3}
+      - {text: "表紙を付ける", exact: True, within: ".dialog", n: 4}
       - {placeholder: "書き出すPDFの絶対パス", n: 5}
-      - {role: button, name: "出力", n: 6}
+      - {role: "button", name: "出力", within: ".dialog", n: 6}
 
-  # ---- settings ----
+  # ---- settings (表示言語などの変更は画面の中だけで、アプリの設定ファイルは書き換えない) ----
   - id: settings-language
     role: none
     url: /
     page: how-to/settings/language
     steps:
-      - {click: {role: button, name: "設定"}}
-      - {click: {role: button, name: "一般"}}
-      - {wait: {text: "表示言語:"}}
+      - {click: {role: "button", name: "設定"}}
+      - {click: {role: "button", name: "一般", within: ".dialog"}}
+      - {wait: {css: "#ui-language"}}
     marks:
-      - {role: button, name: "一般", n: 2}
-      - {label: "表示言語:", n: 3}
+      - {role: "button", name: "一般", within: ".dialog", n: 2}
+      - {css: "#ui-language", n: 3}
   - id: settings-dialog
     role: none
     url: /
     page: how-to/settings/general-settings
     steps:
-      - {click: {role: button, name: "設定"}}
-      - {click: {role: button, name: "一般"}}
-      - {wait: {text: "表示言語:"}}
+      - {click: {role: "button", name: "設定"}}
+      - {click: {role: "button", name: "一般", within: ".dialog"}}
+      - {wait: {css: "#ui-language"}}
     marks:
-      - {role: button, name: "一般", n: 2}
-      - {role: button, name: "OK", n: 4}
+      - {role: "button", name: "一般", within: ".dialog", n: 2}
+      - {role: "button", name: "OK", within: ".dialog", n: 4}
+  # ブラウザでは更新を確認しないため、状態の行はその旨の表示になる
   - id: settings-update
     role: none
     url: /
     page: how-to/settings/update
     steps:
-      - {click: {role: button, name: "設定"}}
-      - {click: {role: button, name: "一般"}}
-      - {wait: {text: "アップデート"}}
+      - {click: {role: "button", name: "設定"}}
+      - {click: {role: "button", name: "一般", within: ".dialog"}}
+      - {wait: {css: "#ui-language"}}
     marks:
-      - {role: button, name: "一般", n: 2}
-      - {role: button, name: "今すぐ確認", n: 3}
+      - {role: "button", name: "一般", within: ".dialog", n: 2}
+      - {role: "button", name: "今すぐ確認", within: ".dialog", n: 3}
 
   # ---- sheets ----
   - id: sheets-add
@@ -824,62 +862,65 @@ shots:
     url: /
     page: how-to/sheets/add-delete-sheet
     steps:
-      - {click: {role: button, name: "シートを追加"}}
-    marks: []
+      - {click: {role: "button", name: "シートを追加", within: ".file-tabs"}}
+    marks:
+      - {role: "button", name: "シートを追加", within: ".file-tabs", n: 1}
+      - {role: "button", name: "回路図", within: ".file-tabs .add-wrap", n: 2}
   - id: sheets-paper
     role: none
     url: /
     page: how-to/sheets/paper-size
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "用紙サイズ"}}
+      - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "用紙", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "保存", n: 5}
+      - {role: "button", name: "保存", within: ".dialog", n: 6}
   - id: sheets-project-info
     role: none
     url: /
     page: how-to/sheets/project-info
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "プロジェクト情報"}}
+      - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "プロジェクト情報", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "保存", n: 4}
+      - {role: "button", name: "保存", within: ".dialog", n: 4}
   - id: sheets-frame-template
     role: none
     url: /
     page: how-to/sheets/frame-template
     steps:
-      - {click: {role: button, name: "管理"}}
-      - {click: {role: button, name: "図枠テンプレート"}}
+      - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "図枠テンプレート", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "OK", n: 5}
+      - {role: "button", name: "OK", within: ".dialog", n: 5}
   - id: sheets-revisions
     role: none
     url: /
     page: how-to/sheets/revisions
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "改訂欄"}}
+      - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "改訂欄", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "+ 改訂を追加", n: 3}
+      - {role: "button", name: "+ 改訂を追加", within: ".dialog", n: 4}
+      - {role: "button", name: "保存", within: ".dialog", n: 6}
   - id: sheets-templates
     role: none
     url: /
     page: how-to/sheets/templates
     steps:
-      - {click: {role: button, name: "プロジェクト"}}
-      - {click: {role: button, name: "テンプレート"}}
+      - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "回路テンプレート", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "このテンプレートで開始", n: 4}
+      - {role: "button", name: "このテンプレートで開始", within: ".dialog", n: 4}
   - id: sheets-frame-editor
     role: none
     url: /
     page: how-to/sheets/frame-editor
     steps:
-      - {click: {role: button, name: "管理"}}
-      - {click: {role: button, name: "図枠テンプレート"}}
-      - {click: {role: button, name: "編集…"}}
-    marks: []
+      - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "図枠テンプレート", within: ".ribbon-body"}}
+      - {click: {role: "button", name: "編集…", within: ".dialog"}}
+      - {wait: {role: "button", name: "別名で保存…"}}
 
   # ---- simulation ----
   - id: simulation-run-ribbon
@@ -887,66 +928,66 @@ shots:
     url: /
     page: how-to/simulation/run
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {wait: {text: "検証/レポート ▾"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "回路図", n: 1}
-      - {role: button, name: "シミュレーション", n: 2}
+      - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "シミュレーション", within: ".ribbon-body", n: 2}
   - id: simulation-run-panel
     role: none
     url: /
     page: how-to/simulation/run
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "シミュレーション"}}
-      - {click: {text: "すべての値を表示"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+      - {click: {css: ".center-col .panel > button", has_text: "すべての値を表示"}}
     marks:
-      - {text: "値の一覧を閉じる", n: 3}
+      - {css: ".center-col .panel > button", has_text: "値の一覧を閉じる", n: 3}
   - id: simulation-conditions-input
     role: none
     url: /
     page: how-to/simulation/conditions
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "シミュレーション"}}
-      - {fill: {placeholder: "例: M1.current_a=40 / 短絡 P24", value: "短絡 P24"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+      - {fill: {placeholder: "例: M1.current_a=40 / 短絡 P24"}, value: "短絡 P24"}
     marks:
       - {placeholder: "例: M1.current_a=40 / 短絡 P24", n: 1}
-      - {role: button, name: "追加", n: 2}
-  # 電線の右クリックはキャンバス上の操作。撮影手順を書けないため手動で撮る
+      - {role: "button", name: "追加", within: ".center-col .panel", n: 2}
   - id: simulation-conditions-menu
     role: none
     url: /
     page: how-to/simulation/conditions
+    manual: "配線か部品を右クリックしてメニューを表示する"
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "シミュレーション"}}
-    marks: []
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+  # 計算ケース「通常運転」はデモデータに必要。新しいケースは作らない
   - id: simulation-cases-head
     role: none
     url: /
     page: how-to/simulation/study-cases
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "シミュレーション"}}
-      - {click: {role: button, name: "新しいケース"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+      - {select: {css: ".center-col .panel select"}, value: "通常運転"}
     marks:
-      - {role: button, name: "新しいケース", n: 1}
-      - {role: button, name: "ケースの名前を変える", n: 2}
-      - {role: combobox, name: "", n: 4}
+      - {role: "button", name: "新しいケース", n: 1}
+      - {role: "button", name: "ケースの名前を変える", n: 2}
+      - {css: ".center-col .panel select", n: 4}
   - id: simulation-ratings-findings
     role: none
     url: /
     page: how-to/simulation/ratings
+    manual: "計算ケースを図面に追加する。--only で撮り、撮ったあと madake undo"
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "シミュレーション"}}
-      - {fill: {placeholder: "例: M1.current_a=40 / 短絡 P24", value: "L1.current_a=3"}}
-      - {click: {role: button, name: "追加"}}
-      - {wait: {text: "sim.fuse_rating"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+      - {fill: {placeholder: "例: M1.current_a=40 / 短絡 P24"}, value: "L1.current_a=3"}
+      - {click: {role: "button", name: "追加", within: ".center-col .panel"}}
+      - {wait: {css: "[data-code=\"sim.fuse_rating\"]"}}
     marks:
-      - {text: "定格超過", n: 1}
-      - {text: "sim.fuse_rating", n: 2}
+      - {text: "定格超過", within: ".center-col .panel", n: 1}
+      - {css: "[data-code=\"sim.fuse_rating\"]", n: 2}
 
   # ---- symbols ----
   - id: symbols-picker
@@ -954,194 +995,209 @@ shots:
     url: /
     page: how-to/symbols/place
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "部品挿入"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
     marks:
       - {placeholder: "検索 (名称・記号)", n: 3}
-      - {role: button, name: "直流電源", n: 4}
+      - {role: "button", name: "直流電源", within: ".dialog", n: 4}
   - id: symbols-devices
     role: none
     url: /
     page: how-to/symbols/devices-panel
     steps:
-      - {click: {role: tab, name: "デバイス"}}
+      - {click: {role: "tab", name: "デバイス"}}
+      - {click: {css: ".left-panel button.row.fn", has_text: "コイル"}}
     marks:
-      - {role: tab, name: "デバイス", n: 1}
+      - {role: "tab", name: "デバイス", n: 1}
+      - {css: ".left-panel button.row.device", has_text: "K1", n: 2}
+      - {css: ".left-panel button.row.fn", has_text: "コイル", n: 3}
   - id: symbols-editor
     role: none
     url: /
     page: how-to/symbols/symbol-editor
     steps:
-      - {click: {role: button, name: "管理"}}
-      - {click: {role: button, name: "シンボルエディタ"}}
-    marks: []
+      - {click: {role: "button", name: "管理", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "シンボルエディタ", within: ".ribbon-body"}}
+      - {click: {css: ".dialog .picker-anchor > button"}}
+    marks:
+      - {css: ".dialog .picker-anchor > button", n: 3}
+      - {text: "ID", exact: True, within: ".dialog", n: 4}
+      - {role: "button", name: "ユーザーライブラリへ保存", within: ".dialog", n: 8}
   - id: symbols-properties
     role: none
     url: /
     page: how-to/symbols/edit-attributes
     steps:
-      - {click: {role: tab, name: "デバイス"}}
-      - {click: {text: "コイル"}}
-    marks: []
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "K1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
   - id: symbols-first-steps-picker
     role: none
     url: /
     page: tutorials/first-steps
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "部品挿入"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "直流電源", n: 3}
+      - {role: "button", name: "直流電源", within: ".dialog", n: 3}
   - id: symbols-block-pins
     role: none
     url: /
     page: how-to/symbols/blocks
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "部品挿入"}}
-      - {click: {role: button, name: "ブロック(汎用機器)"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+      - {click: {css: ".dialog button", has_text: "ブロック(汎用機器)"}}
     marks:
-      - {role: button, name: "配置", n: 5}
+      - {role: "button", name: "配置", within: ".dialog", n: 5}
 
-  # ---- terminals ----
+  # ---- terminals (開いているシートの X1 が対象になる) ----
   - id: terminals-open-ribbon
     role: none
     url: /
     page: how-to/terminals/open-editor
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {wait: {text: "端子台エディタ"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "レポート", n: 1}
-      - {role: button, name: "端子台エディタ", n: 2}
+      - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "端子台エディタ", within: ".ribbon-body", n: 2}
   - id: terminals-open-editor
     role: none
     url: /
     page: how-to/terminals/open-editor
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {wait: {text: "外部ターゲット"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
     marks:
-      - {text: "端子台:", n: 3}
+      - {css: ".dialog select", nth: 0, n: 3}
   - id: terminals-jumpers-editor
     role: none
     url: /
     page: how-to/terminals/jumpers
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {wait: {text: "ジャンパ生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
+      - {click: {css: ".dialog div.row[title]", nth: 0}}
+      - {click: {css: ".dialog div.row[title]", nth: 1}, modifiers: ["Shift"]}
     marks:
-      - {role: button, name: "ジャンパ生成", n: 3}
-      - {role: button, name: "ジャンパ削除", n: 5}
+      - {role: "button", name: "ジャンパ生成", within: ".dialog", n: 3}
+      - {role: "button", name: "ジャンパ削除", within: ".dialog", n: 5}
   - id: terminals-sort-editor
     role: none
     url: /
     page: how-to/terminals/sort-terminals
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {wait: {text: "並べ替え:"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
     marks:
-      - {text: "並べ替え:", n: 2}
+      - {css: ".dialog label", has_text: "並べ替え:", n: 2}
   - id: terminals-renumber-popover
     role: none
     url: /
     page: how-to/terminals/renumber-terminals
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {click: {role: button, name: "自動採番"}}
-      - {wait: {text: "開始番号"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
+      - {click: {role: "button", name: "自動採番", within: ".dialog"}}
+      - {wait: {text: "開始番号", exact: True, within: ".dialog"}}
     marks:
-      - {role: button, name: "自動採番", n: 2}
-      - {label: "開始番号", n: 3}
-      - {role: button, name: "適用", n: 4}
+      - {role: "button", name: "自動採番", within: ".dialog", n: 2}
+      - {css: ".dialog label", has_text: "開始番号", n: 3}
+      - {role: "button", name: "適用", within: ".dialog", n: 4}
   - id: terminals-swap-editor
     role: none
     url: /
     page: how-to/terminals/swap-sides
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {wait: {text: "内外スワップ"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
+      - {click: {css: ".dialog div.row[title]", nth: 2}}
     marks:
-      - {role: button, name: "内外スワップ", n: 3}
+      - {role: "button", name: "内外スワップ", within: ".dialog", n: 3}
   - id: terminals-spare-popover
     role: none
     url: /
     page: how-to/terminals/add-spare-terminals
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {click: {role: button, name: "予備挿入"}}
-      - {wait: {text: "予備端子の挿入"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
+      - {click: {role: "button", name: "予備挿入", within: ".dialog"}}
+      - {wait: {text: "予備端子の挿入", exact: True, within: ".dialog"}}
     marks:
-      - {role: button, name: "予備挿入", n: 2}
-      - {text: "挿入位置:", n: 3}
-      - {role: button, name: "適用", n: 4}
+      - {role: "button", name: "予備挿入", within: ".dialog", n: 2}
+      - {text: "挿入位置:", exact: True, within: ".dialog", n: 3}
+      - {role: "button", name: "適用", within: ".dialog", n: 4}
   - id: terminals-levels-popover
     role: none
     url: /
     page: how-to/terminals/multi-level
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {click: {role: button, name: "多段生成"}}
-      - {wait: {text: "段数"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
+      - {click: {role: "button", name: "多段生成", within: ".dialog"}}
+      - {wait: {text: "段数", exact: True, within: ".dialog"}}
     marks:
-      - {role: button, name: "多段生成", n: 2}
-      - {label: "段数", n: 3}
-      - {role: button, name: "適用", n: 4}
+      - {role: "button", name: "多段生成", within: ".dialog", n: 2}
+      - {css: ".dialog label", has_text: "段数", n: 3}
+      - {role: "button", name: "適用", within: ".dialog", n: 4}
   - id: terminals-part-popover
     role: none
     url: /
     page: how-to/terminals/assign-part
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {click: {role: button, name: "部品割当"}}
-      - {wait: {text: "型番・品名で検索"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
+      - {click: {role: "button", name: "部品割当", within: ".dialog"}}
+      - {wait: {placeholder: "型番・品名で検索"}}
     marks:
-      - {role: button, name: "部品割当", n: 2}
+      - {role: "button", name: "部品割当", within: ".dialog", n: 2}
       - {placeholder: "型番・品名で検索", n: 3}
-      - {role: button, name: "割当", n: 5}
+      - {role: "button", name: "割当", within: ".dialog", n: 5}
   - id: terminals-accessory-popover
     role: none
     url: /
     page: how-to/terminals/accessories
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {click: {role: button, name: "付属品"}}
-      - {wait: {text: "行を追加"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
+      - {click: {role: "button", name: "付属品", within: ".dialog"}}
+      - {wait: {role: "button", name: "行を追加", within: ".dialog"}}
     marks:
-      - {role: button, name: "付属品", n: 2}
-      - {role: button, name: "行を追加", n: 3}
-      - {role: button, name: "適用", n: 5}
+      - {role: "button", name: "付属品", within: ".dialog", n: 2}
+      - {role: "button", name: "行を追加", within: ".dialog", n: 3}
+      - {role: "button", name: "適用", within: ".dialog", n: 5}
   - id: terminals-check-editor
     role: none
     url: /
     page: how-to/terminals/check-terminals
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {click: {role: button, name: "端子台チェック"}}
-      - {wait: {text: "情報"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台チェック", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
     marks:
-      - {role: button, name: "端子台チェック", n: 2}
+      - {role: "button", name: "端子台チェック", within: ".dialog", n: 2}
   - id: terminals-export-editor
     role: none
     url: /
     page: how-to/terminals/export-chart
     steps:
-      - {click: {role: button, name: "レポート"}}
-      - {click: {role: button, name: "端子台エディタ"}}
-      - {wait: {text: "チャートを生成"}}
+      - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+      - {wait: {css: ".dialog div.row[title]"}}
     marks:
-      - {role: button, name: "チャートを生成", n: 2}
-      - {role: button, name: "端子接続図を生成", n: 3}
+      - {role: "button", name: "チャートを生成", within: ".dialog", n: 2}
+      - {role: "button", name: "端子接続図を生成", within: ".dialog", n: 3}
 
   # ---- verify ----
   - id: verify-run-ribbon
@@ -1149,32 +1205,31 @@ shots:
     url: /
     page: how-to/verify/run
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {wait: {text: "検証/レポート ▾"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
     marks:
-      - {role: button, name: "回路図", n: 1}
-      - {role: button, name: "検証", n: 2}
+      - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+      - {role: "button", name: "検証", within: ".ribbon-body", n: 2}
   - id: verify-run-rerun
     role: none
     url: /
     page: how-to/verify/run
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "検証"}}
-      - {wait: {text: "検証結果"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
+      - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
     marks:
-      - {role: button, name: "再検証", n: 1}
+      - {role: "button", name: "再検証", within: ".center-col", n: 1}
   - id: verify-results-panel
     role: none
     url: /
     page: how-to/verify/read-results
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "検証"}}
-      - {wait: {text: "検証結果"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
+      - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
     marks:
-      - {text: "検証結果", n: 1}
-      - {text: "elec.", n: 2}
+      - {text: "検証結果", exact: True, within: ".center-col", n: 1}
+      - {css: ".center-col button.row[data-code]", n: 2}
 
   # ---- wiring ----
   - id: wiring-numbers
@@ -1182,49 +1237,57 @@ shots:
     url: /
     page: how-to/wiring/wire-numbers
     steps:
-      - {click: {role: button, name: "回路図"}}
-      - {click: {role: button, name: "線番採番"}}
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "線番", within: ".ribbon-body"}}
     marks:
-      - {role: button, name: "採番実行", n: 5}
+      - {role: "button", name: "採番実行", within: ".dialog", n: 5}
   - id: wiring-draw
     role: none
     url: /
     page: how-to/wiring/draw-wire
-    # 図面上の操作が必要なため、撮影前の手順は手作業で追加する
-    steps: []
-    marks: []
+    manual: "始点の端子と角の点をクリックして、作図中の状態にする"
+    steps:
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "配線", within: ".ribbon-body"}}
   - id: wiring-properties
     role: none
     url: /
     page: how-to/wiring/wire-attributes
-    # 図面上の操作が必要なため、撮影前の手順は手作業で追加する
-    steps: []
-    marks: []
+    steps:
+      - {press: "Control+f"}
+      - {fill: {css: ".search-bar input"}, value: "1"}
+      - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
+      - {click: {css: ".search-bar input"}}
+      - {press: "Escape"}
+    marks:
+      - {css: ".main-row > aside.panel select", nth: 0, n: 2}
+      - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 4}
   - id: wiring-cable
     role: none
     url: /
     page: how-to/wiring/cable
-    # 図面上の操作が必要なため、撮影前の手順は手作業で追加する
-    steps: []
-    marks: []
+    manual: "配線を横切ってドラッグし、できたケーブルを選択する (撮ったあと madake undo)"
+    steps:
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "ケーブル", within: ".ribbon-body"}}
   - id: wiring-harness
     role: none
     url: /
     page: how-to/wiring/harness
-    # 図面上の操作が必要なため、撮影前の手順は手作業で追加する
-    steps: []
-    marks: []
+    manual: "配線を囲んでドラッグし、できた境界を選択する (撮ったあと madake undo)"
+    steps:
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "ハーネス", within: ".ribbon-body"}}
   - id: wiring-legend
     role: none
     url: /
     page: how-to/wiring/wire-legend
-    # 図面上の操作が必要なため、撮影前の手順は手作業で追加する
-    steps: []
-    marks: []
+    manual: "図面をクリックして凡例を配置する (撮ったあと madake undo)"
+    steps:
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "電線品番凡例", within: ".ribbon-body"}}
   - id: wiring-surfer
     role: none
     url: /
     page: how-to/wiring/cross-reference
-    # 図面上の操作が必要なため、撮影前の手順は手作業で追加する
-    steps: []
-    marks: []
+    manual: "コイルを Option+クリックして所在の一覧を表示する"

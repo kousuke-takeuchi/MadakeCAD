@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4747 specification clauses** across 6 areas.
+**4754 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5417,6 +5417,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An op is scoped to the sheet named by its sheet_id or by the sheet it carries; an op naming no sheet is project-wide and always reloads, so a new project-wide op is never missed. <sub>`test_an_op_that_names_no_sheet_counts_as_project_wide`</sub>
 - The port setting keeps integers from 1 to 65535 and falls back to 9310 for anything else (text, 0, too large). <sub>`test_port_setting_accepts_valid_ports_and_falls_back_to_the_default`</sub>
 
+### link_initgui
+
+- FreeCAD runs InitGui.py without telling it its own file name; the workbench still registers, and its icon is the file shipped in the add-on's resources folder. <sub>`test_the_workbench_registers_when_freecad_runs_initgui_without_a_file_name`</sub>
+- When the workbench is first opened, its commands are registered once and placed on the "MadakeCAD Link" toolbar and menu. <sub>`test_opening_the_workbench_puts_its_commands_on_a_toolbar_and_a_menu`</sub>
+
 ### Part linking & wire-length write-back
 
 - The parts list has one row per symbol, sorted by sheet and designator, with the 3D model of its part number and the FreeCAD object it is linked to. <sub>`test_part_rows_list_symbols_with_their_3d_model_and_linked_object`</sub>
@@ -5428,6 +5433,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The write-back is one set_wire_lengths command per sheet whose entries carry the metre length and the source "freecad", so MadakeCAD can warn before a manual overwrite. <sub>`test_write_back_is_one_command_per_sheet_with_the_freecad_source`</sub>
 - Measuring also registers the route object as the wire's link, but only when the wire is not already linked to that same object. <sub>`test_routes_are_linked_only_when_not_already_linked_to_that_object`</sub>
 - Pointing a wire at a different route object keeps the placement already synced for that wire, so measuring never erases geometry FreeCAD masters. <sub>`test_relinking_a_route_to_another_object_keeps_its_synced_placement`</sub>
+- Unlinking takes the MadakeCAD id off every FreeCAD object that carried it, and leaves objects of other parts and wires as they are. <sub>`test_unlinking_removes_the_id_from_the_freecad_objects_of_that_entity_only`</sub>
+- After a route is unlinked, the next measurement skips it: its length is not written and it is not linked to the wire again. <sub>`test_an_unlinked_route_is_not_measured_or_linked_again`</sub>
+- If FreeCAD cannot remove the property from an object, the id is emptied instead, which also takes the object out of the next measurement. <sub>`test_an_object_whose_property_cannot_be_removed_gets_an_empty_id`</sub>
+- If one object refuses to give up its id, the remaining objects are still cleared, and the one that kept its id is named so the user can clear it by hand. <sub>`test_an_object_that_refuses_the_change_is_reported_and_the_others_are_still_cleared`</sub>
+- An empty id never matches: objects with an empty or missing id are left alone. <sub>`test_unlinking_without_an_id_touches_nothing`</sub>
 
 ### Project overview & netlist view
 

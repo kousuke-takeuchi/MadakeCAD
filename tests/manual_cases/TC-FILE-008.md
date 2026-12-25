@@ -14,4 +14,4 @@ howto: how-to/file/open-project
 ## Step
 ［ホーム］タブの［開く...］をクリックし、newer.mdkproj を指定する
 ## Expect
-ステータスバーに「OPEN」で始まるメッセージが表示され、demo-empty.mdkproj が表示されたままになる
+「ファイルを開けませんでした」の通知が表示され、demo-empty.mdkproj が表示されたままになる
