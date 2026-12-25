@@ -428,15 +428,12 @@ impl CopilotCliBackend {
     /// macOSのGUI起動アプリはPATHが最小構成のため、PATH解決に失敗しても
     /// npm等の既知のインストール先を直接見に行く。
     pub fn default_candidates() -> Vec<PathBuf> {
-        let mut candidates = vec![PathBuf::from("copilot")];
-        if let Some(home) = std::env::var_os("HOME") {
-            let home = PathBuf::from(home);
-            candidates.push(home.join(".local/bin/copilot"));
-            candidates.push(home.join(".npm-global/bin/copilot"));
-        }
-        candidates.push(PathBuf::from("/usr/local/bin/copilot"));
-        candidates.push(PathBuf::from("/opt/homebrew/bin/copilot"));
-        candidates
+        crate::backend::cli_candidates(
+            "copilot",
+            &[".local/bin", ".npm-global/bin"],
+            cfg!(windows),
+            |key| std::env::var_os(key),
+        )
     }
 
     /// 単一のパスに対して`copilot --version`を実行する。
