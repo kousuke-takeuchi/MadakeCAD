@@ -177,6 +177,7 @@ mod tests {
             part_no: part_no.map(|s| s.to_string()),
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         }
     }
 

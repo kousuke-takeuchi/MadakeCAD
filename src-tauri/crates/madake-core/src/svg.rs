@@ -2155,6 +2155,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         let s = Entity::Symbol(SymbolInstance {
             id: Uuid::new_v4(),
@@ -2216,6 +2217,7 @@ mod tests {
                     net: None,
                     dashed: false,
                     weight_mm: None,
+                    net_fixed: false,
                 });
                 sheet.entities.insert(w.id(), w);
             }
@@ -2245,6 +2247,7 @@ mod tests {
                 net: None,
                 dashed: false,
                 weight_mm: None,
+                net_fixed: false,
             });
             sheet.entities.insert(w.id(), w);
         }
@@ -2997,6 +3000,7 @@ mod tests {
             part_no: None,
             net: net.map(|s| s.to_string()),
             dashed: false, weight_mm: None,
+            net_fixed: false,
         })
     }
 
@@ -3541,6 +3545,7 @@ mod tests {
             net: None,
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         let sheet = sheet_with(vec![
             wire,
@@ -3590,6 +3595,7 @@ mod tests {
                 part_no: None,
                 net: None,
                 dashed: false, weight_mm: None,
+                net_fixed: false,
             });
             let l = Entity::NetLabel(NetLabel {
                 id: Uuid::new_v4(),
@@ -4097,6 +4103,7 @@ mod tests {
             net: None,
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         sheet.entities.insert(w.id(), w);
         let legend = Entity::WireLegend(WireLegend { id: Uuid::new_v4(), at: legend_at });
@@ -4151,6 +4158,7 @@ mod tests {
             net: None,
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         sheet.entities.insert(w.id(), w);
         let legend = Entity::WireLegend(WireLegend { id: Uuid::new_v4(), at: Point::new(10.0, 10.0) });
@@ -4182,6 +4190,7 @@ mod tests {
             net: None,
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         sheet.entities.insert(w.id(), w);
         let legend = Entity::WireLegend(WireLegend { id: Uuid::new_v4(), at: Point::new(10.0, 10.0) });
@@ -4208,6 +4217,7 @@ mod tests {
             net: None,
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         sheet.entities.insert(w.id(), w);
         sheet
@@ -4259,6 +4269,7 @@ mod tests {
             net: None,
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         sheet.entities.insert(w.id(), w);
         let svg = sheet_to_svg(&sheet, &builtin_symbols(), &[]);
@@ -4316,6 +4327,7 @@ mod tests {
             net: Some("12".into()),
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         });
         sheet.entities.insert(w.id(), w);
         let default_svg = sheet_to_svg(&sheet, &builtin_symbols(), &[]);
@@ -5680,6 +5692,7 @@ mod tests {
             net: None,
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         })
     }
 

@@ -1,6 +1,6 @@
 # データ設計書
 
-作成: 2026-08-21。更新: 2026-11-17(シミュレーションの計算ケース: format_version 27・`Project.sim_cases` (`SimCase` = id・名前・開路・属性の置き換え・故障 `SimFault` = 電線かピンへの短絡 / 電線の断線)、Command `set_sim_case` / `remove_sim_case`)。その前の更新: 2026-11-16(線番を描かない設定と字の横の伸縮率: format_version 26・`Sheet.hide_wire_numbers`・`TextFont.stretch`/`TextEntity.stretch`、ユーザーシンボルの `free_pins`、シンボル定義の `net`)。その前の更新: 2026-11-16(線と文字の描き方: format_version 25・`Sheet.symbol_weight_mm`/`vivid_wire_colors`・`Wire.dashed`/`weight_mm`・`Shape.arrow_end`・`TextFont.pen_mm`・`attrs`の`block_leads`/`caption_layout`)。その前の更新: 2026-11-15(シートの配線の描き方とブロックの参照記号の位置: format_version 24・`Sheet.wire_weight_mm`/`hide_wire_notes`・`attrs`の`block_caption`、注記の回転の描画)。その前の更新: 2026-11-15(ブロックの貫通ピン: format_version 23・向かい合う辺に同じピン番号を1回ずつ)。その前の更新: 2026-11-15(ブロックの細かいピン間隔: format_version 22・`attrs`の`block_pitch`/`block_numbers`)。その前の更新: 2026-11-15(プロジェクトの書体: format_version 21・`Project.text_font`、図枠テンプレートの`text_latin`と`cells[].spacing`)。その前の更新: 2026-10-15(盤の銘板・寸法線: format_version 16・`Entity::Nameplate`/`Entity::Dimension`。同日に多芯ケーブル: format_version 15・`Entity::Cable`。同日にPLC I/O図面の生成設定のプロジェクト保存: format_version 14・`Project.plc_generate`)。その前の更新: 2026-09-28(整えバリアントの複製シートの印: format_version 13・`Sheet.variant_of`)。その前: 2026-09-28(クラウド側のFreeCAD連携M5-1〜3を統合: format_version 12・`Project.mech_links`・`MechLink.placement`・`Wire.length_source`。クラウド側の暫定番号3/4はこの12へ畳んだ)。フェーズ6タスク6: format_version 11・電線品番凡例ブロックエンティティ`WireLegend`(G9残)。フェーズ6タスク5: `.mdkproj` format_version 10・`Project.no`(G16、プロジェクト番号)。フェーズ6タスク4: format_version 9・`TextEntity.leader_to`(G20、注記の引き出し線)。フェーズ6: format_version 8・図形エンティティ`Shape`(G10)、format_version 7・`Sheet.annotation_text_mm`。M4フェーズ4: format_version 6・盤レイアウトの4エンティティ+凡例表・`Sheet.kind`・`Project.frame_template`・部品DB スキーマv6)。実装の正は`madake-core/src/model.rs`(ドキュメント)と`madake-core/src/parts.rs`(部品DB)。
+作成: 2026-08-21。更新: 2026-12-25(線番の固定: format_version 30・`Wire.net_fixed`、`WireNumber.fixed`、`renumber_wires` の `fixed`)。その前の更新: 2026-11-17(シミュレーションの計算ケース: format_version 27・`Project.sim_cases` (`SimCase` = id・名前・開路・属性の置き換え・故障 `SimFault` = 電線かピンへの短絡 / 電線の断線)、Command `set_sim_case` / `remove_sim_case`)。その前の更新: 2026-11-16(線番を描かない設定と字の横の伸縮率: format_version 26・`Sheet.hide_wire_numbers`・`TextFont.stretch`/`TextEntity.stretch`、ユーザーシンボルの `free_pins`、シンボル定義の `net`)。その前の更新: 2026-11-16(線と文字の描き方: format_version 25・`Sheet.symbol_weight_mm`/`vivid_wire_colors`・`Wire.dashed`/`weight_mm`・`Shape.arrow_end`・`TextFont.pen_mm`・`attrs`の`block_leads`/`caption_layout`)。その前の更新: 2026-11-15(シートの配線の描き方とブロックの参照記号の位置: format_version 24・`Sheet.wire_weight_mm`/`hide_wire_notes`・`attrs`の`block_caption`、注記の回転の描画)。その前の更新: 2026-11-15(ブロックの貫通ピン: format_version 23・向かい合う辺に同じピン番号を1回ずつ)。その前の更新: 2026-11-15(ブロックの細かいピン間隔: format_version 22・`attrs`の`block_pitch`/`block_numbers`)。その前の更新: 2026-11-15(プロジェクトの書体: format_version 21・`Project.text_font`、図枠テンプレートの`text_latin`と`cells[].spacing`)。その前の更新: 2026-10-15(盤の銘板・寸法線: format_version 16・`Entity::Nameplate`/`Entity::Dimension`。同日に多芯ケーブル: format_version 15・`Entity::Cable`。同日にPLC I/O図面の生成設定のプロジェクト保存: format_version 14・`Project.plc_generate`)。その前の更新: 2026-09-28(整えバリアントの複製シートの印: format_version 13・`Sheet.variant_of`)。その前: 2026-09-28(クラウド側のFreeCAD連携M5-1〜3を統合: format_version 12・`Project.mech_links`・`MechLink.placement`・`Wire.length_source`。クラウド側の暫定番号3/4はこの12へ畳んだ)。フェーズ6タスク6: format_version 11・電線品番凡例ブロックエンティティ`WireLegend`(G9残)。フェーズ6タスク5: `.mdkproj` format_version 10・`Project.no`(G16、プロジェクト番号)。フェーズ6タスク4: format_version 9・`TextEntity.leader_to`(G20、注記の引き出し線)。フェーズ6: format_version 8・図形エンティティ`Shape`(G10)、format_version 7・`Sheet.annotation_text_mm`。M4フェーズ4: format_version 6・盤レイアウトの4エンティティ+凡例表・`Sheet.kind`・`Project.frame_template`・部品DB スキーマv6)。実装の正は`madake-core/src/model.rs`(ドキュメント)と`madake-core/src/parts.rs`(部品DB)。
 
 MadakeCADの永続データは3系統ある:
 
@@ -13,7 +13,7 @@ MadakeCADの永続データは3系統ある:
 
 ## 1. 図面ドキュメント(.mdkproj)
 
-`format_version: 29`(旧版は既定値で開ける。版ごとの変更は下の履歴表)。構造(mermaid classDiagram):
+`format_version: 30`(旧版は既定値で開ける。版ごとの変更は下の履歴表)。構造(mermaid classDiagram):
 
 ```mermaid
 classDiagram
@@ -82,6 +82,7 @@ classDiagram
       length_source: manual|freecad  %% 長さの出所(M5-2)
       part_no: String?
       net: String?
+      net_fixed: bool %% 線番の固定(false は書かない)
     }
     class MechLink {
       entity_id: Uuid     %% シンボル/配線のid。FreeCAD側はmadake_idプロパティ
@@ -158,6 +159,7 @@ classDiagram
 | 26 | シートの `hide_wire_numbers`(線番 = 配線のネット名・番号の文字を描かない。ネット名はデータに残る)。`set_sheet_wire_style` の `hide_numbers` で設定する。書体の `TextFont.stretch` と注記の `TextEntity.stretch`(字の横の伸縮率 0.3〜3。字形と送りの両方に掛ける。注記の値は書体の値に掛ける) | 線番ありで開く=従来の見た目。未設定は書き出さない。形式25のアプリは版番号で断る |
 | 28 | シートの `xref_style`(タグ付きネットラベルの行き先の書き方。`zone` が既定でファイルには書かない、`sheet_name` は行き先のシート名を旗の中へ書く)。`set_sheet_xref_style` で設定する。ネットラベルの `attrs.tag_dest` / `tag_flow` は属性なので形式は変わらない |
 | 29 | ブロックのピン表(`attrs.block_pins`)の新しい項目: 番号なしのピン(`no` を省く。名前がピンの鍵になり、ブロックの中で一意。貫通ピンにはできない)、すき間の行(`{"gap":n}`、1〜20行)、見出しの行(`{"caption":"…"}`、1行を使い箱の内側に太字で書く。`Primitive::Text` の `bold`)。ブロックの属性 `block_pin_text`(ピン名・見出し・番号の文字の高さ、1.5〜5.0mm)。属性の中身なので JSON の形は変わらないが、形式28のアプリは知らない項目でピン表を読めず見本の箱にしてしまう(ピンが消えて配線が外れる)ため版を上げた。行は全辺で400まで | 新しい項目を使っていないファイルは版番号以外これまでと同じ(`bold` は偽なら書き出さず、ブロックの書き出し名も変わらない)。マイグレーションは版番号を上げるだけ。**形式28のアプリは版番号で断る** |
+| 30 | 線番の固定の印 `Wire.net_fixed`(固定した線番は自動採番で変わらず、ほかのネットにも配らない。線番の無い配線には付かない) | 固定なしで開く。固定を使わないファイルは版番号以外これまでと同じ |
 
 (17〜19の行はこの表にまだ無い。正は`madake-core/src/model.rs`の`FORMAT_VERSION`のコメント。)
 

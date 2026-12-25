@@ -1854,6 +1854,7 @@ pub fn import_dxf(
                             length_source: Default::default(),
                             part_no: None,
                             net: None,
+                            net_fixed: false,
                         }),
                     );
                     report.wires += 1;
@@ -2224,6 +2225,7 @@ mod tests {
             part_no: None,
             net: Some("101".into()),
             dashed: false, weight_mm: None,
+            net_fixed: false,
         }));
         push(Entity::Junction(Junction {
             id: Uuid::new_v4(),
@@ -3309,6 +3311,7 @@ mod tests {
                     part_no: None,
                     net: None,
                     dashed: false, weight_mm: None,
+                    net_fixed: false,
                 };
                 sheet.entities.insert(wire.id, Entity::Wire(wire));
                 sheet.entities.insert(inst.id, Entity::Symbol(inst));

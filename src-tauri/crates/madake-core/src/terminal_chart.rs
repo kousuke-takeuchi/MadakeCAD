@@ -1717,6 +1717,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         };
         f(&mut w);
         sheet.entities.insert(w.id, Entity::Wire(w));
