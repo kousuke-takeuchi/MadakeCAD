@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>31 盤レイアウトの尺度</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .scm { min-width: 120px; margin: -8px 0 0 138px; }
+  .pop { display: flex; justify-content: flex-end; width: 760px; padding-right: 140px; }
+  .scalebtn { height: 20px; font-size: var(--fs-caption); }
+  svg.sheet .paper, svg.sheet .ln { fill: none; stroke: var(--cv-paper-line); }
+  svg.sheet .tb { fill: var(--model-bg); stroke: var(--cv-paper-line); }
+  svg.sheet .rl { fill: none; stroke: var(--ui-placeholder); }
+  svg.sheet .dm { fill: none; stroke: var(--cv-wire-number); }
+  svg.sheet .d { fill: var(--cv-wire-number); font: 11px var(--mono-font); text-anchor: middle; }
+  svg.sheet .t { fill: var(--cv-paper-line); font-size: 10px; }
+  svg.sheet .hl { fill: none; stroke: var(--acad-blue); stroke-width: 1.5; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>31 盤レイアウトの尺度</h1>
+  <p class="lead">盤レイアウトシートに尺度を設定し、実寸の盤を用紙に収めます。尺度をシートの属性にし、寸法値を実寸のまま保つ形は EPLAN のページの尺度に合わせます。値は JIS Z 8314 の推奨尺度です。設定は 16 の用紙変更ダイアログに追加します。</p>
+
+  <section>
+    <p class="frame-title">設定: 用紙変更ダイアログ</p>
+    <div class="row"><div style="width:420px"><p class="frame-title">盤レイアウトシート (尺度の一覧を開いた状態)</p><div class="scrim-wrap"><div class="dialog" style="width:360px"><div class="dhead">用紙変更 (盤レイアウト)<i data-i="x" data-s="14"></i></div><div class="dbody"><p class="cap">部品の大きさと寸法は実寸のまま、用紙には指定した尺度で描きます。</p><div class="frow"><label>サイズ</label><span class="input sel-in">A3<span class="caret">▼</span></span></div><div class="frow"><label>向き</label><span class="opt"><span class="radio on"></span>横</span><span class="opt"><span class="radio"></span>縦</span></div><div class="frow"><label>尺度</label><span class="input sel-in mono focus">1:5<span class="caret">▼</span></span></div><div class="menu scm"><span class="mitem">1:1</span><span class="mitem">1:2</span><span class="mitem hover">1:5</span><span class="mitem">1:10</span><span class="mitem">1:20</span></div></div><div class="dfoot std"><span class="btn ">キャンセル</span><span class="btn primary">保存</span></div></div></div></div><div style="width:420px"><p class="frame-title">盤が図枠に収まらない尺度</p><div class="scrim-wrap"><div class="dialog" style="width:360px"><div class="dhead">用紙変更 (盤レイアウト)<i data-i="x" data-s="14"></i></div><div class="dbody"><p class="cap">部品の大きさと寸法は実寸のまま、用紙には指定した尺度で描きます。</p><div class="frow"><label>サイズ</label><span class="input sel-in">A3<span class="caret">▼</span></span></div><div class="frow"><label>向き</label><span class="opt"><span class="radio on"></span>横</span><span class="opt"><span class="radio"></span>縦</span></div><div class="frow"><label>尺度</label><span class="input sel-in mono">1:2<span class="caret">▼</span></span></div><div class="msgbox warn"><i data-i="triangle-alert" data-s="13"></i><span>盤枠 (600 × 800 mm) は、尺度 1:2 では A3 横の図枠に収まりません。1:5、1:10、1:20 のいずれかを選択してください。</span></div></div><div class="dfoot std"><span class="btn ">キャンセル</span><span class="btn primary">保存</span></div></div></div><p class="frame-note" style="max-width:420px">警告があっても保存できます。盤枠がないシートでは表示しません。</p></div><div style="width:420px"><p class="frame-title">回路図シート (尺度の欄なし)</p><div class="scrim-wrap"><div class="dialog" style="width:360px"><div class="dhead">用紙変更 (制御回路)<i data-i="x" data-s="14"></i></div><div class="dbody"><p class="cap">既存の部品と配線の位置は変わりません。</p><div class="frow"><label>サイズ</label><span class="input sel-in">A3<span class="caret">▼</span></span></div><div class="frow"><label>向き</label><span class="opt"><span class="radio on"></span>横</span><span class="opt"><span class="radio"></span>縦</span></div></div><div class="dfoot std"><span class="btn ">キャンセル</span><span class="btn primary">保存</span></div></div></div><p class="frame-note" style="max-width:420px">回路図シートには尺度の欄を表示しません。</p></div></div>
+    <p class="frame-note">リボン「プロジェクト」タブの「シート」にある「用紙変更」から開きます。尺度は 1:1、1:2、1:5、1:10、1:20 から選択します。既定は 1:1 です。サイズ、向き、尺度の変更は 1 回の操作です。元に戻す 1 回で戻ります。</p>
+  </section>
+  <section>
+    <p class="frame-title">表示と切り替え: ステータスバー (通常 / 一覧を開いた状態)</p>
+    <div style="display:flex;flex-direction:column;gap:8px"><div class="status" style="width:760px"><span class="coords">300.0000, 400.0000, 0.0000</span><span class="sep"></span><span class="stoggle on" title="グリッドスナップ"><i data-i="magnet" data-s="13"></i></span><span class="grow"></span><span class="tool scalebtn" title="尺度">尺度 1:5 <span class="muted">▼</span></span><span class="info">ズーム 100%</span><span class="info">盤レイアウト</span></div><div class="pop"><div class="menu" style="min-width:110px"><span class="mitem">1:1</span><span class="mitem">1:2</span><span class="mitem hover">1:5</span><span class="mitem">1:10</span><span class="mitem">1:20</span></div></div><div class="status" style="width:760px"><span class="coords">300.0000, 400.0000, 0.0000</span><span class="sep"></span><span class="stoggle on" title="グリッドスナップ"><i data-i="magnet" data-s="13"></i></span><span class="grow"></span><span class="tool scalebtn open" title="尺度">尺度 1:5 <span class="muted">▼</span></span><span class="info">ズーム 100%</span><span class="info">盤レイアウト</span></div></div>
+    <p class="frame-note">盤レイアウトシートでは、尺度を押すと一覧が開きます。いまの尺度は行の背景色で示します。選択するとすぐに反映します。用紙変更ダイアログと同じ設定です。<br>回路図シートでは、これまでどおり表題欄の尺度を表示するだけで、一覧は開きません。</p>
+  </section>
+  <section>
+    <p class="frame-title">作図領域と表題欄: 尺度 1:5 (600 × 800 mm の盤、模式図)</p>
+    <svg class="cv sheet" viewBox="0 0 650 465" width="650" height="465"><rect class="paper" x="10" y="10" width="630" height="445"/><svg x="10" y="10" width="630" height="445" viewBox="10 10 630 445"><rect class="ln" x="60" y="50" width="180.0" height="240.0"/><rect class="rl" x="74.4" y="98.0" width="151.2" height="10.5"/><rect class="rl" x="74.4" y="170.0" width="151.2" height="10.5"/><rect class="rl" x="74.4" y="242.0" width="151.2" height="10.5"/><rect class="ln" x="85.2" y="88.0" width="22.5" height="25.5"/><text class="t" x="88.2" y="110.0">MC1</text><path class="dm" d="M60 46V28M240.0 46V28M60 32H240.0"/><text class="d" x="150.0" y="28">600</text><path class="dm" d="M56 50H38M56 290.0H38M42 50V290.0"/><text class="d" x="26" y="170.0">800</text></svg><g transform="translate(380 385)"><rect class="tb" width="260" height="70"/><path class="ln" d="M0 24H260M0 47H260M130 24V70"/><text class="t" x="8" y="16">品名　制御盤A 盤レイアウト</text><text class="t" x="8" y="40">図番　E-002</text><text class="t" x="8" y="63">日付　2026-12-25</text><rect class="hl" x="133" y="27" width="124" height="17"/><text class="t" x="138" y="40">尺度　1:5</text></g></svg>
+    <p class="frame-note">表題欄の尺度の欄には、シートの尺度を自動で表示します。盤レイアウトシートでは、この欄を手で入力しません。<br>寸法値、プロパティの位置と大きさ、座標、グリッド、レールの長さは実寸の mm です。尺度を変更しても値は変わりません。<br>文字の高さ、バルーン、寸法線の端、線の太さ、図枠、表題欄、部品表と凡例表は用紙上の大きさのまま描きます。</p>
+  </section>
+  <section>
+    <p class="frame-title">誤り: 尺度 1:1 のままで盤が図枠に収まらない</p>
+    <svg class="cv sheet" viewBox="0 0 650 465" width="650" height="465"><rect class="paper" x="10" y="10" width="630" height="445"/><svg x="10" y="10" width="630" height="445" viewBox="10 10 630 445"><rect class="ln" x="60" y="50" width="900.0" height="1200.0"/><path class="dm" d="M60 46V28M960.0 46V28M60 32H960.0"/><text class="d" x="320.0" y="28">600</text><path class="dm" d="M56 50H38M56 1250.0H38M42 50V1250.0"/><text class="d" x="26" y="230.0">800</text></svg><g transform="translate(380 385)"><rect class="tb" width="260" height="70"/><path class="ln" d="M0 24H260M0 47H260M130 24V70"/><text class="t" x="8" y="16">品名　制御盤A 盤レイアウト</text><text class="t" x="8" y="40">図番　E-002</text><text class="t" x="8" y="63">日付　2026-12-25</text><rect class="hl" x="133" y="27" width="124" height="17"/><text class="t" x="138" y="40">尺度　1:1</text></g></svg><div class="toast warn" style="margin-top:8px"><i data-i="triangle-alert" data-s="16"></i><div><div class="ttitle">盤枠が図枠に収まりません</div><div class="tbody">盤枠は 600 × 800 mm です。尺度を 1:5 にすると A3 横に収まります。</div><div class="tacts"><span class="btn link">尺度を1:5にする</span></div></div><span class="tclose"><i data-i="x" data-s="12"></i></span></div>
+    <p class="frame-note">盤枠を作図して図枠からはみ出したときに 1 回表示します。ボタンには、収まる尺度のうち最も大きく描ける値を入れます。</p>
+  </section>
+  <section>
+    <p class="frame-title">補足</p>
+    <p class="cap" style="max-width:900px">いまある盤レイアウトシートは尺度 1:1 として開きます。見た目は変わりません。<br>PDF、SVG、印刷は用紙の大きさで出力するため、図は指定した尺度になります。<br>尺度の値は JIS Z 8314 の推奨尺度の縮尺から選んでいます。倍尺は盤レイアウトでは使わないため、一覧に入れていません。</p>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
