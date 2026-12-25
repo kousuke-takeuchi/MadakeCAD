@@ -612,9 +612,11 @@
     "valueSetNeedsKeys": "至少为一个字段指定键名后才能创建参数组。",
     "place": "放置 (R = 旋转 / Tab = 变体)",
     "placeLog": "正在放置宏“{name}”: 点击位置(R: 旋转,Tab: 切换变体,Esc: 取消)",
+    "placeMirrorLog": "正在放置宏“{name}”: 点击位置(R: 旋转,X / Y: 镜像,Tab: 切换变体,Esc: 取消)",
     "issue": "无法读取宏: {path} ({message})",
     "copiedLog": "已复制 {count} 个对象: 按 Cmd+V 粘贴(位号将重新编号)",
     "pasteLog": "点击粘贴位置(R: 旋转,Esc: 取消)",
+    "pasteMirrorLog": "点击要粘贴的位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
     "folderOpenedLog": "宏: 已打开 {path}",
     "folderHintLog": "宏: 您的宏保存在 {path}"
   },
@@ -1850,7 +1852,8 @@
   },
   "ui": {
     "welcome": "W: 导线 / Delete: 删除 / Cmd+Z (Ctrl+Z): 撤销 / F: 显示整张图纸",
-    "wireHint": "导线: 点击添加点。回车或右键完成,Esc 取消,/ 切换折弯方向"
+    "wireHint": "导线: 点击添加点。回车或右键完成,Esc 取消,/ 切换折弯方向",
+    "transformSkippedLog": "所选的 {count} 个元素未更改: DIN 导轨不能旋转,绑定到元件的铭牌随元件移动"
   },
   "cable": {
     "kindLabel": "Cable",

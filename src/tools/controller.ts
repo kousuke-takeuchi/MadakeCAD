@@ -46,11 +46,20 @@ import { noteBounds } from "../canvas/textStyle";
 import { panelTheme, theme, wireColorScreen } from "../canvas/theme";
 import { legendRect as wireLegendRect, wireLegendAddCommand } from "../canvas/wireLegend";
 import { GRID_PITCH, Viewport, type Pt } from "../canvas/viewport";
-import { WheelClassifier, type WheelInput } from "../canvas/wheel";
+import { WheelClassifier, type PinchInput, type WheelInput } from "../canvas/wheel";
 import { paperSizeMm } from "../canvas/frameTemplate";
 import { watch } from "vue";
 import { boxMode, boxSelect, defaultGeometry, type EntityGeometry } from "./boxSelect";
-import { applyPlan, planCommands, planTransform, selectionPivot, type Transform, type TransformPlan } from "./connectedTransform";
+import {
+  applyPlan,
+  planCommands,
+  planTransform,
+  selectionPivot,
+  type Box,
+  type Transform,
+  type TransformPlan,
+} from "./connectedTransform";
+import { mirrorMacro } from "./macroMirror";
 import { missingJunctions } from "./junctions";
 import { nextReference as nextProjectReference } from "./reference";
 import { expandAnchors, samePoint, type WireAnchor } from "./wireRoute";
@@ -69,6 +78,9 @@ import {
 import { useDocumentStore } from "../stores/document";
 import { useMacrosStore } from "../stores/macros";
 import { useUiStore } from "../stores/ui";
+import { useToastsStore } from "../stores/toasts";
+import { inlineErrorText } from "../composables/errorText";
+import { entityViewClass } from "../canvas/viewClasses";
 import { drawingText, setDrawingFont } from "../canvas/textSize";
 
 /**
@@ -247,12 +259,48 @@ export class EditorController {
    * 同期で受けるのは、切り替えた直後に呼ばれる reveal より先に表示位置を戻しておくため。
    */
   attach(): () => void {
-    return watch(
+    const stopSheet = watch(
       () => this.store.activeSheetId,
       (next, prev) => this.onSheetChanged(next, prev),
       { flush: "sync" },
     );
+    // 表示クラスを非表示にしたら、見えなくなった要素を選択から外す (見えないものを削除・移動しない)
+    const ui = useUiStore();
+    const stopHidden = watch(
+      () => [...ui.hiddenViewClasses],
+      () => this.dropHiddenFromSelection(),
+      { flush: "sync" },
+    );
+    return () => {
+      stopSheet();
+      stopHidden();
+    };
   }
+
+  /** 表示クラスで非表示にしていない要素か。非表示の要素はクリック・範囲選択・全選択の対象にしない。 */
+  private isVisible = (e: Entity): boolean => !useUiStore().hiddenViewClasses.has(entityViewClass(e));
+
+  /** 非表示になった要素を選択から外す。 */
+  private dropHiddenFromSelection() {
+    const sheet = this.store.activeSheet;
+    if (!sheet || !this.store.selection.size) return;
+    const kept = [...this.store.selection].filter((id) => {
+      const e = sheet.entities[id];
+      return !e || this.isVisible(e);
+    });
+    if (kept.length === this.store.selection.size) return;
+    this.store.selection = new Set(kept);
+    this.requestRedraw();
+  }
+
+  /** 図面から大きさが決まる要素 (凡例表) の矩形。回転・反転の中心を決めるのに使う。 */
+  private boxOf = (e: Entity): Box | null => {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return null;
+    if (e.kind === "panel_legend") return legendRect(sheet, e);
+    if (e.kind === "wire_legend") return wireLegendRect(sheet, this.store.project?.wire_parts, e);
+    return null;
+  };
 
   /**
    * 表示するシートが変わった: 描きかけの配線・図形を捨て、選択ツールへ戻し、選択を外す
@@ -443,6 +491,8 @@ export class EditorController {
     if (changed) {
       // 前のツールで選んでいたものを、次のツールのキー操作 (削除など) に巻き込まない
       this.store.selection = new Set();
+      // ツールを抜けたら、そのツールの案内をステータスバーから消す
+      if (tool === "select") useUiStore().clearMessage();
       if (tool === "wire") useUiStore().log(i18n.global.t("ui.wireHint"));
     }
     this.requestRedraw();
@@ -498,11 +548,21 @@ export class EditorController {
     };
     this.macroVariantIndex = 0;
     this.placeRotation = 0;
+    this.placeMirror = false;
     this.placeSymbolId = null;
     this.placePart = null;
     this.wireAnchors = [];
     this.dragMode = "none";
     this.requestRedraw();
+  }
+
+  /**
+   * 配置中のマクロ (左右反転して置くときは、反転した写し)。ゴーストと確定が同じものを使う。
+   * 反転は「基準点を通る縦の軸で裏返す → 回転」の順で、配置中のシンボルの X / Y キーと同じ。
+   */
+  private placedMacro(): Macro | null {
+    if (!this.placeMacro) return null;
+    return this.placeMirror ? mirrorMacro(this.placeMacro.macro) : this.placeMacro.macro;
   }
 
   /** 配置中のマクロのバリアントキー ("A"が既定)。 */
@@ -534,9 +594,10 @@ export class EditorController {
       at: { x: at.x, y: at.y },
       rotation: this.placeRotation,
     };
-    return this.placeMacro.fromLibrary
+    // 反転した写しはライブラリに無いので、マクロそのものを渡す (値セットとバリアントは写しも持つ)
+    return this.placeMacro.fromLibrary && !this.placeMirror
       ? { kind: "library", macroId: this.placeMacro.macro.id, ...common }
-      : { kind: "inline", macro: this.placeMacro.macro, ...common };
+      : { kind: "inline", macro: this.placedMacro()!, ...common };
   }
 
   /**
@@ -568,7 +629,13 @@ export class EditorController {
             );
       this.store.applyEdit(patch);
     } catch (e) {
+      // 元の理由は記録に残し、利用者には失敗したことと対処をトーストで伝える
       ui.log(String(e));
+      useToastsStore().push({
+        kind: "err",
+        title: i18n.global.t("toast.macroInsertFailed"),
+        body: inlineErrorText(e, "read"),
+      });
     }
     this.requestRedraw();
   }
@@ -608,7 +675,8 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     if (!sheet) return null;
     const blocks = this.store.sheetAnnotations?.relay.deviceBlocks;
-    const entities = Object.values(sheet.entities);
+    // 表示クラスで非表示にした要素は掴めない (見えないものを選択・削除しない)
+    const entities = Object.values(sheet.entities).filter(this.isVisible);
     // 許容距離は画面上の大きさで決める (縮小表示でも拡大表示でも同じ掴みやすさ)
     const HIT_TOLERANCE = HIT_TOLERANCE_PX / this.vp.scale;
     const SYMBOL_HIT_PAD = SYMBOL_HIT_PAD_PX / this.vp.scale;
@@ -888,7 +956,8 @@ export class EditorController {
           if (px > BOX_MIN_PX) {
             // 左から右は窓選択 (全部入ったもの)、右から左は交差選択 (触れたものも)
             const sel = new Set(this.store.selection);
-            for (const id of boxSelect(sheet, this.geometryOf, a, b, boxMode(a, b))) sel.add(id);
+            const visibleGeometry = (e: Entity) => (this.isVisible(e) ? this.geometryOf(e) : null);
+            for (const id of boxSelect(sheet, visibleGeometry, a, b, boxMode(a, b))) sel.add(id);
             this.store.selection = sel;
           }
         }
@@ -972,6 +1041,20 @@ export class EditorController {
   }
 
   /**
+   * トラックパッドのピンチ (WebKit の gesturestart / gesturechange)。Safari 系の WebView は
+   * ピンチを Ctrl+ホイールではなくこのイベントで届ける。カーソル位置を中心に拡大・縮小する。
+   */
+  onPinch(screen: Pt | null, ev: PinchInput) {
+    const factor = this.wheel.pinch(ev);
+    if (factor === null) return;
+    // イベントが位置を持たないときは、カーソルの位置 (キャンバスの外なら中央) を中心にする
+    const anchor = screen ?? this.cursorScreen ?? { x: this.viewSize.w / 2, y: this.viewSize.h / 2 };
+    this.vp.zoomAt(anchor, factor);
+    this.syncCursor();
+    this.requestRedraw();
+  }
+
+  /**
    * エンティティ群を選択し、全部が見える位置と大きさで表示する
    * (検証結果・検索結果・デバイスナビゲータ・参照サーフィンのジャンプ)。
    */
@@ -979,6 +1062,9 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     if (!sheet || entityIds.length === 0) return;
     const ids = entityIds.filter((id) => id in sheet.entities);
+    // ジャンプ先が非表示の表示クラスなら表示へ戻す (選択したのに見えない、を避ける)
+    const ui = useUiStore();
+    for (const id of ids) ui.showViewClass(entityViewClass(sheet.entities[id]));
     this.store.selection = new Set(ids);
     const bounds = this.boundsOf(ids);
     if (bounds && this.viewSize.w > 0) {
@@ -1116,7 +1202,7 @@ export class EditorController {
       case "x":
       case "y":
         // 反転: X = 左右、Y = 上下。配置中のシンボルにも、置いたあとの選択にも効く
-        if (this.tool === "place") {
+        if (this.tool === "place" || (this.tool === "macro" && this.placeMacro)) {
           return () => {
             this.placeMirror = !this.placeMirror;
             this.placeRotation = ((key === "x" ? 360 : 540) - this.placeRotation) % 360;
@@ -1188,7 +1274,7 @@ export class EditorController {
    * 部品のピンにつながった配線は追従する。1回の編集 (元に戻す1回で戻る)。
    */
   private transformSelection(kind: "rotate" | "mirror_x" | "mirror_y"): Promise<void> {
-    return this.commitTransform((sheet, ids) => ({ kind, pivot: selectionPivot(sheet, ids) }), true);
+    return this.commitTransform((sheet, ids) => ({ kind, pivot: selectionPivot(sheet, ids, this.boxOf) }), true);
   }
 
   /** 編集を1つずつ順に流すための列 (前の編集が図面に反映されてから次を計算する)。 */
@@ -1203,7 +1289,7 @@ export class EditorController {
       this.store.resolveInstance,
       [...this.store.selection],
       { kind: "translate", dx: this.moveDelta.x, dy: this.moveDelta.y },
-      { follow: !this.altHeld },
+      { follow: !this.altHeld, boxOf: this.boxOf },
     );
   }
 
@@ -1229,7 +1315,13 @@ export class EditorController {
     const ids = [...this.store.selection];
     if (!sheet || !ids.length) return;
     const t = typeof transform === "function" ? transform(sheet, ids) : transform;
-    const plan = planTransform(sheet, this.store.resolveInstance, ids, t, { follow });
+    const plan = planTransform(sheet, this.store.resolveInstance, ids, t, { follow, boxOf: this.boxOf });
+    // 回転・反転を受け付けない要素 (DINレールの回転、部品に結び付いた銘板) はそのまま残し、その数を伝える
+    if (t.kind !== "translate") {
+      const done = new Set(plan.updates.map((e) => e.id));
+      const skipped = ids.filter((id) => sheet.entities[id] && !done.has(id)).length;
+      if (skipped) useUiStore().log(i18n.global.t("ui.transformSkippedLog", { count: skipped }));
+    }
     // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
     // ただし2つのピンが重なった位置なら残す (配線を消すとピン同士のつながりが無くなるため)
     const joinsPins = (p: Point) => plan.pinsAfter.filter((q) => samePoint(q, p)).length >= 2;
@@ -1261,7 +1353,12 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     if (!sheet) return;
     if (this.tool !== "select") this.setTool("select");
-    this.store.selection = new Set(Object.keys(sheet.entities));
+    // 表示クラスで非表示にした要素は選ばない
+    this.store.selection = new Set(
+      Object.values(sheet.entities)
+        .filter(this.isVisible)
+        .map((e) => e.id),
+    );
     this.requestRedraw();
   }
 
@@ -1294,7 +1391,7 @@ export class EditorController {
     const pasted = useMacrosStore().paste();
     if (!pasted) return false;
     this.startMacroPlacement(pasted, { fromLibrary: false });
-    useUiStore().log(i18n.global.t("macros.pasteLog"));
+    useUiStore().log(i18n.global.t("macros.pasteMirrorLog"));
     return true;
   }
 
@@ -1358,13 +1455,14 @@ export class EditorController {
     const component = this.placeFootprint;
     if (!sheet || !component) return;
     await this.store.execute(footprintAddCommand(sheet, component, at, this.placeRotation));
+    // 選択ツールへ戻ると案内が消えるので、結果のメッセージはそのあとに出す
+    this.setTool("select");
     useUiStore().log(
       i18n.global.t("panel.placedLog", {
         reference: component.reference,
         part: component.part_no,
       }),
     );
-    this.setTool("select");
     this.requestRedraw();
   }
 
@@ -1376,8 +1474,8 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     if (!sheet) return;
     await this.store.execute(panelLegendAddCommand(sheet, at));
-    useUiStore().log(i18n.global.t("panel.legendPlacedLog"));
     this.setTool("select");
+    useUiStore().log(i18n.global.t("panel.legendPlacedLog"));
     this.requestRedraw();
   }
 
@@ -1389,8 +1487,8 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     if (!sheet) return;
     await this.store.execute(wireLegendAddCommand(sheet, at));
-    useUiStore().log(i18n.global.t("wireLegend.placedLog"));
     this.setTool("select");
+    useUiStore().log(i18n.global.t("wireLegend.placedLog"));
     this.requestRedraw();
   }
 
@@ -1415,8 +1513,8 @@ export class EditorController {
     await this.store.execute({ type: "add_entity", sheet_id: sheet.id, entity });
     if (this.placeReference) {
       // 予約接点は1個ずつ: 置いたら選択ツールへ戻る (同じ接点を二重に置かない)
-      useUiStore().log(i18n.global.t("devices.placedLog", { label: label ?? entity.reference }));
       this.setTool("select");
+      useUiStore().log(i18n.global.t("devices.placedLog", { label: label ?? entity.reference }));
     }
     this.requestRedraw();
   }
@@ -1514,7 +1612,7 @@ export class EditorController {
     // 回路マクロの配置ゴースト: 確定後と同じ回路をカーソル位置へ半透明で描く
     if (this.tool === "macro" && this.placeMacro) {
       const entities = placeMacroEntities(
-        macroEntities(this.placeMacro.macro, this.macroVariantKey),
+        macroEntities(this.placedMacro()!, this.macroVariantKey),
         this.cursorWorld,
         this.placeRotation,
       );

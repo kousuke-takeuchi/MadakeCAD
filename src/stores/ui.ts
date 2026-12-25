@@ -111,6 +111,10 @@ export const useUiStore = defineStore("ui", {
       if (this.leftPanelTab === "chat") this.leftPanelTab = "project";
       useChatStore().setPanel("collapsed");
     },
+    /** 表示クラスを表示へ戻す (すでに表示中なら何もしない)。 */
+    showViewClass(c: ViewClass) {
+      this.hiddenViewClasses.delete(c);
+    },
     toggleViewClass(c: ViewClass) {
       if (this.hiddenViewClasses.has(c)) this.hiddenViewClasses.delete(c);
       else this.hiddenViewClasses.add(c);

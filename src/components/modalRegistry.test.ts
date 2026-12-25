@@ -1,21 +1,12 @@
 // 開いているモーダルの台帳と、ダイアログの登録漏れの検査。
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { effectScope, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fileShortcutOf } from "./editorShortcuts";
 import { anyModalOpen, closeTopModal, resetModals, topModalAllowsHistory, useModal } from "./modalRegistry";
 
-const COMPONENTS = join(__dirname);
-
-/** `src/components`以下の.vueファイル (相対パス)。 */
-function vueFiles(dir = COMPONENTS, prefix = ""): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.isDirectory()) return vueFiles(join(dir, entry.name), `${prefix}${entry.name}/`);
-    return entry.name.endsWith(".vue") ? [`${prefix}${entry.name}`] : [];
-  });
-}
+/** `src/components`以下の.vueファイルのソース (キーは`./`からの相対パス)。 */
+const SOURCES = import.meta.glob<string>("./**/*.vue", { query: "?raw", import: "default", eager: true });
 
 /** テンプレートの最上位が、画面全体を覆う`overlay`の要素か (= モーダルのダイアログ)。 */
 function isModalComponent(source: string): boolean {
@@ -122,12 +113,13 @@ describe("the registry of open dialogs", () => {
 });
 
 describe("every dialog registers itself", () => {
-  const files = vueFiles();
-  const modals = files.filter((file) => isModalComponent(readFileSync(join(COMPONENTS, file), "utf8")));
+  const modals = Object.keys(SOURCES)
+    .filter((file) => isModalComponent(SOURCES[file]))
+    .map((file) => file.replace(/^\.\//, ""));
 
   // ja: 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く)
   it("each full-screen dialog component calls useModal", () => {
-    const missing = modals.filter((file) => !/\buseModal\(/.test(readFileSync(join(COMPONENTS, file), "utf8")));
+    const missing = modals.filter((file) => !/\buseModal\(/.test(SOURCES[`./${file}`]));
     expect(missing).toEqual([]);
   });
 
@@ -139,7 +131,7 @@ describe("every dialog registers itself", () => {
 
   // ja: 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る
   it("the editor's key handling keeps no list of dialogs of its own", () => {
-    const layout = readFileSync(join(COMPONENTS, "EditorLayout.vue"), "utf8");
+    const layout = SOURCES["./EditorLayout.vue"];
     const script = /<script setup lang="ts">([\s\S]*?)<\/script>/.exec(layout)?.[1] ?? "";
     expect(script).toContain("anyModalOpen()");
     expect(script).not.toMatch(/function anyModalOpen/);
