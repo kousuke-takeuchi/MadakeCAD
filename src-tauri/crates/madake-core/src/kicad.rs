@@ -197,7 +197,36 @@ pub struct ImportReport {
     /// させない)。配線レイヤが決まったときとKiCadの読み込みでは空。
     #[serde(default)]
     pub layers: Vec<String>,
+    /// KiCadの読み込みで取り込まなかった要素の種類と件数。DXFの読み込みでは空。
+    #[serde(default)]
+    pub skipped_items: Vec<SkippedItem>,
 }
+
+/// 取り込まなかった要素の種類1つ分。
+#[derive(Debug, Clone, PartialEq, serde::Serialize, schemars::JsonSchema)]
+pub struct SkippedItem {
+    /// `.kicad_sch`の要素名 ([`UNSUPPORTED_ITEMS`]の1列目)。変えない。
+    pub kind: &'static str,
+    pub count: usize,
+}
+
+/// 取り込まない`.kicad_sch`の要素名と、利用者に見せる名前。
+const UNSUPPORTED_ITEMS: [(&str, &str); 14] = [
+    ("sheet", "階層シート"),
+    ("bus", "バス"),
+    ("bus_entry", "バスの引き込み線"),
+    ("no_connect", "未接続マーク"),
+    ("polyline", "折れ線"),
+    ("rectangle", "矩形"),
+    ("circle", "円"),
+    ("arc", "円弧"),
+    ("bezier", "ベジェ曲線"),
+    ("text_box", "テキストボックス"),
+    ("image", "画像"),
+    ("table", "表"),
+    ("netclass_flag", "ネットクラス指示"),
+    ("rule_area", "ルールエリア"),
+];
 
 /// KiCadのlib_id → 本ライブラリのsymbol_id。動的シンボル(コネクタ・端子台)はNone側で処理。
 fn map_lib_id(lib_id: &str) -> Option<&'static str> {
@@ -492,6 +521,18 @@ pub fn import_kicad_sch(
 
     let mut project = Project::new(project_name);
     project.sheets = vec![sheet];
+    // 取り込まない要素は黙って落とさず、種類と件数を返す (画面とCLIには警告として出る)
+    let mut names = Vec::new();
+    for (kind, name) in UNSUPPORTED_ITEMS {
+        let count = root.children(kind).count();
+        if count > 0 {
+            report.skipped_items.push(SkippedItem { kind, count });
+            names.push(format!("{name} {count}件"));
+        }
+    }
+    if !names.is_empty() {
+        report.warnings.push(format!("読み込まなかった要素: {}", names.join("、")));
+    }
     Ok((project, report))
 }
 
@@ -822,15 +863,19 @@ pub fn export_kicad_sch(
             ));
         }
     }
-    // 線番 → ラベル (ラベルの無いネットのみ。最長セグメントの中点)
-    for net in crate::netlist::extract_wire_nets(sheet, symbols) {
-        if net.label.is_some() {
+    // 線番 → ラベル (最長セグメントの中点)。ラベルのあるネットに書いた番号は出さない。
+    // KiCadに渡りは出ないので、ネットは渡りを除いて調べる
+    let labelled: std::collections::HashSet<_> =
+        crate::netlist::extract_netlist_without_jumpers(sheet, symbols)
+            .into_iter()
+            .filter(|net| net.label.is_some())
+            .flat_map(|net| net.wire_ids)
+            .collect();
+    for (no, wire_ids) in crate::svg::wires_by_number(sheet) {
+        if wire_ids.iter().any(|id| labelled.contains(id)) {
             continue;
         }
-        let Some(no) = net.wire_no.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
-            continue;
-        };
-        let Some((a, b)) = crate::svg::longest_segment(sheet, &net.wire_ids) else { continue };
+        let Some((a, b)) = crate::svg::longest_segment(sheet, &wire_ids) else { continue };
         let mid = crate::svg::midpoint(&a, &b);
         out.push_str(&format!(
             "  (label {} (at {} {} 0) (effects (font (size 1.27 1.27)) (justify left bottom)))\n",
@@ -1740,5 +1785,46 @@ mod tests {
         };
         assert!(crate::block::is_view(&back("U7")));
         assert!(!crate::block::is_view(&back("U8")));
+    }
+
+    /// When a jumper joins wires numbered 5 and 6, the KiCad file has a label for each of the two numbers.
+    /// 渡りで線番5と6の配線がつながっていても、KiCadには5と6の両方のラベルが書き出される。
+    #[test]
+    fn kicad_labels_both_wire_numbers_of_a_jumpered_net() {
+        let sheet = crate::svg::jumpered_numbered_sheet("5", "6");
+        let (text, _) = export_kicad_sch(&sheet, &defs(&sheet));
+        let root = parse_sexpr(&text).unwrap();
+        let mut labels: Vec<&str> = root.children("label").filter_map(|l| l.arg_str(0)).collect();
+        labels.sort();
+        assert_eq!(labels, vec!["5", "6"]);
+    }
+
+    /// Every kind of element the KiCad import cannot bring in is listed with how many there were.
+    /// KiCadから読み込めない要素は、種類ごとに件数が一覧になる。
+    #[test]
+    fn import_counts_every_kind_it_leaves_out() {
+        for kind in ["sheet", "bus", "bus_entry", "no_connect", "polyline", "rectangle", "circle", "arc", "bezier", "text_box", "image", "table", "netclass_flag", "rule_area"] {
+            let input = format!("(kicad_sch ({kind}) ({kind}))");
+            let (_, report) = import_kicad_sch(&input, "t").unwrap();
+            assert_eq!(report.skipped_items, vec![SkippedItem { kind, count: 2 }], "{kind}");
+        }
+    }
+
+    /// The elements left out by the KiCad import are also announced in one warning with their Japanese names.
+    /// 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。
+    #[test]
+    fn import_warns_about_the_elements_it_leaves_out() {
+        let (_, report) = import_kicad_sch("(kicad_sch (bus) (sheet) (bus))", "t").unwrap();
+        let warning = "読み込まなかった要素: 階層シート 1件、バス 2件";
+        assert!(report.warnings.iter().any(|w| w == warning), "{:?}", report.warnings);
+    }
+
+    /// A file where everything can be imported has an empty list of left-out elements and no warning about them.
+    /// すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。
+    #[test]
+    fn import_with_nothing_left_out_reports_an_empty_list() {
+        let (_, report) = import_kicad_sch(FIXTURE, "t").unwrap();
+        assert!(report.skipped_items.is_empty(), "{:?}", report.skipped_items);
+        assert!(!report.warnings.iter().any(|w| w.starts_with("読み込まなかった要素")));
     }
 }
