@@ -50,8 +50,6 @@
 madake export svg ~/madakecad-demo/sheet.svg --sheet <シートID>
 ```
 
-［回路図］タブの［SVG出力］をクリックしても書き出せます。
-
 ## テストケース
 
 ```{testcase-links} TC-EXPORT-001
