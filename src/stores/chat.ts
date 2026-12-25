@@ -8,6 +8,7 @@ import { i18n } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { agentColorAt } from "../canvas/theme";
+import { useDocumentStore } from "./document";
 import { inTauri, linkApiBase } from "../ipc";
 
 // ---------------------------------------------------------------------------
@@ -230,6 +231,8 @@ interface AgentApi {
     prompt: string,
     model: string | null,
     attachments?: AttachmentInput[],
+    /** 画面に表示しているシート (エージェントの作業対象)。 */
+    sheetId?: string,
   ): Promise<string>;
   cancel(conversationId: string | null): Promise<void>;
   listConversations(): Promise<WireConversation[]>;
@@ -239,8 +242,8 @@ interface AgentApi {
 }
 
 const tauriAgentApi: AgentApi = {
-  send: (conversationId, prompt, model, attachments) =>
-    invoke<string>("agent_send", { conversationId, prompt, model, attachments: attachments ?? [] }),
+  send: (conversationId, prompt, model, attachments, sheetId) =>
+    invoke<string>("agent_send", { conversationId, prompt, model, attachments: attachments ?? [], sheetId }),
   cancel: (conversationId) => invoke<void>("agent_cancel", { conversationId }),
   listConversations: () => invoke<WireConversation[]>("agent_list_conversations"),
   undoTurn: (conversationId, turnId) =>
@@ -263,10 +266,10 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const httpAgentApi: AgentApi = {
-  send: async (conversationId, prompt, model, attachments) => {
+  send: async (conversationId, prompt, model, attachments, sheetId) => {
     const out = await http<string | { conversation_id: string }>("/agent/send", {
       method: "POST",
-      body: JSON.stringify({ conversation_id: conversationId, prompt, model, attachments: attachments ?? [] }),
+      body: JSON.stringify({ conversation_id: conversationId, prompt, model, attachments: attachments ?? [], sheet_id: sheetId }),
     });
     return typeof out === "string" ? out : out.conversation_id;
   },
@@ -1022,7 +1025,11 @@ export const useChatStore = defineStore("chat", {
      * プロンプトを送信する(必要なら会話を新規作成)。戻り値は会話id。
      * ユーザー発話とアシスタントの空ターンを即座に積み、以降はイベントで埋まる。
      */
-    async send(prompt: string, attachments: OutgoingAttachments = NO_ATTACHMENTS): Promise<string | null> {
+    async send(
+      prompt: string,
+      attachments: OutgoingAttachments = NO_ATTACHMENTS,
+      sheetId: string | null = useDocumentStore().activeSheetId,
+    ): Promise<string | null> {
       const text = prompt.trim();
       if (!text || this.streaming) return null;
 
@@ -1054,7 +1061,13 @@ export const useChatStore = defineStore("chat", {
       const localId = pending ? conv.id : null;
 
       try {
-        const id = await agentApi.send(pending ? null : conv.id, text, this.model, attachments.inputs);
+        const id = await agentApi.send(
+          pending ? null : conv.id,
+          text,
+          this.model,
+          attachments.inputs,
+          ...(sheetId ? [sheetId] : []),
+        );
         this.adoptConversationId(id, localId);
         return id;
       } catch (e) {

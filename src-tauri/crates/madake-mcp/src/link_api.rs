@@ -1073,13 +1073,16 @@ struct AgentSendBody {
     /// 添付 (画像・PDF)。ファイルのパスかbase64の中身。省略時は添付なし。
     #[serde(default)]
     attachments: Vec<madake_agent::AttachmentInput>,
+    /// 画面に表示しているシート。省略時は先頭シート。
+    #[serde(default)]
+    sheet_id: Option<Uuid>,
 }
 
 async fn post_agent_send(
     State(state): State<AgentApi>,
     Json(body): Json<AgentSendBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let context = crate::agent::drawing_context(&state.doc);
+    let context = crate::agent::drawing_context_for(&state.doc, body.sheet_id);
     let attachments =
         madake_agent::attachments::resolve_all(&body.attachments).map_err(bad_request)?;
     let id = state

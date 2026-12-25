@@ -16,6 +16,7 @@ use madake_agent::{
     AgentManager, AppSettings, Conversation, DocBridge, DocState, RevertError, RevertReport,
 };
 use madake_core::{sheet_symbol_defs, Entity, Patch};
+use uuid::Uuid;
 
 use crate::SharedDoc;
 
@@ -402,8 +403,16 @@ pub fn load_chat_beside(project_path: &Path) -> Vec<Conversation> {
 
 /// エージェントへ毎ターン渡す図面コンテキスト(`--append-system-prompt`)。
 ///
-/// アクティブシートの概念はUI側にしか無いため、ここでは先頭シートを既定とする。
+/// 画面のシートが分からないとき (外部のクライアント) は先頭シートを対象にする。
 pub fn drawing_context(doc: &SharedDoc) -> String {
+    drawing_context_for(doc, None)
+}
+
+/// [`drawing_context`] の、画面に表示しているシートを指定できる版。
+///
+/// どのシートを表示しているかはUIしか知らないので、送信する側が渡す。
+/// 省略・もう無いidは先頭シートになる。
+pub fn drawing_context_for(doc: &SharedDoc, active_sheet: Option<Uuid>) -> String {
     let engine = doc.engine.lock().unwrap();
     let project = engine.project();
     let mut out = String::new();
@@ -415,7 +424,10 @@ pub fn drawing_context(doc: &SharedDoc) -> String {
     out.push_str("## 現在の図面\n");
     out.push_str(&format!("- プロジェクト名: {}\n", project.name));
     out.push_str(&format!("- リビジョン: {}\n", engine.revision()));
-    match project.sheets.first() {
+    let active = active_sheet
+        .and_then(|id| project.sheet(id))
+        .or_else(|| project.sheets.first());
+    match active {
         Some(active) => {
             out.push_str(&format!(
                 "- アクティブシート: {} ({})\n",
@@ -427,6 +439,10 @@ pub fn drawing_context(doc: &SharedDoc) -> String {
                 nets.len(),
                 active.entities.len()
             ));
+            out.push_str(
+                "- 指示にシートの指定が無ければ、アクティブシートを対象にする。\
+                 ツールはsheet_idを省くと先頭シートに作用するので、必ずsheet_idを渡すこと\n",
+            );
         }
         None => out.push_str("- アクティブシート: なし(シートが1枚もありません)\n"),
     }
