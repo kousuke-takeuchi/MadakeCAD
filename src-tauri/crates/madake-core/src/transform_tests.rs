@@ -788,3 +788,138 @@ fn four_turns_bring_drawing_elements_back() {
         assert_eq!(text(&after[&key]), text(&value));
     }
 }
+
+/// ネットごとのピン (「参照記号:ピン番号」) の組。
+fn nets(engine: &Engine) -> std::collections::BTreeSet<Vec<String>> {
+    let sheet = &engine.project().sheets[0];
+    crate::netlist::extract_netlist(sheet, &crate::symbol::sheet_symbol_defs(sheet))
+        .iter()
+        .map(|n| {
+            let mut pins: Vec<String> = n.pins.iter().map(|p| format!("{}:{}", p.reference, p.pin)).collect();
+            pins.sort();
+            pins
+        })
+        .filter(|pins| !pins.is_empty())
+        .collect()
+}
+
+/// 前から図面にあったもの以外の配線。
+fn new_wires(engine: &Engine, before: &BTreeMap<Uuid, serde_json::Value>) -> Vec<crate::model::Wire> {
+    engine.project().sheets[0]
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Wire(w) if !before.contains_key(&w.id) => Some(w.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 抵抗器 R1 の右のピン (57.5, 50) が、R3 と R4 をつなぐ配線の角に載っている図面。
+fn pin_on_a_corner() -> Vec<Entity> {
+    vec![
+        sym(1, 50.0, 50.0),
+        entity(json!({"kind":"wire","id":id(2),"points":pts(&[(57.5, 40.0), (57.5, 50.0), (85.0, 50.0)]),
+            "color":"red","sq":0.75,"net":"5","net_fixed":true,"length_m":1.5})),
+        sym(3, 92.5, 50.0),
+        part(4, 57.5, 32.5, 90, false),
+    ]
+}
+
+/// Moving a part whose pin sits on the corner of a wire leaves that wire alone and adds a wire from the corner to the pin, so the connections stay the same; one undo removes it and redo brings back the same wire.
+/// 配線の角に載っているピンの部品を動かすと、その配線は動かず、角からピンまでの配線が足されてつながりが保たれる。1回のundoで消え、やり直すと同じ配線が戻る。
+#[test]
+fn a_part_on_a_wire_corner_stays_connected_when_moved() {
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, pin_on_a_corner());
+    let (before, connected) = (snapshot(&engine), nets(&engine));
+    engine.execute(command(sheet, &[1], moved(0.0, 10.0), true)).unwrap();
+    assert_eq!(nets(&engine), connected);
+    assert_eq!(wire_points(&engine, 2), pts(&[(57.5, 40.0), (57.5, 50.0), (85.0, 50.0)]));
+    let added = new_wires(&engine, &before);
+    assert_eq!(added.len(), 1, "{added:?}");
+    assert_eq!(added[0].points, pts(&[(57.5, 50.0), (57.5, 60.0)]));
+    assert_eq!((added[0].color.as_str(), added[0].sq, added[0].net.as_deref(), added[0].net_fixed), ("red", 0.75, Some("5"), true));
+    assert_eq!(added[0].length_m, None, "長さは元の配線だけが持つ");
+    assert_eq!(junctions(&engine).iter().map(|j| j.1).collect::<Vec<_>>(), pts(&[(57.5, 50.0)]));
+    let after = snapshot(&engine);
+    assert_eq!(engine.undo_depth(), 1);
+    engine.undo().unwrap().unwrap();
+    assert_eq!(snapshot(&engine), before);
+    engine.redo().unwrap().unwrap();
+    assert_eq!(snapshot(&engine), after);
+}
+
+/// Rotating or mirroring a part whose pin sits on a wire corner also keeps the connections, and the added wire goes around the part's other pin.
+/// 配線の角に載っているピンの部品を回転・反転しても、つながりは保たれる。足される配線は、部品のほかのピンを避けて通る。
+#[test]
+fn a_part_on_a_wire_corner_stays_connected_when_turned() {
+    for t in [rotate(50.0, 50.0), mirror_y(50.0, 60.0), mirror_x(40.0, 50.0)] {
+        let (mut engine, sheet) = engine_with(SheetKind::Schematic, pin_on_a_corner());
+        let (before, connected) = (snapshot(&engine), nets(&engine));
+        engine.execute(command(sheet, &[1], t, true)).unwrap();
+        assert_eq!(nets(&engine), connected, "{t:?}");
+        let added = new_wires(&engine, &before);
+        assert_eq!(added.len(), 1, "{t:?} {added:?}");
+        assert!(orthogonal(&added[0].points), "{t:?} {added:?}");
+        let after = snapshot(&engine);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(snapshot(&engine), before);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(snapshot(&engine), after);
+    }
+}
+
+/// A pin on the middle of a straight wire gets a wire when it moves off the wire, and nothing is added while it only slides along the wire.
+/// まっすぐな配線の途中に載っているピンは、配線から離れると配線が足される。配線に沿って動くだけなら何も足されない。
+#[test]
+fn a_part_on_the_middle_of_a_wire_stays_connected() {
+    for (dx, dy, count) in [(10.0, 0.0, 1), (-20.0, 10.0, 1), (0.0, 10.0, 0)] {
+        let (mut engine, sheet) = engine_with(
+            SheetKind::Schematic,
+            vec![sym(1, 50.0, 50.0), wire(2, &[(57.5, 20.0), (57.5, 90.0)]), part(3, 57.5, 12.5, 90, false), part(4, 57.5, 97.5, 90, false)],
+        );
+        let (before, connected) = (snapshot(&engine), nets(&engine));
+        engine.execute(command(sheet, &[1], moved(dx, dy), true)).unwrap();
+        assert_eq!(nets(&engine), connected, "{dx} {dy}");
+        assert_eq!(new_wires(&engine, &before).len(), count, "{dx} {dy}");
+    }
+}
+
+/// When a wire ends on a pin in the middle of another wire, moving the part stretches the ending wire and keeps all three connected with a junction.
+/// 別の配線の途中にあるピンで終わる配線は、部品を動かすと伸び、元の位置に接続点が足されて3つともつながったままになる。
+#[test]
+fn a_tee_on_a_moved_pin_stays_connected() {
+    let (mut engine, sheet) = engine_with(
+        SheetKind::Schematic,
+        vec![
+            sym(1, 50.0, 50.0),
+            wire(2, &[(57.5, 20.0), (57.5, 90.0)]),
+            part(3, 57.5, 12.5, 90, false),
+            wire(5, &[(85.0, 50.0), (57.5, 50.0)]),
+            sym(6, 92.5, 50.0),
+        ],
+    );
+    let (before, connected) = (snapshot(&engine), nets(&engine));
+    engine.execute(command(sheet, &[1], moved(10.0, 10.0), true)).unwrap();
+    assert_eq!(nets(&engine), connected);
+    assert!(new_wires(&engine, &before).is_empty(), "伸びた配線でつながるので足さない");
+    assert_eq!(junctions(&engine).iter().map(|j| j.1).collect::<Vec<_>>(), pts(&[(57.5, 50.0)]));
+}
+
+/// A wire that ends on one moved pin and passes another moved pin on the way keeps both pins connected.
+/// 動かす部品のピンで終わり、途中で別の動かす部品のピンを通る配線は、両方のピンにつながったままになる。
+#[test]
+fn a_wire_ending_on_one_moved_pin_and_passing_another_keeps_both() {
+    for (dx, dy) in [(10.0, 0.0), (-20.0, 10.0), (0.0, 10.0), (0.0, -5.0), (15.0, -10.0)] {
+        let (mut engine, sheet) = engine_with(
+            SheetKind::Schematic,
+            vec![sym(1, 50.0, 50.0), sym(7, 50.0, 60.0), part(3, 57.5, 12.5, 90, false), wire(2, &[(57.5, 20.0), (57.5, 60.0)])],
+        );
+        let (before, connected) = (snapshot(&engine), nets(&engine));
+        assert!(connected.contains(&vec!["R1:2".to_string(), "R3:2".to_string(), "R7:2".to_string()]), "{connected:?}");
+        engine.execute(command(sheet, &[1, 7], moved(dx, dy), true)).unwrap();
+        assert_eq!(nets(&engine), connected, "{dx} {dy}");
+        engine.undo().unwrap().unwrap();
+        assert_eq!(snapshot(&engine), before);
+    }
+}
