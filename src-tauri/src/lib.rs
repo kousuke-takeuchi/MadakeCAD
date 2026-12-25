@@ -771,8 +771,10 @@ async fn agent_send(
     prompt: String,
     model: Option<String>,
     attachments: Option<Vec<madake_agent::AttachmentInput>>,
+    // 画面に表示しているシート (省略時は先頭シート)
+    sheet_id: Option<Uuid>,
 ) -> Result<Uuid, String> {
-    let context = madake_mcp::agent::drawing_context(&state.doc);
+    let context = madake_mcp::agent::drawing_context_for(&state.doc, sheet_id);
     // 添付 (画像・PDF) はファイルのパスかbase64で届く。読めないものがあれば何も送らない
     let attachments = madake_agent::attachments::resolve_all(&attachments.unwrap_or_default())
         .map_err(|e| e.to_string())?;

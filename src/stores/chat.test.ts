@@ -20,6 +20,7 @@ import {
   type ChatMessage,
   conversationColor,
 } from "./chat";
+import { useDocumentStore } from "./document";
 import { agentColorAt } from "../canvas/theme";
 
 const CONV = "11111111-1111-4111-8111-111111111111";
@@ -454,6 +455,17 @@ describe("chat store: アクション", () => {
     } as never);
     expect(conversation.messages[0].attachments).toEqual([{ name: "a.png", mime: "image/png", size: 3 }]);
     expect(conversation.messages[1].attachments).toEqual([]);
+  });
+
+  // ja: 送信すると、画面に表示しているシートがエージェントの作業対象として渡る
+  it("send passes the sheet on screen to the backend as the sheet the agent works on", async () => {
+    const send = vi.spyOn(agentApi, "send").mockResolvedValue(CONV);
+    useDocumentStore().activeSheetId = "sheet-on-screen";
+    const store = useChatStore();
+
+    await store.send("F2を追加して");
+
+    expect(send).toHaveBeenCalledWith(null, "F2を追加して", store.model, [], "sheet-on-screen");
   });
 
   // ja: sendは会話を新規作成し、サーバー採番のidを引き取る

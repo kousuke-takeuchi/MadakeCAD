@@ -588,6 +588,34 @@ fn drawing_context_summarizes_the_active_sheet() {
     assert!(context.contains("mcp__madakecad__*"), "{context}");
 }
 
+/// The agent is told to work on the sheet shown on screen; without one, or when it no longer exists, the first sheet is used.
+/// エージェントは画面に表示しているシートを対象にする。指定が無いときや、もう無いシートのときは先頭のシートになる。
+#[test]
+fn drawing_context_uses_the_sheet_on_screen() {
+    let doc = SharedDoc::new(Engine::new(Project::new("盤A")));
+    let first = doc.engine.lock().unwrap().project().sheets[0].id;
+    doc.execute_user(madake_core::Command::AddSheet {
+        name: "Sheet2".into(),
+        size: madake_core::PaperSize::A3,
+        orientation: madake_core::Orientation::Landscape,
+        kind: Default::default(),
+    })
+    .unwrap();
+    let second = doc.engine.lock().unwrap().project().sheets[1].id;
+    for (shown, expected) in [
+        (Some(second), second),
+        (None, first),
+        (Some(Uuid::new_v4()), first),
+    ] {
+        let context = madake_mcp::agent::drawing_context_for(&doc, shown);
+        assert!(
+            context.contains(&format!("アクティブシート: {expected}")),
+            "{shown:?}: {context}"
+        );
+        assert!(context.contains("sheet_idを渡す"), "{context}");
+    }
+}
+
 /// A clean drawing reports zero errors and zero warnings in the drawing context.
 /// 指摘の無い図面では、図面コンテキストの検証サマリがエラー0・警告0になる。
 #[test]
