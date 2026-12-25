@@ -2448,9 +2448,11 @@ pub fn router(
             }
         },
     );
+    // rmcpが調べるのはHostだけでOriginは素通しなので、Link APIと同じ規則を掛ける
     axum::Router::new()
         .nest_service("/mcp", service)
         .layer(guard)
+        .layer(axum::middleware::from_fn(link_api::guard_origin))
         .merge(link_api::router(doc, agent, parts))
 }
 

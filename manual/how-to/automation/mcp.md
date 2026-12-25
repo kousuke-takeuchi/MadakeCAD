@@ -22,6 +22,8 @@ AIアプリなどのMCPクライアント（MCPで接続する側のプログラ
 | URL | `http://127.0.0.1:9310/mcp` |
 | 通信方式 | Streamable HTTP |
 
+接続できるのは、このパソコンからだけです。`Origin` ヘッダーを付けたリクエストは、このパソコン（`localhost`、`127.0.0.1` など）のページからのものだけを受け付けます。ほかのサイトのWebページからのリクエストは、403で断ります。
+
 ## 手順
 
 :::{div} steps
@@ -137,5 +139,5 @@ MCPクライアントから図面を読み取り、編集できます。編集�
 
 ## テストケース
 
-```{testcase-links} TC-MCP-001 TC-MCP-002 TC-MCP-003 TC-MCP-004
+```{testcase-links} TC-MCP-001 TC-MCP-002 TC-MCP-003 TC-MCP-004 TC-MCP-005
 ```
