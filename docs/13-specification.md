@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4747 specification clauses** across 6 areas.
+**4839 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -384,8 +384,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Renumbering also rewrites a pin-group range's endpoints to the new labels, since the range names terminals by number. <sub>`renumbering_rewrites_pin_group_ranges_too`</sub>
 - After a renumbering, the pin-group bracket is still drawn on the drawing and the design check stays clean: the stored range is matched against the block's displayed terminal numbers. <sub>`a_pin_group_bracket_still_draws_after_renumbering_the_terminals`</sub>
 - On a multi-level block, a pin-group range that names one level's terminals still draws its bracket after a renumbering, because the level letters are kept. <sub>`a_multilevel_pin_group_bracket_survives_a_renumbering`</sub>
-- A jumper item the editor cannot read (or that names a terminal the block does not have) is carried through a renumbering unchanged, so the design check keeps pointing at it and undo brings the attribute back byte for byte here — this holds whenever the old and new label sets do not overlap (see `undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap` for the documented exception). <sub>`a_broken_jumper_item_survives_a_renumbering_and_comes_back_unchanged_on_undo`</sub>
-- The undo of a renumbering does NOT always restore an unreadable jumper item byte for byte: when the old and new label sets overlap, a token the forward rewrite could not resolve as an old label (because it never existed under the old numbering) can become resolvable as a new label on the reverse pass, so the reverse rewrite touches an item the forward rewrite left alone. This is a documented corner case (docs/05-wire-management), not a bug this task fixes. <sub>`undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap`</sub>
+- A jumper item the editor cannot read (or that names a terminal the block does not have) is carried through a renumbering unchanged, so the design check keeps pointing at it and undo brings the attribute back byte for byte here. <sub>`a_broken_jumper_item_survives_a_renumbering_and_comes_back_unchanged_on_undo`</sub>
+- Undo restores an unreadable jumper item exactly even when the old and new terminal numbers overlap. <sub>`undoing_a_renumbering_restores_an_unreadable_item_when_old_and_new_labels_overlap`</sub>
 - Undoing a renumbering restores a pin-group spec byte for byte, spacing included: the rewrite only replaces the terminal-number tokens it recognises. <sub>`undoing_a_renumbering_restores_the_pin_group_spec_byte_for_byte`</sub>
 - A chain of jumpers over three terminals follows a renumbering with a step of two: both endpoints of every link get the new label and the links stay a chain. <sub>`a_jumper_chain_follows_a_renumbering_with_a_step`</sub>
 - Renumbering a symbol that is not a terminal block is refused: the terminal-number override would rewrite that symbol's pin-number texts on the drawing. <sub>`renumbering_a_symbol_that_is_not_a_terminal_block_is_refused`</sub>
@@ -422,6 +422,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A symbol_id spelled with the "_1l" one-level alias is refused when placed on the drawing: a single-level terminal block has exactly one valid spelling of its symbol_id. <sub>`a_one_level_alias_symbol_id_is_refused_when_placed`</sub>
 - Growing a terminal block's pole count (as inserting a spare does) never moves an existing pin's sheet coordinates — the instance is shifted the opposite way to compensate — so no wire that was attached to it comes loose. <sub>`inserting_a_spare_terminal_keeps_every_existing_pins_coordinates`</sub>
 - Inserting a spare after a chosen terminal writes the renumbered label sequence and rewrites the jumper spec that used the labels which moved, so the jumper still names the same physical pair of terminals. <sub>`inserting_a_spare_after_a_terminal_renumbers_labels_and_follows_the_jumper`</sub>
+- After renumbering a terminal block, each accessory stays in front of the same terminal and each swapped terminal stays swapped. <sub>`renumbering_terminals_keeps_accessories_and_swaps_on_the_same_terminals`</sub>
+- Typing new terminal numbers in a different order moves each accessory and swap with its terminal. <sub>`setting_terminal_numbers_moves_accessories_and_swaps_with_their_terminals`</sub>
+- One undo after renumbering terminals restores the numbers, accessories and swaps exactly, even entries that named a terminal the block did not have. <sub>`undo_of_a_terminal_renumbering_restores_accessories_and_swaps_exactly`</sub>
+- Inserting spare terminals keeps a swapped terminal swapped under its new number, and accessories stay on the same terminals; one undo restores both. <sub>`inserting_spares_keeps_swaps_and_accessories_on_the_same_terminals`</sub>
+- Adding a level to a terminal block keeps a swapped terminal swapped on its first level, and one undo restores it. <sub>`adding_a_level_keeps_a_swapped_terminal_swapped`</sub>
+- Duplicating a sheet drops the fixed marks together with the wire numbers. <sub>`duplicated_wires_lose_their_fixed_marks`</sub>
+- A wire without a wire number never keeps a fixed mark, whether it is added or changed that way. <sub>`a_wire_without_a_number_never_keeps_a_fixed_mark`</sub>
 - A count of zero is refused without touching the drawing. <sub>`inserting_zero_spares_is_refused_without_touching_the_drawing`</sub>
 - Naming a terminal the block does not have as the insertion point is refused. <sub>`inserting_after_an_unknown_terminal_is_refused`</sub>
 - Inserting past the dynamic symbol family's pole cap is refused. <sub>`inserting_past_the_pole_cap_is_refused`</sub>
@@ -881,9 +888,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A shape drawn on a sheet survives a save and reload with its kind, points and look unchanged. <sub>`a_shape_survives_a_save_and_reload`</sub>
 - A panel sheet and the panel entities on it survive a save and reload unchanged. <sub>`a_panel_sheet_survives_a_save_and_reload`</sub>
 - A project file saved before text styling existed opens with every note unstyled (left-aligned, default colour, not bold) and is brought up to the current format version. <sub>`an_old_project_file_opens_with_unstyled_notes`</sub>
-- The current file format version is 29, the version that added unnumbered block pins, spacer and caption rows and the block text size. <sub>`the_current_format_version_is_twenty_nine`</sub>
+- The current file format version is 30, the version that added the fixed mark on wire numbers. <sub>`the_current_format_version_is_thirty`</sub>
+- A version 29 file opens with no wire number fixed, and a fixed mark survives save and load while unmarked wires are written as before. <sub>`the_fixed_wire_number_mark_survives_save_and_load`</sub>
 - A version 28 file opens as version 29 with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing. <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
-- A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format: the version stays 29 because symbol definitions live in the library, not in the project. <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
+- A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format: the version stays 30 because symbol definitions live in the library, not in the project. <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - A version 27 file opens as version 28 with sheets in the zone style, the style survives save and load, and the default style is not written to the file. <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
 - A version 23 project file opens in this build and becomes the current version; its sheets get the default wire weight and still show their wire notes. <sub>`a_version_23_file_opens_as_the_current_version`</sub>
 - A version 22 project file opens in this build and becomes the current version; its blocks keep their attributes and pins unchanged. <sub>`a_version_22_file_opens_as_the_current_version`</sub>
@@ -969,6 +977,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Inserting a macro rotated turns the whole circuit around the insertion point and turns each symbol with it. <sub>`inserting_a_macro_rotated_turns_the_whole_circuit`</sub>
 - Inserting a macro renumbers its reference designators from the highest one already used in the project, keeping the macro's own relations (K1/K2 stay two different relays, and a coil and its contact keep sharing one designator). <sub>`inserting_a_macro_renumbers_references_after_the_existing_ones`</sub>
 - Any wire number left in a hand-written macro file is cleared on insert, so numbering always belongs to the drawing it lands in. <sub>`wire_numbers_in_a_macro_file_are_cleared_on_insert`</sub>
+- A macro can be inserted mirrored left-right or up-down, mirroring before rotating, and its parts stay wired. <sub>`inserting_a_macro_mirrored_keeps_the_circuit_wired`</sub>
 - A macro can hold alternative variants: the default commands are variant "A" and any other key picks its own circuit. <sub>`a_variant_can_be_chosen_when_inserting`</sub>
 - An unknown variant key is refused with an error naming the key, and the drawing is left untouched. <sub>`an_unknown_variant_key_is_refused`</sub>
 - Inserting a macro is one edit: a single undo takes the whole circuit back out, and a single redo brings it back. <sub>`inserting_a_macro_is_undone_in_one_step`</sub>
@@ -2240,6 +2249,64 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - In the sheet-name style a tagged label's destination is measured as its own text box and the name box moves with the wider flag; automatic destinations come in by label name. <sub>`the_destination_inside_a_flag_is_measured`</sub>
 - An own tag_dest is measured too, without any automatic destination. <sub>`an_own_tag_dest_is_measured_without_automatic_ones`</sub>
 
+### transform_tests
+
+- Moving shifts a point by the given amount. <sub>`translating_shifts_a_point`</sub>
+- Rotating turns a point by 90 degrees around the pivot, in the same direction a part's rotation grows. <sub>`rotating_turns_a_point_around_the_pivot`</sub>
+- Mirroring left-right moves X, and mirroring up-down moves Y, to the other side of the pivot. <sub>`mirroring_reflects_a_point_across_the_pivot`</sub>
+- Rotating or mirroring a part in any orientation puts every pin exactly where the old pin position is carried to. <sub>`every_pin_follows_the_transform_of_its_old_position`</sub>
+- A net label turns by 90 degrees when rotated, and mirroring swaps the direction it points to. <sub>`a_net_label_changes_its_direction`</sub>
+- Rotating a text moves only its place; the letters keep their direction. <sub>`a_text_only_moves_its_place`</sub>
+- Shapes, harness boundaries and cables are rotated and mirrored point by point. <sub>`shapes_harnesses_and_cables_turn_with_all_their_points`</sub>
+- Rotating a duct or a panel outline swaps its width and height and keeps its centre where the rotation carries it. <sub>`boxes_swap_width_and_height_when_rotated`</sub>
+- Rotating a footprint switches it between 0 and 90 degrees around its centre, and mirroring only moves it. <sub>`a_footprint_toggles_its_rotation`</sub>
+- A table block (parts legend or wire part legend) keeps its upright form and moves as a whole box. <sub>`a_table_block_keeps_its_upright_form`</sub>
+- A rail-bound nameplate is left as it is (it follows its footprint), and a free one moves with its centre. <sub>`a_nameplate_moves_only_when_it_stands_alone`</sub>
+- Rotating a dimension line swaps the direction it measures and carries its points and its line along. <sub>`a_dimension_swaps_its_axis_when_rotated`</sub>
+- A DIN rail can be mirrored but not rotated, because rails are only horizontal. <sub>`a_din_rail_cannot_be_rotated`</sub>
+- When only one part is selected, its placement point is the centre of the rotation. <sub>`the_pivot_of_one_part_is_its_place`</sub>
+- When several things are selected, the grid-snapped centre of everything is the pivot. <sub>`the_pivot_of_many_things_is_their_snapped_centre`</sub>
+- With nothing selected the pivot is the origin. <sub>`the_pivot_of_nothing_is_the_origin`</sub>
+- A selection of shapes only turns around its own centre instead of the sheet corner. <sub>`the_pivot_of_shapes_is_their_centre`</sub>
+- Moving a part along its wire keeps a two-point wire and only changes its length. <sub>`a_straight_wire_changes_length`</sub>
+- Moving a part across its wire bends the wire into a Z shape with horizontal ends, and the far end stays. <sub>`a_straight_wire_bends_into_a_z_shape`</sub>
+- The corner of an L-shaped wire slides so the wire stays three points long. <sub>`an_l_shaped_wire_slides_its_corner`</sub>
+- A wire ending in a vertical segment bends into a Z shape with vertical exits. <sub>`a_vertical_wire_bends_with_vertical_exits`</sub>
+- A wire attached by its first point keeps the order of its points. <sub>`a_wire_attached_by_its_first_point_keeps_its_direction`</sub>
+- A following wire keeps its colour, size and net name. <sub>`a_following_wire_keeps_its_other_fields`</sub>
+- A wire ending in a slanted segment just moves its end to the new pin place. <sub>`a_slanted_wire_moves_its_end_straight`</sub>
+- When the moved end lands on the far end, the wire keeps two points. <sub>`a_collapsed_wire_keeps_two_points`</sub>
+- A wire between two selected parts moves as it is. <sub>`a_wire_between_two_selected_parts_moves_rigidly`</sub>
+- A selected wire is simply part of the things that move. <sub>`a_selected_wire_moves_with_the_selection`</sub>
+- With following turned off, wires that are not selected do not change. <sub>`wires_stay_when_following_is_off`</sub>
+- A wire that is not on a pin does not change. <sub>`an_unconnected_wire_is_not_touched`</sub>
+- A movement of zero rewrites no wire. <sub>`a_zero_movement_changes_no_wire`</sub>
+- When two wires meet on the moved pin, one of them grows to the pin and passes the old meeting place, so they stay joined. <sub>`two_wires_meeting_on_a_moved_pin_stay_joined`</sub>
+- A wire stays on a junction that sits on the moved pin. <sub>`a_wire_keeps_passing_a_junction_on_the_moved_pin`</sub>
+- After rotating a part its wire ends on the new pin and uses only horizontal and vertical segments. <sub>`a_wire_follows_a_rotated_part_at_right_angles`</sub>
+- After mirroring a part its wire ends on the mirrored pin and uses only horizontal and vertical segments. <sub>`a_wire_follows_a_mirrored_part_at_right_angles`</sub>
+- A wire with both ends on the selected part rotates together with the part. <sub>`a_loop_wire_rotates_with_its_part`</sub>
+- When mirroring moves a pin to the far side, the wire goes around the part without touching the other pin. <sub>`a_wire_goes_around_a_mirrored_part`</sub>
+- After a quarter turn the following wire does not touch the other pin. <sub>`a_following_wire_avoids_the_other_pin_after_a_turn`</sub>
+- With nothing in the way, the wire keeps the shortest shape. <sub>`the_shortest_shape_is_kept_when_nothing_is_in_the_way`</sub>
+- A following wire still passes through a junction on its middle, so the branch does not come off. <sub>`a_following_wire_keeps_a_junction_on_its_middle`</sub>
+- A net label placed on the middle of a wire stays on it, so the net name is not lost. <sub>`a_following_wire_keeps_a_net_label_on_its_middle`</sub>
+- A following wire does not run over a pin of a neighbouring part. <sub>`a_following_wire_avoids_neighbouring_pins`</sub>
+- A wire between two moved parts is carried along together with the junction and the branch on it. <sub>`a_carried_wire_takes_its_junction_and_branch`</sub>
+- A wire of zero length between two touching pins stretches again when one part moves away. <sub>`a_zero_length_wire_stretches_between_parting_pins`</sub>
+- The pin places after the edit include both the moved and the unmoved parts. <sub>`the_plan_reports_every_pin_after_the_edit`</sub>
+- Pins of a part with an unknown definition are not counted. <sub>`a_part_without_a_definition_has_no_pins`</sub>
+- Moving a part with the transform command drags its wire, and one undo restores everything. <sub>`moving_a_part_drags_its_wire_in_one_undo_step`</sub>
+- The wires are dragged by default when the command does not say otherwise, and a missing pivot is chosen from the selection. <sub>`following_is_the_default_and_the_pivot_is_optional`</sub>
+- With following turned off the part moves alone. <sub>`following_can_be_turned_off`</sub>
+- When a moved wire end lands on the middle of another wire a junction is added; undo removes it and redo brings back the same one. <sub>`a_junction_is_added_where_a_moved_end_lands_on_a_wire`</sub>
+- A dragged wire that shrinks to nothing is removed, and undo restores it. <sub>`a_wire_dragged_down_to_nothing_is_removed`</sub>
+- An unknown id or sheet is refused and the drawing stays as it was. <sub>`unknown_ids_and_sheets_are_refused`</sub>
+- A movement of zero or an empty selection is not an edit, so no undo step appears. <sub>`doing_nothing_adds_no_undo_step`</sub>
+- Rotating a selection that contains a DIN rail is refused as a whole, naming the rail. <sub>`a_selection_with_a_rail_is_not_rotated_partially`</sub>
+- A dimension that measures parts cannot be rotated without them, but turns together with them. <sub>`a_dimension_rotates_only_with_the_parts_it_measures`</sub>
+- Four quarter turns of a drawing with every kind of schematic drawing element return it to where it was. <sub>`four_turns_bring_drawing_elements_back`</sub>
+
 ### Tidy variants (sheet copies / adopt)
 
 - A variant copy keeps the paper, title block, revision rows, sheet kind and note height of the original and every entity, with a new sheet id, new entity ids, the label in its name, a mark saying which sheet it copies, and a complete old-to-new id map. <sub>`duplicate_keeps_content_with_fresh_ids_and_a_full_map`</sub>
@@ -2416,6 +2483,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Wire numbering
 
+- Marking a wire number as fixed, changing it without mentioning the mark, and unmarking it each do only what they say, and undo restores each step. <sub>`the_fixed_mark_is_set_kept_cleared_and_undone`</sub>
+- Clearing a wire number also removes its fixed mark, and undo brings both back. <sub>`clearing_a_wire_number_removes_the_fixed_mark`</sub>
+- Marking a wire that has no wire number as fixed is refused and nothing on the drawing changes. <sub>`fixing_a_wire_without_a_number_is_refused`</sub>
+- A wire number marked as fixed survives a full renumber and is not given to any other net. <sub>`a_marked_number_survives_renumbering_and_is_not_reused`</sub>
+- A number passed as fixed to the renumber command is kept for that one run and not given to any other net. <sub>`a_number_passed_to_the_command_is_kept_and_not_reused`</sub>
+- Two nets that both carry the fixed mark with the same number both keep it. <sub>`two_marked_nets_with_the_same_number_both_keep_it`</sub>
+- An unmarked net that shares its number with a marked one gets a new number, even in top-up mode and even when it comes first on the drawing. <sub>`an_unmarked_duplicate_of_a_marked_number_is_renumbered`</sub>
+- A wire newly joined to a fixed net takes the fixed number and the mark when renumbered, even if it had another number. <sub>`a_wire_joined_to_a_marked_net_takes_the_number_and_the_mark`</sub>
+- The preview shows exactly what renumbering one sheet would write, including numbers reserved by other sheets and by fixed marks. <sub>`preview_matches_the_command_for_one_sheet`</sub>
+- The renumber command accepts the fixed list as plain JSON and works without it. <sub>`the_renumber_command_reads_the_fixed_list_from_json`</sub>
 - Append mode numbers only the nets that have no number yet, leaving already numbered nets untouched. <sub>`append_numbers_only_unnumbered_nets`</sub>
 - New numbers never collide with numbers that are already used on the drawing. <sub>`append_skips_numbers_already_in_use`</sub>
 - Renumber mode throws away every numeric wire number and assigns fresh consecutive numbers from the start value. <sub>`renumber_reassigns_every_numeric_wire_number`</sub>
@@ -2532,6 +2609,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Requests from external web origins are rejected; local origins and non-browser clients (no Origin header) pass. <sub>`external_origins_are_rejected_but_local_and_originless_pass`</sub>
 - The origin guard treats only loopback hosts (localhost/127.0.0.1) as local. <sub>`local_origin_predicate_matches_only_loopback_hosts`</sub>
 - The drawing context given to the agent summarizes the active sheet (name, nets, entity count). <sub>`drawing_context_summarizes_the_active_sheet`</sub>
+- The agent is told to work on the sheet shown on screen; without one, or when it no longer exists, the first sheet is used. <sub>`drawing_context_uses_the_sheet_on_screen`</sub>
 - A clean drawing reports zero errors and zero warnings in the drawing context. <sub>`drawing_context_reports_a_clean_drawing_as_no_diagnostics`</sub>
 - The drawing context summarizes verification: severity counts plus the first few findings. <sub>`drawing_context_summarizes_the_verification_result`</sub>
 - AI settings endpoints persist changes and apply them to the agent manager. <sub>`settings_endpoints_persist_and_apply`</sub>
@@ -2627,6 +2705,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A request carrying another app run's instance id is refused before it reaches the drawing, so an agent CLI left over from a crashed or restarted app cannot edit the new session. <sub>`a_request_from_an_earlier_app_run_is_refused`</sub>
 - The agent's own requests (this run's id) and external clients without the header are served as before. <sub>`this_run_and_external_clients_are_served`</sub>
 - Every app run gets its own instance id. <sub>`each_app_run_gets_its_own_instance_id`</sub>
+- A web page from another site cannot reach the drawing through /mcp: the request is refused. <sub>`mcp_refuses_a_web_page_from_another_origin`</sub>
+- A page served from this computer can use /mcp, the same as the Link API. <sub>`mcp_serves_a_page_from_this_computer`</sub>
 
 ### it
 
@@ -2646,6 +2726,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The terminal endpoints list the terminal blocks of the drawing and return one block's chart and check result. <sub>`terminal_endpoints_list_chart_and_check`</sub>
 - POST /api/v1/export/report writes one report as CSV or as framed PDF pages, and refuses CSV for the graphical terminal diagram. <sub>`export_report_writes_csv_and_pdf_per_report`</sub>
 - POST /api/v1/export/report fills the BOM's maker, name, price, amount and purchase columns from the parts database, and leaves them empty for a part number the database does not know. <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
+- Without include_reports the PDF book holds every report, and an empty list leaves them all out. <sub>`export_pdf_book_attaches_every_report_unless_told_otherwise`</sub>
 
 ### Circuit macros (REST)
 
@@ -2769,6 +2850,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Every published tool carries a description, so no tool is offered to the agent unexplained. <sub>`every_published_tool_has_a_description`</sub>
 - The edit tool tells an agent how to write a jumper on a multi-level terminal block (with the level letter), so it does not send a plain numeric pair that would be refused. <sub>`the_edit_tool_explains_the_multilevel_jumper_form`</sub>
 - The placement tool states the contact rule (2 to 32 per pin, trimmed, unique within the pin), and the cable tool says order mapping onto a port needs equal counts and that a partial name match and style multi are refused. <sub>`the_port_tools_state_the_contact_rules`</sub>
+- The descriptions of export_report and export_pdf_book name every report kind, and export_report explains every remark mark of the wire list. <sub>`report_tool_descriptions_cover_every_kind_and_remark`</sub>
+- The description of generate_plc_sheet says which layout the tool makes and where the other layouts are chosen. <sub>`the_plc_sheet_tool_says_where_the_other_layouts_are_chosen`</sub>
+
+### transform_api
+
+- A part moved through the Link API keeps its wire attached, and one undo puts both back. <sub>`a_part_moved_through_the_link_api_keeps_its_wire`</sub>
+- The AI tool moves and turns parts with their wires, and can be told to leave the wires. <sub>`the_transform_tool_drags_wires_by_default`</sub>
+- A circuit macro can be inserted mirrored through the Link API; without the option it is not mirrored. <sub>`a_macro_can_be_inserted_mirrored_through_the_link_api`</sub>
 
 ### Wire part numbers / command errors (REST)
 
@@ -2821,6 +2910,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Default candidates include the well-known Claude CLI install locations. <sub>`default_candidates_include_known_install_paths`</sub>
 - With attachments the CLI is started with stream-json input and receives one user message whose image and PDF blocks come before the text. <sub>`attachments_reach_the_cli_as_stream_json_content_blocks`</sub>
 - Without attachments the arguments stay as before (no stream-json input), so plain turns are unchanged. <sub>`plain_turns_keep_the_text_input`</sub>
+- On Windows the CLI is also looked for where the installer and npm put it, including the .cmd files npm creates. <sub>`windows_candidates_cover_the_installer_and_npm_locations`</sub>
+- Without the Windows folders in the environment, only the bare name is tried. <sub>`windows_candidates_without_any_variable_are_just_the_name`</sub>
+- On macOS and Linux the candidates are the name, the folders under HOME and the two common install folders. <sub>`unix_candidates_are_unchanged`</sub>
 
 ### Conversations & history
 
@@ -3154,11 +3246,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Argument parsing & dispatch
 
+- madake save, open and export send a relative path as the full path from the folder the command runs in. <sub>`file_commands_send_relative_paths_as_absolute_paths`</sub>
 - The default port is 9310 and --json is off unless requested. <sub>`default_port_is_9310_and_json_is_off`</sub>
 - --port and --json are global options and may appear after the subcommand. <sub>`port_and_json_are_global_options_after_subcommand`</sub>
 - The export kind accepts the 'wire-list' spelling used in documentation. <sub>`export_kind_accepts_wire_list_spelling`</sub>
 - madake export pdf-book sends the reports listed with --reports, in that order, and asks for a cover by default. <sub>`export_pdf_book_sends_the_requested_reports_in_order`</sub>
 - --no-cover drops the cover page from the PDF book. <sub>`export_pdf_book_can_drop_the_cover`</sub>
+- Without --reports, madake export pdf-book attaches all nine reports, in the same order as the dialog in the app. <sub>`export_pdf_book_attaches_every_report_by_default`</sub>
+- --reports none together with a report name is refused before anything is written. <sub>`export_pdf_book_refuses_none_mixed_with_reports`</sub>
 - madake terminals lists the terminal blocks of the whole project, or of one sheet with --sheet. <sub>`terminals_lists_blocks_and_forwards_sheet`</sub>
 - madake export terminal-chart writes the whole project's chart, choosing CSV from the .csv extension. <sub>`export_terminal_chart_defaults_to_csv_for_the_whole_project`</sub>
 - A .pdf output path selects the PDF (framed drawing sheet) form of a report without asking for --format. <sub>`export_report_picks_pdf_from_the_extension`</sub>
@@ -3185,6 +3280,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A missing input file is reported as a file error, not a panic. <sub>`exec_reports_missing_file`</sub>
 - madake renumber numbers every sheet from 1 in top-up mode unless told otherwise. <sub>`renumber_defaults_to_whole_project_append_from_one`</sub>
 - madake renumber passes the target sheet, the numbering mode and the start number through. <sub>`renumber_forwards_sheet_mode_and_start`</sub>
+- madake renumber sends the wire numbers given with --fixed, separated by spaces or commas, so they stay unchanged. <sub>`renumber_forwards_the_fixed_numbers`</sub>
 - madake renumber says so when every net already had a wire number. <sub>`renumber_reports_when_nothing_changed`</sub>
 - madake reroute sends no sheet and no net names unless told, so the app reroutes the first sheet's nets. <sub>`reroute_defaults_to_no_sheet_and_no_nets`</sub>
 - madake reroute passes the sheet and every repeated --net through, in order. <sub>`reroute_forwards_the_sheet_and_repeated_nets`</sub>
@@ -4581,6 +4677,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a failed first send shows the reason in the chat right away <sub>`chat store: アクション`</sub>
 - passes attachments to the backend and shows their names on the message <sub>`chat store: アクション`</sub>
 - reads attachment information back from saved conversations <sub>`chat store: アクション`</sub>
+- send passes the sheet on screen to the backend as the sheet the agent works on <sub>`chat store: アクション`</sub>
 - send creates a conversation and adopts the server-assigned id <sub>`chat store: アクション`</sub>
 - events arriving before send resolves still land in the same conversation <sub>`chat store: アクション`</sub>
 - empty prompts and sends during streaming are ignored <sub>`chat store: アクション`</sub>
@@ -5120,6 +5217,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### Tidy variants (sheet copies / adopt)
 
 - start copies the active sheet once per variant, sends the same tidy prompt in a separate conversation per copy, and opens the panel <sub>`variants store: 整え案の開始`</sub>
+- each variant is sent with its own copy as the sheet the agent works on <sub>`variants store: 整え案の開始`</sub>
 - a selection is mapped to the copy's entity ids in each prompt <sub>`variants store: 整え案の開始`</sub>
 - metrics of the original and every variant are fetched after start, each variant measuring its own sheet <sub>`variants store: 整え案の開始`</sub>
 - each variant's prompt names its own sheet id in the measuring and verification steps <sub>`variants store: 整え案の開始`</sub>
