@@ -14,7 +14,7 @@ howto: how-to/import/kicad
 ## Step
 ［読み込み/書き出し］タブの［読み込み］にある［KiCad回路図...］をクリックし、demo-import.kicad_sch を指定する
 ## Expect
-R1、R2 と配線が表示され、タイトルが「MadakeCAD - [demo-import.mdkproj*]」になる
+R1、R2 と配線が表示され、タイトルが「MadakeCAD - [demo-import.mdkproj*]」になる。図面の右下に通知「ファイルを読み込みました」が表示され、「シンボル 2 個」を含む
 
 ## Step
 ［ホーム］タブの［保存］をクリックする

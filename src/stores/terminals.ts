@@ -9,6 +9,7 @@
 // アクセサリ・部品割当・内外スワップ・予備端子の挿入はM4の以降のフェーズ。
 
 import { defineStore } from "pinia";
+import { normalizeDiagnostics } from "../components/diagnosticText";
 import { DYNAMIC_PIN_MAX, dynamicSymbol, parseTerminalNo, TERMINAL_LEVEL_MAX } from "../canvas/dynamicSymbol";
 import { levelLetter, splitLabelNumber } from "../canvas/terminalNo";
 import { chartOrderPinNumbers, parsePinGroups, PIN_GROUPS_ATTR } from "../canvas/pinGroups";
@@ -990,7 +991,8 @@ export const useTerminalsStore = defineStore("terminals", {
       if (!this.entityId) return null;
       this.error = null;
       try {
-        const diags = await ipc.checkTerminalBlock(this.entityId);
+        // バックエンドの返す形が変わっても (一覧を包む、説明文が無い) 指摘を表示できるようにそろえる
+        const diags = normalizeDiagnostics(await ipc.checkTerminalBlock(this.entityId));
         this.diagnostics = [...diags].sort(
           (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
         );

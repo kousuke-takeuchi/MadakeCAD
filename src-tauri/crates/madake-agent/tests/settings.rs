@@ -56,6 +56,8 @@ fn saved_settings_round_trip() {
         gemini_model: "gemini-2.5-flash".into(),
         default_frame_template: Some("jis-a4-portrait".into()),
         check_updates: false,
+        autosave_enabled: false,
+        autosave_interval_min: 10,
     };
 
     save_settings(&path, &settings).unwrap();
@@ -152,30 +154,30 @@ fn settings_path_honors_the_env_override() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// The default UI language is English.
-/// UIの既定言語は英語 (en)。
+/// Until the user picks a language, no language is stored, so the screen follows the system language.
+/// 利用者が言語を選ぶまでは言語を保存せず、画面はシステムの言語で表示される。
 #[test]
-fn default_language_is_english() {
-    assert_eq!(AppSettings::default().language, "en");
+fn default_language_is_unset_so_the_system_language_is_used() {
+    assert_eq!(AppSettings::default().language, "");
 }
 
-/// A settings file saved before the language field existed loads with English.
-/// 言語フィールド追加前に保存された設定ファイルは英語 (en) として読み込まれる。
+/// A settings file saved before the language field existed loads with no language chosen.
+/// 言語フィールド追加前に保存された設定ファイルは、言語を選んでいない状態として読み込まれる。
 #[test]
-fn old_settings_file_without_language_loads_as_english() {
+fn old_settings_file_without_language_loads_with_no_language_chosen() {
     let dir = temp_dir();
     let path = dir.join("settings.json");
     std::fs::write(&path, r#"{ "claude_path": null, "auto_apply": false }"#).unwrap();
     let settings = load_settings(&path).unwrap();
-    assert_eq!(settings.language, "en");
+    assert_eq!(settings.language, "");
     assert!(!settings.auto_apply);
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// Normalization lowercases the language tag and turns blank input into English.
-/// 言語タグは正規化で小文字になり、空白だけの入力は英語 (en) に戻る。
+/// Normalization lowercases the language tag and turns blank input into "no language chosen".
+/// 言語タグは正規化で小文字になり、空白だけの入力は「言語を選んでいない」状態に戻る。
 #[test]
-fn language_is_normalized_to_lowercase_and_blank_becomes_english() {
+fn language_is_normalized_to_lowercase_and_blank_becomes_unset() {
     let upper = AppSettings {
         language: " JA ".into(),
         ..AppSettings::default()
@@ -185,7 +187,7 @@ fn language_is_normalized_to_lowercase_and_blank_becomes_english() {
         language: "   ".into(),
         ..AppSettings::default()
     };
-    assert_eq!(blank.normalized().language, "en");
+    assert_eq!(blank.normalized().language, "");
 }
 
 /// The language choice survives a save/load round trip.
@@ -729,4 +731,28 @@ fn update_checks_are_on_by_default_and_for_old_settings_files() {
     std::fs::write(&path, r#"{ "language": "ja" }"#).unwrap();
     assert!(load_settings(&path).unwrap().check_updates);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Out of the box the drawing is autosaved every 5 minutes; a settings file written before the options existed does the same.
+/// 既定では5分ごとに自動保存する。この項目が無かった頃の設定ファイルも同じになる。
+#[test]
+fn autosave_is_on_every_five_minutes_by_default_and_for_old_settings_files() {
+    let dir = temp_dir();
+    let path = dir.join("settings.json");
+    std::fs::write(&path, r#"{ "language": "ja" }"#).unwrap();
+    for settings in [AppSettings::default(), load_settings(&path).unwrap()] {
+        assert!(settings.autosave_enabled);
+        assert_eq!(settings.autosave_interval_min, 5);
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// An autosave interval outside 1 to 60 minutes is brought back into that range.
+/// 自動保存の間隔が1〜60分の外なら、範囲の端に直される。
+#[test]
+fn autosave_interval_is_kept_between_1_and_60_minutes() {
+    for (given, kept) in [(0, 1), (1, 1), (60, 60), (600, 60)] {
+        let settings = AppSettings { autosave_interval_min: given, ..AppSettings::default() };
+        assert_eq!(settings.normalized().autosave_interval_min, kept);
+    }
 }

@@ -373,6 +373,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(project_wire_numbers(project, &netlist));
     // コイル⇔接点も1デバイスがシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::relay_xref::relay_diagnostics(project));
+    diags.extend(crate::terminal_chart::terminal_diagnostics(project));
     // 盤レイアウト (回路図と盤の突き合わせ) もプロジェクト全体で評価する
     diags.extend(crate::panel::panel_diagnostics(project));
     // 嵌合コネクタ対 (G14) もmates_withが他シートの参照記号を指しうるので、プロジェクト全体で評価する
@@ -672,7 +673,10 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
         if reference.is_empty() || def.as_ref().is_some_and(|d| d.is_net_mark()) {
             continue;
         }
-        let kind = if crate::block::is_view(s) {
+        let kind = if crate::plc::is_plc_module(&s.symbol_id) {
+            // PLCモジュールは、配置したものとI/O図面に生成したもの (分割片を含む) が1つの参照記号を分け合う
+            PLC_KIND.to_string()
+        } else if crate::block::is_view(s) {
             // 部分表示は、同じ参照記号どうしなら何個あっても1つの部品 (普通のシンボルと分け合えば重複)
             VIEW_KIND.to_string()
         } else if crate::mate::is_mate_half(&s.symbol_id) {
@@ -694,9 +698,11 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
 
 /// 参照記号の重複 (`erc.duplicate_reference`)。1枚のシートとプロジェクト全体で同じ規則を使う。
 /// 分け合えるのは、部分表示どうし、嵌合するプラグ+ソケット、同じ貫通シンボル、
-/// コイルが1個以下のリレー (コイル+接点)。
+/// コイルが1個以下のリレー (コイル+接点)、別々のモジュールではないPLCモジュール
+/// (`separate_plc` = [`crate::plc::duplicate_module_refs`] の規則で別々と見なした参照記号)。
 fn duplicate_reference_findings(
     by_ref: &BTreeMap<String, Vec<RefMember>>,
+    separate_plc: &[String],
     sheet_name: impl Fn(SheetId) -> String,
 ) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
@@ -707,6 +713,7 @@ fn duplicate_reference_findings(
         let shared_ok = (relay && coils <= 1)
             || all(MATE_HALF)
             || all(VIEW_KIND)
+            || (all(PLC_KIND) && !separate_plc.contains(reference))
             // 貫通のシンボルだけが、同じ種類どうしで1つの参照記号を分け合う
             || (members[0].kind.starts_with(THROUGH_KIND) && all(&members[0].kind));
         if members.len() < 2 || shared_ok {
@@ -740,10 +747,12 @@ fn duplicate_reference_findings(
 /// 整えバリアントと盤面を除く全シートの参照記号の重複。
 fn project_duplicate_references(project: &crate::model::Project) -> Vec<Diagnostic> {
     let mut by_ref = BTreeMap::new();
-    for sheet in project.sheets.iter().filter(|s| !s.is_variant() && !s.is_panel()) {
+    let sheets = || project.sheets.iter().filter(|s| !s.is_variant() && !s.is_panel());
+    for sheet in sheets() {
         collect_references(sheet, &crate::symbol::sheet_symbol_defs(sheet), &mut by_ref);
     }
-    duplicate_reference_findings(&by_ref, |id| project.sheet(id).map(|s| s.name.clone()).unwrap_or_default())
+    let separate_plc = crate::plc::duplicate_module_refs_among(sheets());
+    duplicate_reference_findings(&by_ref, &separate_plc, |id| project.sheet(id).map(|s| s.name.clone()).unwrap_or_default())
 }
 
 /// 線番 ([`crate::model::Wire::net`]) の検査。`nets` はネットごとの配線。
@@ -912,6 +921,8 @@ const MATE_HALF: &str = "mate_half";
 const THROUGH_KIND: &str = "through";
 /// 部分表示のブロック ([`crate::block::is_view`]) の分類の印。同じ参照記号の部分表示どうしは重複にしない。
 const VIEW_KIND: &str = "view";
+/// PLCモジュールの分類の印。配置したものと生成したものは、同じ参照記号を分け合える。
+const PLC_KIND: &str = "plc_module";
 
 /// 同じコネクタの同じ極の接点が別々のネットにある、の診断コード。
 pub const CONTACT_POLE_REPEATED: &str = "erc.contact_pole_repeated";
@@ -2070,7 +2081,8 @@ fn erc(sheet: &Sheet, symbols: &[SymbolDef], nets: &[Net]) -> Vec<Diagnostic> {
     // 参照記号の重複 (このシートの中。シートを跨ぐ分はプロジェクトの検証が同じ規則で数える)
     let mut by_ref = BTreeMap::new();
     collect_references(sheet, symbols, &mut by_ref);
-    diags.extend(duplicate_reference_findings(&by_ref, |_| sheet.name.clone()));
+    let separate_plc = crate::plc::duplicate_module_refs_among([sheet]);
+    diags.extend(duplicate_reference_findings(&by_ref, &separate_plc, |_| sheet.name.clone()));
 
     // 線番の重複と食い違い
     let wire_nets: Vec<Vec<(SheetId, EntityId)>> =
@@ -3465,6 +3477,38 @@ mod tests {
         assert_eq!(hits[0].severity, Severity::Error);
         assert!(hits[0].entity_ids.contains(&idv) && hits[0].entity_ids.contains(&idr), "{hits:?}");
         assert!(hits[0].message.contains("U7"));
+    }
+
+    /// A PLC module placed on a drawing and the same module on its generated I/O drawing share one reference without a duplicate report.
+    /// 図面に配置したPLCモジュールと、生成したI/O図面の同じモジュールは、同じ参照記号を使っても重複とは指摘しない。
+    #[test]
+    fn a_placed_plc_module_and_its_io_drawing_are_not_duplicates() {
+        let mut engine = crate::command::Engine::new(project_with(vec![vec![symbol("plc_di_4p", "PLC1", 200.0, 100.0)]]));
+        let spec = crate::plc::PlcModuleSpec {
+            points: 4,
+            kind: crate::plc::PlcIoKind::Di,
+            address_prefix: "X".into(),
+            address_style: crate::plc::PlcAddressStyle::Mitsubishi,
+        };
+        crate::plc::generate_plc_sheet(&mut engine, "PLC1", &spec, &Default::default(), crate::command::EditOrigin::User).unwrap();
+        let hits = of_code(&verify_project(engine.project()), "erc.duplicate_reference");
+        assert!(hits.is_empty(), "{hits:?}");
+    }
+
+    /// An input module and an output module that use one reference are a duplicate.
+    /// 入力モジュールと出力モジュールが同じ参照記号を使うと、重複として指摘する。
+    #[test]
+    fn an_input_and_an_output_plc_module_of_one_reference_are_a_duplicate() {
+        let project = project_with(vec![vec![symbol("plc_di_4p", "PLC1", 100.0, 100.0)], vec![symbol("plc_do_4p", "PLC1", 100.0, 100.0)]]);
+        assert_eq!(of_code(&verify_project(&project), "erc.duplicate_reference").len(), 1);
+    }
+
+    /// A PLC module and an ordinary symbol that use one reference are a duplicate.
+    /// PLCモジュールと普通のシンボルが同じ参照記号を使うと、重複として指摘する。
+    #[test]
+    fn a_plc_module_and_a_plain_symbol_of_one_reference_are_a_duplicate() {
+        let project = project_with(vec![vec![symbol("plc_di_4p", "PLC1", 100.0, 100.0), symbol("resistor", "PLC1", 40.0, 40.0)]]);
+        assert_eq!(of_code(&verify_project(&project), "erc.duplicate_reference").len(), 1);
     }
 
     /// When one sheet already holds a view and an ordinary symbol of one reference, a further view on another sheet does not add a second report.

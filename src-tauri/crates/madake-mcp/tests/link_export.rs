@@ -979,3 +979,36 @@ async fn simulate_op_takes_operated_devices() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["operated"], json!(["SW1"]));
 }
+
+/// POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text.
+/// POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。
+#[tokio::test]
+async fn import_dxf_reads_a_shift_jis_file() {
+    let doc = SharedDoc::new(Engine::new(Project::new("SJIS")));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("sjis")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc.clone(), Arc::clone(&agent), parts);
+
+    let path = std::env::temp_dir().join(format!("madake-sjis-{}.dxf", std::process::id()));
+    let mut bytes = b"0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\nMISC\n10\n10\n20\n10\n40\n2.5\n1\n".to_vec();
+    // 「制御」のShift_JIS
+    bytes.extend_from_slice(&[0x90, 0xa7, 0x8c, 0xe4]);
+    bytes.extend_from_slice(b"\n0\nENDSEC\n0\nEOF\n");
+    std::fs::write(&path, bytes).unwrap();
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/import/dxf")
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "path": path.to_string_lossy() }).to_string()))
+        .unwrap();
+    let res = router.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    std::fs::remove_file(&path).ok();
+    let engine = doc.engine.lock().unwrap();
+    assert!(engine.project().sheets[0]
+        .entities
+        .values()
+        .any(|e| matches!(e, madake_core::Entity::Text(t) if t.text == "制御")));
+}

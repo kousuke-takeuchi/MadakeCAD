@@ -14,12 +14,12 @@ howto: how-to/file/restore-backup
 ## Step
 シンボル L1 を削除して保存する
 ## Expect
-タイトルの「*」の表示がなくなる
+タイトルに［保存済み］と表示される
 
 ## Step
 シンボル F1 を削除して保存する
 ## Expect
-タイトルの「*」の表示がなくなる
+タイトルに［保存済み］と表示される
 
 ## Step
 backup-test.mdkproj.bak をコピーして restore.mdkproj に名前を変更し、開く

@@ -8,6 +8,7 @@ import { X } from "lucide-vue-next";
 import { useNameplatesStore } from "../stores/nameplates";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const np = useNameplatesStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -29,6 +30,9 @@ async function insert() {
     ui.log(np.error);
   }
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => np.open, () => np.cancel());
 </script>
 
 <template>

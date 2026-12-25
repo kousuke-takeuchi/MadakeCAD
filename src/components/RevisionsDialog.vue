@@ -10,6 +10,7 @@ import { useI18n } from "vue-i18n";
 import { useRevisionsStore } from "../stores/revisions";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const revisions = useRevisionsStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -32,6 +33,9 @@ async function save() {
   if (!dirty || count === null) ui.log(t("revisions.unchangedLog"));
   else ui.log(t("revisions.savedLog", { count }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => revisions.open, cancel);
 </script>
 
 <template>
@@ -109,10 +113,10 @@ async function save() {
       </div>
 
       <div class="footer">
-        <button class="btn secondary" @click="cancel">{{ t("revisions.cancel") }}</button>
         <button class="btn primary" :disabled="revisions.saving" @click="save">
           {{ revisions.saving ? t("revisions.saving") : t("revisions.save") }}
         </button>
+        <button class="btn secondary" @click="cancel">{{ t("revisions.cancel") }}</button>
       </div>
     </div>
   </div>

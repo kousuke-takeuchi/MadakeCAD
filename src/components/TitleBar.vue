@@ -7,6 +7,8 @@ import { useI18n } from "vue-i18n";
 import { inTauri } from "../ipc";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
+import { useRecoveryStore } from "../stores/recovery";
+import { useFileActions } from "../composables/fileActions";
 import { useProjectFileStore } from "../stores/projectFile";
 import { useUiStore } from "../stores/ui";
 
@@ -21,7 +23,18 @@ const emit = defineEmits<{ (e: "new"): void; (e: "open"): void; (e: "save"): voi
 const documentTitle = computed(() =>
   documentName(projectFile.fileName, store.project?.name, t("file.untitled")),
 );
-const saveState = computed(() => saveStateOf(projectFile.path, projectFile.dirty));
+const recovery = useRecoveryStore();
+const files = useFileActions();
+const saveState = computed(() =>
+  saveStateOf(projectFile.path, projectFile.dirty, {
+    failed: recovery.saveFailed,
+    autosaved: recovery.autosaved?.revision === store.revision,
+  }),
+);
+const autosavedAt = computed(() => {
+  const at = new Date((recovery.autosaved?.time ?? 0) * 1000);
+  return [at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+});
 
 async function undo() {
   await store.undo();
@@ -49,7 +62,23 @@ async function redo() {
     <div class="doc-name" data-tauri-drag-region>
       <span class="name" :title="documentTitle" data-tauri-drag-region>MadakeCAD - [{{ documentTitle }}]</span>
       <button
-        v-if="saveState === 'unsaved'"
+        v-if="saveState === 'failed'"
+        class="save-state failed"
+        :title="t('file.saveAs')"
+        @click="files.saveProjectAs()"
+      >
+        <span class="dot" />{{ t("recovery.stateFailed") }}
+      </button>
+      <button
+        v-else-if="saveState === 'autosaved'"
+        class="save-state"
+        :title="t('file.titleSave')"
+        @click="emit('save')"
+      >
+        <span class="dot" />{{ t("recovery.stateAutosaved", { time: autosavedAt }) }}
+      </button>
+      <button
+        v-else-if="saveState === 'unsaved'"
         class="save-state unsaved"
         :title="t('file.titleSave')"
         @click="emit('save')"
@@ -131,6 +160,7 @@ async function redo() {
 button.save-state { cursor: pointer; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok-fg); }
 .save-state.unsaved .dot { background: var(--warn-fg); }
+.save-state.failed .dot { background: var(--err-fg); }
 .right-space {
   width: 120px;
   flex: none;

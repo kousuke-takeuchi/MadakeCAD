@@ -18,7 +18,10 @@ import {
   type PlcPoint,
   type PlcSheetOptions,
 } from "../ipc";
+import { i18n } from "../i18n";
 import { useDocumentStore } from "./document";
+import { useUiStore } from "./ui";
+import { useUnsavedConfirmStore } from "./unsavedConfirm";
 
 /** グリッドの1行 (デザイン「PLC割付表エディタ」の列順)。 */
 export interface PlcEditorRow {
@@ -313,6 +316,36 @@ export const usePlcIoStore = defineStore("plcIo", {
       this.original = rows.map((r) => ({ ...r }));
     },
 
+    /**
+     * 未保存の編集を捨てる操作の前に、保存するかを確認する。
+     * 戻り値=操作を続けてよいか (キャンセルと保存の失敗はfalse)。
+     */
+    async confirmLeave(): Promise<boolean> {
+      if (this.saving) return false;
+      if (!this.dirty) return true;
+      const reference = this.moduleRef ?? "";
+      const choice = await useUnsavedConfirmStore().ask(i18n.global.t("plcIo.titleWith", { reference }));
+      if (choice !== "save") return choice === "discard";
+      const count = await this.save();
+      if (this.error) {
+        useUiStore().log(this.error);
+        return false;
+      }
+      if (count === null) return false;
+      useUiStore().log(i18n.global.t("plcIo.savedLog", { reference, count }));
+      return true;
+    },
+
+    /** 利用者の操作で閉じる (未保存の編集があれば確認する)。 */
+    async requestClose() {
+      if (await this.confirmLeave()) this.close();
+    },
+
+    /** 利用者の操作でモジュールを切り替える (未保存の編集があれば確認する)。 */
+    async requestSelectModule(reference: string) {
+      if (await this.confirmLeave()) await this.selectModule(reference);
+    },
+
     /** 別のモジュールへ切り替える (未保存の編集は捨てる)。 */
     async selectModule(reference: string) {
       this.moduleRef = reference;
@@ -328,14 +361,28 @@ export const usePlcIoStore = defineStore("plcIo", {
       if (row) Object.assign(row, patch);
     },
 
-    /** 開始アドレスから全行のアドレスを自動採番で埋める (信号名・コメントはそのまま)。 */
-    fillAddresses() {
+    /**
+     * 開始アドレスから全行のアドレスを自動採番で埋める (信号名・コメントはそのまま)。
+     * 空欄は先頭から。体系に合わない開始アドレスはエラーにして何も変えず、falseを返す。
+     */
+    fillAddresses(): boolean {
       const spec = this.spec;
-      if (!spec) return;
+      if (!spec) return false;
+      this.error = null;
+      const value = this.startAddress.trim();
+      if (value && parseAddressIndex(spec, value) === null) {
+        // Rustの入力エラーと同じ形にして、ダイアログに説明をそのまま出す (inlineErrorText)
+        this.error = `invalid command: ${i18n.global.t("plcIo.invalidStartAddress", {
+          value,
+          example: autoAddress(spec, 0),
+        })}`;
+        return false;
+      }
       const start = this.startIndex;
       this.draft.forEach((row, i) => {
         row.address = autoAddress(spec, start + i);
       });
+      return true;
     },
 
     /**
@@ -441,7 +488,7 @@ export const usePlcIoStore = defineStore("plcIo", {
       }
     },
 
-    /** 閉じる (下書きは捨てる)。 */
+    /** 閉じる (下書きは捨てる)。利用者の操作からは`requestClose`を使う。 */
     close() {
       this.open = false;
       this.generateOpen = false;

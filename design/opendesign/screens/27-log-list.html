@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>27 メッセージの一覧</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .dk { width: 900px; border: 1px solid var(--ribbon-line); }
+  .time { width: 56px; flex: none; font-family: var(--mono-font); font-size: var(--fs-caption); }
+  .dkrow .time { color: var(--ui-muted); }
+  .kind { width: 56px; flex: none; display: flex; align-items: center; gap: 4px; }
+  .text { flex: 1; min-width: 0; }
+  .status .info { white-space: nowrap; }
+  .status .msg.hover { background: var(--hover-bg); border-radius: var(--r-sm); padding: 2px 4px; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>27 メッセージの一覧</h1>
+  <p class="lead">ステータスバーの文は幅 380 で切れ、次の操作で消えます。読み込みの件数や保存の失敗の理由をあとから確認できるようにします。下部の一覧と重要度の絞り込みは EPLAN のメッセージ管理と KiCad の ERC、コピーは AutoCAD のコマンド履歴のコピー、ステータスバーから開く形は VS Code の通知の一覧に合わせます。部品は 06 の下部ドックパネルを使います。</p>
+
+  <section>
+    <p class="frame-title">入口: ステータスバー</p>
+    <div style="width:900px;display:flex;flex-direction:column;gap:8px"><div class="status"><span class="coords">145.0000, 82.5000, 0.0000</span><span class="sep"></span><span class="stoggle on" title="グリッド表示"><i data-i="grid-3x3" data-s="13"></i></span><span class="stoggle on" title="グリッドスナップ"><i data-i="magnet" data-s="13"></i></span><span class="stoggle" title="直交モード"><i data-i="move-vertical" data-s="13"></i></span><span class="sep"></span><span class="stoggle" title="メッセージを表示"><i data-i="list" data-s="13"></i></span><span class="badge err"><i data-i="circle-x" data-s="10"></i>1</span><span class="msg">保存できませんでした。ファイルへの書き込みが許可されていません: 制御盤A.mdkproj</span><span class="grow"></span><span class="info">1:1</span><span class="info">ズーム 100%</span><span class="info">制御回路</span></div><div class="status"><span class="coords">145.0000, 82.5000, 0.0000</span><span class="sep"></span><span class="stoggle on" title="グリッド表示"><i data-i="grid-3x3" data-s="13"></i></span><span class="stoggle on" title="グリッドスナップ"><i data-i="magnet" data-s="13"></i></span><span class="stoggle" title="直交モード"><i data-i="move-vertical" data-s="13"></i></span><span class="sep"></span><span class="stoggle" title="メッセージを表示"><i data-i="list" data-s="13"></i></span><span class="msg hover">検証完了: エラー 1 / 警告 2 / 情報 1</span><span class="grow"></span><span class="info">1:1</span><span class="info">ズーム 100%</span><span class="info">制御回路</span></div><div class="status"><span class="coords">145.0000, 82.5000, 0.0000</span><span class="sep"></span><span class="stoggle on" title="グリッド表示"><i data-i="grid-3x3" data-s="13"></i></span><span class="stoggle on" title="グリッドスナップ"><i data-i="magnet" data-s="13"></i></span><span class="stoggle" title="直交モード"><i data-i="move-vertical" data-s="13"></i></span><span class="sep"></span><span class="stoggle on" title="メッセージを表示"><i data-i="list" data-s="13"></i></span><span class="msg"></span><span class="grow"></span><span class="info">1:1</span><span class="info">ズーム 100%</span><span class="info">制御回路</span></div></div>
+    <p class="frame-note">一覧のボタンと中央の文のどちらを押しても開きます。もう一度押すと閉じます。文にポインタを重ねると背景色を付け、全文をツールチップで表示します。<br>赤い件数は、一覧をまだ開いていないエラーの数です。一覧を開くと消えます。未読のエラーがないときは表示しません。<br>文がないときも一覧のボタンは表示します。上段は未読のエラーあり、中段はポインタを重ねた状態、下段は一覧を開いた状態です。</p>
+  </section>
+  <section>
+    <p class="frame-title">メッセージの一覧 (下部ドックパネル、1 行を選択)</p>
+    <div class="dock dk"><div class="dkhead"><b>メッセージ</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 1</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 1</span><span class="badge info sel"><i data-i="info" data-s="10"></i>情報 4</span><span class="grow"></span><span class="btn link">コピー</span><span class="btn link">すべてコピー</span><span class="btn link">クリア</span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkcols"><span class="time">時刻</span><span class="kind">種類</span><span class="text">内容</span></div><div class="dkrow sel"><span class="time">14:52:08</span><span class="kind fg-err"><i data-i="circle-x" data-s="12"></i>エラー</span><span class="text">保存できませんでした。ファイルへの書き込みが許可されていません: 制御盤A.mdkproj</span></div><div class="dkrow"><span class="time">14:49:31</span><span class="kind fg-warn"><i data-i="triangle-alert" data-s="12"></i>警告</span><span class="text">読み込み: 対応していない図形 4 個を読み飛ばしました。</span></div><div class="dkrow"><span class="time">14:49:31</span><span class="kind fg-info"><i data-i="info" data-s="12"></i>情報</span><span class="text">読み込みました: シート 3 枚、部品 128 個、配線 96 本</span></div><div class="dkrow"><span class="time">14:41:02</span><span class="kind fg-info"><i data-i="info" data-s="12"></i>情報</span><span class="text">線番: 「制御回路」の12ネットを採番しました (Cmd+Zで元に戻せます)</span></div><div class="dkrow"><span class="time">14:40:17</span><span class="kind fg-info"><i data-i="info" data-s="12"></i>情報</span><span class="text">検証完了: エラー 1 / 警告 2 / 情報 1</span></div><div class="dkrow"><span class="time">14:36:55</span><span class="kind fg-info"><i data-i="info" data-s="12"></i>情報</span><span class="text">改訂欄: 3行を保存しました (Cmd+Zで元に戻せます)</span></div></div>
+    <p class="frame-note">新しいメッセージを上に表示します。時刻は時、分、秒です。<br>重要度のバッジは絞り込みのボタンを兼ねます (枠つき = 表示中)。件数は絞り込みに関係なく全体の数です。<br>長い内容は折り返して、全文を表示します。行はドラッグで文字を選択できます。<br>「コピー」は選択した行を、「すべてコピー」は表示中の行を、時刻、種類、内容のタブ区切りでクリップボードへ入れます。行を選択していないあいだ「コピー」は表示しません。<br>「クリア」は一覧を空にします。図面には影響しないため、確認は表示しません。</p>
+  </section>
+  <section>
+    <p class="frame-title">絞り込み / 該当なし / メッセージなし</p>
+    <div class="dock dk"><div class="dkhead"><b>メッセージ</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 1</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 1</span><span class="badge info"><i data-i="info" data-s="10"></i>情報 4</span><span class="grow"></span><span class="btn link">すべてコピー</span><span class="btn link">クリア</span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkcols"><span class="time">時刻</span><span class="kind">種類</span><span class="text">内容</span></div><div class="dkrow"><span class="time">14:52:08</span><span class="kind fg-err"><i data-i="circle-x" data-s="12"></i>エラー</span><span class="text">保存できませんでした。ファイルへの書き込みが許可されていません: 制御盤A.mdkproj</span></div><div class="dkrow"><span class="time">14:49:31</span><span class="kind fg-warn"><i data-i="triangle-alert" data-s="12"></i>警告</span><span class="text">読み込み: 対応していない図形 4 個を読み飛ばしました。</span></div></div><div class="dock dk" style="margin-top:12px"><div class="dkhead"><b>メッセージ</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 0</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 0</span><span class="badge info"><i data-i="info" data-s="10"></i>情報 4</span><span class="grow"></span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkrow"><span class="muted">表示するメッセージはありません。重要度の絞り込みを確認してください。</span></div></div><div class="dock dk" style="margin-top:12px"><div class="dkhead"><b>メッセージ</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 0</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 0</span><span class="badge info sel"><i data-i="info" data-s="10"></i>情報 0</span><span class="grow"></span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkrow"><span class="muted">メッセージはまだありません。</span></div></div>
+  </section>
+  <section>
+    <p class="frame-title">トーストとの関係</p>
+    <div class="row"><div class="toast err"><i data-i="circle-x" data-s="16"></i><div><div class="ttitle">保存できませんでした</div><div class="tbody">ファイルへの書き込みが許可されていません: 制御盤A.mdkproj</div><div class="tacts"><span class="btn link">名前を付けて保存</span><span class="btn link">メッセージを表示</span></div></div><span class="tclose"><i data-i="x" data-s="12"></i></span></div><div class="dock" style="width:620px;border:1px solid var(--ribbon-line)"><div class="dkhead"><b>メッセージ</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 1</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 0</span><span class="badge info sel"><i data-i="info" data-s="10"></i>情報 0</span><span class="grow"></span><span class="btn link">コピー</span><span class="btn link">すべてコピー</span><span class="btn link">クリア</span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkcols"><span class="time">時刻</span><span class="kind">種類</span><span class="text">内容</span></div><div class="dkrow sel"><span class="time">14:52:08</span><span class="kind fg-err"><i data-i="circle-x" data-s="12"></i>エラー</span><span class="text">保存できませんでした。ファイルへの書き込みが許可されていません: 制御盤A.mdkproj</span></div></div></div>
+    <p class="frame-note">トーストで表示した内容は、同じ時刻の 1 行として一覧にも残します。トーストを閉じても行は残ります。<br>エラーのトーストには「メッセージを表示」を置きます。トーストの操作は 2 つまでのため、ほかの操作が 2 つあるトーストには置きません。<br>成功のトーストは、一覧では「情報」にします。</p>
+  </section>
+  <section>
+    <p class="frame-title">保持する範囲</p>
+    <p class="cap" style="max-width:900px">アプリを起動してから終了するまでのメッセージを、新しい順に 200 件まで保持します。200 件を超えると古いものから削除します。終了すると残りません。プロジェクトを切り替えても残します。<br>検証結果などのパネルを開いているときは、その下に並べて表示します。行が多い場合はパネル内をスクロールします。</p>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

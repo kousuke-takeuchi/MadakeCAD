@@ -12,13 +12,12 @@ A global, local-first parts master (SQLite) shared by all projects. Drawings ref
 - **Footprint size** (`footprint_w` / `footprint_h`, schema v6): the width and height in millimetres that the part occupies on a panel, kept as two real columns so they can be filtered on in SQL. Both must be positive to count as a size. The [panel layout](03-schematic-editor.md) looks the size up by part number when you place an unplaced part, and falls back to a 20 × 40 mm rectangle when the part number is empty or unregistered — the unplaced-parts list says which of the two you are getting
 - **Wire part master**: color + gauge → wire part number, per-meter price
 - **Search & place**: the symbol-insert dialog searches the database; selecting a part places its default symbol with the part number as value, and the rated current and contact configuration as verification-ready attributes
-- **Versioned schema** with automatic migrations (v6 today); sample (dummy) parts seeded on first run, including four PLC modules covering the three address schemes. Upgrading an older database backfills the PLC samples missing from it (v5) and fills in footprint sizes for the bundled samples (v6) — only where they are absent, so parts you edited or registered under the same part number are left alone
+- **Versioned schema** with automatic migrations (v7 today); sample (dummy) parts seeded on first run, including four PLC modules covering the three address schemes. Upgrading an older database backfills the PLC samples missing from it (v5) and fills in footprint sizes for the bundled samples (v6) — only where they are absent, so parts you edited or registered under the same part number are left alone
 - **Access everywhere**: CLI (`madake parts`), MCP tools (`search_parts` / `upsert_part` / `delete_part`), REST (`/api/v1/parts`, `/api/v1/wire-parts`, `/api/v1/plc/modules`) — the AI assistant can register and look up parts conversationally
 - Default location: OS app-data folder (`MADAKE_PARTS_DB` to override)
 
 ## Planned
 
-- BOM enrichment (maker, price, procurement columns pulled from the database) (M4)
 - Management UI (list/edit screens) — currently by design CLI/MCP/API-driven
 - SPICE model usage for transient/nonlinear simulation (after M4)
 - 3D model references consumed by FreeCAD integration (M5)

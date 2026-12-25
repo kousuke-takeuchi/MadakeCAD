@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4942仕様項目**。
+全6領域・**5357仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -115,6 +115,27 @@
 - 「BUS.VBUS」のようなポートの接点の名前は、代わりのラベル名に借りない (その文字のラベルは図面に無いため)。 <sub>`contact_net_names_are_not_borrowed_for_labels`</sub>
 - 点の無い配線を残す線に指定しても、止まらずに飛ばす。 <sub>`a_kept_link_without_points_is_skipped`</sub>
 - どの短い線の候補も何かに触れるときは 2.5 mm のまっすぐな線を使い、検算がそれを断る (短い線のことを挙げて)。 <sub>`a_stub_with_no_free_candidate_is_refused_by_the_stub_check`</sub>
+
+### autosave
+
+- 内訳は、すべてのシートを合わせたシート数・配置した部品数・配線数になる。 <sub>`summary_counts_sheets_parts_and_wires`</sub>
+- 自動保存は図面を復元用のフォルダに残し、プロジェクトファイルは書き換えない。 <sub>`autosave_does_not_touch_the_project_file`</sub>
+- 起動中に同じ図面をもう一度自動保存すると、件数は増えず新しい内容に置き換わる。 <sub>`a_newer_autosave_replaces_the_older_one`</sub>
+- 前回の起動で残った自動保存は、同じファイルをもう一度自動保存しても、内容が変わらずに残る。 <sub>`a_leftover_of_an_earlier_run_is_not_overwritten`</sub>
+- 一度も保存していない図面は、起動ごと、図面の入れ替えごとに別の項目になり、最後に保存した情報は持たない。 <sub>`an_unsaved_drawing_is_kept_per_run_and_drawing`</sub>
+- 画面が図面の変化に追いついていない間は自動保存せず、入れ替わった図面は別の図面として扱う。 <sub>`a_window_that_is_behind_gets_no_snapshot`</sub>
+- 起動中のほかのMadakeCADの自動保存は一覧と選択肢に出さず、そのアプリが終わると出す。 <sub>`autosaves_of_a_running_app_are_hidden_until_it_ends`</sub>
+- 以前に終わったアプリの起動中の印は片付け、起動中のアプリの印は残す。 <sub>`old_markers_are_cleaned_up`</sub>
+- 元のファイルが無くなっていても一覧に残り、内容を読み込める。 <sub>`a_missing_original_file_does_not_hide_the_entry`</sub>
+- 壊れた復元用ファイルは「読み込めない」項目として並び、読み込むとエラーになる。 <sub>`a_broken_recovery_file_is_listed_as_unreadable`</sub>
+- 付帯情報が無くなった項目も、元のファイルが分からない図面として一覧に残る。 <sub>`a_missing_information_file_keeps_the_entry`</sub>
+- 破棄すると一覧から消え、もう一度破棄してもエラーにならない。 <sub>`discard_removes_the_entry`</sub>
+- 復元用のフォルダの外を指すidは受け付けない。 <sub>`an_id_outside_the_folder_is_rejected`</sub>
+- 復元用のフォルダがまだ無いときは、一覧は空になる。 <sub>`no_folder_means_no_entries`</sub>
+- ファイルの復元の選択肢は、現在のファイル・1つ前の保存・自動保存で、それぞれ読み込める。 <sub>`backup_choices_are_current_previous_and_autosave`</sub>
+- 1つのファイルの自動保存がいくつも残っているときは、復元の選択肢にいちばん新しいものだけを出す。 <sub>`the_newest_autosave_of_a_file_is_offered`</sub>
+- 一度だけ保存したファイルには、1つ前の保存も自動保存も並ばない。 <sub>`a_file_saved_once_has_only_the_current_choice`</sub>
+- 壊れた1つ前の保存は「読み込めない」選択肢として並ぶ。 <sub>`a_broken_previous_save_is_marked_unreadable`</sub>
 
 ### block
 
@@ -481,6 +502,8 @@
 - RemoveSimCase はケースを消し、undo で同じ位置に戻す。 <sub>`remove_sim_case_and_undo_restores_the_position`</sub>
 - シートのタグの行き先の書き方を設定すると保存され、シートの情報が配信され、元に戻すと前の書き方に戻る。 <sub>`set_sheet_xref_style_stores_the_style_and_undoes`</sub>
 - 存在しないシートにタグの行き先の書き方を設定すると断られる。 <sub>`set_sheet_xref_style_refuses_an_unknown_sheet`</sub>
+- SetSheetFrameTemplateは1枚のシートに自分の図枠テンプレートを持たせる。プロジェクトの図枠と他のシートは変わらず、undoでシートはプロジェクトの図枠へ戻る。 <sub>`set_sheet_frame_template_is_undoable`</sub>
+- 空または空白だけの図枠名は「シート自身の図枠なし」として扱い、シートはプロジェクトの図枠で描かれる。 <sub>`a_blank_sheet_frame_template_means_the_project_frame`</sub>
 - コマンドはJSONの snake_case の書き方名を受け取り、知らない名前は断る。 <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
 
 ### conn
@@ -498,6 +521,11 @@
 - 端子の片側を通ってもう片側で終わる配線では、その端子自身は接続先に出ない。 <sub>`a_terminal_is_never_its_own_destination`</sub>
 - ケーブルの芯から分かれた配線が着く端子では、芯の反対側が接続先になり、芯とケーブルの名前も分かる。 <sub>`a_breakout_wire_leads_through_the_core_to_its_other_end`</sub>
 - 芯の両側が配線に分かれている場合は、もう片方の配線の先の端子が接続先になる。 <sub>`a_core_with_wires_at_both_ends_leads_from_terminal_to_terminal`</sub>
+- 同じ位置に重ねた2つの端子は、配線が無くても互いの接続先になる。線番・線色・線径は無い。 <sub>`a_pin_stacked_on_another_pin_leads_to_that_pin`</sub>
+- 近くにあっても同じ位置にない端子どうしは、接続先にならない。 <sub>`a_pin_next_to_another_pin_is_not_connected`</sub>
+- 配線と他の部品の端子の両方が重なっている端子は、配線の反対側と、重なった端子の両方につながる。 <sub>`a_stacked_pin_with_a_wire_leads_to_both`</sub>
+- 同じ端子を同じ位置に2回描いても、その端子自身は接続先に出ない。 <sub>`a_terminal_drawn_twice_on_one_point_is_not_its_own_destination`</sub>
+- 接地の印に直接重ねた端子は、印のネット名が接続先になる。 <sub>`a_pin_on_a_ground_mark_leads_to_its_net_name`</sub>
 
 ### connector
 
@@ -808,6 +836,14 @@
 - 上辺にピンのあるブロックの TAG1/CAT 属性は右揃え (72 = 2) で、基準点は外形の左。上辺にピンの無いブロックは今まで通り中央揃え (72 = 1)。 <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
 - 番号のないピン・すき間と見出しの行・文字の高さを持つブロックは、DXFへ書き出して読み戻しても、同じピン表・文字の高さ・絵に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
 - 部分表示のブロックはDXFへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
+- 渡りで線番5と6の配線がつながっていても、DXFの線番レイヤには5と6の両方が書き出される。 <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- つながっていない2本の配線がどちらも線番5のとき、DXFにはそれぞれの配線の5が書き出される。 <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
+- 線番を描かない設定のシートをDXFに書き出すと、線番は出力されず、配線は出力される。 <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
+- 文字コードにANSI_932を指定したShift_JISのDXFは、日本語が化けずに読み込まれる。 <sub>`a_shift_jis_dxf_keeps_its_japanese_text`</sub>
+- UTF-8ではなく文字コードの指定もないDXFは、Shift_JISとして読み込まれる。 <sub>`a_dxf_without_a_code_page_falls_back_to_shift_jis`</sub>
+- DXFのヘッダに書かれた日本語以外の文字コードも使われ、欧文のアクセント付き文字が化けない。 <sub>`a_western_code_page_is_honoured`</sub>
+- 先頭にBOMが付いたUTF-8のDXFも読み込まれ、BOMは文字に混ざらない。 <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
+- UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。 <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
@@ -838,6 +874,7 @@
 - ユーザーが`~/MadakeCAD/templates/frames`へ置いた図枠は同梱の後に並び、同梱と同じidを使えば差し替えられる。 <sub>`user_frame_templates_are_listed_after_the_bundled_ones`</sub>
 - JSONとして壊れた図枠ファイルや、読めても定義が不正な図枠ファイルは、パスと理由を添えて報告され、他の図枠はそのまま使える。 <sub>`a_broken_frame_template_file_is_reported_with_its_path`</sub>
 - 図枠を指定していないときも、誰も知らないidのときも、同梱のjis-a3へフォールバックするので図面は必ず出せる。 <sub>`an_unknown_frame_template_id_falls_back_to_jis_a3`</sub>
+- 自分の図枠テンプレートを持つシートはそれで描かれ、持たないシートはプロジェクトの図枠に従う。シートの図枠が誰も知らない名前なら既定の図枠になる。 <sub>`a_sheet_frame_template_overrides_the_projects`</sub>
 - 図枠テンプレートは用紙に依存しない定義で、シートの用紙にそのまま描かれる(図枠を替えても用紙サイズは変わらない)。 <sub>`a_frame_template_does_not_change_the_paper_size`</sub>
 - ゾーンの目盛文字はテンプレートが決める: 数字は1,2,3…、英字はA,B,C…でZの次はAへ戻る。 <sub>`zone_labels_follow_the_configured_style`</sub>
 - 図枠エディタはユーザー図枠をユーザーの置き場へ{id}.jsonとして保存し、一覧にはその編集内容がユーザー図枠として並ぶ。 <sub>`the_frame_editor_saves_a_user_frame_that_lists_back`</sub>
@@ -851,6 +888,7 @@
 - 壊れた値は、項目名を示すメッセージで拒否される。 <sub>`invalid_new_items_are_refused_by_name`</sub>
 - 有限の数でない値、多すぎる列、幅の無い列、記号や改訂欄の不正な形は、項目名つきで拒否される。 <sub>`more_invalid_items_are_refused_by_name`</sub>
 - 記号と改訂欄の形も省略できる。既定は裁断マークが4mm内側・腕15mm、三角は行高の0.8倍の正三角形で、全ての項目を使うテンプレートは書いて読み直しても変わらない。 <sub>`mark_and_revision_styles_default_and_round_trip`</sub>
+- 表題欄のシート総数は配置比較用の複製シートを数えず、複製シート自身でも番号が総数を超えない。 <sub>`the_sheet_total_bind_ignores_layout_comparison_copies`</sub>
 
 ### 座標・ジオメトリ
 
@@ -897,10 +935,12 @@
 - シートに描いた図形は、種類・頂点・見た目を保ったまま保存して読み直せる。 <sub>`a_shape_survives_a_save_and_reload`</sub>
 - 盤レイアウトシートと、その上の盤エンティティは保存して読み直しても変わらない。 <sub>`a_panel_sheet_survives_a_save_and_reload`</sub>
 - テキスト装飾が無かった頃のプロジェクトファイルは、全ての注記が装飾なし (左揃え・既定色・太字でない) で開き、現行のファイル形式へ更新される。 <sub>`an_old_project_file_opens_with_unstyled_notes`</sub>
-- 現行のファイル形式バージョンは30 (計算ケースの操作する機器を追加した版) である。 <sub>`the_current_format_version_is_thirty`</sub>
+- ブロックの番号なしのピン・すき間と見出しの行・文字の大きさはファイル形式29で加わったので、形式28のファイルは現行の形式へ上がる。 <sub>`block_pin_rows_arrived_in_version_twenty_nine`</sub>
 - 形式28のファイルは現行の形式として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。 <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
-- 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。シンボルの定義はプロジェクトではなくライブラリにあるので、この記号のためのファイル形式の変更はありません。 <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
+- 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (シンボルの定義はプロジェクトではなくライブラリにあるため)。 <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - 版 27 のファイルは版 28 として開き、シートはゾーン住所の書き方になる。書き方は保存して開き直しても残り、既定の書き方はファイルに書かれない。 <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
+- 版 29 のファイルはこのビルドで開け、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。 <sub>`hidden_cross_references_round_trip`</sub>
+- 版 30 のファイルは版 31 として開き、どのシートもプロジェクトの図枠に従う。シート自身の図枠テンプレートは保存して開き直しても残り、持たないシートは何も書かない。 <sub>`a_sheet_frame_template_round_trips`</sub>
 - 形式23のプロジェクトファイルはこのビルドで開け、現行の形式になる。シートの配線は既定の太さで、配線注記も出たままになる。 <sub>`a_version_23_file_opens_as_the_current_version`</sub>
 - 形式22のプロジェクトファイルはこのビルドで開け、現行の形式になる。ブロックの属性とピンはそのまま残る。 <sub>`a_version_22_file_opens_as_the_current_version`</sub>
 - 形式21のプロジェクトファイルはこのビルドで開け、現行の形式になる。ブロックの属性と5mm間隔のピンはそのまま残る。 <sub>`a_version_21_file_opens_as_the_current_version`</sub>
@@ -930,7 +970,7 @@
 - 接点が無くコネクタだけを持つブロックも種類「port_block」で保存され、読み直すとコネクタ付きで戻り、IPC・MCP の JSON は「symbol」のまま。コネクタを消せばまた「symbol」で保存される。 <sub>`a_block_with_connectors_is_saved_as_port_block`</sub>
 - 形式24のプロジェクトファイルはこのビルドで開け、現行の形式になる。配線は実線・シートの太さのまま、外形の太さも変わらず、書体のペンの太さは未設定になる。 <sub>`a_version_24_file_opens_as_the_current_version`</sub>
 - 版 26 のプロジェクトは計算ケースなしの版 27 として開き、計算ケースは保存して開き直しても残る。 <sub>`sim_cases_load_from_old_files_and_round_trip`</sub>
-- 形式29のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ形式30として開きます。 <sub>`a_version_29_study_case_loads_without_operated_devices`</sub>
+- 形式31のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ現行の形式として開きます。操作する機器は形式32で加わりました。 <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - 計算ケースの操作する機器は、保存して開き直しても残ります。 <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 
 ### KiCadインポート / エクスポート
@@ -962,6 +1002,13 @@
 - 自分の太さを持つ破線の配線は、KiCadへその太さの破線として書き出され、読み戻しても破線・同じ太さになる。普通の配線は実線・太さなしのまま。 <sub>`a_dashed_wire_survives_a_kicad_round_trip`</sub>
 - 番号のないピンだけのブロックは、ピン名を鍵にしてKiCadへ書き出される。見出し・すき間の行と文字の高さを持つブロックは、読み戻しても同じ絵・同じピン表に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_kicad_round_trip`</sub>
 - 部分表示のブロックはKiCadへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_kicad_round_trip`</sub>
+- 渡りで線番5と6の配線がつながっていても、KiCadには5と6の両方のラベルが書き出される。 <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
+- つながっていない2本の配線がどちらも線番5のとき、KiCadにはそれぞれの配線に5のラベルが書き出される。 <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
+- ネットラベルのあるネットの線番5は書き出されないが、別のネットの線番5はラベルとして書き出される。 <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- 線番を描かない設定のシートでも、KiCadではネットの名前になるので、線番は書き出される。 <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
+- KiCadから読み込めない要素は、種類ごとに件数が一覧になる。 <sub>`import_counts_every_kind_it_leaves_out`</sub>
+- 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。 <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
+- すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 
 ### leader
 
@@ -1144,6 +1191,14 @@
 - 1つのネットに2種類の線番があると報告され、使われる線番が先頭に並ぶ。 <sub>`a_net_with_two_wire_numbers_is_reported`</sub>
 - 配線の線番がすべて同じネットは、報告されない。 <sub>`a_net_with_one_wire_number_is_not_reported`</sub>
 - 多段端子台の同じ極の段と段に渡りを入れると、その2つの端子が1つのネットになる。 <sub>`a_jumper_between_levels_joins_the_two_terminals`</sub>
+- 2つのピンをまったく同じ位置に重ねると、配線が無くてもつながります。 <sub>`two_pins_on_one_point_form_one_net`</sub>
+- 3つのピンが同じ位置に重なると、1つのネットになります。 <sub>`three_pins_on_one_point_form_one_net`</sub>
+- 重なった2つのピンに配線をつなぐと、配線の先のピンも同じネットになります。 <sub>`a_wire_to_stacked_pins_joins_one_net`</sub>
+- 1つの部品の別々のピンが同じ位置にあるときも、つながります。 <sub>`pins_of_one_symbol_on_one_point_are_connected`</sub>
+- 2.5mm離れたピンどうしは、配線が無ければつながりません。 <sub>`pins_one_grid_apart_are_not_connected`</sub>
+- ピンを重ねただけのネットの自動名は配線のあるネットの後ろになり、配線のあるネットの名前は変わりません。 <sub>`a_stacked_pin_net_is_named_after_the_wired_nets`</sub>
+- 重ねたピンの位置にネットラベルを置くと、そのネットの名前になります。 <sub>`a_label_on_stacked_pins_names_the_net`</sub>
+- ピンを重ねた図面は、長さ0の配線を置いた図面と同じつながりになり、どの方法で調べても変わりません。 <sub>`stacked_pins_need_no_zero_length_wire`</sub>
 
 ### ngspiceランナー
 
@@ -1204,6 +1259,9 @@
 - 上下方向の揃えでは、DINレールに乗っている部品は動かさない (レールから外さない)。 <sub>`vertical_alignment_keeps_rail_mounted_footprints_on_their_rail`</sub>
 - 等間隔にすると、両端の部品の間を等分して並べるか、指定の中心間隔で先頭から並べる。 <sub>`distributing_spaces_footprints_evenly_or_at_a_pitch`</sub>
 - 2個未満の揃え・ピッチ無しで3個未満の等間隔・0以下のピッチは拒否される。 <sub>`too_few_footprints_or_a_bad_pitch_is_refused`</sub>
+- 部品表に使うアイテム番号は、配置比較用の複製シートの番号を使わない。 <sub>`item_numbers_ignore_layout_comparison_copies`</sub>
+- 盤内部品配置表は、配置比較用の複製シートの部品を重ねて載せない。 <sub>`the_placement_table_ignores_layout_comparison_copies`</sub>
+- 銘板に使う機器の説明は、配置比較用の複製シートからは取らない。 <sub>`device_descriptions_ignore_layout_comparison_copies`</sub>
 
 ### panel_wiring
 
@@ -1216,6 +1274,7 @@
 - 回路図や盤の配置比較用の複製シートがあっても、同じ配線が重ねて並ばない。 <sub>`layout_copies_do_not_double_the_panel_wiring`</sub>
 - ケーブルの芯から分かれた配線が着く部品には、ケーブルの反対側の機器が行き先として並ぶ。 <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
 - 端子の両側の接続点に触れる配線は1行だけ並び、その端子自身は行き先に出ない。 <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
+- 他の部品の端子に直接重ねた端子は、その端子を行き先として並び、線番・線色・線径は空欄になる。 <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
 
 ### 部品データベース
 
@@ -1255,6 +1314,7 @@
 - data URIで埋め込んだSVG画像も変換される。PDFができ、画像の無い同じページより大きい。 <sub>`an_embedded_svg_image_reaches_the_pdf`</sub>
 - ストロークフォントを選ぶと、PDF一括出力の全ページ (表紙・全シート・全種類の帳票) の文字が線で描かれ、text要素は1つも残らない。 <sub>`every_page_of_the_pdf_book_uses_the_stroke_font`</sub>
 - ストロークフォントのプロジェクトを一括出力した後でも、書体の無いプロジェクトの一括出力は単独で書いたときと1バイトも変わらない。 <sub>`the_stroke_font_of_one_book_does_not_leak_into_the_next`</sub>
+- 配置比較用の複製シートがあってもPDF一括出力のページは増えず、表紙のシート一覧・帳票の数量・各ページの内容は複製が無いときと同じになる。 <sub>`the_pdf_book_ignores_layout_comparison_copies`</sub>
 
 ### pin_groups
 
@@ -1334,6 +1394,30 @@
 - 最後のI/Oページの後ろに配置比較用の複製シートがあっても、次のモジュールは元のページに同居する。 <sub>`a_layout_copy_is_not_chosen_as_the_page_to_share`</sub>
 - 先頭にBOMが付くExcelのCSVも、BOMが無いCSVと同じように読み込まれる。 <sub>`a_csv_starting_with_a_byte_order_mark_is_read_like_any_other`</sub>
 - ケーブルの芯から分かれた配線が着く点には、ケーブルの反対側の機器が接続先として入る。 <sub>`a_point_on_a_breakout_wire_gets_the_other_end_of_the_cable`</sub>
+- 記号・カンマ・引用符・日本語を含む値は、CSVに書き出して読み直しても変わらない。 <sub>`special_characters_survive_the_csv_round_trip`</sub>
+- 改行を含むコメントは、CSVに書き出して読み直しても1行のまま変わらない。 <sub>`a_line_break_inside_a_cell_survives_the_csv_round_trip`</sub>
+- 引用符が閉じられていないCSVは、引用符が始まった行を示して拒否する。 <sub>`an_unclosed_quote_is_refused`</sub>
+- 別々のシートの2つのモジュールが同じ参照記号なら、両方を一覧に載せて重複の印を付ける。 <sub>`two_modules_with_one_reference_are_marked_as_duplicates`</sub>
+- 入力モジュールと出力モジュールが同じ参照記号なら、点番号が重ならなくても重複にする。 <sub>`an_input_and_an_output_module_with_one_reference_are_duplicates`</sub>
+- 1つのモジュールを点の範囲ごとに分けて置いた場合は重複にしない。 <sub>`pieces_of_one_module_are_not_duplicates`</sub>
+- 生成したI/Oページのモジュールは、配置済みのモジュールと同じものなので重複にしない。 <sub>`a_generated_page_is_not_a_duplicate_of_the_placed_module`</sub>
+- 2つのモジュールが同じ参照記号を使っていると、I/Oレポートのモジュール欄に重複と表示する。 <sub>`the_io_report_marks_a_duplicated_module_reference`</sub>
+- 生成したページを並べ替えると、分割したモジュールの「続き」に書かれたシート番号も新しくなる。 <sub>`moving_a_sheet_updates_the_continuation_numbers`</sub>
+- 生成したページより前のシートを削除すると「続き」の番号が詰まり、元に戻すと番号も戻る。 <sub>`removing_a_sheet_updates_the_continuation_numbers_and_undo_restores_them`</sub>
+- 利用者が書き換えた「続き」の文字は、シートを移動してもそのまま残る。 <sub>`a_rewritten_continuation_note_is_not_touched`</sub>
+- シートの移動を元に戻しても、やり直しても、「続き」の番号は毎回いまのシートの並びと合う。 <sub>`undo_and_redo_of_a_sheet_move_keep_the_continuation_numbers_right`</sub>
+- シートの削除を元に戻しても、やり直しても、「続き」の番号は毎回いまのシートの並びと合う。 <sub>`undo_and_redo_of_a_sheet_removal_keep_the_continuation_numbers_right`</sub>
+- 分割したページを複製すると、複製の「続き」も元のページと同じ次のページを指す。複製を元に戻しても、やり直しても番号は合う。 <sub>`a_copied_page_continues_to_the_same_next_page_as_the_original`</sub>
+- 複製したページの「続き」の番号も、あとでシートを削除すると新しい番号になる。 <sub>`the_note_on_a_copied_page_follows_later_sheet_changes`</sub>
+- 削除したシートを別の位置に戻すと、「続き」は新しい位置の番号になる。元に戻す操作と、やり直しもできる。 <sub>`a_sheet_restored_at_another_position_gets_the_current_numbers`</sub>
+- 分割したページと空のシートを削除し、ページの削除だけを巻き戻したあとでも、その巻き戻しと以前の編集を順に元に戻せる。 <sub>`reverting_the_removal_of_a_split_page_can_be_undone`</sub>
+- シートの移動だけを巻き戻しても、そのあとに利用者が書き換えた「続き」の文字は残る。 <sub>`reverting_a_sheet_move_keeps_a_note_the_user_rewrote`</sub>
+- 元に戻す操作とやり直しを繰り返しても、画面へ送る変更の数は増えない。 <sub>`repeated_undo_and_redo_do_not_grow_the_changes`</sub>
+- 「続き」の番号が変わらないシートの移動では、画面へ送る変更は移動の1件だけになる。 <sub>`a_move_that_changes_no_number_rewrites_no_note`</sub>
+- マクロで別のシートに貼り付けた「続き」の文字は、シート番号が変わってもそのまま残る。元のページの番号は更新される。 <sub>`a_continuation_note_pasted_by_a_macro_is_left_alone`</sub>
+- 先頭付近に閉じていない引用符がある長いCSVも、待たされることなく、その行を示して拒否される。 <sub>`a_long_csv_with_a_stray_quote_is_refused`</sub>
+- セルの中の改行の前後に二重の引用符があっても、セルはそこで終わらない。 <sub>`escaped_quotes_around_a_line_break_stay_inside_the_cell`</sub>
+- 機器の端子に直接重ねたPLCの点は、配線が無くてもその端子が接続先になる。線番は空欄のまま。 <sub>`a_point_stacked_on_a_device_pin_gets_that_pin_as_its_target`</sub>
 
 ### port
 
@@ -1437,6 +1521,13 @@
 - 配置比較用の複製シートのリレーは、二重に数えない。 <sub>`layout_comparison_copies_are_not_counted_as_relay_parts`</sub>
 - 配置比較用の複製シートにも、元のシートと同じ接点表とコイルの所在が表示される。 <sub>`a_layout_comparison_copy_shows_its_own_contact_table`</sub>
 - 複製シートのコイルと接点も所在を表示済みとして扱うので、所在の注記は重ねて付かない。 <sub>`copied_coils_and_contacts_count_as_annotated`</sub>
+- 同じゾーンにある接点は、内部のidに関係なく、上から下、同じ高さなら左から右の順に番号が付く。 <sub>`contacts_in_one_zone_are_ordered_by_position`</sub>
+- ゾーンの列は数の大きさで比べるので、2列目の接点は10列目の接点より前に並ぶ。 <sub>`zone_columns_are_ordered_numerically`</sub>
+- シートを複製すると部品のidは変わるが、端子対と接点の位置の組み合わせは変わらない。 <sub>`pin_pairs_keep_their_positions_on_a_duplicated_sheet`</sub>
+- まったく同じ位置に重ねて置いた接点は、a接点、b接点、c接点の順に並ぶので、端子対はidに左右されない。 <sub>`stacked_contacts_are_ordered_by_kind`</sub>
+- 相互参照を出さない設定のシートには、コイルの下の接点表も、接点の脇のコイルの所在も出ない。 <sub>`a_sheet_without_cross_references_shows_no_relay_address`</sub>
+- 相互参照を出さないシートにある接点も、他のシートの接点表には従来どおり並ぶ。 <sub>`contacts_on_a_sheet_without_cross_references_are_still_listed_elsewhere`</sub>
+- 相互参照を出さないシートの実機ブロックには、端子と未使用の接点の「—」は残り、使用中の接点の所在は空欄になる。 <sub>`a_device_block_without_cross_references_has_blank_addresses`</sub>
 
 ### 帳票の図面シート化
 
@@ -1471,6 +1562,11 @@
 - ストロークフォントを選ぶと、どの種類の帳票ページも文字が線で描かれ、text要素は1つも残らない。 <sub>`every_report_page_uses_the_stroke_font`</sub>
 - ストロークフォントのプロジェクトの帳票を書いた後でも、書体の無いプロジェクトの帳票は単独で書いたときと1バイトも変わらない。 <sub>`the_stroke_font_of_one_project_does_not_leak_into_the_next_reports`</sub>
 - CSVで保存する帳票は先頭にBOMが付き、プログラムに渡すCSVの文字列には付かない。 <sub>`only_the_saved_csv_has_a_byte_order_mark`</sub>
+- 表紙のシート一覧に配置比較用の複製シートは出ず、複製にだけ書いた改訂は最新改訂にならない。 <sub>`the_cover_page_ignores_layout_comparison_copies`</sub>
+- 表紙のシート番号はプロジェクトの並びの番号で、途中に複製シートがあっても図面上の住所のシート番号と一致する。 <sub>`the_cover_page_keeps_the_project_sheet_numbers`</sub>
+- 選んだPLCモジュールの割付表はCSVファイルに書き出せて、読み込み直すと同じ値になる。 <sub>`an_exported_assignment_table_imports_back`</sub>
+- PLCモジュールが1つだけなら、モジュールを指定しなくても割付表を書き出せる。 <sub>`the_only_plc_module_needs_no_choice`</sub>
+- PLCモジュールが2つ以上あるのに指定せず割付表を書き出そうとすると、エラーになる。 <sub>`several_plc_modules_need_a_choice`</sub>
 
 ### 帳票 (部品表 / 電線リスト)
 
@@ -1572,6 +1668,26 @@
 - 2枚のシートに描いた同じ端子は1つと数えるので、同じラベルの押しボタン1つが行き先に書かれる。 <sub>`a_pin_drawn_on_two_sheets_counts_once_as_a_destination`</sub>
 - 線番の前後の空白は、線番の欄に書かれない。 <sub>`blanks_around_a_wire_number_are_not_listed`</sub>
 - ケーブルの芯から分かれた配線が別の電線に継がれているときは、どちらの行にも両端の機器が書かれる。 <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
+- 部品表の行は参照記号の順 (英字、次に番号) に並び、型番に関係なくK2はK10より前になる。 <sub>`bom_rows_are_ordered_by_reference_in_number_order`</sub>
+- 複数の部品がまとまった行は一番小さい参照記号の位置に並び、「R1, R5」の行は「R2」の行より前になる。 <sub>`a_grouped_row_is_ordered_by_its_smallest_reference`</sub>
+- 参照記号の無い行は、参照記号のある行の後ろに並ぶ。 <sub>`a_row_without_a_reference_comes_last`</sub>
+- 先頭の参照記号が同じ行は、型番の順に並ぶ。 <sub>`rows_with_the_same_reference_are_ordered_by_part_number`</sub>
+- 参照記号も型番も同じ行は、シンボルの順に並ぶ。 <sub>`rows_with_the_same_reference_and_part_number_are_ordered_by_symbol`</sub>
+- 電線の行は、部品の行の後ろのままになる。 <sub>`wire_rows_stay_after_the_part_rows`</sub>
+- イコールかアットマークで始まる文字列には、必ず一重引用符を付ける。 <sub>`a_field_starting_with_equals_or_at_is_guarded`</sub>
+- タブで始まる文字列には、一重引用符を付ける。 <sub>`a_field_starting_with_a_tab_is_guarded`</sub>
+- 復帰文字で始まる文字列には、一重引用符を付けて引用符で囲む。 <sub>`a_field_starting_with_a_carriage_return_is_guarded`</sub>
+- プラスやマイナスの記号1文字だけの欄は、そのまま書き出す。 <sub>`a_lone_sign_is_not_changed`</sub>
+- +24Vや-0.3sqのように、符号の後が数字で始まり文字・数字・ピリオドだけの値は、そのまま書き出す。 <sub>`signed_electrical_values_are_not_changed`</sub>
+- 符号の後が数字で始まらない文字列や、記号や空白を含む文字列には、一重引用符を付ける。 <sub>`signed_text_that_could_be_a_formula_is_guarded`</sub>
+- 改行で始まる文字列には、一重引用符を付けて引用符で囲む。 <sub>`a_field_starting_with_a_line_feed_is_guarded`</sub>
+- 途中に改行がある文字列は、引用符で囲むだけで、一重引用符は付けない。 <sub>`a_line_feed_inside_a_field_adds_no_single_quote`</sub>
+- 全角のイコールかアットマークで始まる文字列には、必ず一重引用符を付ける。 <sub>`a_field_starting_with_full_width_equals_or_at_is_guarded`</sub>
+- 全角の符号だけの欄や、符号の後が半角数字で始まり文字・数字・ピリオドだけの値は、そのまま書き出す。 <sub>`full_width_signed_values_are_not_changed`</sub>
+- 全角の符号の後がそれ以外の文字列には、半角の符号と同じように一重引用符を付ける。 <sub>`full_width_signed_text_that_could_be_a_formula_is_guarded`</sub>
+- 2つの端子を重ねた位置で終わる電線は、名前順で先の端子が行き先に書かれ、行き先が複数あることを示す multi が備考に付く。 <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
+- 同じ端子を同じ位置に2回描いても行き先は1つと数えるので、備考は付かない。 <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
+- 重ねた2つの端子からラベルへ引いた電線では、その2つのどちらもラベルの先の機器とは数えない。 <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
 
 ### route
 
@@ -1860,6 +1976,7 @@
 - 改訂の無い空のA4シートも従来どおりの図枠を出す(改訂欄は描かれず、表題欄のセルは空欄のまま残る)。 <sub>`an_empty_sheet_reproduces_the_previous_frame_exactly`</sub>
 - A4縦テンプレートでは190×277の図枠が描かれ、110mm幅の表題欄が右下に、ゾーン目盛は同じ4×6で出る。 <sub>`the_a4_portrait_template_draws_a_narrower_frame_and_title_block`</sub>
 - 図面は図枠テンプレートに従う: プロジェクトをA4縦へ切り替えると全シートの図枠が変わり、undoで元へ戻る。 <sub>`switching_the_project_frame_template_changes_the_output`</sub>
+- 自分の図枠テンプレートを持つシートはその図枠で書き出され、同じプロジェクトの他のシートはプロジェクトの図枠のまま。 <sub>`a_sheet_frame_template_changes_only_that_sheet`</sub>
 - 誰も知らない図枠テンプレートを指しているプロジェクトも、既定のJIS A3図枠で問題なく出力できる。 <sub>`an_unknown_frame_template_still_prints_with_the_default_frame`</sub>
 - 表題欄のセルにはバインドの解決結果が出る: 「何枚中の何枚目」・プロジェクト名・最新改訂がそのまま欄に入る。 <sub>`title_block_cells_print_resolved_binds`</sub>
 - 画像を読み込めたロゴは、ロゴ枠の中にその画像として描かれ、置き場所を示す矩形は描かれない。 <sub>`a_loaded_logo_is_drawn_as_an_image`</sub>
@@ -1895,6 +2012,7 @@
 - 図形は配線より背面に描かれるので、塗りつぶした強調枠がその上の回路を隠すことはない。 <sub>`svg_draws_shapes_behind_the_wires`</sub>
 - 回転したシンボルは形状ごと回転して描かれる(90度で抵抗の本体が縦長になる)。 <sub>`svg_renders_rotated_symbol_primitives`</sub>
 - プロジェクトの一部として書き出したシートには、各ネットラベルの脇に他シートの同名ラベルの住所「/シート.ゾーン」が出る。 <sub>`svg_draws_cross_reference_address_next_to_net_label`</sub>
+- 相互参照を出さない設定のシートは、他のシートに同名のラベルがあっても「/シート.ゾーン」の住所なしで書き出される。 <sub>`svg_omits_cross_reference_on_a_sheet_that_hides_them`</sub>
 - 他のシートに相手がいないネットラベルには、クロスリファレンスの文字が出ない。 <sub>`svg_omits_cross_reference_when_there_is_no_counterpart`</sub>
 - プロジェクトの文脈なしにシート単体を書き出したときは、クロスリファレンスを描かない。 <sub>`svg_of_a_lone_sheet_has_no_cross_reference`</sub>
 - コイルのあるシートには、コイルの下に接点マップ(端子対と所在の行)が描かれる。 <sub>`svg_draws_the_contact_map_under_the_coil`</sub>
@@ -1999,6 +2117,11 @@
 - block_number_align の無いブロック、または "edge" 以外の値のブロックは、今までとバイトまで同じSVGになるので、古いファイルの絵は変わらない。 <sub>`a_block_without_edge_alignment_renders_byte_identical_svg`</sub>
 - 形式27のファイル (3枚のシートのタグ付き・タグなしのラベル、古い種類のブロック全部、接地の印) をこのビルドで開くと、どのシートも形式27のビルドが描いたものとバイトまで同じSVGになる。 <sub>`a_format_27_file_renders_byte_identical_svg_after_migration`</sub>
 - プロジェクトの一部として書き出したシートには、他のシートに残りの部分表示がある機器の部分表示の脇に「/シート.ゾーン」の場所の文字が出ない。 <sub>`svg_draws_no_location_text_beside_views`</sub>
+- 渡りで線番5と6の配線がつながっていても、SVGにはそれぞれの配線に5と6の両方が描かれる。 <sub>`svg_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- つながっていない2本の配線がどちらも線番5のとき、SVGにはそれぞれの配線に5が描かれる。 <sub>`svg_prints_the_same_wire_number_on_each_unconnected_net`</sub>
+- 渡りだけでつながる2本の配線がどちらも線番5のとき、SVGには渡りの両側に5が描かれる。 <sub>`svg_prints_the_same_wire_number_on_both_sides_of_a_jumper`</sub>
+- 同じ名前のネットラベルでつながる2本の配線は1つのネットなので、線番は1か所だけに描かれる。 <sub>`svg_prints_a_wire_number_once_across_equal_net_labels`</sub>
+- 同じ線番が何度も出てくる図面でも、2回書き出した内容は完全に同じになる。 <sub>`svg_with_repeated_wire_numbers_is_the_same_every_time`</sub>
 
 ### シンボルライブラリ
 
@@ -2235,6 +2358,18 @@
 - 端子の外部側から出て左へ折り返す配線でも、その先の接続先は外部側に載る。 <sub>`a_wire_that_doubles_back_keeps_its_far_end_on_the_side_it_leaves`</sub>
 - 端子の片側からもう片側へ戻るだけの配線では、端子は予備にならず、接続先は空欄になる。 <sub>`a_wire_looping_back_to_the_same_terminal_has_no_destination`</sub>
 - ケーブルの芯から分かれた配線が着く端子には、ケーブルの反対側の機器とケーブル名が載る。 <sub>`a_terminal_on_a_breakout_wire_shows_the_other_end_of_the_cable`</sub>
+- すべての端子に配線があり指定にも誤りが無い端子台には、チェックの指摘が出ない。 <sub>`a_clean_terminal_strip_has_no_check_messages`</sub>
+- 読み取れないジャンパは、端子台と入力した内容を示すエラーとして一覧に出る。 <sub>`an_unreadable_jumper_is_listed_with_its_message`</sub>
+- 端子台に無い端子を指すジャンパは、エラーとして一覧に出る。 <sub>`a_jumper_to_a_missing_terminal_is_listed`</sub>
+- 読み取れない付属品の指定は、警告として一覧に出る。 <sub>`a_broken_accessory_is_listed_as_a_warning`</sub>
+- 端子台に無い端子の内外スワップ指定は、その端子番号つきの警告として一覧に出る。 <sub>`an_unknown_swapped_terminal_is_listed_with_its_number`</sub>
+- 配線の無い端子は1個ずつ、端子番号つきの情報として一覧に出る。 <sub>`each_spare_terminal_is_listed`</sub>
+- 指摘は端子台の名前順、次に端子番号順に並び、数字は大きさで比べるのでTB2はTB10より前になる。 <sub>`check_messages_are_ordered_by_strip_then_terminal`</sub>
+- 配置比較用の複製シートの端子台は、二重にチェックしない。 <sub>`copy_sheets_are_not_checked_twice`</sub>
+- プロジェクトの検証は、端子台の誤ったジャンパ指定を報告する。 <sub>`project_verification_reports_terminal_strip_problems`</sub>
+- 配線の無い端子は未接続ピンの指摘に出るので、プロジェクトの検証で重ねて報告しない。 <sub>`project_verification_does_not_repeat_spare_terminals`</sub>
+- 他の部品の端子に直接重ねた端子は予備端子ではなく、重なった側にその端子が接続先として載る。電線の欄は空のまま。 <sub>`a_terminal_stacked_on_another_pin_shows_that_pin`</sub>
+- 他の部品の端子が重なっている端子は、端子台チェックで未結線 (予備端子) と報告されない。 <sub>`the_check_does_not_report_a_stacked_terminal_as_unconnected`</sub>
 
 ### 端子接続図
 
@@ -2308,6 +2443,9 @@
 - 線番を描かないシートでは、描かれない線番を「重なる文字」に数えない。 <sub>`hidden_wire_numbers_are_not_counted_as_text`</sub>
 - シート名の書き方では、タグ付きラベルの行き先も別の文字の矩形として測られ、広がった旗に合わせて名前の矩形も動く。自動の行き先はラベル名で渡せる。 <sub>`the_destination_inside_a_flag_is_measured`</sub>
 - 自分の tag_dest は、自動の行き先が無くても測られる。 <sub>`an_own_tag_dest_is_measured_without_automatic_ones`</sub>
+- 渡りで線番5と6の配線がつながっているとき、描かれる2つの番号が、それぞれの位置で測られる。 <sub>`both_wire_numbers_of_a_jumpered_net_are_measured`</sub>
+- つながっていない2本の配線がどちらも線番5のとき、描かれる2つの5が両方とも測られる。 <sub>`the_same_number_on_two_nets_is_measured_twice`</sub>
+- 渡りのネットの2つ目の線番に注記を重ねると、文字の重なりとして数えられる。 <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
 
 ### 整えバリアント (シート複製 / 採用)
 
@@ -2376,6 +2514,9 @@
 - 同じ参照記号の部分表示を1枚のシートに何個置いても、1つの部品なので参照記号の重複とは指摘しない。 <sub>`views_of_one_reference_on_one_sheet_are_not_duplicates`</sub>
 - 部分表示が普通のシンボルと参照記号を分け合っているときは、今までどおり重複として指摘する。 <sub>`a_view_and_a_plain_symbol_of_one_reference_are_duplicates`</sub>
 - 部分表示と、同じ参照記号の普通のシンボルが別々のシートにあると、プロジェクトの検証が重複として1件だけ指摘し、両方を挙げる。 <sub>`a_view_and_a_plain_symbol_on_two_sheets_are_one_duplicate`</sub>
+- 図面に配置したPLCモジュールと、生成したI/O図面の同じモジュールは、同じ参照記号を使っても重複とは指摘しない。 <sub>`a_placed_plc_module_and_its_io_drawing_are_not_duplicates`</sub>
+- 入力モジュールと出力モジュールが同じ参照記号を使うと、重複として指摘する。 <sub>`an_input_and_an_output_plc_module_of_one_reference_are_a_duplicate`</sub>
+- PLCモジュールと普通のシンボルが同じ参照記号を使うと、重複として指摘する。 <sub>`a_plc_module_and_a_plain_symbol_of_one_reference_are_a_duplicate`</sub>
 - 1枚のシートに部分表示と普通のシンボルが既に同居していれば、別のシートにもう1つ部分表示があっても、指摘は1件のまま。 <sub>`a_mixed_reference_is_reported_once_even_across_sheets`</sub>
 - 同じ参照記号の部分表示を何枚かのシートに分けて置き、普通のシンボルが無ければ、重複とは指摘しない。 <sub>`views_on_several_sheets_are_not_duplicates`</sub>
 - 部分表示の印が無い普通のブロックを同じ参照記号で2個置いたときは、今までどおり重複として指摘する。 <sub>`two_plain_blocks_of_one_reference_are_still_duplicates`</sub>
@@ -2532,7 +2673,8 @@
 - コネクタ同士を結ぶ1本線ケーブルがあるシートで線番を振り直しても、配線は1, 2と飛ばずに番号が付く (配線の無い芯のネットは番号を使わない)。 <sub>`core_only_nets_take_no_wire_number`</sub>
 - 2つの USB ポートの間の配線は接点のネットを4つ運ぶが線番は1つで、次の配線には次の番号が付く。 <sub>`a_usb_wire_between_two_ports_gets_one_wire_number`</sub>
 - 渡りでつないだ端子は1つのネットなので、自動採番では両方の端子の配線に同じ線番が入る。 <sub>`jumpered_terminals_get_one_wire_number`</sub>
-- 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など)、追い番では上のネットが番号を保ち、下のネットには新しい番号が付く。 <sub>`append_renumbers_the_second_net_with_a_duplicate_number`</sub>
+- 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など) も、追い番ではどちらの番号も変わりません。 <sub>`append_keeps_a_duplicate_number_on_two_nets`</sub>
+- 振り直しでは、固定した番号が別々の2つのネットにある場合、上のネットだけがその番号を保ちます。 <sub>`renumber_keeps_a_duplicate_fixed_number_on_the_upper_net_only`</sub>
 - 別々の2つのネットに付いた同じ手書きの名前は、そのまま残る。 <sub>`a_hand_written_name_on_two_nets_is_left_alone`</sub>
 - 固定する線番に入れていない手入力の番号は、振り直しのプレビューに「変わる線番」として出る。 <sub>`preview_lists_a_number_that_is_not_fixed`</sub>
 - 固定した線番はその配線に残り、ほかのネットには使われない。 <sub>`a_fixed_number_is_kept_and_not_reused`</sub>
@@ -2540,7 +2682,22 @@
 - プレビューの内容を反映すると、プレビューに出たとおりの線番が書き込まれる。 <sub>`applying_the_preview_writes_the_previewed_numbers`</sub>
 - 固定する線番が無ければ、プレビューは実際の振り直しと同じ結果になる。 <sub>`preview_without_fixed_numbers_matches_renumbering`</sub>
 - 図面全体の採番では、配置比較用の複製シートの配線は変わらない。 <sub>`numbering_the_project_skips_layout_comparison_copies`</sub>
-- 追い番では、ラベル名が5のネットが別にあるとき、線番5のネットに新しい番号が付く。 <sub>`append_renumbers_a_net_whose_number_is_the_label_of_another_net`</sub>
+- 追い番では、ラベル名が5のネットが別にあっても、線番5のネットの番号は変わりません。 <sub>`append_keeps_a_number_that_is_the_label_of_another_net`</sub>
+- 追い番では、渡りで1つのネットになった線番5と6の配線は、どちらも番号が変わりません。 <sub>`append_keeps_both_numbers_of_a_jumpered_net`</sub>
+- 番号が2種類あるネットの番号の無い配線には、渡りを越えずに直接つながる配線の番号が付きます。 <sub>`append_gives_a_wire_the_number_of_its_own_side_of_a_jumper`</sub>
+- 番号が2種類あるネットで、渡りを越えずにつながる配線に番号が無い配線は、番号が無いままになります。 <sub>`append_leaves_a_wire_empty_when_its_side_has_no_number`</sub>
+- 追い番では、接続点で出会う線番5と6の配線は番号が変わらず、両方につながる番号の無い配線は空のままになります。 <sub>`append_leaves_an_ambiguous_wire_at_a_junction_empty`</sub>
+- 追い番では、ネットラベルが付いたネットの配線に書いた番号は、ほかのネットには使いません。 <sub>`append_does_not_reuse_a_number_printed_on_a_labelled_net`</sub>
+- 振り直しでは、線番5と6だった渡りのネットの配線すべてに、同じ新しい番号が付きます。 <sub>`renumber_gives_a_jumpered_net_one_new_number`</sub>
+- 番号が2種類あるネットの追い番を元に戻すと、すべての配線が実行前の状態に戻ります。 <sub>`undo_restores_a_net_with_two_numbers`</sub>
+- 追い番のプレビューには番号が付く配線だけが出て、番号のある配線は出ません。 <sub>`append_preview_never_lists_a_numbered_wire`</sub>
+- 食い違いの一覧には、シートと、1つのネットで出会っている番号が出ます。 <sub>`conflicting_numbers_are_listed_per_sheet`</sub>
+- どのネットの番号も1種類の図面では、食い違いは出ません。 <sub>`a_clean_drawing_has_no_conflicts`</sub>
+- 存在しないシートの食い違いを調べると、空の一覧になります。 <sub>`conflicts_of_an_unknown_sheet_are_empty`</sub>
+- 1枚のシートだけのプレビューでは、ほかのシートで使っている番号を避けた番号が出ます。 <sub>`preview_of_one_sheet_skips_numbers_used_on_other_sheets`</sub>
+- 1枚のシートのプレビューを反映した図面は、そのシートを実際に採番した図面と同じになります。 <sub>`preview_of_one_sheet_matches_numbering_that_sheet`</sub>
+- シートのプレビューでは、同じ回路である配置比較用の複製シートの番号は避けません。 <sub>`preview_of_one_sheet_ignores_its_own_layout_copy`</sub>
+- 存在しないシートのプレビューは、空の一覧になります。 <sub>`preview_of_an_unknown_sheet_is_empty`</sub>
 
 ### wire_note
 
@@ -2608,6 +2765,10 @@
 - ラベル自身の tag_dest は、どちらの書き方でも自動の行き先に代わって使われ (他のシートに同名が無くても)、空白なら自動になる。 <sub>`tag_dest_replaces_the_automatic_destination`</sub>
 - タグの無いラベルは、どちらの書き方でもゾーン住所のままで、タグの無いラベルの tag_dest は無視される。 <sub>`untagged_labels_keep_the_zone_address`</sub>
 - ゾーン住所の書き方は寸法計算へ自動の行き先を渡さず、シート名の書き方はラベル名ごとに渡す。 <sub>`automatic_destinations_for_measuring_follow_the_style`</sub>
+- 相互参照を出さない設定のシートでは、他のシートに同名のラベルがあっても、どのラベルの脇にも住所が出ない。 <sub>`a_sheet_without_cross_references_shows_no_label_address`</sub>
+- 相互参照を出さないシートでも、タグ付きラベルが自分の tag_dest に書いた行き先は出る。自動の行き先は出ない。 <sub>`no_cross_references_keeps_only_a_labels_own_destination`</sub>
+- あるシートで相互参照を出さなくしても、他のシートはそのまま。他のシートからは、そのシートのラベルを行き先として数える。 <sub>`hiding_cross_references_on_one_sheet_leaves_the_others_alone`</sub>
+- 相互参照を出さないシートでは、別のシートにもある参照記号に住所が付かない。もう一方のシートには従来どおり付く。 <sub>`a_sheet_without_cross_references_shows_no_device_address`</sub>
 - 同じ参照記号の部分表示は、1つの部品を分けて描いたものであって参照記号の繰り返しではないので、お互いの場所の表記 (/2.B3 など) を出さない。 <sub>`views_show_no_location_text`</sub>
 - プロジェクトのネットリストは、すべての部分表示のピンを共通の1つの参照記号の下に並べ、ラベルでシートをまたいでつながるネットは1つのままになる。 <sub>`the_project_netlist_joins_the_pins_of_all_views_under_one_reference`</sub>
 - プロジェクト全体のネットリストには、配置比較用の複製シートは含まれない。 <sub>`the_project_netlist_skips_layout_comparison_copies`</sub>
@@ -2615,6 +2776,10 @@
 - 複製シートには元のシートと同じ相手先が表示され、元のシートは相手先にならない。 <sub>`a_copy_sheet_shows_the_cross_references_of_its_original`</sub>
 - クロスリファレンス表では、端子番号を振り直した端子が新しい端子番号で書かれる。 <sub>`the_cross_reference_table_uses_renumbered_terminal_numbers`</sub>
 - クロスリファレンス表の接続先と線番は、番号の順に並ぶ (R2はR10より前、2は10より前)。 <sub>`the_cross_reference_table_lists_pins_and_numbers_in_number_order`</sub>
+- 同じラベルの所在は、ゾーンの列を数の大きさで比べて並ぶので、2列目は10列目より前になる。 <sub>`label_places_are_ordered_by_zone_number`</sub>
+- 同じゾーンにある同じラベルの所在は、内部のidに関係なく、上から下、同じ高さなら左から右の順に並ぶ。 <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
+- 同じ参照記号の機器の所在も同じ順に並ぶ。ゾーンの列は数の大きさで、同じゾーンの中では位置で比べる。 <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
+- プロジェクト全体のネットリストでも、1つのネットのラベルの所在はゾーンの列を数の大きさで比べて並ぶ。ラベル名が複数あるネットでも同じ。 <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
 
 
 ## 自動化API (MCP / REST)
@@ -2749,6 +2914,7 @@
 - POST /api/v1/export/report は帳票1種をCSVまたは図枠付きPDFで書き出し、図面である端子接続図のCSVは拒否する。 <sub>`export_report_writes_csv_and_pdf_per_report`</sub>
 - POST /api/v1/export/report の部品表は、部品DBからメーカ・品名・単価・金額・購入先の欄を埋め、部品DBに無い型番ではそれらを空欄にする。 <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
 - POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_takes_operated_devices`</sub>
+- POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 
 ### 回路マクロ (REST)
 
@@ -3190,9 +3356,9 @@
 - 保存時に設定ディレクトリが無ければ作成される。 <sub>`save_creates_the_settings_directory`</sub>
 - 空白の実行ファイルパスは保存されず正規化で除去される。 <sub>`normalized_drops_blank_paths`</sub>
 - 設定ファイルパスは環境変数の上書きに従う。 <sub>`settings_path_honors_the_env_override`</sub>
-- UIの既定言語は英語 (en)。 <sub>`default_language_is_english`</sub>
-- 言語フィールド追加前に保存された設定ファイルは英語 (en) として読み込まれる。 <sub>`old_settings_file_without_language_loads_as_english`</sub>
-- 言語タグは正規化で小文字になり、空白だけの入力は英語 (en) に戻る。 <sub>`language_is_normalized_to_lowercase_and_blank_becomes_english`</sub>
+- 利用者が言語を選ぶまでは言語を保存せず、画面はシステムの言語で表示される。 <sub>`default_language_is_unset_so_the_system_language_is_used`</sub>
+- 言語フィールド追加前に保存された設定ファイルは、言語を選んでいない状態として読み込まれる。 <sub>`old_settings_file_without_language_loads_with_no_language_chosen`</sub>
+- 言語タグは正規化で小文字になり、空白だけの入力は「言語を選んでいない」状態に戻る。 <sub>`language_is_normalized_to_lowercase_and_blank_becomes_unset`</sub>
 - 言語の選択は保存して読み直しても保持される。 <sub>`language_round_trips_through_save_and_load`</sub>
 - 既定では追加の知識ファイルは未設定(同梱の規格ノートだけを使う)。 <sub>`default_knowledge_path_is_unset`</sub>
 - 知識ファイルの項目が無い旧い設定ファイルは、未設定として読み込まれる。 <sub>`old_settings_file_without_knowledge_path_loads_unset`</sub>
@@ -3223,6 +3389,8 @@
 - 既定図枠のidは前後の空白が取り除かれ、空欄は空のidではなく「既定なし」になる。 <sub>`default_frame_template_is_trimmed_and_blank_means_unset`</sub>
 - 選んだ既定の図枠テンプレートは、設定を保存して読み直しても残っている。 <sub>`default_frame_template_round_trips_through_save_and_load`</sub>
 - 既定では起動時に新しい版を確認する。この項目が無かった頃の設定ファイルも「確認する」として読む。 <sub>`update_checks_are_on_by_default_and_for_old_settings_files`</sub>
+- 既定では5分ごとに自動保存する。この項目が無かった頃の設定ファイルも同じになる。 <sub>`autosave_is_on_every_five_minutes_by_default_and_for_old_settings_files`</sub>
+- 自動保存の間隔が1〜60分の外なら、範囲の端に直される。 <sub>`autosave_interval_is_kept_between_1_and_60_minutes`</sub>
 
 ### tool_bridge
 
@@ -3597,6 +3765,11 @@
 - block_number_align が "edge" なら、外の番号は外形の辺から0.5mm外で終わり、箱から離れる向きへ伸びる (左右とも)。上下の番号は変わらない <sub>`block pin rows and text size (Rust twin)`</sub>
 - block_number_align が無い・"edge" 以外のときは、今までと全く同じ絵になり、断りもしない <sub>`block pin rows and text size (Rust twin)`</sub>
 - 2mm を明示しても今までと同じ絵になる (属性を使わないブロックは変わらない) <sub>`block pin rows and text size (Rust twin)`</sub>
+- 日本語の画面では、シンボルの日本語名を表示する <sub>`symbolDisplayName`</sub>
+- 日本語以外の画面では、シンボルの英語名を表示する <sub>`symbolDisplayName`</sub>
+- 日本語名が無いシンボルは、日本語の画面でも英語名を表示する <sub>`symbolDisplayName`</sub>
+- 定義が見つからないシンボルや名前の無いシンボルは、内部のidを表示せず、名前なしとして扱う <sub>`symbolDisplayName`</sub>
+- 極数で形が決まる端子台も、idではなく名前を表示する <sub>`symbolDisplayName`</sub>
 
 ### frameEditor
 
@@ -3645,6 +3818,9 @@
 - ゾーンの目盛文字は数字なら1,2,3…、英字ならA,B,C…でZの次はAへ戻る <sub>`図枠テンプレート (jis-a3の既定値)`</sub>
 - 表題欄の自由な欄は {field.名前} で解決され、無い名前は空文字になる <sub>`表題欄のバインド解決`</sub>
 - 説明書きのバインドはすべて値になる (プロジェクト名・シート番号/総数・シート名・最新改訂・表題欄の全欄) <sub>`表題欄のバインド解決`</sub>
+- 配置比較用の複製シートは全シート数に数えないので、シート1枚と複製2枚なら元のシートの全シート数は1になる <sub>`表題欄のバインド解決`</sub>
+- 複製シートの全シート数は、そのシート自身の番号より小さくならない <sub>`表題欄のバインド解決`</sub>
+- 複製シートが途中にあるときの全シート数は、複製でない最後のシートの番号になる <sub>`表題欄のバインド解決`</sub>
 - {date} {scale} {designer} {approver} は表題欄の日付・尺度・設計・承認の別名として同じ値になる <sub>`表題欄のバインド解決`</sub>
 - 知らないバインドはエラーにならず空文字になる (テンプレートに書き間違いがあっても図面は出せる) <sub>`表題欄のバインド解決`</sub>
 - バインドの無い文字はそのまま出て、閉じ括弧の無い「{」は行の残りを飲み込まずそのまま残る <sub>`表題欄のバインド解決`</sub>
@@ -3863,6 +4039,7 @@
 - 同じ参照記号を持つコイルと接点は、1つのリレーデバイスとしてまとめられる。 <sub>`relayXref`</sub>
 - リレーのコイル・接点以外のシンボルは、リレーデバイスには含まれない。 <sub>`relayXref`</sub>
 - デバイスの接点はシート順→ゾーン順に並ぶので、端子対の連番は図面の読み順どおりになる。 <sub>`relayXref`</sub>
+- 同じゾーンにある接点は、内部のidに関係なく、上から下、同じ高さなら左から右の順に番号が付く。 <sub>`relayXref`</sub>
 - 端子対はIEC 60947-1に従い、先頭の数字が接点の連番、末尾がa接点なら3/4・b接点なら1/2になる。 <sub>`relayXref`</sub>
 - コイル下の接点マップには、配置済みの接点が端子対と図面上の住所とともに並ぶ。 <sub>`relayXref`</sub>
 - 部品の接点構成が分かっているときは、まだ使っていない接点も行として並び、所在の代わりに「—」が入る。 <sub>`relayXref`</sub>
@@ -3888,6 +4065,9 @@
 - 型番があるとヘッダは2行になり、内容で外形がピン間隔より広がっても引き出し線でピンは外形まで届く。 <sub>`relayXref`</sub>
 - 行の仕切り線はコイルの引き出し線が付く高さには来ないので、2本の引き出し線が1本の線で繋がって見えることはない <sub>`relayXref`</sub>
 - 実機ブロックの接点の行はヘッダ行のすぐ下に続き、外形全体の高さは隙間なく全ての行をちょうど覆う。 <sub>`relayXref`</sub>
+- 相互参照を出さない設定のシートには、コイルの下の接点表も、接点の脇のコイルの所在も出ない <sub>`相互参照を出さないシートのリレー`</sub>
+- 相互参照を出さないシートにある接点も、他のシートの接点表には従来どおり並ぶ <sub>`相互参照を出さないシートのリレー`</sub>
+- 相互参照を出さないシートの実機ブロックには、端子と未使用の接点の「—」は残り、使用中の接点の所在は空欄になる <sub>`相互参照を出さないシートのリレー`</sub>
 
 ### renderer
 
@@ -4254,6 +4434,20 @@
 - Ctrl を押しながらマウスホイールを1段回すと、1段分だけ拡大する (一気に上限まで飛ばない) <sub>`deciding what a wheel event does`</sub>
 - macOS のマウスをゆっくり1段回したとき (細かい値で届く) も、移動ではなく1段分の拡大になる <sub>`deciding what a wheel event does`</sub>
 - トラックパッドの2本指スクロール (wheelDeltaY が deltaY のちょうど -3倍) は、値が小さくても移動のまま <sub>`deciding what a wheel event does`</sub>
+- Shift を押しながらのマウスホイール (macOS では横方向の移動量として届く) は、表示を横へ移動する <sub>`deciding what a wheel event does`</sub>
+- Ctrl を押しながらの行単位のマウスホイールは、3行を1段として拡大縮小する <sub>`deciding what a wheel event does`</sub>
+- ピンチ (Ctrl 付きで届く細かい移動量) は、wheelDeltaY の値に関係なく指の動きの量で拡大縮小する <sub>`deciding what a wheel event does`</sub>
+- 移動量が数値でないイベントでは、表示を動かさない <sub>`deciding what a wheel event does`</sub>
+- 指を置いただけ (ジェスチャの開始) では拡大縮小しない <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 指を開くと、開いた割合だけ拡大する <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 指を閉じると、閉じた割合だけ縮小する <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 続けて届くイベントでは、前のイベントからの変化分だけ拡大する (合計が指の開き具合と同じになる) <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 1回のイベントでは、2倍・半分までしか拡大縮小しない <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 指の開き具合が変わらないイベントでは何もしない <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 新しいピンチを始めると、前のピンチの開き具合を引き継がない <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 同じピンチが Ctrl+ホイールでも届く環境では、ジェスチャイベントの側では拡大しない (2回拡大しない) <sub>`deciding what a WebKit pinch gesture does`</sub>
+- Ctrl+ホイールの拡大から250ミリ秒たてば、ジェスチャイベントのピンチで拡大できる <sub>`deciding what a WebKit pinch gesture does`</sub>
+- 開き具合が0以下や数値でないイベントは無視する <sub>`deciding what a WebKit pinch gesture does`</sub>
 
 ### wireLegend
 
@@ -4357,6 +4551,12 @@
 - 同名ラベルを2つ持つシートは1回だけ並び、シート名が空ならシート番号が使われる <sub>`sheetXrefs for tagged labels`</sub>
 - tag_dest は、どちらの書き方でも自動の行き先に代わって使われ、空白なら自動になる <sub>`sheetXrefs for tagged labels`</sub>
 - タグの無いラベルは、どちらの書き方でもゾーン住所のままで、tag_dest は無視される <sub>`sheetXrefs for tagged labels`</sub>
+- 相互参照を出さない設定のシートでは、他のシートに同名のラベルがあっても、タグの無いラベルにもタグ付きラベルにも自動の住所・行き先が出ない <sub>`sheets that hide cross-references`</sub>
+- 相互参照を出さないシートでも、タグ付きラベルが自分の tag_dest に書いた行き先は出る <sub>`sheets that hide cross-references`</sub>
+- あるシートで相互参照を出さなくしても、他のシートはそのシートのラベルを行き先として数える <sub>`sheets that hide cross-references`</sub>
+- 相互参照を出さないシートでは、別のシートにもある参照記号に住所が付かない。もう一方のシートには従来どおり付く <sub>`sheets that hide cross-references`</sub>
+- 同じラベルの所在は、ゾーンの列を数の大きさで比べ、同じゾーンの中では上から下、左から右の順に並ぶ <sub>`所在の並び順`</sub>
+- 同じ参照記号の機器の所在も、ゾーンの列の数、同じゾーンの中では位置の順に並ぶ <sub>`所在の並び順`</sub>
 
 ### blocks
 
@@ -4375,6 +4575,16 @@
 - リンクはhttp(s)だけをリンクにし、javascript:・file:・data:はただの文字にする <sub>`reply markdown`</sub>
 - 画像は読み込まず、代替文字を表示したリンクにする <sub>`reply markdown`</sub>
 - 外部で開いてよいURLはhttp(s)だけ <sub>`reply markdown`</sub>
+
+### TerminalCheckList
+
+- 端子台チェックの指摘は、1件ごとに重要度の印、内容の文、対象の説明を表示する <sub>`terminal block check findings`</sub>
+- 指摘の文に内部のコード(terminal.unconnected など)は表示しない <sub>`terminal block check findings`</sub>
+- 知らないコードの指摘も、汎用の文と説明で表示する <sub>`terminal block check findings`</sub>
+- 指摘が1件も無いときは、一覧を表示しない <sub>`terminal block check findings`</sub>
+- チェック結果は、指摘の配列でも、配列を包んだ形でも読める <sub>`check result shapes`</sub>
+- 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
+- 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
 
 ### deadControls
 
@@ -4396,6 +4606,10 @@
 - 内部コードそのものを画面の文として返すことはない。 <sub>`diagnostic titles`</sub>
 - 知らない重さには中立の印を付ける。 <sub>`diagnostic titles`</sub>
 - 検証とシミュレーションが出す指摘には、すべての言語で見出しがある。 <sub>`diagnostic titles`</sub>
+
+### dialogFooter
+
+- どのダイアログとポップオーバーでも、フッタは実行するボタン(保存、適用、OKなど)を先に、「キャンセル」をその右に並べる <sub>`dialog footers`</sub>
 
 ### ファイル操作のショートカット
 
@@ -4430,6 +4644,21 @@
 - EnterとSpaceは、選んでいるボタンを押す動作のまま使える <sub>`keys while the unsaved changes dialog is open`</sub>
 - フォーカスは、最後のボタンの次に最初のボタンへ、最初のボタンの前に最後のボタンへ移る <sub>`keys while the unsaved changes dialog is open`</sub>
 - ダイアログのボタン以外にフォーカスがあるときは、Tabで最初のボタンへ移る <sub>`keys while the unsaved changes dialog is open`</sub>
+
+### modalRegistry
+
+- ダイアログが1つも開いていなければ、図面のキー操作は止まらない <sub>`the registry of open dialogs`</sub>
+- 登録したダイアログが開くと、開いている間だけ「ダイアログが開いている」と判定する <sub>`the registry of open dialogs`</sub>
+- 登録した時点ですでに開いているダイアログも、開いていると判定する <sub>`the registry of open dialogs`</sub>
+- Esc は最後に開いたダイアログだけを閉じる (下のダイアログは開いたまま) <sub>`the registry of open dialogs`</sub>
+- 登録の順ではなく、開いた順で最前面を決める <sub>`the registry of open dialogs`</sub>
+- 閉じる処理が確認を出して開いたままにするダイアログは、開いていると判定し続ける <sub>`the registry of open dialogs`</sub>
+- ダイアログが開いている間は、新規・開く・保存のショートカットが効かない <sub>`the registry of open dialogs`</sub>
+- 開いたままの「元に戻す」は、それを受け付けるダイアログ (端子台エディタ) が最前面のときだけ効く <sub>`the registry of open dialogs`</sub>
+- 開いたまま画面から外されたダイアログは、台帳から消える <sub>`the registry of open dialogs`</sub>
+- 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
+- テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
+- 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
 
 ### partRating
 
@@ -4480,9 +4709,27 @@
 - 1本線のケーブル (run_cable) のプロパティを書き換えても、種類・区間・芯の行き先はそのまま残る <sub>`cableUpdateCommand`</sub>
 - 銘板の文字・文字高・位置・追従・型番を1回のupdate_entityで書き、空の2行目は付けない <sub>`nameplateUpdateCommand`</sub>
 - 文字高が正の数でなければ、また何も変えていなければ図面を変えない <sub>`nameplateUpdateCommand`</sub>
+- 編集できる項目が無い要素(ジャンクション、寸法、盤の凡例表、電線品番の凡例)では「適用」ボタンを表示しない <sub>`hasApplicableProperties`</sub>
+- 編集できる項目がある要素(配線、シンボル、テキスト、盤の部品など)では「適用」ボタンを表示する <sub>`hasApplicableProperties`</sub>
+- プロパティの「シンボル」欄には、内部のidではなくシンボルの名称を表示する(日本語の画面では日本語名) <sub>`symbolDisplayName`</sub>
+- ライブラリに無いシンボルは、見分けられるようにidをそのまま表示する <sub>`symbolDisplayName`</sub>
+
+### recoveryScreens
+
+- ファイル名とフォルダ、選んだ行の内訳、3つのボタンを表示する <sub>`recovery dialog`</sub>
+- 一度も保存していない図面は、その旨を表示し、最後に保存した日時は「なし」になる <sub>`recovery dialog`</sub>
+- 起動時は前回の終了を知らせ、リボンから開いたときは残っている自動保存があることだけを知らせる <sub>`recovery dialog`</sub>
+- 読み込めない行は「読み込めません」と表示し、チェックできず、復元ボタンを押せない <sub>`recovery dialog`</sub>
+- ファイル名を題に出し、3種類の行と注意書き、2つのボタンを表示する <sub>`backup restore dialog`</sub>
+- 自動保存できていれば、時刻つきの「自動保存済み」を表示する <sub>`save state in the title bar`</sub>
+- 自動保存のあとに変更すると「未保存の変更があります」に戻る <sub>`save state in the title bar`</sub>
+- 保存に失敗すると「保存できませんでした」を表示する <sub>`save state in the title bar`</sub>
+- ホームタブに「復元」グループと「バックアップから復元...」を表示する <sub>`ribbon and settings`</sub>
+- 設定の「一般」に自動保存のオンオフと間隔があり、.bakを止めるチェックは置かない <sub>`ribbon and settings`</sub>
 
 ### ribbonCleanup
 
+- 「管理」タブのライブラリには、ユーザーのマクロを置くフォルダを開く「マクロのフォルダ」がある <sub>`ribbon`</sub>
 - 機能のない操作(部品DB管理・表題欄の編集・型番から挿入・複数母線・トリムなど)はリボンに表示しない <sub>`ribbon`</sub>
 - 選択ツールに切り替える大ボタンの表示名は「選択」になる <sub>`ribbon`</sub>
 - どのタブを開いても、押せるボタンが少なくとも1つ表示される <sub>`ribbon`</sub>
@@ -4505,6 +4752,9 @@
 - 変更があれば、保存先が未定でも「未保存」になる <sub>`title bar save state`</sub>
 - 一度も保存していない変更の無い図面には、状態を表示しない <sub>`title bar save state`</sub>
 - 文書名は開いているファイル名で、無ければプロジェクト名に拡張子を付ける <sub>`title bar save state`</sub>
+- 変更のあとに自動保存できていれば「自動保存済み」になる <sub>`title bar save state`</sub>
+- 未保存の変更があるときに保存に失敗すると、「自動保存済み」より先に「保存できませんでした」になる <sub>`title bar save state`</sub>
+- 保存に失敗しても、未保存の変更が無ければ「保存できませんでした」にはならない <sub>`title bar save state`</sub>
 
 ### sheetLabel
 
@@ -4648,6 +4898,8 @@
 - シートが無ければダイアログを出さずにログで案内する <sub>`file menu: シートの書き出し`</sub>
 - 書き出しに失敗したら理由をログに出す <sub>`file menu: シートの書き出し`</sub>
 - DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」をコマンドログに出す <sub>`file menu: シートの書き出し`</sub>
+- DXFやKiCadへの書き出しで書き出せなかった要素があると、警告のトーストで内容を表示する <sub>`file menu: シートの書き出し`</sub>
+- すべて書き出せたときは、トーストを表示しない <sub>`file menu: シートの書き出し`</sub>
 - 配線レイヤが決まらなかったDXF読み込みは、候補のレイヤ名をログで知らせて覚えておく <sub>`file menu: DXFの配線レイヤ`</sub>
 - 選んだレイヤで読み直すと、同じファイルをそのレイヤだけを配線として読み込む <sub>`file menu: DXFの配線レイヤ`</sub>
 - 直前のDXF読み込みが無ければ読み直しは何もしない <sub>`file menu: DXFの配線レイヤ`</sub>
@@ -4664,6 +4916,9 @@
 - 保存に失敗すると、理由と「名前を付けて保存」の操作を持つエラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
 - トーストには内部のエラー文字列を表示せず、ログにだけ残す <sub>`file menu: 失敗のトースト`</sub>
 - ファイルを開けなかったときは、エラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
+- KiCadやDXFの読み込みが終わると、読み込んだ件数をトーストで表示する <sub>`file menu: 失敗のトースト`</sub>
+- 読み込まなかった種類や注意があるときは、閉じるまで残る警告のトーストで内容を表示する <sub>`file menu: 失敗のトースト`</sub>
+- 読み込まなかった種類が多いときは、先頭の3件と残りの件数を表示する <sub>`file menu: 失敗のトースト`</sub>
 - 部品表の書き出しに失敗したときは、エラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
 
 ### logText
@@ -4730,7 +4985,11 @@
 
 ### i18n
 
-- UIの既定言語は英語で、フォールバックも英語 <sub>`i18n`</sub>
+- 英語のシステムでは英語で起動し、訳のない文言も英語で表示する <sub>`i18n`</sub>
+- どのカタログでも、ショートカットは「Cmd+Z」の形で書く(表示のときにOSの修飾キーへ置き換える。「⌘」「Ctrl+」「Strg+」の直書きは不可) <sub>`i18n`</sub>
+- 言語をまだ選んでいない設定(空)はシステムの言語で表示し、日本語のシステムでは日本語になる <sub>`i18n`</sub>
+- 設定で選んだ言語は、システムの言語より優先する <sub>`i18n`</sub>
+- 設定の言語が未対応の値なら、システムの言語にかかわらず英語で表示する <sub>`i18n`</sub>
 - 実装済みロケールは英語・日本語・中国語・スペイン語・フランス語・ドイツ語の6つ <sub>`i18n`</sub>
 - 全ロケールのカタログは英語とキーが完全に一致する(訳し漏れ・余分なキーをCIで検出) <sub>`i18n`</sub>
 - どのカタログでも文字列は空にできない(キーだけ足して訳し忘れることを防ぐ) <sub>`i18n`</sub>
@@ -4739,7 +4998,21 @@
 - 複数形の文(`|`区切り)は英語と同じ数の形を持つ <sub>`i18n`</sub>
 - コネクタの13種類はどれも全ロケールに表示名がある (ピン表エディタの選択肢) <sub>`i18n`</sub>
 - 言語名は各言語の自称で表示される(英語に翻訳しない) <sub>`i18n`</sub>
-- 言語タグは大文字・余白があっても解決でき、未知・空の値は英語になる <sub>`i18n`</sub>
+- 言語タグは大文字・余白があっても解決でき、未知の値は英語になる <sub>`i18n`</sub>
+
+### platform
+
+- macOSでは、ショートカットを「Cmd+Z」のように表示する <sub>`shortcut labels`</sub>
+- WindowsとLinuxでは、同じショートカットを「Ctrl+Z」のように表示する <sub>`shortcut labels`</sub>
+- 1つの文にショートカットが複数あっても、すべてOSの表記になる <sub>`shortcut labels`</sub>
+- ショートカットを含まない文は、どのOSでも変わらない <sub>`shortcut labels`</sub>
+- macOSとiPadはCmdを使う環境、WindowsとLinuxはCtrlを使う環境と判定する <sub>`host environment`</sub>
+- システムの言語は優先順の一覧で読み、一覧が無ければ単独の言語を使う <sub>`host environment`</sub>
+- テストの実行中は、実行するOSや言語にかかわらずmacOS・英語として扱う <sub>`host environment`</sub>
+- 日本語のシステムでは、初回から日本語で表示する <sub>`system language`</sub>
+- 地域や文字の指定が付いた言語は、言語の部分だけで選ぶ <sub>`system language`</sub>
+- 最優先の言語が未対応なら、次に優先する対応済みの言語で表示する <sub>`system language`</sub>
+- 対応済みの言語が1つも無いシステムでは、英語で表示する <sub>`system language`</sub>
 
 ### chat
 
@@ -4851,7 +5124,12 @@
 - 図枠テンプレートを差し替えるパッチはミラーへ反映され、undoでも即座に元へ戻る <sub>`document store`</sub>
 - text_font_changed のパッチで、プロジェクトの書体の設定が切り替わり、undoで元へ戻る <sub>`document store`</sub>
 - 起動時に図枠テンプレートの一覧を読み込み、以降の描画はその定義で行う <sub>`document store: 図枠テンプレートの解決`</sub>
+- シートが自分の図枠テンプレートを持てば、そのシートを開いている間はその図枠で描く。持たないシートはプロジェクトの図枠に従う <sub>`document store: 図枠テンプレートの解決`</sub>
 - 図枠テンプレートの一覧が読めなくても図面は開ける(同梱のjis-a3で描く) <sub>`document store: 図枠テンプレートの解決`</sub>
+- 図枠テンプレートの一覧が読めなかったときは、標準の図枠で表示することを警告のトーストで伝える <sub>`document store: 図枠テンプレートの解決`</sub>
+- 図枠テンプレートの一覧が読めたときは、トーストを出さない <sub>`document store: 図枠テンプレートの解決`</sub>
+- シンボルの一覧が読めなかったときは、失敗をトーストで伝え、今の一覧のまま続ける <sub>`document store: 図枠テンプレートの解決`</sub>
+- シンボルの一覧を読み直せたときは、新しい一覧に替わり、トーストは出ない <sub>`document store: 図枠テンプレートの解決`</sub>
 - プロジェクトが選んでいる図枠テンプレートの定義が、図面の描画に使われる <sub>`document store: 図枠テンプレートの解決`</sub>
 - 図枠テンプレートが未指定なら同梱のjis-a3で描く(従来どおりの見た目) <sub>`document store: 図枠テンプレートの解決`</sub>
 - 他所で作った図面が知らない図枠idを持っていても、jis-a3で開けて図面は失われない <sub>`document store: 図枠テンプレートの解決`</sub>
@@ -4865,6 +5143,12 @@
 - 読み直したあとも、表示中のシートが残っていればそのシートを表示し続け、消えた要素は選択から外す <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 読み直しの途中に届いた古い通知は、読み直した図面へ重ねて当てない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - AIや外部ツールの編集が届いたら「元に戻す」が使えるようになる (可否は図面の側から受け取る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- AIや外部ツールが編集すると、やり直しの履歴は消えるので「やり直し」は使えなくなる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- AIや外部ツールが「元に戻す」を実行して履歴が空になると、「元に戻す」は使えなくなり「やり直し」が使える <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- すでに適用した変更通知がもう一度届いても、履歴の状態は問い合わせない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 外からの編集が続けて届いたときは、最後に問い合わせた履歴の状態を表示する (古い答えが後から届いても戻らない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 履歴の状態を問い合わせている間に自分で編集したときは、編集後の状態を表示する (問い合わせの古い答えで上書きしない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 履歴の状態を取得できなかったときは、今の表示のまま続ける <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 元に戻したあとの「元に戻す」「やり直し」の可否は、図面の側の履歴から受け取る <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
@@ -4949,6 +5233,9 @@
 - 接続先と線番は図面から読んだ値で、編集はできない (読み取り専用の列) <sub>`PLC I/O assignment editor`</sub>
 - 「自動採番で埋める」は開始アドレスから全行のアドレスを埋め、信号名とコメントは触らない <sub>`PLC I/O assignment editor`</sub>
 - 開始アドレスを変えて自動採番すると、その番号から続けて振られる <sub>`PLC I/O assignment editor`</sub>
+- アドレス体系に合わない開始アドレスで自動採番するとエラーになり、表は変わらない <sub>`PLC I/O assignment editor`</sub>
+- 開始アドレスが空欄なら先頭のアドレスから採番し、前のエラーは消える <sub>`PLC I/O assignment editor`</sub>
+- 8進の最後の桁の7は開始アドレスにでき、その次はX10になる <sub>`PLC I/O assignment editor`</sub>
 - 保存はset_plc_assignmentsコマンド1回で、編集した表がまとめてプロジェクトへ入る <sub>`PLC I/O assignment editor`</sub>
 - 保存しても他のモジュールの行は順番も中身もそのまま残る <sub>`PLC I/O assignment editor`</sub>
 - すでにある行はidを引き継ぐので、保存し直しても表の同一性が保たれる <sub>`PLC I/O assignment editor`</sub>
@@ -4969,6 +5256,18 @@
 - 「プロジェクトに保存」を外して生成すると、設定は保存しない <sub>`PLC I/O sheet generation settings`</sub>
 - 未保存の編集があれば、生成の前に割付表を保存する (図面のラベルが下書きと一致する) <sub>`PLC I/O sheet generation settings`</sub>
 - 部品DBに無い型番のモジュールは、種別どおりの既定のアドレス体系 (三菱) で扱う <sub>`PLC I/O sheet generation settings`</sub>
+- 保存していない編集があるまま閉じると、表の名前を示して保存するかを確認する <sub>`PLC I/O editor with unsaved changes`</sub>
+- 確認で「保存」を選ぶと、割付表を保存してから閉じる <sub>`PLC I/O editor with unsaved changes`</sub>
+- 保存に失敗したら閉じずに、入力した内容とエラーを残す <sub>`PLC I/O editor with unsaved changes`</sub>
+- 確認で「保存しない」を選ぶと、何も保存せずに閉じる <sub>`PLC I/O editor with unsaved changes`</sub>
+- 確認で「キャンセル」を選ぶと、表は開いたままで入力した内容も残る <sub>`PLC I/O editor with unsaved changes`</sub>
+- 編集していなければ、確認せずにそのまま閉じる <sub>`PLC I/O editor with unsaved changes`</sub>
+- 保存していない編集があるまま別のモジュールを選ぶと、切り替える前に保存するかを確認する <sub>`PLC I/O editor with unsaved changes`</sub>
+- モジュールの切り替えで「保存」を選ぶと、元のモジュールの表を保存してから切り替える <sub>`PLC I/O editor with unsaved changes`</sub>
+- モジュールの切り替えで保存に失敗したら、切り替えずに入力した内容を残す <sub>`PLC I/O editor with unsaved changes`</sub>
+- モジュールの切り替えで「保存しない」を選ぶと、何も保存せずに切り替える <sub>`PLC I/O editor with unsaved changes`</sub>
+- モジュールの切り替えで「キャンセル」を選ぶと、元のモジュールと入力した内容が残る <sub>`PLC I/O editor with unsaved changes`</sub>
+- 編集していなければ、確認せずにそのままモジュールを切り替える <sub>`PLC I/O editor with unsaved changes`</sub>
 
 ### プロジェクトファイル (開く/保存/最近使ったファイル)
 
@@ -5055,6 +5354,45 @@
 - プロバイダの状態からGeminiのモデルとキーの保存状況が分かる <sub>`Google Gemini provider`</sub>
 - キーが弾かれたときは、接続テストがGemini用の区分つきで失敗を返す <sub>`Google Gemini provider`</sub>
 
+### recovery
+
+- 未保存の変更があるときだけ、5分ごとに自動保存する <sub>`recovery store: autosave timer`</sub>
+- 前の自動保存から変更が無ければ、書き直さない <sub>`recovery store: autosave timer`</sub>
+- 「自動保存する」をオフにすると、変更があっても書かない <sub>`recovery store: autosave timer`</sub>
+- 間隔を変えると、新しい間隔で自動保存する <sub>`recovery store: autosave timer`</sub>
+- 自動保存に失敗したら、理由を知らせるトーストを1回だけ出す <sub>`recovery store: autosave timer`</sub>
+- 画面が図面の変化に追いついていなくて書けなかったときは、「自動保存済み」にせず、1秒後にもう一度書く <sub>`recovery store: autosave timer`</sub>
+- 保存できたら、この図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
+- 保存に失敗したら自動保存を残し、失敗の状態にする。次の保存が成功すると解除する <sub>`recovery store: when the entry is removed`</sub>
+- 新規作成で図面が入れ替わったら、前の図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
+- 画面の外から図面が入れ替わったときは、新しい図面を自動保存しても、保存しても、前の図面の自動保存を残す <sub>`recovery store: when the entry is removed`</sub>
+- 自動保存を書いている間に画面の外から図面が入れ替わっても、書き終わった前の図面の自動保存を残す <sub>`recovery store: when the entry is removed`</sub>
+- 新規作成の知らせが画面の外からの入れ替えと同じ形で先に届いても、前の図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
+- 自動保存を書いている間にウィンドウを閉じるときは、書き終わるのを待ってから削除する <sub>`recovery store: when the entry is removed`</sub>
+- 前回の起動で残った自動保存は、同じファイルを開いて編集し保存しても、削除しない <sub>`recovery store: when the entry is removed`</sub>
+- ウィンドウを閉じることが確定したら、この図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
+- いまの図面の自動保存を破棄すると、「自動保存済み」ではなくなる <sub>`recovery store: when the entry is removed`</sub>
+- 保存が終わったあとに書き終わった自動保存は、残さず削除する <sub>`recovery store: when the entry is removed`</sub>
+- 自動保存が残っていなければ、起動時にダイアログを出さない <sub>`recovery store: startup dialog`</sub>
+- 自動保存が残っていれば、起動時に1回だけダイアログを出し、読めるものにすべてチェックを付ける <sub>`recovery store: startup dialog`</sub>
+- 読み込めない行はチェックできず、復元もできない <sub>`recovery store: startup dialog`</sub>
+- 破棄すると指定した自動保存を削除し、残りが無くなればダイアログを閉じる <sub>`recovery store: startup dialog`</sub>
+- 復元した図面は、元の保存先を持つ未保存の状態で開き、自動保存はまだ残る <sub>`recovery store: restore`</sub>
+- 復元した図面を保存しないで閉じると、復元に使った自動保存は残り、次の起動時にまた選べる <sub>`recovery store: restore`</sub>
+- 確認でキャンセルしたあとに別の行を復元すると、あとで選んだ内容を読み直して開く <sub>`recovery store: restore`</sub>
+- 未保存の変更の確認でキャンセルすると、図面は入れ替わらない <sub>`recovery store: restore`</sub>
+- 確認で「保存」して自動保存が消えても、復元した内容をすぐに自動保存し直す <sub>`recovery store: restore`</sub>
+- 読み込みに失敗したら、図面は変えずに理由をトーストで知らせる <sub>`recovery store: restore`</sub>
+- 「バックアップから復元」は1つ前の保存を最初に選んだ状態で開く <sub>`recovery store: restore from backup`</sub>
+- 選んだバックアップを、元の保存先を持つ未保存の状態で開き、ファイルには書かない <sub>`recovery store: restore from backup`</sub>
+- 自動保存を選んで復元すると、自動保存がオフでも、次に保存したときにその自動保存を削除する <sub>`recovery store: restore from backup`</sub>
+- 読み込めないバックアップは選べない <sub>`recovery store: restore from backup`</sub>
+- 一度も保存していない図面では、残っている自動保存があれば「図面の復元」を開く <sub>`recovery store: restore from backup`</sub>
+- 一度も保存していない図面では、いま開いている図面自身の自動保存は一覧に出さない <sub>`recovery store: restore from backup`</sub>
+- 自動保存を書いている間に「バックアップから復元」を開いても、いま開いている図面自身の自動保存は出さない <sub>`recovery store: restore from backup`</sub>
+- 画面の外から図面が入れ替わると、残した前の図面の自動保存を、再起動しなくても一覧で選べる <sub>`recovery store: restore from backup`</sub>
+- 一度も保存していない図面で自動保存も無ければ、バックアップが無いことを知らせる <sub>`recovery store: restore from backup`</sub>
+
 ### 帳票 (部品表 / 電線リスト)
 
 - 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図 の9つ <sub>`report generation dialog store`</sub>
@@ -5093,6 +5431,7 @@
 
 ### AI設定
 
+- 既定では表示言語を選んでいない状態(空)で、画面はシステムの言語で表示される <sub>`settings store`</sub>
 - 既定値は自動適用・図面自動読み取りがON <sub>`settings store`</sub>
 - 図枠テンプレートのグローバル既定は初期状態では未設定(新しい図面は同梱のJIS A3図枠で始まる) <sub>`settings store`</sub>
 - 図枠選択ダイアログの「グローバル既定」は設定として保存され、以降の表示にも残る <sub>`settings store`</sub>
@@ -5223,6 +5562,8 @@
 - 図面が外から変わったら (undoやAIの編集) グリッドを取り直し、古いチェック結果は捨てる <sub>`terminal strip editor store`</sub>
 - 端子台エディタを閉じている間は図面が変わっても読み込みに行かない <sub>`terminal strip editor store`</sub>
 - 端子台チェックの結果は重大度ごとの件数に整形される <sub>`terminal strip editor store`</sub>
+- 端子台チェックの指摘は、エラー、警告、情報の順に並べて1件ずつ表示できる形で保持する <sub>`terminal strip editor store`</sub>
+- チェック結果が一覧を包んだ形で届いても、説明文の無い指摘があっても、指摘を表示できる <sub>`terminal strip editor store`</sub>
 - 問題が1件も無ければチェックは「問題なし」になる <sub>`terminal strip editor store`</sub>
 - 端子台を切り替えると選択と直前のチェック結果は消える <sub>`terminal strip editor store`</sub>
 - 端子台が1つも無いシートでは行が空になり、生成もチェックもできない <sub>`terminal strip editor store`</sub>
@@ -5297,6 +5638,12 @@
 - 回路図シートへ戻すと回路図タブとプロジェクトツリーへ戻る <sub>`シート種別に合わせた画面の切り替え`</sub>
 - 自分で開いた表示タブは盤シートを開いても勝手に切り替わらない <sub>`シート種別に合わせた画面の切り替え`</sub>
 - エージェントと会話中は左ドックのタブを取り上げない <sub>`シート種別に合わせた画面の切り替え`</sub>
+- 起動直後のステータスバーは、設定の言語が読み込まれたあと、その言語で基本の操作を案内する <sub>`ui store: the status bar message`</sub>
+- 起動時の案内は操作の記録には入らない <sub>`ui store: the status bar message`</sub>
+- 操作のメッセージが出ると、案内の代わりにそのメッセージを表示する <sub>`ui store: the status bar message`</sub>
+- メッセージを消すと基本の案内へ戻り、記録は残る <sub>`ui store: the status bar message`</sub>
+- メッセージを消したあとに出たメッセージは表示する <sub>`ui store: the status bar message`</sub>
+- 記録が上限の200件を超えても、新しいメッセージを表示する <sub>`ui store: the status bar message`</sub>
 
 ### unsavedConfirm
 
@@ -5312,6 +5659,8 @@
 - 「更新して再起動」はダウンロードの進み具合を数え、入れ替えが済んだらアプリを再起動する <sub>`updates store`</sub>
 - 未保存の図面があるときは「保存 / 保存しない / キャンセル」を確認し、キャンセルならダウンロードしない <sub>`updates store`</sub>
 - 確認で「保存」を選ぶと、図面を保存してから更新を始める <sub>`updates store`</sub>
+- 「保存しない」を選んで更新すると、再起動の直前にこの図面の自動保存を削除する <sub>`updates store`</sub>
+- ダウンロードの間に図面を編集したら、その内容を自動保存してから再起動し、次の起動時に復元できるようにする <sub>`updates store`</sub>
 - ダウンロードや入れ替えに失敗したら理由を出し、再起動しない <sub>`updates store`</sub>
 - 「後で」を押した版は、この起動中は通知を出さない <sub>`updates store`</sub>
 - Linuxの.deb/.rpmでは入れ替えず、リリースページを開くだけにする <sub>`updates store`</sub>
@@ -5392,9 +5741,39 @@
 - ネットラベルは回転すると向きが90度増える <sub>`transforming other entities`</sub>
 - ネットラベルは左右反転で0度と180度が、上下反転で90度と270度が入れ替わる <sub>`transforming other entities`</sub>
 - テキストは回転しても位置だけが変わり、文字の向きは変わらない <sub>`transforming other entities`</sub>
-- 図形は移動できるが、回転はできないので何も返さない <sub>`transforming other entities`</sub>
+- 図形は、移動・回転・反転のどれでも頂点がそのまま変換される <sub>`transforming other entities`</sub>
+- 矩形の図形は、回転すると縦横が入れ替わった矩形になる <sub>`transforming other entities`</sub>
+- 円の図形は、回転しても半径が変わらない <sub>`transforming other entities`</sub>
+- ハーネス境界は、回転と反転で頂点が変換され、名前と備考は変わらない <sub>`transforming other entities`</sub>
+- ケーブルの定義線は、回転と反転で2点が変換され、芯線の割当は変わらない <sub>`transforming other entities`</sub>
+- 区間ケーブルは、1本線の区間も一緒に回転する <sub>`transforming other entities`</sub>
+- フットプリントは、回転するたびに0度と90度が入れ替わり、占める矩形が基準点のまわりを回る <sub>`transforming other entities`</sub>
+- フットプリントは、反転しても向きは変わらず、位置だけが基準点の反対側へ移る <sub>`transforming other entities`</sub>
+- ダクトと盤枠は、回転すると幅と高さが入れ替わる <sub>`transforming other entities`</sub>
+- DINレールは水平にしか置けないので、回転は受け付けない (そのまま残る) <sub>`transforming other entities`</sub>
+- DINレールは、左右反転で左右の位置が、上下反転で高さが、基準点の反対側へ移る <sub>`transforming other entities`</sub>
+- 単独の銘板は、回転と反転で中心の位置だけが移り、大きさと文字の向きは変わらない <sub>`transforming other entities`</sub>
+- 部品に結び付いた銘板は、部品に付いて動くので、回転と反転では変換しない <sub>`transforming other entities`</sub>
+- 凡例表は、表の大きさが分かれば中心の位置を移し、表の向きは変えない <sub>`transforming other entities`</sub>
+- 凡例表の大きさが分からないときは、左上の位置を変換する <sub>`transforming other entities`</sub>
+- 寸法線は、回転すると水平と垂直が入れ替わり、寸法線の位置と点の端点も一緒に回る <sub>`transforming other entities`</sub>
+- 寸法線は、寸法線と直角の向きの反転でだけ位置が変わる <sub>`transforming other entities`</sub>
+- どの種類の要素も、同じ基準点で4回まわすと元の位置と向きへ戻る <sub>`transforming other entities`</sub>
+- どの種類の要素も、同じ基準点で2回反転すると元へ戻る <sub>`transforming other entities`</sub>
 - 部品を1つだけ選んだときは、その部品の配置点が回転の中心になる <sub>`choosing the pivot of a selection`</sub>
-- 複数を選んだときは、全体を囲む四角の中心をグリッドに合わせた点が中心になる <sub>`choosing the pivot of a selection`</sub>
+- 複数を選んで回転するときは、全体を囲む四角の中心が基準になる。中心のままでは点がグリッドから外れる場合だけ、横へ1.25mmずらす <sub>`choosing the pivot of a selection`</sub>
+- 反転するときは、全体を囲む四角の中心そのものが基準になる <sub>`choosing the pivot of a selection`</sub>
+- キーで反転を2回くり返すと、幅がグリッドの奇数個ぶんの図形やDINレールも元の位置へ戻る (少しずつずれていかない) <sub>`choosing the pivot of a selection`</sub>
+- キーで回転を4回くり返すと、縦横がグリッドの奇数個ぶん違う図形やダクトも元の位置へ戻り、途中もグリッドから外れない <sub>`choosing the pivot of a selection`</sub>
+- 円を1つ選んで反転しても回転しても、円は動かない (円の中心が基準になる) <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた銘板は、基準点の計算に数えない (銘板が持つ古い位置に引っ張られない) <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた寸法線だけを選んで回転や反転をしても、寸法線は変わらない (部品が動かないので、測る向きも線の位置もそのまま) <sub>`choosing the pivot of a selection`</sub>
+- 寸法線を、結び付いた部品と一緒に選んで回転すると、寸法線も一緒に回る <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた寸法線も、移動はできる <sub>`choosing the pivot of a selection`</sub>
+- フットプリントを1つだけ選んだときは、その矩形の中心が回転の中心になる (その場で回る) <sub>`choosing the pivot of a selection`</sub>
+- フットプリントを1つだけ選んで4回まわすと、元の位置へ戻る <sub>`choosing the pivot of a selection`</sub>
+- 図形・ハーネス・ケーブルだけを選んだときも、選んだもの全体の中心が回転の中心になる <sub>`choosing the pivot of a selection`</sub>
+- 盤の要素を複数選んだときは、占める矩形全体の中心をグリッドに合わせた点が中心になる <sub>`choosing the pivot of a selection`</sub>
 - 何も選んでいないときは原点を返す <sub>`choosing the pivot of a selection`</sub>
 - 配線に沿って部品を動かすと、水平な配線は2点のまま長さが変わる <sub>`wires following a moved part`</sub>
 - 配線と直角に部品を動かすと、両端が水平に出るZ形に折れ、反対側の端は動かない <sub>`wires following a moved part`</sub>
@@ -5510,6 +5889,18 @@
 - 配線の端がその配線自身の途中に重なっても、接続点は足さない <sub>`adding junction dots so that edited wires connect`</sub>
 - 点が2つ未満の配線は無視する <sub>`adding junction dots so that edited wires connect`</sub>
 
+### macroMirror
+
+- 反転したマクロでは、部品が基準点の反対側へ移り、部品自身も左右に反転する <sub>`mirroring a macro`</sub>
+- 配線、接続点、図形、ケーブルの定義線も、基準点の反対側へ移る <sub>`mirroring a macro`</sub>
+- ネットラベルは、位置が移り、向きが左右で入れ替わる <sub>`mirroring a macro`</sub>
+- 配線の両端は、反転したあとも部品のピンと同じ位置に残る (つながりは変わらない) <sub>`mirroring a macro`</sub>
+- 回転角を省いた部品やネットラベルを含むマクロも反転できる (回転角は0として扱う) <sub>`mirroring a macro`</sub>
+- すべてのバリアントを反転する <sub>`mirroring a macro`</sub>
+- 要素のid、芯線の割当、プレースホルダ、値セットは変わらない <sub>`mirroring a macro`</sub>
+- 元のマクロは書き換えない (同じマクロを反転なしでも置ける) <sub>`mirroring a macro`</sub>
+- 2回反転すると元のマクロと同じ配置に戻る <sub>`mirroring a macro`</sub>
+
 ### macroPlacement
 
 - マクロを配置し始めるとマクロツールになり、バリアントAで回転0のゴーストが出る <sub>`starting macro placement`</sub>
@@ -5554,6 +5945,50 @@
 - K12Aのように後ろに文字が付く番号も数える <sub>`numbering the next reference designator`</sub>
 - 番号の後に別の数字が続く記号や番号の無い記号は数えない <sub>`numbering the next reference designator`</sub>
 - 部品以外の要素は数えない <sub>`numbering the next reference designator`</sub>
+
+### selectionRules
+
+- 表示クラスで非表示にした部品は、クリックしても選択されない <sub>`elements hidden by a display class`</sub>
+- 非表示の部品の下にある、表示中の配線はクリックで選択できる <sub>`elements hidden by a display class`</sub>
+- どの種類の要素も、属する表示クラスを非表示にするとクリックで選択できなくなる <sub>`elements hidden by a display class`</sub>
+- 非表示にした盤の要素は、盤レイアウトシートでもクリックで選択できない <sub>`elements hidden by a display class`</sub>
+- 範囲選択は、非表示の要素を選択に含めない <sub>`elements hidden by a display class`</sub>
+- すべて選択 (Cmd+A / Ctrl+A) は、非表示の要素を選択に含めない <sub>`elements hidden by a display class`</sub>
+- 選択中の要素の表示クラスを非表示にすると、その要素は選択から外れる <sub>`elements hidden by a display class`</sub>
+- 選択中の要素を非表示にしてから Delete を押しても、非表示の要素は削除されない <sub>`elements hidden by a display class`</sub>
+- 非表示の要素だけを選んでいた場合、非表示にしたあとの Delete は何も削除しない <sub>`elements hidden by a display class`</sub>
+- 表示クラスを表示へ戻すと、また選択できる <sub>`elements hidden by a display class`</sub>
+- 検索結果などからのジャンプ先が非表示の表示クラスなら、その表示クラスを表示へ戻して選択する <sub>`elements hidden by a display class`</sub>
+- 寸法ツールで非表示の盤の部品の位置をクリックしても、その部品には結び付かない (クリックした点から測る) <sub>`elements hidden by a display class`</sub>
+- 参照記号や線番のように要素を持たない表示クラスを非表示にしても、選択は変わらない <sub>`elements hidden by a display class`</sub>
+- 図形を選んで R を押すと、図形が中心のまわりに90度回る (1回の編集) <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- 図形を選んで X を押すと左右に、Y を押すと上下に反転する <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- ハーネス境界とケーブルも、選んで R を押すと回る <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- 部品と図形を一緒に選んで回すと、両方が同じ中心のまわりに回り、元に戻す1回で戻る <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- フットプリントを選んで R を押すと、その場で0度と90度が入れ替わる <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- 盤の要素を複数選んで X を押すと、全体の中心で左右に反転する <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- DINレールは回転できないので、R を押しても変更されず、変更しなかった数をステータスバーに表示する <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- 回転できない要素だけを選んで R を押したときは、図面を変更しない <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- すべての要素を変換できたときは、変更しなかった数のメッセージを表示しない <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
+- マクロの配置中に X を押すと、左右に反転したマクロを置く <sub>`mirroring a macro while placing it`</sub>
+- マクロの配置中に Y を押すと、上下に反転したマクロを置く (左右反転して180度回したもの) <sub>`mirroring a macro while placing it`</sub>
+- X を2回押すと反転が解け、ライブラリのマクロとして置く <sub>`mirroring a macro while placing it`</sub>
+- 反転したマクロでも、Tab で選んだバリアントと、選んだ値セットで置く <sub>`mirroring a macro while placing it`</sub>
+- 貼り付け (Cmd+V / Ctrl+V) で置く要素も、X で反転できる <sub>`mirroring a macro while placing it`</sub>
+- 別のマクロを配置し始めると、前の配置の反転は引き継がない <sub>`mirroring a macro while placing it`</sub>
+- マクロを挿入できなかったときは、トーストで失敗を伝え、配置を続けられる <sub>`a macro that cannot be inserted`</sub>
+- 理由が内部のエラーのときは、トーストには一般的な説明だけを表示する <sub>`a macro that cannot be inserted`</sub>
+- マクロを挿入できたときは、トーストを表示しない <sub>`a macro that cannot be inserted`</sub>
+- 配線ツールに入ると配線の案内を表示し、Esc で選択ツールへ戻ると基本の案内へ戻る <sub>`the status bar hint of a tool`</sub>
+- 配線ツールから別のツールへ直接切り替えたときも、配線の案内は残らない <sub>`the status bar hint of a tool`</sub>
+- ツールに入ったあとに画面が出した案内も、選択ツールへ戻ると消える <sub>`the status bar hint of a tool`</sub>
+- マクロの配置を Esc でやめたときも、配置の案内は消える <sub>`the status bar hint of a tool`</sub>
+- シートを切り替えてツールが選択ツールへ戻ったときも、案内は消える <sub>`the status bar hint of a tool`</sub>
+- 選択ツールのまま出たメッセージは、選択ツールを選び直しても消えない <sub>`the status bar hint of a tool`</sub>
+- 予約接点を置いて選択ツールへ戻ったときは、置いた結果のメッセージを表示する <sub>`the status bar hint of a tool`</sub>
+- 起動時の案内に挙げるキー (W、Delete、Cmd+Z / Ctrl+Z、F) は、どれも実際に動作する <sub>`the status bar hint of a tool`</sub>
+- トラックパッドのピンチ (ジェスチャイベント) は、指の位置を中心に拡大する <sub>`pinch zoom from WebKit gesture events`</sub>
+- ジェスチャイベントが位置を持たないときは、カーソルの位置を中心に拡大する <sub>`pinch zoom from WebKit gesture events`</sub>
 
 ### shapePlacement
 
@@ -5624,6 +6059,11 @@
 - opの範囲はsheet_idか持っているsheetのidで決まり、シートを示さないopはプロジェクト全体として常に再読込する(新しい全体opを取りこぼさない)。 <sub>`test_an_op_that_names_no_sheet_counts_as_project_wide`</sub>
 - ポート設定は1〜65535の整数を保持し、それ以外(文字列・0・大きすぎる値)は既定の9310へ戻る。 <sub>`test_port_setting_accepts_valid_ports_and_falls_back_to_the_default`</sub>
 
+### link_initgui
+
+- FreeCADはInitGui.pyに自身のファイル名を渡さずに実行する。その場合もワークベンチは登録され、アイコンはアドオンのresourcesフォルダにあるファイルを指す。 <sub>`test_the_workbench_registers_when_freecad_runs_initgui_without_a_file_name`</sub>
+- ワークベンチを最初に開くと、コマンドが1回だけ登録され、「MadakeCAD Link」のツールバーとメニューに並ぶ。 <sub>`test_opening_the_workbench_puts_its_commands_on_a_toolbar_and_a_menu`</sub>
+
 ### 部品対応付け・電線長書き戻し
 
 - 部品リストはシンボルごとに1行(シート・参照記号順)で、型番の3Dモデルと対応付け済みのFreeCADオブジェクト名を持つ。 <sub>`test_part_rows_list_symbols_with_their_3d_model_and_linked_object`</sub>
@@ -5635,6 +6075,11 @@
 - 書き戻しはシートごとに1つのset_wire_lengthsコマンドで、各項目はm単位の長さと出所"freecad"を持つ(MadakeCADが手入力の上書きを警告できる)。 <sub>`test_write_back_is_one_command_per_sheet_with_the_freecad_source`</sub>
 - 計測時に経路オブジェクトを配線の対応付けとして登録するが、すでに同じオブジェクトに対応付いている配線は登録し直さない。 <sub>`test_routes_are_linked_only_when_not_already_linked_to_that_object`</sub>
 - 配線の経路オブジェクトを別のものに付け替えても、その配線に同期済みの配置は保たれるので、計測でFreeCADがマスタのジオメトリが消えない。 <sub>`test_relinking_a_route_to_another_object_keeps_its_synced_placement`</sub>
+- 対応付けを解除すると、そのIDを持つFreeCADオブジェクトすべてからMadakeCADのIDが外れる。ほかの部品や配線のオブジェクトは変わらない。 <sub>`test_unlinking_removes_the_id_from_the_freecad_objects_of_that_entity_only`</sub>
+- 経路の対応付けを解除したあとの計測では、その経路は対象外になる。長さは書き戻されず、配線に再び対応付けられることもない。 <sub>`test_an_unlinked_route_is_not_measured_or_linked_again`</sub>
+- FreeCADがオブジェクトからプロパティを削除できない場合は、IDを空にする。この場合も次の計測の対象から外れる。 <sub>`test_an_object_whose_property_cannot_be_removed_gets_an_empty_id`</sub>
+- IDを外せないオブジェクトが1つあっても、残りのオブジェクトのIDは外れる。外せなかったオブジェクトは名前で報告され、利用者が手作業で外せる。 <sub>`test_an_object_that_refuses_the_change_is_reported_and_the_others_are_still_cleared`</sub>
+- 空のIDはどのオブジェクトにも一致しない。IDが空または無いオブジェクトは変更されない。 <sub>`test_unlinking_without_an_id_touches_nothing`</sub>
 
 ### プロジェクト概要・ネットリスト表示
 

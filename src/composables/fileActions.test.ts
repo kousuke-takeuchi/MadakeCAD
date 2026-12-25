@@ -370,6 +370,26 @@ describe("file menu: シートの書き出し", () => {
     expect(log).toContain("シンボル 2");
     expect(log).toContain("no equivalent in a KiCad schematic");
   });
+
+  // ja: DXFやKiCadへの書き出しで書き出せなかった要素があると、警告のトーストで内容を表示する
+  it("an export that could not write everything shows what was left out in a warning toast", async () => {
+    vi.spyOn(ipc, "exportKicad").mockResolvedValue({
+      counts: { wire: 3 },
+      skipped: ["panel_outline x1: no equivalent in a KiCad schematic"],
+    });
+    await useFileActions(fakeDialogs({ save: "/out/x.kicad_sch" })).exportSheet("kicad");
+    const [toast] = useToastsStore().items;
+    expect(toast.kind).toBe("warn");
+    expect(toast.title).toBe("Some items were not written");
+    expect(toast.body).toBe("x.kicad_sch: Not written: panel_outline x1: no equivalent in a KiCad schematic");
+  });
+
+  // ja: すべて書き出せたときは、トーストを表示しない
+  it("an export that wrote everything shows no toast", async () => {
+    vi.spyOn(ipc, "exportDxf").mockResolvedValue({ counts: { wire: 3 }, skipped: [] });
+    await useFileActions(fakeDialogs({ save: "/out/x.dxf" })).exportSheet("dxf");
+    expect(useToastsStore().items).toEqual([]);
+  });
 });
 
 describe("file menu: DXFの配線レイヤ", () => {
@@ -572,6 +592,46 @@ describe("file menu: 失敗のトースト", () => {
     vi.spyOn(ipc, "loadProject").mockRejectedValue(new Error("broken"));
     await useFileActions(fakeDialogs({})).openRecent("/work/x.mdkproj");
     expect(useToastsStore().items.map((t) => t.kind)).toEqual(["err"]);
+  });
+
+  // ja: KiCadやDXFの読み込みが終わると、読み込んだ件数をトーストで表示する
+  it("an import shows the imported counts in a toast", async () => {
+    vi.spyOn(ipc, "importDxf").mockResolvedValue({
+      patch: replaced(10, "panel"),
+      report: { symbols: 1, wires: 4, junctions: 0, labels: 2, texts: 0, skipped: [], warnings: [] },
+    });
+    await useFileActions(fakeDialogs({ open: "/work/panel.dxf" })).openProject();
+    const [toast] = useToastsStore().items;
+    expect(toast.kind).toBe("info");
+    expect(toast.title).toBe("File imported");
+    expect(toast.body).toBe("panel.dxf: Imported 1 symbols, 4 wires and 2 labels.");
+  });
+
+  // ja: 読み込まなかった種類や注意があるときは、閉じるまで残る警告のトーストで内容を表示する
+  it("an import that skipped something shows what was skipped in a warning toast", async () => {
+    vi.spyOn(ipc, "importKicad").mockResolvedValue({
+      patch: replaced(10, "board"),
+      report: {
+        symbols: 4, wires: 6, junctions: 1, labels: 2, texts: 0,
+        skipped: ["bus", "hierarchical sheet"],
+        warnings: ["unit was inches"],
+      },
+    });
+    await useFileActions(fakeDialogs({ open: "/work/board.kicad_sch" })).openProject();
+    const [toast] = useToastsStore().items;
+    expect(toast.kind).toBe("warn");
+    expect(toast.body).toContain("2 kinds were not imported: bus, hierarchical sheet");
+    expect(toast.body).toContain("Note: unit was inches");
+  });
+
+  // ja: 読み込まなかった種類が多いときは、先頭の3件と残りの件数を表示する
+  it("lists the first three skipped kinds and counts the rest", async () => {
+    vi.spyOn(ipc, "importKicad").mockResolvedValue({
+      patch: replaced(10, "board"),
+      report: { symbols: 0, wires: 0, junctions: 0, labels: 0, texts: 0, skipped: ["a", "b", "c", "d", "e"], warnings: [] },
+    });
+    await useFileActions(fakeDialogs({ open: "/work/board.kicad_sch" })).openProject();
+    expect(useToastsStore().items[0].body).toContain("5 kinds were not imported: a, b, c, and 2 more");
   });
 
   // ja: 部品表の書き出しに失敗したときは、エラーのトーストを表示する

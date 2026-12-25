@@ -18,6 +18,8 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useFileActions } from "../composables/fileActions";
 import { ipc, inTauri, type UpdateSupport } from "../ipc";
+import { useDocumentStore } from "./document";
+import { useRecoveryStore } from "./recovery";
 
 /** リリースの一覧ページ (リリースノート・手動での入れ替え)。 */
 export const RELEASES_URL = "https://github.com/kousuke-takeuchi/MadakeCAD/releases/latest";
@@ -141,6 +143,7 @@ export const useUpdatesStore = defineStore("updates", {
       if (!(await useFileActions().confirmClose())) return false;
       // 確認の表示中に状態が変わっていれば (二重に押した場合など) 始めない
       if (!pending || !this.isInstallable) return false;
+      const confirmed = useDocumentStore().revision;
       this.status = "downloading";
       this.downloaded = 0;
       this.total = null;
@@ -151,6 +154,9 @@ export const useUpdatesStore = defineStore("updates", {
           else if (event.event === "Progress") this.downloaded += event.data.chunkLength;
           else this.status = "installing";
         });
+        // 確認のあとに編集していなければ、自動保存はもう要らない。編集していれば復元できるように残す
+        const recovery = useRecoveryStore();
+        await (useDocumentStore().revision === confirmed ? recovery.closing() : recovery.writeNow());
         await relaunch();
         return true;
       } catch (e) {

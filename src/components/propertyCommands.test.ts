@@ -6,6 +6,8 @@ import {
   annotationTextCommand,
   harnessUpdateCommand,
   cableUpdateCommand,
+  hasApplicableProperties,
+  symbolDisplayName,
   nameplateUpdateCommand,
   symbolAttrs,
   wireNumberCommand,
@@ -306,5 +308,38 @@ describe("nameplateUpdateCommand", () => {
   it("sends nothing for a non-positive text height or when nothing changed", () => {
     expect(nameplateUpdateCommand("s1", plate(), { line1: "主回路", line2: "", text_mm: "0", position: "below", follow: false, part_no: "" })).toBeNull();
     expect(nameplateUpdateCommand("s1", plate(), { line1: "主回路", line2: "", text_mm: "3.5", position: "below", follow: false, part_no: "" })).toBeNull();
+  });
+});
+
+describe("hasApplicableProperties", () => {
+  // ja: 編集できる項目が無い要素(ジャンクション、寸法、盤の凡例表、電線品番の凡例)では「適用」ボタンを表示しない
+  it("offers no Apply button for elements that have nothing to edit", () => {
+    for (const kind of ["junction", "dimension", "panel_legend", "wire_legend"] as const) {
+      expect(hasApplicableProperties(kind), kind).toBe(false);
+    }
+  });
+
+  // ja: 編集できる項目がある要素(配線、シンボル、テキスト、盤の部品など)では「適用」ボタンを表示する
+  it("offers the Apply button for elements with editable fields", () => {
+    const kinds = [
+      "wire", "symbol", "net_label", "text", "harness", "shape", "panel_outline",
+      "din_rail", "duct", "footprint", "cable", "run_cable", "nameplate",
+    ] as const;
+    for (const kind of kinds) expect(hasApplicableProperties(kind), kind).toBe(true);
+  });
+});
+
+describe("symbolDisplayName", () => {
+  const def = { id: "relay_coil", name: "Relay coil", name_ja: "リレーコイル" };
+
+  // ja: プロパティの「シンボル」欄には、内部のidではなくシンボルの名称を表示する(日本語の画面では日本語名)
+  it("shows the symbol's name instead of its internal id", () => {
+    expect(symbolDisplayName("relay_coil", def, "ja")).toBe("リレーコイル");
+    expect(symbolDisplayName("relay_coil", def, "en")).toBe("Relay coil");
+  });
+
+  // ja: ライブラリに無いシンボルは、見分けられるようにidをそのまま表示する
+  it("falls back to the id for a symbol that is not in the library", () => {
+    expect(symbolDisplayName("custom_x", undefined, "ja")).toBe("custom_x");
   });
 });

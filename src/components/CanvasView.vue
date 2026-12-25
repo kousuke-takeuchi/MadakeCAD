@@ -266,6 +266,17 @@ function wheelInput(e: WheelEvent): WheelInput {
   };
 }
 
+/**
+ * WebKit のジェスチャイベント (標準外。macOS の WKWebView はトラックパッドのピンチをこれで届ける)。
+ * 位置を持たない実装では、カーソルの位置を中心にする。
+ */
+function onGesture(e: Event, phase: "start" | "change") {
+  const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+  if (typeof g.scale !== "number") return;
+  const at = typeof g.clientX === "number" && typeof g.clientY === "number" ? toLocal(g as MouseEvent) : null;
+  controller.onPinch(at, { phase, scale: g.scale, timeStamp: e.timeStamp });
+}
+
 function toLocal(ev: PointerEvent | WheelEvent | MouseEvent) {
   const rect = canvasRef.value!.getBoundingClientRect();
   return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
@@ -368,6 +379,8 @@ watch(() => store.activeSheetId, () => scheduleDraw());
       @pointerup="onPointerUp"
       @pointerleave="() => { controller.cursorScreen = null; probe = null; controller.requestRedraw(); }"
       @wheel.prevent="(e) => controller.onWheel(toLocal(e), wheelInput(e))"
+      @gesturestart.prevent="(e: Event) => onGesture(e, 'start')"
+      @gesturechange.prevent="(e: Event) => onGesture(e, 'change')"
       @dblclick="() => controller.onDoubleClick()"
       @contextmenu.prevent="onContextMenu"
       @dragover.prevent
