@@ -221,11 +221,9 @@ function pivotAnchors(e: Entity, boxOf?: BoxOf): Point[] {
       ];
     case "dimension":
       return [e.a, e.b].flatMap((a) => (a.kind === "point" ? [a.at] : []));
-    case "nameplate":
-      // 部品に結び付いた銘板の`at`は使われない値なので、基準点に数えない
-      if (e.footprint) return [];
-    // falls through
     default: {
+      // 部品に結び付いた銘板の`at`は使われない値なので、基準点に数えない
+      if (e.kind === "nameplate" && e.footprint) return [];
       const box = ownBox(e) ?? boxOf?.(e) ?? null;
       if (box) {
         return [
