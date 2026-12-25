@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4762仕様項目**。
+全6領域・**4845仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -793,6 +793,12 @@
 - 上辺にピンのあるブロックの TAG1/CAT 属性は右揃え (72 = 2) で、基準点は外形の左。上辺にピンの無いブロックは今まで通り中央揃え (72 = 1)。 <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
 - 番号のないピン・すき間と見出しの行・文字の高さを持つブロックは、DXFへ書き出して読み戻しても、同じピン表・文字の高さ・絵に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
 - 部分表示のブロックはDXFへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
+- 渡りで線番5と6の配線がつながっていても、DXFの線番レイヤには5と6の両方が書き出される。 <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- 文字コードにANSI_932を指定したShift_JISのDXFは、日本語が化けずに読み込まれる。 <sub>`a_shift_jis_dxf_keeps_its_japanese_text`</sub>
+- UTF-8ではなく文字コードの指定もないDXFは、Shift_JISとして読み込まれる。 <sub>`a_dxf_without_a_code_page_falls_back_to_shift_jis`</sub>
+- DXFのヘッダに書かれた日本語以外の文字コードも使われ、欧文のアクセント付き文字が化けない。 <sub>`a_western_code_page_is_honoured`</sub>
+- 先頭にBOMが付いたUTF-8のDXFも読み込まれ、BOMは文字に混ざらない。 <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
+- UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。 <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
@@ -837,6 +843,7 @@
 - 壊れた値は、項目名を示すメッセージで拒否される。 <sub>`invalid_new_items_are_refused_by_name`</sub>
 - 有限の数でない値、多すぎる列、幅の無い列、記号や改訂欄の不正な形は、項目名つきで拒否される。 <sub>`more_invalid_items_are_refused_by_name`</sub>
 - 記号と改訂欄の形も省略できる。既定は裁断マークが4mm内側・腕15mm、三角は行高の0.8倍の正三角形で、全ての項目を使うテンプレートは書いて読み直しても変わらない。 <sub>`mark_and_revision_styles_default_and_round_trip`</sub>
+- 表題欄のシート総数は配置比較用の複製シートを数えず、複製シート自身でも番号が総数を超えない。 <sub>`the_sheet_total_bind_ignores_layout_comparison_copies`</sub>
 
 ### 座標・ジオメトリ
 
@@ -948,6 +955,10 @@
 - 自分の太さを持つ破線の配線は、KiCadへその太さの破線として書き出され、読み戻しても破線・同じ太さになる。普通の配線は実線・太さなしのまま。 <sub>`a_dashed_wire_survives_a_kicad_round_trip`</sub>
 - 番号のないピンだけのブロックは、ピン名を鍵にしてKiCadへ書き出される。見出し・すき間の行と文字の高さを持つブロックは、読み戻しても同じ絵・同じピン表に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_kicad_round_trip`</sub>
 - 部分表示のブロックはKiCadへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_kicad_round_trip`</sub>
+- 渡りで線番5と6の配線がつながっていても、KiCadには5と6の両方のラベルが書き出される。 <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
+- KiCadから読み込めない要素は、種類ごとに件数が一覧になる。 <sub>`import_counts_every_kind_it_leaves_out`</sub>
+- 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。 <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
+- すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 
 ### leader
 
@@ -1130,6 +1141,14 @@
 - 1つのネットに2種類の線番があると報告され、使われる線番が先頭に並ぶ。 <sub>`a_net_with_two_wire_numbers_is_reported`</sub>
 - 配線の線番がすべて同じネットは、報告されない。 <sub>`a_net_with_one_wire_number_is_not_reported`</sub>
 - 多段端子台の同じ極の段と段に渡りを入れると、その2つの端子が1つのネットになる。 <sub>`a_jumper_between_levels_joins_the_two_terminals`</sub>
+- 2つのピンをまったく同じ位置に重ねると、配線が無くてもつながります。 <sub>`two_pins_on_one_point_form_one_net`</sub>
+- 3つのピンが同じ位置に重なると、1つのネットになります。 <sub>`three_pins_on_one_point_form_one_net`</sub>
+- 重なった2つのピンに配線をつなぐと、配線の先のピンも同じネットになります。 <sub>`a_wire_to_stacked_pins_joins_one_net`</sub>
+- 1つの部品の別々のピンが同じ位置にあるときも、つながります。 <sub>`pins_of_one_symbol_on_one_point_are_connected`</sub>
+- 2.5mm離れたピンどうしは、配線が無ければつながりません。 <sub>`pins_one_grid_apart_are_not_connected`</sub>
+- ピンを重ねただけのネットの自動名は配線のあるネットの後ろになり、配線のあるネットの名前は変わりません。 <sub>`a_stacked_pin_net_is_named_after_the_wired_nets`</sub>
+- 重ねたピンの位置にネットラベルを置くと、そのネットの名前になります。 <sub>`a_label_on_stacked_pins_names_the_net`</sub>
+- ピンを重ねた図面は、長さ0の配線を置いた図面と同じつながりになり、どの方法で調べても変わりません。 <sub>`stacked_pins_need_no_zero_length_wire`</sub>
 
 ### ngspiceランナー
 
@@ -1190,6 +1209,9 @@
 - 上下方向の揃えでは、DINレールに乗っている部品は動かさない (レールから外さない)。 <sub>`vertical_alignment_keeps_rail_mounted_footprints_on_their_rail`</sub>
 - 等間隔にすると、両端の部品の間を等分して並べるか、指定の中心間隔で先頭から並べる。 <sub>`distributing_spaces_footprints_evenly_or_at_a_pitch`</sub>
 - 2個未満の揃え・ピッチ無しで3個未満の等間隔・0以下のピッチは拒否される。 <sub>`too_few_footprints_or_a_bad_pitch_is_refused`</sub>
+- 部品表に使うアイテム番号は、配置比較用の複製シートの番号を使わない。 <sub>`item_numbers_ignore_layout_comparison_copies`</sub>
+- 盤内部品配置表は、配置比較用の複製シートの部品を重ねて載せない。 <sub>`the_placement_table_ignores_layout_comparison_copies`</sub>
+- 銘板に使う機器の説明は、配置比較用の複製シートからは取らない。 <sub>`device_descriptions_ignore_layout_comparison_copies`</sub>
 
 ### panel_wiring
 
@@ -1241,6 +1263,7 @@
 - data URIで埋め込んだSVG画像も変換される。PDFができ、画像の無い同じページより大きい。 <sub>`an_embedded_svg_image_reaches_the_pdf`</sub>
 - ストロークフォントを選ぶと、PDF一括出力の全ページ (表紙・全シート・全種類の帳票) の文字が線で描かれ、text要素は1つも残らない。 <sub>`every_page_of_the_pdf_book_uses_the_stroke_font`</sub>
 - ストロークフォントのプロジェクトを一括出力した後でも、書体の無いプロジェクトの一括出力は単独で書いたときと1バイトも変わらない。 <sub>`the_stroke_font_of_one_book_does_not_leak_into_the_next`</sub>
+- 配置比較用の複製シートがあってもPDF一括出力のページは増えず、表紙のシート一覧・帳票の数量・各ページの内容は複製が無いときと同じになる。 <sub>`the_pdf_book_ignores_layout_comparison_copies`</sub>
 
 ### pin_groups
 
@@ -1320,6 +1343,17 @@
 - 最後のI/Oページの後ろに配置比較用の複製シートがあっても、次のモジュールは元のページに同居する。 <sub>`a_layout_copy_is_not_chosen_as_the_page_to_share`</sub>
 - 先頭にBOMが付くExcelのCSVも、BOMが無いCSVと同じように読み込まれる。 <sub>`a_csv_starting_with_a_byte_order_mark_is_read_like_any_other`</sub>
 - ケーブルの芯から分かれた配線が着く点には、ケーブルの反対側の機器が接続先として入る。 <sub>`a_point_on_a_breakout_wire_gets_the_other_end_of_the_cable`</sub>
+- 記号・カンマ・引用符・日本語を含む値は、CSVに書き出して読み直しても変わらない。 <sub>`special_characters_survive_the_csv_round_trip`</sub>
+- 改行を含むコメントは、CSVに書き出して読み直しても1行のまま変わらない。 <sub>`a_line_break_inside_a_cell_survives_the_csv_round_trip`</sub>
+- 引用符が閉じられていないCSVは、引用符が始まった行を示して拒否する。 <sub>`an_unclosed_quote_is_refused`</sub>
+- 別々のシートの2つのモジュールが同じ参照記号なら、両方を一覧に載せて重複の印を付ける。 <sub>`two_modules_with_one_reference_are_marked_as_duplicates`</sub>
+- 入力モジュールと出力モジュールが同じ参照記号なら、点番号が重ならなくても重複にする。 <sub>`an_input_and_an_output_module_with_one_reference_are_duplicates`</sub>
+- 1つのモジュールを点の範囲ごとに分けて置いた場合は重複にしない。 <sub>`pieces_of_one_module_are_not_duplicates`</sub>
+- 生成したI/Oページのモジュールは、配置済みのモジュールと同じものなので重複にしない。 <sub>`a_generated_page_is_not_a_duplicate_of_the_placed_module`</sub>
+- 2つのモジュールが同じ参照記号を使っていると、I/Oレポートのモジュール欄に重複と表示する。 <sub>`the_io_report_marks_a_duplicated_module_reference`</sub>
+- 生成したページを並べ替えると、分割したモジュールの「続き」に書かれたシート番号も新しくなる。 <sub>`moving_a_sheet_updates_the_continuation_numbers`</sub>
+- 生成したページより前のシートを削除すると「続き」の番号が詰まり、元に戻すと番号も戻る。 <sub>`removing_a_sheet_updates_the_continuation_numbers_and_undo_restores_them`</sub>
+- 利用者が書き換えた「続き」の文字は、シートを移動してもそのまま残る。 <sub>`a_rewritten_continuation_note_is_not_touched`</sub>
 
 ### port
 
@@ -1420,6 +1454,10 @@
 - 配置比較用の複製シートのリレーは、二重に数えない。 <sub>`layout_comparison_copies_are_not_counted_as_relay_parts`</sub>
 - 配置比較用の複製シートにも、元のシートと同じ接点表とコイルの所在が表示される。 <sub>`a_layout_comparison_copy_shows_its_own_contact_table`</sub>
 - 複製シートのコイルと接点も所在を表示済みとして扱うので、所在の注記は重ねて付かない。 <sub>`copied_coils_and_contacts_count_as_annotated`</sub>
+- 同じゾーンにある接点は、内部のidに関係なく、上から下、同じ高さなら左から右の順に番号が付く。 <sub>`contacts_in_one_zone_are_ordered_by_position`</sub>
+- ゾーンの列は数の大きさで比べるので、2列目の接点は10列目の接点より前に並ぶ。 <sub>`zone_columns_are_ordered_numerically`</sub>
+- シートを複製すると部品のidは変わるが、端子対と接点の位置の組み合わせは変わらない。 <sub>`pin_pairs_keep_their_positions_on_a_duplicated_sheet`</sub>
+- まったく同じ位置に重ねて置いた接点は、a接点、b接点、c接点の順に並ぶので、端子対はidに左右されない。 <sub>`stacked_contacts_are_ordered_by_kind`</sub>
 
 ### 帳票の図面シート化
 
@@ -1454,6 +1492,11 @@
 - ストロークフォントを選ぶと、どの種類の帳票ページも文字が線で描かれ、text要素は1つも残らない。 <sub>`every_report_page_uses_the_stroke_font`</sub>
 - ストロークフォントのプロジェクトの帳票を書いた後でも、書体の無いプロジェクトの帳票は単独で書いたときと1バイトも変わらない。 <sub>`the_stroke_font_of_one_project_does_not_leak_into_the_next_reports`</sub>
 - CSVで保存する帳票は先頭にBOMが付き、プログラムに渡すCSVの文字列には付かない。 <sub>`only_the_saved_csv_has_a_byte_order_mark`</sub>
+- 表紙のシート一覧に配置比較用の複製シートは出ず、複製にだけ書いた改訂は最新改訂にならない。 <sub>`the_cover_page_ignores_layout_comparison_copies`</sub>
+- 表紙のシート番号はプロジェクトの並びの番号で、途中に複製シートがあっても図面上の住所のシート番号と一致する。 <sub>`the_cover_page_keeps_the_project_sheet_numbers`</sub>
+- 選んだPLCモジュールの割付表はCSVファイルに書き出せて、読み込み直すと同じ値になる。 <sub>`an_exported_assignment_table_imports_back`</sub>
+- PLCモジュールが1つだけなら、モジュールを指定しなくても割付表を書き出せる。 <sub>`the_only_plc_module_needs_no_choice`</sub>
+- PLCモジュールが2つ以上あるのに指定せず割付表を書き出そうとすると、エラーになる。 <sub>`several_plc_modules_need_a_choice`</sub>
 
 ### 帳票 (部品表 / 電線リスト)
 
@@ -1555,6 +1598,18 @@
 - 2枚のシートに描いた同じ端子は1つと数えるので、同じラベルの押しボタン1つが行き先に書かれる。 <sub>`a_pin_drawn_on_two_sheets_counts_once_as_a_destination`</sub>
 - 線番の前後の空白は、線番の欄に書かれない。 <sub>`blanks_around_a_wire_number_are_not_listed`</sub>
 - ケーブルの芯から分かれた配線が別の電線に継がれているときは、どちらの行にも両端の機器が書かれる。 <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
+- 部品表の行は参照記号の順 (英字、次に番号) に並び、型番に関係なくK2はK10より前になる。 <sub>`bom_rows_are_ordered_by_reference_in_number_order`</sub>
+- 複数の部品がまとまった行は一番小さい参照記号の位置に並び、「R1, R5」の行は「R2」の行より前になる。 <sub>`a_grouped_row_is_ordered_by_its_smallest_reference`</sub>
+- 参照記号の無い行は、参照記号のある行の後ろに並ぶ。 <sub>`a_row_without_a_reference_comes_last`</sub>
+- 先頭の参照記号が同じ行は、型番の順に並ぶ。 <sub>`rows_with_the_same_reference_are_ordered_by_part_number`</sub>
+- 参照記号も型番も同じ行は、シンボルの順に並ぶ。 <sub>`rows_with_the_same_reference_and_part_number_are_ordered_by_symbol`</sub>
+- 電線の行は、部品の行の後ろのままになる。 <sub>`wire_rows_stay_after_the_part_rows`</sub>
+- イコールかアットマークで始まる文字列には、必ず一重引用符を付ける。 <sub>`a_field_starting_with_equals_or_at_is_guarded`</sub>
+- タブで始まる文字列には、一重引用符を付ける。 <sub>`a_field_starting_with_a_tab_is_guarded`</sub>
+- 復帰文字で始まる文字列には、一重引用符を付けて引用符で囲む。 <sub>`a_field_starting_with_a_carriage_return_is_guarded`</sub>
+- プラスやマイナスの記号1文字だけの欄は、そのまま書き出す。 <sub>`a_lone_sign_is_not_changed`</sub>
+- +24Vや-0.3sqのように、符号の後が数字で始まり文字・数字・ピリオドだけの値は、そのまま書き出す。 <sub>`signed_electrical_values_are_not_changed`</sub>
+- 符号の後が数字で始まらない文字列や、記号や空白を含む文字列には、一重引用符を付ける。 <sub>`signed_text_that_could_be_a_formula_is_guarded`</sub>
 
 ### route
 
@@ -1936,6 +1991,7 @@
 - block_number_align の無いブロック、または "edge" 以外の値のブロックは、今までとバイトまで同じSVGになるので、古いファイルの絵は変わらない。 <sub>`a_block_without_edge_alignment_renders_byte_identical_svg`</sub>
 - 形式27のファイル (3枚のシートのタグ付き・タグなしのラベル、古い種類のブロック全部、接地の印) をこのビルドで開くと、どのシートも形式27のビルドが描いたものとバイトまで同じSVGになる。 <sub>`a_format_27_file_renders_byte_identical_svg_after_migration`</sub>
 - プロジェクトの一部として書き出したシートには、他のシートに残りの部分表示がある機器の部分表示の脇に「/シート.ゾーン」の場所の文字が出ない。 <sub>`svg_draws_no_location_text_beside_views`</sub>
+- 渡りで線番5と6の配線がつながっていても、SVGにはそれぞれの配線に5と6の両方が描かれる。 <sub>`svg_prints_both_wire_numbers_of_a_jumpered_net`</sub>
 
 ### シンボルライブラリ
 
@@ -2172,6 +2228,16 @@
 - 端子の外部側から出て左へ折り返す配線でも、その先の接続先は外部側に載る。 <sub>`a_wire_that_doubles_back_keeps_its_far_end_on_the_side_it_leaves`</sub>
 - 端子の片側からもう片側へ戻るだけの配線では、端子は予備にならず、接続先は空欄になる。 <sub>`a_wire_looping_back_to_the_same_terminal_has_no_destination`</sub>
 - ケーブルの芯から分かれた配線が着く端子には、ケーブルの反対側の機器とケーブル名が載る。 <sub>`a_terminal_on_a_breakout_wire_shows_the_other_end_of_the_cable`</sub>
+- すべての端子に配線があり指定にも誤りが無い端子台には、チェックの指摘が出ない。 <sub>`a_clean_terminal_strip_has_no_check_messages`</sub>
+- 読み取れないジャンパは、端子台と入力した内容を示すエラーとして一覧に出る。 <sub>`an_unreadable_jumper_is_listed_with_its_message`</sub>
+- 端子台に無い端子を指すジャンパは、エラーとして一覧に出る。 <sub>`a_jumper_to_a_missing_terminal_is_listed`</sub>
+- 読み取れない付属品の指定は、警告として一覧に出る。 <sub>`a_broken_accessory_is_listed_as_a_warning`</sub>
+- 端子台に無い端子の内外スワップ指定は、その端子番号つきの警告として一覧に出る。 <sub>`an_unknown_swapped_terminal_is_listed_with_its_number`</sub>
+- 配線の無い端子は1個ずつ、端子番号つきの情報として一覧に出る。 <sub>`each_spare_terminal_is_listed`</sub>
+- 指摘は端子台の名前順、次に端子番号順に並び、数字は大きさで比べるのでTB2はTB10より前になる。 <sub>`check_messages_are_ordered_by_strip_then_terminal`</sub>
+- 配置比較用の複製シートの端子台は、二重にチェックしない。 <sub>`copy_sheets_are_not_checked_twice`</sub>
+- プロジェクトの検証は、端子台の誤ったジャンパ指定を報告する。 <sub>`project_verification_reports_terminal_strip_problems`</sub>
+- 配線の無い端子は未接続ピンの指摘に出るので、プロジェクトの検証で重ねて報告しない。 <sub>`project_verification_does_not_repeat_spare_terminals`</sub>
 
 ### 端子接続図
 
@@ -2437,7 +2503,8 @@
 - コネクタ同士を結ぶ1本線ケーブルがあるシートで線番を振り直しても、配線は1, 2と飛ばずに番号が付く (配線の無い芯のネットは番号を使わない)。 <sub>`core_only_nets_take_no_wire_number`</sub>
 - 2つの USB ポートの間の配線は接点のネットを4つ運ぶが線番は1つで、次の配線には次の番号が付く。 <sub>`a_usb_wire_between_two_ports_gets_one_wire_number`</sub>
 - 渡りでつないだ端子は1つのネットなので、自動採番では両方の端子の配線に同じ線番が入る。 <sub>`jumpered_terminals_get_one_wire_number`</sub>
-- 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など)、追い番では上のネットが番号を保ち、下のネットには新しい番号が付く。 <sub>`append_renumbers_the_second_net_with_a_duplicate_number`</sub>
+- 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など) も、追い番ではどちらの番号も変わりません。 <sub>`append_keeps_a_duplicate_number_on_two_nets`</sub>
+- 振り直しでは、固定した番号が別々の2つのネットにある場合、上のネットだけがその番号を保ちます。 <sub>`renumber_keeps_a_duplicate_fixed_number_on_the_upper_net_only`</sub>
 - 別々の2つのネットに付いた同じ手書きの名前は、そのまま残る。 <sub>`a_hand_written_name_on_two_nets_is_left_alone`</sub>
 - 固定する線番に入れていない手入力の番号は、振り直しのプレビューに「変わる線番」として出る。 <sub>`preview_lists_a_number_that_is_not_fixed`</sub>
 - 固定した線番はその配線に残り、ほかのネットには使われない。 <sub>`a_fixed_number_is_kept_and_not_reused`</sub>
@@ -2445,7 +2512,18 @@
 - プレビューの内容を反映すると、プレビューに出たとおりの線番が書き込まれる。 <sub>`applying_the_preview_writes_the_previewed_numbers`</sub>
 - 固定する線番が無ければ、プレビューは実際の振り直しと同じ結果になる。 <sub>`preview_without_fixed_numbers_matches_renumbering`</sub>
 - 図面全体の採番では、配置比較用の複製シートの配線は変わらない。 <sub>`numbering_the_project_skips_layout_comparison_copies`</sub>
-- 追い番では、ラベル名が5のネットが別にあるとき、線番5のネットに新しい番号が付く。 <sub>`append_renumbers_a_net_whose_number_is_the_label_of_another_net`</sub>
+- 追い番では、ラベル名が5のネットが別にあっても、線番5のネットの番号は変わりません。 <sub>`append_keeps_a_number_that_is_the_label_of_another_net`</sub>
+- 追い番では、渡りで1つのネットになった線番5と6の配線は、どちらも番号が変わりません。 <sub>`append_keeps_both_numbers_of_a_jumpered_net`</sub>
+- 番号が2種類あるネットの番号の無い配線には、渡りを越えずに直接つながる配線の番号が付きます。 <sub>`append_gives_a_wire_the_number_of_its_own_side_of_a_jumper`</sub>
+- 番号が2種類あるネットで、渡りを越えずにつながる配線に番号が無い配線は、番号が無いままになります。 <sub>`append_leaves_a_wire_empty_when_its_side_has_no_number`</sub>
+- 追い番では、接続点で出会う線番5と6の配線は番号が変わらず、両方につながる番号の無い配線は空のままになります。 <sub>`append_leaves_an_ambiguous_wire_at_a_junction_empty`</sub>
+- 追い番では、ネットラベルが付いたネットの配線に書いた番号は、ほかのネットには使いません。 <sub>`append_does_not_reuse_a_number_printed_on_a_labelled_net`</sub>
+- 振り直しでは、線番5と6だった渡りのネットの配線すべてに、同じ新しい番号が付きます。 <sub>`renumber_gives_a_jumpered_net_one_new_number`</sub>
+- 番号が2種類あるネットの追い番を元に戻すと、すべての配線が実行前の状態に戻ります。 <sub>`undo_restores_a_net_with_two_numbers`</sub>
+- 追い番のプレビューには番号が付く配線だけが出て、番号のある配線は出ません。 <sub>`append_preview_never_lists_a_numbered_wire`</sub>
+- 食い違いの一覧には、シートと、1つのネットで出会っている番号が出ます。 <sub>`conflicting_numbers_are_listed_per_sheet`</sub>
+- どのネットの番号も1種類の図面では、食い違いは出ません。 <sub>`a_clean_drawing_has_no_conflicts`</sub>
+- 存在しないシートの食い違いを調べると、空の一覧になります。 <sub>`conflicts_of_an_unknown_sheet_are_empty`</sub>
 
 ### wire_note
 
@@ -2656,6 +2734,7 @@
 - 端子台エンドポイントは図面の端子台を一覧し、1台のチャートとチェック結果を返す。 <sub>`terminal_endpoints_list_chart_and_check`</sub>
 - POST /api/v1/export/report は帳票1種をCSVまたは図枠付きPDFで書き出し、図面である端子接続図のCSVは拒否する。 <sub>`export_report_writes_csv_and_pdf_per_report`</sub>
 - POST /api/v1/export/report の部品表は、部品DBからメーカ・品名・単価・金額・購入先の欄を埋め、部品DBに無い型番ではそれらを空欄にする。 <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
+- POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 
 ### 回路マクロ (REST)
 
@@ -3759,6 +3838,7 @@
 - 同じ参照記号を持つコイルと接点は、1つのリレーデバイスとしてまとめられる。 <sub>`relayXref`</sub>
 - リレーのコイル・接点以外のシンボルは、リレーデバイスには含まれない。 <sub>`relayXref`</sub>
 - デバイスの接点はシート順→ゾーン順に並ぶので、端子対の連番は図面の読み順どおりになる。 <sub>`relayXref`</sub>
+- 同じゾーンにある接点は、内部のidに関係なく、上から下、同じ高さなら左から右の順に番号が付く。 <sub>`relayXref`</sub>
 - 端子対はIEC 60947-1に従い、先頭の数字が接点の連番、末尾がa接点なら3/4・b接点なら1/2になる。 <sub>`relayXref`</sub>
 - コイル下の接点マップには、配置済みの接点が端子対と図面上の住所とともに並ぶ。 <sub>`relayXref`</sub>
 - 部品の接点構成が分かっているときは、まだ使っていない接点も行として並び、所在の代わりに「—」が入る。 <sub>`relayXref`</sub>
@@ -4781,6 +4861,9 @@
 - 接続先と線番は図面から読んだ値で、編集はできない (読み取り専用の列) <sub>`PLC I/O assignment editor`</sub>
 - 「自動採番で埋める」は開始アドレスから全行のアドレスを埋め、信号名とコメントは触らない <sub>`PLC I/O assignment editor`</sub>
 - 開始アドレスを変えて自動採番すると、その番号から続けて振られる <sub>`PLC I/O assignment editor`</sub>
+- アドレス体系に合わない開始アドレスで自動採番するとエラーになり、表は変わらない <sub>`PLC I/O assignment editor`</sub>
+- 開始アドレスが空欄なら先頭のアドレスから採番し、前のエラーは消える <sub>`PLC I/O assignment editor`</sub>
+- 8進の最後の桁の7は開始アドレスにでき、その次はX10になる <sub>`PLC I/O assignment editor`</sub>
 - 保存はset_plc_assignmentsコマンド1回で、編集した表がまとめてプロジェクトへ入る <sub>`PLC I/O assignment editor`</sub>
 - 保存しても他のモジュールの行は順番も中身もそのまま残る <sub>`PLC I/O assignment editor`</sub>
 - すでにある行はidを引き継ぐので、保存し直しても表の同一性が保たれる <sub>`PLC I/O assignment editor`</sub>
