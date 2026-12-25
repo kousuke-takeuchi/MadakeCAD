@@ -700,7 +700,9 @@ impl<'a> BindContext<'a> {
             project_name: &project.name,
             project_no: project.no.as_deref().unwrap_or(""),
             sheet_no: index + 1,
-            sheet_total: project.sheets.len(),
+            // 配置比較用の複製シートは総数に数えない。番号はプロジェクトの並びのままなので、
+            // 総数は「複製でない最後のシートの番号」 (複製シート自身は自分の番号)
+            sheet_total: project.real_sheets_numbered().last().map_or(0, |(no, _)| no).max(index + 1),
             sheet_name: &sheet.name,
             title_block: &sheet.title_block,
             rev_latest: crate::svg::effective_rev(sheet),
@@ -1757,5 +1759,18 @@ mod tests {
         let mut only_size = base();
         only_size.revision_block.text_size = Some(3.0);
         assert!(only_size.uses_extended_revision_table());
+    }
+
+    /// The total number of sheets written in the title block does not count a layout-comparison copy, and the copy itself is never numbered above the total.
+    /// 表題欄のシート総数は配置比較用の複製シートを数えず、複製シート自身でも番号が総数を超えない。
+    #[test]
+    fn the_sheet_total_bind_ignores_layout_comparison_copies() {
+        let mut project = Project::new("t");
+        let (copy, _) = crate::variants::duplicate_sheet(&project.sheets[0], "案A");
+        project.sheets.push(copy);
+        let original = BindContext::for_project(&project, &project.sheets[0]);
+        assert_eq!((original.sheet_no, original.sheet_total), (1, 1));
+        let copied = BindContext::for_project(&project, &project.sheets[1]);
+        assert_eq!((copied.sheet_no, copied.sheet_total), (2, 2));
     }
 }
