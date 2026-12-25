@@ -212,6 +212,15 @@ export function dynamicSymbol(id: string): SymbolDef | null {
   return null;
 }
 
+/**
+ * 画面に出すシンボルの名前 (表示中の言語の名前。日本語名が無ければ英語名)。
+ * 内部のid (`res`、`terminal_block_3p` など) は利用者に見せないので、定義が無ければnull。
+ */
+export function symbolDisplayName(def: SymbolDef | undefined, locale: string): string | null {
+  if (!def) return null;
+  return (locale === "ja" && def.name_ja ? def.name_ja : def.name) || null;
+}
+
 /** 静的ライブラリ優先でsymbol_idを解決し、無ければ動的生成にフォールバックする。 */
 export function resolveSymbolDef(
   id: string,

@@ -2,6 +2,9 @@ import { setActivePinia, createPinia } from "pinia";
 import { describe, it, expect, beforeEach } from "vitest";
 import { useUiStore } from "./ui";
 import { useChatStore } from "./chat";
+import { setLocale } from "../i18n";
+import en from "../locales/en.json";
+import ja from "../locales/ja.json";
 
 describe("ui store: 左ドックのタブとチャット下書き", () => {
   beforeEach(() => {
@@ -113,3 +116,59 @@ describe("シート種別に合わせた画面の切り替え", () => {
     expect(ui.leftPanelTab).toBe("chat");
   });
 });
+
+describe("ui store: the status bar message", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    setLocale("en");
+  });
+
+  // ja: 起動直後のステータスバーは、設定の言語が読み込まれたあと、その言語で基本の操作を案内する
+  it("the startup hint follows the language once the settings have loaded", () => {
+    const ui = useUiStore();
+    expect(ui.lastMessage).toBe(en.ui.welcome);
+    setLocale("ja");
+    expect(ui.lastMessage).toBe(ja.ui.welcome);
+  });
+
+  // ja: 起動時の案内は操作の記録には入らない
+  it("the startup hint is not part of the message history", () => {
+    expect(useUiStore().commandHistory).toEqual([]);
+  });
+
+  // ja: 操作のメッセージが出ると、案内の代わりにそのメッセージを表示する
+  it("a logged message replaces the hint", () => {
+    const ui = useUiStore();
+    ui.log("Saved");
+    expect(ui.lastMessage).toBe("Saved");
+  });
+
+  // ja: メッセージを消すと基本の案内へ戻り、記録は残る
+  it("clearing the message returns to the hint and keeps the history", () => {
+    const ui = useUiStore();
+    ui.log("Wire: click to add points");
+    ui.clearMessage();
+    expect(ui.lastMessage).toBe(en.ui.welcome);
+    expect(ui.commandHistory).toEqual(["Wire: click to add points"]);
+  });
+
+  // ja: メッセージを消したあとに出たメッセージは表示する
+  it("a message logged after clearing is shown", () => {
+    const ui = useUiStore();
+    ui.log("first");
+    ui.clearMessage();
+    ui.log("second");
+    expect(ui.lastMessage).toBe("second");
+  });
+
+  // ja: 記録が上限の200件を超えても、新しいメッセージを表示する
+  it("the newest message still shows after the history passes its 200 line limit", () => {
+    const ui = useUiStore();
+    for (let i = 0; i < 205; i++) ui.log(`line ${i}`);
+    ui.clearMessage();
+    ui.log("latest");
+    expect(ui.commandHistory).toHaveLength(200);
+    expect(ui.lastMessage).toBe("latest");
+  });
+});
+

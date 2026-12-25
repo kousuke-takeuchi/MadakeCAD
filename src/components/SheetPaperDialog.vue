@@ -10,6 +10,7 @@ import type { Orientation, PaperSize } from "../ipc";
 import { useSheetPaperStore } from "../stores/sheetPaper";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const paper = useSheetPaperStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -34,6 +35,9 @@ async function save() {
   }
   ui.log(dirty && sent ? t("sheetPaper.savedLog", { sheet }) : t("sheetPaper.unchangedLog"));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => paper.open, cancel);
 </script>
 
 <template>

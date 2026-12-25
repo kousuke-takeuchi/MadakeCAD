@@ -6,7 +6,13 @@
 import { Minus, Plus, Search, X } from "lucide-vue-next";
 import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { BLOCK_SYMBOL_ID, DYNAMIC_PIN_MAX, TERMINAL_LEVEL_MAX, dynamicSymbol } from "../canvas/dynamicSymbol";
+import {
+  BLOCK_SYMBOL_ID,
+  DYNAMIC_PIN_MAX,
+  TERMINAL_LEVEL_MAX,
+  dynamicSymbol,
+  symbolDisplayName,
+} from "../canvas/dynamicSymbol";
 import {
   macroDescription,
   macroName,
@@ -33,6 +39,7 @@ import BlockPinsEditor from "./BlockPinsEditor.vue";
 import MacroPreview from "./MacroPreview.vue";
 import SymbolPreview from "./SymbolPreview.vue";
 
+import { useModal } from "./modalRegistry";
 const store = useDocumentStore();
 const blockEditor = useBlockEditorStore();
 const ui = useUiStore();
@@ -163,7 +170,8 @@ function clampLevels(n: number) {
 function pick(symbolId: string) {
   controller.setTool("place", symbolId);
   ui.symbolPickerOpen = false;
-  ui.log(t("symbolPicker.placeLog", { symbol: symbolId }));
+  const name = symbolDisplayName(store.resolveSymbol(symbolId), locale.value);
+  ui.log(name ? t("symbolPicker.placeNamedLog", { name }) : t("symbolPicker.placeLog"));
 }
 
 function placeDynamic() {
@@ -203,6 +211,15 @@ function placeMacro() {
   ui.symbolPickerOpen = false;
   ui.log(t("macros.placeLog", { name: macroName(macro, locale.value) }));
 }
+
+// 開いている間は、図面側のキー操作を止める。Esc はピン表の編集を先に閉じ、次にこのダイアログを閉じる
+useModal(
+  () => ui.symbolPickerOpen,
+  () => {
+    if (blockEditor.active) blockEditor.close();
+    else ui.symbolPickerOpen = false;
+  },
+);
 </script>
 
 <template>

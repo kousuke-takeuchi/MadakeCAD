@@ -713,6 +713,7 @@
     "partsDb": "部品DB (グローバルマスタ)",
     "partsHint": "選択して配置すると型番・定格が図面に設定されます (登録は madake parts / AIチャットから)",
     "placeLog": "シンボルを配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
+    "placeNamedLog": "シンボル「{name}」を配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
     "placePartLog": "部品 {part} を配置します。位置をクリックしてください (R: 回転、X / Y: 反転、Esc: 解除)",
     "noSymbolLog": "部品 {part}: 既定シンボルが未設定または不明です (symbol_id: {symbol})",
     "terminalBlock": "端子台(N極)",
@@ -1524,7 +1525,11 @@
     "importFailed": "ファイルを読み込めませんでした",
     "exportFailed": "ファイルを書き出せませんでした",
     "reportFailed": "帳票を作成できませんでした",
-    "newFailed": "新しいプロジェクトを作成できませんでした"
+    "newFailed": "新しいプロジェクトを作成できませんでした",
+    "symbolsLoadFailed": "シンボルの一覧を読み込めませんでした",
+    "frameTemplatesLoadFailed": "図枠テンプレートの一覧を読み込めませんでした",
+    "frameTemplatesFallback": "図面は標準の図枠 (JIS A3) で表示します。",
+    "macroInsertFailed": "マクロを挿入できませんでした"
   },
   "failure": {
     "notFoundRead": "ファイルが見つかりません。移動または削除された可能性があります。",

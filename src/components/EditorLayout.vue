@@ -4,7 +4,6 @@ import { useFileActions } from "../composables/fileActions";
 import { fileShortcutOf, historyShortcutOf, type FileShortcut } from "./editorShortcuts";
 import { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
-import { useUiStore } from "../stores/ui";
 import CanvasView from "./CanvasView.vue";
 import SearchResultsPanel from "./SearchResultsPanel.vue";
 import SimulationPanel from "./SimulationPanel.vue";
@@ -28,7 +27,6 @@ import TemplateDialog from "./TemplateDialog.vue";
 import FrameTemplateDialog from "./FrameTemplateDialog.vue";
 import MacroSaveDialog from "./MacroSaveDialog.vue";
 import NameplateDialog from "./NameplateDialog.vue";
-import { useNameplatesStore } from "../stores/nameplates";
 import SymbolPickerDialog from "./SymbolPickerDialog.vue";
 import SymbolEditorDialog from "./SymbolEditorDialog.vue";
 import FrameEditorDialog from "./FrameEditorDialog.vue";
@@ -37,71 +35,18 @@ import TitleBar from "./TitleBar.vue";
 import SettingsDialog from "./settings/SettingsDialog.vue";
 import ToastHost from "./ToastHost.vue";
 import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
-import { useRevisionsStore } from "../stores/revisions";
-import { useProjectInfoStore } from "../stores/projectInfo";
-import { useSheetPaperStore } from "../stores/sheetPaper";
-import { useWireNumbersStore } from "../stores/wireNumbers";
-import { useTerminalsStore } from "../stores/terminals";
-import { usePlcIoStore } from "../stores/plcIo";
-import { usePdfBookStore, useReportDialogStore } from "../stores/reports";
-import { useMacrosStore } from "../stores/macros";
 import { useSymbolEditorStore } from "../stores/symbolEditor";
-import { useFrameEditorStore } from "../stores/frameEditor";
-import { useFrameTemplatesStore } from "../stores/frameTemplates";
-import { useTemplatesStore } from "../stores/templates";
-import { useBlockEditorStore } from "../stores/blockEditor";
 import { useSearchStore } from "../stores/search";
+import { anyModalOpen, closeTopModal, topModalAllowsHistory } from "./modalRegistry";
 
 const store = useDocumentStore();
-const ui = useUiStore();
 const search = useSearchStore();
-const revisions = useRevisionsStore();
-const projectInfo = useProjectInfoStore();
-const sheetPaper = useSheetPaperStore();
-const wireNumbers = useWireNumbersStore();
-const terminals = useTerminalsStore();
-const plcIo = usePlcIoStore();
-const reportDialog = useReportDialogStore();
-const pdfBook = usePdfBookStore();
-const macros = useMacrosStore();
-const nameplates = useNameplatesStore();
 const symbolEditor = useSymbolEditorStore();
-const frameEditor = useFrameEditorStore();
-const frameTemplates = useFrameTemplatesStore();
-const templates = useTemplatesStore();
-const blockEditor = useBlockEditorStore();
 const controller = reactive(new EditorController(store)) as EditorController;
 // リアクティブな側で受ける (シートを切り替えて戻したツールと表示位置がリボンとステータスバーへ伝わる)
 const detachController = controller.attach();
 provide("controller", controller);
 const files = useFileActions();
-
-/**
- * モーダル (ダイアログ・エディタ) が開いているか。
- * 開いている間はキャンバスのショートカットもファイル操作のショートカットも走らせない
- * (モーダルの下でドキュメントが差し替わるのを防ぐ)。
- */
-function anyModalOpen(): boolean {
-  return (
-    ui.settingsOpen ||
-    ui.symbolPickerOpen ||
-    revisions.open ||
-    projectInfo.open ||
-    sheetPaper.open ||
-    wireNumbers.open ||
-    terminals.open ||
-    plcIo.open ||
-    reportDialog.open ||
-    pdfBook.open ||
-    macros.saveOpen ||
-    nameplates.open ||
-    symbolEditor.open ||
-    frameEditor.open ||
-    frameTemplates.open ||
-    templates.open ||
-    blockEditor.active
-  );
-}
 
 /** ショートカットの種類から実際のファイル操作へ。 */
 const fileActionOf: Record<FileShortcut, () => Promise<boolean>> = {
@@ -136,96 +81,21 @@ async function onKeyDown(ev: KeyboardEvent) {
     void fileActionOf[shortcut]();
     return;
   }
-  if (ev.key === "Escape" && ui.settingsOpen) {
-    ui.settingsOpen = false;
+  // Esc は最前面のダイアログを閉じる (閉じ方は各ダイアログが`useModal`で登録したもの)
+  if (ev.key === "Escape" && closeTopModal()) {
     ev.preventDefault();
     return;
   }
-  // ピン表エディタは部品挿入ダイアログの中にも出るので、先にこちらを閉じる
-  if (ev.key === "Escape" && blockEditor.active) {
-    blockEditor.close();
+  // シンボルエディタ: Deleteで選択中の図形を消す
+  if (symbolEditor.open && (ev.key === "Delete" || ev.key === "Backspace") && !isEditableTarget(ev)) {
+    symbolEditor.deleteSelection();
     ev.preventDefault();
     return;
-  }
-  if (ev.key === "Escape" && ui.symbolPickerOpen) {
-    ui.symbolPickerOpen = false;
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && revisions.open) {
-    revisions.cancel();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && projectInfo.open) {
-    projectInfo.cancel();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && sheetPaper.open) {
-    sheetPaper.cancel();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && wireNumbers.open) {
-    wireNumbers.cancel();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && terminals.open) {
-    terminals.close();
-    ev.preventDefault();
-    return;
-  }
-  // 生成設定は割付表エディタの上に重なるので、先に生成設定だけ閉じる
-  if (ev.key === "Escape" && plcIo.generateOpen) {
-    plcIo.cancelGenerate();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && plcIo.open) {
-    plcIo.close();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && reportDialog.open) {
-    reportDialog.cancel();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && pdfBook.open) {
-    pdfBook.cancel();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && nameplates.open) {
-    nameplates.cancel();
-    ev.preventDefault();
-    return;
-  }
-  if (ev.key === "Escape" && macros.saveOpen) {
-    macros.cancelSave();
-    ev.preventDefault();
-    return;
-  }
-  // シンボルエディタ: ポップオーバー→ダイアログの順に閉じ、Deleteで選択中の図形を消す
-  if (symbolEditor.open) {
-    if (ev.key === "Escape") {
-      if (symbolEditor.pickerOpen) symbolEditor.closePicker();
-      else symbolEditor.requestClose();
-      ev.preventDefault();
-      return;
-    }
-    if ((ev.key === "Delete" || ev.key === "Backspace") && !isEditableTarget(ev)) {
-      symbolEditor.deleteSelection();
-      ev.preventDefault();
-      return;
-    }
   }
   if (isEditableTarget(ev)) return;
   // 端子台エディタは図面を編集するダイアログなので、開いたまま⌘Z/⇧⌘Zで戻せる
   // (ダイアログは revision を見てチャートを読み直す)
-  const history = terminals.open ? historyShortcutOf(ev) : null;
+  const history = topModalAllowsHistory() ? historyShortcutOf(ev) : null;
   if (history) {
     ev.preventDefault();
     await (history === "undo" ? store.undo() : store.redo());

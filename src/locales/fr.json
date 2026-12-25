@@ -713,6 +713,7 @@
     "partsDb": "Base de données de composants (référentiel partagé)",
     "partsHint": "Le placement d'un composant renseigne sa référence et ses caractéristiques (enregistrez des composants avec madake parts ou via le chat IA)",
     "placeLog": "Placement d'un symbole : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
+    "placeNamedLog": "Placement du symbole « {name} » : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
     "placePartLog": "Placement du composant {part} : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
     "noSymbolLog": "Composant {part} : aucun symbole par défaut, ou symbole inconnu (symbol_id : {symbol})",
     "terminalBlock": "Bornier (N pôles)",
@@ -1524,7 +1525,11 @@
     "importFailed": "Impossible d'importer le fichier",
     "exportFailed": "Impossible d'exporter le fichier",
     "reportFailed": "Impossible de créer le rapport",
-    "newFailed": "Impossible de créer le nouveau projet"
+    "newFailed": "Impossible de créer le nouveau projet",
+    "symbolsLoadFailed": "Impossible de charger la liste des symboles",
+    "frameTemplatesLoadFailed": "Impossible de charger les modèles de cadre",
+    "frameTemplatesFallback": "Le dessin est affiché avec le cadre standard JIS A3.",
+    "macroInsertFailed": "Impossible d'insérer la macro"
   },
   "failure": {
     "notFoundRead": "Le fichier est introuvable. Il a peut-être été déplacé ou supprimé.",

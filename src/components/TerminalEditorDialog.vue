@@ -35,6 +35,7 @@ import { errorText } from "../composables/errorText";
 import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const terminals = useTerminalsStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
@@ -562,6 +563,9 @@ async function generateDiagram() {
     reportFailed(e);
   }
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => terminals.open, close, { allowsHistory: true });
 </script>
 
 <template>
