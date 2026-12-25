@@ -2,6 +2,7 @@
 // 図面は書き換えず、Engine に流す Command (move_entities / update_entity) の材料を返す。
 // ジャンクションの追加・削除は呼び出し側の役目。座標は用紙mm (左上原点、Y下向き)。
 import { transformLocal } from "../canvas/dynamicSymbol";
+import { shapeBounds } from "../canvas/shapes";
 import type { Command, Entity, Point, Sheet, SymbolDef, SymbolInstance } from "../ipc";
 
 export type Transform =
@@ -105,18 +106,26 @@ function ownBox(e: Entity): Box | null {
  * - 凡例表と単独の銘板は、中心の位置だけを変換する (文字の向きは変えない)
  * - DINレールは水平にしか描けないので、回転は受け付けない
  * - 部品に結び付いた銘板は、部品に付いて動くので変換しない
+ * - 部品に結び付いた寸法線は、その部品も一緒に変換するとき (`together` に含まれるとき) だけ
+ *   回転・反転する。部品が動かないのに寸法線だけを回すと、測る向きと線の位置が食い違う
  */
-export function transformEntity(e: Entity, t: Transform, boxOf?: BoxOf): Entity | null {
+export function transformEntity(
+  e: Entity,
+  t: Transform,
+  boxOf?: BoxOf,
+  together?: ReadonlySet<string>,
+): Entity | null {
   const move = (p: Point) => transformPoint(p, t);
   const rigid = t.kind === "translate";
   switch (e.kind) {
     case "symbol": {
       const at = move(e.at);
       if (t.kind === "translate") return { ...e, at };
-      if (t.kind === "rotate") return { ...e, at, rotation: (e.rotation + 90) % 360 };
+      const turn = e.rotation ?? 0; // 手書きのマクロは回転角を省くことがある
+      if (t.kind === "rotate") return { ...e, at, rotation: (turn + 90) % 360 };
       // 反転は「ローカルXの反転 → 回転」の順で表すため、回転角も裏返る
       const base = t.kind === "mirror_x" ? 360 : 540;
-      return { ...e, at, rotation: (base - e.rotation) % 360, mirror: !e.mirror };
+      return { ...e, at, rotation: (base - turn) % 360, mirror: !e.mirror };
     }
     case "wire":
       return { ...e, points: e.points.map(move) };
@@ -124,7 +133,7 @@ export function transformEntity(e: Entity, t: Transform, boxOf?: BoxOf): Entity 
     case "text":
       return { ...e, at: move(e.at) };
     case "net_label": {
-      let rotation = e.rotation;
+      let rotation = e.rotation ?? 0;
       if (t.kind === "rotate") rotation = (rotation + 90) % 360;
       else if (t.kind === "mirror_x" && rotation % 180 === 0) rotation = (rotation + 180) % 360;
       else if (t.kind === "mirror_y" && rotation % 180 === 90) rotation = (rotation + 180) % 360;
@@ -164,6 +173,8 @@ export function transformEntity(e: Entity, t: Transform, boxOf?: BoxOf): Entity 
       return { ...e, at: box ? recentred(box, t) : move(e.at) };
     }
     case "dimension": {
+      const loose = [e.a, e.b].some((a) => a.kind === "footprint" && !together?.has(a.id));
+      if (!rigid && loose) return null;
       const anchor = (a: typeof e.a): typeof e.a => (a.kind === "point" ? { kind: "point", at: move(a.at) } : a);
       const next = { ...e, a: anchor(e.a), b: anchor(e.b) };
       const horizontal = e.axis === "horizontal";
@@ -194,8 +205,12 @@ function pivotAnchors(e: Entity, boxOf?: BoxOf): Point[] {
       return [e.at];
     case "wire":
     case "harness":
-    case "shape":
       return e.points;
+    case "shape": {
+      // 円は中心と円周上の1点で持つので、点ではなく外形で測る
+      const b = shapeBounds(e);
+      return b ? [b.min, b.max] : e.points;
+    }
     case "cable":
     case "run_cable":
       return e.run?.length ? e.run : e.points;
@@ -206,6 +221,10 @@ function pivotAnchors(e: Entity, boxOf?: BoxOf): Point[] {
       ];
     case "dimension":
       return [e.a, e.b].flatMap((a) => (a.kind === "point" ? [a.at] : []));
+    case "nameplate":
+      // 部品に結び付いた銘板の`at`は使われない値なので、基準点に数えない
+      if (e.footprint) return [];
+    // falls through
     default: {
       const box = ownBox(e) ?? boxOf?.(e) ?? null;
       if (box) {
@@ -219,27 +238,51 @@ function pivotAnchors(e: Entity, boxOf?: BoxOf): Point[] {
   }
 }
 
+/** グリッドの半分 (1.25mm) の何倍かを、誤差を吸収して返す。半分の倍数でなければnull。 */
+function halfSteps(v: number): number | null {
+  const n = v / (GRID / 2);
+  return Math.abs(n - Math.round(n)) < 1e-6 ? Math.round(n) : null;
+}
+
 /**
  * 選択を回転・反転するときの基準点。
- * 部品1つならその基準位置、矩形の要素 (フットプリント・ダクト・盤枠・銘板・凡例表) 1つならその中心
- * (その場で回る)、それ以外は選択全体の中心をグリッドに合わせた点。
+ *
+ * - 部品1つならその基準位置
+ * - 大きさが自由な矩形 (フットプリント・銘板・凡例表) 1つならその中心 (その場で回る)
+ * - それ以外は選択全体の外形の中心。反転は中心そのものを使う (グリッド上の点は反転しても
+ *   グリッドに乗り、2回で元へ戻る)。回転は、中心のままだと点がグリッドから外れる場合だけ
+ *   横へ1.25mmずらす。ずらす向きを外形の縦長・横長で決めるので、回し続けても位置がずれていかない
  */
-export function selectionPivot(sheet: Sheet, ids: string[], boxOf?: BoxOf): Point {
+export function selectionPivot(
+  sheet: Sheet,
+  ids: string[],
+  boxOf?: BoxOf,
+  kind: "rotate" | "mirror_x" | "mirror_y" = "rotate",
+): Point {
   const selected = ids.map((id) => sheet.entities[id]).filter((e): e is Entity => !!e);
   if (selected.length === 1) {
     const only = selected[0];
     if (only.kind === "symbol") return { ...only.at };
-    const box = ownBox(only) ?? (only.kind === "panel_legend" || only.kind === "wire_legend" ? boxOf?.(only) : null);
+    const free = only.kind === "footprint" || only.kind === "nameplate";
+    const box = free
+      ? ownBox(only)
+      : only.kind === "panel_legend" || only.kind === "wire_legend"
+        ? boxOf?.(only)
+        : null;
     if (box) return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
   }
   const anchors = selected.flatMap((e) => pivotAnchors(e, boxOf));
   if (anchors.length === 0) return { x: 0, y: 0 };
   const xs = anchors.map((p) => p.x);
   const ys = anchors.map((p) => p.y);
-  return {
-    x: snap((Math.min(...xs) + Math.max(...xs)) / 2),
-    y: snap((Math.min(...ys) + Math.max(...ys)) / 2),
-  };
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...ys) - Math.min(...ys);
+  const centre = { x: Math.min(...xs) + w / 2, y: Math.min(...ys) + h / 2 };
+  if (kind !== "rotate") return centre;
+  // 回転後の点は (px + py - y, py - px + x)。px + py がグリッドの倍数ならグリッドに乗る
+  const sum = halfSteps(centre.x + centre.y);
+  if (sum === null || sum % 2 === 0) return centre;
+  return { x: centre.x + (w >= h ? GRID / 2 : -GRID / 2), y: centre.y };
 }
 
 /**
@@ -350,7 +393,7 @@ export function planTransform(
   };
   /** 形を変えずにエンティティ全体を変換する。 */
   const applyRigid = (id: string) => {
-    const next = transformEntity(sheet.entities[id], t, opts.boxOf);
+    const next = transformEntity(sheet.entities[id], t, opts.boxOf, selected);
     if (t.kind === "translate") rigidIds.push(id);
     else if (next) updates.push(next);
     if (next) changed(next);

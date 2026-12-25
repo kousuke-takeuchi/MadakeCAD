@@ -1,7 +1,8 @@
 // 回路マクロを左右反転した写し (配置中の X / Y キー) の仕様。
 import { describe, expect, it } from "vitest";
 
-import type { Command, Entity, Macro } from "../ipc";
+import type { Command, Entity, Macro, SymbolInstance } from "../ipc";
+import { transformLocal } from "../canvas/dynamicSymbol";
 import { mirrorMacro } from "./macroMirror";
 
 const add = (entity: object): Command => ({ type: "add_entity", sheet_id: "nil", entity: entity as unknown as Entity });
@@ -54,6 +55,25 @@ describe("mirroring a macro", () => {
     // 部品 (10,5) の右ピンは (15,5)。反転後の部品 (-10,5) では左側の (-15,5) に来る
     const wire = entityOf(m.commands[1]) as Entity & { points: { x: number; y: number }[] };
     expect(wire.points[0]).toEqual({ x: -15, y: 5 });
+    // 反転後の部品の向きから求めたピンの位置とも一致する (部品側の反転が誤っていれば食い違う)
+    const part = entityOf(m.commands[0]) as Entity & { at: { x: number; y: number }; rotation: number; mirror: boolean };
+    const pin = transformLocal({ x: 5, y: 0 }, part as unknown as SymbolInstance);
+    expect(pin).toEqual(wire.points[0]);
+  });
+
+  // ja: 回転角を省いた部品やネットラベルを含むマクロも反転できる (回転角は0として扱う)
+  it("mirrors a macro whose parts leave out the rotation", () => {
+    const bare: Macro = {
+      ...base,
+      commands: [
+        add({ kind: "symbol", id: "s1", symbol_id: "res", at: { x: 10, y: 5 }, mirror: false }),
+        add({ kind: "net_label", id: "n1", at: { x: 30, y: 5 }, name: "P24" }),
+      ],
+      variants: [],
+    };
+    const m = mirrorMacro(bare);
+    expect(entityOf(m.commands[0])).toMatchObject({ at: { x: -10, y: 5 }, rotation: 0, mirror: true });
+    expect(entityOf(m.commands[1])).toMatchObject({ at: { x: -30, y: 5 }, rotation: 180 });
   });
 
   // ja: すべてのバリアントを反転する

@@ -280,6 +280,12 @@ export class EditorController {
   /** 表示クラスで非表示にしていない要素か。非表示の要素はクリック・範囲選択・全選択の対象にしない。 */
   private isVisible = (e: Entity): boolean => !useUiStore().hiddenViewClasses.has(entityViewClass(e));
 
+  /** その位置にある、表示中の盤の部品 (非表示の部品には銘板や寸法線を結び付けない)。 */
+  private visibleFootprintAt(sheet: Sheet, p: Point) {
+    const fp = footprintAt(sheet, p);
+    return fp && this.isVisible(fp) ? fp : null;
+  }
+
   /** 非表示になった要素を選択から外す。 */
   private dropHiddenFromSelection() {
     const sheet = this.store.activeSheet;
@@ -491,8 +497,8 @@ export class EditorController {
     if (changed) {
       // 前のツールで選んでいたものを、次のツールのキー操作 (削除など) に巻き込まない
       this.store.selection = new Set();
-      // ツールを抜けたら、そのツールの案内をステータスバーから消す
-      if (tool === "select") useUiStore().clearMessage();
+      // ツールを替えたら、前のツールの案内をステータスバーから消す (次のツールの案内はこの後に出る)
+      useUiStore().clearMessage();
       if (tool === "wire") useUiStore().log(i18n.global.t("ui.wireHint"));
     }
     this.requestRedraw();
@@ -865,7 +871,7 @@ export class EditorController {
         // 部品をクリックすればその部品に結び付け、何も無い所なら単独の銘板にする
         const sheet = this.store.activeSheet;
         if (sheet) {
-          const fp = footprintAt(sheet, world);
+          const fp = this.visibleFootprintAt(sheet, world);
           useNameplatesStore().openFor(fp?.id ?? null, this.snap(world));
         }
         break;
@@ -874,7 +880,7 @@ export class EditorController {
         // 1点目・2点目をクリック (部品の上なら部品の中心に結び付く)。2点目で寸法線を置く
         const sheet = this.store.activeSheet;
         if (!sheet) break;
-        const fp = footprintAt(sheet, world);
+        const fp = this.visibleFootprintAt(sheet, world);
         const anchor: DimAnchor = fp ? { kind: "footprint", id: fp.id } : { kind: "point", at: this.snap(world) };
         if (!this.dimFirst) {
           this.dimFirst = anchor;
@@ -1274,7 +1280,7 @@ export class EditorController {
    * 部品のピンにつながった配線は追従する。1回の編集 (元に戻す1回で戻る)。
    */
   private transformSelection(kind: "rotate" | "mirror_x" | "mirror_y"): Promise<void> {
-    return this.commitTransform((sheet, ids) => ({ kind, pivot: selectionPivot(sheet, ids, this.boxOf) }), true);
+    return this.commitTransform((sheet, ids) => ({ kind, pivot: selectionPivot(sheet, ids, this.boxOf, kind) }), true);
   }
 
   /** 編集を1つずつ順に流すための列 (前の編集が図面に反映されてから次を計算する)。 */

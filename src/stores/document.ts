@@ -76,6 +76,14 @@ interface DocumentState {
 /** 履歴の状態を問い合わせた回数 (最後の問い合わせを見分ける)。 */
 let historyRequests = 0;
 
+/**
+ * 問い合わせ中のundo/redoの可否を捨てる。自分の編集や読み込みで可否を直接決めた直後に、
+ * それより前に出した問い合わせの古い答えが上書きしないようにする。
+ */
+export function dropPendingHistory() {
+  historyRequests++;
+}
+
 export const useDocumentStore = defineStore("document", {
   state: (): DocumentState => ({
     project: null,
@@ -348,6 +356,7 @@ export const useDocumentStore = defineStore("document", {
           if (snapshot.revision < this.revision) continue;
           this.project = snapshot.project;
           this.revision = snapshot.revision;
+          dropPendingHistory();
           this.canUndo = snapshot.can_undo;
           this.canRedo = snapshot.can_redo;
           const sheet =
@@ -396,6 +405,7 @@ export const useDocumentStore = defineStore("document", {
      */
     applyEdit(patch: Patch) {
       this.applyPatch(patch);
+      dropPendingHistory();
       this.canUndo = true;
       this.canRedo = false;
     },

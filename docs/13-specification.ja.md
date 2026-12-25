@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4862仕様項目**。
+全6領域・**4874仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4724,6 +4724,7 @@
 - AIや外部ツールが「元に戻す」を実行して履歴が空になると、「元に戻す」は使えなくなり「やり直し」が使える <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - すでに適用した変更通知がもう一度届いても、履歴の状態は問い合わせない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 外からの編集が続けて届いたときは、最後に問い合わせた履歴の状態を表示する (古い答えが後から届いても戻らない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 履歴の状態を問い合わせている間に自分で編集したときは、編集後の状態を表示する (問い合わせの古い答えで上書きしない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 履歴の状態を取得できなかったときは、今の表示のまま続ける <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 元に戻したあとの「元に戻す」「やり直し」の可否は、図面の側の履歴から受け取る <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
@@ -5254,7 +5255,15 @@
 - どの種類の要素も、同じ基準点で4回まわすと元の位置と向きへ戻る <sub>`transforming other entities`</sub>
 - どの種類の要素も、同じ基準点で2回反転すると元へ戻る <sub>`transforming other entities`</sub>
 - 部品を1つだけ選んだときは、その部品の配置点が回転の中心になる <sub>`choosing the pivot of a selection`</sub>
-- 複数を選んだときは、全体を囲む四角の中心をグリッドに合わせた点が中心になる <sub>`choosing the pivot of a selection`</sub>
+- 複数を選んで回転するときは、全体を囲む四角の中心が基準になる。中心のままでは点がグリッドから外れる場合だけ、横へ1.25mmずらす <sub>`choosing the pivot of a selection`</sub>
+- 反転するときは、全体を囲む四角の中心そのものが基準になる <sub>`choosing the pivot of a selection`</sub>
+- キーで反転を2回くり返すと、幅がグリッドの奇数個ぶんの図形やDINレールも元の位置へ戻る (少しずつずれていかない) <sub>`choosing the pivot of a selection`</sub>
+- キーで回転を4回くり返すと、縦横がグリッドの奇数個ぶん違う図形やダクトも元の位置へ戻り、途中もグリッドから外れない <sub>`choosing the pivot of a selection`</sub>
+- 円を1つ選んで反転しても回転しても、円は動かない (円の中心が基準になる) <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた銘板は、基準点の計算に数えない (銘板が持つ古い位置に引っ張られない) <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた寸法線だけを選んで回転や反転をしても、寸法線は変わらない (部品が動かないので、測る向きも線の位置もそのまま) <sub>`choosing the pivot of a selection`</sub>
+- 寸法線を、結び付いた部品と一緒に選んで回転すると、寸法線も一緒に回る <sub>`choosing the pivot of a selection`</sub>
+- 部品に結び付いた寸法線も、移動はできる <sub>`choosing the pivot of a selection`</sub>
 - フットプリントを1つだけ選んだときは、その矩形の中心が回転の中心になる (その場で回る) <sub>`choosing the pivot of a selection`</sub>
 - フットプリントを1つだけ選んで4回まわすと、元の位置へ戻る <sub>`choosing the pivot of a selection`</sub>
 - 図形・ハーネス・ケーブルだけを選んだときも、選んだもの全体の中心が回転の中心になる <sub>`choosing the pivot of a selection`</sub>
@@ -5380,6 +5389,7 @@
 - 配線、接続点、図形、ケーブルの定義線も、基準点の反対側へ移る <sub>`mirroring a macro`</sub>
 - ネットラベルは、位置が移り、向きが左右で入れ替わる <sub>`mirroring a macro`</sub>
 - 配線の両端は、反転したあとも部品のピンと同じ位置に残る (つながりは変わらない) <sub>`mirroring a macro`</sub>
+- 回転角を省いた部品やネットラベルを含むマクロも反転できる (回転角は0として扱う) <sub>`mirroring a macro`</sub>
 - すべてのバリアントを反転する <sub>`mirroring a macro`</sub>
 - 要素のid、芯線の割当、プレースホルダ、値セットは変わらない <sub>`mirroring a macro`</sub>
 - 元のマクロは書き換えない (同じマクロを反転なしでも置ける) <sub>`mirroring a macro`</sub>
@@ -5443,6 +5453,7 @@
 - 非表示の要素だけを選んでいた場合、非表示にしたあとの Delete は何も削除しない <sub>`elements hidden by a display class`</sub>
 - 表示クラスを表示へ戻すと、また選択できる <sub>`elements hidden by a display class`</sub>
 - 検索結果などからのジャンプ先が非表示の表示クラスなら、その表示クラスを表示へ戻して選択する <sub>`elements hidden by a display class`</sub>
+- 寸法ツールで非表示の盤の部品の位置をクリックしても、その部品には結び付かない (クリックした点から測る) <sub>`elements hidden by a display class`</sub>
 - 参照記号や線番のように要素を持たない表示クラスを非表示にしても、選択は変わらない <sub>`elements hidden by a display class`</sub>
 - 図形を選んで R を押すと、図形が中心のまわりに90度回る (1回の編集) <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
 - 図形を選んで X を押すと左右に、Y を押すと上下に反転する <sub>`rotating and mirroring shapes, harnesses, cables and panel elements`</sub>
@@ -5463,6 +5474,7 @@
 - 理由が内部のエラーのときは、トーストには一般的な説明だけを表示する <sub>`a macro that cannot be inserted`</sub>
 - マクロを挿入できたときは、トーストを表示しない <sub>`a macro that cannot be inserted`</sub>
 - 配線ツールに入ると配線の案内を表示し、Esc で選択ツールへ戻ると基本の案内へ戻る <sub>`the status bar hint of a tool`</sub>
+- 配線ツールから別のツールへ直接切り替えたときも、配線の案内は残らない <sub>`the status bar hint of a tool`</sub>
 - ツールに入ったあとに画面が出した案内も、選択ツールへ戻ると消える <sub>`the status bar hint of a tool`</sub>
 - マクロの配置を Esc でやめたときも、配置の案内は消える <sub>`the status bar hint of a tool`</sub>
 - シートを切り替えてツールが選択ツールへ戻ったときも、案内は消える <sub>`the status bar hint of a tool`</sub>
