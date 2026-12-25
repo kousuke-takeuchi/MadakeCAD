@@ -12,10 +12,18 @@ use crate::client::{
 };
 use crate::format;
 
+/// `madake --version` が表示するバージョン。インストーラーに同梱するビルドでは、リリースの
+/// ワークフローが環境変数`MADAKE_VERSION`でアプリと同じ版 (リリースのタグ) を渡す。
+/// 渡されなければクレートの版。
+pub const VERSION: &str = match option_env!("MADAKE_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 #[derive(Debug, Parser)]
 #[command(
     name = "madake",
-    version,
+    version = VERSION,
     about = "MadakeCADのターミナルクライアント (起動中のアプリにLink APIで接続する)"
 )]
 pub struct Cli {
@@ -578,6 +586,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// `madake --version` shows the version of this build (the app's release version in an installer).
+    /// `madake --version` は、このビルドのバージョンを表示する(インストーラーに同梱したものはアプリのリリースと同じ版)。
+    #[test]
+    fn version_flag_shows_the_build_version() {
+        let expected = option_env!("MADAKE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+        assert_eq!(VERSION, expected);
+        let err = Cli::try_parse_from(["madake", "--version"]).unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::DisplayVersion);
+        assert_eq!(err.to_string().trim(), format!("madake {expected}"));
+    }
 
     #[derive(Default)]
     struct FakeApi {

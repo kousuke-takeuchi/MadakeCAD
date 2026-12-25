@@ -137,6 +137,8 @@ jobs:
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
+          # `madake --version` prints the release version, like the app (crates/madake-cli/src/cli.rs)
+          MADAKE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           if [ -n "$TARGET" ]; then
             node scripts/prepare-sidecar.mjs --target "$TARGET"
