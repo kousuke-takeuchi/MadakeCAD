@@ -109,8 +109,8 @@ async function runSimulation() {
 
 async function runVerification() {
   await verification.run(null);
-  const c = verification.counts;
-  ui.log(t("ribbon.verifyDoneLog", c));
+  if (verification.error) ui.log(t("ribbon.verifyFailedLog", { error: verification.error }));
+  else ui.log(t("ribbon.verifyDoneLog", verification.counts));
 }
 
 /** 改訂欄編集ダイアログを開く (リボン「回路図」タブの編集グループ)。 */
@@ -250,6 +250,10 @@ async function renumberPanelItems() {
  */
 async function runPanelChecks() {
   await verification.run(null);
+  if (verification.error) {
+    ui.log(t("ribbon.verifyFailedLog", { error: verification.error }));
+    return;
+  }
   const c = verification.counts;
   ui.log(t("panel.clearanceDoneLog", { error: c.error, warning: c.warning, info: c.info }));
 }

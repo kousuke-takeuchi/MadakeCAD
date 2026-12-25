@@ -11,9 +11,18 @@ const ROLE_ATTRIBUTES: Record<string, string[]> = {
   converter: ["v_out", "eta", "i_out_a", "i_limit_a", "v_in_min"],
 };
 
+/** 定義の役割。同梱シンボルは役割を持たないので、id と分類から補う。 */
+function effectiveRole(def: SymbolDef): string | undefined {
+  if (def.sim) return def.sim.role;
+  if (def.id === "battery") return "source";
+  if (def.id === "fuse") return "fuse";
+  if (def.category === "output" || def.id === "relay_coil" || def.id === "led") return "load";
+  return undefined;
+}
+
 /** 部品の役割に関係する属性 (最後に必ずピン定格)。 */
 export function roleAttributes(def: SymbolDef | undefined): string[] {
-  const role = def?.sim?.role;
+  const role = def ? effectiveRole(def) : undefined;
   return [...(role ? ROLE_ATTRIBUTES[role] ?? [] : []), "pin_rating_a"];
 }
 

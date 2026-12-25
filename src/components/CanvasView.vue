@@ -69,6 +69,8 @@ function onSimMenuPick(item: SimMenuItem) {
   if (item.kind === "short_wire") void sim.addFault({ kind: "short", target: { wire_id: item.wireId } });
   else if (item.kind === "open_wire") void sim.addFault({ kind: "open", wire_id: item.wireId });
   else if (item.kind === "short_pin") void sim.addFault({ kind: "short", target: { entity_id: item.entityId, pin: item.pin } });
+  else if (item.kind === "operate" || item.kind === "release") void sim.setOperated(item.reference, item.kind === "operate");
+  else if (item.kind === "open_switch" || item.kind === "close_switch") void sim.setOpenSwitch(item.reference, item.kind === "open_switch");
   else void sim.removeFault(item.fault);
 }
 

@@ -23,6 +23,6 @@ howto: how-to/verify/read-results
 「入出力」シートが表示される
 
 ## Step
-erc.dangling_wire の行を1つクリックする
+「未接続の配線端があります。」の行を1つクリックする
 ## Expect
 「制御回路」シートに切り替わり、対象の電線が選択されて、図面の中央に表示される

@@ -33,4 +33,24 @@ describe("simulation condition input", () => {
   it("refuses a short with extra words after the net name", () => {
     expect(parseSimCondition("短絡 P24 extra")).toEqual({ kind: "error" });
   });
+
+  // ja: 「操作 K1」と「operate K1」は、部品を操作した状態にする条件として読む (カンマで複数指定できる)
+  it("reads 操作 REF and operate REF as operated devices, several separated by commas", () => {
+    expect(parseSimCondition("操作 K1")).toEqual({ kind: "operate", references: ["K1"] });
+    expect(parseSimCondition("Operate K1, K2")).toEqual({ kind: "operate", references: ["K1", "K2"] });
+    expect(parseSimCondition("操作　Ｋ１、Ｋ２，Ｋ３")).toEqual({ kind: "operate", references: ["K1", "K2", "K3"] });
+  });
+
+  // ja: 「開路 SW1」と「open SW1」は、部品を開路にする条件として読む
+  it("reads 開路 REF and open REF as opened switches", () => {
+    expect(parseSimCondition("開路 SW1")).toEqual({ kind: "open_switch", references: ["SW1"] });
+    expect(parseSimCondition("open SW1,SW2")).toEqual({ kind: "open_switch", references: ["SW1", "SW2"] });
+  });
+
+  // ja: 参照記号が無い、空の区切りがある、空白で並べた入力は読めないと返す
+  it("refuses operate or open without a proper reference list", () => {
+    for (const bad of ["操作", "開路 ", "操作 K1,", "開路 ,SW1", "操作 K1 K2"]) {
+      expect(parseSimCondition(bad), bad).toEqual({ kind: "error" });
+    }
+  });
 });

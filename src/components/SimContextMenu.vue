@@ -16,6 +16,14 @@ function label(item: SimMenuItem): string {
       return t("simulation.menu.openWire");
     case "short_pin":
       return t("simulation.menu.shortPin", { pin: item.pin });
+    case "operate":
+      return t("simulation.menu.operate");
+    case "release":
+      return t("simulation.menu.release");
+    case "open_switch":
+      return t("simulation.menu.openSwitch");
+    case "close_switch":
+      return t("simulation.menu.closeSwitch");
     case "remove":
       return t("simulation.menu.remove");
   }

@@ -727,19 +727,19 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// The current file format version is 29, the version that added unnumbered block pins, spacer and caption rows and the block text size.
-    /// 現行のファイル形式バージョンは29 (ブロックの番号なしのピン・すき間と見出しの行・文字の大きさを追加した版) である。
+    /// The current file format version is 30, the version that added the operated devices of study cases.
+    /// 現行のファイル形式バージョンは30 (計算ケースの操作する機器を追加した版) である。
     #[test]
-    fn the_current_format_version_is_twenty_nine() {
-        assert_eq!(FORMAT_VERSION, 29);
+    fn the_current_format_version_is_thirty() {
+        assert_eq!(FORMAT_VERSION, 30);
         let mut old = Project::new("x");
-        old.format_version = 28;
+        old.format_version = 29;
         migrate(&mut old);
-        assert_eq!(old.format_version, 29);
+        assert_eq!(old.format_version, 30);
     }
 
-    /// A version 28 file opens as version 29 with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing.
-    /// 形式28のファイルは形式29として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。
+    /// A version 28 file opens as the current version with its blocks drawn exactly as before, and a block with unnumbered pins, spacer and caption rows and a text size survives save and load with the same drawing.
+    /// 形式28のファイルは現行の形式として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。
     #[test]
     fn block_rows_and_text_size_survive_save_and_load() {
         let mut project = Project::new("blocks");
@@ -779,11 +779,10 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no new file format: the version stays 29 because symbol definitions live in the library, not in the project.
-    /// 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (形式は29のまま。シンボルの定義はプロジェクトではなくライブラリにあるため)。
+    /// A project that uses the power rail and the connector contact is saved and loaded back unchanged, and these symbols need no file format change of their own because symbol definitions live in the library, not in the project.
+    /// 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。シンボルの定義はプロジェクトではなくライブラリにあるので、この記号のためのファイル形式の変更はありません。
     #[test]
     fn drawing_aid_symbols_need_no_new_file_format() {
-        assert_eq!(FORMAT_VERSION, 29);
         let mut p = Project::new("aids");
         for (id, reference, value) in [("power_rail", "", "P24X"), ("connector_contact", "J7", "2"), ("opamp", "U3", "TL072")] {
             let e = Entity::Symbol(SymbolInstance {
@@ -802,7 +801,7 @@ mod tests {
         let mut back: Project = serde_json::from_str(&text).unwrap();
         migrate(&mut back);
         assert_eq!(serde_json::to_string_pretty(&back).unwrap(), text);
-        assert_eq!(back.format_version, 29);
+        assert_eq!(back.format_version, FORMAT_VERSION);
     }
 
     /// A version 27 file opens as version 28 with sheets in the zone style, the style survives save and load, and the default style is not written to the file.
@@ -1471,9 +1470,49 @@ mod tests {
                 SimFault::Short { target: FaultTarget::Pin { entity_id: Uuid::new_v4(), pin: "2".into() } },
                 SimFault::Open { wire_id: Uuid::new_v4() },
             ],
+            operated: vec![],
         });
         let back: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(back.sim_cases, p.sim_cases);
         assert!(!serde_json::to_string(&Project::new("t")).unwrap().contains("sim_cases"));
+    }
+
+    /// A version 29 project file, whose study cases have no operated devices, opens as version 30 with an empty list.
+    /// 形式29のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ形式30として開きます。
+    #[test]
+    fn a_version_29_study_case_loads_without_operated_devices() {
+        let dir = std::env::temp_dir().join(format!("madake-io-v29-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.mdkproj");
+        std::fs::write(
+            &path,
+            format!(r#"{{"format_version":29,"name":"旧","sheets":[],"wire_parts":[],"sim_cases":[{{"id":"{}","name":"A"}}]}}"#, Uuid::new_v4()),
+        )
+        .unwrap();
+        let loaded = load_project(&path).unwrap();
+        assert_eq!(loaded.format_version, 30);
+        assert!(loaded.sim_cases[0].operated.is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The devices a study case operates survive save and load.
+    /// 計算ケースの操作する機器は、保存して開き直しても残ります。
+    #[test]
+    fn operated_devices_of_a_study_case_round_trip() {
+        let dir = std::env::temp_dir().join(format!("madake-io-operated-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("case.mdkproj");
+        let mut project = Project::new("t");
+        project.sim_cases.push(SimCase {
+            id: Uuid::new_v4(),
+            name: "A".into(),
+            open_switches: vec![],
+            overrides: Default::default(),
+            faults: vec![],
+            operated: vec!["K1".into()],
+        });
+        save_project(&path, &project).unwrap();
+        assert_eq!(load_project(&path).unwrap().sim_cases, project.sim_cases);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

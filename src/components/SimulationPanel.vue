@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // シミュレーション結果パネル (デザイン: MadakeCAD.pen「シミュレーション結果パネル」)。
-// 見出し: 定格超過の件数と「図面に重ねる」。条件バー: 属性の置き換え・短絡のチップと入力。古い結果の注意。
+// 見出し: 定格超過の件数と「図面に重ねる」。条件バー: 置き換え・操作・開路・短絡のチップと入力。計算状態の帯と注意。
 // 本体: 定格超過 (重さで絞り込み、行クリックで選択+ズーム) と選択中の詳細。下端: すべての値 (ネット電圧・部品電流) の折りたたみ。
-import { ChevronDown, ChevronRight, Copy, Layers, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-vue-next";
-import { computed, inject, ref, watchEffect } from "vue";
+import { ChevronDown, ChevronRight, CircleDashed, Copy, Layers, Pencil, Plus, Trash2, X } from "lucide-vue-next";
+import { computed, inject, ref, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SimFinding } from "../ipc";
 import type { EditorController } from "../tools/controller";
@@ -13,8 +13,10 @@ import { formatProbe } from "../canvas/simOverlay";
 import { roleAttributes } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
 import { useSeverityFilter } from "../composables/severityFilter";
-import { severityOf, type Severity } from "../stores/severity";
+import { classOf, FINDING_CLASSES } from "../stores/severity";
 import { diagnosticTitle, severityMark } from "./diagnosticText";
+import SolveBand from "./SolveBand.vue";
+import { simulationBand } from "./solveBand";
 
 const sim = useSimulationStore();
 const store = useDocumentStore();
@@ -24,13 +26,36 @@ const controller = inject<EditorController>("controller")!;
 const draft = ref("");
 const invalid = ref(false);
 
-const severities: Severity[] = ["error", "warning", "info"];
-
 /** 定格超過の絞り込み。計算し直すと解除する。 */
 const { hidden, toggleSeverity, rows: visibleFindings, hiddenCount } = useSeverityFilter(
   () => sim.findings,
   () => sim.result,
 );
+
+const band = computed(() =>
+  simulationBand({
+    error: sim.error,
+    stale: sim.stale,
+    hasResult: sim.result !== null,
+    sheetName: store.project?.sheets.find((s) => s.id === sim.sheetId)?.name ?? "",
+    ranAt: sim.ranAt,
+  }),
+);
+/** 「計算の前提」と「注意」の開閉。注意は3行までなら最初から開く。 */
+const showAssumptions = ref(false);
+const showWarnings = ref(false);
+const assumptions = computed(() => sim.result?.assumptions ?? []);
+const warnings = computed(() => sim.result?.warnings ?? []);
+watch(
+  () => sim.result,
+  () => {
+    showAssumptions.value = false;
+    showWarnings.value = warnings.value.length <= 3;
+  },
+  { immediate: true },
+);
+/** 定格超過なしと言えるか (情報だけなら言える)。 */
+const noOverRating = computed(() => sim.counts.error + sim.counts.warning + sim.counts.unevaluated === 0);
 
 /** ケースの名前の変更中の文字 (null = 変更していない) と、断られたときの印。 */
 const renaming = ref<string | null>(null);
@@ -80,8 +105,11 @@ function setValue(attr: string, ev: Event) {
 /** 条件のチップの文字。 */
 function chipLabel(c: SimConditionChip): string {
   const target = c.wire ? t("simulation.wire") : t("simulation.pinTarget", { reference: c.reference ?? "", pin: c.pin ?? "" });
-  const text =
-    c.kind === "short" ? t("simulation.shortChip", { net: target }) : c.kind === "open" ? t("simulation.openChip", { label: target }) : c.label;
+  let text = c.label;
+  if (c.kind === "short") text = t("simulation.shortChip", { net: target });
+  else if (c.kind === "open") text = t("simulation.openChip", { label: target });
+  else if (c.kind === "operate") text = t("simulation.operateChip", { reference: c.label });
+  else if (c.kind === "open_switch") text = t("simulation.openSwitchChip", { reference: c.label });
   return c.missing ? `${text} (${t("simulation.missing")})` : text;
 }
 
@@ -102,6 +130,9 @@ const selected = computed(() => {
   if (e && e.kind === "symbol") {
     const def = store.resolveInstance(e);
     name = e.reference || (def ? symbolName(def, locale.value) : t("simulation.unnamedPart"));
+  } else if (e && e.kind === "cable" && e.reference) {
+    // 区間ケーブルの負荷は、いちばん電流の大きい芯の値
+    name = e.reference;
   }
   return { load, name, text: formatProbe(load) };
 });
@@ -150,6 +181,7 @@ function pick(f: SimFinding) {
       <span v-if="sim.counts.error" class="badge error">✗ {{ sim.counts.error }}</span>
       <span v-if="sim.counts.warning" class="badge warning">⚠ {{ sim.counts.warning }}</span>
       <span v-if="sim.counts.info" class="badge info">ℹ {{ sim.counts.info }}</span>
+      <span v-if="sim.counts.unevaluated" class="badge unevaluated">{{ t("verification.unevaluated") }} {{ sim.counts.unevaluated }}</span>
       <button class="toggle" :class="{ on: sim.showOnDrawing }" @click="sim.toggleShowOnDrawing()">
         <Layers :size="11" />{{ t("simulation.showOnDrawing") }}
       </button>
@@ -164,36 +196,60 @@ function pick(f: SimFinding) {
         {{ chipLabel(c) }}
         <button class="cond-remove" :title="t('simulation.removeCondition')" @click="sim.removeCondition(c.key)"><X :size="10" /></button>
       </span>
+      <span v-for="r in sim.result?.auto_operated ?? []" :key="'auto:' + r" class="cond-chip">
+        {{ t("simulation.autoOperatedChip", { reference: r }) }}
+      </span>
       <input
         v-model="draft"
         class="cond-input"
         :class="{ invalid }"
-        :placeholder="t('simulation.conditionHint')"
+        :placeholder="t('simulation.conditionHintAll')"
         @input="invalid = false"
         @keydown.enter="add()"
       />
       <button class="link" @click="add()">{{ t("simulation.addCondition") }}</button>
-      <span v-if="invalid" class="cond-error">{{ t("simulation.conditionInvalid") }}</span>
+      <span v-if="invalid" class="cond-error">{{ t("simulation.conditionInvalidAll") }}</span>
       <span class="spacer" />
       <button v-if="sim.conditions.length" class="link muted" @click="sim.clearConditions()">{{ t("simulation.clearConditions") }}</button>
     </div>
-    <div v-if="sim.stale && !sim.error" class="stale"><RefreshCw :size="11" />{{ t("simulation.stale") }}</div>
-    <div v-if="sim.error" class="error">{{ sim.error }}</div>
+    <SolveBand v-if="band" :kind="band.kind" :title="t(band.titleKey)" :text="band.textKey ? t(band.textKey, band.params ?? {}) : band.text">
+      <button v-if="assumptions.length" :aria-expanded="showAssumptions" @click="showAssumptions = !showAssumptions">
+        {{ t("verification.assumptions") }}
+      </button>
+    </SolveBand>
+    <ul v-if="showAssumptions && assumptions.length" class="assumptions">
+      <li v-for="(a, i) in assumptions" :key="i">{{ a }}</li>
+    </ul>
+    <div v-if="warnings.length" class="warnings">
+      <button class="warnings-head" :aria-expanded="showWarnings" @click="showWarnings = !showWarnings">
+        <component :is="showWarnings ? ChevronDown : ChevronRight" :size="11" />
+        {{ t("simulation.warnings", { count: warnings.length }) }}
+      </button>
+      <template v-if="showWarnings">
+        <div v-for="(w, i) in warnings" :key="i" class="warning-line">
+          <span class="mark warning">{{ severityMark("warning") }}</span><span>{{ w }}</span>
+        </div>
+      </template>
+    </div>
+    <div v-if="sim.error" class="no-result">{{ t("simulation.noResult") }}</div>
     <div v-else-if="sim.result" class="body">
       <div class="col findings">
         <div class="col-head pad">
           {{ t("simulation.findings") }}
           <button
-            v-for="sv in severities"
+            v-for="sv in FINDING_CLASSES"
             :key="sv"
             class="filter"
             :class="[sv, { off: hidden.has(sv) }]"
             @click="toggleSeverity(sv)"
-          >{{ severityMark(sv) }} {{ sim.counts[sv] }}</button>
+          >{{ sv === "unevaluated" ? t("verification.unevaluated") : severityMark(sv) }} {{ sim.counts[sv] }}</button>
         </div>
-        <div v-if="sim.findings.length === 0" class="ok-note pad">{{ t("simulation.noFindings") }}</div>
+        <div v-if="noOverRating" class="ok-note pad">{{ t("simulation.noFindings") }}</div>
         <button v-for="(f, i) in visibleFindings" :key="f.code + ':' + f.reference + ':' + f.entity_ids.join(',') + ':' + i" class="finding" :data-code="f.code" @click="pick(f)">
-          <span class="mark" :class="severityOf(f.severity)">{{ severityMark(f.severity) }}</span>
+          <span class="mark" :class="classOf(f)">
+            <CircleDashed v-if="classOf(f) === 'unevaluated'" :size="12" :aria-label="t('verification.unevaluated')" />
+            <template v-else>{{ severityMark(f.severity) }}</template>
+          </span>
           <span class="summary">{{ diagnosticTitle(f.code, t) }}</span>
           <span class="msg">{{ f.message }}</span>
         </button>
@@ -326,7 +382,7 @@ function pick(f: SimFinding) {
   padding: 1px 6px 1px 8px;
 }
 .cond-chip.short { color: var(--err-fg); background: var(--err-bg); }
-.cond-chip.open { color: var(--warn-fg); background: var(--warn-bg); }
+.cond-chip.open, .cond-chip.open_switch { color: var(--warn-fg); background: var(--warn-bg); }
 .cond-chip.missing { color: var(--ui-muted); background: var(--hover-bg); opacity: 0.7; }
 .case-select, .case-rename {
   font-size: 10px;
@@ -368,7 +424,14 @@ function pick(f: SimFinding) {
 }
 .cond-input.invalid { border-color: var(--err-fg); }
 .cond-error { font-size: 10px; color: var(--err-fg); }
-.error { padding: 10px 12px; font-size: 11px; color: var(--err-fg); }
+.no-result { padding: 10px 12px; font-size: 11px; color: var(--ui-muted); }
+.assumptions, .warnings { flex: none; max-height: 80px; overflow-y: auto; border-bottom: 1px solid var(--ribbon-line); font-size: 10px; color: var(--ui-muted); }
+.assumptions { margin: 0; padding: 4px 10px 4px 26px; }
+.warnings { padding: 3px 10px; }
+.warnings-head { display: flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 0; font-size: 10px; font-weight: 600; color: var(--warn-fg); cursor: pointer; }
+.warning-line { display: flex; gap: 6px; }
+.badge.unevaluated, .filter.unevaluated { color: var(--ui-muted); background: var(--off-bg); }
+.mark.unevaluated { display: inline-flex; color: var(--off-fg); }
 .body { display: flex; overflow-y: auto; }
 .col { padding: 6px 10px; display: flex; flex-direction: column; gap: 3px; }
 .col.nets { flex: none; width: 210px; }
@@ -389,16 +452,6 @@ function pick(f: SimFinding) {
   background: var(--hover-bg);
 }
 .toggle.on { color: var(--acad-blue); background: var(--info-bg); }
-.stale {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--warn-fg);
-  background: var(--warn-bg);
-}
 .filter { border: none; border-radius: 999px; padding: 0 6px; margin-left: 6px; font-size: 9px; font-weight: 600; cursor: pointer; }
 .filter.error { color: var(--err-fg); background: var(--err-bg); }
 .filter.warning { color: var(--warn-fg); background: var(--warn-bg); }

@@ -272,6 +272,19 @@ pub fn parse_quantity(text: &str, unit: Unit) -> Result<f64, RatingError> {
     }
 }
 
+/// 単位を書いた数量だけを読む (型番を含む値の欄向け)。数字だけの文字は None。
+pub(crate) fn quantity_with_unit(text: &str, unit: Unit) -> Result<Option<f64>, RatingError> {
+    let whole: String = normalize(text).iter().collect();
+    if whole.chars().all(|c| c.is_ascii_digit() || "+-.eE".contains(c)) {
+        return Ok(None);
+    }
+    match parse_quantity(text, unit) {
+        Ok(v) => Ok(Some(v)),
+        Err(RatingError::NoQuantity | RatingError::WrongUnit) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// 電線の許容電流 (A)。表の間の太さは1つ細い太さの値。None は表の範囲外で、判定しない。
 pub fn ampacity(sq: f64) -> Option<f64> {
     let max = AMPACITY[AMPACITY.len() - 1].0;

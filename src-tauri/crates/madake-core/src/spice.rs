@@ -46,6 +46,10 @@ pub enum ElementKind {
     Pin(String),
     /// 導通部品・ヒューズの橋。
     Bridge,
+    /// 端子台の渡り。
+    Jumper,
+    /// 区間ケーブルの芯。芯の呼び付き。
+    CableCore(String),
     /// 負荷 (等価抵抗、または定電流源の直列の検出抵抗)。
     Load,
     /// 電源の内部抵抗。
@@ -88,6 +92,8 @@ pub struct SupplyTerminals {
     pub entity_id: EntityId,
     pub plus: String,
     pub minus: String,
+    /// 電源の電流が解に出るときのキー (例: "v1#branch")。同梱の電池だけ。
+    pub branch: Option<String>,
 }
 
 #[derive(Debug)]
@@ -102,6 +108,8 @@ pub struct SpiceDeck {
     pub wire_elements: Vec<SpiceElement>,
     /// 部品由来の抵抗素子 (ヒューズ電流の算出などに使う)。
     pub component_elements: Vec<SpiceElement>,
+    /// 区間ケーブルの芯の抵抗素子 (`entity_id` はケーブル)。
+    pub cable_elements: Vec<SpiceElement>,
     /// 負荷の部品の端子ノード。
     pub load_terminals: Vec<LoadTerminals>,
     /// 部品ごとのピンのノード (定義のピンの順、同じ番号は最初の点)。回路につながらないピンは入らない。
@@ -218,6 +226,44 @@ pub(crate) fn is_fuse(def: &SymbolDef) -> bool {
     }
 }
 
+/// 定格の判定に使う役割。シンボル定義の役割、無ければ同梱シンボルの従来の扱い。
+/// 回路の組み立てには使わない (役割の経路は極性の扱いが違うため)。
+pub(crate) fn effective_role(def: &SymbolDef) -> Option<SimRole> {
+    if let Some(sim) = &def.sim {
+        return Some(sim.role);
+    }
+    if def.id == "battery" {
+        Some(SimRole::Source)
+    } else if is_fuse(def) {
+        Some(SimRole::Fuse)
+    } else if crate::verify::is_load(def) {
+        Some(SimRole::Load)
+    } else if crate::verify::is_conductor(def) {
+        Some(SimRole::Conductor)
+    } else {
+        None
+    }
+}
+
+/// 負荷の部品に流れる電流 (A)。属性 `current_a` (置き換え後)、無ければ値の欄の電流 ("DC24V 20mA")、
+/// それも無ければ値の欄の電力を電圧 (値の欄の電圧、無ければ `supply_volts`) で割った値。
+/// 正の値が読めなければ None。`current_a` が読み取れないときは値の欄を使わない (読み取れない定格として指摘する)。
+pub fn load_current(s: &SymbolInstance, opts: &DeckOptions, supply_volts: f64) -> Option<f64> {
+    let positive = |a: &f64| a.is_finite() && *a > 0.0;
+    if opts.attr(s, "current_a").is_some_and(|t| !t.trim().is_empty()) {
+        return opts.number(s, "current_a").filter(positive);
+    }
+    let read = |unit| crate::rating::quantity_with_unit(&s.value, unit);
+    match read(Unit::Ampere).ok()? {
+        Some(amps) => Some(amps),
+        None => {
+            let watts = read(Unit::Watt).ok()??;
+            Some(watts / read(Unit::Volt).ok()?.unwrap_or(supply_volts))
+        }
+    }
+    .filter(positive)
+}
+
 /// 導通部品がつなぐピンのまとまり。None は組を決められない。
 /// `explicit` はシンボル定義で指定した導通ピン (空なら指定なし)。
 fn contact_groups<'a>(
@@ -309,6 +355,68 @@ fn missing_pin_message(s: &SymbolInstance, def: &SymbolDef) -> Option<String> {
         "{}: シミュレーションの役割が使うピン{missing}が見つからないため、この部品を除きました",
         label_of(s, def)
     ))
+}
+
+/// 両端の行き先が分かる、区間ケーブルの芯。
+struct CoreRun {
+    cable: EntityId,
+    core: String,
+    ohms: f64,
+    a: Point,
+    b: Point,
+}
+
+/// 区間ケーブルの芯の端の点と抵抗 (銅の抵抗。長さか太さが未入力なら 1mΩ)。端が分からない芯は ERC が
+/// 知らせるので黙って飛ばす。ピンの点は電線の分割点 (`attachments`) に足す。分岐の配線の端は、
+/// その配線の端点なので足さない (下を通るだけの別の配線とつながってしまう)。
+fn cable_cores(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    attachments: &mut Vec<Point>,
+    warnings: &mut Vec<String>,
+) -> Vec<CoreRun> {
+    use crate::model::{CoreEnd, Entity, RunEnd};
+    // ブロックのピンは、置いた部品ごとの定義にある
+    let defs = crate::symbol::DefIndex::new(symbols);
+    let mut out = Vec::new();
+    for e in sheet.entities.values() {
+        let Entity::Cable(c) = e else { continue };
+        if !c.is_run() {
+            continue;
+        }
+        let ohms = match c.length_m {
+            Some(l) if l > 0.0 && c.sq > 0.0 => COPPER_RESISTIVITY * l / c.sq,
+            _ => BRIDGE_OHMS,
+        };
+        let mut on_port = false;
+        for core in &c.cores {
+            let mut end_point = |end: RunEnd| -> Option<Point> {
+                match core.end(end)? {
+                    CoreEnd::Wire { wire } => crate::cable::breakout_point(sheet, c, end, *wire),
+                    CoreEnd::Pin { part, pin, .. } => {
+                        let Some(Entity::Symbol(s)) = sheet.entities.get(part) else { return None };
+                        let def = defs.get(s)?;
+                        if def.pins.iter().any(|p| p.number.trim() == pin.trim() && !p.contacts.is_empty()) {
+                            on_port = true;
+                            return None;
+                        }
+                        let at = crate::netlist::pin_positions(s, &def).into_iter().find(|(n, _)| n.trim() == pin.trim())?.1;
+                        attachments.push(at);
+                        Some(at)
+                    }
+                }
+            };
+            // 両端を見てから判断する (片方がポートでも注意を出す)
+            let (a, b) = (end_point(RunEnd::A), end_point(RunEnd::B));
+            if let (Some(a), Some(b)) = (a, b) {
+                out.push(CoreRun { cable: c.id, core: core.core.clone(), ohms, a, b });
+            }
+        }
+        if on_port {
+            warnings.push(format!("{}: ポートのピンに着く芯は、回路計算に含めていません", c.reference));
+        }
+    }
+    out
 }
 
 /// シートからSPICEデッキを組み立てる。
@@ -437,6 +545,7 @@ pub fn build_deck_with(
             | Entity::Dimension(_) => {}
         }
     }
+    let cores = cable_cores(sheet, symbols, &mut attachments, &mut warnings);
     // 同じ名前のネットラベル (と印) の点は、間に抵抗を入れず1つの節点にする
     let alias: BTreeMap<(i64, i64), (i64, i64)> = {
         let mut groups = Groups::new();
@@ -816,7 +925,7 @@ pub fn build_deck_with(
         }
         if let Some((p, m, both_ways)) = load {
             raw_loads.push((s.id, node_key(p), node_key(m)));
-            match opts.number(s, "current_a").filter(|a| *a > 0.0) {
+            match load_current(s, opts, voltage) {
                 Some(amps) => {
                     let inner = next_internal("l");
                     used_keys.insert(node_key(m));
@@ -832,6 +941,45 @@ pub fn build_deck_with(
                 None => push(key(p), key(m), UNKNOWN_LOAD_OHMS, ElementKind::Load, &mut used_keys),
             }
         }
+    }
+
+    // 端子台の渡り: 2つの端子の最初の接続点を 1mΩ で結ぶ
+    for link in crate::netlist::terminal_jumper_links(sheet, symbols) {
+        let Some(Entity::Symbol(s)) = sheet.entities.get(&link.entity_id) else { continue };
+        let Some(def) = defs.get(s.symbol_id.as_str()) else { continue };
+        let pins = pin_positions(s, def);
+        let (Some(a), Some(b)) = (pin_of(&pins, &link.pin_a), pin_of(&pins, &link.pin_b)) else { continue };
+        let (a, b) = (node_key(a), node_key(b));
+        if a == b {
+            continue;
+        }
+        used_keys.extend([a, b]);
+        component_elements.push(SpiceElement {
+            entity_id: s.id,
+            name: next_name(&mut seq),
+            node_a: format!("{a:?}"),
+            node_b: format!("{b:?}"),
+            ohms: BRIDGE_OHMS,
+            kind: ElementKind::Jumper,
+        });
+    }
+
+    // 区間ケーブルの芯
+    let mut cable_elements = Vec::new();
+    for core in cores {
+        let (a, b) = (node_key(core.a), node_key(core.b));
+        if a == b {
+            continue;
+        }
+        used_keys.extend([a, b]);
+        cable_elements.push(SpiceElement {
+            entity_id: core.cable,
+            name: next_name(&mut seq),
+            node_a: format!("{a:?}"),
+            node_b: format!("{b:?}"),
+            ohms: core.ohms,
+            kind: ElementKind::CableCore(core.core),
+        });
     }
 
     // 並列の電池などで電圧源だけの閉路ができると解けないので、閉路を作る電池には内部抵抗を入れる
@@ -863,7 +1011,7 @@ pub fn build_deck_with(
             Node::Key(k) => format!("{k:?}"),
             Node::Internal(s) => s.clone(),
         };
-        for el in wire_elements.iter().chain(component_elements.iter()) {
+        for el in wire_elements.iter().chain(component_elements.iter()).chain(cable_elements.iter()) {
             groups.union(&el.node_a, &el.node_b);
         }
         for x in &extras {
@@ -1003,7 +1151,7 @@ pub fn build_deck_with(
         Node::Key(k) => names.get(k).cloned().unwrap_or_else(|| "0".into()),
         Node::Internal(s) => s.clone(),
     };
-    for el in wire_elements.iter_mut().chain(component_elements.iter_mut()) {
+    for el in wire_elements.iter_mut().chain(component_elements.iter_mut()).chain(cable_elements.iter_mut()) {
         el.node_a = resolve(&el.node_a, &names);
         el.node_b = resolve(&el.node_b, &names);
     }
@@ -1017,12 +1165,14 @@ pub fn build_deck_with(
         .collect();
     let mut supplies: Vec<SupplyTerminals> = batteries
         .iter()
-        .filter_map(|(s, _, pins)| {
+        .enumerate()
+        .filter_map(|(i, (s, _, pins))| {
             let (p, m) = (pins.first()?.1, pins.last()?.1);
             Some(SupplyTerminals {
                 entity_id: s.id,
                 plus: node_name(&Node::Key(node_key(p))),
                 minus: node_name(&Node::Key(node_key(m))),
+                branch: Some(format!("v{}#branch", i + 1)),
             })
         })
         .collect();
@@ -1030,6 +1180,7 @@ pub fn build_deck_with(
         entity_id: *id,
         plus: node_name(p),
         minus: node_name(m),
+        branch: None,
     }));
     let pin_nodes = raw_pin_nodes
         .into_iter()
@@ -1094,7 +1245,7 @@ pub fn build_deck_with(
             }
         }
     }
-    for el in wire_elements.iter().chain(component_elements.iter()).filter(|el| el.node_a != el.node_b) {
+    for el in wire_elements.iter().chain(&component_elements).chain(&cable_elements).filter(|el| el.node_a != el.node_b) {
         deck.push_str(&format!(
             "{} {} {} {}\n",
             el.name, el.node_a, el.node_b, el.ohms
@@ -1126,6 +1277,7 @@ pub fn build_deck_with(
         voltage,
         wire_elements,
         component_elements,
+        cable_elements,
         load_terminals,
         pin_nodes,
         warnings,
@@ -2019,5 +2171,68 @@ mod tests {
         let deck = build_deck(&sheet, &defs).unwrap();
         let volts = crate::ngspice::run_op(&exe, &deck.deck, &deck.nodes).unwrap();
         assert!(volts.values().all(|v| v.abs() < 100.0), "{volts:?}");
+    }
+
+    fn loaded(value: &str, attrs: &[(&str, &str)], supply: f64) -> Option<f64> {
+        let Entity::Symbol(mut s) = symbol("lamp", "L1", 0.0, 0.0, value) else { panic!("シンボル") };
+        s.attrs = attrs.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
+        load_current(&s, &DeckOptions::default(), supply)
+    }
+
+    /// The current_a attribute wins over what the value field says.
+    /// 属性 current_a があれば、値の欄より優先します。
+    #[test]
+    fn the_current_attribute_wins_over_the_value() {
+        assert_eq!(loaded("0.5A", &[("current_a", "2")], 24.0), Some(2.0));
+    }
+
+    /// An unreadable current_a gives no current; the value field is not used instead.
+    /// 属性 current_a が読み取れないときは電流なしとし、値の欄は代わりに使いません。
+    #[test]
+    fn an_unreadable_current_attribute_does_not_fall_back() {
+        assert_eq!(loaded("0.5A", &[("current_a", "abc")], 24.0), None);
+    }
+
+    /// A blank current_a counts as not entered, so the value field is used.
+    /// 空欄の current_a は未入力として扱い、値の欄を使います。
+    #[test]
+    fn a_blank_current_attribute_uses_the_value() {
+        assert_eq!(loaded("DC24V 20mA", &[("current_a", " ")], 24.0), Some(0.02));
+    }
+
+    /// Watts are divided by the voltage written next to them, not by the supply voltage.
+    /// 電力は、同じ値の欄に書いた電圧で割ります (電源電圧ではありません)。
+    #[test]
+    fn watts_use_the_voltage_in_the_value() {
+        assert_eq!(loaded("AC100V 40W", &[], 24.0), Some(0.4));
+    }
+
+    /// Watts without a voltage are divided by the supply voltage.
+    /// 電圧の書いていない電力は、電源電圧で割ります。
+    #[test]
+    fn watts_without_a_voltage_use_the_supply() {
+        assert_eq!(loaded("5W", &[], 24.0), Some(5.0 / 24.0));
+    }
+
+    /// A bare number, a part number, zero or a negative value gives no current.
+    /// 単位のない数字、型番、0、負の値からは電流を読み取りません。
+    #[test]
+    fn values_without_a_positive_rating_give_no_current() {
+        for value in ["5", "MY2N", "0A", "-1A", ""] {
+            assert_eq!(loaded(value, &[], 24.0), None, "{value}");
+        }
+    }
+
+    /// Bundled parts without a simulation role are still judged as a source, fuse, load or conductor.
+    /// シミュレーションの役割を持たない同梱部品も、電源、ヒューズ、負荷、導通部品として判定します。
+    #[test]
+    fn bundled_symbols_have_an_effective_role() {
+        let role = |id: &str| effective_role(&crate::symbol::resolve_symbol(id).expect("同梱"));
+        assert_eq!(role("battery"), Some(SimRole::Source));
+        assert_eq!(role("fuse"), Some(SimRole::Fuse));
+        assert_eq!(role("lamp"), Some(SimRole::Load));
+        assert_eq!(role("relay_coil"), Some(SimRole::Load));
+        assert_eq!(role("switch_spst"), Some(SimRole::Conductor));
+        assert_eq!(role("resistor"), None);
     }
 }
