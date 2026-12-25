@@ -15,6 +15,7 @@
 use crate::conversation::Role;
 use crate::{AgentError, AgentEvent, Result, StreamParser};
 use std::future::Future;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
@@ -398,13 +399,7 @@ impl ClaudeCodeCliBackend {
     /// macOSのGUI起動アプリはPATHが最小構成(`/usr/bin:/bin:/usr/sbin:/sbin`)のため、
     /// PATH解決に失敗しても既知のインストール先を直接見に行く。
     pub fn default_candidates() -> Vec<PathBuf> {
-        let mut candidates = vec![PathBuf::from("claude")];
-        if let Some(home) = std::env::var_os("HOME") {
-            candidates.push(PathBuf::from(home).join(".local/bin/claude"));
-        }
-        candidates.push(PathBuf::from("/usr/local/bin/claude"));
-        candidates.push(PathBuf::from("/opt/homebrew/bin/claude"));
-        candidates
+        cli_candidates("claude", &[".local/bin"], cfg!(windows), |key| std::env::var_os(key))
     }
 
     /// 単一のパスに対して`claude --version`を実行する。
@@ -426,6 +421,39 @@ impl ClaudeCodeCliBackend {
             version: String::from_utf8_lossy(&output.stdout).trim().to_string(),
         })
     }
+}
+
+/// CLI (`claude` / `copilot`) の検出候補を、OSと環境変数から組み立てる (先頭から順に試す)。
+///
+/// `unix_home_dirs`はUnixで`$HOME`の下を見に行くフォルダ。Windowsでは次の順になる。
+///
+/// 1. 名前だけ (標準ライブラリが`PATH`から`.exe`を探す)
+/// 2. `%USERPROFILE%\.local\bin\<名前>.exe` (公式インストーラの置き場所)
+///
+/// npmが作る`<名前>.cmd`は候補にしない。`--version`は動くので検出はできるが、標準ライブラリは
+/// 改行を含む引数を`.cmd`へ渡すことを断るため、複数行のプロンプトを送るターンが必ず失敗する。
+pub fn cli_candidates(
+    name: &str,
+    unix_home_dirs: &[&str],
+    windows: bool,
+    env: impl Fn(&str) -> Option<OsString>,
+) -> Vec<PathBuf> {
+    let mut candidates = vec![PathBuf::from(name)];
+    if !windows {
+        if let Some(home) = env("HOME") {
+            let home = PathBuf::from(home);
+            candidates.extend(unix_home_dirs.iter().map(|d| home.join(d).join(name)));
+        }
+        candidates.push(PathBuf::from(format!("/usr/local/bin/{name}")));
+        candidates.push(PathBuf::from(format!("/opt/homebrew/bin/{name}")));
+        return candidates;
+    }
+    if let Some(home) = env("USERPROFILE").filter(|v| !v.is_empty()) {
+        // macOSのテストでも同じ結果になるように、区切りは自分で組み立てる
+        let home = home.to_string_lossy();
+        candidates.push(PathBuf::from(format!("{}\\.local\\bin\\{name}.exe", home.trim_end_matches(['\\', '/']))));
+    }
+    candidates
 }
 
 impl AgentBackend for ClaudeCodeCliBackend {

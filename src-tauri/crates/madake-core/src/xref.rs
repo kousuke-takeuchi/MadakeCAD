@@ -727,6 +727,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         })
     }
 

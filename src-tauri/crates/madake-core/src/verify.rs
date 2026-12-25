@@ -2293,6 +2293,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         })
     }
 
@@ -2677,6 +2678,7 @@ mod tests {
                 part_no: None,
                 net: None,
                 dashed: false, weight_mm: None,
+                net_fixed: false,
             })
         };
         entities.push(mk_wire(&[(67.5, 100.0), (92.5, 100.0)]));
@@ -2791,6 +2793,7 @@ mod tests {
                 net: None,
                 dashed: false,
                 weight_mm: None,
+                net_fixed: false,
             });
             sheet.entities.insert(e.id(), e);
         }

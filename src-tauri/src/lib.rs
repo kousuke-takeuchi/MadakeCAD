@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+mod quit;
 mod recovery;
 mod updates;
 
@@ -332,16 +333,19 @@ fn apply_macro(
     sheet_id: madake_core::SheetId,
     at: madake_core::Point,
     rotation: Option<u16>,
+    mirror_x: Option<bool>,
+    mirror_y: Option<bool>,
 ) -> Result<Patch, String> {
     state
         .doc
-        .apply_macro(
+        .apply_macro_mirrored(
             &macro_id,
             variant.as_deref(),
             value_set.as_deref(),
             sheet_id,
             at,
             rotation.unwrap_or(0),
+            madake_core::macros::Mirror { x: mirror_x.unwrap_or(false), y: mirror_y.unwrap_or(false) },
             madake_core::EditOrigin::User,
         )
         .map_err(|e| e.to_string())
@@ -358,16 +362,19 @@ fn apply_macro_inline(
     sheet_id: madake_core::SheetId,
     at: madake_core::Point,
     rotation: Option<u16>,
+    mirror_x: Option<bool>,
+    mirror_y: Option<bool>,
 ) -> Result<Patch, String> {
     state
         .doc
-        .insert_macro(
+        .insert_macro_mirrored(
             &r#macro,
             variant.as_deref(),
             value_set.as_deref(),
             sheet_id,
             at,
             rotation.unwrap_or(0),
+            madake_core::macros::Mirror { x: mirror_x.unwrap_or(false), y: mirror_y.unwrap_or(false) },
             madake_core::EditOrigin::User,
         )
         .map_err(|e| e.to_string())
@@ -792,8 +799,10 @@ async fn agent_send(
     prompt: String,
     model: Option<String>,
     attachments: Option<Vec<madake_agent::AttachmentInput>>,
+    // 画面に表示しているシート (省略時は先頭シート)
+    sheet_id: Option<Uuid>,
 ) -> Result<Uuid, String> {
-    let context = madake_mcp::agent::drawing_context(&state.doc);
+    let context = madake_mcp::agent::drawing_context_for(&state.doc, sheet_id);
     // 添付 (画像・PDF) はファイルのパスかbase64で届く。読めないものがあれば何も送らない
     let attachments = madake_agent::attachments::resolve_all(&attachments.unwrap_or_default())
         .map_err(|e| e.to_string())?;
@@ -1016,7 +1025,16 @@ pub fn run() {
     // 保存済みのアプリ設定(claude実行パス・図面の自動読み取り)を反映してから起動する
     madake_mcp::agent::load_and_apply_settings(&agent);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // macOSの「終了」(⌘Q) を、未保存の確認が出る経路 (ウィンドウの閉じる要求) へ通す
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(quit::app_menu);
+    builder
+        .on_menu_event(|app, event| {
+            if quit::is_quit_menu(event.id().as_ref()) {
+                quit::request_quit(app);
+            }
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

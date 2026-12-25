@@ -55,6 +55,7 @@ pub mod terminal_chart;
 pub mod terminal_diagram;
 pub mod text_style;
 pub mod tidy;
+pub mod transform;
 pub mod variants;
 pub mod verify;
 pub mod wire_legend;

@@ -76,6 +76,7 @@ impl<'a> Page<'a> {
         self.add(Entity::Wire(Wire {
             id,
             points: points.to_vec(),
+            net_fixed: false,
             color: color.into(),
             sq: 0.75,
             length_m: None,
@@ -245,7 +246,7 @@ pub fn conveyor_project() -> Result<Project> {
     let (f1, p24_wire, motor_wire) = control_sheet(&mut engine)?;
     io_sheet(&mut engine)?;
     panel_sheet(&mut engine)?;
-    engine.execute(Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1 })?;
+    engine.execute(Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1, fixed: Vec::new() })?;
     engine.execute(Command::SetWireLengths {
         sheet_id: fixed(CONTROL),
         lengths: vec![madake_core::command::WireLength {

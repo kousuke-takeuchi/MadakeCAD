@@ -68,4 +68,6 @@
 同じネットの線番が変更されます。
 :::
 
+固定の設定がある線番は、［すべて振り直す］を選択しても変わりません。固定の設定は、画面では付けられません。{doc}`/how-to/automation/cli-renumber`の手順で付けます。
+
 コマンドラインから採番する場合は、`madake renumber` を使います。詳しくは{doc}`/how-to/automation/cli-renumber`を参照してください。

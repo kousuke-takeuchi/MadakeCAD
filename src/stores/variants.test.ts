@@ -107,6 +107,13 @@ describe("variants store: 整え案の開始", () => {
     expect(useUiStore().commandHistory.join("\n")).toContain("as 2 variants");
   });
 
+  // ja: 案ごとの指示は、画面のシートではなく自分の複製シートを作業対象として送る
+  it("each variant is sent with its own copy as the sheet the agent works on", async () => {
+    setup();
+    await useVariantsStore().start("layout", 2);
+    expect(vi.mocked(agentApi.send).mock.calls.map((c) => c[4])).toEqual([COPY_A, COPY_B]);
+  });
+
   // ja: 選択があれば、その要素の対応する複製側の要素だけを整える範囲として指示する
   it("a selection is mapped to the copy's entity ids in each prompt", async () => {
     const { doc, sends } = setup();

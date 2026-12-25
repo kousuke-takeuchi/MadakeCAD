@@ -1,8 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::*;
-use crate::wire_no::{plan_sheet, reserve_sheet, Numberer, RenumberMode};
+use crate::wire_no::RenumberMode;
 use crate::{CoreError, Result};
+
+fn default_follow_wires() -> bool {
+    true
+}
 
 /// シリアライズ可能な編集コマンド。UI(Tauri IPC)とAI(MCP)の両方がこれを発行する。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -138,11 +142,23 @@ pub enum Command {
         sheet_id: SheetId,
         ids: Vec<EntityId>,
     },
+    /// 指定した要素だけを平行移動する (接続している配線は付いてこない)。
+    /// 部品の配線を追従させるのは [`Command::TransformEntities`]。
     MoveEntities {
         sheet_id: SheetId,
         ids: Vec<EntityId>,
         dx: f64,
         dy: f64,
+    },
+    /// 要素の移動・90度回転・反転。部品を動かすと、ピンにつながった配線が追従する
+    /// ([`crate::transform`])。無いidは拒否する。元に戻す1回で全体が戻る。
+    TransformEntities {
+        sheet_id: SheetId,
+        ids: Vec<EntityId>,
+        transform: crate::transform::Transform,
+        /// 配線を追従させるか (省略時はtrue)。
+        #[serde(default = "default_follow_wires")]
+        follow_wires: bool,
     },
     SetWireParts {
         wire_parts: Vec<WirePart>,
@@ -186,6 +202,9 @@ pub enum Command {
         mode: RenumberMode,
         #[serde(default = "crate::wire_no::default_start")]
         start: u32,
+        /// このコマンドに限って固定する線番 (配線の固定の印に加えて扱う)。
+        #[serde(default)]
+        fixed: Vec<String>,
     },
     /// 線番の直接指定 (個別編集・自動採番の逆コマンド)。numberがnullなら線番を消す。
     SetWireNumbers {
@@ -206,8 +225,8 @@ pub enum Command {
     },
     /// 端子台1台の端子番号の自動採番 (spec §1.1)。ピン順に開始番号・増分・接頭辞で
     /// 振り直す (`attrs["terminal_numbers"]`)。多段端子台は段記号を保って極だけ採番する
-    /// (`11a`,`11b`,…)。同じコマンドで`attrs["jumpers"]`・`attrs["pin_groups"]`の
-    /// 端子番号も新しい番号へ書き換える。逆コマンドは採番前の番号 (`SetTerminalNumbers`)。
+    /// (`11a`,`11b`,…)。同じコマンドでジャンパ・ピングループ・
+    /// 付属品の位置・内外の入れ替えの端子番号も新しい番号へ書き換える。逆コマンドは`RestoreTerminalAttrs`。
     RenumberTerminals {
         sheet_id: SheetId,
         entity_id: EntityId,
@@ -218,7 +237,7 @@ pub enum Command {
         #[serde(default)]
         prefix: String,
     },
-    /// 端子台1台の端子番号の直接指定 (自動採番の逆コマンド・個別編集)。
+    /// 端子台1台の端子番号の直接指定 (個別編集)。逆コマンドは`RestoreTerminalAttrs`。
     /// `numbers`はピン順 ([`crate::terminal_chart::terminal_numbers_of`]と同じ並び) のラベル。
     /// 個数がピン数と合わない・重複がある・空要素があれば図面を変えずにエラーにする。
     /// `None`ならシンボル定義の既定 (`1`,`2`,…) へ戻す。`RenumberTerminals`と同様、
@@ -237,12 +256,25 @@ pub enum Command {
     /// 付け足す。段を減らすときは残る段のラベルだけにする)。
     ///
     /// `levels`が1〜3の範囲外、`entity_id`が端子台でない、または段を減らして**消える段に
-    /// 結線・ジャンパ・ピングループ・付属品の指定が残っている**場合は、図面を一切変えずに
-    /// エラーを返す。逆コマンドは変更前の段数へ戻す同じコマンド。
+    /// 結線・ジャンパ・ピングループ・付属品・内外の入れ替えの指定が残っている**場合は、図面を
+    /// 一切変えずにエラーを返す。逆コマンドは`RestoreTerminalAttrs`。
     SetTerminalLevels {
         sheet_id: SheetId,
         entity_id: EntityId,
         levels: usize,
+    },
+    /// 端子番号の変更 (`RenumberTerminals`/`SetTerminalNumbers`) と段数の変更 (`SetTerminalLevels`) の
+    /// 逆コマンド (元に戻す・巻き戻しの内部用。編集には使わない)。`left`は変更の直後、`old`は変更前の状態。
+    ///
+    /// 端子番号と、`left`から変わっていない指定は`old`の値へ1文字も変えずに戻す (無かったものは消す)。
+    /// 変更の後に編集された指定は消さず、同じ端子を指すように端子番号だけを書き換える。配置座標などほかの欄には
+    /// 触れない (段数を戻すときだけ、段aの端子がその場に留まるように`at`をずらす)。変更の後に種類や極数が
+    /// 変わっていれば、図面を変えずにエラーを返す。
+    RestoreTerminalAttrs {
+        sheet_id: SheetId,
+        entity_id: EntityId,
+        left: TerminalBlockState,
+        old: TerminalBlockState,
     },
     /// 端子台1台に予備端子を挿入する (spec §1.1「予備端子の挿入」、Task 4)。物理的には
     /// シンボルの**末尾**に`count`極を足す (多段なら1極につき段数ぶんの端子。
@@ -318,6 +350,33 @@ pub enum Command {
         lengths: Vec<WireLength>,
     },
 }
+
+/// 端子台1台の種類と、端子番号・端子番号を指す指定の値 (`restore_terminal_attrs` コマンドの要素)。
+/// `attrs`に無いキーは、端子台にもその属性が無いことを表す。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TerminalBlockState {
+    pub symbol_id: String,
+    #[serde(default)]
+    pub attrs: std::collections::BTreeMap<String, String>,
+}
+
+impl TerminalBlockState {
+    fn of(inst: &SymbolInstance) -> Self {
+        let keys = std::iter::once(crate::terminal_chart::TERMINAL_NUMBERS_ATTR).chain(TERMINAL_LABEL_ATTRS);
+        Self {
+            symbol_id: inst.symbol_id.clone(),
+            attrs: keys.filter_map(|k| inst.attrs.get(k).map(|v| (k.to_string(), v.clone()))).collect(),
+        }
+    }
+}
+
+/// 端子番号を指している指定の属性 ([`follow_terminal_labels`] が書き換えるもの)。
+const TERMINAL_LABEL_ATTRS: [&str; 4] = [
+    "jumpers",
+    crate::pin_groups::PIN_GROUPS_ATTR,
+    crate::terminal_chart::ACCESSORIES_ATTR,
+    crate::terminal_chart::SWAPPED_ATTR,
+];
 
 /// 1本の配線の長さと出所 (`set_wire_lengths` コマンドの要素)。length_mがnullなら長さを消す。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -573,9 +632,17 @@ impl Engine {
         if inverses.is_empty() {
             return Ok(None);
         }
-        let (ops, inverse) = self
+        let (mut ops, mut inverse) = self
             .apply_restoring(&inverses)
             .map_err(|e| CoreError::RevertConflict(e.to_string()))?;
+        // シートの並びを変えない編集なので、ここで書き直した文字は履歴に残し、undoで元のとおりに戻す
+        let notes = self.restored_note_updates(&ops);
+        if !notes.is_empty() {
+            let (note_ops, note_inverse) = self.apply_restoring(&notes).expect("文字は直前に存在を確認済み");
+            ops.extend(note_ops);
+            inverse.splice(0..0, note_inverse);
+            inverses.extend(notes);
+        }
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Some(Reverted {
                 commands,
@@ -749,6 +816,28 @@ impl Engine {
             }
         }
         Ok((ops, inverse))
+    }
+
+    /// 巻き戻しで戻した続き参照の文字のうち、番号がいまのシートの並びと合わないものを書き直すコマンド。
+    /// 巻き戻す編集のあとにシートの番号が変わっていると、戻した文字は当時の番号のままになる。対象は
+    /// `ops`で戻した文字と、戻したモジュールが指す文字だけ。
+    fn restored_note_updates(&self, ops: &[PatchOp]) -> Vec<Command> {
+        let mut restored = std::collections::BTreeSet::new();
+        for op in ops {
+            let PatchOp::EntityUpserted { entity, .. } = op else { continue };
+            restored.insert(entity.id());
+            if let Entity::Symbol(s) = entity {
+                for attr in [crate::plc::PLC_PREV_NOTE_ATTR, crate::plc::PLC_NEXT_NOTE_ATTR] {
+                    let note = s.attrs.get(attr).and_then(|link| link.split_once('/'));
+                    restored.extend(note.and_then(|(_, id)| id.parse::<EntityId>().ok()));
+                }
+            }
+        }
+        crate::plc::continuation_note_updates(&self.project)
+            .into_iter()
+            .filter(|(_, entity)| restored.contains(&entity.id()))
+            .map(|(sheet_id, entity)| Command::UpdateEntity { sheet_id, entity })
+            .collect()
     }
 
     fn apply_command(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
@@ -1043,12 +1132,10 @@ impl Engine {
                         "entity already exists: {id}"
                     )));
                 }
+                let entity = without_stray_mark(entity);
                 sheet.entities.insert(id, entity.clone());
                 Ok((
-                    vec![PatchOp::EntityUpserted {
-                        sheet_id: *sheet_id,
-                        entity: entity.clone(),
-                    }],
+                    vec![PatchOp::EntityUpserted { sheet_id: *sheet_id, entity }],
                     vec![Command::DeleteEntities {
                         sheet_id: *sheet_id,
                         ids: vec![id],
@@ -1114,15 +1201,13 @@ impl Engine {
                 if !sheet.entities.contains_key(&id) {
                     return Err(CoreError::EntityNotFound(id));
                 }
+                let entity = without_stray_mark(entity);
                 let old = sheet
                     .entities
                     .insert(id, entity.clone())
                     .expect("直前に存在確認済み");
                 Ok((
-                    vec![PatchOp::EntityUpserted {
-                        sheet_id: *sheet_id,
-                        entity: entity.clone(),
-                    }],
+                    vec![PatchOp::EntityUpserted { sheet_id: *sheet_id, entity }],
                     vec![Command::UpdateEntity {
                         sheet_id: *sheet_id,
                         entity: old,
@@ -1198,6 +1283,22 @@ impl Engine {
                         dy: -dy,
                     }],
                 ))
+            }
+            Command::TransformEntities {
+                sheet_id,
+                ids,
+                transform,
+                follow_wires,
+            } => {
+                let sheet = self.project.sheet(*sheet_id).ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let commands = crate::transform::transform_commands(
+                    sheet,
+                    &self.project.wire_parts,
+                    ids,
+                    transform,
+                    *follow_wires,
+                )?;
+                self.apply_all(&commands)
             }
             Command::SetWireParts { wire_parts } => {
                 let old = self.project.wire_parts.clone();
@@ -1313,50 +1414,19 @@ impl Engine {
                     vec![Command::SetTextFont { text_font: old }],
                 ))
             }
-            Command::RenumberWires {
-                sheet_id,
-                mode,
-                start,
-            } => {
-                let targets: Vec<SheetId> = match sheet_id {
-                    Some(id) => {
-                        if self.project.sheet(*id).is_none() {
-                            return Err(CoreError::SheetNotFound(*id));
-                        }
-                        vec![*id]
-                    }
-                    None => self.project.real_sheets().map(|s| s.id).collect(),
-                };
-                // 1周目: 対象シート全体で保持される名前・線番を予約 (図面全体で番号が重複しない)
-                let mut numberer = Numberer::new(*start);
-                for id in &targets {
-                    let sheet = self.project.sheet(*id).expect("checked above");
-                    reserve_sheet(sheet, *mode, &mut numberer);
-                }
-                // 1枚だけ振るときは、ほかのシートの線番・名前もすべて予約する
-                // (Append = そのシートにあるものを全部残す扱い)
-                // 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、予約しない
-                if let Some(target) = sheet_id.and_then(|id| self.project.sheet(id)) {
-                    let original = |s: &Sheet| s.variant_of.unwrap_or(s.id);
-                    let family = original(target);
-                    for other in self.project.sheets.iter().filter(|s| original(s) != family) {
-                        reserve_sheet(other, RenumberMode::Append, &mut numberer);
+            Command::RenumberWires { sheet_id, mode, start, fixed } => {
+                if let Some(id) = sheet_id {
+                    if self.project.sheet(*id).is_none() {
+                        return Err(CoreError::SheetNotFound(*id));
                     }
                 }
-                // 2周目: シート順に採番して書き込む
+                let fixed = fixed.iter().cloned().collect();
+                // プレビュー (`wire_no::preview_renumber`) と同じ計画を書き込む
+                let plan = crate::wire_no::plan_renumber(&self.project, *sheet_id, *mode, *start, &fixed);
                 let mut ops = Vec::new();
                 let mut inverse = Vec::new();
-                for id in &targets {
-                    let sheet = self.project.sheet(*id).expect("checked above");
-                    let plan = plan_sheet(sheet, *mode, &mut numberer);
-                    let numbers: Vec<WireNumber> = plan
-                        .into_iter()
-                        .map(|(wire_id, number)| WireNumber {
-                            wire_id,
-                            number: Some(number),
-                        })
-                        .collect();
-                    let (mut o, mut inv) = self.apply_wire_numbers(*id, &numbers)?;
+                for (id, numbers) in plan {
+                    let (mut o, mut inv) = self.apply_wire_numbers(id, &numbers)?;
                     ops.append(&mut o);
                     inverse.append(&mut inv);
                 }
@@ -1399,6 +1469,9 @@ impl Engine {
             }
             Command::SetTerminalLevels { sheet_id, entity_id, levels } => {
                 self.apply_terminal_levels(*sheet_id, *entity_id, *levels)
+            }
+            Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old } => {
+                self.apply_restore_terminal_attrs(*sheet_id, *entity_id, left, old)
             }
             Command::InsertSpareTerminals { sheet_id, entity_id, after, count, renumber_following } => self
                 .apply_insert_spare_terminals(
@@ -1680,11 +1753,6 @@ impl Engine {
         require_terminal_block(&inst.symbol_id)?;
         let raw = crate::terminal_chart::terminal_numbers_of(&def);
         let old_display = crate::terminal_chart::terminal_numbers_of_instance(&def, &inst.attrs);
-        // 「上書きが効いていたか」= キーがあり値が妥当だったか ([`terminal_numbers_override`])。
-        // 展開後の値が既定と同じかどうか (`old_display != raw`) では判定しない: キーはあるが
-        // 既定と同じ値を明示的に書いていた場合と、キーはあるが無効な値でフォールバックして
-        // いた場合の両方を「上書きなし」と誤判定し、undoでそのキーを消してしまう (Task 3 ルーリング3a)
-        let had_override = crate::terminal_chart::terminal_numbers_override(&def, &inst.attrs).is_some();
 
         let new_display = match &numbers {
             Some(v) => {
@@ -1705,16 +1773,8 @@ impl Engine {
 
         let rename: std::collections::BTreeMap<String, String> =
             old_display.iter().cloned().zip(new_display.iter().cloned()).collect();
-        let new_jumpers = inst
-            .attrs
-            .get("jumpers")
-            .map(|spec| crate::terminal_chart::rewrite_jumper_labels(spec, &rename));
-        let new_pin_groups = inst
-            .attrs
-            .get(crate::pin_groups::PIN_GROUPS_ATTR)
-            .map(|spec| rewrite_pin_group_ranges(spec, &rename));
-
         // ここまでは読み取りだけ。検証・計算が済んだので、ここから先だけ書き込む
+        let old = TerminalBlockState::of(inst);
         let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
         let Some(Entity::Symbol(inst)) = sheet.entities.get_mut(&entity_id) else {
             unreachable!("直前に存在を確認済み");
@@ -1730,27 +1790,12 @@ impl Engine {
                 inst.attrs.remove(crate::terminal_chart::TERMINAL_NUMBERS_ATTR);
             }
         }
-        if let Some(nj) = new_jumpers {
-            if nj.is_empty() {
-                inst.attrs.remove("jumpers");
-            } else {
-                inst.attrs.insert("jumpers".to_string(), nj);
-            }
-        }
-        if let Some(npg) = new_pin_groups {
-            if npg.is_empty() {
-                inst.attrs.remove(crate::pin_groups::PIN_GROUPS_ATTR);
-            } else {
-                inst.attrs.insert(crate::pin_groups::PIN_GROUPS_ATTR.to_string(), npg);
-            }
-        }
+        follow_terminal_labels(&mut inst.attrs, &rename);
 
         let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
-        let inverse = vec![Command::SetTerminalNumbers {
-            sheet_id,
-            entity_id,
-            numbers: if had_override { Some(old_display) } else { None },
-        }];
+        // 逆コマンドは変えた属性だけを変更前の値へ戻す (後から動かした位置などには触れない)
+        let left = TerminalBlockState::of(inst);
+        let inverse = vec![Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old }];
         Ok((ops, inverse))
     }
 
@@ -1763,13 +1808,14 @@ impl Engine {
     /// 段aの列の中心が動いてしまう。そのぶんだけインスタンスの`at`を逆向きに平行移動して
     /// ([`crate::symbol::level_origin_shift`] を回転・反転を通した向きで足す)、段aの端子に
     /// 繋がっていた配線が黙って別の段の端子へ繋ぎ変わったり宙に浮いたりしないようにする。
-    /// 逆コマンドは同じ計算を逆向きに行うので、`symbol_id`と`at`が1回のundoでそろって戻る。
+    /// 逆コマンド ([`Command::RestoreTerminalAttrs`]) は同じ計算を逆向きに行うので、`symbol_id`と`at`が
+    /// 1回のundoでそろって戻る。
     ///
     /// 段を増やすときは常に成功する (極ごとに段aのラベルを土台に段記号を付け足すだけ)。
     /// 段を減らして**消える段に参照が残っていれば**図面を一切変えずにエラーを返す:
     /// 消えるピンの座標に何か載っていれば (配線・ネットラベル・ジャンクション・他シンボルの
     /// ピン。[`crate::netlist::point_is_attached`]) 結線ありと見なし、その段の端子番号を指す
-    /// ジャンパ・ピングループ・(将来実装の)付属品指定も拒否する。`mates_with`はコネクタ一族
+    /// ジャンパ・ピングループ・付属品指定・内外の入れ替えも拒否する。`mates_with`はコネクタ一族
     /// だけが対象で端子台は最初から対象外 ([`crate::mate::is_connector_instance`]) なので、
     /// ここでは確認しない。
     fn apply_terminal_levels(
@@ -1916,16 +1962,18 @@ impl Engine {
                     ));
                 }
             }
+
+            if let Some(spec) = inst.attrs.get(crate::terminal_chart::SWAPPED_ATTR) {
+                if let Some(label) = spec.split(',').map(str::trim).find(|label| vanishing.contains(*label)) {
+                    return Err(CoreError::InvalidCommand(format!(
+                        "端子{label}の内外の入れ替えが消える段を指しているため段を減らせません (先にその入れ替えを外してください)"
+                    )));
+                }
+            }
         }
 
         // ここまでは読み取りだけ。検証が済んだので、ここから先だけ書き込む
-        let new_jumpers = inst.attrs.get("jumpers").map(|spec| crate::terminal_chart::rewrite_jumper_labels(spec, &rename));
-        let new_pin_groups =
-            inst.attrs.get(crate::pin_groups::PIN_GROUPS_ATTR).map(|spec| rewrite_pin_group_ranges(spec, &rename));
-        let new_accessories = inst
-            .attrs
-            .get("accessories")
-            .map(|spec| crate::terminal_chart::rewrite_accessory_labels(spec, &rename));
+        let old = TerminalBlockState::of(inst);
         // 段aのピンを用紙上の同じ座標に留めるための平行移動 (回転・反転を通した向きで)
         let shift = crate::netlist::rotate_local(
             crate::geometry::Point::new(crate::symbol::level_origin_shift(old_levels, levels), 0.0),
@@ -1948,31 +1996,87 @@ impl Engine {
                 new_display.join(","),
             );
         }
-        if let Some(nj) = new_jumpers {
-            if nj.is_empty() {
-                inst.attrs.remove("jumpers");
-            } else {
-                inst.attrs.insert("jumpers".to_string(), nj);
-            }
-        }
-        if let Some(npg) = new_pin_groups {
-            if npg.is_empty() {
-                inst.attrs.remove(crate::pin_groups::PIN_GROUPS_ATTR);
-            } else {
-                inst.attrs.insert(crate::pin_groups::PIN_GROUPS_ATTR.to_string(), npg);
-            }
-        }
-        if let Some(na) = new_accessories {
-            if na.is_empty() {
-                inst.attrs.remove("accessories");
-            } else {
-                inst.attrs.insert("accessories".to_string(), na);
-            }
-        }
+        follow_terminal_labels(&mut inst.attrs, &rename);
 
         let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
-        let inverse = vec![Command::SetTerminalLevels { sheet_id, entity_id, levels: old_levels }];
+        let left = TerminalBlockState::of(inst);
+        let inverse = vec![Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old }];
         Ok((ops, inverse))
+    }
+
+    /// [`Command::RestoreTerminalAttrs`]の実装。エラー時は図面を変えない。
+    fn apply_restore_terminal_attrs(
+        &mut self,
+        sheet_id: SheetId,
+        entity_id: EntityId,
+        left: &TerminalBlockState,
+        old: &TerminalBlockState,
+    ) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        use crate::terminal_chart::{poles_and_levels_of, terminal_numbers_of_instance, TERMINAL_NUMBERS_ATTR};
+        let sheet = self.project.sheet(sheet_id).ok_or(CoreError::SheetNotFound(sheet_id))?;
+        let Some(Entity::Symbol(before)) = sheet.entities.get(&entity_id).cloned() else {
+            return Err(CoreError::EntityNotFound(entity_id));
+        };
+        require_terminal_block(&before.symbol_id)?;
+        let (poles, levels) = poles_and_levels_of(&old.symbol_id);
+        if before.symbol_id != left.symbol_id || poles_and_levels_of(&left.symbol_id).0 != poles {
+            return Err(CoreError::InvalidCommand(format!(
+                "端子台の種類か極数が変わっているため、端子番号を元に戻せません ({})",
+                before.symbol_id
+            )));
+        }
+        let def = crate::symbol::resolve_symbol(&before.symbol_id)
+            .ok_or_else(|| CoreError::SymbolNotFound(before.symbol_id.clone()))?;
+
+        let put_back = |inst: &mut SymbolInstance, key: &str| match old.attrs.get(key) {
+            Some(value) => {
+                inst.attrs.insert(key.to_string(), value.clone());
+            }
+            None => {
+                inst.attrs.remove(key);
+            }
+        };
+        let untouched = |key: &str| before.attrs.get(key) == left.attrs.get(key);
+        // 変更の後に編集されていない指定は、最後にそのまま書き戻す。書き換えと検査の対象から外しておく
+        let mut inst = before.clone();
+        inst.attrs.retain(|key, _| !TERMINAL_LABEL_ATTRS.contains(&key.as_str()) || !untouched(key));
+        if old.symbol_id != left.symbol_id {
+            let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
+            sheet.entities.insert(entity_id, Entity::Symbol(inst));
+            let applied = self.apply_terminal_levels(sheet_id, entity_id, levels);
+            let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
+            if let Err(e) = applied {
+                sheet.entities.insert(entity_id, Entity::Symbol(before));
+                return Err(e);
+            }
+            let Some(Entity::Symbol(changed)) = sheet.entities.get(&entity_id) else {
+                unreachable!("直前に書き込み済み");
+            };
+            inst = changed.clone();
+            if untouched(TERMINAL_NUMBERS_ATTR) {
+                put_back(&mut inst, TERMINAL_NUMBERS_ATTR);
+            }
+        } else {
+            let now = terminal_numbers_of_instance(&def, &before.attrs);
+            put_back(&mut inst, TERMINAL_NUMBERS_ATTR);
+            let rename = now.into_iter().zip(terminal_numbers_of_instance(&def, &inst.attrs)).collect();
+            follow_terminal_labels(&mut inst.attrs, &rename);
+        }
+        for key in TERMINAL_LABEL_ATTRS.into_iter().filter(|key| untouched(key)) {
+            put_back(&mut inst, key);
+        }
+
+        let (was, now) = (TerminalBlockState::of(&before), TerminalBlockState::of(&inst));
+        if was == now {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        let entity = Entity::Symbol(inst);
+        let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
+        sheet.entities.insert(entity_id, entity.clone());
+        Ok((
+            vec![PatchOp::EntityUpserted { sheet_id, entity }],
+            vec![Command::RestoreTerminalAttrs { sheet_id, entity_id, left: now, old: was }],
+        ))
     }
 
     /// [`Command::InsertSpareTerminals`]の実装 (Task 4)。検証・計算
@@ -2028,16 +2132,6 @@ impl Engine {
                 rename.insert(old_label.clone(), new_label.clone());
             }
         }
-        let new_jumpers =
-            inst.attrs.get("jumpers").map(|spec| crate::terminal_chart::rewrite_jumper_labels(spec, &rename));
-        let new_pin_groups = inst
-            .attrs
-            .get(crate::pin_groups::PIN_GROUPS_ATTR)
-            .map(|spec| rewrite_pin_group_ranges(spec, &rename));
-        let new_accessories = inst
-            .attrs
-            .get("accessories")
-            .map(|spec| crate::terminal_chart::rewrite_accessory_labels(spec, &rename));
         let old = inst.clone();
 
         let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
@@ -2054,27 +2148,7 @@ impl Engine {
                 new_display.join(","),
             );
         }
-        if let Some(nj) = new_jumpers {
-            if nj.is_empty() {
-                inst.attrs.remove("jumpers");
-            } else {
-                inst.attrs.insert("jumpers".to_string(), nj);
-            }
-        }
-        if let Some(npg) = new_pin_groups {
-            if npg.is_empty() {
-                inst.attrs.remove(crate::pin_groups::PIN_GROUPS_ATTR);
-            } else {
-                inst.attrs.insert(crate::pin_groups::PIN_GROUPS_ATTR.to_string(), npg);
-            }
-        }
-        if let Some(na) = new_accessories {
-            if na.is_empty() {
-                inst.attrs.remove("accessories");
-            } else {
-                inst.attrs.insert("accessories".to_string(), na);
-            }
-        }
+        follow_terminal_labels(&mut inst.attrs, &rename);
 
         let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
         let inverse = vec![Command::UpdateEntity { sheet_id, entity: Entity::Symbol(old) }];
@@ -2091,25 +2165,32 @@ impl Engine {
             .project
             .sheet_mut(sheet_id)
             .ok_or(CoreError::SheetNotFound(sheet_id))?;
+        let blank = |number: &Option<String>| number.as_deref().is_none_or(|n| n.trim().is_empty());
+        // 元に戻すときは、以前図面にあった状態をそのまま戻す
+        let restoring = self.restoring;
+        if !restoring && numbers.iter().any(|n| n.fixed == Some(true) && blank(&n.number)) {
+            return Err(CoreError::InvalidCommand("線番の無い配線は固定できません".to_string()));
+        }
         let mut ops = Vec::new();
         let mut old = Vec::new();
-        for WireNumber { wire_id, number } in numbers {
+        for WireNumber { wire_id, number, fixed } in numbers {
             let Some(Entity::Wire(w)) = sheet.entities.get_mut(wire_id) else {
                 continue;
             };
-            if w.net == *number {
+            let fixed = (restoring || !blank(number)) && fixed.unwrap_or(w.net_fixed);
+            if w.net == *number && w.net_fixed == fixed {
                 continue;
             }
-            old.push(WireNumber {
-                wire_id: *wire_id,
-                number: w.net.clone(),
-            });
+            old.push(WireNumber { wire_id: *wire_id, number: w.net.clone(), fixed: Some(w.net_fixed) });
             w.net = number.clone();
+            w.net_fixed = fixed;
             ops.push(PatchOp::EntityUpserted {
                 sheet_id,
                 entity: Entity::Wire(w.clone()),
             });
         }
+        // 同じ配線が2回あっても最初の値へ戻るよう、変えたのと逆の順に戻す
+        old.reverse();
         let inverse = if old.is_empty() {
             Vec::new()
         } else {
@@ -2161,6 +2242,52 @@ fn rewrite_pin_group_ranges(spec: &str, rename: &std::collections::BTreeMap<Stri
         })
         .collect::<Vec<_>>()
         .join(",")
+}
+
+/// 線番の無い配線に付いた固定の印を外す。
+pub(crate) fn clear_stray_mark(entity: &mut Entity) {
+    if let Entity::Wire(w) = entity {
+        w.net_fixed &= w.net.as_deref().is_some_and(|n| !n.trim().is_empty());
+    }
+}
+
+/// 線番の無い配線に固定の印が付かないようにした写し。
+fn without_stray_mark(entity: &Entity) -> Entity {
+    let mut entity = entity.clone();
+    clear_stray_mark(&mut entity);
+    entity
+}
+
+/// 端子番号が `rename` (旧表示ラベル→新表示ラベル) で変わるとき、端子番号を指している指定
+/// (ジャンパ・ピングループ・付属品の位置・内外の入れ替え) を、同じ端子を指すように書き換える。
+fn follow_terminal_labels(
+    attrs: &mut std::collections::BTreeMap<String, String>,
+    rename: &std::collections::BTreeMap<String, String>,
+) {
+    use crate::terminal_chart::{rewrite_accessory_labels, rewrite_jumper_labels, ACCESSORIES_ATTR, SWAPPED_ATTR};
+    let swapped = |spec: &str| {
+        spec.split(',')
+            .map(|item| match rename.get(item.trim()) {
+                Some(new) => item.replacen(item.trim(), new, 1),
+                None => item.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    for key in TERMINAL_LABEL_ATTRS {
+        let Some(spec) = attrs.get(key) else { continue };
+        let new = match key {
+            "jumpers" => rewrite_jumper_labels(spec, rename),
+            ACCESSORIES_ATTR => rewrite_accessory_labels(spec, rename),
+            SWAPPED_ATTR => swapped(spec),
+            _ => rewrite_pin_group_ranges(spec, rename),
+        };
+        if new.is_empty() {
+            attrs.remove(key);
+        } else {
+            attrs.insert(key.to_string(), new);
+        }
+    }
 }
 
 /// 端子番号を振れるのは端子台シンボルだけ (`RenumberTerminals`/`SetTerminalNumbers`)。
@@ -2373,6 +2500,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         })
     }
 
@@ -4466,7 +4594,7 @@ mod tests {
     fn numbering_one_sheet_skips_numbers_used_on_other_sheets() {
         let (mut engine, s1, s2) = two_sheet_wires([None, None]);
         engine
-            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Append, start: 1 })
+            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Append, start: 1, fixed: Vec::new() })
             .unwrap();
         assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
         assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
@@ -4478,7 +4606,7 @@ mod tests {
     fn renumbering_one_sheet_from_scratch_skips_numbers_on_other_sheets() {
         let (mut engine, s1, s2) = two_sheet_wires([Some("8"), Some("9")]);
         engine
-            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Renumber, start: 1 })
+            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Renumber, start: 1, fixed: Vec::new() })
             .unwrap();
         assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
         assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
@@ -4499,7 +4627,7 @@ mod tests {
             let mut engine = Engine::new(project.clone());
             for (start, expected) in [(1, ["1", "2"]), (3, ["3", "5"])] {
                 engine
-                    .execute(Command::RenumberWires { sheet_id: Some(target), mode: RenumberMode::Renumber, start })
+                    .execute(Command::RenumberWires { sheet_id: Some(target), mode: RenumberMode::Renumber, start, fixed: Vec::new() })
                     .unwrap();
                 assert_eq!(wire_numbers(&engine, target), expected);
             }
@@ -4512,7 +4640,7 @@ mod tests {
     fn renumbering_the_whole_project_starts_from_the_first_number() {
         let (mut engine, s1, s2) = two_sheet_wires([Some("8"), Some("9")]);
         engine
-            .execute(Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1 })
+            .execute(Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1, fixed: Vec::new() })
             .unwrap();
         assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
         assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
@@ -4850,6 +4978,88 @@ mod tests {
         let reverted = engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
         assert!(reverted.patch.ops.is_empty());
         assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision));
+    }
+
+    /// 分割したモジュールの「続き → /N」を持つページ (3枚目) と、その次のページ (4枚目) がある図面。
+    /// (エンジン, ページのid, モジュールのid, 文字のid) を返す。
+    fn continued_module() -> (Engine, SheetId, EntityId, EntityId) {
+        let mut project = Project::new("t");
+        for name in ["2", "3", "4"] {
+            project.sheets.push(Sheet::new(name, PaperSize::A3, Orientation::Landscape));
+        }
+        let (page, next) = (project.sheets[2].id, project.sheets[3].id);
+        let Entity::Text(mut note) = styled_note(None) else { panic!("文字ではない") };
+        note.text = "続き → /4".into();
+        let mut module = part("resistor", "PLC1");
+        if let Entity::Symbol(s) = &mut module {
+            s.attrs.insert(crate::plc::PLC_NEXT_NOTE_ATTR.into(), format!("{next}/{}", note.id));
+        }
+        let (module_id, note_id) = (module.id(), note.id);
+        let sheet = project.sheet_mut(page).unwrap();
+        sheet.entities.insert(module_id, module);
+        sheet.entities.insert(note_id, Entity::Text(note));
+        (Engine::new(project), page, module_id, note_id)
+    }
+
+    /// 「続き」の文字と位置。
+    fn note_at(engine: &Engine, page: SheetId, note: EntityId) -> (String, f64) {
+        let Entity::Text(t) = &engine.project().sheet(page).unwrap().entities[&note] else { panic!("文字ではない") };
+        (t.text.clone(), t.at.x)
+    }
+
+    /// When an agent moved, deleted or edited a PLC continuation note or its module and the user then removed a sheet, reverting the agent's turn writes the current sheet number in the note, sends it to the screen, and can be undone and redone.
+    /// エージェントがPLCの「続き」の文字やモジュールを変更・削除し、そのあと利用者がシートを削除した場合でも、ターンを巻き戻すと「続き」はいまのシート番号になり、画面にも届く。巻き戻しは元に戻すことも、やり直すこともできる。
+    #[test]
+    fn reverting_an_edit_of_a_continuation_note_writes_the_current_sheet_number() {
+        for case in ["update", "delete_note", "delete_module"] {
+            let (mut engine, page, module, note) = continued_module();
+            let x = note_at(&engine, page, note).1;
+            let cmd = match case {
+                "update" => {
+                    let mut moved = engine.project().sheet(page).unwrap().entities[&note].clone();
+                    moved.translate(10.0, 0.0);
+                    Command::UpdateEntity { sheet_id: page, entity: moved }
+                }
+                "delete_note" => Command::DeleteEntities { sheet_id: page, ids: vec![note] },
+                _ => Command::DeleteEntities { sheet_id: page, ids: vec![module] },
+            };
+            let start = engine.undo_depth();
+            engine.execute_as(cmd, EditOrigin::Agent).unwrap();
+            let end = engine.undo_depth();
+            let blank = engine.project().sheets[1].id;
+            engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap();
+            let before = serde_json::to_value(engine.project()).unwrap();
+
+            let reverted = engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+            assert_eq!(note_at(&engine, page, note), ("続き → /3".to_string(), x), "{case}");
+            let last = reverted.patch.ops.iter().rev().find_map(|op| match op {
+                PatchOp::EntityUpserted { entity: Entity::Text(t), .. } => Some(t.text.clone()),
+                _ => None,
+            });
+            assert_eq!(last.as_deref(), Some("続き → /3"), "{case}");
+
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "{case}");
+            engine.redo().unwrap().unwrap();
+            assert_eq!(note_at(&engine, page, note), ("続き → /3".to_string(), x), "{case}");
+        }
+    }
+
+    /// When a batch that removes a sheet fails halfway, the PLC continuation note goes back to its number together with the sheet.
+    /// シートの削除を含む一括編集が途中で失敗すると、シートと一緒にPLCの「続き」の番号も元に戻る。
+    #[test]
+    fn a_failed_batch_puts_the_continuation_number_back() {
+        let (mut engine, page, _, _) = continued_module();
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let blank = engine.project().sheets[1].id;
+        let commands = vec![
+            Command::RemoveSheet { sheet_id: blank },
+            Command::MoveSheet { sheet_id: page, index: 0 },
+            Command::RemoveSheet { sheet_id: Uuid::new_v4() },
+        ];
+        assert!(engine.execute_batch(commands, EditOrigin::User).is_err());
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        assert!(!engine.can_undo());
     }
 
     /// Commands run as one batch become a single history entry, so one undo removes all of them at once (and one redo brings them all back).
@@ -5216,8 +5426,8 @@ mod tests {
         );
     }
 
-    /// A jumper item the editor cannot read (or that names a terminal the block does not have) is carried through a renumbering unchanged, so the design check keeps pointing at it and undo brings the attribute back byte for byte here — this holds whenever the old and new label sets do not overlap (see `undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap` for the documented exception).
-    /// 読めないジャンパの項目 (や端子台に無い端子を指す項目) は採番をそのまま通り抜けるので、図面検証はそれを指し続け、undoで属性は1バイトも変わらず戻る (ここでは旧番号と新番号のラベル集合が重ならないため。重なる場合の例外は`undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap`を参照)。
+    /// A jumper item the editor cannot read (or that names a terminal the block does not have) is carried through a renumbering unchanged, so the design check keeps pointing at it and undo brings the attribute back byte for byte here.
+    /// 読めないジャンパの項目 (や端子台に無い端子を指す項目) は採番をそのまま通り抜けるので、図面検証はそれを指し続け、undoで属性は1バイトも変わらず戻る。
     #[test]
     fn a_broken_jumper_item_survives_a_renumbering_and_comes_back_unchanged_on_undo() {
         let (mut engine, sheet_id, id) = terminal_engine("terminal_block_8p");
@@ -5248,10 +5458,10 @@ mod tests {
         );
     }
 
-    /// The undo of a renumbering does NOT always restore an unreadable jumper item byte for byte: when the old and new label sets overlap, a token the forward rewrite could not resolve as an old label (because it never existed under the old numbering) can become resolvable as a new label on the reverse pass, so the reverse rewrite touches an item the forward rewrite left alone. This is a documented corner case (docs/05-wire-management), not a bug this task fixes.
-    /// 採番のundoは、読めないジャンパの項目を必ずしも1バイトも変えずに戻すとは限らない: 旧番号と新番号のラベル集合が重なると、順方向では旧番号として解決できなかったトークン(旧番号には存在しなかったため)が、逆方向では新番号として解決できてしまうことがあり、順方向では触れなかった項目に逆方向だけが触れてしまう。これはドキュメント化済みの境界事例 (docs/05-wire-management) であり、このタスクで直す不具合ではない。
+    /// Undo restores an unreadable jumper item exactly even when the old and new terminal numbers overlap.
+    /// 旧番号と新番号が重なる場合でも、undoは読めないジャンパの項目を1バイトも変えずに元へ戻す。
     #[test]
-    fn undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap() {
+    fn undoing_a_renumbering_restores_an_unreadable_item_when_old_and_new_labels_overlap() {
         let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
         // 「5」は旧番号(1..4)には存在しないが、開始番号2の採番後の新番号(2..5)には存在するようになる
         // (旧集合{1,2,3,4}と新集合{2,3,4,5}が重なる)
@@ -5265,11 +5475,7 @@ mod tests {
             "採番時点では「5」を旧番号として解決できないので、項目はそのまま残る"
         );
         engine.undo().unwrap();
-        assert_ne!(
-            jumpers_attr(&engine, sheet_id, id).as_deref(),
-            Some("5-2"),
-            "undoでは「5」が新番号として解決できてしまうため、1バイトも変わらずには戻らない (境界事例)"
-        );
+        assert_eq!(jumpers_attr(&engine, sheet_id, id).as_deref(), Some("5-2"));
     }
 
     /// Undoing a renumbering restores a pin-group spec byte for byte, spacing included: the rewrite only replaces the terminal-number tokens it recognises.
@@ -5551,6 +5757,7 @@ mod tests {
             part_no: None,
             net: None,
             dashed: false, weight_mm: None,
+            net_fixed: false,
         };
         let id = w.id;
         engine.execute(Command::AddEntity { sheet_id, entity: Entity::Wire(w) }).unwrap();
@@ -5990,6 +6197,332 @@ mod tests {
             Some("1,2,3,5,6,7,8,9,4")
         );
         assert_eq!(jumpers_attr(&engine, sheet_id, id).as_deref(), Some("5-6"), "4→5・5→6に追従");
+    }
+
+    /// 端子台1台の属性 (`attrs`) の写し。
+    fn terminal_attrs(engine: &Engine, sheet_id: SheetId, id: EntityId) -> std::collections::BTreeMap<String, String> {
+        match engine.project().sheet(sheet_id).unwrap().entities.get(&id) {
+            Some(Entity::Symbol(s)) => s.attrs.clone(),
+            other => panic!("シンボルではない: {other:?}"),
+        }
+    }
+
+    /// 4極の端子台に、端子2の前の付属品・末尾の付属品・端子3の内外スワップを指定したエンジン。
+    fn terminal_engine_with_accessory_and_swap() -> (Engine, SheetId, EntityId) {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+        for (key, value) in [("accessories", "2:partition:SAMPLE-PT,end:end_bracket:SAMPLE-EB"), ("swapped", "3")] {
+            let cmd = set_attr_command(&engine, sheet_id, id, key, value);
+            engine.execute(cmd).unwrap();
+        }
+        (engine, sheet_id, id)
+    }
+
+    /// After renumbering a terminal block, each accessory stays in front of the same terminal and each swapped terminal stays swapped.
+    /// 端子番号を振り直した後も、付属品は同じ端子の前に残り、内外を入れ替えた端子は入れ替わったままになる。
+    #[test]
+    fn renumbering_terminals_keeps_accessories_and_swaps_on_the_same_terminals() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        engine
+            .execute(Command::RenumberTerminals { sheet_id, entity_id: id, start: 11, step: 1, prefix: String::new() })
+            .unwrap();
+        let attrs = terminal_attrs(&engine, sheet_id, id);
+        assert_eq!(attrs["accessories"], "12:partition:SAMPLE-PT,end:end_bracket:SAMPLE-EB");
+        assert_eq!(attrs["swapped"], "13");
+    }
+
+    /// Typing new terminal numbers in a different order moves each accessory and swap with its terminal.
+    /// 端子番号を並べ替えて直接指定すると、付属品と内外スワップは元の端子について移る。
+    #[test]
+    fn setting_terminal_numbers_moves_accessories_and_swaps_with_their_terminals() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        let numbers = Some(["4", "3", "2", "1"].map(String::from).to_vec());
+        engine.execute(Command::SetTerminalNumbers { sheet_id, entity_id: id, numbers }).unwrap();
+        let attrs = terminal_attrs(&engine, sheet_id, id);
+        assert_eq!(attrs["accessories"], "3:partition:SAMPLE-PT,end:end_bracket:SAMPLE-EB");
+        assert_eq!(attrs["swapped"], "2");
+    }
+
+    /// One undo after renumbering terminals restores the numbers, accessories and swaps exactly, even entries that named a terminal the block did not have.
+    /// 端子番号の振り直しは1回のundoで、番号・付属品・内外スワップがそのまま元に戻る (端子台に無い番号を指していた項目も含む)。
+    #[test]
+    fn undo_of_a_terminal_renumbering_restores_accessories_and_swaps_exactly() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        let cmd = set_attr_command(&engine, sheet_id, id, "swapped", "3,11");
+        engine.execute(cmd).unwrap();
+        let before = terminal_attrs(&engine, sheet_id, id);
+        engine
+            .execute(Command::RenumberTerminals { sheet_id, entity_id: id, start: 11, step: 1, prefix: String::new() })
+            .unwrap();
+        let after = terminal_attrs(&engine, sheet_id, id);
+        engine.undo().unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id), before);
+        engine.redo().unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id), after);
+    }
+
+    /// Inserting spare terminals keeps a swapped terminal swapped under its new number, and accessories stay on the same terminals; one undo restores both.
+    /// 予備端子を挿入して番号が繰り下がっても、内外を入れ替えた端子は新しい番号で入れ替わったままになり、付属品も同じ端子に残る。1回のundoで元に戻る。
+    #[test]
+    fn inserting_spares_keeps_swaps_and_accessories_on_the_same_terminals() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        let before = terminal_attrs(&engine, sheet_id, id);
+        engine
+            .execute(Command::InsertSpareTerminals {
+                sheet_id,
+                entity_id: id,
+                after: Some("1".to_string()),
+                count: 2,
+                renumber_following: true,
+            })
+            .unwrap();
+        let attrs = terminal_attrs(&engine, sheet_id, id);
+        assert_eq!(attrs["swapped"], "5");
+        assert_eq!(attrs["accessories"], "4:partition:SAMPLE-PT,end:end_bracket:SAMPLE-EB");
+        engine.undo().unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id), before);
+    }
+
+    /// Adding a level to a terminal block keeps a swapped terminal swapped on its first level, and one undo restores it.
+    /// 段を増やしても、内外を入れ替えた端子は1段目で入れ替わったままになり、1回のundoで元に戻る。
+    #[test]
+    fn adding_a_level_keeps_a_swapped_terminal_swapped() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        engine.execute(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 2 }).unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id)["swapped"], "3a");
+        engine.undo().unwrap();
+        assert_eq!(terminal_attrs(&engine, sheet_id, id)["swapped"], "3");
+    }
+
+    /// 端子台1台の配置座標。
+    fn block_at(engine: &Engine, sheet_id: SheetId, id: EntityId) -> crate::geometry::Point {
+        match engine.project().sheet(sheet_id).unwrap().entities.get(&id) {
+            Some(Entity::Symbol(s)) => s.at,
+            other => panic!("シンボルではない: {other:?}"),
+        }
+    }
+
+    /// Taking back an agent's terminal renumbering restores the numbers but leaves the block where the user moved it afterwards.
+    /// エージェントが振り直した端子番号を巻き戻しても、その後に利用者が動かした端子台の位置はそのまま残る。
+    #[test]
+    fn reverting_a_terminal_renumbering_keeps_a_later_move() {
+        let (mut engine, sheet_id, id) = terminal_engine_with_accessory_and_swap();
+        let cmd = set_attr_command(&engine, sheet_id, id, "jumpers", "1-2, abc");
+        engine.execute(cmd).unwrap();
+        let before = terminal_attrs(&engine, sheet_id, id);
+        let start = engine.undo_depth();
+        engine
+            .execute_as(
+                Command::RenumberTerminals { sheet_id, entity_id: id, start: 11, step: 1, prefix: String::new() },
+                EditOrigin::Agent,
+            )
+            .unwrap();
+        engine.execute(Command::MoveEntities { sheet_id, ids: vec![id], dx: 25.0, dy: 10.0 }).unwrap();
+        let moved = block_at(&engine, sheet_id, id);
+        engine.revert_range(start, engine.undo_depth(), EditOrigin::Agent).unwrap().unwrap();
+        assert_eq!(block_at(&engine, sheet_id, id), moved);
+        assert_eq!(terminal_attrs(&engine, sheet_id, id), before);
+    }
+
+    /// A jumper the user adds after an agent's renumbering stays on the same terminals when the renumbering is taken back.
+    /// エージェントの振り直しの後に利用者が付けたジャンパは、振り直しを巻き戻しても同じ端子に残る。
+    #[test]
+    fn reverting_a_terminal_renumbering_keeps_a_later_jumper_on_its_terminals() {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+        let start = engine.undo_depth();
+        engine
+            .execute_as(
+                Command::RenumberTerminals { sheet_id, entity_id: id, start: 11, step: 1, prefix: String::new() },
+                EditOrigin::Agent,
+            )
+            .unwrap();
+        let cmd = set_attr_command(&engine, sheet_id, id, "jumpers", "11-12");
+        engine.execute(cmd).unwrap();
+        engine.revert_range(start, engine.undo_depth(), EditOrigin::Agent).unwrap().unwrap();
+        assert_eq!(terminal_numbers_attr(&engine, sheet_id, id), None);
+        assert_eq!(jumpers_attr(&engine, sheet_id, id).as_deref(), Some("1-2"));
+    }
+
+    /// Taking back an agent's renumbering is refused, and changes nothing, once the user has added terminals to the block.
+    /// エージェントの振り直しの後に利用者が端子を増やしていると、振り直しの巻き戻しは拒否され、図面は変わらない。
+    #[test]
+    fn reverting_a_renumbering_is_refused_after_terminals_were_added() {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+        let start = engine.undo_depth();
+        engine
+            .execute_as(
+                Command::RenumberTerminals { sheet_id, entity_id: id, start: 11, step: 1, prefix: String::new() },
+                EditOrigin::Agent,
+            )
+            .unwrap();
+        engine
+            .execute(Command::InsertSpareTerminals { sheet_id, entity_id: id, after: None, count: 1, renumber_following: true })
+            .unwrap();
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let end = engine.undo_depth();
+        assert!(matches!(engine.revert_range(start, end, EditOrigin::Agent), Err(CoreError::RevertConflict(_))));
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// The command that takes a renumbering back can be written as JSON and read again, and an attribute that was not there stays absent.
+    /// 端子番号の変更を元に戻すコマンドはJSONで書いて読み直せる。元の端子台に無かった属性は、戻した後も無いままになる。
+    #[test]
+    fn the_terminal_restore_command_is_plain_json() {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+        let state = |engine: &Engine| match &engine.project().sheet(sheet_id).unwrap().entities[&id] {
+            Entity::Symbol(s) => TerminalBlockState::of(s),
+            other => panic!("シンボルではない: {other:?}"),
+        };
+        let old = state(&engine);
+        engine
+            .execute(Command::RenumberTerminals { sheet_id, entity_id: id, start: 11, step: 1, prefix: String::new() })
+            .unwrap();
+        let cmd = Command::RestoreTerminalAttrs { sheet_id, entity_id: id, left: state(&engine), old: old.clone() };
+        let json = serde_json::to_value(&cmd).unwrap();
+        assert_eq!(json["type"], "restore_terminal_attrs");
+        engine.execute(serde_json::from_value(json).unwrap()).unwrap();
+        assert_eq!(state(&engine), old);
+        assert!(terminal_attrs(&engine, sheet_id, id).is_empty());
+    }
+
+    /// Decreasing levels is refused while a terminal of the level that would vanish has its inside and outside swapped.
+    /// 消える段の端子に内外の入れ替えが残っていると、段を減らす操作は拒否される。
+    #[test]
+    fn decreasing_levels_is_refused_when_a_swap_names_a_vanishing_level() {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p_2l");
+        engine.execute(set_attr_command(&engine, sheet_id, id, "swapped", "3b,1a")).unwrap();
+        let err = engine
+            .execute(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 1 })
+            .expect_err("段bの内外の入れ替えが残っているので拒否される");
+        assert!(matches!(err, CoreError::InvalidCommand(_)), "{err:?}");
+        assert_eq!(terminal_attrs(&engine, sheet_id, id)["swapped"], "3b,1a", "図面は一切変わらない");
+    }
+
+    /// Undoing a level change restores swaps, jumpers and accessories exactly, even entries that named a terminal the block did not have.
+    /// 段数の変更を元に戻すと、内外の入れ替え・ジャンパ・付属品が、端子台に無い番号を指していた項目も含めてそのまま戻る。
+    #[test]
+    fn undoing_a_level_change_restores_unknown_labels_exactly() {
+        for (swapped, jumpers, accessories) in [
+            ("3,1a", "1-2, 1a-9", "1a:partition:SAMPLE-PT"),
+            ("3,1b", "1b-2b", "2b:partition:SAMPLE-PT"),
+        ] {
+            let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+            for (key, value) in [("swapped", swapped), ("jumpers", jumpers), ("accessories", accessories)] {
+                let cmd = set_attr_command(&engine, sheet_id, id, key, value);
+                engine.execute(cmd).unwrap();
+            }
+            let before = terminal_attrs(&engine, sheet_id, id);
+            engine.execute(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 2 }).unwrap();
+            let after = terminal_attrs(&engine, sheet_id, id);
+            engine.undo().unwrap();
+            assert_eq!(terminal_attrs(&engine, sheet_id, id), before);
+            engine.redo().unwrap();
+            assert_eq!(terminal_attrs(&engine, sheet_id, id), after);
+        }
+    }
+
+    /// Taking back an agent's level change leaves the block where the user moved it afterwards, and is refused while a wire the user added sits on the level that would vanish.
+    /// エージェントの段数変更を巻き戻しても、後から動かした端子台の位置は残る。消える段に利用者が配線をつないでいる間は、巻き戻しは拒否される。
+    #[test]
+    fn reverting_a_level_change_keeps_later_edits() {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+        let pin = terminal_pin_points(&engine, sheet_id, id, "1");
+        let start = engine.undo_depth();
+        engine
+            .execute_as(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 2 }, EditOrigin::Agent)
+            .unwrap();
+        engine.execute(Command::MoveEntities { sheet_id, ids: vec![id], dx: 25.0, dy: 10.0 }).unwrap();
+        let end = engine.undo_depth();
+        let b = terminal_pin_points(&engine, sheet_id, id, "1b")[0];
+        let wire = add_wire(sheet_id, &mut engine, (b.x, b.y), (b.x, b.y - 60.0));
+        assert!(matches!(engine.revert_range(start, end, EditOrigin::Agent), Err(CoreError::RevertConflict(_))));
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![wire] }).unwrap();
+        engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+        let moved: Vec<_> = pin.iter().map(|p| p.translated(25.0, 10.0)).collect();
+        assert_eq!(terminal_pin_points(&engine, sheet_id, id, "1"), moved);
+    }
+
+    /// 線番の無い配線に固定の印が付いた図面 (手で書き換えたファイルなど) と、その配線のid。
+    fn engine_with_stray_mark() -> (Engine, SheetId, EntityId) {
+        let mut project = Project::new("t");
+        let sheet_id = project.sheets[0].id;
+        let Entity::Wire(mut w) = sample_wire() else { unreachable!() };
+        (w.net, w.net_fixed) = (None, true);
+        let id = w.id;
+        project.sheets[0].entities.insert(id, Entity::Wire(w));
+        (Engine::new(project), sheet_id, id)
+    }
+
+    /// A number edit can be undone even when the wire had a fixed mark without a number before.
+    /// 線番の無い配線に固定の印だけが付いていた図面でも、線番の変更は元に戻せる。
+    #[test]
+    fn a_number_edit_on_a_wire_with_a_stray_mark_can_be_undone() {
+        let (mut engine, sheet_id, id) = engine_with_stray_mark();
+        let numbers = vec![WireNumber { wire_id: id, number: Some("7".into()), fixed: None }];
+        engine.execute(Command::SetWireNumbers { sheet_id, numbers }).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert!(matches!(&engine.project().sheet(sheet_id).unwrap().entities[&id], Entity::Wire(w) if w.net.is_none()));
+    }
+
+    /// When one command changes the same wire's number twice, one undo brings back the number from before the command.
+    /// 1つのコマンドで同じ配線の線番を2回変えても、1回のundoでコマンドの前の線番に戻る。
+    #[test]
+    fn undo_restores_the_first_number_when_a_wire_is_listed_twice() {
+        let (mut engine, sheet_id) = test_engine();
+        let entity = sample_wire();
+        let id = entity.id();
+        engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        let number = |n: &str, fixed| WireNumber { wire_id: id, number: Some(n.into()), fixed };
+        engine.execute(Command::SetWireNumbers { sheet_id, numbers: vec![number("1", Some(true))] }).unwrap();
+        let state = |engine: &Engine| match &engine.project().sheet(sheet_id).unwrap().entities[&id] {
+            Entity::Wire(w) => (w.net.clone(), w.net_fixed),
+            other => panic!("配線ではない: {other:?}"),
+        };
+        let numbers = vec![number("2", Some(false)), number("3", None)];
+        engine.execute(Command::SetWireNumbers { sheet_id, numbers }).unwrap();
+        assert_eq!(state(&engine), (Some("3".to_string()), false));
+        engine.undo().unwrap();
+        assert_eq!(state(&engine), (Some("1".to_string()), true));
+        engine.redo().unwrap();
+        assert_eq!(state(&engine), (Some("3".to_string()), false));
+    }
+
+    /// Duplicating a sheet drops the fixed marks together with the wire numbers.
+    /// シートを複製すると、線番と一緒に固定の印も外れる。
+    #[test]
+    fn duplicated_wires_lose_their_fixed_marks() {
+        let (mut engine, sheet_id) = test_engine();
+        let entity: Entity = serde_json::from_value(serde_json::json!({
+            "kind": "wire", "id": Uuid::new_v4(), "points": [{"x": 0.0, "y": 10.0}, {"x": 20.0, "y": 10.0}],
+            "net": "101", "net_fixed": true
+        }))
+        .unwrap();
+        engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        let copy = duplicate(&mut engine, sheet_id, None);
+        assert!(copy.entities.values().all(|e| matches!(e, Entity::Wire(w) if w.net.is_none() && !w.net_fixed)));
+    }
+
+    /// A wire without a wire number never keeps a fixed mark, whether it is added or changed that way.
+    /// 線番の無い配線は、追加や変更で固定の印を指定しても印が付かない。
+    #[test]
+    fn a_wire_without_a_number_never_keeps_a_fixed_mark() {
+        let (mut engine, sheet_id) = test_engine();
+        let id = Uuid::new_v4();
+        let wire = |net: Option<&str>| -> Entity {
+            serde_json::from_value(serde_json::json!({
+                "kind": "wire", "id": id, "points": [{"x": 0.0, "y": 10.0}, {"x": 20.0, "y": 10.0}],
+                "net": net, "net_fixed": true
+            }))
+            .unwrap()
+        };
+        let marked = |engine: &Engine| {
+            matches!(&engine.project().sheet(sheet_id).unwrap().entities[&id], Entity::Wire(w) if w.net_fixed)
+        };
+        engine.execute(Command::AddEntity { sheet_id, entity: wire(None) }).unwrap();
+        assert!(!marked(&engine));
+        engine.execute(Command::UpdateEntity { sheet_id, entity: wire(Some("7")) }).unwrap();
+        assert!(marked(&engine));
+        engine.execute(Command::UpdateEntity { sheet_id, entity: wire(Some("  ")) }).unwrap();
+        assert!(!marked(&engine));
     }
 
     /// A count of zero is refused without touching the drawing.
@@ -6942,6 +7475,7 @@ mod tests {
             net: None,
             dashed: true,
             weight_mm: weight,
+            net_fixed: false,
         };
         for bad in [0.1, 2.5, f64::NAN] {
             let err = engine

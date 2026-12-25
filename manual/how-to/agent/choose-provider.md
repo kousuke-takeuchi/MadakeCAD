@@ -53,7 +53,13 @@ Claude Code CLIとCopilot CLIは、`PATH`と一般的なインストール先か
 Claude Code CLIは、［検出］グループの［再検出］をクリックすると、もう一度検出します。
 検出できない場合は、［詳細設定］の［Claude実行ファイル:］に実行ファイルのパスを入力して［適用］をクリックします。
 Copilot CLIのパスは、［Copilot実行ファイル:］に入力します。
-Windowsで自動検出できるかは未確認です。
+Windowsでは、`PATH` の各フォルダと `%USERPROFILE%\.local\bin` にある `.exe` を確認します。
+
+:::{warning}
+Windowsでは、npmでインストールしたコマンド（`.cmd` 形式）に対応していません。自動検出の対象外です。実行ファイルのパスに `.cmd` を入力しても、指示の送信に失敗します。
+インストーラーで `.exe` をインストールしてください。
+Windowsでの検出と指示の送信は、実機では未確認です。
+:::
 
 ## Ollamaを使う
 
@@ -90,5 +96,5 @@ Claude Code CLIを使う場合は、エージェントの入力欄の下にあ�
 
 ## テストケース
 
-```{testcase-links} TC-AGENT-001 TC-AGENT-002 TC-AGENT-003
+```{testcase-links} TC-AGENT-001 TC-AGENT-002 TC-AGENT-003 TC-AGENT-019
 ```

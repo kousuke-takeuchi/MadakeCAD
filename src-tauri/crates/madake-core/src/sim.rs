@@ -945,6 +945,7 @@ mod tests {
                 part_no: None,
                 net: None,
                 dashed: false, weight_mm: None,
+                net_fixed: false,
             });
             sheet.entities.insert(e.id(), e);
         }
@@ -1103,6 +1104,7 @@ mod tests {
             net: None,
             dashed: false,
             weight_mm: None,
+            net_fixed: false,
         });
         let id = e.id();
         sheet.entities.insert(id, e);
@@ -2562,6 +2564,7 @@ mod wiring_tests {
             length_source: Default::default(),
             part_no: None,
             net: None,
+            net_fixed: false,
             dashed: false,
             weight_mm: None,
         });

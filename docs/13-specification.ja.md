@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5393仕様項目**。
+全6領域・**5512仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -29,6 +29,8 @@
 - 部品から3mm以内の注記は部品と一緒に動き、遠い注記はどの単位にも入らない。 <sub>`nearby_notes_join_their_part`</sub>
 - 範囲外の設定は、項目名を含むメッセージで断られる。 <sub>`bad_options_are_refused`</sub>
 - 3mmしか離れていない2つの部品は通り道の幅以上に離され、つながり方は変わらない。 <sub>`squeezed_parts_get_a_channel_and_keep_their_wiring`</sub>
+- 部品を並べ直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。 <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
+- 配線の代わりにラベルでつないだとき、短い配線には同じ線番の固定の印が残り、別の線番が固定されることはない。 <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
 - 部品の左右・上下の並び順は変わらない。 <sub>`order_is_kept_in_both_directions`</sub>
 - 同じ列で原点の差が2.5mmの部品は、同じxにそろう。 <sub>`nearly_aligned_parts_line_up`</sub>
 - 電源マーク・タグのラベル・近くの注記は、部品と一緒に動く。 <sub>`satellites_move_with_their_part`</sub>
@@ -389,6 +391,8 @@
 - エージェントが要素を消し、続けてその要素を指す注記を消したターンも巻き戻せて、両方が元のとおりに戻る。 <sub>`revert_range_restores_a_note_deleted_after_its_leader_target`</sub>
 - エージェントがFreeCADに対応付けた要素をユーザーが先に消していても、そのターンは巻き戻せる。対応付けはすでに無く、残りの編集が元に戻る。 <sub>`revert_range_accepts_a_mech_link_that_is_already_gone`</sub>
 - 戻す内容がすでにすべて無くなっているターンの巻き戻しは、図面を変えず、undoの段も増やさない。 <sub>`revert_range_with_nothing_left_to_revert_adds_no_history`</sub>
+- エージェントがPLCの「続き」の文字やモジュールを変更・削除し、そのあと利用者がシートを削除した場合でも、ターンを巻き戻すと「続き」はいまのシート番号になり、画面にも届く。巻き戻しは元に戻すことも、やり直すこともできる。 <sub>`reverting_an_edit_of_a_continuation_note_writes_the_current_sheet_number`</sub>
+- シートの削除を含む一括編集が途中で失敗すると、シートと一緒にPLCの「続き」の番号も元に戻る。 <sub>`a_failed_batch_puts_the_continuation_number_back`</sub>
 - バッチとしてまとめて実行したコマンド列は履歴1件になり、undo一発で全部消え、redo一発で全部戻る。 <sub>`execute_batch_is_undone_in_one_step`</sub>
 - バッチ内の1つでも失敗したらバッチ全体を拒否し、図面は変わらず履歴にも残らない。 <sub>`execute_batch_refuses_everything_when_one_command_fails`</sub>
 - 空のバッチは何も変えない(履歴も増えず、ドキュメントrevisionも進まない)。 <sub>`empty_batch_changes_nothing`</sub>
@@ -405,8 +409,8 @@
 - 採番はピングループの範囲の両端も新しい番号へ書き換える。範囲は端子番号で指しているため。 <sub>`renumbering_rewrites_pin_group_ranges_too`</sub>
 - 採番したあとでもピングループの括弧は図面に描かれ続け、図面検証も無指摘のままになる: 保存された範囲はその端子台の表示番号と突き合わせられるため。 <sub>`a_pin_group_bracket_still_draws_after_renumbering_the_terminals`</sub>
 - 多段端子台で1段ぶんの端子を指すピングループの範囲も、段記号が保たれるので採番後に括弧を描き続ける。 <sub>`a_multilevel_pin_group_bracket_survives_a_renumbering`</sub>
-- 読めないジャンパの項目 (や端子台に無い端子を指す項目) は採番をそのまま通り抜けるので、図面検証はそれを指し続け、undoで属性は1バイトも変わらず戻る (ここでは旧番号と新番号のラベル集合が重ならないため。重なる場合の例外は`undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap`を参照)。 <sub>`a_broken_jumper_item_survives_a_renumbering_and_comes_back_unchanged_on_undo`</sub>
-- 採番のundoは、読めないジャンパの項目を必ずしも1バイトも変えずに戻すとは限らない: 旧番号と新番号のラベル集合が重なると、順方向では旧番号として解決できなかったトークン(旧番号には存在しなかったため)が、逆方向では新番号として解決できてしまうことがあり、順方向では触れなかった項目に逆方向だけが触れてしまう。これはドキュメント化済みの境界事例 (docs/05-wire-management) であり、このタスクで直す不具合ではない。 <sub>`undoing_a_renumbering_of_an_unreadable_item_is_not_byte_identical_when_old_and_new_labels_overlap`</sub>
+- 読めないジャンパの項目 (や端子台に無い端子を指す項目) は採番をそのまま通り抜けるので、図面検証はそれを指し続け、undoで属性は1バイトも変わらず戻る。 <sub>`a_broken_jumper_item_survives_a_renumbering_and_comes_back_unchanged_on_undo`</sub>
+- 旧番号と新番号が重なる場合でも、undoは読めないジャンパの項目を1バイトも変えずに元へ戻す。 <sub>`undoing_a_renumbering_restores_an_unreadable_item_when_old_and_new_labels_overlap`</sub>
 - 採番のundoはピングループの指定を空白ごと1バイトも変えずに戻す: 書き換えは認識できた端子番号のトークンだけを置き換えるため。 <sub>`undoing_a_renumbering_restores_the_pin_group_spec_byte_for_byte`</sub>
 - 3端子にまたがるジャンパの連鎖は増分2の採番にも追従する: 各リンクの両端が新しい番号になり、連鎖のままになる。 <sub>`a_jumper_chain_follows_a_renumbering_with_a_step`</sub>
 - 端子台ではないシンボルの採番は拒否される: 端子番号の上書きはそのシンボルのピン番号テキストを図面上で書き換えてしまうため。 <sub>`renumbering_a_symbol_that_is_not_a_terminal_block_is_refused`</sub>
@@ -443,6 +447,22 @@
 - `_1l`という段数1の別名で綴ったsymbol_idは配置時に拒否される: 単段端子台のsymbol_idの綴りは1通りだけが有効。 <sub>`a_one_level_alias_symbol_id_is_refused_when_placed`</sub>
 - 端子台の極数を増やしても (予備の挿入がそうする)、既存ピンの用紙上の座標は動かない — インスタンスが逆向きにずれて打ち消すため — ので、繋がっていた配線は外れない。 <sub>`inserting_a_spare_terminal_keeps_every_existing_pins_coordinates`</sub>
 - 指定した端子の後ろに予備を挿入すると、繰り下がった番号列が書き込まれ、動いたラベルを使っていたジャンパ指定も書き換わるので、ジャンパは同じ物理的な端子の組を指したままになる。 <sub>`inserting_a_spare_after_a_terminal_renumbers_labels_and_follows_the_jumper`</sub>
+- 端子番号を振り直した後も、付属品は同じ端子の前に残り、内外を入れ替えた端子は入れ替わったままになる。 <sub>`renumbering_terminals_keeps_accessories_and_swaps_on_the_same_terminals`</sub>
+- 端子番号を並べ替えて直接指定すると、付属品と内外スワップは元の端子について移る。 <sub>`setting_terminal_numbers_moves_accessories_and_swaps_with_their_terminals`</sub>
+- 端子番号の振り直しは1回のundoで、番号・付属品・内外スワップがそのまま元に戻る (端子台に無い番号を指していた項目も含む)。 <sub>`undo_of_a_terminal_renumbering_restores_accessories_and_swaps_exactly`</sub>
+- 予備端子を挿入して番号が繰り下がっても、内外を入れ替えた端子は新しい番号で入れ替わったままになり、付属品も同じ端子に残る。1回のundoで元に戻る。 <sub>`inserting_spares_keeps_swaps_and_accessories_on_the_same_terminals`</sub>
+- 段を増やしても、内外を入れ替えた端子は1段目で入れ替わったままになり、1回のundoで元に戻る。 <sub>`adding_a_level_keeps_a_swapped_terminal_swapped`</sub>
+- エージェントが振り直した端子番号を巻き戻しても、その後に利用者が動かした端子台の位置はそのまま残る。 <sub>`reverting_a_terminal_renumbering_keeps_a_later_move`</sub>
+- エージェントの振り直しの後に利用者が付けたジャンパは、振り直しを巻き戻しても同じ端子に残る。 <sub>`reverting_a_terminal_renumbering_keeps_a_later_jumper_on_its_terminals`</sub>
+- エージェントの振り直しの後に利用者が端子を増やしていると、振り直しの巻き戻しは拒否され、図面は変わらない。 <sub>`reverting_a_renumbering_is_refused_after_terminals_were_added`</sub>
+- 端子番号の変更を元に戻すコマンドはJSONで書いて読み直せる。元の端子台に無かった属性は、戻した後も無いままになる。 <sub>`the_terminal_restore_command_is_plain_json`</sub>
+- 消える段の端子に内外の入れ替えが残っていると、段を減らす操作は拒否される。 <sub>`decreasing_levels_is_refused_when_a_swap_names_a_vanishing_level`</sub>
+- 段数の変更を元に戻すと、内外の入れ替え・ジャンパ・付属品が、端子台に無い番号を指していた項目も含めてそのまま戻る。 <sub>`undoing_a_level_change_restores_unknown_labels_exactly`</sub>
+- エージェントの段数変更を巻き戻しても、後から動かした端子台の位置は残る。消える段に利用者が配線をつないでいる間は、巻き戻しは拒否される。 <sub>`reverting_a_level_change_keeps_later_edits`</sub>
+- 線番の無い配線に固定の印だけが付いていた図面でも、線番の変更は元に戻せる。 <sub>`a_number_edit_on_a_wire_with_a_stray_mark_can_be_undone`</sub>
+- 1つのコマンドで同じ配線の線番を2回変えても、1回のundoでコマンドの前の線番に戻る。 <sub>`undo_restores_the_first_number_when_a_wire_is_listed_twice`</sub>
+- シートを複製すると、線番と一緒に固定の印も外れる。 <sub>`duplicated_wires_lose_their_fixed_marks`</sub>
+- 線番の無い配線は、追加や変更で固定の印を指定しても印が付かない。 <sub>`a_wire_without_a_number_never_keeps_a_fixed_mark`</sub>
 - 0個の指定は、図面を変えずに拒否される。 <sub>`inserting_zero_spares_is_refused_without_touching_the_drawing`</sub>
 - 端子台に無い端子番号を挿入位置に指定すると拒否される。 <sub>`inserting_after_an_unknown_terminal_is_refused`</sub>
 - 動的シンボルの極数上限を超える挿入は拒否される。 <sub>`inserting_past_the_pole_cap_is_refused`</sub>
@@ -936,11 +956,13 @@
 - 盤レイアウトシートと、その上の盤エンティティは保存して読み直しても変わらない。 <sub>`a_panel_sheet_survives_a_save_and_reload`</sub>
 - テキスト装飾が無かった頃のプロジェクトファイルは、全ての注記が装飾なし (左揃え・既定色・太字でない) で開き、現行のファイル形式へ更新される。 <sub>`an_old_project_file_opens_with_unstyled_notes`</sub>
 - ブロックの番号なしのピン・すき間と見出しの行・文字の大きさはファイル形式29で加わったので、形式28のファイルは現行の形式へ上がる。 <sub>`block_pin_rows_arrived_in_version_twenty_nine`</sub>
+- 線番の固定の印はファイル形式33で加わった。古い形式のファイルは固定の印がない状態で開く。固定の印は保存して開き直しても残り、印の無い配線は前と同じ内容で保存される。 <sub>`the_fixed_wire_number_mark_survives_save_and_load`</sub>
+- ファイルを開くと、線番の無い配線に付いた固定の印は外れる。線番のある配線の印は残る。 <sub>`loading_clears_a_fixed_mark_without_a_number`</sub>
 - 形式28のファイルは現行の形式として開き、ブロックは前と同じに描かれる。番号なしのピン・すき間と見出しの行・文字の大きさを持つブロックは、保存して開き直しても同じ絵になる。 <sub>`block_rows_and_text_size_survive_save_and_load`</sub>
 - 電源の印とコネクタ接点を使うプロジェクトは、保存して読み直しても変わらない。この記号のためにファイル形式は変わらない (シンボルの定義はプロジェクトではなくライブラリにあるため)。 <sub>`drawing_aid_symbols_need_no_new_file_format`</sub>
 - 版 27 のファイルは版 28 として開き、シートはゾーン住所の書き方になる。書き方は保存して開き直しても残り、既定の書き方はファイルに書かれない。 <sub>`xref_style_loads_from_old_files_and_round_trips`</sub>
 - 版 29 のファイルはこのビルドで開け、相互参照の書き方は変わらない。相互参照を出さない設定のシートは、保存して開き直しても設定が残る。 <sub>`hidden_cross_references_round_trip`</sub>
-- 版 30 のファイルは版 31 として開き、どのシートもプロジェクトの図枠に従う。シート自身の図枠テンプレートは保存して開き直しても残り、持たないシートは何も書かない。 <sub>`a_sheet_frame_template_round_trips`</sub>
+- 版 30 のファイルは現行の版として開き、どのシートもプロジェクトの図枠に従う。シート自身の図枠テンプレートは保存して開き直しても残り、持たないシートは何も書かない。 <sub>`a_sheet_frame_template_round_trips`</sub>
 - 形式23のプロジェクトファイルはこのビルドで開け、現行の形式になる。シートの配線は既定の太さで、配線注記も出たままになる。 <sub>`a_version_23_file_opens_as_the_current_version`</sub>
 - 形式22のプロジェクトファイルはこのビルドで開け、現行の形式になる。ブロックの属性とピンはそのまま残る。 <sub>`a_version_22_file_opens_as_the_current_version`</sub>
 - 形式21のプロジェクトファイルはこのビルドで開け、現行の形式になる。ブロックの属性と5mm間隔のピンはそのまま残る。 <sub>`a_version_21_file_opens_as_the_current_version`</sub>
@@ -1034,6 +1056,7 @@
 - 回転を指定して挿入すると、回路全体が挿入点を中心に回り、各シンボルの向きも一緒に回る。 <sub>`inserting_a_macro_rotated_turns_the_whole_circuit`</sub>
 - マクロの挿入では参照記号が図面で使用済みの最大値の次から振り直され、マクロ内の関係は保たれる(K1/K2は別のリレーのまま、コイルとその接点は同じ記号を共有し続ける)。 <sub>`inserting_a_macro_renumbers_references_after_the_existing_ones`</sub>
 - 手書きのマクロファイルに線番が残っていても挿入時に消される(線番は挿入先の図面のものだから)。 <sub>`wire_numbers_in_a_macro_file_are_cleared_on_insert`</sub>
+- マクロは左右や上下に反転して挿入でき (回転の前に反転)、部品と配線はつながったままになる。 <sub>`inserting_a_macro_mirrored_keeps_the_circuit_wired`</sub>
 - マクロは代替バリアントを持てる。既定のcommandsがバリアント「A」で、他のキーを指定するとそのバリアントの回路が入る。 <sub>`a_variant_can_be_chosen_when_inserting`</sub>
 - 知らないバリアントキーはキーを添えたエラーで拒否され、図面は変わらない。 <sub>`an_unknown_variant_key_is_refused`</sub>
 - マクロの挿入は1回の編集なので、undo一発で回路全体が消え、redo一発で戻ってくる。 <sub>`inserting_a_macro_is_undone_in_one_step`</sub>
@@ -1705,6 +1728,7 @@
 - 近くに描かれた2つのネットの新しい配線は、端点を共有しない。共有するとネットリスト上で1つに合体してしまうため。 <sub>`two_nets_never_share_a_wire_endpoint`</sub>
 - 他のネットを横切るしかないときは、直角に横切るだけで、つながらない。 <sub>`a_perpendicular_crossing_is_used_when_it_cannot_be_avoided`</sub>
 - 線の色がまちまちなネットは、そのまま残し、理由を知らせる。 <sub>`a_net_with_mixed_wire_colours_is_left_unchanged_with_a_reason`</sub>
+- 引き直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。 <sub>`a_rerouted_net_keeps_its_fixed_mark`</sub>
 - ケーブルの区間が使っている配線のネットは、ケーブルが配線を失わないよう、そのまま残す。 <sub>`a_net_used_by_a_cable_run_is_left_unchanged`</sub>
 - 経路が見つからないネットは、古い配線をそのまま残し、理由を知らせる。 <sub>`an_unroutable_net_keeps_its_old_wires`</sub>
 - 同じ図面に2回かけても、同じ配線が同じ順序で得られる。 <sub>`the_result_is_deterministic`</sub>
@@ -2447,6 +2471,69 @@
 - つながっていない2本の配線がどちらも線番5のとき、描かれる2つの5が両方とも測られる。 <sub>`the_same_number_on_two_nets_is_measured_twice`</sub>
 - 渡りのネットの2つ目の線番に注記を重ねると、文字の重なりとして数えられる。 <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
 
+### transform_tests
+
+- 移動は点を指定した量だけずらす。 <sub>`translating_shifts_a_point`</sub>
+- 回転は基準点を中心に、部品の回転角を90度増やすのと同じ向きに点を回す。 <sub>`rotating_turns_a_point_around_the_pivot`</sub>
+- 左右反転はXを、上下反転はYを基準点の反対側へ移す。 <sub>`mirroring_reflects_a_point_across_the_pivot`</sub>
+- どの向きと反転の部品を回転・反転しても、すべてのピンは元のピン位置を同じように変換した位置に来る。 <sub>`every_pin_follows_the_transform_of_its_old_position`</sub>
+- ネットラベルは回転すると向きが90度増え、反転すると指す向きが入れ替わる。 <sub>`a_net_label_changes_its_direction`</sub>
+- テキストは回転しても位置だけが変わり、文字の向きは変わらない。 <sub>`a_text_only_moves_its_place`</sub>
+- 図形・ハーネス境界・ケーブルは、すべての点が回転・反転される。 <sub>`shapes_harnesses_and_cables_turn_with_all_their_points`</sub>
+- ダクトと盤の外形は回転すると幅と高さが入れ替わり、中心は回転先に来る。 <sub>`boxes_swap_width_and_height_when_rotated`</sub>
+- フットプリントは回転すると中心のまわりで0度と90度が入れ替わり、反転では位置だけが変わる。 <sub>`a_footprint_toggles_its_rotation`</sub>
+- 表 (凡例表と電線品番の凡例) は向きを保ったまま、表全体が移動先へ動く。 <sub>`a_table_block_keeps_its_upright_form`</sub>
+- 部品に結び付いた銘板は部品に付いて動くので変えず、単独の銘板は中心が移動先へ動く。 <sub>`a_nameplate_moves_only_when_it_stands_alone`</sub>
+- 寸法線は回転すると測る向きが入れ替わり、端の点と寸法線の位置も一緒に回る。 <sub>`a_dimension_swaps_its_axis_when_rotated`</sub>
+- DINレールは反転できるが、水平しか無いので回転はできない。 <sub>`a_din_rail_cannot_be_rotated`</sub>
+- 部品を1つだけ選んだときは、その部品の配置点が回転の中心になる。 <sub>`the_pivot_of_one_part_is_its_place`</sub>
+- 複数を選んだときは、全体を囲む四角の中心をグリッドに合わせた点が中心になる。 <sub>`the_pivot_of_many_things_is_their_snapped_centre`</sub>
+- 何も選んでいないときは原点を返す。 <sub>`the_pivot_of_nothing_is_the_origin`</sub>
+- 図形だけを選んだときは、用紙の角ではなく図形の中心のまわりを回る。 <sub>`the_pivot_of_shapes_is_their_centre`</sub>
+- 配線に沿って部品を動かすと、水平な配線は2点のまま長さが変わる。 <sub>`a_straight_wire_changes_length`</sub>
+- 配線と直角に部品を動かすと、両端が水平に出るZ形に折れ、反対側の端は動かない。 <sub>`a_straight_wire_bends_into_a_z_shape`</sub>
+- L字の配線は、部品を動かすと曲がり角が滑って3点のまま追従する。 <sub>`an_l_shaped_wire_slides_its_corner`</sub>
+- 縦の区間で終わる配線を横に動かすと、縦に出るZ形になる。 <sub>`a_vertical_wire_bends_with_vertical_exits`</sub>
+- 始点がピンにつながる配線は、点の並び順を保ったまま追従する。 <sub>`a_wire_attached_by_its_first_point_keeps_its_direction`</sub>
+- 追従する配線は色や線径などの属性を保つ。 <sub>`a_following_wire_keeps_its_other_fields`</sub>
+- 斜めの区間で終わる配線は、端の点を新しいピン位置に差し替える。 <sub>`a_slanted_wire_moves_its_end_straight`</sub>
+- 端が反対側の端に重なる移動では、配線は2点のまま残る。 <sub>`a_collapsed_wire_keeps_two_points`</sub>
+- 両端が選んだ部品につながる配線は、形を変えずにまとめて移動する。 <sub>`a_wire_between_two_selected_parts_moves_rigidly`</sub>
+- 選んだ配線は移動対象にそのまま含まれる。 <sub>`a_selected_wire_moves_with_the_selection`</sub>
+- 追従を切ると、選んでいない配線は変わらない。 <sub>`wires_stay_when_following_is_off`</sub>
+- ピンにつながっていない配線は変わらない。 <sub>`an_unconnected_wire_is_not_touched`</sub>
+- 動きがゼロのときは配線を書き換えない。 <sub>`a_zero_movement_changes_no_wire`</sub>
+- 部品のピンに配線が2本つながっているときは、片方が元の接続位置を通ったままピンまで伸び、配線どうしの接続が切れない。 <sub>`two_wires_meeting_on_a_moved_pin_stay_joined`</sub>
+- ピンの位置に接続点があるときも、配線は元の接続位置を通ったままピンまで伸びる。 <sub>`a_wire_keeps_passing_a_junction_on_the_moved_pin`</sub>
+- 部品を回転すると配線の端は回転後のピンに乗り、すべての区間は水平か垂直のままになる。 <sub>`a_wire_follows_a_rotated_part_at_right_angles`</sub>
+- 部品を左右反転すると配線の端は反転後のピンに乗り、すべての区間は水平か垂直のままになる。 <sub>`a_wire_follows_a_mirrored_part_at_right_angles`</sub>
+- 両端が同じ部品につながる配線は、部品と一緒に回転する。 <sub>`a_loop_wire_rotates_with_its_part`</sub>
+- 部品を左右に反転すると、配線はもう一方のピンに触れずに部品をよけて反対側へ回り込む。 <sub>`a_wire_goes_around_a_mirrored_part`</sub>
+- 部品を90度回しても、追従した配線はもう一方のピンに触れない。 <sub>`a_following_wire_avoids_the_other_pin_after_a_turn`</sub>
+- ほかのピンが邪魔にならない移動では、回り込まずに最短の形のまま追従する。 <sub>`the_shortest_shape_is_kept_when_nothing_is_in_the_way`</sub>
+- 配線の途中の接続点は、部品を動かしたあとも追従した配線が通るので、分岐が外れない。 <sub>`a_following_wire_keeps_a_junction_on_its_middle`</sub>
+- 配線の途中のネットラベルは、部品を動かしたあとも配線の上に残り、ネット名が消えない。 <sub>`a_following_wire_keeps_a_net_label_on_its_middle`</sub>
+- 追従した配線は、近くにある別の部品のピンの上を通らない。 <sub>`a_following_wire_avoids_neighbouring_pins`</sub>
+- 選んだ2つの部品の間の配線は形を変えずに一緒に動き、分岐した配線と接続点も付いていく。 <sub>`a_carried_wire_takes_its_junction_and_branch`</sub>
+- ピン同士が重なった位置の長さの無い配線は、片方の部品を離すとその間をつなぐ配線に戻る。 <sub>`a_zero_length_wire_stretches_between_parting_pins`</sub>
+- 変更後のピン位置には、動いた部品と動かない部品の両方のピンが含まれる。 <sub>`the_plan_reports_every_pin_after_the_edit`</sub>
+- 定義が見つからない部品のピンは数えない。 <sub>`a_part_without_a_definition_has_no_pins`</sub>
+- 変形コマンドで部品を動かすと配線も付いてきて、元に戻す1回で全部戻る。 <sub>`moving_a_part_drags_its_wire_in_one_undo_step`</sub>
+- 指定が無ければ配線は付いてきて、回転の中心は選んだものから決まる。 <sub>`following_is_the_default_and_the_pivot_is_optional`</sub>
+- 追従を切ると部品だけが動く。 <sub>`following_can_be_turned_off`</sub>
+- 動かした配線の端がほかの配線の途中に乗ると接続点が足され、元に戻すと消え、やり直すと同じ接続点が戻る。 <sub>`a_junction_is_added_where_a_moved_end_lands_on_a_wire`</sub>
+- 追従して長さが無くなった配線は削除され、元に戻すと戻る。 <sub>`a_wire_dragged_down_to_nothing_is_removed`</sub>
+- 無いidや無いシートを指定すると拒否され、図面は変わらない。 <sub>`unknown_ids_and_sheets_are_refused`</sub>
+- 動きがゼロのときや何も選ばないときは編集にならず、元に戻す段は増えない。 <sub>`doing_nothing_adds_no_undo_step`</sub>
+- DINレールを含む選択の回転は全体が拒否され、理由にレールの種類が示される。 <sub>`a_selection_with_a_rail_is_not_rotated_partially`</sub>
+- 部品を測る寸法線は部品を含めずに回転できず、部品と一緒なら回転できる。 <sub>`a_dimension_rotates_only_with_the_parts_it_measures`</sub>
+- 作図要素をまとめて90度ずつ4回回転すると、元の形に戻る。 <sub>`four_turns_bring_drawing_elements_back`</sub>
+- 配線の角に載っているピンの部品を動かすと、その配線は動かず、角からピンまでの配線が足されてつながりが保たれる。1回のundoで消え、やり直すと同じ配線が戻る。 <sub>`a_part_on_a_wire_corner_stays_connected_when_moved`</sub>
+- 配線の角に載っているピンの部品を回転・反転しても、つながりは保たれる。足される配線は、部品のほかのピンを避けて通る。 <sub>`a_part_on_a_wire_corner_stays_connected_when_turned`</sub>
+- まっすぐな配線の途中に載っているピンは、配線から離れると配線が足される。配線に沿って動くだけなら何も足されない。 <sub>`a_part_on_the_middle_of_a_wire_stays_connected`</sub>
+- 別の配線の途中にあるピンで終わる配線は、部品を動かすと伸び、元の位置に接続点が足されて3つともつながったままになる。 <sub>`a_tee_on_a_moved_pin_stays_connected`</sub>
+- 動かす部品のピンで終わり、途中で別の動かす部品のピンを通る配線は、両方のピンにつながったままになる。 <sub>`a_wire_ending_on_one_moved_pin_and_passing_another_keeps_both`</sub>
+
 ### 整えバリアント (シート複製 / 採用)
 
 - 案の複製は用紙・表題欄・改訂欄・シート種別・注記文字高と全エンティティを元のまま持ち、シートidとエンティティidだけ新しく、名前にラベルが付き、どのシートの複製かの印が付き、元id→新idの対応表が全要素分できる。 <sub>`duplicate_keeps_content_with_fresh_ids_and_a_full_map`</sub>
@@ -2658,6 +2745,22 @@
 
 ### 線番採番
 
+- 線番の固定は、印の指定があるときだけ付け外しされ、指定なしの線番変更では印が残る。各操作はundoで元に戻る。 <sub>`the_fixed_mark_is_set_kept_cleared_and_undone`</sub>
+- 線番を消すと固定の印も外れ、undoで両方とも戻る。 <sub>`clearing_a_wire_number_removes_the_fixed_mark`</sub>
+- 線番の無い配線を固定しようとすると拒否され、図面は何も変わらない。 <sub>`fixing_a_wire_without_a_number_is_refused`</sub>
+- 固定の印がある線番は全振り直しでも変わらず、ほかのネットには配られない。 <sub>`a_marked_number_survives_renumbering_and_is_not_reused`</sub>
+- 採番コマンドに固定として渡した線番は、その回は変わらず、ほかのネットにも配られない。 <sub>`a_number_passed_to_the_command_is_kept_and_not_reused`</sub>
+- 同じ線番に固定の印がある2つのネットは、どちらもその線番のままになる。 <sub>`two_marked_nets_with_the_same_number_both_keep_it`</sub>
+- 固定した線番と同じ番号を持つ印の無いネットは、振り直しでは、図面で先にあっても新しい番号になる。 <sub>`renumber_changes_an_unmarked_duplicate_of_a_marked_number`</sub>
+- 追い番は書いてある番号を変えないので、固定した線番と同じ番号を持つ印の無いネットも、その番号のままになる。 <sub>`append_keeps_an_unmarked_duplicate_of_a_marked_number`</sub>
+- 図面全体の振り直しでは、別のシートで固定した線番と同じ番号を持つ印の無いネットは、シートの順番に関係なく新しい番号になる。追い番では、どちらの番号も変わらない。 <sub>`an_unmarked_duplicate_of_a_number_marked_on_another_sheet_changes_only_when_renumbering`</sub>
+- 同じネットラベルで2枚のシートにまたがるネットは、片方のシートで線番を固定していても、両方の配線が同じ線番のままになる。 <sub>`a_number_shared_through_a_net_label_stays_on_both_sheets`</sub>
+- 固定したネットに後からつないだ番号の無い配線には、追い番でも振り直しでも固定の線番と印が付き、undoで両方とも外れる。 <sub>`an_unnumbered_wire_joined_to_a_marked_net_takes_the_number_and_the_mark`</sub>
+- 別の番号を持つ配線を固定したネットにつなぐと、振り直しでは固定の線番と印が付く。追い番では、その配線の番号は変わらない。 <sub>`a_numbered_wire_joined_to_a_marked_net_changes_only_when_renumbering`</sub>
+- 渡りでつないだ線番5と6の配線のうち6が固定のとき、追い番では6の側の番号の無い配線に6と固定の印が付き、undoで両方とも外れる。 <sub>`append_marks_a_wire_that_takes_a_marked_number_in_a_net_with_two_numbers`</sub>
+- 渡りでつないだ2つの線番がどちらも固定なら、振り直しでも両方の番号が残り、ほかのネットには使われない。 <sub>`renumber_keeps_two_marked_numbers_of_a_jumpered_net`</sub>
+- プレビューは1シートの採番で実際に書かれる内容と一致し、ほかのシートの線番と固定の印も同じように避ける。 <sub>`preview_matches_the_command_for_one_sheet`</sub>
+- 採番コマンドは固定する線番の一覧を素のJSONで受け取り、省略もできる。 <sub>`the_renumber_command_reads_the_fixed_list_from_json`</sub>
 - 追い番モードは線番の無いネットにだけ番号を振り、すでに線番を持つネットはそのまま残す。 <sub>`append_numbers_only_unnumbered_nets`</sub>
 - 新しく振る番号は、図面ですでに使われている番号とは決して衝突しない。 <sub>`append_skips_numbers_already_in_use`</sub>
 - 振り直しモードは数字の線番を全て捨て、開始番号から順に新しい連番を振り直す。 <sub>`renumber_reassigns_every_numeric_wire_number`</sub>
@@ -2674,7 +2777,7 @@
 - 2つの USB ポートの間の配線は接点のネットを4つ運ぶが線番は1つで、次の配線には次の番号が付く。 <sub>`a_usb_wire_between_two_ports_gets_one_wire_number`</sub>
 - 渡りでつないだ端子は1つのネットなので、自動採番では両方の端子の配線に同じ線番が入る。 <sub>`jumpered_terminals_get_one_wire_number`</sub>
 - 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など) も、追い番ではどちらの番号も変わりません。 <sub>`append_keeps_a_duplicate_number_on_two_nets`</sub>
-- 振り直しでは、固定した番号が別々の2つのネットにある場合、上のネットだけがその番号を保ちます。 <sub>`renumber_keeps_a_duplicate_fixed_number_on_the_upper_net_only`</sub>
+- 振り直しでは、固定する線番に指定した番号が別々の2つのネットにある場合、どちらのネットもその番号のままになります。 <sub>`renumber_keeps_a_duplicate_fixed_number_on_both_nets`</sub>
 - 別々の2つのネットに付いた同じ手書きの名前は、そのまま残る。 <sub>`a_hand_written_name_on_two_nets_is_left_alone`</sub>
 - 固定する線番に入れていない手入力の番号は、振り直しのプレビューに「変わる線番」として出る。 <sub>`preview_lists_a_number_that_is_not_fixed`</sub>
 - 固定した線番はその配線に残り、ほかのネットには使われない。 <sub>`a_fixed_number_is_kept_and_not_reused`</sub>
@@ -2798,6 +2901,7 @@
 - 外部Webオリジンからのリクエストは拒否され、ローカルオリジンとブラウザ以外(Originヘッダなし)は通る。 <sub>`external_origins_are_rejected_but_local_and_originless_pass`</sub>
 - オリジンガードはループバックホスト(localhost/127.0.0.1)のみをローカル扱いする。 <sub>`local_origin_predicate_matches_only_loopback_hosts`</sub>
 - エージェントへ渡す図面コンテキストはアクティブシートの要約(名前・ネット数・要素数)を含む。 <sub>`drawing_context_summarizes_the_active_sheet`</sub>
+- エージェントは画面に表示しているシートを対象にする。指定が無いときや、もう無いシートのときは先頭のシートになる。 <sub>`drawing_context_uses_the_sheet_on_screen`</sub>
 - 指摘の無い図面では、図面コンテキストの検証サマリがエラー0・警告0になる。 <sub>`drawing_context_reports_a_clean_drawing_as_no_diagnostics`</sub>
 - 図面コンテキストは検証サマリ(重要度ごとの件数と先頭数件のcode・メッセージ)を含む。 <sub>`drawing_context_summarizes_the_verification_result`</sub>
 - AI設定のエンドポイントは変更を永続化し、エージェントマネージャへ適用する。 <sub>`settings_endpoints_persist_and_apply`</sub>
@@ -2893,6 +2997,8 @@
 - 別の起動のインスタンスidを持つリクエストは図面に届く前に断られるので、落ちた・再起動したアプリから残ったエージェントCLIは新しいセッションを編集できない。 <sub>`a_request_from_an_earlier_app_run_is_refused`</sub>
 - この起動のidを持つエージェント自身のリクエストと、ヘッダの無い外部クライアントは今までどおり通る。 <sub>`this_run_and_external_clients_are_served`</sub>
 - アプリを起動するたびに別のインスタンスidになる。 <sub>`each_app_run_gets_its_own_instance_id`</sub>
+- ほかのサイトのWebページは /mcp から図面に触れない。リクエストは断られる。 <sub>`mcp_refuses_a_web_page_from_another_origin`</sub>
+- このパソコンから開いたページは、Link APIと同じように /mcp を使える。 <sub>`mcp_serves_a_page_from_this_computer`</sub>
 
 ### it
 
@@ -2913,6 +3019,7 @@
 - 端子台エンドポイントは図面の端子台を一覧し、1台のチャートとチェック結果を返す。 <sub>`terminal_endpoints_list_chart_and_check`</sub>
 - POST /api/v1/export/report は帳票1種をCSVまたは図枠付きPDFで書き出し、図面である端子接続図のCSVは拒否する。 <sub>`export_report_writes_csv_and_pdf_per_report`</sub>
 - POST /api/v1/export/report の部品表は、部品DBからメーカ・品名・単価・金額・購入先の欄を埋め、部品DBに無い型番ではそれらを空欄にする。 <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
+- include_reports を省くと一括PDFに全部の帳票が付き、空の配列にすると帳票は付かない。 <sub>`export_pdf_book_attaches_every_report_unless_told_otherwise`</sub>
 - POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 
@@ -3038,6 +3145,14 @@
 - 公開ツールには全て説明文が付いており、説明の無いツールをエージェントへ見せない。 <sub>`every_published_tool_has_a_description`</sub>
 - 編集ツールの説明には多段端子台のジャンパの書き方 (段記号つき) が書かれているので、エージェントが拒否される数字だけの指定を送らずに済む。 <sub>`the_edit_tool_explains_the_multilevel_jumper_form`</sub>
 - 配置ツールの説明は接点の決まり (1ピンに2〜32個、前後の空白は除き、ピンの中で重ならない) を書き、ケーブルのツールの説明はポートへの並び順の対応は数が同じときだけで、名前の一部だけの一致と style multi は断ると書く。 <sub>`the_port_tools_state_the_contact_rules`</sub>
+- export_reportとexport_pdf_bookの説明は全部の帳票の種類を挙げ、export_reportは電線リストの備考の印をすべて説明する。 <sub>`report_tool_descriptions_cover_every_kind_and_remark`</sub>
+- generate_plc_sheetの説明は、このツールが作る形式と、ほかの形式を指定できる入口を示す。 <sub>`the_plc_sheet_tool_says_where_the_other_layouts_are_chosen`</sub>
+
+### transform_api
+
+- Link APIから部品を移動しても配線は付いたままになり、元に戻す1回で両方が戻る。 <sub>`a_part_moved_through_the_link_api_keeps_its_wire`</sub>
+- AIのツールで部品を配線ごと移動・回転でき、配線を残す指定もできる。 <sub>`the_transform_tool_drags_wires_by_default`</sub>
+- Link APIから回路マクロを反転して挿入でき、指定しなければ反転しない。 <sub>`a_macro_can_be_inserted_mirrored_through_the_link_api`</sub>
 
 ### 電線品番・コマンドエラー (REST)
 
@@ -3090,6 +3205,9 @@
 - 既定の候補にはClaude CLIの既知のインストール先が含まれる。 <sub>`default_candidates_include_known_install_paths`</sub>
 - 添付があるとCLIをstream-json入力で起動し、画像・PDFのブロックを本文より前に並べたユーザーメッセージを1行で渡す。 <sub>`attachments_reach_the_cli_as_stream_json_content_blocks`</sub>
 - 添付が無ければ引数は従来どおり (stream-json入力にしない) で、ふつうのターンは何も変わらない。 <sub>`plain_turns_keep_the_text_input`</sub>
+- Windowsでは、名前と、公式インストーラが.exeを置く場所を探す。npmが作る.cmdファイルは、指示の送信が必ず失敗するため候補にしない。 <sub>`windows_candidates_are_the_name_and_the_installer_exe`</sub>
+- Windowsのフォルダを示す環境変数が無いときは、名前だけを試す。 <sub>`windows_candidates_without_any_variable_are_just_the_name`</sub>
+- macOSとLinuxの候補は、名前、HOMEの下のフォルダ、よくあるインストール先2か所の順になる。 <sub>`unix_candidates_are_unchanged`</sub>
 
 ### 会話・履歴
 
@@ -3425,11 +3543,15 @@
 
 ### 引数解釈・ディスパッチ
 
+- `madake --version` は、このビルドのバージョンを表示する(インストーラーに同梱したものはアプリのリリースと同じ版)。 <sub>`version_flag_shows_the_build_version`</sub>
+- madake save・open・export は、相対パスをコマンドを実行したフォルダからの絶対パスにして送る。 <sub>`file_commands_send_relative_paths_as_absolute_paths`</sub>
 - 既定ポートは9310で、--jsonは指定しない限り無効。 <sub>`default_port_is_9310_and_json_is_off`</sub>
 - --portと--jsonはグローバルオプションで、サブコマンドの後にも書ける。 <sub>`port_and_json_are_global_options_after_subcommand`</sub>
 - エクスポート種別はドキュメント表記どおりの'wire-list'を受け付ける。 <sub>`export_kind_accepts_wire_list_spelling`</sub>
 - madake export pdf-book は --reports に並べた帳票をその順で送り、既定では表紙付きで依頼する。 <sub>`export_pdf_book_sends_the_requested_reports_in_order`</sub>
 - --no-cover を付けると一括PDFから表紙が外れる。 <sub>`export_pdf_book_can_drop_the_cover`</sub>
+- --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で9種の帳票をすべて付ける。 <sub>`export_pdf_book_attaches_every_report_by_default`</sub>
+- --reports の none を帳票名と一緒に指定すると、何も書き出さずに断る。 <sub>`export_pdf_book_refuses_none_mixed_with_reports`</sub>
 - madake terminalsは図面全体の端子台を一覧し、--sheetでシートを絞れる。 <sub>`terminals_lists_blocks_and_forwards_sheet`</sub>
 - madake export terminal-chart は図面全体のチャートを、拡張子.csvからCSVと判断して書き出す。 <sub>`export_terminal_chart_defaults_to_csv_for_the_whole_project`</sub>
 - 出力先が.pdfなら--format無しでも帳票のPDF(図枠付き図面シート)形式になる。 <sub>`export_report_picks_pdf_from_the_extension`</sub>
@@ -3457,6 +3579,7 @@
 - 入力ファイルが無い場合はパニックせずファイルエラーとして報告する。 <sub>`exec_reports_missing_file`</sub>
 - madake renumberは既定でプロジェクト全体を1から追い番で採番する。 <sub>`renumber_defaults_to_whole_project_append_from_one`</sub>
 - madake renumberは対象シート・採番方式・開始番号をそのままコマンドへ載せる。 <sub>`renumber_forwards_sheet_mode_and_start`</sub>
+- madake renumberは--fixedに空白かカンマで区切って指定した線番を、変えない線番としてコマンドへ載せる。 <sub>`renumber_forwards_the_fixed_numbers`</sub>
 - madake renumberは全ネットが採番済みで変更が無かったことを伝える。 <sub>`renumber_reports_when_nothing_changed`</sub>
 - madake rerouteは指定が無ければシートもネット名も送らず、アプリが先頭シートの全ネットを引き直す。 <sub>`reroute_defaults_to_no_sheet_and_no_nets`</sub>
 - madake rerouteは--sheetと、繰り返し指定した--netを順番どおりに送る。 <sub>`reroute_forwards_the_sheet_and_repeated_nets`</sub>
@@ -5084,6 +5207,7 @@
 - 送信に失敗したら、その理由が最初の1通目からチャットに表示される <sub>`chat store: アクション`</sub>
 - 添付つきの送信は添付の指定をバックエンドへ渡し、発言には添付の名前・種類・大きさを残す <sub>`chat store: アクション`</sub>
 - 保存された会話の発言にも添付の情報が載り、添付の無い発言は空になる <sub>`chat store: アクション`</sub>
+- 送信すると、画面に表示しているシートがエージェントの作業対象として渡る <sub>`chat store: アクション`</sub>
 - sendは会話を新規作成し、サーバー採番のidを引き取る <sub>`chat store: アクション`</sub>
 - send解決前に届いたイベントも同じ会話へ入る <sub>`chat store: アクション`</sub>
 - 空プロンプトとストリーミング中の送信は無視される <sub>`chat store: アクション`</sub>
@@ -5716,6 +5840,7 @@
 ### 整えバリアント (シート複製 / 採用)
 
 - 開始すると表示中のシートが案の数だけ複製され、案ごとに別の会話で同じ整え指示が送られ、比較パネルが開く <sub>`variants store: 整え案の開始`</sub>
+- 案ごとの指示は、画面のシートではなく自分の複製シートを作業対象として送る <sub>`variants store: 整え案の開始`</sub>
 - 選択があれば、その要素の対応する複製側の要素だけを整える範囲として指示する <sub>`variants store: 整え案の開始`</sub>
 - 開始直後に元の図面と各案の指標が取られ、案ごとに自分のシートの数値になる (元シートの数値にすり替わらない) <sub>`variants store: 整え案の開始`</sub>
 - 案ごとのプロンプトは、測るときも検証するときも自分の複製シートのsheet_idを指定させる <sub>`variants store: 整え案の開始`</sub>

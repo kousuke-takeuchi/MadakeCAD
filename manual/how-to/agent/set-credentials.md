@@ -74,6 +74,8 @@ Secret Serviceに保存されます。
 | Claude Code CLI | Claude Code CLI（`claude`）でサインインしておきます。MadakeCADへのAPIキーの入力は不要です |
 | GitHub Copilot | ターミナルで`copilot`を起動し、`/login`コマンドでサインインします。CLIがない場合は`npm install -g @github/copilot`でインストールします |
 
+Windowsでは、npmでインストールしたコマンドは使用できません。詳しくは{doc}`choose-provider`の「CLIの検出」を参照してください。
+
 どちらの場合も、MadakeCADは資格情報を保存しません。
 Copilotの［接続テスト］は短い指示を1回送るため、AIクレジットをわずかに消費します。
 

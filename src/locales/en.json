@@ -1117,7 +1117,7 @@
       },
       "variantHead": "VARIANTS",
       "variantNone": "No variants",
-      "startedLog": "AGENT   Tidying up ({mode}) - one turn, undo with Cmd+Z",
+      "startedLog": "AGENT   Tidying up ({mode}) - to revert the whole run, use Undo below the reply",
       "sendFailed": "AGENT   Could not send the tidy request (see the error in the chat)",
       "variantStartedLog": "AGENT   Tidying up ({mode}) as {count} variants - one conversation each, running in parallel; pick one in the comparison panel",
       "variantNoSheetLog": "AGENT   No sheet is open to make tidy variants of",

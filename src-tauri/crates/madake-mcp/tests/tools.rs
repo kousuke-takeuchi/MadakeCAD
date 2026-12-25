@@ -80,3 +80,34 @@ fn the_port_tools_state_the_contact_rules() {
         assert!(cable.contains(needle), "connect_cableの説明に「{needle}」が無い: {cable}");
     }
 }
+
+/// The descriptions of export_report and export_pdf_book name every report kind, and export_report explains every remark mark of the wire list.
+/// export_reportとexport_pdf_bookの説明は全部の帳票の種類を挙げ、export_reportは電線リストの備考の印をすべて説明する。
+#[test]
+fn report_tool_descriptions_cover_every_kind_and_remark() {
+    for tool in ["export_report", "export_pdf_book"] {
+        let description = description_of(tool);
+        for kind in madake_core::report_sheet::ReportKind::ALL {
+            let name = serde_json::to_value(kind).unwrap();
+            let name = name.as_str().unwrap();
+            assert!(description.contains(name), "{tool}に{name}が無い: {description}");
+        }
+    }
+    let report = description_of("export_report");
+    for mark in [
+        madake_core::reports::REMARK_MULTI_ENDED,
+        madake_core::reports::REMARK_NO_DEVICE,
+        madake_core::reports::REMARK_BRANCH,
+    ] {
+        assert!(report.contains(&format!("`{mark}`")), "{mark}: {report}");
+    }
+}
+
+/// The description of generate_plc_sheet says which layout the tool makes and where the other layouts are chosen.
+/// generate_plc_sheetの説明は、このツールが作る形式と、ほかの形式を指定できる入口を示す。
+#[test]
+fn the_plc_sheet_tool_says_where_the_other_layouts_are_chosen() {
+    let description = description_of("generate_plc_sheet");
+    assert!(description.contains("縦バス+横ラング"), "{description}");
+    assert!(description.contains("/api/v1/plc/generate"), "{description}");
+}

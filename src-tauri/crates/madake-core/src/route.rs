@@ -1376,6 +1376,8 @@ pub(crate) fn collect_route_units(sheet: &Sheet, defs: &[SymbolDef], opts: &Rero
                     let mut template = (*t).clone();
                     template.length_m = None;
                     template.length_source = Default::default();
+                    // 線番の固定の印は、どの配線に付いていてもかたまり全体のもの
+                    template.net_fixed = ws.iter().any(|w| w.net_fixed);
                     if let Some(first) = with_len.first() {
                         template.length_m = Some(with_len.iter().filter_map(|w| w.length_m).sum());
                         template.length_source = first.length_source;
@@ -1941,6 +1943,7 @@ mod tests {
                 net: None,
                 dashed: false,
                 weight_mm: None,
+                net_fixed: false,
             }),
         );
         id
@@ -2236,6 +2239,31 @@ mod tests {
         assert!(plan.rerouted.is_empty());
         assert_eq!(plan.unchanged.len(), 1);
         assert!(plan.unchanged[0].1.contains("colour"), "{:?}", plan.unchanged);
+    }
+
+    /// Re-routing a net keeps its fixed wire number mark, whichever of its old wires carried the mark.
+    /// 引き直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。
+    #[test]
+    fn a_rerouted_net_keeps_its_fixed_mark() {
+        for marked in [None, Some(0), Some(1)] {
+            let mut sheet = new_sheet();
+            place(&mut sheet, "box2", (50.0, 50.0), "R1");
+            place(&mut sheet, "box2", (100.0, 70.0), "R2");
+            let mut ids = [
+                old_wire(&mut sheet, &[(60.0, 50.0), (60.0, 30.0), (75.0, 30.0)]),
+                old_wire(&mut sheet, &[(75.0, 30.0), (75.0, 70.0), (90.0, 70.0)]),
+            ];
+            ids.sort(); // 計画はid順の先頭の配線を写す
+            for (i, id) in ids.iter().enumerate() {
+                let Some(Entity::Wire(w)) = sheet.entities.get_mut(id) else { panic!() };
+                w.net = Some("5".into());
+                w.net_fixed = marked == Some(i);
+            }
+            let plan = run(&sheet);
+            let wires = added_wires(&plan);
+            assert!(!wires.is_empty(), "{plan:?}");
+            assert!(wires.iter().all(|w| w.net.as_deref() == Some("5") && w.net_fixed == marked.is_some()), "{marked:?} {wires:?}");
+        }
     }
 
     /// A net whose wire is used by a cable run is left as it is, so the cable keeps its wire.

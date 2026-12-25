@@ -345,6 +345,7 @@ pub fn import_kicad_sch(
                 length_source: Default::default(),
                 part_no: None,
                 net: None,
+                net_fixed: false,
             }),
         );
         report.wires += 1;
@@ -1180,6 +1181,7 @@ mod tests {
             part_no: None,
             net: Some("101".into()),
             dashed: false, weight_mm: None,
+            net_fixed: false,
         }));
         push(Entity::Junction(Junction { id: Uuid::new_v4(), at: Point::new(40.0, 10.0) }));
         push(Entity::NetLabel(NetLabel {
@@ -1694,6 +1696,7 @@ mod tests {
                 net: None,
                 dashed,
                 weight_mm: weight,
+                net_fixed: false,
             })
         };
         for e in [wire(50.0, true, Some(2.0)), wire(60.0, false, None)] {

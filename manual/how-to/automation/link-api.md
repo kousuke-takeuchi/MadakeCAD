@@ -62,6 +62,10 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 
 本文の形式は {doc}`/how-to/automation/cli-exec` と同じです。コマンドは1件ごとに1回の編集になり、結果もコマンドごとに返ります。`/commands?batch=true` に送ると、配列全体が1回の編集になります。途中で失敗した場合は、何も適用されません。
 
+## 回路マクロを反転して挿入する
+
+`/macros/apply` と `/macros/apply-inline` の本文に `"mirror_x": true` を指定すると左右に、`"mirror_y": true` を指定すると上下に反転して挿入します。反転は、基準点を中心に、回転の前に行います。省略した場合は反転しません。
+
 ## 変更の通知
 
 `/api/v1/events` は、SSE（サーバーから変更を送り続けるHTTPの方式）で通知します。接続した後の変更が、イベント名 `patch` で届きます。データは、`revision` と `ops`（変更内容の一覧）を持つJSONです。
@@ -174,7 +178,7 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 | POST | `/export/pdf` | シートをPDFに書き出します。 |
 | POST | `/export/dxf` | シートをDXFに書き出します。 |
 | POST | `/export/kicad` | シートをKiCadの回路図に書き出します。 |
-| POST | `/export/pdf-book` | 図面一式を1つのPDFに書き出します。 |
+| POST | `/export/pdf-book` | 図面一式を1つのPDFに書き出します。`include_reports` を省くと9種の帳票がすべて付き、`[]` を指定すると付きません。 |
 | POST | `/export/report` | 帳票1種類を書き出します。 |
 | POST | `/export/bom` | 部品表をCSVに書き出します。 |
 | POST | `/export/wire-list` | From-To電線リストをCSVに書き出します。 |
@@ -200,5 +204,5 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 
 ## テストケース
 
-```{testcase-links} TC-API-001 TC-API-002 TC-API-003 TC-API-004
+```{testcase-links} TC-API-001 TC-API-002 TC-API-003 TC-API-004 TC-API-005
 ```

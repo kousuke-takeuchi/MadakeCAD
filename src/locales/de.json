@@ -1117,7 +1117,7 @@
       },
       "variantHead": "VARIANTEN",
       "variantNone": "Keine Varianten",
-      "startedLog": "AGENT   Aufräumen ({mode}) - ein Durchgang, rückgängig mit Cmd+Z",
+      "startedLog": "AGENT   Aufräumen ({mode}) - den ganzen Durchgang mit „Rückgängig“ unter der Antwort zurücknehmen",
       "sendFailed": "AGENT   Die Aufräumanfrage konnte nicht gesendet werden (siehe Fehler im Chat)",
       "variantStartedLog": "AGENT   Aufräumen ({mode}) als {count} Varianten - je eine Unterhaltung, parallel ausgeführt; wählen Sie eine im Vergleichsfenster",
       "variantNoSheetLog": "AGENT   Kein Blatt geöffnet, von dem Aufräumvarianten erstellt werden könnten",
