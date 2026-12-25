@@ -825,6 +825,25 @@ async fn get_verify(
     Ok(Json(serde_json::json!(diags)))
 }
 
+/// `/verify` の指摘に、回路計算の状態と計算の前提を添えて返す。
+async fn get_verify_report(
+    State(doc): State<SharedDoc>,
+    Query(q): Query<NetlistQuery>,
+) -> Result<Json<madake_core::verify::VerifyReport>, ApiError> {
+    let engine = doc.engine.lock().unwrap();
+    let project = engine.project();
+    let report = match q.sheet_id {
+        Some(id) => {
+            let sheet = project
+                .sheet(id)
+                .ok_or_else(|| bad_request("sheet not found"))?;
+            madake_core::verify::verify_sheet_report(sheet, &sheet_symbol_defs(sheet))
+        }
+        None => madake_core::verify::verify_project_report(project),
+    };
+    Ok(Json(report))
+}
+
 /// 図面の整い具合 (配線交差数・ラベル/シンボルの重なり数・グリッド外の点数) と、
 /// 数えた問題の一覧 (`details`)。整えループが編集の前後で比べる目標値。`sheet_id`省略で先頭シート。
 async fn get_tidy_metrics(
@@ -1445,6 +1464,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/symbols/duplicate", post(post_duplicate_symbol))
         .route("/api/v1/netlist", get(get_netlist))
         .route("/api/v1/verify", get(get_verify))
+        .route("/api/v1/verify/report", get(get_verify_report))
         .route("/api/v1/tidy-metrics", get(get_tidy_metrics))
         .route("/api/v1/variants/start", post(post_variants_start))
         .route("/api/v1/variants/finish", post(post_variants_finish))

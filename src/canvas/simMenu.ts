@@ -8,6 +8,10 @@ export type SimMenuItem =
   | { kind: "short_wire"; wireId: string }
   | { kind: "open_wire"; wireId: string }
   | { kind: "short_pin"; entityId: string; pin: string }
+  | { kind: "operate"; reference: string }
+  | { kind: "release"; reference: string }
+  | { kind: "open_switch"; reference: string }
+  | { kind: "close_switch"; reference: string }
   | { kind: "remove"; fault: SimFault };
 
 /** マウスに一番近いピンの番号 (ピンが無ければ null)。 */
@@ -31,6 +35,22 @@ function faultOn(f: SimFault, id: string): boolean {
   return "wire_id" in f.target ? f.target.wire_id === id : f.target.entity_id === id;
 }
 
+/** 操作や開路で回路が変わる部品か。コイルとコネクタ接点 (貫通) は切り替えない。 */
+function isSwitchable(def: SymbolDef): boolean {
+  if (def.through || def.id === "relay_coil") return false;
+  const role = def.sim?.role;
+  if (role === "conductor" || role === "fuse") return true;
+  if (!role && ["switch", "protection", "relay"].includes(def.category)) return true;
+  return def.id.includes("contact");
+}
+
+/** 操作すると接点が切り替わる部品か。ヒューズと遮断器は常に閉じているので、開路だけを選べる。 */
+function isOperable(def: SymbolDef): boolean {
+  const role = def.sim?.role;
+  if (role === "fuse" || def.id === "fuse") return false;
+  return !(!role && def.category === "protection");
+}
+
 /** 右クリックで出す項目。電線・部品以外や何も無い所では空。 */
 export function simMenuItems(
   hitId: string | null,
@@ -50,6 +70,13 @@ export function simMenuItems(
     const def = resolve(e);
     const pin = def ? nearestPin(e, def, world) : null;
     const items: SimMenuItem[] = pin ? [{ kind: "short_pin", entityId: hitId, pin }] : [];
+    if (def && e.reference && isSwitchable(def)) {
+      const reference = e.reference;
+      const operated = simCase?.operated?.includes(reference) ?? false;
+      // すでに操作指定がある部品は、種類によらず解除できる
+      if (operated || isOperable(def)) items.push({ kind: operated ? "release" : "operate", reference });
+      items.push({ kind: simCase?.open_switches.includes(reference) ? "close_switch" : "open_switch", reference });
+    }
     return [...items, ...removes];
   }
   return [];

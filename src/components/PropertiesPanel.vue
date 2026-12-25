@@ -18,6 +18,7 @@ import { autoWirePartNo } from "../canvas/wireParts";
 import { type NetSite, xrefJumpTarget, xrefSites } from "../canvas/xref";
 import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
+import { ipc } from "../ipc";
 import type { CoreEnd, Entity, TextAnchor, TextColorToken } from "../ipc";
 import { coreEndPin, isCable, isRunCable } from "../canvas/cable";
 import { FUNCTION_LABEL_ATTR, TEXT_ANCHORS, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
@@ -37,6 +38,7 @@ import {
   wireNumberCommand,
   wireUpdateCommand,
 } from "./propertyCommands";
+import { ratingFromPartNumber } from "./partRating";
 import {
   MAX_ANNOTATION_TEXT_MM,
   MIN_ANNOTATION_TEXT_MM,
@@ -346,19 +348,22 @@ async function apply() {
     }
     return;
   } else if (e.kind === "symbol") {
+    // 型番を変えたら部品DBの定格も同じ編集で写す。調べている間に選択が移っても混ざらないよう、先に入力を控える
+    const edited = { ...buf };
+    const rating = await ratingFromPartNumber(edited.value, e.value, (q) => ipc.searchParts(q));
     // 機能ラベル (G4)・実機ブロック表示 (G7)・嵌合相手 (G14) はattrsに入れる。
     // パネルが持たない欄の属性はそのまま残す (symbolAttrsが正)
     const attrs = symbolAttrs(e, {
-      functionLabel: buf.functionLabel,
-      deviceBlock: buf.deviceBlock,
-      mate: buf.mate,
+      functionLabel: edited.functionLabel,
+      deviceBlock: edited.deviceBlock,
+      mate: edited.mate,
     });
-    entity = { ...e, reference: buf.reference, value: buf.value, attrs };
-    if (isDeviceBlock(e) !== buf.deviceBlock) {
+    entity = { ...e, reference: edited.reference, value: edited.value, attrs: { ...attrs, ...rating } };
+    if (isDeviceBlock(e) !== edited.deviceBlock) {
       ui.log(
         t("relay.deviceBlockChangedLog", {
-          reference: buf.reference.trim(),
-          state: t(buf.deviceBlock ? "relay.deviceBlockOn" : "relay.deviceBlockOff"),
+          reference: edited.reference.trim(),
+          state: t(edited.deviceBlock ? "relay.deviceBlockOn" : "relay.deviceBlockOff"),
         }),
       );
     }

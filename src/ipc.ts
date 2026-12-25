@@ -800,12 +800,33 @@ export interface ExportReport {
   skipped: string[];
 }
 
+/** 電気の計算の状態。not_run の cause は、計算しなかった理由の分類。 */
+export type SolveStatus =
+  | { state: "solved" }
+  | { state: "failed"; reason: string }
+  | { state: "not_run"; reason: string; cause?: "no_source" | "no_solver" | "not_applicable" };
+
+/** 図面検証の結果と、電気の計算の状態・前提。 */
+export interface VerifyReport {
+  diagnostics: Diagnostic[];
+  solve: SolveStatus;
+  assumptions: string[];
+}
+
 /** DC動作点シミュレーションの結果。 */
 export interface SimOpResult {
   voltage: number;
   nets: { name: string; volts_min: number; volts_max: number; wire_ids: string[] }[];
   components: { reference: string; entity_id: string; amps: number; watts: number }[];
   warnings: string[];
+  /** 計算の状態。結果が返るときは常に solved (失敗は呼び出しの失敗になる)。 */
+  status?: SolveStatus;
+  /** 計算の前提 (利用者に見せる文)。 */
+  assumptions?: string[];
+  /** 最終結果で操作した状態の部品の参照記号すべて。 */
+  operated?: string[];
+  /** operated のうち、コイルが励磁されて動作したもの。 */
+  auto_operated?: string[];
   /** 定格超過 (重い順)。code は sim.fuse_rating / sim.pin_rating / sim.source_overload / sim.converter_overload / sim.load_voltage / sim.wire_ampacity / sim.wire_unchecked。 */
   findings?: SimFinding[];
   /** 電線・部品ごとの負荷 (電線が先)。 */
@@ -845,6 +866,8 @@ export interface SimCase {
   id: string;
   name: string;
   open_switches: string[];
+  /** 操作した状態にする部品の参照記号 (古いプロジェクトには無い)。 */
+  operated?: string[];
   overrides: Record<string, Record<string, string>>;
   faults: SimFault[];
 }
@@ -853,6 +876,8 @@ export interface SimCase {
 export interface SimExtraOptions {
   overrides?: Record<string, Record<string, string>>;
   shorts?: string[];
+  /** 操作した状態にする部品の参照記号。 */
+  operated?: string[];
   /** 計算ケースの id。そのケースの条件を足して計算する。 */
   caseId?: string;
 }
@@ -1399,6 +1424,8 @@ interface Ipc {
   getNetlist(sheetId: string): Promise<Net[]>;
   /** 図面検証 (ERC+電気検証)。sheetId=nullで全シート。 */
   verify(sheetId: string | null): Promise<Diagnostic[]>;
+  /** 図面検証に、電気の計算の状態と前提を添えた結果。sheetId=nullで全シート。 */
+  verifyReport(sheetId: string | null): Promise<VerifyReport>;
   /** 部品DB検索 (query: 部分一致、category: 完全一致)。 */
   searchParts(query: string, category?: string): Promise<Part[]>;
   /** DC動作点シミュレーション。openSwitchesの参照記号は開路扱い。 */
@@ -1513,6 +1540,7 @@ const tauriIpc: Ipc = {
   openMacrosFolder: () => invoke<string>("open_macros_folder"),
   getNetlist: (sheetId: string) => invoke<Net[]>("get_netlist", { sheetId }),
   verify: (sheetId: string | null) => invoke<Diagnostic[]>("run_verification", { sheetId }),
+  verifyReport: (sheetId: string | null) => invoke<VerifyReport>("run_verification_report", { sheetId }),
   searchParts: (query: string, category?: string) =>
     invoke<Part[]>("search_parts", { query, category }),
   simulateOp: (sheetId: string | null, openSwitches: string[], options?: SimExtraOptions) =>
@@ -1521,6 +1549,7 @@ const tauriIpc: Ipc = {
       openSwitches,
       overrides: options?.overrides,
       shorts: options?.shorts,
+      operated: options?.operated,
       caseId: options?.caseId,
     }),
   exportSvg: (sheetId: string, path: string) => invoke<void>("export_svg", { sheetId, path }),
@@ -1705,6 +1734,7 @@ const httpIpc: Ipc = {
   openMacrosFolder: () => Promise.reject(new Error("browser mode: not supported")),
   getNetlist: (sheetId) => http<Net[]>(`/netlist?sheet_id=${sheetId}`),
   verify: (sheetId) => http<Diagnostic[]>(sheetId ? `/verify?sheet_id=${sheetId}` : "/verify"),
+  verifyReport: (sheetId) => http<VerifyReport>(sheetId ? `/verify/report?sheet_id=${sheetId}` : "/verify/report"),
   simulateOp: (sheetId, openSwitches, options) =>
     http<SimOpResult>("/simulate/op", {
       method: "POST",
@@ -1713,6 +1743,7 @@ const httpIpc: Ipc = {
         open_switches: openSwitches,
         overrides: options?.overrides,
         shorts: options?.shorts,
+        operated: options?.operated,
         case_id: options?.caseId,
       }),
     }),

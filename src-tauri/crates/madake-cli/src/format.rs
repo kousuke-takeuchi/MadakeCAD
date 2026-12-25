@@ -297,6 +297,22 @@ pub fn sim_op(result: &Value) -> String {
             out.push_str(&format!("  {mark} [{}] {}\n", text(f, "code"), text(f, "message")));
         }
     }
+    let names = |key: &str| -> Vec<&str> {
+        result[key].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
+    };
+    let operated = names("operated");
+    if !operated.is_empty() {
+        let auto = names("auto_operated");
+        let by_coil = if auto.is_empty() { String::new() } else { format!(" (コイルによる動作: {})", auto.join(", ")) };
+        out.push_str(&format!("\n操作した機器: {}{by_coil}\n", operated.join(", ")));
+    }
+    let assumptions = names("assumptions");
+    if !assumptions.is_empty() {
+        out.push_str("\n計算の前提:\n");
+        for a in assumptions {
+            out.push_str(&format!("- {a}\n"));
+        }
+    }
     out.trim_end().to_string()
 }
 
@@ -329,12 +345,24 @@ pub fn parts(parts: &Value) -> String {
     format!("部品: {}件\n\n{}", rows.len(), lines.join("\n"))
 }
 
-/// `madake verify`
-pub fn diagnostics(diags: &Value) -> String {
+/// `madake verify`。`/verify/report` の指摘を並べ、最後に回路計算の状態を1行で示す。
+pub fn verification(report: &Value) -> String {
+    let solve = &report["solve"];
+    let cause = text(solve, "cause");
+    let (state, calculated) = match text(solve, "state").as_str() {
+        "solved" => ("計算済み".to_string(), true),
+        "failed" => ("計算できませんでした (近似計算で判定)".to_string(), false),
+        _ if cause == "no_solver" => ("近似計算 (ngspice が見つかりません)".to_string(), false),
+        _ => (format!("評価していません ({})", text(solve, "reason")), true),
+    };
+    let list = diagnostics(&report["diagnostics"], calculated);
+    let line = format!("電気検証: {state}");
+    if list.is_empty() { line } else { format!("{list}\n{line}") }
+}
+
+/// 指摘の一覧。情報は問題に数えない。`calculated` でなければ、問題がないとは言わない。
+fn diagnostics(diags: &Value, calculated: bool) -> String {
     let diags = diags.as_array().cloned().unwrap_or_default();
-    if diags.is_empty() {
-        return "問題は見つかりませんでした。".to_string();
-    }
     let mark = |sev: &str| match sev {
         "error" => "✗",
         "warning" => "⚠",
@@ -354,11 +382,18 @@ pub fn diagnostics(diags: &Value) -> String {
             format!("{} [{}] {}", mark(&sev), text(d, "code"), text(d, "message"))
         })
         .collect();
-    format!(
-        "検証結果: エラー {errors} / 警告 {warnings} / 情報 {}\n\n{}",
-        diags.len() - errors - warnings,
-        lines.join("\n")
-    )
+    let mut out = Vec::new();
+    if calculated && errors == 0 && warnings == 0 {
+        out.push("問題は見つかりませんでした。".to_string());
+    }
+    if !diags.is_empty() {
+        out.push(format!(
+            "検証結果: エラー {errors} / 警告 {warnings} / 情報 {}\n\n{}",
+            diags.len() - errors - warnings,
+            lines.join("\n")
+        ));
+    }
+    out.join("\n\n")
 }
 
 pub fn netlist(nets: &Value) -> String {
@@ -1080,5 +1115,100 @@ mod tests {
         assert!(out.contains("定格超過:"), "{out}");
         assert!(out.contains("✗ [sim.wire_ampacity]"), "{out}");
         assert!(out.contains("⚠ [sim.fuse_rating] F1"), "{out}");
+    }
+
+    /// The simulation summary names the operated devices, saying which of them act because their coil is energized.
+    /// シミュレーションの要約は、操作した機器を並べ、そのうちコイルの通電で動いたものを示す。
+    #[test]
+    fn sim_summary_lists_operated_devices() {
+        let out = sim_op(&json!({
+            "voltage": 24.0, "nets": [], "components": [], "warnings": [],
+            "operated": ["K1", "K2"], "auto_operated": ["K2"]
+        }));
+        assert!(out.contains("操作した機器: K1, K2 (コイルによる動作: K2)"), "{out}");
+    }
+
+    /// When every operated device was operated by hand, the summary does not mention coil-driven ones.
+    /// 操作した機器がすべて手で指定したものなら、要約はコイルによる動作を書かない。
+    #[test]
+    fn sim_summary_omits_the_coil_note_without_coil_driven_devices() {
+        let out = sim_op(&json!({
+            "voltage": 24.0, "nets": [], "components": [], "warnings": [],
+            "operated": ["SW1"], "auto_operated": []
+        }));
+        assert!(out.ends_with("操作した機器: SW1"), "{out}");
+    }
+
+    /// The simulation summary ends with the assumptions of the calculation, one per line under a heading.
+    /// シミュレーションの要約の最後には、見出しを付けて、計算の前提を1行ずつ示す。
+    #[test]
+    fn sim_summary_lists_assumptions() {
+        let out = sim_op(&json!({
+            "voltage": 24.0, "nets": [], "components": [], "warnings": [],
+            "assumptions": ["直流だけを計算しています。", "突入電流は計算していません。"]
+        }));
+        assert!(out.ends_with("計算の前提:\n- 直流だけを計算しています。\n- 突入電流は計算していません。"), "{out}");
+    }
+
+    fn report_of(diagnostics: Value, solve: Value) -> Value {
+        json!({ "diagnostics": diagnostics, "solve": solve, "assumptions": [] })
+    }
+
+    fn info() -> Value {
+        json!([{ "severity": "info", "code": "elec.assumptions", "message": "計算の前提: x" }])
+    }
+
+    /// A calculated drawing with no findings says there are no problems and that the calculation ran.
+    /// 指摘がなく回路計算ができた図面では、問題がないことと計算済みであることを表示します。
+    #[test]
+    fn verify_says_no_problems_when_calculated() {
+        let out = verification(&report_of(json!([]), json!({"state": "solved"})));
+        assert_eq!(out, "問題は見つかりませんでした。\n電気検証: 計算済み");
+    }
+
+    /// Informational notes are listed but are not counted as problems.
+    /// 情報の指摘は一覧に出しますが、問題には数えません。
+    #[test]
+    fn verify_does_not_count_notes_as_problems() {
+        let out = verification(&report_of(info(), json!({"state": "solved"})));
+        assert!(out.starts_with("問題は見つかりませんでした。"), "{out}");
+        assert!(out.contains("情報 1") && out.contains("[elec.assumptions]"), "{out}");
+        assert!(out.ends_with("電気検証: 計算済み"), "{out}");
+    }
+
+    /// Errors and warnings are listed with their counts, without the no problems line.
+    /// エラーや警告があるときは件数と内容を表示し、問題がないとは表示しません。
+    #[test]
+    fn verify_lists_problems() {
+        let diags = json!([{ "severity": "error", "code": "elec.wire_ampacity", "message": "超過" }]);
+        let out = verification(&report_of(diags, json!({"state": "solved"})));
+        assert!(out.starts_with("検証結果: エラー 1 / 警告 0 / 情報 0"), "{out}");
+        assert!(out.contains("✗ [elec.wire_ampacity] 超過") && !out.contains("問題は見つかりません"), "{out}");
+    }
+
+    /// When the calculation failed or ngspice is missing, no pass is claimed.
+    /// 回路計算に失敗したときやngspiceがないときは、問題がないとは表示しません。
+    #[test]
+    fn verify_claims_no_pass_without_a_calculation() {
+        for (solve, line) in [
+            (json!({"state": "failed", "reason": "x"}), "電気検証: 計算できませんでした (近似計算で判定)"),
+            (json!({"state": "not_run", "reason": "r", "cause": "no_solver"}), "電気検証: 近似計算 (ngspice が見つかりません)"),
+        ] {
+            for diags in [json!([]), info()] {
+                let out = verification(&report_of(diags, solve.clone()));
+                assert!(!out.contains("問題は見つかりません"), "{out}");
+                assert!(out.ends_with(line), "{out}");
+            }
+        }
+    }
+
+    /// A drawing with nothing to calculate says why the electrical check was not evaluated.
+    /// 計算するものがない図面では、電気検証を評価していない理由を表示します。
+    #[test]
+    fn verify_says_why_it_was_not_evaluated() {
+        for cause in ["no_source", "not_applicable"] {
+            let out = verification(&report_of(json!([]), json!({"state": "not_run", "reason": "電源がありません", "cause": cause})));
+            assert_eq!(out, "問題は見つかりませんでした。\n電気検証: 評価していません (電源がありません)");
+        }
     }
 }

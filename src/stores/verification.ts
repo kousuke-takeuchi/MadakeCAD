@@ -1,11 +1,24 @@
 // 検証結果ストア (spec §3.5)。検証はRust側の純関数で、ここは結果の保持とパネル状態のみ。
 
 import { defineStore } from "pinia";
-import { ipc, type Diagnostic } from "../ipc";
-import { countSeverities, type Severity } from "./severity";
+import { ipc, type Diagnostic, type SolveStatus } from "../ipc";
+import { countClasses, type FindingClass } from "./severity";
+import { useDocumentStore } from "./document";
+
+/** 行にも件数にも出さない知らせ (前提は「計算の前提」、失敗と近似は状態の帯で見せる)。 */
+const BAND_CODES = new Set(["elec.assumptions", "elec.solve_failed", "elec.approximate_mode"]);
 
 interface VerificationState {
   diagnostics: Diagnostic[];
+  /** 電気の計算の状態 (null = 結果なし)。 */
+  solve: SolveStatus | null;
+  assumptions: string[];
+  ranAt: Date | null;
+  /** 検証を始めたときの文書の revision (今と違えば結果は古い)。 */
+  resultRevision: number | null;
+  sheetId: string | null;
+  /** 検証そのものを実行できなかった理由。 */
+  error: string | null;
   panelOpen: boolean;
   running: boolean;
 }
@@ -13,26 +26,59 @@ interface VerificationState {
 export const useVerificationStore = defineStore("verification", {
   state: (): VerificationState => ({
     diagnostics: [],
+    solve: null,
+    assumptions: [],
+    ranAt: null,
+    resultRevision: null,
+    sheetId: null,
+    error: null,
     panelOpen: false,
     running: false,
   }),
 
   getters: {
-    /** 重さごとの件数 (知らない重さは「情報」に数える)。 */
-    counts(state): Record<Severity, number> {
-      return countSeverities(state.diagnostics);
+    /** 重さ (と未評価) ごとの件数。知らない重さは「情報」に数える。 */
+    counts(state): Record<FindingClass, number> {
+      return countClasses(state.diagnostics);
+    },
+    /** 検証の後で図面が変わったか。 */
+    stale(state): boolean {
+      return state.solve !== null && state.resultRevision !== useDocumentStore().revision;
+    },
+    /** 問題がないと言えるか。古い結果、失敗、計算プログラムなし、未評価があるときは言えない。 */
+    passed(): boolean {
+      const solve = this.solve;
+      if (!solve || this.stale || this.error !== null || solve.state === "failed") return false;
+      if (solve.state === "not_run" && solve.cause === "no_solver") return false;
+      return this.counts.error === 0 && this.counts.warning === 0 && this.counts.unevaluated === 0;
     },
   },
 
   actions: {
-    /** 検証を実行して結果パネルを開く。sheetId=nullで全シート。 */
+    /** 検証を実行して結果パネルを開く。sheetId=nullで全シート。失敗しても例外にせず error に残す。 */
     async run(sheetId: string | null) {
       this.running = true;
+      const revisionAtStart = useDocumentStore().revision;
       try {
-        this.diagnostics = await ipc.verify(sheetId);
-        this.panelOpen = true;
+        const report = await ipc.verifyReport(sheetId);
+        this.diagnostics = report.diagnostics.filter((d) => !BAND_CODES.has(d.code));
+        this.solve = report.solve;
+        this.assumptions = report.assumptions;
+        this.ranAt = new Date();
+        this.resultRevision = revisionAtStart;
+        this.sheetId = sheetId;
+        this.error = null;
+      } catch (e) {
+        this.diagnostics = [];
+        this.solve = null;
+        this.assumptions = [];
+        this.ranAt = null;
+        this.resultRevision = null;
+        this.sheetId = sheetId;
+        this.error = e instanceof Error ? e.message : String(e);
       } finally {
         this.running = false;
+        this.panelOpen = true;
       }
     },
     close() {

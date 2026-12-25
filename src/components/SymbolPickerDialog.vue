@@ -14,8 +14,8 @@ import {
   macroVariantLabel,
 } from "../canvas/macroPreview";
 import { groupSymbolsByCategory } from "../canvas/symbolLibrary";
-import { CONTACT_CONFIG_ATTR } from "../canvas/relayXref";
 import type { Part } from "../ipc";
+import { partAttrs } from "./partRating";
 import type { EditorController } from "../tools/controller";
 import { useBlockEditorStore } from "../stores/blockEditor";
 import { useDocumentStore } from "../stores/document";
@@ -180,10 +180,7 @@ function pickPart(part: Part) {
     );
     return;
   }
-  const attrs: Record<string, string> = {};
-  if (part.rated_current_a != null) attrs.current_a = String(part.rated_current_a);
-  // 接点構成はコイル⇔接点XRefの接点数検証に使う (図面はDBのスナップショット)
-  if (part.contact_config) attrs[CONTACT_CONFIG_ATTR] = part.contact_config;
+  const attrs = partAttrs(part);
   controller.setTool("place", part.symbol_id, { value: part.part_no, attrs });
   ui.symbolPickerOpen = false;
   ui.log(t("symbolPicker.placePartLog", { part: part.part_no }));

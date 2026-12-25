@@ -58,4 +58,14 @@ describe("severity filter", () => {
     expect(filter.hiddenCount.value).toBe(0);
     scope.stop();
   });
+
+  // ja: 「未評価」を隠すと判定できなかった指摘だけが隠れ、同じ重さのほかの指摘は残る。
+  it("hides only the unjudged findings when not evaluated is filtered out", () => {
+    const mixed = [
+      { severity: "warning", code: "elec.wire_unchecked" },
+      { severity: "warning", code: "elec.voltage_drop" },
+    ];
+    expect(filterFindings(mixed, new Set(["unevaluated"] as const)).rows).toEqual([mixed[1]]);
+    expect(filterFindings(mixed, new Set(["warning"] as const)).rows).toEqual([mixed[0]]);
+  });
 });

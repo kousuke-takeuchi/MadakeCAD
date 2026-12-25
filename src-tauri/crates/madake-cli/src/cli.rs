@@ -59,6 +59,9 @@ pub enum Commands {
         /// 開路にするスイッチ/接点の参照記号 (カンマ区切り。例: SW1,K1)
         #[arg(long, value_delimiter = ',')]
         open: Vec<String>,
+        /// 操作した状態にする機器の参照記号 (カンマ区切り。例: PB1,K1)
+        #[arg(long, value_name = "REF", value_delimiter = ',')]
+        operate: Vec<String>,
         /// 部品の属性をこの1回だけ置き換える (繰り返し可。例: --set M1.current_a=40)
         #[arg(long = "set", value_name = "REF.ATTR=VALUE")]
         set: Vec<String>,
@@ -271,8 +274,8 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             }
             Ok(format::parts(&parts))
         }
-        Commands::Sim { sheet, open, set, short, case } => {
-            let mut options = sim_options(open, set, short)?;
+        Commands::Sim { sheet, open, operate, set, short, case } => {
+            let mut options = sim_options(open, operate, set, short)?;
             if let Some(case) = case {
                 let id = resolve_sim_case(&api.project()?, case)?;
                 options["case_id"] = json!(id);
@@ -331,11 +334,11 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             }
         }
         Commands::Verify { sheet } => {
-            let diags = api.verify(sheet.as_deref())?;
+            let report = api.verify(sheet.as_deref())?;
             if cli.json {
-                return Ok(pretty(&diags));
+                return Ok(pretty(&report));
             }
-            Ok(format::diagnostics(&diags))
+            Ok(format::verification(&report))
         }
         Commands::Export {
             kind,
@@ -504,8 +507,8 @@ pub fn resolve_sim_case(snapshot: &Value, wanted: &str) -> Result<String, CliErr
     )))
 }
 
-/// `madake sim` の条件 (Link API の本文): 開路・`--set REF.ATTR=VALUE`・`--short NET`。
-pub fn sim_options(open: &[String], set: &[String], short: &[String]) -> Result<Value, CliError> {
+/// `madake sim` の条件 (Link API の本文): 開路・操作・`--set REF.ATTR=VALUE`・`--short NET`。
+pub fn sim_options(open: &[String], operate: &[String], set: &[String], short: &[String]) -> Result<Value, CliError> {
     let mut overrides = serde_json::Map::new();
     for item in set {
         let parsed = item.split_once('=').and_then(|(lhs, value)| {
@@ -525,7 +528,7 @@ pub fn sim_options(open: &[String], set: &[String], short: &[String]) -> Result<
             .expect("object")
             .insert(attr, json!(value));
     }
-    Ok(json!({ "open_switches": open, "overrides": overrides, "shorts": short }))
+    Ok(json!({ "open_switches": open, "operated": operate, "overrides": overrides, "shorts": short }))
 }
 
 #[cfg(test)]
@@ -566,7 +569,7 @@ mod tests {
         }
         fn verify(&self, sheet_id: Option<&str>) -> Result<Value, CliError> {
             self.record(format!("verify({sheet_id:?})"));
-            Ok(json!([]))
+            Ok(json!({"diagnostics": [], "solve": {"state": "solved"}, "assumptions": []}))
         }
         fn parts(&self, query: Option<&str>, category: Option<&str>) -> Result<Value, CliError> {
             self.record(format!("parts({query:?}, {category:?})"));
@@ -1102,6 +1105,17 @@ mod tests {
         assert_eq!(body["overrides"]["M1"], json!({"current_a": "40", "v_min": "20"}));
         assert_eq!(body["overrides"]["BT1"]["r_int_ohm"], "0.02");
         assert_eq!(body["shorts"], json!(["P24", "P12"]));
+    }
+
+    /// madake sim --operate sends the listed devices as the ones to operate.
+    /// madake sim --operate に並べた機器は、操作する機器として送られる。
+    #[test]
+    fn sim_forwards_operated_devices() {
+        let api = FakeApi::default();
+        run(&parse(&["madake", "sim", "--operate", "PB1,K1"]), &api).unwrap();
+        let call = &api.calls()[0];
+        let body: Value = serde_json::from_str(call.trim_start_matches("simulate_op(None, ").trim_end_matches(')')).unwrap();
+        assert_eq!(body["operated"], json!(["PB1", "K1"]));
     }
 
     /// A --set without the REF.ATTR=VALUE shape is refused with an example of the right form, before anything is sent.

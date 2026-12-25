@@ -289,11 +289,11 @@ pub fn netlist_url(port: u16, sheet_id: Option<&str>) -> String {
     }
 }
 
-/// `/verify` のURL。シート指定時は `?sheet_id=<uuid>` を付ける。
+/// `/verify/report` のURL。シート指定時は `?sheet_id=<uuid>` を付ける。
 pub fn verify_url(port: u16, sheet_id: Option<&str>) -> String {
     match sheet_id {
-        Some(id) => format!("{}?sheet_id={}", endpoint(port, "/verify"), id),
-        None => endpoint(port, "/verify"),
+        Some(id) => format!("{}?sheet_id={}", endpoint(port, "/verify/report"), id),
+        None => endpoint(port, "/verify/report"),
     }
 }
 
@@ -334,7 +334,7 @@ pub trait LinkApi {
     fn project(&self) -> Result<Value, CliError>;
     /// `GET /api/v1/netlist[?sheet_id=..]`
     fn netlist(&self, sheet_id: Option<&str>) -> Result<Value, CliError>;
-    /// `GET /api/v1/verify[?sheet_id=..]`
+    /// `GET /api/v1/verify/report[?sheet_id=..]`
     fn verify(&self, sheet_id: Option<&str>) -> Result<Value, CliError>;
     /// `GET /api/v1/parts[?query=..&category=..]`
     fn parts(&self, query: Option<&str>, category: Option<&str>) -> Result<Value, CliError>;

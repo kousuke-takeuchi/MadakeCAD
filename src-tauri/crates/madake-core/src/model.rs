@@ -82,7 +82,9 @@ pub type SheetId = Uuid;
 ///   `{"caption":"…"}`) と、ブロックの文字の高さ (属性 `block_pin_text`)。属性の中身なので JSON の形は変わらないが、
 ///   形式28のビルドは知らない項目を読めずブロックを見本の箱にしてしまう (ピンが消えて配線が外れる) ので、版番号で断る。
 ///   使っていないファイルは版番号以外これまでと同じ
-pub const FORMAT_VERSION: u32 = 29;
+/// - v30: 計算ケースの操作する機器 ([`SimCase::operated`])。形式29のビルドは項目を黙って落とすので、版番号で断る。
+///   使っていないファイルは版番号以外これまでと同じ (計算ケースがあるファイルは空の一覧が増える)
+pub const FORMAT_VERSION: u32 = 30;
 
 fn is_false(b: &bool) -> bool {
     !*b
@@ -191,6 +193,9 @@ pub struct SimCase {
     /// 故障 (短絡・断線)。ネット名でなく電線・ピンの id で覚える (図面を編集しても指す先が変わらない)。
     #[serde(default)]
     pub faults: Vec<SimFault>,
+    /// 操作した状態にする機器の参照記号。
+    #[serde(default)]
+    pub operated: Vec<String>,
 }
 
 /// 計算ケースの故障1つ。

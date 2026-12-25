@@ -1,6 +1,10 @@
 // 検証・シミュレーションの指摘を文章で見せる仕様。
 import { describe, expect, it } from "vitest";
 
+import de from "../locales/de.json";
+import es from "../locales/es.json";
+import fr from "../locales/fr.json";
+import zh from "../locales/zh.json";
 import en from "../locales/en.json";
 import ja from "../locales/ja.json";
 import { DIAGNOSTIC_CODES, diagnosticTitle, severityMark } from "./diagnosticText";
@@ -43,5 +47,22 @@ describe("diagnostic titles", () => {
   it("marks an unknown severity with a neutral mark", () => {
     expect(severityMark("not_evaluated")).toBe("•");
     expect(severityMark("warning")).toBe("⚠");
+  });
+
+  // ja: 検証とシミュレーションが出す指摘には、すべての言語で見出しがある。
+  it("has a title in every language for each code the check and the simulation can report", () => {
+    const list = (prefix: string, names: string) => names.split(" ").map((c) => prefix + c);
+    const codes = [
+      ...list("elec.", "solve_failed not_evaluated assumptions approximate_mode rating_unreadable wire_unchecked voltage_drop_unevaluated voltage_drop_unevaluated_load load_not_energized device_excluded exclusive_contacts no_current_attr unreachable_load wire_ampacity fuse_rating voltage_drop"),
+      ...list("erc.", "wire_number_duplicate wire_number_conflict pin_on_wire"),
+      ...list("sim.", "rating_unreadable wire_unchecked contacts_unstable fuse_rating pin_rating source_overload converter_overload load_voltage wire_ampacity"),
+    ];
+    for (const dict of [ja, en, de, es, fr, zh]) {
+      const t = lookup(dict);
+      for (const code of codes) {
+        expect(DIAGNOSTIC_CODES as readonly string[]).toContain(code);
+        expect(diagnosticTitle(code, t), code).not.toBe("");
+      }
+    }
   });
 });

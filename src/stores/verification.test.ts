@@ -2,7 +2,8 @@ import { setActivePinia, createPinia } from "pinia";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-import { ipc, type Diagnostic } from "../ipc";
+import { ipc, type Diagnostic, type SolveStatus, type VerifyReport } from "../ipc";
+import { useDocumentStore } from "./document";
 import { useVerificationStore } from "./verification";
 
 const diag = (severity: Diagnostic["severity"], code: string): Diagnostic => ({
@@ -13,49 +14,165 @@ const diag = (severity: Diagnostic["severity"], code: string): Diagnostic => ({
   entity_ids: ["e1"],
 });
 
-describe("verification store", () => {
-  beforeEach(() => setActivePinia(createPinia()));
+const report = (diagnostics: Diagnostic[] = [], solve: SolveStatus = { state: "solved" }, assumptions: string[] = []): VerifyReport => ({
+  diagnostics,
+  solve,
+  assumptions,
+});
+const answer = (r: VerifyReport) => vi.spyOn(ipc, "verifyReport").mockResolvedValue(r);
 
-  // ja: runで診断を取得してパネルを開き、severity別に件数を数える
-  it("run fetches diagnostics, opens the panel, and counts by severity", async () => {
+describe("verification store", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setActivePinia(createPinia());
+  });
+
+  // ja: 検証を実行すると指摘を取得してパネルを開き、エラー、警告、情報、未評価の件数を数える
+  it("run fetches the findings, opens the panel, and counts errors, warnings, info and not evaluated", async () => {
     const store = useVerificationStore();
-    vi.spyOn(ipc, "verify").mockResolvedValue([
+    const spy = answer(report([
       diag("error", "erc.duplicate_reference"),
       diag("warning", "erc.unconnected_pin"),
       diag("warning", "elec.voltage_drop"),
+      diag("info", "panel.rail_fill"),
       diag("info", "elec.no_current_attr"),
-    ]);
+    ]));
     await store.run("s1");
+    expect(spy).toHaveBeenCalledWith("s1");
     expect(store.panelOpen).toBe(true);
-    expect(store.diagnostics).toHaveLength(4);
-    expect(store.counts).toEqual({ error: 1, warning: 2, info: 1 });
+    expect(store.diagnostics).toHaveLength(5);
+    expect(store.counts).toEqual({ error: 1, warning: 2, info: 1, unevaluated: 1 });
+    expect(store.ranAt).toBeInstanceOf(Date);
+    expect(store.sheetId).toBe("s1");
   });
 
   // ja: 知らない重さの指摘は「情報」の件数に入る
   it("counts a finding of unknown severity under info", async () => {
     const store = useVerificationStore();
-    const odd = diag("not_evaluated" as Diagnostic["severity"], "erc.brand_new");
-    vi.spyOn(ipc, "verify").mockResolvedValue([diag("info", "elec.no_current_attr"), odd]);
+    answer(report([diag("not_evaluated" as Diagnostic["severity"], "erc.brand_new")]));
     await store.run(null);
-    expect(store.counts).toEqual({ error: 0, warning: 0, info: 2 });
+    expect(store.counts).toEqual({ error: 0, warning: 0, info: 1, unevaluated: 0 });
   });
 
-  // ja: closeはパネルを閉じるが診断は保持する
-  it("close hides the panel but keeps the diagnostics", async () => {
+  // ja: 計算の前提、計算の失敗、近似計算の知らせは行にも件数にも入れない
+  it("keeps the assumption, solve failure and approximation notices out of the rows and counts", async () => {
     const store = useVerificationStore();
-    vi.spyOn(ipc, "verify").mockResolvedValue([diag("error", "x")]);
+    answer(report(
+      [diag("info", "elec.assumptions"), diag("warning", "elec.solve_failed"), diag("info", "elec.approximate_mode")],
+      { state: "solved" },
+      ["直流で計算します。"],
+    ));
+    await store.run(null);
+    expect(store.diagnostics).toEqual([]);
+    expect(store.counts).toEqual({ error: 0, warning: 0, info: 0, unevaluated: 0 });
+    expect(store.assumptions).toEqual(["直流で計算します。"]);
+  });
+
+  // ja: 計算済みで指摘がなければ合格とする。情報だけの指摘は合格を妨げない
+  it("passes when solved with no findings, or with info findings only", async () => {
+    const store = useVerificationStore();
+    answer(report([]));
+    await store.run(null);
+    expect(store.passed).toBe(true);
+    answer(report([diag("info", "panel.rail_fill")]));
+    await store.run(null);
+    expect(store.passed).toBe(true);
+  });
+
+  // ja: エラー、警告、未評価のどれかが1件でもあれば合格としない
+  it("does not pass with any error, warning or unjudged finding", async () => {
+    const store = useVerificationStore();
+    for (const d of [diag("error", "erc.duplicate_reference"), diag("warning", "erc.dangling_wire"), diag("info", "elec.not_evaluated")]) {
+      answer(report([d]));
+      await store.run(null);
+      expect(store.passed, d.code).toBe(false);
+    }
+  });
+
+  // ja: 計算に失敗した場合や計算プログラムがない場合は、指摘がなくても合格としない
+  it("does not pass when the calculation failed or the solver is missing", async () => {
+    const store = useVerificationStore();
+    answer(report([], { state: "failed", reason: "x" }));
+    await store.run(null);
+    expect(store.passed).toBe(false);
+    answer(report([], { state: "not_run", reason: "x", cause: "no_solver" }));
+    await store.run(null);
+    expect(store.passed).toBe(false);
+  });
+
+  // ja: 計算の対象がない図面は、指摘がなければ合格とする
+  it("passes a drawing that has nothing to calculate", async () => {
+    const store = useVerificationStore();
+    for (const cause of ["no_source", "not_applicable"] as const) {
+      answer(report([], { state: "not_run", reason: "x", cause }));
+      await store.run(null);
+      expect(store.passed, cause).toBe(true);
+    }
+  });
+
+  // ja: 検証のあとに図面を編集すると結果は古くなり、合格の扱いではなくなる
+  it("marks the result stale and no longer passed after the drawing changes", async () => {
+    const doc = useDocumentStore();
+    doc.revision = 3;
+    const store = useVerificationStore();
+    expect(store.stale).toBe(false);
+    answer(report([]));
+    await store.run(null);
+    expect(store.stale).toBe(false);
+    doc.revision = 4;
+    expect(store.stale).toBe(true);
+    expect(store.passed).toBe(false);
+  });
+
+  // ja: 検証中に図面を編集すると、その結果は最初から古いとみなす
+  it("treats a result as stale when the drawing changed while it was running", async () => {
+    const doc = useDocumentStore();
+    doc.revision = 3;
+    const store = useVerificationStore();
+    vi.spyOn(ipc, "verifyReport").mockImplementation(async () => {
+      doc.revision = 4;
+      return report([]);
+    });
+    await store.run(null);
+    expect(store.stale).toBe(true);
+  });
+
+  // ja: 閉じるとパネルは隠れるが、指摘は保持する
+  it("close hides the panel but keeps the findings", async () => {
+    const store = useVerificationStore();
+    answer(report([diag("error", "x")]));
     await store.run(null);
     store.close();
     expect(store.panelOpen).toBe(false);
     expect(store.diagnostics).toHaveLength(1);
   });
 
-  // ja: 取得失敗時はrunningが戻り、診断は空のまま
-  it("a failed run resets the running flag and leaves diagnostics empty", async () => {
+  // ja: 検証を実行できないときはパネルを開いて理由を保持し、前回の指摘を消す
+  it("opens the panel with the reason and drops the old findings when the check cannot run", async () => {
     const store = useVerificationStore();
-    vi.spyOn(ipc, "verify").mockRejectedValue(new Error("down"));
-    await expect(store.run(null)).rejects.toThrow("down");
+    const spy = answer(report([diag("error", "x")], { state: "solved" }, ["a"]));
+    await store.run(null);
+    store.close();
+    spy.mockRejectedValue(new Error("down"));
+    await store.run(null);
     expect(store.running).toBe(false);
-    expect(store.diagnostics).toHaveLength(0);
+    expect(store.panelOpen).toBe(true);
+    expect(store.error).toBe("down");
+    expect(store.diagnostics).toEqual([]);
+    expect(store.assumptions).toEqual([]);
+    expect(store.ranAt).toBeNull();
+    expect(store.passed).toBe(false);
+    expect(store.stale).toBe(false);
+  });
+
+  // ja: 次の検証が成功すると、前回の失敗の理由は消える
+  it("clears the failure reason on the next successful run", async () => {
+    const store = useVerificationStore();
+    const spy = vi.spyOn(ipc, "verifyReport").mockRejectedValue("down");
+    await store.run(null);
+    expect(store.error).toBe("down");
+    spy.mockResolvedValue(report([]));
+    await store.run(null);
+    expect(store.error).toBeNull();
   });
 });

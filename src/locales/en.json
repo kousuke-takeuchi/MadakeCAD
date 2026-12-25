@@ -312,7 +312,8 @@
     "viewClassGroup": "View classes",
     "simFailedLog": "SIM  Failed: {error}",
     "simDoneLog": "SIM  DC operating point solved ({count} components)",
-    "verifyDoneLog": "Verification done: {error} errors / {warning} warnings / {info} info"
+    "verifyDoneLog": "Verification done: {error} errors / {warning} warnings / {info} info",
+    "verifyFailedLog": "Check could not run: {error}"
   },
   "templates": {
     "title": "Start from a template",
@@ -711,7 +712,7 @@
     "levelsHint": "1-{max} (level letter added to pin numbers: 1a, 1b, ...)",
     "place": "Place",
     "partsDb": "Parts database (shared master)",
-    "partsHint": "Placing a part fills in its part number and rating (register parts with madake parts or the AI chat)",
+    "partsHint": "Select and place to write the part number and rating into the drawing. Register parts from the AI chat.",
     "placeLog": "Placing a symbol: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
     "placePartLog": "Placing part {part}: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
     "noSymbolLog": "Part {part}: no default symbol, or the symbol is unknown (symbol_id: {symbol})",
@@ -1755,7 +1756,11 @@
       "shortWire": "Short here",
       "openWire": "Break here",
       "shortPin": "Short at pin {pin}",
-      "remove": "Remove this condition"
+      "remove": "Remove this condition",
+      "operate": "Set as operated",
+      "release": "Release",
+      "openSwitch": "Set as open",
+      "closeSwitch": "Remove open"
     },
     "normalCase": "Normal",
     "newCase": "New case",
@@ -1769,7 +1774,21 @@
     "missing": "missing",
     "openChip": "✕ Break {label}",
     "caseBase": "Case",
-    "pinTarget": "{reference} pin {pin}"
+    "pinTarget": "{reference} pin {pin}",
+    "band": {
+      "failed": "Calculation failed",
+      "notRun": "Not run",
+      "staleText": "The drawing changed and has not been calculated since. Run again to update.",
+      "solved": "Calculated",
+      "solvedText": "DC operating point. Sheet \"{sheet}\", {time}."
+    },
+    "noResult": "There is no result. Voltage and current values are not shown.",
+    "warnings": "Notes ({count})",
+    "operateChip": "Operated {reference}",
+    "openSwitchChip": "Open {reference}",
+    "autoOperatedChip": "{reference} (operated by its coil)",
+    "conditionHintAll": "e.g. M1.current_a=40 / operate K1 / open SW1 / short P24",
+    "conditionInvalidAll": "Enter \"REF.ATTR=VALUE\", \"operate REF\", \"open REF\" or \"short NET\"."
   },
   "verification": {
     "title": "Verification",
@@ -1810,7 +1829,10 @@
         "terminal_swap_unknown": "The inner/outer swap names a missing terminal.",
         "unconnected_pin": "A pin is not connected.",
         "view_part_mismatch": "Part numbers differ between partial views.",
-        "view_pin_repeated": "One pin appears in several partial views."
+        "view_pin_repeated": "One pin appears in several partial views.",
+        "wire_number_duplicate": "A wire number is duplicated.",
+        "wire_number_conflict": "One net has different wire numbers.",
+        "pin_on_wire": "A pin lies on the middle of a wire."
       },
       "elec": {
         "approximate_mode": "Currents and voltages are approximate.",
@@ -1818,7 +1840,17 @@
         "no_current_attr": "A component has no current value.",
         "unreachable_load": "A load is not connected to the supply.",
         "voltage_drop": "Voltage drop exceeds the limit.",
-        "wire_ampacity": "Current exceeds the wire ampacity."
+        "wire_ampacity": "Current exceeds the wire ampacity.",
+        "solve_failed": "Currents and voltages could not be calculated.",
+        "not_evaluated": "Some items could not be evaluated.",
+        "assumptions": "The calculation is based on assumptions.",
+        "rating_unreadable": "A rating value cannot be read.",
+        "wire_unchecked": "The ampacity of some wires could not be checked.",
+        "voltage_drop_unevaluated": "Voltage drop was not evaluated.",
+        "voltage_drop_unevaluated_load": "The voltage drop of some loads could not be evaluated.",
+        "load_not_energized": "Some loads are not energized and were not evaluated.",
+        "device_excluded": "Some devices are left out of the calculation.",
+        "exclusive_contacts": "Closing all contacts at once would short the supply."
       },
       "panel": {
         "off_rail": "A component is not mounted on a DIN rail.",
@@ -1839,8 +1871,28 @@
         "pin_rating": "Current exceeds the pin rating.",
         "source_overload": "Supply current exceeds its limit.",
         "wire_ampacity": "Current exceeds the wire ampacity.",
-        "wire_unchecked": "A wire ampacity could not be checked."
+        "wire_unchecked": "A wire ampacity could not be checked.",
+        "rating_unreadable": "A rating value cannot be read.",
+        "contacts_unstable": "The contact states do not settle."
       }
+    },
+    "unevaluated": "Not evaluated",
+    "runCheck": "Run check",
+    "detail": "Details",
+    "assumptions": "Assumptions",
+    "band": {
+      "callFailed": "Check could not run",
+      "notRun": "Not run",
+      "staleText": "The drawing changed and has not been checked since. Last result: {error} errors, {warning} warnings ({time}).",
+      "solveFailed": "Electrical check: calculation failed",
+      "approxFallback": "Currents and voltages are judged by an approximate calculation.",
+      "approxTitle": "Electrical check: approximate",
+      "noSolver": "The calculation program (ngspice) was not found, so currents and voltages are judged by an approximate calculation.",
+      "passed": "No problems found",
+      "nothingToSolve": "Run at {time}. There are no currents or voltages to calculate.",
+      "notEvaluated": "Electrical check: not evaluated",
+      "solved": "Electrical check: calculated",
+      "ranAt": "Run at {time}."
     }
   },
   "ui": {

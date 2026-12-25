@@ -7,7 +7,7 @@ import { ipc, type EntityLoad, type Point, type SimCase, type SimFault, type Sim
 import { buildOverlay, type OverlayItem } from "../canvas/simOverlay";
 import { faultPoints } from "../canvas/simCaseView";
 import { parseSimCondition } from "./simConditions";
-import { countSeverities, type Severity } from "./severity";
+import { countClasses, type FindingClass } from "./severity";
 import { useDocumentStore } from "./document";
 
 /** 新しいケースの名前: 空いている一番小さい番号の「ケース N」。 */
@@ -21,15 +21,15 @@ export function nextCaseName(cases: SimCase[], base = "ケース"): string {
 /** 条件のチップ1つ (文字は画面が言語に合わせて作る)。 */
 export interface SimConditionChip {
   key: string;
-  /** 置き換えは「参照記号.属性=値」。故障では空。 */
+  /** 置き換えは「参照記号.属性=値」、操作と開路は参照記号。故障では空。 */
   label: string;
-  kind: "set" | "short" | "open";
+  kind: "set" | "operate" | "open_switch" | "short" | "open";
   /** 故障の対象が電線か。 */
   wire?: boolean;
   /** ピンの短絡の参照記号とピン番号。 */
   reference?: string;
   pin?: string;
-  /** 対象の電線・部品がどのシートにも無い。 */
+  /** 対象の電線・部品・参照記号がどのシートにも無い。 */
   missing: boolean;
 }
 
@@ -52,6 +52,8 @@ export const useSimulationStore = defineStore("simulation", {
     sheetId: null as string | null,
     /** 結果を計算したときの文書の revision (今と違えば結果は古い)。 */
     resultRevision: null as number | null,
+    /** 結果を計算した時刻。 */
+    ranAt: null as Date | null,
     /** 結果を図面に重ねて表示するか。 */
     showOnDrawing: true,
     /** 新しいケースの名前の頭 (画面が言語に合わせて設定する)。 */
@@ -101,11 +103,11 @@ export const useSimulationStore = defineStore("simulation", {
     findings(state): SimFinding[] {
       return state.result?.findings ?? [];
     },
-    /** 定格超過の重さごとの件数 (知らない重さは「情報」に数える)。 */
-    counts(): Record<Severity, number> {
-      return countSeverities(this.findings);
+    /** 定格超過の重さ (と未評価) ごとの件数。知らない重さは「情報」に数える。 */
+    counts(): Record<FindingClass, number> {
+      return countClasses(this.findings);
     },
-    /** 選んでいるケースの条件のチップ (置き換え → 故障の順)。 */
+    /** 選んでいるケースの条件のチップ (置き換え → 操作 → 開路 → 故障の順)。 */
     conditions(): SimConditionChip[] {
       const c = this.selectedCase;
       if (!c) return [];
@@ -123,6 +125,18 @@ export const useSimulationStore = defineStore("simulation", {
         for (const [attr, value] of Object.entries(attrs)) {
           out.push({ key: `set:${reference}.${attr}`, label: `${reference}.${attr}=${value}`, kind: "set", missing: false });
         }
+      }
+      const references = new Set<string>();
+      for (const sh of doc.project?.sheets ?? []) {
+        for (const e of Object.values(sh.entities ?? {})) {
+          if (e.kind === "symbol" && e.reference) references.add(e.reference);
+        }
+      }
+      for (const r of c.operated ?? []) {
+        out.push({ key: `operate:${r}`, label: r, kind: "operate", missing: !references.has(r) });
+      }
+      for (const r of c.open_switches) {
+        out.push({ key: `switch:${r}`, label: r, kind: "open_switch", missing: !references.has(r) });
       }
       c.faults.forEach((f, i) => {
         if (f.kind === "open") {
@@ -150,9 +164,11 @@ export const useSimulationStore = defineStore("simulation", {
         // 計算したシート (指定が無ければ先頭シート)。定格超過の行から部品へ移るとき、このシートへ切り替える
         this.sheetId = sheetId ?? useDocumentStore().project?.sheets[0]?.id ?? null;
         this.resultRevision = revisionAtStart;
+        this.ranAt = new Date();
       } catch (e) {
         this.result = null;
         this.resultRevision = null;
+        this.ranAt = null;
         this.error = e instanceof Error ? e.message : String(e);
       } finally {
         this.running = false;
@@ -185,7 +201,7 @@ export const useSimulationStore = defineStore("simulation", {
     /** 編集するケース。通常を選んでいれば「ケース N」を作って選ぶ。 */
     async ensureCase(): Promise<SimCase | null> {
       if (this.selectedCase) return this.selectedCase;
-      const c: SimCase = { id: crypto.randomUUID(), name: nextCaseName(this.cases, this.caseNameBase), open_switches: [], overrides: {}, faults: [] };
+      const c: SimCase = { id: crypto.randomUUID(), name: nextCaseName(this.cases, this.caseNameBase), open_switches: [], operated: [], overrides: {}, faults: [] };
       if (!(await this.saveCase(c))) return null;
       this.caseId = c.id;
       return this.selectedCase;
@@ -207,7 +223,7 @@ export const useSimulationStore = defineStore("simulation", {
       return next;
     },
     async newCase(): Promise<boolean> {
-      const c: SimCase = { id: crypto.randomUUID(), name: nextCaseName(this.cases, this.caseNameBase), open_switches: [], overrides: {}, faults: [] };
+      const c: SimCase = { id: crypto.randomUUID(), name: nextCaseName(this.cases, this.caseNameBase), open_switches: [], operated: [], overrides: {}, faults: [] };
       if (!(await this.saveCase(c))) return false;
       this.selectCase(c.id);
       return true;
@@ -248,6 +264,26 @@ export const useSimulationStore = defineStore("simulation", {
         return { ...c, overrides };
       });
     },
+    /**
+     * 参照記号を操作中 (operated) か開路 (open_switches) の一覧に足す・外す。足すともう一方からは外す。
+     * ケースはプロジェクト全体のものなので、どのシートにも無い参照記号も受け付ける。
+     */
+    setSwitchStates(references: string[], list: "operated" | "open_switches", on: boolean): Promise<boolean> {
+      return this.editCase((c) => {
+        const other = list === "operated" ? "open_switches" : "operated";
+        const lists = { operated: c.operated ?? [], open_switches: c.open_switches };
+        const rest = lists[list].filter((r) => on || !references.includes(r));
+        lists[list] = on ? [...new Set([...rest, ...references])] : rest;
+        if (on) lists[other] = lists[other].filter((r) => !references.includes(r));
+        return { ...c, ...lists };
+      });
+    },
+    setOperated(reference: string, on: boolean): Promise<boolean> {
+      return this.setSwitchStates([reference], "operated", on);
+    },
+    setOpenSwitch(reference: string, on: boolean): Promise<boolean> {
+      return this.setSwitchStates([reference], "open_switches", on);
+    },
     /** 故障を足す (同じ故障は重ねない)。 */
     addFault(fault: SimFault): Promise<boolean> {
       return this.editCase((c) => (c.faults.some((f) => sameFault(f, fault)) ? c : { ...c, faults: [...c.faults, fault] }));
@@ -257,13 +293,16 @@ export const useSimulationStore = defineStore("simulation", {
       return this.editCase((c) => ({ ...c, faults: c.faults.filter((f) => !sameFault(f, fault)) }));
     },
     /**
-     * 条件の入力を足す。`参照記号.属性=値` は置き換え、`短絡 ネット名` はそのネットの最初の電線への短絡。
+     * 条件の入力を足す。`参照記号.属性=値` は置き換え、`操作 参照記号` と `開路 参照記号` は部品の状態、
+     * `短絡 ネット名` はそのネットの最初の電線への短絡。
      * 読めない・ネットが無いときは false (何も変えない)。
      */
     async addCondition(text: string): Promise<boolean> {
       const c = parseSimCondition(text);
       if (c.kind === "error") return false;
       if (c.kind === "set") return this.setOverride(c.reference, c.attr, c.value);
+      if (c.kind === "operate") return this.setSwitchStates(c.references, "operated", true);
+      if (c.kind === "open_switch") return this.setSwitchStates(c.references, "open_switches", true);
       const doc = useDocumentStore();
       const sheetId = this.sheetId ?? doc.activeSheetId;
       if (!sheetId) return false;
@@ -282,6 +321,8 @@ export const useSimulationStore = defineStore("simulation", {
         const dot = body.indexOf(".");
         return this.setOverride(body.slice(0, dot), body.slice(dot + 1), null);
       }
+      if (key.startsWith("operate:")) return this.setOperated(key.slice("operate:".length), false);
+      if (key.startsWith("switch:")) return this.setOpenSwitch(key.slice("switch:".length), false);
       const i = Number(key.slice(key.indexOf(":") + 1));
       const fault = c.faults[i];
       return fault ? this.removeFault(fault) : Promise.resolve(false);
@@ -289,7 +330,7 @@ export const useSimulationStore = defineStore("simulation", {
     /** 選んでいるケースの条件を全部外す (ケースは残す)。 */
     clearConditions(): Promise<boolean> {
       if (!this.selectedCase) return Promise.resolve(false);
-      return this.editCase((c) => ({ ...c, open_switches: [], overrides: {}, faults: [] }));
+      return this.editCase((c) => ({ ...c, open_switches: [], operated: [], overrides: {}, faults: [] }));
     },
     toggleShowOnDrawing() {
       this.showOnDrawing = !this.showOnDrawing;
