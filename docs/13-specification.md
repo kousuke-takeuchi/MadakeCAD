@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4753 specification clauses** across 6 areas.
+**4754 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5436,6 +5436,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Unlinking takes the MadakeCAD id off every FreeCAD object that carried it, and leaves objects of other parts and wires as they are. <sub>`test_unlinking_removes_the_id_from_the_freecad_objects_of_that_entity_only`</sub>
 - After a route is unlinked, the next measurement skips it: its length is not written and it is not linked to the wire again. <sub>`test_an_unlinked_route_is_not_measured_or_linked_again`</sub>
 - If FreeCAD cannot remove the property from an object, the id is emptied instead, which also takes the object out of the next measurement. <sub>`test_an_object_whose_property_cannot_be_removed_gets_an_empty_id`</sub>
+- If one object refuses to give up its id, the remaining objects are still cleared, and the one that kept its id is named so the user can clear it by hand. <sub>`test_an_object_that_refuses_the_change_is_reported_and_the_others_are_still_cleared`</sub>
 - An empty id never matches: objects with an empty or missing id are left alone. <sub>`test_unlinking_without_an_id_touches_nothing`</sub>
 
 ### Project overview & netlist view

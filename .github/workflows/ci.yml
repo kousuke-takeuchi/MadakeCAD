@@ -22,6 +22,8 @@ jobs:
   rust:
     name: Rust tests
     runs-on: ubuntu-latest
+    # The solver tests start ngspice and wait for it without a time limit of their own.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -44,6 +46,7 @@ jobs:
   rust-cross:
     name: Rust tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -71,8 +74,9 @@ jobs:
           brew install ngspice
           ngspice --version
       # Windows: MSYS2 package `mingw-w64-ucrt-x86_64-ngspice` (ships ucrt64/bin/ngspice.exe and
-      # the console build ngspice_con.exe). MSYS2 is on the runner image but not on PATH, so the
-      # console build is handed to the tests through MADAKE_NGSPICE.
+      # the console build ngspice_con.exe). The action sets up its own MSYS2 and does not put it on
+      # PATH for other shells, so the console build is handed to the tests through MADAKE_NGSPICE
+      # (its location comes from the action's `msys2-location` output).
       - name: Install ngspice (Windows)
         if: runner.os == 'Windows'
         id: msys2

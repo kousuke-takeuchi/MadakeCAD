@@ -79,8 +79,9 @@ manual/.venv/bin/python tools/manual/manual_shots.py --list
 manual/.venv/bin/pip install playwright
 manual/.venv/bin/playwright install chromium
 
-# 2. デモデータを作る（出力先の既定は ~/madakecad-demo）
-scripts/seed-demo.sh
+# 2. デモデータを作る（出力先の既定は ~/madakecad-demo）。
+#    --app-data は、このMacの部品DBに3件、マクロのフォルダに1件を登録する（撮影に使う。内容の違う登録は上書きしない）
+scripts/seed-demo.sh --app-data
 
 # 3. アプリを起動する（別のターミナルで起動したままにする）
 npm run tauri dev
@@ -94,7 +95,7 @@ manual/.venv/bin/python tools/manual/manual_shots.py
 
 - 画像は `manual/_images/<id>.png` に出力します。撮れなかった項目は、最後まで実行したあと、終了コード1と理由で分かります。
 - 表示言語は、ツールが `GET /api/v1/settings` の応答を差し替えて日本語にします。`PUT` は送らないので、利用者の設定ファイルは変わりません。
-- 部品DB、マクロ、計算ケースなど、撮影に使うデータは `tests/manual_cases/_demo/README.md` のとおりに用意します。
+- 撮影に使うデータ（部品DBの3件、マクロ「自己保持回路」、計算ケース）は、手順2で入ります。内容は `tests/manual_cases/_demo/README.md` のとおりです。
 - 会話履歴、部品DB、マクロには、このMacの実際のデータが表示されます。コミットする前に画像を確認します。
 
 ### 通常の実行では撮らない項目

@@ -153,7 +153,7 @@ class UnlinkTest(unittest.TestCase):
         copy = _Tagged("Route001_copy", "w1")
         other = _Tagged("Route002", "w2")
         plain = object()
-        self.assertEqual(untag_objects([route, copy, other, plain], "w1"), ["Route001", "Route001_copy"])
+        self.assertEqual(untag_objects([route, copy, other, plain], "w1"), (["Route001", "Route001_copy"], []))
         self.assertFalse(hasattr(route, "madake_id"))
         self.assertNotIn("madake_id", copy.PropertiesList)
         self.assertEqual(other.madake_id, "w2")
@@ -174,14 +174,37 @@ class UnlinkTest(unittest.TestCase):
         """If FreeCAD cannot remove the property from an object, the id is emptied instead, which also takes the object out of the next measurement.
         FreeCADがオブジェクトからプロパティを削除できない場合は、IDを空にする。この場合も次の計測の対象から外れる。"""
         fixed = _Tagged("Route001", "w1", removable=False)
-        self.assertEqual(untag_objects([fixed], "w1"), ["Route001"])
+        self.assertEqual(untag_objects([fixed], "w1"), (["Route001"], []))
         self.assertEqual(fixed.madake_id, "")
+
+    def test_an_object_that_refuses_the_change_is_reported_and_the_others_are_still_cleared(self):
+        """If one object refuses to give up its id, the remaining objects are still cleared, and the one that kept its id is named so the user can clear it by hand.
+        IDを外せないオブジェクトが1つあっても、残りのオブジェクトのIDは外れる。外せなかったオブジェクトは名前で報告され、利用者が手作業で外せる。"""
+
+        class _Locked:
+            Name = "Locked001"
+
+            def __init__(self):
+                object.__setattr__(self, "_id", "w1")
+
+            @property
+            def madake_id(self):
+                return self._id
+
+            def __setattr__(self, name, value):
+                raise RuntimeError("property is read-only")
+
+        locked = _Locked()
+        route = _Tagged("Route001", "w1")
+        self.assertEqual(untag_objects([locked, route], "w1"), (["Route001"], ["Locked001"]))
+        self.assertEqual(locked.madake_id, "w1")
+        self.assertFalse(hasattr(route, "madake_id"))
 
     def test_unlinking_without_an_id_touches_nothing(self):
         """An empty id never matches: objects with an empty or missing id are left alone.
         空のIDはどのオブジェクトにも一致しない。IDが空または無いオブジェクトは変更されない。"""
         blank = _Tagged("Body", "")
-        self.assertEqual(untag_objects([blank], ""), [])
+        self.assertEqual(untag_objects([blank], ""), ([], []))
         self.assertEqual(blank.madake_id, "")
 
 
