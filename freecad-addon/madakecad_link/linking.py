@@ -147,11 +147,14 @@ def untag_objects(objects, entity_id: str, property_name: str = "madake_id") -> 
     Unlinking only removes the link stored in MadakeCAD. An object that kept its
     ``madake_id`` would be measured, and so linked again, by the next write-back.
     The property is removed where FreeCAD allows it (``removeProperty``, for properties
-    added at run time) and emptied otherwise. Returns the names of the objects changed.
+    added at run time) and emptied otherwise. One object that refuses both does not
+    stop the others. Returns ``(changed, failed)``: the names of the objects whose id
+    came off, and of those that still carry it.
     """
     changed = []
+    failed = []
     if not entity_id:
-        return changed
+        return changed, failed
     for obj in objects:
         if getattr(obj, property_name, None) != entity_id:
             continue
@@ -164,9 +167,13 @@ def untag_objects(objects, entity_id: str, property_name: str = "madake_id") -> 
             except Exception:  # FreeCAD refuses for locked or non-dynamic properties
                 removed = False
         if not removed:
-            setattr(obj, property_name, "")
+            try:
+                setattr(obj, property_name, "")
+            except Exception:  # read-only property: report it, go on with the rest
+                failed.append(getattr(obj, "Name", ""))
+                continue
         changed.append(getattr(obj, "Name", ""))
-    return changed
+    return changed, failed
 
 
 def length_m_from_mm(length_mm: float) -> float:

@@ -386,8 +386,15 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         if self._send([remove_mech_link_command(row.entity_id)]):
             # The id comes off the FreeCAD objects too; otherwise the next
             # "write back lengths" would measure the route and link it again.
-            untag_objects(self._open_objects(), row.entity_id, MADAKE_ID_PROPERTY)
-            self._status.setText(f"Unlinked {row.linked_object}")
+            _changed, failed = untag_objects(self._open_objects(), row.entity_id, MADAKE_ID_PROPERTY)
+            self.refresh()  # the table follows at once, also with "Follow live" off (refresh rewrites the status line, so it goes first)
+            if failed:
+                self._status.setText(
+                    f"Unlinked {row.linked_object}, but madake_id could not be removed from: {', '.join(failed)}. "
+                    "Clear that property by hand, or the next length write-back links it again"
+                )
+            else:
+                self._status.setText(f"Unlinked {row.linked_object}")
 
     @staticmethod
     def _open_objects() -> list:

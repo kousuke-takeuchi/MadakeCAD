@@ -47,6 +47,11 @@ class InitGuiTest(unittest.TestCase):
         self._saved_modules = {name: sys.modules.get(name) for name in ("FreeCADGui", "madakecad_link.commands")}
         sys.modules["FreeCADGui"] = self.gui
         sys.modules.pop("madakecad_link.commands", None)
+        # The package keeps the submodule as an attribute too; without this a second
+        # `from madakecad_link import commands` would return the one bound to an earlier fake.
+        package = sys.modules.get("madakecad_link")
+        if package is not None and hasattr(package, "commands"):
+            delattr(package, "commands")
         # FreeCAD puts the add-on folder on sys.path before it runs Init.py and InitGui.py
         # (src/App/FreeCADInit.py: `sys.path.insert(0,Dir)`).
         self._saved_path = list(sys.path)

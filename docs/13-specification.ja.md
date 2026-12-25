@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4753仕様項目**。
+全6領域・**4754仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5436,6 +5436,7 @@
 - 対応付けを解除すると、そのIDを持つFreeCADオブジェクトすべてからMadakeCADのIDが外れる。ほかの部品や配線のオブジェクトは変わらない。 <sub>`test_unlinking_removes_the_id_from_the_freecad_objects_of_that_entity_only`</sub>
 - 経路の対応付けを解除したあとの計測では、その経路は対象外になる。長さは書き戻されず、配線に再び対応付けられることもない。 <sub>`test_an_unlinked_route_is_not_measured_or_linked_again`</sub>
 - FreeCADがオブジェクトからプロパティを削除できない場合は、IDを空にする。この場合も次の計測の対象から外れる。 <sub>`test_an_object_whose_property_cannot_be_removed_gets_an_empty_id`</sub>
+- IDを外せないオブジェクトが1つあっても、残りのオブジェクトのIDは外れる。外せなかったオブジェクトは名前で報告され、利用者が手作業で外せる。 <sub>`test_an_object_that_refuses_the_change_is_reported_and_the_others_are_still_cleared`</sub>
 - 空のIDはどのオブジェクトにも一致しない。IDが空または無いオブジェクトは変更されない。 <sub>`test_unlinking_without_an_id_touches_nothing`</sub>
 
 ### プロジェクト概要・ネットリスト表示
