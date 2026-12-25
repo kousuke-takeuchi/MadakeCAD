@@ -40,10 +40,10 @@ MadakeCADの［元に戻す］を1回操作すると、書き戻し全体が元�
 :::
 
 測定の対象は、表示中のFreeCADのドキュメントにある、`madake_id`が配線を指すオブジェクトすべてです。
-［Unlink］した経路も`madake_id`が残っていれば測定され、再び対応付けられます。
-対象から外す場合は、オブジェクトを削除するか、`madake_id`プロパティを空にします。
+［Wires］タブで［Unlink］した経路は、`madake_id`プロパティが削除されるため、測定の対象から外れます。
+［Unlink］したときに閉じていたFreeCADのドキュメントの経路には、`madake_id`が残ります。対象から外す場合は、そのオブジェクトを削除するか、`madake_id`プロパティを空にします。
 
 ## テストケース
 
-```{testcase-links} TC-FREECAD-008 TC-FREECAD-009
+```{testcase-links} TC-FREECAD-008 TC-FREECAD-009 TC-FREECAD-012
 ```

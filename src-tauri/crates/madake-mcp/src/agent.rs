@@ -293,7 +293,7 @@ pub fn import_dxf_with_chat(
     path: &Path,
     options: &madake_core::dxf::DxfImportOptions,
 ) -> Result<(Patch, madake_core::kicad::ImportReport), String> {
-    let input = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let input = madake_core::dxf::decode_dxf_bytes(&std::fs::read(path).map_err(|e| e.to_string())?);
     let name = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())

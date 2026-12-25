@@ -279,8 +279,8 @@ pub(crate) fn inside_dest<'a>(
 }
 
 /// 図面に印字される全ての文字の外接矩形。位置と大きさはSVG/PDF出力と同じ規則で求める
-/// (参照記号・型番はシンボル外形の上、ネットラベルは基準点の上、線番はネットの
-/// 代表線分の脇)。シート単体では他シートの行き先が分からないので、旗の中の行き先は自分の`tag_dest`だけ
+/// (参照記号・型番はシンボル外形の上、ネットラベルは基準点の上、線番はその番号を書いた
+/// 配線の代表線分の脇)。シート単体では他シートの行き先が分からないので、旗の中の行き先は自分の`tag_dest`だけ
 /// ([`text_boxes_with_dests`]で自動の行き先を渡せる)。
 pub fn text_boxes(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<TextBox> {
     text_boxes_with_dests(sheet, symbols, &Default::default())
@@ -405,13 +405,11 @@ pub fn text_boxes_with_dests(
             _ => {}
         }
     }
-    // 線番はネットごとに代表線分の脇へ1回だけ描かれる (SVG出力と同じ位置)。線番を描かないシートでは数えない
-    let numbered = if sheet.hide_wire_numbers { Vec::new() } else { crate::netlist::extract_wire_nets(sheet, symbols) };
-    for net in numbered {
-        let Some(no) = net.wire_no.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
-            continue;
-        };
-        let Some((a, b)) = crate::svg::longest_segment(sheet, &net.wire_ids) else {
+    // 線番はSVG出力と同じまとまり ([`crate::svg::wires_by_number`]) ごとに、代表線分の脇へ1回だけ描かれる。
+    // 線番を描かないシートでは数えない
+    let numbered = if sheet.hide_wire_numbers { Vec::new() } else { crate::svg::wires_by_number(sheet, symbols) };
+    for (no, wire_ids) in numbered {
+        let Some((a, b)) = crate::svg::longest_segment(sheet, &wire_ids) else {
             continue;
         };
         let mid = crate::svg::midpoint(&a, &b);
@@ -1282,5 +1280,48 @@ mod tests {
         sheet.xref_style = crate::model::XrefStyle::SheetName;
         let boxes = text_boxes(&sheet, &builtin_symbols());
         assert_eq!(boxes.iter().map(|b| b.text.as_str()).collect::<Vec<_>>(), vec!["PUMP", "Field"]);
+    }
+
+    /// 測られた線番の (文字, 矩形)。文字、上端の順。
+    fn wire_number_boxes(sheet: &Sheet) -> Vec<(String, Rect)> {
+        let mut boxes: Vec<(String, Rect)> = text_boxes(sheet, &crate::symbol::sheet_symbol_defs(sheet))
+            .into_iter()
+            .filter(|b| b.kind == TextKind::WireNumber)
+            .map(|b| (b.text, b.rect))
+            .collect();
+        boxes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.min.y.total_cmp(&b.1.min.y)));
+        boxes
+    }
+
+    /// When a jumper joins wires numbered 5 and 6, both printed numbers are measured, each at its own place.
+    /// 渡りで線番5と6の配線がつながっているとき、描かれる2つの番号が、それぞれの位置で測られる。
+    #[test]
+    fn both_wire_numbers_of_a_jumpered_net_are_measured() {
+        let boxes = wire_number_boxes(&crate::svg::jumpered_numbered_sheet("5", "6"));
+        assert_eq!(boxes.iter().map(|b| b.0.as_str()).collect::<Vec<_>>(), vec!["5", "6"]);
+        assert_ne!(boxes[0].1.min.y, boxes[1].1.min.y);
+    }
+
+    /// When two unconnected wires both carry number 5, both printed numbers are measured.
+    /// つながっていない2本の配線がどちらも線番5のとき、描かれる2つの5が両方とも測られる。
+    #[test]
+    fn the_same_number_on_two_nets_is_measured_twice() {
+        let boxes = wire_number_boxes(&crate::svg::numbered_rows_sheet(&["5", "5"]));
+        assert_eq!(boxes.iter().map(|b| b.0.as_str()).collect::<Vec<_>>(), vec!["5", "5"]);
+    }
+
+    /// A note placed over the second number of a jumpered net is reported as overlapping text.
+    /// 渡りのネットの2つ目の線番に注記を重ねると、文字の重なりとして数えられる。
+    #[test]
+    fn a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap() {
+        let sheet = crate::svg::jumpered_numbered_sheet("5", "6");
+        let symbols = crate::symbol::sheet_symbol_defs(&sheet);
+        for (no, rect) in wire_number_boxes(&sheet) {
+            let before = label_overlaps(&sheet, &symbols);
+            let mut covered = sheet.clone();
+            let note = note((rect.min.x, rect.max.y), "X", 2.5);
+            covered.entities.insert(note.id(), note);
+            assert!(label_overlaps(&covered, &symbols) > before, "線番{no}");
+        }
     }
 }

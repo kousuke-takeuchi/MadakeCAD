@@ -29,7 +29,7 @@ manual/.venv/bin/python -m pytest -q -p no:cacheprovider tools/manual/tests
 
 `tests/manual_cases/TC-<AREA>-<NNN>.md`（`manual/conf.py` の `testcases_dir`）。1件1ファイルで、ファイル名と `id` を同じにする。
 `platforms` に書ける値は `macos`、`windows`、`linux`（`conf.py` の `testcases_platforms`）。
-前提条件に使うデモデータは `tests/manual_cases/_demo/README.md` に定義する。デモデータを作るコマンドはまだ無い。
+前提条件に使うデモデータは `tests/manual_cases/_demo/README.md` に定義する。デモデータは `scripts/seed-demo.sh --app-data` で作る。
 
 説明のページからケースへのリンクは、ページの最後に `testcase-links` を書く。題はケースのファイルから読む。
 
@@ -60,10 +60,65 @@ manual/.venv/bin/python -m pytest -q -p no:cacheprovider tools/manual/tests
 
 ## 画面写真
 
-まだ撮っていない。撮る画面の一覧は `manual/shots.yaml` に用意してある（manual-kit の `manual-screenshots` の書式。`page` は、その画像を載せる説明のページを示す独自のキー）。
-撮るときは、`npm run tauri dev` で起動したアプリにデモプロジェクトを開き、`http://localhost:1420` を対象に `manual_shots.py` を実行する。
-出力先は `manual/_images/<id>.png`。撮ったら、ページの「画面写真（準備中）」の枠を画像に置き換える。
-`manual_shots.py` はまだこのリポジトリに取り込んでいない。
+まだ撮っていません。撮る画面の一覧は `manual/shots.yaml` です。撮るツールは `tools/manual/manual_shots.py`（Playwright）です。
+位置の指定は Vue のコンポーネントから導いたもので、実機では未確認です。
+
+ブラウザを使わずに、一覧の書式、id の重複、`page` の説明のページがあることを確認できます（テストでも確認します）。
+
+```bash
+manual/.venv/bin/python tools/manual/manual_shots.py --check
+manual/.venv/bin/python tools/manual/manual_shots.py --list
+```
+
+### 撮る手順
+
+リポジトリのルートで、次の順に実行します。
+
+```bash
+# 1. Playwright と Chromium（最初の1回だけ。説明書のビルドには不要なので requirements には入れていない）
+manual/.venv/bin/pip install playwright
+manual/.venv/bin/playwright install chromium
+
+# 2. デモデータを作る（出力先の既定は ~/madakecad-demo）。
+#    --app-data は、このMacの部品DBに3件、マクロのフォルダに1件を登録する（撮影に使う。内容の違う登録は上書きしない）
+scripts/seed-demo.sh --app-data
+
+# 3. アプリを起動する（別のターミナルで起動したままにする）
+npm run tauri dev
+
+# 4. デモプロジェクトを開く
+cargo run --manifest-path src-tauri/Cargo.toml -p madake-cli -- open ~/madakecad-demo/demo-conveyor.mdkproj
+
+# 5. 撮る
+manual/.venv/bin/python tools/manual/manual_shots.py
+```
+
+- 画像は `manual/_images/<id>.png` に出力します。撮れなかった項目は、最後まで実行したあと、終了コード1と理由で分かります。
+- 表示言語は、ツールが `GET /api/v1/settings` の応答を差し替えて日本語にします。`PUT` は送らないので、利用者の設定ファイルは変わりません。
+- 撮影に使うデータ（部品DBの3件、マクロ「自己保持回路」、計算ケース）は、手順2で入ります。内容は `tests/manual_cases/_demo/README.md` のとおりです。
+- 会話履歴、部品DB、マクロには、このMacの実際のデータが表示されます。コミットする前に画像を確認します。
+
+### 通常の実行では撮らない項目
+
+`manual:` がある項目は、手での操作が必要か、開いている図面を書き換えるため、通常の実行では `skipped` と表示して飛ばします。
+理由は `--list` で確認できます。
+
+- 図面を書き換える項目（`panel-balloon`、`simulation-ratings-findings`、`import-dxf-wire-layer`）は、`--only <id>` で指定すると自動で撮れます。撮ったら手順4でデモを開き直します。`import-dxf-wire-layer` は最後に撮ります。
+- 図面上の操作が必要な項目は、`--interactive --only <id> ...` で実行します。ブラウザが表示されるので、操作してからターミナルで `Enter` を押します。図面を変えた場合は、デモを開き直します。
+- AIの応答が必要な項目（`agent-variants-panel`、`agent-stop-button`、`agent-undo-button`）は、AIプロバイダーが使える状態で、同じく `--interactive` で撮ります。
+- FreeCADアドオンの画面（説明のページの `freecad-` で始まる枠のうち、`freecad-mad-` 以外の7件）は、このツールでは撮れません。FreeCADで手で撮ります。
+
+### 撮ったあと
+
+ページの「画面写真（準備中）」の枠を、画像に置き換えます。
+
+````markdown
+```{image} /_images/<id>.png
+:alt: 画像の内容を1文で書く
+```
+````
+
+置き換えたら、`manual/.venv/bin/python tools/manual/build.py` で確認し、画像とページを一緒にコミットします。
 
 ## 由来
 
@@ -73,3 +128,12 @@ claude-dev-kit の manual-kit 0.2.0（スキル `user-manual` の `scaffold/`）
 - 出力先の変更: `dist/` → `manual/dist/`、`build/` → `manual/build/`。
 - 追加: `testcases.py` の `testcase-links` ディレクティブと、設定値 `testcases_page`、`testcases_links`。そのテスト（`tests/test_testcases_ext.py`）。
 - 取り込んだツールのテストは、元のテストの書き方のままにしている。このリポジトリの「テスト=詳細仕様設計書」の規則（仕様文、`scripts/gen_spec.py`）の対象外である。
+- 追加: manual-kit 0.2.0 のスキル `manual-screenshots` から `manual_shots.py`、`marks.js`、`tests/test_manual_shots.py` を取り込んだ。出力先は `manual/_images/`、一覧は `manual/shots.yaml`。ログインする役割は無い（全項目が `role: none`）。
+- `manual_shots.py` の変更:
+  - 項目のキー `page`（説明のページ）と `manual`（通常の実行では撮らない理由）。
+  - 位置の指定 `css`、`within`、`has_text`、`exact`。
+  - 手順 `press`、`upload`、`prompt` と、`click` の `modifiers`。
+  - 設定 `app_settings`（設定の応答の差し替え。`PUT` は送らない）、`local_storage`、`ready`。
+  - `marks` は省略できる（番号の無い画面写真）。
+  - オプション `--check`、`--list`、`--interactive`。
+- `tests/test_manual_shots.py` の変更: 同梱の見本を読むテストを、`manual/shots.yaml` を読むテストに置き換え、追加した機能のテストを足した。

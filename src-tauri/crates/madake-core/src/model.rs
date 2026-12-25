@@ -82,8 +82,13 @@ pub type SheetId = Uuid;
 ///   `{"caption":"…"}`) と、ブロックの文字の高さ (属性 `block_pin_text`)。属性の中身なので JSON の形は変わらないが、
 ///   形式28のビルドは知らない項目を読めずブロックを見本の箱にしてしまう (ピンが消えて配線が外れる) ので、版番号で断る。
 ///   使っていないファイルは版番号以外これまでと同じ
-/// - v30: 線番の固定の印 ([`Wire::net_fixed`])。形式29のビルドは版番号で断る。使っていないファイルは版番号以外これまでと同じ
-pub const FORMAT_VERSION: u32 = 30;
+/// - v30: 相互参照を描かないシートの書き方 ([`XrefStyle::None`]、JSON は `"xref_style": "none"`)。形式29のビルドは
+///   知らない値を読めないので版番号で断る。使っていないファイルは版番号以外これまでと同じ
+/// - v31: シートだけの図枠テンプレート ([`Sheet::frame_template`])。形式30のビルドはこの項目を黙って捨てて
+///   プロジェクトの図枠で描いてしまうので、版番号で断る。使っていないファイルは版番号以外これまでと同じ
+/// - v32: 別のブランチ (シミュレーション) が使う番号。このビルドは形式32で追加の項目を持たない
+/// - v33: 線番の固定の印 ([`Wire::net_fixed`])。古いビルドは版番号で断る。使っていないファイルは版番号以外これまでと同じ
+pub const FORMAT_VERSION: u32 = 33;
 
 fn is_false(b: &bool) -> bool {
     !*b
@@ -98,6 +103,10 @@ pub enum XrefStyle {
     Zone,
     /// 行き先のシート名を旗の中、ネット名のあとに書く。旗の外には何も書かない。
     SheetName,
+    /// このシートには自動の相互参照を何も描かない (ラベルの住所もデバイスの住所も)。タグ付きラベルが
+    /// 自分の `tag_dest` に書いた行き先だけは出す。同じ図を写したシートを並べる (案の比較など) ときに使う。
+    /// 他のシートからは、このシートのラベル・デバイスを従来どおり行き先として数える。
+    None,
 }
 
 impl XrefStyle {
@@ -402,6 +411,10 @@ pub struct Sheet {
     /// タグ付きネットラベルの行き先の書き方。既定はゾーン住所を旗の外へ小さく書く (従来どおり)。
     #[serde(default, skip_serializing_if = "XrefStyle::is_default")]
     pub xref_style: XrefStyle,
+    /// このシートだけの図枠テンプレート ([`crate::frame_template::for_sheet`])。未指定ならプロジェクトの図枠
+    /// ([`Project::frame_template`]) に従う。同じ図の写しを並べ、写しだけ表題欄やロゴを変えるときに使う。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_template: Option<String>,
     /// 整えバリアントの複製なら、その元シートのid ([`crate::variants`])。
     ///
     /// 比較のために一時的に増えるシートで、比較が終われば消える。**図面全体を見渡す
@@ -446,6 +459,7 @@ impl Sheet {
             vivid_wire_colors: false,
             hide_wire_numbers: false,
             xref_style: XrefStyle::Zone,
+            frame_template: None,
             variant_of: None,
             entities: BTreeMap::new(),
         }
@@ -748,8 +762,17 @@ impl Entity {
                     }
                 }
             }
-            Entity::Symbol(_)
-            | Entity::Wire(_)
+            // PLC I/O図面の続き参照 (`シートid/文字のid`)。文字だけ写し、行き先のシートは変えない
+            Entity::Symbol(e) => {
+                for attr in [crate::plc::PLC_PREV_NOTE_ATTR, crate::plc::PLC_NEXT_NOTE_ATTR] {
+                    let Some(link) = e.attrs.get_mut(attr) else { continue };
+                    let Some((sheet, text)) = link.split_once('/') else { continue };
+                    if let Some(new) = text.parse().ok().and_then(|id: EntityId| map.get(&id)) {
+                        *link = format!("{sheet}/{new}");
+                    }
+                }
+            }
+            Entity::Wire(_)
             | Entity::Junction(_)
             | Entity::NetLabel(_)
             | Entity::Harness(_)

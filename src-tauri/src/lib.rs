@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 mod quit;
+mod recovery;
 mod updates;
 
 use std::sync::Arc;
@@ -1145,7 +1146,14 @@ pub fn run() {
             agent_clear_api_key,
             agent_test_connection,
             get_settings,
-            set_settings
+            set_settings,
+            recovery::write_autosave,
+            recovery::list_autosaves,
+            recovery::discard_autosave,
+            recovery::list_backups,
+            recovery::stage_autosave,
+            recovery::stage_backup,
+            recovery::restore_staged
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

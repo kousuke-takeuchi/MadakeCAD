@@ -559,6 +559,34 @@ describe("terminal strip editor store", () => {
     expect(store.diagnostics?.[0].severity).toBe("error");
   });
 
+  // ja: 端子台チェックの指摘は、エラー、警告、情報の順に並べて1件ずつ表示できる形で保持する
+  it("keeps each finding of the terminal block check, most severe first", async () => {
+    mockBackend({
+      diagnostics: [
+        { severity: "info", code: "terminal.unconnected", message: "X1:3", sheet_id: "s1", entity_ids: ["tb1"] },
+        { severity: "error", code: "terminal.jumper_invalid", message: "X1 1-3", sheet_id: "s1", entity_ids: ["tb1"] },
+      ],
+    });
+    const store = await opened();
+    await store.runCheck();
+    expect(store.diagnostics?.map((d) => [d.code, d.message])).toEqual([
+      ["terminal.jumper_invalid", "X1 1-3"],
+      ["terminal.unconnected", "X1:3"],
+    ]);
+  });
+
+  // ja: チェック結果が一覧を包んだ形で届いても、説明文の無い指摘があっても、指摘を表示できる
+  it("shows the findings when the check result arrives wrapped or without a message", async () => {
+    mockBackend();
+    vi.spyOn(ipc, "checkTerminalBlock").mockResolvedValue({
+      diagnostics: [{ severity: "warning", code: "terminal.accessory_invalid", sheet_id: "s1", entity_ids: ["tb1"] }],
+    } as never);
+    const store = await opened();
+    await store.runCheck();
+    expect(store.checkCounts).toEqual({ error: 0, warning: 1, info: 0 });
+    expect(store.diagnostics?.[0]).toMatchObject({ code: "terminal.accessory_invalid", message: "" });
+  });
+
   // ja: 問題が1件も無ければチェックは「問題なし」になる
   it("reports a clean terminal block when the check finds nothing", async () => {
     mockBackend();

@@ -1,29 +1,22 @@
 ---
 id: TC-CLI-024
-title: 相対パスは、コマンドを実行したフォルダから解釈される
-objective: save、export、openの相対パスがターミナルのフォルダを基準にすることを確認する
-priority: high
+title: renumberは2種類の線番があるネットでも番号を変更しない
+objective: appendで、同じネットになった線番5と6がそのまま残ることを確認する
+priority: medium
 platforms: [macos, windows, linux]
-howto: how-to/automation/cli-files
+howto: how-to/automation/cli-renumber
 ---
 # Setup
-- MadakeCADを起動し、demo-conveyor.mdkproj を開いている
+- 新しいプロジェクトで回路図のシートを表示している
 - madake コマンドをインストールしている
-- ターミナルで madakecad-demo フォルダに移動している
-- madakecad-demo フォルダに cli-relative.mdkproj と cli-relative.csv がない
 
 # Test
 ## Step
-madake save cli-relative.mdkproj を実行する
+離れた位置に配線を2本引き、［プロパティ］の［線番］でそれぞれ「5」と「6」を設定する
 ## Expect
-「保存しました:」と保存先の絶対パスが表示され、madakecad-demo フォルダに cli-relative.mdkproj が作成される
+2本の配線に5と6が表示される
 
 ## Step
-madake export bom cli-relative.csv を実行する
+2本の配線の端点どうしを3本目の配線で接続し、madake renumber を実行する
 ## Expect
-madakecad-demo フォルダに cli-relative.csv が作成される
-
-## Step
-madake open cli-relative.mdkproj を実行する
-## Expect
-「読み込みました:」と表示され、アプリの画面に3シートが表示される
+5と6の線番は変わらない。3本目の配線は線番が空欄のままになる

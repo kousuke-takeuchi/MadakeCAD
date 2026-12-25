@@ -472,4 +472,24 @@ mod tests {
         let rows = rows_of(&p, "TB1");
         assert_eq!(rows.iter().map(|r| r.dest.as_str()).collect::<Vec<_>>(), ["F1:2"]);
     }
+
+    /// A pin placed directly on another part's pin is listed with that pin as its destination, and the wire number, colour and gauge stay empty.
+    /// 他の部品の端子に直接重ねた端子は、その端子を行き先として並び、線番・線色・線径は空欄になる。
+    #[test]
+    fn a_stacked_pin_is_listed_without_a_wire() {
+        let mut p = project();
+        let sch = &mut p.sheets[0];
+        sch.entities.retain(|_, e| !matches!(e, Entity::Wire(_)));
+        for e in sch.entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                if s.reference == "F1" {
+                    s.at = Point::new(115.0, 50.0);
+                }
+            }
+        }
+        assert_eq!(
+            panel_wiring(&p)[0].rows,
+            vec![WiringRow { pin: "2".into(), wire_no: String::new(), dest: "F1:1".into(), color: String::new(), sq: 0.0 }]
+        );
+    }
 }

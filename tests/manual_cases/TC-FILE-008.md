@@ -7,11 +7,11 @@ platforms: [macos, windows, linux]
 howto: how-to/file/open-project
 ---
 # Setup
-- demo-conveyor.mdkproj のコピー newer.mdkproj をテキストエディターで開き、format_version の値を 9999 に変更して保存している
+- demo-conveyor.mdkproj のコピー newer.mdkproj をテキストエディタで開き、format_version の値を 9999 に変更して保存している
 - demo-empty.mdkproj を開いている
 
 # Test
 ## Step
 ［ホーム］タブの［開く...］をクリックし、newer.mdkproj を指定する
 ## Expect
-ステータスバーに「OPEN」で始まるメッセージが表示され、demo-empty.mdkproj が表示されたままになる
+「ファイルを開けませんでした」の通知が表示され、demo-empty.mdkproj が表示されたままになる

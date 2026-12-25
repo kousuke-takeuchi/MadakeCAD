@@ -65,14 +65,14 @@ Linuxでの具体的なインストール操作は未確認です。PDF出力で
 
 :::{admonition} 結果
 :class: result
-MadakeCADが起動し、空のプロジェクトが表示されます。初回の表示言語は英語です。
+MadakeCADが起動し、空のプロジェクトが表示されます。初回は、OSの言語で画面を表示します。対応していない言語の場合は、英語で表示します。
 :::
 
 ## 次に行うこと
 
 | 目的 | ページ |
 |---|---|
-| 表示を日本語にする | {doc}`/how-to/settings/language` |
+| 表示言語を変更する | {doc}`/how-to/settings/language` |
 | 新しい版に更新する | {doc}`/how-to/settings/update` |
 
 ## 任意で追加するソフトウェア

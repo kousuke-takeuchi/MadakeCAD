@@ -9,14 +9,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, WireNumber};
-use crate::netlist::extract_wire_nets;
+use crate::netlist::{extract_wire_nets, extract_wire_nets_without_jumpers, wire_number_conflicts, Net, WireNumberConflict};
 use crate::symbol::sheet_symbol_defs;
 
 /// 自動採番の方式 (IEC 62491 / ACADE慣行: 既定は連番)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RenumberMode {
-    /// 追い番: 既存の線番・ネットラベルを保持し、未採番のネットにだけ新しい番号を振る。
+    /// 追い番: 配線に書いてある線番は変えず、未採番のネットにだけ新しい番号を振る。
     Append,
     /// 振り直し: 数字の線番を全て捨てて振り直す。数字でない手動の名前は保持する。
     Renumber,
@@ -40,16 +40,41 @@ pub struct NumberingNet {
     pub keep: Option<String>,
     /// 固定の印があるネット。書き込むWireにも印を付ける。
     pub mark: bool,
-    /// 固定の印か固定の指定があるネット。同じ番号のネットがあっても保持する。
-    pub protected: bool,
 }
 
 /// 配線の固定の印がある線番 (印がなければNone)。
-fn marked_number(entity: &Entity) -> Option<&str> {
-    match entity {
-        Entity::Wire(w) if w.net_fixed => w.net.as_deref().map(str::trim).filter(|n| !n.is_empty()),
+fn marked_number<'a>(sheet: &'a Sheet, id: &EntityId) -> Option<&'a str> {
+    match sheet.entities.get(id) {
+        Some(Entity::Wire(w)) if w.net_fixed => printed_number(sheet, id),
         _ => None,
     }
+}
+
+/// 配線に書いてある線番 (前後の空白を除く)。無ければ None。
+fn printed_number<'a>(sheet: &'a Sheet, id: &EntityId) -> Option<&'a str> {
+    match sheet.entities.get(id) {
+        Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        _ => None,
+    }
+}
+
+/// 線番が2種類以上あるネットの追い番。番号のある配線は触らず (結果に含めず)、番号の無い配線には、
+/// 渡りを越えずに直接つながる配線 (`direct`) の番号がちょうど1種類ならそれを付ける。その番号に
+/// 固定の印があれば、付ける配線にも印を付ける。
+fn fill_conflicting_net(sheet: &Sheet, wire_ids: &[EntityId], direct: &[Net]) -> Vec<NumberingNet> {
+    direct
+        .iter()
+        .filter(|sub| sub.wire_ids.iter().any(|id| wire_ids.contains(id)))
+        .filter_map(|sub| {
+            let numbers: BTreeSet<&str> = sub.wire_ids.iter().filter_map(|id| printed_number(sheet, id)).collect();
+            let mut numbers = numbers.into_iter();
+            let (Some(only), None) = (numbers.next(), numbers.next()) else { return None };
+            let empty: Vec<EntityId> =
+                sub.wire_ids.iter().copied().filter(|id| printed_number(sheet, id).is_none()).collect();
+            let mark = sub.wire_ids.iter().any(|id| marked_number(sheet, id).is_some());
+            (!empty.is_empty()).then(|| NumberingNet { wire_ids: empty, keep: Some(only.to_string()), mark })
+        })
+        .collect()
 }
 
 /// ネットの代表位置 (最も上、同じ高さなら最も左の点)。採番順の基準。
@@ -68,95 +93,73 @@ fn net_anchor(sheet: &Sheet, wire_ids: &[EntityId]) -> (f64, f64) {
 }
 
 /// シートのネットを採番順 (上→下、同じ高さなら左→右) に並べ、
-/// 各ネットが既存の名前・線番を保持するかどうかを判定する。
+/// 各ネットが既存の名前・線番を保持するかどうかを判定する。書き込み対象外のネットは最後に並ぶ。
 pub fn numbering_nets(sheet: &Sheet, mode: RenumberMode) -> Vec<NumberingNet> {
     numbering_nets_with(sheet, mode, &BTreeSet::new())
 }
 
-/// [`numbering_nets`] に、固定する線番を加えたもの。`fixed` にある線番のネットは、
-/// 振り直し ([`RenumberMode::Renumber`]) でも保持する。
+/// [`numbering_nets`] に、固定する線番を加えたもの。固定の印がある線番と `fixed` にある線番は、
+/// 振り直し ([`RenumberMode::Renumber`]) でも保持する。同じ番号のネットがほかにあっても、どちらも保持する。
+///
+/// 追い番は書いてある番号を変えない。線番が2種類以上あるネット (渡りや接続点でまとまったもの) は番号を
+/// 付ける配線だけを返し ([`fill_conflicting_net`])、別々のネットにある同じ番号はそのまま残して ERC が知らせる。
+/// 振り直しでは、別の固定した番号を持つ配線を除き、ネットの配線すべてが1つの番号になる。
 pub fn numbering_nets_with(sheet: &Sheet, mode: RenumberMode, fixed: &BTreeSet<String>) -> Vec<NumberingNet> {
-    numbering_nets_beside(sheet, mode, fixed, &BTreeSet::new())
-}
-
-/// [`numbering_nets_with`] に、ほかの対象シートで固定されている線番 (`held`) を加えたもの。固定されていない
-/// ネットは、同じシートに固定のネットがあるときと同じく `held` の番号を保持しない。シートをまたぐネットは
-/// ネットラベルか電源の印でつながり、どちらも採番の対象外なので、ここで番号が変わることはない。
-fn numbering_nets_beside(
-    sheet: &Sheet,
-    mode: RenumberMode,
-    fixed: &BTreeSet<String>,
-    held: &BTreeSet<String>,
-) -> Vec<NumberingNet> {
-    let nets = extract_wire_nets(sheet, &sheet_symbol_defs(sheet));
-    let mut ordered: Vec<(f64, f64, EntityId, NumberingNet)> = nets
-        .into_iter()
-        .map(|net| {
-            let (y, x) = net_anchor(sheet, &net.wire_ids);
-            let tie = net.wire_ids.iter().min().copied().unwrap_or_default();
-            let item = if net.label.is_some() {
-                // ネットラベル付きは名前が確定しているので触らない (番号は予約だけする)
-                NumberingNet {
-                    wire_ids: Vec::new(),
-                    keep: net.label.clone(),
-                    mark: false,
-                    protected: false,
+    let defs = sheet_symbol_defs(sheet);
+    let nets = extract_wire_nets(sheet, &defs);
+    let direct = match mode {
+        RenumberMode::Append => extract_wire_nets_without_jumpers(sheet, &defs),
+        RenumberMode::Renumber => Vec::new(),
+    };
+    let listed = |no: &str| fixed.iter().any(|f| f.trim() == no);
+    let mut ordered: Vec<(f64, f64, EntityId, NumberingNet)> = Vec::new();
+    for net in nets {
+        let marked = net.wire_ids.iter().filter_map(|id| marked_number(sheet, id)).min();
+        let items = match mode {
+            // ネットラベル付きは名前が確定しているので触らない (番号は予約だけする)
+            _ if net.label.is_some() => vec![NumberingNet { wire_ids: Vec::new(), keep: net.label, mark: false }],
+            RenumberMode::Append => {
+                let numbers: BTreeSet<&str> = net.wire_ids.iter().filter_map(|id| printed_number(sheet, id)).collect();
+                if numbers.len() > 1 {
+                    fill_conflicting_net(sheet, &net.wire_ids, &direct)
+                } else {
+                    let mark = marked.is_some();
+                    vec![NumberingNet { wire_ids: net.wire_ids, keep: net.wire_no, mark }]
                 }
-            } else {
-                let number_of = |id: &EntityId| match sheet.entities.get(id) {
-                    Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|n| !n.is_empty()),
-                    _ => None,
-                };
-                let listed = |no: &str| fixed.iter().any(|f| f.trim() == no);
-                let marked = net.wire_ids.iter().filter_map(|id| sheet.entities.get(id).and_then(marked_number)).min();
-                let given = net.wire_ids.iter().filter_map(number_of).filter(|no| listed(no)).min();
-                let held = marked.or(given).map(str::to_string);
-                let protected = held.is_some();
-                let keep = held.or_else(|| match (&net.wire_no, mode) {
-                    (Some(no), RenumberMode::Append) => Some(no.clone()),
-                    (Some(no), RenumberMode::Renumber) if !is_generated_number(no) => Some(no.clone()),
-                    _ => None,
-                });
+            }
+            RenumberMode::Renumber => {
+                let given = net.wire_ids.iter().filter_map(|id| printed_number(sheet, id)).filter(|no| listed(no)).min();
+                let keep = marked
+                    .or(given)
+                    .map(str::to_string)
+                    .or_else(|| net.wire_no.clone().filter(|no| !is_generated_number(no)));
                 // 固定されている別の番号を持つWireは書き換えない
+                let other = |no: &str| keep.as_deref() != Some(no);
                 let wire_ids = net
                     .wire_ids
                     .iter()
                     .copied()
                     .filter(|id| {
-                        let other = |no: &str| keep.as_deref() != Some(no);
-                        !sheet.entities.get(id).and_then(marked_number).is_some_and(other)
-                            && !number_of(id).is_some_and(|no| listed(no) && other(no))
+                        !marked_number(sheet, id).is_some_and(other)
+                            && !printed_number(sheet, id).is_some_and(|no| listed(no) && other(no))
                     })
                     .collect();
-                NumberingNet { wire_ids, keep, mark: marked.is_some(), protected }
-            };
-            (y, x, tie, item)
-        })
-        .collect();
+                vec![NumberingNet { wire_ids, keep, mark: marked.is_some() }]
+            }
+        };
+        for item in items {
+            let (y, x) = net_anchor(sheet, &item.wire_ids);
+            let tie = item.wire_ids.iter().min().copied().unwrap_or_default();
+            ordered.push((y, x, tie, item));
+        }
+    }
     ordered.sort_by(|a, b| {
         (a.0, a.1)
             .partial_cmp(&(b.0, b.1))
             .unwrap_or(std::cmp::Ordering::Equal)
             .then(a.2.cmp(&b.2))
     });
-    // 同じ数字の線番を持つ別々のネット (ネットを分けた後など) は、順で最初のネットだけが保持する。
-    // 数字のラベル名は変えられないので、同じ番号のネットより先に数える
-    let mut seen: BTreeSet<String> = ordered
-        .iter()
-        .filter(|(_, _, _, n)| n.wire_ids.is_empty() || n.protected)
-        .filter_map(|(_, _, _, n)| n.keep.clone())
-        .chain(held.iter().cloned())
-        .filter(|k| is_generated_number(k))
-        .collect();
-    ordered
-        .into_iter()
-        .map(|(_, _, _, mut n)| {
-            if !n.wire_ids.is_empty() && !n.protected && n.keep.as_ref().is_some_and(|k| is_generated_number(k) && !seen.insert(k.clone())) {
-                n.keep = None;
-            }
-            n
-        })
-        .collect()
+    ordered.into_iter().map(|(_, _, _, n)| n).collect()
 }
 
 /// 連番の発行器。既に使われている名前・線番を避けて番号を配る。
@@ -193,6 +196,7 @@ impl Numberer {
 
 /// 1シート分の採番結果 (wire id, 新しい線番) を返す。
 /// 保持するネットも同値へ揃えるため、ネット内の全Wireが結果に含まれる。
+/// ただし追い番で線番が食い違うネットは、新たに番号を付ける配線だけが含まれる。
 pub fn plan_sheet(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numberer) -> Vec<(EntityId, String)> {
     plan_sheet_with(sheet, mode, numberer, &BTreeSet::new())
 }
@@ -204,19 +208,17 @@ pub fn plan_sheet_with(
     numberer: &mut Numberer,
     fixed: &BTreeSet<String>,
 ) -> Vec<(EntityId, String)> {
-    plan_wires(sheet, mode, numberer, fixed, &BTreeSet::new()).into_iter().map(|n| (n.wire_id, n.number.unwrap_or_default())).collect()
+    plan_wires(sheet, mode, numberer, fixed).into_iter().map(|n| (n.wire_id, n.number.unwrap_or_default())).collect()
 }
 
 /// [`plan_sheet_with`] の中身。固定の印があるネットのWireには印も付ける。
-/// `held` はほかの対象シートで固定されている線番 ([`numbering_nets_beside`])。
 fn plan_wires(
     sheet: &Sheet,
     mode: RenumberMode,
     numberer: &mut Numberer,
     fixed: &BTreeSet<String>,
-    held: &BTreeSet<String>,
 ) -> Vec<WireNumber> {
-    let nets = numbering_nets_beside(sheet, mode, fixed, held);
+    let nets = numbering_nets_with(sheet, mode, fixed);
     let mut out = Vec::new();
     let write = |out: &mut Vec<WireNumber>, net: &NumberingNet, number: &str| {
         out.extend(net.wire_ids.iter().map(|id| WireNumber {
@@ -238,9 +240,47 @@ fn plan_wires(
     out
 }
 
-/// 採番でシートごとに書き込む線番。`Command::RenumberWires` と [`preview_renumber`] が共有する。
-/// `sheet_id` が None なら複製シートを除く全シート。存在しないシートなら空。
-/// 固定の印がある線番と `fixed` の線番は、ほかのネットには配らない。
+/// 採番の対象になるシート。`sheet_id` が None なら複製シートを除く全シート。存在しないシートなら空。
+fn renumber_targets(project: &Project, sheet_id: Option<SheetId>) -> Vec<&Sheet> {
+    match sheet_id {
+        Some(id) => project.sheet(id).into_iter().collect(),
+        None => project.real_sheets().collect(),
+    }
+}
+
+/// 採番で使えない名前・線番をすべて予約した発行器。予約するのは `fixed` の線番、対象シートで保持する
+/// 名前・線番と固定の印がある線番、1枚だけ振るときはほかのシートにあるすべての名前・線番。
+///
+/// 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、互いに予約しない。
+fn reserved_numberer(
+    project: &Project,
+    sheet_id: Option<SheetId>,
+    mode: RenumberMode,
+    start: u32,
+    fixed: &BTreeSet<String>,
+) -> Numberer {
+    let mut numberer = Numberer::new(start);
+    for number in fixed {
+        numberer.reserve(number.trim());
+    }
+    for sheet in renumber_targets(project, sheet_id) {
+        reserve_sheet_with(sheet, mode, &mut numberer, fixed);
+        // ラベル付きネットの配線や、2つの番号が固定されたネットの印も、振り直しで配らない
+        for number in sheet.entities.keys().filter_map(|id| marked_number(sheet, id)) {
+            numberer.reserve(number);
+        }
+    }
+    if let Some(target) = sheet_id.and_then(|id| project.sheet(id)) {
+        let original = |s: &Sheet| s.variant_of.unwrap_or(s.id);
+        for other in project.sheets.iter().filter(|s| original(s) != original(target)) {
+            reserve_sheet(other, RenumberMode::Append, &mut numberer);
+        }
+    }
+    numberer
+}
+
+/// 採番でシートごとに書き込む線番。[`reserved_numberer`] で予約したあと、シート順に採番する。
+/// `Command::RenumberWires` と [`preview_renumber`] が共有する。
 pub(crate) fn plan_renumber(
     project: &Project,
     sheet_id: Option<SheetId>,
@@ -248,42 +288,11 @@ pub(crate) fn plan_renumber(
     start: u32,
     fixed: &BTreeSet<String>,
 ) -> Vec<(SheetId, Vec<WireNumber>)> {
-    let targets: Vec<&Sheet> = match sheet_id {
-        Some(id) => project.sheet(id).into_iter().collect(),
-        None => project.real_sheets().collect(),
-    };
-    let mut numberer = Numberer::new(start);
-    for number in fixed {
-        numberer.reserve(number.trim());
-    }
-    for sheet in project.real_sheets().chain(targets.iter().copied()) {
-        for number in sheet.entities.values().filter_map(marked_number) {
-            numberer.reserve(number);
-        }
-    }
-    // 1周目: 対象シート全体で保持される名前・線番を予約 (図面全体で番号が重複しない)
-    for sheet in &targets {
-        reserve_sheet_with(sheet, mode, &mut numberer, fixed);
-    }
-    // 1枚だけ振るときは、ほかのシートの線番・名前もすべて予約する
-    // (Append = そのシートにあるものを全部残す扱い)
-    // 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、予約しない
-    if let Some(target) = sheet_id.and_then(|id| project.sheet(id)) {
-        let original = |s: &Sheet| s.variant_of.unwrap_or(s.id);
-        let family = original(target);
-        for other in project.sheets.iter().filter(|s| original(s) != family) {
-            reserve_sheet_with(other, RenumberMode::Append, &mut numberer, fixed);
-        }
-    }
-    // 対象シートのどれかで固定されている線番。1枚のシートの中と同じく、固定されていないネットは手放す
-    let held: BTreeSet<String> = targets
-        .iter()
-        .flat_map(|sheet| numbering_nets_with(sheet, mode, fixed))
-        .filter(|net| net.protected)
-        .filter_map(|net| net.keep)
-        .collect();
-    // 2周目: シート順に採番する
-    targets.iter().map(|sheet| (sheet.id, plan_wires(sheet, mode, &mut numberer, fixed, &held))).collect()
+    let mut numberer = reserved_numberer(project, sheet_id, mode, start, fixed);
+    renumber_targets(project, sheet_id)
+        .into_iter()
+        .map(|sheet| (sheet.id, plan_wires(sheet, mode, &mut numberer, fixed)))
+        .collect()
 }
 
 /// 採番前に、対象シートで既に使われている名前・線番を予約する。
@@ -296,6 +305,14 @@ pub fn reserve_sheet_with(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numb
     for net in numbering_nets_with(sheet, mode, fixed) {
         if let Some(keep) = net.keep {
             numberer.reserve(&keep);
+        }
+    }
+    // 追い番は書いてある番号をすべて残すので、ラベル付きネットや食い違うネットの番号も配らない
+    if mode == RenumberMode::Append {
+        for id in sheet.entities.keys() {
+            if let Some(number) = printed_number(sheet, id) {
+                numberer.reserve(number);
+            }
         }
     }
 }
@@ -332,6 +349,26 @@ pub fn preview_renumber(
     out
 }
 
+/// 1シート分の、線番が食い違っているネット。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SheetWireNumberConflicts {
+    pub sheet_id: SheetId,
+    pub conflicts: Vec<WireNumberConflict>,
+}
+
+/// 追い番では直さない、線番が食い違っているネットの一覧。プレビューと一緒に知らせるためのもので、
+/// 今はコアの外から呼ぶ所は無い (画面・CLI・MCPはまだ表示しない)。
+/// 対象のシートは [`preview_renumber`] と同じで、食い違いの無いシートは載らない。
+pub fn renumber_conflicts(project: &Project, sheet_id: Option<SheetId>) -> Vec<SheetWireNumberConflicts> {
+    renumber_targets(project, sheet_id)
+        .into_iter()
+        .filter_map(|sheet| {
+            let conflicts = wire_number_conflicts(sheet, &sheet_symbol_defs(sheet));
+            (!conflicts.is_empty()).then_some(SheetWireNumberConflicts { sheet_id: sheet.id, conflicts })
+        })
+        .collect()
+}
+
 /// preview の結果をそのまま書き込むコマンド列 (シートごとに `Command::SetWireNumbers` 1件)。
 pub fn changes_to_commands(changes: &[WireNumberChange]) -> Vec<Command> {
     let mut by_sheet: Vec<(SheetId, Vec<WireNumber>)> = Vec::new();
@@ -353,7 +390,7 @@ mod tests {
     use crate::command::{Command, Engine};
     use crate::geometry::Point;
     use crate::model::*;
-    use crate::wire_no::{changes_to_commands, preview_renumber, RenumberMode, WireNumberChange};
+    use crate::wire_no::{changes_to_commands, preview_renumber, renumber_conflicts, RenumberMode, WireNumberChange};
     use std::collections::BTreeSet;
     use uuid::Uuid;
 
@@ -512,36 +549,49 @@ mod tests {
         assert_eq!(net_of(&engine, sid, ids[2]).as_deref(), Some("5"));
     }
 
-    /// An unmarked net that shares its number with a marked one gets a new number, even in top-up mode and even when it comes first on the drawing.
-    /// 固定した線番と同じ番号を持つ印の無いネットは、追い番でも、図面で先にあっても、新しい番号になる。
+    /// An unmarked net that shares its number with a marked one gets a new number when renumbering, even when it comes first on the drawing.
+    /// 固定した線番と同じ番号を持つ印の無いネットは、振り直しでは、図面で先にあっても新しい番号になる。
     #[test]
-    fn an_unmarked_duplicate_of_a_marked_number_is_renumbered() {
+    fn renumber_changes_an_unmarked_duplicate_of_a_marked_number() {
         let (mut engine, sid, ids) = three_rows(Some("5"));
         set_number(&mut engine, sid, ids[0], Some("5"), None);
         set_number(&mut engine, sid, ids[1], Some("5"), Some(true));
-        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
-        assert_eq!(net_of(&engine, sid, ids[1]).as_deref(), Some("5"));
-        assert_ne!(net_of(&engine, sid, ids[0]).as_deref(), Some("5"));
+        renumber(&mut engine, Some(sid), RenumberMode::Renumber, 5);
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["6", "5", "7"]));
     }
 
-    /// Numbering the whole project gives a new number to an unmarked net that shares its number with a marked net on another sheet, whichever sheet comes first.
-    /// 図面全体の採番では、別のシートで固定した線番と同じ番号を持つ印の無いネットは、シートの順番に関係なく新しい番号になる。
+    /// Top-up numbering never changes a written number, so an unmarked net keeps the number it shares with a marked one.
+    /// 追い番は書いてある番号を変えないので、固定した線番と同じ番号を持つ印の無いネットも、その番号のままになる。
     #[test]
-    fn an_unmarked_duplicate_of_a_number_marked_on_another_sheet_is_renumbered() {
-        for marked_first in [false, true] {
-            let (engine, s1, ids) = engine_with(vec![wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5"))]);
-            let mut project = engine.project().clone();
-            let mut second = Sheet::new("S2", PaperSize::A3, Orientation::Landscape);
-            let other = wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5"));
-            let (s2, other_id) = (second.id, other.id());
-            second.entities.insert(other_id, other);
-            project.sheets.push(second);
-            let mut engine = Engine::new(project);
-            let (fixed, free) = if marked_first { ((s1, ids[0]), (s2, other_id)) } else { ((s2, other_id), (s1, ids[0])) };
-            set_number(&mut engine, fixed.0, fixed.1, Some("5"), Some(true));
-            renumber(&mut engine, None, RenumberMode::Append, 1);
-            assert_eq!(net_of(&engine, fixed.0, fixed.1).as_deref(), Some("5"));
-            assert_eq!(net_of(&engine, free.0, free.1).as_deref(), Some("1"));
+    fn append_keeps_an_unmarked_duplicate_of_a_marked_number() {
+        let (mut engine, sid, ids) = three_rows(Some("5"));
+        set_number(&mut engine, sid, ids[0], Some("5"), None);
+        set_number(&mut engine, sid, ids[1], Some("5"), Some(true));
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 5);
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["5", "5", "6"]));
+        assert!(!marked(&engine, sid, ids[0]), "別のネットに印は付かない");
+    }
+
+    /// Renumbering the whole project gives a new number to an unmarked net that shares its number with a marked net on another sheet, whichever sheet comes first. Top-up numbering leaves both as they are.
+    /// 図面全体の振り直しでは、別のシートで固定した線番と同じ番号を持つ印の無いネットは、シートの順番に関係なく新しい番号になる。追い番では、どちらの番号も変わらない。
+    #[test]
+    fn an_unmarked_duplicate_of_a_number_marked_on_another_sheet_changes_only_when_renumbering() {
+        for (mode, expected) in [(RenumberMode::Renumber, "6"), (RenumberMode::Append, "5")] {
+            for marked_first in [false, true] {
+                let (engine, s1, ids) = engine_with(vec![wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5"))]);
+                let mut project = engine.project().clone();
+                let mut second = Sheet::new("S2", PaperSize::A3, Orientation::Landscape);
+                let other = wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5"));
+                let (s2, other_id) = (second.id, other.id());
+                second.entities.insert(other_id, other);
+                project.sheets.push(second);
+                let mut engine = Engine::new(project);
+                let (fixed, free) = if marked_first { ((s1, ids[0]), (s2, other_id)) } else { ((s2, other_id), (s1, ids[0])) };
+                set_number(&mut engine, fixed.0, fixed.1, Some("5"), Some(true));
+                renumber(&mut engine, None, mode, 5);
+                assert_eq!(net_of(&engine, fixed.0, fixed.1).as_deref(), Some("5"), "{mode:?}");
+                assert_eq!(net_of(&engine, free.0, free.1).as_deref(), Some(expected), "{mode:?}");
+            }
         }
     }
 
@@ -568,22 +618,68 @@ mod tests {
         assert_eq!(net_of(&engine, s2, other_id).as_deref(), Some("5"));
     }
 
-    /// A wire newly joined to a fixed net takes the fixed number and the mark when renumbered, even if it had another number.
-    /// 固定したネットに後からつないだ配線は、別の番号を持っていても、採番で固定の線番と印が付く。
+    /// An unnumbered wire newly joined to a fixed net takes the fixed number and the mark in both numbering modes, and undo removes both.
+    /// 固定したネットに後からつないだ番号の無い配線には、追い番でも振り直しでも固定の線番と印が付き、undoで両方とも外れる。
     #[test]
-    fn a_wire_joined_to_a_marked_net_takes_the_number_and_the_mark() {
-        let (mut engine, sid, ids) = engine_with(vec![
-            wire(&[(0.0, 10.0), (20.0, 10.0)], Some("3")),
-            wire(&[(20.0, 10.0), (20.0, 40.0)], Some("7")),
-        ]);
-        set_number(&mut engine, sid, ids[1], Some("7"), Some(true));
+    fn an_unnumbered_wire_joined_to_a_marked_net_takes_the_number_and_the_mark() {
+        for mode in [RenumberMode::Append, RenumberMode::Renumber] {
+            let (mut engine, sid, ids) = engine_with(vec![
+                wire(&[(0.0, 10.0), (20.0, 10.0)], None),
+                wire(&[(20.0, 10.0), (20.0, 40.0)], Some("7")),
+            ]);
+            set_number(&mut engine, sid, ids[1], Some("7"), Some(true));
+            renumber(&mut engine, Some(sid), mode, 1);
+            assert_eq!(numbers_of(&engine, sid, &ids), some(&["7", "7"]), "{mode:?}");
+            assert!(marked(&engine, sid, ids[0]), "{mode:?}");
+            engine.undo().unwrap();
+            assert_eq!(numbers_of(&engine, sid, &ids), some(&["", "7"]), "{mode:?}");
+            assert!(!marked(&engine, sid, ids[0]), "{mode:?}");
+        }
+    }
+
+    /// A wire that has another number when it is joined to a fixed net takes the fixed number and the mark only when renumbering. Top-up numbering leaves its number alone.
+    /// 別の番号を持つ配線を固定したネットにつなぐと、振り直しでは固定の線番と印が付く。追い番では、その配線の番号は変わらない。
+    #[test]
+    fn a_numbered_wire_joined_to_a_marked_net_changes_only_when_renumbering() {
+        for (mode, expected) in [(RenumberMode::Renumber, "7"), (RenumberMode::Append, "3")] {
+            let (mut engine, sid, ids) = engine_with(vec![
+                wire(&[(0.0, 10.0), (20.0, 10.0)], Some("3")),
+                wire(&[(20.0, 10.0), (20.0, 40.0)], Some("7")),
+            ]);
+            set_number(&mut engine, sid, ids[1], Some("7"), Some(true));
+            renumber(&mut engine, Some(sid), mode, 1);
+            assert_eq!(numbers_of(&engine, sid, &ids), some(&[expected, "7"]), "{mode:?}");
+            assert_eq!(marked(&engine, sid, ids[0]), mode == RenumberMode::Renumber, "{mode:?}");
+        }
+    }
+
+    /// When a jumper joins wires numbered 5 and 6 and the 6 is fixed, top-up numbering gives an unnumbered wire on that side the number 6 and the mark, and undo removes both.
+    /// 渡りでつないだ線番5と6の配線のうち6が固定のとき、追い番では6の側の番号の無い配線に6と固定の印が付き、undoで両方とも外れる。
+    #[test]
+    fn append_marks_a_wire_that_takes_a_marked_number_in_a_net_with_two_numbers() {
+        let (mut engine, sid, ids) = jumpered(Some("5"), Some("6"), Some(None));
+        set_number(&mut engine, sid, ids[1], Some("6"), Some(true));
         renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
-        assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("7"));
-        assert_eq!(net_of(&engine, sid, ids[1]).as_deref(), Some("7"));
-        assert!(marked(&engine, sid, ids[0]));
-        engine.undo().unwrap();
-        assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("3"));
-        assert!(!marked(&engine, sid, ids[0]));
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["5", "6", "6"]));
+        assert_eq!(ids.iter().map(|id| marked(&engine, sid, *id)).collect::<Vec<_>>(), [false, true, true]);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["5", "6", ""]));
+        assert!(!marked(&engine, sid, ids[2]));
+    }
+
+    /// When a jumper joins two fixed numbers, renumbering keeps both and gives neither of them to another net.
+    /// 渡りでつないだ2つの線番がどちらも固定なら、振り直しでも両方の番号が残り、ほかのネットには使われない。
+    #[test]
+    fn renumber_keeps_two_marked_numbers_of_a_jumpered_net() {
+        let (mut engine, sid, ids) = jumpered(Some("5"), Some("6"), None);
+        set_number(&mut engine, sid, ids[0], Some("5"), Some(true));
+        set_number(&mut engine, sid, ids[1], Some("6"), Some(true));
+        let extra = wire(&[(0.0, 200.0), (20.0, 200.0)], None);
+        let extra_id = extra.id();
+        engine.execute(Command::AddEntity { sheet_id: sid, entity: extra }).unwrap();
+        renumber(&mut engine, Some(sid), RenumberMode::Renumber, 5);
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["5", "6"]));
+        assert_eq!(net_of(&engine, sid, extra_id).as_deref(), Some("7"));
     }
 
     /// The preview shows exactly what renumbering one sheet would write, including numbers reserved by other sheets and by fixed marks.
@@ -877,17 +973,27 @@ mod tests {
         assert_eq!(crate::xref::extract_netlist_project(engine.project()).nets.len(), 1);
     }
 
-    /// When two separate nets carry the same number (for example after a net was cut in two), append mode keeps it on the upper net and gives the lower one a new number.
-    /// 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など)、追い番では上のネットが番号を保ち、下のネットには新しい番号が付く。
+    /// When two separate nets carry the same number (for example after a net was cut in two), append mode leaves both as they are.
+    /// 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など) も、追い番ではどちらの番号も変わりません。
     #[test]
-    fn append_renumbers_the_second_net_with_a_duplicate_number() {
+    fn append_keeps_a_duplicate_number_on_two_nets() {
         let (mut engine, sid, ids) = engine_with(vec![
             wire(&[(0.0, 20.0), (20.0, 20.0)], Some("5")),
             wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5")),
         ]);
         renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
-        assert_eq!(net_of(&engine, sid, ids[1]).as_deref(), Some("5"));
-        assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("1"));
+        assert_eq!(numbers_of(&engine, sid, &ids), vec![Some("5".into()), Some("5".into())]);
+    }
+
+    /// In renumber mode, a number listed as fixed that is found on two separate nets stays on both.
+    /// 振り直しでは、固定する線番に指定した番号が別々の2つのネットにある場合、どちらのネットもその番号のままになります。
+    #[test]
+    fn renumber_keeps_a_duplicate_fixed_number_on_both_nets() {
+        let (engine, sid, _) = engine_with(vec![
+            wire(&[(0.0, 20.0), (20.0, 20.0)], Some("5")),
+            wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5")),
+        ]);
+        assert!(preview_renumber(engine.project(), Some(sid), RenumberMode::Renumber, 1, &fixed(&["5"])).is_empty());
     }
 
     /// The same hand-written name on two separate nets is left as it is.
@@ -990,10 +1096,10 @@ mod tests {
         assert_eq!(net_of(&engine, copy_id, extra_id), None);
     }
 
-    /// In append mode, a net numbered 5 gets a new number when another net on the sheet is labelled 5.
-    /// 追い番では、ラベル名が5のネットが別にあるとき、線番5のネットに新しい番号が付く。
+    /// In append mode, a net numbered 5 keeps its number even when another net on the sheet is labelled 5.
+    /// 追い番では、ラベル名が5のネットが別にあっても、線番5のネットの番号は変わりません。
     #[test]
-    fn append_renumbers_a_net_whose_number_is_the_label_of_another_net() {
+    fn append_keeps_a_number_that_is_the_label_of_another_net() {
         let label = Entity::NetLabel(NetLabel {
             id: Uuid::new_v4(),
             at: Point::new(0.0, 20.0),
@@ -1007,7 +1113,231 @@ mod tests {
             label,
         ]);
         renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
-        assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("1"));
-        assert_eq!(net_of(&engine, sid, ids[1]), None);
+        assert_eq!(numbers_of(&engine, sid, &ids[..2]), vec![Some("5".into()), None]);
+    }
+
+    /// 端子台 TB1 (端子1と2を渡りでつなぐ) と、端子ごとの左側の配線。3本目は端子2の配線の先につながる。
+    fn jumpered(first: Option<&str>, second: Option<&str>, third: Option<Option<&str>>) -> (Engine, SheetId, Vec<EntityId>) {
+        let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
+        let tb = SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "terminal_block_3p".into(),
+            at: Point::new(100.0, 50.0),
+            rotation: 0,
+            mirror: false,
+            reference: "TB1".into(),
+            value: String::new(),
+            attrs: [("jumpers".to_string(), "1-2".to_string())].into_iter().collect(),
+        };
+        let pins = crate::netlist::pin_positions(&tb, &def);
+        let left = |no: &str| {
+            pins.iter().filter(|(n, _)| n == no).map(|(_, p)| *p).min_by(|p, q| p.x.total_cmp(&q.x)).unwrap()
+        };
+        let (a, b) = (left("1"), left("2"));
+        let mut wires = vec![
+            wire(&[(a.x - 20.0, a.y), (a.x, a.y)], first),
+            wire(&[(b.x - 20.0, b.y), (b.x, b.y)], second),
+        ];
+        if let Some(net) = third {
+            wires.push(wire(&[(b.x - 20.0, b.y), (b.x - 20.0, b.y + 30.0)], net));
+        }
+        let ids: Vec<EntityId> = wires.iter().map(|e| e.id()).collect();
+        wires.push(Entity::Symbol(tb));
+        let (engine, sid, _) = engine_with(wires);
+        (engine, sid, ids)
+    }
+
+    fn some(numbers: &[&str]) -> Vec<Option<String>> {
+        numbers.iter().map(|n| (!n.is_empty()).then(|| n.to_string())).collect()
+    }
+
+    /// In append mode, wires numbered 5 and 6 keep their own numbers even when a jumper joins them into one net.
+    /// 追い番では、渡りで1つのネットになった線番5と6の配線は、どちらも番号が変わりません。
+    #[test]
+    fn append_keeps_both_numbers_of_a_jumpered_net() {
+        let (mut engine, sid, ids) = jumpered(Some("5"), Some("6"), None);
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["5", "6"]));
+    }
+
+    /// In a net with two numbers, an unnumbered wire gets the number of the wires it is directly connected to, not across the jumper.
+    /// 番号が2種類あるネットの番号の無い配線には、渡りを越えずに直接つながる配線の番号が付きます。
+    #[test]
+    fn append_gives_a_wire_the_number_of_its_own_side_of_a_jumper() {
+        let (mut engine, sid, ids) = jumpered(Some("5"), Some("6"), Some(None));
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["5", "6", "6"]));
+    }
+
+    /// An unnumbered wire whose own side of the jumper has no number stays unnumbered when the net has two numbers.
+    /// 番号が2種類あるネットで、渡りを越えずにつながる配線に番号が無い配線は、番号が無いままになります。
+    #[test]
+    fn append_leaves_a_wire_empty_when_its_side_has_no_number() {
+        let (mut engine, sid, ids) = jumpered(None, Some("5"), Some(Some("6")));
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["", "5", "6"]));
+    }
+
+    /// In append mode, wires numbered 5 and 6 that meet at a junction keep their numbers, and an unnumbered wire touching both stays empty.
+    /// 追い番では、接続点で出会う線番5と6の配線は番号が変わらず、両方につながる番号の無い配線は空のままになります。
+    #[test]
+    fn append_leaves_an_ambiguous_wire_at_a_junction_empty() {
+        let junction = Entity::Junction(Junction { id: Uuid::new_v4(), at: Point::new(20.0, 10.0) });
+        let (mut engine, sid, ids) = engine_with(vec![
+            wire(&[(0.0, 10.0), (20.0, 10.0)], Some("5")),
+            wire(&[(20.0, 10.0), (40.0, 10.0)], Some("6")),
+            wire(&[(20.0, 10.0), (20.0, 30.0)], None),
+            junction,
+        ]);
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(numbers_of(&engine, sid, &ids[..3]), some(&["5", "6", ""]));
+    }
+
+    /// In append mode, a number printed on a wire of a labelled net is not given to another net.
+    /// 追い番では、ネットラベルが付いたネットの配線に書いた番号は、ほかのネットには使いません。
+    #[test]
+    fn append_does_not_reuse_a_number_printed_on_a_labelled_net() {
+        let label = Entity::NetLabel(NetLabel {
+            id: Uuid::new_v4(),
+            at: Point::new(0.0, 20.0),
+            name: "P24".into(),
+            rotation: 0,
+            attrs: Default::default(),
+        });
+        let (mut engine, sid, ids) = engine_with(vec![
+            wire(&[(0.0, 10.0), (20.0, 10.0)], None),
+            wire(&[(0.0, 20.0), (20.0, 20.0)], Some("1")),
+            label,
+        ]);
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        assert_eq!(numbers_of(&engine, sid, &ids[..2]), some(&["2", "1"]));
+    }
+
+    /// Renumber mode gives all wires of a jumpered net one new number, even when they carried 5 and 6.
+    /// 振り直しでは、線番5と6だった渡りのネットの配線すべてに、同じ新しい番号が付きます。
+    #[test]
+    fn renumber_gives_a_jumpered_net_one_new_number() {
+        let (mut engine, sid, ids) = jumpered(Some("5"), Some("6"), None);
+        renumber(&mut engine, Some(sid), RenumberMode::Renumber, 1);
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["1", "1"]));
+    }
+
+    /// Undo after an append numbering of a net with two numbers puts every wire back as it was.
+    /// 番号が2種類あるネットの追い番を元に戻すと、すべての配線が実行前の状態に戻ります。
+    #[test]
+    fn undo_restores_a_net_with_two_numbers() {
+        let (mut engine, sid, ids) = jumpered(Some("5"), Some("6"), Some(None));
+        renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(numbers_of(&engine, sid, &ids), some(&["5", "6", ""]));
+    }
+
+    /// The append preview lists only the wire that gets a number, never a wire that already has one.
+    /// 追い番のプレビューには番号が付く配線だけが出て、番号のある配線は出ません。
+    #[test]
+    fn append_preview_never_lists_a_numbered_wire() {
+        let (engine, sid, ids) = jumpered(Some("5"), Some("6"), Some(None));
+        let changes = preview_renumber(engine.project(), Some(sid), RenumberMode::Append, 1, &fixed(&[]));
+        assert_eq!(changes, vec![WireNumberChange { sheet_id: sid, wire_id: ids[2], old: None, new: "6".into() }]);
+    }
+
+    /// The list of conflicts names each sheet and the numbers that meet in one net.
+    /// 食い違いの一覧には、シートと、1つのネットで出会っている番号が出ます。
+    #[test]
+    fn conflicting_numbers_are_listed_per_sheet() {
+        let (engine, sid, ids) = jumpered(Some("6"), Some("5"), None);
+        let found = renumber_conflicts(engine.project(), None);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].sheet_id, &found[0].conflicts[0].numbers), (sid, &vec!["5".to_string(), "6".to_string()]));
+        assert_eq!(found[0].conflicts[0].wire_ids.len(), ids.len());
+    }
+
+    /// A drawing whose nets each carry one number has no conflicts to report.
+    /// どのネットの番号も1種類の図面では、食い違いは出ません。
+    #[test]
+    fn a_clean_drawing_has_no_conflicts() {
+        let (engine, sid, _) = jumpered(Some("5"), Some("5"), None);
+        assert!(renumber_conflicts(engine.project(), Some(sid)).is_empty());
+    }
+
+    /// Asking for the conflicts of a sheet that does not exist gives an empty list.
+    /// 存在しないシートの食い違いを調べると、空の一覧になります。
+    #[test]
+    fn conflicts_of_an_unknown_sheet_are_empty() {
+        let (engine, _, _) = jumpered(Some("5"), Some("6"), None);
+        assert!(renumber_conflicts(engine.project(), Some(Uuid::new_v4())).is_empty());
+    }
+
+    /// 2枚のシートに線番の無い横線を3本ずつ置き、1枚目に`first`の線番を書いた図面。
+    fn two_sheets(first: [&str; 3]) -> (Engine, SheetId, SheetId, Vec<EntityId>) {
+        let (engine, s1, _) = engine_with(vec![
+            wire(&[(0.0, 10.0), (20.0, 10.0)], Some(first[0])),
+            wire(&[(0.0, 20.0), (20.0, 20.0)], Some(first[1])),
+            wire(&[(0.0, 30.0), (20.0, 30.0)], Some(first[2])),
+        ]);
+        let mut project = engine.project().clone();
+        let mut second = Sheet::new("2", PaperSize::A3, Orientation::Landscape);
+        let mut ids = Vec::new();
+        for y in [10.0, 20.0, 30.0] {
+            let e = wire(&[(0.0, y), (20.0, y)], None);
+            ids.push(e.id());
+            second.entities.insert(e.id(), e);
+        }
+        let s2 = second.id;
+        project.sheets.push(second);
+        (Engine::new(project), s1, s2, ids)
+    }
+
+    /// Previewing one sheet skips the numbers used on the other sheets.
+    /// 1枚のシートだけのプレビューでは、ほかのシートで使っている番号を避けた番号が出ます。
+    #[test]
+    fn preview_of_one_sheet_skips_numbers_used_on_other_sheets() {
+        for mode in [RenumberMode::Append, RenumberMode::Renumber] {
+            let (engine, _, s2, ids) = two_sheets(["1", "2", "4"]);
+            let changes = preview_renumber(engine.project(), Some(s2), mode, 1, &fixed(&[]));
+            let new: Vec<(EntityId, &str)> = changes.iter().map(|c| (c.wire_id, c.new.as_str())).collect();
+            assert_eq!(new, vec![(ids[0], "3"), (ids[1], "5"), (ids[2], "6")], "{mode:?}");
+        }
+    }
+
+    /// Applying the preview of one sheet gives the same drawing as actually numbering that sheet.
+    /// 1枚のシートのプレビューを反映した図面は、そのシートを実際に採番した図面と同じになります。
+    #[test]
+    fn preview_of_one_sheet_matches_numbering_that_sheet() {
+        for mode in [RenumberMode::Append, RenumberMode::Renumber] {
+            let (engine, s1, s2, _) = two_sheets(["1", "P24", "4"]);
+            for target in [s1, s2] {
+                let mut applied = Engine::new(engine.project().clone());
+                for command in changes_to_commands(&preview_renumber(engine.project(), Some(target), mode, 1, &fixed(&[]))) {
+                    applied.execute(command).unwrap();
+                }
+                let mut numbered = Engine::new(engine.project().clone());
+                renumber(&mut numbered, Some(target), mode, 1);
+                assert_eq!(
+                    serde_json::to_value(&applied.project().sheets).unwrap(),
+                    serde_json::to_value(&numbered.project().sheets).unwrap(),
+                    "{mode:?}"
+                );
+            }
+        }
+    }
+
+    /// Previewing a sheet does not avoid the numbers on its own layout-comparison copy, which is the same circuit.
+    /// シートのプレビューでは、同じ回路である配置比較用の複製シートの番号は避けません。
+    #[test]
+    fn preview_of_one_sheet_ignores_its_own_layout_copy() {
+        let (engine, s1, s2, ids) = two_sheets(["1", "2", "3"]);
+        let mut project = engine.project().clone();
+        project.sheet_mut(s1).unwrap().variant_of = Some(s2);
+        let changes = preview_renumber(&project, Some(s2), RenumberMode::Append, 1, &fixed(&[]));
+        assert_eq!(changes.iter().map(|c| (c.wire_id, c.new.as_str())).collect::<Vec<_>>(), vec![(ids[0], "1"), (ids[1], "2"), (ids[2], "3")]);
+    }
+
+    /// Previewing a sheet that does not exist gives an empty list.
+    /// 存在しないシートのプレビューは、空の一覧になります。
+    #[test]
+    fn preview_of_an_unknown_sheet_is_empty() {
+        let (engine, _, _, _) = two_sheets(["1", "2", "3"]);
+        assert!(preview_renumber(engine.project(), Some(Uuid::new_v4()), RenumberMode::Append, 1, &fixed(&[])).is_empty());
     }
 }

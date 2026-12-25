@@ -1,7 +1,7 @@
 ---
 id: TC-REPORT-006
-title: 部品表でリレーのコイルと接点が別の行になる
-objective: 部品表 (BOM)がCSVで書き出されることを確認する
+title: 部品表でリレーのコイルと接点が1台になる
+objective: 同じ参照記号のコイルと接点が1台として数えられることを確認する
 priority: medium
 platforms: [macos, windows, linux]
 howto: how-to/reports/bom
@@ -29,4 +29,4 @@ howto: how-to/reports/bom
 ## Step
 作成した bom-relay.csv を開く
 ## Expect
-参照記号 K1 がコイルの行と接点の行の2行に分かれて出力されている
+型番 DEMO-RY-24 の行の参照記号が K1、数量が 1 で出力され、K1 の接点だけの行はない

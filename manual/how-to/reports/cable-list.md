@@ -56,7 +56,7 @@
 | シールド | シールドがある場合は「あり」、接地している場合は「あり (接地)」 |
 | シート | ケーブルがあるシートの名前 |
 
-行はケーブルの参照記号の順に並びます。ケーブルがないプロジェクトでは、見出し行だけを出力します。ケーブルの配置は{doc}`/how-to/wiring/cable`を参照してください。
+行はケーブルの参照記号の番号の順に並びます（W2はW10より前）。ケーブルがないプロジェクトでは、見出し行だけを出力します。ケーブルの配置は{doc}`/how-to/wiring/cable`を参照してください。
 
 ## コマンドラインで書き出す
 
@@ -68,5 +68,5 @@ madake export cable-list ~/madakecad-demo/cable-list.csv
 
 ## テストケース
 
-```{testcase-links} TC-REPORT-007
+```{testcase-links} TC-REPORT-007 TC-REPORT-020
 ```

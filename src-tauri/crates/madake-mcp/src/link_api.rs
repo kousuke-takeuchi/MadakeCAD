@@ -995,11 +995,12 @@ async fn get_terminal_check(
 #[derive(Deserialize)]
 struct ExportReportBody {
     path: String,
-    /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring`)。
+    /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `plc-assignments`)。
     kind: madake_core::report_sheet::ReportKind,
     /// 出力形式 (`csv` / `pdf`)。
     format: madake_core::report_sheet::ReportFormat,
     /// 端子台チャート・端子接続図の対象を1つの端子台に絞る場合のentity id。
+    /// `plc-assignments`ではPLCモジュールのシンボルのentity id (モジュールが1つなら省略できる)。
     #[serde(default)]
     entity_id: Option<Uuid>,
 }

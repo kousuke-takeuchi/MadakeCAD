@@ -21,6 +21,7 @@ from .linking import (
     placement_of,
     remove_mech_link_command,
     set_mech_link_command,
+    untag_objects,
     wire_length_commands,
     wire_rows,
 )
@@ -383,7 +384,24 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             self._status.setText("Select a linked row")
             return
         if self._send([remove_mech_link_command(row.entity_id)]):
-            self._status.setText(f"Unlinked {row.linked_object}")
+            # The id comes off the FreeCAD objects too; otherwise the next
+            # "write back lengths" would measure the route and link it again.
+            _changed, failed = untag_objects(self._open_objects(), row.entity_id, MADAKE_ID_PROPERTY)
+            self.refresh()  # the table follows at once, also with "Follow live" off (refresh rewrites the status line, so it goes first)
+            if failed:
+                self._status.setText(
+                    f"Unlinked {row.linked_object}, but madake_id could not be removed from: {', '.join(failed)}. "
+                    "Clear that property by hand, or the next length write-back links it again"
+                )
+            else:
+                self._status.setText(f"Unlinked {row.linked_object}")
+
+    @staticmethod
+    def _open_objects() -> list:
+        """Every object of every document open in FreeCAD."""
+        import FreeCAD  # type: ignore
+
+        return [obj for doc in FreeCAD.listDocuments().values() for obj in doc.Objects]
 
     def write_back_lengths(self):
         """Measure every route object tagged with a wire's madake_id and write the lengths to MadakeCAD."""

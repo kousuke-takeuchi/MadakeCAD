@@ -1,32 +1,22 @@
 ---
 id: TC-FILE-010
-title: 未保存の状態でCmd+Qを押すと確認が表示される
-objective: macOSのメニューとショートカットによる終了で未保存の編集が黙って失われないことを確認する
+title: 確認の画面の［保存］で保存してから操作が続く
+objective: 保存を選択すると変更が保存されてから新規作成されることを確認する
 priority: high
-platforms: [macos]
+platforms: [macos, windows, linux]
 howto: how-to/file/save-project
 ---
 # Setup
-- demo-conveyor.mdkproj を開いている
-- 「制御回路」シートでシンボルを1つ削除し、保存していない
+- demo-conveyor.mdkproj のコピー confirm-save.mdkproj を開いている
+- 「制御回路」シートでシンボル L1 を削除し、保存していない
 
 # Test
 ## Step
-`Cmd+Q` を押す
+［ホーム］タブの［新規］をクリックし、確認の画面で［保存］をクリックする
 ## Expect
-「未保存の変更」の確認が表示され、「demo-conveyor.mdkproj」への変更を保存するかどうかを尋ねられる
+新しいプロジェクトが表示される
 
 ## Step
-［キャンセル］をクリックする
+confirm-save.mdkproj を開く
 ## Expect
-アプリは終了せず、編集内容が表示されたままになる
-
-## Step
-メニューバーの［MadakeCAD］→［Quit MadakeCAD］を選択する
-## Expect
-同じ確認が表示される
-
-## Step
-［保存しない］をクリックする
-## Expect
-アプリが終了する。もう一度起動して demo-conveyor.mdkproj を開くと、削除したシンボルが残っている
+L1 は表示されず、タイトルに［保存済み］と表示される
