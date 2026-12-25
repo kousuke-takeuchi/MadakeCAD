@@ -159,4 +159,116 @@ describe("deciding what a wheel event does", () => {
     });
     expect(action).toEqual({ kind: "pan", dx: 0, dy: -4 });
   });
+
+  // ja: Shift を押しながらのマウスホイール (macOS では横方向の移動量として届く) は、表示を横へ移動する
+  it("pans sideways for a shift-wheel that arrives as a horizontal movement", () => {
+    const a = new WheelClassifier().classify(ev({ deltaX: 100, deltaY: 0, wheelDeltaY: 0 }));
+    expect(a).toEqual({ kind: "pan", dx: -100, dy: 0 });
+  });
+
+  // ja: Ctrl を押しながらの行単位のマウスホイールは、3行を1段として拡大縮小する
+  it("zooms one step per three lines for a line-mode wheel with Ctrl held", () => {
+    const a = new WheelClassifier().classify(ev({ deltaY: -3, deltaMode: 1, ctrlKey: true }));
+    expect(a).toEqual({ kind: "zoom", factor: 1.15 });
+  });
+
+  // ja: ピンチ (Ctrl 付きで届く細かい移動量) は、wheelDeltaY の値に関係なく指の動きの量で拡大縮小する
+  it("zooms a ctrl pinch by its movement whatever the legacy delta says", () => {
+    const a = new WheelClassifier().classify(ev({ deltaY: -2.5, ctrlKey: true, wheelDeltaY: 120 }));
+    if (a.kind !== "zoom") throw new Error("not a zoom");
+    expect(a.factor).toBeCloseTo(Math.exp(0.025));
+  });
+
+  // ja: 移動量が数値でないイベントでは、表示を動かさない
+  it("does nothing for an event whose movement is not a number", () => {
+    const c = new WheelClassifier();
+    expect(c.classify(ev({ deltaY: Number.NaN }))).toEqual({ kind: "pan", dx: 0, dy: 0 });
+    expect(c.classify(ev({ deltaX: Number.POSITIVE_INFINITY, ctrlKey: true }))).toEqual({ kind: "pan", dx: 0, dy: 0 });
+  });
+});
+
+describe("deciding what a WebKit pinch gesture does", () => {
+  const start = (scale = 1, timeStamp = 0) => ({ phase: "start" as const, scale, timeStamp });
+  const change = (scale: number, timeStamp = 16) => ({ phase: "change" as const, scale, timeStamp });
+
+  // ja: 指を置いただけ (ジェスチャの開始) では拡大縮小しない
+  it("does not zoom when the gesture starts", () => {
+    expect(new WheelClassifier().pinch(start())).toBeNull();
+  });
+
+  // ja: 指を開くと、開いた割合だけ拡大する
+  it("zooms in by how far the fingers opened", () => {
+    const c = new WheelClassifier();
+    c.pinch(start());
+    expect(c.pinch(change(1.2))).toBeCloseTo(1.2);
+  });
+
+  // ja: 指を閉じると、閉じた割合だけ縮小する
+  it("zooms out by how far the fingers closed", () => {
+    const c = new WheelClassifier();
+    c.pinch(start());
+    expect(c.pinch(change(0.8))).toBeCloseTo(0.8);
+  });
+
+  // ja: 続けて届くイベントでは、前のイベントからの変化分だけ拡大する (合計が指の開き具合と同じになる)
+  it("applies only the change since the previous event", () => {
+    const c = new WheelClassifier();
+    c.pinch(start());
+    const first = c.pinch(change(1.2, 16))!;
+    const second = c.pinch(change(1.5, 32))!;
+    expect(second).toBeCloseTo(1.25);
+    expect(first * second).toBeCloseTo(1.5);
+  });
+
+  // ja: 1回のイベントでは、2倍・半分までしか拡大縮小しない
+  it("limits one event to between half and double", () => {
+    const c = new WheelClassifier();
+    c.pinch(start());
+    expect(c.pinch(change(10))).toBe(2);
+    c.pinch(start());
+    expect(c.pinch(change(0.01))).toBe(0.5);
+  });
+
+  // ja: 指の開き具合が変わらないイベントでは何もしない
+  it("does nothing when the scale did not change", () => {
+    const c = new WheelClassifier();
+    c.pinch(start());
+    expect(c.pinch(change(1))).toBeNull();
+  });
+
+  // ja: 新しいピンチを始めると、前のピンチの開き具合を引き継がない
+  it("starts each gesture from its own scale", () => {
+    const c = new WheelClassifier();
+    c.pinch(start());
+    c.pinch(change(2));
+    c.pinch(start(1, 1000));
+    expect(c.pinch(change(1.1, 1016))).toBeCloseTo(1.1);
+  });
+
+  // ja: 同じピンチが Ctrl+ホイールでも届く環境では、ジェスチャイベントの側では拡大しない (2回拡大しない)
+  it("leaves the zoom to ctrl-wheel events when the same pinch arrives both ways", () => {
+    const c = new WheelClassifier();
+    c.pinch(start(1, 1000));
+    c.classify(ev({ deltaY: -5, ctrlKey: true, timeStamp: 1010 }));
+    expect(c.pinch(change(1.05, 1016))).toBeNull();
+  });
+
+  // ja: Ctrl+ホイールの拡大から250ミリ秒たてば、ジェスチャイベントのピンチで拡大できる
+  it("zooms from gesture events again 250 ms after a ctrl-wheel zoom", () => {
+    const c = new WheelClassifier();
+    c.classify(ev({ deltaY: -5, ctrlKey: true, timeStamp: 1000 }));
+    c.pinch(start(1, 1250));
+    expect(c.pinch(change(1.1, 1266))).toBeCloseTo(1.1);
+  });
+
+  // ja: 開き具合が0以下や数値でないイベントは無視する
+  it("ignores a scale that is zero, negative or not a number", () => {
+    const c = new WheelClassifier();
+    c.pinch(start());
+    expect(c.pinch(change(0))).toBeNull();
+    expect(c.pinch(change(-1))).toBeNull();
+    expect(c.pinch(change(Number.NaN))).toBeNull();
+    // 無視したイベントは基準を変えない
+    expect(c.pinch(change(1.5))).toBeCloseTo(1.5);
+  });
 });

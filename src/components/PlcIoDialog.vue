@@ -14,6 +14,7 @@ import { usePlcIoStore } from "../stores/plcIo";
 import { inlineErrorText } from "../composables/errorText";
 import { useUiStore } from "../stores/ui";
 
+import { useModal } from "./modalRegistry";
 const plc = usePlcIoStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
@@ -80,6 +81,9 @@ function openGenerate() {
   plc.openGenerate();
   ui.log(t("plcIo.generateOpenLog", { reference: plc.moduleRef ?? "" }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => plc.open, close);
 </script>
 
 <template>

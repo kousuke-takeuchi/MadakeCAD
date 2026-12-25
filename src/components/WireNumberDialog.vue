@@ -9,6 +9,7 @@ import { useI18n } from "vue-i18n";
 import { useUiStore } from "../stores/ui";
 import { useWireNumbersStore } from "../stores/wireNumbers";
 
+import { useModal } from "./modalRegistry";
 const wireNumbers = useWireNumbersStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -36,6 +37,9 @@ async function run() {
       : t("wireNumbers.doneProjectLog", { count }),
   );
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => wireNumbers.open, cancel);
 </script>
 
 <template>

@@ -15,6 +15,7 @@ import { useMacrosStore } from "../stores/macros";
 import { useUiStore } from "../stores/ui";
 import MacroPreview from "./MacroPreview.vue";
 
+import { useModal } from "./modalRegistry";
 const macros = useMacrosStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -80,6 +81,9 @@ function report(result: Awaited<ReturnType<typeof macros.save>>) {
   }
   ui.log(t("macros.savedLog", { name: result.macro.name, path: result.path }));
 }
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => macros.saveOpen, () => macros.cancelSave());
 </script>
 
 <template>

@@ -612,9 +612,11 @@
     "valueSetNeedsKeys": "Weisen Sie mindestens einem Feld einen Schlüssel zu, um einen Wertesatz anzulegen.",
     "place": "Platzieren (R = drehen / Tab = Variante)",
     "placeLog": "Makro „{name}“ wird platziert: Position anklicken (R: drehen, Tab: nächste Variante, Esc: abbrechen)",
+    "placeMirrorLog": "Makro „{name}“ wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Tab: nächste Variante, Esc: abbrechen)",
     "issue": "Makro konnte nicht gelesen werden: {path} ({message})",
     "copiedLog": "{count} Elemente kopiert: Cmd+V zum Einfügen (Betriebsmittelkennzeichen werden neu nummeriert)",
     "pasteLog": "Einfügeposition anklicken (R: drehen, Esc: abbrechen)",
+    "pasteMirrorLog": "Position zum Einfügen anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
     "folderOpenedLog": "Makros: {path} geöffnet",
     "folderHintLog": "Makros: Ihre Makros liegen in {path}"
   },
@@ -713,6 +715,7 @@
     "partsDb": "Bauteildatenbank (gemeinsamer Stamm)",
     "partsHint": "Beim Platzieren eines Bauteils werden Artikelnummer und Bemessungswerte eingetragen (Bauteile mit madake parts oder im KI-Chat anlegen)",
     "placeLog": "Symbol wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
+    "placeNamedLog": "Symbol „{name}“ wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
     "placePartLog": "Bauteil {part} wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
     "noSymbolLog": "Bauteil {part}: kein Standardsymbol, oder das Symbol ist unbekannt (symbol_id: {symbol})",
     "terminalBlock": "Klemmleiste (N Pole)",
@@ -1524,7 +1527,11 @@
     "importFailed": "Die Datei konnte nicht importiert werden",
     "exportFailed": "Die Datei konnte nicht exportiert werden",
     "reportFailed": "Die Auswertung konnte nicht erstellt werden",
-    "newFailed": "Das neue Projekt konnte nicht erstellt werden"
+    "newFailed": "Das neue Projekt konnte nicht erstellt werden",
+    "symbolsLoadFailed": "Die Symbolliste konnte nicht geladen werden",
+    "frameTemplatesLoadFailed": "Die Rahmenvorlagen konnten nicht geladen werden",
+    "frameTemplatesFallback": "Die Zeichnung wird mit dem Standardrahmen JIS A3 angezeigt.",
+    "macroInsertFailed": "Das Makro konnte nicht eingefügt werden"
   },
   "failure": {
     "notFoundRead": "Die Datei wurde nicht gefunden. Möglicherweise wurde sie verschoben oder gelöscht.",
@@ -1845,7 +1852,8 @@
   },
   "ui": {
     "welcome": "W: Leitung / Entf: Löschen / Cmd+Z (Strg+Z): Rückgängig / F: Blatt einpassen",
-    "wireHint": "Leitung: Klicken setzt Punkte. Eingabe oder Rechtsklick beendet, Esc bricht ab, / wechselt die Knickrichtung"
+    "wireHint": "Leitung: Klicken setzt Punkte. Eingabe oder Rechtsklick beendet, Esc bricht ab, / wechselt die Knickrichtung",
+    "transformSkippedLog": "{count} ausgewählte Elemente wurden nicht geändert: Eine DIN-Schiene kann nicht gedreht werden, und ein an ein Bauteil gebundenes Schild folgt dem Bauteil"
   },
   "cable": {
     "kindLabel": "Cable",

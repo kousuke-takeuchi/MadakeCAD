@@ -5,6 +5,9 @@
 import { deviceDescriptions } from "../canvas/panelMarks";
 import { defineStore } from "pinia";
 import { useProjectFileStore } from "./projectFile";
+import { useToastsStore } from "./toasts";
+import { errorText } from "../composables/errorText";
+import { i18n } from "../i18n";
 import { resolveInstanceDef, resolveSymbolDef } from "../canvas/dynamicSymbol";
 import {
   sheetCoilLocations,
@@ -68,6 +71,17 @@ interface DocumentState {
   resyncing: boolean;
   /** 読み直しの途中で、また読み直しが必要になった。 */
   resyncAgain: boolean;
+}
+
+/** 履歴の状態を問い合わせた回数 (最後の問い合わせを見分ける)。 */
+let historyRequests = 0;
+
+/**
+ * 問い合わせ中のundo/redoの可否を捨てる。自分の編集や読み込みで可否を直接決めた直後に、
+ * それより前に出した問い合わせの古い答えが上書きしないようにする。
+ */
+export function dropPendingHistory() {
+  historyRequests++;
 }
 
 export const useDocumentStore = defineStore("document", {
@@ -194,8 +208,13 @@ export const useDocumentStore = defineStore("document", {
     async reloadSymbols(): Promise<SymbolDef[]> {
       try {
         this.symbols = await ipc.listSymbols();
-      } catch {
-        // 一覧が読めなくても図面は開いたままにする (次の保存でまた試す)
+      } catch (e) {
+        // 一覧が読めなくても図面は開いたままにする (次の保存でまた試す)。読めなかったことは伝える
+        useToastsStore().push({
+          kind: "err",
+          title: i18n.global.t("toast.symbolsLoadFailed"),
+          body: errorText(e, "read"),
+        });
       }
       return this.symbols;
     },
@@ -209,8 +228,14 @@ export const useDocumentStore = defineStore("document", {
         const list = await ipc.listFrameTemplates();
         this.frameTemplates = list.templates;
         return list;
-      } catch {
+      } catch (e) {
         this.frameTemplates = [];
+        // 図面は同梱の図枠で描けるので警告にとどめる
+        useToastsStore().push({
+          kind: "warn",
+          title: i18n.global.t("toast.frameTemplatesLoadFailed"),
+          body: `${errorText(e, "read")} ${i18n.global.t("toast.frameTemplatesFallback")}`,
+        });
         return { templates: [], issues: [] };
       }
     },
@@ -331,6 +356,7 @@ export const useDocumentStore = defineStore("document", {
           if (snapshot.revision < this.revision) continue;
           this.project = snapshot.project;
           this.revision = snapshot.revision;
+          dropPendingHistory();
           this.canUndo = snapshot.can_undo;
           this.canRedo = snapshot.can_redo;
           const sheet =
@@ -351,9 +377,11 @@ export const useDocumentStore = defineStore("document", {
      * AIや外部ツールの編集はpatchだけが届くので、こちらで数えていると可否がずれる。
      */
     async refreshHistory() {
+      const request = ++historyRequests;
       try {
         const state = await ipc.historyState();
-        if (!state) return;
+        // 続けて問い合わせたときは、最後の問い合わせの答えだけを使う (古い答えが後から届いても戻さない)
+        if (!state || request !== historyRequests) return;
         this.canUndo = state.can_undo;
         this.canRedo = state.can_redo;
       } catch {
@@ -377,6 +405,7 @@ export const useDocumentStore = defineStore("document", {
      */
     applyEdit(patch: Patch) {
       this.applyPatch(patch);
+      dropPendingHistory();
       this.canUndo = true;
       this.canRedo = false;
     },

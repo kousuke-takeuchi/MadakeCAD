@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import { useUnsavedConfirmStore } from "../stores/unsavedConfirm";
 import { modalKeyGuard, nextFocusIndex } from "./modalKeyGuard";
 
+import { useModal } from "./modalRegistry";
 const confirm = useUnsavedConfirmStore();
 const { t } = useI18n();
 const dialog = ref<HTMLElement | null>(null);
@@ -44,6 +45,9 @@ watch(
     previousFocus = null;
   },
 );
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => confirm.name !== null, () => confirm.answer("cancel"));
 </script>
 
 <template>
