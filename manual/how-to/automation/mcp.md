@@ -74,6 +74,7 @@ MCPクライアントから図面を読み取り、編集できます。編集�
 |---|---|
 | `execute_commands` | 編集コマンドの列を実行します。シート、表題欄、線番、端子台、盤レイアウトも編集できます。 |
 | `place_symbol` | シンボルを配置し、ピンの位置を返します。 |
+| `transform_entities` | 要素を移動、回転、反転します。部品に接続している配線は追従します（{doc}`/how-to/automation/cli-transform`）。 |
 | `draw_wire` | 配線を描きます。 |
 | `get_pins` | 配置済みの部品のピンを返します。 |
 | `connect_pins` | 2本のピンを名前で指定して配線します。 |
@@ -106,7 +107,7 @@ MCPクライアントから図面を読み取り、編集できます。編集�
 | `apply_template` | 開始テンプレートをシートに適用します。 |
 | `list_macros` | 回路マクロの一覧を返します。 |
 | `save_macro` | 図面の一部を回路マクロとして保存します。 |
-| `apply_macro` | 回路マクロをシートに挿入します。 |
+| `apply_macro` | 回路マクロをシートに挿入します。`mirror_x`、`mirror_y` で反転して挿入できます。 |
 
 ### PLC、端子台、部品DB
 
@@ -139,5 +140,5 @@ MCPクライアントから図面を読み取り、編集できます。編集�
 
 ## テストケース
 
-```{testcase-links} TC-MCP-001 TC-MCP-002 TC-MCP-003 TC-MCP-004 TC-MCP-005
+```{testcase-links} TC-MCP-001 TC-MCP-002 TC-MCP-003 TC-MCP-004 TC-MCP-005 TC-MCP-006
 ```

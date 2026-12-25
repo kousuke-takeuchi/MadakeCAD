@@ -13,6 +13,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use madake_core::macros::Mirror;
 use madake_core::{resolve_symbol, sheet_symbol_defs, Command, EditOrigin, Engine, Entity, Patch, Point, SymbolInstance, Wire};
 use axum::response::IntoResponse;
 use rmcp::handler::server::wrapper::Parameters;
@@ -578,7 +579,23 @@ impl SharedDoc {
         rotation: u16,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::macros::apply(
+        self.apply_macro_mirrored(macro_id, variant, value_set, sheet_id, at, rotation, Mirror::default(), origin)
+    }
+
+    /// [`Self::apply_macro`]の反転つき (反転してから回す)。
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_macro_mirrored(
+        &self,
+        macro_id: &str,
+        variant: Option<&str>,
+        value_set: Option<&str>,
+        sheet_id: Uuid,
+        at: Point,
+        rotation: u16,
+        mirror: Mirror,
+        origin: EditOrigin,
+    ) -> madake_core::Result<Patch> {
+        let patch = madake_core::macros::apply_mirrored(
             &mut self.engine.lock().unwrap(),
             macro_id,
             variant,
@@ -586,6 +603,7 @@ impl SharedDoc {
             sheet_id,
             at,
             rotation,
+            mirror,
             origin,
         )?;
         let _ = self.patches.send(patch.clone());
@@ -607,7 +625,23 @@ impl SharedDoc {
         rotation: u16,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::macros::insert_macro(
+        self.insert_macro_mirrored(m, variant, value_set, sheet_id, at, rotation, Mirror::default(), origin)
+    }
+
+    /// [`Self::insert_macro`]の反転つき (反転してから回す)。
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_macro_mirrored(
+        &self,
+        m: &madake_core::macros::Macro,
+        variant: Option<&str>,
+        value_set: Option<&str>,
+        sheet_id: Uuid,
+        at: Point,
+        rotation: u16,
+        mirror: Mirror,
+        origin: EditOrigin,
+    ) -> madake_core::Result<Patch> {
+        let patch = madake_core::macros::insert_macro_mirrored(
             &mut self.engine.lock().unwrap(),
             m,
             variant,
@@ -615,6 +649,7 @@ impl SharedDoc {
             sheet_id,
             at,
             rotation,
+            mirror,
             origin,
         )?;
         let _ = self.patches.send(patch.clone());
@@ -1087,6 +1122,23 @@ pub struct ApplyMacroParams {
     pub at: Point,
     /// 回転角。0/90/180/270。省略時は0。
     pub rotation: Option<u16>,
+    /// 左右反転して挿入する (基準点を中心に、回転の前に反転する)。省略時はfalse。
+    pub mirror_x: Option<bool>,
+    /// 上下反転して挿入する。省略時はfalse。
+    pub mirror_y: Option<bool>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct TransformEntitiesParams {
+    /// 対象のシートID。省略時は先頭シート。
+    pub sheet_id: Option<Uuid>,
+    /// 対象のエンティティid。
+    pub ids: Vec<Uuid>,
+    /// 操作。{"kind":"translate","dx":mm,"dy":mm} / {"kind":"rotate"} (+90度) / {"kind":"mirror_x"} (左右反転) / {"kind":"mirror_y"} (上下反転)。
+    /// 回転・反転の基準点 pivot={"x","y"} は省略できる (部品1つならその配置点、それ以外は選んだものの中心をグリッドに合わせた点)。
+    pub transform: madake_core::transform::Transform,
+    /// 部品のピンにつながった配線を追従させる。省略時はtrue。
+    pub follow_wires: Option<bool>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -1397,6 +1449,26 @@ impl MadakeMcp {
     }
 
     #[tool(
+        description = "図面の要素を移動・90度回転・左右反転・上下反転する (transform_entities コマンド)。部品のピンにつながった配線は追従し、必要な接続点も足される (follow_wires=false で部品だけを動かす)。undo一発で戻る。無いid、DINレールを含む回転、部品を含めない寸法線の回転は、何も変えずに拒否する。文字・表・単独の銘板は位置だけが移り、向きは変わらない"
+    )]
+    fn transform_entities(
+        &self,
+        Parameters(p): Parameters<TransformEntitiesParams>,
+    ) -> Result<String, ErrorData> {
+        let sheet_id = self.resolve_sheet(p.sheet_id)?;
+        let patch = self
+            .doc
+            .execute(Command::TransformEntities {
+                sheet_id,
+                ids: p.ids,
+                transform: p.transform,
+                follow_wires: p.follow_wires.unwrap_or(true),
+            })
+            .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        json_ok(&patch)
+    }
+
+    #[tool(
         description = "開始テンプレート(白紙から作図を始めるための回路の雛形)の一覧を返す。各テンプレートはid・名称(英/日)・説明・入っているコマンド数を持つ。同梱は24V制御基本・モータ起動回路・非常停止回路で、ユーザーが~/MadakeCAD/templates/へ置いたテンプレートも含む。適用はapply_template"
     )]
     fn list_templates(&self) -> Result<String, ErrorData> {
@@ -1505,13 +1577,14 @@ impl MadakeMcp {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         let patch = self
             .doc
-            .apply_macro(
+            .apply_macro_mirrored(
                 &p.macro_id,
                 p.variant.as_deref(),
                 p.value_set.as_deref(),
                 sheet_id,
                 p.at,
                 p.rotation.unwrap_or(0),
+                Mirror { x: p.mirror_x.unwrap_or(false), y: p.mirror_y.unwrap_or(false) },
                 self.doc.mcp_origin(),
             )
             .map_err(internal)?;
