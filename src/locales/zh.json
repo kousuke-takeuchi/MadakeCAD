@@ -713,6 +713,7 @@
     "partsDb": "元件数据库(共享主数据)",
     "partsHint": "放置元件时会自动填入型号和额定值(可通过 madake parts 或 AI 聊天登记元件)",
     "placeLog": "正在放置符号: 点击位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
+    "placeNamedLog": "正在放置符号“{name}”: 点击位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
     "placePartLog": "正在放置元件 {part}: 点击位置(R: 旋转,X / Y: 镜像,Esc: 取消)",
     "noSymbolLog": "元件 {part}: 未设置默认符号,或符号未知 (symbol_id: {symbol})",
     "terminalBlock": "端子排(N 极)",
@@ -1524,7 +1525,11 @@
     "importFailed": "无法导入文件",
     "exportFailed": "无法导出文件",
     "reportFailed": "无法生成报表",
-    "newFailed": "无法创建新项目"
+    "newFailed": "无法创建新项目",
+    "symbolsLoadFailed": "无法加载符号列表",
+    "frameTemplatesLoadFailed": "无法加载图框模板列表",
+    "frameTemplatesFallback": "图纸将使用标准图框 (JIS A3) 显示。",
+    "macroInsertFailed": "无法插入宏"
   },
   "failure": {
     "notFoundRead": "找不到文件。文件可能已被移动或删除。",

@@ -713,6 +713,7 @@
     "partsDb": "Base de datos de piezas (maestro compartido)",
     "partsHint": "Al colocar una pieza se rellenan su número de pieza y sus características (registre piezas con madake parts o con el chat de IA)",
     "placeLog": "Colocando un símbolo: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
+    "placeNamedLog": "Colocando el símbolo \"{name}\": haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "placePartLog": "Colocando la pieza {part}: haga clic en una posición (R: rotar, X / Y: reflejar, Esc: cancelar)",
     "noSymbolLog": "Pieza {part}: no tiene símbolo predeterminado o el símbolo es desconocido (symbol_id: {symbol})",
     "terminalBlock": "Bornera (N polos)",
@@ -1524,7 +1525,11 @@
     "importFailed": "No se pudo importar el archivo",
     "exportFailed": "No se pudo exportar el archivo",
     "reportFailed": "No se pudo crear el informe",
-    "newFailed": "No se pudo crear el proyecto nuevo"
+    "newFailed": "No se pudo crear el proyecto nuevo",
+    "symbolsLoadFailed": "No se pudo cargar la lista de símbolos",
+    "frameTemplatesLoadFailed": "No se pudieron cargar las plantillas de marco",
+    "frameTemplatesFallback": "El dibujo se muestra con el marco estándar JIS A3.",
+    "macroInsertFailed": "No se pudo insertar la macro"
   },
   "failure": {
     "notFoundRead": "No se encontró el archivo. Es posible que se haya movido o eliminado.",

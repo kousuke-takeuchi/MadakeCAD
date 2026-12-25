@@ -713,6 +713,7 @@
     "partsDb": "Parts database (shared master)",
     "partsHint": "Placing a part fills in its part number and rating (register parts with madake parts or the AI chat)",
     "placeLog": "Placing a symbol: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
+    "placeNamedLog": "Placing the symbol \"{name}\": click a position (R: rotate, X / Y: mirror, Esc: cancel)",
     "placePartLog": "Placing part {part}: click a position (R: rotate, X / Y: mirror, Esc: cancel)",
     "noSymbolLog": "Part {part}: no default symbol, or the symbol is unknown (symbol_id: {symbol})",
     "terminalBlock": "Terminal block (N poles)",
@@ -1524,7 +1525,11 @@
     "importFailed": "Could not import the file",
     "exportFailed": "Could not export the file",
     "reportFailed": "Could not create the report",
-    "newFailed": "Could not create a new project"
+    "newFailed": "Could not create a new project",
+    "symbolsLoadFailed": "The symbol list could not be loaded",
+    "frameTemplatesLoadFailed": "The frame templates could not be loaded",
+    "frameTemplatesFallback": "The drawing is shown with the standard JIS A3 frame.",
+    "macroInsertFailed": "The macro could not be inserted"
   },
   "failure": {
     "notFoundRead": "The file was not found. It may have been moved or deleted.",

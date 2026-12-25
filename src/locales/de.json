@@ -713,6 +713,7 @@
     "partsDb": "Bauteildatenbank (gemeinsamer Stamm)",
     "partsHint": "Beim Platzieren eines Bauteils werden Artikelnummer und Bemessungswerte eingetragen (Bauteile mit madake parts oder im KI-Chat anlegen)",
     "placeLog": "Symbol wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
+    "placeNamedLog": "Symbol „{name}“ wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
     "placePartLog": "Bauteil {part} wird platziert: Position anklicken (R: drehen, X / Y: spiegeln, Esc: abbrechen)",
     "noSymbolLog": "Bauteil {part}: kein Standardsymbol, oder das Symbol ist unbekannt (symbol_id: {symbol})",
     "terminalBlock": "Klemmleiste (N Pole)",
@@ -1524,7 +1525,11 @@
     "importFailed": "Die Datei konnte nicht importiert werden",
     "exportFailed": "Die Datei konnte nicht exportiert werden",
     "reportFailed": "Die Auswertung konnte nicht erstellt werden",
-    "newFailed": "Das neue Projekt konnte nicht erstellt werden"
+    "newFailed": "Das neue Projekt konnte nicht erstellt werden",
+    "symbolsLoadFailed": "Die Symbolliste konnte nicht geladen werden",
+    "frameTemplatesLoadFailed": "Die Rahmenvorlagen konnten nicht geladen werden",
+    "frameTemplatesFallback": "Die Zeichnung wird mit dem Standardrahmen JIS A3 angezeigt.",
+    "macroInsertFailed": "Das Makro konnte nicht eingefügt werden"
   },
   "failure": {
     "notFoundRead": "Die Datei wurde nicht gefunden. Möglicherweise wurde sie verschoben oder gelöscht.",

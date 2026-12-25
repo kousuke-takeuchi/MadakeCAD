@@ -24,6 +24,7 @@ import { useFrameEditorStore } from "../stores/frameEditor";
 import { useUiStore } from "../stores/ui";
 import FrameEditorCanvas from "./FrameEditorCanvas.vue";
 
+import { useModal } from "./modalRegistry";
 const editor = useFrameEditorStore();
 const ui = useUiStore();
 const { t, locale } = useI18n();
@@ -236,6 +237,9 @@ watch(
   () => editor.selection,
   () => (pickerQuery.value = ""),
 );
+
+// 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
+useModal(() => editor.open && !!draft.value, () => void editor.requestClose());
 </script>
 
 <template>
