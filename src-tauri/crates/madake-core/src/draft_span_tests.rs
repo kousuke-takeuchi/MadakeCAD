@@ -916,7 +916,7 @@ fn large_source() -> (Project, Vec<Vec<String>>) {
     list.retain(|(_, m)| m.iter().all(|p| seen.insert(p.clone())));
     assert_eq!(list.len(), 120);
     let mut units: Vec<(String, usize)> = (0..8).flat_map(|c| (0..5).map(move |r| (name(c, r), 8))).collect();
-    units.extend((1..=3).map(|i| (format!("X{i}"), 30)));
+    units.extend((1..=2).map(|i| (format!("X{i}"), 30)));
     let u: Vec<(&str, usize)> = units.iter().map(|(r, n)| (r.as_str(), *n)).collect();
     let m: Vec<(&str, Vec<(&str, &str)>)> = list.iter().map(|(n, m)| (n.as_str(), m.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect())).collect();
     let nets: Vec<(&str, &[(&str, &str)])> = m.iter().map(|(n, m)| (*n, m.as_slice())).collect();
