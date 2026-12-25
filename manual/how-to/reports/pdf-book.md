@@ -53,7 +53,7 @@
 
 ## コマンドラインで書き出す
 
-コマンドラインでは、`--reports` を指定しないと帳票が含まれません。画面の初期状態とは異なります。`--no-cover` を指定すると表紙を付けません。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
+コマンドラインでは、`--reports` を省くと、画面の初期状態と同じく9種の帳票がすべて付きます。`--reports` に帳票の名前を指定すると、その帳票だけが付きます。`--reports none` を指定すると、帳票は付きません。`--no-cover` を指定すると表紙を付けません。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
 
 ```bash
 madake export pdf-book ~/madakecad-demo/book.pdf --reports wire-list,terminal-chart,bom
