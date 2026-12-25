@@ -15,6 +15,7 @@ from madakecad_link.linking import (  # noqa: E402
     placement_of,
     remove_mech_link_command,
     set_mech_link_command,
+    untag_objects,
     wire_length_commands,
     wire_rows,
 )
@@ -126,6 +127,62 @@ class WriteBackTest(unittest.TestCase):
         snapshot = {"project": {"mech_links": [{"entity_id": "w1", "object_name": "Route001", "placement": placement}], "sheets": []}}
         commands = link_commands_for_routes([("s1", "w1", 1.0, "Route999")], "/work/panel.FCStd", snapshot)
         self.assertEqual(commands[0]["link"]["placement"], placement)
+
+
+class _Tagged:
+    """A stand-in for a FreeCAD object that carries a ``madake_id`` property."""
+
+    def __init__(self, name, madake_id, removable=True):
+        self.Name = name
+        self.madake_id = madake_id
+        self.PropertiesList = ["Label", "madake_id"]
+        if removable:
+            self.removeProperty = self._remove
+
+    def _remove(self, name):
+        self.PropertiesList.remove(name)
+        delattr(self, name)
+        return True
+
+
+class UnlinkTest(unittest.TestCase):
+    def test_unlinking_removes_the_id_from_the_freecad_objects_of_that_entity_only(self):
+        """Unlinking takes the MadakeCAD id off every FreeCAD object that carried it, and leaves objects of other parts and wires as they are.
+        対応付けを解除すると、そのIDを持つFreeCADオブジェクトすべてからMadakeCADのIDが外れる。ほかの部品や配線のオブジェクトは変わらない。"""
+        route = _Tagged("Route001", "w1")
+        copy = _Tagged("Route001_copy", "w1")
+        other = _Tagged("Route002", "w2")
+        plain = object()
+        self.assertEqual(untag_objects([route, copy, other, plain], "w1"), ["Route001", "Route001_copy"])
+        self.assertFalse(hasattr(route, "madake_id"))
+        self.assertNotIn("madake_id", copy.PropertiesList)
+        self.assertEqual(other.madake_id, "w2")
+
+    def test_an_unlinked_route_is_not_measured_or_linked_again(self):
+        """After a route is unlinked, the next measurement skips it: its length is not written and it is not linked to the wire again.
+        経路の対応付けを解除したあとの計測では、その経路は対象外になる。長さは書き戻されず、配線に再び対応付けられることもない。"""
+        route = _Tagged("Route001", "w1")
+        kept = _Tagged("Route002", "w2")
+        untag_objects([route, kept], "w1")
+        objects = [(o.Name, getattr(o, "madake_id", None), 400.0) for o in (route, kept)]
+        measurements = measurements_from_objects(objects, SNAPSHOT)
+        self.assertEqual(measurements, [("s1", "w2", 0.4, "Route002")])
+        commands = link_commands_for_routes(measurements, "/work/panel.FCStd", SNAPSHOT)
+        self.assertEqual([c["link"]["entity_id"] for c in commands], ["w2"])
+
+    def test_an_object_whose_property_cannot_be_removed_gets_an_empty_id(self):
+        """If FreeCAD cannot remove the property from an object, the id is emptied instead, which also takes the object out of the next measurement.
+        FreeCADがオブジェクトからプロパティを削除できない場合は、IDを空にする。この場合も次の計測の対象から外れる。"""
+        fixed = _Tagged("Route001", "w1", removable=False)
+        self.assertEqual(untag_objects([fixed], "w1"), ["Route001"])
+        self.assertEqual(fixed.madake_id, "")
+
+    def test_unlinking_without_an_id_touches_nothing(self):
+        """An empty id never matches: objects with an empty or missing id are left alone.
+        空のIDはどのオブジェクトにも一致しない。IDが空または無いオブジェクトは変更されない。"""
+        blank = _Tagged("Body", "")
+        self.assertEqual(untag_objects([blank], ""), [])
+        self.assertEqual(blank.madake_id, "")
 
 
 if __name__ == "__main__":
