@@ -7,8 +7,8 @@ use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 
 use crate::client::{
-    base_url, looks_like_uuid, CliError, ExportKind, LinkApi, RenumberMode, ReportFormat,
-    ReportKind, DEFAULT_PORT,
+    base_url, looks_like_uuid, CliError, ExportKind, LinkApi, RenumberMode, ReportChoice,
+    ReportFormat, ReportKind, DEFAULT_PORT,
 };
 use crate::format;
 
@@ -122,9 +122,9 @@ pub enum Commands {
         /// 帳票の出力形式 (省略時は出力先の拡張子から判定。.pdf以外はcsv)
         #[arg(long, value_enum, value_name = "FORMAT")]
         format: Option<ReportFormat>,
-        /// 一括PDFに付ける帳票 (pdf-bookのみ有効。カンマ区切りで並べた順に付く)
+        /// 一括PDFに付ける帳票 (pdf-bookのみ有効。カンマ区切りで並べた順に付く。省略時は9種すべて、noneで帳票なし)
         #[arg(long, value_enum, value_delimiter = ',', value_name = "KIND")]
-        reports: Vec<ReportKind>,
+        reports: Vec<ReportChoice>,
         /// 一括PDFの表紙を付けない (pdf-bookのみ有効)
         #[arg(long)]
         no_cover: bool,
@@ -171,7 +171,6 @@ pub enum Commands {
     Redo,
 }
 
-/// JSONを整形して文字列化する。
 /// 相対パスを今いる場所からの絶対パスにする (中身は見ない。無いファイルはアプリが断る)。
 fn absolute(path: &std::path::Path) -> Result<PathBuf, CliError> {
     if path.is_absolute() {
@@ -182,6 +181,12 @@ fn absolute(path: &std::path::Path) -> Result<PathBuf, CliError> {
         .map_err(|e| CliError::Io(format!("{}: {e}", path.display())))
 }
 
+/// アプリは別のフォルダで動いているため、ファイルの場所は絶対パスにして送る。
+fn absolute_string(path: &str) -> Result<String, CliError> {
+    Ok(absolute(std::path::Path::new(path))?.display().to_string())
+}
+
+/// JSONを整形して文字列化する。
 fn pretty(v: &Value) -> String {
     serde_json::to_string_pretty(v).unwrap_or_else(|_| v.to_string())
 }
@@ -233,6 +238,33 @@ fn resolve_terminal(
             many.iter().map(|b| label(b)).collect::<Vec<_>>().join(", ")
         ))),
     }
+}
+
+/// `--reports` を一括PDFに付ける帳票にする。省略は全部 (アプリのダイアログの初期状態と同じ)、
+/// `none` は帳票なし。
+fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError> {
+    if chosen == [ReportChoice::None] {
+        return Ok(Vec::new());
+    }
+    let chosen = if chosen.is_empty() {
+        // `--reports` の選択肢の並びはダイアログと同じ
+        <ReportChoice as clap::ValueEnum>::value_variants()
+            .iter()
+            .filter(|c| **c != ReportChoice::None)
+            .copied()
+            .collect()
+    } else {
+        chosen.to_vec()
+    };
+    chosen
+        .into_iter()
+        .map(|c| match c {
+            ReportChoice::Kind(kind) => Ok(kind),
+            ReportChoice::None => Err(CliError::Usage(
+                "--reports の none は、ほかの帳票と一緒に指定できません".into(),
+            )),
+        })
+        .collect()
 }
 
 /// サブコマンドを実行し、標準出力に出す文字列を返す。
@@ -352,6 +384,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                     kind.label()
                 )));
             }
+            let path = &absolute_string(path)?;
             let Some(report) = kind.report_kind() else {
                 // 回路図の出力 (svg / pdf / pdf-book)
                 if format.is_some() {
@@ -361,7 +394,9 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                     )));
                 }
                 let result = match kind {
-                    ExportKind::PdfBook => api.export_pdf_book(path, reports, !no_cover)?,
+                    ExportKind::PdfBook => {
+                        api.export_pdf_book(path, &pdf_book_reports(reports)?, !no_cover)?
+                    }
                     _ => api.export(*kind, path, sheet.as_deref())?,
                 };
                 return Ok(if cli.json {
@@ -395,6 +430,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             Ok(format::terminals(&list))
         }
         Commands::Save { path } => {
+            let path = &absolute_string(path)?;
             let result = api.save(path)?;
             if cli.json {
                 return Ok(pretty(&result));
@@ -402,6 +438,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             Ok(format::saved(&result))
         }
         Commands::Open { path, wire_layer } => {
+            let path = &absolute_string(path)?;
             if path.to_lowercase().ends_with(".kicad_sch") {
                 let result = api.import_kicad(path)?;
                 if cli.json {
@@ -673,6 +710,35 @@ mod tests {
         }
     }
 
+    /// どのOSでも絶対パスになる、テスト用のファイルの場所。
+    fn tmp(name: &str) -> String {
+        std::env::temp_dir().join(name).display().to_string()
+    }
+
+    /// madake save, open and export send a relative path as the full path from the folder the command runs in.
+    /// madake save・open・export は、相対パスをコマンドを実行したフォルダからの絶対パスにして送る。
+    #[test]
+    fn file_commands_send_relative_paths_as_absolute_paths() {
+        let full = |name: &str| std::env::current_dir().unwrap().join(name).display().to_string();
+        for (args, expected) in [
+            (vec!["save", "a.mdkproj"], format!("save({})", full("a.mdkproj"))),
+            (vec!["open", "a.mdkproj"], format!("open({})", full("a.mdkproj"))),
+            (vec!["open", "a.kicad_sch"], format!("import_kicad({})", full("a.kicad_sch"))),
+            (vec!["open", "a.dxf"], format!("import_dxf({}, [])", full("a.dxf"))),
+            (vec!["export", "svg", "a.svg"], format!("export(Svg, {}, None)", full("a.svg"))),
+            (vec!["export", "bom", "b.csv"], format!("export_report(bom, csv, {}, None)", full("b.csv"))),
+            (
+                vec!["export", "pdf-book", "c.pdf", "--reports", "bom"],
+                format!("export_pdf_book({}, [\"bom\"], cover=true)", full("c.pdf")),
+            ),
+        ] {
+            let api = FakeApi::default();
+            let argv: Vec<&str> = std::iter::once("madake").chain(args).collect();
+            run(&parse(&argv), &api).unwrap();
+            assert_eq!(api.calls(), vec![expected]);
+        }
+    }
+
     fn parse(args: &[&str]) -> Cli {
         Cli::try_parse_from(args).expect("引数の解析")
     }
@@ -716,11 +782,11 @@ mod tests {
     /// エクスポート種別はドキュメント表記どおりの'wire-list'を受け付ける。
     #[test]
     fn export_kind_accepts_wire_list_spelling() {
-        let cli = parse(&["madake", "export", "wire-list", "/tmp/w.csv"]);
+        let cli = parse(&["madake", "export", "wire-list", &tmp("w.csv")]);
         match cli.command {
             Commands::Export { kind, path, sheet, .. } => {
                 assert_eq!(kind, ExportKind::WireList);
-                assert_eq!(path, "/tmp/w.csv");
+                assert_eq!(path, tmp("w.csv"));
                 assert!(sheet.is_none());
             }
             _ => panic!("exportではない"),
@@ -737,7 +803,7 @@ mod tests {
                 "madake",
                 "export",
                 "pdf-book",
-                "/tmp/book.pdf",
+                &tmp("book.pdf"),
                 "--reports",
                 "wire-list,terminal-chart",
             ]),
@@ -747,7 +813,7 @@ mod tests {
         assert_eq!(
             api.calls(),
             vec![
-                "export_pdf_book(/tmp/book.pdf, [\"wire-list\", \"terminal-chart\"], cover=true)"
+                format!("export_pdf_book({}, [\"wire-list\", \"terminal-chart\"], cover=true)", tmp("book.pdf"))
                     .to_string()
             ]
         );
@@ -761,14 +827,43 @@ mod tests {
     fn export_pdf_book_can_drop_the_cover() {
         let api = FakeApi::default();
         run(
-            &parse(&["madake", "export", "pdf-book", "/tmp/book.pdf", "--no-cover"]),
+            &parse(&["madake", "export", "pdf-book", &tmp("book.pdf"), "--no-cover", "--reports", "none"]),
             &api,
         )
         .unwrap();
         assert_eq!(
             api.calls(),
-            vec!["export_pdf_book(/tmp/book.pdf, [], cover=false)".to_string()]
+            vec![format!("export_pdf_book({}, [], cover=false)", tmp("book.pdf"))]
         );
+    }
+
+    /// Without --reports, madake export pdf-book attaches all nine reports, in the same order as the dialog in the app.
+    /// --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で9種の帳票をすべて付ける。
+    #[test]
+    fn export_pdf_book_attaches_every_report_by_default() {
+        let api = FakeApi::default();
+        run(&parse(&["madake", "export", "pdf-book", &tmp("book.pdf")]), &api).unwrap();
+        let all = [
+            "wire-list", "terminal-chart", "terminal-diagram", "bom", "cable-list", "xref",
+            "plc-io", "panel-placement", "panel-wiring",
+        ];
+        assert_eq!(
+            api.calls(),
+            vec![format!("export_pdf_book({}, {all:?}, cover=true)", tmp("book.pdf"))]
+        );
+    }
+
+    /// --reports none together with a report name is refused before anything is written.
+    /// --reports の none を帳票名と一緒に指定すると、何も書き出さずに断る。
+    #[test]
+    fn export_pdf_book_refuses_none_mixed_with_reports() {
+        let api = FakeApi::default();
+        let result = run(
+            &parse(&["madake", "export", "pdf-book", &tmp("book.pdf"), "--reports", "none,bom"]),
+            &api,
+        );
+        assert!(matches!(result, Err(CliError::Usage(_))));
+        assert!(api.calls().is_empty());
     }
 
     fn terminal_list() -> Value {
@@ -825,13 +920,13 @@ mod tests {
     fn export_terminal_chart_defaults_to_csv_for_the_whole_project() {
         let api = FakeApi::default();
         let out = run(
-            &parse(&["madake", "export", "terminal-chart", "/tmp/tb.csv"]),
+            &parse(&["madake", "export", "terminal-chart", &tmp("tb.csv")]),
             &api,
         )
         .unwrap();
         assert_eq!(
             api.calls(),
-            vec!["export_report(terminal-chart, csv, /tmp/tb.csv, None)".to_string()]
+            vec![format!("export_report(terminal-chart, csv, {}, None)", tmp("tb.csv"))]
         );
         assert!(out.contains("端子台チャート"), "{out}");
         assert!(out.contains("3 行"), "{out}");
@@ -843,13 +938,13 @@ mod tests {
     fn export_report_picks_pdf_from_the_extension() {
         let api = FakeApi::default();
         let out = run(
-            &parse(&["madake", "export", "xref-table", "/tmp/x.pdf"]),
+            &parse(&["madake", "export", "xref-table", &tmp("x.pdf")]),
             &api,
         )
         .unwrap();
         assert_eq!(
             api.calls(),
-            vec!["export_report(xref, pdf, /tmp/x.pdf, None)".to_string()]
+            vec![format!("export_report(xref, pdf, {}, None)", tmp("x.pdf"))]
         );
         assert!(out.contains("3 ページ"), "{out}");
     }
@@ -859,10 +954,10 @@ mod tests {
     #[test]
     fn export_cable_list_writes_the_cable_list_report() {
         let api = FakeApi::default();
-        run(&parse(&["madake", "export", "cable-list", "/tmp/c.csv"]), &api).unwrap();
+        run(&parse(&["madake", "export", "cable-list", &tmp("c.csv")]), &api).unwrap();
         assert_eq!(
             api.calls(),
-            vec!["export_report(cable-list, csv, /tmp/c.csv, None)".to_string()]
+            vec![format!("export_report(cable-list, csv, {}, None)", tmp("c.csv"))]
         );
     }
 
@@ -871,10 +966,10 @@ mod tests {
     #[test]
     fn export_panel_wiring_writes_the_panel_wiring_report() {
         let api = FakeApi::default();
-        run(&parse(&["madake", "export", "panel-wiring", "/tmp/p.pdf"]), &api).unwrap();
+        run(&parse(&["madake", "export", "panel-wiring", &tmp("p.pdf")]), &api).unwrap();
         assert_eq!(
             api.calls(),
-            vec!["export_report(panel-wiring, pdf, /tmp/p.pdf, None)".to_string()]
+            vec![format!("export_report(panel-wiring, pdf, {}, None)", tmp("p.pdf"))]
         );
     }
 
@@ -888,7 +983,7 @@ mod tests {
                 "madake",
                 "export",
                 "wire-list",
-                "/tmp/w.out",
+                &tmp("w.out"),
                 "--format",
                 "pdf",
             ]),
@@ -897,7 +992,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             api.calls(),
-            vec!["export_report(wire-list, pdf, /tmp/w.out, None)".to_string()]
+            vec![format!("export_report(wire-list, pdf, {}, None)", tmp("w.out"))]
         );
     }
 
@@ -914,7 +1009,7 @@ mod tests {
                 "madake",
                 "export",
                 "terminal-diagram",
-                "/tmp/d.pdf",
+                &tmp("d.pdf"),
                 "--terminal",
                 "tb2",
             ]),
@@ -925,7 +1020,7 @@ mod tests {
             api.calls(),
             vec![
                 "terminals(None)".to_string(),
-                "export_report(terminal-diagram, pdf, /tmp/d.pdf, Some(\"2f4e0b9a-0000-4000-8000-00000000000b\"))".to_string(),
+                format!("export_report(terminal-diagram, pdf, {}, Some(\"2f4e0b9a-0000-4000-8000-00000000000b\"))", tmp("d.pdf")),
             ]
         );
     }
@@ -940,7 +1035,7 @@ mod tests {
                 "madake",
                 "export",
                 "terminal-chart",
-                "/tmp/tb.csv",
+                &tmp("tb.csv"),
                 "--terminal",
                 "2f4e0b9a-0000-4000-8000-00000000000a",
             ]),
@@ -949,7 +1044,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             api.calls(),
-            vec!["export_report(terminal-chart, csv, /tmp/tb.csv, Some(\"2f4e0b9a-0000-4000-8000-00000000000a\"))".to_string()]
+            vec![format!("export_report(terminal-chart, csv, {}, Some(\"2f4e0b9a-0000-4000-8000-00000000000a\"))", tmp("tb.csv"))]
         );
     }
 
@@ -966,7 +1061,7 @@ mod tests {
                 "madake",
                 "export",
                 "terminal-chart",
-                "/tmp/tb.csv",
+                &tmp("tb.csv"),
                 "--terminal",
                 "TB9",
             ]),
@@ -988,7 +1083,7 @@ mod tests {
                 "madake",
                 "export",
                 "bom",
-                "/tmp/b.csv",
+                &tmp("b.csv"),
                 "--terminal",
                 "TB1",
             ]),
@@ -1007,7 +1102,7 @@ mod tests {
                 "madake",
                 "export",
                 "terminal-chart",
-                "/tmp/tb.csv",
+                &tmp("tb.csv"),
                 "--sheet",
                 "s1",
             ]),
@@ -1023,7 +1118,7 @@ mod tests {
     #[test]
     fn export_rejects_format_option_on_schematic_exports() {
         let err = run(
-            &parse(&["madake", "export", "svg", "/tmp/a.svg", "--format", "pdf"]),
+            &parse(&["madake", "export", "svg", &tmp("a.svg"), "--format", "pdf"]),
             &FakeApi::default(),
         )
         .unwrap_err();
@@ -1122,12 +1217,12 @@ mod tests {
     fn export_forwards_kind_path_and_sheet() {
         let api = FakeApi::default();
         let out = run(
-            &parse(&["madake", "export", "svg", "/tmp/a.svg", "--sheet", "s1"]),
+            &parse(&["madake", "export", "svg", &tmp("a.svg"), "--sheet", "s1"]),
             &api,
         )
         .unwrap();
-        assert_eq!(api.calls(), vec![r#"export(Svg, /tmp/a.svg, Some("s1"))"#]);
-        assert!(out.contains("/tmp/a.svg"));
+        assert_eq!(api.calls(), vec![format!(r#"export(Svg, {}, Some("s1"))"#, tmp("a.svg"))]);
+        assert!(out.contains(&tmp("a.svg")));
     }
 
     /// madake export dxf / kicad write one sheet through the DXF and KiCad endpoints (sheet selectable) and print the export breakdown: how many of each kind was written and what could not be written.
@@ -1135,20 +1230,20 @@ mod tests {
     #[test]
     fn export_dxf_and_kicad_forward_to_their_endpoints() {
         let api = FakeApi::default();
-        let out = run(&parse(&["madake", "export", "dxf", "/tmp/a.dxf"]), &api).unwrap();
-        assert!(out.contains("DXF") && out.contains("/tmp/a.dxf"), "{out}");
+        let out = run(&parse(&["madake", "export", "dxf", &tmp("a.dxf")]), &api).unwrap();
+        assert!(out.contains("DXF") && out.contains(&tmp("a.dxf")), "{out}");
         assert!(out.contains("wire 2") && out.contains("shape 1"), "{out}");
         assert!(out.contains("出せなかったもの: panel_outline x1"), "{out}");
         run(
-            &parse(&["madake", "export", "kicad", "/tmp/a.kicad_sch", "--sheet", "s1"]),
+            &parse(&["madake", "export", "kicad", &tmp("a.kicad_sch"), "--sheet", "s1"]),
             &api,
         )
         .unwrap();
         assert_eq!(
             api.calls(),
             vec![
-                r#"export(Dxf, /tmp/a.dxf, None)"#,
-                r#"export(Kicad, /tmp/a.kicad_sch, Some("s1"))"#
+                format!(r#"export(Dxf, {}, None)"#, tmp("a.dxf")),
+                format!(r#"export(Kicad, {}, Some("s1"))"#, tmp("a.kicad_sch"))
             ]
         );
         assert_eq!(ExportKind::Dxf.path(), "/export/dxf");
@@ -1160,23 +1255,23 @@ mod tests {
     #[test]
     fn open_dxf_imports_with_wire_layers() {
         let api = FakeApi::default();
-        run(&parse(&["madake", "open", "/tmp/a.KICAD_SCH"]), &api).unwrap();
-        assert_eq!(api.calls(), vec!["import_kicad(/tmp/a.KICAD_SCH)"]);
+        run(&parse(&["madake", "open", &tmp("a.KICAD_SCH")]), &api).unwrap();
+        assert_eq!(api.calls(), vec![format!("import_kicad({})", tmp("a.KICAD_SCH"))]);
         let out = run(
-            &parse(&["madake", "open", "/tmp/panel.DXF", "--wire-layer", "WIRES,_MULTI_WIRE_1"]),
+            &parse(&["madake", "open", &tmp("panel.DXF"), "--wire-layer", "WIRES,_MULTI_WIRE_1"]),
             &api,
         )
         .unwrap();
         assert_eq!(
             api.calls(),
             vec![
-                "import_kicad(/tmp/a.KICAD_SCH)".to_string(),
-                r#"import_dxf(/tmp/panel.DXF, ["WIRES", "_MULTI_WIRE_1"])"#.to_string()
+                format!("import_kicad({})", tmp("a.KICAD_SCH")),
+                format!(r#"import_dxf({}, ["WIRES", "_MULTI_WIRE_1"])"#, tmp("panel.DXF"))
             ]
         );
         assert!(out.contains("DXF") && out.contains("HCR1 x1"), "{out}");
         let err = run(
-            &parse(&["madake", "open", "/tmp/a.mdkproj", "--wire-layer", "WIRES"]),
+            &parse(&["madake", "open", &tmp("a.mdkproj"), "--wire-layer", "WIRES"]),
             &api,
         )
         .unwrap_err();
@@ -1547,11 +1642,11 @@ mod tests {
             result: json!({ "revision": 1, "ops": [] }),
             ..Default::default()
         };
-        assert!(run(&parse(&["madake", "save", "/tmp/a.mdkproj"]), &api)
+        assert!(run(&parse(&["madake", "save", &tmp("a.mdkproj")]), &api)
             .unwrap()
-            .contains("/tmp/a.mdkproj"));
-        assert!(run(&parse(&["madake", "open", "/tmp/b.mdkproj"]), &api)
+            .contains(&tmp("a.mdkproj")));
+        assert!(run(&parse(&["madake", "open", &tmp("b.mdkproj")]), &api)
             .unwrap()
-            .contains("/tmp/b.mdkproj"));
+            .contains(&tmp("b.mdkproj")));
     }
 }

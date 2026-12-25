@@ -182,6 +182,38 @@ pub enum ReportKind {
     PanelWiring,
 }
 
+/// `--reports` の値。帳票の種類か、どれも付けない `none`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportChoice {
+    None,
+    Kind(ReportKind),
+}
+
+impl clap::ValueEnum for ReportChoice {
+    fn value_variants<'a>() -> &'a [Self] {
+        use ReportKind::*;
+        &[
+            Self::Kind(WireList),
+            Self::Kind(TerminalChart),
+            Self::Kind(TerminalDiagram),
+            Self::Kind(Bom),
+            Self::Kind(CableList),
+            Self::Kind(Xref),
+            Self::Kind(PlcIo),
+            Self::Kind(PanelPlacement),
+            Self::Kind(PanelWiring),
+            Self::None,
+        ]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        match self {
+            Self::None => Some(clap::builder::PossibleValue::new("none")),
+            Self::Kind(kind) => clap::ValueEnum::to_possible_value(kind),
+        }
+    }
+}
+
 impl ReportKind {
     /// Link APIへ載せるJSON表記。
     pub fn as_json(self) -> &'static str {

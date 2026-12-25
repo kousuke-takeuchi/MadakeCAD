@@ -53,7 +53,7 @@
 
 ## コマンドラインで書き出す
 
-`--sheet` を省略すると、1枚目のシートを書き出します。シートIDは `madake project` で確認できます。出力先は絶対パスで指定します。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
+`--sheet` を省略すると、1枚目のシートを書き出します。シートIDは `madake project` で確認できます。相対パスは、コマンドを実行したフォルダから解釈します。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
 
 ```bash
 madake export kicad ~/madakecad-demo/sheet.kicad_sch --sheet <シートID>
