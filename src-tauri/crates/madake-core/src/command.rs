@@ -719,6 +719,26 @@ impl Engine {
     }
 
     fn apply(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        let (mut ops, mut inverse) = self.apply_command(cmd)?;
+        // シートの番号が変わる編集では、PLC I/O図面の続き参照 (/シート番号) も書き直す
+        let renumbers = matches!(
+            cmd,
+            Command::RemoveSheet { .. }
+                | Command::RestoreSheet { .. }
+                | Command::MoveSheet { .. }
+                | Command::DuplicateSheet { .. }
+        );
+        if renumbers && !ops.is_empty() {
+            for fix in crate::plc::continuation_note_updates(&self.project) {
+                let (fix_ops, fix_inverse) = self.apply_command(&fix)?;
+                ops.extend(fix_ops);
+                inverse.extend(fix_inverse);
+            }
+        }
+        Ok((ops, inverse))
+    }
+
+    fn apply_command(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
         match cmd {
             Command::AddSheet {
                 name,

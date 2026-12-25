@@ -8,6 +8,7 @@
 // (入力中のプレビューに使うため。保存した表が正)。
 
 import { defineStore } from "pinia";
+import { i18n } from "../i18n";
 import {
   ipc,
   type Part,
@@ -328,14 +329,28 @@ export const usePlcIoStore = defineStore("plcIo", {
       if (row) Object.assign(row, patch);
     },
 
-    /** 開始アドレスから全行のアドレスを自動採番で埋める (信号名・コメントはそのまま)。 */
-    fillAddresses() {
+    /**
+     * 開始アドレスから全行のアドレスを自動採番で埋める (信号名・コメントはそのまま)。
+     * 空欄は先頭から。体系に合わない開始アドレスはエラーにして何も変えず、falseを返す。
+     */
+    fillAddresses(): boolean {
       const spec = this.spec;
-      if (!spec) return;
+      if (!spec) return false;
+      this.error = null;
+      const value = this.startAddress.trim();
+      if (value && parseAddressIndex(spec, value) === null) {
+        // Rustの入力エラーと同じ形にして、ダイアログに説明をそのまま出す (inlineErrorText)
+        this.error = `invalid command: ${i18n.global.t("plcIo.invalidStartAddress", {
+          value,
+          example: autoAddress(spec, 0),
+        })}`;
+        return false;
+      }
       const start = this.startIndex;
       this.draft.forEach((row, i) => {
         row.address = autoAddress(spec, start + i);
       });
+      return true;
     },
 
     /**

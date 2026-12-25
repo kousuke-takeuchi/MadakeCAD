@@ -994,6 +994,7 @@
     "openLog": "PLC I/O: 正在编辑已放置模块的分配表",
     "noSheetLog": "PLC I/O: 没有打开的图页",
     "noModuleLog": "PLC I/O: 此项目中未放置任何 PLC 模块",
+    "invalidStartAddress": "起始地址“{value}”与此模块的地址格式不符。请按“{example}”的格式输入",
     "autoNumberLog": "PLC I/O: 已从 {start} 开始填充 {reference} 的地址",
     "savedLog": "PLC I/O: 已保存 {reference} 的 {count} 行(Cmd+Z 可撤销)",
     "noChangeLog": "PLC I/O: 没有需要保存的更改",

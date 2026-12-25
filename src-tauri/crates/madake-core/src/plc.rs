@@ -148,6 +148,8 @@ pub struct PlcModuleInfo {
     /// I/O点数。
     pub points: usize,
     pub kind: PlcIoKind,
+    /// 同じ参照記号を別々のモジュールが使っている ([`duplicate_module_refs`])。
+    pub duplicate: bool,
 }
 
 /// 割付表の1行に図面から読み取った接続先・線番を足したもの (エディタのグリッド1行)。
@@ -195,6 +197,7 @@ pub fn kind_of_symbol(symbol_id: &str) -> Option<PlcIoKind> {
 
 /// 図面に置かれている全PLCモジュール (シート順→参照記号順)。
 pub fn plc_modules(project: &Project) -> Vec<PlcModuleInfo> {
+    let duplicates = duplicate_module_refs(project);
     let mut out = Vec::new();
     for sheet in project.real_sheets() {
         let mut on_sheet: Vec<&SymbolInstance> = sheet
@@ -219,10 +222,60 @@ pub fn plc_modules(project: &Project) -> Vec<PlcModuleInfo> {
                 value: s.value.clone(),
                 points,
                 kind,
+                duplicate: duplicates.contains(&s.reference),
             });
         }
     }
     out
+}
+
+/// 別々のモジュールが使っている参照記号 (昇順)。割付表は参照記号ごとに1つなので、
+/// この参照記号のモジュールは表と接続先が混ざる。
+///
+/// 1つのモジュールを複数の場所に描くこと (I/O図面の生成、点の範囲ごとの分割) は重複にしない。
+/// 次のどちらかを別々のモジュールと見なす。
+/// - 入力と出力が同じ参照記号を使っている
+/// - 生成ではなく配置したシンボルどうしで、型番が違うか、同じ点番号を持つ
+pub fn duplicate_module_refs(project: &Project) -> Vec<String> {
+    let mut placed: std::collections::BTreeMap<&str, Vec<&SymbolInstance>> = Default::default();
+    for sheet in project.real_sheets() {
+        for e in sheet.entities.values() {
+            if let Entity::Symbol(s) = e {
+                if is_plc_module(&s.symbol_id) && !s.reference.is_empty() {
+                    placed.entry(&s.reference).or_default().push(s);
+                }
+            }
+        }
+    }
+    placed
+        .into_iter()
+        .filter(|(_, list)| {
+            list.iter()
+                .enumerate()
+                .any(|(i, a)| list[i + 1..].iter().any(|b| separate_modules(a, b)))
+        })
+        .map(|(reference, _)| reference.to_string())
+        .collect()
+}
+
+/// 同じ参照記号の2つのシンボルが、別々のモジュールか ([`duplicate_module_refs`]の規則)。
+fn separate_modules(a: &SymbolInstance, b: &SymbolInstance) -> bool {
+    if kind_of_symbol(&a.symbol_id) != kind_of_symbol(&b.symbol_id) {
+        return true;
+    }
+    if a.attrs.contains_key(PLC_LADDER_ATTR) || b.attrs.contains_key(PLC_LADDER_ATTR) {
+        return false;
+    }
+    if !a.value.is_empty() && !b.value.is_empty() && a.value != b.value {
+        return true;
+    }
+    let pins = |s: &SymbolInstance| -> Vec<String> {
+        resolve_symbol(&s.symbol_id)
+            .map(|d| d.pins.iter().map(|p| p.number.clone()).collect())
+            .unwrap_or_default()
+    };
+    let other = pins(b);
+    pins(a).iter().any(|p| other.contains(p))
 }
 
 /// 割付表に載っているモジュールの参照記号 (表の並び順・重複なし)。
@@ -317,10 +370,16 @@ fn point_connection(
 
 /// I/Oレポートの行 ([`PLC_IO_PROJECT_COLUMNS`]と同じ並び)。図面シート化・CSVから使う。
 pub fn plc_io_rows(project: &Project) -> Vec<Vec<String>> {
+    let duplicates = duplicate_module_refs(project);
     let mut rows = Vec::new();
     for module_ref in assigned_module_refs(project) {
+        let label = if duplicates.contains(&module_ref) {
+            format!("{module_ref} (重複)")
+        } else {
+            module_ref.clone()
+        };
         for point in plc_points(project, &module_ref) {
-            let mut row = vec![module_ref.clone()];
+            let mut row = vec![label.clone()];
             row.extend(point.cells());
             rows.push(row);
         }
@@ -386,6 +445,58 @@ pub(crate) fn split_csv_line(line: &str) -> Vec<String> {
     cells
 }
 
+/// CSV全体をレコードへ分ける (レコードの始まりの行番号と、セル)。引用符で囲んだセルは
+/// 改行を含められる。空行は入れない。引用符が閉じられていなければエラー。
+fn split_csv_records(text: &str) -> Result<Vec<(usize, Vec<String>)>> {
+    let mut records = Vec::new();
+    let mut pending = String::new();
+    let mut start = 0;
+    for (i, line) in text.split_inclusive('\n').enumerate() {
+        if pending.is_empty() {
+            start = i + 1;
+        }
+        pending.push_str(line);
+        let body = pending.strip_suffix('\n').unwrap_or(&pending);
+        let body = body.strip_suffix('\r').unwrap_or(body);
+        if ends_inside_quotes(body) {
+            continue;
+        }
+        if !body.trim().is_empty() {
+            records.push((start, split_csv_line(body)));
+        }
+        pending.clear();
+    }
+    if !pending.is_empty() {
+        return Err(CoreError::InvalidCommand(format!(
+            "{start}行目: 引用符が閉じられていません"
+        )));
+    }
+    Ok(records)
+}
+
+/// 引用符で囲んだセルが閉じずに終わっているか ([`split_csv_line`]と同じ読み方)。
+fn ends_inside_quotes(record: &str) -> bool {
+    let mut quoted = false;
+    let mut cell_is_empty = true;
+    let mut chars = record.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted => {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                    cell_is_empty = false;
+                } else {
+                    quoted = false;
+                }
+            }
+            '"' if cell_is_empty => quoted = true,
+            ',' if !quoted => cell_is_empty = true,
+            _ => cell_is_empty = false,
+        }
+    }
+    quoted
+}
+
 /// 割付表のCSVを読む。列は [`PLC_ASSIGNMENT_COLUMNS`] の3列で、見出し行はあってもなくてもよい。
 ///
 /// 3列に足りない行・多すぎる行があればエラーにして**1行も採用しない**
@@ -394,19 +505,14 @@ pub fn parse_assignments_csv(text: &str, module_ref: &str) -> Result<Vec<PlcAssi
     let mut out = Vec::new();
     // Excelが書くUTF-8のBOMは読み飛ばす (見出し行の判定に混ざらないように)
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    for (i, line) in text.lines().enumerate() {
-        let line = line.trim_end_matches('\r');
-        if line.trim().is_empty() {
-            continue;
-        }
-        let cells = split_csv_line(line);
-        if i == 0 && cells.first().map(|c| c.trim()) == Some(PLC_ASSIGNMENT_COLUMNS[0]) {
+    for (line, cells) in split_csv_records(text)? {
+        if line == 1 && cells.first().map(|c| c.trim()) == Some(PLC_ASSIGNMENT_COLUMNS[0]) {
             continue; // 見出し行
         }
         if cells.len() != PLC_ASSIGNMENT_COLUMNS.len() {
             return Err(CoreError::InvalidCommand(format!(
                 "{}行目: 列数が{}です ({}の3列で書いてください)",
-                i + 1,
+                line,
                 cells.len(),
                 PLC_ASSIGNMENT_COLUMNS.join("・")
             )));
@@ -561,6 +667,64 @@ pub const PLC_LADDER_ATTR: &str = "plc_ladder";
 pub const PLC_RUNG_SPACING_ATTR: &str = "plc_rung_spacing";
 /// 同じく、このモジュール片が使っているラング位置 (`"開始-終了"`。0起点・両端含む)。
 pub const PLC_RUNGS_ATTR: &str = "plc_rungs";
+/// 分割片の「← /N から」の文字と、その指すシート (`"シートid/文字のid"`)。
+/// シートの番号が変わったときに文字を書き直すために使う ([`continuation_note_updates`])。
+pub const PLC_PREV_NOTE_ATTR: &str = "plc_prev_note";
+/// 同じく「続き → /N」の文字とシート。
+pub const PLC_NEXT_NOTE_ATTR: &str = "plc_next_note";
+
+fn prev_note(sheet_no: usize) -> String {
+    format!("← /{sheet_no} から")
+}
+
+fn next_note(sheet_no: usize) -> String {
+    format!("続き → /{sheet_no}")
+}
+
+/// `text`が`note`の書き方 (番号だけが違ってよい) のままか。
+fn is_note(text: &str, note: fn(usize) -> String) -> bool {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    digits.parse().is_ok_and(|n| note(n) == text)
+}
+
+/// 分割片の続き参照のうち、シートの番号が現在の並びと合わないものを書き直すコマンド。
+/// シートの並びを変える`Command`の適用後に使う。利用者が書き換えた文字、指す先のシートや
+/// 文字が無いものには触らない。
+pub(crate) fn continuation_note_updates(project: &Project) -> Vec<Command> {
+    let notes: [(&str, fn(usize) -> String); 2] =
+        [(PLC_PREV_NOTE_ATTR, prev_note), (PLC_NEXT_NOTE_ATTR, next_note)];
+    let mut out = Vec::new();
+    for sheet in &project.sheets {
+        for e in sheet.entities.values() {
+            let Entity::Symbol(s) = e else { continue };
+            for (attr, note) in notes {
+                let Some((target, text_id)) = s.attrs.get(attr).and_then(|v| v.split_once('/'))
+                else {
+                    continue;
+                };
+                let Some(index) = project.sheets.iter().position(|t| t.id.to_string() == target)
+                else {
+                    continue;
+                };
+                let Some(Entity::Text(t)) =
+                    text_id.parse().ok().and_then(|id: Uuid| sheet.entities.get(&id))
+                else {
+                    continue;
+                };
+                let body = note(index + 1);
+                if t.text != body && is_note(&t.text, note) {
+                    let mut entity = t.clone();
+                    entity.text = body;
+                    out.push(Command::UpdateEntity {
+                        sheet_id: sheet.id,
+                        entity: Entity::Text(entity),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
 
 /// 1ページに置けるラング位置の数。
 fn page_capacity(options: &PlcSheetOptions) -> usize {
@@ -768,32 +932,45 @@ pub fn generate_plc_sheet(
         ChunkPage::Existing => shared.as_ref().map_or(0, |p| p.sheet_no),
         ChunkPage::New(k) => first_new_index + k + 1,
     };
-    let mut new_sheets: Vec<Sheet> = Vec::new();
+    // 新しいページは先に作る (続き参照が、後ろのページのidを使う)
+    let new_count = chunks.iter().filter(|c| matches!(c.page, ChunkPage::New(_))).count();
+    let mut new_sheets: Vec<Sheet> = (0..new_count)
+        .map(|n| {
+            let suffix = if new_count > 1 {
+                format!(" ({}/{new_count})", n + 1)
+            } else {
+                String::new()
+            };
+            let mut sheet = Sheet::new(
+                &format!("PLC {module_ref}{suffix}"),
+                PaperSize::A3,
+                Orientation::Landscape,
+            );
+            sheet.title_block.title = format!("PLC I/O {module_ref}{suffix}");
+            sheet
+        })
+        .collect();
+    let sheet_ids: Vec<SheetId> = chunks
+        .iter()
+        .map(|c| match c.page {
+            ChunkPage::Existing => shared.as_ref().map(|p| p.sheet_id).expect("同居先"),
+            ChunkPage::New(n) => new_sheets[n].id,
+        })
+        .collect();
     for (k, chunk) in chunks.iter().enumerate() {
-        let prev = k.checked_sub(1).map(|i| sheet_no(chunks[i].page));
-        let next = chunks.get(k + 1).map(|c| sheet_no(c.page));
+        let link = |i: usize| (sheet_no(chunks[i].page), sheet_ids[i]);
+        let prev = k.checked_sub(1).map(link);
+        let next = (k + 1 < chunks.len()).then(|| link(k + 1));
         let entities = ladder_entities(module_ref, spec, options, &rows, chunk, prev, next);
         match chunk.page {
             ChunkPage::Existing => {
-                let sheet_id = shared.as_ref().map(|p| p.sheet_id).expect("同居先");
+                let sheet_id = sheet_ids[k];
                 commands.extend(entities.into_iter().map(|entity| Command::AddEntity { sheet_id, entity }));
             }
             ChunkPage::New(n) => {
-                let suffix = if chunks.iter().filter(|c| matches!(c.page, ChunkPage::New(_))).count() > 1 {
-                    format!(" ({}/{})", n + 1, chunks.iter().filter(|c| matches!(c.page, ChunkPage::New(_))).count())
-                } else {
-                    String::new()
-                };
-                let mut sheet = Sheet::new(
-                    &format!("PLC {module_ref}{suffix}"),
-                    PaperSize::A3,
-                    Orientation::Landscape,
-                );
-                sheet.title_block.title = format!("PLC I/O {module_ref}{suffix}");
                 for entity in entities {
-                    sheet.entities.insert(entity.id(), entity);
+                    new_sheets[n].entities.insert(entity.id(), entity);
                 }
-                new_sheets.push(sheet);
             }
         }
     }
@@ -841,8 +1018,8 @@ fn ladder_entities(
     options: &PlcSheetOptions,
     rows: &[PlcAssignment],
     chunk: &Chunk,
-    prev_sheet: Option<usize>,
-    next_sheet: Option<usize>,
+    prev_sheet: Option<(usize, SheetId)>,
+    next_sheet: Option<(usize, SheetId)>,
 ) -> Vec<Entity> {
     let axes = Axes { style: options.ladder_style };
     let spacing = options.rung_spacing_mm;
@@ -957,12 +1134,18 @@ fn ladder_entities(
             out.push(text(at, label));
         }
     }
-    // 分割したときの続き参照: 片の前後に「/シート番号」を書く
-    if let Some(no) = prev_sheet {
-        out.push(text(axes.pt(bus_start - 5.0, axes.bus() + 5.0), format!("← /{no} から")));
-    }
-    if let Some(no) = next_sheet {
-        out.push(text(axes.pt(rung(m - 1) + 5.0, axes.bus() + 5.0), format!("続き → /{no}")));
+    // 分割したときの続き参照: 片の前後に「/シート番号」を書き、指す先をシンボルに覚えておく
+    let notes = [
+        (prev_sheet, PLC_PREV_NOTE_ATTR, prev_note as fn(usize) -> String, axes.pt(bus_start - 5.0, axes.bus() + 5.0)),
+        (next_sheet, PLC_NEXT_NOTE_ATTR, next_note, axes.pt(rung(m - 1) + 5.0, axes.bus() + 5.0)),
+    ];
+    for (link, attr, note, at) in notes {
+        let Some((no, sheet_id)) = link else { continue };
+        let entity = text(at, note(no));
+        if let Some(Entity::Symbol(s)) = out.first_mut() {
+            s.attrs.insert(attr.to_string(), format!("{sheet_id}/{}", entity.id()));
+        }
+        out.push(entity);
     }
     out
 }
@@ -1849,5 +2032,205 @@ mod tests {
         }
         insert(sheet, cable);
         assert_eq!(plc_points(&project, "PLC1")[0].target, "J1:1");
+    }
+
+    /// PLC1の割付表を書き出して読み直した値。
+    fn csv_values(project: &Project) -> Vec<(String, String, String)> {
+        parse_assignments_csv(&assignments_csv(project, "PLC1"), "PLC1")
+            .expect("読める")
+            .into_iter()
+            .map(|a| (a.address, a.signal_name, a.comment))
+            .collect()
+    }
+
+    /// Values with signs, commas, quotation marks and Japanese come back unchanged after writing the table to CSV and reading it again.
+    /// 記号・カンマ・引用符・日本語を含む値は、CSVに書き出して読み直しても変わらない。
+    #[test]
+    fn special_characters_survive_the_csv_round_trip() {
+        let mut project = Project::new("t");
+        project.plc_assignments = vec![
+            assignment("PLC1", "X0", "+24V", "=A1"),
+            assignment("PLC1", "X1", "a,b", "\"非常\"停止"),
+            assignment("PLC1", "", "", ""),
+        ];
+        assert_eq!(
+            csv_values(&project),
+            vec![
+                ("X0".into(), "+24V".into(), "=A1".into()),
+                ("X1".into(), "a,b".into(), "\"非常\"停止".into()),
+                (String::new(), String::new(), String::new()),
+            ]
+        );
+    }
+
+    /// A comment with a line break is still one row after writing it to CSV and reading it again.
+    /// 改行を含むコメントは、CSVに書き出して読み直しても1行のまま変わらない。
+    #[test]
+    fn a_line_break_inside_a_cell_survives_the_csv_round_trip() {
+        let mut project = Project::new("t");
+        project.plc_assignments = vec![
+            assignment("PLC1", "X0", "起動", "1行目\n2行目"),
+            assignment("PLC1", "X1", "停止", ""),
+        ];
+        assert_eq!(
+            csv_values(&project),
+            vec![
+                ("X0".into(), "起動".into(), "1行目\n2行目".into()),
+                ("X1".into(), "停止".into(), String::new()),
+            ]
+        );
+    }
+
+    /// A CSV with a quotation mark that is never closed is refused with the line where it opened.
+    /// 引用符が閉じられていないCSVは、引用符が始まった行を示して拒否する。
+    #[test]
+    fn an_unclosed_quote_is_refused() {
+        let error = parse_assignments_csv("X0,a,b\nX1,c,\"d\nX2,e,f\n", "PLC1").unwrap_err();
+        assert!(error.to_string().contains("2行目: 引用符が閉じられていません"), "{error}");
+    }
+
+    /// 別のシートを足して、そこへモジュールのシンボルを1つ置く。
+    fn add_module_on_new_sheet(project: &mut Project, symbol_id: &str, reference: &str) {
+        let mut sheet = Sheet::new("2枚目", PaperSize::A3, Orientation::Landscape);
+        let (source, id) = project_with_module(16);
+        let Some(Entity::Symbol(mut inst)) = source.sheets[0].entities.get(&id).cloned() else {
+            panic!("モジュール")
+        };
+        inst.id = Uuid::new_v4();
+        inst.symbol_id = symbol_id.into();
+        inst.reference = reference.into();
+        inst.value = String::new();
+        sheet.entities.insert(inst.id, Entity::Symbol(inst));
+        project.sheets.push(sheet);
+    }
+
+    /// Two separate modules with the same reference on different sheets are both listed and marked as duplicates.
+    /// 別々のシートの2つのモジュールが同じ参照記号なら、両方を一覧に載せて重複の印を付ける。
+    #[test]
+    fn two_modules_with_one_reference_are_marked_as_duplicates() {
+        let (mut project, _) = project_with_module(16);
+        add_module_on_new_sheet(&mut project, "plc_di_16p", "PLC1");
+        let modules = plc_modules(&project);
+        assert_eq!(modules.len(), 2);
+        assert!(modules.iter().all(|m| m.duplicate), "{modules:?}");
+        assert_eq!(duplicate_module_refs(&project), ["PLC1"]);
+    }
+
+    /// An input module and an output module sharing one reference are duplicates even when their point numbers differ.
+    /// 入力モジュールと出力モジュールが同じ参照記号なら、点番号が重ならなくても重複にする。
+    #[test]
+    fn an_input_and_an_output_module_with_one_reference_are_duplicates() {
+        let (mut project, _) = project_with_module(8);
+        add_module_on_new_sheet(&mut project, "plc_do_8p_s9", "PLC1");
+        assert_eq!(duplicate_module_refs(&project), ["PLC1"]);
+    }
+
+    /// Pieces of one module that cover different points are not duplicates.
+    /// 1つのモジュールを点の範囲ごとに分けて置いた場合は重複にしない。
+    #[test]
+    fn pieces_of_one_module_are_not_duplicates() {
+        let (mut project, _) = project_with_module(8);
+        add_module_on_new_sheet(&mut project, "plc_di_8p_s9", "PLC1");
+        assert!(duplicate_module_refs(&project).is_empty());
+    }
+
+    /// The module on a generated I/O page is the same module as the one already placed, not a duplicate.
+    /// 生成したI/Oページのモジュールは、配置済みのモジュールと同じものなので重複にしない。
+    #[test]
+    fn a_generated_page_is_not_a_duplicate_of_the_placed_module() {
+        let (project, _) = project_with_module(16);
+        let mut engine = Engine::new(project);
+        generate(&mut engine, "PLC1", 16, &PlcSheetOptions::default());
+        assert!(duplicate_module_refs(engine.project()).is_empty());
+        assert!(plc_modules(engine.project()).iter().all(|m| !m.duplicate));
+    }
+
+    /// The I/O report marks the module name of every row whose reference is used by two modules.
+    /// 2つのモジュールが同じ参照記号を使っていると、I/Oレポートのモジュール欄に重複と表示する。
+    #[test]
+    fn the_io_report_marks_a_duplicated_module_reference() {
+        let (mut project, _) = project_with_module(16);
+        add_module_on_new_sheet(&mut project, "plc_di_16p", "PLC1");
+        project.plc_assignments = vec![assignment("PLC1", "X0", "起動押釦", "")];
+        assert_eq!(plc_io_rows(&project)[0][0], "PLC1 (重複)");
+    }
+
+    /// 16点のモジュールを11ラングのページ2枚に分けて生成し、その前に空のシートを1枚挟んだ図面。
+    fn split_module_after_a_blank_sheet() -> Engine {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("空き", PaperSize::A3, Orientation::Landscape));
+        let mut engine = Engine::new(project);
+        let options = PlcSheetOptions {
+            placement: ModulePlacement::ShareOrSplit,
+            rung_spacing_mm: 20.0,
+            ..Default::default()
+        };
+        generate(&mut engine, "PLC1", 16, &options);
+        assert_eq!(engine.project().sheets.len(), 4);
+        engine
+    }
+
+    /// 全シートの「続き」の文字を、シート順に集める。
+    fn continuation_texts(engine: &Engine) -> Vec<String> {
+        engine
+            .project()
+            .sheets
+            .iter()
+            .flat_map(|s| s.entities.values())
+            .filter_map(|e| match e {
+                Entity::Text(t) if t.text.contains('/') && !t.text.contains("I:") => Some(t.text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Moving a generated page updates the sheet numbers written in the continuation notes of a split module.
+    /// 生成したページを並べ替えると、分割したモジュールの「続き」に書かれたシート番号も新しくなる。
+    #[test]
+    fn moving_a_sheet_updates_the_continuation_numbers() {
+        let mut engine = split_module_after_a_blank_sheet();
+        assert_eq!(continuation_texts(&engine), ["続き → /4", "← /3 から"]);
+        let first_piece = engine.project().sheets[2].id;
+        engine
+            .execute(Command::MoveSheet { sheet_id: first_piece, index: 0 })
+            .unwrap();
+        assert_eq!(continuation_texts(&engine), ["続き → /4", "← /1 から"]);
+    }
+
+    /// Removing a sheet in front of the generated pages updates the continuation numbers, and undo puts the old numbers back.
+    /// 生成したページより前のシートを削除すると「続き」の番号が詰まり、元に戻すと番号も戻る。
+    #[test]
+    fn removing_a_sheet_updates_the_continuation_numbers_and_undo_restores_them() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let blank = engine.project().sheets[1].id;
+        engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap();
+        assert_eq!(continuation_texts(&engine), ["続き → /3", "← /2 から"]);
+        engine.undo().unwrap();
+        assert_eq!(continuation_texts(&engine), ["続き → /4", "← /3 から"]);
+        engine.redo().unwrap();
+        assert_eq!(continuation_texts(&engine), ["続き → /3", "← /2 から"]);
+    }
+
+    /// A continuation note that the user rewrote is left as it is when sheets move.
+    /// 利用者が書き換えた「続き」の文字は、シートを移動してもそのまま残る。
+    #[test]
+    fn a_rewritten_continuation_note_is_not_touched() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let sheet_id = engine.project().sheets[2].id;
+        let mut note = engine.project().sheets[2]
+            .entities
+            .values()
+            .find(|e| matches!(e, Entity::Text(t) if t.text.starts_with("続き")))
+            .cloned()
+            .unwrap();
+        if let Entity::Text(t) = &mut note {
+            t.text = "次ページ/参照".into();
+        }
+        engine
+            .execute(Command::UpdateEntity { sheet_id, entity: note })
+            .unwrap();
+        let blank = engine.project().sheets[1].id;
+        engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap();
+        assert_eq!(continuation_texts(&engine), ["次ページ/参照", "← /2 から"]);
     }
 }
