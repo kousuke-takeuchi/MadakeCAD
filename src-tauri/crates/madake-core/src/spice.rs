@@ -246,22 +246,20 @@ pub(crate) fn effective_role(def: &SymbolDef) -> Option<SimRole> {
 }
 
 /// 負荷の部品に流れる電流 (A)。属性 `current_a` (置き換え後)、無ければ値の欄の電流 ("DC24V 20mA")、
-/// それも無ければ値の欄の電力を電圧 (値の欄の電圧、無ければ `supply_volts`) で割った値。
-/// 正の値が読めなければ None。`current_a` が読み取れないときは値の欄を使わない (読み取れない定格として指摘する)。
-pub fn load_current(s: &SymbolInstance, opts: &DeckOptions, supply_volts: f64) -> Option<f64> {
+/// それも無ければ値の欄の電力を、同じ値の欄の直流の電圧で割った値 ("24V 5W")。正の値が読めなければ None。
+///
+/// リレーのコイルでは、値の欄の電流は接点の定格なので使わない。
+/// `current_a` が読み取れないときは値の欄を使わない (読み取れない定格として指摘する)。
+pub fn load_current(s: &SymbolInstance, opts: &DeckOptions) -> Option<f64> {
+    use crate::rating::{current_from_power, written_current};
+    use crate::relay_xref::{relay_role, RelayRole};
     let positive = |a: &f64| a.is_finite() && *a > 0.0;
     if opts.attr(s, "current_a").is_some_and(|t| !t.trim().is_empty()) {
         return opts.number(s, "current_a").filter(positive);
     }
-    let read = |unit| crate::rating::quantity_with_unit(&s.value, unit);
-    match read(Unit::Ampere).ok()? {
-        Some(amps) => Some(amps),
-        None => {
-            let watts = read(Unit::Watt).ok()??;
-            Some(watts / read(Unit::Volt).ok()?.unwrap_or(supply_volts))
-        }
-    }
-    .filter(positive)
+    let coil = relay_role(&s.symbol_id) == Some(RelayRole::Coil);
+    let written = if coil { None } else { written_current(&s.value).ok()? };
+    written.or_else(|| current_from_power(&s.value)).filter(positive)
 }
 
 /// 導通部品がつなぐピンのまとまり。None は組を決められない。
@@ -925,7 +923,7 @@ pub fn build_deck_with(
         }
         if let Some((p, m, both_ways)) = load {
             raw_loads.push((s.id, node_key(p), node_key(m)));
-            match load_current(s, opts, voltage) {
+            match load_current(s, opts) {
                 Some(amps) => {
                     let inner = next_internal("l");
                     used_keys.insert(node_key(m));
@@ -2173,45 +2171,98 @@ mod tests {
         assert!(volts.values().all(|v| v.abs() < 100.0), "{volts:?}");
     }
 
-    fn loaded(value: &str, attrs: &[(&str, &str)], supply: f64) -> Option<f64> {
-        let Entity::Symbol(mut s) = symbol("lamp", "L1", 0.0, 0.0, value) else { panic!("シンボル") };
+    fn loaded_as(symbol_id: &str, value: &str, attrs: &[(&str, &str)]) -> Option<f64> {
+        let Entity::Symbol(mut s) = symbol(symbol_id, "X1", 0.0, 0.0, value) else { panic!("シンボル") };
         s.attrs = attrs.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
-        load_current(&s, &DeckOptions::default(), supply)
+        load_current(&s, &DeckOptions::default())
+    }
+
+    fn loaded(value: &str, attrs: &[(&str, &str)]) -> Option<f64> {
+        loaded_as("lamp", value, attrs)
     }
 
     /// The current_a attribute wins over what the value field says.
     /// 属性 current_a があれば、値の欄より優先します。
     #[test]
     fn the_current_attribute_wins_over_the_value() {
-        assert_eq!(loaded("0.5A", &[("current_a", "2")], 24.0), Some(2.0));
+        assert_eq!(loaded("0.5A", &[("current_a", "2")]), Some(2.0));
     }
 
     /// An unreadable current_a gives no current; the value field is not used instead.
     /// 属性 current_a が読み取れないときは電流なしとし、値の欄は代わりに使いません。
     #[test]
     fn an_unreadable_current_attribute_does_not_fall_back() {
-        assert_eq!(loaded("0.5A", &[("current_a", "abc")], 24.0), None);
+        assert_eq!(loaded("0.5A", &[("current_a", "abc")]), None);
     }
 
     /// A blank current_a counts as not entered, so the value field is used.
     /// 空欄の current_a は未入力として扱い、値の欄を使います。
     #[test]
     fn a_blank_current_attribute_uses_the_value() {
-        assert_eq!(loaded("DC24V 20mA", &[("current_a", " ")], 24.0), Some(0.02));
+        assert_eq!(loaded("DC24V 20mA", &[("current_a", " ")]), Some(0.02));
     }
 
-    /// Watts are divided by the voltage written next to them, not by the supply voltage.
-    /// 電力は、同じ値の欄に書いた電圧で割ります (電源電圧ではありません)。
+    /// Watts or volt-amperes are divided by the direct voltage written next to them.
+    /// 電力 (W、kW、VA) は、同じ値の欄に書いた直流の電圧で割ります。
     #[test]
     fn watts_use_the_voltage_in_the_value() {
-        assert_eq!(loaded("AC100V 40W", &[], 24.0), Some(0.4));
+        for (value, amps) in [("24V 6W", 0.25), ("DC100V 1kW", 10.0), ("DC24V 12VA", 0.5), ("AC/DC24V 6W", 0.25)] {
+            assert_eq!(loaded(value, &[]), Some(amps), "{value}");
+        }
     }
 
-    /// Watts without a voltage are divided by the supply voltage.
-    /// 電圧の書いていない電力は、電源電圧で割ります。
+    /// Watts without a voltage give no current, because the voltage they are meant for is not known.
+    /// 電圧の書いていない電力からは電流を計算しません。何Vで使う値か分からないためです。
     #[test]
-    fn watts_without_a_voltage_use_the_supply() {
-        assert_eq!(loaded("5W", &[], 24.0), Some(5.0 / 24.0));
+    fn watts_without_a_voltage_give_no_current() {
+        for value in ["5W", "3.7kW", "10VA"] {
+            assert_eq!(loaded(value, &[]), None, "{value}");
+        }
+    }
+
+    /// Watts of an alternating current device give no current.
+    /// 交流の機器の電力からは電流を計算しません。
+    #[test]
+    fn watts_of_an_ac_device_give_no_current() {
+        for value in ["AC100V 40W", "200VAC 3.7kW", "200V AC 400W", "三相 200V 3.7kW", "3φ 200V 3.7kW", "200V 3φ3.7kW"] {
+            assert_eq!(loaded(value, &[]), None, "{value}");
+        }
+    }
+
+    /// Amperes in the value of a relay coil are contact ratings or contact counts, never the coil current.
+    /// リレーコイルの値の欄の「5A」や「2a」は接点の定格や数なので、コイルの電流としては読みません。
+    #[test]
+    fn a_coil_never_reads_amperes_from_its_value() {
+        for value in ["MY2N DC24V 5A", "DC24V 2a", "5A 250V", "SC-03 11A", "1a+1b DC24V", "4a", "DC24V 20mA"] {
+            assert_eq!(loaded_as("relay_coil", value, &[]), None, "{value}");
+        }
+    }
+
+    /// The current of a relay coil comes from its attribute, or from its power and direct voltage.
+    /// リレーコイルの電流は、属性 current_a か、値の欄の電力と直流の電圧から求めます。
+    #[test]
+    fn a_coil_current_comes_from_its_attribute_or_power() {
+        assert_eq!(loaded_as("relay_coil", "MY2N 5A", &[("current_a", "37mA")]), Some(0.037));
+        assert_eq!(loaded_as("relay_coil", "DC24V 1.2W 5A", &[]), Some(1.2 / 24.0));
+        assert_eq!(loaded_as("relay_coil", "24VDC 1.2W 250VAC", &[]), Some(1.2 / 24.0));
+    }
+
+    /// A load reads a current written with an upper-case A or with a prefix such as mA.
+    /// 負荷の値の欄からは、大文字の A や mA などで書いた電流を読み取ります。
+    #[test]
+    fn a_load_reads_amperes_with_an_upper_case_a() {
+        for (value, amps) in [("0.5A", 0.5), ("DC24V 20mA", 0.02), ("0.002kA", 2.0)] {
+            assert_eq!(loaded(value, &[]), Some(amps), "{value}");
+        }
+    }
+
+    /// A lower-case a is a contact count, and two currents in one value cannot be told apart, so neither is read.
+    /// 小文字の a は接点の数とみなし、電流が2つある値はどちらか決められないので、電流として読み取りません。
+    #[test]
+    fn a_load_ignores_contact_counts_and_double_currents() {
+        for value in ["2a", "1a1b", "DC24V 2a", "0.5A 2a", "0.5A 5A"] {
+            assert_eq!(loaded(value, &[]), None, "{value}");
+        }
     }
 
     /// A bare number, a part number, zero or a negative value gives no current.
@@ -2219,7 +2270,7 @@ mod tests {
     #[test]
     fn values_without_a_positive_rating_give_no_current() {
         for value in ["5", "MY2N", "0A", "-1A", ""] {
-            assert_eq!(loaded(value, &[], 24.0), None, "{value}");
+            assert_eq!(loaded(value, &[]), None, "{value}");
         }
     }
 

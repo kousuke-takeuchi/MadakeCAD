@@ -1703,7 +1703,11 @@
       "gray": "gris",
       "pink": "rosa",
       "light_blue": "azul claro"
-    }
+    },
+    "ratingFromPartLog": "{reference}: Se han asignado los valores nominales de la base de datos de piezas (corriente nominal {amps} A).",
+    "contactFromPartLog": "{reference}: Se ha asignado la configuración de contactos de la base de datos de piezas ({contacts}).",
+    "ratingClearedLog": "{reference}: Se han eliminado los valores nominales del número de pieza anterior.",
+    "applyFailedLog": "{reference}: No se ha podido aplicar el cambio: {message}"
   },
   "viewClass": {
     "wires": "Hilos",

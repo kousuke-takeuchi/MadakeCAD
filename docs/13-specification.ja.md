@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4878仕様項目**。
+全6領域・**4942仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -511,13 +511,19 @@
 
 ### contact_short
 
-- 経路は一番短い道を通り、その道にある機器を順に挙げます。 <sub>`the_shortest_path_lists_its_devices`</sub>
-- つながらない節点には経路がなく、配線だけの経路には機器がありません。 <sub>`no_path_and_a_wire_only_path_are_told_apart`</sub>
-- 2つで短絡する機器は、どちらか一方を開いた状態を1つずつ作ります。 <sub>`two_devices_give_two_states`</sub>
-- まだ短絡する状態はさらに分け、同じ組み合わせは1回だけ残します。 <sub>`a_still_shorted_state_is_split_again`</sub>
-- 短絡の経路に開ける機器がなければ、状態は1つもありません。 <sub>`a_path_without_devices_gives_no_state`</sub>
-- 同時に開く機器が4つを超える組み合わせは探しません。 <sub>`the_search_stops_at_four_open_devices`</sub>
-- 集める状態は16個までです。 <sub>`at_most_sixteen_states_are_collected`</sub>
+- 正転と逆転の接触器は、どちらか一方を開いた2つの状態に分けます。 <sub>`one_pair_gives_two_states`</sub>
+- 1つだけしか閉じてはいけない3つの接触器は、1つずつ閉じた3つの状態に分けます。 <sub>`three_exclusive_contactors_give_three_states`</sub>
+- 互いに関係のない5組の正転・逆転は6つの状態で足り、どの接触器もどれかの状態で閉じています。 <sub>`independent_pairs_do_not_multiply`</sub>
+- 手で操作するスイッチが手前に2つあっても閉じたままにし、どの接触器もどれかの状態で閉じています。 <sub>`pairs_behind_switches_split_only_by_their_contactors`</sub>
+- 参照記号は番号の順に選ぶので、K10 より先に K2 を開きます。 <sub>`references_are_taken_in_number_order`</sub>
+- 状態の数が上限の16に達すると、閉じた状態を計算しない接触器を挙げます。 <sub>`contactors_beyond_the_limit_are_listed`</sub>
+- 1つの機器が閉じるだけで起きる短絡と、接点を通らない短絡は、分けません。 <sub>`a_short_through_one_device_is_not_split`</sub>
+- 2つの機器を通る短絡が別にあっても、1つの機器だけで起きる短絡を見つけ、分けません。 <sub>`a_one_device_short_is_found_among_others`</sub>
+- 別々の機器のb接点は何も動いていないとき同時に閉じているので、それらを通る短絡は分けません。 <sub>`a_short_at_rest_is_not_split`</sub>
+- 1つの機器のa接点とb接点は同時に閉じないので、その機器を開いた状態だけになります。 <sub>`a_make_and_break_pair_of_one_device_is_opened`</sub>
+- 参照記号のない接点は区別できないので、その短絡は分けられないものとして返します。 <sub>`contacts_without_a_reference_are_undecided`</sub>
+- 図面の短絡がある電源と別の電源は、それぞれ分けて調べます。 <sub>`supplies_are_examined_one_by_one`</sub>
+- 配線と閉じた接点でつながる節点だけを、つながっていると判定します。 <sub>`connected_follows_wires_and_contacts`</sub>
 
 ### draft
 
@@ -1352,6 +1358,9 @@
 - 電圧と電流の両方が書かれた文字からは、必要な単位の値を読み取ります。 <sub>`each_unit_is_picked_from_a_combined_rating`</sub>
 - 電圧や電流の前後に DC や AC が書かれていても読み取ります。 <sub>`dc_and_ac_marks_are_accepted`</sub>
 - k などの接頭語と、V、W、Ω、sq の単位を読み取ります。 <sub>`prefixes_and_other_units_are_read`</sub>
+- VA は電力として読み取り、電圧や電流とは区別します。 <sub>`volt_amperes_are_power`</sub>
+- 直流の電圧として、1つだけの電圧 (交流の印があるものを除く) か、複数の中でDCの印があるただ1つを使います。 <sub>`the_direct_voltage_is_chosen_by_its_mark`</sub>
+- φ22 のような直径は、交流の相数とは区別します。 <sub>`a_diameter_is_not_a_phase_count`</sub>
 - 全角の数字と英字も半角と同じように読み取ります。 <sub>`full_width_characters_are_read`</sub>
 - 型番の中の数字は定格として読み取りません。 <sub>`part_numbers_are_refused`</sub>
 - 電流の値が2つ書かれた文字は読み取りません。 <sub>`two_values_are_ambiguous`</sub>
@@ -1696,6 +1705,7 @@
 - 計算ケースの操作する機器は、依頼で指定した機器に重複なく足されます。 <sub>`a_study_case_adds_its_operated_devices`</sub>
 - 計算ケースを指定した依頼はそのケースの条件で計算し、無いケースの id はエラーになる。 <sub>`options_for_case_applies_the_named_case`</sub>
 - 計算ケースの故障のうち、プロジェクトの別のシートにあるものは、このシートの計算では外す (「見つかりません」と言わない)。どのシートにも無い対象の故障は残し、計算で注意を出す。 <sub>`faults_on_other_sheets_are_left_out`</sub>
+- 計算ケースで指定した機器のうち、別のシートにあるものは、このシートの計算では外します。どのシートにもない機器は残し、注意を出します。 <sub>`devices_on_other_sheets_are_left_out`</sub>
 - ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。 <sub>`a_partial_solution_fails_the_simulation`</sub>
 - シミュレーションに成功した結果には、計算できたことと計算の前提が示される。 <sub>`a_solved_result_states_its_status_and_assumptions`</sub>
 - 200V の回路で、長さが未入力の電線を端の近くの接続点で分けても、どの区間の電流も負荷の電流と同じになります。 <sub>`a_short_wire_segment_on_a_high_voltage_has_the_load_current`</sub>
@@ -1730,6 +1740,12 @@
 - 定格の半分の電圧しかかからないコイルは、接点を動かしません。 <sub>`a_coil_at_half_voltage_does_not_operate`</sub>
 - 定格電圧は値の欄から読むので、48V のコイルは 24V の電源では動きません。 <sub>`a_coil_rated_above_the_supply_does_not_operate`</sub>
 - コイルは定格電圧のちょうど80%で動きます (30V のコイルに 24V)。 <sub>`a_coil_operates_at_eighty_percent_of_its_rating`</sub>
+- 値の欄の電圧のうち、コイルの定格として使うのは直流だけで、接点の交流の定格は使いません。 <sub>`the_coil_rating_is_the_direct_voltage`</sub>
+- 電圧がかかっているのに動作電圧に届かないコイルは、両方の電圧を示して注意します。 <sub>`a_coil_below_its_pickup_voltage_is_a_warning`</sub>
+- 動作したコイル、電圧のないコイル、手で操作したコイルには、動作電圧の注意を出しません。 <sub>`a_coil_that_needs_no_notice_has_no_pickup_warning`</sub>
+- 12個のリレーが順に動く回路は、すべて動作した状態に落ち着き、安定しないとは知らせません。 <sub>`a_chain_of_twelve_relays_settles`</sub>
+- 同じ状態に戻らないまま上限の回数に達したときは、計算した回数を示して最後の結果を表示します。 <sub>`reaching_the_limit_without_a_repeat_has_its_own_text`</sub>
+- 図面にない参照記号を指定すると注意を出し、操作した機器の一覧には入れません。 <sub>`unknown_references_are_warnings`</sub>
 - 自分の b接点で切れるコイルは状態が安定しないので、計算を打ち切って最後の結果を返し、そのことを知らせます。 <sub>`a_buzzer_circuit_stops_with_an_unstable_finding`</sub>
 - コイルに電圧がかからないリレーを手で操作すると、指定どおりに計算して注意を出します。 <sub>`operating_an_unpowered_relay_is_a_warning`</sub>
 - 操作と開路の両方に指定した機器は、開いたままです。 <sub>`open_wins_over_an_energized_coil`</sub>
@@ -1787,8 +1803,13 @@
 - 属性 current_a があれば、値の欄より優先します。 <sub>`the_current_attribute_wins_over_the_value`</sub>
 - 属性 current_a が読み取れないときは電流なしとし、値の欄は代わりに使いません。 <sub>`an_unreadable_current_attribute_does_not_fall_back`</sub>
 - 空欄の current_a は未入力として扱い、値の欄を使います。 <sub>`a_blank_current_attribute_uses_the_value`</sub>
-- 電力は、同じ値の欄に書いた電圧で割ります (電源電圧ではありません)。 <sub>`watts_use_the_voltage_in_the_value`</sub>
-- 電圧の書いていない電力は、電源電圧で割ります。 <sub>`watts_without_a_voltage_use_the_supply`</sub>
+- 電力 (W、kW、VA) は、同じ値の欄に書いた直流の電圧で割ります。 <sub>`watts_use_the_voltage_in_the_value`</sub>
+- 電圧の書いていない電力からは電流を計算しません。何Vで使う値か分からないためです。 <sub>`watts_without_a_voltage_give_no_current`</sub>
+- 交流の機器の電力からは電流を計算しません。 <sub>`watts_of_an_ac_device_give_no_current`</sub>
+- リレーコイルの値の欄の「5A」や「2a」は接点の定格や数なので、コイルの電流としては読みません。 <sub>`a_coil_never_reads_amperes_from_its_value`</sub>
+- リレーコイルの電流は、属性 current_a か、値の欄の電力と直流の電圧から求めます。 <sub>`a_coil_current_comes_from_its_attribute_or_power`</sub>
+- 負荷の値の欄からは、大文字の A や mA などで書いた電流を読み取ります。 <sub>`a_load_reads_amperes_with_an_upper_case_a`</sub>
+- 小文字の a は接点の数とみなし、電流が2つある値はどちらか決められないので、電流として読み取りません。 <sub>`a_load_ignores_contact_counts_and_double_currents`</sub>
 - 単位のない数字、型番、0、負の値からは電流を読み取りません。 <sub>`values_without_a_positive_rating_give_no_current`</sub>
 - シミュレーションの役割を持たない同梱部品も、電源、ヒューズ、負荷、導通部品として判定します。 <sub>`bundled_symbols_have_an_effective_role`</sub>
 
@@ -2450,11 +2471,22 @@
 - 同時に閉じない接点を分けて計算したことを通知し、計算の前提にも同じ内容を載せます。 <sub>`a_reversing_circuit_says_it_was_calculated_separately`</sub>
 - 何も操作していない状態でも短絡している回路は、これまでどおり過電流を指摘します。 <sub>`a_short_at_rest_is_still_an_overcurrent`</sub>
 - 1つだけしか閉じてはいけない3つの接触器も、誤った過電流を出さずに計算します。 <sub>`three_exclusive_contactors_are_calculated_separately`</sub>
+- 主スイッチの先で配線を − 側につなぎ間違えた回路は本当の短絡なので、過電流を指摘します。 <sub>`a_short_behind_a_main_switch_is_an_overcurrent`</sub>
+- 1つのリレーのa接点が電源の両端をつなぐ回路は、リレーが動くと短絡するので、過電流を指摘します。 <sub>`a_single_relay_contact_across_the_supply_is_an_overcurrent`</sub>
+- 同じリレーの2つのa接点を直列にした回路は、両方が同時に閉じるので、これも短絡です。 <sub>`two_contacts_of_one_relay_across_the_supply_are_an_overcurrent`</sub>
+- スイッチと押しボタンは人が操作し、同時に閉じることがあるので、両方を通る短絡は過電流を指摘します。 <sub>`a_switch_and_a_push_button_across_the_supply_are_an_overcurrent`</sub>
+- スイッチの先に別々のリレーのb接点が直列にある回路は、何も動いていないとき両方が閉じているので、短絡として指摘します。 <sub>`break_contacts_behind_a_switch_are_an_overcurrent`</sub>
+- 1つのリレーのa接点とb接点を直列にした回路は、両方が同時に閉じることがないので、過電流を指摘しません。 <sub>`a_make_and_a_break_contact_of_one_relay_are_not_a_short`</sub>
+- 正転と逆転の回路と並んで本当の短絡があるときも、過電流を指摘します。 <sub>`a_real_short_beside_a_reversing_circuit_is_an_overcurrent`</sub>
+- 主スイッチとヒューズの先にあるHブリッジは、リレーだけを分けて計算し、主スイッチは常に閉じたままです。 <sub>`an_h_bridge_behind_a_main_switch_keeps_the_switch_closed`</sub>
+- 2つのスイッチの先に正転・逆転のモータが3台または5台ある回路では、部品を置いた順によらず、細い正転側の電線を必ず指摘します。 <sub>`a_thin_forward_feed_of_reversing_motors_is_always_reported`</sub>
+- 計算しきれない数の正転・逆転のモータがあると、計算していない接触器の名前を警告と計算の前提に示します。 <sub>`contactors_left_out_of_the_calculation_are_named`</sub>
 - 短絡させる接点を区別できないときは、すべて閉じた状態で計算していることを警告します。 <sub>`contacts_without_a_reference_are_reported_as_undecided`</sub>
 - 接点を閉じても電源が短絡しないシートには通知を出さず、これまでどおり判定します。 <sub>`a_sheet_without_a_contact_short_has_no_note`</sub>
 - ネットラベルでつないだ2枚のシートに描いた正転と逆転の回路も、プロジェクトの検証で分けて計算します。 <sub>`a_reversing_circuit_on_two_sheets_is_calculated_separately`</sub>
 - 値の欄に電力と電圧だけを書いたランプも、電流の計算に含めます。 <sub>`a_load_current_is_read_from_the_value`</sub>
-- 電圧のない電力の値は電源電圧で割って電流にし、細い電線は超過を指摘します。 <sub>`a_power_without_a_voltage_uses_the_supply_voltage`</sub>
+- 電圧のない電力の値からは電流を計算せず、電流が未入力の負荷として知らせます。電線の超過は指摘しません。 <sub>`a_power_without_a_voltage_is_not_a_current`</sub>
+- 電流が分からないリレーコイルには、電力と電圧の入力を案内します。値の欄の電流は接点の定格とみなすためです。 <sub>`a_coil_without_a_current_is_told_to_enter_its_power`</sub>
 - 属性にも値にも電流がない負荷には、入力のしかたを知らせます。 <sub>`a_load_without_any_current_is_told_how_to_enter_it`</sub>
 - 端子台の渡りを通して給電するランプは、電源につながっていて電流が流れます。 <sub>`a_lamp_behind_a_terminal_jumper_is_fed`</sub>
 - 区間ケーブルだけで給電するランプは、電源につながっていて電流が流れます。 <sub>`a_lamp_behind_a_run_cable_is_fed`</sub>
@@ -3322,6 +3354,8 @@
 - エラーや警告があるときは件数と内容を表示し、問題がないとは表示しません。 <sub>`verify_lists_problems`</sub>
 - 回路計算に失敗したときやngspiceがないときは、問題がないとは表示しません。 <sub>`verify_claims_no_pass_without_a_calculation`</sub>
 - 計算するものがない図面では、電気検証を評価していない理由を表示します。 <sub>`verify_says_why_it_was_not_evaluated`</sub>
+- 判定できなかった指摘があるときは、その件数を表示し、問題がないとは表示しません。 <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
+- エラーがあるときも、判定できなかった項目の件数を表示します。 <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
 
 
 ## フロントエンド (エディタUI)
@@ -3893,6 +3927,8 @@
 - 太字の注記はキャンバスでも SVG と同じ bold の太さで描き、ストロークフォントでは線が通常の注記の1.5倍の太さになる <sub>`note weight`</sub>
 - 90・180・270度回した注記は、キャンバスでも基準点を中心に時計回りへ回して描く。回していない注記は回さない <sub>`note weight`</sub>
 - 超過の電線は赤、注意の電線は橙の太い下敷き線で塗り、超過にだけ札を描く <sub>`simulation overlay painting`</sub>
+- 超過した区間ケーブルは、区間に沿って電線と同じ太い下敷き線で塗り、中ほどに札を描く <sub>`simulation overlay painting`</sub>
+- 区間の無いケーブルは、重ねる表示では何も描かない <sub>`simulation overlay painting`</sub>
 - 古い結果は薄く塗り、札は描かない <sub>`simulation overlay painting`</sub>
 - 結果にあっても図面から消えた物は描かずに飛ばす <sub>`simulation overlay painting`</sub>
 - 計算ケースの短絡と断線の印は、結果が古くても描く (条件そのものなので) <sub>`simulation overlay painting`</sub>
@@ -3990,6 +4026,8 @@
 - 超過の札は「電流 (小数1桁) A / 限度 A」 <sub>`simulation overlay`</sub>
 - 重ねる表示には注意と超過だけが入り、超過にだけ札が付く <sub>`simulation overlay`</sub>
 - 計算の後で消された電線・部品は重ねる表示から外れる <sub>`simulation overlay`</sub>
+- 許容電流を超えた区間ケーブルも、電線と同じように重ねる表示に入る <sub>`simulation overlay`</sub>
+- 許容電流を超えた電源も、部品として重ねる表示に入る <sub>`simulation overlay`</sub>
 - 古い結果 (loads の無い結果) でも空の表示になり、落ちない <sub>`simulation overlay`</sub>
 - プローブは電流・電圧・限度・負荷率を読める文字にし、限度が無ければ限度と負荷率は出さない <sub>`simulation overlay`</sub>
 
@@ -4395,12 +4433,23 @@
 
 ### partRating
 
-- 型番が部品DBの1件と一致すれば、定格電流と接点構成を図面の部品に写す (大文字小文字と前後の空白は区別しない) <sub>`ratings from a typed part number`</sub>
-- 部品DBに値の無い項目は写さない <sub>`ratings from a typed part number`</sub>
-- 一致する部品が無ければ、部品の属性は変えない <sub>`ratings from a typed part number`</sub>
-- 同じ型番の部品が複数あれば、部品の属性は変えない <sub>`ratings from a typed part number`</sub>
-- 型番を変えていないときと空にしたときは、部品DBを調べない <sub>`ratings from a typed part number`</sub>
-- 部品DBを調べられなくても、型番の変更はそのまま適用できる <sub>`ratings from a typed part number`</sub>
+- ヒューズ以外のシンボルには、部品の定格電流を属性 current_a に、接点構成を contact_config に書く <sub>`ratings written from a part`</sub>
+- ヒューズのシンボルには、部品の定格電流をヒューズの定格 (rating_a) に書き、current_a には書かない <sub>`ratings written from a part`</sub>
+- 部品DBに値の無い項目は写さない (定格電流 0 は値として写す) <sub>`ratings written from a part`</sub>
+- 役割がヒューズのシンボルと、役割の指定が無い同梱のヒューズをヒューズとして扱う <sub>`ratings written from a part`</sub>
+- ほかの役割のシンボルと定義の無いシンボルは、ヒューズとして扱わない <sub>`ratings written from a part`</sub>
+- 型番が1件と一致すればその部品を返す (大文字小文字と前後の空白は区別しない) <sub>`finding the part for a typed value`</sub>
+- 一致する型番が無ければ、部品なしとして扱う <sub>`finding the part for a typed value`</sub>
+- 同じ型番の部品が複数あれば、部品なしとして扱う <sub>`finding the part for a typed value`</sub>
+- 値が空のときは部品DBを調べない <sub>`finding the part for a typed value`</sub>
+- 部品DBを調べられないときは、部品なしとして扱う <sub>`finding the part for a typed value`</sub>
+- 型番を部品DBに無い値へ変えると、前の部品から入った定格電流と接点構成を削除し、ほかの属性は残す <sub>`attributes after the part number changes`</sub>
+- ヒューズでは、前の部品から入ったヒューズの定格 (rating_a) を削除する <sub>`attributes after the part number changes`</sub>
+- 前の部品の値と異なる属性は別の方法で入れたものなので、部品DBに無い値へ変えても残す <sub>`attributes after the part number changes`</sub>
+- 前の値が部品DBの型番でなければ、属性を変えない <sub>`attributes after the part number changes`</sub>
+- 新しい型番が部品DBにあれば、別の方法で入れた属性も新しい部品の定格に置き換える <sub>`attributes after the part number changes`</sub>
+- 新しい部品に無い項目は、前の部品から入った値を残さない <sub>`attributes after the part number changes`</sub>
+- 計算に使った元の属性は書き換えない <sub>`attributes after the part number changes`</sub>
 
 ### propertyCommands
 
@@ -4479,6 +4528,24 @@
 - 計算できなかったときは、赤い帯に理由を出す。 <sub>`simulation status band`</sub>
 - 図面を変更したあとは「未実行」にする。 <sub>`simulation status band`</sub>
 - 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
+
+### symbolApply
+
+- 部品DBを調べている間に部品を移動しても、適用で元の位置に戻らない <sub>`applying symbol properties`</sub>
+- 部品DBを調べている間に部品が削除されたら、何も変更しない <sub>`applying symbol properties`</sub>
+- 調べている間に型番が別の編集で変わったら、変わった後の型番の定格を削除する <sub>`applying symbol properties`</sub>
+- Enter キーを続けて2回押しても、変更は1回だけになる <sub>`applying symbol properties`</sub>
+- 適用の途中で別の内容を適用すると、前の適用が終わってから順に反映する <sub>`applying symbol properties`</sub>
+- 部品DBを調べられなくても、型番の変更は反映する <sub>`applying symbol properties`</sub>
+- 型番/値を変えていないときは、部品DBを調べず定格も変えない <sub>`applying symbol properties`</sub>
+- 変更に失敗したら、理由をメッセージで表示する <sub>`applying symbol properties`</sub>
+- 変更に失敗した後も、次の適用は反映する <sub>`applying symbol properties`</sub>
+- ヒューズの型番を入力すると、ヒューズの定格を設定し、設定した電流をメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
+- 型番を部品DBに無い値へ変えると、前の型番の定格を削除したことをメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
+- 接点構成だけを設定したときは、接点構成をメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
+- 定格が変わらないときは、定格のメッセージを表示しない <sub>`messages about ratings from the parts database`</sub>
+- 参照記号が空の部品は、メッセージで「部品」と表示する <sub>`messages about ratings from the parts database`</sub>
+- 実機ブロックの表示を切り替えると、変更が反映された後にメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
 
 ### symbolPickerDynamic
 

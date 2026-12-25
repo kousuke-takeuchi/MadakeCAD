@@ -1703,7 +1703,11 @@
       "gray": "灰",
       "pink": "粉",
       "light_blue": "浅蓝"
-    }
+    },
+    "ratingFromPartLog": "{reference}: 已设置元件数据库中的额定值 (额定电流 {amps} A)。",
+    "contactFromPartLog": "{reference}: 已设置元件数据库中的触点配置 ({contacts})。",
+    "ratingClearedLog": "{reference}: 已删除原型号的额定值。",
+    "applyFailedLog": "{reference}: 无法应用更改: {message}"
   },
   "viewClass": {
     "wires": "导线",

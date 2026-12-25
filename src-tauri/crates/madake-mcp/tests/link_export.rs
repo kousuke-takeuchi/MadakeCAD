@@ -947,17 +947,19 @@ async fn simulate_op_takes_operated_devices() {
         return;
     }
     let mut project = Project::new("simテスト");
-    let battery = madake_core::Entity::Symbol(madake_core::SymbolInstance {
-        id: uuid::Uuid::new_v4(),
-        symbol_id: "battery".into(),
-        at: madake_core::Point::new(60.0, 100.0),
-        rotation: 0,
-        mirror: false,
-        reference: "BT1".into(),
-        value: "DC24V".into(),
-        attrs: Default::default(),
-    });
-    project.sheets[0].entities.insert(battery.id(), battery);
+    for (symbol_id, reference, value, y) in [("battery", "BT1", "DC24V", 100.0), ("switch_spst", "SW1", "", 150.0)] {
+        let part = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+            id: uuid::Uuid::new_v4(),
+            symbol_id: symbol_id.into(),
+            at: madake_core::Point::new(60.0, y),
+            rotation: 0,
+            mirror: false,
+            reference: reference.into(),
+            value: value.into(),
+            attrs: Default::default(),
+        });
+        project.sheets[0].entities.insert(part.id(), part);
+    }
     let doc = SharedDoc::new(Engine::new(project));
     let agent = madake_mcp::agent::manager(&doc, 9310);
     agent.set_executable(Some(fake_claude()));
