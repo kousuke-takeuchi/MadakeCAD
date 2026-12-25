@@ -1703,7 +1703,11 @@
       "gray": "灰",
       "pink": "桃",
       "light_blue": "水色"
-    }
+    },
+    "ratingFromPartLog": "{reference}: 部品DBの定格を設定しました (定格電流 {amps} A)。",
+    "contactFromPartLog": "{reference}: 部品DBの接点構成を設定しました ({contacts})。",
+    "ratingClearedLog": "{reference}: 前の型番の定格を削除しました。",
+    "applyFailedLog": "{reference}: 変更を適用できませんでした: {message}"
   },
   "viewClass": {
     "wires": "配線",

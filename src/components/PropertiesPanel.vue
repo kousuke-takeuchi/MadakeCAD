@@ -34,11 +34,10 @@ import {
   harnessUpdateCommand,
   cableUpdateCommand,
   nameplateUpdateCommand,
-  symbolAttrs,
   wireNumberCommand,
   wireUpdateCommand,
 } from "./propertyCommands";
-import { ratingFromPartNumber } from "./partRating";
+import { createSymbolApply } from "./symbolApply";
 import {
   MAX_ANNOTATION_TEXT_MM,
   MIN_ANNOTATION_TEXT_MM,
@@ -325,6 +324,18 @@ const wireLegendRowCount = computed(() => {
   return sheet ? wireLegendRows(sheet, store.project?.wire_parts).length : 0;
 });
 
+const applySymbol = createSymbolApply({
+  find: (sheetId, entityId) => {
+    const e = store.project?.sheets.find((s) => s.id === sheetId)?.entities[entityId];
+    return e?.kind === "symbol" ? e : null;
+  },
+  resolve: (e) => store.resolveInstance(e),
+  search: (q) => ipc.searchParts(q),
+  execute: (command) => store.execute(command),
+  log: (line) => ui.log(line),
+  t: (key, values) => t(key, values ?? {}),
+});
+
 async function apply() {
   const sheet = store.activeSheet;
   const e = selected.value;
@@ -348,25 +359,9 @@ async function apply() {
     }
     return;
   } else if (e.kind === "symbol") {
-    // 型番を変えたら部品DBの定格も同じ編集で写す。調べている間に選択が移っても混ざらないよう、先に入力を控える
-    const edited = { ...buf };
-    const rating = await ratingFromPartNumber(edited.value, e.value, (q) => ipc.searchParts(q));
-    // 機能ラベル (G4)・実機ブロック表示 (G7)・嵌合相手 (G14) はattrsに入れる。
-    // パネルが持たない欄の属性はそのまま残す (symbolAttrsが正)
-    const attrs = symbolAttrs(e, {
-      functionLabel: edited.functionLabel,
-      deviceBlock: edited.deviceBlock,
-      mate: edited.mate,
-    });
-    entity = { ...e, reference: edited.reference, value: edited.value, attrs: { ...attrs, ...rating } };
-    if (isDeviceBlock(e) !== edited.deviceBlock) {
-      ui.log(
-        t("relay.deviceBlockChangedLog", {
-          reference: edited.reference.trim(),
-          state: t(edited.deviceBlock ? "relay.deviceBlockOn" : "relay.deviceBlockOff"),
-        }),
-      );
-    }
+    // 部品DBを調べる間に図面や選択が変わっても混ざらないよう、先に入力を控えて渡す
+    await applySymbol(sheet.id, e.id, { ...buf });
+    return;
   } else if (e.kind === "text") {
     // 注記の装飾 (G4)。既定色は色指定なし (null) に戻して、旧い図面と同じ形で保存する
     entity = {

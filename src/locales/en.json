@@ -1703,7 +1703,11 @@
       "gray": "gray",
       "pink": "pink",
       "light_blue": "light blue"
-    }
+    },
+    "ratingFromPartLog": "{reference}: Set the rating from the parts database (rated current {amps} A).",
+    "contactFromPartLog": "{reference}: Set the contact configuration from the parts database ({contacts}).",
+    "ratingClearedLog": "{reference}: Removed the rating of the previous part number.",
+    "applyFailedLog": "{reference}: Could not apply the change: {message}"
   },
   "viewClass": {
     "wires": "Wires",

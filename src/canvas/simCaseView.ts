@@ -12,7 +12,7 @@ const ROLE_ATTRIBUTES: Record<string, string[]> = {
 };
 
 /** 定義の役割。同梱シンボルは役割を持たないので、id と分類から補う。 */
-function effectiveRole(def: SymbolDef): string | undefined {
+export function effectiveRole(def: SymbolDef): string | undefined {
   if (def.sim) return def.sim.role;
   if (def.id === "battery") return "source";
   if (def.id === "fuse") return "fuse";

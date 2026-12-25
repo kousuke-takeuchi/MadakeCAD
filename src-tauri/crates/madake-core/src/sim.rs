@@ -44,7 +44,7 @@ pub const ASSUMPTIONS: &[&str] = &[
 pub fn assumptions(contacts: ContactMode) -> Vec<&'static str> {
     let contact_note = match contacts {
         ContactMode::AsDrawn => {
-            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の80%以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大10回) 切り替えて計算しています。定格電圧は値の欄の電圧、無ければ電源電圧です。タイマの遅れと、コイルの動作と復帰の電圧差は計算せず、操作指定した機器は操作した状態のままにします。"
+            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の80%以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大でリレーの数+2回) 切り替えて計算しています。定格電圧は値の欄の電圧、無ければ電源電圧です。タイマの遅れと、コイルの動作と復帰の電圧差は計算せず、操作指定した機器は操作した状態のままにします。"
         }
         ContactMode::AllClosed { .. } => {
             "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。"
@@ -191,8 +191,23 @@ pub struct SimOpResult {
 
 /// コイルが動作したとみなす、定格電圧に対する割合。
 pub const PICKUP_RATIO: f64 = 0.8;
-/// 接点の状態を決めるために解く回数の上限。
-pub const MAX_CONTACT_PASSES: usize = 10;
+/// 動作しないコイルを知らせる電圧の下限 (電源電圧に対する割合)。
+const LOW_COIL_RATIO: f64 = 0.1;
+/// 接点の状態を決めるために解く回数の、図面によらない上限。
+pub const MAX_CONTACT_PASSES: usize = 200;
+
+/// シートの部品。
+fn symbols_of(sheet: &Sheet) -> impl Iterator<Item = &crate::model::SymbolInstance> {
+    sheet.entities.values().filter_map(|e| match e {
+        Entity::Symbol(s) => Some(s),
+        _ => None,
+    })
+}
+
+/// 参照記号のあるリレーのコイル。
+fn named_coils(sheet: &Sheet) -> impl Iterator<Item = &crate::model::SymbolInstance> {
+    symbols_of(sheet).filter(|s| !s.reference.is_empty() && relay_role(&s.symbol_id) == Some(RelayRole::Coil))
+}
 
 /// 計算ケースを指定した依頼の条件。ケースの開路・置き換え・故障を `base` に足す (直接指定が優先)。
 /// 無いケースの id はエラー。
@@ -200,6 +215,7 @@ pub const MAX_CONTACT_PASSES: usize = 10;
 /// ケースはプロジェクト全体のもので、故障はどれか1枚のシートの電線・部品を指す。計算するシート
 /// (`sheet_id`、None なら先頭) に無く、別のシートにある対象の故障は外す (そのシートでは関係が無い)。
 /// どのシートにも無い対象の故障は残し、計算が「見つかりません」の注意を出す。
+/// 参照記号で指定する開路・操作・置き換えも同じ。
 pub fn options_for_case(
     project: &crate::model::Project,
     sheet_id: Option<crate::SheetId>,
@@ -229,6 +245,11 @@ pub fn options_for_case(
         let elsewhere = project.sheets.iter().any(|s| s.entities.contains_key(&id));
         on_here || !elsewhere
     });
+    let placed = |sheet: &Sheet, r: &str| symbols_of(sheet).any(|s| s.reference == r);
+    let belongs = |r: &String| here.is_some_and(|s| placed(s, r)) || !project.sheets.iter().any(|s| placed(s, r));
+    case.open_switches.retain(belongs);
+    case.operated.retain(belongs);
+    case.overrides.retain(|r, _| belongs(r));
     Ok(base.with_case(&case))
 }
 
@@ -292,37 +313,62 @@ struct Settled {
     deck_opts: crate::spice::DeckOptions,
     deck: crate::spice::SpiceDeck,
     volts: BTreeMap<String, f64>,
-    /// この解で電圧がかかっているコイルの参照記号。
-    energized: BTreeSet<String>,
-    /// 安定しなかったときの (解いた回数, 状態が変わり続けた参照記号)。
-    unstable: Option<(usize, BTreeSet<String>)>,
+    /// この解での、コイルごとの電圧。
+    coils: Vec<CoilVoltage>,
+    /// 安定しなかったときの状態。
+    unstable: Option<Unstable>,
 }
 
-/// 電圧がかかっているコイル (定格電圧の [`PICKUP_RATIO`] 以上) の参照記号。
-fn energized_coils(
-    sheet: &Sheet,
-    deck: &crate::spice::SpiceDeck,
-    volts: &BTreeMap<String, f64>,
-) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for (id, pins) in &deck.pin_nodes {
-        let Some(Entity::Symbol(s)) = sheet.entities.get(id) else { continue };
-        if s.reference.is_empty() || relay_role(&s.symbol_id) != Some(RelayRole::Coil) {
-            continue;
-        }
-        let [(_, a), (_, b), ..] = pins.as_slice() else { continue };
-        let rated = parse_quantity(&s.value, Unit::Volt).ok().filter(|v| *v > 0.0).unwrap_or(deck.voltage);
-        let across = (solved_voltage(volts, a) - solved_voltage(volts, b)).abs();
-        // 橋の 1mΩ の降下で、ちょうど80%が下回らないように余裕を持たせる
-        if across > 1e-9 && across >= PICKUP_RATIO * rated - 1e-6 {
-            out.insert(s.reference.clone());
-        }
+struct Unstable {
+    /// 解いた回数。
+    passes: usize,
+    /// 同じ状態に戻った (false は、戻らないまま上限に達した)。
+    repeated: bool,
+    /// 状態が変わり続けた参照記号。
+    changing: BTreeSet<String>,
+}
+
+/// コイルにかかっている電圧と定格電圧。
+struct CoilVoltage {
+    reference: String,
+    volts: f64,
+    rated: f64,
+}
+
+impl CoilVoltage {
+    fn pickup(&self) -> f64 {
+        PICKUP_RATIO * self.rated
     }
-    out
+
+    /// 接点を動かせるか (定格電圧の [`PICKUP_RATIO`] 以上)。
+    fn is_energized(&self) -> bool {
+        // 橋の 1mΩ の降下で、ちょうど80%が下回らないように余裕を持たせる
+        self.volts > 1e-9 && self.volts >= self.pickup() - 1e-6
+    }
+}
+
+/// 参照記号のあるコイルの電圧。定格電圧は値の欄の直流の電圧、決められなければ電源電圧。
+fn coil_voltages(sheet: &Sheet, deck: &crate::spice::SpiceDeck, volts: &BTreeMap<String, f64>) -> Vec<CoilVoltage> {
+    let nodes: BTreeMap<EntityId, &Vec<(String, String)>> = deck.pin_nodes.iter().map(|(id, pins)| (*id, pins)).collect();
+    named_coils(sheet)
+        .filter_map(|s| {
+            let [(_, a), (_, b), ..] = nodes.get(&s.id)?.as_slice() else { return None };
+            Some(CoilVoltage {
+                reference: s.reference.clone(),
+                volts: (solved_voltage(volts, a) - solved_voltage(volts, b)).abs(),
+                rated: crate::rating::direct_voltage(&s.value).unwrap_or(deck.voltage),
+            })
+        })
+        .collect()
+}
+
+/// 電圧がかかっているコイルの参照記号。
+fn energized_references(coils: &[CoilVoltage]) -> BTreeSet<String> {
+    coils.iter().filter(|c| c.is_energized()).map(|c| c.reference.clone()).collect()
 }
 
 /// コイルに電圧がかかった機器を操作した状態にして解き直し、状態が変わらなくなるまで繰り返す。
-/// 同じ状態に戻るか上限に達したら、最後の解で打ち切る。
+/// 同じ状態に戻るか、上限 (リレーの数+2回) に達したら、最後の解で打ち切る。
 fn settle_contacts(
     exe: &std::path::Path,
     sheet: &Sheet,
@@ -330,6 +376,8 @@ fn settle_contacts(
     opts: &SimOptions,
 ) -> Result<Settled, SimError> {
     let user: BTreeSet<String> = opts.operated.iter().cloned().collect();
+    let relays = named_coils(sheet).map(|s| s.reference.as_str()).collect::<BTreeSet<_>>().len();
+    let limit = (relays + 2).min(MAX_CONTACT_PASSES);
     // 解いた順の操作状態 (最後が今回の状態)
     let mut history = vec![user.clone()];
     loop {
@@ -344,21 +392,21 @@ fn settle_contacts(
         };
         let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
         let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
-        let energized = energized_coils(sheet, &deck, &volts);
-        let next: BTreeSet<String> = user.union(&energized).cloned().collect();
+        let coils = coil_voltages(sheet, &deck, &volts);
+        let next: BTreeSet<String> = user.union(&energized_references(&coils)).cloned().collect();
         let seen = history.iter().position(|s| *s == next);
         let passes = history.len();
         let stable = next == state;
-        if stable || seen.is_some() || passes >= MAX_CONTACT_PASSES {
+        if stable || seen.is_some() || passes >= limit {
             let unstable = (!stable).then(|| {
                 history.push(next);
                 let changing = history[seen.unwrap_or(0)..]
                     .windows(2)
                     .flat_map(|w| w[0].symmetric_difference(&w[1]).cloned().collect::<Vec<_>>())
                     .collect();
-                (passes, changing)
+                Unstable { passes, repeated: seen.is_some(), changing }
             });
-            return Ok(Settled { deck_opts, deck, volts, energized, unstable });
+            return Ok(Settled { deck_opts, deck, volts, coils, unstable });
         }
         history.push(next);
     }
@@ -371,11 +419,25 @@ pub fn simulate_op_opts_with(
     symbols: &[SymbolDef],
     opts: &SimOptions,
 ) -> Result<SimOpResult, SimError> {
+    let mut warnings = Vec::new();
+    // シートに無い参照記号の指定は、注意を出して外す
+    let mut opts = opts.clone();
+    let references: BTreeSet<&str> = symbols_of(sheet).map(|s| s.reference.as_str()).collect();
+    for (kind, list) in [("開路", &mut opts.open_switches), ("操作", &mut opts.operated)] {
+        list.retain(|r| {
+            let known = references.contains(r.as_str());
+            if !known {
+                warnings.push(format!("{kind}指定の参照記号 {r} が図面にありません"));
+            }
+            known
+        });
+    }
+    let opts = &opts;
     let open_switches = &opts.open_switches;
-    let Settled { deck_opts, deck, volts, energized, unstable } = settle_contacts(exe, sheet, symbols, opts)?;
+    let Settled { deck_opts, deck, volts, coils, unstable } = settle_contacts(exe, sheet, symbols, opts)?;
+    let energized = energized_references(&coils);
     let volt_of = |node: &str| solved_voltage(&volts, node);
 
-    let mut warnings = Vec::new();
     if !open_switches.is_empty() {
         warnings.push(format!("開路指定: {}", open_switches.join(", ")));
     }
@@ -389,13 +451,7 @@ pub fn simulate_op_opts_with(
     warnings.extend(open_contacts_warning(&deck.open_at_rest));
     warnings.extend(deck.warnings.iter().cloned());
 
-    let symbols_on_sheet = || {
-        sheet.entities.values().filter_map(|e| match e {
-            Entity::Symbol(s) => Some(s),
-            _ => None,
-        })
-    };
-    let user: BTreeSet<String> = symbols_on_sheet()
+    let user: BTreeSet<String> = symbols_of(sheet)
         .filter(|s| !s.reference.is_empty() && deck_opts.attr(s, "sim_state").is_some_and(|v| v.trim() == "operated"))
         .map(|s| s.reference.clone())
         .chain(opts.operated.iter().cloned())
@@ -407,27 +463,36 @@ pub fn simulate_op_opts_with(
         .cloned()
         .collect();
     let operated: Vec<String> = user.iter().chain(&auto_operated).cloned().collect::<BTreeSet<_>>().into_iter().collect();
-    let has_coil = |reference: &str| {
-        symbols_on_sheet().any(|s| s.reference == reference && relay_role(&s.symbol_id) == Some(RelayRole::Coil))
-    };
+    let has_coil = |reference: &str| named_coils(sheet).any(|s| s.reference == reference);
     for r in opts.operated.iter().collect::<BTreeSet<_>>() {
         if has_coil(r) && !energized.contains(r) {
             warnings.push(format!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)"));
         }
     }
-    let unstable_finding = unstable.map(|(passes, changing)| {
-        let message = format!(
-            "接点の状態が安定しないため、{passes}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください"
-        );
+    for c in &coils {
+        let switched = energized.contains(&c.reference) || user.contains(&c.reference) || deck_opts.operated.contains(&c.reference);
+        if !switched && c.volts > LOW_COIL_RATIO * deck.voltage {
+            warnings.push(format!(
+                "{}: コイルの電圧 {:.1}V が動作電圧 ({:.1}V = 定格 {}V の80%) に届かないため、接点を切り替えていません",
+                c.reference,
+                c.volts,
+                c.pickup(),
+                c.rated
+            ));
+        }
+    }
+    let unstable_finding = unstable.map(|Unstable { passes, repeated, changing }| {
+        let message = if repeated {
+            format!("接点の状態が安定しないため、{passes}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください")
+        } else {
+            format!("接点の状態が {passes} 回の計算で落ち着かなかったため、最後の計算結果を表示しています")
+        };
         warnings.push(message.clone());
         SimFinding {
             code: "sim.contacts_unstable".into(),
             severity: Severity::Warning,
             reference: String::new(),
-            entity_ids: symbols_on_sheet()
-                .filter(|s| changing.contains(&s.reference) && relay_role(&s.symbol_id) == Some(RelayRole::Coil))
-                .map(|s| s.id)
-                .collect(),
+            entity_ids: named_coils(sheet).filter(|s| changing.contains(&s.reference)).map(|s| s.id).collect(),
             value: 0.0,
             limit: 0.0,
             message,
@@ -1674,6 +1739,43 @@ mod tests {
         assert_eq!(on2.faults.len(), 2);
     }
 
+    /// Devices of a study case that are on another sheet are left out for this sheet; a device on no sheet is kept so a warning can be given.
+    /// 計算ケースで指定した機器のうち、別のシートにあるものは、このシートの計算では外します。どのシートにもない機器は残し、注意を出します。
+    #[test]
+    fn devices_on_other_sheets_are_left_out() {
+        let mut p = crate::model::Project::new("t");
+        let s1 = p.sheets[0].id;
+        let mut sheet2 = Sheet::new("2", PaperSize::A3, Orientation::Landscape);
+        let s2 = sheet2.id;
+        let sw = Entity::Symbol(SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "switch_spst".into(),
+            at: Point::new(50.0, 50.0),
+            rotation: 0,
+            mirror: false,
+            reference: "SW2".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        });
+        sheet2.entities.insert(sw.id(), sw);
+        p.sheets.push(sheet2);
+        let refs = vec!["SW2".to_string(), "SW9".to_string()];
+        let case = SimCase {
+            id: Uuid::new_v4(),
+            name: "c".into(),
+            open_switches: refs.clone(),
+            overrides: refs.iter().map(|r| (r.clone(), Default::default())).collect(),
+            faults: vec![],
+            operated: refs.clone(),
+        };
+        p.sim_cases.push(case.clone());
+        let on1 = options_for_case(&p, Some(s1), Some(case.id), SimOptions::default()).unwrap();
+        assert_eq!((&on1.open_switches, &on1.operated), (&refs[1..].to_vec(), &refs[1..].to_vec()));
+        assert_eq!(on1.overrides.keys().collect::<Vec<_>>(), ["SW9"]);
+        let on2 = options_for_case(&p, Some(s2), Some(case.id), SimOptions::default()).unwrap();
+        assert_eq!((&on2.open_switches, &on2.operated), (&refs, &refs));
+    }
+
     /// A solver that returns only part of the circuit makes the simulation fail instead of showing 0 V.
     /// ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。
     #[test]
@@ -1829,8 +1931,8 @@ mod tests {
     /// 結果には、操作指定した機器が示されます。
     #[test]
     fn the_result_names_the_operated_devices() {
-        let Some(r) = run_contact("pushbutton_no", &["K1", "SW1"]) else { return };
-        assert!(r.warnings.iter().any(|w| w == "操作指定: K1, SW1"), "{:?}", r.warnings);
+        let Some(r) = run_contact("pushbutton_no", &["L1", "SW1"]) else { return };
+        assert!(r.warnings.iter().any(|w| w == "操作指定: L1, SW1"), "{:?}", r.warnings);
     }
 
     /// The assumptions of a simulation say which state the switches and contacts are calculated in.
@@ -2236,6 +2338,98 @@ mod wiring_tests {
         assert_eq!(r.auto_operated, vec!["K1".to_string()]);
     }
 
+    /// Only a direct voltage in the value is the coil rating; the alternating voltage of the contacts is ignored.
+    /// 値の欄の電圧のうち、コイルの定格として使うのは直流だけで、接点の交流の定格は使いません。
+    #[test]
+    fn the_coil_rating_is_the_direct_voltage() {
+        for (value, operates) in [
+            ("G2R-1 24VDC 10A 250VAC", true),
+            ("G2R-1 48VDC 10A 250VAC", false),
+            ("AC200V", true),
+            ("48V 100V", true),
+            ("48V", false),
+        ] {
+            let Some(r) = solve(&lone_coil(value), &SimOptions::default()) else { return };
+            assert_eq!(!r.auto_operated.is_empty(), operates, "{value}: {:?}", r.warnings);
+        }
+    }
+
+    /// A coil that has some voltage but less than it needs is named in a warning with both voltages.
+    /// 電圧がかかっているのに動作電圧に届かないコイルは、両方の電圧を示して注意します。
+    #[test]
+    fn a_coil_below_its_pickup_voltage_is_a_warning() {
+        let Some(r) = solve(&lone_coil("5A 250V"), &SimOptions::default()) else { return };
+        let message = "K1: コイルの電圧 24.0V が動作電圧 (200.0V = 定格 250V の80%) に届かないため、接点を切り替えていません";
+        assert!(r.warnings.iter().any(|w| w == message), "{:?}", r.warnings);
+    }
+
+    /// A coil that operates, one without voltage, and one operated by hand get no pickup warning.
+    /// 動作したコイル、電圧のないコイル、手で操作したコイルには、動作電圧の注意を出しません。
+    #[test]
+    fn a_coil_that_needs_no_notice_has_no_pickup_warning() {
+        let cases = [
+            (lone_coil("DC24V"), SimOptions::default()),
+            (relay_circuit(), SimOptions::default()),
+            (lone_coil("DC48V"), operate(&["K1"])),
+        ];
+        for (sheet, opts) in cases {
+            let Some(r) = solve(&sheet, &opts) else { return };
+            assert!(!r.warnings.iter().any(|w| w.contains("動作電圧")), "{:?}", r.warnings);
+        }
+    }
+
+    /// K1 から `stages` 段のリレーが、前の段のa接点で順に動く回路。
+    fn relay_chain(stages: usize) -> Sheet {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        coil(&mut s, "K1", "", "P", "N");
+        for i in 2..=stages {
+            let net = format!("A{i}");
+            contact(&mut s, "relay_contact_no", &format!("K{}", i - 1), "P", &net);
+            coil(&mut s, &format!("K{i}"), "", &net, "N");
+        }
+        s
+    }
+
+    /// Twelve relays that switch on one after another all operate, and the result is not called unstable.
+    /// 12個のリレーが順に動く回路は、すべて動作した状態に落ち着き、安定しないとは知らせません。
+    #[test]
+    fn a_chain_of_twelve_relays_settles() {
+        let Some(r) = solve(&relay_chain(12), &SimOptions::default()) else { return };
+        assert_eq!(r.auto_operated.len(), 12, "{:?}", r.auto_operated);
+        assert!(finding(&r, "sim.contacts_unstable").is_none(), "{:?}", r.findings);
+    }
+
+    /// When the limit is reached before any state repeats, the notice says how many times it was calculated.
+    /// 同じ状態に戻らないまま上限の回数に達したときは、計算した回数を示して最後の結果を表示します。
+    #[test]
+    fn reaching_the_limit_without_a_repeat_has_its_own_text() {
+        // K3 が切れている間は K1 が動き、K1 → K2 → K3 と順に動いた後、同じ順に切れる
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        for (symbol_id, from, to) in [("relay_contact_nc", "K3", "K1"), ("relay_contact_no", "K1", "K2"), ("relay_contact_no", "K2", "K3")] {
+            let net = format!("A{to}");
+            contact(&mut s, symbol_id, from, "P", &net);
+            coil(&mut s, to, "", &net, "N");
+        }
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let f = finding(&r, "sim.contacts_unstable").expect("指摘");
+        assert_eq!(f.message, "接点の状態が 5 回の計算で落ち着かなかったため、最後の計算結果を表示しています");
+        assert_eq!(f.severity, Severity::Warning);
+    }
+
+    /// A reference that is not on the sheet is a warning and is not listed among the operated devices.
+    /// 図面にない参照記号を指定すると注意を出し、操作した機器の一覧には入れません。
+    #[test]
+    fn unknown_references_are_warnings() {
+        let opts = SimOptions { open_switches: vec!["SW8".into()], ..operate(&["PB1", "SW9"]) };
+        let Some(r) = solve(&relay_circuit(), &opts) else { return };
+        for message in ["操作指定の参照記号 SW9 が図面にありません", "開路指定の参照記号 SW8 が図面にありません"] {
+            assert!(r.warnings.iter().any(|w| w == message), "{:?}", r.warnings);
+        }
+        assert_eq!(r.operated, vec!["K1".to_string(), "PB1".to_string()]);
+    }
+
     /// A coil fed through its own break contact never settles: the run stops, keeps the last result and says so.
     /// 自分の b接点で切れるコイルは状態が安定しないので、計算を打ち切って最後の結果を返し、そのことを知らせます。
     #[test]
@@ -2299,7 +2493,7 @@ mod wiring_tests {
     #[test]
     fn the_assumptions_describe_the_coil_rule() {
         let list = assumptions(ContactMode::AsDrawn);
-        assert!(list.iter().any(|a| a.contains("80%") && a.contains("コイル")), "{list:?}");
+        assert!(list.iter().any(|a| a.contains("80%") && a.contains("コイル") && a.contains("リレーの数+2回")), "{list:?}");
     }
 
     // ---- 値の欄の定格と同梱シンボルの役割 ----

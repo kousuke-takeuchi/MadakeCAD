@@ -1703,7 +1703,11 @@
       "gray": "grau",
       "pink": "rosa",
       "light_blue": "hellblau"
-    }
+    },
+    "ratingFromPartLog": "{reference}: Nennwerte aus der Bauteildatenbank übernommen (Nennstrom {amps} A).",
+    "contactFromPartLog": "{reference}: Kontaktbestückung aus der Bauteildatenbank übernommen ({contacts}).",
+    "ratingClearedLog": "{reference}: Nennwerte der vorherigen Artikelnummer entfernt.",
+    "applyFailedLog": "{reference}: Änderung konnte nicht übernommen werden: {message}"
   },
   "viewClass": {
     "wires": "Leitungen",

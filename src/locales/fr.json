@@ -1703,7 +1703,11 @@
       "gray": "gris",
       "pink": "rose",
       "light_blue": "bleu clair"
-    }
+    },
+    "ratingFromPartLog": "{reference} : valeurs nominales reprises de la base de données de composants (courant nominal {amps} A).",
+    "contactFromPartLog": "{reference} : configuration des contacts reprise de la base de données de composants ({contacts}).",
+    "ratingClearedLog": "{reference} : valeurs nominales de la référence précédente supprimées.",
+    "applyFailedLog": "{reference} : impossible d'appliquer la modification : {message}"
   },
   "viewClass": {
     "wires": "Fils",

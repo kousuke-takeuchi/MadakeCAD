@@ -14,7 +14,10 @@ export function countSeverities(findings: readonly { severity: string }[]): Reco
   return counts;
 }
 
-/** 「判定できなかった」を表す指摘コード。重さに関わらず「未評価」として見せ、合格とは数えない。 */
+/**
+ * 「判定できなかった」を表す指摘コード。重さに関わらず「未評価」として見せ、合格とは数えない。
+ * Rust側 (madake-cli `src/format.rs` の `is_unevaluated`) も同じ一覧を持つ。コードを足す・外すときは両方を直す。
+ */
 const UNEVALUATED_CODES = new Set([
   "elec.not_evaluated",
   "elec.wire_unchecked",

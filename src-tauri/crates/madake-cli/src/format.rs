@@ -360,7 +360,27 @@ pub fn verification(report: &Value) -> String {
     if list.is_empty() { line } else { format!("{list}\n{line}") }
 }
 
-/// 指摘の一覧。情報は問題に数えない。`calculated` でなければ、問題がないとは言わない。
+/// 「判定できなかった」を表す指摘か。重さに関わらず、合格とは数えない。
+///
+/// 画面の `src/stores/severity.ts` の `UNEVALUATED_CODES` と同じ一覧。変えるときは両方を直す
+/// (このクレートは madake-core に依存しないので、ここに持つ)。
+fn is_unevaluated(code: &str) -> bool {
+    matches!(
+        code,
+        "elec.not_evaluated"
+            | "elec.wire_unchecked"
+            | "elec.voltage_drop_unevaluated"
+            | "elec.voltage_drop_unevaluated_load"
+            | "elec.no_current_attr"
+            | "elec.rating_unreadable"
+            | "elec.load_not_energized"
+            | "elec.device_excluded"
+            | "sim.wire_unchecked"
+            | "sim.rating_unreadable"
+    )
+}
+
+/// 指摘の一覧。情報は問題に数えない。`calculated` でないか、判定できなかった項目があれば、問題がないとは言わない。
 fn diagnostics(diags: &Value, calculated: bool) -> String {
     let diags = diags.as_array().cloned().unwrap_or_default();
     let mark = |sev: &str| match sev {
@@ -382,8 +402,11 @@ fn diagnostics(diags: &Value, calculated: bool) -> String {
             format!("{} [{}] {}", mark(&sev), text(d, "code"), text(d, "message"))
         })
         .collect();
+    let unevaluated = diags.iter().filter(|d| is_unevaluated(&text(d, "code"))).count();
     let mut out = Vec::new();
-    if calculated && errors == 0 && warnings == 0 {
+    if unevaluated > 0 {
+        out.push(format!("未評価の項目が {unevaluated} 件あります。"));
+    } else if calculated && errors == 0 && warnings == 0 {
         out.push("問題は見つかりませんでした。".to_string());
     }
     if !diags.is_empty() {
@@ -1210,5 +1233,44 @@ mod tests {
             let out = verification(&report_of(json!([]), json!({"state": "not_run", "reason": "電源がありません", "cause": cause})));
             assert_eq!(out, "問題は見つかりませんでした。\n電気検証: 評価していません (電源がありません)");
         }
+    }
+
+    /// Findings that could not be judged are counted on their own line, and the no problems line is not shown.
+    /// 判定できなかった指摘があるときは、その件数を表示し、問題がないとは表示しません。
+    #[test]
+    fn verify_counts_unevaluated_items_instead_of_a_pass() {
+        let codes = [
+            "elec.not_evaluated",
+            "elec.wire_unchecked",
+            "elec.voltage_drop_unevaluated",
+            "elec.voltage_drop_unevaluated_load",
+            "elec.no_current_attr",
+            "elec.rating_unreadable",
+            "elec.load_not_energized",
+            "elec.device_excluded",
+            "sim.wire_unchecked",
+            "sim.rating_unreadable",
+        ];
+        for solve in [json!({"state": "solved"}), json!({"state": "not_run", "reason": "r", "cause": "no_source"})] {
+            for code in codes {
+                let diags = json!([info()[0], { "severity": "info", "code": code, "message": "x" }]);
+                let out = verification(&report_of(diags, solve.clone()));
+                assert!(out.starts_with("未評価の項目が 1 件あります。\n\n検証結果: "), "{code}: {out}");
+                assert!(!out.contains("問題は見つかりません"), "{code}: {out}");
+            }
+        }
+    }
+
+    /// The count of items that were not judged is also shown when there are errors.
+    /// エラーがあるときも、判定できなかった項目の件数を表示します。
+    #[test]
+    fn verify_counts_unevaluated_items_beside_errors() {
+        let diags = json!([
+            { "severity": "error", "code": "elec.wire_ampacity", "message": "超過" },
+            { "severity": "warning", "code": "elec.rating_unreadable", "message": "x" },
+            { "severity": "info", "code": "elec.no_current_attr", "message": "y" },
+        ]);
+        let out = verification(&report_of(diags, json!({"state": "solved"})));
+        assert!(out.starts_with("未評価の項目が 2 件あります。\n\n検証結果: エラー 1 / 警告 1 / 情報 1"), "{out}");
     }
 }
