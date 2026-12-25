@@ -328,6 +328,11 @@ struct ApplyMacroBody {
     /// 0/90/180/270。省略時は0。
     #[serde(default)]
     rotation: u16,
+    /// 左右反転・上下反転して挿入する (回転の前に反転)。省略時はfalse。
+    #[serde(default)]
+    mirror_x: bool,
+    #[serde(default)]
+    mirror_y: bool,
 }
 
 /// 回路マクロをシートへ挿入する。**1回の編集**として履歴に乗る(undo一発)。
@@ -336,13 +341,14 @@ async fn post_apply_macro(
     Json(body): Json<ApplyMacroBody>,
 ) -> Result<Json<Patch>, ApiError> {
     let sheet_id = resolve_sheet(&doc, body.sheet_id)?;
-    doc.apply_macro(
+    doc.apply_macro_mirrored(
         &body.id,
         body.variant.as_deref(),
         body.value_set.as_deref(),
         sheet_id,
         body.at,
         body.rotation,
+        madake_core::macros::Mirror { x: body.mirror_x, y: body.mirror_y },
         doc.mcp_origin(),
     )
     .map(Json)
@@ -364,6 +370,10 @@ struct ApplyMacroInlineBody {
     at: madake_core::Point,
     #[serde(default)]
     rotation: u16,
+    #[serde(default)]
+    mirror_x: bool,
+    #[serde(default)]
+    mirror_y: bool,
 }
 
 /// マクロ**そのもの**をシートへ挿入する(idを引かない)。`POST /macros/apply`と同じく
@@ -373,13 +383,14 @@ async fn post_apply_macro_inline(
     Json(body): Json<ApplyMacroInlineBody>,
 ) -> Result<Json<Patch>, ApiError> {
     let sheet_id = resolve_sheet(&doc, body.sheet_id)?;
-    doc.insert_macro(
+    doc.insert_macro_mirrored(
         &body.macro_def,
         body.variant.as_deref(),
         body.value_set.as_deref(),
         sheet_id,
         body.at,
         body.rotation,
+        madake_core::macros::Mirror { x: body.mirror_x, y: body.mirror_y },
         doc.mcp_origin(),
     )
     .map(Json)

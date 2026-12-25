@@ -690,6 +690,29 @@ pub fn write_macro_to(dir: &Path, m: &Macro) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// 挿入時の反転 (既定は反転なし)。`x` = 左右、`y` = 上下。基準点を中心に、回転の**前**に反転する
+/// (シンボルの「ローカルXの反転 → 回転」と同じ順)。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Mirror {
+    pub x: bool,
+    pub y: bool,
+}
+
+/// [`insert_macro_mirrored`] の反転なし。
+#[allow(clippy::too_many_arguments)]
+pub fn insert_macro(
+    engine: &mut Engine,
+    m: &Macro,
+    variant_key: Option<&str>,
+    value_set: Option<&str>,
+    sheet_id: SheetId,
+    at: Point,
+    rotation: u16,
+    origin: EditOrigin,
+) -> Result<Patch> {
+    insert_macro_mirrored(engine, m, variant_key, value_set, sheet_id, at, rotation, Mirror::default(), origin)
+}
+
 /// 読み込み済みのマクロを図面へ挿入する。**undo一発**で全体が戻る1件の編集になる。
 ///
 /// - `at`: 基準点が来る位置 (カーソル位置)
@@ -706,7 +729,7 @@ pub fn write_macro_to(dir: &Path, m: &Macro) -> Result<PathBuf> {
 /// 知らない値セットid・届かない行き先は**図面を変えずに**エラーになる (値が半分だけ
 /// 入った回路は残さない)。
 #[allow(clippy::too_many_arguments)]
-pub fn insert_macro(
+pub fn insert_macro_mirrored(
     engine: &mut Engine,
     m: &Macro,
     variant_key: Option<&str>,
@@ -714,6 +737,7 @@ pub fn insert_macro(
     sheet_id: SheetId,
     at: Point,
     rotation: u16,
+    mirror: Mirror,
     origin: EditOrigin,
 ) -> Result<Patch> {
     if engine.project().sheet(sheet_id).is_none() {
@@ -731,6 +755,7 @@ pub fn insert_macro(
         })
         .collect();
     for entity in entities.iter_mut() {
+        mirror_entity(entity, mirror)?;
         place_entity(entity, rotation, at);
     }
     rename_inserted(engine.project(), None, &mut entities);
@@ -749,17 +774,24 @@ pub fn apply(
     rotation: u16,
     origin: EditOrigin,
 ) -> Result<Patch> {
+    apply_mirrored(engine, id, variant_key, value_set, sheet_id, at, rotation, Mirror::default(), origin)
+}
+
+/// [`apply`] の反転つき。
+#[allow(clippy::too_many_arguments)]
+pub fn apply_mirrored(
+    engine: &mut Engine,
+    id: &str,
+    variant_key: Option<&str>,
+    value_set: Option<&str>,
+    sheet_id: SheetId,
+    at: Point,
+    rotation: u16,
+    mirror: Mirror,
+    origin: EditOrigin,
+) -> Result<Patch> {
     let m = find(id).ok_or_else(|| CoreError::InvalidCommand(format!("unknown macro: {id}")))?;
-    insert_macro(
-        engine,
-        &m,
-        variant_key,
-        value_set,
-        sheet_id,
-        at,
-        rotation,
-        origin,
-    )
+    insert_macro_mirrored(engine, &m, variant_key, value_set, sheet_id, at, rotation, mirror, origin)
 }
 
 /// 選んだ値セットの値を、プレースホルダの行き先へ書き込む。
@@ -836,6 +868,19 @@ fn apply_value_set(
                 m.id
             )));
         }
+    }
+    Ok(())
+}
+
+/// 相対座標 (基準点が原点) のエンティティを反転する。文字・表は位置だけが移る。
+fn mirror_entity(entity: &mut Entity, mirror: Mirror) -> Result<()> {
+    use crate::transform::{transform_entity, Transform};
+    let pivot = Some(Point::new(0.0, 0.0));
+    if mirror.x {
+        *entity = transform_entity(entity, &Transform::MirrorX { pivot }, None)?;
+    }
+    if mirror.y {
+        *entity = transform_entity(entity, &Transform::MirrorY { pivot }, None)?;
     }
     Ok(())
 }
@@ -1660,6 +1705,51 @@ mod tests {
         };
         assert_eq!(w.net, None, "線番は挿入時にクリアされる");
         assert_eq!(w.points[0], Point::new(50.0, 50.0));
+    }
+
+    /// A macro can be inserted mirrored left-right or up-down, mirroring before rotating, and its parts stay wired.
+    /// マクロは左右や上下に反転して挿入でき (回転の前に反転)、部品と配線はつながったままになる。
+    #[test]
+    fn inserting_a_macro_mirrored_keeps_the_circuit_wired() {
+        let (mut source, from) = new_engine();
+        let part = symbol(&mut source, from, "resistor", "R1", 100.0, 100.0);
+        let line = wire(&mut source, from, &[(107.5, 100.0), (120.0, 100.0), (120.0, 110.0)], None);
+        let m = save_macro(source.project(), from, &[part, line], &meta("mirrored")).expect("save");
+        let cases = [
+            (Mirror::default(), 0),
+            (Mirror { x: true, y: false }, 0),
+            (Mirror { x: false, y: true }, 0),
+            (Mirror { x: true, y: true }, 90),
+        ];
+        let mut shapes = Vec::new();
+        for (mirror, rotation) in cases {
+            let (mut engine, to) = new_engine();
+            insert_macro_mirrored(&mut engine, &m, None, None, to, Point::new(200.0, 100.0), rotation, mirror, EditOrigin::User)
+                .expect("insert");
+            let sheet = &engine.project().sheets[0];
+            let points = sheet
+                .entities
+                .values()
+                .find_map(|e| match e {
+                    Entity::Wire(w) => Some(w.points.clone()),
+                    _ => None,
+                })
+                .expect("wire");
+            let nets = crate::netlist::extract_netlist(sheet, &crate::symbol::sheet_symbol_defs(sheet));
+            let part = sheet
+                .entities
+                .values()
+                .find_map(|e| match e {
+                    Entity::Symbol(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .expect("part");
+            let pin = crate::netlist::transform_local(Point::new(7.5, 0.0), &part);
+            assert!(points[0].distance_to(&pin) < 1e-9, "{mirror:?}: {points:?} {pin:?}");
+            assert!(!nets.is_empty());
+            shapes.push((points[2].x - points[0].x, points[2].y - points[0].y));
+        }
+        assert_eq!(shapes, vec![(12.5, 10.0), (-12.5, 10.0), (12.5, -10.0), (10.0, -12.5)]);
     }
 
     /// A macro can hold alternative variants: the default commands are variant "A" and any other key picks its own circuit.
