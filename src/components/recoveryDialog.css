@@ -1,0 +1,80 @@
+/* 復元の2つのダイアログ (RecoveryDialog / BackupRestoreDialog) の共通の見た目。
+   寸法はdesign/opendesign/app.cssの.dialog / .tbl / .msgbox / .gbox に合わせる。 */
+.rc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+}
+.rc-dialog {
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ribbon-bg);
+  border: 1px solid var(--ribbon-line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-panel-lg);
+}
+.rc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--palette-head);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rc-close { display: flex; border: none; background: transparent; padding: 0; color: var(--ui-muted); cursor: pointer; }
+.rc-body { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: auto; font-size: 11px; }
+.rc-msg { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border-radius: 4px; line-height: 1.5; }
+.rc-msg svg { flex: none; margin-top: 2px; }
+.rc-msg.info { background: var(--info-bg); color: var(--info-fg); }
+.rc-msg.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.rc-table { width: 100%; border-collapse: collapse; background: var(--card-bg); border: 1px solid var(--ribbon-line); }
+.rc-table th {
+  background: var(--input-bg);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ui-placeholder);
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--ribbon-line);
+}
+.rc-table td { padding: 4px 8px; border-bottom: 1px solid var(--ribbon-line); }
+.rc-table tbody tr { cursor: pointer; }
+.rc-table tbody tr.sel td { background: var(--sel-blue); }
+.rc-table tbody tr.off { cursor: default; color: var(--ui-muted); }
+.rc-sub { font-size: 10px; color: var(--ui-muted); overflow-wrap: anywhere; }
+.rc-mono { font-family: var(--mono-font); white-space: nowrap; }
+.rc-group { border: 1px solid var(--ribbon-line); border-radius: 4px; padding: 8px 10px; margin: 0; }
+.rc-group legend { font-weight: 600; padding: 0 4px; }
+.rc-row { display: flex; gap: 10px; padding: 2px 0; }
+.rc-label { width: 130px; flex: none; }
+.rc-foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--ribbon-line);
+}
+.rc-foot .btn {
+  height: 26px;
+  padding: 0 14px;
+  border: 1px solid var(--ribbon-line);
+  border-radius: 4px;
+  background: var(--card-bg);
+  color: var(--ui-text);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rc-foot .btn:disabled { opacity: 0.5; cursor: default; }
+.rc-foot .btn.primary { background: var(--acad-blue); border-color: var(--acad-blue); color: var(--card-bg); }
+.rc-foot .btn.link { margin-right: auto; border-color: transparent; background: transparent; color: var(--acad-blue); }
