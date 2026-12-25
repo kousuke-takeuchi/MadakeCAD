@@ -1556,6 +1556,11 @@
     "inUse": "Die Datei wird von einer anderen App verwendet. Schließen Sie die App und versuchen Sie es erneut.",
     "newerFormat": "Diese Datei wurde mit einer neueren Version von MadakeCAD erstellt. Aktualisieren Sie MadakeCAD, um sie zu öffnen.",
     "invalidContent": "Der Inhalt der Datei kann nicht gelesen werden. Die Datei ist beschädigt oder das Format wird nicht unterstützt.",
+    "settingsLoad": "Die Einstellungen konnten nicht geladen werden. Schließen Sie die Einstellungen und öffnen Sie sie erneut.",
+    "settingsSave": "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+    "apiKeySave": "Der API-Schlüssel konnte nicht im Schlüsselbund des Betriebssystems gespeichert werden. Prüfen Sie die Zugriffsrechte des Schlüsselbunds.",
+    "apiKeyRemove": "Der API-Schlüssel konnte nicht aus dem Schlüsselbund des Betriebssystems entfernt werden. Prüfen Sie die Zugriffsrechte des Schlüsselbunds.",
+    "providerStatus": "Der Status des Anbieters konnte nicht gelesen werden. Schließen Sie die Einstellungen und öffnen Sie sie erneut.",
     "generic": "Der Vorgang konnte nicht abgeschlossen werden."
   },
   "file": {

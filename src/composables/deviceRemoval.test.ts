@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { i18n } from "../i18n";
 import type { DeviceNode } from "../ipc";
 import { useDevicesStore } from "../stores/devices";
+import { useUiStore } from "../stores/ui";
 import { confirmAndRemoveDevice } from "./deviceRemoval";
 import { nativeDialogs } from "./nativeDialogs";
 
@@ -41,6 +42,16 @@ describe("removing a device from the device navigator", () => {
     const remove = vi.spyOn(useDevicesStore(), "deleteDevice").mockResolvedValue(2);
     expect(await confirmAndRemoveDevice(relay)).toBe(true);
     expect(remove).toHaveBeenCalledWith(relay);
+  });
+
+  // ja: デバイスを削除すると、参照記号と削除した要素の件数をログに残す
+  it("logs the designator and the number of removed elements after a removal", async () => {
+    vi.spyOn(nativeDialogs, "confirm").mockResolvedValue(true);
+    vi.spyOn(useDevicesStore(), "deleteDevice").mockResolvedValue(2);
+    await confirmAndRemoveDevice(relay);
+    expect(useUiStore().commandHistory.slice(-1)[0]).toBe(
+      "デバイス: K1 を図面から削除しました (2件。Cmd+Zで元に戻せます)",
+    );
   });
 
   // ja: 確認でキャンセルすると、何も削除しない

@@ -1556,6 +1556,11 @@
     "inUse": "The file is in use by another app. Close that app and try again.",
     "newerFormat": "This file was created with a newer version of MadakeCAD. Update MadakeCAD to open it.",
     "invalidContent": "The file content cannot be read. The file is damaged or its format is not supported.",
+    "settingsLoad": "The settings could not be loaded. Close the settings and open them again.",
+    "settingsSave": "The settings could not be saved. Try again.",
+    "apiKeySave": "The API key could not be saved to the OS keychain. Check the access rights of the keychain.",
+    "apiKeyRemove": "The API key could not be removed from the OS keychain. Check the access rights of the keychain.",
+    "providerStatus": "The provider status could not be read. Close the settings and open them again.",
     "generic": "The operation could not be completed."
   },
   "file": {
@@ -1788,7 +1793,7 @@
     "drawingValue": "Drawing",
     "caseValue": "In this case",
     "missing": "missing",
-    "openChip": "Open {label}",
+    "openChip": "Break {label}",
     "caseBase": "Case",
     "pinTarget": "{reference} pin {pin}"
   },

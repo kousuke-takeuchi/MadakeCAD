@@ -1556,6 +1556,11 @@
     "inUse": "Otra aplicación está usando el archivo. Ciérrela e inténtelo de nuevo.",
     "newerFormat": "Este archivo se creó con una versión más reciente de MadakeCAD. Actualice MadakeCAD para abrirlo.",
     "invalidContent": "No se puede leer el contenido del archivo. El archivo está dañado o el formato no es compatible.",
+    "settingsLoad": "No se pudo cargar la configuración. Cierre la configuración y vuelva a abrirla.",
+    "settingsSave": "No se pudo guardar la configuración. Inténtelo de nuevo.",
+    "apiKeySave": "No se pudo guardar la clave de API en el llavero del sistema. Compruebe los permisos de acceso del llavero.",
+    "apiKeyRemove": "No se pudo eliminar la clave de API del llavero del sistema. Compruebe los permisos de acceso del llavero.",
+    "providerStatus": "No se pudo leer el estado del proveedor. Cierre la configuración y vuelva a abrirla.",
     "generic": "No se pudo completar la operación."
   },
   "file": {
@@ -1788,7 +1793,7 @@
     "drawingValue": "Plano",
     "caseValue": "En este caso",
     "missing": "no encontrado",
-    "openChip": "Circuito abierto {label}",
+    "openChip": "Corte {label}",
     "caseBase": "Caso",
     "pinTarget": "{reference} pin {pin}"
   },
