@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>30 エージェントの会話の削除</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .phd { font-size:var(--fs-caption); font-weight:600; letter-spacing:1px; color:var(--ui-placeholder); white-space:nowrap; }
+  .hist { width:300px; padding:10px 8px; gap:2px; }
+  .hist .top { display:flex; align-items:center; padding:0 2px; }
+  .newb { margin-left:auto; display:flex; align-items:center; gap:4px; padding:3px 8px; border-radius:var(--r-sm); background:var(--hover-bg); font-size:var(--fs-label); font-weight:600; }
+  .hrow { display:flex; flex-direction:column; gap:2px; padding:8px 10px; border-radius:var(--r-md); }
+  .hrow.active { background:var(--hover-bg); }
+  .hrow.hover { background:var(--off-bg); }
+  .hrow .t { display:flex; align-items:center; gap:7px; font-size:var(--fs-body); min-height:20px; }
+  .hrow .ttl { flex:1; }
+  .hrow.active .ttl { font-weight:600; }
+  .hrow .m { font-size:var(--fs-caption); color:var(--ui-placeholder); white-space:nowrap; }
+  .hfoot { border-top:1px solid var(--ribbon-line); margin-top:4px; padding:8px 4px 0; }
+  .delall { display:inline-flex; align-items:center; gap:5px; font-size:var(--fs-label); color:var(--err-fg); }
+  .hempty { padding:8px 10px; font-size:var(--fs-label); color:var(--ui-muted); }
+  .body { margin:0; font-size:var(--fs-body); }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>30 エージェントの会話の削除</h1>
+  <p class="lead">会話履歴ポップアップから、会話を 1 件ずつ、またはまとめて削除します。右クリックから削除する形は VS Code のチャットの履歴に、すべて削除と確認は ChatGPT に合わせます。部品は 26 の会話履歴ポップアップを使います。</p>
+
+  <section>
+    <p class="frame-title">会話履歴ポップアップ</p>
+    <div class="row"><div style="width:300px"><p class="frame-title">通常 (行にポインタを重ねた状態)</p><div class="floatcard hist"><div class="top"><span class="phd">会話履歴</span><span class="newb"><i data-i="plus" data-s="11"></i>新規会話</span></div><div class="hrow active"><div class="t"><svg class="ic" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="var(--agent-1)"/></svg><span class="ttl">K1 の自己保持回路を追加して</span><i data-i="loader-circle" data-s="11"></i></div><div class="m">たった今 · 4件のメッセージ</div></div><div class="hrow hover"><div class="t"><svg class="ic" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="var(--agent-2)"/></svg><span class="ttl">端子台の番号をそろえて</span><span class="ibtn boxed small" title="会話を削除"><i data-i="trash-2" data-s="12"></i></span></div><div class="m">25分前 · 6件のメッセージ</div></div><div class="hrow"><div class="t"><svg class="ic" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="var(--agent-3)"/></svg><span class="ttl">電源回路を確認して</span></div><div class="m">昨日 · 2件のメッセージ</div></div><div class="hfoot"><span class="delall"><i data-i="trash-2" data-s="11"></i>すべての会話を削除...</span></div></div><p class="frame-note" style="max-width:300px">ごみ箱はポインタを重ねた行と、キー操作で選択した行に表示します。応答中の行には表示しません。ごみ箱を押しても会話は切り替わりません。</p></div><div style="width:240px"><p class="frame-title">右クリックメニュー</p><div class="menu"><span class="mitem"><i data-i="message-square" data-s="13"></i>会話を開く</span><div class="msep"></div><span class="mitem danger hover"><i data-i="trash-2" data-s="13"></i>会話を削除...</span></div><p class="frame-note" style="max-width:240px">応答中の会話では「会話を開く」だけを表示します。</p></div><div style="width:300px"><p class="frame-title">会話なし</p><div class="floatcard hist"><div class="top"><span class="phd">会話履歴</span><span class="newb"><i data-i="plus" data-s="11"></i>新規会話</span></div><div class="hempty">会話はまだありません</div></div><p class="frame-note" style="max-width:300px">「すべての会話を削除」は表示しません。</p></div></div>
+  </section>
+  <section>
+    <p class="frame-title">削除の確認</p>
+    <div class="row"><div><p class="frame-title">1 件の削除</p><div class="scrim-wrap"><div class="dialog" style="width:380px"><div class="dhead">会話の削除<i data-i="x" data-s="14"></i></div><div class="dbody"><p class="body">「端子台の番号をそろえて」を削除しますか?</p><p class="cap">削除した会話は元に戻せません。会話で変更した図面はそのまま残ります。やり取り単位の「元に戻す」は使えなくなります。</p></div><div class="dfoot std"><span class="btn ">キャンセル</span><span class="btn primary">削除</span></div></div></div></div><div><p class="frame-title">すべて削除</p><div class="scrim-wrap"><div class="dialog" style="width:380px"><div class="dhead">すべての会話を削除<i data-i="x" data-s="14"></i></div><div class="dbody"><p class="body">このプロジェクトの会話 3 件を削除しますか?</p><p class="cap">削除した会話は元に戻せません。会話で変更した図面はそのまま残ります。やり取り単位の「元に戻す」は使えなくなります。</p></div><div class="dfoot std"><span class="btn ">キャンセル</span><span class="btn primary">すべて削除</span></div></div></div></div><div><p class="frame-title">応答中の会話がある場合</p><div class="scrim-wrap"><div class="dialog" style="width:380px"><div class="dhead">すべての会話を削除<i data-i="x" data-s="14"></i></div><div class="dbody"><p class="body">このプロジェクトの会話 2 件を削除しますか?</p><div class="msgbox info"><i data-i="info" data-s="13"></i><span>応答中の会話 1 件は残します。</span></div><p class="cap">削除した会話は元に戻せません。会話で変更した図面はそのまま残ります。やり取り単位の「元に戻す」は使えなくなります。</p></div><div class="dfoot std"><span class="btn ">キャンセル</span><span class="btn primary">すべて削除</span></div></div></div></div></div>
+    <p class="frame-note">「キャンセル」と Esc は何も削除せずに閉じます。開いた直後は「キャンセル」を選択した状態にします。</p>
+  </section>
+  <section>
+    <p class="frame-title">削除したあと</p>
+    <div class="row"><div style="width:300px"><p class="frame-title">表示中の会話を削除した場合</p><div class="floatcard hist"><div class="top"><span class="phd">会話履歴</span><span class="newb"><i data-i="plus" data-s="11"></i>新規会話</span></div><div class="hrow active"><div class="t"><svg class="ic" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="var(--agent-3)"/></svg><span class="ttl">電源回路を確認して</span></div><div class="m">昨日 · 2件のメッセージ</div></div><div class="hfoot"><span class="delall"><i data-i="trash-2" data-s="11"></i>すべての会話を削除...</span></div></div><p class="frame-note" style="max-width:300px">次に新しい会話を表示します。会話がなくなった場合は、空の会話を表示します。</p></div><div style="width:340px"><p class="frame-title">削除の失敗</p><div class="toast err"><i data-i="circle-x" data-s="16"></i><div><div class="ttitle">会話を削除できませんでした</div><div class="tbody">会話の履歴ファイルに書き込めません。</div></div><span class="tclose"><i data-i="x" data-s="12"></i></span></div><p class="frame-note" style="max-width:340px">会話は一覧に残します。</p></div></div>
+    <p class="frame-note">削除は会話の履歴ファイルにすぐ反映します。プロジェクトの「保存」は必要ありません。プロジェクトを一度も保存していない場合は、アプリ内の履歴だけを削除します。</p>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
