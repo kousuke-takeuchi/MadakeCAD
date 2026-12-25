@@ -760,8 +760,17 @@ impl Entity {
                     }
                 }
             }
-            Entity::Symbol(_)
-            | Entity::Wire(_)
+            // PLC I/O図面の続き参照 (`シートid/文字のid`)。文字だけ写し、行き先のシートは変えない
+            Entity::Symbol(e) => {
+                for attr in [crate::plc::PLC_PREV_NOTE_ATTR, crate::plc::PLC_NEXT_NOTE_ATTR] {
+                    let Some(link) = e.attrs.get_mut(attr) else { continue };
+                    let Some((sheet, text)) = link.split_once('/') else { continue };
+                    if let Some(new) = text.parse().ok().and_then(|id: EntityId| map.get(&id)) {
+                        *link = format!("{sheet}/{new}");
+                    }
+                }
+            }
+            Entity::Wire(_)
             | Entity::Junction(_)
             | Entity::NetLabel(_)
             | Entity::Harness(_)

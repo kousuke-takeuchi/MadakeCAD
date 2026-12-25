@@ -99,10 +99,38 @@ pub fn zone_at(sheet: &Sheet, p: Point) -> String {
     format!("{letter}{}", col + 1)
 }
 
+/// ゾーンアドレスを並べ替える鍵 (行の英字, 列の数)。文字列のまま比べると "A10" が "A2" より前になる。
+pub(crate) fn zone_key(zone: &str) -> (Option<char>, u32) {
+    let mut chars = zone.chars();
+    let row = chars.next();
+    (row, chars.as_str().parse().unwrap_or(0))
+}
+
+/// 所在の並び: シート→ゾーン→上から下→左から右→id。引数は (シート番号, ゾーン, id)。
+/// entity idは乱数なので、位置より先に使うとファイルごとに順が変わる。
+fn site_order(a: (usize, &str, EntityId), b: (usize, &str, EntityId), placed: &BTreeMap<EntityId, Point>) -> std::cmp::Ordering {
+    let (pa, pb) = (placed[&a.2], placed[&b.2]);
+    a.0.cmp(&b.0)
+        .then_with(|| zone_key(a.1).cmp(&zone_key(b.1)))
+        .then_with(|| pa.y.total_cmp(&pb.y))
+        .then_with(|| pa.x.total_cmp(&pb.x))
+        .then_with(|| a.2.cmp(&b.2))
+}
+
+/// 実シートの全ネットラベルの位置。
+fn label_points(project: &Project) -> BTreeMap<EntityId, Point> {
+    project
+        .real_sheets()
+        .flat_map(|s| s.entities.values())
+        .filter_map(|e| if let Entity::NetLabel(l) = e { Some((l.id, l.at)) } else { None })
+        .collect()
+}
+
 /// プロジェクト内の全ネットラベルの所在を、ラベル名ごとにまとめて返す。
-/// 並びはシート順→ゾーン順→ラベルid順で決定的。配置比較用の複製シートは数えない。
+/// 並びはシート順→ゾーン順→位置 (上から下、左から右) →ラベルid順で決定的。配置比較用の複製シートは数えない。
 pub fn label_sites(project: &Project) -> BTreeMap<String, Vec<NetSite>> {
     let mut out: BTreeMap<String, Vec<NetSite>> = BTreeMap::new();
+    let placed = label_points(project);
     for (sheet_no, sheet) in project.real_sheets_numbered() {
         for entity in sheet.entities.values() {
             let Entity::NetLabel(l) = entity else { continue };
@@ -122,7 +150,7 @@ pub fn label_sites(project: &Project) -> BTreeMap<String, Vec<NetSite>> {
     }
     for sites in out.values_mut() {
         sites.sort_by(|a, b| {
-            (a.sheet_no, &a.zone, a.label_id).cmp(&(b.sheet_no, &b.zone, b.label_id))
+            site_order((a.sheet_no, &a.zone, a.label_id), (b.sheet_no, &b.zone, b.label_id), &placed)
         });
     }
     out
@@ -315,7 +343,7 @@ impl DeviceSite {
 /// ([`crate::relay_xref::annotated_instances`]) が既に自動で所在を注記するインスタンス
 /// **だけ**を対象から外す (二重に描かないため)。接点を1つも持たないコイルのように、
 /// コイル⇔接点クロスリファレンスが何も描かないリレーシンボルはここで拾う。
-/// 並びは[`label_sites`]と同じくシート順→ゾーン順→id順で決定的。
+/// 並びは[`label_sites`]と同じ (シート順→ゾーン順→位置→id順) で決定的。
 ///
 /// **整えバリアントの複製シート ([`crate::model::Sheet::variant_of`]) は数えない。**
 /// 数えると元シートの全シンボルが「複数シートに跨る参照記号」になり、比較している間だけ
@@ -323,6 +351,7 @@ impl DeviceSite {
 /// 飛ばしても変わらない (複製は末尾に並ぶ)。
 pub fn device_sites(project: &Project) -> BTreeMap<String, Vec<DeviceSite>> {
     let mut out: BTreeMap<String, Vec<DeviceSite>> = BTreeMap::new();
+    let mut placed: BTreeMap<EntityId, Point> = BTreeMap::new();
     let annotated = crate::relay_xref::annotated_instances(project);
     for (i, sheet) in project.sheets.iter().enumerate() {
         if sheet.is_variant() {
@@ -338,6 +367,7 @@ pub fn device_sites(project: &Project) -> BTreeMap<String, Vec<DeviceSite>> {
             if reference.is_empty() {
                 continue;
             }
+            placed.insert(s.id, s.at);
             out.entry(reference.to_string()).or_default().push(DeviceSite {
                 sheet_id: sheet.id,
                 sheet_no: i + 1,
@@ -349,7 +379,9 @@ pub fn device_sites(project: &Project) -> BTreeMap<String, Vec<DeviceSite>> {
         }
     }
     for sites in out.values_mut() {
-        sites.sort_by(|a, b| (a.sheet_no, &a.zone, a.entity_id).cmp(&(b.sheet_no, &b.zone, b.entity_id)));
+        sites.sort_by(|a, b| {
+            site_order((a.sheet_no, &a.zone, a.entity_id), (b.sheet_no, &b.zone, b.entity_id), &placed)
+        });
     }
     out
 }
@@ -515,6 +547,7 @@ pub(crate) fn extract_netlist_project_with(
     }
 
     let sites_by_name = label_sites(project);
+    let placed = label_points(project);
     let mut nets = Vec::new();
     for root in order {
         let idx = &groups[&root];
@@ -529,7 +562,7 @@ pub(crate) fn extract_netlist_project_with(
             }
         }
         sites.sort_by(|a, b| {
-            (a.sheet_no, &a.zone, a.label_id).cmp(&(b.sheet_no, &b.zone, b.label_id))
+            site_order((a.sheet_no, &a.zone, a.label_id), (b.sheet_no, &b.zone, b.label_id), &placed)
         });
         let group: Vec<NetMember> = idx.iter().map(|&i| members[i].clone()).collect();
         let name = label_names
@@ -1541,5 +1574,62 @@ mod tests {
         }
         let rows = xref_table_rows(&project);
         assert_eq!((rows[0][1].as_str(), rows[0][2].as_str()), ("2, 10", "R2:2, R10:2"), "{rows:?}");
+    }
+
+    /// Places of one label are listed by zone column number, so column 2 comes before column 10.
+    /// 同じラベルの所在は、ゾーンの列を数の大きさで比べて並ぶので、2列目は10列目より前になる。
+    #[test]
+    fn label_places_are_ordered_by_zone_number() {
+        let mut project = two_sheet_project();
+        project.sheets[1].zone_cols = 12;
+        project.sheets[1].entities.clear();
+        for x in [320.0, 50.0] {
+            let l = label("24V_1", x, 20.0);
+            project.sheets[1].entities.insert(l.id(), l);
+        }
+        assert_eq!(xref_text(&project, project.sheets[0].id, "24V_1").as_deref(), Some("/2.A2 /2.A10"));
+    }
+
+    /// Places of one label inside the same zone are listed from top to bottom, then from left to right, whatever internal ids they have.
+    /// 同じゾーンにある同じラベルの所在は、内部のidに関係なく、上から下、同じ高さなら左から右の順に並ぶ。
+    #[test]
+    fn label_places_in_one_zone_are_ordered_by_position() {
+        let mut project = Project::new("t");
+        for (id, x, y) in [(1, 20.0, 30.0), (2, 40.0, 20.0), (3, 20.0, 20.0)] {
+            let Entity::NetLabel(mut l) = label("P24", x, y) else { unreachable!() };
+            l.id = Uuid::from_u128(id);
+            project.sheets[0].entities.insert(l.id, Entity::NetLabel(l));
+        }
+        let ids: Vec<u128> = label_sites(&project)["P24"].iter().map(|s| s.label_id.as_u128()).collect();
+        assert_eq!(ids, [3, 2, 1]);
+    }
+
+    /// Places of one device are ordered in the same way: by zone column number, then by position.
+    /// 同じ参照記号の機器の所在も同じ順に並ぶ。ゾーンの列は数の大きさで、同じゾーンの中では位置で比べる。
+    #[test]
+    fn device_places_are_ordered_by_zone_number_and_position() {
+        let mut project = Project::new("t");
+        project.sheets[0].zone_cols = 12;
+        for (id, x, y) in [(1, 320.0, 20.0), (2, 50.0, 30.0), (3, 50.0, 20.0)] {
+            let Entity::Symbol(mut s) = symbol("motor", "M1", x, y) else { unreachable!() };
+            s.id = Uuid::from_u128(id);
+            project.sheets[0].entities.insert(s.id, Entity::Symbol(s));
+        }
+        let ids: Vec<u128> = device_sites(&project)["M1"].iter().map(|s| s.entity_id.as_u128()).collect();
+        assert_eq!(ids, [3, 2, 1]);
+    }
+
+    /// In the project netlist, the label places of one net are also listed by zone column number, even when the net carries several label names.
+    /// プロジェクト全体のネットリストでも、1つのネットのラベルの所在はゾーンの列を数の大きさで比べて並ぶ。ラベル名が複数あるネットでも同じ。
+    #[test]
+    fn net_places_are_ordered_by_zone_number_across_label_names() {
+        let mut project = Project::new("t");
+        project.sheets[0].zone_cols = 12;
+        for e in [wire(&[(50.0, 20.0), (320.0, 20.0)]), label("B", 50.0, 20.0), label("A", 320.0, 20.0)] {
+            project.sheets[0].entities.insert(e.id(), e);
+        }
+        let nets = extract_netlist_project(&project).nets;
+        assert_eq!(nets.len(), 1);
+        assert_eq!(nets[0].sites.iter().map(|s| s.zone.as_str()).collect::<Vec<_>>(), ["A2", "A10"]);
     }
 }

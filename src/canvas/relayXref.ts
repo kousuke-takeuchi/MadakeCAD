@@ -9,7 +9,7 @@
 
 import type { Point, Project, SymbolInstance } from "../ipc";
 import { LABEL_FONT, REF_LABEL_DY, VALUE_LABEL_DY } from "./textStyle";
-import { zoneAt } from "./xref";
+import { compareZones, zoneAt } from "./xref";
 import type { WireNoteLabel } from "./wireNotes";
 
 /** 接点構成を持たせるシンボル属性のキー。部品DBのcontact_config列を配置時に写す。 */
@@ -277,8 +277,7 @@ export function relayDevices(project: Project | null): RelayDevice[] {
     const pb = placed.get(b.entityId)!;
     return (
       a.sheetNo - b.sheetNo ||
-      a.zone.charCodeAt(0) - b.zone.charCodeAt(0) ||
-      Number(a.zone.slice(1)) - Number(b.zone.slice(1)) ||
+      compareZones(a.zone, b.zone) ||
       pa.y - pb.y ||
       pa.x - pb.x ||
       roleRank.indexOf(a.role) - roleRank.indexOf(b.role) ||
@@ -305,7 +304,7 @@ export function relayDevices(project: Project | null): RelayDevice[] {
  * シート1枚分の接点マップ表 (コイルのentity id → 表の行)。キャンバス描画はこれを引く。
  * 接点を1つも持たないコイルは含まれない (描く表が無い)。実機ブロック表示 (G7、
  * attrs.device_block) のコイルも含まれない: 接点の並びはブロックの中に描かれるので、
- * 別表として二重に出さない。
+ * 別表として二重に出さない。相互参照を出さないシート (xref_style = "none") では空。
  */
 export function sheetContactMaps(
   project: Project | null,
@@ -313,6 +312,7 @@ export function sheetContactMaps(
 ): Map<string, ContactMapRow[]> {
   const out = new Map<string, ContactMapRow[]>();
   const sheet = project?.sheets.find((s) => s.id === sheetId);
+  if (sheet?.xref_style === "none") return out;
   for (const device of relayDevices(project)) {
     if (!device.contactMap.length) continue;
     for (const coil of device.coils) {
@@ -342,6 +342,8 @@ export function buildDeviceBlock(device: RelayDevice, partNo: string): DeviceBlo
 /**
  * シート1枚分の実機ブロック表示 (コイルのentity id → ブロックの中身)。device_block属性の
  * 付いたコイルだけが対象。キャンバス描画はこれを引く。
+ * 相互参照を出さないシート (xref_style = "none") では、使用中の接点の所在を空欄にする
+ * (ブロックは部品の図なので、端子対と未使用の「—」は残す)。
  */
 export function sheetDeviceBlocks(
   project: Project | null,
@@ -358,7 +360,11 @@ export function sheetDeviceBlocks(
     if (!reference) continue;
     const device = devices.find((d) => d.reference === reference);
     if (!device) continue;
-    out.set(entity.id, buildDeviceBlock(device, entity.value));
+    const block = buildDeviceBlock(device, entity.value);
+    if (sheet.xref_style === "none") {
+      block.contacts = block.contacts.map((row) => (row.entityId ? { ...row, address: "" } : row));
+    }
+    out.set(entity.id, block);
   }
   return out;
 }
@@ -394,13 +400,14 @@ export function annotatedInstances(project: Project | null): Set<string> {
 
 /**
  * シート1枚分のコイル所在表 (接点のentity id → "(/1.C2)")。
- * コイルの見つからない接点は含まれない (何も描かない)。
+ * コイルの見つからない接点は含まれない (何も描かない)。相互参照を出さないシートでは空。
  */
 export function sheetCoilLocations(
   project: Project | null,
   sheetId: string,
 ): Map<string, string> {
   const out = new Map<string, string>();
+  if (project?.sheets.find((s) => s.id === sheetId)?.xref_style === "none") return out;
   for (const device of relayDevices(project)) {
     if (!device.coilLocation) continue;
     for (const contact of device.contacts) {

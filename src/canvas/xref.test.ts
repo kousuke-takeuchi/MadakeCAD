@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 import type { Entity, NetLabel, Project, Sheet, SymbolInstance } from "../ipc";
 import {
   NET_LABEL_RISE,
+  deviceSites,
   deviceXrefAddresses,
   deviceXrefAt,
+  labelSites,
   sheetDeviceXrefs,
   sheetXrefs,
   xrefJumpTarget,
@@ -398,5 +400,35 @@ describe("sheets that hide cross-references", () => {
     project.sheets[0].xref_style = "none";
     expect(sheetDeviceXrefs(project, "s1").size).toBe(0);
     expect(sheetDeviceXrefs(project, "s2").size).toBe(1);
+  });
+});
+
+describe("所在の並び順", () => {
+  function oneSheet(entities: Entity[]): Project {
+    const s = { ...sheet("s1", "Sheet1", entities), zone_cols: 12 };
+    return { format_version: 1, name: "t", wire_parts: [], plc_assignments: [], sheets: [s] };
+  }
+
+  // ja: 同じラベルの所在は、ゾーンの列を数の大きさで比べ、同じゾーンの中では上から下、左から右の順に並ぶ
+  it("orders the places of a label by zone number and then by position", () => {
+    const p = oneSheet([
+      netLabel("a", "P24", 320, 20),
+      netLabel("b", "P24", 50, 30),
+      netLabel("c", "P24", 60, 20),
+      netLabel("d", "P24", 50, 20),
+    ]);
+    const sites = labelSites(p).get("P24")!;
+    expect(sites.map((s) => s.label_id)).toEqual(["d", "c", "b", "a"]);
+    expect(sites.map((s) => s.zone)).toEqual(["A2", "A2", "A2", "A10"]);
+  });
+
+  // ja: 同じ参照記号の機器の所在も、ゾーンの列の数、同じゾーンの中では位置の順に並ぶ
+  it("orders the places of a device in the same way", () => {
+    const p = oneSheet([
+      symbolEntity("a", "motor", "M1", 320, 20),
+      symbolEntity("b", "motor", "M1", 50, 30),
+      symbolEntity("c", "motor", "M1", 50, 20),
+    ]);
+    expect(deviceSites(p).get("M1")!.map((s) => s.entity_id)).toEqual(["c", "b", "a"]);
   });
 });

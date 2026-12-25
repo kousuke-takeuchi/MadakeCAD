@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::Point;
-use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance};
+use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, XrefStyle};
 use crate::symbol::SymbolDef;
 use crate::verify::{Diagnostic, Severity};
 use crate::wire_note::{NoteAlign, WireNote};
@@ -401,16 +401,10 @@ fn reading_order(
     b: &RelayFunction,
     placed: &BTreeMap<EntityId, Point>,
 ) -> std::cmp::Ordering {
-    // ゾーンは "A10" が "A2" より前にならないように、行と列に分けて比べる
-    let zone = |f: &RelayFunction| {
-        let mut chars = f.zone.chars();
-        let row = chars.next();
-        (row, chars.as_str().parse::<u32>().unwrap_or(0))
-    };
     let (pa, pb) = (placed[&a.entity_id], placed[&b.entity_id]);
     a.sheet_no
         .cmp(&b.sheet_no)
-        .then_with(|| zone(a).cmp(&zone(b)))
+        .then_with(|| crate::xref::zone_key(&a.zone).cmp(&crate::xref::zone_key(&b.zone)))
         .then_with(|| pa.y.total_cmp(&pb.y))
         .then_with(|| pa.x.total_cmp(&pb.x))
         .then_with(|| a.role.cmp(&b.role))
@@ -420,13 +414,16 @@ fn reading_order(
 /// シート1枚分の接点マップ表 (コイルのentity id → 表の行)。SVG・キャンバスの描画はこれを引く。
 /// 接点を1つも持たないコイルは含まれない (描く表が無い)。実機ブロック表示 (G7、
 /// `attrs["device_block"]`) のコイルも含まれない: 接点の並びはブロックの中に描かれるので、
-/// 別表として二重に出さない。
+/// 別表として二重に出さない。相互参照を出さないシート ([`XrefStyle::None`]) では空。
 pub fn sheet_contact_maps(
     project: &Project,
     sheet_id: SheetId,
 ) -> BTreeMap<EntityId, Vec<ContactMapRow>> {
     let mut out = BTreeMap::new();
     let sheet = project.sheet(sheet_id);
+    if hides_references(sheet) {
+        return out;
+    }
     for device in devices_seen_from(project, sheet_id) {
         let rows = device.contact_map();
         if rows.is_empty() {
@@ -442,6 +439,11 @@ pub fn sheet_contact_maps(
     out
 }
 
+/// 自動の相互参照を描かない設定のシートか。他のシートからは、このシートのコイル・接点も従来どおり数える。
+fn hides_references(sheet: Option<&Sheet>) -> bool {
+    sheet.is_some_and(|s| s.xref_style == XrefStyle::None)
+}
+
 /// あるentity idのシンボルが実機ブロック表示を使っているか (見つからなければfalse)。
 fn instance_is_device_block(sheet: Option<&Sheet>, entity_id: EntityId) -> bool {
     match sheet.and_then(|s| s.entities.get(&entity_id)) {
@@ -452,6 +454,8 @@ fn instance_is_device_block(sheet: Option<&Sheet>, entity_id: EntityId) -> bool 
 
 /// シート1枚分の実機ブロック表示 (コイルのentity id → ブロックの中身)。`device_block`属性の
 /// 付いたコイルだけが対象。SVG・キャンバスの描画はこれを引く。
+/// 相互参照を出さないシート ([`XrefStyle::None`]) では、使用中の接点の所在を空欄にする
+/// (ブロックは部品の図なので、端子対と未使用の「—」は残す)。
 pub fn sheet_device_blocks(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, DeviceBlock> {
     let mut out = BTreeMap::new();
     let Some(sheet) = project.sheet(sheet_id) else {
@@ -470,7 +474,13 @@ pub fn sheet_device_blocks(project: &Project, sheet_id: SheetId) -> BTreeMap<Ent
         let Some(device) = devices.iter().find(|d| d.reference == reference) else {
             continue;
         };
-        out.insert(s.id, device.device_block(&s.value));
+        let mut block = device.device_block(&s.value);
+        if hides_references(Some(sheet)) {
+            for row in block.contacts.iter_mut().filter(|r| r.entity_id.is_some()) {
+                row.address.clear();
+            }
+        }
+        out.insert(s.id, block);
     }
     out
 }
@@ -502,9 +512,12 @@ pub fn annotated_instances(project: &Project) -> std::collections::BTreeSet<Enti
 }
 
 /// シート1枚分のコイル所在表 (接点のentity id → `"(/1.C2)"`)。
-/// コイルの見つからない接点は含まれない (何も描かない)。
+/// コイルの見つからない接点は含まれない (何も描かない)。相互参照を出さないシートでは空。
 pub fn sheet_coil_locations(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, String> {
     let mut out = BTreeMap::new();
+    if hides_references(project.sheet(sheet_id)) {
+        return out;
+    }
     for device in devices_seen_from(project, sheet_id) {
         let Some(location) = device.coil_location() else { continue };
         for contact in device.contacts.iter().filter(|c| c.sheet_id == sheet_id) {
@@ -2233,5 +2246,57 @@ mod tests {
         );
         let roles: Vec<RelayRole> = relay_devices(&project)[0].contacts.iter().map(|c| c.role).collect();
         assert_eq!(roles, vec![RelayRole::ContactNo, RelayRole::ContactNc, RelayRole::ContactCo]);
+    }
+
+    /// シート1にコイルK1とa接点K1、シート2にもa接点K1を置き、シート`hidden`を相互参照なしにしたプロジェクト。
+    fn project_hiding_references(hidden: usize) -> Project {
+        let mut project = project_with(
+            2,
+            vec![
+                (0, symbol(COIL_SYMBOL_ID, "K1", 20.0, 20.0)),
+                (0, symbol(CONTACT_NO_SYMBOL_ID, "K1", 250.0, 70.0)),
+                (1, symbol(CONTACT_NO_SYMBOL_ID, "K1", 250.0, 70.0)),
+            ],
+        );
+        project.sheets[hidden].xref_style = XrefStyle::None;
+        project
+    }
+
+    /// A sheet set to no cross-references draws neither the contact table under a coil nor the coil location beside a contact.
+    /// 相互参照を出さない設定のシートには、コイルの下の接点表も、接点の脇のコイルの所在も出ない。
+    #[test]
+    fn a_sheet_without_cross_references_shows_no_relay_address() {
+        let project = project_hiding_references(0);
+        let hidden = project.sheets[0].id;
+        assert!(sheet_contact_maps(&project, hidden).is_empty());
+        assert!(sheet_coil_locations(&project, hidden).is_empty());
+        // もう一方のシートの接点には、従来どおりコイルの所在が出る
+        let other = sheet_coil_locations(&project, project.sheets[1].id);
+        assert_eq!(other.values().map(String::as_str).collect::<Vec<_>>(), ["(/1.A1)"]);
+    }
+
+    /// Other sheets still list the contacts that sit on a sheet without cross-references.
+    /// 相互参照を出さないシートにある接点も、他のシートの接点表には従来どおり並ぶ。
+    #[test]
+    fn contacts_on_a_sheet_without_cross_references_are_still_listed_elsewhere() {
+        let project = project_hiding_references(1);
+        let maps = sheet_contact_maps(&project, project.sheets[0].id);
+        let addresses: Vec<&str> = maps.values().flatten().map(|r| r.address.as_str()).collect();
+        assert_eq!(addresses, ["/1.B3", "/2.B3"]);
+        assert!(sheet_coil_locations(&project, project.sheets[1].id).is_empty());
+    }
+
+    /// On a sheet without cross-references a device block keeps its terminals and the dash for unused contacts, but the addresses of the used contacts are blank.
+    /// 相互参照を出さないシートの実機ブロックには、端子と未使用の接点の「—」は残り、使用中の接点の所在は空欄になる。
+    #[test]
+    fn a_device_block_without_cross_references_has_blank_addresses() {
+        let coil = with_attr(symbol(COIL_SYMBOL_ID, "K1", 20.0, 20.0), DEVICE_BLOCK_ATTR, "true");
+        let coil = with_attr(coil, CONTACT_CONFIG_ATTR, "2NO");
+        let mut project = project_with(1, vec![(0, coil), (0, symbol(CONTACT_NO_SYMBOL_ID, "K1", 250.0, 70.0))]);
+        project.sheets[0].xref_style = XrefStyle::None;
+        let blocks = sheet_device_blocks(&project, project.sheets[0].id);
+        let rows: Vec<(&str, &str)> =
+            blocks.values().flat_map(|b| &b.contacts).map(|r| (r.terminals.as_str(), r.address.as_str())).collect();
+        assert_eq!(rows, [("13-14", ""), ("23-24", CONTACT_UNUSED)]);
     }
 }

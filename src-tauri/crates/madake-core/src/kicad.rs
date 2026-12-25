@@ -863,7 +863,9 @@ pub fn export_kicad_sch(
             ));
         }
     }
-    // 線番 → ラベル (最長セグメントの中点)。ラベルのあるネットに書いた番号は出さない。
+    // 線番 → ラベル (最長セグメントの中点)。ラベルのあるネットの配線に書いた番号は出さない
+    // (別のネットに書いた同じ番号は出す)。KiCadでは線番がネットの名前、つまりつながりのデータになるので、
+    // 線番を描かない設定 (`Sheet::hide_wire_numbers`) のシートでも書き出す。
     // KiCadに渡りは出ないので、ネットは渡りを除いて調べる
     let labelled: std::collections::HashSet<_> =
         crate::netlist::extract_netlist_without_jumpers(sheet, symbols)
@@ -871,10 +873,8 @@ pub fn export_kicad_sch(
             .filter(|net| net.label.is_some())
             .flat_map(|net| net.wire_ids)
             .collect();
-    for (no, wire_ids) in crate::svg::wires_by_number(sheet) {
-        if wire_ids.iter().any(|id| labelled.contains(id)) {
-            continue;
-        }
+    for (no, mut wire_ids) in crate::svg::wires_by_number(sheet, symbols) {
+        wire_ids.retain(|id| !labelled.contains(id));
         let Some((a, b)) = crate::svg::longest_segment(sheet, &wire_ids) else { continue };
         let mid = crate::svg::midpoint(&a, &b);
         out.push_str(&format!(
@@ -1791,12 +1791,57 @@ mod tests {
     /// 渡りで線番5と6の配線がつながっていても、KiCadには5と6の両方のラベルが書き出される。
     #[test]
     fn kicad_labels_both_wire_numbers_of_a_jumpered_net() {
-        let sheet = crate::svg::jumpered_numbered_sheet("5", "6");
-        let (text, _) = export_kicad_sch(&sheet, &defs(&sheet));
+        let names: Vec<String> =
+            exported_labels(&crate::svg::jumpered_numbered_sheet("5", "6")).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, vec!["5", "6"]);
+    }
+
+    /// 書き出したKiCadのラベルの (名前, Y座標)。名前、Y座標の順。
+    fn exported_labels(sheet: &Sheet) -> Vec<(String, f64)> {
+        let (text, _) = export_kicad_sch(sheet, &defs(sheet));
         let root = parse_sexpr(&text).unwrap();
-        let mut labels: Vec<&str> = root.children("label").filter_map(|l| l.arg_str(0)).collect();
-        labels.sort();
-        assert_eq!(labels, vec!["5", "6"]);
+        let mut labels: Vec<(String, f64)> = root
+            .children("label")
+            .map(|l| {
+                let y = l.children("at").next().and_then(|a| a.arg_num(1)).unwrap();
+                (l.arg_str(0).unwrap().to_string(), y)
+            })
+            .collect();
+        labels.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        labels
+    }
+
+    /// When two wires that are not connected both carry number 5, the KiCad file has a label 5 on each of them.
+    /// つながっていない2本の配線がどちらも線番5のとき、KiCadにはそれぞれの配線に5のラベルが書き出される。
+    #[test]
+    fn kicad_labels_the_same_wire_number_on_each_unconnected_net() {
+        let labels = exported_labels(&crate::svg::numbered_rows_sheet(&["5", "5"]));
+        assert_eq!(labels, vec![("5".to_string(), 50.0), ("5".to_string(), 70.0)]);
+    }
+
+    /// Number 5 on a net that has its own net label is left out, but another net also numbered 5 still gets its label.
+    /// ネットラベルのあるネットの線番5は書き出されないが、別のネットの線番5はラベルとして書き出される。
+    #[test]
+    fn kicad_keeps_a_number_that_is_also_written_on_a_labelled_net() {
+        let mut sheet = crate::svg::numbered_rows_sheet(&["5", "5"]);
+        let label = Entity::NetLabel(NetLabel {
+            id: uuid::Uuid::new_v4(),
+            at: crate::geometry::Point::new(50.0, 50.0),
+            name: "P24".into(),
+            rotation: 0,
+            attrs: Default::default(),
+        });
+        sheet.entities.insert(label.id(), label);
+        assert_eq!(exported_labels(&sheet), vec![("5".to_string(), 70.0), ("P24".to_string(), 50.0)]);
+    }
+
+    /// Wire numbers are exported to KiCad even from a sheet set to hide them, because KiCad uses them as net names.
+    /// 線番を描かない設定のシートでも、KiCadではネットの名前になるので、線番は書き出される。
+    #[test]
+    fn kicad_keeps_wire_numbers_of_a_sheet_that_hides_them() {
+        let mut sheet = crate::svg::numbered_rows_sheet(&["5"]);
+        sheet.hide_wire_numbers = true;
+        assert_eq!(exported_labels(&sheet), vec![("5".to_string(), 50.0)]);
     }
 
     /// Every kind of element the KiCad import cannot bring in is listed with how many there were.

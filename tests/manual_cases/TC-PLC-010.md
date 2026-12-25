@@ -21,3 +21,8 @@ howto: how-to/plc/generate-drawing
 割付表を閉じ、空の2枚目のシートを削除する
 ## Expect
 「PLC PLC1 (1/2)」の文字が「続き → /3」、「PLC PLC1 (2/2)」の文字が「← /2 から」になる
+
+## Step
+`Ctrl+Z`（macOSは `Cmd+Z`）を1回押す
+## Expect
+削除したシートが2枚目に戻り、文字が「続き → /4」と「← /3 から」に戻る。エラーは表示されない
