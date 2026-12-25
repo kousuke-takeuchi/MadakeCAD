@@ -173,11 +173,14 @@ fn check_format_version(json: &str) -> Result<()> {
 /// 旧形式のプロジェクトを現行形式へ移行する。
 ///
 /// 追加されたフィールドはserdeの既定値 (空リスト等) で埋まるので、ここでやることは
-/// 版番号を現行へ上げることだけ。**フィールドの意味を変える変更を入れるときは、
-/// ここに版ごとの変換を書く**。
+/// 版番号を現行へ上げることと、線番の無い配線に付いた固定の印を外すことだけ (版によらず行う)。
+/// **フィールドの意味を変える変更を入れるときは、ここに版ごとの変換を書く**。
 pub fn migrate(project: &mut Project) {
     if project.format_version < crate::model::FORMAT_VERSION {
         project.format_version = crate::model::FORMAT_VERSION;
+    }
+    for entity in project.sheets.iter_mut().flat_map(|s| s.entities.values_mut()) {
+        crate::command::clear_stray_mark(entity);
     }
 }
 
@@ -760,6 +763,29 @@ mod tests {
         save_project(&path, &loaded).unwrap();
         let again = load_project(&path).unwrap();
         assert!(matches!(&again.sheets[0].entities[&id], Entity::Wire(w) if w.net_fixed));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Opening a file clears a fixed mark that sits on a wire without a wire number, and keeps the mark of a numbered wire.
+    /// ファイルを開くと、線番の無い配線に付いた固定の印は外れる。線番のある配線の印は残る。
+    #[test]
+    fn loading_clears_a_fixed_mark_without_a_number() {
+        let mut project = serde_json::to_value(Project::new("stray")).unwrap();
+        let ids = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"];
+        project["sheets"][0]["entities"] = serde_json::from_str(
+            r#"{
+              "00000000-0000-4000-8000-000000000001":{"kind":"wire","id":"00000000-0000-4000-8000-000000000001","points":[{"x":0,"y":0},{"x":10,"y":0}],"net":null,"net_fixed":true},
+              "00000000-0000-4000-8000-000000000002":{"kind":"wire","id":"00000000-0000-4000-8000-000000000002","points":[{"x":0,"y":10},{"x":10,"y":10}],"net":"  ","net_fixed":true},
+              "00000000-0000-4000-8000-000000000003":{"kind":"wire","id":"00000000-0000-4000-8000-000000000003","points":[{"x":0,"y":20},{"x":10,"y":20}],"net":"5","net_fixed":true}
+            }"#,
+        )
+        .unwrap();
+        let dir = save_dir("stray-mark");
+        let path = dir.join("p.mdkproj");
+        std::fs::write(&path, project.to_string()).unwrap();
+        let loaded = load_project(&path).unwrap();
+        let marks = ids.map(|id| matches!(&loaded.sheets[0].entities[&id.parse::<Uuid>().unwrap()], Entity::Wire(w) if w.net_fixed));
+        assert_eq!(marks, [false, false, true]);
         std::fs::remove_dir_all(&dir).ok();
     }
 
