@@ -1,0 +1,790 @@
+//! [`super`] (部品の移動・回転・反転と配線の追従) の仕様。
+//! 前半は画面側 `src/tools/connectedTransform.test.ts` と同じ内容で、両者の結果を揃える。
+
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+use serde_json::json;
+use uuid::Uuid;
+
+use super::*;
+use crate::model::{PaperSize, Orientation, Project, Sheet, SheetKind};
+use crate::netlist::transform_local;
+use crate::{Command, CoreError, Engine};
+
+fn pt(x: f64, y: f64) -> Point {
+    Point::new(x, y)
+}
+
+fn pts(xy: &[(f64, f64)]) -> Vec<Point> {
+    xy.iter().map(|&(x, y)| pt(x, y)).collect()
+}
+
+fn id(n: u128) -> Uuid {
+    Uuid::from_u128(n)
+}
+
+fn entity(value: serde_json::Value) -> Entity {
+    serde_json::from_value(value).expect("entity")
+}
+
+// 画面側テストの部品: ピンは (-5,0) と (5,0)
+fn def() -> SymbolDef {
+    let mut d = crate::symbol::builtin_symbols().into_iter().find(|d| d.id == "resistor").expect("resistor");
+    d.pins[0].at = pt(-5.0, 0.0);
+    d.pins[1].at = pt(5.0, 0.0);
+    d
+}
+
+fn part(n: u128, x: f64, y: f64, rotation: u16, mirror: bool) -> Entity {
+    entity(json!({"kind":"symbol","id":id(n),"symbol_id":"resistor","at":{"x":x,"y":y},
+        "rotation":rotation,"mirror":mirror,"reference":format!("R{n}")}))
+}
+
+fn sym(n: u128, x: f64, y: f64) -> Entity {
+    part(n, x, y, 0, false)
+}
+
+fn wire(n: u128, xy: &[(f64, f64)]) -> Entity {
+    entity(json!({"kind":"wire","id":id(n),"points":pts(xy),"color":"red","sq":0.75,"net":"N1"}))
+}
+
+fn junction(n: u128, x: f64, y: f64) -> Entity {
+    entity(json!({"kind":"junction","id":id(n),"at":{"x":x,"y":y}}))
+}
+
+fn label(n: u128, x: f64, y: f64, rotation: u16) -> Entity {
+    entity(json!({"kind":"net_label","id":id(n),"at":{"x":x,"y":y},"name":"P24","rotation":rotation}))
+}
+
+fn sheet_of(entities: Vec<Entity>) -> Sheet {
+    let mut sheet = Sheet::new_kind("s", PaperSize::A3, Orientation::Landscape, SheetKind::Schematic);
+    for e in entities {
+        sheet.entities.insert(e.id(), e);
+    }
+    sheet
+}
+
+fn plan_with(sheet: &Sheet, ids: &[u128], t: Transform, follow: bool) -> TransformPlan {
+    let d = def();
+    let ids: Vec<Uuid> = ids.iter().map(|&n| id(n)).collect();
+    plan_transform(sheet, &[], &|_| Some(Cow::Borrowed(&d)), &ids, &t, follow).expect("plan")
+}
+
+fn plan(sheet: &Sheet, ids: &[u128], t: Transform) -> TransformPlan {
+    plan_with(sheet, ids, t, true)
+}
+
+fn moved(dx: f64, dy: f64) -> Transform {
+    Transform::Translate { dx, dy }
+}
+
+fn rotate(x: f64, y: f64) -> Transform {
+    Transform::Rotate { pivot: Some(pt(x, y)) }
+}
+
+fn mirror_x(x: f64, y: f64) -> Transform {
+    Transform::MirrorX { pivot: Some(pt(x, y)) }
+}
+
+fn mirror_y(x: f64, y: f64) -> Transform {
+    Transform::MirrorY { pivot: Some(pt(x, y)) }
+}
+
+fn updated<'a>(plan: &'a TransformPlan, n: u128) -> Option<&'a Entity> {
+    plan.updates.iter().find(|e| e.id() == id(n))
+}
+
+fn points(plan: &TransformPlan, n: u128) -> Vec<Point> {
+    match updated(plan, n) {
+        Some(Entity::Wire(w)) => w.points.clone(),
+        other => panic!("wire {n} was not updated: {other:?}"),
+    }
+}
+
+fn orthogonal(ps: &[Point]) -> bool {
+    ps.windows(2).all(|s| s[0].x == s[1].x || s[0].y == s[1].y)
+}
+
+/// `q` が水平か垂直の区間の上にあるか。
+fn on(ps: &[Point], q: Point) -> bool {
+    ps.windows(2).any(|s| {
+        let (a, b) = (s[0], s[1]);
+        let in_x = q.x >= a.x.min(b.x) - 1e-6 && q.x <= a.x.max(b.x) + 1e-6;
+        let in_y = q.y >= a.y.min(b.y) - 1e-6 && q.y <= a.y.max(b.y) + 1e-6;
+        in_x && in_y && ((a.x - b.x).abs() < 1e-6 || (a.y - b.y).abs() < 1e-6)
+    })
+}
+
+/// Moving shifts a point by the given amount.
+/// 移動は点を指定した量だけずらす。
+#[test]
+fn translating_shifts_a_point() {
+    assert_eq!(transform_point(pt(1.0, 2.0), &moved(2.5, -5.0)), pt(3.5, -3.0));
+}
+
+/// Rotating turns a point by 90 degrees around the pivot, in the same direction a part's rotation grows.
+/// 回転は基準点を中心に、部品の回転角を90度増やすのと同じ向きに点を回す。
+#[test]
+fn rotating_turns_a_point_around_the_pivot() {
+    assert_eq!(transform_point(pt(15.0, 10.0), &rotate(10.0, 10.0)), pt(10.0, 15.0));
+}
+
+/// Mirroring left-right moves X, and mirroring up-down moves Y, to the other side of the pivot.
+/// 左右反転はXを、上下反転はYを基準点の反対側へ移す。
+#[test]
+fn mirroring_reflects_a_point_across_the_pivot() {
+    assert_eq!(transform_point(pt(15.0, 12.0), &mirror_x(10.0, 10.0)), pt(5.0, 12.0));
+    assert_eq!(transform_point(pt(15.0, 12.0), &mirror_y(10.0, 10.0)), pt(15.0, 8.0));
+}
+
+/// Rotating or mirroring a part in any orientation puts every pin exactly where the old pin position is carried to.
+/// どの向きと反転の部品を回転・反転しても、すべてのピンは元のピン位置を同じように変換した位置に来る。
+#[test]
+fn every_pin_follows_the_transform_of_its_old_position() {
+    for rotation in [0u16, 90, 180, 270] {
+        for mirror in [false, true] {
+            for t in [rotate(30.0, 20.0), mirror_x(30.0, 20.0), mirror_y(30.0, 20.0)] {
+                let before = part(1, 40.0, 25.0, rotation, mirror);
+                let after = transform_entity(&before, &t, None).unwrap();
+                let (Entity::Symbol(b), Entity::Symbol(a)) = (&before, &after) else { panic!() };
+                for local in [pt(-5.0, 0.0), pt(5.0, 0.0), pt(2.5, 7.5)] {
+                    let want = transform_point(transform_local(local, b), &t);
+                    assert!(transform_local(local, a).distance_to(&want) < 1e-9, "{rotation} {mirror} {t:?}");
+                }
+                assert!([0, 90, 180, 270].contains(&a.rotation));
+            }
+        }
+    }
+}
+
+fn label_rotation(e: &Entity, t: Transform) -> u16 {
+    let Entity::NetLabel(l) = transform_entity(e, &t, None).unwrap() else { panic!() };
+    l.rotation
+}
+
+/// A net label turns by 90 degrees when rotated, and mirroring swaps the direction it points to.
+/// ネットラベルは回転すると向きが90度増え、反転すると指す向きが入れ替わる。
+#[test]
+fn a_net_label_changes_its_direction() {
+    let flat = label(1, 5.0, 0.0, 0);
+    assert_eq!(label_rotation(&flat, rotate(0.0, 0.0)), 90);
+    assert_eq!(label_rotation(&flat, mirror_x(0.0, 0.0)), 180);
+    assert_eq!(label_rotation(&flat, mirror_y(0.0, 0.0)), 0);
+    assert_eq!(label_rotation(&label(1, 5.0, 0.0, 90), mirror_y(0.0, 0.0)), 270);
+}
+
+/// Rotating a text moves only its place; the letters keep their direction.
+/// テキストは回転しても位置だけが変わり、文字の向きは変わらない。
+#[test]
+fn a_text_only_moves_its_place() {
+    let text = entity(json!({"kind":"text","id":id(1),"at":{"x":5.0,"y":0.0},"text":"a","height":3.0}));
+    let Entity::Text(t) = transform_entity(&text, &rotate(0.0, 0.0), None).unwrap() else { panic!() };
+    assert_eq!((t.at, t.rotation), (pt(0.0, 5.0), 0));
+}
+
+/// Shapes, harness boundaries and cables are rotated and mirrored point by point.
+/// 図形・ハーネス境界・ケーブルは、すべての点が回転・反転される。
+#[test]
+fn shapes_harnesses_and_cables_turn_with_all_their_points() {
+    let shape = entity(json!({"kind":"shape","id":id(1),"shape":"line","points":pts(&[(0.0, 0.0), (5.0, 10.0)]),"arrow_end":true}));
+    let Entity::Shape(s) = transform_entity(&shape, &rotate(0.0, 0.0), None).unwrap() else { panic!() };
+    assert_eq!(s.points, pts(&[(0.0, 0.0), (-10.0, 5.0)]));
+    assert!(s.arrow_end);
+    let harness = entity(json!({"kind":"harness","id":id(2),"points":pts(&[(0.0, 0.0), (5.0, 0.0), (5.0, 5.0)]),"name":"W1"}));
+    let Entity::Harness(h) = transform_entity(&harness, &mirror_x(10.0, 0.0), None).unwrap() else { panic!() };
+    assert_eq!(h.points, pts(&[(20.0, 0.0), (15.0, 0.0), (15.0, 5.0)]));
+    let cable = entity(json!({"kind":"cable","id":id(3),"reference":"W2","core_count":1,
+        "points":pts(&[(0.0, 0.0), (5.0, 5.0)]),"run":pts(&[(0.0, 0.0), (10.0, 0.0)])}));
+    let Entity::Cable(c) = transform_entity(&cable, &mirror_y(0.0, 10.0), None).unwrap() else { panic!() };
+    assert_eq!(c.points, pts(&[(0.0, 20.0), (5.0, 15.0)]));
+    assert_eq!(c.run, pts(&[(0.0, 20.0), (10.0, 20.0)]));
+}
+
+/// Rotating a duct or a panel outline swaps its width and height and keeps its centre where the rotation carries it.
+/// ダクトと盤の外形は回転すると幅と高さが入れ替わり、中心は回転先に来る。
+#[test]
+fn boxes_swap_width_and_height_when_rotated() {
+    for kind in ["duct", "panel_outline"] {
+        let e = entity(json!({"kind":kind,"id":id(1),"at":{"x":10.0,"y":20.0},"w":40.0,"h":10.0}));
+        let turned = transform_entity(&e, &rotate(30.0, 25.0), None).unwrap();
+        let v = serde_json::to_value(&turned).unwrap();
+        assert_eq!((v["at"]["x"].as_f64(), v["at"]["y"].as_f64()), (Some(25.0), Some(5.0)), "{kind}");
+        assert_eq!((v["w"].as_f64(), v["h"].as_f64()), (Some(10.0), Some(40.0)), "{kind}");
+    }
+}
+
+/// Rotating a footprint switches it between 0 and 90 degrees around its centre, and mirroring only moves it.
+/// フットプリントは回転すると中心のまわりで0度と90度が入れ替わり、反転では位置だけが変わる。
+#[test]
+fn a_footprint_toggles_its_rotation() {
+    let fp = entity(json!({"kind":"footprint","id":id(1),"at":{"x":0.0,"y":0.0},"w":40.0,"h":10.0}));
+    let Entity::Footprint(a) = transform_entity(&fp, &rotate(20.0, 5.0), None).unwrap() else { panic!() };
+    assert_eq!((a.at, a.rotation, a.w, a.h), (pt(15.0, -15.0), 90, 40.0, 10.0));
+    let Entity::Footprint(b) = transform_entity(&Entity::Footprint(a), &rotate(20.0, 5.0), None).unwrap() else { panic!() };
+    assert_eq!((b.at, b.rotation), (pt(0.0, 0.0), 0));
+    let Entity::Footprint(m) = transform_entity(&fp, &mirror_x(50.0, 0.0), None).unwrap() else { panic!() };
+    assert_eq!((m.at, m.rotation), (pt(60.0, 0.0), 0));
+}
+
+/// A table block (parts legend or wire part legend) keeps its upright form and moves as a whole box.
+/// 表 (凡例表と電線品番の凡例) は向きを保ったまま、表全体が移動先へ動く。
+#[test]
+fn a_table_block_keeps_its_upright_form() {
+    for kind in ["panel_legend", "wire_legend"] {
+        let e = entity(json!({"kind":kind,"id":id(1),"at":{"x":10.0,"y":0.0}}));
+        let turned = transform_entity(&e, &mirror_x(50.0, 0.0), Some((30.0, 8.0))).unwrap();
+        let v = serde_json::to_value(&turned).unwrap();
+        assert_eq!(v["at"]["x"].as_f64(), Some(60.0), "{kind}");
+    }
+}
+
+/// A rail-bound nameplate is left as it is (it follows its footprint), and a free one moves with its centre.
+/// 部品に結び付いた銘板は部品に付いて動くので変えず、単独の銘板は中心が移動先へ動く。
+#[test]
+fn a_nameplate_moves_only_when_it_stands_alone() {
+    let free = entity(json!({"kind":"nameplate","id":id(1),"at":{"x":0.0,"y":0.0},"w":20.0,"h":10.0,"text_mm":3.0}));
+    let Entity::Nameplate(n) = transform_entity(&free, &rotate(0.0, 0.0), None).unwrap() else { panic!() };
+    assert_eq!((n.at, n.w, n.h), (pt(-15.0, 5.0), 20.0, 10.0));
+    let bound = entity(json!({"kind":"nameplate","id":id(2),"footprint":id(9),"w":20.0,"h":10.0,"text_mm":3.0}));
+    let Entity::Nameplate(n) = transform_entity(&bound, &rotate(5.0, 5.0), None).unwrap() else { panic!() };
+    assert_eq!(n.at, pt(0.0, 0.0));
+}
+
+/// Rotating a dimension line swaps the direction it measures and carries its points and its line along.
+/// 寸法線は回転すると測る向きが入れ替わり、端の点と寸法線の位置も一緒に回る。
+#[test]
+fn a_dimension_swaps_its_axis_when_rotated() {
+    let d = entity(json!({"kind":"dimension","id":id(1),"axis":"horizontal","at":30.0,
+        "a":{"kind":"point","at":{"x":0.0,"y":0.0}},"b":{"kind":"point","at":{"x":20.0,"y":0.0}}}));
+    let v = serde_json::to_value(transform_entity(&d, &rotate(0.0, 0.0), None).unwrap()).unwrap();
+    assert_eq!(v["axis"], "vertical");
+    assert_eq!(v["at"].as_f64(), Some(-30.0));
+    assert_eq!(v["b"]["at"]["y"].as_f64(), Some(20.0));
+    let v = serde_json::to_value(transform_entity(&d, &mirror_y(0.0, 10.0), None).unwrap()).unwrap();
+    assert_eq!((v["axis"].as_str(), v["at"].as_f64()), (Some("horizontal"), Some(-10.0)));
+}
+
+/// A DIN rail can be mirrored but not rotated, because rails are only horizontal.
+/// DINレールは反転できるが、水平しか無いので回転はできない。
+#[test]
+fn a_din_rail_cannot_be_rotated() {
+    let rail = entity(json!({"kind":"din_rail","id":id(1),"y":10.0,"x1":0.0,"x2":40.0}));
+    let v = serde_json::to_value(transform_entity(&rail, &mirror_x(50.0, 0.0), None).unwrap()).unwrap();
+    assert_eq!((v["x1"].as_f64(), v["x2"].as_f64()), (Some(100.0), Some(60.0)));
+    let error = transform_entity(&rail, &rotate(0.0, 0.0), None).unwrap_err().to_string();
+    assert!(error.contains("din_rail"), "{error}");
+}
+
+/// When only one part is selected, its placement point is the centre of the rotation.
+/// 部品を1つだけ選んだときは、その部品の配置点が回転の中心になる。
+#[test]
+fn the_pivot_of_one_part_is_its_place() {
+    let sheet = sheet_of(vec![sym(1, 11.0, 13.0)]);
+    assert_eq!(selection_pivot(&sheet, &[], &[id(1)]), pt(11.0, 13.0));
+}
+
+/// When several things are selected, the grid-snapped centre of everything is the pivot.
+/// 複数を選んだときは、全体を囲む四角の中心をグリッドに合わせた点が中心になる。
+#[test]
+fn the_pivot_of_many_things_is_their_snapped_centre() {
+    let sheet = sheet_of(vec![sym(1, 10.0, 10.0), wire(2, &[(20.0, 10.0), (22.5, 25.0)])]);
+    assert_eq!(selection_pivot(&sheet, &[], &[id(1), id(2)]), pt(17.5, 17.5));
+}
+
+/// With nothing selected the pivot is the origin.
+/// 何も選んでいないときは原点を返す。
+#[test]
+fn the_pivot_of_nothing_is_the_origin() {
+    assert_eq!(selection_pivot(&sheet_of(vec![]), &[], &[]), pt(0.0, 0.0));
+}
+
+/// A selection of shapes only turns around its own centre instead of the sheet corner.
+/// 図形だけを選んだときは、用紙の角ではなく図形の中心のまわりを回る。
+#[test]
+fn the_pivot_of_shapes_is_their_centre() {
+    let circle = entity(json!({"kind":"shape","id":id(1),"shape":"circle","points":pts(&[(50.0, 50.0), (60.0, 50.0)])}));
+    let sheet = sheet_of(vec![circle]);
+    assert_eq!(selection_pivot(&sheet, &[], &[id(1)]), pt(50.0, 50.0));
+}
+
+/// Moving a part along its wire keeps a two-point wire and only changes its length.
+/// 配線に沿って部品を動かすと、水平な配線は2点のまま長さが変わる。
+#[test]
+fn a_straight_wire_changes_length() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(-5.0, 0.0));
+    assert_eq!(points(&p, 2), pts(&[(20.0, 20.0), (40.0, 20.0)]));
+}
+
+/// Moving a part across its wire bends the wire into a Z shape with horizontal ends, and the far end stays.
+/// 配線と直角に部品を動かすと、両端が水平に出るZ形に折れ、反対側の端は動かない。
+#[test]
+fn a_straight_wire_bends_into_a_z_shape() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(40.0, 20.0), (25.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(0.0, 10.0));
+    let ps = points(&p, 2);
+    assert_eq!(ps, pts(&[(40.0, 20.0), (32.5, 20.0), (32.5, 30.0), (25.0, 30.0)]));
+    assert!(orthogonal(&ps));
+}
+
+/// The corner of an L-shaped wire slides so the wire stays three points long.
+/// L字の配線は、部品を動かすと曲がり角が滑って3点のまま追従する。
+#[test]
+fn an_l_shaped_wire_slides_its_corner() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(40.0, 40.0), (40.0, 20.0), (25.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(0.0, 5.0));
+    assert_eq!(points(&p, 2), pts(&[(40.0, 40.0), (40.0, 25.0), (25.0, 25.0)]));
+}
+
+/// A wire ending in a vertical segment bends into a Z shape with vertical exits.
+/// 縦の区間で終わる配線を横に動かすと、縦に出るZ形になる。
+#[test]
+fn a_vertical_wire_bends_with_vertical_exits() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 40.0), (25.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(5.0, 0.0));
+    assert_eq!(points(&p, 2), pts(&[(25.0, 40.0), (25.0, 30.0), (30.0, 30.0), (30.0, 20.0)]));
+}
+
+/// A wire attached by its first point keeps the order of its points.
+/// 始点がピンにつながる配線は、点の並び順を保ったまま追従する。
+#[test]
+fn a_wire_attached_by_its_first_point_keeps_its_direction() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(0.0, 10.0));
+    let want = pts(&[(25.0, 30.0), (32.5, 30.0), (32.5, 20.0), (40.0, 20.0)]);
+    assert_eq!(points(&p, 2), want);
+    assert_eq!(p.changed_wires, vec![(id(2), want)]);
+}
+
+/// A following wire keeps its colour, size and net name.
+/// 追従する配線は色や線径などの属性を保つ。
+#[test]
+fn a_following_wire_keeps_its_other_fields() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(5.0, 0.0));
+    let Some(Entity::Wire(w)) = updated(&p, 2) else { panic!() };
+    assert_eq!((w.color.as_str(), w.sq, w.net.as_deref()), ("red", 0.75, Some("N1")));
+}
+
+/// A wire ending in a slanted segment just moves its end to the new pin place.
+/// 斜めの区間で終わる配線は、端の点を新しいピン位置に差し替える。
+#[test]
+fn a_slanted_wire_moves_its_end_straight() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(40.0, 30.0), (25.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(0.0, -5.0));
+    assert_eq!(points(&p, 2), pts(&[(40.0, 30.0), (25.0, 15.0)]));
+}
+
+/// When the moved end lands on the far end, the wire keeps two points.
+/// 端が反対側の端に重なる移動では、配線は2点のまま残る。
+#[test]
+fn a_collapsed_wire_keeps_two_points() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(15.0, 0.0));
+    assert_eq!(points(&p, 2), pts(&[(40.0, 20.0), (40.0, 20.0)]));
+}
+
+/// A wire between two selected parts moves as it is.
+/// 両端が選んだ部品につながる配線は、形を変えずにまとめて移動する。
+#[test]
+fn a_wire_between_two_selected_parts_moves_rigidly() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), sym(2, 50.0, 20.0), wire(3, &[(25.0, 20.0), (45.0, 20.0)])]);
+    let p = plan(&sheet, &[1, 2], moved(0.0, 5.0));
+    assert_eq!(p.rigid_ids, vec![id(1), id(2), id(3)]);
+    assert!(p.updates.is_empty());
+    assert_eq!(p.changed_wires, vec![(id(3), pts(&[(25.0, 25.0), (45.0, 25.0)]))]);
+}
+
+/// A selected wire is simply part of the things that move.
+/// 選んだ配線は移動対象にそのまま含まれる。
+#[test]
+fn a_selected_wire_moves_with_the_selection() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0)])]);
+    let p = plan(&sheet, &[1, 2], moved(5.0, 5.0));
+    assert_eq!(p.rigid_ids, vec![id(1), id(2)]);
+    assert_eq!(p.changed_wires, vec![(id(2), pts(&[(30.0, 25.0), (45.0, 25.0)]))]);
+    assert!(p.updates.is_empty());
+}
+
+/// With following turned off, wires that are not selected do not change.
+/// 追従を切ると、選んでいない配線は変わらない。
+#[test]
+fn wires_stay_when_following_is_off() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0)])]);
+    let p = plan_with(&sheet, &[1], moved(0.0, 10.0), false);
+    assert!(p.updates.is_empty() && p.changed_wires.is_empty());
+}
+
+/// A wire that is not on a pin does not change.
+/// ピンにつながっていない配線は変わらない。
+#[test]
+fn an_unconnected_wire_is_not_touched() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 22.5), (40.0, 22.5)])]);
+    let p = plan(&sheet, &[1], moved(0.0, 10.0));
+    assert!(p.updates.is_empty() && p.changed_wires.is_empty());
+}
+
+/// A movement of zero rewrites no wire.
+/// 動きがゼロのときは配線を書き換えない。
+#[test]
+fn a_zero_movement_changes_no_wire() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0)])]);
+    assert!(plan(&sheet, &[1], moved(0.0, 0.0)).changed_wires.is_empty());
+}
+
+/// When two wires meet on the moved pin, one of them grows to the pin and passes the old meeting place, so they stay joined.
+/// 部品のピンに配線が2本つながっているときは、片方が元の接続位置を通ったままピンまで伸び、配線どうしの接続が切れない。
+#[test]
+fn two_wires_meeting_on_a_moved_pin_stay_joined() {
+    let sheet = sheet_of(vec![
+        sym(1, 20.0, 20.0),
+        wire(2, &[(25.0, 20.0), (40.0, 20.0)]),
+        wire(3, &[(25.0, 20.0), (25.0, 40.0)]),
+    ]);
+    let p = plan(&sheet, &[1], moved(0.0, -10.0));
+    let grown: Vec<_> = [2, 3].into_iter().filter(|&n| updated(&p, n).is_some()).collect();
+    assert_eq!(grown.len(), 1);
+    let ps = points(&p, grown[0]);
+    assert!(ps.contains(&pt(25.0, 20.0)));
+    assert!(ps[0] == pt(25.0, 10.0) || ps[ps.len() - 1] == pt(25.0, 10.0));
+    assert!(orthogonal(&ps));
+}
+
+/// A wire stays on a junction that sits on the moved pin.
+/// ピンの位置に接続点があるときも、配線は元の接続位置を通ったままピンまで伸びる。
+#[test]
+fn a_wire_keeps_passing_a_junction_on_the_moved_pin() {
+    let sheet = sheet_of(vec![
+        sym(1, 20.0, 20.0),
+        wire(2, &[(25.0, 20.0), (40.0, 20.0)]),
+        wire(3, &[(25.0, 0.0), (25.0, 40.0)]),
+        junction(4, 25.0, 20.0),
+    ]);
+    let p = plan(&sheet, &[1], moved(-10.0, 0.0));
+    assert_eq!(points(&p, 2), pts(&[(15.0, 20.0), (40.0, 20.0)]));
+}
+
+/// After rotating a part its wire ends on the new pin and uses only horizontal and vertical segments.
+/// 部品を回転すると配線の端は回転後のピンに乗り、すべての区間は水平か垂直のままになる。
+#[test]
+fn a_wire_follows_a_rotated_part_at_right_angles() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0)])]);
+    let p = plan(&sheet, &[1], rotate(20.0, 20.0));
+    let ps = points(&p, 2);
+    assert_eq!((ps[0], ps[ps.len() - 1]), (pt(20.0, 25.0), pt(40.0, 20.0)));
+    assert!(orthogonal(&ps) && p.rigid_ids.is_empty());
+    let Some(Entity::Symbol(s)) = updated(&p, 1) else { panic!() };
+    assert_eq!(s.rotation, 90);
+}
+
+/// After mirroring a part its wire ends on the mirrored pin and uses only horizontal and vertical segments.
+/// 部品を左右反転すると配線の端は反転後のピンに乗り、すべての区間は水平か垂直のままになる。
+#[test]
+fn a_wire_follows_a_mirrored_part_at_right_angles() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(25.0, 20.0), (40.0, 20.0), (40.0, 30.0)])]);
+    let p = plan(&sheet, &[1], mirror_x(20.0, 20.0));
+    let ps = points(&p, 2);
+    assert_eq!((ps[0], ps[ps.len() - 1]), (pt(15.0, 20.0), pt(40.0, 30.0)));
+    assert!(orthogonal(&ps));
+}
+
+/// A wire with both ends on the selected part rotates together with the part.
+/// 両端が同じ部品につながる配線は、部品と一緒に回転する。
+#[test]
+fn a_loop_wire_rotates_with_its_part() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(15.0, 20.0), (15.0, 10.0), (25.0, 10.0), (25.0, 20.0)])]);
+    let p = plan(&sheet, &[1], rotate(20.0, 20.0));
+    assert_eq!(points(&p, 2), pts(&[(20.0, 15.0), (30.0, 15.0), (30.0, 25.0), (20.0, 25.0)]));
+}
+
+/// When mirroring moves a pin to the far side, the wire goes around the part without touching the other pin.
+/// 部品を左右に反転すると、配線はもう一方のピンに触れずに部品をよけて反対側へ回り込む。
+#[test]
+fn a_wire_goes_around_a_mirrored_part() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(0.0, 20.0), (15.0, 20.0)])]);
+    let p = plan(&sheet, &[1], mirror_x(20.0, 20.0));
+    let ps = points(&p, 2);
+    assert_eq!((ps[0], ps[ps.len() - 1]), (pt(0.0, 20.0), pt(25.0, 20.0)));
+    assert!(!on(&ps, pt(15.0, 20.0)));
+    assert!(orthogonal(&ps));
+}
+
+/// After a quarter turn the following wire does not touch the other pin.
+/// 部品を90度回しても、追従した配線はもう一方のピンに触れない。
+#[test]
+fn a_following_wire_avoids_the_other_pin_after_a_turn() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(20.0, 0.0), (15.0, 0.0), (15.0, 20.0)])]);
+    let p = plan(&sheet, &[1], rotate(20.0, 20.0));
+    let ps = points(&p, 2);
+    assert_eq!(ps[ps.len() - 1], pt(20.0, 15.0));
+    assert!(!on(&ps, pt(20.0, 25.0)));
+    assert!(orthogonal(&ps));
+}
+
+/// With nothing in the way, the wire keeps the shortest shape.
+/// ほかのピンが邪魔にならない移動では、回り込まずに最短の形のまま追従する。
+#[test]
+fn the_shortest_shape_is_kept_when_nothing_is_in_the_way() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), wire(2, &[(0.0, 20.0), (15.0, 20.0)])]);
+    let p = plan(&sheet, &[1], moved(5.0, 0.0));
+    assert_eq!(points(&p, 2), pts(&[(0.0, 20.0), (20.0, 20.0)]));
+}
+
+/// A following wire still passes through a junction on its middle, so the branch does not come off.
+/// 配線の途中の接続点は、部品を動かしたあとも追従した配線が通るので、分岐が外れない。
+#[test]
+fn a_following_wire_keeps_a_junction_on_its_middle() {
+    let sheet = sheet_of(vec![
+        sym(1, 45.0, 20.0),
+        wire(2, &[(0.0, 0.0), (0.0, 20.0), (40.0, 20.0)]),
+        wire(3, &[(20.0, 40.0), (20.0, 20.0)]),
+        junction(4, 20.0, 20.0),
+    ]);
+    let ps = points(&plan(&sheet, &[1], moved(0.0, 2.5)), 2);
+    assert_eq!(ps[ps.len() - 1], pt(40.0, 22.5));
+    assert!(on(&ps, pt(20.0, 20.0)) && orthogonal(&ps));
+}
+
+/// A net label placed on the middle of a wire stays on it, so the net name is not lost.
+/// 配線の途中のネットラベルは、部品を動かしたあとも配線の上に残り、ネット名が消えない。
+#[test]
+fn a_following_wire_keeps_a_net_label_on_its_middle() {
+    let sheet = sheet_of(vec![sym(1, 45.0, 20.0), wire(2, &[(0.0, 0.0), (0.0, 20.0), (40.0, 20.0)]), label(3, 20.0, 20.0, 0)]);
+    let ps = points(&plan(&sheet, &[1], moved(0.0, 2.5)), 2);
+    assert_eq!(ps[ps.len() - 1], pt(40.0, 22.5));
+    assert!(on(&ps, pt(20.0, 20.0)));
+}
+
+/// A following wire does not run over a pin of a neighbouring part.
+/// 追従した配線は、近くにある別の部品のピンの上を通らない。
+#[test]
+fn a_following_wire_avoids_neighbouring_pins() {
+    let sheet = sheet_of(vec![sym(1, 45.0, 20.0), sym(2, 30.0, 22.5), wire(3, &[(30.0, 20.0), (40.0, 20.0)])]);
+    let ps = points(&plan(&sheet, &[1], moved(0.0, 2.5)), 3);
+    assert_eq!((ps[0], ps[ps.len() - 1]), (pt(30.0, 20.0), pt(40.0, 22.5)));
+    assert!(!on(&ps, pt(35.0, 22.5)) && !on(&ps, pt(25.0, 22.5)));
+}
+
+/// A wire between two moved parts is carried along together with the junction and the branch on it.
+/// 選んだ2つの部品の間の配線は形を変えずに一緒に動き、分岐した配線と接続点も付いていく。
+#[test]
+fn a_carried_wire_takes_its_junction_and_branch() {
+    let sheet = sheet_of(vec![
+        sym(1, 20.0, 20.0),
+        sym(2, 40.0, 20.0),
+        wire(3, &[(25.0, 20.0), (35.0, 20.0)]),
+        wire(4, &[(30.0, 20.0), (30.0, 40.0)]),
+        junction(5, 30.0, 20.0),
+    ]);
+    let p = plan(&sheet, &[1, 2], moved(0.0, 5.0));
+    let mut rigid = p.rigid_ids.clone();
+    rigid.sort();
+    assert_eq!(rigid, vec![id(1), id(2), id(3), id(5)]);
+    assert_eq!(points(&p, 4), pts(&[(30.0, 25.0), (30.0, 40.0)]));
+}
+
+/// A wire of zero length between two touching pins stretches again when one part moves away.
+/// ピン同士が重なった位置の長さの無い配線は、片方の部品を離すとその間をつなぐ配線に戻る。
+#[test]
+fn a_zero_length_wire_stretches_between_parting_pins() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), sym(2, 30.0, 20.0), wire(3, &[(25.0, 20.0), (25.0, 20.0)])]);
+    let p = plan(&sheet, &[2], moved(5.0, 0.0));
+    assert_eq!(p.rigid_ids, vec![id(2)]);
+    assert_eq!(points(&p, 3), pts(&[(25.0, 20.0), (30.0, 20.0)]));
+}
+
+/// The pin places after the edit include both the moved and the unmoved parts.
+/// 変更後のピン位置には、動いた部品と動かない部品の両方のピンが含まれる。
+#[test]
+fn the_plan_reports_every_pin_after_the_edit() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), sym(2, 60.0, 20.0)]);
+    let p = plan(&sheet, &[1], moved(0.0, 10.0));
+    assert_eq!(p.pins_after, pts(&[(15.0, 30.0), (25.0, 30.0), (55.0, 20.0), (65.0, 20.0)]));
+}
+
+/// Pins of a part with an unknown definition are not counted.
+/// 定義が見つからない部品のピンは数えない。
+#[test]
+fn a_part_without_a_definition_has_no_pins() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0)]);
+    let p = plan_transform(&sheet, &[], &|_| None, &[id(1)], &moved(0.0, 10.0), true).unwrap();
+    assert!(p.pins_after.is_empty());
+}
+
+// ---- ここから下は `transform_entities` コマンド ----
+
+fn engine_with(kind: SheetKind, entities: Vec<Entity>) -> (Engine, Uuid) {
+    let mut project = Project::new("t");
+    project.sheets = vec![sheet_of(entities)];
+    project.sheets[0].kind = kind;
+    let sheet_id = project.sheets[0].id;
+    (Engine::new(project), sheet_id)
+}
+
+fn command(sheet_id: Uuid, ids: &[u128], transform: Transform, follow_wires: bool) -> Command {
+    Command::TransformEntities { sheet_id, ids: ids.iter().map(|&n| id(n)).collect(), transform, follow_wires }
+}
+
+fn snapshot(engine: &Engine) -> BTreeMap<Uuid, serde_json::Value> {
+    engine.project().sheets[0].entities.iter().map(|(k, v)| (*k, serde_json::to_value(v).unwrap())).collect()
+}
+
+fn wire_points(engine: &Engine, n: u128) -> Vec<Point> {
+    let Entity::Wire(w) = &engine.project().sheets[0].entities[&id(n)] else { panic!() };
+    w.points.clone()
+}
+
+/// Moving a part with the transform command drags its wire, and one undo restores everything.
+/// 変形コマンドで部品を動かすと配線も付いてきて、元に戻す1回で全部戻る。
+#[test]
+fn moving_a_part_drags_its_wire_in_one_undo_step() {
+    // 組み込みの抵抗器のピンは中心から ±7.5mm
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, vec![sym(1, 20.0, 20.0), wire(2, &[(27.5, 20.0), (40.0, 20.0)])]);
+    let before = snapshot(&engine);
+    engine.execute(command(sheet, &[1], moved(0.0, 10.0), true)).unwrap();
+    assert_eq!(wire_points(&engine, 2)[0], pt(27.5, 30.0));
+    let after = snapshot(&engine);
+    assert_eq!(engine.undo_depth(), 1);
+    engine.undo().unwrap().unwrap();
+    assert_eq!(snapshot(&engine), before);
+    engine.redo().unwrap().unwrap();
+    assert_eq!(snapshot(&engine), after);
+}
+
+/// The wires are dragged by default when the command does not say otherwise, and a missing pivot is chosen from the selection.
+/// 指定が無ければ配線は付いてきて、回転の中心は選んだものから決まる。
+#[test]
+fn following_is_the_default_and_the_pivot_is_optional() {
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, vec![sym(1, 20.0, 20.0), wire(2, &[(27.5, 20.0), (40.0, 20.0)])]);
+    let cmd: Command = serde_json::from_value(json!({
+        "type":"transform_entities","sheet_id":sheet,"ids":[id(1)],"transform":{"kind":"rotate"}
+    }))
+    .unwrap();
+    engine.execute(cmd).unwrap();
+    assert_eq!(wire_points(&engine, 2)[0], pt(20.0, 27.5));
+}
+
+/// With following turned off the part moves alone.
+/// 追従を切ると部品だけが動く。
+#[test]
+fn following_can_be_turned_off() {
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, vec![sym(1, 20.0, 20.0), wire(2, &[(27.5, 20.0), (40.0, 20.0)])]);
+    engine.execute(command(sheet, &[1], moved(0.0, 10.0), false)).unwrap();
+    assert_eq!(wire_points(&engine, 2), pts(&[(27.5, 20.0), (40.0, 20.0)]));
+}
+
+fn junctions(engine: &Engine) -> Vec<(Uuid, Point)> {
+    engine.project().sheets[0]
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Junction(j) => Some((j.id, j.at)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// When a moved wire end lands on the middle of another wire a junction is added; undo removes it and redo brings back the same one.
+/// 動かした配線の端がほかの配線の途中に乗ると接続点が足され、元に戻すと消え、やり直すと同じ接続点が戻る。
+#[test]
+fn a_junction_is_added_where_a_moved_end_lands_on_a_wire() {
+    let (mut engine, sheet) = engine_with(
+        SheetKind::Schematic,
+        vec![wire(2, &[(30.0, 10.0), (30.0, 20.0)]), wire(3, &[(20.0, 30.0), (50.0, 30.0)])],
+    );
+    engine.execute(command(sheet, &[2], moved(0.0, 10.0), true)).unwrap();
+    let added = junctions(&engine);
+    assert_eq!(added.len(), 1, "{added:?}");
+    assert_eq!(added[0].1, pt(30.0, 30.0));
+    engine.undo().unwrap().unwrap();
+    assert!(junctions(&engine).is_empty());
+    engine.redo().unwrap().unwrap();
+    assert_eq!(junctions(&engine), added);
+}
+
+/// A dragged wire that shrinks to nothing is removed, and undo restores it.
+/// 追従して長さが無くなった配線は削除され、元に戻すと戻る。
+#[test]
+fn a_wire_dragged_down_to_nothing_is_removed() {
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, vec![sym(1, 20.0, 20.0), wire(2, &[(27.5, 20.0), (40.0, 20.0)])]);
+    let before = snapshot(&engine);
+    engine.execute(command(sheet, &[1], moved(12.5, 0.0), true)).unwrap();
+    assert!(!engine.project().sheets[0].entities.contains_key(&id(2)));
+    engine.undo().unwrap().unwrap();
+    assert_eq!(snapshot(&engine), before);
+}
+
+/// An unknown id or sheet is refused and the drawing stays as it was.
+/// 無いidや無いシートを指定すると拒否され、図面は変わらない。
+#[test]
+fn unknown_ids_and_sheets_are_refused() {
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, vec![sym(1, 20.0, 20.0)]);
+    let before = snapshot(&engine);
+    let error = engine.execute(command(sheet, &[1, 9], moved(5.0, 0.0), true)).unwrap_err();
+    assert!(matches!(error, CoreError::EntityNotFound(x) if x == id(9)), "{error}");
+    let error = engine.execute(command(id(77), &[1], moved(5.0, 0.0), true)).unwrap_err();
+    assert!(matches!(error, CoreError::SheetNotFound(_)), "{error}");
+    assert_eq!(snapshot(&engine), before);
+    assert_eq!(engine.undo_depth(), 0);
+}
+
+/// A movement of zero or an empty selection is not an edit, so no undo step appears.
+/// 動きがゼロのときや何も選ばないときは編集にならず、元に戻す段は増えない。
+#[test]
+fn doing_nothing_adds_no_undo_step() {
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, vec![sym(1, 20.0, 20.0)]);
+    engine.execute(command(sheet, &[1], moved(0.0, 0.0), true)).unwrap();
+    engine.execute(command(sheet, &[], rotate(0.0, 0.0), true)).unwrap();
+    assert_eq!(engine.undo_depth(), 0);
+}
+
+/// Rotating a selection that contains a DIN rail is refused as a whole, naming the rail.
+/// DINレールを含む選択の回転は全体が拒否され、理由にレールの種類が示される。
+#[test]
+fn a_selection_with_a_rail_is_not_rotated_partially() {
+    let rail = entity(json!({"kind":"din_rail","id":id(1),"y":10.0,"x1":0.0,"x2":40.0}));
+    let duct = entity(json!({"kind":"duct","id":id(2),"at":{"x":0.0,"y":20.0},"w":40.0,"h":10.0}));
+    let (mut engine, sheet) = engine_with(SheetKind::Panel, vec![rail, duct]);
+    let before = snapshot(&engine);
+    let error = engine.execute(command(sheet, &[2, 1], rotate(0.0, 0.0), true)).unwrap_err();
+    assert!(error.to_string().contains("din_rail"), "{error}");
+    assert_eq!(snapshot(&engine), before);
+}
+
+/// A dimension that measures parts cannot be rotated without them, but turns together with them.
+/// 部品を測る寸法線は部品を含めずに回転できず、部品と一緒なら回転できる。
+#[test]
+fn a_dimension_rotates_only_with_the_parts_it_measures() {
+    let fp = |n: u128, x: f64| entity(json!({"kind":"footprint","id":id(n),"at":{"x":x,"y":0.0},"w":10.0,"h":10.0}));
+    let dimension = entity(json!({"kind":"dimension","id":id(3),"axis":"horizontal","at":30.0,
+        "a":{"kind":"footprint","id":id(1)},"b":{"kind":"footprint","id":id(2)}}));
+    let (mut engine, sheet) = engine_with(SheetKind::Panel, vec![fp(1, 0.0), fp(2, 40.0), dimension]);
+    let error = engine.execute(command(sheet, &[3], rotate(0.0, 0.0), true)).unwrap_err();
+    assert!(error.to_string().contains("dimension"), "{error}");
+    engine.execute(command(sheet, &[1, 2, 3], rotate(0.0, 0.0), true)).unwrap();
+    let v = serde_json::to_value(&engine.project().sheets[0].entities[&id(3)]).unwrap();
+    assert_eq!(v["axis"], "vertical");
+}
+
+/// Four quarter turns of a drawing with every kind of schematic drawing element return it to where it was.
+/// 作図要素をまとめて90度ずつ4回回転すると、元の形に戻る。
+#[test]
+fn four_turns_bring_drawing_elements_back() {
+    let entities = vec![
+        entity(json!({"kind":"shape","id":id(1),"shape":"rect","points":pts(&[(10.0, 10.0), (30.0, 20.0)])})),
+        entity(json!({"kind":"harness","id":id(2),"points":pts(&[(10.0, 30.0), (20.0, 30.0), (20.0, 40.0), (10.0, 40.0)]),"name":"W1"})),
+        entity(json!({"kind":"text","id":id(3),"at":{"x":15.0,"y":15.0},"text":"a","height":3.0})),
+        entity(json!({"kind":"wire_legend","id":id(4),"at":{"x":50.0,"y":50.0}})),
+    ];
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, entities);
+    let before = snapshot(&engine);
+    for _ in 0..4 {
+        engine.execute(command(sheet, &[1, 2, 3, 4], rotate(100.0, 100.0), true)).unwrap();
+    }
+    let after = snapshot(&engine);
+    for (key, value) in before {
+        let text = |v: &serde_json::Value| v.to_string();
+        assert_eq!(text(&after[&key]), text(&value));
+    }
+}

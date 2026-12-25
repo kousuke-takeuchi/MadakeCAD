@@ -59,6 +59,7 @@ cli-arrange
 cli-draft
 cli-renumber
 cli-exec
+cli-transform
 mcp
 link-api
 ```

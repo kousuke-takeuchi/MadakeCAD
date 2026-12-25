@@ -4,6 +4,10 @@ use crate::model::*;
 use crate::wire_no::{plan_sheet, reserve_sheet, Numberer, RenumberMode};
 use crate::{CoreError, Result};
 
+fn default_follow_wires() -> bool {
+    true
+}
+
 /// シリアライズ可能な編集コマンド。UI(Tauri IPC)とAI(MCP)の両方がこれを発行する。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -131,11 +135,23 @@ pub enum Command {
         sheet_id: SheetId,
         ids: Vec<EntityId>,
     },
+    /// 指定した要素だけを平行移動する (接続している配線は付いてこない)。
+    /// 部品の配線を追従させるのは [`Command::TransformEntities`]。
     MoveEntities {
         sheet_id: SheetId,
         ids: Vec<EntityId>,
         dx: f64,
         dy: f64,
+    },
+    /// 要素の移動・90度回転・反転。部品を動かすと、ピンにつながった配線が追従する
+    /// ([`crate::transform`])。無いidは拒否する。元に戻す1回で全体が戻る。
+    TransformEntities {
+        sheet_id: SheetId,
+        ids: Vec<EntityId>,
+        transform: crate::transform::Transform,
+        /// 配線を追従させるか (省略時はtrue)。
+        #[serde(default = "default_follow_wires")]
+        follow_wires: bool,
     },
     SetWireParts {
         wire_parts: Vec<WirePart>,
@@ -1144,6 +1160,22 @@ impl Engine {
                         dy: -dy,
                     }],
                 ))
+            }
+            Command::TransformEntities {
+                sheet_id,
+                ids,
+                transform,
+                follow_wires,
+            } => {
+                let sheet = self.project.sheet(*sheet_id).ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let commands = crate::transform::transform_commands(
+                    sheet,
+                    &self.project.wire_parts,
+                    ids,
+                    transform,
+                    *follow_wires,
+                )?;
+                self.apply_all(&commands)
             }
             Command::SetWireParts { wire_parts } => {
                 let old = self.project.wire_parts.clone();
