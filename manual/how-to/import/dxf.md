@@ -5,8 +5,7 @@ AutoCAD ElectricalやEPLANから書き出したDXFファイルを読み込みま
 :::{admonition} 前提
 :class: prereq
 1. テキスト形式（ASCII）のDXFファイルがあること。
-2. ファイルの文字コードがUTF-8または英数字のみであること。
-3. 表示中のプロジェクトが必要な場合は、保存していること。
+2. 表示中のプロジェクトが必要な場合は、保存していること。
 :::
 
 :::{div} flow
@@ -87,7 +86,10 @@ AutoCAD ElectricalやEPLANから書き出したDXFファイルを読み込みま
 | `FRAME` レイヤ | 読み込まれません。図枠はシートの設定を使います。 |
 | 線の色、太さ、線種 | 引き継がれません。 |
 | `.dwg`、バイナリ形式のDXF | 読み込めません。 |
-| Shift_JISなどUTF-8以外の日本語を含むDXF | 読み込めません。 |
+
+## 文字コード
+
+UTF-8とShift_JISのDXFを読み込めます。UTF-8でないファイルは、ヘッダの `$DWGCODEPAGE` の指定に従って読み込みます。指定がない場合は、Shift_JISとして読み込みます。
 
 インチの図面はmmに換算します。用紙サイズは図面の範囲に合わせてA4からA0を選択します。
 
@@ -113,5 +115,5 @@ CLIでの読み込みは、未保存の確認をしません。読み込んだ�
 
 ## テストケース
 
-```{testcase-links} TC-IMPORT-003 TC-IMPORT-004 TC-IMPORT-005 TC-IMPORT-007
+```{testcase-links} TC-IMPORT-003 TC-IMPORT-004 TC-IMPORT-005 TC-IMPORT-007 TC-IMPORT-008
 ```

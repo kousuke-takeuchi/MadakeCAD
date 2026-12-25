@@ -1005,6 +1005,7 @@
     "openLog": "E/S automate : modification de la table d'affectation des modules placés",
     "noSheetLog": "E/S automate : aucune feuille n'est ouverte",
     "noModuleLog": "E/S automate : aucun module automate n'est placé dans ce projet",
+    "invalidStartAddress": "L'adresse de départ « {value} » ne correspond pas au format d'adresse de ce module. Saisissez-la comme « {example} »",
     "autoNumberLog": "E/S automate : adresses de {reference} remplies à partir de {start}",
     "savedLog": "E/S automate : {count} ligne(s) de {reference} enregistrée(s) (annuler avec Cmd+Z)",
     "noChangeLog": "E/S automate : rien à enregistrer",
