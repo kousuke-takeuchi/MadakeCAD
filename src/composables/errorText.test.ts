@@ -1,7 +1,7 @@
 // 失敗の理由を利用者向けの文に直す処理の仕様テスト。
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { i18n } from "../i18n";
-import { errorText, inlineErrorText } from "./errorText";
+import { errorText, inlineErrorText, settingsErrorText } from "./errorText";
 
 describe("error sentences", () => {
   const original = i18n.global.locale.value;
@@ -88,5 +88,20 @@ describe("error sentences", () => {
   // ja: ダイアログの中でも、入力の誤り以外の内部の文字列は表示しない
   it("hides other internal text inside a dialog as well", () => {
     expect(inlineErrorText("sheet not found: 0b7c", "write")).toBe("処理を完了できませんでした。");
+  });
+});
+
+describe("settings dialog error", () => {
+  // ja: 設定の保存に失敗しても、内部のエラー文字列は画面に表示せず、利用者向けの1文を表示する
+  it("shows a sentence instead of the raw error", () => {
+    const text = settingsErrorText("io error: broken pipe (os error 99)");
+    expect(text).not.toContain("os error");
+    expect(text).toBe(i18n.global.t("failure.generic"));
+  });
+
+  // ja: APIキーが空のまま保存すると入力を促す文を表示し、エラーが無ければ何も表示しない
+  it("asks for the API key when it is empty and shows nothing without an error", () => {
+    expect(settingsErrorText("empty-api-key")).toBe(i18n.global.t("settings.agent.apiKeyEmpty"));
+    expect(settingsErrorText(null)).toBe("");
   });
 });

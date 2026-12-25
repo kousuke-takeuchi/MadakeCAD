@@ -53,6 +53,15 @@ const alignOpen = ref(false);
 /** シートの種別を選ぶポップオーバー (リボン「プロジェクト」タブ>シート)。 */
 const { open: addOpen, toggle: toggleAdd, close: closeAdd } = usePopover();
 const addSheetOfKind = useAddSheet();
+/** シート追加のポップオーバーを開く位置。横スクロールするリボン本体に切り取られないよう、画面の座標で固定する。 */
+const addAnchor = ref({ left: "0px", top: "0px" });
+function onBigClick(event: MouseEvent, big: { sheetMenu?: boolean; action: () => void }) {
+  if (big.sheetMenu) {
+    const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    addAnchor.value = { left: `${r.left}px`, top: `${r.bottom}px` };
+  }
+  big.action();
+}
 async function addSheet(kind: SheetKind) {
   closeAdd();
   await addSheetOfKind(kind);
@@ -1001,12 +1010,14 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
                   class="ribbon-big"
                   :class="{ active: g.big.isActive?.(), disabled: g.big.isDisabled?.() }"
                   :title="g.big.title"
-                  @click="g.big.action()"
+                  @click="onBigClick($event, g.big)"
                 >
                   <component :is="g.big.icon" :size="26" :color="g.big.color" />
                   <span>{{ g.big.label }}<ChevronDown v-if="g.big.sheetMenu" :size="8" class="caret" /></span>
                 </button>
-                <AddSheetMenu v-if="g.big.sheetMenu && addOpen" @select="addSheet" @close="closeAdd()" />
+                <span v-if="g.big.sheetMenu && addOpen" class="ribbon-pop" :style="addAnchor">
+                  <AddSheetMenu @select="addSheet" @close="closeAdd()" />
+                </span>
               </div>
               <div v-for="(col, ci) in g.small" :key="ci" class="ribbon-smalls">
                 <button
@@ -1082,9 +1093,14 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   display: flex;
   align-items: stretch;
   padding: 4px 6px 2px;
-  height: 96px;
+  /* 幅が足りないときは、どのグループも縮めずに横へスクロールする。
+     高さはmin-heightにして、常に表示されるスクロールバーがあってもボタンが欠けないようにする */
+  min-height: 96px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .ribbon-group {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1107,6 +1123,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   margin: 4px 2px;
 }
 .ribbon-big-wrap { position: relative; display: flex; }
+.ribbon-pop { position: fixed; width: 0; height: 0; }
 .caret { margin-left: 2px; color: var(--ui-muted); }
 .ribbon-big {
   min-width: 48px;

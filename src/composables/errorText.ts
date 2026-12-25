@@ -83,3 +83,12 @@ export function inlineErrorText(e: unknown, operation: FileOperation): string {
   const detail = /^(?:Error: )?invalid command: ([\s\S]+)$/.exec(message)?.[1];
   return detail && errorKindOf(message) === "generic" ? detail : errorText(message, operation);
 }
+
+/**
+ * 設定ダイアログに出す文。ストアの合図`empty-api-key`は入力を促す文にし、
+ * それ以外の内部のエラーは利用者向けの1文へ直す (元の文字列はログに残す)。
+ */
+export function settingsErrorText(error: string | null): string {
+  if (!error) return "";
+  return error === "empty-api-key" ? i18n.global.t("settings.agent.apiKeyEmpty") : inlineErrorText(error, "write");
+}

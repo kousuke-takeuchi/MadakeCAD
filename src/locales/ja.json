@@ -297,7 +297,7 @@
       "distribute": "等間隔",
       "balloon": "バルーン採番",
       "dimension": "寸法",
-      "clearance": "間隔チェック",
+      "clearance": "間隔の検証",
       "panelWiring": "盤内配線図",
       "legend": "凡例表"
     },
@@ -329,7 +329,7 @@
     "loading": "テンプレートを読み込んでいます...",
     "empty": "使えるテンプレートがありません",
     "none": "テンプレートが選ばれていません",
-    "addUser": "+ ユーザーテンプレートを追加...",
+    "addUser": "テンプレートのフォルダを開く",
     "undoHint": "適用は1回の編集です。合わなければ Cmd+Z 一発で元に戻せます。",
     "issue": "読み込めないテンプレート: {path} ({message})",
     "cancel": "キャンセル",
@@ -347,7 +347,7 @@
     "ribbonButton": "図枠テンプレート",
     "loading": "図枠を読み込んでいます...",
     "empty": "使える図枠テンプレートがありません",
-    "addUser": "+ JSONを読み込み…",
+    "addUser": "図枠テンプレートのフォルダを開く",
     "inUse": "使用中",
     "noSheet": "シートが開いていないためプレビューできません",
     "noBinds": "この表題欄は固定文字だけでできています",
@@ -419,7 +419,7 @@
   },
   "symbolEditor": {
     "title": "シンボルエディタ",
-    "titleWith": "シンボルエディタ — {name}",
+    "titleWith": "シンボルエディタ: {name}",
     "library": "ライブラリ: ユーザー",
     "kind": "種別: ユーザーシンボル",
     "close": "閉じる",
@@ -433,7 +433,7 @@
       "pins": "接続点 (Wire Connection)",
       "info": "シンボル情報",
       "variants": "回転バリアント (自動生成)",
-      "checks": "保存前チェック"
+      "checks": "保存前の検証"
     },
     "slot": {
       "TAG": "TAG (参照記号)",
@@ -474,7 +474,7 @@
       "circle": "円 (中心からドラッグで半径)",
       "arc": "弧 (中心からドラッグ。そこから時計回りに90度)",
       "text": "文字 (座標バーの文字をクリック位置へ)",
-      "slot": "属性テキスト (未配置のものを順に置く)",
+      "slot": "属性文字 (未配置のものを順に置く)",
       "pin": "接続点 (クリック位置へ。向きは自動)"
     },
     "field": {
@@ -575,7 +575,7 @@
     "saveAsVariant": "バリアント{key}として保存",
     "variantSavedHint": "登録済み (選んで保存すると上書き確認)",
     "variantNew": "{key} 新規",
-    "variantExistingHint": "既存のマクロにバリアント{key}を足します。✓=登録済み (選ぶと上書き確認)。プレースホルダと値セットはマクロのものを引き継ぎ、参照記号が同じシンボルに結び付きます。",
+    "variantExistingHint": "既存のマクロにバリアント{key}を追加します。チェックマーク付きは登録済みです (選ぶと上書きを確認します)。プレースホルダと値セットはマクロのものを引き継ぎ、参照記号が同じシンボルに結び付きます。",
     "compareSaved": "A (登録済)",
     "compareCurrent": "{key} (今回の選択)",
     "overwriteTitle": "バリアント{key}を上書きしますか?",
@@ -632,7 +632,7 @@
     "title": "{reference} のピン表を編集",
     "close": "閉じる",
     "pinTable": "ピン表",
-    "pinTableHint": "ピン番号はブロック内で一意・ピンは5mmピッチ",
+    "pinTableHint": "ピン番号はブロック内で一意です。ピンは{pitch}mmピッチです",
     "colNo": "番号",
     "colName": "ピン名",
     "colContacts": "接点",
@@ -672,8 +672,8 @@
     "size": "外形",
     "sizeAuto": "自動 ({w}×{h}mm)",
     "sizeManual": "手動",
-    "width": "幅 (mm・5mm刻み)",
-    "height": "高さ (mm・5mm刻み)",
+    "width": "幅 (mm・{step}mm刻み)",
+    "height": "高さ (mm・{step}mm刻み)",
     "previewUnavailable": "プレビューはピン表の指摘を直すと出ます",
     "issue": {
       "duplicate": "ピン番号 {no} が重複しています",
@@ -802,7 +802,7 @@
   "terminals": {
     "ribbonButton": "端子台エディタ",
     "title": "端子台エディタ",
-    "titleWith": "端子台エディタ — {reference} ({poles}極)",
+    "titleWith": "端子台エディタ: {reference} ({poles}極)",
     "close": "閉じる",
     "blockLabel": "端子台:",
     "blockOption": "{reference} ({poles}極・{sheet})",
@@ -883,14 +883,14 @@
     "noBlockLog": "端子台: このシートには端子台がありません",
     "jumperAddedLog": "端子台: {reference} にジャンパ {jumper} を掛けました (Cmd+Zで元に戻せます)",
     "jumperRemovedLog": "端子台: {reference} の端子 {terminals} のジャンパを外しました (Cmd+Zで元に戻せます)",
-    "checkLog": "端子台: {reference} をチェックしました — {result}",
+    "checkLog": "端子台: {reference} をチェックしました。結果: {result}",
     "chartLog": "端子台: {reference} のチャート{count}行を {path} に書き出しました",
     "diagramLog": "端子台: {reference} の端子接続図{count}ページを {path} に書き出しました",
     "sort": {
       "label": "並べ替え:",
       "number": "数値順",
       "alnum": "英数順",
-      "page": "ページ順(回路図の出現順)",
+      "page": "シート順(回路図の出現順)",
       "cable": "外部ケーブル順",
       "jumper": "ジャンパ順"
     },
@@ -944,7 +944,7 @@
       "unknownPart": "{partNo} は部品DBにありません (適用はできます。部品表にはこの型番のまま載ります)",
       "skipped": "読めない項は飛ばされています: {items}",
       "hint": "位置=その端子の直前に入る。末尾は最後の端子の後ろ。種別はエンドブラケット / 仕切り板 / エンドプレートの3種",
-      "bomNote": "部品表には型番ごとの数量行として載ります。付属品の幅は盤レイアウトの間隔チェックには数えません",
+      "bomNote": "部品表には型番ごとの数量行として記載します。付属品の幅は、盤レイアウトの間隔の検証には数えません",
       "cancel": "キャンセル",
       "apply": "適用",
       "appliedLog": "端子台: {reference} の付属品を{count}件に更新しました (Cmd+Zで元に戻せます)"
@@ -965,10 +965,10 @@
     "ribbonButton": "PLC I/O割付表",
     "ribbonGenerate": "I/O図面を生成",
     "title": "PLC I/O割付表",
-    "titleWith": "PLC I/O割付表 — {reference}",
+    "titleWith": "PLC I/O割付表: {reference}",
     "close": "閉じる",
     "moduleLabel": "モジュール:",
-    "moduleOption": "{reference} — {value} ({kind} {points}点)",
+    "moduleOption": "{reference}: {value} ({kind} {points}点)",
     "startAddress": "開始アドレス:",
     "autoNumber": "自動採番で埋める",
     "col": {
@@ -992,14 +992,14 @@
     },
     "jisHint": "(JIS慣行)",
     "rungSpacing": "ラング間隔(mm)",
-    "startSkip": "先頭スキップ",
+    "startSkip": "先頭の空きラング数",
     "placementGroup": "モジュール配置",
     "placement": {
       "new-ladder": "モジュールごとに新しいラダー",
       "share-if-fits": "収まる場合のみ前モジュールと同居",
       "share-or-split": "同居し、必要ならモジュールを分割"
     },
-    "generateNote": "1点=1ラングで、アドレス順に信号名を添えて作図します。同居先は最後に生成した同じ形式・同じラング間隔のI/Oページで、分割した片には「続き」の参照が付きます。生成は1回の編集なのでCmd+Zでまとめて取り消せます",
+    "generateNote": "1点=1ラングで、アドレス順に信号名を添えて作図します。同居先は、最後に生成した同じ形式・同じラング間隔のI/Oシートです。分割した片には「続き」の参照が付きます。生成は1回の編集なので、Cmd+Zでまとめて元に戻せます",
     "generate": "生成",
     "cancel": "キャンセル",
     "openLog": "PLC I/O: 図面に置かれているPLCモジュールの割付表を編集します",
@@ -1030,14 +1030,14 @@
       "reference": "参照記号",
       "value": "型番/値",
       "net": "ネット",
-      "text": "テキスト"
+      "text": "文字"
     },
     "kind": {
       "reference": "参照記号",
       "value": "型番/値",
       "net": "ネット名",
       "wireNo": "線番",
-      "text": "注記テキスト"
+      "text": "文字"
     },
     "function": {
       "coil": "リレー コイル",
@@ -1077,6 +1077,7 @@
     },
     "revealLog": "デバイス: {reference} の{function} ({address}) を表示しました",
     "deletedLog": "デバイス: {reference} を図面から削除しました ({count}件。Cmd+Zで元に戻せます)",
+    "deleteConfirm": "{reference} を図面から削除しますか。すべてのシートの要素{count}件を削除します。(Cmd+Zで元に戻せます)",
     "unplaced": {
       "contactNo": "接点 {terminals} NO",
       "contactNc": "接点 {terminals} NC",
@@ -1115,7 +1116,6 @@
       "variantHead": "バリアント数",
       "variantNone": "反復しない",
       "startedLog": "AGENT   {mode}で整えます (1ターン。Cmd+Zで戻せます)",
-      "busyLog": "AGENT   応答の途中です。ターンが終わってからもう一度実行してください",
       "sendFailed": "AGENT   整えの送信に失敗しました (詳細はチャットのエラー表示を参照)",
       "variantStartedLog": "AGENT   {mode}を{count}案で整えます (案ごとに別の会話で並列実行。比較パネルで採用する案を選びます)",
       "variantNoSheetLog": "AGENT   整え案を作るシートが開かれていません",
@@ -1156,11 +1156,11 @@
       "titleNew": "新規エージェント",
       "expand": "展開",
       "minimize": "最小化",
-      "placeholder": "何でも指示できます... (例: 24V系にヒューズを追加して) — Cmd+Enter で送信"
+      "placeholder": "何でも指示できます... (例: 24V系にヒューズを追加して) Cmd+Enterで送信"
     },
     "message": {
       "working": "エージェントが作業しています...",
-      "applied": "✓ 図面に適用済み (rev {rev})",
+      "applied": "図面に適用済み",
       "undone": "元に戻しました",
       "undo": "元に戻す",
       "thought": "{s}秒考えました",
@@ -1181,7 +1181,7 @@
       "send": "送信 (Cmd+Enter)",
       "sendFailedLog": "AGENT   送信に失敗しました (詳細はチャットのエラー表示を参照)",
       "cancelFailedLog": "AGENT   キャンセル失敗: {error}",
-      "interrupt": "割り込んで送信 (Cmd+Enter) — 実行中のターンを中断して送ります"
+      "interrupt": "割り込んで送信 (Cmd+Enter)。実行中のターンを中断して送ります"
     },
     "context": {
       "head": "コンテキストに追加",
@@ -1192,7 +1192,6 @@
       "defaultTitle": "CLIの既定モデル",
       "search": "モデルを検索...",
       "empty": "該当するモデルがありません",
-      "morePlanned": "他プロバイダは今後追加",
       "defaultLabel": "既定モデル",
       "defaultSub": "CLIの設定",
       "subscription": "サブスク"
@@ -1205,7 +1204,7 @@
       "update": "{kind} {label} を更新",
       "updateUnnamed": "{kind}を更新",
       "runCommand": "{command} を実行",
-      "runCommands": "編集コマンド {count}件を実行",
+      "runCommands": "{count}件の編集を実行",
       "getNetlist": "ネットリストを取得",
       "getProject": "図面全体を読み取り",
       "listSymbols": "シンボル一覧を取得",
@@ -1214,7 +1213,7 @@
       "exportWireList": "電線リストCSVを書き出し ({file})",
       "undo": "直前の編集を取り消し",
       "redo": "取り消した編集をやり直し",
-      "command": "コマンド",
+      "command": "編集",
       "duplicateSymbol": "シンボル {symbol} を複製",
       "saveUserSymbol": "ユーザーシンボル {symbol} を保存",
       "saveUserSymbolUnnamed": "ユーザーシンボルを保存",
@@ -1225,7 +1224,7 @@
       "wire": "配線",
       "junction": "接続点",
       "net_label": "ネットラベル",
-      "text": "テキスト",
+      "text": "文字",
       "other": "要素"
     },
     "command": {
@@ -1340,7 +1339,7 @@
     "boldHint": "見出しになる注記を太字にします。",
     "functionRow": "機能ラベル",
     "functionPlaceholder": "非常停止ボタン",
-    "functionHint": "この機器が何をするものかをシンボルの下に書きます (参照記号・型番に続く3つ目のテキスト欄)。"
+    "functionHint": "この機器が何をするものかをシンボルの下に書きます (参照記号・型番に続く3つ目の文字の欄)。"
   },
   "relay": {
     "deviceBlockRow": "実機ブロック表示",
@@ -1375,9 +1374,9 @@
   },
   "sheetPaper": {
     "ribbonButton": "用紙",
-    "title": "用紙変更 — {sheet}",
+    "title": "用紙変更: {sheet}",
     "close": "閉じる",
-    "note": "既存の要素は、位置を保ったまま残ります。新しい用紙の外に出た要素は、ERCの警告として報告されます。",
+    "note": "既存の要素は、位置を保ったまま残ります。新しい用紙の外に出た要素は、検証の警告として報告されます。",
     "size": "サイズ",
     "orientation": "向き",
     "landscape": "横",
@@ -1464,7 +1463,7 @@
     "legendPlacedLog": "盤: 凡例表を置きました (Cmd+Zで戻せます)",
     "balloonDoneLog": "盤: {count}件の部品へ読み順にアイテム番号を振りました (Cmd+Zで戻せます)",
     "balloonEmptyLog": "盤: このシートにはまだ採番する部品がありません。",
-    "clearanceDoneLog": "盤のチェック完了: エラー {error} / 警告 {warning} / お知らせ {info} (検証パネルに出ます)"
+    "clearanceDoneLog": "盤の検証完了: エラー {error} / 警告 {warning} / お知らせ {info} (検証パネルに表示します)"
   },
   "sheets": {
     "addTitle": "シートを追加",
@@ -1584,7 +1583,7 @@
     "openLog": "OPEN  {path} を開きました",
     "openFailedLog": "OPEN  {path} を開けませんでした: {message}",
     "importLog": "IMPORT  {what}を読み込みました: シンボル{symbols} 配線{wires} ラベル{labels}{skipped}。接続は検証で確認してください",
-    "importSkipped": " (スキップ {count}種)",
+    "importSkipped": " (未対応の要素 {count}種)",
     "saveLog": "SAVE  {path} に保存しました",
     "saveFailedLog": "SAVE  {path} に保存できませんでした: {message}",
     "exportLog": "EXPORT  {what}を {path} に書き出しました",
@@ -1706,9 +1705,9 @@
     "kind": {
       "wire": "配線",
       "symbol": "シンボル",
-      "junction": "ジャンクション",
+      "junction": "接続点",
       "net_label": "ネットラベル",
-      "text": "テキスト",
+      "text": "文字",
       "harness": "ハーネス"
     },
     "colors": {
@@ -1745,7 +1744,7 @@
     "netVoltages": "ネット電圧",
     "componentCurrents": "部品電流",
     "conditions": "条件",
-    "shortChip": "⚡ 短絡 {net}",
+    "shortChip": "短絡 {net}",
     "removeCondition": "この条件を外す",
     "conditionHint": "例: M1.current_a=40 / 短絡 P24",
     "addCondition": "追加",
@@ -1789,7 +1788,7 @@
     "drawingValue": "図面の値",
     "caseValue": "このケースでの値",
     "missing": "見つかりません",
-    "openChip": "✕ 断線 {label}",
+    "openChip": "断線 {label}",
     "caseBase": "ケース",
     "pinTarget": "{reference} ピン{pin}"
   },
@@ -1893,10 +1892,10 @@
     "colEndA": "端A",
     "colEndB": "端B",
     "endWire": "分岐の配線",
-    "runHint": "芯は割当てで端から端まで繋がります (1本線が着くピンか、分岐して続く配線)。割当てを変えるには connect_cable で引き直してください",
+    "runHint": "芯は割当てに従って端から端まで接続されます (1本線が着くピンか、分岐して続く配線)。割当てを変更する場合は、エージェントに指示してください",
     "assigned": "割当済",
     "spare": "予備",
-    "overflowHint": "芯数より多い配線が割り当てられています (ERC: ケーブル芯数超過)",
+    "overflowHint": "芯数より多い配線が割り当てられています (検証の警告: ケーブル芯数超過)",
     "hint": "芯線は定義線が横切った配線から決まります。割り当てを変えるには定義線を引き直してください"
   },
   "panelMarks": {
@@ -1904,7 +1903,7 @@
     "nameplate": {
       "kindLabel": "銘板",
       "ribbonHint": "部品 (フットプリント) をクリックすると銘板を結び付け、何も無い所なら単独の銘板を置きます",
-      "titleFor": "銘板の挿入 — {reference}",
+      "titleFor": "銘板の挿入: {reference}",
       "titleAlone": "銘板の挿入 (単独)",
       "alone": "単独の銘板",
       "line1": "1行目",
@@ -1960,8 +1959,8 @@
     "edit": "編集…",
     "newFromCopy": "新規 (コピーから)",
     "editHint": "選んだ図枠を図枠エディタで開く (同梱の図枠はコピーとして開く)",
-    "title": "図枠エディタ — {name}",
-    "titleDirty": "図枠エディタ — {name} ・ 未保存の変更あり",
+    "title": "図枠エディタ: {name}",
+    "titleDirty": "図枠エディタ: {name} ・ 未保存の変更あり",
     "close": "閉じる",
     "tool": {
       "select": "選択",
@@ -1990,7 +1989,7 @@
     "showValues": "実値で表示 (現在のプロジェクト)",
     "newText": "文字",
     "props": {
-      "head": "プロパティ — {what}",
+      "head": "プロパティ: {what}",
       "template": "図枠全体",
       "line": "罫線",
       "logo": "ロゴ枠",
@@ -2064,7 +2063,7 @@
       }
     },
     "checks": {
-      "summary": "保存前チェック: 未知のプレースホルダ {unknown} ・ 枠外の要素 {outside}",
+      "summary": "保存前の検証: 未知のプレースホルダ {unknown} ・ 枠外の要素 {outside}",
       "errors": "保存できません: {list}"
     },
     "saveAsButton": "別名で保存…",
@@ -2124,17 +2123,17 @@
     "group": "アップデート",
     "current": "現在のバージョン",
     "autoCheck": "起動時に更新を確認",
-    "autoCheckDesc": "新しい版がGitHubのリリースにあれば作図画面の右下で知らせる。オフでも「今すぐ確認」は使える。",
+    "autoCheckDesc": "GitHubのリリースに新しいバージョンがある場合は、作図画面の右下でお知らせします。オフの場合も「今すぐ確認」は使用できます。",
     "statusLabel": "状態",
     "checkNow": "今すぐ確認",
     "releaseNotes": "リリースノート",
     "installRestart": "更新して再起動",
     "openReleasePage": "リリースページを開く",
-    "manualHint": "パッケージ (.deb / .rpm) で入れたアプリは自動では入れ替えない。リリースページから新しいパッケージを入れてください。",
+    "manualHint": "パッケージ (.deb / .rpm) でインストールしたアプリは、自動では更新されません。リリースページから新しいパッケージをインストールしてください。",
     "status": {
       "idle": "まだ確認していません",
       "checking": "確認中…",
-      "upToDate": "✓ 最新です (最終確認 {time})",
+      "upToDate": "最新です (最終確認 {time})",
       "available": "v{version} が利用できます",
       "availableOn": "v{version} が利用できます ({date})",
       "downloading": "ダウンロード中 {done} / {total} MB",
