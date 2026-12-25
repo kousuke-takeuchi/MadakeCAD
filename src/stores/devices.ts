@@ -6,7 +6,7 @@
 
 import { defineStore } from "pinia";
 import { deviceDeleteIds, deviceRows, type DeviceFilter, type DeviceRow } from "../canvas/deviceTree";
-import { ipc, type DeviceNode } from "../ipc";
+import { ipc, type Command, type DeviceNode } from "../ipc";
 import { useDocumentStore } from "./document";
 
 interface DevicesState {
@@ -74,7 +74,8 @@ export const useDevicesStore = defineStore("devices", {
 
     /**
      * デバイスを図面から削除する (右クリックメニュー)。
-     * シートを跨いでいる場合はシートごとに1コマンド。戻り値=消したエンティティ数。
+     * シートを跨いでいる場合はシートごとに1コマンドを作り、まとめて1回の編集として実行する
+     * (元に戻す1回で全シートが戻り、途中で失敗しても一部だけ消えない)。戻り値=消したエンティティ数。
      */
     async deleteDevice(device: DeviceNode): Promise<number> {
       const store = useDocumentStore();
@@ -89,9 +90,9 @@ export const useDevicesStore = defineStore("devices", {
           bySheet.set(fn.sheet_id, [fn.entity_id]);
         }
       }
-      for (const [sheetId, sheetIds] of bySheet) {
-        await store.execute({ type: "delete_entities", sheet_id: sheetId, ids: sheetIds });
-      }
+      await store.executeBatch(
+        [...bySheet].map(([sheet_id, sheetIds]): Command => ({ type: "delete_entities", sheet_id, ids: sheetIds })),
+      );
       if (this.selectedKey?.split("#")[0] === device.reference) this.selectedKey = null;
       await this.load(true);
       return ids.length;

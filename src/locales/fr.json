@@ -319,7 +319,8 @@
     "viewClassGroup": "Classes d'affichage",
     "simFailedLog": "SIM  Échec : {error}",
     "simDoneLog": "SIM  Point de fonctionnement DC résolu ({count} composants)",
-    "verifyDoneLog": "Vérification terminée : {error} erreurs / {warning} avertissements / {info} infos"
+    "verifyDoneLog": "Vérification terminée : {error} erreurs / {warning} avertissements / {info} infos",
+    "verifyFailedLog": "Vérification impossible : {error}"
   },
   "templates": {
     "title": "Démarrer à partir d'un modèle",
@@ -329,7 +330,7 @@
     "loading": "Chargement des modèles...",
     "empty": "Aucun modèle disponible",
     "none": "Aucun modèle sélectionné",
-    "addUser": "+ Ajouter votre propre modèle...",
+    "addUser": "Ouvrir le dossier des modèles",
     "undoHint": "L'application est une seule modification : un Cmd+Z suffit à l'annuler si le résultat ne convient pas.",
     "issue": "Le modèle n'a pas pu être lu : {path} ({message})",
     "cancel": "Annuler",
@@ -347,7 +348,7 @@
     "ribbonButton": "Frame template",
     "loading": "Loading frames...",
     "empty": "No frame template available",
-    "addUser": "+ Load a JSON file...",
+    "addUser": "Ouvrir le dossier des modèles de cadre",
     "inUse": "in use",
     "noSheet": "No sheet is open, so there is nothing to preview",
     "noBinds": "This title block holds fixed text only",
@@ -419,7 +420,7 @@
   },
   "symbolEditor": {
     "title": "Symbol editor",
-    "titleWith": "Symbol editor — {name}",
+    "titleWith": "Éditeur de symboles : {name}",
     "library": "Library: User",
     "kind": "Kind: user symbol",
     "close": "Close",
@@ -575,7 +576,7 @@
     "saveAsVariant": "Save as variant {key}",
     "variantSavedHint": "Already saved (saving it asks before overwriting)",
     "variantNew": "{key} new",
-    "variantExistingHint": "Adds variant {key} to the existing macro. ✓ = already saved (choosing one asks before overwriting). Placeholders and value sets are kept from the macro and follow symbols with the same designator.",
+    "variantExistingHint": "Ajoute la variante {key} à la macro existante. Une coche signale une variante déjà enregistrée (la choisir demande confirmation avant écrasement). Les champs variables et jeux de valeurs de la macro sont conservés et suivent les symboles de même repère.",
     "compareSaved": "A (saved)",
     "compareCurrent": "{key} (this selection)",
     "overwriteTitle": "Overwrite variant {key}?",
@@ -632,7 +633,7 @@
     "title": "Edit the pin table of {reference}",
     "close": "Close",
     "pinTable": "Pin table",
-    "pinTableHint": "Pin numbers are unique within the block; pins sit on a 5 mm pitch",
+    "pinTableHint": "Les numéros de broche sont uniques dans le bloc. Les broches sont au pas de {pitch} mm",
     "colNo": "Number",
     "colName": "Pin name",
     "colContacts": "Contacts",
@@ -672,8 +673,8 @@
     "size": "Outline",
     "sizeAuto": "Automatic ({w}x{h} mm)",
     "sizeManual": "By hand",
-    "width": "Width (mm, 5 mm steps)",
-    "height": "Height (mm, 5 mm steps)",
+    "width": "Largeur (mm, pas de {step} mm)",
+    "height": "Hauteur (mm, pas de {step} mm)",
     "previewUnavailable": "The preview needs a pin table without problems",
     "issue": {
       "duplicate": "Pin number {no} is used twice",
@@ -725,7 +726,7 @@
     "placeLog": "Placement d'un symbole : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
     "placeNamedLog": "Placement du symbole « {name} » : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
     "placePartLog": "Placement du composant {part} : cliquez sur une position (R : tourner, X / Y : miroir, Échap : annuler)",
-    "noSymbolLog": "Composant {part} : aucun symbole par défaut, ou symbole inconnu (symbol_id : {symbol})",
+    "noSymbolLog": "Composant {part} : aucun symbole par défaut, ou symbole inconnu (symbole : {symbol})",
     "terminalBlock": "Bornier (N pôles)",
     "connector": "Connecteur (N pôles)",
     "category": {
@@ -802,7 +803,7 @@
   "terminals": {
     "ribbonButton": "Éditeur de borniers",
     "title": "Éditeur de bornier",
-    "titleWith": "Éditeur de bornier - {reference} ({poles} pôles)",
+    "titleWith": "Éditeur de bornier : {reference} ({poles} pôles)",
     "close": "Fermer",
     "blockLabel": "Bornier :",
     "blockOption": "{reference} ({poles} pôles, {sheet})",
@@ -883,7 +884,7 @@
     "noBlockLog": "Éditeur de bornier : cette feuille ne contient aucun bornier",
     "jumperAddedLog": "Éditeur de bornier : pont {jumper} ajouté à {reference} (annuler avec Cmd+Z)",
     "jumperRemovedLog": "Éditeur de bornier : ponts des bornes {terminals} de {reference} supprimés (annuler avec Cmd+Z)",
-    "checkLog": "Éditeur de bornier : {reference} vérifié - {result}",
+    "checkLog": "Éditeur de bornier : {reference} vérifié. Résultat : {result}",
     "chartLog": "Éditeur de bornier : tableau de {reference} ({count} ligne(s)) écrit dans {path}",
     "diagramLog": "Éditeur de bornier : schéma de raccordement de {reference} ({count} page(s)) écrit dans {path}",
     "sort": {
@@ -965,10 +966,10 @@
     "ribbonButton": "Table E/S automate",
     "ribbonGenerate": "Générer la feuille E/S",
     "title": "Table d'affectation des E/S automate",
-    "titleWith": "Table d'affectation des E/S automate - {reference}",
+    "titleWith": "Table d'affectation des E/S automate : {reference}",
     "close": "Fermer",
     "moduleLabel": "Module :",
-    "moduleOption": "{reference} - {value} ({kind} {points} pts)",
+    "moduleOption": "{reference} : {value} ({kind} {points} pts)",
     "startAddress": "Adresse de départ :",
     "autoNumber": "Remplir les adresses",
     "col": {
@@ -1048,7 +1049,7 @@
       "terminal": "Bornier, bornes {terminals}",
       "body": "Composant"
     },
-    "revealLog": "Recherche : affichage de {text} ({address}) — {index} sur {count}"
+    "revealLog": "Recherche : affichage de {text} ({address}), {index} sur {count}"
   },
   "devices": {
     "tab": "Appareils",
@@ -1077,7 +1078,8 @@
       "place": "Place"
     },
     "revealLog": "Appareils : affichage de {function} de {reference} ({address})",
-    "deletedLog": "Appareils : {reference} supprimé du schéma ({count} éléments — Cmd+Z l'annule)",
+    "deletedLog": "Appareils : {reference} supprimé du schéma ({count} éléments, Cmd+Z l'annule)",
+    "deleteConfirm": "Supprimer {reference} du schéma ? {count} élément(s) seront retirés de toutes les feuilles. (Cmd+Z les restaure)",
     "unplaced": {
       "contactNo": "contact {terminals} NO",
       "contactNc": "contact {terminals} NC",
@@ -1116,7 +1118,6 @@
       "variantHead": "VARIANTES",
       "variantNone": "Aucune variante",
       "startedLog": "AGENT   Rangement ({mode}) - pour tout annuler, utilisez « Annuler » sous la réponse",
-      "busyLog": "AGENT   L'agent est encore en train de répondre ; attendez la fin du tour",
       "sendFailed": "AGENT   Impossible d'envoyer la demande de rangement (voir l'erreur dans le chat)",
       "variantStartedLog": "AGENT   Rangement ({mode}) en {count} variantes - une conversation par variante, en parallèle ; choisissez-en une dans le panneau de comparaison",
       "variantNoSheetLog": "AGENT   Aucune feuille n'est ouverte pour créer des variantes de rangement",
@@ -1157,11 +1158,11 @@
       "titleNew": "Nouvel agent",
       "expand": "Agrandir",
       "minimize": "Réduire",
-      "placeholder": "Demandez ce que vous voulez... (ex. ajouter un fusible sur le rail 24 V) (Cmd+Enter)"
+      "placeholder": "Demandez ce que vous voulez... (ex. ajouter un fusible sur le rail 24 V). Cmd+Enter pour envoyer"
     },
     "message": {
       "working": "L'agent travaille...",
-      "applied": "✓ Appliqué au schéma (rév. {rev})",
+      "applied": "Appliqué au schéma",
       "undone": "Annulé",
       "undo": "Annuler",
       "thought": "Thought for {s} s",
@@ -1182,7 +1183,7 @@
       "send": "Envoyer (Cmd+Enter)",
       "sendFailedLog": "AGENT   Envoi impossible (voir l'erreur dans le chat)",
       "cancelFailedLog": "AGENT   Échec de l'arrêt : {error}",
-      "interrupt": "Interrupt and send (Cmd+Enter) — stops the running turn first"
+      "interrupt": "Interrompre et envoyer (Cmd+Enter). Le tour en cours est d'abord arrêté"
     },
     "context": {
       "head": "Ajouter du contexte",
@@ -1193,7 +1194,6 @@
       "defaultTitle": "Modèle par défaut de la CLI",
       "search": "Rechercher des modèles...",
       "empty": "Aucun modèle correspondant",
-      "morePlanned": "D'autres fournisseurs à venir",
       "defaultLabel": "Modèle par défaut",
       "defaultSub": "Réglage de la CLI",
       "subscription": "Abonnement"
@@ -1206,7 +1206,7 @@
       "update": "Mise à jour : {kind} {label}",
       "updateUnnamed": "Mise à jour : {kind}",
       "runCommand": "Exécuté : {command}",
-      "runCommands": "{count} commandes de modification exécutées",
+      "runCommands": "{count} modifications exécutées",
       "getNetlist": "Netlist lue",
       "getProject": "Schéma entier lu",
       "listSymbols": "Symboles listés",
@@ -1215,7 +1215,7 @@
       "exportWireList": "Liste des fils CSV exportée ({file})",
       "undo": "Dernière modification annulée",
       "redo": "Modification annulée rétablie",
-      "command": "commande",
+      "command": "modification",
       "duplicateSymbol": "Duplicate symbol {symbol}",
       "saveUserSymbol": "Save user symbol {symbol}",
       "saveUserSymbolUnnamed": "Save user symbol",
@@ -1376,9 +1376,9 @@
   },
   "sheetPaper": {
     "ribbonButton": "Papier",
-    "title": "Change paper — {sheet}",
+    "title": "Changer le format : {sheet}",
     "close": "Close",
-    "note": "Existing entities keep their coordinates; nothing is moved or deleted. Anything left outside the new paper is reported as an ERC warning instead.",
+    "note": "Les éléments existants gardent leur position ; rien n'est déplacé ni supprimé. Ce qui dépasse le nouveau format est signalé comme avertissement de vérification.",
     "size": "Size",
     "orientation": "Orientation",
     "landscape": "Landscape",
@@ -1409,7 +1409,7 @@
       "default": "The part number has no outline in the parts database, so the default rectangle is used.",
       "unregistered": "This part has no part number yet, so the default rectangle is used."
     },
-    "placeLog": "Panel: placing {reference} — click on the panel (R turns it, Esc cancels)",
+    "placeLog": "Armoire : placement de {reference}. Cliquez sur l'armoire (R pour tourner, Échap pour annuler)",
     "placedLog": "Panel: placed {reference} {part} (undo with Cmd+Z)",
     "schematicToolLog": "The schematic tools (wiring, part insertion …) cannot be used on a panel layout sheet.",
     "panelToolLog": "The panel tools (enclosure, DIN rail, duct) can only be used on a panel layout sheet.",
@@ -1465,7 +1465,7 @@
     "legendPlacedLog": "Panel: placed the legend table (undo with Cmd+Z)",
     "balloonDoneLog": "Panel: numbered {count} part(s) in reading order (undo with Cmd+Z)",
     "balloonEmptyLog": "Panel: there is no part on this sheet to number yet.",
-    "clearanceDoneLog": "Panel checks done: {error} error(s) / {warning} warning(s) / {info} note(s) — see the verification panel"
+    "clearanceDoneLog": "Contrôle de l'armoire terminé : {error} erreur(s) / {warning} avertissement(s) / {info} remarque(s). Voir le panneau de vérification"
   },
   "sheets": {
     "addTitle": "Add sheet",
@@ -1558,6 +1558,11 @@
     "inUse": "Le fichier est utilisé par une autre application. Fermez-la, puis réessayez.",
     "newerFormat": "Ce fichier a été créé avec une version plus récente de MadakeCAD. Mettez MadakeCAD à jour pour l'ouvrir.",
     "invalidContent": "Le contenu du fichier est illisible. Le fichier est endommagé ou son format n'est pas pris en charge.",
+    "settingsLoad": "Les paramètres n'ont pas pu être chargés. Fermez les paramètres, puis ouvrez-les à nouveau.",
+    "settingsSave": "Les paramètres n'ont pas pu être enregistrés. Réessayez.",
+    "apiKeySave": "La clé API n'a pas pu être enregistrée dans le trousseau du système. Vérifiez les droits d'accès du trousseau.",
+    "apiKeyRemove": "La clé API n'a pas pu être supprimée du trousseau du système. Vérifiez les droits d'accès du trousseau.",
+    "providerStatus": "L'état du fournisseur n'a pas pu être lu. Fermez les paramètres, puis ouvrez-les à nouveau.",
     "generic": "L'opération n'a pas pu être terminée."
   },
   "file": {
@@ -1725,7 +1730,11 @@
       "gray": "gris",
       "pink": "rose",
       "light_blue": "bleu clair"
-    }
+    },
+    "ratingFromPartLog": "{reference} : valeurs nominales reprises de la base de données de composants (courant nominal {amps} A).",
+    "contactFromPartLog": "{reference} : configuration des contacts reprise de la base de données de composants ({contacts}).",
+    "ratingClearedLog": "{reference} : valeurs nominales de la référence précédente supprimées.",
+    "applyFailedLog": "{reference} : impossible d'appliquer la modification : {message}"
   },
   "viewClass": {
     "wires": "Fils",
@@ -1746,7 +1755,7 @@
     "netVoltages": "Tensions des réseaux",
     "componentCurrents": "Courants des composants",
     "conditions": "Conditions",
-    "shortChip": "⚡ Court-circuit {net}",
+    "shortChip": "Court-circuit {net}",
     "removeCondition": "Retirer cette condition",
     "conditionHint": "ex. M1.current_a=40 / short P24",
     "addCondition": "Ajouter",
@@ -1778,7 +1787,11 @@
       "shortWire": "Court-circuit ici",
       "openWire": "Coupure ici",
       "shortPin": "Court-circuit à la broche {pin}",
-      "remove": "Retirer cette condition"
+      "remove": "Retirer cette condition",
+      "operate": "Mettre à l’état actionné",
+      "release": "Annuler l’actionnement",
+      "openSwitch": "Ouvrir le circuit",
+      "closeSwitch": "Annuler l’ouverture"
     },
     "normalCase": "Normal",
     "newCase": "Nouveau cas",
@@ -1790,9 +1803,23 @@
     "drawingValue": "Plan",
     "caseValue": "Dans ce cas",
     "missing": "introuvable",
-    "openChip": "✕ Coupure {label}",
+    "openChip": "Coupure {label}",
     "caseBase": "Cas",
-    "pinTarget": "{reference} broche {pin}"
+    "pinTarget": "{reference} broche {pin}",
+    "band": {
+      "failed": "Échec du calcul",
+      "notRun": "Non exécuté",
+      "staleText": "Le plan a été modifié et n'a pas été recalculé. Relancez pour actualiser.",
+      "solved": "Calculé",
+      "solvedText": "Point de fonctionnement CC. Feuille « {sheet} », {time}."
+    },
+    "noResult": "Aucun résultat. Les valeurs de tension et de courant ne sont pas affichées.",
+    "warnings": "Remarques ({count})",
+    "operateChip": "Actionné {reference}",
+    "openSwitchChip": "Ouvert {reference}",
+    "autoOperatedChip": "{reference} (actionné par la bobine)",
+    "conditionHintAll": "p. ex. M1.current_a=40 / operate K1 / open SW1 / short P24",
+    "conditionInvalidAll": "Saisissez « REF.ATTRIBUT=VALEUR », « operate REF », « open REF » ou « short NET »."
   },
   "verification": {
     "title": "Vérification",
@@ -1833,7 +1860,10 @@
         "terminal_swap_unknown": "L'inversion intérieur/extérieur cite une borne inexistante.",
         "unconnected_pin": "Une broche n'est pas connectée.",
         "view_part_mismatch": "Les références des vues partielles diffèrent.",
-        "view_pin_repeated": "Une broche figure dans plusieurs vues partielles."
+        "view_pin_repeated": "Une broche figure dans plusieurs vues partielles.",
+        "wire_number_duplicate": "Un numéro de fil est en double.",
+        "wire_number_conflict": "Un même équipotentiel porte des numéros de fil différents.",
+        "pin_on_wire": "Une broche se trouve au milieu d’un fil."
       },
       "elec": {
         "approximate_mode": "Les courants et tensions sont approximatifs.",
@@ -1841,7 +1871,17 @@
         "no_current_attr": "Un composant n'a pas de valeur de courant.",
         "unreachable_load": "Une charge n'est pas reliée à l'alimentation.",
         "voltage_drop": "La chute de tension dépasse la limite.",
-        "wire_ampacity": "Le courant dépasse l'intensité admissible du fil."
+        "wire_ampacity": "Le courant dépasse l'intensité admissible du fil.",
+        "solve_failed": "Les courants et les tensions n’ont pas pu être calculés.",
+        "not_evaluated": "Certains éléments n’ont pas pu être évalués.",
+        "assumptions": "Le calcul repose sur des hypothèses.",
+        "rating_unreadable": "Une valeur assignée est illisible.",
+        "wire_unchecked": "Le courant admissible de certains fils n’a pas pu être vérifié.",
+        "voltage_drop_unevaluated": "La chute de tension n’a pas été évaluée.",
+        "voltage_drop_unevaluated_load": "La chute de tension de certaines charges n’a pas pu être évaluée.",
+        "load_not_energized": "Certaines charges ne sont pas alimentées et n’ont pas été évaluées.",
+        "device_excluded": "Certains appareils sont exclus du calcul.",
+        "exclusive_contacts": "Fermer tous les contacts en même temps court-circuiterait l’alimentation."
       },
       "panel": {
         "off_rail": "Un composant n'est pas monté sur un rail DIN.",
@@ -1862,8 +1902,28 @@
         "pin_rating": "Le courant dépasse le calibre de la broche.",
         "source_overload": "Le courant de la source dépasse la limite.",
         "wire_ampacity": "Le courant dépasse l'intensité admissible du fil.",
-        "wire_unchecked": "L'intensité admissible d'un fil n'a pas pu être vérifiée."
+        "wire_unchecked": "L'intensité admissible d'un fil n'a pas pu être vérifiée.",
+        "rating_unreadable": "Une valeur assignée est illisible.",
+        "contacts_unstable": "L’état des contacts ne se stabilise pas."
       }
+    },
+    "unevaluated": "Non évalué",
+    "runCheck": "Lancer la vérification",
+    "detail": "Détails",
+    "assumptions": "Hypothèses",
+    "band": {
+      "callFailed": "Vérification impossible",
+      "notRun": "Non exécuté",
+      "staleText": "Le plan a été modifié et n'a pas été vérifié depuis. Dernier résultat : erreurs {error}, avertissements {warning} ({time}).",
+      "solveFailed": "Vérification électrique : échec du calcul",
+      "approxFallback": "Les courants et les tensions sont évalués par un calcul approché.",
+      "approxTitle": "Vérification électrique : approchée",
+      "noSolver": "Le programme de calcul (ngspice) est introuvable : les courants et les tensions sont évalués par un calcul approché.",
+      "passed": "Aucun problème détecté",
+      "nothingToSolve": "Exécuté le {time}. Aucun courant ni tension à calculer.",
+      "notEvaluated": "Vérification électrique : non évaluée",
+      "solved": "Vérification électrique : calculée",
+      "ranAt": "Exécuté le {time}."
     }
   },
   "ui": {
@@ -1894,10 +1954,10 @@
     "colEndA": "End A",
     "colEndB": "End B",
     "endWire": "breakout wire",
-    "runHint": "Cores are joined end to end by their assignments: the pin where the single line lands, or the breakout wire the core continues as. Redraw the cable with connect_cable to change them",
+    "runHint": "Les conducteurs sont reliés de bout en bout selon leur affectation : la broche où aboutit le trait unique, ou le fil de dérivation par lequel le conducteur continue. Pour modifier l'affectation, demandez-le à l'agent",
     "assigned": "assigned",
     "spare": "spare",
-    "overflowHint": "More wires are assigned than the cable has cores (ERC: cable core overflow)",
+    "overflowHint": "Plus de fils sont affectés que le câble n'a de conducteurs (avertissement de vérification : nombre de conducteurs dépassé)",
     "hint": "Cores come from the wires the definition line crosses; redraw the line to change the assignment"
   },
   "panelMarks": {
@@ -1905,7 +1965,7 @@
     "nameplate": {
       "kindLabel": "Nameplate",
       "ribbonHint": "Click a part (footprint) to attach a nameplate to it, or empty space for a standalone one",
-      "titleFor": "Insert nameplate — {reference}",
+      "titleFor": "Insérer une plaque signalétique : {reference}",
       "titleAlone": "Insert nameplate (standalone)",
       "alone": "standalone",
       "line1": "Line 1",
@@ -1961,8 +2021,8 @@
     "edit": "Edit…",
     "newFromCopy": "New (from a copy)",
     "editHint": "Open the selected frame in the frame editor (a bundled frame opens as a copy)",
-    "title": "Frame editor — {name}",
-    "titleDirty": "Frame editor — {name} · unsaved changes",
+    "title": "Éditeur de cadre : {name}",
+    "titleDirty": "Éditeur de cadre : {name} · modifications non enregistrées",
     "close": "Close",
     "tool": {
       "select": "Select",
@@ -1991,7 +2051,7 @@
     "showValues": "Show real values (current project)",
     "newText": "Text",
     "props": {
-      "head": "Properties — {what}",
+      "head": "Propriétés : {what}",
       "template": "Whole frame",
       "line": "Rule",
       "logo": "Logo frame",
@@ -2125,17 +2185,17 @@
     "group": "Updates",
     "current": "Current version",
     "autoCheck": "Check for updates at startup",
-    "autoCheckDesc": "When GitHub has a newer release, a notice appears at the bottom right of the drawing. \"Check now\" works even when this is off.",
+    "autoCheckDesc": "Quand une version plus récente est publiée sur GitHub, un avis s'affiche en bas à droite du schéma. « Vérifier maintenant » fonctionne même si cette option est désactivée.",
     "statusLabel": "Status",
     "checkNow": "Check now",
     "releaseNotes": "Release notes",
     "installRestart": "Update and restart",
     "openReleasePage": "Open the release page",
-    "manualHint": "An app installed from a package (.deb / .rpm) is not replaced automatically. Install the new package from the release page.",
+    "manualHint": "Une application installée à partir d'un paquet (.deb / .rpm) n'est pas remplacée automatiquement. Installez le nouveau paquet depuis la page de publication.",
     "status": {
       "idle": "Not checked yet",
       "checking": "Checking…",
-      "upToDate": "✓ Up to date (last checked {time})",
+      "upToDate": "À jour (dernière vérification {time})",
       "available": "v{version} is available",
       "availableOn": "v{version} is available ({date})",
       "downloading": "Downloading {done} / {total} MB",

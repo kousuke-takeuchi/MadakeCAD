@@ -46,6 +46,23 @@ describe("simulation overlay", () => {
     expect(m.size).toBe(0);
   });
 
+  // ja: 許容電流を超えた区間ケーブルも、電線と同じように重ねる表示に入る
+  it("keeps an overloaded run cable like a wire", () => {
+    const sheet = { id: "s1", entities: { c1: { kind: "run_cable", id: "c1", run: [{ x: 0, y: 0 }, { x: 10, y: 0 }] } } } as unknown as Sheet;
+    expect(buildOverlay(result([load("c1", 12, 10)]), sheet).get("c1")).toEqual({
+      entityId: "c1", kind: "wire", level: "over", label: "12.0A / 10A",
+    });
+  });
+
+  // ja: 許容電流を超えた電源も、部品として重ねる表示に入る
+  it("keeps an overloaded source as a component", () => {
+    const sheet = { id: "s1", entities: { bt: { kind: "symbol", id: "bt" } } } as unknown as Sheet;
+    const source: EntityLoad = { ...load("bt", 4, 3, "component"), limit_kind: "source_max" };
+    expect(buildOverlay(result([source]), sheet).get("bt")).toEqual({
+      entityId: "bt", kind: "component", level: "over", label: "4.0A / 3A",
+    });
+  });
+
   // ja: 古い結果 (loads の無い結果) でも空の表示になり、落ちない
   it("a result without loads gives an empty overlay", () => {
     const r = result([]);

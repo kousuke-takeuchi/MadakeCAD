@@ -44,4 +44,21 @@ describe("simulation case view helpers", () => {
     ]);
     expect(faultPoints(null, sheet, () => def())).toEqual([]);
   });
+
+  // ja: 同梱の電池、ヒューズ、出力機器、リレーのコイル、LED は、役割の指定が無くても役割に合う値を編集できる
+  it("offers role values for bundled symbols that carry no role", () => {
+    const bundled = (id: string, category: string) => ({ id, category, pins: [] }) as unknown as SymbolDef;
+    expect(roleAttributes(bundled("battery", "power"))).toEqual(["voltage", "r_int_ohm", "i_max_a", "pin_rating_a"]);
+    expect(roleAttributes(bundled("fuse", "protection"))).toEqual(["rating_a", "pin_rating_a"]);
+    for (const d of [bundled("lamp", "output"), bundled("relay_coil", "relay"), bundled("led", "output")]) {
+      expect(roleAttributes(d), d.id).toEqual(["current_a", "v_min", "pin_rating_a"]);
+    }
+    expect(roleAttributes(bundled("switch_spst", "switch"))).toEqual(["pin_rating_a"]);
+  });
+
+  // ja: シンボルに役割の指定があれば、id や分類より指定を使う
+  it("prefers the role of the definition over the id and category", () => {
+    const d = { id: "battery", category: "output", pins: [], sim: { role: "none" } } as unknown as SymbolDef;
+    expect(roleAttributes(d)).toEqual(["pin_rating_a"]);
+  });
 });

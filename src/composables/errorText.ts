@@ -83,3 +83,30 @@ export function inlineErrorText(e: unknown, operation: FileOperation): string {
   const detail = /^(?:Error: )?invalid command: ([\s\S]+)$/.exec(message)?.[1];
   return detail && errorKindOf(message) === "generic" ? detail : errorText(message, operation);
 }
+
+/** 設定ストアの操作のうち、失敗すると`error`に理由が入るもの。 */
+export type SettingsOperation = "load" | "save" | "saveApiKey" | "clearApiKey" | "loadProviderStatus";
+
+const SETTINGS_FAILURE_KEYS: Record<SettingsOperation, string> = {
+  load: "failure.settingsLoad",
+  save: "failure.settingsSave",
+  saveApiKey: "failure.apiKeySave",
+  clearApiKey: "failure.apiKeyRemove",
+  loadProviderStatus: "failure.providerStatus",
+};
+
+export function isSettingsOperation(name: string): name is SettingsOperation {
+  return Object.prototype.hasOwnProperty.call(SETTINGS_FAILURE_KEYS, name);
+}
+
+/**
+ * 設定ダイアログに出す文。設定には保存先を選ぶ欄が無いため、ファイルの失敗の文は使わず、
+ * 失敗した操作ごとの文を出す。ストアの合図`empty-api-key`は入力を促す文にする。
+ * 操作が分からないときは一般の文にする (元の文字列はログに残す)。
+ */
+export function settingsErrorText(error: string | null, operation: SettingsOperation | null): string {
+  if (!error) return "";
+  const t = i18n.global.t;
+  if (error === "empty-api-key") return t("settings.agent.apiKeyEmpty");
+  return t(operation ? SETTINGS_FAILURE_KEYS[operation] : "failure.generic");
+}

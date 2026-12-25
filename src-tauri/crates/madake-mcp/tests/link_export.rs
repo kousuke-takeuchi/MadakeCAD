@@ -142,6 +142,53 @@ async fn verify_returns_diagnostics() {
     assert!(codes.contains(&"erc.unconnected_pin"), "{codes:?}");
 }
 
+/// GET /api/v1/verify/report returns the diagnostics together with the calculation state and its assumptions.
+/// GET /api/v1/verify/report は指摘と一緒に、回路計算の状態と計算の前提を返す。
+#[tokio::test]
+async fn verify_report_returns_the_state_and_assumptions() {
+    let mut project = Project::new("検証テスト");
+    // 参照記号なしの抵抗を1個置く → erc.empty_reference と erc.unconnected_pin が出る
+    let sheet_id = project.sheets[0].id;
+    let entity = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+        id: uuid::Uuid::new_v4(),
+        symbol_id: "resistor".into(),
+        at: madake_core::Point::new(100.0, 50.0),
+        rotation: 0,
+        mirror: false,
+        reference: String::new(),
+        value: String::new(),
+        attrs: Default::default(),
+    });
+    project.sheets[0].entities.insert(entity.id(), entity);
+    let doc = SharedDoc::new(Engine::new(project));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(
+        &unique_parts_db("export"),
+    )
+    .expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+
+    let request = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/verify/report?sheet_id={sheet_id}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    // 電源のない図面なので、回路計算は実行せず、前提もない
+    assert_eq!(body["solve"]["state"], "not_run", "{body:?}");
+    assert_eq!(body["solve"]["cause"], "no_source", "{body:?}");
+    assert_eq!(body["assumptions"], serde_json::json!([]));
+    let diags = body["diagnostics"].as_array().expect("diagnostics array");
+    let codes: Vec<&str> = diags.iter().filter_map(|d| d["code"].as_str()).collect();
+    assert!(codes.contains(&"erc.empty_reference"), "{codes:?}");
+    assert!(codes.contains(&"erc.unconnected_pin"), "{codes:?}");
+}
+
 /// POST /api/v1/import/kicad replaces the open project with the converted schematic and returns a patch plus an import report.
 /// POST /api/v1/import/kicad は開いているプロジェクトを変換結果で置き換え、patchとインポートレポートを返す。
 #[tokio::test]
@@ -927,6 +974,48 @@ async fn export_pdf_book_attaches_every_report_unless_told_otherwise() {
         assert_eq!(answer["pages"], json!(pages), "{answer}");
     }
     assert!(all > 2);
+}
+
+/// POST /api/v1/simulate/op takes the devices to operate from the body and lists them in the result (requires ngspice; skipped otherwise).
+/// POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。
+#[tokio::test]
+async fn simulate_op_takes_operated_devices() {
+    if madake_core::ngspice::find_ngspice().is_none() {
+        eprintln!("ngspice未検出のためスキップ");
+        return;
+    }
+    let mut project = Project::new("simテスト");
+    for (symbol_id, reference, value, y) in [("battery", "BT1", "DC24V", 100.0), ("switch_spst", "SW1", "", 150.0)] {
+        let part = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+            id: uuid::Uuid::new_v4(),
+            symbol_id: symbol_id.into(),
+            at: madake_core::Point::new(60.0, y),
+            rotation: 0,
+            mirror: false,
+            reference: reference.into(),
+            value: value.into(),
+            attrs: Default::default(),
+        });
+        project.sheets[0].entities.insert(part.id(), part);
+    }
+    let doc = SharedDoc::new(Engine::new(project));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("sim-operated")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/simulate/op")
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "operated": ["SW1"] }).to_string()))
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["operated"], json!(["SW1"]));
 }
 
 /// POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text.

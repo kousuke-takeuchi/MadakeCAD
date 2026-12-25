@@ -23,6 +23,7 @@ export const DIAGNOSTIC_CODES = [
   "erc.mate_unknown",
   "erc.orphan_contact",
   "erc.outside_paper",
+  "erc.pin_on_wire",
   "erc.pin_group_invalid",
   "erc.pin_group_overlap",
   "erc.pin_group_unknown_pin",
@@ -34,7 +35,19 @@ export const DIAGNOSTIC_CODES = [
   "erc.unconnected_pin",
   "erc.view_part_mismatch",
   "erc.view_pin_repeated",
+  "erc.wire_number_conflict",
+  "erc.wire_number_duplicate",
   "elec.approximate_mode",
+  "elec.assumptions",
+  "elec.device_excluded",
+  "elec.exclusive_contacts",
+  "elec.load_not_energized",
+  "elec.not_evaluated",
+  "elec.rating_unreadable",
+  "elec.solve_failed",
+  "elec.voltage_drop_unevaluated",
+  "elec.voltage_drop_unevaluated_load",
+  "elec.wire_unchecked",
   "elec.fuse_rating",
   "elec.no_current_attr",
   "elec.unreachable_load",
@@ -48,10 +61,12 @@ export const DIAGNOSTIC_CODES = [
   "terminal.jumper_invalid",
   "terminal.jumper_unknown_terminal",
   "terminal.unconnected",
+  "sim.contacts_unstable",
   "sim.converter_overload",
   "sim.fuse_rating",
   "sim.load_voltage",
   "sim.pin_rating",
+  "sim.rating_unreadable",
   "sim.source_overload",
   "sim.wire_ampacity",
   "sim.wire_unchecked",
@@ -105,4 +120,12 @@ export function normalizeDiagnostics(raw: unknown): DiagnosticRow[] {
     });
   }
   return rows;
+}
+
+/** チェック結果の1行の色。指摘が無ければok、あればいちばん重い指摘の重さ (未実行・情報だけは色なし)。 */
+export function checkTone(diagnostics: readonly { severity: string }[] | null): "ok" | "error" | "warning" | "" {
+  if (diagnostics === null) return "";
+  if (diagnostics.length === 0) return "ok";
+  if (diagnostics.some((d) => d.severity === "error")) return "error";
+  return diagnostics.some((d) => d.severity === "warning") ? "warning" : "";
 }

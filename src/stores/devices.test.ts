@@ -104,33 +104,37 @@ describe("折りたたみと選択", () => {
 });
 
 describe("デバイスの削除", () => {
-  // ja: デバイスの削除はCommand経由なのでCmd+Zで戻せる。シートを跨ぐぶんはシートごとに送る
-  it("deleting a device goes through the command engine, one command per sheet", async () => {
+  // ja: 2枚のシートにまたがるデバイスの削除は、1回の編集として実行されるため、元に戻す1回で全シートが戻る
+  it("deletes a device on two sheets in one undo step", async () => {
     const devices = useDevicesStore();
-    const store = useDocumentStore();
     vi.spyOn(ipc, "getDeviceTree").mockResolvedValue([relay()]);
-    const execute = vi.spyOn(store, "execute").mockResolvedValue({} as never);
+    const single = vi.spyOn(ipc, "executeCommand");
+    const batch = vi.spyOn(ipc, "executeBatch").mockResolvedValue({ revision: 1, ops: [] });
     await devices.load();
     const removed = await devices.deleteDevice(relay());
     expect(removed).toBe(2);
-    expect(execute).toHaveBeenNthCalledWith(1, {
-      type: "delete_entities",
-      sheet_id: "sheet-1",
-      ids: ["e1"],
-    });
-    expect(execute).toHaveBeenNthCalledWith(2, {
-      type: "delete_entities",
-      sheet_id: "sheet-2",
-      ids: ["e2"],
-    });
+    expect(single).not.toHaveBeenCalled();
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch).toHaveBeenCalledWith([
+      { type: "delete_entities", sheet_id: "sheet-1", ids: ["e1"] },
+      { type: "delete_entities", sheet_id: "sheet-2", ids: ["e2"] },
+    ]);
+  });
+
+  // ja: デバイスの削除に失敗したときは、選択中の行をそのまま残す
+  it("keeps the selected row when deleting the device fails", async () => {
+    const devices = useDevicesStore();
+    vi.spyOn(ipc, "executeBatch").mockRejectedValue(new Error("sheet not found"));
+    devices.select("K1#0");
+    await expect(devices.deleteDevice(relay())).rejects.toThrow("sheet not found");
+    expect(devices.selectedKey).toBe("K1#0");
   });
 
   // ja: 1つのシンボルが複数の機能を持つ端子台でも、削除は1回だけ送る
   it("a terminal block whose one symbol carries several functions is deleted only once", async () => {
     const devices = useDevicesStore();
-    const store = useDocumentStore();
     vi.spyOn(ipc, "getDeviceTree").mockResolvedValue([]);
-    const execute = vi.spyOn(store, "execute").mockResolvedValue({} as never);
+    const batch = vi.spyOn(ipc, "executeBatch").mockResolvedValue({ revision: 1, ops: [] });
     const block: DeviceNode = {
       reference: "TB1",
       kind: "terminal_block",
@@ -146,20 +150,15 @@ describe("デバイスの削除", () => {
       ],
     };
     expect(await devices.deleteDevice(block)).toBe(1);
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(execute).toHaveBeenCalledWith({
-      type: "delete_entities",
-      sheet_id: "sheet-1",
-      ids: ["tb"],
-    });
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch).toHaveBeenCalledWith([{ type: "delete_entities", sheet_id: "sheet-1", ids: ["tb"] }]);
   });
 
   // ja: 消したデバイスの行が選ばれていたら、選択も外してツリーを読み直す
   it("deleting the selected device clears the selection and reloads the tree", async () => {
     const devices = useDevicesStore();
-    const store = useDocumentStore();
     const call = vi.spyOn(ipc, "getDeviceTree").mockResolvedValue([relay()]);
-    vi.spyOn(store, "execute").mockResolvedValue({} as never);
+    vi.spyOn(ipc, "executeBatch").mockResolvedValue({ revision: 1, ops: [] });
     await devices.load();
     devices.select("K1#0");
     await devices.deleteDevice(relay());

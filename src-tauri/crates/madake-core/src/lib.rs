@@ -12,6 +12,7 @@ pub mod caption;
 pub mod command;
 pub mod conn;
 pub mod connector;
+mod contact_short;
 pub mod draft;
 pub mod draft_check;
 pub mod dxf;

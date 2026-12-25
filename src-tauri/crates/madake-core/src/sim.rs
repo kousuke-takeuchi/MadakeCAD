@@ -7,13 +7,14 @@
 //! 条件 ([`SimOptions`]): スイッチの開路と操作指定、部品の属性の置き換え (例: モーターの拘束電流)、
 //! ネットの地絡。結果の [`SimFinding`] は定格を超えた所 (ヒューズ・ピン・電源・変換器・電線・負荷の電圧)。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Entity, Sheet};
+use crate::relay_xref::{relay_role, RelayRole};
 use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
-use crate::spice::{ContactMode, ElementKind};
+use crate::spice::{effective_role, ContactMode, ElementKind};
 use crate::symbol::{SimRole, SymbolDef};
 use crate::verify::Severity;
 use crate::EntityId;
@@ -33,7 +34,7 @@ pub enum SimError {
 /// 計算の前提のうち、シミュレーションと図面の検証が同じ文を出すもの。
 pub const ASSUMPTIONS: &[&str] = &[
     "直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。",
-    "電流 (current_a) が未入力の負荷は、電流が流れないもの (1 MΩ) として計算しています。",
+    "電流 (属性 current_a、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。",
     "突入電流と始動電流は計算していません。",
     "ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。",
     crate::rating::AMPACITY_NOTE,
@@ -43,7 +44,7 @@ pub const ASSUMPTIONS: &[&str] = &[
 pub fn assumptions(contacts: ContactMode) -> Vec<&'static str> {
     let contact_note = match contacts {
         ContactMode::AsDrawn => {
-            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算しています。操作した状態は、機器を操作指定して計算してください。"
+            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の80%以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大でリレーの数+2回) 切り替えて計算しています。定格電圧は値の欄の電圧、無ければ電源電圧です。タイマの遅れと、コイルの動作と復帰の電圧差は計算せず、操作指定した機器は操作した状態のままにします。"
         }
         ContactMode::AllClosed { .. } => {
             "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。"
@@ -87,6 +88,11 @@ impl SimOptions {
             }
         }
         self.faults.extend(case.faults.iter().cloned());
+        for r in &case.operated {
+            if !self.operated.contains(r) {
+                self.operated.push(r.clone());
+            }
+        }
         self
     }
 }
@@ -150,9 +156,9 @@ pub enum LimitKind {
 pub struct EntityLoad {
     pub entity_id: EntityId,
     pub kind: LoadKind,
-    /// 電線は区間の最大、部品は素子の最大 (A)。
+    /// 電線は区間の最大、部品は素子の最大、区間ケーブルは芯の最大 (A)。
     pub amps: f64,
-    /// 電線は [始点, 終点]、部品はピンの順の電圧 (V)。
+    /// 電線は [始点, 終点]、区間ケーブルは電流が最大の芯の [A側, B側]、部品はピンの順の電圧 (V)。
     pub volts: Vec<f64>,
     pub limit: Option<f64>,
     pub limit_kind: Option<LimitKind>,
@@ -169,12 +175,38 @@ pub struct SimOpResult {
     pub warnings: Vec<String>,
     /// 定格を超えた所 (重い順: エラー → 警告 → 情報)。
     pub findings: Vec<SimFinding>,
-    /// 電線・部品ごとの電流・電圧・限度・負荷率 (図面に重ねる表示とプローブ)。電線が先、それぞれ id 順。
+    /// 電線・区間ケーブル・部品ごとの電流・電圧・限度・負荷率 (図面に重ねる表示とプローブ)。
+    /// 電線、区間ケーブル (kind は wire)、部品の順で、それぞれ id 順。
     pub loads: Vec<EntityLoad>,
     /// 計算の状態。結果が返るときは常に計算できている。
     pub status: crate::verify::SolveStatus,
     /// 計算の前提。
     pub assumptions: Vec<String>,
+    /// 最後の状態で操作している機器の参照記号 (操作指定・属性 sim_state・コイルの通電。昇順・重複なし)。
+    /// 開路に指定した機器の接点は、ここに含まれていても開いたまま。
+    pub operated: Vec<String>,
+    /// `operated` のうち、コイルに電圧がかかったことだけで操作している機器の参照記号 (昇順)。
+    pub auto_operated: Vec<String>,
+}
+
+/// コイルが動作したとみなす、定格電圧に対する割合。
+pub const PICKUP_RATIO: f64 = 0.8;
+/// 動作しないコイルを知らせる電圧の下限 (電源電圧に対する割合)。
+const LOW_COIL_RATIO: f64 = 0.1;
+/// 接点の状態を決めるために解く回数の、図面によらない上限。
+pub const MAX_CONTACT_PASSES: usize = 200;
+
+/// シートの部品。
+fn symbols_of(sheet: &Sheet) -> impl Iterator<Item = &crate::model::SymbolInstance> {
+    sheet.entities.values().filter_map(|e| match e {
+        Entity::Symbol(s) => Some(s),
+        _ => None,
+    })
+}
+
+/// 参照記号のあるリレーのコイル。
+fn named_coils(sheet: &Sheet) -> impl Iterator<Item = &crate::model::SymbolInstance> {
+    symbols_of(sheet).filter(|s| !s.reference.is_empty() && relay_role(&s.symbol_id) == Some(RelayRole::Coil))
 }
 
 /// 計算ケースを指定した依頼の条件。ケースの開路・置き換え・故障を `base` に足す (直接指定が優先)。
@@ -183,6 +215,7 @@ pub struct SimOpResult {
 /// ケースはプロジェクト全体のもので、故障はどれか1枚のシートの電線・部品を指す。計算するシート
 /// (`sheet_id`、None なら先頭) に無く、別のシートにある対象の故障は外す (そのシートでは関係が無い)。
 /// どのシートにも無い対象の故障は残し、計算が「見つかりません」の注意を出す。
+/// 参照記号で指定する開路・操作・置き換えも同じ。
 pub fn options_for_case(
     project: &crate::model::Project,
     sheet_id: Option<crate::SheetId>,
@@ -212,6 +245,11 @@ pub fn options_for_case(
         let elsewhere = project.sheets.iter().any(|s| s.entities.contains_key(&id));
         on_here || !elsewhere
     });
+    let placed = |sheet: &Sheet, r: &str| symbols_of(sheet).any(|s| s.reference == r);
+    let belongs = |r: &String| here.is_some_and(|s| placed(s, r)) || !project.sheets.iter().any(|s| placed(s, r));
+    case.open_switches.retain(belongs);
+    case.operated.retain(belongs);
+    case.overrides.retain(|r, _| belongs(r));
     Ok(base.with_case(&case))
 }
 
@@ -257,6 +295,123 @@ fn open_contacts_warning(references: &[String]) -> Option<String> {
     Some(format!("図面の状態で開いている接点: {listed}{rest} (操作指定で閉じた状態を計算できます)"))
 }
 
+/// 解の節点の電圧。
+fn solved_voltage(volts: &BTreeMap<String, f64>, node: &str) -> f64 {
+    if node == "0" {
+        0.0
+    } else {
+        // run_op が全節点の値を確かめているので、ここで欠けるのは不具合。0V とは読まない
+        volts.get(node).copied().unwrap_or_else(|| {
+            debug_assert!(false, "解にない節点: {node}");
+            f64::NAN
+        })
+    }
+}
+
+/// 接点の状態が決まった (または打ち切った) ときの計算。
+struct Settled {
+    deck_opts: crate::spice::DeckOptions,
+    deck: crate::spice::SpiceDeck,
+    volts: BTreeMap<String, f64>,
+    /// この解での、コイルごとの電圧。
+    coils: Vec<CoilVoltage>,
+    /// 安定しなかったときの状態。
+    unstable: Option<Unstable>,
+}
+
+struct Unstable {
+    /// 解いた回数。
+    passes: usize,
+    /// 同じ状態に戻った (false は、戻らないまま上限に達した)。
+    repeated: bool,
+    /// 状態が変わり続けた参照記号。
+    changing: BTreeSet<String>,
+}
+
+/// コイルにかかっている電圧と定格電圧。
+struct CoilVoltage {
+    reference: String,
+    volts: f64,
+    rated: f64,
+}
+
+impl CoilVoltage {
+    fn pickup(&self) -> f64 {
+        PICKUP_RATIO * self.rated
+    }
+
+    /// 接点を動かせるか (定格電圧の [`PICKUP_RATIO`] 以上)。
+    fn is_energized(&self) -> bool {
+        // 橋の 1mΩ の降下で、ちょうど80%が下回らないように余裕を持たせる
+        self.volts > 1e-9 && self.volts >= self.pickup() - 1e-6
+    }
+}
+
+/// 参照記号のあるコイルの電圧。定格電圧は値の欄の直流の電圧、決められなければ電源電圧。
+fn coil_voltages(sheet: &Sheet, deck: &crate::spice::SpiceDeck, volts: &BTreeMap<String, f64>) -> Vec<CoilVoltage> {
+    let nodes: BTreeMap<EntityId, &Vec<(String, String)>> = deck.pin_nodes.iter().map(|(id, pins)| (*id, pins)).collect();
+    named_coils(sheet)
+        .filter_map(|s| {
+            let [(_, a), (_, b), ..] = nodes.get(&s.id)?.as_slice() else { return None };
+            Some(CoilVoltage {
+                reference: s.reference.clone(),
+                volts: (solved_voltage(volts, a) - solved_voltage(volts, b)).abs(),
+                rated: crate::rating::direct_voltage(&s.value).unwrap_or(deck.voltage),
+            })
+        })
+        .collect()
+}
+
+/// 電圧がかかっているコイルの参照記号。
+fn energized_references(coils: &[CoilVoltage]) -> BTreeSet<String> {
+    coils.iter().filter(|c| c.is_energized()).map(|c| c.reference.clone()).collect()
+}
+
+/// コイルに電圧がかかった機器を操作した状態にして解き直し、状態が変わらなくなるまで繰り返す。
+/// 同じ状態に戻るか、上限 (リレーの数+2回) に達したら、最後の解で打ち切る。
+fn settle_contacts(
+    exe: &std::path::Path,
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    opts: &SimOptions,
+) -> Result<Settled, SimError> {
+    let user: BTreeSet<String> = opts.operated.iter().cloned().collect();
+    let relays = named_coils(sheet).map(|s| s.reference.as_str()).collect::<BTreeSet<_>>().len();
+    let limit = (relays + 2).min(MAX_CONTACT_PASSES);
+    // 解いた順の操作状態 (最後が今回の状態)
+    let mut history = vec![user.clone()];
+    loop {
+        let state = history.last().expect("状態").clone();
+        let deck_opts = crate::spice::DeckOptions {
+            open_switches: opts.open_switches.clone(),
+            overrides: opts.overrides.clone(),
+            shorts: opts.shorts.clone(),
+            faults: opts.faults.clone(),
+            contacts: ContactMode::AsDrawn,
+            operated: state.iter().cloned().collect(),
+        };
+        let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
+        let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
+        let coils = coil_voltages(sheet, &deck, &volts);
+        let next: BTreeSet<String> = user.union(&energized_references(&coils)).cloned().collect();
+        let seen = history.iter().position(|s| *s == next);
+        let passes = history.len();
+        let stable = next == state;
+        if stable || seen.is_some() || passes >= limit {
+            let unstable = (!stable).then(|| {
+                history.push(next);
+                let changing = history[seen.unwrap_or(0)..]
+                    .windows(2)
+                    .flat_map(|w| w[0].symmetric_difference(&w[1]).cloned().collect::<Vec<_>>())
+                    .collect();
+                Unstable { passes, repeated: seen.is_some(), changing }
+            });
+            return Ok(Settled { deck_opts, deck, volts, coils, unstable });
+        }
+        history.push(next);
+    }
+}
+
 /// 実行ファイルと条件を指定して解く。
 pub fn simulate_op_opts_with(
     exe: &std::path::Path,
@@ -264,30 +419,25 @@ pub fn simulate_op_opts_with(
     symbols: &[SymbolDef],
     opts: &SimOptions,
 ) -> Result<SimOpResult, SimError> {
-    let open_switches = &opts.open_switches;
-    let deck_opts = crate::spice::DeckOptions {
-        open_switches: opts.open_switches.clone(),
-        overrides: opts.overrides.clone(),
-        shorts: opts.shorts.clone(),
-        faults: opts.faults.clone(),
-        contacts: ContactMode::AsDrawn,
-        operated: opts.operated.clone(),
-    };
-    let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
-    let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
-    let volt_of = |node: &str| -> f64 {
-        if node == "0" {
-            0.0
-        } else {
-            // run_op が全節点の値を確かめているので、ここで欠けるのは不具合。0V とは読まない
-            volts.get(node).copied().unwrap_or_else(|| {
-                debug_assert!(false, "解にない節点: {node}");
-                f64::NAN
-            })
-        }
-    };
-
     let mut warnings = Vec::new();
+    // シートに無い参照記号の指定は、注意を出して外す
+    let mut opts = opts.clone();
+    let references: BTreeSet<&str> = symbols_of(sheet).map(|s| s.reference.as_str()).collect();
+    for (kind, list) in [("開路", &mut opts.open_switches), ("操作", &mut opts.operated)] {
+        list.retain(|r| {
+            let known = references.contains(r.as_str());
+            if !known {
+                warnings.push(format!("{kind}指定の参照記号 {r} が図面にありません"));
+            }
+            known
+        });
+    }
+    let opts = &opts;
+    let open_switches = &opts.open_switches;
+    let Settled { deck_opts, deck, volts, coils, unstable } = settle_contacts(exe, sheet, symbols, opts)?;
+    let energized = energized_references(&coils);
+    let volt_of = |node: &str| solved_voltage(&volts, node);
+
     if !open_switches.is_empty() {
         warnings.push(format!("開路指定: {}", open_switches.join(", ")));
     }
@@ -300,6 +450,54 @@ pub fn simulate_op_opts_with(
     }
     warnings.extend(open_contacts_warning(&deck.open_at_rest));
     warnings.extend(deck.warnings.iter().cloned());
+
+    let user: BTreeSet<String> = symbols_of(sheet)
+        .filter(|s| !s.reference.is_empty() && deck_opts.attr(s, "sim_state").is_some_and(|v| v.trim() == "operated"))
+        .map(|s| s.reference.clone())
+        .chain(opts.operated.iter().cloned())
+        .collect();
+    let auto_operated: Vec<String> = deck_opts
+        .operated
+        .iter()
+        .filter(|r| energized.contains(*r) && !user.contains(*r))
+        .cloned()
+        .collect();
+    let operated: Vec<String> = user.iter().chain(&auto_operated).cloned().collect::<BTreeSet<_>>().into_iter().collect();
+    let has_coil = |reference: &str| named_coils(sheet).any(|s| s.reference == reference);
+    for r in opts.operated.iter().collect::<BTreeSet<_>>() {
+        if has_coil(r) && !energized.contains(r) {
+            warnings.push(format!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)"));
+        }
+    }
+    for c in &coils {
+        let switched = energized.contains(&c.reference) || user.contains(&c.reference) || deck_opts.operated.contains(&c.reference);
+        if !switched && c.volts > LOW_COIL_RATIO * deck.voltage {
+            warnings.push(format!(
+                "{}: コイルの電圧 {:.1}V が動作電圧 ({:.1}V = 定格 {}V の80%) に届かないため、接点を切り替えていません",
+                c.reference,
+                c.volts,
+                c.pickup(),
+                c.rated
+            ));
+        }
+    }
+    let unstable_finding = unstable.map(|Unstable { passes, repeated, changing }| {
+        let message = if repeated {
+            format!("接点の状態が安定しないため、{passes}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください")
+        } else {
+            format!("接点の状態が {passes} 回の計算で落ち着かなかったため、最後の計算結果を表示しています")
+        };
+        warnings.push(message.clone());
+        SimFinding {
+            code: "sim.contacts_unstable".into(),
+            severity: Severity::Warning,
+            reference: String::new(),
+            entity_ids: named_coils(sheet).filter(|s| changing.contains(&s.reference)).map(|s| s.id).collect(),
+            value: 0.0,
+            limit: 0.0,
+            message,
+        }
+    });
 
     // ネット電圧: ネットの配線に対応するSPICE素子の両端ノード電圧のmin/max
     // SPICE はポートを知らないので、描いた配線のまとまりごと (接点に分けない)
@@ -367,8 +565,19 @@ pub fn simulate_op_opts_with(
     }
     components.sort_by(|a, b| a.reference.cmp(&b.reference));
 
-    let findings = findings(sheet, symbols, &deck_opts, &deck, &volt_of, &amps_of);
-    let loads = loads(sheet, symbols, &deck_opts, &deck, &volt_of, &amps_of);
+    // 電池の電流は、電圧源の枝電流
+    let supply_amps: BTreeMap<EntityId, f64> = deck
+        .supplies
+        .iter()
+        .filter_map(|t| Some((t.entity_id, volts.get(t.branch.as_ref()?)?.abs())))
+        .collect();
+    let mut findings = findings(sheet, symbols, &deck_opts, &deck, &volt_of, &amps_of, &supply_amps);
+    // 並び順はエラー → 警告 → 情報。参照記号のない指摘なので、警告の先頭に入る
+    if let Some(f) = unstable_finding {
+        let at = findings.iter().take_while(|x| x.severity == Severity::Error).count();
+        findings.insert(at, f);
+    }
+    let loads = loads(sheet, symbols, &deck_opts, &deck, &volt_of, &amps_of, &supply_amps);
 
     Ok(SimOpResult {
         voltage: deck.voltage,
@@ -379,6 +588,8 @@ pub fn simulate_op_opts_with(
         loads,
         status: crate::verify::SolveStatus::Solved,
         assumptions: assumptions(ContactMode::AsDrawn).iter().map(|s| s.to_string()).collect(),
+        operated,
+        auto_operated,
     })
 }
 
@@ -391,6 +602,7 @@ fn loads(
     deck: &crate::spice::SpiceDeck,
     volt_of: &dyn Fn(&str) -> f64,
     amps_of: &dyn Fn(&crate::spice::SpiceElement) -> f64,
+    supply_amps: &BTreeMap<EntityId, f64>,
 ) -> Vec<EntityLoad> {
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
     let mut out = Vec::new();
@@ -416,6 +628,29 @@ fn loads(
         });
     }
 
+    // 区間ケーブル: 芯のうち電流の一番大きいもの
+    let mut by_cable: BTreeMap<EntityId, &crate::spice::SpiceElement> = BTreeMap::new();
+    for el in &deck.cable_elements {
+        let e = by_cable.entry(el.entity_id).or_insert(el);
+        if amps_of(el) > amps_of(e) {
+            *e = el;
+        }
+    }
+    for (id, el) in by_cable {
+        let Some(Entity::Cable(c)) = sheet.entities.get(&id) else { continue };
+        let amps = amps_of(el);
+        let limit = (c.sq > 0.0).then(|| ampacity(c.sq)).flatten();
+        out.push(EntityLoad {
+            entity_id: id,
+            kind: LoadKind::Wire,
+            amps,
+            volts: vec![volt_of(&el.node_a), volt_of(&el.node_b)],
+            limit,
+            limit_kind: limit.map(|_| LimitKind::WireAmpacity),
+            ratio: limit.map(|l| amps / l),
+        });
+    }
+
     // 部品: 短絡・接地の基準は数えない
     let mut by_symbol: BTreeMap<EntityId, Vec<&crate::spice::SpiceElement>> = BTreeMap::new();
     for el in &deck.component_elements {
@@ -424,15 +659,20 @@ fn loads(
         }
         by_symbol.entry(el.entity_id).or_default().push(el);
     }
+    // 電池は素子を持たない (並列のときの内部抵抗を除く) が、電流と限度を持つ
+    for id in supply_amps.keys() {
+        by_symbol.entry(*id).or_default();
+    }
     let pin_nodes: BTreeMap<EntityId, &Vec<(String, String)>> = deck.pin_nodes.iter().map(|(id, l)| (*id, l)).collect();
     for (id, els) in by_symbol {
         let Some(Entity::Symbol(s)) = sheet.entities.get(&id) else { continue };
         let Some(def) = defs.get(s.symbol_id.as_str()) else { continue };
-        let role = def.sim.as_ref().map(|r| r.role);
+        let role = effective_role(def);
+        let source_amps = supply_amps.get(&id).copied();
         let max_kind = |pred: &dyn Fn(&ElementKind) -> bool| -> f64 {
             els.iter().filter(|e| pred(&e.kind)).map(|e| amps_of(e)).fold(0.0, f64::max)
         };
-        let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
+        let amps = els.iter().map(|e| amps_of(e)).fold(source_amps.unwrap_or(0.0), f64::max);
         let mut candidates: Vec<(LimitKind, f64, f64)> = Vec::new(); // (種類, 限度, その限度と比べる電流)
         if crate::spice::is_fuse(def) {
             if let Some(r) = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok()) {
@@ -444,7 +684,8 @@ fn loads(
         }
         if role == Some(SimRole::Source) {
             if let Some(r) = opts.number(s, "i_max_a") {
-                candidates.push((LimitKind::SourceMax, r, max_kind(&|k| matches!(k, ElementKind::Source))));
+                let amps = source_amps.unwrap_or_else(|| max_kind(&|k| matches!(k, ElementKind::Source)));
+                candidates.push((LimitKind::SourceMax, r, amps));
             }
         }
         if role == Some(SimRole::Converter) {
@@ -478,6 +719,7 @@ fn findings(
     deck: &crate::spice::SpiceDeck,
     volt_of: &dyn Fn(&str) -> f64,
     amps_of: &dyn Fn(&crate::spice::SpiceElement) -> f64,
+    supply_amps: &BTreeMap<EntityId, f64>,
 ) -> Vec<SimFinding> {
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
     let mut out: Vec<SimFinding> = Vec::new();
@@ -494,7 +736,7 @@ fn findings(
         let Some(def) = defs.get(s.symbol_id.as_str()) else { continue };
         let els = by_symbol.get(&s.id).map(Vec::as_slice).unwrap_or(&[]);
         let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
-        let role = def.sim.as_ref().map(|r| r.role);
+        let role = effective_role(def);
         let mut push = |code: &str, severity: Severity, value: f64, limit: f64, message: String| {
             out.push(SimFinding {
                 code: code.into(),
@@ -534,7 +776,10 @@ fn findings(
         match role {
             Some(SimRole::Source) => {
                 if let Some(limit) = opts.number(s, "i_max_a") {
-                    let amps = max_of(els, &|k| matches!(k, ElementKind::Source));
+                    let amps = supply_amps
+                        .get(&s.id)
+                        .copied()
+                        .unwrap_or_else(|| max_of(els, &|k| matches!(k, ElementKind::Source)));
                     if amps > limit + 1e-9 {
                         push("sim.source_overload", Severity::Warning, amps, limit,
                             format!("{label}: 電源の電流 {amps:.2}A が許容 {limit}A を超えています"));
@@ -555,6 +800,8 @@ fn findings(
                     (opts.number(s, "v_min"), deck.load_terminals.iter().find(|t| t.entity_id == s.id))
                 {
                     let v = volt_of(&t.plus) - volt_of(&t.minus);
+                    // 同梱の負荷には極性がない
+                    let v = if def.sim.is_none() { v.abs() } else { v };
                     if v < v_min - 1e-9 {
                         push("sim.load_voltage", Severity::Warning, v, v_min,
                             format!("{label}: 端子電圧 {v:.2}V が下限 {v_min}V を下回っています"));
@@ -590,6 +837,34 @@ fn findings(
             severity,
             reference: String::new(),
             entity_ids: vec![w.id],
+            value: amps,
+            limit,
+            message,
+        });
+    }
+    for el in &deck.cable_elements {
+        let Some(Entity::Cable(c)) = sheet.entities.get(&el.entity_id) else { continue };
+        let ElementKind::CableCore(core) = &el.kind else { continue };
+        let amps = amps_of(el);
+        if c.sq <= 0.0 || amps <= 1e-6 {
+            continue;
+        }
+        let head = format!("ケーブル {} の芯 {core}", c.reference);
+        let (code, severity, limit, message) = match ampacity(c.sq) {
+            Some(cap) if amps > cap + 1e-9 => (
+                "sim.wire_ampacity",
+                Severity::Error,
+                cap,
+                format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", c.sq),
+            ),
+            Some(_) => continue,
+            None => ("sim.wire_unchecked", Severity::Info, 0.0, format!("{head}: {}", unchecked_message(c.sq, amps))),
+        };
+        out.push(SimFinding {
+            code: code.into(),
+            severity,
+            reference: c.reference.clone(),
+            entity_ids: vec![c.id],
             value: amps,
             limit,
             message,
@@ -1398,6 +1673,7 @@ mod tests {
             open_switches: vec!["SW1".into()],
             overrides: [("M1".to_string(), [("current_a".to_string(), "40".to_string()), ("v_min".to_string(), "20".to_string())].into_iter().collect())].into_iter().collect(),
             faults: vec![SimFault::Open { wire_id: Uuid::nil() }],
+            operated: vec![],
         };
         let explicit = SimOptions {
             overrides: [("M1".to_string(), [("current_a".to_string(), "31".to_string())].into_iter().collect())].into_iter().collect(),
@@ -1410,12 +1686,28 @@ mod tests {
         assert_eq!(o.faults.len(), 1);
     }
 
+    /// A study case's operated devices are added to the ones given in the request, without duplicates.
+    /// 計算ケースの操作する機器は、依頼で指定した機器に重複なく足されます。
+    #[test]
+    fn a_study_case_adds_its_operated_devices() {
+        let case = SimCase {
+            id: Uuid::new_v4(),
+            name: "c".into(),
+            open_switches: vec![],
+            overrides: Default::default(),
+            faults: vec![],
+            operated: vec!["K1".into(), "K2".into()],
+        };
+        let explicit = SimOptions { operated: vec!["K2".into()], ..Default::default() };
+        assert_eq!(explicit.with_case(&case).operated, vec!["K2".to_string(), "K1".to_string()]);
+    }
+
     /// A simulation request naming a study case uses that case's conditions, and an unknown case id is an error.
     /// 計算ケースを指定した依頼はそのケースの条件で計算し、無いケースの id はエラーになる。
     #[test]
     fn options_for_case_applies_the_named_case() {
         let mut p = crate::model::Project::new("t");
-        let case = SimCase { id: Uuid::new_v4(), name: "c".into(), open_switches: vec!["SW1".into()], overrides: Default::default(), faults: vec![] };
+        let case = SimCase { id: Uuid::new_v4(), name: "c".into(), open_switches: vec!["SW1".into()], overrides: Default::default(), faults: vec![], operated: vec![] };
         p.sim_cases.push(case.clone());
         let o = options_for_case(&p, None, Some(case.id), SimOptions::default()).unwrap();
         assert_eq!(o.open_switches, vec!["SW1".to_string()]);
@@ -1440,12 +1732,50 @@ mod tests {
             open_switches: vec![],
             overrides: Default::default(),
             faults: vec![SimFault::Short { target: FaultTarget::Wire { wire_id: w2 } }, SimFault::Open { wire_id: gone }],
+            operated: vec![],
         };
         p.sim_cases.push(case.clone());
         let on1 = options_for_case(&p, Some(s1), Some(case.id), SimOptions::default()).unwrap();
         assert_eq!(on1.faults, vec![SimFault::Open { wire_id: gone }]);
         let on2 = options_for_case(&p, Some(s2), Some(case.id), SimOptions::default()).unwrap();
         assert_eq!(on2.faults.len(), 2);
+    }
+
+    /// Devices of a study case that are on another sheet are left out for this sheet; a device on no sheet is kept so a warning can be given.
+    /// 計算ケースで指定した機器のうち、別のシートにあるものは、このシートの計算では外します。どのシートにもない機器は残し、注意を出します。
+    #[test]
+    fn devices_on_other_sheets_are_left_out() {
+        let mut p = crate::model::Project::new("t");
+        let s1 = p.sheets[0].id;
+        let mut sheet2 = Sheet::new("2", PaperSize::A3, Orientation::Landscape);
+        let s2 = sheet2.id;
+        let sw = Entity::Symbol(SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "switch_spst".into(),
+            at: Point::new(50.0, 50.0),
+            rotation: 0,
+            mirror: false,
+            reference: "SW2".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        });
+        sheet2.entities.insert(sw.id(), sw);
+        p.sheets.push(sheet2);
+        let refs = vec!["SW2".to_string(), "SW9".to_string()];
+        let case = SimCase {
+            id: Uuid::new_v4(),
+            name: "c".into(),
+            open_switches: refs.clone(),
+            overrides: refs.iter().map(|r| (r.clone(), Default::default())).collect(),
+            faults: vec![],
+            operated: refs.clone(),
+        };
+        p.sim_cases.push(case.clone());
+        let on1 = options_for_case(&p, Some(s1), Some(case.id), SimOptions::default()).unwrap();
+        assert_eq!((&on1.open_switches, &on1.operated), (&refs[1..].to_vec(), &refs[1..].to_vec()));
+        assert_eq!(on1.overrides.keys().collect::<Vec<_>>(), ["SW9"]);
+        let on2 = options_for_case(&p, Some(s2), Some(case.id), SimOptions::default()).unwrap();
+        assert_eq!((&on2.open_switches, &on2.operated), (&refs, &refs));
     }
 
     /// A solver that returns only part of the circuit makes the simulation fail instead of showing 0 V.
@@ -1603,8 +1933,8 @@ mod tests {
     /// 結果には、操作指定した機器が示されます。
     #[test]
     fn the_result_names_the_operated_devices() {
-        let Some(r) = run_contact("pushbutton_no", &["K1", "SW1"]) else { return };
-        assert!(r.warnings.iter().any(|w| w == "操作指定: K1, SW1"), "{:?}", r.warnings);
+        let Some(r) = run_contact("pushbutton_no", &["L1", "SW1"]) else { return };
+        assert!(r.warnings.iter().any(|w| w == "操作指定: L1, SW1"), "{:?}", r.warnings);
     }
 
     /// The assumptions of a simulation say which state the switches and contacts are calculated in.
@@ -1612,8 +1942,8 @@ mod tests {
     #[test]
     fn the_assumptions_state_the_contact_positions() {
         let Some(r) = run_contact("pushbutton_no", &[]) else { return };
-        let sentence = "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算しています。操作した状態は、機器を操作指定して計算してください。";
-        assert!(r.assumptions.iter().any(|a| a == sentence), "{:?}", r.assumptions);
+        let sentence = "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、";
+        assert!(r.assumptions.iter().any(|a| a.starts_with(sentence)), "{:?}", r.assumptions);
     }
 
     fn open_contacts(r: &SimOpResult) -> Vec<&String> {
@@ -1675,5 +2005,589 @@ mod tests {
         place(&mut sheet, "u_bad", "PS1", 20.0, 20.0, &[]);
         let err = simulate_op_opts_with(&exe, &sheet, &defs, &SimOptions::default()).unwrap_err().to_string();
         assert!(err.contains("PS1") && err.contains("ピン9"), "{err}");
+    }
+}
+
+/// 同梱シンボルを離して置き、ネットラベルでつないだ図面でのテスト (渡り・区間ケーブル・コイルと接点・定格)。
+#[cfg(test)]
+mod wiring_tests {
+    use super::*;
+    use crate::cable::test_support::{core, insert, pin_end, run_cable};
+    use crate::geometry::Point;
+    use crate::model::*;
+    use crate::symbol::sheet_symbol_defs;
+    use uuid::Uuid;
+
+    fn sheet() -> Sheet {
+        Sheet::new("t", PaperSize::A3, Orientation::Landscape)
+    }
+
+    fn label(sheet: &mut Sheet, name: &str, at: Point) {
+        insert(sheet, Entity::NetLabel(NetLabel { id: Uuid::new_v4(), at, name: name.into(), rotation: 0, attrs: Default::default() }));
+    }
+
+    /// 部品を他と離して置き、`nets` の (ピン番号, ネット名) にネットラベルを付ける。
+    fn part(sheet: &mut Sheet, symbol_id: &str, reference: &str, value: &str, attrs: &[(&str, &str)], nets: &[(&str, &str)]) -> EntityId {
+        let n = sheet.entities.values().filter(|e| matches!(e, Entity::Symbol(_))).count();
+        let s = SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: symbol_id.into(),
+            at: Point::new(100.0, 40.0 * (n + 1) as f64),
+            rotation: 0,
+            mirror: false,
+            reference: reference.into(),
+            value: value.into(),
+            attrs: attrs.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect(),
+        };
+        let id = insert(sheet, Entity::Symbol(s.clone()));
+        let defs = sheet_symbol_defs(sheet);
+        let def = defs.iter().find(|d| d.id == symbol_id).expect("同梱シンボル");
+        let pins = crate::netlist::pin_positions(&s, def);
+        for (no, net) in nets {
+            let at = pins.iter().find(|(n, _)| n == no).expect("ピン").1;
+            label(sheet, net, at);
+        }
+        id
+    }
+
+    /// 電池 BT1 (+ は P、- は N)。
+    fn battery(sheet: &mut Sheet, attrs: &[(&str, &str)]) -> EntityId {
+        part(sheet, "battery", "BT1", "DC24V", attrs, &[("1", "P"), ("2", "N")])
+    }
+
+    /// ランプ L1 (`from` と N の間、`current` A)。
+    fn lamp(sheet: &mut Sheet, from: &str, current: &str) -> EntityId {
+        part(sheet, "lamp", "L1", "", &[("current_a", current)], &[("1", from), ("2", "N")])
+    }
+
+    fn solve(sheet: &Sheet, opts: &SimOptions) -> Option<SimOpResult> {
+        let Some(exe) = crate::ngspice::find_ngspice() else {
+            eprintln!("ngspice未検出のためスキップ");
+            return None;
+        };
+        Some(simulate_op_opts_with(&exe, sheet, &sheet_symbol_defs(sheet), opts).unwrap())
+    }
+
+    fn amps(r: &SimOpResult, reference: &str) -> f64 {
+        r.components.iter().find(|c| c.reference == reference).map(|c| c.amps).unwrap_or(0.0)
+    }
+
+    fn voltage_across(r: &SimOpResult, id: EntityId) -> f64 {
+        let l = r.loads.iter().find(|l| l.entity_id == id).expect("load");
+        (l.volts[0] - l.volts[1]).abs()
+    }
+
+    fn finding<'a>(r: &'a SimOpResult, code: &str) -> Option<&'a SimFinding> {
+        r.findings.iter().find(|f| f.code == code)
+    }
+
+    // ---- 端子台の渡りと区間ケーブル ----
+
+    /// Two terminals joined only by a terminal block jumper carry the current to the lamp behind them.
+    /// 端子台の渡りだけでつながった2つの端子を通って、その先のランプに電流が流れます。
+    #[test]
+    fn a_terminal_jumper_carries_current() {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        part(&mut s, "terminal_block_3p", "TB1", "", &[("jumpers", "1-2")], &[("1", "P"), ("2", "L")]);
+        lamp(&mut s, "L", "1");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{:?}", r.components);
+    }
+
+    /// 電源 P → TB1.1 =区間ケーブル W1 の芯= TB2.1 → ランプ。
+    fn cabled(sq: f64, length_m: Option<f64>, current: &str) -> (Sheet, EntityId, EntityId) {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        let a = part(&mut s, "terminal_block_3p", "TB1", "", &[], &[("1", "P")]);
+        let b = part(&mut s, "terminal_block_3p", "TB2", "", &[], &[("1", "L")]);
+        let l = lamp(&mut s, "L", current);
+        let mut cable = run_cable("W1", sq, vec![core("1", "red", pin_end(a, "1"), pin_end(b, "1"))]);
+        if let Entity::Cable(c) = &mut cable {
+            c.length_m = length_m;
+        }
+        let w = insert(&mut s, cable);
+        (s, w, l)
+    }
+
+    /// A lamp fed only through a core of a run cable lights: the supply voltage reaches it.
+    /// 区間ケーブルの芯だけでつながったランプは点灯し、電源の電圧がそのまま届きます。
+    #[test]
+    fn a_run_cable_core_feeds_a_lamp() {
+        let (s, _, l) = cabled(0.75, None, "1");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{:?}", r.components);
+        assert!((voltage_across(&r, l) - 24.0).abs() < 0.05);
+    }
+
+    /// A cable with a length and a wire size drops voltage by its copper resistance (100 m of 0.75 sq at 2 A drops about 4.67 V).
+    /// 長さと太さのあるケーブルは、銅の抵抗の分だけ電圧が下がります (0.75sq で 100 m、2A なら約 4.67V)。
+    #[test]
+    fn a_run_cable_drops_voltage_by_its_length_and_size() {
+        let (s, _, l) = cabled(0.75, Some(100.0), "2");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert!((voltage_across(&r, l) - (24.0 - 2.0 * 0.0175 * 100.0 / 0.75)).abs() < 0.05, "{}", voltage_across(&r, l));
+    }
+
+    /// A core end that points at a pin that does not exist is skipped silently, and the calculation still succeeds.
+    /// 存在しないピンを指す芯の端は、何も言わずに飛ばし、計算はそのまま成功します。
+    #[test]
+    fn a_core_with_an_unresolvable_end_is_ignored() {
+        let (mut s, w, _) = cabled(0.75, None, "1");
+        let Some(Entity::Cable(c)) = s.entities.get_mut(&w) else { panic!("ケーブル") };
+        let Some(CoreEnd::Pin { pin, .. }) = &mut c.cores[0].end_b else { panic!("ピン") };
+        *pin = "9".into();
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert!(amps(&r, "L1") < 1e-3, "{:?}", r.components);
+        assert!(!r.warnings.iter().any(|w| w.contains("W1")), "{:?}", r.warnings);
+    }
+
+    /// Cores that land on a port pin are not calculated, and one warning is given for the cable however many such cores it has.
+    /// ポートのピンに着く芯は計算せず、その芯が何本あっても注意はケーブルごとに1件だけ出します。
+    #[test]
+    fn a_core_on_a_port_pin_is_a_warning() {
+        use crate::block::port_fixtures::{port_block, USB};
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        let port = insert(&mut s, Entity::Symbol(port_block("39", 200.0, 200.0, "right", "U3", &USB)));
+        let tb = part(&mut s, "terminal_block_3p", "TB1", "", &[], &[("1", "P")]);
+        let cores = vec![core("1", "red", pin_end(tb, "1"), pin_end(port, "U3")), core("2", "black", pin_end(tb, "2"), pin_end(port, "U3"))];
+        insert(&mut s, run_cable("W1", 0.75, cores));
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let found: Vec<&String> = r.warnings.iter().filter(|w| w.contains("ポート")).collect();
+        assert_eq!(found, vec!["W1: ポートのピンに着く芯は、回路計算に含めていません"], "{:?}", r.warnings);
+    }
+
+    /// A core that lands on an ordinary pin of a block is calculated like any other pin.
+    /// ブロックの普通のピンに着く芯は、ほかのピンと同じように計算します。
+    #[test]
+    fn a_core_on_a_block_pin_is_calculated() {
+        use crate::block::port_fixtures::{pin_at, port_block};
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        let block = insert(&mut s, Entity::Symbol(port_block("39", 200.0, 200.0, "right", "U3", &[])));
+        let at = pin_at(&s, block, "U3");
+        label(&mut s, "L", at);
+        let tb = part(&mut s, "terminal_block_3p", "TB1", "", &[], &[("1", "P")]);
+        lamp(&mut s, "L", "1");
+        insert(&mut s, run_cable("W1", 0.75, vec![core("1", "red", pin_end(tb, "1"), pin_end(block, "U3"))]));
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{:?}", r.components);
+    }
+
+    /// A cable core carrying more than the allowable current of its size is an error on the cable, naming the cable and the core.
+    /// 太さの許容電流を超えて電流が流れるケーブルの芯は、ケーブル名と芯の名前を示すエラーになります。
+    #[test]
+    fn a_cable_core_above_its_ampacity_is_an_error() {
+        let (s, w, _) = cabled(0.3, None, "5");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let f = finding(&r, "sim.wire_ampacity").expect("指摘");
+        assert_eq!((f.severity, f.entity_ids.clone(), f.limit), (Severity::Error, vec![w], 3.0));
+        assert!(f.message.starts_with("ケーブル W1 の芯 1"), "{}", f.message);
+    }
+
+    /// A cable core thicker than the allowable current table is reported as not judged, not as passed.
+    /// 許容電流の表より太いケーブルの芯は、合格ではなく「判定していない」と知らせます。
+    #[test]
+    fn a_cable_core_outside_the_table_is_unchecked() {
+        let (s, w, _) = cabled(500.0, None, "5");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let f = finding(&r, "sim.wire_unchecked").expect("指摘");
+        assert_eq!((f.severity, f.entity_ids.clone()), (Severity::Info, vec![w]));
+        assert!(f.message.starts_with("ケーブル W1 の芯 1"), "{}", f.message);
+    }
+
+    /// A run cable is listed among the loads with its core current and the allowable current of its size.
+    /// 区間ケーブルは、芯の電流と太さの許容電流を持つ項目として、負荷の一覧に並びます。
+    #[test]
+    fn a_cable_has_a_load_entry() {
+        let (s, w, _) = cabled(0.75, None, "2");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let l = r.loads.iter().find(|l| l.entity_id == w).expect("load");
+        assert_eq!((l.kind, l.limit, l.limit_kind), (LoadKind::Wire, Some(12.0), Some(LimitKind::WireAmpacity)));
+        assert!((l.amps - 2.0).abs() < 0.01, "{l:?}");
+    }
+
+    // ---- コイルと接点 ----
+
+    fn operate(refs: &[&str]) -> SimOptions {
+        SimOptions { operated: refs.iter().map(|r| r.to_string()).collect(), ..Default::default() }
+    }
+
+    fn coil(sheet: &mut Sheet, reference: &str, value: &str, a1: &str, a2: &str) -> EntityId {
+        part(sheet, "relay_coil", reference, value, &[], &[("A1", a1), ("A2", a2)])
+    }
+
+    fn contact(sheet: &mut Sheet, symbol_id: &str, reference: &str, a: &str, b: &str) -> EntityId {
+        part(sheet, symbol_id, reference, "", &[], &[("1", a), ("2", b)])
+    }
+
+    /// 押しボタン PB1 → コイル K1、K1 の a接点 → ランプ L1。
+    fn relay_circuit() -> Sheet {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        contact(&mut s, "pushbutton_no", "PB1", "P", "A");
+        coil(&mut s, "K1", "MY2N DC24V", "A", "N");
+        contact(&mut s, "relay_contact_no", "K1", "P", "L");
+        lamp(&mut s, "L", "0.5");
+        s
+    }
+
+    /// Pressing the button energizes the coil, and the make contact with the same reference closes and lights the lamp.
+    /// 押しボタンを操作するとコイルに電圧がかかり、同じ参照記号のa接点が閉じてランプが点灯します。
+    #[test]
+    fn an_energized_coil_closes_its_contact() {
+        let Some(r) = solve(&relay_circuit(), &operate(&["PB1"])) else { return };
+        assert!((amps(&r, "L1") - 0.5).abs() < 0.01, "{:?}", r.components);
+        assert_eq!(r.auto_operated, vec!["K1".to_string()]);
+        assert_eq!(r.operated, vec!["K1".to_string(), "PB1".to_string()]);
+    }
+
+    /// With nothing operated, no coil is energized and the lamp stays dark.
+    /// 何も操作していなければコイルに電圧はかからず、ランプは消えたままです。
+    #[test]
+    fn nothing_operates_at_rest() {
+        let Some(r) = solve(&relay_circuit(), &SimOptions::default()) else { return };
+        assert!(amps(&r, "L1") < 1e-3, "{:?}", r.components);
+        assert!(r.operated.is_empty() && r.auto_operated.is_empty());
+    }
+
+    /// The warning about open contacts lists only the contacts that are still open after the coils have acted.
+    /// 開いている接点の注意には、コイルが動いた後もまだ開いている接点だけを並べます。
+    #[test]
+    fn the_open_contact_warning_lists_the_final_state() {
+        let Some(rest) = solve(&relay_circuit(), &SimOptions::default()) else { return };
+        assert!(rest.warnings.iter().any(|w| w.starts_with("図面の状態で開いている接点: K1, PB1")), "{:?}", rest.warnings);
+        let Some(pressed) = solve(&relay_circuit(), &operate(&["PB1"])) else { return };
+        assert!(!pressed.warnings.iter().any(|w| w.contains("開いている接点")), "{:?}", pressed.warnings);
+    }
+
+    /// A self-holding relay operated by hand keeps its coil energized through its own contact.
+    /// 手で操作した自己保持のリレーは、自分の接点を通ってコイルに電圧がかかり続けます。
+    #[test]
+    fn a_self_holding_relay_stays_energized() {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        contact(&mut s, "pushbutton_no", "PB1", "P", "A");
+        contact(&mut s, "relay_contact_no", "K1", "P", "A");
+        let k = coil(&mut s, "K1", "", "A", "N");
+        let Some(r) = solve(&s, &operate(&["K1"])) else { return };
+        assert!((voltage_across(&r, k) - 24.0).abs() < 0.1);
+        assert_eq!(r.operated, vec!["K1".to_string()]);
+        assert!(r.auto_operated.is_empty());
+        assert!(!r.warnings.iter().any(|w| w.contains("コイルに電圧がかかっていません")), "{:?}", r.warnings);
+    }
+
+    /// An interlock works: while K1 is energized its break contact keeps K2 from picking up.
+    /// インターロックが働き、K1 に電圧がかかっている間は、K1 の b接点が K2 を動かしません。
+    #[test]
+    fn a_break_contact_interlocks_another_coil() {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        contact(&mut s, "pushbutton_no", "PB1", "P", "A");
+        coil(&mut s, "K1", "", "A", "N");
+        contact(&mut s, "relay_contact_nc", "K1", "P", "B");
+        coil(&mut s, "K2", "", "B", "N");
+        contact(&mut s, "relay_contact_no", "K2", "P", "L");
+        lamp(&mut s, "L", "0.5");
+        let Some(r) = solve(&s, &operate(&["PB1"])) else { return };
+        assert_eq!(r.auto_operated, vec!["K1".to_string()]);
+        assert!(amps(&r, "L1") < 1e-3, "{:?}", r.components);
+        assert!(finding(&r, "sim.contacts_unstable").is_none());
+    }
+
+    /// 2つの同じコイルを直列にした回路 (各コイルは 12V)。K1 の a接点がランプにつながる。
+    fn series_coils() -> Sheet {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        coil(&mut s, "K1", "DC24V", "P", "M");
+        coil(&mut s, "K2", "DC24V", "M", "N");
+        contact(&mut s, "relay_contact_no", "K1", "P", "L");
+        lamp(&mut s, "L", "0.5");
+        s
+    }
+
+    /// A coil that gets only half of its rated voltage does not operate its contact.
+    /// 定格の半分の電圧しかかからないコイルは、接点を動かしません。
+    #[test]
+    fn a_coil_at_half_voltage_does_not_operate() {
+        let Some(r) = solve(&series_coils(), &SimOptions::default()) else { return };
+        assert!(r.auto_operated.is_empty(), "{:?}", r.auto_operated);
+        assert!(amps(&r, "L1") < 1e-3);
+    }
+
+    /// 24V にコイル1つ (値 `value`) をつないだ図面。
+    fn lone_coil(value: &str) -> Sheet {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        coil(&mut s, "K1", value, "P", "N");
+        s
+    }
+
+    /// The rated voltage is read from the value field: a 48 V coil does not operate on a 24 V supply.
+    /// 定格電圧は値の欄から読むので、48V のコイルは 24V の電源では動きません。
+    #[test]
+    fn a_coil_rated_above_the_supply_does_not_operate() {
+        let Some(r) = solve(&lone_coil("DC48V"), &SimOptions::default()) else { return };
+        assert!(r.auto_operated.is_empty());
+    }
+
+    /// A coil operates at exactly 80 % of its rated voltage (24 V on a 30 V coil).
+    /// コイルは定格電圧のちょうど80%で動きます (30V のコイルに 24V)。
+    #[test]
+    fn a_coil_operates_at_eighty_percent_of_its_rating() {
+        let Some(r) = solve(&lone_coil("DC30V"), &SimOptions::default()) else { return };
+        assert_eq!(r.auto_operated, vec!["K1".to_string()]);
+    }
+
+    /// Only a direct voltage in the value is the coil rating; the alternating voltage of the contacts is ignored.
+    /// 値の欄の電圧のうち、コイルの定格として使うのは直流だけで、接点の交流の定格は使いません。
+    #[test]
+    fn the_coil_rating_is_the_direct_voltage() {
+        for (value, operates) in [
+            ("G2R-1 24VDC 10A 250VAC", true),
+            ("G2R-1 48VDC 10A 250VAC", false),
+            ("AC200V", true),
+            ("48V 100V", true),
+            ("48V", false),
+        ] {
+            let Some(r) = solve(&lone_coil(value), &SimOptions::default()) else { return };
+            assert_eq!(!r.auto_operated.is_empty(), operates, "{value}: {:?}", r.warnings);
+        }
+    }
+
+    /// A coil that has some voltage but less than it needs is named in a warning with both voltages.
+    /// 電圧がかかっているのに動作電圧に届かないコイルは、両方の電圧を示して注意します。
+    #[test]
+    fn a_coil_below_its_pickup_voltage_is_a_warning() {
+        let Some(r) = solve(&lone_coil("5A 250V"), &SimOptions::default()) else { return };
+        let message = "K1: コイルの電圧 24.0V が動作電圧 (200.0V = 定格 250V の80%) に届かないため、接点を切り替えていません";
+        assert!(r.warnings.iter().any(|w| w == message), "{:?}", r.warnings);
+    }
+
+    /// A coil that operates, one without voltage, and one operated by hand get no pickup warning.
+    /// 動作したコイル、電圧のないコイル、手で操作したコイルには、動作電圧の注意を出しません。
+    #[test]
+    fn a_coil_that_needs_no_notice_has_no_pickup_warning() {
+        let cases = [
+            (lone_coil("DC24V"), SimOptions::default()),
+            (relay_circuit(), SimOptions::default()),
+            (lone_coil("DC48V"), operate(&["K1"])),
+        ];
+        for (sheet, opts) in cases {
+            let Some(r) = solve(&sheet, &opts) else { return };
+            assert!(!r.warnings.iter().any(|w| w.contains("動作電圧")), "{:?}", r.warnings);
+        }
+    }
+
+    /// K1 から `stages` 段のリレーが、前の段のa接点で順に動く回路。
+    fn relay_chain(stages: usize) -> Sheet {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        coil(&mut s, "K1", "", "P", "N");
+        for i in 2..=stages {
+            let net = format!("A{i}");
+            contact(&mut s, "relay_contact_no", &format!("K{}", i - 1), "P", &net);
+            coil(&mut s, &format!("K{i}"), "", &net, "N");
+        }
+        s
+    }
+
+    /// Twelve relays that switch on one after another all operate, and the result is not called unstable.
+    /// 12個のリレーが順に動く回路は、すべて動作した状態に落ち着き、安定しないとは知らせません。
+    #[test]
+    fn a_chain_of_twelve_relays_settles() {
+        let Some(r) = solve(&relay_chain(12), &SimOptions::default()) else { return };
+        assert_eq!(r.auto_operated.len(), 12, "{:?}", r.auto_operated);
+        assert!(finding(&r, "sim.contacts_unstable").is_none(), "{:?}", r.findings);
+    }
+
+    /// When the limit is reached before any state repeats, the notice says how many times it was calculated.
+    /// 同じ状態に戻らないまま上限の回数に達したときは、計算した回数を示して最後の結果を表示します。
+    #[test]
+    fn reaching_the_limit_without_a_repeat_has_its_own_text() {
+        // K3 が切れている間は K1 が動き、K1 → K2 → K3 と順に動いた後、同じ順に切れる
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        for (symbol_id, from, to) in [("relay_contact_nc", "K3", "K1"), ("relay_contact_no", "K1", "K2"), ("relay_contact_no", "K2", "K3")] {
+            let net = format!("A{to}");
+            contact(&mut s, symbol_id, from, "P", &net);
+            coil(&mut s, to, "", &net, "N");
+        }
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let f = finding(&r, "sim.contacts_unstable").expect("指摘");
+        assert_eq!(f.message, "接点の状態が 5 回の計算で落ち着かなかったため、最後の計算結果を表示しています");
+        assert_eq!(f.severity, Severity::Warning);
+    }
+
+    /// A reference that is not on the sheet is a warning and is not listed among the operated devices.
+    /// 図面にない参照記号を指定すると注意を出し、操作した機器の一覧には入れません。
+    #[test]
+    fn unknown_references_are_warnings() {
+        let opts = SimOptions { open_switches: vec!["SW8".into()], ..operate(&["PB1", "SW9"]) };
+        let Some(r) = solve(&relay_circuit(), &opts) else { return };
+        for message in ["操作指定の参照記号 SW9 が図面にありません", "開路指定の参照記号 SW8 が図面にありません"] {
+            assert!(r.warnings.iter().any(|w| w == message), "{:?}", r.warnings);
+        }
+        assert_eq!(r.operated, vec!["K1".to_string(), "PB1".to_string()]);
+    }
+
+    /// A coil fed through its own break contact never settles: the run stops, keeps the last result and says so.
+    /// 自分の b接点で切れるコイルは状態が安定しないので、計算を打ち切って最後の結果を返し、そのことを知らせます。
+    #[test]
+    fn a_buzzer_circuit_stops_with_an_unstable_finding() {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        contact(&mut s, "relay_contact_nc", "K1", "P", "A");
+        let k = coil(&mut s, "K1", "", "A", "N");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let f = finding(&r, "sim.contacts_unstable").expect("指摘");
+        assert_eq!((f.severity, f.entity_ids.clone()), (Severity::Warning, vec![k]));
+        assert_eq!(
+            f.message,
+            "接点の状態が安定しないため、2回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください"
+        );
+        assert!(r.warnings.contains(&f.message), "{:?}", r.warnings);
+    }
+
+    /// Operating by hand a relay whose coil has no voltage is calculated as asked, with a warning.
+    /// コイルに電圧がかからないリレーを手で操作すると、指定どおりに計算して注意を出します。
+    #[test]
+    fn operating_an_unpowered_relay_is_a_warning() {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        coil(&mut s, "K1", "", "X", "N");
+        contact(&mut s, "relay_contact_no", "K1", "P", "L");
+        lamp(&mut s, "L", "0.5");
+        let Some(r) = solve(&s, &operate(&["K1"])) else { return };
+        assert!((amps(&r, "L1") - 0.5).abs() < 0.01);
+        assert!(
+            r.warnings.contains(&"K1: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)".to_string()),
+            "{:?}",
+            r.warnings
+        );
+    }
+
+    /// A device listed both as operated and as open stays open.
+    /// 操作と開路の両方に指定した機器は、開いたままです。
+    #[test]
+    fn open_wins_over_an_energized_coil() {
+        let opts = SimOptions { open_switches: vec!["K1".into()], ..operate(&["PB1"]) };
+        let Some(r) = solve(&relay_circuit(), &opts) else { return };
+        assert!(amps(&r, "L1") < 1e-3, "{:?}", r.components);
+    }
+
+    /// A device operated by its drawing attribute is listed among the operated ones.
+    /// 図面の属性で操作状態にした機器も、操作した機器の一覧に並びます。
+    #[test]
+    fn a_device_operated_by_attribute_is_listed() {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        part(&mut s, "switch_spst", "SW1", "", &[("sim_state", "operated")], &[("1", "P"), ("2", "L")]);
+        lamp(&mut s, "L", "0.5");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert_eq!(r.operated, vec!["SW1".to_string()]);
+        assert!(r.auto_operated.is_empty());
+    }
+
+    /// The assumptions say that contacts follow their coil once it has 80 % of its rated voltage.
+    /// 計算の前提には、定格電圧の80%以上がかかったコイルに接点が連動することを示します。
+    #[test]
+    fn the_assumptions_describe_the_coil_rule() {
+        let list = assumptions(ContactMode::AsDrawn);
+        assert!(list.iter().any(|a| a.contains("80%") && a.contains("コイル") && a.contains("リレーの数+2回")), "{list:?}");
+    }
+
+    // ---- 値の欄の定格と同梱シンボルの役割 ----
+
+    /// 電池 → ランプ L1 (値 `value`、属性 `attrs`)。
+    fn lamp_by_value(value: &str, attrs: &[(&str, &str)]) -> Sheet {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        part(&mut s, "lamp", "L1", value, attrs, &[("1", "P"), ("2", "N")]);
+        s
+    }
+
+    /// A lamp with a wattage in its value draws the watts divided by the volts.
+    /// 値の欄に電力があるランプは、電力を電圧で割った電流が流れます。
+    #[test]
+    fn a_lamp_draws_the_current_of_its_wattage() {
+        let Some(r) = solve(&lamp_by_value("24V 5W", &[]), &SimOptions::default()) else { return };
+        assert!((amps(&r, "L1") - 5.0 / 24.0).abs() < 0.001, "{:?}", r.components);
+    }
+
+    /// A lamp with a current in its value draws that current.
+    /// 値の欄に電流があるランプは、その電流が流れます。
+    #[test]
+    fn a_lamp_draws_the_current_in_its_value() {
+        let Some(r) = solve(&lamp_by_value("0.5A", &[]), &SimOptions::default()) else { return };
+        assert!((amps(&r, "L1") - 0.5).abs() < 0.001, "{:?}", r.components);
+    }
+
+    /// A part number in the value draws nothing and is not reported as an unreadable rating.
+    /// 値の欄が型番だけなら電流は流れず、読み取れない定格としても指摘しません。
+    #[test]
+    fn a_part_number_in_the_value_is_not_a_rating() {
+        let Some(r) = solve(&lamp_by_value("MY2N", &[]), &SimOptions::default()) else { return };
+        assert!(amps(&r, "L1") < 1e-3);
+        assert!(finding(&r, "sim.rating_unreadable").is_none(), "{:?}", r.findings);
+    }
+
+    /// The bundled battery reports an overload when the load draws more than its maximum current.
+    /// 同梱の電池は、負荷の電流が最大電流を超えると過負荷を指摘します。
+    #[test]
+    fn a_bundled_battery_above_its_maximum_current_is_a_finding() {
+        let mut s = sheet();
+        let bt = battery(&mut s, &[("i_max_a", "1")]);
+        lamp(&mut s, "P", "2");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let f = finding(&r, "sim.source_overload").expect("指摘");
+        assert_eq!((f.entity_ids.clone(), f.limit), (vec![bt], 1.0));
+        assert!((f.value - 2.0).abs() < 0.01, "{f:?}");
+        let l = r.loads.iter().find(|l| l.entity_id == bt).expect("load");
+        assert_eq!(l.limit_kind, Some(LimitKind::SourceMax));
+        assert!((l.ratio.unwrap() - 2.0).abs() < 0.01, "{l:?}");
+    }
+
+    /// 電池 → 長さ `length_m` の 0.3sq の電線 → ランプ (下限 20V)。`reversed` はランプの向きを逆にする。
+    fn far_lamp(length_m: f64, reversed: bool) -> Sheet {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        let (a, b) = if reversed { ("N", "L") } else { ("L", "N") };
+        part(&mut s, "lamp", "L1", "", &[("current_a", "2"), ("v_min", "20")], &[("1", a), ("2", b)]);
+        let w = Entity::Wire(Wire {
+            id: Uuid::new_v4(),
+            points: vec![Point::new(300.0, 10.0), Point::new(320.0, 10.0)],
+            color: String::new(),
+            sq: 0.3,
+            length_m: Some(length_m),
+            length_source: Default::default(),
+            part_no: None,
+            net: None,
+            net_fixed: false,
+            dashed: false,
+            weight_mm: None,
+        });
+        insert(&mut s, w);
+        label(&mut s, "P", Point::new(300.0, 10.0));
+        label(&mut s, "L", Point::new(320.0, 10.0));
+        s
+    }
+
+    /// A bundled lamp below its minimum voltage at the end of a long thin wire is a finding.
+    /// 長くて細い電線の先で下限の電圧に届かない同梱のランプは、指摘になります。
+    #[test]
+    fn a_bundled_load_below_its_minimum_voltage_is_a_finding() {
+        let Some(r) = solve(&far_lamp(100.0, false), &SimOptions::default()) else { return };
+        let f = finding(&r, "sim.load_voltage").expect("指摘");
+        assert!((f.value - (24.0 - 2.0 * 0.0175 * 100.0 / 0.3)).abs() < 0.1, "{f:?}");
+    }
+
+    /// A bundled lamp has no polarity, so connecting it the other way round with enough voltage is not a finding.
+    /// 同梱のランプには極性がないので、逆向きにつないでも電圧が足りていれば指摘しません。
+    #[test]
+    fn a_reversed_bundled_load_is_compared_by_absolute_voltage() {
+        let Some(r) = solve(&far_lamp(1.0, true), &SimOptions::default()) else { return };
+        assert!(finding(&r, "sim.load_voltage").is_none(), "{:?}", r.findings);
     }
 }

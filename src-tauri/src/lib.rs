@@ -514,6 +514,26 @@ fn run_verification(
     ))
 }
 
+/// `run_verification` の指摘に、回路計算の状態と計算の前提を添えて返す。
+#[tauri::command]
+fn run_verification_report(
+    state: State<AppState>,
+    sheet_id: Option<madake_core::SheetId>,
+) -> Result<madake_core::verify::VerifyReport, String> {
+    let engine = state.doc.engine.lock().unwrap();
+    let project = engine.project();
+    let Some(id) = sheet_id else {
+        return Ok(madake_core::verify::verify_project_report(project));
+    };
+    let sheet = project
+        .sheet(id)
+        .ok_or_else(|| format!("sheet not found: {id}"))?;
+    Ok(madake_core::verify::verify_sheet_report(
+        sheet,
+        &sheet_symbol_defs(sheet),
+    ))
+}
+
 #[tauri::command]
 fn import_dxf(
     state: State<AppState>,
@@ -1112,6 +1132,7 @@ pub fn run() {
             new_project,
             get_netlist,
             run_verification,
+            run_verification_report,
             search_parts,
             simulate_op,
             import_kicad,

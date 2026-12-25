@@ -383,8 +383,8 @@ defineExpose({ resize });
     </div>
     <div class="coord-bar">
       <span class="mono coord">{{ cursorText }}</span>
-      <span class="caption">{{ t("symbolEditor.gridHint") }}</span>
-      <span class="caption">{{ t("symbolEditor.pinHint") }}</span>
+      <span class="caption hint" :title="t('symbolEditor.gridHint')">{{ t("symbolEditor.gridHint") }}</span>
+      <span class="caption hint" :title="t('symbolEditor.pinHint')">{{ t("symbolEditor.pinHint") }}</span>
       <span class="spacer" />
       <label v-if="editor.tool === 'text'" class="text-field">
         <span class="caption">{{ t("symbolEditor.textValue") }}</span>
@@ -418,24 +418,32 @@ defineExpose({ resize });
   flex: none;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   padding: 6px 12px;
+  white-space: nowrap;
   border-top: 1px solid var(--ribbon-line);
   background: var(--card-bg);
 }
 .coord {
   font-size: 11px;
   color: var(--ui-text);
+  flex: none;
   min-width: 130px;
 }
 .caption {
   font-size: 10px;
   color: var(--ui-muted);
 }
+.hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .spacer {
   flex: 1;
 }
 .text-field {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
