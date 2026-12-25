@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**4747仕様項目**。
+全6領域・**4847仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -115,6 +115,22 @@
 - 「BUS.VBUS」のようなポートの接点の名前は、代わりのラベル名に借りない (その文字のラベルは図面に無いため)。 <sub>`contact_net_names_are_not_borrowed_for_labels`</sub>
 - 点の無い配線を残す線に指定しても、止まらずに飛ばす。 <sub>`a_kept_link_without_points_is_skipped`</sub>
 - どの短い線の候補も何かに触れるときは 2.5 mm のまっすぐな線を使い、検算がそれを断る (短い線のことを挙げて)。 <sub>`a_stub_with_no_free_candidate_is_refused_by_the_stub_check`</sub>
+
+### autosave
+
+- 内訳は、すべてのシートを合わせたシート数・配置した部品数・配線数になる。 <sub>`summary_counts_sheets_parts_and_wires`</sub>
+- 自動保存は図面を復元用のフォルダに残し、プロジェクトファイルは書き換えない。 <sub>`autosave_does_not_touch_the_project_file`</sub>
+- 同じファイルをもう一度自動保存すると、件数は増えず新しい内容に置き換わる。 <sub>`a_newer_autosave_replaces_the_older_one`</sub>
+- 一度も保存していない図面は起動ごとに別の項目になり、最後に保存した情報は持たない。 <sub>`an_unsaved_drawing_is_kept_per_session`</sub>
+- 元のファイルが無くなっていても一覧に残り、内容を読み込める。 <sub>`a_missing_original_file_does_not_hide_the_entry`</sub>
+- 壊れた復元用ファイルは「読み込めない」項目として並び、読み込むとエラーになる。 <sub>`a_broken_recovery_file_is_listed_as_unreadable`</sub>
+- 付帯情報が無くなった項目も、元のファイルが分からない図面として一覧に残る。 <sub>`a_missing_information_file_keeps_the_entry`</sub>
+- 破棄すると一覧から消え、もう一度破棄してもエラーにならない。 <sub>`discard_removes_the_entry`</sub>
+- 復元用のフォルダの外を指すidは受け付けない。 <sub>`an_id_outside_the_folder_is_rejected`</sub>
+- 復元用のフォルダがまだ無いときは、一覧は空になる。 <sub>`no_folder_means_no_entries`</sub>
+- ファイルの復元の選択肢は、現在のファイル・1つ前の保存・自動保存で、それぞれ読み込める。 <sub>`backup_choices_are_current_previous_and_autosave`</sub>
+- 一度だけ保存したファイルには、1つ前の保存も自動保存も並ばない。 <sub>`a_file_saved_once_has_only_the_current_choice`</sub>
+- 壊れた1つ前の保存は「読み込めない」選択肢として並ぶ。 <sub>`a_broken_previous_save_is_marked_unreadable`</sub>
 
 ### block
 
@@ -3087,9 +3103,9 @@
 - 保存時に設定ディレクトリが無ければ作成される。 <sub>`save_creates_the_settings_directory`</sub>
 - 空白の実行ファイルパスは保存されず正規化で除去される。 <sub>`normalized_drops_blank_paths`</sub>
 - 設定ファイルパスは環境変数の上書きに従う。 <sub>`settings_path_honors_the_env_override`</sub>
-- UIの既定言語は英語 (en)。 <sub>`default_language_is_english`</sub>
-- 言語フィールド追加前に保存された設定ファイルは英語 (en) として読み込まれる。 <sub>`old_settings_file_without_language_loads_as_english`</sub>
-- 言語タグは正規化で小文字になり、空白だけの入力は英語 (en) に戻る。 <sub>`language_is_normalized_to_lowercase_and_blank_becomes_english`</sub>
+- 利用者が言語を選ぶまでは言語を保存せず、画面はシステムの言語で表示される。 <sub>`default_language_is_unset_so_the_system_language_is_used`</sub>
+- 言語フィールド追加前に保存された設定ファイルは、言語を選んでいない状態として読み込まれる。 <sub>`old_settings_file_without_language_loads_with_no_language_chosen`</sub>
+- 言語タグは正規化で小文字になり、空白だけの入力は「言語を選んでいない」状態に戻る。 <sub>`language_is_normalized_to_lowercase_and_blank_becomes_unset`</sub>
 - 言語の選択は保存して読み直しても保持される。 <sub>`language_round_trips_through_save_and_load`</sub>
 - 既定では追加の知識ファイルは未設定(同梱の規格ノートだけを使う)。 <sub>`default_knowledge_path_is_unset`</sub>
 - 知識ファイルの項目が無い旧い設定ファイルは、未設定として読み込まれる。 <sub>`old_settings_file_without_knowledge_path_loads_unset`</sub>
@@ -3120,6 +3136,8 @@
 - 既定図枠のidは前後の空白が取り除かれ、空欄は空のidではなく「既定なし」になる。 <sub>`default_frame_template_is_trimmed_and_blank_means_unset`</sub>
 - 選んだ既定の図枠テンプレートは、設定を保存して読み直しても残っている。 <sub>`default_frame_template_round_trips_through_save_and_load`</sub>
 - 既定では起動時に新しい版を確認する。この項目が無かった頃の設定ファイルも「確認する」として読む。 <sub>`update_checks_are_on_by_default_and_for_old_settings_files`</sub>
+- 既定では5分ごとに自動保存する。この項目が無かった頃の設定ファイルも同じになる。 <sub>`autosave_is_on_every_five_minutes_by_default_and_for_old_settings_files`</sub>
+- 自動保存の間隔が1〜60分の外なら、範囲の端に直される。 <sub>`autosave_interval_is_kept_between_1_and_60_minutes`</sub>
 
 ### tool_bridge
 
@@ -4250,6 +4268,16 @@
 - 画像は読み込まず、代替文字を表示したリンクにする <sub>`reply markdown`</sub>
 - 外部で開いてよいURLはhttp(s)だけ <sub>`reply markdown`</sub>
 
+### TerminalCheckList
+
+- 端子台チェックの指摘は、1件ごとに重要度の印、内容の文、対象の説明を表示する <sub>`terminal block check findings`</sub>
+- 指摘の文に内部のコード(terminal.unconnected など)は表示しない <sub>`terminal block check findings`</sub>
+- 知らないコードの指摘も、汎用の文と説明で表示する <sub>`terminal block check findings`</sub>
+- 指摘が1件も無いときは、一覧を表示しない <sub>`terminal block check findings`</sub>
+- チェック結果は、指摘の配列でも、配列を包んだ形でも読める <sub>`check result shapes`</sub>
+- 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
+- 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
+
 ### deadControls
 
 - プロジェクトマネージャーのツールバーは「シートを追加」と「プロジェクトを開く」だけを表示する <sub>`controls without a function`</sub>
@@ -4269,6 +4297,10 @@
 - 知らないコードには汎用の文を出す。 <sub>`diagnostic titles`</sub>
 - 内部コードそのものを画面の文として返すことはない。 <sub>`diagnostic titles`</sub>
 - 知らない重さには中立の印を付ける。 <sub>`diagnostic titles`</sub>
+
+### dialogFooter
+
+- どのダイアログとポップオーバーでも、フッタは実行するボタン(保存、適用、OKなど)を先に、「キャンセル」をその右に並べる <sub>`dialog footers`</sub>
 
 ### ファイル操作のショートカット
 
@@ -4333,9 +4365,26 @@
 - 1本線のケーブル (run_cable) のプロパティを書き換えても、種類・区間・芯の行き先はそのまま残る <sub>`cableUpdateCommand`</sub>
 - 銘板の文字・文字高・位置・追従・型番を1回のupdate_entityで書き、空の2行目は付けない <sub>`nameplateUpdateCommand`</sub>
 - 文字高が正の数でなければ、また何も変えていなければ図面を変えない <sub>`nameplateUpdateCommand`</sub>
+- 編集できる項目が無い要素(ジャンクション、寸法、盤の凡例表、電線品番の凡例)では「適用」ボタンを表示しない <sub>`hasApplicableProperties`</sub>
+- 編集できる項目がある要素(配線、シンボル、テキスト、盤の部品など)では「適用」ボタンを表示する <sub>`hasApplicableProperties`</sub>
+- プロパティの「シンボル」欄には、内部のidではなくシンボルの名称を表示する(日本語の画面では日本語名) <sub>`symbolDisplayName`</sub>
+- ライブラリに無いシンボルは、見分けられるようにidをそのまま表示する <sub>`symbolDisplayName`</sub>
+
+### recoveryScreens
+
+- ファイル名とフォルダ、選んだ行の内訳、3つのボタンを表示する <sub>`recovery dialog`</sub>
+- 一度も保存していない図面は、その旨を表示し、最後に保存した日時は「なし」になる <sub>`recovery dialog`</sub>
+- 読み込めない行は「読み込めません」と表示し、チェックできず、復元ボタンを押せない <sub>`recovery dialog`</sub>
+- ファイル名を題に出し、3種類の行と注意書き、2つのボタンを表示する <sub>`backup restore dialog`</sub>
+- 自動保存できていれば、時刻つきの「自動保存済み」を表示する <sub>`save state in the title bar`</sub>
+- 自動保存のあとに変更すると「未保存の変更があります」に戻る <sub>`save state in the title bar`</sub>
+- 保存に失敗すると「保存できませんでした」を表示する <sub>`save state in the title bar`</sub>
+- ホームタブに「復元」グループと「バックアップから復元...」を表示する <sub>`ribbon and settings`</sub>
+- 設定の「一般」に自動保存のオンオフと間隔があり、.bakを止めるチェックは置かない <sub>`ribbon and settings`</sub>
 
 ### ribbonCleanup
 
+- 「管理」タブのライブラリには、ユーザーのマクロを置くフォルダを開く「マクロのフォルダ」がある <sub>`ribbon`</sub>
 - 機能のない操作(部品DB管理・表題欄の編集・型番から挿入・複数母線・トリムなど)はリボンに表示しない <sub>`ribbon`</sub>
 - 選択ツールに切り替える大ボタンの表示名は「選択」になる <sub>`ribbon`</sub>
 - どのタブを開いても、押せるボタンが少なくとも1つ表示される <sub>`ribbon`</sub>
@@ -4358,6 +4407,8 @@
 - 変更があれば、保存先が未定でも「未保存」になる <sub>`title bar save state`</sub>
 - 一度も保存していない変更の無い図面には、状態を表示しない <sub>`title bar save state`</sub>
 - 文書名は開いているファイル名で、無ければプロジェクト名に拡張子を付ける <sub>`title bar save state`</sub>
+- 変更のあとに自動保存できていれば「自動保存済み」になる <sub>`title bar save state`</sub>
+- 保存に失敗すると、ほかの状態より先に「保存できませんでした」になる <sub>`title bar save state`</sub>
 
 ### sheetLabel
 
@@ -4466,6 +4517,8 @@
 - シートが無ければダイアログを出さずにログで案内する <sub>`file menu: シートの書き出し`</sub>
 - 書き出しに失敗したら理由をログに出す <sub>`file menu: シートの書き出し`</sub>
 - DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」をコマンドログに出す <sub>`file menu: シートの書き出し`</sub>
+- DXFやKiCadへの書き出しで書き出せなかった要素があると、警告のトーストで内容を表示する <sub>`file menu: シートの書き出し`</sub>
+- すべて書き出せたときは、トーストを表示しない <sub>`file menu: シートの書き出し`</sub>
 - 配線レイヤが決まらなかったDXF読み込みは、候補のレイヤ名をログで知らせて覚えておく <sub>`file menu: DXFの配線レイヤ`</sub>
 - 選んだレイヤで読み直すと、同じファイルをそのレイヤだけを配線として読み込む <sub>`file menu: DXFの配線レイヤ`</sub>
 - 直前のDXF読み込みが無ければ読み直しは何もしない <sub>`file menu: DXFの配線レイヤ`</sub>
@@ -4482,6 +4535,9 @@
 - 保存に失敗すると、理由と「名前を付けて保存」の操作を持つエラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
 - トーストには内部のエラー文字列を表示せず、ログにだけ残す <sub>`file menu: 失敗のトースト`</sub>
 - ファイルを開けなかったときは、エラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
+- KiCadやDXFの読み込みが終わると、読み込んだ件数をトーストで表示する <sub>`file menu: 失敗のトースト`</sub>
+- 読み込まなかった種類や注意があるときは、閉じるまで残る警告のトーストで内容を表示する <sub>`file menu: 失敗のトースト`</sub>
+- 読み込まなかった種類が多いときは、先頭の3件と残りの件数を表示する <sub>`file menu: 失敗のトースト`</sub>
 - 部品表の書き出しに失敗したときは、エラーのトーストを表示する <sub>`file menu: 失敗のトースト`</sub>
 
 ### logText
@@ -4547,7 +4603,11 @@
 
 ### i18n
 
-- UIの既定言語は英語で、フォールバックも英語 <sub>`i18n`</sub>
+- 英語のシステムでは英語で起動し、訳のない文言も英語で表示する <sub>`i18n`</sub>
+- どのカタログでも、ショートカットは「Cmd+Z」の形で書く(表示のときにOSの修飾キーへ置き換える。「⌘」「Ctrl+」「Strg+」の直書きは不可) <sub>`i18n`</sub>
+- 言語をまだ選んでいない設定(空)はシステムの言語で表示し、日本語のシステムでは日本語になる <sub>`i18n`</sub>
+- 設定で選んだ言語は、システムの言語より優先する <sub>`i18n`</sub>
+- 設定の言語が未対応の値なら、システムの言語にかかわらず英語で表示する <sub>`i18n`</sub>
 - 実装済みロケールは英語・日本語・中国語・スペイン語・フランス語・ドイツ語の6つ <sub>`i18n`</sub>
 - 全ロケールのカタログは英語とキーが完全に一致する(訳し漏れ・余分なキーをCIで検出) <sub>`i18n`</sub>
 - どのカタログでも文字列は空にできない(キーだけ足して訳し忘れることを防ぐ) <sub>`i18n`</sub>
@@ -4556,7 +4616,21 @@
 - 複数形の文(`|`区切り)は英語と同じ数の形を持つ <sub>`i18n`</sub>
 - コネクタの13種類はどれも全ロケールに表示名がある (ピン表エディタの選択肢) <sub>`i18n`</sub>
 - 言語名は各言語の自称で表示される(英語に翻訳しない) <sub>`i18n`</sub>
-- 言語タグは大文字・余白があっても解決でき、未知・空の値は英語になる <sub>`i18n`</sub>
+- 言語タグは大文字・余白があっても解決でき、未知の値は英語になる <sub>`i18n`</sub>
+
+### platform
+
+- macOSでは、ショートカットを「Cmd+Z」のように表示する <sub>`shortcut labels`</sub>
+- WindowsとLinuxでは、同じショートカットを「Ctrl+Z」のように表示する <sub>`shortcut labels`</sub>
+- 1つの文にショートカットが複数あっても、すべてOSの表記になる <sub>`shortcut labels`</sub>
+- ショートカットを含まない文は、どのOSでも変わらない <sub>`shortcut labels`</sub>
+- macOSとiPadはCmdを使う環境、WindowsとLinuxはCtrlを使う環境と判定する <sub>`host environment`</sub>
+- システムの言語は優先順の一覧で読み、一覧が無ければ単独の言語を使う <sub>`host environment`</sub>
+- テストの実行中は、実行するOSや言語にかかわらずmacOS・英語として扱う <sub>`host environment`</sub>
+- 日本語のシステムでは、初回から日本語で表示する <sub>`system language`</sub>
+- 地域や文字の指定が付いた言語は、言語の部分だけで選ぶ <sub>`system language`</sub>
+- 最優先の言語が未対応なら、次に優先する対応済みの言語で表示する <sub>`system language`</sub>
+- 対応済みの言語が1つも無いシステムでは、英語で表示する <sub>`system language`</sub>
 
 ### chat
 
@@ -4786,6 +4860,18 @@
 - 「プロジェクトに保存」を外して生成すると、設定は保存しない <sub>`PLC I/O sheet generation settings`</sub>
 - 未保存の編集があれば、生成の前に割付表を保存する (図面のラベルが下書きと一致する) <sub>`PLC I/O sheet generation settings`</sub>
 - 部品DBに無い型番のモジュールは、種別どおりの既定のアドレス体系 (三菱) で扱う <sub>`PLC I/O sheet generation settings`</sub>
+- 保存していない編集があるまま閉じると、表の名前を示して保存するかを確認する <sub>`PLC I/O editor with unsaved changes`</sub>
+- 確認で「保存」を選ぶと、割付表を保存してから閉じる <sub>`PLC I/O editor with unsaved changes`</sub>
+- 保存に失敗したら閉じずに、入力した内容とエラーを残す <sub>`PLC I/O editor with unsaved changes`</sub>
+- 確認で「保存しない」を選ぶと、何も保存せずに閉じる <sub>`PLC I/O editor with unsaved changes`</sub>
+- 確認で「キャンセル」を選ぶと、表は開いたままで入力した内容も残る <sub>`PLC I/O editor with unsaved changes`</sub>
+- 編集していなければ、確認せずにそのまま閉じる <sub>`PLC I/O editor with unsaved changes`</sub>
+- 保存していない編集があるまま別のモジュールを選ぶと、切り替える前に保存するかを確認する <sub>`PLC I/O editor with unsaved changes`</sub>
+- モジュールの切り替えで「保存」を選ぶと、元のモジュールの表を保存してから切り替える <sub>`PLC I/O editor with unsaved changes`</sub>
+- モジュールの切り替えで保存に失敗したら、切り替えずに入力した内容を残す <sub>`PLC I/O editor with unsaved changes`</sub>
+- モジュールの切り替えで「保存しない」を選ぶと、何も保存せずに切り替える <sub>`PLC I/O editor with unsaved changes`</sub>
+- モジュールの切り替えで「キャンセル」を選ぶと、元のモジュールと入力した内容が残る <sub>`PLC I/O editor with unsaved changes`</sub>
+- 編集していなければ、確認せずにそのままモジュールを切り替える <sub>`PLC I/O editor with unsaved changes`</sub>
 
 ### プロジェクトファイル (開く/保存/最近使ったファイル)
 
@@ -4872,6 +4958,35 @@
 - プロバイダの状態からGeminiのモデルとキーの保存状況が分かる <sub>`Google Gemini provider`</sub>
 - キーが弾かれたときは、接続テストがGemini用の区分つきで失敗を返す <sub>`Google Gemini provider`</sub>
 
+### recovery
+
+- 未保存の変更があるときだけ、5分ごとに自動保存する <sub>`recovery store: autosave timer`</sub>
+- 前の自動保存から変更が無ければ、書き直さない <sub>`recovery store: autosave timer`</sub>
+- 「自動保存する」をオフにすると、変更があっても書かない <sub>`recovery store: autosave timer`</sub>
+- 間隔を変えると、新しい間隔で自動保存する <sub>`recovery store: autosave timer`</sub>
+- 自動保存に失敗したら、理由を知らせるトーストを1回だけ出す <sub>`recovery store: autosave timer`</sub>
+- 保存できたら、この図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
+- 保存に失敗したら自動保存を残し、失敗の状態にする。次の保存が成功すると解除する <sub>`recovery store: when the entry is removed`</sub>
+- 新規作成で図面が入れ替わったら、前の図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
+- 画面の外から図面が入れ替わったときは、前の図面の自動保存を残す <sub>`recovery store: when the entry is removed`</sub>
+- ウィンドウを閉じることが確定したら、この図面の自動保存を削除する <sub>`recovery store: when the entry is removed`</sub>
+- いまの図面の自動保存を破棄すると、「自動保存済み」ではなくなる <sub>`recovery store: when the entry is removed`</sub>
+- 保存の最中に書き終わった自動保存は、残さず削除する <sub>`recovery store: when the entry is removed`</sub>
+- 自動保存が残っていなければ、起動時にダイアログを出さない <sub>`recovery store: startup dialog`</sub>
+- 自動保存が残っていれば、起動時に1回だけダイアログを出し、読めるものにすべてチェックを付ける <sub>`recovery store: startup dialog`</sub>
+- 読み込めない行はチェックできず、復元もできない <sub>`recovery store: startup dialog`</sub>
+- 破棄すると指定した自動保存を削除し、残りが無くなればダイアログを閉じる <sub>`recovery store: startup dialog`</sub>
+- 復元した図面は、元の保存先を持つ未保存の状態で開き、自動保存はまだ残る <sub>`recovery store: restore`</sub>
+- 未保存の変更の確認でキャンセルすると、図面は入れ替わらない <sub>`recovery store: restore`</sub>
+- 確認で「保存」して自動保存が消えても、復元した内容をすぐに自動保存し直す <sub>`recovery store: restore`</sub>
+- 読み込みに失敗したら、図面は変えずに理由をトーストで知らせる <sub>`recovery store: restore`</sub>
+- 「バックアップから復元」は1つ前の保存を最初に選んだ状態で開く <sub>`recovery store: restore from backup`</sub>
+- 選んだバックアップを、元の保存先を持つ未保存の状態で開き、ファイルには書かない <sub>`recovery store: restore from backup`</sub>
+- 自動保存を選んで復元すると、自動保存がオフでも、次に保存したときにその自動保存を削除する <sub>`recovery store: restore from backup`</sub>
+- 読み込めないバックアップは選べない <sub>`recovery store: restore from backup`</sub>
+- 一度も保存していない図面では、残っている自動保存があれば「図面の復元」を開く <sub>`recovery store: restore from backup`</sub>
+- 一度も保存していない図面で自動保存も無ければ、バックアップが無いことを知らせる <sub>`recovery store: restore from backup`</sub>
+
 ### 帳票 (部品表 / 電線リスト)
 
 - 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図 の9つ <sub>`report generation dialog store`</sub>
@@ -4910,6 +5025,7 @@
 
 ### AI設定
 
+- 既定では表示言語を選んでいない状態(空)で、画面はシステムの言語で表示される <sub>`settings store`</sub>
 - 既定値は自動適用・図面自動読み取りがON <sub>`settings store`</sub>
 - 図枠テンプレートのグローバル既定は初期状態では未設定(新しい図面は同梱のJIS A3図枠で始まる) <sub>`settings store`</sub>
 - 図枠選択ダイアログの「グローバル既定」は設定として保存され、以降の表示にも残る <sub>`settings store`</sub>
@@ -5024,6 +5140,8 @@
 - 図面が外から変わったら (undoやAIの編集) グリッドを取り直し、古いチェック結果は捨てる <sub>`terminal strip editor store`</sub>
 - 端子台エディタを閉じている間は図面が変わっても読み込みに行かない <sub>`terminal strip editor store`</sub>
 - 端子台チェックの結果は重大度ごとの件数に整形される <sub>`terminal strip editor store`</sub>
+- 端子台チェックの指摘は、エラー、警告、情報の順に並べて1件ずつ表示できる形で保持する <sub>`terminal strip editor store`</sub>
+- チェック結果が一覧を包んだ形で届いても、説明文の無い指摘があっても、指摘を表示できる <sub>`terminal strip editor store`</sub>
 - 問題が1件も無ければチェックは「問題なし」になる <sub>`terminal strip editor store`</sub>
 - 端子台を切り替えると選択と直前のチェック結果は消える <sub>`terminal strip editor store`</sub>
 - 端子台が1つも無いシートでは行が空になり、生成もチェックもできない <sub>`terminal strip editor store`</sub>

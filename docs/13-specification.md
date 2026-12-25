@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4747 specification clauses** across 6 areas.
+**4847 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -115,6 +115,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Port-contact names such as "BUS.VBUS" are never borrowed as a fallback label name, because no label with that text is on the sheet. <sub>`contact_net_names_are_not_borrowed_for_labels`</sub>
 - A kept link whose wire has no points is skipped instead of panicking. <sub>`a_kept_link_without_points_is_skipped`</sub>
 - When every stub candidate would touch something, the plain 2.5 mm stub is used and the stub check then refuses it, naming the stub. <sub>`a_stub_with_no_free_candidate_is_refused_by_the_stub_check`</sub>
+
+### autosave
+
+- The summary counts the sheets, the placed parts and the wires of every sheet. <sub>`summary_counts_sheets_parts_and_wires`</sub>
+- Autosaving keeps the drawing in the recovery folder and leaves the project file as it was. <sub>`autosave_does_not_touch_the_project_file`</sub>
+- A newer autosave of the same file replaces the older one instead of adding a second entry. <sub>`a_newer_autosave_replaces_the_older_one`</sub>
+- A drawing that was never saved gets its own entry per session, with no last-saved information. <sub>`an_unsaved_drawing_is_kept_per_session`</sub>
+- An entry whose original file was removed is still listed and can be loaded. <sub>`a_missing_original_file_does_not_hide_the_entry`</sub>
+- A broken recovery file is listed as unreadable and loading it is an error. <sub>`a_broken_recovery_file_is_listed_as_unreadable`</sub>
+- An entry that lost its information file is still listed, as a drawing with no original file. <sub>`a_missing_information_file_keeps_the_entry`</sub>
+- Discarding removes the entry, and discarding it again is not an error. <sub>`discard_removes_the_entry`</sub>
+- An id that points outside the recovery folder is rejected. <sub>`an_id_outside_the_folder_is_rejected`</sub>
+- With no recovery folder yet, the list is empty. <sub>`no_folder_means_no_entries`</sub>
+- The restore choices for a file are the file itself, the previous save and the autosave, each loadable. <sub>`backup_choices_are_current_previous_and_autosave`</sub>
+- A file saved only once offers no previous save and no autosave. <sub>`a_file_saved_once_has_only_the_current_choice`</sub>
+- A broken previous save is offered as unreadable. <sub>`a_broken_previous_save_is_marked_unreadable`</sub>
 
 ### block
 
@@ -3087,9 +3103,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Saving creates the settings directory if needed. <sub>`save_creates_the_settings_directory`</sub>
 - Blank executable paths are normalized away instead of being stored. <sub>`normalized_drops_blank_paths`</sub>
 - The settings path honors its environment-variable override. <sub>`settings_path_honors_the_env_override`</sub>
-- The default UI language is English. <sub>`default_language_is_english`</sub>
-- A settings file saved before the language field existed loads with English. <sub>`old_settings_file_without_language_loads_as_english`</sub>
-- Normalization lowercases the language tag and turns blank input into English. <sub>`language_is_normalized_to_lowercase_and_blank_becomes_english`</sub>
+- Until the user picks a language, no language is stored, so the screen follows the system language. <sub>`default_language_is_unset_so_the_system_language_is_used`</sub>
+- A settings file saved before the language field existed loads with no language chosen. <sub>`old_settings_file_without_language_loads_with_no_language_chosen`</sub>
+- Normalization lowercases the language tag and turns blank input into "no language chosen". <sub>`language_is_normalized_to_lowercase_and_blank_becomes_unset`</sub>
 - The language choice survives a save/load round trip. <sub>`language_round_trips_through_save_and_load`</sub>
 - By default no extra knowledge file is configured (only the bundled standards note is used). <sub>`default_knowledge_path_is_unset`</sub>
 - A settings file saved before the knowledge-file field existed loads with it unset. <sub>`old_settings_file_without_knowledge_path_loads_unset`</sub>
@@ -3120,6 +3136,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The default frame template id is trimmed, and an empty entry means "no default" rather than an empty id. <sub>`default_frame_template_is_trimmed_and_blank_means_unset`</sub>
 - The chosen default frame template is still there after saving and reloading the settings. <sub>`default_frame_template_round_trips_through_save_and_load`</sub>
 - Out of the box the app checks for a newer version at startup; a settings file written before the option existed also checks. <sub>`update_checks_are_on_by_default_and_for_old_settings_files`</sub>
+- Out of the box the drawing is autosaved every 5 minutes; a settings file written before the options existed does the same. <sub>`autosave_is_on_every_five_minutes_by_default_and_for_old_settings_files`</sub>
+- An autosave interval outside 1 to 60 minutes is brought back into that range. <sub>`autosave_interval_is_kept_between_1_and_60_minutes`</sub>
 
 ### tool_bridge
 
@@ -4250,6 +4268,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not load images; an image becomes a link labelled with its alt text <sub>`reply markdown`</sub>
 - treats only http(s) URLs as safe to open externally <sub>`reply markdown`</sub>
 
+### TerminalCheckList
+
+- shows each finding with its severity mark, a sentence and the detail <sub>`terminal block check findings`</sub>
+- does not print the internal code in the text of a finding <sub>`terminal block check findings`</sub>
+- shows a finding with an unknown code using the generic sentence <sub>`terminal block check findings`</sub>
+- shows no list when there are no findings <sub>`terminal block check findings`</sub>
+- reads a plain list of findings and a wrapped list <sub>`check result shapes`</sub>
+- treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
+- treats an unreadable result as no findings <sub>`check result shapes`</sub>
+
 ### deadControls
 
 - shows only add sheet and open in the project manager toolbar <sub>`controls without a function`</sub>
@@ -4269,6 +4297,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows the generic sentence for an unknown code <sub>`diagnostic titles`</sub>
 - never returns the raw code <sub>`diagnostic titles`</sub>
 - marks an unknown severity with a neutral mark <sub>`diagnostic titles`</sub>
+
+### dialogFooter
+
+- puts the action button first and Cancel to its right in every dialog and popover <sub>`dialog footers`</sub>
 
 ### File keyboard shortcuts
 
@@ -4333,9 +4365,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the kind, run and core ends of a single-line cable <sub>`cableUpdateCommand`</sub>
 - writes text, height, position, following and part in one update without an empty second line <sub>`nameplateUpdateCommand`</sub>
 - sends nothing for a non-positive text height or when nothing changed <sub>`nameplateUpdateCommand`</sub>
+- offers no Apply button for elements that have nothing to edit <sub>`hasApplicableProperties`</sub>
+- offers the Apply button for elements with editable fields <sub>`hasApplicableProperties`</sub>
+- shows the symbol's name instead of its internal id <sub>`symbolDisplayName`</sub>
+- falls back to the id for a symbol that is not in the library <sub>`symbolDisplayName`</sub>
+
+### recoveryScreens
+
+- shows the file, the content comparison and the three buttons <sub>`recovery dialog`</sub>
+- marks a drawing never saved and shows no last-saved time <sub>`recovery dialog`</sub>
+- disables an unreadable row and the restore button <sub>`recovery dialog`</sub>
+- lists the three choices with a warning and two buttons <sub>`backup restore dialog`</sub>
+- shows the autosave time <sub>`save state in the title bar`</sub>
+- goes back to unsaved after a further change <sub>`save state in the title bar`</sub>
+- shows that saving failed <sub>`save state in the title bar`</sub>
+- has the restore group on the Home tab <sub>`ribbon and settings`</sub>
+- offers autosave on/off and the interval in the general settings, with no .bak switch <sub>`ribbon and settings`</sub>
 
 ### ribbonCleanup
 
+- offers a button that opens the user macro folder in the library group of the Manage tab <sub>`ribbon`</sub>
 - does not show any button without a working function <sub>`ribbon`</sub>
 - labels the button that switches to the select tool as Select <sub>`ribbon`</sub>
 - has at least one button on every tab <sub>`ribbon`</sub>
@@ -4358,6 +4407,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - is unsaved when there are changes, even without a file <sub>`title bar save state`</sub>
 - shows nothing for a new drawing that has no changes <sub>`title bar save state`</sub>
 - uses the file name, or the project name with the extension <sub>`title bar save state`</sub>
+- shows autosaved when the unsaved changes are already autosaved <sub>`title bar save state`</sub>
+- shows the failure before any other state <sub>`title bar save state`</sub>
 
 ### sheetLabel
 
@@ -4466,6 +4517,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - without an open sheet the export logs a hint and shows no dialog <sub>`file menu: シートの書き出し`</sub>
 - a failed export is logged with its reason <sub>`file menu: シートの書き出し`</sub>
 - a DXF or KiCad export logs what it wrote per kind and what it could not write <sub>`file menu: シートの書き出し`</sub>
+- an export that could not write everything shows what was left out in a warning toast <sub>`file menu: シートの書き出し`</sub>
+- an export that wrote everything shows no toast <sub>`file menu: シートの書き出し`</sub>
 - a DXF import with no wire layer logs the candidate layers and remembers them <sub>`file menu: DXFの配線レイヤ`</sub>
 - re-importing with a chosen wire layer reads the same file with only that layer as wires <sub>`file menu: DXFの配線レイヤ`</sub>
 - re-importing does nothing when no DXF import is remembered <sub>`file menu: DXFの配線レイヤ`</sub>
@@ -4482,6 +4535,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a failed save raises an error toast that offers Save As <sub>`file menu: 失敗のトースト`</sub>
 - keeps the internal error text out of the toast and in the log <sub>`file menu: 失敗のトースト`</sub>
 - a failed open raises an error toast <sub>`file menu: 失敗のトースト`</sub>
+- an import shows the imported counts in a toast <sub>`file menu: 失敗のトースト`</sub>
+- an import that skipped something shows what was skipped in a warning toast <sub>`file menu: 失敗のトースト`</sub>
+- lists the first three skipped kinds and counts the rest <sub>`file menu: 失敗のトースト`</sub>
 - a failed BOM export raises an error toast <sub>`file menu: 失敗のトースト`</sub>
 
 ### logText
@@ -4547,7 +4603,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### i18n
 
-- defaults to English and falls back to English <sub>`i18n`</sub>
+- starts in English on an English system and falls back to English <sub>`i18n`</sub>
+- writes shortcuts as Cmd+key in every catalog so they can follow the platform <sub>`i18n`</sub>
+- follows the system language while no language has been chosen <sub>`i18n`</sub>
+- prefers the chosen language over the system language <sub>`i18n`</sub>
+- shows English for an unsupported language setting <sub>`i18n`</sub>
 - ships English, Japanese, Chinese, Spanish, French and German catalogs <sub>`i18n`</sub>
 - keeps every catalog key-identical to the English one <sub>`i18n`</sub>
 - rejects empty strings in any catalog <sub>`i18n`</sub>
@@ -4557,6 +4617,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - names every connector kind in every locale <sub>`i18n`</sub>
 - shows each language name as its own endonym <sub>`i18n`</sub>
 - resolves language tags leniently and falls back to English for unknown values <sub>`i18n`</sub>
+
+### platform
+
+- shows shortcuts with Cmd on macOS <sub>`shortcut labels`</sub>
+- shows the same shortcuts with Ctrl on Windows and Linux <sub>`shortcut labels`</sub>
+- converts every shortcut in one message <sub>`shortcut labels`</sub>
+- leaves text without shortcuts unchanged <sub>`shortcut labels`</sub>
+- treats macOS and iPad as Cmd platforms and Windows and Linux as Ctrl platforms <sub>`host environment`</sub>
+- reads the system languages in order of preference <sub>`host environment`</sub>
+- is fixed to macOS and English while tests run <sub>`host environment`</sub>
+- starts in Japanese on a Japanese system <sub>`system language`</sub>
+- matches on the language part of a regional tag <sub>`system language`</sub>
+- falls through to the next preferred language that is supported <sub>`system language`</sub>
+- starts in English when no system language is supported <sub>`system language`</sub>
 
 ### chat
 
@@ -4786,6 +4860,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not save the settings when saving with the project is unchecked <sub>`PLC I/O sheet generation settings`</sub>
 - saves the pending edits before generating the sheet <sub>`PLC I/O sheet generation settings`</sub>
 - falls back to the default address style when the module is not in the parts library <sub>`PLC I/O sheet generation settings`</sub>
+- asks whether to save, naming the table, before closing with unsaved edits <sub>`PLC I/O editor with unsaved changes`</sub>
+- saves the table and then closes when the user chooses to save <sub>`PLC I/O editor with unsaved changes`</sub>
+- stays open with the edits when saving fails on close <sub>`PLC I/O editor with unsaved changes`</sub>
+- closes without saving when the user chooses not to save <sub>`PLC I/O editor with unsaved changes`</sub>
+- keeps the table open with its edits when the user cancels closing <sub>`PLC I/O editor with unsaved changes`</sub>
+- closes without asking when nothing was edited <sub>`PLC I/O editor with unsaved changes`</sub>
+- asks whether to save before switching to another module with unsaved edits <sub>`PLC I/O editor with unsaved changes`</sub>
+- saves the current module and then switches when the user chooses to save <sub>`PLC I/O editor with unsaved changes`</sub>
+- stays on the current module with the edits when saving fails on switching <sub>`PLC I/O editor with unsaved changes`</sub>
+- switches without saving when the user chooses not to save <sub>`PLC I/O editor with unsaved changes`</sub>
+- stays on the current module with its edits when the user cancels switching <sub>`PLC I/O editor with unsaved changes`</sub>
+- switches modules without asking when nothing was edited <sub>`PLC I/O editor with unsaved changes`</sub>
 
 ### Project file (open / save / recent files)
 
@@ -4872,6 +4958,35 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - the provider status reports the Gemini model and whether a key is saved <sub>`Google Gemini provider`</sub>
 - a rejected key fails the connection test with its own error kind <sub>`Google Gemini provider`</sub>
 
+### recovery
+
+- writes an autosave every five minutes only while there are unsaved changes <sub>`recovery store: autosave timer`</sub>
+- does not rewrite when nothing changed since the last autosave <sub>`recovery store: autosave timer`</sub>
+- writes nothing when autosave is turned off <sub>`recovery store: autosave timer`</sub>
+- uses the new interval once it is changed <sub>`recovery store: autosave timer`</sub>
+- reports a failed autosave with one toast <sub>`recovery store: autosave timer`</sub>
+- removes the entry after a successful save <sub>`recovery store: when the entry is removed`</sub>
+- keeps the entry and marks the failure when saving fails <sub>`recovery store: when the entry is removed`</sub>
+- removes the entry after a new drawing replaced the old one <sub>`recovery store: when the entry is removed`</sub>
+- keeps the entry when the drawing is replaced from outside the window <sub>`recovery store: when the entry is removed`</sub>
+- removes the entry when closing is confirmed <sub>`recovery store: when the entry is removed`</sub>
+- is no longer autosaved after its own entry is discarded <sub>`recovery store: when the entry is removed`</sub>
+- removes an autosave that finishes after the save did <sub>`recovery store: when the entry is removed`</sub>
+- opens no dialog when nothing is left over <sub>`recovery store: startup dialog`</sub>
+- opens the dialog once when entries exist, with the readable ones checked <sub>`recovery store: startup dialog`</sub>
+- cannot check or restore an unreadable row <sub>`recovery store: startup dialog`</sub>
+- discards the chosen entries and closes when none are left <sub>`recovery store: startup dialog`</sub>
+- opens the restored drawing as unsaved with its original path <sub>`recovery store: restore`</sub>
+- replaces nothing when the unsaved-changes confirmation is cancelled <sub>`recovery store: restore`</sub>
+- writes the restored content again even if saving removed the entry <sub>`recovery store: restore`</sub>
+- shows why and changes nothing when the content cannot be read <sub>`recovery store: restore`</sub>
+- opens with the previous save selected <sub>`recovery store: restore from backup`</sub>
+- opens the chosen backup as unsaved without writing the file <sub>`recovery store: restore from backup`</sub>
+- removes the restored autosave on the next save even with autosave off <sub>`recovery store: restore from backup`</sub>
+- cannot select an unreadable backup <sub>`recovery store: restore from backup`</sub>
+- opens the recovery dialog from the ribbon when the drawing has no file <sub>`recovery store: restore from backup`</sub>
+- explains that there is no backup for a drawing never saved <sub>`recovery store: restore from backup`</sub>
+
 ### Reports (BOM / wire list)
 
 - offers the nine report kinds of the reports tab <sub>`report generation dialog store`</sub>
@@ -4910,6 +5025,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### AI settings
 
+- leaves the display language unset by default so the system language is used <sub>`settings store`</sub>
 - defaults enable auto-apply and auto-read-drawing <sub>`settings store`</sub>
 - starts with no global default frame template <sub>`settings store`</sub>
 - saves the global default frame template chosen in the frame picker <sub>`settings store`</sub>
@@ -5024,6 +5140,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reloads the grid when the drawing changes from outside the editor, e.g. an undo <sub>`terminal strip editor store`</sub>
 - does not fetch anything while the editor is closed <sub>`terminal strip editor store`</sub>
 - summarizes the terminal block check as counts per severity <sub>`terminal strip editor store`</sub>
+- keeps each finding of the terminal block check, most severe first <sub>`terminal strip editor store`</sub>
+- shows the findings when the check result arrives wrapped or without a message <sub>`terminal strip editor store`</sub>
 - reports a clean terminal block when the check finds nothing <sub>`terminal strip editor store`</sub>
 - clears the selection and the previous check result when another block is picked <sub>`terminal strip editor store`</sub>
 - shows an empty grid on a sheet without any terminal block <sub>`terminal strip editor store`</sub>
