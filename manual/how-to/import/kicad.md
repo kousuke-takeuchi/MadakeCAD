@@ -76,7 +76,7 @@
 
 ## CLIで読み込む
 
-起動中のアプリに対して、ファイルを絶対パスで指定します。詳しくは{doc}`/how-to/automation/cli-files`を参照してください。
+起動中のアプリに対して、ファイルの場所を指定します。相対パスは、コマンドを実行したフォルダから解釈します。詳しくは{doc}`/how-to/automation/cli-files`を参照してください。
 
 ```
 madake open /path/to/drawing.kicad_sch
