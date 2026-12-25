@@ -8,11 +8,11 @@ import { anyModalOpen, closeTopModal, resetModals, topModalAllowsHistory, useMod
 /** `src/components`以下の.vueファイルのソース (キーは`./`からの相対パス)。 */
 const SOURCES = import.meta.glob<string>("./**/*.vue", { query: "?raw", import: "default", eager: true });
 
-/** テンプレートの最上位が、画面全体を覆う`overlay`の要素か (= モーダルのダイアログ)。 */
+/** テンプレートの最上位が、画面全体を覆う`overlay` (復元のダイアログは`rc-overlay`) の要素か (= モーダルのダイアログ)。 */
 function isModalComponent(source: string): boolean {
   const template = /<template>\s*([\s\S]*)<\/template>/.exec(source)?.[1] ?? "";
   const root = /^(?:<!--[\s\S]*?-->\s*)*<[a-zA-Z][^>]*>/.exec(template)?.[0] ?? "";
-  return /class="(?:[^"]*\s)?overlay(?:\s[^"]*)?"/.test(root);
+  return /class="(?:[^"]*\s)?(?:rc-)?overlay(?:\s[^"]*)?"/.test(root);
 }
 
 describe("the registry of open dialogs", () => {

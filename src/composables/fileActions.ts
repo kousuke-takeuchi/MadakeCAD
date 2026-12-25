@@ -8,7 +8,7 @@
 import { entityKindLabels, type EntityKind } from "../components/entityKindLabels";
 import { documentName } from "../components/saveState";
 import { i18n } from "../i18n";
-import { ipc, type ExportReport } from "../ipc";
+import { ipc, type ExportReport, type KicadImportResult } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { fileNameOf, isDxfPath, isKicadPath, useProjectFileStore } from "../stores/projectFile";
 import { useToastsStore, type ToastAction } from "../stores/toasts";
@@ -96,6 +96,35 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     });
   }
 
+  /** 先頭の3件を「、」で並べ、残りは件数で示す (トーストに長い一覧を出さない)。 */
+  function listed(items: string[]): string {
+    const head = items.slice(0, 3).join(i18n.global.locale.value === "ja" || i18n.global.locale.value === "zh" ? "、" : ", ");
+    return items.length > 3
+      ? i18n.global.t("toast.more", { items: head, count: items.length - 3 })
+      : head;
+  }
+
+  /**
+   * 読み込みの結果のトースト。件数だけなら自動で消える「情報」、読み込まなかった種類や
+   * 注意があれば、閉じるまで残る「警告」にする (ステータスバーは直近の1行しか表示しない)。
+   */
+  function importedToast(path: string, report: KicadImportResult["report"]) {
+    const parts = [i18n.global.t("toast.importedCounts", { ...report })];
+    if (report.skipped.length) {
+      parts.push(
+        i18n.global.t("toast.importedSkipped", { count: report.skipped.length, items: listed(report.skipped) }),
+      );
+    }
+    if (report.warnings.length) {
+      parts.push(i18n.global.t("toast.importedWarnings", { items: listed(report.warnings) }));
+    }
+    toasts.push({
+      kind: parts.length > 1 ? "warn" : "info",
+      title: i18n.global.t("toast.imported"),
+      body: i18n.global.t("toast.body", { name: fileNameOf(path), message: parts.join(" ") }),
+    });
+  }
+
   function saveFailed(path: string, e: unknown) {
     ui.log(t("saveFailedLog", { path, message: String(e) }));
     failureToast("saveFailed", fileNameOf(path), e, "write", [
@@ -158,6 +187,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
           : "";
         ui.log(t("importLog", { ...report, what: t(`importKind.${kind}`), skipped }));
         for (const warning of report.warnings) ui.log(t("importWarningLog", { warning }));
+        importedToast(path, report);
         // 配線レイヤが決まらなかったときは、レイヤを選んで読み直せることを知らせる
         if (file.lastDxf) {
           ui.log(t("dxfWireLayerHintLog", { layers: file.lastDxf.layers.join(", ") }));
@@ -305,6 +335,16 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
           .join(" / ");
         if (counts) ui.log(t("exportCountsLog", { counts }));
         for (const skipped of report.skipped) ui.log(t("exportSkippedLog", { skipped }));
+        if (report.skipped.length) {
+          toasts.push({
+            kind: "warn",
+            title: i18n.global.t("toast.exportedPartly"),
+            body: i18n.global.t("toast.body", {
+              name: fileNameOf(path),
+              message: i18n.global.t("toast.exportedSkipped", { items: listed(report.skipped) }),
+            }),
+          });
+        }
       }
       return true;
     },

@@ -45,10 +45,10 @@ useModal(() => editor.active && editor.mode === "edit", () => editor.close());
       <div class="footer">
         <span class="hint">{{ t("blockEditor.applyHint") }}</span>
         <span class="spacer" />
-        <button class="btn secondary" @click="editor.close()">{{ t("blockEditor.cancel") }}</button>
         <button class="btn primary" :disabled="!editor.canApply" @click="apply">
           {{ t("blockEditor.apply") }}
         </button>
+        <button class="btn secondary" @click="editor.close()">{{ t("blockEditor.cancel") }}</button>
       </div>
     </div>
   </div>

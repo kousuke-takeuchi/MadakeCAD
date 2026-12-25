@@ -8,6 +8,7 @@ MadakeCADが読み書きするファイルの一覧です。
 |---|---|---|
 | `.mdkproj` | 読み込み、書き出し | ［ホーム］タブの［開く...］、［保存］、［名前を付けて保存...］。CLIの `madake open`、`madake save` |
 | `.mdkproj.bak`（バックアップファイル） | 書き出し | 上書き保存のときに自動で作成します。 |
+| `autosave` フォルダの `.mdkproj` と `.meta.json` | 読み込み、書き出し | 自動保存が復元用に作成します。 |
 | `.chat.json` | 読み込み、書き出し | プロジェクトの保存と読み込みに合わせて、エージェントとの会話を保存します。 |
 | `.kicad_sch` | 読み込み、書き出し | ［読み込み/書き出し］タブの［KiCad回路図...］。CLIの `madake open`、`madake export kicad` |
 | `.dxf` | 読み込み、書き出し | ［読み込み/書き出し］タブの［DXF (ACADE/EPLAN)...］と［DXF］。CLIの `madake open`、`madake export dxf` |

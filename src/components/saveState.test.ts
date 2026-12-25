@@ -25,4 +25,21 @@ describe("title bar save state", () => {
     expect(documentName(null, "panel", "Untitled")).toBe("panel.mdkproj");
     expect(documentName(null, "", "Untitled")).toBe("Untitled.mdkproj");
   });
+
+  // ja: 変更のあとに自動保存できていれば「自動保存済み」になる
+  it("shows autosaved when the unsaved changes are already autosaved", () => {
+    expect(saveStateOf("/work/a.mdkproj", true, { autosaved: true })).toBe("autosaved");
+    expect(saveStateOf(null, true, { autosaved: true })).toBe("autosaved");
+  });
+
+  // ja: 未保存の変更があるときに保存に失敗すると、「自動保存済み」より先に「保存できませんでした」になる
+  it("shows the failure first while there are unsaved changes", () => {
+    expect(saveStateOf("/work/a.mdkproj", true, { failed: true, autosaved: true })).toBe("failed");
+  });
+
+  // ja: 保存に失敗しても、未保存の変更が無ければ「保存できませんでした」にはならない
+  it("does not show the failure when nothing is unsaved", () => {
+    expect(saveStateOf("/work/a.mdkproj", false, { failed: true })).toBe("saved");
+    expect(saveStateOf(null, false, { failed: true })).toBeNull();
+  });
 });

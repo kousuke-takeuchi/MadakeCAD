@@ -409,6 +409,8 @@ struct HistoryEntry {
 pub struct Engine {
     project: Project,
     revision: u64,
+    /// 図面を最後に丸ごと置き換えたときのrevision ([`Engine::drawing_revision`])。
+    drawing_revision: u64,
     undo_stack: Vec<HistoryEntry>,
     redo_stack: Vec<HistoryEntry>,
     /// undo/redoと巻き戻し ([`Engine::revert_range`]) の適用中だけtrue。以前図面にあったものを
@@ -423,6 +425,7 @@ impl Engine {
         Self {
             project,
             revision: 0,
+            drawing_revision: 0,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             restoring: false,
@@ -437,12 +440,19 @@ impl Engine {
         self.revision
     }
 
+    /// いまの図面になった (最後に[`Self::replace_project`]した) ときのrevision。編集では変わらず、
+    /// 入れ替えのたびに違う値になるので、どの図面のものかの区別に使える。
+    pub fn drawing_revision(&self) -> u64 {
+        self.drawing_revision
+    }
+
     /// プロジェクトを丸ごと置換(新規作成・読込)。履歴はクリアされる。
     pub fn replace_project(&mut self, project: Project) -> Patch {
         self.project = project;
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.revision += 1;
+        self.drawing_revision = self.revision;
         Patch {
             revision: self.revision,
             ops: vec![PatchOp::ProjectReplaced {

@@ -12,6 +12,7 @@
 // プレースホルダとして並べ、型番・配置の列は出さない (フェーズ2)。
 // 文字列はすべてi18nカタログ経由 (docs/internal/specs/i18n.md)。
 import { computed, onUnmounted, ref, watch } from "vue";
+import TerminalCheckList from "./TerminalCheckList.vue";
 import { useI18n } from "vue-i18n";
 import { ArrowLeftRight, Layers, ListOrdered, Minus, Package, Plus, Puzzle, ShieldCheck, SquareStack, Trash2, TriangleAlert, Unplug, X } from "lucide-vue-next";
 import { clampLevels } from "./symbolPickerDynamic";
@@ -649,15 +650,15 @@ useModal(() => terminals.open, close, { allowsHistory: true });
             </div>
             <div class="popover-note">{{ t("terminals.renumber.note") }}</div>
             <div class="popover-actions">
-              <button class="btn secondary" @click="cancelRenumber">
-                {{ t("terminals.renumber.cancel") }}
-              </button>
               <button
                 class="btn primary"
                 :disabled="terminals.busy || renumberIssue !== null"
                 @click="applyRenumber"
               >
                 {{ t("terminals.renumber.apply") }}
+              </button>
+              <button class="btn secondary" @click="cancelRenumber">
+                {{ t("terminals.renumber.cancel") }}
               </button>
             </div>
           </div>
@@ -728,15 +729,15 @@ useModal(() => terminals.open, close, { allowsHistory: true });
             </div>
             <div class="popover-note">{{ t("terminals.levels.hint") }}</div>
             <div class="popover-actions">
-              <button class="btn secondary" @click="cancelLevels">
-                {{ t("terminals.levels.cancel") }}
-              </button>
               <button
                 class="btn primary"
                 :disabled="terminals.busy || levelsBlockers.length > 0"
                 @click="applyLevels"
               >
                 {{ t("terminals.levels.apply") }}
+              </button>
+              <button class="btn secondary" @click="cancelLevels">
+                {{ t("terminals.levels.cancel") }}
               </button>
             </div>
           </div>
@@ -806,11 +807,11 @@ useModal(() => terminals.open, close, { allowsHistory: true });
             </div>
             <div class="popover-note">{{ t("terminals.spareInsert.note") }}</div>
             <div class="popover-actions">
-              <button class="btn secondary" @click="cancelSpare">
-                {{ t("terminals.spareInsert.cancel") }}
-              </button>
               <button class="btn primary" :disabled="terminals.busy || spareIssue !== null" @click="applySpare">
                 {{ t("terminals.spareInsert.apply") }}
+              </button>
+              <button class="btn secondary" @click="cancelSpare">
+                {{ t("terminals.spareInsert.cancel") }}
               </button>
             </div>
           </div>
@@ -852,10 +853,10 @@ useModal(() => terminals.open, close, { allowsHistory: true });
               </div>
               <div class="popover-note">{{ t("terminals.assignPart.hint") }}</div>
               <div class="popover-actions">
-                <button class="btn secondary" @click="partPop.close()">{{ t("terminals.assignPart.cancel") }}</button>
                 <button class="btn primary" :disabled="terminals.busy || !partPicked" @click="applyPart">
                   {{ t("terminals.assignPart.apply") }}
                 </button>
+                <button class="btn secondary" @click="partPop.close()">{{ t("terminals.assignPart.cancel") }}</button>
               </div>
             </div>
           </template>
@@ -908,10 +909,10 @@ useModal(() => terminals.open, close, { allowsHistory: true });
               <div class="popover-note">{{ t("terminals.accessory.hint") }}</div>
               <div class="popover-note">{{ t("terminals.accessory.bomNote") }}</div>
               <div class="popover-actions">
-                <button class="btn secondary" @click="accPop.close()">{{ t("terminals.accessory.cancel") }}</button>
                 <button class="btn primary" :disabled="terminals.busy" @click="applyAccessoryRows">
                   {{ t("terminals.accessory.apply") }}
                 </button>
+                <button class="btn secondary" @click="accPop.close()">{{ t("terminals.accessory.cancel") }}</button>
               </div>
             </div>
           </template>
@@ -969,6 +970,8 @@ useModal(() => terminals.open, close, { allowsHistory: true });
         <p class="caption">{{ t("terminals.hint") }}</p>
         <p v-if="terminals.error" class="error">{{ terminals.error }}</p>
       </div>
+
+      <TerminalCheckList :diagnostics="terminals.diagnostics ?? []" />
 
       <div class="footer">
         <button class="btn secondary" :disabled="!terminals.entityId" @click="runCheck">

@@ -17,6 +17,6 @@ howto: how-to/reports/index
 指定した場所にファイルが作成される
 
 ## Step
-bom-excel.csv をExcelで開く（Excelがない場合はテキストエディターで文字コードを確認する）
+bom-excel.csv をExcelで開く（Excelがない場合はテキストエディタで文字コードを確認する）
 ## Expect
 日本語の見出しが文字化けせずに表示される（文字コードはUTF-8のBOM付き）
