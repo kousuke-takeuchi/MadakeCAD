@@ -184,7 +184,7 @@ async function onKeyDown(ev: KeyboardEvent) {
     return;
   }
   if (ev.key === "Escape" && plcIo.open) {
-    plcIo.close();
+    void plcIo.requestClose();
     ev.preventDefault();
     return;
   }
