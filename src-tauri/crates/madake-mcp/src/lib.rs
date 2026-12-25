@@ -1196,11 +1196,12 @@ pub struct TerminalRefParams {
 pub struct ExportReportParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement`。
+    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `plc-assignments`。
     pub kind: madake_core::report_sheet::ReportKind,
     /// 出力形式。`csv`(表計算用) / `pdf`(図枠+表題欄付きのA4横ページ)。
     pub format: madake_core::report_sheet::ReportFormat,
     /// 端子台チャート・端子接続図の対象を1つの端子台に絞る場合のentity id。省略時は全端子台。
+    /// `plc-assignments`ではPLCモジュールのシンボルのentity id。モジュールが1つなら省略できる。
     #[serde(default)]
     pub entity_id: Option<Uuid>,
 }
@@ -2135,7 +2136,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス。嵌合相手はG14の`mates_with`宣言、備考は端を機器まで1対1で辿れなかった行に付く印: `multi`=行き先が複数、`none`=ネットに機器が無い、`branch`=端が別の電線につながる分岐) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。entity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
+        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス。嵌合相手はG14の`mates_with`宣言、備考は端を機器まで1対1で辿れなかった行に付く印: `multi`=行き先が複数、`none`=ネットに機器が無い、`branch`=端が別の電線につながる分岐) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
     )]
     fn export_report(
         &self,

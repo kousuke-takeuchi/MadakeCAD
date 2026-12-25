@@ -1001,7 +1001,7 @@ pub struct TerminalRow {
     pub external_harness: String,
     /// この端子に掛かっているジャンパ (例 "1-2")。
     pub jumper: String,
-    /// 予備端子 (内部側・外部側とも電線が繋がっていない)。
+    /// 予備端子 (内部側・外部側とも、電線も、直接重なった他の部品の端子も無い)。
     pub spare: bool,
     /// 内外を入れ替えた端子 (`attrs["swapped"]`)。`internal`/`external` (と電線・ハーネス) は
     /// 入れ替え後の値が入っている。
@@ -1275,7 +1275,7 @@ pub fn jumper_bars(def: &SymbolDef, pairs: &[(String, String)]) -> Vec<(Point, P
 struct Side {
     /// 相手側の表記 (`"K1:A1"` / ネットラベル名)。辞書順。
     labels: Vec<String>,
-    /// 配線と区間ケーブルの芯。
+    /// 配線、区間ケーブルの芯、直接重なった他のピン。
     conns: Vec<PinConnection>,
 }
 
@@ -3544,5 +3544,57 @@ mod tests {
         let diags = crate::verify::verify_project(&project);
         assert!(diags.iter().any(|d| d.code == "erc.unconnected_pin"), "{diags:?}");
         assert!(!diags.iter().any(|d| d.code == TERMINAL_UNCONNECTED), "{diags:?}");
+    }
+
+    /// TB1の端子1の左 (内部側) の接続点に、配線なしで抵抗R1のピン2を重ねたシート。
+    fn stacked_tb() -> (Sheet, EntityId) {
+        let (mut sheet, id) = sheet_with_tb(4, 0);
+        let Entity::Symbol(tb) = sheet.entities[&id].clone() else { unreachable!() };
+        let def = resolve_symbol(&tb.symbol_id).unwrap();
+        let at = def
+            .pins
+            .iter()
+            .filter(|p| p.number == "1")
+            .map(|p| transform_local(p.at, &tb))
+            .min_by(|a, b| a.x.total_cmp(&b.x))
+            .unwrap();
+        let r1 = SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "resistor".into(),
+            at: Point::new(at.x - 7.5, at.y),
+            reference: "R1".into(),
+            value: String::new(),
+            attrs: Default::default(),
+            ..tb
+        };
+        sheet.entities.insert(r1.id, Entity::Symbol(r1));
+        (sheet, id)
+    }
+
+    /// A terminal placed directly on another part's pin is not a spare: the chart shows that pin on the side where it touches, with no wire.
+    /// 他の部品の端子に直接重ねた端子は予備端子ではなく、重なった側にその端子が接続先として載る。電線の欄は空のまま。
+    #[test]
+    fn a_terminal_stacked_on_another_pin_shows_that_pin() {
+        let (sheet, id) = stacked_tb();
+        let chart = terminal_chart(&sheet, id).expect("chart");
+        let r = row(&chart, "1");
+        assert!(!r.spare);
+        assert_eq!((r.internal.as_str(), r.external.as_str()), ("R1:2", ""));
+        assert_eq!((r.wire_no.as_str(), r.wire.as_str(), r.internal_harness.as_str()), ("", "", ""));
+    }
+
+    /// The terminal check does not report a terminal as unconnected when another part's pin is placed on it.
+    /// 他の部品の端子が重なっている端子は、端子台チェックで未結線 (予備端子) と報告されない。
+    #[test]
+    fn the_check_does_not_report_a_stacked_terminal_as_unconnected() {
+        let (sheet, id) = stacked_tb();
+        let mut project = Project::new("t");
+        project.sheets = vec![sheet];
+        let listed: Vec<Option<String>> = terminal_check_messages(&project)
+            .into_iter()
+            .filter(|m| m.code == TERMINAL_UNCONNECTED && m.entity_id == id)
+            .map(|m| m.terminal)
+            .collect();
+        assert_eq!(listed, ["2", "3", "4"].map(|t| Some(t.to_string())));
     }
 }

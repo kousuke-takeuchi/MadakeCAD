@@ -265,8 +265,44 @@ pub struct WireNumberChange {
     pub new: String,
 }
 
+/// 採番の対象になるシート。`sheet_id` が None なら複製シートを除く全シート。存在しないシートなら空。
+fn renumber_targets(project: &Project, sheet_id: Option<SheetId>) -> Vec<&Sheet> {
+    match sheet_id {
+        Some(id) => project.sheet(id).into_iter().collect(),
+        None => project.real_sheets().collect(),
+    }
+}
+
+/// 採番で使えない名前・線番をすべて予約した発行器。予約するのは `fixed` の線番、対象シートで保持する
+/// 名前・線番、1枚だけ振るときはほかのシートにあるすべての名前・線番。
+///
+/// 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、互いに予約しない。
+/// `Command::RenumberWires` の1周目と同じ手順。片方を変えたら、もう片方も合わせること。
+pub fn reserved_numberer(
+    project: &Project,
+    sheet_id: Option<SheetId>,
+    mode: RenumberMode,
+    start: u32,
+    fixed: &BTreeSet<String>,
+) -> Numberer {
+    let mut numberer = Numberer::new(start);
+    for number in fixed {
+        numberer.reserve(number.trim());
+    }
+    for sheet in renumber_targets(project, sheet_id) {
+        reserve_sheet_with(sheet, mode, &mut numberer, fixed);
+    }
+    if let Some(target) = sheet_id.and_then(|id| project.sheet(id)) {
+        let original = |s: &Sheet| s.variant_of.unwrap_or(s.id);
+        for other in project.sheets.iter().filter(|s| original(s) != original(target)) {
+            reserve_sheet(other, RenumberMode::Append, &mut numberer);
+        }
+    }
+    numberer
+}
+
 /// 採番を実行せずに、変わる線番だけを返す。手順は `Command::RenumberWires` と同じ
-/// (対象シート全体の予約のあと、シート順に採番)。`fixed` の線番は保持し、ほかのネットには配らない。
+/// ([`reserved_numberer`] で予約したあと、シート順に採番)。`fixed` の線番は保持し、ほかのネットには配らない。
 /// `sheet_id` が None なら複製シートを除く全シート。存在しないシートなら空。
 pub fn preview_renumber(
     project: &Project,
@@ -275,19 +311,9 @@ pub fn preview_renumber(
     start: u32,
     fixed: &BTreeSet<String>,
 ) -> Vec<WireNumberChange> {
-    let targets: Vec<&Sheet> = match sheet_id {
-        Some(id) => project.sheet(id).into_iter().collect(),
-        None => project.real_sheets().collect(),
-    };
-    let mut numberer = Numberer::new(start);
-    for number in fixed {
-        numberer.reserve(number.trim());
-    }
-    for sheet in &targets {
-        reserve_sheet_with(sheet, mode, &mut numberer, fixed);
-    }
+    let mut numberer = reserved_numberer(project, sheet_id, mode, start, fixed);
     let mut out = Vec::new();
-    for sheet in &targets {
+    for sheet in renumber_targets(project, sheet_id) {
         for (wire_id, new) in plan_sheet_with(sheet, mode, &mut numberer, fixed) {
             let Some(Entity::Wire(w)) = sheet.entities.get(&wire_id) else { continue };
             if w.net.as_deref().map(str::trim) != Some(new.as_str()) {
@@ -305,14 +331,11 @@ pub struct SheetWireNumberConflicts {
     pub conflicts: Vec<WireNumberConflict>,
 }
 
-/// 追い番では直さない、線番が食い違っているネットの一覧。画面・CLI・MCPがプレビューと一緒に知らせる。
+/// 追い番では直さない、線番が食い違っているネットの一覧。プレビューと一緒に知らせるためのもので、
+/// 今はコアの外から呼ぶ所は無い (画面・CLI・MCPはまだ表示しない)。
 /// 対象のシートは [`preview_renumber`] と同じで、食い違いの無いシートは載らない。
 pub fn renumber_conflicts(project: &Project, sheet_id: Option<SheetId>) -> Vec<SheetWireNumberConflicts> {
-    let targets: Vec<&Sheet> = match sheet_id {
-        Some(id) => project.sheet(id).into_iter().collect(),
-        None => project.real_sheets().collect(),
-    };
-    targets
+    renumber_targets(project, sheet_id)
         .into_iter()
         .filter_map(|sheet| {
             let conflicts = wire_number_conflicts(sheet, &sheet_symbol_defs(sheet));
@@ -947,5 +970,78 @@ mod tests {
     fn conflicts_of_an_unknown_sheet_are_empty() {
         let (engine, _, _) = jumpered(Some("5"), Some("6"), None);
         assert!(renumber_conflicts(engine.project(), Some(Uuid::new_v4())).is_empty());
+    }
+
+    /// 2枚のシートに線番の無い横線を3本ずつ置き、1枚目に`first`の線番を書いた図面。
+    fn two_sheets(first: [&str; 3]) -> (Engine, SheetId, SheetId, Vec<EntityId>) {
+        let (engine, s1, _) = engine_with(vec![
+            wire(&[(0.0, 10.0), (20.0, 10.0)], Some(first[0])),
+            wire(&[(0.0, 20.0), (20.0, 20.0)], Some(first[1])),
+            wire(&[(0.0, 30.0), (20.0, 30.0)], Some(first[2])),
+        ]);
+        let mut project = engine.project().clone();
+        let mut second = Sheet::new("2", PaperSize::A3, Orientation::Landscape);
+        let mut ids = Vec::new();
+        for y in [10.0, 20.0, 30.0] {
+            let e = wire(&[(0.0, y), (20.0, y)], None);
+            ids.push(e.id());
+            second.entities.insert(e.id(), e);
+        }
+        let s2 = second.id;
+        project.sheets.push(second);
+        (Engine::new(project), s1, s2, ids)
+    }
+
+    /// Previewing one sheet skips the numbers used on the other sheets.
+    /// 1枚のシートだけのプレビューでは、ほかのシートで使っている番号を避けた番号が出ます。
+    #[test]
+    fn preview_of_one_sheet_skips_numbers_used_on_other_sheets() {
+        for mode in [RenumberMode::Append, RenumberMode::Renumber] {
+            let (engine, _, s2, ids) = two_sheets(["1", "2", "4"]);
+            let changes = preview_renumber(engine.project(), Some(s2), mode, 1, &fixed(&[]));
+            let new: Vec<(EntityId, &str)> = changes.iter().map(|c| (c.wire_id, c.new.as_str())).collect();
+            assert_eq!(new, vec![(ids[0], "3"), (ids[1], "5"), (ids[2], "6")], "{mode:?}");
+        }
+    }
+
+    /// Applying the preview of one sheet gives the same drawing as actually numbering that sheet.
+    /// 1枚のシートのプレビューを反映した図面は、そのシートを実際に採番した図面と同じになります。
+    #[test]
+    fn preview_of_one_sheet_matches_numbering_that_sheet() {
+        for mode in [RenumberMode::Append, RenumberMode::Renumber] {
+            let (engine, s1, s2, _) = two_sheets(["1", "P24", "4"]);
+            for target in [s1, s2] {
+                let mut applied = Engine::new(engine.project().clone());
+                for command in changes_to_commands(&preview_renumber(engine.project(), Some(target), mode, 1, &fixed(&[]))) {
+                    applied.execute(command).unwrap();
+                }
+                let mut numbered = Engine::new(engine.project().clone());
+                renumber(&mut numbered, Some(target), mode, 1);
+                assert_eq!(
+                    serde_json::to_value(&applied.project().sheets).unwrap(),
+                    serde_json::to_value(&numbered.project().sheets).unwrap(),
+                    "{mode:?}"
+                );
+            }
+        }
+    }
+
+    /// Previewing a sheet does not avoid the numbers on its own layout-comparison copy, which is the same circuit.
+    /// シートのプレビューでは、同じ回路である配置比較用の複製シートの番号は避けません。
+    #[test]
+    fn preview_of_one_sheet_ignores_its_own_layout_copy() {
+        let (engine, s1, s2, ids) = two_sheets(["1", "2", "3"]);
+        let mut project = engine.project().clone();
+        project.sheet_mut(s1).unwrap().variant_of = Some(s2);
+        let changes = preview_renumber(&project, Some(s2), RenumberMode::Append, 1, &fixed(&[]));
+        assert_eq!(changes.iter().map(|c| (c.wire_id, c.new.as_str())).collect::<Vec<_>>(), vec![(ids[0], "1"), (ids[1], "2"), (ids[2], "3")]);
+    }
+
+    /// Previewing a sheet that does not exist gives an empty list.
+    /// 存在しないシートのプレビューは、空の一覧になります。
+    #[test]
+    fn preview_of_an_unknown_sheet_is_empty() {
+        let (engine, _, _, _) = two_sheets(["1", "2", "3"]);
+        assert!(preview_renumber(engine.project(), Some(Uuid::new_v4()), RenumberMode::Append, 1, &fixed(&[])).is_empty());
     }
 }

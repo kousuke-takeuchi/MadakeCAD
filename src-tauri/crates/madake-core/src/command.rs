@@ -719,8 +719,10 @@ impl Engine {
     }
 
     fn apply(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
-        let (mut ops, mut inverse) = self.apply_command(cmd)?;
-        // シートの番号が変わる編集では、PLC I/O図面の続き参照 (/シート番号) も書き直す
+        let (mut ops, inverse) = self.apply_command(cmd)?;
+        // シートの番号が変わる編集では、PLC I/O図面の続き参照 (/シート番号) も書き直す。
+        // 番号は並びから決まり、逆コマンドの適用でもここを通るので、書き直しは履歴に残さない
+        // (残すと、取り除いたシートの文字を戻そうとしてundoが失敗する)
         let renumbers = matches!(
             cmd,
             Command::RemoveSheet { .. }
@@ -729,10 +731,11 @@ impl Engine {
                 | Command::DuplicateSheet { .. }
         );
         if renumbers && !ops.is_empty() {
-            for fix in crate::plc::continuation_note_updates(&self.project) {
-                let (fix_ops, fix_inverse) = self.apply_command(&fix)?;
-                ops.extend(fix_ops);
-                inverse.extend(fix_inverse);
+            for (sheet_id, entity) in crate::plc::continuation_note_updates(&self.project) {
+                if let Some(sheet) = self.project.sheet_mut(sheet_id) {
+                    sheet.entities.insert(entity.id(), entity.clone());
+                    ops.push(PatchOp::EntityUpserted { sheet_id, entity });
+                }
             }
         }
         Ok((ops, inverse))
@@ -965,7 +968,9 @@ impl Engine {
                     .project
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
-                let old = std::mem::replace(&mut sheet.frame_template, frame_template.clone());
+                // 空の名前は「シート自身の図枠なし」(描く側ごとに読み方が分かれないように)
+                let new = frame_template.clone().filter(|id| !id.trim().is_empty());
+                let old = std::mem::replace(&mut sheet.frame_template, new);
                 let meta = sheet_meta(sheet);
                 Ok((
                     vec![PatchOp::SheetMetaUpdated { sheet: meta }],
@@ -7178,6 +7183,22 @@ mod tests {
         assert!(matches!(json, Command::SetSheetFrameTemplate { frame_template: None, .. }));
         let err = engine.execute(Command::SetSheetFrameTemplate { sheet_id: Uuid::new_v4(), frame_template: None });
         assert!(err.is_err(), "知らないシートは断る");
+    }
+
+    /// An empty or blank frame name means no frame of its own, so the sheet is drawn with the project's frame.
+    /// 空または空白だけの図枠名は「シート自身の図枠なし」として扱い、シートはプロジェクトの図枠で描かれる。
+    #[test]
+    fn a_blank_sheet_frame_template_means_the_project_frame() {
+        for blank in ["", "  "] {
+            let (mut engine, sheet_id) = test_engine();
+            engine
+                .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some("jis-a4-portrait".into()) })
+                .unwrap();
+            engine
+                .execute(Command::SetSheetFrameTemplate { sheet_id, frame_template: Some(blank.into()) })
+                .unwrap();
+            assert_eq!(engine.project().sheet(sheet_id).unwrap().frame_template, None);
+        }
     }
 
     /// The command takes the snake_case style names from JSON and refuses an unknown one.

@@ -67,16 +67,16 @@ pub fn pin_ref(sheet: &Sheet, entity_id: EntityId, reference: &str, raw_pin: &st
     format!("{reference}:{}", pin_label(sheet, entity_id, raw_pin))
 }
 
-/// 端子1つに繋がる電線1本ぶん (配線、または区間ケーブルの芯)。
+/// 端子1つに繋がるもの1つぶん (配線、区間ケーブルの芯、または直接重なった他のピン)。
 #[derive(Debug, Clone, PartialEq)]
 pub struct PinConnection {
-    /// 図面の配線のid。端子に直接着くケーブルの芯は None。
+    /// 図面の配線のid。端子に直接着くケーブルの芯と、直接重なった他のピンは None。
     pub wire_id: Option<EntityId>,
     /// 線番 (前後の空白なし)。芯は反対側の分岐の配線の線番。無ければ空。
     pub wire_no: String,
     /// 反対側にあるもの (`参照記号:端子` かネットラベル名)。空と重複は含まない。
     pub dests: Vec<String>,
-    /// 反対側の端の位置 (端子台チャートのページ順が使う)。芯では空。
+    /// 反対側の端の位置 (端子台チャートのページ順が使う)。芯と、直接重なったピンでは空。
     pub far_points: Vec<Point>,
     pub color: String,
     pub sq: f64,
@@ -87,7 +87,7 @@ pub struct PinConnection {
     pub cable_core: String,
 }
 
-/// 接続点 `at` (シンボル `part` の端子 `raw_pin`) に繋がる電線を集める。
+/// 接続点 `at` (シンボル `part` の端子 `raw_pin`) に繋がるものを集める。
 ///
 /// - 配線は、ネットリストと同じく `at` が線分上のどこかにあれば繋がる ([`on_wire`])。
 ///   反対側は配線の端点のうち、この端子の接続点でないもの (途中にある端子は両端)。端子台の
@@ -96,8 +96,10 @@ pub struct PinConnection {
 /// - 区間ケーブルの芯は、端がこの端子に直接着くもの。反対側は芯のもう一方の端。
 /// - `index` は同じ番号の接続点が複数あるときの何番目か (1始まり。定義順、[`CoreEnd::Pin`] と同じ)。
 ///   `Some` はその接続点に着く芯だけ、`None` は番号が同じ接続点すべての芯。配線には効かない。
+/// - 同じ位置に重なった他のピンは、ネットリストと同じく配線が無くても繋がる ([`stacked_dests`])。
+///   ピン1つを1件とし、電線が無いので線番・線色・線径・品番・ハーネスは空。
 ///
-/// 並びは配線 (id順) が先、そのあと芯 (ケーブルの参照記号→芯の呼び名の順)。
+/// 並びは配線 (id順)、芯 (ケーブルの参照記号→芯の呼び名の順)、重なったピン (表記順)。
 pub fn pin_connections(
     sheet: &Sheet,
     defs: &[SymbolDef],
@@ -106,9 +108,10 @@ pub fn pin_connections(
     at: &Point,
     index: Option<u32>,
 ) -> Vec<PinConnection> {
+    let def_index = DefIndex::new(defs);
     // この端子の接続点すべて (端子台の左右など)
     let own: Vec<Point> = match sheet.entities.get(&part) {
-        Some(Entity::Symbol(s)) => DefIndex::new(defs)
+        Some(Entity::Symbol(s)) => def_index
             .get(s)
             .map(|def| pin_positions(s, &def).into_iter().filter(|(no, _)| no == raw_pin).map(|(_, p)| p).collect())
             .unwrap_or_default(),
@@ -179,6 +182,48 @@ pub fn pin_connections(
             cable_core: format!("{}/{}", c.reference, core.core),
         }
     }));
+    out.extend(stacked_dests(sheet, &def_index, part, raw_pin, at).into_iter().map(|dest| PinConnection {
+        wire_id: None,
+        wire_no: String::new(),
+        dests: unique_names([dest]),
+        far_points: Vec::new(),
+        color: String::new(),
+        sq: 0.0,
+        part_no: String::new(),
+        harness: String::new(),
+        cable_core: String::new(),
+    }));
+    out
+}
+
+/// 接続点`at`に直接重なっている、端子`raw_pin`以外のピンの表記 (重複なし、表記順)。
+///
+/// 接地の印のようにネット名を持つシンボルのピンは、そのネット名。同じ端子を同じ位置に2回描いたものは
+/// 自分自身なので数えない。
+fn stacked_dests(sheet: &Sheet, defs: &DefIndex, part: EntityId, raw_pin: &str, at: &Point) -> Vec<String> {
+    let me = match sheet.entities.get(&part) {
+        Some(Entity::Symbol(s)) if !s.reference.trim().is_empty() => Some(pin_ref(sheet, part, &s.reference, raw_pin)),
+        _ => None,
+    };
+    let mut out: Vec<String> = Vec::new();
+    for e in sheet.entities.values() {
+        let Entity::Symbol(s) = e else { continue };
+        let Some(def) = defs.get(s) else { continue };
+        for (no, pos) in pin_positions(s, &def) {
+            if pos.distance_to(at) >= CONNECT_EPS || (s.id == part && no == raw_pin) {
+                continue;
+            }
+            let text = match def.net_name() {
+                Some(name) => name.trim().to_string(),
+                None => pin_ref(sheet, s.id, &s.reference, &no),
+            };
+            if me.as_ref() != Some(&text) {
+                out.push(text);
+            }
+        }
+    }
+    out.sort_by(|a, b| natural_cmp(a, b).then_with(|| a.cmp(b)));
+    out.dedup();
     out
 }
 
@@ -486,5 +531,72 @@ mod tests {
         insert(&mut sheet, cable);
         assert_eq!(connections_of(&sheet, "R1", "2")[0].dests, ["R2:1"]);
         assert_eq!(connections_of(&sheet, "R2", "1")[0].dests, ["R1:2"]);
+    }
+
+    /// R1 (ピン2が107.5,50) と、`x`に中心を置いた`reference`の抵抗だけのシート (配線なし)。
+    fn beside_r1(reference: &str, x: f64) -> Sheet {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        for (r, x) in [("R1", 100.0), (reference, x)] {
+            let mut s = symbol("resistor", r, &[]);
+            s.at = Point::new(x, 50.0);
+            sheet.entities.insert(s.id, Entity::Symbol(s));
+        }
+        sheet
+    }
+
+    /// Two terminals placed on exactly the same point are connected to each other without a wire, so there is no wire number, colour or gauge.
+    /// 同じ位置に重ねた2つの端子は、配線が無くても互いの接続先になる。線番・線色・線径は無い。
+    #[test]
+    fn a_pin_stacked_on_another_pin_leads_to_that_pin() {
+        let sheet = beside_r1("R2", 115.0);
+        let c = connections_of(&sheet, "R1", "2");
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].dests, ["R2:1"]);
+        assert_eq!((c[0].wire_id, c[0].wire_no.as_str(), c[0].color.as_str(), c[0].sq), (None, "", "", 0.0));
+        assert_eq!(connections_of(&sheet, "R2", "1")[0].dests, ["R1:2"]);
+        assert!(connections_of(&sheet, "R1", "1").is_empty());
+    }
+
+    /// Terminals that are close together but not on the same point are not connected.
+    /// 近くにあっても同じ位置にない端子どうしは、接続先にならない。
+    #[test]
+    fn a_pin_next_to_another_pin_is_not_connected() {
+        assert!(connections_of(&beside_r1("R2", 116.0), "R1", "2").is_empty());
+    }
+
+    /// A terminal that has both a wire and another part's terminal on it leads to the far end of the wire and to that terminal.
+    /// 配線と他の部品の端子の両方が重なっている端子は、配線の反対側と、重なった端子の両方につながる。
+    #[test]
+    fn a_stacked_pin_with_a_wire_leads_to_both() {
+        let mut sheet = beside_r1("R2", 115.0);
+        let mut r3 = symbol("resistor", "R3", &[]);
+        r3.at = Point::new(100.0, 90.0);
+        sheet.entities.insert(r3.id, Entity::Symbol(r3));
+        let w = crate::cable::test_support::wire(&[(107.5, 50.0), (107.5, 90.0)]);
+        sheet.entities.insert(w.id, Entity::Wire(w));
+        let dests: Vec<Vec<String>> = connections_of(&sheet, "R1", "2").into_iter().map(|c| c.dests).collect();
+        assert_eq!(dests, [["R3:2"], ["R2:1"]]);
+    }
+
+    /// The same terminal drawn twice on one point is not listed as its own destination.
+    /// 同じ端子を同じ位置に2回描いても、その端子自身は接続先に出ない。
+    #[test]
+    fn a_terminal_drawn_twice_on_one_point_is_not_its_own_destination() {
+        assert!(connections_of(&beside_r1("R1", 100.0), "R1", "2").is_empty());
+    }
+
+    /// A terminal placed directly on a ground mark leads to the net name of the mark.
+    /// 接地の印に直接重ねた端子は、印のネット名が接続先になる。
+    #[test]
+    fn a_pin_on_a_ground_mark_leads_to_its_net_name() {
+        let mut sheet = beside_r1("R2", 200.0);
+        let mut mark = symbol("test_gnd_mark", "", &[]);
+        mark.at = Point::new(107.5, 50.0);
+        sheet.entities.insert(mark.id, Entity::Symbol(mark));
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(crate::symbol::test_net_mark("test_gnd_mark", "GND"));
+        let r1 = sheet.entities.values().find(|e| matches!(e, Entity::Symbol(s) if s.reference == "R1")).unwrap().id();
+        let c = pin_connections(&sheet, &defs, r1, "2", &Point::new(107.5, 50.0), None);
+        assert_eq!(c.iter().map(|c| c.dests.clone()).collect::<Vec<_>>(), [["GND"]]);
     }
 }

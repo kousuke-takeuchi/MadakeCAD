@@ -1283,8 +1283,9 @@ pub fn sheet_to_dxf_with_frame(
             w.pair(30, 0);
         }
     }
-    // 線番
-    for (no, wire_ids) in crate::svg::wires_by_number(sheet) {
+    // 線番。シートが線番を描かない設定なら出さない (SVG・画面と同じ)
+    let numbers = if sheet.hide_wire_numbers { Vec::new() } else { crate::svg::wires_by_number(sheet, symbols) };
+    for (no, wire_ids) in numbers {
         let Some((a, b)) = crate::svg::longest_segment(sheet, &wire_ids) else {
             continue;
         };
@@ -3472,8 +3473,12 @@ mod tests {
     /// 渡りで線番5と6の配線がつながっていても、DXFの線番レイヤには5と6の両方が書き出される。
     #[test]
     fn dxf_prints_both_wire_numbers_of_a_jumpered_net() {
-        let sheet = crate::svg::jumpered_numbered_sheet("5", "6");
-        let (dxf, _) = sheet_to_dxf(&sheet, &crate::symbol::sheet_symbol_defs(&sheet), &[]);
+        assert_eq!(exported_wire_numbers(&crate::svg::jumpered_numbered_sheet("5", "6")), vec!["5", "6"]);
+    }
+
+    /// 書き出したDXFの線番レイヤの文字 (文字順)。
+    fn exported_wire_numbers(sheet: &Sheet) -> Vec<String> {
+        let (dxf, _) = sheet_to_dxf(sheet, &crate::symbol::sheet_symbol_defs(sheet), &[]);
         let pairs = parse_pairs(&dxf).unwrap();
         let mut numbers: Vec<String> = records(&pairs)
             .iter()
@@ -3481,7 +3486,25 @@ mod tests {
             .map(|r| r.text())
             .collect();
         numbers.sort();
-        assert_eq!(numbers, vec!["5", "6"]);
+        numbers
+    }
+
+    /// When two wires that are not connected both carry number 5, the DXF carries 5 for each of them.
+    /// つながっていない2本の配線がどちらも線番5のとき、DXFにはそれぞれの配線の5が書き出される。
+    #[test]
+    fn dxf_prints_the_same_wire_number_on_each_unconnected_net() {
+        assert_eq!(exported_wire_numbers(&crate::svg::numbered_rows_sheet(&["5", "5"])), vec!["5", "5"]);
+    }
+
+    /// A sheet set to hide its wire numbers is exported to DXF without them, and its wires are still drawn.
+    /// 線番を描かない設定のシートをDXFに書き出すと、線番は出力されず、配線は出力される。
+    #[test]
+    fn dxf_leaves_out_hidden_wire_numbers() {
+        let mut sheet = crate::svg::numbered_rows_sheet(&["5", "6"]);
+        sheet.hide_wire_numbers = true;
+        assert!(exported_wire_numbers(&sheet).is_empty());
+        let (_, report) = sheet_to_dxf(&sheet, &defs(&sheet), &[]);
+        assert_eq!(report.counts.get("wire"), Some(&2));
     }
 
     /// DXFの1行テキスト1つだけを持つファイルを組み立てる。`codepage`はヘッダの文字コード指定。

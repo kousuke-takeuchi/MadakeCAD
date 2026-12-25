@@ -337,7 +337,7 @@ pub fn plc_points(project: &Project, module_ref: &str) -> Vec<PlcPoint> {
 /// モジュールの1点に繋がっている配線・ケーブルの芯から接続先と線番を読み、`targets`/`numbers`へ足す
 /// (同じものは重複させない)。
 ///
-/// 接続先は電線の**反対側**の端の表記 ([`pin_connections`])。
+/// 接続先は電線の**反対側**の端と、点に直接重なった端子の表記 ([`pin_connections`])。
 fn point_connection(
     sheet: &Sheet,
     inst: &SymbolInstance,
@@ -450,21 +450,24 @@ pub(crate) fn split_csv_line(line: &str) -> Vec<String> {
 fn split_csv_records(text: &str) -> Result<Vec<(usize, Vec<String>)>> {
     let mut records = Vec::new();
     let mut pending = String::new();
+    let mut quotes = QuoteState::default();
     let mut start = 0;
     for (i, line) in text.split_inclusive('\n').enumerate() {
         if pending.is_empty() {
             start = i + 1;
         }
         pending.push_str(line);
-        let body = pending.strip_suffix('\n').unwrap_or(&pending);
-        let body = body.strip_suffix('\r').unwrap_or(body);
-        if ends_inside_quotes(body) {
+        quotes.read(line);
+        if quotes.quoted {
             continue;
         }
+        let body = pending.strip_suffix('\n').unwrap_or(&pending);
+        let body = body.strip_suffix('\r').unwrap_or(body);
         if !body.trim().is_empty() {
             records.push((start, split_csv_line(body)));
         }
         pending.clear();
+        quotes = QuoteState::default();
     }
     if !pending.is_empty() {
         return Err(CoreError::InvalidCommand(format!(
@@ -474,27 +477,35 @@ fn split_csv_records(text: &str) -> Result<Vec<(usize, Vec<String>)>> {
     Ok(records)
 }
 
-/// 引用符で囲んだセルが閉じずに終わっているか ([`split_csv_line`]と同じ読み方)。
-fn ends_inside_quotes(record: &str) -> bool {
-    let mut quoted = false;
-    let mut cell_is_empty = true;
-    let mut chars = record.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' if quoted => {
-                if chars.peek() == Some(&'"') {
-                    chars.next();
-                    cell_is_empty = false;
-                } else {
-                    quoted = false;
+/// レコードを1行ずつ読むときの引用符の状態 ([`split_csv_line`]と同じ読み方)。
+/// 行ごとに引き継ぐので、閉じていない引用符があっても前の行を読み直さない。
+#[derive(Default)]
+struct QuoteState {
+    /// 引用符で囲んだセルの中か。
+    quoted: bool,
+    /// いまのセルに文字があるか (引用符は空のセルの先頭でだけ囲みを始める)。
+    cell_has_text: bool,
+}
+
+impl QuoteState {
+    fn read(&mut self, line: &str) {
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' if self.quoted => {
+                    if chars.peek() == Some(&'"') {
+                        chars.next();
+                        self.cell_has_text = true;
+                    } else {
+                        self.quoted = false;
+                    }
                 }
+                '"' if !self.cell_has_text => self.quoted = true,
+                ',' if !self.quoted => self.cell_has_text = false,
+                _ => self.cell_has_text = true,
             }
-            '"' if cell_is_empty => quoted = true,
-            ',' if !quoted => cell_is_empty = true,
-            _ => cell_is_empty = false,
         }
     }
-    quoted
 }
 
 /// 割付表のCSVを読む。列は [`PLC_ASSIGNMENT_COLUMNS`] の3列で、見出し行はあってもなくてもよい。
@@ -687,10 +698,10 @@ fn is_note(text: &str, note: fn(usize) -> String) -> bool {
     digits.parse().is_ok_and(|n| note(n) == text)
 }
 
-/// 分割片の続き参照のうち、シートの番号が現在の並びと合わないものを書き直すコマンド。
-/// シートの並びを変える`Command`の適用後に使う。利用者が書き換えた文字、指す先のシートや
+/// 分割片の続き参照のうち、シートの番号が現在の並びと合わないもの (シートと、書き直した文字)。
+/// シートの並びを変える`Command`の適用の中で使う。利用者が書き換えた文字、指す先のシートや
 /// 文字が無いものには触らない。
-pub(crate) fn continuation_note_updates(project: &Project) -> Vec<Command> {
+pub(crate) fn continuation_note_updates(project: &Project) -> Vec<(SheetId, Entity)> {
     let notes: [(&str, fn(usize) -> String); 2] =
         [(PLC_PREV_NOTE_ATTR, prev_note), (PLC_NEXT_NOTE_ATTR, next_note)];
     let mut out = Vec::new();
@@ -715,10 +726,7 @@ pub(crate) fn continuation_note_updates(project: &Project) -> Vec<Command> {
                 if t.text != body && is_note(&t.text, note) {
                     let mut entity = t.clone();
                     entity.text = body;
-                    out.push(Command::UpdateEntity {
-                        sheet_id: sheet.id,
-                        entity: Entity::Text(entity),
-                    });
+                    out.push((sheet.id, Entity::Text(entity)));
                 }
             }
         }
@@ -1184,7 +1192,7 @@ fn text(at: Point, body: String) -> Entity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::command::{EditOrigin, Engine};
+    use crate::command::{EditOrigin, Engine, PatchOp};
     use crate::geometry::Point;
     use crate::model::*;
     use crate::netlist::pin_positions;
@@ -2232,5 +2240,237 @@ mod tests {
         let blank = engine.project().sheets[1].id;
         engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap();
         assert_eq!(continuation_texts(&engine), ["次ページ/参照", "← /2 から"]);
+    }
+
+    /// 編集を1つ実行し、元に戻す・やり直すを2往復して、毎回「続き」の番号が合うことを確認する。
+    fn assert_notes_follow(engine: &mut Engine, cmd: Command, before: &[&str], after: &[&str]) {
+        assert_eq!(continuation_texts(engine), before);
+        engine.execute(cmd).unwrap();
+        assert_eq!(continuation_texts(engine), after);
+        for _ in 0..2 {
+            engine.undo().expect("元に戻せる").expect("履歴がある");
+            assert_eq!(continuation_texts(engine), before);
+            engine.redo().expect("やり直せる").expect("履歴がある");
+            assert_eq!(continuation_texts(engine), after);
+        }
+    }
+
+    /// Undoing and redoing a sheet move keeps the continuation numbers equal to the current sheet order every time.
+    /// シートの移動を元に戻しても、やり直しても、「続き」の番号は毎回いまのシートの並びと合う。
+    #[test]
+    fn undo_and_redo_of_a_sheet_move_keep_the_continuation_numbers_right() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let sheet_id = engine.project().sheets[2].id;
+        assert_notes_follow(
+            &mut engine,
+            Command::MoveSheet { sheet_id, index: 0 },
+            &["続き → /4", "← /3 から"],
+            &["続き → /4", "← /1 から"],
+        );
+    }
+
+    /// Undoing and redoing a sheet removal keeps the continuation numbers equal to the current sheet order every time.
+    /// シートの削除を元に戻しても、やり直しても、「続き」の番号は毎回いまのシートの並びと合う。
+    #[test]
+    fn undo_and_redo_of_a_sheet_removal_keep_the_continuation_numbers_right() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let sheet_id = engine.project().sheets[1].id;
+        assert_notes_follow(
+            &mut engine,
+            Command::RemoveSheet { sheet_id },
+            &["続き → /4", "← /3 から"],
+            &["続き → /3", "← /2 から"],
+        );
+    }
+
+    /// A copy of a split page continues to the same next page as the original, and undo and redo of the copy keep every number right.
+    /// 分割したページを複製すると、複製の「続き」も元のページと同じ次のページを指す。複製を元に戻しても、やり直しても番号は合う。
+    #[test]
+    fn a_copied_page_continues_to_the_same_next_page_as_the_original() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let sheet_id = engine.project().sheets[2].id;
+        assert_notes_follow(
+            &mut engine,
+            Command::DuplicateSheet { sheet_id, name: None },
+            &["続き → /4", "← /3 から"],
+            &["続き → /5", "続き → /5", "← /3 から"],
+        );
+    }
+
+    /// The note on a copied page keeps following its next page when sheets are removed later.
+    /// 複製したページの「続き」の番号も、あとでシートを削除すると新しい番号になる。
+    #[test]
+    fn the_note_on_a_copied_page_follows_later_sheet_changes() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let sheet_id = engine.project().sheets[2].id;
+        engine.execute(Command::DuplicateSheet { sheet_id, name: None }).unwrap();
+        for _ in 0..2 {
+            let sheet_id = engine.project().sheets[0].id;
+            engine.execute(Command::RemoveSheet { sheet_id }).unwrap();
+        }
+        assert_eq!(continuation_texts(&engine), ["続き → /3", "続き → /3", "← /1 から"]);
+    }
+
+    /// A sheet put back at a different position gets the numbers of its new position, and undo and redo still work.
+    /// 削除したシートを別の位置に戻すと、「続き」は新しい位置の番号になる。元に戻す操作と、やり直しもできる。
+    #[test]
+    fn a_sheet_restored_at_another_position_gets_the_current_numbers() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let sheet = engine.project().sheets[2].clone();
+        let blank = engine.project().sheets[1].id;
+        engine.execute(Command::RemoveSheet { sheet_id: sheet.id }).unwrap();
+        engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap();
+        engine.execute(Command::RestoreSheet { index: 0, sheet: Box::new(sheet) }).unwrap();
+        for _ in 0..3 {
+            assert_eq!(continuation_texts(&engine), ["続き → /3", "← /1 から"]);
+            engine.undo().expect("元に戻せる").expect("履歴がある");
+            assert_eq!(engine.project().sheets.len(), 2);
+            engine.redo().expect("やり直せる").expect("履歴がある");
+        }
+        for _ in 0..3 {
+            engine.undo().expect("元に戻せる").expect("履歴がある");
+        }
+        assert_eq!(continuation_texts(&engine), ["続き → /4", "← /3 から"]);
+    }
+
+    /// After a split page and a blank sheet are removed, reverting only the page removal can itself be undone, and the older edits can be undone too.
+    /// 分割したページと空のシートを削除し、ページの削除だけを巻き戻したあとでも、その巻き戻しと以前の編集を順に元に戻せる。
+    #[test]
+    fn reverting_the_removal_of_a_split_page_can_be_undone() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let (blank, page) = (engine.project().sheets[1].id, engine.project().sheets[2].id);
+        let depth = engine.undo_depth();
+        engine.execute_as(Command::RemoveSheet { sheet_id: page }, EditOrigin::Agent).unwrap();
+        engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap();
+        engine
+            .revert_range(depth, depth + 2, EditOrigin::Agent)
+            .unwrap()
+            .expect("巻き戻す編集がある");
+        assert_eq!(continuation_texts(&engine), ["← /3 から", "続き → /2"]);
+        for _ in 0..3 {
+            engine.undo().expect("元に戻せる").expect("履歴がある");
+        }
+        assert_eq!(engine.undo_depth(), depth);
+        assert_eq!(continuation_texts(&engine), ["続き → /4", "← /3 から"]);
+    }
+
+    /// Reverting a sheet move keeps a continuation note that the user rewrote afterwards.
+    /// シートの移動だけを巻き戻しても、そのあとに利用者が書き換えた「続き」の文字は残る。
+    #[test]
+    fn reverting_a_sheet_move_keeps_a_note_the_user_rewrote() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let (blank, page) = (engine.project().sheets[1].id, engine.project().sheets[2].id);
+        let depth = engine.undo_depth();
+        engine
+            .execute_as(Command::MoveSheet { sheet_id: blank, index: 3 }, EditOrigin::Agent)
+            .unwrap();
+        rewrite_next_note(&mut engine, page, "次ページ/参照");
+        engine
+            .revert_range(depth, depth + 2, EditOrigin::Agent)
+            .unwrap()
+            .expect("巻き戻す編集がある");
+        assert_eq!(continuation_texts(&engine), ["次ページ/参照", "← /3 から"]);
+    }
+
+    /// Repeating undo and redo sends the same number of changes to the screen every time.
+    /// 元に戻す操作とやり直しを繰り返しても、画面へ送る変更の数は増えない。
+    #[test]
+    fn repeated_undo_and_redo_do_not_grow_the_changes() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let blank = engine.project().sheets[1].id;
+        let first = engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap().ops.len();
+        assert_eq!(first, 3, "シートの削除と、2つの「続き」の書き直し");
+        for _ in 0..5 {
+            assert_eq!(engine.undo().unwrap().unwrap().ops.len(), first);
+            assert_eq!(engine.redo().unwrap().unwrap().ops.len(), first);
+        }
+    }
+
+    /// Moving a sheet behind the split pages changes no continuation number, so only the move itself is sent to the screen.
+    /// 「続き」の番号が変わらないシートの移動では、画面へ送る変更は移動の1件だけになる。
+    #[test]
+    fn a_move_that_changes_no_number_rewrites_no_note() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let blank = engine.project().sheets[1].id;
+        let patch = engine.execute(Command::MoveSheet { sheet_id: blank, index: 0 }).unwrap();
+        assert!(matches!(patch.ops.as_slice(), [PatchOp::SheetMoved { .. }]), "{:?}", patch.ops);
+    }
+
+    /// A continuation note pasted onto another sheet through a macro keeps its text when sheet numbers change, and the original still follows.
+    /// マクロで別のシートに貼り付けた「続き」の文字は、シート番号が変わってもそのまま残る。元のページの番号は更新される。
+    #[test]
+    fn a_continuation_note_pasted_by_a_macro_is_left_alone() {
+        let mut engine = split_module_after_a_blank_sheet();
+        let page = &engine.project().sheets[2];
+        let ids: Vec<EntityId> = page.entities.keys().copied().collect();
+        let meta = crate::macros::MacroMeta { name: "page".into(), ..Default::default() };
+        let m = crate::macros::save_macro(engine.project(), page.id, &ids, &meta).unwrap();
+        let (first, blank) = (engine.project().sheets[0].id, engine.project().sheets[1].id);
+        let at = Point::new(0.0, 0.0);
+        crate::macros::insert_macro(&mut engine, &m, None, None, first, at, 0, EditOrigin::User).unwrap();
+        engine.execute(Command::RemoveSheet { sheet_id: blank }).unwrap();
+        assert_eq!(continuation_texts(&engine), ["続き → /4", "続き → /3", "← /2 から"]);
+    }
+
+    /// 指定したシートの「続き → /N」の文字を、利用者の編集として書き換える。
+    fn rewrite_next_note(engine: &mut Engine, sheet_id: SheetId, body: &str) {
+        let mut note = engine
+            .project()
+            .sheet(sheet_id)
+            .unwrap()
+            .entities
+            .values()
+            .find(|e| matches!(e, Entity::Text(t) if t.text.starts_with("続き")))
+            .cloned()
+            .unwrap();
+        if let Entity::Text(t) = &mut note {
+            t.text = body.into();
+        }
+        engine.execute(Command::UpdateEntity { sheet_id, entity: note }).unwrap();
+    }
+
+    /// A long CSV with a stray quotation mark near the top is refused with the line of that mark, without a long wait.
+    /// 先頭付近に閉じていない引用符がある長いCSVも、待たされることなく、その行を示して拒否される。
+    #[test]
+    fn a_long_csv_with_a_stray_quote_is_refused() {
+        let mut csv = String::from("X0,a,b\nX1,\"c,d\n");
+        for i in 2..20_000 {
+            csv.push_str(&format!("X{i},信号,コメント\n"));
+        }
+        let error = parse_assignments_csv(&csv, "PLC1").unwrap_err();
+        assert!(error.to_string().contains("2行目: 引用符が閉じられていません"), "{error}");
+    }
+
+    /// Escaped quotation marks next to a line break inside a cell do not end the cell.
+    /// セルの中の改行の前後に二重の引用符があっても、セルはそこで終わらない。
+    #[test]
+    fn escaped_quotes_around_a_line_break_stay_inside_the_cell() {
+        let rows = parse_assignments_csv("X0,a,\"\"\"b\"\"\r\n\"\"c,d\"\r\nX1,e,f\r\n", "PLC1").unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].comment, "\"b\"\r\n\"c,d");
+        assert_eq!(rows[1].address, "X1");
+    }
+
+    /// A PLC point placed directly on a device's pin lists that pin as its target, although there is no wire and so no wire number.
+    /// 機器の端子に直接重ねたPLCの点は、配線が無くてもその端子が接続先になる。線番は空欄のまま。
+    #[test]
+    fn a_point_stacked_on_a_device_pin_gets_that_pin_as_its_target() {
+        let (mut project, id) = project_with_module(4);
+        project.plc_assignments = vec![assignment("PLC1", "X0", "", ""), assignment("PLC1", "X1", "", "")];
+        let Entity::Symbol(module) = project.sheets[0].entities[&id].clone() else { panic!() };
+        let def = resolve_symbol(&module.symbol_id).unwrap();
+        let pin1 = pin_positions(&module, &def).into_iter().find(|(no, _)| no == "1").unwrap().1;
+        let r1 = SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "resistor".into(),
+            at: Point::new(pin1.x - 7.5, pin1.y),
+            reference: "R1".into(),
+            value: String::new(),
+            ..module
+        };
+        project.sheets[0].entities.insert(r1.id, Entity::Symbol(r1));
+        let points = plc_points(&project, "PLC1");
+        assert_eq!((points[0].target.as_str(), points[0].wire_no.as_str()), ("R1:2", ""));
+        assert_eq!(points[1].target, "");
     }
 }

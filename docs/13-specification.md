@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**4845 specification clauses** across 6 areas.
+**4906 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -482,6 +482,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Setting a sheet's tag destination style stores it, reports the sheet meta, and undo restores the previous style. <sub>`set_sheet_xref_style_stores_the_style_and_undoes`</sub>
 - Setting the style on a sheet that does not exist is refused. <sub>`set_sheet_xref_style_refuses_an_unknown_sheet`</sub>
 - SetSheetFrameTemplate gives one sheet its own frame template, leaves the project frame and the other sheets alone, and undo returns the sheet to the project's frame. <sub>`set_sheet_frame_template_is_undoable`</sub>
+- An empty or blank frame name means no frame of its own, so the sheet is drawn with the project's frame. <sub>`a_blank_sheet_frame_template_means_the_project_frame`</sub>
 - The command takes the snake_case style names from JSON and refuses an unknown one. <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
 
 ### conn
@@ -499,6 +500,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire that crosses one side of a terminal and ends on its other side does not list the terminal itself as a destination. <sub>`a_terminal_is_never_its_own_destination`</sub>
 - From the terminal where a cable core's breakout wire ends, the destination is the far end of the core, with the core and cable names. <sub>`a_breakout_wire_leads_through_the_core_to_its_other_end`</sub>
 - When a core continues as a wire at both ends, each terminal leads to the terminal at the end of the other wire. <sub>`a_core_with_wires_at_both_ends_leads_from_terminal_to_terminal`</sub>
+- Two terminals placed on exactly the same point are connected to each other without a wire, so there is no wire number, colour or gauge. <sub>`a_pin_stacked_on_another_pin_leads_to_that_pin`</sub>
+- Terminals that are close together but not on the same point are not connected. <sub>`a_pin_next_to_another_pin_is_not_connected`</sub>
+- A terminal that has both a wire and another part's terminal on it leads to the far end of the wire and to that terminal. <sub>`a_stacked_pin_with_a_wire_leads_to_both`</sub>
+- The same terminal drawn twice on one point is not listed as its own destination. <sub>`a_terminal_drawn_twice_on_one_point_is_not_its_own_destination`</sub>
+- A terminal placed directly on a ground mark leads to the net name of the mark. <sub>`a_pin_on_a_ground_mark_leads_to_its_net_name`</sub>
 
 ### connector
 
@@ -794,6 +800,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Blocks with unnumbered pins, spacer and caption rows and a text size export to DXF and import back with the same pin table, text size and drawing. <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
 - A view block exported to DXF imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
 - When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer. <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- When two wires that are not connected both carry number 5, the DXF carries 5 for each of them. <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
+- A sheet set to hide its wire numbers is exported to DXF without them, and its wires are still drawn. <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
 - A Shift_JIS DXF that declares code page ANSI_932 is imported with its Japanese text intact. <sub>`a_shift_jis_dxf_keeps_its_japanese_text`</sub>
 - A DXF that is not UTF-8 and names no code page is read as Shift_JIS. <sub>`a_dxf_without_a_code_page_falls_back_to_shift_jis`</sub>
 - A code page other than Japanese written in the DXF header is honoured, so Western accented letters survive. <sub>`a_western_code_page_is_honoured`</sub>
@@ -956,6 +964,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A block whose pins have no numbers exports to KiCad keyed by pin name, and a block with spacer and caption rows and a text size imports back drawn the same, with the same pin table. <sub>`unnumbered_pins_and_pin_rows_survive_a_kicad_round_trip`</sub>
 - A view block exported to KiCad imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_kicad_round_trip`</sub>
 - When a jumper joins wires numbered 5 and 6, the KiCad file has a label for each of the two numbers. <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
+- When two wires that are not connected both carry number 5, the KiCad file has a label 5 on each of them. <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
+- Number 5 on a net that has its own net label is left out, but another net also numbered 5 still gets its label. <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- Wire numbers are exported to KiCad even from a sheet set to hide them, because KiCad uses them as net names. <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
 - Every kind of element the KiCad import cannot bring in is listed with how many there were. <sub>`import_counts_every_kind_it_leaves_out`</sub>
 - The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
@@ -1224,6 +1235,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Layout-comparison copies of the schematic and panel sheets do not add the same wiring again. <sub>`layout_copies_do_not_double_the_panel_wiring`</sub>
 - A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination. <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
 - A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination. <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
+- A pin placed directly on another part's pin is listed with that pin as its destination, and the wire number, colour and gauge stay empty. <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
 
 ### Parts database
 
@@ -1354,6 +1366,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Moving a generated page updates the sheet numbers written in the continuation notes of a split module. <sub>`moving_a_sheet_updates_the_continuation_numbers`</sub>
 - Removing a sheet in front of the generated pages updates the continuation numbers, and undo puts the old numbers back. <sub>`removing_a_sheet_updates_the_continuation_numbers_and_undo_restores_them`</sub>
 - A continuation note that the user rewrote is left as it is when sheets move. <sub>`a_rewritten_continuation_note_is_not_touched`</sub>
+- Undoing and redoing a sheet move keeps the continuation numbers equal to the current sheet order every time. <sub>`undo_and_redo_of_a_sheet_move_keep_the_continuation_numbers_right`</sub>
+- Undoing and redoing a sheet removal keeps the continuation numbers equal to the current sheet order every time. <sub>`undo_and_redo_of_a_sheet_removal_keep_the_continuation_numbers_right`</sub>
+- A copy of a split page continues to the same next page as the original, and undo and redo of the copy keep every number right. <sub>`a_copied_page_continues_to_the_same_next_page_as_the_original`</sub>
+- The note on a copied page keeps following its next page when sheets are removed later. <sub>`the_note_on_a_copied_page_follows_later_sheet_changes`</sub>
+- A sheet put back at a different position gets the numbers of its new position, and undo and redo still work. <sub>`a_sheet_restored_at_another_position_gets_the_current_numbers`</sub>
+- After a split page and a blank sheet are removed, reverting only the page removal can itself be undone, and the older edits can be undone too. <sub>`reverting_the_removal_of_a_split_page_can_be_undone`</sub>
+- Reverting a sheet move keeps a continuation note that the user rewrote afterwards. <sub>`reverting_a_sheet_move_keeps_a_note_the_user_rewrote`</sub>
+- Repeating undo and redo sends the same number of changes to the screen every time. <sub>`repeated_undo_and_redo_do_not_grow_the_changes`</sub>
+- Moving a sheet behind the split pages changes no continuation number, so only the move itself is sent to the screen. <sub>`a_move_that_changes_no_number_rewrites_no_note`</sub>
+- A continuation note pasted onto another sheet through a macro keeps its text when sheet numbers change, and the original still follows. <sub>`a_continuation_note_pasted_by_a_macro_is_left_alone`</sub>
+- A long CSV with a stray quotation mark near the top is refused with the line of that mark, without a long wait. <sub>`a_long_csv_with_a_stray_quote_is_refused`</sub>
+- Escaped quotation marks next to a line break inside a cell do not end the cell. <sub>`escaped_quotes_around_a_line_break_stay_inside_the_cell`</sub>
+- A PLC point placed directly on a device's pin lists that pin as its target, although there is no wire and so no wire number. <sub>`a_point_stacked_on_a_device_pin_gets_that_pin_as_its_target`</sub>
 
 ### port
 
@@ -1458,6 +1483,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Zones are compared by their column number, so a contact in column 2 comes before one in column 10. <sub>`zone_columns_are_ordered_numerically`</sub>
 - Each pin pair stays with the same position on a duplicated sheet, although every copied part gets a new id. <sub>`pin_pairs_keep_their_positions_on_a_duplicated_sheet`</sub>
 - Contacts drawn on exactly the same spot are ordered make, break, changeover, so their pin pairs do not depend on ids. <sub>`stacked_contacts_are_ordered_by_kind`</sub>
+- A sheet set to no cross-references draws neither the contact table under a coil nor the coil location beside a contact. <sub>`a_sheet_without_cross_references_shows_no_relay_address`</sub>
+- Other sheets still list the contacts that sit on a sheet without cross-references. <sub>`contacts_on_a_sheet_without_cross_references_are_still_listed_elsewhere`</sub>
+- On a sheet without cross-references a device block keeps its terminals and the dash for unused contacts, but the addresses of the used contacts are blank. <sub>`a_device_block_without_cross_references_has_blank_addresses`</sub>
 
 ### Reports as drawing sheets
 
@@ -1610,6 +1638,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A lone plus or minus sign is written unchanged. <sub>`a_lone_sign_is_not_changed`</sub>
 - Electrical values made of a sign, a digit, and then only letters, digits and dots are written unchanged. <sub>`signed_electrical_values_are_not_changed`</sub>
 - Text with a sign followed by anything else, which a spreadsheet could calculate, is written with a leading single quote. <sub>`signed_text_that_could_be_a_formula_is_guarded`</sub>
+- Text starting with a line feed is written with a leading single quote and wrapped in quotes. <sub>`a_field_starting_with_a_line_feed_is_guarded`</sub>
+- A line feed inside the text, not at its start, only wraps the field in quotes. <sub>`a_line_feed_inside_a_field_adds_no_single_quote`</sub>
+- Text starting with a full-width equals sign or at sign is always written with a leading single quote. <sub>`a_field_starting_with_full_width_equals_or_at_is_guarded`</sub>
+- A lone full-width sign, or a full-width sign followed by a digit and then only letters, digits and dots, is written unchanged. <sub>`full_width_signed_values_are_not_changed`</sub>
+- A full-width sign followed by anything else is written with a leading single quote, as with a half-width sign. <sub>`full_width_signed_text_that_could_be_a_formula_is_guarded`</sub>
+- A wire end on two stacked terminals lists the alphabetically first one, and the remark "multi" tells that there is more than one. <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
+- The same terminal drawn twice on one point counts as one destination, so no remark is added. <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
+- When a wire runs from two stacked terminals to a label, neither of the two is taken as the device behind the label. <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
 
 ### route
 
@@ -1992,6 +2028,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A format-27 file (tagged and plain labels on three sheets, blocks of every older kind, ground marks) opens in this build and every sheet renders byte-identical SVG to what the format-27 build drew. <sub>`a_format_27_file_renders_byte_identical_svg_after_migration`</sub>
 - A sheet exported as part of its project draws no "/sheet.zone" text beside a view of a unit whose other views are on another sheet. <sub>`svg_draws_no_location_text_beside_views`</sub>
 - When a jumper joins wires numbered 5 and 6, the SVG prints both numbers, each on its own wire. <sub>`svg_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- When two wires that are not connected both carry number 5, the SVG prints 5 on each of them. <sub>`svg_prints_the_same_wire_number_on_each_unconnected_net`</sub>
+- Wires joined only by a jumper are separate sides, so number 5 written on both sides is printed on both. <sub>`svg_prints_the_same_wire_number_on_both_sides_of_a_jumper`</sub>
+- Two pieces of wire joined by the same net label are one net, so their number is printed once. <sub>`svg_prints_a_wire_number_once_across_equal_net_labels`</sub>
+- Exporting a drawing with repeated wire numbers twice gives exactly the same file. <sub>`svg_with_repeated_wire_numbers_is_the_same_every_time`</sub>
 
 ### Symbol library
 
@@ -2238,6 +2278,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Strips on a layout-comparison copy sheet are not checked a second time. <sub>`copy_sheets_are_not_checked_twice`</sub>
 - Project verification reports faulty jumper settings of terminal strips. <sub>`project_verification_reports_terminal_strip_problems`</sub>
 - Project verification does not repeat unwired terminals, which the unconnected pin check already reports. <sub>`project_verification_does_not_repeat_spare_terminals`</sub>
+- A terminal placed directly on another part's pin is not a spare: the chart shows that pin on the side where it touches, with no wire. <sub>`a_terminal_stacked_on_another_pin_shows_that_pin`</sub>
+- The terminal check does not report a terminal as unconnected when another part's pin is placed on it. <sub>`the_check_does_not_report_a_stacked_terminal_as_unconnected`</sub>
 
 ### Terminal connection diagrams
 
@@ -2311,6 +2353,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - On a sheet that hides wire numbers, a hidden wire number is not counted as text that overlaps something. <sub>`hidden_wire_numbers_are_not_counted_as_text`</sub>
 - In the sheet-name style a tagged label's destination is measured as its own text box and the name box moves with the wider flag; automatic destinations come in by label name. <sub>`the_destination_inside_a_flag_is_measured`</sub>
 - An own tag_dest is measured too, without any automatic destination. <sub>`an_own_tag_dest_is_measured_without_automatic_ones`</sub>
+- When a jumper joins wires numbered 5 and 6, both printed numbers are measured, each at its own place. <sub>`both_wire_numbers_of_a_jumpered_net_are_measured`</sub>
+- When two unconnected wires both carry number 5, both printed numbers are measured. <sub>`the_same_number_on_two_nets_is_measured_twice`</sub>
+- A note placed over the second number of a jumpered net is reported as overlapping text. <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
 
 ### Tidy variants (sheet copies / adopt)
 
@@ -2524,6 +2569,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The list of conflicts names each sheet and the numbers that meet in one net. <sub>`conflicting_numbers_are_listed_per_sheet`</sub>
 - A drawing whose nets each carry one number has no conflicts to report. <sub>`a_clean_drawing_has_no_conflicts`</sub>
 - Asking for the conflicts of a sheet that does not exist gives an empty list. <sub>`conflicts_of_an_unknown_sheet_are_empty`</sub>
+- Previewing one sheet skips the numbers used on the other sheets. <sub>`preview_of_one_sheet_skips_numbers_used_on_other_sheets`</sub>
+- Applying the preview of one sheet gives the same drawing as actually numbering that sheet. <sub>`preview_of_one_sheet_matches_numbering_that_sheet`</sub>
+- Previewing a sheet does not avoid the numbers on its own layout-comparison copy, which is the same circuit. <sub>`preview_of_one_sheet_ignores_its_own_layout_copy`</sub>
+- Previewing a sheet that does not exist gives an empty list. <sub>`preview_of_an_unknown_sheet_is_empty`</sub>
 
 ### wire_note
 
@@ -2602,6 +2651,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A copy sheet shows the same cross-references as its original, and never points back to the original. <sub>`a_copy_sheet_shows_the_cross_references_of_its_original`</sub>
 - The cross-reference table writes a renumbered terminal with its new number. <sub>`the_cross_reference_table_uses_renumbered_terminal_numbers`</sub>
 - Pins and wire numbers in the cross-reference table are listed in number order (R2 before R10, 2 before 10). <sub>`the_cross_reference_table_lists_pins_and_numbers_in_number_order`</sub>
+- Places of one label are listed by zone column number, so column 2 comes before column 10. <sub>`label_places_are_ordered_by_zone_number`</sub>
+- Places of one label inside the same zone are listed from top to bottom, then from left to right, whatever internal ids they have. <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
+- Places of one device are ordered in the same way: by zone column number, then by position. <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
+- In the project netlist, the label places of one net are also listed by zone column number, even when the net carries several label names. <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
 
 
 ## Automation APIs (MCP / REST)
@@ -3620,6 +3673,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - numbers zone columns 1,2,3 and letters zone rows A,B,C, wrapping back to A after Z <sub>`図枠テンプレート (jis-a3の既定値)`</sub>
 - resolves a free title block field through {field.name}, and a missing name to empty text <sub>`表題欄のバインド解決`</sub>
 - resolves every documented bind to its value <sub>`表題欄のバインド解決`</sub>
+- does not count layout-comparison copies in the sheet total <sub>`表題欄のバインド解決`</sub>
+- never shows a copy a sheet total below its own number <sub>`表題欄のバインド解決`</sub>
+- uses the number of the last original sheet as the total when a copy sits in between <sub>`表題欄のバインド解決`</sub>
 - treats {date}, {scale}, {designer} and {approver} as aliases of the title-block fields <sub>`表題欄のバインド解決`</sub>
 - turns an unknown bind into an empty string instead of failing <sub>`表題欄のバインド解決`</sub>
 - leaves plain text and an unclosed brace exactly as they are <sub>`表題欄のバインド解決`</sub>
@@ -3864,6 +3920,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - grows the device block for the part number and keeps the pins reachable <sub>`relayXref`</sub>
 - keeps the row dividers clear of the height the leads attach at <sub>`relayXref`</sub>
 - stacks the device block's contact rows under the header <sub>`relayXref`</sub>
+- draws neither the contact table nor the coil location on that sheet <sub>`相互参照を出さないシートのリレー`</sub>
+- still lists the contacts of that sheet on the other sheets <sub>`相互参照を出さないシートのリレー`</sub>
+- blanks the addresses in a device block but keeps its terminals <sub>`相互参照を出さないシートのリレー`</sub>
 
 ### renderer
 
@@ -4325,6 +4384,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps a tagged label's own tag_dest <sub>`sheets that hide cross-references`</sub>
 - leaves the other sheets alone <sub>`sheets that hide cross-references`</sub>
 - gives no device address on that sheet only <sub>`sheets that hide cross-references`</sub>
+- orders the places of a label by zone number and then by position <sub>`所在の並び順`</sub>
+- orders the places of a device in the same way <sub>`所在の並び順`</sub>
 
 ### blocks
 

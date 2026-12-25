@@ -92,7 +92,7 @@
 
 ## 端子台エディターの確認
 
-端子台の画面のチェックで数える項目です（{doc}`/how-to/terminals/index`）。`terminal.unconnected` 以外は［検証結果］にも表示されます。予備端子は、［検証結果］では `erc.unconnected_pin` として表示されます。
+端子台の画面のチェックで数える項目です（{doc}`/how-to/terminals/index`）。`terminal.unconnected` 以外は［検証結果］にも表示されます。予備端子は、［検証結果］では `erc.unconnected_pin` として表示されます。ほかの部品の端子を同じ位置に重ねた端子は接続済みのため、どちらにも表示されません。
 
 | コード | 重大度 | メッセージ |
 |---|---|---|
