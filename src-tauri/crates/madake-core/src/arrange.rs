@@ -1081,7 +1081,7 @@ fn kept_links(sheet: &Sheet, owners: &Owners, lay: &Layout, keep: &[EntityId]) -
         .collect()
 }
 
-/// 位置に触れる古い配線 (なければかたまりの先頭) の写し。長さは持たせない。
+/// 位置に触れる古い配線 (なければかたまりの先頭) の写し。長さは持たせない。固定の印は同じ線番の配線から引き継ぐ。
 fn old_wire_at(sheet: &Sheet, ids: &[EntityId], at: Point) -> Wire {
     let ws: Vec<&Wire> = ids.iter().filter_map(|id| if let Some(Entity::Wire(w)) = sheet.entities.get(id) { Some(w) } else { None }).collect();
     let mut w = ws.iter().find(|w| on_wire(w, &at)).or(ws.first()).map(|w| (*w).clone()).unwrap_or_else(|| Wire {
@@ -1099,6 +1099,8 @@ fn old_wire_at(sheet: &Sheet, ids: &[EntityId], at: Point) -> Wire {
     });
     w.length_m = None;
     w.length_source = Default::default();
+    // 線番の固定の印は、同じ線番のどの配線に付いていても引き継ぐ
+    w.net_fixed = ws.iter().any(|o| o.net_fixed && o.net == w.net);
     w
 }
 
@@ -2549,6 +2551,52 @@ mod tests {
         assert!(b2.0 - b1.2 >= 8.0 - 1e-9, "gap {}", b2.0 - b1.2);
         assert_eq!(pin_partition(&sh, &defs()), pin_partition(&after, &defs()));
         assert!(!plan.routed.is_empty());
+    }
+
+    /// Arranging parts keeps the fixed wire number mark of a net, whichever of its old wires carried the mark.
+    /// 部品を並べ直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。
+    #[test]
+    fn an_arranged_net_keeps_its_fixed_mark() {
+        for marked in 0..2 {
+            let mut sh = new_sheet();
+            place(&mut sh, "box2", (50.0, 50.0), "A1");
+            place(&mut sh, "box2", (73.0, 50.0), "A2");
+            let mut ids = [old_wire(&mut sh, &[(60.0, 50.0), (60.0, 30.0)]), old_wire(&mut sh, &[(60.0, 30.0), (63.0, 30.0), (63.0, 50.0)])];
+            ids.sort(); // 計画はid順の先頭の配線を写す
+            for (i, id) in ids.iter().enumerate() {
+                let Some(Entity::Wire(w)) = sh.entities.get_mut(id) else { panic!() };
+                w.net = Some("5".into());
+                w.net_fixed = marked == i;
+            }
+            let plan = arrange(&sh);
+            assert!(!plan.routed.is_empty());
+            let wires: Vec<&Wire> = plan.add.iter().filter_map(|e| if let Entity::Wire(w) = e { Some(w) } else { None }).collect();
+            assert!(!wires.is_empty());
+            assert!(wires.iter().all(|w| w.net.as_deref() == Some("5") && w.net_fixed), "{marked} {wires:?}");
+        }
+    }
+
+    /// When a net is joined by labels instead of wires, its short wires keep the fixed mark of the number they carry, and never fix another number.
+    /// 配線の代わりにラベルでつないだとき、短い配線には同じ線番の固定の印が残り、別の線番が固定されることはない。
+    #[test]
+    fn label_stubs_keep_the_fixed_mark_of_their_number() {
+        let mut sh = new_sheet();
+        let ids = [
+            old_wire(&mut sh, &[(0.0, 10.0), (10.0, 10.0)]),
+            old_wire(&mut sh, &[(10.0, 10.0), (20.0, 10.0)]),
+            old_wire(&mut sh, &[(20.0, 10.0), (30.0, 10.0)]),
+        ];
+        for (id, (net, fixed)) in ids.iter().zip([("5", false), ("5", true), ("7", false)]) {
+            let Some(Entity::Wire(w)) = sh.entities.get_mut(id) else { panic!() };
+            w.net = Some(net.into());
+            w.net_fixed = fixed;
+        }
+        let at = |x: f64| {
+            let w = old_wire_at(&sh, &ids, p(x, 10.0));
+            (w.net.unwrap(), w.net_fixed)
+        };
+        assert_eq!(at(0.0), ("5".to_string(), true));
+        assert_eq!(at(30.0), ("7".to_string(), false));
     }
 
     /// Parts keep their left-to-right and top-to-bottom order.
