@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>34 電気特性</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>34 電気特性<span class="new-tag">承認待ち 2026-12-27</span></h1>
+  <p class="lead">プロパティパネルの「電気特性」です。部品の役割ごとに、検査で使う定格だけを単位付きで表示します。</p>
+
+  <section>
+    <p class="frame-title">部品の役割ごとの項目 (通常)</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">リレー、電磁接触器</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">コイル電圧</span><span class="pvalue"><span class="bare mono">24 V</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">コイルの種類</span><span class="pvalue"><span class="bare">直流</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">コイル電流</span><span class="pvalue"><span class="bare mono">40 mA</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">接点の定格</span><span class="pvalue"><span class="bare mono">5 A</span><span class="badge info">部品DB</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (2)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">接点のシンボルを選択しても、同じデバイスの値を表示します。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">保護機器</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">CB1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">SAMPLE-CB20</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">配線用遮断器</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">定格電流</span><span class="pvalue"><span class="bare mono">20 A</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">極数</span><span class="pvalue"><span class="bare mono">3</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">遮断容量</span><span class="pvalue"><span class="bare mono">2.5 kA</span><span class="badge info">部品DB</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (1)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">種類は、ヒューズ、配線用遮断器、小形配線用遮断器、漏電遮断器、サーマルリレーです。詳細は動作特性です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">負荷</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">M1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">SAMPLE-M075</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">電源の種類</span><span class="pvalue"><span class="bare">三相交流</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">定格電圧</span><span class="pvalue"><span class="bare mono">200 V</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">消費電力</span><span class="pvalue"><span class="bare mono">0.75 kW</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">力率</span><span class="pvalue"><span class="bare mono">0.8</span><span class="badge off">入力</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (2)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">定格電流か、消費電力と力率のどちらかを入力します。詳細は、最低動作電圧と、連続か断続の区分です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">直流電源装置</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">PS1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">SAMPLE-PS24</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">出力電圧</span><span class="pvalue"><span class="bare mono">24 V</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">定格出力電流</span><span class="pvalue"><span class="bare mono">5 A</span><span class="badge info">部品DB</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (4)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">詳細は、入力電圧の下限と上限、出力電流の制限値、効率です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">電源</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">G1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">なし</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">電源の種類</span><span class="pvalue"><span class="bare">三相交流</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">電圧</span><span class="pvalue"><span class="bare mono">200 V</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">周波数</span><span class="pvalue"><span class="bare mono">60 Hz</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">短絡電流</span><span class="pvalue"><span class="bare mono">5 kA</span><span class="badge off">入力</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (2)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">短絡電流は、保護機器の遮断容量の検査で使います。計算はしません。詳細は、内部抵抗と最大電流です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">変圧器</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">T1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">SAMPLE-T500</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">一次電圧</span><span class="pvalue"><span class="bare mono">200 V</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">二次電圧</span><span class="pvalue"><span class="bare mono">100 V</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">定格容量</span><span class="pvalue"><span class="bare mono">500 VA</span><span class="badge info">部品DB</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (1)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">詳細は、インピーダンス (%) です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">抵抗器</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">R1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">10k</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">抵抗値</span><span class="pvalue"><span class="bare mono">10 kΩ</span><span class="badge off">入力</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">電気的な役割のない部品 (空)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">X1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">SAMPLE-TB</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">端子、コネクタなど、項目がない部品では「電気特性」を表示しません。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">値の出所、未設定、エラー</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">詳細を開いた状態</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">コイル電圧</span><span class="pvalue"><span class="bare mono">24 V</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">コイルの種類</span><span class="pvalue"><span class="bare">直流</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">コイル電流</span><span class="pvalue"><span class="bare mono">40 mA</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">接点の定格</span><span class="pvalue"><span class="bare mono">5 A</span><span class="badge info">部品DB</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>詳細 (2)</div>
+          <div class="prow"><span class="plabel">動作電圧</span><span class="pvalue"><span class="bare mono">85 %</span><span class="muted">既定</span></span></div>
+          <div class="prow"><span class="plabel">復帰電圧</span><span class="pvalue"><span class="bare mono">10 %</span><span class="muted">既定</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">動作電圧と復帰電圧は、コイル電圧に対する割合です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">部品DBの値を変更した状態</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">コイル電圧</span><span class="pvalue"><span class="bare mono">24 V</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">コイルの種類</span><span class="pvalue"><span class="bare">直流</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">コイル電流</span><span class="pvalue"><span class="bare mono">40 mA</span><span class="badge info">部品DB</span></span></div>
+          <div class="prow"><span class="plabel">接点の定格</span><span class="pvalue"><span class="bare mono">3 A</span><span class="badge off">入力</span></span></div>
+          <div class="phint ">部品DBの値は 5 A です。<br><span class="btn link" style="padding:0">部品DBの値に戻す</span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (2)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">値を入力すると、出所が「入力」に変わります。部品DBの登録内容は変わりません。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">未設定 (警告)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">M2</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">なし</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">電源の種類</span><span class="pvalue"><span class="bare">直流</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">定格電圧</span><span class="pvalue"><span class="bare mono">24 V</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">定格電流</span><span class="pvalue"><span class="bare ph">なし</span><span class="badge warn">未設定</span></span></div>
+          <div class="prow"><span class="plabel">消費電力</span><span class="pvalue"><span class="bare ph">なし</span><span class="badge warn">未設定</span></span></div>
+          <div class="phint fg-warn">定格電流か消費電力を入力してください。未設定の間、電流と電圧降下の検査は「未評価」です。</div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (2)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">未設定の値は 0 として扱いません。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">値を読み取れない (エラー)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">CB2</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">なし</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">配線用遮断器</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">定格電流</span><span class="pvalue"><span class="bare mono">3P 20A</span><span class="badge off">入力</span></span></div>
+          <div class="phint err">定格電流は「20 A」の形式で入力してください。極数は「極数」の欄に入力してください。</div>
+          <div class="prow"><span class="plabel">極数</span><span class="pvalue"><span class="bare ph">なし</span><span class="badge warn">未設定</span></span></div>
+          <div class="prow"><span class="plabel">遮断容量</span><span class="pvalue"><span class="bare ph">なし</span><span class="badge warn">未設定</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (1)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">読み取れない値は適用しません。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">単位が合わない (エラー)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K2</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">なし</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">コイル電圧</span><span class="pvalue"><span class="bare mono">24 A</span><span class="badge off">入力</span></span></div>
+          <div class="phint err">電圧の単位は V です。「24 V」または「24」と入力してください。</div>
+          <div class="prow"><span class="plabel">コイルの種類</span><span class="pvalue"><span class="bare">直流</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">コイル電流</span><span class="pvalue"><span class="bare ph">なし</span><span class="badge warn">未設定</span></span></div>
+          <div class="prow"><span class="plabel">接点の定格</span><span class="pvalue"><span class="bare ph">なし</span><span class="badge warn">未設定</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (2)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">単位を省略すると、欄の基本の単位として扱います。500 mA、0.5 A、0.5 は同じ値です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">旧形式の図面で読み取れなかった値 (警告)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">F2</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">なし</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">ヒューズ</span><span class="badge off">入力</span></span></div>
+          <div class="prow"><span class="plabel">定格電流</span><span class="pvalue"><span class="bare ph">なし</span><span class="badge warn">未設定</span></span></div>
+          <div class="phint fg-warn">旧形式の値「2.5-4A」を読み取れませんでした。定格電流を入力してください。</div>
+          <div class="prow"><span class="plabel">遮断容量</span><span class="pvalue"><span class="bare ph">なし</span><span class="badge warn">未設定</span></span></div>
+          <div class="psection"><i data-i="chevron-right" data-s="10"></i>詳細 (1)</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">元の文字は、定格電流を入力するまで表示します。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">複数の部品を選択</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>3 個選択</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気特性</div>
+          <div class="prow"><span class="plabel">定格電圧</span><span class="pvalue"><span class="bare mono">24 V</span></span></div>
+          <div class="prow"><span class="plabel">定格電流</span><span class="pvalue"><span class="bare ph">複数の値</span></span></div>
+          <div class="phint ">同じ役割の部品だけを選択したときに表示します。</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">入力した欄だけを、選択した部品に適用します。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">値の出所の表示</p>
+    <div class="row">
+      <div style="width:620px"><table class="tbl"><tr><th style="width:90px">表示</th><th>意味</th><th>型番を変更したとき</th></tr><tr><td><span class="badge info">部品DB</span></td><td>部品DBの型番から設定した値</td><td>新しい型番の値に変わります</td></tr><tr><td><span class="badge off">入力</span></td><td>この図面で入力した値</td><td>変わりません</td></tr><tr><td><span class="badge warn">未設定</span></td><td>値がない項目。関連する検査は「未評価」</td><td>部品DBに値があれば設定します</td></tr><tr><td><span class="muted" style="font-size:10px">既定</span></td><td>値がないときに使う標準の値</td><td>部品DBに値があれば設定します</td></tr></table></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">判断した点</p>
+    <ul class="decisions">
+      <li>よく使う 4 項目までを表示し、残りは「詳細」に入れて閉じます。パネルを短く保つためです。</li>
+      <li>値の右に、出所 (部品DB、入力、未設定) を表示します。</li>
+      <li>単位は表示時に補います。入力では、数値だけでも単位付きでも受け付けます。</li>
+      <li>読み取れない値は、推測しません。エラーを表示して、適用しません。</li>
+      <li>未設定の値があると、関連する検査は合格ではなく「未評価」になります (画面 06 と同じ扱い)。</li>
+      <li>型番を変更しても、入力した値は残します。</li>
+      <li>リレーの欄は、コイルの値と接点の値を分けます。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

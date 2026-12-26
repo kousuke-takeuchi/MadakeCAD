@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>32 デバイスの参照記号</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>32 デバイスの参照記号<span class="new-tag">承認待ち 2026-12-27</span></h1>
+  <p class="lead">参照記号の変更、重複の表示、番号の振り直しです。1 つのデバイスを複数のシンボルで描くとき、変更は全シートのシンボルに反映します。</p>
+
+  <section>
+    <p class="frame-title">プロパティパネル: 参照記号の変更</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">変更前</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">変更の対象</span><span class="pvalue"><span class="bare">K1 のすべて (4)</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">番号の確定</span><span class="pvalue"><span class="bare"><span class="check"></span></span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B3</span><span class="xref-link" style="white-space:nowrap">/2.C3</span><span class="xref-link" style="white-space:nowrap">/1.D5</span><span class="xref-link" style="white-space:nowrap">/3.A2</span></span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">「変更の対象」は、同じ参照記号のシンボルが 2 個以上あるときに表示します。既定は「すべて」です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">すべてのシンボルを変更</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K10</span></span></div>
+          <div class="prow"><span class="plabel">変更の対象</span><span class="pvalue"><span class="bare">K1 のすべて (4)</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="phint ">K1 のシンボル 4 個を K10 に変更します。対象はシート 1、2、3 です。</div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B3</span><span class="xref-link" style="white-space:nowrap">/2.C3</span><span class="xref-link" style="white-space:nowrap">/1.D5</span><span class="xref-link" style="white-space:nowrap">/3.A2</span></span></span></div>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">適用は 1 回の操作です。「元に戻す」1 回で、すべてのシンボルが元に戻ります。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">使用中の参照記号 (エラー)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K2</span></span></div>
+          <div class="prow"><span class="plabel">変更の対象</span><span class="pvalue"><span class="bare">K1 のすべて (4)</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="phint err">K2 は別のデバイスで使用しています。別の参照記号を入力してください。</div><div class="phint" style="padding-top:0"><span class="btn link">K5 を使用</span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B3</span><span class="xref-link" style="white-space:nowrap">/2.C3</span><span class="xref-link" style="white-space:nowrap">/1.D5</span><span class="xref-link" style="white-space:nowrap">/3.A2</span></span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">同じ接頭文字で空いている番号を 1 つ示します。クリックすると欄に入力します。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">このシンボルだけを変更</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K2</span></span></div>
+          <div class="prow"><span class="plabel">変更の対象</span><span class="pvalue"><span class="bare">このシンボルだけ</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="phint ">この接点を K2 の接点にします。K1 のほかのシンボル 3 個は変わりません。</div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B3</span><span class="xref-link" style="white-space:nowrap">/2.C3</span><span class="xref-link" style="white-space:nowrap">/1.D5</span><span class="xref-link" style="white-space:nowrap">/3.A2</span></span></span></div>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">別のデバイスへ接点を移すときに使います。このときは、使用中の参照記号を入力できます。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">空欄 (エラー)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare"><span class="ph">K1</span></span></span></div>
+          <div class="prow"><span class="plabel">変更の対象</span><span class="pvalue"><span class="bare">K1 のすべて (4)</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="phint err">参照記号を入力してください。</div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B3</span><span class="xref-link" style="white-space:nowrap">/2.C3</span><span class="xref-link" style="white-space:nowrap">/1.D5</span><span class="xref-link" style="white-space:nowrap">/3.A2</span></span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">移動先に空きがない (エラー)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K3</span></span></div>
+          <div class="prow"><span class="plabel">変更の対象</span><span class="pvalue"><span class="bare">このシンボルだけ</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="phint err">K3 には空いている a 接点がありません。別の参照記号を入力してください。</div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B3</span><span class="xref-link" style="white-space:nowrap">/2.C3</span><span class="xref-link" style="white-space:nowrap">/1.D5</span><span class="xref-link" style="white-space:nowrap">/3.A2</span></span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">接点構成は部品DBの値で判定します。接点構成がない部品では判定しません。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">番号を確定した部品</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span><span class="badge ok"><i data-i="lock" data-s="9"></i>確定</span></span></div>
+          <div class="prow"><span class="plabel">番号の確定</span><span class="pvalue"><span class="bare"><span class="check on"><i data-i="check" data-s="10"></i></span></span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B3</span><span class="xref-link" style="white-space:nowrap">/2.C3</span><span class="xref-link" style="white-space:nowrap">/1.D5</span><span class="xref-link" style="white-space:nowrap">/3.A2</span></span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">確定した参照記号は、振り直しの対象から外れます。手での変更はできます。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">旧形式の図面に重複がある部品 (警告)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">PB1</span></span></div>
+          <div class="phint fg-warn">PB1 は 2 つのデバイスで使用しています。どちらかの参照記号を変更してください。</div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">SAMPLE-PB22</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">起動</span></span></div>
+          <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B1</span></span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">旧形式の図面は、重複があっても開けます。参照記号は自動で変更しません。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">検証結果: 参照記号の重複</p>
+    <div style="width:900px;border:1px solid var(--ribbon-line)"><div class="dock">
+      <div class="dkhead"><b>検証結果</b><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 2</span><span class="grow"></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div>
+      <div class="dkcols"><span style="width:14px"></span><span style="width:96px">シート・位置</span><span>内容</span></div>
+      <div class="dkrow sel"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">1 · B3 / 2 · B1</span><b>参照記号が重複しています。</b><span class="detail">PB1 を 2 つのデバイスで使用しています。</span></div>
+      <div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">3 · D2 / 3 · D4</span><b>参照記号が重複しています。</b><span class="detail">M2 を 2 つのデバイスで使用しています。</span></div>
+    </div></div>
+    <p class="frame-note">行をクリックすると、該当するシンボルを選択し、プロパティパネルに参照記号の欄を表示します。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">入口: デバイスタブの右クリックメニュー</p>
+    <div class="row">
+      <div><div class="menu"><div class="mitem "><i data-i="crosshair" data-s="12"></i>図面へジャンプ</div><div class="mitem hover"><i data-i="pencil" data-s="12"></i>参照記号の変更<span class=key>F2</span></div><div class="mitem "><i data-i="lock" data-s="12"></i>番号を確定</div><div class="msep"></div><div class="mitem "><i data-i="list-ordered" data-s="12"></i>参照記号の振り直し...</div><div class="msep"></div><div class="mitem danger"><i data-i="trash-2" data-s="12"></i>削除</div></div></div>
+      <p class="frame-note" style="max-width:420px;margin:0">「参照記号の変更」は、デバイスを選択し、プロパティパネルの参照記号の欄へ移動します。<br>確定済みのデバイスでは「番号の確定を解除」を表示します。<br>「参照記号の振り直し...」は、リボン「回路図」タブの「編集」グループにも置きます。</p>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">参照記号の振り直し</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">通常</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:680px">
+            <div class="dhead">参照記号の振り直し<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><label>対象:</label><span style="display:flex;gap:16px"><span class="opt"><span class="radio on"></span>プロジェクト全体</span><span class="opt"><span class="radio"></span>現在のシート</span><span class="opt"><span class="radio"></span>選択した部品</span></span></div>
+              <div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:80px">1</span><span class="muted" style="font-size:10px">接頭文字ごとに、シートの順、上から下、左から右の順に番号を付けます。</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:150px">現在</span><span style="width:170px">変更後</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:110px">状態</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">K1</span></span><span class="ro" style="width:170px"><span class="mono">K1</span></span><span class="" style="flex:1;min-width:0">リレー RLY-24V</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:110px"><span class="badge ok"><i data-i="lock" data-s="9"></i>確定</span></span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">K4</span></span><span class="" style="width:170px"><span class="mono">K2</span></span><span class="" style="flex:1;min-width:0">リレー RLY-24V</span><span class="" style="width:110px">2 · B5</span><span class="" style="width:110px">変更</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">K7</span></span><span class="" style="width:170px"><span class="mono">K3</span></span><span class="" style="flex:1;min-width:0">リレー RLY-24V</span><span class="" style="width:110px">3 · A2</span><span class="" style="width:110px">変更</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">PB3</span></span><span class="" style="width:170px"><span class="mono">PB1</span></span><span class="" style="flex:1;min-width:0">押しボタン</span><span class="" style="width:110px">2 · B1</span><span class="" style="width:110px">変更</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">PB5</span></span><span class="" style="width:170px"><span class="mono">PB2</span></span><span class="" style="flex:1;min-width:0">押しボタン</span><span class="" style="width:110px">2 · C1</span><span class="" style="width:110px">変更</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">M1</span></span><span class="" style="width:170px"><span class="mono">M1</span></span><span class="" style="flex:1;min-width:0">三相電動機</span><span class="" style="width:110px">1 · D4</span><span class="" style="width:110px"><span class="muted">変更なし</span></span></div>
+              </div>
+              <div class="cap">デバイス 6 件のうち 4 件を変更します。確定した参照記号と、その番号は使用しません。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">振り直す</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:736px">「変更後」の欄は、クリックして編集できます。一覧が長いときは、表の中をスクロールします。</p>
+      </div>
+      <div>
+        <p class="frame-title">変更後の番号が重複 (エラー)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:680px">
+            <div class="dhead">参照記号の振り直し<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><label>対象:</label><span style="display:flex;gap:16px"><span class="opt"><span class="radio on"></span>プロジェクト全体</span><span class="opt"><span class="radio"></span>現在のシート</span><span class="opt"><span class="radio"></span>選択した部品</span></span></div>
+              <div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:80px">1</span><span class="muted" style="font-size:10px">接頭文字ごとに、シートの順、上から下、左から右の順に番号を付けます。</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:150px">現在</span><span style="width:170px">変更後</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:110px">状態</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">K1</span></span><span class="ro" style="width:170px"><span class="mono">K1</span></span><span class="" style="flex:1;min-width:0">リレー RLY-24V</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:110px"><span class="badge ok"><i data-i="lock" data-s="9"></i>確定</span></span></div>
+              <div class="er sel"><span class="" style="width:150px"><span class="mono">K4</span></span><span class="focus" style="width:170px;box-shadow:inset 0 0 0 1px var(--err-fg);background:var(--err-bg)"><span class="mono">K1</span></span><span class="" style="flex:1;min-width:0">リレー RLY-24V</span><span class="" style="width:110px">2 · B5</span><span class="" style="width:110px"><span class="fg-err">重複</span></span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">K7</span></span><span class="" style="width:170px"><span class="mono">K3</span></span><span class="" style="flex:1;min-width:0">リレー RLY-24V</span><span class="" style="width:110px">3 · A2</span><span class="" style="width:110px">変更</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">PB3</span></span><span class="" style="width:170px"><span class="mono">PB1</span></span><span class="" style="flex:1;min-width:0">押しボタン</span><span class="" style="width:110px">2 · B1</span><span class="" style="width:110px">変更</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">PB5</span></span><span class="" style="width:170px"><span class="mono">PB2</span></span><span class="" style="flex:1;min-width:0">押しボタン</span><span class="" style="width:110px">2 · C1</span><span class="" style="width:110px">変更</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">M1</span></span><span class="" style="width:170px"><span class="mono">M1</span></span><span class="" style="flex:1;min-width:0">三相電動機</span><span class="" style="width:110px">1 · D4</span><span class="" style="width:110px"><span class="muted">変更なし</span></span></div>
+              </div>
+              <div class="cap"><span class="fg-err">K1 は確定した参照記号です。別の番号を入力してください。</span></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">振り直す</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">変更がない</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:680px">
+            <div class="dhead">参照記号の振り直し<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><label>対象:</label><span style="display:flex;gap:16px"><span class="opt"><span class="radio"></span>プロジェクト全体</span><span class="opt"><span class="radio on"></span>現在のシート</span><span class="opt dim"><span class="radio"></span>選択した部品</span></span></div>
+              <div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:80px">1</span><span class="muted" style="font-size:10px">接頭文字ごとに、シートの順、上から下、左から右の順に番号を付けます。</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:150px">現在</span><span style="width:170px">変更後</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:110px">状態</span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">K1</span></span><span class="" style="width:170px"><span class="mono">K1</span></span><span class="" style="flex:1;min-width:0">リレー RLY-24V</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:110px"><span class="muted">変更なし</span></span></div>
+              <div class="er "><span class="" style="width:150px"><span class="mono">K2</span></span><span class="" style="width:170px"><span class="mono">K2</span></span><span class="" style="flex:1;min-width:0">リレー RLY-24V</span><span class="" style="width:110px">2 · B5</span><span class="" style="width:110px"><span class="muted">変更なし</span></span></div>
+              </div>
+              <div class="cap">番号は順に並んでいます。変更はありません。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">振り直す</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:736px">部品を選択していないときは、「選択した部品」を選べません。</p>
+      </div>
+      <div>
+        <p class="frame-title">対象がない</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:680px">
+            <div class="dhead">参照記号の振り直し<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><label>対象:</label><span style="display:flex;gap:16px"><span class="opt"><span class="radio"></span>プロジェクト全体</span><span class="opt"><span class="radio on"></span>現在のシート</span><span class="opt dim"><span class="radio"></span>選択した部品</span></span></div>
+              <div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:80px">1</span><span class="muted" style="font-size:10px">接頭文字ごとに、シートの順、上から下、左から右の順に番号を付けます。</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:150px">現在</span><span style="width:170px">変更後</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:110px">状態</span></div>
+              <div class="er "><span class="" style="width:auto"><span class="muted">参照記号のある部品がありません。</span></span><span class="" style="width:170px"></span><span class="" style="flex:1;min-width:0"></span><span class="" style="width:110px"></span><span class="" style="width:110px"></span></div>
+              </div>
+              <div class="cap"></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">振り直す</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">判断した点</p>
+    <ul class="decisions">
+      <li>参照記号の変更は、既定で同じデバイスのすべてのシンボルに反映します (AutoCAD Electrical、ACAD-DENKI と同じ動作)。</li>
+      <li>使用中の参照記号には変更できません。空いている番号を示します。</li>
+      <li>接点を別のデバイスへ移す操作は、「変更の対象」で分けます。参照記号の変更と取り違えないためです。</li>
+      <li>旧形式の図面の重複は警告だけを表示し、自動で変更しません。</li>
+      <li>振り直しは、実行の前に現在と変更後の一覧を表示します (EPLAN の結果のプレビューと同じ構成)。</li>
+      <li>「確定」は、線番と同じ意味で使います。確定した番号は、振り直しで変わりません。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
