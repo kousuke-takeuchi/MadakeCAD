@@ -1586,6 +1586,7 @@
     "reportFailed": "No se pudo crear el informe",
     "newFailed": "No se pudo crear el proyecto nuevo",
     "imported": "Archivo importado",
+    "converted": "Archivo convertido al formato actual",
     "importedCounts": "Se importaron {symbols} símbolos, {wires} cables y {labels} etiquetas.",
     "importedSkipped": "{count} tipos no se importaron: {items}",
     "importedWarnings": "Nota: {items}",
@@ -1914,6 +1915,7 @@
     "codes": {
       "device": {
         "function_unassigned": "La pieza no tiene bornes libres para este símbolo.",
+        "generated_terminals": "Los números de borne se generan a partir de la configuración de contactos, no de los datos de la pieza.",
         "invalid_function_template": "No se puede leer la definición de bornes de la pieza."
       },
       "wireno": {

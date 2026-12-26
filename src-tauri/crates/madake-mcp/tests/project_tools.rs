@@ -40,6 +40,25 @@ fn a_saved_project_opens_again_and_replaces_the_open_drawing() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Opening a drawing of an older format returns the notices of the conversion once; the saved drawing opens without them.
+/// 古い形式の図面を開くと、変換の知らせを結果に添える。保存し直した図面では知らせは出ない。
+#[test]
+fn opening_an_old_drawing_returns_the_conversion_notices() {
+    let dir = temp_dir();
+    let path = dir.join("old.mdkproj");
+    std::fs::write(&path, include_str!("../../madake-base/tests/fixtures/before-device-functions.mdkproj")).unwrap();
+    let doc = doc_named("a");
+    let agent = manager(&doc, 9310);
+    let patch = open_project_tool(&doc, Some(&agent), &path).unwrap();
+    assert!(patch.notes.iter().any(|n| n.contains("K1, K3")), "{:?}", patch.notes);
+    assert_eq!(serde_json::to_value(&patch).unwrap()["notes"][0], patch.notes[0].as_str());
+    save_project_tool(&doc, Some(&agent), &path).unwrap();
+    let again = open_project_tool(&doc, Some(&agent), &path).unwrap();
+    assert!(again.notes.is_empty());
+    assert!(serde_json::to_value(&again).unwrap().get("notes").is_none());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Opening a missing file or a file that is not a MadakeCAD project fails with the reason and leaves the open drawing as it was.
 /// 無いファイルや MadakeCAD のプロジェクトでないファイルを開こうとすると理由つきで失敗し、開いている図面はそのまま残る。
 #[test]

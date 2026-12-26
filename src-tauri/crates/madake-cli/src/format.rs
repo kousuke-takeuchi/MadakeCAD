@@ -731,11 +731,11 @@ pub fn saved(result: &Value) -> String {
 
 /// `madake open`
 pub fn opened(patch: &Value, path: &str) -> String {
-    format!(
-        "読み込みました: {} (revision {})",
-        path,
-        text(patch, "revision")
-    )
+    let mut out = format!("読み込みました: {} (revision {})", path, text(patch, "revision"));
+    for note in patch["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        out.push_str(&format!("\n注意: {note}"));
+    }
+    out
 }
 
 /// `madake export ...`。ページ数を返すエクスポート (一括PDF) では枚数も添える。
@@ -1146,6 +1146,14 @@ mod tests {
         let out = opened(&patch, "/tmp/a.mdkproj");
         assert!(out.contains("/tmp/a.mdkproj"));
         assert!(out.contains("revision 1"));
+    }
+
+    /// madake open prints the notices of the conversion of an older file below the result.
+    /// madake open は、古い形式のファイルを変換したときの知らせを結果の下に表示する。
+    #[test]
+    fn opened_lists_the_conversion_notices() {
+        let patch = json!({ "revision": 1, "ops": [], "notes": ["K1 の番号が変わります"] });
+        assert!(opened(&patch, "a.mdkproj").ends_with("\n注意: K1 の番号が変わります"));
     }
 
     /// madake netlist writes a port pin with its contact (39:U3/VBUS).

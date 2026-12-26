@@ -715,6 +715,8 @@ export type PatchOp =
 export interface Patch {
   revision: number;
   ops: PatchOp[];
+  /** 古い形式のファイルを開いたときの、変換の知らせ。 */
+  notes?: string[];
 }
 
 export interface ProjectSnapshot {

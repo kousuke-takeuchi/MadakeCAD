@@ -1586,6 +1586,7 @@
     "reportFailed": "Could not create the report",
     "newFailed": "Could not create a new project",
     "imported": "File imported",
+    "converted": "File converted to the current format",
     "importedCounts": "Imported {symbols} symbols, {wires} wires and {labels} labels.",
     "importedSkipped": "{count} kinds were not imported: {items}",
     "importedWarnings": "Note: {items}",
@@ -1914,6 +1915,7 @@
     "codes": {
       "device": {
         "function_unassigned": "The part has no free terminals for this symbol.",
+        "generated_terminals": "The terminal numbers are generated from the contact configuration, not taken from the part.",
         "invalid_function_template": "The terminal definition of the part cannot be read."
       },
       "wireno": {

@@ -211,8 +211,16 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
           ui.log(t("dxfWireLayerHintLog", { layers: file.lastDxf.layers.join(", ") }), "warning");
         }
       } else {
-        await file.open(path);
+        const { notes } = await file.open(path);
         ui.log(t("openLog", { path }));
+        // 印字する番号が変わったなどの知らせは、閉じるまで残す (トーストの行は一覧にも残る)
+        for (const message of notes ?? []) {
+          toasts.push({
+            kind: "warn",
+            title: i18n.global.t("toast.converted"),
+            body: i18n.global.t("toast.body", { name: fileNameOf(path), message }),
+          });
+        }
       }
       return true;
     } catch (e) {

@@ -1586,6 +1586,7 @@
     "reportFailed": "帳票を作成できませんでした",
     "newFailed": "新しいプロジェクトを作成できませんでした",
     "imported": "ファイルを読み込みました",
+    "converted": "ファイルを現在の形式に変換しました",
     "importedCounts": "シンボル {symbols} 個、配線 {wires} 本、ラベル {labels} 個を読み込みました。",
     "importedSkipped": "読み込まなかった種類が {count} 件あります: {items}",
     "importedWarnings": "注意: {items}",
@@ -1914,6 +1915,7 @@
     "codes": {
       "device": {
         "function_unassigned": "部品に空いた端子が無く、端子番号を割り当てられません。",
+        "generated_terminals": "端子番号を接点構成から作成しています。部品の端子番号ではありません。",
         "invalid_function_template": "部品の端子の定義を読み取れません。"
       },
       "wireno": {

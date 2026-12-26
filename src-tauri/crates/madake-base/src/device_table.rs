@@ -781,6 +781,63 @@ pub(crate) fn migrate(project: &mut Project, _notes: &mut Vec<String>) -> Result
     Ok(())
 }
 
+/// 版を上げるときの変換: 接点に端子番号を割り当て、印字する番号が変わったリレーを`notes`へ書く。
+///
+/// 知らせに挙げる参照記号は[`NOTED_RELAYS`]個までで、残りは数で書く。
+pub(crate) fn migrate_functions(project: &mut Project, notes: &mut Vec<String>) -> Result<()> {
+    let mut table = Table::new(project, Defs::new(true), &BTreeSet::new());
+    let devices: Vec<DeviceId> = table.occupants.keys().copied().collect();
+    devices.into_iter().for_each(|id| table.sync_functions(id));
+    // 参照記号 → 番号の変わった最初のピンの (元の番号, 新しい番号)。接点構成を超えた接点は別に挙げる
+    let mut changed: BTreeMap<String, (String, String)> = BTreeMap::new();
+    let mut beyond: BTreeSet<String> = BTreeSet::new();
+    for sheet in project.real_sheets() {
+        for entity in sheet.entities.values() {
+            let Entity::Symbol(s) = entity else { continue };
+            let Some(role) = crate::relay_xref::relay_role(&s.symbol_id) else { continue };
+            let reference = s.reference.trim().to_string();
+            match device_function::pin_labels(&project.devices, s) {
+                Some(labels) => {
+                    if let Some((raw, label)) = labels.into_iter().find(|(raw, label)| raw != label) {
+                        let first = (raw.to_string(), label);
+                        let shown = changed.entry(reference).or_insert_with(|| first.clone());
+                        *shown = first.min(shown.clone());
+                    }
+                }
+                None if role != crate::relay_xref::RelayRole::Coil
+                    && device_function::contact_text(&project.devices, s).is_some() =>
+                {
+                    beyond.insert(reference);
+                }
+                None => {}
+            }
+        }
+    }
+    let listed = |names: Vec<&String>| {
+        let head = names.iter().take(NOTED_RELAYS).map(|n| n.as_str()).collect::<Vec<_>>().join(", ");
+        match names.len().saturating_sub(NOTED_RELAYS) {
+            0 => head,
+            rest => format!("{head} ほか{rest}台"),
+        }
+    };
+    if let Some((reference, (raw, label))) = changed.first_key_value() {
+        notes.push(format!(
+            "接点構成から端子番号を割り当てたリレー: {}。電線リスト、端子台の帳票、盤内配線図、書き出したファイルでは、接点の番号が接点表と同じ端子番号に変わります (例: {reference}:{raw} は {reference}:{label})。部品の端子番号と異なる場合があるため、部品の仕様書で確認してください",
+            listed(changed.keys().collect())
+        ));
+    }
+    if !beyond.is_empty() {
+        notes.push(format!(
+            "接点構成の数を超えた接点があるリレー: {}。超えた接点には端子番号を割り当てず、接点表に「—」と表示します",
+            listed(beyond.iter().collect())
+        ));
+    }
+    Ok(())
+}
+
+/// 移行の知らせに挙げる参照記号の数。
+const NOTED_RELAYS: usize = 20;
+
 /// 読み込んだ図面の機器表を合わせる (何度行っても同じ結果)。
 ///
 /// エンジンの書いたファイルでは参照記号と機器のタグは必ず合っているので、違っていればアプリの外

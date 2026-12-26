@@ -465,6 +465,10 @@ pub struct Patch {
     /// 単調増加のドキュメント世代番号。
     pub revision: u64,
     pub ops: Vec<PatchOp>,
+    /// 古い形式のファイルを開いたときの、変換の知らせ (印字する番号が変わったなど)。開いた操作の結果だけに
+    /// 添え、画面への配信には入れない。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -602,6 +606,7 @@ impl Engine {
         self.drawing_revision = self.revision;
         Patch {
             revision: self.revision,
+            notes: Vec::new(),
             ops: vec![PatchOp::ProjectReplaced {
                 project: self.project.clone(),
             }],
@@ -630,6 +635,7 @@ impl Engine {
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Patch {
                 revision: self.revision,
+                notes: Vec::new(),
                 ops,
             });
         }
@@ -642,6 +648,7 @@ impl Engine {
         self.revision += 1;
         Ok(Patch {
             revision: self.revision,
+            notes: Vec::new(),
             ops,
         })
     }
@@ -659,6 +666,7 @@ impl Engine {
         if cmds.is_empty() {
             return Ok(Patch {
                 revision: self.revision,
+                notes: Vec::new(),
                 ops: Vec::new(),
             });
         }
@@ -674,6 +682,7 @@ impl Engine {
         self.revision += 1;
         Ok(Patch {
             revision: self.revision,
+            notes: Vec::new(),
             ops,
         })
     }
@@ -757,6 +766,7 @@ impl Engine {
                 commands,
                 patch: Patch {
                     revision: self.revision,
+                    notes: Vec::new(),
                     ops,
                 },
             }));
@@ -772,6 +782,7 @@ impl Engine {
             commands,
             patch: Patch {
                 revision: self.revision,
+                notes: Vec::new(),
                 ops,
             },
         }))
@@ -821,6 +832,7 @@ impl Engine {
         self.revision += 1;
         Ok(Some(Patch {
             revision: self.revision,
+            notes: Vec::new(),
             ops,
         }))
     }
@@ -847,6 +859,7 @@ impl Engine {
         self.revision += 1;
         Ok(Some(Patch {
             revision: self.revision,
+            notes: Vec::new(),
             ops,
         }))
     }

@@ -5,6 +5,7 @@
 export const DIAGNOSTIC_CODES = [
   "conn.attribute_conflict",
   "device.function_unassigned",
+  "device.generated_terminals",
   "device.invalid_function_template",
   "erc.cable_core_overflow",
   "erc.cable_core_unassigned",

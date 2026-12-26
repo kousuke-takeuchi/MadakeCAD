@@ -1586,6 +1586,7 @@
     "reportFailed": "Impossible de créer le rapport",
     "newFailed": "Impossible de créer le nouveau projet",
     "imported": "Fichier importé",
+    "converted": "Fichier converti au format actuel",
     "importedCounts": "{symbols} symboles, {wires} fils et {labels} étiquettes importés.",
     "importedSkipped": "{count} types n'ont pas été importés : {items}",
     "importedWarnings": "Remarque : {items}",
@@ -1914,6 +1915,7 @@
     "codes": {
       "device": {
         "function_unassigned": "La pièce n'a plus de bornes libres pour ce symbole.",
+        "generated_terminals": "Les numéros de borne sont générés à partir de la configuration des contacts, pas des données de la pièce.",
         "invalid_function_template": "La définition des bornes de la pièce est illisible."
       },
       "wireno": {

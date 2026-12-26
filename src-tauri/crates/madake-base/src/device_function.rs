@@ -70,6 +70,31 @@ pub(crate) fn use_of(symbol_id: &str) -> Option<Use> {
     }
 }
 
+/// 端子番号を持つシンボルか (リレーのコイルと接点、電磁接触器の主接点)。
+pub fn has_terminals(symbol_id: &str) -> bool {
+    use_of(symbol_id).is_some()
+}
+
+/// 書き出したファイルに、接点の機能の鍵を残す項目の名前 (KiCadのプロパティ。DXFの属性は大文字)。
+pub const EXPORTED_FUNCTION: &str = "device_function";
+
+/// 書き出したファイルの項目から、端子番号を決める属性と機能の鍵を読み戻す。番号は、開いたときに
+/// 図面を編集したときと同じ規則で決まり、鍵のある接点は書き出したときの番号を保つ。
+pub fn imported_terminals(
+    symbol_id: &str,
+    field: impl Fn(&str) -> Option<String>,
+) -> (BTreeMap<String, String>, Option<String>) {
+    if !has_terminals(symbol_id) {
+        return Default::default();
+    }
+    let read = |name: &str| field(name).filter(|v| !v.trim().is_empty());
+    let attrs = [crate::relay_xref::CONTACT_CONFIG_ATTR, TEMPLATE_ATTR]
+        .into_iter()
+        .filter_map(|name| Some((name.to_string(), read(name)?)))
+        .collect();
+    (attrs, read(EXPORTED_FUNCTION))
+}
+
 /// この段階が扱う機能か (かみ合わせの両側などは別)。
 pub(crate) fn is_relay_kind(kind: FunctionKind) -> bool {
     matches!(

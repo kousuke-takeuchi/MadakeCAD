@@ -1586,6 +1586,7 @@
     "reportFailed": "Die Auswertung konnte nicht erstellt werden",
     "newFailed": "Das neue Projekt konnte nicht erstellt werden",
     "imported": "Datei importiert",
+    "converted": "Datei in das aktuelle Format konvertiert",
     "importedCounts": "{symbols} Symbole, {wires} Leitungen und {labels} Beschriftungen importiert.",
     "importedSkipped": "{count} Arten wurden nicht importiert: {items}",
     "importedWarnings": "Hinweis: {items}",
@@ -1914,6 +1915,7 @@
     "codes": {
       "device": {
         "function_unassigned": "Das Bauteil hat keine freien Klemmen für dieses Symbol.",
+        "generated_terminals": "Die Klemmennummern stammen aus der Kontaktbestückung, nicht aus den Bauteildaten.",
         "invalid_function_template": "Die Klemmendefinition des Bauteils ist nicht lesbar."
       },
       "wireno": {
