@@ -362,7 +362,7 @@ pub(crate) fn coarse_offsets(side: &[BlockPin]) -> Vec<f64> {
 
 /// 文字列を高さ`th`で描いたときの幅 (mm)。全角は半角の約1.7倍。
 fn name_width(text: &str, th: f64) -> f64 {
-    crate::tidy::text_width(text, th)
+    crate::geometry::text_width(text, th)
 }
 
 /// 辺のピン名・見出しのうち一番長いものの幅 (mm)。無ければ0。

@@ -188,7 +188,7 @@ impl Frame {
     /// 角度は辺の回転ぶん足す (開始は0〜360へ、振れ幅はそのまま。時計回りは時計回りのまま)。
     fn arc(&self, (u, v): (f64, f64), r: f64, start_deg: f64, end_deg: f64) -> Primitive {
         let (start_deg, end_deg) =
-            crate::netlist::rotate_arc_angles(start_deg, end_deg, self.theta, false);
+            crate::geometry::rotate_arc_angles(start_deg, end_deg, self.theta, false);
         Primitive::Arc { center: self.at(u, v), r, start_deg, end_deg }
     }
 }
