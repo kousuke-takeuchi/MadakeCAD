@@ -1608,4 +1608,19 @@ mod tests {
         assert_eq!(load_project(&path).unwrap().sim_cases, project.sim_cases);
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    /// A file from before panel sheets had a scale opens with every sheet at 1:1.
+    /// 盤レイアウトの尺度が無かった頃のファイルは、全てのシートが1:1で開く。
+    #[test]
+    fn a_project_without_a_scale_opens_at_one_to_one() {
+        let mut old = crate::model::Project::new("old");
+        old.format_version = 33;
+        old.sheets[0].kind = crate::model::SheetKind::Panel;
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("\"scale\":1"));
+        let mut loaded: crate::model::Project = serde_json::from_str(&json).unwrap();
+        migrate(&mut loaded);
+        assert_eq!(loaded.format_version, crate::model::FORMAT_VERSION);
+        assert_eq!(loaded.sheets[0].scale_factor(), 1.0);
+    }
 }

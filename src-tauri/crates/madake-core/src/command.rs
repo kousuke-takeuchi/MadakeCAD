@@ -95,7 +95,8 @@ pub enum Command {
         #[serde(default)]
         frame_template: Option<String>,
     },
-    /// シートの用紙サイズ・向きの変更 (G15)。既存エンティティの座標はそのまま
+    /// シートの用紙サイズ・向き (盤レイアウトシートは尺度も) の変更 (G15)。`scale`は尺度 1:S の S
+    /// ([`crate::model::SHEET_SCALES`])。省略すれば変えない。回路図シートに指定するとエラー。既存エンティティの座標はそのまま
     /// (動かない・消えない)。ゾーン分割 (`zone_cols`/`zone_rows`) も**変えない**
     /// (シートが正。図枠テンプレートの差し替えと同じで、クロスリファレンスの
     /// ゾーン住所を用紙変更で書き換えないため)。逆コマンドはサイズと向きだけを元へ戻す。
@@ -105,6 +106,8 @@ pub enum Command {
         sheet_id: SheetId,
         size: PaperSize,
         orientation: Orientation,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scale: Option<u32>,
     },
     AddEntity {
         sheet_id: SheetId,
@@ -1092,11 +1095,25 @@ impl Engine {
                 sheet_id,
                 size,
                 orientation,
+                scale,
             } => {
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                if let Some(s) = scale {
+                    if !sheet.is_panel() {
+                        return Err(CoreError::InvalidCommand(
+                            "a scale can only be set on a panel layout sheet".into(),
+                        ));
+                    }
+                    if !crate::model::SHEET_SCALES.contains(s) {
+                        return Err(CoreError::InvalidCommand(format!(
+                            "sheet scale not supported: 1:{s} (expected 1:1, 1:2, 1:5, 1:10 or 1:20)"
+                        )));
+                    }
+                }
+                let old_scale = scale.map(|s| std::mem::replace(&mut sheet.scale, s));
                 let old_size = sheet.size;
                 let old_orientation = sheet.orientation;
                 sheet.size = *size;
@@ -1110,6 +1127,7 @@ impl Engine {
                         sheet_id: *sheet_id,
                         size: old_size,
                         orientation: old_orientation,
+                        scale: old_scale,
                     }],
                 ))
             }
@@ -6815,6 +6833,7 @@ mod tests {
                 sheet_id,
                 size: PaperSize::A4,
                 orientation: Orientation::Portrait,
+                scale: None,
             })
             .unwrap();
         let sheet = &engine.project().sheets[0];
@@ -6838,6 +6857,7 @@ mod tests {
                 sheet_id,
                 size: PaperSize::A4,
                 orientation: Orientation::Portrait,
+                scale: None,
             })
             .unwrap();
         engine.undo().unwrap().unwrap();
@@ -6859,6 +6879,7 @@ mod tests {
                 sheet_id,
                 size: PaperSize::A4,
                 orientation: Orientation::Portrait,
+                scale: None,
             })
             .unwrap();
         assert_eq!(engine.project().sheets[0].zone_cols, 8);
@@ -6881,6 +6902,7 @@ mod tests {
                 sheet_id,
                 size: PaperSize::A4,
                 orientation: Orientation::Portrait,
+                scale: None,
             })
             .unwrap();
         engine.undo().unwrap().unwrap();
@@ -6898,6 +6920,7 @@ mod tests {
                 sheet_id: missing,
                 size: PaperSize::A4,
                 orientation: Orientation::Portrait,
+                scale: None,
             })
             .is_err());
     }
@@ -7758,5 +7781,78 @@ mod tests {
         assert!(matches!(none, Command::SetSheetXrefStyle { style: crate::model::XrefStyle::None, .. }));
         let bad = serde_json::from_value::<Command>(serde_json::json!({"type": "set_sheet_xref_style", "sheet_id": id, "style": "arrow"}));
         assert!(bad.is_err());
+    }
+
+    fn scaled_panel_engine() -> (Engine, SheetId) {
+        let mut project = Project::new("t");
+        project.sheets[0] = crate::model::Sheet::new_kind(
+            "P",
+            PaperSize::A3,
+            Orientation::Landscape,
+            crate::model::SheetKind::Panel,
+        );
+        let id = project.sheets[0].id;
+        (Engine::new(project), id)
+    }
+
+    fn paper(sheet_id: SheetId, size: PaperSize, scale: Option<u32>) -> Command {
+        Command::SetSheetPaper { sheet_id, size, orientation: Orientation::Landscape, scale }
+    }
+
+    /// Size and scale change in one command, the patch carries the new sheet and one undo brings both back.
+    /// サイズと尺度は1つのコマンドで変わり、patchに新しいシートが載り、undo1回で両方戻る。
+    #[test]
+    fn size_and_scale_change_as_one_step() {
+        let (mut engine, id) = scaled_panel_engine();
+        let patch = engine.execute(paper(id, PaperSize::A2, Some(5))).unwrap();
+        assert!(matches!(patch.ops.as_slice(), [PatchOp::SheetMetaUpdated { sheet }] if sheet.scale == 5 && sheet.size == PaperSize::A2));
+        engine.undo().unwrap().unwrap();
+        let sheet = &engine.project().sheets[0];
+        assert_eq!((sheet.size, sheet.scale), (PaperSize::A3, 1));
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheets[0].scale, 5);
+    }
+
+    /// A paper change without a scale keeps the sheet's scale.
+    /// 尺度を指定しない用紙変更は、シートの尺度を保つ。
+    #[test]
+    fn a_paper_change_without_a_scale_keeps_it() {
+        let (mut engine, id) = scaled_panel_engine();
+        engine.execute(paper(id, PaperSize::A3, Some(10))).unwrap();
+        engine.execute(paper(id, PaperSize::A2, None)).unwrap();
+        assert_eq!(engine.project().sheets[0].scale, 10);
+        let json = r#"{"type":"set_sheet_paper","sheet_id":"00000000-0000-0000-0000-000000000000","size":"A3","orientation":"Landscape"}"#;
+        assert!(matches!(serde_json::from_str::<Command>(json).unwrap(), Command::SetSheetPaper { scale: None, .. }));
+    }
+
+    /// A scale that is not 1, 2, 5, 10 or 20 is refused and nothing changes.
+    /// 1・2・5・10・20以外の尺度は断られ、何も変わらない。
+    #[test]
+    fn an_unlisted_scale_is_refused() {
+        let (mut engine, id) = scaled_panel_engine();
+        for bad in [0, 3, 4, 50] {
+            assert!(engine.execute(paper(id, PaperSize::A2, Some(bad))).is_err(), "{bad}");
+        }
+        assert_eq!(engine.project().sheets[0].size, PaperSize::A3);
+    }
+
+    /// A schematic sheet cannot be given a scale.
+    /// 回路図シートには尺度を設定できない。
+    #[test]
+    fn a_schematic_sheet_takes_no_scale() {
+        let (mut engine, id) = test_engine();
+        assert!(engine.execute(paper(id, PaperSize::A4, Some(1))).is_err());
+        assert_eq!(engine.project().sheets[0].size, PaperSize::A3);
+    }
+
+    /// Duplicating a panel sheet keeps its scale.
+    /// 盤レイアウトシートを複製すると尺度も引き継ぐ。
+    #[test]
+    fn duplicating_a_sheet_keeps_its_scale() {
+        let (mut engine, id) = scaled_panel_engine();
+        engine.execute(paper(id, PaperSize::A3, Some(20))).unwrap();
+        engine.execute(Command::DuplicateSheet { sheet_id: id, name: None }).unwrap();
+        assert_eq!(engine.project().sheets.len(), 2);
+        assert!(engine.project().sheets.iter().all(|s| s.scale == 20));
     }
 }

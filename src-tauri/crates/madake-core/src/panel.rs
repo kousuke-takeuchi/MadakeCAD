@@ -118,16 +118,22 @@ pub fn rail_rect(r: &DinRail) -> (Point, Point) {
 /// 線は `y = x + b` (b は [`DUCT_HATCH_PITCH`] の倍数) で、用紙座標に固定してあるので
 /// ダクトを動かしても斜線の向き・間隔は変わらない。
 pub fn duct_hatch(at: Point, w: f64, h: f64) -> Vec<(Point, Point)> {
+    duct_hatch_scaled(at, w, h, 1.0)
+}
+
+/// [`duct_hatch`] の、斜線の間隔を用紙上で同じにする版 (`k` = [`Sheet::scale_factor`])。
+pub fn duct_hatch_scaled(at: Point, w: f64, h: f64, k: f64) -> Vec<(Point, Point)> {
     if w <= EPS || h <= EPS {
         return Vec::new();
     }
+    let pitch = DUCT_HATCH_PITCH * k;
     let (x0, y0) = (at.x, at.y);
     let (x1, y1) = (at.x + w, at.y + h);
-    let k0 = ((y0 - x1) / DUCT_HATCH_PITCH).ceil() as i64;
-    let k1 = ((y1 - x0) / DUCT_HATCH_PITCH).floor() as i64;
+    let k0 = ((y0 - x1) / pitch).ceil() as i64;
+    let k1 = ((y1 - x0) / pitch).floor() as i64;
     let mut out = Vec::new();
-    for k in k0..=k1 {
-        let b = k as f64 * DUCT_HATCH_PITCH;
+    for i in k0..=k1 {
+        let b = i as f64 * pitch;
         let xs = x0.max(y0 - b);
         let xe = x1.min(y1 - b);
         if xe - xs <= EPS {
@@ -305,6 +311,8 @@ pub fn dimension_geometry(sheet: &Sheet, d: &Dimension) -> Option<DimGeometry> {
         DimAxis::Horizontal => (Point::new(a.x, d.at), Point::new(b.x, d.at), (b.x - a.x).abs()),
         DimAxis::Vertical => (Point::new(d.at, a.y), Point::new(d.at, b.y), (b.y - a.y).abs()),
     };
+    // 隙間と文字の逃がし量は用紙上の大きさ
+    let k = sheet.scale_factor();
     let ext = |from: Point, to: Point| -> (Point, Point) {
         let (dx, dy) = (to.x - from.x, to.y - from.y);
         let len = (dx * dx + dy * dy).sqrt();
@@ -313,14 +321,14 @@ pub fn dimension_geometry(sheet: &Sheet, d: &Dimension) -> Option<DimGeometry> {
         }
         let (ux, uy) = (dx / len, dy / len);
         (
-            Point::new(from.x + ux * DIM_EXT_GAP, from.y + uy * DIM_EXT_GAP),
-            Point::new(to.x + ux * DIM_EXT_GAP, to.y + uy * DIM_EXT_GAP),
+            Point::new(from.x + ux * DIM_EXT_GAP * k, from.y + uy * DIM_EXT_GAP * k),
+            Point::new(to.x + ux * DIM_EXT_GAP * k, to.y + uy * DIM_EXT_GAP * k),
         )
     };
     let mid = Point::new((pa.x + pb.x) / 2.0, (pa.y + pb.y) / 2.0);
     let text_at = match d.axis {
-        DimAxis::Horizontal => Point::new(mid.x, mid.y - 1.0),
-        DimAxis::Vertical => Point::new(mid.x - 1.0, mid.y),
+        DimAxis::Horizontal => Point::new(mid.x, mid.y - k),
+        DimAxis::Vertical => Point::new(mid.x - k, mid.y),
     };
     let text = format!("{:.1}", value).trim_end_matches('0').trim_end_matches('.').to_string();
     Some(DimGeometry { extensions: [ext(a, pa), ext(b, pb)], line: (pa, pb), text_at, text })
@@ -520,13 +528,18 @@ pub struct Balloon {
 /// 丸はフットプリントの左上角から45度外側 (左上) へ逃がし、角とは
 /// [`BALLOON_LEADER`] の長さの引出線で結ぶ。部品の外形の上には重ならない。
 pub fn balloon(fp: &Footprint) -> Option<Balloon> {
+    balloon_scaled(fp, 1.0)
+}
+
+/// [`balloon`] の、丸と引出線を用紙上で同じ大きさにする版 (`k` = [`Sheet::scale_factor`])。
+pub fn balloon_scaled(fp: &Footprint, k: f64) -> Option<Balloon> {
     let item_no = fp.item_no?;
     let corner = fp.at;
     let unit = std::f64::consts::FRAC_1_SQRT_2;
     let at = |d: f64| Point::new(corner.x - unit * d, corner.y - unit * d);
     Some(Balloon {
-        center: at(BALLOON_LEADER + BALLOON_R),
-        leader_from: at(BALLOON_LEADER),
+        center: at((BALLOON_LEADER + BALLOON_R) * k),
+        leader_from: at(BALLOON_LEADER * k),
         leader_to: corner,
         item_no,
     })
@@ -577,8 +590,10 @@ pub fn legend_rows(sheet: &Sheet) -> Vec<Vec<String>> {
 
 /// 凡例表の矩形 (左上, 右下)。列見出しの1行＋本文の行数ぶんだけ下へ伸びる。
 pub fn legend_rect(sheet: &Sheet, legend: &PanelLegend) -> (Point, Point) {
-    let w: f64 = LEGEND_COL_W.iter().sum();
-    let h = LEGEND_ROW_H * (1 + legend_rows(sheet).len()) as f64;
+    // 表の大きさは用紙上の値
+    let k = sheet.scale_factor();
+    let w: f64 = LEGEND_COL_W.iter().sum::<f64>() * k;
+    let h = LEGEND_ROW_H * (1 + legend_rows(sheet).len()) as f64 * k;
     (
         legend.at,
         Point::new(legend.at.x + w, legend.at.y + h),

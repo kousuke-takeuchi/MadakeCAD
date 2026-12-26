@@ -673,6 +673,8 @@ pub struct BindContext<'a> {
     pub title_block: &'a TitleBlock,
     /// 表題欄のRev欄に出す改訂記号 ([`crate::svg::effective_rev`])。
     pub rev_latest: String,
+    /// 表題欄の尺度の欄に出す文字。盤レイアウトシートはシートの尺度 ([`Sheet::scale_text`])。
+    pub scale: String,
 }
 
 impl<'a> BindContext<'a> {
@@ -686,6 +688,7 @@ impl<'a> BindContext<'a> {
             sheet_name: &sheet.name,
             title_block: &sheet.title_block,
             rev_latest: crate::svg::effective_rev(sheet),
+            scale: sheet.scale_text().unwrap_or_else(|| sheet.title_block.scale.clone()),
         }
     }
 
@@ -706,6 +709,7 @@ impl<'a> BindContext<'a> {
             sheet_name: &sheet.name,
             title_block: &sheet.title_block,
             rev_latest: crate::svg::effective_rev(sheet),
+            scale: sheet.scale_text().unwrap_or_else(|| sheet.title_block.scale.clone()),
         }
     }
 }
@@ -723,7 +727,7 @@ pub fn bind_value(name: &str, ctx: &BindContext) -> Option<String> {
         "title_block.company" => tb.company.clone(),
         "title_block.title" => tb.title.clone(),
         "title_block.drawing_no" => tb.drawing_no.clone(),
-        "title_block.scale" | "scale" => tb.scale.clone(),
+        "title_block.scale" | "scale" => ctx.scale.clone(),
         "title_block.date" | "date" => tb.date.clone(),
         "title_block.designed" | "designer" => tb.designed.clone(),
         "title_block.drawn" => tb.drawn.clone(),
@@ -1772,5 +1776,20 @@ mod tests {
         assert_eq!((original.sheet_no, original.sheet_total), (1, 1));
         let copied = BindContext::for_project(&project, &project.sheets[1]);
         assert_eq!((copied.sheet_no, copied.sheet_total), (2, 2));
+    }
+
+    /// The scale cell of the title block shows the sheet's scale on a panel sheet and the typed text on a schematic sheet.
+    /// 表題欄の尺度は、盤レイアウトシートではシートの尺度、回路図シートでは入力した文字になる。
+    #[test]
+    fn the_scale_of_a_panel_sheet_fills_the_title_block() {
+        use crate::model::{Orientation, PaperSize, Sheet, SheetKind};
+        let mut panel = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
+        panel.title_block.scale = "NTS".into();
+        assert_eq!(bind_value("scale", &BindContext::for_sheet(&panel)).unwrap(), "1:1");
+        panel.scale = 5;
+        assert_eq!(bind_value("title_block.scale", &BindContext::for_sheet(&panel)).unwrap(), "1:5");
+        let mut schematic = Sheet::new("S", PaperSize::A3, Orientation::Landscape);
+        schematic.title_block.scale = "NTS".into();
+        assert_eq!(bind_value("title_block.scale", &BindContext::for_sheet(&schematic)).unwrap(), "NTS");
     }
 }

@@ -178,6 +178,11 @@ pub const ARROW_HALF_WIDTH_RATIO: f64 = 0.28;
 
 /// 終点に矢印を付ける線・折れ線の、矢印の三角 (先端, 左, 右)。矢印なし・線以外・長さ0の最後の区間は None。
 pub fn arrow_head(shape: &Shape) -> Option<[Point; 3]> {
+    arrow_head_scaled(shape, 1.0)
+}
+
+/// [`arrow_head`] の、矢じりを用紙上で同じ大きさにする版 (`k` = [`crate::model::Sheet::scale_factor`])。
+pub fn arrow_head_scaled(shape: &Shape, k: f64) -> Option<[Point; 3]> {
     if !shape.arrow_end || !matches!(shape.shape, ShapeKind::Line | ShapeKind::Polyline) {
         return None;
     }
@@ -192,7 +197,7 @@ pub fn arrow_head(shape: &Shape) -> Option<[Point; 3]> {
         return None;
     }
     let (ux, uy) = (dx / len, dy / len);
-    let l = ARROW_LEN_MM + 2.0 * shape.stroke_width_mm;
+    let l = (ARROW_LEN_MM + 2.0 * shape.stroke_width_mm) * k;
     let h = l * ARROW_HALF_WIDTH_RATIO;
     let (bx, by) = (tip.x - ux * l, tip.y - uy * l);
     Some([tip, Point::new(bx - uy * h, by + ux * h), Point::new(bx + uy * h, by - ux * h)])

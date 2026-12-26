@@ -205,9 +205,30 @@ fn note_text_scope(spacing: Option<f64>, stretch: Option<f64>) -> TextFontScope 
 
 /// いま有効な書体での文字の線の太さ (mm)。ペンの太さが決まっていればそれ (太字は1.5倍)、無ければ大きさに比例。
 fn text_stroke_width(size: f64, bold: bool) -> f64 {
+    let k = PAPER_UNIT.with(|c| c.get());
     match TEXT_FONT.with(|c| c.get()).and_then(|f| f.pen) {
-        Some(pen) => pen * if bold { crate::stroke_font::BOLD_FACTOR } else { 1.0 },
-        None => crate::stroke_font::stroke_width(size, bold),
+        Some(pen) => pen * k * if bold { crate::stroke_font::BOLD_FACTOR } else { 1.0 },
+        None => crate::stroke_font::stroke_width(size / k, bold) * k,
+    }
+}
+
+thread_local! {
+    /// 用紙上の1mmがいま書いている座標で何mmか (盤レイアウトの尺度の中だけ1以外)。文字の線の太さに使う。
+    static PAPER_UNIT: std::cell::Cell<f64> = const { std::cell::Cell::new(1.0) };
+}
+
+/// [`PAPER_UNIT`] の有効範囲。落とすと前の値へ戻す。
+struct PaperUnitScope(f64);
+
+impl PaperUnitScope {
+    fn new(k: f64) -> Self {
+        PaperUnitScope(PAPER_UNIT.with(|c| c.replace(k)))
+    }
+}
+
+impl Drop for PaperUnitScope {
+    fn drop(&mut self) {
+        PAPER_UNIT.with(|c| c.set(self.0));
     }
 }
 
@@ -1389,19 +1410,21 @@ fn render_wire_notes(out: &mut String, sheet: &Sheet) {
 ///
 /// 電気的な意味は一切持たない要素なので、ここは純粋に「言われたとおりに描く」だけ。
 fn render_shapes(out: &mut String, sheet: &Sheet) {
+    // 線の太さ・破線・矢じりは用紙上の大きさ
+    let k = sheet.scale_factor();
     for shape in crate::shape::shapes(sheet) {
         if crate::shape::validate(shape).is_err() {
             // 壊れた図形 (頂点不足など) は描かない。図面の他の部分は今までどおり出す
             continue;
         }
         let stroke = crate::shape::stroke_print_color(shape);
-        let width = n(shape.stroke_width_mm);
+        let width = n(shape.stroke_width_mm * k);
         let fill = shape_fill_attrs(shape);
         let dash = if shape.dashed {
             format!(
                 " stroke-dasharray=\"{} {}\"",
-                n(crate::shape::SHAPE_DASH.0),
-                n(crate::shape::SHAPE_DASH.1)
+                n(crate::shape::SHAPE_DASH.0 * k),
+                n(crate::shape::SHAPE_DASH.1 * k)
             )
         } else {
             String::new()
@@ -1418,7 +1441,7 @@ fn render_shapes(out: &mut String, sheet: &Sheet) {
                 );
             }
             ShapeKind::Line => {
-                let (a, b) = (shape.points[0], arrow_base(shape).unwrap_or(shape.points[1]));
+                let (a, b) = (shape.points[0], arrow_base(shape, k).unwrap_or(shape.points[1]));
                 let _ = write!(
                     out,
                     "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{stroke}\" stroke-width=\"{width}\"{dash}/>\n",
@@ -1439,7 +1462,7 @@ fn render_shapes(out: &mut String, sheet: &Sheet) {
                 let _ = write!(
                     out,
                     "<polyline points=\"{}\" {fill} stroke=\"{stroke}\" stroke-width=\"{width}\"{dash}/>\n",
-                    polyline_points(&match arrow_base(shape) {
+                    polyline_points(&match arrow_base(shape, k) {
                         Some(base) => {
                             let mut pts = shape.points.clone();
                             *pts.last_mut().expect("折れ線は2点以上") = base;
@@ -1450,7 +1473,7 @@ fn render_shapes(out: &mut String, sheet: &Sheet) {
                 );
             }
         }
-        if let Some(head) = crate::shape::arrow_head(shape) {
+        if let Some(head) = crate::shape::arrow_head_scaled(shape, k) {
             let _ = write!(
                 out,
                 "<polygon points=\"{}\" fill=\"{stroke}\" stroke=\"none\"/>\n",
@@ -1461,8 +1484,8 @@ fn render_shapes(out: &mut String, sheet: &Sheet) {
 }
 
 /// 矢印のある線の、線を止める点 (三角の付け根の中央)。太い線の角が先端からはみ出さないよう、線はここまで描く。
-fn arrow_base(shape: &crate::model::Shape) -> Option<Point> {
-    crate::shape::arrow_head(shape).map(|[_, a, b]| Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0))
+fn arrow_base(shape: &crate::model::Shape, k: f64) -> Option<Point> {
+    crate::shape::arrow_head_scaled(shape, k).map(|[_, a, b]| Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0))
 }
 
 /// 図形の塗りのSVG属性。塗り無しは`fill="none"` (面を持たない線・折れ線もこれ)。
@@ -1576,12 +1599,14 @@ fn render_panel(
     sheet: &Sheet,
     descriptions: &std::collections::BTreeMap<String, String>,
 ) {
+    // 線の太さ・名前や記号の文字は用紙上の大きさ。形と寸法は実寸
+    let k = sheet.scale_factor();
     for entity in sheet.entities.values() {
         let Entity::PanelOutline(o) = entity else {
             continue;
         };
         let (min, max) = crate::panel::outline_rect(o);
-        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "none", "#000", FRAME_STROKE);
+        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "none", "#000", FRAME_STROKE * k);
         if let Some((pmin, pmax)) = crate::panel::plate_rect(o) {
             rect_el(
                 out,
@@ -1591,37 +1616,37 @@ fn render_panel(
                 pmax.y - pmin.y,
                 "none",
                 "#000",
-                RULE_STROKE,
+                RULE_STROKE * k,
             );
         }
         let name = o.name.trim();
         if !name.is_empty() {
-            text_el(out, min.x + CELL_PAD, min.y - PANEL_LABEL_DY, TITLE_FONT, "#000", "start", name);
+            text_el(out, min.x + CELL_PAD * k, min.y - PANEL_LABEL_DY * k, TITLE_FONT * k, "#000", "start", name);
         }
     }
     for duct in crate::panel::ducts(sheet) {
-        rect_el(out, duct.at.x, duct.at.y, duct.w, duct.h, "none", "#000", RULE_STROKE);
-        for (a, b) in crate::panel::duct_hatch(duct.at, duct.w, duct.h) {
-            line_el(out, a.x, a.y, b.x, b.y, DUCT_HATCH_STROKE, "#000");
+        rect_el(out, duct.at.x, duct.at.y, duct.w, duct.h, "none", "#000", RULE_STROKE * k);
+        for (a, b) in crate::panel::duct_hatch_scaled(duct.at, duct.w, duct.h, k) {
+            line_el(out, a.x, a.y, b.x, b.y, DUCT_HATCH_STROKE * k, "#000");
         }
     }
     for rail in crate::panel::rails(sheet) {
         let (min, max) = crate::panel::rail_rect(rail);
-        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "none", "#000", RULE_STROKE);
+        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "none", "#000", RULE_STROKE * k);
         // 取付線 (部品が乗る中心線)
-        line_el(out, min.x, rail.y, max.x, rail.y, DUCT_HATCH_STROKE, "#000");
+        line_el(out, min.x, rail.y, max.x, rail.y, DUCT_HATCH_STROKE * k, "#000");
     }
     for fp in crate::panel::footprints(sheet) {
         let (min, max) = crate::panel::footprint_rect(fp);
-        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "none", "#000", SYMBOL_STROKE);
+        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "none", "#000", SYMBOL_STROKE * k);
         let (cx, cy) = ((min.x + max.x) / 2.0, (min.y + max.y) / 2.0);
         let reference = fp.reference.trim();
         if !reference.is_empty() {
-            text_family_el(out, cx, cy, LABEL_FONT, "#000", "middle", "monospace", reference);
+            text_family_el(out, cx, cy, LABEL_FONT * k, "#000", "middle", "monospace", reference);
         }
         let part_no = fp.part_no.trim();
         if !part_no.is_empty() {
-            text_el(out, cx, cy + FOOTPRINT_PART_NO_DY, FOOTPRINT_PART_NO_FONT, "#000", "middle", part_no);
+            text_el(out, cx, cy + FOOTPRINT_PART_NO_DY * k, FOOTPRINT_PART_NO_FONT * k, "#000", "middle", part_no);
         }
     }
     render_balloons(out, sheet);
@@ -1635,11 +1660,12 @@ fn render_nameplates_and_dimensions(
     sheet: &Sheet,
     descriptions: &std::collections::BTreeMap<String, String>,
 ) {
+    let k = sheet.scale_factor();
     for np in crate::panel::nameplates(sheet) {
         let Some((min, max)) = crate::panel::nameplate_rect(sheet, np) else {
             continue;
         };
-        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "#fff", "#000", RULE_STROKE);
+        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "#fff", "#000", RULE_STROKE * k);
         let lines = crate::panel::nameplate_lines(sheet, np, descriptions);
         let n = lines.len().max(1) as f64;
         let pitch = np.text_mm * 1.3;
@@ -1653,23 +1679,24 @@ fn render_nameplates_and_dimensions(
             continue;
         };
         for (a, b) in g.extensions {
-            line_el(out, a.x, a.y, b.x, b.y, DUCT_HATCH_STROKE, "#000");
+            line_el(out, a.x, a.y, b.x, b.y, DUCT_HATCH_STROKE * k, "#000");
         }
         let (a, b) = g.line;
-        line_el(out, a.x, a.y, b.x, b.y, DUCT_HATCH_STROKE, "#000");
-        let t = crate::panel::DIM_TICK / 2.0;
+        line_el(out, a.x, a.y, b.x, b.y, DUCT_HATCH_STROKE * k, "#000");
+        let t = crate::panel::DIM_TICK / 2.0 * k;
         for p in [a, b] {
-            line_el(out, p.x - t, p.y + t, p.x + t, p.y - t, DUCT_HATCH_STROKE, "#000");
+            line_el(out, p.x - t, p.y + t, p.x + t, p.y - t, DUCT_HATCH_STROKE * k, "#000");
         }
-        text_el(out, g.text_at.x, g.text_at.y, crate::panel::DIM_FONT, "#000", "middle", &g.text);
+        text_el(out, g.text_at.x, g.text_at.y, crate::panel::DIM_FONT * k, "#000", "middle", &g.text);
     }
 }
 
 /// バルーン (アイテム番号) を描く。採番済みのフットプリントだけに付き、
 /// **白丸の下は塗りつぶす** (下の図面が透けて番号が読めなくならないため)。
 fn render_balloons(out: &mut String, sheet: &Sheet) {
+    let k = sheet.scale_factor();
     for fp in crate::panel::footprints(sheet) {
-        let Some(b) = crate::panel::balloon(fp) else {
+        let Some(b) = crate::panel::balloon_scaled(fp, k) else {
             continue;
         };
         line_el(
@@ -1678,7 +1705,7 @@ fn render_balloons(out: &mut String, sheet: &Sheet) {
             b.leader_from.y,
             b.leader_to.x,
             b.leader_to.y,
-            RULE_STROKE,
+            RULE_STROKE * k,
             "#000",
         );
         let _ = write!(
@@ -1686,14 +1713,14 @@ fn render_balloons(out: &mut String, sheet: &Sheet) {
             "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#fff\" stroke=\"#000\" stroke-width=\"{}\"/>\n",
             n(b.center.x),
             n(b.center.y),
-            n(crate::panel::BALLOON_R),
-            n(SYMBOL_STROKE)
+            n(crate::panel::BALLOON_R * k),
+            n(SYMBOL_STROKE * k)
         );
         text_family_el(
             out,
             b.center.x,
-            b.center.y + crate::panel::BALLOON_FONT / 2.0,
-            crate::panel::BALLOON_FONT,
+            b.center.y + crate::panel::BALLOON_FONT / 2.0 * k,
+            crate::panel::BALLOON_FONT * k,
             "#000",
             "middle",
             "monospace",
@@ -1706,20 +1733,21 @@ fn render_balloons(out: &mut String, sheet: &Sheet) {
 /// 導出する ([`crate::panel::legend_rows`]) ので、図面と食い違わない。
 fn render_legends(out: &mut String, sheet: &Sheet) {
     let rows = crate::panel::legend_rows(sheet);
+    let k = sheet.scale_factor();
     for legend in crate::panel::legends(sheet) {
         let (min, max) = crate::panel::legend_rect(sheet, legend);
         let (w, h) = (max.x - min.x, max.y - min.y);
-        rect_el(out, min.x, min.y, w, h, "#fff", "#000", FRAME_STROKE);
-        let row_h = crate::panel::LEGEND_ROW_H;
-        let font = crate::panel::LEGEND_FONT;
+        rect_el(out, min.x, min.y, w, h, "#fff", "#000", FRAME_STROKE * k);
+        let row_h = crate::panel::LEGEND_ROW_H * k;
+        let font = crate::panel::LEGEND_FONT * k;
         // 列の区切り線
         let mut x = min.x;
         for cw in crate::panel::LEGEND_COL_W.iter().take(crate::panel::LEGEND_COL_W.len() - 1) {
-            x += cw;
-            line_el(out, x, min.y, x, max.y, RULE_STROKE, "#000");
+            x += cw * k;
+            line_el(out, x, min.y, x, max.y, RULE_STROKE * k, "#000");
         }
         // 列見出し + 本文 (見出しの下は太めの罫線で区切る)
-        line_el(out, min.x, min.y + row_h, max.x, min.y + row_h, FRAME_STROKE, "#000");
+        line_el(out, min.x, min.y + row_h, max.x, min.y + row_h, FRAME_STROKE * k, "#000");
         let cells = std::iter::once(
             crate::panel::LEGEND_COLUMNS
                 .iter()
@@ -1730,15 +1758,15 @@ fn render_legends(out: &mut String, sheet: &Sheet) {
         for (r, row) in cells.enumerate() {
             let top = min.y + row_h * r as f64;
             if r > 1 {
-                line_el(out, min.x, top, max.x, top, RULE_STROKE, "#000");
+                line_el(out, min.x, top, max.x, top, RULE_STROKE * k, "#000");
             }
             let base = top + row_h / 2.0 + font / 2.0;
             let mut cx = min.x;
             for (i, cell) in row.iter().enumerate() {
                 if !cell.is_empty() {
-                    text_el(out, cx + CELL_PAD, base, font, "#000", "start", cell);
+                    text_el(out, cx + CELL_PAD * k, base, font, "#000", "start", cell);
                 }
-                cx += crate::panel::LEGEND_COL_W[i];
+                cx += crate::panel::LEGEND_COL_W[i] * k;
             }
         }
     }
@@ -1749,22 +1777,23 @@ fn render_legends(out: &mut String, sheet: &Sheet) {
 /// 食い違わない。`wire_parts`はプロジェクトの電線品番表 (呼び出し元から渡す)。
 fn render_wire_legends(out: &mut String, sheet: &Sheet, wire_parts: &[crate::model::WirePart]) {
     let rows = crate::wire_legend::legend_rows_with(sheet, wire_parts);
+    let k = sheet.scale_factor();
     for legend in crate::wire_legend::legends(sheet) {
         let (min, max) = crate::wire_legend::legend_rect_with(sheet, wire_parts, legend);
         let (w, h) = (max.x - min.x, max.y - min.y);
         // 回路図の表 (接点マップ等) と同じく塗りは無し。下の配線・記号が透けて見える
-        rect_el(out, min.x, min.y, w, h, "none", "#000", FRAME_STROKE);
-        let row_h = crate::wire_legend::LEGEND_ROW_H;
-        let font = crate::wire_legend::LEGEND_FONT;
+        rect_el(out, min.x, min.y, w, h, "none", "#000", FRAME_STROKE * k);
+        let row_h = crate::wire_legend::LEGEND_ROW_H * k;
+        let font = crate::wire_legend::LEGEND_FONT * k;
         let mut x = min.x;
         for cw in crate::wire_legend::LEGEND_COL_W
             .iter()
             .take(crate::wire_legend::LEGEND_COL_W.len() - 1)
         {
-            x += cw;
-            line_el(out, x, min.y, x, max.y, RULE_STROKE, "#000");
+            x += cw * k;
+            line_el(out, x, min.y, x, max.y, RULE_STROKE * k, "#000");
         }
-        line_el(out, min.x, min.y + row_h, max.x, min.y + row_h, FRAME_STROKE, "#000");
+        line_el(out, min.x, min.y + row_h, max.x, min.y + row_h, FRAME_STROKE * k, "#000");
         let cells = std::iter::once(
             crate::wire_legend::LEGEND_COLUMNS
                 .iter()
@@ -1775,15 +1804,15 @@ fn render_wire_legends(out: &mut String, sheet: &Sheet, wire_parts: &[crate::mod
         for (r, row) in cells.enumerate() {
             let top = min.y + row_h * r as f64;
             if r > 1 {
-                line_el(out, min.x, top, max.x, top, RULE_STROKE, "#000");
+                line_el(out, min.x, top, max.x, top, RULE_STROKE * k, "#000");
             }
             let base = top + row_h / 2.0 + font / 2.0;
             let mut cx = min.x;
             for (i, cell) in row.iter().enumerate() {
                 if !cell.is_empty() {
-                    text_el(out, cx + CELL_PAD, base, font, "#000", "start", cell);
+                    text_el(out, cx + CELL_PAD * k, base, font, "#000", "start", cell);
                 }
-                cx += crate::wire_legend::LEGEND_COL_W[i];
+                cx += crate::wire_legend::LEGEND_COL_W[i] * k;
             }
         }
     }
@@ -1947,6 +1976,15 @@ fn sheet_to_svg_with_xrefs(
         n(pw), n(ph)
     );
     frame_and_title_block(&mut out, sheet, frame, ctx);
+    // 盤レイアウトの尺度: 図の中身は実寸の座標で描き、まとめて 1/S に縮める (図枠と表題欄は用紙のまま)。
+    // 線の太さや記号の文字は用紙上の大きさになるようS倍して書く
+    let k = sheet.scale_factor();
+    let drawn = sheet.with_paper_sizes();
+    let sheet: &Sheet = &drawn;
+    let _units = PaperUnitScope::new(k);
+    if k != 1.0 {
+        let _ = writeln!(out, "<g transform=\"scale({})\">", n(1.0 / k));
+    }
     // 盤レイアウト (盤外形・ダクト・レール・フットプリント) は最背面
     render_panel(&mut out, sheet, &relay.device_descriptions);
     // 図形 (G10) は配線・シンボルの背面に置く (塗りつぶしの強調枠が回路を隠さない)
@@ -2112,11 +2150,11 @@ fn sheet_to_svg_with_xrefs(
                 // 引き出し線 (G20): 対象がシート上に実在すれば、注記の辺から対象の外形まで
                 // 毎回求め直して引く (位置は保存しないので、どちらを動かしても追従する)
                 if let Some((start, end)) = crate::leader::leader_for(sheet, t, &defs) {
-                    line_el(&mut out, start.x, start.y, end.x, end.y, LEADER_STROKE, "#000");
+                    line_el(&mut out, start.x, start.y, end.x, end.y, LEADER_STROKE * k, "#000");
                     let _ = write!(
                         out,
                         "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#000\"/>\n",
-                        n(end.x), n(end.y), n(JUNCTION_DOT_R)
+                        n(end.x), n(end.y), n(JUNCTION_DOT_R * k)
                     );
                 }
             }
@@ -2155,6 +2193,9 @@ fn sheet_to_svg_with_xrefs(
     render_wire_numbers(&mut out, sheet, symbols);
     render_wire_notes(&mut out, sheet);
     render_wire_legends(&mut out, sheet, wire_parts);
+    if k != 1.0 {
+        out.push_str("</g>\n");
+    }
     out.push_str("</svg>\n");
     out
 }
@@ -6459,5 +6500,101 @@ mod tests {
         let sheet = numbered_rows_sheet(&["5", "6", "5", "5"]);
         let defs = crate::symbol::sheet_symbol_defs(&sheet);
         assert_eq!(sheet_to_svg(&sheet, &defs, &[]), sheet_to_svg(&sheet.clone(), &defs, &[]));
+    }
+
+    /// A panel sheet at 1:5 with an outline, a footprint, a dimension, a balloon, a legend and a free text.
+    fn scaled_panel(scale: u32) -> Sheet {
+        use crate::model::{DimAnchor, DimAxis, Dimension};
+        let mut sheet = panel_sheet_with(Some(1), Some(Point::new(1000.0, 100.0)));
+        sheet.scale = scale;
+        let outline = Entity::PanelOutline(PanelOutline {
+            id: Uuid::new_v4(),
+            at: Point::new(40.0, 40.0),
+            w: 600.0,
+            h: 800.0,
+            name: "制御盤".into(),
+        });
+        sheet.entities.insert(outline.id(), outline);
+        let dim = Entity::Dimension(Dimension {
+            id: Uuid::new_v4(),
+            a: DimAnchor::Point { at: Point::new(40.0, 40.0) },
+            b: DimAnchor::Point { at: Point::new(640.0, 40.0) },
+            axis: DimAxis::Horizontal,
+            at: 20.0,
+        });
+        sheet.entities.insert(dim.id(), dim);
+        let note = Entity::Text(TextEntity {
+            id: Uuid::new_v4(),
+            at: Point::new(500.0, 900.0),
+            text: "NOTE".into(),
+            height: 4.0,
+            rotation: 0,
+            anchor: Default::default(),
+            color: None,
+            bold: false,
+            leader_to: None,
+            stretch: None,
+            spacing: None,
+        });
+        sheet.entities.insert(note.id(), note);
+        sheet
+    }
+
+    /// At 1:5 the panel is drawn in real millimetres inside a group scaled down to one fifth.
+    /// 尺度1:5では、盤は実寸のまま、5分の1に縮めたグループの中に描く。
+    #[test]
+    fn svg_at_one_to_five_scales_the_panel_content() {
+        let svg = sheet_to_svg(&scaled_panel(5), &builtin_symbols(), &[]);
+        assert!(svg.contains("viewBox=\"0 0 420 297\""));
+        assert!(svg.contains("<g transform=\"scale(0.200)\">"), "{svg}");
+        let body = &svg[svg.find("<g transform=\"scale(").unwrap()..];
+        // 盤外形は実寸、線は用紙上で0.5mm
+        assert!(body.contains("x=\"40\" y=\"40\" width=\"600\" height=\"800\" fill=\"none\" stroke=\"#000\" stroke-width=\"2.500\""), "{body}");
+        // 参照記号は用紙上で2.5mm、自由な文字は4mm
+        assert!(body.contains("font-size=\"12.500\""));
+        assert!(body.contains("font-size=\"20\""));
+        // 寸法値は実寸、文字は用紙上で2.5mm
+        assert!(body.contains(">600</text>"));
+        // バルーンの半径は用紙上で3.5mm
+        assert!(body.contains("r=\"17.500\""));
+        // 凡例表の幅は用紙上で80mm
+        assert!(body.contains("x=\"1000\" y=\"100\" width=\"400\""));
+    }
+
+    /// The frame and the title block are the same at every scale, except the scale text.
+    /// 図枠と表題欄は尺度の文字を除いてどの尺度でも同じ。
+    #[test]
+    fn the_frame_does_not_change_with_the_scale() {
+        let mut sheet = scaled_panel(1);
+        let one = sheet_to_svg(&sheet, &builtin_symbols(), &[]);
+        sheet.scale = 5;
+        let five = sheet_to_svg(&sheet, &builtin_symbols(), &[]);
+        let head = |s: &str, end: &str| s[..s.find(end).unwrap()].replace(">1:1    日付", ">S").replace(">1:5    日付", ">S");
+        assert!(!one.contains("<g transform=\"scale("));
+        assert!(one.contains(">1:1    日付") && five.contains(">1:5    日付"));
+        let frame = head(&five, "<g transform=\"scale(");
+        assert!(head(&one, ">制御盤</text>").starts_with(&frame));
+    }
+
+    /// The engraved text of a nameplate is real size: it is not enlarged with the scale.
+    /// 銘板の刻印の文字は実寸で、尺度で拡大しない。
+    #[test]
+    fn nameplate_text_stays_real_size() {
+        let mut sheet = scaled_panel(5);
+        let plate = Entity::Nameplate(crate::model::Nameplate {
+            id: Uuid::new_v4(),
+            footprint: None,
+            at: Point::new(700.0, 700.0),
+            w: 40.0,
+            h: 12.0,
+            lines: vec!["PUMP".into()],
+            text_mm: 6.0,
+            follow_description: false,
+            position: Default::default(),
+            part_no: String::new(),
+        });
+        sheet.entities.insert(plate.id(), plate);
+        let svg = sheet_to_svg(&sheet, &builtin_symbols(), &[]);
+        assert!(svg.contains("font-size=\"6\" fill=\"#000\" text-anchor=\"middle\" font-family=\"sans-serif\">PUMP"), "{svg}");
     }
 }

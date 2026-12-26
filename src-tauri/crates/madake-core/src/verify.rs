@@ -5825,4 +5825,17 @@ mod tests {
         assert_eq!(serde_json::to_value(&state).unwrap(), serde_json::json!({"state": "not_run", "reason": "r", "cause": "no_solver"}));
         assert_eq!(serde_json::to_value(SolveStatus::Solved).unwrap(), serde_json::json!({"state": "solved"}));
     }
+
+    /// A panel sheet at 1:5 carries a board larger than the paper without an outside-paper warning.
+    /// 尺度1:5の盤レイアウトシートでは、用紙より大きい盤を描いても用紙の外の警告は出ない。
+    #[test]
+    fn a_scaled_panel_sheet_is_not_reported_outside_the_paper() {
+        let mut sheet = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
+        sheet.scale = 5;
+        let board = crate::shape::new_shape(crate::model::ShapeKind::Rect, vec![Point::new(100.0, 100.0), Point::new(1500.0, 1400.0)]);
+        sheet.entities.insert(board.id, Entity::Shape(board));
+        let mut project = Project::new("t");
+        project.sheets = vec![sheet];
+        assert!(verify_project(&project).iter().all(|d| d.code != OUTSIDE_PAPER));
+    }
 }

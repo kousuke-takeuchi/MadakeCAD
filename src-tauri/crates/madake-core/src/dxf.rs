@@ -228,6 +228,8 @@ pub fn decode_text(s: &str) -> String {
 struct Writer {
     out: String,
     next_handle: u64,
+    /// 座標と大きさに掛ける倍率。盤レイアウトの尺度で図枠を S 倍に書くときだけ1以外。
+    k: f64,
 }
 
 impl Writer {
@@ -235,6 +237,7 @@ impl Writer {
         Self {
             out: String::new(),
             next_handle: 0x100,
+            k: 1.0,
         }
     }
     fn pair(&mut self, code: i32, value: impl std::fmt::Display) {
@@ -276,11 +279,11 @@ impl Writer {
     ) {
         self.entity_styled("LINE", owner, layer, dashed);
         self.pair(100, "AcDbLine");
-        self.pair(10, num(a.0));
-        self.pair(20, num(a.1));
+        self.pair(10, num(a.0 * self.k));
+        self.pair(20, num(a.1 * self.k));
         self.pair(30, 0);
-        self.pair(11, num(b.0));
-        self.pair(21, num(b.1));
+        self.pair(11, num(b.0 * self.k));
+        self.pair(21, num(b.1 * self.k));
         self.pair(31, 0);
     }
     fn polyline(
@@ -297,8 +300,8 @@ impl Writer {
         self.pair(70, if closed { 1 } else { 0 });
         self.pair(43, 0);
         for (x, y) in pts {
-            self.pair(10, num(*x));
-            self.pair(20, num(*y));
+            self.pair(10, num(*x * self.k));
+            self.pair(20, num(*y * self.k));
         }
     }
     fn circle(&mut self, owner: &str, layer: &str, c: (f64, f64), r: f64) {
@@ -348,15 +351,15 @@ impl Writer {
     ) {
         self.entity("TEXT", owner, layer);
         self.pair(100, "AcDbText");
-        self.pair(10, num(at.0));
-        self.pair(20, num(at.1));
+        self.pair(10, num(at.0 * self.k));
+        self.pair(20, num(at.1 * self.k));
         self.pair(30, 0);
-        self.pair(40, num(height));
+        self.pair(40, num(height * self.k));
         self.pair(1, encode_text(text));
         self.pair(50, num(rot));
         self.pair(72, halign);
-        self.pair(11, num(at.0));
-        self.pair(21, num(at.1));
+        self.pair(11, num(at.0 * self.k));
+        self.pair(21, num(at.1 * self.k));
         self.pair(31, 0);
         self.pair(100, "AcDbText");
         self.pair(73, valign);
@@ -751,6 +754,7 @@ fn write_table(
     rows: &[Vec<String>],
     row_h: f64,
     font: f64,
+    pad: f64,
     ph: f64,
 ) {
     let fy = |y: f64| ph - y;
@@ -774,7 +778,7 @@ fn write_table(
                 w.text(
                     ms,
                     layer,
-                    (cx + crate::svg::CELL_PAD, fy(base)),
+                    (cx + pad, fy(base)),
                     font,
                     0.0,
                     0,
@@ -798,6 +802,9 @@ fn write_wire_legends(
     report: &mut ExportReport,
 ) {
     let rows = crate::wire_legend::legend_rows_with(sheet, wire_parts);
+    // 表は用紙上の大きさ
+    let k = sheet.scale_factor();
+    let col_w = crate::wire_legend::LEGEND_COL_W.map(|w| w * k);
     for legend in crate::wire_legend::legends(sheet) {
         let (min, max) = crate::wire_legend::legend_rect_with(sheet, wire_parts, legend);
         write_table(
@@ -807,10 +814,11 @@ fn write_wire_legends(
             min,
             max,
             &crate::wire_legend::LEGEND_COLUMNS,
-            &crate::wire_legend::LEGEND_COL_W,
+            &col_w,
             &rows,
-            crate::wire_legend::LEGEND_ROW_H,
-            crate::wire_legend::LEGEND_FONT,
+            crate::wire_legend::LEGEND_ROW_H * k,
+            crate::wire_legend::LEGEND_FONT * k,
+            crate::svg::CELL_PAD * k,
             ph,
         );
         report.count("wire_legend");
@@ -821,6 +829,8 @@ fn write_wire_legends(
 /// DXFは製造図面を渡す形式なので、盤レイアウトシートもそのまま出す (SVGと同じ寸法)。
 fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut ExportReport) {
     let fy = |y: f64| ph - y;
+    // 名前・記号の文字、バルーン、表は用紙上の大きさ。形は実寸
+    let k = sheet.scale_factor();
     for e in sheet.entities.values() {
         let Entity::PanelOutline(o) = e else { continue };
         let (min, max) = crate::panel::outline_rect(o);
@@ -833,8 +843,8 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
             w.text(
                 ms,
                 LAYER_PANEL,
-                (min.x + crate::svg::CELL_PAD, fy(min.y - 1.5)),
-                crate::svg::TITLE_FONT,
+                (min.x + crate::svg::CELL_PAD * k, fy(min.y - 1.5 * k)),
+                crate::svg::TITLE_FONT * k,
                 0.0,
                 0,
                 0,
@@ -847,7 +857,7 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
         let min = duct.at;
         let max = Point::new(duct.at.x + duct.w, duct.at.y + duct.h);
         write_rect(w, ms, LAYER_PANEL, min, max, ph, false);
-        for (a, b) in crate::panel::duct_hatch(duct.at, duct.w, duct.h) {
+        for (a, b) in crate::panel::duct_hatch_scaled(duct.at, duct.w, duct.h, k) {
             w.line(ms, LAYER_PANEL, (a.x, fy(a.y)), (b.x, fy(b.y)));
         }
         report.count("duct");
@@ -874,7 +884,7 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
                 ms,
                 LAYER_PANEL,
                 (cx, fy(cy)),
-                crate::svg::LABEL_FONT,
+                crate::svg::LABEL_FONT * k,
                 0.0,
                 1,
                 0,
@@ -886,8 +896,8 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
             w.text(
                 ms,
                 LAYER_PANEL,
-                (cx, fy(cy + 3.0)),
-                2.0,
+                (cx, fy(cy + 3.0 * k)),
+                2.0 * k,
                 0.0,
                 1,
                 0,
@@ -895,7 +905,7 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
             );
         }
         // バルーン (アイテム番号)。採番済みのフットプリントだけに付く
-        if let Some(b) = crate::panel::balloon(fp) {
+        if let Some(b) = crate::panel::balloon_scaled(fp, k) {
             w.line(
                 ms,
                 LAYER_PANEL,
@@ -906,13 +916,13 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
                 ms,
                 LAYER_PANEL,
                 (b.center.x, fy(b.center.y)),
-                crate::panel::BALLOON_R,
+                crate::panel::BALLOON_R * k,
             );
             w.text(
                 ms,
                 LAYER_PANEL,
-                (b.center.x, fy(b.center.y + crate::panel::BALLOON_FONT / 2.0)),
-                crate::panel::BALLOON_FONT,
+                (b.center.x, fy(b.center.y + crate::panel::BALLOON_FONT / 2.0 * k)),
+                crate::panel::BALLOON_FONT * k,
                 0.0,
                 1,
                 0,
@@ -922,6 +932,7 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
         report.count("footprint");
     }
     let legend_rows = crate::panel::legend_rows(sheet);
+    let col_w = crate::panel::LEGEND_COL_W.map(|w| w * k);
     for legend in crate::panel::legends(sheet) {
         let (min, max) = crate::panel::legend_rect(sheet, legend);
         write_table(
@@ -931,10 +942,11 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
             min,
             max,
             &crate::panel::LEGEND_COLUMNS,
-            &crate::panel::LEGEND_COL_W,
+            &col_w,
             &legend_rows,
-            crate::panel::LEGEND_ROW_H,
-            crate::panel::LEGEND_FONT,
+            crate::panel::LEGEND_ROW_H * k,
+            crate::panel::LEGEND_FONT * k,
+            crate::svg::CELL_PAD * k,
             ph,
         );
         report.count("panel_legend");
@@ -986,7 +998,11 @@ pub fn sheet_to_dxf_with_frame(
     ctx: &BindContext,
     wire_parts: &[WirePart],
 ) -> (String, ExportReport) {
-    let (paper_w, paper_h) = sheet.paper_mm();
+    // モデル空間は実寸。盤レイアウトの尺度では用紙が映す範囲がS倍になる (AutoCADと同じく図枠を拡大する)
+    let k = sheet.scale_factor();
+    let (paper_w, paper_h) = sheet.paper_in_sheet_mm();
+    let drawn = sheet.with_paper_sizes();
+    let sheet: &Sheet = &drawn;
     let fy = |y: f64| paper_h - y;
     let pt = |p: Point| (p.x, fy(p.y));
     let index = crate::symbol::DefIndex::new(symbols);
@@ -1030,6 +1046,11 @@ pub fn sheet_to_dxf_with_frame(
     w.pair(9, "$LIMMAX");
     w.pair(10, num(paper_w));
     w.pair(20, num(paper_h));
+    if k != 1.0 {
+        // 破線の間隔も用紙上の大きさにする
+        w.pair(9, "$LTSCALE");
+        w.pair(40, num(k));
+    }
     w.pair(9, "$HANDSEED");
     w.pair(5, "FFFFF");
     w.pair(0, "ENDSEC");
@@ -1230,7 +1251,9 @@ pub fn sheet_to_dxf_with_frame(
     // 図枠 (外枠・ゾーン目盛・表題欄) → 盤レイアウト → 図形 の順に、SVGと同じ背面から描く。
     // DXFは汎用の2D図面形式なので、電気要素以外 (図形・凡例表・盤レイアウト) も出す。
     // 出した件数と出せなかったものは`report`で呼び出し元へ返す (黙って落とさない)。
+    w.k = k;
     write_frame(&mut w, ms, sheet, frame, ctx);
+    w.k = 1.0;
     write_panel(&mut w, ms, sheet, paper_h, &mut report);
     write_shapes(&mut w, ms, sheet, paper_h, &mut report);
     write_wire_legends(&mut w, ms, sheet, wire_parts, paper_h, &mut report);
@@ -3581,5 +3604,31 @@ mod tests {
         let bytes = dxf_with_text(Some("ANSI_1252"), "電源".as_bytes());
         assert_eq!(decode_dxf_bytes(&bytes).as_bytes(), &bytes[..]);
         assert_eq!(imported_texts(&bytes), vec!["電源"]);
+    }
+
+    /// A panel sheet at 1:5 keeps real sizes in the model space, and the frame and the drawing limits are five times larger.
+    /// 尺度1:5の盤レイアウトシートは、盤は実寸のまま、図枠と図面範囲が5倍になる。
+    #[test]
+    fn dxf_at_one_to_five_enlarges_the_border() {
+        let mut sheet = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, crate::model::SheetKind::Panel);
+        let outline = Entity::PanelOutline(PanelOutline {
+            id: Uuid::new_v4(),
+            at: Point::new(100.0, 100.0),
+            w: 600.0,
+            h: 800.0,
+            name: "P1".into(),
+        });
+        sheet.entities.insert(outline.id(), outline);
+        let (one, _) = sheet_to_dxf(&sheet, &[], &[]);
+        sheet.scale = 5;
+        let (five, _) = sheet_to_dxf(&sheet, &[], &[]);
+        assert!(five.contains("$EXTMAX\n 10\n2100\n 20\n1485\n"), "{five}");
+        assert!(five.contains("$LIMMAX\n 10\n2100\n 20\n1485\n"));
+        assert!(five.contains("$LTSCALE\n 40\n5\n"));
+        assert!(!one.contains("$LTSCALE"));
+        // 図枠の右下角 (余白10mm) は5倍
+        assert!(five.contains("\n 10\n2050\n 20\n50\n"), "frame");
+        // 盤外形は実寸 (幅600): 左端100と右端700
+        assert!(five.contains("\n 10\n100\n 20\n1385\n 10\n700\n 20\n1385\n"), "outline");
     }
 }
