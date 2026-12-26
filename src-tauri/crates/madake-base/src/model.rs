@@ -193,7 +193,7 @@ pub struct Project {
     /// PLC I/O図面の生成設定 (M4仕様 §3。生成ダイアログで「プロジェクトに保存」したもの)。
     /// 次に生成ダイアログを開いたときの初期値になる。`None`=保存なし (既定値)。
     #[serde(default)]
-    pub plc_generate: Option<crate::plc::PlcSheetOptions>,
+    pub plc_generate: Option<crate::plc_options::PlcSheetOptions>,
     /// シミュレーションの計算ケース (v27)。名前付きの条件 (開路・属性の置き換え・故障) の組。
     /// 「通常」(条件なし) は保存しない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -829,7 +829,7 @@ impl Entity {
             }
             // PLC I/O図面の続き参照 (`シートid/文字のid`)。文字だけ写し、行き先のシートは変えない
             Entity::Symbol(e) => {
-                for attr in [crate::plc::PLC_PREV_NOTE_ATTR, crate::plc::PLC_NEXT_NOTE_ATTR] {
+                for attr in [crate::plc_options::PLC_PREV_NOTE_ATTR, crate::plc_options::PLC_NEXT_NOTE_ATTR] {
                     let Some(link) = e.attrs.get_mut(attr) else { continue };
                     let Some((sheet, text)) = link.split_once('/') else { continue };
                     if let Some(new) = text.parse().ok().and_then(|id: EntityId| map.get(&id)) {
@@ -1509,7 +1509,7 @@ pub struct Shape {
     /// ([`crate::shape::required_points`])。
     pub points: Vec<Point>,
     /// 線色の**トークン名** (`default` / `accent` / `warning` …
-    /// [`crate::text_style::TEXT_COLORS`])。注記と同じトークンを共有する。
+    /// [`crate::text_color::TEXT_COLORS`])。注記と同じトークンを共有する。
     ///
     /// 生の色コード (`#ff0000`) は受け付けない: 画面 (暗い作図領域) と紙 (白地) で
     /// 見やすい色が違うので、図面には**意味**だけを持たせて実際の色は描くときに選ぶ。
@@ -1570,7 +1570,7 @@ pub struct TextEntity {
     #[serde(default)]
     pub anchor: TextAnchor,
     /// 注記色の**トークン名** (`default` / `accent` / `warning` …
-    /// [`crate::text_style::TEXT_COLORS`])。`None`は既定色 (黒)。
+    /// [`crate::text_color::TEXT_COLORS`])。`None`は既定色 (黒)。
     ///
     /// 生の色コード (`#ff0000`) は受け付けない: 画面 (暗い作図領域) と紙 (白地) で
     /// 見やすい色が違うので、図面には**意味**だけを持たせて実際の色は描くときに選ぶ。
