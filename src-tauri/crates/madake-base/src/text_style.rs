@@ -103,7 +103,7 @@ pub fn function_label_placement(inst: &SymbolInstance, def: &SymbolDef) -> Optio
     let slot = def.text_slots.iter().find(|s| s.key == SLOT_FUNCTION);
     Some(match slot {
         Some(slot) => FunctionLabel {
-            at: crate::netlist::transform_local(slot.at, inst),
+            at: crate::geometry::transform_local(slot.at, inst),
             height: slot.height,
         },
         None => {
