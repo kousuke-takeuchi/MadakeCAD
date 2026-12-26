@@ -587,7 +587,7 @@ pub fn build_deck_with(
             Entity::Junction(j) => attachments.push(j.at),
             Entity::NetLabel(l) => {
                 attachments.push(l.at);
-                labels.entry(l.name.as_str()).or_default().push((l.id, l.at));
+                labels.entry(l.name.trim()).or_default().push((l.id, l.at));
             }
             Entity::Wire(_)
             | Entity::Text(_)
@@ -1501,6 +1501,22 @@ mod tests {
         ]);
         let deck = build_deck(&sheet, &sheet_symbol_defs(&sheet)).expect("deck");
         assert!(deck.component_elements.is_empty(), "{:?}", deck.component_elements);
+        let [a, b] = &deck.wire_elements[..] else { panic!("{:?}", deck.wire_elements) };
+        assert!([&a.node_a, &a.node_b].iter().any(|n| [&b.node_a, &b.node_b].contains(n)), "{}", deck.deck);
+    }
+
+    /// Spaces around a label name do not make another net: " P24 " and "P24" are one node, as in the netlist.
+    /// ラベル名の前後の空白では別のネットにならない。「 P24 」と「P24」はネットリストと同じく1つのノードになる。
+    #[test]
+    fn spaces_around_a_label_name_do_not_split_the_node() {
+        let sheet = sheet_with(vec![
+            symbol("battery", "BT1", -10.0, 0.0, "24"),
+            wire(&[(-2.5, 0.0), (50.0, 0.0)], 0.75, None),
+            wire(&[(100.0, 50.0), (150.0, 50.0)], 0.75, None),
+            label("P24", 50.0, 0.0),
+            label(" P24 ", 100.0, 50.0),
+        ]);
+        let deck = build_deck(&sheet, &sheet_symbol_defs(&sheet)).expect("deck");
         let [a, b] = &deck.wire_elements[..] else { panic!("{:?}", deck.wire_elements) };
         assert!([&a.node_a, &a.node_b].iter().any(|n| [&b.node_a, &b.node_b].contains(n)), "{}", deck.deck);
     }

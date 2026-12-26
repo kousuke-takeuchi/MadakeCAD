@@ -73,6 +73,8 @@
 | 複数の部品の端子を重ねた位置につながる | 名前順で先の端子 | `multi` |
 | どこにもつながらない | 空欄 | なし |
 
+配線がなく、ネットラベルを置いただけのピンも、同じ名前の接続先として数えます。別のシートにあるピンや、ジャンパで接続した端子に置いたネットラベルも同じです。
+
 電源の印は、［型番/値］に入力した名前のネットラベルと同じ扱いです。同梱の接地の記号（接地、保護接地、フレーム接地(機能接地)）は部品として扱い、「GND1:1」のように表示します。
 
 1つの行が複数の印に当てはまる場合は、`multi`、`none`、`branch` の順に優先します。1つの行のFromとToに、同じ端子は表示しません。
@@ -93,5 +95,5 @@ madake export wire-list ~/madakecad-demo/wire-list.csv
 
 ## テストケース
 
-```{testcase-links} TC-REPORT-001 TC-REPORT-017 TC-REPORT-018 TC-REPORT-019 TC-REPORT-026 TC-REPORT-030
+```{testcase-links} TC-REPORT-001 TC-REPORT-017 TC-REPORT-018 TC-REPORT-019 TC-REPORT-026 TC-REPORT-030 TC-REPORT-031
 ```

@@ -2,11 +2,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::conn::{core_of_breakout, other_end, pin_label, pin_ref};
+use crate::conn::{core_of_breakout, end_ref, other_end, pin_label, pin_ref};
 use crate::natural::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Cable, CableCore, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet, Wire};
-use crate::netlist::{extract_wire_nets, on_wire, pin_positions, terminal_jumper_links, Net, CONNECT_EPS};
+use crate::netlist::{
+    add_jumpered_pins, ends_touch, on_wire, pin_positions, same_point, sheet_netlist, terminal_jumper_links, Net,
+    SheetNetlist,
+};
 use crate::symbol::{sheet_symbol_defs, SymbolDef};
 
 /// 電線リスト・From-To帳票の備考欄に立てる、ネットの相手が**複数**あって1つに絞れなかった
@@ -552,14 +555,6 @@ enum EndKind {
     None,
 }
 
-/// ピンの表記にポートの接点を添える (`39:U3` → `39:U3/VBUS`)。接点が無ければそのまま。
-fn with_contact(text: String, contact: Option<&str>) -> String {
-    match contact {
-        Some(c) => format!("{text}/{c}"),
-        None => text,
-    }
-}
-
 fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
     let by_id = crate::symbol::DefIndex::new(defs);
     let mut pin_hits: Vec<(String, crate::EntityId, String, String)> = Vec::new();
@@ -572,7 +567,7 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
                 };
                 // ネット名を持つシンボル (接地の印) のピンは、その名前のネットラベルと同じに扱う
                 if let Some(name) = def.net_name() {
-                    if pin_positions(s, &def).iter().any(|(_, pos)| pos.distance_to(at) < CONNECT_EPS)
+                    if pin_positions(s, &def).iter().any(|(_, pos)| same_point(pos, at))
                         && label_hit.as_ref().is_none_or(|cur| name < cur.as_str())
                     {
                         label_hit = Some(name.to_string());
@@ -580,13 +575,13 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
                     continue;
                 }
                 for (no, pos) in pin_positions(s, &def) {
-                    if pos.distance_to(at) < CONNECT_EPS {
+                    if same_point(&pos, at) {
                         pin_hits.push((format!("{}:{}", s.reference, no), s.id, s.reference.clone(), no));
                     }
                 }
             }
             // ラベル名は前後の空白を落として読む (空白だけのラベルは無いのと同じ)
-            Entity::NetLabel(l) if l.at.distance_to(at) < CONNECT_EPS => {
+            Entity::NetLabel(l) if same_point(&l.at, at) => {
                 let name = l.name.trim();
                 if !name.is_empty() && label_hit.as_ref().is_none_or(|cur| name < cur.as_str()) {
                     label_hit = Some(name.to_string());
@@ -626,7 +621,7 @@ fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
 pub fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
     match resolve_endpoint(sheet, defs, at) {
         EndKind::Pin { entity_id, reference, pin, contact, .. } => {
-            with_contact(pin_ref(sheet, entity_id, &reference, &pin), contact.as_deref())
+            end_ref(sheet, entity_id, &reference, &pin, contact.as_deref())
         }
         EndKind::Label(name) => name,
         EndKind::Joint(_) | EndKind::None => String::new(),
@@ -656,9 +651,9 @@ struct LabelPin<'a> {
     text: String,
 }
 
-/// ラベル名から、そのラベルを持つネットの機器のピンを引く索引。1つのネットに複数のラベルがあれば
-/// どの名前からも同じネットに届き、名前を共有するネットはシートを跨いで1つにまとまる
-/// ([`crate::xref::extract_netlist_project`] と同じまとめ方)。機器の無いラベルも (空の並びで) 載る。
+/// ラベル名から、そのラベルを持つネットの機器のピンを引く索引。ネットはプロジェクト全体のまとめ方
+/// ([`crate::netlist::join_sheets`]) と同じで、どのラベル名からも同じネットに届く。機器の無いラベルも
+/// (空の並びで) 載る。
 struct LabelIndex<'a> {
     group_of: BTreeMap<String, usize>,
     pins: Vec<Vec<LabelPin<'a>>>,
@@ -679,31 +674,23 @@ impl<'a> WireSheet<'a> {
     }
 }
 
-fn label_index<'a>(sheets: &[WireSheet<'a>]) -> LabelIndex<'a> {
-    let mut members: Vec<(&WireSheet<'a>, &Net)> = Vec::new();
-    let mut names: Vec<BTreeSet<String>> = Vec::new();
-    for ws in sheets {
-        for net in ws.nets {
-            let (_, mut own) = crate::xref::labels_on_net(ws.sheet, ws.defs, net);
-            // 配線ではなくピンの上にあるラベルは、ネットの名前にだけ現れる
-            own.extend(net.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string));
-            if !own.is_empty() {
-                members.push((ws, net));
-                names.push(own);
+/// `netlists`は`sheets`と同じ並びの、配線ごとのネットリスト。
+fn label_index<'a>(sheets: &[WireSheet<'a>], netlists: &[&SheetNetlist]) -> LabelIndex<'a> {
+    let mut index = LabelIndex { group_of: BTreeMap::new(), pins: Vec::new() };
+    for group in crate::netlist::join_sheets(netlists) {
+        let mut pins: Vec<LabelPin> = Vec::new();
+        let at = index.pins.len();
+        for (i, net, tag) in group {
+            let ws = &sheets[i];
+            index.group_of.extend(tag.names.iter().map(|name| (name.clone(), at)));
+            for p in net.pins.iter().filter(|p| !ws.marks.contains(&p.entity_id)) {
+                let key = pin_key(ws.sheet, p.entity_id, &p.pin);
+                if !pins.iter().any(|q| q.key == key) {
+                    pins.push(LabelPin { sheet: ws.sheet, key, text: pin_ref(ws.sheet, p.entity_id, &p.reference, &p.pin) });
+                }
             }
         }
-    }
-    let roots = crate::xref::merge_by_name(&names);
-    let mut index = LabelIndex { group_of: BTreeMap::new(), pins: names.iter().map(|_| Vec::new()).collect() };
-    for (((ws, net), own), root) in members.into_iter().zip(names).zip(roots) {
-        for p in net.pins.iter().filter(|p| !ws.marks.contains(&p.entity_id)) {
-            let key = pin_key(ws.sheet, p.entity_id, &p.pin);
-            let pins = &mut index.pins[root];
-            if !pins.iter().any(|q| q.key == key) {
-                pins.push(LabelPin { sheet: ws.sheet, key, text: pin_ref(ws.sheet, p.entity_id, &p.reference, &p.pin) });
-            }
-        }
-        index.group_of.extend(own.into_iter().map(|name| (name, root)));
+        index.pins.push(pins);
     }
     index
 }
@@ -745,24 +732,7 @@ fn pins_beside(sheet: &Sheet, defs: &[SymbolDef], kind: &EndKind) -> BTreeSet<Pi
         matches!(sheet.entities.get(id), Some(Entity::Symbol(s)) if crate::terminal_chart::is_terminal_block(&s.symbol_id))
     };
     if pins.iter().any(|(id, _)| on_block(id)) {
-        let links = terminal_jumper_links(sheet, defs);
-        let mut i = 0;
-        while i < pins.len() {
-            let (id, pin) = pins[i].clone();
-            for l in links.iter().filter(|l| l.entity_id == id) {
-                let next = if l.pin_a == pin {
-                    &l.pin_b
-                } else if l.pin_b == pin {
-                    &l.pin_a
-                } else {
-                    continue;
-                };
-                if !pins.iter().any(|(e, p)| *e == id && p == next) {
-                    pins.push((id, next.clone()));
-                }
-            }
-            i += 1;
-        }
+        add_jumpered_pins(&terminal_jumper_links(sheet, defs), &mut pins);
     }
     pins.iter().map(|(id, pin)| pin_key(sheet, *id, pin)).collect()
 }
@@ -792,7 +762,6 @@ struct JointPin {
 /// 端子台の渡りと同じ名前のラベルも越えない。区間ケーブルの芯から分かれた配線は、芯の反対側へ続く。
 fn joint_end(ws: &WireSheet, wire: &Wire, at: &Point) -> EndKind {
     let sheet = ws.sheet;
-    let near = |a: &Point, b: &Point| a.distance_to(b) < CONNECT_EPS;
     let ends = |w: &Wire| [w.points.first().copied(), w.points.last().copied()].into_iter().flatten().collect::<Vec<Point>>();
     let junctions: Vec<Point> = sheet
         .entities
@@ -808,9 +777,9 @@ fn joint_end(ws: &WireSheet, wire: &Wire, at: &Point) -> EndKind {
             _ => None,
         })
         .collect();
-    let at_junction = junctions.iter().any(|j| near(j, at));
+    let at_junction = junctions.iter().any(|j| same_point(j, at));
     let (mut reached, others): (Vec<&Wire>, Vec<&Wire>) =
-        rest.into_iter().partition(|w| ends(w).iter().any(|p| near(p, at)) || (at_junction && on_wire(w, at)));
+        rest.into_iter().partition(|w| ends(w).iter().any(|p| same_point(p, at)) || (at_junction && on_wire(w, at)));
     if reached.is_empty() {
         return EndKind::None;
     }
@@ -819,7 +788,7 @@ fn joint_end(ws: &WireSheet, wire: &Wire, at: &Point) -> EndKind {
     let mut add = |entity_id: EntityId, reference: &str, pin: &str, contact: Option<&str>, pos: &Point| {
         found.push(JointPin {
             distance: (pos.distance_to(at) * 1000.0).round() as i64,
-            text: with_contact(pin_ref(sheet, entity_id, reference, pin), contact),
+            text: end_ref(sheet, entity_id, reference, pin, contact),
             key: pin_key(sheet, entity_id, pin),
             entity_id,
             pin: pin.to_string(),
@@ -828,7 +797,6 @@ fn joint_end(ws: &WireSheet, wire: &Wire, at: &Point) -> EndKind {
     let mut i = 0;
     while i < reached.len() {
         let w = reached[i];
-        let w_ends = ends(w);
         let dots: Vec<&Point> = junctions.iter().filter(|j| on_wire(w, j)).collect();
         let mut core_wire = None;
         if let Some((_, core, end)) = core_of_breakout(sheet, w.id) {
@@ -846,7 +814,7 @@ fn joint_end(ws: &WireSheet, wire: &Wire, at: &Point) -> EndKind {
         }
         let (joined, others): (Vec<&Wire>, Vec<&Wire>) = rest.into_iter().partition(|o| {
             Some(o.id) == core_wire
-                || ends(o).iter().any(|p| w_ends.iter().any(|q| near(p, q)))
+                || ends_touch(o, w)
                 || dots.iter().any(|j| on_wire(o, j))
         });
         reached.extend(joined);
@@ -936,7 +904,7 @@ pub fn wire_from_to(
     wire: &Wire,
 ) -> (String, String, String, String) {
     let sheets = [WireSheet::new(sheet, defs, nets)];
-    let index = label_index(&sheets);
+    let index = label_index(&sheets, &[&sheet_netlist(sheet, defs, false)]);
     wire_from_to_indexed(&sheets[0], &index, wire)
 }
 
@@ -1002,7 +970,7 @@ fn from_to(ws: &WireSheet, index: &LabelIndex, kinds: [EndKind; 2]) -> (String, 
         let text = match kind {
             EndKind::Pin { entity_id, reference, pin, contact, stacked } => {
                 multi |= !stacked.is_empty();
-                with_contact(pin_ref(sheet, *entity_id, reference, pin), contact.as_deref())
+                end_ref(sheet, *entity_id, reference, pin, contact.as_deref())
             }
             EndKind::None => String::new(),
             EndKind::Joint(joint) => {
@@ -1101,13 +1069,14 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
         .real_sheets()
         .map(|sheet| {
             let defs = sheet_symbol_defs(sheet);
-            let nets = extract_wire_nets(sheet, &defs);
-            (sheet, defs, nets)
+            let netlist = sheet_netlist(sheet, &defs, false);
+            (sheet, defs, netlist)
         })
         .collect();
-    let sheets: Vec<WireSheet> = extracted.iter().map(|(sheet, defs, nets)| WireSheet::new(sheet, defs, nets)).collect();
+    let sheets: Vec<WireSheet> =
+        extracted.iter().map(|(sheet, defs, netlist)| WireSheet::new(sheet, defs, &netlist.nets)).collect();
     // ラベル端は別のシートの機器まで辿るので、ラベルの索引は全シートで1つ
-    let index = label_index(&sheets);
+    let index = label_index(&sheets, &extracted.iter().map(|(.., netlist)| netlist).collect::<Vec<_>>());
     for ws in &sheets {
         let (sheet, nets) = (ws.sheet, ws.nets);
         // 区間ケーブルの分岐の配線は芯の行に畳み込む (別の行にしない)
@@ -1207,6 +1176,7 @@ pub fn wire_list_csv(project: &Project) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::netlist::extract_wire_nets;
     use crate::geometry::Point;
     use crate::model::*;
     use uuid::Uuid;

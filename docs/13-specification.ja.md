@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5775仕様項目**。
+全6領域・**5795仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -827,6 +827,24 @@
 - ピンを重ねただけのネットの自動名は配線のあるネットの後ろになり、配線のあるネットの名前は変わりません。 <sub>`a_stacked_pin_net_is_named_after_the_wired_nets`</sub>
 - 重ねたピンの位置にネットラベルを置くと、そのネットの名前になります。 <sub>`a_label_on_stacked_pins_names_the_net`</sub>
 - ピンを重ねた図面は、長さ0の配線を置いた図面と同じつながりになり、どの方法で調べても変わりません。 <sub>`stacked_pins_need_no_zero_length_wire`</sub>
+- 配線がなくネットラベルを置いただけの端子は、別のシートの部品と一緒に、その名前のプロジェクト全体のネットに入ります。 <sub>`a_label_on_an_unwired_pin_joins_the_net_across_sheets`</sub>
+- ネット所在一覧には、ネットラベルを置いただけの端子も、そのシート番号と一緒に載ります。 <sub>`the_cross_reference_table_lists_a_pin_that_only_has_a_label`</sub>
+- 電線リストは、ラベルの先にある、別のシートでラベルを置いただけの端子まで辿ります。 <sub>`the_wire_list_reaches_a_pin_that_only_has_a_label`</sub>
+- 渡りでつながった端子に置いたネットラベルは、そのシートだけでなく別のシートに対しても、渡りを含むネット全体の名前になります。 <sub>`a_label_on_a_jumpered_terminal_joins_across_sheets`</sub>
+- 1つのネットに違うラベルが2つあれば、片方が配線の届かない端子に置いてあっても指摘します。 <sub>`a_label_conflict_through_a_jumper_is_reported_for_the_project`</sub>
+- 渡りでつながった端子に置いたラベルでシートがつながるとき、2つのシートで違う線番を指摘します。 <sub>`wire_numbers_are_compared_through_a_label_on_a_jumpered_terminal`</sub>
+- ポートのネットのラベル名を、別のシートの渡りでつながった端子に置くと、シートがつながらないと警告します。 <sub>`a_port_label_on_a_jumpered_terminal_is_warned`</sub>
+- 同じ名前のネットラベルを置いた端子は、どのシートにも配線がなくてもつながり、クロスリファレンス表にもそのネットが載ります。 <sub>`labels_join_terminals_across_sheets_without_any_wire`</sub>
+- 1枚のシートで、配線のない2つの端子に同じネットラベルを置くと、1つのネットになります。ほかのネットの名前は変わりません。 <sub>`labels_join_unwired_terminals_of_one_sheet`</sub>
+- 配線のない端子1つだけに置いたラベルと、機器のない電源の印は、つなぐ相手がないのでネットになりません。 <sub>`a_lone_label_and_lone_power_marks_form_no_net`</sub>
+- 渡りでつながった端子に置いたラベルに相手がなければネットにならず、端子は未接続と指摘されます。別のシートに相手があれば、渡りの端子もすべてつながります。 <sub>`a_lone_label_on_jumpered_terminals_forms_no_net`</sub>
+- ポートのネットのラベル名を、別のシートの配線のない端子に置いたときも、シートがつながらないと警告します。 <sub>`a_port_label_on_an_unwired_terminal_is_warned`</sub>
+- シート1枚だけの検証でも、配線のない渡りの端子に置いたラベルを含めて、1つのネットにある違うラベルを指摘します。 <sub>`a_label_conflict_through_a_jumper_is_reported_for_one_sheet`</sub>
+- プロジェクトの検証では、ラベルで別のシートの端子とつながる端子を未接続と指摘しません。相手のないラベルを置いた端子は、今までどおり指摘します。 <sub>`a_terminal_joined_by_a_label_to_another_sheet_is_not_reported_as_unconnected`</sub>
+- プロジェクト全体のネットは、各シートのネットリストに出るネットをそのまま持ちます。 <sub>`the_netlist_of_a_sheet_is_a_view_of_the_project_netlist`</sub>
+- プロジェクト全体のネットでも、端子の渡りとケーブルの芯は端子どうしを1つのネットにします。 <sub>`jumpers_and_cable_cores_join_in_the_project_netlist`</sub>
+- 配線の端、ピン、ラベルは、離れが0.01mm未満なら同じ位置としてつながり、0.02mm離れているとつながりません。 <sub>`wire_ends_pins_and_labels_share_one_tolerance`</sub>
+- 別の配線の途中で終わる配線は、接続点がなければつながりません。 <sub>`a_wire_ending_on_the_middle_of_a_wire_does_not_join`</sub>
 
 ### ngspiceランナー
 
@@ -1408,6 +1426,7 @@
 - スイッチを操作した直列回路はSPICEデッキに変換される: 電圧源1つ・battery負極がGND・ワイヤごとの抵抗(ρL/A)・部品の橋・負荷の属性 current_a を流す電流源。 <sub>`series_circuit_builds_deck_with_source_ground_and_resistors`</sub>
 - ワイヤ途中のジャンクションは、その位置の幾何学的長さ比でワイヤ抵抗を分割する。 <sub>`junction_splits_wire_resistance_proportionally`</sub>
 - 離れた場所にある同じ名前のネットラベルは1つの節点になり、間に抵抗は入りません。 <sub>`same_name_labels_are_one_node`</sub>
+- ラベル名の前後の空白では別のネットにならない。「 P24 」と「P24」はネットリストと同じく1つのノードになる。 <sub>`spaces_around_a_label_name_do_not_split_the_node`</sub>
 - ネットラベルでつないだ 1A のランプが40個あっても、どのランプにも電源とほぼ同じ電圧がかかります。 <sub>`many_labelled_loads_see_the_source_voltage`</sub>
 - 端子に直接置いたネットラベルで2つの電池を並列につないでも、回路計算ができます。 <sub>`batteries_in_parallel_through_labels_are_solved`</sub>
 - 両端に同じ名前のネットラベルがある電線があっても、回路計算ができます。 <sub>`a_wire_between_two_labels_of_one_name_is_harmless`</sub>
@@ -2485,6 +2504,7 @@
 
 ### draft
 
+- 下書きの元の図を読むとき、別のシートでネットラベルを置いただけのピンも、そのネットに入れます。 <sub>`the_source_nets_include_a_pin_that_only_has_a_label`</sub>
 - 下書きの見本の元の図のファイルを作り直す。普段は走らせず、手で動かしたときだけ作り直す。 <sub>`write_the_draft_fixture`</sub>
 - 空白だけの計画のシート名は断られる。 <sub>`a_blank_planned_name_is_refused`</sub>
 - 同じ計画のシート名が2回 (前後の空白は無視) あると断られ、その名前が文に出る。 <sub>`a_duplicate_planned_name_is_refused`</sub>
