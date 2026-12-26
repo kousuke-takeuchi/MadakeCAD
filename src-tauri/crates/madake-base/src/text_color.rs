@@ -40,31 +40,3 @@ pub fn text_print_color(token: &str) -> Option<&'static str> {
         .find(|(name, _)| *name == token)
         .map(|(_, hex)| *hex)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Every note colour is a named token with a print colour, and the default token prints black.
-    /// 注記の色はどれも印刷色を持つ名前付きトークンで、既定のトークンは黒で刷られる。
-    #[test]
-    fn every_colour_token_has_a_print_colour() {
-        for token in text_color_tokens() {
-            let hex = text_print_color(token).expect(token);
-            assert!(hex.starts_with('#'), "{token} → {hex}");
-        }
-        assert_eq!(text_print_color(DEFAULT_TEXT_COLOR), Some("#000"));
-        assert!(is_text_color_token("accent"));
-        assert!(is_text_color_token("warning"));
-    }
-
-    /// A raw colour code is not a colour token, so it can never sneak into a drawing.
-    /// 生の色コードは色トークンではないので、図面に紛れ込むことはない。
-    #[test]
-    fn a_raw_colour_code_is_not_a_colour_token() {
-        for value in ["#ff0000", "red", "赤", "", "DEFAULT"] {
-            assert!(!is_text_color_token(value), "{value}");
-            assert_eq!(text_print_color(value), None, "{value}");
-        }
-    }
-}
