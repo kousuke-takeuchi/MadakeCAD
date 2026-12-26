@@ -80,7 +80,9 @@ async function onCsvPicked(event: Event) {
   input.value = "";
   if (!file) return;
   const csv = await file.text();
-  if (!(await plc.importCsv(csv))) {
+  const imported = await plc.requestImportCsv(csv);
+  if (imported === null) return;
+  if (!imported) {
     ui.log(plc.error ?? t("plcIo.csvFailedLog", { file: file.name }));
     return;
   }

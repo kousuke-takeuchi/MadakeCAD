@@ -676,3 +676,57 @@ describe("PLC I/O editor with unsaved changes", () => {
     expect(store.moduleRef).toBe("PLC2");
   });
 });
+
+describe("PLC I/O CSV import with unsaved changes", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.restoreAllMocks();
+  });
+
+  const csv = "X0,手動送り,\n";
+  const spyImport = () => vi.spyOn(ipc, "importPlcAssignmentsCsv").mockResolvedValue({ revision: 2, ops: [] });
+
+  // ja: 保存していない入力があるときは、CSVを読み込む前に保存するかを確認する
+  it("asks whether to save before importing a CSV over unsaved input", async () => {
+    const importCsv = spyImport();
+    const store = await edited();
+    const pending = store.requestImportCsv(csv);
+    expect(useUnsavedConfirmStore().name).toBe(i18n.global.t("plcIo.titleWith", { reference: "PLC1" }));
+    expect(importCsv).not.toHaveBeenCalled();
+    useUnsavedConfirmStore().answer("discard");
+    expect(await pending).toBe(true);
+    expect(importCsv).toHaveBeenCalledWith("PLC1", csv);
+  });
+
+  // ja: CSVの読み込みの確認で「保存」を選ぶと、入力を保存してから読み込む
+  it("saves the input and then imports when the user chooses to save", async () => {
+    const sent = spyCommands();
+    const importCsv = spyImport();
+    const store = await edited();
+    const pending = store.requestImportCsv(csv);
+    useUnsavedConfirmStore().answer("save");
+    expect(await pending).toBe(true);
+    expect(sent[0]).toMatchObject({ type: "set_plc_assignments" });
+    expect(importCsv).toHaveBeenCalledTimes(1);
+  });
+
+  // ja: CSVの読み込みの確認でキャンセルすると、読み込まず、入力した内容が残る
+  it("does not import and keeps the input when the user cancels", async () => {
+    const importCsv = spyImport();
+    const store = await edited();
+    const pending = store.requestImportCsv(csv);
+    useUnsavedConfirmStore().answer("cancel");
+    expect(await pending).toBeNull();
+    expect(importCsv).not.toHaveBeenCalled();
+    expect(store.rows[0].signalName).toBe("非常停止入力");
+  });
+
+  // ja: 保存していない入力がなければ、確認せずにCSVを読み込む
+  it("imports without asking when nothing was edited", async () => {
+    mockBackend();
+    spyImport();
+    const store = await opened();
+    expect(await store.requestImportCsv(csv)).toBe(true);
+    expect(useUnsavedConfirmStore().name).toBeNull();
+  });
+});
