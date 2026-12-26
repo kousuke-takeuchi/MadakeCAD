@@ -1,7 +1,7 @@
 # Engine and build structure design (R5)
 
 Date: 2026-12-25
-Status: draft for review. Nothing in this document is implemented.
+Status: approved on 2026-12-27, implementation in progress by stage (see `2026-12-25-redesign-order.md`).
 Scope: the `Engine` (history, rollback, patches, derived data), the file layer (migration, dirty state, autosave, recovery), and the crate layout of `madake-core` with its effect on build and test time.
 
 Path shorthand: `core/` = `src-tauri/crates/madake-core/src/`, `mcp/` = `src-tauri/crates/madake-mcp/src/`, `tauri/` = `src-tauri/src/`. Line numbers are as of commit `73ceb2e`. `[Sn]` refers to the list in "Sources". Review ids (D1, D13, R5) refer to the full review of 2026-12-25 (`.superpowers/review/2026-12-25-full-review.md`, not in git).
@@ -281,6 +281,8 @@ Each test carries the two-line English and Japanese specification sentence the p
 - Crates: a script test that fails when a module of a lower layer names a higher one; the generated specification is unchanged by the moves.
 
 ## Decisions for the user
+
+Decided on 2026-12-27: the user approved the redesign; every recommendation below is adopted. The decisions that depend on a measurement (1, 3 and 5) keep their gate: measure first, record the number in the stage's plan, then follow the rule stated in the recommendation. Autosave and recovery (stage 5) were already built on 2026-12-25; that stage only checks what is left against section 7.
 
 1. Rollback without a full copy.
    (a) Inverse-based rollback in `apply_all`. No data structure change; depends on rule B.

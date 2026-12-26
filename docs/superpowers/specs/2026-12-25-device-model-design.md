@@ -1,6 +1,6 @@
 # Device model (design)
 
-Date: 2026-12-25. Status: draft for review; nothing here is approved or implemented.
+Date: 2026-12-25. Status: approved on 2026-12-27, implementation in progress by stage (see `2026-12-25-redesign-order.md`).
 Redesign candidate R1 of the full review of 2026-12-25. Review items covered: R1, D3, D4, D5 (pin text part), D14,
 D15, U4. Read `2026-12-25-redesign-order.md` first for how this spec relates to the other four.
 
@@ -294,6 +294,8 @@ Each test carries its two specification sentences.
 - Vitest: device navigator, rename, unplaced functions, tag style switch.
 
 ## Decisions for the user
+
+Decided on 2026-12-27: the user approved the redesign; every recommendation below is adopted.
 
 1. **Where the device lives.** (a) A stored table in the project, symbols refer to it (proposed). (b) Keep
    deriving from strings and add a rename command and stricter checks. Recommendation: (a). (b) cannot hold a

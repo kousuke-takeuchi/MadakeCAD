@@ -1,6 +1,6 @@
 # Electrical model (design)
 
-Date: 2026-12-25. Status: draft for review; nothing here is approved or implemented.
+Date: 2026-12-25. Status: approved on 2026-12-27, implementation in progress by stage (see `2026-12-25-redesign-order.md`).
 Redesign candidate R4 of the full review of 2026-12-25. Review items covered: R4, D10, D11, D12, and the
 simulation side of D2 and D7. Read `2026-12-25-redesign-order.md` first.
 
@@ -284,6 +284,8 @@ Running an analysis is not a command; it changes nothing in the document.
 - Entry points: Link API, MCP, CLI show the status and accept quantities.
 
 ## Decisions for the user
+
+Decided on 2026-12-27: the user approved the redesign; every recommendation below is adopted. Exception, decision 4: the values of table (a) must be copied from purchased standards that are not available here, so (c), today's table, stays the default for all projects. The project setting that selects a table is still built, and (a) is added when its values are supplied. No value may be guessed.
 
 1. **How far the calculation goes.** (a) Levels 1 to 5 as above, coordination and short-circuit calculation out
    (proposed). (b) Stop at level 3 and leave AC and protection to an external sizing tool. (c) Add
