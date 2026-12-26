@@ -1545,7 +1545,9 @@
     "symbolsLoadFailed": "The symbol list could not be loaded",
     "frameTemplatesLoadFailed": "The frame templates could not be loaded",
     "frameTemplatesFallback": "The drawing is shown with the standard JIS A3 frame.",
-    "macroInsertFailed": "The macro could not be inserted"
+    "macroInsertFailed": "The macro could not be inserted",
+    "undoFailed": "The edit could not be undone",
+    "redoFailed": "The edit could not be redone"
   },
   "failure": {
     "notFoundRead": "The file was not found. It may have been moved or deleted.",
@@ -1561,6 +1563,7 @@
     "apiKeySave": "The API key could not be saved to the OS keychain. Check the access rights of the keychain.",
     "apiKeyRemove": "The API key could not be removed from the OS keychain. Check the access rights of the keychain.",
     "providerStatus": "The provider status could not be read. Close the settings and open them again.",
+    "historyBroken": "This edit and the edits before it can no longer be undone. The drawing has not changed.",
     "generic": "The operation could not be completed."
   },
   "file": {

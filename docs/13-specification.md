@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5538 specification clauses** across 6 areas.
+**5540 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5345,6 +5345,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the state of the user's own edit when an earlier history answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - keeps the current undo state when the history cannot be read <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - takes whether undo and redo are possible from the drawing's own history after an undo <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- tells the user when older edits can no longer be undone and updates the buttons <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- tells the user when a redo fails without showing the internal reason <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 

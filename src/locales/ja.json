@@ -1545,7 +1545,9 @@
     "symbolsLoadFailed": "シンボルの一覧を読み込めませんでした",
     "frameTemplatesLoadFailed": "図枠テンプレートの一覧を読み込めませんでした",
     "frameTemplatesFallback": "図面は標準の図枠 (JIS A3) で表示します。",
-    "macroInsertFailed": "マクロを挿入できませんでした"
+    "macroInsertFailed": "マクロを挿入できませんでした",
+    "undoFailed": "元に戻せませんでした",
+    "redoFailed": "やり直しできませんでした"
   },
   "failure": {
     "notFoundRead": "ファイルが見つかりません。移動または削除された可能性があります。",
@@ -1561,6 +1563,7 @@
     "apiKeySave": "APIキーをOSのキーチェーンに保存できませんでした。キーチェーンのアクセス権を確認してください。",
     "apiKeyRemove": "APIキーをOSのキーチェーンから削除できませんでした。キーチェーンのアクセス権を確認してください。",
     "providerStatus": "プロバイダの状態を読み込めませんでした。設定を閉じてから、もう一度開いてください。",
+    "historyBroken": "この編集と、それより前の編集は、元に戻せなくなりました。図面の内容は変わっていません。",
     "generic": "処理を完了できませんでした。"
   },
   "file": {
