@@ -11,13 +11,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::natural::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Cable, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet};
 use crate::netlist::pin_positions;
 use crate::reports::{csv_row, endpoint_label};
 use crate::symbol::{sheet_symbol_defs, SymbolDef};
-use crate::verify::{Diagnostic, Severity};
 
 /// ERC: ケーブルに割り当てた芯が芯数を超えている。
 pub const CABLE_CORE_OVERFLOW: &str = "erc.cable_core_overflow";

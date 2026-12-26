@@ -159,7 +159,7 @@ function circle(f: Frame, [u, v]: [number, number], r: number, filled: boolean):
   return { type: "circle", center: at(f, u, v), r, filled };
 }
 
-/** 角度は辺の回転ぶん足す (Rust側 netlist::rotate_arc_angles のミラーなしと同じ: 開始は0〜360、振れ幅はそのまま)。 */
+/** 角度は辺の回転ぶん足す (Rust側 geometry::rotate_arc_angles のミラーなしと同じ: 開始は0〜360、振れ幅はそのまま)。 */
 function arc(f: Frame, [u, v]: [number, number], r: number, startDeg: number, endDeg: number): Primitive {
   let start = (startDeg + f.theta) % 360;
   if (start < 0) start += 360;
