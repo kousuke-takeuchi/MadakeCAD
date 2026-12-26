@@ -40,6 +40,37 @@ function placeholdersOf(text: string): string[] {
   return (text.match(/\{[a-zA-Z_]+\}/g) ?? []).sort();
 }
 
+/** カタログの元のテキスト。`import`した値では、2つ書いたキーの片方がもう消えている。 */
+const CATALOG_SOURCES = import.meta.glob<string>("../locales/*.json", { query: "?raw", import: "default", eager: true });
+const SCREEN_SOURCES = import.meta.glob<string>("../**/*.{vue,ts}", { query: "?raw", import: "default", eager: true });
+
+/** 整形済みJSONの中で、同じ階層に2回以上あるキーを "a.b" 形式で列挙する (1行に1キーが前提)。 */
+function duplicateKeysOf(json: string): string[] {
+  const stack: { name: string; seen: Set<string> }[] = [];
+  const found: string[] = [];
+  let pending = "";
+  for (const line of json.split("\n")) {
+    const key = /^\s*"([^"]+)"\s*:/.exec(line)?.[1];
+    const level = stack[stack.length - 1];
+    if (key !== undefined && level) {
+      if (level.seen.has(key)) found.push([...stack.slice(1).map((s) => s.name), key].join("."));
+      level.seen.add(key);
+      pending = key;
+    }
+    if (/\{\s*$/.test(line)) stack.push({ name: pending, seen: new Set() });
+    else if (/^\s*\}/.test(line)) stack.pop();
+  }
+  return found;
+}
+
+/** ソースが文字列で直接書いている文言のキー。`.ts`の`t`は接頭辞つきの補助関数のことがあるので`i18n.global.t`だけを見る。 */
+function namedKeysOf(path: string, source: string): string[] {
+  const call = path.endsWith(".vue")
+    ? /\bt\(\s*["']([\w.]*\w)["']\s*[,)]/g
+    : /i18n\.global\.t\(\s*["']([\w.]*\w)["']\s*[,)]/g;
+  return [...source.matchAll(call)].map((m) => m[1]);
+}
+
 describe("i18n", () => {
   // ja: 英語のシステムでは英語で起動し、訳のない文言も英語で表示する
   it("starts in English on an English system and falls back to English", () => {
@@ -139,6 +170,22 @@ describe("i18n", () => {
     for (const [locale, catalog] of Object.entries(CATALOGS)) {
       expect(keysOf(catalog).sort(), locale).toEqual(expected);
     }
+  });
+
+  // ja: カタログの同じ階層に同じ名前のキーを2つ書けない(後の定義が前の文言を消し、画面にキー名が出るのを防ぐ)
+  it("rejects a key defined twice at the same level of a catalog", () => {
+    for (const [path, text] of Object.entries(CATALOG_SOURCES)) {
+      expect(duplicateKeysOf(text), path).toEqual([]);
+    }
+  });
+
+  // ja: 画面が使う文言は必ずカタログにある(文言の代わりにキー名が表示されない)
+  it("has a text for every message a screen names", () => {
+    const keys = new Set(keysOf(en));
+    const missing = Object.entries(SCREEN_SOURCES)
+      .filter(([path]) => !path.includes(".test."))
+      .flatMap(([path, text]) => namedKeysOf(path, text).filter((key) => !keys.has(key)).map((key) => `${path}: ${key}`));
+    expect(missing).toEqual([]);
   });
 
   // ja: どのカタログでも文字列は空にできない(キーだけ足して訳し忘れることを防ぐ)

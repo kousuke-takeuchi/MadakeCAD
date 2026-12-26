@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5707 specification clauses** across 6 areas.
+**5710 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4924,6 +4924,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - warns once and offers the scale that fits <sub>`outline drawn with the outline tool`</sub>
 - changes the scale with the paper command <sub>`outline drawn with the outline tool`</sub>
 - offers no button when no scale fits <sub>`outline drawn with the outline tool`</sub>
+- records the added outline even when the tool changes right after drawing <sub>`outline drawn with the outline tool`</sub>
 - says nothing when the outline fits <sub>`outline drawn with the outline tool`</sub>
 - fits the paper again <sub>`view after a scale change`</sub>
 
@@ -5342,6 +5343,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows English for an unsupported language setting <sub>`i18n`</sub>
 - ships English, Japanese, Chinese, Spanish, French and German catalogs <sub>`i18n`</sub>
 - keeps every catalog key-identical to the English one <sub>`i18n`</sub>
+- rejects a key defined twice at the same level of a catalog <sub>`i18n`</sub>
+- has a text for every message a screen names <sub>`i18n`</sub>
 - rejects empty strings in any catalog <sub>`i18n`</sub>
 - compiles every message in every catalog <sub>`i18n`</sub>
 - keeps the same named placeholders as English in every translation <sub>`i18n`</sub>
