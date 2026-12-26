@@ -1896,8 +1896,11 @@
     "reasons": {
       "no_current": "未输入电流值。",
       "no_rating": "未输入用于比较的额定值。",
-      "not_in_circuit": "未接入电路，或不在计算范围内。"
-    }
+      "not_in_circuit": "未接入电路，或不在计算范围内。",
+      "open": "处于断开状态，没有电流。"
+    },
+    "caseGroup": "计算工况",
+    "unknownLoads": "有 {count} 个负载的电流未知。电源、熔断器、电线等的电流不包含这些负载。"
   },
   "verification": {
     "title": "校验",
@@ -2024,7 +2027,8 @@
     "noneOnSheet": "此图纸没有问题项。",
     "notByCircuit": "{count} 项电气检查未通过电路计算评估，改用近似计算判定。",
     "notByCircuitPartial": "部分电路未通过电路计算评估，这些电路改用近似计算判定。",
-    "notByCircuitAll": "电气检查未通过电路计算评估，改用近似计算判定。"
+    "notByCircuitAll": "电气检查未通过电路计算评估，改用近似计算判定。",
+    "close": "关闭"
   },
   "ui": {
     "welcome": "W: 导线 / Delete: 删除 / Cmd+Z: 撤销 / F: 显示整张图纸",

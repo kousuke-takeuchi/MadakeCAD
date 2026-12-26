@@ -1896,8 +1896,11 @@
     "reasons": {
       "no_current": "No se ha introducido el valor de corriente.",
       "no_rating": "No se ha introducido un valor nominal con el que comparar.",
-      "not_in_circuit": "No está conectado a un circuito o no entra en el cálculo."
-    }
+      "not_in_circuit": "No está conectado a un circuito o no entra en el cálculo.",
+      "open": "Abierto, no circula corriente."
+    },
+    "caseGroup": "Casos de cálculo",
+    "unknownLoads": "Cargas con corriente desconocida: {count}. Las corrientes de las fuentes, los fusibles y los cables no las incluyen."
   },
   "verification": {
     "title": "Verificación",
@@ -2024,7 +2027,8 @@
     "noneOnSheet": "No hay avisos en esta hoja.",
     "notByCircuit": "{count} comprobaciones eléctricas no se evaluaron mediante el cálculo del circuito. Se usa una aproximación.",
     "notByCircuitPartial": "Algunos circuitos no se evaluaron mediante el cálculo del circuito. Se usa una aproximación.",
-    "notByCircuitAll": "Las comprobaciones eléctricas no se evaluaron mediante el cálculo del circuito. Se usa una aproximación."
+    "notByCircuitAll": "Las comprobaciones eléctricas no se evaluaron mediante el cálculo del circuito. Se usa una aproximación.",
+    "close": "Cerrar"
   },
   "ui": {
     "welcome": "W: cable / Supr: eliminar / Cmd+Z: deshacer / F: ajustar hoja",

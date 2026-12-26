@@ -1823,7 +1823,7 @@
     "addCondition": "Add",
     "conditionInvalid": "Write REF.ATTR=VALUE or short NET",
     "clearConditions": "Remove all conditions",
-    "findings": "Rating findings",
+    "findings": "Over rating",
     "showOnDrawing": "Show on drawing",
     "stale": "The drawing changed. Run again to update",
     "details": "Selected",
@@ -1896,8 +1896,11 @@
     "reasons": {
       "no_current": "No current value is entered.",
       "no_rating": "No rating to compare with is entered.",
-      "not_in_circuit": "Not connected to a circuit, or not part of the calculation."
-    }
+      "not_in_circuit": "Not connected to a circuit, or not part of the calculation.",
+      "open": "Open, so no current flows."
+    },
+    "caseGroup": "Study cases",
+    "unknownLoads": "Loads with unknown current: {count}. The currents of supplies, fuses and wires do not include them."
   },
   "verification": {
     "title": "Verification",
@@ -2024,7 +2027,8 @@
     "noneOnSheet": "No findings on this sheet.",
     "notByCircuit": "{count} electrical checks were not evaluated by circuit calculation. They use an approximation.",
     "notByCircuitPartial": "Some circuits were not evaluated by circuit calculation. They use an approximation.",
-    "notByCircuitAll": "The electrical checks were not evaluated by circuit calculation. They use an approximation."
+    "notByCircuitAll": "The electrical checks were not evaluated by circuit calculation. They use an approximation.",
+    "close": "Close"
   },
   "ui": {
     "welcome": "W: wire / Delete: delete / Cmd+Z: undo / F: fit sheet",

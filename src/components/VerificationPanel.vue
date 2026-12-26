@@ -3,16 +3,16 @@
 // 見出し: 区分の件数 (押すと絞り込み)、シートの絞り込み、再検証。状態の帯の下に「区分・シートと位置・内容」の一覧。
 // 行クリックで該当エンティティを選択+ズームする。
 import { CircleDashed, CircleX, Info, TriangleAlert, X } from "lucide-vue-next";
-import { computed, inject, ref, watch } from "vue";
+import { computed, inject, ref, shallowRef, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { Diagnostic } from "../ipc";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useVerificationStore } from "../stores/verification";
+import { useAtRun } from "../composables/atRun";
 import { useSeverityFilter } from "../composables/severityFilter";
 import { classOf, countClasses, FINDING_CLASSES, type FindingClass } from "../stores/severity";
 import { diagnosticTitle } from "./diagnosticText";
-import { diagnosticPlace, onSheet } from "./resultTables";
+import { findingRows, onSheet, sheetToOpen, type FindingRow } from "./resultTables";
 import SolveBand from "./SolveBand.vue";
 import { verificationBand } from "./solveBand";
 
@@ -26,8 +26,14 @@ function classLabel(c: FindingClass): string {
   return c === "unevaluated" ? t("verification.unevaluated") : t(`verification.severity.${c}`);
 }
 
-/** シートの絞り込みを通った指摘。件数の印はこの中を数える。 */
-const shown = computed(() => onSheet(verification.diagnostics, verification.sheetFilter, store.project));
+/** 全部の行 (問題を先に)。位置は検証したときの図面のもの。 */
+const allRows = useAtRun(
+  () => verification.diagnostics,
+  () => verification.stale,
+  () => findingRows(toRaw(verification.diagnostics), toRaw(store.project)),
+);
+/** シートの絞り込みを通った行。件数の印はこの中を数える。 */
+const shown = computed(() => onSheet(allRows.value, verification.shownSheet));
 const counts = computed(() => countClasses(shown.value));
 /** 件数の印を押すと、その重さの行を隠す。再検証すると解除する。 */
 const { hidden, toggleSeverity, rows, hiddenCount } = useSeverityFilter(
@@ -44,7 +50,7 @@ const notByCircuit = computed(() => {
 });
 
 /** 最後にクリックした行。 */
-const picked = ref<Diagnostic | null>(null);
+const picked = shallowRef<FindingRow | null>(null);
 
 function onSheetSelect(e: Event) {
   void verification.filterSheet((e.target as HTMLSelectElement).value || null);
@@ -62,20 +68,17 @@ watch(
   },
 );
 
-/** 位置の欄の補足 (シート名)。 */
-function sheetName(d: Diagnostic): string {
-  return store.project?.sheets.find((s) => s.id === d.sheet_id)?.name ?? "";
-}
-
-function pick(d: Diagnostic) {
-  picked.value = d;
-  if (d.sheet_id !== store.activeSheetId) store.activeSheetId = d.sheet_id;
-  controller.reveal(d.entity_ids);
+function pick(r: FindingRow) {
+  picked.value = r;
+  const sheetId = sheetToOpen(r, verification.shownSheet, store.project);
+  if (!sheetId) return;
+  if (sheetId !== store.activeSheetId) store.activeSheetId = sheetId;
+  controller.reveal(r.diagnostic.entity_ids);
 }
 </script>
 
 <template>
-  <div v-if="verification.panelOpen" class="panel">
+  <div v-if="verification.panelOpen" class="panel verification">
     <div class="head">
       <span class="title">{{ t("verification.title") }}</span>
       <template v-for="sv in FINDING_CLASSES" :key="sv">
@@ -92,7 +95,7 @@ function pick(d: Diagnostic) {
       <select
         v-if="verification.solve && store.project"
         class="sheet-filter"
-        :value="verification.sheetFilter ?? ''"
+        :value="verification.shownSheet ?? ''"
         :disabled="verification.running"
         :aria-label="t('verification.sheetFilter')"
         @change="onSheetSelect"
@@ -103,7 +106,7 @@ function pick(d: Diagnostic) {
       <button class="rerun" :disabled="verification.running" @click="verification.run(null)">
         {{ t(verification.stale ? "verification.runCheck" : "verification.rerun") }}
       </button>
-      <button class="close" @click="verification.close()"><X :size="12" /></button>
+      <button class="close" :title="t('verification.close')" :aria-label="t('verification.close')" @click="verification.close()"><X :size="12" /></button>
     </div>
     <SolveBand v-if="band" :kind="band.kind" :title="t(band.titleKey)" :text="band.textKey ? t(band.textKey, band.params ?? {}) : band.text">
       <button v-if="band.detail" :aria-expanded="showDetail" @click="showDetail = !showDetail">{{ t("verification.detail") }}</button>
@@ -121,14 +124,14 @@ function pick(d: Diagnostic) {
         <span class="where">{{ t("verification.columns.where") }}</span>
         <span>{{ t("verification.columns.content") }}</span>
       </div>
-      <button v-for="(d, i) in rows" :key="i" class="row" :class="{ sel: d === picked }" :data-code="d.code" @click="pick(d)">
-        <span class="mark" :class="classOf(d)">
-          <component :is="icons[classOf(d)]" :size="12" :aria-label="classLabel(classOf(d))" />
+      <button v-for="(r, i) in rows" :key="i" class="row" :class="{ sel: r === picked }" :data-code="r.code" @click="pick(r)">
+        <span class="mark" :class="classOf(r)">
+          <component :is="icons[classOf(r)]" :size="12" :aria-label="classLabel(classOf(r))" />
         </span>
-        <span class="where" :title="sheetName(d)">{{ diagnosticPlace(d, store.project) ?? t("verification.wholeDrawing") }}</span>
+        <span class="where" :title="r.sheetNames">{{ r.place ?? t("verification.wholeDrawing") }}</span>
         <span class="content">
-          <span class="summary">{{ diagnosticTitle(d.code, t) }}</span>
-          <span class="msg">{{ d.message }}</span>
+          <span class="summary">{{ diagnosticTitle(r.code, t) }}</span>
+          <span class="msg">{{ r.diagnostic.message }}</span>
         </span>
       </button>
       <div v-if="notByCircuit" class="row static">

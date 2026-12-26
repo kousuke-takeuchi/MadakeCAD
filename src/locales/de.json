@@ -1896,8 +1896,11 @@
     "reasons": {
       "no_current": "Es ist kein Stromwert eingetragen.",
       "no_rating": "Es ist kein Bemessungswert zum Vergleich eingetragen.",
-      "not_in_circuit": "Nicht an einen Stromkreis angeschlossen oder nicht Teil der Berechnung."
-    }
+      "not_in_circuit": "Nicht an einen Stromkreis angeschlossen oder nicht Teil der Berechnung.",
+      "open": "Geöffnet, es fließt kein Strom."
+    },
+    "caseGroup": "Berechnungsfälle",
+    "unknownLoads": "Verbraucher mit unbekanntem Strom: {count}. Die Ströme der Quellen, Sicherungen und Leitungen enthalten sie nicht."
   },
   "verification": {
     "title": "Prüfung",
@@ -2024,7 +2027,8 @@
     "noneOnSheet": "Keine Meldungen auf diesem Blatt.",
     "notByCircuit": "{count} elektrische Prüfungen wurden nicht durch die Schaltungsberechnung bewertet. Es wird eine Näherung verwendet.",
     "notByCircuitPartial": "Einige Stromkreise wurden nicht durch die Schaltungsberechnung bewertet. Es wird eine Näherung verwendet.",
-    "notByCircuitAll": "Die elektrischen Prüfungen wurden nicht durch die Schaltungsberechnung bewertet. Es wird eine Näherung verwendet."
+    "notByCircuitAll": "Die elektrischen Prüfungen wurden nicht durch die Schaltungsberechnung bewertet. Es wird eine Näherung verwendet.",
+    "close": "Schließen"
   },
   "ui": {
     "welcome": "W: Leitung / Entf: Löschen / Cmd+Z: Rückgängig / F: Blatt einpassen",
