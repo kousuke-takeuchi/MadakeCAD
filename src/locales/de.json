@@ -1545,7 +1545,9 @@
     "symbolsLoadFailed": "Die Symbolliste konnte nicht geladen werden",
     "frameTemplatesLoadFailed": "Die Rahmenvorlagen konnten nicht geladen werden",
     "frameTemplatesFallback": "Die Zeichnung wird mit dem Standardrahmen JIS A3 angezeigt.",
-    "macroInsertFailed": "Das Makro konnte nicht eingefügt werden"
+    "macroInsertFailed": "Das Makro konnte nicht eingefügt werden",
+    "undoFailed": "Die Bearbeitung konnte nicht rückgängig gemacht werden",
+    "redoFailed": "Die Bearbeitung konnte nicht wiederhergestellt werden"
   },
   "failure": {
     "notFoundRead": "Die Datei wurde nicht gefunden. Möglicherweise wurde sie verschoben oder gelöscht.",
@@ -1561,6 +1563,7 @@
     "apiKeySave": "Der API-Schlüssel konnte nicht im Schlüsselbund des Betriebssystems gespeichert werden. Prüfen Sie die Zugriffsrechte des Schlüsselbunds.",
     "apiKeyRemove": "Der API-Schlüssel konnte nicht aus dem Schlüsselbund des Betriebssystems entfernt werden. Prüfen Sie die Zugriffsrechte des Schlüsselbunds.",
     "providerStatus": "Der Status des Anbieters konnte nicht gelesen werden. Schließen Sie die Einstellungen und öffnen Sie sie erneut.",
+    "historyBroken": "Diese und die vorherigen Bearbeitungen können nicht mehr rückgängig gemacht werden. Die Zeichnung ist unverändert.",
     "generic": "Der Vorgang konnte nicht abgeschlossen werden."
   },
   "file": {

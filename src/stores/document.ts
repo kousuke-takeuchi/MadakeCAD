@@ -6,6 +6,7 @@ import { deviceDescriptions } from "../canvas/panelMarks";
 import { defineStore } from "pinia";
 import { useProjectFileStore } from "./projectFile";
 import { useToastsStore } from "./toasts";
+import { useUiStore } from "./ui";
 import { errorText } from "../composables/errorText";
 import { i18n } from "../i18n";
 import { resolveInstanceDef, resolveSymbolDef } from "../canvas/dynamicSymbol";
@@ -424,15 +425,29 @@ export const useDocumentStore = defineStore("document", {
       return patch;
     },
 
+    /**
+     * 直前の編集を元に戻す。失敗したらトーストで伝え、例外は投げない (キー操作とボタンの
+     * どちらの呼び出し元も、続けて描き直すだけでよい)。
+     */
     async undo() {
-      const patch = await ipc.undo();
-      if (patch) this.applyPatch(patch);
-      await this.refreshHistory();
+      await this.stepHistory(() => ipc.undo(), "toast.undoFailed");
     },
 
+    /** 元に戻した編集をやり直す。失敗したときの扱いは`undo`と同じ。 */
     async redo() {
-      const patch = await ipc.redo();
-      if (patch) this.applyPatch(patch);
+      await this.stepHistory(() => ipc.redo(), "toast.redoFailed");
+    },
+
+    /** 履歴を1段動かす。失敗しても可否は読み直す (それより前の編集が戻せなくなることがある)。 */
+    async stepHistory(step: () => Promise<Patch | null>, failedTitle: string) {
+      try {
+        const patch = await step();
+        if (patch) this.applyPatch(patch);
+      } catch (e) {
+        // 元の理由は記録に残し、利用者には失敗したことと図面への影響を伝える
+        useUiStore().log(String(e));
+        useToastsStore().push({ kind: "err", title: i18n.global.t(failedTitle), body: errorText(e, "read") });
+      }
       await this.refreshHistory();
     },
   },
