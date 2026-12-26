@@ -928,6 +928,8 @@ mod tests {
     fn issues(symbol_id: &str, value: &str, attrs: &[(&str, &str)]) -> Vec<RatingIssue> {
         let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
         let e = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(0.0, 0.0),
@@ -1049,6 +1051,8 @@ mod tests {
     /// 値の欄に `value` だけを書いた部品の、電源の電圧・変換器の出力・ヒューズの定格・負荷の電流。
     fn read_as(value: &str) -> [Option<f64>; 4] {
         let part = |symbol_id: &str| SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(0.0, 0.0),

@@ -117,6 +117,8 @@ mod tests {
             attrs.insert(FUNCTION_LABEL_ATTR.to_string(), f.to_string());
         }
         SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(100.0, 50.0),

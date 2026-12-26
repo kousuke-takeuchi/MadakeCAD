@@ -58,6 +58,8 @@ impl<'a> Page<'a> {
         attrs: &[(&str, &str)],
     ) -> Result<SymbolInstance> {
         let symbol = SymbolInstance {
+            device: None,
+            function: None,
             id: self.id(),
             symbol_id: symbol_id.into(),
             at: Point::new(at.0, at.1),
@@ -215,6 +217,7 @@ fn panel_sheet(engine: &mut Engine) -> Result<()> {
     for (reference, part_no, x) in [("K1", "DEMO-RY-24", 100.0), ("F1", "DEMO-FU-2A", 140.0)] {
         let id = s.id();
         s.add(Entity::Footprint(Footprint {
+            device: None,
             id,
             at: pt(x, 120.0 - h / 2.0),
             w,
@@ -325,6 +328,8 @@ fn commands_text() -> Result<String> {
     pretty(&[Command::AddEntity {
         sheet_id: fixed(CONTROL),
         entity: Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: fixed(9100),
             symbol_id: "battery".into(),
             at: pt(60.0, 240.0),

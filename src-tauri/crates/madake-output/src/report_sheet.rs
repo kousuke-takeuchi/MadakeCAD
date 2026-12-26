@@ -972,6 +972,8 @@ mod tests {
         let mut engine = Engine::new(Project::new("端子台デモ"));
         let sheet_id = engine.project().sheets[0].id;
         let tb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_4p".into(),
             at: Point::new(100.0, 50.0),
@@ -983,6 +985,8 @@ mod tests {
         });
         let tb_id = tb.id();
         let r1 = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(85.0, 42.5),
@@ -1054,6 +1058,8 @@ mod tests {
             attrs.insert("jumpers".into(), "2-3".into());
             attrs.insert("row_order".into(), order.into());
             let tb = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: "terminal_block_12p".into(),
                 at: Point::new(150.0, 100.0),
@@ -1325,6 +1331,7 @@ mod tests {
     fn the_plc_io_report_has_one_row_per_assigned_point() {
         let mut project = Project::new("t");
         project.plc_assignments = vec![madake_base::model::PlcAssignment {
+            device: None,
             id: Uuid::new_v4(),
             module_ref: "PLC1".into(),
             address: "X0".into(),
@@ -1380,6 +1387,7 @@ mod tests {
                 x2: 400.0,
             }),
             Entity::Footprint(Footprint {
+                device: None,
                 id: Uuid::new_v4(),
                 at: Point::new(100.0, 100.0),
                 w: 20.0,
@@ -1542,6 +1550,8 @@ mod tests {
         let mut project = Project::new("t");
         let id = uuid::Uuid::new_v4();
         let symbol = madake_base::model::SymbolInstance {
+            device: None,
+            function: None,
             id,
             symbol_id: "plc_di_8p".into(),
             at: madake_base::geometry::Point::new(200.0, 100.0),
@@ -1556,6 +1566,7 @@ mod tests {
             .insert(id, madake_base::model::Entity::Symbol(symbol));
         project.plc_assignments = [("PLC1", "X0", "+24V"), ("PLC2", "X10", "=A1")]
             .map(|(module_ref, address, signal)| madake_base::model::PlcAssignment {
+                device: None,
                 id: uuid::Uuid::new_v4(),
                 module_ref: module_ref.into(),
                 address: address.into(),

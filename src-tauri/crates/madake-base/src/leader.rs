@@ -253,6 +253,8 @@ mod tests {
             sim: None,
         };
         let inst = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "leader_probe".into(),
             at: Point::new(100.0, 100.0),
@@ -274,6 +276,8 @@ mod tests {
     fn a_leader_stops_outside_a_symbols_pin_group_caption() {
         let mut project = crate::model::Project::new("leader");
         let mut inst = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_8p".into(),
             at: Point::new(100.0, 100.0),
@@ -308,6 +312,8 @@ mod tests {
     #[test]
     fn entity_bounds_resolves_a_symbol_instance() {
         let inst = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "relay_coil".into(),
             at: Point::new(50.0, 50.0),

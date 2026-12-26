@@ -344,6 +344,8 @@ mod tests {
     fn circuit_sheet() -> Sheet {
         let mut sheet = Sheet::new("S1", PaperSize::A3, Orientation::Landscape);
         let coil = Entity::Symbol(crate::model::SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::new_v4(),
             symbol_id: "relay_coil".into(),
             at: Point::new(100.0, 50.0),

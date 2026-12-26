@@ -45,6 +45,33 @@ export interface SymbolInstance {
   reference: string;
   value: string;
   attrs: Record<string, string>;
+  /** このシンボルが描く機器のid。参照記号は機器のタグの写し。エンジンが保つ。 */
+  device?: string | null;
+  /** 機器の中の機能の鍵。無ければ機器全体。 */
+  function?: string | null;
+}
+
+/** 機器 (Rustの`Device`)。エンジンが参照記号から保つ (画面はまだ編集しない)。 */
+export interface Device {
+  id: string;
+  tag: { function?: string; location?: string; product: string };
+  tag_fixed?: boolean;
+  kind:
+    | "general"
+    | "relay"
+    | "contactor"
+    | "breaker"
+    | "switch"
+    | "terminal_strip"
+    | "connector"
+    | "cable"
+    | "plc_module"
+    | "block";
+  /** 先頭が主な部品。 */
+  parts?: { part_no: string; quantity: number }[];
+  description?: string;
+  attrs?: Record<string, string>;
+  functions?: { key: string; kind: string; terminals?: string[]; origin: string }[];
 }
 
 export interface Wire {
@@ -300,6 +327,8 @@ export interface Footprint {
    * null/未設定ならバルーンを描かない (まだ採番していない)。
    */
   item_no?: number | null;
+  /** `reference`と同じタグの機器。1台に決まるときだけ。 */
+  device?: string | null;
 }
 
 /**
@@ -456,6 +485,10 @@ export interface Project {
   sim_cases?: SimCase[];
   /** 図面の文字の書体 (同梱ストロークフォント。format v21)。未設定はシステムの書体。 */
   text_font?: TextFont | null;
+  /** 機器表。機器idがキー。無ければ空。 */
+  devices?: Record<string, Device>;
+  /** 参照記号の書き方。無ければ"plain"。 */
+  tag_style?: "plain" | "aspects";
 }
 
 /** ストロークフォントで英数字を半角・全角どちらの字で描くか。 */
@@ -491,6 +524,8 @@ export interface PlcAssignment {
   address: string;
   signal_name: string;
   comment: string;
+  /** `module_ref`と同じタグの機器。1台に決まるときだけ。 */
+  device?: string | null;
 }
 
 export type Command =
@@ -673,7 +708,9 @@ export type PatchOp =
   | { op: "sim_cases_replaced"; cases: SimCase[] }
   /** プロジェクト名・番号が変わった (G16)。表題欄側は各シートの`sheet_meta_updated`で届く。 */
   | { op: "project_meta_changed"; name: string; no: string | null }
-  | { op: "mech_links_replaced"; mech_links: MechLink[] };
+  | { op: "mech_links_replaced"; mech_links: MechLink[] }
+  | { op: "device_upserted"; device: Device }
+  | { op: "device_removed"; id: string };
 
 export interface Patch {
   revision: number;

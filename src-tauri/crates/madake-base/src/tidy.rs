@@ -750,6 +750,8 @@ mod tests {
 
     fn symbol(symbol_id: &str, at: (f64, f64), reference: &str) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(at.0, at.1),
@@ -939,6 +941,8 @@ mod tests {
     #[test]
     fn a_pin_group_caption_is_measured_as_a_text_box() {
         let mut block = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_4p".into(),
             at: Point::new(100.0, 100.0),

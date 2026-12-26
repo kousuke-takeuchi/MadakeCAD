@@ -654,6 +654,8 @@ mod tests {
     fn pins_by_name_and_a_count_mismatch() {
         let mut sheet = Sheet::new("Sheet1", PaperSize::A3, Orientation::Landscape);
         let block = SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::new_v4(),
             symbol_id: crate::block::BLOCK_SYMBOL_ID.into(),
             at: Point::new(50.0, 50.0),

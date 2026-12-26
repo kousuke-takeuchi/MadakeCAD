@@ -910,6 +910,8 @@ mod model_tests {
 
     fn plain(symbol: &str, reference: &str, value: &str, at: Point) -> SymbolInstance {
         SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol.into(),
             at,
@@ -2159,6 +2161,8 @@ fn mark_rotation(def: &SymbolDef, want: PinDir) -> u16 {
     let Some(pin) = def.pins.first() else { return 0 };
     for rotation in [0u16, 90, 180, 270] {
         let probe = SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::nil(),
             symbol_id: def.id.clone(),
             at: origin(),
@@ -2277,6 +2281,8 @@ fn mark_instance(index: &DefIndex, net: &DraftNet, at: Point) -> Result<SymbolIn
     let def = mark_def(index, net)?;
     let ground = net.class == NetClass::Ground;
     Ok(SymbolInstance {
+        device: None,
+        function: None,
         id: uuid::Uuid::new_v4(),
         symbol_id: def.id.clone(),
         at,
@@ -2682,6 +2688,8 @@ pub(crate) fn lay_out_excluding(
         defs_sheet.entities.insert(
             uuid::Uuid::new_v4(),
             Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: uuid::Uuid::new_v4(),
                 symbol_id: id.to_string(),
                 at: origin(),

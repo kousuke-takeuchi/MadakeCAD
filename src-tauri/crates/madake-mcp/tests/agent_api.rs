@@ -656,6 +656,8 @@ fn drawing_context_summarizes_the_verification_result() {
         doc.execute_user(madake_core::Command::AddEntity {
             sheet_id,
             entity: madake_core::Entity::Symbol(madake_core::model::SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: "resistor".into(),
                 at: madake_core::geometry::Point::new(x, 50.0),

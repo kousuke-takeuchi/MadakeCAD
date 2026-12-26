@@ -1185,6 +1185,8 @@ mod tests {
 
     fn sym(reference: &str, value: &str) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(0.0, 0.0),
@@ -1430,6 +1432,7 @@ mod tests {
         }
         let mut panel = Sheet::new_kind("盤", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
         let fp = Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(100.0, 100.0),
             w: 20.0,
@@ -1645,6 +1648,8 @@ mod tests {
         let mut attrs = std::collections::BTreeMap::new();
         attrs.insert("accessories".to_string(), spec.to_string());
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("terminal_block_{poles}p"),
             at: Point::new(100.0, 100.0),
@@ -1924,6 +1929,8 @@ mod tests {
             attrs.insert(crate::mate::MATES_WITH_ATTR.to_string(), m.to_string());
         }
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "connector_plug".into(),
             at: Point::new(x, y),
@@ -2046,6 +2053,8 @@ mod tests {
         let sheet = project.sheet_mut(sid).unwrap();
         // 2極端子台TB1を(100,50)へ。端子1は y=47.5、左右の接続点は x=97.5 / 102.5
         let tb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_2p".into(),
             at: Point::new(100.0, 50.0),

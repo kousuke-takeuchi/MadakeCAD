@@ -250,6 +250,8 @@ mod tests {
             attrs.insert(MATES_WITH_ATTR.to_string(), m.to_string());
         }
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, 0.0),

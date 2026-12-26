@@ -2443,6 +2443,8 @@ mod tests {
 
     fn symbol(sym: &str, reference: &str, x: f64, y: f64) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: sym.into(),
             at: Point::new(x, y),
@@ -2662,6 +2664,8 @@ mod tests {
     #[test]
     fn a_bad_pin_groups_item_is_reported_as_an_erc_error() {
         let mut tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_8p".into(),
             at: Point::new(100.0, 50.0),
@@ -2764,6 +2768,8 @@ mod tests {
         skip_fuse_to_switch: bool,
     ) -> Sheet {
         let mut lamp = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "lamp".into(),
             at: Point::new(190.0, 100.0),
@@ -2777,6 +2783,8 @@ mod tests {
             lamp.attrs.insert("current_a".into(), c.into());
         }
         let mut fuse = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "fuse".into(),
             at: Point::new(100.0, 100.0),
@@ -2789,6 +2797,8 @@ mod tests {
         fuse.value = fuse_value.into();
         let mut entities = vec![
             Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: "battery".into(),
                 at: Point::new(60.0, 100.0),
@@ -2800,6 +2810,8 @@ mod tests {
             }),
             Entity::Symbol(fuse),
             Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: "switch_spst".into(),
                 at: Point::new(140.0, 100.0),
@@ -2913,6 +2925,8 @@ mod tests {
         let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
         let mut put = |sid: &str, r: &str, x: f64, attrs: &[(&str, &str)]| {
             let e = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: sid.into(),
                 at: Point::new(x, 100.0),
@@ -3211,6 +3225,8 @@ mod tests {
 
     fn mark(symbol_id: &str, x: f64, y: f64) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, y),
@@ -3425,6 +3441,7 @@ mod tests {
 
     fn footprint(reference: &str, x: f64, y: f64) -> Entity {
         Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(x, y),
             w: 25.0,

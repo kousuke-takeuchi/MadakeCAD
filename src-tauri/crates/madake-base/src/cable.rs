@@ -696,6 +696,8 @@ pub mod test_support {
     /// `connector_{n}p` のインスタンス。`mirror`ならピンが左向き (x - 7.5) になる。
     pub fn connector(n: usize, reference: &str, x: f64, y: f64, mirror: bool) -> SymbolInstance {
         SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("connector_{n}p"),
             at: Point::new(x, y),
@@ -907,6 +909,8 @@ pub mod test_support {
             let y = 10.0 * (i + 1) as f64;
             for (r, x) in [(format!("L{}", i + 1), 7.5), (format!("R{}", i + 1), 92.5)] {
                 let s = Entity::Symbol(SymbolInstance {
+                    device: None,
+                    function: None,
                     id: Uuid::new_v4(),
                     symbol_id: "resistor".into(),
                     at: Point::new(x, y),

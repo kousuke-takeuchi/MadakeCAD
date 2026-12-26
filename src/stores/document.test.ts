@@ -198,6 +198,17 @@ describe("document store", () => {
     expect(store.project?.mech_links?.map((l) => l.object_name)).toEqual(["Relay001"]);
   });
 
+  // ja: device_upserted と device_removed のパッチで機器表が更新される
+  it("device patches update the device table of the mirror", () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    const device = { id: "d1", tag: { product: "K1" }, kind: "relay" as const };
+    store.applyPatch({ revision: 1, ops: [{ op: "device_upserted", device }] });
+    expect(store.project?.devices).toEqual({ d1: device });
+    store.applyPatch({ revision: 2, ops: [{ op: "device_removed", id: "d1" }] });
+    expect(store.project?.devices).toEqual({});
+  });
+
   // ja: 図枠テンプレートを差し替えるパッチはミラーへ反映され、undoでも即座に元へ戻る
   it("frame_template_changed patches update the mirror both ways (switch and undo)", () => {
     const store = useDocumentStore();

@@ -74,7 +74,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 層の決まり(`scripts/check_layers.py`が`scripts/check-all.sh`とCIで確かめる):
 
 - `madake-base`はワークスペースのほかのクレートに依存しない。3つのクレートは`madake-base`だけに依存する(dev-dependencyも同じ)
-- `madake-base`の中のモデル層(`geometry`・`model`・`diagnostic`・`shape`・`caption`・`stroke_font`・`harness`・`block_spec`・`plc_options`・`text_color`)は、本番のコードで層の外のモジュールを呼ばない(`#[cfg(test)]`の中は対象外)。モデル層にモジュールを足すときは`scripts/check_layers.py`の`MODEL_LAYER`にも足す
+- `madake-base`の中のモデル層(`geometry`・`model`・`device`・`diagnostic`・`shape`・`caption`・`stroke_font`・`harness`・`block_spec`・`plc_options`・`text_color`)は、本番のコードで層の外のモジュールを呼ばない(`#[cfg(test)]`の中は対象外)。モデル層にモジュールを足すときは`scripts/check_layers.py`の`MODEL_LAYER`にも足す
 - 3つのクレートが使う`madake-base`の非公開部分は`#[doc(hidden)] pub`にする
 - 上のクレートのテストが使う`madake-base`のテスト用の関数は、feature `test-support` で公開する(dev-dependencyだけが有効にする)
 - 複数の層が要るテストは、いちばん上のクレートに置く
@@ -89,6 +89,8 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `model.rs` | Project/Sheet/Entity(Symbol・Wire・Junction・NetLabel・Text)、表題欄・改訂欄 |
 | `command.rs` | `Command` enum(全編集操作)+`Engine`(execute/undo/redo、Patch生成、revision) |
 | `geometry.rs` | Point(mm)、グリッドピッチ、回転/ミラー(`rotate_local`・`transform_local`・`rotate_arc_angles`)、文字幅の見積り(`text_width`) |
+| `device.rs` | 機器表の型(`Device`/`DeviceTag`/`TagStyle`)と、機器表を持つ形式の版番号`DEVICE_TABLE_FORMAT` |
+| `device_table.rs` | 機器表を保つ処理: 移行・読み込みの直し(`normalize`)・編集のあとの付け替え(`reconcile`)・フットプリントとPLC割付の指し先(`sync_links`)・索引(`device_index`) |
 | `diagnostic.rs` | 指摘の型`Diagnostic`/`Severity`(`verify`が再公開) |
 | `block_spec.rs` | ブロックの保存される仕様(属性のキー・ピン表とコネクタの種類の型・読み取りと検査。`block`と`connector`が再公開) |
 | `plc_options.rs` | PLC I/O図面の生成設定(`PlcSheetOptions`)と属性キー(`plc`が再公開) |
@@ -216,6 +218,7 @@ revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複
 - undo/redo は復元モードで適用する。形の検査(シートや要素があるか、idが空いているか)はするが、図面のほかの内容と突き合わせる検査(引き出し先の有無、消える段への結線など)と値の範囲の検査はしない。以前図面にあった状態は、必ずもう一度受け入れる
 - 作るコマンドの生成値は履歴に残る。`add_sheet` の `id` はエンジンが実行の前に埋め、redo は undo が返した逆コマンド(`restore_sheet` など、値をすべて持つ)を適用するので、idは変わらない
 - 計算で戻すと端数が残る値(移動の座標、段数を変えた端子台の位置)は、逆コマンド(`restore_moved`、`restore_terminal_attrs`)が元の値を持ち、undo/redo ではその値をそのまま書く。`revert_range` では後の編集を残すため、差分だけを戻す
+- 機器表は`Engine`がコマンド(まとめて実行なら列全体)の適用後に1回`device_table::reconcile`で合わせ、戻し方は逆コマンドの先頭の`restore_devices`に残す(まとめ直しで指し先だけが変わった、編集で触っていないシンボルは`links`)。undo/redo では合わせ直さず、覚えた値をそのまま書く。`revert_range` では`restore_devices`は無い機器を足すだけにして、戻し終えてから合わせる。フットプリントとPLC割付の指し先は図面の内容だけから決まるので、逆コマンドを持たず、毎回合わせる
 - 復元モードでも戻せない undo は不具合で、`CoreError::HistoryCorrupt` を返して undo 履歴を空にする(下の段はその状態を前提にするため)。図面と redo 履歴はそのまま
 - `revert_range` は後入れ先出しではないので、状態の衝突に加えて、戻すと指す相手の無い参照や同じ名前の計算ケースが増える場合も `RevertConflict` にする
 

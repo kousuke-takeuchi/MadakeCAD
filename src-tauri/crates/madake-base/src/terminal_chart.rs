@@ -1716,6 +1716,8 @@ mod tests {
     fn sheet_with_tb(poles: usize, rotation: u16) -> (Sheet, EntityId) {
         let mut sheet = Sheet::new("Sheet1", PaperSize::A3, Orientation::Landscape);
         let tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("terminal_block_{poles}p"),
             at: Point::new(100.0, 50.0),
@@ -1738,6 +1740,8 @@ mod tests {
             attrs.insert("jumpers".to_string(), jumpers.to_string());
         }
         let tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("terminal_block_{poles}p_{levels}l"),
             at: Point::new(100.0, 50.0),
@@ -1765,6 +1769,8 @@ mod tests {
     /// ピン1が(x-7.5,y)、ピン2が(x+7.5,y)にある抵抗を置く。
     fn add_resistor(sheet: &mut Sheet, reference: &str, x: f64, y: f64) {
         let e = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(x, y),
@@ -2093,6 +2099,8 @@ mod tests {
     fn a_multilevel_terminal_block_shows_its_level_letter_in_the_lv_column() {
         let mut sheet = Sheet::new("Sheet1", PaperSize::A3, Orientation::Landscape);
         let tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_2p_2l".into(),
             at: Point::new(100.0, 50.0),
@@ -2518,6 +2526,8 @@ mod tests {
     /// 4極の端子台のインスタンス (attrsは呼び出し側で足す)。
     fn spare_inst(symbol_id: &str) -> SymbolInstance {
         SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(100.0, 50.0),

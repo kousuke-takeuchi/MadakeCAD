@@ -2297,6 +2297,8 @@ mod tests {
         use crate::model::*;
         let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
         let s = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::new_v4(),
             symbol_id: "terminal_block_3p".into(),
             at: Point::new(100.0, 50.0),
@@ -3247,6 +3249,8 @@ mod tests {
         let defs = builtin_symbols();
         let idx = DefIndex::new(&defs);
         let inst = |v: &str| crate::model::SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::new_v4(),
             symbol_id: "power_rail".into(),
             at: Point::new(0.0, 0.0),

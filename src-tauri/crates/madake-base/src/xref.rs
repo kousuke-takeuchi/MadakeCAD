@@ -612,6 +612,8 @@ mod tests {
 
     fn symbol(symbol_id: &str, reference: &str, x: f64, y: f64) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, y),
@@ -1051,6 +1053,8 @@ mod tests {
     #[test]
     fn device_cross_reference_text_sits_right_of_the_outline() {
         let inst = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "motor".into(),
             at: Point::new(100.0, 50.0),
@@ -1075,6 +1079,8 @@ mod tests {
     #[test]
     fn device_cross_reference_clears_a_designator_label_wider_than_the_symbol() {
         let inst = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "motor".into(),
             at: Point::new(100.0, 50.0),

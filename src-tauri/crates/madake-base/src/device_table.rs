@@ -1,0 +1,1128 @@
+//! 機器表を保つ処理 (設計 `2026-12-25-device-model-design.md`)。型は [`crate::device`]。
+//!
+//! 参照記号のあるシンボル (ネットの印を除く) は必ず1台の機器を指し、参照記号はその機器のタグの写しになる。
+//! 参照記号だけを送る利用側のために、編集のあとに [`reconcile`] が機器を付け替える。1つの機器を分け合える
+//! シンボルは、参照記号の重複の検査 ([`crate::verify`]) と同じ組だけ ([`ShareClass`])。
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use uuid::Uuid;
+
+use crate::command::{Command, PatchOp};
+use crate::device::*;
+use crate::model::*;
+use crate::symbol::SymbolDef;
+use crate::Result;
+
+/// 機器のidをシンボルのidから作るときに混ぜる値 (シンボルと同じidにしないため)。
+const DEVICE_ID_MASK: u128 = 0x6d64_6b64_6576_6963_6500_0000_0000_0001;
+
+// ---------------------------------------------------------------------------
+// 導き出すもの
+
+/// 機器を描いているシンボル1個。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placement {
+    pub sheet_id: SheetId,
+    pub entity_id: EntityId,
+    pub function: Option<String>,
+    /// 整え案 (比較用) のシートにある。数えるときは飛ばす。
+    pub variant: bool,
+}
+
+/// 機器ごとの配置と、タグからの引き当て。プロジェクトだけから決まる (保存しない)。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeviceIndex {
+    /// すべての機器。配置の無い機器は空の一覧。一覧はシートの並び順、同じシートではエンティティid順。
+    pub placements: BTreeMap<DeviceId, Vec<Placement>>,
+    /// タグ (製品の側面) → 機器。移行した図面では1つのタグに複数台あることがある。
+    pub by_tag: BTreeMap<String, Vec<DeviceId>>,
+}
+
+impl DeviceIndex {
+    /// そのタグの機器が1台だけならそのid。
+    pub fn only(&self, tag: &str) -> Option<DeviceId> {
+        only(&self.by_tag, tag)
+    }
+}
+
+fn only(by_tag: &BTreeMap<String, Vec<DeviceId>>, tag: &str) -> Option<DeviceId> {
+    match by_tag.get(tag.trim()).map(Vec::as_slice) {
+        Some([id]) => Some(*id),
+        _ => None,
+    }
+}
+
+fn tags(project: &Project) -> BTreeMap<String, Vec<DeviceId>> {
+    let mut by_tag: BTreeMap<String, Vec<DeviceId>> = BTreeMap::new();
+    for device in project.devices.values() {
+        by_tag.entry(device.tag.product.clone()).or_default().push(device.id);
+    }
+    by_tag
+}
+
+/// プロジェクトの機器の索引を作る。
+pub fn device_index(project: &Project) -> DeviceIndex {
+    let mut index = DeviceIndex {
+        placements: project.devices.keys().map(|id| (*id, Vec::new())).collect(),
+        by_tag: tags(project),
+    };
+    for sheet in &project.sheets {
+        for entity in sheet.entities.values() {
+            let Entity::Symbol(s) = entity else { continue };
+            let Some(list) = s.device.and_then(|d| index.placements.get_mut(&d)) else { continue };
+            list.push(Placement {
+                sheet_id: sheet.id,
+                entity_id: s.id,
+                function: s.function.clone(),
+                variant: sheet.is_variant(),
+            });
+        }
+    }
+    index
+}
+
+// ---------------------------------------------------------------------------
+// シンボルの分類
+
+/// 1つの機器を分け合える種類。
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ShareClass {
+    /// リレー (コイル1個までと接点)。
+    Relay { coil: bool },
+    /// かみ合わせの片側。
+    Mate,
+    /// 部分表示のブロック。
+    View,
+    /// PLCモジュール (別々のモジュールは分け合えない)。
+    Plc,
+    /// 貫通のシンボル (同じ種類どうし)。
+    Through(String),
+    /// それ以外は1台に1個。
+    Single,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Info {
+    net_mark: bool,
+    through: bool,
+    category: String,
+}
+
+/// シンボル定義の引き当て (1回の処理の間だけ覚える)。
+struct Defs {
+    /// 移行では同梱と動的生成の定義だけを使う (どの端末でも同じ結果になるように)。
+    bundled_only: bool,
+    builtin: Option<Vec<SymbolDef>>,
+    user: Option<Vec<SymbolDef>>,
+    cache: HashMap<String, Info>,
+}
+
+impl Defs {
+    fn new(bundled_only: bool) -> Self {
+        Self { bundled_only, builtin: None, user: None, cache: HashMap::new() }
+    }
+
+    fn info(&mut self, symbol_id: &str) -> Info {
+        if let Some(info) = self.cache.get(symbol_id) {
+            return info.clone();
+        }
+        let of = |d: &SymbolDef| Info {
+            net_mark: d.is_net_mark(),
+            through: d.through,
+            category: d.category.clone(),
+        };
+        let builtin = self.builtin.get_or_insert_with(crate::symbol::builtin_symbols);
+        let mut info = builtin
+            .iter()
+            .find(|d| d.id == symbol_id)
+            .map(of)
+            .or_else(|| crate::symbol::dynamic_symbol(symbol_id).as_ref().map(of));
+        if info.is_none() && !self.bundled_only {
+            // 利用者のシンボルはフォルダを読むので、1回の処理で1度だけにする
+            let user = self.user.get_or_insert_with(|| crate::symbol_library::list().symbols);
+            info = user.iter().find(|d| d.id == symbol_id).map(of);
+        }
+        let info = info.unwrap_or_default();
+        self.cache.insert(symbol_id.to_string(), info.clone());
+        info
+    }
+
+    /// 機器を持つべき参照記号 (前後の空白を除く)。空の参照記号とネットの印はNone。
+    fn tag_of<'a>(&mut self, s: &'a SymbolInstance) -> Option<&'a str> {
+        let tag = s.reference.trim();
+        (!tag.is_empty() && !self.info(&s.symbol_id).net_mark).then_some(tag)
+    }
+
+    fn class(&mut self, s: &SymbolInstance) -> ShareClass {
+        if crate::plc::is_plc_module(&s.symbol_id) {
+            return ShareClass::Plc;
+        }
+        if crate::block::is_view(s) {
+            return ShareClass::View;
+        }
+        if crate::mate::is_mate_half(&s.symbol_id) {
+            return ShareClass::Mate;
+        }
+        let info = self.info(&s.symbol_id);
+        if info.through {
+            ShareClass::Through(s.symbol_id.clone())
+        } else if info.category == "relay" {
+            let coil = crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil);
+            ShareClass::Relay { coil }
+        } else {
+            ShareClass::Single
+        }
+    }
+
+    fn kind(&mut self, s: &SymbolInstance) -> DeviceKind {
+        let id = s.symbol_id.as_str();
+        if crate::plc::is_plc_module(id) {
+            DeviceKind::PlcModule
+        } else if id == crate::block::BLOCK_SYMBOL_ID {
+            DeviceKind::Block
+        } else if id.starts_with("terminal_block") {
+            DeviceKind::TerminalStrip
+        } else if id.starts_with("connector_") {
+            DeviceKind::Connector
+        } else if id.contains("contactor") {
+            DeviceKind::Contactor
+        } else if id.contains("breaker") {
+            DeviceKind::Breaker
+        } else {
+            let info = self.info(id);
+            match info.category.as_str() {
+                _ if info.through => DeviceKind::Connector,
+                "relay" => DeviceKind::Relay,
+                "switch" => DeviceKind::Switch,
+                _ => DeviceKind::General,
+            }
+        }
+    }
+
+    /// これらのシンボルが1台の機器を分け合えるか。
+    fn compatible(&mut self, members: &[&SymbolInstance]) -> bool {
+        let [first, _, ..] = members else { return true };
+        let class = self.class(first);
+        let classes: Vec<ShareClass> = members.iter().map(|s| self.class(s)).collect();
+        match class {
+            ShareClass::Single => false,
+            ShareClass::Relay { .. } => {
+                classes.iter().all(|c| matches!(c, ShareClass::Relay { .. }))
+                    && classes.iter().filter(|c| matches!(c, ShareClass::Relay { coil: true })).count() <= 1
+            }
+            ShareClass::Plc => {
+                classes.iter().all(|c| *c == ShareClass::Plc)
+                    && !members.iter().enumerate().any(|(i, a)| {
+                        members[i + 1..].iter().any(|b| crate::plc::separate_modules(a, b))
+                    })
+            }
+            class => classes.iter().all(|c| *c == class),
+        }
+    }
+}
+
+fn mate_function(symbol_id: &str) -> Option<&'static str> {
+    match symbol_id {
+        "connector_plug" => Some(PLUG_FUNCTION),
+        "connector_socket" => Some(SOCKET_FUNCTION),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 図面の中のシンボルの場所
+
+/// (シートの位置, エンティティid)。並びは「シートの並び順、同じシートではid順」。
+type Loc = (usize, EntityId);
+
+fn symbol(project: &Project, (sheet, id): Loc) -> &SymbolInstance {
+    match &project.sheets[sheet].entities[&id] {
+        Entity::Symbol(s) => s,
+        _ => unreachable!("シンボルの場所だけを覚える"),
+    }
+}
+
+fn symbol_mut(project: &mut Project, (sheet, id): Loc) -> &mut SymbolInstance {
+    match project.sheets[sheet].entities.get_mut(&id) {
+        Some(Entity::Symbol(s)) => s,
+        _ => unreachable!("シンボルの場所だけを覚える"),
+    }
+}
+
+fn symbols(project: &Project) -> impl Iterator<Item = (Loc, &SymbolInstance)> {
+    project.sheets.iter().enumerate().flat_map(|(i, sheet)| {
+        sheet.entities.iter().filter_map(move |(id, e)| match e {
+            Entity::Symbol(s) => Some(((i, *id), s)),
+            _ => None,
+        })
+    })
+}
+
+/// 機器 → 描いているシンボルの場所 (`skip`のシンボルは数えない)。
+fn occupancy(project: &Project, skip: &BTreeSet<EntityId>) -> HashMap<DeviceId, Vec<Loc>> {
+    let mut out: HashMap<DeviceId, Vec<Loc>> = HashMap::new();
+    for (loc, s) in symbols(project) {
+        if let Some(device) = s.device.filter(|_| !skip.contains(&loc.1)) {
+            out.entry(device).or_default().push(loc);
+        }
+    }
+    out
+}
+
+/// 機器の表と、分け合いの判定に使うもの。
+struct Table<'a> {
+    project: &'a mut Project,
+    defs: Defs,
+    occupants: HashMap<DeviceId, Vec<Loc>>,
+    by_tag: BTreeMap<String, Vec<DeviceId>>,
+    /// 触った機器の、触る前の状態 (無かった機器はNone)。
+    before: BTreeMap<DeviceId, Option<Device>>,
+    /// 付け替えたシンボルの、付け替える前の (機器, 機能)。
+    links: BTreeMap<Loc, (Option<DeviceId>, Option<String>)>,
+    /// 描いていたシンボルが全部ほかの参照記号へ移る機器。名前が変わるか無くなるので、前のタグの
+    /// 機器として選ばない (選ぶと、入れ替えや振り直しで別の部品の型番が付く)。
+    vacated: BTreeSet<DeviceId>,
+}
+
+impl<'a> Table<'a> {
+    fn new(project: &'a mut Project, defs: Defs, skip: &BTreeSet<EntityId>) -> Self {
+        let occupants = occupancy(project, skip);
+        let by_tag = tags(project);
+        Self {
+            project,
+            defs,
+            occupants,
+            by_tag,
+            before: BTreeMap::new(),
+            links: BTreeMap::new(),
+            vacated: BTreeSet::new(),
+        }
+    }
+
+    fn is_variant(&self, loc: Loc) -> bool {
+        self.project.sheets[loc.0].is_variant()
+    }
+
+    fn has_real(&self, id: DeviceId) -> bool {
+        self.occupants.get(&id).into_iter().flatten().any(|l| !self.is_variant(*l))
+    }
+
+    /// 機器を描いている、整え案でないシートのシンボル。
+    fn real(&self, id: DeviceId) -> Vec<Loc> {
+        self.occupants.get(&id).into_iter().flatten().copied().filter(|l| !self.is_variant(*l)).collect()
+    }
+
+    fn touch(&mut self, id: DeviceId) {
+        let devices = &self.project.devices;
+        self.before.entry(id).or_insert_with(|| devices.get(&id).cloned());
+    }
+
+    fn tag_matches(&self, id: DeviceId, tag: &str) -> bool {
+        self.project.devices.get(&id).is_some_and(|d| d.tag.product == tag)
+    }
+
+    /// 機器を作る。idは最初に描くシンボル`first`のidから作る (同じ図面の移行が毎回同じidになるように)。
+    fn create(&mut self, tag: &str, first: Loc) -> DeviceId {
+        let kind = self.defs.kind(symbol(self.project, first));
+        // ponytail: 作るたびにdevicesを引くだけ。取り除いた機器のidは再び使われ得る
+        let mut n = first.1.as_u128() ^ DEVICE_ID_MASK;
+        while self.project.devices.contains_key(&Uuid::from_u128(n)) {
+            n = n.wrapping_add(1);
+        }
+        let id = Uuid::from_u128(n);
+        self.touch(id);
+        let tag = DeviceTag { product: tag.to_string(), ..Default::default() };
+        self.by_tag.entry(tag.product.clone()).or_default().push(id);
+        let device = Device {
+            id,
+            tag,
+            tag_fixed: false,
+            kind,
+            parts: Vec::new(),
+            description: String::new(),
+            attrs: BTreeMap::new(),
+            functions: Vec::new(),
+        };
+        self.project.devices.insert(id, device);
+        id
+    }
+
+    /// 機器の名前を変える。前の名前のまま残るシンボル (整え案の写し) は、機器から外して返す。
+    fn rename(&mut self, id: DeviceId, tag: &str) -> Vec<Loc> {
+        self.vacated.remove(&id);
+        if self.tag_matches(id, tag) {
+            return Vec::new();
+        }
+        self.touch(id);
+        let Some(device) = self.project.devices.get_mut(&id) else { return Vec::new() };
+        let old = std::mem::replace(&mut device.tag.product, tag.to_string());
+        self.untag(&old, id);
+        self.by_tag.entry(tag.to_string()).or_default().push(id);
+        self.occupants.remove(&id).unwrap_or_default()
+    }
+
+    fn untag(&mut self, tag: &str, id: DeviceId) {
+        if let Some(list) = self.by_tag.get_mut(tag) {
+            list.retain(|d| *d != id);
+        }
+    }
+
+    /// 機器`id`が`members`を受け入れられるか (整え案のシンボルは数えない)。
+    fn accepts(&mut self, id: DeviceId, members: &[Loc]) -> bool {
+        let new: Vec<Loc> = members.iter().copied().filter(|loc| !self.is_variant(*loc)).collect();
+        let Some(first) = new.first() else { return true };
+        let mut all = self.real(id);
+        let project: &Project = self.project;
+        if all.is_empty() {
+            // 配置の無い機器 (部品だけ残した機器) は、同じ種類のシンボルだけが引き継ぐ
+            let family = |kind: DeviceKind| if kind == DeviceKind::Contactor { DeviceKind::Relay } else { kind };
+            let kind = project.devices.get(&id).map(|d| family(d.kind));
+            if kind != Some(family(self.defs.kind(symbol(project, *first)))) {
+                return false;
+            }
+        }
+        all.extend(new);
+        let all: Vec<&SymbolInstance> = all.iter().map(|loc| symbol(project, *loc)).collect();
+        self.defs.compatible(&all)
+    }
+
+    /// タグが`tag`で`members`を受け入れられる機器 (`prefer`を先に調べる)。
+    fn find(&mut self, tag: &str, members: &[Loc], prefer: &[DeviceId]) -> Option<DeviceId> {
+        // 分け合えないシンボルは空いている機器にしか入らない。先に外す (同じ参照記号が多い図面で効く)
+        let single = !members.iter().all(|l| self.is_variant(*l))
+            && self.defs.class(symbol(self.project, members[0])) == ShareClass::Single;
+        let candidates: Vec<DeviceId> = prefer
+            .iter()
+            .chain(self.by_tag.get(tag).into_iter().flatten())
+            .copied()
+            .filter(|id| !single || !self.has_real(*id))
+            .collect();
+        candidates
+            .into_iter()
+            .find(|id| self.tag_matches(*id, tag) && !self.vacated.contains(id) && self.accepts(*id, members))
+    }
+
+    /// シンボルを機器へ付ける (`None`は機器なし)。
+    fn link(&mut self, loc: Loc, device: Option<DeviceId>) {
+        let s = symbol_mut(self.project, loc);
+        self.links.entry(loc).or_insert_with(|| (s.device, s.function.clone()));
+        s.device = device;
+        let function = mate_function(&s.symbol_id);
+        match (device, function) {
+            (None, _) => s.function = None,
+            (Some(_), Some(key)) => s.function = Some(key.to_string()),
+            (Some(_), None) => {
+                if matches!(s.function.as_deref(), Some(PLUG_FUNCTION | SOCKET_FUNCTION)) {
+                    s.function = None;
+                }
+            }
+        }
+        if let Some(id) = device {
+            self.touch(id);
+            self.occupants.entry(id).or_default().push(loc);
+        }
+    }
+
+    /// 同じタグで分かれている機器のうち、いまは1台を分け合えるものをまとめる。まとめるのを妨げていた
+    /// 重複 (2つ目のコイルなど) が無くなったときや、利用者のシンボルの定義が見つかったときに働く。
+    /// シンボルから作れない内容 (説明など) を持つ機器は無くさない。
+    fn regroup(&mut self, tag: &str) {
+        let ids = match self.by_tag.get(tag) {
+            Some(ids) if ids.len() > 1 => ids.clone(),
+            _ => return,
+        };
+        let mut same: Vec<(ShareClass, Vec<DeviceId>)> = Vec::new();
+        for id in ids {
+            let Some(first) = self.real(id).into_iter().min() else { continue };
+            let class = match self.defs.class(symbol(self.project, first)) {
+                ShareClass::Single => continue,
+                ShareClass::Relay { .. } => ShareClass::Relay { coil: false },
+                class => class,
+            };
+            match same.iter_mut().find(|(c, _)| *c == class) {
+                Some((_, list)) => list.push(id),
+                None => same.push((class, vec![id])),
+            }
+        }
+        for (_, mut ids) in same {
+            if ids.len() < 2 {
+                continue;
+            }
+            let locs: Vec<Loc> = ids.iter().flat_map(|id| self.real(*id)).collect();
+            let project: &Project = self.project;
+            let members: Vec<&SymbolInstance> = locs.iter().map(|l| symbol(project, *l)).collect();
+            if !self.defs.compatible(&members) {
+                continue;
+            }
+            // 残す機器: 固有の内容のあるもの、コイルのあるもの、並びの早いものの順
+            ids.sort_by_cached_key(|id| {
+                let real = self.real(*id);
+                let coil = real.iter().any(|l| {
+                    self.defs.class(symbol(self.project, *l)) == ShareClass::Relay { coil: true }
+                });
+                (!has_own_content(&self.project.devices[id]), !coil, real.into_iter().min())
+            });
+            let keep = ids[0];
+            for id in &ids[1..] {
+                if has_own_content(&self.project.devices[id]) {
+                    continue;
+                }
+                self.touch(keep);
+                self.touch(*id);
+                self.untag(tag, *id);
+                let gone = self.project.devices.remove(id).expect("タグの一覧は機器表と同じ");
+                let kept = self.project.devices.get_mut(&keep).expect("残す機器");
+                if kept.parts.is_empty() {
+                    kept.parts = gone.parts;
+                }
+                for loc in self.occupants.remove(id).unwrap_or_default() {
+                    self.link(loc, Some(keep));
+                }
+            }
+        }
+    }
+
+    /// 主な部品が、描いているシンボルのどの値とも違う機器 (値だけがアプリの外で変わったもの)。
+    fn stale_parts(&mut self) -> Vec<DeviceId> {
+        let mut values: HashMap<DeviceId, Vec<&str>> = HashMap::new();
+        let project: &Project = self.project;
+        for (loc, s) in symbols(project) {
+            let Some(id) = s.device else { continue };
+            if !s.value.trim().is_empty() && !project.sheets[loc.0].is_variant() && !self.defs.info(&s.symbol_id).through {
+                values.entry(id).or_default().push(s.value.trim());
+            }
+        }
+        let part = |id: &DeviceId| project.devices.get(id).and_then(|d| d.parts.first()).map(|p| p.part_no.as_str());
+        let stale = values.iter().filter(|(id, list)| part(id).is_none_or(|p| !list.contains(&p)));
+        stale.map(|(id, _)| *id).collect()
+    }
+
+    /// 機器の種類・部品・機能を、描いているシンボルに合わせる。`value_removed`は、値を持つシンボルが
+    /// 無くなったか値が変わったとき真 (偽なら、値がどこにも無くても部品を残す)。
+    fn refresh(&mut self, id: DeviceId, value_removed: bool) {
+        let mut all = self.occupants.get(&id).cloned().unwrap_or_default();
+        all.sort();
+        if all.is_empty() {
+            return;
+        }
+        let real: Vec<Loc> = all.iter().copied().filter(|l| !self.project.sheets[l.0].is_variant()).collect();
+        let list = if real.is_empty() { all } else { real };
+        // 主接点のある電磁接触器は、コイルや補助接点の並び順によらず電磁接触器
+        let kinds: Vec<DeviceKind> = list.iter().map(|l| self.defs.kind(symbol(self.project, *l))).collect();
+        let kind = if kinds.contains(&DeviceKind::Contactor) { DeviceKind::Contactor } else { kinds[0] };
+        let project: &Project = self.project;
+        let value = list
+            .iter()
+            .map(|loc| symbol(project, *loc))
+            .filter(|s| !s.value.trim().is_empty() && !self.defs.info(&s.symbol_id).through)
+            .map(|s| s.value.trim().to_string())
+            .next();
+        let mut keys: BTreeSet<&str> = list.iter().filter_map(|l| mate_function(&symbol(project, *l).symbol_id)).collect();
+        let functions: Vec<Function> = [PLUG_FUNCTION, SOCKET_FUNCTION]
+            .into_iter()
+            .filter(|k| keys.remove(k))
+            .map(|k| Function {
+                key: k.to_string(),
+                kind: FunctionKind::Pin,
+                terminals: Vec::new(),
+                origin: FunctionOrigin::Generated,
+            })
+            .collect();
+        let Some(device) = self.project.devices.get_mut(&id) else { return };
+        device.kind = kind;
+        match value {
+            Some(part_no) => {
+                if device.parts.first().map(|p| &p.part_no) != Some(&part_no) {
+                    device.parts = vec![DevicePart { part_no, quantity: 1 }];
+                }
+            }
+            None if value_removed => device.parts.clear(),
+            None => {}
+        }
+        // 段階1で持つ機能はかみ合わせの両側だけ
+        let mate = |f: &Function| f.key == PLUG_FUNCTION || f.key == SOCKET_FUNCTION;
+        if !functions.is_empty() || device.functions.iter().any(mate) {
+            device.functions = functions;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 移行と読み込みの直し
+
+/// シンボルから作り直せない内容を持つ機器か。
+fn has_own_content(device: &Device) -> bool {
+    device.tag_fixed
+        || !device.description.is_empty()
+        || !device.attrs.is_empty()
+        || device.functions.iter().any(|f| f.origin != FunctionOrigin::Generated)
+}
+
+/// 機器を持たないシンボルに機器を付ける (移行の規則)。同じタグのシンボルを分け合える種類ごとに分け、
+/// その全部が1台を分け合えれば1台に、分け合えなければ1個ずつ別の機器にする。無関係のシンボルが
+/// 同じタグを使っていても、リレーのコイルと接点は分かれない。整え案のシンボルは元のシンボルの機器に入る。
+fn attach_unlinked(table: &mut Table) {
+    let mut groups: BTreeMap<String, (Vec<Loc>, Vec<Loc>)> = BTreeMap::new();
+    let mut strays = Vec::new();
+    for (loc, s) in symbols(table.project) {
+        if s.device.is_some() {
+            continue;
+        }
+        match table.defs.tag_of(s) {
+            Some(tag) => {
+                let group = groups.entry(tag.to_string()).or_default();
+                let list = if table.project.sheets[loc.0].is_variant() { &mut group.1 } else { &mut group.0 };
+                list.push(loc);
+            }
+            None if s.function.is_some() => strays.push(loc),
+            None => {}
+        }
+    }
+    for loc in strays {
+        symbol_mut(table.project, loc).function = None;
+    }
+    for (tag, (real, variants)) in groups {
+        let mut classes: Vec<(ShareClass, Vec<Loc>)> = Vec::new();
+        for loc in real {
+            let class = match table.defs.class(symbol(table.project, loc)) {
+                ShareClass::Relay { .. } => ShareClass::Relay { coil: false },
+                class => class,
+            };
+            match classes.iter_mut().find(|(c, _)| *c == class && class != ShareClass::Single) {
+                Some((_, list)) => list.push(loc),
+                None => classes.push((class, vec![loc])),
+            }
+        }
+        for (_, members) in classes {
+            let project: &Project = table.project;
+            let list: Vec<&SymbolInstance> = members.iter().map(|l| symbol(project, *l)).collect();
+            if table.defs.compatible(&list) {
+                attach(table, &tag, &members);
+            } else {
+                for loc in &members {
+                    let id = table.create(&tag, *loc);
+                    table.link(*loc, Some(id));
+                }
+            }
+        }
+        for loc in variants {
+            match original_device(table, &tag, loc) {
+                Some(id) => table.link(loc, Some(id)),
+                None => attach(table, &tag, &[loc]),
+            }
+        }
+    }
+}
+
+/// `members`を、まとめて受け入れる機器へ付ける (無ければ1台作る)。
+fn attach(table: &mut Table, tag: &str, members: &[Loc]) {
+    let id = table.find(tag, members, &[]).unwrap_or_else(|| table.create(tag, members[0]));
+    members.iter().for_each(|loc| table.link(*loc, Some(id)));
+}
+
+/// 整え案のシンボル`copy`の元になったシンボルの機器。元のシートの同じタグのシンボルのうち、
+/// 種類と値が同じもの、その中で位置が近いものを選ぶ。
+fn original_device(table: &Table, tag: &str, copy: Loc) -> Option<DeviceId> {
+    let project: &Project = table.project;
+    let original = project.sheets[copy.0].variant_of?;
+    let of = symbol(project, copy);
+    let sheet = project.sheet(original)?;
+    sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Symbol(s) if s.reference.trim() == tag && s.device.is_some() => Some(s),
+            _ => None,
+        })
+        .min_by(|a, b| {
+            let key = |s: &SymbolInstance| {
+                let distance = (s.at.x - of.at.x).hypot(s.at.y - of.at.y);
+                (s.symbol_id != of.symbol_id, s.value != of.value, distance)
+            };
+            let (x, y) = (key(a), key(b));
+            x.0.cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.total_cmp(&y.2))
+        })
+        .and_then(|s| s.device)
+}
+
+/// 版を上げるときの変換 ([`crate::io::MIGRATION_STEPS`])。参照記号から機器表を作る。
+pub(crate) fn migrate(project: &mut Project, _notes: &mut Vec<String>) -> Result<()> {
+    let mut table = Table::new(project, Defs::new(true), &BTreeSet::new());
+    attach_unlinked(&mut table);
+    let touched: Vec<DeviceId> = table.before.keys().copied().collect();
+    touched.into_iter().for_each(|id| table.refresh(id, false));
+    sync_links(project, &mut Vec::new());
+    Ok(())
+}
+
+/// 読み込んだ図面の機器表を合わせる (何度行っても同じ結果)。
+///
+/// エンジンの書いたファイルでは参照記号と機器のタグは必ず合っているので、違っていればアプリの外
+/// (スクリプト・手での編集) で変えたもの。図面に印刷される参照記号を正とし、編集で参照記号が
+/// 変わったときと同じ規則で機器の側を合わせる。参照記号は書き換えない。
+pub fn normalize(project: &mut Project) {
+    let mut defs = Defs::new(false);
+    let mut changes = Vec::new();
+    let mut unlink = Vec::new();
+    for (loc, s) in symbols(project) {
+        let Some(id) = s.device else { continue };
+        match (project.devices.get(&id), defs.tag_of(s)) {
+            (Some(device), Some(tag)) if device.tag.product != tag => {
+                let old = SymbolInstance { reference: device.tag.product.clone(), ..s.clone() };
+                changes.push(Change { loc, old: Some(old) });
+            }
+            (Some(_), Some(_)) => {}
+            // 無い機器、参照記号の無いシンボル、利用者のシンボルの定義でネットの印と分かったもの
+            _ => unlink.push((loc, id)),
+        }
+    }
+    let mut emptied: BTreeSet<DeviceId> = unlink.iter().map(|(_, id)| *id).collect();
+    emptied.extend(changes.iter().filter_map(|c| c.old.as_ref()?.device));
+    for (loc, _) in unlink {
+        let s = symbol_mut(project, loc);
+        (s.device, s.function) = (None, None);
+    }
+    let pending = changes.iter().map(|c| c.loc.1).collect();
+    let mut table = Table::new(project, defs, &pending);
+    relink(&mut table, &changes);
+    attach_unlinked(&mut table);
+    let repeated: Vec<String> =
+        table.by_tag.iter().filter(|(_, ids)| ids.len() > 1).map(|(tag, _)| tag.clone()).collect();
+    repeated.iter().for_each(|tag| table.regroup(tag));
+    let mut touched: BTreeSet<DeviceId> = table.before.keys().copied().collect();
+    touched.extend(emptied.iter().copied());
+    touched.extend(table.stale_parts());
+    for id in touched {
+        if table.occupants.get(&id).is_some_and(|l| !l.is_empty()) {
+            table.refresh(id, false);
+        } else if emptied.contains(&id) {
+            table.project.devices.remove(&id);
+        }
+    }
+    sync_links(project, &mut Vec::new());
+}
+
+// ---------------------------------------------------------------------------
+// 編集のあとの付け替え
+
+/// 編集で触ったシンボル。
+struct Change {
+    loc: Loc,
+    /// 編集の前の状態 (新しく入ったシンボルはNone)。
+    old: Option<SymbolInstance>,
+}
+
+/// 編集の前のシンボルと、それが整え案のシートにあったか。
+struct Previous {
+    /// 編集で新しく入ったシンボルはNone。
+    symbol: Option<SymbolInstance>,
+    variant: bool,
+}
+
+/// 逆コマンドから、触ったシンボルの編集の前の状態を集める。同じ要素が2回あれば古い方 (列の後ろ) が残る。
+fn previous(project: &Project, inverse: &[Command]) -> HashMap<EntityId, Previous> {
+    let mut old: HashMap<EntityId, Previous> = HashMap::new();
+    // 同じ編集で取り除いたシートは、列の前の方の`RestoreSheet`から分かる
+    let mut variants: HashMap<SheetId, bool> = project.sheets.iter().map(|s| (s.id, s.is_variant())).collect();
+    let put = |old: &mut HashMap<EntityId, Previous>, e: &Entity, variant: Option<&bool>| {
+        if let Entity::Symbol(s) = e {
+            old.insert(s.id, Previous { symbol: Some(s.clone()), variant: variant.copied().unwrap_or(false) });
+        }
+    };
+    let absent = |id: &EntityId| (*id, Previous { symbol: None, variant: false });
+    for command in inverse {
+        match command {
+            Command::AddEntity { sheet_id, entity } | Command::UpdateEntity { sheet_id, entity } => {
+                put(&mut old, entity, variants.get(sheet_id))
+            }
+            Command::RestoreMoved { sheet_id, old: entities, .. } => {
+                entities.iter().for_each(|e| put(&mut old, e, variants.get(sheet_id)))
+            }
+            Command::RestoreSheet { sheet, .. } => {
+                variants.insert(sheet.id, sheet.is_variant());
+                sheet.entities.values().for_each(|e| put(&mut old, e, Some(&sheet.is_variant())));
+            }
+            Command::DeleteEntities { ids, .. } => old.extend(ids.iter().map(absent)),
+            Command::RemoveSheet { sheet_id } => {
+                if let Some(sheet) = project.sheet(*sheet_id) {
+                    old.extend(sheet.entities.keys().map(absent));
+                }
+            }
+            _ => {}
+        }
+    }
+    old
+}
+
+/// 1台を分け合えるかを決める欄が変わったか。
+fn class_changed(a: &SymbolInstance, b: &SymbolInstance) -> bool {
+    let ladder = |s: &SymbolInstance| s.attrs.contains_key(crate::plc::PLC_LADDER_ATTR);
+    a.symbol_id != b.symbol_id
+        || crate::block::is_view(a) != crate::block::is_view(b)
+        || crate::plc::is_plc_module(&b.symbol_id) && (a.value != b.value || ladder(a) != ladder(b))
+}
+
+fn link_fields_differ(a: &SymbolInstance, b: &SymbolInstance) -> bool {
+    a.device != b.device
+        || a.function != b.function
+        || a.reference != b.reference
+        || a.value != b.value
+        || class_changed(a, b)
+}
+
+/// 触ったシンボルを、いまの参照記号に合う機器へ付ける。
+fn relink(table: &mut Table, changes: &[Change]) {
+    // 1. 同じ機器に残るものを先に決める。ほかは (指していた機器, タグ) の組にまとめる
+    let mut moving: BTreeMap<(Option<DeviceId>, String), Vec<Loc>> = BTreeMap::new();
+    let mut arriving: BTreeMap<(Option<DeviceId>, String), Vec<Loc>> = BTreeMap::new();
+    let mut undecided: Vec<(Loc, DeviceId, bool, Option<DeviceId>, String)> = Vec::new();
+    for change in changes {
+        let now = symbol(table.project, change.loc);
+        let Some(tag) = table.defs.tag_of(now).map(str::to_string) else {
+            table.link(change.loc, None);
+            continue;
+        };
+        let Some(before) = &change.old else {
+            arriving.entry((now.device, tag)).or_default().push(change.loc);
+            continue;
+        };
+        let exists = |d: &DeviceId| table.project.devices.contains_key(d);
+        // 機器idを落として送る利用側 (画面・MCP・Link API) では、前の機器を引き継ぐ
+        let same_tag = before.reference.trim() == tag;
+        let target = now.device.filter(exists).or(before.device.filter(exists).filter(|_| same_tag));
+        match target.filter(|d| table.tag_matches(*d, &tag)) {
+            Some(id) if same_tag && before.device == Some(id) && !class_changed(before, now) => {
+                table.link(change.loc, Some(id))
+            }
+            Some(id) => undecided.push((change.loc, id, before.device == Some(id), before.device, tag)),
+            None => moving.entry((before.device, tag)).or_default().push(change.loc),
+        }
+    }
+    // 種類が変わったシンボルと、利用側が別の機器を指したシンボルは、受け入れられるときだけ
+    undecided.sort_by_key(|(_, _, stays, ..)| !stays);
+    let left: BTreeSet<DeviceId> = changes.iter().filter_map(|c| c.old.as_ref()?.device).collect();
+    for (loc, id, stays, from, tag) in undecided {
+        if table.accepts(id, &[loc]) && (stays || !left.contains(&id) || table.has_real(id)) {
+            table.link(loc, Some(id));
+        } else {
+            moving.entry((from, tag)).or_default().push(loc);
+        }
+    }
+    table.vacated = left
+        .into_iter()
+        .filter(|id| table.project.devices.contains_key(id) && !table.has_real(*id))
+        .collect();
+
+    // 2. 参照記号の変わったシンボル。コイルのある組が機器を引き継ぐように先にする
+    let mut moving: Vec<((Option<DeviceId>, String), Vec<Loc>)> = moving.into_iter().collect();
+    moving.sort_by_cached_key(|(_, members)| {
+        let coil = members
+            .iter()
+            .any(|l| table.defs.class(symbol(table.project, *l)) == ShareClass::Relay { coil: true });
+        (members.iter().all(|l| table.is_variant(*l)), !coil, members[0])
+    });
+    let mut leftovers: Vec<(String, Vec<Loc>)> = Vec::new();
+    for ((from, tag), members) in moving {
+        let own = from.filter(|d| table.vacated.contains(d) && !members.iter().all(|l| table.is_variant(*l)));
+        // 部品だけを残した機器には、機器ごと改名したシンボルを入れない (別の部品の型番が付く)
+        let joined = table.find(&tag, &members, &[]).filter(|id| own.is_none() || table.has_real(*id));
+        if let Some(id) = joined {
+            members.iter().for_each(|loc| table.link(*loc, Some(id)));
+        } else if let Some(id) = own {
+            // 機器を描くシンボルが全部同じ参照記号へ変わったら、機器の名前を変える (部品とidを残す)
+            let old_tag = table.project.devices[&id].tag.product.clone();
+            let rest = table.rename(id, &tag);
+            leftovers.push((old_tag, rest));
+            members.iter().for_each(|loc| table.link(*loc, Some(id)));
+        } else {
+            join_each(table, &tag, &members);
+        }
+    }
+
+    // 3. 新しく入ったシンボル (貼り付け・複製・マクロ・取り込み)
+    for ((incoming, tag), members) in arriving {
+        let carried = incoming
+            .filter(|d| table.tag_matches(*d, &tag) && !table.vacated.contains(d) && table.accepts(*d, &members));
+        match carried.or_else(|| table.find(&tag, &members, &[])) {
+            Some(id) => members.iter().for_each(|loc| table.link(*loc, Some(id))),
+            None => join_each(table, &tag, &members),
+        }
+    }
+    // 4. 機器の名前が変わったあとも前の参照記号のまま残る、整え案の写し
+    for (tag, members) in leftovers.into_iter().filter(|(_, members)| !members.is_empty()) {
+        join_each(table, &tag, &members);
+    }
+}
+
+/// 編集 (`ops`と、それを戻す`inverse`) のあとで、触ったシンボルの機器を付け替える。
+/// 機器表の変更は`ops`へ足し、戻すコマンドを`inverse`の先頭へ入れる。`removals`は巻き戻しで
+/// 取り除くと決まった機器 (ほかに使われていなければ取り除く)。
+///
+/// 元に戻す・やり直すでは呼ばない (覚えた値をそのまま戻すため)。
+pub(crate) fn reconcile(
+    project: &mut Project,
+    ops: &mut Vec<PatchOp>,
+    inverse: &mut Vec<Command>,
+    removals: &BTreeSet<DeviceId>,
+) {
+    let mut touched: BTreeSet<EntityId> = BTreeSet::new();
+    for op in ops.iter() {
+        match op {
+            PatchOp::EntityUpserted { entity: Entity::Symbol(s), .. } => {
+                touched.insert(s.id);
+            }
+            PatchOp::EntityRemoved { id, .. } => {
+                touched.insert(*id);
+            }
+            PatchOp::SheetAdded { sheet, .. } => {
+                touched.extend(sheet.entities.values().filter(|e| matches!(e, Entity::Symbol(_))).map(Entity::id));
+            }
+            _ => {}
+        }
+    }
+    if ops.is_empty() && inverse.is_empty() && removals.is_empty() {
+        return;
+    }
+    let mut old = previous(project, inverse);
+    if ops.iter().any(|op| matches!(op, PatchOp::SheetRemoved { .. })) {
+        touched.extend(old.keys().copied());
+    }
+
+    // いまの図面にある触ったシンボルと、無くなったシンボル
+    let mut present: Vec<Loc> = Vec::new();
+    let mut remaining = touched.clone();
+    if !remaining.is_empty() {
+        for (i, sheet) in project.sheets.iter().enumerate() {
+            remaining.retain(|id| match sheet.entities.get(id) {
+                Some(Entity::Symbol(_)) => {
+                    present.push((i, *id));
+                    false
+                }
+                Some(_) => false,
+                None => true,
+            });
+        }
+    }
+    present.sort();
+    let gone: Vec<(SymbolInstance, bool)> = remaining
+        .iter()
+        .filter_map(|id| old.remove(id))
+        .filter_map(|p| p.symbol.map(|s| (s, p.variant)))
+        .collect();
+
+    // 付け替えを考えるシンボルだけを残す (部品を動かすだけの編集では、定義も機器表も調べない)
+    let changes: Vec<Change> = present
+        .into_iter()
+        .filter_map(|loc| {
+            let now = symbol(project, loc);
+            // 逆コマンドに現れないシンボルは、端子番号の編集などでリンクの欄が変わっていないもの
+            let before = old.remove(&now.id).map_or_else(|| Some(now.clone()), |p| p.symbol);
+            let unchanged = before.as_ref().is_some_and(|b| !link_fields_differ(b, now));
+            let linked = now.device.is_none_or(|d| {
+                project.devices.get(&d).is_some_and(|d| d.tag.product == now.reference.trim())
+            });
+            (!(unchanged && linked)).then_some(Change { loc, old: before })
+        })
+        .collect();
+    // 巻き戻しで書き戻された機器。指すシンボルが戻らなければ片づける (部品があれば残す)
+    let restored: Vec<DeviceId> = ops
+        .iter()
+        .filter_map(|op| match op {
+            PatchOp::DeviceUpserted { device } => Some(device.id),
+            _ => None,
+        })
+        .collect();
+    if changes.is_empty() && gone.is_empty() && removals.is_empty() && restored.is_empty() {
+        return;
+    }
+
+    let pending: BTreeSet<EntityId> = changes.iter().map(|c| c.loc.1).collect();
+    let mut table = Table::new(project, Defs::new(false), &pending);
+    // 値が無くなった・変わった機器、シンボルを削除で失った機器、シンボルを失い得る機器の全部
+    let mut value_removed: BTreeSet<DeviceId> = BTreeSet::new();
+    let mut deleted_from: BTreeSet<DeviceId> = restored.into_iter().collect();
+    let mut affected: BTreeSet<DeviceId> = removals.union(&deleted_from).copied().collect();
+    for (s, variant) in &gone {
+        let Some(id) = s.device else { continue };
+        affected.insert(id);
+        // 整え案のシートだけにあった機器は、買う部品ではないので残さない
+        if !variant {
+            deleted_from.insert(id);
+        }
+        if !s.value.trim().is_empty() {
+            value_removed.insert(id);
+        }
+    }
+    for change in &changes {
+        let Some(before) = &change.old else { continue };
+        let Some(id) = before.device else { continue };
+        affected.insert(id);
+        if !before.value.trim().is_empty() && before.value.trim() != symbol(table.project, change.loc).value.trim() {
+            value_removed.insert(id);
+        }
+    }
+
+    relink(&mut table, &changes);
+
+    // 触ったタグの機器をまとめ直す
+    affected.extend(table.before.keys().copied());
+    let mut tags: BTreeSet<String> = BTreeSet::new();
+    for id in &affected {
+        let was = table.before.get(id).and_then(Option::as_ref);
+        tags.extend(was.into_iter().chain(table.project.devices.get(id)).map(|d| d.tag.product.clone()));
+    }
+    tags.iter().for_each(|tag| table.regroup(tag));
+    affected.extend(table.before.keys().copied());
+
+    // 触った機器を合わせ、描くシンボルの無くなった機器を片づける
+    for id in affected {
+        if !table.project.devices.contains_key(&id) {
+            continue;
+        }
+        table.touch(id);
+        if table.occupants.get(&id).is_some_and(|l| !l.is_empty()) {
+            table.refresh(id, value_removed.contains(&id));
+        } else if removals.contains(&id)
+            || !deleted_from.contains(&id)
+            || table.project.devices[&id].parts.is_empty()
+        {
+            // 削除で配置の無くなった機器は、部品があれば残す (部品は買う)。参照記号の付け替えでは残さない
+            table.project.devices.remove(&id);
+        }
+    }
+
+    // 変わった内容をpatchと逆コマンドにする
+    let Table { project, before, links, .. } = table;
+    let mut restore = Vec::new();
+    let mut remove = Vec::new();
+    for (id, was) in before {
+        let now = project.devices.get(&id);
+        if now == was.as_ref() {
+            continue;
+        }
+        match now {
+            Some(device) => ops.push(PatchOp::DeviceUpserted { device: device.clone() }),
+            None => ops.push(PatchOp::DeviceRemoved { id }),
+        }
+        match was {
+            Some(device) => restore.push(device),
+            None => remove.push(id),
+        }
+    }
+    let mut changed = Vec::new();
+    let mut other_links = Vec::new();
+    for (loc, (device, function)) in links {
+        let now = symbol(project, loc);
+        if now.device == device && now.function == function {
+            continue;
+        }
+        let sheet_id = project.sheets[loc.0].id;
+        changed.push((sheet_id, Entity::Symbol(now.clone())));
+        // 編集で触ったシンボルは、その編集の逆コマンドが機器idごと戻す
+        if !pending.contains(&loc.1) {
+            other_links.push(DeviceLink { sheet_id, entity_id: loc.1, device, function });
+        }
+    }
+    if !restore.is_empty() || !remove.is_empty() || !other_links.is_empty() {
+        inverse.insert(0, Command::RestoreDevices { devices: restore, remove, links: other_links });
+    }
+    patch_entities(ops, changed);
+}
+
+/// まとめて受け入れる機器が無いとき、1個ずつ受け入れる機器へ入れる (無ければ作る)。コイルを先に決め、
+/// 同じ組の接点は同じ機器へ寄せる。
+fn join_each(table: &mut Table, tag: &str, members: &[Loc]) {
+    let mut order = members.to_vec();
+    order.sort_by_key(|loc| table.defs.class(symbol(table.project, *loc)) != ShareClass::Relay { coil: true });
+    let mut chosen = Vec::new();
+    for loc in order {
+        let id = table.find(tag, &[loc], &chosen).unwrap_or_else(|| table.create(tag, loc));
+        table.link(loc, Some(id));
+        if !chosen.contains(&id) {
+            chosen.push(id);
+        }
+    }
+}
+
+/// `changed`の内容を、patchの同じ要素 (無ければ末尾) に反映する。
+fn patch_entities(ops: &mut Vec<PatchOp>, changed: Vec<(SheetId, Entity)>) {
+    if changed.is_empty() {
+        return;
+    }
+    let mut upserts: HashMap<EntityId, usize> = HashMap::new();
+    let mut added: HashMap<SheetId, usize> = HashMap::new();
+    for (i, op) in ops.iter().enumerate() {
+        match op {
+            PatchOp::EntityUpserted { entity, .. } => {
+                upserts.insert(entity.id(), i);
+            }
+            PatchOp::SheetAdded { sheet, .. } => {
+                added.insert(sheet.id, i);
+            }
+            _ => {}
+        }
+    }
+    for (sheet_id, new) in changed {
+        let id = new.id();
+        if let Some(&i) = upserts.get(&id) {
+            if let PatchOp::EntityUpserted { entity, .. } = &mut ops[i] {
+                *entity = new;
+            }
+        } else if let Some(&i) = added.get(&sheet_id) {
+            if let PatchOp::SheetAdded { sheet, .. } = &mut ops[i] {
+                sheet.entities.insert(id, new);
+            }
+        } else {
+            ops.push(PatchOp::EntityUpserted { sheet_id, entity: new });
+        }
+    }
+}
+
+/// フットプリントとPLC割付の機器idを、同じタグの機器に合わせる (1台に決まらなければ無し)。
+/// 図面の内容だけから決まるので、戻すコマンドは作らない (戻したあとに合わせ直せば同じになる)。
+pub(crate) fn sync_links(project: &mut Project, ops: &mut Vec<PatchOp>) {
+    let by_tag = tags(project);
+    let mut changed = Vec::new();
+    for sheet in &mut project.sheets {
+        for entity in sheet.entities.values_mut() {
+            let Entity::Footprint(f) = entity else { continue };
+            let device = only(&by_tag, &f.reference);
+            if f.device != device {
+                f.device = device;
+                changed.push((sheet.id, entity.clone()));
+            }
+        }
+    }
+    patch_entities(ops, changed);
+    let mut assigned = false;
+    for a in &mut project.plc_assignments {
+        let device = only(&by_tag, &a.module_ref);
+        assigned |= a.device != device;
+        a.device = device;
+    }
+    let mut replaced = false;
+    for op in ops.iter_mut() {
+        if let PatchOp::PlcAssignmentsReplaced { assignments } = op {
+            assignments.clone_from(&project.plc_assignments);
+            replaced = true;
+        }
+    }
+    if assigned && !replaced {
+        ops.push(PatchOp::PlcAssignmentsReplaced { assignments: project.plc_assignments.clone() });
+    }
+}
+
+/// この編集でフットプリント・PLC割付の機器idが変わり得るか。
+pub(crate) fn links_may_change(ops: &[PatchOp]) -> bool {
+    ops.iter().any(|op| {
+        matches!(
+            op,
+            PatchOp::DeviceUpserted { .. }
+                | PatchOp::DeviceRemoved { .. }
+                | PatchOp::SheetAdded { .. }
+                | PatchOp::PlcAssignmentsReplaced { .. }
+                | PatchOp::EntityUpserted { entity: Entity::Footprint(_), .. }
+        )
+    })
+}

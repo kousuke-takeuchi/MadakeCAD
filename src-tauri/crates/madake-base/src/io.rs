@@ -367,6 +367,13 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
         raw: None,
         typed: Some(wire_number_table),
     },
+    MigrationStep {
+        to: crate::device::DEVICE_TABLE_FORMAT,
+        about: "device table built from reference designators",
+        changes_meaning: false,
+        raw: None,
+        typed: Some(crate::device_table::migrate),
+    },
 ];
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。
@@ -482,6 +489,7 @@ fn finish_migration(
 ) -> Result<()> {
     run_parts(steps, from, notes, |step, notes| step.typed.map_or(Ok(()), |typed| typed(project, notes)))?;
     project.format_version = project.format_version.max(current_version(steps));
+    crate::device_table::normalize(project);
     for entity in project.sheets.iter_mut().flat_map(|s| s.entities.values_mut()) {
         crate::command::clear_stray_mark(entity);
     }
@@ -831,6 +839,8 @@ mod tests {
             .execute(Command::AddEntity {
                 sheet_id,
                 entity: Entity::Symbol(SymbolInstance {
+                    device: None,
+                    function: None,
                     id: Uuid::new_v4(),
                     symbol_id: "relay_coil".into(),
                     at: Point::new(100.0, 50.0),
@@ -1276,6 +1286,7 @@ mod tests {
         let mut project = Project::new("panel");
         let mut panel = Sheet::new_kind("盤", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
         let footprint = Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(80.0, 80.0),
             w: 25.0,
@@ -1438,6 +1449,8 @@ mod tests {
         let mut p = Project::new("aids");
         for (id, reference, value) in [("power_rail", "", "P24X"), ("connector_contact", "J7", "2"), ("opamp", "U3", "TL072")] {
             let e = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: id.into(),
                 at: Point::new(100.0, 50.0),
@@ -1449,6 +1462,8 @@ mod tests {
             });
             p.sheets[0].entities.insert(e.id(), e);
         }
+        // アプリで保存する図面は機器表を持つ
+        crate::device_table::normalize(&mut p);
         let text = serde_json::to_string_pretty(&p).unwrap();
         let mut back: Project = serde_json::from_str(&text).unwrap();
         migrate(&mut back).unwrap();

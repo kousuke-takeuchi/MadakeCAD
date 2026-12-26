@@ -30,6 +30,7 @@ BASE_SRC = ROOT / "src-tauri/crates/madake-base/src"
 MODEL_LAYER = {
     "block_spec",
     "caption",
+    "device",
     "diagnostic",
     "geometry",
     "harness",

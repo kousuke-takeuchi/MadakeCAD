@@ -899,6 +899,7 @@ mod tests {
 
     fn footprint(reference: &str, at: (f64, f64), size: (f64, f64), rotation: u16) -> Entity {
         Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(at.0, at.1),
             w: size.0,
@@ -953,6 +954,8 @@ mod tests {
 
     fn symbol(reference: &str, part_no: &str) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "relay_coil".into(),
             at: Point::new(50.0, 50.0),

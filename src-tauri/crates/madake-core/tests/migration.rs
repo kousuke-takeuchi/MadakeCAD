@@ -18,9 +18,32 @@ fn load_as_before(json: &str) -> Project {
 
 fn assert_same_content(path: &std::path::Path) {
     let json = std::fs::read_to_string(path).unwrap();
-    let new = serde_json::to_value(load_project(path).unwrap()).unwrap();
+    let mut new = serde_json::to_value(load_project(path).unwrap()).unwrap();
+    without_device_table(&mut new);
     let old = serde_json::to_value(load_as_before(&json)).unwrap();
     assert_eq!(new, old, "{}", path.display());
+}
+
+/// 機器表の移行が足す機器表と機器id (中身は`madake-base/tests/device_table.rs`が調べる) を外す。
+/// ほかの項目はすべてそのまま比べる。
+fn without_device_table(project: &mut serde_json::Value) {
+    project.as_object_mut().unwrap().remove("devices");
+    for sheet in project["sheets"].as_array_mut().unwrap() {
+        for entity in sheet["entities"].as_object_mut().unwrap().values_mut() {
+            // シンボルとフットプリント以外に付いていれば、足してはいけない項目として比較に残す
+            let kind = entity["kind"].as_str().unwrap().to_string();
+            let entity = entity.as_object_mut().unwrap();
+            if matches!(kind.as_str(), "symbol" | "port_block" | "footprint") {
+                entity.remove("device");
+            }
+            if matches!(kind.as_str(), "symbol" | "port_block") {
+                entity.remove("function");
+            }
+        }
+    }
+    for row in project["plc_assignments"].as_array_mut().into_iter().flatten() {
+        row.as_object_mut().unwrap().remove("device");
+    }
 }
 
 /// Every project file kept with the tests opens with the same contents as before the table of format changes was introduced.

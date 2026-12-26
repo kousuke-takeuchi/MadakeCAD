@@ -366,6 +366,8 @@ mod tests {
         }];
         sheet.annotation_text_mm = Some(1.4);
         let symbol = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(100.0, 50.0),
@@ -420,6 +422,8 @@ mod tests {
         });
         // 多段端子台 (G6): 極数と段数が symbol_id に入る
         let terminal = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_4p_2l".into(),
             at: Point::new(200.0, 100.0),

@@ -107,6 +107,8 @@ async fn verify_returns_diagnostics() {
     // 参照記号なしの抵抗を1個置く → erc.empty_reference と erc.unconnected_pin が出る
     let sheet_id = project.sheets[0].id;
     let entity = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+        device: None,
+        function: None,
         id: uuid::Uuid::new_v4(),
         symbol_id: "resistor".into(),
         at: madake_core::Point::new(100.0, 50.0),
@@ -150,6 +152,8 @@ async fn verify_report_returns_the_state_and_assumptions() {
     // 参照記号なしの抵抗を1個置く → erc.empty_reference と erc.unconnected_pin が出る
     let sheet_id = project.sheets[0].id;
     let entity = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+        device: None,
+        function: None,
         id: uuid::Uuid::new_v4(),
         symbol_id: "resistor".into(),
         at: madake_core::Point::new(100.0, 50.0),
@@ -257,6 +261,8 @@ async fn simulate_op_returns_result() {
     let sheet_id = project.sheets[0].id;
     // battery + lamp(2A) を直結した最小回路
     let bt = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+        device: None,
+        function: None,
         id: uuid::Uuid::new_v4(),
         symbol_id: "battery".into(),
         at: madake_core::Point::new(60.0, 100.0),
@@ -269,6 +275,8 @@ async fn simulate_op_returns_result() {
     let mut attrs = std::collections::BTreeMap::new();
     attrs.insert("current_a".to_string(), "2".to_string());
     let lamp = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+        device: None,
+        function: None,
         id: uuid::Uuid::new_v4(),
         symbol_id: "lamp".into(),
         at: madake_core::Point::new(110.0, 100.0),
@@ -453,6 +461,8 @@ async fn export_dxf_kicad_and_import_dxf_round_trip() {
         .execute(madake_core::Command::AddEntity {
             sheet_id,
             entity: madake_core::Entity::Symbol(madake_core::SymbolInstance {
+                device: None,
+                function: None,
                 id: uuid::Uuid::new_v4(),
                 symbol_id: "resistor".into(),
                 at: madake_core::Point::new(100.0, 100.0),
@@ -535,6 +545,8 @@ async fn variants_start_and_finish_round_trip() {
     project.sheets[0].entities.insert(
         symbol_id,
         madake_core::Entity::Symbol(madake_core::SymbolInstance {
+            device: None,
+            function: None,
             id: symbol_id,
             symbol_id: "resistor".into(),
             at: madake_core::Point::new(100.0, 100.0),
@@ -621,6 +633,8 @@ async fn variants_finish_refuses_a_run_that_no_longer_matches_the_drawing() {
     project.sheets[0].entities.insert(
         symbol_id,
         madake_core::Entity::Symbol(madake_core::SymbolInstance {
+            device: None,
+            function: None,
             id: symbol_id,
             symbol_id: "resistor".into(),
             at: madake_core::Point::new(100.0, 100.0),
@@ -777,6 +791,8 @@ async fn terminal_endpoints_list_chart_and_check() {
     project.sheets[0].entities.insert(
         tb_id,
         madake_core::Entity::Symbol(madake_core::SymbolInstance {
+            device: None,
+            function: None,
             id: tb_id,
             symbol_id: "terminal_block_4p".into(),
             at: madake_core::Point::new(100.0, 100.0),
@@ -903,6 +919,8 @@ async fn export_report_bom_looks_part_numbers_up_in_the_parts_database() {
     let sheet_id = engine.project().sheets[0].id;
     for (reference, value) in [("K1", "TEST-BOM-01"), ("K2", "TEST-BOM-01"), ("K3", "TEST-BOM-99")] {
         let entity = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::new_v4(),
             symbol_id: "relay_coil".into(),
             at: Point::new(50.0, 50.0),
@@ -1003,6 +1021,8 @@ async fn simulate_op_takes_operated_devices() {
     let mut project = Project::new("simテスト");
     for (symbol_id, reference, value, y) in [("battery", "BT1", "DC24V", 100.0), ("switch_spst", "SW1", "", 150.0)] {
         let part = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: madake_core::Point::new(60.0, y),

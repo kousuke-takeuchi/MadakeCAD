@@ -498,6 +498,8 @@ pub fn import_kicad_sch(
         push(
             &mut sheet,
             Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id,
                 at: Point::new(x, y),
@@ -1181,6 +1183,8 @@ mod tests {
             sheet.entities.insert(e.id(), e);
         };
         push(Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "relay_coil".into(),
             at: Point::new(100.0, 50.0),
@@ -1191,6 +1195,8 @@ mod tests {
             attrs: [("DESC".to_string(), "主回路".to_string())].into(),
         }));
         push(Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_3p".into(),
             at: Point::new(50.0, 50.0),
@@ -1262,6 +1268,8 @@ mod tests {
         let mut sheet = Sheet::new("Sheet1", PaperSize::A4, Orientation::Landscape);
         for (x, y) in [(20.0, 30.0), (80.0, 60.0)] {
             let e = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: "test_ground_mark".into(),
                 at: Point::new(x, y),
@@ -1284,6 +1292,8 @@ mod tests {
     fn placed(symbol_id: &str, reference: &str, value: &str, x: f64, y: f64) -> Entity {
         use uuid::Uuid;
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: madake_base::geometry::Point::new(x, y),
