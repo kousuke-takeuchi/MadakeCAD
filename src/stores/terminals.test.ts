@@ -1201,4 +1201,39 @@ describe("terminal editor with answers that arrive out of order", () => {
     await checking;
     expect(store.diagnostics).toBeNull();
   });
+
+  // ja: 別の端子台を選んだあとに前のチェックが失敗しても、そのエラーは表示しない
+  it("does not show the failure of a check that is no longer wanted", async () => {
+    mockBackend();
+    const store = await opened();
+    let fail = (_: unknown) => {};
+    vi.spyOn(ipc, "checkTerminalBlock").mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    const checking = store.runCheck();
+    store.discardCheck();
+    fail("gone");
+    expect(await checking).toBeNull();
+    expect(store.error).toBeNull();
+  });
+
+  // ja: 端子台の一覧の応答が前後して届いても、最後に読み直した一覧を表示する。閉じたあとに届いた一覧は使わない
+  it("keeps the list of terminal blocks asked for last and nothing after closing", async () => {
+    mockBackend();
+    const store = await opened();
+    const listed = store.blocks;
+    const answers = deferred<typeof listed>();
+    vi.spyOn(ipc, "listTerminalBlocks").mockImplementation(answers.call);
+    const first = store.reloadBlocks();
+    const second = store.reloadBlocks();
+    answers.pending[1](listed);
+    await second;
+    answers.pending[0]([]);
+    await first;
+    expect(store.blocks).toEqual(listed);
+    const late = store.reloadBlocks();
+    store.close();
+    answers.pending[2](listed);
+    await late;
+    expect(store.blocks).toEqual([]);
+    expect(store.loading).toBe(false);
+  });
 });

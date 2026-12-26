@@ -883,6 +883,7 @@
     "jumperAddedLog": "Editor de bornes: puente {jumper} añadido a {reference} (deshacer con Cmd+Z)",
     "jumperRemovedLog": "Editor de bornes: puentes quitados del borne o bornes {terminals} de {reference} (deshacer con Cmd+Z)",
     "checkLog": "Editor de bornes: {reference} comprobada. Resultado: {result}",
+    "checkStaleLog": "Editor de bornes: el dibujo cambió mientras se comprobaba {reference}, por lo que no se muestra ningún resultado. Vuelva a ejecutar la comprobación",
     "chartLog": "Editor de bornes: se escribió la tabla de {reference} ({count} fila(s)) en {path}",
     "diagramLog": "Editor de bornes: se escribió el diagrama de conexión de {reference} ({count} página(s)) en {path}",
     "sort": {

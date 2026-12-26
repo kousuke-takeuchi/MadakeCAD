@@ -31,6 +31,7 @@ async function browse() {
 
 async function run() {
   const request = dialog.request;
+  const report = kindLabel.value;
   const count = await dialog.run();
   if (dialog.error) {
     ui.log(dialog.error, "error");
@@ -38,7 +39,7 @@ async function run() {
   }
   if (count === null || !request) return;
   const key = request.format === "csv" ? "reports.doneCsvLog" : "reports.donePdfLog";
-  ui.log(t(key, { report: kindLabel.value, count, path: request.path }));
+  ui.log(t(key, { report, count, path: request.path }));
 }
 
 // 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)

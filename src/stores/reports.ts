@@ -5,6 +5,7 @@
 // 帳票の中身の組み立ては全てmadake-core側にある。
 
 import { defineStore } from "pinia";
+import { useUiStore } from "./ui";
 import { ipc, type ReportFormat, type ReportKind, type TerminalBlockInfo } from "../ipc";
 
 /** リボン「レポート」タブに出る帳票の種類 (この並び順がPDF一括の綴じ順)。 */
@@ -54,6 +55,10 @@ interface ReportDialogState {
   path: string;
   running: boolean;
   error: string | null;
+  /** ダイアログを開くか閉じるたびに進む番号 (閉じたあとに終わった書き出しを見分ける)。 */
+  session: number;
+  /** 最後に選んだ帳票の番号 (遅れて届いた前の帳票の候補を捨てる)。 */
+  kindRun: number;
 }
 
 export const useReportDialogStore = defineStore("reportDialog", {
@@ -66,6 +71,8 @@ export const useReportDialogStore = defineStore("reportDialog", {
     path: "",
     running: false,
     error: null,
+    session: 0,
+    kindRun: 0,
   }),
 
   getters: {
@@ -115,6 +122,7 @@ export const useReportDialogStore = defineStore("reportDialog", {
      * `format`を渡すとその出力形式を選んだ状態で開く (帳票にその形式が無ければ無視)。
      */
     async openFor(kind: ReportKind, format?: ReportFormat) {
+      this.session++;
       this.path = "";
       this.error = null;
       this.open = true;
@@ -130,10 +138,15 @@ export const useReportDialogStore = defineStore("reportDialog", {
       const available = formatsOf(kind);
       this.format = format && available.includes(format) ? format : available[0];
       this.entityId = null;
-      this.blocks = TERMINAL_KINDS.includes(kind) ? await ipc.listTerminalBlocks(null) : [];
+      this.blocks = [];
+      const run = ++this.kindRun;
+      if (!TERMINAL_KINDS.includes(kind)) return;
+      const blocks = await ipc.listTerminalBlocks(null);
+      if (run === this.kindRun) this.blocks = blocks;
     },
 
     cancel() {
+      this.session++;
       this.open = false;
       this.error = null;
     },
@@ -143,6 +156,7 @@ export const useReportDialogStore = defineStore("reportDialog", {
       const request = this.request;
       if (!request || this.running) return null;
       this.running = true;
+      const session = this.session;
       this.error = null;
       try {
         const count = await ipc.exportReport(
@@ -151,10 +165,11 @@ export const useReportDialogStore = defineStore("reportDialog", {
           request.entityId,
           request.path,
         );
-        this.open = false;
+        if (session === this.session) this.open = false;
         return count;
       } catch (e) {
-        this.error = String(e);
+        if (session === this.session) this.error = String(e);
+        else useUiStore().log(String(e), "error");
         return null;
       } finally {
         this.running = false;
@@ -179,6 +194,8 @@ interface PdfBookState {
   path: string;
   running: boolean;
   error: string | null;
+  /** ダイアログを開くか閉じるたびに進む番号 (閉じたあとに終わった書き出しを見分ける)。 */
+  session: number;
 }
 
 function allReports(on: boolean): Record<ReportKind, boolean> {
@@ -193,6 +210,7 @@ export const usePdfBookStore = defineStore("pdfBook", {
     path: "",
     running: false,
     error: null,
+    session: 0,
   }),
 
   getters: {
@@ -211,6 +229,7 @@ export const usePdfBookStore = defineStore("pdfBook", {
   actions: {
     /** 既定 (表紙あり・全帳票) で開く。 */
     openDialog() {
+      this.session++;
       this.reports = allReports(true);
       this.cover = true;
       this.path = "";
@@ -219,6 +238,7 @@ export const usePdfBookStore = defineStore("pdfBook", {
     },
 
     cancel() {
+      this.session++;
       this.open = false;
       this.error = null;
     },
@@ -228,13 +248,15 @@ export const usePdfBookStore = defineStore("pdfBook", {
       const request = this.request;
       if (!request || this.running) return null;
       this.running = true;
+      const session = this.session;
       this.error = null;
       try {
         const pages = await ipc.exportPdfBook(request.path, request.reports, request.cover);
-        this.open = false;
+        if (session === this.session) this.open = false;
         return pages;
       } catch (e) {
-        this.error = String(e);
+        if (session === this.session) this.error = String(e);
+        else useUiStore().log(String(e), "error");
         return null;
       } finally {
         this.running = false;

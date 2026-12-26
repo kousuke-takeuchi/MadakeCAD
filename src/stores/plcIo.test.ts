@@ -730,3 +730,51 @@ describe("PLC I/O CSV import with unsaved changes", () => {
     expect(useUnsavedConfirmStore().name).toBeNull();
   });
 });
+
+/** 呼んだ順に、後から好きな順で応答か失敗を返せる読み取り。 */
+function deferred<T>() {
+  const pending: { resolve: (value: T) => void; reject: (reason: unknown) => void }[] = [];
+  return {
+    call: () => new Promise<T>((resolve, reject) => pending.push({ resolve, reject })),
+    pending,
+  };
+}
+
+describe("PLC I/O editor with answers that arrive out of order", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.restoreAllMocks();
+  });
+
+  // ja: モジュールを続けて切り替えたとき、前のモジュールの表が遅れて届いても、選んだモジュールの表と入力中の内容を残す
+  it("keeps the chosen module's table and edits when another module's answer arrives later", async () => {
+    mockBackend({ modules: [module1, { ...module1, reference: "PLC2" }] });
+    const store = await opened();
+    const answers = deferred<PlcPoint[]>();
+    vi.spyOn(ipc, "getPlcAssignments").mockImplementation(answers.call);
+    const first = store.selectModule("PLC1");
+    const second = store.selectModule("PLC2");
+    answers.pending[1].resolve([point(1, { comment: "PLC2" })]);
+    await second;
+    store.draft[0].comment = "入力中";
+    answers.pending[0].resolve([point(1, { comment: "PLC1" })]);
+    await first;
+    expect(store.points[0].comment).toBe("PLC2");
+    expect(store.draft[0].comment).toBe("入力中");
+  });
+
+  // ja: 読み込みの途中で閉じた場合、あとから届いた表は残らない
+  it("keeps nothing when the editor was closed before the table arrived", async () => {
+    mockBackend();
+    const store = await opened();
+    const answers = deferred<PlcPoint[]>();
+    vi.spyOn(ipc, "getPlcAssignments").mockImplementation(answers.call);
+    const loading = store.reload();
+    await vi.waitFor(() => expect(answers.pending).toHaveLength(1));
+    store.close();
+    answers.pending[0].resolve([point(1)]);
+    await loading;
+    expect(store.points).toEqual([]);
+    expect(store.draft).toEqual([]);
+  });
+});

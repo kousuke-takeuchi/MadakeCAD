@@ -233,6 +233,7 @@ interface TerminalsState {
   diagnostics: Diagnostic[] | null;
   /** 頼んだ順の番号 (古い応答を捨てる)。 */
   chartRun: number;
+  blocksRun: number;
   checkRun: number;
   loading: boolean;
   busy: boolean;
@@ -257,6 +258,7 @@ export const useTerminalsStore = defineStore("terminals", {
     selected: [],
     diagnostics: null,
     chartRun: 0,
+    blocksRun: 0,
     checkRun: 0,
     loading: false,
     busy: false,
@@ -445,17 +447,20 @@ export const useTerminalsStore = defineStore("terminals", {
 
     /** 端子台一覧を読み直し、表示中の端子台 (無ければ先頭) のチャートを取り直す。 */
     async reloadBlocks() {
+      const run = ++this.blocksRun;
       this.loading = true;
       try {
-        this.blocks = await ipc.listTerminalBlocks(this.sheetId);
+        const blocks = await ipc.listTerminalBlocks(this.sheetId);
+        if (run !== this.blocksRun) return;
+        this.blocks = blocks;
         const keep = this.blocks.some((b) => b.entity_id === this.entityId);
         const next = keep ? this.entityId : (this.blocks[0]?.entity_id ?? null);
         this.entityId = next;
         await this.reloadChart();
       } catch (e) {
-        this.error = String(e);
+        if (run === this.blocksRun) this.error = String(e);
       } finally {
-        this.loading = false;
+        if (run === this.blocksRun) this.loading = false;
       }
     },
 
@@ -1000,7 +1005,10 @@ export const useTerminalsStore = defineStore("terminals", {
       reveal(target);
     },
 
-    /** 端子台チェックを実行する (未結線の端子・不正なジャンパ)。 */
+    /**
+     * 端子台チェックを実行する (未結線の端子・不正なジャンパ)。
+     * 結果が無いときはnull (失敗は`error`へ。途中で図面や表示が変わったときは`error`もnull)。
+     */
     async runCheck(): Promise<Diagnostic[] | null> {
       if (!this.entityId) return null;
       this.error = null;
@@ -1014,7 +1022,7 @@ export const useTerminalsStore = defineStore("terminals", {
         );
         return this.diagnostics;
       } catch (e) {
-        this.error = String(e);
+        if (run === this.checkRun) this.error = String(e);
         return null;
       }
     },
@@ -1034,6 +1042,9 @@ export const useTerminalsStore = defineStore("terminals", {
     },
 
     close() {
+      this.blocksRun++;
+      this.chartRun++;
+      this.loading = false;
       this.open = false;
       this.resume = null;
       this.chart = null;

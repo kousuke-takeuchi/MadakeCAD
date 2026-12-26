@@ -4,6 +4,7 @@ import { setActivePinia, createPinia } from "pinia";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+import { useUiStore } from "./ui";
 import { ipc, type TerminalBlockInfo } from "../ipc";
 import { REPORT_KINDS, usePdfBookStore, useReportDialogStore } from "./reports";
 
@@ -214,5 +215,91 @@ describe("PDF book dialog store", () => {
     expect(await store.run()).toBe(9);
     expect(spy).toHaveBeenCalledWith("/tmp/book.pdf", REPORT_KINDS, true);
     expect(store.open).toBe(false);
+  });
+});
+
+/** 呼んだ順に、後から好きな順で応答か失敗を返せる読み取り。 */
+function deferred<T>() {
+  const pending: { resolve: (value: T) => void; reject: (reason: unknown) => void }[] = [];
+  return {
+    call: () => new Promise<T>((resolve, reject) => pending.push({ resolve, reject })),
+    pending,
+  };
+}
+
+describe("report dialogs with answers that arrive late", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.restoreAllMocks();
+  });
+
+  // ja: 帳票の種類を続けて変えたとき、前の種類のために読んだ端子台の一覧が遅れて届いても、対象の候補に混ざらない
+  it("does not list the terminal blocks of a report kind that is no longer chosen", async () => {
+    const answers = deferred<TerminalBlockInfo[]>();
+    vi.spyOn(ipc, "listTerminalBlocks").mockImplementation(answers.call);
+    const store = useReportDialogStore();
+    const first = store.openFor("terminal-chart");
+    await store.setKind("bom");
+    answers.pending[0].resolve([tb1]);
+    await first;
+    expect(store.blocks).toEqual([]);
+  });
+
+  // ja: 書き出しの途中で帳票のダイアログを閉じて開き直した場合、前の書き出しが終わっても、開き直したダイアログは閉じない
+  it("keeps a reopened report dialog open when the earlier export finishes", async () => {
+    const answers = deferred<number>();
+    vi.spyOn(ipc, "exportReport").mockImplementation(answers.call);
+    const store = useReportDialogStore();
+    await store.openFor("bom");
+    store.path = "bom.csv";
+    const running = store.run();
+    store.cancel();
+    await store.openFor("wire-list");
+    answers.pending[0].resolve(3);
+    expect(await running).toBe(3);
+    expect(store.open).toBe(true);
+    expect(store.running).toBe(false);
+  });
+
+  // ja: ダイアログを閉じたあとに書き出しが失敗した場合、開き直したダイアログではなく出力パネルにエラーを表示する
+  it("logs the failure of an export whose dialog was already closed", async () => {
+    const answers = deferred<number>();
+    vi.spyOn(ipc, "exportReport").mockImplementation(answers.call);
+    vi.spyOn(ipc, "exportPdfBook").mockImplementation(answers.call);
+    const log = vi.spyOn(useUiStore(), "log");
+    const report = useReportDialogStore();
+    await report.openFor("bom");
+    report.path = "bom.csv";
+    const first = report.run();
+    report.cancel();
+    await report.openFor("wire-list");
+    answers.pending[0].reject("disk full");
+    expect(await first).toBeNull();
+    expect(report.error).toBeNull();
+    const book = usePdfBookStore();
+    book.openDialog();
+    book.path = "book.pdf";
+    const second = book.run();
+    book.cancel();
+    book.openDialog();
+    answers.pending[1].reject("disk full");
+    expect(await second).toBeNull();
+    expect(book.error).toBeNull();
+    expect(log.mock.calls).toEqual([["disk full", "error"], ["disk full", "error"]]);
+  });
+
+  // ja: 書き出しの途中でPDF一括出力のダイアログを閉じて開き直した場合、前の書き出しが終わっても、開き直したダイアログは閉じない
+  it("keeps a reopened PDF book dialog open when the earlier export finishes", async () => {
+    const answers = deferred<number>();
+    vi.spyOn(ipc, "exportPdfBook").mockImplementation(answers.call);
+    const store = usePdfBookStore();
+    store.openDialog();
+    store.path = "book.pdf";
+    const running = store.run();
+    store.cancel();
+    store.openDialog();
+    answers.pending[0].resolve(12);
+    expect(await running).toBe(12);
+    expect(store.open).toBe(true);
   });
 });

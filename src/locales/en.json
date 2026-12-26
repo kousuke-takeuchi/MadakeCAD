@@ -883,6 +883,7 @@
     "jumperAddedLog": "Terminal editor: jumper {jumper} added to {reference} (undo with Cmd+Z)",
     "jumperRemovedLog": "Terminal editor: jumpers on terminal(s) {terminals} of {reference} removed (undo with Cmd+Z)",
     "checkLog": "Terminal editor: {reference} checked. Result: {result}",
+    "checkStaleLog": "Terminal editor: the drawing changed while {reference} was being checked, so no result is shown. Run the check again",
     "chartLog": "Terminal editor: wrote the chart of {reference} ({count} row(s)) to {path}",
     "diagramLog": "Terminal editor: wrote the connection diagram of {reference} ({count} page(s)) to {path}",
     "sort": {

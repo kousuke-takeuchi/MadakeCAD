@@ -18,6 +18,8 @@ interface DevicesState {
   loading: boolean;
   /** 最後に読み込んだときのドキュメントrevision (図面が変わったら読み直す)。 */
   revision: number;
+  /** 最後に始めた読み込みの番号 (遅れて届いた前の図面のツリーを捨てる)。 */
+  loadRun: number;
   /** ツリーの絞り込み (すべて / 未配置あり / 配置済み)。 */
   filter: DeviceFilter;
 }
@@ -35,6 +37,7 @@ export const useDevicesStore = defineStore("devices", {
     selectedKey: null,
     loading: false,
     revision: -1,
+    loadRun: 0,
     filter: "all",
   }),
 
@@ -53,12 +56,15 @@ export const useDevicesStore = defineStore("devices", {
     async load(force = false) {
       const revision = useDocumentStore().revision;
       if (!force && this.revision === revision) return;
+      const run = ++this.loadRun;
       this.loading = true;
       try {
-        this.devices = await ipc.getDeviceTree();
+        const devices = await ipc.getDeviceTree();
+        if (run !== this.loadRun) return;
+        this.devices = devices;
         this.revision = revision;
       } finally {
-        this.loading = false;
+        if (run === this.loadRun) this.loading = false;
       }
     },
 

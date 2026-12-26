@@ -19,6 +19,8 @@ interface SearchState {
   /** 下部ドックの結果パネルを出しているか。 */
   panelOpen: boolean;
   running: boolean;
+  /** 最後に始めた検索の番号 (遅れて届いた前の検索の結果を捨てる)。 */
+  searchRun: number;
 }
 
 export const useSearchStore = defineStore("search", {
@@ -30,6 +32,7 @@ export const useSearchStore = defineStore("search", {
     activeIndex: -1,
     panelOpen: false,
     running: false,
+    searchRun: 0,
   }),
 
   getters: {
@@ -50,6 +53,8 @@ export const useSearchStore = defineStore("search", {
 
     /** Esc: 検索バーも結果パネルも閉じる。検索語は次の⌘Fのために残す。 */
     close() {
+      this.searchRun++;
+      this.running = false;
       this.barOpen = false;
       this.panelOpen = false;
     },
@@ -75,18 +80,22 @@ export const useSearchStore = defineStore("search", {
      */
     async run() {
       const query = this.query.trim();
+      const run = ++this.searchRun;
       this.activeIndex = -1;
       if (!query) {
+        this.running = false;
         this.hits = [];
         this.panelOpen = false;
         return;
       }
       this.running = true;
       try {
-        this.hits = await ipc.searchProject(query, kindsForFilter(this.filter));
+        const hits = await ipc.searchProject(query, kindsForFilter(this.filter));
+        if (run !== this.searchRun) return;
+        this.hits = hits;
         this.panelOpen = true;
       } finally {
-        this.running = false;
+        if (run === this.searchRun) this.running = false;
       }
     },
 

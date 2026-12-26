@@ -883,6 +883,7 @@
     "jumperAddedLog": "Klemmen-Editor: Brücke {jumper} zu {reference} hinzugefügt (rückgängig mit Cmd+Z)",
     "jumperRemovedLog": "Klemmen-Editor: Brücken an Klemme(n) {terminals} von {reference} entfernt (rückgängig mit Cmd+Z)",
     "checkLog": "Klemmen-Editor: {reference} geprüft. Ergebnis: {result}",
+    "checkStaleLog": "Klemmen-Editor: Die Zeichnung wurde während der Prüfung von {reference} geändert, daher wird kein Ergebnis angezeigt. Führen Sie die Prüfung erneut aus",
     "chartLog": "Klemmen-Editor: Klemmenplan von {reference} ({count} Zeile(n)) nach {path} geschrieben",
     "diagramLog": "Klemmen-Editor: Klemmenanschlussplan von {reference} ({count} Seite(n)) nach {path} geschrieben",
     "sort": {

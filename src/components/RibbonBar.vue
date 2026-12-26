@@ -23,6 +23,7 @@ import { VIEW_CLASSES, type ViewClass } from "../canvas/viewClasses";
 import type { ReportFormat, ReportKind } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useAddSheet } from "../composables/addSheet";
+import { checkTerminals } from "../composables/terminalCheck";
 import { anchoredPosition, usePopover } from "../composables/popover";
 import { useFileActions } from "../composables/fileActions";
 import { fileNameOf, useProjectFileStore } from "../stores/projectFile";
@@ -388,13 +389,7 @@ async function openTerminalEditor(check = false) {
     ui.log(t("terminals.noBlockLog"), "warning");
     return;
   }
-  if (!check) return;
-  // 失敗したか、途中で図面が変わって結果を捨てたときは、件数を記録しない
-  if ((await terminals.runCheck()) === null) return;
-  const result = terminals.checkOk
-    ? t("terminals.checkOk")
-    : t("terminals.checkCounts", terminals.checkCounts);
-  ui.log(t("terminals.checkLog", { reference: terminals.reference, result }));
+  if (check) await checkTerminals(t);
 }
 
 /**

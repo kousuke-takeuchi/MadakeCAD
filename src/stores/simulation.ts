@@ -222,12 +222,14 @@ export const useSimulationStore = defineStore("simulation", {
      * 選んでいるケースを書き換えて保存し、計算し直す。編集は1つずつ順に行う (前の保存が終わってから
      * 最新のケースを読み直して書き換える。速い連続の編集で、古いケースから書き換えて前の編集を消さない)。
      */
-    editCase(change: (c: SimCase) => SimCase): Promise<boolean> {
+    editCase(change: (c: SimCase) => SimCase, target?: string | null): Promise<boolean> {
+      const caseId = target === undefined ? this.caseId : target;
       const run = async () => {
-        const c = await this.ensureCase();
+        // 順番を待つ間に別のケースを選んでも、頼まれたときのケースを書き換える
+        const c = this.cases.find((c) => c.id === caseId) ?? (await this.ensureCase());
         if (!c) return false;
         const ok = await this.saveCase(change(JSON.parse(JSON.stringify(c)) as SimCase));
-        if (ok) this.rerunAfterChange();
+        if (ok && c.id === this.caseId) this.rerunAfterChange();
         return ok;
       };
       const next = editQueue.then(run, run);
@@ -301,8 +303,11 @@ export const useSimulationStore = defineStore("simulation", {
       return this.setSwitchStates([reference], "open_switches", on);
     },
     /** 故障を足す (同じ故障は重ねない)。 */
-    addFault(fault: SimFault): Promise<boolean> {
-      return this.editCase((c) => (c.faults.some((f) => sameFault(f, fault)) ? c : { ...c, faults: [...c.faults, fault] }));
+    addFault(fault: SimFault, caseId?: string | null): Promise<boolean> {
+      return this.editCase(
+        (c) => (c.faults.some((f) => sameFault(f, fault)) ? c : { ...c, faults: [...c.faults, fault] }),
+        caseId,
+      );
     },
     /** 故障を外す。 */
     removeFault(fault: SimFault): Promise<boolean> {
@@ -322,11 +327,12 @@ export const useSimulationStore = defineStore("simulation", {
       const doc = useDocumentStore();
       const sheetId = this.sheetId ?? doc.activeSheetId;
       if (!sheetId) return false;
+      const caseId = this.caseId;
       const nets = await ipc.getNetlist(sheetId);
       const net = nets.find((n) => n.name === c.net || n.label === c.net);
       const wireId = net?.wire_ids[0];
       if (!wireId) return false;
-      return this.addFault({ kind: "short", target: { wire_id: wireId } });
+      return this.addFault({ kind: "short", target: { wire_id: wireId } }, caseId);
     },
     /** 条件を1つ外す (`conditions` の key)。 */
     removeCondition(key: string): Promise<boolean> {

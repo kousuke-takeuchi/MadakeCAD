@@ -883,6 +883,7 @@
     "jumperAddedLog": "端子排编辑器: 已在 {reference} 上添加跳线 {jumper}(Cmd+Z 可撤销)",
     "jumperRemovedLog": "端子排编辑器: 已删除 {reference} 端子 {terminals} 上的跳线(Cmd+Z 可撤销)",
     "checkLog": "端子排编辑器: 已检查 {reference}。结果: {result}",
+    "checkStaleLog": "端子排编辑器: 检查 {reference} 期间图纸已更改，因此未显示结果。请重新检查",
     "chartLog": "端子排编辑器: 已将 {reference} 的端子排表({count} 行)写入 {path}",
     "diagramLog": "端子排编辑器: 已将 {reference} 的端子接线图({count} 页)写入 {path}",
     "sort": {

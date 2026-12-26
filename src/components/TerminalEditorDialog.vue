@@ -16,6 +16,7 @@ import { ArrowLeftRight, Layers, ListOrdered, Minus, Package, Plus, Puzzle, Shie
 import { clampLevels } from "./symbolPickerDynamic";
 import { wireCellText } from "./wireCellText";
 import { filterFor, pickSave } from "../composables/fileActions";
+import { checkTerminals } from "../composables/terminalCheck";
 import { useReveal } from "../composables/reveal";
 import { ipc } from "../ipc";
 import { useDocumentStore } from "../stores/document";
@@ -484,13 +485,8 @@ async function toggleSwap() {
   ui.log(t("terminals.swapLog", { reference: terminals.reference, terminals: terminalList }));
 }
 
-async function runCheck() {
-  await terminals.runCheck();
-  if (terminals.error) {
-    ui.log(terminals.error, "error");
-    return;
-  }
-  ui.log(t("terminals.checkLog", { reference: terminals.reference, result: checkText.value }));
+function runCheck() {
+  return checkTerminals(t);
 }
 
 /** 並べ替え順のドロップダウンを変える (update_entity 1回。Cmd+Zで戻る)。 */
