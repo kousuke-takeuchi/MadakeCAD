@@ -132,13 +132,13 @@
         <p class="frame-note" style="width:240px">確定した参照記号は、振り直しの対象から外れます。手での変更はできます。</p>
       </div>
       <div style="width:240px">
-        <p class="frame-title">旧形式の図面に重複がある部品 (警告)</p>
+        <p class="frame-title">旧形式の図面に重複がある部品 (エラー)</p>
         <div class="props">
           <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
           <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
           <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
           <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">PB1</span></span></div>
-          <div class="phint fg-warn">PB1 は 2 つのデバイスで使用しています。どちらかの参照記号を変更してください。</div>
+          <div class="phint err">PB1 は 2 つのデバイスで使用しています。どちらかの参照記号を変更してください。</div>
           <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">SAMPLE-PB22</span></span></div>
           <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">起動</span></span></div>
           <div class="prow"><span class="plabel">使用箇所</span><span class="pvalue"><span style="display:flex;flex-wrap:wrap;gap:1px 8px"><span class="xref-link" style="white-space:nowrap">/2.B1</span></span></span></div>
@@ -152,10 +152,10 @@
   <section>
     <p class="frame-title">検証結果: 参照記号の重複</p>
     <div style="width:900px;border:1px solid var(--ribbon-line)"><div class="dock">
-      <div class="dkhead"><b>検証結果</b><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 2</span><span class="grow"></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div>
+      <div class="dkhead"><b>検証結果</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 2</span><span class="grow"></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div>
       <div class="dkcols"><span style="width:14px"></span><span style="width:96px">シート・位置</span><span>内容</span></div>
-      <div class="dkrow sel"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">1 · B3 / 2 · B1</span><b>参照記号が重複しています。</b><span class="detail">PB1 を 2 つのデバイスで使用しています。</span></div>
-      <div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">3 · D2 / 3 · D4</span><b>参照記号が重複しています。</b><span class="detail">M2 を 2 つのデバイスで使用しています。</span></div>
+      <div class="dkrow sel"><span class="mark fg-err"><i data-i="circle-x" data-s="12"></i></span><span class="where">1 · B3 / 2 · B1</span><b>参照記号が重複しています。</b><span class="detail">PB1 を 2 つのデバイスで使用しています。</span></div>
+      <div class="dkrow"><span class="mark fg-err"><i data-i="circle-x" data-s="12"></i></span><span class="where">3 · D2 / 3 · D4</span><b>参照記号が重複しています。</b><span class="detail">M2 を 2 つのデバイスで使用しています。</span></div>
     </div></div>
     <p class="frame-note">行をクリックすると、該当するシンボルを選択し、プロパティパネルに参照記号の欄を表示します。</p>
   </section>
@@ -269,7 +269,7 @@
       <li>参照記号の変更は、既定で同じデバイスのすべてのシンボルに反映します (AutoCAD Electrical、ACAD-DENKI と同じ動作)。</li>
       <li>使用中の参照記号には変更できません。空いている番号を示します。</li>
       <li>接点を別のデバイスへ移す操作は、「変更の対象」で分けます。参照記号の変更と取り違えないためです。</li>
-      <li>旧形式の図面の重複は警告だけを表示し、自動で変更しません。</li>
+      <li>旧形式の図面の重複は、検証結果にエラーで表示します (画面 06 と同じ重要度)。参照記号は自動で変更しません。</li>
       <li>振り直しは、実行の前に現在と変更後の一覧を表示します (EPLAN の結果のプレビューと同じ構成)。</li>
       <li>「確定」は、線番と同じ意味で使います。確定した番号は、振り直しで変わりません。</li>
     </ul>
