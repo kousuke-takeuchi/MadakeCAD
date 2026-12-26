@@ -12,10 +12,12 @@
 //! 住所の求め方 ([`crate::xref::zone_at`]) と表記「/シート.ゾーン」はネットラベルの
 //! クロスリファレンスと共通。SVG (`svg.rs`) とキャンバス (`renderer.ts`) は同じ数式で描く。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::device::{FunctionKind, FunctionOrigin};
+use crate::device_function::{self, Devices, Use};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, XrefStyle};
@@ -121,6 +123,18 @@ pub struct RelayDevice {
     pub contacts: Vec<RelayFunction>,
     /// 接点構成の生文字列 (`attrs["contact_config"]`。未設定なら空)。
     pub contact_config_raw: String,
+    /// 機器の機能から決まる接点の端子。無ければ読み順で番号を書く。
+    #[serde(skip)]
+    pub terminals: Option<RelayTerminals>,
+}
+
+/// 機能を持つ機器の接点表の端子 ([`crate::device_function`])。
+#[derive(Debug, Clone, Default)]
+pub struct RelayTerminals {
+    /// 接点ごとの端子。
+    pub contacts: BTreeMap<EntityId, String>,
+    /// まだ使っていない接点の (種別, 端子)。
+    pub spare: Vec<(RelayRole, String)>,
 }
 
 /// 接点構成 (部品DBの実装数)。使用中の接点の数を数えるときにも使う。
@@ -257,12 +271,25 @@ impl RelayDevice {
             .iter()
             .enumerate()
             .map(|(i, c)| ContactMapRow {
-                terminals: terminal_pair(i + 1, c.role),
+                terminals: self
+                    .terminals
+                    .as_ref()
+                    .and_then(|t| t.contacts.get(&c.entity_id).cloned())
+                    .unwrap_or_else(|| terminal_pair(i + 1, c.role)),
                 address: c.address(),
                 role: c.role,
                 entity_id: Some(c.entity_id),
             })
             .collect();
+        if let Some(t) = &self.terminals {
+            rows.extend(t.spare.iter().map(|(role, terminals)| ContactMapRow {
+                terminals: terminals.clone(),
+                address: CONTACT_UNUSED.to_string(),
+                role: *role,
+                entity_id: None,
+            }));
+            return rows;
+        }
         let Some(config) = self.contact_config() else {
             return rows;
         };
@@ -319,7 +346,7 @@ pub struct DeviceBlock {
 ///
 /// 配置比較用の複製シート ([`Sheet::variant_of`]) は数えない。
 pub fn relay_devices(project: &Project) -> Vec<RelayDevice> {
-    collect_devices(project.real_sheets_numbered())
+    collect_devices(&project.devices, project.real_sheets_numbered())
 }
 
 /// シート`sheet_id`の描画が引くデバイス。`sheet_id`が複製シートなら、元シートの代わりに複製を
@@ -331,6 +358,7 @@ fn devices_seen_from(project: &Project, sheet_id: SheetId) -> Vec<RelayDevice> {
     let position = |id: Option<SheetId>| project.sheets.iter().position(|s| Some(s.id) == id);
     let number = position(copy.variant_of).or_else(|| position(Some(copy.id))).map_or(1, |i| i + 1);
     collect_devices(
+        &project.devices,
         project
             .real_sheets_numbered()
             .filter(|(_, s)| Some(s.id) != copy.variant_of)
@@ -339,10 +367,11 @@ fn devices_seen_from(project: &Project, sheet_id: SheetId) -> Vec<RelayDevice> {
 }
 
 /// (シート番号, シート) の並びからリレーデバイスを組み立てる。
-fn collect_devices<'a>(sheets: impl Iterator<Item = (usize, &'a Sheet)>) -> Vec<RelayDevice> {
+fn collect_devices<'a>(devices: &Devices, sheets: impl Iterator<Item = (usize, &'a Sheet)>) -> Vec<RelayDevice> {
     let mut by_ref: BTreeMap<String, RelayDevice> = BTreeMap::new();
     // 読み順の並べ替えに使う配置位置
     let mut placed: BTreeMap<EntityId, Point> = BTreeMap::new();
+    let mut symbols: BTreeMap<EntityId, &SymbolInstance> = BTreeMap::new();
     for (sheet_no, sheet) in sheets {
         for entity in sheet.entities.values() {
             let Entity::Symbol(s) = entity else { continue };
@@ -358,8 +387,10 @@ fn collect_devices<'a>(sheets: impl Iterator<Item = (usize, &'a Sheet)>) -> Vec<
                     coils: Vec::new(),
                     contacts: Vec::new(),
                     contact_config_raw: String::new(),
+                    terminals: None,
                 });
             placed.insert(s.id, s.at);
+            symbols.insert(s.id, s);
             let function = RelayFunction {
                 reference: reference.to_string(),
                 role,
@@ -388,9 +419,46 @@ fn collect_devices<'a>(sheets: impl Iterator<Item = (usize, &'a Sheet)>) -> Vec<
         .map(|mut d| {
             d.coils.sort_by(|a, b| reading_order(a, b, &placed));
             d.contacts.sort_by(|a, b| reading_order(a, b, &placed));
+            d.terminals = relay_terminals(devices, &d, &symbols);
             d
         })
         .collect()
+}
+
+/// コイルと接点が1台の機器にそろい、その機器が機能を持つときの接点表の端子。
+fn relay_terminals(
+    devices: &Devices,
+    relay: &RelayDevice,
+    symbols: &BTreeMap<EntityId, &SymbolInstance>,
+) -> Option<RelayTerminals> {
+    let members = || relay.coils.iter().chain(&relay.contacts).map(|f| symbols[&f.entity_id]);
+    let id = members().next()?.device?;
+    let device = devices.get(&id).filter(|d| device_function::has_relay_functions(d))?;
+    if members().any(|s| s.device != Some(id)) {
+        return None;
+    }
+    let contacts: BTreeMap<EntityId, String> = relay
+        .contacts
+        .iter()
+        .filter_map(|c| Some((c.entity_id, device_function::contact_text(devices, symbols[&c.entity_id])?)))
+        .collect();
+    let used: BTreeSet<&str> =
+        relay.contacts.iter().filter_map(|c| symbols[&c.entity_id].function.as_deref()).collect();
+    let spare = device
+        .functions
+        .iter()
+        .filter(|f| !used.contains(f.key.as_str()))
+        .filter_map(|f| {
+            let role = match f.kind {
+                FunctionKind::ContactNo => RelayRole::ContactNo,
+                FunctionKind::ContactNc => RelayRole::ContactNc,
+                FunctionKind::ContactCo => RelayRole::ContactCo,
+                _ => return None,
+            };
+            Some((role, device_function::function_text(f)))
+        })
+        .collect();
+    Some(RelayTerminals { contacts, spare })
 }
 
 /// 図面の読み順: シート → ゾーン (行の英字、列の数) → 上から下 → 左から右。
@@ -978,7 +1046,58 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
             });
         }
     }
+    diags.extend(function_diagnostics(project, &diags));
     diags
+}
+
+/// 部品の端子の定義が読めないシンボルと、機能を持つ機器で置く機能の無いシンボル。
+fn function_diagnostics(project: &Project, found: &[Diagnostic]) -> Vec<Diagnostic> {
+    // 接点構成の超過として出したシンボルは重ねて出さない
+    let overflow: BTreeSet<EntityId> = found
+        .iter()
+        .filter(|d| d.code == "erc.contact_overflow")
+        .flat_map(|d| d.entity_ids.iter().copied())
+        .collect();
+    let mut out = Vec::new();
+    for sheet in project.real_sheets() {
+        for entity in sheet.entities.values() {
+            let Entity::Symbol(s) = entity else { continue };
+            let Some(used) = device_function::use_of(&s.symbol_id) else { continue };
+            let reference = s.reference.trim();
+            let template = s.attrs.get(device_function::TEMPLATE_ATTR).map(|v| v.trim()).unwrap_or_default();
+            if !template.is_empty() && device_function::parse_template(template).is_none() {
+                out.push(Diagnostic {
+                    severity: Severity::Warning,
+                    code: "device.invalid_function_template".into(),
+                    message: format!("{reference}: 部品の端子の定義を読み取れないので使いません"),
+                    sheet_id: sheet.id,
+                    entity_ids: vec![s.id],
+                });
+            }
+            let Some(device) = s.device.and_then(|d| project.devices.get(&d)) else { continue };
+            if s.function.is_some() || overflow.contains(&s.id) || !device_function::has_relay_functions(device) {
+                continue;
+            }
+            // 接点構成から作った一覧に主接点は無い。コイルは端子の定義にコイルがあるときだけ
+            let expected = match used {
+                Use::Main => device.functions.iter().any(|f| {
+                    device_function::is_relay_kind(f.kind) && f.origin != FunctionOrigin::Generated
+                }),
+                Use::Coil => device.functions.iter().any(|f| f.kind == FunctionKind::Coil),
+                _ => true,
+            };
+            if expected {
+                out.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "device.function_unassigned".into(),
+                    message: format!("{reference}: 部品に空いた端子が無いので、端子番号を割り当てられません"),
+                    sheet_id: sheet.id,
+                    entity_ids: vec![s.id],
+                });
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

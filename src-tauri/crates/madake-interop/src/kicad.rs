@@ -443,6 +443,7 @@ pub fn import_kicad_sch(
         }
         // lib_id → symbol_id (自前エクスポートの"MadakeCAD:<id>" → 静的マッピング → コネクタ/端子台の動的ID)
         let own_id = lib_id.strip_prefix(EXPORT_LIB).and_then(|id| {
+            let id = id.rsplit_once(TERMINAL_SUFFIX).map_or(id, |(base, _)| base);
             if madake_base::block::is_block_export_id(id) {
                 Some(madake_base::block::BLOCK_SYMBOL_ID.to_string())
             } else {
@@ -729,6 +730,52 @@ pub fn export_kicad_sch(
     sheet: &Sheet,
     symbols: &[SymbolDef],
 ) -> (String, madake_base::io::ExportReport) {
+    write_kicad_sch(sheet, symbols, &Default::default())
+}
+
+/// プロジェクトの中の1シートを書き出す。接点とコイルのピン番号は、機器の機能の端子番号になる。
+/// シートが無ければNone。
+pub fn export_project_kicad_sch(
+    project: &madake_base::Project,
+    sheet_id: madake_base::SheetId,
+    symbols: &[SymbolDef],
+) -> Option<(String, madake_base::io::ExportReport)> {
+    Some(write_kicad_sch(project.sheet(sheet_id)?, symbols, &project.devices))
+}
+
+/// 端子番号を持つシンボルの定義の目印。読み込みでは外して元のシンボルにする。
+const TERMINAL_SUFFIX: &str = "__t";
+
+/// 端子番号を持つシンボルは、ピン番号を端子番号にした別名の定義を使う。
+fn with_terminals<'a>(
+    inst: &madake_base::model::SymbolInstance,
+    def: std::borrow::Cow<'a, SymbolDef>,
+    devices: &madake_base::device_function::Devices,
+) -> std::borrow::Cow<'a, SymbolDef> {
+    let Some(labels) = madake_base::device_function::pin_labels(devices, inst) else {
+        return def;
+    };
+    let mut own = def.into_owned();
+    for pin in &mut own.pins {
+        if let Some((_, label)) = labels.iter().find(|(raw, _)| *raw == pin.number) {
+            pin.number = label.clone();
+        }
+    }
+    // lib_idに使えない文字は置き換える
+    let suffix: String = labels
+        .iter()
+        .map(|(_, label)| label.replace(|c: char| !c.is_ascii_alphanumeric(), "_"))
+        .collect::<Vec<_>>()
+        .join("_");
+    own.id = format!("{}{TERMINAL_SUFFIX}{suffix}", own.id);
+    std::borrow::Cow::Owned(own)
+}
+
+fn write_kicad_sch(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    devices: &madake_base::device_function::Devices,
+) -> (String, madake_base::io::ExportReport) {
     use std::collections::BTreeMap;
 
     // つながりは実寸のシートで調べ、書く位置だけ用紙上に直す
@@ -800,6 +847,7 @@ pub fn export_kicad_sch(
     for e in sheet.entities.values() {
         if let Entity::Symbol(inst) = e {
             if let Some(def) = madake_base::block::export_def(inst, &index) {
+                let def = with_terminals(inst, def, devices);
                 used.entry(def.id.clone()).or_insert(def);
             }
         }
@@ -942,6 +990,7 @@ pub fn export_kicad_sch(
             *unresolved.entry(inst.symbol_id.as_str()).or_insert(0) += 1;
             continue;
         };
+        let def = with_terminals(inst, def, devices);
         out.push_str(&format!(
             "  (symbol (lib_id {}) (at {} {} {})",
             esc(&format!("{EXPORT_LIB}{}", def.id)),
@@ -1257,6 +1306,55 @@ mod tests {
 
     fn defs(sheet: &Sheet) -> Vec<SymbolDef> {
         madake_base::symbol::sheet_symbol_defs(sheet)
+    }
+
+    /// A project with a 1NO relay: a coil and one NO contact.
+    fn relay_project() -> madake_base::Project {
+        use madake_base::command::{Command, Engine};
+        let mut engine = Engine::new(madake_base::Project::new("t"));
+        let sheet_id = engine.project().sheets[0].id;
+        for (n, symbol_id, config) in [(1u128, "relay_coil", "1NO"), (2, "relay_contact_no", "")] {
+            let mut attrs = std::collections::BTreeMap::new();
+            if !config.is_empty() {
+                attrs.insert("contact_config".to_string(), config.to_string());
+            }
+            let entity = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
+                id: uuid::Uuid::from_u128(n),
+                symbol_id: symbol_id.into(),
+                at: madake_base::geometry::Point::new(40.0 * n as f64, 50.0),
+                rotation: 0,
+                mirror: false,
+                reference: "K1".into(),
+                value: String::new(),
+                attrs,
+            });
+            engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        }
+        engine.project().clone()
+    }
+
+    /// The KiCad export numbers the contact's pins with its terminals, and reading the file back gives the same symbols.
+    /// KiCad書き出しは接点のピン番号を端子番号にし、読み戻すと同じシンボルになる。
+    #[test]
+    fn the_kicad_pins_are_the_numbers_of_the_contact_pole() {
+        let project = relay_project();
+        let sheet = &project.sheets[0];
+        let (text, _) = export_project_kicad_sch(&project, sheet.id, &defs(sheet)).unwrap();
+        assert!(text.contains("(pin \"13\"") && text.contains("(pin \"14\""), "{text}");
+        let (read, report) = import_kicad_sch(&text, "p").unwrap();
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        let mut ids: Vec<&str> = read.sheets[0]
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) => Some(s.symbol_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        ids.sort();
+        assert_eq!(ids, ["relay_coil", "relay_contact_no"]);
     }
 
     /// The KiCad export writes a label with the symbol's net name at the pin of every ground mark, so the marks stay connected in KiCad.

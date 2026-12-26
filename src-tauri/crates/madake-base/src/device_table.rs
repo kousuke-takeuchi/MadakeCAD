@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::command::{Command, PatchOp};
 use crate::device::*;
+use crate::device_function::{self, Member};
 use crate::model::*;
 use crate::symbol::SymbolDef;
 use crate::Result;
@@ -283,6 +284,8 @@ struct Table<'a> {
     /// 描いていたシンボルが全部ほかの参照記号へ移る機器。名前が変わるか無くなるので、前のタグの
     /// 機器として選ばない (選ぶと、入れ替えや振り直しで別の部品の型番が付く)。
     vacated: BTreeSet<DeviceId>,
+    /// この編集で入ったか、指し先が変わったシンボル (同じ機能を求めたら、前からあるシンボルが優先)。
+    newcomers: BTreeSet<Loc>,
 }
 
 impl<'a> Table<'a> {
@@ -297,6 +300,7 @@ impl<'a> Table<'a> {
             before: BTreeMap::new(),
             links: BTreeMap::new(),
             vacated: BTreeSet::new(),
+            newcomers: BTreeSet::new(),
         }
     }
 
@@ -540,12 +544,124 @@ impl<'a> Table<'a> {
             None if value_removed => device.parts.clear(),
             None => {}
         }
-        // 段階1で持つ機能はかみ合わせの両側だけ
+        // かみ合わせの両側。リレーの機能は下の sync_functions が持つ
         let mate = |f: &Function| f.key == PLUG_FUNCTION || f.key == SOCKET_FUNCTION;
         if !functions.is_empty() || device.functions.iter().any(mate) {
             device.functions = functions;
         }
+        self.sync_functions(id);
     }
+
+    /// リレーと電磁接触器の機能の一覧と、描いているシンボルの置き場を合わせる ([`crate::device_function`])。
+    fn sync_functions(&mut self, id: DeviceId) {
+        let project: &Project = self.project;
+        let mut locs: Vec<Loc> = self
+            .occupants
+            .get(&id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|l| device_function::use_of(&symbol(project, *l).symbol_id).is_some())
+            .collect();
+        if locs.is_empty() {
+            return;
+        }
+        // 読み順: シート → ゾーン → 上から下 → 左から右 → id (接点表と同じ)
+        locs.sort_by_cached_key(|loc| {
+            let s = symbol(project, *loc);
+            let zone = crate::xref::zone_key(&crate::xref::zone_at(&project.sheets[loc.0], s.at));
+            (loc.0, zone, s.at.y.to_bits() as i64, s.at.x.to_bits() as i64, relay_order(&s.symbol_id), loc.1)
+        });
+        let members: Vec<Member> = locs
+            .iter()
+            .map(|loc| {
+                let s = symbol(project, *loc);
+                Member {
+                    symbol: s,
+                    used: device_function::use_of(&s.symbol_id).expect("上で絞った"),
+                    layer: project.sheets[loc.0].is_variant().then_some(loc.0),
+                    newcomer: self.newcomers.contains(loc),
+                }
+            })
+            .collect();
+        let Some(device) = project.devices.get(&id) else { return };
+        let (functions, keys) = device_function::assign(&device.functions, &members);
+        let changed = functions != device.functions;
+        for (loc, key) in locs.iter().zip(keys) {
+            let s = symbol_mut(self.project, *loc);
+            if s.function != key {
+                self.links.entry(*loc).or_insert_with(|| (s.device, s.function.clone()));
+                s.function = key;
+            }
+        }
+        if changed {
+            self.touch(id);
+            if let Some(device) = self.project.devices.get_mut(&id) {
+                device.functions = functions;
+            }
+        }
+    }
+}
+
+/// 同じ場所に重なったシンボルの順 (接点表の並びと同じ: コイル、a接点、b接点、c接点)。
+fn relay_order(symbol_id: &str) -> Option<crate::relay_xref::RelayRole> {
+    crate::relay_xref::relay_role(symbol_id)
+}
+
+/// 手で指定する機能の一覧を確かめ、手で指定した印を付ける。
+pub(crate) fn check_functions(project: &Project, id: DeviceId, functions: &mut [Function]) -> Result<()> {
+    let invalid = |m: String| Err(crate::CoreError::InvalidCommand(m));
+    let mut keys = BTreeSet::new();
+    for f in functions.iter_mut() {
+        f.origin = FunctionOrigin::Manual;
+        if f.key.trim().is_empty() || !keys.insert(f.key.clone()) {
+            return invalid(format!("機能の鍵が空か重なっています: {}", f.key));
+        }
+        if !device_function::valid_terminals(f) {
+            return invalid(format!("機能 {} の端子の数が種類に合いません", f.key));
+        }
+    }
+    if functions.is_empty() {
+        return Ok(());
+    }
+    for (loc, s) in symbols(project) {
+        if s.device != Some(id) || project.sheets[loc.0].is_variant() {
+            continue;
+        }
+        if let Some(key) = s.function.as_deref().filter(|k| !keys.contains(*k)) {
+            return invalid(format!("{} が使っている機能 {key} は取り除けません", s.reference));
+        }
+    }
+    Ok(())
+}
+
+/// シンボルを機能へ置けるか。
+pub(crate) fn check_place(project: &Project, sheet_id: SheetId, entity_id: EntityId, key: Option<&str>) -> Result<()> {
+    let invalid = |m: String| Err(crate::CoreError::InvalidCommand(m));
+    let sheet = project.sheet(sheet_id).ok_or(crate::CoreError::SheetNotFound(sheet_id))?;
+    let Some(Entity::Symbol(s)) = sheet.entities.get(&entity_id) else {
+        return invalid(format!("シンボルがありません: {entity_id}"));
+    };
+    let (Some(used), Some(device)) =
+        (device_function::use_of(&s.symbol_id), s.device.and_then(|d| project.devices.get(&d)))
+    else {
+        return invalid(format!("機能へ置けないシンボルです: {}", s.reference));
+    };
+    let Some(key) = key else { return Ok(()) };
+    if !device.functions.iter().any(|f| f.key == key && used.fits(f, false)) {
+        return invalid(format!("{} にこのシンボルを置ける機能 {key} はありません", device.tag.product));
+    }
+    let taken = symbols(project).any(|(loc, o)| {
+        !project.sheets[loc.0].is_variant()
+            && !sheet.is_variant()
+            && o.id != entity_id
+            && o.device == s.device
+            && o.function.as_deref() == Some(key)
+    });
+    if taken {
+        return invalid(format!("機能 {key} はほかのシンボルが使っています"));
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -700,6 +816,9 @@ pub fn normalize(project: &mut Project) {
             table.project.devices.remove(&id);
         }
     }
+    // 機能の無いまま保存されたファイル (段階3より前) は、ここで読み順の番号が入る
+    let devices: Vec<DeviceId> = table.occupants.keys().copied().collect();
+    devices.into_iter().for_each(|id| table.sync_functions(id));
     sync_links(project, &mut Vec::new());
 }
 
@@ -764,7 +883,12 @@ fn class_changed(a: &SymbolInstance, b: &SymbolInstance) -> bool {
 }
 
 fn link_fields_differ(a: &SymbolInstance, b: &SymbolInstance) -> bool {
-    a.device != b.device
+    let template = |key: &str| {
+        device_function::use_of(&b.symbol_id).is_some() && a.attrs.get(key) != b.attrs.get(key)
+    };
+    template(crate::relay_xref::CONTACT_CONFIG_ATTR)
+        || template(device_function::TEMPLATE_ATTR)
+        || a.device != b.device
         || a.function != b.function
         || a.reference != b.reference
         || a.value != b.value
@@ -778,6 +902,14 @@ fn relink(table: &mut Table, changes: &[Change]) {
     let mut arriving: BTreeMap<(Option<DeviceId>, String), Vec<Loc>> = BTreeMap::new();
     let mut undecided: Vec<(Loc, DeviceId, bool, Option<DeviceId>, String)> = Vec::new();
     for change in changes {
+        // 機器idと機能を落として送る利用側では、機能も引き継ぐ (端子番号を変えない)
+        if let Some(before) = change.old.as_ref().filter(|b| b.function.is_some()) {
+            let s = symbol_mut(table.project, change.loc);
+            if s.device.is_none() && s.function.is_none() && before.reference.trim() == s.reference.trim() {
+                table.links.entry(change.loc).or_insert((None, None));
+                s.function = before.function.clone();
+            }
+        }
         let now = symbol(table.project, change.loc);
         let Some(tag) = table.defs.tag_of(now).map(str::to_string) else {
             table.link(change.loc, None);
@@ -852,6 +984,13 @@ fn relink(table: &mut Table, changes: &[Change]) {
     // 4. 機器の名前が変わったあとも前の参照記号のまま残る、整え案の写し
     for (tag, members) in leftovers.into_iter().filter(|(_, members)| !members.is_empty()) {
         join_each(table, &tag, &members);
+    }
+    for change in changes {
+        let now = symbol(table.project, change.loc);
+        let kept = change.old.as_ref().is_some_and(|b| b.device == now.device && b.function == now.function);
+        if !kept {
+            table.newcomers.insert(change.loc);
+        }
     }
 }
 

@@ -73,7 +73,7 @@ pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
                     }
                     let Some(def) = index.get(s) else { continue };
                     for (pin, at) in pin_positions(s, &def) {
-                        let label = instance_pin_label(s, &pin);
+                        let label = instance_pin_label(&project.devices, s, &pin);
                         for c in table.at(s.id, &pin, Some(&at)) {
                             // 同じ接続は、端子の左右の接続点や描き直しがあっても1行
                             if !seen.insert((label.clone(), c.id)) {

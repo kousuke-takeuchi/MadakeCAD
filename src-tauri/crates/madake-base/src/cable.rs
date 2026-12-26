@@ -17,6 +17,7 @@ use crate::geometry::Point;
 use crate::model::{Cable, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet};
 use crate::netlist::pin_positions;
 use crate::reports::csv_row;
+use crate::device_function::Devices;
 use crate::symbol::{sheet_symbol_defs, SymbolDef};
 
 /// ERC: ケーブルに割り当てた芯が芯数を超えている。
@@ -223,13 +224,13 @@ fn live_cores<'a>(sheet: &'a Sheet, c: &'a Cable) -> impl Iterator<Item = &'a cr
 }
 
 /// 配線の端にある機器の参照記号 (ピンの参照記号部分。ネットラベルならその名前)。
-fn end_devices(sheet: &Sheet, wires: &[&crate::model::Wire], first: bool) -> String {
+fn end_devices(devices: &Devices, sheet: &Sheet, wires: &[&crate::model::Wire], first: bool) -> String {
     let defs = sheet_symbol_defs(sheet);
     let mut out: Vec<String> = Vec::new();
     for w in wires {
         let end = if first { w.points.first() } else { w.points.last() };
         let Some(end) = end else { continue };
-        let label = endpoint_label(sheet, &defs, end);
+        let label = endpoint_label(devices, sheet, &defs, end);
         let device = label.split(':').next().unwrap_or("").trim().to_string();
         if !device.is_empty() && !out.contains(&device) {
             out.push(device);
@@ -247,10 +248,10 @@ pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
         for e in sheet.entities.values() {
             let Entity::Cable(c) = e else { continue };
             let (from, to) = if c.is_run() {
-                (run_end_devices(sheet, c, RunEnd::A), run_end_devices(sheet, c, RunEnd::B))
+                (run_end_devices(&project.devices, sheet, c, RunEnd::A), run_end_devices(&project.devices, sheet, c, RunEnd::B))
             } else {
                 let wires: Vec<&crate::model::Wire> = live_cores(sheet, c).collect();
-                (end_devices(sheet, &wires, true), end_devices(sheet, &wires, false))
+                (end_devices(&project.devices, sheet, &wires, true), end_devices(&project.devices, sheet, &wires, false))
             };
             let used = used_cores(sheet, c);
             rows.push((
@@ -544,7 +545,7 @@ pub fn effective_wire(sheet: &Sheet, w: &crate::model::Wire) -> crate::model::Wi
 /// 点`at`にある端子 (`参照記号:端子`) かラベル名 (ケーブル一覧の両端の機器を書くために使う)。
 ///
 /// ピンがあればピン (重なっていれば表記の辞書順で先のもの)、無ければラベル・印の名前、どちらも無ければ空。
-pub(crate) fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
+pub(crate) fn endpoint_label(devices: &Devices, sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
     let by_id = crate::symbol::DefIndex::new(defs);
     let mut pins: Vec<(String, EntityId, String, String)> = Vec::new();
     let mut names: Vec<String> = Vec::new();
@@ -570,7 +571,7 @@ pub(crate) fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> S
         }
     }
     match pins.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
-        Some((_, id, reference, no)) => crate::conn::end_ref(sheet, id, &reference, &no, None),
+        Some((_, id, reference, no)) => crate::conn::end_ref(devices, sheet, id, &reference, &no, None),
         None => names.into_iter().min().unwrap_or_default(),
     }
 }
@@ -607,7 +608,7 @@ fn used_cores(sheet: &Sheet, c: &Cable) -> usize {
 }
 
 /// 区間ケーブルの端`end`側の機器 (ピンの行き先は部品の参照記号、分岐の配線は反対側の端の機器)。
-fn run_end_devices(sheet: &Sheet, c: &Cable, end: RunEnd) -> String {
+fn run_end_devices(devices: &Devices, sheet: &Sheet, c: &Cable, end: RunEnd) -> String {
     let defs = sheet_symbol_defs(sheet);
     let mut out: Vec<String> = Vec::new();
     for core in &c.cores {
@@ -617,7 +618,7 @@ fn run_end_devices(sheet: &Sheet, c: &Cable, end: RunEnd) -> String {
                 _ => String::new(),
             },
             Some(CoreEnd::Wire { wire }) => breakout_far_point(sheet, c, end, *wire)
-                .map(|far| endpoint_label(sheet, &defs, &far))
+                .map(|far| endpoint_label(devices, sheet, &defs, &far))
                 .and_then(|label| label.split(':').next().map(|d| d.trim().to_string()))
                 .unwrap_or_default(),
             None => String::new(),

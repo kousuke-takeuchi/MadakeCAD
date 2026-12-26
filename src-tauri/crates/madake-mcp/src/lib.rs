@@ -1779,7 +1779,13 @@ impl MadakeMcp {
             engine
                 .project()
                 .sheet(sheet_id)
-                .and_then(|sheet| madake_core::pin_wiring::sheet_part_pins(sheet, id))
+                .and_then(|sheet| {
+                    let mut part = madake_core::pin_wiring::sheet_part_pins(sheet, id)?;
+                    if let Some(madake_core::model::Entity::Symbol(s)) = sheet.entities.get(&id) {
+                        madake_core::pin_wiring::name_part_terminals(&engine.project().devices, s, &mut part);
+                    }
+                    Some(part)
+                })
                 .map(|p| p.pins)
                 .unwrap_or_default()
         };
@@ -1837,7 +1843,7 @@ impl MadakeMcp {
             .project()
             .sheet(sheet_id)
             .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        let parts = madake_core::pin_wiring::find_parts(sheet, &sheet_symbol_defs(sheet), &key);
+        let parts = madake_core::pin_wiring::find_parts(&engine.project().devices, sheet, &sheet_symbol_defs(sheet), &key);
         json_ok(&serde_json::json!({ "parts": parts }))
     }
 
@@ -1880,6 +1886,7 @@ impl MadakeMcp {
                 let defs = sheet_symbol_defs(sheet);
                 for (i, c) in connections.into_iter().enumerate() {
                     let points = madake_core::pin_wiring::plan_connection(
+                        &engine.project().devices,
                         sheet,
                         &defs,
                         &c.from,
@@ -2075,7 +2082,7 @@ impl MadakeMcp {
             let mut working = sheet.clone();
             let mut planned = Vec::with_capacity(specs.len());
             for (i, spec) in specs.iter().enumerate() {
-                let plan = plan_cable_run(&working, &defs, spec).map_err(|e| {
+                let plan = plan_cable_run(&engine.project().devices, &working, &defs, spec).map_err(|e| {
                     let e = if single { e } else { format!("cables[{i}]: {e}。1本も引いていません") };
                     ErrorData::invalid_params(e, None)
                 })?;
@@ -2141,10 +2148,7 @@ impl MadakeMcp {
             .project()
             .sheet(sheet_id)
             .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        json_ok(&madake_core::netlist::extract_netlist(
-            sheet,
-            &sheet_symbol_defs(sheet),
-        ))
+        json_ok(&madake_core::device_function::named_netlist(engine.project(), sheet))
     }
 
     #[tool(
@@ -2163,10 +2167,7 @@ impl MadakeMcp {
         let sheet = project
             .sheet(id)
             .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        json_ok(&madake_core::verify::verify_sheet(
-            sheet,
-            &sheet_symbol_defs(sheet),
-        ))
+        json_ok(&madake_core::device_function::verify_sheet_named(project, sheet))
     }
 
     #[tool(
@@ -2513,7 +2514,8 @@ impl MadakeMcp {
             None => project.sheets.first(),
         }
         .ok_or_else(|| internal("sheet not found"))?;
-        let (sch, report) = madake_core::kicad::export_kicad_sch(sheet, &sheet_symbol_defs(sheet));
+        let (sch, report) = madake_core::kicad::export_project_kicad_sch(project, sheet.id, &sheet_symbol_defs(sheet))
+        .expect("シートは上で確かめた");
         std::fs::write(&p.path, sch).map_err(internal)?;
         json_ok(&serde_json::json!({ "written": p.path, "report": report }))
     }

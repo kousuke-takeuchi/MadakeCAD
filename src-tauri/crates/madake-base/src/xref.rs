@@ -531,7 +531,7 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
                 let sheet = project.sheet(m.sheet_id);
                 for p in &m.net.pins {
                     pins.insert(match sheet {
-                        Some(s) => end_ref(s, p.entity_id, &p.reference, &p.pin, p.contact.as_deref()),
+                        Some(s) => end_ref(&project.devices, s, p.entity_id, &p.reference, &p.pin, p.contact.as_deref()),
                         None => p.to_string(),
                     });
                 }

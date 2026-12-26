@@ -122,7 +122,7 @@ async fn get_netlist(
     }
     .ok_or_else(|| bad_request("sheet not found"))?;
     Ok(Json(serde_json::json!(
-        madake_core::netlist::extract_netlist(sheet, &sheet_symbol_defs(sheet))
+        madake_core::device_function::named_netlist(engine.project(), sheet)
     )))
 }
 
@@ -721,7 +721,8 @@ async fn post_export_kicad(
         None => project.sheets.first(),
     }
     .ok_or_else(|| bad_request("sheet not found"))?;
-    let (sch, report) = madake_core::kicad::export_kicad_sch(sheet, &sheet_symbol_defs(sheet));
+    let (sch, report) = madake_core::kicad::export_project_kicad_sch(project, sheet.id, &sheet_symbol_defs(sheet))
+        .expect("シートは上で確かめた");
     std::fs::write(&body.path, sch).map_err(bad_request)?;
     Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
 }
@@ -881,7 +882,7 @@ async fn get_verify(
             let sheet = project
                 .sheet(id)
                 .ok_or_else(|| bad_request("sheet not found"))?;
-            madake_core::verify::verify_sheet(sheet, &sheet_symbol_defs(sheet))
+            madake_core::device_function::verify_sheet_named(project, sheet)
         }
         None => madake_core::verify::verify_project(project),
     };
@@ -910,7 +911,7 @@ async fn get_verify_report(
             let sheet = project
                 .sheet(id)
                 .ok_or_else(|| bad_request("sheet not found"))?;
-            madake_core::verify::verify_sheet_report(sheet, &sheet_symbol_defs(sheet))
+            madake_core::device_function::verify_sheet_report_named(project, sheet)
         }
         None => madake_core::verify::verify_project_report(project),
     };

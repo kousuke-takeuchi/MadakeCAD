@@ -115,6 +115,8 @@ const PROJECT_CHECKS: &[&str] = &[
     "erc.coil_without_contact",
     "erc.contact_overflow",
     "erc.invalid_contact_config",
+    "device.function_unassigned",
+    "device.invalid_function_template",
     "erc.mate_one_sided",
     "erc.mate_pole_mismatch",
     "erc.mate_unknown",
@@ -590,6 +592,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(crate::port::port_label_diagnostics(project));
     // 1つの接続の配線で線色・線径・品番が違う
     diags.extend(crate::connection::conflict_diagnostics(charts.table()));
+    crate::device_function::name_terminals(project, &mut diags);
     let checks = if project.sheets.iter().any(|s| !s.is_panel()) {
         CheckCounts {
             drawing: SHEET_CHECKS.len() + PROJECT_CHECKS.len() + PANEL_CHECKS.len(),
@@ -1034,7 +1037,7 @@ const WIRE_NUMBER_DUPLICATE: &str = "wireno.duplicate_text";
 /// 1つのネットに違う線番がある、の診断コード。
 const WIRE_NUMBER_CONFLICT: &str = "wireno.net_has_two";
 /// 配線がピンの上を通り抜けて接続されている、の診断コード。
-const PIN_ON_WIRE: &str = "erc.pin_on_wire";
+pub(crate) const PIN_ON_WIRE: &str = "erc.pin_on_wire";
 /// ネットラベル競合の診断コード。シート単位・プロジェクト全体で共通。
 const LABEL_CONFLICT: &str = "erc.label_conflict";
 /// 参照記号の重複判定で、嵌合1極のプラグ/ソケットをまとめる分類名。
@@ -4883,7 +4886,7 @@ mod tests {
         assert_eq!(of_code(&diags, "wireno.net_has_two").len(), 1, "{diags:?}");
     }
 
-    const PIN_ON_WIRE: &str = "erc.pin_on_wire";
+    pub(crate) const PIN_ON_WIRE: &str = "erc.pin_on_wire";
 
     /// A wire drawn straight across a resistor pin is warned, naming the reference and the pin.
     /// 抵抗のピンの上を配線が通り抜けていると、参照記号とピン番号を挙げて警告します。

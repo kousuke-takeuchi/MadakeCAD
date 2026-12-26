@@ -30,10 +30,32 @@
 | `symbol_id` | 配置するシンボル。空だと画面から配置できません。 |
 | `rated_voltage`、`rated_current_a` | 定格電圧、定格電流 (A) |
 | `contact_config` | 接点構成（`2NO+2NC` の形式） |
+| `functions` | 端子の定義（JSONの文字列。{ref}`端子の定義 <parts-functions>`） |
 
 :::{warning}
 上書きでは、指定しなかった項目は空になります。変更するときは、すべての項目を指定してください。
 :::
+
+(parts-functions)=
+### 端子の定義
+
+リレーと電磁接触器の実際の端子番号を登録します。種類（`kind`）と端子番号（`terminals`）の一覧です。
+
+```text
+[{"kind":"coil","terminals":["A1","A2"]},
+ {"kind":"main_pole","terminals":["1/L1","2/T1","3/L2","4/T2","5/L3","6/T3"]},
+ {"kind":"contact_no","terminals":["13","14"]},
+ {"kind":"contact_nc","terminals":["21","22"]}]
+```
+
+| `kind` | 対象のシンボル | `terminals` の順 |
+|---|---|---|
+| `coil` | リレーコイル | 2つ |
+| `contact_no`、`contact_nc` | a接点、b接点 | 2つ |
+| `contact_co` | c接点 | 共通、a側、b側の3つ |
+| `main_pole` | 電磁接触器の主接点(3極) | 1極目の1次、2次から順に6つ |
+
+形式に誤りがある内容は、登録できません。
 
 3Dモデルのファイルは、画面で登録できます（{doc}`/how-to/parts/model-3d`）。
 

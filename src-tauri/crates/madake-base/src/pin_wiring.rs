@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 
+use crate::device_function::Devices;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Sheet, SymbolInstance};
 use crate::netlist::{rotate_local, segment_distance, transform_local, CONNECT_EPS};
@@ -24,6 +25,9 @@ pub struct PinInfo {
     /// ポートの接点 (空なら出さない)。
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub contacts: Vec<String>,
+    /// 実際の端子番号 (`number`と違うときだけ。[`crate::device_function`])。ピンの指定に使える。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
 }
 
 /// 配置済み部品1個のピン一覧と外形。
@@ -73,6 +77,7 @@ pub fn part_pins(inst: &SymbolInstance, def: &SymbolDef) -> PartPins {
                 y: at.y,
                 dir: world_dir(pin.dir, inst),
                 contacts: pin.contacts.clone(),
+                terminal: None,
             }
         })
         .collect();
@@ -85,8 +90,16 @@ pub fn part_pins(inst: &SymbolInstance, def: &SymbolDef) -> PartPins {
     }
 }
 
+/// 機能を持つ接点・コイルのピンに、端子番号を添える。
+pub fn name_part_terminals(devices: &Devices, inst: &SymbolInstance, part: &mut PartPins) {
+    let Some(labels) = crate::device_function::pin_labels(devices, inst) else { return };
+    for pin in &mut part.pins {
+        pin.terminal = labels.iter().find(|(raw, _)| *raw == pin.number).map(|(_, label)| label.clone());
+    }
+}
+
 /// シート上の部品を参照記号 (完全一致) か entity id で探す。entity id順に返す。
-pub fn find_parts(sheet: &Sheet, defs: &[SymbolDef], key: &str) -> Vec<PartPins> {
+pub fn find_parts(devices: &Devices, sheet: &Sheet, defs: &[SymbolDef], key: &str) -> Vec<PartPins> {
     let by_id = key.parse::<EntityId>().ok();
     sheet
         .entities
@@ -95,7 +108,11 @@ pub fn find_parts(sheet: &Sheet, defs: &[SymbolDef], key: &str) -> Vec<PartPins>
             Entity::Symbol(s) if Some(s.id) == by_id || s.reference == key => Some(s),
             _ => None,
         })
-        .filter_map(|s| instance_symbol_def(s, defs).map(|def| part_pins(s, &def)))
+        .filter_map(|s| {
+            let mut part = part_pins(s, &*instance_symbol_def(s, defs)?);
+            name_part_terminals(devices, s, &mut part);
+            Some(part)
+        })
         .collect()
 }
 
@@ -126,13 +143,18 @@ pub struct ResolvedPin {
 
 /// ピン指定を解決する。最後の「.」で参照記号 (またはentity id) とピンに分け、
 /// ピンは番号で探してから名前で探す。エラーの文には直すための候補を添える。
-pub fn resolve_pin(sheet: &Sheet, defs: &[SymbolDef], spec: &str) -> Result<ResolvedPin, String> {
+pub fn resolve_pin(
+    devices: &Devices,
+    sheet: &Sheet,
+    defs: &[SymbolDef],
+    spec: &str,
+) -> Result<ResolvedPin, String> {
     let Some((key, pin)) = spec.rsplit_once('.') else {
         return Err(format!(
             "ピン指定「{spec}」は「参照記号.ピン」の形で書く (例: U1.SDA、J1.2)"
         ));
     };
-    let parts = find_parts(sheet, defs, key);
+    let parts = find_parts(devices, sheet, defs, key);
     if parts.is_empty() {
         return Err(format!(
             "参照記号「{key}」の部品がシートにありません。シート上の参照記号: {}",
@@ -149,7 +171,11 @@ pub fn resolve_pin(sheet: &Sheet, defs: &[SymbolDef], spec: &str) -> Result<Reso
     };
     let mut hits: Vec<(&PartPins, &PinInfo)> = Vec::new();
     for part in &parts {
-        let mut matches: Vec<&PinInfo> = part.pins.iter().filter(|x| x.number == pin).collect();
+        // 端子番号を先に見て、無ければシンボルのピン番号 (以前の指定) を見る
+        let mut matches: Vec<&PinInfo> = part.pins.iter().filter(|x| x.terminal.as_deref() == Some(pin)).collect();
+        if matches.is_empty() {
+            matches = part.pins.iter().filter(|x| x.number == pin).collect();
+        }
         if matches.is_empty() {
             matches = part.pins.iter().filter(|x| x.name == pin).collect();
         }
@@ -180,7 +206,9 @@ pub fn resolve_pin(sheet: &Sheet, defs: &[SymbolDef], spec: &str) -> Result<Reso
                 .iter()
                 .flat_map(|part| part.pins.iter())
                 .map(|x| {
-                    if x.name.is_empty() {
+                    if let Some(t) = &x.terminal {
+                        t.clone()
+                    } else if x.name.is_empty() {
                         x.number.clone()
                     } else {
                         format!("{}({})", x.number, x.name)
@@ -198,9 +226,12 @@ pub fn resolve_pin(sheet: &Sheet, defs: &[SymbolDef], spec: &str) -> Result<Reso
             pin: (*info).clone(),
         }),
         many => Err(format!(
-            "参照記号「{key}」の部品が複数あり、どれにもピン「{pin}」があります。entity idで指定し直す: {}",
+            "参照記号「{key}」の部品が複数あり、どれにもピン「{pin}」があります。端子番号かentity idで指定し直す: {}",
             many.iter()
-                .map(|(part, _)| format!("{}.{pin}", part.entity_id))
+                .map(|(part, info)| match &info.terminal {
+                    Some(t) => format!("{}.{t}", part.reference),
+                    None => format!("{}.{pin}", part.entity_id),
+                })
                 .collect::<Vec<_>>()
                 .join(", ")
         )),
@@ -287,14 +318,15 @@ pub fn route(
 
 /// ピン指定2つから配線の頂点列を決める (connect_pins の中身)。
 pub fn plan_connection(
+    devices: &Devices,
     sheet: &Sheet,
     defs: &[SymbolDef],
     from: &str,
     to: &str,
     via: &[Point],
 ) -> Result<Vec<Point>, String> {
-    let a = resolve_pin(sheet, defs, from)?;
-    let b = resolve_pin(sheet, defs, to)?;
+    let a = resolve_pin(devices, sheet, defs, from)?;
+    let b = resolve_pin(devices, sheet, defs, to)?;
     let (pa, pb) = (Point::new(a.pin.x, a.pin.y), Point::new(b.pin.x, b.pin.y));
     if a.entity_id == b.entity_id && pa.distance_to(&pb) < EPS {
         return Err(format!("from と to が同じピンです ({from})"));
@@ -545,13 +577,13 @@ mod tests {
         let second_id = second.id;
         let sheet = sheet_with(vec![first, second]);
         let defs = sheet_symbol_defs(&sheet);
-        let hit = resolve_pin(&sheet, &defs, "J7.5#1").expect("pole 5 resolves");
+        let hit = resolve_pin(&Default::default(), &sheet, &defs, "J7.5#1").expect("pole 5 resolves");
         assert_eq!((hit.entity_id, hit.pin.number.as_str()), (second_id, "5"));
         assert_eq!((hit.pin.x, hit.pin.y), (47.5, 80.0));
-        let parts = find_parts(&sheet, &defs, &second_id.to_string());
+        let parts = find_parts(&Default::default(), &sheet, &defs, &second_id.to_string());
         let keys: Vec<&str> = parts[0].pins.iter().map(|p| p.number.as_str()).collect();
         assert_eq!(keys, ["5", "5"]);
-        assert!(resolve_pin(&sheet, &defs, "J7.1#1").is_err(), "no contact has the pole 1");
+        assert!(resolve_pin(&Default::default(), &sheet, &defs, "J7.1#1").is_err(), "no contact has the pole 1");
     }
 
     /// A block's named pins are reported with their numbers, names, outside positions and the rounded outline.
@@ -560,7 +592,7 @@ mod tests {
     fn block_pins_and_outline_are_reported() {
         let b = block("CTRL1", 100.0, 50.0);
         let sheet = sheet_with(vec![b.clone()]);
-        let parts = find_parts(&sheet, &sheet_symbol_defs(&sheet), "CTRL1");
+        let parts = find_parts(&Default::default(), &sheet, &sheet_symbol_defs(&sheet), "CTRL1");
         assert_eq!(parts.len(), 1);
         let p = &parts[0];
         assert_eq!(p.entity_id, b.id);
@@ -582,11 +614,11 @@ mod tests {
         let b = inst("connector_socket", 10.0, 30.0, 0, false, "J2");
         let sheet = sheet_with(vec![a.clone(), b.clone()]);
         let defs = sheet_symbol_defs(&sheet);
-        assert_eq!(find_parts(&sheet, &defs, "J2").len(), 2);
-        let by_id = find_parts(&sheet, &defs, &a.id.to_string());
+        assert_eq!(find_parts(&Default::default(), &sheet, &defs, "J2").len(), 2);
+        let by_id = find_parts(&Default::default(), &sheet, &defs, &a.id.to_string());
         assert_eq!(by_id.len(), 1);
         assert_eq!(by_id[0].entity_id, a.id);
-        assert!(find_parts(&sheet, &defs, "J9").is_empty());
+        assert!(find_parts(&Default::default(), &sheet, &defs, "J9").is_empty());
     }
 
     fn p(x: f64, y: f64) -> Point {
@@ -602,17 +634,17 @@ mod tests {
         let sheet = sheet_with(vec![b.clone(), dotted]);
         let defs = sheet_symbol_defs(&sheet);
         assert_eq!(
-            resolve_pin(&sheet, &defs, "CTRL1.IN1").unwrap().pin.number,
+            resolve_pin(&Default::default(), &sheet, &defs, "CTRL1.IN1").unwrap().pin.number,
             "IN1"
         );
-        let by_name = resolve_pin(&sheet, &defs, "CTRL1.出力1").unwrap();
+        let by_name = resolve_pin(&Default::default(), &sheet, &defs, "CTRL1.出力1").unwrap();
         assert_eq!(by_name.pin.number, "OUT1");
         assert_eq!(by_name.entity_id, b.id);
         assert_eq!(
-            resolve_pin(&sheet, &defs, "X1.A.IN1").unwrap().reference,
+            resolve_pin(&Default::default(), &sheet, &defs, "X1.A.IN1").unwrap().reference,
             "X1.A"
         );
-        let by_id = resolve_pin(&sheet, &defs, &format!("{}.IN1", b.id)).unwrap();
+        let by_id = resolve_pin(&Default::default(), &sheet, &defs, &format!("{}.IN1", b.id)).unwrap();
         assert_eq!(by_id.entity_id, b.id);
     }
 
@@ -624,16 +656,16 @@ mod tests {
         let b = inst("connector_socket", 10.0, 30.0, 0, false, "J2");
         let sheet = sheet_with(vec![block("CTRL1", 100.0, 50.0), a.clone(), b.clone()]);
         let defs = sheet_symbol_defs(&sheet);
-        let no_dot = resolve_pin(&sheet, &defs, "CTRL1").unwrap_err();
+        let no_dot = resolve_pin(&Default::default(), &sheet, &defs, "CTRL1").unwrap_err();
         assert!(no_dot.contains("参照記号.ピン"), "{no_dot}");
-        let missing = resolve_pin(&sheet, &defs, "CTRL2.IN1").unwrap_err();
+        let missing = resolve_pin(&Default::default(), &sheet, &defs, "CTRL2.IN1").unwrap_err();
         assert!(missing.contains("CTRL1"), "{missing}");
-        let no_pin = resolve_pin(&sheet, &defs, "CTRL1.IN9").unwrap_err();
+        let no_pin = resolve_pin(&Default::default(), &sheet, &defs, "CTRL1.IN9").unwrap_err();
         assert!(
             no_pin.contains("IN1") && no_pin.contains("入力1"),
             "{no_pin}"
         );
-        let ambiguous = resolve_pin(&sheet, &defs, "J2.1").unwrap_err();
+        let ambiguous = resolve_pin(&Default::default(), &sheet, &defs, "J2.1").unwrap_err();
         assert!(
             ambiguous.contains(&a.id.to_string()) && ambiguous.contains(&b.id.to_string()),
             "{ambiguous}"
@@ -789,9 +821,9 @@ mod tests {
         );
         let sheet = sheet_with(vec![ctrl, target]);
         let defs = sheet_symbol_defs(&sheet);
-        let err = plan_connection(&sheet, &defs, "CTRL1.IN1", "U2.1", &[]).unwrap_err();
+        let err = plan_connection(&Default::default(), &sheet, &defs, "CTRL1.IN1", "U2.1", &[]).unwrap_err();
         assert!(err.contains("CTRL1.OUT1"), "{err}");
-        let ok = plan_connection(&sheet, &defs, "CTRL1.OUT1", "U2.1", &[]).unwrap();
+        let ok = plan_connection(&Default::default(), &sheet, &defs, "CTRL1.OUT1", "U2.1", &[]).unwrap();
         assert_eq!(ok.len(), 2);
     }
 
@@ -801,7 +833,7 @@ mod tests {
     fn wiring_a_pin_to_itself_is_refused() {
         let sheet = sheet_with(vec![block("CTRL1", 100.0, 50.0)]);
         let defs = sheet_symbol_defs(&sheet);
-        let err = plan_connection(&sheet, &defs, "CTRL1.IN1", "CTRL1.入力1", &[]).unwrap_err();
+        let err = plan_connection(&Default::default(), &sheet, &defs, "CTRL1.IN1", "CTRL1.入力1", &[]).unwrap_err();
         assert!(err.contains("同じピン"), "{err}");
     }
 
@@ -812,13 +844,13 @@ mod tests {
         let tb = inst("terminal_block_2p", 50.0, 50.0, 0, false, "TB1");
         let sheet = sheet_with(vec![tb]);
         let defs = sheet_symbol_defs(&sheet);
-        let err = resolve_pin(&sheet, &defs, "TB1.1").unwrap_err();
+        let err = resolve_pin(&Default::default(), &sheet, &defs, "TB1.1").unwrap_err();
         assert!(err.contains("TB1.1#1") && err.contains("TB1.1#2"), "{err}");
-        let left = resolve_pin(&sheet, &defs, "TB1.1#1").unwrap();
-        let right = resolve_pin(&sheet, &defs, "TB1.1#2").unwrap();
+        let left = resolve_pin(&Default::default(), &sheet, &defs, "TB1.1#1").unwrap();
+        let right = resolve_pin(&Default::default(), &sheet, &defs, "TB1.1#2").unwrap();
         assert!(left.pin.x < right.pin.x);
         assert_eq!(right.pin.dir, PinDir::Right);
-        assert!(resolve_pin(&sheet, &defs, "TB1.1#3").is_err());
+        assert!(resolve_pin(&Default::default(), &sheet, &defs, "TB1.1#3").is_err());
     }
 
     /// On a block with a feed-through pin, the bare number is refused with both choices; "#1" is the left pin and "#2" the right pin.
@@ -832,10 +864,10 @@ mod tests {
         );
         let sheet = sheet_with(vec![cn]);
         let defs = sheet_symbol_defs(&sheet);
-        let err = resolve_pin(&sheet, &defs, "CN1.1").unwrap_err();
+        let err = resolve_pin(&Default::default(), &sheet, &defs, "CN1.1").unwrap_err();
         assert!(err.contains("CN1.1#1") && err.contains("CN1.1#2"), "{err}");
-        let left = resolve_pin(&sheet, &defs, "CN1.1#1").unwrap();
-        let right = resolve_pin(&sheet, &defs, "CN1.1#2").unwrap();
+        let left = resolve_pin(&Default::default(), &sheet, &defs, "CN1.1#1").unwrap();
+        let right = resolve_pin(&Default::default(), &sheet, &defs, "CN1.1#2").unwrap();
         assert_eq!(left.pin.dir, PinDir::Left);
         assert_eq!(right.pin.dir, PinDir::Right);
         assert!(left.pin.x < right.pin.x);
@@ -905,15 +937,15 @@ mod tests {
         let r = inst("resistor", 150.0, 50.0, 0, false, "R1");
         let sheet = sheet_with(vec![b, r]);
         let defs = sheet_symbol_defs(&sheet);
-        let parts = find_parts(&sheet, &defs, "U1");
+        let parts = find_parts(&Default::default(), &sheet, &defs, "U1");
         let keys: Vec<&str> = parts[0].pins.iter().map(|p| p.number.as_str()).collect();
         assert_eq!(keys, ["EN", "SDA", "OUT"]);
         assert!(parts[0].pins.iter().all(|p| p.name == p.number));
-        let pin = resolve_pin(&sheet, &defs, "U1.SDA").unwrap();
+        let pin = resolve_pin(&Default::default(), &sheet, &defs, "U1.SDA").unwrap();
         assert_eq!(pin.pin.number, "SDA");
-        let points = plan_connection(&sheet, &defs, "U1.OUT", "R1.1", &[]).unwrap();
+        let points = plan_connection(&Default::default(), &sheet, &defs, "U1.OUT", "R1.1", &[]).unwrap();
         assert!(points.len() >= 2);
-        let err = resolve_pin(&sheet, &defs, "U1.IN").expect_err("見出しの行はピンではない");
+        let err = resolve_pin(&Default::default(), &sheet, &defs, "U1.IN").expect_err("見出しの行はピンではない");
         assert!(err.contains("EN") && err.contains("SDA"), "{err}");
     }
 }

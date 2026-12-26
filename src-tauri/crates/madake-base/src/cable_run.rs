@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::geometry::Point;
 use crate::model::{Cable, CableCore, CableShield, CoreEnd, Entity, NetLabel, Sheet, Wire};
+use crate::device_function::Devices;
 use crate::pin_wiring::{find_parts, pins_on_route, resolve_pin, route, ResolvedPin, ROUTE_GRID};
 use crate::symbol::{PinDir, SymbolDef};
 
@@ -150,7 +151,7 @@ struct SidePlan {
 }
 
 /// 1本線のケーブルを計画する。シートは変えない。
-pub fn plan_cable_run(sheet: &Sheet, defs: &[SymbolDef], spec: &CableRunSpec) -> Result<PlannedCable, String> {
+pub fn plan_cable_run(devices: &Devices, sheet: &Sheet, defs: &[SymbolDef], spec: &CableRunSpec) -> Result<PlannedCable, String> {
     if spec.cores.is_empty() {
         return Err("cores に芯を1本以上書く".into());
     }
@@ -165,16 +166,16 @@ pub fn plan_cable_run(sheet: &Sheet, defs: &[SymbolDef], spec: &CableRunSpec) ->
     // ラベルで終える端は区間の向きを相手の端から決めるので、ピンの端を先に計画する
     // 経由点があれば区間は最初 (a 側) / 最後 (b 側) の経由点へ向かって出る
     let via = spec.via.as_deref().unwrap_or_default();
-    let a_first = if spec.a.labels.is_none() { Some(plan_side(sheet, defs, spec, "a", &spec.a, None)?) } else { None };
+    let a_first = if spec.a.labels.is_none() { Some(plan_side(devices, sheet, defs, spec, "a", &spec.a, None)?) } else { None };
     let toward_b = via
         .last()
         .copied()
         .or(a_first.as_ref().map(|p| p.at))
         .or(spec.a.breakout_at.map(|p| p.snapped(ROUTE_GRID)));
-    let b = plan_side(sheet, defs, spec, "b", &spec.b, toward_b)?;
+    let b = plan_side(devices, sheet, defs, spec, "b", &spec.b, toward_b)?;
     let a = match a_first {
         Some(a) => a,
-        None => plan_side(sheet, defs, spec, "a", &spec.a, Some(via.first().copied().unwrap_or(b.at)))?,
+        None => plan_side(devices, sheet, defs, spec, "a", &spec.a, Some(via.first().copied().unwrap_or(b.at)))?,
     };
     let run = route(a.at, a.dir, b.at, b.dir, spec.via.as_deref().unwrap_or_default());
     if run.len() < 2 {
@@ -241,6 +242,7 @@ fn occurrence(spec: &str) -> Option<u32> {
 
 /// 端の指定をピンの並び (解決結果, 何番目) にする。
 fn side_pins(
+    devices: &Devices,
     sheet: &Sheet,
     defs: &[SymbolDef],
     name: &str,
@@ -254,12 +256,12 @@ fn side_pins(
                     Some(p) if !spec.contains('.') => format!("{p}.{spec}"),
                     _ => spec.clone(),
                 };
-                let r = resolve_pin(sheet, defs, &full).map_err(|e| format!("{name} 側 {full}: {e}"))?;
+                let r = resolve_pin(devices, sheet, defs, &full).map_err(|e| format!("{name} 側 {full}: {e}"))?;
                 Ok((r, occurrence(&full)))
             })
             .collect(),
         (None, Some(part)) => {
-            let parts = find_parts(sheet, defs, part);
+            let parts = find_parts(devices, sheet, defs, part);
             let [one] = parts.as_slice() else {
                 return Err(format!(
                     "{name} 側の部品「{part}」が{}個あります。1つに決まる参照記号か entity id を書く",
@@ -286,6 +288,7 @@ fn side_pins(
 }
 
 fn plan_side(
+    devices: &Devices,
     sheet: &Sheet,
     defs: &[SymbolDef],
     spec: &CableRunSpec,
@@ -296,7 +299,7 @@ fn plan_side(
     if let Some(names) = &side.labels {
         return plan_label_side(sheet, defs, spec, name, side, names, toward);
     }
-    let pins = side_pins(sheet, defs, name, side)?;
+    let pins = side_pins(devices, sheet, defs, name, side)?;
     // ポートのピン1本 (接点を持つピン) なら、芯を接点へ対応させてそのピンに着ける
     if let Some(port) = port_side(spec, name, side, &pins)? {
         return Ok(port);
@@ -599,6 +602,7 @@ mod tests {
         let mut sheet = board_and_plug();
         let defs = sheet_symbol_defs(&sheet);
         let planned = plan_cable_run(
+            &Default::default(),
             &sheet,
             &defs,
             &spec(serde_json::json!({
@@ -633,6 +637,7 @@ mod tests {
         insert(&mut sheet, Entity::Symbol(connector(3, "J2", 150.0, 50.0, true)));
         let defs = sheet_symbol_defs(&sheet);
         let planned = plan_cable_run(
+            &Default::default(),
             &sheet,
             &defs,
             &spec(serde_json::json!({
@@ -674,6 +679,7 @@ mod tests {
         insert(&mut sheet, Entity::Symbol(connector(3, "J2", 150.0, 50.0, true)));
         let defs = sheet_symbol_defs(&sheet);
         let ok = plan_cable_run(
+            &Default::default(),
             &sheet,
             &defs,
             &spec(serde_json::json!({
@@ -685,6 +691,7 @@ mod tests {
         .unwrap();
         assert_eq!(ok.ends[0][0], "CTRL1.1");
         let err = plan_cable_run(
+            &Default::default(),
             &sheet,
             &defs,
             &spec(serde_json::json!({
@@ -704,6 +711,7 @@ mod tests {
         let sheet = board_and_plug();
         let defs = sheet_symbol_defs(&sheet);
         let err = plan_cable_run(
+            &Default::default(),
             &sheet,
             &defs,
             &spec(serde_json::json!({
@@ -727,6 +735,7 @@ mod tests {
         let tb = insert(&mut sheet, Entity::Symbol(tb));
         let defs = sheet_symbol_defs(&sheet);
         let by_part = plan_cable_run(
+            &Default::default(),
             &sheet,
             &defs,
             &spec(serde_json::json!({
@@ -739,6 +748,7 @@ mod tests {
         assert_eq!(by_part.cable.cores[2].end_b, Some(CoreEnd::Pin { part: tb, pin: "3".into(), index: None, contact: None }));
         assert_eq!(by_part.cable.run.last().unwrap().x, 97.5);
         let right = plan_cable_run(
+            &Default::default(),
             &sheet,
             &defs,
             &spec(serde_json::json!({
@@ -766,10 +776,10 @@ mod tests {
                 "b": {"part": "USB1", "style": "single"}
             }))
         };
-        let behind = plan_cable_run(&sheet, &defs, &lte(serde_json::json!({"x": 50.0, "y": 100.0}))).unwrap_err();
+        let behind = plan_cable_run(&Default::default(), &sheet, &defs, &lte(serde_json::json!({"x": 50.0, "y": 100.0}))).unwrap_err();
         assert!(behind.contains("breakout_at"), "{behind}");
         insert(&mut sheet, Entity::Wire(crate::cable::test_support::wire(&[(65.0, 92.5), (65.0, 80.0)])));
-        let on_wire = plan_cable_run(&sheet, &defs, &lte(serde_json::Value::Null)).unwrap_err();
+        let on_wire = plan_cable_run(&Default::default(), &sheet, &defs, &lte(serde_json::Value::Null)).unwrap_err();
         assert!(on_wire.contains("breakout_at"), "{on_wire}");
     }
 
@@ -799,7 +809,7 @@ mod tests {
     fn breakout_wires_end_at_net_labels() {
         let mut sheet = board_and_plug();
         let defs = sheet_symbol_defs(&sheet);
-        let planned = plan_cable_run(&sheet, &defs, &label_spec(serde_json::json!({}))).unwrap();
+        let planned = plan_cable_run(&Default::default(), &sheet, &defs, &label_spec(serde_json::json!({}))).unwrap();
         assert_eq!(planned.wires.len(), 4);
         assert_eq!(planned.labels.len(), 4);
         for (i, name) in ["VBUS", "D-", "D+", "GND"].iter().enumerate() {
@@ -857,13 +867,13 @@ mod tests {
     fn bad_label_sides_are_refused() {
         let sheet = board_and_plug();
         let defs = sheet_symbol_defs(&sheet);
-        let single = plan_cable_run(&sheet, &defs, &label_spec(serde_json::json!({"style": "single"}))).unwrap_err();
+        let single = plan_cable_run(&Default::default(), &sheet, &defs, &label_spec(serde_json::json!({"style": "single"}))).unwrap_err();
         assert!(single.contains("labels") && single.contains("single"), "{single}");
-        let count = plan_cable_run(&sheet, &defs, &label_spec(serde_json::json!({"labels": ["A", "B"]}))).unwrap_err();
+        let count = plan_cable_run(&Default::default(), &sheet, &defs, &label_spec(serde_json::json!({"labels": ["A", "B"]}))).unwrap_err();
         assert!(count.contains("ラベル") && count.contains("2") && count.contains("4"), "{count}");
-        let both = plan_cable_run(&sheet, &defs, &label_spec(serde_json::json!({"part": "J45"}))).unwrap_err();
+        let both = plan_cable_run(&Default::default(), &sheet, &defs, &label_spec(serde_json::json!({"part": "J45"}))).unwrap_err();
         assert!(both.contains("labels") && both.contains("pins"), "{both}");
-        let none = plan_cable_run(&sheet, &defs, &label_spec(serde_json::json!({"breakout_at": null}))).unwrap_err();
+        let none = plan_cable_run(&Default::default(), &sheet, &defs, &label_spec(serde_json::json!({"breakout_at": null}))).unwrap_err();
         assert!(none.contains("breakout_at"), "{none}");
     }
 
@@ -874,6 +884,7 @@ mod tests {
         let mut sheet = board_and_plug();
         let defs = sheet_symbol_defs(&sheet);
         let planned = plan_cable_run(
+            &Default::default(),
             &sheet,
             &defs,
             &spec(serde_json::json!({
@@ -910,7 +921,7 @@ mod tests {
         let names = ["LTE_VBUS_SENSE", "LTE_DM_LONG_NAME", "LTE_DP_LONG_NAME", "LTE_GND_RETURN"];
         let mut s = label_spec(serde_json::json!({"labels": names, "breakout_at": {"x": 120.0, "y": 100.0}}));
         s.via = Some(vec![Point::new(120.0, 150.0)]);
-        let planned = plan_cable_run(&sheet, &defs, &s).unwrap();
+        let planned = plan_cable_run(&Default::default(), &sheet, &defs, &s).unwrap();
         // 経由点が真下なので区間は下へ出て、ラベルの配線は上へ向かう
         assert_eq!(planned.cable.run[0], Point::new(120.0, 100.0));
         assert_eq!(planned.cable.run[1], Point::new(120.0, 150.0));
@@ -935,7 +946,7 @@ mod tests {
     fn duplicate_label_names_are_refused() {
         let sheet = board_and_plug();
         let defs = sheet_symbol_defs(&sheet);
-        let err = plan_cable_run(&sheet, &defs, &label_spec(serde_json::json!({"labels": ["A", "B", " A", "C"]}))).unwrap_err();
+        let err = plan_cable_run(&Default::default(), &sheet, &defs, &label_spec(serde_json::json!({"labels": ["A", "B", " A", "C"]}))).unwrap_err();
         assert!(err.contains("A") && err.contains("labels") && err.contains("重複"), "{err}");
     }
 
@@ -955,7 +966,7 @@ mod tests {
     fn a_side_lands_on_one_port_pin_by_contact_name() {
         let mut sheet = board_and_port();
         let defs = sheet_symbol_defs(&sheet);
-        let planned = plan_cable_run(&sheet, &defs, &spec(serde_json::json!({
+        let planned = plan_cable_run(&Default::default(), &sheet, &defs, &spec(serde_json::json!({
             "cores": ["GND", "D-", "D+", "VBUS"],
             "a": {"part": "J45", "style": "multi"},
             "b": {"pins": ["39.U3"], "style": "single"}
@@ -988,7 +999,7 @@ mod tests {
         }));
         let defs = sheet_symbol_defs(&sheet);
         let dotted: Vec<String> = USB.iter().map(|c| format!("USB_MIC.{c}")).collect();
-        let planned = plan_cable_run(&sheet, &defs, &label_spec(serde_json::json!({"labels": dotted}))).unwrap();
+        let planned = plan_cable_run(&Default::default(), &sheet, &defs, &label_spec(serde_json::json!({"labels": dotted}))).unwrap();
         for e in planned.entities() {
             insert(&mut sheet, e);
         }
@@ -1006,7 +1017,7 @@ mod tests {
         let sheet = board_and_port();
         let defs = sheet_symbol_defs(&sheet);
         let plan = |cores: serde_json::Value, style: &str| {
-            plan_cable_run(&sheet, &defs, &spec(serde_json::json!({
+            plan_cable_run(&Default::default(), &sheet, &defs, &spec(serde_json::json!({
                 "cores": cores, "a": {"part": "J45", "style": "multi"}, "b": {"pins": ["39.U3"], "style": style}
             })))
         };
@@ -1016,7 +1027,7 @@ mod tests {
         assert!(partial.contains("VBUS, D-, D+, GND"), "{partial}");
         let multi = plan(serde_json::json!(["VBUS", "D-", "D+", "GND"]), "multi").unwrap_err();
         assert!(multi.contains("single"), "{multi}");
-        let subset = plan_cable_run(&sheet, &defs, &spec(serde_json::json!({
+        let subset = plan_cable_run(&Default::default(), &sheet, &defs, &spec(serde_json::json!({
             "cores": ["VBUS", "GND"], "a": {"pins": ["J45.1", "J45.4"], "style": "multi"}, "b": {"pins": ["39.U3"], "style": "single"}
         })))
         .unwrap();

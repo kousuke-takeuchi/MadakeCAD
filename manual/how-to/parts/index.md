@@ -8,6 +8,7 @@
 :maxdepth: 1
 
 place
+contact-terminals
 part-number
 wire-parts
 search

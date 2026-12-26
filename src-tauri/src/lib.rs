@@ -439,10 +439,7 @@ fn get_netlist(
         .project()
         .sheet(sheet_id)
         .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    Ok(madake_core::netlist::extract_netlist(
-        sheet,
-        &sheet_symbol_defs(sheet),
-    ))
+    Ok(madake_core::device_function::named_netlist(engine.project(), sheet))
 }
 
 #[tauri::command]
@@ -545,10 +542,7 @@ fn run_verification(
     let sheet = project
         .sheet(id)
         .ok_or_else(|| format!("sheet not found: {id}"))?;
-    Ok(madake_core::verify::verify_sheet(
-        sheet,
-        &sheet_symbol_defs(sheet),
-    ))
+    Ok(madake_core::device_function::verify_sheet_named(project, sheet))
 }
 
 /// `run_verification` の指摘に、回路計算の状態と計算の前提、計算したときの図面のrevisionを添えて返す。
@@ -566,7 +560,7 @@ fn run_verification_report(
             let sheet = project
                 .sheet(id)
                 .ok_or_else(|| format!("sheet not found: {id}"))?;
-            madake_core::verify::verify_sheet_report(sheet, &sheet_symbol_defs(sheet))
+            madake_core::device_function::verify_sheet_report_named(project, sheet)
         }
     };
     Ok(madake_mcp::link_api::AtRevision { revision, result: report })
@@ -615,11 +609,12 @@ fn export_kicad(
     path: String,
 ) -> Result<madake_core::ExportReport, String> {
     let engine = state.doc.engine.lock().unwrap();
-    let sheet = engine
-        .project()
+    let project = engine.project();
+    let sheet = project
         .sheet(sheet_id)
         .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    let (sch, report) = madake_core::kicad::export_kicad_sch(sheet, &sheet_symbol_defs(sheet));
+    let (sch, report) = madake_core::kicad::export_project_kicad_sch(project, sheet.id, &sheet_symbol_defs(sheet))
+        .expect("シートは上で確かめた");
     std::fs::write(&path, sch).map_err(|e| e.to_string())?;
     Ok(report)
 }

@@ -9,6 +9,7 @@
 
 use crate::model::{Entity, EntityId, Project, Sheet, SymbolInstance};
 use crate::symbol::SymbolDef;
+use crate::device_function::Devices;
 use crate::terminal_chart::{is_terminal_block, TerminalLabels};
 
 impl Project {
@@ -30,23 +31,26 @@ impl Project {
 
 /// 配置済みシンボルの端子`raw_pin` (シンボル定義のピン番号) の、帳票に書く表記。
 ///
+/// - リレーの接点・コイル、主接点: 置かれている機能の端子番号 ([`crate::device_function`])
 /// - 端子台: 端子番号の振り直し (`attrs["terminal_numbers"]`) があればその表示ラベル
 /// - プラグ・ソケット: 極番号 (`attrs["pole"]`) があればその極番号
 /// - それ以外: ピン番号のまま
-pub fn instance_pin_label(inst: &SymbolInstance, raw_pin: &str) -> String {
+pub fn instance_pin_label(devices: &Devices, inst: &SymbolInstance, raw_pin: &str) -> String {
     let def = if is_terminal_block(&inst.symbol_id) { crate::symbol::resolve_symbol(&inst.symbol_id) } else { None };
-    PinLabels::of(inst, def.as_ref()).display(raw_pin)
+    PinLabels::of(devices, inst, def.as_ref()).display(raw_pin)
 }
 
 /// シンボル1個の端子の表記。全部の端子を書くときに、シンボルの定義を端子ごとに引かないためのもの。
 pub(crate) struct PinLabels {
     block: TerminalLabels,
     pole: Option<String>,
+    /// 機器の機能の端子番号 ([`crate::device_function`])。
+    function: Vec<(&'static str, String)>,
 }
 
 impl PinLabels {
     /// `def`は`inst`の定義 (端子台のときだけ使う)。
-    pub(crate) fn of(inst: &SymbolInstance, def: Option<&SymbolDef>) -> Self {
+    pub(crate) fn of(devices: &Devices, inst: &SymbolInstance, def: Option<&SymbolDef>) -> Self {
         let block = match def {
             Some(def) if is_terminal_block(&inst.symbol_id) => TerminalLabels::of(def, &inst.attrs),
             _ => TerminalLabels::default(),
@@ -56,32 +60,43 @@ impl PinLabels {
         } else {
             None
         };
-        Self { block, pole }
+        let function = crate::device_function::pin_labels(devices, inst).unwrap_or_default();
+        Self { block, pole, function }
     }
 
     pub(crate) fn display(&self, raw_pin: &str) -> String {
+        if let Some((_, label)) = self.function.iter().find(|(pin, _)| *pin == raw_pin) {
+            return label.clone();
+        }
         self.pole.clone().unwrap_or_else(|| self.block.display_of(raw_pin))
     }
 }
 
 /// シート上のシンボル`entity_id`の端子`raw_pin`の表記 ([`instance_pin_label`])。
 /// シンボルが見つからなければピン番号のまま返す。
-pub fn pin_label(sheet: &Sheet, entity_id: EntityId, raw_pin: &str) -> String {
+pub fn pin_label(devices: &Devices, sheet: &Sheet, entity_id: EntityId, raw_pin: &str) -> String {
     match sheet.entities.get(&entity_id) {
-        Some(Entity::Symbol(s)) => instance_pin_label(s, raw_pin),
+        Some(Entity::Symbol(s)) => instance_pin_label(devices, s, raw_pin),
         _ => raw_pin.to_string(),
     }
 }
 
 /// `参照記号:端子` の表記 ([`pin_label`] を通した端子)。
-pub fn pin_ref(sheet: &Sheet, entity_id: EntityId, reference: &str, raw_pin: &str) -> String {
-    format!("{reference}:{}", pin_label(sheet, entity_id, raw_pin))
+pub fn pin_ref(devices: &Devices, sheet: &Sheet, entity_id: EntityId, reference: &str, raw_pin: &str) -> String {
+    format!("{reference}:{}", pin_label(devices, sheet, entity_id, raw_pin))
 }
 
 /// 配線や芯の端に書く端子の名前: `参照記号:端子` ([`pin_ref`])、ポートの接点を運ぶなら `/接点` を添える。
 /// 出力が端の端子を書くときはすべてこれを通す (機器と端子の決め方を変えるときはここだけを変える)。
-pub fn end_ref(sheet: &Sheet, entity_id: EntityId, reference: &str, raw_pin: &str, contact: Option<&str>) -> String {
-    end_text(reference, &pin_label(sheet, entity_id, raw_pin), contact)
+pub fn end_ref(
+    devices: &Devices,
+    sheet: &Sheet,
+    entity_id: EntityId,
+    reference: &str,
+    raw_pin: &str,
+    contact: Option<&str>,
+) -> String {
+    end_text(reference, &pin_label(devices, sheet, entity_id, raw_pin), contact)
 }
 
 /// [`end_ref`] の書き方。`label`は端子の表記。
@@ -137,16 +152,16 @@ mod tests {
     #[test]
     fn a_renumbered_terminal_is_written_with_its_new_number() {
         let tb = symbol("terminal_block_3p", "TB1", &[("terminal_numbers", "11,12,13")]);
-        assert_eq!(instance_pin_label(&tb, "2"), "12");
+        assert_eq!(instance_pin_label(&Default::default(), &tb, "2"), "12");
     }
 
     /// A terminal block without renumbering, and any other symbol, keeps the pin number of its symbol.
     /// 振り直しの無い端子台とその他のシンボルは、シンボルのピン番号のまま表記される。
     #[test]
     fn pins_without_an_override_keep_their_number() {
-        assert_eq!(instance_pin_label(&symbol("terminal_block_3p", "TB1", &[]), "2"), "2");
+        assert_eq!(instance_pin_label(&Default::default(), &symbol("terminal_block_3p", "TB1", &[]), "2"), "2");
         // 端子台でないシンボルに terminal_numbers があっても無視する
-        assert_eq!(instance_pin_label(&symbol("resistor", "R1", &[("terminal_numbers", "8,9")]), "1"), "1");
+        assert_eq!(instance_pin_label(&Default::default(), &symbol("resistor", "R1", &[("terminal_numbers", "8,9")]), "1"), "1");
     }
 
     /// A plug or socket that has a pole number is written with the pole number instead of its only pin number.
@@ -154,7 +169,7 @@ mod tests {
     #[test]
     fn a_plug_with_a_pole_number_is_written_with_the_pole() {
         let plug = symbol("connector_plug", "X1", &[("pole", "4")]);
-        assert_eq!(instance_pin_label(&plug, "1"), "4");
+        assert_eq!(instance_pin_label(&Default::default(), &plug, "1"), "4");
     }
 
     /// On a sheet, a pin is written as reference and terminal joined by a colon, with the renumbered terminal number; an unknown entity keeps the raw pin.
@@ -165,7 +180,7 @@ mod tests {
         let tb = symbol("terminal_block_3p", "TB1", &[("terminal_numbers", "11,12,13")]);
         let id = tb.id;
         sheet.entities.insert(id, Entity::Symbol(tb));
-        assert_eq!(pin_ref(&sheet, id, "TB1", "3"), "TB1:13");
-        assert_eq!(pin_ref(&sheet, Uuid::new_v4(), "K1", "A1"), "K1:A1");
+        assert_eq!(pin_ref(&Default::default(), &sheet, id, "TB1", "3"), "TB1:13");
+        assert_eq!(pin_ref(&Default::default(), &sheet, Uuid::new_v4(), "K1", "A1"), "K1:A1");
     }
 }

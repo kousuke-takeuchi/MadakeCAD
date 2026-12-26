@@ -375,6 +375,19 @@ pub enum Command {
         link: MechLink,
         index: usize,
     },
+    /// 機器の機能の一覧 (端子番号) を手で指定する。`functions`が空なら部品・接点構成から作る一覧に戻す。
+    /// 鍵の重なる一覧と、使っている機能を取り除く一覧は断る。
+    SetDeviceFunctions {
+        id: crate::device::DeviceId,
+        functions: Vec<crate::device::Function>,
+    },
+    /// シンボルを機器の機能 (接点の極など) へ置く。`function`がnullなら外す (編集の終わりに空いた機能が入る)。
+    /// ほかのシンボルが使っている機能と、種類の合わない機能は断る。
+    PlaceFunction {
+        sheet_id: SheetId,
+        entity_id: EntityId,
+        function: Option<String>,
+    },
     /// 機器表を元の内容へ戻す (元に戻す・巻き戻しの内部用。編集には使えない)。`devices`は書き戻す機器、
     /// `remove`は取り除く機器。巻き戻しでは、後の編集を残すために、無い機器を足すことだけをする
     /// (使われなくなった機器は戻し終えてから片づける)。`links`はこの編集で触らなかったシンボルの、
@@ -1817,6 +1830,39 @@ impl Engine {
                         mech_links: links.clone(),
                     }],
                     vec![Command::RemoveMechLink { entity_id: link.entity_id }],
+                ))
+            }
+            Command::SetDeviceFunctions { id, functions } => {
+                let restoring = self.restoring;
+                let device = self.project.devices.get(id).ok_or_else(|| {
+                    CoreError::InvalidCommand(format!("機器がありません: {id}"))
+                })?;
+                let mut functions = functions.clone();
+                if !restoring {
+                    crate::device_table::check_functions(&self.project, *id, &mut functions)?;
+                }
+                let mut device = device.clone();
+                let old = std::mem::replace(&mut device.functions, functions);
+                self.project.devices.insert(*id, device.clone());
+                Ok((
+                    vec![PatchOp::DeviceUpserted { device }],
+                    vec![Command::SetDeviceFunctions { id: *id, functions: old }],
+                ))
+            }
+            Command::PlaceFunction { sheet_id, entity_id, function } => {
+                if !self.restoring {
+                    crate::device_table::check_place(&self.project, *sheet_id, *entity_id, function.as_deref())?;
+                }
+                let sheet = self.project.sheet_mut(*sheet_id).ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let Some(Entity::Symbol(s)) = sheet.entities.get_mut(entity_id) else {
+                    return Err(CoreError::InvalidCommand(format!("シンボルがありません: {entity_id}")));
+                };
+                let old = Entity::Symbol(s.clone());
+                s.function = function.clone();
+                let entity = Entity::Symbol(s.clone());
+                Ok((
+                    vec![PatchOp::EntityUpserted { sheet_id: *sheet_id, entity }],
+                    vec![Command::UpdateEntity { sheet_id: *sheet_id, entity: old }],
                 ))
             }
             Command::RestoreDevices { devices, remove, links } => {

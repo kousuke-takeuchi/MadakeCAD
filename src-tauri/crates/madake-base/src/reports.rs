@@ -845,7 +845,7 @@ mod tests {
     fn from_to_rows(sheet: &Sheet) -> Vec<(String, String, String)> {
         let mut defs = crate::symbol::sheet_symbol_defs(sheet);
         defs.push(crate::symbol::test_net_mark("test_gnd_mark", "GND"));
-        let table = crate::connection::table_of(&[sheet], |_| defs.clone());
+        let table = crate::connection::table_of(&Default::default(), &[sheet], |_| defs.clone());
         let mut rows: Vec<(String, String, String)> = rows_from(&Project::new("t"), &[sheet], &table)
             .into_iter()
             .map(|r| (r[1].clone(), r[2].clone(), r[4].clone()))
@@ -2048,7 +2048,7 @@ mod tests {
         let at = pin_positions(s, &def).into_iter().find(|(no, _)| no == "2").unwrap().1;
         put(&mut project, 0, [tb, resistor("R1", 100.0, at.y), wire_between((at.x, at.y), (92.5, at.y))]);
         let defs = crate::symbol::sheet_symbol_defs(&project.sheets[0]);
-        assert_eq!(endpoint_label(&project.sheets[0], &defs, &at), "TB1:12");
+        assert_eq!(endpoint_label(&project.devices, &project.sheets[0], &defs, &at), "TB1:12");
         let row = wire_list_rows(&project).remove(0);
         assert_eq!(&row[1..3], ["R1:1", "TB1:12"], "{row:?}");
     }
