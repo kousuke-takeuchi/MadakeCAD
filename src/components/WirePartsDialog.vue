@@ -191,6 +191,10 @@ useModal(() => table.open, cancel);
           <TriangleAlert :size="13" />
           <span><template v-for="(d, n) in table.duplicates" :key="d.row"><br v-if="n" />{{ t("wireParts.duplicate", { row: d.row + 1, first: d.first + 1 }) }}</template></span>
         </div>
+        <div v-if="table.outdated" class="msgbox warn">
+          <TriangleAlert :size="13" />
+          <span>{{ t("wireParts.outdated") }}</span>
+        </div>
         <div v-if="table.exportError || table.saveError" class="msgbox err">
           <CircleX :size="13" />
           <span>{{ table.exportError ?? table.saveError }}</span>

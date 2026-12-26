@@ -1551,6 +1551,7 @@
     "saveFailed": "Impossible d'enregistrer",
     "openFailed": "Impossible d'ouvrir le fichier",
     "importFailed": "Impossible d'importer le fichier",
+    "outdated": "La table des références de fil a été modifiée par une autre opération. Cliquez de nouveau sur « Enregistrer » pour la remplacer par le contenu affiché.",
     "exportFailed": "Impossible d'exporter le fichier",
     "reportFailed": "Impossible de créer le rapport",
     "newFailed": "Impossible de créer le nouveau projet",

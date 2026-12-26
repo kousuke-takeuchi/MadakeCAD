@@ -1551,6 +1551,7 @@
     "saveFailed": "无法保存",
     "openFailed": "无法打开文件",
     "importFailed": "无法导入文件",
+    "outdated": "导线型号表已被其他操作更改。再次点击“保存”，将用当前显示的内容替换。",
     "exportFailed": "无法导出文件",
     "reportFailed": "无法生成报表",
     "newFailed": "无法创建新项目",

@@ -1551,6 +1551,7 @@
     "saveFailed": "No se pudo guardar",
     "openFailed": "No se pudo abrir el archivo",
     "importFailed": "No se pudo importar el archivo",
+    "outdated": "Otra operación modificó la tabla de piezas de hilo. Pulse «Guardar» de nuevo para sustituirla por el contenido mostrado.",
     "exportFailed": "No se pudo exportar el archivo",
     "reportFailed": "No se pudo crear el informe",
     "newFailed": "No se pudo crear el proyecto nuevo",
