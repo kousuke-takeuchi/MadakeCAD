@@ -117,6 +117,8 @@ body {
 
 /* ---------- status bar ---------- */
 .status { height: 26px; background: var(--status-bg); border-top: 1px solid var(--ribbon-line); display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: var(--fs-caption); }
+.scalebtn { height: 20px; font-size: var(--fs-caption); }
+.menu .mitem.current { background: var(--sel-blue); }
 .status .coords { font-family: var(--mono-font); min-width: 168px; }
 .status .msg { color: var(--ui-muted); margin-left: 8px; max-width: 380px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status .info { color: var(--ui-muted); }

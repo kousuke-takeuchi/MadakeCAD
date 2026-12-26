@@ -7,6 +7,7 @@
 
 add-sheet
 draw-enclosure
+scale
 place-parts
 align
 nameplate

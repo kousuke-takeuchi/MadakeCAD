@@ -1661,6 +1661,21 @@
     "redo": "Wiederherstellen (Cmd+Shift+Z)",
     "settings": "Einstellungen"
   },
+  "sheetScale": {
+    "label": "Maßstab",
+    "button": "Maßstab 1:{scale}",
+    "note": "Bauteilgrößen und Maße bleiben real; auf dem Papier wird im gewählten Maßstab gezeichnet.",
+    "listSeparator": ", ",
+    "warn": {
+      "many": "Der Schaltschrank ({w} × {h} mm) passt bei 1:{scale} nicht in den Rahmen {paper}. Wählen Sie einen der Maßstäbe {list}.",
+      "one": "Der Schaltschrank ({w} × {h} mm) passt bei 1:{scale} nicht in den Rahmen {paper}. Wählen Sie {list}.",
+      "none": "Der Schaltschrank ({w} × {h} mm) passt in keinem Maßstab in den Rahmen {paper}."
+    },
+    "toastTitle": "Der Schaltschrank passt nicht in den Rahmen",
+    "toastBody": "Der Schaltschrank ist {w} × {h} mm groß. Bei 1:{scale} passt er auf {paper}.",
+    "toastNone": "Der Schaltschrank ist {w} × {h} mm groß. Er passt in keinem Maßstab auf {paper}.",
+    "toastAction": "Maßstab 1:{scale} einstellen"
+  },
   "statusBar": {
     "grid": "Raster anzeigen",
     "snap": "Rasterfang",

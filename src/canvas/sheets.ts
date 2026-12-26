@@ -4,7 +4,7 @@
 // (Rust側 `madake_core::model::Sheet::is_panel` と同じ判断)。
 // シートの追加も必ず`add_sheet`コマンド経由 (CLAUDE.md「アーキテクチャの絶対原則」)。
 
-import type { Command, Project, Sheet, SheetKind } from "../ipc";
+import type { Command, Entity, Project, Sheet, SheetKind } from "../ipc";
 
 /** 新しいシートの名前の接頭辞 (種別ごとに数える)。 */
 const NAME_PREFIX: Record<SheetKind, string> = {
@@ -58,4 +58,27 @@ export function addSheetCommand(
     orientation: model?.orientation ?? "Landscape",
     kind,
   };
+}
+
+/** 盤レイアウトシートで選べる尺度の分母 (1:S)。Rust側 `model::SHEET_SCALES` と同じ。 */
+export const SHEET_SCALES = [1, 2, 5, 10, 20] as const;
+
+/** 用紙上の1mmがシート座標で何mmか。回路図シートと、一覧に無い値は1 (Rust `Sheet::scale_factor`)。 */
+export function scaleFactor(sheet: Sheet | null | undefined): number {
+  const s = sheet?.scale ?? 1;
+  return isPanelSheet(sheet) && (SHEET_SCALES as readonly number[]).includes(s) ? s : 1;
+}
+
+/** 盤レイアウトシートの尺度の文字 (`1:5`)。回路図シートはnull (表題欄の入力した文字を使う)。 */
+export function scaleText(sheet: Sheet): string | null {
+  return isPanelSheet(sheet) ? `1:${scaleFactor(sheet)}` : null;
+}
+
+/**
+ * 文字の高さ (保存値は用紙上のmm) をシート座標の大きさにした要素。描画・当たり判定に使う
+ * (Rust `Sheet::with_paper_sizes`)。
+ */
+export function inSheetSize<T extends Entity>(sheet: Sheet, e: T): T {
+  const k = scaleFactor(sheet);
+  return k !== 1 && e.kind === "text" ? { ...e, height: e.height * k } : e;
 }

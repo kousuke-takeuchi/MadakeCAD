@@ -1661,6 +1661,21 @@
     "redo": "重做 (Cmd+Shift+Z)",
     "settings": "设置"
   },
+  "sheetScale": {
+    "label": "比例",
+    "button": "比例 1:{scale}",
+    "note": "部件尺寸和标注保持实际尺寸，图纸按指定比例绘制。",
+    "listSeparator": "、",
+    "warn": {
+      "many": "盘框 ({w} × {h} mm) 在 1:{scale} 下超出 {paper} 图框。请选择 {list} 之一。",
+      "one": "盘框 ({w} × {h} mm) 在 1:{scale} 下超出 {paper} 图框。请选择 {list}。",
+      "none": "盘框 ({w} × {h} mm) 在任何比例下都超出 {paper} 图框。"
+    },
+    "toastTitle": "盘框超出图框",
+    "toastBody": "盘框为 {w} × {h} mm。比例设为 1:{scale} 即可放入 {paper}。",
+    "toastNone": "盘框为 {w} × {h} mm。任何比例下都无法放入 {paper}。",
+    "toastAction": "将比例设为 1:{scale}"
+  },
   "statusBar": {
     "grid": "显示网格",
     "snap": "网格捕捉",

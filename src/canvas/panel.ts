@@ -6,6 +6,7 @@
 //   - フットプリントは部品の外形。90度回すと幅と高さが入れ替わる
 // 図面への反映は必ず Command 経由 (CLAUDE.md「アーキテクチャの絶対原則」)。
 
+import { scaleFactor } from "./sheets";
 import type { DinRail, Duct, Entity, Footprint, PanelLegend, PanelOutline, Sheet } from "../ipc";
 
 /** 盤の外周から取付板までの距離 (mm)。panel.rsのPLATE_INSETと一致させること。 */
@@ -90,7 +91,9 @@ export function railRect(r: DinRail): Rect {
  * 線は `y = x + b` (bはDUCT_HATCH_PITCHの倍数) で用紙座標に固定してあるので、
  * ダクトを動かしても向き・間隔は変わらず、隣り合うダクトでも線がそろう。
  */
-export function ductHatch(duct: Duct): HatchLine[] {
+export function ductHatch(duct: Duct, scale = 1): HatchLine[] {
+  // 斜線の間隔は用紙上の大きさ
+  const pitch = DUCT_HATCH_PITCH * scale;
   if (duct.w <= EPS || duct.h <= EPS) return [];
   const x0 = duct.at.x;
   const y0 = duct.at.y;
@@ -98,11 +101,11 @@ export function ductHatch(duct: Duct): HatchLine[] {
   const y1 = y0 + duct.h;
   const out: HatchLine[] = [];
   for (
-    let k = Math.ceil((y0 - x1) / DUCT_HATCH_PITCH);
-    k <= Math.floor((y1 - x0) / DUCT_HATCH_PITCH);
+    let k = Math.ceil((y0 - x1) / pitch);
+    k <= Math.floor((y1 - x0) / pitch);
     k += 1
   ) {
-    const b = k * DUCT_HATCH_PITCH;
+    const b = k * pitch;
     const xs = Math.max(x0, y0 - b);
     const xe = Math.min(x1, y1 - b);
     if (xe - xs <= EPS) continue;
@@ -171,14 +174,14 @@ export interface Balloon {
  * フットプリントのバルーン。**アイテム番号が無ければnull** (採番するまで描かない)。
  * 丸は左上角から45度外へ逃がし、角とは長さBALLOON_LEADERの引出線で結ぶ。
  */
-export function balloon(fp: Footprint): Balloon | null {
+export function balloon(fp: Footprint, scale = 1): Balloon | null {
   const itemNo = fp.item_no;
   if (itemNo === null || itemNo === undefined) return null;
   const unit = Math.SQRT1_2;
   const at = (d: number) => ({ x: fp.at.x - unit * d, y: fp.at.y - unit * d });
   return {
-    center: at(BALLOON_LEADER + BALLOON_R),
-    leaderFrom: at(BALLOON_LEADER),
+    center: at((BALLOON_LEADER + BALLOON_R) * scale),
+    leaderFrom: at(BALLOON_LEADER * scale),
     leaderTo: { x: fp.at.x, y: fp.at.y },
     itemNo,
   };
@@ -203,12 +206,13 @@ export function legendRows(sheet: Sheet): string[][] {
 
 /** 凡例表の矩形。列見出しの1行＋本文の行数ぶんだけ下へ伸びる。 */
 export function legendRect(sheet: Sheet, legend: PanelLegend): Rect {
-  const w = LEGEND_COL_W.reduce((a, b) => a + b, 0);
+  // 表の大きさは用紙上の値
+  const k = scaleFactor(sheet);
   return {
     x: legend.at.x,
     y: legend.at.y,
-    w,
-    h: LEGEND_ROW_H * (1 + legendRows(sheet).length),
+    w: LEGEND_COL_W.reduce((a, b) => a + b, 0) * k,
+    h: LEGEND_ROW_H * (1 + legendRows(sheet).length) * k,
   };
 }
 

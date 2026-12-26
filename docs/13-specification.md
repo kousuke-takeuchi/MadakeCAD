@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5619 specification clauses** across 6 areas.
+**5648 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4270,6 +4270,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a stale result is painted faintly and without labels <sub>`simulation overlay painting`</sub>
 - items no longer on the sheet are skipped <sub>`simulation overlay painting`</sub>
 - draws a mark for each fault of the case, also when the result is stale <sub>`simulation overlay painting`</sub>
+- keeps the text size on paper while positions shrink <sub>`panel sheet with a scale`</sub>
 
 ### search
 
@@ -4324,6 +4325,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - maps each drawing tool to one kind of shape <sub>`shape commands`</sub>
 - keeps a shape out of the harness column of the wire list <sub>`shapes and the reports`</sub>
 - puts a triangle at the last point along the last segment <sub>`arrow at the end of a line`</sub>
+
+### sheetScale
+
+- applies only to a panel sheet with a listed value <sub>`scale of a panel layout sheet`</sub>
+- shows five times the paper at 1:5 <sub>`scale of a panel layout sheet`</sub>
+- prints the sheet's scale in the title block of a panel sheet <sub>`scale of a panel layout sheet`</sub>
+- takes the zone on the paper <sub>`scale of a panel layout sheet`</sub>
+- keeps the dimension value real and the gap on paper <sub>`scale of a panel layout sheet`</sub>
+- places a new dimension line the same distance away on paper <sub>`scale of a panel layout sheet`</sub>
+- keeps balloons, hatching and both tables at their paper size <sub>`scale of a panel layout sheet`</sub>
+- draws a free text at its paper height without changing it <sub>`scale of a panel layout sheet`</sub>
+- fits an A0 sheet at 1:20 on a small canvas <sub>`scale of a panel layout sheet`</sub>
+- reports nothing when the outline fits the inner frame times the scale <sub>`outline that does not fit the frame`</sub>
+- lists the scales that fit, the largest drawing first <sub>`outline that does not fit the frame`</sub>
+- offers nothing when no scale fits <sub>`outline that does not fit the frame`</sub>
+- says nothing without an outline or on a schematic sheet <sub>`outline that does not fit the frame`</sub>
 
 ### sheets
 
@@ -4853,6 +4870,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - each full-screen dialog component calls useModal <sub>`every dialog registers itself`</sub>
 - the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
 - the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
+
+### panelScale
+
+- offers the five scales <sub>`paper dialog of a panel layout sheet`</sub>
+- warns with the scales that fit <sub>`paper dialog of a panel layout sheet`</sub>
+- has no scale field for a schematic sheet <sub>`paper dialog of a panel layout sheet`</sub>
+- shows the scale button and the zoom relative to the paper <sub>`scale in the status bar`</sub>
+- only shows the title block scale on a schematic sheet <sub>`scale in the status bar`</sub>
+- grabs the legend and a free text over their paper size <sub>`picking on a sheet at 1:5`</sub>
+- grabs a dimension line within the same distance on screen <sub>`picking on a sheet at 1:5`</sub>
+- fits the area the paper shows <sub>`picking on a sheet at 1:5`</sub>
+- warns once and offers the scale that fits <sub>`outline drawn with the outline tool`</sub>
+- changes the scale with the paper command <sub>`outline drawn with the outline tool`</sub>
+- offers no button when no scale fits <sub>`outline drawn with the outline tool`</sub>
+- says nothing when the outline fits <sub>`outline drawn with the outline tool`</sub>
+- fits the paper again <sub>`view after a scale change`</sub>
 
 ### partModel
 
@@ -5742,6 +5775,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends no command when nothing changed <sub>`sheet paper dialog store`</sub>
 - sends one set_sheet_paper command with the new size and orientation <sub>`sheet paper dialog store`</sub>
 - discards the draft and sends nothing on cancel <sub>`sheet paper dialog store`</sub>
+- saves size, orientation and scale in one command <sub>`scale of a panel layout sheet`</sub>
+- sends nothing for the same scale or a schematic sheet <sub>`scale of a panel layout sheet`</sub>
 
 ### simConditions
 

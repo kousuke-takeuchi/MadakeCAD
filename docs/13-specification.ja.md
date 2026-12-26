@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5619仕様項目**。
+全6領域・**5648仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4270,6 +4270,7 @@
 - 古い結果は薄く塗り、札は描かない <sub>`simulation overlay painting`</sub>
 - 結果にあっても図面から消えた物は描かずに飛ばす <sub>`simulation overlay painting`</sub>
 - 計算ケースの短絡と断線の印は、結果が古くても描く (条件そのものなので) <sub>`simulation overlay painting`</sub>
+- 尺度1:5では、記号と自由な文字の大きさは変わらず、位置だけが5分の1になる <sub>`panel sheet with a scale`</sub>
 
 ### search
 
@@ -4324,6 +4325,22 @@
 - 作図ツールのidは4種の図形にひとつずつ対応する <sub>`shape commands`</sub>
 - 図形は電線リストのハーネス列を汚さない(筐体をハーネスで囲まなくてよくなる理由) <sub>`shapes and the reports`</sub>
 - 終点に矢印を付けた線・折れ線には三角が付く。先端は最後の点で、最後の区間の向きを向き、長さは2mm+線幅の2倍。指定が無いとき・矩形・長さ0の線には付かない <sub>`arrow at the end of a line`</sub>
+
+### sheetScale
+
+- 尺度は盤レイアウトシートだけに効き、一覧に無い値は1:1として扱う <sub>`scale of a panel layout sheet`</sub>
+- 尺度1:5では、用紙がシート上の5倍の範囲になる <sub>`scale of a panel layout sheet`</sub>
+- 表題欄の尺度は、盤レイアウトシートではシートの尺度、回路図シートでは入力した文字になる <sub>`scale of a panel layout sheet`</sub>
+- ゾーンは実寸ではなく用紙上の位置で決まる <sub>`scale of a panel layout sheet`</sub>
+- 寸法値は実寸のままで、寸法の隙間は用紙上の大きさになる <sub>`scale of a panel layout sheet`</sub>
+- 新しい寸法線は、端点から用紙上で同じだけ離して置く <sub>`scale of a panel layout sheet`</sub>
+- バルーン、ダクトの斜線、2つの表の大きさは用紙上の大きさになる <sub>`scale of a panel layout sheet`</sub>
+- 自由な文字の高さは用紙上の大きさで、保存した値は変えない <sub>`scale of a panel layout sheet`</sub>
+- A0の1:20でも用紙全体が画面に収まる <sub>`scale of a panel layout sheet`</sub>
+- 図枠の内側に尺度を掛けた大きさに収まれば、何も知らせない <sub>`outline that does not fit the frame`</sub>
+- 収まらなければ、収まる尺度を大きく描ける順に挙げる <sub>`outline that does not fit the frame`</sub>
+- どの尺度でも収まらなければ、候補は空になる <sub>`outline that does not fit the frame`</sub>
+- 盤枠の無いシートと回路図シートは対象にしない <sub>`outline that does not fit the frame`</sub>
 
 ### sheets
 
@@ -4853,6 +4870,22 @@
 - 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
 - テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
 - 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
+
+### panelScale
+
+- 盤レイアウトシートでは、尺度の欄と実寸の説明を表示する <sub>`paper dialog of a panel layout sheet`</sub>
+- 盤が図枠に収まらない尺度では、収まる尺度を挙げて警告する <sub>`paper dialog of a panel layout sheet`</sub>
+- 回路図シートには尺度の欄を表示しない <sub>`paper dialog of a panel layout sheet`</sub>
+- 盤レイアウトシートでは尺度のボタンを表示し、ズームは用紙に対する割合になる <sub>`scale in the status bar`</sub>
+- 回路図シートでは、表題欄の尺度を表示するだけで一覧は開けない <sub>`scale in the status bar`</sub>
+- 凡例表と自由な文字は、用紙上の大きさの範囲で掴める <sub>`picking on a sheet at 1:5`</sub>
+- 寸法線は画面上で同じ近さで掴める <sub>`picking on a sheet at 1:5`</sub>
+- 用紙全体の表示は、用紙の5倍の範囲を画面に収める <sub>`picking on a sheet at 1:5`</sub>
+- 収まらない盤枠を描くと、収まる尺度のボタンがある警告を1回表示する <sub>`outline drawn with the outline tool`</sub>
+- 警告のボタンは、用紙変更と同じコマンドで尺度を変える <sub>`outline drawn with the outline tool`</sub>
+- どの尺度でも収まらないときは、ボタンを出さない <sub>`outline drawn with the outline tool`</sub>
+- 収まる盤枠では何も表示しない <sub>`outline drawn with the outline tool`</sub>
+- 表示中のシートの尺度が変わると、用紙全体を表示し直す <sub>`view after a scale change`</sub>
 
 ### partModel
 
@@ -5742,6 +5775,8 @@
 - 何も変えずに保存してもコマンドは送られない <sub>`sheet paper dialog store`</sub>
 - サイズ・向きを変えて保存すると、set_sheet_paperコマンドが1回送られる <sub>`sheet paper dialog store`</sub>
 - キャンセルすると下書きが捨てられ、コマンドは送られない <sub>`sheet paper dialog store`</sub>
+- 尺度だけを変えて保存すると、サイズと向きと尺度を1つのコマンドで送る <sub>`scale of a panel layout sheet`</sub>
+- ステータスバーからの切り替えは、同じ尺度と回路図シートには何も送らない <sub>`scale of a panel layout sheet`</sub>
 
 ### simConditions
 

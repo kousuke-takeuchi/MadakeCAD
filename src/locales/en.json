@@ -1661,6 +1661,21 @@
     "redo": "Redo (Cmd+Shift+Z)",
     "settings": "Settings"
   },
+  "sheetScale": {
+    "label": "Scale",
+    "button": "Scale 1:{scale}",
+    "note": "Part sizes and dimensions stay real; the paper is drawn at the chosen scale.",
+    "listSeparator": ", ",
+    "warn": {
+      "many": "The enclosure ({w} × {h} mm) does not fit the {paper} frame at 1:{scale}. Select one of {list}.",
+      "one": "The enclosure ({w} × {h} mm) does not fit the {paper} frame at 1:{scale}. Select {list}.",
+      "none": "The enclosure ({w} × {h} mm) does not fit the {paper} frame at any scale."
+    },
+    "toastTitle": "The enclosure does not fit the frame",
+    "toastBody": "The enclosure is {w} × {h} mm. It fits {paper} at 1:{scale}.",
+    "toastNone": "The enclosure is {w} × {h} mm. It does not fit {paper} at any scale.",
+    "toastAction": "Set the scale to 1:{scale}"
+  },
   "statusBar": {
     "grid": "Show grid",
     "snap": "Grid snap",

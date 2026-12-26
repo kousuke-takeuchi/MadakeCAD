@@ -1,6 +1,8 @@
 // Canvas2Dレンダラ本体。純関数でDOM非依存(ctxとviewportを受け取るだけ)。
 // 描画順: 背景 → グリッド → JIS図枠 → 配線 → シンボル → ジャンクション → ラベル → 選択
 
+import { inSheetSize, scaleFactor } from "./sheets";
+import { paperInSheetMm } from "./sheetFit";
 import type { Point, Shape, Sheet, SymbolDef, SymbolInstance, WireLegend as WireLegendEntity, WirePart } from "../ipc";
 import type { Region } from "./agentOverlay";
 import type { OverlayItem } from "./simOverlay";
@@ -122,7 +124,7 @@ import {
   type ContactMapRow,
   type DeviceBlock,
 } from "./relayXref";
-import { GRID_PITCH, type Viewport } from "./viewport";
+import { GRID_PITCH, Viewport } from "./viewport";
 import { drawingText, setDrawingFont } from "./textSize";
 
 /** シンボル本体・ピングループ括弧の線幅 (mm)。svg.rsのSYMBOL_STROKEと一致。 */
@@ -369,7 +371,7 @@ export function rotateArcAngles(
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, vp: Viewport, w: number, h: number, pw: number, ph: number) {
-  // ズームが小さいときは間引く
+  // ズームが小さいときは間引く (pw, ph はシート座標の範囲)
   let pitch = GRID_PITCH;
   while (pitch * vp.scale < 6) pitch *= 2;
   ctx.fillStyle = theme.grid;
@@ -1151,13 +1153,16 @@ export function drawShape(
   vp: Viewport,
   shape: Shape,
   selected: boolean,
+  scale = 1,
 ): void {
   if (shape.points.length < 2) return;
+  // 線の太さ・破線・矢じりは用紙上の大きさ
+  const paper = vp.scale * scale;
   const fill = shapeFillColor(shape);
   ctx.strokeStyle = shapeStrokeColor(shape, selected);
   // 紙の線幅をそのまま拡大すると細すぎて見えないので、画面では最低1pxを保つ
-  ctx.lineWidth = Math.max(1, shape.stroke_width_mm * vp.scale) + (selected ? 1 : 0);
-  ctx.setLineDash(shape.dashed ? SHAPE_DASH.map((d) => Math.max(2, d * vp.scale)) : []);
+  ctx.lineWidth = Math.max(1, shape.stroke_width_mm * paper) + (selected ? 1 : 0);
+  ctx.setLineDash(shape.dashed ? SHAPE_DASH.map((d) => Math.max(2, d * paper)) : []);
   ctx.beginPath();
   switch (shape.shape) {
     case "rect": {
@@ -1178,7 +1183,7 @@ export function drawShape(
     case "line":
     case "polyline": {
       // 矢印のある線は、三角の付け根の中央で止める (太い線の角が先端からはみ出さない。svg.rs と同じ)
-      const head0 = arrowHead(shape);
+      const head0 = arrowHead(shape, scale);
       const last = shape.points.length - 1;
       shape.points.forEach((p, i) => {
         const q = head0 && i === last ? { x: (head0[1].x + head0[2].x) / 2, y: (head0[1].y + head0[2].y) / 2 } : p;
@@ -1196,7 +1201,7 @@ export function drawShape(
   ctx.stroke();
   ctx.setLineDash([]);
   // 終点の矢印 (線と同じ色の塗り。svg.rs と同じ三角)
-  const head = arrowHead(shape);
+  const head = arrowHead(shape, scale);
   if (head) {
     ctx.fillStyle = ctx.strokeStyle;
     ctx.beginPath();
@@ -1244,6 +1249,9 @@ export function drawPanel(
 ): void {
   const edge = (id: string, normal: string) => (selection.has(id) ? theme.selection : normal);
   const width = (id: string, normal = 1) => (selection.has(id) ? 2 : normal);
+  // 名前・記号の文字は用紙上の大きさ (paper = 用紙1mmあたりのpx)。形と寸法は実寸
+  const k = scaleFactor(sheet);
+  const paper = vp.scale * k;
 
   for (const o of panelOutlines(sheet)) {
     paintRect(
@@ -1258,9 +1266,9 @@ export function drawPanel(
     if (plate) paintRect(ctx, vp, plate, panelTheme.plate, panelTheme.plateEdge, 1);
     const name = o.name?.trim();
     if (name) {
-      const s = vp.toScreen({ x: o.at.x + 2, y: o.at.y - PANEL_LABEL_DY });
+      const s = vp.toScreen({ x: o.at.x + 2 * k, y: o.at.y - PANEL_LABEL_DY * k });
       ctx.fillStyle = edge(o.id, panelTheme.label);
-      setDrawingFont(ctx, 3, vp.scale, "sans-serif");
+      setDrawingFont(ctx, 3, paper, "sans-serif");
       ctx.textAlign = "left";
       drawingText(ctx, name, s.x, s.y);
     }
@@ -1278,7 +1286,7 @@ export function drawPanel(
     ctx.strokeStyle = panelTheme.ductHatch;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (const line of ductHatch(duct)) {
+    for (const line of ductHatch(duct, k)) {
       const a = vp.toScreen({ x: line.x1, y: line.y1 });
       const b = vp.toScreen({ x: line.x2, y: line.y2 });
       ctx.moveTo(a.x, a.y);
@@ -1315,14 +1323,14 @@ export function drawPanel(
     const reference = fp.reference?.trim();
     if (reference) {
       ctx.fillStyle = panelTheme.reference;
-      setDrawingFont(ctx, LABEL_FONT, vp.scale, "monospace");
+      setDrawingFont(ctx, LABEL_FONT, paper, "monospace");
       drawingText(ctx, reference, center.x, center.y);
     }
     const partNo = fp.part_no?.trim();
     if (partNo) {
       ctx.fillStyle = panelTheme.partNo;
-      setDrawingFont(ctx, FOOTPRINT_PART_NO_FONT, vp.scale, "sans-serif");
-      drawingText(ctx, partNo, center.x, center.y + Math.max(9, FOOTPRINT_PART_NO_DY * vp.scale));
+      setDrawingFont(ctx, FOOTPRINT_PART_NO_FONT, paper, "sans-serif");
+      drawingText(ctx, partNo, center.x, center.y + Math.max(9, FOOTPRINT_PART_NO_DY * paper));
     }
     ctx.textAlign = "left";
   }
@@ -1358,6 +1366,7 @@ function drawPanelMarks(
     });
     ctx.textAlign = "left";
   }
+  const k = scaleFactor(sheet);
   for (const e of Object.values(sheet.entities)) {
     if (e.kind !== "dimension") continue;
     const g = dimensionGeometry(sheet, e);
@@ -1372,7 +1381,7 @@ function drawPanelMarks(
       ctx.moveTo(sa.x, sa.y);
       ctx.lineTo(sb.x, sb.y);
     }
-    const t = DIM_TICK / 2;
+    const t = (DIM_TICK / 2) * k;
     for (const p of g.line) {
       const sa = vp.toScreen({ x: p.x - t, y: p.y + t });
       const sb = vp.toScreen({ x: p.x + t, y: p.y - t });
@@ -1382,7 +1391,7 @@ function drawPanelMarks(
     ctx.stroke();
     const s = vp.toScreen(g.textAt);
     ctx.fillStyle = color;
-    setDrawingFont(ctx, DIM_FONT, vp.scale, "sans-serif");
+    setDrawingFont(ctx, DIM_FONT, vp.scale * k, "sans-serif");
     ctx.textAlign = "center";
     drawingText(ctx, g.text, s.x, s.y);
     ctx.textAlign = "left";
@@ -1394,8 +1403,10 @@ function drawPanelMarks(
  * 白丸の下は塗りつぶす (盤面が透けて番号が読めなくならないため)。
  */
 function drawBalloons(ctx: CanvasRenderingContext2D, vp: Viewport, sheet: Sheet): void {
+  const k = scaleFactor(sheet);
+  const paper = vp.scale * k;
   for (const fp of footprints(sheet)) {
-    const b = balloon(fp);
+    const b = balloon(fp, k);
     if (!b) continue;
     const from = vp.toScreen(b.leaderFrom);
     const to = vp.toScreen(b.leaderTo);
@@ -1407,7 +1418,7 @@ function drawBalloons(ctx: CanvasRenderingContext2D, vp: Viewport, sheet: Sheet)
     ctx.stroke();
 
     const center = vp.toScreen(b.center);
-    const r = Math.max(6, BALLOON_R * vp.scale);
+    const r = Math.max(6, BALLOON_R * paper);
     ctx.beginPath();
     ctx.arc(center.x, center.y, r, 0, Math.PI * 2);
     ctx.fillStyle = panelTheme.balloon;
@@ -1415,9 +1426,9 @@ function drawBalloons(ctx: CanvasRenderingContext2D, vp: Viewport, sheet: Sheet)
     ctx.stroke();
 
     ctx.fillStyle = panelTheme.balloonText;
-    setDrawingFont(ctx, BALLOON_FONT, vp.scale, "monospace", "600 ");
+    setDrawingFont(ctx, BALLOON_FONT, paper, "monospace", "600 ");
     ctx.textAlign = "center";
-    drawingText(ctx, String(b.itemNo), center.x, center.y + Math.max(3, (BALLOON_FONT / 2) * vp.scale));
+    drawingText(ctx, String(b.itemNo), center.x, center.y + Math.max(3, (BALLOON_FONT / 2) * paper));
     ctx.textAlign = "left";
   }
 }
@@ -1435,6 +1446,7 @@ function drawLegends(
   const legends = panelLegends(sheet);
   if (legends.length === 0) return;
   const rows: string[][] = [LEGEND_COLUMNS.map((c) => c), ...legendRows(sheet)];
+  const k = scaleFactor(sheet);
   for (const legend of legends) {
     const rect = legendRect(sheet, legend);
     const edge = selection.has(legend.id) ? theme.selection : panelTheme.legendEdge;
@@ -1444,14 +1456,14 @@ function drawLegends(
     ctx.beginPath();
     let x = rect.x;
     for (const cw of LEGEND_COL_W.slice(0, -1)) {
-      x += cw;
+      x += cw * k;
       const a = vp.toScreen({ x, y: rect.y });
       const b = vp.toScreen({ x, y: rect.y + rect.h });
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
     }
     for (let r = 1; r < rows.length; r += 1) {
-      const y = rect.y + LEGEND_ROW_H * r;
+      const y = rect.y + LEGEND_ROW_H * r * k;
       const a = vp.toScreen({ x: rect.x, y });
       const b = vp.toScreen({ x: rect.x + rect.w, y });
       ctx.moveTo(a.x, a.y);
@@ -1461,16 +1473,16 @@ function drawLegends(
 
     const fontMm = LEGEND_FONT;
     rows.forEach((row, r) => {
-      const baseline = rect.y + LEGEND_ROW_H * r + LEGEND_ROW_H / 2 + LEGEND_FONT / 2;
+      const baseline = rect.y + (LEGEND_ROW_H * r + LEGEND_ROW_H / 2 + LEGEND_FONT / 2) * k;
       let cx = rect.x;
       row.forEach((cell, i) => {
         if (cell) {
-          const p = vp.toScreen({ x: cx + 1, y: baseline });
+          const p = vp.toScreen({ x: cx + k, y: baseline });
           ctx.fillStyle = r === 0 ? panelTheme.legendHead : panelTheme.legendText;
-          setDrawingFont(ctx, fontMm, vp.scale, i === 2 ? "sans-serif" : "monospace", r === 0 ? "600 " : "");
+          setDrawingFont(ctx, fontMm, vp.scale * k, i === 2 ? "sans-serif" : "monospace", r === 0 ? "600 " : "");
           drawingText(ctx, cell, p.x, p.y);
         }
-        cx += LEGEND_COL_W[i];
+        cx += LEGEND_COL_W[i] * k;
       });
     });
   }
@@ -1492,6 +1504,7 @@ function drawWireLegend(
   const rows: string[][] = [WIRE_LEGEND_COLUMNS.map((c) => c), ...wireLegendRows(sheet, wireParts)];
   const rect = wireLegendRect(sheet, wireParts, legend);
   const edge = selected ? theme.selection : theme.line;
+  const k = scaleFactor(sheet);
   const topLeft = vp.toScreen({ x: rect.x, y: rect.y });
   const bottomRight = vp.toScreen({ x: rect.x + rect.w, y: rect.y + rect.h });
   ctx.strokeStyle = edge;
@@ -1503,14 +1516,14 @@ function drawWireLegend(
   ctx.beginPath();
   let x = rect.x;
   for (const cw of WIRE_LEGEND_COL_W.slice(0, -1)) {
-    x += cw;
+    x += cw * k;
     const a = vp.toScreen({ x, y: rect.y });
     const b = vp.toScreen({ x, y: rect.y + rect.h });
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
   }
   for (let r = 1; r < rows.length; r += 1) {
-    const y = rect.y + WIRE_LEGEND_ROW_H * r;
+    const y = rect.y + WIRE_LEGEND_ROW_H * r * k;
     const a = vp.toScreen({ x: rect.x, y });
     const b = vp.toScreen({ x: rect.x + rect.w, y });
     ctx.moveTo(a.x, a.y);
@@ -1520,16 +1533,16 @@ function drawWireLegend(
 
   const fontMm = WIRE_LEGEND_FONT;
   rows.forEach((row, r) => {
-    const baseline = rect.y + WIRE_LEGEND_ROW_H * r + WIRE_LEGEND_ROW_H / 2 + WIRE_LEGEND_FONT / 2;
+    const baseline = rect.y + (WIRE_LEGEND_ROW_H * r + WIRE_LEGEND_ROW_H / 2 + WIRE_LEGEND_FONT / 2) * k;
     let cx = rect.x;
     row.forEach((cell, i) => {
       if (cell) {
-        const p = vp.toScreen({ x: cx + 1, y: baseline });
+        const p = vp.toScreen({ x: cx + k, y: baseline });
         ctx.fillStyle = r === 0 ? theme.dim : theme.line;
-        setDrawingFont(ctx, fontMm, vp.scale, "monospace", r === 0 ? "600 " : "");
+        setDrawingFont(ctx, fontMm, vp.scale * k, "monospace", r === 0 ? "600 " : "");
         drawingText(ctx, cell, p.x, p.y);
       }
-      cx += WIRE_LEGEND_COL_W[i];
+      cx += WIRE_LEGEND_COL_W[i] * k;
     });
   });
   ctx.textAlign = "left";
@@ -1555,13 +1568,18 @@ export function renderSheet(
   ctx.fillStyle = theme.background;
   ctx.fillRect(0, 0, w, h);
 
-  const { w: pw, h: ph } = paperSizeMm(sheet);
+  // 盤レイアウトの尺度: 座標は実寸のまま。図枠は用紙の座標なので、倍率を S 倍したビューで描く
+  const k = scaleFactor(sheet);
+  const paperVp = k === 1 ? vp : Object.assign(new Viewport(), vp.getView(), { scale: vp.scale * k });
+  const { w: pw, h: ph } = paperInSheetMm(sheet);
   const hidden = opts.hidden ?? new Set<ViewClass>();
   if (!hidden.has("grid")) drawGrid(ctx, vp, w, h, pw, ph);
-  if (!hidden.has("frame")) drawFrame(ctx, vp, sheet, opts.frame, opts.bind);
+  if (!hidden.has("frame")) drawFrame(ctx, paperVp, sheet, opts.frame, opts.bind);
 
   const defs = new Map(symbols.map((d) => [d.id, d]));
-  const entities = Object.values(sheet.entities).filter((e) => !hidden.has(entityViewClass(e)));
+  const entities = Object.values(sheet.entities)
+    .filter((e) => !hidden.has(entityViewClass(e)))
+    .map((e) => inSheetSize(sheet, e));
   // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記と、その文字高 (G20で伸縮)
   const wireNotes = wireNoteLabels(sheet);
   const noteFont = wireNoteFont(sheet);
@@ -1572,7 +1590,7 @@ export function renderSheet(
   // 図形 (G10) は配線・シンボルの背面 (塗りつぶした強調枠が回路を隠さない)
   for (const e of entities) {
     if (e.kind !== "shape") continue;
-    drawShape(ctx, vp, e, opts.selection.has(e.id));
+    drawShape(ctx, vp, e, opts.selection.has(e.id), k);
   }
   // ハーネス境界は配線・シンボルの背面
   for (const e of entities) {
@@ -1744,14 +1762,14 @@ export function renderSheet(
         const sa = vp.toScreen(start);
         const sb = vp.toScreen(end);
         ctx.strokeStyle = theme.line;
-        ctx.lineWidth = Math.max(1, LEADER_STROKE_MM * vp.scale);
+        ctx.lineWidth = Math.max(1, LEADER_STROKE_MM * vp.scale * k);
         ctx.beginPath();
         ctx.moveTo(sa.x, sa.y);
         ctx.lineTo(sb.x, sb.y);
         ctx.stroke();
         ctx.fillStyle = theme.line;
         ctx.beginPath();
-        ctx.arc(sb.x, sb.y, Math.max(2, JUNCTION_DOT_R_MM * vp.scale), 0, Math.PI * 2);
+        ctx.arc(sb.x, sb.y, Math.max(2, JUNCTION_DOT_R_MM * vp.scale * k), 0, Math.PI * 2);
         ctx.fill();
       }
     }

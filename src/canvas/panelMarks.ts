@@ -4,6 +4,7 @@
 // dimension_geometry) と同じ規則で、SVG出力と画面が同じ位置に描く。編集は必ずCommand経由
 // (銘板・寸法線はadd_entity、揃え・等間隔はalign_footprints / distribute_footprints)。
 
+import { scaleFactor } from "./sheets";
 import type { Command, DimAnchor, Dimension, Entity, Nameplate, Point, Project, Sheet } from "../ipc";
 import { footprintRect } from "./panel";
 import { FUNCTION_LABEL_ATTR } from "./textStyle";
@@ -92,21 +93,23 @@ export function dimensionGeometry(sheet: Sheet, d: Dimension): DimGeometry | nul
   const pa = horizontal ? { x: a.x, y: d.at } : { x: d.at, y: a.y };
   const pb = horizontal ? { x: b.x, y: d.at } : { x: d.at, y: b.y };
   const value = horizontal ? Math.abs(b.x - a.x) : Math.abs(b.y - a.y);
+  // 隙間と文字の逃がし量は用紙上の大きさ。値は実寸
+  const k = scaleFactor(sheet);
   const ext = (from: Point, to: Point): [Point, Point] => {
     const len = Math.hypot(to.x - from.x, to.y - from.y);
     if (len < 1e-9) return [to, to];
     const ux = (to.x - from.x) / len;
     const uy = (to.y - from.y) / len;
     return [
-      { x: from.x + ux * DIM_EXT_GAP, y: from.y + uy * DIM_EXT_GAP },
-      { x: to.x + ux * DIM_EXT_GAP, y: to.y + uy * DIM_EXT_GAP },
+      { x: from.x + ux * DIM_EXT_GAP * k, y: from.y + uy * DIM_EXT_GAP * k },
+      { x: to.x + ux * DIM_EXT_GAP * k, y: to.y + uy * DIM_EXT_GAP * k },
     ];
   };
   const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
   return {
     extensions: [ext(a, pa), ext(b, pb)],
     line: [pa, pb],
-    textAt: horizontal ? { x: mid.x, y: mid.y - 1 } : { x: mid.x - 1, y: mid.y },
+    textAt: horizontal ? { x: mid.x, y: mid.y - k } : { x: mid.x - k, y: mid.y },
     text: value.toFixed(1).replace(/0+$/, "").replace(/\.$/, ""),
   };
 }
@@ -123,7 +126,9 @@ export function dimensionAddCommand(sheet: Sheet, a: DimAnchor, b: DimAnchor): C
   const dy = Math.abs(pb.y - pa.y);
   if (dx < 1e-9 && dy < 1e-9) return null;
   const axis = dx >= dy ? "horizontal" : "vertical";
-  const at = axis === "horizontal" ? Math.min(pa.y, pb.y) - DIM_OFFSET : Math.min(pa.x, pb.x) - DIM_OFFSET;
+  // 端点からの離れは用紙上で同じ大きさにする
+  const offset = DIM_OFFSET * scaleFactor(sheet);
+  const at = (axis === "horizontal" ? Math.min(pa.y, pb.y) : Math.min(pa.x, pb.x)) - offset;
   return {
     type: "add_entity",
     sheet_id: sheet.id,

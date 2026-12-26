@@ -4,7 +4,9 @@
 
 import { defineStore } from "pinia";
 import type { Orientation, PaperSize, Sheet } from "../ipc";
+import { isPanelSheet, scaleFactor } from "../canvas/sheets";
 import { useDocumentStore } from "./document";
+import { useUiStore } from "./ui";
 
 interface SheetPaperState {
   open: boolean;
@@ -14,6 +16,11 @@ interface SheetPaperState {
   orientation: Orientation;
   originalSize: PaperSize;
   originalOrientation: Orientation;
+  /** 開いたシート (盤の収まりの判定に使う)。 */
+  sheet: Sheet | null;
+  /** 盤レイアウトシートの尺度の分母 (回路図シートは1のままで、送らない)。 */
+  scale: number;
+  originalScale: number;
   saving: boolean;
   error: string | null;
 }
@@ -27,6 +34,9 @@ export const useSheetPaperStore = defineStore("sheetPaper", {
     orientation: "Landscape",
     originalSize: "A3",
     originalOrientation: "Landscape",
+    sheet: null,
+    scale: 1,
+    originalScale: 1,
     saving: false,
     error: null,
   }),
@@ -34,7 +44,11 @@ export const useSheetPaperStore = defineStore("sheetPaper", {
   getters: {
     /** 開いた時点から内容が変わったか。 */
     dirty(state): boolean {
-      return state.size !== state.originalSize || state.orientation !== state.originalOrientation;
+      return (
+        state.size !== state.originalSize ||
+        state.orientation !== state.originalOrientation ||
+        state.scale !== state.originalScale
+      );
     },
   },
 
@@ -47,6 +61,9 @@ export const useSheetPaperStore = defineStore("sheetPaper", {
       this.orientation = sheet.orientation;
       this.originalSize = sheet.size;
       this.originalOrientation = sheet.orientation;
+      this.sheet = sheet;
+      this.scale = scaleFactor(sheet);
+      this.originalScale = this.scale;
       this.error = null;
       this.open = true;
     },
@@ -56,6 +73,21 @@ export const useSheetPaperStore = defineStore("sheetPaper", {
       this.open = false;
       this.sheetId = null;
       this.error = null;
+    },
+
+    /**
+     * ステータスバーとトーストからの尺度の切り替え。ダイアログと同じ set_sheet_paper を1回送る
+     * (サイズと向きは今のまま)。同じ尺度・回路図シートには何も送らない。
+     */
+    async applyScale(sheetId: string, scale: number): Promise<void> {
+      const doc = useDocumentStore();
+      const sheet = doc.project?.sheets.find((s) => s.id === sheetId);
+      if (!sheet || !isPanelSheet(sheet) || scaleFactor(sheet) === scale) return;
+      try {
+        await doc.execute({ type: "set_sheet_paper", sheet_id: sheetId, size: sheet.size, orientation: sheet.orientation, scale });
+      } catch (e) {
+        useUiStore().log(String(e), "error");
+      }
     },
 
     /**
@@ -78,6 +110,7 @@ export const useSheetPaperStore = defineStore("sheetPaper", {
           sheet_id: this.sheetId,
           size: this.size,
           orientation: this.orientation,
+          ...(isPanelSheet(this.sheet) ? { scale: this.scale } : {}),
         });
       } catch (e) {
         this.error = String(e);

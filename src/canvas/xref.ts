@@ -4,6 +4,7 @@
 //   - 住所は「/シート.ゾーン」(例 /2.B3)。シート番号は1始まりの表示順
 //   - ゾーンは zone_cols/zone_rows の分割をラベル座標に当てたもの (行=英字を上から、列=数字を左から)
 
+import { scaleFactor } from "./sheets";
 import type { NetLabel, Point, Project, Sheet, SymbolInstance } from "../ipc";
 import { isBlockView } from "./dynamicSymbol";
 import { annotatedInstances } from "./relayXref";
@@ -57,6 +58,9 @@ function paperMm(sheet: Sheet): { w: number; h: number } {
  */
 export function zoneAt(sheet: Sheet, p: Point): string {
   const { w, h } = paperMm(sheet);
+  // ゾーンは図枠の住所なので、盤レイアウトの尺度では用紙上の位置で数える
+  const k = scaleFactor(sheet);
+  p = { x: p.x / k, y: p.y / k };
   const cols = Math.max(1, sheet.zone_cols);
   const rows = Math.max(1, sheet.zone_rows);
   const zw = (w - 2 * FRAME_MARGIN) / cols;

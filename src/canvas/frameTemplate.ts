@@ -7,6 +7,7 @@
 // ここに持つ DEFAULT_FRAME_TEMPLATE は、まだ一覧を読んでいないときに使う
 // 同梱jis-a3の写し (Rust側 jis-a3.json と一致させること)。
 
+import { scaleText } from "./sheets";
 import type { Latin, Project, Revision, Sheet, TitleBlock } from "../ipc";
 import { textAdvanceMm, withLatin } from "./strokeFont";
 
@@ -377,6 +378,8 @@ export interface BindContext {
   sheetName: string;
   titleBlock: Partial<TitleBlock>;
   revLatest: string;
+  /** 表題欄の尺度の欄に出す文字 (盤レイアウトシートはシートの尺度)。 */
+  scale: string;
 }
 
 /** シート単体の文脈 (1枚中1枚目・プロジェクト名は空)。 */
@@ -389,6 +392,7 @@ export function bindContextForSheet(sheet: Sheet): BindContext {
     sheetName: sheet.name,
     titleBlock: sheet.title_block ?? {},
     revLatest: effectiveRev(sheet),
+    scale: scaleText(sheet) ?? sheet.title_block?.scale ?? "",
   };
 }
 
@@ -430,7 +434,7 @@ export function bindValue(name: string, ctx: BindContext): string | undefined {
       return tb.drawing_no ?? "";
     case "title_block.scale":
     case "scale":
-      return tb.scale ?? "";
+      return ctx.scale;
     case "title_block.date":
     case "date":
       return tb.date ?? "";

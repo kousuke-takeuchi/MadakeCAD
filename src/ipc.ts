@@ -369,6 +369,8 @@ export interface Sheet {
   kind?: SheetKind;
   size: PaperSize;
   orientation: Orientation;
+  /** 盤レイアウトシートの尺度の分母 S (1:S)。省略=1。 */
+  scale?: number;
   zone_cols: number;
   zone_rows: number;
   title_block: TitleBlock;
@@ -506,7 +508,7 @@ export type Command =
   | { type: "set_sheet_xref_style"; sheet_id: string; style: XrefStyle }
   /** 1枚のシートだけの図枠テンプレート (null でプロジェクトの図枠へ戻す)。 */
   | { type: "set_sheet_frame_template"; sheet_id: string; frame_template: string | null }
-  | { type: "set_sheet_paper"; sheet_id: string; size: PaperSize; orientation: Orientation }
+  | { type: "set_sheet_paper"; sheet_id: string; size: PaperSize; orientation: Orientation; scale?: number }
   | { type: "add_entity"; sheet_id: string; entity: Entity }
   | { type: "update_entity"; sheet_id: string; entity: Entity }
   | { type: "delete_entities"; sheet_id: string; ids: string[] }

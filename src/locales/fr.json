@@ -1661,6 +1661,21 @@
     "redo": "Rétablir (Cmd+Shift+Z)",
     "settings": "Paramètres"
   },
+  "sheetScale": {
+    "label": "Échelle",
+    "button": "Échelle 1:{scale}",
+    "note": "Les tailles et les cotes restent réelles ; le papier est dessiné à l'échelle choisie.",
+    "listSeparator": ", ",
+    "warn": {
+      "many": "L'armoire ({w} × {h} mm) ne tient pas dans le cadre {paper} à 1:{scale}. Sélectionnez l'une de ces échelles : {list}.",
+      "one": "L'armoire ({w} × {h} mm) ne tient pas dans le cadre {paper} à 1:{scale}. Sélectionnez {list}.",
+      "none": "L'armoire ({w} × {h} mm) ne tient dans le cadre {paper} à aucune échelle."
+    },
+    "toastTitle": "L'armoire ne tient pas dans le cadre",
+    "toastBody": "L'armoire mesure {w} × {h} mm. Elle tient sur {paper} à 1:{scale}.",
+    "toastNone": "L'armoire mesure {w} × {h} mm. Elle ne tient sur {paper} à aucune échelle.",
+    "toastAction": "Passer à l'échelle 1:{scale}"
+  },
   "statusBar": {
     "grid": "Afficher la grille",
     "snap": "Accrochage à la grille",
