@@ -2386,7 +2386,7 @@ mod tests {
         assert!(svg.contains("cx=\"150\" cy=\"160\" r=\"1\""), "半径1mmの円が描かれていない");
     }
 
-    /// Writes one SVG with every drawing-aid symbol for a visual check (run by hand: cargo test -p madake-core draws_every_drawing_aid -- --ignored).
+    /// Writes one SVG with every drawing-aid symbol for a visual check (run by hand: cargo test -p madake-base draws_every_drawing_aid -- --ignored).
     /// 図面の補助の記号を1枚に並べた SVG を、目で確かめるために書き出す (手で実行する)。
     #[test]
     #[ignore]
