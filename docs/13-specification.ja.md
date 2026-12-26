@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5540仕様項目**。
+全6領域・**5548仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -547,6 +547,14 @@
 - 意味の変わる変換をしたあと最初の保存では、古いファイルを版番号の付いた名前で残し、その後の保存はその写しに触れない。 <sub>`the_first_save_after_a_meaning_changing_step_keeps_the_old_version`</sub>
 - 意味の変わらない変換のあとの保存では、版番号の付いた写しを作らない。 <sub>`a_step_that_keeps_the_meaning_makes_no_versioned_backup`</sub>
 - 古い版の写しを作れないときは保存を断り、古いファイルはそのまま残る。 <sub>`a_versioned_backup_that_cannot_be_written_refuses_the_save`</sub>
+- ファイルの中身を変換する段を通して読んでも、そのまま読んだときと同じ図面になる。座標は最後の桁まで変わらない。 <sub>`reading_through_the_raw_part_keeps_every_digit`</sub>
+- 同じ項目が2回書かれたファイル (統合に失敗したものなど) は、片方だけを黙って残さず、開かずにエラーにする。 <sub>`a_file_with_an_item_written_twice_is_refused`</sub>
+- 形式の版が無いファイルと、版が整数でないファイルは、開かずにエラーにする。 <sub>`a_file_without_a_usable_version_is_refused`</sub>
+- 置き換えるファイルの版は先頭だけを読んで分かり、項目の順が違うファイルでも正しく分かる。 <sub>`the_version_of_the_file_on_disk_is_read_from_its_head`</sub>
+- 同じ名前の写しが別の図面のものなら、その写しには触れず、番号を足した名前で古いファイルを残す。 <sub>`a_versioned_backup_of_another_drawing_is_not_mistaken_for_this_one`</sub>
+- プロジェクトでないファイルや新しい形式のファイルへの上書きでは、版番号付きの写しは作らず、元の内容は通常の.bakに残る。 <sub>`overwriting_a_file_without_an_older_version_keeps_only_the_usual_backup`</sub>
+- 読み取り専用の古いファイルへの保存は断られ、フォルダに写しも残らない。 <sub>`a_refused_save_over_a_read_only_old_file_leaves_no_copy`</sub>
+- a_versioned_backup_through_a_link_is_kept_next_to_the_real_file <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - 形式19のプロジェクトファイルはこのビルドで開け、現行の形式になる。改訂や表題欄のデータは失われない。 <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - .mdkprojへ保存して読み直したプロジェクトは、全エンティティを含めて同一である。 <sub>`project_file_roundtrip`</sub>
 - 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。 <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>

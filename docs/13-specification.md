@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5540 specification clauses** across 6 areas.
+**5548 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -547,6 +547,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The first save after a conversion that changes meaning keeps the old file under a name with its version, and later saves leave that copy alone. <sub>`the_first_save_after_a_meaning_changing_step_keeps_the_old_version`</sub>
 - Saving after a conversion that keeps the meaning makes no extra copy of the old file. <sub>`a_step_that_keeps_the_meaning_makes_no_versioned_backup`</sub>
 - When the copy of the old version cannot be written, the save is refused and the old file stays as it was. <sub>`a_versioned_backup_that_cannot_be_written_refuses_the_save`</sub>
+- Reading a file through the step that changes its raw contents gives exactly the same drawing as reading it directly, down to the last digit of every coordinate. <sub>`reading_through_the_raw_part_keeps_every_digit`</sub>
+- A file in which the same item is written twice (for example after a bad merge) is refused instead of silently keeping only one of them. <sub>`a_file_with_an_item_written_twice_is_refused`</sub>
+- A file whose format version is missing or is not a whole number is refused. <sub>`a_file_without_a_usable_version_is_refused`</sub>
+- The version of the file about to be replaced is read from its first lines, and a file written in another order is still understood. <sub>`the_version_of_the_file_on_disk_is_read_from_its_head`</sub>
+- When a copy with the same name was left by another drawing, the old file is kept under a numbered name and the other copy is not touched. <sub>`a_versioned_backup_of_another_drawing_is_not_mistaken_for_this_one`</sub>
+- Saving over a file that is not a project, or that is in a newer format, makes no copy with a version, and its contents stay in the usual .bak file. <sub>`overwriting_a_file_without_an_older_version_keeps_only_the_usual_backup`</sub>
+- A refused save over a read-only file of an older version leaves the folder as it was. <sub>`a_refused_save_over_a_read_only_old_file_leaves_no_copy`</sub>
+- a versioned backup through a link is kept next to the real file <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - A version 19 project file opens in this build and becomes the current version, with no revision or title block data lost. <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - A project saved to .mdkproj and loaded back is identical, including all entities. <sub>`project_file_roundtrip`</sub>
 - Saving over an existing file keeps the previous content next to it as a .bak file. <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>

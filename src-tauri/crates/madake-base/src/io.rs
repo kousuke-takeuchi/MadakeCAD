@@ -68,23 +68,33 @@ fn save_text_with(path: &Path, text: &str, steps: &[MigrationStep]) -> Result<()
 /// `<名前>.v<版>.mdkproj.bak`として残す。`.bak`は次の保存で上書きされるが、この写しは残り続ける。
 ///
 /// 版は置き換える相手のファイルから読むので、復元した図面や別名で上書きする保存でも残る。
-/// 同じ名前の写しが既にあれば触らない。写せなければ保存をやめる。
+/// 同じ内容の写しが既にあれば何もしない。同じ名前で内容の違う写し (前に同じ名前だった別の図面) が
+/// あれば触らずに、番号を足した名前 (`a.v32-2.mdkproj.bak`) で残す。写せなければ保存をやめる。
 fn keep_old_version(path: &Path, steps: &[MigrationStep]) -> Result<()> {
     if !steps.iter().any(|s| s.changes_meaning) {
         return Ok(());
     }
     let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    // 読めない・プロジェクトでないファイルには版が無い (置き換えの可否は書き込み側が決める)
-    let Some(old) = std::fs::read_to_string(&target).ok().and_then(|json| file_version(&json).ok()) else {
-        return Ok(());
-    };
+    let Some(old) = file_version_on_disk(&target)? else { return Ok(()) };
     if !steps.iter().any(|s| s.to > old && s.changes_meaning) {
         return Ok(());
     }
-    let backup = versioned_backup_path(&target, old);
-    if backup.is_file() {
+    // 読み取り専用のファイルへの保存は書き込み側が断るので、写しも作らない
+    if std::fs::metadata(&target)?.permissions().readonly() {
         return Ok(());
     }
+    let contents = std::fs::read(&target)?;
+    let mut copy = 1;
+    let backup = loop {
+        let backup = versioned_backup_path(&target, old, copy);
+        if !backup.is_file() {
+            break backup;
+        }
+        if std::fs::read(&backup)? == contents {
+            return Ok(());
+        }
+        copy += 1;
+    };
     let mut temp = backup.clone().into_os_string();
     temp.push(format!(".{}.tmp", uuid::Uuid::new_v4()));
     let copied = std::fs::copy(&target, &temp).and_then(|_| std::fs::rename(&temp, &backup));
@@ -101,10 +111,45 @@ fn keep_old_version(path: &Path, steps: &[MigrationStep]) -> Result<()> {
     })
 }
 
-/// [`keep_old_version`]の写しの場所 (`a.mdkproj` → `a.v32.mdkproj.bak`)。
-fn versioned_backup_path(path: &Path, version: u32) -> std::path::PathBuf {
+/// 置き換える相手のファイルの版。ファイルが無いか、プロジェクトとして読めない内容ならNone。
+/// ファイルがあるのに読めないときはエラー (古い内容を残せるか分からないまま置き換えない)。
+///
+/// 保存のたびに呼ぶので、このアプリの書いたファイルなら先頭だけを読む ([`leading_version`])。
+fn file_version_on_disk(path: &Path) -> Result<Option<u32>> {
+    use std::io::Read;
+    let mut file = match std::fs::File::open(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        other => other?,
+    };
+    let mut head = Vec::new();
+    (&mut file).take(256).read_to_end(&mut head)?;
+    if let Some(version) = leading_version(&head) {
+        return Ok(Some(version));
+    }
+    file.read_to_end(&mut head)?;
+    Ok(std::str::from_utf8(&head).ok().and_then(|json| file_version(json).ok()))
+}
+
+/// 先頭の項目が`format_version`のときの、その値 (このアプリはいつも先頭に書く)。ほかの形ならNone。
+fn leading_version(head: &[u8]) -> Option<u32> {
+    let rest = head.trim_ascii_start().strip_prefix(b"{")?;
+    let rest = rest.trim_ascii_start().strip_prefix(b"\"format_version\"")?;
+    let rest = rest.trim_ascii_start().strip_prefix(b":")?.trim_ascii_start();
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    // 数字の直後に区切りがあるときだけ (`3.5`や、読んだ範囲で切れた数を版と読まない)
+    if !matches!(rest[digits..].trim_ascii_start().first(), Some(b',' | b'}')) {
+        return None;
+    }
+    std::str::from_utf8(&rest[..digits]).ok()?.parse().ok()
+}
+
+/// [`keep_old_version`]の写しの場所 (`a.mdkproj` → `a.v32.mdkproj.bak`、2つ目からは`a.v32-2.mdkproj.bak`)。
+fn versioned_backup_path(path: &Path, version: u32, copy: u32) -> std::path::PathBuf {
     let mut name = path.file_stem().map(|n| n.to_os_string()).unwrap_or_default();
     name.push(format!(".v{version}"));
+    if copy > 1 {
+        name.push(format!("-{copy}"));
+    }
     if let Some(ext) = path.extension() {
         name.push(".");
         name.push(ext);
@@ -310,6 +355,10 @@ pub fn migrate(project: &mut Project) -> Result<()> {
 
 /// 版の確認 → JSONの形の変換 → 型への読み込み → 図面の変換 の順に読み込む。
 ///
+/// JSONの形の変換が要らないファイルは`Value`を作らず、文字列からそのまま型へ読む。大きい図面の
+/// 時間とメモリーを増やさず、同じ項目が2回書かれたファイルを断る動きとエラーの行番号も残る
+/// (`Value`では後の値が黙って残る)。
+///
 /// 版は中身全体を読む前に確かめるので、新しい版で増えたエンティティの種類 (例: v17の
 /// `run_cable`) に当たって分かりにくいJSONのエラーになる前に、理由を伝えられる。
 fn load_text(json: &str, steps: &[MigrationStep]) -> Result<Loaded> {
@@ -318,12 +367,16 @@ fn load_text(json: &str, steps: &[MigrationStep]) -> Result<Loaded> {
     if opened_version > supported {
         return Err(crate::CoreError::NewerFormat { found: opened_version, supported });
     }
-    let mut file: serde_json::Value = serde_json::from_str(json)?;
     let mut migration_notes = Vec::new();
-    run_parts(steps, opened_version, &mut migration_notes, |step, notes| {
-        step.raw.map_or(Ok(()), |raw| raw(&mut file, notes))
-    })?;
-    let mut project: Project = serde_json::from_value(file)?;
+    let mut project: Project = if steps.iter().any(|s| s.to > opened_version && s.raw.is_some()) {
+        let mut file: serde_json::Value = serde_json::from_str(json)?;
+        run_parts(steps, opened_version, &mut migration_notes, |step, notes| {
+            step.raw.map_or(Ok(()), |raw| raw(&mut file, notes))
+        })?;
+        serde_json::from_value(file)?
+    } else {
+        serde_json::from_str(json)?
+    };
     finish_migration(&mut project, opened_version, steps, &mut migration_notes)?;
     Ok(Loaded { project, opened_version, migration_notes })
 }
@@ -511,6 +564,146 @@ mod tests {
 
         assert!(error.contains("mdkproj.bak"), "{error}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old_file_text());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 本体を`text`にして、意味の変わる段のある表で新しい図面を保存する。
+    fn save_over(path: &Path, text: &[u8]) -> Result<()> {
+        std::fs::write(path, text).unwrap();
+        let new = project_text(&Project::new("new")).unwrap();
+        save_text_with(path, &new, &steps_with(test_step(true)))
+    }
+
+    /// Reading a file through the step that changes its raw contents gives exactly the same drawing as reading it directly, down to the last digit of every coordinate.
+    /// ファイルの中身を変換する段を通して読んでも、そのまま読んだときと同じ図面になる。座標は最後の桁まで変わらない。
+    #[test]
+    fn reading_through_the_raw_part_keeps_every_digit() {
+        let mut project = Project::new("digits");
+        for i in 0..500 {
+            let x = i as f64 * 0.1 + 1.0 / 3.0;
+            let id = Uuid::new_v4();
+            let wire = serde_json::json!({
+                "kind": "wire", "id": id, "color": "red", "sq": 0.1 + x / 7.0, "length_m": x / 9.0,
+                "points": [{"x": x, "y": -0.0}, {"x": 1e17 + x, "y": x * 1e-9}],
+            });
+            project.sheets[0].entities.insert(id, serde_json::from_value(wire).unwrap());
+        }
+        let same = MigrationStep { raw: Some(|_, _| Ok(())), typed: None, ..test_step(false) };
+        let fixture = include_str!("../tests/fixtures/format27-drawing.mdkproj");
+        for text in [project_text(&project).unwrap().as_str(), fixture] {
+            let direct = load_text(text, MIGRATION_STEPS).unwrap().project;
+            let mut raw = load_text(text, &steps_with(same)).unwrap().project;
+            raw.format_version = direct.format_version;
+            assert_eq!(project_text(&raw).unwrap(), project_text(&direct).unwrap());
+        }
+    }
+
+    /// A file in which the same item is written twice (for example after a bad merge) is refused instead of silently keeping only one of them.
+    /// 同じ項目が2回書かれたファイル (統合に失敗したものなど) は、片方だけを黙って残さず、開かずにエラーにする。
+    #[test]
+    fn a_file_with_an_item_written_twice_is_refused() {
+        let text = format!(r#"{{"format_version":{FORMAT_VERSION},"name":"x","sheets":[],"sheets":[]}}"#);
+        assert!(load_text(&text, MIGRATION_STEPS).unwrap_err().to_string().contains("duplicate"));
+    }
+
+    /// A file whose format version is missing or is not a whole number is refused.
+    /// 形式の版が無いファイルと、版が整数でないファイルは、開かずにエラーにする。
+    #[test]
+    fn a_file_without_a_usable_version_is_refused() {
+        for version in ["", r#""format_version":"33","#, r#""format_version":-1,"#, r#""format_version":3.5,"#, r#""format_version":null,"#] {
+            let text = format!(r#"{{{version}"name":"x","sheets":[]}}"#);
+            assert!(load_text(&text, MIGRATION_STEPS).is_err(), "{text}");
+        }
+    }
+
+    /// The version of the file about to be replaced is read from its first lines, and a file written in another order is still understood.
+    /// 置き換えるファイルの版は先頭だけを読んで分かり、項目の順が違うファイルでも正しく分かる。
+    #[test]
+    fn the_version_of_the_file_on_disk_is_read_from_its_head() {
+        let text = project_text(&Project::new("x")).unwrap();
+        assert_eq!(leading_version(&text.as_bytes()[..64]), Some(FORMAT_VERSION));
+        for other in [r#"{"name":"x","format_version":7}"#, r#"{"format_version":3.5}"#, r#"{"format_version":3"#, "[]", ""] {
+            assert_eq!(leading_version(other.as_bytes()), None, "{other}");
+        }
+        let dir = save_dir("version-on-disk");
+        let path = dir.join("a.mdkproj");
+        assert_eq!(file_version_on_disk(&path).unwrap(), None, "無いファイル");
+        for (text, version) in [(text.as_str(), Some(FORMAT_VERSION)), (r#"{"name":"x","format_version":7}"#, Some(7)), ("not json", None)] {
+            std::fs::write(&path, text).unwrap();
+            assert_eq!(file_version_on_disk(&path).unwrap(), version, "{text}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// When a copy with the same name was left by another drawing, the old file is kept under a numbered name and the other copy is not touched.
+    /// 同じ名前の写しが別の図面のものなら、その写しには触れず、番号を足した名前で古いファイルを残す。
+    #[test]
+    fn a_versioned_backup_of_another_drawing_is_not_mistaken_for_this_one() {
+        let dir = save_dir("versioned-backup-other");
+        let path = dir.join("drawing.mdkproj");
+        let first = old_file_text();
+        let second = first.replace("旧図面", "別の図面");
+        save_over(&path, first.as_bytes()).unwrap();
+        save_over(&path, second.as_bytes()).unwrap();
+        save_over(&path, second.as_bytes()).unwrap();
+        let read = |name: String| std::fs::read_to_string(dir.join(name)).unwrap();
+        assert_eq!(read(format!("drawing.v{FORMAT_VERSION}.mdkproj.bak")), first);
+        assert_eq!(read(format!("drawing.v{FORMAT_VERSION}-2.mdkproj.bak")), second);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4, "同じ内容は2回残さない");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Saving over a file that is not a project, or that is in a newer format, makes no copy with a version, and its contents stay in the usual .bak file.
+    /// プロジェクトでないファイルや新しい形式のファイルへの上書きでは、版番号付きの写しは作らず、元の内容は通常の.bakに残る。
+    #[test]
+    fn overwriting_a_file_without_an_older_version_keeps_only_the_usual_backup() {
+        let newer = format!(r#"{{"format_version":{},"name":"n"}}"#, FORMAT_VERSION + 5);
+        for contents in [b"plain text".as_slice(), b"{\"format_version\": 3", b"\xff\xfe\x00", newer.as_bytes()] {
+            let dir = save_dir("overwrite-other");
+            let path = dir.join("drawing.mdkproj");
+            save_over(&path, contents).unwrap();
+            assert_eq!(std::fs::read(backup_path(&path)).unwrap(), contents);
+            assert_eq!(load_text(&std::fs::read_to_string(&path).unwrap(), MIGRATION_STEPS).unwrap().project.name, "new");
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+            std::fs::remove_dir_all(&dir).ok();
+        }
+    }
+
+    /// A refused save over a read-only file of an older version leaves the folder as it was.
+    /// 読み取り専用の古いファイルへの保存は断られ、フォルダに写しも残らない。
+    #[test]
+    fn a_refused_save_over_a_read_only_old_file_leaves_no_copy() {
+        let dir = save_dir("versioned-backup-readonly");
+        let path = dir.join("drawing.mdkproj");
+        std::fs::write(&path, old_file_text()).unwrap();
+        let writable = std::fs::metadata(&path).unwrap().permissions();
+        let mut read_only = writable.clone();
+        read_only.set_readonly(true);
+        std::fs::set_permissions(&path, read_only).unwrap();
+        let new = project_text(&Project::new("new")).unwrap();
+        assert!(save_text_with(&path, &new, &steps_with(test_step(true))).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), old_file_text());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::set_permissions(&path, writable).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Saving through a link keeps the copy of the old version next to the real file, and the link stays a link.
+    /// リンクを通して保存すると、古い版の写しは実体のファイルの隣に残り、リンクはリンクのまま残る。
+    #[cfg(unix)]
+    #[test]
+    fn a_versioned_backup_through_a_link_is_kept_next_to_the_real_file() {
+        let dir = save_dir("versioned-backup-link");
+        let real = dir.join("real");
+        std::fs::create_dir(&real).unwrap();
+        std::fs::write(real.join("a.mdkproj"), old_file_text()).unwrap();
+        let link = dir.join("link.mdkproj");
+        std::os::unix::fs::symlink(real.join("a.mdkproj"), &link).unwrap();
+        let new = project_text(&Project::new("new")).unwrap();
+        save_text_with(&link, &new, &steps_with(test_step(true))).unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        let kept = real.join(format!("a.v{FORMAT_VERSION}.mdkproj.bak"));
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), old_file_text());
         std::fs::remove_dir_all(&dir).ok();
     }
 
