@@ -10,7 +10,7 @@ use axum::Router;
 use http_body_util::BodyExt;
 use madake_agent::{AgentManager, ToolBridge};
 use madake_core::{Command, Engine, Project};
-use madake_mcp::agent::{self, manager, open_project_tool, save_project_tool};
+use madake_mcp::agent::{self, manager, open_project_tool, save_project_tool, ImportFormat};
 use madake_mcp::tool_bridge::McpToolBridge;
 use madake_mcp::{DocumentSource, FileState, SharedDoc, SharedParts};
 use serde_json::{json, Value};
@@ -384,4 +384,192 @@ async fn state_changes_are_announced() {
     let state = last().await;
     assert_eq!((state.path, state.unsaved), (None, true));
     watching.abort();
+}
+
+/// Saving over a KiCad or DXF file name is refused, so importing a file and saving to the same name cannot destroy it.
+/// KiCad や DXF の拡張子では保存できないので、読み込み元のファイルをプロジェクトの内容で上書きしない。
+#[tokio::test]
+async fn saving_to_a_kicad_or_dxf_name_is_refused() {
+    let f = fixture();
+    for path in [f.kicad(), f.dxf(), f.path("NEW.DXF")] {
+        let before = std::fs::read(&path).ok();
+        let err = f.doc.save_file(&path, None).unwrap_err();
+        assert!(err.contains(".mdkproj"), "{err}");
+        assert_eq!(std::fs::read(&path).ok(), before);
+    }
+    f.assert_state(None, false);
+}
+
+/// A file that cannot be opened leaves the path, the unsaved flag and the drawing's id as they were.
+/// 開けないファイルを開こうとしても、保存先・未保存の状態・図面の id は変わらない。
+#[test]
+fn a_failed_open_keeps_the_state() {
+    let f = fixture();
+    let a = f.other_file("a.mdkproj");
+    agent::load_project_with_chat(&f.doc, &f.agent, &a).unwrap();
+    f.edit();
+    let before = f.state();
+    let broken = f.path("broken.mdkproj");
+    std::fs::write(&broken, "{").unwrap();
+    for path in [broken, f.path("missing.mdkproj"), f.kicad()] {
+        assert!(agent::load_project_with_chat(&f.doc, &f.agent, &path).is_err());
+    }
+    assert!(agent::import_kicad_with_chat(&f.doc, &f.agent, &a).is_err());
+    assert_eq!(f.state(), before);
+}
+
+/// A drawing that was replaced without telling the session can still be saved under a name the user chooses.
+/// 保存先を更新しない経路で置き換わった図面も、名前を付けて保存できる。
+#[test]
+fn a_replacement_that_skips_the_session_can_be_saved() {
+    let f = fixture();
+    f.doc.engine.lock().unwrap().replace_project(Project::new("別の図面"));
+    let id = f.state().recovery_id;
+    assert_eq!(f.state().recovery_id, id);
+    let path = f.path("b.mdkproj");
+    f.doc.save_file(&path, Some(id)).unwrap();
+    f.assert_state(Some(&path), false);
+}
+
+/// A save request to the Link API can name the drawing it means; if another drawing has replaced it, nothing is written.
+/// Link API の保存では対象の図面の id を指定でき、別の図面に置き換わっていれば何も書かない。
+#[tokio::test]
+async fn a_link_api_save_can_name_the_drawing() {
+    let f = fixture();
+    let old = f.state().recovery_id;
+    agent::new_project_with_chat(&f.doc, &f.agent, "新規");
+    let path = f.path("a.mdkproj");
+    let request = |document: Uuid| {
+        Request::post("/api/v1/save")
+            .header("content-type", "application/json")
+            .body(Body::from(json!({ "path": path, "document": document }).to_string()))
+            .unwrap()
+    };
+    let refused = f.router.clone().oneshot(request(old)).await.unwrap();
+    assert_eq!(refused.status(), 400);
+    assert!(!path.exists());
+    let saved = f.router.clone().oneshot(request(f.state().recovery_id)).await.unwrap();
+    assert_eq!(saved.status(), 200);
+    assert!(path.exists());
+}
+
+/// Saves and replacements are announced at once even while edits keep arriving.
+/// 編集が続いている間も、保存と図面の置き換えはすぐに通知される。
+#[tokio::test]
+async fn a_save_is_announced_while_edits_keep_arriving() {
+    let f = fixture();
+    let (sender, mut states) = tokio::sync::mpsc::unbounded_channel();
+    let watching = tokio::spawn(f.doc.watch_file_state(Duration::from_secs(60), move |s| {
+        let _ = sender.send(s);
+    }));
+    f.edit();
+    // 監視が編集を受け取り、ひと区切りを待ち始めるまで進める
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let a = f.path("a.mdkproj");
+    f.doc.save_file(&a, None).unwrap();
+    let state = tokio::time::timeout(Duration::from_secs(10), states.recv())
+        .await
+        .expect("すぐに通知される")
+        .unwrap();
+    assert_eq!((state.path.as_deref(), state.unsaved), (a.to_str(), false));
+    watching.abort();
+}
+
+/// Starts a turn that stays running until it is cancelled, and returns its conversation.
+#[cfg(unix)]
+async fn running_turn(f: &Fixture) -> Uuid {
+    f.agent.set_executable(Some(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../madake-agent/tests/fixtures/fake_claude_rendezvous.sh"),
+    ));
+    let wait = f.path("rv");
+    std::fs::create_dir_all(&wait).unwrap();
+    let id = f.agent.send(None, &format!("rendezvous:{} 待つ", wait.display()), None, None).await.unwrap();
+    assert!(f.agent.is_sending(id));
+    id
+}
+
+/// A conversation that already ended, as one saved with the open drawing.
+fn ended_conversation(f: &Fixture) -> madake_agent::Conversation {
+    let conversation = madake_agent::Conversation::new();
+    let mut all = f.agent.conversations();
+    all.push(conversation.clone());
+    f.agent.set_conversations(all);
+    conversation
+}
+
+/// When an MCP client imports a file, the chat of the previous drawing is closed and its history file is no longer touched.
+/// MCP クライアントが読み込みで図面を置き換えると、前の図面の会話は閉じ、その履歴ファイルにはもう書き込まない。
+#[tokio::test]
+async fn an_import_over_mcp_leaves_the_previous_chat_history_alone() {
+    let f = fixture();
+    let a = f.path("a.mdkproj");
+    let options = Default::default();
+    for (file, format) in [(f.kicad(), ImportFormat::Kicad), (f.dxf(), ImportFormat::Dxf(&options))] {
+        ended_conversation(&f);
+        agent::save_project_with_chat(&f.doc, &f.agent, &a).unwrap();
+        let chat = madake_agent::chat_path_for(&a);
+        let before = std::fs::read(&chat).unwrap();
+        agent::import_with_tool(&f.doc, Some(&f.agent), false, &file, format).unwrap();
+        f.assert_state(None, true);
+        assert!(f.agent.conversations().is_empty());
+        f.agent.delete_all_conversations().unwrap();
+        let b = f.path("b.mdkproj");
+        agent::save_project_with_chat(&f.doc, &f.agent, &b).unwrap();
+        assert!(!madake_agent::chat_path_for(&b).exists());
+        assert_eq!(std::fs::read(&chat).unwrap(), before);
+    }
+}
+
+#[cfg(unix)]
+/// While the assistant is answering, an outside MCP client cannot import over its drawing; the turn keeps running.
+/// アシスタントの応答中は、外部の MCP クライアントの読み込みを断り、応答はそのまま続く。
+#[tokio::test]
+async fn an_outside_import_is_refused_while_a_turn_is_running() {
+    let f = fixture();
+    let id = running_turn(&f).await;
+    let before = f.state();
+    let err = agent::import_with_tool(&f.doc, Some(&f.agent), false, &f.kicad(), ImportFormat::Kicad).unwrap_err();
+    assert!(err.contains("応答中"), "{err}");
+    assert!(f.agent.is_sending(id));
+    assert_eq!(f.state(), before);
+    f.agent.cancel_all();
+}
+
+#[cfg(unix)]
+/// When the assistant itself imports a file, its own answer goes on with the new drawing, and the previous drawing's history file is left as it was.
+/// アシスタント自身が読み込んだときは、その応答を続けて新しい図面へ引き継ぎ、前の図面の履歴ファイルはそのまま残る。
+#[tokio::test]
+async fn an_import_by_the_assistant_keeps_its_own_turn_only() {
+    let f = fixture();
+    let a = f.path("a.mdkproj");
+    ended_conversation(&f);
+    agent::save_project_with_chat(&f.doc, &f.agent, &a).unwrap();
+    let chat = madake_agent::chat_path_for(&a);
+    let before = std::fs::read(&chat).unwrap();
+    let id = running_turn(&f).await;
+    agent::import_with_tool(&f.doc, Some(&f.agent), true, &f.kicad(), ImportFormat::Kicad).unwrap();
+    assert!(f.agent.is_sending(id));
+    assert_eq!(f.agent.conversations().iter().map(|c| c.id).collect::<Vec<_>>(), [id]);
+    f.agent.cancel_all();
+    f.agent.delete_all_conversations().unwrap();
+    assert_eq!(std::fs::read(&chat).unwrap(), before);
+}
+
+/// The in-app assistant's import tool also closes the previous drawing's chat, so deleting a conversation later does not rewrite the previous history file.
+/// アプリ内アシスタントの読み込みツールも前の図面の会話を閉じるので、あとで会話を削除しても前の履歴ファイルは書き換わらない。
+#[tokio::test]
+async fn the_in_app_import_tool_closes_the_previous_chat() {
+    let f = fixture();
+    let parts: SharedParts = madake_mcp::open_parts(&f.path("tool-parts.sqlite")).unwrap();
+    let bridge = McpToolBridge::shared(&f.doc, &parts, &f.agent);
+    let a = f.path("a.mdkproj");
+    ended_conversation(&f);
+    agent::save_project_with_chat(&f.doc, &f.agent, &a).unwrap();
+    let chat = madake_agent::chat_path_for(&a);
+    let before = std::fs::read(&chat).unwrap();
+    let outcome = bridge.call("import_kicad", json!({ "path": f.kicad() })).await;
+    assert!(!outcome.is_error, "{}", outcome.content);
+    assert!(f.agent.conversations().is_empty());
+    f.agent.delete_all_conversations().unwrap();
+    assert_eq!(std::fs::read(&chat).unwrap(), before);
 }

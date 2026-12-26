@@ -114,7 +114,7 @@ pub(crate) struct Restored {
 }
 
 /// 預かった内容で図面を入れ替える (「開く」と同じ扱い)。ファイルには書かない。
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn restore_staged(state: State<AppState>) -> Result<Restored, String> {
     let (project, original) = STAGED.lock().unwrap().take().ok_or("nothing to restore")?;
     let patch = madake_mcp::agent::restore_project_with_chat(

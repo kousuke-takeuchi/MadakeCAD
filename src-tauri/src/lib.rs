@@ -394,7 +394,9 @@ fn redo(state: State<AppState>) -> Result<Option<Patch>, String> {
 }
 
 /// `document`は画面が保存しようとしている図面のid。置き換わっていれば何も書かない。
-#[tauri::command]
+///
+/// ファイルを読み書きするコマンドは、ほかの入口の保存を待つことがあるので画面のスレッドで動かさない。
+#[tauri::command(async)]
 fn save_project(state: State<AppState>, path: String, document: Option<Uuid>) -> Result<(), String> {
     // 実処理はmadake-mcp側の共通関数(Link APIの/api/v1/saveと同一)
     madake_mcp::agent::save_drawing_with_chat(&state.doc, &state.agent, &PathBuf::from(path), document)
@@ -406,12 +408,12 @@ fn file_state(state: State<AppState>) -> madake_mcp::FileState {
     state.doc.file_state()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn load_project(state: State<AppState>, path: String) -> Result<Patch, String> {
     madake_mcp::agent::load_project_with_chat(&state.doc, &state.agent, &PathBuf::from(path))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn new_project(state: State<AppState>, name: String) -> Result<Patch, String> {
     Ok(madake_mcp::agent::new_project_with_chat(&state.doc, &state.agent, &name))
 }
@@ -449,7 +451,7 @@ fn export_svg(
     std::fs::write(&path, svg).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn import_kicad(state: State<AppState>, path: String) -> Result<serde_json::Value, String> {
     let (patch, report) = madake_mcp::agent::import_kicad_with_chat(
         &state.doc,
@@ -559,7 +561,7 @@ fn run_verification_report(
     Ok(madake_mcp::link_api::AtRevision { revision, result: report })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn import_dxf(
     state: State<AppState>,
     path: String,

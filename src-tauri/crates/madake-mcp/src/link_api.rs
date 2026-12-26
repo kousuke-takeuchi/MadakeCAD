@@ -8,6 +8,7 @@
 //! undo/redo・patch配信・UI/AI編集と完全に整合する。
 
 use std::convert::Infallible;
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::extract::{Query, State};
@@ -550,18 +551,33 @@ struct PathBody {
     path: String,
 }
 
+#[derive(Deserialize)]
+struct SaveBody {
+    path: String,
+    /// 保存する図面のid (`GET /api/v1`の`file.recovery_id`)。その図面が置き換わっていれば何も書かない。
+    #[serde(default)]
+    document: Option<Uuid>,
+}
+
 /// 図面とチャット履歴をまとめて保存する(Tauriの`save_project`と同じ処理)。
 async fn post_save(
     State(state): State<AgentApi>,
-    Json(body): Json<PathBody>,
+    Json(body): Json<SaveBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    crate::agent::save_project_with_chat(
-        &state.doc,
-        &state.agent,
-        std::path::Path::new(&body.path),
-    )
-    .map_err(bad_request)?;
+    let path = body.path.clone();
+    on_files(state, move |state| {
+        crate::agent::save_drawing_with_chat(&state.doc, &state.agent, Path::new(&path), body.document)
+    })
+    .await?;
     Ok(Json(serde_json::json!({ "written": body.path })))
+}
+
+/// ファイルを読み書きする処理を、非同期ランタイムを止めないスレッドで行う。
+async fn on_files<T: Send + 'static>(
+    state: AgentApi,
+    work: impl FnOnce(&AgentApi) -> Result<T, String> + Send + 'static,
+) -> Result<T, ApiError> {
+    crate::blocking(move || work(&state)).await.and_then(|done| done).map_err(bad_request)
 }
 
 /// 図面とチャット履歴をまとめて読み込む(Tauriの`load_project`と同じ処理)。
@@ -571,9 +587,11 @@ async fn post_load(
     State(state): State<AgentApi>,
     Json(body): Json<PathBody>,
 ) -> Result<Json<Patch>, ApiError> {
-    crate::agent::load_project_with_chat(&state.doc, &state.agent, std::path::Path::new(&body.path))
-        .map(Json)
-        .map_err(bad_request)
+    on_files(state, move |state| {
+        crate::agent::load_project_with_chat(&state.doc, &state.agent, Path::new(&body.path))
+    })
+    .await
+    .map(Json)
 }
 
 /// KiCad回路図を読み込みプロジェクトを置き換える。
@@ -581,15 +599,11 @@ async fn post_import_kicad(
     State(state): State<AgentApi>,
     Json(body): Json<PathBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (patch, report) = crate::agent::import_kicad_with_chat(
-        &state.doc,
-        &state.agent,
-        std::path::Path::new(&body.path),
-    )
-    .map_err(bad_request)?;
-    Ok(Json(
-        serde_json::json!({ "patch": patch, "report": report }),
-    ))
+    let (patch, report) = on_files(state, move |state| {
+        crate::agent::import_kicad_with_chat(&state.doc, &state.agent, Path::new(&body.path))
+    })
+    .await?;
+    Ok(Json(serde_json::json!({ "patch": patch, "report": report })))
 }
 
 #[derive(Deserialize)]
@@ -606,13 +620,10 @@ async fn post_import_dxf(
     Json(body): Json<ImportDxfBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let options = madake_core::dxf::DxfImportOptions { wire_layers: body.wire_layers };
-    let (patch, report) = crate::agent::import_dxf_with_chat(
-        &state.doc,
-        &state.agent,
-        std::path::Path::new(&body.path),
-        &options,
-    )
-    .map_err(bad_request)?;
+    let (patch, report) = on_files(state, move |state| {
+        crate::agent::import_dxf_with_chat(&state.doc, &state.agent, Path::new(&body.path), &options)
+    })
+    .await?;
     Ok(Json(
         serde_json::json!({ "patch": patch, "report": report }),
     ))
@@ -1387,27 +1398,48 @@ pub fn is_local_origin(origin: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1") || host.ends_with(".localhost")
 }
 
-/// 外部WebページからのDNSリバインディング/CSRF的な呼び出しを弾む。
+/// このパソコン宛てのHostか (`127.0.0.1` / `localhost` / `[::1]`。ポート番号は任意)。
+///
+/// DNSリバインディング (自分のドメイン名をこのパソコンへ向ける) をしたWebページのリクエストは、
+/// 同じオリジンのGETなのでOriginが付かないが、Hostはそのドメイン名になる。
+fn is_local_host(host: &str) -> bool {
+    let name = match host.rsplit_once(':') {
+        // 角かっこの中の`:`はIPv6アドレスの一部
+        Some((name, port)) if !port.ends_with(']') => {
+            if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+                return false;
+            }
+            name
+        }
+        _ => host,
+    };
+    matches!(name.to_ascii_lowercase().as_str(), "localhost" | "127.0.0.1" | "[::1]")
+}
+
+fn is_local_request(request: &axum::extract::Request) -> bool {
+    let local = |name, allowed: fn(&str) -> bool| {
+        request.headers().get_all(name).iter().all(|v| v.to_str().is_ok_and(allowed))
+    };
+    local(axum::http::header::ORIGIN, is_local_origin)
+        && local(axum::http::header::HOST, is_local_host)
+        && request.uri().authority().is_none_or(|a| is_local_host(a.as_str()))
+}
+
+/// 外部WebページからのCSRF的な呼び出しとDNSリバインディングを弾む。
 ///
 /// このサーバーは127.0.0.1バインドだが、任意のWebページのJSからは
 /// `http://127.0.0.1:9310/api/v1/agent/send`を叩けてしまう(それだけでAIに図面を
 /// 編集させられる)。Originが付かないリクエスト(curl・CLI・Tauri webview)は許可し、
-/// ローカル以外のOriginが付いていれば403で拒否する。
-pub(crate) async fn guard_origin(
+/// ローカル以外のOriginが付いていれば403で拒否する。Hostがこのパソコン以外でも
+/// 拒否する ([`is_local_host`])。ブラウザは必ずHostを付けるので、無いものは通す。
+pub(crate) async fn guard_local(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    match request.headers().get(axum::http::header::ORIGIN) {
-        None => next.run(request).await,
-        Some(origin) if origin.to_str().map(is_local_origin).unwrap_or(false) => {
-            next.run(request).await
-        }
-        Some(_) => (
-            StatusCode::FORBIDDEN,
-            "MadakeCADのサーバーはローカルからのみ利用できます",
-        )
-            .into_response(),
+    if is_local_request(&request) {
+        return next.run(request).await;
     }
+    (StatusCode::FORBIDDEN, "MadakeCADのサーバーはローカルからのみ利用できます").into_response()
 }
 
 #[derive(Deserialize)]
@@ -1512,15 +1544,16 @@ async fn get_unplaced_components(
     })))
 }
 
-async fn health(State(doc): State<SharedDoc>) -> impl IntoResponse {
-    Json(serde_json::json!({ "name": "MadakeCAD Link API", "version": 1, "file": doc.file_state() }))
+async fn health(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
+    let file = crate::blocking(move || doc.file_state()).await.map_err(bad_request)?;
+    Ok(Json(serde_json::json!({ "name": "MadakeCAD Link API", "version": 1, "file": file })))
 }
 
 /// /api/v1 のRouterを構築する。
 ///
 /// アクセスはローカルオリジンに限定する(サーバーは127.0.0.1バインドだが、
 /// 外部Webページのブラウザからは到達できてしまうため)。ブラウザ以外
-/// (curl・madake CLI・FreeCADアドオン)はOriginを付けないので影響を受けない。
+/// (curl・madake CLI・FreeCADアドオン)はOriginを付けず、Hostは127.0.0.1なので影響を受けない。
 pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> Router {
     let agent_routes = agent_router(AgentApi {
         doc: doc.clone(),
@@ -1623,5 +1656,5 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .merge(agent_routes)
         .layer(cors)
         // CORSより外側。プリフライトもここを通す(外部オリジンはここで403)
-        .layer(axum::middleware::from_fn(guard_origin))
+        .layer(axum::middleware::from_fn(guard_local))
 }
