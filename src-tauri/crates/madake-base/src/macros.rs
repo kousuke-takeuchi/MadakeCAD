@@ -1172,6 +1172,8 @@ mod tests {
             engine,
             sheet_id,
             Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: symbol_id.into(),
                 at: Point::new(x, y),
@@ -2861,6 +2863,8 @@ mod tests {
                 &mut source,
                 s,
                 Entity::Symbol(SymbolInstance {
+                    device: None,
+                    function: None,
                     id: Uuid::new_v4(),
                     symbol_id: "connector_2p".into(),
                     at: Point::new(x, 50.0),

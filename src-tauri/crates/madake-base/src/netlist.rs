@@ -1194,6 +1194,8 @@ mod tests {
 
     fn symbol(sym: &str, reference: &str, x: f64, y: f64) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: sym.into(),
             at: Point::new(x, y),
@@ -1235,6 +1237,8 @@ mod tests {
     fn block_pins_join_nets_under_their_own_names() {
         let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
         let block = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: crate::block::BLOCK_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),
@@ -1282,6 +1286,8 @@ mod tests {
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
         let block = |reference: &str, x: f64, rotation: u16| SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: crate::block::BLOCK_SYMBOL_ID.into(),
             at: Point::new(x, 50.0),
@@ -1629,6 +1635,8 @@ mod tests {
             .unwrap();
         // resistorのピン: ("1", (-7.5, 0)), ("2", (7.5, 0))
         let inst = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(100.0, 50.0),
@@ -1655,6 +1663,8 @@ mod tests {
             .find(|s| s.id == "resistor")
             .unwrap();
         let inst = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(10.0, 20.0),
@@ -2026,6 +2036,8 @@ mod tests {
         };
         let mut sheet = Sheet::new("S", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
         let inst = Entity::Symbol(crate::model::SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: def.id.clone(),
             at: Point::new(120.65, 63.1),
@@ -2753,6 +2765,8 @@ mod project_tests {
         insert(
             sheet,
             Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: symbol_id.into(),
                 at: Point::new(x, y),

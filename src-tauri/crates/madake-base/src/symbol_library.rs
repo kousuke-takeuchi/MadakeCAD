@@ -926,6 +926,8 @@ mod tests {
             sheet.entities.insert(
                 id,
                 Entity::Symbol(SymbolInstance {
+                    device: None,
+                    function: None,
                     id,
                     symbol_id: "my_contactor".into(),
                     at: Point::new(10.0, 10.0),

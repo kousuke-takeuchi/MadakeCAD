@@ -524,6 +524,8 @@ mod tests {
 
     fn symbol(symbol_id: &str, reference: &str, value: &str, x: f64, y: f64) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, y),

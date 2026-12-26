@@ -942,6 +942,8 @@ mod tests {
     fn jumpered_terminals_get_one_wire_number() {
         let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
         let tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_3p".into(),
             at: Point::new(100.0, 50.0),
@@ -1121,6 +1123,8 @@ mod tests {
     fn jumpered(first: Option<&str>, second: Option<&str>, third: Option<Option<&str>>) -> (Engine, SheetId, Vec<EntityId>) {
         let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
         let tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_3p".into(),
             at: Point::new(100.0, 50.0),

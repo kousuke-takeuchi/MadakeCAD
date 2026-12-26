@@ -1689,6 +1689,8 @@ impl MadakeMcp {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         let id = Uuid::new_v4();
         let entity = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id,
             symbol_id: p.symbol_id,
             at: Point::new(p.x, p.y),

@@ -598,6 +598,8 @@ mod tests {
 
     fn symbol(symbol_id: &str, reference: &str, x: f64, y: f64) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, y),
@@ -633,6 +635,8 @@ mod tests {
         let mut engine = Engine::new(Project::new("端子接続図デモ"));
         let sheet_id = engine.project().sheets[0].id;
         let mut tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_6p".into(),
             at: Point::new(150.0, 100.0),
@@ -707,6 +711,8 @@ mod tests {
         let mut engine = Engine::new(Project::new("並べ替え"));
         let sheet_id = engine.project().sheets[0].id;
         let mut tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_6p".into(),
             at: Point::new(150.0, 100.0),
@@ -903,6 +909,8 @@ mod tests {
     fn multilevel_diagram(poles: usize, levels: usize) -> Vec<String> {
         let mut project = Project::new("多段端子台デモ");
         let tb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("terminal_block_{poles}p_{levels}l"),
             at: Point::new(150.0, 100.0),
@@ -975,6 +983,8 @@ mod tests {
         let mut attrs: std::collections::BTreeMap<String, String> = Default::default();
         attrs.insert("jumpers".into(), jumpers.to_string());
         let tb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("terminal_block_{poles}p_{levels}l"),
             at: Point::new(150.0, 100.0),
@@ -1126,6 +1136,8 @@ mod tests {
     fn a_single_level_terminal_diagram_has_no_level_heading() {
         let mut project = Project::new("単段端子台");
         let tb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_2p".into(),
             at: Point::new(150.0, 100.0),
@@ -1153,6 +1165,8 @@ mod tests {
         let per = terminals_per_page();
         let mut project = Project::new("大きい端子台");
         let tb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("terminal_block_{}p", per + 5),
             at: Point::new(150.0, 100.0),
@@ -1196,6 +1210,8 @@ mod tests {
         attrs.insert("jumpers".into(), format!("{}-{}", n - 1, n));
         attrs.insert("row_order".into(), "jumper".into());
         let tb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("terminal_block_{n}p"),
             at: Point::new(150.0, 100.0),

@@ -767,6 +767,8 @@ pub fn test_block(
     pins_json: &str,
 ) -> crate::model::Entity {
     crate::model::Entity::Symbol(crate::model::SymbolInstance {
+        device: None,
+        function: None,
         id: uuid::Uuid::new_v4(),
         symbol_id: BLOCK_SYMBOL_ID.into(),
         at: Point::new(x, y),
@@ -1315,6 +1317,8 @@ mod tests {
         use crate::netlist::transform_local;
         let def = block_symbol(&attrs(&[("block_pins", SAMPLE)])).expect("ブロック定義");
         let inst = |rotation: u16, mirror: bool| SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::new_v4(),
             symbol_id: BLOCK_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),

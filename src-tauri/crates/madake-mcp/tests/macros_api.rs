@@ -16,6 +16,15 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+/// patchの操作の種類ごとの数。
+fn ops_of(patch: &serde_json::Value) -> std::collections::BTreeMap<&str, usize> {
+    let mut count = std::collections::BTreeMap::new();
+    for op in patch["ops"].as_array().expect("ops") {
+        *count.entry(op["op"].as_str().expect("op")).or_insert(0) += 1;
+    }
+    count
+}
+
 /// このテストプロセス専用のマクロ置き場 (ユーザーの`~/MadakeCAD/macros`を汚さない)。
 fn macros_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -146,7 +155,7 @@ async fn applying_a_macro_over_the_link_api_is_one_undo_step() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(patch["ops"].as_array().expect("ops").len(), 2);
+    assert_eq!(ops_of(&patch), [("device_upserted", 2), ("entity_upserted", 2)].into());
 
     let references: Vec<String> = {
         let engine = doc.engine.lock().unwrap();
@@ -335,7 +344,7 @@ async fn applying_an_inline_macro_behaves_like_a_stored_one() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{patch}");
-    assert_eq!(patch["ops"].as_array().expect("ops").len(), 2);
+    assert_eq!(ops_of(&patch), [("device_upserted", 2), ("entity_upserted", 2)].into());
 
     let references: Vec<String> = {
         let engine = doc.engine.lock().unwrap();

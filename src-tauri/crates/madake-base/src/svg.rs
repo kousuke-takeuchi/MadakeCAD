@@ -2229,6 +2229,8 @@ pub fn jumpered_numbered_sheet(a: &str, b: &str) -> Sheet {
     let mut sheet = Sheet::new("t", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
     let id = uuid::Uuid::new_v4();
     let inst = crate::model::SymbolInstance {
+        device: None,
+        function: None,
         id,
         symbol_id: "terminal_block_3p".into(),
         at: Point::new(100.0, 50.0),
@@ -2319,6 +2321,8 @@ mod tests {
             net_fixed: false,
         });
         let s = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "fuse".into(),
             at: Point::new(120.0, 50.0),
@@ -2350,6 +2354,8 @@ mod tests {
             let def = defs.iter().find(|d| d.id == *id).unwrap();
             let at = Point::new(x, 80.0);
             let inst = SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: (*id).into(),
                 at,
@@ -2387,6 +2393,8 @@ mod tests {
         }
         // 2本の配線の間のコネクタ接点 (J7 の3番極)
         let contact = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "connector_contact".into(),
             at: Point::new(150.0, 160.0),
@@ -3309,6 +3317,8 @@ mod tests {
     #[test]
     fn the_function_label_is_printed_under_the_symbol() {
         let mut inst = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "switch_spst".into(),
             at: Point::new(100.0, 80.0),
@@ -3344,6 +3354,8 @@ mod tests {
     #[test]
     fn a_symbol_without_a_function_label_is_drawn_as_before() {
         let inst = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "switch_spst".into(),
             at: Point::new(100.0, 80.0),
@@ -3479,6 +3491,8 @@ mod tests {
             attrs.insert(crate::mate::MATES_WITH_ATTR.to_string(), m.to_string());
         }
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "connector_plug".into(),
             at: Point::new(x, y),
@@ -3740,6 +3754,8 @@ mod tests {
     fn svg_renders_rotated_symbol_primitives() {
         let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);
         let s = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(100.0, 100.0),
@@ -3852,6 +3868,8 @@ mod tests {
             .push(Sheet::new("Sheet2", PaperSize::A3, Orientation::Landscape));
         let put = |sheet: &mut Sheet, symbol_id: &str, x: f64, y: f64| {
             let e = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: symbol_id.into(),
                 at: Point::new(x, y),
@@ -4074,6 +4092,8 @@ mod tests {
             .push(Sheet::new("Sheet2", PaperSize::A3, Orientation::Landscape));
         let put = |sheet: &mut Sheet, x: f64, y: f64| {
             let e = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: "motor".into(),
                 at: Point::new(x, y),
@@ -4118,6 +4138,7 @@ mod tests {
                 x2: 220.0,
             }),
             Entity::Footprint(Footprint {
+                device: None,
                 id: Uuid::new_v4(),
                 at: Point::new(60.0, 132.5),
                 w: 25.0,
@@ -4197,6 +4218,7 @@ mod tests {
         let mut sheet =
             Sheet::new_kind("盤", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
         let fp = Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(60.0, 100.0),
             w: 25.0,
@@ -4219,6 +4241,7 @@ mod tests {
         let mut sheet =
             Sheet::new_kind("盤", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
         let fp = Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(100.0, 100.0),
             w: 20.0,
@@ -4598,6 +4621,8 @@ mod tests {
             attrs.insert("jumpers".to_string(), jumpers.to_string());
         }
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, y),
@@ -5216,6 +5241,8 @@ mod tests {
                 .to_string(),
         );
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: crate::block::BLOCK_SYMBOL_ID.into(),
             at: Point::new(x, y),
@@ -5400,6 +5427,8 @@ mod tests {
     #[test]
     fn a_device_block_coil_reserves_no_room_for_brackets_it_never_draws() {
         let mut coil = crate::model::SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: crate::relay_xref::COIL_SYMBOL_ID.into(),
             at: Point::new(150.0, 100.0),

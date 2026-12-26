@@ -91,7 +91,9 @@ pub type SheetId = Uuid;
 /// - v33: 線番の固定の印 ([`Wire::net_fixed`])。古いビルドは版番号で断る。使っていないファイルは版番号以外これまでと同じ
 /// - v34: 盤レイアウトシートの尺度 ([`Sheet::scale`])。形式33のビルドは項目を黙って捨てて実寸のまま
 ///   用紙に描いてしまうので、版番号で断る。使っていないファイルは版番号以外これまでと同じ
-pub const FORMAT_VERSION: u32 = 34;
+/// - v35: 機器表 ([`Project::devices`]) と、シンボル・フットプリント・PLC割付表の機器id。参照記号から作る。
+///   形式34のビルドは版番号で断る
+pub const FORMAT_VERSION: u32 = crate::device::DEVICE_TABLE_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
@@ -198,6 +200,16 @@ pub struct Project {
     /// 「通常」(条件なし) は保存しない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sim_cases: Vec<SimCase>,
+    /// 機器表 (v35)。シンボルの[`SymbolInstance::device`]が指す。[`crate::command::Engine`]が保つ。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub devices: BTreeMap<crate::device::DeviceId, crate::device::Device>,
+    /// 参照記号の書き方 (v35)。
+    #[serde(default, skip_serializing_if = "is_plain_tag_style")]
+    pub tag_style: crate::device::TagStyle,
+}
+
+fn is_plain_tag_style(style: &crate::device::TagStyle) -> bool {
+    *style == crate::device::TagStyle::Plain
 }
 
 /// シミュレーションの計算ケース。
@@ -294,6 +306,8 @@ impl Project {
             mech_links: Vec::new(),
             plc_generate: None,
             sim_cases: Vec::new(),
+            devices: BTreeMap::new(),
+            tag_style: Default::default(),
         }
     }
 
@@ -327,6 +341,9 @@ pub struct PlcAssignment {
     /// コメント。
     #[serde(default)]
     pub comment: String,
+    /// `module_ref`と同じタグの機器 (v35)。1台に決まるときだけ。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<crate::device::DeviceId>,
 }
 
 /// 電線品番マスタの1行(例: 品番 SAMPLE0001 = 水色 0.3sq)。
@@ -1318,6 +1335,9 @@ pub struct Footprint {
     /// 部品表 ([`crate::reports::bom_rows`]) と盤内部品配置表はこの番号で連動する。
     #[serde(default)]
     pub item_no: Option<u32>,
+    /// `reference`と同じタグの機器 (v35)。1台に決まるときだけ。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<crate::device::DeviceId>,
 }
 
 /// 凡例表 = アイテム番号と参照記号・型番の対応表 (M4仕様 §8)。盤レイアウトシート専用。
@@ -1370,6 +1390,12 @@ pub struct SymbolInstance {
     pub value: String,
     #[serde(default)]
     pub attrs: BTreeMap<String, String>,
+    /// このシンボルが描く機器 (v35)。参照記号はその機器のタグの写し。参照記号が空なら無い。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<crate::device::DeviceId>,
+    /// 機器の中の機能の鍵 (v35)。無ければ機器全体。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<String>,
 }
 
 impl SymbolInstance {
@@ -1745,6 +1771,7 @@ mod tests {
         assert_eq!(d.at, Point::new(2.5, 2.5));
 
         let mut fp = Entity::Footprint(Footprint {
+            device: None,
             id,
             at: Point::new(50.0, 50.0),
             w: 20.0,
@@ -1796,6 +1823,7 @@ mod tests {
             ),
             (
                 Entity::Footprint(Footprint {
+                    device: None,
                     id,
                     at: Point::new(0.0, 0.0),
                     w: 10.0,

@@ -289,6 +289,8 @@ mod tests {
             ..Default::default()
         }];
         let tb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_4p".into(),
             at: Point::new(100.0, 100.0),
@@ -327,6 +329,8 @@ mod tests {
         sheet.title_block.drawing_no = "MDK-001".into();
         sheet.title_block.title = "動力系統図".into();
         let s = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_4p".into(),
             at: Point::new(100.0, 100.0),
@@ -494,6 +498,7 @@ mod tests {
         let mut panel =
             Sheet::new_kind("盤", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
         let fp = Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(100.0, 100.0),
             w: 20.0,
@@ -555,6 +560,7 @@ mod tests {
         for e in [
             Entity::PanelOutline(PanelOutline { id: Uuid::new_v4(), at: Point::new(40.0, 40.0), w: 200.0, h: 150.0, name: "制御盤".into() }),
             Entity::Footprint(Footprint {
+                device: None,
                 id: Uuid::new_v4(),
                 at: Point::new(100.0, 100.0),
                 w: 20.0,

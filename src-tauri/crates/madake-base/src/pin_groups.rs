@@ -626,6 +626,8 @@ mod tests {
     /// 回転もミラーもしていない、原点に置いたインスタンス (用紙座標=ローカル座標になる)。
     fn unrotated(symbol_id: &str) -> crate::model::SymbolInstance {
         crate::model::SymbolInstance {
+            device: None,
+            function: None,
             id: uuid::Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(0.0, 0.0),

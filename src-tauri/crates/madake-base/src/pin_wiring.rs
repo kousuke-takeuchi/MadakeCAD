@@ -433,6 +433,8 @@ pub fn mate_pair(
     let make = |(symbol_id, rotation, mirror): (&str, u16, bool), at: Point| {
         let is_socket = symbol_id == "connector_socket";
         SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at,
@@ -483,6 +485,8 @@ mod tests {
         reference: &str,
     ) -> SymbolInstance {
         SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, y),

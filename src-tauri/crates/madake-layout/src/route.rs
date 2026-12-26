@@ -1757,6 +1757,8 @@ mod tests {
         sheet.entities.insert(
             id,
             Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id,
                 symbol_id: symbol_id.into(),
                 at: p(at.0, at.1),

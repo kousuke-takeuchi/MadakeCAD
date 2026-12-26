@@ -166,6 +166,8 @@ mod tests {
         let mut alone = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
         let hub = insert(&mut alone, Entity::Symbol(port_block("39", 100.0, 100.0, "right", "U3", &USB)));
         let socket = insert(&mut alone, Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(), symbol_id: "connector_socket".into(), at: Point::new(150.0, 100.0),
             rotation: 0, mirror: false, reference: "J1".into(), value: String::new(), attrs: Default::default(),
         }));

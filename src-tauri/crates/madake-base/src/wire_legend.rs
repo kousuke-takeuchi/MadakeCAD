@@ -151,6 +151,8 @@ mod tests {
     /// 抵抗器1個 (どこにも繋がっていないので、検証は「未接続のピン」を1件出す)。
     fn lone_resistor() -> Entity {
         Entity::Symbol(crate::model::SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(50.0, 50.0),

@@ -1085,6 +1085,8 @@ mod tests {
         ];
         for (sid, r, x, v, attrs) in syms {
             let e = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: sid.into(),
                 at: Point::new(x, 100.0),
@@ -1253,6 +1255,8 @@ mod tests {
 
     fn place(sheet: &mut Sheet, symbol_id: &str, reference: &str, x: f64, y: f64, attrs: &[(&str, &str)]) -> EntityId {
         let e = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, y),
@@ -1945,6 +1949,8 @@ mod tests {
         let mut sheet2 = Sheet::new("2", PaperSize::A3, Orientation::Landscape);
         let s2 = sheet2.id;
         let sw = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "switch_spst".into(),
             at: Point::new(50.0, 50.0),
@@ -2371,6 +2377,8 @@ mod wiring_tests {
     fn part(sheet: &mut Sheet, symbol_id: &str, reference: &str, value: &str, attrs: &[(&str, &str)], nets: &[(&str, &str)]) -> EntityId {
         let n = sheet.entities.values().filter(|e| matches!(e, Entity::Symbol(_))).count();
         let s = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(100.0, 40.0 * (n + 1) as f64),

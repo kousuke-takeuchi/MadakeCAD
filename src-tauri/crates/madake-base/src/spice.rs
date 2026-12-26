@@ -1357,6 +1357,8 @@ mod tests {
 
     fn symbol(sym: &str, reference: &str, x: f64, y: f64, value: &str) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: sym.into(),
             at: Point::new(x, y),
@@ -1396,6 +1398,8 @@ mod tests {
     #[test]
     fn series_circuit_builds_deck_with_source_ground_and_resistors() {
         let mut lamp = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "lamp".into(),
             at: Point::new(190.0, 100.0),
@@ -2361,6 +2365,8 @@ mod tests {
     #[test]
     fn an_unreadable_rating_is_not_replaced() {
         let part = |value: &str, attrs: &[(&str, &str)]| SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "battery".into(),
             at: Point::new(0.0, 0.0),

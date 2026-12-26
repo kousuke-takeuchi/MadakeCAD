@@ -222,6 +222,8 @@ mod tests {
         let sch = &mut p.sheets[0];
         for (r, x) in [("K1", 100.0), ("F1", 130.0)] {
             let s = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id: Uuid::new_v4(),
                 symbol_id: "resistor".into(),
                 at: Point::new(x, 50.0),
@@ -248,6 +250,7 @@ mod tests {
         sch.entities.insert(w.id(), w);
         let mut panel = Sheet::new_kind("盤 CP-1", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
         let fp = Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(100.0, 100.0),
             w: 20.0,
@@ -320,6 +323,7 @@ mod tests {
     /// 盤シートに参照記号`reference`のフットプリントを足す。
     fn add_footprint(p: &mut Project, reference: &str) {
         let fp = Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(150.0, 100.0),
             w: 20.0,
@@ -343,6 +347,8 @@ mod tests {
         let mut p = project();
         let attrs = [("block_pins".to_string(), r#"{"left":[{"no":"IN1"}],"right":[{"no":"OUT1"}]}"#.to_string())];
         let block = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: madake_base::block::BLOCK_SYMBOL_ID.into(),
             at: Point::new(100.0, 150.0),
@@ -353,6 +359,8 @@ mod tests {
             attrs: attrs.into_iter().collect(),
         });
         let r = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(150.0, 150.0),
@@ -389,6 +397,8 @@ mod tests {
     fn a_renumbered_terminal_block_is_listed_with_its_new_numbers() {
         let mut p = project();
         let tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_3p".into(),
             at: Point::new(100.0, 150.0),
@@ -463,6 +473,8 @@ mod tests {
     fn a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself() {
         let mut p = project();
         let tb = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_1p".into(),
             at: Point::new(200.0, 50.0),

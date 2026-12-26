@@ -268,7 +268,7 @@ pub(crate) fn duplicate_module_refs_among<'a>(sheets: impl IntoIterator<Item = &
 }
 
 /// 同じ参照記号の2つのシンボルが、別々のモジュールか ([`duplicate_module_refs`]の規則)。
-fn separate_modules(a: &SymbolInstance, b: &SymbolInstance) -> bool {
+pub(crate) fn separate_modules(a: &SymbolInstance, b: &SymbolInstance) -> bool {
     if kind_of_symbol(&a.symbol_id) != kind_of_symbol(&b.symbol_id) {
         return true;
     }
@@ -538,6 +538,7 @@ pub fn parse_assignments_csv(text: &str, module_ref: &str) -> Result<Vec<PlcAssi
             )));
         }
         out.push(PlcAssignment {
+            device: None,
             id: Uuid::new_v4(),
             module_ref: module_ref.to_string(),
             address: cells[0].trim().to_string(),
@@ -855,6 +856,7 @@ pub fn generate_plc_sheet(
     let mut rows = existing.clone();
     for i in rows.len()..spec.points {
         rows.push(PlcAssignment {
+            device: None,
             id: Uuid::new_v4(),
             module_ref: module_ref.to_string(),
             address: spec.address_at(i),
@@ -997,6 +999,8 @@ fn ladder_entities(
         format!("{}-{}", chunk.first_rung, chunk.first_rung + m - 1),
     );
     let mut inst = SymbolInstance {
+        device: None,
+        function: None,
         id: Uuid::new_v4(),
         symbol_id,
         at: Point::new(0.0, 0.0),
@@ -1157,6 +1161,8 @@ mod tests {
         let mut project = Project::new("plc");
         let sid = project.sheets[0].id;
         let inst = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: format!("plc_di_{points}p"),
             at: Point::new(200.0, 100.0),
@@ -1174,6 +1180,7 @@ mod tests {
 
     fn assignment(module_ref: &str, address: &str, signal: &str, comment: &str) -> PlcAssignment {
         PlcAssignment {
+            device: None,
             id: Uuid::new_v4(),
             module_ref: module_ref.into(),
             address: address.into(),
@@ -1350,6 +1357,8 @@ mod tests {
             .unwrap()
             .1;
         let r1 = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "resistor".into(),
             at: Point::new(pin1.x - 20.0, pin1.y),
@@ -1476,6 +1485,8 @@ mod tests {
             .expect("1点目のラングがある");
         let sid = sheet.id;
         let pb = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             // ピン1が母線側の端に重なる位置 (ピンは中心から±7.5mm)
             symbol_id: "emergency_stop".into(),

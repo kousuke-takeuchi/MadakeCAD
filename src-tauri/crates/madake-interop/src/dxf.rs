@@ -2099,6 +2099,8 @@ pub fn import_dxf(
                     push(
                         &mut sheet,
                         Entity::Symbol(SymbolInstance {
+                            device: None,
+                            function: None,
                             id: Uuid::new_v4(),
                             symbol_id,
                             at,
@@ -2245,6 +2247,8 @@ mod tests {
             sheet.entities.insert(e.id(), e);
         };
         push(Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "relay_coil".into(),
             at: Point::new(100.0, 50.0),
@@ -2259,6 +2263,8 @@ mod tests {
             .into(),
         }));
         push(Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: "terminal_block_3p".into(),
             at: Point::new(50.0, 50.0),
@@ -2521,6 +2527,8 @@ mod tests {
         let mut sheet = Sheet::new("S", madake_base::model::PaperSize::A3, madake_base::model::Orientation::Landscape);
         for (i, id) in ids.iter().enumerate() {
             let e = Entity::Symbol(madake_base::model::SymbolInstance {
+                device: None,
+                function: None,
                 id: uuid::Uuid::new_v4(),
                 symbol_id: (*id).into(),
                 at: madake_base::geometry::Point::new(40.0 + 30.0 * i as f64, 60.0),
@@ -3239,6 +3247,7 @@ mod tests {
             h: 30.0,
         }));
         push(Entity::Footprint(Footprint {
+            device: None,
             id: Uuid::new_v4(),
             at: Point::new(120.0, 135.0),
             w: 30.0,
@@ -3357,6 +3366,8 @@ mod tests {
         sheet.entities.insert(
             id,
             Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
                 id,
                 symbol_id: "no_such_symbol".into(),
                 at: Point::new(50.0, 50.0),
@@ -3385,6 +3396,8 @@ mod tests {
             for mirror in [false, true] {
                 let mut sheet = Sheet::new("S", PaperSize::A3, Orientation::Landscape);
                 let inst = SymbolInstance {
+                    device: None,
+                    function: None,
                     id: Uuid::new_v4(),
                     symbol_id: "relay_coil".into(),
                     at: Point::new(100.0, 60.0),

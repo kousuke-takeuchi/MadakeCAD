@@ -13,6 +13,8 @@ pub mod command;
 pub mod conn;
 pub mod connector;
 mod contact_short;
+pub mod device;
+pub mod device_table;
 pub mod diagnostic;
 pub mod frame_template;
 pub mod geometry;

@@ -989,6 +989,8 @@ mod tests {
 
     fn symbol(symbol_id: &str, reference: &str, x: f64, y: f64) -> Entity {
         Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: symbol_id.into(),
             at: Point::new(x, y),
@@ -1536,6 +1538,8 @@ mod tests {
     #[test]
     fn annotations_are_anchored_to_the_symbol_outline() {
         let coil = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: COIL_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),
@@ -1568,6 +1572,8 @@ mod tests {
         // 「14」(a側)がy=47.5、「12」(b側)がy=52.5。y=47.5のピンから横に引いた配線の注記は
         // 線番と反対側 (下) の y=47.5+2.5=50.0 に来るので、右側の既定位置とぴったり重なる。
         let contact = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: CONTACT_CO_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),
@@ -1619,6 +1625,8 @@ mod tests {
     #[test]
     fn coil_location_falls_back_below_when_above_is_also_occupied() {
         let contact = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: CONTACT_CO_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),
@@ -1647,6 +1655,8 @@ mod tests {
     #[test]
     fn coil_location_does_not_escape_onto_the_instances_own_value_label() {
         let contact = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: CONTACT_CO_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),
@@ -1680,6 +1690,8 @@ mod tests {
     #[test]
     fn coil_location_measures_the_wire_note_at_the_sheets_own_text_height() {
         let contact = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: CONTACT_CO_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),
@@ -1912,6 +1924,8 @@ mod tests {
     /// 実機ブロックのコイル1個 (用紙座標100,50)。
     fn block_coil(rotation: u16, mirror: bool) -> SymbolInstance {
         SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: COIL_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),
@@ -2029,6 +2043,8 @@ mod tests {
         };
         let layout = device_block_layout(&block);
         let coil = SymbolInstance {
+            device: None,
+            function: None,
             id: Uuid::new_v4(),
             symbol_id: COIL_SYMBOL_ID.into(),
             at: Point::new(100.0, 50.0),
