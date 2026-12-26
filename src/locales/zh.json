@@ -1824,7 +1824,6 @@
     "conditionInvalid": "请写成 参考号.属性=值 或 short 网络名",
     "clearConditions": "移除所有条件",
     "findings": "超出额定",
-    "noFindings": "没有超出额定的地方",
     "showOnDrawing": "在图纸上显示",
     "stale": "图纸已更改。请重新运行以更新",
     "details": "选中项",
@@ -1881,7 +1880,27 @@
     "openSwitchChip": "开路 {reference}",
     "autoOperatedChip": "{reference}（由线圈动作）",
     "conditionHintAll": "例：M1.current_a=40 / operate K1 / open SW1 / short P24",
-    "conditionInvalidAll": "请按“参照代号.属性=值”“operate 参照代号”“open 参照代号”或“short 网络名”的格式输入"
+    "conditionInvalidAll": "请按“参照代号.属性=值”“operate 参照代号”“open 参照代号”或“short 网络名”的格式输入",
+    "columns": {
+      "reference": "参照代号",
+      "part": "部件",
+      "rating": "额定值",
+      "judgement": "判定"
+    },
+    "none": "无",
+    "withinRating": "在额定范围内",
+    "ratingAtLeast": "{volts} V 以上",
+    "unjudged": "未评估: {reason}",
+    "noDevices": "没有需要检查额定值的部件。",
+    "cable": "电缆",
+    "reasons": {
+      "no_current": "未输入电流值。",
+      "no_rating": "未输入用于比较的额定值。",
+      "not_in_circuit": "未接入电路，或不在计算范围内。",
+      "open": "处于断开状态，没有电流。"
+    },
+    "caseGroup": "计算工况",
+    "unknownLoads": "有 {count} 个负载的电流未知。电源、熔断器、电线等的电流不包含这些负载。"
   },
   "verification": {
     "title": "校验",
@@ -1980,15 +1999,36 @@
       "notRun": "未运行",
       "staleText": "图纸修改后尚未检查。上次结果：错误 {error}，警告 {warning}（{time}）。",
       "solveFailed": "电气检查：计算失败",
-      "approxFallback": "电流和电压按近似计算进行判定。",
+      "approxFallback": "电路计算失败。请检查电源与负载的连接。电流和电压按近似计算判定。",
       "approxTitle": "电气检查：近似计算",
       "noSolver": "未找到计算程序 (ngspice)，电流和电压按近似计算进行判定。",
       "passed": "没有问题",
       "nothingToSolve": "{time} 运行。没有需要计算的电流和电压。",
       "notEvaluated": "电气检查：未评估",
       "solved": "电气检查：已计算",
-      "ranAt": "{time} 运行。"
-    }
+      "ranAt": "{time} 运行。",
+      "deckFailed": "{reason} 电流和电压按近似计算判定。",
+      "passedChecks": "运行时间 {time}。图纸检查 {drawing} 项，电气检查 {electrical} 项。未评估 0。",
+      "ranAtChecks": "运行时间 {time}。图纸检查 {drawing} 项，电气检查 {electrical} 项。",
+      "nothingToSolveChecks": "运行时间 {time}。图纸检查 {drawing} 项。未评估 0。没有需要计算的电流和电压。"
+    },
+    "severity": {
+      "error": "错误",
+      "warning": "警告",
+      "info": "信息"
+    },
+    "columns": {
+      "where": "图纸和区域",
+      "content": "内容"
+    },
+    "wholeDrawing": "整体",
+    "allSheets": "所有图纸",
+    "sheetFilter": "要显示的图纸",
+    "noneOnSheet": "此图纸没有问题项。",
+    "notByCircuit": "{count} 项电气检查未通过电路计算评估，改用近似计算判定。",
+    "notByCircuitPartial": "部分电路未通过电路计算评估，这些电路改用近似计算判定。",
+    "notByCircuitAll": "电气检查未通过电路计算评估，改用近似计算判定。",
+    "close": "关闭"
   },
   "ui": {
     "welcome": "W: 导线 / Delete: 删除 / Cmd+Z: 撤销 / F: 显示整张图纸",

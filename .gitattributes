@@ -1,11 +1,10 @@
-# Golden files are compared with the program's output character by character
-# (include_str! in madake-base svg tests). Keep them LF on every OS, so a Windows
-# checkout with core.autocrlf=true does not turn them into CRLF.
+# Text files are LF on every OS. Tests read sources and fixtures as text, and a Windows
+# checkout with core.autocrlf=true would otherwise turn them into CRLF.
+* text=auto eol=lf
+
+# Golden files are compared with the program's output character by character.
 src-tauri/crates/*/tests/golden/** text eol=lf
 
 # Bundled stroke font files are byte-exact copies of the original archive
 # (cp932 text with CRLF/LF as shipped). Never convert line endings.
 src-tauri/resources/stroke_fonts/** -text
-
-# Node scripts that the tests import. Keep them LF on every OS.
-scripts/*.mjs text eol=lf

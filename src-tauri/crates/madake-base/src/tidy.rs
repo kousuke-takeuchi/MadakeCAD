@@ -21,23 +21,17 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::Point;
+pub use crate::geometry::{text_width, GRID_PITCH};
 use crate::model::{Entity, EntityId, NetLabel, Sheet, SymbolInstance};
-use crate::netlist::{transform_local, CONNECT_EPS};
+use crate::geometry::transform_local;
+use crate::netlist::CONNECT_EPS;
 use crate::symbol::{Primitive, SymbolDef};
-
-/// グリッドピッチ (mm)。シンボル原点・配線頂点はこの格子に乗せる。
-pub const GRID_PITCH: f64 = 2.5;
 
 /// 座標一致・食い込みの許容誤差 (mm)。接続判定と同じ基準。
 const EPS: f64 = CONNECT_EPS;
 
 /// 平行判定のしきい値 (正規化した外積 = 2線分のなす角のsin)。
 const PARALLEL_EPS: f64 = 1e-9;
-
-/// 半角文字の文字送り (文字高さに対する比)。
-const NARROW_ADVANCE: f64 = 0.6;
-/// 全角文字 (CJK等) の文字送り (文字高さに対する比)。
-const WIDE_ADVANCE: f64 = 1.0;
 
 /// 図面の整い具合。全て0が理想で、整えループはこの数値を減らすことを目標にする。
 #[derive(
@@ -102,32 +96,6 @@ impl Rect {
             && self.min.y < other.max.y - EPS
             && other.min.y < self.max.y - EPS
     }
-}
-
-/// 文字列を高さ`height`で描いたときの見積もり幅 (mm)。全角は半角の約1.7倍で数える。
-pub fn text_width(text: &str, height: f64) -> f64 {
-    height
-        * text
-            .chars()
-            .map(|c| if is_wide(c) { WIDE_ADVANCE } else { NARROW_ADVANCE })
-            .sum::<f64>()
-}
-
-/// 全角幅で描かれる文字か (CJK・かな・全角記号)。
-fn is_wide(c: char) -> bool {
-    matches!(c as u32,
-        0x1100..=0x115F
-        | 0x2E80..=0x303E
-        | 0x3041..=0x33FF
-        | 0x3400..=0x4DBF
-        | 0x4E00..=0x9FFF
-        | 0xA000..=0xA4CF
-        | 0xAC00..=0xD7A3
-        | 0xF900..=0xFAFF
-        | 0xFE30..=0xFE6F
-        | 0xFF00..=0xFF60
-        | 0xFFE0..=0xFFE6
-        | 0x20000..=0x3FFFD)
 }
 
 /// テキストの寄せ方 (SVGのtext-anchorと同じ)。

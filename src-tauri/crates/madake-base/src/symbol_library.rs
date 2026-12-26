@@ -42,7 +42,7 @@ use crate::symbol::{
     builtin_symbols, dynamic_symbol, PinDef, Primitive, SymbolDef, SLOT_DESC, SLOT_PART,
     SLOT_RATING, SLOT_TAG,
 };
-use crate::tidy::GRID_PITCH;
+use crate::geometry::GRID_PITCH;
 use crate::{CoreError, Result};
 
 /// ユーザーシンボルの置き場を差し替える環境変数(既定は`~/MadakeCAD/symbols`)。

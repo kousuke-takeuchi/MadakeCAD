@@ -74,6 +74,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 層の決まり(`scripts/check_layers.py`が`scripts/check-all.sh`とCIで確かめる):
 
 - `madake-base`はワークスペースのほかのクレートに依存しない。3つのクレートは`madake-base`だけに依存する(dev-dependencyも同じ)
+- `madake-base`の中のモデル層(`geometry`・`model`・`diagnostic`・`shape`・`caption`・`stroke_font`・`harness`・`block_spec`・`plc_options`・`text_color`)は、本番のコードで層の外のモジュールを呼ばない(`#[cfg(test)]`の中は対象外)。モデル層にモジュールを足すときは`scripts/check_layers.py`の`MODEL_LAYER`にも足す
 - 3つのクレートが使う`madake-base`の非公開部分は`#[doc(hidden)] pub`にする
 - 上のクレートのテストが使う`madake-base`のテスト用の関数は、feature `test-support` で公開する(dev-dependencyだけが有効にする)
 - 複数の層が要るテストは、いちばん上のクレートに置く
@@ -87,9 +88,13 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 |---|---|
 | `model.rs` | Project/Sheet/Entity(Symbol・Wire・Junction・NetLabel・Text)、表題欄・改訂欄 |
 | `command.rs` | `Command` enum(全編集操作)+`Engine`(execute/undo/redo、Patch生成、revision) |
-| `geometry.rs` | Point(mm) |
+| `geometry.rs` | Point(mm)、グリッドピッチ、回転/ミラー(`rotate_local`・`transform_local`・`rotate_arc_angles`)、文字幅の見積り(`text_width`) |
+| `diagnostic.rs` | 指摘の型`Diagnostic`/`Severity`(`verify`が再公開) |
+| `block_spec.rs` | ブロックの保存される仕様(属性のキー・ピン表とコネクタの種類の型・読み取りと検査。`block`と`connector`が再公開) |
+| `plc_options.rs` | PLC I/O図面の生成設定(`PlcSheetOptions`)と属性キー(`plc`が再公開) |
+| `text_color.rs` | 文字と図形の色トークン(`text_style`が再公開) |
 | `symbol.rs` | 静的シンボル13種+動的生成(`connector_{n}p`/`terminal_block_{n}p`)、`resolve_symbol`/`sheet_symbol_defs` |
-| `netlist.rs` | 接続を決める唯一の場所: シートのネット(座標一致・Junction・ラベル・端子台貫通・渡り・区間ケーブルの芯)、プロジェクト全体のネット(`extract_netlist_project`。同じ名前のラベルでシートを結び、シートのネットリストはその1シートぶん)、`transform_local`(回転/ミラー) |
+| `netlist.rs` | 接続を決める唯一の場所: シートのネット(座標一致・Junction・ラベル・端子台貫通・渡り・区間ケーブルの芯)、プロジェクト全体のネット(`extract_netlist_project`。同じ名前のラベルでシートを結び、シートのネットリストはその1シートぶん) |
 | `verify.rs` | ERC+電気検証→`Diagnostic`。ngspice実解優先、近似フォールバック |
 | `spice.rs` | 図面→SPICEデッキ(接続点ノード・ワイヤ=抵抗・分割按分・開路what-if) |
 | `ngspice.rs` | ngspice探索(env→PATH→OS既定)+`-b`実行+出力パース |

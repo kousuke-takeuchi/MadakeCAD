@@ -9,13 +9,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::conn::{pin_connections, unique_names, wire_far_dest, PinConnection};
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::natural::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, Wire};
 use crate::netlist::{segment_distance, transform_local, CONNECT_EPS};
 use crate::reports::{csv_row, fmt_num};
 use crate::symbol::{parse_terminal_no, resolve_symbol, sheet_symbol_defs, SymbolDef};
-use crate::verify::{Diagnostic, Severity};
 
 /// 端子台チャートの列見出し (デザイン「紙 端子台チャート」準拠)。
 /// `Lv`は多段端子台 (G6) の段記号列。単段の端子台では常に空欄になる。

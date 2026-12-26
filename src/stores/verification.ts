@@ -1,7 +1,7 @@
 // 検証結果ストア (spec §3.5)。検証はRust側の純関数で、ここは結果の保持とパネル状態のみ。
 
 import { defineStore } from "pinia";
-import { ipc, type Diagnostic, type SolveStatus } from "../ipc";
+import { ipc, type CheckCounts, type Diagnostic, type SolveStatus } from "../ipc";
 import { countClasses, type FindingClass } from "./severity";
 import { useDocumentStore } from "./document";
 
@@ -13,6 +13,11 @@ interface VerificationState {
   /** 電気の計算の状態 (null = 結果なし)。 */
   solve: SolveStatus | null;
   assumptions: string[];
+  checks: CheckCounts | null;
+  /** 一部の回路だけを近似計算で判定したか。 */
+  partial: boolean;
+  /** 一覧に出すシート (null = すべて)。 */
+  sheetFilter: string | null;
   ranAt: Date | null;
   /** 検証を始めたときの文書の revision (今と違えば結果は古い)。 */
   resultRevision: number | null;
@@ -21,6 +26,8 @@ interface VerificationState {
   error: string | null;
   panelOpen: boolean;
   running: boolean;
+  /** 最後に始めた検証の番号。それより前に始めた検証の答えは使わない。 */
+  runNo: number;
 }
 
 export const useVerificationStore = defineStore("verification", {
@@ -28,12 +35,16 @@ export const useVerificationStore = defineStore("verification", {
     diagnostics: [],
     solve: null,
     assumptions: [],
+    checks: null,
+    partial: false,
+    sheetFilter: null,
     ranAt: null,
     resultRevision: null,
     sheetId: null,
     error: null,
     panelOpen: false,
     running: false,
+    runNo: 0,
   }),
 
   getters: {
@@ -48,42 +59,65 @@ export const useVerificationStore = defineStore("verification", {
     stale(state): boolean {
       return state.solve !== null && state.resultRevision !== null && useDocumentStore().revision > state.resultRevision;
     },
-    /** 問題がないと言えるか。古い結果、失敗、計算プログラムなし、未評価があるときは言えない。 */
+    /** 一覧に出すシート (null = すべて)。検証のあとで削除したシートでは絞り込まない。 */
+    shownSheet(state): string | null {
+      return useDocumentStore().project?.sheets.some((s) => s.id === state.sheetFilter) ? state.sheetFilter : null;
+    },
+    /** 問題がないと言えるか。古い結果、失敗、計算プログラムなし、未評価があるとき、検査を1つもしていないときは言えない。 */
     passed(): boolean {
       const solve = this.solve;
       if (!solve || this.stale || this.error !== null || solve.state === "failed") return false;
       if (solve.state === "not_run" && solve.cause === "no_solver") return false;
+      if (this.checks && this.checks.drawing + this.checks.electrical === 0) return false;
       return this.counts.error === 0 && this.counts.warning === 0 && this.counts.unevaluated === 0;
     },
   },
 
   actions: {
-    /** 検証を実行して結果パネルを開く。sheetId=nullで全シート。失敗しても例外にせず error に残す。 */
-    async run(sheetId: string | null) {
+    /**
+     * 検証を実行して結果パネルを開く。sheetId=nullで全シート。失敗しても例外にせず error に残す。
+     * 待つ間に別の検証が始まったら、この結果は使わずに false を返す。
+     */
+    async run(sheetId: string | null): Promise<boolean> {
+      const no = (this.runNo += 1);
       this.running = true;
       // 古い版のアプリ本体は結果にrevisionを付けないので、そのときは始めたときの図面の番号を使う
       const revisionAtStart = useDocumentStore().revision;
       try {
         const report = await ipc.verifyReport(sheetId);
+        if (no !== this.runNo) return false;
         this.diagnostics = report.diagnostics.filter((d) => !BAND_CODES.has(d.code));
         this.solve = report.solve;
         this.assumptions = report.assumptions;
+        this.checks = report.checks ?? null;
+        this.partial = report.partial ?? false;
+        // 1シートの検証ではそのシートを、全シートの検証では今の絞り込み (消えたシートは解除) を使う
+        const known = useDocumentStore().project?.sheets.some((s) => s.id === this.sheetFilter);
+        this.sheetFilter = sheetId ?? (known ? this.sheetFilter : null);
         this.ranAt = new Date();
         this.resultRevision = report.revision ?? revisionAtStart;
         this.sheetId = sheetId;
         this.error = null;
       } catch (e) {
+        if (no !== this.runNo) return false;
         this.diagnostics = [];
         this.solve = null;
         this.assumptions = [];
+        this.checks = null;
+        this.partial = false;
         this.ranAt = null;
         this.resultRevision = null;
         this.sheetId = sheetId;
         this.error = e instanceof Error ? e.message : String(e);
-      } finally {
-        this.running = false;
-        this.panelOpen = true;
       }
+      this.running = false;
+      this.panelOpen = true;
+      return true;
+    },
+    /** 一覧に出すシートを選ぶ。検証していないシートを選んだときは、全シートを検証し直す。 */
+    async filterSheet(sheetId: string | null) {
+      if (this.sheetId !== null && this.sheetId !== sheetId && !(await this.run(null))) return;
+      this.sheetFilter = sheetId;
     },
     close() {
       this.panelOpen = false;

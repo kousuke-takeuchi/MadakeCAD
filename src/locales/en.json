@@ -1823,8 +1823,7 @@
     "addCondition": "Add",
     "conditionInvalid": "Write REF.ATTR=VALUE or short NET",
     "clearConditions": "Remove all conditions",
-    "findings": "Rating findings",
-    "noFindings": "Nothing exceeds its rating",
+    "findings": "Over rating",
     "showOnDrawing": "Show on drawing",
     "stale": "The drawing changed. Run again to update",
     "details": "Selected",
@@ -1881,7 +1880,27 @@
     "openSwitchChip": "Open {reference}",
     "autoOperatedChip": "{reference} (operated by its coil)",
     "conditionHintAll": "e.g. M1.current_a=40 / operate K1 / open SW1 / short P24",
-    "conditionInvalidAll": "Enter \"REF.ATTR=VALUE\", \"operate REF\", \"open REF\" or \"short NET\"."
+    "conditionInvalidAll": "Enter \"REF.ATTR=VALUE\", \"operate REF\", \"open REF\" or \"short NET\".",
+    "columns": {
+      "reference": "Reference",
+      "part": "Part",
+      "rating": "Rating",
+      "judgement": "Judgement"
+    },
+    "none": "None",
+    "withinRating": "Within rating",
+    "ratingAtLeast": "{volts} V or more",
+    "unjudged": "Not evaluated: {reason}",
+    "noDevices": "There are no parts with a rating to check.",
+    "cable": "Cable",
+    "reasons": {
+      "no_current": "No current value is entered.",
+      "no_rating": "No rating to compare with is entered.",
+      "not_in_circuit": "Not connected to a circuit, or not part of the calculation.",
+      "open": "Open, so no current flows."
+    },
+    "caseGroup": "Study cases",
+    "unknownLoads": "Loads with unknown current: {count}. The currents of supplies, fuses and wires do not include them."
   },
   "verification": {
     "title": "Verification",
@@ -1980,15 +1999,36 @@
       "notRun": "Not run",
       "staleText": "The drawing changed and has not been checked since. Last result: {error} errors, {warning} warnings ({time}).",
       "solveFailed": "Electrical check: calculation failed",
-      "approxFallback": "Currents and voltages are judged by an approximate calculation.",
+      "approxFallback": "The circuit calculation failed. Check how the supplies and loads are connected. Current and voltage are judged by approximation.",
       "approxTitle": "Electrical check: approximate",
       "noSolver": "The calculation program (ngspice) was not found, so currents and voltages are judged by an approximate calculation.",
       "passed": "No problems found",
       "nothingToSolve": "Run at {time}. There are no currents or voltages to calculate.",
       "notEvaluated": "Electrical check: not evaluated",
       "solved": "Electrical check: calculated",
-      "ranAt": "Run at {time}."
-    }
+      "ranAt": "Run at {time}.",
+      "deckFailed": "{reason} Current and voltage are judged by approximation.",
+      "passedChecks": "Run at {time}. {drawing} drawing checks and {electrical} electrical checks. 0 not evaluated.",
+      "ranAtChecks": "Run at {time}. {drawing} drawing checks and {electrical} electrical checks.",
+      "nothingToSolveChecks": "Run at {time}. {drawing} drawing checks. 0 not evaluated. There is no current or voltage to calculate."
+    },
+    "severity": {
+      "error": "Errors",
+      "warning": "Warnings",
+      "info": "Info"
+    },
+    "columns": {
+      "where": "Sheet and zone",
+      "content": "Description"
+    },
+    "wholeDrawing": "Whole drawing",
+    "allSheets": "All sheets",
+    "sheetFilter": "Sheet to show",
+    "noneOnSheet": "No findings on this sheet.",
+    "notByCircuit": "{count} electrical checks were not evaluated by circuit calculation. They use an approximation.",
+    "notByCircuitPartial": "Some circuits were not evaluated by circuit calculation. They use an approximation.",
+    "notByCircuitAll": "The electrical checks were not evaluated by circuit calculation. They use an approximation.",
+    "close": "Close"
   },
   "ui": {
     "welcome": "W: wire / Delete: delete / Cmd+Z: undo / F: fit sheet",

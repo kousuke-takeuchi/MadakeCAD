@@ -8,6 +8,7 @@ import preview from "./FrameTemplatePreview.vue?raw";
 import coordBar from "./SymbolEditorCanvas.vue?raw";
 import editorLayout from "./EditorLayout.vue?raw";
 import simulationPanel from "./SimulationPanel.vue?raw";
+import verificationPanel from "./VerificationPanel.vue?raw";
 
 /** スタイルの1規則の中身。 */
 const rule = (source: string, selector: string) =>
@@ -57,5 +58,17 @@ describe("layout at narrow widths", () => {
     expect(simulationPanel).toContain('class="panel simulation"');
     expect(rule(editorLayout, ".bottom-panels > .panel.simulation:not(:only-child)")).toContain("flex-shrink: 0");
     expect(rule(editorLayout, ".bottom-panels")).toContain("overflow-y: auto");
+  });
+
+  // ja: 検証結果のパネルも、ほかの下部のパネルと並ぶときは縮めないので、一覧の行が見える
+  it("does not shrink the verification panel next to another bottom panel, so its rows stay visible", () => {
+    expect(verificationPanel).toContain('class="panel verification"');
+    expect(editorLayout).toContain(".bottom-panels > .panel.verification:not(:only-child),\n.bottom-panels > .panel.simulation:not(:only-child) {");
+  });
+
+  // ja: シミュレーションの表は自分の中でスクロールし、列の見出しは上に残る
+  it("scrolls the simulation table inside its own area so that the column heads stay", () => {
+    expect(rule(simulationPanel, ".col.results")).toContain("overflow: auto");
+    expect(rule(simulationPanel, ".tbl th")).toContain("position: sticky");
   });
 });
