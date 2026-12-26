@@ -1124,6 +1124,25 @@
       "compareOpen": "Open the comparison panel"
     },
     "history": {
+      "open": "Open conversation",
+      "menuDelete": "Delete conversation...",
+      "delete": {
+        "row": "Delete conversation",
+        "all": "Delete all conversations...",
+        "title": "Delete conversation",
+        "allTitle": "Delete all conversations",
+        "confirmOne": "Delete \"{title}\"?",
+        "confirmAll": "Delete conversations of this project ({count})?",
+        "keep": "Conversations still answering are kept ({count}).",
+        "note": "Deleted conversations cannot be restored. Changes they made to the drawing stay. Undo by turn is no longer available for them.",
+        "ok": "Delete",
+        "okAll": "Delete all",
+        "cancel": "Cancel",
+        "failed": "Could not delete the conversation",
+        "writeFailed": "The conversation history file cannot be written.",
+        "readFailed": "The conversation history file cannot be read.",
+        "running": "A conversation that is answering cannot be deleted."
+      },
       "head": "CONVERSATIONS",
       "new": "New conversation",
       "empty": "No conversations yet",

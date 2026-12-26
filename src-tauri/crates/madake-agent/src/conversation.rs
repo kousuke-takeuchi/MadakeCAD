@@ -483,6 +483,22 @@ pub fn load_chat(path: &Path) -> Result<Vec<Conversation>> {
     Ok(conversations)
 }
 
+/// 履歴ファイルから`ids`の会話を除いて書き直す。
+///
+/// ファイルに書いてある内容から引くだけなので、まだ保存していない会話は書き足さない。
+/// 除くものが無ければ何も書かない (無いファイルを作らない)。読めないファイル (新しい版を含む) は
+/// 上書きしない。
+pub fn remove_from_chat(path: &Path, ids: &[Uuid]) -> Result<()> {
+    let mut conversations =
+        load_chat(path).map_err(|e| AgentError::ChatHistoryRead(e.to_string()))?;
+    let before = conversations.len();
+    conversations.retain(|c| !ids.contains(&c.id));
+    if conversations.len() == before {
+        return Ok(());
+    }
+    save_chat(path, &conversations).map_err(|e| AgentError::ChatHistoryWrite(e.to_string()))
+}
+
 /// `turn_id`を持たないメッセージへ、ターン境界からIDを採番する(旧フォーマットの移行)。
 ///
 /// ターンの切れ目は「アシスタント応答(または会話の先頭)の次に来るユーザー発話」。

@@ -1183,6 +1183,23 @@ async fn get_agent_conversations(State(state): State<AgentApi>) -> Json<Vec<Conv
     Json(state.agent.conversations())
 }
 
+/// 会話を1件削除する (履歴ファイルにもすぐ反映する)。
+async fn delete_agent_conversation(
+    State(state): State<AgentApi>,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    state.agent.delete_conversation(id).map_err(bad_request)?;
+    Ok(Json(serde_json::json!({ "deleted": [id] })))
+}
+
+/// 応答中でない会話をすべて削除する。
+async fn delete_agent_conversations(
+    State(state): State<AgentApi>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let deleted = state.agent.delete_all_conversations().map_err(bad_request)?;
+    Ok(Json(serde_json::json!({ "deleted": deleted })))
+}
+
 #[derive(Deserialize)]
 struct UndoTurnBody {
     conversation_id: Uuid,
@@ -1322,7 +1339,14 @@ fn agent_router(state: AgentApi) -> Router {
         .route("/api/v1/import/dxf", post(post_import_dxf))
         .route("/api/v1/agent/send", post(post_agent_send))
         .route("/api/v1/agent/cancel", post(post_agent_cancel))
-        .route("/api/v1/agent/conversations", get(get_agent_conversations))
+        .route(
+            "/api/v1/agent/conversations",
+            get(get_agent_conversations).delete(delete_agent_conversations),
+        )
+        .route(
+            "/api/v1/agent/conversations/{id}",
+            axum::routing::delete(delete_agent_conversation),
+        )
         .route("/api/v1/agent/undo-turn", post(post_agent_undo_turn))
         .route("/api/v1/agent/detect", get(get_agent_detect))
         .route("/api/v1/agent/provider", get(get_agent_provider))

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5567仕様項目**。
+全6領域・**5598仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2917,6 +2917,10 @@
 - 指摘の無い図面では、図面コンテキストの検証サマリがエラー0・警告0になる。 <sub>`drawing_context_reports_a_clean_drawing_as_no_diagnostics`</sub>
 - 図面コンテキストは検証サマリ(重要度ごとの件数と先頭数件のcode・メッセージ)を含む。 <sub>`drawing_context_summarizes_the_verification_result`</sub>
 - AI設定のエンドポイントは変更を永続化し、エージェントマネージャへ適用する。 <sub>`settings_endpoints_persist_and_apply`</sub>
+- DELETE /agent/conversations/{id} は、保存したプロジェクトの会話1件を一覧と履歴ファイルから削除する。プロジェクトの保存は不要。 <sub>`delete_one_conversation_updates_the_history_file`</sub>
+- 開いたプロジェクトの会話をすべて削除すると、保存して開き直しても会話は戻らない。 <sub>`deleted_conversations_stay_deleted_after_save_and_reopen`</sub>
+- 削除より前に作ったコピーへ会話が0件の状態で保存しても、削除した会話はコピーに残らない。 <sub>`saving_with_no_conversation_drops_deleted_ones_from_an_existing_history`</sub>
+- ほかのオリジンのWebページからは会話を削除できない。 <sub>`delete_from_a_foreign_origin_is_403`</sub>
 
 ### arrange_api
 
@@ -3392,6 +3396,14 @@
 - 並行していたターンの編集ごと巻き戻したときは、そのターンも巻き戻し済みになる(適用済みのまま残らない)。 <sub>`undo_turn_marks_the_parallel_turn_whose_edits_it_swept`</sub>
 - 添付つきの発言は会話に名前・種類・大きさだけを残し (中身は残さない)、ターンには添付が渡る。 <sub>`a_message_keeps_the_attachment_names_but_not_their_content`</sub>
 - 添付が条件 (種類・大きさ・件数) から外れた発言は、会話に何も積まずに断る。 <sub>`invalid_attachments_are_refused_before_the_turn_starts`</sub>
+- 会話を削除すると、アプリと履歴ファイルの両方から消え、ほかの会話は残る。 <sub>`delete_removes_one_conversation_from_memory_and_the_history_file`</sub>
+- 削除では、まだ保存していない会話を履歴ファイルに書き足さない。 <sub>`delete_does_not_write_unsaved_conversations`</sub>
+- 削除で履歴ファイルが新しく作られることはない。 <sub>`delete_never_creates_a_history_file`</sub>
+- 別のプロジェクトを開くか作成すると、削除は以前の履歴ファイルを書き換えない。 <sub>`replacing_the_conversations_forgets_the_history_file`</sub>
+- 新しい形式の履歴ファイルは上書きせず、削除は失敗して何も消えない。 <sub>`delete_fails_and_keeps_everything_when_the_history_file_is_newer`</sub>
+- 履歴ファイルに書き込めないとき、削除は失敗し、会話は1件も消えない。 <sub>`delete_fails_and_keeps_everything_when_the_history_file_cannot_be_written`</sub>
+- 存在しない会話の削除はエラーになる。 <sub>`delete_of_an_unknown_conversation_is_an_error`</sub>
+- 応答中の会話は削除できず、すべての削除でも残る。 <sub>`a_running_conversation_is_never_deleted`</sub>
 
 ### manager_api_provider
 
@@ -4742,6 +4754,17 @@
 - 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
 - 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
 
+### chatDelete
+
+- 会話の行には「会話を削除」のごみ箱を置き、一覧の下に「すべての会話を削除...」を表示する <sub>`chat history popup`</sub>
+- 応答中の行にはごみ箱を表示しない <sub>`chat history popup`</sub>
+- 会話が無いときは「すべての会話を削除...」を表示しない <sub>`chat history popup`</sub>
+- 会話の右クリックメニューは「会話を開く」と「会話を削除...」を表示する <sub>`chat history context menu`</sub>
+- 応答中の会話の右クリックメニューは「会話を開く」だけを表示する <sub>`chat history context menu`</sub>
+- 1件の削除は、会話の題名と、元に戻せないことの説明を表示して確認する <sub>`chat delete confirmation`</sub>
+- すべて削除は、削除する件数を表示して確認する <sub>`chat delete confirmation`</sub>
+- 応答中の会話があるすべて削除は、その件数を残すと知らせる <sub>`chat delete confirmation`</sub>
+
 ### deadControls
 
 - プロジェクトマネージャーのツールバーは「シートを追加」と「プロジェクトを開く」だけを表示する <sub>`controls without a function`</sub>
@@ -5310,6 +5333,17 @@
 - 開いている会話が答えている間は、その会話への追加送信をしない <sub>`chat store: 並列エージェント`</sub>
 - 会話一覧を取り直しても、実行中の会話は実行中のまま表示できる <sub>`chat store: 並列エージェント`</sub>
 - ターンが終わった会話は実行中の一覧から外れる <sub>`chat store: 並列エージェント`</sub>
+- 会話を削除するとサーバーへ依頼し、成功したら一覧から消える <sub>`chat store: deleting conversations`</sub>
+- 表示中の会話を削除すると、一覧で次に新しい会話を表示する <sub>`chat store: deleting conversations`</sub>
+- 表示していない会話を削除しても、表示中の会話は切り替わらない <sub>`chat store: deleting conversations`</sub>
+- 削除したあとも、残った会話の色は変わらない <sub>`chat store: deleting conversations`</sub>
+- 応答中の会話は削除を依頼しない <sub>`chat store: deleting conversations`</sub>
+- すべて削除では、サーバーが削除した会話だけを一覧から消し、応答中の会話は残す <sub>`chat store: deleting conversations`</sub>
+- 送信に失敗してアプリ内だけにある会話は、サーバーへ依頼せずに削除する <sub>`chat store: deleting conversations`</sub>
+- 削除した会話に遅れて届いたイベントは捨て、会話を作り直さない <sub>`chat store: deleting conversations`</sub>
+- 削除と行き違いで届いた古い一覧に削除した会話があっても、戻さない <sub>`chat store: deleting conversations`</sub>
+- 削除に失敗すると会話は一覧に残り、「会話を削除できませんでした」と理由をトーストで表示する <sub>`chat store: deleting conversations`</sub>
+- 確認を閉じると、何も削除しない <sub>`chat store: deleting conversations`</sub>
 
 ### chatAttachments
 

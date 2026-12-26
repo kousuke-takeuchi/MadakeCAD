@@ -1124,6 +1124,25 @@
       "compareOpen": "Vergleichsfenster öffnen"
     },
     "history": {
+      "open": "Unterhaltung öffnen",
+      "menuDelete": "Unterhaltung löschen...",
+      "delete": {
+        "row": "Unterhaltung löschen",
+        "all": "Alle Unterhaltungen löschen...",
+        "title": "Unterhaltung löschen",
+        "allTitle": "Alle Unterhaltungen löschen",
+        "confirmOne": "„{title}“ löschen?",
+        "confirmAll": "Unterhaltungen dieses Projekts löschen ({count})?",
+        "keep": "Noch antwortende Unterhaltungen bleiben erhalten ({count}).",
+        "note": "Gelöschte Unterhaltungen können nicht wiederhergestellt werden. Änderungen an der Zeichnung bleiben erhalten. Das Rückgängigmachen einzelner Antworten ist nicht mehr möglich.",
+        "ok": "Löschen",
+        "okAll": "Alle löschen",
+        "cancel": "Abbrechen",
+        "failed": "Die Unterhaltung konnte nicht gelöscht werden",
+        "writeFailed": "Die Verlaufsdatei kann nicht geschrieben werden.",
+        "readFailed": "Die Verlaufsdatei kann nicht gelesen werden.",
+        "running": "Eine noch antwortende Unterhaltung kann nicht gelöscht werden."
+      },
       "head": "UNTERHALTUNGEN",
       "new": "Neue Unterhaltung",
       "empty": "Noch keine Unterhaltungen",
