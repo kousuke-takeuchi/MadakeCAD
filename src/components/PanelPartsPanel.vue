@@ -24,7 +24,7 @@ function place(row: UnplacedRow) {
   panel.select(row.reference);
   controller.startFootprintPlacement(component);
   if (controller.tool === "footprint") {
-    ui.log(t("panel.placeLog", { reference: row.reference }));
+    ui.hint(t("panel.placeLog", { reference: row.reference }));
   }
 }
 

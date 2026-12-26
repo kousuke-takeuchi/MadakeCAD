@@ -1,6 +1,7 @@
 import { setActivePinia, createPinia } from "pinia";
 import { describe, it, expect, beforeEach } from "vitest";
 import { useUiStore } from "./ui";
+import { useMessagesStore } from "./messages";
 import { useChatStore } from "./chat";
 import { setLocale } from "../i18n";
 import en from "../locales/en.json";
@@ -133,7 +134,7 @@ describe("ui store: the status bar message", () => {
 
   // ja: 起動時の案内は操作の記録には入らない
   it("the startup hint is not part of the message history", () => {
-    expect(useUiStore().commandHistory).toEqual([]);
+    expect(useMessagesStore().items).toEqual([]);
   });
 
   // ja: 操作のメッセージが出ると、案内の代わりにそのメッセージを表示する
@@ -149,7 +150,7 @@ describe("ui store: the status bar message", () => {
     ui.log("Wire: click to add points");
     ui.clearMessage();
     expect(ui.lastMessage).toBe(en.ui.welcome);
-    expect(ui.commandHistory).toEqual(["Wire: click to add points"]);
+    expect(useMessagesStore().items.map((m) => m.text)).toEqual(["Wire: click to add points"]);
   });
 
   // ja: メッセージを消したあとに出たメッセージは表示する
@@ -167,7 +168,7 @@ describe("ui store: the status bar message", () => {
     for (let i = 0; i < 205; i++) ui.log(`line ${i}`);
     ui.clearMessage();
     ui.log("latest");
-    expect(ui.commandHistory).toHaveLength(200);
+    expect(useMessagesStore().items).toHaveLength(200);
     expect(ui.lastMessage).toBe("latest");
   });
 });

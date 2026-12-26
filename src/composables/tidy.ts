@@ -139,6 +139,6 @@ export async function runTidy(mode: TidyMode): Promise<string | null> {
   // 浮き入力カードから実行しても経過が見えるように、必ずエージェントタブを開く
   ui.openAgentTab();
   const id = await chat.send(prompt);
-  if (!id) ui.log(i18n.global.t("chat.tidy.sendFailed"));
+  if (!id) ui.log(i18n.global.t("chat.tidy.sendFailed"), "error");
   return id;
 }

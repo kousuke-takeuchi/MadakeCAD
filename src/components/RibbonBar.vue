@@ -117,13 +117,13 @@ const viewClassColumns = Array.from(
 async function runSimulation() {
   const doc = useDocumentStore();
   await simulation.run(doc.activeSheetId);
-  if (simulation.error) ui.log(t("ribbon.simFailedLog", { error: simulation.error }));
+  if (simulation.error) ui.log(t("ribbon.simFailedLog", { error: simulation.error }), "error");
   else ui.log(t("ribbon.simDoneLog", { count: simulation.result?.components.length ?? 0 }));
 }
 
 async function runVerification() {
   await verification.run(null);
-  if (verification.error) ui.log(t("ribbon.verifyFailedLog", { error: verification.error }));
+  if (verification.error) ui.log(t("ribbon.verifyFailedLog", { error: verification.error }), "error");
   else ui.log(t("ribbon.verifyDoneLog", verification.counts));
 }
 
@@ -131,39 +131,39 @@ async function runVerification() {
 function openRevisions() {
   const sheet = useDocumentStore().activeSheet;
   if (!sheet) {
-    ui.log(t("revisions.noSheetLog"));
+    ui.log(t("revisions.noSheetLog"), "warning");
     return;
   }
   revisions.openFor(sheet);
-  ui.log(t("revisions.openLog", { sheet: sheet.name }));
+  ui.hint(t("revisions.openLog", { sheet: sheet.name }));
 }
 
 /** プロジェクト情報ダイアログを開く (G16)。プロジェクト名・番号・表題欄の一括設定。 */
 function openProjectInfo() {
   projectInfo.openDialog();
-  ui.log(t("projectInfo.openLog"));
+  ui.hint(t("projectInfo.openLog"));
 }
 
 /** 用紙変更ダイアログを開く (G15)。 */
 function openSheetPaper() {
   const sheet = useDocumentStore().activeSheet;
   if (!sheet) {
-    ui.log(t("sheetPaper.noSheetLog"));
+    ui.log(t("sheetPaper.noSheetLog"), "warning");
     return;
   }
   sheetPaper.openFor(sheet);
-  ui.log(t("sheetPaper.openLog", { sheet: sheet.name }));
+  ui.hint(t("sheetPaper.openLog", { sheet: sheet.name }));
 }
 
 /** 線番の自動採番ダイアログを開く (リボン「配線」グループ)。 */
 function openWireNumbers() {
   const sheet = useDocumentStore().activeSheet;
   if (!sheet) {
-    ui.log(t("wireNumbers.noSheetLog"));
+    ui.log(t("wireNumbers.noSheetLog"), "warning");
     return;
   }
   wireNumbers.openFor(sheet);
-  ui.log(t("wireNumbers.openLog", { sheet: sheet.name }));
+  ui.hint(t("wireNumbers.openLog", { sheet: sheet.name }));
 }
 
 /**
@@ -172,7 +172,7 @@ function openWireNumbers() {
  */
 function openSymbolPicker() {
   if (!onSchematicSheet.value) {
-    ui.log(t("panel.schematicToolLog"));
+    ui.log(t("panel.schematicToolLog"), "warning");
     return;
   }
   ui.symbolPickerOpen = true;
@@ -184,31 +184,31 @@ function openSymbolPicker() {
  */
 function startShape(tool: ShapeToolId) {
   if (!onSchematicSheet.value) {
-    ui.log(t("panel.schematicToolLog"));
+    ui.log(t("panel.schematicToolLog"), "warning");
     return;
   }
   controller.setTool(tool);
-  ui.log(t(`shapes.startLog.${SHAPE_TOOLS[tool]}`));
+  ui.hint(t(`shapes.startLog.${SHAPE_TOOLS[tool]}`));
 }
 
 /** ケーブル定義線のツールに切り替える (リボン「配線」グループ)。配線を横切るドラッグで置く。 */
 function startCable() {
   if (!useDocumentStore().activeSheet) {
-    ui.log(t("harness.noSheetLog"));
+    ui.log(t("harness.noSheetLog"), "warning");
     return;
   }
   controller.setTool("cable");
-  ui.log(t("cable.startLog"));
+  ui.hint(t("cable.startLog"));
 }
 
 /** ハーネス境界の作図ツールに切り替える (リボン「配線」グループ)。矩形ドラッグで囲みを作る。 */
 function startHarness() {
   if (!useDocumentStore().activeSheet) {
-    ui.log(t("harness.noSheetLog"));
+    ui.log(t("harness.noSheetLog"), "warning");
     return;
   }
   controller.setTool("harness");
-  ui.log(t("harness.startLog"));
+  ui.hint(t("harness.startLog"));
 }
 
 /**
@@ -217,11 +217,11 @@ function startHarness() {
  */
 function startWireLegend() {
   if (!onSchematicSheet.value) {
-    ui.log(t("panel.schematicToolLog"));
+    ui.log(t("panel.schematicToolLog"), "warning");
     return;
   }
   controller.setTool("wire_legend");
-  ui.log(t("wireLegend.startLog"));
+  ui.hint(t("wireLegend.startLog"));
 }
 
 /**
@@ -231,11 +231,11 @@ function startWireLegend() {
 function startPanelTool(tool: PanelToolId) {
   const sheet = useDocumentStore().activeSheet;
   if (!sheet) {
-    ui.log(t("panel.noSheetLog"));
+    ui.log(t("panel.noSheetLog"), "warning");
     return;
   }
   controller.setTool(tool);
-  if (controller.tool === tool) ui.log(t(`panel.toolLog.${tool}`));
+  if (controller.tool === tool) ui.hint(t(`panel.toolLog.${tool}`));
 }
 
 /**
@@ -245,12 +245,12 @@ function startPanelTool(tool: PanelToolId) {
 async function renumberPanelItems() {
   const sheet = useDocumentStore().activeSheet;
   if (!sheet || !onPanelSheet.value) {
-    ui.log(t("panel.panelToolLog"));
+    ui.log(t("panel.panelToolLog"), "warning");
     return;
   }
   const command = renumberPanelItemsCommand(sheet);
   if (!command) {
-    ui.log(t("panel.balloonEmptyLog"));
+    ui.log(t("panel.balloonEmptyLog"), "warning");
     return;
   }
   await useDocumentStore().execute(command);
@@ -265,7 +265,7 @@ async function renumberPanelItems() {
 async function runPanelChecks() {
   await verification.run(null);
   if (verification.error) {
-    ui.log(t("ribbon.verifyFailedLog", { error: verification.error }));
+    ui.log(t("ribbon.verifyFailedLog", { error: verification.error }), "error");
     return;
   }
   const c = verification.counts;
@@ -279,17 +279,17 @@ async function runPanelChecks() {
 function startPanelLegend() {
   const sheet = useDocumentStore().activeSheet;
   if (!sheet) {
-    ui.log(t("panel.noSheetLog"));
+    ui.log(t("panel.noSheetLog"), "warning");
     return;
   }
   controller.setTool("panel_legend");
-  if (controller.tool === "panel_legend") ui.log(t("panel.toolLog.panel_legend"));
+  if (controller.tool === "panel_legend") ui.hint(t("panel.toolLog.panel_legend"));
 }
 
 /** 左ドックの「未配置部品」ビューを開く (リボン「パネル」タブ>フットプリントの大ボタン)。 */
 function openUnplaced() {
   if (!onPanelSheet.value) {
-    ui.log(t("panel.panelToolLog"));
+    ui.log(t("panel.panelToolLog"), "warning");
     return;
   }
   ui.setLeftPanelTab("panel");
@@ -298,7 +298,7 @@ function openUnplaced() {
 /** 帳票生成ダイアログを開く (リボン「レポート」タブ>帳票グループ)。 */
 async function openReport(kind: ReportKind, format?: ReportFormat) {
   await reportDialog.openFor(kind, format);
-  ui.log(t("reports.openLog", { report: t(`reports.kind.${kind}`) }));
+  ui.hint(t("reports.openLog", { report: t(`reports.kind.${kind}`) }));
 }
 
 /**
@@ -308,7 +308,7 @@ async function openReport(kind: ReportKind, format?: ReportFormat) {
  */
 async function openTemplates() {
   await templates.openDialog();
-  ui.log(t("templates.openLog"));
+  ui.hint(t("templates.openLog"));
 }
 
 /**
@@ -317,7 +317,7 @@ async function openTemplates() {
  */
 async function openFrameTemplates() {
   await frameTemplates.openDialog();
-  ui.log(t("frameTemplates.openLog"));
+  ui.hint(t("frameTemplates.openLog"));
 }
 
 /**
@@ -328,13 +328,13 @@ async function openFrameTemplates() {
 async function openSymbolEditor() {
   await symbolEditor.openBlank();
   symbolEditor.openPicker();
-  ui.log(t("symbolEditor.openLog"));
+  ui.hint(t("symbolEditor.openLog"));
 }
 
 /** ユーザーシンボルの置き場をファイラで開く (リボン「管理」タブ>ライブラリの小ボタン)。 */
 async function openSymbolsFolder() {
   const { path, opened } = await symbolEditor.openUserFolder();
-  ui.log(t(opened ? "symbolEditor.folderOpenedLog" : "symbolEditor.folderHintLog", { path }));
+  ui.log(t(opened ? "symbolEditor.folderOpenedLog" : "symbolEditor.folderHintLog", { path }), opened ? "info" : "warning");
 }
 
 /**
@@ -345,39 +345,39 @@ async function saveMacro() {
   const doc = useDocumentStore();
   const sheet = doc.activeSheet;
   if (!sheet || !(await macros.openSave(sheet.id, [...doc.selection]))) {
-    ui.log(t("macros.noSelectionLog"));
+    ui.log(t("macros.noSelectionLog"), "warning");
   }
 }
 
 /** ユーザーマクロの置き場をファイラで開く (リボン「管理」タブ>ライブラリの小ボタン。開けない環境ではパスを案内する)。 */
 async function openMacrosFolder() {
   const { path, opened } = await macros.openUserFolder();
-  ui.log(t(opened ? "macros.folderOpenedLog" : "macros.folderHintLog", { path }));
+  ui.log(t(opened ? "macros.folderOpenedLog" : "macros.folderHintLog", { path }), opened ? "info" : "warning");
 }
 
 /** ユーザーテンプレートの置き場をファイラで開く (開けない環境ではパスを案内する)。 */
 async function openUserFolder() {
   const { path, opened } = await templates.openUserFolder();
-  ui.log(t(opened ? "templates.folderOpenedLog" : "templates.folderHintLog", { path }));
+  ui.log(t(opened ? "templates.folderOpenedLog" : "templates.folderHintLog", { path }), opened ? "info" : "warning");
 }
 
 /** PDF一括出力ダイアログを開く (レポートタブ>出力グループ)。 */
 function openPdfBook() {
   pdfBook.openDialog();
-  ui.log(t("pdfBook.openLog"));
+  ui.hint(t("pdfBook.openLog"));
 }
 
 /** 端子台エディタを開く。`check`ならそのまま端子台チェックまで実行する。 */
 async function openTerminalEditor(check = false) {
   const sheet = useDocumentStore().activeSheet;
   if (!sheet) {
-    ui.log(t("terminals.noSheetLog"));
+    ui.log(t("terminals.noSheetLog"), "warning");
     return;
   }
   await terminals.openFor(sheet.id);
-  ui.log(t("terminals.openLog", { sheet: sheet.name }));
+  ui.hint(t("terminals.openLog", { sheet: sheet.name }));
   if (!terminals.entityId) {
-    ui.log(t("terminals.noBlockLog"));
+    ui.log(t("terminals.noBlockLog"), "warning");
     return;
   }
   if (!check) return;
@@ -394,9 +394,9 @@ async function openTerminalEditor(check = false) {
  */
 async function openPlcEditor(generate = false) {
   await plcIo.openEditor();
-  ui.log(t("plcIo.openLog"));
+  ui.hint(t("plcIo.openLog"));
   if (!plcIo.moduleRef) {
-    ui.log(t("plcIo.noModuleLog"));
+    ui.log(t("plcIo.noModuleLog"), "warning");
     return;
   }
   if (generate) openPlcGenerate();
@@ -405,7 +405,7 @@ async function openPlcEditor(generate = false) {
 /** I/O図面の生成設定ダイアログを開く (割付表エディタの上に重なる)。 */
 function openPlcGenerate() {
   plcIo.openGenerate();
-  ui.log(t("plcIo.generateOpenLog", { reference: plcIo.moduleRef ?? "" }));
+  ui.hint(t("plcIo.generateOpenLog", { reference: plcIo.moduleRef ?? "" }));
 }
 
 /**

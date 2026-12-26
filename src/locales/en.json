@@ -1584,13 +1584,10 @@
     "titleOpen": "Open (Cmd+O)",
     "titleSave": "Save (Cmd+S)",
     "newLog": "NEW  Created a new project (choose where to save it with \"Save As\")",
-    "newFailedLog": "NEW  Could not create a new project: {message}",
     "openLog": "OPEN  Opened {path}",
-    "openFailedLog": "OPEN  Could not open {path}: {message}",
     "importLog": "IMPORT  Imported {what}: {symbols} symbols, {wires} wires, {labels} labels{skipped}. Check connections with Verify",
     "importSkipped": " ({count} kinds skipped)",
     "saveLog": "SAVE  Saved to {path}",
-    "saveFailedLog": "SAVE  Could not save to {path}: {message}",
     "exportLog": "EXPORT  Wrote {what} to {path}",
     "exportBom": "the BOM",
     "exportWireList": "the wire list",
@@ -1601,7 +1598,6 @@
     "dxfFilter": "DXF drawing (AutoCAD Electrical / EPLAN)",
     "noSheetLog": "EXPORT  No sheet is open",
     "importWarningLog": "IMPORT  ⚠ {warning}",
-    "exportFailedLog": "EXPORT  Could not write {what} to {path}: {message}",
     "importKind": {
       "kicad": "the KiCad schematic",
       "dxf": "the DXF drawing"
@@ -2208,5 +2204,24 @@
       "sub": "Current {current} · found at startup",
       "later": "Later"
     }
+  },
+  "messages": {
+    "title": "Messages",
+    "show": "Show messages",
+    "time": "Time",
+    "kind": "Type",
+    "text": "Message",
+    "error": "Error",
+    "warning": "Warning",
+    "info": "Info",
+    "count": "{kind} {count}",
+    "copy": "Copy",
+    "copyAll": "Copy all",
+    "clear": "Clear",
+    "close": "Close",
+    "empty": "There are no messages yet.",
+    "filtered": "No messages to show. Check the severity filter.",
+    "copyFailed": "Could not copy to the clipboard",
+    "toastText": "{title}. {body}"
   }
 }

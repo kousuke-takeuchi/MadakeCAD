@@ -1584,13 +1584,10 @@
     "titleOpen": "打开 (Cmd+O)",
     "titleSave": "保存 (Cmd+S)",
     "newLog": "NEW  已创建新项目(请通过“另存为”选择保存位置)",
-    "newFailedLog": "NEW  无法创建新项目: {message}",
     "openLog": "OPEN  已打开 {path}",
-    "openFailedLog": "OPEN  无法打开 {path}: {message}",
     "importLog": "IMPORT  已导入{what}: {symbols} 个符号、{wires} 根导线、{labels} 个标签{skipped}。请用“校验”检查连接",
     "importSkipped": " (已跳过 {count} 种)",
     "saveLog": "SAVE  已保存到 {path}",
-    "saveFailedLog": "SAVE  无法保存到 {path}: {message}",
     "exportLog": "EXPORT  已将{what}写入 {path}",
     "exportBom": "物料清单",
     "exportWireList": "接线表",
@@ -1601,7 +1598,6 @@
     "dxfFilter": "DXF 图纸 (AutoCAD Electrical / EPLAN)",
     "noSheetLog": "EXPORT  没有打开的图页",
     "importWarningLog": "IMPORT  ⚠ {warning}",
-    "exportFailedLog": "EXPORT  无法将{what}写入 {path}: {message}",
     "importKind": {
       "kicad": "KiCad 原理图",
       "dxf": "DXF 图纸"
@@ -2208,5 +2204,24 @@
       "sub": "Current {current} · found at startup",
       "later": "Later"
     }
+  },
+  "messages": {
+    "title": "消息",
+    "show": "显示消息",
+    "time": "时间",
+    "kind": "类型",
+    "text": "内容",
+    "error": "错误",
+    "warning": "警告",
+    "info": "信息",
+    "count": "{kind} {count}",
+    "copy": "复制",
+    "copyAll": "全部复制",
+    "clear": "清除",
+    "close": "关闭",
+    "empty": "还没有消息。",
+    "filtered": "没有可显示的消息。请检查严重级别筛选。",
+    "copyFailed": "无法复制到剪贴板",
+    "toastText": "{title}。{body}"
   }
 }

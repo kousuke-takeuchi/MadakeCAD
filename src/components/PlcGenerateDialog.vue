@@ -29,7 +29,7 @@ function cancel() {
 async function run() {
   const reference = plc.moduleRef ?? "";
   if (!(await plc.generate())) {
-    ui.log(plc.error ?? t("plcIo.generateFailedLog", { reference }));
+    ui.log(plc.error ?? t("plcIo.generateFailedLog", { reference }), "error");
     return;
   }
   ui.log(t("plcIo.generatedLog", { reference, spacing: plc.options.rung_spacing_mm }));

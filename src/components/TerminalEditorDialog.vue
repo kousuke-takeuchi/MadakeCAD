@@ -71,7 +71,7 @@ async function searchTerminalParts() {
     );
   } catch (e) {
     if (seq !== partSearchSeq) return;
-    ui.log(String(e));
+    ui.log(String(e), "error");
     partError.value = errorText(e, "read");
   }
 }
@@ -230,7 +230,7 @@ onUnmounted(() => {
 async function applyRenumber() {
   const from = terminals.displayTerminalNumbers.join(",");
   if (!(await terminals.renumberTerminals(renumberStart.value, renumberStep.value, renumberPrefix.value))) {
-    if (terminals.error) ui.log(terminals.error);
+    if (terminals.error) ui.log(terminals.error, "error");
     return;
   }
   showRenumber.value = false;
@@ -327,7 +327,7 @@ async function applyLevels() {
   }
   if (!(await terminals.setLevels(levelsInput.value))) {
     levelsError.value = terminals.error ?? "";
-    if (terminals.error) ui.log(terminals.error);
+    if (terminals.error) ui.log(terminals.error, "error");
     return;
   }
   showLevels.value = false;
@@ -430,7 +430,7 @@ async function applySpare() {
   const labels = sparePreview.value?.spareLabels.join(",") ?? "";
   if (!(await terminals.insertSpareTerminals(after, count, spareRenumberFollowing.value))) {
     spareError.value = terminals.error ?? "";
-    if (terminals.error) ui.log(terminals.error);
+    if (terminals.error) ui.log(terminals.error, "error");
     return;
   }
   showSpare.value = false;
@@ -457,7 +457,7 @@ function close() {
 async function addJumper() {
   const before = terminals.selectedTerminals.join(",");
   if (!(await terminals.addJumper())) {
-    if (terminals.error) ui.log(terminals.error);
+    if (terminals.error) ui.log(terminals.error, "error");
     return;
   }
   const jumper = before.split(",").join("-");
@@ -467,7 +467,7 @@ async function addJumper() {
 async function removeJumper() {
   const terminalList = terminals.selectedTerminals.join(", ");
   if (!(await terminals.removeJumper())) {
-    if (terminals.error) ui.log(terminals.error);
+    if (terminals.error) ui.log(terminals.error, "error");
     return;
   }
   ui.log(
@@ -478,7 +478,7 @@ async function removeJumper() {
 async function toggleSwap() {
   const terminalList = terminals.selectedTerminals.join(", ");
   if (!(await terminals.toggleSwap())) {
-    if (terminals.error) ui.log(terminals.error);
+    if (terminals.error) ui.log(terminals.error, "error");
     return;
   }
   ui.log(t("terminals.swapLog", { reference: terminals.reference, terminals: terminalList }));
@@ -487,7 +487,7 @@ async function toggleSwap() {
 async function runCheck() {
   await terminals.runCheck();
   if (terminals.error) {
-    ui.log(terminals.error);
+    ui.log(terminals.error, "error");
     return;
   }
   ui.log(t("terminals.checkLog", { reference: terminals.reference, result: checkText.value }));
@@ -498,7 +498,7 @@ async function changeSort(event: Event) {
   // ドロップダウンが返す生の文字列は双子の純関数で`RowOrder`に落とす (未知語は数値順)
   const order = rowOrderOf({ row_order: (event.target as HTMLSelectElement).value });
   if (!(await terminals.setRowOrder(order))) {
-    if (terminals.error) ui.log(terminals.error);
+    if (terminals.error) ui.log(terminals.error, "error");
     return;
   }
   ui.log(
@@ -530,10 +530,9 @@ function clickRow(terminal: string, event: MouseEvent) {
   terminals.toggleRow(terminal);
 }
 
-/** 帳票の書き出し失敗をログとトーストで知らせる。 */
+/** 帳票の書き出し失敗をトーストで知らせる (一覧の行には元のエラー文字列も残る)。 */
 function reportFailed(e: unknown) {
-  ui.log(String(e));
-  toasts.push({ kind: "err", title: t("toast.reportFailed"), body: errorText(e, "write") });
+  toasts.push({ kind: "err", title: t("toast.reportFailed"), body: errorText(e, "write"), detail: String(e) });
 }
 
 /** 端子台チャートをCSVで書き出す (OSの保存ダイアログ経由)。 */

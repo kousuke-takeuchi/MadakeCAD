@@ -52,7 +52,7 @@ async function align(mode: AlignMode) {
     await store.execute({ type: "align_footprints", sheet_id: sheet.id, ids: picked.value, mode });
     ui.log(t("panelMarks.align.doneLog", { count: picked.value.length, mode: t(`panelMarks.align.mode.${mode}`) }));
   } catch (e) {
-    ui.log(String(e));
+    ui.log(String(e), "error");
   }
 }
 
@@ -64,7 +64,7 @@ async function distribute(axis: "horizontal" | "vertical") {
     await store.execute({ type: "distribute_footprints", sheet_id: sheet.id, ids: picked.value, axis, pitch: p });
     ui.log(t("panelMarks.align.distributedLog", { count: picked.value.length }));
   } catch (e) {
-    ui.log(String(e));
+    ui.log(String(e), "error");
   }
 }
 </script>

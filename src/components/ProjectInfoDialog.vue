@@ -22,7 +22,7 @@ async function save() {
   const dirty = info.dirty;
   const sent = await info.save();
   if (info.error) {
-    ui.log(info.error);
+    ui.log(info.error, "error");
     return;
   }
   ui.log(dirty && sent ? t("projectInfo.savedLog") : t("projectInfo.unchangedLog"));

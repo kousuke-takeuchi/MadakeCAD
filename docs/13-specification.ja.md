@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5536仕様項目**。
+全6領域・**5558仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4725,7 +4725,7 @@
 
 - プロジェクトマネージャーのツールバーは「シートを追加」と「プロジェクトを開く」だけを表示する <sub>`controls without a function`</sub>
 - タイトルバーに印刷ボタンは表示しない <sub>`controls without a function`</sub>
-- ステータスバーの切り替えボタンはグリッド表示・グリッドスナップ・直交モードの3つだけになる <sub>`controls without a function`</sub>
+- ステータスバーの切り替えボタンは、グリッド表示・グリッドスナップ・直交モード・メッセージを表示の4つだけになる <sub>`controls without a function`</sub>
 - ステータスバーに固定表示の「MCP 9310」「モデル」「▾」は出さない <sub>`controls without a function`</sub>
 - 設定ダイアログのカテゴリは「一般」と「エージェント」の2つだけになる <sub>`controls without a function`</sub>
 - デバイスの右クリックメニューに「未配置をまとめて配置」は表示しない <sub>`controls without a function`</sub>
@@ -4779,6 +4779,15 @@
 - 配置は「(120, 45.5, 0) mm / 90°」の形で、FreeCADアドオンのパネルと同じ文面になる。 <sub>`mechLink`</sub>
 - 計算で出た端数 (45.500000000000004 のような値) は有効6桁に丸めて表示する。 <sub>`mechLink`</sub>
 - 未同期の配置は空文字になり、「3D対応付け」行はオブジェクト名だけを出す。 <sub>`mechLink`</sub>
+
+### messagesPanel
+
+- 閉じている間は一覧を表示しない <sub>`message list panel`</sub>
+- メッセージがないときは「メッセージはまだありません。」と表示する <sub>`message list panel`</sub>
+- 絞り込みで行がすべて隠れたときは、重要度の絞り込みの確認を案内する <sub>`message list panel`</sub>
+- 行は時刻、種類、内容を表示し、「コピー」は行を選択している間だけ表示する <sub>`message list panel`</sub>
+- 一覧のボタンは常に表示し、未読のエラーがあるときだけ件数を付ける <sub>`status bar message entry`</sub>
+- ステータスバーの文は、全文をツールチップで表示する <sub>`status bar message entry`</sub>
 
 ### modalKeyGuard
 
@@ -5048,6 +5057,7 @@
 - 開くダイアログをキャンセルすると何も読み込まない <sub>`file menu: 新規と開く`</sub>
 - 未保存の編集があるときの「開く」は確認し、キャンセルするとダイアログも出ない <sub>`file menu: 新規と開く`</sub>
 - .kicad_schを選ぶとKiCad回路図として読み込み、件数をログに出す <sub>`file menu: 新規と開く`</sub>
+- 読み込みの結果は、件数の情報と、読み込まなかった種類と注意の警告を1行ずつ一覧に残し、トーストの行は重ねない <sub>`file menu: 新規と開く`</sub>
 - .dxfを選ぶとDXF図面として読み込み、件数と警告をログに出す <sub>`file menu: 新規と開く`</sub>
 - 「読み込み」ボタンは選んだ形式のフィルタだけで開くダイアログを出し、未保存の編集があれば先に確認する <sub>`file menu: 新規と開く`</sub>
 - 最近使ったファイルはダイアログ無しで開く <sub>`file menu: 新規と開く`</sub>
@@ -5061,6 +5071,7 @@
 - シートが無ければダイアログを出さずにログで案内する <sub>`file menu: シートの書き出し`</sub>
 - 書き出しに失敗したら理由をログに出す <sub>`file menu: シートの書き出し`</sub>
 - DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」をコマンドログに出す <sub>`file menu: シートの書き出し`</sub>
+- 書き出せなかった要素は、トーストと同じ内容の行を重ねて追加せず、警告の行として一覧に残す <sub>`file menu: シートの書き出し`</sub>
 - DXFやKiCadへの書き出しで書き出せなかった要素があると、警告のトーストで内容を表示する <sub>`file menu: シートの書き出し`</sub>
 - すべて書き出せたときは、トーストを表示しない <sub>`file menu: シートの書き出し`</sub>
 - 配線レイヤが決まらなかったDXF読み込みは、候補のレイヤ名をログで知らせて覚えておく <sub>`file menu: DXFの配線レイヤ`</sub>
@@ -5401,6 +5412,23 @@
 - 登録済みのバリアントを選んで保存すると、まず上書き確認を出し、確認してから保存する <sub>`adding a variant to an existing macro from the save dialog`</sub>
 - 上書き確認で「別のバリアントに保存」を選ぶと、次の空きキーで保存する <sub>`adding a variant to an existing macro from the save dialog`</sub>
 - 既存マクロの選択をやめると、従来どおり新しいマクロ (バリアントAだけ) として保存する <sub>`adding a variant to an existing macro from the save dialog`</sub>
+
+### messages
+
+- メッセージは時刻、重要度、内容を持ち、重要度を指定しなければ「情報」になる <sub>`message list`</sub>
+- 一覧は新しいメッセージを上に並べる <sub>`message list`</sub>
+- 200件を超えると、古いメッセージから削除する <sub>`message list`</sub>
+- ツールの操作の案内はステータスバーに表示し、一覧には追加しない <sub>`message list`</sub>
+- 重要度のバッジで行を絞り込める。件数は絞り込みに関係なく全体の数を示す <sub>`message list`</sub>
+- 選択した行だけが「コピー」の対象になり、絞り込みで隠した行は選択されていない扱いになる <sub>`message list`</sub>
+- 赤い件数は、一覧を最後に開いたあとのエラーの数。開くと0になる <sub>`message list`</sub>
+- 一覧を開いている間に出たエラーは、未読に数えない <sub>`message list`</sub>
+- 「クリア」は一覧とステータスバーの文を空にする <sub>`message list`</sub>
+- コピーする文字列は、1行ごとに時刻、種類、内容をタブで区切る <sub>`message list`</sub>
+- トーストは題と本文をまとめた1行として一覧に残り、成功のトーストは「情報」になる <sub>`toasts in the message list`</sub>
+- トーストを閉じても一覧の行は残る <sub>`toasts in the message list`</sub>
+- エラーのトーストには「メッセージを表示」を追加し、押すと一覧を開く <sub>`toasts in the message list`</sub>
+- ほかの操作が2つあるトーストと、エラー以外のトーストには「メッセージを表示」を置かない <sub>`toasts in the message list`</sub>
 
 ### nameplates
 

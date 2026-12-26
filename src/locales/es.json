@@ -1584,13 +1584,10 @@
     "titleOpen": "Abrir (Cmd+O)",
     "titleSave": "Guardar (Cmd+S)",
     "newLog": "NEW  Proyecto nuevo creado (elija dónde guardarlo con \"Guardar como\")",
-    "newFailedLog": "NEW  No se pudo crear un proyecto nuevo: {message}",
     "openLog": "OPEN  Abierto {path}",
-    "openFailedLog": "OPEN  No se pudo abrir {path}: {message}",
     "importLog": "IMPORT  Importado {what}: {symbols} símbolos, {wires} hilos, {labels} etiquetas{skipped}. Compruebe las conexiones con Verificar",
     "importSkipped": " ({count} tipos omitidos)",
     "saveLog": "SAVE  Guardado en {path}",
-    "saveFailedLog": "SAVE  No se pudo guardar en {path}: {message}",
     "exportLog": "EXPORT  Se escribió {what} en {path}",
     "exportBom": "la lista de materiales (BOM)",
     "exportWireList": "la lista de hilos",
@@ -1601,7 +1598,6 @@
     "dxfFilter": "Dibujo DXF (AutoCAD Electrical / EPLAN)",
     "noSheetLog": "EXPORT  No hay ninguna hoja abierta",
     "importWarningLog": "IMPORT  ⚠ {warning}",
-    "exportFailedLog": "EXPORT  No se pudo escribir {what} en {path}: {message}",
     "importKind": {
       "kicad": "el esquema de KiCad",
       "dxf": "el dibujo DXF"
@@ -2208,5 +2204,24 @@
       "sub": "Current {current} · found at startup",
       "later": "Later"
     }
+  },
+  "messages": {
+    "title": "Mensajes",
+    "show": "Mostrar mensajes",
+    "time": "Hora",
+    "kind": "Tipo",
+    "text": "Contenido",
+    "error": "Error",
+    "warning": "Advertencia",
+    "info": "Información",
+    "count": "{kind} {count}",
+    "copy": "Copiar",
+    "copyAll": "Copiar todo",
+    "clear": "Borrar",
+    "close": "Cerrar",
+    "empty": "Todavía no hay mensajes.",
+    "filtered": "No hay mensajes que mostrar. Compruebe el filtro de gravedad.",
+    "copyFailed": "No se pudo copiar al portapapeles",
+    "toastText": "{title}. {body}"
   }
 }

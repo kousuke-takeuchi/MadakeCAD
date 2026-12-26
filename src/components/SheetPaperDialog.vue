@@ -30,7 +30,7 @@ async function save() {
   const dirty = paper.dirty;
   const sent = await paper.save();
   if (paper.error) {
-    ui.log(paper.error);
+    ui.log(paper.error, "error");
     return;
   }
   ui.log(dirty && sent ? t("sheetPaper.savedLog", { sheet }) : t("sheetPaper.unchangedLog"));

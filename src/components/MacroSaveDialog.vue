@@ -76,7 +76,7 @@ async function saveToFree() {
 
 function report(result: Awaited<ReturnType<typeof macros.save>>) {
   if (!result) {
-    if (macros.error) ui.log(macros.error);
+    if (macros.error) ui.log(macros.error, "error");
     return;
   }
   ui.log(t("macros.savedLog", { name: result.macro.name, path: result.path }));

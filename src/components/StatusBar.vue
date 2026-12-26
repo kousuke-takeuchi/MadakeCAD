@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // ステータスバー (Pencilデザイン準拠): 座標 + トグルアイコン群 + 尺度/ズーム/シート名。
-import { Grid3x3, Magnet, MoveVertical } from "lucide-vue-next";
+import { CircleX, Grid3x3, List, Magnet, MoveVertical } from "lucide-vue-next";
 import { inject } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
+import { useMessagesStore } from "../stores/messages";
 import { useUiStore } from "../stores/ui";
 
 const store = useDocumentStore();
 const ui = useUiStore();
+const messages = useMessagesStore();
 const { t } = useI18n();
 const controller = inject<EditorController>("controller")!;
 </script>
@@ -43,7 +45,21 @@ const controller = inject<EditorController>("controller")!;
     >
       <MoveVertical :size="13" />
     </button>
-    <span class="message">{{ ui.lastMessage }}</span>
+    <span class="sep" />
+    <button
+      class="toggle"
+      :class="{ on: messages.panelOpen }"
+      :title="t('messages.show')"
+      :aria-label="t('messages.show')"
+      :aria-pressed="messages.panelOpen"
+      @click="messages.toggle()"
+    >
+      <List :size="13" />
+    </button>
+    <span v-if="messages.unreadErrors" class="unread"><CircleX :size="10" />{{ messages.unreadErrors }}</span>
+    <button v-if="ui.lastMessage" class="message" :title="ui.lastMessage" @click="messages.toggle()">
+      {{ ui.lastMessage }}
+    </button>
     <span class="grow" />
     <span class="info">{{ store.activeSheet?.title_block.scale || "1:1" }}</span>
     <span class="info">{{ t("statusBar.zoom", { percent: Math.round((controller.vp.scale / 4) * 100) }) }}</span>
@@ -84,7 +100,24 @@ const controller = inject<EditorController>("controller")!;
   color: var(--acad-blue);
 }
 .grow { flex: 1; }
+.unread {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--err-fg);
+  background: var(--err-bg);
+}
+.message:hover { background: var(--hover-bg); }
 .message {
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  padding: 2px 4px;
+  font: inherit;
+  cursor: pointer;
   color: var(--ui-muted);
   overflow: hidden;
   white-space: nowrap;

@@ -27,7 +27,7 @@ async function save() {
   const dirty = revisions.dirty;
   const count = await revisions.save();
   if (revisions.error) {
-    ui.log(revisions.error);
+    ui.log(revisions.error, "error");
     return;
   }
   if (!dirty || count === null) ui.log(t("revisions.unchangedLog"));

@@ -2,6 +2,10 @@
 
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
+import { i18n } from "../i18n";
+import { useMessagesStore } from "./messages";
+import type { Severity } from "./severity";
+import { useUiStore } from "./ui";
 
 export type ToastKind = "err" | "warn" | "ok" | "info";
 
@@ -16,6 +20,10 @@ export interface ToastInput {
   title: string;
   body?: string;
   actions?: ToastAction[];
+  /** 元のエラー文字列。トーストには出さず、メッセージの一覧に残す。 */
+  detail?: string;
+  /** falseなら一覧に行を追加しない (同じ出来事を呼び出し側が記録しているとき)。 */
+  record?: boolean;
 }
 
 export interface Toast extends ToastInput {
@@ -29,6 +37,8 @@ export const TOAST_TIMEOUT_MS = 5000;
 export const TOAST_LIMIT = 4;
 /** 1件に置ける操作の上限。 */
 export const TOAST_ACTION_LIMIT = 2;
+
+const SEVERITY_OF: Record<ToastKind, Severity> = { err: "error", warn: "warning", ok: "info", info: "info" };
 
 export const useToastsStore = defineStore("toasts", () => {
   const items = ref<Toast[]>([]);
@@ -51,7 +61,16 @@ export const useToastsStore = defineStore("toasts", () => {
     );
     if (same) dismiss(same.id);
     const id = nextId++;
-    items.value.push({ ...input, id, actions: (input.actions ?? []).slice(0, TOAST_ACTION_LIMIT) });
+    const actions = (input.actions ?? []).slice(0, TOAST_ACTION_LIMIT);
+    if (input.kind === "err" && actions.length < TOAST_ACTION_LIMIT) {
+      actions.push({ label: i18n.global.t("messages.show"), run: () => useMessagesStore().open() });
+    }
+    items.value.push({ ...input, id, actions });
+    if (input.record !== false) {
+      const { title, body } = input;
+      const line = body ? i18n.global.t("messages.toastText", { title, body }) : title;
+      useUiStore().log(line, SEVERITY_OF[input.kind], input.detail);
+    }
     if (input.kind === "ok" || input.kind === "info") {
       timers.set(id, setTimeout(() => dismiss(id), TOAST_TIMEOUT_MS));
     }

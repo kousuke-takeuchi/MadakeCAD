@@ -439,7 +439,7 @@ export class EditorController {
       if (commands.length === 1) await this.store.execute(commands[0]);
       else await this.store.executeBatch(commands);
     } catch (e) {
-      useUiStore().log(String(e));
+      useUiStore().log(String(e), "error");
     }
   }
 
@@ -473,7 +473,7 @@ export class EditorController {
       useUiStore().log(
         i18n.global.t(
           SCHEMATIC_TOOLS.includes(tool) ? "panel.schematicToolLog" : "panel.panelToolLog",
-        ),
+        ), "warning",
       );
       return;
     }
@@ -499,7 +499,7 @@ export class EditorController {
       this.store.selection = new Set();
       // ツールを替えたら、前のツールの案内をステータスバーから消す (次のツールの案内はこの後に出る)
       useUiStore().clearMessage();
-      if (tool === "wire") useUiStore().log(i18n.global.t("ui.wireHint"));
+      if (tool === "wire") useUiStore().hint(i18n.global.t("ui.wireHint"));
     }
     this.requestRedraw();
   }
@@ -530,7 +530,7 @@ export class EditorController {
    */
   startFootprintPlacement(component: UnplacedComponent) {
     if (!this.toolAllowed("footprint")) {
-      useUiStore().log(i18n.global.t("panel.panelToolLog"));
+      useUiStore().log(i18n.global.t("panel.panelToolLog"), "warning");
       return;
     }
     this.setTool("footprint");
@@ -613,7 +613,6 @@ export class EditorController {
   async commitMacro(at: Pt) {
     const args = this.macroApplyArgs(at);
     if (!args) return;
-    const ui = useUiStore();
     try {
       const patch =
         args.kind === "library"
@@ -635,12 +634,12 @@ export class EditorController {
             );
       this.store.applyEdit(patch);
     } catch (e) {
-      // 元の理由は記録に残し、利用者には失敗したことと対処をトーストで伝える
-      ui.log(String(e));
+      // 利用者には失敗したことと対処をトーストで伝え、元の理由は一覧の行に残す
       useToastsStore().push({
         kind: "err",
         title: i18n.global.t("toast.macroInsertFailed"),
         body: inlineErrorText(e, "read"),
+        detail: String(e),
       });
     }
     this.requestRedraw();
@@ -884,7 +883,7 @@ export class EditorController {
         const anchor: DimAnchor = fp ? { kind: "footprint", id: fp.id } : { kind: "point", at: this.snap(world) };
         if (!this.dimFirst) {
           this.dimFirst = anchor;
-          useUiStore().log(i18n.global.t("panelMarks.dimension.secondLog"));
+          useUiStore().hint(i18n.global.t("panelMarks.dimension.secondLog"));
         } else {
           const command = dimensionAddCommand(sheet, this.dimFirst, anchor);
           this.dimFirst = null;
@@ -1326,7 +1325,7 @@ export class EditorController {
     if (t.kind !== "translate") {
       const done = new Set(plan.updates.map((e) => e.id));
       const skipped = ids.filter((id) => sheet.entities[id] && !done.has(id)).length;
-      if (skipped) useUiStore().log(i18n.global.t("ui.transformSkippedLog", { count: skipped }));
+      if (skipped) useUiStore().log(i18n.global.t("ui.transformSkippedLog", { count: skipped }), "warning");
     }
     // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
     // ただし2つのピンが重なった位置なら残す (配線を消すとピン同士のつながりが無くなるため)
@@ -1397,7 +1396,7 @@ export class EditorController {
     const pasted = useMacrosStore().paste();
     if (!pasted) return false;
     this.startMacroPlacement(pasted, { fromLibrary: false });
-    useUiStore().log(i18n.global.t("macros.pasteMirrorLog"));
+    useUiStore().hint(i18n.global.t("macros.pasteMirrorLog"));
     return true;
   }
 

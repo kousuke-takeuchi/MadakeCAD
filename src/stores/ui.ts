@@ -1,10 +1,12 @@
-// エディタUIの共有状態: コマンドライン履歴、モーダル表示など。
+// エディタUIの共有状態: ステータスバーの文、モーダル表示など。
 
 import { defineStore } from "pinia";
 import { i18n } from "../i18n";
 import type { ViewClass } from "../canvas/viewClasses";
 import type { SheetKind } from "../ipc";
 import { useChatStore } from "./chat";
+import { useMessagesStore } from "./messages";
+import type { Severity } from "./severity";
 import { stripCommandPrefix } from "../composables/logText";
 
 /**
@@ -27,12 +29,11 @@ export type RibbonTab =
 
 export const useUiStore = defineStore("ui", {
   state: () => ({
-    /** 操作の記録 (新しいものが末尾)。起動時の案内は入れない: 表示するときにその時点の言語で作る。 */
-    commandHistory: [] as string[],
-    /** これまでに記録した件数 (履歴は古いものを捨てるので、件数は別に数える)。 */
-    logCount: 0,
-    /** この件数までの記録は、ステータスバーに表示しない (ツールを抜けたときの案内文など)。 */
-    clearedCount: 0,
+    /**
+     * ステータスバーの文。nullは基本の操作の案内 (表示するときにその時点の言語で作る)、
+     * 空文字は「クリア」のあと。操作の結果の記録はmessages storeが持つ。
+     */
+    status: null as string | null,
     symbolPickerOpen: false,
     settingsOpen: false,
     leftPanelTab: "project" as LeftPanelTab,
@@ -56,13 +57,11 @@ export const useUiStore = defineStore("ui", {
       return (c) => !state.hiddenViewClasses.has(c);
     },
     /**
-     * ステータスバーに出す直近メッセージ。まだ何も記録していないとき、ツールを抜けたあとは、
+     * ステータスバーに出す文。何も記録していないとき、ツールを抜けたあとは、
      * 基本の操作の案内を表示中の言語で出す (言語を切り替えると案内も切り替わる)。
      */
     lastMessage(state): string {
-      const last = state.commandHistory[state.commandHistory.length - 1];
-      if (last === undefined || state.logCount <= state.clearedCount) return i18n.global.t("ui.welcome");
-      return last;
+      return state.status ?? i18n.global.t("ui.welcome");
     },
   },
   actions: {
@@ -119,17 +118,30 @@ export const useUiStore = defineStore("ui", {
       if (this.hiddenViewClasses.has(c)) this.hiddenViewClasses.delete(c);
       else this.hiddenViewClasses.add(c);
     },
-    log(line: string) {
-      this.commandHistory.push(stripCommandPrefix(line));
-      this.logCount += 1;
-      if (this.commandHistory.length > 200) this.commandHistory.shift();
+    /**
+     * 操作の結果を記録する。ステータスバーに表示し、メッセージの一覧にも残す。
+     * 失敗は"error"、注意と操作できない理由は"warning"にする。
+     */
+    log(line: string, severity: Severity = "info", detail?: string) {
+      const text = stripCommandPrefix(line);
+      useMessagesStore().add(text, severity, detail);
+      this.status = text;
+    },
+    /** 次の操作の案内 (ツールやダイアログの使い方)。ステータスバーだけに表示し、一覧には残さない。 */
+    hint(line: string) {
+      this.status = stripCommandPrefix(line);
     },
     /**
-     * ステータスバーのメッセージを基本の案内へ戻す (記録は残す)。ツールを抜けたときに呼ぶ:
+     * ステータスバーの文を基本の案内へ戻す (記録は残す)。ツールを抜けたときに呼ぶ:
      * 「クリックで点を追加します」のようなツールの案内が、選択ツールへ戻ったあとも残らないようにする。
      */
     clearMessage() {
-      this.clearedCount = this.logCount;
+      this.status = null;
+    },
+    /** メッセージの一覧の「クリア」。一覧とステータスバーの文を空にする。 */
+    clearLog() {
+      useMessagesStore().clear();
+      this.status = "";
     },
   },
 });

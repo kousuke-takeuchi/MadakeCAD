@@ -134,7 +134,7 @@ function placeBlock() {
   controller.setTool("place", BLOCK_SYMBOL_ID, { value: "", attrs: blockEditor.attrs });
   blockEditor.close();
   ui.symbolPickerOpen = false;
-  ui.log(t("blockEditor.placeLog", { pins }));
+  ui.hint(t("blockEditor.placeLog", { pins }));
 }
 
 watch(
@@ -171,7 +171,7 @@ function pick(symbolId: string) {
   controller.setTool("place", symbolId);
   ui.symbolPickerOpen = false;
   const name = symbolDisplayName(store.resolveSymbol(symbolId), locale.value);
-  ui.log(name ? t("symbolPicker.placeNamedLog", { name }) : t("symbolPicker.placeLog"));
+  ui.hint(name ? t("symbolPicker.placeNamedLog", { name }) : t("symbolPicker.placeLog"));
 }
 
 function placeDynamic() {
@@ -185,14 +185,14 @@ function pickPart(part: Part) {
   const def = part.symbol_id ? store.resolveSymbol(part.symbol_id) : undefined;
   if (!def) {
     ui.log(
-      t("symbolPicker.noSymbolLog", { part: part.part_no, symbol: part.symbol_id || "-" }),
+      t("symbolPicker.noSymbolLog", { part: part.part_no, symbol: part.symbol_id || "-" }), "warning",
     );
     return;
   }
   const attrs = partAttrs(part, ratingTarget(def));
   controller.setTool("place", part.symbol_id, { value: part.part_no, attrs });
   ui.symbolPickerOpen = false;
-  ui.log(t("symbolPicker.placePartLog", { part: part.part_no }));
+  ui.hint(t("symbolPicker.placePartLog", { part: part.part_no }));
 }
 
 /** 値セットのドロップダウン (「保存時のまま」=未選択)。 */
@@ -207,7 +207,7 @@ function placeMacro() {
   controller.startMacroPlacement(macro, { fromLibrary: true, valueSet: macros.valueSetId });
   controller.macroVariantIndex = Math.max(0, macros.variantKeys.indexOf(macros.variantKey));
   ui.symbolPickerOpen = false;
-  ui.log(t("macros.placeMirrorLog", { name: macroName(macro, locale.value) }));
+  ui.hint(t("macros.placeMirrorLog", { name: macroName(macro, locale.value) }));
 }
 
 // 開いている間は、図面側のキー操作を止める。Esc はピン表の編集を先に閉じ、次にこのダイアログを閉じる

@@ -271,7 +271,7 @@ const settingsError = computed(() => settingsErrorText(settings.error, failedOpe
 watch(
   () => settings.error,
   (error) => {
-    if (error && error !== "empty-api-key") ui.log(error);
+    if (error && error !== "empty-api-key") ui.log(error, "error");
   },
 );
 

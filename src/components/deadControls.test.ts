@@ -57,9 +57,16 @@ describe("controls without a function", () => {
     expect(shown).toContain("設定");
   });
 
-  // ja: ステータスバーの切り替えボタンはグリッド表示・グリッドスナップ・直交モードの3つだけになる
-  it("shows only the grid, snap and ortho toggles in the status bar", async () => {
-    expect(titles(await render(StatusBar))).toEqual(["グリッド表示", "グリッドスナップ", "直交モード"]);
+  // ja: ステータスバーの切り替えボタンは、グリッド表示・グリッドスナップ・直交モード・メッセージを表示の4つだけになる
+  it("shows only the grid, snap, ortho and message list toggles in the status bar", async () => {
+    // 最後の1件はメッセージの文の全文のツールチップ
+    expect(titles(await render(StatusBar))).toEqual([
+      "グリッド表示",
+      "グリッドスナップ",
+      "直交モード",
+      "メッセージを表示",
+      i18n.global.t("ui.welcome"),
+    ]);
   });
 
   // ja: ステータスバーに固定表示の「MCP 9310」「モデル」「▾」は出さない

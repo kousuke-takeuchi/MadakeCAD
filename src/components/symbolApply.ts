@@ -9,6 +9,7 @@ import { symbolAttrs } from "./propertyCommands";
 export type SymbolEntity = Extract<Entity, { kind: "symbol" }>;
 
 /** プロパティの入力欄の内容。 */
+import type { Severity } from "../stores/severity";
 export interface SymbolEdit {
   reference: string;
   value: string;
@@ -23,7 +24,7 @@ export interface SymbolApplyDeps {
   resolve: (entity: SymbolEntity) => SymbolDef | undefined;
   search: (query: string) => Promise<Part[]>;
   execute: (command: Command) => Promise<unknown>;
-  log: (line: string) => void;
+  log: (line: string, severity?: Severity) => void;
   t: (key: string, values?: Record<string, unknown>) => string;
 }
 
@@ -93,7 +94,7 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
         entity: { ...entity, reference: edited.reference, value: edited.value, attrs },
       });
     } catch (e) {
-      deps.log(deps.t("properties.applyFailedLog", { reference, message: String(e) }));
+      deps.log(deps.t("properties.applyFailedLog", { reference, message: String(e) }), "error");
       return;
     }
     if (blockChanged) {

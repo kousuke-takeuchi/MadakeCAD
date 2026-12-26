@@ -25,18 +25,18 @@ function cancel() {
 /** ユーザーテンプレートの置き場をファイラで開く (開けない環境ではパスを案内する)。 */
 async function addUserTemplate() {
   const { path, opened } = await templates.openUserFolder();
-  ui.log(t(opened ? "templates.folderOpenedLog" : "templates.folderHintLog", { path }));
+  ui.log(t(opened ? "templates.folderOpenedLog" : "templates.folderHintLog", { path }), opened ? "info" : "warning");
 }
 
 async function apply() {
   const sheet = doc.activeSheet;
   if (!sheet) {
-    ui.log(t("templates.noSheetLog"));
+    ui.log(t("templates.noSheetLog"), "warning");
     return;
   }
   const applied = await templates.apply(sheet.id);
   if (templates.error) {
-    ui.log(templates.error);
+    ui.log(templates.error, "error");
     return;
   }
   if (!applied) return;

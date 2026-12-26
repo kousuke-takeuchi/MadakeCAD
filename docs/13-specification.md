@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5536 specification clauses** across 6 areas.
+**5558 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4725,7 +4725,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - shows only add sheet and open in the project manager toolbar <sub>`controls without a function`</sub>
 - shows no print button in the title bar <sub>`controls without a function`</sub>
-- shows only the grid, snap and ortho toggles in the status bar <sub>`controls without a function`</sub>
+- shows only the grid, snap, ortho and message list toggles in the status bar <sub>`controls without a function`</sub>
 - shows no fixed MCP port, model label or dropdown mark in the status bar <sub>`controls without a function`</sub>
 - lists only the General and Agent categories in the settings dialog <sub>`controls without a function`</sub>
 - has no place-all entry in the device context menu <sub>`controls without a function`</sub>
@@ -4779,6 +4779,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - prints a placement as (x, y, z) mm / angle°, the same text as the FreeCAD panel <sub>`mechLink`</sub>
 - rounds computed fractions to six significant digits instead of showing 45.500000000000004 <sub>`mechLink`</sub>
 - shows only the object name until a placement has been synced <sub>`mechLink`</sub>
+
+### messagesPanel
+
+- shows nothing while closed <sub>`message list panel`</sub>
+- says there is no message yet <sub>`message list panel`</sub>
+- points at the severity filter when it hides every row <sub>`message list panel`</sub>
+- lists time, kind and text, and offers copy only with a selected row <sub>`message list panel`</sub>
+- always shows the list button and the unread error count only when there is one <sub>`status bar message entry`</sub>
+- puts the whole message in the tooltip of the status text <sub>`status bar message entry`</sub>
 
 ### modalKeyGuard
 
@@ -5048,6 +5057,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - cancelling the open dialog loads nothing <sub>`file menu: 新規と開く`</sub>
 - open asks before discarding unsaved changes; cancel shows no file dialog <sub>`file menu: 新規と開く`</sub>
 - choosing a .kicad_sch imports it as a KiCad schematic and logs the counts <sub>`file menu: 新規と開く`</sub>
+- lists an import as one summary row plus one warning row per kind of problem <sub>`file menu: 新規と開く`</sub>
 - choosing a .dxf imports it as a DXF drawing and logs the counts and warnings <sub>`file menu: 新規と開く`</sub>
 - the import buttons open the dialog with that format's filter only and confirm unsaved changes first <sub>`file menu: 新規と開く`</sub>
 - a recent file opens without a dialog <sub>`file menu: 新規と開く`</sub>
@@ -5061,6 +5071,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - without an open sheet the export logs a hint and shows no dialog <sub>`file menu: シートの書き出し`</sub>
 - a failed export is logged with its reason <sub>`file menu: シートの書き出し`</sub>
 - a DXF or KiCad export logs what it wrote per kind and what it could not write <sub>`file menu: シートの書き出し`</sub>
+- lists what an export could not write once, as warning rows <sub>`file menu: シートの書き出し`</sub>
 - an export that could not write everything shows what was left out in a warning toast <sub>`file menu: シートの書き出し`</sub>
 - an export that wrote everything shows no toast <sub>`file menu: シートの書き出し`</sub>
 - a DXF import with no wire layer logs the candidate layers and remembers them <sub>`file menu: DXFの配線レイヤ`</sub>
@@ -5401,6 +5412,23 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks before overwriting a registered variant and saves only after confirmation <sub>`adding a variant to an existing macro from the save dialog`</sub>
 - saving to another variant from the overwrite prompt uses the next free key <sub>`adding a variant to an existing macro from the save dialog`</sub>
 - clearing the existing macro goes back to saving a new macro with only variant A <sub>`adding a variant to an existing macro from the save dialog`</sub>
+
+### messages
+
+- records the time, severity and text, with info as the default severity <sub>`message list`</sub>
+- lists the newest message first <sub>`message list`</sub>
+- keeps the newest 200 messages <sub>`message list`</sub>
+- shows tool guidance in the status bar without listing it <sub>`message list`</sub>
+- filters rows by severity while the counts keep the totals <sub>`message list`</sub>
+- selects one row and forgets it while the filter hides it <sub>`message list`</sub>
+- counts the errors logged since the list was last opened <sub>`message list`</sub>
+- does not count errors that arrive while the list is open <sub>`message list`</sub>
+- clearing empties the list and the status bar text <sub>`message list`</sub>
+- copies each row as time, kind and text separated by tabs <sub>`message list`</sub>
+- adds one row per toast, with a success toast listed as info <sub>`toasts in the message list`</sub>
+- keeps the row after the toast is closed <sub>`toasts in the message list`</sub>
+- offers to show the message list on an error toast <sub>`toasts in the message list`</sub>
+- adds no list action to a full error toast or to other kinds <sub>`toasts in the message list`</sub>
 
 ### nameplates
 
