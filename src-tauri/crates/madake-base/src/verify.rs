@@ -84,7 +84,7 @@ pub struct VerifyReport {
     pub solve: SolveStatus,
     /// 計算の前提。電流と電圧を評価していなければ空。
     pub assumptions: Vec<String>,
-    /// この検証で行う検査の種類の数。回路図シートがなければ 0。
+    /// この検証で行う検査の種類の数。盤レイアウトだけの図面では盤の検査だけ、検査するものがなければ 0。
     pub checks: CheckCounts,
     /// 一部の回路だけを近似計算で判定し、ほかの回路は回路計算の結果で判定したか。
     pub partial: bool,
@@ -137,13 +137,17 @@ const PROJECT_CHECKS: &[&str] = &[
     "erc.orphan_contact",
     "erc.port_label_unsplit",
     "erc.terminal_swap_unknown",
+    "terminal.accessory_invalid",
+    "terminal.jumper_invalid",
+    "terminal.jumper_unknown_terminal",
+];
+
+/// 盤レイアウトの検査の種類 (指摘コード)。プロジェクト全体の検証で行う。
+const PANEL_CHECKS: &[&str] = &[
     "panel.off_rail",
     "panel.orphan_footprint",
     "panel.overlap",
     "panel.rail_fill",
-    "terminal.accessory_invalid",
-    "terminal.jumper_invalid",
-    "terminal.jumper_unknown_terminal",
 ];
 
 /// 電気の検査の種類 (指摘コード)。
@@ -595,7 +599,13 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     // ポートのラベルはシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::port::port_label_diagnostics(project));
     let checks = if project.sheets.iter().any(|s| !s.is_panel()) {
-        CheckCounts { drawing: SHEET_CHECKS.len() + PROJECT_CHECKS.len(), electrical: ELECTRICAL_CHECKS.len() }
+        CheckCounts {
+            drawing: SHEET_CHECKS.len() + PROJECT_CHECKS.len() + PANEL_CHECKS.len(),
+            electrical: ELECTRICAL_CHECKS.len(),
+        }
+    } else if !project.sheets.is_empty() {
+        // 盤レイアウトだけの図面では、盤の検査だけをする
+        CheckCounts { drawing: PANEL_CHECKS.len(), electrical: 0 }
     } else {
         CheckCounts::default()
     };
@@ -6293,7 +6303,7 @@ mod tests {
     /// 図面の検査と電気の検査の指摘コードは、どれも件数に1回ずつ数えます。
     #[test]
     fn every_check_code_is_counted_once() {
-        let listed: Vec<&str> = SHEET_CHECKS.iter().chain(PROJECT_CHECKS).chain(ELECTRICAL_CHECKS).copied().collect();
+        let listed: Vec<&str> = SHEET_CHECKS.iter().chain(PROJECT_CHECKS).chain(PANEL_CHECKS).chain(ELECTRICAL_CHECKS).copied().collect();
         let unique: std::collections::BTreeSet<&str> = listed.iter().copied().collect();
         assert_eq!(listed.len(), unique.len());
         // 検査ではない知らせと、判定できなかったことの知らせ
@@ -6330,5 +6340,17 @@ mod tests {
         assert!(all.checks.drawing > one.checks.drawing);
         assert_eq!(all.checks.electrical, one.checks.electrical);
         assert!(!one.partial && !all.partial);
+    }
+
+    /// A project with panel sheets only counts the panel checks, and one panel sheet alone counts none.
+    /// 盤レイアウトだけの図面では盤の検査だけを数え、盤レイアウト1枚の検証は検査をしないので0になります。
+    #[test]
+    fn a_panel_only_project_counts_the_panel_checks() {
+        let mut sheet = Sheet::new("p", PaperSize::A3, Orientation::Landscape);
+        sheet.kind = SheetKind::Panel;
+        assert_eq!(report(&sheet, None).checks, CheckCounts::default());
+        let checks = project_report_with(&project_of(vec![sheet]), None).checks;
+        assert_eq!((checks.drawing, checks.electrical), (4, 0));
+        assert_eq!(project_report_with(&project_of(vec![]), None).checks, CheckCounts::default());
     }
 }
