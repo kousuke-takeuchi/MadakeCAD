@@ -21,6 +21,8 @@ import {
   conversationColor,
 } from "./chat";
 import { useDocumentStore } from "./document";
+import { useToastsStore } from "./toasts";
+import { i18n } from "../i18n";
 import { agentColorAt } from "../canvas/theme";
 
 const CONV = "11111111-1111-4111-8111-111111111111";
@@ -1335,5 +1337,149 @@ describe("chat store: 並列エージェント", () => {
     expect(store.runningIds).toEqual([CONV2]);
     feed(store, [{ type: "error", message: "失敗" }], CONV2);
     expect(store.runningIds).toEqual([]);
+  });
+});
+
+describe("chat store: deleting conversations", () => {
+  const CONV3 = "44444444-4444-4444-8444-444444444444";
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setActivePinia(createPinia());
+  });
+
+  /** 更新が新しい順に CONV3, CONV2, CONV になる3会話。 */
+  function three(): Store {
+    const store = useChatStore();
+    [CONV, CONV2, CONV3].forEach((id, i) => {
+      seed(store, id);
+      store.conversations[i].updated_at = i + 1;
+    });
+    return store;
+  }
+  const ids = (store: Store) => store.conversations.map((c) => c.id);
+
+  // ja: 会話を削除するとサーバーへ依頼し、成功したら一覧から消える
+  it("removes a conversation from the list after the server deleted it", async () => {
+    const del = vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const store = three();
+    await store.deleteConversation(CONV);
+    expect(del).toHaveBeenCalledWith(CONV);
+    expect(ids(store)).toEqual([CONV2, CONV3]);
+  });
+
+  // ja: 表示中の会話を削除すると、一覧で次に新しい会話を表示する
+  it("shows the next newest conversation after deleting the shown one", async () => {
+    vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const store = three();
+    store.setActive(CONV2);
+    await store.deleteConversation(CONV2);
+    expect(store.activeId).toBe(CONV);
+    await store.deleteConversation(CONV);
+    expect(store.activeId).toBe(CONV3);
+    await store.deleteConversation(CONV3);
+    expect(store.activeId).toBeNull();
+  });
+
+  // ja: 表示していない会話を削除しても、表示中の会話は切り替わらない
+  it("keeps the shown conversation when another one is deleted", async () => {
+    vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const store = three();
+    store.setActive(CONV2);
+    await store.deleteConversation(CONV3);
+    expect(store.activeId).toBe(CONV2);
+  });
+
+  // ja: 削除したあとも、残った会話の色は変わらない
+  it("keeps the colours of the remaining conversations", async () => {
+    vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const store = three();
+    await store.deleteConversation(CONV);
+    await store.deleteConversation(CONV2);
+    expect(store.conversationColors[CONV3]).toBe(agentColorAt(2));
+  });
+
+  // ja: 応答中の会話は削除を依頼しない
+  it("does not delete a conversation that is answering", async () => {
+    const del = vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const store = three();
+    store.setRunning(CONV, true);
+    await store.deleteConversation(CONV);
+    expect(del).not.toHaveBeenCalled();
+    expect(ids(store)).toHaveLength(3);
+  });
+
+  // ja: すべて削除では、サーバーが削除した会話だけを一覧から消し、応答中の会話は残す
+  it("removes what the server deleted when deleting all, keeping the answering one", async () => {
+    vi.spyOn(agentApi, "deleteAllConversations").mockResolvedValue([CONV, CONV3]);
+    const store = three();
+    store.setActive(CONV);
+    store.setRunning(CONV2, true);
+    await store.deleteAllConversations();
+    expect(ids(store)).toEqual([CONV2]);
+    expect(store.activeId).toBe(CONV2);
+  });
+
+  // ja: 送信に失敗してアプリ内だけにある会話は、サーバーへ依頼せずに削除する
+  it("deletes a conversation that only exists in the app without asking the server", async () => {
+    const del = vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const store = useChatStore();
+    seed(store, "local-9");
+    await store.deleteConversation("local-9");
+    expect(del).not.toHaveBeenCalled();
+    expect(store.conversations).toEqual([]);
+  });
+
+  // ja: 削除した会話に遅れて届いたイベントは捨て、会話を作り直さない
+  it("drops late events of a deleted conversation without recreating it", async () => {
+    vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const list = vi.spyOn(agentApi, "listConversations").mockResolvedValue([]);
+    const store = three();
+    await store.deleteConversation(CONV);
+    store.pendingLocalId = "local-1";
+    seed(store, "local-1");
+    feed(store, [{ type: "text_delta", text: "late" }], CONV);
+    expect(ids(store)).toEqual([CONV2, CONV3, "local-1"]);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  // ja: 削除と行き違いで届いた古い一覧に削除した会話があっても、戻さない
+  it("does not bring a conversation back from a list requested before the delete", async () => {
+    vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    let answer: (list: never[]) => void = () => {};
+    vi.spyOn(agentApi, "listConversations").mockReturnValue(new Promise((r) => (answer = r)));
+    const store = three();
+    const loading = store.loadConversations();
+    await store.deleteConversation(CONV);
+    answer([{ id: CONV, session_id: null, messages: [], model: null }] as never[]);
+    await loading;
+    expect(ids(store)).toEqual([]);
+  });
+
+  // ja: 削除に失敗すると会話は一覧に残り、「会話を削除できませんでした」と理由をトーストで表示する
+  it("keeps the conversation and shows an error toast when the delete fails", async () => {
+    i18n.global.locale.value = "ja";
+    vi.spyOn(agentApi, "deleteConversation").mockRejectedValue("会話の履歴ファイルに書き込めません: denied");
+    const store = three();
+    store.requestDelete({ kind: "one", id: CONV });
+    await store.confirmDelete();
+    expect(ids(store)).toHaveLength(3);
+    expect(store.deleteRequest).toBeNull();
+    expect(useToastsStore().items[0]).toMatchObject({
+      kind: "err",
+      title: "会話を削除できませんでした",
+      body: "会話の履歴ファイルに書き込めません。",
+    });
+  });
+
+  // ja: 確認を閉じると、何も削除しない
+  it("deletes nothing when the confirmation is closed", async () => {
+    const del = vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const store = three();
+    store.requestDelete({ kind: "one", id: CONV });
+    store.cancelDelete();
+    await store.confirmDelete();
+    expect(del).not.toHaveBeenCalled();
+    expect(ids(store)).toHaveLength(3);
   });
 });

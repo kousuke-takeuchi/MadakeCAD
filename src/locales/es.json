@@ -1124,6 +1124,25 @@
       "compareOpen": "Abrir el panel de comparación"
     },
     "history": {
+      "open": "Abrir conversación",
+      "menuDelete": "Eliminar conversación...",
+      "delete": {
+        "row": "Eliminar conversación",
+        "all": "Eliminar todas las conversaciones...",
+        "title": "Eliminar conversación",
+        "allTitle": "Eliminar todas las conversaciones",
+        "confirmOne": "¿Eliminar «{title}»?",
+        "confirmAll": "¿Eliminar las conversaciones de este proyecto ({count})?",
+        "keep": "Las conversaciones que aún responden se conservan ({count}).",
+        "note": "Las conversaciones eliminadas no se pueden recuperar. Los cambios hechos en el dibujo se mantienen. Ya no se podrán deshacer por turno.",
+        "ok": "Eliminar",
+        "okAll": "Eliminar todo",
+        "cancel": "Cancelar",
+        "failed": "No se pudo eliminar la conversación",
+        "writeFailed": "No se puede escribir el archivo del historial.",
+        "readFailed": "No se puede leer el archivo del historial.",
+        "running": "No se puede eliminar una conversación que está respondiendo."
+      },
       "head": "CONVERSACIONES",
       "new": "Nueva conversación",
       "empty": "Todavía no hay conversaciones",

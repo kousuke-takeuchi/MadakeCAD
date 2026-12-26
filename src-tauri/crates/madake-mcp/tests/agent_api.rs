@@ -713,3 +713,88 @@ fn settings_endpoints_persist_and_apply() {
     std::env::remove_var(madake_agent::settings::SETTINGS_PATH_ENV);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Sends one prompt, waits for the turn to end and returns the conversation id.
+async fn one_turn(router: &Router, agent: &AgentManager, prompt: &str) -> Uuid {
+    let (status, body) = call(router, "POST", "/api/v1/agent/send", Some(json!({ "prompt": prompt }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let id: Uuid = serde_json::from_value(body["conversation_id"].clone()).unwrap();
+    wait_idle(agent, id).await;
+    id
+}
+
+fn saved_ids(path: &Path) -> Vec<Uuid> {
+    madake_agent::load_chat(&madake_agent::chat_path_for(path))
+        .unwrap()
+        .iter()
+        .map(|c| c.id)
+        .collect()
+}
+
+/// DELETE /agent/conversations/{id} deletes one conversation of a saved project from the list and from its history file, without saving the project.
+/// DELETE /agent/conversations/{id} は、保存したプロジェクトの会話1件を一覧と履歴ファイルから削除する。プロジェクトの保存は不要。
+#[tokio::test]
+async fn delete_one_conversation_updates_the_history_file() {
+    let (_doc, agent, router) = setup("fake_claude.sh");
+    let (a, b) = (one_turn(&router, &agent, "a").await, one_turn(&router, &agent, "b").await);
+    let path = temp_dir().join("p.mdkproj");
+    call(&router, "POST", "/api/v1/save", Some(json!({ "path": path }))).await;
+
+    let (status, body) = call(&router, "DELETE", &format!("/api/v1/agent/conversations/{a}"), None).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["deleted"], json!([a]));
+    assert_eq!(saved_ids(&path), vec![b]);
+    let (_, list) = call(&router, "GET", "/api/v1/agent/conversations", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+}
+
+/// After deleting all conversations of an opened project, saving and reopening it does not bring them back.
+/// 開いたプロジェクトの会話をすべて削除すると、保存して開き直しても会話は戻らない。
+#[tokio::test]
+async fn deleted_conversations_stay_deleted_after_save_and_reopen() {
+    let (_doc, agent, router) = setup("fake_claude.sh");
+    one_turn(&router, &agent, "a").await;
+    let path = temp_dir().join("p.mdkproj");
+    call(&router, "POST", "/api/v1/save", Some(json!({ "path": path }))).await;
+    call(&router, "POST", "/api/v1/load", Some(json!({ "path": path }))).await;
+
+    let (status, _) = call(&router, "DELETE", "/api/v1/agent/conversations", None).await;
+    assert_eq!(status, StatusCode::OK);
+    call(&router, "POST", "/api/v1/save", Some(json!({ "path": path }))).await;
+    call(&router, "POST", "/api/v1/load", Some(json!({ "path": path }))).await;
+
+    assert!(saved_ids(&path).is_empty());
+    assert!(agent.conversations().is_empty());
+}
+
+/// Saving over a copy made before a delete, with no conversation left, does not keep the deleted conversation in that copy.
+/// 削除より前に作ったコピーへ会話が0件の状態で保存しても、削除した会話はコピーに残らない。
+#[tokio::test]
+async fn saving_with_no_conversation_drops_deleted_ones_from_an_existing_history() {
+    let (_doc, agent, router) = setup("fake_claude.sh");
+    let a = one_turn(&router, &agent, "a").await;
+    let dir = temp_dir();
+    let (first, copy) = (dir.join("first.mdkproj"), dir.join("copy.mdkproj"));
+    call(&router, "POST", "/api/v1/save", Some(json!({ "path": copy }))).await;
+    call(&router, "POST", "/api/v1/save", Some(json!({ "path": first }))).await;
+
+    call(&router, "DELETE", &format!("/api/v1/agent/conversations/{a}"), None).await;
+    call(&router, "POST", "/api/v1/save", Some(json!({ "path": copy }))).await;
+
+    assert!(saved_ids(&copy).is_empty());
+}
+
+/// A web page of another origin cannot delete conversations.
+/// ほかのオリジンのWebページからは会話を削除できない。
+#[tokio::test]
+async fn delete_from_a_foreign_origin_is_403() {
+    let (_doc, agent, router) = setup("fake_claude.sh");
+    let a = one_turn(&router, &agent, "a").await;
+    for path in ["/api/v1/agent/conversations".to_string(), format!("/api/v1/agent/conversations/{a}")] {
+        let (status, _) =
+            call_with_origin(&router, "DELETE", &path, None, Some("https://example.com")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(agent.conversations().len(), 1);
+}

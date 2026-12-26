@@ -1213,3 +1213,157 @@ async fn invalid_attachments_are_refused_before_the_turn_starts() {
     assert!(err.to_string().contains("添付"), "{err}");
     assert!(manager.conversations().is_empty());
 }
+
+// ---------------------------------------------------------------------------
+// 会話の削除
+// ---------------------------------------------------------------------------
+
+use madake_agent::{load_chat, save_chat, AgentError, Conversation};
+
+fn history_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("madake_delete_{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn said(text: &str) -> Conversation {
+    let mut conversation = Conversation::new();
+    conversation.begin_turn(text, DocState::new(0, 0));
+    conversation
+}
+
+fn ids(conversations: &[Conversation]) -> Vec<Uuid> {
+    conversations.iter().map(|c| c.id).collect()
+}
+
+/// A manager holding the given conversations whose history file is `path`.
+fn with_history(path: &Path, conversations: &[Conversation]) -> Arc<AgentManager> {
+    let manager = manager(FakeDoc::new(0), "fake_claude.sh");
+    manager.set_conversations(conversations.to_vec());
+    manager.set_history_path(Some(path.to_path_buf()));
+    manager
+}
+
+/// Deleting a conversation removes it from the app and from the history file, and leaves the other ones.
+/// 会話を削除すると、アプリと履歴ファイルの両方から消え、ほかの会話は残る。
+#[test]
+fn delete_removes_one_conversation_from_memory_and_the_history_file() {
+    let path = history_dir().join("a.chat.json");
+    let (a, b) = (said("a"), said("b"));
+    save_chat(&path, &[a.clone(), b.clone()]).unwrap();
+    let manager = with_history(&path, &[a.clone(), b.clone()]);
+
+    manager.delete_conversation(a.id).unwrap();
+
+    assert_eq!(ids(&manager.conversations()), vec![b.id]);
+    assert_eq!(ids(&load_chat(&path).unwrap()), vec![b.id]);
+}
+
+/// A delete does not write conversations that were never saved into the history file.
+/// 削除では、まだ保存していない会話を履歴ファイルに書き足さない。
+#[test]
+fn delete_does_not_write_unsaved_conversations() {
+    let path = history_dir().join("a.chat.json");
+    let (saved, unsaved, other) = (said("saved"), said("unsaved"), said("other"));
+    save_chat(&path, &[saved.clone(), other.clone()]).unwrap();
+    let manager = with_history(&path, &[saved.clone(), other.clone(), unsaved.clone()]);
+
+    manager.delete_conversation(saved.id).unwrap();
+
+    assert_eq!(ids(&load_chat(&path).unwrap()), vec![other.id]);
+}
+
+/// Deleting never creates a history file.
+/// 削除で履歴ファイルが新しく作られることはない。
+#[test]
+fn delete_never_creates_a_history_file() {
+    let path = history_dir().join("a.chat.json");
+    let a = said("a");
+    let manager = with_history(&path, std::slice::from_ref(&a));
+
+    manager.delete_conversation(a.id).unwrap();
+
+    assert!(manager.conversations().is_empty());
+    assert!(!path.exists());
+}
+
+/// Opening or creating another project makes a delete stop touching the old history file.
+/// 別のプロジェクトを開くか作成すると、削除は以前の履歴ファイルを書き換えない。
+#[test]
+fn replacing_the_conversations_forgets_the_history_file() {
+    let path = history_dir().join("a.chat.json");
+    let a = said("a");
+    save_chat(&path, std::slice::from_ref(&a)).unwrap();
+    let manager = with_history(&path, std::slice::from_ref(&a));
+
+    manager.set_conversations(vec![a.clone()]);
+    manager.delete_conversation(a.id).unwrap();
+
+    assert_eq!(ids(&load_chat(&path).unwrap()), vec![a.id]);
+}
+
+/// A history file of a newer format is not overwritten: the delete fails and everything stays.
+/// 新しい形式の履歴ファイルは上書きせず、削除は失敗して何も消えない。
+#[test]
+fn delete_fails_and_keeps_everything_when_the_history_file_is_newer() {
+    let path = history_dir().join("a.chat.json");
+    let newer = r#"{"format_version":999,"conversations":[]}"#;
+    std::fs::write(&path, newer).unwrap();
+    let a = said("a");
+    let manager = with_history(&path, std::slice::from_ref(&a));
+
+    let error = manager.delete_conversation(a.id).unwrap_err();
+
+    assert!(matches!(error, AgentError::ChatHistoryRead(_)), "{error}");
+    assert_eq!(ids(&manager.conversations()), vec![a.id]);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+}
+
+#[cfg(unix)]
+/// When the history file cannot be written, the delete fails and no conversation is removed.
+/// 履歴ファイルに書き込めないとき、削除は失敗し、会話は1件も消えない。
+#[test]
+fn delete_fails_and_keeps_everything_when_the_history_file_cannot_be_written() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = history_dir();
+    let path = dir.join("a.chat.json");
+    let (a, b) = (said("a"), said("b"));
+    save_chat(&path, &[a.clone(), b.clone()]).unwrap();
+    let manager = with_history(&path, &[a.clone(), b.clone()]);
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let one = manager.delete_conversation(a.id);
+    let all = manager.delete_all_conversations();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(matches!(one, Err(AgentError::ChatHistoryWrite(_))), "{one:?}");
+    assert!(matches!(all, Err(AgentError::ChatHistoryWrite(_))), "{all:?}");
+    assert_eq!(ids(&manager.conversations()), vec![a.id, b.id]);
+    assert_eq!(ids(&load_chat(&path).unwrap()), vec![a.id, b.id]);
+}
+
+/// Deleting a conversation that does not exist is an error.
+/// 存在しない会話の削除はエラーになる。
+#[test]
+fn delete_of_an_unknown_conversation_is_an_error() {
+    let manager = manager(FakeDoc::new(0), "fake_claude.sh");
+    let id = Uuid::new_v4();
+    assert!(matches!(manager.delete_conversation(id), Err(AgentError::NoConversation(x)) if x == id));
+}
+
+/// A conversation that is answering cannot be deleted, and deleting all of them keeps it.
+/// 応答中の会話は削除できず、すべての削除でも残る。
+#[tokio::test]
+async fn a_running_conversation_is_never_deleted() {
+    let manager = manager(FakeDoc::new(0), "fake_claude.sh");
+    let done = said("done");
+    manager.set_conversations(vec![done.clone()]);
+    // このテストは1スレッドで動くので、awaitするまでターンは進まない (= 応答中のまま)
+    let running = manager.send(None, "go", None, None).await.unwrap();
+
+    assert!(matches!(manager.delete_conversation(running), Err(AgentError::Busy)));
+    assert_eq!(manager.delete_all_conversations().unwrap(), vec![done.id]);
+    assert_eq!(ids(&manager.conversations()), vec![running]);
+    assert!(manager.is_sending(running));
+    manager.cancel(running);
+}

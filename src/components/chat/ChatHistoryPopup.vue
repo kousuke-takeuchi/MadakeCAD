@@ -6,8 +6,8 @@
 // 各行の色ドットは、その会話が図面へ入れる編集のハイライト色 (並列エージェント:
 // 複数の会話が同時に走るので色で見分ける)。応答中の会話にはスピナーが付き、
 // 開いていない会話が動いていることもここで分かる。
-import { LoaderCircle, Plus } from "lucide-vue-next";
-import { computed } from "vue";
+import { LoaderCircle, Plus, Trash2 } from "lucide-vue-next";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   conversationMeta,
@@ -15,6 +15,7 @@ import {
   sortedConversations,
   useChatStore,
 } from "../../stores/chat";
+import ChatHistoryMenu from "./ChatHistoryMenu.vue";
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -45,6 +46,23 @@ function onPick(id: string) {
   store.setActive(id);
   emit("close");
 }
+
+// 削除は確認してから。ポップアップは開いたままにし、会話も切り替えない
+const menu = ref<{ id: string; x: number; y: number } | null>(null);
+
+function onContextMenu(event: MouseEvent, id: string) {
+  menu.value = { id, x: event.clientX, y: event.clientY };
+}
+
+function onMenuOpen(id: string) {
+  menu.value = null;
+  onPick(id);
+}
+
+function onDelete(id: string) {
+  menu.value = null;
+  store.requestDelete({ kind: "one", id });
+}
 </script>
 
 <template>
@@ -59,32 +77,58 @@ function onPick(id: string) {
         </button>
       </div>
 
-      <button
+      <div
         v-for="row in rows"
         :key="row.id"
         class="row"
         :class="{ active: row.active }"
-        @click="onPick(row.id)"
+        @contextmenu.prevent="onContextMenu($event, row.id)"
       >
-        <span class="row-head">
-          <span
-            class="row-dot"
-            :style="{ background: row.color }"
-            :title="t('chat.history.colorDot')"
-          />
-          <span class="row-title">{{ row.title }}</span>
-          <LoaderCircle
-            v-if="row.running"
-            class="row-spin"
-            :size="11"
-            :style="{ color: row.color }"
-            :aria-label="t('chat.history.runningRow')"
-          />
-        </span>
-        <span class="row-meta">{{ row.meta }}</span>
-      </button>
+        <button class="row-open" @click="onPick(row.id)">
+          <span class="row-head">
+            <span
+              class="row-dot"
+              :style="{ background: row.color }"
+              :title="t('chat.history.colorDot')"
+            />
+            <span class="row-title">{{ row.title }}</span>
+            <LoaderCircle
+              v-if="row.running"
+              class="row-spin"
+              :size="11"
+              :style="{ color: row.color }"
+              :aria-label="t('chat.history.runningRow')"
+            />
+          </span>
+          <span class="row-meta">{{ row.meta }}</span>
+        </button>
+        <button
+          v-if="!row.running"
+          class="row-delete"
+          :title="t('chat.history.delete.row')"
+          :aria-label="t('chat.history.delete.row')"
+          @click="onDelete(row.id)"
+        >
+          <Trash2 :size="12" />
+        </button>
+      </div>
       <div v-if="!rows.length" class="empty">{{ t("chat.history.empty") }}</div>
     </div>
+    <div v-if="store.deletableIds.length" class="foot">
+      <button class="delete-all" @click="store.requestDelete({ kind: 'all' })">
+        <Trash2 :size="11" />
+        <span>{{ t("chat.history.delete.all") }}</span>
+      </button>
+    </div>
+    <ChatHistoryMenu
+      v-if="menu"
+      :x="menu.x"
+      :y="menu.y"
+      :running="!!store.running[menu.id]"
+      @open="onMenuOpen(menu.id)"
+      @remove="onDelete(menu.id)"
+      @close="menu = null"
+    />
   </div>
 </template>
 
@@ -143,6 +187,16 @@ function onPick(id: string) {
   background: var(--palette-head);
 }
 .row {
+  position: relative;
+  border-radius: 8px;
+}
+.row:hover {
+  background: var(--off-bg);
+}
+.row.active {
+  background: var(--hover-bg);
+}
+.row-open {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -156,11 +210,48 @@ function onPick(id: string) {
   text-align: left;
   cursor: pointer;
 }
-.row:hover {
-  background: var(--off-bg);
+/* ごみ箱はポインタを重ねた行と、キー操作で選択した行だけに見せる (Tabで届くように透明で置く) */
+.row-delete {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--ribbon-line);
+  border-radius: 4px;
+  background: var(--card-bg);
+  color: var(--ui-muted);
+  cursor: pointer;
+  opacity: 0;
 }
-.row.active {
-  background: var(--hover-bg);
+.row:hover .row-delete,
+.row:focus-within .row-delete {
+  opacity: 1;
+}
+.row:hover .row-head,
+.row:focus-within .row-head {
+  padding-right: 26px;
+}
+.foot {
+  margin: 0 8px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--ribbon-line);
+}
+.delete-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--err-fg);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
 }
 /* 色ドット + タイトル + 応答中スピナー */
 .row-head {
@@ -168,6 +259,7 @@ function onPick(id: string) {
   align-items: center;
   gap: 7px;
   width: 100%;
+  min-height: 20px;
 }
 .row-dot {
   width: 8px;

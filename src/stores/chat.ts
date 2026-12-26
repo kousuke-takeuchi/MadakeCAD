@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { agentColorAt } from "../canvas/theme";
 import { useDocumentStore } from "./document";
+import { useToastsStore } from "./toasts";
 import { inTauri, linkApiBase } from "../ipc";
 
 // ---------------------------------------------------------------------------
@@ -237,6 +238,9 @@ interface AgentApi {
   cancel(conversationId: string | null): Promise<void>;
   listConversations(): Promise<WireConversation[]>;
   undoTurn(conversationId: string, turnId: string): Promise<void>;
+  deleteConversation(conversationId: string): Promise<void>;
+  /** 応答中でない会話をすべて削除する。戻り値は削除した会話id。 */
+  deleteAllConversations(): Promise<string[]>;
   detect(): Promise<AgentDetect>;
   onEvent(handler: (payload: AgentEventPayload) => void): Promise<UnlistenFn>;
 }
@@ -248,6 +252,8 @@ const tauriAgentApi: AgentApi = {
   listConversations: () => invoke<WireConversation[]>("agent_list_conversations"),
   undoTurn: (conversationId, turnId) =>
     invoke<void>("agent_undo_turn", { conversationId, turnId }),
+  deleteConversation: (conversationId) => invoke<void>("agent_delete_conversation", { conversationId }),
+  deleteAllConversations: () => invoke<string[]>("agent_delete_all_conversations"),
   detect: () => invoke<AgentDetect>("agent_detect"),
   onEvent: (handler) => listen<AgentEventPayload>("agent:event", (e) => handler(e.payload)),
 };
@@ -286,6 +292,11 @@ const httpAgentApi: AgentApi = {
       body: JSON.stringify({ conversation_id: conversationId, turn_id: turnId }),
     });
   },
+  deleteConversation: async (conversationId) => {
+    await http(`/agent/conversations/${conversationId}`, { method: "DELETE" });
+  },
+  deleteAllConversations: async () =>
+    (await http<{ deleted: string[] }>("/agent/conversations", { method: "DELETE" })).deleted,
   detect: () => http<AgentDetect>("/agent/detect"),
   onEvent: (handler) => {
     const es = new EventSource(`${API_BASE}/agent/events`);
@@ -632,6 +643,17 @@ export function conversationColor(
   return agentColorAt(index < 0 ? 0 : index);
 }
 
+/** 削除に失敗した理由の文 (Rust `AgentError`の前置きで見分ける)。分からなければ本文なし。 */
+function deleteFailureBody(error: unknown): string | undefined {
+  const text = String(error);
+  const reason = [
+    ["会話の履歴ファイルに書き込めません", "writeFailed"],
+    ["会話の履歴ファイルを読み込めません", "readFailed"],
+    ["この会話は送信中です", "running"],
+  ].find(([prefix]) => text.includes(prefix));
+  return reason && i18n.global.t(`chat.history.delete.${reason[1]}`);
+}
+
 /** 会話履歴の表示順(更新が新しい順。時刻不明の旧履歴は後ろの登録順)。 */
 export function sortedConversations(conversations: ChatConversation[]): ChatConversation[] {
   return conversations
@@ -688,6 +710,12 @@ interface ChatState {
   subscription: Promise<UnlistenFn> | null;
   /** 未知の会話を検知して一覧を取り直している最中か(再取得の多重起動よけ) */
   reloading: boolean;
+  /** 削除の確認で聞いている対象 (確認を出していなければ`null`) */
+  deleteRequest: { kind: "one"; id: string } | { kind: "all" } | null;
+  /** この画面で削除した会話id (遅れて届くイベントや一覧で戻さないため) */
+  deletedIds: string[];
+  /** 会話id → 色の番号。削除で残りの会話の色が変わらないように固定する */
+  colorSlots: Record<string, number>;
 }
 
 export const useChatStore = defineStore("chat", {
@@ -705,6 +733,9 @@ export const useChatStore = defineStore("chat", {
     unlisten: null,
     subscription: null,
     reloading: false,
+    deleteRequest: null,
+    deletedIds: [],
+    colorSlots: {},
   }),
 
   getters: {
@@ -738,13 +769,25 @@ export const useChatStore = defineStore("chat", {
     anyStreaming(): boolean {
       return this.runningIds.length > 0;
     },
-    /** 会話id → 編集オーバーレイ色。 */
-    conversationColors(state): Record<string, string> {
-      const out: Record<string, string> = {};
-      state.conversations.forEach((c, index) => {
-        out[c.id] = agentColorAt(index);
-      });
+    /** 会話id → 色の番号 (開始順。削除で固定した番号があればそれ、後の会話はその次)。 */
+    colorIndexes(state): Record<string, number> {
+      const out: Record<string, number> = {};
+      let next = 0;
+      for (const c of state.conversations) {
+        out[c.id] = state.colorSlots[c.id] ?? next;
+        next = out[c.id] + 1;
+      }
       return out;
+    },
+    /** 会話id → 編集オーバーレイ色。 */
+    conversationColors(): Record<string, string> {
+      return Object.fromEntries(
+        Object.entries(this.colorIndexes).map(([id, index]) => [id, agentColorAt(index)]),
+      );
+    },
+    /** 削除できる (応答中でない) 会話id。 */
+    deletableIds(state): string[] {
+      return state.conversations.filter((c) => !state.running[c.id]).map((c) => c.id);
     },
     messages(): ChatMessage[] {
       return this.activeConversation?.messages ?? [];
@@ -811,8 +854,11 @@ export const useChatStore = defineStore("chat", {
     },
 
     async loadConversations() {
+      const deletedBefore = this.deletedIds.length;
       const list = await agentApi.listConversations();
-      this.conversations = list.map(normalizeConversation);
+      // 一覧を頼んだあとに削除した会話は戻さない
+      const gone = this.deletedIds.slice(deletedBefore);
+      this.conversations = list.map(normalizeConversation).filter((c) => !gone.includes(c.id));
       if (!this.conversations.some((c) => c.id === this.activeId)) {
         this.activeId = this.conversations[this.conversations.length - 1]?.id ?? null;
       }
@@ -839,6 +885,10 @@ export const useChatStore = defineStore("chat", {
       // があり、そのまま畳み込むと次のターンの表示へ前のターンの本文が混ざる
       // (次のターンのseqは必ず大きいので取り違えない)。seq無し=旧サーバーは捨てない
       if (seq > 0 && seq <= (this.cancelledTurnSeq[payload.conversation_id] ?? 0)) return;
+      // 削除した会話の遅延イベントは捨てる (採番待ちの会話に引き取らせない)。
+      // 同じidの会話を持つプロジェクトを開き直した場合は、一覧にあるので畳み込む
+      const id = payload.conversation_id;
+      if (this.deletedIds.includes(id) && !this.conversations.some((c) => c.id === id)) return;
       const conv = this.ensureConversation(payload.conversation_id);
       // 未知の会話(別クライアントが開始したターン)は捏造せず捨てる
       if (!conv) return;
@@ -1008,6 +1058,10 @@ export const useChatStore = defineStore("chat", {
 
     /** ローカルidからサーバー採番idへ実行中フラグを引き継ぐ。 */
     rekeyRunning(from: string, to: string) {
+      if (from in this.colorSlots) {
+        this.colorSlots[to] = this.colorSlots[from];
+        delete this.colorSlots[from];
+      }
       if (!this.running[from]) return;
       delete this.running[from];
       this.running[to] = true;
@@ -1219,6 +1273,67 @@ export const useChatStore = defineStore("chat", {
      */
     newConversation() {
       this.activeId = null;
+    },
+
+    // --- 削除 ---------------------------------------------------------------
+
+    requestDelete(request: NonNullable<ChatState["deleteRequest"]>) {
+      this.deleteRequest = request;
+    },
+
+    cancelDelete() {
+      this.deleteRequest = null;
+    },
+
+    /** 確認した削除を実行する。失敗したら会話は残し、理由をトーストで知らせる。 */
+    async confirmDelete() {
+      const request = this.deleteRequest;
+      this.deleteRequest = null;
+      if (!request) return;
+      try {
+        if (request.kind === "one") await this.deleteConversation(request.id);
+        else await this.deleteAllConversations();
+      } catch (e) {
+        useToastsStore().push({
+          kind: "err",
+          title: i18n.global.t("chat.history.delete.failed"),
+          body: deleteFailureBody(e),
+        });
+      }
+    },
+
+    async deleteConversation(id: string) {
+      if (this.running[id] || !this.conversations.some((c) => c.id === id)) return;
+      // 採番前の会話はアプリ内にしか無い
+      if (!isLocalId(id)) await agentApi.deleteConversation(id);
+      this.removeConversations([id]);
+    },
+
+    async deleteAllConversations() {
+      const local = this.deletableIds.filter(isLocalId);
+      const deleted = await agentApi.deleteAllConversations();
+      this.removeConversations([...deleted, ...local]);
+    },
+
+    /** 削除した会話を画面から除く。表示中なら、一覧で次に新しい会話 (無ければ直前) を表示する。 */
+    removeConversations(ids: string[]) {
+      const removed = new Set(ids);
+      const order = sortedConversations(this.conversations).map((c) => c.id);
+      if (this.activeId && removed.has(this.activeId)) {
+        const at = order.indexOf(this.activeId);
+        const kept = (id: string) => !removed.has(id);
+        this.activeId = order.slice(at + 1).find(kept) ?? order.slice(0, at).reverse().find(kept) ?? null;
+      }
+      this.colorSlots = { ...this.colorIndexes };
+      this.conversations = this.conversations.filter((c) => !removed.has(c.id));
+      for (const id of removed) {
+        delete this.running[id];
+        delete this.lastTurnSeq[id];
+        delete this.cancelledTurnSeq[id];
+        delete this.colorSlots[id];
+        if (this.pendingLocalId === id) this.pendingLocalId = null;
+        this.deletedIds.push(id);
+      }
     },
 
     // panelOpen="expanded" は「左ドックのエージェントタブ表示」の意味。
