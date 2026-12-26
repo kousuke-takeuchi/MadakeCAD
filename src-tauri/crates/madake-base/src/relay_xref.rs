@@ -131,6 +131,8 @@ pub struct RelayDevice {
 /// 機能を持つ機器の接点表の端子 ([`crate::device_function`])。
 #[derive(Debug, Clone, Default)]
 pub struct RelayTerminals {
+    /// コイルの端子。コイルが機能を持たなければNone。
+    pub coil: Option<String>,
     /// 接点ごとの端子。
     pub contacts: BTreeMap<EntityId, String>,
     /// まだ使っていない接点の (種別, 端子)。
@@ -458,7 +460,11 @@ fn relay_terminals(
             Some((role, device_function::function_text(f)))
         })
         .collect();
-    Some(RelayTerminals { contacts, spare })
+    let coil = relay
+        .coils
+        .first()
+        .and_then(|c| device_function::contact_text(devices, symbols[&c.entity_id]));
+    Some(RelayTerminals { coil, contacts, spare })
 }
 
 /// 図面の読み順: シート → ゾーン (行の英字、列の数) → 上から下 → 左から右。

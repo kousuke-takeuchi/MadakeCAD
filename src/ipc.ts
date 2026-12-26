@@ -833,6 +833,8 @@ export interface Part {
   mounting: string;
   /** 接点構成 (リレー・コンタクタの実装数。例 "2NO+2NC")。配置時にattrsへ写る。 */
   contact_config?: string;
+  /** 端子の定義JSON (リレー・電磁接触器、部品DB v8)。配置時にattrs.function_templateへ写る。 */
+  functions?: string;
   /** PLC I/Oモジュールの定義JSON (空欄ならPLCモジュールではない)。 */
   plc_module?: string;
   /**

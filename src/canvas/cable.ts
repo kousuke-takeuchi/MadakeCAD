@@ -6,7 +6,8 @@
 // (svg.rs) と同じ規則で作る。
 
 import { wireWeightMm } from "./wireStyle";
-import type { Cable, CableCore, Command, CoreEnd, Entity, Point, Sheet, SymbolDef, Wire } from "../ipc";
+import type { Cable, CableCore, Command, CoreEnd, Entity, Point, Sheet, SymbolDef, Wire, Project } from "../ipc";
+import { pinTerminals } from "./deviceTerminals";
 import { resolveInstanceDef, throughPinKey, transformLocal } from "./dynamicSymbol";
 import { theme } from "./theme";
 import type { Viewport } from "./viewport";
@@ -44,11 +45,12 @@ export function cablePoints(c: Cable): Point[] {
 }
 
 /** 芯の行き先がピンなら "USB1.2" (部品が消えていれば "?.2")、分岐の配線ならnull。 */
-export function coreEndPin(sheet: Sheet, end: CoreEnd): string | null {
+export function coreEndPin(sheet: Sheet, end: CoreEnd, devices?: Project["devices"]): string | null {
   if (end.kind !== "pin") return null;
   const part = sheet.entities[end.part];
   const ref = part && part.kind === "symbol" && part.reference ? part.reference : "?";
-  return `${ref}.${end.pin}`;
+  const terminal = part && part.kind === "symbol" ? pinTerminals(devices, part)?.[end.pin] : undefined;
+  return `${ref}.${terminal ?? end.pin}`;
 }
 
 /** 区間のいちばん長い線分の中点 (同じ長さなら後ろの線分。Rust `run_mid` と同じ)。 */

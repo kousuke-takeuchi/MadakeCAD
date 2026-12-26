@@ -1912,6 +1912,10 @@
     "filterHidden": "Masqués par le filtre : {count}",
     "unknownCode": "Un élément est à vérifier.",
     "codes": {
+      "device": {
+        "function_unassigned": "La pièce n'a plus de bornes libres pour ce symbole.",
+        "invalid_function_template": "La définition des bornes de la pièce est illisible."
+      },
       "wireno": {
         "duplicate_text": "Deux numéros de fil ont le même texte.",
         "net_has_two": "Un même équipotentiel porte deux numéros de fil.",

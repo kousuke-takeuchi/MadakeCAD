@@ -57,6 +57,7 @@ const WORKFLOW_RULES: &str = "\
 - **配線図は部品を`place_symbol`/`place_mate`で置き、ピンの位置は返り値か`get_pins`で読み、\
 配線は`connect_pins`でピン名を指定して引く**(例: from=\"U1.SDA\" to=\"J1.2\")。\
 ピン座標(ブロックの5mm丸め・回転・反転)を手で計算しない。\
+リレーの接点とコイルは端子番号で指定できる(例: \"K1.13\"。`get_pins`の`terminal`)。同じ参照記号の接点は端子番号で区別する。\
 **複数の配線は`connect_pins`の`connections`、複数のかみ合わせは`place_mate`の`mates`に並べて1回で送る**\
 (1本ずつ呼ばない。`execute_commands`で座標を書いた配線を送らない)
 - **片側を1本線・もう片側を芯ごとに描くケーブル(USBプラグ側を1本線、基板側を4本など)は`connect_cable`で引く**\

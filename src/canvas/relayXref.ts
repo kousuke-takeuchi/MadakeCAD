@@ -8,6 +8,7 @@
 //     c接点 (切換接点) は共通=1・b側=2・a側=4 の3端子で「11-12-14」と書く
 
 import type { Point, Project, SymbolInstance } from "../ipc";
+import { contactTerminals, functionText, hasRelayFunctions } from "./deviceTerminals";
 import { LABEL_FONT, REF_LABEL_DY, VALUE_LABEL_DY } from "./textStyle";
 import { compareZones, zoneAt } from "./xref";
 import type { WireNoteLabel } from "./wireNotes";
@@ -197,14 +198,54 @@ export function terminalPair(position: number, role: RelayRole): string {
   return `${position}1-${position}2`;
 }
 
+/** 機能を持つ機器の接点表の端子 (Rust側 relay_xref::RelayTerminals)。 */
+interface RelayTerminals {
+  contacts: Map<string, string>;
+  spare: { role: RelayRole; terminals: string }[];
+}
+
+/** コイルと接点が1台の機器にそろい、その機器が機能を持つときの接点表の端子。 */
+function relayTerminals(
+  project: Project,
+  coils: RelayFunction[],
+  contacts: RelayFunction[],
+  symbols: Map<string, SymbolInstance>,
+): RelayTerminals | null {
+  const members = [...coils, ...contacts].map((f) => symbols.get(f.entityId)!);
+  const id = members[0]?.device;
+  const device = id ? project.devices?.[id] : undefined;
+  if (!device || !hasRelayFunctions(device) || members.some((s) => s.device !== id)) return null;
+  const used = new Set<string>();
+  const rows = new Map<string, string>();
+  for (const c of contacts) {
+    const inst = symbols.get(c.entityId)!;
+    if (inst.function) used.add(inst.function);
+    rows.set(c.entityId, contactTerminals(project.devices, inst) ?? CONTACT_UNUSED);
+  }
+  const spare = (device.functions ?? [])
+    .filter((f) => !used.has(f.key) && ["contact_no", "contact_nc", "contact_co"].includes(f.kind))
+    .map((f) => ({ role: f.kind as RelayRole, terminals: functionText(f) }));
+  return { contacts: rows, spare };
+}
+
 /** デバイスの接点マップを組み立てる (使用中の接点 → 接点構成の残り)。 */
-function buildContactMap(contacts: RelayFunction[], config: ContactConfig | null): ContactMapRow[] {
+function buildContactMap(
+  contacts: RelayFunction[],
+  config: ContactConfig | null,
+  templated: RelayTerminals | null,
+): ContactMapRow[] {
   const rows: ContactMapRow[] = contacts.map((c, i) => ({
-    terminals: terminalPair(i + 1, c.role),
+    terminals: templated?.contacts.get(c.entityId) ?? terminalPair(i + 1, c.role),
     address: c.address,
     role: c.role,
     entityId: c.entityId,
   }));
+  if (templated) {
+    for (const { role, terminals } of templated.spare) {
+      rows.push({ terminals, address: CONTACT_UNUSED, role, entityId: null });
+    }
+    return rows;
+  }
   if (!config) return rows;
   const count = (role: RelayRole) => contacts.filter((c) => c.role === role).length;
   const { spare: left } = allocateContacts(config, {
@@ -239,6 +280,7 @@ export function relayDevices(project: Project | null): RelayDevice[] {
   const byRef = new Map<string, { coils: RelayFunction[]; contacts: RelayFunction[]; raw: string }>();
   // 読み順の並べ替えに使う配置位置
   const placed = new Map<string, { x: number; y: number }>();
+  const symbols = new Map<string, SymbolInstance>();
   project.sheets.forEach((sheet, i) => {
     for (const entity of Object.values(sheet.entities)) {
       if (entity.kind !== "symbol") continue;
@@ -253,6 +295,7 @@ export function relayDevices(project: Project | null): RelayDevice[] {
       }
       const zone = zoneAt(sheet, entity.at);
       placed.set(entity.id, entity.at);
+      symbols.set(entity.id, entity);
       const fn: RelayFunction = {
         reference,
         role,
@@ -294,7 +337,7 @@ export function relayDevices(project: Project | null): RelayDevice[] {
         coils,
         contacts,
         contactConfigRaw: d.raw,
-        contactMap: buildContactMap(contacts, parseContactConfig(d.raw)),
+        contactMap: buildContactMap(contacts, parseContactConfig(d.raw), relayTerminals(project, coils, contacts, symbols)),
         coilLocation: coils.length ? `(${coils[0].address})` : null,
       };
     });

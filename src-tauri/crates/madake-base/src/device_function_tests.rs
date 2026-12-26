@@ -468,3 +468,45 @@ fn the_unconnected_pin_finding_names_the_terminals() {
         .collect();
     assert!(messages.contains(&"K1: 未接続のピン: 23, 24".to_string()), "{messages:?}");
 }
+
+/// An empty function list returns the device to the functions derived from the part.
+/// 空の機能の一覧を指定すると、部品から作る一覧に戻る。
+#[test]
+fn an_empty_function_list_returns_to_the_derived_one() {
+    let mut e = two_contacts();
+    let id = device_of(&e, 2);
+    let manual = |kind, t: [&str; 2]| Function {
+        key: format!("{}-{}", t[0], t[1]),
+        kind,
+        terminals: t.iter().map(|t| t.to_string()).collect(),
+        origin: FunctionOrigin::Manual,
+    };
+    let mut functions = vec![manual(FunctionKind::Coil, ["A1", "A2"])];
+    functions.extend([manual(FunctionKind::ContactNo, ["13", "14"]), manual(FunctionKind::ContactNo, ["23", "24"])]);
+    functions.push(manual(FunctionKind::ContactNo, ["43", "44"]));
+    e.execute(Command::SetDeviceFunctions { id, functions }).unwrap();
+    assert_eq!(e.project().devices[&id].functions.len(), 4);
+    e.execute(Command::SetDeviceFunctions { id, functions: Vec::new() }).unwrap();
+    assert_eq!(e.project().devices[&id].functions.len(), 3);
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["13,14", "23,24"]);
+}
+
+/// The device list shows each relay function with the terminals the reports print, including a part's own coil terminals.
+/// デバイスの一覧は、帳票と同じ端子番号で機能を表示する。部品独自のコイル端子も同じ。
+#[test]
+fn the_device_list_shows_the_terminals_of_the_reports() {
+    let mut e = engine();
+    let template = r#"[{"kind":"coil","terminals":["1","2"]},{"kind":"contact_no","terminals":["7","8"]}]"#;
+    add(&mut e, symbol(1, "relay_coil", "K1", 20.0, &[("function_template", template)]));
+    add(&mut e, no(2, 60.0));
+    let tree = crate::search::device_tree(e.project());
+    let shown: Vec<&str> = tree
+        .iter()
+        .find(|d| d.reference == "K1")
+        .unwrap()
+        .functions
+        .iter()
+        .map(|f| f.terminals.as_str())
+        .collect();
+    assert_eq!(shown, ["1-2", "7-8"]);
+}

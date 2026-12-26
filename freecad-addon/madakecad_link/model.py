@@ -91,7 +91,7 @@ class NetRow:
 
 def format_pins(pins: list) -> str:
     """``K1:A1, TB1:3`` — designator and pin number of every pin on the net."""
-    return ", ".join(f"{p.get('reference') or '?'}:{p.get('pin', '')}" for p in pins)
+    return ", ".join(f"{p.get('reference') or '?'}:{p.get('terminal') or p.get('pin', '')}" for p in pins)
 
 
 def netlist_rows(nets: list) -> list:

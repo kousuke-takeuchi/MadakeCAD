@@ -22,6 +22,8 @@ export function partAttrs(part: Part, target: RatingTarget): Record<string, stri
   if (part.rated_current_a != null) attrs[currentAttr(target)] = String(part.rated_current_a);
   // 接点構成はコイル⇔接点XRefの接点数検証に使う (図面はDBのスナップショット)
   if (part.contact_config) attrs[CONTACT_CONFIG_ATTR] = part.contact_config;
+  // 端子の定義は端子番号に使う (Rust側 device_function::TEMPLATE_ATTR)
+  if (part.functions) attrs.function_template = part.functions;
   return attrs;
 }
 

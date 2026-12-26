@@ -1912,6 +1912,10 @@
     "filterHidden": "Durch den Filter ausgeblendet: {count}",
     "unknownCode": "Es gibt einen zu prüfenden Punkt.",
     "codes": {
+      "device": {
+        "function_unassigned": "Das Bauteil hat keine freien Klemmen für dieses Symbol.",
+        "invalid_function_template": "Die Klemmendefinition des Bauteils ist nicht lesbar."
+      },
       "wireno": {
         "duplicate_text": "Zwei Leitungsnummern haben denselben Text.",
         "net_has_two": "Ein Netz hat zwei Leitungsnummern.",

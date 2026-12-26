@@ -1912,6 +1912,10 @@
     "filterHidden": "絞り込みにより {count} 件を表示していません。",
     "unknownCode": "確認が必要な項目があります。",
     "codes": {
+      "device": {
+        "function_unassigned": "部品に空いた端子が無く、端子番号を割り当てられません。",
+        "invalid_function_template": "部品の端子の定義を読み取れません。"
+      },
       "wireno": {
         "duplicate_text": "同じ線番が2つあります。",
         "net_has_two": "1つのネットに2つの線番があります。",

@@ -1912,6 +1912,10 @@
     "filterHidden": "因筛选未显示 {count} 项。",
     "unknownCode": "有需要确认的项目。",
     "codes": {
+      "device": {
+        "function_unassigned": "元件没有可分配给该符号的空闲端子。",
+        "invalid_function_template": "无法读取元件的端子定义。"
+      },
       "wireno": {
         "duplicate_text": "有两个文字相同的线号。",
         "net_has_two": "一个网络有两个线号。",

@@ -439,7 +439,11 @@ pub fn netlist(nets: &Value) -> String {
                 .iter()
                 .map(|p| match p["contact"].as_str() {
                     Some(c) => format!("{}:{}/{c}", text(p, "reference"), text(p, "pin")),
-                    None => format!("{}:{}", text(p, "reference"), text(p, "pin")),
+                    None => {
+                        // 端子番号があれば、帳票と同じ番号で書く
+                        let pin = if p["terminal"].is_string() { "terminal" } else { "pin" };
+                        format!("{}:{}", text(p, "reference"), text(p, pin))
+                    }
                 })
                 .collect();
             vec![
@@ -992,6 +996,14 @@ mod tests {
         assert!(row.contains("F2:2"));
         let gnd = out.lines().find(|l| l.contains("GND")).expect("GNDの行");
         assert!(gnd.contains('2')); // wire_ids 2本
+    }
+
+    /// madake netlist prints the terminal number of a relay contact instead of the symbol pin.
+    /// madake netlistは、リレーの接点をシンボルのピン番号ではなく端子番号で表示する。
+    #[test]
+    fn netlist_prints_the_terminal_number() {
+        let nets = json!([{"name": "N1", "wire_ids": [], "pins": [{"reference": "K1", "pin": "1", "terminal": "13"}]}]);
+        assert!(netlist(&nets).contains("K1:13"), "{}", netlist(&nets));
     }
 
     /// An empty netlist prints a friendly message instead of an empty table.

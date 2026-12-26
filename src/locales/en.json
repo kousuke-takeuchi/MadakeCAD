@@ -1912,6 +1912,10 @@
     "filterHidden": "Hidden by the filter: {count}",
     "unknownCode": "There is an item to check.",
     "codes": {
+      "device": {
+        "function_unassigned": "The part has no free terminals for this symbol.",
+        "invalid_function_template": "The terminal definition of the part cannot be read."
+      },
       "wireno": {
         "duplicate_text": "Two wire numbers have the same text.",
         "net_has_two": "One net has two wire numbers.",
