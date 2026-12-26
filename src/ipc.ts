@@ -867,7 +867,7 @@ export interface SimDevice {
   amps: number | null;
   rating: number | null;
   rating_unit: "A" | "V" | null;
-  unjudged: "no_current" | "no_rating" | "not_in_circuit" | null;
+  unjudged: "no_current" | "no_rating" | "not_in_circuit" | "open" | null;
 }
 
 /** シミュレーションの定格超過1件。value は測った値、limit は比べた限度 (A または V)。 */
