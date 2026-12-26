@@ -743,7 +743,8 @@ pub fn export_project_kicad_sch(
     sheet_id: madake_base::SheetId,
     symbols: &[SymbolDef],
 ) -> Option<(String, madake_base::io::ExportReport)> {
-    Some(write_kicad_sch(project.sheet(sheet_id)?, symbols, &project.devices))
+    let sheet = madake_base::number_table::printed_sheet(project, project.sheet(sheet_id)?);
+    Some(write_kicad_sch(&sheet, symbols, &project.devices))
 }
 
 /// 端子番号を持つシンボルの定義の目印。読み込みでは外して元のシンボルにする。

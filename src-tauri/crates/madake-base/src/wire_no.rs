@@ -1,24 +1,36 @@
 //! 線番(ワイヤ番号)の自動採番。
 //!
-//! 線番は**ネット単位**の属性で、同一ネットの全Wireの [`crate::model::Wire::net`] へ
-//! 同じ文字列を書き込む。採番順は「上→下、同じ高さなら左→右」で決定的。
+//! 線番は**プロジェクトのネット単位**の属性で、同一ネットの全Wireの [`crate::model::Wire::net`] へ
+//! 同じ文字列を書き込む。同じ名前のラベルでシートをまたぐネットも1つのネット。採番順は
+//! 「シート順、上→下、同じ高さなら左→右」で決定的。
 
-use std::collections::BTreeSet;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, WireNumber};
-use crate::netlist::{extract_wire_nets, extract_wire_nets_without_jumpers, wire_number_conflicts, Net, WireNumberConflict};
+use crate::netlist::{
+    extract_wire_nets_without_jumpers, join_sheets, sheet_netlist, sheet_netlist_without_jumpers, wire_no_order,
+    wire_number_conflicts, SheetNetlist, WireNumberConflict,
+};
+use crate::number_table::per_sheet;
 use crate::symbol::sheet_symbol_defs;
+use crate::wire_number::{WireNumberId, WireNumberState};
 
-/// 自動採番の方式 (IEC 62491 / ACADE慣行: 既定は連番)。
+/// 自動採番の方式 (IEC 62491 / ACADE慣行: 既定は連番)。固定した (発行済みの) 線番はどの方式でも変えない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RenumberMode {
-    /// 追い番: 配線に書いてある線番は変えず、未採番のネットにだけ新しい番号を振る。
+    /// 追い番 (`new` とも書く): 配線に書いてある線番は変えず、未採番のネットにだけ新しい番号を振る。
+    /// 1つのネットに2つ以上の番号があるときは、自動の番号だけを勝ちの番号にそろえる。
+    #[serde(alias = "new")]
     Append,
-    /// 振り直し: 数字の線番を全て捨てて振り直す。数字でない手動の名前は保持する。
+    /// 手入力を除く振り直し: 自動の番号を捨てて振り直す。手入力の番号は保持する。
+    ExceptManual,
+    /// 振り直し (`all` とも書く): 数字の線番を全て捨てて振り直す。数字でない手動の名前は保持する。
+    #[serde(alias = "all")]
     Renumber,
 }
 
@@ -32,160 +44,22 @@ pub fn is_generated_number(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// 採番対象のネット1件。
-pub struct NumberingNet {
-    /// 線番を書き込むWireのid。空 = 書き込み対象外 (ネットラベル付きネット)。
-    pub wire_ids: Vec<EntityId>,
-    /// 保持する既存の名前・線番。Noneなら新規に番号を振る対象。
-    pub keep: Option<String>,
-    /// 固定の印があるネット。書き込むWireにも印を付ける。
-    pub mark: bool,
-}
-
-/// 配線の固定の印がある線番 (印がなければNone)。
-fn marked_number<'a>(sheet: &'a Sheet, id: &EntityId) -> Option<&'a str> {
-    match sheet.entities.get(id) {
-        Some(Entity::Wire(w)) if w.net_fixed => printed_number(sheet, id),
-        _ => None,
-    }
-}
-
-/// 配線に書いてある線番 (前後の空白を除く)。無ければ None。
-fn printed_number<'a>(sheet: &'a Sheet, id: &EntityId) -> Option<&'a str> {
-    match sheet.entities.get(id) {
-        Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-        _ => None,
-    }
-}
-
-/// 線番が2種類以上あるネットの追い番。番号のある配線は触らず (結果に含めず)、番号の無い配線には、
-/// 渡りを越えずに直接つながる配線 (`direct`) の番号がちょうど1種類ならそれを付ける。その番号に
-/// 固定の印があれば、付ける配線にも印を付ける。
-fn fill_conflicting_net(sheet: &Sheet, wire_ids: &[EntityId], direct: &[Net]) -> Vec<NumberingNet> {
-    direct
-        .iter()
-        .filter(|sub| sub.wire_ids.iter().any(|id| wire_ids.contains(id)))
-        .filter_map(|sub| {
-            let numbers: BTreeSet<&str> = sub.wire_ids.iter().filter_map(|id| printed_number(sheet, id)).collect();
-            let mut numbers = numbers.into_iter();
-            let (Some(only), None) = (numbers.next(), numbers.next()) else { return None };
-            let empty: Vec<EntityId> =
-                sub.wire_ids.iter().copied().filter(|id| printed_number(sheet, id).is_none()).collect();
-            let mark = sub.wire_ids.iter().any(|id| marked_number(sheet, id).is_some());
-            (!empty.is_empty()).then(|| NumberingNet { wire_ids: empty, keep: Some(only.to_string()), mark })
-        })
-        .collect()
-}
-
-/// ネットの代表位置 (最も上、同じ高さなら最も左の点)。採番順の基準。
-fn net_anchor(sheet: &Sheet, wire_ids: &[EntityId]) -> (f64, f64) {
-    let mut best = (f64::MAX, f64::MAX);
-    for id in wire_ids {
-        if let Some(Entity::Wire(w)) = sheet.entities.get(id) {
-            for p in &w.points {
-                if (p.y, p.x) < best {
-                    best = (p.y, p.x);
-                }
-            }
-        }
-    }
-    best
-}
-
-/// シートのネットを採番順 (上→下、同じ高さなら左→右) に並べ、
-/// 各ネットが既存の名前・線番を保持するかどうかを判定する。書き込み対象外のネットは最後に並ぶ。
-pub fn numbering_nets(sheet: &Sheet, mode: RenumberMode) -> Vec<NumberingNet> {
-    numbering_nets_with(sheet, mode, &BTreeSet::new())
-}
-
-/// [`numbering_nets`] に、固定する線番を加えたもの。固定の印がある線番と `fixed` にある線番は、
-/// 振り直し ([`RenumberMode::Renumber`]) でも保持する。同じ番号のネットがほかにあっても、どちらも保持する。
-///
-/// 追い番は書いてある番号を変えない。線番が2種類以上あるネット (渡りや接続点でまとまったもの) は番号を
-/// 付ける配線だけを返し ([`fill_conflicting_net`])、別々のネットにある同じ番号はそのまま残して ERC が知らせる。
-/// 振り直しでは、別の固定した番号を持つ配線を除き、ネットの配線すべてが1つの番号になる。
-pub fn numbering_nets_with(sheet: &Sheet, mode: RenumberMode, fixed: &BTreeSet<String>) -> Vec<NumberingNet> {
-    let defs = sheet_symbol_defs(sheet);
-    let nets = extract_wire_nets(sheet, &defs);
-    let direct = match mode {
-        RenumberMode::Append => extract_wire_nets_without_jumpers(sheet, &defs),
-        RenumberMode::Renumber => Vec::new(),
-    };
-    let listed = |no: &str| fixed.iter().any(|f| f.trim() == no);
-    let mut ordered: Vec<(f64, f64, EntityId, NumberingNet)> = Vec::new();
-    for net in nets {
-        let marked = net.wire_ids.iter().filter_map(|id| marked_number(sheet, id)).min();
-        let items = match mode {
-            // ネットラベル付きは名前が確定しているので触らない (番号は予約だけする)
-            _ if net.label.is_some() => vec![NumberingNet { wire_ids: Vec::new(), keep: net.label, mark: false }],
-            RenumberMode::Append => {
-                let numbers: BTreeSet<&str> = net.wire_ids.iter().filter_map(|id| printed_number(sheet, id)).collect();
-                if numbers.len() > 1 {
-                    fill_conflicting_net(sheet, &net.wire_ids, &direct)
-                } else {
-                    let mark = marked.is_some();
-                    vec![NumberingNet { wire_ids: net.wire_ids, keep: net.wire_no, mark }]
-                }
-            }
-            RenumberMode::Renumber => {
-                let given = net.wire_ids.iter().filter_map(|id| printed_number(sheet, id)).filter(|no| listed(no)).min();
-                let keep = marked
-                    .or(given)
-                    .map(str::to_string)
-                    .or_else(|| {
-                        // 数字の番号が先に発行されていても、名前のほうを残す
-                        net.wire_no.iter().chain(&net.other_wire_nos).find(|no| !is_generated_number(no)).cloned()
-                    });
-                // 固定されている別の番号を持つWireは書き換えない
-                let other = |no: &str| keep.as_deref() != Some(no);
-                let wire_ids = net
-                    .wire_ids
-                    .iter()
-                    .copied()
-                    .filter(|id| {
-                        !marked_number(sheet, id).is_some_and(other)
-                            && !printed_number(sheet, id).is_some_and(|no| listed(no) && other(no))
-                    })
-                    .collect();
-                vec![NumberingNet { wire_ids, keep, mark: marked.is_some() }]
-            }
-        };
-        for item in items {
-            let (y, x) = net_anchor(sheet, &item.wire_ids);
-            let tie = item.wire_ids.iter().min().copied().unwrap_or_default();
-            ordered.push((y, x, tie, item));
-        }
-    }
-    ordered.sort_by(|a, b| {
-        (a.0, a.1)
-            .partial_cmp(&(b.0, b.1))
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(a.2.cmp(&b.2))
-    });
-    ordered.into_iter().map(|(_, _, _, n)| n).collect()
-}
+/// 配線の場所。
+type WireKey = (SheetId, EntityId);
 
 /// 連番の発行器。既に使われている名前・線番を避けて番号を配る。
-pub struct Numberer {
+struct Numberer {
     next: u32,
     used: BTreeSet<String>,
 }
 
 impl Numberer {
-    pub fn new(start: u32) -> Self {
-        Self {
-            next: start,
-            used: BTreeSet::new(),
-        }
-    }
-
-    /// 保持する名前・線番を予約し、以後その番号を配らないようにする。
-    pub fn reserve(&mut self, name: &str) {
+    fn reserve(&mut self, name: &str) {
         self.used.insert(name.to_string());
     }
 
     /// 次の未使用番号を発行する。
-    pub fn issue(&mut self) -> String {
+    fn issue(&mut self) -> String {
         loop {
             let candidate = self.next.to_string();
             self.next = self.next.saturating_add(1);
@@ -197,47 +71,383 @@ impl Numberer {
     }
 }
 
-/// 1シート分の採番結果 (wire id, 新しい線番) を返す。
-/// 保持するネットも同値へ揃えるため、ネット内の全Wireが結果に含まれる。
-/// ただし追い番で線番が食い違うネットは、新たに番号を付ける配線だけが含まれる。
-pub fn plan_sheet(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numberer) -> Vec<(EntityId, String)> {
-    plan_sheet_with(sheet, mode, numberer, &BTreeSet::new())
+/// 採番から見た配線1本。
+struct Info<'a> {
+    /// 書いてある線番 (前後の空白なし)。
+    text: Option<&'a str>,
+    /// 固定 (発行済み) の印がある。
+    marked: bool,
+    auto: bool,
+    id: Option<WireNumberId>,
+    rank: (u8, u64),
+    /// 最も上、同じ高さなら最も左の点 (y, x)。
+    at: (f64, f64),
 }
 
-/// [`plan_sheet`] に、固定する線番を加えたもの ([`numbering_nets_with`])。
-pub fn plan_sheet_with(
-    sheet: &Sheet,
-    mode: RenumberMode,
-    numberer: &mut Numberer,
-    fixed: &BTreeSet<String>,
-) -> Vec<(EntityId, String)> {
-    plan_wires(sheet, mode, numberer, fixed).into_iter().map(|n| (n.wire_id, n.number.unwrap_or_default())).collect()
+/// プロジェクトのネット1つ (端子の渡りを含む)。
+struct Unit {
+    wires: Vec<WireKey>,
+    /// ネットラベル (またはネット名の印) がある。
+    named: bool,
+    /// 2枚以上のシートにある。
+    spans: bool,
 }
 
-/// [`plan_sheet_with`] の中身。固定の印があるネットのWireには印も付ける。
-fn plan_wires(
-    sheet: &Sheet,
+/// 線番を書く配線の集まり1つ。`keep` が None なら新しい番号を振る。
+struct Item {
+    wires: Vec<WireKey>,
+    keep: Option<String>,
+    mark: bool,
+    /// 発行順を決める代表位置: (シートの順, y, x, 配線id)。
+    anchor: (usize, f64, f64, EntityId),
+}
+
+struct Plan<'a> {
+    project: &'a Project,
+    /// ネットを結ぶシート (複製シートを採番するときは、その1枚)。
+    sheets: Vec<&'a Sheet>,
+    netlists: Vec<SheetNetlist>,
+    info: HashMap<WireKey, Info<'a>>,
     mode: RenumberMode,
-    numberer: &mut Numberer,
-    fixed: &BTreeSet<String>,
-) -> Vec<WireNumber> {
-    let nets = numbering_nets_with(sheet, mode, fixed);
-    let mut out = Vec::new();
-    let write = |out: &mut Vec<WireNumber>, net: &NumberingNet, number: &str| {
-        out.extend(net.wire_ids.iter().map(|id| WireNumber {
-            wire_id: *id,
-            number: Some(number.to_string()),
-            fixed: net.mark.then_some(true),
-        }));
-    };
-    for net in &nets {
-        if let Some(keep) = &net.keep {
-            write(&mut out, net, keep);
+    fixed: BTreeSet<String>,
+    /// [`Plan::direct`] の控え (番号が2種類残るネットがあるときだけ調べる)。
+    direct: OnceCell<Direct>,
+}
+
+/// 端子の渡りを越えないまとまり: シートごとと、ラベルでシートをつないだもの。
+struct Direct {
+    local: Vec<Vec<Vec<WireKey>>>,
+    across: Vec<Vec<WireKey>>,
+}
+
+impl<'a> Plan<'a> {
+    fn new(project: &'a Project, sheet_id: Option<SheetId>, mode: RenumberMode, fixed: &BTreeSet<String>) -> Self {
+        let sheets: Vec<&Sheet> = match sheet_id.and_then(|id| project.sheet(id)) {
+            Some(s) if s.is_variant() => vec![s],
+            _ => project.real_sheets().collect(),
+        };
+        let netlists = per_sheet(&sheets, |s| sheet_netlist(s, &sheet_symbol_defs(s), false));
+        let mut info = HashMap::new();
+        for sheet in &sheets {
+            for entity in sheet.entities.values() {
+                let Entity::Wire(w) = entity else { continue };
+                let text = w.net.as_deref().map(str::trim).filter(|s| !s.is_empty());
+                let entry = text.and(w.number).and_then(|r| project.wire_numbers.get(&r.id));
+                let at = w.points.iter().map(|p| (p.y, p.x)).fold((f64::MAX, f64::MAX), |a, b| if b < a { b } else { a });
+                info.insert(
+                    (sheet.id, w.id),
+                    Info {
+                        text,
+                        marked: w.net_fixed && text.is_some(),
+                        auto: entry.is_some_and(|e| e.state == WireNumberState::Auto),
+                        id: entry.map(|e| e.id),
+                        rank: entry.map_or((u8::MAX, u64::MAX), |e| e.rank()),
+                        at,
+                    },
+                );
+            }
+        }
+        let fixed = fixed.iter().map(|f| f.trim().to_string()).collect();
+        Self { project, sheets, netlists, info, mode, fixed, direct: OnceCell::new() }
+    }
+
+    fn units(&self) -> Vec<Unit> {
+        join_sheets(&self.netlists.iter().collect::<Vec<_>>())
+            .into_iter()
+            .filter_map(|group| {
+                let mut wires: Vec<WireKey> = group
+                    .iter()
+                    .flat_map(|(i, net, _)| net.wire_ids.iter().map(|id| (self.sheets[*i].id, *id)))
+                    .collect();
+                wires.sort();
+                wires.dedup();
+                let named = group.iter().any(|m| !m.2.names.is_empty());
+                let spans = group.iter().any(|m| m.0 != group[0].0);
+                (!wires.is_empty()).then_some(Unit { wires, named, spans })
+            })
+            .collect()
+    }
+
+    fn sheet_order(&self, id: SheetId) -> usize {
+        self.sheets.iter().position(|s| s.id == id).unwrap_or(usize::MAX)
+    }
+
+    fn place(&self, key: &WireKey) -> (usize, f64, f64, EntityId) {
+        let at = self.info[key].at;
+        (self.sheet_order(key.0), at.0, at.1, key.1)
+    }
+
+    fn anchor(&self, wires: &[WireKey], target: Option<SheetId>) -> (usize, f64, f64, EntityId) {
+        let order = |a: &(usize, f64, f64, EntityId), b: &(usize, f64, f64, EntityId)| {
+            a.0.cmp(&b.0)
+                .then_with(|| (a.1, a.2).partial_cmp(&(b.1, b.2)).unwrap_or(std::cmp::Ordering::Equal))
+                .then(a.3.cmp(&b.3))
+        };
+        let on_target = |k: &&WireKey| target.is_none_or(|t| k.0 == t);
+        wires
+            .iter()
+            .filter(on_target)
+            .map(|k| self.place(k))
+            .min_by(order)
+            .or_else(|| wires.iter().map(|k| self.place(k)).min_by(order))
+            .unwrap_or((usize::MAX, f64::MAX, f64::MAX, EntityId::nil()))
+    }
+
+    /// 2つ以上のネットに分かれた自動の番号 → 番号を持ち続けるネット (一番上の配線があるネット)。
+    fn owners(&self, units: &[Unit]) -> HashMap<WireNumberId, usize> {
+        let mut holders: BTreeMap<WireNumberId, Vec<(usize, WireKey)>> = BTreeMap::new();
+        for (n, unit) in units.iter().enumerate() {
+            for key in &unit.wires {
+                let info = &self.info[key];
+                if let (true, Some(id)) = (info.auto, info.id) {
+                    holders.entry(id).or_default().push((n, *key));
+                }
+            }
+        }
+        holders
+            .into_iter()
+            .filter_map(|(id, list)| {
+                let first = list.iter().min_by(|a, b| {
+                    let (a, b) = (self.place(&a.1), self.place(&b.1));
+                    (a.0, a.1, a.2, a.3).partial_cmp(&(b.0, b.1, b.2, b.3)).unwrap_or(std::cmp::Ordering::Equal)
+                })?;
+                list.iter().any(|(n, _)| *n != first.0).then_some((id, first.0))
+            })
+            .collect()
+    }
+
+    /// `wires` のうち、書いてある番号の中で勝つもの (状態、発行順)。
+    fn winner<'w>(&self, wires: impl Iterator<Item = &'w WireKey>) -> Option<&'a str> {
+        wires
+            .filter_map(|k| Some((self.info[k].rank, self.info[k].text?)))
+            .min_by(|a, b| a.0.cmp(&b.0).then_with(|| wire_no_order(a.1, b.1)))
+            .map(|(_, text)| text)
+    }
+
+    fn marked_as(&self, wires: &[WireKey], text: &str) -> bool {
+        wires.iter().any(|k| self.info[k].marked && self.info[k].text == Some(text))
+    }
+
+    /// 1つのネットに書くもの。`foreign` は、別のネットが持ち続ける番号を持つ配線 (追い番だけ)。
+    fn items_of(&self, unit: &Unit, foreign: &HashSet<WireKey>) -> Vec<(Vec<WireKey>, Option<String>, bool)> {
+        let listed = |k: &WireKey| self.info[k].text.is_some_and(|t| self.fixed.contains(t));
+        if self.mode == RenumberMode::Renumber {
+            let marked = unit.wires.iter().filter_map(|k| self.info[k].text.filter(|_| self.info[k].marked)).min();
+            let given = unit.wires.iter().filter(|k| listed(k)).filter_map(|k| self.info[k].text).min();
+            // 数字の番号が先に発行されていても、名前のほうを残す
+            let name = || {
+                self.winner(unit.wires.iter().filter(|k| self.info[*k].text.is_some_and(|t| !is_generated_number(t))))
+            };
+            let keep = marked.or(given).or_else(name);
+            // 固定されている別の番号を持つWireは書き換えない
+            let wires = unit
+                .wires
+                .iter()
+                .copied()
+                .filter(|k| !((self.info[k].marked || listed(k)) && self.info[k].text != keep))
+                .collect();
+            return vec![(wires, keep.map(str::to_string), marked.is_some())];
+        }
+        let numbered = || unit.wires.iter().filter(|k| self.info[*k].text.is_some() && !foreign.contains(*k));
+        let winner = self.winner(numbered());
+        let replaced: HashSet<WireKey> = numbered()
+            .copied()
+            .filter(|k| {
+                let info = &self.info[k];
+                info.auto && !info.marked && !listed(k) && (self.mode == RenumberMode::ExceptManual || info.text != winner)
+            })
+            .collect();
+        let kept: Vec<WireKey> = numbered().copied().filter(|k| !replaced.contains(k)).collect();
+        let texts: BTreeSet<&str> = kept.iter().filter_map(|k| self.info[k].text).collect();
+        let mut texts = texts.into_iter();
+        match (texts.next(), texts.next()) {
+            (None, _) => vec![(unit.wires.clone(), None, false)],
+            (Some(only), None) => vec![(unit.wires.clone(), Some(only.to_string()), self.marked_as(&unit.wires, only))],
+            _ => {
+                // 2つ以上の番号が残る: 自動の番号は勝ちの番号へ、番号の無い配線は直接つながる番号へ
+                let winner = self.winner(kept.iter()).expect("残る番号がある");
+                let mut items = Vec::new();
+                let moved: Vec<WireKey> =
+                    unit.wires.iter().copied().filter(|k| replaced.contains(k) || foreign.contains(k)).collect();
+                if !moved.is_empty() {
+                    items.push((moved, Some(winner.to_string()), self.marked_as(&unit.wires, winner)));
+                }
+                let effective = |k: &WireKey| {
+                    if replaced.contains(k) || foreign.contains(k) {
+                        Some(winner)
+                    } else {
+                        self.info[k].text
+                    }
+                };
+                items.extend(self.fill(unit, effective));
+                items
+            }
         }
     }
-    for net in &nets {
-        if net.keep.is_none() && !net.wire_ids.is_empty() {
-            write(&mut out, net, &numberer.issue());
+
+    /// 番号が2種類以上残るネットの、番号の無い配線。同じシートで渡りを越えずに直接つながる配線の番号が
+    /// ちょうど1種類ならそれを付ける。そのシートに番号が無ければ、ラベルでつながるシートまで調べる。
+    fn fill<'b>(
+        &self,
+        unit: &Unit,
+        effective: impl Fn(&WireKey) -> Option<&'b str>,
+    ) -> Vec<(Vec<WireKey>, Option<String>, bool)> {
+        let inside: HashSet<WireKey> = unit.wires.iter().copied().collect();
+        let sheets: BTreeSet<usize> = unit.wires.iter().map(|k| self.sheet_order(k.0)).collect();
+        let direct = self.direct();
+        let local: Vec<Vec<WireKey>> = sheets
+            .iter()
+            .flat_map(|&i| &direct.local[i])
+            .map(|net| net.iter().copied().filter(|k| inside.contains(k)).collect::<Vec<_>>())
+            .filter(|wires| !wires.is_empty())
+            .collect();
+        let texts = |wires: &[WireKey]| wires.iter().filter_map(&effective).collect::<BTreeSet<&str>>();
+        local
+            .into_iter()
+            .filter_map(|wires| {
+                let empty: Vec<WireKey> = wires.iter().copied().filter(|k| effective(k).is_none()).collect();
+                if empty.is_empty() {
+                    return None;
+                }
+                let mut source = wires.clone();
+                if texts(&source).is_empty() {
+                    source = direct.across.iter().find(|g| g.contains(&empty[0])).cloned().unwrap_or(source);
+                }
+                let found = texts(&source);
+                let only = *found.iter().next().filter(|_| found.len() == 1)?;
+                let mark = self.marked_as(&source, only);
+                Some((empty, Some(only.to_string()), mark))
+            })
+            .collect()
+    }
+
+    fn direct(&self) -> &Direct {
+        self.direct.get_or_init(|| {
+            let local = self
+                .sheets
+                .iter()
+                .map(|s| {
+                    extract_wire_nets_without_jumpers(s, &sheet_symbol_defs(s))
+                        .into_iter()
+                        .map(|net| net.wire_ids.iter().map(|id| (s.id, *id)).collect())
+                        .collect()
+                })
+                .collect();
+            let lists: Vec<SheetNetlist> =
+                self.sheets.iter().map(|s| sheet_netlist_without_jumpers(s, &sheet_symbol_defs(s))).collect();
+            let across = join_sheets(&lists.iter().collect::<Vec<_>>())
+                .into_iter()
+                .map(|g| {
+                    g.iter().flat_map(|(i, net, _)| net.wire_ids.iter().map(|id| (self.sheets[*i].id, *id))).collect()
+                })
+                .collect();
+            Direct { local, across }
+        })
+    }
+
+    /// 書くものを決める。`target` が None なら全シート。
+    fn items(&self, target: Option<SheetId>) -> Vec<Item> {
+        let units = self.units();
+        let owners = if self.mode == RenumberMode::Append { self.owners(&units) } else { HashMap::new() };
+        let mut out = Vec::new();
+        for (n, unit) in units.iter().enumerate() {
+            if !unit.wires.iter().any(|k| target.is_none_or(|t| k.0 == t)) {
+                continue;
+            }
+            // 1枚に閉じたラベル付きのネットは、名前があるので番号を付けない (自動で付けた番号があれば扱う)
+            if unit.named && !unit.spans && !unit.wires.iter().any(|k| self.info[k].auto) {
+                continue;
+            }
+            let foreign: HashSet<WireKey> = unit
+                .wires
+                .iter()
+                .copied()
+                .filter(|k| self.info[k].id.and_then(|id| owners.get(&id)).is_some_and(|owner| *owner != n))
+                .collect();
+            for (wires, keep, mark) in self.items_of(unit, &foreign) {
+                if !wires.is_empty() {
+                    let anchor = self.anchor(&wires, target);
+                    out.push(Item { wires, keep, mark, anchor });
+                }
+            }
+        }
+        out.sort_by(|a, b| {
+            let (a, b) = (a.anchor, b.anchor);
+            a.0.cmp(&b.0)
+                .then_with(|| (a.1, a.2).partial_cmp(&(b.1, b.2)).unwrap_or(std::cmp::Ordering::Equal))
+                .then(a.3.cmp(&b.3))
+        });
+        out
+    }
+
+    /// プロジェクト全体で使えない名前・線番を予約した発行器。予約するのは `fixed` の線番、ラベル名、
+    /// この採番で書き換えない配線の線番 (追い番は書いてある番号すべて)、保持する番号。
+    ///
+    /// 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、1枚だけ振るときは
+    /// 互いに予約しない。
+    fn numberer(&self, target: Option<SheetId>, items: &[Item], start: u32) -> Numberer {
+        let mut numberer = Numberer { next: start, used: BTreeSet::new() };
+        for number in &self.fixed {
+            numberer.reserve(number);
+        }
+        let rewritten: HashSet<WireKey> = items.iter().flat_map(|i| i.wires.iter().copied()).collect();
+        for item in items {
+            if let Some(keep) = &item.keep {
+                numberer.reserve(keep);
+            }
+        }
+        let original = |s: &Sheet| s.variant_of.unwrap_or(s.id);
+        let target = target.and_then(|id| self.project.sheet(id));
+        for sheet in &self.project.sheets {
+            let relevant = match target {
+                Some(t) => sheet.id == t.id || original(sheet) != original(t),
+                None => !sheet.is_variant(),
+            };
+            if !relevant {
+                continue;
+            }
+            for net in sheet_netlist(sheet, &sheet_symbol_defs(sheet), false).nets {
+                if let Some(label) = net.label {
+                    numberer.reserve(&label);
+                }
+            }
+            for entity in sheet.entities.values() {
+                let Entity::Wire(w) = entity else { continue };
+                let replaced = self.mode != RenumberMode::Append && rewritten.contains(&(sheet.id, w.id));
+                if let Some(text) = w.net.as_deref().map(str::trim).filter(|t| !t.is_empty() && !replaced) {
+                    numberer.reserve(text);
+                }
+            }
+        }
+        numberer
+    }
+}
+
+/// 採番でシートごとに書き込む線番 (対象のシートが先)。ネットはプロジェクト全体で1つと数えるので、
+/// 1枚だけ採番しても、ラベルで別のシートへ続くネットの配線にも書く。
+/// `Command::RenumberWires` と [`preview_renumber`] が共有する。
+pub(crate) fn plan_renumber(
+    project: &Project,
+    sheet_id: Option<SheetId>,
+    mode: RenumberMode,
+    start: u32,
+    fixed: &BTreeSet<String>,
+) -> Vec<(SheetId, Vec<WireNumber>)> {
+    if sheet_id.is_some_and(|id| project.sheet(id).is_none()) {
+        return Vec::new();
+    }
+    let plan = Plan::new(project, sheet_id, mode, fixed);
+    let items = plan.items(sheet_id);
+    let mut numberer = plan.numberer(sheet_id, &items, start);
+    let mut out: Vec<(SheetId, Vec<WireNumber>)> = plan.sheets.iter().map(|s| (s.id, Vec::new())).collect();
+    out.sort_by_key(|(id, _)| Some(*id) != sheet_id);
+    let kept = items.iter().filter(|i| i.keep.is_some());
+    for item in kept.chain(items.iter().filter(|i| i.keep.is_none())) {
+        let number = item.keep.clone().unwrap_or_else(|| numberer.issue());
+        for (sheet_id, wire_id) in &item.wires {
+            if let Some((_, list)) = out.iter_mut().find(|(id, _)| id == sheet_id) {
+                list.push(WireNumber { wire_id: *wire_id, number: Some(number.clone()), fixed: item.mark.then_some(true) });
+            }
         }
     }
     out
@@ -248,75 +458,6 @@ fn renumber_targets(project: &Project, sheet_id: Option<SheetId>) -> Vec<&Sheet>
     match sheet_id {
         Some(id) => project.sheet(id).into_iter().collect(),
         None => project.real_sheets().collect(),
-    }
-}
-
-/// 採番で使えない名前・線番をすべて予約した発行器。予約するのは `fixed` の線番、対象シートで保持する
-/// 名前・線番と固定の印がある線番、1枚だけ振るときはほかのシートにあるすべての名前・線番。
-///
-/// 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、互いに予約しない。
-fn reserved_numberer(
-    project: &Project,
-    sheet_id: Option<SheetId>,
-    mode: RenumberMode,
-    start: u32,
-    fixed: &BTreeSet<String>,
-) -> Numberer {
-    let mut numberer = Numberer::new(start);
-    for number in fixed {
-        numberer.reserve(number.trim());
-    }
-    for sheet in renumber_targets(project, sheet_id) {
-        reserve_sheet_with(sheet, mode, &mut numberer, fixed);
-        // ラベル付きネットの配線や、2つの番号が固定されたネットの印も、振り直しで配らない
-        for number in sheet.entities.keys().filter_map(|id| marked_number(sheet, id)) {
-            numberer.reserve(number);
-        }
-    }
-    if let Some(target) = sheet_id.and_then(|id| project.sheet(id)) {
-        let original = |s: &Sheet| s.variant_of.unwrap_or(s.id);
-        for other in project.sheets.iter().filter(|s| original(s) != original(target)) {
-            reserve_sheet(other, RenumberMode::Append, &mut numberer);
-        }
-    }
-    numberer
-}
-
-/// 採番でシートごとに書き込む線番。[`reserved_numberer`] で予約したあと、シート順に採番する。
-/// `Command::RenumberWires` と [`preview_renumber`] が共有する。
-pub(crate) fn plan_renumber(
-    project: &Project,
-    sheet_id: Option<SheetId>,
-    mode: RenumberMode,
-    start: u32,
-    fixed: &BTreeSet<String>,
-) -> Vec<(SheetId, Vec<WireNumber>)> {
-    let mut numberer = reserved_numberer(project, sheet_id, mode, start, fixed);
-    renumber_targets(project, sheet_id)
-        .into_iter()
-        .map(|sheet| (sheet.id, plan_wires(sheet, mode, &mut numberer, fixed)))
-        .collect()
-}
-
-/// 採番前に、対象シートで既に使われている名前・線番を予約する。
-pub fn reserve_sheet(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numberer) {
-    reserve_sheet_with(sheet, mode, numberer, &BTreeSet::new())
-}
-
-/// [`reserve_sheet`] に、固定する線番を加えたもの ([`numbering_nets_with`])。
-pub fn reserve_sheet_with(sheet: &Sheet, mode: RenumberMode, numberer: &mut Numberer, fixed: &BTreeSet<String>) {
-    for net in numbering_nets_with(sheet, mode, fixed) {
-        if let Some(keep) = net.keep {
-            numberer.reserve(&keep);
-        }
-    }
-    // 追い番は書いてある番号をすべて残すので、ラベル付きネットや食い違うネットの番号も配らない
-    if mode == RenumberMode::Append {
-        for id in sheet.entities.keys() {
-            if let Some(number) = printed_number(sheet, id) {
-                numberer.reserve(number);
-            }
-        }
     }
 }
 

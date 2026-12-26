@@ -19,7 +19,9 @@ export const useWireNumberLabelsStore = defineStore("wireNumberLabels", () => {
   /** 問い合わせの要るシート。要らなければnull。 */
   function wanted(): string | null {
     const sheet = document.activeSheet;
-    return sheet && needsWireNumberGroups(sheet) ? sheet.id : null;
+    const project = document.project;
+    const mayBorrow = (project?.sheets.length ?? 0) > 1 && Object.keys(project?.wire_numbers ?? {}).length > 0;
+    return sheet && needsWireNumberGroups(sheet, mayBorrow) ? sheet.id : null;
   }
 
   async function refresh() {

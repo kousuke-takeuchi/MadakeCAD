@@ -44,8 +44,11 @@ export function shownWireNumber(wire: Wire & { id: string }, groups: readonly Wi
   return ownNumber(wire) || (groups.find((g) => g.borrowing_wire_ids.includes(wire.id))?.number ?? "");
 }
 
-/** 文字だけではまとまりが決まらない (同じ番号の配線が複数ある・番号の無い配線が混ざる) か。 */
-export function needsWireNumberGroups(sheet: Sheet): boolean {
+/**
+ * 文字だけではまとまりが決まらない (同じ番号の配線が複数ある・番号の無い配線が混ざる) か。
+ * `mayBorrow` は、番号の無い配線が別のシートの番号を借りることがある図面 (シートが2枚以上で番号がある)。
+ */
+export function needsWireNumberGroups(sheet: Sheet, mayBorrow = false): boolean {
   const seen = new Set<string>();
   let repeated = false;
   let numbered = false;
@@ -60,12 +63,12 @@ export function needsWireNumberGroups(sheet: Sheet): boolean {
       seen.add(number);
     }
   }
-  return repeated || (numbered && blank);
+  return repeated || (blank && (numbered || mayBorrow));
 }
 
 /**
  * シートの線番テキストを、線番の昇順 (辞書順) で返す。
- * 線番の無いワイヤ・空白だけの線番は含まない。
+ * 線番の無いワイヤ・空白だけの線番は、まとまりが番号を持つ場合を除き含まない。
  */
 export function wireNumberLabels(sheet: Sheet, groups: readonly WireNumberGroup[] = []): WireNumberLabel[] {
   // まとまりごと (まとまりに無い配線は文字ごと) の、一番長い線分
@@ -74,9 +77,10 @@ export function wireNumberLabels(sheet: Sheet, groups: readonly WireNumberGroup[
   groups.forEach((group, i) => group.wire_ids.forEach((id) => groupOf.set(id, i)));
   for (const entity of Object.values(sheet.entities)) {
     if (entity.kind !== "wire") continue;
-    const number = ownNumber(entity);
-    if (!number) continue;
     const at = groupOf.get(entity.id);
+    // 番号の無い配線がまとまりの配線に入るのは、別のシートの番号を借りるとき
+    const number = ownNumber(entity) || (at !== undefined ? groups[at].number : "");
+    if (!number) continue;
     const key = at !== undefined && groups[at].number === number ? `g${at}` : `t${number}`;
     for (let i = 0; i + 1 < entity.points.length; i++) {
       const a = entity.points[i];

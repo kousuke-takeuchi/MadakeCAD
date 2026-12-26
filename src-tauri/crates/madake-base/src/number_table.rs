@@ -6,13 +6,17 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::command::{Command, PatchOp};
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, Wire};
-use crate::netlist::{extract_wire_nets_without_jumpers, join_sheets, sheet_netlist, wire_no_order, Net};
+use crate::netlist::{
+    extract_wire_nets_without_jumpers, join_sheets, merge_by_name, sheet_netlist, sheet_netlist_without_jumpers,
+    wire_no_order, Net,
+};
 use crate::symbol::{sheet_symbol_defs, SymbolDef};
 use crate::wire_number::{
     WireNumberEntry, WireNumberFields, WireNumberId, WireNumberSlot, WireNumberState,
@@ -53,11 +57,38 @@ fn next_seq(project: &Project) -> u64 {
     project.wire_numbers.values().map(|e| e.seq).max().map_or(1, |n| n.saturating_add(1))
 }
 
+/// シートごとの調べものを、コアの数だけ並べて実行する (結果はシートの順)。ラベルが全シートにある図面では、
+/// 線番を1つ付けるだけで全シートのネットを調べるため。
+pub(crate) fn per_sheet<T: Send>(sheets: &[&Sheet], work: impl Fn(&Sheet) -> T + Sync) -> Vec<T> {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(sheets.len());
+    if threads < 2 || sheets.len() < 4 {
+        return sheets.iter().map(|s| work(s)).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut out = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(sheet) = sheets.get(i) else { break out };
+                        out.push((i, work(sheet)));
+                    }
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    done.sort_by_key(|(i, _)| *i);
+    done.into_iter().map(|(_, value)| value).collect()
+}
+
 /// 配線ごとのネット。同じ名前のラベルでつながるシートは1つのネット ([`join_sheets`])。
 /// 整えバリアントの複製シートは、ほかのシートと結ばずに1枚ずつ調べる。
-fn wire_groups(sheets: &[&Sheet]) -> Vec<Vec<WireKey>> {
-    let netlists: Vec<_> =
-        sheets.iter().map(|s| (s, sheet_netlist(s, &sheet_symbol_defs(s), false))).collect();
+pub(crate) fn wire_groups(sheets: &[&Sheet]) -> Vec<Vec<WireKey>> {
+    let lists = per_sheet(sheets, |s| sheet_netlist(s, &sheet_symbol_defs(s), false));
+    let netlists: Vec<_> = sheets.iter().zip(lists).collect();
     let (real, variants): (Vec<_>, Vec<_>) = netlists.iter().partition(|(s, _)| !s.is_variant());
     let mut out = Vec::new();
     let mut push = |group: Vec<WireKey>| {
@@ -94,6 +125,38 @@ fn sheet_names(sheet: &Sheet) -> BTreeSet<String> {
 
 /// シート1枚のネット (配線と、名前)。ラベルだけの端子のまとまりは配線が空。
 type SheetNets = Vec<(Vec<EntityId>, BTreeSet<String>)>;
+
+/// 名前の置いてあるシート (複製シートを除く)。
+fn name_holders(project: &Project) -> HashMap<String, Vec<SheetId>> {
+    let mut out: HashMap<String, Vec<SheetId>> = HashMap::new();
+    for sheet in project.real_sheets() {
+        for name in sheet_names(sheet) {
+            out.entry(name).or_default().push(sheet.id);
+        }
+    }
+    out
+}
+
+/// `start` のシートと、同じ名前のラベルをたどって届くシート。
+fn linked_sheets(project: &Project, start: BTreeSet<SheetId>) -> BTreeSet<SheetId> {
+    let holders = name_holders(project);
+    let mut out = start;
+    let mut waiting: Vec<SheetId> = out.iter().copied().collect();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    while let Some(id) = waiting.pop() {
+        let Some(sheet) = project.sheet(id).filter(|s| !s.is_variant()) else { continue };
+        for name in sheet_names(sheet) {
+            if seen.insert(name.clone()) {
+                for id in holders.get(&name).into_iter().flatten() {
+                    if out.insert(*id) {
+                        waiting.push(*id);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
 
 /// 配線のネットを調べた結果の控え。つながりを変える編集のたびに捨てる
 /// ([`crate::command::Engine`])。同じ図面で多数の線番を付けるとき、調べ直さないため。
@@ -147,15 +210,7 @@ impl NetCache {
         }
         let alone = project.sheet(key.0).is_none_or(Sheet::is_variant);
         while let Some(name) = waiting.pop().filter(|_| !alone) {
-            let holders = self.sheets_with.get_or_insert_with(|| {
-                let mut out: HashMap<String, Vec<SheetId>> = HashMap::new();
-                for sheet in project.real_sheets() {
-                    for name in sheet_names(sheet) {
-                        out.entry(name).or_default().push(sheet.id);
-                    }
-                }
-                out
-            });
+            let holders = self.sheets_with.get_or_insert_with(|| name_holders(project));
             for id in holders.get(&name).cloned().unwrap_or_default() {
                 for (ids, own) in self.sheet(project, id).iter().filter(|(_, own)| own.contains(&name)) {
                     wires.extend(ids.iter().map(|w| (id, *w)));
@@ -549,6 +604,26 @@ fn change_state(
     entry
 }
 
+/// [`Command::SetWireNumberState`] の中身: 選んだ線番の状態を変え、指している配線へ写す。
+pub(crate) fn set_state(
+    project: &mut Project,
+    ids: &[WireNumberId],
+    state: WireNumberState,
+) -> crate::Result<(Vec<PatchOp>, Vec<Command>)> {
+    if let Some(id) = ids.iter().find(|id| !project.wire_numbers.contains_key(id)) {
+        return Err(crate::CoreError::InvalidCommand(format!("線番の表に無いidです: {id}")));
+    }
+    let mut journal = Journal::default();
+    let mut index = Index::all(project);
+    for id in ids {
+        let entry = project.wire_numbers[id].clone();
+        if entry.state != state {
+            change_state(project, &mut journal, &mut index, entry, state);
+        }
+    }
+    Ok(journal.finish(project))
+}
+
 fn consistent(project: &Project, w: &Wire) -> bool {
     match (text_of(w), w.number) {
         (None, None) => true,
@@ -661,11 +736,35 @@ pub(crate) fn reconcile(
 }
 
 fn apply_pending(project: &mut Project, journal: &mut Journal, pending: &[WireKey], state: WireNumberState) {
-    let sheet_ids: BTreeSet<SheetId> = pending.iter().map(|k| k.0).collect();
-    let sheets: Vec<&Sheet> = project.sheets.iter().filter(|s| sheet_ids.contains(&s.id)).collect();
-    let groups = wire_groups(&sheets);
-    let group_of: HashMap<WireKey, usize> =
-        groups.iter().enumerate().flat_map(|(i, g)| g.iter().map(move |k| (*k, i))).collect();
+    let grouped = |sheet_ids: &BTreeSet<SheetId>| {
+        let sheets: Vec<&Sheet> = project.sheets.iter().filter(|s| sheet_ids.contains(&s.id)).collect();
+        let groups = wire_groups(&sheets);
+        let group_of: HashMap<WireKey, usize> =
+            groups.iter().enumerate().flat_map(|(i, g)| g.iter().map(move |k| (*k, i))).collect();
+        (groups, group_of)
+    };
+    // まず書き換えた配線のあるシートだけを調べる。同じ文字の線番が表にあるのに、そこのネットに
+    // 見つからない配線があるときだけ、ラベルでつながるシートまで調べる
+    let own: BTreeSet<SheetId> = pending.iter().map(|k| k.0).collect();
+    let (mut groups, mut group_of) = grouped(&own);
+    let waiting: HashSet<WireKey> = pending.iter().copied().collect();
+    let texts: HashSet<&str> = project.wire_numbers.values().map(|e| e.text.as_str()).collect();
+    let elsewhere = pending.iter().any(|key| {
+        let Some(text) = wire(project, *key).and_then(text_of).filter(|t| texts.contains(t)) else { return false };
+        !group_of.get(key).is_some_and(|&i| {
+            groups[i].iter().filter(|k| !waiting.contains(k)).any(|k| {
+                let entry = wire(project, *k).and_then(|w| w.number).and_then(|r| project.wire_numbers.get(&r.id));
+                entry.is_some_and(|e| e.text == text)
+            })
+        })
+    });
+    if elsewhere {
+        let linked = linked_sheets(project, own.clone());
+        if linked != own {
+            (groups, group_of) = grouped(&linked);
+        }
+    }
+    drop(texts);
     // (ネット, 文字) ごと。並びは書き換えた順 (採番の発行順が番号の発行順になる)
     let mut buckets: Vec<((Option<usize>, String), Vec<WireKey>)> = Vec::new();
     let mut place: HashMap<(Option<usize>, String), usize> = HashMap::new();
@@ -680,7 +779,6 @@ fn apply_pending(project: &mut Project, journal: &mut Journal, pending: &[WireKe
             }
         }
     }
-    let waiting: HashSet<WireKey> = pending.iter().copied().collect();
     let groups_used: BTreeSet<usize> = pending.iter().filter_map(|k| group_of.get(k).copied()).collect();
     let mut index = Index::new(project, groups_used.iter().flat_map(|i| &groups[*i]).chain(pending));
     for ((group, text), wires) in buckets {
@@ -882,6 +980,11 @@ fn blanks<'a>(sheet: &'a Sheet, net: &'a Net) -> impl Iterator<Item = EntityId> 
 
 /// ネットの線番 (状態・発行順で勝つもの)。
 fn winner<'a>(sheet: &'a Sheet, net: &Net) -> Option<&'a str> {
+    best(sheet, net).map(|(_, text)| text)
+}
+
+/// [`winner`] と、その優先順。
+fn best<'a>(sheet: &'a Sheet, net: &Net) -> Option<((u8, u64), &'a str)> {
     net.wire_ids
         .iter()
         .filter_map(|id| {
@@ -889,16 +992,104 @@ fn winner<'a>(sheet: &'a Sheet, net: &Net) -> Option<&'a str> {
             Some((w.number.and_then(|r| r.rank).unwrap_or((u8::MAX, u64::MAX)), text_of(w)?))
         })
         .min_by(|a, b| a.0.cmp(&b.0).then_with(|| wire_no_order(a.1, b.1)))
-        .map(|(_, text)| text)
 }
 
-/// 帳票に出す形のシート。線番の無い配線に、同じまとまりの線番を写す。写すものが無ければそのまま返す。
-pub fn shown_sheet<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Cow<'a, Sheet> {
-    let list = borrowed(sheet, symbols);
-    if list.is_empty() {
-        return Cow::Borrowed(sheet);
+/// 渡りを越えないまとまりのうち、名前のあるもの。
+struct NamedNet {
+    names: BTreeSet<String>,
+    wire_ids: Vec<EntityId>,
+    /// 書いてある番号の中で勝つもの。
+    best: Option<((u8, u64), String)>,
+}
+
+fn named_nets(sheet: &Sheet) -> Vec<NamedNet> {
+    let list = sheet_netlist_without_jumpers(sheet, &sheet_symbol_defs(sheet));
+    list.named()
+        .filter(|(_, names)| !names.names.is_empty())
+        .map(|(net, names)| NamedNet {
+            names: names.names.clone(),
+            wire_ids: net.wire_ids.clone(),
+            best: best(sheet, net).map(|(rank, text)| (rank, text.to_string())),
+        })
+        .collect()
+}
+
+/// ラベルでつながる別のシートから借りる線番。シート上で番号が1つも無いまとまりだけが借りる
+/// (番号のあるまとまりは、ほかのシートを編集しても印字が変わらない)。
+struct Lender<'a> {
+    project: &'a Project,
+    holders: Option<HashMap<String, Vec<SheetId>>>,
+    sheets: HashMap<SheetId, Arc<Vec<NamedNet>>>,
+}
+
+impl<'a> Lender<'a> {
+    fn new(project: &'a Project) -> Self {
+        Self { project, holders: None, sheets: HashMap::new() }
     }
-    let mut out = sheet.clone();
+
+    fn sheet(&mut self, sheet: &Sheet) -> Arc<Vec<NamedNet>> {
+        Arc::clone(self.sheets.entry(sheet.id).or_insert_with(|| Arc::new(named_nets(sheet))))
+    }
+
+    /// `sheet` の配線と、借りる線番の文字。
+    fn borrowed(&mut self, sheet: &Sheet) -> Vec<(EntityId, String)> {
+        let project = self.project;
+        let blank = |e: &Entity| matches!(e, Entity::Wire(w) if text_of(w).is_none());
+        if project.wire_numbers.is_empty()
+            || sheet.is_variant()
+            || project.real_sheets().nth(1).is_none()
+            || !sheet.entities.values().any(blank)
+            || sheet_names(sheet).is_empty()
+        {
+            return Vec::new();
+        }
+        let own = self.sheet(sheet);
+        let waiting: Vec<usize> =
+            (0..own.len()).filter(|&i| own[i].best.is_none() && !own[i].wire_ids.is_empty()).collect();
+        if waiting.is_empty() {
+            return Vec::new();
+        }
+        // 借りたいまとまりの名前から、届くシートをすべて調べる
+        let mut lists = vec![Arc::clone(&own)];
+        let mut visited = BTreeSet::from([sheet.id]);
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut names: Vec<String> = waiting.iter().flat_map(|&i| own[i].names.iter().cloned()).collect();
+        while let Some(name) = names.pop() {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let holders = self.holders.get_or_insert_with(|| name_holders(project));
+            for id in holders.get(&name).cloned().unwrap_or_default() {
+                let Some(other) = project.sheet(id).filter(|_| visited.insert(id)) else { continue };
+                let list = self.sheet(other);
+                names.extend(list.iter().flat_map(|n| n.names.iter().cloned()));
+                lists.push(list);
+            }
+        }
+        let nets: Vec<&NamedNet> = lists.iter().flat_map(|l| l.iter()).collect();
+        let roots = merge_by_name(&nets.iter().map(|n| &n.names).collect::<Vec<_>>());
+        let mut winners: HashMap<usize, &((u8, u64), String)> = HashMap::new();
+        for (net, root) in nets.iter().zip(&roots) {
+            let Some(candidate) = &net.best else { continue };
+            let held = winners.entry(*root).or_insert(candidate);
+            if candidate.0.cmp(&held.0).then_with(|| wire_no_order(&candidate.1, &held.1)).is_lt() {
+                *held = candidate;
+            }
+        }
+        // このシートのまとまりは `nets` の先頭に同じ順で並ぶ
+        waiting
+            .iter()
+            .filter_map(|&i| Some((i, winners.get(&roots[i])?)))
+            .flat_map(|(i, won)| own[i].wire_ids.iter().map(|id| (*id, won.1.clone())))
+            .collect()
+    }
+}
+
+fn written<'a>(sheet: Cow<'a, Sheet>, list: Vec<(EntityId, String)>) -> Cow<'a, Sheet> {
+    if list.is_empty() {
+        return sheet;
+    }
+    let mut out = sheet.into_owned();
     for (id, text) in list {
         if let Some(Entity::Wire(w)) = out.entities.get_mut(&id) {
             w.net = Some(text);
@@ -907,11 +1098,36 @@ pub fn shown_sheet<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Cow<'a, Sheet
     Cow::Owned(out)
 }
 
-/// 帳票に出す形の図面 ([`shown_sheet`] を全シートに)。
+/// 図面に描く形のシート。番号が1つも無いまとまりに、ラベルでつながる別のシートの番号を写す。
+/// 画面・SVG・PDF・DXF・KiCad・ネットリストが使う。写すものが無ければそのまま返す。
+pub fn printed_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
+    written(Cow::Borrowed(sheet), Lender::new(project).borrowed(sheet))
+}
+
+/// 画面に描く線番 ([`number_labels`]) を、別のシートから借りる番号も含めて返す。
+pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumberLabel> {
+    let list = Lender::new(project).borrowed(sheet);
+    let lent: HashSet<EntityId> = list.iter().map(|(id, _)| *id).collect();
+    let sheet = written(Cow::Borrowed(sheet), list);
+    let mut labels = number_labels(&sheet, &sheet_symbol_defs(&sheet));
+    for label in labels.iter_mut().filter(|l| l.wire_ids.iter().all(|id| lent.contains(id))) {
+        label.borrowing_wire_ids = label.wire_ids.clone();
+    }
+    labels
+}
+
+/// 帳票に出す形のシート。線番の無い配線に、同じまとまりの線番を写す。写すものが無ければそのまま返す。
+pub fn shown_sheet<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Cow<'a, Sheet> {
+    written(Cow::Borrowed(sheet), borrowed(sheet, symbols))
+}
+
+/// 帳票に出す形の図面 ([`shown_sheet`] を全シートに。番号の無いまとまりはラベルでつながるシートから借りる)。
 pub fn shown(project: &Project) -> Cow<'_, Project> {
     let mut out = Cow::Borrowed(project);
+    let mut lender = Lender::new(project);
     for (i, sheet) in project.sheets.iter().enumerate() {
-        if let Cow::Owned(sheet) = shown_sheet(sheet, &sheet_symbol_defs(sheet)) {
+        let lent = lender.borrowed(sheet);
+        if let Cow::Owned(sheet) = written(shown_sheet(sheet, &sheet_symbol_defs(sheet)), lent) {
             out.to_mut().sheets[i] = sheet;
         }
     }

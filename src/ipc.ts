@@ -600,7 +600,7 @@ export type Command =
   | {
       type: "renumber_wires";
       sheet_id?: string | null;
-      mode: "append" | "renumber";
+      mode: "append" | "except_manual" | "renumber";
       start: number;
     }
   /** 線番の直接指定(個別編集)。numberがnullなら線番を消す。 */

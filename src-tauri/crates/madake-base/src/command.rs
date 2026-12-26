@@ -234,6 +234,11 @@ pub enum Command {
         #[serde(default)]
         allow_duplicate: bool,
     },
+    /// 選んだ線番 (線番の表のid) の状態を変える。`issued` は固定で、どの採番でも変わらない。
+    SetWireNumberState {
+        ids: Vec<crate::wire_number::WireNumberId>,
+        state: crate::wire_number::WireNumberState,
+    },
     /// 線番の表と配線の番号の項目を、控えた値に書き戻す (元に戻す・やり直しの内部用)。
     RestoreWireNumbers {
         numbers: Vec<crate::wire_number::WireNumberSlot>,
@@ -1064,11 +1069,14 @@ impl Engine {
         // 線番だけの編集は、配線のつながりを変えない
         let numbers_only = matches!(
             cmd,
-            Command::SetWireNumber { .. } | Command::SetWireNumbers { .. } | Command::RestoreWireNumbers { .. }
+            Command::SetWireNumber { .. }
+                | Command::SetWireNumbers { .. }
+                | Command::SetWireNumberState { .. }
+                | Command::RestoreWireNumbers { .. }
         );
         if !numbers_only {
             self.nets = Default::default();
-        } else if matches!(cmd, Command::RestoreWireNumbers { .. }) {
+        } else if matches!(cmd, Command::RestoreWireNumbers { .. } | Command::SetWireNumberState { .. }) {
             self.nets.forget_numbers();
         }
         let (mut ops, inverse) = self.apply_command(cmd)?;
@@ -1774,6 +1782,9 @@ impl Engine {
             }
             Command::SetWireNumber { anchors, text, state, allow_duplicate } => {
                 crate::number_table::set_number(&mut self.project, &mut self.nets, anchors, text, *state, *allow_duplicate)
+            }
+            Command::SetWireNumberState { ids, state } => {
+                crate::number_table::set_state(&mut self.project, ids, *state)
             }
             Command::RestoreWireNumbers { .. } if !self.restoring => {
                 Err(CoreError::InvalidCommand("restore_wire_numbers は元に戻す操作だけが使います".to_string()))

@@ -457,6 +457,7 @@ pub fn annotate_nets(project: &Project, nets: &mut [crate::netlist::Net]) {
 
 /// シートのネットの一覧に、端子番号を添えたもの。
 pub fn named_netlist(project: &Project, sheet: &Sheet) -> Vec<crate::netlist::Net> {
+    let sheet = &*crate::number_table::printed_sheet(project, sheet);
     let mut nets = crate::netlist::extract_netlist(sheet, &crate::symbol::sheet_symbol_defs(sheet));
     annotate_nets(project, &mut nets);
     nets

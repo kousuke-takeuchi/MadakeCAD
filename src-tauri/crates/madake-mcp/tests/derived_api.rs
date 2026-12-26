@@ -138,3 +138,31 @@ async fn mcp_tool_reads_do_not_block_editing() {
         assert!(!outcome.is_error, "{name}: {}", outcome.content);
     }
 }
+
+/// The wire numbers of a sheet asked over the Link API include a number borrowed from another sheet, and follow an edit made on that other sheet.
+/// Link APIで問い合わせたシートの線番には別のシートから借りる番号が入り、そのシートを編集すると答えも変わります。
+#[tokio::test]
+async fn borrowed_wire_numbers_follow_edits_on_the_other_sheet() {
+    let (doc, _, router) = setup();
+    let run = |value: Value| doc.execute_user(serde_json::from_value(value).unwrap()).unwrap();
+    run(json!({"type": "add_sheet", "name": "S2", "size": "A3", "orientation": "Landscape"}));
+    let sheets: Vec<Uuid> = doc.snapshot().project.sheets.iter().map(|s| s.id).collect();
+    let wires = [Uuid::new_v4(), Uuid::new_v4()];
+    let labels = [Uuid::new_v4(), Uuid::new_v4()];
+    for (sheet_id, wire) in sheets.iter().zip(wires) {
+        run(json!({"type": "add_entity", "sheet_id": sheet_id, "entity": {"kind": "wire", "id": wire, "color": "red",
+            "sq": 0.75, "points": [{"x": 20.0, "y": 20.0}, {"x": 60.0, "y": 20.0}]}}));
+    }
+    run(json!({"type": "set_wire_number", "anchors": [wires[0]], "text": "5", "state": "manual"}));
+    let uri = format!("/api/v1/wire-numbers?sheet_id={}", sheets[1]);
+    let ask = || async { call(router.clone(), "GET", &uri, None).await };
+    assert_eq!(ask().await, (StatusCode::OK, json!([])));
+    for (sheet_id, label) in sheets.iter().zip(labels) {
+        run(json!({"type": "add_entity", "sheet_id": sheet_id, "entity": {"kind": "net_label", "id": label,
+            "at": {"x": 20.0, "y": 20.0}, "name": "X", "rotation": 0}}));
+    }
+    let borrowed = json!([{"number": "5", "wire_ids": [wires[1]], "borrowing_wire_ids": [wires[1]]}]);
+    assert_eq!(ask().await, (StatusCode::OK, borrowed));
+    run(json!({"type": "delete_entities", "sheet_id": sheets[0], "ids": [labels[0]]}));
+    assert_eq!(ask().await, (StatusCode::OK, json!([])));
+}

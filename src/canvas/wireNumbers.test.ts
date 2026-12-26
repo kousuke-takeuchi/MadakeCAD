@@ -154,4 +154,22 @@ describe("needsWireNumberGroups", () => {
     expect(needsWireNumberGroups(sheet([at("1"), at("1")]))).toBe(true);
     expect(needsWireNumberGroups(sheet([at("1"), at(null)]))).toBe(true);
   });
+
+  // ja: 番号のある図面に2枚以上のシートがあれば、番号の無い配線だけのシートも、別のシートの番号を問い合わせる
+  it("asks for a sheet of blank wires when the number may come from another sheet", () => {
+    const at = (net: string | null) => wire([[0, 10], [20, 10]], net);
+    expect(needsWireNumberGroups(sheet([at(null)]), true)).toBe(true);
+    expect(needsWireNumberGroups(sheet([at("1"), at("2")]), true)).toBe(false);
+  });
+});
+
+describe("a number borrowed from another sheet", () => {
+  // ja: 番号の無い配線のまとまりを、バックエンドが別のシートの番号として答えたら、その番号を1回描く
+  it("draws the number the backend gives to wires without their own", () => {
+    const blank = wire([[0, 20], [40, 20]], null);
+    const groups = [{ number: "42", wire_ids: [blank.id], borrowing_wire_ids: [blank.id] }];
+    expect(wireNumberLabels(sheet([blank]), groups)).toEqual([
+      { number: "42", at: { x: 20, y: 17.5 }, align: "center" },
+    ]);
+  });
 });
