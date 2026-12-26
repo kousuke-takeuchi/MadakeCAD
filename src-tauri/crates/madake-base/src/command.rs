@@ -13,6 +13,9 @@ fn default_follow_wires() -> bool {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
     AddSheet {
+        /// 追加するシートのid。省くとエンジンが決め、決めた値を履歴に残す。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<SheetId>,
         name: String,
         size: PaperSize,
         orientation: Orientation,
@@ -152,6 +155,16 @@ pub enum Command {
         ids: Vec<EntityId>,
         dx: f64,
         dy: f64,
+    },
+    /// 平行移動 (`MoveEntities`) の逆コマンド (元に戻す・巻き戻しの内部用。編集には使わない)。
+    ///
+    /// undo/redoでは`old`をそのまま戻す (足して引くと座標の端数が残ることがあるため)。巻き戻しでは、
+    /// 後から行った編集を消さないように、いまの要素を`(dx, dy)`だけ動かす。無い要素は飛ばす。
+    RestoreMoved {
+        sheet_id: SheetId,
+        dx: f64,
+        dy: f64,
+        old: Vec<Entity>,
     },
     /// 要素の移動・90度回転・反転。部品を動かすと、ピンにつながった配線が追従する
     /// ([`crate::transform`])。無いidは拒否する。元に戻す1回で全体が戻る。
@@ -361,6 +374,9 @@ pub struct TerminalBlockState {
     pub symbol_id: String,
     #[serde(default)]
     pub attrs: std::collections::BTreeMap<String, String>,
+    /// 配置座標。undo/redoで段数を戻すときに、計算し直さずにこの値へ戻す。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<crate::geometry::Point>,
 }
 
 impl TerminalBlockState {
@@ -368,6 +384,7 @@ impl TerminalBlockState {
         let keys = std::iter::once(crate::terminal_chart::TERMINAL_NUMBERS_ATTR).chain(TERMINAL_LABEL_ATTRS);
         Self {
             symbol_id: inst.symbol_id.clone(),
+            at: Some(inst.at),
             attrs: keys.filter_map(|k| inst.attrs.get(k).map(|v| (k.to_string(), v.clone()))).collect(),
         }
     }
@@ -487,6 +504,9 @@ pub struct Engine {
     /// 線の太さ・書体・計算ケースの値の検査をしない (手で書き換えたファイルには範囲外の値もあり、
     /// 検査するとその編集より前の履歴が全部戻せなくなる)。シートや要素があるかどうかは調べる。
     restoring: bool,
+    /// 巻き戻し ([`Engine::revert_range`]) の適用中だけtrue。後から行った編集が残っているので、
+    /// 図面のほかの内容と突き合わせる検査は省かない。
+    reverting: bool,
 }
 
 impl Engine {
@@ -498,6 +518,7 @@ impl Engine {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             restoring: false,
+            reverting: false,
         }
     }
 
@@ -544,7 +565,8 @@ impl Engine {
     /// **何も変わらなかった編集は履歴に積まない**(同じ値の書き戻し・同じ番号の再採番
     /// など。patchもrevisionも動かない)。空の段を積むとundoが1回空振りし、redo履歴まで
     /// 消えてしまうため。
-    pub fn execute_as(&mut self, cmd: Command, origin: EditOrigin) -> Result<Patch> {
+    pub fn execute_as(&mut self, mut cmd: Command, origin: EditOrigin) -> Result<Patch> {
+        resolve(&mut cmd);
         let (ops, inverse) = self.apply(&cmd)?;
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Patch {
@@ -573,7 +595,8 @@ impl Engine {
     ///
     /// 途中のコマンドが失敗したら適用前の図面へ戻して`Err`(部分適用しない・
     /// 履歴も積まない)。空のコマンド列は何もしない(revisionも進めない)。
-    pub fn execute_batch(&mut self, cmds: Vec<Command>, origin: EditOrigin) -> Result<Patch> {
+    pub fn execute_batch(&mut self, mut cmds: Vec<Command>, origin: EditOrigin) -> Result<Patch> {
+        cmds.iter_mut().for_each(resolve);
         if cmds.is_empty() {
             return Ok(Patch {
                 revision: self.revision,
@@ -611,7 +634,8 @@ impl Engine {
     ///   一方、redo履歴は通常の編集と同じく破棄される
     /// - 逆適用が現在の図面と衝突した場合(対象が手で削除されている等)は
     ///   [`CoreError::RevertConflict`]を返し、**何も変更しない**(部分適用しない)
-    /// - undoと同じく、以前図面にあったものを戻すので値の検査はしない ([`Self::apply_restoring`])
+    /// - 後から行った編集が残るので、図面のほかの内容と突き合わせる検査は通常の編集と同じに行う
+    ///   (消える段への結線、戻した要素が指す相手の有無)。戻す順の途中ではなく、戻し終えた図面で調べる
     /// - 戻す内容がすでにすべて無くなっていれば、図面もrevisionも履歴も変えない
     /// - 区間に対象の編集が1件も無ければ`Ok(None)`(図面もrevisionも変わらない)
     pub fn revert_range(
@@ -635,9 +659,11 @@ impl Engine {
         if inverses.is_empty() {
             return Ok(None);
         }
-        let (mut ops, mut inverse) = self
-            .apply_restoring(&inverses)
-            .map_err(|e| CoreError::RevertConflict(e.to_string()))?;
+        let snapshot = self.project.clone();
+        self.reverting = true;
+        let applied = self.apply_restoring(&inverses);
+        self.reverting = false;
+        let (mut ops, mut inverse) = applied.map_err(|e| CoreError::RevertConflict(e.to_string()))?;
         // シートの並びを変えない編集なので、ここで書き直した文字は履歴に残し、undoで元のとおりに戻す
         let notes = self.restored_note_updates(&ops);
         if !notes.is_empty() {
@@ -645,6 +671,10 @@ impl Engine {
             ops.extend(note_ops);
             inverse.splice(0..0, note_inverse);
             inverses.extend(notes);
+        }
+        if let Err(e) = validate_reverted(&snapshot, &self.project, &ops) {
+            self.project = snapshot;
+            return Err(CoreError::RevertConflict(e.to_string()));
         }
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Some(Reverted {
@@ -688,7 +718,8 @@ impl Engine {
         !self.redo_stack.is_empty()
     }
 
-    /// 直前の編集を元に戻す。戻すものが無ければ`Ok(None)`。
+    /// 直前の編集を元に戻す。戻すものが無ければ`Ok(None)`。戻せなければ
+    /// [`CoreError::HistoryCorrupt`]を返して undo 履歴を空にする (redo 履歴は残る)。
     ///
     /// redo履歴には**逆コマンドの逆**を積む (元のコマンドは再実行しない)。元のコマンドを
     /// 再実行すると`AddSheet`のように新しいidを作るものがあり、後に続くredoが失敗するため。
@@ -696,13 +727,13 @@ impl Engine {
         let Some(entry) = self.undo_stack.pop() else {
             return Ok(None);
         };
-        // 戻せなかったら図面は適用前のまま (apply_all が戻す)、編集も履歴へ戻す。
-        // 取り出したまま返すと、その編集は二度と元に戻せなくなる
+        // 復元モードでも戻せないのは不具合。図面は適用前のまま (apply_all が戻す)。下の段はこの編集が
+        // 戻った状態を前提にするので、残さず捨てる (残すと同じ失敗を繰り返すだけになる)
         let (ops, forward) = match self.apply_restoring(&entry.inverse) {
             Ok(applied) => applied,
             Err(e) => {
-                self.undo_stack.push(entry);
-                return Err(e);
+                self.undo_stack.clear();
+                return Err(CoreError::HistoryCorrupt(e.to_string()));
             }
         };
         self.redo_stack.push(HistoryEntry {
@@ -740,6 +771,12 @@ impl Engine {
             revision: self.revision,
             ops,
         }))
+    }
+
+    /// 履歴を1段ずつ順に戻す・やり直す適用中か (巻き戻しは含まない)。図面は必ず以前あった状態へ戻るので、
+    /// ほかの内容と突き合わせる検査をせず、覚えた値をそのまま書く。
+    fn stepping_history(&self) -> bool {
+        self.restoring && !self.reverting
     }
 
     /// undo/redo・巻き戻し用の[`Self::apply_all`]。成否にかかわらず`restoring`は元へ戻す。
@@ -795,6 +832,8 @@ impl Engine {
             fp.at = at;
             ops.push(PatchOp::EntityUpserted { sheet_id, entity: Entity::Footprint(fp.clone()) });
         }
+        // 同じ部品が2回あっても最初の位置へ戻るよう、動かしたのと逆の順に戻す
+        inverse.reverse();
         Ok((ops, inverse))
     }
 
@@ -846,12 +885,20 @@ impl Engine {
     fn apply_command(&mut self, cmd: &Command) -> Result<(Vec<PatchOp>, Vec<Command>)> {
         match cmd {
             Command::AddSheet {
+                id,
                 name,
                 size,
                 orientation,
                 kind,
             } => {
-                let sheet = Sheet::new_kind(name, *size, *orientation, *kind);
+                let mut sheet = Sheet::new_kind(name, *size, *orientation, *kind);
+                sheet.id = id.unwrap_or(sheet.id);
+                if sheet.id.is_nil() {
+                    return Err(CoreError::InvalidCommand("the sheet id must not be all zeros".into()));
+                }
+                if self.project.sheet(sheet.id).is_some() {
+                    return Err(CoreError::InvalidCommand(format!("sheet already exists: {}", sheet.id)));
+                }
                 let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
                 let index = self.project.sheets.len();
                 self.project.sheets.push(sheet.clone());
@@ -1070,8 +1117,9 @@ impl Engine {
                     .project
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
-                // 空の名前は「シート自身の図枠なし」(描く側ごとに読み方が分かれないように)
-                let new = frame_template.clone().filter(|id| !id.trim().is_empty());
+                // 空の名前は「シート自身の図枠なし」(描く側ごとに読み方が分かれないように)。
+                // 元に戻すときは、ファイルにあった値をそのまま戻す
+                let new = frame_template.clone().filter(|id| self.restoring || !id.trim().is_empty());
                 let old = std::mem::replace(&mut sheet.frame_template, new);
                 let meta = sheet_meta(sheet);
                 Ok((
@@ -1277,30 +1325,38 @@ impl Engine {
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let mut ops = Vec::new();
-                let mut moved = Vec::new();
+                let mut old = Vec::new();
                 for id in ids {
                     if let Some(e) = sheet.entities.get_mut(id) {
+                        old.push(e.clone());
                         e.translate(*dx, *dy);
-                        moved.push(*id);
                         ops.push(PatchOp::EntityUpserted {
                             sheet_id: *sheet_id,
                             entity: e.clone(),
                         });
                     }
                 }
-                // 1つも動かなければ編集ではない (undoの段を作らない)
-                if moved.is_empty() {
-                    return Ok((Vec::new(), Vec::new()));
+                Ok((ops, restore_moved(*sheet_id, -dx, -dy, old)))
+            }
+            Command::RestoreMoved { sheet_id, dx, dy, old } => {
+                let exact = self.stepping_history();
+                let sheet = self
+                    .project
+                    .sheet_mut(*sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let mut ops = Vec::new();
+                let mut replaced = Vec::new();
+                for entity in old {
+                    let Some(e) = sheet.entities.get_mut(&entity.id()) else { continue };
+                    replaced.push(e.clone());
+                    if exact {
+                        *e = entity.clone();
+                    } else {
+                        e.translate(*dx, *dy);
+                    }
+                    ops.push(PatchOp::EntityUpserted { sheet_id: *sheet_id, entity: e.clone() });
                 }
-                Ok((
-                    ops,
-                    vec![Command::MoveEntities {
-                        sheet_id: *sheet_id,
-                        ids: moved,
-                        dx: -dx,
-                        dy: -dy,
-                    }],
-                ))
+                Ok((ops, restore_moved(*sheet_id, -dx, -dy, replaced)))
             }
             Command::TransformEntities {
                 sheet_id,
@@ -1588,6 +1644,8 @@ impl Engine {
                         entity: Entity::Wire(w.clone()),
                     });
                 }
+                // 同じ配線が2回あっても最初の値へ戻るよう、変えたのと逆の順に戻す
+                old.reverse();
                 // 1本も変わらなかったら逆コマンドも空にする(無駄なundoの段を作らない)。
                 let inverse = if old.is_empty() {
                     Vec::new()
@@ -1738,6 +1796,8 @@ impl Engine {
                 entity: Entity::Footprint(fp.clone()),
             });
         }
+        // 同じ部品が2回あっても最初の値へ戻るよう、変えたのと逆の順に戻す
+        old.reverse();
         let inverse = if old.is_empty() {
             Vec::new()
         } else {
@@ -1864,7 +1924,9 @@ impl Engine {
         // 書き込む前に必ず検証する (Task 3再レビューの持ち越し): relabel_for_levelsが土台を
         // 取り違えて2つの極が同じラベルに潰れるような壊れた入力でも、無効な番号列を黙って
         // 書き込まず図面を変えずに拒否する (SetTerminalNumbers/InsertSpareTerminalsと同じ門)
-        if !crate::terminal_chart::valid_terminal_numbers(&new_display, poles * levels) {
+        // undo/redoは以前あった状態へ戻すだけなので、番号と結線の検査をしない
+        let checked = !self.stepping_history();
+        if checked && !crate::terminal_chart::valid_terminal_numbers(&new_display, poles * levels) {
             return Err(CoreError::InvalidCommand(
                 "段数を変えると端子番号が重複します (先に端子番号の上書きを直してください)".to_string(),
             ));
@@ -1886,7 +1948,7 @@ impl Engine {
             }
         }
 
-        if levels < old_levels {
+        if checked && levels < old_levels {
             // 消える段の端子番号 (旧表示ラベル) の集合
             let vanishing: std::collections::BTreeSet<String> = (0..poles)
                 .flat_map(|p| (levels..old_levels).map(move |j| p * old_levels + j))
@@ -2073,6 +2135,9 @@ impl Engine {
             inst = changed.clone();
             if untouched(TERMINAL_NUMBERS_ATTR) {
                 put_back(&mut inst, TERMINAL_NUMBERS_ATTR);
+            }
+            if let Some(at) = old.at.filter(|_| self.stepping_history()) {
+                inst.at = at;
             }
         } else {
             let now = terminal_numbers_of_instance(&def, &before.attrs);
@@ -2486,6 +2551,50 @@ fn validate_entity(entity: &Entity, sheet: &Sheet) -> Result<()> {
         _ => {}
     }
     Ok(())
+}
+
+/// 動かす前の要素`old` (動かした順) へ戻すコマンド。1つも動かなければ編集ではないので空
+/// (undoの段を作らない)。同じ要素が2回あっても最初の値へ戻るよう、動かしたのと逆の順に並べる。
+fn restore_moved(sheet_id: SheetId, dx: f64, dy: f64, mut old: Vec<Entity>) -> Vec<Command> {
+    if old.is_empty() {
+        return Vec::new();
+    }
+    old.reverse();
+    vec![Command::RestoreMoved { sheet_id, dx, dy, old }]
+}
+
+/// 適用で生成する値を先に埋める (履歴には値の入ったコマンドを残し、同じものを作り直せるようにする)。
+/// 他のコマンドは、呼び出し側がidを持たせるか、逆コマンドに作ったものが丸ごと入る。
+fn resolve(cmd: &mut Command) {
+    if let Command::AddSheet { id, .. } = cmd {
+        id.get_or_insert_with(uuid::Uuid::new_v4);
+    }
+}
+
+/// 巻き戻しで書き戻した要素と計算ケースの名前の重複を、戻し終えた図面に対して通常の編集と同じく検査する。
+/// 巻き戻しの前から検査に通らなかった要素 (引き出し先を消された注記など) は、そのまま認める。
+fn validate_reverted(before: &Project, after: &Project, ops: &[PatchOp]) -> Result<()> {
+    for op in ops {
+        let PatchOp::EntityUpserted { sheet_id, entity } = op else { continue };
+        let id = entity.id();
+        let Some(sheet) = after.sheet(*sheet_id) else { continue };
+        let Some(now) = sheet.entities.get(&id) else { continue };
+        let Err(e) = validate_entity(now, sheet) else { continue };
+        let was_invalid = before
+            .sheet(*sheet_id)
+            .and_then(|s| s.entities.get(&id).map(|old| validate_entity(old, s).is_err()));
+        if was_invalid != Some(true) {
+            return Err(e);
+        }
+    }
+    let repeated = |project: &Project| {
+        let mut seen = std::collections::BTreeSet::new();
+        project.sim_cases.iter().map(|c| c.name.trim().to_string()).find(|name| !seen.insert(name.clone()))
+    };
+    match repeated(after).filter(|_| repeated(before).is_none()) {
+        Some(name) => Err(CoreError::InvalidCommand(format!("計算ケース「{name}」は既にあります"))),
+        None => Ok(()),
+    }
 }
 
 /// entitiesを除いたシートのコピー(メタ更新patch用)。
@@ -3089,6 +3198,7 @@ mod tests {
         let (mut engine, _) = test_engine();
         engine
             .execute(Command::AddSheet {
+                id: None,
                 name: "TB2".into(),
                 size: PaperSize::A4,
                 orientation: Orientation::Portrait,
@@ -3544,6 +3654,7 @@ mod tests {
         let (mut engine, _) = test_engine();
         engine
             .execute(Command::AddSheet {
+                id: None,
                 name: "盤".into(),
                 size: PaperSize::A3,
                 orientation: Orientation::Landscape,
@@ -3606,6 +3717,7 @@ mod tests {
         let (mut engine, _) = test_engine();
         engine
             .execute(Command::AddSheet {
+                id: None,
                 name: "回路".into(),
                 size: PaperSize::A3,
                 orientation: Orientation::Landscape,
@@ -3615,6 +3727,7 @@ mod tests {
         assert_eq!(engine.project().sheets[1].kind, SheetKind::Schematic);
         engine
             .execute(Command::AddSheet {
+                id: None,
                 name: "盤レイアウト".into(),
                 size: PaperSize::A3,
                 orientation: Orientation::Landscape,
@@ -4368,6 +4481,7 @@ mod tests {
         let (mut engine, _) = test_engine();
         engine
             .execute(Command::AddSheet {
+                id: None,
                 name: "S2".into(),
                 size: PaperSize::A3,
                 orientation: Orientation::Landscape,
@@ -4414,10 +4528,10 @@ mod tests {
         assert!(engine.execute(Command::AddEntity { sheet_id, entity: note }).is_err());
     }
 
-    /// An undo that cannot be applied changes nothing and keeps the edit in the undo history (it is neither half applied nor lost).
-    /// 適用できないundoは図面を何も変えず、その編集をundo履歴に残す (半分だけ戻ることも、失われることもない)。
+    /// An undo that cannot be applied changes nothing, says so, and drops that edit and every older one, while what was undone before can still be redone.
+    /// 適用できないundoは図面を何も変えずに専用のエラーを返し、その編集とそれより古い編集を履歴から外す。先に元に戻した内容はやり直せる。
     #[test]
-    fn a_failed_undo_keeps_the_edit_in_the_history() {
+    fn a_failed_undo_drops_the_history_and_keeps_the_redo_history() {
         let (mut engine, sheet_id) = test_engine();
         let (a, b) = (sample_wire(), sample_wire());
         let a_id = a.id();
@@ -4427,23 +4541,31 @@ mod tests {
                 w.color = "blue".into();
             }
         }
-        engine.execute(Command::AddEntity { sheet_id, entity: a }).unwrap();
-        engine.execute(Command::AddEntity { sheet_id, entity: b }).unwrap();
+        put(&mut engine, sheet_id, a);
+        put(&mut engine, sheet_id, b);
         let updates = recolored.map(|entity| Command::UpdateEntity { sheet_id, entity }).to_vec();
         engine.execute_batch(updates, EditOrigin::User).unwrap();
+        engine.execute(Command::RenameSheet { sheet_id, name: "renamed".into() }).unwrap();
+        engine.undo().unwrap().unwrap();
         // 通常の操作では起きない壊れ方を直接作る (戻す相手の1本が消えている)
         engine.project.sheets[0].entities.remove(&a_id);
-        let depth = engine.undo_depth();
         let before = serde_json::to_value(engine.project()).unwrap();
-        assert!(engine.undo().is_err());
-        assert_eq!(engine.undo_depth(), depth, "履歴に残る");
-        assert!(!engine.can_redo());
+        let revision = engine.revision();
+
+        let err = engine.undo().unwrap_err();
+
+        assert!(matches!(err, CoreError::HistoryCorrupt(_)), "{err}");
         assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "半分だけ戻さない");
+        assert_eq!(engine.revision(), revision);
+        assert_eq!(engine.undo_depth(), 0);
+        assert!(engine.undo().unwrap().is_none(), "同じ失敗を繰り返さない");
         let note = leader_note(Uuid::new_v4());
         assert!(
             engine.execute(Command::AddEntity { sheet_id, entity: note }).is_err(),
             "失敗したundoのあとも新しい編集は検査される"
         );
+        engine.redo().unwrap().unwrap();
+        assert_eq!(engine.project().sheets[0].name, "renamed");
     }
 
     /// 読み込んだプロジェクトに`change`を1回実行し、元に戻すと読み込んだときの内容に戻ることを確かめる。
@@ -5177,6 +5299,7 @@ mod tests {
         let mut engine = Engine::new(Project::new("panel"));
         engine
             .execute(Command::AddSheet {
+                id: None,
                 name: "盤".into(),
                 size: PaperSize::A3,
                 orientation: Orientation::Landscape,
@@ -7854,5 +7977,559 @@ mod tests {
         engine.execute(Command::DuplicateSheet { sheet_id: id, name: None }).unwrap();
         assert_eq!(engine.project().sheets.len(), 2);
         assert!(engine.project().sheets.iter().all(|s| s.scale == 20));
+    }
+
+    fn add_sheet_command(id: Option<SheetId>) -> Command {
+        Command::AddSheet {
+            id,
+            name: "S2".into(),
+            size: PaperSize::A3,
+            orientation: Orientation::Landscape,
+            kind: SheetKind::Schematic,
+        }
+    }
+
+    /// Adding a sheet without an id records the id the engine chose, so the edit history holds the exact sheet that was made.
+    /// idを指定せずにシートを追加すると、エンジンが決めたidが編集の履歴に残る。
+    #[test]
+    fn an_added_sheet_is_recorded_with_its_id() {
+        let (mut engine, _) = test_engine();
+        engine.execute(add_sheet_command(None)).unwrap();
+        engine.execute_batch(vec![add_sheet_command(None)], EditOrigin::User).unwrap();
+        for (entry, sheet) in engine.undo_stack.iter().zip(&engine.project.sheets[1..]) {
+            let [Command::AddSheet { id, .. }] = entry.forward.as_slice() else { panic!("AddSheetではない") };
+            assert_eq!(*id, Some(sheet.id));
+        }
+    }
+
+    /// A sheet can be added with a chosen id, so later commands in the same batch can draw on it; an id that is already used is refused.
+    /// idを指定してシートを追加でき、同じ一括編集の続きのコマンドでそのシートに描ける。使われているidは断る。
+    #[test]
+    fn a_sheet_can_be_added_with_a_chosen_id() {
+        let (mut engine, first) = test_engine();
+        let id = Uuid::new_v4();
+        engine
+            .execute_batch(
+                vec![add_sheet_command(Some(id)), Command::AddEntity { sheet_id: id, entity: sample_wire() }],
+                EditOrigin::User,
+            )
+            .unwrap();
+        assert_eq!(engine.project().sheet(id).unwrap().entities.len(), 1);
+        for used in [first, id] {
+            assert!(matches!(engine.execute(add_sheet_command(Some(used))), Err(CoreError::InvalidCommand(_))));
+        }
+        assert_eq!(engine.project().sheets.len(), 2);
+    }
+
+    /// Adding a level to a terminal block can be undone even when a wire already lay where the new terminals appear.
+    /// 新しい端子が現れる位置に先に配線があっても、端子台の段を増やした操作は元に戻せて、やり直せる。
+    #[test]
+    fn adding_a_level_next_to_a_wire_can_be_undone() {
+        let (mut probe, sheet_id, id) = terminal_engine("terminal_block_4p");
+        probe.execute(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 2 }).unwrap();
+        let b = terminal_pin_points(&probe, sheet_id, id, "1b")[0];
+        let project = {
+            let mut project = probe.project().clone();
+            let (mut engine, s, i) = (probe, sheet_id, id);
+            engine.undo().unwrap().unwrap();
+            project.sheets[0] = engine.project().sheet(s).unwrap().clone();
+            assert!(project.sheets[0].entities.contains_key(&i));
+            project
+        };
+        let mut engine = Engine::new(project);
+        add_wire(sheet_id, &mut engine, (b.x, b.y), (b.x, b.y - 60.0));
+        let before = serde_json::to_value(engine.project()).unwrap();
+        engine.execute(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 2 }).unwrap();
+        let after = serde_json::to_value(engine.project()).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        engine.redo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), after);
+    }
+
+    /// A change of the sheet's own frame can be undone even when the opened file held a blank frame name, which comes back as it was.
+    /// 開いたファイルのシートの図枠名が空文字でも、図枠の変更は元に戻せて、空文字のまま戻る。
+    #[test]
+    fn undo_restores_a_blank_sheet_frame_name() {
+        let mut project = Project::new("t");
+        project.sheets[0].frame_template = Some(String::new());
+        let sheet_id = project.sheets[0].id;
+        assert_undo_restores_the_loaded_project(
+            project,
+            Command::SetSheetFrameTemplate { sheet_id, frame_template: Some("jis-a3".into()) },
+        );
+    }
+
+    /// Taking back an agent's turn is refused when it would bring back a note whose leader points at an object the user has since deleted.
+    /// エージェントのターンを戻すと、利用者がそのあと消した要素を指す注記が戻ってしまう場合は、巻き戻しを断り何も変えない。
+    #[test]
+    fn a_revert_that_would_leave_a_leader_without_its_target_is_refused() {
+        let (mut engine, sheet_id) = test_engine();
+        let target = put(&mut engine, sheet_id, sample_wire());
+        let note = put(&mut engine, sheet_id, leader_note(target));
+        let start = engine.undo_depth();
+        engine
+            .execute_as(Command::DeleteEntities { sheet_id, ids: vec![note] }, EditOrigin::Agent)
+            .unwrap();
+        let end = engine.undo_depth();
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![target] }).unwrap();
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let depth = engine.undo_depth();
+
+        let err = engine.revert_range(start, end, EditOrigin::Agent).unwrap_err();
+
+        assert!(matches!(err, CoreError::RevertConflict(_)), "{err}");
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        assert_eq!(engine.undo_depth(), depth);
+    }
+
+    /// A revert is not refused for a leader that had already lost its target before the revert.
+    /// 巻き戻しの前から引き出し先が無かった注記は、巻き戻しを断る理由にしない。
+    #[test]
+    fn a_revert_accepts_a_leader_that_had_already_lost_its_target() {
+        let (mut engine, sheet_id) = test_engine();
+        let target = put(&mut engine, sheet_id, sample_wire());
+        let note = put(&mut engine, sheet_id, leader_note(target));
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![target] }).unwrap();
+        let start = engine.undo_depth();
+        engine
+            .execute_as(Command::MoveEntities { sheet_id, ids: vec![note], dx: 5.0, dy: 0.0 }, EditOrigin::Agent)
+            .unwrap();
+        let end = engine.undo_depth();
+        let mut edited = engine.project().sheets[0].entities[&note].clone();
+        edited.translate(0.0, 5.0);
+        // 利用者は引き出し先の指定を残したまま注記を直せないので、読み込んだ図面と同じ状態を直接作る
+        engine.project.sheets[0].entities.insert(note, edited);
+        engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+    }
+
+    /// Moving parts that lie off the grid and undoing the move puts every coordinate back exactly, however far they were moved.
+    /// グリッドから外れた要素を動かして元に戻すと、どれだけ遠くへ動かしても、座標は元の値にぴったり戻る。
+    #[test]
+    fn undoing_a_move_restores_the_exact_coordinates() {
+        let (mut engine, sheet_id) = test_engine();
+        let mut wire = sample_wire();
+        wire.translate(0.1, 1.0 / 3.0);
+        let id = put(&mut engine, sheet_id, wire);
+        let before = serde_json::to_value(engine.project()).unwrap();
+        for (dx, dy) in [(0.7, 0.2), (1e17, -1e17)] {
+            // 同じ要素を2回指定しても同じ
+            engine.execute(Command::MoveEntities { sheet_id, ids: vec![id, id], dx, dy }).unwrap();
+            let after = serde_json::to_value(engine.project()).unwrap();
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+            engine.redo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), after);
+            engine.undo().unwrap().unwrap();
+        }
+    }
+
+    /// The internal command that takes a move back, when sent from outside as an ordinary edit, only moves the part and cannot replace its contents.
+    /// 移動を戻す内部用のコマンドを外部から通常の編集として送っても、要素が動くだけで、中身は書き換わらない。
+    #[test]
+    fn the_move_restoring_command_cannot_replace_contents_from_outside() {
+        let (mut engine, sheet_id) = test_engine();
+        let mut forged = sample_wire();
+        let id = put(&mut engine, sheet_id, forged.clone());
+        if let Entity::Wire(w) = &mut forged {
+            w.weight_mm = Some(-1.0);
+            w.points.clear();
+        }
+        engine
+            .execute(Command::RestoreMoved { sheet_id, dx: 2.5, dy: 0.0, old: vec![forged, sample_wire()] })
+            .unwrap();
+        let sheet = &engine.project().sheets[0];
+        assert_eq!(sheet.entities.len(), 1);
+        let Entity::Wire(w) = &sheet.entities[&id] else { panic!("配線ではない") };
+        assert_eq!((w.weight_mm, w.points[0]), (None, Point::new(12.5, 10.0)));
+    }
+
+    /// Changing the number of levels of a terminal block that lies off the grid and undoing it puts the block back exactly where it was.
+    /// グリッドから外れた端子台の段数を変えて元に戻すと、端子台は元の位置にぴったり戻る。
+    #[test]
+    fn undoing_a_level_change_restores_the_exact_position() {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+        for i in 0..20 {
+            engine.execute(Command::MoveEntities { sheet_id, ids: vec![id], dx: 0.1 + i as f64 / 7.0, dy: 0.0 }).unwrap();
+            let before = serde_json::to_value(engine.project()).unwrap();
+            engine.execute(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 2 }).unwrap();
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        }
+    }
+
+    /// Taking back an agent's move only moves the part back by the same distance: a colour the user changed and a move the user made afterwards both stay.
+    /// エージェントの移動を巻き戻すと、同じ距離だけ戻る。利用者がそのあと変えた色や、そのあとの移動は残る。
+    #[test]
+    fn reverting_a_move_keeps_later_edits_of_the_same_part() {
+        let (mut engine, sheet_id) = test_engine();
+        let id = put(&mut engine, sheet_id, sample_wire());
+        let start = engine.undo_depth();
+        let ids = vec![id];
+        engine
+            .execute_as(Command::MoveEntities { sheet_id, ids: ids.clone(), dx: 10.0, dy: 0.0 }, EditOrigin::Agent)
+            .unwrap();
+        let end = engine.undo_depth();
+        let mut edited = engine.project().sheets[0].entities[&id].clone();
+        if let Entity::Wire(w) = &mut edited {
+            w.color = "blue".into();
+        }
+        engine.execute(Command::UpdateEntity { sheet_id, entity: edited }).unwrap();
+        engine.execute(Command::MoveEntities { sheet_id, ids, dx: 0.0, dy: 5.0 }).unwrap();
+        let user = serde_json::to_value(engine.project()).unwrap();
+
+        engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+
+        let Entity::Wire(w) = &engine.project().sheets[0].entities[&id] else { panic!("配線ではない") };
+        assert_eq!((w.color.as_str(), w.points[0]), ("blue", Point::new(10.0, 15.0)));
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), user);
+    }
+
+    /// When one edit names the same wire or panel part twice, undoing it brings back the value from before the edit.
+    /// 1回の編集で同じ配線や盤の部品を2回指定しても、元に戻すと編集前の値に戻る。
+    #[test]
+    fn an_edit_that_names_one_object_twice_undoes_to_the_first_value() {
+        let (mut engine, sheet_id) = test_engine();
+        let wire_id = put(&mut engine, sheet_id, sample_wire());
+        let footprint_id = put(
+            &mut engine,
+            sheet_id,
+            serde_json::from_value(serde_json::json!({
+                "kind": "footprint", "id": Uuid::new_v4(), "at": {"x": 1.0, "y": 1.0}, "w": 5.0, "h": 5.0, "item_no": 7
+            }))
+            .unwrap(),
+        );
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let lengths = [1.0, 2.0]
+            .map(|m| WireLength { wire_id, length_m: Some(m), source: Default::default() })
+            .to_vec();
+        let numbers = [1, 2].map(|n| PanelItemNumber { footprint_id, item_no: Some(n) }).to_vec();
+        for command in [Command::SetWireLengths { sheet_id, lengths }, Command::SetPanelItemNumbers { sheet_id, numbers }] {
+            engine.execute(command).unwrap();
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        }
+    }
+
+    /// Taking back an agent's removal of a study case is refused when the user has since made another case with the same name.
+    /// エージェントが削除した計算ケースと同じ名前のケースを利用者がそのあと作っていたら、削除の巻き戻しは断り、何も変えない。
+    #[test]
+    fn a_revert_that_would_repeat_a_study_case_name_is_refused() {
+        let (mut engine, _) = test_engine();
+        let case = |name: &str| -> SimCase {
+            serde_json::from_value(serde_json::json!({"id": Uuid::new_v4(), "name": name})).unwrap()
+        };
+        let old = case("起動時");
+        engine.execute(Command::SetSimCase { case: old.clone(), at: None }).unwrap();
+        let start = engine.undo_depth();
+        engine.execute_as(Command::RemoveSimCase { id: old.id }, EditOrigin::Agent).unwrap();
+        let end = engine.undo_depth();
+        engine.execute(Command::SetSimCase { case: case("起動時"), at: None }).unwrap();
+        let before = serde_json::to_value(engine.project()).unwrap();
+
+        let err = engine.revert_range(start, end, EditOrigin::Agent).unwrap_err();
+
+        assert!(matches!(err, CoreError::RevertConflict(_)), "{err}");
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// A sheet id sent from outside that is not a UUID, or is the all-zero UUID, is refused and no sheet is added.
+    /// 外部から送られたシートのidがUUIDでないときと、すべて0のUUIDのときは断り、シートを追加しない。
+    #[test]
+    fn a_malformed_sheet_id_is_refused() {
+        let json = |id: &str| {
+            serde_json::json!({"type": "add_sheet", "id": id, "name": "S2", "size": "A3", "orientation": "Landscape"})
+        };
+        for bad in ["", "sheet-2", "1111-2222"] {
+            assert!(serde_json::from_value::<Command>(json(bad)).is_err(), "{bad}");
+        }
+        let (mut engine, _) = test_engine();
+        let nil = serde_json::from_value(json("00000000-0000-0000-0000-000000000000")).unwrap();
+        assert!(matches!(engine.execute(nil), Err(CoreError::InvalidCommand(_))));
+        assert_eq!(engine.project().sheets.len(), 1);
+    }
+
+    /// 固定の種から同じ並びを作る乱数 (xorshift64)。
+    struct Rng(u64);
+
+    impl Rng {
+        fn below(&mut self, n: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 % n.max(1) as u64) as usize
+        }
+        fn id(&mut self) -> Uuid {
+            Uuid::from_u128(((self.below(usize::MAX) as u128) << 64) | self.below(usize::MAX) as u128)
+        }
+        fn step(&mut self) -> f64 {
+            (self.below(9) as f64 - 4.0) * 2.5
+        }
+        fn pick<T: Clone>(&mut self, items: &[T]) -> Option<T> {
+            (!items.is_empty()).then(|| items[self.below(items.len())].clone())
+        }
+    }
+
+    /// いまの図面に使える編集を1つ作る (断られる指定も混ざる)。`made`は自分で置いた要素のid。
+    fn random_command(rng: &mut Rng, project: &Project, made: &mut Vec<EntityId>) -> Command {
+        let sheets: Vec<SheetId> = project.sheets.iter().map(|s| s.id).collect();
+        let sheet_id = rng.pick(&sheets).expect("シートは1枚以上");
+        let sheet = project.sheet(sheet_id).unwrap();
+        let here: Vec<EntityId> = made.iter().copied().filter(|id| sheet.entities.contains_key(id)).collect();
+        let target = rng.pick(&here).unwrap_or_else(Uuid::nil);
+        let of_kind = |test: fn(&Entity) -> bool| -> Vec<EntityId> {
+            here.iter().copied().filter(|id| test(&sheet.entities[id])).collect()
+        };
+        let wires = of_kind(|e| matches!(e, Entity::Wire(_)));
+        let terminals = of_kind(
+            |e| matches!(e, Entity::Symbol(s) if crate::terminal_chart::is_terminal_block(&s.symbol_id)),
+        );
+        let wire = rng.pick(&wires).unwrap_or_else(Uuid::nil);
+        let terminal = rng.pick(&terminals).unwrap_or_else(Uuid::nil);
+        let name = |rng: &mut Rng| format!("n{}", rng.below(5));
+        let footprints = of_kind(|e| matches!(e, Entity::Footprint(_)));
+        // 半分はグリッド外の位置と移動量 (足して引くと端数が残る値) にする
+        let off = if rng.below(2) == 0 { 0.1 } else { 0.0 };
+        match rng.below(52) {
+            0..=8 => {
+                let at = Point::new(100.0 + off + rng.step() * 4.0, 100.0 + rng.step() * 4.0);
+                let mut entity = match rng.below(6) {
+                    0 => part("resistor", &format!("R{}", rng.below(9))),
+                    1 => part("terminal_block_4p", &format!("TB{}", rng.below(9))),
+                    2 => leader_note(rng.pick(&here).unwrap_or_else(Uuid::nil)),
+                    3 => Entity::Footprint(Footprint {
+                        id: Uuid::nil(),
+                        at,
+                        w: 25.0,
+                        h: 65.0,
+                        rotation: 0,
+                        reference: format!("K{}", rng.below(9)),
+                        part_no: String::new(),
+                        item_no: None,
+                    }),
+                    _ => sample_wire(),
+                };
+                let id = rng.id();
+                match &mut entity {
+                    Entity::Symbol(e) => (e.id, e.at) = (id, at),
+                    Entity::Text(e) => (e.id, e.at) = (id, at),
+                    Entity::Footprint(e) => e.id = id,
+                    Entity::Wire(e) => (e.id, e.points) = (id, vec![at, at.translated(20.0, 0.0)]),
+                    _ => unreachable!(),
+                }
+                made.push(id);
+                Command::AddEntity { sheet_id, entity }
+            }
+            9 => {
+                let id = (rng.below(2) == 0).then(|| rng.id());
+                add_sheet_command(id)
+            }
+            10 => Command::RemoveSheet { sheet_id },
+            11 => Command::DuplicateSheet { sheet_id, name: None },
+            12 => Command::MoveSheet { sheet_id, index: rng.below(4) },
+            13 => Command::RenameSheet { sheet_id, name: name(rng) },
+            14 => {
+                let title_block = TitleBlock { title: name(rng), ..sheet.title_block.clone() };
+                Command::SetTitleBlock { sheet_id, title_block }
+            }
+            15 => Command::SetSheetAnnotationText { sheet_id, height_mm: (rng.below(2) == 0).then_some(2.5) },
+            16 => Command::SetSheetWireStyle {
+                sheet_id,
+                weight_mm: (rng.below(2) == 0).then_some(0.5),
+                hide_notes: rng.below(2) == 0,
+                symbol_weight_mm: None,
+                vivid_colors: rng.below(2) == 0,
+                hide_numbers: rng.below(2) == 0,
+            },
+            17 => Command::SetSheetPaper { sheet_id, size: PaperSize::A4, orientation: Orientation::Portrait, scale: (rng.below(2) == 0).then_some(5) },
+            18 => Command::SetSheetFrameTemplate { sheet_id, frame_template: (rng.below(2) == 0).then(|| name(rng)) },
+            19..=20 => Command::DeleteEntities { sheet_id, ids: vec![target] },
+            21..=22 => Command::MoveEntities { sheet_id, ids: vec![target, wire], dx: rng.step() + off * 3.0, dy: rng.step() },
+            23 => match sheet.entities.get(&target) {
+                Some(entity) => {
+                    let mut entity = entity.clone();
+                    entity.translate(rng.step(), 0.0);
+                    Command::UpdateEntity { sheet_id, entity }
+                }
+                None => Command::SetWireParts { wire_parts: Vec::new() },
+            },
+            24 => Command::SetMechLink { link: mech_link(target, &name(rng)) },
+            25 => Command::RemoveMechLink {
+                entity_id: rng.pick(&project.mech_links).map_or_else(Uuid::nil, |l| l.entity_id),
+            },
+            26 => Command::SetWireLengths {
+                sheet_id,
+                // 同じ配線を2回指定することもある
+                lengths: (0..2)
+                    .map(|_| WireLength { wire_id: wire, length_m: Some(rng.below(5) as f64), source: Default::default() })
+                    .collect(),
+            },
+            27 => Command::SetWireNumbers {
+                sheet_id,
+                numbers: vec![WireNumber { wire_id: wire, number: Some(name(rng)), fixed: Some(rng.below(2) == 0) }],
+            },
+            28 => Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1, fixed: Vec::new() },
+            29 => Command::SetSimCase {
+                case: SimCase {
+                    id: rng.pick(&project.sim_cases).map_or_else(|| rng.id(), |c| c.id),
+                    name: name(rng),
+                    open_switches: Vec::new(),
+                    overrides: Default::default(),
+                    faults: Vec::new(),
+                    operated: Vec::new(),
+                },
+                at: None,
+            },
+            30 => Command::RemoveSimCase { id: rng.pick(&project.sim_cases).map_or_else(Uuid::nil, |c| c.id) },
+            31 => Command::SetProjectMeta {
+                name: Some(name(rng)),
+                no: Some((rng.below(2) == 0).then(|| name(rng))),
+                company: Some(name(rng)),
+                drawing_no: Some(name(rng)),
+                title: None,
+            },
+            32 => Command::SetFrameTemplate { frame_template: Some(name(rng)) },
+            33..=34 => Command::SetTerminalLevels { sheet_id, entity_id: terminal, levels: 1 + rng.below(3) },
+            35 => Command::RenumberTerminals {
+                sheet_id,
+                entity_id: terminal,
+                start: rng.below(20) as u32,
+                step: 1 + rng.below(2) as u32,
+                prefix: String::new(),
+            },
+            36 => Command::InsertSpareTerminals {
+                sheet_id,
+                entity_id: terminal,
+                after: None,
+                count: 1,
+                renumber_following: true,
+            },
+            37 => {
+                let first = rng.below(30);
+                let numbers = (rng.below(3) > 0).then(|| (first..first + 4).map(|n| n.to_string()).collect());
+                Command::SetTerminalNumbers { sheet_id, entity_id: terminal, numbers }
+            }
+            38 => Command::TransformEntities {
+                sheet_id,
+                ids: vec![target],
+                transform: match rng.below(4) {
+                    0 => crate::transform::Transform::Rotate { pivot: None },
+                    1 => crate::transform::Transform::MirrorX { pivot: None },
+                    2 => crate::transform::Transform::MirrorY { pivot: None },
+                    _ => crate::transform::Transform::Translate { dx: rng.step() + off, dy: rng.step() },
+                },
+                follow_wires: rng.below(2) == 0,
+            },
+            39 => {
+                let (x, y) = (100.0 + rng.step() * 4.0, 100.0 + rng.step() * 4.0);
+                let id = rng.id();
+                made.push(id);
+                Command::AddCable {
+                    sheet_id,
+                    cable: Cable {
+                        id,
+                        reference: name(rng),
+                        part_no: String::new(),
+                        core_count: 0,
+                        sq: 0.75,
+                        points: vec![Point::new(x + 10.0, y - 20.0), Point::new(x + 10.0, y + 20.0)],
+                        cores: Vec::new(),
+                        shield: None,
+                        length_m: None,
+                        run: Vec::new(),
+                    },
+                }
+            }
+            40 => Command::SetSheetXrefStyle { sheet_id, style: XrefStyle::SheetName },
+            41 => Command::SetPlcAssignments { assignments: Vec::new() },
+            42 => Command::SetPlcSheetOptions { options: (rng.below(2) == 0).then(Default::default) },
+            43 => Command::SetTextFont {
+                text_font: (rng.below(2) == 0).then(|| TextFont {
+                    id: "shared".into(),
+                    latin: Default::default(),
+                    pen_mm: None,
+                    spacing: Some(0.9),
+                    stretch: None,
+                }),
+            },
+            44 => Command::SetWireParts {
+                wire_parts: vec![WirePart { part_no: name(rng), color: "red".into(), sq: 0.75, note: String::new() }],
+            },
+            45 => Command::RenumberPanelItems { sheet_id },
+            46 => {
+                let footprint_id = rng.pick(&footprints).unwrap_or_else(Uuid::nil);
+                let numbers =
+                    (0..2).map(|_| PanelItemNumber { footprint_id, item_no: Some(rng.below(9) as u32) }).collect();
+                Command::SetPanelItemNumbers { sheet_id, numbers }
+            }
+            47..=48 => Command::AlignFootprints { sheet_id, ids: footprints, mode: crate::panel::AlignMode::Left },
+            49..=50 => Command::DistributeFootprints {
+                sheet_id,
+                ids: footprints,
+                axis: DimAxis::Horizontal,
+                pitch: (rng.below(2) == 0).then_some(33.3),
+            },
+            _ => Command::SetRevisions {
+                sheet_id,
+                revisions: vec![Revision { mark: name(rng), ..Default::default() }],
+            },
+        }
+    }
+
+    /// Over many generated series of edits, each undo gives back the drawing exactly as it was before that edit and each redo exactly as it was after, ids included, down to the start and back to the end.
+    /// 自動で作った多数の編集の並びで、undoは毎回その編集の前の図面を、redoは後の図面を、idまで同じに戻す。最初まで戻して最後まで進められる。
+    #[test]
+    fn generated_edit_series_undo_to_the_start_and_redo_to_the_end() {
+        let json = |engine: &Engine| serde_json::to_value(engine.project()).unwrap();
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        for series in 0..40 {
+            let mut project = Project::new("generated");
+            project.sheets[0].id = rng.id();
+            let mut engine = Engine::new(project);
+            let mut made = Vec::new();
+            // states[n] = 履歴がn段のときの図面
+            let mut states = vec![json(&engine)];
+            for step in 0..60 {
+                let count = if rng.below(8) == 0 { 2 + rng.below(3) } else { 1 };
+                let commands: Vec<Command> =
+                    (0..count).map(|_| random_command(&mut rng, engine.project(), &mut made)).collect();
+                let kept = engine.project.sheets.len();
+                if kept == 1 && commands.iter().any(|c| matches!(c, Command::RemoveSheet { .. })) {
+                    continue;
+                }
+                let described = format!("series {series} step {step}: {commands:?}");
+                let before = json(&engine);
+                let depth = engine.undo_depth();
+                if engine.execute_batch(commands, EditOrigin::User).is_err() {
+                    assert_eq!(json(&engine), before, "断った編集は何も変えない: {described}");
+                    continue;
+                }
+                if engine.undo_depth() == depth {
+                    continue;
+                }
+                states.truncate(depth + 1);
+                states.push(json(&engine));
+                // ときどき戻して進め、そのまま次の編集を重ねる
+                if rng.below(6) == 0 {
+                    engine.undo().unwrap_or_else(|e| panic!("{e}: {described}"));
+                    assert_eq!(json(&engine), states[depth], "undo: {described}");
+                    if rng.below(2) == 0 {
+                        engine.redo().unwrap_or_else(|e| panic!("{e}: {described}"));
+                        assert_eq!(json(&engine), states[depth + 1], "redo: {described}");
+                    }
+                }
+            }
+            // 上のundoで残ったredoは、次の確認の範囲に含めない
+            let end = engine.undo_depth();
+            for depth in (0..end).rev() {
+                engine.undo().unwrap_or_else(|e| panic!("{e}: series {series} depth {depth}"));
+                assert_eq!(json(&engine), states[depth], "series {series} undo to {depth}");
+            }
+            for depth in 1..=end {
+                engine.redo().unwrap_or_else(|e| panic!("{e}: series {series} depth {depth}"));
+                assert_eq!(json(&engine), states[depth], "series {series} redo to {depth}");
+            }
+        }
     }
 }

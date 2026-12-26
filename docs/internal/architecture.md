@@ -207,6 +207,12 @@ redo()       ─► その逆
 revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複排除キー)
 ```
 
+- undo/redo は復元モードで適用する。形の検査(シートや要素があるか、idが空いているか)はするが、図面のほかの内容と突き合わせる検査(引き出し先の有無、消える段への結線など)と値の範囲の検査はしない。以前図面にあった状態は、必ずもう一度受け入れる
+- 作るコマンドの生成値は履歴に残る。`add_sheet` の `id` はエンジンが実行の前に埋め、redo は undo が返した逆コマンド(`restore_sheet` など、値をすべて持つ)を適用するので、idは変わらない
+- 計算で戻すと端数が残る値(移動の座標、段数を変えた端子台の位置)は、逆コマンド(`restore_moved`、`restore_terminal_attrs`)が元の値を持ち、undo/redo ではその値をそのまま書く。`revert_range` では後の編集を残すため、差分だけを戻す
+- 復元モードでも戻せない undo は不具合で、`CoreError::HistoryCorrupt` を返して undo 履歴を空にする(下の段はその状態を前提にするため)。図面と redo 履歴はそのまま
+- `revert_range` は後入れ先出しではないので、状態の衝突に加えて、戻すと指す相手の無い参照や同じ名前の計算ケースが増える場合も `RevertConflict` にする
+
 ## 6. 変更レシピ(よくある修正はどこupdate)
 
 | やりたいこと | 触る場所(順) |
@@ -220,8 +226,21 @@ revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複
 | 新しいTauri IPC | `src-tauri/src/lib.rs`に`#[tauri::command]`+invoke_handler登録+`src/ipc.ts`両実装(invoke/HTTP) |
 | 新しいUIパネル/画面 | **先に`MadakeCAD.pen`でデザイン**(不足部品はDSボードへ)→ design-system.md記載 → コンポーネント+ストア実装 → ブラウザ(1420)で実機検証 |
 | 出力(SVG/PDF)の見た目 | `svg.rs`(正)+画面側は`renderer.ts`(両者は同じルールを二重実装。片方だけ変えない) |
-| `.mdkproj`のフィールド追加 | `model.rs`(serde default必須)→`format_version`検討→`io.rs`→ TS型(`ipc.ts`) |
+| `.mdkproj`のフィールド追加 | `model.rs`(serde default必須)→`format_version`を上げるなら下の「6.1 版上げの段を足す」→ TS型(`ipc.ts`) |
 | 部品DBの列追加 | `parts.rs`: SCHEMA_VERSION++、CREATE文とmigrate()、Part構造体、テスト |
+
+### 6.1 版上げの段を足す
+
+読み込み(`io.rs`の`load_project`)は次の順に進む: 版の確認(新しいファイルは断る)→ JSONを`serde_json::Value`に読む → 版が後の段の`raw`を順に実行 → `Project`へ読み込む → `typed`を順に実行 → 版番号を現行にする。`raw`を持つ段が1つも残っていないファイルは、`Value`を作らずに文字列から直接`Project`へ読み込む(大きい図面の時間とメモリーを増やさない)。
+
+1. `model.rs`の`FORMAT_VERSION`を1つ上げ、説明コメントに互換性を書く
+2. `io.rs`の`MIGRATION_STEPS`の末尾に段を1つ足す。項目を足すだけなら`added(版, "説明")`。表に抜けがあるとテストが失敗する
+3. 形を変える(名前・場所・型)なら`raw: fn(&mut Value, &mut Vec<String>)`。ネットやシンボルの種類など導き出す情報が要るなら`typed: fn(&mut Project, &mut Vec<String>)`。`typed`が読む古い項目は「読むが書かない」項目として型に残し、`typed`が空にする。読む段が無くなったら、後の版の`raw`で消す
+4. `typed`が使ってよいのは図面と同梱のシンボルライブラリだけ(利用者のフォルダ・部品DB・ネットワークは使わない)
+5. 置き場の無い値は消さず、2番目の引数へ文章で書き出す。`load_project_with_notes`が`migration_notes`として返す。現在は図面に保存せず画面にも出さないため、**このまま使うと知らせは次の保存で失われる**。最初にこれを使う段のコミットで、`Project.migration_notes`への保存(同じ版上げに含める)、表示、`DismissMigrationNotes`(設計書の5節と「Commands」)を必ず一緒に足す
+6. 既にある内容の意味や置き場が変わる段は`changes_meaning: true`にする。変換した図面の最初の保存で、古いファイルが`<名前>.v<旧版>.mdkproj.bak`としても残る(次の保存では上書きしない)。内容の違う同名の写しがあれば`<名前>.v<旧版>-2.mdkproj.bak`のように番号を足す
+7. `raw`を通る読み込みでは、同じ項目が2回書かれたファイルの後の値が黙って残る(直接読む経路では断る)。`raw`は、項目が無い場合と型が違う場合にもpanicせず`Err`を返す
+8. 前の版のファイルを`tests/fixtures/`に置き、開いた内容を確かめるテストを書く
 
 ## 7. テストの置き場所
 
