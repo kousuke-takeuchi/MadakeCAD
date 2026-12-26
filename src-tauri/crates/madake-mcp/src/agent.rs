@@ -15,7 +15,7 @@ use std::sync::Arc;
 use madake_agent::{
     AgentManager, AppSettings, Conversation, DocBridge, DocState, RevertError, RevertReport,
 };
-use madake_core::{sheet_symbol_defs, Entity, Patch};
+use madake_core::{Entity, Patch};
 use uuid::Uuid;
 
 use crate::session::{DocumentSource, FilesGuard};
@@ -44,6 +44,10 @@ impl DocBridge for SharedDocBridge {
 
     fn end_agent_turn(&self) {
         self.0.end_agent_turn();
+    }
+
+    fn cancel_agent_calls(&self) {
+        self.0.cancel_agent_calls();
     }
 
     fn revert_agent_edits(
@@ -505,8 +509,8 @@ pub fn drawing_context(doc: &SharedDoc) -> String {
 /// どのシートを表示しているかはUIしか知らないので、送信する側が渡す。
 /// 省略・もう無いidは先頭シートになる。
 pub fn drawing_context_for(doc: &SharedDoc, active_sheet: Option<Uuid>) -> String {
-    let engine = doc.engine.lock().unwrap();
-    let project = engine.project();
+    let snapshot = doc.snapshot();
+    let project = &*snapshot.project;
     let mut out = String::new();
     out.push_str(
         "あなたはMadakeCAD(産業用電気図面CAD)に組み込まれた図面編集エージェントです。\
@@ -515,7 +519,7 @@ pub fn drawing_context_for(doc: &SharedDoc, active_sheet: Option<Uuid>) -> Strin
 
     out.push_str("## 現在の図面\n");
     out.push_str(&format!("- プロジェクト名: {}\n", project.name));
-    out.push_str(&format!("- リビジョン: {}\n", engine.revision()));
+    out.push_str(&format!("- リビジョン: {}\n", snapshot.revision));
     let active = active_sheet
         .and_then(|id| project.sheet(id))
         .or_else(|| project.sheets.first());
@@ -525,7 +529,7 @@ pub fn drawing_context_for(doc: &SharedDoc, active_sheet: Option<Uuid>) -> Strin
                 "- アクティブシート: {} ({})\n",
                 active.id, active.name
             ));
-            let nets = madake_core::netlist::extract_netlist(active, &sheet_symbol_defs(active));
+            let nets = doc.netlist_of(&snapshot, Some(active.id)).unwrap_or_default();
             out.push_str(&format!(
                 "- アクティブシートのネット数: {} / エンティティ数: {}\n",
                 nets.len(),
@@ -556,7 +560,8 @@ pub fn drawing_context_for(doc: &SharedDoc, active_sheet: Option<Uuid>) -> Strin
         ));
     }
 
-    out.push_str(&verification_summary(project));
+    let diagnostics = doc.verify_report_of(&snapshot, None).map(|r| r.diagnostics.clone()).unwrap_or_default();
+    out.push_str(&verification_summary(&diagnostics));
 
     out.push_str(
         "\n## 座標系\n\
@@ -583,10 +588,9 @@ const CONTEXT_DIAGNOSTICS: usize = 3;
 ///
 /// エージェントが「今どこが壊れているか」を最初から知っている状態にするための行。
 /// 全件は`run_verification`で取り直させる(ここに全部並べるとプロンプトが膨らむ)。
-fn verification_summary(project: &madake_core::model::Project) -> String {
+fn verification_summary(diags: &[madake_core::verify::Diagnostic]) -> String {
     use madake_core::verify::Severity;
 
-    let diags = madake_core::verify::verify_project(project);
     let count = |severity: Severity| diags.iter().filter(|d| d.severity == severity).count();
     let (errors, warnings, infos) = (
         count(Severity::Error),

@@ -83,6 +83,9 @@ pub trait DocBridge: Send + Sync + 'static {
     fn begin_agent_turn(&self) {}
     /// ターン実行が終わったことを知らせる(中断時も必ず呼ばれる)。
     fn end_agent_turn(&self) {}
+    /// ターンが中断されたことを知らせる。中断の時点の履歴の深さを読む**前に**呼ぶ。
+    /// 計算中のツールの編集を、このあと図面へ入れないため (入ると、ターンの範囲の外になり元に戻せない)。
+    fn cancel_agent_calls(&self) {}
 
     /// revisionと深さの組。両方を1回のロックで取れるなら上書きすること。
     fn state(&self) -> DocState {
@@ -752,6 +755,7 @@ impl AgentManager {
                 return false;
             };
             handle.abort();
+            self.doc.cancel_agent_calls();
             let doc_state = self.doc.state();
             let applied = state.conversation_mut(conversation_id).and_then(|c| {
                 c.touch();

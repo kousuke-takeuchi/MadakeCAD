@@ -231,6 +231,10 @@ interface TerminalsState {
   selected: string[];
   /** 直前の端子台チェックの結果。未実行ならnull。 */
   diagnostics: Diagnostic[] | null;
+  /** 頼んだ順の番号 (古い応答を捨てる)。 */
+  chartRun: number;
+  blocksRun: number;
+  checkRun: number;
   loading: boolean;
   busy: boolean;
   error: string | null;
@@ -253,6 +257,9 @@ export const useTerminalsStore = defineStore("terminals", {
     chart: null,
     selected: [],
     diagnostics: null,
+    chartRun: 0,
+    blocksRun: 0,
+    checkRun: 0,
     loading: false,
     busy: false,
     error: null,
@@ -432,7 +439,7 @@ export const useTerminalsStore = defineStore("terminals", {
       this.sheetId = resume ? resume.sheetId : sheetId;
       this.entityId = resume?.entityId ?? null;
       this.selected = resume ? [...resume.selected] : [];
-      this.diagnostics = null;
+      this.discardCheck();
       this.error = null;
       this.open = true;
       await this.reloadBlocks();
@@ -440,30 +447,42 @@ export const useTerminalsStore = defineStore("terminals", {
 
     /** 端子台一覧を読み直し、表示中の端子台 (無ければ先頭) のチャートを取り直す。 */
     async reloadBlocks() {
+      const run = ++this.blocksRun;
       this.loading = true;
       try {
-        this.blocks = await ipc.listTerminalBlocks(this.sheetId);
+        const blocks = await ipc.listTerminalBlocks(this.sheetId);
+        if (run !== this.blocksRun) return;
+        this.blocks = blocks;
         const keep = this.blocks.some((b) => b.entity_id === this.entityId);
         const next = keep ? this.entityId : (this.blocks[0]?.entity_id ?? null);
         this.entityId = next;
         await this.reloadChart();
       } catch (e) {
-        this.error = String(e);
+        if (run === this.blocksRun) this.error = String(e);
       } finally {
-        this.loading = false;
+        if (run === this.blocksRun) this.loading = false;
       }
     },
 
     /** 表示中の端子台のチャートを読み直す。 */
     async reloadChart() {
-      this.chart = this.entityId ? await ipc.getTerminalChart(this.entityId) : null;
+      const run = ++this.chartRun;
+      const chart = this.entityId ? await ipc.getTerminalChart(this.entityId) : null;
+      // 応答は頼んだ順に届くとは限らないので、後から頼んだ分があれば捨てる
+      if (run === this.chartRun) this.chart = chart;
+    },
+
+    /** チェック結果を捨てる。実行中のチェックの応答も使わない。 */
+    discardCheck() {
+      this.checkRun++;
+      this.diagnostics = null;
     },
 
     /** 別の端子台へ切り替える (選択と直前のチェック結果は捨てる)。 */
     async selectBlock(entityId: string) {
       this.entityId = entityId;
       this.selected = [];
-      this.diagnostics = null;
+      this.discardCheck();
       this.error = null;
       // 一覧 (極数・段数など) も併せて読み直す。チャートだけを取り直すと、切り替えている間に
       // 他の編集で一覧側の情報 (Lv列の要不要など) が古いままになりうる (フェーズ6の積み残し)
@@ -986,19 +1005,24 @@ export const useTerminalsStore = defineStore("terminals", {
       reveal(target);
     },
 
-    /** 端子台チェックを実行する (未結線の端子・不正なジャンパ)。 */
+    /**
+     * 端子台チェックを実行する (未結線の端子・不正なジャンパ)。
+     * 結果が無いときはnull (失敗は`error`へ。途中で図面や表示が変わったときは`error`もnull)。
+     */
     async runCheck(): Promise<Diagnostic[] | null> {
       if (!this.entityId) return null;
       this.error = null;
+      const run = ++this.checkRun;
       try {
         // バックエンドの返す形が変わっても (一覧を包む、説明文が無い) 指摘を表示できるようにそろえる
         const diags = normalizeDiagnostics(await ipc.checkTerminalBlock(this.entityId));
+        if (run !== this.checkRun) return null;
         this.diagnostics = [...diags].sort(
           (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
         );
         return this.diagnostics;
       } catch (e) {
-        this.error = String(e);
+        if (run === this.checkRun) this.error = String(e);
         return null;
       }
     },
@@ -1013,18 +1037,21 @@ export const useTerminalsStore = defineStore("terminals", {
     async refresh() {
       if (!this.open || this.busy) return;
       this.selected = [];
-      this.diagnostics = null;
+      this.discardCheck();
       await this.reloadBlocks();
     },
 
     close() {
+      this.blocksRun++;
+      this.chartRun++;
+      this.loading = false;
       this.open = false;
       this.resume = null;
       this.chart = null;
       this.blocks = [];
       this.entityId = null;
       this.selected = [];
-      this.diagnostics = null;
+      this.discardCheck();
       this.error = null;
     },
   },

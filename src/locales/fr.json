@@ -883,6 +883,7 @@
     "jumperAddedLog": "Éditeur de bornier : pont {jumper} ajouté à {reference} (annuler avec Cmd+Z)",
     "jumperRemovedLog": "Éditeur de bornier : ponts des bornes {terminals} de {reference} supprimés (annuler avec Cmd+Z)",
     "checkLog": "Éditeur de bornier : {reference} vérifié. Résultat : {result}",
+    "checkStaleLog": "Éditeur de bornier : le dessin a changé pendant la vérification de {reference}, aucun résultat n’est donc affiché. Relancez la vérification",
     "chartLog": "Éditeur de bornier : tableau de {reference} ({count} ligne(s)) écrit dans {path}",
     "diagramLog": "Éditeur de bornier : schéma de raccordement de {reference} ({count} page(s)) écrit dans {path}",
     "sort": {

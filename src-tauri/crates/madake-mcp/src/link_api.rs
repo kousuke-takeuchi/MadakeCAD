@@ -23,6 +23,7 @@ use serde::Deserialize;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use uuid::Uuid;
 
+use crate::derived::Caller;
 use crate::{SharedDoc, SharedParts};
 
 type ApiError = (StatusCode, String);
@@ -31,14 +32,29 @@ fn bad_request(msg: impl std::fmt::Display) -> ApiError {
     (StatusCode::BAD_REQUEST, msg.to_string())
 }
 
-async fn get_project(State(doc): State<SharedDoc>) -> Json<serde_json::Value> {
-    let engine = doc.engine.lock().unwrap();
-    Json(serde_json::json!({
-        "revision": engine.revision(),
-        "project": engine.project(),
-        "can_undo": engine.can_undo(),
-        "can_redo": engine.can_redo(),
-    }))
+/// 時間のかかる読み取りを、非同期ランタイムを止めないスレッドで行う ([`SharedDoc::calculate`])。
+async fn off_runtime<T: Send + 'static>(
+    doc: SharedDoc,
+    work: impl FnOnce(SharedDoc) -> Result<T, String> + Send + 'static,
+) -> Result<T, ApiError> {
+    doc.calculate(Caller::Api, work).await.and_then(|done| done).map_err(bad_request)
+}
+
+async fn get_project(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, |doc| {
+        // 画面が編集後に持っている「元に戻す」の可否と同じ時点の値にするため、写しと一緒に取る
+        let (project, revision, can_undo, can_redo) = {
+            let engine = doc.engine.lock().unwrap();
+            (engine.snapshot(), engine.revision(), engine.can_undo(), engine.can_redo())
+        };
+        Ok(Json(serde_json::json!({
+            "revision": revision,
+            "project": &*project,
+            "can_undo": can_undo,
+            "can_redo": can_redo,
+        })))
+    })
+    .await
 }
 
 /// 部品挿入に並ぶ全シンボル = 同梱 + ユーザーの`~/MadakeCAD/symbols`(ユーザーが後ろ)。
@@ -115,15 +131,7 @@ async fn get_netlist(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let sheet = match q.sheet_id {
-        Some(id) => engine.project().sheet(id),
-        None => engine.project().sheets.first(),
-    }
-    .ok_or_else(|| bad_request("sheet not found"))?;
-    Ok(Json(serde_json::json!(
-        madake_core::netlist::extract_netlist(sheet, &sheet_symbol_defs(sheet))
-    )))
+    off_runtime(doc, move |doc| Ok(Json(serde_json::json!(*doc.netlist(q.sheet_id)?)))).await
 }
 
 /// シートに描く線番 (印刷と同じまとまり)。画面の描画用。
@@ -131,16 +139,7 @@ async fn get_wire_numbers(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let sheet = {
-        let engine = doc.engine.lock().unwrap();
-        match q.sheet_id {
-            Some(id) => engine.project().sheet(id),
-            None => engine.project().sheets.first(),
-        }
-        .ok_or_else(|| bad_request("sheet not found"))?
-        .clone()
-    };
-    Ok(Json(serde_json::json!(madake_core::number_table::number_labels(&sheet, &sheet_symbol_defs(&sheet)))))
+    off_runtime(doc, move |doc| Ok(Json(serde_json::json!(*doc.wire_number_labels(q.sheet_id)?)))).await
 }
 
 #[derive(Deserialize)]
@@ -446,38 +445,42 @@ struct PlcModuleQuery {
 }
 
 /// 図面に置かれているPLC I/Oモジュールの一覧 (参照記号・点数・入出力の種別)。
-async fn get_plc_modules(State(doc): State<SharedDoc>) -> Json<serde_json::Value> {
-    let engine = doc.engine.lock().unwrap();
-    Json(serde_json::json!({
-        "modules": madake_core::plc::plc_modules(engine.project())
-    }))
+async fn get_plc_modules(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let project = doc.snapshot().project;
+        Ok(Json(serde_json::json!({ "modules": madake_core::plc::plc_modules(&project) })))
+    })
+    .await
 }
 
 /// PLC I/O割付表 (接続先・線番は図面から読んだ値)。`module_ref`で1モジュールに絞れる。
 async fn get_plc_assignments(
     State(doc): State<SharedDoc>,
     Query(q): Query<PlcModuleQuery>,
-) -> Json<serde_json::Value> {
-    let engine = doc.engine.lock().unwrap();
-    let project = engine.project();
-    let refs = match q.module_ref {
-        Some(r) => vec![r],
-        None => madake_core::plc::assigned_module_refs(project),
-    };
-    let modules: Vec<serde_json::Value> = refs
-        .iter()
-            .zip(madake_core::plc::plc_points_of(project, &refs))
-        .map(|(module_ref, points)| {
-            serde_json::json!({
-                "module_ref": module_ref,
-                "points": points,
-            })
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        doc.compute(&doc.snapshot(), |project| {
+            let refs = match q.module_ref {
+                Some(r) => vec![r],
+                None => madake_core::plc::assigned_module_refs(project),
+            };
+            let modules: Vec<serde_json::Value> = refs
+                .iter()
+                .zip(madake_core::plc::plc_points_of(project, &refs))
+                .map(|(module_ref, points)| {
+                    serde_json::json!({
+                        "module_ref": module_ref,
+                        "points": points,
+                    })
+                })
+                .collect();
+            Ok(Json(serde_json::json!({
+                "assignments": project.plc_assignments,
+                "modules": modules,
+            })))
         })
-        .collect();
-    Json(serde_json::json!({
-        "assignments": project.plc_assignments,
-        "modules": modules,
-    }))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -694,19 +697,13 @@ async fn post_export_dxf(
     State(doc): State<SharedDoc>,
     Json(body): Json<ExportSvgBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let project = engine.project();
-    let sheet = match body.sheet_id {
-        Some(id) => project.sheet(id),
-        None => project.sheets.first(),
-    }
-    .ok_or_else(|| bad_request("sheet not found"))?;
-    let sheet_id = sheet.id;
-    let (dxf, report) =
-        madake_core::dxf::project_sheet_to_dxf(project, sheet_id, &sheet_symbol_defs(sheet))
-            .ok_or_else(|| bad_request("sheet not found"))?;
-    std::fs::write(&body.path, dxf).map_err(bad_request)?;
-    Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
+        let (dxf, report) = doc.sheet_dxf(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        std::fs::write(&body.path, dxf).map_err(|e| e.to_string())?;
+        Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
+    })
+    .await
 }
 
 /// シートをKiCad回路図 (.kicad_sch) で書き出す。
@@ -714,34 +711,26 @@ async fn post_export_kicad(
     State(doc): State<SharedDoc>,
     Json(body): Json<ExportSvgBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let project = engine.project();
-    let sheet = match body.sheet_id {
-        Some(id) => project.sheet(id),
-        None => project.sheets.first(),
-    }
-    .ok_or_else(|| bad_request("sheet not found"))?;
-    let (sch, report) = madake_core::kicad::export_kicad_sch(sheet, &sheet_symbol_defs(sheet));
-    std::fs::write(&body.path, sch).map_err(bad_request)?;
-    Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
+        let (sch, report) = doc.sheet_kicad(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        std::fs::write(&body.path, sch).map_err(|e| e.to_string())?;
+        Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
+    })
+    .await
 }
 
 async fn post_export_svg(
     State(doc): State<SharedDoc>,
     Json(body): Json<ExportSvgBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let project = engine.project();
-    let sheet = match body.sheet_id {
-        Some(id) => project.sheet(id),
-        None => project.sheets.first(),
-    }
-    .ok_or_else(|| bad_request("sheet not found"))?;
-    // プロジェクト文脈で描くとネットラベルにシート間クロスリファレンスが入る
-    let svg = madake_core::svg::project_sheet_to_svg(project, sheet.id, &sheet_symbol_defs(sheet))
-        .ok_or_else(|| bad_request("sheet not found"))?;
-    std::fs::write(&body.path, svg).map_err(bad_request)?;
-    Ok(Json(serde_json::json!({ "written": body.path })))
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
+        let svg = doc.sheet_svg(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        std::fs::write(&body.path, svg).map_err(|e| e.to_string())?;
+        Ok(Json(serde_json::json!({ "written": body.path })))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -759,17 +748,11 @@ async fn post_simulate_op(
     State(doc): State<SharedDoc>,
     Json(body): Json<SimulateBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let sheet = match body.sheet_id {
-        Some(id) => engine.project().sheet(id),
-        None => engine.project().sheets.first(),
-    }
-    .ok_or_else(|| bad_request("sheet not found"))?;
-    let options = madake_core::sim::options_for_case(engine.project(), Some(sheet.id), body.case_id, body.options)
-        .map_err(bad_request)?;
-    let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &options)
-        .map_err(bad_request)?;
-    Ok(Json(serde_json::json!(AtRevision { revision: engine.revision(), result })))
+    off_runtime(doc, move |doc| {
+        let (revision, result) = doc.simulate(body.sheet_id, body.case_id, body.options)?;
+        Ok(Json(serde_json::json!(AtRevision { revision, result })))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -792,22 +775,14 @@ async fn post_route_reroute(
         options.route = route;
     }
     options.route.validate().map_err(bad_request)?;
-    let sheet_id = match body.sheet_id {
-        Some(id) => id,
-        None => doc
-            .engine
-            .lock()
-            .unwrap()
-            .project()
-            .sheets
-            .first()
-            .map(|s| s.id)
-            .ok_or_else(|| bad_request("sheet not found"))?,
-    };
-    let reply = doc
-        .reroute_wires(sheet_id, &options, madake_core::EditOrigin::Mcp)
-        .map_err(bad_request)?;
-    Ok(Json(reply))
+    off_runtime(doc, move |doc| {
+        let sheet_id = match body.sheet_id {
+            Some(id) => id,
+            None => crate::sheet_of(&doc.snapshot().project, None)?.id,
+        };
+        doc.reroute_wires(sheet_id, &options, madake_core::EditOrigin::Mcp).map(Json)
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -824,22 +799,14 @@ async fn post_route_arrange(
     // 設定はロックを取る前に確かめる (使えない値は400)
     let options = body.options.unwrap_or_default();
     options.validate().map_err(bad_request)?;
-    let sheet_id = match body.sheet_id {
-        Some(id) => id,
-        None => doc
-            .engine
-            .lock()
-            .unwrap()
-            .project()
-            .sheets
-            .first()
-            .map(|s| s.id)
-            .ok_or_else(|| bad_request("sheet not found"))?,
-    };
-    let reply = doc
-        .arrange_sheet(sheet_id, &options, madake_core::EditOrigin::Mcp)
-        .map_err(bad_request)?;
-    Ok(Json(reply))
+    off_runtime(doc, move |doc| {
+        let sheet_id = match body.sheet_id {
+            Some(id) => id,
+            None => crate::sheet_of(&doc.snapshot().project, None)?.id,
+        };
+        doc.arrange_sheet(sheet_id, &options, madake_core::EditOrigin::Mcp).map(Json)
+    })
+    .await
 }
 
 /// 機能シートの下書き (MCPツール `draft_function_sheet` と同じ本体・同じ返り値)。1回の編集でundo一発。
@@ -850,10 +817,10 @@ async fn post_draft_function_sheet(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let params: crate::DraftFunctionSheetParams =
         serde_json::from_value(body).map_err(|e| bad_request(format!("invalid draft request: {e}")))?;
-    let reply = doc
-        .draft_function_sheet(&params.source_path, &params.request, madake_core::EditOrigin::Mcp)
-        .map_err(bad_request)?;
-    Ok(Json(reply))
+    off_runtime(doc, move |doc| {
+        doc.draft_function_sheet(&params.source_path, &params.request, madake_core::EditOrigin::Mcp).map(Json)
+    })
+    .await
 }
 
 /// 下書きの検算 (MCPツール `check_function_sheets` と同じ本体・同じ返り値)。何も変えない。
@@ -863,29 +830,23 @@ async fn post_draft_check(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let params: crate::CheckFunctionSheetsParams =
         serde_json::from_value(body).map_err(|e| bad_request(format!("invalid check request: {e}")))?;
-    let check = doc
-        .check_function_sheets(&params.source_path, &params.ignore_references)
-        .map_err(bad_request)?;
-    Ok(Json(serde_json::json!(check)))
+    off_runtime(doc, move |doc| {
+        let check = doc.check_function_sheets(&params.source_path, &params.ignore_references)?;
+        Ok(Json(serde_json::json!(check)))
+    })
+    .await
 }
 
 async fn get_verify(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let project = engine.project();
     // シート指定なし=プロジェクト全体。ネットラベル関連はシートを跨いだ統合ネットで評価する
-    let diags = match q.sheet_id {
-        Some(id) => {
-            let sheet = project
-                .sheet(id)
-                .ok_or_else(|| bad_request("sheet not found"))?;
-            madake_core::verify::verify_sheet(sheet, &sheet_symbol_defs(sheet))
-        }
-        None => madake_core::verify::verify_project(project),
-    };
-    Ok(Json(serde_json::json!(diags)))
+    off_runtime(doc, move |doc| {
+        let (_, report) = doc.verify_report(q.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        Ok(Json(serde_json::json!(report.diagnostics)))
+    })
+    .await
 }
 
 /// 検証やシミュレーションの結果に、計算したときの図面のrevisionを添えたもの。画面はこの番号と手元の図面の
@@ -901,20 +862,12 @@ pub struct AtRevision<T> {
 async fn get_verify_report(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
-) -> Result<Json<AtRevision<madake_core::verify::VerifyReport>>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let project = engine.project();
-    let revision = engine.revision();
-    let report = match q.sheet_id {
-        Some(id) => {
-            let sheet = project
-                .sheet(id)
-                .ok_or_else(|| bad_request("sheet not found"))?;
-            madake_core::verify::verify_sheet_report(sheet, &sheet_symbol_defs(sheet))
-        }
-        None => madake_core::verify::verify_project_report(project),
-    };
-    Ok(Json(AtRevision { revision, result: report }))
+) -> Result<Json<AtRevision<Arc<madake_core::verify::VerifyReport>>>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let (revision, result) = doc.verify_report(q.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        Ok(Json(AtRevision { revision, result }))
+    })
+    .await
 }
 
 /// 図面の整い具合 (配線交差数・ラベル/シンボルの重なり数・グリッド外の点数) と、
@@ -923,34 +876,25 @@ async fn get_tidy_metrics(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<madake_core::tidy::TidyReport>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let sheet = match q.sheet_id {
-        Some(id) => engine.project().sheet(id),
-        None => engine.project().sheets.first(),
-    }
-    .ok_or_else(|| bad_request("sheet not found"))?;
-    Ok(Json(madake_core::tidy::tidy_report(
-        sheet,
-        &sheet_symbol_defs(sheet),
-    )))
+    off_runtime(doc, move |doc| {
+        let project = doc.snapshot().project;
+        let sheet = crate::sheet_of(&project, q.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        Ok(Json(madake_core::tidy::tidy_report(sheet, &sheet_symbol_defs(sheet))))
+    })
+    .await
 }
 
 async fn post_export_pdf(
     State(doc): State<SharedDoc>,
     Json(body): Json<ExportSvgBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let project = engine.project();
-    let sheet = match body.sheet_id {
-        Some(id) => project.sheet(id),
-        None => project.sheets.first(),
-    }
-    .ok_or_else(|| bad_request("sheet not found"))?;
-    let pdf = madake_core::pdf::project_sheet_to_pdf(project, sheet.id, &sheet_symbol_defs(sheet))
-        .ok_or_else(|| bad_request("sheet not found"))?
-        .map_err(bad_request)?;
-    std::fs::write(&body.path, pdf).map_err(bad_request)?;
-    Ok(Json(serde_json::json!({ "written": body.path })))
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
+        let pdf = doc.sheet_pdf(body.sheet_id)?;
+        std::fs::write(&body.path, pdf).map_err(|e| e.to_string())?;
+        Ok(Json(serde_json::json!({ "written": body.path })))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -974,32 +918,32 @@ async fn post_export_pdf_book(
     State(api): State<DocPartsApi>,
     Json(body): Json<ExportPdfBookBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = api.doc.engine.lock().unwrap();
-    let options = madake_core::pdf::PdfBookOptions {
-        include_reports: body
-            .include_reports
-            .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
-        cover: body.cover,
-    };
-    let catalog = crate::bom_catalog(engine.project(), &api.parts);
-    let svgs = madake_core::pdf::project_pdf_pages_with(engine.project(), &options, &catalog);
-    let pages = svgs.len();
-    let pdf = madake_core::pdf::svgs_to_pdf(&svgs).map_err(bad_request)?;
-    std::fs::write(&body.path, pdf).map_err(bad_request)?;
-    Ok(Json(
-        serde_json::json!({ "written": body.path, "pages": pages }),
-    ))
+    off_runtime(api.doc, move |doc| {
+        let _order = doc.lock_exports();
+        let options = madake_core::pdf::PdfBookOptions {
+            include_reports: body
+                .include_reports
+                .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
+            cover: body.cover,
+        };
+        let (pdf, pages) = doc.pdf_book(&api.parts, &options)?;
+        std::fs::write(&body.path, pdf).map_err(|e| e.to_string())?;
+        Ok(Json(serde_json::json!({ "written": body.path, "pages": pages })))
+    })
+    .await
 }
 
 /// 端子台エディタ・帳票の対象選択に出す端子台の一覧。`sheet_id`でシートを絞れる。
 async fn get_terminals(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
-) -> Json<serde_json::Value> {
-    let engine = doc.engine.lock().unwrap();
-    Json(serde_json::json!(
-        madake_core::terminal_chart::terminal_block_infos(engine.project(), q.sheet_id)
-    ))
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        doc.compute(&doc.snapshot(), |project| {
+            Ok(Json(serde_json::json!(madake_core::terminal_chart::terminal_block_infos(project, q.sheet_id))))
+        })
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -1035,19 +979,21 @@ async fn get_search(
             })
             .collect::<Result<Vec<_>, _>>()?,
     };
-    let engine = doc.engine.lock().unwrap();
-    let hits = madake_core::search::search_project(engine.project(), &q.q, &kinds);
-    Ok(Json(
-        serde_json::json!({ "count": hits.len(), "hits": hits }),
-    ))
+    off_runtime(doc, move |doc| {
+        let project = doc.snapshot().project;
+        let hits = madake_core::search::search_project(&project, &q.q, &kinds);
+        Ok(Json(serde_json::json!({ "count": hits.len(), "hits": hits })))
+    })
+    .await
 }
 
 /// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
-async fn get_devices(State(doc): State<SharedDoc>) -> Json<serde_json::Value> {
-    let engine = doc.engine.lock().unwrap();
-    Json(serde_json::json!({
-        "devices": madake_core::search::device_tree(engine.project())
-    }))
+async fn get_devices(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let project = doc.snapshot().project;
+        Ok(Json(serde_json::json!({ "devices": madake_core::search::device_tree(&project) })))
+    })
+    .await
 }
 
 /// 端子台1つのチャート (端子ごとの行・ジャンパ)。端子台でなければ400。
@@ -1055,22 +1001,29 @@ async fn get_terminal_chart(
     State(doc): State<SharedDoc>,
     Query(q): Query<EntityQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    let chart =
-        madake_core::terminal_chart::terminal_chart_in_project(engine.project(), q.entity_id)
-            .ok_or_else(|| bad_request("terminal block not found"))?;
-    Ok(Json(serde_json::json!(chart)))
+    off_runtime(doc, move |doc| {
+        doc.compute(&doc.snapshot(), |project| {
+            let chart = madake_core::terminal_chart::terminal_chart_in_project(project, q.entity_id)
+                .ok_or_else(|| "terminal block not found".to_string())?;
+            Ok(Json(serde_json::json!(chart)))
+        })
+    })
+    .await
 }
 
 /// 端子台チェック (未結線の端子・不正なジャンパ)。
 async fn get_terminal_check(
     State(doc): State<SharedDoc>,
     Query(q): Query<EntityQuery>,
-) -> Json<serde_json::Value> {
-    let engine = doc.engine.lock().unwrap();
-    Json(serde_json::json!(
-        madake_core::terminal_chart::check_terminal_block_in_project(engine.project(), q.entity_id)
-    ))
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        doc.compute(&doc.snapshot(), |project| {
+            Ok(Json(serde_json::json!(
+                madake_core::terminal_chart::check_terminal_block_in_project(project, q.entity_id)
+            )))
+        })
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -1091,44 +1044,37 @@ async fn post_export_report(
     State(api): State<DocPartsApi>,
     Json(body): Json<ExportReportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = api.doc.engine.lock().unwrap();
-    let catalog = crate::bom_catalog(engine.project(), &api.parts);
-    let (bytes, count) = madake_core::report_sheet::report_bytes_with(
-        engine.project(),
-        body.kind,
-        body.format,
-        body.entity_id,
-        &catalog,
-    )
-    .map_err(bad_request)?;
-    std::fs::write(&body.path, bytes).map_err(bad_request)?;
-    Ok(Json(
-        serde_json::json!({ "written": body.path, "count": count }),
-    ))
+    off_runtime(api.doc, move |doc| {
+        let _order = doc.lock_exports();
+        let (bytes, count) = doc.report_bytes(&api.parts, body.kind, body.format, body.entity_id)?;
+        std::fs::write(&body.path, bytes).map_err(|e| e.to_string())?;
+        Ok(Json(serde_json::json!({ "written": body.path, "count": count })))
+    })
+    .await
 }
 
 async fn post_export_bom(
     State(api): State<DocPartsApi>,
     Json(body): Json<PathBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = api.doc.engine.lock().unwrap();
-    let catalog = crate::bom_catalog(engine.project(), &api.parts);
-    std::fs::write(&body.path, madake_core::reports::csv_file_bytes(&madake_core::reports::bom_csv_with(engine.project(), &catalog)))
-        .map_err(bad_request)?;
-    Ok(Json(serde_json::json!({ "written": body.path })))
+    off_runtime(api.doc, move |doc| {
+        let _order = doc.lock_exports();
+        std::fs::write(&body.path, doc.bom_file(&api.parts)).map_err(|e| e.to_string())?;
+        Ok(Json(serde_json::json!({ "written": body.path })))
+    })
+    .await
 }
 
 async fn post_export_wire_list(
     State(doc): State<SharedDoc>,
     Json(body): Json<PathBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let engine = doc.engine.lock().unwrap();
-    std::fs::write(
-        &body.path,
-        madake_core::reports::csv_file_bytes(&madake_core::reports::wire_list_csv(engine.project())),
-    )
-    .map_err(bad_request)?;
-    Ok(Json(serde_json::json!({ "written": body.path })))
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
+        std::fs::write(&body.path, &*doc.wire_list_file()?).map_err(|e| e.to_string())?;
+        Ok(Json(serde_json::json!({ "written": body.path })))
+    })
+    .await
 }
 
 /// パッチのSSEストリーム。接続時点以降の全patchをJSONで流す。
@@ -1178,7 +1124,9 @@ async fn post_agent_send(
     State(state): State<AgentApi>,
     Json(body): Json<AgentSendBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let context = crate::agent::drawing_context_for(&state.doc, body.sheet_id);
+    let sheet_id = body.sheet_id;
+    let context =
+        off_runtime(state.doc.clone(), move |doc| Ok(crate::agent::drawing_context_for(&doc, sheet_id))).await?;
     let attachments =
         madake_agent::attachments::resolve_all(&body.attachments).map_err(bad_request)?;
     let id = state
@@ -1552,14 +1500,17 @@ struct DocPartsApi {
 async fn get_unplaced_components(
     State(api): State<DocPartsApi>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let sizes = {
-        let db = api.parts.lock().unwrap();
-        db.footprint_sizes().map_err(bad_request)?
-    };
-    let engine = api.doc.engine.lock().unwrap();
-    Ok(Json(serde_json::json!({
-        "unplaced": madake_core::panel::unplaced_components(engine.project(), &sizes)
-    })))
+    off_runtime(api.doc, move |doc| {
+        let sizes = {
+            let db = api.parts.lock().unwrap();
+            db.footprint_sizes().map_err(|e| e.to_string())?
+        };
+        let project = doc.snapshot().project;
+        Ok(Json(serde_json::json!({
+            "unplaced": madake_core::panel::unplaced_components(&project, &sizes)
+        })))
+    })
+    .await
 }
 
 async fn health(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {

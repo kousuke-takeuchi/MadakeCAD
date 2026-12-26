@@ -9,7 +9,7 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::MutexGuard;
+use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
 
 use madake_core::{Engine, Patch, Project};
@@ -174,14 +174,15 @@ impl SharedDoc {
             session.replaced(&engine, path, saved);
             // ロックの中で送る。続く編集の知らせに追い越されると、画面が置き換えに気付けない
             let _ = self.patches.send(patch.clone());
+            self.derived_cache.retire(patch.revision);
             patch
         };
         let _ = self.file_changes.send(());
         patch
     }
 
-    /// 開いている図面を`path`へ保存する。エンジンのロックは**ファイルの文字列を作る間だけ**持ち、
-    /// ディスクへの書き込み (ディスクへ流す・バックアップを写す) はロックを放してから行う。
+    /// 開いている図面を`path`へ保存する。エンジンのロックは**図面の写しを取る間だけ**持ち、
+    /// 文字列の作成とディスクへの書き込み (ディスクへ流す・バックアップを写す) はロックを放してから行う。
     /// 遅いディスクへ保存している間も、編集や画面の読み取りを待たせないため。
     ///
     /// 保存どうしは[`Self::lock_files`]で1つずつ行う。エンジンのロックより先に取り、状態を更新し終わるまで
@@ -197,12 +198,24 @@ impl SharedDoc {
 
     pub(crate) fn save_file_locked(
         &self,
-        _files: &FilesGuard,
+        files: &FilesGuard,
         path: &Path,
         expected: Option<Uuid>,
     ) -> Result<bool, String> {
+        self.save_file_with(files, path, expected, || {})
+    }
+
+    /// `between`は図面の写しを取ってロックを放した後に呼ぶ (試験で、その間の編集を作るため)。
+    fn save_file_with(
+        &self,
+        _files: &FilesGuard,
+        path: &Path,
+        expected: Option<Uuid>,
+        between: impl FnOnce(),
+    ) -> Result<bool, String> {
         refuse_imported_format(path)?;
-        let (text, revision, drawing, shape) = {
+        // 版番号・図面の区別・写しは同じロックの中で取り、文字列はロックを放してから作る
+        let (project, revision, drawing) = {
             let engine = self.engine.lock().unwrap();
             if let Some(expected) = expected {
                 let mut session = self.session.lock().unwrap();
@@ -211,9 +224,12 @@ impl SharedDoc {
                     return Err("図面が別のものに置き換わったため、保存しませんでした。もう一度保存してください".into());
                 }
             }
-            let text = madake_core::io::project_text(engine.project()).map_err(|e| e.to_string())?;
-            (text, engine.revision(), engine.drawing_revision(), shape_of(engine.project()))
+            (engine.snapshot(), engine.revision(), engine.drawing_revision())
         };
+        between();
+        let text = madake_core::io::project_text(&project).map_err(|e| e.to_string())?;
+        let shape = shape_of(&project);
+        drop(project);
         madake_core::io::save_project_text(path, &text).map_err(|e| e.to_string())?;
         let saved = Saved { revision, hash: madake_core::io::text_hash(&text), shape };
         let current = {
@@ -235,7 +251,7 @@ impl SharedDoc {
 
     /// 自動保存する図面の写しと区別の番号 ([`madake_core::autosave::snapshot`]) に、同じ時点の保存先を
     /// 添えて返す。画面が見ている`revision`とエンジンが違えばNone。
-    pub fn autosave_snapshot(&self, revision: u64) -> Option<(u64, Project, Option<PathBuf>)> {
+    pub fn autosave_snapshot(&self, revision: u64) -> Option<(u64, Arc<Project>, Option<PathBuf>)> {
         let engine = self.engine.lock().unwrap();
         let (drawing, project) = madake_core::autosave::snapshot(&engine, revision)?;
         let mut session = self.session.lock().unwrap();
@@ -270,7 +286,7 @@ impl SharedDoc {
 
     /// 内容を比べずに分かるファイル状態。比べないと分からなければ「未保存」とし、保存した内容の
     /// ハッシュと図面の写しを添える。
-    fn known_file_state(&self) -> (FileState, Option<(u64, Project)>) {
+    fn known_file_state(&self) -> (FileState, Option<(u64, Arc<Project>)>) {
         let engine = self.engine.lock().unwrap();
         let mut session = self.session.lock().unwrap();
         session.follow(&engine);
@@ -290,7 +306,7 @@ impl SharedDoc {
         } else if let Some((_, unsaved)) = session.checked.filter(|(r, _)| *r == revision) {
             state.unsaved = unsaved;
         } else {
-            return (state, Some((saved.hash, engine.project().clone())));
+            return (state, Some((saved.hash, engine.snapshot())));
         }
         (state, None)
     }
@@ -385,6 +401,23 @@ mod tests {
             true
         });
         assert!(state.unsaved);
+    }
+
+    /// An edit made while the file text is being built completes, stays out of that file and leaves the drawing unsaved.
+    /// 保存する文字列を作っている間の編集は終わり、そのファイルには入らず、図面は未保存のままになる。
+    #[test]
+    fn an_edit_during_a_save_leaves_the_drawing_unsaved() {
+        let dir = temp_dir();
+        let path = dir.join("a.mdkproj");
+        let doc = SharedDoc::new(Engine::new(Project::new("a")));
+        rename(&doc, "saved name");
+        let written = doc.save_file_with(&doc.lock_files(), &path, None, || rename(&doc, "edited later"));
+        assert_eq!(written, Ok(true));
+        assert_eq!(madake_core::io::load_project(&path).unwrap().sheets[0].name, "saved name");
+        let state = doc.file_state();
+        assert!(state.unsaved);
+        assert!(state.path.is_some());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// Opening a file waits for a save that is still running, so it never shows the content from before that save as saved.

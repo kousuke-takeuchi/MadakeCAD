@@ -295,6 +295,23 @@ describe("simulation store", () => {
     expect(await store.addCondition("短絡 NOPE")).toBe(false);
   });
 
+  // ja: 「短絡 ネット名」のネットを調べている間に別のケースを選んでも、条件は追加したときのケースに入る
+  it("a short goes into the case it was typed for, even when another case is chosen meanwhile", async () => {
+    const doc = docWith(["w1"]);
+    const c = (id: string) => ({ id, name: id, open_switches: [], overrides: {}, faults: [] });
+    doc.project!.sim_cases = [c("a"), c("b")];
+    fakeExecute(doc);
+    let answer = (_: unknown) => {};
+    vi.spyOn(ipc, "getNetlist").mockImplementation(() => new Promise((resolve) => (answer = resolve as never)));
+    const store = useSimulationStore();
+    store.selectCase("a");
+    const adding = store.addCondition("短絡 P24");
+    store.selectCase("b");
+    answer([{ name: "P24", pins: [], wire_ids: ["w1"] }]);
+    expect(await adding).toBe(true);
+    expect(doc.project!.sim_cases.map((c) => c.faults.length)).toEqual([1, 0]);
+  });
+
   // ja: ケースの名前の変更が断られたら false を返し、ケースは変わらない
   it("a refused rename returns false and leaves the case unchanged", async () => {
     const doc = docWith(["w1"]);

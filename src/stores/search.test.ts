@@ -177,3 +177,52 @@ describe("Enter巡回と行クリック", () => {
     expect(search.barOpen).toBe(true);
   });
 });
+
+/** 呼んだ順に、後から好きな順で応答か失敗を返せる読み取り。 */
+function deferred<T>() {
+  const pending: { resolve: (value: T) => void; reject: (reason: unknown) => void }[] = [];
+  return {
+    call: () => new Promise<T>((resolve, reject) => pending.push({ resolve, reject })),
+    pending,
+  };
+}
+
+describe("検索の応答が前後して届く場合", () => {
+  // ja: 検索語を変えて続けて検索したとき、前の検索語の結果が遅れて届いても、最後の検索語の結果を表示する
+  it("keeps the results of the last query when an earlier answer arrives later", async () => {
+    const search = useSearchStore();
+    const answers = deferred<SearchHit[]>();
+    vi.spyOn(ipc, "searchProject").mockImplementation(answers.call);
+    search.setQuery("K");
+    const first = search.run();
+    search.setQuery("K1");
+    const second = search.run();
+    answers.pending[1].resolve([hit("new")]);
+    await second;
+    answers.pending[0].resolve([hit("old")]);
+    await first;
+    expect(search.hits.map((h) => h.entity_id)).toEqual(["new"]);
+    expect(search.running).toBe(false);
+  });
+
+  // ja: 検索中にEscで閉じるか検索語を消した場合、あとから届いた結果で結果パネルが開くことはない
+  it("does not open the results panel when the search was closed or cleared meanwhile", async () => {
+    const search = useSearchStore();
+    const answers = deferred<SearchHit[]>();
+    vi.spyOn(ipc, "searchProject").mockImplementation(answers.call);
+    search.setQuery("K1");
+    const closed = search.run();
+    search.close();
+    answers.pending[0].resolve([hit("e1")]);
+    await closed;
+    expect(search.panelOpen).toBe(false);
+    const cleared = search.run();
+    search.setQuery("");
+    await search.run();
+    answers.pending[1].resolve([hit("e1")]);
+    await cleared;
+    expect(search.panelOpen).toBe(false);
+    expect(search.hits).toEqual([]);
+    expect(search.running).toBe(false);
+  });
+});

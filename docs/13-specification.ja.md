@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5977仕様項目**。
+全6領域・**6011仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -185,6 +185,10 @@
 
 ### Commandエンジン (undo/redo)
 
+- 図面の写しを取っても中身は複製されず、編集がなければ何度取っても同じデータです。 <sub>`a_snapshot_shares_the_drawing`</sub>
+- 写しの内容は、その後の編集・元に戻す・やり直し・図面の入れ替えで変わりません。 <sub>`a_snapshot_keeps_its_content`</sub>
+- 写しを持つものがなくなると、編集は図面を複製せずその場で書き換えます。 <sub>`an_edit_without_a_snapshot_copies_nothing`</sub>
+- まとめた編集が失敗しても、図面と前に取った写しはそのままです。 <sub>`a_failed_batch_keeps_the_drawing_and_the_snapshot`</sub>
 - ライブラリに無いシンボルidは、描かれない幽霊エンティティとして保存されるのではなく拒否され、図面は何も変わらない。 <sub>`an_unknown_symbol_id_is_refused_and_changes_nothing`</sub>
 - 極数可変シンボルを範囲外の極数 (0極や上限超え) で頼むと、使える範囲を書いたメッセージで拒否される。 <sub>`a_pole_count_outside_the_range_is_refused`</sub>
 - ふつうの配置はこれまでどおり通る: 同梱シンボル・範囲内の極数可変シンボル・属性で形が決まるブロック。 <sub>`valid_symbol_ids_are_still_accepted`</sub>
@@ -528,6 +532,13 @@
 - 参照記号のない接点は区別できないので、その短絡は分けられないものとして返します。 <sub>`contacts_without_a_reference_are_undecided`</sub>
 - 図面の短絡がある電源と別の電源は、それぞれ分けて調べます。 <sub>`supplies_are_examined_one_by_one`</sub>
 - 配線と閉じた接点でつながる節点だけを、つながっていると判定します。 <sub>`connected_follows_wires_and_contacts`</sub>
+
+### derived
+
+- 図面の範囲の中では、接続の表とプロジェクトのネットリストは1回だけ作られ、あとは使い回される。 <sub>`tables_are_built_once_for_the_scoped_drawing`</sub>
+- 範囲の中でも、別の図面の表は毎回作り直し、覚えた表を返さない。 <sub>`another_drawing_never_gets_the_remembered_tables`</sub>
+- 範囲の外や、パニックで終わった範囲の後では、毎回その場で表を作る。 <sub>`nothing_is_remembered_outside_a_scope`</sub>
+- 接続の表と図面全体のネットリストは、範囲の中でも外でも同じ内容になる。 <sub>`scoped_results_match_unscoped_ones`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
@@ -1743,6 +1754,7 @@
 - 動的生成のconnector_2pは旧静的定義と完全に同じピン座標を持ち、既存図面に影響しない。 <sub>`dynamic_connector_2p_matches_legacy_static_def`</sub>
 - resolve_symbolは同梱idを見つけ、不正・範囲外の動的ID(0極・51極・数値なし)は拒否する。 <sub>`resolve_symbol_rejects_invalid_ids_and_finds_builtins`</sub>
 - sheet_symbol_defsは同梱ライブラリに加え、シートで実際に使われている動的シンボルの定義を返す。 <sub>`sheet_symbol_defs_includes_dynamic_ids_in_use`</sub>
+- ユーザーシンボルの置き場に左右されるのは、同梱でも極数可変でもない記号の部品がある図面だけ (置き場にその記号が無い場合も含む)。 <sub>`only_a_drawing_with_user_symbols_reads_the_library`</sub>
 - PLC入力モジュールのシンボル (例: 16点) は縦長の箱で、左側に点数ぶんの接続点が2.5mmグリッド上に並ぶ。 <sub>`a_plc_input_module_has_one_connection_point_per_io_point`</sub>
 - PLCモジュールの分割片 plc_di_{n}p_s{start} は点番号を開始点から振るので、ピンにはモジュール本来の点番号が付く。 <sub>`a_split_plc_module_piece_numbers_its_points_from_the_start`</sub>
 - PLCモジュールには入力用と出力用があり、どちらも参照記号の接頭辞はPLCになる。 <sub>`plc_modules_come_in_input_and_output_flavours`</sub>
@@ -3101,6 +3113,12 @@
 - 並べ直し済みのシートをもう一度並べ直しても編集は1つも当てず、undoの履歴も版番号も増えない。 <sub>`arranging_an_arranged_sheet_applies_no_edit`</sub>
 - 計画と適用の間に図面が1度変わると、並べ直しは計画を作り直し、新しい図面に1回の編集として当てる。 <sub>`arrange_plans_again_after_one_concurrent_edit`</sub>
 - 図面が変わり続けると、並べ直しは3回で諦めてメッセージを返し、自分の変更は何も当てない。 <sub>`arrange_gives_up_when_the_drawing_keeps_changing`</sub>
+- 並べ直しの計算中に別の図面を開くと、同じidのシートがあっても何も変更せず、置き換わったことを伝える。 <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
+- 並べ直しの計算中にAIの応答を中断すると、そのあと図面は変更されない。応答とは別に頼んだ並べ直しは影響を受けない。 <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
+
+### derived_cost
+
+- 計測用: 48シート・配線43,000本の図面で、読み取りと編集にかかる時間を表示します。 <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
 
 ### draft_api
 
@@ -3112,6 +3130,7 @@
 - 下書きと検算は元のファイルを読むだけで、中身も更新時刻も変わらない。 <sub>`the_source_file_is_not_modified`</sub>
 - 計画が断る依頼 (元の図にない機器) はエラーになり、何も変わらない。 <sub>`a_refused_plan_changes_nothing`</sub>
 - 計画と適用の間に図面が1度変わると、下書きは計画を作り直し、1回の編集でシートを1枚足す。 <sub>`a_draft_plans_again_after_one_concurrent_edit`</sub>
+- 下書きの計算中に別の図面を開くと、その図面にはシートを足さず、置き換わったことを伝える。 <sub>`a_draft_is_never_added_to_a_drawing_opened_meanwhile`</sub>
 - 図面が変わり続けると、下書きは3回で諦めてメッセージを返し、シートを足さない。 <sub>`a_draft_gives_up_when_the_drawing_keeps_changing`</sub>
 - MCPで下書きすると、検算は1枚だけの間は「合っていない」、2枚そろうと「合っている」と返す。 <sub>`the_mcp_tools_draft_and_check`</sub>
 - Link APIの下書きは、計画の要約と新しいシートのidを返し、使えない本文は400で断って何も変えない。 <sub>`the_link_api_drafts_and_refuses_bad_bodies`</sub>
@@ -3332,6 +3351,8 @@
 - シンボルの複製は、空いているidと「コピー」の名前を持った下書きを返すだけで、保存するまでファイルは書かれない。 <sub>`duplicating_a_symbol_returns_a_draft_that_is_not_saved_yet`</sub>
 - 存在しないシンボルの複製は、空のシンボルではなくエラーを返す。 <sub>`duplicating_an_unknown_symbol_is_an_error`</sub>
 - シンボルのフォルダに壊れたファイルがあっても一覧は止まらない。正しいシンボルは読み込まれ、壊れたファイルはパスと理由つきで報告される。 <sub>`a_broken_file_in_the_symbols_folder_is_reported_by_the_api`</sub>
+- アプリの外でユーザーシンボルのファイルを直すと、図面が変わっていなくても次のネットリストに反映されます。 <sub>`editing_a_symbol_file_is_not_hidden_by_remembered_results`</sub>
+- 計算の途中でシンボルのファイルが書き換わり、その後で元へ戻っても、途中の内容で作った表を次の帳票に使いません。 <sub>`a_symbol_file_changed_during_a_calculation_leaves_nothing_behind`</sub>
 
 ### 開始テンプレート (REST)
 
@@ -3584,6 +3605,7 @@
 - 配信される全イベントに、それを生んだターンの通し番号が付き、送信のたびに増える。 <sub>`turn_events_carry_a_monotonic_turn_seq`</sub>
 - キャンセルは中断したターンの通し番号を伝え、次のターンはより大きい番号になるため、遅れて届くイベントを見分けられる。 <sub>`cancel_reports_the_cancelled_turn_seq`</sub>
 - ターン実行中の会話への追加送信は拒否される。 <sub>`second_send_while_running_is_rejected`</sub>
+- キャンセルは、まず図面側へ中断を知らせ、そのあとで編集の範囲を読む。計算中の編集が、中断したターンの範囲の外に残ることはない。 <sub>`cancel_tells_the_document_before_recording_the_edits`</sub>
 - キャンセルはCLIプロセスを停止し、メッセージをキャンセル済みにする。 <sub>`cancel_stops_the_turn_and_marks_the_message`</sub>
 - 不明な会話IDへの送信は明確に失敗する。 <sub>`send_to_unknown_conversation_fails`</sub>
 - 図面コンテキストと選択モデルはCLI起動へ引き渡される。 <sub>`context_and_model_are_forwarded_to_the_cli`</sub>
@@ -4503,6 +4525,8 @@
 - 結果パネルの行をクリックすると、その行が巡回位置になる <sub>`Enter巡回と行クリック`</sub>
 - 検索し直すと巡回位置は先頭より前(未選択)に戻る <sub>`Enter巡回と行クリック`</sub>
 - パネルの✕は結果パネルだけ閉じ、検索バーは開いたままにする <sub>`Enter巡回と行クリック`</sub>
+- 検索語を変えて続けて検索したとき、前の検索語の結果が遅れて届いても、最後の検索語の結果を表示する <sub>`検索の応答が前後して届く場合`</sub>
+- 検索中にEscで閉じるか検索語を消した場合、あとから届いた結果で結果パネルが開くことはない <sub>`検索の応答が前後して届く場合`</sub>
 
 ### shapes
 
@@ -5553,6 +5577,13 @@
 - 再実行で新しい結果が出ると、絞り込みを解除してすべて表示する。 <sub>`severity filter`</sub>
 - 「未評価」を隠すと判定できなかった指摘だけが隠れ、同じ重さのほかの指摘は残る。 <sub>`severity filter`</sub>
 
+### terminalCheck
+
+- チェックが終わると、結果を出力パネルに記録する <sub>`terminal block check log`</sub>
+- チェックに失敗すると、エラーの内容を出力パネルに記録する <sub>`terminal block check log`</sub>
+- チェックの途中で図面が変わると、結果を表示していない理由を出力パネルに記録する <sub>`terminal block check log`</sub>
+- 続けて2回実行したときは最後の結果だけを記録し、途中で閉じたときは何も記録しない <sub>`terminal block check log`</sub>
+
 ### 整えメトリクス (交差・重なり・グリッド)
 
 - 整えモードは配置整理・配線整理・ラベル整頓の3種類 <sub>`tidyPrompt`</sub>
@@ -5724,6 +5755,7 @@
 - デバイスの削除に失敗したときは、選択中の行をそのまま残す <sub>`デバイスの削除`</sub>
 - 1つのシンボルが複数の機能を持つ端子台でも、削除は1回だけ送る <sub>`デバイスの削除`</sub>
 - 消したデバイスの行が選ばれていたら、選択も外してツリーを読み直す <sub>`デバイスの削除`</sub>
+- 図面が変わって読み直したあとに前の図面のツリーが届いても、新しい図面のツリーを表示したままにする <sub>`ツリーの応答が前後して届く場合`</sub>
 
 ### document
 
@@ -5910,6 +5942,8 @@
 - CSVの読み込みの確認で「保存」を選ぶと、入力を保存してから読み込む <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - CSVの読み込みの確認でキャンセルすると、読み込まず、入力した内容が残る <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - 保存していない入力がなければ、確認せずにCSVを読み込む <sub>`PLC I/O CSV import with unsaved changes`</sub>
+- モジュールを続けて切り替えたとき、前のモジュールの表が遅れて届いても、選んだモジュールの表と入力中の内容を残す <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+- 読み込みの途中で閉じた場合、あとから届いた表は残らない <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 
 ### プロジェクトファイル (開く/保存/最近使ったファイル)
 
@@ -6068,6 +6102,10 @@
 - 表紙は外せる。帳票を1つも選ばなければ回路図だけのPDFになる <sub>`PDF book dialog store`</sub>
 - 出力先パスが空のままでは出力できない <sub>`PDF book dialog store`</sub>
 - 出力すると1ファイルに書き出し、ページ数を返して閉じる <sub>`PDF book dialog store`</sub>
+- 帳票の種類を続けて変えたとき、前の種類のために読んだ端子台の一覧が遅れて届いても、対象の候補に混ざらない <sub>`report dialogs with answers that arrive late`</sub>
+- 書き出しの途中で帳票のダイアログを閉じて開き直した場合、前の書き出しが終わっても、開き直したダイアログは閉じない <sub>`report dialogs with answers that arrive late`</sub>
+- ダイアログを閉じたあとに書き出しが失敗した場合、開き直したダイアログではなく出力パネルにエラーを表示する <sub>`report dialogs with answers that arrive late`</sub>
+- 書き出しの途中でPDF一括出力のダイアログを閉じて開き直した場合、前の書き出しが終わっても、開き直したダイアログは閉じない <sub>`report dialogs with answers that arrive late`</sub>
 
 ### revisions
 
@@ -6148,6 +6186,7 @@
 - 選んでいるケースを消すと「通常」に戻る <sub>`simulation store`</sub>
 - undo などでケースが無くなったら、選択は「通常」として扱われる <sub>`simulation store`</sub>
 - 「短絡 ネット名」はそのネットの最初の電線への短絡としてケースに入る <sub>`simulation store`</sub>
+- 「短絡 ネット名」のネットを調べている間に別のケースを選んでも、条件は追加したときのケースに入る <sub>`simulation store`</sub>
 - ケースの名前の変更が断られたら false を返し、ケースは変わらない <sub>`simulation store`</sub>
 - ケースの名前を変えると、結果が「未実行」にならないように計算し直す。結果が古ければ計算しない <sub>`simulation store`</sub>
 - 読めない条件の入力は断られ、ケースは作られない <sub>`simulation store`</sub>
@@ -6275,6 +6314,10 @@
 - 内外スワップは選んだ端子の番号を swapped 属性へ書く update_entity 1回で、選択はそのまま残る <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - 入れ替え済みの端子をすべて戻すと、swapped 属性そのものが消える <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - グリッドの行は、チャートで内外を入れ替えた端子かどうかを運ぶ (古いチャートで欠けていれば入れ替えなし) <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
+- 端子台のチャートの応答が前後して届いても、最後に頼んだチャートを表示する <sub>`terminal editor with answers that arrive out of order`</sub>
+- チェックの途中で図面が変わった場合、変わる前の図面に対する指摘は表示しない <sub>`terminal editor with answers that arrive out of order`</sub>
+- 別の端子台を選んだあとに前のチェックが失敗しても、そのエラーは表示しない <sub>`terminal editor with answers that arrive out of order`</sub>
+- 端子台の一覧の応答が前後して届いても、最後に読み直した一覧を表示する。閉じたあとに届いた一覧は使わない <sub>`terminal editor with answers that arrive out of order`</sub>
 
 ### toasts
 

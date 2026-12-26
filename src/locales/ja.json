@@ -883,6 +883,7 @@
     "jumperAddedLog": "端子台: {reference} にジャンパ {jumper} を掛けました (Cmd+Zで元に戻せます)",
     "jumperRemovedLog": "端子台: {reference} の端子 {terminals} のジャンパを外しました (Cmd+Zで元に戻せます)",
     "checkLog": "端子台: {reference} をチェックしました。結果: {result}",
+    "checkStaleLog": "端子台: {reference} のチェック中に図面が変わったため、結果を表示していません。もう一度チェックしてください",
     "chartLog": "端子台: {reference} のチャート{count}行を {path} に書き出しました",
     "diagramLog": "端子台: {reference} の端子接続図{count}ページを {path} に書き出しました",
     "sort": {

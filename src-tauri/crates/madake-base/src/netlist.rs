@@ -303,7 +303,7 @@ pub(crate) fn flat_nets(sheets: &[&SheetNetlist]) -> Vec<Net> {
 /// シートを跨いで1つにまとめる。渡りと両方の種類のケーブルの芯はシートのネットに入っている。
 /// 配置比較用の複製シートは含まない。
 pub fn extract_netlist_project(project: &Project) -> ProjectNetlist {
-    extract_netlist_project_with(project, crate::symbol::sheet_symbol_defs)
+    crate::derived::project_netlist(project, || extract_netlist_project_with(project, crate::symbol::sheet_symbol_defs))
 }
 
 /// [`extract_netlist_project`] の本体。シートごとのシンボル定義を `defs_for` で引く (テストで定義を足すため)。

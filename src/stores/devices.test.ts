@@ -166,3 +166,33 @@ describe("デバイスの削除", () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 });
+
+/** 呼んだ順に、後から好きな順で応答か失敗を返せる読み取り。 */
+function deferred<T>() {
+  const pending: { resolve: (value: T) => void; reject: (reason: unknown) => void }[] = [];
+  return {
+    call: () => new Promise<T>((resolve, reject) => pending.push({ resolve, reject })),
+    pending,
+  };
+}
+
+describe("ツリーの応答が前後して届く場合", () => {
+  // ja: 図面が変わって読み直したあとに前の図面のツリーが届いても、新しい図面のツリーを表示したままにする
+  it("keeps the tree of the newer drawing when an older answer arrives later", async () => {
+    const devices = useDevicesStore();
+    const doc = useDocumentStore();
+    const answers = deferred<DeviceNode[]>();
+    vi.spyOn(ipc, "getDeviceTree").mockImplementation(answers.call);
+    doc.revision = 1;
+    const first = devices.load();
+    doc.revision = 2;
+    const second = devices.load();
+    answers.pending[1].resolve([{ ...relay(), reference: "K2" }]);
+    await second;
+    answers.pending[0].resolve([relay()]);
+    await first;
+    expect(devices.devices.map((d) => d.reference)).toEqual(["K2"]);
+    expect(devices.revision).toBe(2);
+    expect(devices.loading).toBe(false);
+  });
+});

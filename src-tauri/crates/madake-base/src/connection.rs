@@ -1627,7 +1627,7 @@ pub fn connection_table(project: &Project) -> ConnectionTable {
 pub(crate) fn shown_with_table(project: &Project) -> (Cow<'_, Project>, ConnectionTable) {
     let shown = crate::number_table::shown(project);
     let sheets: Vec<&Sheet> = shown.real_sheets().collect();
-    let table = table_of(&sheets, sheet_symbol_defs);
+    let table = crate::derived::connection_table(project, || table_of(&sheets, sheet_symbol_defs));
     drop(sheets);
     (shown, table)
 }

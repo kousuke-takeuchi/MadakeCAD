@@ -181,6 +181,8 @@ interface PlcIoState {
   loading: boolean;
   saving: boolean;
   error: string | null;
+  /** 最後に始めた読み込みの番号 (遅れて届いた前の表を捨てる)。 */
+  loadRun: number;
 }
 
 export const usePlcIoStore = defineStore("plcIo", {
@@ -199,6 +201,7 @@ export const usePlcIoStore = defineStore("plcIo", {
     loading: false,
     saving: false,
     error: null,
+    loadRun: 0,
   }),
 
   getters: {
@@ -283,14 +286,15 @@ export const usePlcIoStore = defineStore("plcIo", {
 
     /** モジュール一覧・部品DB・割付表を読み直す (下書きは読み直した表で作り直す)。 */
     async reload() {
+      const run = ++this.loadRun;
       this.loading = true;
       try {
-        this.modules = await ipc.listPlcModules();
-        this.parts = await ipc.listPlcModuleParts();
-        const keep = this.modules.some((m) => m.reference === this.moduleRef);
-        this.moduleRef = keep ? this.moduleRef : (this.modules[0]?.reference ?? null);
-        await this.reloadPoints();
-        this.resetDraft();
+        const modules = await ipc.listPlcModules();
+        const parts = await ipc.listPlcModuleParts();
+        if (run !== this.loadRun) return;
+        this.parts = parts;
+        this.showModules(modules);
+        if (await this.reloadPoints()) this.resetDraft();
       } catch (e) {
         this.error = String(e);
       } finally {
@@ -298,9 +302,23 @@ export const usePlcIoStore = defineStore("plcIo", {
       }
     },
 
-    /** 表示中のモジュールの点 (接続先・線番つき) を読み直す。 */
-    async reloadPoints() {
-      this.points = this.moduleRef ? await ipc.getPlcAssignments(this.moduleRef) : [];
+    /** モジュール一覧を差し替える。表示中のモジュールが無くなっていれば先頭を表示する。 */
+    showModules(modules: PlcModuleInfo[]) {
+      this.modules = modules;
+      const keep = modules.some((m) => m.reference === this.moduleRef);
+      this.moduleRef = keep ? this.moduleRef : (modules[0]?.reference ?? null);
+    },
+
+    /**
+     * 表示中のモジュールの点 (接続先・線番つき) を読み直す。
+     * 応答を待つ間に別の読み込みが始まるか閉じていればfalse (届いた表は使わない)。
+     */
+    async reloadPoints(): Promise<boolean> {
+      const run = ++this.loadRun;
+      const points = this.moduleRef ? await ipc.getPlcAssignments(this.moduleRef) : [];
+      if (run !== this.loadRun) return false;
+      this.points = points;
+      return true;
     },
 
     /** 下書きを図面・割付表の中身で作り直す (未保存の編集は消える)。 */
@@ -351,8 +369,7 @@ export const usePlcIoStore = defineStore("plcIo", {
       this.moduleRef = reference;
       this.startAddress = "";
       this.error = null;
-      await this.reloadPoints();
-      this.resetDraft();
+      if (await this.reloadPoints()) this.resetDraft();
     },
 
     /** 1行の編集できる列を書き換える。 */
@@ -423,8 +440,7 @@ export const usePlcIoStore = defineStore("plcIo", {
         this.error = String(e);
         return false;
       }
-      await this.reloadPoints();
-      this.resetDraft();
+      if (await this.reloadPoints()) this.resetDraft();
       return true;
     },
 
@@ -473,8 +489,7 @@ export const usePlcIoStore = defineStore("plcIo", {
         return false;
       }
       this.generateOpen = false;
-      await this.reloadPoints();
-      this.resetDraft();
+      if (await this.reloadPoints()) this.resetDraft();
       return true;
     },
 
@@ -487,11 +502,11 @@ export const usePlcIoStore = defineStore("plcIo", {
       if (!this.open) return;
       const dirty = this.dirty;
       try {
-        this.modules = await ipc.listPlcModules();
-        const keep = this.modules.some((m) => m.reference === this.moduleRef);
-        this.moduleRef = keep ? this.moduleRef : (this.modules[0]?.reference ?? null);
-        await this.reloadPoints();
-        if (!dirty) this.resetDraft();
+        const run = ++this.loadRun;
+        const modules = await ipc.listPlcModules();
+        if (run !== this.loadRun) return;
+        this.showModules(modules);
+        if ((await this.reloadPoints()) && !dirty) this.resetDraft();
       } catch (e) {
         this.error = String(e);
       }
@@ -499,6 +514,7 @@ export const usePlcIoStore = defineStore("plcIo", {
 
     /** 閉じる (下書きは捨てる)。利用者の操作からは`requestClose`を使う。 */
     close() {
+      this.loadRun++;
       this.open = false;
       this.generateOpen = false;
       this.modules = [];

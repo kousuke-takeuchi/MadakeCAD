@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use std::sync::Arc;
 use crate::model::*;
 use crate::wire_no::RenumberMode;
 use crate::{CoreError, Result};
@@ -527,9 +528,33 @@ struct HistoryEntry {
     origin: EditOrigin,
 }
 
+/// 写し ([`Engine::snapshot`]) と中身を分け合う図面。写しを持つものがある間の最初の書き換えで複製し、
+/// なければその場で書き換える (copy on write)。
+#[derive(Clone)]
+struct SharedProject(Arc<Project>);
+
+impl From<Project> for SharedProject {
+    fn from(project: Project) -> Self {
+        Self(Arc::new(project))
+    }
+}
+
+impl std::ops::Deref for SharedProject {
+    type Target = Project;
+    fn deref(&self) -> &Project {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for SharedProject {
+    fn deref_mut(&mut self) -> &mut Project {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
 /// ドキュメントの単一の真実。全編集はexecute()を通る。
 pub struct Engine {
-    project: Project,
+    project: SharedProject,
     revision: u64,
     /// 図面を最後に丸ごと置き換えたときのrevision ([`Engine::drawing_revision`])。
     drawing_revision: u64,
@@ -552,7 +577,7 @@ impl Engine {
         crate::number_table::adopt(&mut project, false);
         crate::device_table::normalize(&mut project);
         Self {
-            project,
+            project: project.into(),
             revision: 0,
             drawing_revision: 0,
             undo_stack: Vec::new(),
@@ -571,6 +596,17 @@ impl Engine {
         self.revision
     }
 
+    /// いまの図面の写し。中身は複製せず分け合う (写しを持つ間の最初の編集で、エンジン側が複製する)。
+    /// 重い計算や書き出しは、これを取ってロックを放してから行う。
+    pub fn snapshot(&self) -> Arc<Project> {
+        Arc::clone(&self.project.0)
+    }
+
+    /// いまの図面の写しを持っているものの数 (試験用。終わった処理が写しを残していないことを確かめる)。
+    pub fn snapshot_holders(&self) -> usize {
+        Arc::strong_count(&self.project.0) - 1
+    }
+
     /// いまの図面になった (最後に[`Self::replace_project`]した) ときのrevision。編集では変わらず、
     /// 入れ替えのたびに違う値になるので、どの図面のものかの区別に使える。
     pub fn drawing_revision(&self) -> u64 {
@@ -582,7 +618,7 @@ impl Engine {
         crate::number_table::adopt(&mut project, false);
         self.nets = Default::default();
         crate::device_table::normalize(&mut project);
-        self.project = project;
+        self.project = project.into();
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.revision += 1;
@@ -590,7 +626,7 @@ impl Engine {
         Patch {
             revision: self.revision,
             ops: vec![PatchOp::ProjectReplaced {
-                project: self.project.clone(),
+                project: Project::clone(&self.project),
             }],
         }
     }
@@ -2857,6 +2893,79 @@ fn sheet_meta(sheet: &Sheet) -> Sheet {
     let mut meta = sheet.clone();
     meta.entities = Default::default();
     meta
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn rename(engine: &mut Engine, name: &str) {
+        let sheet_id = engine.project().sheets[0].id;
+        engine.execute(Command::RenameSheet { sheet_id, name: name.into() }).unwrap();
+    }
+
+    /// Taking a picture of the drawing copies nothing; asking again without an edit gives the very same data.
+    /// 図面の写しを取っても中身は複製されず、編集がなければ何度取っても同じデータです。
+    #[test]
+    fn a_snapshot_shares_the_drawing() {
+        let engine = Engine::new(Project::new("a"));
+        let first = engine.snapshot();
+        assert!(Arc::ptr_eq(&first, &engine.snapshot()));
+        assert!(std::ptr::eq(Arc::as_ptr(&first), engine.project()));
+    }
+
+    /// A picture keeps the content it was taken with while the drawing is edited, undone, redone and replaced.
+    /// 写しの内容は、その後の編集・元に戻す・やり直し・図面の入れ替えで変わりません。
+    #[test]
+    fn a_snapshot_keeps_its_content() {
+        let mut engine = Engine::new(Project::new("a"));
+        rename(&mut engine, "one");
+        let snapshot = engine.snapshot();
+        rename(&mut engine, "two");
+        engine.undo().unwrap();
+        engine.undo().unwrap();
+        engine.redo().unwrap();
+        engine.redo().unwrap();
+        assert_eq!(snapshot.sheets[0].name, "one");
+        engine.replace_project(Project::new("b"));
+        assert_eq!((snapshot.name.as_str(), snapshot.sheets[0].name.as_str()), ("a", "one"));
+    }
+
+    /// Once no picture is held, an edit changes the drawing in place instead of copying it.
+    /// 写しを持つものがなくなると、編集は図面を複製せずその場で書き換えます。
+    #[test]
+    fn an_edit_without_a_snapshot_copies_nothing() {
+        let mut engine = Engine::new(Project::new("a"));
+        drop(engine.snapshot());
+        let before = engine.project() as *const Project;
+        rename(&mut engine, "one");
+        rename(&mut engine, "two");
+        assert!(std::ptr::eq(before, engine.project()));
+        assert_eq!(engine.snapshot_holders(), 0);
+        let held = engine.snapshot();
+        assert_eq!(engine.snapshot_holders(), 1);
+        drop(held);
+    }
+
+    /// A batch that fails leaves both the drawing and an earlier picture as they were.
+    /// まとめた編集が失敗しても、図面と前に取った写しはそのままです。
+    #[test]
+    fn a_failed_batch_keeps_the_drawing_and_the_snapshot() {
+        let mut engine = Engine::new(Project::new("a"));
+        let sheet_id = engine.project().sheets[0].id;
+        let snapshot = engine.snapshot();
+        let result = engine.execute_batch(
+            vec![
+                Command::RenameSheet { sheet_id, name: "half".into() },
+                Command::RenameSheet { sheet_id: uuid::Uuid::new_v4(), name: "none".into() },
+            ],
+            EditOrigin::User,
+        );
+        assert!(result.is_err());
+        assert_eq!(engine.project().sheets[0].name, snapshot.sheets[0].name);
+        assert_eq!(engine.revision(), 0);
+    }
 }
 
 #[cfg(test)]
