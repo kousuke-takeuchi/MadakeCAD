@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5866仕様項目**。
+全6領域・**5868仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -439,6 +439,7 @@
 - 1回の編集で同じ配線や盤の部品を2回指定しても、元に戻すと編集前の値に戻る。 <sub>`an_edit_that_names_one_object_twice_undoes_to_the_first_value`</sub>
 - エージェントが削除した計算ケースと同じ名前のケースを利用者がそのあと作っていたら、削除の巻き戻しは断り、何も変えない。 <sub>`a_revert_that_would_repeat_a_study_case_name_is_refused`</sub>
 - 外部から送られたシートのidがUUIDでないときと、すべて0のUUIDのときは断り、シートを追加しない。 <sub>`a_malformed_sheet_id_is_refused`</sub>
+- 自動で作った多数の編集の並び (一部はエージェントの編集として巻き戻す) のあいだ、参照記号のあるシンボルは同じタグの機器を指し続け、部品の無い空の機器は残らない。 <sub>`generated_edit_series_with_reverts_keep_the_device_table_consistent`</sub>
 - 自動で作った多数の編集の並びで、undoは毎回その編集の前の図面を、redoは後の図面を、idまで同じに戻す。最初まで戻して最後まで進められる。 <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 
 ### conn
@@ -5641,6 +5642,7 @@
 - シートメタ更新のパッチに無い項目は消える。配線の太さと配線注記の非表示を元に戻すと、キャンバスも既定へ戻る <sub>`document store`</sub>
 - 古いrevisionのパッチは破棄される(二重配信しても安全) <sub>`document store`</sub>
 - mech_links_replaced パッチでFreeCAD対応付けの一覧が置き換わる <sub>`document store`</sub>
+- device_upserted と device_removed のパッチで機器表が更新される <sub>`document store`</sub>
 - 図枠テンプレートを差し替えるパッチはミラーへ反映され、undoでも即座に元へ戻る <sub>`document store`</sub>
 - text_font_changed のパッチで、プロジェクトの書体の設定が切り替わり、undoで元へ戻る <sub>`document store`</sub>
 - 起動時に図枠テンプレートの一覧を読み込み、以降の描画はその定義で行う <sub>`document store: 図枠テンプレートの解決`</sub>

@@ -270,6 +270,10 @@ Every stage ends with all checks green and a usable application.
 5. **Aspects.** `TagStyle::Aspects`, location and function fields in the interface, tag format in numbering.
 6. **Outside.** `mech_links` by device, add-on update, KiCad `unit`, DXF `TAG2`.
 
+Stage 1 as built (`docs/superpowers/plans/2026-12-27-device-table.md`): migration step 5 (relay function templates)
+is done in stage 3, when the terminal numbers are first read from the functions; renaming every symbol of a device
+renames the device; new edits do not refuse a duplicate tag before stage 2.
+
 The interface work of stages 2, 4 and 5 is designed before it is built, as the project's design workflow
 requires.
 

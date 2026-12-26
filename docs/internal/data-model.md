@@ -13,7 +13,7 @@ MadakeCADの永続データは3系統ある:
 
 ## 1. 図面ドキュメント(.mdkproj)
 
-`format_version: 34`(旧版は既定値で開ける。版ごとの変更は下の履歴表)。構造(mermaid classDiagram):
+`format_version: 35`(旧版は既定値で開ける。版ごとの変更は下の履歴表)。構造(mermaid classDiagram):
 
 ```mermaid
 classDiagram
@@ -21,6 +21,8 @@ classDiagram
     Project "1" *-- "*" WirePart : wire_partsスナップショット
     Project "1" *-- "*" PlcAssignment : plc_assignments
     Project "1" *-- "*" MechLink : mech_links(FreeCAD対応付け)
+    Project "1" *-- "*" Device : devices(BTreeMap[Uuid,Device])
+    SymbolInstance "*" --> "0..1" Device : device
     MechLink "1" *-- "0..1" MechPlacement : placement
     Sheet "1" *-- "1" TitleBlock
     Sheet "1" *-- "*" Revision
@@ -72,7 +74,18 @@ classDiagram
       mirror: bool
       reference: String  %% "K1"
       value: String      %% 型番
+      device: Uuid?      %% 描く機器(v35)。参照記号は機器タグの写し
+      function: String?  %% 機器の中の機能の鍵(v35)。段階1は plug / socket だけ
       attrs: Map~String,String~  %% current_a / jumpers / block_pins / block_size / block_pitch / block_numbers等。ブロックのピン番号は、向かい合う辺(左と右、上と下)に1回ずつだけ重ねられる(貫通ピン。両側は同じ名前で、接点・コネクタの絵は付けない。片側だけの配線も未接続とはしない。同じ辺・隣り合う辺・3回目は重複として断る)
+    }
+    class Device {
+      id: Uuid
+      tag: function / location / product  %% 段階1は product だけ
+      tag_fixed: bool
+      kind: general|relay|contactor|breaker|switch|terminal_strip|connector|cable|plc_module|block
+      parts: DevicePart[]  %% {part_no, quantity}。先頭が主な部品
+      description / attrs
+      functions: Function[]  %% {key, kind, terminals, origin}
     }
     class Wire {
       id: Uuid
@@ -113,6 +126,7 @@ classDiagram
       w; h          %% 回転前の部品寸法(部品DBのfootprint_w/h)
       rotation: 0|90
       reference; part_no
+      device: Uuid?  %% 同じタグの機器が1台のとき(v35)
       item_no: u32? %% バルーン番号。Noneなら未採番
     }
     class PanelLegend { id; at: Point  %% 行は描画のたびに導出 }
@@ -129,7 +143,8 @@ classDiagram
 - 電線品番凡例ブロック`wire_legend`(G9残)も同様に**専用コマンドを持たない**回路図シート専用エンティティ。`panel_legend`と対で、中身(線色・sq・電線品番・使用長合計)は持たずシートの配線から描画のたびに導出する(`madake-base/src/wire_legend.rs`)。ネットリスト・ERC・部品表・From-To電線リストのどれからも構造的に除外される(図形`shape`と同じ扱い)
 - **シート種別のガードはUIだけが持つ**。Commandエンジンは盤シートへ配線を置くことを拒まない
 - 図面はシンボル定義の**スナップショットを持たない**(`SymbolInstance`は`symbol_id`だけ)。ユーザーシンボルを保存し直すと配置済みの部品も新しい定義で描き直される
-- 派生データ(保存されない): ネットリスト・SPICEデッキ・診断・シミュレーション結果・盤の未配置部品リストは都度計算
+- **機器表**(v35、`madake-base/src/device.rs`が型、`device_table.rs`が保つ処理): 参照記号のあるシンボル(ネットの印を除く)は必ず1台の機器を指し、`reference`はその機器の`tag.product`の写し(前後の空白を除いて一致)。1台を分け合えるのは、リレー(コイル1個まで)・かみ合わせる両側・ブロックの部分表示・同じモジュールのPLC・同じ種類の貫通シンボルだけ(参照記号の重複の検査と同じ組)。整え案のシートのシンボルは数えず、元の機器を指す。部品のある機器はシンボルが全部消えても残り、部品の無い機器は取り除く。`parts`と`kind`はシンボルの値と種類から作る(段階1ではシンボルの`value`が正)。`PlcAssignment.device`と`Footprint.device`は同じタグの機器が1台のときだけ持つ
+- 派生データ(保存されない): 機器の索引(`device_table::device_index`)・ネットリスト・SPICEデッキ・診断・シミュレーション結果・盤の未配置部品リストは都度計算
 
 ### format_versionの履歴
 
@@ -167,6 +182,8 @@ classDiagram
 | 32 | 計算ケースに、操作した状態にする機器 `operated` (`SimCase.operated`、参照記号の一覧) を追加。形式31のアプリは項目を黙って落とすため版を上げた | `operated` が無いファイルは空の一覧で開く。マイグレーションは版番号を上げるだけ。**形式31のアプリは版番号で断る** |
 | 33 | 線番の固定の印 `Wire.net_fixed`(固定した線番は自動採番で変わらず、ほかのネットにも配らない。線番の無い配線には付かない) | 固定なしで開く。固定を使わないファイルは版番号以外これまでと同じ |
 | 34 | 盤レイアウトの尺度 `Sheet.scale`(分母 S。座標は実寸のままで用紙がS倍の範囲を映す) | 尺度 1:1 で開く。1:1 はファイルに書かないので、使わないファイルは版番号以外これまでと同じ |
+
+| 35 | 機器表 `Project.devices`・`Project.tag_style`、`SymbolInstance.device`/`function`、`Footprint.device`、`PlcAssignment.device` | 参照記号から機器を作る。同じ参照記号のシンボルは、分け合える組なら1台、そうでなければ1個ずつ同じタグの別の機器にする(名前は変えない)。整え案のシンボルは元の機器に入る。部品は最初の空でない値(貫通の接点の値は極番号なので除く)。参照記号が空のシンボルとネットの印には作らない。読み込みは毎回、機器と違う参照記号を機器のタグに直し、無い機器を指すシンボルを付け直す。形式34のビルドは版番号で断る |
 
 (17〜19の行はこの表にまだ無い。正は`madake-base/src/model.rs`の`FORMAT_VERSION`のコメント。)
 

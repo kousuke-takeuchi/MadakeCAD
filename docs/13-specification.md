@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5866 specification clauses** across 6 areas.
+**5868 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -439,6 +439,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When one edit names the same wire or panel part twice, undoing it brings back the value from before the edit. <sub>`an_edit_that_names_one_object_twice_undoes_to_the_first_value`</sub>
 - Taking back an agent's removal of a study case is refused when the user has since made another case with the same name. <sub>`a_revert_that_would_repeat_a_study_case_name_is_refused`</sub>
 - A sheet id sent from outside that is not a UUID, or is the all-zero UUID, is refused and no sheet is added. <sub>`a_malformed_sheet_id_is_refused`</sub>
+- Over many generated series of edits, some of which are reverted as agent turns, every symbol with a reference stays on a device with that tag and no empty device without a part is left. <sub>`generated_edit_series_with_reverts_keep_the_device_table_consistent`</sub>
 - Over many generated series of edits, each undo gives back the drawing exactly as it was before that edit and each redo exactly as it was after, ids included, down to the start and back to the end. <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 
 ### conn
@@ -5641,6 +5642,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sheet-meta patches drop the settings that are no longer set <sub>`document store`</sub>
 - patches with an older revision are discarded (duplicate delivery is safe) <sub>`document store`</sub>
 - a mech_links_replaced patch replaces the FreeCAD link list <sub>`document store`</sub>
+- device patches update the device table of the mirror <sub>`document store`</sub>
 - frame_template_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
 - text_font_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
 - loads the frame template catalogue on bootstrap <sub>`document store: 図枠テンプレートの解決`</sub>
