@@ -65,7 +65,7 @@ async function save() {
   const path = await editor.save();
   if (!path) {
     const reasons = editor.saveErrors.map((e) => e.message).join(" / ");
-    ui.log(t("symbolEditor.saveFailedLog", { reasons }));
+    ui.log(t("symbolEditor.saveFailedLog", { reasons }), "error");
     return;
   }
   ui.log(t("symbolEditor.savedLog", { id: editor.draft?.id ?? "", path }));
@@ -78,7 +78,7 @@ async function pick(id: string) {
 
 async function openFolder() {
   const { path, opened } = await editor.openUserFolder();
-  ui.log(t(opened ? "symbolEditor.folderOpenedLog" : "symbolEditor.folderHintLog", { path }));
+  ui.log(t(opened ? "symbolEditor.folderOpenedLog" : "symbolEditor.folderHintLog", { path }), opened ? "info" : "warning");
 }
 
 // 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)

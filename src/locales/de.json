@@ -1584,13 +1584,10 @@
     "titleOpen": "Öffnen (Cmd+O)",
     "titleSave": "Speichern (Cmd+S)",
     "newLog": "NEW  Neues Projekt erstellt (Speicherort mit „Speichern unter“ wählen)",
-    "newFailedLog": "NEW  Neues Projekt konnte nicht erstellt werden: {message}",
     "openLog": "OPEN  {path} geöffnet",
-    "openFailedLog": "OPEN  {path} konnte nicht geöffnet werden: {message}",
     "importLog": "IMPORT  {what} importiert: {symbols} Symbole, {wires} Leitungen, {labels} Labels{skipped}. Verbindungen mit „Prüfen“ kontrollieren",
     "importSkipped": " ({count} Typen übersprungen)",
     "saveLog": "SAVE  Gespeichert unter {path}",
-    "saveFailedLog": "SAVE  Konnte nicht unter {path} speichern: {message}",
     "exportLog": "EXPORT  {what} nach {path} geschrieben",
     "exportBom": "Stückliste",
     "exportWireList": "Leitungsliste",
@@ -1601,7 +1598,6 @@
     "dxfFilter": "DXF-Zeichnung (AutoCAD Electrical / EPLAN)",
     "noSheetLog": "EXPORT  Kein Blatt geöffnet",
     "importWarningLog": "IMPORT  ⚠ {warning}",
-    "exportFailedLog": "EXPORT  {what} konnte nicht nach {path} geschrieben werden: {message}",
     "importKind": {
       "kicad": "KiCad-Schaltplan",
       "dxf": "DXF-Zeichnung"
@@ -2208,5 +2204,24 @@
       "sub": "Current {current} · found at startup",
       "later": "Later"
     }
+  },
+  "messages": {
+    "title": "Meldungen",
+    "show": "Meldungen anzeigen",
+    "time": "Uhrzeit",
+    "kind": "Art",
+    "text": "Inhalt",
+    "error": "Fehler",
+    "warning": "Warnung",
+    "info": "Information",
+    "count": "{kind} {count}",
+    "copy": "Kopieren",
+    "copyAll": "Alle kopieren",
+    "clear": "Leeren",
+    "close": "Schließen",
+    "empty": "Es gibt noch keine Meldungen.",
+    "filtered": "Keine Meldungen anzuzeigen. Prüfen Sie den Filter nach Schweregrad.",
+    "copyFailed": "Kopieren in die Zwischenablage nicht möglich",
+    "toastText": "{title}. {body}"
   }
 }

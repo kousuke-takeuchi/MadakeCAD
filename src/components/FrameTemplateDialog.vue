@@ -54,13 +54,13 @@ function openEditor(mode: "edit" | "copy") {
 
 async function addUserFrame() {
   const { path, opened } = await frames.openUserFolder();
-  ui.log(t(opened ? "frameTemplates.folderOpenedLog" : "frameTemplates.folderHintLog", { path }));
+  ui.log(t(opened ? "frameTemplates.folderOpenedLog" : "frameTemplates.folderHintLog", { path }), opened ? "info" : "warning");
 }
 
 /** 適用結果をコマンドログへ出す (何も変わらなかったときもその旨を出す)。 */
 function log(applied: FrameApplyResult | null) {
   if (frames.error) {
-    ui.log(frames.error);
+    ui.log(frames.error, "error");
     return;
   }
   if (!applied) return;

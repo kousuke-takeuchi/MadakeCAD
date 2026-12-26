@@ -36,7 +36,7 @@ async function onAttach() {
   try {
     await pickAttachments(t("chat.attach.filterName"));
   } catch (e) {
-    ui.log(`AGENT   ${String(e)}`);
+    ui.log(`AGENT   ${String(e)}`, "error");
   }
 }
 

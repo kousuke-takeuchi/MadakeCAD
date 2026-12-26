@@ -11,6 +11,7 @@ import en from "../locales/en.json";
 import { useDocumentStore } from "../stores/document";
 import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
+import { useMessagesStore } from "../stores/messages";
 import { EditorController } from "./controller";
 
 const emptyPatch: Patch = { revision: 1, ops: [] };
@@ -431,7 +432,7 @@ describe("a macro that cannot be inserted", () => {
   // ja: マクロを挿入できなかったときは、トーストで失敗を伝え、配置を続けられる
   it("shows a toast and stays in macro placement", async () => {
     vi.spyOn(ipc, "applyMacro").mockRejectedValue("invalid command: unknown symbol_id: \"x\"");
-    const { controller, ui } = setup([]);
+    const { controller } = setup([]);
     controller.startMacroPlacement(macro());
     await controller.commitMacro({ x: 0, y: 0 });
     const [toast] = useToastsStore().items;
@@ -440,7 +441,7 @@ describe("a macro that cannot be inserted", () => {
     expect(toast.body).toContain("unknown symbol_id");
     expect(controller.tool).toBe("macro");
     // 元の理由は記録にも残す
-    expect(ui.commandHistory[ui.commandHistory.length - 1]).toContain("unknown symbol_id");
+    expect(useMessagesStore().items.slice(-1)[0]?.text).toContain("unknown symbol_id");
   });
 
   // ja: 理由が内部のエラーのときは、トーストには一般的な説明だけを表示する

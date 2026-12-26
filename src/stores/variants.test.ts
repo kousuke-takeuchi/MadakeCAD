@@ -7,6 +7,7 @@ import { ipc, type Patch, type Project, type Sheet, type TidyMetrics, type Varia
 import { agentApi, useChatStore } from "./chat";
 import { useDocumentStore } from "./document";
 import { useUiStore } from "./ui";
+import { useMessagesStore } from "./messages";
 import { mapSelection, metricsTotal, useVariantsStore } from "./variants";
 
 const ORIGINAL = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -104,7 +105,7 @@ describe("variants store: 整え案の開始", () => {
     expect(sends[1]).toContain(`sheet_id: ${COPY_B}`);
     expect(variants.run?.variants.map((v) => v.conversationId)).toEqual([CONV_A, CONV_B]);
     expect(variants.panelOpen).toBe(true);
-    expect(useUiStore().commandHistory.join("\n")).toContain("as 2 variants");
+    expect(useMessagesStore().items.map((m) => m.text).join("\n")).toContain("as 2 variants");
   });
 
   // ja: 案ごとの指示は、画面のシートではなく自分の複製シートを作業対象として送る

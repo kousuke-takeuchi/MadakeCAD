@@ -47,7 +47,7 @@ function unplacedName(u: UnplacedFunction): string {
 function startPlacement(reference: string, u: UnplacedFunction) {
   menu.value = null;
   controller.startContactPlacement(reference, u.symbol_id, `${reference} ${unplacedName(u)}`);
-  ui.log(t("devices.placeStartLog", { reference, name: unplacedName(u) }));
+  ui.hint(t("devices.placeStartLog", { reference, name: unplacedName(u) }));
 }
 
 /** ドラッグ開始: 配置モードに入り、作図領域でのドロップを待つ (CanvasViewが受ける)。 */

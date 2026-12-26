@@ -33,7 +33,7 @@ async function run() {
   const request = dialog.request;
   const count = await dialog.run();
   if (dialog.error) {
-    ui.log(dialog.error);
+    ui.log(dialog.error, "error");
     return;
   }
   if (count === null || !request) return;

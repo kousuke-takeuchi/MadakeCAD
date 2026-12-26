@@ -18,11 +18,11 @@ async function apply() {
   const pins = editor.previewDef?.pins.length ?? 0;
   const dropped = editor.warnings.join(", ");
   if (!(await editor.apply())) {
-    if (editor.error) ui.log(editor.error);
+    if (editor.error) ui.log(editor.error, "error");
     return;
   }
   ui.log(t("blockEditor.updatedLog", { reference, pins }));
-  if (dropped) ui.log(t("blockEditor.droppedLog", { pins: dropped }));
+  if (dropped) ui.log(t("blockEditor.droppedLog", { pins: dropped }), "warning");
 }
 
 // 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)

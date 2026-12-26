@@ -118,7 +118,7 @@ export function useChatComposer() {
     attachments.clear();
     ui.openAgentTab();
     const id = await store.sendInterrupting(text, outgoing);
-    if (!id) ui.log(i18n.global.t("chat.composer.sendFailedLog"));
+    if (!id) ui.log(i18n.global.t("chat.composer.sendFailedLog"), "error");
   }
 
   function onKeydown(ev: KeyboardEvent) {
@@ -132,7 +132,7 @@ export function useChatComposer() {
     try {
       await store.cancel();
     } catch (e) {
-      ui.log(i18n.global.t("chat.composer.cancelFailedLog", { error: String(e) }));
+      ui.log(i18n.global.t("chat.composer.cancelFailedLog", { error: String(e) }), "error");
     }
   }
 

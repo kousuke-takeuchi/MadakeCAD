@@ -1584,13 +1584,10 @@
     "titleOpen": "開く (Cmd+O)",
     "titleSave": "保存 (Cmd+S)",
     "newLog": "NEW  新しいプロジェクトを作成しました (保存先は「名前を付けて保存」で決めます)",
-    "newFailedLog": "NEW  新しいプロジェクトを作れませんでした: {message}",
     "openLog": "OPEN  {path} を開きました",
-    "openFailedLog": "OPEN  {path} を開けませんでした: {message}",
     "importLog": "IMPORT  {what}を読み込みました: シンボル{symbols} 配線{wires} ラベル{labels}{skipped}。接続は検証で確認してください",
     "importSkipped": " (未対応の要素 {count}種)",
     "saveLog": "SAVE  {path} に保存しました",
-    "saveFailedLog": "SAVE  {path} に保存できませんでした: {message}",
     "exportLog": "EXPORT  {what}を {path} に書き出しました",
     "exportBom": "部品表",
     "exportWireList": "電線リスト",
@@ -1601,7 +1598,6 @@
     "dxfFilter": "DXF図面 (AutoCAD Electrical / EPLAN)",
     "noSheetLog": "EXPORT  シートが開かれていません",
     "importWarningLog": "IMPORT  ⚠ {warning}",
-    "exportFailedLog": "EXPORT  {what}を {path} に書き出せませんでした: {message}",
     "importKind": {
       "kicad": "KiCad回路図",
       "dxf": "DXF図面"
@@ -2208,5 +2204,24 @@
       "sub": "現在 {current} ・ 起動時の確認で見つかりました",
       "later": "後で"
     }
+  },
+  "messages": {
+    "title": "メッセージ",
+    "show": "メッセージを表示",
+    "time": "時刻",
+    "kind": "種類",
+    "text": "内容",
+    "error": "エラー",
+    "warning": "警告",
+    "info": "情報",
+    "count": "{kind} {count}",
+    "copy": "コピー",
+    "copyAll": "すべてコピー",
+    "clear": "クリア",
+    "close": "閉じる",
+    "empty": "メッセージはまだありません。",
+    "filtered": "表示するメッセージはありません。重要度の絞り込みを確認してください。",
+    "copyFailed": "クリップボードへコピーできませんでした",
+    "toastText": "{title}。{body}"
   }
 }

@@ -334,7 +334,7 @@ const applySymbol = createSymbolApply({
   resolve: (e) => store.resolveInstance(e),
   search: (q) => ipc.searchParts(q),
   execute: (command) => store.execute(command),
-  log: (line) => ui.log(line),
+  log: (line, severity) => ui.log(line, severity),
   t: (key, values) => t(key, values ?? {}),
 });
 
@@ -349,7 +349,7 @@ async function apply() {
     // 線番はネット単位の属性なので、専用のset_wire_numbersコマンドで書き換える
     const numberCommand = wireNumberCommand(sheet.id, e, buf.wire_no);
     if (wireEdit.command) await store.execute(wireEdit.command);
-    if (wireEdit.overwroteMeasured) ui.log(t("mech.overwroteLog"));
+    if (wireEdit.overwroteMeasured) ui.log(t("mech.overwroteLog"), "warning");
     if (numberCommand) {
       await store.execute(numberCommand);
       const number = buf.wire_no.trim();
@@ -411,7 +411,7 @@ async function apply() {
       await store.execute(command);
       ui.log(t("cable.updatedLog", { reference: buf.reference.trim() }));
     } else {
-      ui.log(t("cable.invalidLog"));
+      ui.log(t("cable.invalidLog"), "warning");
     }
     return;
   } else if (e.kind === "harness") {

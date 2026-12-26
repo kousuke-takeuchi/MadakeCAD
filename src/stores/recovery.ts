@@ -75,8 +75,7 @@ export const useRecoveryStore = defineStore("recovery", () => {
   let stops: (() => void)[] = [];
 
   function toastError(title: string, e: unknown, operation: "read" | "write") {
-    useUiStore().log(`${t(title)}: ${String(e)}`);
-    toasts.push({ kind: "err", title: t(title), body: errorText(e, operation) });
+    toasts.push({ kind: "err", title: t(title), body: errorText(e, operation), detail: String(e) });
   }
 
   /** 消せなくても操作は続ける (残った自動保存は次の起動で確認される)。 */
@@ -240,7 +239,7 @@ export const useRecoveryStore = defineStore("recovery", () => {
     try {
       return (await ipc.listAutosaves()).filter((e) => !owned.has(e.id));
     } catch (e) {
-      useUiStore().log(String(e));
+      useUiStore().log(String(e), "error");
       return [];
     }
   }
@@ -378,7 +377,7 @@ export const useRecoveryStore = defineStore("recovery", () => {
     }
     const readable = (kind: BackupKind) => candidates.find((c) => c.kind === kind && c.readable);
     const selected = (["bak", "autosave", "current"] as const).find(readable) ?? null;
-    useUiStore().log(t("backupTitle", { name: fileNameOf(path) }));
+    useUiStore().hint(t("backupTitle", { name: fileNameOf(path) }));
     backup.value = { path, candidates, selected };
   }
 

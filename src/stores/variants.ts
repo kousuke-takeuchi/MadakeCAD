@@ -111,12 +111,12 @@ export const useVariantsStore = defineStore("variants", {
       const chat = useChatStore();
       const ui = useUiStore();
       if (this.run) {
-        ui.log(t("chat.tidy.variantBusyLog"));
+        ui.log(t("chat.tidy.variantBusyLog"), "warning");
         return false;
       }
       const sheet = doc.activeSheet;
       if (!sheet) {
-        ui.log(t("chat.tidy.variantNoSheetLog"));
+        ui.log(t("chat.tidy.variantNoSheetLog"), "warning");
         return false;
       }
       if (!(VARIANT_COUNTS as readonly number[]).includes(count)) return false;
@@ -125,7 +125,7 @@ export const useVariantsStore = defineStore("variants", {
       try {
         started = await ipc.startVariants(sheet.id, count);
       } catch (e) {
-        ui.log(t("chat.tidy.variantStartFailedLog", { message: String(e) }));
+        ui.log(t("chat.tidy.variantStartFailedLog", { message: String(e) }), "error");
         return false;
       }
       doc.applyEdit(started.patch);
@@ -171,7 +171,7 @@ export const useVariantsStore = defineStore("variants", {
       if (alive.length === run.variants.length) return false;
       this.run = null;
       this.panelOpen = false;
-      useUiStore().log(i18n.global.t("variants.staleClearedLog"));
+      useUiStore().log(i18n.global.t("variants.staleClearedLog"), "warning");
       return true;
     },
 
@@ -233,7 +233,7 @@ export const useVariantsStore = defineStore("variants", {
         const patch = await ipc.finishVariants(runInfo(run), chosenSheetId);
         doc.applyEdit(patch);
       } catch (e) {
-        useUiStore().log(i18n.global.t("variants.finishFailedLog", { message: String(e) }));
+        useUiStore().log(i18n.global.t("variants.finishFailedLog", { message: String(e) }), "error");
         return false;
       } finally {
         this.finishing = false;

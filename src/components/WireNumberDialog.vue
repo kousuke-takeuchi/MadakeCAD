@@ -20,14 +20,14 @@ function cancel() {
 
 async function run() {
   if (!wireNumbers.startValid) {
-    ui.log(t("wireNumbers.invalidLog"));
+    ui.log(t("wireNumbers.invalidLog"), "warning");
     return;
   }
   const scope = wireNumbers.scope;
   const sheet = wireNumbers.sheetName;
   const count = await wireNumbers.run();
   if (wireNumbers.error) {
-    ui.log(wireNumbers.error);
+    ui.log(wireNumbers.error, "error");
     return;
   }
   if (count === null) return;

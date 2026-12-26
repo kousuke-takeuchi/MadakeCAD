@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { i18n } from "../i18n";
 import type { DeviceNode } from "../ipc";
 import { useDevicesStore } from "../stores/devices";
-import { useUiStore } from "../stores/ui";
+import { useMessagesStore } from "../stores/messages";
 import { confirmAndRemoveDevice } from "./deviceRemoval";
 import { nativeDialogs } from "./nativeDialogs";
 
@@ -49,7 +49,7 @@ describe("removing a device from the device navigator", () => {
     vi.spyOn(nativeDialogs, "confirm").mockResolvedValue(true);
     vi.spyOn(useDevicesStore(), "deleteDevice").mockResolvedValue(2);
     await confirmAndRemoveDevice(relay);
-    expect(useUiStore().commandHistory.slice(-1)[0]).toBe(
+    expect(useMessagesStore().items.slice(-1)[0]?.text).toBe(
       "デバイス: K1 を図面から削除しました (2件。Cmd+Zで元に戻せます)",
     );
   });

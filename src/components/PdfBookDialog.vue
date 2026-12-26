@@ -30,7 +30,7 @@ async function run() {
   const request = book.request;
   const pages = await book.run();
   if (book.error) {
-    ui.log(book.error);
+    ui.log(book.error, "error");
     return;
   }
   if (pages === null || !request) return;

@@ -14,6 +14,7 @@ import { useDocumentStore } from "../stores/document";
 import { useProjectFileStore, type RecentStorage } from "../stores/projectFile";
 import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
+import { useMessagesStore } from "../stores/messages";
 import type { UnsavedChoice } from "../stores/unsavedConfirm";
 import { isMissingFileError, useFileActions, type FileDialogs } from "./fileActions";
 
@@ -39,6 +40,12 @@ function fakeDialogs(answers: { open?: string | null; save?: string | null; unsa
     confirmUnsaved: vi.fn(async () => answers.unsaved ?? "discard"),
   };
   return dialogs;
+}
+
+/** 一覧の最後の行 (表示する文と、コピーに含める元のエラー文字列)。 */
+function lastRecord(): string {
+  const last = useMessagesStore().items.slice(-1)[0];
+  return `${last?.text} ${last?.detail}`;
 }
 
 describe("file menu: 保存", () => {
@@ -100,7 +107,8 @@ describe("file menu: 保存", () => {
     expect(await useFileActions(fakeDialogs({})).saveProject()).toBe(false);
     expect(file.path).toBe("/work/panel.mdkproj");
     expect(file.dirty).toBe(true);
-    const log = useUiStore().lastMessage;
+    const log = lastRecord();
+    expect(log).toContain("panel.mdkproj");
     expect(log).toContain("/work/panel.mdkproj");
     expect(log).toContain("disk full");
   });
@@ -111,7 +119,7 @@ describe("file menu: 保存", () => {
     const dialogs = fakeDialogs({ save: "/work/new.mdkproj" });
     expect(await useFileActions(dialogs).saveProjectAs()).toBe(false);
     expect(useProjectFileStore().path).toBeNull();
-    expect(useUiStore().lastMessage).toContain("disk full");
+    expect(lastRecord()).toContain("disk full");
   });
 });
 
@@ -149,7 +157,7 @@ describe("file menu: 新規と開く", () => {
   it("a failed new-project is logged and the drawing stays", async () => {
     vi.spyOn(ipc, "newProject").mockRejectedValue(new Error("not supported"));
     expect(await useFileActions(fakeDialogs({})).newProject()).toBe(false);
-    expect(useUiStore().lastMessage).toContain("not supported");
+    expect(lastRecord()).toContain("not supported");
     expect(useDocumentStore().project?.name).toBe("panel");
   });
 
@@ -204,6 +212,19 @@ describe("file menu: 新規と開く", () => {
     expect(log).toContain("2 kinds skipped");
   });
 
+  // ja: 読み込みの結果は、件数の情報と、読み込まなかった種類と注意の警告を1行ずつ一覧に残し、トーストの行は重ねない
+  it("lists an import as one summary row plus one warning row per kind of problem", async () => {
+    vi.spyOn(ipc, "importDxf").mockResolvedValue({
+      patch: replaced(10, "panel"),
+      report: { symbols: 1, wires: 4, junctions: 0, labels: 0, texts: 0, skipped: ["HATCH 4"], warnings: ["unit was inches"] },
+    });
+    await useFileActions(fakeDialogs({ open: "/work/panel.dxf" })).openProject();
+    const rows = useMessagesStore().items;
+    expect(rows.map((m) => m.severity)).toEqual(["warning", "info", "warning"]);
+    expect(rows[0].text).toContain("HATCH 4");
+    expect(rows[2].text).toContain("unit was inches");
+  });
+
   // ja: .dxfを選ぶとDXF図面として読み込み、件数と警告をログに出す
   it("choosing a .dxf imports it as a DXF drawing and logs the counts and warnings", async () => {
     vi.spyOn(ipc, "importDxf").mockResolvedValue({
@@ -218,7 +239,7 @@ describe("file menu: 新規と開く", () => {
       { name: "KiCad schematic", extensions: ["kicad_sch"] },
       { name: "DXF drawing (AutoCAD Electrical / EPLAN)", extensions: ["dxf"] },
     ]);
-    const log = useUiStore().commandHistory.join("\n");
+    const log = useMessagesStore().items.map((m) => m.text).join("\n");
     expect(log).toContain("Imported the DXF drawing: 1 symbols, 4 wires");
     expect(log).toContain("unit was inches");
     expect(useProjectFileStore().path).toBeNull();
@@ -256,7 +277,7 @@ describe("file menu: 新規と開く", () => {
     file.addRecent("/work/gone.mdkproj");
     expect(await useFileActions(fakeDialogs({})).openRecent("/work/gone.mdkproj")).toBe(false);
     expect(file.recent).not.toContain("/work/gone.mdkproj");
-    expect(useUiStore().lastMessage).toContain("no such file");
+    expect(lastRecord()).toContain("no such file");
     expect(useDocumentStore().project?.name).toBe("panel");
   });
 
@@ -267,7 +288,7 @@ describe("file menu: 新規と開く", () => {
     file.addRecent("/work/locked.mdkproj");
     expect(await useFileActions(fakeDialogs({})).openRecent("/work/locked.mdkproj")).toBe(false);
     expect(file.recent).toContain("/work/locked.mdkproj");
-    expect(useUiStore().lastMessage).toContain("permission denied");
+    expect(lastRecord()).toContain("permission denied");
   });
 });
 
@@ -353,7 +374,7 @@ describe("file menu: シートの書き出し", () => {
   it("a failed export is logged with its reason", async () => {
     vi.spyOn(ipc, "exportKicad").mockRejectedValue(new Error("permission denied"));
     expect(await useFileActions(fakeDialogs({ save: "/out/x.kicad_sch" })).exportSheet("kicad")).toBe(false);
-    expect(useUiStore().lastMessage).toContain("permission denied");
+    expect(lastRecord()).toContain("permission denied");
   });
 
   // ja: DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」をコマンドログに出す
@@ -365,10 +386,19 @@ describe("file menu: シートの書き出し", () => {
     expect(await useFileActions(fakeDialogs({ save: "/out/x.kicad_sch" })).exportSheet("kicad")).toBe(
       true,
     );
-    const log = useUiStore().commandHistory.join("\n");
+    const log = useMessagesStore().items.map((m) => m.text).join("\n");
     expect(log).toContain("配線 3");
     expect(log).toContain("シンボル 2");
     expect(log).toContain("no equivalent in a KiCad schematic");
+  });
+
+  // ja: 書き出せなかった要素は、トーストと同じ内容の行を重ねて追加せず、警告の行として一覧に残す
+  it("lists what an export could not write once, as warning rows", async () => {
+    vi.spyOn(ipc, "exportKicad").mockResolvedValue({ counts: { wire: 3 }, skipped: ["panel_outline x1"] });
+    await useFileActions(fakeDialogs({ save: "/out/x.kicad_sch" })).exportSheet("kicad");
+    const rows = useMessagesStore().items;
+    expect(rows.filter((m) => m.text.includes("panel_outline x1")).map((m) => m.severity)).toEqual(["warning"]);
+    expect(useToastsStore().items).toHaveLength(1);
   });
 
   // ja: DXFやKiCadへの書き出しで書き出せなかった要素があると、警告のトーストで内容を表示する
@@ -422,7 +452,7 @@ describe("file menu: DXFの配線レイヤ", () => {
   it("a DXF import with no wire layer logs the candidate layers and remembers them", async () => {
     vi.spyOn(ipc, "importDxf").mockResolvedValue(noWireLayer());
     expect(await useFileActions(fakeDialogs({ open: "/work/a.dxf" })).importFile("dxf")).toBe(true);
-    const log = useUiStore().commandHistory.join("\n");
+    const log = useMessagesStore().items.map((m) => m.text).join("\n");
     expect(log).toContain("0, SYMS");
     expect(useProjectFileStore().lastDxf).toEqual({ path: "/work/a.dxf", layers: ["0", "SYMS"] });
   });
@@ -575,7 +605,8 @@ describe("file menu: 失敗のトースト", () => {
     expect(toast.body).toBe(
       "panel.mdkproj: The disk is full. Free up some space or choose another location.",
     );
-    expect(toast.actions).toHaveLength(1);
+    expect(toast.actions.map((a) => a.label)).toEqual(["Save As...", "Show messages"]);
+    expect(useMessagesStore().items).toHaveLength(1);
   });
 
   // ja: トーストには内部のエラー文字列を表示せず、ログにだけ残す
@@ -584,7 +615,7 @@ describe("file menu: 失敗のトースト", () => {
     useProjectFileStore().path = "/work/panel.mdkproj";
     await useFileActions(fakeDialogs({})).saveProject();
     expect(useToastsStore().items[0].body).not.toContain("os error");
-    expect(useUiStore().lastMessage).toContain("os error 99");
+    expect(lastRecord()).toContain("os error 99");
   });
 
   // ja: ファイルを開けなかったときは、エラーのトーストを表示する

@@ -11,6 +11,7 @@ undo-redo
 zoom-pan
 properties
 search
+messages
 view-classes
 shapes
 ```

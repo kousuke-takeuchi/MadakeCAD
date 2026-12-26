@@ -328,7 +328,7 @@ export const usePlcIoStore = defineStore("plcIo", {
       if (choice !== "save") return choice === "discard";
       const count = await this.save();
       if (this.error) {
-        useUiStore().log(this.error);
+        useUiStore().log(this.error, "error");
         return false;
       }
       if (count === null) return false;

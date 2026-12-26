@@ -55,7 +55,7 @@ async function onUndo() {
     if (!turnId) return;
     await store.undoTurn(id, turnId);
   } catch (e) {
-    ui.log(t("chat.dock.undoFailedLog", { error: String(e) }));
+    ui.log(t("chat.dock.undoFailedLog", { error: String(e) }), "error");
   }
 }
 
@@ -84,12 +84,12 @@ watch(
   () => {
     void store
       .loadConversations()
-      .catch((e) => ui.log(t("chat.dock.reloadFailedLog", { error: String(e) })));
+      .catch((e) => ui.log(t("chat.dock.reloadFailedLog", { error: String(e) }), "error"));
   },
 );
 
 onMounted(() => {
-  void store.bootstrap().catch((e) => ui.log(t("chat.dock.connectFailedLog", { error: String(e) })));
+  void store.bootstrap().catch((e) => ui.log(t("chat.dock.connectFailedLog", { error: String(e) }), "error"));
 });
 
 onBeforeUnmount(() => store.unsubscribe());

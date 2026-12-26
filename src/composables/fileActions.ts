@@ -80,12 +80,16 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     extensions: ["mdkproj"],
   });
 
-  /** 失敗のトースト。本文は「対象: 利用者向けの理由」。元のエラー文字列はログだけに残す。 */
+  /**
+   * 失敗のトースト。本文は「対象: 利用者向けの理由」。対象のパスと元のエラー文字列は
+   * トーストに出さず、メッセージの一覧の行 (ツールチップとコピー) に残す。
+   */
   function failureToast(
     title: string,
     name: string,
     e: unknown,
     operation: FileOperation,
+    detail: string,
     actions?: ToastAction[],
   ) {
     toasts.push({
@@ -93,6 +97,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       title: i18n.global.t(`toast.${title}`),
       body: i18n.global.t("toast.body", { name, message: errorText(e, operation) }),
       actions,
+      detail,
     });
   }
 
@@ -119,6 +124,8 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       parts.push(i18n.global.t("toast.importedWarnings", { items: listed(report.warnings) }));
     }
     toasts.push({
+      // 一覧には呼び出し側が全件の行を残すので、トーストの行は重ねない
+      record: false,
       kind: parts.length > 1 ? "warn" : "info",
       title: i18n.global.t("toast.imported"),
       body: i18n.global.t("toast.body", { name: fileNameOf(path), message: parts.join(" ") }),
@@ -126,8 +133,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
   }
 
   function saveFailed(path: string, e: unknown) {
-    ui.log(t("saveFailedLog", { path, message: String(e) }));
-    failureToast("saveFailed", fileNameOf(path), e, "write", [
+    failureToast("saveFailed", fileNameOf(path), e, "write", `${path}: ${String(e)}`, [
       { label: t("saveAs"), run: () => void saveProjectAs() },
     ]);
   }
@@ -185,12 +191,18 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
         const skipped = report.skipped.length
           ? t("importSkipped", { count: report.skipped.length })
           : "";
+        if (report.skipped.length) {
+          ui.log(
+            i18n.global.t("toast.importedSkipped", { count: report.skipped.length, items: report.skipped.join(", ") }),
+            "warning",
+          );
+        }
         ui.log(t("importLog", { ...report, what: t(`importKind.${kind}`), skipped }));
-        for (const warning of report.warnings) ui.log(t("importWarningLog", { warning }));
+        for (const warning of report.warnings) ui.log(t("importWarningLog", { warning }), "warning");
         importedToast(path, report);
         // 配線レイヤが決まらなかったときは、レイヤを選んで読み直せることを知らせる
         if (file.lastDxf) {
-          ui.log(t("dxfWireLayerHintLog", { layers: file.lastDxf.layers.join(", ") }));
+          ui.log(t("dxfWireLayerHintLog", { layers: file.lastDxf.layers.join(", ") }), "warning");
         }
       } else {
         await file.open(path);
@@ -202,9 +214,8 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       // ファイルが無くなっていたときだけ一覧から外す。一時的に開けなかった (共有ドライブが
       // 未マウント・権限の揺れ) だけのエントリは残す
       if (isMissingFileError(message)) file.removeRecent(path);
-      ui.log(t("openFailedLog", { path, message }));
       const title = isKicadPath(path) || isDxfPath(path) ? "importFailed" : "openFailed";
-      failureToast(title, fileNameOf(path), message, "read");
+      failureToast(title, fileNameOf(path), message, "read", `${path}: ${message}`);
       return false;
     }
   }
@@ -256,8 +267,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     try {
       await write(path);
     } catch (e) {
-      ui.log(t("exportFailedLog", { what, path, message: String(e) }));
-      failureToast("exportFailed", fileNameOf(path), e, "write");
+      failureToast("exportFailed", fileNameOf(path), e, "write", `${what} ${path}: ${String(e)}`);
       return;
     }
     ui.log(t("exportLog", { what, path }));
@@ -277,8 +287,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
       try {
         await file.create(t("untitled"));
       } catch (e) {
-        ui.log(t("newFailedLog", { message: String(e) }));
-        failureToast("newFailed", t("untitled"), e, "write");
+        failureToast("newFailed", t("untitled"), e, "write", String(e));
         return false;
       }
       ui.log(t("newLog"));
@@ -307,7 +316,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     async exportSheet(kind: SheetExportKind): Promise<boolean> {
       const sheet = store.activeSheet;
       if (!sheet) {
-        ui.log(t("noSheetLog"));
+        ui.log(t("noSheetLog"), "warning");
         return false;
       }
       const extension = kind === "kicad" ? "kicad_sch" : kind;
@@ -322,8 +331,7 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
         else if (kind === "dxf") report = await ipc.exportDxf(sheet.id, path);
         else report = await ipc.exportKicad(sheet.id, path);
       } catch (e) {
-        ui.log(t("exportFailedLog", { what: t(`exportKind.${kind}`), path, message: String(e) }));
-        failureToast("exportFailed", fileNameOf(path), e, "write");
+        failureToast("exportFailed", fileNameOf(path), e, "write", `${path}: ${String(e)}`);
         return false;
       }
       ui.log(t("exportLog", { what: t(`exportKind.${kind}`), path }));
@@ -334,9 +342,10 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
           .map(([k, n]) => `${labels[k as EntityKind] ?? k} ${n}`)
           .join(" / ");
         if (counts) ui.log(t("exportCountsLog", { counts }));
-        for (const skipped of report.skipped) ui.log(t("exportSkippedLog", { skipped }));
+        for (const skipped of report.skipped) ui.log(t("exportSkippedLog", { skipped }), "warning");
         if (report.skipped.length) {
           toasts.push({
+            record: false,
             kind: "warn",
             title: i18n.global.t("toast.exportedPartly"),
             body: i18n.global.t("toast.body", {

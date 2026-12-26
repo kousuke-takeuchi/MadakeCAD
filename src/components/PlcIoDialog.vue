@@ -54,7 +54,7 @@ function onModuleChange(event: Event) {
 
 function fillAddresses() {
   if (!plc.fillAddresses()) {
-    if (plc.error) ui.log(inlineErrorText(plc.error, "read"));
+    if (plc.error) ui.log(inlineErrorText(plc.error, "read"), "error");
     return;
   }
   ui.log(t("plcIo.autoNumberLog", { reference: plc.moduleRef ?? "", start: plc.rows[0]?.address ?? "" }));
@@ -63,7 +63,7 @@ function fillAddresses() {
 async function save() {
   const count = await plc.save();
   if (plc.error) {
-    ui.log(plc.error);
+    ui.log(plc.error, "error");
     return;
   }
   if (count === null) {
@@ -83,7 +83,7 @@ async function onCsvPicked(event: Event) {
   const imported = await plc.requestImportCsv(csv);
   if (imported === null) return;
   if (!imported) {
-    ui.log(plc.error ?? t("plcIo.csvFailedLog", { file: file.name }));
+    ui.log(plc.error ?? t("plcIo.csvFailedLog", { file: file.name }), "error");
     return;
   }
   // 取り込んだ行数 = 割付表に入った行 (グリッドの行数ではない)
@@ -92,7 +92,7 @@ async function onCsvPicked(event: Event) {
 
 function openGenerate() {
   plc.openGenerate();
-  ui.log(t("plcIo.generateOpenLog", { reference: plc.moduleRef ?? "" }));
+  ui.hint(t("plcIo.generateOpenLog", { reference: plc.moduleRef ?? "" }));
 }
 
 // 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)

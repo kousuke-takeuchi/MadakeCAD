@@ -6,6 +6,7 @@ import { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import CanvasView from "./CanvasView.vue";
 import SearchResultsPanel from "./SearchResultsPanel.vue";
+import MessagesPanel from "./MessagesPanel.vue";
 import SimulationPanel from "./SimulationPanel.vue";
 import VerificationPanel from "./VerificationPanel.vue";
 import VariantsPanel from "./VariantsPanel.vue";
@@ -147,6 +148,7 @@ onBeforeUnmount(() => {
           <VerificationPanel />
           <VariantsPanel />
           <SearchResultsPanel />
+          <MessagesPanel />
         </div>
       </div>
       <PropertiesPanel />

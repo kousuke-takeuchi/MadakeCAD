@@ -30,7 +30,7 @@ async function addSheet(kind: SheetKind) {
 
 async function closeSheet(id: string) {
   if ((store.project?.sheets.length ?? 0) <= 1) {
-    ui.log(t("fileTabs.lastSheetLog"));
+    ui.log(t("fileTabs.lastSheetLog"), "warning");
     return;
   }
   // webviewの`window.confirm`は実装が無く無言でfalseになるので、ネイティブ層を通す

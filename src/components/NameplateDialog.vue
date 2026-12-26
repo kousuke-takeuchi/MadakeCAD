@@ -27,7 +27,7 @@ async function insert() {
   if (await np.insert()) {
     ui.log(t("panelMarks.nameplate.insertedLog", { reference: np.reference ?? t("panelMarks.nameplate.alone") }));
   } else if (np.error) {
-    ui.log(np.error);
+    ui.log(np.error, "error");
   }
 }
 
