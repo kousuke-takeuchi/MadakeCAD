@@ -941,6 +941,26 @@ mod model_tests {
         Entity::NetLabel(NetLabel { id: Uuid::new_v4(), at, name: name.into(), rotation: 0, attrs: Default::default() })
     }
 
+    /// Reading the source drawing for a draft also takes a pin of another sheet that only has a net label on it.
+    /// 下書きの元の図を読むとき、別のシートでネットラベルを置いただけのピンも、そのネットに入れます。
+    #[test]
+    fn the_source_nets_include_a_pin_that_only_has_a_label() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", madake_base::model::PaperSize::A3, madake_base::model::Orientation::Landscape));
+        let mut one = Vec::new();
+        let r1 = plain("resistor", "R1", "", Point::new(100.0, 50.0));
+        labelled(&mut one, &r1, "2", "X");
+        let r2 = plain("resistor", "R2", "", Point::new(100.0, 50.0));
+        let two = vec![label("X", pin_and_stub(&r2, "1").0), Entity::Symbol(r2)];
+        one.push(Entity::Symbol(r1));
+        for (sheet, entities) in project.sheets.iter_mut().zip([one, two]) {
+            sheet.entities.extend(entities.into_iter().map(|e| (e.id(), e)));
+        }
+        let nets = device_nets(&project).nets;
+        let pin = |r: &str, p: &str| (r.to_string(), p.to_string());
+        assert_eq!(nets, vec![("X".to_string(), [pin("R1", "2"), pin("R2", "1")].into())]);
+    }
+
     /// Pin position and the point 2.5 mm outside it.
     fn pin_and_stub(inst: &SymbolInstance, key: &str) -> (Point, Point) {
         let defs = builtin_symbols();

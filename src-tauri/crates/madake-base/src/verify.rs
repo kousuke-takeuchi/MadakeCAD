@@ -409,142 +409,23 @@ struct SheetNets<'a> {
     sheet: &'a Sheet,
     defs: Vec<SymbolDef>,
     nets: Vec<Net>,
+    netlist: crate::netlist::SheetNetlist,
 }
 
 impl<'a> SheetNets<'a> {
     fn new(sheet: &'a Sheet) -> Self {
         let defs = crate::symbol::sheet_symbol_defs(sheet);
-        let nets = extract_netlist(sheet, &defs);
-        Self { sheet, defs, nets }
+        let netlist = crate::netlist::sheet_netlist(sheet, &defs, true);
+        let nets = netlist.nets.clone();
+        Self { sheet, defs, nets, netlist }
     }
 }
 
 /// シートごとのネットを、同じ名前のネットラベル (と電源の印) でつないだネットリスト。
 ///
-/// 全シートを1枚に描いた図面の [`extract_netlist`] と同じまとまりになる。[`crate::xref::extract_netlist_project`] は
-/// 配線のない端子に直接置いたラベルを数えないので使わない (電源の端子にラベルだけを置いた図面で、電源が落ちてしまう)。
+/// 全シートを1枚に描いた図面の [`extract_netlist`] と同じまとまりになる。
 fn joined_nets(sheets: &[SheetNets]) -> Vec<Net> {
-    /// つなぐ対象。端子は、シートのどのネットにも入っていない (配線のない) ものだけを使う。
-    #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-    enum Part {
-        Net(usize),
-        Name(String),
-        Pin { id: EntityId, reference: String, pin: String, contact: Option<String> },
-    }
-    let mut groups = crate::spice::Groups::new();
-    let mut parts: BTreeSet<Part> = BTreeSet::new();
-    let mut join = |name: String, other: Part| {
-        let name = Part::Name(name);
-        groups.union(&name, &other);
-        parts.extend([name, other]);
-    };
-    let mut nets: Vec<&Net> = Vec::new();
-    for SheetNets { sheet, defs, nets: own } in sheets {
-        let first = nets.len();
-        nets.extend(own);
-        let mut by_wire: BTreeMap<EntityId, Vec<usize>> = BTreeMap::new();
-        let mut by_pin: BTreeMap<(EntityId, &str), Vec<usize>> = BTreeMap::new();
-        for (ni, net) in own.iter().enumerate().map(|(i, net)| (first + i, net)) {
-            for id in &net.wire_ids {
-                by_wire.entry(*id).or_default().push(ni);
-            }
-            for p in &net.pins {
-                by_pin.entry((p.entity_id, p.pin.as_str())).or_default().push(ni);
-            }
-            // ポートから分けたネットは「ラベル.接点」の名前でつながる
-            for name in &net.contact_labels {
-                join(name.clone(), Part::Net(ni));
-            }
-        }
-
-        let index = crate::symbol::DefIndex::new(defs);
-        let mut wires = Vec::new();
-        let mut pins = Vec::new();
-        let mut labels: Vec<(String, Point)> = Vec::new();
-        for e in sheet.entities.values() {
-            match e {
-                Entity::Wire(w) => wires.push(w),
-                Entity::NetLabel(l) => labels.push((l.name.clone(), l.at)),
-                Entity::Symbol(s) => {
-                    let Some(def) = index.get(s) else { continue };
-                    for ((no, at), pin) in pin_positions(s, &def).into_iter().zip(&def.pins) {
-                        if let Some(name) = def.net_name() {
-                            labels.push((name.to_string(), at));
-                        }
-                        pins.push((s, no, at, pin.contacts.clone()));
-                    }
-                }
-                _ => {}
-            }
-        }
-        for (name, at) in &labels {
-            let on_wires = wires.iter().filter(|w| on_wire(w, at)).filter_map(|w| by_wire.get(&w.id));
-            let mut touched: Vec<usize> = on_wires.flatten().copied().collect();
-            for (s, no, _, contacts) in pins.iter().filter(|p| near(&p.2, at)) {
-                if let Some(own) = by_pin.get(&(s.id, no.as_str())) {
-                    touched.extend(own);
-                    continue;
-                }
-                let pin = |contact: Option<String>| Part::Pin {
-                    id: s.id,
-                    reference: s.reference.clone(),
-                    pin: no.clone(),
-                    contact,
-                };
-                if contacts.is_empty() {
-                    join(name.clone(), pin(None));
-                }
-                for c in contacts {
-                    join(format!("{name}.{c}"), pin(Some(c.clone())));
-                }
-            }
-            for ni in touched {
-                if nets[ni].contact_labels.is_empty() {
-                    join(name.clone(), Part::Net(ni));
-                }
-            }
-        }
-    }
-
-    // まとまりごとに1つのネットにする。配線も芯もないまとまりはネットにしない
-    parts.extend((0..nets.len()).map(Part::Net));
-    let mut members: BTreeMap<Part, Vec<Part>> = BTreeMap::new();
-    for part in parts {
-        members.entry(groups.find(&part)).or_default().push(part);
-    }
-    let mut joined: Vec<Net> = Vec::new();
-    for group in members.into_values() {
-        // 並びは Part の順なので、ネットが先に来る
-        let Some(Part::Net(first)) = group.first() else { continue };
-        let mut net = nets[*first].clone();
-        let mut names: Vec<String> = Vec::new();
-        for part in group.into_iter().skip(1) {
-            match part {
-                Part::Net(ni) => {
-                    let other = nets[ni];
-                    net.wire_ids.extend(&other.wire_ids);
-                    net.pins.extend(other.pins.iter().cloned());
-                    net.cable_cores.extend(other.cable_cores.iter().cloned());
-                    net.contact = net.contact.or_else(|| other.contact.clone());
-                }
-                Part::Name(name) => names.push(name),
-                Part::Pin { id, reference, pin, contact } => {
-                    net.pins.push(crate::netlist::NetPin { reference, entity_id: id, pin, contact });
-                }
-            }
-        }
-        net.wire_ids.sort();
-        net.wire_ids.dedup();
-        // 名前は昇順に並んでいる
-        if let Some(name) = names.into_iter().next() {
-            net.name = name.clone();
-            net.label = Some(name);
-        }
-        joined.push(net);
-    }
-    // 1枚の図面のネットリストと同じ並び (配線の id の順、配線のないネットは後ろ)。同じ配線を持つポートのネットは元の順のまま
-    joined.sort_by_key(|n| (n.wire_ids.is_empty(), n.wire_ids.first().copied()));
-    joined
+    crate::netlist::flat_nets(&sheets.iter().map(|s| &s.netlist).collect::<Vec<_>>())
 }
 
 /// 回路図シートを、互いに離して1枚に並べたシート。シンボル定義と、エンティティの元のシートも返す。
