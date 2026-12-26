@@ -160,6 +160,7 @@ specは`docs/superpowers/specs/2026-08-20-madakecad-design.md`、実装経緯は
 | PLC I/O(横母線・モジュール同居・ページ分割) | ✅ | 横バス+縦ラング(モジュール横倒し・接続点が上・見出し2段千鳥)、収まる場合のみ同居/同居し分割(分割の単位4/8/16点、分割片`plc_di_{n}p_s{start}`、続き参照)、生成設定のプロジェクト保存(`Project.plc_generate`・format 14・`SetPlcSheetOptions`)。2026-10-15 |
 | シンボルエディタ(ユーザー定義シンボル) | ✅ | `symbol_library.rs`(ユーザーライブラリの読み書き・列挙・保存時検証・複製開始)+`canvas/symbolEditor.ts`(画面側。**検証はコアと同じ判断・同じコード**)。保存先`~/MadakeCAD/symbols/{id}.json`、分類は`user`へ正規化、同梱・動的シンボルとのid衝突は拒否。検証=id/名称/接頭辞/図形0個・潰れた図形/接続点0個・番号空・2.5mmグリッド外・同じ点の重複/属性スロット(TAG必須)。落ちたら**何も書かない**。図面はスナップショットを持たないので保存し直すと配置済みの部品も追従(使用中の削除は`force`なしでは拒否)。露出=IPC 6本 / Link API 5本 / MCPツール3種。**残り**: 回転バリアントの手動上書き |
 | 2D盤レイアウト | ✅ | `panel.rs`(数式の正)+`canvas/panel.ts`(同じ式)。シート種別`panel`、盤枠(外形+取付板10mm内側)・DINレール(取付線=帯の中心、35mm帯)・ダクト(用紙座標に固定した45°ハッチ)・フットプリント・凡例表。未配置部品=回路図の参照記号ごとに1台(どの盤シートにもフットプリントが無いもの)。バルーン採番`renumber_panel_items`(読み順=部品の中心の高さで段分け→左から右。逆コマンド=`set_panel_item_numbers`)。検査=`panel.overlap`(面で重なる対。辺が触れるだけは報告しない)/`panel.off_rail`(レール0本の盤では報告しない)/`panel.rail_fill`(80%超は注意)/`panel.orphan_footprint`。盤シートは`verify_sheet`が即空を返す(配線が無いため)。露出=IPC`unplaced_components` / Link API`GET /panel/unplaced` / MCPは`execute_commands`の説明に書き方を追記 |
+| 盤レイアウトの尺度 | ✅ | シートの属性`scale`(1/2/5/10/20。format_version 34)。座標は実寸のまま、用紙がS倍の範囲を映す。用紙変更ダイアログの［尺度］、ステータスバーの切り替え、盤枠が図枠からはみ出したときの通知(いずれも`set_sheet_paper`1回)。表題欄は`1:S`を自動表示。SVG/PDFは用紙の大きさ、DXFは実寸で図枠をS倍。倍尺は無し |
 | 盤内配線図(wire annotation)・銘板・寸法線・整列/等間隔 | ✅ | `panel.rs`(`nameplate_rect`/`nameplate_lines`/`dimension_geometry`/`align_moves`/`distribute_moves`)+`panel_wiring.rs`+`canvas/panelMarks.ts`(同じ式)。銘板=`Entity::Nameplate`(フットプリントの子・上下・説明追従・型番は部品表へ)、寸法線=`Entity::Dimension`(端点=点かフットプリントの中心)、整列/等間隔=`AlignFootprints`/`DistributeFootprints`(undo一発・レール上の部品は上下に動かさない)、盤内配線図=帳票`panel-wiring`(CSV 8列/図面ページ・CLI`panel-wiring`)。format 16。2026-10-15 |
 | 計測ツール | ⬜ | 未実装 |
 
@@ -256,7 +257,6 @@ G12 同梱絵記号(拡声器・ブザー・サイレン・送風機。ブザー
 | ステータスバー | 歯車アイコン | 操作がない(設定はタイトルバーから開く) | 追加の必要なし |
 | ステータスバー | MCP 9310(緑の点) | 接続状態を持たない固定の文字 | フロントエンドで取得する接続状態 |
 | ステータスバー | モデル | 固定の文字 | モデル/レイアウトの切り替え |
-| ステータスバー | 尺度の横の「▾」 | 選択肢が開かない | 尺度の選択メニュー |
 | 設定ダイアログ | チャット・MCP・アカウント | 準備中の文だけだった | 各カテゴリの設定項目 |
 | デバイスの右クリックメニュー | 未配置をまとめて配置… | 未実装ログのみ | 未配置の接点の一括配置 |
 | チャット「コンテキストに追加」 | 部品DBから追加...・規格を選択... | 予定をログに出すだけだった | 部品DB・規格の参照 |

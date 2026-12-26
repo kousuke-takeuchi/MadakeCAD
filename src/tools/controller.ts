@@ -1,5 +1,6 @@
 // 対話ツールの状態機械。ドラッグ中はローカルプレビュー、確定時にCommandを発行する。
 
+import { useSheetPaperStore } from "../stores/sheetPaper";
 import { offGridPinNear } from "../canvas/pinSnap";
 import { harnessAddCommand, harnessRectPoints, harnessWireCount } from "../canvas/harness";
 import { cableAddCommand, cableHit, cablePoints, isCable, isRunCable } from "../canvas/cable";
@@ -45,9 +46,10 @@ import {
 import { noteBounds } from "../canvas/textStyle";
 import { panelTheme, theme, wireColorScreen } from "../canvas/theme";
 import { legendRect as wireLegendRect, wireLegendAddCommand } from "../canvas/wireLegend";
-import { GRID_PITCH, Viewport, type Pt } from "../canvas/viewport";
+import { MIN_SCALE, GRID_PITCH, Viewport, type Pt } from "../canvas/viewport";
 import { WheelClassifier, type PinchInput, type WheelInput } from "../canvas/wheel";
-import { paperSizeMm } from "../canvas/frameTemplate";
+import { panelMisfit, paperInSheetMm } from "../canvas/sheetFit";
+import { inSheetSize, scaleFactor } from "../canvas/sheets";
 import { watch } from "vue";
 import { boxMode, boxSelect, defaultGeometry, type EntityGeometry } from "./boxSelect";
 import {
@@ -74,6 +76,7 @@ import {
   type SymbolInstance,
   type UnplacedComponent,
   type DimAnchor,
+  type PanelOutline,
 } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useMacrosStore } from "../stores/macros";
@@ -271,9 +274,23 @@ export class EditorController {
       () => this.dropHiddenFromSelection(),
       { flush: "sync" },
     );
+    // 表示中のシートの尺度が変わったら (元に戻すを含む) 用紙全体を表示し直す
+    const stopScale = watch(
+      () => {
+        const sheet = this.store.activeSheet;
+        return sheet ? `${sheet.id} ${scaleFactor(sheet)}` : "";
+      },
+      (next, prev) => {
+        this.vp.minScale = MIN_SCALE / scaleFactor(this.store.activeSheet);
+        const [id] = next.split(" ");
+        if (id && prev.startsWith(`${id} `)) this.fitSheet();
+      },
+      { flush: "sync" },
+    );
     return () => {
       stopSheet();
       stopHidden();
+      stopScale();
     };
   }
 
@@ -329,11 +346,32 @@ export class EditorController {
     this.requestRedraw();
   }
 
+  /** 描いた盤枠が図枠に収まらなければ、収まる尺度を1回だけ案内する。 */
+  private warnOutlineMisfit(sheetId: string, outline: PanelOutline) {
+    const sheet = this.store.project?.sheets.find((s) => s.id === sheetId);
+    if (!sheet) return;
+    const misfit = panelMisfit(sheet, this.store.frameTemplate, scaleFactor(sheet), outline);
+    if (!misfit) return;
+    const t = i18n.global.t;
+    const scale = misfit.fitting[0];
+    const paper = `${sheet.size} ${t(sheet.orientation === "Portrait" ? "sheetPaper.portrait" : "sheetPaper.landscape")}`;
+    const values = { w: misfit.w, h: misfit.h, paper, scale };
+    useToastsStore().push({
+      kind: "warn",
+      title: t("sheetScale.toastTitle"),
+      body: t(scale ? "sheetScale.toastBody" : "sheetScale.toastNone", values),
+      actions: scale
+        ? [{ label: t("sheetScale.toastAction", values), run: () => void useSheetPaperStore().applyScale(sheetId, scale) }]
+        : [],
+    });
+  }
+
   /** 用紙全体が収まるように表示する (F / Home)。 */
   fitSheet() {
     const sheet = this.store.activeSheet;
     if (!sheet || this.viewSize.w <= 0 || this.viewSize.h <= 0) return;
-    const { w, h } = paperSizeMm(sheet);
+    const { w, h } = paperInSheetMm(sheet);
+    this.vp.minScale = MIN_SCALE / scaleFactor(sheet);
     this.vp.fit(w, h, this.viewSize.w, this.viewSize.h);
     this.syncCursor();
     this.requestRedraw();
@@ -346,7 +384,8 @@ export class EditorController {
     const ids = this.store.selection.size ? [...this.store.selection] : Object.keys(sheet.entities);
     const bounds = this.boundsOf(ids);
     if (!bounds || this.viewSize.w <= 0) return;
-    this.vp.fitRect(bounds.min, bounds.max, this.viewSize.w, this.viewSize.h, 60, 40);
+    // 拡大の上限は用紙上の大きさで決める
+    this.vp.fitRect(bounds.min, bounds.max, this.viewSize.w, this.viewSize.h, 60, 40 / scaleFactor(sheet));
     this.syncCursor();
     this.requestRedraw();
   }
@@ -376,7 +415,7 @@ export class EditorController {
         return { rect: block ? deviceBlockBounds(e, block) : symbolBounds(e, def) };
       }
       case "text":
-        return { rect: noteBounds(e) };
+        return { rect: noteBounds(sheet ? inSheetSize(sheet, e) : e) };
       case "footprint":
         return rect(footprintRect(e));
       case "din_rail":
@@ -706,7 +745,7 @@ export class EditorController {
         if (Math.hypot(world.x - e.at.x, world.y - e.at.y) <= HIT_TOLERANCE * 1.5) return e.id;
       } else if (e.kind === "text") {
         // 注記は書かれている文字の範囲で掴む (基準位置で左右どちらへ伸びるかが変わる)
-        const { min, max } = noteBounds(e);
+        const { min, max } = noteBounds(inSheetSize(sheet, e));
         if (
           world.x >= min.x - SYMBOL_HIT_PAD &&
           world.x <= max.x + SYMBOL_HIT_PAD &&
@@ -981,6 +1020,9 @@ export class EditorController {
           if (command) {
             await this.store.execute(command);
             useUiStore().log(i18n.global.t(`panel.added.${this.tool}`));
+            if (command.type === "add_entity" && command.entity.kind === "panel_outline") {
+              this.warnOutlineMisfit(command.sheet_id, command.entity);
+            }
           }
         }
         break;
@@ -1693,7 +1735,7 @@ export class EditorController {
         { x: this.dragStartWorld.x, y: this.dragStartWorld.y },
         { x: this.rubberEnd.x, y: this.rubberEnd.y },
       ]);
-      drawShape(ctx, vp, preview, true);
+      drawShape(ctx, vp, preview, true, scaleFactor(this.store.activeSheet));
     }
     // 折れ線の作図中プレビュー: 打った点 + カーソルまでの1本
     if (this.tool === "shape_polyline" && this.shapePoints.length) {
@@ -1701,7 +1743,7 @@ export class EditorController {
         ...this.shapePoints.map((p) => ({ x: p.x, y: p.y })),
         { x: this.cursorWorld.x, y: this.cursorWorld.y },
       ]);
-      drawShape(ctx, vp, preview, true);
+      drawShape(ctx, vp, preview, true, scaleFactor(this.store.activeSheet));
     }
     // 盤の作図プレビュー: 盤枠・ダクトは矩形、DINレールは帯 (確定後と同じ高さ)
     if (this.dragMode === "panel_rect" || this.dragMode === "panel_rail") {
@@ -1732,7 +1774,7 @@ export class EditorController {
       ctx.fillRect(s.x, s.y, size.w * vp.scale, size.h * vp.scale);
       ctx.strokeRect(s.x, s.y, size.w * vp.scale, size.h * vp.scale);
       ctx.fillStyle = panelTheme.reference;
-      setDrawingFont(ctx, 3, vp.scale, "var(--mono-font, monospace)", "600 ");
+      setDrawingFont(ctx, 3, vp.scale * scaleFactor(sheetForGhost), "var(--mono-font, monospace)", "600 ");
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       drawingText(ctx, component.reference, s.x + (size.w * vp.scale) / 2, s.y + (size.h * vp.scale) / 2);

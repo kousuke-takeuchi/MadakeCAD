@@ -1323,3 +1323,57 @@ describe("simulation overlay painting", () => {
     expect(strokes.filter((s) => s.style === theme.simFault).length).toBe(2);
   });
 });
+
+describe("panel sheet with a scale", () => {
+  /** 文字と書体を記録するキャンバス。 */
+  function fontRecorder() {
+    const texts: { text: string; font: string; x: number }[] = [];
+    const ctx = new Proxy(
+      {
+        canvas: { width: 800, height: 600 },
+        font: "",
+        measureText: (t: string) => ({ width: t.length * 6 }),
+        fillText: (text: string, x: number) => texts.push({ text, font: (ctx as unknown as { font: string }).font, x }),
+      } as Record<string, unknown>,
+      { get: (target, key: string) => (key in target ? target[key] : () => {}) },
+    );
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, texts };
+  }
+
+  // ja: 尺度1:5では、記号と自由な文字の大きさは変わらず、位置だけが5分の1になる
+  it("keeps the text size on paper while positions shrink", () => {
+    const at = (scale: number) => {
+      const rec = fontRecorder();
+      const vp = new Viewport();
+      vp.scale = 10 / scale;
+      vp.originX = 0;
+      vp.originY = 0;
+      const sheet = {
+        id: "s1",
+        name: "P",
+        kind: "panel",
+        size: "A3",
+        orientation: "Landscape",
+        scale,
+        zone_cols: 4,
+        zone_rows: 6,
+        title_block: {},
+        revisions: [],
+        entities: {
+          f: { kind: "footprint", id: "f", at: { x: 100, y: 100 }, w: 20, h: 40, rotation: 0, reference: "K1", part_no: "" },
+          t: { kind: "text", id: "t", at: { x: 200, y: 200 }, text: "NOTE", height: 4 },
+        },
+      } as unknown as Sheet;
+      renderSheet(rec.ctx, sheet, [], vp, { selection: new Set(), cursor: null, hidden: new Set(["frame", "grid"]) });
+      return rec.texts;
+    };
+    const one = at(1);
+    const five = at(5);
+    for (const text of ["K1", "NOTE"]) {
+      const a = one.find((t) => t.text === text)!;
+      const b = five.find((t) => t.text === text)!;
+      expect(b.font).toBe(a.font);
+      expect(b.x).toBeCloseTo(a.x / 5);
+    }
+  });
+});

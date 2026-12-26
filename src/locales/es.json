@@ -1661,6 +1661,21 @@
     "redo": "Rehacer (Cmd+Shift+Z)",
     "settings": "Configuración"
   },
+  "sheetScale": {
+    "label": "Escala",
+    "button": "Escala 1:{scale}",
+    "note": "Los tamaños y las cotas se mantienen reales; el papel se dibuja a la escala elegida.",
+    "listSeparator": ", ",
+    "warn": {
+      "many": "El armario ({w} × {h} mm) no cabe en el marco {paper} a 1:{scale}. Seleccione una de estas: {list}.",
+      "one": "El armario ({w} × {h} mm) no cabe en el marco {paper} a 1:{scale}. Seleccione {list}.",
+      "none": "El armario ({w} × {h} mm) no cabe en el marco {paper} a ninguna escala."
+    },
+    "toastTitle": "El armario no cabe en el marco",
+    "toastBody": "El armario mide {w} × {h} mm. Cabe en {paper} a 1:{scale}.",
+    "toastNone": "El armario mide {w} × {h} mm. No cabe en {paper} a ninguna escala.",
+    "toastAction": "Cambiar la escala a 1:{scale}"
+  },
   "statusBar": {
     "grid": "Mostrar cuadrícula",
     "snap": "Ajuste a cuadrícula",

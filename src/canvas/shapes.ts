@@ -260,7 +260,10 @@ export const ARROW_LEN_MM = 2.0;
 export const ARROW_HALF_WIDTH_RATIO = 0.28;
 
 /** 終点に矢印を付ける線・折れ線の、矢印の三角 (先端, 左, 右)。矢印なし・線以外・長さ0の最後の区間は null。 */
-export function arrowHead(shape: Pick<Shape, "shape" | "points" | "stroke_width_mm" | "arrow_end">): [Point, Point, Point] | null {
+export function arrowHead(
+  shape: Pick<Shape, "shape" | "points" | "stroke_width_mm" | "arrow_end">,
+  scale = 1,
+): [Point, Point, Point] | null {
   if (!shape.arrow_end || (shape.shape !== "line" && shape.shape !== "polyline")) return null;
   const n = shape.points.length;
   if (n < 2) return null;
@@ -272,7 +275,7 @@ export function arrowHead(shape: Pick<Shape, "shape" | "points" | "stroke_width_
   if (len < 1e-9) return null;
   const ux = dx / len;
   const uy = dy / len;
-  const l = ARROW_LEN_MM + 2 * shape.stroke_width_mm;
+  const l = (ARROW_LEN_MM + 2 * shape.stroke_width_mm) * scale;
   const h = l * ARROW_HALF_WIDTH_RATIO;
   const bx = tip.x - ux * l;
   const by = tip.y - uy * l;

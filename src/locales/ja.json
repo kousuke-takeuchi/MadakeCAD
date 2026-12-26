@@ -1661,6 +1661,21 @@
     "redo": "やり直し (Cmd+Shift+Z)",
     "settings": "設定"
   },
+  "sheetScale": {
+    "label": "尺度",
+    "button": "尺度 1:{scale}",
+    "note": "部品の大きさと寸法は実寸のまま、用紙には指定した尺度で描きます。",
+    "listSeparator": "、",
+    "warn": {
+      "many": "盤枠 ({w} × {h} mm) は、尺度 1:{scale} では {paper}の図枠に収まりません。{list} のいずれかを選択してください。",
+      "one": "盤枠 ({w} × {h} mm) は、尺度 1:{scale} では {paper}の図枠に収まりません。{list} を選択してください。",
+      "none": "盤枠 ({w} × {h} mm) は、どの尺度でも {paper}の図枠に収まりません。"
+    },
+    "toastTitle": "盤枠が図枠に収まりません",
+    "toastBody": "盤枠は {w} × {h} mm です。尺度を 1:{scale} にすると {paper}に収まります。",
+    "toastNone": "盤枠は {w} × {h} mm です。どの尺度でも {paper}に収まりません。",
+    "toastAction": "尺度を1:{scale}にする"
+  },
   "statusBar": {
     "grid": "グリッド表示",
     "snap": "グリッドスナップ",

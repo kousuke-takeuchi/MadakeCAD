@@ -8,6 +8,7 @@
 //   - 使用長は m 単位・小数第2位 (BOMの電線集約行と同じ書式)
 // 図面への反映は必ず Command 経由 (CLAUDE.md「アーキテクチャの絶対原則」)。
 
+import { scaleFactor } from "./sheets";
 import type { Command, Entity, Point, Sheet, Wire, WireLegend, WirePart } from "../ipc";
 import { effectiveWire } from "./cable";
 import { colorDisplay } from "./wireNotes";
@@ -80,12 +81,13 @@ export function legendRows(sheet: Sheet, wireParts: WirePart[] | undefined): str
 
 /** 凡例ブロックの矩形。列見出しの1行＋本文の行数ぶんだけ下へ伸びる。 */
 export function legendRect(sheet: Sheet, wireParts: WirePart[] | undefined, legend: WireLegend): Rect {
-  const w = LEGEND_COL_W.reduce((a, b) => a + b, 0);
+  // 表の大きさは用紙上の値 (盤レイアウトの尺度に合わせて大きくする)
+  const k = scaleFactor(sheet);
   return {
     x: legend.at.x,
     y: legend.at.y,
-    w,
-    h: LEGEND_ROW_H * (1 + legendRows(sheet, wireParts).length),
+    w: LEGEND_COL_W.reduce((a, b) => a + b, 0) * k,
+    h: LEGEND_ROW_H * (1 + legendRows(sheet, wireParts).length) * k,
   };
 }
 

@@ -9,7 +9,7 @@ export interface Pt {
 /** グリッド/ピンピッチ (mm)。 */
 export const GRID_PITCH = 2.5;
 
-const MIN_SCALE = 0.05;
+export const MIN_SCALE = 0.05;
 const MAX_SCALE = 200;
 
 export class Viewport {
@@ -17,6 +17,8 @@ export class Viewport {
   scale = 4;
   originX = 0;
   originY = 0;
+  /** 縮小の下限 (px/mm)。盤レイアウトの尺度 1:S では 1/S まで下げる。 */
+  minScale = MIN_SCALE;
 
   toScreen(p: Pt): Pt {
     return { x: p.x * this.scale + this.originX, y: p.y * this.scale + this.originY };
@@ -29,7 +31,7 @@ export class Viewport {
   /** スクリーン上のanchor点を固定したままズームする。 */
   zoomAt(anchor: Pt, factor: number): void {
     const w = this.toWorld(anchor);
-    this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.scale * factor));
+    this.scale = Math.min(MAX_SCALE, Math.max(this.minScale, this.scale * factor));
     this.originX = anchor.x - w.x * this.scale;
     this.originY = anchor.y - w.y * this.scale;
   }
@@ -52,7 +54,7 @@ export class Viewport {
   fit(paperW: number, paperH: number, canvasW: number, canvasH: number, marginPx = 40): void {
     const sx = (canvasW - marginPx * 2) / paperW;
     const sy = (canvasH - marginPx * 2) / paperH;
-    this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(sx, sy)));
+    this.scale = Math.min(MAX_SCALE, Math.max(this.minScale, Math.min(sx, sy)));
     this.originX = (canvasW - paperW * this.scale) / 2;
     this.originY = (canvasH - paperH * this.scale) / 2;
   }
@@ -66,7 +68,7 @@ export class Viewport {
     const h = Math.abs(max.y - min.y);
     const sx = w > 0 ? (canvasW - marginPx * 2) / w : Infinity;
     const sy = h > 0 ? (canvasH - marginPx * 2) / h : Infinity;
-    this.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(sx, sy, maxScale)));
+    this.scale = Math.min(MAX_SCALE, Math.max(this.minScale, Math.min(sx, sy, maxScale)));
     this.originX = canvasW / 2 - ((min.x + max.x) / 2) * this.scale;
     this.originY = canvasH / 2 - ((min.y + max.y) / 2) * this.scale;
   }
