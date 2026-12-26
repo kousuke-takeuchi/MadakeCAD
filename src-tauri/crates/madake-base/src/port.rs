@@ -75,7 +75,8 @@ pub fn port_label_diagnostics(project: &Project) -> Vec<Diagnostic> {
         return out;
     }
     // 別のシートの「ポートのラベル.接点」は、そのラベルだけでポートの接点につながる
-    for sheet in &project.sheets {
+    // (配置比較用の複製シートはどこにもつながらない)
+    for sheet in project.real_sheets() {
         for entity in sheet.entities.values() {
             let crate::model::Entity::NetLabel(l) = entity else { continue };
             let name = l.name.trim();
@@ -274,6 +275,12 @@ mod tests {
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!((found[0].severity, found[0].sheet_id, found[0].entity_ids.clone()), (Severity::Info, s2, vec![l]));
         assert!(found[0].message.contains("USB.VBUS"), "{}", found[0].message);
+        // 配置比較用の複製シートはどこにもつながらないので、同じ知らせを2回出さない
+        let mut copy = project.sheets[1].clone();
+        copy.id = uuid::Uuid::new_v4();
+        copy.variant_of = Some(s2);
+        project.sheets.push(copy);
+        assert_eq!(port_label_diagnostics(&project).iter().filter(|d| d.code == PORT_CONTACT_BY_LABEL).count(), 1);
     }
 
 }

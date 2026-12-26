@@ -53,7 +53,12 @@ pub fn color_display(color: &str) -> String {
 /// それ以外は利用者が入力した文字のまま (図面の注記と違い、小文字にもそろえない)。
 ///
 /// **帳票に線色を書く箇所は全部これを通す**。保存した値と電線品番表の引き当ては変えない。
+///
+/// 1つの接続に違う線色の配線が混じるとき (`"red / black"`) は、1色ずつ直す。
 pub fn color_report(color: &str) -> String {
+    if color.contains(" / ") {
+        return color.split(" / ").map(color_report).collect::<Vec<_>>().join(" / ");
+    }
     let key = color.trim().to_lowercase();
     let ja = color_ja(&key);
     if ja == key {
@@ -219,6 +224,7 @@ mod tests {
             ("red", "赤"), ("black", "黒"), ("white", "白"), ("blue", "青"), ("yellow", "黄"), ("green", "緑"),
             ("orange", "橙"), ("purple", "紫"), ("brown", "茶"), ("gray", "灰"), ("pink", "桃"), ("light_blue", "水色"),
             ("水色", "水色"), ("Turquoise", "Turquoise"), ("#FF0000", "#FF0000"), ("", ""),
+            ("red / black", "赤 / 黒"), ("red / Turquoise", "赤 / Turquoise"),
         ] {
             assert_eq!(color_report(stored), printed, "{stored:?}");
         }

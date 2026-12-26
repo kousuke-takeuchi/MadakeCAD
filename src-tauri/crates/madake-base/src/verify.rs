@@ -580,7 +580,8 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(project_wire_numbers(project, &netlist));
     // コイル⇔接点も1デバイスがシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::relay_xref::relay_diagnostics(project));
-    diags.extend(crate::terminal_chart::terminal_diagnostics(project));
+    let charts = crate::terminal_chart::ProjectCharts::new(project);
+    diags.extend(crate::terminal_chart::terminal_diagnostics(project, &charts));
     // 盤レイアウト (回路図と盤の突き合わせ) もプロジェクト全体で評価する
     diags.extend(crate::panel::panel_diagnostics(project));
     // 嵌合コネクタ対 (G14) もmates_withが他シートの参照記号を指しうるので、プロジェクト全体で評価する
@@ -588,7 +589,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     // ポートのラベルはシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::port::port_label_diagnostics(project));
     // 1つの接続の配線で線色・線径・品番が違う
-    diags.extend(crate::connection::conflict_diagnostics(&crate::connection::connection_table(project)));
+    diags.extend(crate::connection::conflict_diagnostics(charts.table()));
     let checks = if project.sheets.iter().any(|s| !s.is_panel()) {
         CheckCounts {
             drawing: SHEET_CHECKS.len() + PROJECT_CHECKS.len() + PANEL_CHECKS.len(),

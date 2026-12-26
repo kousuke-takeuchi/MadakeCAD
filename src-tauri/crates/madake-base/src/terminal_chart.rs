@@ -4,7 +4,7 @@
 //! 未結線の端子も予備端子として行が残る。読み取り専用の純関数で、モデルは変更しない
 //! (ジャンパの編集は `update_entity` コマンドで `attrs["jumpers"]` を書き換える)。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -975,8 +975,13 @@ pub struct ProjectCharts<'a> {
 
 impl<'a> ProjectCharts<'a> {
     pub fn new(project: &'a Project) -> Self {
-        let table = crate::connection::connection_table(project);
-        Self { project: crate::number_table::shown(project), table }
+        let (project, table) = crate::connection::shown_with_table(project);
+        Self { project, table }
+    }
+
+    /// チャートの元にした接続の表。
+    pub fn table(&self) -> &ConnectionTable {
+        &self.table
     }
 
     /// 端子台`tb_id`のチャート。配置比較用の複製シートの端子台は、そのシートの中だけをたどる。
@@ -1365,12 +1370,6 @@ fn wire_cells(inside: &Side, outside: &Side, color: fn(&str) -> String) -> WireC
     }
 }
 
-/// 内外を入れ替えたあとの、まとめた欄 (「内部側→外部側」の順を保つ)。
-fn join_sides(internal: &str, external: &str) -> String {
-    let parts = [internal, external];
-    join_unique(parts.iter().flat_map(|w| w.split(" / ")).map(str::to_string), " / ")
-}
-
 /// 端子台1つのチャートを図面から導出する。`tb_id`が端子台シンボルでなければNone。
 ///
 /// **内部側 (盤内) は用紙上で左に来る接続点、外部側 (盤外) は右の接続点**とする。
@@ -1409,6 +1408,8 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
     );
 
     let mut rows = Vec::with_capacity(terminal_count);
+    // 端子ごとの、内外を入れ替えたときの電線の欄 (保存した線色、書く線色)
+    let mut swapped_cells: HashMap<String, [WireCells; 2]> = HashMap::new();
     let mut page_points: Vec<Option<Point>> = Vec::with_capacity(terminal_count);
     for (idx, ((_num, level, raw_no), mut points)) in by_no.into_iter().enumerate() {
         let terminal = display_terminals
@@ -1442,6 +1443,10 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
         let harness_of = |side: &Side| join_unique(side.conns.iter().map(|c| c.harness.clone()), ", ");
         let spare = inside.conns.is_empty() && outside.conns.is_empty();
         let stored = wire_cells(&inside, &outside, str::to_string);
+        swapped_cells.insert(
+            terminal.clone(),
+            [wire_cells(&outside, &inside, str::to_string), wire_cells(&outside, &inside, crate::wire_note::color_report)],
+        );
         rows.push(TerminalRow {
             printed: wire_cells(&inside, &outside, crate::wire_note::color_report),
             terminal,
@@ -1480,12 +1485,11 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
         .unwrap_or_default();
     for row in rows.iter_mut().filter(|r| swapped.contains(&r.terminal)) {
         std::mem::swap(&mut row.internal, &mut row.external);
-        std::mem::swap(&mut row.internal_wire, &mut row.external_wire);
         std::mem::swap(&mut row.internal_harness, &mut row.external_harness);
-        row.wire = join_sides(&row.internal_wire, &row.external_wire);
-        let printed = &mut row.printed;
-        std::mem::swap(&mut printed.internal, &mut printed.external);
-        printed.all = join_sides(&printed.internal, &printed.external);
+        if let Some([stored, printed]) = swapped_cells.remove(&row.terminal) {
+            (row.wire, row.internal_wire, row.external_wire) = (stored.all, stored.internal, stored.external);
+            row.printed = printed;
+        }
         row.swapped = true;
     }
     let (accessories, accessory_issues) = inst
@@ -1633,11 +1637,14 @@ pub fn terminal_check_messages(project: &Project) -> Vec<TerminalCheckMessage> {
     if project.real_sheets().all(|sheet| terminal_blocks(sheet).is_empty()) {
         return Vec::new();
     }
-    let charts = ProjectCharts::new(project);
+    check_messages(project, &ProjectCharts::new(project))
+}
+
+/// [`terminal_check_messages`] の本体。
+fn check_messages(project: &Project, charts: &ProjectCharts) -> Vec<TerminalCheckMessage> {
     let mut out: Vec<TerminalCheckMessage> = project
         .real_sheets()
         .flat_map(|sheet| {
-            let charts = &charts;
             terminal_blocks(sheet).into_iter().flat_map(move |tb| strip_messages(charts.chart(tb.id), sheet, tb.id))
         })
         .collect();
@@ -1655,8 +1662,10 @@ pub fn terminal_check_messages(project: &Project) -> Vec<TerminalCheckMessage> {
 ///
 /// 予備端子 ([`TERMINAL_UNCONNECTED`]) は含めない: 配線の無い端子は検証の
 /// `erc.unconnected_pin` がすでに報告するので、二重になる。
-pub fn terminal_diagnostics(project: &Project) -> Vec<Diagnostic> {
-    terminal_check_messages(project)
+///
+/// `charts`は検証のほかの規則と共用する (接続の表を1回だけ作る)。
+pub fn terminal_diagnostics(project: &Project, charts: &ProjectCharts) -> Vec<Diagnostic> {
+    check_messages(project, charts)
         .into_iter()
         .filter(|m| m.code != TERMINAL_UNCONNECTED)
         .map(Diagnostic::from)
@@ -3473,6 +3482,47 @@ mod tests {
     fn a_clean_terminal_strip_has_no_check_messages() {
         let messages = terminal_check_messages(&wired_project(&[("jumpers", "1-2")]));
         assert!(messages.is_empty(), "{messages:?}");
+    }
+
+    /// Swapping the sides of a terminal keeps each side's wire text whole, also when a connection has wires of two colours.
+    /// 端子の左右を入れ替えても、2色の配線が混じる接続の線色と線径は、片側ずつのまとまりのまま出力される。
+    #[test]
+    fn swapping_a_terminal_keeps_a_mixed_colour_cell_whole() {
+        let mut project = wired_project(&[(SWAPPED_ATTR, "1")]);
+        let sheet = &mut project.sheets[0];
+        let left = sheet
+            .entities
+            .values()
+            .filter_map(|e| if let Entity::Wire(w) = e { Some(w.points[1]) } else { None })
+            .min_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).unwrap())
+            .unwrap();
+        let Some(Entity::Wire(template)) = sheet.entities.values().find(|e| matches!(e, Entity::Wire(_))).cloned() else {
+            unreachable!()
+        };
+        // 左の配線の先に黒の配線を継ぎ足し、その先に部品を置く
+        let end = Point::new(left.x - 10.0, left.y);
+        let wire = Entity::Wire(Wire { id: Uuid::new_v4(), points: vec![left, end], color: "black".into(), ..template });
+        sheet.entities.insert(wire.id(), wire);
+        let part = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
+            id: Uuid::new_v4(),
+            symbol_id: "resistor".into(),
+            at: Point::new(end.x - 7.5, end.y),
+            rotation: 0,
+            mirror: false,
+            reference: "R1".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        });
+        sheet.entities.insert(part.id(), part);
+        let id = terminal_blocks(&project.sheets[0])[0].id;
+        let chart = terminal_chart_in_project(&project, id).unwrap();
+        let row = &chart.rows[0];
+        assert!(row.swapped);
+        assert_eq!(row.external_wire, "black / red 0.75sq");
+        assert_eq!(row.wire, "red 0.75sq / black / red 0.75sq");
+        assert_eq!(row.printed.all, "赤 0.75sq / 黒 / 赤 0.75sq");
     }
 
     /// A jumper that cannot be read is listed as an error naming the strip and the text entered.

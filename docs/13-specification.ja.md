@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5963仕様項目**。
+全6領域・**5977仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -474,8 +474,17 @@
 - 「ポートのラベル.接点」と書いたラベルは、別のシートのポートのその接点につながる。 <sub>`a_dotted_label_reaches_the_contact_of_a_port`</sub>
 - プロジェクトのネットで他の端子と一緒の端子は必ず接続に載り、接続が2つのネットをまたぐことはない。 <sub>`the_table_agrees_with_the_project_netlist`</sub>
 - 部品4,800・配線38,000の図面で接続の表を作る時間を測る (手で実行する: `--release` と `--ignored`)。 <sub>`measure_the_table_of_a_large_drawing`</sub>
-- 1つの接続の配線で線色や線径が違うと、検証が両端の端子の名前を挙げて情報として知らせる。 <sub>`the_check_reports_mixed_wires_on_one_connection`</sub>
+- 1つの接続の配線で線色や線径が違うと、検証が両端の端子の名前を挙げて警告する。 <sub>`the_check_reports_mixed_wires_on_one_connection`</sub>
 - 太い配線から細い配線を分岐した場合、分岐の接続の線色と線径は、細い配線のものだけになる。 <sub>`a_thin_tap_off_a_thick_wire_keeps_its_own_colour_and_size`</sub>
+- 幹の配線が分かれ道で別の色に変わる場合は、幹の接続に両方の色が残り、描いた色が帳票から消えることはない。 <sub>`a_colour_change_at_a_branch_point_is_not_lost`</sub>
+- 読み順で最初の端子が細い分岐の側にあり、太い配線が他の2端子の間を通る場合は、それぞれの接続が自分の線径だけを持ち、知らせは出ない。 <sub>`a_tap_that_comes_first_does_not_take_the_thick_wire`</sub>
+- 同じ線色を日本語と英語で書いた配線は、線色の食い違いに数えない。 <sub>`one_colour_written_in_two_languages_is_not_a_conflict`</sub>
+- ケーブルの芯の端は2つなので、分岐の配線の先が2つの端子に分かれていても、芯の接続は1件だけで、もう1件はその2つの端子をつなぐ。 <sub>`a_core_is_never_on_two_connections`</sub>
+- ラベルより描いた配線を先にたどるので、シートの端子は同じシートの中でつながり、次のシートへ渡る接続は1件だけになる。 <sub>`a_label_to_another_sheet_comes_after_the_drawn_wires`</sub>
+- すでに接続に使われている配線は、その余った端から別の配線が宙に伸びていても、もう一度は出ない。 <sub>`a_wire_on_a_connection_is_not_listed_as_open_too`</sub>
+- 別の配線の途中から出て、どこにも着かない配線は、つながっている一番近い端子の名前が付き、図面で探せる。 <sub>`a_dangling_branch_names_the_nearest_terminal`</sub>
+- かみ合うプラグとソケットは別のネットのままで、表は極ごとに、配線ではない内部の接続で2つを結ぶ。 <sub>`mated_connectors_are_linked_pole_by_pole`</sub>
+- 部品や配線の内部のidがすべて変わっても、接続の組み合わせと配線の割り当ては変わらない。 <sub>`the_table_does_not_depend_on_internal_ids`</sub>
 - 端子に着く配線は1本の接続になり、線番・電線の仕様・反対側の接続先が分かる。 <sub>`a_wire_ending_on_the_pin_leads_to_its_other_end`</sub>
 - 配線の途中にある端子は、その配線の両方の端につながる。 <sub>`a_pin_in_the_middle_of_a_wire_leads_to_both_ends`</sub>
 - 端子に直接着くケーブルの芯は、配線が描かれていなくても、芯の反対側への接続になる。 <sub>`a_cable_core_landing_on_the_pin_leads_to_its_other_end`</sub>
@@ -491,6 +500,8 @@
 - 接地の印に直接重ねた端子は、印のネット名が接続先になる。 <sub>`a_pin_on_a_ground_mark_leads_to_its_net_name`</sub>
 - 配線が無くラベルだけでつながる端子台の端子は、端子台チャートで予備にならず、別のシートの端子が相手として出る。 <sub>`a_strip_terminal_joined_only_by_a_label_is_not_spare`</sub>
 - 多くのランダムな図で、どのネットの接続もそのネットの端子をちょうど1本の木でつなぎ、描いた配線はすべてどこかに出る。 <sub>`every_net_of_random_drawings_is_spanned_exactly_once`</sub>
+- 端子台、渡り、接地の印、ラベル、2種類のケーブルがあるランダムな図でも、接続の表でつながる端子は図面のネットとちょうど一致し、輪はなく、どの線色も芯も必ず出る。 <sub>`random_drawings_with_strips_and_cables_match_the_nets`</sub>
+- 内部のidがすべて変わっても、図面を保存して開き直しても、関係のない部品を足したり動かしたりしても、電線リストは変わらない。 <sub>`the_wire_list_of_random_drawings_is_stable`</sub>
 
 ### connector
 
@@ -1294,6 +1305,7 @@
 - 2枚のシートに描いた同じ端子は1つと数えるので、同じラベルの押しボタン1つが行き先に書かれる。 <sub>`a_pin_drawn_on_two_sheets_counts_once_as_a_destination`</sub>
 - 線番の前後の空白は、線番の欄に書かれない。 <sub>`blanks_around_a_wire_number_are_not_listed`</sub>
 - ケーブルの芯から分かれた配線が別の電線に継がれているときは、継いだ電線も芯の行に含まれる。 <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
+- 分岐した接続の行の電線品番は、線色と同じく分岐した配線のもので、分かれる前の幹の配線の品番は混じらない。 <sub>`a_branch_row_has_the_part_number_of_the_branch_wire`</sub>
 - 部品表の行は参照記号の順 (英字、次に番号) に並び、型番に関係なくK2はK10より前になる。 <sub>`bom_rows_are_ordered_by_reference_in_number_order`</sub>
 - 複数の部品がまとまった行は一番小さい参照記号の位置に並び、「R1, R5」の行は「R2」の行より前になる。 <sub>`a_grouped_row_is_ordered_by_its_smallest_reference`</sub>
 - 参照記号の無い行は、参照記号のある行の後ろに並ぶ。 <sub>`a_row_without_a_reference_comes_last`</sub>
@@ -1955,6 +1967,7 @@
 - 端子の片側からもう片側へ戻るだけの配線では、端子は予備にならず、接続先は空欄になる。 <sub>`a_wire_looping_back_to_the_same_terminal_has_no_destination`</sub>
 - ケーブルの芯から分かれた配線が着く端子には、ケーブルの反対側の機器とケーブル名が載る。 <sub>`a_terminal_on_a_breakout_wire_shows_the_other_end_of_the_cable`</sub>
 - すべての端子に配線があり指定にも誤りが無い端子台には、チェックの指摘が出ない。 <sub>`a_clean_terminal_strip_has_no_check_messages`</sub>
+- 端子の左右を入れ替えても、2色の配線が混じる接続の線色と線径は、片側ずつのまとまりのまま出力される。 <sub>`swapping_a_terminal_keeps_a_mixed_colour_cell_whole`</sub>
 - 読み取れないジャンパは、端子台と入力した内容を示すエラーとして一覧に出る。 <sub>`an_unreadable_jumper_is_listed_with_its_message`</sub>
 - 端子台に無い端子を指すジャンパは、エラーとして一覧に出る。 <sub>`a_jumper_to_a_missing_terminal_is_listed`</sub>
 - 読み取れない付属品の指定は、警告として一覧に出る。 <sub>`a_broken_accessory_is_listed_as_a_warning`</sub>
@@ -2948,6 +2961,7 @@
 - ケーブルの芯から分かれた配線が着く部品には、ケーブルの反対側の機器が行き先として並ぶ。 <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
 - 端子の両側の接続点に触れる配線は1行だけ並び、その端子自身は行き先に出ない。 <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
 - 他の部品の端子に直接重ねた端子は、その端子を行き先として並び、線番・線色・線径は空欄になる。 <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
+- 2つの端子の間の配線で線色と線径が違うときは、線色の欄と線径の欄の両方に、すべての値を出力する。 <sub>`mixed_colours_and_sizes_are_all_printed`</sub>
 
 ### PDF出力
 

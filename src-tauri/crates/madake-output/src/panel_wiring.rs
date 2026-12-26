@@ -30,7 +30,8 @@ pub struct WiringRow {
     pub wire_no: String,
     pub dest: String,
     pub color: String,
-    pub sq: f64,
+    /// 線径の表記。違う線径の配線が混じる接続は " / " で全部並べる (線色と同じ)。
+    pub sq: String,
 }
 
 /// 盤上の部品1つぶん。
@@ -74,24 +75,22 @@ pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
                     for (pin, at) in pin_positions(s, &def) {
                         let label = instance_pin_label(s, &pin);
                         for c in table.at(s.id, &pin, Some(&at)) {
-                            // 同じ電線は、端子の左右の接続点や描き直しがあっても1行
-                            let dest = c.dests.join(", ");
-                            if !seen.insert((label.clone(), c.wire_id, c.cable_core.clone(), dest.clone())) {
+                            // 同じ接続は、端子の左右の接続点や描き直しがあっても1行
+                            if !seen.insert((label.clone(), c.id)) {
                                 continue;
                             }
                             rows.push(WiringRow {
                                 pin: label.clone(),
                                 wire_no: c.wire_no,
-                                dest,
+                                dest: c.dests.join(", "),
                                 color: c.color,
-                                // 道の途中で線径が違う接続は、1つに決められないので空欄
-                                sq: if c.sq_text.contains(" / ") { 0.0 } else { c.sq },
+                                sq: c.sq_text,
                             });
                         }
                     }
                 }
             }
-            rows.sort_by(|a, b| pin_key(&a.pin).cmp(&pin_key(&b.pin)).then(a.wire_no.cmp(&b.wire_no)));
+            rows.sort_by(|a, b| pin_key(&a.pin).cmp(&pin_key(&b.pin)).then_with(|| a.wire_no.cmp(&b.wire_no)).then_with(|| a.dest.cmp(&b.dest)));
             out.push(DeviceWiring {
                 panel: panel.name.clone(),
                 reference: reference.to_string(),
@@ -101,15 +100,6 @@ pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
         }
     }
     out
-}
-
-fn sq_text(sq: f64) -> String {
-    if sq > 0.0 {
-        let s = format!("{sq:.2}");
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        String::new()
-    }
 }
 
 /// 盤内配線図のCSV (見出しは [`PANEL_WIRING_COLUMNS`]、端子1本の電線=1行)。
@@ -126,7 +116,7 @@ pub fn panel_wiring_csv(project: &Project) -> String {
                 r.wire_no.clone(),
                 r.dest.clone(),
                 color_report(&r.color),
-                sq_text(r.sq),
+                r.sq.clone(),
             ]));
             out.push('\n');
         }
@@ -194,7 +184,7 @@ pub fn panel_wiring_svg(project: &Project) -> Vec<String> {
                     let edge = x + BOX_W;
                     text_el(&mut out, edge - 1.5, cy + FONT * 0.35, FONT, "#000", "end", &r.pin);
                     line_el(&mut out, edge, cy, edge + LEAD, cy, 0.25, "#000");
-                    let spec = [color_report(&r.color).as_str(), &sq_text(r.sq)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+                    let spec = [color_report(&r.color).as_str(), &r.sq].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
                     let label = [r.wire_no.as_str(), &format!("→{}", r.dest), spec.as_str()]
                         .into_iter()
                         .filter(|s| !s.is_empty() && *s != "→")
@@ -279,7 +269,7 @@ mod tests {
         assert_eq!((d.panel.as_str(), d.reference.as_str(), d.part_no.as_str()), ("盤 CP-1", "K1", "SAMPLE-K"));
         assert_eq!(
             d.rows,
-            vec![WiringRow { pin: "2".into(), wire_no: "101".into(), dest: "F1:1".into(), color: "black".into(), sq: 1.25 }]
+            vec![WiringRow { pin: "2".into(), wire_no: "101".into(), dest: "F1:1".into(), color: "black".into(), sq: "1.25".into() }]
         );
         let csv = panel_wiring_csv(&project());
         assert!(csv.starts_with(&PANEL_WIRING_COLUMNS.join(",")));
@@ -309,7 +299,7 @@ mod tests {
         }
         madake_base::cable::test_support::attach_breakout_core(sch, wire, "green", 0.2, "");
         let rows = &panel_wiring(&p)[0].rows;
-        assert_eq!((rows[0].color.as_str(), rows[0].sq), ("green", 0.2));
+        assert_eq!((rows[0].color.as_str(), rows[0].sq.as_str()), ("green", "0.2"));
     }
 
     /// The panel wiring sheet draws each part with its terminal rows, and is an empty heading page when no panel has parts.
@@ -443,7 +433,7 @@ mod tests {
         p.sheets[0].entities.insert(cable.id(), cable);
         assert_eq!(
             rows_of(&p, "K1")[0],
-            WiringRow { pin: "1".into(), wire_no: String::new(), dest: "F1:2".into(), color: "red".into(), sq: 0.2 }
+            WiringRow { pin: "1".into(), wire_no: String::new(), dest: "F1:2".into(), color: "red".into(), sq: "0.2".into() }
         );
     }
 
@@ -516,7 +506,27 @@ mod tests {
         }
         assert_eq!(
             panel_wiring(&p)[0].rows,
-            vec![WiringRow { pin: "2".into(), wire_no: String::new(), dest: "F1:1".into(), color: String::new(), sq: 0.0 }]
+            vec![WiringRow { pin: "2".into(), wire_no: String::new(), dest: "F1:1".into(), color: String::new(), sq: String::new() }]
         );
+    }
+
+    /// When the wires between two terminals have different colours and sizes, the row prints all of them in both columns.
+    /// 2つの端子の間の配線で線色と線径が違うときは、線色の欄と線径の欄の両方に、すべての値を出力する。
+    #[test]
+    fn mixed_colours_and_sizes_are_all_printed() {
+        let mut p = project();
+        let sch = &mut p.sheets[0];
+        let Some(Entity::Wire(mut a)) = sch.entities.values().find(|e| matches!(e, Entity::Wire(_))).cloned() else {
+            unreachable!()
+        };
+        let mut b = Wire { id: Uuid::new_v4(), color: "red".into(), sq: 2.0, ..a.clone() };
+        a.points[1] = Point::new(115.0, 50.0);
+        b.points[0] = Point::new(115.0, 50.0);
+        for w in [a, b] {
+            sch.entities.insert(w.id, Entity::Wire(w));
+        }
+        // 並びは電線リストと同じで、From (表記の順で先のF1:1) の側から
+        let csv = panel_wiring_csv(&p);
+        assert!(csv.lines().any(|l| l.ends_with("2,101,F1:1,赤 / 黒,2 / 1.25")), "{csv}");
     }
 }

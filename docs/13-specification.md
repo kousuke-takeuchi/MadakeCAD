@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5963 specification clauses** across 6 areas.
+**5977 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -474,8 +474,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A label written as port label dot contact connects to that contact of the port on another sheet. <sub>`a_dotted_label_reaches_the_contact_of_a_port`</sub>
 - Every terminal that shares a project net with another is on a connection of the table, and no connection joins two nets. <sub>`the_table_agrees_with_the_project_netlist`</sub>
 - How long the table takes for 4,800 parts and 38,000 wires (run by hand: `cargo test --release ... -- --ignored`). <sub>`measure_the_table_of_a_large_drawing`</sub>
-- The check reports a connection whose wires differ in colour or size as info, naming both terminals. <sub>`the_check_reports_mixed_wires_on_one_connection`</sub>
+- The check warns about a connection whose wires differ in colour or size, naming both terminals. <sub>`the_check_reports_mixed_wires_on_one_connection`</sub>
 - A thin wire tapped off a thick wire gives the branch connection the colour and size of the thin wire only. <sub>`a_thin_tap_off_a_thick_wire_keeps_its_own_colour_and_size`</sub>
+- When the trunk itself changes colour at a branch point, both colours stay on the trunk's connection, so no drawn colour disappears. <sub>`a_colour_change_at_a_branch_point_is_not_lost`</sub>
+- When the first terminal is the thin tap and the thick wire runs on between two other terminals, each connection has its own size and nothing is reported. <sub>`a_tap_that_comes_first_does_not_take_the_thick_wire`</sub>
+- The same colour written in Japanese and in English is one colour, not a difference. <sub>`one_colour_written_in_two_languages_is_not_a_conflict`</sub>
+- A cable core has two ends, so when its breakout wire branches to two terminals, only one connection is the core and the other joins the two terminals. <sub>`a_core_is_never_on_two_connections`</sub>
+- Drawn wires are followed before labels, so the terminals of a sheet are joined to each other and only one connection crosses to the next sheet. <sub>`a_label_to_another_sheet_comes_after_the_drawn_wires`</sub>
+- A wire that is already on a connection is not listed again when another dangling wire is drawn from its loose end. <sub>`a_wire_on_a_connection_is_not_listed_as_open_too`</sub>
+- A dangling wire drawn from the middle of another wire names the nearest terminal of that wire, so the row can be found on the drawing. <sub>`a_dangling_branch_names_the_nearest_terminal`</sub>
+- A plug and its socket stay two nets, and the table links them pole by pole with an internal connection that is not a wire. <sub>`mated_connectors_are_linked_pole_by_pole`</sub>
+- The table names the same connections with the same wires when every part and wire has another internal id. <sub>`the_table_does_not_depend_on_internal_ids`</sub>
 - A wire ending on a terminal is one connection, with the wire number, the wire itself and what is at its other end. <sub>`a_wire_ending_on_the_pin_leads_to_its_other_end`</sub>
 - A terminal that sits in the middle of a wire has a connection to each end of that wire. <sub>`a_pin_in_the_middle_of_a_wire_leads_to_both_ends`</sub>
 - A cable core that lands directly on a terminal is a connection to the other end of that core, even though no wire is drawn. <sub>`a_cable_core_landing_on_the_pin_leads_to_its_other_end`</sub>
@@ -491,6 +500,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A terminal placed directly on a ground mark leads to the net name of the mark. <sub>`a_pin_on_a_ground_mark_leads_to_its_net_name`</sub>
 - A strip terminal joined only by labels, with no wire, is not shown as spare in the terminal chart and shows the terminal on the other sheet. <sub>`a_strip_terminal_joined_only_by_a_label_is_not_spare`</sub>
 - On many random drawings, the connections of every net form exactly one tree over its terminals, and every drawn wire is listed. <sub>`every_net_of_random_drawings_is_spanned_exactly_once`</sub>
+- On many random drawings with strips, jumpers, ground marks, labels and both kinds of cables, the terminals joined by the table are exactly the nets of the drawing, without a loop, and every wire colour and every core is listed. <sub>`random_drawings_with_strips_and_cables_match_the_nets`</sub>
+- The wire list stays the same when all internal ids change, when the drawing is saved and opened again, and when an unrelated part is added or moved. <sub>`the_wire_list_of_random_drawings_is_stable`</sub>
 
 ### connector
 
@@ -1294,6 +1305,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A terminal drawn on two sheets counts once, so the single push button on the label is still found. <sub>`a_pin_drawn_on_two_sheets_counts_once_as_a_destination`</sub>
 - Blanks around a wire number are not written in the wire number column. <sub>`blanks_around_a_wire_number_are_not_listed`</sub>
 - When a cable core continues as a wire that is joined to another wire, the joined wire is part of the core's row. <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
+- The part number of a branch row belongs to the branch wire, like its colour, and not to the trunk wire it leaves. <sub>`a_branch_row_has_the_part_number_of_the_branch_wire`</sub>
 - Parts list rows are ordered by reference designator, letters first and then the number, so K2 comes before K10 whatever the part numbers are. <sub>`bom_rows_are_ordered_by_reference_in_number_order`</sub>
 - A row holding several parts is placed by its smallest reference designator, so the row "R1, R5" comes before the row "R2". <sub>`a_grouped_row_is_ordered_by_its_smallest_reference`</sub>
 - A row without any reference designator comes after the rows that have one. <sub>`a_row_without_a_reference_comes_last`</sub>
@@ -1955,6 +1967,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire that only loops from one side of a terminal to its other side leaves the terminal in use, without a destination. <sub>`a_wire_looping_back_to_the_same_terminal_has_no_destination`</sub>
 - A terminal wired to a cable core's breakout wire shows the part at the other end of the cable and the cable name. <sub>`a_terminal_on_a_breakout_wire_shows_the_other_end_of_the_cable`</sub>
 - A terminal strip with every terminal wired and no faulty setting has no check messages. <sub>`a_clean_terminal_strip_has_no_check_messages`</sub>
+- Swapping the sides of a terminal keeps each side's wire text whole, also when a connection has wires of two colours. <sub>`swapping_a_terminal_keeps_a_mixed_colour_cell_whole`</sub>
 - A jumper that cannot be read is listed as an error naming the strip and the text entered. <sub>`an_unreadable_jumper_is_listed_with_its_message`</sub>
 - A jumper to a terminal the strip does not have is listed as an error. <sub>`a_jumper_to_a_missing_terminal_is_listed`</sub>
 - An accessory setting that cannot be read is listed as a warning. <sub>`a_broken_accessory_is_listed_as_a_warning`</sub>
@@ -2948,6 +2961,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination. <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
 - A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination. <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
 - A pin placed directly on another part's pin is listed with that pin as its destination, and the wire number, colour and gauge stay empty. <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
+- When the wires between two terminals have different colours and sizes, the row prints all of them in both columns. <sub>`mixed_colours_and_sizes_are_all_printed`</sub>
 
 ### PDF output
 

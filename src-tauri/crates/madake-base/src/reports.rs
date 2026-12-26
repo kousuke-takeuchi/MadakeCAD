@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::connection::{Conductor, ConnectionTable, End, WireData};
 use crate::natural::natural_cmp;
 use crate::model::{Entity, Project, Sheet};
-use crate::symbol::sheet_symbol_defs;
 
 /// 電線リスト・From-To帳票の備考欄に立てる、端の端子に別の端子が直接重なっていて、行き先が**複数**ある
 /// ときの印。i18n中立な記号 (言語非依存): 表示側で好きな文言に訳し替えられるよう、
@@ -544,10 +543,9 @@ pub const WIRE_LIST_COLUMNS: [&str; 12] = [
 /// 行はシート順、シート内はFrom→To→線番の順。
 pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
     // 線番の無い配線には、同じまとまりの線番を出す
-    let project = &*crate::number_table::shown(project);
+    let (project, table) = crate::connection::shown_with_table(project);
     let sheets: Vec<&Sheet> = project.real_sheets().collect();
-    let table = crate::connection::table_of(&sheets, sheet_symbol_defs);
-    rows_from(project, &sheets, &table)
+    rows_from(&project, &sheets, &table)
 }
 
 /// [`wire_list_rows`] の本体。`table`は`sheets`から作った接続の表。
@@ -578,7 +576,7 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
         } else {
             // 書いた品番が無い配線は、線色+線径で電線品番表を引く
             let mut parts: Vec<String> = Vec::new();
-            for (sheet, wire) in &data.wires {
+            for (sheet, wire) in &data.spec_wires {
                 let wire = sheets.iter().find(|s| s.id == *sheet).and_then(|s| s.entities.get(wire));
                 if let Some(Entity::Wire(w)) = wire {
                     let part = crate::wire_parts::wire_part_number(project, w).unwrap_or_default();
@@ -2049,7 +2047,7 @@ mod tests {
         let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
         let at = pin_positions(s, &def).into_iter().find(|(no, _)| no == "2").unwrap().1;
         put(&mut project, 0, [tb, resistor("R1", 100.0, at.y), wire_between((at.x, at.y), (92.5, at.y))]);
-        let defs = sheet_symbol_defs(&project.sheets[0]);
+        let defs = crate::symbol::sheet_symbol_defs(&project.sheets[0]);
         assert_eq!(endpoint_label(&project.sheets[0], &defs, &at), "TB1:12");
         let row = wire_list_rows(&project).remove(0);
         assert_eq!(&row[1..3], ["R1:1", "TB1:12"], "{row:?}");
@@ -2654,6 +2652,24 @@ mod tests {
 
     fn order(list: &[(&str, &str)]) -> Vec<String> {
         part_order(&parts_of(list)).into_iter().map(|(r, _)| r).collect()
+    }
+
+    /// The part number of a branch row belongs to the branch wire, like its colour, and not to the trunk wire it leaves.
+    /// 分岐した接続の行の電線品番は、線色と同じく分岐した配線のもので、分かれる前の幹の配線の品番は混じらない。
+    #[test]
+    fn a_branch_row_has_the_part_number_of_the_branch_wire() {
+        let mut project = t_branch_project();
+        put(&mut project, 0, [junction(30.0, 0.0)]);
+        for e in project.sheets[0].entities.values_mut() {
+            if let Entity::Wire(w) = e {
+                // 横1本の配線が幹
+                let branch = w.points.first().map(|p| p.y) != w.points.last().map(|p| p.y);
+                w.part_no = Some(if branch { "THIN" } else { "THICK" }.into());
+            }
+        }
+        let mut parts: Vec<String> = wire_list_rows(&project).into_iter().map(|r| r[9].clone()).collect();
+        parts.sort();
+        assert_eq!(parts, ["THICK", "THIN"]);
     }
 
     /// Parts list rows are ordered by reference designator, letters first and then the number, so K2 comes before K10 whatever the part numbers are.
