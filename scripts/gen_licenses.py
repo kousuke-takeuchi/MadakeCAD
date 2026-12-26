@@ -51,7 +51,8 @@ def rust_deps() -> list[tuple[str, str, str]]:
          "--prefix", "none", "--format", "{p}|{l}"],
         ROOT / "src-tauri",
     )
-    workspace = {"madake-core", "madake-mcp", "madake-cli", "madake"}
+    workspace = {"madake-base", "madake-layout", "madake-interop", "madake-output",
+                 "madake-core", "madake-mcp", "madake-cli", "madake"}
     seen: dict[tuple[str, str], str] = {}
     for line in raw.splitlines():
         line = line.strip()

@@ -14,7 +14,7 @@ import { DYNAMIC_PIN_MAX, dynamicSymbol, parseTerminalNo, TERMINAL_LEVEL_MAX } f
 import { levelLetter, splitLabelNumber } from "../canvas/terminalNo";
 import { chartOrderPinNumbers, parsePinGroups, PIN_GROUPS_ATTR } from "../canvas/pinGroups";
 // ジャンパ指定の正規化・並べ替え順の解釈はキャンバス描画と共通の純関数を使う
-// (Pinia非依存モジュールが正。Rust側 madake-core/src/terminal_chart.rs の双子)
+// (Pinia非依存モジュールが正。Rust側 madake-base/src/terminal_chart.rs の双子)
 import {
   formatJumperSpec,
   insertSpareTerminals as insertSpareTerminalsPlan,

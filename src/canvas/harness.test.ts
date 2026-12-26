@@ -1,5 +1,5 @@
 // ハーネス境界の幾何計算とコマンド組み立ての仕様
-// (docs/internal/specs/m2-drawing-parity.md §3)。Rust側 madake-core/src/harness.rs と同一ルール。
+// (docs/internal/specs/m2-drawing-parity.md §3)。Rust側 madake-base/src/harness.rs と同一ルール。
 import { describe, expect, it } from "vitest";
 
 import type { Entity, Sheet } from "../ipc";

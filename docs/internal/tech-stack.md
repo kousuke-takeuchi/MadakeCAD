@@ -18,6 +18,8 @@
   madake CLI / ブラウザ検証
 ```
 
+`madake-core`は窓口で、中身は`madake-base`と`madake-layout`・`madake-interop`・`madake-output`に分かれる(分け方は[システム設計書](architecture.md)の2節)。
+
 ## フロントエンド
 
 | 技術 | バージョン | 選定理由 |

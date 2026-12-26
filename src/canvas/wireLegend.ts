@@ -1,5 +1,5 @@
 // 電線品番凡例ブロック (G9残) の幾何計算。
-// Rust側 madake-core/src/wire_legend.rs と同じ規則で、画面とSVG/PDF出力の見た目を一致させる:
+// Rust側 madake-base/src/wire_legend.rs と同じ規則で、画面とSVG/PDF出力の見た目を一致させる:
 //   - 中身は持たない。線色・sq・品番ごとに配線を集約し、使用長を合算した行を描画のたびに作る
 //   - 線色は図面へ印字する名前へそろえてからまとめる (wireNotes.ts の colorDisplay)。
 //     同じシートの配線注記と同じ色名になり、`red`と`赤`が2行に割れない

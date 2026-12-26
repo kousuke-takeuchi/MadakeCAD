@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 /// The invented source the core tests use: one unit (U2) is divided over two sheets by `pins`.
 fn fixture_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../madake-core/tests/fixtures/draft-source.mdkproj")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../madake-layout/tests/fixtures/draft-source.mdkproj")
 }
 
 fn empty_project() -> Project {

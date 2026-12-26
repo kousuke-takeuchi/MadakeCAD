@@ -50,7 +50,7 @@ export const theme = {
 /**
  * 注記の色トークン (G4) → **画面色**。暗い作図領域で読める明るい色を割り当てる。
  *
- * 紙・PDFの色は Rust側 `madake-core/src/text_style.rs` の `TEXT_COLORS` が持つ
+ * 紙・PDFの色は Rust側 `madake-base/src/text_style.rs` の `TEXT_COLORS` が持つ
  * (default=黒 / accent=青 / warning=赤 / success=緑 / muted=灰)。
  * 図面データが持つのはトークン名だけなので、配色を変えても図面は書き換えなくてよい。
  */

@@ -1,4 +1,4 @@
-// 嵌合コネクタ対 (G14) の幾何・対応付けの仕様。Rust側 madake-core/src/mate.rs と同一ルール
+// 嵌合コネクタ対 (G14) の幾何・対応付けの仕様。Rust側 madake-base/src/mate.rs と同一ルール
 // (パリティテスト: 同じ入力に対して同じ組・同じ座標を返すことを確かめる)。
 import { describe, expect, it } from "vitest";
 

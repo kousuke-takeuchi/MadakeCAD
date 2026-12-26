@@ -1,6 +1,6 @@
 // 盤レイアウトの銘板と関連付き寸法線 (M4 §8、.pen「M4残りデザイン⑤」`B2gfQZ`)。
 //
-// 形の計算はRust側 madake-core/src/panel.rs (nameplate_rect / nameplate_lines /
+// 形の計算はRust側 madake-base/src/panel.rs (nameplate_rect / nameplate_lines /
 // dimension_geometry) と同じ規則で、SVG出力と画面が同じ位置に描く。編集は必ずCommand経由
 // (銘板・寸法線はadd_entity、揃え・等間隔はalign_footprints / distribute_footprints)。
 

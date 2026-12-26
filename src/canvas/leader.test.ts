@@ -1,4 +1,4 @@
-// Rust側 madake-core/src/leader.rs の leader_line / entity_bounds / leader_for と
+// Rust側 madake-base/src/leader.rs の leader_line / entity_bounds / leader_for と
 // 同一ジオメトリを検証する (parityテスト: 同じ入力に同じ値が出ること)。
 import { describe, expect, it } from "vitest";
 

@@ -3,7 +3,7 @@
 // キャンバスの操作 (クリック位置の丸め・当たり判定・図形の移動) と、保存前チェックの
 // 判定をここに閉じ込める。Vueコンポーネントは描画とイベントだけを持つ。
 //
-// **検証はRust側 madake-core/src/symbol_library.rs の `validate` と同じ判断・同じコード**。
+// **検証はRust側 madake-base/src/symbol_library.rs の `validate` と同じ判断・同じコード**。
 // 画面で「大丈夫」と出たものが保存で拒否されると直しようが無いので、コード
 // (`symbol.pin_off_grid` 等) を揃えてある。最終的な可否は保存時にRustが決める。
 

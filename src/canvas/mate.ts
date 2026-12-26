@@ -1,4 +1,4 @@
-// 嵌合コネクタ対 (G14)。Rust側 madake-core/src/mate.rs と同一ルール:
+// 嵌合コネクタ対 (G14)。Rust側 madake-base/src/mate.rs と同一ルール:
 //   - `attrs["mates_with"]`にもう一方の参照記号を書いて対を宣言する(双方に書いて初めて
 //     「両側から宣言された対」)
 //   - 対象は symbol_id が "connector_" で始まるシンボルだけ(動的connector_{n}pと

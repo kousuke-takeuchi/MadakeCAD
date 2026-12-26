@@ -16,109 +16,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ## Core domain (madake-core)
 
 
-### arrange
-
-- Overlapping spans merge into one band and separate spans stay apart, in order. <sub>`overlapping_spans_merge_into_bands`</sub>
-- No spans give no bands. <sub>`an_empty_sheet_gives_no_bands`</sub>
-- A gap narrower than the channel widens to at least the channel, in 2.5 mm steps. <sub>`narrow_gaps_widen_to_the_channel`</sub>
-- A gap wider than the maximum shrinks, but never below the maximum. <sub>`wide_gaps_shrink_to_the_maximum`</sub>
-- The warp moves points inside a band with the band and stretches the gaps between bands, keeping order. <sub>`the_warp_is_monotone_and_follows_bands`</sub>
-- Nearly equal keys line up on the lower median; distant keys stay put. <sub>`nearly_aligned_keys_snap_to_the_median`</sub>
-- A power mark wired only to one part becomes that part's satellite and moves with it. <sub>`a_mark_wired_to_one_part_is_its_satellite`</sub>
-- A label wired to pins of two different parts is its own unit. <sub>`a_label_between_two_symbols_is_its_own_unit`</sub>
-- A note within 3 mm of a part moves with it; a note far away belongs to no unit. <sub>`nearby_notes_join_their_part`</sub>
-- Out-of-range options are refused with a message naming the field. <sub>`bad_options_are_refused`</sub>
-- Two parts squeezed 3 mm apart are pushed to at least the channel width and stay wired the same way. <sub>`squeezed_parts_get_a_channel_and_keep_their_wiring`</sub>
-- Arranging parts keeps the fixed wire number mark of a net, whichever of its old wires carried the mark. <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
-- When a net is joined by labels instead of wires, its short wires keep the fixed mark of the number they carry, and never fix another number. <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
-- Parts keep their left-to-right and top-to-bottom order. <sub>`order_is_kept_in_both_directions`</sub>
-- Parts in one column whose origins differ by 2.5 mm end on the same x. <sub>`nearly_aligned_parts_line_up`</sub>
-- Parts whose pins coincide move as one unit. <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
-- A power mark, a tag label and a nearby note move together with their part. <sub>`satellites_move_with_their_part`</sub>
-- An enclosure rectangle around two parts stretches with the gap between them. <sub>`an_enclosure_stretches_with_its_contents`</sub>
-- When the arranged drawing would not fit in the frame, nothing is planned and the reason gives the size. <sub>`a_drawing_that_would_not_fit_is_refused`</sub>
-- A cluster that cannot be routed is connected by labels with a fresh name, and pins still share the same nets. <sub>`an_unroutable_cluster_is_joined_by_labels`</sub>
-- Fallback names skip names already used in the project, so unrelated nets never join. <sub>`fallback_names_never_join_unrelated_nets`</sub>
-- A sheet with a cable is refused and nothing is planned. <sub>`a_sheet_with_a_cable_is_refused`</sub>
-- A wire stub with a free end on one part moves with that part unchanged in shape. <sub>`a_free_stub_moves_with_its_part`</sub>
-- A sheet with only wires and notes changes nothing. <sub>`a_sheet_without_symbols_changes_nothing`</sub>
-- Parts off the 2.5 mm grid move in 2.5 mm steps, keep their offset and stay connected. <sub>`off_grid_symbols_keep_their_offset_and_stay_connected`</sub>
-- Arranging an already arranged sheet moves nothing more. <sub>`arranging_twice_does_not_move_more`</sub>
-- A net label sitting on a pin that also has a wire stays on that pin when the part moves, so the net keeps its name. <sub>`a_label_on_a_wired_pin_moves_with_the_part`</sub>
-- A ground mark placed directly on a pin, with no wire, moves with the part and keeps naming the net. <sub>`a_ground_mark_on_a_pin_moves_with_the_part`</sub>
-- A net label on a pin with no wire at all moves with the part. <sub>`a_label_on_a_bare_pin_moves_with_the_part`</sub>
-- An unroutable cluster holding two labels with different names is refused, naming the net, and nothing is planned. <sub>`an_unroutable_cluster_with_two_label_names_is_refused`</sub>
-- A routable cluster holding two labels with different names is refused as well, before any routing. <sub>`a_routable_cluster_with_two_label_names_is_refused`</sub>
-- Two parts that each have their own ground mark keep their marks as satellites, although both marks name the same net. <sub>`ground_marks_of_two_parts_are_each_a_satellite`</sub>
-- Tag labels with the same name on two parts are each a satellite of their own part. <sub>`same_named_tags_on_two_parts_are_each_a_satellite`</sub>
-- A cluster whose ends do not move keeps its old wire untouched, even when the router could not draw it again. <sub>`an_unmoved_cluster_keeps_its_wire`</sub>
-- The self-check refuses a result in which a net lost the name its label gave it, although the pins still share the net. <sub>`the_self_check_refuses_a_lost_net_name`</sub>
-- The self-check ignores only the fresh ARR names the plan made; any other new name on a net is refused. <sub>`the_self_check_ignores_only_fresh_names`</sub>
-- The self-check refuses a result in which a label that sat on a pin no longer does. <sub>`the_self_check_refuses_a_label_moved_off_its_pin`</sub>
-- A label stub that touches a wire of another net is refused; the same stub standing free passes. <sub>`a_label_stub_touching_another_wire_is_refused`</sub>
-- The title block area follows the template's corner: top-left puts it in the top-left corner of the frame, with its own width and height. <sub>`the_title_block_area_follows_the_template_corner`</sub>
-- Revision rows drawn above the title block are part of the area to avoid. <sub>`the_title_block_area_includes_the_revision_rows`</sub>
-- On generated sheets with off-grid pins, marks and labels, every arrange either keeps which pins share a net and the names of every net, or refuses. <sub>`generated_sheets_keep_connections_and_names_or_refuse`</sub>
-- Two unrelated unroutable clusters get two different fresh names, so the labels never join them into one net. <sub>`two_unroutable_clusters_get_different_names`</sub>
-- A cluster that is joined by labels takes the name of its own label, and the old label is replaced. <sub>`the_fallback_uses_the_cluster_label_name`</sub>
-- A cluster that is joined by labels and holds a ground mark takes the mark's net name, and the mark stays on the drawing. <sub>`the_fallback_uses_a_net_name_symbol`</sub>
-- An alignment move that would make two units overlap where they did not before is skipped. <sub>`an_alignment_that_would_overlap_is_skipped`</sub>
-- When the layout with the normal maximum gap does not fit, the gaps are reduced towards the channel width and the arrange succeeds. <sub>`a_tight_frame_reduces_the_gaps_and_fits`</sub>
-- A layout that would run into the title block is refused when the drawing kept out of it before. <sub>`a_layout_into_the_title_block_is_refused`</sub>
-- A wire that a note points at, or that is linked to FreeCAD, makes the arrange refuse and name the net. <sub>`pointed_wires_are_refused`</sub>
-- Wires of one cluster whose lengths come from different sources make the arrange refuse. <sub>`mixed_length_sources_are_refused`</sub>
-- Alignment groups never span more than the alignment distance, so a chain of nearby keys is split instead of moving far. <sub>`alignment_groups_do_not_chain`</sub>
-- An alignment whose 2.5 mm rounding would swap the order of two parts is not done. <sub>`alignment_never_swaps_order`</sub>
-- New labels made for a cluster copy the rotation and attributes of the label they replace. <sub>`new_labels_copy_the_old_label_style`</sub>
-- A label that a note points at is not deleted when its cluster is joined by labels, and the net keeps its name. <sub>`a_label_pointed_at_by_a_note_is_kept`</sub>
-- Stretching a wire maps every point through the column warp, so the bends move with their column. <sub>`stretching_a_wire_maps_every_point_through_the_warp`</sub>
-- When a terminal moves sideways, the end goes to the terminal and the next point follows so the wire keeps its right angles. <sub>`stretching_moves_the_neighbour_point_to_keep_right_angles`</sub>
-- A straight two-point wire whose end would turn diagonal gets a jog in the middle. <sub>`a_two_point_wire_that_would_turn_diagonal_gets_a_jog`</sub>
-- A stretched wire that would cross another wire is refused, so the cluster falls back to labels. <sub>`stretching_is_refused_when_it_would_cross_another_wire`</sub>
-- A stretched wire that would run over a pin or label of someone else is refused. <sub>`stretching_is_refused_when_it_would_touch_a_pin_or_label`</sub>
-- A stretched wire may not cross the outline of another part, but may pass its own terminal parts. <sub>`stretching_does_not_cross_other_symbols_except_its_own`</sub>
-- A cluster the router cannot draw keeps its old wire shape (stretched) and is listed in `kept_shape`, not joined by labels. <sub>`an_unroutable_cluster_keeps_its_wire_shape`</sub>
-- A circle of radius 1 mm or less is a connection dot; bigger circles and other shapes are not. <sub>`only_small_circles_are_dot_shapes`</sub>
-- A point counts as being on a wire anywhere along it, including its ends, and not beside it. <sub>`on_any_wire_follows_the_wire`</sub>
-- A small circle that sat on a wire is removed when the redrawn wire no longer passes through it. <sub>`a_dot_left_off_the_redrawn_wire_is_removed`</sub>
-- A small circle that still lies on the wire after the plan stays. <sub>`a_dot_still_on_the_wire_stays`</sub>
-- A small circle that was never on a wire is left alone. <sub>`a_dot_that_was_not_on_a_wire_is_left_alone`</sub>
-- A cluster with no label of its own, on a net that carries a label on another cluster, is joined by that label's name and never by a fresh ARR name. <sub>`the_fallback_uses_the_net_wide_label`</sub>
-- A ground mark that is wired into a cluster joined by labels is never deleted, and it takes part under its own name. <sub>`a_ground_mark_in_a_label_joined_cluster_is_never_deleted`</sub>
-- A ground mark wired only to one part stays on the sheet together with its wire, and both move with the part. <sub>`a_ground_mark_wired_to_a_part_stays_with_its_wire`</sub>
-- A wire that joins a mark pin straight to a pin of the same unit is kept, and neither end gets a stub. <sub>`a_wire_between_a_mark_and_a_pin_of_its_unit_is_kept`</sub>
-- The kept wire is copied with the movement of the unit that owns its ends. <sub>`a_kept_wire_is_copied_with_its_unit_movement`</sub>
-- Two boxes that already overlap (or sit within 0.5 mm) must not move relative to each other. <sub>`units_that_already_overlap_keep_their_relative_position`</sub>
-- Bounds within 0.5 mm count as overlapping: moving to 0.4 mm apart is refused, 0.6 mm apart is allowed. <sub>`closing_within_half_a_millimetre_counts_as_overlap`</sub>
-- With nothing in the way, the short wire goes straight out of the pin 2.5 mm and ends in a label with the chosen name. <sub>`a_free_pin_gets_a_straight_stub_of_2_5_mm`</sub>
-- When a wire stands in the way of every straight stub, the stub bends away and stays clear of it. <sub>`a_blocked_pin_gets_a_bent_or_led_stub_that_stays_clear`</sub>
-- When every candidate comes within the comfortable distance of something, the first one that still does not touch it is used. <sub>`a_crowded_pin_takes_the_first_stub_that_does_not_touch`</sub>
-- A plain label on a west-facing pin keeps its text off its own part: the stub grows until the text sits beside it. <sub>`a_plain_label_on_a_west_pin_keeps_its_text_off_its_own_part`</sub>
-- Fallback labels on two pins 2.5 mm apart do not print their texts on top of each other. <sub>`labels_on_neighbouring_pins_do_not_overlap_their_texts`</sub>
-- A tagged template on a west-going stub gets the tag whose body points away from the pin. <sub>`a_tagged_label_on_a_west_stub_gets_its_body_away_from_the_pin`</sub>
-- When no stub leaves room for the text, the stub is the one chosen without the text check, and it still starts at the pin. <sub>`a_boxed_in_pin_keeps_the_stub_chosen_without_the_text_check`</sub>
-- A stub lengthened to give its label text room never runs through another part's outline to get there. <sub>`a_stub_lengthened_for_its_text_does_not_run_through_another_part`</sub>
-- A stub lengthened to give its label text room stays inside the drawing frame, so arranging is not refused for leaving it. <sub>`a_stub_lengthened_for_its_text_stays_inside_the_frame`</sub>
-- A stub placed first is avoided by the next one, because its wire and end are added to the lists the next stub avoids. <sub>`a_placed_stub_is_avoided_by_the_next`</sub>
-- A single-unit cluster (every terminal in one part) is detected as such. <sub>`single_unit_detects_clusters_inside_one_unit`</sub>
-- A wire between a part and its own ground mark moves with the part in its old shape and is not redrawn. <sub>`a_wire_inside_one_unit_moves_rigidly_with_it`</sub>
-- The self-check names the pins whose sharing changed, as reference.pin, for what was before and what is after. <sub>`the_self_check_names_the_pins_whose_net_changed`</sub>
-- A pin of a part without a reference is named by the first characters of its id. <sub>`a_pin_without_a_reference_is_named_by_its_id`</sub>
-- The stub check names what the stub touched: another wire, a label, a junction or a pin of a part. <sub>`the_stub_check_names_a_touched_label_and_pin`</sub>
-- The stub check names a junction on the stub as "ジャンクション". <sub>`the_stub_check_names_a_touched_junction`</sub>
-- When a label leaves the pin it sat on and lands on another pin, the message names the separated and the new contact. <sub>`the_self_check_names_separated_and_new_pin_contacts`</sub>
-- Nets that can be routed are still routed when another cluster fails: the failed one gets its label stubs and the rest is routed around them. <sub>`routing_goes_on_around_the_stubs_of_failed_clusters`</sub>
-- A stretch that would leave a branch wire hanging off the moved segment (a T-joint coming loose) is refused, so the cluster falls back to labels. <sub>`stretching_is_refused_when_a_t_joint_would_come_loose`</sub>
-- A stretch that would leave a pin in the middle of a segment off the wire is refused. <sub>`stretching_is_refused_when_a_mid_segment_terminal_would_come_off`</sub>
-- A stretch that would leave a junction dot off the moved segment is refused. <sub>`stretching_is_refused_when_a_junction_would_come_off`</sub>
-- A branch that starts at a bend, and the junction there, follow the bend when it moves, so the cluster stays connected. <sub>`a_branch_at_a_bend_follows_the_bend`</sub>
-- An unroutable cluster whose stretched wire would leave a moved mid-wire pin behind is joined by labels, and the arrange is not refused. <sub>`a_stretch_that_would_drop_a_mid_wire_pin_falls_back_to_labels`</sub>
-- A route drawn in the same round as a new label stub, and crossed by it, is drawn again in the next round around the stub; routes the stub does not touch are kept as they are. <sub>`a_route_crossed_by_a_new_stub_is_routed_again_next_round`</sub>
-- The self-check refuses a plan that deletes a part, even one without pins. <sub>`the_self_check_refuses_a_deleted_part`</sub>
-- Port-contact names such as "BUS.VBUS" are never borrowed as a fallback label name, because no label with that text is on the sheet. <sub>`contact_net_names_are_not_borrowed_for_labels`</sub>
-- A kept link whose wire has no points is skipped instead of panicking. <sub>`a_kept_link_without_points_is_skipped`</sub>
-- When every stub candidate would touch something, the plain 2.5 mm stub is used and the stub check then refuses it, naming the stub. <sub>`a_stub_with_no_free_candidate_is_refused_by_the_stub_check`</sub>
-
 ### autosave
 
 - The summary counts the sheets, the placed parts and the wires of every sheet. <sub>`summary_counts_sheets_parts_and_wires`</sub>
@@ -190,7 +87,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A 2.5 mm block without top pins whose width and height are odd multiples of 2.5 mm has its captions centred on the drawn outline, after rotation and mirroring, not on the placement point; a 5 mm block keeps them exactly on the placement point. <sub>`centred_captions_of_a_fine_block_follow_the_shifted_outline`</sub>
 - The import warning for a block that cannot be read speaks of the block's attributes in general, because the unreadable value can be the pitch or the number position as well as the pin table, and says a sample box was used. <sub>`the_unreadable_block_warning_names_the_attributes`</sub>
 - Only blocks move their captions: a plain symbol keeps the centred caption above its top edge. <sub>`captions_of_a_plain_symbol_keep_the_centred_anchor`</sub>
-- KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - A block without the pitch and number attributes is a 5 mm block with numbers outside, as before. <sub>`a_block_without_the_new_attributes_is_coarse_with_numbers_outside`</sub>
 - block_pitch accepts only "5" and "2.5", and block_numbers only "outside" and "inside"; anything else is refused with the attribute name in the message. <sub>`unknown_pitch_and_number_values_are_refused`</sub>
 - On a 2.5 mm block a side with n pins needs (n + 1) x 2.5 mm, at least 5 mm; a smaller block_size is refused and the message names the needed size. <sub>`a_fine_block_size_must_hold_its_pins`</sub>
@@ -237,7 +133,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A cable placed with no core count takes as many cores as wires it crosses; wires the line does not reach are left out. <sub>`a_cable_without_a_core_count_takes_the_number_of_crossed_wires`</sub>
 - The label next to a cable reads designator, part number, cores times gauge and length. <sub>`the_cable_label_reads_designator_part_cores_gauge_and_length`</sub>
 - Assigning more wires than the cable has cores is an ERC error naming the cable. <sub>`more_assigned_wires_than_cores_is_an_erc_error`</sub>
-- The cable list shows each cable with its part, cores, gauge, length, the devices at both ends of its wires, used and spare cores, shield and sheet. <sub>`the_cable_list_shows_ends_used_and_spare_cores`</sub>
 - In the BOM, cables are counted per part number: by total length when every cable has a length, otherwise by the number of cables; a cable without a part number is left out. <sub>`the_bom_counts_cables_per_part_number`</sub>
 - The printed sheet draws the cable's definition line, the shield ellipse when it has a shield, and the label. <sub>`the_printed_sheet_draws_the_definition_line_shield_and_label`</sub>
 - A cable whose definition line does not have two points or that has no cores is refused; a core whose wire is not on the sheet (deleted earlier) is accepted and left to ERC, so undoing a cable deletion never fails. <sub>`a_malformed_cable_is_refused`</sub>
@@ -579,307 +474,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A supply shorted by the drawing does not keep another supply from being split. <sub>`supplies_are_examined_one_by_one`</sub>
 - Nodes are connected when wires and closed contacts join them, and separate otherwise. <sub>`connected_follows_wires_and_contacts`</sub>
 
-### draft
-
-- Rebuilds the draft fixture file; ignored by default and run by hand only. <sub>`write_the_draft_fixture`</sub>
-- A blank planned name is refused. <sub>`a_blank_planned_name_is_refused`</sub>
-- The same planned name twice (ignoring surrounding spaces) is refused and the message names it. <sub>`a_duplicate_planned_name_is_refused`</sub>
-- The invented source drawing loads and verification finds no error in it. <sub>`the_draft_fixture_loads_and_verifies_clean`</sub>
-- A unit carries only the pins whose net joins two or more pins (or is a power or ground net). <sub>`a_view_carries_only_the_pins_in_use`</sub>
-- A pin on a net of one pin is left out and the reason is recorded. <sub>`a_pin_on_a_one_pin_net_is_skipped_with_a_reason`</sub>
-- A pin that is on no net at all is left out too, with its own reason. <sub>`a_pin_on_no_net_is_skipped_with_a_reason`</sub>
-- The pins option limits a unit to the listed pins. <sub>`the_pins_option_limits_a_view`</sub>
-- A unit that has no pin to draw is dropped from the sheet, and its pins are listed as skipped. <sub>`a_unit_without_a_drawable_pin_is_dropped`</sub>
-- Units get the column and the row they were listed in. <sub>`units_keep_their_column_and_row`</sub>
-- A block unit is a block, and a library symbol (the resistor) stays a symbol. <sub>`a_library_symbol_stays_a_symbol`</sub>
-- A net whose pins are all on the sheet is internal. <sub>`a_net_with_all_pins_on_the_sheet_is_internal`</sub>
-- A net with pins on other sheets leaves the sheet. <sub>`a_net_with_pins_elsewhere_is_leaving`</sub>
-- Nets listed in power_nets and ground_nets get those classes. <sub>`listed_power_and_ground_nets_get_their_class`</sub>
-- Without ground_nets, every net that carries a net mark is ground, except the ones listed as power; the mark the source uses is remembered. <sub>`ground_nets_default_to_nets_with_a_mark`</sub>
-- A pin that is alone on a net with a mark counts as in use, because the mark is drawn for it. <sub>`a_ground_pin_alone_on_its_net_is_in_use`</sub>
-- A block whose numbered pins repeat each other's names or another pin's number (PX and PX_2 both named PX, GND and GND_2 both named GND, 1 and 2 both named COM) is valid in the source, and the draft makes a view of it that keeps every number and every name. <sub>`numbered_pins_that_share_names_are_drafted_with_their_names`</sub>
-- A pin whose number equals its name is still written without a number when no other pin of the unit is named like it, so the view looks as before. <sub>`a_pin_named_like_its_number_alone_keeps_the_short_form`</sub>
-- Two pins of one unit with the same key cannot be drawn as one view; the refusal names the unit and the pin. <sub>`a_real_key_collision_is_refused_naming_the_unit_and_the_pin`</sub>
-- The destinations option is kept on the net it names. <sub>`a_destination_is_kept_on_its_net`</sub>
-- A labelled net keeps the name of its label. <sub>`a_labelled_net_keeps_its_label_name`</sub>
-- An unlabelled net is named after its first pin over the whole source net, so every sheet that shows it computes the same name. <sub>`unlabelled_net_name_is_the_same_on_every_sheet`</sub>
-- Pin numbers are ordered by size, not letter by letter: U2.9 comes before U2.10, and U2 before U10. <sub>`natural_order_puts_nine_before_ten`</sub>
-- A request reads from JSON with its defaults, and refuses a field it does not know. <sub>`a_request_reads_with_defaults_and_refuses_unknown_fields`</sub>
-- A reference the source does not have is refused, and the message names it. <sub>`an_unknown_reference_is_refused`</sub>
-- A reference listed twice is refused. <sub>`a_reference_listed_twice_is_refused`</sub>
-- A blank reference in columns is refused with the column number. <sub>`a_blank_reference_is_refused`</sub>
-- A library-symbol unit that the source draws with several symbols (like a relay coil and its contacts) is refused, because it cannot be placed as one symbol. <sub>`a_library_unit_drawn_by_several_symbols_is_refused`</sub>
-- A pin key the unit does not have is refused. <sub>`an_unknown_pin_key_is_refused`</sub>
-- A pins entry for a reference that is not in columns is refused. <sub>`a_pins_entry_for_a_reference_not_in_columns_is_refused`</sub>
-- A net the source does not have is refused in power_nets, in ground_nets and in destinations, naming the option and the net. <sub>`an_unknown_net_is_refused_in_each_option`</sub>
-- A net listed as both power and ground is refused. <sub>`a_net_in_both_power_and_ground_is_refused`</sub>
-- A sheet name that the open project already uses is refused. <sub>`a_sheet_name_in_use_is_refused`</sub>
-- A blank sheet name is refused. <sub>`a_blank_name_is_refused`</sub>
-- No column, or more than eight columns, is refused. <sub>`zero_or_nine_columns_are_refused`</sub>
-- A pin pitch other than 2.5 or 5.0 is refused. <sub>`a_pitch_other_than_two_values_is_refused`</sub>
-- A pin that a view in the open project already shows is refused, naming the pin. <sub>`a_pin_already_shown_by_a_view_is_refused`</sub>
-- A view of the same unit that shows other pins does not stop the draft. <sub>`a_view_of_other_pins_does_not_stop_the_draft`</sub>
-- A library symbol that the open project already has is refused. <sub>`a_library_symbol_already_on_a_function_sheet_is_refused`</sub>
-- When no unit has a pin to carry, the draft is refused. <sub>`no_carried_pin_is_refused`</sub>
-- A carried pin that is a port with contacts is refused. <sub>`a_port_with_contacts_is_refused`</sub>
-- A carried pin whose net runs through a cable core is refused. <sub>`a_net_through_a_cable_core_is_refused`</sub>
-- A box shows only the pins the model carries, is marked as a view, and has pin text at least 2.2 mm high. <sub>`a_box_carries_only_its_pins_and_is_a_view`</sub>
-- A library symbol is not turned into a box: it is placed again with its own reference, value and rotation. <sub>`a_library_symbol_is_placed_as_it_is`</sub>
-- A pin whose peers on the sheet are all in columns to the left goes on the left side of its box. <sub>`a_pin_with_peers_on_the_left_goes_left`</sub>
-- A pin whose peers are all in columns to the right goes on the right side of its box. <sub>`a_pin_with_peers_on_the_right_goes_right`</sub>
-- With the same number of peers on both sides, the pin goes to the left. <sub>`a_tie_goes_left`</sub>
-- A pin with no peer on the sheet goes to the right side only for a unit in the last column; otherwise to the left. <sub>`a_pin_with_no_peer_goes_right_only_in_the_last_column`</sub>
-- Power pins are the first rows of the left side and ground pins the last rows, each group set off by one spacer row. <sub>`power_pins_come_first_and_ground_pins_last_on_the_left_side`</sub>
-- A unit that has only power and ground pins on the sheet is still drawn, with the marks and nothing else. <sub>`a_unit_with_only_power_pins_is_drawn_with_marks`</sub>
-- Pins are ordered so that the wires between two boxes do not cross, even when the source order is reversed. <sub>`straight_connections_do_not_cross`</sub>
-- The same request always gives the same layout. <sub>`the_same_request_gives_the_same_layout`</sub>
-- The power pin of each unit gets a rail mark named after the net: from the end of its stub (as long as the widest number of that side asks) a lead goes one pitch up and then away from the box, and the mark stands at its end. <sub>`each_power_pin_gets_its_own_rail_mark_named_after_the_net`</sub>
-- A ground mark uses the mark symbol the model names for that net, with the net name as its value when the symbol takes it from the value. <sub>`ground_uses_the_marks_symbol_of_the_source`</sub>
-- When the source has no ground mark, the library rail mark is used, pointing down, with the net name as its value. <sub>`ground_falls_back_to_the_library_mark`</sub>
-- A leaving net gets one tag, on the first pin in column order; when the net is also wired on the sheet, the tag hangs 5 mm beyond that pin's stub end, and the stub ends and the tag are all ends of the wiring. <sub>`a_leaving_net_gets_one_tag_at_the_first_pin_in_column_order`</sub>
-- A leaving net with one carried pin has a tag but no terminal. <sub>`a_leaving_net_with_one_pin_has_no_terminal`</sub>
-- A tag on a right-side pin points outward (tag_flow = out); a tag on a left-side pin has its body on the outer side too, and no flow. <sub>`a_tag_on_a_right_side_pin_points_outward`</sub>
-- The destinations option becomes the destination text of the tag. <sub>`a_destination_option_becomes_the_tags_destination`</sub>
-- Tags on adjacent pins do not touch, at 5 mm and at 2.5 mm pitch. <sub>`tags_on_adjacent_pins_do_not_touch`</sub>
-- A tag keeps room for the names other sheets add inside it later: its keep-out holds the flag with ten characters and with the longest sheet name of the open project. <sub>`a_tag_reserves_room_for_ten_characters_and_the_longest_sheet_name`</sub>
-- The widest destination text of a set of names: one name is that name, two are joined, three or more keep the two widest and the other marker. <sub>`the_widest_destination_text_follows_the_flag_rules`</sub>
-- Whatever order the sheets end up in, the text a flag prints (the first two names in sheet order, plus the other marker for three or more) is never wider than the reserved text, which joins the two widest names. <sub>`the_reserved_text_covers_every_order_the_export_can_print`</sub>
-- Name-only planned sheets are possible destinations of every tag, and the own name never counts; no minimum of ten characters is kept. <sub>`name_only_entries_reserve_for_every_tag_and_the_own_name_is_left_out`</sub>
-- An object entry is a destination only for the nets it carries a pin of: net A goes to one other sheet, net B to two, net C to none. <sub>`an_object_entry_is_a_destination_only_for_the_nets_it_carries`</sub>
-- Object and name-only entries mix: a name-only entry joins every tag, an object entry only its own nets. <sub>`object_and_name_only_entries_mix`</sub>
-- An entry that has the same name as a sheet of the open project counts through that sheet's labels, not through the plan. <sub>`an_entry_that_already_exists_counts_by_its_labels`</sub>
-- On A4, a request whose planned sheets are only names is refused because every tag reserves room for all of them, while the same sheets given with their units fit: only the nets they carry reserve room. <sub>`per_tag_room_lets_a_sheet_fit_that_the_worst_case_refuses`</sub>
-- The names of planned sheets with units that the source does not have, or pins that a unit does not have, are refused with the entry named. <sub>`planned_objects_with_unknown_units_or_pins_are_refused`</sub>
-- A planned_sheets entry that is neither a name nor a {name, units, pins?} object (a number, an object without units, an object with an unknown field) is refused with a message that names planned_sheets and the entry's position; a list that is not a list is refused naming planned_sheets. <sub>`a_malformed_planned_entry_is_refused_naming_its_position`</sub>
-- A planned sheet may be written as a string or as an object, in one list, and an object with an unknown field is refused. <sub>`planned_sheets_read_both_forms_from_json`</sub>
-- With planned names the layout is wider than with none: the first column starts further right so that the widest flag fits. <sub>`planned_names_push_the_first_column_right`</sub>
-- Odd but valid planned lists are accepted and give the same room every time: fifty entries, an object with no units (a destination of no tag), an object that names the sheet being drafted (left out), and an object whose name already exists with other units (counted by that sheet's labels). <sub>`odd_planned_lists_are_accepted_and_deterministic`</sub>
-- A request without planned_sheets reads as an empty list and lays out exactly as one that names an empty list. <sub>`a_request_without_planned_sheets_lays_out_as_before`</sub>
-- Every box origin, pin, stub end and tag lies on the 2.5 mm grid, at both pitches. <sub>`every_pin_and_origin_is_on_the_grid`</sub>
-- Columns are packed from the left side of the drawing area, in the given order, with at least the minimum channel between them, and stay inside the drawing area. <sub>`columns_are_packed_from_the_left_of_the_drawing_area`</sub>
-- Nothing on the new sheet enters the title block. <sub>`nothing_enters_the_title_block`</sub>
-- A column taller than the drawing area is refused, and the message names the column and the excess in mm. <sub>`a_column_taller_than_the_area_is_refused_with_the_excess`</sub>
-- Columns that leave no routing channel between them are refused, naming the column that does not fit and the excess in mm. <sub>`columns_that_leave_no_channel_are_refused`</sub>
-- Writes the laid-out fixture sheet as SVG to the path in MADAKE_DRAFT_SVG so that it can be looked at (run with --ignored). <sub>`write_the_laid_out_sheet_as_svg`</sub>
-- The internal nets of the drafted sheet are joined by wires, and the device pins of the sheet fall into exactly the groups the source has. <sub>`an_internal_net_is_wired_and_the_sheet_netlist_matches_the_source`</sub>
-- A net of three pins is drawn as a tree with a junction dot where the branches meet. <sub>`a_three_pin_net_gets_a_junction`</sub>
-- The drafted sheet has no wire that ends in the air and no pin that is in use but unconnected. <sub>`no_wire_is_dangling_and_no_pin_in_use_is_unconnected`</sub>
-- Wires cross each other only at right angles, never run along one another, and never cross a unit's body. <sub>`wires_cross_only_at_right_angles_and_stay_off_boxes`</sub>
-- When the router cannot place a net, its pins get short stubs with same-named labels, no half-drawn wire is left, and the connections stay the same. <sub>`a_net_the_router_cannot_place_is_joined_by_labels`</sub>
-- The counts in the plan are the counts on the sheet. <sub>`the_plan_counts_match_the_sheet`</sub>
-- Planning the same request twice gives the same sheet once the random entity ids are replaced by their order of appearance. <sub>`planning_twice_gives_the_same_sheet`</sub>
-- A net that leaves the sheet keeps its tag, and the wire to the tag ends exactly on the tag's stub, so the pins and the tag are one net. <sub>`a_leaving_net_with_two_pins_is_wired_to_its_tag`</sub>
-- Three planned sheets given with their units: the tag of net SIG_A reserves room for two other sheets, SIG_B for one and M1.1 for none; once all three are drafted every flag, drawn with the destination the export prints, lies inside its reserve and no tag leaves the frame. <sub>`per_net_reserves_hold_the_real_flags_of_three_drafted_sheets`</sub>
-- For every order in which three planned sheets are drafted (with U2 kept on one sheet, or divided over two sheets by `pins`, and with one sheet planned by its name only), every flag the export prints fits inside the room its sheet reserved, and the check finds no tag outside the frame. <sub>`every_drafting_order_keeps_each_flag_inside_its_reserve`</sub>
-- Where a leaving net is also wired, no wire runs through or along a tag flag: only the tag's own wire touches its flag, at the tag's point. At a pitch of 5 mm every other wire keeps the router clearance; at 2.5 mm, where adjacent flags are only 0.25 mm apart, no other wire touches a flag. <sub>`no_wire_runs_through_or_along_a_tag_flag`</sub>
-- A tag sits at a free end: exactly one wire reaches its point, and its flag touches no other flag, no unit outline and no mark. <sub>`a_tag_hangs_at_a_free_end_clear_of_other_tags_boxes_and_marks`</sub>
-- Wherever three or more wire arms meet there is a junction dot, also where the wire to the peers leaves a tag's branch at a pin's stub. <sub>`every_point_where_three_wires_meet_has_a_junction`</sub>
-- When the router cannot place a leaving net, the tagged pin is joined to its tag by a straight wire and the other pins get same-named labels, so pins and tag stay one net and nothing dangles. <sub>`a_tag_stays_joined_when_the_router_gives_up`</sub>
-- Room is kept for the sheet names that other sheets add inside a tag later: after a second sheet with a long name is drafted, no wire of either sheet comes near the widened flags. <sub>`wires_keep_clear_of_the_sheet_names_that_tags_show_later`</sub>
-- No wire comes closer than the router clearance to the graphics or the printed name of a power or ground mark, except the mark's own stub. <sub>`wires_keep_clear_of_marks_and_their_names`</sub>
-- On the finished sheet, unit origins, pins, the ends of stubs, tags and marks are on the 2.5 mm grid; only the bends of routed wires may lie on the 1.25 mm router grid. <sub>`everything_but_routed_bends_is_on_the_grid`</sub>
-- No wire, tag or mark leaves the frame's inner area or enters the title block (with its revision rows), on A3 and on A4 with the default frame, and with a frame of wide margins and a large title block. <sub>`nothing_leaves_the_frame_or_enters_the_title_block`</sub>
-- The router stays out of the title block rectangle that the layout hands it: a title block put over the middle of a wire that ran freely makes the wire go round it. <sub>`the_router_keeps_out_of_the_title_block_the_layout_reports`</sub>
-- Without a title_block in the request, the drawing title of the new sheet is the sheet name and every other title block field is empty. <sub>`the_drawing_title_is_the_sheet_name_by_default`</sub>
-- Fields given in title_block replace the defaults, the title included; fields not given keep the default. <sub>`title_block_fields_in_the_request_override_the_defaults`</sub>
-- A title_block field that does not exist is refused, and the message names it. <sub>`an_unknown_title_block_field_is_refused`</sub>
-- A free title block field whose name is not 1 to 32 characters of a-z, 0-9 and _ is refused, as set_title_block refuses it, and the message names title_block.fields. <sub>`a_bad_free_field_name_in_title_block_is_refused`</sub>
-- With planned_sheets, the drawing number is "k/n": this sheet's place among the n planned entries (names compared without surrounding spaces, strings and objects alike); a single planned entry gives "1/1". <sub>`the_drawing_number_is_the_position_among_the_planned_sheets`</sub>
-- When this sheet's name is not among the planned entries, the drawing number stays empty. <sub>`the_drawing_number_is_left_alone_when_the_sheet_is_not_planned`</sub>
-- A drawing number given in title_block wins over the planned position, and so does an empty one. <sub>`a_drawing_number_in_the_request_is_not_replaced_by_the_planned_position`</sub>
-- The picture of a drafted sheet prints the sheet name inside the title block area of the frame. <sub>`the_drawn_sheet_prints_its_name_inside_the_title_block`</sub>
-- A sheet name too long for the item name cell is printed smaller so that it still ends inside the title block; a short name keeps the normal text size. <sub>`a_long_sheet_name_is_shrunk_to_fit_the_title_block`</sub>
-- A drafted sheet draws exactly like the golden file (entity ids replaced by their order of appearance). Set MADAKE_UPDATE_DRAFT_GOLDEN=1 to rewrite the file. <sub>`a_drafted_sheet_renders_like_the_golden_file`</sub>
-
-### draft_channel_tests
-
-- A single net takes the leftmost position, the first track. <sub>`a_single_net_takes_the_first_track`</sub>
-- Two nets whose trunk spans, each widened by 5 mm, do not overlap share one track. <sub>`nets_with_distant_spans_share_one_track`</sub>
-- Spans that are exactly 10 mm apart (the widened spans only touch) may share a track; spans closer than that may not. <sub>`spans_closer_than_ten_millimetres_do_not_share_a_track`</sub>
-- Of all positions the one with the fewest crossings wins: the second net goes left of the first, where nothing crosses, not right of it, where two wires would. <sub>`the_position_with_the_fewest_crossings_wins`</sub>
-- Nested spans need no crossing: the net with the widest span takes the outer track, and every drop reaches its trunk without crossing another. <sub>`nested_spans_are_assigned_without_a_crossing`</sub>
-- Two terminals at the same height on the two sides are one straight wire and need no track. <sub>`two_terminals_at_one_height_need_no_track`</sub>
-- The result does not depend on the order the nets are given in, and planning the same nets twice gives the same result. <sub>`the_assignment_does_not_depend_on_the_input_order`</sub>
-- A net that would have to touch an earlier net whatever its position is left out, so the grid router takes it. <sub>`a_net_that_would_short_at_every_position_is_left_unplaced`</sub>
-- A drop that would run through the end of another net's stub is a short, so the net is not valid; without that stub it is. <sub>`a_drop_through_a_foreign_stub_end_is_refused`</sub>
-- A drop that runs through a fixed junction dot, or crosses a tag's branch, is refused; crossing the middle of a foreign wire at a right angle is not. <sub>`a_junction_or_a_tag_branch_on_the_way_is_refused_but_a_plain_crossing_is_not`</sub>
-- A net whose wire would touch another accepted net's wire at a vertex or along a line is refused, while a right-angle crossing is fine. <sub>`a_wire_touching_an_accepted_net_is_refused`</sub>
-- The geometry of a net with three drops is one trunk, one wire per drop, and a junction at every trunk point where three or more ends meet. <sub>`a_trunk_with_three_drops_has_a_junction_at_the_middle_drop_only`</sub>
-- Two stacked units with three nets between them get three vertical trunks on three different tracks and no jog: every wire of the sheet is a straight line of two points. <sub>`three_nets_between_stacked_units_get_three_trunks_and_no_jog`</sub>
-- The tracks are 2.5 mm apart, on the 2.5 mm grid, and at least 5 mm from the column extents on both sides. <sub>`tracks_are_on_the_grid_and_keep_their_distance_from_the_columns`</sub>
-- Every vertex of a channel wire is on the 2.5 mm grid. <sub>`every_vertex_of_a_channel_wire_is_on_the_grid`</sub>
-- A net of five pins on five units in two adjacent columns is drawn as one trunk with five drops and a junction at each drop where three ends meet; nothing else is drawn in the channel. <sub>`a_net_over_five_units_in_two_columns_is_one_trunk_with_five_drops`</sub>
-- Five pins of one net on three units (two units with two pins each, which form bars) are drawn with one trunk and three drops. <sub>`bars_count_as_one_terminal_each`</sub>
-- Two terminals at the same height on the two sides are one straight horizontal wire from stub end to stub end, with no trunk and no junction. <sub>`terminals_at_one_height_are_one_straight_wire`</sub>
-- A net that reaches two columns over, whose row is taken by another net's drop in the channel, finds no free position there: the grid router draws it and the connections stay right. <sub>`a_net_reaching_two_columns_over_whose_row_is_taken_goes_to_the_grid_router`</sub>
-- A leaving net with two groups gets its tag on the trunk even in a 20 mm channel with the default room for other sheets' names (the flag may lie over an empty part of the next column); a leaving net with only one group on the sheet has no wire and keeps its tag at the stub end. <sub>`a_tag_in_a_narrow_channel_moves_to_the_trunk_and_a_single_group_keeps_its_stub_tag`</sub>
-- The channel is 10 mm plus 2.5 mm per track and at least 20 mm wide, so the tracks always fit. <sub>`the_channel_width_follows_the_track_count`</sub>
-- Planning the same request twice gives the same wires once the random ids are left out. <sub>`planning_twice_gives_the_same_channel_wires`</sub>
-- A net whose channel wire is blocked (here by a keep-out area over its trunk) is handed to the grid router, which still joins it, and the connections stay the same. <sub>`a_blocked_channel_net_is_taken_by_the_grid_router`</sub>
-- On the core, bars and stacked fixtures, at both pitches, the drafted sheet carries the connections of the source, and no wire touches a tag flag, a mark, a text box or a box. <sub>`drafted_fixtures_keep_the_connections_and_wires_off_everything`</sub>
-- On 200 random sources (fixed seeds), every drafted sheet carries the connections of the source, no wire touches a tag flag, and every channel track lies inside its channel, at least 5 mm from the columns, on the grid; the same request planned twice gives the same wires. <sub>`random_sources_keep_the_connections_and_every_track_inside_its_channel`</sub>
-- A channel net whose drop would come too close to a tag added later for a net the grid router cannot place is handed to the grid router: it no longer runs on its track, it is still wired, no wire touches a flag, and the connections stay the same. <sub>`a_channel_net_near_a_later_fallback_tag_is_handed_to_the_grid_router`</sub>
-- Forty nested nets in one channel get forty tracks, none left out, in well under a second, and a net of thirty terminals is one trunk with a junction at each of its 28 inner drops. <sub>`forty_nets_and_thirty_terminals_are_assigned_quickly`</sub>
-- Opening many new tracks between the same two tracks keeps them apart: the tracks never collapse onto one position, so a net never shorts with or is refused because of a track it does not touch. <sub>`many_tracks_opened_in_one_gap_stay_apart`</sub>
-- Odd requests do not panic: one column, one unit, a unit with only a jumper, and a sheet whose every net leaves it have no channel and still plan. <sub>`odd_requests_plan_without_a_channel`</sub>
-
-### draft_check
-
-- When the caller names every sheet it will draft, the left tag of the first column keeps room for the names the later sheets add, and no flag leaves the frame. <sub>`planned_sheets_keep_every_tag_inside_the_frame`</sub>
-- Without the names of the later sheets, the flag of the same left tag grows past the left edge of the frame and the check reports it, while the connections still match. <sub>`without_planned_sheets_the_check_reports_the_flag_that_leaves_the_frame`</sub>
-- A layout problem does not change `ok`, which keeps meaning that the connections are equal. <sub>`layout_ok_false_does_not_change_ok`</sub>
-- The existing two-sheet scenario has no tag outside the frame, so `layout_ok` is true. <sub>`the_two_sheet_scenario_has_no_tag_outside_the_frame`</sub>
-- A tag whose flag pokes past the left, right, top or bottom edge of the inner frame, or lies in the title block, is listed with the overhang in mm; a tag inside the drawing area is not; the list follows sheet order, then net names in natural order (N2 before N10). <sub>`tags_outside_are_found_on_every_side_and_in_the_title_block`</sub>
-- The tags outside the frame are listed by sheet order, then by net name in natural order. <sub>`tags_outside_are_sorted_by_sheet_then_net`</sub>
-- Two drafted sheets that together cover the source pass the check, with every counted net matched. <sub>`a_full_set_of_drafted_sheets_passes`</sub>
-- A pin that is on no sheet is reported as missing, with the name of its source net. <sub>`a_pin_on_no_sheet_is_missing`</sub>
-- A pin on a sheet that the source does not have is reported as extra. <sub>`a_pin_the_source_does_not_have_is_extra`</sub>
-- A tag renamed on one sheet cuts the net in two: the check lists the source net and the two groups. <sub>`a_tag_renamed_on_one_sheet_splits_the_net`</sub>
-- Two source nets that are one net in the open project (here a tag takes the name of another net) are reported as merged. <sub>`two_source_nets_joined_by_a_wire_are_merged`</sub>
-- References named in ignore_references are left out on both sides, so a unit that is not drawn is not missing. <sub>`ignored_references_are_left_out`</sub>
-- A net with pins on three sheets has a tag on every sheet and counts as one net. <sub>`a_net_over_three_sheets_is_one_net`</sub>
-- A power net whose name is also an ordinary tag on another sheet: marks and tags of one name are one net. <sub>`power_marks_and_tags_of_one_name_are_one_net`</sub>
-- Checking changes neither the source nor the open project. <sub>`the_check_changes_nothing`</sub>
-- Lists are in natural order: U2 comes before U10, and pin 9 before pin 10. <sub>`lists_are_in_natural_order`</sub>
-- A pin that is drawn but connected to nothing is reported under split, not as missing. <sub>`an_unconnected_view_pin_is_split_not_missing`</sub>
-
-### draft_look_tests
-
-- Rebuilds tests/fixtures/draft-source-bars.mdkproj (run by hand with --ignored). <sub>`write_the_bars_fixture`</sub>
-- Three ground pins of one unit sit in adjacent rows, in key order, and share one ground mark: the vertical bar goes on one pitch below the last pin, turns away from the box, and the mark hangs at the end. <sub>`three_ground_pins_of_one_unit_get_one_mark_at_the_lower_end_of_a_bar`</sub>
-- Two power pins of one unit share one power mark, led out from the upper end of the bar: one pitch up, then away from the box. <sub>`two_power_pins_of_one_unit_get_one_mark_at_the_upper_end_of_a_bar`</sub>
-- The bar has a junction wherever three ends meet: the stub end of a middle pin and the end where the mark lead leaves; the other end of the bar has none. <sub>`a_bar_has_a_junction_where_three_ends_meet`</sub>
-- A signal net carried by two pins of one unit puts its pins in adjacent rows on one side, in key order. <sub>`pins_of_a_signal_group_are_in_adjacent_rows_in_key_order`</sub>
-- A jump inside one unit (both pins on the same net and nothing else) is only a bar: no wire is routed and no label is needed, and the two pins stay on one net. <sub>`a_jumper_inside_one_unit_is_only_a_bar`</sub>
-- A leaving net carried by two pins of one unit has one tag, hanging at the end of the bar, and no routed wire. <sub>`a_leaving_net_carried_by_two_pins_of_one_unit_has_one_tag_on_the_bar`</sub>
-- A net whose pins sit in a group on each of two units is routed as one wire between the two bars. <sub>`a_net_between_two_groups_is_one_routed_wire`</sub>
-- The terminal of a group is the bar end nearest to its peers. <sub>`the_terminal_of_a_group_is_the_bar_end_nearest_to_its_peers`</sub>
-- The result counts marks, not pins: three ground pins on one bar are one ground mark. <sub>`marked_counts_marks_not_pins`</sub>
-- A mark never overlaps a pin number, a stub or a text of the rows around it. <sub>`marks_do_not_overlap_the_rows_around_them`</sub>
-- The stub of every pin on a side is as long as the widest printed number of that side asks (at least 5 mm, number width + 2.5 mm, on the 2.5 mm grid): 12.5 mm beside a six character number, 7.5 mm beside two digits, 5 mm beside one digit. <sub>`the_stub_length_follows_the_widest_number_of_a_side`</sub>
-- With one-digit numbers the stub stays 5 mm. <sub>`short_numbers_keep_the_five_millimetre_stub`</sub>
-- No mark, tag, bar or wire overlaps a printed pin number. <sub>`nothing_overlaps_a_printed_pin_number`</sub>
-- When the router gives up on a net, each terminal gets a tag (no destination, flag away from the box) at the end of its stub, never a plain label. <sub>`a_failed_net_gets_tags_at_the_stub_ends`</sub>
-- A tag reserves room for the names of the other sheets that already carry its net, joined as the tags will show them (two names and the other marker). <sub>`a_tag_reserves_room_for_the_sheets_that_already_carry_the_net`</sub>
-- Every tag flag, with room for its destination text, lies inside the drawing area on A3 and on A4. <sub>`every_tag_flag_stays_inside_the_drawing_area`</sub>
-- A request whose tags (with the names of the other sheets that already carry the net) would cross the right edge of the drawing area is refused with the column number and the excess in mm, on A4 and on A3. <sub>`tags_that_would_cross_the_edge_are_refused_with_column_and_excess`</sub>
-- A destination text that is too long for the sheet is refused the same way. <sub>`a_destination_too_long_for_the_sheet_is_refused`</sub>
-- Column k+1 starts one channel after the right extent of column k, with channel = max(20 mm, 10 mm + 2.5 mm per track), and the first column starts at the left edge of the drawing area. <sub>`columns_are_packed_with_the_channel_rule`</sub>
-- With few nets the channel is 20 mm, and a single column sits at the left edge, not in the middle. <sub>`a_single_column_sits_at_the_left_edge`</sub>
-- The marks of a unit do not touch the unit's own caption or the caption of the next unit below, and the gap stays at least four pitches. <sub>`marks_keep_clear_of_the_captions_and_the_gap_stays_four_pitches`</sub>
-- A pin whose peers on the sheet are all in its own column goes on the right side, except in the last column, where it goes on the left. <sub>`a_pin_with_peers_only_in_its_own_column_goes_right_except_in_the_last_column`</sub>
-- In a mixed case the peers in the own column do not vote: one peer to the left and two in the own column put the pin on the left, also in the last column. <sub>`same_column_peers_do_not_vote_in_a_mixed_case`</sub>
-- The channel to the right of a stacked column holds the tracks of the nets that join its units, so its width follows the tracks needed (nets far apart share a track), not the number of nets. <sub>`the_channel_counts_the_nets_inside_a_column`</sub>
-- Drafting the stacked fixture, the core fixture and the bars fixture keeps the connections: the device pin groups of the sheet are those of the source, at both pitches, also when the router gives up. <sub>`the_pin_groups_of_drafted_sheets_equal_the_source`</sub>
-- No wire crosses or touches a tag flag, drawn with the destination the export prints, on the stacked fixture (units stacked in one column wired to each other, tags with two sheet names) and on the core fixture, at both pitches and when the router gives up on nets (fallback tags are obstacles too). <sub>`no_wire_crosses_or_touches_a_tag_flag`</sub>
-- A fallback tag hangs at the upper end of its group's bar, so the bar leaves the flag at the tag's point only. <sub>`a_fallback_tag_hangs_at_the_upper_end_of_its_bar`</sub>
-- The router terminal of every group is the bar end nearest to its peers: the upper end when all peers lie above or level, the lower end when all lie below, the middle (on the grid) when they lie above and below. <sub>`every_group_terminal_is_the_bar_end_nearest_to_its_peers`</sub>
-- The printed text of each mark is clear of every wire (bars, stubs, mark leads, routed wires) and of every pin number, and no two marks touch, for power and ground groups, at pitch 5.0 and 2.5, also with two power and two ground groups on one side. <sub>`mark_texts_are_clear_of_wires_and_pin_numbers`</sub>
-- On a drafted sheet no printed pin number touches the outline of its box or any pin name, also with a six-character number and at pitch 2.5 (the boxes end their numbers at the box edge). <sub>`no_pin_number_touches_the_box_outline_or_a_pin_name`</sub>
-- Two pins of one net on one unit whose peers lie in columns on both sides go on the same side, in adjacent rows, joined by one bar: no pin of the net is on the other side of the box. <sub>`pins_of_one_net_on_one_unit_share_one_side_and_one_bar`</sub>
-- With peers in other columns, only those decide: all to the left goes left, all to the right goes right. <sub>`the_side_follows_the_peers_in_other_columns`</sub>
-- With peers on both sides the side with more peers wins, and a tie goes left. <sub>`the_side_with_more_peers_wins_and_a_tie_goes_left`</sub>
-- A pin whose peers are all in the unit's own column goes right, and left in the last column. <sub>`peers_only_in_the_own_column_put_the_pin_right_or_left_in_the_last_column`</sub>
-- Peers in another column decide even when more peers stand in the own column: two stacked units whose net also reaches a unit to the left are both on the left side. <sub>`own_column_peers_do_not_vote_when_another_column_has_a_peer`</sub>
-- A jumper inside one unit (a net whose pins are all on that unit) keeps today's side: left, or right in the last column. <sub>`a_jumper_inside_one_unit_goes_left_or_right_in_the_last_column`</sub>
-- Writes the bars fixture as a drafted sheet to the path in MADAKE_DRAFT_SVG (run with --ignored). <sub>`write_the_bars_sheet_as_svg`</sub>
-- Writes the stacked fixture drafted twice (the stack before SY, and the stack in the last column) as SVG files into the directory in MADAKE_DRAFT_SVG_DIR (run with --ignored). <sub>`write_the_stacked_sheets_as_svg`</sub>
-- Drafts the requests of a JSON file one after another and writes the sheets as SVG for a look (run with --ignored; set MADAKE_DRAFT_REQUESTS and MADAKE_DRAFT_OUT). <sub>`draft_requests_from_a_file_for_looking`</sub>
-
-### draft_span_tests
-
-- Writes every picture of the span work as SVG into the directory in MADAKE_DRAFT_SVG_DIR (run with --ignored). <sub>`write_the_span_sheets_as_svg`</sub>
-- A bus with terminals in three columns is drawn as one trunk in the channel between columns 1 and 2, with one straight horizontal drop per terminal, and no wire runs over a box. <sub>`a_bus_over_three_columns_is_one_trunk_with_straight_drops`</sub>
-- When a box of column 2 stands in the row of a drop, the bus is not drawn on a trunk: the grid router takes it, nothing runs over a box, and the connections stay the same. <sub>`a_box_in_the_row_of_a_drop_sends_the_bus_to_the_grid_router`</sub>
-- A net is a candidate for a channel when every terminal is on the right side of a unit in that column or before, or on the left side of a unit after it; its drops run through the channels in between. <sub>`a_net_is_a_candidate_for_every_channel_that_all_its_terminals_face`</sub>
-- Of several candidate channels the one with the shortest drops is taken, not the lowest: two stacked units in the last column use the channel next to them; in the first column, the channel next to that. <sub>`the_channel_with_the_shortest_drops_wins`</sub>
-- With equal drop lengths the lower channel wins, and a channel that was ruled out is skipped for the next one. <sub>`equal_lengths_take_the_lower_channel_and_an_excluded_channel_is_skipped`</sub>
-- A drop that crosses another channel crosses that channel's trunk at a right angle, in the middle of it, and never ends on a trunk position; the width of that channel still follows its own tracks. <sub>`a_drop_through_another_channel_crosses_its_trunk_at_a_right_angle`</sub>
-- In the track assignment of a channel, a drop that passes through it is a fixed line: it counts as a crossing, and a trunk may not end at its height. <sub>`a_through_drop_is_a_fixed_line_in_the_track_assignment`</sub>
-- The same request planned twice gives the same wires, and so does the settled layout. <sub>`the_bus_sheet_is_the_same_every_time`</sub>
-- A leaving net that joins two units in adjacent columns is drawn on a trunk with its tag at the trunk's end: no tag branch at the pin, the flag clear of everything, and the sheet's netlist joins both pins and the tag name. <sub>`a_tagged_net_between_two_units_has_its_tag_at_the_end_of_the_trunk`</sub>
-- The tag positions are tried in a fixed order: lengths 5, 10, 15 ... 40 mm, and at each length top right, top left, bottom right, bottom left. Blocking the position the tag took moves it to a later one, only ever forward, lengths beyond 10 mm are used, and with every position blocked it stays on its branch. <sub>`the_tag_positions_are_tried_in_a_fixed_order_over_lengths_up_to_forty_millimetres`</sub>
-- For the lowest net of the pair the free positions are below it, so the first one taken is a bottom position, and the order is again only forward. <sub>`the_tag_of_a_bottom_net_takes_a_bottom_position_first`</sub>
-- Later nets keep clear of a tag that was moved to a trunk: with three tagged nets and two plain ones between the same two units, no wire of another net comes within 0.5 mm of any flag, and the connections stay the same. <sub>`later_nets_avoid_a_flag_that_moved_to_a_trunk`</sub>
-- With complete planned_sheets on a three-sheet plan drafted in every order, every flag of the open project is inside the frame, and the check lists no tag outside and finds the same connections as the source. <sub>`three_planned_sheets_drafted_in_every_order_keep_every_flag_inside`</sub>
-- The routing log names what blocked a net: for the bus whose drop runs into a box of column 2, the candidate channel is rejected with the row and the box, and the net is drawn by the grid router. <sub>`the_routing_log_names_the_box_that_blocked_a_drop`</sub>
-- The routing log lists the tag positions that were tried: with the room kept exactly, the first position is taken and the log says so. <sub>`the_routing_log_lists_the_tag_positions_that_were_tried`</sub>
-- A tagged net in a normal 20 mm channel with the default room for other sheets' names gets its tag at a trunk end where the next column is empty: the flag lies over the band of the next column, clear of every box, text, wire and mark, and the connections stay the same. <sub>`a_tag_in_a_narrow_channel_goes_where_the_next_column_is_empty`</sub>
-- A position the frame's top edge blocks is skipped and the log names the frame; the tag goes to a bottom position. <sub>`a_position_cut_by_the_frame_is_skipped_and_named`</sub>
-- A position the title block blocks is skipped and the log names the title block. <sub>`a_position_in_the_title_block_is_skipped_and_named`</sub>
-- When the flag would lie on a flag that was already moved, the position is skipped and the log names that net. <sub>`a_position_on_another_moved_flag_is_named_by_its_net`</sub>
-- With every position blocked by a keep-out area, all 32 positions are tried, each is rejected with the name of what is in the way (never a bare "column extent"), and the tag stays on its branch as before. <sub>`a_tag_with_no_free_position_lists_all_32_with_their_obstacles_and_stays_on_the_branch`</sub>
-- With the default room, later nets (those the grid router draws too) keep 0.5 mm clear of a flag that moved to a trunk, on the busy fixture. <sub>`with_the_default_room_later_nets_keep_clear_of_a_moved_flag`</sub>
-- With complete planned_sheets on a three-sheet plan drafted in every order, every flag is inside the frame and inside its reserve, the check lists no tag outside, and the netlist equals the source. <sub>`planned_three_sheets_keep_every_flag_inside_the_frame_and_its_reserve`</sub>
-- A spacer at the start of a column moves its first unit down by exactly that many millimetres, the other columns stay where they are, and everything stays on the 2.5 mm grid. <sub>`a_spacer_at_the_start_of_a_column_moves_the_first_unit_down_by_that_many_millimetres`</sub>
-- A spacer between two units adds to the normal gap below the first one only: the second unit moves down, the first stays. <sub>`a_spacer_between_two_units_moves_only_the_second_down`</sub>
-- Spacers in a row add up: 10 and 15 move a unit as far as 25 does. <sub>`consecutive_spacers_add_up`</sub>
-- A spacer at the end of a column, a value off the 2.5 mm grid or outside 2.5 to 200, are refused with the column number and the entry number, and nothing is drafted. <sub>`bad_spacers_are_refused_with_the_column_and_the_entry`</sub>
-- An entry that is neither a reference nor a {"gap_mm": number} is refused when the request is read, naming columns[c][i] and the column and entry numbers. <sub>`a_malformed_column_entry_is_refused_naming_its_place`</sub>
-- The height refusal counts the spacers: a column that fits is refused once spacers push it past the drawing area. <sub>`the_height_refusal_counts_the_spacers`</sub>
-- Requests without spacers read as before: the columns hold plain references and the plan is the one the plain request gives. <sub>`a_request_without_spacers_plans_as_before`</sub>
-- The bus whose drop a box of column 2 blocked becomes one trunk with straight drops once a spacer moves that box out of the row, and the routing log shows the change. <sub>`a_spacer_moves_the_blocking_box_out_of_the_row_and_the_bus_gets_its_trunk`</sub>
-- A sheet of 8 columns, 40 units and 120 nets (with tags that move to trunks and drops over three columns) plans within a generous time, keeps the connections of the source, keeps every flag clear, and plans the same twice. <sub>`a_sheet_of_eight_columns_forty_units_and_120_nets_plans_quickly_and_soundly`</sub>
-- When the layout made again after a rejected channel would not fit the width (the net widens another channel), the plan keeps the layout before it, where that net is drawn by the grid router, instead of refusing a sheet that fits. <sub>`a_layout_made_again_that_does_not_fit_keeps_the_one_before_it`</sub>
-- The retry loop ends: on invented random sheets, the layout is made at most once more than the number of (net, channel) candidates, and every sheet keeps its connections, keeps its flags clear and plans the same twice. <sub>`the_retry_loop_ends_within_its_bound_and_random_sheets_stay_sound`</sub>
-- A spacer before a unit that is dropped (it has no pin to draw) moves on to the next unit of the column; one before a dropped unit at the end of the column pushes nothing. <sub>`a_spacer_before_a_dropped_unit_moves_on_to_the_next_unit`</sub>
-- A spacer object in the units of a planned_sheets entry is refused naming the entry: planned sheets keep plain lists of references. <sub>`a_spacer_in_planned_sheets_units_is_refused`</sub>
-- The free-area test of a rectangle widens it to the grid lines outside it, so the router's clearance is kept all round: a box 0.3 mm beyond the right edge of a flag makes the flag not free, even when the nearest grid line to that edge lies inside the flag. <sub>`a_rectangle_is_not_free_when_a_box_is_within_the_clearance_of_its_edge`</sub>
-- A trunk extended for a tag passes through its topmost terminal row, so that row gets a junction (three wire ends meet: the drop and the trunk on both sides); the far end of the extension, the tag point, has none. <sub>`an_extended_trunk_gets_a_junction_where_it_passes_its_end_row`</sub>
-
-### DXF interop (AutoCAD Electrical / EPLAN)
-
-- The exported DXF is an AutoCAD 2000 (AC1015) file in millimetres with HEADER, TABLES, BLOCKS, ENTITIES and OBJECTS sections and unique entity handles. <sub>`export_writes_a_well_formed_ac1015_file`</sub>
-- Wires are written as one LINE per segment on the WIRES layer with the Y axis flipped to DXF's upward convention. <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
-- Each distinct block shape is its own DXF block (MDK_block for the template, MDK_block_<hash> otherwise); equal shapes share one, the picture is in it, and a block whose pin table cannot be read is reported, not drawn as the template. <sub>`each_block_shape_is_its_own_dxf_block`</sub>
-- Block shapes exported to DXF import back as plain blocks with their pin table restored in block_pins (no upper-case BLOCK_PINS left). <sub>`our_block_shapes_import_back_as_blocks_with_their_pin_table`</sub>
-- A 2.5 mm block with numbers inside exported to DXF imports back with its pitch and number position, and its pins are where they were. <sub>`a_fine_block_survives_a_dxf_round_trip`</sub>
-- Every drawing-aid symbol (transistors, photocoupler, op-amp, TVS diode, power rail, connector contact) exported to DXF imports back as the same symbol with its reference and value, with nothing skipped. <sub>`drawing_aid_symbols_survive_a_dxf_round_trip`</sub>
-- The DXF export of a block without the pitch and number attributes does not mention them. <sub>`a_plain_block_dxf_export_does_not_mention_pitch_or_numbers`</sub>
-- A block whose pin table cannot be read on import becomes the template box with a warning naming it. <sub>`an_unreadable_block_pin_table_imports_as_the_template_with_a_warning`</sub>
-- Each symbol becomes an INSERT of a block named MDK_<symbol_id> (defined once) with a negative X scale for mirroring and TAG1/CAT/DESC1/RATING1/TERMnn attributes. <sub>`symbols_become_block_inserts_with_attributes`</sub>
-- Wire numbers go to the WIRENO layer, net labels to LABELS, notes to MISC, and a harness becomes a closed dashed polyline on HARNESS with its name. <sub>`texts_and_harness_go_to_their_layers`</sub>
-- Non-ASCII text is written as \U+XXXX escapes and decoded back; MTEXT paragraph breaks and formatting codes are handled on read. <sub>`unicode_is_escaped_and_decoded`</sub>
-- A note with a backslash or braces is written to DXF as plain TEXT without escape characters (as other CAD programs show it) and imports back unchanged. <sub>`plain_text_with_backslash_and_braces_is_written_as_is_and_read_back`</sub>
-- Exporting a sheet to DXF and importing it back keeps the paper, symbols (id, position, rotation, mirror, reference, value, attributes), wires, junctions, wire numbers, labels, notes and harness names. <sub>`export_then_import_round_trips_the_sheet`</sub>
-- Importing an AutoCAD Electrical style DXF reads lines on wire layers (WIRES, _MULTI_WIRE_*) as wires, assigns WIRENO texts to the nearest wire, keeps other lines and unknown blocks as skipped items, and decodes text. <sub>`imports_acade_style_wires_and_reports_unknown_blocks`</sub>
-- When the import options name the wire layers explicitly, only those layers become wires. <sub>`explicit_wire_layers_limit_what_becomes_a_wire`</sub>
-- When the named wire layers hold no line at all, no wire is imported and the warning lists the layers the file really has (the explicit narrowing never widens into "every line is a wire"). <sub>`explicit_wire_layers_that_match_nothing_import_no_wire`</sub>
-- A small circle becomes a junction only on a wire layer: under the "every line is a wire" fallback the pin circles of a foreign drawing stay skipped instead of silently merging nets. <sub>`small_circles_become_junctions_only_on_wire_layers`</sub>
-- A DXF without any wire layer reads every line as a wire and says so in a warning; a WIRENO text with no wire nearby becomes a note. <sub>`without_wire_layers_all_lines_become_wires`</sub>
-- The paper size and origin come from the header drawing limits ($LIMMIN/$LIMMAX, else $EXTMIN/$EXTMAX) when the file has them, so an A3 drawing whose content only covers a corner still imports as A3 at the same coordinates. <sub>`header_limits_decide_the_paper_and_origin`</sub>
-- A justified TEXT (group 72 or 73 non-zero) is placed at its alignment point in groups 11/21, not at the ignored group 10/20. <sub>`justified_text_is_placed_at_its_alignment_point`</sub>
-- A DXF in inches is converted to millimetres, and the paper size is chosen as the smallest ISO A size that fits the drawing extents. <sub>`inch_files_are_scaled_and_paper_fits_extents`</sub>
-- A block insert rotated by an angle that is not a multiple of 90 degrees is placed at 0 degrees with a warning. <sub>`non_right_angle_rotation_is_rounded_with_a_warning`</sub>
-- A file without an ENTITIES section is rejected as not a DXF, and a group code that is not a number is a syntax error with its line number. <sub>`rejects_non_dxf_and_reports_syntax_errors`</sub>
-- Symbol block graphics are written in local coordinates with Y flipped; arcs keep their sweep because the clockwise paper-space direction becomes counter-clockwise in DXF. <sub>`block_graphics_are_y_flipped_and_arcs_keep_direction`</sub>
-- The frame goes to the FRAME layer: the border, the zone ticks with their letters and numbers, and the title block cells with their binds resolved (drawing number, title, revision). <sub>`the_frame_and_title_block_go_to_the_frame_layer`</sub>
-- The DXF frame border follows margins given per side. <sub>`the_dxf_border_follows_margins_per_side`</sub>
-- Shapes, the wire part legend and the panel layout entities are exported too, each on its own layer (SHAPES / ANNOTATION / PANEL), and the export report counts what was written per kind. <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
-- The DESC1 attribute of a rotated block whose side pin numbers poke out below its outline sits below the lowest of those number texts, not just below the outline. <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
-- A symbol whose definition cannot be resolved is reported in the export report instead of disappearing without a word. <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
-- A rotated or mirrored symbol's pins land on exactly the paper positions the model gives them, so the exported pin still meets the wire drawn to it, and reading the file back gives the same rotation and mirror. <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
-- The TAG1/CAT attributes of a block with top pins are right-justified (group 72 = 2) with their anchor left of the box; a block without top pins keeps them centred (72 = 1). <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
-- Blocks with unnumbered pins, spacer and caption rows and a text size export to DXF and import back with the same pin table, text size and drawing. <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
-- A view block exported to DXF imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
-- When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer. <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
-- When two wires that are not connected both carry number 5, the DXF carries 5 for each of them. <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
-- A sheet set to hide its wire numbers is exported to DXF without them, and its wires are still drawn. <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
-- A Shift_JIS DXF that declares code page ANSI_932 is imported with its Japanese text intact. <sub>`a_shift_jis_dxf_keeps_its_japanese_text`</sub>
-- A DXF that is not UTF-8 and names no code page is read as Shift_JIS. <sub>`a_dxf_without_a_code_page_falls_back_to_shift_jis`</sub>
-- A code page other than Japanese written in the DXF header is honoured, so Western accented letters survive. <sub>`a_western_code_page_is_honoured`</sub>
-- A UTF-8 DXF that starts with a byte order mark is imported, and the mark does not appear in the text. <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
-- A plain UTF-8 DXF is read as it is, even when its header names an older code page. <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
-- A panel sheet at 1:5 keeps real sizes in the model space, and the frame and the drawing limits are five times larger. <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
-
 ### Frame templates (plot frames)
 
 - A template whose logo names a PNG next to it is listed with the image loaded as a data URI. <sub>`a_logo_png_next_to_the_template_is_loaded`</sub>
 - A logo that is missing, too large or of an unknown type leaves the template listed without an image. <sub>`an_unusable_logo_leaves_the_template_listed_without_an_image`</sub>
 - A JPEG logo is loaded with the image/jpeg type. <sub>`a_jpeg_logo_is_loaded_with_the_jpeg_type`</sub>
 - A logo file name with an upper-case extension (LOGO.PNG) is accepted. <sub>`an_upper_case_logo_extension_is_accepted`</sub>
-- A sheet drawn with a template whose logo was loaded from a real PNG file is exported to a PDF that contains the image. <sub>`a_loaded_logo_reaches_the_pdf`</sub>
-- A logo file that has an image extension but is not a readable image does not stop the export: the sheet still becomes a PDF. <sub>`a_broken_logo_image_does_not_stop_the_pdf_export`</sub>
 - Saving a template never writes the loaded image or the built-in flag into the file. <sub>`saving_does_not_write_the_loaded_image`</sub>
 - A free title block field is printed where the template binds `{field.name}`; a name that is not set prints nothing. <sub>`free_fields_resolve_through_field_binds`</sub>
 - The two bundled frame templates (JIS A3 landscape and JIS A4 portrait) are listed in that order with English and Japanese names, and both are valid. <sub>`the_two_bundled_frame_templates_are_listed_in_both_languages`</sub>
@@ -1003,43 +603,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A version 31 project file, whose study cases have no operated devices, opens as the current version with an empty list; the operated devices arrived in version 32. <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - The devices a study case operates survive save and load. <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 - A file from before panel sheets had a scale opens with every sheet at 1:1. <sub>`a_project_without_a_scale_opens_at_one_to_one`</sub>
-
-### KiCad import / export
-
-- KiCad import converts paper size, title block, wires, junctions, labels (power symbols become net labels) and text. <sub>`imports_paper_title_block_and_geometry`</sub>
-- Known lib_ids map to our symbols (Device:R -> resistor, Conn_01x03 -> connector_3p) keeping designator/value/rotation/mirror; unknown symbols are skipped and itemized in the report. <sub>`maps_symbols_and_reports_skipped`</sub>
-- A file that is not a kicad_sch document is rejected with a clear error. <sub>`rejects_non_schematic`</sub>
-- The S-expression parser reads atoms, quoted strings, numbers and nested lists with typed accessors. <sub>`parses_atoms_strings_numbers_and_nesting`</sub>
-- Escaped quotes/newlines and multibyte (Japanese) text inside strings parse correctly. <sub>`parses_escaped_strings_and_multibyte`</sub>
-- children(name) iterates every child list with the given head symbol. <sub>`children_iterates_all_matches`</sub>
-- Unbalanced parentheses and unterminated strings are reported as syntax errors with a position. <sub>`syntax_errors_are_reported`</sub>
-- The KiCad export writes a label with the symbol's net name at the pin of every ground mark, so the marks stay connected in KiCad. <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
-- The KiCad export writes a label named after the value at the pin of every power rail, so rails with the same value stay connected in KiCad and a blank value writes no label. <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
-- A connector contact is written with both of its same-numbered pins and imports back as the same symbol with its designator and pole, and the pole is still its pin key afterwards. <sub>`a_connector_contact_round_trips_through_kicad`</sub>
-- The KiCad export report counts the electrical kinds it wrote and names the kinds it does not write at all (shapes, the wire part legend and the panel layout entities), so nothing is dropped without a word. <sub>`the_kicad_export_report_names_the_kinds_it_cannot_write`</sub>
-- Exporting a sheet to .kicad_sch and importing it back keeps paper, title block, symbols (id, reference, value, rotation, mirror), wires, junctions, labels and text. <sub>`export_then_import_round_trips_the_sheet`</sub>
-- A wire drawn as a polyline is exported as one two-point KiCad wire per segment. <sub>`polyline_wires_are_split_into_segments`</sub>
-- Every symbol used on the sheet is embedded once in lib_symbols with its graphics and pins, so KiCad opens the file without MadakeCAD libraries. <sub>`used_symbols_are_embedded_in_lib_symbols`</sub>
-- Each distinct block shape is its own KiCad lib_symbol (MadakeCAD:block for the template, block_<hash> otherwise) with numbered pins and filled graphics as KiCad fill; equal shapes share one, and a block whose pin table cannot be read is reported as unresolved, not exported as the template box. <sub>`each_block_shape_is_its_own_kicad_lib_symbol`</sub>
-- Our per-shape block lib_symbols import back as blocks that keep their pin table (block_pins) instead of being skipped. <sub>`our_block_lib_symbols_import_back_as_blocks_with_their_pin_table`</sub>
-- A 2.5 mm block with numbers inside exported to KiCad imports back with its pitch and number position, and its pins are where they were. <sub>`a_fine_block_survives_a_kicad_round_trip`</sub>
-- A block with feed-through pins (one number on opposite sides) exports to KiCad with both pins and imports back as the same block. <sub>`a_feedthrough_block_survives_a_kicad_round_trip`</sub>
-- The KiCad export of a block without the pitch and number attributes does not mention them. <sub>`a_plain_block_kicad_export_does_not_mention_pitch_or_numbers`</sub>
-- A wire number becomes a KiCad label on the numbered net, so the net keeps its name in KiCad and on re-import. <sub>`wire_numbers_become_labels`</sub>
-- Tag attributes on a label (direction, destination text, flow) are not exported, like the tag itself, but the label keeps its name in KiCad. <sub>`tag_attributes_are_dropped_but_the_label_name_stays`</sub>
-- A harness boundary is exported as a dashed closed polyline plus a text with its name. <sub>`harness_becomes_dashed_polyline_with_name`</sub>
-- Quotes, backslashes and newlines in text are escaped so the exported file parses and reads back unchanged. <sub>`strings_are_escaped_and_read_back`</sub>
-- Importing a schematic exported by MadakeCAD resolves "MadakeCAD:<id>" library ids directly, including parametric terminal blocks and connectors. <sub>`madakecad_lib_ids_resolve_directly_on_import`</sub>
-- A dashed wire with its own weight exports to KiCad as a dashed stroke of that width and imports back dashed with the same weight; a plain wire stays solid with no weight of its own. <sub>`a_dashed_wire_survives_a_kicad_round_trip`</sub>
-- A block whose pins have no numbers exports to KiCad keyed by pin name, and a block with spacer and caption rows and a text size imports back drawn the same, with the same pin table. <sub>`unnumbered_pins_and_pin_rows_survive_a_kicad_round_trip`</sub>
-- A view block exported to KiCad imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_kicad_round_trip`</sub>
-- When a jumper joins wires numbered 5 and 6, the KiCad file has a label for each of the two numbers. <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
-- When two wires that are not connected both carry number 5, the KiCad file has a label 5 on each of them. <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
-- Number 5 on a net that has its own net label is left out, but another net also numbered 5 still gets its label. <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
-- Wire numbers are exported to KiCad even from a sheet set to hide them, because KiCad uses them as net names. <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
-- Every kind of element the KiCad import cannot bring in is listed with how many there were. <sub>`import_counts_every_kind_it_leaves_out`</sub>
-- The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
-- A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 
 ### leader
 
@@ -1298,20 +861,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The panel placement table does not list the parts of layout-comparison copies a second time. <sub>`the_placement_table_ignores_layout_comparison_copies`</sub>
 - Device descriptions for nameplates are not taken from layout-comparison copies of a circuit sheet. <sub>`device_descriptions_ignore_layout_comparison_copies`</sub>
 
-### panel_wiring
-
-- The panel wiring lists, for each part on a panel sheet, every wire on its pins in the schematic: pin, wire number, the other end, colour and gauge. <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
-- The colour column and the sheet of the panel wiring print the Japanese colour name. <sub>`the_panel_wiring_prints_japanese_colour_names`</sub>
-- A run-cable breakout wire on a pin is listed with its core's colour and the cable's gauge, not blank. <sub>`a_breakout_wire_is_listed_with_the_core_colour_and_cable_gauge`</sub>
-- The panel wiring sheet draws each part with its terminal rows, and is an empty heading page when no panel has parts. <sub>`the_panel_wiring_sheet_draws_parts_or_an_empty_page`</sub>
-- A block part is listed with its own pin names and what each pin is wired to. <sub>`a_block_is_listed_under_its_own_pin_names`</sub>
-- A renumbered terminal block is listed with its new terminal numbers. <sub>`a_renumbered_terminal_block_is_listed_with_its_new_numbers`</sub>
-- A part wired only by a cable core gets a row with the core's destination, colour and gauge. <sub>`a_part_fed_only_by_a_cable_core_gets_a_row`</sub>
-- Layout-comparison copies of the schematic and panel sheets do not add the same wiring again. <sub>`layout_copies_do_not_double_the_panel_wiring`</sub>
-- A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination. <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
-- A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination. <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
-- A pin placed directly on another part's pin is listed with that pin as its destination, and the wire number, colour and gauge stay empty. <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
-
 ### Parts database
 
 - Opening a new database creates the schema and seeds sample parts exactly once; reopening never re-seeds. <sub>`open_creates_schema_and_seeds_samples_once`</sub>
@@ -1335,25 +884,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An old schema-v6 database migrates to v7 on open, keeping its rows, gaining the terminal kind column, filling the bundled terminal block's kind and adding the terminal accessory samples. <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
 - The BOM lookup table built from the parts database holds the maker, name, price, currency and purchase link of every listed part number it knows, and leaves unknown part numbers out. <sub>`the_bom_catalog_holds_only_registered_part_numbers`</sub>
 - A freshly created parts database already holds the terminal block sample with its kind and the three terminal accessory samples. <sub>`a_new_database_has_terminal_kinds_and_accessory_samples`</sub>
-
-### PDF output
-
-- PDF text is mapped to a Japanese-capable system font per OS: Hiragino Sans/Menlo on macOS, Yu Gothic UI/Consolas on Windows, Noto Sans CJK JP/DejaVu Sans Mono elsewhere. <sub>`preferred_families_follow_the_operating_system`</sub>
-- PDF export produces a valid PDF document (%PDF- header) of non-trivial size, including Japanese text. <sub>`sheet_to_pdf_produces_pdf_bytes`</sub>
-- The PDF page is exactly the size of the paper (A3 landscape = 420x297mm), so printing at 100% is 1:1. <sub>`pdf_page_is_the_size_of_the_paper`</sub>
-- A PDF book is ordered cover page, then every circuit sheet, then the selected report pages. <sub>`pdf_book_is_cover_then_sheets_then_reports`</sub>
-- A PDF book can also carry the graphical terminal diagram, which lands among the report pages in the order it was listed. <sub>`pdf_book_can_include_the_terminal_diagram`</sub>
-- With no reports selected a PDF book holds just the cover and the circuit sheets. <sub>`pdf_book_without_reports_is_cover_and_sheets_only`</sub>
-- The cover page can be turned off, leaving the circuit sheets first. <sub>`pdf_book_can_omit_the_cover`</sub>
-- Exporting the book writes one PDF document holding every page, with report pages on A4 even when the circuit is A3. <sub>`pdf_book_merges_every_page_into_one_document`</sub>
-- A book of a project with no sheet at all still produces a valid one-page PDF (the cover). <sub>`pdf_book_of_an_empty_project_is_just_the_cover`</sub>
-- A panel-layout sheet is part of the book: exporting the project puts it in the PDF right after the schematic sheets. <sub>`the_pdf_book_includes_the_panel_sheet`</sub>
-- The panel placement table can be bound into the PDF book like any other report. <sub>`the_pdf_book_can_include_the_panel_placement_table`</sub>
-- A PNG embedded in the sheet SVG as a data URI is written into the PDF as an image object. <sub>`an_embedded_png_reaches_the_pdf`</sub>
-- An SVG image embedded as a data URI is converted too: the PDF is produced and is larger than the same page without the image. <sub>`an_embedded_svg_image_reaches_the_pdf`</sub>
-- With a stroke font every page of the PDF book (the cover, every sheet and every kind of report) is lettered with strokes and keeps no text element. <sub>`every_page_of_the_pdf_book_uses_the_stroke_font`</sub>
-- After exporting the book of a project with a stroke font, the book of a project without one is exactly what it would be on its own. <sub>`the_stroke_font_of_one_book_does_not_leak_into_the_next`</sub>
-- A layout-comparison copy of a sheet adds no page to the PDF book and changes nothing on the other pages, including the list and the totals. <sub>`the_pdf_book_ignores_layout_comparison_copies`</sub>
 
 ### pin_groups
 
@@ -1466,13 +996,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A core that names a contact on a pin edited to have no contacts at all is reported as unassigned with that contact named, not silently put on the plain pin. <sub>`a_core_on_a_pin_without_contacts_is_reported`</sub>
 - A label that is a port label on one sheet but sits on a net without a port on another sheet is a project warning, because those sheets are not joined. <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
 
-### raster
-
-- A sheet becomes a PNG whose size is the paper size times the requested pixels per millimetre. <sub>`a_sheet_becomes_a_png_of_the_paper_size`</sub>
-- A region in millimetres crops the image, so the agent can zoom into one part of the sheet. <sub>`a_region_crops_the_image`</sub>
-- An image larger than the limit is scaled down to fit, and the scale actually used is reported. <sub>`a_large_image_is_scaled_down_to_the_limit`</sub>
-- A region outside the paper or with no area is refused. <sub>`an_empty_region_is_refused`</sub>
-
 ### rating
 
 - A number without a unit is read in the unit of the field. <sub>`a_bare_number_is_in_the_expected_unit`</sub>
@@ -1567,45 +1090,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A sheet set to no cross-references draws neither the contact table under a coil nor the coil location beside a contact. <sub>`a_sheet_without_cross_references_shows_no_relay_address`</sub>
 - Other sheets still list the contacts that sit on a sheet without cross-references. <sub>`contacts_on_a_sheet_without_cross_references_are_still_listed_elsewhere`</sub>
 - On a sheet without cross-references a device block keeps its terminals and the dash for unused contacts, but the addresses of the used contacts are blank. <sub>`a_device_block_without_cross_references_has_blank_addresses`</sub>
-
-### Reports as drawing sheets
-
-- A report page is an A4 landscape sheet with the JIS frame, the report title and a title block carrying project name, date and page number. <sub>`report_page_has_frame_title_and_title_block`</sub>
-- Every column header and every cell of the data rows is drawn on the page. <sub>`report_page_draws_headers_and_all_cells`</sub>
-- A table with no rows still produces exactly one page showing the column headers. <sub>`report_page_with_no_rows_still_shows_headers`</sub>
-- Rows that do not fit on one page continue on further pages, each repeating the column headers and numbering pages n/N. <sub>`report_pages_split_and_repeat_headers`</sub>
-- A cell longer than its column is cut off and ends with an ellipsis, so text never overruns the column. <sub>`report_page_truncates_cells_wider_than_the_column`</sub>
-- Column widths follow the given ratios; without ratios the columns are equal in width. <sub>`report_page_column_widths_follow_ratios`</sub>
-- Special XML characters in the data are escaped so the page stays valid SVG. <sub>`report_page_escapes_xml_special_characters`</sub>
-- The terminal chart sheet carries the reference designator in its title and one table row per terminal, matching the chart data. <sub>`terminal_chart_sheet_matches_chart_rows`</sub>
-- The framed terminal chart sheet draws its rows in the chart's own row order, so changing `row_order` really moves the rows down the drawing sheet instead of only relabelling them. <sub>`the_terminal_chart_sheet_draws_the_rows_in_the_chart_row_order`</sub>
-- Asking for a terminal chart sheet of something that is not a terminal block yields no page at all. <sub>`terminal_chart_sheet_is_none_for_other_entities`</sub>
-- The From-To wire list sheet uses the same columns and rows as the CSV report. <sub>`wire_list_sheet_matches_report_rows`</sub>
-- The BOM sheet lists every part group with its reference designators and quantity. <sub>`bom_sheet_lists_parts_with_quantity`</sub>
-- Exporting the BOM with a parts catalog fills the catalog columns in both the CSV and the PDF, and the CSV row count includes the total row. <sub>`exporting_the_bom_with_a_catalog_fills_the_catalog_columns`</sub>
-- The cross-reference sheet lists each net with the pins it connects and the sheet it appears on. <sub>`xref_table_sheet_lists_nets_and_pins`</sub>
-- The cover page shows the project name, every sheet with its drawing number, and the newest revision of the whole project. <sub>`cover_page_shows_project_sheets_and_latest_revision`</sub>
-- A project without any revision says so on the cover instead of leaving the line blank. <sub>`cover_page_states_when_there_is_no_revision`</sub>
-- Exporting a report as CSV returns the same table the drawing sheet shows, and reports how many body rows it wrote. <sub>`a_csv_export_returns_the_table_and_its_row_count`</sub>
-- Asking for the terminal chart of the whole project puts the reference designator of each terminal block in the first column. <sub>`a_project_wide_terminal_chart_names_the_terminal_block_in_each_row`</sub>
-- Exporting a report as PDF binds the framed drawing pages into one PDF file and reports the page count. <sub>`a_pdf_export_binds_the_framed_pages_into_one_file`</sub>
-- The terminal connection diagram is a drawing, so it cannot be exported as CSV and says so. <sub>`the_terminal_connection_diagram_has_no_csv_form`</sub>
-- Pointing a terminal report at something that is not a terminal block fails instead of writing an empty file. <sub>`a_terminal_report_of_an_unknown_block_fails`</sub>
-- Every other report ignores the terminal selection and always covers the whole project. <sub>`other_reports_always_cover_the_whole_project`</sub>
-- The cross-reference CSV carries the same column headings as its drawing sheet. <sub>`the_cross_reference_csv_has_the_same_columns_as_its_sheet`</sub>
-- The PLC I/O report is available as CSV and as a framed drawing sheet, with one row per assigned I/O point. <sub>`the_plc_io_report_has_one_row_per_assigned_point`</sub>
-- Report kinds are serialized with the same kebab-case names the CLI and Link API use. <sub>`report_kind_json_names_match_cli_spelling`</sub>
-- The panel placement table can be written as CSV, one row per footprint with its item number, position and rail. <sub>`the_panel_placement_table_is_available_as_csv`</sub>
-- The panel placement table also comes as a framed A4 drawing sheet, so it can be bound with the drawings. <sub>`the_panel_placement_table_is_available_as_a_drawing_sheet`</sub>
-- A project with no panel sheet still produces the placement table, with the column headings and no rows. <sub>`the_panel_placement_table_of_a_project_without_panels_is_empty`</sub>
-- With a stroke font every report page, of every kind, is lettered with strokes and keeps no text element. <sub>`every_report_page_uses_the_stroke_font`</sub>
-- After writing the reports of a project with a stroke font, the reports of a project without one are exactly what they would be on their own. <sub>`the_stroke_font_of_one_project_does_not_leak_into_the_next_reports`</sub>
-- A report saved as CSV starts with the byte order mark, while the CSV text handed to programs does not. <sub>`only_the_saved_csv_has_a_byte_order_mark`</sub>
-- The cover page lists no layout-comparison copy, and a revision written only on a copy is not shown as the newest one. <sub>`the_cover_page_ignores_layout_comparison_copies`</sub>
-- The sheet numbers on the cover follow the order in the project, so they match the sheet numbers in drawing addresses even when a copy sits between sheets. <sub>`the_cover_page_keeps_the_project_sheet_numbers`</sub>
-- The assignment table of the chosen PLC module is exported as a CSV file that imports back with the same values. <sub>`an_exported_assignment_table_imports_back`</sub>
-- With only one PLC module in the project, the assignment table is exported without choosing a module. <sub>`the_only_plc_module_needs_no_choice`</sub>
-- With two or more PLC modules, exporting the assignment table without choosing one is refused. <sub>`several_plc_modules_need_a_choice`</sub>
 
 ### Reports (BOM / wire list)
 
@@ -1732,57 +1216,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire end on two stacked terminals lists the alphabetically first one, and the remark "multi" tells that there is more than one. <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
 - The same terminal drawn twice on one point counts as one destination, so no remark is added. <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
 - When a wire runs from two stacked terminals to a label, neither of the two is taken as the device behind the label. <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
-
-### route
-
-- Two pins that face each other on one line are joined by one straight wire. <sub>`facing_pins_on_one_line_get_a_straight_wire`</sub>
-- Two pins that are not in line are joined by an L shape with exactly one bend. <sub>`pins_not_in_line_get_an_l_shaped_wire`</sub>
-- A symbol standing between two pins makes the wire go around it, never through its outline. <sub>`the_wire_goes_around_a_symbol_in_the_way`</sub>
-- A text note in the way makes the wire go around the text box. <sub>`the_wire_goes_around_a_text_box_in_the_way`</sub>
-- When a pin is walled in so that no wire can reach it, no route is returned. <sub>`a_pin_that_is_walled_in_has_no_route`</sub>
-- A pin that is not on the routing grid gets a short lead that starts exactly at the pin and ends on the grid. <sub>`an_off_grid_pin_gets_a_lead_that_starts_exactly_at_the_pin`</sub>
-- A two-pin net with a long detour is replaced by one new wire that is orthogonal and starts and ends exactly on the pins. <sub>`a_two_pin_net_is_replaced_by_one_orthogonal_wire`</sub>
-- A net with three terminals becomes a tree with exactly one T, and the T gets a junction dot. <sub>`a_three_terminal_net_gets_one_t_and_a_junction`</sub>
-- Four terminals around one point never meet in a four-way point: the tree makes two Ts, each with a junction. <sub>`four_terminals_around_one_point_never_make_a_four_way_point`</sub>
-- A new route never passes over a pin of another part, because the netlist would join that pin to the wire. <sub>`a_route_never_passes_over_another_nets_pin`</sub>
-- A new route never runs over a lone net label, because the netlist would join the label to the wire. <sub>`a_route_never_passes_over_a_lone_net_label`</sub>
-- Two nets that are drawn close together never end up sharing a wire end, because the netlist would merge them. <sub>`two_nets_never_share_a_wire_endpoint`</sub>
-- When the only way is across another net, the wire crosses it at a right angle without touching it. <sub>`a_perpendicular_crossing_is_used_when_it_cannot_be_avoided`</sub>
-- A net whose wires have different colours is left as it is, and the reply says why. <sub>`a_net_with_mixed_wire_colours_is_left_unchanged_with_a_reason`</sub>
-- Re-routing a net keeps its fixed wire number mark, whichever of its old wires carried the mark. <sub>`a_rerouted_net_keeps_its_fixed_mark`</sub>
-- A net whose wire is used by a cable run is left as it is, so the cable keeps its wire. <sub>`a_net_used_by_a_cable_run_is_left_unchanged`</sub>
-- A net that cannot be routed keeps its old wires and is reported. <sub>`an_unroutable_net_keeps_its_old_wires`</sub>
-- Running the planner twice on the same sheet gives the same wires, in the same order. <sub>`the_result_is_deterministic`</sub>
-- When nets are named, only those nets are rerouted. <sub>`only_the_named_nets_are_rerouted`</sub>
-- When nets are named, every other net with wires is reported as not selected. <sub>`nets_that_are_not_named_are_reported_as_not_selected`</sub>
-- A requested net name that does not exist on the sheet is reported as no such net. <sub>`an_unknown_net_name_is_reported`</sub>
-- New wires carry the colour, cross-section, part number, wire number, dash, weight and length of the old wires. <sub>`new_wires_keep_the_attributes_of_the_old_wires`</sub>
-- When a net is rebuilt as several wires, only the longest new wire keeps the old length, so totals do not count it twice. <sub>`only_the_longest_new_wire_keeps_the_old_length`</sub>
-- A net with a wire end that touches nothing is left as it is, because the new route could not know what that end is for. <sub>`a_net_with_a_free_wire_end_is_left_unchanged`</sub>
-- Several plain nets keep exactly the same pin groups after the reroute. <sub>`plain_nets_keep_the_same_pin_groups`</sub>
-- Nets joined only by net labels keep their pins, and each label stays on its wire. <sub>`nets_joined_by_net_labels_keep_their_pins_and_labels`</sub>
-- Nets joined through ground marks (net-name symbols) keep their pins, and the marks stay connected to their wires. <sub>`nets_joined_by_ground_marks_keep_their_pins`</sub>
-- For many generated sheets (a grid of parts joined by random diagonal wires), the reroute keeps every net's pin group. <sub>`generated_sheets_keep_the_same_pin_groups`</sub>
-- A part turned by 90 degrees sends its wire out in the turned pin direction, so the wire first runs down from a pin that points down. <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
-- A pin that is not on the routing grid keeps a wire that starts exactly on the pin. <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
-- A net that is left unchanged stays where it is and the other nets route around it without touching it. <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
-- When a pin's lead would end on a junction of a net that is not rerouted, that net stays separate: the pin's net is left as it is. <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
-- When a pin's lead would run over a wire end of a net that is not rerouted, the pin's net is left as it is. <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
-- When a pin's lead touches the old wire of a net that later turns out to be unroutable (and so keeps its old wires), the pin's net is left as it is too. <sub>`a_lead_never_touches_the_old_wire_of_a_net_that_keeps_its_wires`</sub>
-- When the leads of two nets would end on the same grid point, only the first net is rerouted and the second keeps its old wires, so the nets stay apart. <sub>`two_leads_never_end_on_the_same_grid_point`</sub>
-- A net label's lead does not run through the label's own text, whether the label is plain or drawn as a tag pointing left or right. <sub>`a_label_lead_does_not_run_through_its_own_text`</sub>
-- With no clearance around outlines, a pin that is 0.008 mm off a grid line counts as on the line, so no new wire passes close enough to join it. <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
-- A wire that a cable's core is assigned to (a cable drawn as a definition line) is kept, so the cable does not lose its wire. <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
-- A wire that a note's leader points at is kept, so the leader keeps its target. <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
-- A wire named in the extra protected ids (for example one linked to a FreeCAD object) is kept. <sub>`a_wire_in_the_protected_ids_is_kept`</sub>
-- A grid spacing of zero is refused with an error instead of crashing. <sub>`a_zero_grid_is_refused`</sub>
-- A negative cost is refused with an error that names the setting. <sub>`a_negative_cost_is_refused`</sub>
-- A three-terminal net whose old wires carry lengths from the same source puts the sum of those lengths on the longest new wire. <sub>`the_sum_of_the_old_lengths_goes_on_the_longest_new_wire`</sub>
-- A net whose old wires carry lengths from different sources (typed in and measured in FreeCAD) is left as it is, with the reason. <sub>`a_net_with_lengths_from_different_sources_is_left_unchanged`</sub>
-- A large A0 sheet where many nets are walled in and cannot be routed still finishes quickly, and every such net keeps its wires. <sub>`a_large_sheet_with_many_unroutable_nets_finishes_quickly`</sub>
-- For many generated sheets with off-grid pins, net labels and nets that are not selected, the reroute keeps every net's pin group and every label stays on a wire. <sub>`generated_sheets_with_off_grid_pins_labels_and_fixed_nets_keep_the_same_pin_groups`</sub>
-- Collecting the wires of a sheet sorts two simple clusters into routable units and keeps none. <sub>`collecting_finds_simple_clusters_as_units`</sub>
-- A cluster with a free end is kept, and the kept record lists its wire and the reason. <sub>`collecting_records_a_free_end_cluster`</sub>
 
 ### search
 
@@ -1994,7 +1427,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - The exported SVG contains the JIS frame, the title block text, wires and reference designators. <sub>`svg_contains_frame_wire_and_symbol`</sub>
 - The connector contact is drawn as a circle of radius 1 mm with its designator and pole number, and a power rail prints its value (the net name) next to the bar; neither prints the other's text. <sub>`svg_draws_the_connector_contact_and_the_power_rail`</sub>
-- Writes one SVG with every drawing-aid symbol for a visual check (run by hand: cargo test -p madake-core draws_every_drawing_aid -- --ignored). <sub>`draws_every_drawing_aid_symbol_for_a_proof_image`</sub>
+- Writes one SVG with every drawing-aid symbol for a visual check (run by hand: cargo test -p madake-base draws_every_drawing_aid -- --ignored). <sub>`draws_every_drawing_aid_symbol_for_a_proof_image`</sub>
 - A block symbol is drawn with its outline, its pin numbers and its pin names, taken from the instance attributes. <sub>`svg_draws_block_outline_with_pin_numbers_and_names`</sub>
 - Regression test for Task 5 (already passes): a plug's black insert is drawn as one more black-filled polygon than the same block without the connector, so PDF and PNG, which are made from this SVG, show it too. <sub>`svg_draws_a_plug_insert_as_a_black_polygon`</sub>
 - A revision table with its own columns prints the template's header words and each revision field in its column, with the row height the table states. <sub>`a_configured_revision_table_prints_its_own_columns`</sub>
@@ -2420,35 +1853,6 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Project verification does not repeat unwired terminals, which the unconnected pin check already reports. <sub>`project_verification_does_not_repeat_spare_terminals`</sub>
 - A terminal placed directly on another part's pin is not a spare: the chart shows that pin on the side where it touches, with no wire. <sub>`a_terminal_stacked_on_another_pin_shows_that_pin`</sub>
 - The terminal check does not report a terminal as unconnected when another part's pin is placed on it. <sub>`the_check_does_not_report_a_stacked_terminal_as_unconnected`</sub>
-
-### Terminal connection diagrams
-
-- The terminal strip is drawn as one numbered box per terminal, stacked from top to bottom in terminal order. <sub>`the_strip_stacks_one_numbered_box_per_terminal`</sub>
-- The terminal diagram follows the same row order as the chart (the editor): when `row_order` groups the jumpered poles first, the strip's boxes stack in that order too, not plain terminal-number order. <sub>`the_strip_follows_the_chart_row_order_not_plain_terminal_order`</sub>
-- The outside of the panel is drawn to the left of the strip and the inside to the right, each under its own caption. <sub>`the_outside_is_on_the_left_and_the_inside_on_the_right`</sub>
-- A terminal with nothing wired to it stays in the strip as a lightly filled box marked as a spare. <sub>`a_spare_terminal_stays_in_the_strip_lightly_filled`</sub>
-- A terminal fed only by a cable core is drawn as a wired terminal, not as a spare. <sub>`a_cable_fed_terminal_is_not_drawn_as_a_spare`</sub>
-- Wires of the same harness are gathered into one bracket at the outer end of their lead lines, labelled with the harness name. <sub>`wires_of_one_harness_are_gathered_into_a_bracket`</sub>
-- A wire that belongs to no harness gets no bracket at all. <sub>`a_wire_without_a_harness_gets_no_bracket`</sub>
-- A saddle jumper between neighbouring terminals is drawn as a vertical link on the inside edge of the terminal boxes. <sub>`a_jumper_is_drawn_on_the_inside_edge_of_the_boxes`</sub>
-- Each lead line carries the wire it stands for: colour, gauge in sq and part number, written small under the line. <sub>`each_lead_line_carries_the_wire_specification`</sub>
-- A terminal whose inside and outside are swapped is drawn with its two wires on the opposite sides; the other terminals stay where they were. <sub>`a_swapped_terminal_draws_its_wires_on_the_opposite_sides`</sub>
-- A multi-level terminal block's diagram labels each box with its full level-letter terminal number (1a, 1b, 2a, 2b, ...), so the two levels are never drawn as if they were the same terminal. <sub>`a_multilevel_terminal_block_labels_boxes_with_the_level_letter`</sub>
-- A multi-level terminal block's diagram shows the levels as columns: the terminal strip is split into one column per level, level a on the left, and each terminal's box sits in its own level's column. <sub>`a_multilevel_terminal_diagram_draws_each_level_as_a_column`</sub>
-- Each level column of a multi-level terminal diagram is headed by its level letter, so a reader can tell which column is which level without reading the box numbers. <sub>`a_multilevel_terminal_diagram_heads_each_level_column_with_its_letter`</sub>
-- A jumper linking two poles of the same level ("1a-2a") skips over the other level's row in between ("1b"), so it is routed through a lane beyond every row's lead line — never through the zone where that in-between row's own lead line runs. <sub>`a_same_level_jumper_that_skips_a_row_never_crosses_the_skipped_rows_lead_line`</sub>
-- A jumper between the two levels of one pole ("1a-1b") always links physically adjacent rows (levels cluster together), so it still uses the same close lane a single-level block would, right next to the boxes. <sub>`a_cross_level_jumper_between_adjacent_rows_uses_the_same_near_lane_as_single_level`</sub>
-- Two same-level jumpers on different levels ("1a-2a" and "1b-2b") each skip over the other level's row, so each gets its own lane: the lanes are distinct, and neither one falls in the zone where any row's lead line runs. <sub>`each_level_gets_its_own_distinct_jumper_lane`</sub>
-- Every per-level jumper lane sits outside the 20 mm harness zone (where the brackets and harness names are drawn) and still inside the printable page, on a 2-level and on a 3-level block alike, so a lane never runs over a harness name and never falls off the paper. <sub>`every_jumper_lane_clears_the_harness_zone_and_stays_inside_the_page`</sub>
-- The inside connection labels are shortened by exactly the width of the lane band, so the text can never reach the lanes; on a single-level block the band is zero and the label width is unchanged. <sub>`the_inside_label_width_reserves_the_lane_band`</sub>
-- Even with same-level jumpers that skip rows, the staggered strip (one box per row, columns by level) keeps its outside-left/inside-right layout: box columns and lead-line directions are unaffected by which lane a jumper's line happens to use. <sub>`the_staggered_layout_keeps_outside_left_and_inside_right_with_skipping_jumpers`</sub>
-- A single-level terminal diagram gets no level heading, because it has only one column of terminals. <sub>`a_single_level_terminal_diagram_has_no_level_heading`</sub>
-- Terminals that do not fit on one page continue on the next, and each page title states the range of terminals it holds. <sub>`terminals_that_do_not_fit_continue_on_the_next_page`</sub>
-- The page title's terminal range names the smallest and largest terminal on that page, so it still reads as a range when a row order such as jumper order puts the rows out of terminal-number sequence. <sub>`the_page_title_range_names_the_smallest_and_largest_terminal_on_the_page`</sub>
-- Every terminal block gets exactly one page; anything that is not a terminal block gets none. <sub>`one_page_per_terminal_block_and_none_for_anything_else`</sub>
-- A terminal diagram page is an A4 landscape sheet with the JIS frame and a title block naming the terminal block. <sub>`the_page_has_the_frame_and_a_title_block`</sub>
-- The terminal diagram is offered as a report named terminal-diagram, spelled the same way in the CLI, Link API and MCP. <sub>`the_terminal_diagram_is_a_report_named_terminal_diagram`</sub>
-- A project without any terminal block still yields one page, so the report is never empty. <sub>`a_project_without_terminal_blocks_still_yields_one_page`</sub>
 
 ### text_style
 
@@ -2913,6 +2317,602 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Places of one device are ordered in the same way: by zone column number, then by position. <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
 - In the project netlist, the label places of one net are also listed by zone column number, even when the net carries several label names. <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
 - On a panel sheet at 1:5 the zone of a point is taken on the paper, not in real millimetres. <sub>`zones_follow_the_scale_of_a_panel_sheet`</sub>
+
+### arrange
+
+- Overlapping spans merge into one band and separate spans stay apart, in order. <sub>`overlapping_spans_merge_into_bands`</sub>
+- No spans give no bands. <sub>`an_empty_sheet_gives_no_bands`</sub>
+- A gap narrower than the channel widens to at least the channel, in 2.5 mm steps. <sub>`narrow_gaps_widen_to_the_channel`</sub>
+- A gap wider than the maximum shrinks, but never below the maximum. <sub>`wide_gaps_shrink_to_the_maximum`</sub>
+- The warp moves points inside a band with the band and stretches the gaps between bands, keeping order. <sub>`the_warp_is_monotone_and_follows_bands`</sub>
+- Nearly equal keys line up on the lower median; distant keys stay put. <sub>`nearly_aligned_keys_snap_to_the_median`</sub>
+- A power mark wired only to one part becomes that part's satellite and moves with it. <sub>`a_mark_wired_to_one_part_is_its_satellite`</sub>
+- A label wired to pins of two different parts is its own unit. <sub>`a_label_between_two_symbols_is_its_own_unit`</sub>
+- A note within 3 mm of a part moves with it; a note far away belongs to no unit. <sub>`nearby_notes_join_their_part`</sub>
+- Out-of-range options are refused with a message naming the field. <sub>`bad_options_are_refused`</sub>
+- Two parts squeezed 3 mm apart are pushed to at least the channel width and stay wired the same way. <sub>`squeezed_parts_get_a_channel_and_keep_their_wiring`</sub>
+- Arranging parts keeps the fixed wire number mark of a net, whichever of its old wires carried the mark. <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
+- When a net is joined by labels instead of wires, its short wires keep the fixed mark of the number they carry, and never fix another number. <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
+- Parts keep their left-to-right and top-to-bottom order. <sub>`order_is_kept_in_both_directions`</sub>
+- Parts in one column whose origins differ by 2.5 mm end on the same x. <sub>`nearly_aligned_parts_line_up`</sub>
+- Parts whose pins coincide move as one unit. <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
+- A power mark, a tag label and a nearby note move together with their part. <sub>`satellites_move_with_their_part`</sub>
+- An enclosure rectangle around two parts stretches with the gap between them. <sub>`an_enclosure_stretches_with_its_contents`</sub>
+- When the arranged drawing would not fit in the frame, nothing is planned and the reason gives the size. <sub>`a_drawing_that_would_not_fit_is_refused`</sub>
+- A cluster that cannot be routed is connected by labels with a fresh name, and pins still share the same nets. <sub>`an_unroutable_cluster_is_joined_by_labels`</sub>
+- Fallback names skip names already used in the project, so unrelated nets never join. <sub>`fallback_names_never_join_unrelated_nets`</sub>
+- A sheet with a cable is refused and nothing is planned. <sub>`a_sheet_with_a_cable_is_refused`</sub>
+- A wire stub with a free end on one part moves with that part unchanged in shape. <sub>`a_free_stub_moves_with_its_part`</sub>
+- A sheet with only wires and notes changes nothing. <sub>`a_sheet_without_symbols_changes_nothing`</sub>
+- Parts off the 2.5 mm grid move in 2.5 mm steps, keep their offset and stay connected. <sub>`off_grid_symbols_keep_their_offset_and_stay_connected`</sub>
+- Arranging an already arranged sheet moves nothing more. <sub>`arranging_twice_does_not_move_more`</sub>
+- A net label sitting on a pin that also has a wire stays on that pin when the part moves, so the net keeps its name. <sub>`a_label_on_a_wired_pin_moves_with_the_part`</sub>
+- A ground mark placed directly on a pin, with no wire, moves with the part and keeps naming the net. <sub>`a_ground_mark_on_a_pin_moves_with_the_part`</sub>
+- A net label on a pin with no wire at all moves with the part. <sub>`a_label_on_a_bare_pin_moves_with_the_part`</sub>
+- An unroutable cluster holding two labels with different names is refused, naming the net, and nothing is planned. <sub>`an_unroutable_cluster_with_two_label_names_is_refused`</sub>
+- A routable cluster holding two labels with different names is refused as well, before any routing. <sub>`a_routable_cluster_with_two_label_names_is_refused`</sub>
+- Two parts that each have their own ground mark keep their marks as satellites, although both marks name the same net. <sub>`ground_marks_of_two_parts_are_each_a_satellite`</sub>
+- Tag labels with the same name on two parts are each a satellite of their own part. <sub>`same_named_tags_on_two_parts_are_each_a_satellite`</sub>
+- A cluster whose ends do not move keeps its old wire untouched, even when the router could not draw it again. <sub>`an_unmoved_cluster_keeps_its_wire`</sub>
+- The self-check refuses a result in which a net lost the name its label gave it, although the pins still share the net. <sub>`the_self_check_refuses_a_lost_net_name`</sub>
+- The self-check ignores only the fresh ARR names the plan made; any other new name on a net is refused. <sub>`the_self_check_ignores_only_fresh_names`</sub>
+- The self-check refuses a result in which a label that sat on a pin no longer does. <sub>`the_self_check_refuses_a_label_moved_off_its_pin`</sub>
+- A label stub that touches a wire of another net is refused; the same stub standing free passes. <sub>`a_label_stub_touching_another_wire_is_refused`</sub>
+- The title block area follows the template's corner: top-left puts it in the top-left corner of the frame, with its own width and height. <sub>`the_title_block_area_follows_the_template_corner`</sub>
+- Revision rows drawn above the title block are part of the area to avoid. <sub>`the_title_block_area_includes_the_revision_rows`</sub>
+- On generated sheets with off-grid pins, marks and labels, every arrange either keeps which pins share a net and the names of every net, or refuses. <sub>`generated_sheets_keep_connections_and_names_or_refuse`</sub>
+- Two unrelated unroutable clusters get two different fresh names, so the labels never join them into one net. <sub>`two_unroutable_clusters_get_different_names`</sub>
+- A cluster that is joined by labels takes the name of its own label, and the old label is replaced. <sub>`the_fallback_uses_the_cluster_label_name`</sub>
+- A cluster that is joined by labels and holds a ground mark takes the mark's net name, and the mark stays on the drawing. <sub>`the_fallback_uses_a_net_name_symbol`</sub>
+- An alignment move that would make two units overlap where they did not before is skipped. <sub>`an_alignment_that_would_overlap_is_skipped`</sub>
+- When the layout with the normal maximum gap does not fit, the gaps are reduced towards the channel width and the arrange succeeds. <sub>`a_tight_frame_reduces_the_gaps_and_fits`</sub>
+- A layout that would run into the title block is refused when the drawing kept out of it before. <sub>`a_layout_into_the_title_block_is_refused`</sub>
+- A wire that a note points at, or that is linked to FreeCAD, makes the arrange refuse and name the net. <sub>`pointed_wires_are_refused`</sub>
+- Wires of one cluster whose lengths come from different sources make the arrange refuse. <sub>`mixed_length_sources_are_refused`</sub>
+- Alignment groups never span more than the alignment distance, so a chain of nearby keys is split instead of moving far. <sub>`alignment_groups_do_not_chain`</sub>
+- An alignment whose 2.5 mm rounding would swap the order of two parts is not done. <sub>`alignment_never_swaps_order`</sub>
+- New labels made for a cluster copy the rotation and attributes of the label they replace. <sub>`new_labels_copy_the_old_label_style`</sub>
+- A label that a note points at is not deleted when its cluster is joined by labels, and the net keeps its name. <sub>`a_label_pointed_at_by_a_note_is_kept`</sub>
+- Stretching a wire maps every point through the column warp, so the bends move with their column. <sub>`stretching_a_wire_maps_every_point_through_the_warp`</sub>
+- When a terminal moves sideways, the end goes to the terminal and the next point follows so the wire keeps its right angles. <sub>`stretching_moves_the_neighbour_point_to_keep_right_angles`</sub>
+- A straight two-point wire whose end would turn diagonal gets a jog in the middle. <sub>`a_two_point_wire_that_would_turn_diagonal_gets_a_jog`</sub>
+- A stretched wire that would cross another wire is refused, so the cluster falls back to labels. <sub>`stretching_is_refused_when_it_would_cross_another_wire`</sub>
+- A stretched wire that would run over a pin or label of someone else is refused. <sub>`stretching_is_refused_when_it_would_touch_a_pin_or_label`</sub>
+- A stretched wire may not cross the outline of another part, but may pass its own terminal parts. <sub>`stretching_does_not_cross_other_symbols_except_its_own`</sub>
+- A cluster the router cannot draw keeps its old wire shape (stretched) and is listed in `kept_shape`, not joined by labels. <sub>`an_unroutable_cluster_keeps_its_wire_shape`</sub>
+- A circle of radius 1 mm or less is a connection dot; bigger circles and other shapes are not. <sub>`only_small_circles_are_dot_shapes`</sub>
+- A point counts as being on a wire anywhere along it, including its ends, and not beside it. <sub>`on_any_wire_follows_the_wire`</sub>
+- A small circle that sat on a wire is removed when the redrawn wire no longer passes through it. <sub>`a_dot_left_off_the_redrawn_wire_is_removed`</sub>
+- A small circle that still lies on the wire after the plan stays. <sub>`a_dot_still_on_the_wire_stays`</sub>
+- A small circle that was never on a wire is left alone. <sub>`a_dot_that_was_not_on_a_wire_is_left_alone`</sub>
+- A cluster with no label of its own, on a net that carries a label on another cluster, is joined by that label's name and never by a fresh ARR name. <sub>`the_fallback_uses_the_net_wide_label`</sub>
+- A ground mark that is wired into a cluster joined by labels is never deleted, and it takes part under its own name. <sub>`a_ground_mark_in_a_label_joined_cluster_is_never_deleted`</sub>
+- A ground mark wired only to one part stays on the sheet together with its wire, and both move with the part. <sub>`a_ground_mark_wired_to_a_part_stays_with_its_wire`</sub>
+- A wire that joins a mark pin straight to a pin of the same unit is kept, and neither end gets a stub. <sub>`a_wire_between_a_mark_and_a_pin_of_its_unit_is_kept`</sub>
+- The kept wire is copied with the movement of the unit that owns its ends. <sub>`a_kept_wire_is_copied_with_its_unit_movement`</sub>
+- Two boxes that already overlap (or sit within 0.5 mm) must not move relative to each other. <sub>`units_that_already_overlap_keep_their_relative_position`</sub>
+- Bounds within 0.5 mm count as overlapping: moving to 0.4 mm apart is refused, 0.6 mm apart is allowed. <sub>`closing_within_half_a_millimetre_counts_as_overlap`</sub>
+- With nothing in the way, the short wire goes straight out of the pin 2.5 mm and ends in a label with the chosen name. <sub>`a_free_pin_gets_a_straight_stub_of_2_5_mm`</sub>
+- When a wire stands in the way of every straight stub, the stub bends away and stays clear of it. <sub>`a_blocked_pin_gets_a_bent_or_led_stub_that_stays_clear`</sub>
+- When every candidate comes within the comfortable distance of something, the first one that still does not touch it is used. <sub>`a_crowded_pin_takes_the_first_stub_that_does_not_touch`</sub>
+- A plain label on a west-facing pin keeps its text off its own part: the stub grows until the text sits beside it. <sub>`a_plain_label_on_a_west_pin_keeps_its_text_off_its_own_part`</sub>
+- Fallback labels on two pins 2.5 mm apart do not print their texts on top of each other. <sub>`labels_on_neighbouring_pins_do_not_overlap_their_texts`</sub>
+- A tagged template on a west-going stub gets the tag whose body points away from the pin. <sub>`a_tagged_label_on_a_west_stub_gets_its_body_away_from_the_pin`</sub>
+- When no stub leaves room for the text, the stub is the one chosen without the text check, and it still starts at the pin. <sub>`a_boxed_in_pin_keeps_the_stub_chosen_without_the_text_check`</sub>
+- A stub lengthened to give its label text room never runs through another part's outline to get there. <sub>`a_stub_lengthened_for_its_text_does_not_run_through_another_part`</sub>
+- A stub lengthened to give its label text room stays inside the drawing frame, so arranging is not refused for leaving it. <sub>`a_stub_lengthened_for_its_text_stays_inside_the_frame`</sub>
+- A stub placed first is avoided by the next one, because its wire and end are added to the lists the next stub avoids. <sub>`a_placed_stub_is_avoided_by_the_next`</sub>
+- A single-unit cluster (every terminal in one part) is detected as such. <sub>`single_unit_detects_clusters_inside_one_unit`</sub>
+- A wire between a part and its own ground mark moves with the part in its old shape and is not redrawn. <sub>`a_wire_inside_one_unit_moves_rigidly_with_it`</sub>
+- The self-check names the pins whose sharing changed, as reference.pin, for what was before and what is after. <sub>`the_self_check_names_the_pins_whose_net_changed`</sub>
+- A pin of a part without a reference is named by the first characters of its id. <sub>`a_pin_without_a_reference_is_named_by_its_id`</sub>
+- The stub check names what the stub touched: another wire, a label, a junction or a pin of a part. <sub>`the_stub_check_names_a_touched_label_and_pin`</sub>
+- The stub check names a junction on the stub as "ジャンクション". <sub>`the_stub_check_names_a_touched_junction`</sub>
+- When a label leaves the pin it sat on and lands on another pin, the message names the separated and the new contact. <sub>`the_self_check_names_separated_and_new_pin_contacts`</sub>
+- Nets that can be routed are still routed when another cluster fails: the failed one gets its label stubs and the rest is routed around them. <sub>`routing_goes_on_around_the_stubs_of_failed_clusters`</sub>
+- A stretch that would leave a branch wire hanging off the moved segment (a T-joint coming loose) is refused, so the cluster falls back to labels. <sub>`stretching_is_refused_when_a_t_joint_would_come_loose`</sub>
+- A stretch that would leave a pin in the middle of a segment off the wire is refused. <sub>`stretching_is_refused_when_a_mid_segment_terminal_would_come_off`</sub>
+- A stretch that would leave a junction dot off the moved segment is refused. <sub>`stretching_is_refused_when_a_junction_would_come_off`</sub>
+- A branch that starts at a bend, and the junction there, follow the bend when it moves, so the cluster stays connected. <sub>`a_branch_at_a_bend_follows_the_bend`</sub>
+- An unroutable cluster whose stretched wire would leave a moved mid-wire pin behind is joined by labels, and the arrange is not refused. <sub>`a_stretch_that_would_drop_a_mid_wire_pin_falls_back_to_labels`</sub>
+- A route drawn in the same round as a new label stub, and crossed by it, is drawn again in the next round around the stub; routes the stub does not touch are kept as they are. <sub>`a_route_crossed_by_a_new_stub_is_routed_again_next_round`</sub>
+- The self-check refuses a plan that deletes a part, even one without pins. <sub>`the_self_check_refuses_a_deleted_part`</sub>
+- Port-contact names such as "BUS.VBUS" are never borrowed as a fallback label name, because no label with that text is on the sheet. <sub>`contact_net_names_are_not_borrowed_for_labels`</sub>
+- A kept link whose wire has no points is skipped instead of panicking. <sub>`a_kept_link_without_points_is_skipped`</sub>
+- When every stub candidate would touch something, the plain 2.5 mm stub is used and the stub check then refuses it, naming the stub. <sub>`a_stub_with_no_free_candidate_is_refused_by_the_stub_check`</sub>
+
+### draft
+
+- Rebuilds the draft fixture file; ignored by default and run by hand only. <sub>`write_the_draft_fixture`</sub>
+- A blank planned name is refused. <sub>`a_blank_planned_name_is_refused`</sub>
+- The same planned name twice (ignoring surrounding spaces) is refused and the message names it. <sub>`a_duplicate_planned_name_is_refused`</sub>
+- The invented source drawing loads and verification finds no error in it. <sub>`the_draft_fixture_loads_and_verifies_clean`</sub>
+- A unit carries only the pins whose net joins two or more pins (or is a power or ground net). <sub>`a_view_carries_only_the_pins_in_use`</sub>
+- A pin on a net of one pin is left out and the reason is recorded. <sub>`a_pin_on_a_one_pin_net_is_skipped_with_a_reason`</sub>
+- A pin that is on no net at all is left out too, with its own reason. <sub>`a_pin_on_no_net_is_skipped_with_a_reason`</sub>
+- The pins option limits a unit to the listed pins. <sub>`the_pins_option_limits_a_view`</sub>
+- A unit that has no pin to draw is dropped from the sheet, and its pins are listed as skipped. <sub>`a_unit_without_a_drawable_pin_is_dropped`</sub>
+- Units get the column and the row they were listed in. <sub>`units_keep_their_column_and_row`</sub>
+- A block unit is a block, and a library symbol (the resistor) stays a symbol. <sub>`a_library_symbol_stays_a_symbol`</sub>
+- A net whose pins are all on the sheet is internal. <sub>`a_net_with_all_pins_on_the_sheet_is_internal`</sub>
+- A net with pins on other sheets leaves the sheet. <sub>`a_net_with_pins_elsewhere_is_leaving`</sub>
+- Nets listed in power_nets and ground_nets get those classes. <sub>`listed_power_and_ground_nets_get_their_class`</sub>
+- Without ground_nets, every net that carries a net mark is ground, except the ones listed as power; the mark the source uses is remembered. <sub>`ground_nets_default_to_nets_with_a_mark`</sub>
+- A pin that is alone on a net with a mark counts as in use, because the mark is drawn for it. <sub>`a_ground_pin_alone_on_its_net_is_in_use`</sub>
+- A block whose numbered pins repeat each other's names or another pin's number (PX and PX_2 both named PX, GND and GND_2 both named GND, 1 and 2 both named COM) is valid in the source, and the draft makes a view of it that keeps every number and every name. <sub>`numbered_pins_that_share_names_are_drafted_with_their_names`</sub>
+- A pin whose number equals its name is still written without a number when no other pin of the unit is named like it, so the view looks as before. <sub>`a_pin_named_like_its_number_alone_keeps_the_short_form`</sub>
+- Two pins of one unit with the same key cannot be drawn as one view; the refusal names the unit and the pin. <sub>`a_real_key_collision_is_refused_naming_the_unit_and_the_pin`</sub>
+- The destinations option is kept on the net it names. <sub>`a_destination_is_kept_on_its_net`</sub>
+- A labelled net keeps the name of its label. <sub>`a_labelled_net_keeps_its_label_name`</sub>
+- An unlabelled net is named after its first pin over the whole source net, so every sheet that shows it computes the same name. <sub>`unlabelled_net_name_is_the_same_on_every_sheet`</sub>
+- Pin numbers are ordered by size, not letter by letter: U2.9 comes before U2.10, and U2 before U10. <sub>`natural_order_puts_nine_before_ten`</sub>
+- A request reads from JSON with its defaults, and refuses a field it does not know. <sub>`a_request_reads_with_defaults_and_refuses_unknown_fields`</sub>
+- A reference the source does not have is refused, and the message names it. <sub>`an_unknown_reference_is_refused`</sub>
+- A reference listed twice is refused. <sub>`a_reference_listed_twice_is_refused`</sub>
+- A blank reference in columns is refused with the column number. <sub>`a_blank_reference_is_refused`</sub>
+- A library-symbol unit that the source draws with several symbols (like a relay coil and its contacts) is refused, because it cannot be placed as one symbol. <sub>`a_library_unit_drawn_by_several_symbols_is_refused`</sub>
+- A pin key the unit does not have is refused. <sub>`an_unknown_pin_key_is_refused`</sub>
+- A pins entry for a reference that is not in columns is refused. <sub>`a_pins_entry_for_a_reference_not_in_columns_is_refused`</sub>
+- A net the source does not have is refused in power_nets, in ground_nets and in destinations, naming the option and the net. <sub>`an_unknown_net_is_refused_in_each_option`</sub>
+- A net listed as both power and ground is refused. <sub>`a_net_in_both_power_and_ground_is_refused`</sub>
+- A sheet name that the open project already uses is refused. <sub>`a_sheet_name_in_use_is_refused`</sub>
+- A blank sheet name is refused. <sub>`a_blank_name_is_refused`</sub>
+- No column, or more than eight columns, is refused. <sub>`zero_or_nine_columns_are_refused`</sub>
+- A pin pitch other than 2.5 or 5.0 is refused. <sub>`a_pitch_other_than_two_values_is_refused`</sub>
+- A pin that a view in the open project already shows is refused, naming the pin. <sub>`a_pin_already_shown_by_a_view_is_refused`</sub>
+- A view of the same unit that shows other pins does not stop the draft. <sub>`a_view_of_other_pins_does_not_stop_the_draft`</sub>
+- A library symbol that the open project already has is refused. <sub>`a_library_symbol_already_on_a_function_sheet_is_refused`</sub>
+- When no unit has a pin to carry, the draft is refused. <sub>`no_carried_pin_is_refused`</sub>
+- A carried pin that is a port with contacts is refused. <sub>`a_port_with_contacts_is_refused`</sub>
+- A carried pin whose net runs through a cable core is refused. <sub>`a_net_through_a_cable_core_is_refused`</sub>
+- A box shows only the pins the model carries, is marked as a view, and has pin text at least 2.2 mm high. <sub>`a_box_carries_only_its_pins_and_is_a_view`</sub>
+- A library symbol is not turned into a box: it is placed again with its own reference, value and rotation. <sub>`a_library_symbol_is_placed_as_it_is`</sub>
+- A pin whose peers on the sheet are all in columns to the left goes on the left side of its box. <sub>`a_pin_with_peers_on_the_left_goes_left`</sub>
+- A pin whose peers are all in columns to the right goes on the right side of its box. <sub>`a_pin_with_peers_on_the_right_goes_right`</sub>
+- With the same number of peers on both sides, the pin goes to the left. <sub>`a_tie_goes_left`</sub>
+- A pin with no peer on the sheet goes to the right side only for a unit in the last column; otherwise to the left. <sub>`a_pin_with_no_peer_goes_right_only_in_the_last_column`</sub>
+- Power pins are the first rows of the left side and ground pins the last rows, each group set off by one spacer row. <sub>`power_pins_come_first_and_ground_pins_last_on_the_left_side`</sub>
+- A unit that has only power and ground pins on the sheet is still drawn, with the marks and nothing else. <sub>`a_unit_with_only_power_pins_is_drawn_with_marks`</sub>
+- Pins are ordered so that the wires between two boxes do not cross, even when the source order is reversed. <sub>`straight_connections_do_not_cross`</sub>
+- The same request always gives the same layout. <sub>`the_same_request_gives_the_same_layout`</sub>
+- The power pin of each unit gets a rail mark named after the net: from the end of its stub (as long as the widest number of that side asks) a lead goes one pitch up and then away from the box, and the mark stands at its end. <sub>`each_power_pin_gets_its_own_rail_mark_named_after_the_net`</sub>
+- A ground mark uses the mark symbol the model names for that net, with the net name as its value when the symbol takes it from the value. <sub>`ground_uses_the_marks_symbol_of_the_source`</sub>
+- When the source has no ground mark, the library rail mark is used, pointing down, with the net name as its value. <sub>`ground_falls_back_to_the_library_mark`</sub>
+- A leaving net gets one tag, on the first pin in column order; when the net is also wired on the sheet, the tag hangs 5 mm beyond that pin's stub end, and the stub ends and the tag are all ends of the wiring. <sub>`a_leaving_net_gets_one_tag_at_the_first_pin_in_column_order`</sub>
+- A leaving net with one carried pin has a tag but no terminal. <sub>`a_leaving_net_with_one_pin_has_no_terminal`</sub>
+- A tag on a right-side pin points outward (tag_flow = out); a tag on a left-side pin has its body on the outer side too, and no flow. <sub>`a_tag_on_a_right_side_pin_points_outward`</sub>
+- The destinations option becomes the destination text of the tag. <sub>`a_destination_option_becomes_the_tags_destination`</sub>
+- Tags on adjacent pins do not touch, at 5 mm and at 2.5 mm pitch. <sub>`tags_on_adjacent_pins_do_not_touch`</sub>
+- A tag keeps room for the names other sheets add inside it later: its keep-out holds the flag with ten characters and with the longest sheet name of the open project. <sub>`a_tag_reserves_room_for_ten_characters_and_the_longest_sheet_name`</sub>
+- The widest destination text of a set of names: one name is that name, two are joined, three or more keep the two widest and the other marker. <sub>`the_widest_destination_text_follows_the_flag_rules`</sub>
+- Whatever order the sheets end up in, the text a flag prints (the first two names in sheet order, plus the other marker for three or more) is never wider than the reserved text, which joins the two widest names. <sub>`the_reserved_text_covers_every_order_the_export_can_print`</sub>
+- Name-only planned sheets are possible destinations of every tag, and the own name never counts; no minimum of ten characters is kept. <sub>`name_only_entries_reserve_for_every_tag_and_the_own_name_is_left_out`</sub>
+- An object entry is a destination only for the nets it carries a pin of: net A goes to one other sheet, net B to two, net C to none. <sub>`an_object_entry_is_a_destination_only_for_the_nets_it_carries`</sub>
+- Object and name-only entries mix: a name-only entry joins every tag, an object entry only its own nets. <sub>`object_and_name_only_entries_mix`</sub>
+- An entry that has the same name as a sheet of the open project counts through that sheet's labels, not through the plan. <sub>`an_entry_that_already_exists_counts_by_its_labels`</sub>
+- On A4, a request whose planned sheets are only names is refused because every tag reserves room for all of them, while the same sheets given with their units fit: only the nets they carry reserve room. <sub>`per_tag_room_lets_a_sheet_fit_that_the_worst_case_refuses`</sub>
+- The names of planned sheets with units that the source does not have, or pins that a unit does not have, are refused with the entry named. <sub>`planned_objects_with_unknown_units_or_pins_are_refused`</sub>
+- A planned_sheets entry that is neither a name nor a {name, units, pins?} object (a number, an object without units, an object with an unknown field) is refused with a message that names planned_sheets and the entry's position; a list that is not a list is refused naming planned_sheets. <sub>`a_malformed_planned_entry_is_refused_naming_its_position`</sub>
+- A planned sheet may be written as a string or as an object, in one list, and an object with an unknown field is refused. <sub>`planned_sheets_read_both_forms_from_json`</sub>
+- With planned names the layout is wider than with none: the first column starts further right so that the widest flag fits. <sub>`planned_names_push_the_first_column_right`</sub>
+- Odd but valid planned lists are accepted and give the same room every time: fifty entries, an object with no units (a destination of no tag), an object that names the sheet being drafted (left out), and an object whose name already exists with other units (counted by that sheet's labels). <sub>`odd_planned_lists_are_accepted_and_deterministic`</sub>
+- A request without planned_sheets reads as an empty list and lays out exactly as one that names an empty list. <sub>`a_request_without_planned_sheets_lays_out_as_before`</sub>
+- Every box origin, pin, stub end and tag lies on the 2.5 mm grid, at both pitches. <sub>`every_pin_and_origin_is_on_the_grid`</sub>
+- Columns are packed from the left side of the drawing area, in the given order, with at least the minimum channel between them, and stay inside the drawing area. <sub>`columns_are_packed_from_the_left_of_the_drawing_area`</sub>
+- Nothing on the new sheet enters the title block. <sub>`nothing_enters_the_title_block`</sub>
+- A column taller than the drawing area is refused, and the message names the column and the excess in mm. <sub>`a_column_taller_than_the_area_is_refused_with_the_excess`</sub>
+- Columns that leave no routing channel between them are refused, naming the column that does not fit and the excess in mm. <sub>`columns_that_leave_no_channel_are_refused`</sub>
+- Writes the laid-out fixture sheet as SVG to the path in MADAKE_DRAFT_SVG so that it can be looked at (run with --ignored). <sub>`write_the_laid_out_sheet_as_svg`</sub>
+- The internal nets of the drafted sheet are joined by wires, and the device pins of the sheet fall into exactly the groups the source has. <sub>`an_internal_net_is_wired_and_the_sheet_netlist_matches_the_source`</sub>
+- A net of three pins is drawn as a tree with a junction dot where the branches meet. <sub>`a_three_pin_net_gets_a_junction`</sub>
+- The drafted sheet has no wire that ends in the air and no pin that is in use but unconnected. <sub>`no_wire_is_dangling_and_no_pin_in_use_is_unconnected`</sub>
+- Wires cross each other only at right angles, never run along one another, and never cross a unit's body. <sub>`wires_cross_only_at_right_angles_and_stay_off_boxes`</sub>
+- When the router cannot place a net, its pins get short stubs with same-named labels, no half-drawn wire is left, and the connections stay the same. <sub>`a_net_the_router_cannot_place_is_joined_by_labels`</sub>
+- The counts in the plan are the counts on the sheet. <sub>`the_plan_counts_match_the_sheet`</sub>
+- Planning the same request twice gives the same sheet once the random entity ids are replaced by their order of appearance. <sub>`planning_twice_gives_the_same_sheet`</sub>
+- A net that leaves the sheet keeps its tag, and the wire to the tag ends exactly on the tag's stub, so the pins and the tag are one net. <sub>`a_leaving_net_with_two_pins_is_wired_to_its_tag`</sub>
+- Three planned sheets given with their units: the tag of net SIG_A reserves room for two other sheets, SIG_B for one and M1.1 for none; once all three are drafted every flag, drawn with the destination the export prints, lies inside its reserve and no tag leaves the frame. <sub>`per_net_reserves_hold_the_real_flags_of_three_drafted_sheets`</sub>
+- For every order in which three planned sheets are drafted (with U2 kept on one sheet, or divided over two sheets by `pins`, and with one sheet planned by its name only), every flag the export prints fits inside the room its sheet reserved, and the check finds no tag outside the frame. <sub>`every_drafting_order_keeps_each_flag_inside_its_reserve`</sub>
+- Where a leaving net is also wired, no wire runs through or along a tag flag: only the tag's own wire touches its flag, at the tag's point. At a pitch of 5 mm every other wire keeps the router clearance; at 2.5 mm, where adjacent flags are only 0.25 mm apart, no other wire touches a flag. <sub>`no_wire_runs_through_or_along_a_tag_flag`</sub>
+- A tag sits at a free end: exactly one wire reaches its point, and its flag touches no other flag, no unit outline and no mark. <sub>`a_tag_hangs_at_a_free_end_clear_of_other_tags_boxes_and_marks`</sub>
+- Wherever three or more wire arms meet there is a junction dot, also where the wire to the peers leaves a tag's branch at a pin's stub. <sub>`every_point_where_three_wires_meet_has_a_junction`</sub>
+- When the router cannot place a leaving net, the tagged pin is joined to its tag by a straight wire and the other pins get same-named labels, so pins and tag stay one net and nothing dangles. <sub>`a_tag_stays_joined_when_the_router_gives_up`</sub>
+- Room is kept for the sheet names that other sheets add inside a tag later: after a second sheet with a long name is drafted, no wire of either sheet comes near the widened flags. <sub>`wires_keep_clear_of_the_sheet_names_that_tags_show_later`</sub>
+- No wire comes closer than the router clearance to the graphics or the printed name of a power or ground mark, except the mark's own stub. <sub>`wires_keep_clear_of_marks_and_their_names`</sub>
+- On the finished sheet, unit origins, pins, the ends of stubs, tags and marks are on the 2.5 mm grid; only the bends of routed wires may lie on the 1.25 mm router grid. <sub>`everything_but_routed_bends_is_on_the_grid`</sub>
+- No wire, tag or mark leaves the frame's inner area or enters the title block (with its revision rows), on A3 and on A4 with the default frame, and with a frame of wide margins and a large title block. <sub>`nothing_leaves_the_frame_or_enters_the_title_block`</sub>
+- The router stays out of the title block rectangle that the layout hands it: a title block put over the middle of a wire that ran freely makes the wire go round it. <sub>`the_router_keeps_out_of_the_title_block_the_layout_reports`</sub>
+- Without a title_block in the request, the drawing title of the new sheet is the sheet name and every other title block field is empty. <sub>`the_drawing_title_is_the_sheet_name_by_default`</sub>
+- Fields given in title_block replace the defaults, the title included; fields not given keep the default. <sub>`title_block_fields_in_the_request_override_the_defaults`</sub>
+- A title_block field that does not exist is refused, and the message names it. <sub>`an_unknown_title_block_field_is_refused`</sub>
+- A free title block field whose name is not 1 to 32 characters of a-z, 0-9 and _ is refused, as set_title_block refuses it, and the message names title_block.fields. <sub>`a_bad_free_field_name_in_title_block_is_refused`</sub>
+- With planned_sheets, the drawing number is "k/n": this sheet's place among the n planned entries (names compared without surrounding spaces, strings and objects alike); a single planned entry gives "1/1". <sub>`the_drawing_number_is_the_position_among_the_planned_sheets`</sub>
+- When this sheet's name is not among the planned entries, the drawing number stays empty. <sub>`the_drawing_number_is_left_alone_when_the_sheet_is_not_planned`</sub>
+- A drawing number given in title_block wins over the planned position, and so does an empty one. <sub>`a_drawing_number_in_the_request_is_not_replaced_by_the_planned_position`</sub>
+- The picture of a drafted sheet prints the sheet name inside the title block area of the frame. <sub>`the_drawn_sheet_prints_its_name_inside_the_title_block`</sub>
+- A sheet name too long for the item name cell is printed smaller so that it still ends inside the title block; a short name keeps the normal text size. <sub>`a_long_sheet_name_is_shrunk_to_fit_the_title_block`</sub>
+- A drafted sheet draws exactly like the golden file (entity ids replaced by their order of appearance). Set MADAKE_UPDATE_DRAFT_GOLDEN=1 to rewrite the file. <sub>`a_drafted_sheet_renders_like_the_golden_file`</sub>
+
+### draft_channel_tests
+
+- A single net takes the leftmost position, the first track. <sub>`a_single_net_takes_the_first_track`</sub>
+- Two nets whose trunk spans, each widened by 5 mm, do not overlap share one track. <sub>`nets_with_distant_spans_share_one_track`</sub>
+- Spans that are exactly 10 mm apart (the widened spans only touch) may share a track; spans closer than that may not. <sub>`spans_closer_than_ten_millimetres_do_not_share_a_track`</sub>
+- Of all positions the one with the fewest crossings wins: the second net goes left of the first, where nothing crosses, not right of it, where two wires would. <sub>`the_position_with_the_fewest_crossings_wins`</sub>
+- Nested spans need no crossing: the net with the widest span takes the outer track, and every drop reaches its trunk without crossing another. <sub>`nested_spans_are_assigned_without_a_crossing`</sub>
+- Two terminals at the same height on the two sides are one straight wire and need no track. <sub>`two_terminals_at_one_height_need_no_track`</sub>
+- The result does not depend on the order the nets are given in, and planning the same nets twice gives the same result. <sub>`the_assignment_does_not_depend_on_the_input_order`</sub>
+- A net that would have to touch an earlier net whatever its position is left out, so the grid router takes it. <sub>`a_net_that_would_short_at_every_position_is_left_unplaced`</sub>
+- A drop that would run through the end of another net's stub is a short, so the net is not valid; without that stub it is. <sub>`a_drop_through_a_foreign_stub_end_is_refused`</sub>
+- A drop that runs through a fixed junction dot, or crosses a tag's branch, is refused; crossing the middle of a foreign wire at a right angle is not. <sub>`a_junction_or_a_tag_branch_on_the_way_is_refused_but_a_plain_crossing_is_not`</sub>
+- A net whose wire would touch another accepted net's wire at a vertex or along a line is refused, while a right-angle crossing is fine. <sub>`a_wire_touching_an_accepted_net_is_refused`</sub>
+- The geometry of a net with three drops is one trunk, one wire per drop, and a junction at every trunk point where three or more ends meet. <sub>`a_trunk_with_three_drops_has_a_junction_at_the_middle_drop_only`</sub>
+- Two stacked units with three nets between them get three vertical trunks on three different tracks and no jog: every wire of the sheet is a straight line of two points. <sub>`three_nets_between_stacked_units_get_three_trunks_and_no_jog`</sub>
+- The tracks are 2.5 mm apart, on the 2.5 mm grid, and at least 5 mm from the column extents on both sides. <sub>`tracks_are_on_the_grid_and_keep_their_distance_from_the_columns`</sub>
+- Every vertex of a channel wire is on the 2.5 mm grid. <sub>`every_vertex_of_a_channel_wire_is_on_the_grid`</sub>
+- A net of five pins on five units in two adjacent columns is drawn as one trunk with five drops and a junction at each drop where three ends meet; nothing else is drawn in the channel. <sub>`a_net_over_five_units_in_two_columns_is_one_trunk_with_five_drops`</sub>
+- Five pins of one net on three units (two units with two pins each, which form bars) are drawn with one trunk and three drops. <sub>`bars_count_as_one_terminal_each`</sub>
+- Two terminals at the same height on the two sides are one straight horizontal wire from stub end to stub end, with no trunk and no junction. <sub>`terminals_at_one_height_are_one_straight_wire`</sub>
+- A net that reaches two columns over, whose row is taken by another net's drop in the channel, finds no free position there: the grid router draws it and the connections stay right. <sub>`a_net_reaching_two_columns_over_whose_row_is_taken_goes_to_the_grid_router`</sub>
+- A leaving net with two groups gets its tag on the trunk even in a 20 mm channel with the default room for other sheets' names (the flag may lie over an empty part of the next column); a leaving net with only one group on the sheet has no wire and keeps its tag at the stub end. <sub>`a_tag_in_a_narrow_channel_moves_to_the_trunk_and_a_single_group_keeps_its_stub_tag`</sub>
+- The channel is 10 mm plus 2.5 mm per track and at least 20 mm wide, so the tracks always fit. <sub>`the_channel_width_follows_the_track_count`</sub>
+- Planning the same request twice gives the same wires once the random ids are left out. <sub>`planning_twice_gives_the_same_channel_wires`</sub>
+- A net whose channel wire is blocked (here by a keep-out area over its trunk) is handed to the grid router, which still joins it, and the connections stay the same. <sub>`a_blocked_channel_net_is_taken_by_the_grid_router`</sub>
+- On the core, bars and stacked fixtures, at both pitches, the drafted sheet carries the connections of the source, and no wire touches a tag flag, a mark, a text box or a box. <sub>`drafted_fixtures_keep_the_connections_and_wires_off_everything`</sub>
+- On 200 random sources (fixed seeds), every drafted sheet carries the connections of the source, no wire touches a tag flag, and every channel track lies inside its channel, at least 5 mm from the columns, on the grid; the same request planned twice gives the same wires. <sub>`random_sources_keep_the_connections_and_every_track_inside_its_channel`</sub>
+- A channel net whose drop would come too close to a tag added later for a net the grid router cannot place is handed to the grid router: it no longer runs on its track, it is still wired, no wire touches a flag, and the connections stay the same. <sub>`a_channel_net_near_a_later_fallback_tag_is_handed_to_the_grid_router`</sub>
+- Forty nested nets in one channel get forty tracks, none left out, in well under a second, and a net of thirty terminals is one trunk with a junction at each of its 28 inner drops. <sub>`forty_nets_and_thirty_terminals_are_assigned_quickly`</sub>
+- Opening many new tracks between the same two tracks keeps them apart: the tracks never collapse onto one position, so a net never shorts with or is refused because of a track it does not touch. <sub>`many_tracks_opened_in_one_gap_stay_apart`</sub>
+- Odd requests do not panic: one column, one unit, a unit with only a jumper, and a sheet whose every net leaves it have no channel and still plan. <sub>`odd_requests_plan_without_a_channel`</sub>
+
+### draft_check
+
+- When the caller names every sheet it will draft, the left tag of the first column keeps room for the names the later sheets add, and no flag leaves the frame. <sub>`planned_sheets_keep_every_tag_inside_the_frame`</sub>
+- Without the names of the later sheets, the flag of the same left tag grows past the left edge of the frame and the check reports it, while the connections still match. <sub>`without_planned_sheets_the_check_reports_the_flag_that_leaves_the_frame`</sub>
+- A layout problem does not change `ok`, which keeps meaning that the connections are equal. <sub>`layout_ok_false_does_not_change_ok`</sub>
+- The existing two-sheet scenario has no tag outside the frame, so `layout_ok` is true. <sub>`the_two_sheet_scenario_has_no_tag_outside_the_frame`</sub>
+- A tag whose flag pokes past the left, right, top or bottom edge of the inner frame, or lies in the title block, is listed with the overhang in mm; a tag inside the drawing area is not; the list follows sheet order, then net names in natural order (N2 before N10). <sub>`tags_outside_are_found_on_every_side_and_in_the_title_block`</sub>
+- The tags outside the frame are listed by sheet order, then by net name in natural order. <sub>`tags_outside_are_sorted_by_sheet_then_net`</sub>
+- Two drafted sheets that together cover the source pass the check, with every counted net matched. <sub>`a_full_set_of_drafted_sheets_passes`</sub>
+- A pin that is on no sheet is reported as missing, with the name of its source net. <sub>`a_pin_on_no_sheet_is_missing`</sub>
+- A pin on a sheet that the source does not have is reported as extra. <sub>`a_pin_the_source_does_not_have_is_extra`</sub>
+- A tag renamed on one sheet cuts the net in two: the check lists the source net and the two groups. <sub>`a_tag_renamed_on_one_sheet_splits_the_net`</sub>
+- Two source nets that are one net in the open project (here a tag takes the name of another net) are reported as merged. <sub>`two_source_nets_joined_by_a_wire_are_merged`</sub>
+- References named in ignore_references are left out on both sides, so a unit that is not drawn is not missing. <sub>`ignored_references_are_left_out`</sub>
+- A net with pins on three sheets has a tag on every sheet and counts as one net. <sub>`a_net_over_three_sheets_is_one_net`</sub>
+- A power net whose name is also an ordinary tag on another sheet: marks and tags of one name are one net. <sub>`power_marks_and_tags_of_one_name_are_one_net`</sub>
+- Checking changes neither the source nor the open project. <sub>`the_check_changes_nothing`</sub>
+- Lists are in natural order: U2 comes before U10, and pin 9 before pin 10. <sub>`lists_are_in_natural_order`</sub>
+- A pin that is drawn but connected to nothing is reported under split, not as missing. <sub>`an_unconnected_view_pin_is_split_not_missing`</sub>
+
+### draft_look_tests
+
+- Rebuilds tests/fixtures/draft-source-bars.mdkproj (run by hand with --ignored). <sub>`write_the_bars_fixture`</sub>
+- Three ground pins of one unit sit in adjacent rows, in key order, and share one ground mark: the vertical bar goes on one pitch below the last pin, turns away from the box, and the mark hangs at the end. <sub>`three_ground_pins_of_one_unit_get_one_mark_at_the_lower_end_of_a_bar`</sub>
+- Two power pins of one unit share one power mark, led out from the upper end of the bar: one pitch up, then away from the box. <sub>`two_power_pins_of_one_unit_get_one_mark_at_the_upper_end_of_a_bar`</sub>
+- The bar has a junction wherever three ends meet: the stub end of a middle pin and the end where the mark lead leaves; the other end of the bar has none. <sub>`a_bar_has_a_junction_where_three_ends_meet`</sub>
+- A signal net carried by two pins of one unit puts its pins in adjacent rows on one side, in key order. <sub>`pins_of_a_signal_group_are_in_adjacent_rows_in_key_order`</sub>
+- A jump inside one unit (both pins on the same net and nothing else) is only a bar: no wire is routed and no label is needed, and the two pins stay on one net. <sub>`a_jumper_inside_one_unit_is_only_a_bar`</sub>
+- A leaving net carried by two pins of one unit has one tag, hanging at the end of the bar, and no routed wire. <sub>`a_leaving_net_carried_by_two_pins_of_one_unit_has_one_tag_on_the_bar`</sub>
+- A net whose pins sit in a group on each of two units is routed as one wire between the two bars. <sub>`a_net_between_two_groups_is_one_routed_wire`</sub>
+- The terminal of a group is the bar end nearest to its peers. <sub>`the_terminal_of_a_group_is_the_bar_end_nearest_to_its_peers`</sub>
+- The result counts marks, not pins: three ground pins on one bar are one ground mark. <sub>`marked_counts_marks_not_pins`</sub>
+- A mark never overlaps a pin number, a stub or a text of the rows around it. <sub>`marks_do_not_overlap_the_rows_around_them`</sub>
+- The stub of every pin on a side is as long as the widest printed number of that side asks (at least 5 mm, number width + 2.5 mm, on the 2.5 mm grid): 12.5 mm beside a six character number, 7.5 mm beside two digits, 5 mm beside one digit. <sub>`the_stub_length_follows_the_widest_number_of_a_side`</sub>
+- With one-digit numbers the stub stays 5 mm. <sub>`short_numbers_keep_the_five_millimetre_stub`</sub>
+- No mark, tag, bar or wire overlaps a printed pin number. <sub>`nothing_overlaps_a_printed_pin_number`</sub>
+- When the router gives up on a net, each terminal gets a tag (no destination, flag away from the box) at the end of its stub, never a plain label. <sub>`a_failed_net_gets_tags_at_the_stub_ends`</sub>
+- A tag reserves room for the names of the other sheets that already carry its net, joined as the tags will show them (two names and the other marker). <sub>`a_tag_reserves_room_for_the_sheets_that_already_carry_the_net`</sub>
+- Every tag flag, with room for its destination text, lies inside the drawing area on A3 and on A4. <sub>`every_tag_flag_stays_inside_the_drawing_area`</sub>
+- A request whose tags (with the names of the other sheets that already carry the net) would cross the right edge of the drawing area is refused with the column number and the excess in mm, on A4 and on A3. <sub>`tags_that_would_cross_the_edge_are_refused_with_column_and_excess`</sub>
+- A destination text that is too long for the sheet is refused the same way. <sub>`a_destination_too_long_for_the_sheet_is_refused`</sub>
+- Column k+1 starts one channel after the right extent of column k, with channel = max(20 mm, 10 mm + 2.5 mm per track), and the first column starts at the left edge of the drawing area. <sub>`columns_are_packed_with_the_channel_rule`</sub>
+- With few nets the channel is 20 mm, and a single column sits at the left edge, not in the middle. <sub>`a_single_column_sits_at_the_left_edge`</sub>
+- The marks of a unit do not touch the unit's own caption or the caption of the next unit below, and the gap stays at least four pitches. <sub>`marks_keep_clear_of_the_captions_and_the_gap_stays_four_pitches`</sub>
+- A pin whose peers on the sheet are all in its own column goes on the right side, except in the last column, where it goes on the left. <sub>`a_pin_with_peers_only_in_its_own_column_goes_right_except_in_the_last_column`</sub>
+- In a mixed case the peers in the own column do not vote: one peer to the left and two in the own column put the pin on the left, also in the last column. <sub>`same_column_peers_do_not_vote_in_a_mixed_case`</sub>
+- The channel to the right of a stacked column holds the tracks of the nets that join its units, so its width follows the tracks needed (nets far apart share a track), not the number of nets. <sub>`the_channel_counts_the_nets_inside_a_column`</sub>
+- Drafting the stacked fixture, the core fixture and the bars fixture keeps the connections: the device pin groups of the sheet are those of the source, at both pitches, also when the router gives up. <sub>`the_pin_groups_of_drafted_sheets_equal_the_source`</sub>
+- No wire crosses or touches a tag flag, drawn with the destination the export prints, on the stacked fixture (units stacked in one column wired to each other, tags with two sheet names) and on the core fixture, at both pitches and when the router gives up on nets (fallback tags are obstacles too). <sub>`no_wire_crosses_or_touches_a_tag_flag`</sub>
+- A fallback tag hangs at the upper end of its group's bar, so the bar leaves the flag at the tag's point only. <sub>`a_fallback_tag_hangs_at_the_upper_end_of_its_bar`</sub>
+- The router terminal of every group is the bar end nearest to its peers: the upper end when all peers lie above or level, the lower end when all lie below, the middle (on the grid) when they lie above and below. <sub>`every_group_terminal_is_the_bar_end_nearest_to_its_peers`</sub>
+- The printed text of each mark is clear of every wire (bars, stubs, mark leads, routed wires) and of every pin number, and no two marks touch, for power and ground groups, at pitch 5.0 and 2.5, also with two power and two ground groups on one side. <sub>`mark_texts_are_clear_of_wires_and_pin_numbers`</sub>
+- On a drafted sheet no printed pin number touches the outline of its box or any pin name, also with a six-character number and at pitch 2.5 (the boxes end their numbers at the box edge). <sub>`no_pin_number_touches_the_box_outline_or_a_pin_name`</sub>
+- Two pins of one net on one unit whose peers lie in columns on both sides go on the same side, in adjacent rows, joined by one bar: no pin of the net is on the other side of the box. <sub>`pins_of_one_net_on_one_unit_share_one_side_and_one_bar`</sub>
+- With peers in other columns, only those decide: all to the left goes left, all to the right goes right. <sub>`the_side_follows_the_peers_in_other_columns`</sub>
+- With peers on both sides the side with more peers wins, and a tie goes left. <sub>`the_side_with_more_peers_wins_and_a_tie_goes_left`</sub>
+- A pin whose peers are all in the unit's own column goes right, and left in the last column. <sub>`peers_only_in_the_own_column_put_the_pin_right_or_left_in_the_last_column`</sub>
+- Peers in another column decide even when more peers stand in the own column: two stacked units whose net also reaches a unit to the left are both on the left side. <sub>`own_column_peers_do_not_vote_when_another_column_has_a_peer`</sub>
+- A jumper inside one unit (a net whose pins are all on that unit) keeps today's side: left, or right in the last column. <sub>`a_jumper_inside_one_unit_goes_left_or_right_in_the_last_column`</sub>
+- Writes the bars fixture as a drafted sheet to the path in MADAKE_DRAFT_SVG (run with --ignored). <sub>`write_the_bars_sheet_as_svg`</sub>
+- Writes the stacked fixture drafted twice (the stack before SY, and the stack in the last column) as SVG files into the directory in MADAKE_DRAFT_SVG_DIR (run with --ignored). <sub>`write_the_stacked_sheets_as_svg`</sub>
+- Drafts the requests of a JSON file one after another and writes the sheets as SVG for a look (run with --ignored; set MADAKE_DRAFT_REQUESTS and MADAKE_DRAFT_OUT). <sub>`draft_requests_from_a_file_for_looking`</sub>
+
+### draft_span_tests
+
+- Writes every picture of the span work as SVG into the directory in MADAKE_DRAFT_SVG_DIR (run with --ignored). <sub>`write_the_span_sheets_as_svg`</sub>
+- A bus with terminals in three columns is drawn as one trunk in the channel between columns 1 and 2, with one straight horizontal drop per terminal, and no wire runs over a box. <sub>`a_bus_over_three_columns_is_one_trunk_with_straight_drops`</sub>
+- When a box of column 2 stands in the row of a drop, the bus is not drawn on a trunk: the grid router takes it, nothing runs over a box, and the connections stay the same. <sub>`a_box_in_the_row_of_a_drop_sends_the_bus_to_the_grid_router`</sub>
+- A net is a candidate for a channel when every terminal is on the right side of a unit in that column or before, or on the left side of a unit after it; its drops run through the channels in between. <sub>`a_net_is_a_candidate_for_every_channel_that_all_its_terminals_face`</sub>
+- Of several candidate channels the one with the shortest drops is taken, not the lowest: two stacked units in the last column use the channel next to them; in the first column, the channel next to that. <sub>`the_channel_with_the_shortest_drops_wins`</sub>
+- With equal drop lengths the lower channel wins, and a channel that was ruled out is skipped for the next one. <sub>`equal_lengths_take_the_lower_channel_and_an_excluded_channel_is_skipped`</sub>
+- A drop that crosses another channel crosses that channel's trunk at a right angle, in the middle of it, and never ends on a trunk position; the width of that channel still follows its own tracks. <sub>`a_drop_through_another_channel_crosses_its_trunk_at_a_right_angle`</sub>
+- In the track assignment of a channel, a drop that passes through it is a fixed line: it counts as a crossing, and a trunk may not end at its height. <sub>`a_through_drop_is_a_fixed_line_in_the_track_assignment`</sub>
+- The same request planned twice gives the same wires, and so does the settled layout. <sub>`the_bus_sheet_is_the_same_every_time`</sub>
+- A leaving net that joins two units in adjacent columns is drawn on a trunk with its tag at the trunk's end: no tag branch at the pin, the flag clear of everything, and the sheet's netlist joins both pins and the tag name. <sub>`a_tagged_net_between_two_units_has_its_tag_at_the_end_of_the_trunk`</sub>
+- The tag positions are tried in a fixed order: lengths 5, 10, 15 ... 40 mm, and at each length top right, top left, bottom right, bottom left. Blocking the position the tag took moves it to a later one, only ever forward, lengths beyond 10 mm are used, and with every position blocked it stays on its branch. <sub>`the_tag_positions_are_tried_in_a_fixed_order_over_lengths_up_to_forty_millimetres`</sub>
+- For the lowest net of the pair the free positions are below it, so the first one taken is a bottom position, and the order is again only forward. <sub>`the_tag_of_a_bottom_net_takes_a_bottom_position_first`</sub>
+- Later nets keep clear of a tag that was moved to a trunk: with three tagged nets and two plain ones between the same two units, no wire of another net comes within 0.5 mm of any flag, and the connections stay the same. <sub>`later_nets_avoid_a_flag_that_moved_to_a_trunk`</sub>
+- With complete planned_sheets on a three-sheet plan drafted in every order, every flag of the open project is inside the frame, and the check lists no tag outside and finds the same connections as the source. <sub>`three_planned_sheets_drafted_in_every_order_keep_every_flag_inside`</sub>
+- The routing log names what blocked a net: for the bus whose drop runs into a box of column 2, the candidate channel is rejected with the row and the box, and the net is drawn by the grid router. <sub>`the_routing_log_names_the_box_that_blocked_a_drop`</sub>
+- The routing log lists the tag positions that were tried: with the room kept exactly, the first position is taken and the log says so. <sub>`the_routing_log_lists_the_tag_positions_that_were_tried`</sub>
+- A tagged net in a normal 20 mm channel with the default room for other sheets' names gets its tag at a trunk end where the next column is empty: the flag lies over the band of the next column, clear of every box, text, wire and mark, and the connections stay the same. <sub>`a_tag_in_a_narrow_channel_goes_where_the_next_column_is_empty`</sub>
+- A position the frame's top edge blocks is skipped and the log names the frame; the tag goes to a bottom position. <sub>`a_position_cut_by_the_frame_is_skipped_and_named`</sub>
+- A position the title block blocks is skipped and the log names the title block. <sub>`a_position_in_the_title_block_is_skipped_and_named`</sub>
+- When the flag would lie on a flag that was already moved, the position is skipped and the log names that net. <sub>`a_position_on_another_moved_flag_is_named_by_its_net`</sub>
+- With every position blocked by a keep-out area, all 32 positions are tried, each is rejected with the name of what is in the way (never a bare "column extent"), and the tag stays on its branch as before. <sub>`a_tag_with_no_free_position_lists_all_32_with_their_obstacles_and_stays_on_the_branch`</sub>
+- With the default room, later nets (those the grid router draws too) keep 0.5 mm clear of a flag that moved to a trunk, on the busy fixture. <sub>`with_the_default_room_later_nets_keep_clear_of_a_moved_flag`</sub>
+- With complete planned_sheets on a three-sheet plan drafted in every order, every flag is inside the frame and inside its reserve, the check lists no tag outside, and the netlist equals the source. <sub>`planned_three_sheets_keep_every_flag_inside_the_frame_and_its_reserve`</sub>
+- A spacer at the start of a column moves its first unit down by exactly that many millimetres, the other columns stay where they are, and everything stays on the 2.5 mm grid. <sub>`a_spacer_at_the_start_of_a_column_moves_the_first_unit_down_by_that_many_millimetres`</sub>
+- A spacer between two units adds to the normal gap below the first one only: the second unit moves down, the first stays. <sub>`a_spacer_between_two_units_moves_only_the_second_down`</sub>
+- Spacers in a row add up: 10 and 15 move a unit as far as 25 does. <sub>`consecutive_spacers_add_up`</sub>
+- A spacer at the end of a column, a value off the 2.5 mm grid or outside 2.5 to 200, are refused with the column number and the entry number, and nothing is drafted. <sub>`bad_spacers_are_refused_with_the_column_and_the_entry`</sub>
+- An entry that is neither a reference nor a {"gap_mm": number} is refused when the request is read, naming columns[c][i] and the column and entry numbers. <sub>`a_malformed_column_entry_is_refused_naming_its_place`</sub>
+- The height refusal counts the spacers: a column that fits is refused once spacers push it past the drawing area. <sub>`the_height_refusal_counts_the_spacers`</sub>
+- Requests without spacers read as before: the columns hold plain references and the plan is the one the plain request gives. <sub>`a_request_without_spacers_plans_as_before`</sub>
+- The bus whose drop a box of column 2 blocked becomes one trunk with straight drops once a spacer moves that box out of the row, and the routing log shows the change. <sub>`a_spacer_moves_the_blocking_box_out_of_the_row_and_the_bus_gets_its_trunk`</sub>
+- A sheet of 8 columns, 40 units and 120 nets (with tags that move to trunks and drops over three columns) plans within a generous time, keeps the connections of the source, keeps every flag clear, and plans the same twice. <sub>`a_sheet_of_eight_columns_forty_units_and_120_nets_plans_quickly_and_soundly`</sub>
+- When the layout made again after a rejected channel would not fit the width (the net widens another channel), the plan keeps the layout before it, where that net is drawn by the grid router, instead of refusing a sheet that fits. <sub>`a_layout_made_again_that_does_not_fit_keeps_the_one_before_it`</sub>
+- The retry loop ends: on invented random sheets, the layout is made at most once more than the number of (net, channel) candidates, and every sheet keeps its connections, keeps its flags clear and plans the same twice. <sub>`the_retry_loop_ends_within_its_bound_and_random_sheets_stay_sound`</sub>
+- A spacer before a unit that is dropped (it has no pin to draw) moves on to the next unit of the column; one before a dropped unit at the end of the column pushes nothing. <sub>`a_spacer_before_a_dropped_unit_moves_on_to_the_next_unit`</sub>
+- A spacer object in the units of a planned_sheets entry is refused naming the entry: planned sheets keep plain lists of references. <sub>`a_spacer_in_planned_sheets_units_is_refused`</sub>
+- The free-area test of a rectangle widens it to the grid lines outside it, so the router's clearance is kept all round: a box 0.3 mm beyond the right edge of a flag makes the flag not free, even when the nearest grid line to that edge lies inside the flag. <sub>`a_rectangle_is_not_free_when_a_box_is_within_the_clearance_of_its_edge`</sub>
+- A trunk extended for a tag passes through its topmost terminal row, so that row gets a junction (three wire ends meet: the drop and the trunk on both sides); the far end of the extension, the tag point, has none. <sub>`an_extended_trunk_gets_a_junction_where_it_passes_its_end_row`</sub>
+
+### route
+
+- Two pins that face each other on one line are joined by one straight wire. <sub>`facing_pins_on_one_line_get_a_straight_wire`</sub>
+- Two pins that are not in line are joined by an L shape with exactly one bend. <sub>`pins_not_in_line_get_an_l_shaped_wire`</sub>
+- A symbol standing between two pins makes the wire go around it, never through its outline. <sub>`the_wire_goes_around_a_symbol_in_the_way`</sub>
+- A text note in the way makes the wire go around the text box. <sub>`the_wire_goes_around_a_text_box_in_the_way`</sub>
+- When a pin is walled in so that no wire can reach it, no route is returned. <sub>`a_pin_that_is_walled_in_has_no_route`</sub>
+- A pin that is not on the routing grid gets a short lead that starts exactly at the pin and ends on the grid. <sub>`an_off_grid_pin_gets_a_lead_that_starts_exactly_at_the_pin`</sub>
+- A two-pin net with a long detour is replaced by one new wire that is orthogonal and starts and ends exactly on the pins. <sub>`a_two_pin_net_is_replaced_by_one_orthogonal_wire`</sub>
+- A net with three terminals becomes a tree with exactly one T, and the T gets a junction dot. <sub>`a_three_terminal_net_gets_one_t_and_a_junction`</sub>
+- Four terminals around one point never meet in a four-way point: the tree makes two Ts, each with a junction. <sub>`four_terminals_around_one_point_never_make_a_four_way_point`</sub>
+- A new route never passes over a pin of another part, because the netlist would join that pin to the wire. <sub>`a_route_never_passes_over_another_nets_pin`</sub>
+- A new route never runs over a lone net label, because the netlist would join the label to the wire. <sub>`a_route_never_passes_over_a_lone_net_label`</sub>
+- Two nets that are drawn close together never end up sharing a wire end, because the netlist would merge them. <sub>`two_nets_never_share_a_wire_endpoint`</sub>
+- When the only way is across another net, the wire crosses it at a right angle without touching it. <sub>`a_perpendicular_crossing_is_used_when_it_cannot_be_avoided`</sub>
+- A net whose wires have different colours is left as it is, and the reply says why. <sub>`a_net_with_mixed_wire_colours_is_left_unchanged_with_a_reason`</sub>
+- Re-routing a net keeps its fixed wire number mark, whichever of its old wires carried the mark. <sub>`a_rerouted_net_keeps_its_fixed_mark`</sub>
+- A net whose wire is used by a cable run is left as it is, so the cable keeps its wire. <sub>`a_net_used_by_a_cable_run_is_left_unchanged`</sub>
+- A net that cannot be routed keeps its old wires and is reported. <sub>`an_unroutable_net_keeps_its_old_wires`</sub>
+- Running the planner twice on the same sheet gives the same wires, in the same order. <sub>`the_result_is_deterministic`</sub>
+- When nets are named, only those nets are rerouted. <sub>`only_the_named_nets_are_rerouted`</sub>
+- When nets are named, every other net with wires is reported as not selected. <sub>`nets_that_are_not_named_are_reported_as_not_selected`</sub>
+- A requested net name that does not exist on the sheet is reported as no such net. <sub>`an_unknown_net_name_is_reported`</sub>
+- New wires carry the colour, cross-section, part number, wire number, dash, weight and length of the old wires. <sub>`new_wires_keep_the_attributes_of_the_old_wires`</sub>
+- When a net is rebuilt as several wires, only the longest new wire keeps the old length, so totals do not count it twice. <sub>`only_the_longest_new_wire_keeps_the_old_length`</sub>
+- A net with a wire end that touches nothing is left as it is, because the new route could not know what that end is for. <sub>`a_net_with_a_free_wire_end_is_left_unchanged`</sub>
+- Several plain nets keep exactly the same pin groups after the reroute. <sub>`plain_nets_keep_the_same_pin_groups`</sub>
+- Nets joined only by net labels keep their pins, and each label stays on its wire. <sub>`nets_joined_by_net_labels_keep_their_pins_and_labels`</sub>
+- Nets joined through ground marks (net-name symbols) keep their pins, and the marks stay connected to their wires. <sub>`nets_joined_by_ground_marks_keep_their_pins`</sub>
+- For many generated sheets (a grid of parts joined by random diagonal wires), the reroute keeps every net's pin group. <sub>`generated_sheets_keep_the_same_pin_groups`</sub>
+- A part turned by 90 degrees sends its wire out in the turned pin direction, so the wire first runs down from a pin that points down. <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
+- A pin that is not on the routing grid keeps a wire that starts exactly on the pin. <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
+- A net that is left unchanged stays where it is and the other nets route around it without touching it. <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
+- When a pin's lead would end on a junction of a net that is not rerouted, that net stays separate: the pin's net is left as it is. <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
+- When a pin's lead would run over a wire end of a net that is not rerouted, the pin's net is left as it is. <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
+- When a pin's lead touches the old wire of a net that later turns out to be unroutable (and so keeps its old wires), the pin's net is left as it is too. <sub>`a_lead_never_touches_the_old_wire_of_a_net_that_keeps_its_wires`</sub>
+- When the leads of two nets would end on the same grid point, only the first net is rerouted and the second keeps its old wires, so the nets stay apart. <sub>`two_leads_never_end_on_the_same_grid_point`</sub>
+- A net label's lead does not run through the label's own text, whether the label is plain or drawn as a tag pointing left or right. <sub>`a_label_lead_does_not_run_through_its_own_text`</sub>
+- With no clearance around outlines, a pin that is 0.008 mm off a grid line counts as on the line, so no new wire passes close enough to join it. <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
+- A wire that a cable's core is assigned to (a cable drawn as a definition line) is kept, so the cable does not lose its wire. <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
+- A wire that a note's leader points at is kept, so the leader keeps its target. <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
+- A wire named in the extra protected ids (for example one linked to a FreeCAD object) is kept. <sub>`a_wire_in_the_protected_ids_is_kept`</sub>
+- A grid spacing of zero is refused with an error instead of crashing. <sub>`a_zero_grid_is_refused`</sub>
+- A negative cost is refused with an error that names the setting. <sub>`a_negative_cost_is_refused`</sub>
+- A three-terminal net whose old wires carry lengths from the same source puts the sum of those lengths on the longest new wire. <sub>`the_sum_of_the_old_lengths_goes_on_the_longest_new_wire`</sub>
+- A net whose old wires carry lengths from different sources (typed in and measured in FreeCAD) is left as it is, with the reason. <sub>`a_net_with_lengths_from_different_sources_is_left_unchanged`</sub>
+- A large A0 sheet where many nets are walled in and cannot be routed still finishes quickly, and every such net keeps its wires. <sub>`a_large_sheet_with_many_unroutable_nets_finishes_quickly`</sub>
+- For many generated sheets with off-grid pins, net labels and nets that are not selected, the reroute keeps every net's pin group and every label stays on a wire. <sub>`generated_sheets_with_off_grid_pins_labels_and_fixed_nets_keep_the_same_pin_groups`</sub>
+- Collecting the wires of a sheet sorts two simple clusters into routable units and keeps none. <sub>`collecting_finds_simple_clusters_as_units`</sub>
+- A cluster with a free end is kept, and the kept record lists its wire and the reason. <sub>`collecting_records_a_free_end_cluster`</sub>
+
+### DXF interop (AutoCAD Electrical / EPLAN)
+
+- The exported DXF is an AutoCAD 2000 (AC1015) file in millimetres with HEADER, TABLES, BLOCKS, ENTITIES and OBJECTS sections and unique entity handles. <sub>`export_writes_a_well_formed_ac1015_file`</sub>
+- Wires are written as one LINE per segment on the WIRES layer with the Y axis flipped to DXF's upward convention. <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
+- Each distinct block shape is its own DXF block (MDK_block for the template, MDK_block_<hash> otherwise); equal shapes share one, the picture is in it, and a block whose pin table cannot be read is reported, not drawn as the template. <sub>`each_block_shape_is_its_own_dxf_block`</sub>
+- Block shapes exported to DXF import back as plain blocks with their pin table restored in block_pins (no upper-case BLOCK_PINS left). <sub>`our_block_shapes_import_back_as_blocks_with_their_pin_table`</sub>
+- A 2.5 mm block with numbers inside exported to DXF imports back with its pitch and number position, and its pins are where they were. <sub>`a_fine_block_survives_a_dxf_round_trip`</sub>
+- Every drawing-aid symbol (transistors, photocoupler, op-amp, TVS diode, power rail, connector contact) exported to DXF imports back as the same symbol with its reference and value, with nothing skipped. <sub>`drawing_aid_symbols_survive_a_dxf_round_trip`</sub>
+- The DXF export of a block without the pitch and number attributes does not mention them. <sub>`a_plain_block_dxf_export_does_not_mention_pitch_or_numbers`</sub>
+- A block whose pin table cannot be read on import becomes the template box with a warning naming it. <sub>`an_unreadable_block_pin_table_imports_as_the_template_with_a_warning`</sub>
+- Each symbol becomes an INSERT of a block named MDK_<symbol_id> (defined once) with a negative X scale for mirroring and TAG1/CAT/DESC1/RATING1/TERMnn attributes. <sub>`symbols_become_block_inserts_with_attributes`</sub>
+- Wire numbers go to the WIRENO layer, net labels to LABELS, notes to MISC, and a harness becomes a closed dashed polyline on HARNESS with its name. <sub>`texts_and_harness_go_to_their_layers`</sub>
+- Non-ASCII text is written as \U+XXXX escapes and decoded back; MTEXT paragraph breaks and formatting codes are handled on read. <sub>`unicode_is_escaped_and_decoded`</sub>
+- A note with a backslash or braces is written to DXF as plain TEXT without escape characters (as other CAD programs show it) and imports back unchanged. <sub>`plain_text_with_backslash_and_braces_is_written_as_is_and_read_back`</sub>
+- Exporting a sheet to DXF and importing it back keeps the paper, symbols (id, position, rotation, mirror, reference, value, attributes), wires, junctions, wire numbers, labels, notes and harness names. <sub>`export_then_import_round_trips_the_sheet`</sub>
+- Importing an AutoCAD Electrical style DXF reads lines on wire layers (WIRES, _MULTI_WIRE_*) as wires, assigns WIRENO texts to the nearest wire, keeps other lines and unknown blocks as skipped items, and decodes text. <sub>`imports_acade_style_wires_and_reports_unknown_blocks`</sub>
+- When the import options name the wire layers explicitly, only those layers become wires. <sub>`explicit_wire_layers_limit_what_becomes_a_wire`</sub>
+- When the named wire layers hold no line at all, no wire is imported and the warning lists the layers the file really has (the explicit narrowing never widens into "every line is a wire"). <sub>`explicit_wire_layers_that_match_nothing_import_no_wire`</sub>
+- A small circle becomes a junction only on a wire layer: under the "every line is a wire" fallback the pin circles of a foreign drawing stay skipped instead of silently merging nets. <sub>`small_circles_become_junctions_only_on_wire_layers`</sub>
+- A DXF without any wire layer reads every line as a wire and says so in a warning; a WIRENO text with no wire nearby becomes a note. <sub>`without_wire_layers_all_lines_become_wires`</sub>
+- The paper size and origin come from the header drawing limits ($LIMMIN/$LIMMAX, else $EXTMIN/$EXTMAX) when the file has them, so an A3 drawing whose content only covers a corner still imports as A3 at the same coordinates. <sub>`header_limits_decide_the_paper_and_origin`</sub>
+- A justified TEXT (group 72 or 73 non-zero) is placed at its alignment point in groups 11/21, not at the ignored group 10/20. <sub>`justified_text_is_placed_at_its_alignment_point`</sub>
+- A DXF in inches is converted to millimetres, and the paper size is chosen as the smallest ISO A size that fits the drawing extents. <sub>`inch_files_are_scaled_and_paper_fits_extents`</sub>
+- A block insert rotated by an angle that is not a multiple of 90 degrees is placed at 0 degrees with a warning. <sub>`non_right_angle_rotation_is_rounded_with_a_warning`</sub>
+- A file without an ENTITIES section is rejected as not a DXF, and a group code that is not a number is a syntax error with its line number. <sub>`rejects_non_dxf_and_reports_syntax_errors`</sub>
+- Symbol block graphics are written in local coordinates with Y flipped; arcs keep their sweep because the clockwise paper-space direction becomes counter-clockwise in DXF. <sub>`block_graphics_are_y_flipped_and_arcs_keep_direction`</sub>
+- The frame goes to the FRAME layer: the border, the zone ticks with their letters and numbers, and the title block cells with their binds resolved (drawing number, title, revision). <sub>`the_frame_and_title_block_go_to_the_frame_layer`</sub>
+- The DXF frame border follows margins given per side. <sub>`the_dxf_border_follows_margins_per_side`</sub>
+- Shapes, the wire part legend and the panel layout entities are exported too, each on its own layer (SHAPES / ANNOTATION / PANEL), and the export report counts what was written per kind. <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
+- The DESC1 attribute of a rotated block whose side pin numbers poke out below its outline sits below the lowest of those number texts, not just below the outline. <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
+- A symbol whose definition cannot be resolved is reported in the export report instead of disappearing without a word. <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
+- A rotated or mirrored symbol's pins land on exactly the paper positions the model gives them, so the exported pin still meets the wire drawn to it, and reading the file back gives the same rotation and mirror. <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
+- The TAG1/CAT attributes of a block with top pins are right-justified (group 72 = 2) with their anchor left of the box; a block without top pins keeps them centred (72 = 1). <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
+- Blocks with unnumbered pins, spacer and caption rows and a text size export to DXF and import back with the same pin table, text size and drawing. <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
+- A view block exported to DXF imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
+- When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer. <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- When two wires that are not connected both carry number 5, the DXF carries 5 for each of them. <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
+- A sheet set to hide its wire numbers is exported to DXF without them, and its wires are still drawn. <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
+- A Shift_JIS DXF that declares code page ANSI_932 is imported with its Japanese text intact. <sub>`a_shift_jis_dxf_keeps_its_japanese_text`</sub>
+- A DXF that is not UTF-8 and names no code page is read as Shift_JIS. <sub>`a_dxf_without_a_code_page_falls_back_to_shift_jis`</sub>
+- A code page other than Japanese written in the DXF header is honoured, so Western accented letters survive. <sub>`a_western_code_page_is_honoured`</sub>
+- A UTF-8 DXF that starts with a byte order mark is imported, and the mark does not appear in the text. <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
+- A plain UTF-8 DXF is read as it is, even when its header names an older code page. <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
+- A panel sheet at 1:5 keeps real sizes in the model space, and the frame and the drawing limits are five times larger. <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
+
+### KiCad import / export
+
+- KiCad import converts paper size, title block, wires, junctions, labels (power symbols become net labels) and text. <sub>`imports_paper_title_block_and_geometry`</sub>
+- Known lib_ids map to our symbols (Device:R -> resistor, Conn_01x03 -> connector_3p) keeping designator/value/rotation/mirror; unknown symbols are skipped and itemized in the report. <sub>`maps_symbols_and_reports_skipped`</sub>
+- A file that is not a kicad_sch document is rejected with a clear error. <sub>`rejects_non_schematic`</sub>
+- The S-expression parser reads atoms, quoted strings, numbers and nested lists with typed accessors. <sub>`parses_atoms_strings_numbers_and_nesting`</sub>
+- Escaped quotes/newlines and multibyte (Japanese) text inside strings parse correctly. <sub>`parses_escaped_strings_and_multibyte`</sub>
+- children(name) iterates every child list with the given head symbol. <sub>`children_iterates_all_matches`</sub>
+- Unbalanced parentheses and unterminated strings are reported as syntax errors with a position. <sub>`syntax_errors_are_reported`</sub>
+- The KiCad export writes a label with the symbol's net name at the pin of every ground mark, so the marks stay connected in KiCad. <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
+- The KiCad export writes a label named after the value at the pin of every power rail, so rails with the same value stay connected in KiCad and a blank value writes no label. <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
+- A connector contact is written with both of its same-numbered pins and imports back as the same symbol with its designator and pole, and the pole is still its pin key afterwards. <sub>`a_connector_contact_round_trips_through_kicad`</sub>
+- The KiCad export report counts the electrical kinds it wrote and names the kinds it does not write at all (shapes, the wire part legend and the panel layout entities), so nothing is dropped without a word. <sub>`the_kicad_export_report_names_the_kinds_it_cannot_write`</sub>
+- Exporting a sheet to .kicad_sch and importing it back keeps paper, title block, symbols (id, reference, value, rotation, mirror), wires, junctions, labels and text. <sub>`export_then_import_round_trips_the_sheet`</sub>
+- A wire drawn as a polyline is exported as one two-point KiCad wire per segment. <sub>`polyline_wires_are_split_into_segments`</sub>
+- Every symbol used on the sheet is embedded once in lib_symbols with its graphics and pins, so KiCad opens the file without MadakeCAD libraries. <sub>`used_symbols_are_embedded_in_lib_symbols`</sub>
+- Each distinct block shape is its own KiCad lib_symbol (MadakeCAD:block for the template, block_<hash> otherwise) with numbered pins and filled graphics as KiCad fill; equal shapes share one, and a block whose pin table cannot be read is reported as unresolved, not exported as the template box. <sub>`each_block_shape_is_its_own_kicad_lib_symbol`</sub>
+- Our per-shape block lib_symbols import back as blocks that keep their pin table (block_pins) instead of being skipped. <sub>`our_block_lib_symbols_import_back_as_blocks_with_their_pin_table`</sub>
+- A 2.5 mm block with numbers inside exported to KiCad imports back with its pitch and number position, and its pins are where they were. <sub>`a_fine_block_survives_a_kicad_round_trip`</sub>
+- A block with feed-through pins (one number on opposite sides) exports to KiCad with both pins and imports back as the same block. <sub>`a_feedthrough_block_survives_a_kicad_round_trip`</sub>
+- The KiCad export of a block without the pitch and number attributes does not mention them. <sub>`a_plain_block_kicad_export_does_not_mention_pitch_or_numbers`</sub>
+- A wire number becomes a KiCad label on the numbered net, so the net keeps its name in KiCad and on re-import. <sub>`wire_numbers_become_labels`</sub>
+- Tag attributes on a label (direction, destination text, flow) are not exported, like the tag itself, but the label keeps its name in KiCad. <sub>`tag_attributes_are_dropped_but_the_label_name_stays`</sub>
+- A harness boundary is exported as a dashed closed polyline plus a text with its name. <sub>`harness_becomes_dashed_polyline_with_name`</sub>
+- Quotes, backslashes and newlines in text are escaped so the exported file parses and reads back unchanged. <sub>`strings_are_escaped_and_read_back`</sub>
+- Importing a schematic exported by MadakeCAD resolves "MadakeCAD:<id>" library ids directly, including parametric terminal blocks and connectors. <sub>`madakecad_lib_ids_resolve_directly_on_import`</sub>
+- A dashed wire with its own weight exports to KiCad as a dashed stroke of that width and imports back dashed with the same weight; a plain wire stays solid with no weight of its own. <sub>`a_dashed_wire_survives_a_kicad_round_trip`</sub>
+- A block whose pins have no numbers exports to KiCad keyed by pin name, and a block with spacer and caption rows and a text size imports back drawn the same, with the same pin table. <sub>`unnumbered_pins_and_pin_rows_survive_a_kicad_round_trip`</sub>
+- A view block exported to KiCad imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_kicad_round_trip`</sub>
+- When a jumper joins wires numbered 5 and 6, the KiCad file has a label for each of the two numbers. <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
+- When two wires that are not connected both carry number 5, the KiCad file has a label 5 on each of them. <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
+- Number 5 on a net that has its own net label is left out, but another net also numbered 5 still gets its label. <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- Wire numbers are exported to KiCad even from a sheet set to hide them, because KiCad uses them as net names. <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
+- Every kind of element the KiCad import cannot bring in is listed with how many there were. <sub>`import_counts_every_kind_it_leaves_out`</sub>
+- The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
+- A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
+- KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
+
+### panel_wiring
+
+- The panel wiring lists, for each part on a panel sheet, every wire on its pins in the schematic: pin, wire number, the other end, colour and gauge. <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
+- The colour column and the sheet of the panel wiring print the Japanese colour name. <sub>`the_panel_wiring_prints_japanese_colour_names`</sub>
+- A run-cable breakout wire on a pin is listed with its core's colour and the cable's gauge, not blank. <sub>`a_breakout_wire_is_listed_with_the_core_colour_and_cable_gauge`</sub>
+- The panel wiring sheet draws each part with its terminal rows, and is an empty heading page when no panel has parts. <sub>`the_panel_wiring_sheet_draws_parts_or_an_empty_page`</sub>
+- A block part is listed with its own pin names and what each pin is wired to. <sub>`a_block_is_listed_under_its_own_pin_names`</sub>
+- A renumbered terminal block is listed with its new terminal numbers. <sub>`a_renumbered_terminal_block_is_listed_with_its_new_numbers`</sub>
+- A part wired only by a cable core gets a row with the core's destination, colour and gauge. <sub>`a_part_fed_only_by_a_cable_core_gets_a_row`</sub>
+- Layout-comparison copies of the schematic and panel sheets do not add the same wiring again. <sub>`layout_copies_do_not_double_the_panel_wiring`</sub>
+- A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination. <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
+- A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination. <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
+- A pin placed directly on another part's pin is listed with that pin as its destination, and the wire number, colour and gauge stay empty. <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
+
+### PDF output
+
+- PDF text is mapped to a Japanese-capable system font per OS: Hiragino Sans/Menlo on macOS, Yu Gothic UI/Consolas on Windows, Noto Sans CJK JP/DejaVu Sans Mono elsewhere. <sub>`preferred_families_follow_the_operating_system`</sub>
+- PDF export produces a valid PDF document (%PDF- header) of non-trivial size, including Japanese text. <sub>`sheet_to_pdf_produces_pdf_bytes`</sub>
+- The PDF page is exactly the size of the paper (A3 landscape = 420x297mm), so printing at 100% is 1:1. <sub>`pdf_page_is_the_size_of_the_paper`</sub>
+- A PDF book is ordered cover page, then every circuit sheet, then the selected report pages. <sub>`pdf_book_is_cover_then_sheets_then_reports`</sub>
+- A PDF book can also carry the graphical terminal diagram, which lands among the report pages in the order it was listed. <sub>`pdf_book_can_include_the_terminal_diagram`</sub>
+- With no reports selected a PDF book holds just the cover and the circuit sheets. <sub>`pdf_book_without_reports_is_cover_and_sheets_only`</sub>
+- The cover page can be turned off, leaving the circuit sheets first. <sub>`pdf_book_can_omit_the_cover`</sub>
+- Exporting the book writes one PDF document holding every page, with report pages on A4 even when the circuit is A3. <sub>`pdf_book_merges_every_page_into_one_document`</sub>
+- A book of a project with no sheet at all still produces a valid one-page PDF (the cover). <sub>`pdf_book_of_an_empty_project_is_just_the_cover`</sub>
+- A panel-layout sheet is part of the book: exporting the project puts it in the PDF right after the schematic sheets. <sub>`the_pdf_book_includes_the_panel_sheet`</sub>
+- The panel placement table can be bound into the PDF book like any other report. <sub>`the_pdf_book_can_include_the_panel_placement_table`</sub>
+- A PNG embedded in the sheet SVG as a data URI is written into the PDF as an image object. <sub>`an_embedded_png_reaches_the_pdf`</sub>
+- An SVG image embedded as a data URI is converted too: the PDF is produced and is larger than the same page without the image. <sub>`an_embedded_svg_image_reaches_the_pdf`</sub>
+- With a stroke font every page of the PDF book (the cover, every sheet and every kind of report) is lettered with strokes and keeps no text element. <sub>`every_page_of_the_pdf_book_uses_the_stroke_font`</sub>
+- After exporting the book of a project with a stroke font, the book of a project without one is exactly what it would be on its own. <sub>`the_stroke_font_of_one_book_does_not_leak_into_the_next`</sub>
+- A layout-comparison copy of a sheet adds no page to the PDF book and changes nothing on the other pages, including the list and the totals. <sub>`the_pdf_book_ignores_layout_comparison_copies`</sub>
+- A sheet drawn with a template whose logo was loaded from a real PNG file is exported to a PDF that contains the image. <sub>`a_loaded_logo_reaches_the_pdf`</sub>
+- A logo file that has an image extension but is not a readable image does not stop the export: the sheet still becomes a PDF. <sub>`a_broken_logo_image_does_not_stop_the_pdf_export`</sub>
+
+### raster
+
+- A sheet becomes a PNG whose size is the paper size times the requested pixels per millimetre. <sub>`a_sheet_becomes_a_png_of_the_paper_size`</sub>
+- A region in millimetres crops the image, so the agent can zoom into one part of the sheet. <sub>`a_region_crops_the_image`</sub>
+- An image larger than the limit is scaled down to fit, and the scale actually used is reported. <sub>`a_large_image_is_scaled_down_to_the_limit`</sub>
+- A region outside the paper or with no area is refused. <sub>`an_empty_region_is_refused`</sub>
+
+### Reports as drawing sheets
+
+- A report page is an A4 landscape sheet with the JIS frame, the report title and a title block carrying project name, date and page number. <sub>`report_page_has_frame_title_and_title_block`</sub>
+- Every column header and every cell of the data rows is drawn on the page. <sub>`report_page_draws_headers_and_all_cells`</sub>
+- A table with no rows still produces exactly one page showing the column headers. <sub>`report_page_with_no_rows_still_shows_headers`</sub>
+- Rows that do not fit on one page continue on further pages, each repeating the column headers and numbering pages n/N. <sub>`report_pages_split_and_repeat_headers`</sub>
+- A cell longer than its column is cut off and ends with an ellipsis, so text never overruns the column. <sub>`report_page_truncates_cells_wider_than_the_column`</sub>
+- Column widths follow the given ratios; without ratios the columns are equal in width. <sub>`report_page_column_widths_follow_ratios`</sub>
+- Special XML characters in the data are escaped so the page stays valid SVG. <sub>`report_page_escapes_xml_special_characters`</sub>
+- The terminal chart sheet carries the reference designator in its title and one table row per terminal, matching the chart data. <sub>`terminal_chart_sheet_matches_chart_rows`</sub>
+- The framed terminal chart sheet draws its rows in the chart's own row order, so changing `row_order` really moves the rows down the drawing sheet instead of only relabelling them. <sub>`the_terminal_chart_sheet_draws_the_rows_in_the_chart_row_order`</sub>
+- Asking for a terminal chart sheet of something that is not a terminal block yields no page at all. <sub>`terminal_chart_sheet_is_none_for_other_entities`</sub>
+- The From-To wire list sheet uses the same columns and rows as the CSV report. <sub>`wire_list_sheet_matches_report_rows`</sub>
+- The BOM sheet lists every part group with its reference designators and quantity. <sub>`bom_sheet_lists_parts_with_quantity`</sub>
+- Exporting the BOM with a parts catalog fills the catalog columns in both the CSV and the PDF, and the CSV row count includes the total row. <sub>`exporting_the_bom_with_a_catalog_fills_the_catalog_columns`</sub>
+- The cross-reference sheet lists each net with the pins it connects and the sheet it appears on. <sub>`xref_table_sheet_lists_nets_and_pins`</sub>
+- The cover page shows the project name, every sheet with its drawing number, and the newest revision of the whole project. <sub>`cover_page_shows_project_sheets_and_latest_revision`</sub>
+- A project without any revision says so on the cover instead of leaving the line blank. <sub>`cover_page_states_when_there_is_no_revision`</sub>
+- Exporting a report as CSV returns the same table the drawing sheet shows, and reports how many body rows it wrote. <sub>`a_csv_export_returns_the_table_and_its_row_count`</sub>
+- Asking for the terminal chart of the whole project puts the reference designator of each terminal block in the first column. <sub>`a_project_wide_terminal_chart_names_the_terminal_block_in_each_row`</sub>
+- Exporting a report as PDF binds the framed drawing pages into one PDF file and reports the page count. <sub>`a_pdf_export_binds_the_framed_pages_into_one_file`</sub>
+- The terminal connection diagram is a drawing, so it cannot be exported as CSV and says so. <sub>`the_terminal_connection_diagram_has_no_csv_form`</sub>
+- Pointing a terminal report at something that is not a terminal block fails instead of writing an empty file. <sub>`a_terminal_report_of_an_unknown_block_fails`</sub>
+- Every other report ignores the terminal selection and always covers the whole project. <sub>`other_reports_always_cover_the_whole_project`</sub>
+- The cross-reference CSV carries the same column headings as its drawing sheet. <sub>`the_cross_reference_csv_has_the_same_columns_as_its_sheet`</sub>
+- The PLC I/O report is available as CSV and as a framed drawing sheet, with one row per assigned I/O point. <sub>`the_plc_io_report_has_one_row_per_assigned_point`</sub>
+- Report kinds are serialized with the same kebab-case names the CLI and Link API use. <sub>`report_kind_json_names_match_cli_spelling`</sub>
+- The panel placement table can be written as CSV, one row per footprint with its item number, position and rail. <sub>`the_panel_placement_table_is_available_as_csv`</sub>
+- The panel placement table also comes as a framed A4 drawing sheet, so it can be bound with the drawings. <sub>`the_panel_placement_table_is_available_as_a_drawing_sheet`</sub>
+- A project with no panel sheet still produces the placement table, with the column headings and no rows. <sub>`the_panel_placement_table_of_a_project_without_panels_is_empty`</sub>
+- With a stroke font every report page, of every kind, is lettered with strokes and keeps no text element. <sub>`every_report_page_uses_the_stroke_font`</sub>
+- After writing the reports of a project with a stroke font, the reports of a project without one are exactly what they would be on their own. <sub>`the_stroke_font_of_one_project_does_not_leak_into_the_next_reports`</sub>
+- A report saved as CSV starts with the byte order mark, while the CSV text handed to programs does not. <sub>`only_the_saved_csv_has_a_byte_order_mark`</sub>
+- The cover page lists no layout-comparison copy, and a revision written only on a copy is not shown as the newest one. <sub>`the_cover_page_ignores_layout_comparison_copies`</sub>
+- The sheet numbers on the cover follow the order in the project, so they match the sheet numbers in drawing addresses even when a copy sits between sheets. <sub>`the_cover_page_keeps_the_project_sheet_numbers`</sub>
+- The assignment table of the chosen PLC module is exported as a CSV file that imports back with the same values. <sub>`an_exported_assignment_table_imports_back`</sub>
+- With only one PLC module in the project, the assignment table is exported without choosing a module. <sub>`the_only_plc_module_needs_no_choice`</sub>
+- With two or more PLC modules, exporting the assignment table without choosing one is refused. <sub>`several_plc_modules_need_a_choice`</sub>
+- The cable list shows each cable with its part, cores, gauge, length, the devices at both ends of its wires, used and spare cores, shield and sheet. <sub>`the_cable_list_shows_ends_used_and_spare_cores`</sub>
+
+### Terminal connection diagrams
+
+- The terminal strip is drawn as one numbered box per terminal, stacked from top to bottom in terminal order. <sub>`the_strip_stacks_one_numbered_box_per_terminal`</sub>
+- The terminal diagram follows the same row order as the chart (the editor): when `row_order` groups the jumpered poles first, the strip's boxes stack in that order too, not plain terminal-number order. <sub>`the_strip_follows_the_chart_row_order_not_plain_terminal_order`</sub>
+- The outside of the panel is drawn to the left of the strip and the inside to the right, each under its own caption. <sub>`the_outside_is_on_the_left_and_the_inside_on_the_right`</sub>
+- A terminal with nothing wired to it stays in the strip as a lightly filled box marked as a spare. <sub>`a_spare_terminal_stays_in_the_strip_lightly_filled`</sub>
+- A terminal fed only by a cable core is drawn as a wired terminal, not as a spare. <sub>`a_cable_fed_terminal_is_not_drawn_as_a_spare`</sub>
+- Wires of the same harness are gathered into one bracket at the outer end of their lead lines, labelled with the harness name. <sub>`wires_of_one_harness_are_gathered_into_a_bracket`</sub>
+- A wire that belongs to no harness gets no bracket at all. <sub>`a_wire_without_a_harness_gets_no_bracket`</sub>
+- A saddle jumper between neighbouring terminals is drawn as a vertical link on the inside edge of the terminal boxes. <sub>`a_jumper_is_drawn_on_the_inside_edge_of_the_boxes`</sub>
+- Each lead line carries the wire it stands for: colour, gauge in sq and part number, written small under the line. <sub>`each_lead_line_carries_the_wire_specification`</sub>
+- A terminal whose inside and outside are swapped is drawn with its two wires on the opposite sides; the other terminals stay where they were. <sub>`a_swapped_terminal_draws_its_wires_on_the_opposite_sides`</sub>
+- A multi-level terminal block's diagram labels each box with its full level-letter terminal number (1a, 1b, 2a, 2b, ...), so the two levels are never drawn as if they were the same terminal. <sub>`a_multilevel_terminal_block_labels_boxes_with_the_level_letter`</sub>
+- A multi-level terminal block's diagram shows the levels as columns: the terminal strip is split into one column per level, level a on the left, and each terminal's box sits in its own level's column. <sub>`a_multilevel_terminal_diagram_draws_each_level_as_a_column`</sub>
+- Each level column of a multi-level terminal diagram is headed by its level letter, so a reader can tell which column is which level without reading the box numbers. <sub>`a_multilevel_terminal_diagram_heads_each_level_column_with_its_letter`</sub>
+- A jumper linking two poles of the same level ("1a-2a") skips over the other level's row in between ("1b"), so it is routed through a lane beyond every row's lead line — never through the zone where that in-between row's own lead line runs. <sub>`a_same_level_jumper_that_skips_a_row_never_crosses_the_skipped_rows_lead_line`</sub>
+- A jumper between the two levels of one pole ("1a-1b") always links physically adjacent rows (levels cluster together), so it still uses the same close lane a single-level block would, right next to the boxes. <sub>`a_cross_level_jumper_between_adjacent_rows_uses_the_same_near_lane_as_single_level`</sub>
+- Two same-level jumpers on different levels ("1a-2a" and "1b-2b") each skip over the other level's row, so each gets its own lane: the lanes are distinct, and neither one falls in the zone where any row's lead line runs. <sub>`each_level_gets_its_own_distinct_jumper_lane`</sub>
+- Every per-level jumper lane sits outside the 20 mm harness zone (where the brackets and harness names are drawn) and still inside the printable page, on a 2-level and on a 3-level block alike, so a lane never runs over a harness name and never falls off the paper. <sub>`every_jumper_lane_clears_the_harness_zone_and_stays_inside_the_page`</sub>
+- The inside connection labels are shortened by exactly the width of the lane band, so the text can never reach the lanes; on a single-level block the band is zero and the label width is unchanged. <sub>`the_inside_label_width_reserves_the_lane_band`</sub>
+- Even with same-level jumpers that skip rows, the staggered strip (one box per row, columns by level) keeps its outside-left/inside-right layout: box columns and lead-line directions are unaffected by which lane a jumper's line happens to use. <sub>`the_staggered_layout_keeps_outside_left_and_inside_right_with_skipping_jumpers`</sub>
+- A single-level terminal diagram gets no level heading, because it has only one column of terminals. <sub>`a_single_level_terminal_diagram_has_no_level_heading`</sub>
+- Terminals that do not fit on one page continue on the next, and each page title states the range of terminals it holds. <sub>`terminals_that_do_not_fit_continue_on_the_next_page`</sub>
+- The page title's terminal range names the smallest and largest terminal on that page, so it still reads as a range when a row order such as jumper order puts the rows out of terminal-number sequence. <sub>`the_page_title_range_names_the_smallest_and_largest_terminal_on_the_page`</sub>
+- Every terminal block gets exactly one page; anything that is not a terminal block gets none. <sub>`one_page_per_terminal_block_and_none_for_anything_else`</sub>
+- A terminal diagram page is an A4 landscape sheet with the JIS frame and a title block naming the terminal block. <sub>`the_page_has_the_frame_and_a_title_block`</sub>
+- The terminal diagram is offered as a report named terminal-diagram, spelled the same way in the CLI, Link API and MCP. <sub>`the_terminal_diagram_is_a_report_named_terminal_diagram`</sub>
+- A project without any terminal block still yields one page, so the report is never empty. <sub>`a_project_without_terminal_blocks_still_yields_one_page`</sub>
 
 
 ## Automation APIs (MCP / REST)

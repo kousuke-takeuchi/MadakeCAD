@@ -1,4 +1,4 @@
-// Rust側 madake-core/src/terminal_chart.rs の parse_jumpers / jumper_bars と
+// Rust側 madake-base/src/terminal_chart.rs の parse_jumpers / jumper_bars と
 // 同一ルールを検証する。
 import { describe, expect, it } from "vitest";
 
@@ -68,7 +68,7 @@ describe("parseJumperSpec", () => {
 describe("jumper bar dimensions", () => {
   // ja: ジャンパバーの寸法(線幅・端子の印の半径・端子番号の文字高さ)はRust側と同じ数値になる
   it("keeps the same millimetre values as the Rust side", () => {
-    // madake-core/src/terminal_chart.rs の JUMPER_BAR_STROKE と
+    // madake-base/src/terminal_chart.rs の JUMPER_BAR_STROKE と
     // symbol.rs の TERMINAL_MARK_R / TERMINAL_NUMBER_HEIGHT
     expect([JUMPER_BAR_STROKE_MM, TERMINAL_MARK_R, TERMINAL_NUMBER_HEIGHT]).toEqual([
       0.8, 1.8, 2.0,

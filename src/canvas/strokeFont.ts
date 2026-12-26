@@ -1,6 +1,6 @@
 // ストロークフォント (線で描く字) の配置と、キャンバスでいま有効な書体。
 //
-// フォントの解析はRust側 (madake-core/src/stroke_font.rs) だけが行い、字形はIPC / Link APIで受け取る
+// フォントの解析はRust側 (madake-base/src/stroke_font.rs) だけが行い、字形はIPC / Link APIで受け取る
 // (`ipc.getStrokeFont`)。ここは配置の規則だけを持つ。規則と数値はRust側の`StrokeFont::layout`と同じ。
 //
 // 葉モジュール (frameTemplate.ts・textSize.ts の両方から読まれる) なので、DOMにもストアにも依存しない。

@@ -1,4 +1,4 @@
-// シートごとの配線の描き方。Rust側 madake-core/src/model.rs の
+// シートごとの配線の描き方。Rust側 madake-base/src/model.rs の
 // Sheet::wire_weight_mm / hide_wire_notes と同一ルール。
 //
 // 未設定のシートは 0.35mm・配線注記ありで、これまでの図面と変わらない。
