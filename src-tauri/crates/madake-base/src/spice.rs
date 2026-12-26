@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use crate::geometry::Point;
 use crate::model::{Sheet, SymbolInstance};
-use crate::rating::{parse_quantity, Unit};
+use crate::rating::{parse_quantity, rated_current, supply_voltage, RatingError, SupplyKind, Unit};
 use crate::symbol::{
     conducting_pin_groups, conducting_pin_groups_at, contact_kind, pole_kind, pole_pairs, ContactKind, ContactPosition,
     SimRole, SymbolDef,
@@ -27,6 +27,8 @@ pub const UNKNOWN_LOAD_OHMS: f64 = 1e6;
 pub const SHUNT_OHMS: f64 = 1e9;
 /// 変換器の効率の既定値。
 pub const DEFAULT_ETA: f64 = 0.9;
+/// 電圧の指定がない電源の電圧 (V)。
+pub const DEFAULT_VOLTAGE: f64 = 24.0;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum SpiceError {
@@ -35,6 +37,9 @@ pub enum SpiceError {
     /// 電源のシンボルはあるが、役割が使うピンが見つからない。部品ごとの注意が付く。
     #[error("このシートに電源がありません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
     SourceExcluded { devices: Vec<(EntityId, String)> },
+    /// 電源か変換器の値を読み取れない。推定した値では計算しない。
+    #[error("定格の値を読み取れないため、回路を計算できません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
+    UnreadableValue { devices: Vec<(EntityId, String)> },
 }
 
 /// 抵抗素子の由来の種類 (判定で使う)。
@@ -203,7 +208,9 @@ impl DeckOptions {
             .map(String::as_str)
     }
 
-    /// 部品の属性を、キーの単位の数で読む (例: current_a の "500mA" → 0.5)。読み取れなければ None。
+    // 定格と値は、ここから読む (型付きの電気データに切り替えるときは、ここだけを変える)。
+
+    /// 部品の属性を、キーの単位の数で読む (例: current_a の "500mA" → 0.5)。読み取れないものと負の値は None。
     pub fn number(&self, s: &SymbolInstance, key: &str) -> Option<f64> {
         let unit = if key.ends_with("_a") {
             Unit::Ampere
@@ -214,7 +221,47 @@ impl DeckOptions {
         } else {
             Unit::Ratio
         };
-        self.attr(s, key).and_then(|text| parse_quantity(text, unit).ok())
+        self.attr(s, key).and_then(|text| parse_quantity(text, unit).ok()).filter(|v| *v >= 0.0)
+    }
+
+    /// 属性 `key`、空欄なら値の欄の定格。どちらも空欄なら `Some(None)`。書かれていて読み取れなければ None で、
+    /// 別の欄や既定の値には置き換えない。
+    fn written(
+        &self,
+        s: &SymbolInstance,
+        key: &str,
+        read_attr: impl Fn(&str) -> Result<f64, RatingError>,
+        read_value: impl Fn(&str) -> Result<f64, RatingError>,
+    ) -> Option<Option<f64>> {
+        let filled = |t: &&str| !t.trim().is_empty();
+        let read = match (self.attr(s, key).filter(filled), Some(s.value.as_str()).filter(filled)) {
+            (Some(text), _) => read_attr(text),
+            (None, Some(text)) => read_value(text),
+            (None, None) => return Some(None),
+        };
+        read.ok().filter(|v| *v >= 0.0).map(Some)
+    }
+
+    /// ヒューズの定格電流 (A)。属性 `rating_a`、空欄なら値の欄。
+    pub fn fuse_rating(&self, s: &SymbolInstance) -> Option<f64> {
+        self.written(s, "rating_a", rated_current, rated_current).flatten()
+    }
+
+    /// ヒューズの定格電流が、属性にも値の欄にも書かれていない (書かれていて読み取れないものは含まない)。
+    pub(crate) fn fuse_rating_missing(&self, s: &SymbolInstance) -> bool {
+        s.value.trim().is_empty() && self.attr(s, "rating_a").is_none_or(|t| t.trim().is_empty())
+    }
+
+    /// 電源の電圧 (V)。属性 `voltage`、空欄なら値の欄、どちらも空欄なら [`DEFAULT_VOLTAGE`]。読み取れなければ None。
+    pub fn source_volts(&self, s: &SymbolInstance) -> Option<f64> {
+        self.written(s, "voltage", |t| parse_quantity(t, Unit::Volt), |t| supply_voltage(t, SupplyKind::Source))
+            .map(|v| v.unwrap_or(DEFAULT_VOLTAGE))
+    }
+
+    /// 変換器の出力電圧 (V)。属性 `v_out`、空欄なら値の欄、どちらも空欄か、読み取れなければ None。
+    pub fn converter_volts(&self, s: &SymbolInstance) -> Option<f64> {
+        self.written(s, "v_out", |t| parse_quantity(t, Unit::Volt), |t| supply_voltage(t, SupplyKind::Converter))
+            .flatten()
     }
 }
 
@@ -472,6 +519,19 @@ fn limited_out_voltage(volts: f64, sense: &str, lim: &OutLimit, in_p: &str, in_m
     expr
 }
 
+/// 値を読み取れず、回路を計算できない電源と変換器。部品ごとの理由が付く。
+pub(crate) fn unreadable_supplies(sheet: &Sheet, symbols: &[SymbolDef], opts: &DeckOptions) -> Vec<(EntityId, String)> {
+    let defs = crate::symbol::DefIndex::new(symbols);
+    crate::rating::rating_issues(sheet, symbols, opts)
+        .into_iter()
+        .filter(|issue| {
+            let Some(crate::model::Entity::Symbol(s)) = sheet.entities.get(&issue.entity_id) else { return false };
+            issue.blocks_solve && defs.get(s).is_some_and(|def| missing_pin_message(s, &def).is_none())
+        })
+        .map(|issue| (issue.entity_id, issue.message))
+        .collect()
+}
+
 /// オプション付きでSPICEデッキを組み立てる。
 pub fn build_deck_with(
     sheet: &Sheet,
@@ -558,9 +618,8 @@ pub fn build_deck_with(
         let key = point_key(p);
         alias.get(&key).copied().unwrap_or(key)
     };
-    let source_volts = |s: &SymbolInstance| {
-        opts.number(s, "voltage").or_else(|| parse_quantity(&s.value, Unit::Volt).ok()).unwrap_or(24.0)
-    };
+    // 読み取れない値は、この後の確認でエラーにする (NaN の回路は返さない)
+    let source_volts = |s: &SymbolInstance| opts.source_volts(s).unwrap_or(f64::NAN);
     // 電池も役割の電源も無いシートは、変換器の出力を電源にする
     let first_converter = sheet.entities.values().find_map(|e| {
         let Entity::Symbol(s) = e else { return None };
@@ -570,9 +629,7 @@ pub fn build_deck_with(
         let ends: Option<Vec<Point>> = sim.pins.iter().map(|n| pin_of(&pins, n)).collect();
         ends.filter(|e| e.len() == 4).map(|e| (s, e[3]))
     });
-    let converter_volts = |s: &SymbolInstance| {
-        opts.number(s, "v_out").or_else(|| parse_quantity(&s.value, Unit::Volt).ok()).unwrap_or(12.0)
-    };
+    let converter_volts = |s: &SymbolInstance| opts.converter_volts(s).unwrap_or(f64::NAN);
     let (voltage, gnd_key) = if let Some((s, _, pins)) = batteries.first() {
         let minus = pins.last().map(|(_, p)| *p).expect("battery has pins");
         (source_volts(s), node_key(minus))
@@ -594,6 +651,10 @@ pub fn build_deck_with(
             .collect();
         return Err(if devices.is_empty() { SpiceError::NoSource } else { SpiceError::SourceExcluded { devices } });
     };
+    let unreadable = unreadable_supplies(sheet, symbols, opts);
+    if !unreadable.is_empty() {
+        return Err(SpiceError::UnreadableValue { devices: unreadable });
+    }
     for r in opts.overrides.keys() {
         let found = sheet
             .entities
@@ -847,17 +908,8 @@ pub fn build_deck_with(
                     let Some(ends) = ends.filter(|e| e.len() == 4) else { continue };
                     let (ip, im, op, om) = (ends[0], ends[1], ends[2], ends[3]);
                     let v_out = converter_volts(s);
-                    let eta = match opts.number(s, "eta") {
-                        Some(e) if e > 0.0 && e <= 1.0 => e,
-                        Some(e) => {
-                            warnings.push(format!(
-                                "{}: 効率 eta={e} は 0より大きく1以下でないため {DEFAULT_ETA} を使いました",
-                                s.reference
-                            ));
-                            DEFAULT_ETA
-                        }
-                        None => DEFAULT_ETA,
-                    };
+                    // 範囲外の効率は、読み取れない値としてここまでにエラーにしている
+                    let eta = opts.number(s, "eta").unwrap_or(DEFAULT_ETA);
                     let (ci, co) = (next_internal("ci"), next_internal("co"));
                     // 電流制限 (i_limit_a) か入力の低電圧停止 (v_in_min) があれば、出力は制限つきの電流源
                     let i_limit = opts.number(s, "i_limit_a").filter(|a| *a > 0.0);
@@ -2286,5 +2338,34 @@ mod tests {
         assert_eq!(role("relay_coil"), Some(SimRole::Load));
         assert_eq!(role("switch_spst"), Some(SimRole::Conductor));
         assert_eq!(role("resistor"), None);
+    }
+
+    /// A rating that cannot be read, or is negative, is not replaced by the value field or by a default.
+    /// 読み取れない定格や負の定格は、値の欄や既定の値に置き換えません。
+    #[test]
+    fn an_unreadable_rating_is_not_replaced() {
+        let part = |value: &str, attrs: &[(&str, &str)]| SymbolInstance {
+            id: Uuid::new_v4(),
+            symbol_id: "battery".into(),
+            at: Point::new(0.0, 0.0),
+            rotation: 0,
+            mirror: false,
+            reference: "X1".into(),
+            value: value.into(),
+            attrs: attrs.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect(),
+        };
+        let opts = DeckOptions::default();
+        assert_eq!(opts.fuse_rating(&part("5A", &[])), Some(5.0));
+        assert_eq!(opts.fuse_rating(&part("5A", &[("rating_a", "3")])), Some(3.0));
+        for attrs in [[("rating_a", "abc")], [("rating_a", "-3")]] {
+            assert_eq!(opts.fuse_rating(&part("5A", &attrs)), None, "{attrs:?}");
+        }
+        assert_eq!(opts.source_volts(&part("", &[])), Some(DEFAULT_VOLTAGE));
+        assert_eq!(opts.source_volts(&part("DC12V", &[])), Some(12.0));
+        assert_eq!(opts.source_volts(&part("FA-2015", &[])), None);
+        assert_eq!(opts.source_volts(&part("12V", &[("voltage", "abc")])), None);
+        assert_eq!(opts.converter_volts(&part("", &[])), None);
+        assert_eq!(opts.converter_volts(&part("DC5V", &[("v_out", "abc")])), None);
+        assert_eq!(opts.converter_volts(&part("SD-25B-12", &[])), None);
     }
 }

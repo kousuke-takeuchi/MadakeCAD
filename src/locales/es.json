@@ -1934,7 +1934,8 @@
         "solve_failed": "No se pudieron calcular las corrientes y tensiones.",
         "not_evaluated": "Hay elementos que no se pudieron evaluar.",
         "assumptions": "El cálculo se basa en supuestos.",
-        "rating_unreadable": "No se puede leer un valor nominal.",
+        "unreadable_value": "No se puede leer un valor nominal.",
+        "not_judged": "Hay comprobaciones que no se realizaron.",
         "wire_unchecked": "No se pudo comprobar la corriente admisible de algunos cables.",
         "voltage_drop_unevaluated": "No se evaluó la caída de tensión.",
         "voltage_drop_unevaluated_load": "No se pudo evaluar la caída de tensión de algunas cargas.",
@@ -1962,7 +1963,8 @@
         "source_overload": "La corriente de la fuente supera el límite.",
         "wire_ampacity": "La corriente supera la admisible del cable.",
         "wire_unchecked": "No se pudo comprobar la corriente admisible de un cable.",
-        "rating_unreadable": "No se puede leer un valor nominal.",
+        "unreadable_value": "No se puede leer un valor nominal.",
+        "not_judged": "Hay comprobaciones que no se realizaron.",
         "contacts_unstable": "El estado de los contactos no se estabiliza."
       }
     },

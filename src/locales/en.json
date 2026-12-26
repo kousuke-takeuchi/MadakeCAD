@@ -1934,7 +1934,8 @@
         "solve_failed": "Currents and voltages could not be calculated.",
         "not_evaluated": "Some items could not be evaluated.",
         "assumptions": "The calculation is based on assumptions.",
-        "rating_unreadable": "A rating value cannot be read.",
+        "unreadable_value": "A rating value cannot be read.",
+        "not_judged": "Some checks were not performed.",
         "wire_unchecked": "The ampacity of some wires could not be checked.",
         "voltage_drop_unevaluated": "Voltage drop was not evaluated.",
         "voltage_drop_unevaluated_load": "The voltage drop of some loads could not be evaluated.",
@@ -1962,7 +1963,8 @@
         "source_overload": "Supply current exceeds its limit.",
         "wire_ampacity": "Current exceeds the wire ampacity.",
         "wire_unchecked": "A wire ampacity could not be checked.",
-        "rating_unreadable": "A rating value cannot be read.",
+        "unreadable_value": "A rating value cannot be read.",
+        "not_judged": "Some checks were not performed.",
         "contacts_unstable": "The contact states do not settle."
       }
     },
