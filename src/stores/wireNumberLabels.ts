@@ -12,25 +12,38 @@ export const useWireNumberLabelsStore = defineStore("wireNumberLabels", () => {
   const document = useDocumentStore();
   const groups = ref<WireNumberGroup[]>([]);
   let sheetId: string | null = null;
-  let asked = 0;
+  // 問い合わせは同時に1件だけ。待っている間の編集は、答えのあとの1回にまとめる
+  let asking = false;
+  let changed = false;
+
+  /** 問い合わせの要るシート。要らなければnull。 */
+  function wanted(): string | null {
+    const sheet = document.activeSheet;
+    return sheet && needsWireNumberGroups(sheet) ? sheet.id : null;
+  }
 
   async function refresh() {
-    const sheet = document.activeSheet;
-    const mine = ++asked;
+    const active = document.activeSheet?.id ?? null;
     // 別のシートの答えは使わない。同じシートの前の答えは、次の答えが届くまで使う
-    if (sheet?.id !== sheetId) groups.value = [];
-    sheetId = sheet?.id ?? null;
-    if (!sheet || !needsWireNumberGroups(sheet)) {
-      groups.value = [];
-      return;
+    if (active !== sheetId || !wanted()) groups.value = [];
+    sheetId = active;
+    changed = true;
+    if (asking) return;
+    asking = true;
+    while (changed) {
+      changed = false;
+      const id = wanted();
+      if (!id) break;
+      let answer: WireNumberGroup[] = [];
+      try {
+        answer = await ipc.getWireNumberLabels(id);
+      } catch {
+        // 問い合わせできないときは、同じ文字の配線を束ねて描く
+      }
+      // 待っている間に編集があっても、同じシートなら使う (まとまりと合わない配線は文字で束ねる)
+      if (wanted() === id) groups.value = answer;
     }
-    try {
-      const answer = await ipc.getWireNumberLabels(sheet.id);
-      if (mine === asked) groups.value = answer;
-    } catch {
-      // 問い合わせできないときは、同じ文字の配線を束ねて描く
-      if (mine === asked) groups.value = [];
-    }
+    asking = false;
   }
 
   watch(
