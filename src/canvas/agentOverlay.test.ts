@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Entity } from "../ipc";
+import type { Entity, Sheet } from "../ipc";
 import {
   AgentOverlay,
   HOLD_MS,
@@ -124,6 +124,20 @@ describe("entityBox", () => {
       rotation: 0,
     };
     expect(entityBox(text)).toEqual({ min: { x: 10, y: 15 }, max: { x: 16, y: 20 } });
+  });
+
+  // ja: 尺度1:5の盤レイアウトシートでは、文字の領域も描画と同じ5倍の大きさになる
+  it("a text on a 1:5 panel sheet gets a region five times as large, as it is drawn", () => {
+    const panel = { kind: "panel", scale: 5 } as Sheet;
+    const text: Entity = { kind: "text", id: "t1", at: { x: 10, y: 20 }, text: "AB", height: 5, rotation: 0 };
+    const region = { min: { x: 10, y: -5 }, max: { x: 40, y: 20 } };
+    expect(entityBox(text, panel)).toEqual(region);
+    expect(toolBox("add_entity", { type: "add_entity", entity: text }, panel)).toEqual(region);
+
+    const ov = new AgentOverlay();
+    ov.noteEntityUpserted(text, { now: 0, sheet: panel });
+    ov.noteToolStart("add_entity", { type: "add_entity", entity: text }, { id: "x", now: 0, sheet: panel });
+    for (const r of ov.activeRegions(0)) expect({ min: r.min, max: r.max }).toEqual(expandBox(region));
   });
 });
 

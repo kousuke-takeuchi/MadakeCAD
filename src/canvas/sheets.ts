@@ -78,7 +78,7 @@ export function scaleText(sheet: Sheet): string | null {
  * 文字の高さ (保存値は用紙上のmm) をシート座標の大きさにした要素。描画・当たり判定に使う
  * (Rust `Sheet::with_paper_sizes`)。
  */
-export function inSheetSize<T extends Entity>(sheet: Sheet, e: T): T {
+export function inSheetSize<T extends Entity>(sheet: Sheet | null | undefined, e: T): T {
   const k = scaleFactor(sheet);
   return k !== 1 && e.kind === "text" ? { ...e, height: e.height * k } : e;
 }

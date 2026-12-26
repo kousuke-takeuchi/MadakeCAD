@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5679 specification clauses** across 6 areas.
+**5687 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2158,6 +2158,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A panel layout sheet, or a project without schematic sheets, is outside the calculation. <sub>`a_panel_is_not_applicable_to_the_calculation`</sub>
 - The calculation state is written for the screen with its cause in words a program can read. <sub>`the_state_is_written_with_its_cause`</sub>
 - A panel sheet at 1:5 carries a board larger than the paper without an outside-paper warning. <sub>`a_scaled_panel_sheet_is_not_reported_outside_the_paper`</sub>
+- The outside-paper check of a panel sheet at 1:5 starts at five times the paper size, and the message gives that size. <sub>`a_scaled_panel_sheet_reports_only_what_leaves_the_scaled_paper`</sub>
 
 ### wire_legend
 
@@ -2748,6 +2749,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Symbol block graphics are written in local coordinates with Y flipped; arcs keep their sweep because the clockwise paper-space direction becomes counter-clockwise in DXF. <sub>`block_graphics_are_y_flipped_and_arcs_keep_direction`</sub>
 - The frame goes to the FRAME layer: the border, the zone ticks with their letters and numbers, and the title block cells with their binds resolved (drawing number, title, revision). <sub>`the_frame_and_title_block_go_to_the_frame_layer`</sub>
 - The DXF frame border follows margins given per side. <sub>`the_dxf_border_follows_margins_per_side`</sub>
+- A DXF written from a panel layout sheet at 1:5 keeps real sizes, so importing it gives a schematic sheet without a scale whose drawing is larger than A0, with a warning. <sub>`a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale`</sub>
 - Shapes, the wire part legend and the panel layout entities are exported too, each on its own layer (SHAPES / ANNOTATION / PANEL), and the export report counts what was written per kind. <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
 - The DESC1 attribute of a rotated block whose side pin numbers poke out below its outline sits below the lowest of those number texts, not just below the outline. <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
 - A symbol whose definition cannot be resolved is reported in the export report instead of disappearing without a word. <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
@@ -2779,6 +2781,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A connector contact is written with both of its same-numbered pins and imports back as the same symbol with its designator and pole, and the pole is still its pin key afterwards. <sub>`a_connector_contact_round_trips_through_kicad`</sub>
 - The KiCad export report counts the electrical kinds it wrote and names the kinds it does not write at all (shapes, the wire part legend and the panel layout entities), so nothing is dropped without a word. <sub>`the_kicad_export_report_names_the_kinds_it_cannot_write`</sub>
 - Exporting a sheet to .kicad_sch and importing it back keeps paper, title block, symbols (id, reference, value, rotation, mirror), wires, junctions, labels and text. <sub>`export_then_import_round_trips_the_sheet`</sub>
+- On a panel layout sheet at 1:5 a note lands at its place on the paper with its paper text height, so it stays on the KiCad page. <sub>`a_note_on_a_scaled_panel_sheet_lands_at_its_place_on_the_page`</sub>
+- Everything else a scaled panel sheet can carry into KiCad (wires, junctions, labels, wire numbers, harness outlines, symbols) moves to its place on the paper too, and labels stay on their wires. <sub>`every_exported_element_of_a_scaled_panel_sheet_is_placed_on_the_paper`</sub>
 - A wire drawn as a polyline is exported as one two-point KiCad wire per segment. <sub>`polyline_wires_are_split_into_segments`</sub>
 - Every symbol used on the sheet is embedded once in lib_symbols with its graphics and pins, so KiCad opens the file without MadakeCAD libraries. <sub>`used_symbols_are_embedded_in_lib_symbols`</sub>
 - Each distinct block shape is its own KiCad lib_symbol (MadakeCAD:block for the template, block_<hash> otherwise) with numbered pins and filled graphics as KiCad fill; equal shapes share one, and a block whose pin table cannot be read is reported as unresolved, not exported as the template box. <sub>`each_block_shape_is_its_own_kicad_lib_symbol`</sub>
@@ -3708,6 +3712,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - tools without coordinates and malformed input produce no region <sub>`toolBox`</sub>
 - wires use their vertex bbox; symbols use the anchor plus approximate size <sub>`entityBox`</sub>
 - junctions, texts and net labels also get regions <sub>`entityBox`</sub>
+- a text on a 1:5 panel sheet gets a region five times as large, as it is drawn <sub>`entityBox`</sub>
 - a tool start shows a region with margin included <sub>`AgentOverlay`</sub>
 - tools that yield no region are ignored <sub>`AgentOverlay`</sub>
 - re-notifying the same tool id does not duplicate the region <sub>`AgentOverlay`</sub>
@@ -3980,6 +3985,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns no image where images cannot be created <sub>`frame logo images`</sub>
 - starts loading on first use, asks for a redraw when loaded, then returns the image <sub>`frame logo images`</sub>
 - keeps returning no image for one that failed to load <sub>`frame logo images`</sub>
+
+### framePreview
+
+- fits the whole frame of a 1:5 panel sheet, the same size as at 1:1 <sub>`frame template preview`</sub>
+- shows the scale of the sheet in the title block <sub>`frame template preview`</sub>
 
 ### Frame template layout (canvas)
 
@@ -4352,6 +4362,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports nothing when the outline fits the inner frame times the scale <sub>`outline that does not fit the frame`</sub>
 - lists the scales that fit, the largest drawing first <sub>`outline that does not fit the frame`</sub>
 - offers nothing when no scale fits <sub>`outline that does not fit the frame`</sub>
+- names the outline that does not fit even at the smallest drawing <sub>`outline that does not fit the frame`</sub>
 - says nothing without an outline or on a schematic sheet <sub>`outline that does not fit the frame`</sub>
 
 ### sheets

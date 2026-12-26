@@ -2246,7 +2246,7 @@ fn erc(sheet: &Sheet, symbols: &[SymbolDef], nets: &[Net]) -> Vec<Diagnostic> {
     // 用紙の外に出たエンティティ (G15): set_sheet_paperは既存エンティティの座標を
     // 動かさないので、用紙を小さくすると新しい用紙の外に出るエンティティが生まれ得る。
     // 動かさない・消さない代わりにここで警告する
-    let (paper_w, paper_h) = sheet.paper_mm();
+    let (paper_w, paper_h) = sheet.paper_in_sheet_mm();
     for e in sheet.entities.values() {
         let Some(rect) = crate::leader::entity_bounds(e, &defs) else {
             continue;
@@ -5834,8 +5834,23 @@ mod tests {
         sheet.scale = 5;
         let board = crate::shape::new_shape(crate::model::ShapeKind::Rect, vec![Point::new(100.0, 100.0), Point::new(1500.0, 1400.0)]);
         sheet.entities.insert(board.id, Entity::Shape(board));
+        assert!(of_code(&erc(&sheet, &[], &[]), OUTSIDE_PAPER).is_empty());
         let mut project = Project::new("t");
         project.sheets = vec![sheet];
         assert!(verify_project(&project).iter().all(|d| d.code != OUTSIDE_PAPER));
+    }
+
+    /// The outside-paper check of a panel sheet at 1:5 starts at five times the paper size, and the message gives that size.
+    /// 尺度1:5の盤レイアウトシートの用紙の外の判定は、用紙の5倍の範囲を超えたところから始まり、文にもその大きさを書く。
+    #[test]
+    fn a_scaled_panel_sheet_reports_only_what_leaves_the_scaled_paper() {
+        let mut sheet = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
+        sheet.scale = 5;
+        let board = crate::shape::new_shape(crate::model::ShapeKind::Rect, vec![Point::new(100.0, 100.0), Point::new(2200.0, 1400.0)]);
+        sheet.entities.insert(board.id, Entity::Shape(board));
+        let diags = erc(&sheet, &[], &[]);
+        let found = of_code(&diags, OUTSIDE_PAPER);
+        assert_eq!(found.len(), 1, "{diags:?}");
+        assert!(found[0].message.contains("2100×1485mm"), "{}", found[0].message);
     }
 }

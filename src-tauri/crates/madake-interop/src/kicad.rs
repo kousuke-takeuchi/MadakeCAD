@@ -569,6 +569,27 @@ fn esc(s: &str) -> String {
     out
 }
 
+/// 書き出す要素の座標を用紙上の位置にしたシート ([`Sheet::to_paper`])。尺度1:1ではそのまま借りる。
+fn on_paper(sheet: &Sheet) -> std::borrow::Cow<'_, Sheet> {
+    if sheet.scale_factor() == 1.0 {
+        return std::borrow::Cow::Borrowed(sheet);
+    }
+    let mut moved = sheet.clone();
+    for e in moved.entities.values_mut() {
+        match e {
+            Entity::Symbol(s) => s.at = sheet.to_paper(s.at),
+            Entity::Junction(j) => j.at = sheet.to_paper(j.at),
+            Entity::NetLabel(l) => l.at = sheet.to_paper(l.at),
+            Entity::Text(t) => t.at = sheet.to_paper(t.at),
+            Entity::Wire(w) => w.points.iter_mut().for_each(|p| *p = sheet.to_paper(*p)),
+            Entity::Harness(h) => h.points.iter_mut().for_each(|p| *p = sheet.to_paper(*p)),
+            // 盤レイアウトの要素と図形は書き出さない
+            _ => {}
+        }
+    }
+    std::borrow::Cow::Owned(moved)
+}
+
 /// 数値 (末尾の0を落とした最大4桁小数)。
 fn num(v: f64) -> String {
     let s = format!("{v:.4}");
@@ -688,6 +709,8 @@ fn write_lib_symbol(out: &mut String, def: &SymbolDef) {
 
 /// シートをKiCad回路図 (`.kicad_sch`、KiCad 9形式) の文字列にする。
 ///
+/// - 尺度のある盤レイアウトシートは、座標を用紙上の位置に直して書く (KiCadのページは用紙の大きさなので)。
+///   文字の高さは保存値が用紙上の大きさなので、そのまま書く
 /// - 用紙・表題欄・配線 (ポリラインは2点ずつのwireに分割)・ジャンクション・ネットラベル・注記を書く
 /// - シンボルは `MadakeCAD:<symbol_id>` として図形とピンをファイル内の`lib_symbols`へ埋め込む
 ///   (KiCad側にライブラリが無くてもそのまま開ける)。参照記号・型番はReference/Valueプロパティ
@@ -704,6 +727,10 @@ pub fn export_kicad_sch(
 ) -> (String, madake_base::io::ExportReport) {
     use std::collections::BTreeMap;
 
+    // つながりは実寸のシートで調べ、書く位置だけ用紙上に直す
+    let real = sheet;
+    let placed = on_paper(sheet);
+    let sheet: &Sheet = &placed;
     let mut report = madake_base::io::ExportReport::default();
     let mut out = String::new();
     out.push_str(&format!(
@@ -869,12 +896,12 @@ pub fn export_kicad_sch(
     // 線番を描かない設定 (`Sheet::hide_wire_numbers`) のシートでも書き出す。
     // KiCadに渡りは出ないので、ネットは渡りを除いて調べる
     let labelled: std::collections::HashSet<_> =
-        madake_base::netlist::extract_netlist_without_jumpers(sheet, symbols)
+        madake_base::netlist::extract_netlist_without_jumpers(real, symbols)
             .into_iter()
             .filter(|net| net.label.is_some())
             .flat_map(|net| net.wire_ids)
             .collect();
-    for (no, mut wire_ids) in madake_base::svg::wires_by_number(sheet, symbols) {
+    for (no, mut wire_ids) in madake_base::svg::wires_by_number(real, symbols) {
         wire_ids.retain(|id| !labelled.contains(id));
         let Some((a, b)) = madake_base::svg::longest_segment(sheet, &wire_ids) else { continue };
         let mid = madake_base::svg::midpoint(&a, &b);
@@ -1401,6 +1428,39 @@ mod tests {
             })
             .collect();
         assert!(texts.contains(&"注記 \"A\"\n2行目"), "{texts:?}");
+    }
+
+    /// On a panel layout sheet at 1:5 a note lands at its place on the paper with its paper text height, so it stays on the KiCad page.
+    /// 尺度1:5の盤レイアウトシートの注記は、用紙上の位置と用紙上の文字の高さで書き出され、KiCadのページに収まる。
+    #[test]
+    fn a_note_on_a_scaled_panel_sheet_lands_at_its_place_on_the_page() {
+        let mut sheet = export_fixture();
+        sheet.kind = madake_base::model::SheetKind::Panel;
+        sheet.scale = 5;
+        for e in sheet.entities.values_mut() {
+            if let Entity::Text(t) = e {
+                t.at = madake_base::geometry::Point::new(1000.0, 500.0);
+            }
+        }
+        let (text, _) = export_kicad_sch(&sheet, &defs(&sheet));
+        assert!(text.contains("(at 200 100 0) (effects (font (size 3 3))"), "{text}");
+    }
+
+    /// Everything else a scaled panel sheet can carry into KiCad (wires, junctions, labels, wire numbers, harness outlines, symbols) moves to its place on the paper too, and labels stay on their wires.
+    /// 尺度のある盤レイアウトシートからKiCadへ書き出すほかの要素 (配線・接続点・ラベル・線番・ハーネス境界・シンボル) も用紙上の位置になり、線番は配線の上に載る。
+    #[test]
+    fn every_exported_element_of_a_scaled_panel_sheet_is_placed_on_the_paper() {
+        let mut sheet = export_fixture();
+        sheet.kind = madake_base::model::SheetKind::Panel;
+        sheet.scale = 5;
+        let (text, _) = export_kicad_sch(&sheet, &defs(&sheet));
+        assert!(text.contains("(wire (pts (xy 2 2) (xy 8 2))"), "{text}");
+        assert!(text.contains("(junction (at 8 2)"), "{text}");
+        assert!(text.contains("(label \"24V\" (at 12 16 0)"), "{text}");
+        assert!(text.contains("(label \"101\" (at 5 2 0)"), "{text}");
+        assert!(text.contains("(polyline (pts (xy 1 1) (xy 9 1) (xy 9 7) (xy 1 7) (xy 1 1))"), "{text}");
+        assert!(text.contains("(text \"W1\" (at 1 0 0)"), "{text}");
+        assert!(text.contains("(lib_id \"MadakeCAD:relay_coil\") (at 20 10 90)"), "{text}");
     }
 
     /// A wire drawn as a polyline is exported as one two-point KiCad wire per segment.
