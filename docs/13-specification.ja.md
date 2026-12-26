@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5523仕様項目**。
+全6領域・**5538仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -266,7 +266,7 @@
 - 取り消したシートの追加をやり直すと同じシートが戻り、そのシートに描いた内容も続けてやり直せる。 <sub>`redoing_an_added_sheet_brings_back_the_same_sheet`</sub>
 - 削除を元に戻してからやり直すと、同じ要素がもう一度削除される。 <sub>`redo_removes_the_same_entities_again`</sub>
 - undoやredoをしたあとの新しい編集も検査され、存在しない要素を指す注記は拒否される。 <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
-- 適用できないundoは図面を何も変えず、その編集をundo履歴に残す (半分だけ戻ることも、失われることもない)。 <sub>`a_failed_undo_keeps_the_edit_in_the_history`</sub>
+- 適用できないundoは図面を何も変えずに専用のエラーを返し、その編集とそれより古い編集を履歴から外す。先に元に戻した内容はやり直せる。 <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
 - 開いたファイルの表題欄に、新しい編集では使えない名前の欄があっても、表題欄の変更は元に戻せて、その欄も戻る。 <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
 - 開いたファイルの注記の文字高や線の太さが範囲の外でも、それらの変更は元に戻せて、元の値に戻る。 <sub>`undo_restores_out_of_range_sheet_sizes`</sub>
 - 開いたファイルの書体がアプリに入っていないものでも、書体の変更は元に戻せて、元の指定に戻る。 <sub>`undo_restores_a_text_font_that_is_not_included`</sub>
@@ -421,6 +421,13 @@
 - SetSheetFrameTemplateは1枚のシートに自分の図枠テンプレートを持たせる。プロジェクトの図枠と他のシートは変わらず、undoでシートはプロジェクトの図枠へ戻る。 <sub>`set_sheet_frame_template_is_undoable`</sub>
 - 空または空白だけの図枠名は「シート自身の図枠なし」として扱い、シートはプロジェクトの図枠で描かれる。 <sub>`a_blank_sheet_frame_template_means_the_project_frame`</sub>
 - コマンドはJSONの snake_case の書き方名を受け取り、知らない名前は断る。 <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
+- idを指定せずにシートを追加すると、エンジンが決めたidが編集の履歴に残る。 <sub>`an_added_sheet_is_recorded_with_its_id`</sub>
+- idを指定してシートを追加でき、同じ一括編集の続きのコマンドでそのシートに描ける。使われているidは断る。 <sub>`a_sheet_can_be_added_with_a_chosen_id`</sub>
+- 新しい端子が現れる位置に先に配線があっても、端子台の段を増やした操作は元に戻せて、やり直せる。 <sub>`adding_a_level_next_to_a_wire_can_be_undone`</sub>
+- 開いたファイルのシートの図枠名が空文字でも、図枠の変更は元に戻せて、空文字のまま戻る。 <sub>`undo_restores_a_blank_sheet_frame_name`</sub>
+- エージェントのターンを戻すと、利用者がそのあと消した要素を指す注記が戻ってしまう場合は、巻き戻しを断り何も変えない。 <sub>`a_revert_that_would_leave_a_leader_without_its_target_is_refused`</sub>
+- 巻き戻しの前から引き出し先が無かった注記は、巻き戻しを断る理由にしない。 <sub>`a_revert_accepts_a_leader_that_had_already_lost_its_target`</sub>
+- 自動で作った多数の編集の並びで、undoは毎回その編集の前の図面を、redoは後の図面を、idまで同じに戻す。最初まで戻して最後まで進められる。 <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 
 ### conn
 
@@ -532,6 +539,14 @@
 
 ### プロジェクトファイルI/O (.mdkproj)
 
+- 形式2から現行までのすべての版が、形式の変更の表に順に1つずつ説明付きで載っている。 <sub>`every_format_version_has_one_migration_step`</sub>
+- 古いファイルを開くと、その版より後の変換が、まずファイルの中身に、次に読み込んだ図面に順に行われる。置き場の無かった値と、開いたファイルの版も分かる。 <sub>`an_older_file_runs_the_raw_part_and_then_the_typed_part`</sub>
+- すでに現行の版のファイルには変換を行わず、知らせる内容も無い。 <sub>`a_current_file_runs_no_step`</sub>
+- 変換に失敗したら、途中まで変換した図面を返さず、エラーにして開かない。 <sub>`a_failing_step_refuses_to_open_the_file`</sub>
+- アプリより新しい形式のファイルは、両方の版番号を示して断る。 <sub>`a_newer_file_is_refused_before_its_contents_are_read`</sub>
+- 意味の変わる変換をしたあと最初の保存では、古いファイルを版番号の付いた名前で残し、その後の保存はその写しに触れない。 <sub>`the_first_save_after_a_meaning_changing_step_keeps_the_old_version`</sub>
+- 意味の変わらない変換のあとの保存では、版番号の付いた写しを作らない。 <sub>`a_step_that_keeps_the_meaning_makes_no_versioned_backup`</sub>
+- 古い版の写しを作れないときは保存を断り、古いファイルはそのまま残る。 <sub>`a_versioned_backup_that_cannot_be_written_refuses_the_save`</sub>
 - 形式19のプロジェクトファイルはこのビルドで開け、現行の形式になる。改訂や表題欄のデータは失われない。 <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - .mdkprojへ保存して読み直したプロジェクトは、全エンティティを含めて同一である。 <sub>`project_file_roundtrip`</sub>
 - 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。 <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>

@@ -472,6 +472,8 @@ export interface PlcAssignment {
 export type Command =
   | {
       type: "add_sheet";
+      /** 追加するシートのid (省略時はエンジンが決める)。 */
+      id?: string;
       name: string;
       size: PaperSize;
       orientation: Orientation;
