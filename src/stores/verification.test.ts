@@ -53,6 +53,40 @@ describe("verification store", () => {
     expect(store.sheetId).toBe("s1");
   });
 
+  // ja: 検査の項目数と、一部だけ近似計算かどうかを結果から受け取る
+  it("keeps the number of checks and whether the result is partly approximate", async () => {
+    const store = useVerificationStore();
+    answer({ ...report(), checks: { drawing: 41, electrical: 6 }, partial: true });
+    await store.run(null);
+    expect(store.checks).toEqual({ drawing: 41, electrical: 6 });
+    expect(store.partial).toBe(true);
+  });
+
+  // ja: シートの絞り込みは、全シートの結果では再検証せずに切り替える
+  it("switches the sheet filter without checking again when all sheets were checked", async () => {
+    const store = useVerificationStore();
+    const spy = answer(report());
+    await store.run(null);
+    await store.filterSheet("s2");
+    expect(store.sheetFilter).toBe("s2");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  // ja: 1シートの結果で別のシートを選ぶと、全シートを検証し直してから絞り込む
+  it("checks all sheets before showing another sheet after a one sheet check", async () => {
+    const store = useVerificationStore();
+    const spy = answer(report());
+    await store.run("s1");
+    expect(store.sheetFilter).toBe("s1");
+    await store.filterSheet("s2");
+    expect(spy).toHaveBeenLastCalledWith(null);
+    expect(store.sheetFilter).toBe("s2");
+    await store.run("s1");
+    await store.filterSheet(null);
+    expect(spy).toHaveBeenLastCalledWith(null);
+    expect(store.sheetFilter).toBeNull();
+  });
+
   // ja: 知らない重さの指摘は「情報」の件数に入る
   it("counts a finding of unknown severity under info", async () => {
     const store = useVerificationStore();

@@ -103,7 +103,7 @@ export function surferTargetFor(
 }
 
 /** ワイヤの代表点 (最も上、同じ高さなら最も左)。Rust側の線番の採番と同じ基準。 */
-function wireAnchor(points: { x: number; y: number }[]): { x: number; y: number } {
+export function wireAnchor(points: { x: number; y: number }[]): { x: number; y: number } {
   return points.reduce(
     (best, p) => (p.y < best.y || (p.y === best.y && p.x < best.x) ? p : best),
     points[0] ?? { x: 0, y: 0 },

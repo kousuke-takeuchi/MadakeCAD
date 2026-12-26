@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5743仕様項目**。
+全6領域・**5770仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1338,6 +1338,10 @@
 - c接点は、a接点側が図面の状態で開いているため、参照記号が示されます。 <sub>`a_changeover_at_rest_is_named`</sub>
 - 開いている接点は20個まで参照記号を示し、残りは個数で示します。 <sub>`many_open_contacts_are_shortened`</sub>
 - 1つしかない電源の設定に存在しないピンがあると、シミュレーションのエラーに機器名とピン番号が示されます。 <sub>`a_source_with_a_missing_pin_is_named_in_the_simulation_error`</sub>
+- 電源、ヒューズ、負荷は部品ごとに、電圧、電流、比べた定格を返します。 <sub>`each_rated_device_has_voltage_current_and_rating`</sub>
+- 電流が分からない負荷は、電流の値を返さず、未評価にします。 <sub>`a_load_without_current_has_no_current_value_and_is_not_judged`</sub>
+- 比べる定格がない部品は、未評価にします。 <sub>`a_device_without_a_rating_is_not_judged`</sub>
+- 配線していない部品は、値を返さず、未評価にします。 <sub>`an_unwired_device_has_no_values`</sub>
 - 端子台の渡りだけでつながった2つの端子を通って、その先のランプに電流が流れます。 <sub>`a_terminal_jumper_carries_current`</sub>
 - 区間ケーブルの芯だけでつながったランプは点灯し、電源の電圧がそのまま届きます。 <sub>`a_run_cable_core_feeds_a_lamp`</sub>
 - 長さと太さのあるケーブルは、銅の抵抗の分だけ電圧が下がります (0.75sq で 100 m、2A なら約 4.67V)。 <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
@@ -2190,6 +2194,8 @@
 - 電源の値が「AC100V/DC24V」や「AC100-240V/DC24V 5A」なら 24V で計算し、型番だけなら計算しません。 <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
 - 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
+- 図面の検査と電気の検査の指摘コードは、どれも件数に1回ずつ数えます。 <sub>`every_check_code_is_counted_once`</sub>
+- 検証結果は検査の項目数を返し、図面の検査はシート1枚よりプロジェクト全体のほうが多くなります。 <sub>`the_report_counts_the_checks`</sub>
 
 ### wire_legend
 
@@ -5051,6 +5057,22 @@
 - ホームタブに「復元」グループと「バックアップから復元...」を表示する <sub>`ribbon and settings`</sub>
 - 設定の「一般」に自動保存のオンオフと間隔があり、.bakを止めるチェックは置かない <sub>`ribbon and settings`</sub>
 
+### resultTables
+
+- 位置の欄には、シートの番号と対象のゾーンを出す。 <sub>`sheet and zone of a finding`</sub>
+- 配線は、いちばん上で左の端のゾーンを出す。 <sub>`sheet and zone of a finding`</sub>
+- 対象が複数の場所にあるときは並べて出し、同じ場所は1回にする。3か所目からは省略する。 <sub>`sheet and zone of a finding`</sub>
+- 対象の無い指摘には位置が無い。 <sub>`sheet and zone of a finding`</sub>
+- シートで絞り込むと、そのシートの指摘と、そのシートに対象がある指摘を残す。 <sub>`sheet and zone of a finding`</sub>
+- 定格と比べて超えていない部品は「定格内」にする。 <sub>`simulation result of each part`</sub>
+- 定格を超えた指摘がある部品は、超過にして指摘を添える。 <sub>`simulation result of each part`</sub>
+- 判定していない理由がある部品、または定格が無い部品は、合格にせず「未評価」にする。 <sub>`simulation result of each part`</sub>
+- 判定できなかったという指摘がある部品は「未評価」にする。 <sub>`simulation result of each part`</sub>
+- 値を読み取れない部品はエラーにする。 <sub>`simulation result of each part`</sub>
+- 電線の指摘は、部品の行の後に1行ずつ出し、電流と許容電流を添える。 <sub>`simulation result of each part`</sub>
+- 接点が定まらないという指摘は、コイルの行に混ぜず、値の無い行にする。 <sub>`simulation result of each part`</sub>
+- 部品ごとの結果を返さないアプリ本体では、指摘の行だけを出す。 <sub>`simulation result of each part`</sub>
+
 ### ribbonCleanup
 
 - 「管理」タブのライブラリには、ユーザーのマクロを置くフォルダを開く「マクロのフォルダ」がある <sub>`ribbon`</sub>
@@ -5098,6 +5120,11 @@
 - 計算の対象が無く指摘も無ければ「問題はありません」と出す。 <sub>`verification status band`</sub>
 - 計算の対象が無く指摘があれば、評価していないことと理由を出す。 <sub>`verification status band`</sub>
 - 計算済みで合格なら「問題はありません」、そうでなければ「計算済み」と実行した時刻を出す。 <sub>`verification status band`</sub>
+- 一部の回路だけを近似計算にしたときは、全部を近似計算したとは書かず、本体の理由を出す。 <sub>`verification status band`</sub>
+- 回路を組み立てられなかったときは、理由と、近似計算で判定していることを出す。 <sub>`verification status band`</sub>
+- 合格の帯には、実行した時刻、検査の項目数、未評価が0件であることを出す。 <sub>`verification status band`</sub>
+- 指摘があるときも、実行した時刻と検査の項目数を出す。 <sub>`verification status band`</sub>
+- 計算の対象が無い合格では、図面の検査の項目数だけを出す。 <sub>`verification status band`</sub>
 - 計算していなければ帯を出さない。 <sub>`simulation status band`</sub>
 - 計算できなかったときは、赤い帯に理由を出す。 <sub>`simulation status band`</sub>
 - 図面を変更したあとは「未実行」にする。 <sub>`simulation status band`</sub>
@@ -6115,6 +6142,9 @@
 ### verification
 
 - 検証を実行すると指摘を取得してパネルを開き、エラー、警告、情報、未評価の件数を数える <sub>`verification store`</sub>
+- 検査の項目数と、一部だけ近似計算かどうかを結果から受け取る <sub>`verification store`</sub>
+- シートの絞り込みは、全シートの結果では再検証せずに切り替える <sub>`verification store`</sub>
+- 1シートの結果で別のシートを選ぶと、全シートを検証し直してから絞り込む <sub>`verification store`</sub>
 - 知らない重さの指摘は「情報」の件数に入る <sub>`verification store`</sub>
 - 計算の前提、計算の失敗、近似計算の知らせは行にも件数にも入れない <sub>`verification store`</sub>
 - 計算済みで指摘がなければ合格とする。情報だけの指摘は合格を妨げない <sub>`verification store`</sub>

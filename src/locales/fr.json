@@ -1821,7 +1821,6 @@
     "conditionInvalid": "Écrivez REF.ATTR=VALEUR ou short RÉSEAU",
     "clearConditions": "Retirer toutes les conditions",
     "findings": "Dépassements de calibre",
-    "noFindings": "Rien ne dépasse son calibre",
     "showOnDrawing": "Afficher sur le plan",
     "stale": "Le plan a changé. Relancez pour mettre à jour",
     "details": "Sélection",
@@ -1878,7 +1877,24 @@
     "openSwitchChip": "Ouvert {reference}",
     "autoOperatedChip": "{reference} (actionné par la bobine)",
     "conditionHintAll": "p. ex. M1.current_a=40 / operate K1 / open SW1 / short P24",
-    "conditionInvalidAll": "Saisissez « REF.ATTRIBUT=VALEUR », « operate REF », « open REF » ou « short NET »."
+    "conditionInvalidAll": "Saisissez « REF.ATTRIBUT=VALEUR », « operate REF », « open REF » ou « short NET ».",
+    "columns": {
+      "reference": "Repère",
+      "part": "Composant",
+      "rating": "Valeur assignée",
+      "judgement": "Résultat"
+    },
+    "none": "Aucun",
+    "withinRating": "Dans la valeur assignée",
+    "ratingAtLeast": "{volts} V ou plus",
+    "unjudged": "Non évalué : {reason}",
+    "noDevices": "Aucun composant avec une valeur assignée à vérifier.",
+    "cable": "Câble",
+    "reasons": {
+      "no_current": "La valeur du courant n’est pas saisie.",
+      "no_rating": "Aucune valeur assignée à comparer n’est saisie.",
+      "not_in_circuit": "Non raccordé à un circuit, ou hors du calcul."
+    }
   },
   "verification": {
     "title": "Vérification",
@@ -1977,15 +1993,35 @@
       "notRun": "Non exécuté",
       "staleText": "Le plan a été modifié et n'a pas été vérifié depuis. Dernier résultat : erreurs {error}, avertissements {warning} ({time}).",
       "solveFailed": "Vérification électrique : échec du calcul",
-      "approxFallback": "Les courants et les tensions sont évalués par un calcul approché.",
+      "approxFallback": "Le calcul du circuit a échoué. Vérifiez le raccordement des alimentations et des charges. Le courant et la tension sont évalués par approximation.",
       "approxTitle": "Vérification électrique : approchée",
       "noSolver": "Le programme de calcul (ngspice) est introuvable : les courants et les tensions sont évalués par un calcul approché.",
       "passed": "Aucun problème détecté",
       "nothingToSolve": "Exécuté le {time}. Aucun courant ni tension à calculer.",
       "notEvaluated": "Vérification électrique : non évaluée",
       "solved": "Vérification électrique : calculée",
-      "ranAt": "Exécuté le {time}."
-    }
+      "ranAt": "Exécuté le {time}.",
+      "deckFailed": "{reason} Le courant et la tension sont évalués par approximation.",
+      "passedChecks": "Exécuté le {time}. Contrôles du dessin : {drawing}. Contrôles électriques : {electrical}. Non évalués : 0.",
+      "ranAtChecks": "Exécuté le {time}. Contrôles du dessin : {drawing}. Contrôles électriques : {electrical}.",
+      "nothingToSolveChecks": "Exécuté le {time}. Contrôles du dessin : {drawing}. Non évalués : 0. Aucun courant ni aucune tension à calculer."
+    },
+    "severity": {
+      "error": "Erreurs",
+      "warning": "Avertissements",
+      "info": "Informations"
+    },
+    "columns": {
+      "where": "Feuille et zone",
+      "content": "Description"
+    },
+    "wholeDrawing": "Tout le dessin",
+    "allSheets": "Toutes les feuilles",
+    "sheetFilter": "Feuille affichée",
+    "noneOnSheet": "Aucun signalement sur cette feuille.",
+    "notByCircuit": "{count} contrôles électriques n’ont pas été évalués par le calcul du circuit. Une approximation est utilisée.",
+    "notByCircuitPartial": "Certains circuits n’ont pas été évalués par le calcul du circuit. Une approximation est utilisée.",
+    "notByCircuitAll": "Les contrôles électriques n’ont pas été évalués par le calcul du circuit. Une approximation est utilisée."
   },
   "ui": {
     "welcome": "W : fil / Suppr : supprimer / Cmd+Z : annuler / F : ajuster la feuille",

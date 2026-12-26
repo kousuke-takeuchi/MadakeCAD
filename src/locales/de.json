@@ -1821,7 +1821,6 @@
     "conditionInvalid": "Schreiben Sie REF.ATTR=WERT oder short NETZ",
     "clearConditions": "Alle Bedingungen entfernen",
     "findings": "Bemessungsüberschreitungen",
-    "noFindings": "Nichts überschreitet seine Bemessung",
     "showOnDrawing": "Im Plan anzeigen",
     "stale": "Der Plan hat sich geändert. Zum Aktualisieren erneut ausführen",
     "details": "Auswahl",
@@ -1878,7 +1877,24 @@
     "openSwitchChip": "Offen {reference}",
     "autoOperatedChip": "{reference} (durch Spule betätigt)",
     "conditionHintAll": "z. B. M1.current_a=40 / operate K1 / open SW1 / short P24",
-    "conditionInvalidAll": "Geben Sie „REF.ATTR=WERT“, „operate REF“, „open REF“ oder „short NETZ“ ein."
+    "conditionInvalidAll": "Geben Sie „REF.ATTR=WERT“, „operate REF“, „open REF“ oder „short NETZ“ ein.",
+    "columns": {
+      "reference": "Betriebsmittelkennzeichen",
+      "part": "Bauteil",
+      "rating": "Bemessungswert",
+      "judgement": "Bewertung"
+    },
+    "none": "Keine",
+    "withinRating": "Innerhalb des Bemessungswerts",
+    "ratingAtLeast": "{volts} V oder mehr",
+    "unjudged": "Nicht bewertet: {reason}",
+    "noDevices": "Es gibt keine Bauteile mit zu prüfendem Bemessungswert.",
+    "cable": "Kabel",
+    "reasons": {
+      "no_current": "Es ist kein Stromwert eingetragen.",
+      "no_rating": "Es ist kein Bemessungswert zum Vergleich eingetragen.",
+      "not_in_circuit": "Nicht an einen Stromkreis angeschlossen oder nicht Teil der Berechnung."
+    }
   },
   "verification": {
     "title": "Prüfung",
@@ -1977,15 +1993,35 @@
       "notRun": "Nicht ausgeführt",
       "staleText": "Die Zeichnung wurde geändert und seitdem nicht geprüft. Letztes Ergebnis: Fehler {error}, Warnungen {warning} ({time}).",
       "solveFailed": "Elektrische Prüfung: Berechnung fehlgeschlagen",
-      "approxFallback": "Ströme und Spannungen werden mit einer Näherungsrechnung beurteilt.",
+      "approxFallback": "Die Schaltungsberechnung ist fehlgeschlagen. Prüfen Sie den Anschluss der Quellen und Verbraucher. Strom und Spannung werden näherungsweise bewertet.",
       "approxTitle": "Elektrische Prüfung: Näherung",
       "noSolver": "Das Berechnungsprogramm (ngspice) wurde nicht gefunden. Ströme und Spannungen werden mit einer Näherungsrechnung beurteilt.",
       "passed": "Keine Probleme gefunden",
       "nothingToSolve": "Ausgeführt am {time}. Es gibt keine Ströme oder Spannungen zu berechnen.",
       "notEvaluated": "Elektrische Prüfung: nicht bewertet",
       "solved": "Elektrische Prüfung: berechnet",
-      "ranAt": "Ausgeführt am {time}."
-    }
+      "ranAt": "Ausgeführt am {time}.",
+      "deckFailed": "{reason} Strom und Spannung werden näherungsweise bewertet.",
+      "passedChecks": "Ausgeführt am {time}. Zeichnungsprüfungen: {drawing}. Elektrische Prüfungen: {electrical}. Nicht bewertet: 0.",
+      "ranAtChecks": "Ausgeführt am {time}. Zeichnungsprüfungen: {drawing}. Elektrische Prüfungen: {electrical}.",
+      "nothingToSolveChecks": "Ausgeführt am {time}. Zeichnungsprüfungen: {drawing}. Nicht bewertet: 0. Es gibt keinen Strom und keine Spannung zu berechnen."
+    },
+    "severity": {
+      "error": "Fehler",
+      "warning": "Warnungen",
+      "info": "Hinweise"
+    },
+    "columns": {
+      "where": "Blatt und Zone",
+      "content": "Beschreibung"
+    },
+    "wholeDrawing": "Gesamte Zeichnung",
+    "allSheets": "Alle Blätter",
+    "sheetFilter": "Angezeigtes Blatt",
+    "noneOnSheet": "Keine Meldungen auf diesem Blatt.",
+    "notByCircuit": "{count} elektrische Prüfungen wurden nicht durch die Schaltungsberechnung bewertet. Es wird eine Näherung verwendet.",
+    "notByCircuitPartial": "Einige Stromkreise wurden nicht durch die Schaltungsberechnung bewertet. Es wird eine Näherung verwendet.",
+    "notByCircuitAll": "Die elektrischen Prüfungen wurden nicht durch die Schaltungsberechnung bewertet. Es wird eine Näherung verwendet."
   },
   "ui": {
     "welcome": "W: Leitung / Entf: Löschen / Cmd+Z: Rückgängig / F: Blatt einpassen",

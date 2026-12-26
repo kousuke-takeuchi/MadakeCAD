@@ -1,7 +1,7 @@
 ---
 id: TC-SIM-010
 title: 定格超過がないときの表示を確認できる
-objective: 超過がないときのメッセージを確認する
+objective: 定格のない部品が合格と表示されないことを確認する
 priority: low
 platforms: [macos, windows, linux]
 howto: how-to/simulation/ratings
@@ -19,6 +19,6 @@ howto: how-to/simulation/ratings
 ［シミュレーション (DC動作点)］が表示され、「計算済み」と表示される
 
 ## Step
-［定格超過］の欄を確認する
+表の［判定］の列と見出しを確認する
 ## Expect
-［定格を超えた所はありません］が表示される
+直流電源とランプの行に「未評価: 比べる定格が入力されていません。」が表示され、「定格内」は表示されない。見出しに［定格超過］のボタンはない

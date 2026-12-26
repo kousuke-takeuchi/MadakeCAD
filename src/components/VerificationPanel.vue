@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// 検証結果パネル (デザイン: MadakeCAD.pen「検証結果パネル」)。
-// 作図領域下部にドッキングし、行クリックで該当エンティティを選択+ズームする。
-import { CircleDashed, X } from "lucide-vue-next";
+// 検証結果パネル (デザイン: design/opendesign/screens/06-results.html)。
+// 見出し: 区分の件数 (押すと絞り込み)、シートの絞り込み、再検証。状態の帯の下に「区分・シートと位置・内容」の一覧。
+// 行クリックで該当エンティティを選択+ズームする。
+import { CircleDashed, CircleX, Info, TriangleAlert, X } from "lucide-vue-next";
 import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Diagnostic } from "../ipc";
@@ -9,8 +10,9 @@ import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useVerificationStore } from "../stores/verification";
 import { useSeverityFilter } from "../composables/severityFilter";
-import { classOf, FINDING_CLASSES } from "../stores/severity";
-import { diagnosticTitle, severityMark } from "./diagnosticText";
+import { classOf, countClasses, FINDING_CLASSES, type FindingClass } from "../stores/severity";
+import { diagnosticTitle } from "./diagnosticText";
+import { diagnosticPlace, onSheet } from "./resultTables";
 import SolveBand from "./SolveBand.vue";
 import { verificationBand } from "./solveBand";
 
@@ -19,11 +21,34 @@ const store = useDocumentStore();
 const { t } = useI18n();
 const controller = inject<EditorController>("controller")!;
 
+const icons = { error: CircleX, warning: TriangleAlert, info: Info, unevaluated: CircleDashed };
+function classLabel(c: FindingClass): string {
+  return c === "unevaluated" ? t("verification.unevaluated") : t(`verification.severity.${c}`);
+}
+
+/** シートの絞り込みを通った指摘。件数の印はこの中を数える。 */
+const shown = computed(() => onSheet(verification.diagnostics, verification.sheetFilter, store.project));
+const counts = computed(() => countClasses(shown.value));
 /** 件数の印を押すと、その重さの行を隠す。再検証すると解除する。 */
 const { hidden, toggleSeverity, rows, hiddenCount } = useSeverityFilter(
-  () => verification.diagnostics,
+  () => shown.value,
   () => verification.diagnostics,
 );
+
+/** 回路計算が失敗したときに、回路計算で評価していないことを知らせる行。 */
+const notByCircuit = computed(() => {
+  if (verification.solve?.state !== "failed" || verification.stale) return "";
+  if (verification.partial) return t("verification.notByCircuitPartial");
+  const count = verification.checks?.electrical;
+  return count ? t("verification.notByCircuit", { count }) : t("verification.notByCircuitAll");
+});
+
+/** 最後にクリックした行。 */
+const picked = ref<Diagnostic | null>(null);
+
+function onSheetSelect(e: Event) {
+  void verification.filterSheet((e.target as HTMLSelectElement).value || null);
+}
 
 const band = computed(() => verificationBand(verification));
 /** 帯の下の「計算の前提」と「詳細」。新しい結果では閉じる。 */
@@ -37,13 +62,13 @@ watch(
   },
 );
 
-/** 開いていないシートの指摘には、シート名を添える。 */
-function otherSheetName(d: Diagnostic): string {
-  if (d.sheet_id === store.activeSheet?.id) return "";
+/** 位置の欄の補足 (シート名)。 */
+function sheetName(d: Diagnostic): string {
   return store.project?.sheets.find((s) => s.id === d.sheet_id)?.name ?? "";
 }
 
 function pick(d: Diagnostic) {
+  picked.value = d;
   if (d.sheet_id !== store.activeSheetId) store.activeSheetId = d.sheet_id;
   controller.reveal(d.entity_ids);
 }
@@ -55,15 +80,26 @@ function pick(d: Diagnostic) {
       <span class="title">{{ t("verification.title") }}</span>
       <template v-for="sv in FINDING_CLASSES" :key="sv">
         <button
-          v-if="verification.counts[sv]"
+          v-if="counts[sv]"
           class="badge"
-          :class="[sv, { off: hidden.has(sv) }]"
+          :class="[sv, { off: hidden.has(sv), sel: !hidden.has(sv) }]"
           :aria-pressed="!hidden.has(sv)"
           :title="t('verification.filterHint')"
           @click="toggleSeverity(sv)"
-        >{{ sv === "unevaluated" ? t("verification.unevaluated") : severityMark(sv) }} {{ verification.counts[sv] }}</button>
+        ><component :is="icons[sv]" :size="10" />{{ classLabel(sv) }} {{ counts[sv] }}</button>
       </template>
       <span class="spacer" />
+      <select
+        v-if="verification.solve && store.project"
+        class="sheet-filter"
+        :value="verification.sheetFilter ?? ''"
+        :disabled="verification.running"
+        :aria-label="t('verification.sheetFilter')"
+        @change="onSheetSelect"
+      >
+        <option value="">{{ t("verification.allSheets") }}</option>
+        <option v-for="(s, i) in store.project.sheets" :key="s.id" :value="s.id">{{ i + 1 }}. {{ s.name }}</option>
+      </select>
       <button class="rerun" :disabled="verification.running" @click="verification.run(null)">
         {{ t(verification.stale ? "verification.runCheck" : "verification.rerun") }}
       </button>
@@ -80,16 +116,28 @@ function pick(d: Diagnostic) {
       <ul v-if="showAssumptions && verification.assumptions.length" class="note">
         <li v-for="(a, i) in verification.assumptions" :key="i">{{ a }}</li>
       </ul>
-      <button v-for="(d, i) in rows" :key="i" class="row" :data-code="d.code" @click="pick(d)">
+      <div v-if="rows.length || notByCircuit" class="cols">
+        <span class="mark" />
+        <span class="where">{{ t("verification.columns.where") }}</span>
+        <span>{{ t("verification.columns.content") }}</span>
+      </div>
+      <button v-for="(d, i) in rows" :key="i" class="row" :class="{ sel: d === picked }" :data-code="d.code" @click="pick(d)">
         <span class="mark" :class="classOf(d)">
-          <CircleDashed v-if="classOf(d) === 'unevaluated'" :size="12" :aria-label="t('verification.unevaluated')" />
-          <template v-else>{{ severityMark(d.severity) }}</template>
+          <component :is="icons[classOf(d)]" :size="12" :aria-label="classLabel(classOf(d))" />
         </span>
-        <span class="summary">{{ diagnosticTitle(d.code, t) }}</span>
-        <span class="msg">{{ d.message }}</span>
-        <span v-if="otherSheetName(d)" class="sheet">{{ otherSheetName(d) }}</span>
+        <span class="where" :title="sheetName(d)">{{ diagnosticPlace(d, store.project) ?? t("verification.wholeDrawing") }}</span>
+        <span class="content">
+          <span class="summary">{{ diagnosticTitle(d.code, t) }}</span>
+          <span class="msg">{{ d.message }}</span>
+        </span>
       </button>
+      <div v-if="notByCircuit" class="row static">
+        <span class="mark unevaluated"><CircleDashed :size="12" :aria-label="t('verification.unevaluated')" /></span>
+        <span class="where">{{ t("verification.wholeDrawing") }}</span>
+        <span class="content"><span class="msg">{{ notByCircuit }}</span></span>
+      </div>
       <div v-if="hiddenCount" class="hidden-note">{{ t("verification.filterHidden", { count: hiddenCount }) }}</div>
+      <div v-if="!shown.length && verification.diagnostics.length" class="hidden-note">{{ t("verification.noneOnSheet") }}</div>
     </div>
   </div>
 </template>
@@ -104,9 +152,11 @@ function pick(d: Diagnostic) {
   border-top: 1px solid var(--ribbon-line);
 }
 .head {
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   padding: 6px 10px;
   background: var(--palette-head);
 }
@@ -122,17 +172,30 @@ function pick(d: Diagnostic) {
   border-radius: 999px;
   padding: 1px 8px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
+.badge.sel { outline: 1.5px solid currentColor; }
 .badge.off { opacity: 0.4; }
 .badge.error { color: var(--err-fg); background: var(--err-bg); }
 .badge.warning { color: var(--warn-fg); background: var(--warn-bg); }
 .badge.info { color: var(--info-fg); background: var(--info-bg); }
 .badge.unevaluated { color: var(--ui-muted); background: var(--off-bg); }
-.mark.unevaluated { display: inline-flex; color: var(--off-fg); }
 .note { margin: 0; padding: 4px 10px; font-size: 10px; color: var(--ui-muted); border-bottom: 1px solid var(--ribbon-line); }
 ul.note { padding-left: 26px; }
 .note.mono { font-family: var(--mono-font); white-space: pre-wrap; }
 .spacer { flex: 1; }
+.sheet-filter {
+  max-width: 180px;
+  font-size: 10px;
+  padding: 1px 6px;
+  border: 1px solid var(--ribbon-line);
+  border-radius: 3px;
+  background: var(--input-bg);
+  color: var(--ui-text);
+}
 .rerun {
   border: none;
   background: transparent;
@@ -148,25 +211,31 @@ ul.note { padding-left: 26px; }
   display: flex;
   cursor: pointer;
 }
-.rows { overflow-y: auto; padding: 4px 0; }
-.row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: none;
-  background: transparent;
-  text-align: left;
-  padding: 4px 10px;
-  cursor: pointer;
+.rows { min-height: 0; overflow-y: auto; }
+.cols, .row { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 4px 10px; border: none; border-bottom: 1px solid var(--ribbon-line); text-align: left; }
+.cols {
+  position: sticky;
+  top: 0;
+  padding-block: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ui-placeholder);
+  background: var(--input-bg);
 }
+.row { background: transparent; cursor: pointer; }
 .row:hover { background: var(--hover-bg); }
-.mark { font-size: 11px; font-weight: 600; }
+.row.sel { background: var(--sel-blue); }
+.row.static { cursor: default; }
+.row.static:hover { background: transparent; }
+.mark { flex: none; width: 14px; display: inline-flex; padding-top: 1px; }
 .mark.error { color: var(--err-fg); }
 .mark.warning { color: var(--warn-fg); }
 .mark.info { color: var(--info-fg); }
-.summary { font-size: 11px; font-weight: 600; color: var(--ui-text); flex: none; }
-.msg { font-size: 11px; color: var(--ui-muted); }
+.mark.unevaluated { color: var(--off-fg); }
+.where { flex: none; width: 96px; }
+.row .where { font-family: var(--mono-font); font-size: 10px; color: var(--ui-muted); padding-top: 1px; }
+.content { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 8px; }
+.summary { font-size: 11px; font-weight: 600; color: var(--ui-text); }
+.msg { font-size: 11px; color: var(--ui-muted); overflow-wrap: anywhere; }
 .hidden-note { padding: 4px 10px; font-size: 10px; color: var(--ui-muted); }
-.sheet { margin-left: auto; flex: none; font-size: 10px; color: var(--ui-muted); }
 </style>

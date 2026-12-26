@@ -1,20 +1,19 @@
 <script setup lang="ts">
-// シミュレーション結果パネル (デザイン: MadakeCAD.pen「シミュレーション結果パネル」)。
-// 見出し: 定格超過の件数と「図面に重ねる」。条件バー: 置き換え・操作・開路・短絡のチップと入力。計算状態の帯と注意。
-// 本体: 定格超過 (重さで絞り込み、行クリックで選択+ズーム) と選択中の詳細。下端: すべての値 (ネット電圧・部品電流) の折りたたみ。
-import { ChevronDown, ChevronRight, CircleDashed, Copy, Layers, Pencil, Plus, Trash2, X } from "lucide-vue-next";
+// シミュレーション結果パネル (デザイン: design/opendesign/screens/06-results.html)。
+// 見出し: 計算ケースのチップ、定格超過と未評価の件数 (押すと絞り込み)、「図面に重ねる」。条件バー。計算状態の帯と注意。
+// 本体: 部品ごとの結果の表 (行クリックで選択+ズーム) と選択中の詳細。下端: すべての値 (ネット電圧・部品電流) の折りたたみ。
+import { ChevronDown, ChevronRight, CircleDashed, CircleX, Copy, Info, Layers, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-vue-next";
 import { computed, inject, ref, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
-import type { SimFinding } from "../ipc";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatProbe } from "../canvas/simOverlay";
 import { roleAttributes } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
-import { useSeverityFilter } from "../composables/severityFilter";
-import { classOf, FINDING_CLASSES } from "../stores/severity";
+import { isUnevaluated } from "../stores/severity";
 import { diagnosticTitle, severityMark } from "./diagnosticText";
+import { JUDGEMENT_FILTERS, simRows, type Judgement, type SimRow } from "./resultTables";
 import SolveBand from "./SolveBand.vue";
 import { simulationBand } from "./solveBand";
 
@@ -26,11 +25,26 @@ const controller = inject<EditorController>("controller")!;
 const draft = ref("");
 const invalid = ref(false);
 
-/** 定格超過の絞り込み。計算し直すと解除する。 */
-const { hidden, toggleSeverity, rows: visibleFindings, hiddenCount } = useSeverityFilter(
-  () => sim.findings,
-  () => sim.result,
-);
+const icons = { over: TriangleAlert, error: CircleX, warning: TriangleAlert, info: Info, unevaluated: CircleDashed };
+function judgementLabel(j: Exclude<Judgement, "ok">): string {
+  if (j === "unevaluated") return t("verification.unevaluated");
+  return j === "over" ? t("simulation.findings") : t(`verification.severity.${j}`);
+}
+const allRows = computed(() => (sim.result ? simRows(sim.result) : []));
+const counts = computed(() => {
+  const out: Record<Judgement, number> = { over: 0, error: 0, warning: 0, info: 0, unevaluated: 0, ok: 0 };
+  for (const r of allRows.value) out[r.judgement] += 1;
+  return out;
+});
+/** 件数の印で隠した区分。計算し直すと解除する。 */
+const hidden = ref(new Set<Judgement>());
+function toggleJudgement(j: Judgement) {
+  const next = new Set(hidden.value);
+  if (!next.delete(j)) next.add(j);
+  hidden.value = next;
+}
+const rows = computed(() => allRows.value.filter((r) => !hidden.value.has(r.judgement)));
+const hiddenCount = computed(() => allRows.value.length - rows.value.length);
 
 const band = computed(() =>
   simulationBand({
@@ -49,13 +63,12 @@ const warnings = computed(() => sim.result?.warnings ?? []);
 watch(
   () => sim.result,
   () => {
+    hidden.value = new Set();
     showAssumptions.value = false;
     showWarnings.value = warnings.value.length <= 3;
   },
   { immediate: true },
 );
-/** 定格超過なしと言えるか (情報だけなら言える)。 */
-const noOverRating = computed(() => sim.counts.error + sim.counts.warning + sim.counts.unevaluated === 0);
 
 /** ケースの名前の変更中の文字 (null = 変更していない) と、断られたときの印。 */
 const renaming = ref<string | null>(null);
@@ -66,10 +79,10 @@ async function commitRename() {
   renameRefused.value = !ok;
   if (ok) renaming.value = null;
 }
-function onCaseSelect(e: Event) {
-  const v = (e.target as HTMLSelectElement).value;
+function chooseCase(id: string | null) {
+  if ((sim.selectedCase?.id ?? null) === id) return;
   renaming.value = null;
-  sim.selectCase(v === "" ? null : v);
+  sim.selectCase(id);
 }
 
 /** 図面で選んだ部品 (値の編集の対象)。 */
@@ -148,9 +161,37 @@ async function add() {
   if (!invalid.value) draft.value = "";
 }
 
-function pick(f: SimFinding) {
+/** 最後にクリックした行。 */
+const picked = ref("");
+function pick(r: SimRow) {
+  picked.value = r.key;
   if (sim.sheetId && sim.sheetId !== store.activeSheetId) store.activeSheetId = sim.sheetId;
-  controller.reveal(f.entity_ids);
+  controller.reveal(r.entity_ids);
+}
+
+/** 部品の欄の文字。 */
+function partName(r: SimRow): string {
+  const e = store.project?.sheets.find((s) => s.id === sim.sheetId)?.entities[r.entity_ids[0]];
+  if (e?.kind === "symbol") {
+    const def = store.resolveInstance(e);
+    return def ? symbolName(def, locale.value) : t("simulation.unnamedPart");
+  }
+  if (e?.kind === "wire") return e.net ? `${t("simulation.wire")} ${e.net}` : t("simulation.wire");
+  if (e?.kind === "cable") return t("simulation.cable");
+  return t("simulation.none");
+}
+const fixed = (v: number | null, digits: number, unit: string) => (v === null ? null : `${v.toFixed(digits)} ${unit}`);
+function ratingText(r: SimRow): string | null {
+  if (r.rating === null) return null;
+  return r.ratingUnit === "V" ? t("simulation.ratingAtLeast", { volts: r.rating }) : `${r.rating} A`;
+}
+function cells(r: SimRow): (string | null)[] {
+  return [fixed(r.volts, 1, "V"), fixed(r.amps, 2, "A"), ratingText(r)];
+}
+/** 判定していない理由の文を出すか (指摘がすでに理由を述べていれば出さない)。 */
+function reasonText(r: SimRow): string {
+  if (!r.reason || r.findings.some((f) => isUnevaluated(f.code))) return "";
+  return t("simulation.unjudged", { reason: t(`simulation.reasons.${r.reason}`) });
 }
 </script>
 
@@ -169,19 +210,34 @@ function pick(f: SimFinding) {
         @keydown.enter="commitRename()"
         @keydown.esc="renaming = null"
       />
-      <select v-else class="case-select" :value="sim.selectedCase?.id ?? ''" @change="onCaseSelect">
-        <option value="">{{ t("simulation.normalCase") }}</option>
-        <option v-for="c in sim.cases" :key="c.id" :value="c.id">{{ c.name }}</option>
-      </select>
+      <span v-else class="cases">
+        <button class="case-chip" :class="{ on: !sim.selectedCase }" :aria-pressed="!sim.selectedCase" @click="chooseCase(null)">
+          {{ t("simulation.normalCase") }}
+        </button>
+        <button
+          v-for="c in sim.cases"
+          :key="c.id"
+          class="case-chip"
+          :class="{ on: sim.selectedCase?.id === c.id }"
+          :aria-pressed="sim.selectedCase?.id === c.id"
+          @click="chooseCase(c.id)"
+        >{{ c.name }}</button>
+      </span>
       <button class="icon" :title="t('simulation.newCase')" @click="sim.newCase()"><Plus :size="12" /></button>
       <button class="icon" :title="t('simulation.renameCase')" :disabled="!sim.selectedCase" @click="renaming = sim.selectedCase?.name ?? null"><Pencil :size="12" /></button>
       <button class="icon" :title="t('simulation.duplicateCase')" :disabled="!sim.selectedCase" @click="sim.duplicateCase()"><Copy :size="12" /></button>
       <button class="icon" :title="t('simulation.deleteCase')" :disabled="!sim.selectedCase" @click="sim.deleteCase()"><Trash2 :size="12" /></button>
       <span v-if="renameRefused" class="cond-error">{{ t("simulation.caseNameTaken") }}</span>
-      <span v-if="sim.counts.error" class="badge error">✗ {{ sim.counts.error }}</span>
-      <span v-if="sim.counts.warning" class="badge warning">⚠ {{ sim.counts.warning }}</span>
-      <span v-if="sim.counts.info" class="badge info">ℹ {{ sim.counts.info }}</span>
-      <span v-if="sim.counts.unevaluated" class="badge unevaluated">{{ t("verification.unevaluated") }} {{ sim.counts.unevaluated }}</span>
+      <template v-for="j in JUDGEMENT_FILTERS" :key="j">
+        <button
+          v-if="counts[j]"
+          class="badge"
+          :class="[j, { off: hidden.has(j), sel: !hidden.has(j) }]"
+          :aria-pressed="!hidden.has(j)"
+          :title="t('verification.filterHint')"
+          @click="toggleJudgement(j)"
+        ><component :is="icons[j]" :size="10" />{{ judgementLabel(j) }} {{ counts[j] }}</button>
+      </template>
       <button class="toggle" :class="{ on: sim.showOnDrawing }" @click="sim.toggleShowOnDrawing()">
         <Layers :size="11" />{{ t("simulation.showOnDrawing") }}
       </button>
@@ -233,26 +289,50 @@ function pick(f: SimFinding) {
     </div>
     <div v-if="sim.error" class="no-result">{{ t("simulation.noResult") }}</div>
     <div v-else-if="sim.result" class="body">
-      <div class="col findings">
-        <div class="col-head pad">
-          {{ t("simulation.findings") }}
-          <button
-            v-for="sv in FINDING_CLASSES"
-            :key="sv"
-            class="filter"
-            :class="[sv, { off: hidden.has(sv) }]"
-            @click="toggleSeverity(sv)"
-          >{{ sv === "unevaluated" ? t("verification.unevaluated") : severityMark(sv) }} {{ sim.counts[sv] }}</button>
-        </div>
-        <div v-if="noOverRating" class="ok-note pad">{{ t("simulation.noFindings") }}</div>
-        <button v-for="(f, i) in visibleFindings" :key="f.code + ':' + f.reference + ':' + f.entity_ids.join(',') + ':' + i" class="finding" :data-code="f.code" @click="pick(f)">
-          <span class="mark" :class="classOf(f)">
-            <CircleDashed v-if="classOf(f) === 'unevaluated'" :size="12" :aria-label="t('verification.unevaluated')" />
-            <template v-else>{{ severityMark(f.severity) }}</template>
-          </span>
-          <span class="summary">{{ diagnosticTitle(f.code, t) }}</span>
-          <span class="msg">{{ f.message }}</span>
-        </button>
+      <div class="col results">
+        <div v-if="!allRows.length" class="hint pad">{{ t("simulation.noDevices") }}</div>
+        <table v-else class="tbl">
+          <thead>
+            <tr>
+              <th class="mark-col" />
+              <th>{{ t("simulation.columns.reference") }}</th>
+              <th>{{ t("simulation.columns.part") }}</th>
+              <th class="num">{{ t("simulation.voltages") }}</th>
+              <th class="num">{{ t("simulation.current") }}</th>
+              <th class="num">{{ t("simulation.columns.rating") }}</th>
+              <th>{{ t("simulation.columns.judgement") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="r in rows"
+              :key="r.key"
+              class="result-row"
+              :class="{ sel: r.key === picked }"
+              :data-judgement="r.judgement"
+              tabindex="0"
+              @click="pick(r)"
+              @keydown.enter="pick(r)"
+            >
+              <td class="mark-col">
+                <span v-if="r.judgement !== 'ok'" class="mark" :class="r.judgement">
+                  <component :is="icons[r.judgement]" :size="12" :aria-label="judgementLabel(r.judgement)" />
+                </span>
+              </td>
+              <td class="mono" :class="{ dim: !r.reference }">{{ r.reference || t("simulation.none") }}</td>
+              <td>{{ partName(r) }}</td>
+              <td v-for="(value, i) in cells(r)" :key="i" class="num mono" :class="{ dim: value === null }">{{ value ?? t("simulation.none") }}</td>
+              <td class="verdict">
+                <span v-if="r.judgement === 'ok'" class="ok-note">{{ t("simulation.withinRating") }}</span>
+                <span v-for="(f, i) in r.findings" :key="i" class="finding" :data-code="f.code">
+                  <span class="summary">{{ diagnosticTitle(f.code, t) }}</span>
+                  <span class="msg">{{ f.message }}</span>
+                </span>
+                <span v-if="reasonText(r)" class="msg">{{ reasonText(r) }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
         <div v-if="hiddenCount" class="hint pad">{{ t("verification.filterHidden", { count: hiddenCount }) }}</div>
       </div>
       <div class="col details left-border">
@@ -329,13 +409,26 @@ function pick(f: SimFinding) {
   border-top: 1px solid var(--ribbon-line);
 }
 .head {
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   padding: 6px 10px;
   background: var(--palette-head);
 }
 .title { font-size: 11px; font-weight: 600; color: var(--ui-text); }
+.cases { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.case-chip {
+  font-size: 10px;
+  padding: 2px 8px;
+  border: 1px solid var(--ribbon-line);
+  border-radius: 3px;
+  background: var(--input-bg);
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+.case-chip.on { background: var(--sel-blue); border-color: var(--acad-blue); color: var(--ui-text); font-weight: 600; }
 .chip {
   font-family: var(--mono-font);
   font-size: 10px;
@@ -346,7 +439,11 @@ function pick(f: SimFinding) {
   padding: 1px 8px;
 }
 .chip.open { color: var(--warn-fg); background: var(--warn-bg); }
-.badge { font-size: 10px; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; border: none; font-size: 10px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; cursor: pointer; }
+span.badge { cursor: default; }
+.badge.sel { outline: 1.5px solid currentColor; }
+.badge.off { opacity: 0.4; }
+.badge.over { color: var(--warn-fg); background: var(--warn-bg); }
 .badge.error { color: var(--err-fg); background: var(--err-bg); }
 .badge.warning { color: var(--warn-fg); background: var(--warn-bg); }
 .badge.info { color: var(--info-fg); background: var(--info-bg); }
@@ -385,7 +482,7 @@ function pick(f: SimFinding) {
 .cond-chip.short { color: var(--err-fg); background: var(--err-bg); }
 .cond-chip.open, .cond-chip.open_switch { color: var(--warn-fg); background: var(--warn-bg); }
 .cond-chip.missing { color: var(--ui-muted); background: var(--hover-bg); opacity: 0.7; }
-.case-select, .case-rename {
+.case-rename {
   font-size: 10px;
   font-weight: 600;
   padding: 1px 6px;
@@ -431,16 +528,15 @@ function pick(f: SimFinding) {
 .warnings { padding: 3px 10px; }
 .warnings-head { display: flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 0; font-size: 10px; font-weight: 600; color: var(--warn-fg); cursor: pointer; }
 .warning-line { display: flex; gap: 6px; }
-.badge.unevaluated, .filter.unevaluated { color: var(--ui-muted); background: var(--off-bg); }
-.mark.unevaluated { display: inline-flex; color: var(--off-fg); }
+.badge.unevaluated { color: var(--ui-muted); background: var(--off-bg); }
 .body { display: flex; overflow-y: auto; }
-/* 指摘の一覧は見出しと3行分より小さくしない (収まらないときはパネルがスクロールする) */
-.body:not(.all) { min-height: 88px; }
+/* 表は見出しと3行分より小さくしない (収まらないときはパネルがスクロールする)。狭いときは詳細が表の下に回る */
+.body:not(.all) { min-height: 88px; flex-wrap: wrap; align-content: flex-start; }
 .col { padding: 6px 10px; display: flex; flex-direction: column; gap: 3px; }
 .col.nets { flex: none; width: 210px; }
 .col.parts { flex: none; width: 230px; }
-.col.findings { flex: 1; padding: 6px 0; gap: 0; min-width: 0; }
-.col.details { flex: none; width: 300px; }
+.col.results { flex: 1 1 460px; padding: 0; gap: 0; min-width: 0; overflow-x: auto; }
+.col.details { flex: 1 0 240px; max-width: 100%; }
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -455,11 +551,6 @@ function pick(f: SimFinding) {
   background: var(--hover-bg);
 }
 .toggle.on { color: var(--acad-blue); background: var(--info-bg); }
-.filter { border: none; border-radius: 999px; padding: 0 6px; margin-left: 6px; font-size: 9px; font-weight: 600; cursor: pointer; }
-.filter.error { color: var(--err-fg); background: var(--err-bg); }
-.filter.warning { color: var(--warn-fg); background: var(--warn-bg); }
-.filter.info { color: var(--info-fg); background: var(--info-bg); }
-.filter.off { opacity: 0.4; }
 .name { font-size: 12px; font-weight: 600; }
 .label { font-size: 10px; color: var(--ui-muted); }
 .hint { font-size: 10px; color: var(--ui-muted); }
@@ -487,22 +578,34 @@ function pick(f: SimFinding) {
 .mono { font-family: var(--mono-font); font-size: 11px; color: var(--ui-text); }
 .mono.strong { font-weight: 600; }
 .mono.dim { color: var(--ui-muted); font-size: 10px; }
-.finding {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: none;
-  background: transparent;
+.tbl { width: 100%; border-collapse: collapse; font-size: 11px; color: var(--ui-text); background: var(--card-bg); }
+.tbl th {
+  position: sticky;
+  top: 0;
+  padding: 3px 8px;
   text-align: left;
-  padding: 3px 10px;
-  cursor: pointer;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ui-placeholder);
+  background: var(--input-bg);
+  border-bottom: 1px solid var(--ribbon-line);
 }
-.finding:hover { background: var(--hover-bg); }
-.mark { font-size: 11px; font-weight: 600; }
+.tbl td { padding: 3px 8px; vertical-align: top; border-bottom: 1px solid var(--ribbon-line); }
+.tbl th.num, .tbl td.num { text-align: right; white-space: nowrap; }
+.tbl .mark-col { width: 14px; padding-right: 0; }
+.tbl td.mono.dim { color: var(--ui-muted); }
+.result-row { cursor: pointer; }
+.result-row:hover { background: var(--hover-bg); }
+.result-row.sel { background: var(--sel-blue); }
+.verdict { min-width: 160px; overflow-wrap: anywhere; }
+.finding { display: block; }
+.mark { display: inline-flex; }
+.mark.over, .mark.warning { color: var(--warn-fg); }
 .mark.error { color: var(--err-fg); }
-.mark.warning { color: var(--warn-fg); }
 .mark.info { color: var(--info-fg); }
-.summary { font-size: 11px; font-weight: 600; color: var(--ui-text); flex: none; }
-.msg { font-size: 11px; color: var(--ui-muted); }
+.mark.unevaluated { color: var(--off-fg); }
+.warning-line .mark { font-size: 11px; font-weight: 600; }
+.summary { font-weight: 600; margin-right: 8px; }
+.msg { color: var(--ui-muted); }
 </style>
