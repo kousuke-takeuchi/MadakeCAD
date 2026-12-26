@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5691 specification clauses** across 6 areas.
+**5707 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2942,6 +2942,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - AI settings endpoints persist changes and apply them to the agent manager. <sub>`settings_endpoints_persist_and_apply`</sub>
 - DELETE /agent/conversations/{id} deletes one conversation of a saved project from the list and from its history file, without saving the project. <sub>`delete_one_conversation_updates_the_history_file`</sub>
 - After deleting all conversations of an opened project, saving and reopening it does not bring them back. <sub>`deleted_conversations_stay_deleted_after_save_and_reopen`</sub>
+- After a drawing is restored for its original file, deleting a conversation also removes it from the history beside that file. <sub>`deleting_after_a_restore_reaches_the_history_file_of_the_original`</sub>
+- Restoring a drawing that was never saved starts without conversations, and a history file of the previous project is left alone. <sub>`restoring_an_unsaved_drawing_starts_without_conversations`</sub>
 - Saving over a copy made before a delete, with no conversation left, does not keep the deleted conversation in that copy. <sub>`saving_with_no_conversation_drops_deleted_ones_from_an_existing_history`</sub>
 - A web page of another origin cannot delete conversations. <sub>`delete_from_a_foreign_origin_is_403`</sub>
 
@@ -4811,6 +4813,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - has no delete-all link without conversations <sub>`chat history popup`</sub>
 - offers to open or delete the conversation <sub>`chat history context menu`</sub>
 - offers only to open a conversation that is answering <sub>`chat history context menu`</sub>
+- closes on Esc <sub>`chat history context menu`</sub>
 - names the conversation and says it cannot be undone <sub>`chat delete confirmation`</sub>
 - shows how many conversations a delete-all removes <sub>`chat delete confirmation`</sub>
 - says which conversations a delete-all keeps <sub>`chat delete confirmation`</sub>
@@ -5262,12 +5265,24 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - opens when the user opens the agent <sub>`opening a collapsed left panel`</sub>
 - stays collapsed, and stays saved as collapsed, when the sheet changes <sub>`opening a collapsed left panel`</sub>
 
+### partModelRow
+
+- reads the part when it is shown and when the part number changes <sub>`when the 3D model row is read again`</sub>
+- reads the part again when the window gets the focus <sub>`when the 3D model row is read again`</sub>
+- reads the part again after the agent changed the parts database <sub>`when the 3D model row is read again`</sub>
+- stops reading once the row is gone <sub>`when the 3D model row is read again`</sub>
+
 ### popover
 
 - opens at the bottom left of the button <sub>`position of a popup fixed to the screen`</sub>
 - moves left so that it does not leave the right edge of the screen <sub>`position of a popup fixed to the screen`</sub>
 - stays inside the left edge when the button is partly scrolled out <sub>`position of a popup fixed to the screen`</sub>
+- opens at the pointer when it fits <sub>`position of a menu opened at the pointer`</sub>
+- moves inside near the right and bottom edges <sub>`position of a menu opened at the pointer`</sub>
+- stays at the top left when the screen is smaller than the menu <sub>`position of a menu opened at the pointer`</sub>
 - closes on Esc <sub>`closing a popup`</sub>
+- leaves Esc to a menu opened on top and closes on the next one <sub>`closing a popup`</sub>
+- closes only the popup when it was opened inside a dialog <sub>`closing a popup`</sub>
 - closes a popup fixed to the screen when the window is resized <sub>`closing a popup`</sub>
 - keeps a popup that moves with its button open when the window is resized <sub>`closing a popup`</sub>
 
@@ -5358,6 +5373,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - builds the reply as blocks in the order they happened, joining runs of one kind and timing the thinking <sub>`chat store: applyAgentEvent`</sub>
 - messages loaded from the conversation list keep their blocks and tool results, dropping block kinds it does not know <sub>`chat store: applyAgentEvent`</sub>
 - duplicate tool starts with the same id are ignored <sub>`chat store: applyAgentEvent`</sub>
+- signals a change of the parts database when the agent registers or deletes a part <sub>`chat store: applyAgentEvent`</sub>
 - tool completions without an id match the running chip of the same name <sub>`chat store: applyAgentEvent`</sub>
 - an error event marks the message and stops streaming <sub>`chat store: applyAgentEvent`</sub>
 - turn_applied records the revision range and marks the turn applied <sub>`chat store: applyAgentEvent`</sub>
@@ -5430,6 +5446,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - drops late events of a deleted conversation without recreating it <sub>`chat store: deleting conversations`</sub>
 - does not bring a conversation back from a list requested before the delete <sub>`chat store: deleting conversations`</sub>
 - keeps the conversation and shows an error toast when the delete fails <sub>`chat store: deleting conversations`</sub>
+- keeps the original text of an unknown delete failure for the message list <sub>`chat store: deleting conversations`</sub>
+- says that an answering conversation cannot be deleted when it starts answering during the confirmation <sub>`chat store: deleting conversations`</sub>
 - deletes nothing when the confirmation is closed <sub>`chat store: deleting conversations`</sub>
 
 ### chatAttachments
@@ -5477,6 +5495,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - warns with a toast when the frame template catalogue cannot be read <sub>`document store: 図枠テンプレートの解決`</sub>
 - shows no toast when the frame template catalogue loads <sub>`document store: 図枠テンプレートの解決`</sub>
 - reports a failed symbol reload with a toast and keeps the current list <sub>`document store: 図枠テンプレートの解決`</sub>
+- keeps the original error of a failed list for the message list <sub>`document store: 図枠テンプレートの解決`</sub>
 - replaces the symbol list without a toast when the reload succeeds <sub>`document store: 図枠テンプレートの解決`</sub>
 - resolves the frame template the project has chosen <sub>`document store: 図枠テンプレートの解決`</sub>
 - falls back to the bundled JIS A3 frame when the project names none <sub>`document store: 図枠テンプレートの解決`</sub>
@@ -5491,8 +5510,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps showing the same sheet after a reload when it still exists, and drops vanished items from the selection <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - does not apply an older notice on top of the reloaded drawing <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - enables undo after an edit made by the AI or an outside tool arrives <sub>`document store: 版番号の抜けと履歴の状態`</sub>
-- disables redo after an outside edit clears the redo history <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - closes the wire part table when the project is replaced from outside <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- disables redo after an outside edit clears the redo history <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - follows an undo made by an outside tool <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - does not ask for the history again when a notice it already applied arrives twice <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - keeps the newest history state when an older answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>

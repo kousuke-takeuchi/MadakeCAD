@@ -125,14 +125,11 @@ pub(crate) struct Restored {
 #[tauri::command]
 pub(crate) fn restore_staged(state: State<AppState>) -> Result<Restored, String> {
     let (project, original) = STAGED.lock().unwrap().take().ok_or("nothing to restore")?;
-    state.agent.cancel_all();
-    let patch = state.doc.engine.lock().unwrap().replace_project(project);
-    let _ = state.doc.patches.send(patch.clone());
-    state.agent.set_conversations(
-        original
-            .as_deref()
-            .map(madake_mcp::agent::load_chat_beside)
-            .unwrap_or_default(),
+    let patch = madake_mcp::agent::restore_project_with_chat(
+        &state.doc,
+        &state.agent,
+        project,
+        original.as_deref(),
     );
     Ok(Restored {
         patch,

@@ -786,6 +786,43 @@ async fn deleted_conversations_stay_deleted_after_save_and_reopen() {
     assert!(agent.conversations().is_empty());
 }
 
+/// After a drawing is restored for its original file, deleting a conversation also removes it from the history beside that file.
+/// 自動保存やバックアップから図面を復元したあとに会話を削除すると、元のファイルの隣の履歴ファイルからも消える。
+#[tokio::test]
+async fn deleting_after_a_restore_reaches_the_history_file_of_the_original() {
+    let (doc, agent, router) = setup("fake_claude.sh");
+    let (a, b) = (one_turn(&router, &agent, "a").await, one_turn(&router, &agent, "b").await);
+    let path = temp_dir().join("p.mdkproj");
+    call(&router, "POST", "/api/v1/save", Some(json!({ "path": path }))).await;
+    agent.set_conversations(Vec::new());
+
+    let project = madake_core::Project::new("restored");
+    let patch = madake_mcp::agent::restore_project_with_chat(&doc, &agent, project, Some(&path));
+
+    assert_eq!(patch.revision, doc.engine.lock().unwrap().revision());
+    assert_eq!(doc.engine.lock().unwrap().project().name, "restored");
+    assert_eq!(agent.conversations().len(), 2);
+    let (status, body) = call(&router, "DELETE", &format!("/api/v1/agent/conversations/{a}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(saved_ids(&path), vec![b]);
+}
+
+/// Restoring a drawing that was never saved starts without conversations, and a history file of the previous project is left alone.
+/// 一度も保存していない図面を復元すると会話は空で始まり、前のプロジェクトの履歴ファイルは変わらない。
+#[tokio::test]
+async fn restoring_an_unsaved_drawing_starts_without_conversations() {
+    let (doc, agent, router) = setup("fake_claude.sh");
+    let a = one_turn(&router, &agent, "a").await;
+    let path = temp_dir().join("p.mdkproj");
+    call(&router, "POST", "/api/v1/save", Some(json!({ "path": path }))).await;
+
+    madake_mcp::agent::restore_project_with_chat(&doc, &agent, madake_core::Project::new("restored"), None);
+
+    assert!(agent.conversations().is_empty());
+    call(&router, "DELETE", "/api/v1/agent/conversations", None).await;
+    assert_eq!(saved_ids(&path), vec![a]);
+}
+
 /// Saving over a copy made before a delete, with no conversation left, does not keep the deleted conversation in that copy.
 /// 削除より前に作ったコピーへ会話が0件の状態で保存しても、削除した会話はコピーに残らない。
 #[tokio::test]

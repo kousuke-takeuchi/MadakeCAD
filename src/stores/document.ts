@@ -220,6 +220,7 @@ export const useDocumentStore = defineStore("document", {
           kind: "err",
           title: i18n.global.t("toast.symbolsLoadFailed"),
           body: errorText(e, "read"),
+          detail: String(e),
         });
       }
       return this.symbols;
@@ -241,6 +242,7 @@ export const useDocumentStore = defineStore("document", {
           kind: "warn",
           title: i18n.global.t("toast.frameTemplatesLoadFailed"),
           body: `${errorText(e, "read")} ${i18n.global.t("toast.frameTemplatesFallback")}`,
+          detail: String(e),
         });
         return { templates: [], issues: [] };
       }

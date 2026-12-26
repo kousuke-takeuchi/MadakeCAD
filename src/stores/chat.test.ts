@@ -21,6 +21,7 @@ import {
   conversationColor,
 } from "./chat";
 import { useDocumentStore } from "./document";
+import { usePartsStore } from "./parts";
 import { useToastsStore } from "./toasts";
 import { i18n } from "../i18n";
 import { agentColorAt } from "../canvas/theme";
@@ -219,6 +220,18 @@ describe("chat store: applyAgentEvent", () => {
     feed(store, [started, started]);
 
     expect(store.messages[0].tool_calls).toHaveLength(1);
+  });
+
+  // ja: エージェントが部品DBの部品を登録・削除すると、部品DBの変更を画面に知らせる。検索や失敗では知らせない
+  it("signals a change of the parts database when the agent registers or deletes a part", () => {
+    const store = useChatStore();
+    seed(store);
+    const parts = usePartsStore();
+    const finish = (tool: string, is_error = false): AgentEvent => ({ type: "tool_use_finished", id: "", tool, is_error });
+    feed(store, [finish("mcp__madakecad__search_parts"), finish("mcp__madakecad__upsert_part", true)]);
+    expect(parts.changes).toBe(0);
+    feed(store, [finish("mcp__madakecad__upsert_part"), finish("madakecad-delete_part")]);
+    expect(parts.changes).toBe(2);
   });
 
   // ja: id無しのtool_use_finishedは同名の実行中チップへ対応付けられる
@@ -1469,6 +1482,32 @@ describe("chat store: deleting conversations", () => {
       kind: "err",
       title: "会話を削除できませんでした",
       body: "会話の履歴ファイルに書き込めません。",
+    });
+  });
+
+  // ja: 理由の分からない失敗でも、元のエラーをメッセージの一覧で確認できる
+  it("keeps the original text of an unknown delete failure for the message list", async () => {
+    vi.spyOn(agentApi, "deleteConversation").mockRejectedValue(new Error("connection refused"));
+    const store = three();
+    store.requestDelete({ kind: "one", id: CONV });
+    await store.confirmDelete();
+    expect(useToastsStore().items[0]).toMatchObject({ kind: "err", detail: "Error: connection refused" });
+  });
+
+  // ja: 確認を表示している間に会話が応答を始めたら、削除せずに「応答中の会話は削除できません」と知らせる
+  it("says that an answering conversation cannot be deleted when it starts answering during the confirmation", async () => {
+    i18n.global.locale.value = "ja";
+    const del = vi.spyOn(agentApi, "deleteConversation").mockResolvedValue(undefined);
+    const store = three();
+    store.requestDelete({ kind: "one", id: CONV });
+    store.setRunning(CONV, true);
+    await store.confirmDelete();
+    expect(del).not.toHaveBeenCalled();
+    expect(ids(store)).toHaveLength(3);
+    expect(useToastsStore().items[0]).toMatchObject({
+      kind: "err",
+      title: "会話を削除できませんでした",
+      body: "応答中の会話は削除できません。",
     });
   });
 

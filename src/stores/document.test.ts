@@ -328,6 +328,16 @@ describe("document store: 図枠テンプレートの解決", () => {
     expect(toast.body).not.toContain("os error");
   });
 
+  // ja: 一覧の読み込みに失敗したトーストは、元のエラーをメッセージの一覧用に持つ
+  it("keeps the original error of a failed list for the message list", async () => {
+    const store = useDocumentStore();
+    vi.spyOn(ipc, "listSymbols").mockRejectedValue(new Error("bad symbol file"));
+    vi.spyOn(ipc, "listFrameTemplates").mockRejectedValue(new Error("bad frame file"));
+    await store.reloadSymbols();
+    await store.loadFrameTemplates();
+    expect(useToastsStore().items.map((t) => t.detail)).toEqual(["Error: bad symbol file", "Error: bad frame file"]);
+  });
+
   // ja: シンボルの一覧を読み直せたときは、新しい一覧に替わり、トーストは出ない
   it("replaces the symbol list without a toast when the reload succeeds", async () => {
     const store = useDocumentStore();
@@ -555,16 +565,6 @@ describe("document store: 版番号の抜けと履歴の状態", () => {
     return (patch: import("../ipc").Patch) => handler!(patch);
   }
 
-  // ja: AIや外部ツールが編集すると、やり直しの履歴は消えるので「やり直し」は使えなくなる
-  it("disables redo after an outside edit clears the redo history", async () => {
-    const store = useDocumentStore();
-    const notify = await bootstrapped(store, true, true);
-    expect(store.canRedo).toBe(true);
-    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 1, can_undo: true, can_redo: false });
-    notify({ revision: 1, ops: [] });
-    await flush();
-    expect(store.canRedo).toBe(false);
-  });
   // ja: 画面の外からプロジェクトが入れ替わると、前のプロジェクトの表を開いている電線品番表のダイアログは閉じる
   it("closes the wire part table when the project is replaced from outside", async () => {
     const store = useDocumentStore();
@@ -578,6 +578,16 @@ describe("document store: 版番号の抜けと履歴の状態", () => {
     expect(table.open).toBe(false);
   });
 
+  // ja: AIや外部ツールが編集すると、やり直しの履歴は消えるので「やり直し」は使えなくなる
+  it("disables redo after an outside edit clears the redo history", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store, true, true);
+    expect(store.canRedo).toBe(true);
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 1, can_undo: true, can_redo: false });
+    notify({ revision: 1, ops: [] });
+    await flush();
+    expect(store.canRedo).toBe(false);
+  });
 
   // ja: AIや外部ツールが「元に戻す」を実行して履歴が空になると、「元に戻す」は使えなくなり「やり直し」が使える
   it("follows an undo made by an outside tool", async () => {

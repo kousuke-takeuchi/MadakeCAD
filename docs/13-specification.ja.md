@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5691仕様項目**。
+全6領域・**5707仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2942,6 +2942,8 @@
 - AI設定のエンドポイントは変更を永続化し、エージェントマネージャへ適用する。 <sub>`settings_endpoints_persist_and_apply`</sub>
 - DELETE /agent/conversations/{id} は、保存したプロジェクトの会話1件を一覧と履歴ファイルから削除する。プロジェクトの保存は不要。 <sub>`delete_one_conversation_updates_the_history_file`</sub>
 - 開いたプロジェクトの会話をすべて削除すると、保存して開き直しても会話は戻らない。 <sub>`deleted_conversations_stay_deleted_after_save_and_reopen`</sub>
+- 自動保存やバックアップから図面を復元したあとに会話を削除すると、元のファイルの隣の履歴ファイルからも消える。 <sub>`deleting_after_a_restore_reaches_the_history_file_of_the_original`</sub>
+- 一度も保存していない図面を復元すると会話は空で始まり、前のプロジェクトの履歴ファイルは変わらない。 <sub>`restoring_an_unsaved_drawing_starts_without_conversations`</sub>
 - 削除より前に作ったコピーへ会話が0件の状態で保存しても、削除した会話はコピーに残らない。 <sub>`saving_with_no_conversation_drops_deleted_ones_from_an_existing_history`</sub>
 - ほかのオリジンのWebページからは会話を削除できない。 <sub>`delete_from_a_foreign_origin_is_403`</sub>
 
@@ -4811,6 +4813,7 @@
 - 会話が無いときは「すべての会話を削除...」を表示しない <sub>`chat history popup`</sub>
 - 会話の右クリックメニューは「会話を開く」と「会話を削除...」を表示する <sub>`chat history context menu`</sub>
 - 応答中の会話の右クリックメニューは「会話を開く」だけを表示する <sub>`chat history context menu`</sub>
+- 開いている右クリックメニューは、Escキーでメニューだけを閉じる <sub>`chat history context menu`</sub>
 - 1件の削除は、会話の題名と、元に戻せないことの説明を表示して確認する <sub>`chat delete confirmation`</sub>
 - すべて削除は、削除する件数を表示して確認する <sub>`chat delete confirmation`</sub>
 - 応答中の会話があるすべて削除は、その件数を残すと知らせる <sub>`chat delete confirmation`</sub>
@@ -5262,12 +5265,24 @@
 - 折りたたんだ左パネルは、エージェントを開くと開く。 <sub>`opening a collapsed left panel`</sub>
 - シートを切り替えても、折りたたんだ左パネルは開かず、保存した状態も変わらない。 <sub>`opening a collapsed left panel`</sub>
 
+### partModelRow
+
+- 部品を選択したときと、型番が変わったときに読み込む <sub>`when the 3D model row is read again`</sub>
+- 別のアプリからMadakeCADに戻ると読み直す (FreeCADやコマンドで部品DBを変更した場合に反映する) <sub>`when the 3D model row is read again`</sub>
+- エージェントが部品DBを変更すると読み直す <sub>`when the 3D model row is read again`</sub>
+- 行を表示しなくなったら読み直さない <sub>`when the 3D model row is read again`</sub>
+
 ### popover
 
 - ポップアップは、押したボタンの左下にそろえて表示する <sub>`position of a popup fixed to the screen`</sub>
 - ボタンが画面の右端に近いときは、ポップアップが画面からはみ出さない位置まで左へ寄せる <sub>`position of a popup fixed to the screen`</sub>
 - ボタンの左側が画面の外に隠れているときは、ポップアップを画面の左端に表示する <sub>`position of a popup fixed to the screen`</sub>
+- 右クリックのメニューは、画面に収まる場所ではポインタの位置に表示する <sub>`position of a menu opened at the pointer`</sub>
+- 画面の右端や下端の近くでは、メニュー全体が画面に収まる位置へ寄せる <sub>`position of a menu opened at the pointer`</sub>
+- メニューより小さい画面では、画面の左上にそろえる <sub>`position of a menu opened at the pointer`</sub>
 - Escキーを押すと、ポップアップを閉じる <sub>`closing a popup`</sub>
+- ポップアップの上にメニューを開いているときのEscキーはメニューに渡し、メニューを閉じた次のEscキーでポップアップを閉じる <sub>`closing a popup`</sub>
+- ダイアログの中で開いたポップアップは、Escキーでポップアップだけを閉じる <sub>`closing a popup`</sub>
 - 画面の座標に固定したポップアップは、ウィンドウの大きさを変えると閉じる <sub>`closing a popup`</sub>
 - ボタンに付いて動くポップアップは、ウィンドウの大きさを変えても開いたままにする <sub>`closing a popup`</sub>
 
@@ -5358,6 +5373,7 @@
 - 応答は起きた順のブロックとして組み立てられ、同じ種類が続く間は1つにまとまり、思考には最初から最後の差分までの時間が付く <sub>`chat store: applyAgentEvent`</sub>
 - 会話一覧から読み込んだメッセージはブロックとツールの結果を持ち、知らない種類のブロックは捨てる <sub>`chat store: applyAgentEvent`</sub>
 - 同じtool_use_idの重複開始は無視される <sub>`chat store: applyAgentEvent`</sub>
+- エージェントが部品DBの部品を登録・削除すると、部品DBの変更を画面に知らせる。検索や失敗では知らせない <sub>`chat store: applyAgentEvent`</sub>
 - id無しのtool_use_finishedは同名の実行中チップへ対応付けられる <sub>`chat store: applyAgentEvent`</sub>
 - errorイベントはメッセージにエラーを付与し、ストリーミングを解除する <sub>`chat store: applyAgentEvent`</sub>
 - turn_appliedでrevision範囲を記録し、適用済みとして扱う <sub>`chat store: applyAgentEvent`</sub>
@@ -5430,6 +5446,8 @@
 - 削除した会話に遅れて届いたイベントは捨て、会話を作り直さない <sub>`chat store: deleting conversations`</sub>
 - 削除と行き違いで届いた古い一覧に削除した会話があっても、戻さない <sub>`chat store: deleting conversations`</sub>
 - 削除に失敗すると会話は一覧に残り、「会話を削除できませんでした」と理由をトーストで表示する <sub>`chat store: deleting conversations`</sub>
+- 理由の分からない失敗でも、元のエラーをメッセージの一覧で確認できる <sub>`chat store: deleting conversations`</sub>
+- 確認を表示している間に会話が応答を始めたら、削除せずに「応答中の会話は削除できません」と知らせる <sub>`chat store: deleting conversations`</sub>
 - 確認を閉じると、何も削除しない <sub>`chat store: deleting conversations`</sub>
 
 ### chatAttachments
@@ -5477,6 +5495,7 @@
 - 図枠テンプレートの一覧が読めなかったときは、標準の図枠で表示することを警告のトーストで伝える <sub>`document store: 図枠テンプレートの解決`</sub>
 - 図枠テンプレートの一覧が読めたときは、トーストを出さない <sub>`document store: 図枠テンプレートの解決`</sub>
 - シンボルの一覧が読めなかったときは、失敗をトーストで伝え、今の一覧のまま続ける <sub>`document store: 図枠テンプレートの解決`</sub>
+- 一覧の読み込みに失敗したトーストは、元のエラーをメッセージの一覧用に持つ <sub>`document store: 図枠テンプレートの解決`</sub>
 - シンボルの一覧を読み直せたときは、新しい一覧に替わり、トーストは出ない <sub>`document store: 図枠テンプレートの解決`</sub>
 - プロジェクトが選んでいる図枠テンプレートの定義が、図面の描画に使われる <sub>`document store: 図枠テンプレートの解決`</sub>
 - 図枠テンプレートが未指定なら同梱のjis-a3で描く(従来どおりの見た目) <sub>`document store: 図枠テンプレートの解決`</sub>
@@ -5491,8 +5510,8 @@
 - 読み直したあとも、表示中のシートが残っていればそのシートを表示し続け、消えた要素は選択から外す <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 読み直しの途中に届いた古い通知は、読み直した図面へ重ねて当てない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - AIや外部ツールの編集が届いたら「元に戻す」が使えるようになる (可否は図面の側から受け取る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
-- AIや外部ツールが編集すると、やり直しの履歴は消えるので「やり直し」は使えなくなる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 画面の外からプロジェクトが入れ替わると、前のプロジェクトの表を開いている電線品番表のダイアログは閉じる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- AIや外部ツールが編集すると、やり直しの履歴は消えるので「やり直し」は使えなくなる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - AIや外部ツールが「元に戻す」を実行して履歴が空になると、「元に戻す」は使えなくなり「やり直し」が使える <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - すでに適用した変更通知がもう一度届いても、履歴の状態は問い合わせない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 外からの編集が続けて届いたときは、最後に問い合わせた履歴の状態を表示する (古い答えが後から届いても戻らない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>

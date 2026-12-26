@@ -7,6 +7,7 @@
 //  - Esc: keydownの購読はこのcomposableが持つ(開いている間だけ張る)。
 
 import { onScopeDispose, ref, watch } from "vue";
+import { openModalCount } from "../components/modalRegistry";
 
 export interface PopoverOptions {
   /** 開いた直後に呼ばれる(検索欄へのフォーカス等)。 */
@@ -33,8 +34,21 @@ export function anchoredPosition(
   return { left: Math.max(EDGE_MARGIN, Math.min(anchor.left, maxLeft)), top: anchor.bottom };
 }
 
+/** 画面の座標に置くメニューの左上の位置。指定した点から、メニュー全体が画面に収まるところまで寄せる。 */
+export function positionInside(
+  at: { x: number; y: number },
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+): { x: number; y: number } {
+  const fit = (value: number, length: number, limit: number) =>
+    Math.max(EDGE_MARGIN, Math.min(value, limit - length - EDGE_MARGIN));
+  return { x: fit(at.x, size.width, viewport.width), y: fit(at.y, size.height, viewport.height) };
+}
+
 export function usePopover(options: PopoverOptions = {}) {
   const open = ref(false);
+  /** 開いたときに、すでに開いていたモーダルの数。 */
+  let modalsBelow = 0;
 
   function close() {
     open.value = false;
@@ -46,6 +60,8 @@ export function usePopover(options: PopoverOptions = {}) {
 
   function onWindowKeydown(ev: KeyboardEvent) {
     if (ev.key !== "Escape") return;
+    // ポップアップの上に開いたメニューや確認が先に閉じる (EditorLayoutが最前面のモーダルを閉じる)
+    if (openModalCount() > modalsBelow) return;
     // Escはポップアップを閉じるだけで消費する。バブリングまで流すと
     // EditorLayoutのwindowリスナ経由でキャンバスツールのEsc処理
     // (作画キャンセル/ツールリセット)まで同時に発火してしまう
@@ -61,6 +77,7 @@ export function usePopover(options: PopoverOptions = {}) {
 
   watch(open, (isOpen) => {
     if (isOpen) {
+      modalsBelow = openModalCount();
       if (options.closeOnResize) window.addEventListener("resize", close);
       window.addEventListener("keydown", onWindowKeydown, { capture: true });
       void options.onOpen?.();
