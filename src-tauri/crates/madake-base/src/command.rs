@@ -153,6 +153,16 @@ pub enum Command {
         dx: f64,
         dy: f64,
     },
+    /// 平行移動 (`MoveEntities`) の逆コマンド (元に戻す・巻き戻しの内部用。編集には使わない)。
+    ///
+    /// undo/redoでは`old`をそのまま戻す (足して引くと座標の端数が残ることがあるため)。巻き戻しでは、
+    /// 後から行った編集を消さないように、いまの要素を`(dx, dy)`だけ動かす。無い要素は飛ばす。
+    RestoreMoved {
+        sheet_id: SheetId,
+        dx: f64,
+        dy: f64,
+        old: Vec<Entity>,
+    },
     /// 要素の移動・90度回転・反転。部品を動かすと、ピンにつながった配線が追従する
     /// ([`crate::transform`])。無いidは拒否する。元に戻す1回で全体が戻る。
     TransformEntities {
@@ -361,6 +371,9 @@ pub struct TerminalBlockState {
     pub symbol_id: String,
     #[serde(default)]
     pub attrs: std::collections::BTreeMap<String, String>,
+    /// 配置座標。undo/redoで段数を戻すときに、計算し直さずにこの値へ戻す。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<crate::geometry::Point>,
 }
 
 impl TerminalBlockState {
@@ -368,6 +381,7 @@ impl TerminalBlockState {
         let keys = std::iter::once(crate::terminal_chart::TERMINAL_NUMBERS_ATTR).chain(TERMINAL_LABEL_ATTRS);
         Self {
             symbol_id: inst.symbol_id.clone(),
+            at: Some(inst.at),
             attrs: keys.filter_map(|k| inst.attrs.get(k).map(|v| (k.to_string(), v.clone()))).collect(),
         }
     }
@@ -756,6 +770,12 @@ impl Engine {
         }))
     }
 
+    /// 履歴を1段ずつ順に戻す・やり直す適用中か (巻き戻しは含まない)。図面は必ず以前あった状態へ戻るので、
+    /// ほかの内容と突き合わせる検査をせず、覚えた値をそのまま書く。
+    fn stepping_history(&self) -> bool {
+        self.restoring && !self.reverting
+    }
+
     /// undo/redo・巻き戻し用の[`Self::apply_all`]。成否にかかわらず`restoring`は元へ戻す。
     fn apply_restoring(&mut self, cmds: &[Command]) -> Result<(Vec<PatchOp>, Vec<Command>)> {
         self.restoring = true;
@@ -809,6 +829,8 @@ impl Engine {
             fp.at = at;
             ops.push(PatchOp::EntityUpserted { sheet_id, entity: Entity::Footprint(fp.clone()) });
         }
+        // 同じ部品が2回あっても最初の位置へ戻るよう、動かしたのと逆の順に戻す
+        inverse.reverse();
         Ok((ops, inverse))
     }
 
@@ -868,6 +890,9 @@ impl Engine {
             } => {
                 let mut sheet = Sheet::new_kind(name, *size, *orientation, *kind);
                 sheet.id = id.unwrap_or(sheet.id);
+                if sheet.id.is_nil() {
+                    return Err(CoreError::InvalidCommand("the sheet id must not be all zeros".into()));
+                }
                 if self.project.sheet(sheet.id).is_some() {
                     return Err(CoreError::InvalidCommand(format!("sheet already exists: {}", sheet.id)));
                 }
@@ -1282,30 +1307,38 @@ impl Engine {
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let mut ops = Vec::new();
-                let mut moved = Vec::new();
+                let mut old = Vec::new();
                 for id in ids {
                     if let Some(e) = sheet.entities.get_mut(id) {
+                        old.push(e.clone());
                         e.translate(*dx, *dy);
-                        moved.push(*id);
                         ops.push(PatchOp::EntityUpserted {
                             sheet_id: *sheet_id,
                             entity: e.clone(),
                         });
                     }
                 }
-                // 1つも動かなければ編集ではない (undoの段を作らない)
-                if moved.is_empty() {
-                    return Ok((Vec::new(), Vec::new()));
+                Ok((ops, restore_moved(*sheet_id, -dx, -dy, old)))
+            }
+            Command::RestoreMoved { sheet_id, dx, dy, old } => {
+                let exact = self.stepping_history();
+                let sheet = self
+                    .project
+                    .sheet_mut(*sheet_id)
+                    .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                let mut ops = Vec::new();
+                let mut replaced = Vec::new();
+                for entity in old {
+                    let Some(e) = sheet.entities.get_mut(&entity.id()) else { continue };
+                    replaced.push(e.clone());
+                    if exact {
+                        *e = entity.clone();
+                    } else {
+                        e.translate(*dx, *dy);
+                    }
+                    ops.push(PatchOp::EntityUpserted { sheet_id: *sheet_id, entity: e.clone() });
                 }
-                Ok((
-                    ops,
-                    vec![Command::MoveEntities {
-                        sheet_id: *sheet_id,
-                        ids: moved,
-                        dx: -dx,
-                        dy: -dy,
-                    }],
-                ))
+                Ok((ops, restore_moved(*sheet_id, -dx, -dy, replaced)))
             }
             Command::TransformEntities {
                 sheet_id,
@@ -1593,6 +1626,8 @@ impl Engine {
                         entity: Entity::Wire(w.clone()),
                     });
                 }
+                // 同じ配線が2回あっても最初の値へ戻るよう、変えたのと逆の順に戻す
+                old.reverse();
                 // 1本も変わらなかったら逆コマンドも空にする(無駄なundoの段を作らない)。
                 let inverse = if old.is_empty() {
                     Vec::new()
@@ -1743,6 +1778,8 @@ impl Engine {
                 entity: Entity::Footprint(fp.clone()),
             });
         }
+        // 同じ部品が2回あっても最初の値へ戻るよう、変えたのと逆の順に戻す
+        old.reverse();
         let inverse = if old.is_empty() {
             Vec::new()
         } else {
@@ -1870,7 +1907,7 @@ impl Engine {
         // 取り違えて2つの極が同じラベルに潰れるような壊れた入力でも、無効な番号列を黙って
         // 書き込まず図面を変えずに拒否する (SetTerminalNumbers/InsertSpareTerminalsと同じ門)
         // undo/redoは以前あった状態へ戻すだけなので、番号と結線の検査をしない
-        let checked = !self.restoring || self.reverting;
+        let checked = !self.stepping_history();
         if checked && !crate::terminal_chart::valid_terminal_numbers(&new_display, poles * levels) {
             return Err(CoreError::InvalidCommand(
                 "段数を変えると端子番号が重複します (先に端子番号の上書きを直してください)".to_string(),
@@ -2080,6 +2117,9 @@ impl Engine {
             inst = changed.clone();
             if untouched(TERMINAL_NUMBERS_ATTR) {
                 put_back(&mut inst, TERMINAL_NUMBERS_ATTR);
+            }
+            if let Some(at) = old.at.filter(|_| self.stepping_history()) {
+                inst.at = at;
             }
         } else {
             let now = terminal_numbers_of_instance(&def, &before.attrs);
@@ -2495,6 +2535,16 @@ fn validate_entity(entity: &Entity, sheet: &Sheet) -> Result<()> {
     Ok(())
 }
 
+/// 動かす前の要素`old` (動かした順) へ戻すコマンド。1つも動かなければ編集ではないので空
+/// (undoの段を作らない)。同じ要素が2回あっても最初の値へ戻るよう、動かしたのと逆の順に並べる。
+fn restore_moved(sheet_id: SheetId, dx: f64, dy: f64, mut old: Vec<Entity>) -> Vec<Command> {
+    if old.is_empty() {
+        return Vec::new();
+    }
+    old.reverse();
+    vec![Command::RestoreMoved { sheet_id, dx, dy, old }]
+}
+
 /// 適用で生成する値を先に埋める (履歴には値の入ったコマンドを残し、同じものを作り直せるようにする)。
 /// 他のコマンドは、呼び出し側がidを持たせるか、逆コマンドに作ったものが丸ごと入る。
 fn resolve(cmd: &mut Command) {
@@ -2503,7 +2553,7 @@ fn resolve(cmd: &mut Command) {
     }
 }
 
-/// 巻き戻しで書き戻した要素を、戻し終えた図面に対して通常の編集と同じく検査する。
+/// 巻き戻しで書き戻した要素と計算ケースの名前の重複を、戻し終えた図面に対して通常の編集と同じく検査する。
 /// 巻き戻しの前から検査に通らなかった要素 (引き出し先を消された注記など) は、そのまま認める。
 fn validate_reverted(before: &Project, after: &Project, ops: &[PatchOp]) -> Result<()> {
     for op in ops {
@@ -2519,7 +2569,14 @@ fn validate_reverted(before: &Project, after: &Project, ops: &[PatchOp]) -> Resu
             return Err(e);
         }
     }
-    Ok(())
+    let repeated = |project: &Project| {
+        let mut seen = std::collections::BTreeSet::new();
+        project.sim_cases.iter().map(|c| c.name.trim().to_string()).find(|name| !seen.insert(name.clone()))
+    };
+    match repeated(after).filter(|_| repeated(before).is_none()) {
+        Some(name) => Err(CoreError::InvalidCommand(format!("計算ケース「{name}」は既にあります"))),
+        None => Ok(()),
+    }
 }
 
 /// entitiesを除いたシートのコピー(メタ更新patch用)。
@@ -7950,6 +8007,153 @@ mod tests {
         engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
     }
 
+    /// Moving parts that lie off the grid and undoing the move puts every coordinate back exactly, however far they were moved.
+    /// グリッドから外れた要素を動かして元に戻すと、どれだけ遠くへ動かしても、座標は元の値にぴったり戻る。
+    #[test]
+    fn undoing_a_move_restores_the_exact_coordinates() {
+        let (mut engine, sheet_id) = test_engine();
+        let mut wire = sample_wire();
+        wire.translate(0.1, 1.0 / 3.0);
+        let id = put(&mut engine, sheet_id, wire);
+        let before = serde_json::to_value(engine.project()).unwrap();
+        for (dx, dy) in [(0.7, 0.2), (1e17, -1e17)] {
+            // 同じ要素を2回指定しても同じ
+            engine.execute(Command::MoveEntities { sheet_id, ids: vec![id, id], dx, dy }).unwrap();
+            let after = serde_json::to_value(engine.project()).unwrap();
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+            engine.redo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), after);
+            engine.undo().unwrap().unwrap();
+        }
+    }
+
+    /// The internal command that takes a move back, when sent from outside as an ordinary edit, only moves the part and cannot replace its contents.
+    /// 移動を戻す内部用のコマンドを外部から通常の編集として送っても、要素が動くだけで、中身は書き換わらない。
+    #[test]
+    fn the_move_restoring_command_cannot_replace_contents_from_outside() {
+        let (mut engine, sheet_id) = test_engine();
+        let mut forged = sample_wire();
+        let id = put(&mut engine, sheet_id, forged.clone());
+        if let Entity::Wire(w) = &mut forged {
+            w.weight_mm = Some(-1.0);
+            w.points.clear();
+        }
+        engine
+            .execute(Command::RestoreMoved { sheet_id, dx: 2.5, dy: 0.0, old: vec![forged, sample_wire()] })
+            .unwrap();
+        let sheet = &engine.project().sheets[0];
+        assert_eq!(sheet.entities.len(), 1);
+        let Entity::Wire(w) = &sheet.entities[&id] else { panic!("配線ではない") };
+        assert_eq!((w.weight_mm, w.points[0]), (None, Point::new(12.5, 10.0)));
+    }
+
+    /// Changing the number of levels of a terminal block that lies off the grid and undoing it puts the block back exactly where it was.
+    /// グリッドから外れた端子台の段数を変えて元に戻すと、端子台は元の位置にぴったり戻る。
+    #[test]
+    fn undoing_a_level_change_restores_the_exact_position() {
+        let (mut engine, sheet_id, id) = terminal_engine("terminal_block_4p");
+        for i in 0..20 {
+            engine.execute(Command::MoveEntities { sheet_id, ids: vec![id], dx: 0.1 + i as f64 / 7.0, dy: 0.0 }).unwrap();
+            let before = serde_json::to_value(engine.project()).unwrap();
+            engine.execute(Command::SetTerminalLevels { sheet_id, entity_id: id, levels: 2 }).unwrap();
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        }
+    }
+
+    /// Taking back an agent's move only moves the part back by the same distance: a colour the user changed and a move the user made afterwards both stay.
+    /// エージェントの移動を巻き戻すと、同じ距離だけ戻る。利用者がそのあと変えた色や、そのあとの移動は残る。
+    #[test]
+    fn reverting_a_move_keeps_later_edits_of_the_same_part() {
+        let (mut engine, sheet_id) = test_engine();
+        let id = put(&mut engine, sheet_id, sample_wire());
+        let start = engine.undo_depth();
+        let ids = vec![id];
+        engine
+            .execute_as(Command::MoveEntities { sheet_id, ids: ids.clone(), dx: 10.0, dy: 0.0 }, EditOrigin::Agent)
+            .unwrap();
+        let end = engine.undo_depth();
+        let mut edited = engine.project().sheets[0].entities[&id].clone();
+        if let Entity::Wire(w) = &mut edited {
+            w.color = "blue".into();
+        }
+        engine.execute(Command::UpdateEntity { sheet_id, entity: edited }).unwrap();
+        engine.execute(Command::MoveEntities { sheet_id, ids, dx: 0.0, dy: 5.0 }).unwrap();
+        let user = serde_json::to_value(engine.project()).unwrap();
+
+        engine.revert_range(start, end, EditOrigin::Agent).unwrap().unwrap();
+
+        let Entity::Wire(w) = &engine.project().sheets[0].entities[&id] else { panic!("配線ではない") };
+        assert_eq!((w.color.as_str(), w.points[0]), ("blue", Point::new(10.0, 15.0)));
+        engine.undo().unwrap().unwrap();
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), user);
+    }
+
+    /// When one edit names the same wire or panel part twice, undoing it brings back the value from before the edit.
+    /// 1回の編集で同じ配線や盤の部品を2回指定しても、元に戻すと編集前の値に戻る。
+    #[test]
+    fn an_edit_that_names_one_object_twice_undoes_to_the_first_value() {
+        let (mut engine, sheet_id) = test_engine();
+        let wire_id = put(&mut engine, sheet_id, sample_wire());
+        let footprint_id = put(
+            &mut engine,
+            sheet_id,
+            serde_json::from_value(serde_json::json!({
+                "kind": "footprint", "id": Uuid::new_v4(), "at": {"x": 1.0, "y": 1.0}, "w": 5.0, "h": 5.0, "item_no": 7
+            }))
+            .unwrap(),
+        );
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let lengths = [1.0, 2.0]
+            .map(|m| WireLength { wire_id, length_m: Some(m), source: Default::default() })
+            .to_vec();
+        let numbers = [1, 2].map(|n| PanelItemNumber { footprint_id, item_no: Some(n) }).to_vec();
+        for command in [Command::SetWireLengths { sheet_id, lengths }, Command::SetPanelItemNumbers { sheet_id, numbers }] {
+            engine.execute(command).unwrap();
+            engine.undo().unwrap().unwrap();
+            assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        }
+    }
+
+    /// Taking back an agent's removal of a study case is refused when the user has since made another case with the same name.
+    /// エージェントが削除した計算ケースと同じ名前のケースを利用者がそのあと作っていたら、削除の巻き戻しは断り、何も変えない。
+    #[test]
+    fn a_revert_that_would_repeat_a_study_case_name_is_refused() {
+        let (mut engine, _) = test_engine();
+        let case = |name: &str| -> SimCase {
+            serde_json::from_value(serde_json::json!({"id": Uuid::new_v4(), "name": name})).unwrap()
+        };
+        let old = case("起動時");
+        engine.execute(Command::SetSimCase { case: old.clone(), at: None }).unwrap();
+        let start = engine.undo_depth();
+        engine.execute_as(Command::RemoveSimCase { id: old.id }, EditOrigin::Agent).unwrap();
+        let end = engine.undo_depth();
+        engine.execute(Command::SetSimCase { case: case("起動時"), at: None }).unwrap();
+        let before = serde_json::to_value(engine.project()).unwrap();
+
+        let err = engine.revert_range(start, end, EditOrigin::Agent).unwrap_err();
+
+        assert!(matches!(err, CoreError::RevertConflict(_)), "{err}");
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    }
+
+    /// A sheet id sent from outside that is not a UUID, or is the all-zero UUID, is refused and no sheet is added.
+    /// 外部から送られたシートのidがUUIDでないときと、すべて0のUUIDのときは断り、シートを追加しない。
+    #[test]
+    fn a_malformed_sheet_id_is_refused() {
+        let json = |id: &str| {
+            serde_json::json!({"type": "add_sheet", "id": id, "name": "S2", "size": "A3", "orientation": "Landscape"})
+        };
+        for bad in ["", "sheet-2", "1111-2222"] {
+            assert!(serde_json::from_value::<Command>(json(bad)).is_err(), "{bad}");
+        }
+        let (mut engine, _) = test_engine();
+        let nil = serde_json::from_value(json("00000000-0000-0000-0000-000000000000")).unwrap();
+        assert!(matches!(engine.execute(nil), Err(CoreError::InvalidCommand(_))));
+        assert_eq!(engine.project().sheets.len(), 1);
+    }
+
     /// 固定の種から同じ並びを作る乱数 (xorshift64)。
     struct Rng(u64);
 
@@ -7988,19 +8192,33 @@ mod tests {
         let wire = rng.pick(&wires).unwrap_or_else(Uuid::nil);
         let terminal = rng.pick(&terminals).unwrap_or_else(Uuid::nil);
         let name = |rng: &mut Rng| format!("n{}", rng.below(5));
-        match rng.below(43) {
+        let footprints = of_kind(|e| matches!(e, Entity::Footprint(_)));
+        // 半分はグリッド外の位置と移動量 (足して引くと端数が残る値) にする
+        let off = if rng.below(2) == 0 { 0.1 } else { 0.0 };
+        match rng.below(52) {
             0..=8 => {
-                let at = Point::new(100.0 + rng.step() * 4.0, 100.0 + rng.step() * 4.0);
-                let mut entity = match rng.below(5) {
+                let at = Point::new(100.0 + off + rng.step() * 4.0, 100.0 + rng.step() * 4.0);
+                let mut entity = match rng.below(6) {
                     0 => part("resistor", &format!("R{}", rng.below(9))),
                     1 => part("terminal_block_4p", &format!("TB{}", rng.below(9))),
                     2 => leader_note(rng.pick(&here).unwrap_or_else(Uuid::nil)),
+                    3 => Entity::Footprint(Footprint {
+                        id: Uuid::nil(),
+                        at,
+                        w: 25.0,
+                        h: 65.0,
+                        rotation: 0,
+                        reference: format!("K{}", rng.below(9)),
+                        part_no: String::new(),
+                        item_no: None,
+                    }),
                     _ => sample_wire(),
                 };
                 let id = rng.id();
                 match &mut entity {
                     Entity::Symbol(e) => (e.id, e.at) = (id, at),
                     Entity::Text(e) => (e.id, e.at) = (id, at),
+                    Entity::Footprint(e) => e.id = id,
                     Entity::Wire(e) => (e.id, e.points) = (id, vec![at, at.translated(20.0, 0.0)]),
                     _ => unreachable!(),
                 }
@@ -8031,7 +8249,7 @@ mod tests {
             17 => Command::SetSheetPaper { sheet_id, size: PaperSize::A4, orientation: Orientation::Portrait },
             18 => Command::SetSheetFrameTemplate { sheet_id, frame_template: (rng.below(2) == 0).then(|| name(rng)) },
             19..=20 => Command::DeleteEntities { sheet_id, ids: vec![target] },
-            21..=22 => Command::MoveEntities { sheet_id, ids: vec![target, wire], dx: rng.step(), dy: rng.step() },
+            21..=22 => Command::MoveEntities { sheet_id, ids: vec![target, wire], dx: rng.step() + off * 3.0, dy: rng.step() },
             23 => match sheet.entities.get(&target) {
                 Some(entity) => {
                     let mut entity = entity.clone();
@@ -8046,7 +8264,10 @@ mod tests {
             },
             26 => Command::SetWireLengths {
                 sheet_id,
-                lengths: vec![WireLength { wire_id: wire, length_m: Some(rng.below(5) as f64), source: Default::default() }],
+                // 同じ配線を2回指定することもある
+                lengths: (0..2)
+                    .map(|_| WireLength { wire_id: wire, length_m: Some(rng.below(5) as f64), source: Default::default() })
+                    .collect(),
             },
             27 => Command::SetWireNumbers {
                 sheet_id,
@@ -8088,12 +8309,21 @@ mod tests {
                 count: 1,
                 renumber_following: true,
             },
-            37 => Command::SetTerminalNumbers { sheet_id, entity_id: terminal, numbers: None },
+            37 => {
+                let first = rng.below(30);
+                let numbers = (rng.below(3) > 0).then(|| (first..first + 4).map(|n| n.to_string()).collect());
+                Command::SetTerminalNumbers { sheet_id, entity_id: terminal, numbers }
+            }
             38 => Command::TransformEntities {
                 sheet_id,
                 ids: vec![target],
-                transform: crate::transform::Transform::Rotate { pivot: None },
-                follow_wires: true,
+                transform: match rng.below(4) {
+                    0 => crate::transform::Transform::Rotate { pivot: None },
+                    1 => crate::transform::Transform::MirrorX { pivot: None },
+                    2 => crate::transform::Transform::MirrorY { pivot: None },
+                    _ => crate::transform::Transform::Translate { dx: rng.step() + off, dy: rng.step() },
+                },
+                follow_wires: rng.below(2) == 0,
             },
             39 => {
                 let (x, y) = (100.0 + rng.step() * 4.0, 100.0 + rng.step() * 4.0);
@@ -8117,6 +8347,33 @@ mod tests {
             }
             40 => Command::SetSheetXrefStyle { sheet_id, style: XrefStyle::SheetName },
             41 => Command::SetPlcAssignments { assignments: Vec::new() },
+            42 => Command::SetPlcSheetOptions { options: (rng.below(2) == 0).then(Default::default) },
+            43 => Command::SetTextFont {
+                text_font: (rng.below(2) == 0).then(|| TextFont {
+                    id: "shared".into(),
+                    latin: Default::default(),
+                    pen_mm: None,
+                    spacing: Some(0.9),
+                    stretch: None,
+                }),
+            },
+            44 => Command::SetWireParts {
+                wire_parts: vec![WirePart { part_no: name(rng), color: "red".into(), sq: 0.75, note: String::new() }],
+            },
+            45 => Command::RenumberPanelItems { sheet_id },
+            46 => {
+                let footprint_id = rng.pick(&footprints).unwrap_or_else(Uuid::nil);
+                let numbers =
+                    (0..2).map(|_| PanelItemNumber { footprint_id, item_no: Some(rng.below(9) as u32) }).collect();
+                Command::SetPanelItemNumbers { sheet_id, numbers }
+            }
+            47..=48 => Command::AlignFootprints { sheet_id, ids: footprints, mode: crate::panel::AlignMode::Left },
+            49..=50 => Command::DistributeFootprints {
+                sheet_id,
+                ids: footprints,
+                axis: DimAxis::Horizontal,
+                pitch: (rng.below(2) == 0).then_some(33.3),
+            },
             _ => Command::SetRevisions {
                 sheet_id,
                 revisions: vec![Revision { mark: name(rng), ..Default::default() }],

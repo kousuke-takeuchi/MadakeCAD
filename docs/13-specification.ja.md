@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5548仕様項目**。
+全6領域・**5555仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -427,6 +427,13 @@
 - 開いたファイルのシートの図枠名が空文字でも、図枠の変更は元に戻せて、空文字のまま戻る。 <sub>`undo_restores_a_blank_sheet_frame_name`</sub>
 - エージェントのターンを戻すと、利用者がそのあと消した要素を指す注記が戻ってしまう場合は、巻き戻しを断り何も変えない。 <sub>`a_revert_that_would_leave_a_leader_without_its_target_is_refused`</sub>
 - 巻き戻しの前から引き出し先が無かった注記は、巻き戻しを断る理由にしない。 <sub>`a_revert_accepts_a_leader_that_had_already_lost_its_target`</sub>
+- グリッドから外れた要素を動かして元に戻すと、どれだけ遠くへ動かしても、座標は元の値にぴったり戻る。 <sub>`undoing_a_move_restores_the_exact_coordinates`</sub>
+- 移動を戻す内部用のコマンドを外部から通常の編集として送っても、要素が動くだけで、中身は書き換わらない。 <sub>`the_move_restoring_command_cannot_replace_contents_from_outside`</sub>
+- グリッドから外れた端子台の段数を変えて元に戻すと、端子台は元の位置にぴったり戻る。 <sub>`undoing_a_level_change_restores_the_exact_position`</sub>
+- エージェントの移動を巻き戻すと、同じ距離だけ戻る。利用者がそのあと変えた色や、そのあとの移動は残る。 <sub>`reverting_a_move_keeps_later_edits_of_the_same_part`</sub>
+- 1回の編集で同じ配線や盤の部品を2回指定しても、元に戻すと編集前の値に戻る。 <sub>`an_edit_that_names_one_object_twice_undoes_to_the_first_value`</sub>
+- エージェントが削除した計算ケースと同じ名前のケースを利用者がそのあと作っていたら、削除の巻き戻しは断り、何も変えない。 <sub>`a_revert_that_would_repeat_a_study_case_name_is_refused`</sub>
+- 外部から送られたシートのidがUUIDでないときと、すべて0のUUIDのときは断り、シートを追加しない。 <sub>`a_malformed_sheet_id_is_refused`</sub>
 - 自動で作った多数の編集の並びで、undoは毎回その編集の前の図面を、redoは後の図面を、idまで同じに戻す。最初まで戻して最後まで進められる。 <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 
 ### conn
@@ -554,7 +561,7 @@
 - 同じ名前の写しが別の図面のものなら、その写しには触れず、番号を足した名前で古いファイルを残す。 <sub>`a_versioned_backup_of_another_drawing_is_not_mistaken_for_this_one`</sub>
 - プロジェクトでないファイルや新しい形式のファイルへの上書きでは、版番号付きの写しは作らず、元の内容は通常の.bakに残る。 <sub>`overwriting_a_file_without_an_older_version_keeps_only_the_usual_backup`</sub>
 - 読み取り専用の古いファイルへの保存は断られ、フォルダに写しも残らない。 <sub>`a_refused_save_over_a_read_only_old_file_leaves_no_copy`</sub>
-- a_versioned_backup_through_a_link_is_kept_next_to_the_real_file <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
+- リンクを通して保存すると、古い版の写しは実体のファイルの隣に残り、リンクはリンクのまま残る。 <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - 形式19のプロジェクトファイルはこのビルドで開け、現行の形式になる。改訂や表題欄のデータは失われない。 <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - .mdkprojへ保存して読み直したプロジェクトは、全エンティティを含めて同一である。 <sub>`project_file_roundtrip`</sub>
 - 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。 <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
