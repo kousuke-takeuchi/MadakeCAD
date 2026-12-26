@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5880 specification clauses** across 6 areas.
+**5881 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5329,6 +5329,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports a full disk and does not mistake it for a missing file <sub>`error sentences`</sub>
 - suggests closing the other app when the file is in use <sub>`error sentences`</sub>
 - suggests updating the app for a file from a newer version <sub>`error sentences`</sub>
+- says a file with missing wire numbers cannot be read <sub>`error sentences`</sub>
 - says the content cannot be read for a broken or unsupported file <sub>`error sentences`</sub>
 - falls back to a general sentence without the internal text <sub>`error sentences`</sub>
 - keeps the explanation of an input mistake inside a dialog <sub>`error sentences`</sub>

@@ -49,7 +49,7 @@ const TEXT_KINDS: [RegExp, ErrorKind][] = [
   [/no space left|disk (is )?full|quota exceeded/i, "diskFull"],
   [/being used by another process|resource busy|text file busy/i, "inUse"],
   [
-    /serialization error|valid utf-8|invalid json|S式の構文エラー|kicad_schではありません|DXFの構文エラー|DXFファイルではありません/i,
+    /serialization error|valid utf-8|invalid json|S式の構文エラー|kicad_schではありません|DXFの構文エラー|DXFファイルではありません|線番の表にありません/i,
     "invalidContent",
   ],
 ];
