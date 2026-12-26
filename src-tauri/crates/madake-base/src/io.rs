@@ -688,9 +688,9 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    #[cfg(unix)]
     /// Saving through a link keeps the copy of the old version next to the real file, and the link stays a link.
     /// リンクを通して保存すると、古い版の写しは実体のファイルの隣に残り、リンクはリンクのまま残る。
-    #[cfg(unix)]
     #[test]
     fn a_versioned_backup_through_a_link_is_kept_next_to_the_real_file() {
         let dir = save_dir("versioned-backup-link");

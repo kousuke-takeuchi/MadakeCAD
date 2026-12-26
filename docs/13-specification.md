@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5548 specification clauses** across 6 areas.
+**5555 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -427,6 +427,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A change of the sheet's own frame can be undone even when the opened file held a blank frame name, which comes back as it was. <sub>`undo_restores_a_blank_sheet_frame_name`</sub>
 - Taking back an agent's turn is refused when it would bring back a note whose leader points at an object the user has since deleted. <sub>`a_revert_that_would_leave_a_leader_without_its_target_is_refused`</sub>
 - A revert is not refused for a leader that had already lost its target before the revert. <sub>`a_revert_accepts_a_leader_that_had_already_lost_its_target`</sub>
+- Moving parts that lie off the grid and undoing the move puts every coordinate back exactly, however far they were moved. <sub>`undoing_a_move_restores_the_exact_coordinates`</sub>
+- The internal command that takes a move back, when sent from outside as an ordinary edit, only moves the part and cannot replace its contents. <sub>`the_move_restoring_command_cannot_replace_contents_from_outside`</sub>
+- Changing the number of levels of a terminal block that lies off the grid and undoing it puts the block back exactly where it was. <sub>`undoing_a_level_change_restores_the_exact_position`</sub>
+- Taking back an agent's move only moves the part back by the same distance: a colour the user changed and a move the user made afterwards both stay. <sub>`reverting_a_move_keeps_later_edits_of_the_same_part`</sub>
+- When one edit names the same wire or panel part twice, undoing it brings back the value from before the edit. <sub>`an_edit_that_names_one_object_twice_undoes_to_the_first_value`</sub>
+- Taking back an agent's removal of a study case is refused when the user has since made another case with the same name. <sub>`a_revert_that_would_repeat_a_study_case_name_is_refused`</sub>
+- A sheet id sent from outside that is not a UUID, or is the all-zero UUID, is refused and no sheet is added. <sub>`a_malformed_sheet_id_is_refused`</sub>
 - Over many generated series of edits, each undo gives back the drawing exactly as it was before that edit and each redo exactly as it was after, ids included, down to the start and back to the end. <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 
 ### conn
@@ -554,7 +561,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When a copy with the same name was left by another drawing, the old file is kept under a numbered name and the other copy is not touched. <sub>`a_versioned_backup_of_another_drawing_is_not_mistaken_for_this_one`</sub>
 - Saving over a file that is not a project, or that is in a newer format, makes no copy with a version, and its contents stay in the usual .bak file. <sub>`overwriting_a_file_without_an_older_version_keeps_only_the_usual_backup`</sub>
 - A refused save over a read-only file of an older version leaves the folder as it was. <sub>`a_refused_save_over_a_read_only_old_file_leaves_no_copy`</sub>
-- a versioned backup through a link is kept next to the real file <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
+- Saving through a link keeps the copy of the old version next to the real file, and the link stays a link. <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - A version 19 project file opens in this build and becomes the current version, with no revision or title block data lost. <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - A project saved to .mdkproj and loaded back is identical, including all entities. <sub>`project_file_roundtrip`</sub>
 - Saving over an existing file keeps the previous content next to it as a .bak file. <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
