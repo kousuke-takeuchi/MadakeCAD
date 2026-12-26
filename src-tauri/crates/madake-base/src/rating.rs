@@ -34,7 +34,7 @@ const AMPACITY: &[(f64, f64)] = &[
 ];
 
 /// 計算の前提として示す、許容電流の条件。
-pub const AMPACITY_NOTE: &str = "許容電流は、ビニル絶縁電線 (導体の最高許容温度60℃)、周囲温度30℃、気中1条布設の値です。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません。";
+pub const AMPACITY_NOTE: &str = "許容電流は、許容電流表「ビニル絶縁銅電線 60℃」(導体の最高許容温度60℃、周囲温度30℃、気中1条布設) の値です。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません。";
 
 /// 許容電流を超えた指摘の末尾に付ける条件。
 pub(crate) const AMPACITY_SHORT: &str = "ビニル絶縁電線、周囲温度30℃、気中1条布設の値。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません";
@@ -201,7 +201,7 @@ fn unit_at(chars: &[char], at: usize) -> Option<UnitAt> {
     ];
     // 接頭語の m と M は別のもの
     const PREFIXES: &[(Option<char>, f64)] =
-        &[(None, 1.0), (Some('m'), 1e-3), (Some('k'), 1e3), (Some('K'), 1e3), (Some('M'), 1e6), (Some('u'), 1e-6)];
+        &[(None, 1.0), (Some('p'), 1e-12), (Some('n'), 1e-9), (Some('G'), 1e9), (Some('m'), 1e-3), (Some('k'), 1e3), (Some('K'), 1e3), (Some('M'), 1e6), (Some('u'), 1e-6)];
     for &(prefix, scale) in PREFIXES {
         let start = match prefix {
             None => at,
@@ -392,6 +392,8 @@ pub struct RatingIssue {
     pub text: String,
     pub error: RatingError,
     pub message: String,
+    /// 回路計算の入力 (電源と変換器の値)。読み取れないと回路を計算しない。
+    pub blocks_solve: bool,
 }
 
 /// 電気の属性と、その単位。
@@ -438,6 +440,16 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
         let label = if s.reference.is_empty() { s.symbol_id.as_str() } else { s.reference.as_str() };
+        let def = defs.get(s);
+        let role = def.as_ref().and_then(|d| d.sim.as_ref()).map(|r| r.role);
+        let is_source = role == Some(SimRole::Source) || (role.is_none() && def.as_ref().is_some_and(|d| d.id == "battery"));
+        let is_converter = role == Some(SimRole::Converter);
+        let blocks = |field: &str| match field {
+            "voltage" | "r_int_ohm" => is_source,
+            "v_out" | "eta" | "i_limit_a" | "v_in_min" => is_converter,
+            "value" => true,
+            _ => false,
+        };
         let mut push = |field: &str, text: &str, error: RatingError, message: String| {
             out.push(RatingIssue {
                 entity_id: s.id,
@@ -446,6 +458,8 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
                 text: text.into(),
                 error,
                 message,
+                // 値の文字は、電源と変換器の電圧だけが計算の入力
+                blocks_solve: blocks(field) && (field != "value" || is_source || is_converter),
             });
         };
         let filled = |key: &str| opts.attr(s, key).filter(|t| !t.trim().is_empty());
@@ -458,31 +472,43 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         }
 
         // 値の文字を定格として使う部品
-        let Some(def) = defs.get(s) else { continue };
-        let role = def.sim.as_ref().map(|r| r.role);
+        let Some(def) = def.as_ref() else { continue };
         let value = s.value.as_str();
         if value.trim().is_empty() {
             continue;
         }
         let mut check_value = |unit: Unit, message: String| {
-            if let Err(error) = parse_quantity(value, unit) {
+            let read = parse_quantity(value, unit).and_then(|v| if v < 0.0 { Err(RatingError::Negative) } else { Ok(v) });
+            if let Err(error) = read {
                 push("value", value, error, message);
             }
         };
-        if crate::spice::is_fuse(&def) && opts.number(s, "rating_a").is_none() {
+        if crate::spice::is_fuse(def) && filled("rating_a").is_none() {
             check_value(
                 Unit::Ampere,
                 format!("{label}: 値「{value}」から定格電流を読み取れません。属性 rating_a に定格電流を入力してください"),
             );
         }
-        let source_message = |what: &str, volts: u32, key: &str| {
-            format!("{label}: 値「{value}」から{what}を読み取れません。{volts}V として計算しています。属性 {key} に電圧を入力してください")
+        let source_message = |what: &str, key: &str| {
+            format!("{label}: 値「{value}」から{what}を読み取れないため、回路計算をしていません。属性 {key} に電圧を入力してください")
         };
-        if (role == Some(SimRole::Source) || (role.is_none() && def.id == "battery")) && filled("voltage").is_none() {
-            check_value(Unit::Volt, source_message("電源電圧", 24, "voltage"));
+        if is_source && filled("voltage").is_none() {
+            check_value(Unit::Volt, source_message("電源電圧", "voltage"));
         }
-        if role == Some(SimRole::Converter) && filled("v_out").is_none() {
-            check_value(Unit::Volt, source_message("出力電圧", 12, "v_out"));
+        if is_converter && filled("v_out").is_none() {
+            check_value(Unit::Volt, source_message("出力電圧", "v_out"));
+        }
+        // 負荷の値の電流が1つに決まらない (コイルの値の電流は接点の定格なので読まない)
+        let coil = crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil);
+        if crate::verify::draws_current(def) && !coil && filled("current_a").is_none() {
+            if let Err(error) = written_current(value) {
+                push(
+                    "value",
+                    value,
+                    error,
+                    format!("{label}: 値「{value}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。属性 current_a に電流を入力してください"),
+                );
+            }
         }
     }
     out
@@ -824,16 +850,16 @@ mod tests {
         assert!(issues("u_load", "", &[("current_a", "0")]).is_empty());
     }
 
-    /// A converter whose output voltage cannot be read from its value says that 12 V is used.
-    /// 変換器の値から出力電圧を読み取れないときは、12V で計算していると知らせます。
+    /// A converter whose output voltage cannot be read from its value is not calculated.
+    /// 変換器の値から出力電圧を読み取れないときは、回路計算をしないことを知らせます。
     #[test]
     fn an_unreadable_converter_value_is_reported() {
         let found = issues("u_conv", "SD-25B-12", &[]);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].field, "value");
+        assert_eq!((found[0].field.as_str(), found[0].blocks_solve), ("value", true));
         assert_eq!(
             found[0].message,
-            "X1: 値「SD-25B-12」から出力電圧を読み取れません。12V として計算しています。属性 v_out に電圧を入力してください"
+            "X1: 値「SD-25B-12」から出力電圧を読み取れないため、回路計算をしていません。属性 v_out に電圧を入力してください"
         );
     }
 
@@ -843,5 +869,51 @@ mod tests {
     fn a_source_with_a_voltage_attribute_ignores_its_value() {
         assert!(issues("u_src", "PSU-100", &[("voltage", "24V")]).is_empty());
         assert_eq!(issues("u_src", "PSU-100", &[]).len(), 1);
+    }
+
+    /// Pico, nano and giga prefixes are read.
+    /// 接頭語の p、n、G も読み取ります。
+    #[test]
+    fn pico_nano_and_giga_prefixes_are_converted() {
+        for (text, unit, value) in [("5nA", Unit::Ampere, 5e-9), ("2pA", Unit::Ampere, 2e-12), ("1GΩ", Unit::Ohm, 1e9)] {
+            let got = parse_quantity(text, unit).unwrap_or(f64::NAN);
+            assert!((got - value).abs() < value * 1e-9, "{text}: {got}");
+        }
+    }
+
+    /// A load whose value holds two currents is reported, because it would otherwise be left out without a reason.
+    /// 値の欄に電流が2つある負荷は指摘します。指摘しないと、理由を示さずに計算から外れるためです。
+    #[test]
+    fn a_load_value_with_two_currents_is_reported() {
+        let found = issues("u_load", "0.5A 5A", &[]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].field, "value");
+        assert_eq!(
+            found[0].message,
+            "X1: 値「0.5A 5A」の電流を1つに決められないため、この負荷は電流の計算に含めていません。属性 current_a に電流を入力してください"
+        );
+        assert!(issues("u_load", "0.5A 5A", &[("current_a", "1")]).is_empty());
+        assert!(issues("u_load", "MY2N", &[]).is_empty());
+    }
+
+    /// An unreadable efficiency or internal resistance stops the circuit calculation, and an unreadable limit does not.
+    /// 効率や内部抵抗が読み取れないと回路計算を止めます。限度の値が読み取れなくても計算は止めません。
+    #[test]
+    fn only_values_of_the_calculation_block_it() {
+        for (symbol, key) in [("u_src", "voltage"), ("u_src", "r_int_ohm"), ("u_conv", "v_out"), ("u_conv", "eta"), ("u_conv", "i_limit_a"), ("u_conv", "v_in_min")] {
+            let found = issues(symbol, "", &[(key, "abc")]);
+            assert!(found.len() == 1 && found[0].blocks_solve, "{key}: {found:?}");
+        }
+        for (symbol, key) in [("u_src", "i_max_a"), ("u_conv", "i_out_a"), ("u_load", "current_a"), ("u_load", "v_min")] {
+            let found = issues(symbol, "", &[(key, "abc")]);
+            assert!(found.len() == 1 && !found[0].blocks_solve, "{key}: {found:?}");
+        }
+    }
+
+    /// The assumptions name the allowable current table that is used.
+    /// 計算の前提に、使っている許容電流表の名前を示します。
+    #[test]
+    fn the_ampacity_table_is_named() {
+        assert!(AMPACITY_NOTE.contains("許容電流表「ビニル絶縁銅電線 60℃」"), "{AMPACITY_NOTE}");
     }
 }

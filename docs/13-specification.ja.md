@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5523仕様項目**。
+全6領域・**5534仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1016,8 +1016,12 @@
 - 空欄の属性は指摘しません。 <sub>`an_empty_attribute_is_not_reported`</sub>
 - 負の電流は指摘します。そのままでは電流が未入力の負荷として計算されるためです。 <sub>`a_negative_current_is_reported`</sub>
 - 電圧・抵抗・効率も負の値なら同じように指摘し、0 は指摘しません。 <sub>`other_negative_ratings_are_reported`</sub>
-- 変換器の値から出力電圧を読み取れないときは、12V で計算していると知らせます。 <sub>`an_unreadable_converter_value_is_reported`</sub>
+- 変換器の値から出力電圧を読み取れないときは、回路計算をしないことを知らせます。 <sub>`an_unreadable_converter_value_is_reported`</sub>
 - 属性 voltage が入力された電源では、値の文字は確かめません。 <sub>`a_source_with_a_voltage_attribute_ignores_its_value`</sub>
+- 接頭語の p、n、G も読み取ります。 <sub>`pico_nano_and_giga_prefixes_are_converted`</sub>
+- 値の欄に電流が2つある負荷は指摘します。指摘しないと、理由を示さずに計算から外れるためです。 <sub>`a_load_value_with_two_currents_is_reported`</sub>
+- 効率や内部抵抗が読み取れないと回路計算を止めます。限度の値が読み取れなくても計算は止めません。 <sub>`only_values_of_the_calculation_block_it`</sub>
+- 計算の前提に、使っている許容電流表の名前を示します。 <sub>`the_ampacity_table_is_named`</sub>
 
 ### relay_xref
 
@@ -1293,7 +1297,8 @@
 - 14sq の電線に 60A が流れても指摘はありません。 <sub>`a_14_sq_wire_at_60_a_has_no_finding`</sub>
 - 14sq の電線に 90A が流れるとエラーになり、許容電流の条件も示されます。 <sub>`a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions`</sub>
 - 400sq の電線に電流が流れると、判定していないことを知らせ、限度は出しません。 <sub>`a_400_sq_wire_is_unchecked_and_has_no_limit`</sub>
-- 置き換えた定格が読み取れないときは、機器名つきで警告します。 <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
+- 電圧を読み取れない電源は、電圧を推定して計算することはしません。 <sub>`an_unreadable_source_voltage_stops_the_simulation`</sub>
+- 置き換えた定格が読み取れないときは、機器名つきのエラーにし、その定格は判定しません。 <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
 - a接点の押しボタンの先のランプは、押しボタンを操作すると電流が流れます。 <sub>`a_make_pushbutton_passes_current_only_when_operated`</sub>
 - 非常停止の先のランプは、非常停止を操作すると電流が止まります。 <sub>`an_emergency_stop_cuts_the_current_when_operated`</sub>
 - 結果には、操作指定した機器が示されます。 <sub>`the_result_names_the_operated_devices`</sub>
@@ -1393,6 +1398,7 @@
 - 小文字の a は接点の数とみなし、電流が2つある値はどちらか決められないので、電流として読み取りません。 <sub>`a_load_ignores_contact_counts_and_double_currents`</sub>
 - 単位のない数字、型番、0、負の値からは電流を読み取りません。 <sub>`values_without_a_positive_rating_give_no_current`</sub>
 - シミュレーションの役割を持たない同梱部品も、電源、ヒューズ、負荷、導通部品として判定します。 <sub>`bundled_symbols_have_an_effective_role`</sub>
+- 読み取れない定格や負の定格は、値の欄や既定の値に置き換えません。 <sub>`an_unreadable_rating_is_not_replaced`</sub>
 
 ### stroke_font
 
@@ -2041,7 +2047,10 @@
 - 値が「3P 20A」のヒューズは、定格 20A で判定します。 <sub>`a_fuse_with_a_pole_count_is_judged_against_its_current`</sub>
 - 値が型番のヒューズは、定格を読み取れないことを機器名つきで知らせ、定格の判定はしません。 <sub>`a_fuse_with_a_part_number_is_reported_as_unreadable`</sub>
 - 数値でない電流の入力は、機器名つきで知らせます。 <sub>`an_unreadable_load_current_is_reported`</sub>
-- 値が型番の電源は 24V で計算し、そのことを知らせます。 <sub>`an_unreadable_source_voltage_is_reported`</sub>
+- 値が型番の電源はエラーにし、電圧を推定して回路計算することはしません。 <sub>`an_unreadable_source_voltage_is_not_guessed`</sub>
+- 電源電圧を読み取れなくても、入力された負荷の電流で許容電流は判定します。 <sub>`the_allowable_current_is_judged_without_a_source_voltage`</sub>
+- 値の欄に電流が2つある負荷はエラーにし、電流の未入力としては重ねて指摘しません。 <sub>`a_load_with_two_currents_in_its_value_is_an_error`</sub>
+- 計算プログラムの失敗は、回路を組み立てられなかった場合と区別します。 <sub>`a_solver_failure_has_its_own_cause`</sub>
 - c接点のb接点側とa接点側の負荷は、どちらも電源から到達できる扱いです。 <sub>`loads_on_both_sides_of_a_changeover_are_reachable`</sub>
 - c接点を切り替えたときだけ過電流になる電線は1回だけ指摘し、共通端子の電線には両側の電流を足しません。 <sub>`each_side_of_a_changeover_is_checked_separately`</sub>
 - c接点の位置に関係しない指摘は、1回だけ示されます。 <sub>`a_finding_common_to_both_sides_is_listed_once`</sub>
@@ -3655,6 +3664,7 @@
 - 計算するものがない図面では、電気検証を評価していない理由を表示します。 <sub>`verify_says_why_it_was_not_evaluated`</sub>
 - 判定できなかった指摘があるときは、その件数を表示し、問題がないとは表示しません。 <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
 - エラーがあるときも、判定できなかった項目の件数を表示します。 <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
+- 読み取れない値は、未評価の件数ではなくエラーとして表示します。 <sub>`verify_shows_an_unreadable_value_as_an_error`</sub>
 
 
 ## フロントエンド (エディタUI)
@@ -5623,6 +5633,7 @@
 
 ### severity
 
+- 読み取れない値はエラーとして数え、未評価にはしません。 <sub>`finding severity`</sub>
 - 知らない重さは「情報」として扱う。 <sub>`finding severity`</sub>
 - 判定できなかった指摘のコードは「未評価」とみなし、それ以外のコードはみなさない。 <sub>`finding severity`</sub>
 - 判定できなかった指摘は、重さに関わらず「未評価」として表示する。 <sub>`finding severity`</sub>
