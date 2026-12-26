@@ -337,6 +337,12 @@ export const useDocumentStore = defineStore("document", {
           case "mech_links_replaced":
             if (this.project) this.project.mech_links = op.mech_links;
             break;
+          case "device_upserted":
+            if (this.project) (this.project.devices ??= {})[op.device.id] = op.device;
+            break;
+          case "device_removed":
+            delete this.project?.devices?.[op.id];
+            break;
         }
       }
       this.revision = patch.revision;
