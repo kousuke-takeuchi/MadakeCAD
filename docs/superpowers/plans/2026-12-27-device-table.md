@@ -24,7 +24,24 @@ change. Stage 2 (numbering, rename, `device.tag_duplicate`) waits for the approv
   keeps an emptied device that has a part.
 - A new edit never refuses a duplicate tag in this stage: the symbol gets another device with the same tag.
 - `parts` and `kind` follow the values and kinds of the symbols (`value` stays the authority until stage 2).
-- An orphan device (part, no symbol) is taken over only by a symbol of the same kind.
+- An orphan device (part, no symbol) is taken over only by a new symbol of the same kind, not by a renamed one. It is
+  in the file only: no report, list or check reads it, and no screen shows it before stage 2.
+- References swapped or shifted in one batch rename the devices; no device takes another's part.
+- A device used only on a comparison sheet goes away with the sheet, even when it has a part.
+- The spec section "Stage 1 as built" records the load rule, mixed groups and joining later.
+
+## Changing the format number
+
+The step does not depend on other steps: it reads symbols, footprints and PLC rows only, and running it on a file that
+already has devices changes nothing. To renumber it:
+
+1. `device::DEVICE_TABLE_FORMAT` (the constant, the step table and the tests follow it). Keep the step after the other
+   one in `io::MIGRATION_STEPS`, and `FORMAT_VERSION` equal to the last step.
+2. The version list above `model::FORMAT_VERSION` (one line).
+3. `docs/internal/data-model.md` (`format_version`, the history row) and `docs/10-automation-api(.ja).md` ("format 35",
+   "形式35").
+
+The fixture `before-device-table.mdkproj` keeps its number: it is a file of an older format either way.
 
 ## Deferred
 

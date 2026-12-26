@@ -45,9 +45,9 @@ export interface SymbolInstance {
   reference: string;
   value: string;
   attrs: Record<string, string>;
-  /** このシンボルが描く機器のid (v35)。参照記号は機器のタグの写し。エンジンが保つ。 */
+  /** このシンボルが描く機器のid。参照記号は機器のタグの写し。エンジンが保つ。 */
   device?: string | null;
-  /** 機器の中の機能の鍵 (v35)。無ければ機器全体。 */
+  /** 機器の中の機能の鍵。無ければ機器全体。 */
   function?: string | null;
 }
 
@@ -322,7 +322,7 @@ export interface Footprint {
    * null/未設定ならバルーンを描かない (まだ採番していない)。
    */
   item_no?: number | null;
-  /** `reference`と同じタグの機器 (v35)。1台に決まるときだけ。 */
+  /** `reference`と同じタグの機器。1台に決まるときだけ。 */
   device?: string | null;
 }
 
@@ -463,9 +463,9 @@ export interface Project {
   sim_cases?: SimCase[];
   /** 図面の文字の書体 (同梱ストロークフォント。format v21)。未設定はシステムの書体。 */
   text_font?: TextFont | null;
-  /** 機器表 (v35)。機器idがキー。無ければ空。 */
+  /** 機器表。機器idがキー。無ければ空。 */
   devices?: Record<string, Device>;
-  /** 参照記号の書き方 (v35)。無ければ"plain"。 */
+  /** 参照記号の書き方。無ければ"plain"。 */
   tag_style?: "plain" | "aspects";
 }
 
@@ -502,7 +502,7 @@ export interface PlcAssignment {
   address: string;
   signal_name: string;
   comment: string;
-  /** `module_ref`と同じタグの機器 (v35)。1台に決まるときだけ。 */
+  /** `module_ref`と同じタグの機器。1台に決まるときだけ。 */
   device?: string | null;
 }
 

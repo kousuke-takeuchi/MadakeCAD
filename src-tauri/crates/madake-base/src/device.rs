@@ -9,7 +9,9 @@ use uuid::Uuid;
 /// 機器のid。
 pub type DeviceId = Uuid;
 
-/// 機器表を持つ形式の版。版番号はここだけに書く ([`crate::model::FORMAT_VERSION`] と変換の表が参照する)。
+/// 機器表を持つ形式の版。コードの中の版番号はここだけに書く ([`crate::model::FORMAT_VERSION`] と変換の表が参照する)。
+/// 変えるときは、変換の表と`FORMAT_VERSION`の説明の並び、`docs/internal/data-model.md`、
+/// `docs/10-automation-api(.ja).md`も合わせる (計画書 `2026-12-27-device-table.md` の一覧)。
 pub const DEVICE_TABLE_FORMAT: u32 = 35;
 
 /// かみ合わせの組の、差し込む側の機能の鍵。

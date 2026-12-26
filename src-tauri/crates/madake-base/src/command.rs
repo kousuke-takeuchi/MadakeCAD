@@ -3440,7 +3440,20 @@ mod tests {
         let [PatchOp::SheetAdded { index, sheet }, devices @ ..] = &patch.ops[..] else {
             panic!("シート追加のパッチであること: {:?}", patch.ops)
         };
-        assert!(devices.iter().all(|op| matches!(op, PatchOp::DeviceUpserted { .. })), "{devices:?}");
+        // シートのほかに届くのは、写しのシンボルが指す新しい機器だけ (1台につき1つ)
+        let added: Vec<_> = devices
+            .iter()
+            .map(|op| match op {
+                PatchOp::DeviceUpserted { device } => device.id,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let used: std::collections::BTreeSet<_> = sheet
+            .entities
+            .values()
+            .filter_map(|e| if let Entity::Symbol(s) = e { s.device } else { None })
+            .collect();
+        assert_eq!(added, used.into_iter().collect::<Vec<_>>());
         assert_eq!(engine.project().sheets[*index].id, sheet.id);
         sheet.clone()
     }

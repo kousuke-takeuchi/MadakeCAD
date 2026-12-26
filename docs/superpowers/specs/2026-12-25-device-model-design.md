@@ -121,8 +121,9 @@ SymbolInstance.function: Option<String>         // new; Function.key. None means
   once".
 - **`SymbolInstance.reference` stays in the JSON** as a copy of the displayed tag, kept in step by the engine.
   Reasons: the FreeCAD add-on, the DXF and KiCad writers and outside clients read it (`core/dxf.rs:555`,
-  `core/kicad.rs:885-887`, `freecad-addon/madakecad_link/linking.py:72`). A load repairs a copy that disagrees
-  with the device. This is decision 2 below.
+  `core/kicad.rs:885-887`, `freecad-addon/madakecad_link/linking.py:72`). When a copy in a file disagrees with
+  the device, the text on the drawing wins and the device follows it (changed on 2026-12-27; see "Stage 1 as
+  built"). This is decision 2 below.
 - **Terminal numbers come from the function.** One resolver, `terminal_text(project, instance, pin_key)`, replaces
   `TerminalLabels` (`core/terminal_chart.rs:500-547`), `pin_display` (`core/reports.rs:414-423`) and
   `through_pin_key` (`core/symbol.rs:1763-1771`) as the only way to print a pin. Symbols without a device print
@@ -273,6 +274,21 @@ Every stage ends with all checks green and a usable application.
 Stage 1 as built (`docs/superpowers/plans/2026-12-27-device-table.md`): migration step 5 (relay function templates)
 is done in stage 3, when the terminal numbers are first read from the functions; renaming every symbol of a device
 renames the device; new edits do not refuse a duplicate tag before stage 2.
+
+Three rules were settled in the review of stage 1:
+
+- **Load.** The engine never writes a file in which a reference and its device disagree, so a disagreement was made
+  outside (script, hand edit). The first draft restored the reference from the device, which would undo a rename on
+  the printed drawing without a word. The reference wins instead, under the rule of `UpdateEntity`: all symbols of the
+  device changed to one text means the device was renamed (id and parts stay), otherwise the changed symbols move.
+- **Mixed groups (step 3).** Symbols with one reference are first split by kind, then step 2 applies to each kind. A
+  relay stays one device beside an unrelated symbol that also says `K1`; without this, step 5 could not keep its
+  terminal numbers. Two coils with one reference still leave one device per symbol, because the contacts cannot be
+  assigned.
+- **Joining later.** When an edit or a load removes what kept devices with one tag apart (the second coil is renamed,
+  the user's symbol definitions are found, a later stage lets more kinds share), they become one device. Undo splits
+  them again. A device with content that symbols cannot give (description, attributes, manual functions, fixed tag)
+  is never dropped by this.
 
 The interface work of stages 2, 4 and 5 is designed before it is built, as the project's design workflow
 requires.

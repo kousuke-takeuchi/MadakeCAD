@@ -24,15 +24,21 @@ fn assert_same_content(path: &std::path::Path) {
     assert_eq!(new, old, "{}", path.display());
 }
 
-/// 版35の移行が足す機器表と機器id (中身は`madake-base/tests/device_table.rs`が調べる) を外す。
+/// 機器表の移行が足す機器表と機器id (中身は`madake-base/tests/device_table.rs`が調べる) を外す。
 /// ほかの項目はすべてそのまま比べる。
 fn without_device_table(project: &mut serde_json::Value) {
     project.as_object_mut().unwrap().remove("devices");
     for sheet in project["sheets"].as_array_mut().unwrap() {
         for entity in sheet["entities"].as_object_mut().unwrap().values_mut() {
+            // シンボルとフットプリント以外に付いていれば、足してはいけない項目として比較に残す
+            let kind = entity["kind"].as_str().unwrap().to_string();
             let entity = entity.as_object_mut().unwrap();
-            entity.remove("device");
-            entity.remove("function");
+            if matches!(kind.as_str(), "symbol" | "port_block" | "footprint") {
+                entity.remove("device");
+            }
+            if matches!(kind.as_str(), "symbol" | "port_block") {
+                entity.remove("function");
+            }
         }
     }
     for row in project["plc_assignments"].as_array_mut().into_iter().flatten() {

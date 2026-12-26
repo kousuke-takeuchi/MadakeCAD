@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5868仕様項目**。
+全6領域・**5869仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -439,6 +439,7 @@
 - 1回の編集で同じ配線や盤の部品を2回指定しても、元に戻すと編集前の値に戻る。 <sub>`an_edit_that_names_one_object_twice_undoes_to_the_first_value`</sub>
 - エージェントが削除した計算ケースと同じ名前のケースを利用者がそのあと作っていたら、削除の巻き戻しは断り、何も変えない。 <sub>`a_revert_that_would_repeat_a_study_case_name_is_refused`</sub>
 - 外部から送られたシートのidがUUIDでないときと、すべて0のUUIDのときは断り、シートを追加しない。 <sub>`a_malformed_sheet_id_is_refused`</sub>
+- 自動で作った多数の編集 (1つずつ・まとめて・元に戻す・やり直す・巻き戻す) のあいだ、patchだけを当てた写しは、図面も機器表も元と同じになる。 <sub>`patches_alone_keep_a_copy_of_the_drawing_and_its_devices_in_step`</sub>
 - 自動で作った多数の編集の並び (一部はエージェントの編集として巻き戻す) のあいだ、参照記号のあるシンボルは同じタグの機器を指し続け、部品の無い空の機器は残らない。 <sub>`generated_edit_series_with_reverts_keep_the_device_table_consistent`</sub>
 - 自動で作った多数の編集の並びで、undoは毎回その編集の前の図面を、redoは後の図面を、idまで同じに戻す。最初まで戻して最後まで進められる。 <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 

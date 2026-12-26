@@ -200,10 +200,10 @@ pub struct Project {
     /// 「通常」(条件なし) は保存しない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sim_cases: Vec<SimCase>,
-    /// 機器表 (v35)。シンボルの[`SymbolInstance::device`]が指す。[`crate::command::Engine`]が保つ。
+    /// 機器表。シンボルの[`SymbolInstance::device`]が指す。[`crate::command::Engine`]が保つ。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub devices: BTreeMap<crate::device::DeviceId, crate::device::Device>,
-    /// 参照記号の書き方 (v35)。
+    /// 参照記号の書き方。
     #[serde(default, skip_serializing_if = "is_plain_tag_style")]
     pub tag_style: crate::device::TagStyle,
 }
@@ -341,7 +341,7 @@ pub struct PlcAssignment {
     /// コメント。
     #[serde(default)]
     pub comment: String,
-    /// `module_ref`と同じタグの機器 (v35)。1台に決まるときだけ。
+    /// `module_ref`と同じタグの機器。1台に決まるときだけ。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<crate::device::DeviceId>,
 }
@@ -1335,7 +1335,7 @@ pub struct Footprint {
     /// 部品表 ([`crate::reports::bom_rows`]) と盤内部品配置表はこの番号で連動する。
     #[serde(default)]
     pub item_no: Option<u32>,
-    /// `reference`と同じタグの機器 (v35)。1台に決まるときだけ。
+    /// `reference`と同じタグの機器。1台に決まるときだけ。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<crate::device::DeviceId>,
 }
@@ -1390,10 +1390,10 @@ pub struct SymbolInstance {
     pub value: String,
     #[serde(default)]
     pub attrs: BTreeMap<String, String>,
-    /// このシンボルが描く機器 (v35)。参照記号はその機器のタグの写し。参照記号が空なら無い。
+    /// このシンボルが描く機器。参照記号はその機器のタグの写し。参照記号が空なら無い。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<crate::device::DeviceId>,
-    /// 機器の中の機能の鍵 (v35)。無ければ機器全体。
+    /// 機器の中の機能の鍵。無ければ機器全体。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<String>,
 }
