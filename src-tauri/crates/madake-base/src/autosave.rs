@@ -233,8 +233,8 @@ fn remove_old_locks(dir: &Path) {
 
 /// 自動保存する図面の写しと、その図面を区別する番号を取る。画面が見ている`revision`とエンジンが
 /// 違うときはNone: 図面が入れ替わっていて、画面の持つ保存先が別の図面のものかもしれない。
-pub fn snapshot(engine: &Engine, revision: u64) -> Option<(u64, Project)> {
-    (engine.revision() == revision).then(|| (engine.drawing_revision(), engine.project().clone()))
+pub fn snapshot(engine: &Engine, revision: u64) -> Option<(u64, std::sync::Arc<Project>)> {
+    (engine.revision() == revision).then(|| (engine.drawing_revision(), engine.snapshot()))
 }
 
 /// 図面を復元用のフォルダへ書く。同じセッションの同じ図面の、古い自動保存だけを置き換える。

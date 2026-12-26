@@ -6,10 +6,14 @@
 //! patchブロードキャスト経由でUIにリアルタイム反映される。
 
 pub mod agent;
+pub mod derived;
+mod operations;
 pub mod link_api;
 mod session;
 pub mod tool_bridge;
 
+pub use operations::sheet_of;
+use derived::Snapshot;
 pub use session::{DocumentSource, FileState};
 
 use std::net::SocketAddr;
@@ -67,6 +71,8 @@ pub struct SharedDoc {
     file_changes: broadcast::Sender<()>,
     /// ファイルの読み書きと図面の置き換えを1つずつにするロック ([`SharedDoc::lock_files`])。
     files: Arc<Mutex<()>>,
+    /// 版ごとの計算結果 ([`derived`])。
+    derived_cache: Arc<derived::DerivedCache>,
 }
 
 impl SharedDoc {
@@ -80,6 +86,7 @@ impl SharedDoc {
             session,
             file_changes: broadcast::channel(16).0,
             files: Arc::default(),
+            derived_cache: Arc::default(),
         }
     }
 
@@ -178,14 +185,13 @@ impl SharedDoc {
         options.route.validate()?;
         for _ in 0..3 {
             let (revision, sheet, protected) = {
-                let engine = self.engine.lock().unwrap();
-                let project = engine.project();
+                let Snapshot { project, revision } = self.snapshot();
                 let sheet = project
                     .sheet(sheet_id)
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
                 let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
-                (engine.revision(), sheet, protected)
+                (revision, sheet, protected)
             };
             let defs = sheet_symbol_defs(&sheet);
             let plan = madake_core::route::plan_reroute(&sheet, &defs, options, &protected)?;
@@ -273,14 +279,13 @@ impl SharedDoc {
         options.validate()?;
         for _ in 0..3 {
             let (revision, sheet, ctx) = {
-                let engine = self.engine.lock().unwrap();
-                let project = engine.project();
+                let Snapshot { project, revision } = self.snapshot();
                 let sheet = project
                     .sheet(sheet_id)
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
                 let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
-                let template = madake_core::frame_template::for_sheet(project, &sheet);
+                let template = madake_core::frame_template::for_sheet(&project, &sheet);
                 // 表題欄はテンプレートの隅に置かれ、改訂欄の行を上に積む
                 let (frame, title_block) = madake_core::arrange::frame_areas(&template, &sheet);
                 // 使用中の名前: 全シートのネットラベルと、置かれたシンボルのネット名
@@ -302,9 +307,9 @@ impl SharedDoc {
                 }
                 taken_names.sort();
                 taken_names.dedup();
-                let tag_dests = madake_core::xref::sheet_tag_dests(engine.project(), sheet_id);
+                let tag_dests = madake_core::xref::sheet_tag_dests(&project, sheet_id);
                 let ctx = madake_core::arrange::ArrangeContext { protected, frame, title_block, taken_names, tag_dests };
-                (engine.revision(), sheet, ctx)
+                (revision, sheet, ctx)
             };
             let defs = sheet_symbol_defs(&sheet);
             let plan = madake_core::arrange::plan_arrange(&sheet, &defs, options, &ctx)?;
@@ -396,11 +401,9 @@ impl SharedDoc {
     ) -> Result<serde_json::Value, String> {
         let source = Self::load_draft_source(source_path)?;
         for _ in 0..3 {
-            let (revision, open) = {
-                let engine = self.engine.lock().unwrap();
-                (engine.revision(), engine.project().clone())
-            };
+            let Snapshot { project: open, revision } = self.snapshot();
             let plan = madake_core::draft::plan_function_sheet(&source, &open, request)?;
+            drop(open);
             let defs = sheet_symbol_defs(&plan.sheet);
             let metrics = madake_core::tidy::tidy_metrics(&plan.sheet, &defs);
             let mut reply = serde_json::to_value(&plan).map_err(|e| e.to_string())?;
@@ -431,7 +434,7 @@ impl SharedDoc {
         ignore_references: &[String],
     ) -> Result<madake_core::draft_check::DraftCheck, String> {
         let source = Self::load_draft_source(source_path)?;
-        let open = self.engine.lock().unwrap().project().clone();
+        let open = self.snapshot().project;
         Ok(madake_core::draft_check::check_function_sheets(&source, &open, ignore_references))
     }
 
@@ -871,17 +874,7 @@ pub fn sheet_image(
     px_per_mm: Option<f32>,
     region: Option<ImageRegion>,
 ) -> Result<madake_core::raster::SheetImage, String> {
-    let svg = {
-        let engine = doc.engine.lock().unwrap();
-        let project = engine.project();
-        let sheet = match sheet_id {
-            Some(id) => project.sheet(id),
-            None => project.sheets.first(),
-        }
-        .ok_or("sheet not found")?;
-        madake_core::svg::project_sheet_to_svg(project, sheet.id, &sheet_symbol_defs(sheet))
-            .ok_or("sheet not found")?
-    };
+    let svg = doc.sheet_svg(sheet_id)?;
     let region = region.map(|r| {
         madake_core::tidy::Rect::from_corners(Point::new(r.min_x, r.min_y), Point::new(r.max_x, r.max_y))
     });
@@ -1303,11 +1296,20 @@ fn is_in_app(mcp: &MadakeMcp, context: &RequestContext<RoleServer>) -> bool {
 }
 
 /// ディスクを使う処理を、非同期ランタイムを止めないスレッドで行う。
-pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+pub async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     tokio::task::spawn_blocking(work).await.map_err(|e| e.to_string())
 }
 
 impl MadakeMcp {
+    /// 重いツールの本体を、非同期ランタイムを止めないスレッドで実行する。
+    async fn off_runtime<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(SharedDoc, SharedParts) -> Result<T, ErrorData> + Send + 'static,
+    ) -> Result<T, ErrorData> {
+        let (doc, parts) = (self.doc.clone(), self.parts.clone());
+        blocking(move || work(doc, parts)).await.map_err(internal)?
+    }
+
     pub fn new(doc: SharedDoc, parts: SharedParts) -> Self {
         Self { doc, parts, agent: None, in_app: Weak::new() }
     }
@@ -1431,13 +1433,12 @@ impl MadakeMcp {
     #[tool(
         description = "現在開いているMadakeCADプロジェクト全体(全シート・全エンティティ)をJSONで返す"
     )]
-    fn get_project(&self) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let out = serde_json::json!({
-            "revision": engine.revision(),
-            "project": engine.project(),
-        });
-        json_ok(&out)
+    async fn get_project(&self) -> Result<String, ErrorData> {
+        self.off_runtime(|doc, _| {
+            let Snapshot { project, revision } = doc.snapshot();
+            json_ok(&serde_json::json!({ "revision": revision, "project": &*project }))
+        })
+        .await
     }
 
     #[tool(description = "シンボルライブラリの一覧(id・名称・カテゴリ・ピン定義)を返す。同梱シンボルに続けて、ユーザーが作ったシンボル(~/MadakeCAD/symbols/。category=\"user\")も並ぶ。これに加え、動的ID `connector_{n}p` / `terminal_block_{n}p`(n=1..50、例: terminal_block_8p)でピン数可変のコネクタ・端子台を配置できる。欲しい記号が無いときはduplicate_symbolで似た記号を複製し、直してsave_user_symbolで保存すれば以後は同梱シンボルと同じように配置できる")]
@@ -1670,30 +1671,33 @@ impl MadakeMcp {
     #[tool(
         description = "PLC I/O割付表を読む。図面に置かれているPLCモジュール(参照記号・点数・DI/DO)と、各点のアドレス・信号名・コメント・接続先・線番を返す。信号名とコメントは割付表が正で、接続先と線番は図面の結線から読み取った値(図面を直せば変わる)。編集はset_plc_assignments、I/O図面の生成はgenerate_plc_sheet"
     )]
-    fn get_plc_assignments(
+    async fn get_plc_assignments(
         &self,
         Parameters(p): Parameters<PlcModuleParams>,
     ) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let project = engine.project();
-        let refs = match p.module_ref {
-            Some(r) => vec![r],
-            None => madake_core::plc::assigned_module_refs(project),
-        };
-        let modules: Vec<serde_json::Value> = refs
-            .iter()
-            .zip(madake_core::plc::plc_points_of(project, &refs))
-            .map(|(module_ref, points)| {
-                serde_json::json!({
-                    "module_ref": module_ref,
-                    "points": points,
-                })
+        self.off_runtime(move |doc, _| {
+            doc.compute(&doc.snapshot(), |project| {
+                let refs = match p.module_ref {
+                    Some(r) => vec![r],
+                    None => madake_core::plc::assigned_module_refs(project),
+                };
+                let modules: Vec<serde_json::Value> = refs
+                    .iter()
+                    .zip(madake_core::plc::plc_points_of(project, &refs))
+                    .map(|(module_ref, points)| {
+                        serde_json::json!({
+                            "module_ref": module_ref,
+                            "points": points,
+                        })
+                    })
+                    .collect();
+                json_ok(&serde_json::json!({
+                    "placed_modules": madake_core::plc::plc_modules(project),
+                    "modules": modules,
+                }))
             })
-            .collect();
-        json_ok(&serde_json::json!({
-            "placed_modules": madake_core::plc::plc_modules(project),
-            "modules": modules,
-        }))
+        })
+        .await
     }
 
     #[tool(
@@ -1820,7 +1824,7 @@ impl MadakeMcp {
     #[tool(
         description = "配置済み部品のピンを返す。reference(参照記号)かentity_idで指定する。部品ごとにentity_id・参照記号・symbol_id・外形bbox(ブロックはピン間隔の刻み (5mm間隔は5mm、2.5mm間隔は2.5mm) で丸めた後)と、各ピンの番号・名前・用紙座標x/y・向きdir(回転と反転の後。電線が出ていく向き)を返す。ピン座標は自分で計算せずこのツールで読む。ポートのピンは contacts (接点の並び) も返す。ブロックのすき間と見出しの行はピンではないので返さない。番号なしのピンは number に名前を返す (それがピンの鍵)"
     )]
-    fn get_pins(&self, Parameters(p): Parameters<GetPinsParams>) -> Result<String, ErrorData> {
+    async fn get_pins(&self, Parameters(p): Parameters<GetPinsParams>) -> Result<String, ErrorData> {
         let key = match (p.reference, p.entity_id) {
             (Some(r), _) => r,
             (None, Some(id)) => id.to_string(),
@@ -1832,13 +1836,13 @@ impl MadakeMcp {
             }
         };
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let engine = self.doc.engine.lock().unwrap();
-        let sheet = engine
-            .project()
-            .sheet(sheet_id)
-            .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        let parts = madake_core::pin_wiring::find_parts(sheet, &sheet_symbol_defs(sheet), &key);
-        json_ok(&serde_json::json!({ "parts": parts }))
+        self.off_runtime(move |doc, _| {
+            let project = doc.snapshot().project;
+            let sheet = project.sheet(sheet_id).ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
+            let parts = madake_core::pin_wiring::find_parts(sheet, &sheet_symbol_defs(sheet), &key);
+            json_ok(&serde_json::json!({ "parts": parts }))
+        })
+        .await
     }
 
     #[tool(
@@ -2134,45 +2138,33 @@ impl MadakeMcp {
     #[tool(
         description = "シートのネットリスト(電気的接続グラフ)を返す。各ネットは名前・所属ピン(参照記号+ピン番号)・配線idを持つ。ポート (接点を持つピン) を含むネットは接点ごとに「<名前>.<接点>」のネットに分かれ、ピンに contact が付く"
     )]
-    fn get_netlist(&self, Parameters(p): Parameters<SheetRefParams>) -> Result<String, ErrorData> {
+    async fn get_netlist(&self, Parameters(p): Parameters<SheetRefParams>) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let engine = self.doc.engine.lock().unwrap();
-        let sheet = engine
-            .project()
-            .sheet(sheet_id)
-            .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        json_ok(&madake_core::netlist::extract_netlist(
-            sheet,
-            &sheet_symbol_defs(sheet),
-        ))
+        self.off_runtime(move |doc, _| {
+            json_ok(&*doc.netlist(Some(sheet_id)).map_err(|e| ErrorData::invalid_params(e, None))?)
+        })
+        .await
     }
 
     #[tool(
         description = "図面を検証しDiagnostic配列を返す。ERC(未接続ピン・参照記号重複・宙ぶらりん配線・ネットラベル競合)と電気検証(電源到達性・線径許容電流・電圧降下・ヒューズ定格)。負荷電流はシンボル属性current_a、なければvalueの電流か電力と電圧 (例: 0.5A、24V 5W。リレーコイルは電力と電圧だけ)。電源電圧はbatteryのvalue(既定24V)。接点は閉じた状態で計算する。sheet_id省略時は全シート"
     )]
-    fn run_verification(
+    async fn run_verification(
         &self,
         Parameters(p): Parameters<SheetRefParams>,
     ) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let project = engine.project();
         // シート指定なし=プロジェクト全体。ネットラベル関連はシートを跨いだ統合ネットで評価する
-        let Some(id) = p.sheet_id else {
-            return json_ok(&madake_core::verify::verify_project(project));
-        };
-        let sheet = project
-            .sheet(id)
-            .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        json_ok(&madake_core::verify::verify_sheet(
-            sheet,
-            &sheet_symbol_defs(sheet),
-        ))
+        self.off_runtime(move |doc, _| {
+            let (_, report) = doc.verify_report(p.sheet_id).map_err(|_| ErrorData::invalid_params("sheet not found", None))?;
+            json_ok(&report.diagnostics)
+        })
+        .await
     }
 
     #[tool(
         description = "シートの配線を自動で引き直す。接続は変えず、配線を直角の線にして、シンボル・文字・他のネットを避け、曲がりと交差を少なくする(遠回りした配線や分割前の経路を整える)。sheet_id省略で先頭シート。nets=引き直すネット名の並び(省略で全ネット)。options=経路探索の調整(任意。grid_mmは0.5〜10mm、費用・すき間・余白は0以上の有限の数。範囲外はエラーで何も変えない)。配線だけの単純なネットが対象で、ケーブルの芯が使う配線・色や線径などが混在する配線・長さの出所(length_source)がまちまちな配線・他のエンティティ(ケーブルの芯・注記の引き出し線・寸法)やFreeCADとの対応付けが指している配線・ピンの引き出し線が他のネットに触れてしまう配線・経路が見つからないネットは元のまま残し、unchangedに理由を付けて返す。引き直しは、配線で物理的につながったかたまりごとに行う。元の配線の線色・線径・品番・線番などは新しい配線へ引き継ぎ、元の長さ(length_m)の合計は新しい配線のうち一番長い1本だけが持つ。名前の無いネットの自動の名前(N001など)は、新しい配線のidが変わるため、引き直しの後に入れ替わることがある。消す配線と新しい配線は1回の編集で適用し、undo一発で元のid付きの配線に戻る。返り値は rerouted(引き直したネット名)・unchanged([{net,reason}])・before/after(get_tidy_metricsと同じ数値)・wire_length_mm(前後の配線長の合計)。変える配線が無いときは何も変更しない"
     )]
-    fn reroute_wires(&self, Parameters(p): Parameters<RerouteWiresParams>) -> Result<String, ErrorData> {
+    async fn reroute_wires(&self, Parameters(p): Parameters<RerouteWiresParams>) -> Result<String, ErrorData> {
         // 設定はロックを取る前に確かめる (使えない値でエンジンを待たせない)
         let mut options = madake_core::route::RerouteOptions::default();
         options.nets = p.nets;
@@ -2181,162 +2173,169 @@ impl MadakeMcp {
         }
         options.route.validate().map_err(|e| ErrorData::invalid_params(e, None))?;
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let reply = self
-            .doc
-            .reroute_wires(sheet_id, &options, self.doc.mcp_origin())
-            .map_err(|e| ErrorData::invalid_params(e, None))?;
-        json_ok(&reply)
+        let origin = self.doc.mcp_origin();
+        self.off_runtime(move |doc, _| {
+            let reply = doc.reroute_wires(sheet_id, &options, origin).map_err(|e| ErrorData::invalid_params(e, None))?;
+            json_ok(&reply)
+        })
+        .await
     }
 
     #[tool(
         description = "シートの部品を列と行にそろえて並べ直し、全ての配線を引き直す。部品の並び順は保ったまま、列と列・行と行の間に幅 channel_mm(既定8mm、2.5〜50)の配線の通り道をあけ、max_gap_mm(既定20mm)より広い空きはその幅まで詰める。align_mm(既定4mm)未満のずれはそろえる。部品と一緒に動くもの(部品の近くの文字・部品に付いた図形や注記・部品につながった配線の端・その部品だけにつながる接地や電源の印とラベル・部品のピンの上に直接置いたラベルや印)は一緒に動かす。端が動いたかたまりの配線は新しく引き直し、経路が見つからないかたまりはネットラベルでつなぐ。端が動かないかたまりの配線は元のまま残す。経路が見つからないかたまりは、まず元の配線の形のまま列・行の移動に合わせて伸び縮みさせ(他の線・ピン・ラベルや他の部品の外形に触れないときだけ。kept_shapeにネット名で返す)、触れるときにネットラベルでつなぐ。ラベルの名前は、そのかたまりが元から持つラベル名・同じネットの別のかたまりのラベル名・ネット名シンボルの名前・どれも無ければ ARR_<n> とし、labelledに{net,label}で返す(電源の印は消さない)。断るもの(エラーで何も変えない): ケーブルの芯が使う配線・盤面配置(パネルレイアウト)・ポートの接点・他のエンティティやFreeCADとの対応付けが指している配線・長さの出所(length_source)がまちまちな配線・同じかたまりに名前の違うラベル(ネット名シンボルを含む)がある配線・寸法・図枠や表題欄(改訂欄を含む)に収まらない並べ直し(図枠の外にすでにある内容を含む)。sheet_id省略で先頭シート。options=設定(任意。範囲外はエラーで何も変えない)。全ての変更は1回の編集で適用し、undo一発で元の図面に戻る。返り値は moved(動かした単位の数)・columns・rows・routed(引き直したネット名)・labelled([{net,label}])・kept_shape(元の形のまま伸び縮みさせたネット名)・before/after(get_tidy_metricsと同じ数値)・wire_length_mm(前後の配線長の合計)・size_mm(前後の内容の大きさ [幅,高さ])。変えるものが無いときは何も変更しない"
     )]
-    fn arrange_sheet(&self, Parameters(p): Parameters<ArrangeSheetParams>) -> Result<String, ErrorData> {
+    async fn arrange_sheet(&self, Parameters(p): Parameters<ArrangeSheetParams>) -> Result<String, ErrorData> {
         // 設定はロックを取る前に確かめる (使えない値でエンジンを待たせない)
         let options = p.options.unwrap_or_default();
         options.validate().map_err(|e| ErrorData::invalid_params(e, None))?;
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let reply = self
-            .doc
-            .arrange_sheet(sheet_id, &options, self.doc.mcp_origin())
-            .map_err(|e| ErrorData::invalid_params(e, None))?;
-        json_ok(&reply)
+        let origin = self.doc.mcp_origin();
+        self.off_runtime(move |doc, _| {
+            let reply = doc.arrange_sheet(sheet_id, &options, origin).map_err(|e| ErrorData::invalid_params(e, None))?;
+            json_ok(&reply)
+        })
+        .await
     }
 
     #[tool(
         description = "元の図 (全ての配線を持つ別の .mdkproj) から、開いているプロジェクトに機能シート (1機能=1枚のA3/A4図) を1枚作る。何を載せるかは呼び出し側が決め (columns=左から右の列、各列は上から下の機器の参照記号)、箱の中身・ピンの辺と順・配線・札(タグ)・電源と接地の印・間隔は MadakeCAD が決める。入力: source_path=元の図の絶対パス (必須。読むだけで書き換えない。古い形式は読み込み時にメモリ上で移行する)。name=新しいシート名 (必須。空白だけ・既存のシート名は不可)。columns=1〜8列 (必須。各列は参照記号の並び。参照記号は1回だけ。参照記号のあいだや先頭には、次の機器を普通の間隔にさらに下げる隙間 {\"gap_mm\": n} (nは2.5mmの倍数で2.5〜200) を書ける。列の末尾の隙間・格子に乗らない値・範囲外・形の違う項目は columns[c][i] (column c+1, entry i+1) を挙げて断る。箱がバスの枝をふさぐときに、その箱を下げて枝を通すために使う)。pins=機器ごとにピンの鍵を限る {参照記号:[ピン…]} (1つの機器を何枚かに分けるとき。省略した機器は使用中の全ピン=元のネットが2ピン以上のもの)。power_nets=電源のネット名 (元の図のネット。配線せず、箱の1辺の同じネットのピンを隣の行に並べて縦の棒でつなぎ、棒の上の端からピン間隔ぶん上へ伸ばして箱から離れる向きへ曲げた先に印を1つ付ける。印の文字は棒・短い線・番号にかからない)。ground_nets=接地のネット名 (省略時はネットの印を持つ全てのネット。印は棒の下の端からピン間隔ぶん下へ伸ばして曲げた先に1つ)。destinations={ネット名:行き先の文字} (図の外へ続くネット。札の行き先になる)。paper=A3 (既定) か A4 (横)。pitch_mm=箱のピン間隔 2.5 か 5.0 (既定5.0)。ブロックの機器は、ピン名が箱の内側・ピン番号が外側 (番号は外形の辺の外で終わる block_number_align=edge) の block_view=1 のブロック (1つの機器を何枚かのシートに分けて見せる「ビュー」) になる。ブロックでない機器 (抵抗・コイルなど) は同じシンボルを置き、1枚のシートにしか載せられない。同じ機器の同じ辺にある同じネットのピンは1つの組 (隣の行・鍵の自然順・短い線の先を縦の棒1本でつなぎ、3本が会う所に接点の丸) で、内部・出ていくネットでは組が配線の端1つ (相手に近い棒の端、相手が上下にあれば真ん中) になり、機器の中だけのジャンパは棒だけでつなぐ (配線もラベルも無い)。短い線の長さは辺ごとに、max(5mm, 印字される番号のいちばん広い幅+2.5mm) を2.5mmへ切り上げた値。ネットは3種類: 電源・接地 (配線せず組ごとに印1つ) / 内部 (全ピンがこのシートにあれば配線でつなぐ) / 出ていくもの (一部のピンが別のシートにあれば、載せたピンを配線し、列の順で先頭のピンに札を1つ付ける。載せたピンが1本なら札はそのピンの短い線(棒)の先、2本以上なら足の先からさらに5mm先に下げ、配線は旗の手前で相手へ分かれる (旗の上や脇を通る配線は無い。札と印は配線の障害物で、札は後から中に書かれる他のシートの名前の幅を空けておく)。札の名前は元のネットのラベル名、無ければ元のネットの最初のピンの「参照記号.ピン」)。札は xref_style=sheet_name のシートで、同じ名前を持つ他のシートの名前を出す。シートの上の相手が全て同じ列にあるピンは右の辺 (最後の列では左の辺) に置き、相手が混ざるときは同じ列の相手を右 (最後の列では左) に数える。札の旗 (確保した幅を含む) を横切る配線も触れる配線も無い。旗に触れずに引けないネットは、各組の棒の上の端 (短い線の先) に同名の札 (行き先なし・旗は箱から離れる向き。他のネットの障害物にもなる) を付けてつなぎ labelled に載せる。列は左端から詰めて並べ、列のあいだは max(20mm, 10mm+2.5mm×そこを通るネット数。横切るネットと、その列の機器どうしをつなぐネット) を2.5mmへ切り上げた幅。札は、開いているプロジェクトで同じ名前をすでに持つシートの名前 (2枚+「他」) の幅まで空け、描画範囲の縁を越える依頼は断る。planned_sheets=これから下書きする全ての機能シートの並び (任意・順不同。各項目は名前の文字列か、載せる機器を書いた {name, units, pins?} (pins は依頼の pins と同じ意味)。2つの形は混ぜてよく、この依頼自身の名前やすでにある名前を含んでよい。空白・重複した名前、元の図に無い機器、その機器に無いピンの鍵、units に無い機器を挙げた pins は断り、形の違う項目は planned_sheets[i] (entry i+1) と位置を挙げて断る。pass the names of all sheets you will draft so that tags keep room for them): 渡すと、札は札ごとに、同じネット名のラベルを持つ他のシート (すでにあるシートと、そのネットのピンを載せる機器つきの項目) と名前だけの項目 (中身不明なので全ての札に数える) の分だけ旗の幅を空ける (1つならその名前、2つ以上なら広い2つ、3つ以上なら+「他」、無ければ場所なし)。渡さないと従来の幅で、後から下書きしたシートが旗を伸ばして図枠の左端を越えることがある (check_function_sheets の tags_outside が挙げる)。title_block=新しいシートの表題欄の上書き (任意。欄の名前は set_title_block と同じ company/title/drawing_no/scale/date/designed/drawn/checked/approved/rev/fields で、書いた欄だけが既定を置き換え、知らない欄は title_block を挙げて断る。fields の名前は a-z・0-9・_ の1〜32文字)。既定は、品名 (title) にシート名、planned_sheets があって drawing_no を書かないときは図番 (drawing_no) に計画の中でこのシートが何番目かを表す「k/n」(名前は前後の空白を無視して比べ、計画に無ければ空)、他の欄は空。同梱の図枠では欄に収まらない長い品名は小さく印字して表題欄に収める。marked は印の数 (ピンの数ではない)。断るもの (エラーで何も変えない): 元のファイルが読めない・空白の参照記号・columns の参照記号が元の図に無い・元の図で複数のシンボルで描かれたライブラリの機器 (リレーのコイルと接点など)・開いているプロジェクトのシートに既にあるライブラリの機器・同じ参照記号が2回・pins のピンがその機器に無い・power_nets / ground_nets / destinations のネットが元の図に無い・電源と接地の両方に同じネット・シート名が使用中・他のシートのビューが既に出しているピン・載せるピンが1つも無い・ケーブル/接点付きポートを通るネット・札・印を含めて列が描画範囲に収まらない (列名と超過量mmを返すので機器を別のシートへ移す)・計画と適用の間に開いた図面が変わり続けた (3回まで計画し直す)。シート追加とエンティティ追加は1回の編集で、undo一発でシートごと消え、元のファイルは読むだけ。返り値は sheet_id・units・pins・wired (配線したネット名)・tagged ([{net,pins}])・marked ({power,ground})・labelled・skipped_pins ([{reference,pin,reason}])・metrics (新しいシートの get_tidy_metrics と同じ数値)"
     )]
-    fn draft_function_sheet(&self, Parameters(p): Parameters<DraftFunctionSheetParams>) -> Result<String, ErrorData> {
-        let reply = self
-            .doc
-            .draft_function_sheet(&p.source_path, &p.request, self.doc.mcp_origin())
-            .map_err(|e| ErrorData::invalid_params(e, None))?;
-        json_ok(&reply)
+    async fn draft_function_sheet(&self, Parameters(p): Parameters<DraftFunctionSheetParams>) -> Result<String, ErrorData> {
+        let origin = self.doc.mcp_origin();
+        self.off_runtime(move |doc, _| {
+            let reply = doc
+                .draft_function_sheet(&p.source_path, &p.request, origin)
+                .map_err(|e| ErrorData::invalid_params(e, None))?;
+            json_ok(&reply)
+        })
+        .await
     }
 
     #[tool(
         description = "下書きした機能シート全部と元の図 (別の .mdkproj) が同じつながりを持つかを検算する。何も変えない。入力: source_path=元の図の絶対パス (必須。読むだけ)。ignore_references=両側から外す参照記号 (描かない通過点など。省略可)。両側とも、ネットの印・貫通のシンボルのピンと ignore_references の機器のピンを除き、ネットごとの (参照記号, ピン) の集まりを比べる。2ピン未満のネットは数えず、ネット名は比べない (集まり方を比べる)。返り値は ok (全部合っていれば true)・source_nets (数えた元のネット数)・matched (一致したネット数)・missing_pins (元の図にあってどのシートにも無いピン [{reference,pin,source_net}])・extra_pins (シートにあって元の図に無いピン)・split (元の1つのネットが開いたプロジェクトで1つにならない [{source_net,parts}]。シートごとに札の名前が違うとここに出る)・merged (元の別々のネットが開いたプロジェクトで1つになっている [{source_nets,pins}])・tags_outside (書き出しと同じ行き先の文字で描いた札の旗が、図枠の内側の外か表題欄の中へはみ出しているもの [{sheet,net,excess_mm}]。シート順・ネット名の自然順。後から下書きしたシートが旗を伸ばしたときに出る。draft_function_sheet の planned_sheets で防ぐ)・layout_ok (tags_outside が空なら true。ok は「つながりが同じ」だけを表し、layout_ok の影響を受けない)"
     )]
-    fn check_function_sheets(&self, Parameters(p): Parameters<CheckFunctionSheetsParams>) -> Result<String, ErrorData> {
-        let reply = self
-            .doc
-            .check_function_sheets(&p.source_path, &p.ignore_references)
-            .map_err(|e| ErrorData::invalid_params(e, None))?;
-        json_ok(&reply)
+    async fn check_function_sheets(&self, Parameters(p): Parameters<CheckFunctionSheetsParams>) -> Result<String, ErrorData> {
+        self.off_runtime(move |doc, _| {
+            let reply = doc
+                .check_function_sheets(&p.source_path, &p.ignore_references)
+                .map_err(|e| ErrorData::invalid_params(e, None))?;
+            json_ok(&reply)
+        })
+        .await
     }
 
     #[tool(
         description = "図面の「整い具合」を数値で返す。crossings=配線の交差数(線分どうしが面で交わっている箇所。端点で出会う接続・T分岐は交差に含まない)、label_overlaps=文字の重なり数(文字が他の文字やシンボル外形に重なっている組の数。辺で接しているだけは数えない)、symbol_overlaps=シンボル外形どうしの重なり数、off_grid=2.5mmグリッドから外れているシンボル原点・配線頂点の数 (free_pins のシンボルと、その接続点で終わる配線は数えない。グリッドへ寄せると接続が切れるため動かさないこと)。全て0が理想。整えループの目標値として使う: 整える前に測り、編集したらもう一度測って数値が減ったか確かめ、改善が止まるか3回で終える。**測るシートのsheet_idは必ず指定する** (省略すると先頭シートを測るので、整えバリアントの比較のようにシートが複数あると別のシートの数値を見てしまう)。details=数えた問題の一覧(1件ずつ kind=crossing/label_overlap/symbol_overlap/off_grid・entity_ids・texts=重なっている文字・at=場所。最大50件、省いた件数はdetails_omitted)。直す場所はdetailsで探す"
     )]
-    fn get_tidy_metrics(
+    async fn get_tidy_metrics(
         &self,
         Parameters(p): Parameters<SheetRefParams>,
     ) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let engine = self.doc.engine.lock().unwrap();
-        let sheet = engine
-            .project()
-            .sheet(sheet_id)
-            .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        json_ok(&madake_core::tidy::tidy_report(
-            sheet,
-            &sheet_symbol_defs(sheet),
-        ))
+        self.off_runtime(move |doc, _| {
+            let project = doc.snapshot().project;
+            let sheet = project.sheet(sheet_id).ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
+            json_ok(&madake_core::tidy::tidy_report(sheet, &sheet_symbol_defs(sheet)))
+        })
+        .await
     }
 
     #[tool(
         description = "プロジェクト内の端子台の一覧(entity id・所在シート・参照記号・型番・極数・ジャンパ指定)を返す。sheet_id省略で全シート。get_terminal_chart / check_terminal_block / export_reportのentity_idはここで得る"
     )]
-    fn list_terminal_blocks(
+    async fn list_terminal_blocks(
         &self,
         Parameters(p): Parameters<TerminalListParams>,
     ) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        json_ok(&madake_core::terminal_chart::terminal_block_infos(
-            engine.project(),
-            p.sheet_id,
-        ))
+        self.off_runtime(move |doc, _| {
+            doc.compute(&doc.snapshot(), |project| {
+                json_ok(&madake_core::terminal_chart::terminal_block_infos(project, p.sheet_id))
+            })
+        })
+        .await
     }
 
     #[tool(
         description = "端子台1台のチャート(端子番号順の行: 内部側=盤内・外部側=盤外の接続先、線番、電線の色/sq/品番、ハーネス、未結線=予備端子、ジャンパ)を返す。内部/外部は端子台の左ピン接続=内部側・右ピン接続=外部側(回転後の左右)"
     )]
-    fn get_terminal_chart(
+    async fn get_terminal_chart(
         &self,
         Parameters(p): Parameters<TerminalRefParams>,
     ) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let chart =
-            madake_core::terminal_chart::terminal_chart_in_project(engine.project(), p.entity_id)
-                .ok_or_else(|| ErrorData::invalid_params("terminal block not found", None))?;
-        json_ok(&chart)
+        self.off_runtime(move |doc, _| {
+            doc.compute(&doc.snapshot(), |project| {
+                let chart = madake_core::terminal_chart::terminal_chart_in_project(project, p.entity_id)
+                    .ok_or_else(|| ErrorData::invalid_params("terminal block not found", None))?;
+                json_ok(&chart)
+            })
+        })
+        .await
     }
 
     #[tool(
         description = "端子台チェックを実行しDiagnostic配列を返す(未結線の端子=予備端子の情報、存在しない端子番号を指すジャンパなどの不整合)"
     )]
-    fn check_terminal_block(
+    async fn check_terminal_block(
         &self,
         Parameters(p): Parameters<TerminalRefParams>,
     ) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        json_ok(&madake_core::terminal_chart::check_terminal_block_in_project(
-            engine.project(),
-            p.entity_id,
-        ))
+        self.off_runtime(move |doc, _| {
+            doc.compute(&doc.snapshot(), |project| {
+                json_ok(&madake_core::terminal_chart::check_terminal_block_in_project(project, p.entity_id))
+            })
+        })
+        .await
     }
 
     #[tool(
         description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス/ケーブル芯。嵌合相手はG14の`mates_with`宣言、1行は端子から端子までの接続1件で、n端子のつながりはn-1行 (配線を何本に分けて描いても、ラベルでシートをまたいでも1行。端子台の左右は別の端子、ジャンパは行にしない)。長さは配線1本だけの接続と芯にだけ書く。どの接続にも使わない配線と芯も1行ずつ出す。備考は確認が必要な行に付く印: `multi`=端の端子に別の端子が重なっている、`none`=相手の端子が無くラベル名だけ、`loop`=つながっている端子の間の2本目の配線) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / cable-list(ケーブル一覧) / panel-wiring(盤内配線図) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
     )]
-    fn export_report(
+    async fn export_report(
         &self,
         Parameters(p): Parameters<ExportReportParams>,
     ) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let catalog = bom_catalog(engine.project(), &self.parts);
-        let (bytes, count) = madake_core::report_sheet::report_bytes_with(
-            engine.project(),
-            p.kind,
-            p.format,
-            p.entity_id,
-            &catalog,
-        )
-        .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
-        std::fs::write(&p.path, bytes).map_err(internal)?;
-        json_ok(&serde_json::json!({ "written": p.path, "count": count }))
+        self.off_runtime(move |doc, parts| {
+            let (bytes, count) = doc
+                .report_bytes(&parts, p.kind, p.format, p.entity_id)
+                .map_err(|e| ErrorData::invalid_params(e, None))?;
+            std::fs::write(&p.path, bytes).map_err(internal)?;
+            json_ok(&serde_json::json!({ "written": p.path, "count": count }))
+        })
+        .await
     }
 
     #[tool(description = "部品表(BOM)CSVを指定パスに書き出す。型番を部品DBで引き当て、メーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行を付ける")]
-    fn export_bom(&self, Parameters(p): Parameters<ExportPathParams>) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let catalog = bom_catalog(engine.project(), &self.parts);
-        let csv = madake_core::reports::bom_csv_with(engine.project(), &catalog);
-        std::fs::write(&p.path, madake_core::reports::csv_file_bytes(&csv)).map_err(internal)?;
-        json_ok(&serde_json::json!({ "written": p.path }))
+    async fn export_bom(&self, Parameters(p): Parameters<ExportPathParams>) -> Result<String, ErrorData> {
+        self.off_runtime(move |doc, parts| {
+            std::fs::write(&p.path, doc.bom_file(&parts)).map_err(internal)?;
+            json_ok(&serde_json::json!({ "written": p.path }))
+        })
+        .await
     }
 
     #[tool(description = "From-To電線リストCSVを指定パスに書き出す(列: シート/From/To/嵌合相手/備考/線番/線色/線径sq/長さm/電線品番/ハーネス/ケーブル芯。1行は端子から端子までの接続1件で、配線1本ではない。1本線のケーブルは芯ごとに端から端まで1行)。export_report(kind=wire-list, format=csv)と同じ中身")]
-    fn export_wire_list(
+    async fn export_wire_list(
         &self,
         Parameters(p): Parameters<ExportPathParams>,
     ) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let csv = madake_core::reports::wire_list_csv(engine.project());
-        std::fs::write(&p.path, madake_core::reports::csv_file_bytes(&csv)).map_err(internal)?;
-        json_ok(&serde_json::json!({ "written": p.path }))
+        self.off_runtime(move |doc, _| {
+            std::fs::write(&p.path, &*doc.wire_list_file().map_err(internal)?).map_err(internal)?;
+            json_ok(&serde_json::json!({ "written": p.path }))
+        })
+        .await
     }
 
     #[tool(
         description = "シートをPNG画像で返す(SVG出力と同じ見た目)。描いた・整えた後は必ずこれで図面を目で見て、文字の重なり・線のはみ出し・読みにくさを確かめる(整頓指標の数値だけで判断しない)。px_per_mm=1mmあたりのピクセル数(既定4、長辺2400pxまで)、region={min_x,min_y,max_x,max_y}(mm)で一部を切り抜いて拡大できる。画像と、幅・高さ・実際の倍率を返す"
     )]
-    fn get_sheet_image(
+    async fn get_sheet_image(
         &self,
         Parameters(p): Parameters<SheetImageParams>,
     ) -> Result<rmcp::model::CallToolResult, ErrorData> {
         use base64::Engine as _;
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let image = sheet_image(&self.doc, Some(sheet_id), p.px_per_mm, p.region)
+        self.off_runtime(move |doc, _| {
+        let image = sheet_image(&doc, Some(sheet_id), p.px_per_mm, p.region)
             .map_err(|e| ErrorData::invalid_params(e, None))?;
         let info = serde_json::json!({
             "width": image.width,
@@ -2351,86 +2350,75 @@ impl MadakeMcp {
             ),
             rmcp::model::ContentBlock::text(info.to_string()),
         ]))
+        })
+        .await
     }
 
     #[tool(description = "シートをJIS図枠つきSVGとして指定パスに書き出す(改訂欄・線番・ハーネス破線囲み・ネットラベルのシート間クロスリファレンス「/2.B3」を含む)")]
-    fn export_svg(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
+    async fn export_svg(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let engine = self.doc.engine.lock().unwrap();
-        let project = engine.project();
-        let sheet = project
-            .sheet(sheet_id)
-            .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        // プロジェクト文脈で描くとネットラベルにシート間クロスリファレンスが入る
-        let svg = madake_core::svg::project_sheet_to_svg(project, sheet_id, &sheet_symbol_defs(sheet))
-            .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        std::fs::write(&p.path, svg).map_err(internal)?;
-        json_ok(&serde_json::json!({ "written": p.path }))
+        self.off_runtime(move |doc, _| {
+            let svg = doc.sheet_svg(Some(sheet_id)).map_err(|e| ErrorData::invalid_params(e, None))?;
+            std::fs::write(&p.path, svg).map_err(internal)?;
+            json_ok(&serde_json::json!({ "written": p.path }))
+        })
+        .await
     }
 
     #[tool(description = "シートをJIS図枠つきPDF(印刷品質、フォント埋め込み)として指定パスに書き出す。内容はSVG出力と同一(改訂欄・線番・ハーネス・シート間クロスリファレンス込み)")]
-    fn export_pdf(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
+    async fn export_pdf(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let engine = self.doc.engine.lock().unwrap();
-        let project = engine.project();
-        let sheet = project
-            .sheet(sheet_id)
-            .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        let pdf =
-            madake_core::pdf::project_sheet_to_pdf(project, sheet_id, &sheet_symbol_defs(sheet))
-                .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?
-                .map_err(internal)?;
-        std::fs::write(&p.path, pdf).map_err(internal)?;
-        json_ok(&serde_json::json!({ "written": p.path }))
+        self.off_runtime(move |doc, _| {
+            let pdf = doc.sheet_pdf(Some(sheet_id)).map_err(internal)?;
+            std::fs::write(&p.path, pdf).map_err(internal)?;
+            json_ok(&serde_json::json!({ "written": p.path }))
+        })
+        .await
     }
 
     #[tool(
         description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / cable-list(ケーブル一覧) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / panel-wiring(盤内配線図) を並べた順に帳票ページが付く。include_reportsを省くと9種すべてがこの順で付き(アプリの「PDF一括出力」の初期状態と同じ)、空の配列なら帳票は付かない。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
     )]
-    fn export_pdf_book(
+    async fn export_pdf_book(
         &self,
         Parameters(p): Parameters<ExportPdfBookParams>,
     ) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let options = madake_core::pdf::PdfBookOptions {
-            include_reports: p
-                .include_reports
-                .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
-            cover: p.cover.unwrap_or(true),
-        };
-        let catalog = bom_catalog(engine.project(), &self.parts);
-        let svgs = madake_core::pdf::project_pdf_pages_with(engine.project(), &options, &catalog);
-        let pages = svgs.len();
-        let pdf = madake_core::pdf::svgs_to_pdf(&svgs).map_err(internal)?;
-        std::fs::write(&p.path, pdf).map_err(internal)?;
-        json_ok(&serde_json::json!({ "written": p.path, "pages": pages }))
+        self.off_runtime(move |doc, parts| {
+            let options = madake_core::pdf::PdfBookOptions {
+                include_reports: p
+                    .include_reports
+                    .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
+                cover: p.cover.unwrap_or(true),
+            };
+            let (pdf, pages) = doc.pdf_book(&parts, &options).map_err(internal)?;
+            std::fs::write(&p.path, pdf).map_err(internal)?;
+            json_ok(&serde_json::json!({ "written": p.path, "pages": pages }))
+        })
+        .await
     }
 
     #[tool(
         description = "DC動作点シミュレーション(ngspice)を実行し、各ネットの電圧(min/max)・各部品の電流/電力を返す。スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の80%以上がかかったコイルと同じ参照記号の接点は切り替わる。operatedに参照記号を渡すとその機器を操作した状態にし、open_switchesでスイッチ/接点を開路にしたwhat-if解析ができる。overridesで部品の属性をその1回だけ置き換え (例: 拘束電流)、shortsでネットを接地へ短絡させる。電源は同梱のbatteryか、シンボル定義のsim.roleがsourceの部品 (属性voltage/r_int_ohm/i_max_a)。負荷の電流は属性current_a、なければvalueの電流か電力と電圧 (下限の電圧はv_min)、ヒューズはrating_a、変換器はv_out/eta/i_out_a/i_limit_a(電流制限)/v_in_min(入力の低電圧停止)、コネクタのピン定格はpin_rating_a。findingsに定格超過 (sim.fuse_rating/pin_rating/source_overload/converter_overload/load_voltage/wire_ampacity) を重い順に返す"
     )]
-    fn simulate_op(
+    async fn simulate_op(
         &self,
         Parameters(p): Parameters<SimulateOpParams>,
     ) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
-        let engine = self.doc.engine.lock().unwrap();
-        let sheet = engine
-            .project()
-            .sheet(sheet_id)
-            .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-        let opts = madake_core::sim::SimOptions {
-            open_switches: p.open_switches,
-            overrides: p.overrides,
-            shorts: p.shorts,
-            faults: Vec::new(),
-            operated: p.operated,
-        };
-        let opts = madake_core::sim::options_for_case(engine.project(), Some(sheet.id), p.case_id, opts)
-            .map_err(|e| ErrorData::invalid_params(e, None))?;
-        let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &opts)
-            .map_err(internal)?;
-        json_ok(&result)
+        self.off_runtime(move |doc, _| {
+            let options = madake_core::sim::SimOptions {
+                open_switches: p.open_switches,
+                overrides: p.overrides,
+                shorts: p.shorts,
+                faults: Vec::new(),
+                operated: p.operated,
+            };
+            let (_, result) = doc
+                .simulate(Some(sheet_id), p.case_id, options)
+                .map_err(|e| ErrorData::invalid_params(e, None))?;
+            json_ok(&*result)
+        })
+        .await
     }
 
     #[tool(
@@ -2488,34 +2476,23 @@ impl MadakeMcp {
     }
 
     #[tool(description = "シートをDXF(AutoCAD 2000形式。AutoCAD Electrical / EPLANで開ける。配線=WIRESレイヤのLINE、シンボル=MDK_<id>ブロック+TAG1/CAT属性、線番=WIRENOレイヤ)として指定パスに書き出す")]
-    fn export_dxf(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let project = engine.project();
-        let sheet = match p.sheet_id {
-            Some(id) => project.sheet(id),
-            None => project.sheets.first(),
-        }
-        .ok_or_else(|| internal("sheet not found"))?;
-        let sheet_id = sheet.id;
-        let (dxf, report) =
-            madake_core::dxf::project_sheet_to_dxf(project, sheet_id, &sheet_symbol_defs(sheet))
-                .ok_or_else(|| internal("sheet not found"))?;
-        std::fs::write(&p.path, dxf).map_err(internal)?;
-        json_ok(&serde_json::json!({ "written": p.path, "report": report }))
+    async fn export_dxf(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
+        self.off_runtime(move |doc, _| {
+            let (dxf, report) = doc.sheet_dxf(p.sheet_id).map_err(|_| internal("sheet not found"))?;
+            std::fs::write(&p.path, dxf).map_err(internal)?;
+            json_ok(&serde_json::json!({ "written": p.path, "report": report }))
+        })
+        .await
     }
 
     #[tool(description = "シートをKiCad回路図(.kicad_sch、KiCad 9形式。シンボル図形はファイルに埋め込むのでKiCad側にライブラリ不要)として指定パスに書き出す。線番はネットのラベルになる")]
-    fn export_kicad(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
-        let engine = self.doc.engine.lock().unwrap();
-        let project = engine.project();
-        let sheet = match p.sheet_id {
-            Some(id) => project.sheet(id),
-            None => project.sheets.first(),
-        }
-        .ok_or_else(|| internal("sheet not found"))?;
-        let (sch, report) = madake_core::kicad::export_kicad_sch(sheet, &sheet_symbol_defs(sheet));
-        std::fs::write(&p.path, sch).map_err(internal)?;
-        json_ok(&serde_json::json!({ "written": p.path, "report": report }))
+    async fn export_kicad(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
+        self.off_runtime(move |doc, _| {
+            let (sch, report) = doc.sheet_kicad(p.sheet_id).map_err(|_| internal("sheet not found"))?;
+            std::fs::write(&p.path, sch).map_err(internal)?;
+            json_ok(&serde_json::json!({ "written": p.path, "report": report }))
+        })
+        .await
     }
 
     #[tool(description = "直前の編集を取り消す")]

@@ -425,3 +425,40 @@ async fn a_broken_file_in_the_symbols_folder_is_reported_by_the_api() {
         .is_some_and(|p| p.ends_with("aaa_broken.json")));
     assert!(!issues[0]["message"].as_str().unwrap_or_default().is_empty());
 }
+
+/// Editing a user symbol's file outside the app changes the next netlist, even though the drawing itself has not changed.
+/// アプリの外でユーザーシンボルのファイルを直すと、図面が変わっていなくても次のネットリストに反映されます。
+#[tokio::test]
+async fn editing_a_symbol_file_is_not_hidden_by_remembered_results() {
+    let (doc, router, _guard) = setup();
+    let pin = |number: &str, x: f64| json!({ "number": number, "name": "", "at": { "x": x, "y": 0.0 }, "dir": if x < 0.0 { "left" } else { "right" } });
+    let original = symbol("user_two_pin", json!([pin("1", -5.0), pin("2", 5.0)]));
+    let (status, reply) = post(&router, "/api/v1/symbols/user/save", original).await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let file = PathBuf::from(reply["path"].as_str().unwrap());
+    let sheet_id = doc.engine.lock().unwrap().project().sheets[0].id;
+    let (status, reply) = post(
+        &router,
+        "/api/v1/commands",
+        json!([
+            { "type": "add_entity", "sheet_id": sheet_id, "entity": {
+                "kind": "symbol", "id": Uuid::new_v4(), "symbol_id": "user_two_pin",
+                "at": { "x": 100.0, "y": 100.0 }, "reference": "K1", "value": "" } },
+            { "type": "add_entity", "sheet_id": sheet_id, "entity": {
+                "kind": "wire", "id": Uuid::new_v4(), "color": "black", "sq": 0.75,
+                "points": [{ "x": 105.0, "y": 100.0 }, { "x": 130.0, "y": 100.0 }] } },
+        ]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let pins_on_wire = |nets: &Value| nets.as_array().unwrap().iter().any(|net| !net["wire_ids"].as_array().unwrap().is_empty() && !net["pins"].as_array().unwrap().is_empty());
+    let (_, before) = get(&router, "/api/v1/netlist").await;
+    assert!(pins_on_wire(&before), "{before}");
+
+    // ファイルを直接書き換えて、右のピンを配線の端から外す
+    let mut moved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    moved["pins"][1]["at"]["y"] = json!(5.0);
+    std::fs::write(&file, moved.to_string()).unwrap();
+    let (_, after) = get(&router, "/api/v1/netlist").await;
+    assert!(!pins_on_wire(&after), "{after}");
+}
