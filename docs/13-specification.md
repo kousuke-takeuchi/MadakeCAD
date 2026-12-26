@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6079 specification clauses** across 6 areas.
+**6087 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3173,9 +3173,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When another drawing is opened while the arrange is being planned, it reports that and changes nothing, even if the sheet has the same id. <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - When the AI answer is cancelled while its arrange is still being planned, nothing is changed afterwards; a request from outside the answer is not affected. <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
 
+### derived_api
+
+- The wire numbers of a sheet asked over the Link API include a number borrowed from another sheet, and follow an edit made on that other sheet. <sub>`borrowed_wire_numbers_follow_edits_on_the_other_sheet`</sub>
+
 ### derived_cost
 
 - Measurement only: the time of each read and of an edit on a drawing of 48 sheets and 43,000 wires. <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
+- Measurement only: an edit followed by the wire number refresh of one sheet on a numbered drawing of 48 sheets whose supplies continue over every sheet. <sub>`measure_wire_numbers_across_sheets`</sub>
 
 ### draft_api
 
@@ -3907,6 +3912,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake undo tells the user when there is nothing to undo. <sub>`undo_reports_empty_history`</sub>
 - madake redo reports the new document revision on success. <sub>`redo_reports_revision`</sub>
 - madake save/open report the file path they acted on. <sub>`save_and_open_report_path`</sub>
+- madake renumber --mode except-manual, new and all send the matching numbering mode. <sub>`renumber_accepts_the_new_mode_names`</sub>
+- madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts. <sub>`wire_numbers_are_listed_with_states`</sub>
+- madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist. <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 
 ### Link API client
 
@@ -4963,6 +4971,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - falls back to grouping by text for wires the groups do not describe <sub>`wireNumberLabels with the groups of the backend`</sub>
 - shows the borrowed number of the group for a wire without its own <sub>`shownWireNumber`</sub>
 - asks only when the text alone cannot tell the groups apart <sub>`needsWireNumberGroups`</sub>
+- asks for a sheet of blank wires when the number may come from another sheet <sub>`needsWireNumberGroups`</sub>
+- draws the number the backend gives to wires without their own <sub>`a number borrowed from another sheet`</sub>
 - opens with sequential numbering from 1 over the current sheet, keeping existing numbers <sub>`wire numbering dialog store`</sub>
 - numbers only the current sheet in append mode when keeping existing numbers <sub>`wire numbering dialog store`</sub>
 - renumbers only the current sheet when all numbers are reassigned <sub>`wire numbering dialog store`</sub>
@@ -6492,6 +6502,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - draws without groups when the request fails and asks again after the next edit <sub>`線番のまとまりの問い合わせ`</sub>
 - does not ask when the sheet has no numbers or every wire has its own number <sub>`線番のまとまりの問い合わせ`</sub>
 - ignores an answer that arrives after the last number was removed <sub>`線番のまとまりの問い合わせ`</sub>
+- asks for a blank sheet when another sheet of a numbered drawing may lend a number <sub>`線番のまとまりの問い合わせ`</sub>
 
 ### blockPlacement
 

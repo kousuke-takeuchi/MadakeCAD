@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6079仕様項目**。
+全6領域・**6087仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3173,9 +3173,14 @@
 - 並べ直しの計算中に別の図面を開くと、同じidのシートがあっても何も変更せず、置き換わったことを伝える。 <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - 並べ直しの計算中にAIの応答を中断すると、そのあと図面は変更されない。応答とは別に頼んだ並べ直しは影響を受けない。 <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
 
+### derived_api
+
+- Link APIで問い合わせたシートの線番には別のシートから借りる番号が入り、そのシートを編集すると答えも変わります。 <sub>`borrowed_wire_numbers_follow_edits_on_the_other_sheet`</sub>
+
 ### derived_cost
 
 - 計測用: 48シート・配線43,000本の図面で、読み取りと編集にかかる時間を表示します。 <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
+- 計測用: 電源のラベルが全シートへ続く、番号を付けた48シートの図面で、編集1回と画面の線番の問い合わせにかかる時間を表示します。 <sub>`measure_wire_numbers_across_sheets`</sub>
 
 ### draft_api
 
@@ -3907,6 +3912,9 @@
 - madake undoは戻す操作が無いことをユーザーに伝える。 <sub>`undo_reports_empty_history`</sub>
 - madake redoは成功時に新しいドキュメントrevisionを報告する。 <sub>`redo_reports_revision`</sub>
 - madake save/openは対象のファイルパスを報告する。 <sub>`save_and_open_report_path`</sub>
+- madake renumberの--modeは、except-manual・new・allをそれぞれの採番方式としてコマンドへ載せる。 <sub>`renumber_accepts_the_new_mode_names`</sub>
+- madake wire-numbersは線番を数の順に状態と配線の本数を添えて並べ、--duplicatesは同じ文字が2つ以上あるものだけにする。 <sub>`wire_numbers_are_listed_with_states`</sub>
+- madake wire-number-stateは指定した線番 (--allですべて) の状態を変え、無い線番は断る。 <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 
 ### Link APIクライアント
 
@@ -4963,6 +4971,8 @@
 - まとまりを受け取ったあとで番号が変わった配線は、まとまりを使わず同じ文字で束ねて描く <sub>`wireNumberLabels with the groups of the backend`</sub>
 - 線番の無い配線は同じまとまりの番号を表示し、番号のある配線は自分の番号を表示する <sub>`shownWireNumber`</sub>
 - 同じ番号が2本以上の配線にあるシートと、番号のある配線と無い配線が混ざるシートだけ、バックエンドに調べてもらう <sub>`needsWireNumberGroups`</sub>
+- 番号のある図面に2枚以上のシートがあれば、番号の無い配線だけのシートも、別のシートの番号を問い合わせる <sub>`needsWireNumberGroups`</sub>
+- 番号の無い配線のまとまりを、バックエンドが別のシートの番号として答えたら、その番号を1回描く <sub>`a number borrowed from another sheet`</sub>
 - 既定は「連番・開始1・現在のシート・既存の線番は保持」で開く <sub>`wire numbering dialog store`</sub>
 - 「現在のシート」+「保持する」は、そのシートだけを追い番で採番するコマンドになる <sub>`wire numbering dialog store`</sub>
 - 「現在のシート」+「すべて振り直す」は、そのシートを振り直すコマンドになる <sub>`wire numbering dialog store`</sub>
@@ -6492,6 +6502,7 @@
 - 問い合わせに失敗したときはまとまりなしで描き、次の編集でまた問い合わせる <sub>`線番のまとまりの問い合わせ`</sub>
 - 線番が無いシートと、番号がすべて違うシートでは問い合わせない <sub>`線番のまとまりの問い合わせ`</sub>
 - 最後の番号を消したあとに届いた答えは使わない <sub>`線番のまとまりの問い合わせ`</sub>
+- 番号の無い配線だけのシートでも、ほかのシートがある番号付きの図面では問い合わせる <sub>`線番のまとまりの問い合わせ`</sub>
 
 ### blockPlacement
 
