@@ -1903,6 +1903,7 @@
         "wire_ampacity": "Der Strom übersteigt die Strombelastbarkeit.",
         "wire_unchecked": "Eine Strombelastbarkeit konnte nicht geprüft werden.",
         "unreadable_value": "Ein Bemessungswert kann nicht gelesen werden.",
+        "not_judged": "Einige Prüfungen wurden nicht durchgeführt.",
         "contacts_unstable": "Die Kontaktzustände stellen sich nicht stabil ein."
       }
     },

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5534 specification clauses** across 6 areas.
+**5550 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1022,6 +1022,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A load whose value holds two currents is reported, because it would otherwise be left out without a reason. <sub>`a_load_value_with_two_currents_is_reported`</sub>
 - An unreadable efficiency or internal resistance stops the circuit calculation, and an unreadable limit does not. <sub>`only_values_of_the_calculation_block_it`</sub>
 - The assumptions name the allowable current table that is used. <sub>`the_ampacity_table_is_named`</sub>
+- AC100V/DC24V on a power supply is read as a 24 V DC output, because it names one DC voltage beside an AC input. <sub>`an_ac_input_and_one_dc_output_give_the_output`</sub>
+- AC100-240V/DC24V 5A is read as a 24 V output, and the input range is not taken for a voltage. <sub>`an_ac_input_range_does_not_hide_the_dc_output`</sub>
+- DC24V 5A is read as 24 V for a supply and as 5 A for a fuse or a load. <sub>`a_dc_voltage_with_a_current_is_read_for_each_part`</sub>
+- AC200V on a converter is its input, so its output is not read from it. <sub>`an_ac_voltage_alone_is_not_a_converter_output`</sub>
+- 24V 5W is read as a 24 V supply, and as about 0.21 A for a load. <sub>`a_voltage_with_a_power_is_read_for_each_part`</sub>
+- Part numbers such as RLY-24V give no voltage and no current. <sub>`a_part_number_gives_no_value_for_any_part`</sub>
+- Two voltages of which the output cannot be told are not read. <sub>`an_unclear_pair_of_voltages_is_not_read`</sub>
+- 3P 20A and 2P1E 30AF/20AT give 20 A as a breaker rating, and the frame size (AF) is never used. <sub>`a_breaker_rating_is_the_trip_and_not_the_frame`</sub>
+- Japanese words directly beside a value do not prevent reading it. <sub>`japanese_words_beside_a_value_do_not_matter`</sub>
+- Unit characters such as ㎟ and ㎃ are read like mm2 and mA. <sub>`single_character_units_are_read`</sub>
+- A minus sign or a range written with a dash of another shape is treated like a hyphen. <sub>`other_dashes_are_hyphens`</sub>
+- A converter without any output voltage is reported and not calculated with an assumed voltage. <sub>`a_converter_without_an_output_voltage_is_reported`</sub>
+- An efficiency that is not above 0 and at most 1 is reported and stops the calculation. <sub>`an_impossible_efficiency_is_reported`</sub>
+- A fuse with two currents or a negative current in its value is reported. <sub>`a_fuse_value_with_two_or_negative_currents_is_reported`</sub>
 
 ### relay_xref
 
@@ -1268,7 +1282,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire carrying more than the ampacity of its size is an error; a wire outside the ampacity table is not judged and is noted as information. <sub>`wire_currents_are_checked_against_their_size`</sub>
 - Simulation options can be sent with any field left out; an empty object means "the drawing as it is". <sub>`simulation_options_default_to_the_drawing_as_it_is`</sub>
 - An isolated converter output (its return not tied to the input side) is referenced to ground at its minus, so its nets read 0 V and 12 V instead of floating values, and the result says so. <sub>`an_isolated_converter_output_is_referenced_to_ground`</sub>
-- A converter without eta uses 90 % efficiency, and an eta outside 0 to 1 also falls back to 90 % with a warning. <sub>`a_converter_without_a_valid_efficiency_uses_ninety_percent`</sub>
+- A converter without eta uses 90 % efficiency, and the assumptions say so. <sub>`a_converter_without_an_efficiency_uses_ninety_percent`</sub>
+- A converter with an efficiency outside 0 to 1, or without an output voltage, is not simulated. <sub>`a_converter_with_unusable_values_stops_the_simulation`</sub>
+- A fuse that carries current but has no rating is listed as not judged. <sub>`a_fuse_without_a_rating_is_listed_as_not_judged`</sub>
 - Opening a part with the fuse role (a blown fuse or an open breaker) cuts the load current. <sub>`opening_a_fuse_role_part_cuts_the_current`</sub>
 - An override reaches every part that shares the reference (for example a relay coil and its contact drawn apart). <sub>`an_override_reaches_every_part_with_the_reference`</sub>
 - The built-in battery's voltage can be overridden too (attribute voltage), for example to run at a low state of charge. <sub>`the_built_in_battery_voltage_can_be_overridden`</sub>

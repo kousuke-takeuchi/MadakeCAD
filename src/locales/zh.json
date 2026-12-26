@@ -1903,6 +1903,7 @@
         "wire_ampacity": "电流超过导线允许载流量。",
         "wire_unchecked": "有导线的载流量无法判定。",
         "unreadable_value": "无法读取额定值。",
+        "not_judged": "有未进行判定的项目。",
         "contacts_unstable": "触点状态无法确定。"
       }
     },

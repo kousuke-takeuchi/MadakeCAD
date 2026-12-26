@@ -1903,6 +1903,7 @@
         "wire_ampacity": "Current exceeds the wire ampacity.",
         "wire_unchecked": "A wire ampacity could not be checked.",
         "unreadable_value": "A rating value cannot be read.",
+        "not_judged": "Some checks were not performed.",
         "contacts_unstable": "The contact states do not settle."
       }
     },

@@ -28,6 +28,7 @@ const UNEVALUATED_CODES = new Set([
   "elec.load_not_energized",
   "elec.device_excluded",
   "sim.wire_unchecked",
+  "sim.not_judged",
 ]);
 
 export function isUnevaluated(code: string): boolean {

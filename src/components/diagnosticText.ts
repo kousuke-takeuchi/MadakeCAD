@@ -68,6 +68,7 @@ export const DIAGNOSTIC_CODES = [
   "sim.load_voltage",
   "sim.pin_rating",
   "sim.unreadable_value",
+  "sim.not_judged",
   "sim.source_overload",
   "sim.wire_ampacity",
   "sim.wire_unchecked",
