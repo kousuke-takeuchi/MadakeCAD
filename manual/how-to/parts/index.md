@@ -12,6 +12,7 @@ part-number
 wire-parts
 search
 register
+model-3d
 ```
 
 ## 部品DBのファイル

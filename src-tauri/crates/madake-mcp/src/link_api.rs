@@ -1414,6 +1414,30 @@ async fn post_part(
     ))
 }
 
+async fn get_part(
+    State(parts): State<SharedParts>,
+    axum::extract::Path(part_no): axum::extract::Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let db = parts.lock().unwrap();
+    let part = db.get_part(&part_no).map_err(bad_request)?;
+    Ok(Json(serde_json::json!(part)))
+}
+
+#[derive(Deserialize)]
+struct Model3dBody {
+    model_3d: String,
+}
+
+async fn put_part_model_3d(
+    State(parts): State<SharedParts>,
+    axum::extract::Path(part_no): axum::extract::Path<String>,
+    Json(body): Json<Model3dBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let db = parts.lock().unwrap();
+    db.set_model_3d(&part_no, &body.model_3d).map_err(bad_request)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
 async fn delete_part(
     State(parts): State<SharedParts>,
     axum::extract::Path(part_no): axum::extract::Path<String>,
@@ -1492,7 +1516,11 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/parts", get(get_parts).post(post_part))
         .route(
             "/api/v1/parts/{part_no}",
-            axum::routing::delete(delete_part),
+            get(get_part).delete(delete_part),
+        )
+        .route(
+            "/api/v1/parts/{part_no}/model-3d",
+            axum::routing::put(put_part_model_3d),
         )
         .route(
             "/api/v1/wire-parts",

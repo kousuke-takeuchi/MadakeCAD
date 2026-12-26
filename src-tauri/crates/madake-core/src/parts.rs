@@ -25,6 +25,8 @@ pub enum PartsError {
     Db(#[from] rusqlite::Error),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("part number is not registered: {0}")]
+    NotRegistered(String),
 }
 
 /// 部品マスタの1行。
@@ -578,6 +580,18 @@ impl PartsDb {
         Ok(rows.next().transpose()?)
     }
 
+    /// 登録済みの型番の`model_3d`だけを書き換える (空文字は登録の解除)。
+    /// [`Self::upsert_part`]と違い、ほかの列には触れない。登録の無い型番はエラー。
+    pub fn set_model_3d(&self, part_no: &str, model_3d: &str) -> Result<(), PartsError> {
+        let updated = self
+            .conn
+            .execute("UPDATE parts SET model_3d=?2 WHERE part_no=?1", [part_no, model_3d])?;
+        if updated == 0 {
+            return Err(PartsError::NotRegistered(part_no.into()));
+        }
+        Ok(())
+    }
+
     /// 部品表 (BOM拡張、M4 §5) の引き当て表。`part_nos`のうち部品DBに登録のある型番だけを
     /// 入れる (無い型番は表に入らず、部品表ではカタログ由来の欄が空欄になる)。
     /// 型番の一覧は [`crate::reports::bom_part_numbers`] で取る。
@@ -749,6 +763,43 @@ mod tests {
         let hits = db.search_parts("", Some("relay")).unwrap();
         assert!(hits.iter().any(|p| p.part_no == "OMR-MY2N-D2-DC24"));
         assert!(db.search_parts("存在しない部品", None).unwrap().is_empty());
+        std::fs::remove_file(&path).ok();
+    }
+
+    /// Registering a 3D model changes only the model path of that part and leaves every other field as it was.
+    /// 3Dモデルの登録は、その部品の3Dモデルのパスだけを変え、ほかの項目は変えません。
+    #[test]
+    fn setting_the_3d_model_changes_nothing_else() {
+        let path = tmp_db("model3d");
+        let db = PartsDb::open(&path).unwrap();
+        let before = db.get_part("MDK-FUSE-5A").unwrap().unwrap();
+        db.set_model_3d("MDK-FUSE-5A", "/models/fuse.step").unwrap();
+        let after = db.get_part("MDK-FUSE-5A").unwrap().unwrap();
+        assert_eq!(after, Part { model_3d: "/models/fuse.step".into(), ..before });
+        std::fs::remove_file(&path).ok();
+    }
+
+    /// Saving an empty path removes the registered 3D model.
+    /// 空のパスを保存すると、3Dモデルの登録が解除されます。
+    #[test]
+    fn an_empty_path_unregisters_the_3d_model() {
+        let path = tmp_db("model3d-clear");
+        let db = PartsDb::open(&path).unwrap();
+        db.set_model_3d("MDK-FUSE-5A", "/models/fuse.step").unwrap();
+        db.set_model_3d("MDK-FUSE-5A", "").unwrap();
+        assert_eq!(db.get_part("MDK-FUSE-5A").unwrap().unwrap().model_3d, "");
+        std::fs::remove_file(&path).ok();
+    }
+
+    /// A 3D model cannot be registered for a part number that is not in the parts database, and no part is added.
+    /// 部品DBにない型番には3Dモデルを登録できず、部品も追加されません。
+    #[test]
+    fn a_3d_model_needs_a_registered_part_number() {
+        let path = tmp_db("model3d-unknown");
+        let db = PartsDb::open(&path).unwrap();
+        let err = db.set_model_3d("SAMPLE0001", "/models/a.step").unwrap_err();
+        assert!(matches!(err, PartsError::NotRegistered(no) if no == "SAMPLE0001"));
+        assert!(db.get_part("SAMPLE0001").unwrap().is_none());
         std::fs::remove_file(&path).ok();
     }
 

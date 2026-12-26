@@ -2240,5 +2240,30 @@
     "save": "Speichern",
     "saving": "Speichern läuft...",
     "cancel": "Abbrechen"
+  },
+  "partModel": {
+    "rowLabel": "3D-Modell",
+    "unset": "Nicht festgelegt",
+    "configure": "Festlegen...",
+    "unregistered": "Nicht in der Teiledatenbank",
+    "notFound": "Datei nicht gefunden",
+    "title": "3D-Modell festlegen",
+    "close": "Schließen",
+    "partNo": "Teilenummer",
+    "file": "3D-Modelldatei",
+    "placeholder": "Datei auswählen",
+    "browse": "Durchsuchen...",
+    "clear": "Leeren",
+    "formats": "FreeCAD kann STEP (.step, .stp), IGES (.iges, .igs), BREP (.brep, .brp) und FreeCAD-Dokumente (.FCStd) einfügen.",
+    "badFormat": "FreeCAD kann dieses Format nicht einfügen. Wählen Sie eine STEP-, IGES-, BREP- oder FCStd-Datei.",
+    "relativePath": "Geben Sie den vollständigen Pfad der Datei ein.",
+    "missing": "Die Datei ist auf diesem Computer nicht vorhanden. Der Pfad kann trotzdem gespeichert werden.",
+    "note": "Wird in der Teiledatenbank gespeichert und gilt für alle Projekte mit derselben Teilenummer. Rückgängig in der Zeichnung macht dies nicht rückgängig.",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "filterName": "3D-Modell",
+    "browsePrompt": "Pfad der 3D-Modelldatei eingeben",
+    "savedLog": "PARTS  3D-Modell von {partNo} gespeichert",
+    "saveFailed": "Das 3D-Modell konnte nicht gespeichert werden. {error}"
   }
 }

@@ -18,6 +18,7 @@ import { autoWirePartNo, WIRE_COLORS } from "../canvas/wireParts";
 import { type NetSite, xrefJumpTarget, xrefSites } from "../canvas/xref";
 import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
+import PartModelRow from "./PartModelRow.vue";
 import { ipc } from "../ipc";
 import type { CoreEnd, Entity, TextAnchor, TextColorToken } from "../ipc";
 import { coreEndPin, isCable, isRunCable } from "../canvas/cable";
@@ -576,6 +577,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         <span class="plabel">{{ t("properties.value") }}</span>
         <span class="pvalue"><input v-model="buf.value" class="bare" placeholder="RLY-24V" /></span>
       </div>
+      <PartModelRow :part-no="selected.value" />
       <div class="prow">
         <span class="plabel">{{ t("note.functionRow") }}</span>
         <span class="pvalue" :title="t('note.functionHint')">
@@ -825,6 +827,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
           <input v-model="buf.part_no" class="bare mono" spellcheck="false" @keyup.enter="apply" />
         </span>
       </div>
+      <PartModelRow :part-no="selected.part_no ?? ''" />
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.width") }}</span>
         <span class="pvalue"><input v-model="buf.w" class="bare mono" @keyup.enter="apply" /></span>

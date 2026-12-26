@@ -2240,5 +2240,30 @@
     "save": "Save",
     "saving": "Saving...",
     "cancel": "Cancel"
+  },
+  "partModel": {
+    "rowLabel": "3D model",
+    "unset": "Not set",
+    "configure": "Set...",
+    "unregistered": "Not in the parts database",
+    "notFound": "File not found",
+    "title": "3D model settings",
+    "close": "Close",
+    "partNo": "Part number",
+    "file": "3D model file",
+    "placeholder": "Select a file",
+    "browse": "Browse...",
+    "clear": "Clear",
+    "formats": "FreeCAD can insert STEP (.step, .stp), IGES (.iges, .igs), BREP (.brep, .brp) and FreeCAD documents (.FCStd).",
+    "badFormat": "FreeCAD cannot insert this format. Select a STEP, IGES, BREP or FCStd file.",
+    "relativePath": "Enter the full path of the file.",
+    "missing": "This computer does not have the file. You can still save the path.",
+    "note": "Saved to the parts database and used by every project with the same part number. Undo on the drawing does not revert it.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "filterName": "3D model",
+    "browsePrompt": "Enter the path of the 3D model file",
+    "savedLog": "PARTS  Saved the 3D model of {partNo}",
+    "saveFailed": "Could not save the 3D model. {error}"
   }
 }

@@ -2240,5 +2240,30 @@
     "save": "Guardar",
     "saving": "Guardando...",
     "cancel": "Cancelar"
+  },
+  "partModel": {
+    "rowLabel": "Modelo 3D",
+    "unset": "Sin definir",
+    "configure": "Definir...",
+    "unregistered": "No está en la base de datos de piezas",
+    "notFound": "No se encuentra el archivo",
+    "title": "Configuración del modelo 3D",
+    "close": "Cerrar",
+    "partNo": "Número de pieza",
+    "file": "Archivo del modelo 3D",
+    "placeholder": "Seleccione un archivo",
+    "browse": "Examinar...",
+    "clear": "Borrar",
+    "formats": "FreeCAD puede insertar STEP (.step, .stp), IGES (.iges, .igs), BREP (.brep, .brp) y documentos de FreeCAD (.FCStd).",
+    "badFormat": "FreeCAD no puede insertar este formato. Seleccione un archivo STEP, IGES, BREP o FCStd.",
+    "relativePath": "Introduzca la ruta completa del archivo.",
+    "missing": "Este equipo no tiene el archivo. Aun así puede guardar la ruta.",
+    "note": "Se guarda en la base de datos de piezas y se aplica a todos los proyectos con el mismo número de pieza. Deshacer en el plano no lo revierte.",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "filterName": "Modelo 3D",
+    "browsePrompt": "Introduzca la ruta del archivo del modelo 3D",
+    "savedLog": "PARTS  Se guardó el modelo 3D de {partNo}",
+    "saveFailed": "No se pudo guardar el modelo 3D. {error}"
   }
 }

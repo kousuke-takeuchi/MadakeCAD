@@ -1062,3 +1062,46 @@ async fn import_dxf_reads_a_shift_jis_file() {
         .values()
         .any(|e| matches!(e, madake_core::Entity::Text(t) if t.text == "制御")));
 }
+
+/// Over REST one part can be read by its part number and only its 3D model path changed; an unregistered part number is refused.
+/// RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。
+#[tokio::test]
+async fn one_part_is_read_and_its_3d_model_is_set() {
+    let doc = SharedDoc::new(Engine::new(Project::new("部品テスト")));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let db_path = unique_parts_db("model3d");
+    std::fs::remove_file(&db_path).ok();
+    let parts = madake_mcp::open_parts(&db_path).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+
+    let call = |method: &'static str, uri: &'static str, body: Value| {
+        let router = router.clone();
+        async move {
+            let req = Request::builder()
+                .method(method)
+                .uri(uri)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let res = router.oneshot(req).await.unwrap();
+            let status = res.status();
+            let bytes = res.into_body().collect().await.unwrap().to_bytes();
+            (status, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+        }
+    };
+
+    // スラッシュを含む型番は %2F で指定する
+    let (status, _) = call("POST", "/api/v1/parts", json!({ "part_no": "TEST/RLY", "name": "リレー" })).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call("PUT", "/api/v1/parts/TEST%2FRLY/model-3d", json!({ "model_3d": "/models/r.step" })).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, body) = call("GET", "/api/v1/parts/TEST%2FRLY", Value::Null).await;
+    assert_eq!(body["model_3d"], "/models/r.step");
+    assert_eq!(body["name"], "リレー");
+
+    let (status, body) = call("GET", "/api/v1/parts/SAMPLE0001", Value::Null).await;
+    assert_eq!((status, body), (StatusCode::OK, Value::Null));
+    let (status, _) = call("PUT", "/api/v1/parts/SAMPLE0001/model-3d", json!({ "model_3d": "/a.step" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

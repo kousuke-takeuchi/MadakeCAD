@@ -2240,5 +2240,30 @@
     "save": "保存",
     "saving": "保存中...",
     "cancel": "キャンセル"
+  },
+  "partModel": {
+    "rowLabel": "3Dモデル",
+    "unset": "未設定",
+    "configure": "設定...",
+    "unregistered": "部品DBに登録がありません",
+    "notFound": "ファイルが見つかりません",
+    "title": "3Dモデルの設定",
+    "close": "閉じる",
+    "partNo": "型番",
+    "file": "3Dモデルのファイル",
+    "placeholder": "ファイルを選択してください",
+    "browse": "参照...",
+    "clear": "クリア",
+    "formats": "FreeCAD で挿入できる形式は STEP (.step, .stp)、IGES (.iges, .igs)、BREP (.brep, .brp)、FreeCAD の文書 (.FCStd) です。",
+    "badFormat": "この形式は FreeCAD で挿入できません。STEP、IGES、BREP、FCStd のファイルを選択してください。",
+    "relativePath": "ファイルのパスはフルパスで入力してください。",
+    "missing": "このコンピュータにファイルがありません。パスはこのまま保存できます。",
+    "note": "部品DBに保存します。同じ型番を使うすべてのプロジェクトに反映します。図面の「元に戻す」では戻りません。",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "filterName": "3Dモデル",
+    "browsePrompt": "3Dモデルのファイルのパスを入力してください",
+    "savedLog": "PARTS  {partNo} の3Dモデルを保存しました",
+    "saveFailed": "3Dモデルを保存できませんでした。{error}"
   }
 }

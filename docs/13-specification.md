@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5542 specification clauses** across 6 areas.
+**5567 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1305,6 +1305,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - Opening a new database creates the schema and seeds sample parts exactly once; reopening never re-seeds. <sub>`open_creates_schema_and_seeds_samples_once`</sub>
 - Parts can be inserted, updated by part number, fetched, and searched by partial name match or exact category. <sub>`upsert_get_and_search`</sub>
+- Registering a 3D model changes only the model path of that part and leaves every other field as it was. <sub>`setting_the_3d_model_changes_nothing_else`</sub>
+- Saving an empty path removes the registered 3D model. <sub>`an_empty_path_unregisters_the_3d_model`</sub>
+- A 3D model cannot be registered for a part number that is not in the parts database, and no part is added. <sub>`a_3d_model_needs_a_registered_part_number`</sub>
 - Wire parts are registered and looked up by exact color + gauge combination. <sub>`wire_parts_crud_and_lookup`</sub>
 - An old schema-v1 database migrates to v2 on open, preserving existing rows and gaining the spice_model column. <sub>`v1_database_migrates_to_v2_preserving_data`</sub>
 - An old schema-v2 database migrates to v3 on open, preserving existing rows and gaining the contact_config column. <sub>`v2_database_migrates_to_v3_preserving_data`</sub>
@@ -3031,6 +3034,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Without include_reports the PDF book holds every report, and an empty list leaves them all out. <sub>`export_pdf_book_attaches_every_report_unless_told_otherwise`</sub>
 - POST /api/v1/simulate/op takes the devices to operate from the body and lists them in the result (requires ngspice; skipped otherwise). <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text. <sub>`import_dxf_reads_a_shift_jis_file`</sub>
+- Over REST one part can be read by its part number and only its 3D model path changed; an unregistered part number is refused. <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 
 ### Circuit macros (REST)
 
@@ -4819,6 +4823,30 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - each full-screen dialog component calls useModal <sub>`every dialog registers itself`</sub>
 - the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
 - the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
+
+### partModel
+
+- accepts exactly the extensions the FreeCAD add-on can insert <sub>`3D model path of a part`</sub>
+- accepts an absolute path of a supported format whatever the letter case <sub>`3D model path of a part`</sub>
+- does not call an empty path an error <sub>`3D model path of a part`</sub>
+- rejects an unsupported format <sub>`3D model path of a part`</sub>
+- rejects a relative path <sub>`3D model path of a part`</sub>
+- takes the last part of the path as the file name <sub>`3D model path of a part`</sub>
+- gives the row the model path of a registered part <sub>`3D model of a part`</sub>
+- marks a part number that is not in the parts database <sub>`3D model of a part`</sub>
+- has no row without a part number <sub>`3D model of a part`</sub>
+- has no row when the parts database cannot be read <sub>`3D model of a part`</sub>
+- drops the result of an outdated load <sub>`3D model of a part`</sub>
+- flags a registered file that does not exist <sub>`3D model of a part`</sub>
+- opens with the registered path and cannot save it unchanged <sub>`3D model of a part`</sub>
+- cannot save an initially empty field <sub>`3D model of a part`</sub>
+- does not open for an unregistered part number <sub>`3D model of a part`</sub>
+- cannot save an unsupported format <sub>`3D model of a part`</sub>
+- warns about a missing file but still allows saving <sub>`3D model of a part`</sub>
+- saves the trimmed path, closes and reloads the row <sub>`3D model of a part`</sub>
+- unregisters the model when a cleared field is saved <sub>`3D model of a part`</sub>
+- writes nothing on cancel <sub>`3D model of a part`</sub>
+- stays open with the error when saving fails <sub>`3D model of a part`</sub>
 
 ### partRating
 
