@@ -250,6 +250,22 @@ pub struct PartsDb {
     conn: rusqlite::Connection,
 }
 
+/// 版を上げる前の写し (`parts.sqlite` → `parts.v7.sqlite.bak`) を隣に作る。データベースは全部の図面が使うので、
+/// 前の版のアプリに戻すときも元の内容を取り出せるようにする。同じ名前の写しがあれば番号を足す。
+fn keep_copy(conn: &rusqlite::Connection, path: &Path, version: u32) -> Result<(), PartsError> {
+    let part = |name: Option<&std::ffi::OsStr>| name.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (stem, extension) = (part(path.file_stem()), part(path.extension()));
+    let copy = (1..)
+        .map(|n| {
+            let number = if n > 1 { format!("-{n}") } else { String::new() };
+            path.with_file_name(format!("{stem}.v{version}{number}.{extension}.bak"))
+        })
+        .find(|p| !p.exists())
+        .expect("空いた名前");
+    conn.execute("VACUUM INTO ?1", [copy.to_string_lossy().as_ref()])?;
+    Ok(())
+}
+
 /// 既定のDBパス (env MADAKE_PARTS_DB優先)。
 pub fn default_db_path() -> PathBuf {
     if let Some(p) = std::env::var_os("MADAKE_PARTS_DB") {
@@ -334,16 +350,7 @@ impl PartsDb {
         )?;
         let db = Self { conn };
         // schema_versionが無い = 新規作成。バージョンを記録しサンプルを投入する
-        let version: Option<u32> = db
-            .conn
-            .query_row(
-                "SELECT value FROM meta WHERE key='schema_version'",
-                [],
-                |r| r.get::<_, String>(0),
-            )
-            .ok()
-            .and_then(|v| v.parse().ok());
-        match version {
+        match db.version() {
             None => {
                 db.conn.execute(
                     "INSERT INTO meta (key, value) VALUES ('schema_version', ?1)",
@@ -351,10 +358,26 @@ impl PartsDb {
                 )?;
                 db.seed_samples()?;
             }
-            Some(v) if v < SCHEMA_VERSION => db.migrate(v)?,
+            Some(v) if v < SCHEMA_VERSION => {
+                keep_copy(&db.conn, path, v)?;
+                // 途中で失敗したら、列の追加も含めて全部取り消す
+                let tx = rusqlite::Transaction::new_unchecked(&db.conn, rusqlite::TransactionBehavior::Immediate)?;
+                // 待っている間に、同時に開いた別のアプリが更新し終えていれば何もしない
+                if let Some(v) = db.version().filter(|v| *v < SCHEMA_VERSION) {
+                    db.migrate(v)?;
+                }
+                tx.commit()?;
+            }
             _ => {}
         }
         Ok(db)
+    }
+
+    /// データベースの版。記録が無ければ (新規作成) None。
+    fn version(&self) -> Option<u32> {
+        let read = |r: &rusqlite::Row| r.get::<_, String>(0);
+        let text = self.conn.query_row("SELECT value FROM meta WHERE key='schema_version'", [], read);
+        text.ok()?.parse().ok()
     }
 
     /// 列を1本足す。**既にある列は黙って飛ばす** (列だけ先に足された状態のDBでも移行を
@@ -1363,4 +1386,90 @@ mod tests {
         assert_eq!(eb.category, "terminal_accessory");
     }
 
+
+    fn backup_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("madake-parts-{name}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 版7のデータベース (端子の定義の列が無い) に、利用者の部品を1件入れたもの。
+    fn version_7(path: &Path) {
+        drop(PartsDb::open(path).unwrap());
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE parts DROP COLUMN functions;
+             INSERT INTO parts (part_no, name, contact_config) VALUES ('MINE-1', 'my relay', '2NO');
+             UPDATE meta SET value='7' WHERE key='schema_version';",
+        )
+        .unwrap();
+    }
+
+    /// Updating the parts database for a new version keeps the user's parts and leaves a copy of the old file beside it.
+    /// 部品データベースを新しい版に更新しても利用者の部品は残り、更新前のファイルの写しも隣に残ります。
+    #[test]
+    fn updating_the_database_keeps_a_copy_of_the_old_file() {
+        let dir = backup_dir("copy");
+        let path = dir.join("parts.sqlite");
+        version_7(&path);
+        let db = PartsDb::open(&path).unwrap();
+        let mine = db.get_part("MINE-1").unwrap().unwrap();
+        assert_eq!((mine.name.as_str(), mine.contact_config.as_str(), mine.functions.as_str()), ("my relay", "2NO", ""));
+        drop(db);
+        let copy = rusqlite::Connection::open(dir.join("parts.v7.sqlite.bak")).unwrap();
+        let version: String = copy.query_row("SELECT value FROM meta WHERE key='schema_version'", [], |r| r.get(0)).unwrap();
+        let count: u32 = copy.query_row("SELECT count(*) FROM parts WHERE part_no='MINE-1'", [], |r| r.get(0)).unwrap();
+        assert_eq!((version.as_str(), count), ("7", 1));
+        drop(copy);
+        // 2回目からは更新しないので、写しも増えない
+        drop(PartsDb::open(&path).unwrap());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// If updating the parts database fails halfway, the file stays exactly at the old version.
+    /// 部品データベースの更新が途中で失敗したら、元の版のまま何も変わりません。
+    #[test]
+    fn a_failed_update_leaves_the_database_at_the_old_version() {
+        let dir = backup_dir("failed");
+        let path = dir.join("parts.sqlite");
+        version_7(&path);
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER stop BEFORE UPDATE ON meta BEGIN SELECT RAISE(ABORT, 'no space'); END;",
+        )
+        .unwrap();
+        assert!(PartsDb::open(&path).is_err());
+        let columns: u32 = conn
+            .query_row("SELECT count(*) FROM pragma_table_info('parts') WHERE name='functions'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(columns, 0, "the added column is taken back");
+        conn.execute_batch("DROP TRIGGER stop;").unwrap();
+        assert!(PartsDb::open(&path).unwrap().get_part("MINE-1").unwrap().is_some());
+        drop(conn);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// An older version of the app opens a newer parts database and, when it edits a part, keeps the terminal definition it does not know.
+    /// 古い版のアプリで新しい部品データベースを開いて部品を編集しても、知らない端子の定義は消えません。
+    #[test]
+    fn an_older_app_keeps_the_terminal_definition() {
+        let dir = backup_dir("older");
+        let path = dir.join("parts.sqlite");
+        let functions = r#"[{"kind":"contact_no","terminals":["9","5"]}]"#;
+        let db = PartsDb::open(&path).unwrap();
+        db.upsert_part(&Part { part_no: "R".into(), functions: functions.into(), ..Default::default() }).unwrap();
+        drop(db);
+        // 前の版の書き方: `functions` を知らない INSERT ... ON CONFLICT
+        let old = rusqlite::Connection::open(&path).unwrap();
+        old.execute(
+            "INSERT INTO parts (part_no, name) VALUES ('R', 'renamed') ON CONFLICT(part_no) DO UPDATE SET name=excluded.name",
+            [],
+        )
+        .unwrap();
+        drop(old);
+        let part = PartsDb::open(&path).unwrap().get_part("R").unwrap().unwrap();
+        assert_eq!((part.name.as_str(), part.functions.as_str()), ("renamed", functions));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
