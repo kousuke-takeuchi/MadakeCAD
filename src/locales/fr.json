@@ -1124,6 +1124,25 @@
       "compareOpen": "Ouvrir le panneau de comparaison"
     },
     "history": {
+      "open": "Ouvrir la conversation",
+      "menuDelete": "Supprimer la conversation...",
+      "delete": {
+        "row": "Supprimer la conversation",
+        "all": "Supprimer toutes les conversations...",
+        "title": "Supprimer la conversation",
+        "allTitle": "Supprimer toutes les conversations",
+        "confirmOne": "Supprimer « {title} » ?",
+        "confirmAll": "Supprimer les conversations de ce projet ({count}) ?",
+        "keep": "Les conversations en cours de réponse sont conservées ({count}).",
+        "note": "Les conversations supprimées ne peuvent pas être restaurées. Les modifications du dessin sont conservées. L’annulation par échange n’est plus disponible.",
+        "ok": "Supprimer",
+        "okAll": "Tout supprimer",
+        "cancel": "Annuler",
+        "failed": "Impossible de supprimer la conversation",
+        "writeFailed": "Impossible d’écrire le fichier d’historique.",
+        "readFailed": "Impossible de lire le fichier d’historique.",
+        "running": "Une conversation en cours de réponse ne peut pas être supprimée."
+      },
       "head": "CONVERSATIONS",
       "new": "Nouvelle conversation",
       "empty": "Aucune conversation pour l'instant",

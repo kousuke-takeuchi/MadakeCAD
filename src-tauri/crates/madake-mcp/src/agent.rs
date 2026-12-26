@@ -260,7 +260,9 @@ pub fn load_project_with_chat(
     agent.cancel_all();
     let patch = doc.engine.lock().unwrap().replace_project(project);
     let _ = doc.patches.send(patch.clone());
+    let _history = agent.lock_history();
     agent.set_conversations(load_chat_beside(path));
+    agent.set_history_path(Some(madake_agent::chat_path_for(path)));
     Ok(patch)
 }
 
@@ -314,7 +316,9 @@ pub fn save_project_with_chat(
     path: &Path,
 ) -> Result<(), String> {
     save_doc(doc, path)?;
+    let _history = agent.lock_history();
     save_chat_beside(agent, path);
+    agent.set_history_path(Some(madake_agent::chat_path_for(path)));
     Ok(())
 }
 
@@ -370,14 +374,17 @@ pub fn save_project_tool(doc: &SharedDoc, agent: Option<&AgentManager>, path: &P
 
 /// プロジェクトの隣(`<stem>.chat.json`)へチャット履歴を保存する。
 ///
-/// 会話が1本も無ければファイルを作らない(空ファイルを撒かない)。
+/// 会話が1本も無ければファイルを作らない(空ファイルを撒かない)。そのときに残っている
+/// 履歴ファイルからは、削除した会話だけを除く。
 pub fn save_chat_beside(agent: &AgentManager, project_path: &Path) {
     let conversations = agent.conversations();
-    if conversations.is_empty() {
-        return;
-    }
     let chat_path = madake_agent::chat_path_for(project_path);
-    if let Err(e) = madake_agent::save_chat(&chat_path, &conversations) {
+    let saved = if conversations.is_empty() {
+        agent.purge_deleted_from(&chat_path)
+    } else {
+        madake_agent::save_chat(&chat_path, &conversations)
+    };
+    if let Err(e) = saved {
         // 図面本体の保存は成功しているので、失敗しても保存操作自体は失敗させない
         eprintln!(
             "チャット履歴の保存に失敗しました ({}): {e}",

@@ -41,7 +41,7 @@ pub use anthropic::{AnthropicApiBackend, ANTHROPIC_API_BASE, DEFAULT_API_MODEL};
 pub use attachments::{Attachment, AttachmentInput, AttachmentMeta};
 pub use backend::{AgentBackend, ClaudeCodeCliBackend, DetectResult, HistoryMessage, TurnRequest};
 pub use conversation::{
-    chat_path_for, load_chat, save_chat, AppliedRevisions, AppliedUndoDepth, ChatMessage,
+    chat_path_for, load_chat, remove_from_chat, save_chat, AppliedRevisions, AppliedUndoDepth, ChatMessage,
     Conversation, DocState, Role, ToolCall,
 };
 pub use copilot_cli::{CopilotCliBackend, DEFAULT_COPILOT_MODEL};
@@ -71,6 +71,12 @@ pub enum AgentError {
     UnsupportedChatFormat { found: u32, supported: u32 },
     #[error("この会話は送信中です")]
     Busy,
+    /// 削除の前に履歴ファイルを読めない (壊れている・新しい版・権限)。画面はこの前置きで見分ける。
+    #[error("会話の履歴ファイルを読み込めません: {0}")]
+    ChatHistoryRead(String),
+    /// 削除を反映した履歴ファイルを書けない。画面はこの前置きで見分ける。
+    #[error("会話の履歴ファイルに書き込めません: {0}")]
+    ChatHistoryWrite(String),
     /// 添付を送れない (種類・大きさ・件数、またはモデルが読めない種類)。
     #[error("添付を送れません: {0}")]
     Attachment(String),

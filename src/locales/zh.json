@@ -1124,6 +1124,25 @@
       "compareOpen": "打开比较面板"
     },
     "history": {
+      "open": "打开对话",
+      "menuDelete": "删除对话...",
+      "delete": {
+        "row": "删除对话",
+        "all": "删除所有对话...",
+        "title": "删除对话",
+        "allTitle": "删除所有对话",
+        "confirmOne": "要删除“{title}”吗?",
+        "confirmAll": "要删除本项目的 {count} 个对话吗?",
+        "keep": "正在回答的 {count} 个对话将保留。",
+        "note": "删除的对话无法恢复。对话对图纸所做的修改会保留。无法再按回合撤销。",
+        "ok": "删除",
+        "okAll": "全部删除",
+        "cancel": "取消",
+        "failed": "无法删除对话",
+        "writeFailed": "无法写入对话历史文件。",
+        "readFailed": "无法读取对话历史文件。",
+        "running": "无法删除正在回答的对话。"
+      },
       "head": "对话",
       "new": "新建对话",
       "empty": "尚无对话",

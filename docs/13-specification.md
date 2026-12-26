@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5648 specification clauses** across 6 areas.
+**5679 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2936,6 +2936,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A clean drawing reports zero errors and zero warnings in the drawing context. <sub>`drawing_context_reports_a_clean_drawing_as_no_diagnostics`</sub>
 - The drawing context summarizes verification: severity counts plus the first few findings. <sub>`drawing_context_summarizes_the_verification_result`</sub>
 - AI settings endpoints persist changes and apply them to the agent manager. <sub>`settings_endpoints_persist_and_apply`</sub>
+- DELETE /agent/conversations/{id} deletes one conversation of a saved project from the list and from its history file, without saving the project. <sub>`delete_one_conversation_updates_the_history_file`</sub>
+- After deleting all conversations of an opened project, saving and reopening it does not bring them back. <sub>`deleted_conversations_stay_deleted_after_save_and_reopen`</sub>
+- Saving over a copy made before a delete, with no conversation left, does not keep the deleted conversation in that copy. <sub>`saving_with_no_conversation_drops_deleted_ones_from_an_existing_history`</sub>
+- A web page of another origin cannot delete conversations. <sub>`delete_from_a_foreign_origin_is_403`</sub>
 
 ### arrange_api
 
@@ -3411,6 +3415,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Undoing a turn that swallowed a parallel turn's edits marks that turn as reverted too, instead of leaving it looking applied. <sub>`undo_turn_marks_the_parallel_turn_whose_edits_it_swept`</sub>
 - A message with attachments keeps only their name, kind and size in the conversation (not their content), and the turn receives the files. <sub>`a_message_keeps_the_attachment_names_but_not_their_content`</sub>
 - A message whose attachments break the limits is refused before anything is added to the conversation. <sub>`invalid_attachments_are_refused_before_the_turn_starts`</sub>
+- Deleting a conversation removes it from the app and from the history file, and leaves the other ones. <sub>`delete_removes_one_conversation_from_memory_and_the_history_file`</sub>
+- A delete does not write conversations that were never saved into the history file. <sub>`delete_does_not_write_unsaved_conversations`</sub>
+- Deleting never creates a history file. <sub>`delete_never_creates_a_history_file`</sub>
+- Opening or creating another project makes a delete stop touching the old history file. <sub>`replacing_the_conversations_forgets_the_history_file`</sub>
+- A history file of a newer format is not overwritten: the delete fails and everything stays. <sub>`delete_fails_and_keeps_everything_when_the_history_file_is_newer`</sub>
+- When the history file cannot be written, the delete fails and no conversation is removed. <sub>`delete_fails_and_keeps_everything_when_the_history_file_cannot_be_written`</sub>
+- Deleting a conversation that does not exist is an error. <sub>`delete_of_an_unknown_conversation_is_an_error`</sub>
+- A conversation that is answering cannot be deleted, and deleting all of them keeps it. <sub>`a_running_conversation_is_never_deleted`</sub>
 
 ### manager_api_provider
 
@@ -4778,6 +4790,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
 - treats an unreadable result as no findings <sub>`check result shapes`</sub>
 
+### chatDelete
+
+- has a delete button on each row and a delete-all link below <sub>`chat history popup`</sub>
+- has no delete button on a conversation that is answering <sub>`chat history popup`</sub>
+- has no delete-all link without conversations <sub>`chat history popup`</sub>
+- offers to open or delete the conversation <sub>`chat history context menu`</sub>
+- offers only to open a conversation that is answering <sub>`chat history context menu`</sub>
+- names the conversation and says it cannot be undone <sub>`chat delete confirmation`</sub>
+- shows how many conversations a delete-all removes <sub>`chat delete confirmation`</sub>
+- says which conversations a delete-all keeps <sub>`chat delete confirmation`</sub>
+
 ### deadControls
 
 - shows only add sheet and open in the project manager toolbar <sub>`controls without a function`</sub>
@@ -5383,6 +5406,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not send again while the open conversation is still answering <sub>`chat store: 並列エージェント`</sub>
 - keeps conversations that are still answering marked as running across a history reload <sub>`chat store: 並列エージェント`</sub>
 - drops a conversation from the running list once its turn ends <sub>`chat store: 並列エージェント`</sub>
+- removes a conversation from the list after the server deleted it <sub>`chat store: deleting conversations`</sub>
+- shows the next newest conversation after deleting the shown one <sub>`chat store: deleting conversations`</sub>
+- keeps the shown conversation when another one is deleted <sub>`chat store: deleting conversations`</sub>
+- keeps the colours of the remaining conversations <sub>`chat store: deleting conversations`</sub>
+- does not delete a conversation that is answering <sub>`chat store: deleting conversations`</sub>
+- removes what the server deleted when deleting all, keeping the answering one <sub>`chat store: deleting conversations`</sub>
+- deletes a conversation that only exists in the app without asking the server <sub>`chat store: deleting conversations`</sub>
+- drops late events of a deleted conversation without recreating it <sub>`chat store: deleting conversations`</sub>
+- does not bring a conversation back from a list requested before the delete <sub>`chat store: deleting conversations`</sub>
+- keeps the conversation and shows an error toast when the delete fails <sub>`chat store: deleting conversations`</sub>
+- deletes nothing when the confirmation is closed <sub>`chat store: deleting conversations`</sub>
 
 ### chatAttachments
 

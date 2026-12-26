@@ -7,9 +7,9 @@
 //! `event`はCLI由来の [`AgentEvent`] そのままだが、ターン終了時に編集が入っていた場合は
 //! マネージャ発の合成イベント [`AgentEvent::TurnApplied`] が最後に1つ追加で流れる。
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -19,7 +19,9 @@ use uuid::Uuid;
 use crate::backend::{
     AgentBackend, ClaudeCodeCliBackend, DetectResult, HistoryMessage, TurnRequest,
 };
-use crate::conversation::{AppliedRevisions, AppliedUndoDepth, Conversation, DocState};
+use crate::conversation::{
+    remove_from_chat, AppliedRevisions, AppliedUndoDepth, Conversation, DocState,
+};
 use crate::copilot_cli::CopilotCliBackend;
 use crate::events::AgentEvent;
 use crate::gemini::{self, GeminiBackend};
@@ -134,11 +136,28 @@ struct ManagerState {
     /// アプリ設定(`~/.madakecad/settings.json`由来)。次の送信から効く
     settings: AppSettings,
     next_seq: u64,
+    /// いまの会話が保存されている履歴ファイル (未保存のプロジェクトは`None`)
+    history_path: Option<PathBuf>,
+    /// この起動で削除した会話
+    deleted: HashSet<Uuid>,
 }
 
 impl ManagerState {
     fn conversation_mut(&mut self, id: Uuid) -> Option<&mut Conversation> {
         self.conversations.iter_mut().find(|c| c.id == id)
+    }
+
+    /// 履歴ファイルを先に書き直し、書けたときだけメモリから除く。
+    fn delete(&mut self, ids: &[Uuid]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        if let Some(path) = &self.history_path {
+            remove_from_chat(path, ids)?;
+        }
+        self.conversations.retain(|c| !ids.contains(&c.id));
+        self.deleted.extend(ids);
+        Ok(())
     }
 
     /// 巻き戻した区間`swept`に**すっぽり収まる**ターンを、全会話から探して
@@ -178,6 +197,8 @@ pub struct AgentManager {
     ///
     /// Claude Code CLIバックエンドはCLI自身がMCPサーバーへ接続するため使わない。
     tools: Mutex<Option<Arc<dyn ToolBridge>>>,
+    /// 履歴ファイルの読み書きと会話の削除を1つずつにするロック ([`Self::lock_history`])
+    history: Mutex<()>,
 }
 
 impl AgentManager {
@@ -190,6 +211,7 @@ impl AgentManager {
             mcp_port,
             instance_id: uuid::Uuid::new_v4().to_string(),
             tools: Mutex::new(None),
+            history: Mutex::new(()),
         }
     }
 
@@ -439,6 +461,57 @@ impl AgentManager {
         self.cancel_all();
         let mut state = self.state.lock().unwrap();
         state.conversations = conversations;
+        // 差し替えた会話の保存先は分からない。読み込んだ側が`set_history_path`で知らせる
+        state.history_path = None;
+    }
+
+    /// 履歴ファイルを読み書きする間、削除を待たせる。読んだ内容や書く内容が削除とすれ違うと、
+    /// 削除した会話が戻るため。これを持ったまま削除の関数を呼んではならない。
+    pub fn lock_history(&self) -> MutexGuard<'_, ()> {
+        // 守っている値は無いので、前の持ち主がパニックしていても続けてよい
+        self.history.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// いまの会話を保存してある履歴ファイル。削除はこのファイルにも反映する。
+    pub fn set_history_path(&self, path: Option<PathBuf>) {
+        self.state.lock().unwrap().history_path = path;
+    }
+
+    /// 会話を1件削除する。応答中の会話は[`AgentError::Busy`]で断る。
+    pub fn delete_conversation(&self, conversation_id: Uuid) -> Result<()> {
+        let _history = self.lock_history();
+        let mut state = self.state.lock().unwrap();
+        if state.running.contains_key(&conversation_id) {
+            return Err(AgentError::Busy);
+        }
+        if state.conversation_mut(conversation_id).is_none() {
+            return Err(AgentError::NoConversation(conversation_id));
+        }
+        state.delete(&[conversation_id])
+    }
+
+    /// 応答中でない会話をすべて削除し、削除した会話のidを返す。
+    pub fn delete_all_conversations(&self) -> Result<Vec<Uuid>> {
+        let _history = self.lock_history();
+        let mut state = self.state.lock().unwrap();
+        let ids: Vec<Uuid> = state
+            .conversations
+            .iter()
+            .map(|c| c.id)
+            .filter(|id| !state.running.contains_key(id))
+            .collect();
+        state.delete(&ids)?;
+        Ok(ids)
+    }
+
+    /// 削除した会話を、ほかの履歴ファイル (コピー先など) からも除く。
+    /// 会話が0件の保存はファイルを書かないので、そのときに呼ぶ。
+    pub fn purge_deleted_from(&self, chat_path: &Path) -> Result<()> {
+        let deleted: Vec<Uuid> = self.state.lock().unwrap().deleted.iter().copied().collect();
+        if deleted.is_empty() {
+            return Ok(());
+        }
+        remove_from_chat(chat_path, &deleted)
     }
 
     /// 実行中の全ターンを中断する。戻り値は中断した本数。
@@ -530,7 +603,8 @@ impl AgentManager {
             }
         };
 
-        let (id, seq, session, turn_model, context, history) = {
+        let (start_tx, start_rx) = oneshot::channel::<Box<dyn AgentBackend>>();
+        let (id, seq, turn_model) = {
             let mut state = self.state.lock().unwrap();
             let id = match conversation_id {
                 Some(id) => {
@@ -575,67 +649,79 @@ impl AgentManager {
             conversation.begin_turn_with_attachments(prompt, metas, doc_state);
             let session = conversation.session_id.clone();
             let turn_model = conversation.model.clone();
-            (id, seq, session, turn_model, context, history)
-        };
 
-        let backend: Box<dyn AgentBackend> = match (settings.provider, executable) {
-            (AgentProvider::ClaudeCli, Some(executable)) => {
-                let mut backend = ClaudeCodeCliBackend::new(executable, self.mcp_port);
-                backend.model = turn_model;
-                backend.instance_id = Some(self.instance_id.clone());
-                Box::new(backend)
-            }
-            (AgentProvider::OpenAiCompat, _) => {
-                // 直前に組み立てて確かめてあるが、その後にキーが消された場合に備える
-                Box::new(self.openai_backend(&settings.clone().normalized())?)
-            }
-            (AgentProvider::Gemini, _) => {
-                // 直前に組み立てて確かめてあるが、その後にキーが消された場合に備える
-                Box::new(self.gemini_backend(&settings.clone().normalized())?)
-            }
-            (AgentProvider::CopilotCli, Some(executable)) => {
-                let mut backend = CopilotCliBackend::new(executable, self.mcp_port);
-                backend.instance_id = Some(self.instance_id.clone());
-                // 会話ごとのモデル指定はclaude CLI用のIDなのでCopilotには使わず、設定を使う
-                backend.model = Some(settings.normalized().copilot_model.clone());
-                Box::new(backend)
-            }
-            _ => {
-                // 直前にhas_anthropic_api_keyで確かめてあるが、その後に消された場合に備える
-                let key = crate::secrets::anthropic_api_key().ok_or(AgentError::NoApiKey)?;
-                // 会話ごとのモデル指定はCLI用のIDなのでAPIには使わず、設定のapi_modelを使う
-                let mut backend =
-                    AnthropicApiBackend::new(key, settings.normalized().api_model.clone());
-                if let Some(tools) = self.tool_bridge() {
-                    backend = backend.with_tools(tools);
+            // 応答中の登録は会話を足すのと同じロックの中で行う (間に削除が入らないように)。
+            // タスクはバックエンドが届くまで待つので、登録より先に終わることは無い
+            let turn = Turn {
+                doc: Arc::clone(&self.doc),
+                state: Arc::clone(&self.state),
+                events: self.events.clone(),
+                conversation_id: id,
+                seq,
+                prompt: prompt.to_string(),
+                attachments,
+                session,
+                context,
+                history,
+            };
+            let handle = tokio::spawn(async move {
+                if let Ok(backend) = start_rx.await {
+                    turn.run(backend).await;
                 }
-                Box::new(backend)
-            }
+            });
+            state.running.insert(id, (seq, handle));
+            (id, seq, turn_model)
         };
 
-        // タスクの登録より先にターンが終わると`running`に完了済みハンドルが残るため、
-        // 登録が済むまでoneshotで待たせる
-        let (start_tx, start_rx) = oneshot::channel::<()>();
-        let turn = Turn {
-            doc: Arc::clone(&self.doc),
-            state: Arc::clone(&self.state),
-            events: self.events.clone(),
-            conversation_id: id,
-            seq,
-            prompt: prompt.to_string(),
-            attachments,
-            session,
-            context,
-            history,
+        let build = || -> Result<Box<dyn AgentBackend>> {
+            Ok(match (settings.provider, executable) {
+                (AgentProvider::ClaudeCli, Some(executable)) => {
+                    let mut backend = ClaudeCodeCliBackend::new(executable, self.mcp_port);
+                    backend.model = turn_model;
+                    backend.instance_id = Some(self.instance_id.clone());
+                    Box::new(backend)
+                }
+                (AgentProvider::OpenAiCompat, _) => {
+                    // 直前に組み立てて確かめてあるが、その後にキーが消された場合に備える
+                    Box::new(self.openai_backend(&settings.clone().normalized())?)
+                }
+                (AgentProvider::Gemini, _) => {
+                    // 直前に組み立てて確かめてあるが、その後にキーが消された場合に備える
+                    Box::new(self.gemini_backend(&settings.clone().normalized())?)
+                }
+                (AgentProvider::CopilotCli, Some(executable)) => {
+                    let mut backend = CopilotCliBackend::new(executable, self.mcp_port);
+                    backend.instance_id = Some(self.instance_id.clone());
+                    // 会話ごとのモデル指定はclaude CLI用のIDなのでCopilotには使わず、設定を使う
+                    backend.model = Some(settings.normalized().copilot_model.clone());
+                    Box::new(backend)
+                }
+                _ => {
+                    // 直前にhas_anthropic_api_keyで確かめてあるが、その後に消された場合に備える
+                    let key = crate::secrets::anthropic_api_key().ok_or(AgentError::NoApiKey)?;
+                    // 会話ごとのモデル指定はCLI用のIDなのでAPIには使わず、設定のapi_modelを使う
+                    let mut backend =
+                        AnthropicApiBackend::new(key, settings.normalized().api_model.clone());
+                    if let Some(tools) = self.tool_bridge() {
+                        backend = backend.with_tools(tools);
+                    }
+                    Box::new(backend)
+                }
+            })
         };
-        let handle = tokio::spawn(async move {
-            if start_rx.await.is_err() {
-                return;
+
+        match build() {
+            Ok(backend) => {
+                let _ = start_tx.send(backend);
             }
-            turn.run(backend).await;
-        });
-        self.state.lock().unwrap().running.insert(id, (seq, handle));
-        let _ = start_tx.send(());
+            Err(e) => {
+                let mut state = self.state.lock().unwrap();
+                if state.running.get(&id).map(|(s, _)| *s) == Some(seq) {
+                    state.running.remove(&id);
+                }
+                return Err(e);
+            }
+        }
         Ok(id)
     }
 
