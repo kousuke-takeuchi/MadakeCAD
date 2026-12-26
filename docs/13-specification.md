@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5743 specification clauses** across 6 areas.
+**5775 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -266,7 +266,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Redo brings back the very same sheet that was undone, so later redo steps that draw on it still work. <sub>`redoing_an_added_sheet_brings_back_the_same_sheet`</sub>
 - Redo after undoing a delete removes the same objects again. <sub>`redo_removes_the_same_entities_again`</sub>
 - A new edit made after undo and redo is still checked, so a note pointing at a missing object is refused. <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
-- An undo that cannot be applied changes nothing and keeps the edit in the undo history (it is neither half applied nor lost). <sub>`a_failed_undo_keeps_the_edit_in_the_history`</sub>
+- An undo that cannot be applied changes nothing, says so, and drops that edit and every older one, while what was undone before can still be redone. <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
 - A title block edit can be undone even when the opened file held a field name that is not allowed for new edits, and that field comes back. <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
 - Changes to the annotation text height and the line weights of a sheet can be undone even when the opened file held values outside the allowed range. <sub>`undo_restores_out_of_range_sheet_sizes`</sub>
 - A change of the text font can be undone even when the opened file named a font that is not included in the app. <sub>`undo_restores_a_text_font_that_is_not_included`</sub>
@@ -426,6 +426,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A scale that is not 1, 2, 5, 10 or 20 is refused and nothing changes. <sub>`an_unlisted_scale_is_refused`</sub>
 - A schematic sheet cannot be given a scale. <sub>`a_schematic_sheet_takes_no_scale`</sub>
 - Duplicating a panel sheet keeps its scale. <sub>`duplicating_a_sheet_keeps_its_scale`</sub>
+- Adding a sheet without an id records the id the engine chose, so the edit history holds the exact sheet that was made. <sub>`an_added_sheet_is_recorded_with_its_id`</sub>
+- A sheet can be added with a chosen id, so later commands in the same batch can draw on it; an id that is already used is refused. <sub>`a_sheet_can_be_added_with_a_chosen_id`</sub>
+- Adding a level to a terminal block can be undone even when a wire already lay where the new terminals appear. <sub>`adding_a_level_next_to_a_wire_can_be_undone`</sub>
+- A change of the sheet's own frame can be undone even when the opened file held a blank frame name, which comes back as it was. <sub>`undo_restores_a_blank_sheet_frame_name`</sub>
+- Taking back an agent's turn is refused when it would bring back a note whose leader points at an object the user has since deleted. <sub>`a_revert_that_would_leave_a_leader_without_its_target_is_refused`</sub>
+- A revert is not refused for a leader that had already lost its target before the revert. <sub>`a_revert_accepts_a_leader_that_had_already_lost_its_target`</sub>
+- Moving parts that lie off the grid and undoing the move puts every coordinate back exactly, however far they were moved. <sub>`undoing_a_move_restores_the_exact_coordinates`</sub>
+- The internal command that takes a move back, when sent from outside as an ordinary edit, only moves the part and cannot replace its contents. <sub>`the_move_restoring_command_cannot_replace_contents_from_outside`</sub>
+- Changing the number of levels of a terminal block that lies off the grid and undoing it puts the block back exactly where it was. <sub>`undoing_a_level_change_restores_the_exact_position`</sub>
+- Taking back an agent's move only moves the part back by the same distance: a colour the user changed and a move the user made afterwards both stay. <sub>`reverting_a_move_keeps_later_edits_of_the_same_part`</sub>
+- When one edit names the same wire or panel part twice, undoing it brings back the value from before the edit. <sub>`an_edit_that_names_one_object_twice_undoes_to_the_first_value`</sub>
+- Taking back an agent's removal of a study case is refused when the user has since made another case with the same name. <sub>`a_revert_that_would_repeat_a_study_case_name_is_refused`</sub>
+- A sheet id sent from outside that is not a UUID, or is the all-zero UUID, is refused and no sheet is added. <sub>`a_malformed_sheet_id_is_refused`</sub>
+- Over many generated series of edits, each undo gives back the drawing exactly as it was before that edit and each redo exactly as it was after, ids included, down to the start and back to the end. <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 
 ### conn
 
@@ -538,6 +552,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Project file I/O (.mdkproj)
 
+- Every file format version from 2 to the current one has exactly one entry in the table of format changes, in order, with a description. <sub>`every_format_version_has_one_migration_step`</sub>
+- Opening an older file runs the steps after its version, first on the file's raw contents and then on the loaded drawing, and reports what could not be placed and which version was opened. <sub>`an_older_file_runs_the_raw_part_and_then_the_typed_part`</sub>
+- A file already at the current version runs no conversion and has nothing to report. <sub>`a_current_file_runs_no_step`</sub>
+- A conversion that fails stops the opening with its error instead of giving a half converted drawing. <sub>`a_failing_step_refuses_to_open_the_file`</sub>
+- A file saved in a newer format is refused and the message names both versions. <sub>`a_newer_file_is_refused_before_its_contents_are_read`</sub>
+- The first save after a conversion that changes meaning keeps the old file under a name with its version, and later saves leave that copy alone. <sub>`the_first_save_after_a_meaning_changing_step_keeps_the_old_version`</sub>
+- Saving after a conversion that keeps the meaning makes no extra copy of the old file. <sub>`a_step_that_keeps_the_meaning_makes_no_versioned_backup`</sub>
+- When the copy of the old version cannot be written, the save is refused and the old file stays as it was. <sub>`a_versioned_backup_that_cannot_be_written_refuses_the_save`</sub>
+- Reading a file through the step that changes its raw contents gives exactly the same drawing as reading it directly, down to the last digit of every coordinate. <sub>`reading_through_the_raw_part_keeps_every_digit`</sub>
+- A file in which the same item is written twice (for example after a bad merge) is refused instead of silently keeping only one of them. <sub>`a_file_with_an_item_written_twice_is_refused`</sub>
+- A file whose format version is missing or is not a whole number is refused. <sub>`a_file_without_a_usable_version_is_refused`</sub>
+- The version of the file about to be replaced is read from its first lines, and a file written in another order is still understood. <sub>`the_version_of_the_file_on_disk_is_read_from_its_head`</sub>
+- When a copy with the same name was left by another drawing, the old file is kept under a numbered name and the other copy is not touched. <sub>`a_versioned_backup_of_another_drawing_is_not_mistaken_for_this_one`</sub>
+- Saving over a file that is not a project, or that is in a newer format, makes no copy with a version, and its contents stay in the usual .bak file. <sub>`overwriting_a_file_without_an_older_version_keeps_only_the_usual_backup`</sub>
+- A refused save over a read-only file of an older version leaves the folder as it was. <sub>`a_refused_save_over_a_read_only_old_file_leaves_no_copy`</sub>
+- Saving through a link keeps the copy of the old version next to the real file, and the link stays a link. <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - A version 19 project file opens in this build and becomes the current version, with no revision or title block data lost. <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - A project saved to .mdkproj and loaded back is identical, including all entities. <sub>`project_file_roundtrip`</sub>
 - Saving over an existing file keeps the previous content next to it as a .bak file. <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
@@ -5553,6 +5583,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the state of the user's own edit when an earlier history answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - keeps the current undo state when the history cannot be read <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - takes whether undo and redo are possible from the drawing's own history after an undo <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- tells the user when older edits can no longer be undone and updates the buttons <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- tells the user when a redo fails without showing the internal reason <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 

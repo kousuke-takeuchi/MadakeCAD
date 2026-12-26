@@ -20,3 +20,8 @@ howto: how-to/terminals/multi-level
 ［多段生成］をクリックし、［段数］を「2」にして［適用］をクリックする
 ## Expect
 端子番号に a、b が付き、［Lv］列が表示される
+
+## Step
+端子台エディタを開いたまま `Ctrl+Z`（macOSは `Cmd+Z`）キーを押す
+## Expect
+端子番号から a、b がなくなり、［Lv］列が非表示になる

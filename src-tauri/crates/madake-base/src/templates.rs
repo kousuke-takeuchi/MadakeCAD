@@ -436,6 +436,7 @@ mod tests {
         let (mut engine, first) = engine();
         engine
             .execute(Command::AddSheet {
+                id: None,
                 name: "Sheet2".into(),
                 size: PaperSize::A3,
                 orientation: Orientation::Landscape,

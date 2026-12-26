@@ -595,6 +595,7 @@ fn drawing_context_uses_the_sheet_on_screen() {
     let doc = SharedDoc::new(Engine::new(Project::new("盤A")));
     let first = doc.engine.lock().unwrap().project().sheets[0].id;
     doc.execute_user(madake_core::Command::AddSheet {
+        id: None,
         name: "Sheet2".into(),
         size: madake_core::PaperSize::A3,
         orientation: madake_core::Orientation::Landscape,
