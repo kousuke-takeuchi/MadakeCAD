@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5550仕様項目**。
+全6領域・**5556仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2164,6 +2164,12 @@
 - 電源がないときの理由は、ngspiceがない場合でも電源がないことです。 <sub>`a_missing_source_is_its_own_cause`</sub>
 - 盤レイアウトのシートや回路図シートのないプロジェクトは、計算の対象外です。 <sub>`a_panel_is_not_applicable_to_the_calculation`</sub>
 - 計算の状態は、理由の分類をプログラムで読める言葉にして画面へ渡します。 <sub>`the_state_is_written_with_its_cause`</sub>
+- 値を読み取れない電源につながらないシートは通常どおり計算し、計算していない回路を知らせます。 <sub>`a_sheet_without_the_unreadable_supply_is_still_calculated`</sub>
+- 同じシートの中でも、値を読み取れない電源とつながらない回路は計算します。 <sub>`a_separate_circuit_on_the_same_sheet_is_still_calculated`</sub>
+- 値を読み取れない電源の回路と共用する 0V の電線は、両方の回路の電流で判定します。 <sub>`a_shared_return_wire_counts_the_uncalculated_current`</sub>
+- 電源の値が「AC100V/DC24V」や「AC100-240V/DC24V 5A」なら 24V で計算し、型番だけなら計算しません。 <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
+- 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
+- 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 
 ### wire_legend
 
