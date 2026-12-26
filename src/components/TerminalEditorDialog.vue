@@ -14,6 +14,7 @@ import { checkTone } from "./diagnosticText";
 import { useI18n } from "vue-i18n";
 import { ArrowLeftRight, Layers, ListOrdered, Minus, Package, Plus, Puzzle, ShieldCheck, SquareStack, Trash2, TriangleAlert, Unplug, X } from "lucide-vue-next";
 import { clampLevels } from "./symbolPickerDynamic";
+import { wireCellText } from "./wireCellText";
 import { filterFor, pickSave } from "../composables/fileActions";
 import { useReveal } from "../composables/reveal";
 import { ipc } from "../ipc";
@@ -958,7 +959,7 @@ useModal(() => terminals.open, close, { allowsHistory: true });
             <div v-if="terminals.hasLevels" class="cell level mono">{{ r.level }}</div>
             <div class="cell target mono">{{ r.internal }}</div>
             <div class="cell wire-no mono">{{ r.wireNo }}</div>
-            <div class="cell wire">{{ r.wire }}</div>
+            <div class="cell wire">{{ wireCellText(r.wire) }}</div>
             <div class="cell status">
               <span v-if="r.spare" class="badge">{{ t("terminals.spare") }}</span>
               <span v-if="r.swapped" class="badge">{{ t("terminals.swapped") }}</span>

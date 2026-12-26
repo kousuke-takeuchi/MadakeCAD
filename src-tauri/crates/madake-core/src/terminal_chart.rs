@@ -976,6 +976,14 @@ pub fn check_terminal_block_in_project(project: &Project, tb_id: EntityId) -> Ve
         .unwrap_or_default()
 }
 
+/// 印字する電線の欄 ([`TerminalRow`]の3欄の線色を日本語の色名にしたもの)。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct WireCells {
+    pub(crate) all: String,
+    pub(crate) internal: String,
+    pub(crate) external: String,
+}
+
 /// 端子台チャートの1行 = 端子1個。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TerminalRow {
@@ -990,6 +998,7 @@ pub struct TerminalRow {
     /// 線番 (この端子に繋がる電線に振られた番号)。
     pub wire_no: String,
     /// 電線の仕様 (線色・線径sq・品番)。内部側と外部側で違えば " / " で両方並べる。
+    /// 線色は配線に保存したキーのまま持つ。
     pub wire: String,
     /// 内部側の電線の仕様だけ (端子接続図の引出線の添え書きに使う)。
     pub internal_wire: String,
@@ -1007,6 +1016,9 @@ pub struct TerminalRow {
     /// 入れ替え後の値が入っている。
     #[serde(default)]
     pub swapped: bool,
+    /// CSV・図面・端子接続図へ印字する電線の欄。JSONには含めない。
+    #[serde(skip)]
+    pub(crate) printed: WireCells,
 }
 
 /// 1つの端子台から導いたチャート。
@@ -1069,7 +1081,7 @@ impl TerminalChart {
                 r.level.clone(),
                 r.internal.clone(),
                 r.wire_no.clone(),
-                r.wire.clone(),
+                r.printed.all.clone(),
                 r.external.clone(),
                 r.jumper.clone(),
             ]);
@@ -1364,11 +1376,11 @@ fn split_passing_wires(sheet: &Sheet, defs: &[SymbolDef], a: (&mut Side, Point),
     b.relabel();
 }
 
-/// 電線の仕様表記 (線色・線径sq・品番)。空の項目は省く。
-fn wire_desc(c: &PinConnection) -> String {
+/// 電線の仕様表記 (線色・線径sq・品番)。空の項目は省く。`color`は書く線色。
+fn wire_desc(c: &PinConnection, color: String) -> String {
     let sq = fmt_num(c.sq);
     [
-        crate::wire_note::color_report(&c.color),
+        color,
         if sq.is_empty() { String::new() } else { format!("{sq}sq") },
         c.part_no.clone(),
     ]
@@ -1387,6 +1399,22 @@ fn join_unique(values: impl IntoIterator<Item = String>, sep: &str) -> String {
         }
     }
     out.join(sep)
+}
+
+/// 内部側と外部側の電線の欄を作る。`color`は保存した線色から書く線色を作る。
+fn wire_cells(inside: &Side, outside: &Side, color: fn(&str) -> String) -> WireCells {
+    let desc = |c: &PinConnection| wire_desc(c, color(&c.color));
+    WireCells {
+        all: join_unique(inside.conns.iter().chain(&outside.conns).map(desc), " / "),
+        internal: join_unique(inside.conns.iter().map(desc), " / "),
+        external: join_unique(outside.conns.iter().map(desc), " / "),
+    }
+}
+
+/// 内外を入れ替えたあとの、まとめた欄 (「内部側→外部側」の順を保つ)。
+fn join_sides(internal: &str, external: &str) -> String {
+    let parts = [internal, external];
+    join_unique(parts.iter().flat_map(|w| w.split(" / ")).map(str::to_string), " / ")
 }
 
 /// 端子台1つのチャートを図面から導出する。`tb_id`が端子台シンボルでなければNone。
@@ -1462,15 +1490,17 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
         numbers.sort();
         let harness_of = |side: &Side| join_unique(side.conns.iter().map(|c| c.harness.clone()), ", ");
         let spare = inside.conns.is_empty() && outside.conns.is_empty();
+        let stored = wire_cells(&inside, &outside, str::to_string);
         rows.push(TerminalRow {
+            printed: wire_cells(&inside, &outside, crate::wire_note::color_report),
             terminal,
             level: level.map(String::from).unwrap_or_default(),
             internal: inside.labels.join(", "),
             external: outside.labels.join(", "),
             wire_no: join_unique(numbers, "/"),
-            wire: join_unique(all_conns().map(wire_desc), " / "),
-            internal_wire: join_unique(inside.conns.iter().map(wire_desc), " / "),
-            external_wire: join_unique(outside.conns.iter().map(wire_desc), " / "),
+            wire: stored.all,
+            internal_wire: stored.internal,
+            external_wire: stored.external,
             internal_harness: harness_of(&inside),
             external_harness: harness_of(&outside),
             jumper,
@@ -1501,15 +1531,10 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
         std::mem::swap(&mut row.internal, &mut row.external);
         std::mem::swap(&mut row.internal_wire, &mut row.external_wire);
         std::mem::swap(&mut row.internal_harness, &mut row.external_harness);
-        // まとめた電線の列も「内部側→外部側」の順を保つ
-        let sides = [&row.internal_wire, &row.external_wire];
-        row.wire = join_unique(
-            sides
-                .iter()
-                .flat_map(|w| w.split(" / "))
-                .map(str::to_string),
-            " / ",
-        );
+        row.wire = join_sides(&row.internal_wire, &row.external_wire);
+        let printed = &mut row.printed;
+        std::mem::swap(&mut printed.internal, &mut printed.external);
+        printed.all = join_sides(&printed.internal, &printed.external);
         row.swapped = true;
     }
     let (accessories, accessory_issues) = inst
@@ -1875,7 +1900,7 @@ mod tests {
         let chart = terminal_chart(&sheet, id).expect("chart");
         let r = row(&chart, "1");
         assert_eq!(r.wire_no, "12");
-        assert_eq!(r.wire, "赤 0.75sq SAMPLE0001");
+        assert_eq!(r.wire, "red 0.75sq SAMPLE0001");
     }
 
     /// A run-cable breakout wire has no colour or gauge of its own, so the row shows the core's colour and the cable's gauge and part number.
@@ -1888,7 +1913,7 @@ mod tests {
         let wire = sheet.entities.values().find_map(|e| if let Entity::Wire(w) = e { Some(w.id) } else { None }).unwrap();
         crate::cable::test_support::attach_breakout_core(&mut sheet, wire, "green", 0.2, "CAB-4C");
         let chart = terminal_chart(&sheet, id).expect("chart");
-        assert_eq!(row(&chart, "1").wire, "緑 0.2sq CAB-4C");
+        assert_eq!(row(&chart, "1").wire, "green 0.2sq CAB-4C");
     }
 
     /// When the wire on the inside differs from the wire on the outside, the row lists both.
@@ -1905,7 +1930,7 @@ mod tests {
             w.sq = 0.75;
         });
         let chart = terminal_chart(&sheet, id).expect("chart");
-        assert_eq!(row(&chart, "1").wire, "黒 0.3sq / 赤 0.75sq");
+        assert_eq!(row(&chart, "1").wire, "black 0.3sq / red 0.75sq");
     }
 
     /// Besides the combined wire column, each row keeps the wire of the inside and of the outside separately.
@@ -1923,9 +1948,36 @@ mod tests {
         });
         let chart = terminal_chart(&sheet, id).expect("chart");
         let r = row(&chart, "1");
-        assert_eq!(r.internal_wire, "黒 0.3sq");
-        assert_eq!(r.external_wire, "赤 0.75sq");
+        assert_eq!(r.internal_wire, "black 0.3sq");
+        assert_eq!(r.external_wire, "red 0.75sq");
         assert_eq!(row(&chart, "2").internal_wire, "", "未結線の端子は空欄");
+    }
+
+    /// A row keeps the stored colour keys, while the terminal chart CSV prints the Japanese colour names.
+    /// 行は保存した線色のキーのまま持ち、端子台チャートのCSVには日本語の色名を印字する。
+    #[test]
+    fn rows_keep_the_stored_colour_and_the_csv_prints_the_japanese_name() {
+        let (mut sheet, id) = sheet_with_tb(4, 0);
+        add_wire(&mut sheet, (92.5, 42.5), (97.5, 42.5), |w| {
+            w.color = "red".into();
+            w.sq = 0.75;
+        });
+        let chart = terminal_chart(&sheet, id).expect("chart");
+        assert_eq!(row(&chart, "1").wire, "red 0.75sq");
+        assert_eq!(row(&chart, "1").internal_wire, "red 0.75sq");
+        assert!(terminal_chart_csv(&sheet, id).contains(",赤 0.75sq,"));
+    }
+
+    /// Two wires whose colours are stored differently but print the same name are printed once.
+    /// 保存した色の書き方が違っても、印字する色名が同じ電線は1回だけ印字する。
+    #[test]
+    fn wires_that_print_alike_are_printed_once() {
+        let (mut sheet, id) = sheet_with_tb(4, 0);
+        add_wire(&mut sheet, (92.5, 42.5), (97.5, 42.5), |w| w.color = "red".into());
+        add_wire(&mut sheet, (102.5, 42.5), (107.5, 42.5), |w| w.color = "赤".into());
+        let chart = terminal_chart(&sheet, id).expect("chart");
+        assert_eq!(row(&chart, "1").wire, "red / 赤");
+        assert!(terminal_chart_csv(&sheet, id).contains(",赤,"));
     }
 
     /// Each row records the harness the wire of that side belongs to, and stays empty for a wire in no harness.
@@ -3275,7 +3327,7 @@ mod tests {
         let r = row(&chart, "1");
         assert!(!r.spare);
         assert_eq!((r.internal.as_str(), r.external.as_str()), ("J1:1", ""));
-        assert_eq!((r.wire.as_str(), r.internal_harness.as_str()), ("赤 0.2sq CAB", "W1"));
+        assert_eq!((r.wire.as_str(), r.internal_harness.as_str()), ("red 0.2sq CAB", "W1"));
     }
 
     /// The terminal check does not report a terminal as unconnected when a cable core lands on it.
@@ -3349,7 +3401,7 @@ mod tests {
         let chart = terminal_chart(&sheet, id).expect("chart");
         let r = row(&chart, "1");
         assert_eq!((r.internal.as_str(), r.external.as_str()), ("R1:2", ""));
-        assert_eq!((r.internal_wire.as_str(), r.external_wire.as_str()), ("赤", ""));
+        assert_eq!((r.internal_wire.as_str(), r.external_wire.as_str()), ("red", ""));
         assert!(!r.spare);
     }
 

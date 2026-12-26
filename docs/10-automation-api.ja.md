@@ -27,7 +27,7 @@ Claude Codeはリポジトリの`.mcp.json`で自動接続。
 
 ### Link API(REST+SSE、外部ツール向け)
 `127.0.0.1:9310/api/v1` — CLI・ブラウザでのUI検証・(将来)FreeCADアドオンが使う素のJSON REST:
-- 読み: `/project`・`/symbols`(+`/symbols/user`)・`/frame-templates`・`/stroke-fonts/{id}`(同梱ストロークフォントの字形。例`kst32b`。知らないidは404)・`/panel/unplaced`・`/netlist`・`/verify`・`/verify/report`(指摘と回路計算の状態`solve`・前提`assumptions`・計算したときの図面の`revision`。`madake verify --json`はこのオブジェクトを出す)・`/search`・`/devices`・`/parts`・`/wire-parts`・`/terminals`・`/terminals/chart`(電線の欄は、帳票と同じく標準の12色を日本語の色名で出す。配線に保存した値は変わらない)・`/terminals/check`・`/plc/modules`
+- 読み: `/project`・`/symbols`(+`/symbols/user`)・`/frame-templates`・`/stroke-fonts/{id}`(同梱ストロークフォントの字形。例`kst32b`。知らないidは404)・`/panel/unplaced`・`/netlist`・`/verify`・`/verify/report`(指摘と回路計算の状態`solve`・前提`assumptions`・計算したときの図面の`revision`。`madake verify --json`はこのオブジェクトを出す)・`/search`・`/devices`・`/parts`・`/wire-parts`・`/terminals`・`/terminals/chart`(電線の欄の線色は、配線に保存したキーのまま返す。CSVと帳票は、標準の12色を日本語の色名で印字する)・`/terminals/check`・`/plc/modules`
 - 書き: `/commands`(Command配列。`?batch=true`で配列全体を**1回の編集**=undo1回にする。途中で拒否されたら1件も適用しない)・`/undo`・`/redo`・`/save`・`/load`・`/import/kicad`・`/import/dxf`・`/simulate/op`(本文: `case_id` = 保存した計算ケース・`open_switches`・`overrides` = 参照記号 → {属性: 値} をその1回だけ置き換え・`shorts` = 接地へ短絡させるネット名。結果に定格超過 `findings` を重い順に、電線・部品ごとの電流・電圧・限度・負荷率 `loads` を足す)・`/route/reroute`(`reroute_wires`と同じ本体・同じ返り値)・`/route/arrange`(`arrange_sheet`と同じ本体・同じ返り値)・`/symbols/user/{save,delete}`・`/symbols/duplicate`・`/macros/{build,save,apply,apply-inline}`・`/templates/apply`・`/variants/{start,finish}`・`/export/{svg,pdf,dxf,kicad,pdf-book,report,bom,wire-list}`・部品CRUD
 - ライブ更新: `GET /events`(SSEパッチストリーム)
 - ローカルオリジンガード(外部Webオリジンからのアクセスを拒否)
