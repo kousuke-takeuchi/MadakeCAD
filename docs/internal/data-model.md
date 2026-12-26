@@ -275,7 +275,7 @@ erDiagram
 | 型 | 生成元 | 用途 |
 |---|---|---|
 | `Net { name, pins[], wire_ids[] }` | netlist.rs | BOM/電線リスト/検証/表示 |
-| `Diagnostic { severity, code, message, sheet_id, entity_ids }` | verify.rs | 検証結果パネル・CLI・MCP |
+| `Diagnostic { severity, code, message, sheet_id, entity_ids }` | diagnostic.rs | 検証結果パネル・CLI・MCP |
 | `SpiceDeck` | spice.rs | ngspice入力(ワイヤ=抵抗、ノード=接続点クラスタ) |
 | `SimOpResult { voltage, nets[], components[] }` | sim.rs | シミュレーション結果パネル |
 | `ImportReport` | kicad.rs | KiCadインポートの要約 |
