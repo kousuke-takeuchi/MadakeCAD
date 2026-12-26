@@ -19,12 +19,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
 use crate::model::{
     DimAnchor, DimAxis, Dimension, DinRail, Duct, Entity, EntityId, Footprint, Nameplate,
     NameplatePosition, PanelLegend, PanelOutline, Project, Sheet, SheetId,
 };
-use crate::verify::{Diagnostic, Severity};
 
 /// 盤の外周から取付板までの距離 (mm)。
 pub const PLATE_INSET: f64 = 10.0;

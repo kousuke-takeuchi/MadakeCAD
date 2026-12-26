@@ -7,12 +7,12 @@
 //!
 //! [`Shape`] は矩形・線・円・折れ線の4種で、ネットリスト・ERC・部品表・From-To表・
 //! 整頓メトリクスのどれからも**必ず除外される**。色は注記と同じ**トークン名**
-//! ([`crate::text_style::TEXT_COLORS`]) だけを受け付け、生の色コードは
+//! ([`crate::text_color::TEXT_COLORS`]) だけを受け付け、生の色コードは
 //! [`crate::command::Engine::execute`] が拒否する。
 
 use crate::geometry::Point;
 use crate::model::{Entity, Shape, ShapeKind, Sheet};
-use crate::text_style::{is_text_color_token, text_color_tokens, text_print_color};
+use crate::text_color::{is_text_color_token, text_color_tokens, text_print_color};
 
 /// 破線の線の長さと間隔 (mm)。ハーネス境界 (IEC 61082-1) と同じ刻みにして、
 /// 図面上で破線の見え方がばらつかないようにする。
@@ -30,7 +30,7 @@ pub const MAX_SHAPE_STROKE_MM: f64 = 2.0;
 pub const SHAPE_FILL_OPACITY: f64 = 0.15;
 
 /// 色を指定していない図形が使うトークン (注記の既定色と同じ)。
-pub const DEFAULT_SHAPE_COLOR: &str = crate::text_style::DEFAULT_TEXT_COLOR;
+pub const DEFAULT_SHAPE_COLOR: &str = crate::text_color::DEFAULT_TEXT_COLOR;
 
 /// 新しく作る図形の既定値 (ツールが使う)。
 pub fn new_shape(kind: ShapeKind, points: Vec<Point>) -> Shape {

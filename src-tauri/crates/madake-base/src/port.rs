@@ -4,9 +4,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::model::{Project, Sheet, SheetId};
 use crate::symbol::sheet_symbol_defs;
-use crate::verify::{Diagnostic, Severity};
 
 /// ポートのネットにいる、接点の分からない普通のピン (警告)。
 pub const PORT_TO_PLAIN_PIN: &str = "erc.port_to_plain_pin";
