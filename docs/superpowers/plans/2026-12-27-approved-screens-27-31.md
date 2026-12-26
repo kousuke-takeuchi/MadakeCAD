@@ -58,4 +58,16 @@
 
 ## Task 6: scale of a panel layout sheet (`31-panel-scale.html`)
 
-Done last, after merging the local `master`. Its decisions are added here before it starts.
+One principle: **sheet coordinates stay real millimetres; the paper is a window that is S times larger.** S is the denominator (1, 2, 5, 10, 20). Everything the drawing calls "on paper" (text height, balloons, dimension ends, gaps and ticks, line width, frame, title block, the parts legend and the wire legend) is multiplied by S in sheet coordinates. Stored coordinates and sizes never change with the scale. S = 1 is byte-identical to the current output (golden files unchanged).
+
+- Model: a field on `Sheet` with serde default 1, not written when 1. `format_version` takes the next free number (an older build would draw the sheet wrongly), with a migration test. Accessors on `Sheet`: the factor (always 1 for a schematic sheet) and the paper size in sheet coordinates.
+- Command: `SetSheetPaper` gets an optional scale (absent = keep). Size, orientation and scale are one command and one undo step. A value outside the list, or a scale on a schematic sheet, is an error. The patch, the TypeScript mirror and the MCP description of commands follow. Duplicating a sheet keeps the scale.
+- Real size (not multiplied): outline, mounting plate inset, rail height, ducts, footprints, nameplates **including their engraved text** (the text belongs to the real plate and has to fit in it), the gap of a nameplate, distances and values of dimensions, coordinates, grid, snap to rails.
+- On paper (multiplied by S): reference and part number text of a footprint, outline name, free text height, shape line widths, balloons with leader, dimension text, ticks, gaps, hatch pitch of ducts, both legends.
+- SVG (and so PDF, raster, preview): the page keeps the paper size in mm; panel content goes into one `<g transform="scale(1/S)">`, frame and title block stay outside.
+- DXF: model space keeps real size, the frame and title block are written S times larger, extents follow (the AutoCAD convention: draw full size, enlarge the border).
+- Hit tests, bounding boxes (`transform.rs`, `leader.rs`, `controller.ts`), zones (`xref.rs`, search, status), `erc.outside_paper`, zoom to fit and the smallest zoom use the same factor. The zoom percentage in the status bar is relative to the paper.
+- Title block: `{title_block.scale}` / `{scale}` prints `1:S` for a panel sheet and the stored text for a schematic sheet; Rust and TypeScript agree. The field cannot be edited by hand for a panel sheet (show it read-only where the title block is edited).
+- "Fits": the outline's width and height compared with the inner frame of the sheet's frame template times S. The suggestion is the smallest S that fits. When no S fits, the warning says so and offers no button.
+- The status bar button, its list and the toast button send the same command as the dialog. After a scale change of the visible sheet the view fits the paper again.
+- The toast appears once after drawing an outline with the outline tool.
