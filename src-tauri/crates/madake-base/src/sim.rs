@@ -72,6 +72,9 @@ pub struct SimOptions {
     /// 操作した状態にする機器の参照記号 (a接点は閉、b接点は開、c接点はa接点側)。
     #[serde(default)]
     pub operated: Vec<String>,
+    /// 故障のピンの、図面に印字した端子番号。[`options_for_case`] が入れる。
+    #[serde(skip)]
+    pub pin_names: BTreeMap<(EntityId, String), String>,
 }
 
 impl SimOptions {
@@ -263,6 +266,17 @@ pub fn options_for_case(
     case_id: Option<uuid::Uuid>,
     base: SimOptions,
 ) -> Result<SimOptions, String> {
+    let mut opts = case_options(project, sheet_id, case_id, base)?;
+    opts.pin_names = crate::device_function::fault_pin_names(project, &opts.faults);
+    Ok(opts)
+}
+
+fn case_options(
+    project: &crate::model::Project,
+    sheet_id: Option<crate::SheetId>,
+    case_id: Option<uuid::Uuid>,
+    base: SimOptions,
+) -> Result<SimOptions, String> {
     use crate::model::{FaultTarget, SimFault};
     let Some(id) = case_id else { return Ok(base) };
     let case = project
@@ -430,6 +444,7 @@ fn settle_contacts(
             faults: opts.faults.clone(),
             contacts: ContactMode::AsDrawn,
             operated: state.iter().cloned().collect(),
+            pin_names: opts.pin_names.clone(),
         };
         let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
         let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;

@@ -537,3 +537,60 @@ describe("相互参照を出さないシートのリレー", () => {
     ]);
   });
 });
+
+describe("機器の機能を持つリレーの端子番号", () => {
+  /** コイルと接点が機器 d1 の機能に置かれたプロジェクト (Rust側のエンジンが配る内容)。 */
+  function templated(contacts: [string, string | null][]): Project {
+    const coil = { ...symbol("relay_coil", "K1", 20, 20), device: "d1", function: "A1-A2" };
+    const placed = contacts.map(([symbolId, key], i) => ({
+      ...symbol(symbolId, "K1", 60 + 40 * i, 20),
+      device: "d1",
+      function: key,
+    }));
+    const no = (terminals: string[]) => ({ key: terminals.join("-"), kind: "contact_no", terminals, origin: "part" });
+    return {
+      ...project([[coil, ...placed]]),
+      devices: {
+        d1: {
+          id: "d1",
+          tag: { product: "K1" },
+          kind: "relay",
+          functions: [
+            { key: "A1-A2", kind: "coil", terminals: ["A1", "A2"], origin: "part" },
+            no(["13", "14"]),
+            no(["23", "24"]),
+            { key: "31-32-34", kind: "contact_co", terminals: ["31", "34", "32"], origin: "part" },
+          ],
+        },
+      },
+    };
+  }
+  const rows = (p: Project) => relayDevices(p)[0].contactMap.map((r) => [r.terminals, r.entityId !== null]);
+
+  // ja: 接点表の端子は接点が置かれた機能の番号で、読み順によらない。使っていない機能は後ろに並ぶ
+  it("labels each contact row with the terminals of its function and lists the unused ones", () => {
+    const p = templated([["relay_contact_no", "23-24"], ["relay_contact_no", "13-14"]]);
+    expect(rows(p)).toEqual([["23-24", true], ["13-14", true], ["31-32-34", false]]);
+  });
+
+  // ja: 同じ参照記号の機器が分かれていても、接点表は接点ごとに自分の機器の端子を示す (図面の端子番号と同じ)
+  it("prints each contact's own terminals when one reference is shared by several devices", () => {
+    const p = templated([["relay_contact_no", "23-24"], ["relay_contact_no", null]]);
+    const contacts = Object.values(p.sheets[0].entities).filter((e) => e.kind === "symbol" && e.symbol_id === "relay_contact_no") as SymbolInstance[];
+    contacts[1].device = "d2";
+    p.devices!.d2 = { id: "d2", tag: { product: "K1" }, kind: "relay" } as unknown as NonNullable<Project["devices"]>[string];
+    expect(rows(p)).toEqual([["23-24", true], ["—", true], ["13-14", false], ["31-32-34", false]]);
+  });
+
+  // ja: c接点の極をb接点として使うと、共通とb側の端子が出る
+  it("shows the common and break terminals of a changeover pole used as a break contact", () => {
+    const p = templated([["relay_contact_nc", "31-32-34"]]);
+    expect(rows(p)[0]).toEqual(["31-32", true]);
+  });
+
+  // ja: 機能の無い接点は番号を作らず「—」になる
+  it("writes a dash for a contact without a function", () => {
+    const p = templated([["relay_contact_no", null]]);
+    expect(rows(p)[0]).toEqual([CONTACT_UNUSED, true]);
+  });
+});

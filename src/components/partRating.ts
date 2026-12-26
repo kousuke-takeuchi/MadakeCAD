@@ -4,6 +4,9 @@ import { CONTACT_CONFIG_ATTR } from "../canvas/relayXref";
 import { effectiveRole } from "../canvas/simCaseView";
 import type { Part, SymbolDef } from "../ipc";
 
+/** 部品の端子の定義を写す属性 (Rust側 device_function::TEMPLATE_ATTR)。 */
+export const FUNCTION_TEMPLATE_ATTR = "function_template";
+
 /** 定格を写す先の種類。ヒューズだけ、定格電流を入れる属性が違う。 */
 export type RatingTarget = "fuse" | "other";
 
@@ -22,6 +25,8 @@ export function partAttrs(part: Part, target: RatingTarget): Record<string, stri
   if (part.rated_current_a != null) attrs[currentAttr(target)] = String(part.rated_current_a);
   // 接点構成はコイル⇔接点XRefの接点数検証に使う (図面はDBのスナップショット)
   if (part.contact_config) attrs[CONTACT_CONFIG_ATTR] = part.contact_config;
+  // 端子の定義は端子番号に使う
+  if (part.functions) attrs[FUNCTION_TEMPLATE_ATTR] = part.functions;
   return attrs;
 }
 

@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 ///     mm。両方入っているときだけ使う)。同梱サンプルにも寸法を追補する。
 /// v7: partsに`terminal_kind`列を追加 (端子台・端子台付属品の種別。M4 §1.1 の部品割当)。
 ///     同梱の端子台サンプルへ種別を追補し、付属品 (エンドブラケット等) のサンプルを足す。
-pub const SCHEMA_VERSION: u32 = 7;
+/// v8: partsに`functions`列を追加 (リレー・電磁接触器の端子の定義。[`crate::device_function`])。
+pub const SCHEMA_VERSION: u32 = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PartsError {
@@ -27,6 +28,8 @@ pub enum PartsError {
     Io(#[from] std::io::Error),
     #[error("part number is not registered: {0}")]
     NotRegistered(String),
+    #[error("端子の定義を読み取れません: {0}")]
+    InvalidFunctions(String),
 }
 
 /// 部品マスタの1行。
@@ -88,6 +91,10 @@ pub struct Part {
     /// 端子台シンボルの`attrs["terminal_kind"]`へ写る。それ以外の部品は空。
     #[serde(default)]
     pub terminal_kind: String,
+    /// 端子の定義 (JSON、v8)。リレー・電磁接触器の機能ごとの端子番号で、配置時にシンボルの属性
+    /// `function_template`へ写る。読み方は [`crate::device_function::parse_template`]。
+    #[serde(default)]
+    pub functions: String,
 }
 
 /// 端子台の種別 (部品DBの`terminal_kind`列。M4 §1.1)。
@@ -243,6 +250,22 @@ pub struct PartsDb {
     conn: rusqlite::Connection,
 }
 
+/// 版を上げる前の写し (`parts.sqlite` → `parts.v7.sqlite.bak`) を隣に作る。データベースは全部の図面が使うので、
+/// 前の版のアプリに戻すときも元の内容を取り出せるようにする。同じ名前の写しがあれば番号を足す。
+fn keep_copy(conn: &rusqlite::Connection, path: &Path, version: u32) -> Result<(), PartsError> {
+    let part = |name: Option<&std::ffi::OsStr>| name.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (stem, extension) = (part(path.file_stem()), part(path.extension()));
+    let copy = (1..)
+        .map(|n| {
+            let number = if n > 1 { format!("-{n}") } else { String::new() };
+            path.with_file_name(format!("{stem}.v{version}{number}.{extension}.bak"))
+        })
+        .find(|p| !p.exists())
+        .expect("空いた名前");
+    conn.execute("VACUUM INTO ?1", [copy.to_string_lossy().as_ref()])?;
+    Ok(())
+}
+
 /// 既定のDBパス (env MADAKE_PARTS_DB優先)。
 pub fn default_db_path() -> PathBuf {
     if let Some(p) = std::env::var_os("MADAKE_PARTS_DB") {
@@ -256,7 +279,7 @@ pub fn default_db_path() -> PathBuf {
 
 const PART_COLUMNS: &str = "part_no, maker, name, category, symbol_id, rated_voltage, \
      rated_current_a, purchase_url, datasheet_url, price, currency, note, model_3d, mounting, \
-     spice_model, contact_config, plc_module, footprint_w, footprint_h, terminal_kind";
+     spice_model, contact_config, plc_module, footprint_w, footprint_h, terminal_kind, functions";
 
 fn row_to_part(row: &rusqlite::Row<'_>) -> rusqlite::Result<Part> {
     Ok(Part {
@@ -280,6 +303,7 @@ fn row_to_part(row: &rusqlite::Row<'_>) -> rusqlite::Result<Part> {
         footprint_w: row.get(17)?,
         footprint_h: row.get(18)?,
         terminal_kind: row.get(19)?,
+        functions: row.get(20)?,
     })
 }
 
@@ -312,7 +336,8 @@ impl PartsDb {
                plc_module TEXT NOT NULL DEFAULT '',
                footprint_w REAL,
                footprint_h REAL,
-               terminal_kind TEXT NOT NULL DEFAULT ''
+               terminal_kind TEXT NOT NULL DEFAULT '',
+               functions TEXT NOT NULL DEFAULT ''
              );
              CREATE TABLE IF NOT EXISTS wire_parts (
                part_no TEXT PRIMARY KEY,
@@ -325,16 +350,7 @@ impl PartsDb {
         )?;
         let db = Self { conn };
         // schema_versionが無い = 新規作成。バージョンを記録しサンプルを投入する
-        let version: Option<u32> = db
-            .conn
-            .query_row(
-                "SELECT value FROM meta WHERE key='schema_version'",
-                [],
-                |r| r.get::<_, String>(0),
-            )
-            .ok()
-            .and_then(|v| v.parse().ok());
-        match version {
+        match db.version() {
             None => {
                 db.conn.execute(
                     "INSERT INTO meta (key, value) VALUES ('schema_version', ?1)",
@@ -342,10 +358,26 @@ impl PartsDb {
                 )?;
                 db.seed_samples()?;
             }
-            Some(v) if v < SCHEMA_VERSION => db.migrate(v)?,
+            Some(v) if v < SCHEMA_VERSION => {
+                keep_copy(&db.conn, path, v)?;
+                // 途中で失敗したら、列の追加も含めて全部取り消す
+                let tx = rusqlite::Transaction::new_unchecked(&db.conn, rusqlite::TransactionBehavior::Immediate)?;
+                // 待っている間に、同時に開いた別のアプリが更新し終えていれば何もしない
+                if let Some(v) = db.version().filter(|v| *v < SCHEMA_VERSION) {
+                    db.migrate(v)?;
+                }
+                tx.commit()?;
+            }
             _ => {}
         }
         Ok(db)
+    }
+
+    /// データベースの版。記録が無ければ (新規作成) None。
+    fn version(&self) -> Option<u32> {
+        let read = |r: &rusqlite::Row| r.get::<_, String>(0);
+        let text = self.conn.query_row("SELECT value FROM meta WHERE key='schema_version'", [], read);
+        text.ok()?.parse().ok()
     }
 
     /// 列を1本足す。**既にある列は黙って飛ばす** (列だけ先に足された状態のDBでも移行を
@@ -389,6 +421,10 @@ impl PartsDb {
             // v6→v7: 端子台・付属品の種別列。**列の追加はデータの追補より先**に済ませる
             // (下の追補は全列を読み書きするので、列が欠けたままだと古いDBで失敗する)
             self.add_column("ALTER TABLE parts ADD COLUMN terminal_kind TEXT NOT NULL DEFAULT ''")?;
+        }
+        if from < 8 {
+            // v7→v8: 端子の定義の列
+            self.add_column("ALTER TABLE parts ADD COLUMN functions TEXT NOT NULL DEFAULT ''")?;
         }
         if from < 5 {
             // v4→v5: PLCモジュールのサンプルを追補する。
@@ -535,16 +571,20 @@ impl PartsDb {
     }
 
     pub fn upsert_part(&self, part: &Part) -> Result<(), PartsError> {
+        let functions = part.functions.trim();
+        if !functions.is_empty() && crate::device_function::parse_template(functions).is_none() {
+            return Err(PartsError::InvalidFunctions(part.part_no.clone()));
+        }
         self.conn.execute(
             &format!(
                 "INSERT INTO parts ({PART_COLUMNS}) \
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21) \
                  ON CONFLICT(part_no) DO UPDATE SET \
                  maker=?2, name=?3, category=?4, symbol_id=?5, rated_voltage=?6, \
                  rated_current_a=?7, purchase_url=?8, datasheet_url=?9, price=?10, \
                  currency=?11, note=?12, model_3d=?13, mounting=?14, spice_model=?15, \
                  contact_config=?16, plc_module=?17, footprint_w=?18, footprint_h=?19, \
-                 terminal_kind=?20"
+                 terminal_kind=?20, functions=?21"
             ),
             rusqlite::params![
                 part.part_no,
@@ -567,6 +607,7 @@ impl PartsDb {
                 part.footprint_w,
                 part.footprint_h,
                 part.terminal_kind,
+                part.functions,
             ],
         )?;
         Ok(())
@@ -1221,6 +1262,54 @@ mod tests {
         std::env::remove_var("MADAKE_PARTS_DB");
         assert!(default_db_path().ends_with("MadakeCAD/parts.sqlite"));
     }
+    /// A schema-v7 parts database gains the terminal definition column, and a part keeps the definition it is saved with.
+    /// 旧スキーマv7の部品DBは端子の定義の列が足され、登録した端子の定義は読み出せる。
+    #[test]
+    fn a_terminal_definition_is_stored_and_read_back() {
+        let path = tmp_db("functions-v8");
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 INSERT INTO meta VALUES ('schema_version', '7');
+                 CREATE TABLE parts (
+                   part_no TEXT PRIMARY KEY,
+                   maker TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '',
+                   category TEXT NOT NULL DEFAULT '', symbol_id TEXT NOT NULL DEFAULT '',
+                   rated_voltage TEXT NOT NULL DEFAULT '', rated_current_a REAL,
+                   purchase_url TEXT NOT NULL DEFAULT '', datasheet_url TEXT NOT NULL DEFAULT '',
+                   price REAL, currency TEXT NOT NULL DEFAULT 'JPY',
+                   note TEXT NOT NULL DEFAULT '', model_3d TEXT NOT NULL DEFAULT '',
+                   mounting TEXT NOT NULL DEFAULT '', spice_model TEXT NOT NULL DEFAULT '',
+                   contact_config TEXT NOT NULL DEFAULT '', plc_module TEXT NOT NULL DEFAULT '',
+                   footprint_w REAL, footprint_h REAL, terminal_kind TEXT NOT NULL DEFAULT ''
+                 );
+                 INSERT INTO parts (part_no, name) VALUES ('OLD-7', '旧部品');",
+            )
+            .unwrap();
+        }
+        let db = PartsDb::open(&path).unwrap();
+        let old = db.get_part("OLD-7").unwrap().unwrap();
+        assert_eq!(old.functions, "");
+        let functions = r#"[{"kind":"contact_no","terminals":["13","14"]}]"#;
+        db.upsert_part(&Part { functions: functions.into(), ..old }).unwrap();
+        assert_eq!(db.get_part("OLD-7").unwrap().unwrap().functions, functions);
+    }
+
+    /// Saving a part whose terminal definition cannot be read is refused.
+    /// 読み取れない端子の定義を持つ部品は、登録を断る。
+    #[test]
+    fn an_unreadable_terminal_definition_is_refused() {
+        let db = PartsDb::open(&tmp_db("functions-bad")).unwrap();
+        let part = Part {
+            part_no: "BAD".into(),
+            functions: r#"[{"kind":"contact_no","terminals":["13"]}]"#.into(),
+            ..Default::default()
+        };
+        assert!(db.upsert_part(&part).is_err());
+        assert!(db.get_part("BAD").unwrap().is_none());
+    }
+
     /// An old schema-v6 database migrates to v7 on open, keeping its rows, gaining the terminal kind column, filling the bundled terminal block's kind and adding the terminal accessory samples.
     /// 旧スキーマv6のDBは開いた時点でv7へ移行され、既存データを保持したまま端子台の種別列が使えるようになり、同梱の端子台サンプルに種別が入り、端子台付属品のサンプルが足される。
     #[test]
@@ -1297,4 +1386,90 @@ mod tests {
         assert_eq!(eb.category, "terminal_accessory");
     }
 
+
+    fn backup_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("madake-parts-{name}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 版7のデータベース (端子の定義の列が無い) に、利用者の部品を1件入れたもの。
+    fn version_7(path: &Path) {
+        drop(PartsDb::open(path).unwrap());
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE parts DROP COLUMN functions;
+             INSERT INTO parts (part_no, name, contact_config) VALUES ('MINE-1', 'my relay', '2NO');
+             UPDATE meta SET value='7' WHERE key='schema_version';",
+        )
+        .unwrap();
+    }
+
+    /// Updating the parts database for a new version keeps the user's parts and leaves a copy of the old file beside it.
+    /// 部品データベースを新しい版に更新しても利用者の部品は残り、更新前のファイルの写しも隣に残ります。
+    #[test]
+    fn updating_the_database_keeps_a_copy_of_the_old_file() {
+        let dir = backup_dir("copy");
+        let path = dir.join("parts.sqlite");
+        version_7(&path);
+        let db = PartsDb::open(&path).unwrap();
+        let mine = db.get_part("MINE-1").unwrap().unwrap();
+        assert_eq!((mine.name.as_str(), mine.contact_config.as_str(), mine.functions.as_str()), ("my relay", "2NO", ""));
+        drop(db);
+        let copy = rusqlite::Connection::open(dir.join("parts.v7.sqlite.bak")).unwrap();
+        let version: String = copy.query_row("SELECT value FROM meta WHERE key='schema_version'", [], |r| r.get(0)).unwrap();
+        let count: u32 = copy.query_row("SELECT count(*) FROM parts WHERE part_no='MINE-1'", [], |r| r.get(0)).unwrap();
+        assert_eq!((version.as_str(), count), ("7", 1));
+        drop(copy);
+        // 2回目からは更新しないので、写しも増えない
+        drop(PartsDb::open(&path).unwrap());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// If updating the parts database fails halfway, the file stays exactly at the old version.
+    /// 部品データベースの更新が途中で失敗したら、元の版のまま何も変わりません。
+    #[test]
+    fn a_failed_update_leaves_the_database_at_the_old_version() {
+        let dir = backup_dir("failed");
+        let path = dir.join("parts.sqlite");
+        version_7(&path);
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER stop BEFORE UPDATE ON meta BEGIN SELECT RAISE(ABORT, 'no space'); END;",
+        )
+        .unwrap();
+        assert!(PartsDb::open(&path).is_err());
+        let columns: u32 = conn
+            .query_row("SELECT count(*) FROM pragma_table_info('parts') WHERE name='functions'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(columns, 0, "the added column is taken back");
+        conn.execute_batch("DROP TRIGGER stop;").unwrap();
+        assert!(PartsDb::open(&path).unwrap().get_part("MINE-1").unwrap().is_some());
+        drop(conn);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// An older version of the app opens a newer parts database and, when it edits a part, keeps the terminal definition it does not know.
+    /// 古い版のアプリで新しい部品データベースを開いて部品を編集しても、知らない端子の定義は消えません。
+    #[test]
+    fn an_older_app_keeps_the_terminal_definition() {
+        let dir = backup_dir("older");
+        let path = dir.join("parts.sqlite");
+        let functions = r#"[{"kind":"contact_no","terminals":["9","5"]}]"#;
+        let db = PartsDb::open(&path).unwrap();
+        db.upsert_part(&Part { part_no: "R".into(), functions: functions.into(), ..Default::default() }).unwrap();
+        drop(db);
+        // 前の版の書き方: `functions` を知らない INSERT ... ON CONFLICT
+        let old = rusqlite::Connection::open(&path).unwrap();
+        old.execute(
+            "INSERT INTO parts (part_no, name) VALUES ('R', 'renamed') ON CONFLICT(part_no) DO UPDATE SET name=excluded.name",
+            [],
+        )
+        .unwrap();
+        drop(old);
+        let part = PartsDb::open(&path).unwrap().get_part("R").unwrap().unwrap();
+        assert_eq!((part.name.as_str(), part.functions.as_str()), ("renamed", functions));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

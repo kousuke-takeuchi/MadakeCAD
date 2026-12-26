@@ -477,11 +477,9 @@ fn relay_functions(
     if let Some(device) = relays.get(reference) {
         for coil in &device.coils {
             if let Some(p) = find(coil.entity_id) {
-                out.push(function(
-                    p,
-                    DeviceFunctionKind::Coil,
-                    terminal_pair(1, RelayRole::Coil),
-                ));
+                let templated = device.terminals.as_ref().and_then(|t| t.coil.clone());
+                let terminals = templated.unwrap_or_else(|| terminal_pair(1, RelayRole::Coil));
+                out.push(function(p, DeviceFunctionKind::Coil, terminals));
             }
         }
         for (i, contact) in device.contacts.iter().enumerate() {
@@ -491,7 +489,8 @@ fn relay_functions(
                 RelayRole::ContactCo => DeviceFunctionKind::ContactCo,
                 _ => DeviceFunctionKind::ContactNo,
             };
-            out.push(function(p, kind, terminal_pair(i + 1, contact.role)));
+            let templated = device.terminals.as_ref().and_then(|t| t.contacts.get(&contact.entity_id).cloned());
+            out.push(function(p, kind, templated.unwrap_or_else(|| terminal_pair(i + 1, contact.role))));
         }
     }
     for p in places.iter().filter(|p| relay_role(&p.symbol_id).is_none()) {

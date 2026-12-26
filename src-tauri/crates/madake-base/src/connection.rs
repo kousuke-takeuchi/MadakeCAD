@@ -22,6 +22,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use crate::conn::{end_text, PinLabels};
+use crate::device_function::Devices;
 use crate::device::DeviceId;
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
@@ -482,6 +483,8 @@ struct WireRef<'a> {
 }
 
 struct Builder<'a> {
+    /// 端子番号を引く機器表。
+    devices: &'a Devices,
     sheets: &'a [&'a Sheet],
     nodes: Vec<Node>,
     edges: Vec<Edge>,
@@ -583,7 +586,7 @@ impl<'a> Builder<'a> {
                             *known = mate.to_string();
                         }
                     }
-                    let labels = PinLabels::of(s, Some(&def));
+                    let labels = PinLabels::of(self.devices, s, Some(&def));
                     let mut own: BTreeMap<String, (Vec<Point>, Vec<String>)> = BTreeMap::new();
                     for ((no, pos), pin) in pin_positions(s, &def).into_iter().zip(&def.pins) {
                         let entry = own.entry(no.clone()).or_default();
@@ -1594,8 +1597,13 @@ impl Tree {
 }
 
 /// `sheets` (図面の一部か全部) の接続の表。シンボル定義はシートごとに`defs_for`で引く。
-pub(crate) fn table_of<'a>(sheets: &'a [&'a Sheet], defs_for: impl Fn(&Sheet) -> Vec<SymbolDef>) -> ConnectionTable {
+pub(crate) fn table_of<'a>(
+    devices: &'a Devices,
+    sheets: &'a [&'a Sheet],
+    defs_for: impl Fn(&Sheet) -> Vec<SymbolDef>,
+) -> ConnectionTable {
     let mut b = Builder {
+        devices,
         sheets,
         nodes: Vec::new(),
         edges: Vec::new(),
@@ -1627,16 +1635,16 @@ pub fn connection_table(project: &Project) -> ConnectionTable {
 pub(crate) fn shown_with_table(project: &Project) -> (Cow<'_, Project>, ConnectionTable) {
     let shown = crate::number_table::shown(project);
     let sheets: Vec<&Sheet> = shown.real_sheets().collect();
-    let table = crate::derived::connection_table(project, || table_of(&sheets, sheet_symbol_defs));
+    let table = crate::derived::connection_table(project, || table_of(&shown.devices, &sheets, sheet_symbol_defs));
     drop(sheets);
     (shown, table)
 }
 
-/// シート1枚だけの接続の表 (他のシートのラベルはたどらない)。
+/// シート1枚だけの接続の表 (他のシートのラベルはたどらない)。機器表を持たないので、端子はシンボルの表記になる。
 pub fn sheet_connection_table(sheet: &Sheet) -> ConnectionTable {
     let defs = sheet_symbol_defs(sheet);
     let sheet = &*crate::number_table::shown_sheet(sheet, &defs);
-    table_of(&[sheet], |_| defs.clone())
+    table_of(&Default::default(), &[sheet], |_| defs.clone())
 }
 
 /// 1つの接続の配線で線色・線径・品番が食い違うときの警告。1本の電線では配線できないので、図面のどちらかが

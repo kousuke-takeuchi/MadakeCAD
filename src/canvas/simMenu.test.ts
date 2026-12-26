@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Point, SimCase, Sheet, SymbolDef, SymbolInstance } from "../ipc";
+import type { Point, Project, SimCase, Sheet, SymbolDef, SymbolInstance } from "../ipc";
 import { nearestPin, simMenuItems } from "./simMenu";
 
 const wire = { kind: "wire", id: "w1", points: [{ x: 0, y: 0 }, { x: 20, y: 0 }], color: "", sq: 0 };
@@ -49,6 +49,16 @@ describe("simulation right-click menu", () => {
   it("offers a short at the pin nearest the pointer on a part", () => {
     expect(nearestPin(sym, def, at(8, 11))).toBe("2");
     expect(simMenuItems("f1", sheet, resolve, at(8, 11), null)).toEqual([{ kind: "short_pin", entityId: "f1", pin: "2" }]);
+  });
+
+  // ja: 端子番号のある接点では、記録するのはシンボルのピン、表示するのは図面に印字した端子番号
+  it("labels the short with the terminal printed on the drawing", () => {
+    const contact = { ...sym, id: "k1", symbol_id: "relay_contact_no", device: "d1", function: "13-14" } as SymbolInstance;
+    const devices = {
+      d1: { id: "d1", tag: { product: "K1" }, kind: "relay", functions: [{ key: "13-14", kind: "contact_no", terminals: ["13", "14"], origin: "derived" }] },
+    } as unknown as Project["devices"];
+    const items = simMenuItems("k1", { ...sheet, entities: { k1: contact } } as unknown as Sheet, () => def, at(8, 11), null, devices);
+    expect(items).toContainEqual({ kind: "short_pin", entityId: "k1", pin: "2", label: "14" });
   });
 
   // ja: ケースに既にその部品のピンの短絡があれば「この条件を外す」も出る

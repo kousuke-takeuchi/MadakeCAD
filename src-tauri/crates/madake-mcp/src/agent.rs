@@ -256,6 +256,8 @@ pub fn update_settings(agent: &AgentManager, settings: AppSettings) -> Result<Ap
 ///
 /// 実行中のターンは先に中断する。走っているCLIが「読み込む前の図面」を前提に
 /// 新しいプロジェクトを編集してしまうため、プロジェクト置換より前に止める必要がある。
+///
+/// 古い形式のファイルを変換した知らせは、結果の[`Patch::notes`]に入る。
 pub fn load_project_with_chat(
     doc: &SharedDoc,
     agent: &AgentManager,
@@ -263,8 +265,10 @@ pub fn load_project_with_chat(
 ) -> Result<Patch, String> {
     // 読む前に取る。同じファイルへの保存が途中なら、書き終わった内容を読む
     let files = doc.lock_files();
-    let project = madake_core::io::load_project(path).map_err(|e| e.to_string())?;
-    Ok(replace_with_chat(doc, &files, agent, project, DocumentSource::Opened(path)))
+    let loaded = madake_core::io::load_project_with_notes(path).map_err(|e| e.to_string())?;
+    let mut patch = replace_with_chat(doc, &files, agent, loaded.project, DocumentSource::Opened(path));
+    patch.notes = loaded.migration_notes.into_iter().map(|n| n.message).collect();
+    Ok(patch)
 }
 
 /// 読み込み済みの内容でプロジェクトを置き換える (自動保存とバックアップの復元が使う)。

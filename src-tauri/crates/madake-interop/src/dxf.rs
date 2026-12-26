@@ -553,7 +553,12 @@ fn write_symbol_block_body(w: &mut Writer, owner: &str, def: &SymbolDef) {
 }
 
 /// シンボルインスタンスの属性値 (タグ, 値, 非表示) を書き出し順に並べる。
-fn instance_attributes(inst: &SymbolInstance, def: &SymbolDef) -> Vec<(String, String, bool)> {
+fn instance_attributes(
+    inst: &SymbolInstance,
+    def: &SymbolDef,
+    devices: &madake_base::device_function::Devices,
+) -> Vec<(String, String, bool)> {
+    let terminals = madake_base::device_function::pin_labels(devices, inst).unwrap_or_default();
     let mut out = vec![
         ("TAG1".to_string(), inst.reference.clone(), false),
         ("CAT".to_string(), inst.value.clone(), false),
@@ -580,8 +585,18 @@ fn instance_attributes(inst: &SymbolInstance, def: &SymbolDef) -> Vec<(String, S
         }
         out.push((k.to_uppercase(), v.clone(), true));
     }
+    if let Some(function) = inst.function.as_ref().filter(|_| madake_base::device_function::has_terminals(&inst.symbol_id)) {
+        out.push((madake_base::device_function::EXPORTED_FUNCTION.to_uppercase(), function.clone(), true));
+    }
     for (i, pin) in def.pins.iter().enumerate() {
-        out.push((format!("TERM{:02}", i + 1), pin.number.clone(), true));
+        let number = terminals.iter().find(|(raw, _)| *raw == pin.number).map_or(&pin.number, |(_, t)| t);
+        out.push((format!("TERM{:02}", i + 1), number.clone(), true));
+    }
+    // DXFの値は1行。改行 (整形した端子の定義など) が入ると、ファイル全体が読めなくなる
+    for (_, value, _) in &mut out {
+        if value.contains(['\r', '\n']) {
+            *value = value.split(['\r', '\n']).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ");
+        }
     }
     out
 }
@@ -981,12 +996,13 @@ pub fn project_sheet_to_dxf(
 ) -> Option<(String, ExportReport)> {
     let sheet = project.sheet(sheet_id)?;
     let frame = madake_base::frame_template::for_sheet(project, sheet);
-    Some(sheet_to_dxf_with_frame(
+    Some(write_dxf(
         sheet,
         symbols,
         &frame,
         &BindContext::for_project(project, sheet),
         &project.wire_parts,
+        &project.devices,
     ))
 }
 
@@ -997,6 +1013,18 @@ pub fn sheet_to_dxf_with_frame(
     frame: &FrameTemplate,
     ctx: &BindContext,
     wire_parts: &[WirePart],
+) -> (String, ExportReport) {
+    write_dxf(sheet, symbols, frame, ctx, wire_parts, &Default::default())
+}
+
+/// `devices`は端子番号を引く機器表 (持たない呼び出しではピン番号を書く)。
+fn write_dxf(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    frame: &FrameTemplate,
+    ctx: &BindContext,
+    wire_parts: &[WirePart],
+    devices: &madake_base::device_function::Devices,
 ) -> (String, ExportReport) {
     // モデル空間は実寸。盤レイアウトの尺度では用紙が映す範囲がS倍になる (AutoCADと同じく図枠を拡大する)
     let k = sheet.scale_factor();
@@ -1399,7 +1427,7 @@ pub fn sheet_to_dxf_with_frame(
         let cx = (min.x + max.x) / 2.0;
         // 上辺にピンのあるブロックの参照記号・型番は外形の左上の角へ右揃え (DXF 水平位置 72 = 2)
         let (tag_x, tag_halign) = if caption.end { (caption.x, 2) } else { (cx, 1) };
-        for (i, (tag, value, invisible)) in instance_attributes(inst, &def).into_iter().enumerate() {
+        for (i, (tag, value, invisible)) in instance_attributes(inst, &def, devices).into_iter().enumerate() {
             let (layer, at) = match tag.as_str() {
                 "TAG1" => (LAYER_TAGS, (tag_x, fy(caption.top - madake_base::svg::REF_LABEL_DY))),
                 "CAT" => (LAYER_DESC, (tag_x, fy(caption.top - madake_base::svg::VALUE_LABEL_DY))),
@@ -2098,6 +2126,17 @@ pub fn import_dxf(
                             }
                         }
                     }
+                    let mut function = None;
+                    if madake_base::device_function::has_terminals(&symbol_id) {
+                        let (terminals, key) =
+                            madake_base::device_function::imported_terminals(&symbol_id, |name| attribs.get(&name.to_uppercase()).cloned());
+                        attrs.remove(&madake_base::device_function::EXPORTED_FUNCTION.to_uppercase());
+                        for (name, value) in terminals {
+                            attrs.remove(&name.to_uppercase());
+                            attrs.insert(name, value);
+                        }
+                        function = key;
+                    }
                     if symbol_id == madake_base::block::BLOCK_SYMBOL_ID {
                         let pins = attrs.remove("BLOCK_PINS");
                         let size = attrs.remove("BLOCK_SIZE");
@@ -2129,7 +2168,7 @@ pub fn import_dxf(
                         &mut sheet,
                         Entity::Symbol(SymbolInstance {
                             device: None,
-                            function: None,
+                            function,
                             id: Uuid::new_v4(),
                             symbol_id,
                             at,
@@ -2364,6 +2403,50 @@ mod tests {
 
     fn defs(sheet: &Sheet) -> Vec<SymbolDef> {
         madake_base::symbol::sheet_symbol_defs(sheet)
+    }
+
+    /// A project with a 1NO relay: a coil and one NO contact.
+    fn relay_project() -> madake_base::Project {
+        use madake_base::command::{Command, Engine};
+        let mut engine = Engine::new(madake_base::Project::new("t"));
+        let sheet_id = engine.project().sheets[0].id;
+        for (n, symbol_id, config) in [(1u128, "relay_coil", "1NO"), (2, "relay_contact_no", "")] {
+            let mut attrs = std::collections::BTreeMap::new();
+            if !config.is_empty() {
+                attrs.insert("contact_config".to_string(), config.to_string());
+            }
+            let entity = Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
+                id: uuid::Uuid::from_u128(n),
+                symbol_id: symbol_id.into(),
+                at: madake_base::geometry::Point::new(40.0 * n as f64, 50.0),
+                rotation: 0,
+                mirror: false,
+                reference: "K1".into(),
+                value: String::new(),
+                attrs,
+            });
+            engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+        }
+        engine.project().clone()
+    }
+
+    /// The DXF export writes the terminal numbers of the contact's pole in the TERM attributes.
+    /// DXF書き出しのTERM属性は、接点の極の端子番号になる。
+    #[test]
+    fn the_dxf_terminals_are_the_numbers_of_the_contact_pole() {
+        let project = relay_project();
+        let sheet = &project.sheets[0];
+        let dxf = project_sheet_to_dxf(&project, sheet.id, &defs(sheet)).unwrap().0;
+        let terms: Vec<String> = entity_records(&dxf)
+            .iter()
+            .filter(|r| r.kind == "ATTRIB" && r.get(2).is_some_and(|t| t.starts_with("TERM")))
+            .filter_map(|r| r.get(1).map(str::to_string))
+            .collect();
+        for t in ["A1", "A2", "13", "14"] {
+            assert!(terms.iter().any(|v| v == t), "{t}: {terms:?}");
+        }
     }
 
     fn entity_records(dxf: &str) -> Vec<Record> {

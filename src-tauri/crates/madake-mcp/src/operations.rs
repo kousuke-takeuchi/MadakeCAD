@@ -37,7 +37,7 @@ impl SharedDoc {
                 None => madake_core::verify::verify_project_report(project),
                 Some(id) => {
                     let sheet = sheet_of(project, Some(id))?;
-                    madake_core::verify::verify_sheet_report(sheet, &sheet_symbol_defs(sheet))
+                    madake_core::device_function::verify_sheet_report_named(project, sheet)
                 }
             };
             // 計算プログラムの失敗は一時的なことがあるので覚えない (もう一度検証すればやり直す)
@@ -55,7 +55,7 @@ impl SharedDoc {
         let id = sheet_of(&snapshot.project, sheet_id)?.id;
         self.derived(snapshot, Key::Netlist(id), |project| {
             let sheet = sheet_of(project, Some(id))?;
-            Ok((madake_core::netlist::extract_netlist(sheet, &sheet_symbol_defs(sheet)), true))
+            Ok((madake_core::device_function::named_netlist(project, sheet), true))
         })
     }
 
@@ -173,7 +173,8 @@ impl SharedDoc {
     pub fn sheet_kicad(&self, sheet_id: Option<SheetId>) -> Result<(String, madake_core::ExportReport), String> {
         self.compute(&self.snapshot(), |project| {
             let sheet = sheet_of(project, sheet_id)?;
-            Ok(madake_core::kicad::export_kicad_sch(sheet, &sheet_symbol_defs(sheet)))
+            madake_core::kicad::export_project_kicad_sch(project, sheet.id, &sheet_symbol_defs(sheet))
+                .ok_or_else(|| "sheet not found".to_string())
         })
     }
 }

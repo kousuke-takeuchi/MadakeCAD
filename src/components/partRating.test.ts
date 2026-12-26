@@ -12,6 +12,12 @@ describe("ratings written from a part", () => {
     expect(partAttrs(part("A"), "other")).toEqual({ current_a: "0.5", contact_config: "2NO" });
   });
 
+  // ja: 部品の端子の定義は、属性 function_template に写す
+  it("copies the terminal definition of the part to function_template", () => {
+    const functions = '[{"kind":"coil","terminals":["A1","A2"]}]';
+    expect(partAttrs(part("A", { functions, contact_config: "" }), "other")).toEqual({ current_a: "0.5", function_template: functions });
+  });
+
   // ja: ヒューズのシンボルには、部品の定格電流をヒューズの定格 (rating_a) に書き、current_a には書かない
   it("writes the rated current to rating_a instead of current_a for a fuse", () => {
     expect(partAttrs(part("F", { rated_current_a: 5, contact_config: "" }), "fuse")).toEqual({ rating_a: "5" });

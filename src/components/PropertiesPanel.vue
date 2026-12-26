@@ -69,7 +69,7 @@ const selectedIsRun = computed(() => isCable(selected.value) && isRunCable(selec
 function coreEndText(end: CoreEnd | null | undefined): string {
   if (!end) return "—";
   const sheet = store.activeSheet;
-  return (sheet ? coreEndPin(sheet, end) : null) ?? t("cable.endWire");
+  return (sheet ? coreEndPin(sheet, end, store.project?.devices) : null) ?? t("cable.endWire");
 }
 
 const sqValues = [0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.5, 5.5];

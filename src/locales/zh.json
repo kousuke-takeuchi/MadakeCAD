@@ -1587,6 +1587,7 @@
     "reportFailed": "无法生成报表",
     "newFailed": "无法创建新项目",
     "imported": "已导入文件",
+    "converted": "文件已转换为当前格式",
     "importedCounts": "已导入 {symbols} 个符号、{wires} 条导线、{labels} 个标签。",
     "importedSkipped": "有 {count} 种内容未导入: {items}",
     "importedWarnings": "注意: {items}",
@@ -1913,6 +1914,11 @@
     "filterHidden": "因筛选未显示 {count} 项。",
     "unknownCode": "有需要确认的项目。",
     "codes": {
+      "device": {
+        "function_unassigned": "元件没有可分配给该符号的空闲端子。",
+        "generated_terminals": "端子号由触点配置生成，并非来自元件数据。",
+        "invalid_function_template": "无法读取元件的端子定义。"
+      },
       "wireno": {
         "duplicate_text": "有两个文字相同的线号。",
         "net_has_two": "一个网络有两个线号。",

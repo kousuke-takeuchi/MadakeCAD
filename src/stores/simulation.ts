@@ -2,6 +2,7 @@
 // 条件は計算ケース (プロジェクトの sim_cases) に保存する。編集は Command (set_sim_case / remove_sim_case) を通す。
 // 「通常」(caseId = null) は条件の無い基本の状態で、保存しない。
 
+import { pinTerminals } from "../canvas/deviceTerminals";
 import { defineStore } from "pinia";
 import { ipc, type EntityLoad, type Point, type SimCase, type SimFault, type SimFinding, type SimOpResult } from "../ipc";
 import { buildOverlay, type OverlayItem } from "../canvas/simOverlay";
@@ -154,7 +155,9 @@ export const useSimulationStore = defineStore("simulation", {
         } else {
           const e = entityOf(f.target.entity_id);
           const reference = e && e.kind === "symbol" ? e.reference || e.symbol_id : "";
-          out.push({ key: `short:${i}`, label: "", kind: "short", wire: false, reference, pin: f.target.pin, missing: !e });
+          // 図面に印字した端子番号で示す
+          const pin = (e?.kind === "symbol" && pinTerminals(doc.project?.devices, e)?.[f.target.pin]) || f.target.pin;
+          out.push({ key: `short:${i}`, label: "", kind: "short", wire: false, reference, pin, missing: !e });
         }
       });
       return out;

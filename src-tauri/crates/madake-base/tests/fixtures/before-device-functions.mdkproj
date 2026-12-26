@@ -1,0 +1,203 @@
+{
+  "format_version": 36,
+  "name": "before device functions",
+  "sheets": [
+    {
+      "id": "00000000-0000-0000-0000-000000000900",
+      "name": "Sheet1",
+      "kind": "schematic",
+      "size": "A3",
+      "orientation": "Landscape",
+      "zone_cols": 4,
+      "zone_rows": 6,
+      "title_block": {
+        "company": "",
+        "title": "",
+        "drawing_no": "",
+        "scale": "",
+        "date": "",
+        "designed": "",
+        "drawn": "",
+        "checked": "",
+        "approved": "",
+        "rev": ""
+      },
+      "revisions": [],
+      "annotation_text_mm": null,
+      "entities": {
+        "00000000-0000-0000-0000-000000000001": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000001",
+          "symbol_id": "relay_coil",
+          "at": {
+            "x": 20.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "",
+          "attrs": {
+            "contact_config": "2NO+1NC"
+          },
+          "device": "00000000-0000-0000-0000-000000000500"
+        },
+        "00000000-0000-0000-0000-000000000002": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000002",
+          "symbol_id": "relay_contact_nc",
+          "at": {
+            "x": 60.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "",
+          "attrs": {},
+          "device": "00000000-0000-0000-0000-000000000500"
+        },
+        "00000000-0000-0000-0000-000000000003": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000003",
+          "symbol_id": "relay_contact_no",
+          "at": {
+            "x": 100.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "",
+          "attrs": {},
+          "device": "00000000-0000-0000-0000-000000000500"
+        },
+        "00000000-0000-0000-0000-000000000011": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000011",
+          "symbol_id": "relay_coil",
+          "at": {
+            "x": 20.0,
+            "y": 80.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K2",
+          "value": "",
+          "attrs": {},
+          "device": "00000000-0000-0000-0000-000000000501"
+        },
+        "00000000-0000-0000-0000-000000000012": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000012",
+          "symbol_id": "relay_contact_no",
+          "at": {
+            "x": 60.0,
+            "y": 80.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K2",
+          "value": "",
+          "attrs": {},
+          "device": "00000000-0000-0000-0000-000000000501"
+        },
+        "00000000-0000-0000-0000-000000000021": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000021",
+          "symbol_id": "relay_coil",
+          "at": {
+            "x": 20.0,
+            "y": 110.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K3",
+          "value": "",
+          "attrs": {
+            "contact_config": "1NO"
+          },
+          "device": "00000000-0000-0000-0000-000000000502"
+        },
+        "00000000-0000-0000-0000-000000000022": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000022",
+          "symbol_id": "relay_contact_no",
+          "at": {
+            "x": 60.0,
+            "y": 110.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K3",
+          "value": "",
+          "attrs": {},
+          "device": "00000000-0000-0000-0000-000000000502"
+        },
+        "00000000-0000-0000-0000-000000000023": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000023",
+          "symbol_id": "relay_contact_no",
+          "at": {
+            "x": 100.0,
+            "y": 110.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K3",
+          "value": "",
+          "attrs": {},
+          "device": "00000000-0000-0000-0000-000000000502"
+        },
+        "00000000-0000-0000-0000-000000000031": {
+          "kind": "wire",
+          "id": "00000000-0000-0000-0000-000000000031",
+          "points": [
+            {
+              "x": 67.5,
+              "y": 50.0
+            },
+            {
+              "x": 92.5,
+              "y": 50.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        }
+      }
+    }
+  ],
+  "wire_parts": [],
+  "plc_assignments": [],
+  "frame_template": null,
+  "no": null,
+  "mech_links": [],
+  "plc_generate": null,
+  "devices": {
+    "00000000-0000-0000-0000-000000000500": {
+      "id": "00000000-0000-0000-0000-000000000500",
+      "tag": {
+        "product": "K1"
+      },
+      "kind": "relay"
+    },
+    "00000000-0000-0000-0000-000000000501": {
+      "id": "00000000-0000-0000-0000-000000000501",
+      "tag": {
+        "product": "K2"
+      },
+      "kind": "relay"
+    },
+    "00000000-0000-0000-0000-000000000502": {
+      "id": "00000000-0000-0000-0000-000000000502",
+      "tag": {
+        "product": "K3"
+      },
+      "kind": "relay"
+    }
+  }
+}

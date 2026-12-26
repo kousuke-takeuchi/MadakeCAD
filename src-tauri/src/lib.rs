@@ -478,6 +478,7 @@ async fn simulate_op(
         shorts: shorts.unwrap_or_default(),
         faults: Vec::new(),
         operated: operated.unwrap_or_default(),
+        ..Default::default()
     };
     off_main(&state.doc, move |doc| {
         let (revision, result) = doc.simulate(sheet_id, case_id, options)?;

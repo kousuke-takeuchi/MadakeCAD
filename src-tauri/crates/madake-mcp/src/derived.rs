@@ -658,7 +658,7 @@ mod tests {
             let sheet = &project.sheets[0];
             (
                 format!("{:?}", madake_core::verify::verify_project_report(project)),
-                format!("{:?}", madake_core::netlist::extract_netlist(sheet, &madake_core::sheet_symbol_defs(sheet))),
+                format!("{:?}", madake_core::device_function::named_netlist(project, sheet)),
                 madake_core::reports::csv_file_bytes(&madake_core::reports::wire_list_csv(project)),
             )
         };

@@ -62,7 +62,7 @@ function onContextMenu(e: MouseEvent) {
   if (!sim.panelOpen || !sheet) return;
   const p = toLocal(e);
   const world = controller.vp.toWorld(p);
-  const items = simMenuItems(controller.hitTest(world), sheet, store.resolveInstance, world, sim.selectedCase);
+  const items = simMenuItems(controller.hitTest(world), sheet, store.resolveInstance, world, sim.selectedCase, store.project?.devices);
   if (items.length) simMenu.value = { x: p.x, y: p.y, items };
 }
 

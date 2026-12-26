@@ -43,6 +43,9 @@ pub struct NetPin {
     /// このネットで運ぶポートの接点 (ポートのピン・かみ合わせの片側だけ。例 "VBUS")。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contact: Option<String>,
+    /// 実際の端子番号 (`pin`と違うときだけ。[`crate::device_function::annotate_nets`]が添える)。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
 }
 
 /// 電気的に接続された1ネット。
@@ -1003,6 +1006,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                 // 同一シンボル同一番号の接続点(内部短絡済み)は1エントリに集約
                 if !g.pins.iter().any(|np| np.entity_id == node.entity_id && np.pin == node.no && np.contact == contact) {
                     g.pins.push(NetPin {
+                        terminal: None,
                         reference: node.reference.clone(),
                         entity_id: node.entity_id,
                         pin: node.no.clone(),
@@ -2015,7 +2019,7 @@ mod tests {
     /// ネットのピンは「参照記号:ピン」と書き、ポートの接点を運ぶなら「/接点」を添える。
     #[test]
     fn a_net_pin_prints_with_its_contact() {
-        let mut p = NetPin { reference: "39".into(), entity_id: Uuid::nil(), pin: "U3".into(), contact: None };
+        let mut p = NetPin { reference: "39".into(), entity_id: Uuid::nil(), pin: "U3".into(), contact: None, terminal: None };
         assert_eq!(p.to_string(), "39:U3");
         p.contact = Some("VBUS".into());
         assert_eq!(p.to_string(), "39:U3/VBUS");

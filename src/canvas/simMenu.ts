@@ -1,13 +1,14 @@
 // シミュレーションの右クリックメニューの中身 (spec 2026-11-17-sim-cases-design §3)。
 // 右クリックした電線・部品と、選んでいる計算ケースから、出す項目を決める純ロジック。
 
-import type { Point, Sheet, SimCase, SimFault, SymbolDef, SymbolInstance } from "../ipc";
+import type { Point, Project, Sheet, SimCase, SimFault, SymbolDef, SymbolInstance } from "../ipc";
+import { pinTerminals } from "./deviceTerminals";
 import { throughPinKey, transformLocal } from "./dynamicSymbol";
 
 export type SimMenuItem =
   | { kind: "short_wire"; wireId: string }
   | { kind: "open_wire"; wireId: string }
-  | { kind: "short_pin"; entityId: string; pin: string }
+  | { kind: "short_pin"; entityId: string; pin: string; /** 図面に印字した端子番号 (ピン番号と同じなら省く) */ label?: string }
   | { kind: "operate"; reference: string }
   | { kind: "release"; reference: string }
   | { kind: "open_switch"; reference: string }
@@ -58,6 +59,7 @@ export function simMenuItems(
   resolve: (inst: SymbolInstance) => SymbolDef | undefined,
   world: Point,
   simCase: SimCase | null,
+  devices?: Project["devices"],
 ): SimMenuItem[] {
   if (!hitId) return [];
   const e = sheet.entities[hitId];
@@ -69,7 +71,10 @@ export function simMenuItems(
   if (e.kind === "symbol") {
     const def = resolve(e);
     const pin = def ? nearestPin(e, def, world) : null;
-    const items: SimMenuItem[] = pin ? [{ kind: "short_pin", entityId: hitId, pin }] : [];
+    const label = pin ? pinTerminals(devices, e)?.[pin] : undefined;
+    const items: SimMenuItem[] = pin
+      ? [{ kind: "short_pin", entityId: hitId, pin, ...(label && label !== pin ? { label } : {}) }]
+      : [];
     if (def && e.reference && isSwitchable(def)) {
       const reference = e.reference;
       const operated = simCase?.operated?.includes(reference) ?? false;

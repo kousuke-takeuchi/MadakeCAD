@@ -316,6 +316,18 @@ describe("file menu: 新規と開く", () => {
     expect(cancel.pickOpen).not.toHaveBeenCalled();
   });
 
+  // ja: 古い形式の図面を開いて端子番号が変わったときは、閉じるまで残る警告で知らせ、メッセージの一覧にも残す
+  it("tells what the conversion of an older drawing changed, in a warning that stays until it is closed", async () => {
+    vi.mocked(ipc.loadProject).mockResolvedValueOnce({ ...replaced(20, "old"), notes: ["K1 changed", "K3 has no number"] });
+    expect(await useFileActions(fakeDialogs({})).openRecent("/work/old.mdkproj")).toBe(true);
+    const toasts = useToastsStore().items;
+    expect(toasts.map((x) => [x.kind, x.title, x.body])).toEqual([
+      ["warn", "File converted to the current format", "old.mdkproj: K1 changed"],
+      ["warn", "File converted to the current format", "old.mdkproj: K3 has no number"],
+    ]);
+    expect(useMessagesStore().items.map((m) => m.text).join("\n")).toContain("K1 changed");
+  });
+
   // ja: 最近使ったファイルはダイアログ無しで開く
   it("a recent file opens without a dialog", async () => {
     const dialogs = fakeDialogs({});

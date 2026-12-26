@@ -3,7 +3,7 @@
 
 import { CONTACT_CONFIG_ATTR, isDeviceBlock } from "../canvas/relayXref";
 import type { Command, Entity, Part, SymbolDef } from "../ipc";
-import { attrsForPartChange, currentAttr, lookupPart, ratingTarget, type RatingTarget } from "./partRating";
+import { attrsForPartChange, currentAttr, FUNCTION_TEMPLATE_ATTR, lookupPart, ratingTarget, type RatingTarget } from "./partRating";
 import { symbolAttrs } from "./propertyCommands";
 
 export type SymbolEntity = Extract<Entity, { kind: "symbol" }>;
@@ -80,7 +80,10 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     const target = ratingTarget(deps.resolve(entity));
     // 機能ラベル (G4)・実機ブロック表示 (G7)・嵌合相手 (G14) もattrsに入る (パネルに無い属性は残す)
     const base = symbolAttrs(entity, edited);
-    const attrs = attrsForPartChange(base, oldPart, newPart, target);
+    const kept = { ...base };
+    // 端子の定義は型番ごとのもの。前の部品のものが残ると、新しい部品に無い端子番号を印字する
+    if (entity.value.trim() !== edited.value.trim()) delete kept[FUNCTION_TEMPLATE_ATTR];
+    const attrs = attrsForPartChange(kept, oldPart, newPart, target);
     const unchanged =
       entity.reference === edited.reference && entity.value === edited.value && sameAttrs(entity.attrs ?? {}, attrs);
     if (unchanged) return;

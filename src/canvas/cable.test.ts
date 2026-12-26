@@ -110,6 +110,15 @@ describe("多芯ケーブル", () => {
     expect(coreEndPin(s, { kind: "wire", wire: "w1" })).toBeNull();
   });
 
+  // ja: 芯の行き先がリレーの接点なら、ピン番号ではなく端子番号で表示する
+  it("names the terminal of a relay contact as the core end", () => {
+    const s = sheet({
+      k: { kind: "symbol", id: "k", symbol_id: "relay_contact_no", at: { x: 0, y: 0 }, rotation: 0, mirror: false, reference: "K1", value: "", attrs: {}, device: "d1", function: "23-24" },
+    } as unknown as Sheet["entities"]);
+    const devices = { d1: { id: "d1", tag: { product: "K1" }, kind: "relay" as const, functions: [{ key: "23-24", kind: "contact_no", terminals: ["23", "24"], origin: "part" }] } };
+    expect(coreEndPin(s, { kind: "pin", part: "k", pin: "1" }, devices)).toBe("K1.23");
+  });
+
   // ja: 区間ケーブルの印は区間のいちばん長い線分の中点を通る45度の斜線で、芯数の文字・注記・シールドの楕円もそこを基準にする (Rust側と同じ)
   it("marks a run with a slash through the middle of its longest segment, like the printed sheet", () => {
     const c = cable({ points: [], run: [{ x: 80, y: 100 }, { x: 192.5, y: 100 }] });

@@ -95,7 +95,10 @@ pub type SheetId = Uuid;
 ///   古いビルドは版番号で断る
 /// - v36: 機器表 ([`Project::devices`]) と、シンボル・フットプリント・PLC割付表の機器id。参照記号から作る。
 ///   形式35のビルドは版番号で断る
-pub const FORMAT_VERSION: u32 = crate::device::DEVICE_TABLE_FORMAT;
+/// - v37: リレーの接点の端子番号 ([`crate::device::Device::functions`]、[`SymbolInstance::function`])。JSONの形は変わらないが、
+///   接点構成のあるリレーの接点は、帳票と書き出しの番号がシンボルのピン番号 (`K1:1`) から接点表の番号 (`K1:13`) に変わる。
+///   形式36のビルドは割り当てを保てないので、版番号で断る
+pub const FORMAT_VERSION: u32 = crate::device::DEVICE_FUNCTION_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];

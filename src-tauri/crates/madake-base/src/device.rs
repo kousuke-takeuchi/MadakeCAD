@@ -13,6 +13,8 @@ pub type DeviceId = Uuid;
 /// 変えるときは、変換の表と`FORMAT_VERSION`の説明の並び、`docs/internal/data-model.md`、
 /// `docs/10-automation-api(.ja).md`も合わせる (計画書 `2026-12-27-device-table.md` の一覧)。
 pub const DEVICE_TABLE_FORMAT: u32 = 36;
+/// 接点が端子番号を持つ形式の版 ([`crate::device_function`])。コードの中の版番号はここだけに書く。
+pub const DEVICE_FUNCTION_FORMAT: u32 = 37;
 
 /// かみ合わせの組の、差し込む側の機能の鍵。
 pub const PLUG_FUNCTION: &str = "plug";

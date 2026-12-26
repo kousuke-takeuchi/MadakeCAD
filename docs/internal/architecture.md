@@ -91,6 +91,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `geometry.rs` | Point(mm)、グリッドピッチ、回転/ミラー(`rotate_local`・`transform_local`・`rotate_arc_angles`)、文字幅の見積り(`text_width`) |
 | `device.rs` | 機器表の型(`Device`/`DeviceTag`/`TagStyle`)と、機器表を持つ形式の版番号`DEVICE_TABLE_FORMAT` |
 | `device_table.rs` | 機器表を保つ処理: 移行・読み込みの直し(`normalize`)・編集のあとの付け替え(`reconcile`)・フットプリントとPLC割付の指し先(`sync_links`)・索引(`device_index`) |
+| `device_function.rs` | 機能への割り当て(`assign`)と端子番号の決定(`pin_labels`)。端子の表記は`conn::PinLabels`がここを引き、帳票・配線表・DXF・KiCad・ピン指定・検証が同じ番号を使う。画面の写しは`src/canvas/deviceTerminals.ts` |
 | `diagnostic.rs` | 指摘の型`Diagnostic`/`Severity`(`verify`が再公開) |
 | `block_spec.rs` | ブロックの保存される仕様(属性のキー・ピン表とコネクタの種類の型・読み取りと検査。`block`と`connector`が再公開) |
 | `plc_options.rs` | PLC I/O図面の生成設定(`PlcSheetOptions`)と属性キー(`plc`が再公開) |
@@ -305,7 +306,7 @@ sequenceDiagram
 2. `io.rs`の`MIGRATION_STEPS`の末尾に段を1つ足す。項目を足すだけなら`added(版, "説明")`。表に抜けがあるとテストが失敗する
 3. 形を変える(名前・場所・型)なら`raw: fn(&mut Value, &mut Vec<String>)`。ネットやシンボルの種類など導き出す情報が要るなら`typed: fn(&mut Project, &mut Vec<String>)`。`typed`が読む古い項目は「読むが書かない」項目として型に残し、`typed`が空にする。読む段が無くなったら、後の版の`raw`で消す
 4. `typed`が使ってよいのは図面と同梱のシンボルライブラリだけ(利用者のフォルダ・部品DB・ネットワークは使わない)
-5. 置き場の無い値は消さず、2番目の引数へ文章で書き出す。`load_project_with_notes`が`migration_notes`として返す。現在は図面に保存せず画面にも出さないため、**このまま使うと知らせは次の保存で失われる**。最初にこれを使う段のコミットで、`Project.migration_notes`への保存(同じ版上げに含める)、表示、`DismissMigrationNotes`(設計書の5節と「Commands」)を必ず一緒に足す
+5. 置き場の無い値と、変換で変わった印字の内容は、2番目の引数へ文章で書き出す。`load_project_with_notes`が`migration_notes`として返し、ファイルを開いた`Patch.notes`で配る。画面は通知とメッセージの一覧に、CLIの`open`は「注意:」の行に出す(形式37が最初)。図面には保存しないので、知らせは開いたときの1回だけ。元の内容は6の`.bak`で確認する。自動保存と`.bak`からの復元では出ない。図面に残して利用者が消す方式(設計書の5節の`DismissMigrationNotes`)は、画面の設計が要るため入れていない
 6. 既にある内容の意味や置き場が変わる段は`changes_meaning: true`にする。変換した図面の最初の保存で、古いファイルが`<名前>.v<旧版>.mdkproj.bak`としても残る(次の保存では上書きしない)。内容の違う同名の写しがあれば`<名前>.v<旧版>-2.mdkproj.bak`のように番号を足す
 7. `raw`を通る読み込みでは、同じ項目が2回書かれたファイルの後の値が黙って残る(直接読む経路では断る)。`raw`は、項目が無い場合と型が違う場合にもpanicせず`Err`を返す
 8. 前の版のファイルを`tests/fixtures/`に置き、開いた内容を確かめるテストを書く

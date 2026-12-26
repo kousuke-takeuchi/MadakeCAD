@@ -439,7 +439,11 @@ pub fn netlist(nets: &Value) -> String {
                 .iter()
                 .map(|p| match p["contact"].as_str() {
                     Some(c) => format!("{}:{}/{c}", text(p, "reference"), text(p, "pin")),
-                    None => format!("{}:{}", text(p, "reference"), text(p, "pin")),
+                    None => {
+                        // 端子番号があれば、帳票と同じ番号で書く
+                        let pin = if p["terminal"].is_string() { "terminal" } else { "pin" };
+                        format!("{}:{}", text(p, "reference"), text(p, pin))
+                    }
                 })
                 .collect();
             vec![
@@ -727,11 +731,11 @@ pub fn saved(result: &Value) -> String {
 
 /// `madake open`
 pub fn opened(patch: &Value, path: &str) -> String {
-    format!(
-        "読み込みました: {} (revision {})",
-        path,
-        text(patch, "revision")
-    )
+    let mut out = format!("読み込みました: {} (revision {})", path, text(patch, "revision"));
+    for note in patch["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        out.push_str(&format!("\n注意: {note}"));
+    }
+    out
 }
 
 /// `madake export ...`。ページ数を返すエクスポート (一括PDF) では枚数も添える。
@@ -994,6 +998,14 @@ mod tests {
         assert!(gnd.contains('2')); // wire_ids 2本
     }
 
+    /// madake netlist prints the terminal number of a relay contact instead of the symbol pin.
+    /// madake netlistは、リレーの接点をシンボルのピン番号ではなく端子番号で表示する。
+    #[test]
+    fn netlist_prints_the_terminal_number() {
+        let nets = json!([{"name": "N1", "wire_ids": [], "pins": [{"reference": "K1", "pin": "1", "terminal": "13"}]}]);
+        assert!(netlist(&nets).contains("K1:13"), "{}", netlist(&nets));
+    }
+
     /// An empty netlist prints a friendly message instead of an empty table.
     /// ネットが無い場合は空の表ではなく分かりやすいメッセージを出す。
     #[test]
@@ -1134,6 +1146,14 @@ mod tests {
         let out = opened(&patch, "/tmp/a.mdkproj");
         assert!(out.contains("/tmp/a.mdkproj"));
         assert!(out.contains("revision 1"));
+    }
+
+    /// madake open prints the notices of the conversion of an older file below the result.
+    /// madake open は、古い形式のファイルを変換したときの知らせを結果の下に表示する。
+    #[test]
+    fn opened_lists_the_conversion_notices() {
+        let patch = json!({ "revision": 1, "ops": [], "notes": ["K1 の番号が変わります"] });
+        assert!(opened(&patch, "a.mdkproj").ends_with("\n注意: K1 の番号が変わります"));
     }
 
     /// madake netlist writes a port pin with its contact (39:U3/VBUS).
