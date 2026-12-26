@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5525仕様項目**。
+全6領域・**5532仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2293,6 +2293,8 @@
 - 区間ケーブルの分岐の配線は線色も線径も持たないので、行には芯の線色とケーブルの線径・型番が載る。 <sub>`a_breakout_wire_row_shows_the_core_and_cable_specification`</sub>
 - 内部側と外部側で電線が違うときは、行に両方の電線が並ぶ。 <sub>`both_wires_are_listed_when_the_inside_and_outside_differ`</sub>
 - 行はまとめた電線欄とは別に、内部側の電線と外部側の電線を分けて持つ。 <sub>`a_row_keeps_the_wire_of_each_side_separately`</sub>
+- 行は保存した線色のキーのまま持ち、端子台チャートのCSVには日本語の色名を印字する。 <sub>`rows_keep_the_stored_colour_and_the_csv_prints_the_japanese_name`</sub>
+- 保存した色の書き方が違っても、印字する色名が同じ電線は1回だけ印字する。 <sub>`wires_that_print_alike_are_printed_once`</sub>
 - 行は各側の電線が属するハーネス名を持ち、どのハーネスにも属さない電線では空欄になる。 <sub>`a_row_records_the_harness_of_each_side`</sub>
 - ジャンパの記述は正規化される。各組は小さい番号が先になり、重複は除かれ、昇順に並ぶ。 <sub>`jumpers_are_normalized`</sub>
 - 隣り合っていない端子どうしのジャンパは受け付けられず、同じ記述内の正しいジャンパは残る。 <sub>`a_jumper_between_non_adjacent_terminals_is_rejected`</sub>
@@ -4959,6 +4961,14 @@
 - 失敗は理由つきで赤く出す <sub>`update status line`</sub>
 - 開発ビルドとブラウザ検証モードでは、確認しないことを淡く出す <sub>`update status line`</sub>
 - リリースノートは空行を除いた先頭3行を抜粋し、公開日は日付の部分だけを使う <sub>`update status line`</sub>
+
+### wireCellText
+
+- 標準の線色のキーは、表示言語の色名で表示する <sub>`wire cell of the terminal editor`</sub>
+- 複数の電線を並べた欄は、電線ごとに色名を表示する <sub>`wire cell of the terminal editor`</sub>
+- 表示する色名が同じになる電線は、1回だけ表示する <sub>`wire cell of the terminal editor`</sub>
+- 標準にない線色と、線色のない欄は、入力したとおりに表示する <sub>`wire cell of the terminal editor`</sub>
+- 端子台エディタの端子表は、電線の欄を表示言語の色名で表示する <sub>`wire cell of the terminal editor`</sub>
 
 ### chatCard
 

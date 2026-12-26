@@ -200,8 +200,8 @@ impl Side {
     /// この側の電線の仕様。
     fn wire(self, row: &TerminalRow) -> &str {
         match self {
-            Side::Outside => &row.external_wire,
-            Side::Inside => &row.internal_wire,
+            Side::Outside => &row.printed.external,
+            Side::Inside => &row.printed.internal,
         }
     }
 

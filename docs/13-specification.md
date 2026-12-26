@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5525 specification clauses** across 6 areas.
+**5532 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2293,6 +2293,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A run-cable breakout wire has no colour or gauge of its own, so the row shows the core's colour and the cable's gauge and part number. <sub>`a_breakout_wire_row_shows_the_core_and_cable_specification`</sub>
 - When the wire on the inside differs from the wire on the outside, the row lists both. <sub>`both_wires_are_listed_when_the_inside_and_outside_differ`</sub>
 - Besides the combined wire column, each row keeps the wire of the inside and of the outside separately. <sub>`a_row_keeps_the_wire_of_each_side_separately`</sub>
+- A row keeps the stored colour keys, while the terminal chart CSV prints the Japanese colour names. <sub>`rows_keep_the_stored_colour_and_the_csv_prints_the_japanese_name`</sub>
+- Two wires whose colours are stored differently but print the same name are printed once. <sub>`wires_that_print_alike_are_printed_once`</sub>
 - Each row records the harness the wire of that side belongs to, and stays empty for a wire in no harness. <sub>`a_row_records_the_harness_of_each_side`</sub>
 - Jumper text is normalized: each pair is written smaller-larger, duplicates are dropped and the pairs come out in ascending order. <sub>`jumpers_are_normalized`</sub>
 - A jumper between terminals that are not next to each other is rejected, and the valid jumpers in the same text are still kept. <sub>`a_jumper_between_non_adjacent_terminals_is_rejected`</sub>
@@ -4959,6 +4961,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows a failure in red with its reason <sub>`update status line`</sub>
 - says quietly that a development build or browser mode does not check <sub>`update status line`</sub>
 - excerpts the first three non-empty note lines and keeps only the date part of the release date <sub>`update status line`</sub>
+
+### wireCellText
+
+- shows a standard colour key as the colour name of the UI language <sub>`wire cell of the terminal editor`</sub>
+- localizes each wire of a cell that lists several <sub>`wire cell of the terminal editor`</sub>
+- shows wires that read alike only once <sub>`wire cell of the terminal editor`</sub>
+- leaves unknown colours and cells without a colour as written <sub>`wire cell of the terminal editor`</sub>
+- is what the terminal table of the dialog shows <sub>`wire cell of the terminal editor`</sub>
 
 ### chatCard
 
