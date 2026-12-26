@@ -38,12 +38,17 @@ export function buildOverlay(result: SimOpResult, sheet: Sheet): Map<string, Ove
   return out;
 }
 
+/** 電流の文字。0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する。 */
+export function formatAmps(amps: number): string {
+  return `${amps.toFixed(amps >= 0.0005 && amps < 0.01 ? 3 : 2)} A`;
+}
+
 /** プローブ (吹き出し) の文字。電線の電圧は「始点 → 終点」、部品はピンの順に「/」で区切る。 */
 export function formatProbe(l: EntityLoad): { amps: string; volts: string; limit: string | null; ratio: string | null } {
   const v = (x: number) => x.toFixed(2);
   const volts = l.kind === "wire" && l.volts.length === 2 ? `${v(l.volts[0])} V → ${v(l.volts[1])} V` : `${l.volts.map(v).join(" / ")} V`;
   return {
-    amps: `${l.amps.toFixed(2)} A`,
+    amps: formatAmps(l.amps),
     volts,
     limit: l.limit === null ? null : `${l.limit} A`,
     ratio: l.ratio === null ? null : `${Math.round(l.ratio * 100)}%`,

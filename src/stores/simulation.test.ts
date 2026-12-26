@@ -52,7 +52,34 @@ describe("simulation store", () => {
   });
 
 
+  // ja: 計算が重なったときは、あとから始めた計算の結果を残す (ケースを続けて切り替えても、選んだケースの結果になる)
+  it("keeps the result of the latest run when an earlier one answers later", async () => {
+    const store = useSimulationStore();
+    const calls: ((r: SimOpResult) => void)[] = [];
+    vi.spyOn(ipc, "simulateOp").mockImplementation(() => new Promise((resolve) => calls.push(resolve)));
+    const first = store.run(null);
+    const second = store.run(null);
+    calls[1]({ ...result, voltage: 12 });
+    await second;
+    calls[0](result);
+    await first;
+    expect(store.result?.voltage).toBe(12);
+    expect(store.running).toBe(false);
+  });
 
+  // ja: 電流の値が無い負荷は「電流が分からない」とし、0 A と区別する
+  it("tells a load of unknown current from one that carries none", async () => {
+    const store = useSimulationStore();
+    const part = { reference: "", symbol_id: "lamp", volts: 24, amps: null, rating: null, rating_unit: null };
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue({
+      ...result,
+      devices: [{ ...part, entity_id: "m1", unjudged: "no_current" }, { ...part, entity_id: "k1", amps: 0, unjudged: "no_rating" }],
+    });
+    await store.run(null);
+    expect(store.currentUnknown("m1")).toBe(true);
+    expect(store.currentUnknown("k1")).toBe(false);
+    expect(store.currentUnknown("w1")).toBe(false);
+  });
 
   // ja: 定格超過は重さごとに数えられ、結果に定格超過が無ければ空になる
   it("rating findings are counted by severity and empty when the result has none", async () => {
@@ -278,6 +305,23 @@ describe("simulation store", () => {
     store.selectCase("c1");
     expect(await store.renameCase("B")).toBe(false);
     expect(store.selectedCase?.name).toBe("A");
+  });
+
+  // ja: ケースの名前を変えると、結果が「未実行」にならないように計算し直す。結果が古ければ計算しない
+  it("runs again after a rename so that the result stays current, but not when it was already old", async () => {
+    const doc = docWith(["w1"]);
+    fakeExecute(doc);
+    const store = useSimulationStore();
+    vi.spyOn(ipc, "simulateOp").mockImplementation(async () => ({ ...result, revision: doc.revision }));
+    await store.newCase();
+    await store.run(null);
+    const calls = vi.mocked(ipc.simulateOp).mock.calls.length;
+    await store.renameCase("A");
+    expect(ipc.simulateOp).toHaveBeenCalledTimes(calls + 1);
+    await vi.waitFor(() => expect(store.running).toBe(false));
+    doc.revision += 1;
+    await store.renameCase("B");
+    expect(ipc.simulateOp).toHaveBeenCalledTimes(calls + 1);
   });
 
   // ja: 読めない条件の入力は断られ、ケースは作られない
