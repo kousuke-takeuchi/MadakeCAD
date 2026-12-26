@@ -138,6 +138,16 @@ describe("outline drawn with the outline tool", () => {
     expect(useToastsStore().items[0].body).toContain("どの尺度でも");
   });
 
+  // ja: 盤枠を描いた直後にEscキーで選択に戻っても、「盤の外形を追加しました」と記録する
+  it("records the added outline even when the tool changes right after drawing", async () => {
+    const controller = controllerAt(seed(1));
+    spyCommands();
+    const drawn = drawOutline(controller, 200, 100);
+    controller.setTool("select");
+    await drawn;
+    expect(useMessagesStore().items.map((m) => m.text)).toContain("盤: 盤の外形を追加しました (Cmd+Zで戻せます)");
+  });
+
   // ja: 収まる盤枠では何も表示しない
   it("says nothing when the outline fits", async () => {
     const controller = controllerAt(seed(5));

@@ -1018,8 +1018,9 @@ export class EditorController {
                 ? ductAddCommand(sheet, this.dragStartWorld, this.rubberEnd)
                 : dinRailAddCommand(sheet, this.dragStartWorld, this.rubberEnd);
           if (command) {
+            const added = this.tool; // 待つ間に選択ツールへ戻ることがある
             await this.store.execute(command);
-            useUiStore().log(i18n.global.t(`panel.added.${this.tool}`));
+            useUiStore().log(i18n.global.t(`panel.added.${added}`));
             if (command.type === "add_entity" && command.entity.kind === "panel_outline") {
               this.warnOutlineMisfit(command.sheet_id, command.entity);
             }
