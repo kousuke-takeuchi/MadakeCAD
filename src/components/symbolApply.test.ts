@@ -52,6 +52,22 @@ describe("applying symbol properties", () => {
     expect(s.sent[0]).toMatchObject({ at: { x: 50, y: 20 }, value: "LAMP", attrs: { current_a: "0.5" } });
   });
 
+  // ja: 型番を変えたら、前の部品の端子の定義は残さない。前の部品が部品DBに無くても同じ
+  it("drops the old part's terminal definition when the part number changes, even if the old part is not registered", async () => {
+    const old = '[{"kind":"contact_no","terminals":["9","5"]}]';
+    const next = '[{"kind":"contact_no","terminals":["13","14"]}]';
+    const drawn = symbol({ value: "OLD", attrs: { function_template: old, contact_config: "1NO" } });
+    const unknown = setup(drawn);
+    await unknown.apply(edit({ value: "NEW" }));
+    expect(unknown.sent[0].attrs).toEqual({ contact_config: "1NO" });
+    const known = setup(drawn, [part("NEW", { functions: next })]);
+    await known.apply(edit({ value: "NEW" }));
+    expect(known.sent[0].attrs?.function_template).toBe(next);
+    const same = setup(drawn);
+    await same.apply(edit({ value: "OLD", reference: "K2" }));
+    expect(same.sent[0].attrs?.function_template).toBe(old);
+  });
+
   // ja: 部品DBを調べている間に部品が削除されたら、何も変更しない
   it("sends nothing when the symbol is deleted while the parts database is searched", async () => {
     const s = setup(symbol());
