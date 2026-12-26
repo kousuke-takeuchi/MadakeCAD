@@ -45,9 +45,9 @@ step() {
 # build script needs the built frontend in dist/).
 rust_lane() {
   if [ "$FAST" = 1 ]; then
-    step rust-test sh -c "cd src-tauri && cargo test --no-fail-fast -p madake-core -p madake-cli"
+    step rust-test sh -c "cd src-tauri && cargo test --no-fail-fast -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-cli"
   else
-    step rust-test sh -c "cd src-tauri && cargo test --no-fail-fast -p madake-core -p madake-mcp -p madake-agent -p madake-cli"
+    step rust-test sh -c "cd src-tauri && cargo test --no-fail-fast -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-mcp -p madake-agent -p madake-cli"
     step tauri-check sh -c "{ [ -d dist ] || npx vite build; } && cd src-tauri && cargo test -p madake-cad"
   fi
 }
@@ -76,12 +76,13 @@ manual_steps() {
 
 misc_lane() {
   step spec python3 scripts/gen_spec.py --check
+  step layers python3 scripts/check_layers.py
   step freecad python3 -m unittest discover -s freecad-addon/tests
   manual_steps
 }
 
-EXPECTED=8
-[ "$FAST" = 1 ] && EXPECTED=7
+EXPECTED=9
+[ "$FAST" = 1 ] && EXPECTED=8
 
 echo "logs: $LOG_DIR"
 start=$(date +%s)

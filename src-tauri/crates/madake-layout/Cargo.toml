@@ -1,0 +1,20 @@
+[package]
+name = "madake-layout"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "MadakeCAD arranging, routing and function-sheet drafting"
+
+[dependencies]
+madake-base = { path = "../madake-base" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+schemars = { version = "1", features = ["uuid1"] }
+
+[dev-dependencies]
+madake-base = { path = "../madake-base", features = ["test-support"] }
+
+# No doc tests exist; building the empty doc-test binary only cost time.
+[lib]
+doctest = false

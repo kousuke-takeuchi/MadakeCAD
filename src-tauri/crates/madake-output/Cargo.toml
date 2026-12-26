@@ -1,0 +1,28 @@
+[package]
+name = "madake-output"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "MadakeCAD PDF, PNG and report-sheet output"
+
+[dependencies]
+madake-base = { path = "../madake-base" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+schemars = { version = "1", features = ["uuid1"] }
+base64 = "0.23"
+# PDF出力: sheet_to_svgの出力をベクタのままPDF化(テキストはフォント埋め込み)
+svg2pdf = "0.13"
+# 複数ページPDFの組み立て。svg2pdf 0.13が使うのと同じバージョンに固定する
+pdf-writer = "0.12"
+# シートのPNG化 (エージェントが図面を目で確かめる)。svg2pdf 0.13と同じusvg 0.45系に合わせる
+resvg = "0.45"
+
+[dev-dependencies]
+madake-base = { path = "../madake-base", features = ["test-support"] }
+
+# No doc tests exist; building the empty doc-test binary only cost time.
+[lib]
+doctest = false

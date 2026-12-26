@@ -55,7 +55,9 @@ UI操作/MCPツール → Command(JSON) → Engine(madake-core) → Patch(JSON) 
 
 ## 構成
 
-- `src-tauri/crates/madake-core` — ドキュメントモデル、Commandエンジン(undo/redo)、JISシンボルライブラリ、ファイルIO。UI非依存。ロジックは原則ここに置く
+- `src-tauri/crates/madake-base` — ドキュメントモデル、Commandエンジン(undo/redo)、JISシンボルライブラリ、ファイルIO。UI非依存。ロジックは原則ここか次の3つに置く
+- `src-tauri/crates/madake-layout`(並べ直し・引き直し・下書き)、`madake-interop`(DXF・KiCad)、`madake-output`(PDF・PNG・帳票シート) — baseだけに依存する(dev-dependencyも同じ。`scripts/check_layers.py`が確かめる)
+- `src-tauri/crates/madake-core` — 上の4つを再公開する窓口。利用側は`madake_core::…`のまま使う。複数の層を使う`demo_seed`の例とテストだけを持つ
 - `src-tauri/crates/madake-mcp` — 内蔵MCPサーバー(rmcp 3.x / Streamable HTTP、127.0.0.1:9310/mcp)。`SharedDoc`がUIとMCP共通の編集入口
 - `src-tauri/crates/madake-cli` — `madake` コマンド(bin名`madake`)。Link APIを叩くだけの薄いクライアントで、ロジックは持たない
 - `src-tauri/src` — Tauri本体(IPCハンドラ、MCP起動、patchのwebview転送)

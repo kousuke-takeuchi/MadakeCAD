@@ -1,5 +1,5 @@
 // 同梱シンボルライブラリの絞り込み・カテゴリ分け (部品挿入ダイアログが使う)。
-// カテゴリの並びと所属はRust側 madake-core/src/symbol.rs が正 (CATEGORY_ORDER)。
+// カテゴリの並びと所属はRust側 madake-base/src/symbol.rs が正 (CATEGORY_ORDER)。
 // ここではバックエンドから来た並びを保ったままグループ化する。
 
 import type { SymbolDef } from "../ipc";

@@ -1,7 +1,7 @@
 // ストロークフォントの配置 (Rust側 stroke_font.rs の layout と同じ規則・同じ数値)。
 import { afterEach, describe, expect, it } from "vitest";
 
-import shared from "../../src-tauri/crates/madake-core/tests/fixtures/stroke_layout_cases.json";
+import shared from "../../src-tauri/crates/madake-base/tests/fixtures/stroke_layout_cases.json";
 import type { Latin, StrokeFontData } from "../ipc";
 import { textPenOf, textSpacingOf, textStretchOf, textStrokeWidth, withTextSpacing, withTextStretch } from "./strokeFont";
 import {

@@ -1,4 +1,4 @@
-// 文字幅の見積もり。Rust側 madake-core/src/tidy.rs の text_width / is_wide と同じ規則。
+// 文字幅の見積もり。Rust側 madake-base/src/tidy.rs の text_width / is_wide と同じ規則。
 //
 // ここに置く (dynamicSymbol.tsではない) のは、pinGroups.tsのように座標変換を持たない
 // 葉モジュールが、dynamicSymbol.tsを経由せず (循環importを起こさず) 読めるようにするため。

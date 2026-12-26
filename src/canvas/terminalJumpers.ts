@@ -1,6 +1,6 @@
 // 端子台のジャンパ (G5) と行の並べ替え順。attrs["jumpers"] / attrs["row_order"] の解析と、
 // シンボル上に描くバーの図形を求める。
-// Rust側 madake-core/src/terminal_chart.rs の parse_jumpers / jumper_bars と同一ルール。
+// Rust側 madake-base/src/terminal_chart.rs の parse_jumpers / jumper_bars と同一ルール。
 // Pinia非依存の純関数だけを置き、端子台エディタのストア (stores/terminals.ts) も
 // キャンバス描画 (renderer.ts) も**ここ1か所**の正規化ルールを使う。
 

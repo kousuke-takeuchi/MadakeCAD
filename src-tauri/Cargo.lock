@@ -2793,6 +2793,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "madake-base"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "dirs 6.0.0",
+ "encoding_rs",
+ "rusqlite",
+ "schemars 1.2.2",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "uuid",
+]
+
+[[package]]
 name = "madake-cad"
 version = "0.1.0"
 dependencies = [
@@ -2825,17 +2840,37 @@ dependencies = [
 name = "madake-core"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "dirs 6.0.0",
+ "madake-base",
+ "madake-interop",
+ "madake-layout",
+ "madake-output",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "madake-interop"
+version = "0.1.0"
+dependencies = [
  "encoding_rs",
- "pdf-writer",
- "resvg",
- "rusqlite",
+ "madake-base",
  "schemars 1.2.2",
  "serde",
  "serde_json",
- "svg2pdf",
  "thiserror 2.0.20",
+ "uuid",
+]
+
+[[package]]
+name = "madake-layout"
+version = "0.1.0"
+dependencies = [
+ "madake-base",
+ "schemars 1.2.2",
+ "serde",
+ "serde_json",
  "uuid",
 ]
 
@@ -2856,6 +2891,22 @@ dependencies = [
  "tokio",
  "tower",
  "tower-http",
+ "uuid",
+]
+
+[[package]]
+name = "madake-output"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "madake-base",
+ "pdf-writer",
+ "resvg",
+ "schemars 1.2.2",
+ "serde",
+ "serde_json",
+ "svg2pdf",
+ "thiserror 2.0.20",
  "uuid",
 ]
 

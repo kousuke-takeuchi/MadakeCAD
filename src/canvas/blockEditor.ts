@@ -1,7 +1,7 @@
 // ブロック(汎用機器)のピン表エディタの下ごしらえ。
 //
 // 「行の表」と、図面が持つ属性 (`block_pins` / `block_size`) の相互変換だけをここに置く。
-// 実際に描かれる形は `canvas/dynamicSymbol.ts` の `blockSymbol` (Rust側 madake-core/src/block.rs と対)
+// 実際に描かれる形は `canvas/dynamicSymbol.ts` の `blockSymbol` (Rust側 madake-base/src/block.rs と対)
 // がピン表から作るので、プレビューも配置後の図も同じ関数を通る。
 //
 // 図面への反映はこのモジュールでは行わない (必ずCommand経由。stores/blockEditor.ts)。
