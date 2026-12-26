@@ -16,7 +16,10 @@ Spec: `docs/superpowers/specs/2026-12-25-device-model-design.md`.
 6. More contacts than the part has: no function, no number, a diagnostic.
 7. One resolver (`device_function.rs`) through `PinLabels`: reports, contact map, device tree, DXF, KiCad,
    netlist output, MCP pins, messages. The webview computes the same from `Project.devices`.
-8. No format change. Files without functions are filled by the load repair (`device_table::normalize`).
+8. Format 37 (changed in review; the first version kept 36). The step assigns the functions, keeps the old file as
+   `.v36.mdkproj.bak` and reports the relays whose printed numbers changed.
+9. Numbers from `contact_config` are marked `generated` and listed by `device.generated_terminals` (info).
+10. The parts database is copied to `parts.v<old>.sqlite.bak` before its update, which is one transaction.
 
 ## Commands
 

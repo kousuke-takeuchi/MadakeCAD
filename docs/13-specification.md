@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6011 specification clauses** across 6 areas.
+**6045 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -554,6 +554,29 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The unconnected pin finding names the terminals printed in the reports. <sub>`the_unconnected_pin_finding_names_the_terminals`</sub>
 - An empty function list returns the device to the functions derived from the part. <sub>`an_empty_function_list_returns_to_the_derived_one`</sub>
 - The device list shows each relay function with the terminals the reports print, including a part's own coil terminals. <sub>`the_device_list_shows_the_terminals_of_the_reports`</sub>
+- Deleting the coil and pasting it back leaves the contacts with the terminals they had, in any order on the sheet. <sub>`contacts_keep_their_terminals_while_the_coil_is_away`</sub>
+- Every edit gives the same terminals after undo and redo, and after saving and opening the file. <sub>`undo_redo_and_reopening_give_the_same_terminals`</sub>
+- The terminals of an old drawing depend on where the contacts are, not on their ids. <sub>`the_terminals_do_not_depend_on_ids`</sub>
+- Contacts left of the sheet origin are counted in the same order as the contact table. <sub>`contacts_at_negative_positions_follow_the_contact_table_order`</sub>
+- A make contact changed into a break contact takes a break pole, and going back gives the first number again. <sub>`a_contact_changed_to_another_kind_takes_a_pole_of_that_kind`</sub>
+- A larger contact configuration keeps the numbers in use; a smaller one takes the number only from contacts beyond it. <sub>`changing_the_configuration_keeps_the_numbers_that_still_exist`</sub>
+- A contact beyond the configuration does not shift the numbers of the contacts that fit. <sub>`an_overflow_does_not_shift_the_other_contacts`</sub>
+- Changeover contacts get their poles before make and break contacts borrow the rest. <sub>`changeover_contacts_come_before_borrowed_poles`</sub>
+- The two halves of one changeover pole print the common terminal of that pole, never of another one. <sub>`a_borrowed_changeover_pole_prints_its_own_common_terminal`</sub>
+- A pole that a deleted make contact had borrowed is free again for a changeover contact. <sub>`a_borrowed_pole_returns_to_a_changeover_pole`</sub>
+- Changing the part moves each contact to the same pole of the new part, not to the first free one. <sub>`changing_the_part_keeps_the_order_of_the_poles`</sub>
+- A part list that names the same terminals twice is refused, so two contacts never print the same numbers. <sub>`repeated_terminals_are_refused`</sub>
+- The check names the relays whose terminal numbers come from the contact configuration, and not those with part data. <sub>`generated_terminals_are_reported`</sub>
+- A duplicated sheet draws relays of its own, and the originals keep their terminals. <sub>`a_duplicated_sheet_has_its_own_poles`</sub>
+- Adopting or discarding a comparison sheet leaves the terminals of the drawing as they were. <sub>`adopting_or_discarding_a_comparison_sheet_keeps_the_terminals`</sub>
+- Two relays that end up with one reference keep one contact table that agrees with the pins on the drawing. <sub>`the_contact_table_agrees_with_the_pins_when_a_reference_is_shared`</sub>
+- A pin that is one contact's symbol pin and another symbol's real terminal is refused, with specifications that work. <sub>`a_pin_that_is_also_a_real_terminal_is_refused`</sub>
+- Terminals that swap the symbol's own pin numbers are never exchanged silently: the choice is asked for. <sub>`swapped_terminals_ask_for_a_choice`</sub>
+- The netlist and the pin list carry a terminal only where it differs from the symbol pin. <sub>`a_terminal_equal_to_the_pin_is_not_repeated`</sub>
+- A make contact on a changeover pole keeps that pole when the relay gets more poles. <sub>`a_make_contact_on_a_changeover_pole_keeps_it`</sub>
+- Opening an old drawing prints exactly the contact table it had, for every small relay; only contacts beyond the configuration lose their number. <sub>`an_old_drawing_keeps_its_contact_table`</sub>
+- Messages of verification, wiring and simulation name the terminal printed on the drawing, not the pin of the symbol. <sub>`messages_name_the_printed_terminal`</sub>
+- A relay contact wired to a port without naming a contact is warned with the printed terminal. <sub>`the_port_warning_names_the_printed_terminal`</sub>
 
 ### Frame templates (plot frames)
 
@@ -1002,6 +1025,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An old schema-v6 database migrates to v7 on open, keeping its rows, gaining the terminal kind column, filling the bundled terminal block's kind and adding the terminal accessory samples. <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
 - The BOM lookup table built from the parts database holds the maker, name, price, currency and purchase link of every listed part number it knows, and leaves unknown part numbers out. <sub>`the_bom_catalog_holds_only_registered_part_numbers`</sub>
 - A freshly created parts database already holds the terminal block sample with its kind and the three terminal accessory samples. <sub>`a_new_database_has_terminal_kinds_and_accessory_samples`</sub>
+- Updating the parts database for a new version keeps the user's parts and leaves a copy of the old file beside it. <sub>`updating_the_database_keeps_a_copy_of_the_old_file`</sub>
+- If updating the parts database fails halfway, the file stays exactly at the old version. <sub>`a_failed_update_leaves_the_database_at_the_old_version`</sub>
+- An older version of the app opens a newer parts database and, when it edits a part, keeps the terminal definition it does not know. <sub>`an_older_app_keeps_the_terminal_definition`</sub>
 
 ### pin_groups
 
@@ -2947,6 +2973,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - children(name) iterates every child list with the given head symbol. <sub>`children_iterates_all_matches`</sub>
 - Unbalanced parentheses and unterminated strings are reported as syntax errors with a position. <sub>`syntax_errors_are_reported`</sub>
 - The KiCad export numbers the contact's pins with its terminals, and reading the file back gives the same symbols. <sub>`the_kicad_pins_are_the_numbers_of_the_contact_pole`</sub>
+- Only the endings added for terminal numbers are removed when a file is read; the user's own symbol names stay whole. <sub>`a_user_symbol_name_is_not_cut`</sub>
 - The KiCad export writes a label with the symbol's net name at the pin of every ground mark, so the marks stay connected in KiCad. <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
 - The KiCad export writes a label named after the value at the pin of every power rail, so rails with the same value stay connected in KiCad and a blank value writes no label. <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
 - A connector contact is written with both of its same-numbered pins and imports back as the same symbol with its designator and pole, and the pole is still its pin key afterwards. <sub>`a_connector_contact_round_trips_through_kicad`</sub>
@@ -3269,6 +3296,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### project_tools
 
 - A project saved with save_project opens again with open_project, replacing the drawing that was open. <sub>`a_saved_project_opens_again_and_replaces_the_open_drawing`</sub>
+- Opening a drawing of an older format returns the notices of the conversion once; the saved drawing opens without them. <sub>`opening_an_old_drawing_returns_the_conversion_notices`</sub>
 - Opening a missing file or a file that is not a MadakeCAD project fails with the reason and leaves the open drawing as it was. <sub>`opening_a_missing_or_foreign_file_fails_and_keeps_the_drawing`</sub>
 - The in-app agent's own tool window (no agent manager attached) cannot open a project, because that would replace the drawing under its own running turn. <sub>`the_in_app_tool_window_cannot_open_a_project`</sub>
 - While an agent turn is running, open_project refuses instead of cancelling that turn, so an agent connected over MCP cannot cut off its own reply. <sub>`opening_is_refused_while_an_agent_turn_is_running`</sub>
@@ -3897,6 +3925,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake terminals counts a multi-level terminal block by its poles and names its level count, so a 4-pole 2-level block is not mistaken for an 8-pole one. <sub>`terminals_shows_a_multilevel_block_as_poles_and_levels`</sub>
 - An empty terminal list prints a friendly message instead of an empty table. <sub>`terminals_handles_empty`</sub>
 - Open messages include the loaded path and resulting revision. <sub>`opened_reports_path_and_revision`</sub>
+- madake open prints the notices of the conversion of an older file below the result. <sub>`opened_lists_the_conversion_notices`</sub>
 - madake netlist writes a port pin with its contact (39:U3/VBUS). <sub>`netlist_shows_port_contacts`</sub>
 - The simulation summary lists rating findings after the voltages and currents, marking errors, warnings and notes differently. <sub>`sim_summary_lists_findings`</sub>
 - The simulation summary names the operated devices, saying which of them act because their coil is energized. <sub>`sim_summary_lists_operated_devices`</sub>
@@ -4462,6 +4491,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - still lists the contacts of that sheet on the other sheets <sub>`相互参照を出さないシートのリレー`</sub>
 - blanks the addresses in a device block but keeps its terminals <sub>`相互参照を出さないシートのリレー`</sub>
 - labels each contact row with the terminals of its function and lists the unused ones <sub>`機器の機能を持つリレーの端子番号`</sub>
+- prints each contact's own terminals when one reference is shared by several devices <sub>`機器の機能を持つリレーの端子番号`</sub>
 - shows the common and break terminals of a changeover pole used as a break contact <sub>`機器の機能を持つリレーの端子番号`</sub>
 - writes a dash for a contact without a function <sub>`機器の機能を持つリレーの端子番号`</sub>
 
@@ -4603,6 +4633,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - offers a short and a break on a wire <sub>`simulation right-click menu`</sub>
 - also offers to remove a fault the case already has on that wire <sub>`simulation right-click menu`</sub>
 - offers a short at the pin nearest the pointer on a part <sub>`simulation right-click menu`</sub>
+- labels the short with the terminal printed on the drawing <sub>`simulation right-click menu`</sub>
 - also offers to remove a short the case already has on that part <sub>`simulation right-click menu`</sub>
 - offers nothing on empty canvas or on other kinds of entities <sub>`simulation right-click menu`</sub>
 - picks a connector contact by its pole <sub>`simulation right-click menu`</sub>
@@ -5350,6 +5381,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### symbolApply
 
 - keeps a move made while the parts database is searched <sub>`applying symbol properties`</sub>
+- drops the old part's terminal definition when the part number changes, even if the old part is not registered <sub>`applying symbol properties`</sub>
 - sends nothing when the symbol is deleted while the parts database is searched <sub>`applying symbol properties`</sub>
 - removes the rating of the part number set by another edit during the search <sub>`applying symbol properties`</sub>
 - sends one update when the same edit is applied twice in a row <sub>`applying symbol properties`</sub>
@@ -5480,6 +5512,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lists an import as one summary row plus one warning row per kind of problem <sub>`file menu: 新規と開く`</sub>
 - choosing a .dxf imports it as a DXF drawing and logs the counts and warnings <sub>`file menu: 新規と開く`</sub>
 - the import buttons open the dialog with that format's filter only and confirm unsaved changes first <sub>`file menu: 新規と開く`</sub>
+- tells what the conversion of an older drawing changed, in a warning that stays until it is closed <sub>`file menu: 新規と開く`</sub>
 - a recent file opens without a dialog <sub>`file menu: 新規と開く`</sub>
 - a recent file that no longer exists is dropped from the list with the reason logged <sub>`file menu: 新規と開く`</sub>
 - a recent file that failed for a temporary reason stays in the list <sub>`file menu: 新規と開く`</sub>
@@ -6195,6 +6228,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a fault on a wire of another sheet is not marked missing <sub>`simulation store`</sub>
 - quick successive edits are saved one after another and none is lost <sub>`simulation store`</sub>
 - the new-case name prefix follows the language set by the panel <sub>`simulation store`</sub>
+- fault chips on a relay contact carry the terminal printed on the drawing <sub>`simulation store`</sub>
 - fault chips carry the wire flag, reference and pin instead of translated text <sub>`simulation store`</sub>
 - counts an unjudged finding as not evaluated instead of a warning <sub>`simulation store`</sub>
 - remembers when the result was calculated and forgets it on failure <sub>`simulation store`</sub>

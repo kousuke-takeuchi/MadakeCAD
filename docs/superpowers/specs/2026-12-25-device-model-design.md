@@ -297,7 +297,16 @@ Stage 3 as built (`docs/superpowers/plans/2026-12-27-device-functions.md`):
   replaces decision 7 (generated two-digit numbers for parts without a configuration).
 - A symbol beyond what the part has gets no function and no number (`device.function_unassigned`, or
   `erc.contact_overflow`).
-- Functions are filled on load by the same code as after an edit, so no format step was added.
+- Format 37. Opening an older file changes printed numbers (the wire list, terminal chart, panel wiring and exports
+  print `K1:13` where they printed `K1:1`), so the step is marked `changes_meaning`: the old file stays as
+  `.v36.mdkproj.bak`, and `Patch.notes` names the relays when the file is opened. The contact table keeps its numbers.
+  Only contacts beyond the configuration change there: they had a number the part does not have and now show a dash.
+- A number made from `contact_config` has the origin `generated`. `device.generated_terminals` (info, one per device)
+  names it in the verification, because many real parts, socket relays for example, use other numbers.
+- A terminal definition with a repeated terminal is refused, so two contacts can never print the same number.
+- `connect_pins` refuses `K1.1` when `1` is the printed terminal of one pin and the symbol pin of another.
+- KiCad and DXF files carry the attributes and the function key, so an export read back prints the same numbers.
+- Changing the part number drops the terminal definition of the old part, even when the old part is not registered.
 - Moving a contact to another function has a command (`place_function`) and no screen yet.
 
 The interface work of stages 2, 4 and 5 is designed before it is built, as the project's design workflow
