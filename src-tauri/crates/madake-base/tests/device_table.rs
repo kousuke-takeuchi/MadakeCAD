@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use madake_base::device::{DeviceId, DeviceKind};
+use madake_base::device::{DeviceId, DeviceKind, DEVICE_TABLE_FORMAT};
 use madake_base::device_table::{device_index, normalize};
 use madake_base::io::{load_project, save_project};
 use madake_base::model::{Entity, Project, SymbolInstance, FORMAT_VERSION};
@@ -108,6 +108,104 @@ fn undo_redo_is_exact(engine: &mut Engine, before: &str) {
     assert_eq!(text(engine), before, "undo");
     engine.redo().unwrap();
     assert_eq!(text(engine), after, "redo");
+}
+
+/// 使い終わったら消す一時フォルダ。
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("madake-devices-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn save_and_load(p: &Project) -> Project {
+    let dir = TempDir::new(&Uuid::new_v4().to_string());
+    let path = dir.0.join("a.mdkproj");
+    save_project(&path, p).unwrap();
+    load_project(&path).unwrap()
+}
+
+/// 図面の中のシンボルを直接書き換える (アプリの外でファイルを変えた代わり)。
+fn edit(project: &mut Project, n: u32, change: impl FnOnce(&mut SymbolInstance)) {
+    let found = project.sheets.iter_mut().find_map(|s| match s.entities.get_mut(&id(n)) {
+        Some(Entity::Symbol(s)) => Some(s),
+        _ => None,
+    });
+    change(found.expect("symbol"));
+}
+
+/// (シンボル, 参照記号, 値) を並べた、機器の無い図面。
+fn project_of(symbols: &[(&str, &str, &str)]) -> Project {
+    let mut p = Project::new("devices");
+    for (symbol_id, reference, value) in symbols {
+        let e = sym(symbol_id, reference, value);
+        p.sheets[0].entities.insert(e.id(), e);
+    }
+    p
+}
+
+/// [`project_of`]を機器表の無い形式の図面として移行する。
+fn migrated(symbols: &[(&str, &str, &str)]) -> Project {
+    let mut p = project_of(symbols);
+    p.format_version = DEVICE_TABLE_FORMAT - 1;
+    madake_base::io::migrate(&mut p).unwrap();
+    p
+}
+
+fn find(project: &Project, entity_id: Uuid) -> SymbolInstance {
+    let mut all = project.sheets.iter().filter_map(|s| s.entities.get(&entity_id));
+    match all.next() {
+        Some(Entity::Symbol(s)) => s.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn by_value(project: &Project, value: &str) -> Vec<Uuid> {
+    let entities = project.sheets.iter().flat_map(|s| s.entities.values());
+    entities.filter(|e| matches!(e, Entity::Symbol(s) if s.value == value)).map(Entity::id).collect()
+}
+
+fn rename(engine: &mut Engine, entity_id: Uuid, reference: &str) -> madake_base::Patch {
+    rename_all(engine, &[(entity_id, reference)])
+}
+
+/// 1枚目のシートのシンボルを1回の編集で改名する。
+fn rename_all(engine: &mut Engine, names: &[(Uuid, &str)]) -> madake_base::Patch {
+    let sheet_id = engine.project().sheets[0].id;
+    let commands = names.iter().map(|(id, reference)| {
+        let mut s = get(engine, *id);
+        s.reference = reference.to_string();
+        Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }
+    });
+    let commands = commands.collect();
+    engine.execute_batch(commands, EditOrigin::User).unwrap()
+}
+
+/// 画面と同じようにpatchだけを写しに当てる。
+fn apply(mirror: &mut Project, ops: &[PatchOp]) {
+    for op in ops {
+        match op {
+            PatchOp::EntityUpserted { sheet_id, entity } => {
+                mirror.sheet_mut(*sheet_id).unwrap().entities.insert(entity.id(), entity.clone());
+            }
+            PatchOp::DeviceUpserted { device } => {
+                mirror.devices.insert(device.id, device.clone());
+            }
+            PatchOp::DeviceRemoved { id } => {
+                mirror.devices.remove(id);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
 }
 
 /// A coil and three contacts of one relay on two sheets become one relay device carrying the coil's part.
@@ -230,23 +328,339 @@ fn migration_is_the_same_every_time_and_a_saved_file_reopens_unchanged() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// Loading repairs a reference that disagrees with its device and a link to a device that does not exist.
-/// 読み込みは、機器と違う参照記号を機器のタグに直し、無い機器への参照は参照記号から付け直す。
+/// A link to a device that does not exist is replaced on loading by a device found or made from the reference.
+/// 読み込みは、無い機器への参照を、参照記号から付け直す。
 #[test]
-fn loading_repairs_a_disagreeing_reference_and_a_missing_device() {
+fn loading_replaces_a_link_to_a_missing_device() {
     let mut p = old();
-    let r1 = device(&p, 13);
-    for sheet in &mut p.sheets {
-        if let Some(Entity::Symbol(s)) = sheet.entities.get_mut(&id(13)) {
-            s.reference = "R99".into();
-        }
-        if let Some(Entity::Symbol(s)) = sheet.entities.get_mut(&id(16)) {
-            s.device = Some(Uuid::new_v4());
-        }
+    edit(&mut p, 16, |s| s.device = Some(Uuid::new_v4()));
+    normalize(&mut p);
+    assert_eq!(tagged(&p, "TB1"), [device(&p, 16)]);
+}
+
+/// When a script changed only the reference in the file, loading keeps the changed reference and renames the device, with its id and part.
+/// スクリプトがファイルの参照記号だけを変更した図面を開くと、変更後の参照記号がそのまま残り、機器の名前がそれに合う (idと部品は変わらない)。
+#[test]
+fn loading_keeps_a_reference_changed_outside_and_renames_the_device() {
+    let mut p = old();
+    let (r1, k1) = (device(&p, 13), device(&p, 12));
+    edit(&mut p, 13, |s| s.reference = "R99".into());
+    for n in [11, 12, 31, 32, 41, 42] {
+        edit(&mut p, n, |s| s.reference = "K77".into());
+    }
+    let p = save_and_load(&p);
+    assert_eq!((symbol(&p, 13).reference.as_str(), device(&p, 13)), ("R99", r1));
+    assert_eq!((tagged(&p, "R99"), part(&p, r1)), (vec![r1], Some("10k")));
+    assert_eq!([11, 12, 31, 32, 41, 42].map(|n| (symbol(&p, n).reference.as_str(), device(&p, n))), [("K77", k1); 6]);
+    assert!(tagged(&p, "K1").is_empty());
+}
+
+/// When a script renamed one contact of a relay in the file, only that contact leaves the relay.
+/// スクリプトがファイルでリレーの接点1個だけの参照記号を変更したときは、その接点だけがリレーの機器から外れる。
+#[test]
+fn loading_moves_only_the_contact_renamed_outside() {
+    let mut p = old();
+    let k1 = device(&p, 12);
+    edit(&mut p, 11, |s| s.reference = "K50".into());
+    let p = save_and_load(&p);
+    assert_eq!((symbol(&p, 11).reference.as_str(), symbol(&p, 12).reference.as_str()), ("K50", "K1"));
+    assert_eq!((device(&p, 12), device(&p, 31)), (k1, k1));
+    assert_eq!(tagged(&p, "K50"), [device(&p, 11)]);
+}
+
+/// Swapping two references in the file swaps the names of the two devices and leaves each part where it was.
+/// ファイルで2つの参照記号を入れ替えた図面を開くと、2台の機器の名前が入れ替わり、部品はそれぞれの機器に残る。
+#[test]
+fn loading_two_references_swapped_outside_swaps_the_names() {
+    let mut p = project_of(&[("resistor", "R1", "1k"), ("resistor", "R2", "")]);
+    normalize(&mut p);
+    let ids: Vec<Uuid> = p.sheets[0].entities.keys().copied().collect();
+    let before: BTreeMap<Uuid, SymbolInstance> = ids.iter().map(|id| (*id, find(&p, *id))).collect();
+    for e in p.sheets[0].entities.values_mut() {
+        let Entity::Symbol(s) = e else { unreachable!() };
+        s.reference = if s.reference == "R1" { "R2" } else { "R1" }.into();
     }
     normalize(&mut p);
-    assert_eq!((symbol(&p, 13).reference.as_str(), device(&p, 13)), ("R1", r1));
-    assert_eq!(tagged(&p, "TB1"), [device(&p, 16)]);
+    for id in ids {
+        let now = find(&p, id);
+        assert_ne!(now.reference, before[&id].reference);
+        assert_eq!(now.device, before[&id].device);
+        let value = Some(now.value.as_str()).filter(|v| !v.is_empty());
+        assert_eq!(part(&p, now.device.unwrap()), value);
+    }
+}
+
+/// Clearing a reference in the file leaves it empty on loading and removes the device it was the only symbol of.
+/// ファイルで参照記号を空にした図面を開くと、空のまま残り、ほかにシンボルの無い機器は取り除かれる。
+#[test]
+fn loading_keeps_a_reference_cleared_outside() {
+    let mut p = project_of(&[("resistor", "R1", "1k")]);
+    normalize(&mut p);
+    for e in p.sheets[0].entities.values_mut() {
+        let Entity::Symbol(s) = e else { unreachable!() };
+        s.reference.clear();
+    }
+    normalize(&mut p);
+    let Some(Entity::Symbol(s)) = p.sheets[0].entities.values().next() else { unreachable!() };
+    assert_eq!((s.reference.as_str(), s.device), ("", None));
+    assert!(p.devices.is_empty());
+}
+
+/// A value changed in the file by a script becomes the part of the device on loading.
+/// スクリプトがファイルで変更した値は、読み込むと機器の部品になる。
+#[test]
+fn loading_follows_a_value_changed_outside() {
+    let mut p = old();
+    edit(&mut p, 13, |s| s.value = "47k".into());
+    let p = save_and_load(&p);
+    assert_eq!(part(&p, device(&p, 13)), Some("47k"));
+}
+
+/// An unrelated lamp that also says K1 does not take the relay apart: coil and contacts are one device, the lamp is another.
+/// 無関係のランプに同じK1が書かれていても、リレーは分かれない。コイルと接点が1台、ランプが別の1台になる。
+#[test]
+fn migration_keeps_a_relay_together_beside_a_stray_symbol_with_its_reference() {
+    let p = migrated(&[
+        ("relay_coil", "K1", "DEMO-RLY"),
+        ("relay_contact_no", "K1", ""),
+        ("relay_contact_nc", "K1", ""),
+        ("lamp", "K1", "DEMO-LAMP"),
+    ]);
+    let mut groups: Vec<(DeviceKind, usize)> =
+        device_index(&p).placements.iter().map(|(id, l)| (p.devices[id].kind, l.len())).collect();
+    groups.sort_by_key(|g| g.1);
+    assert_eq!(groups, [(DeviceKind::General, 1), (DeviceKind::Relay, 3)]);
+}
+
+/// The main poles, coil and auxiliary contact of a contactor are one contactor device, while a breaker and its auxiliary contact stay two devices with one tag and nothing is lost.
+/// 電磁接触器の主接点・コイル・補助接点は1台の電磁接触器の機器になる。遮断器と補助接点は同じタグの2台のままで、内容は失われない。
+#[test]
+fn migration_joins_a_contactor_and_keeps_a_breaker_beside_its_auxiliary_contact() {
+    let p = migrated(&[
+        ("contactor_3p", "MC1", "DEMO-MC"),
+        ("relay_coil", "MC1", ""),
+        ("relay_contact_no", "MC1", ""),
+        ("breaker_3p", "CB1", "DEMO-CB"),
+        ("relay_contact_no", "CB1", ""),
+    ]);
+    let mc = tagged(&p, "MC1");
+    assert_eq!(mc.len(), 1);
+    assert_eq!((p.devices[&mc[0]].kind, part(&p, mc[0])), (DeviceKind::Contactor, Some("DEMO-MC")));
+    assert_eq!(device_index(&p).placements[&mc[0]].len(), 3);
+    let mut cb: Vec<_> = tagged(&p, "CB1").iter().map(|d| (part(&p, *d), p.devices[d].kind)).collect();
+    cb.sort_by_key(|(part, _)| part.is_some());
+    assert_eq!(cb, [(None, DeviceKind::Relay), (Some("DEMO-CB"), DeviceKind::Breaker)]);
+}
+
+/// After the duplicate coil that kept a relay apart is renamed, the coil and the contacts left with the reference become one device, and undo brings back the exact drawing.
+/// リレーを1台にまとめられなくしていた重複のコイルを改名すると、残ったコイルと接点が1台の機器になる。元に戻すと1文字も違わず戻る。
+#[test]
+fn removing_the_conflict_joins_the_symbols_it_kept_apart() {
+    let mut e = Engine::new(migrated(&[
+        ("relay_coil", "K9", "A"),
+        ("relay_coil", "K9", "B"),
+        ("relay_contact_no", "K9", ""),
+        ("relay_contact_nc", "K9", ""),
+    ]));
+    assert_eq!(tagged(e.project(), "K9").len(), 4);
+    let coil = *by_value(e.project(), "B").first().unwrap();
+    let before = text(&e);
+    let mut mirror = e.project().clone();
+    let patch = rename(&mut e, coil, "K10");
+    apply(&mut mirror, &patch.ops);
+    assert_eq!(serde_json::to_string(&mirror).unwrap(), text(&e), "patchだけで画面の図面も同じになる");
+    let left = tagged(e.project(), "K9");
+    assert_eq!(left.len(), 1);
+    assert_eq!(device_index(e.project()).placements[&left[0]].len(), 3);
+    assert_eq!(part(e.project(), left[0]), Some("A"));
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// Reverting an agent's rename that joined other symbols keeps what the user changed on those symbols afterwards.
+/// ほかのシンボルをまとめることになったエージェントの改名を巻き戻しても、そのあと利用者がそのシンボルを動かした分は残る。
+#[test]
+fn reverting_a_rename_that_joined_symbols_keeps_later_moves() {
+    let mut e = Engine::new(migrated(&[
+        ("relay_coil", "K9", "A"),
+        ("relay_coil", "K9", "B"),
+        ("relay_contact_no", "K9", "C"),
+    ]));
+    let sheet_id = e.project().sheets[0].id;
+    let (coil, contact) = (by_value(e.project(), "B")[0], by_value(e.project(), "C")[0]);
+    let mut s = get(&e, coil);
+    s.reference = "K10".into();
+    e.execute_as(Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }, EditOrigin::Agent).unwrap();
+    e.execute(Command::MoveEntities { sheet_id, ids: vec![contact], dx: 25.0, dy: 0.0 }).unwrap();
+    let before = text(&e);
+    e.revert_range(0, 1, EditOrigin::Agent).unwrap().unwrap();
+    assert_eq!(get(&e, contact).at.x, 125.0);
+    assert_eq!(get(&e, coil).reference, "K9");
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// Swapping two references in one edit keeps each symbol on its device and each part with its symbol.
+/// 1回の編集で2つの参照記号を入れ替えても、シンボルは同じ機器のままで、部品もそのシンボルに付いたまま残る。
+#[test]
+fn swapping_two_references_in_one_edit_swaps_only_the_names() {
+    let (mut e, sheet) = engine();
+    let a = add(&mut e, sheet, sym("resistor", "R1", ""));
+    let b = add(&mut e, sheet, sym("resistor", "R2", "2k"));
+    let devices = [a, b].map(|id| get(&e, id).device);
+    let before = text(&e);
+    rename_all(&mut e, &[(a, "R2"), (b, "R1")]);
+    assert_eq!([a, b].map(|id| get(&e, id).reference), ["R2", "R1"]);
+    assert_eq!([a, b].map(|id| get(&e, id).device), devices);
+    assert_eq!([a, b].map(|id| part(e.project(), get(&e, id).device.unwrap()).map(str::to_string)), [None, Some("2k".into())]);
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// Renumbering R1, R2, R3 to R2, R3, R4 in one edit keeps the three devices and their parts.
+/// R1・R2・R3を1回の編集でR2・R3・R4に振り直しても、3台の機器と部品はそのまま残る。
+#[test]
+fn shifting_references_in_one_edit_keeps_every_device() {
+    let (mut e, sheet) = engine();
+    let ids = [("R1", ""), ("R2", "2k"), ("R3", "")].map(|(r, v)| add(&mut e, sheet, sym("resistor", r, v)));
+    let devices = ids.map(|id| get(&e, id).device);
+    rename_all(&mut e, &[(ids[0], "R2"), (ids[1], "R3"), (ids[2], "R4")]);
+    assert_eq!(ids.map(|id| get(&e, id).device), devices);
+    assert_eq!(e.project().devices.values().filter(|d| !d.parts.is_empty()).count(), 1);
+}
+
+/// Renaming a relay to the reference of a coil that already exists leaves both coils on their own devices.
+/// リレーを、既にあるコイルの参照記号へ改名しても、2つのコイルは別々の機器のままになる。
+#[test]
+fn renaming_a_relay_to_a_used_reference_does_not_merge_the_coils() {
+    let (mut e, sheet) = engine();
+    let first = add(&mut e, sheet, sym("relay_coil", "K1", "A"));
+    let ids = [add(&mut e, sheet, sym("relay_coil", "K2", "B")), add(&mut e, sheet, sym("relay_contact_no", "K2", ""))];
+    let device = get(&e, ids[0]).device;
+    rename_all(&mut e, &[(ids[0], "K1"), (ids[1], "K1")]);
+    assert_eq!(ids.map(|id| get(&e, id).device), [device; 2]);
+    assert_ne!(get(&e, first).device, device);
+}
+
+/// Renaming a part to the reference of a deleted part does not hand it the deleted part's number.
+/// 削除した部品の参照記号へ改名しても、削除した部品の型番は付かない。
+#[test]
+fn renaming_to_the_reference_of_a_deleted_part_does_not_take_its_part_number() {
+    let (mut e, sheet) = engine();
+    let bought = add(&mut e, sheet, sym("resistor", "R2", "2k"));
+    let bare = add(&mut e, sheet, sym("resistor", "R1", ""));
+    let device = get(&e, bare).device;
+    delete(&mut e, sheet, &[bought]);
+    update(&mut e, bare, |s| s.reference = "R2".into());
+    assert_eq!(get(&e, bare).device, device);
+    assert_eq!(part(e.project(), device.unwrap()), None);
+}
+
+/// Changing a contact into a second coil takes it off the relay instead of leaving two coils on one device.
+/// 接点を2つ目のコイルに変えると、1台の機器にコイルが2個ある状態にはならず、別の機器になる。
+#[test]
+fn a_contact_changed_into_a_second_coil_leaves_the_device() {
+    let (mut e, sheet) = engine();
+    let coil = add(&mut e, sheet, sym("relay_coil", "K1", "A"));
+    let contact = add(&mut e, sheet, sym("relay_contact_no", "K1", ""));
+    let device = get(&e, coil).device;
+    let before = text(&e);
+    update(&mut e, contact, |s| s.symbol_id = "relay_coil".into());
+    assert_eq!(get(&e, coil).device, device);
+    assert_ne!(get(&e, contact).device, device);
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// References that differ only in surrounding spaces are one tag and the text on the drawing stays as typed; upper and lower case are different tags.
+/// 前後の空白だけが違う参照記号は同じタグとして扱い、図面の文字は入力したまま残る。大文字と小文字は別のタグになる。
+#[test]
+fn spaces_around_a_reference_are_ignored_and_case_is_not() {
+    let (mut e, sheet) = engine();
+    let coil = add(&mut e, sheet, sym("relay_coil", "K1", ""));
+    let spaced = add(&mut e, sheet, sym("relay_contact_no", " K1 ", ""));
+    let lower = add(&mut e, sheet, sym("relay_contact_no", "k1", ""));
+    assert_eq!(get(&e, spaced).device, get(&e, coil).device);
+    assert_eq!(get(&e, spaced).reference, " K1 ");
+    assert_ne!(get(&e, lower).device, get(&e, coil).device);
+}
+
+/// Renaming a part while a comparison sheet still shows the old reference keeps the device with the real part, and discarding the comparison leaves no device behind.
+/// 整え案に前の参照記号が残っているときに部品を改名しても、機器は元の図面の部品に付いたまま残る。案を破棄すると余分な機器は残らない。
+#[test]
+fn renaming_beside_a_comparison_sheet_keeps_the_device_and_leaves_nothing_behind() {
+    let (mut e, sheet) = engine();
+    let r = add(&mut e, sheet, sym("resistor", "R1", "1k"));
+    let device = get(&e, r).device;
+    let original = e.project().sheet(sheet).unwrap().clone();
+    let (commands, run) = madake_base::variants::start_commands(&original, 1, 1).unwrap();
+    e.execute_batch(commands, EditOrigin::User).unwrap();
+    let before = text(&e);
+    update(&mut e, r, |s| s.reference = "R5".into());
+    assert_eq!(get(&e, r).device, device);
+    let copy = get(&e, run.variants[0].id_map[&r]);
+    assert_eq!(copy.reference, "R1");
+    assert_ne!(copy.device, device);
+    undo_redo_is_exact(&mut e, &before);
+    e.execute(Command::RemoveSheet { sheet_id: run.variants[0].sheet_id }).unwrap();
+    assert_eq!(e.project().devices.keys().copied().collect::<Vec<_>>(), [device.unwrap()]);
+}
+
+/// A batch refused halfway leaves the drawing, the device table and the history as they were.
+/// 途中で断られたまとめての編集は、図面も機器表も履歴も変えない。
+#[test]
+fn a_refused_batch_leaves_the_device_table_unchanged() {
+    let (mut e, sheet) = engine();
+    let r = add(&mut e, sheet, sym("resistor", "R1", "1k"));
+    let (before, depth) = (text(&e), e.undo_depth());
+    let mut s = get(&e, r);
+    s.reference = "R9".into();
+    let commands = vec![
+        Command::UpdateEntity { sheet_id: sheet, entity: Entity::Symbol(s) },
+        Command::AddEntity { sheet_id: sheet, entity: sym("relay_coil", "K1", "") },
+        Command::RestoreDevices { devices: Vec::new(), remove: Vec::new(), links: Vec::new() },
+    ];
+    assert!(e.execute_batch(commands, EditOrigin::Mcp).is_err());
+    assert_eq!((text(&e), e.undo_depth()), (before, depth));
+}
+
+/// A device kept only for its part is counted by none of the parts list, the device tree, the panel list and the checks.
+/// 部品だけを残した機器は、部品表・機器ツリー・盤の未配置の一覧・検証のどれにも数えない。
+#[test]
+fn a_device_without_symbols_is_not_counted_anywhere() {
+    let (mut e, sheet) = engine();
+    add(&mut e, sheet, sym("resistor", "R1", "1k"));
+    let gone = add(&mut e, sheet, sym("relay_coil", "K1", "DEMO-RLY"));
+    let outputs = |e: &Engine| {
+        let p = e.project();
+        [
+            format!("{:?}", madake_base::reports::bom_rows(p)),
+            format!("{:?}", madake_base::search::device_tree(p)),
+            format!("{:?}", madake_base::panel::unplaced_components(p, &Default::default())),
+            format!("{:?}", madake_base::verify::verify_project(p)),
+        ]
+    };
+    delete(&mut e, sheet, &[gone]);
+    assert_eq!(e.project().devices.len(), 2);
+    let with_orphan = outputs(&e);
+    let mut without = e.project().clone();
+    without.devices.retain(|_, d| d.tag.product != "K1");
+    assert_eq!(with_orphan, outputs(&Engine::new(without)));
+    assert!(with_orphan.iter().all(|t| !t.contains("DEMO-RLY")));
+}
+
+/// A file of the previous format that already has fields of another format change, or that already has devices, opens with its devices intact.
+/// 前の形式のファイルに、ほかの形式の変更で増えた項目や機器表が既にあっても、機器はそのまま開く。
+#[test]
+fn migration_works_beside_the_fields_of_another_format_change() {
+    let mut json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(fixture()).unwrap()).unwrap();
+    json["wire_numbers"] = json!({ id(900).to_string(): {"text": "1"} });
+    let dir = TempDir::new("other-fields");
+    let path = dir.0.join("a.mdkproj");
+    std::fs::write(&path, json.to_string()).unwrap();
+    let first = load_project(&path).unwrap();
+    assert_eq!(first.devices, old().devices);
+    save_project(&path, &first).unwrap();
+    let mut saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    saved["format_version"] = json!(DEVICE_TABLE_FORMAT - 1);
+    std::fs::write(&path, saved.to_string()).unwrap();
+    assert_eq!(serde_json::to_value(load_project(&path).unwrap()).unwrap(), serde_json::to_value(first).unwrap());
 }
 
 /// Adding a symbol with only a reference creates a device, and a contact added later joins the relay of its coil.
@@ -499,7 +913,7 @@ fn a_footprint_follows_the_device_with_its_tag() {
 #[test]
 fn restore_devices_is_refused_from_outside() {
     let (mut e, _) = engine();
-    let result = e.execute(Command::RestoreDevices { devices: Vec::new(), remove: Vec::new() });
+    let result = e.execute(Command::RestoreDevices { devices: Vec::new(), remove: Vec::new(), links: Vec::new() });
     assert!(matches!(result, Err(CoreError::InvalidCommand(_))));
 }
 

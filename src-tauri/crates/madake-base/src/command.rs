@@ -361,12 +361,15 @@ pub enum Command {
     },
     /// 機器表を元の内容へ戻す (元に戻す・巻き戻しの内部用。編集には使えない)。`devices`は書き戻す機器、
     /// `remove`は取り除く機器。巻き戻しでは、後の編集を残すために、無い機器を足すことだけをする
-    /// (使われなくなった機器は戻し終えてから片づける)。
+    /// (使われなくなった機器は戻し終えてから片づける)。`links`はこの編集で触らなかったシンボルの、
+    /// 機器のまとめ直しで変わった指し先。
     RestoreDevices {
         #[serde(default)]
         devices: Vec<crate::device::Device>,
         #[serde(default)]
         remove: Vec<crate::device::DeviceId>,
+        #[serde(default)]
+        links: Vec<crate::device::DeviceLink>,
     },
     /// 配線の長さをまとめて書き換える (FreeCADの経路計測の書き戻し。出所も一緒に記録)。
     /// 逆コマンドは書き換え前の長さと出所。
@@ -1656,7 +1659,7 @@ impl Engine {
                     vec![Command::RemoveMechLink { entity_id: link.entity_id }],
                 ))
             }
-            Command::RestoreDevices { devices, remove } => {
+            Command::RestoreDevices { devices, remove, links } => {
                 if !self.restoring {
                     return Err(CoreError::InvalidCommand(
                         "restore_devices is used by undo only".into(),
@@ -1682,10 +1685,22 @@ impl Engine {
                         ops.push(PatchOp::DeviceRemoved { id: *id });
                     }
                 }
+                let mut old_links = Vec::new();
+                for link in links.iter().filter(|_| exact) {
+                    let sheet = self.project.sheet_mut(link.sheet_id);
+                    let entity = sheet.and_then(|s| s.entities.get_mut(&link.entity_id));
+                    let Some(Entity::Symbol(s)) = entity else { continue };
+                    old_links.push(crate::device::DeviceLink {
+                        device: std::mem::replace(&mut s.device, link.device),
+                        function: std::mem::replace(&mut s.function, link.function.clone()),
+                        ..link.clone()
+                    });
+                    ops.push(PatchOp::EntityUpserted { sheet_id: link.sheet_id, entity: Entity::Symbol(s.clone()) });
+                }
                 let inverse = if ops.is_empty() {
                     Vec::new()
                 } else {
-                    vec![Command::RestoreDevices { devices: old, remove: added }]
+                    vec![Command::RestoreDevices { devices: old, remove: added, links: old_links }]
                 };
                 Ok((ops, inverse))
             }
@@ -8640,9 +8655,114 @@ mod tests {
         for device in project.devices.values() {
             assert!(used.contains(&device.id) || !device.parts.is_empty(), "orphan {device:?} {context}");
         }
+        for (id, placements) in crate::device_table::device_index(project).placements {
+            let coil = |p: &&crate::device_table::Placement| {
+                let Entity::Symbol(s) = &project.sheet(p.sheet_id).unwrap().entities[&p.entity_id] else { return false };
+                !p.variant && s.symbol_id == "relay_coil"
+            };
+            assert!(placements.iter().filter(coil).count() <= 1, "two coils on {id} {context}");
+        }
         let mut repaired = project.clone();
         crate::device_table::normalize(&mut repaired);
         assert_eq!(serde_json::to_value(&repaired).unwrap(), serde_json::to_value(project).unwrap(), "{context}");
+    }
+
+    /// 画面の写しへpatchを当てる (要素・シート・機器・PLC割付だけ)。
+    fn apply_to_mirror(mirror: &mut Project, ops: &[PatchOp]) {
+        for op in ops {
+            match op {
+                PatchOp::EntityUpserted { sheet_id, entity } => {
+                    if let Some(sheet) = mirror.sheet_mut(*sheet_id) {
+                        sheet.entities.insert(entity.id(), entity.clone());
+                    }
+                }
+                PatchOp::EntityRemoved { sheet_id, id } => {
+                    if let Some(sheet) = mirror.sheet_mut(*sheet_id) {
+                        sheet.entities.remove(id);
+                    }
+                }
+                PatchOp::SheetAdded { index, sheet } => mirror.sheets.insert(*index, sheet.clone()),
+                PatchOp::SheetRemoved { sheet_id } => mirror.sheets.retain(|s| s.id != *sheet_id),
+                PatchOp::SheetMoved { sheet_id, index } => {
+                    let from = mirror.sheets.iter().position(|s| s.id == *sheet_id).unwrap();
+                    let sheet = mirror.sheets.remove(from);
+                    mirror.sheets.insert(*index, sheet);
+                }
+                PatchOp::DeviceUpserted { device } => {
+                    mirror.devices.insert(device.id, device.clone());
+                }
+                PatchOp::DeviceRemoved { id } => {
+                    mirror.devices.remove(id);
+                }
+                PatchOp::PlcAssignmentsReplaced { assignments } => mirror.plc_assignments = assignments.clone(),
+                _ => {}
+            }
+        }
+    }
+
+    /// 写しの要素・機器・PLC割付がエンジンの図面と同じこと。
+    fn assert_mirror(mirror: &Project, project: &Project, context: &str) {
+        let parts = |p: &Project| {
+            let sheets: Vec<_> = p.sheets.iter().map(|s| (s.id, &s.entities)).collect();
+            serde_json::to_value((sheets, &p.devices, &p.plc_assignments)).unwrap()
+        };
+        assert_eq!(parts(mirror), parts(project), "{context}");
+    }
+
+    /// Over many generated edits, made one at a time or several in one batch, undone, redone and reverted, applying only the patches keeps a copy of the drawing and its device table equal to the original.
+    /// 自動で作った多数の編集 (1つずつ・まとめて・元に戻す・やり直す・巻き戻す) のあいだ、patchだけを当てた写しは、図面も機器表も元と同じになる。
+    #[test]
+    fn patches_alone_keep_a_copy_of_the_drawing_and_its_devices_in_step() {
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        for series in 0..60 {
+            let mut project = Project::new("generated");
+            project.sheets[0].id = rng.id();
+            let mut engine = Engine::new(project);
+            let mut mirror = engine.project().clone();
+            let mut made = Vec::new();
+            for step in 0..50 {
+                let context = format!("series {series} step {step}");
+                let commands: Vec<Command> = (0..1 + rng.below(4))
+                    .map(|_| random_command(&mut rng, engine.project(), &mut made))
+                    .filter(|c| !matches!(c, Command::RemoveSheet { .. }) || engine.project().sheets.len() > 2)
+                    .collect();
+                let before = serde_json::to_value(engine.project()).unwrap();
+                let origin = if rng.below(2) == 0 { EditOrigin::Agent } else { EditOrigin::User };
+                let depth = engine.undo_depth();
+                match engine.execute_batch(commands.clone(), origin) {
+                    Ok(patch) => apply_to_mirror(&mut mirror, &patch.ops),
+                    Err(_) => {
+                        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "{context}");
+                        continue;
+                    }
+                }
+                if engine.project().sheets.is_empty() {
+                    break;
+                }
+                assert_mirror(&mirror, engine.project(), &format!("{context} {commands:?}"));
+                assert_device_invariants(engine.project(), &format!("{context} {commands:?}"));
+                if engine.undo_depth() > depth && rng.below(3) == 0 {
+                    let after = serde_json::to_value(engine.project()).unwrap();
+                    apply_to_mirror(&mut mirror, &engine.undo().unwrap().unwrap().ops);
+                    assert_mirror(&mirror, engine.project(), &format!("undo {context}"));
+                    assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "undo {context}");
+                    apply_to_mirror(&mut mirror, &engine.redo().unwrap().unwrap().ops);
+                    assert_mirror(&mirror, engine.project(), &format!("redo {context}"));
+                    assert_eq!(serde_json::to_value(engine.project()).unwrap(), after, "redo {context} {commands:?}");
+                }
+                if rng.below(10) == 0 {
+                    let end = engine.undo_depth();
+                    if let Ok(Some(reverted)) = engine.revert_range(end.saturating_sub(4), end, EditOrigin::Agent) {
+                        apply_to_mirror(&mut mirror, &reverted.patch.ops);
+                        assert_mirror(&mirror, engine.project(), &format!("revert {context}"));
+                        if engine.project().sheets.is_empty() {
+                            break;
+                        }
+                        assert_device_invariants(engine.project(), &format!("revert {context}"));
+                    }
+                }
+            }
+        }
     }
 
     /// Over many generated series of edits, some of which are reverted as agent turns, every symbol with a reference stays on a device with that tag and no empty device without a part is left.

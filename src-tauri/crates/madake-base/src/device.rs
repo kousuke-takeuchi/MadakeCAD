@@ -123,3 +123,14 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub functions: Vec<Function>,
 }
+
+/// シンボル1個の機器の指し先 (元に戻すときに使う)。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DeviceLink {
+    pub sheet_id: Uuid,
+    pub entity_id: Uuid,
+    #[serde(default)]
+    pub device: Option<DeviceId>,
+    #[serde(default)]
+    pub function: Option<String>,
+}
