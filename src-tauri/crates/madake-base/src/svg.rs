@@ -1350,6 +1350,14 @@ pub fn midpoint(a: &Point, b: &Point) -> Point {
     Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
 }
 
+/// 配線に書いてある線番 (前後の空白を除く)。無ければ None。
+fn printed_number<'a>(sheet: &'a Sheet, id: &crate::model::EntityId) -> Option<&'a str> {
+    match sheet.entities.get(id) {
+        Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        _ => None,
+    }
+}
+
 /// 図面に1回ずつ書く線番: (線番の文字列 (前後の空白は落とす), その番号を書いた配線) の一覧。
 ///
 /// 端子台の渡りを越えずにつながった配線 ([`crate::netlist::extract_wire_nets_without_jumpers`]) のうち、
@@ -1360,20 +1368,24 @@ pub fn midpoint(a: &Point, b: &Point) -> Point {
 /// 文字の重なりの検査 ([`crate::tidy::text_boxes`]) が共通で使う。
 #[doc(hidden)]
 pub fn wires_by_number<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Vec<(&'a str, Vec<crate::model::EntityId>)> {
-    let number = |id: &crate::model::EntityId| match sheet.entities.get(id) {
-        Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-        _ => None,
-    };
     // 線番の無いシートでは、つながりを調べない
-    if !sheet.entities.keys().any(|id| number(id).is_some()) {
+    if !sheet.entities.keys().any(|id| printed_number(sheet, id).is_some()) {
         return Vec::new();
     }
+    group_by_number(sheet, &crate::netlist::extract_wire_nets_without_jumpers(sheet, symbols))
+}
+
+/// [`wires_by_number`] の、渡りを除いたネットを調べ終えているときの版。
+pub(crate) fn group_by_number<'a>(
+    sheet: &'a Sheet,
+    nets: &[crate::netlist::Net],
+) -> Vec<(&'a str, Vec<crate::model::EntityId>)> {
     let mut out: Vec<(&str, Vec<crate::model::EntityId>)> = Vec::new();
-    for net in crate::netlist::extract_wire_nets_without_jumpers(sheet, symbols) {
+    for net in nets {
         let mut groups: std::collections::BTreeMap<&str, Vec<crate::model::EntityId>> = Default::default();
-        for id in net.wire_ids {
-            if let Some(no) = number(&id) {
-                groups.entry(no).or_default().push(id);
+        for id in &net.wire_ids {
+            if let Some(no) = printed_number(sheet, id) {
+                groups.entry(no).or_default().push(*id);
             }
         }
         out.extend(groups);

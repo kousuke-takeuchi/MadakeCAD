@@ -391,6 +391,9 @@ fn load_text(json: &str, steps: &[MigrationStep]) -> Result<Loaded> {
     } else {
         serde_json::from_str(json)?
     };
+    if let Some(message) = crate::number_table::missing_numbers(&project) {
+        return Err(crate::CoreError::InvalidCommand(message));
+    }
     finish_migration(&mut project, opened_version, steps, &mut migration_notes)?;
     Ok(Loaded { project, opened_version, migration_notes })
 }

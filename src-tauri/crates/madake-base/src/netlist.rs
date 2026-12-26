@@ -1142,7 +1142,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                 other_wire_nos.push(no.clone());
             }
         }
-        let net_name = g.net_names.iter().next().cloned();
+        let net_name = g.net_names.iter().min_by(|a, b| wire_no_order(a, b)).cloned();
         let name = match label.clone().or(net_name).or_else(|| pick_wire_no(&g.name_wire_nos)) {
             Some(n) => n,
             None => match g.ports.first() {

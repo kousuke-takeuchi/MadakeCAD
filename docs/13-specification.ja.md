@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5873仕様項目**。
+全6領域・**5880仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2852,6 +2852,7 @@
 - 番号のないピン・すき間と見出しの行・文字の高さを持つブロックは、DXFへ書き出して読み戻しても、同じピン表・文字の高さ・絵に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
 - 部分表示のブロックはDXFへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
 - 線番の文字を取り込むと、一番近い配線だけでなく、そのネットのすべての配線に線番が付く。 <sub>`an_imported_wire_number_reaches_the_whole_net`</sub>
+- 2つの線番があるネットを取り込むと、両方の番号が残り、番号の無い配線には番号を付けない。 <sub>`an_import_does_not_choose_between_two_numbers_of_a_net`</sub>
 - 渡りで線番5と6の配線がつながっていても、DXFの線番レイヤには5と6の両方が書き出される。 <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
 - つながっていない2本の配線がどちらも線番5のとき、DXFにはそれぞれの配線の5が書き出される。 <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
 - 線番を描かない設定のシートをDXFに書き出すと、線番は出力されず、配線は出力される。 <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
@@ -6266,6 +6267,15 @@
 - 閉じるとパネルは隠れるが、指摘は保持する <sub>`verification store`</sub>
 - 検証を実行できないときはパネルを開いて理由を保持し、前回の指摘を消す <sub>`verification store`</sub>
 - 次の検証が成功すると、前回の失敗の理由は消える <sub>`verification store`</sub>
+
+### wireNumberLabels
+
+- 図面を開くとすぐ問い合わせ、答えが届くまではまとまりなしで描く <sub>`線番のまとまりの問い合わせ`</sub>
+- 編集が続いても問い合わせは同時に1件だけで、途中の答えも画面に使い、最後にもう1回だけ問い合わせる <sub>`線番のまとまりの問い合わせ`</sub>
+- シートを切り替えたあとに届いた前のシートの答えは使わず、表示中のシートを問い合わせる <sub>`線番のまとまりの問い合わせ`</sub>
+- 問い合わせに失敗したときはまとまりなしで描き、次の編集でまた問い合わせる <sub>`線番のまとまりの問い合わせ`</sub>
+- 線番が無いシートと、番号がすべて違うシートでは問い合わせない <sub>`線番のまとまりの問い合わせ`</sub>
+- 最後の番号を消したあとに届いた答えは使わない <sub>`線番のまとまりの問い合わせ`</sub>
 
 ### blockPlacement
 

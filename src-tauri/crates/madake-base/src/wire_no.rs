@@ -132,7 +132,10 @@ pub fn numbering_nets_with(sheet: &Sheet, mode: RenumberMode, fixed: &BTreeSet<S
                 let keep = marked
                     .or(given)
                     .map(str::to_string)
-                    .or_else(|| net.wire_no.clone().filter(|no| !is_generated_number(no)));
+                    .or_else(|| {
+                        // 数字の番号が先に発行されていても、名前のほうを残す
+                        net.wire_no.iter().chain(&net.other_wire_nos).find(|no| !is_generated_number(no)).cloned()
+                    });
                 // 固定されている別の番号を持つWireは書き換えない
                 let other = |no: &str| keep.as_deref() != Some(no);
                 let wire_ids = net

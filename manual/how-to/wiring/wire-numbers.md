@@ -84,11 +84,13 @@
 同じネットの線番が変更されます。
 :::
 
+1つのネットに2種類以上の線番がある場合は、クリックした配線に表示されている線番だけが変更されます。ほかの線番は変わりません。
+
 固定の設定がある線番は、［すべて振り直す］を選択しても変わりません。固定の設定は、画面では付けられません。{doc}`/how-to/automation/cli-renumber`の手順で付けます。
 
 コマンドラインから採番する場合は、`madake renumber` を使います。詳しくは{doc}`/how-to/automation/cli-renumber`を参照してください。
 
 ## テストケース
 
-```{testcase-links} TC-WIRE-017 TC-WIRE-018 TC-WIRE-019
+```{testcase-links} TC-WIRE-017 TC-WIRE-018 TC-WIRE-019 TC-WIRE-020
 ```

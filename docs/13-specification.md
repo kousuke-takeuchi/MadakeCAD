@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5873 specification clauses** across 6 areas.
+**5880 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2852,6 +2852,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Blocks with unnumbered pins, spacer and caption rows and a text size export to DXF and import back with the same pin table, text size and drawing. <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
 - A view block exported to DXF imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
 - Importing a wire number text gives the number to every wire of that net, not only to the nearest one. <sub>`an_imported_wire_number_reaches_the_whole_net`</sub>
+- Importing a net that carries two different numbers keeps both and leaves its unnumbered wire without a number of its own. <sub>`an_import_does_not_choose_between_two_numbers_of_a_net`</sub>
 - When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer. <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
 - When two wires that are not connected both carry number 5, the DXF carries 5 for each of them. <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
 - A sheet set to hide its wire numbers is exported to DXF without them, and its wires are still drawn. <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
@@ -6266,6 +6267,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - close hides the panel but keeps the findings <sub>`verification store`</sub>
 - opens the panel with the reason and drops the old findings when the check cannot run <sub>`verification store`</sub>
 - clears the failure reason on the next successful run <sub>`verification store`</sub>
+
+### wireNumberLabels
+
+- asks as soon as the drawing is open and draws without groups until the answer arrives <sub>`線番のまとまりの問い合わせ`</sub>
+- keeps one request in flight during fast edits, uses its answer, and asks once more at the end <sub>`線番のまとまりの問い合わせ`</sub>
+- drops the answer of the sheet that was left and asks for the sheet on the screen <sub>`線番のまとまりの問い合わせ`</sub>
+- draws without groups when the request fails and asks again after the next edit <sub>`線番のまとまりの問い合わせ`</sub>
+- does not ask when the sheet has no numbers or every wire has its own number <sub>`線番のまとまりの問い合わせ`</sub>
+- ignores an answer that arrives after the last number was removed <sub>`線番のまとまりの問い合わせ`</sub>
 
 ### blockPlacement
 
