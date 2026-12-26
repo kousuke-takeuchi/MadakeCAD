@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5977仕様項目**。
+全6領域・**5988仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -185,6 +185,10 @@
 
 ### Commandエンジン (undo/redo)
 
+- 図面の写しを取っても中身は複製されず、編集がなければ何度取っても同じデータです。 <sub>`a_snapshot_shares_the_drawing`</sub>
+- 写しの内容は、その後の編集・元に戻す・やり直し・図面の入れ替えで変わりません。 <sub>`a_snapshot_keeps_its_content`</sub>
+- 写しを持つものがなくなると、編集は図面を複製せずその場で書き換えます。 <sub>`an_edit_without_a_snapshot_copies_nothing`</sub>
+- まとめた編集が失敗しても、図面と前に取った写しはそのままです。 <sub>`a_failed_batch_keeps_the_drawing_and_the_snapshot`</sub>
 - ライブラリに無いシンボルidは、描かれない幽霊エンティティとして保存されるのではなく拒否され、図面は何も変わらない。 <sub>`an_unknown_symbol_id_is_refused_and_changes_nothing`</sub>
 - 極数可変シンボルを範囲外の極数 (0極や上限超え) で頼むと、使える範囲を書いたメッセージで拒否される。 <sub>`a_pole_count_outside_the_range_is_refused`</sub>
 - ふつうの配置はこれまでどおり通る: 同梱シンボル・範囲内の極数可変シンボル・属性で形が決まるブロック。 <sub>`valid_symbol_ids_are_still_accepted`</sub>
@@ -528,6 +532,13 @@
 - 参照記号のない接点は区別できないので、その短絡は分けられないものとして返します。 <sub>`contacts_without_a_reference_are_undecided`</sub>
 - 図面の短絡がある電源と別の電源は、それぞれ分けて調べます。 <sub>`supplies_are_examined_one_by_one`</sub>
 - 配線と閉じた接点でつながる節点だけを、つながっていると判定します。 <sub>`connected_follows_wires_and_contacts`</sub>
+
+### derived
+
+- 図面の範囲の中では、接続の表とプロジェクトのネットリストは1回だけ作られ、あとは使い回される。 <sub>`tables_are_built_once_for_the_scoped_drawing`</sub>
+- 範囲の中でも、別の図面の表は毎回作り直し、覚えた表を返さない。 <sub>`another_drawing_never_gets_the_remembered_tables`</sub>
+- 範囲の外や、パニックで終わった範囲の後では、毎回その場で表を作る。 <sub>`nothing_is_remembered_outside_a_scope`</sub>
+- 接続の表と図面全体のネットリストは、範囲の中でも外でも同じ内容になる。 <sub>`scoped_results_match_unscoped_ones`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
@@ -3332,6 +3343,7 @@
 - シンボルの複製は、空いているidと「コピー」の名前を持った下書きを返すだけで、保存するまでファイルは書かれない。 <sub>`duplicating_a_symbol_returns_a_draft_that_is_not_saved_yet`</sub>
 - 存在しないシンボルの複製は、空のシンボルではなくエラーを返す。 <sub>`duplicating_an_unknown_symbol_is_an_error`</sub>
 - シンボルのフォルダに壊れたファイルがあっても一覧は止まらない。正しいシンボルは読み込まれ、壊れたファイルはパスと理由つきで報告される。 <sub>`a_broken_file_in_the_symbols_folder_is_reported_by_the_api`</sub>
+- アプリの外でユーザーシンボルのファイルを直すと、図面が変わっていなくても次のネットリストに反映されます。 <sub>`editing_a_symbol_file_is_not_hidden_by_remembered_results`</sub>
 
 ### 開始テンプレート (REST)
 
@@ -6275,6 +6287,8 @@
 - 内外スワップは選んだ端子の番号を swapped 属性へ書く update_entity 1回で、選択はそのまま残る <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - 入れ替え済みの端子をすべて戻すと、swapped 属性そのものが消える <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - グリッドの行は、チャートで内外を入れ替えた端子かどうかを運ぶ (古いチャートで欠けていれば入れ替えなし) <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
+- 端子台のチャートの応答が前後して届いても、最後に頼んだチャートを表示する <sub>`terminal editor with answers that arrive out of order`</sub>
+- チェックの途中で図面が変わった場合、変わる前の図面に対する指摘は表示しない <sub>`terminal editor with answers that arrive out of order`</sub>
 
 ### toasts
 

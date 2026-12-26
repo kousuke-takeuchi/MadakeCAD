@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5977 specification clauses** across 6 areas.
+**5988 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -185,6 +185,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Command engine (undo/redo)
 
+- Taking a picture of the drawing copies nothing; asking again without an edit gives the very same data. <sub>`a_snapshot_shares_the_drawing`</sub>
+- A picture keeps the content it was taken with while the drawing is edited, undone, redone and replaced. <sub>`a_snapshot_keeps_its_content`</sub>
+- Once no picture is held, an edit changes the drawing in place instead of copying it. <sub>`an_edit_without_a_snapshot_copies_nothing`</sub>
+- A batch that fails leaves both the drawing and an earlier picture as they were. <sub>`a_failed_batch_keeps_the_drawing_and_the_snapshot`</sub>
 - A symbol whose id is not in the library is refused instead of being stored as an invisible entity, and the sheet is left untouched. <sub>`an_unknown_symbol_id_is_refused_and_changes_nothing`</sub>
 - A parametric symbol asked for outside its pole range (0 poles, or more than the limit) is refused with a message that says the range. <sub>`a_pole_count_outside_the_range_is_refused`</sub>
 - Every ordinary placement still goes through: bundled symbols, parametric symbols inside their range, and a block defined by its attributes. <sub>`valid_symbol_ids_are_still_accepted`</sub>
@@ -528,6 +532,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Contacts without a reference cannot be told apart, so the short is reported as undecided. <sub>`contacts_without_a_reference_are_undecided`</sub>
 - A supply shorted by the drawing does not keep another supply from being split. <sub>`supplies_are_examined_one_by_one`</sub>
 - Nodes are connected when wires and closed contacts join them, and separate otherwise. <sub>`connected_follows_wires_and_contacts`</sub>
+
+### derived
+
+- Inside the scope of a drawing, its connection table and project netlist are each made once and then reused. <sub>`tables_are_built_once_for_the_scoped_drawing`</sub>
+- A different drawing asked for inside the scope is computed afresh and never gets the remembered tables. <sub>`another_drawing_never_gets_the_remembered_tables`</sub>
+- Outside any scope, and after a scope that ended in a panic, every request builds its own table. <sub>`nothing_is_remembered_outside_a_scope`</sub>
+- The connection table and the netlist of the whole drawing are the same with and without the scope. <sub>`scoped_results_match_unscoped_ones`</sub>
 
 ### Frame templates (plot frames)
 
@@ -3332,6 +3343,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Duplicating a symbol returns a draft with a free id and a "copy" name; nothing is written until the draft is saved. <sub>`duplicating_a_symbol_returns_a_draft_that_is_not_saved_yet`</sub>
 - Duplicating a symbol that does not exist answers with an error instead of an empty symbol. <sub>`duplicating_an_unknown_symbol_is_an_error`</sub>
 - A broken file in the symbols folder never stops the listing: the good symbols still load and the broken file is reported with its path and reason. <sub>`a_broken_file_in_the_symbols_folder_is_reported_by_the_api`</sub>
+- Editing a user symbol's file outside the app changes the next netlist, even though the drawing itself has not changed. <sub>`editing_a_symbol_file_is_not_hidden_by_remembered_results`</sub>
 
 ### Start templates (REST)
 
@@ -6275,6 +6287,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - swaps the selected terminals with one update_entity that writes the swapped attribute and keeps the selection <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - drops the swapped attribute when every swapped terminal is swapped back <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - carries whether each row is swapped, treating a missing flag as not swapped <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
+- keeps the chart asked for last when an earlier answer arrives later <sub>`terminal editor with answers that arrive out of order`</sub>
+- drops the findings of a check that the drawing has moved past <sub>`terminal editor with answers that arrive out of order`</sub>
 
 ### toasts
 
