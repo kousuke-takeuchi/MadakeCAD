@@ -3149,6 +3149,44 @@ mod tests {
         assert_eq!(ys, vec![285.0, 285.0, 10.0, 10.0]);
     }
 
+    /// A DXF written from a panel layout sheet at 1:5 keeps real sizes, so importing it gives a schematic sheet without a scale whose drawing is larger than A0, with a warning.
+    /// 尺度1:5の盤レイアウトシートから書き出したDXFは実寸のままなので、読み込むと尺度のない回路図シートになり、図がA0より大きいことを警告する。
+    #[test]
+    fn a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale() {
+        let mut sheet = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, madake_base::model::SheetKind::Panel);
+        sheet.scale = 5;
+        let note = TextEntity {
+            id: Uuid::new_v4(),
+            at: Point::new(2000.0, 1400.0),
+            text: "NOTE".into(),
+            height: 3.0,
+            rotation: 0,
+            anchor: madake_base::model::TextAnchor::Start,
+            bold: false,
+            color: None,
+            leader_to: None,
+            spacing: None,
+            stretch: None,
+        };
+        sheet.entities.insert(note.id, Entity::Text(note));
+        let mut project = Project::new("t");
+        project.sheets = vec![sheet];
+        let (dxf, _) = project_sheet_to_dxf(&project, project.sheets[0].id, &[]).unwrap();
+
+        let (back, report) = import_dxf(&dxf, "P", &DxfImportOptions::default()).unwrap();
+
+        let back = &back.sheets[0];
+        assert!(!back.is_panel());
+        assert_eq!(back.scale_factor(), 1.0);
+        assert_eq!(back.size, PaperSize::A0);
+        assert!(report.warnings.iter().any(|w| w.contains("A0を超える")), "{:?}", report.warnings);
+        let at = back.entities.values().find_map(|e| match e {
+            Entity::Text(t) => Some(t.at),
+            _ => None,
+        });
+        assert_eq!(at, Some(Point::new(2000.0, 1400.0)));
+    }
+
     /// Shapes, the wire part legend and the panel layout entities are exported too, each on its own layer (SHAPES / ANNOTATION / PANEL), and the export report counts what was written per kind.
     /// 図形・電線品番凡例・盤レイアウトのエンティティもそれぞれのレイヤ(SHAPES / ANNOTATION / PANEL)へ書き出され、書き出し結果の内訳が種別ごとの件数を返す。
     #[test]

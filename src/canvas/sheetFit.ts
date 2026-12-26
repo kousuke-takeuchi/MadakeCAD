@@ -43,8 +43,10 @@ export function panelMisfit(
 ): Misfit | null {
   if (sheet.kind !== "panel") return null;
   const outlines = only ? [only] : panelOutlines(sheet);
-  const outside = outlines.find((o) => !outlineFits(sheet, frame, o, scale));
-  if (!outside) return null;
-  const fitting = SHEET_SCALES.filter((s) => outlines.every((o) => outlineFits(sheet, frame, o, s)));
+  const misfitAt = (s: number) => outlines.find((o) => !outlineFits(sheet, frame, o, s));
+  if (!misfitAt(scale)) return null;
+  const fitting = SHEET_SCALES.filter((s) => !misfitAt(s));
+  // どの尺度でも収まらないときは、その原因の盤枠 (最大の分母でも収まらないもの) を知らせる
+  const outside = misfitAt(fitting.length ? scale : Math.max(...SHEET_SCALES))!;
   return { w: outside.w, h: outside.h, fitting };
 }

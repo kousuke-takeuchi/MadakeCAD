@@ -4,12 +4,9 @@
 // 選んだ図枠を当てて描く。図枠そのものが主題なので回路・グリッドは隠す。
 // 値が空になる表題欄の欄には、そこへ何が入るかを`{バインド}`の青字で重ねる。
 import { onMounted, ref, watch } from "vue";
-import { renderSheet } from "../canvas/renderer";
+import { drawFramePreview } from "../canvas/framePreview";
 import { withSystemFont } from "../canvas/strokeFont";
-import { bindOverlays, paperSizeMm, type BindContext, type FrameTemplate } from "../canvas/frameTemplate";
-import { theme } from "../canvas/theme";
-import { VIEW_CLASSES, type ViewClass } from "../canvas/viewClasses";
-import { Viewport } from "../canvas/viewport";
+import type { BindContext, FrameTemplate } from "../canvas/frameTemplate";
 import type { Sheet } from "../ipc";
 
 const props = withDefaults(
@@ -27,11 +24,6 @@ const props = withDefaults(
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 
-/** 図枠以外の表示クラス (プレビューでは隠す)。 */
-const HIDDEN: ReadonlySet<ViewClass> = new Set(
-  VIEW_CLASSES.map((v) => v.id).filter((id) => id !== "frame"),
-);
-
 // プレビューはプロジェクトの書体 (ストロークフォント) を使わずシステムの書体で描く (spec)
 function draw() {
   withSystemFont(drawPreview);
@@ -40,28 +32,9 @@ function draw() {
 function drawPreview() {
   const ctx = canvasRef.value?.getContext("2d");
   if (!ctx) return;
-  const { w, h } = paperSizeMm(props.sheet);
-  const vp = new Viewport();
-  vp.fit(w, h, props.width, props.height, 14);
-  renderSheet(ctx, props.sheet, [], vp, {
-    selection: new Set(),
-    cursor: null,
-    hidden: HIDDEN,
-    frame: props.template,
-    bind: props.bind,
-  });
-
-  // 空欄に入るバインドを青字で重ねる (値が入っている欄には重ねない)
   const mono =
     getComputedStyle(document.documentElement).getPropertyValue("--mono-font").trim() || "monospace";
-  ctx.fillStyle = theme.bindPlaceholder;
-  for (const o of bindOverlays(props.sheet, props.template, props.bind)) {
-    const p = vp.toScreen({ x: o.x, y: o.y });
-    ctx.textAlign = o.align === "middle" ? "center" : o.align === "end" ? "right" : "left";
-    ctx.font = `${Math.max(8, o.size * vp.scale)}px ${mono}`;
-    ctx.fillText(o.text, p.x, p.y);
-  }
-  ctx.textAlign = "left";
+  drawFramePreview(ctx, props, mono);
 }
 
 onMounted(draw);

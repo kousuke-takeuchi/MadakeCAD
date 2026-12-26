@@ -172,7 +172,7 @@ function syncToolCalls() {
   for (const { color, calls } of runningTurns()) {
     for (const call of calls) {
       if (call.status === "running") {
-        overlay.noteToolStart(call.tool, call.input, { id: call.id, color });
+        overlay.noteToolStart(call.tool, call.input, { id: call.id, color, sheet: store.activeSheet });
       } else {
         overlay.noteToolFinish(call.id || call.tool);
       }
@@ -214,7 +214,7 @@ store.$onAction(({ name, args, after }) => {
       conversationColors: chat.conversationColors,
       variantConversationId: variants.conversationForSheet(store.activeSheetId),
     });
-    for (const { entity, color } of targets) overlay.noteEntityUpserted(entity, { color });
+    for (const { entity, color } of targets) overlay.noteEntityUpserted(entity, { color, sheet: store.activeSheet });
     startOverlayAnimation();
   });
 });

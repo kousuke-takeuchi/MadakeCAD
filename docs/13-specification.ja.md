@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5679仕様項目**。
+全6領域・**5687仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2158,6 +2158,7 @@
 - 盤レイアウトのシートや回路図シートのないプロジェクトは、計算の対象外です。 <sub>`a_panel_is_not_applicable_to_the_calculation`</sub>
 - 計算の状態は、理由の分類をプログラムで読める言葉にして画面へ渡します。 <sub>`the_state_is_written_with_its_cause`</sub>
 - 尺度1:5の盤レイアウトシートでは、用紙より大きい盤を描いても用紙の外の警告は出ない。 <sub>`a_scaled_panel_sheet_is_not_reported_outside_the_paper`</sub>
+- 尺度1:5の盤レイアウトシートの用紙の外の判定は、用紙の5倍の範囲を超えたところから始まり、文にもその大きさを書く。 <sub>`a_scaled_panel_sheet_reports_only_what_leaves_the_scaled_paper`</sub>
 
 ### wire_legend
 
@@ -2748,6 +2749,7 @@
 - シンボルブロックの図形はY反転したローカル座標で書かれ、弧は用紙座標の時計回りがDXFでは反時計回りになる分だけ角度を入れ替えて向きを保つ。 <sub>`block_graphics_are_y_flipped_and_arcs_keep_direction`</sub>
 - 図枠はFRAMEレイヤに出る: 外枠・ゾーン目盛の英字と数字・バインドを解決した表題欄のセル(図番・品名・改訂)。 <sub>`the_frame_and_title_block_go_to_the_frame_layer`</sub>
 - DXFの図枠の外枠は、辺ごとの余白に従う。 <sub>`the_dxf_border_follows_margins_per_side`</sub>
+- 尺度1:5の盤レイアウトシートから書き出したDXFは実寸のままなので、読み込むと尺度のない回路図シートになり、図がA0より大きいことを警告する。 <sub>`a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale`</sub>
 - 図形・電線品番凡例・盤レイアウトのエンティティもそれぞれのレイヤ(SHAPES / ANNOTATION / PANEL)へ書き出され、書き出し結果の内訳が種別ごとの件数を返す。 <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
 - 回転したブロックで左右のピン番号の文字が外形より下へはみ出すとき、DESC1 の属性は外形の下ではなく、いちばん下の番号の文字よりさらに下に置く。 <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
 - シンボル定義が見つからないシンボルは、黙って消えるのではなく書き出し結果の内訳で報告される。 <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
@@ -2779,6 +2781,8 @@
 - コネクタ接点は、同じ番号の左右2ピンつきで書き出され、読み戻すと参照記号と極の番号を持つ同じシンボルになり、極の番号はその後もピンの鍵のままである。 <sub>`a_connector_contact_round_trips_through_kicad`</sub>
 - KiCad書き出しの内訳は、書いた電気要素の件数と、まったく書かない種別(図形・電線品番凡例・盤レイアウト)を挙げるので、黙って落ちるものが無い。 <sub>`the_kicad_export_report_names_the_kinds_it_cannot_write`</sub>
 - シートを.kicad_schへ書き出して読み戻すと、用紙・表題欄・シンボル(種類・参照記号・型番・回転・ミラー)・配線・ジャンクション・ラベル・注記が保たれる。 <sub>`export_then_import_round_trips_the_sheet`</sub>
+- 尺度1:5の盤レイアウトシートの注記は、用紙上の位置と用紙上の文字の高さで書き出され、KiCadのページに収まる。 <sub>`a_note_on_a_scaled_panel_sheet_lands_at_its_place_on_the_page`</sub>
+- 尺度のある盤レイアウトシートからKiCadへ書き出すほかの要素 (配線・接続点・ラベル・線番・ハーネス境界・シンボル) も用紙上の位置になり、線番は配線の上に載る。 <sub>`every_exported_element_of_a_scaled_panel_sheet_is_placed_on_the_paper`</sub>
 - 折れ線で描いた配線は、セグメントごとに2点のKiCad wireとして書き出される。 <sub>`polyline_wires_are_split_into_segments`</sub>
 - シートで使うシンボルは図形とピンごとにlib_symbolsへ1回だけ埋め込まれ、KiCad側にライブラリが無くても開ける。 <sub>`used_symbols_are_embedded_in_lib_symbols`</sub>
 - ブロックは形ごとに別のlib_symbolになる(見本はMadakeCAD:block、他はblock_<ハッシュ>)。ピン番号つきで、塗りはKiCadの塗りになり、同じ形は1つを共有する。ピン表を読めないブロックは見本の箱にせず書けなかったものとして報告する。 <sub>`each_block_shape_is_its_own_kicad_lib_symbol`</sub>
@@ -3708,6 +3712,7 @@
 - 座標を持たないツールや不正なinputは領域を作らない <sub>`toolBox`</sub>
 - ワイヤは頂点列のbbox、シンボルは基準点±概寸で領域を作る <sub>`entityBox`</sub>
 - ジャンクション・テキスト・ネットラベルも領域を持つ <sub>`entityBox`</sub>
+- 尺度1:5の盤レイアウトシートでは、文字の領域も描画と同じ5倍の大きさになる <sub>`entityBox`</sub>
 - ツール開始でマージン込みの領域が表示される <sub>`AgentOverlay`</sub>
 - 領域を作らないツールは無視される <sub>`AgentOverlay`</sub>
 - 同一idの再通知では領域が重複しない <sub>`AgentOverlay`</sub>
@@ -3980,6 +3985,11 @@
 - 画像を作れない環境(テストやサーバー側)では、画像は無いものとして扱い、例外を出さない <sub>`frame logo images`</sub>
 - 初めての画像は読み込みを始めてnullを返し、読み込みが終わると再描画を頼み、次からはその画像を返す <sub>`frame logo images`</sub>
 - 読み込みに失敗した画像は、その後もnullのままで、再描画も読み直しも起きない <sub>`frame logo images`</sub>
+
+### framePreview
+
+- 尺度1:5の盤レイアウトシートでも、図枠全体が1:1と同じ大きさでプレビューに収まる <sub>`frame template preview`</sub>
+- 表題欄には、シートの尺度を表示する <sub>`frame template preview`</sub>
 
 ### 図枠テンプレートの配置計算 (キャンバス)
 
@@ -4352,6 +4362,7 @@
 - 図枠の内側に尺度を掛けた大きさに収まれば、何も知らせない <sub>`outline that does not fit the frame`</sub>
 - 収まらなければ、収まる尺度を大きく描ける順に挙げる <sub>`outline that does not fit the frame`</sub>
 - どの尺度でも収まらなければ、候補は空になる <sub>`outline that does not fit the frame`</sub>
+- どの尺度でも収まらない盤枠があるときは、いちばん小さく描く尺度でも収まらない盤枠を知らせる <sub>`outline that does not fit the frame`</sub>
 - 盤枠の無いシートと回路図シートは対象にしない <sub>`outline that does not fit the frame`</sub>
 
 ### sheets

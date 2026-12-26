@@ -135,6 +135,12 @@ describe("outline that does not fit the frame", () => {
     expect(misfit(undefined, 9000, 9000)?.fitting).toEqual([]);
   });
 
+  // ja: どの尺度でも収まらない盤枠があるときは、いちばん小さく描く尺度でも収まらない盤枠を知らせる
+  it("names the outline that does not fit even at the smallest drawing", () => {
+    const two = sheet(undefined, outline(600, 800), { ...outline(9000, 9000), id: "o2" } as Entity);
+    expect(panelMisfit(two, DEFAULT_FRAME_TEMPLATE)).toEqual({ w: 9000, h: 9000, fitting: [] });
+  });
+
   // ja: 盤枠の無いシートと回路図シートは対象にしない
   it("says nothing without an outline or on a schematic sheet", () => {
     expect(panelMisfit(sheet(), DEFAULT_FRAME_TEMPLATE)).toBeNull();

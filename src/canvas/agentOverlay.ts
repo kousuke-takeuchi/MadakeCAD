@@ -3,7 +3,8 @@
 // 「いま編集されている領域」を用紙座標(mm)で保持し、パルス表示用のパラメータを返す。
 // 描画はrenderer.tsが担当(このファイルはDOM/Canvas非依存の純ロジック)。
 
-import type { Entity, Patch, Point } from "../ipc";
+import type { Entity, Patch, Point, Sheet } from "../ipc";
+import { inSheetSize } from "./sheets";
 import { theme } from "./theme";
 
 /** 領域の外側に足すマージン (mm)。 */
@@ -59,6 +60,8 @@ export interface NoteOptions {
   now?: number;
   /** この編集を行った会話の色 (省略時は既定色)。 */
   color?: string;
+  /** 編集を表示するシート (文字の大きさを尺度に合わせる)。 */
+  sheet?: Sheet | null;
 }
 
 interface Entry {
@@ -124,8 +127,9 @@ function textWidthMm(text: string, heightMm: number): number {
   return Math.max(heightMm, text.length * heightMm * 0.6);
 }
 
-/** エンティティ1個の占有領域(マージンなし)。 */
-export function entityBox(entity: Entity): Box | null {
+/** エンティティ1個の占有領域(マージンなし)。`sheet`の尺度で、描画と同じ文字の大きさにする。 */
+export function entityBox(drawn: Entity, sheet?: Sheet | null): Box | null {
+  const entity = inSheetSize(sheet, drawn);
   switch (entity.kind) {
     case "symbol":
       return around(entity.at, SYMBOL_EXTENT_MM);
@@ -173,7 +177,7 @@ function shortName(tool: string): string {
  * ツール呼び出しのinputから対象領域(マージンなし)を求める。
  * 座標を持たないツール(get_netlist / export_* / undo等)はnullを返し、領域を作らない。
  */
-export function toolBox(tool: string, input: unknown): Box | null {
+export function toolBox(tool: string, input: unknown, sheet?: Sheet | null): Box | null {
   const p = rec(input);
   switch (shortName(tool)) {
     case "place_symbol": {
@@ -184,11 +188,11 @@ export function toolBox(tool: string, input: unknown): Box | null {
       return pointsBox(p.points);
     case "add_entity":
     case "update_entity":
-      return commandBox(p);
+      return commandBox(p, sheet);
     case "execute_commands": {
       const commands = Array.isArray(p.commands) ? p.commands : [];
       let acc: Box | null = null;
-      for (const c of commands) acc = unionBox(acc, commandBox(rec(c)));
+      for (const c of commands) acc = unionBox(acc, commandBox(rec(c), sheet));
       return acc;
     }
     default:
@@ -197,14 +201,14 @@ export function toolBox(tool: string, input: unknown): Box | null {
 }
 
 /** Command 1個(add_entity / update_entity)の対象領域。座標が読めないものはnull。 */
-function commandBox(command: Record<string, unknown>): Box | null {
+function commandBox(command: Record<string, unknown>, sheet?: Sheet | null): Box | null {
   const type = typeof command.type === "string" ? command.type : "";
   if (type && type !== "add_entity" && type !== "update_entity") return null;
   const entity = command.entity;
   if (!entity || typeof entity !== "object") return null;
   const e = entity as Entity;
   if (typeof e.kind !== "string") return null;
-  return entityBox(e);
+  return entityBox(e, sheet);
 }
 
 // ---------------------------------------------------------------------------
@@ -218,7 +222,7 @@ export class AgentOverlay {
   /** ツール呼び出しの開始。完了(noteToolFinish)まで進行中として表示する。 */
   noteToolStart(tool: string, input: unknown, opts: NoteOptions = {}): void {
     const now = opts.now ?? Date.now();
-    const raw = toolBox(tool, input);
+    const raw = toolBox(tool, input, opts.sheet);
     if (!raw) return;
     const key = `tool:${opts.id || `${tool}#${++this.seq}`}`;
     const existing = this.entries.get(key);
@@ -258,7 +262,7 @@ export class AgentOverlay {
   /** doc:patchのentity_upsert。届いた時点で確定した編集なのでHOLD_MSだけ残す。 */
   noteEntityUpserted(entity: Entity, opts: NoteOptions = {}): void {
     const now = opts.now ?? Date.now();
-    const raw = entityBox(entity);
+    const raw = entityBox(entity, opts.sheet);
     if (!raw) return;
     const key = `entity:${entity.id}`;
     const existing = this.entries.get(key);
