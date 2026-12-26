@@ -1903,6 +1903,7 @@
         "wire_ampacity": "Le courant dépasse l'intensité admissible du fil.",
         "wire_unchecked": "L'intensité admissible d'un fil n'a pas pu être vérifiée.",
         "unreadable_value": "Une valeur assignée est illisible.",
+        "not_judged": "Certaines vérifications n’ont pas été effectuées.",
         "contacts_unstable": "L’état des contacts ne se stabilise pas."
       }
     },

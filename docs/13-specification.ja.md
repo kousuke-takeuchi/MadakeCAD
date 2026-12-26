@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5534仕様項目**。
+全6領域・**5550仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1016,12 +1016,26 @@
 - 空欄の属性は指摘しません。 <sub>`an_empty_attribute_is_not_reported`</sub>
 - 負の電流は指摘します。そのままでは電流が未入力の負荷として計算されるためです。 <sub>`a_negative_current_is_reported`</sub>
 - 電圧・抵抗・効率も負の値なら同じように指摘し、0 は指摘しません。 <sub>`other_negative_ratings_are_reported`</sub>
-- 変換器の値から出力電圧を読み取れないときは、回路計算をしないことを知らせます。 <sub>`an_unreadable_converter_value_is_reported`</sub>
+- 変換器の値から出力電圧を読み取れないときは、その回路を計算しないことを知らせます。 <sub>`an_unreadable_converter_value_is_reported`</sub>
 - 属性 voltage が入力された電源では、値の文字は確かめません。 <sub>`a_source_with_a_voltage_attribute_ignores_its_value`</sub>
 - 接頭語の p、n、G も読み取ります。 <sub>`pico_nano_and_giga_prefixes_are_converted`</sub>
 - 値の欄に電流が2つある負荷は指摘します。指摘しないと、理由を示さずに計算から外れるためです。 <sub>`a_load_value_with_two_currents_is_reported`</sub>
 - 効率や内部抵抗が読み取れないと回路計算を止めます。限度の値が読み取れなくても計算は止めません。 <sub>`only_values_of_the_calculation_block_it`</sub>
 - 計算の前提に、使っている許容電流表の名前を示します。 <sub>`the_ampacity_table_is_named`</sub>
+- 電源や変換器の「AC100V/DC24V」は、交流の入力と並ぶ直流の電圧が1つだけなので、出力 24V と読み取ります。 <sub>`an_ac_input_and_one_dc_output_give_the_output`</sub>
+- 「AC100-240V/DC24V 5A」は出力 24V と読み取り、入力の範囲は電圧として使いません。 <sub>`an_ac_input_range_does_not_hide_the_dc_output`</sub>
+- 「DC24V 5A」は、電源では 24V、ヒューズと負荷では 5A と読み取ります。 <sub>`a_dc_voltage_with_a_current_is_read_for_each_part`</sub>
+- 変換器の「AC200V」は入力の電圧なので、出力の電圧としては読み取りません。 <sub>`an_ac_voltage_alone_is_not_a_converter_output`</sub>
+- 「24V 5W」は、電源では 24V、負荷では約 0.21A と読み取ります。 <sub>`a_voltage_with_a_power_is_read_for_each_part`</sub>
+- 「RLY-24V」のような型番からは、電圧も電流も読み取りません。 <sub>`a_part_number_gives_no_value_for_any_part`</sub>
+- どちらが出力か分からない2つの電圧は、読み取りません。 <sub>`an_unclear_pair_of_voltages_is_not_read`</sub>
+- 遮断器の「3P 20A」「2P1E 30AF/20AT」は定格 20A と読み取り、フレームの大きさ (AF) は使いません。 <sub>`a_breaker_rating_is_the_trip_and_not_the_frame`</sub>
+- 値の前後に続けて日本語が書かれていても、値を読み取ります。 <sub>`japanese_words_beside_a_value_do_not_matter`</sub>
+- ㎟ や ㎃ のような1文字の単位は、mm2 や mA と同じように読み取ります。 <sub>`single_character_units_are_read`</sub>
+- 形の違う横線で書いた負の符号や範囲も、半角のハイフンと同じに扱います。 <sub>`other_dashes_are_hyphens`</sub>
+- 出力電圧が未入力の変換器は指摘し、仮の電圧では計算しません。 <sub>`a_converter_without_an_output_voltage_is_reported`</sub>
+- 0 より大きく 1 以下でない効率は指摘し、回路計算をしません。 <sub>`an_impossible_efficiency_is_reported`</sub>
+- 値の欄に電流が2つあるヒューズと、負の電流のヒューズは指摘します。 <sub>`a_fuse_value_with_two_or_negative_currents_is_reported`</sub>
 
 ### relay_xref
 
@@ -1268,7 +1282,9 @@
 - 太さの許容電流を超えて流れる電線はエラーになる。許容電流の表の範囲外の電線は判定せず、情報で知らせる。 <sub>`wire_currents_are_checked_against_their_size`</sub>
 - シミュレーションの条件はどの項目も省略して送れる。空のオブジェクトは「図面のまま」を意味する。 <sub>`simulation_options_default_to_the_drawing_as_it_is`</sub>
 - 絶縁された変換器の出力 (帰路が入力側とつながっていない) は負極を接地の基準にするので、ネットは浮いた値でなく 0V と 12V になり、結果にもそう書かれる。 <sub>`an_isolated_converter_output_is_referenced_to_ground`</sub>
-- eta の無い変換器は効率 90% で計算し、0〜1 の外の eta も注意を出して 90% にする。 <sub>`a_converter_without_a_valid_efficiency_uses_ninety_percent`</sub>
+- eta の無い変換器は効率 90% で計算し、計算の前提でそのことを示します。 <sub>`a_converter_without_an_efficiency_uses_ninety_percent`</sub>
+- 効率が 0〜1 の範囲にない変換器と、出力電圧が未入力の変換器は、シミュレーションしません。 <sub>`a_converter_with_unusable_values_stops_the_simulation`</sub>
+- 電流が流れるヒューズの定格が未入力のときは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_listed_as_not_judged`</sub>
 - ヒューズの役割の部品を開路にすると (切れたヒューズ・切ったブレーカー)、負荷の電流は止まる。 <sub>`opening_a_fuse_role_part_cuts_the_current`</sub>
 - 置き換えは、同じ参照記号を持つ全ての部品に効く (例: 離して描いたリレーのコイルと接点)。 <sub>`an_override_reaches_every_part_with_the_reference`</sub>
 - 同梱の battery の電圧も置き換えられる (属性 voltage)。例: 残量が少ないときの電圧で計算する。 <sub>`the_built_in_battery_voltage_can_be_overridden`</sub>

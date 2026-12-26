@@ -35,6 +35,7 @@ pub enum SimError {
 pub const ASSUMPTIONS: &[&str] = &[
     "直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。",
     "電流 (属性 current_a、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。",
+    "電圧が未入力の電源は 24V、効率が未入力の変換器は 90% として計算しています。",
     "突入電流と始動電流は計算していません。",
     "ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。",
     crate::rating::AMPACITY_NOTE,
@@ -757,6 +758,11 @@ fn findings(
                     push("sim.fuse_rating", Severity::Warning, amps, rating,
                         format!("{label}: 電流 {amps:.2}A がヒューズ定格 {rating}A を超えています"));
                 }
+            } else if opts.fuse_rating_missing(s) {
+                let amps = max_of(els, &|k| matches!(k, ElementKind::Bridge));
+                if amps > 1e-6 {
+                    push("sim.not_judged", Severity::Info, amps, 0.0, crate::rating::no_fuse_rating_message(label));
+                }
             }
         }
         // ピン定格: 同じ番号の貫通・導通の橋を流れる電流
@@ -1363,16 +1369,36 @@ mod tests {
         assert!(amps(&r, "U1") > 1000.0, "{:?}", r.components);
     }
 
-    /// A converter without eta uses 90 % efficiency, and an eta outside 0 to 1 also falls back to 90 % with a warning.
-    /// eta の無い変換器は効率 90% で計算し、0〜1 の外の eta も注意を出して 90% にする。
+    /// A converter without eta uses 90 % efficiency, and the assumptions say so.
+    /// eta の無い変換器は効率 90% で計算し、計算の前提でそのことを示します。
     #[test]
-    fn a_converter_without_a_valid_efficiency_uses_ninety_percent() {
+    fn a_converter_without_an_efficiency_uses_ninety_percent() {
         // 12V × 4A / (0.9 × 24V) = 2.22A
         let Some(r) = run(&converter_sheet(&[("v_out", "12")]), &SimOptions::default()) else { return };
         assert!((amps(&r, "BT1") - 2.222).abs() < 0.02, "{:?}", r.components);
-        let Some(r) = run(&converter_sheet(&[("v_out", "12"), ("eta", "85")]), &SimOptions::default()) else { return };
-        assert!((amps(&r, "BT1") - 2.222).abs() < 0.02, "{:?}", r.components);
-        assert!(r.warnings.iter().any(|w| w.contains("eta=85")), "{:?}", r.warnings);
+        assert!(r.assumptions.iter().any(|a| a.contains("効率が未入力の変換器は 90%")), "{:?}", r.assumptions);
+    }
+
+    /// A converter with an efficiency outside 0 to 1, or without an output voltage, is not simulated.
+    /// 効率が 0〜1 の範囲にない変換器と、出力電圧が未入力の変換器は、シミュレーションしません。
+    #[test]
+    fn a_converter_with_unusable_values_stops_the_simulation() {
+        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        for (attrs, text) in [(vec![("v_out", "12"), ("eta", "85")], "eta の値「85」"), (vec![], "出力電圧が未入力")] {
+            let err = simulate_op_opts_with(&exe, &converter_sheet(&attrs), &role_defs(), &SimOptions::default()).unwrap_err();
+            assert!(err.to_string().contains(text), "{err}");
+        }
+    }
+
+    /// A fuse that carries current but has no rating is listed as not judged.
+    /// 電流が流れるヒューズの定格が未入力のときは、判定していないことを知らせます。
+    #[test]
+    fn a_fuse_without_a_rating_is_listed_as_not_judged() {
+        let sheet = role_series(&[("voltage", "24")], &[], &[("current_a", "2")]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.not_judged").expect("not judged finding");
+        assert_eq!((f.severity, f.reference.as_str()), (Severity::Info, "F1"));
+        assert_eq!(f.message, "F1: 定格電流が未入力のため、ヒューズの定格は判定していません。属性 rating_a に定格電流を入力してください");
     }
 
     /// Opening a part with the fuse role (a blown fuse or an open breaker) cuts the load current.

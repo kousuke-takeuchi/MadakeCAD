@@ -376,6 +376,7 @@ fn is_unevaluated(code: &str) -> bool {
             | "elec.load_not_energized"
             | "elec.device_excluded"
             | "sim.wire_unchecked"
+            | "sim.not_judged"
     )
 }
 
@@ -1248,6 +1249,7 @@ mod tests {
             "elec.load_not_energized",
             "elec.device_excluded",
             "sim.wire_unchecked",
+            "sim.not_judged",
         ];
         for solve in [json!({"state": "solved"}), json!({"state": "not_run", "reason": "r", "cause": "no_source"})] {
             for code in codes {

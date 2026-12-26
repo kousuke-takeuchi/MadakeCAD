@@ -20,7 +20,7 @@ describe("finding severity", () => {
     for (const code of [
       "elec.not_evaluated", "elec.wire_unchecked", "elec.voltage_drop_unevaluated", "elec.voltage_drop_unevaluated_load",
       "elec.no_current_attr", "elec.not_judged", "elec.load_not_energized", "elec.device_excluded",
-      "sim.wire_unchecked",
+      "sim.wire_unchecked", "sim.not_judged",
     ]) {
       expect(isUnevaluated(code), code).toBe(true);
     }

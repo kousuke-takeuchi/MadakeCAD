@@ -1903,6 +1903,7 @@
         "wire_ampacity": "電流が電線の許容電流を超えています。",
         "wire_unchecked": "許容電流を判定できない電線があります。",
         "unreadable_value": "定格の値を読み取れません。",
+        "not_judged": "判定できなかった項目があります。",
         "contacts_unstable": "接点の状態が定まりません。"
       }
     },

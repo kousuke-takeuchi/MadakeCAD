@@ -3925,7 +3925,7 @@ mod tests {
             assert_eq!((found[0].severity, &found[0].entity_ids), (Severity::Error, &vec![id]));
             assert_eq!(
                 found[0].message,
-                "BT1: 値「FA-2015」から電源電圧を読み取れないため、回路計算をしていません。属性 voltage に電圧を入力してください"
+                "BT1: 値「FA-2015」から電源電圧を読み取れないため、この部品がある回路を計算していません。属性 voltage に電圧を入力してください"
             );
             assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Deck, .. }), "{:?}", r.solve);
             assert_eq!(with_code(&r, "elec.solve_failed").len(), 1);
