@@ -104,8 +104,6 @@ enum ShareClass {
 
 #[derive(Debug, Clone, Default)]
 struct Info {
-    /// 定義が見つかった (無ければ分け合えるか分からない)。
-    known: bool,
     net_mark: bool,
     through: bool,
     category: String,
@@ -130,7 +128,6 @@ impl Defs {
             return info.clone();
         }
         let of = |d: &SymbolDef| Info {
-            known: true,
             net_mark: d.is_net_mark(),
             through: d.through,
             category: d.category.clone(),
@@ -201,10 +198,6 @@ impl Defs {
                 _ => DeviceKind::General,
             }
         }
-    }
-
-    fn known(&mut self, s: &SymbolInstance) -> bool {
-        crate::block::is_view(s) || self.info(&s.symbol_id).known
     }
 
     /// これらのシンボルが1台の機器を分け合えるか。
@@ -311,6 +304,10 @@ impl<'a> Table<'a> {
         self.project.sheets[loc.0].is_variant()
     }
 
+    fn has_real(&self, id: DeviceId) -> bool {
+        self.occupants.get(&id).into_iter().flatten().any(|l| !self.is_variant(*l))
+    }
+
     /// 機器を描いている、整え案でないシートのシンボル。
     fn real(&self, id: DeviceId) -> Vec<Loc> {
         self.occupants.get(&id).into_iter().flatten().copied().filter(|l| !self.is_variant(*l)).collect()
@@ -384,12 +381,6 @@ impl<'a> Table<'a> {
             if kind != Some(family(self.defs.kind(symbol(project, *first)))) {
                 return false;
             }
-        } else {
-            // 定義の無いシンボル (この端末に無い利用者のシンボル) は、既に入っているものとして扱う
-            all.retain(|loc| self.defs.known(symbol(project, *loc)));
-            if all.is_empty() {
-                return false;
-            }
         }
         all.extend(new);
         let all: Vec<&SymbolInstance> = all.iter().map(|loc| symbol(project, *loc)).collect();
@@ -398,8 +389,15 @@ impl<'a> Table<'a> {
 
     /// タグが`tag`で`members`を受け入れられる機器 (`prefer`を先に調べる)。
     fn find(&mut self, tag: &str, members: &[Loc], prefer: &[DeviceId]) -> Option<DeviceId> {
-        let candidates: Vec<DeviceId> =
-            prefer.iter().chain(self.by_tag.get(tag).into_iter().flatten()).copied().collect();
+        // 分け合えないシンボルは空いている機器にしか入らない。先に外す (同じ参照記号が多い図面で効く)
+        let single = !members.iter().all(|l| self.is_variant(*l))
+            && self.defs.class(symbol(self.project, members[0])) == ShareClass::Single;
+        let candidates: Vec<DeviceId> = prefer
+            .iter()
+            .chain(self.by_tag.get(tag).into_iter().flatten())
+            .copied()
+            .filter(|id| !single || !self.has_real(*id))
+            .collect();
         candidates
             .into_iter()
             .find(|id| self.tag_matches(*id, tag) && !self.vacated.contains(id) && self.accepts(*id, members))
@@ -805,7 +803,7 @@ fn relink(table: &mut Table, changes: &[Change]) {
     undecided.sort_by_key(|(_, _, stays, ..)| !stays);
     let left: BTreeSet<DeviceId> = changes.iter().filter_map(|c| c.old.as_ref()?.device).collect();
     for (loc, id, stays, from, tag) in undecided {
-        if table.accepts(id, &[loc]) && (stays || !left.contains(&id) || !table.real(id).is_empty()) {
+        if table.accepts(id, &[loc]) && (stays || !left.contains(&id) || table.has_real(id)) {
             table.link(loc, Some(id));
         } else {
             moving.entry((from, tag)).or_default().push(loc);
@@ -813,7 +811,7 @@ fn relink(table: &mut Table, changes: &[Change]) {
     }
     table.vacated = left
         .into_iter()
-        .filter(|id| table.project.devices.contains_key(id) && table.real(*id).is_empty())
+        .filter(|id| table.project.devices.contains_key(id) && !table.has_real(*id))
         .collect();
 
     // 2. 参照記号の変わったシンボル。コイルのある組が機器を引き継ぐように先にする
@@ -828,7 +826,7 @@ fn relink(table: &mut Table, changes: &[Change]) {
     for ((from, tag), members) in moving {
         let own = from.filter(|d| table.vacated.contains(d) && !members.iter().all(|l| table.is_variant(*l)));
         // 部品だけを残した機器には、機器ごと改名したシンボルを入れない (別の部品の型番が付く)
-        let joined = table.find(&tag, &members, &[]).filter(|id| own.is_none() || !table.real(*id).is_empty());
+        let joined = table.find(&tag, &members, &[]).filter(|id| own.is_none() || table.has_real(*id));
         if let Some(id) = joined {
             members.iter().for_each(|loc| table.link(*loc, Some(id)));
         } else if let Some(id) = own {
@@ -1041,7 +1039,9 @@ fn join_each(table: &mut Table, tag: &str, members: &[Loc]) {
     for loc in order {
         let id = table.find(tag, &[loc], &chosen).unwrap_or_else(|| table.create(tag, loc));
         table.link(loc, Some(id));
-        chosen.push(id);
+        if !chosen.contains(&id) {
+            chosen.push(id);
+        }
     }
 }
 
