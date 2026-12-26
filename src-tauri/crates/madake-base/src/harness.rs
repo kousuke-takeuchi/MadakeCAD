@@ -55,14 +55,14 @@ pub fn harnesses(sheet: &Sheet) -> impl Iterator<Item = &Harness> {
 
 /// ワイヤが所属するハーネス。入れ子の囲みでは最も小さい (内側の) ハーネスを選ぶ。
 pub fn harness_of_wire<'a>(sheet: &'a Sheet, wire: &Wire) -> Option<&'a Harness> {
-    harnesses(sheet)
-        .filter(|h| contains_wire(h, wire))
-        .min_by(|a, b| {
-            area(a)
-                .partial_cmp(&area(b))
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.id.cmp(&b.id))
-        })
+    innermost(&harnesses(sheet).collect::<Vec<_>>(), wire)
+}
+
+/// `list` のうちワイヤが所属する一番小さい囲み。多くの配線を調べる側が、囲みを一度だけ集めて使う。
+pub(crate) fn innermost<'a>(list: &[&'a Harness], wire: &Wire) -> Option<&'a Harness> {
+    list.iter().copied().filter(|h| contains_wire(h, wire)).min_by(|a, b| {
+        area(a).partial_cmp(&area(b)).unwrap_or(std::cmp::Ordering::Equal).then(a.id.cmp(&b.id))
+    })
 }
 
 /// ワイヤが所属するハーネスの名前 (所属しない・名前が空なら空文字)。電線リストの列に使う。
