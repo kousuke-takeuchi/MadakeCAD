@@ -1,5 +1,5 @@
-// ブロックのピンのコネクタの絵 (Rust側 madake-core/src/connector.rs と対。同じ数・同じ順)。
-// 両者が同じ形を返すことは src-tauri/crates/madake-core/tests/golden/connector-blocks.json で突き合わせる
+// ブロックのピンのコネクタの絵 (Rust側 madake-base/src/connector.rs と対。同じ数・同じ順)。
+// 両者が同じ形を返すことは src-tauri/crates/madake-base/tests/golden/connector-blocks.json で突き合わせる
 // (dynamicSymbol.test.ts)。型だけを dynamicSymbol.ts から読むので、実行時の循環importは無い。
 
 import type { Point, Primitive } from "../ipc";

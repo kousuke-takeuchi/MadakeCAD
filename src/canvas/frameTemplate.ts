@@ -1,5 +1,5 @@
 // 図枠テンプレート (プロットフレーム、M4仕様 §9) のレイアウト計算。
-// Rust側 `madake-core/src/frame_template.rs` + `svg.rs` と同一ルールであること
+// Rust側 `madake-base/src/frame_template.rs` + `svg.rs` と同一ルールであること
 // (キャンバスと印刷出力が同じ図枠になる)。
 //
 // テンプレートの実体はJSON (`src-tauri/resources/frame_templates/*.json`)。

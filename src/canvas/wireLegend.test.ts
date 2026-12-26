@@ -1,5 +1,5 @@
 // 電線品番凡例ブロック (G9残) の幾何計算の仕様。
-// Rust側 madake-core/src/wire_legend.rs と同じ数式で、キャンバスとSVG出力の見た目を一致させる。
+// Rust側 madake-base/src/wire_legend.rs と同じ数式で、キャンバスとSVG出力の見た目を一致させる。
 import { describe, expect, it } from "vitest";
 
 import type { Entity, Sheet, Wire, WireLegend, WirePart } from "../ipc";

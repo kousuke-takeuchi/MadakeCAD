@@ -1,4 +1,4 @@
-// Rust側 madake-core/src/symbol.rs の dynamic_symbol と同一座標を返すことを検証する。
+// Rust側 madake-base/src/symbol.rs の dynamic_symbol と同一座標を返すことを検証する。
 import { describe, expect, it } from "vitest";
 
 import type { SymbolDef, SymbolInstance } from "../ipc";
@@ -22,8 +22,8 @@ import {
 import { symbolTopY } from "./renderer";
 import { FUNCTION_LABEL_FONT, functionLabelFallbackAt, LABEL_FONT, REF_LABEL_DY, VALUE_LABEL_DY } from "./textStyle";
 import { textWidthMm } from "./textWidth";
-import golden from "../../src-tauri/crates/madake-core/tests/golden/connector-blocks.json";
-import fineGolden from "../../src-tauri/crates/madake-core/tests/golden/fine-blocks.json";
+import golden from "../../src-tauri/crates/madake-base/tests/golden/connector-blocks.json";
+import fineGolden from "../../src-tauri/crates/madake-base/tests/golden/fine-blocks.json";
 
 describe("dynamicSymbol", () => {
   // ja: connector_2pは旧静的定義と同一のピン座標を持つ
@@ -204,7 +204,7 @@ describe("resolveSymbolDef", () => {
   });
 });
 
-// Rust側 madake-core/src/block.rs と同一座標を返すことを検証する。
+// Rust側 madake-base/src/block.rs と同一座標を返すことを検証する。
 describe("blockSymbol", () => {
   const SAMPLE =
     '{"left":[{"no":"IN1","name":"入力1"},{"no":"IN2","name":"入力2"}],"right":[{"no":"OUT1","name":"出力1"}]}';

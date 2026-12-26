@@ -1,5 +1,5 @@
 // 参照記号・型番の置き場所を部品ごとに決める属性 `caption_layout`。
-// Rust 側 madake-core/src/caption.rs と同じ規則: JSON `{"ref": {...}, "value": {...}}`、
+// Rust 側 madake-base/src/caption.rs と同じ規則: JSON `{"ref": {...}, "value": {...}}`、
 // 行は x / y (配置点からのずれ mm、用紙の向き。y はベースライン)、h (文字サイズ)、anchor、hide。
 
 export const CAPTION_LAYOUT_ATTR = "caption_layout";

@@ -1,5 +1,5 @@
 // 2D盤レイアウトの幾何計算の仕様 (docs/internal/specs/m4-industrial-core.md §8)。
-// Rust側 madake-core/src/panel.rs と同じ数式で、キャンバスとSVG出力の見た目を一致させる。
+// Rust側 madake-base/src/panel.rs と同じ数式で、キャンバスとSVG出力の見た目を一致させる。
 import { describe, expect, it } from "vitest";
 
 import type { DinRail, Duct, Entity, Footprint, PanelOutline, Sheet } from "../ipc";

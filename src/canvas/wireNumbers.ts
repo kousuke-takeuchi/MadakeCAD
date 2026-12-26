@@ -1,4 +1,4 @@
-// 線番テキストの配置計算 (IEC 62491)。Rust側 madake-core/src/svg.rs の
+// 線番テキストの配置計算 (IEC 62491)。Rust側 madake-base/src/svg.rs の
 // render_wire_numbers と同一ルール: ネットごとに最も長い線分の中点へ1回だけ置き、
 // 横向きの線分なら上へ、縦向きなら左へ 2.5mm (グリッドピッチ) 離す。
 //

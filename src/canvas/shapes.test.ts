@@ -1,5 +1,5 @@
 // 図形 (G10) の幾何・当たり判定・コマンド組み立ての仕様テスト。
-// Rust側 madake-core/src/shape.rs と同じルールであることを画面側でも固定する。
+// Rust側 madake-base/src/shape.rs と同じルールであることを画面側でも固定する。
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));

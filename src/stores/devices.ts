@@ -1,6 +1,6 @@
 // デバイスナビゲータ (左パネル「デバイス」タブ, spec §10) の状態。
 //
-// ツリーの中身はRust側 (madake-core/src/search.rs の `device_tree`) が作る。ここは
+// ツリーの中身はRust側 (madake-base/src/search.rs の `device_tree`) が作る。ここは
 // 「読み込み・折りたたみ・選択行・削除」だけを持つ。削除もCommandエンジン経由なので
 // Cmd+Zで戻せる (アーキテクチャの絶対原則)。
 
