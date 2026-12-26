@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::{Command, EditOrigin, Engine, Patch};
-use crate::connection::{connection_table, ConnectionTable};
+use crate::connection::{shown_with_table, ConnectionTable};
 use crate::geometry::Point;
 use crate::model::{
     Entity, EntityId, Junction, NetLabel, Orientation, PaperSize, PlcAssignment, Project, Sheet,
@@ -306,13 +306,18 @@ pub fn assigned_module_refs(project: &Project) -> Vec<String> {
 /// 同じモジュールが複数のシートに描かれていることがある (I/O図面を生成すると元のシートと
 /// 生成したページの両方に置かれる) ので、**すべての置き場所の結線をまとめて**読む。
 pub fn plc_points(project: &Project, module_ref: &str) -> Vec<PlcPoint> {
-    points_from(&connection_table(project), project, module_ref)
+    plc_points_of(project, &[module_ref.to_string()]).remove(0)
 }
 
-/// [`plc_points`] の本体。`table`はプロジェクトの接続の表。
-fn points_from(table: &ConnectionTable, project: &Project, module_ref: &str) -> Vec<PlcPoint> {
+/// 複数のモジュールの割付表を`module_refs`の順に返す ([`plc_points`])。接続の表は1回だけ作る。
+pub fn plc_points_of(project: &Project, module_refs: &[String]) -> Vec<Vec<PlcPoint>> {
     // 線番の無い配線には、同じまとまりの線番を出す
-    let project = &*crate::number_table::shown(project);
+    let (project, table) = shown_with_table(project);
+    module_refs.iter().map(|r| points_from(&table, &project, r)).collect()
+}
+
+/// [`plc_points`] の本体。`table`は`project` (帳票に出す形) の接続の表。
+fn points_from(table: &ConnectionTable, project: &Project, module_ref: &str) -> Vec<PlcPoint> {
     let placed: Vec<(&Sheet, &SymbolInstance)> = project
         .real_sheets()
         .flat_map(|sheet| {
@@ -354,6 +359,11 @@ fn points_from(table: &ConnectionTable, project: &Project, module_ref: &str) -> 
 /// (同じものは重複させない)。
 ///
 /// 接続先は接続の表 ([`crate::connection`]) で、この点の端子とつながる相手の端子 (無ければラベル名)。
+///
+/// 母線のように、名前のあるネットに同じモジュールの別の点もつながるときは、隣の点の番号の代わりに
+/// ネットの名前を出す。接続の表は同じネットの端子を順につなぐだけなので、隣の点の番号は、点どうしを
+/// 直接つないだ配線があるように読めてしまう (電線リストには、その接続の行がそのまま出る)。
+///
 /// 配置比較用の複製シートに置いたモジュールは表に無いので読まない。
 fn point_connection(
     table: &ConnectionTable,
@@ -376,12 +386,17 @@ fn point_connection(
     if sheet.is_variant() {
         return;
     }
+    let rail = table.shared_net_name(inst.id, pin_no);
+    if let Some(name) = rail.filter(|n| !targets.iter().any(|t| t == n)) {
+        targets.push(name.to_string());
+    }
+    let own_points = format!("{}:", inst.reference.trim());
     for c in table.at(inst.id, pin_no, Some(&at)) {
         if !c.wire_no.is_empty() && !numbers.contains(&c.wire_no) {
             numbers.push(c.wire_no);
         }
         for dest in c.dests {
-            if !targets.contains(&dest) {
+            if !targets.contains(&dest) && !(rail.is_some() && dest.starts_with(&own_points)) {
                 targets.push(dest);
             }
         }
@@ -391,15 +406,15 @@ fn point_connection(
 /// I/Oレポートの行 ([`PLC_IO_PROJECT_COLUMNS`]と同じ並び)。図面シート化・CSVから使う。
 pub fn plc_io_rows(project: &Project) -> Vec<Vec<String>> {
     let duplicates = duplicate_module_refs(project);
-    let table = connection_table(project);
+    let refs = assigned_module_refs(project);
     let mut rows = Vec::new();
-    for module_ref in assigned_module_refs(project) {
+    for (points, module_ref) in plc_points_of(project, &refs).into_iter().zip(refs) {
         let label = if duplicates.contains(&module_ref) {
             format!("{module_ref} (重複)")
         } else {
             module_ref.clone()
         };
-        for point in points_from(&table, project, &module_ref) {
+        for point in points {
             let mut row = vec![label.clone()];
             row.extend(point.cells());
             rows.push(row);
@@ -1521,9 +1536,10 @@ mod tests {
             .unwrap();
         let points = plc_points(engine.project(), "PLC1");
         // ラングの配線は、押釦の2番の端子の上を通って1番の端子に着くので、接続の相手は近い方の2番
-        assert_eq!(points[0].target, "PB1:2", "結線した押釦が1点目の接続先になる");
-        // 押釦を置いていない点は、ラングの配線で母線につながる。接続の表では母線の隣の点が相手になる
-        assert_eq!(points[1].target, "PLC1:3", "他の点の相手は母線でつながるモジュールの点");
+        // このラングの配線は押釦を素通りして母線にも着いているので、母線の名前も出る
+        assert_eq!(points[0].target, "P24, PB1:2", "結線した押釦が1点目の接続先になる");
+        // 押釦を置いていない点は、母線に直接つながる。隣の点の番号ではなく母線の名前を出す
+        assert_eq!(points[1].target, "P24", "他の点の接続先は母線の名前");
     }
 
     /// Rungs sit at the requested vertical spacing, and the requested number of leading rung positions is left empty.

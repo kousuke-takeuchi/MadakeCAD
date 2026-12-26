@@ -1682,10 +1682,11 @@ impl MadakeMcp {
         };
         let modules: Vec<serde_json::Value> = refs
             .iter()
-            .map(|module_ref| {
+            .zip(madake_core::plc::plc_points_of(project, &refs))
+            .map(|(module_ref, points)| {
                 serde_json::json!({
                     "module_ref": module_ref,
-                    "points": madake_core::plc::plc_points(project, module_ref),
+                    "points": points,
                 })
             })
             .collect();
