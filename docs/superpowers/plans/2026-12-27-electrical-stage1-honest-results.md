@@ -20,5 +20,17 @@ ratings.
 4. `SolveStatus::Failed` carries its cause (`deck` or `solver`); a missing solver stays `not_run` / `no_solver`.
 5. The ampacity table is named in the calculation assumptions. Its values do not change.
 
+6. Reading the value field of a supply or converter: one voltage is used as it is; of several voltages the only
+   one marked DC is used when all the others are marked AC (`AC100-240V/DC24V`). A converter does not take an AC
+   voltage as its output. A breaker rating is the value in `AT`, never the frame (`AF`).
+7. An empty converter value and an efficiency outside 0 to 1 are unreadable values. An empty source is still
+   24 V and an empty efficiency 90 %; both are named in the assumptions (the default becomes a project setting
+   in stage 2). A fuse without a rating is `elec.not_judged` / `sim.not_judged`.
+8. In the verification an unreadable supply or converter is left out of the deck and the rest is solved. What is
+   connected to it (through contacts, and loads that carry no current) is also judged by the approximation, and
+   the heavier finding is kept, because a shared 0 V wire carries current the solution does not contain. The
+   status stays `failed` / `deck`, with a reason that names the parts. A simulation of a sheet with such a part
+   is refused as a whole, because its result is drawn on the sheet; other sheets are not affected.
+
 Not done here: a `partial` status (an incomplete solver answer is discarded as a whole and reported as failed),
 typed fields, table selection (stage 2), the result table of design 06.

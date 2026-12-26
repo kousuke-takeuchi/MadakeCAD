@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5550 specification clauses** across 6 areas.
+**5556 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2164,6 +2164,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Without a power source the reason is that there is no source, even when ngspice is also missing. <sub>`a_missing_source_is_its_own_cause`</sub>
 - A panel layout sheet, or a project without schematic sheets, is outside the calculation. <sub>`a_panel_is_not_applicable_to_the_calculation`</sub>
 - The calculation state is written for the screen with its cause in words a program can read. <sub>`the_state_is_written_with_its_cause`</sub>
+- A sheet that is not connected to the unreadable supply is calculated as usual, and the result says which circuit was not. <sub>`a_sheet_without_the_unreadable_supply_is_still_calculated`</sub>
+- On one sheet, a circuit apart from the unreadable supply is calculated too. <sub>`a_separate_circuit_on_the_same_sheet_is_still_calculated`</sub>
+- A 0 V wire shared with the circuit of the unreadable supply is judged with the currents of both circuits. <sub>`a_shared_return_wire_counts_the_uncalculated_current`</sub>
+- A supply valued AC100V/DC24V or AC100-240V/DC24V 5A is calculated at 24 V, and one with only a part number is not calculated. <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
+- A fuse without any rating is listed as not judged instead of being passed over. <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
+- A converter without an output voltage does not stop the calculation of the rest, and its missing input current is told. <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 
 ### wire_legend
 
