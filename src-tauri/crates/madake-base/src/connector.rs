@@ -5,9 +5,8 @@
 //! ローカル座標 (u = 外向き、v = 辺に沿う向き) で決める。`connector` は絵だけで、接点・ネットは変えない。
 //! TS側 `src/canvas/connector.ts` と同じ数・同じ順 (`tests/golden/connector-blocks.json` で突き合わせる)。
 
-use serde::Deserialize;
-
 use crate::block::{coarse_offsets, BlockPin, BlockPins};
+pub use crate::block_spec::{connector_groups, group_label, ConnectorGroup, ConnectorKind};
 use crate::geometry::Point;
 use crate::symbol::{PinDir, Primitive};
 
@@ -29,117 +28,6 @@ pub const CONNECTOR_LABEL_GAP_MM: f64 = 1.0;
 pub const CONNECTOR_LABEL_TOP_MM: f64 = 7.0;
 /// まとまりの名前を書く上下辺が外形の内側で使う高さ (mm)。
 pub const CONNECTOR_LABEL_INSET_MM: f64 = 10.0;
-
-/// コネクタの形 (13種、決め打ち)。`_f` = メス (機器側の口)、`_m` = オス (プラグ)。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ConnectorKind {
-    UsbAF,
-    UsbAM,
-    UsbCF,
-    UsbCM,
-    MicroBF,
-    MicroBM,
-    Jack35F,
-    Jack35M,
-    DcF,
-    DcM,
-    Screw,
-    JstPhF,
-    JstXhF,
-}
-
-impl ConnectorKind {
-    /// 全種類 (仕様の表の順。エディタの選択肢もこの順)。
-    pub const ALL: [ConnectorKind; 13] = [
-        ConnectorKind::UsbAF,
-        ConnectorKind::UsbAM,
-        ConnectorKind::UsbCF,
-        ConnectorKind::UsbCM,
-        ConnectorKind::MicroBF,
-        ConnectorKind::MicroBM,
-        ConnectorKind::Jack35F,
-        ConnectorKind::Jack35M,
-        ConnectorKind::DcF,
-        ConnectorKind::DcM,
-        ConnectorKind::Screw,
-        ConnectorKind::JstPhF,
-        ConnectorKind::JstXhF,
-    ];
-
-    /// JSON での名前 (`usb_a_f` など)。
-    pub fn name(self) -> &'static str {
-        match self {
-            ConnectorKind::UsbAF => "usb_a_f",
-            ConnectorKind::UsbAM => "usb_a_m",
-            ConnectorKind::UsbCF => "usb_c_f",
-            ConnectorKind::UsbCM => "usb_c_m",
-            ConnectorKind::MicroBF => "micro_b_f",
-            ConnectorKind::MicroBM => "micro_b_m",
-            ConnectorKind::Jack35F => "jack35_f",
-            ConnectorKind::Jack35M => "jack35_m",
-            ConnectorKind::DcF => "dc_f",
-            ConnectorKind::DcM => "dc_m",
-            ConnectorKind::Screw => "screw",
-            ConnectorKind::JstPhF => "jst_ph_f",
-            ConnectorKind::JstXhF => "jst_xh_f",
-        }
-    }
-
-    /// 並んだ数本のピンで1つの本体を描く種類 (端子台・JST)。`connector_ref` はこれだけが持てる。
-    pub fn is_grouped(self) -> bool {
-        matches!(self, ConnectorKind::Screw | ConnectorKind::JstPhF | ConnectorKind::JstXhF)
-    }
-
-    /// JST のシリーズ名 (`PH` / `XH`)。他は `None`。
-    pub fn series(self) -> Option<&'static str> {
-        match self {
-            ConnectorKind::JstPhF => Some("PH"),
-            ConnectorKind::JstXhF => Some("XH"),
-            _ => None,
-        }
-    }
-}
-
-/// 1辺の中の、1つの絵で描くピンのまとまり (`start..end` は辺のピン表の添字)。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConnectorGroup {
-    pub kind: ConnectorKind,
-    /// 前後の空白を落とした `connector_ref`。無ければ `None`。
-    pub reference: Option<String>,
-    pub start: usize,
-    pub end: usize,
-}
-
-/// 1辺のピンをまとまりに分ける。まとめる種類のピンは、すぐ前のピンと種類も `connector_ref` も
-/// 同じなら同じまとまりに入る (無い同士も同じ)。まとめない種類は1本で1つ。`connector` の無いピンは入らない。
-pub fn connector_groups(side: &[BlockPin]) -> Vec<ConnectorGroup> {
-    let mut groups: Vec<ConnectorGroup> = Vec::new();
-    for (i, pin) in side.iter().enumerate() {
-        let Some(kind) = pin.connector else { continue };
-        let reference = pin.connector_ref.as_deref().map(|r| r.trim().to_string());
-        if kind.is_grouped() {
-            if let Some(last) = groups.last_mut() {
-                if last.end == i && last.kind == kind && last.reference == reference {
-                    last.end = i + 1;
-                    continue;
-                }
-            }
-        }
-        groups.push(ConnectorGroup { kind, reference, start: i, end: i + 1 });
-    }
-    groups
-}
-
-/// まとまりの名前: JST は `<ref> PH` / `<ref> XH` (ref が無ければ `PH` / `XH`)、端子台は `<ref>` (無ければ書かない)。
-pub fn group_label(group: &ConnectorGroup) -> Option<String> {
-    match (group.kind.series(), &group.reference) {
-        (Some(series), Some(r)) => Some(format!("{r} {series}")),
-        (Some(series), None) => Some(series.to_string()),
-        (None, Some(r)) if group.kind.is_grouped() => Some(r.clone()),
-        _ => None,
-    }
-}
 
 /// 辺ごとのローカル座標 (右辺の座標を時計回りに回したもの)。
 struct Frame {
