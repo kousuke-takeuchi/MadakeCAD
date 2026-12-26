@@ -234,3 +234,16 @@ fn a_duplicated_sheet_starts_without_numbers() {
     assert!(copy.entities.values().all(|e| !matches!(e, Entity::Wire(w) if w.net.is_some() || w.number.is_some())));
     assert_eq!(engine.project().wire_numbers.len(), 1);
 }
+
+/// Pasting a copy of a numbered wire away from its net keeps the number text on the copy and verification reports it.
+/// 線番のある配線の写しを離れた場所に貼り付けると、写しは線番の文字を持ち、検証が報告する。
+#[test]
+fn a_pasted_wire_keeps_the_number_and_is_reported() {
+    let (mut engine, sheet) = engine_with_chain([Some("7"), None, None]);
+    let mut copy = serde_json::to_value(&engine.project().sheet(sheet).unwrap().entities[&id(1)]).unwrap();
+    copy["id"] = json!(id(9));
+    copy["points"] = json!([{"x": 20.0, "y": 100.0}, {"x": 60.0, "y": 100.0}]);
+    engine.execute(command(json!({"type": "add_entity", "sheet_id": sheet, "entity": copy}))).unwrap();
+    assert_eq!(wire(engine.project(), 9).net.as_deref(), Some("7"));
+    assert_eq!(codes(&engine), ["wireno.shared_by_nets"]);
+}
