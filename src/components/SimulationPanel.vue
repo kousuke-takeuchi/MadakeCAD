@@ -155,7 +155,7 @@ function pick(f: SimFinding) {
 </script>
 
 <template>
-  <div v-if="sim.panelOpen" class="panel">
+  <div v-if="sim.panelOpen" class="panel simulation">
     <div class="head">
       <span class="title">{{ t("simulation.title") }}</span>
       <span v-if="sim.result" class="chip">{{ t("simulation.source", { volts: sim.result.voltage }) }}</span>
@@ -322,6 +322,7 @@ function pick(f: SimFinding) {
 .panel {
   flex: none;
   max-height: 320px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   background: var(--palette-bg);
@@ -433,6 +434,8 @@ function pick(f: SimFinding) {
 .badge.unevaluated, .filter.unevaluated { color: var(--ui-muted); background: var(--off-bg); }
 .mark.unevaluated { display: inline-flex; color: var(--off-fg); }
 .body { display: flex; overflow-y: auto; }
+/* 指摘の一覧は見出しと3行分より小さくしない (収まらないときはパネルがスクロールする) */
+.body:not(.all) { min-height: 88px; }
 .col { padding: 6px 10px; display: flex; flex-direction: column; gap: 3px; }
 .col.nets { flex: none; width: 210px; }
 .col.parts { flex: none; width: 230px; }

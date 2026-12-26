@@ -6,10 +6,12 @@ import leftPanel from "./LeftPanel.vue?raw";
 import settingsDialog from "./settings/SettingsDialog.vue?raw";
 import preview from "./FrameTemplatePreview.vue?raw";
 import coordBar from "./SymbolEditorCanvas.vue?raw";
+import editorLayout from "./EditorLayout.vue?raw";
+import simulationPanel from "./SimulationPanel.vue?raw";
 
 /** スタイルの1規則の中身。 */
 const rule = (source: string, selector: string) =>
-  new RegExp(`\\n${selector.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(source)?.[1] ?? "";
+  new RegExp(`\\n${selector.replace(/[.()]/g, "\\$&")} \\{([^}]*)\\}`).exec(source)?.[1] ?? "";
 
 /** スタイルに書かれた重なりの順 (z-index) の一覧。 */
 const layers = (style: string) => [...style.matchAll(/z-index: (\d+)/g)].map((m) => Number(m[1]));
@@ -42,5 +44,18 @@ describe("layout at narrow widths", () => {
   // ja: シンボルエディタの座標の行は、折り返さず1行で表示する
   it("keeps the symbol editor coordinate bar on one line", () => {
     expect(rule(coordBar, ".coord-bar")).toContain("white-space: nowrap");
+  });
+
+  // ja: シミュレーションのパネルは、指摘の一覧の高さを3行分より小さくしない
+  it("keeps at least three rows of simulation findings", () => {
+    const height = /min-height: (\d+)px/.exec(rule(simulationPanel, ".body:not(.all)"))?.[1];
+    expect(Number(height)).toBeGreaterThanOrEqual(88);
+  });
+
+  // ja: 下部のパネルを2つ以上開いたときは、シミュレーションのパネルを縮めず、下部の領域をスクロールする
+  it("does not shrink the simulation panel next to another bottom panel, so the stack scrolls", () => {
+    expect(simulationPanel).toContain('class="panel simulation"');
+    expect(rule(editorLayout, ".bottom-panels > .panel.simulation:not(:only-child)")).toContain("flex-shrink: 0");
+    expect(rule(editorLayout, ".bottom-panels")).toContain("overflow-y: auto");
   });
 });
