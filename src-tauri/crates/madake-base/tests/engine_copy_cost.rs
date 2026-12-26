@@ -4,7 +4,7 @@
 //! 通常の検査では実行しない (`#[ignore]`)。計測するとき:
 //!
 //! ```bash
-//! cd src-tauri && cargo test --release -p madake-core --test engine_copy_cost -- --ignored --nocapture
+//! cd src-tauri && cargo test --release -p madake-base --test engine_copy_cost -- --ignored --nocapture
 //! ```
 //!
 //! 図面は合成する (同梱のサンプルは最大でも約20 KBで、費用が見えない)。1シートあたり
