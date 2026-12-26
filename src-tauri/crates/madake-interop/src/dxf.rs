@@ -585,9 +585,18 @@ fn instance_attributes(
         }
         out.push((k.to_uppercase(), v.clone(), true));
     }
+    if let Some(function) = inst.function.as_ref().filter(|_| madake_base::device_function::has_terminals(&inst.symbol_id)) {
+        out.push((madake_base::device_function::EXPORTED_FUNCTION.to_uppercase(), function.clone(), true));
+    }
     for (i, pin) in def.pins.iter().enumerate() {
         let number = terminals.iter().find(|(raw, _)| *raw == pin.number).map_or(&pin.number, |(_, t)| t);
         out.push((format!("TERM{:02}", i + 1), number.clone(), true));
+    }
+    // DXFの値は1行。改行 (整形した端子の定義など) が入ると、ファイル全体が読めなくなる
+    for (_, value, _) in &mut out {
+        if value.contains(['\r', '\n']) {
+            *value = value.split(['\r', '\n']).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ");
+        }
     }
     out
 }
@@ -2117,6 +2126,17 @@ pub fn import_dxf(
                             }
                         }
                     }
+                    let mut function = None;
+                    if madake_base::device_function::has_terminals(&symbol_id) {
+                        let (terminals, key) =
+                            madake_base::device_function::imported_terminals(&symbol_id, |name| attribs.get(&name.to_uppercase()).cloned());
+                        attrs.remove(&madake_base::device_function::EXPORTED_FUNCTION.to_uppercase());
+                        for (name, value) in terminals {
+                            attrs.remove(&name.to_uppercase());
+                            attrs.insert(name, value);
+                        }
+                        function = key;
+                    }
                     if symbol_id == madake_base::block::BLOCK_SYMBOL_ID {
                         let pins = attrs.remove("BLOCK_PINS");
                         let size = attrs.remove("BLOCK_SIZE");
@@ -2148,7 +2168,7 @@ pub fn import_dxf(
                         &mut sheet,
                         Entity::Symbol(SymbolInstance {
                             device: None,
-                            function: None,
+                            function,
                             id: Uuid::new_v4(),
                             symbol_id,
                             at,
