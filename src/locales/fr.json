@@ -1917,6 +1917,9 @@
         "net_has_two": "Un même équipotentiel porte deux numéros de fil.",
         "shared_by_nets": "Un numéro de fil se trouve sur deux équipotentiels séparés."
       },
+      "conn": {
+        "attribute_conflict": "Les fils d'une même liaison diffèrent en couleur ou en section."
+      },
       "erc": {
         "cable_core_overflow": "Plus de conducteurs affectés que le câble n'en a.",
         "cable_core_unassigned": "Un conducteur du câble n'a pas de destination.",
@@ -1942,6 +1945,7 @@
         "pin_group_overlap": "Des groupes de broches se chevauchent.",
         "pin_group_unknown_pin": "Un groupe de broches cite une broche inexistante.",
         "pin_group_unsupported": "Ce symbole ne peut pas afficher de groupes de broches.",
+        "port_contact_by_label": "Une étiquette de net se connecte à un contact de port sur une autre feuille.",
         "port_contact_unmatched": "Un contact n'existe que sur un seul port.",
         "port_label_unsplit": "Une étiquette de net ne relie pas les feuilles.",
         "port_to_plain_pin": "Un port est câblé à une broche ordinaire.",

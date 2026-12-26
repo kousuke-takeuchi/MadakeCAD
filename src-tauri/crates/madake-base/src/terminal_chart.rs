@@ -4,18 +4,18 @@
 //! 未結線の端子も予備端子として行が残る。読み取り専用の純関数で、モデルは変更しない
 //! (ジャンパの編集は `update_entity` コマンドで `attrs["jumpers"]` を書き換える)。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use crate::conn::{pin_connections, unique_names, wire_far_dest, PinConnection};
+use crate::connection::{ConnectionTable, PinConnection};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::natural::natural_cmp;
 use crate::geometry::Point;
-use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, Wire};
-use crate::netlist::{segment_distance, transform_local, CONNECT_EPS};
-use crate::reports::{csv_row, fmt_num};
-use crate::symbol::{parse_terminal_no, resolve_symbol, sheet_symbol_defs, SymbolDef};
+use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance};
+use crate::netlist::{transform_local, CONNECT_EPS};
+use crate::reports::csv_row;
+use crate::symbol::{parse_terminal_no, resolve_symbol, SymbolDef};
 
 /// 端子台チャートの列見出し (デザイン「紙 端子台チャート」準拠)。
 /// `Lv`は多段端子台 (G6) の段記号列。単段の端子台では常に空欄になる。
@@ -962,19 +962,44 @@ pub fn terminal_block_infos(project: &Project, sheet_id: Option<SheetId>) -> Vec
         .collect()
 }
 
-/// 端子台チャートをプロジェクト全体から探す (シートを跨いでentity idで引く)。
+/// 端子台チャートをプロジェクト全体から探す (シートを跨いでentity idで引く)。接続先は全シートをたどる。
 pub fn terminal_chart_in_project(project: &Project, tb_id: EntityId) -> Option<TerminalChart> {
-    project.sheets.iter().find_map(|s| terminal_chart(s, tb_id))
+    ProjectCharts::new(project).chart(tb_id)
+}
+
+/// プロジェクトの端子台チャートをまとめて作る入れ物。接続の表は1回だけ作る。
+pub struct ProjectCharts<'a> {
+    project: std::borrow::Cow<'a, Project>,
+    table: ConnectionTable,
+}
+
+impl<'a> ProjectCharts<'a> {
+    pub fn new(project: &'a Project) -> Self {
+        let (project, table) = crate::connection::shown_with_table(project);
+        Self { project, table }
+    }
+
+    /// チャートの元にした接続の表。
+    pub fn table(&self) -> &ConnectionTable {
+        &self.table
+    }
+
+    /// 端子台`tb_id`のチャート。配置比較用の複製シートの端子台は、そのシートの中だけをたどる。
+    pub fn chart(&self, tb_id: EntityId) -> Option<TerminalChart> {
+        let sheet = self.project.sheets.iter().find(|s| s.entities.contains_key(&tb_id))?;
+        if sheet.is_variant() {
+            terminal_chart(sheet, tb_id)
+        } else {
+            chart_from(&self.table, sheet, tb_id)
+        }
+    }
 }
 
 /// 端子台チェックをプロジェクト全体から探した端子台に対して行う。見つからなければ空。
 pub fn check_terminal_block_in_project(project: &Project, tb_id: EntityId) -> Vec<Diagnostic> {
-    project
-        .sheets
-        .iter()
-        .find(|s| s.entities.contains_key(&tb_id))
-        .map(|s| check_terminal_block(s, tb_id))
-        .unwrap_or_default()
+    let Some(sheet) = project.sheets.iter().find(|s| s.entities.contains_key(&tb_id)) else { return Vec::new() };
+    let charts = ProjectCharts::new(project);
+    strip_messages(charts.chart(tb_id), sheet, tb_id).into_iter().map(Diagnostic::from).collect()
 }
 
 /// 印字する電線の欄 ([`TerminalRow`]の3欄の線色を日本語の色名にしたもの)。
@@ -1299,89 +1324,20 @@ impl Side {
     fn points(&self) -> impl Iterator<Item = Point> + '_ {
         self.conns.iter().flat_map(|c| c.far_points.iter().copied())
     }
-
-    fn relabel(&mut self) {
-        let mut labels: Vec<String> = self.conns.iter().flat_map(|c| c.dests.iter().cloned()).collect();
-        labels.sort();
-        labels.dedup();
-        self.labels = labels;
-    }
 }
 
-/// 端子台`tb_id`の端子`raw_no`の接続点`at` (定義順で`index`番目) に繋がるものを集める。
-fn side_at(sheet: &Sheet, defs: &[SymbolDef], tb_id: EntityId, raw_no: &str, at: &Point, index: u32) -> Side {
-    let mut side = Side {
-        labels: Vec::new(),
-        conns: pin_connections(sheet, defs, tb_id, raw_no, at, Some(index)),
-    };
-    side.relabel();
-    side
-}
-
-/// 配線`w`の端 (`from_start`なら始点、でなければ終点) から、配線に沿って`at`に着くまでの長さ。
-fn distance_along(w: &Wire, from_start: bool, at: &Point) -> f64 {
-    let mut points = w.points.clone();
-    if !from_start {
-        points.reverse();
-    }
-    let mut length = 0.0;
-    for seg in points.windows(2) {
-        if segment_distance(at, &seg[0], &seg[1]) < CONNECT_EPS {
-            return length + seg[0].distance_to(at);
-        }
-        length += seg[0].distance_to(&seg[1]);
-    }
-    f64::INFINITY
-}
-
-/// 1本の配線が端子の2つの接続点の両方に触れるとき、配線の両端を1つずつどちらかの側に分ける。
-/// 分けないと両側に同じ接続先が並んでしまう。
-///
-/// 端は、そこから配線に沿ってたどって**先に着く接続点**の側に載せる (直線距離では比べないので、
-/// 折り返す配線でも出ていく側に載る)。通り抜ける配線は両側に1つずつ、片側を通ってもう片側の
-/// 接続点で終わる配線は来た側だけに載る。2つの接続点の間は端子の中なので、端が1つも載らない側は
-/// この配線につながっていないものとする。両端とも端子自身の接続点なら (端子の左右を結ぶだけの配線)、
-/// 接続先の無い配線として両側に残す。
-fn split_passing_wires(sheet: &Sheet, defs: &[SymbolDef], a: (&mut Side, Point), b: (&mut Side, Point)) {
-    let ((a, at_a), (b, at_b)) = (a, b);
-    let shared: Vec<EntityId> = a
-        .conns
-        .iter()
-        .filter_map(|c| c.wire_id)
-        .filter(|id| b.conns.iter().any(|c| c.wire_id == Some(*id)))
-        .collect();
-    for id in shared {
-        let Some(Entity::Wire(w)) = sheet.entities.get(&id) else { continue };
-        let ends: Vec<Point> =
-            a.conns.iter().filter(|c| c.wire_id == Some(id)).flat_map(|c| c.far_points.iter().copied()).collect();
-        if ends.is_empty() {
-            continue;
-        }
-        let (mut near_a, mut near_b) = (Vec::new(), Vec::new());
-        for (end, from_start) in [(w.points.first(), true), (w.points.last(), false)] {
-            let Some(end) = end.filter(|p| ends.contains(p)) else { continue };
-            if distance_along(w, from_start, &at_a) <= distance_along(w, from_start, &at_b) {
-                near_a.push(*end);
-            } else {
-                near_b.push(*end);
-            }
-        }
-        for (side, far_points) in [(&mut *a, near_a), (&mut *b, near_b)] {
-            if far_points.is_empty() {
-                side.conns.retain(|c| c.wire_id != Some(id));
-            } else if let Some(c) = side.conns.iter_mut().find(|c| c.wire_id == Some(id)) {
-                c.dests = unique_names(far_points.iter().map(|p| wire_far_dest(sheet, defs, w, p)));
-                c.far_points = far_points;
-            }
-        }
-    }
-    a.relabel();
-    b.relabel();
+/// 端子台`tb_id`の端子`raw_no`の接続点`at`に繋がるものを、接続の表から集める。
+fn side_at(table: &ConnectionTable, tb_id: EntityId, raw_no: &str, at: &Point) -> Side {
+    let conns = table.at(tb_id, raw_no, Some(at));
+    let mut labels: Vec<String> = conns.iter().flat_map(|c| c.dests.iter().cloned()).collect();
+    labels.sort();
+    labels.dedup();
+    Side { labels, conns }
 }
 
 /// 電線の仕様表記 (線色・線径sq・品番)。空の項目は省く。`color`は書く線色。
 fn wire_desc(c: &PinConnection, color: String) -> String {
-    let sq = fmt_num(c.sq);
+    let sq = &c.sq_text;
     [
         color,
         if sq.is_empty() { String::new() } else { format!("{sq}sq") },
@@ -1414,17 +1370,18 @@ fn wire_cells(inside: &Side, outside: &Side, color: fn(&str) -> String) -> WireC
     }
 }
 
-/// 内外を入れ替えたあとの、まとめた欄 (「内部側→外部側」の順を保つ)。
-fn join_sides(internal: &str, external: &str) -> String {
-    let parts = [internal, external];
-    join_unique(parts.iter().flat_map(|w| w.split(" / ")).map(str::to_string), " / ")
-}
-
 /// 端子台1つのチャートを図面から導出する。`tb_id`が端子台シンボルでなければNone。
 ///
 /// **内部側 (盤内) は用紙上で左に来る接続点、外部側 (盤外) は右の接続点**とする。
 /// 端子台を回転させた場合も回転後の見た目で判定し、縦向き (90/270度) では上側が内部側になる。
+///
+/// 接続先はこのシートだけの接続の表から引く。他のシートのラベルもたどるときは [`terminal_chart_in_project`]。
 pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
+    chart_from(&crate::connection::sheet_connection_table(sheet), sheet, tb_id)
+}
+
+/// [`terminal_chart`] の本体。`table`は`sheet`を含む接続の表。
+fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
     let Some(Entity::Symbol(inst)) = sheet.entities.get(&tb_id) else {
         return None;
     };
@@ -1432,20 +1389,12 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
         return None;
     }
     let def = resolve_symbol(&inst.symbol_id)?;
-    let defs = sheet_symbol_defs(sheet);
-    // 線番の無い配線には、同じまとまりの線番を出す
-    let sheet = &*crate::number_table::shown_sheet(sheet, &defs);
-    let Some(Entity::Symbol(inst)) = sheet.entities.get(&tb_id) else { return None };
-
     // 端子番号ごとの接続点 (行番号→段記号→表記の順で並ぶ。単段は段記号なし)
-    // 接続点には、同じ番号の中で定義順の何番目か (1始まり。ケーブルの芯の`index`) を添える
-    let mut by_no: BTreeMap<(u32, Option<char>, String), Vec<(Point, u32)>> = BTreeMap::new();
+    let mut by_no: BTreeMap<(u32, Option<char>, String), Vec<Point>> = BTreeMap::new();
     for pin in &def.pins {
         let (num, level) = parse_terminal_no(&pin.number);
         let key = (num, level, pin.number.clone());
-        let points = by_no.entry(key).or_default();
-        let index = points.len() as u32 + 1;
-        points.push((transform_local(pin.at, inst), index));
+        by_no.entry(key).or_default().push(transform_local(pin.at, inst));
     }
     // 生の端子番号 (シンボル定義そのまま。ジャンパの隣接判定・多段判定の正) と、
     // 表示ラベル (`attrs["terminal_numbers"]` の上書きがあればそれ。同じ並び・同じ個数)
@@ -1459,6 +1408,8 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
     );
 
     let mut rows = Vec::with_capacity(terminal_count);
+    // 端子ごとの、内外を入れ替えたときの電線の欄 (保存した線色、書く線色)
+    let mut swapped_cells: HashMap<String, [WireCells; 2]> = HashMap::new();
     let mut page_points: Vec<Option<Point>> = Vec::with_capacity(terminal_count);
     for (idx, ((_num, level, raw_no), mut points)) in by_no.into_iter().enumerate() {
         let terminal = display_terminals
@@ -1466,23 +1417,18 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
             .cloned()
             .unwrap_or_else(|| raw_terminals[idx].clone());
         // 用紙上の左 (同じなら上) が内部側
-        points.sort_by(|(a, _), (b, _)| {
+        points.sort_by(|a, b| {
             if (a.x - b.x).abs() < CONNECT_EPS {
                 a.y.partial_cmp(&b.y).unwrap_or(std::cmp::Ordering::Equal)
             } else {
                 a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal)
             }
         });
-        let side = |(at, index): (Point, u32)| side_at(sheet, &defs, tb_id, &raw_no, &at, index);
-        let mut inside = side(points[0]);
-        let mut outside = match points.len() {
+        let inside = side_at(table, tb_id, &raw_no, &points[0]);
+        let outside = match points.len() {
             0 | 1 => Side::default(),
-            n => side(points[n - 1]),
+            n => side_at(table, tb_id, &raw_no, &points[n - 1]),
         };
-        if points.len() > 1 {
-            let last = points[points.len() - 1].0;
-            split_passing_wires(sheet, &defs, (&mut inside, points[0].0), (&mut outside, last));
-        }
         // ジャンパは、それが実際に繋ぐ端子の行にだけ載る (同じ極の別の段には載らない)
         let jumper = jumpers
             .pairs
@@ -1497,6 +1443,10 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
         let harness_of = |side: &Side| join_unique(side.conns.iter().map(|c| c.harness.clone()), ", ");
         let spare = inside.conns.is_empty() && outside.conns.is_empty();
         let stored = wire_cells(&inside, &outside, str::to_string);
+        swapped_cells.insert(
+            terminal.clone(),
+            [wire_cells(&outside, &inside, str::to_string), wire_cells(&outside, &inside, crate::wire_note::color_report)],
+        );
         rows.push(TerminalRow {
             printed: wire_cells(&inside, &outside, crate::wire_note::color_report),
             terminal,
@@ -1520,7 +1470,7 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
                 .points()
                 .chain(outside.points())
                 .min_by(|a, b| reading_order_key(sheet, *a).cmp(&reading_order_key(sheet, *b)))
-                .or_else(|| (!spare).then(|| points[0].0)),
+                .or_else(|| (!spare).then(|| points[0])),
         );
     }
 
@@ -1535,12 +1485,11 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
         .unwrap_or_default();
     for row in rows.iter_mut().filter(|r| swapped.contains(&r.terminal)) {
         std::mem::swap(&mut row.internal, &mut row.external);
-        std::mem::swap(&mut row.internal_wire, &mut row.external_wire);
         std::mem::swap(&mut row.internal_harness, &mut row.external_harness);
-        row.wire = join_sides(&row.internal_wire, &row.external_wire);
-        let printed = &mut row.printed;
-        std::mem::swap(&mut printed.internal, &mut printed.external);
-        printed.all = join_sides(&printed.internal, &printed.external);
+        if let Some([stored, printed]) = swapped_cells.remove(&row.terminal) {
+            (row.wire, row.internal_wire, row.external_wire) = (stored.all, stored.internal, stored.external);
+            row.printed = printed;
+        }
         row.swapped = true;
     }
     let (accessories, accessory_issues) = inst
@@ -1567,9 +1516,15 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
 
 /// 端子台チャートのCSV。見出しは [`TERMINAL_CHART_COLUMNS`]。端子台以外を指すと空文字。
 pub fn terminal_chart_csv(sheet: &Sheet, tb_id: EntityId) -> String {
-    let Some(chart) = terminal_chart(sheet, tb_id) else {
-        return String::new();
-    };
+    terminal_chart(sheet, tb_id).map(chart_csv).unwrap_or_default()
+}
+
+/// [`terminal_chart_csv`] を、プロジェクト全体の接続の表で作る (他のシートのラベルの先も出る)。
+pub fn terminal_chart_csv_in_project(project: &Project, tb_id: EntityId) -> String {
+    terminal_chart_in_project(project, tb_id).map(chart_csv).unwrap_or_default()
+}
+
+fn chart_csv(chart: TerminalChart) -> String {
     let mut out = TERMINAL_CHART_COLUMNS.join(",");
     out.push('\n');
     for row in chart.cells() {
@@ -1586,8 +1541,9 @@ pub fn terminal_chart_csv(sheet: &Sheet, tb_id: EntityId) -> String {
 pub fn terminal_charts_csv(project: &Project) -> String {
     let mut out = TERMINAL_CHART_PROJECT_COLUMNS.join(",");
     out.push('\n');
+    let charts = ProjectCharts::new(project);
     for id in terminal_block_ids(project) {
-        let Some(chart) = terminal_chart_in_project(project, id) else {
+        let Some(chart) = charts.chart(id) else {
             continue;
         };
         for cells in chart.cells() {
@@ -1630,8 +1586,8 @@ impl From<TerminalCheckMessage> for Diagnostic {
 }
 
 /// 端子台1つ分の指摘 (ジャンパ → 付属品 → 内外スワップ → 予備端子の順)。
-fn strip_messages(sheet: &Sheet, tb_id: EntityId) -> Vec<TerminalCheckMessage> {
-    let Some(chart) = terminal_chart(sheet, tb_id) else {
+fn strip_messages(chart: Option<TerminalChart>, sheet: &Sheet, tb_id: EntityId) -> Vec<TerminalCheckMessage> {
+    let Some(chart) = chart else {
         return Vec::new();
     };
     let tb = &chart.reference;
@@ -1671,17 +1627,25 @@ fn strip_messages(sheet: &Sheet, tb_id: EntityId) -> Vec<TerminalCheckMessage> {
 
 /// 端子台チェック: 未結線の端子 (Info) と不正なジャンパ (Error) を報告する。
 pub fn check_terminal_block(sheet: &Sheet, tb_id: EntityId) -> Vec<Diagnostic> {
-    strip_messages(sheet, tb_id).into_iter().map(Diagnostic::from).collect()
+    strip_messages(terminal_chart(sheet, tb_id), sheet, tb_id).into_iter().map(Diagnostic::from).collect()
 }
 
 /// プロジェクト内の全端子台のチェック結果。配置比較用の複製シートは数えない。
 ///
 /// 並びは参照記号の自然順 (TB2はTB10の前) → 端子番号の自然順 (番号を持たない指定の指摘が先)。
 pub fn terminal_check_messages(project: &Project) -> Vec<TerminalCheckMessage> {
+    if project.real_sheets().all(|sheet| terminal_blocks(sheet).is_empty()) {
+        return Vec::new();
+    }
+    check_messages(project, &ProjectCharts::new(project))
+}
+
+/// [`terminal_check_messages`] の本体。
+fn check_messages(project: &Project, charts: &ProjectCharts) -> Vec<TerminalCheckMessage> {
     let mut out: Vec<TerminalCheckMessage> = project
         .real_sheets()
         .flat_map(|sheet| {
-            terminal_blocks(sheet).into_iter().flat_map(|tb| strip_messages(sheet, tb.id))
+            terminal_blocks(sheet).into_iter().flat_map(move |tb| strip_messages(charts.chart(tb.id), sheet, tb.id))
         })
         .collect();
     // 安定ソート: 同じ参照記号・端子の指摘はシート順と規則の順のまま
@@ -1698,8 +1662,10 @@ pub fn terminal_check_messages(project: &Project) -> Vec<TerminalCheckMessage> {
 ///
 /// 予備端子 ([`TERMINAL_UNCONNECTED`]) は含めない: 配線の無い端子は検証の
 /// `erc.unconnected_pin` がすでに報告するので、二重になる。
-pub fn terminal_diagnostics(project: &Project) -> Vec<Diagnostic> {
-    terminal_check_messages(project)
+///
+/// `charts`は検証のほかの規則と共用する (接続の表を1回だけ作る)。
+pub fn terminal_diagnostics(project: &Project, charts: &ProjectCharts) -> Vec<Diagnostic> {
+    check_messages(project, charts)
         .into_iter()
         .filter(|m| m.code != TERMINAL_UNCONNECTED)
         .map(Diagnostic::from)
@@ -3516,6 +3482,47 @@ mod tests {
     fn a_clean_terminal_strip_has_no_check_messages() {
         let messages = terminal_check_messages(&wired_project(&[("jumpers", "1-2")]));
         assert!(messages.is_empty(), "{messages:?}");
+    }
+
+    /// Swapping the sides of a terminal keeps each side's wire text whole, also when a connection has wires of two colours.
+    /// 端子の左右を入れ替えても、2色の配線が混じる接続の線色と線径は、片側ずつのまとまりのまま出力される。
+    #[test]
+    fn swapping_a_terminal_keeps_a_mixed_colour_cell_whole() {
+        let mut project = wired_project(&[(SWAPPED_ATTR, "1")]);
+        let sheet = &mut project.sheets[0];
+        let left = sheet
+            .entities
+            .values()
+            .filter_map(|e| if let Entity::Wire(w) = e { Some(w.points[1]) } else { None })
+            .min_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).unwrap())
+            .unwrap();
+        let Some(Entity::Wire(template)) = sheet.entities.values().find(|e| matches!(e, Entity::Wire(_))).cloned() else {
+            unreachable!()
+        };
+        // 左の配線の先に黒の配線を継ぎ足し、その先に部品を置く
+        let end = Point::new(left.x - 10.0, left.y);
+        let wire = Entity::Wire(Wire { id: Uuid::new_v4(), points: vec![left, end], color: "black".into(), ..template });
+        sheet.entities.insert(wire.id(), wire);
+        let part = Entity::Symbol(SymbolInstance {
+            device: None,
+            function: None,
+            id: Uuid::new_v4(),
+            symbol_id: "resistor".into(),
+            at: Point::new(end.x - 7.5, end.y),
+            rotation: 0,
+            mirror: false,
+            reference: "R1".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        });
+        sheet.entities.insert(part.id(), part);
+        let id = terminal_blocks(&project.sheets[0])[0].id;
+        let chart = terminal_chart_in_project(&project, id).unwrap();
+        let row = &chart.rows[0];
+        assert!(row.swapped);
+        assert_eq!(row.external_wire, "black / red 0.75sq");
+        assert_eq!(row.wire, "red 0.75sq / black / red 0.75sq");
+        assert_eq!(row.printed.all, "赤 0.75sq / 黒 / 赤 0.75sq");
     }
 
     /// A jumper that cannot be read is listed as an error naming the strip and the text entered.

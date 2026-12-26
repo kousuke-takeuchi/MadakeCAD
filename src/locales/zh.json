@@ -1917,6 +1917,9 @@
         "net_has_two": "一个网络有两个线号。",
         "shared_by_nets": "一个线号分在两个网络上。"
       },
+      "conn": {
+        "attribute_conflict": "同一连接的导线颜色或线径不一致。"
+      },
       "erc": {
         "cable_core_overflow": "分配的芯数超过了电缆芯数。",
         "cable_core_unassigned": "有电缆芯线没有去向。",
@@ -1942,6 +1945,7 @@
         "pin_group_overlap": "引脚组重叠。",
         "pin_group_unknown_pin": "引脚组包含不存在的引脚。",
         "pin_group_unsupported": "该符号无法显示引脚组。",
+        "port_contact_by_label": "有网络标签连接到其他图页的端口触点。",
         "port_contact_unmatched": "有触点只存在于一个端口。",
         "port_label_unsplit": "有网络标签无法跨图页连接。",
         "port_to_plain_pin": "端口连接到了普通引脚。",

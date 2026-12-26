@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5937 specification clauses** across 6 areas.
+**5977 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -451,12 +451,46 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A terminal block without renumbering, and any other symbol, keeps the pin number of its symbol. <sub>`pins_without_an_override_keep_their_number`</sub>
 - A plug or socket that has a pole number is written with the pole number instead of its only pin number. <sub>`a_plug_with_a_pole_number_is_written_with_the_pole`</sub>
 - On a sheet, a pin is written as reference and terminal joined by a colon, with the renumbered terminal number; an unknown entity keeps the raw pin. <sub>`pin_ref_joins_reference_and_label`</sub>
+
+### connection_tests
+
+- Two terminals joined by one wire are one connection, with the wire's colour, size and length. <sub>`two_terminals_give_one_connection_with_the_wire_data`</sub>
+- Three terminals on a T give two connections: along the straight wire first, then the branch. <sub>`a_t_junction_chains_the_trunk_and_then_the_branch`</sub>
+- n terminals of one net give n-1 connections, and every terminal is on at least one of them. <sub>`n_terminals_give_n_minus_one_connections`</sub>
+- Labels join terminals on different sheets into one connection whose wires are the ones on both sheets. <sub>`a_label_joins_terminals_across_sheets`</sub>
+- Terminals joined only by labels placed on their pins are connected, with no drawn wire. <sub>`labels_on_pins_alone_make_a_connection_without_a_wire`</sub>
+- The inside and the outside of a strip terminal are two ends: the table never chains through them. <sub>`a_strip_terminal_splits_the_net_into_its_two_sides`</sub>
+- One wire drawn through a strip terminal is two connections, one on each side, and the part inside the terminal is not a wire. <sub>`a_wire_through_a_strip_terminal_is_one_connection_per_side`</sub>
+- A jumper between two strip terminals is a connection of its own kind, not a wire, and does not chain the wires of the two terminals. <sub>`a_jumper_is_a_connection_but_not_a_wire`</sub>
+- Terminals placed on each other are connected directly, with no wire. <sub>`stacked_pins_are_a_direct_connection`</sub>
+- A second wire between two terminals that are already connected is listed as an open wire, never dropped. <sub>`a_second_wire_between_the_same_terminals_stays_listed`</sub>
+- A wire that leads to only one terminal is an open wire with that terminal and the label it ends on. <sub>`a_wire_to_a_lone_label_is_open`</sub>
+- Different colours and sizes along the wires of one connection are all kept, so the report prints them and the check reports them. <sub>`mixed_colours_and_sizes_on_the_way_are_all_kept`</sub>
+- Two relay contacts that share a pin number are two terminals, so none of them disappears. <sub>`relay_contacts_with_the_same_pin_number_are_not_merged`</sub>
+- The same PLC terminal drawn on two sheets is one terminal. <sub>`the_same_terminal_drawn_twice_is_one_end`</sub>
+- A cable core that lands on two pins is one connection of that core, with the core colour and the cable as harness. <sub>`a_cable_core_from_pin_to_pin_is_a_connection`</sub>
+- A core with breakout wires at its ends is one connection from terminal to terminal that holds those wires. <sub>`a_core_with_breakout_wires_is_one_connection`</sub>
+- A core with one end unassigned is listed as an open wire with its terminal. <sub>`a_core_with_one_end_is_open`</sub>
+- A label written as port label dot contact connects to that contact of the port on another sheet. <sub>`a_dotted_label_reaches_the_contact_of_a_port`</sub>
+- Every terminal that shares a project net with another is on a connection of the table, and no connection joins two nets. <sub>`the_table_agrees_with_the_project_netlist`</sub>
+- How long the table takes for 4,800 parts and 38,000 wires (run by hand: `cargo test --release ... -- --ignored`). <sub>`measure_the_table_of_a_large_drawing`</sub>
+- The check warns about a connection whose wires differ in colour or size, naming both terminals. <sub>`the_check_reports_mixed_wires_on_one_connection`</sub>
+- A thin wire tapped off a thick wire gives the branch connection the colour and size of the thin wire only. <sub>`a_thin_tap_off_a_thick_wire_keeps_its_own_colour_and_size`</sub>
+- When the trunk itself changes colour at a branch point, both colours stay on the trunk's connection, so no drawn colour disappears. <sub>`a_colour_change_at_a_branch_point_is_not_lost`</sub>
+- When the first terminal is the thin tap and the thick wire runs on between two other terminals, each connection has its own size and nothing is reported. <sub>`a_tap_that_comes_first_does_not_take_the_thick_wire`</sub>
+- The same colour written in Japanese and in English is one colour, not a difference. <sub>`one_colour_written_in_two_languages_is_not_a_conflict`</sub>
+- A cable core has two ends, so when its breakout wire branches to two terminals, only one connection is the core and the other joins the two terminals. <sub>`a_core_is_never_on_two_connections`</sub>
+- Drawn wires are followed before labels, so the terminals of a sheet are joined to each other and only one connection crosses to the next sheet. <sub>`a_label_to_another_sheet_comes_after_the_drawn_wires`</sub>
+- A wire that is already on a connection is not listed again when another dangling wire is drawn from its loose end. <sub>`a_wire_on_a_connection_is_not_listed_as_open_too`</sub>
+- A dangling wire drawn from the middle of another wire names the nearest terminal of that wire, so the row can be found on the drawing. <sub>`a_dangling_branch_names_the_nearest_terminal`</sub>
+- A plug and its socket stay two nets, and the table links them pole by pole with an internal connection that is not a wire. <sub>`mated_connectors_are_linked_pole_by_pole`</sub>
+- The table names the same connections with the same wires when every part and wire has another internal id. <sub>`the_table_does_not_depend_on_internal_ids`</sub>
 - A wire ending on a terminal is one connection, with the wire number, the wire itself and what is at its other end. <sub>`a_wire_ending_on_the_pin_leads_to_its_other_end`</sub>
-- A terminal that sits in the middle of a wire is connected to both ends of that wire. <sub>`a_pin_in_the_middle_of_a_wire_leads_to_both_ends`</sub>
+- A terminal that sits in the middle of a wire has a connection to each end of that wire. <sub>`a_pin_in_the_middle_of_a_wire_leads_to_both_ends`</sub>
 - A cable core that lands directly on a terminal is a connection to the other end of that core, even though no wire is drawn. <sub>`a_cable_core_landing_on_the_pin_leads_to_its_other_end`</sub>
 - When the other end of a core continues as a wire, the destination is what that wire reaches and the wire number is the one written on it. <sub>`a_core_with_a_breakout_wire_takes_its_destination_and_number_from_the_wire`</sub>
-- When a part has two connection points with the same number, a core is found only at the point it lands on. <sub>`a_core_is_found_only_at_its_own_connection_point`</sub>
-- A wire that crosses one side of a terminal and ends on its other side does not list the terminal itself as a destination. <sub>`a_terminal_is_never_its_own_destination`</sub>
+- When a terminal has two connection points, a core is found only at the point its end names. <sub>`a_core_is_found_only_at_its_own_connection_point`</sub>
+- A wire that crosses one side of a terminal and ends on its other side is on the side it comes from only, and never lists the terminal itself. <sub>`a_terminal_is_never_its_own_destination`</sub>
 - From the terminal where a cable core's breakout wire ends, the destination is the far end of the core, with the core and cable names. <sub>`a_breakout_wire_leads_through_the_core_to_its_other_end`</sub>
 - When a core continues as a wire at both ends, each terminal leads to the terminal at the end of the other wire. <sub>`a_core_with_wires_at_both_ends_leads_from_terminal_to_terminal`</sub>
 - Two terminals placed on exactly the same point are connected to each other without a wire, so there is no wire number, colour or gauge. <sub>`a_pin_stacked_on_another_pin_leads_to_that_pin`</sub>
@@ -464,6 +498,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A terminal that has both a wire and another part's terminal on it leads to the far end of the wire and to that terminal. <sub>`a_stacked_pin_with_a_wire_leads_to_both`</sub>
 - The same terminal drawn twice on one point is not listed as its own destination. <sub>`a_terminal_drawn_twice_on_one_point_is_not_its_own_destination`</sub>
 - A terminal placed directly on a ground mark leads to the net name of the mark. <sub>`a_pin_on_a_ground_mark_leads_to_its_net_name`</sub>
+- A strip terminal joined only by labels, with no wire, is not shown as spare in the terminal chart and shows the terminal on the other sheet. <sub>`a_strip_terminal_joined_only_by_a_label_is_not_spare`</sub>
+- On many random drawings, the connections of every net form exactly one tree over its terminals, and every drawn wire is listed. <sub>`every_net_of_random_drawings_is_spanned_exactly_once`</sub>
+- On many random drawings with strips, jumpers, ground marks, labels and both kinds of cables, the terminals joined by the table are exactly the nets of the drawing, without a loop, and every wire colour and every core is listed. <sub>`random_drawings_with_strips_and_cables_match_the_nets`</sub>
+- The wire list stays the same when all internal ids change, when the drawing is saved and opened again, and when an unrelated part is added or moved. <sub>`the_wire_list_of_random_drawings_is_stable`</sub>
 
 ### connector
 
@@ -1047,6 +1085,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A run-cable core whose contact is no longer on the port pin (the block was edited after) is reported as an unassigned core naming the contact. <sub>`a_core_on_a_removed_contact_is_reported`</sub>
 - A core that names a contact on a pin edited to have no contacts at all is reported as unassigned with that contact named, not silently put on the plain pin. <sub>`a_core_on_a_pin_without_contacts_is_reported`</sub>
 - A label that is a port label on one sheet but sits on a net without a port on another sheet is a project warning, because those sheets are not joined. <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
+- A label written as port label dot contact that joins the port on another sheet is reported as info, so a signal name that only looks like that is noticed. <sub>`a_dotted_label_joining_a_port_on_another_sheet_is_reported`</sub>
 
 ### rating
 
@@ -1192,7 +1231,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An end of a wire that carries a net label is written as the label name. <sub>`a_wire_end_with_a_net_label_is_written_as_the_label_name`</sub>
 - A wire end on a net label resolves through the net to the single device pin on the other side (G18), when exactly one other pin belongs to that net. <sub>`a_label_end_resolves_to_the_one_to_one_device`</sub>
 - The net still resolves correctly when it is stitched together purely by two same-named net label instances with no direct wire between them (a chain through two labels), and both wires in the chain independently resolve to the device across the chain. <sub>`the_net_chains_through_two_same_named_labels`</sub>
-- When a net label's net has more than one other pin, the label end keeps the net name instead of picking one device, and the remark column marks the row as multi-ended (G18). <sub>`a_label_end_with_multiple_other_pins_keeps_the_label_and_marks_the_remark`</sub>
+- Three devices on one label give two rows from terminal to terminal, so no row ends on the label name. <sub>`three_devices_on_a_label_give_two_rows_between_terminals`</sub>
 - A net that is entirely label-to-label with no device pin anywhere leaves the label name in place on both ends and remarks `none` (nothing to reach), which is a different reason from the multi-ended one. <sub>`a_label_to_label_net_with_no_device_keeps_the_label_name`</sub>
 - A wire ending on a connector that declares a mate carries the mate's reference designator in the wire list's mate column (G14). <sub>`wire_list_carries_the_declared_mate`</sub>
 - A wire whose two ends are both connectors with their own declared mates lists both mates in the same order however the wire was drawn (G14). <sub>`the_mate_column_does_not_depend_on_the_direction_the_wire_was_drawn`</sub>
@@ -1225,13 +1264,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Blocks that are not views still count one each, even with the same reference and part number. <sub>`plain_blocks_still_count_one_each_in_the_bom`</sub>
 - A wire on a renumbered terminal is written with the terminal's new number. <sub>`wire_ends_on_a_renumbered_terminal_use_the_new_number`</sub>
 - Blanks around a net label name are not written in the wire list. <sub>`blanks_around_a_label_name_are_not_listed`</sub>
-- A wire that ends on a junction in the middle of another wire lists the nearest device on that connection and is marked "branch". <sub>`a_branch_end_on_a_junction_lists_the_nearest_device`</sub>
+- A T of three devices is the trunk first and then the branch, from the last device of the trunk. <sub>`a_branch_on_a_junction_is_chained_after_the_trunk`</sub>
 - Without a junction dot, a wire ending in the middle of another wire is not connected, so that end stays blank. <sub>`an_end_on_the_middle_of_a_wire_without_a_junction_stays_empty`</sub>
-- When one connection is drawn as two wires, each row names the device at the far side and is marked "branch". <sub>`a_wire_drawn_in_two_pieces_lists_the_far_device_on_both_rows`</sub>
+- When one connection is drawn as two wires, it is one row from terminal to terminal. <sub>`a_wire_drawn_in_two_pieces_is_one_row`</sub>
 - A joined end with no other device on the connection is written as the connection's label name. <sub>`a_joined_end_without_a_device_lists_the_label_name`</sub>
 - A wire end that is joined to nothing stays blank and has no remark. <sub>`a_dangling_end_stays_empty_without_a_remark`</sub>
 - A wire ending on a label lists the only device on the same label even when that device is on another sheet. <sub>`a_label_end_reaches_the_only_device_on_another_sheet`</sub>
-- When several devices on other sheets share the label, the label name is kept and the row is marked "multi". <sub>`a_label_shared_by_devices_on_other_sheets_is_marked_multi`</sub>
+- When several devices on other sheets share the label, they are chained terminal to terminal in reading order. <sub>`devices_sharing_a_label_on_other_sheets_are_chained`</sub>
 - The mate column also shows the mate declared by a connector that is reached through a label on another sheet. <sub>`the_mate_of_a_connector_on_another_sheet_is_listed`</sub>
 - A wire without a wire number shows the label name of its connection in the wire number column. <sub>`a_wire_without_a_number_shows_the_label_name_as_its_number`</sub>
 - Layout-comparison copies of a sheet do not add to the parts quantities. <sub>`the_bom_quantity_ignores_layout_comparison_copies`</sub>
@@ -1255,9 +1294,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A plug and a socket that share a reference but have different part numbers are listed as two rows. <sub>`connector_halves_with_different_part_numbers_keep_both_rows`</sub>
 - Connector halves of one reference whose part numbers agree are counted as one connector. <sub>`connector_halves_with_the_same_part_number_count_as_one`</sub>
 - A wire between a label and a joint keeps the label name when the only device is the one already written at the joint end. <sub>`a_label_end_does_not_repeat_the_device_of_the_joined_end`</sub>
-- A short wire between two joints lists the device on each side, even when one device is nearest to both joints. <sub>`a_wire_between_two_joints_lists_the_device_on_each_side`</sub>
+- Three wires joined end to end between two devices are one row. <sub>`a_wire_between_two_joints_lists_the_device_on_each_side`</sub>
 - When both ends of a wire lead only to the same terminal, it is written once and the other end stays blank. <sub>`a_wire_whose_both_ends_lead_to_one_pin_lists_it_once`</sub>
-- A wire with the same label at both ends lists the only device on that label once and keeps the label name at the other end. <sub>`a_wire_between_two_labels_lists_the_only_device_once`</sub>
+- A wire between two labels that touches no terminal is listed with the label names, not with a device it does not reach. <sub>`a_wire_between_two_labels_is_listed_with_the_label_names`</sub>
 - A branch follows the drawn wires to the device they reach, not to a neighbouring terminal joined by a jumper. <sub>`a_branch_end_follows_the_wires_and_not_a_terminal_jumper`</sub>
 - A label end of a wire on a jumpered terminal lists the only other device on the label, not the jumpered neighbour. <sub>`a_label_end_does_not_count_the_terminals_joined_by_a_jumper`</sub>
 - A label with no device other than the jumpered terminal block keeps the label name and is marked "none". <sub>`a_label_end_with_only_the_jumpered_block_is_marked_none`</sub>
@@ -1265,7 +1304,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A terminal drawn on two sheets is one terminal, so a wire from it to a label does not lead back to itself. <sub>`a_pin_drawn_on_two_sheets_is_not_its_own_destination`</sub>
 - A terminal drawn on two sheets counts once, so the single push button on the label is still found. <sub>`a_pin_drawn_on_two_sheets_counts_once_as_a_destination`</sub>
 - Blanks around a wire number are not written in the wire number column. <sub>`blanks_around_a_wire_number_are_not_listed`</sub>
-- When a cable core continues as a wire that is joined to another wire, both rows list the devices at the two ends. <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
+- When a cable core continues as a wire that is joined to another wire, the joined wire is part of the core's row. <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
+- The part number of a branch row belongs to the branch wire, like its colour, and not to the trunk wire it leaves. <sub>`a_branch_row_has_the_part_number_of_the_branch_wire`</sub>
 - Parts list rows are ordered by reference designator, letters first and then the number, so K2 comes before K10 whatever the part numbers are. <sub>`bom_rows_are_ordered_by_reference_in_number_order`</sub>
 - A row holding several parts is placed by its smallest reference designator, so the row "R1, R5" comes before the row "R2". <sub>`a_grouped_row_is_ordered_by_its_smallest_reference`</sub>
 - A row without any reference designator comes after the rows that have one. <sub>`a_row_without_a_reference_comes_last`</sub>
@@ -1927,6 +1967,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire that only loops from one side of a terminal to its other side leaves the terminal in use, without a destination. <sub>`a_wire_looping_back_to_the_same_terminal_has_no_destination`</sub>
 - A terminal wired to a cable core's breakout wire shows the part at the other end of the cable and the cable name. <sub>`a_terminal_on_a_breakout_wire_shows_the_other_end_of_the_cable`</sub>
 - A terminal strip with every terminal wired and no faulty setting has no check messages. <sub>`a_clean_terminal_strip_has_no_check_messages`</sub>
+- Swapping the sides of a terminal keeps each side's wire text whole, also when a connection has wires of two colours. <sub>`swapping_a_terminal_keeps_a_mixed_colour_cell_whole`</sub>
 - A jumper that cannot be read is listed as an error naming the strip and the text entered. <sub>`an_unreadable_jumper_is_listed_with_its_message`</sub>
 - A jumper to a terminal the strip does not have is listed as an error. <sub>`a_jumper_to_a_missing_terminal_is_listed`</sub>
 - An accessory setting that cannot be read is listed as a warning. <sub>`a_broken_accessory_is_listed_as_a_warning`</sub>
@@ -2920,6 +2961,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A part on a cable core's breakout wire is listed with the part at the other end of the cable as its destination. <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
 - A wire touching both sides of one terminal is listed once, and the terminal itself is not its destination. <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
 - A pin placed directly on another part's pin is listed with that pin as its destination, and the wire number, colour and gauge stay empty. <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
+- When the wires between two terminals have different colours and sizes, the row prints all of them in both columns. <sub>`mixed_colours_and_sizes_are_all_printed`</sub>
 
 ### PDF output
 
@@ -2951,6 +2993,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Reports as drawing sheets
 
+- The chart, its drawing page and the connection diagram of one strip show a terminal on another sheet that is joined only by a label. <sub>`one_strip_reports_follow_labels_to_other_sheets`</sub>
 - A report page is an A4 landscape sheet with the JIS frame, the report title and a title block carrying project name, date and page number. <sub>`report_page_has_frame_title_and_title_block`</sub>
 - Every column header and every cell of the data rows is drawn on the page. <sub>`report_page_draws_headers_and_all_cells`</sub>
 - A table with no rows still produces exactly one page showing the column headers. <sub>`report_page_with_no_rows_still_shows_headers`</sub>

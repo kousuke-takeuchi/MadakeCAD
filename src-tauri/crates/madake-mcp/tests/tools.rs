@@ -97,7 +97,7 @@ fn report_tool_descriptions_cover_every_kind_and_remark() {
     for mark in [
         madake_core::reports::REMARK_MULTI_ENDED,
         madake_core::reports::REMARK_NO_DEVICE,
-        madake_core::reports::REMARK_BRANCH,
+        madake_core::reports::REMARK_LOOP,
     ] {
         assert!(report.contains(&format!("`{mark}`")), "{mark}: {report}");
     }

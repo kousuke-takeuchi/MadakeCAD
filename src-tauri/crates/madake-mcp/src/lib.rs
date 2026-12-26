@@ -1682,10 +1682,11 @@ impl MadakeMcp {
         };
         let modules: Vec<serde_json::Value> = refs
             .iter()
-            .map(|module_ref| {
+            .zip(madake_core::plc::plc_points_of(project, &refs))
+            .map(|(module_ref, points)| {
                 serde_json::json!({
                     "module_ref": module_ref,
-                    "points": madake_core::plc::plc_points(project, module_ref),
+                    "points": points,
                 })
             })
             .collect();
@@ -2286,7 +2287,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス/ケーブル芯。嵌合相手はG14の`mates_with`宣言、備考は端を機器まで1対1で辿れなかった行に付く印: `multi`=行き先が複数、`none`=ネットに機器が無い、`branch`=端が別の電線につながる分岐) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / cable-list(ケーブル一覧) / panel-wiring(盤内配線図) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
+        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス/ケーブル芯。嵌合相手はG14の`mates_with`宣言、1行は端子から端子までの接続1件で、n端子のつながりはn-1行 (配線を何本に分けて描いても、ラベルでシートをまたいでも1行。端子台の左右は別の端子、ジャンパは行にしない)。長さは配線1本だけの接続と芯にだけ書く。どの接続にも使わない配線と芯も1行ずつ出す。備考は確認が必要な行に付く印: `multi`=端の端子に別の端子が重なっている、`none`=相手の端子が無くラベル名だけ、`loop`=つながっている端子の間の2本目の配線) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / cable-list(ケーブル一覧) / panel-wiring(盤内配線図) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
     )]
     fn export_report(
         &self,
@@ -2315,7 +2316,7 @@ impl MadakeMcp {
         json_ok(&serde_json::json!({ "written": p.path }))
     }
 
-    #[tool(description = "From-To電線リストCSVを指定パスに書き出す(列: シート/From/To/嵌合相手/備考/線番/線色/線径sq/長さm/電線品番/ハーネス/ケーブル芯。1本線のケーブルは芯ごとに端から端まで1行)。export_report(kind=wire-list, format=csv)と同じ中身")]
+    #[tool(description = "From-To電線リストCSVを指定パスに書き出す(列: シート/From/To/嵌合相手/備考/線番/線色/線径sq/長さm/電線品番/ハーネス/ケーブル芯。1行は端子から端子までの接続1件で、配線1本ではない。1本線のケーブルは芯ごとに端から端まで1行)。export_report(kind=wire-list, format=csv)と同じ中身")]
     fn export_wire_list(
         &self,
         Parameters(p): Parameters<ExportPathParams>,

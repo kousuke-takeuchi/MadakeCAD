@@ -280,11 +280,7 @@ pub fn report_csv_with(
         (ReportKind::TerminalChart, None) => {
             Ok(madake_base::terminal_chart::terminal_charts_csv(project))
         }
-        (ReportKind::TerminalChart, Some(id)) => project
-            .sheets
-            .iter()
-            .find(|s| s.entities.contains_key(&id))
-            .map(|s| madake_base::terminal_chart::terminal_chart_csv(s, id))
+        (ReportKind::TerminalChart, Some(id)) => Some(madake_base::terminal_chart::terminal_chart_csv_in_project(project, id))
             .filter(|csv| !csv.is_empty())
             .ok_or(ReportError::TerminalBlockNotFound),
         (ReportKind::TerminalDiagram, _) => Err(ReportError::UnsupportedFormat(
@@ -584,19 +580,20 @@ pub fn wire_list_sheet_svg(project: &Project) -> Vec<String> {
 /// 端子台1つのチャートの図面ページ。`tb_id`が端子台シンボルでなければNone。
 /// ページ左上の帳票名は「端子台チャート TB1」のように参照記号入りになる。
 pub fn terminal_chart_sheet_svg(project: &Project, tb_id: EntityId) -> Option<Vec<String>> {
-    let chart = project
-        .sheets
-        .iter()
-        .find_map(|s| madake_base::terminal_chart::terminal_chart(s, tb_id))?;
+    let chart = madake_base::terminal_chart::terminal_chart_in_project(project, tb_id)?;
+    Some(chart_sheet(project, &chart))
+}
+
+fn chart_sheet(project: &Project, chart: &madake_base::terminal_chart::TerminalChart) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
         .with_col_ratios(&[6.0, 5.0, 20.0, 10.0, 24.0, 20.0, 8.0]);
     let title = format!("{} {}", ReportKind::TerminalChart.title(), chart.reference);
-    Some(report_sheet_svg(
+    report_sheet_svg(
         &title,
         &madake_base::terminal_chart::TERMINAL_CHART_COLUMNS,
         &chart.cells(),
         &meta,
-    ))
+    )
 }
 
 /// プロジェクト内の全端子台チャートの図面ページ (1端子台=1表、シート順→参照記号順)。
@@ -611,9 +608,10 @@ pub fn terminal_charts_sheet_svg(project: &Project) -> Vec<String> {
             &ReportMeta::from_project(project),
         );
     }
+    let charts = madake_base::terminal_chart::ProjectCharts::new(project);
     ids.into_iter()
-        .filter_map(|id| terminal_chart_sheet_svg(project, id))
-        .flatten()
+        .filter_map(|id| charts.chart(id))
+        .flat_map(|chart| chart_sheet(project, &chart))
         .collect()
 }
 
@@ -832,6 +830,43 @@ mod tests {
     use madake_base::geometry::Point;
     use madake_base::model::*;
     use uuid::Uuid;
+
+    /// The chart, its drawing page and the connection diagram of one strip show a terminal on another sheet that is joined only by a label.
+    /// 端子台1台の端子台チャート (CSVと図面) と端子接続図は、別のシートとラベルだけでつながる相手の端子を出す。
+    #[test]
+    fn one_strip_reports_follow_labels_to_other_sheets() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
+        let place = |symbol_id: &str, reference: &str, x: f64| {
+            Entity::Symbol(SymbolInstance {
+                device: None,
+                function: None,
+                id: Uuid::new_v4(),
+                symbol_id: symbol_id.into(),
+                at: Point::new(x, 50.0),
+                rotation: 0,
+                mirror: false,
+                reference: reference.into(),
+                value: String::new(),
+                attrs: Default::default(),
+            })
+        };
+        let tb = place("terminal_block_1p", "TB1", 100.0);
+        let tb_id = tb.id();
+        let label = |x: f64| {
+            Entity::NetLabel(NetLabel { id: Uuid::new_v4(), at: Point::new(x, 50.0), name: "IN1".into(), rotation: 0, attrs: Default::default() })
+        };
+        let Entity::Symbol(s) = &tb else { unreachable!() };
+        let def = madake_base::symbol::resolve_symbol("terminal_block_1p").unwrap();
+        let left = madake_base::netlist::pin_positions(s, &def).into_iter().map(|p| p.1.x).fold(f64::MAX, f64::min);
+        for (sheet, e) in [(0, tb), (0, label(left)), (1, place("resistor", "R9", 60.0)), (1, label(67.5))] {
+            project.sheets[sheet].entities.insert(e.id(), e);
+        }
+        let csv = report_csv(&project, ReportKind::TerminalChart, Some(tb_id)).unwrap();
+        assert!(csv.contains("R9:2"), "{csv}");
+        assert!(terminal_chart_sheet_svg(&project, tb_id).unwrap().concat().contains("R9:2"));
+        assert!(crate::terminal_diagram::terminal_diagram_svg(&project, tb_id).concat().contains("R9:2"));
+    }
 
     fn meta() -> ReportMeta {
         ReportMeta {

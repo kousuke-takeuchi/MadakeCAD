@@ -1917,6 +1917,9 @@
         "net_has_two": "1つのネットに2つの線番があります。",
         "shared_by_nets": "1つの線番が2つのネットに分かれています。"
       },
+      "conn": {
+        "attribute_conflict": "1つの接続の配線で線色や線径が違います。"
+      },
       "erc": {
         "cable_core_overflow": "ケーブルの芯数を超えて割り当てています。",
         "cable_core_unassigned": "行き先がないケーブルの芯があります。",
@@ -1942,6 +1945,7 @@
         "pin_group_overlap": "ピングループが重複しています。",
         "pin_group_unknown_pin": "ピングループに存在しないピンがあります。",
         "pin_group_unsupported": "このシンボルにはピングループを表示できません。",
+        "port_contact_by_label": "別のシートのポートの接点につながるネットラベルがあります。",
         "port_contact_unmatched": "片方のポートにしかない接点があります。",
         "port_label_unsplit": "シート間で接続されないネットラベルがあります。",
         "port_to_plain_pin": "ポートが通常のピンに接続されています。",

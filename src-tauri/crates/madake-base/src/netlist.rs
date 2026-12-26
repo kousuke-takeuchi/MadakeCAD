@@ -346,27 +346,6 @@ pub(crate) fn extract_netlist_project_with(
     ProjectNetlist { nets }
 }
 
-/// 端子台の端子`pins` (シンボルのid, ピン番号) に、渡りでつながる端子を足す。
-pub(crate) fn add_jumpered_pins(links: &[JumperLink], pins: &mut Vec<(EntityId, String)>) {
-    let mut i = 0;
-    while i < pins.len() {
-        let (id, pin) = pins[i].clone();
-        for l in links.iter().filter(|l| l.entity_id == id) {
-            let next = if l.pin_a == pin {
-                &l.pin_b
-            } else if l.pin_b == pin {
-                &l.pin_a
-            } else {
-                continue;
-            };
-            if !pins.iter().any(|(e, p)| *e == id && p == next) {
-                pins.push((id, next.clone()));
-            }
-        }
-        i += 1;
-    }
-}
-
 /// 2本の配線の端点どうしが一致するか (接続点がなくてもつながる)。
 pub(crate) fn ends_touch(a: &crate::model::Wire, b: &crate::model::Wire) -> bool {
     let ends = |w: &crate::model::Wire| [w.points.first().copied(), w.points.last().copied()];

@@ -3,6 +3,7 @@
 
 /** バックエンドが出しうる指摘コード (madake-core)。増えたらここと全ロケールに足す。 */
 export const DIAGNOSTIC_CODES = [
+  "conn.attribute_conflict",
   "erc.cable_core_overflow",
   "erc.cable_core_unassigned",
   "erc.cable_cores_shorted",
@@ -28,6 +29,7 @@ export const DIAGNOSTIC_CODES = [
   "erc.pin_group_overlap",
   "erc.pin_group_unknown_pin",
   "erc.pin_group_unsupported",
+  "erc.port_contact_by_label",
   "erc.port_contact_unmatched",
   "erc.port_label_unsplit",
   "erc.port_to_plain_pin",

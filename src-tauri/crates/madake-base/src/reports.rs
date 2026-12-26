@@ -2,29 +2,21 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::conn::{core_of_breakout, end_ref, other_end, pin_label, pin_ref};
+use crate::connection::{Conductor, ConnectionTable, End, WireData};
 use crate::natural::natural_cmp;
-use crate::geometry::Point;
-use crate::model::{Cable, CableCore, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet, Wire};
-use crate::netlist::{
-    add_jumpered_pins, ends_touch, on_wire, pin_positions, same_point, sheet_netlist, terminal_jumper_links, Net,
-    SheetNetlist,
-};
-use crate::symbol::{sheet_symbol_defs, SymbolDef};
+use crate::model::{Entity, Project, Sheet};
 
-/// 電線リスト・From-To帳票の備考欄に立てる、ネットの相手が**複数**あって1つに絞れなかった
-/// ときの印 (G18)。i18n中立な記号 (言語非依存): 表示側で好きな文言に訳し替えられるよう、
+/// 電線リスト・From-To帳票の備考欄に立てる、端の端子に別の端子が直接重なっていて、行き先が**複数**ある
+/// ときの印。i18n中立な記号 (言語非依存): 表示側で好きな文言に訳し替えられるよう、
 /// 固定の英字にする。
 pub const REMARK_MULTI_ENDED: &str = "multi";
 
-/// 同じく備考欄の印で、ネットにデバイスのピンが**1つも**無く辿る先が無かったとき (G18)。
-/// 多端点 ([`REMARK_MULTI_ENDED`]) とは原因が違うので別の印にする。
+/// 同じく備考欄の印で、相手の端子が**1つも**無く、ラベル名しか書けないとき。
 pub const REMARK_NO_DEVICE: &str = "none";
 
-/// 同じく備考欄の印で、電線の端がピンにもラベルにも届かず、別の電線につながっているとき (分岐・
-/// 継ぎ足し)。行き先には、つながる電線をたどって届く機器のうち端に一番近いピンを書く。機器が無ければ
-/// ネットのラベル名を書く。"multi"・"none"が当てはまるときはそちらを優先する。
-pub const REMARK_BRANCH: &str = "branch";
+/// 同じく備考欄の印で、その配線は、すでにつながっている所どうしを結ぶ余分な配線 (輪や二重の配線)。
+/// どの接続にも載らないので、端子の一覧の行とは別に出す。
+pub const REMARK_LOOP: &str = "loop";
 
 /// CSVフィールドのエスケープ。[`csv_escape_raw`] に加えて、表計算ソフトが数式として実行する
 /// 文字列は先頭に`'`を付ける (OWASPの推奨する無効化)。読み込み直すCSVには使わない ([`csv_row_raw`])。
@@ -538,626 +530,128 @@ pub const WIRE_LIST_COLUMNS: [&str; 12] = [
     "ケーブル芯",
 ];
 
-/// ワイヤ端点1つの解決結果。ピンかネットラベルかを区別する (G18: ラベル端をネット越しに
-/// 辿るには、反対端がピンかどうかを先に知る必要があるため`endpoint_label`より詳しい)。
-enum EndKind {
-    /// `stacked`は同じ点に重なった、それ以外の端子 (シンボルのid, ピン番号)。同じ端子を2回描いたものは含まない。
-    Pin {
-        entity_id: crate::EntityId,
-        reference: String,
-        pin: String,
-        contact: Option<String>,
-        stacked: Vec<(EntityId, String)>,
-    },
-    Label(String),
-    /// 別の電線につながる端 ([`joint_end`])。行き先は反対側の端と合わせて [`from_to`] が決める。
-    Joint(Joint),
-    None,
-}
-
-fn resolve_endpoint(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> EndKind {
-    let by_id = crate::symbol::DefIndex::new(defs);
-    let mut pin_hits: Vec<(String, crate::EntityId, String, String)> = Vec::new();
-    let mut label_hit: Option<String> = None;
-    for entity in sheet.entities.values() {
-        match entity {
-            Entity::Symbol(s) => {
-                let Some(def) = by_id.get(s) else {
-                    continue;
-                };
-                // ネット名を持つシンボル (接地の印) のピンは、その名前のネットラベルと同じに扱う
-                if let Some(name) = def.net_name() {
-                    if pin_positions(s, &def).iter().any(|(_, pos)| same_point(pos, at))
-                        && label_hit.as_ref().is_none_or(|cur| name < cur.as_str())
-                    {
-                        label_hit = Some(name.to_string());
-                    }
-                    continue;
-                }
-                for (no, pos) in pin_positions(s, &def) {
-                    if same_point(&pos, at) {
-                        pin_hits.push((format!("{}:{}", s.reference, no), s.id, s.reference.clone(), no));
-                    }
-                }
-            }
-            // ラベル名は前後の空白を落として読む (空白だけのラベルは無いのと同じ)
-            Entity::NetLabel(l) if same_point(&l.at, at) => {
-                let name = l.name.trim();
-                if !name.is_empty() && label_hit.as_ref().is_none_or(|cur| name < cur.as_str()) {
-                    label_hit = Some(name.to_string());
-                }
-            }
-            _ => {}
-        }
-    }
-    pin_hits.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut pin_hits = pin_hits.into_iter();
-    match (pin_hits.next(), label_hit) {
-        (Some((_, entity_id, reference, pin)), _) => {
-            let first = pin_key(sheet, entity_id, &pin);
-            let stacked = pin_hits
-                .map(|(_, id, _, no)| (id, no))
-                .filter(|(id, no)| pin_key(sheet, *id, no) != first)
-                .collect();
-            EndKind::Pin { entity_id, reference, pin, contact: None, stacked }
-        }
-        (None, Some(l)) => EndKind::Label(l),
-        (None, None) => EndKind::None,
-    }
-}
-
-/// ワイヤ端点1つの接続先表記。
+/// From-To電線リストの行 ([`WIRE_LIST_COLUMNS`] と同じ並び)。図面シート化からも使う。
 ///
-/// - シンボルのピンに一致 → `"参照記号:ピン番号"` (例 `K1:A1`、`TB1:3`)。ピン番号は
-///   [`crate::conn::pin_label`] の表記 (振り直した端子番号・コネクタの極番号)
-/// - ネットラベルに一致 → ラベル名 (このネットを辿った解決はしない。辿るのは
-///   [`wire_from_to`]の役目 — G18)
-/// - どちらでもない (未接続) → 空文字
+/// 端子から端子への接続1件が1行 ([`crate::connection`] の表の配線と芯の接続。渡りと重ねた端子は配線では
+/// ないので出さない)。どの接続にも載らない配線と芯も1行ずつ出し、備考で知らせる:
 ///
-/// 同じ点に複数の候補があるときはピンを優先し、同種の候補同士では辞書順で最小のものを選ぶ
-/// (出力を決定的にするため)。重ねた端子が他にもあることは、電線リストでは備考の
-/// [`REMARK_MULTI_ENDED`] で示す ([`wire_from_to`])。貫通端子台の左右の接続点は同じピン番号を持つので、
-/// 内側・外側どちらのワイヤも同じ `TB1:1` 表記になる。
-pub fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
-    match resolve_endpoint(sheet, defs, at) {
-        EndKind::Pin { entity_id, reference, pin, contact, .. } => {
-            end_ref(sheet, entity_id, &reference, &pin, contact.as_deref())
-        }
-        EndKind::Label(name) => name,
-        EndKind::Joint(_) | EndKind::None => String::new(),
-    }
-}
-
-/// 端子が同じものかを比べる鍵。参照記号があれば (参照記号, 端子の表記) なので、同じ端子を
-/// 2枚のシートに描いても1つと数える。参照記号が空ならシンボルごとに別の端子とする。
-type PinKey = (Option<EntityId>, String, String);
-
-fn pin_key(sheet: &Sheet, entity_id: EntityId, raw_pin: &str) -> PinKey {
-    let reference = match sheet.entities.get(&entity_id) {
-        Some(Entity::Symbol(s)) => s.reference.trim(),
-        _ => "",
-    };
-    if reference.is_empty() {
-        (Some(entity_id), String::new(), raw_pin.to_string())
-    } else {
-        (None, reference.to_string(), pin_label(sheet, entity_id, raw_pin))
-    }
-}
-
-/// ラベルのネットにある機器のピン1本。
-struct LabelPin<'a> {
-    sheet: &'a Sheet,
-    key: PinKey,
-    text: String,
-}
-
-/// ラベル名から、そのラベルを持つネットの機器のピンを引く索引。ネットはプロジェクト全体のまとめ方
-/// ([`crate::netlist::join_sheets`]) と同じで、どのラベル名からも同じネットに届く。機器の無いラベルも
-/// (空の並びで) 載る。
-struct LabelIndex<'a> {
-    group_of: BTreeMap<String, usize>,
-    pins: Vec<Vec<LabelPin<'a>>>,
-}
-
-/// 電線リストの1シートぶんの材料。
-struct WireSheet<'a> {
-    sheet: &'a Sheet,
-    defs: &'a [SymbolDef],
-    nets: &'a [Net],
-    /// ネット名を持つシンボル (接地の印) の entity id。機器に数えない。
-    marks: BTreeSet<EntityId>,
-}
-
-impl<'a> WireSheet<'a> {
-    fn new(sheet: &'a Sheet, defs: &'a [SymbolDef], nets: &'a [Net]) -> Self {
-        Self { sheet, defs, nets, marks: mark_ids(sheet, defs) }
-    }
-}
-
-/// `netlists`は`sheets`と同じ並びの、配線ごとのネットリスト。
-fn label_index<'a>(sheets: &[WireSheet<'a>], netlists: &[&SheetNetlist]) -> LabelIndex<'a> {
-    let mut index = LabelIndex { group_of: BTreeMap::new(), pins: Vec::new() };
-    for group in crate::netlist::join_sheets(netlists) {
-        let mut pins: Vec<LabelPin> = Vec::new();
-        let at = index.pins.len();
-        for (i, net, tag) in group {
-            let ws = &sheets[i];
-            index.group_of.extend(tag.names.iter().map(|name| (name.clone(), at)));
-            for p in net.pins.iter().filter(|p| !ws.marks.contains(&p.entity_id)) {
-                let key = pin_key(ws.sheet, p.entity_id, &p.pin);
-                if !pins.iter().any(|q| q.key == key) {
-                    pins.push(LabelPin { sheet: ws.sheet, key, text: pin_ref(ws.sheet, p.entity_id, &p.reference, &p.pin) });
-                }
-            }
-        }
-        index.pins.push(pins);
-    }
-    index
-}
-
-/// ラベル端点をネット越しに辿る (G18)。
+/// - From/Toは表記の辞書順 (空は To)。配線が端子1つにしか届かないときは、端のラベル名も行き先にする
+/// - 備考は、端の端子に別の端子が直接重なっていれば [`REMARK_MULTI_ENDED`]、相手の端子が無くラベル名だけ
+///   なら [`REMARK_NO_DEVICE`]、すでにつながっている所を結ぶ2本目の配線なら [`REMARK_LOOP`]
+/// - 嵌合相手はFrom/Toの機器のコネクタが宣言する `mates_with` (From側→To側の順。重複は1つ)
 ///
-/// `exclude`はこの電線の反対端の側にある端子 ([`pins_beside`])。自分自身に辿り着かないように除く。
-/// `index`の同じラベルのピンが`exclude`を除いて**ちょうど1つ**あれば、そのピンを返す。
-/// 0個(辿る先のデバイスが無い)なら[`REMARK_NO_DEVICE`]、2個以上(多端点で1つに絞れない)なら
-/// [`REMARK_MULTI_ENDED`]の印を返し、呼び出し側はラベル名のまま残す。
-fn resolve_label_end<'i, 'a>(
-    index: &'i LabelIndex<'a>,
-    label_name: &str,
-    exclude: &BTreeSet<PinKey>,
-) -> Result<&'i LabelPin<'a>, &'static str> {
-    let Some(&group) = index.group_of.get(label_name.trim()) else {
-        return Err("");
-    };
-    let mut others = index.pins[group].iter().filter(|p| !exclude.contains(&p.key));
-    match (others.next(), others.next()) {
-        (Some(only), None) => Ok(only),
-        (None, _) => Err(REMARK_NO_DEVICE),
-        _ => Err(REMARK_MULTI_ENDED),
-    }
+/// 行はシート順、シート内はFrom→To→線番の順。
+pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
+    // 線番の無い配線には、同じまとまりの線番を出す
+    let (project, table) = crate::connection::shown_with_table(project);
+    let sheets: Vec<&Sheet> = project.real_sheets().collect();
+    rows_from(&project, &sheets, &table)
 }
 
-/// 電線の端`kind`の側にある端子。ピンに着く端はそのピンと同じ点に重なったピン、別の電線につながる端はその先で届く機器の
-/// ピンすべて。端子台の端子なら、渡りでつながる同じ端子台の端子も含む (渡りは端子台の中の接続で、
-/// ラベルの行き先ではない)。
-fn pins_beside(sheet: &Sheet, defs: &[SymbolDef], kind: &EndKind) -> BTreeSet<PinKey> {
-    let mut pins: Vec<(EntityId, String)> = match kind {
-        EndKind::Pin { entity_id, pin, stacked, .. } => {
-            std::iter::once((*entity_id, pin.clone())).chain(stacked.iter().cloned()).collect()
-        }
-        EndKind::Joint(joint) => joint.pins.iter().map(|p| (p.entity_id, p.pin.clone())).collect(),
-        EndKind::Label(_) | EndKind::None => Vec::new(),
-    };
-    let on_block = |id: &EntityId| {
-        matches!(sheet.entities.get(id), Some(Entity::Symbol(s)) if crate::terminal_chart::is_terminal_block(&s.symbol_id))
-    };
-    if pins.iter().any(|(id, _)| on_block(id)) {
-        add_jumpered_pins(&terminal_jumper_links(sheet, defs), &mut pins);
-    }
-    pins.iter().map(|(id, pin)| pin_key(sheet, *id, pin)).collect()
-}
-
-/// 別の電線につながる端の行き先の候補。
-struct Joint {
-    /// つながる電線をたどって届く機器のピン。端に近い順 (同じ距離なら表記の辞書順)。
-    pins: Vec<JointPin>,
-    /// ネットのラベル名 (無ければ空)。書ける機器が無いときに使う。
-    label: String,
-}
-
-/// 継ぎ目の先にある機器のピン1本。
-struct JointPin {
-    /// 端からの直線距離。計算の誤差で同じ距離が食い違わないように0.001mm単位に丸める。
-    distance: i64,
-    text: String,
-    key: PinKey,
-    entity_id: EntityId,
-    pin: String,
-}
-
-/// ピンにもラベルにも届かない電線`wire`の端`at`を調べる。別の電線につながっていなければ`None`。
-///
-/// 端`at`から、描いた電線を [`crate::netlist`] が電線どうしを結ぶのと同じ規則 (端点の一致、または
-/// 接続点を通る) でたどり、届いた電線の上にある機器のピンを集める。電線`wire`自身へは戻らず、
-/// 端子台の渡りと同じ名前のラベルも越えない。区間ケーブルの芯から分かれた配線は、芯の反対側へ続く。
-fn joint_end(ws: &WireSheet, wire: &Wire, at: &Point) -> EndKind {
-    let sheet = ws.sheet;
-    let ends = |w: &Wire| [w.points.first().copied(), w.points.last().copied()].into_iter().flatten().collect::<Vec<Point>>();
-    let junctions: Vec<Point> = sheet
-        .entities
-        .values()
-        .filter_map(|e| if let Entity::Junction(j) = e { Some(j.at) } else { None })
-        .collect();
-    // まだ届いていない電線
-    let mut rest: Vec<&Wire> = sheet
-        .entities
-        .values()
-        .filter_map(|e| match e {
-            Entity::Wire(w) if w.id != wire.id => Some(w),
-            _ => None,
-        })
-        .collect();
-    let at_junction = junctions.iter().any(|j| same_point(j, at));
-    let (mut reached, others): (Vec<&Wire>, Vec<&Wire>) =
-        rest.into_iter().partition(|w| ends(w).iter().any(|p| same_point(p, at)) || (at_junction && on_wire(w, at)));
-    if reached.is_empty() {
-        return EndKind::None;
-    }
-    rest = others;
-    let mut found: Vec<JointPin> = Vec::new();
-    let mut add = |entity_id: EntityId, reference: &str, pin: &str, contact: Option<&str>, pos: &Point| {
-        found.push(JointPin {
-            distance: (pos.distance_to(at) * 1000.0).round() as i64,
-            text: end_ref(sheet, entity_id, reference, pin, contact),
-            key: pin_key(sheet, entity_id, pin),
-            entity_id,
-            pin: pin.to_string(),
-        });
-    };
-    let mut i = 0;
-    while i < reached.len() {
-        let w = reached[i];
-        let dots: Vec<&Point> = junctions.iter().filter(|j| on_wire(w, j)).collect();
-        let mut core_wire = None;
-        if let Some((_, core, end)) = core_of_breakout(sheet, w.id) {
-            match core.end(other_end(end)) {
-                Some(CoreEnd::Wire { wire }) => core_wire = Some(*wire),
-                Some(e @ CoreEnd::Pin { part, pin, contact, .. }) => {
-                    if let (Some(Entity::Symbol(s)), Some(pos)) =
-                        (sheet.entities.get(part), crate::cable::pin_end_position(sheet, ws.defs, e))
-                    {
-                        add(*part, &s.reference, pin, contact.as_deref(), &pos);
-                    }
-                }
-                None => {}
-            }
-        }
-        let (joined, others): (Vec<&Wire>, Vec<&Wire>) = rest.into_iter().partition(|o| {
-            Some(o.id) == core_wire
-                || ends_touch(o, w)
-                || dots.iter().any(|j| on_wire(o, j))
-        });
-        reached.extend(joined);
-        rest = others;
-        i += 1;
-    }
-    let by_id = crate::symbol::DefIndex::new(ws.defs);
-    for e in sheet.entities.values() {
-        let Entity::Symbol(s) = e else { continue };
-        if ws.marks.contains(&s.id) {
-            continue;
-        }
-        let Some(def) = by_id.get(s) else { continue };
-        for (pin, pos) in pin_positions(s, &def) {
-            if reached.iter().any(|w| on_wire(w, &pos)) {
-                add(s.id, &s.reference, &pin, None, &pos);
-            }
-        }
-    }
-    found.sort_by(|a, b| (a.distance, &a.text).cmp(&(b.distance, &b.text)));
-    EndKind::Joint(Joint { pins: found, label: label_of_wire(ws.nets, wire.id) })
-}
-
-/// 別の電線につながる端に書くピンを、両端を合わせて選ぶ。両端に同じ端子は書かない。
-/// 両端とも別の電線につながるときは、違う端子の組のうち距離の合計が一番小さいもの。違う組が
-/// 無ければ、近い方の端にだけ書く。
-fn pick_joint_pins<'k>(sheet: &Sheet, kinds: &'k [EndKind; 2]) -> [Option<&'k JointPin>; 2] {
-    let candidates = |i: usize| -> Vec<&'k JointPin> {
-        let EndKind::Joint(joint) = &kinds[i] else { return Vec::new() };
-        let others: Vec<PinKey> = match &kinds[1 - i] {
-            EndKind::Pin { entity_id, pin, stacked, .. } => std::iter::once((entity_id, pin))
-                .chain(stacked.iter().map(|(id, no)| (id, no)))
-                .map(|(id, no)| pin_key(sheet, *id, no))
-                .collect(),
-            _ => Vec::new(),
-        };
-        joint.pins.iter().filter(|p| !others.contains(&p.key)).collect()
-    };
-    let (a, b) = (candidates(0), candidates(1));
-    let (Some(a0), Some(b0)) = (a.first().copied(), b.first().copied()) else {
-        return [a.first().copied(), b.first().copied()];
-    };
-    let pair = a
-        .iter()
-        .flat_map(|p| b.iter().map(move |q| (*p, *q)))
-        .filter(|(p, q)| p.key != q.key)
-        .min_by_key(|(p, q)| (p.distance + q.distance, (&p.text).min(&q.text), (&p.text).max(&q.text)));
-    match pair {
-        Some((p, q)) => [Some(p), Some(q)],
-        None if a0.distance <= b0.distance => [Some(a0), None],
-        None => [None, Some(b0)],
-    }
-}
-
-/// 表記から参照記号部分を取り出す (`"K1:A1"` → `"K1"`)。ラベル名のまま (コロンを含まない)
-/// なら解決先のデバイスが無いので嵌合相手も引けない。
-fn reference_of(display: &str) -> Option<&str> {
-    display.split_once(':').map(|(r, _)| r)
-}
-
-/// ワイヤの (From, To, 嵌合相手, 備考)。
-///
-/// - From/Toは両端の接続先を解決する。ピンに届いた端はそのまま`参照記号:ピン番号`。
-///   ネットラベルに届いた端は、そのネットの中でこのワイヤ自身の反対端を除いた
-///   ピンが**ちょうど1つ**ならそのデバイスへ辿る (G18。この関数は1シートの中だけを辿り、
-///   電線リスト [`wire_list_rows`] は配置比較用の複製を除く全シートを辿る)。それ以外はラベル名のまま残る。
-///   どちらにも届かず別の電線につながる端 (分岐・継ぎ足し) は、つながる電線をたどって届く
-///   機器のうち一番近いピンを書く ([`REMARK_BRANCH`]、[`joint_end`])
-/// - 重ねた複数の端子に届いた端は、分岐の端と同じく1つだけを書いて備考で知らせる。表記の辞書順で
-///   先の端子を書き、備考は[`REMARK_MULTI_ENDED`]
-/// - 両端に同じ端子は書かない。候補が反対側の端子しか無ければ、ラベル端はラベル名のまま
-///   (備考は"none")、別の電線につながる端はネットのラベル名 (無ければ空欄) にする
-/// - 表記の辞書順で小さい方をFrom、大きい方をTo。未接続(空文字)の端は常にTo側
-/// - 嵌合相手はFrom/Toが指すデバイスのうち、コネクタが`mates_with`を宣言していれば
-///   その値をカンマ区切りで列挙する (G14。From側→To側の順。重複は1つにまとめる)
-/// - 備考はFrom/Toのどちらかの行き先が1つに決まらなかったときに立つ (G18):
-///   多端点で絞れなければ[`REMARK_MULTI_ENDED`] ("multi")、辿る先のデバイスが
-///   無ければ[`REMARK_NO_DEVICE`] ("none")。分岐の端は[`REMARK_BRANCH`] ("branch")。
-///   重なるときは"multi"、"none"、"branch"の順に優先する
-///
-/// `nets`はこのシートの配線ごとのネットリスト ([`crate::netlist::extract_wire_nets`]) を呼び出し側から渡す
-/// (電線リストは1シートに何十本もワイヤがあるので、シートに1回だけ作る)。
-pub fn wire_from_to(
-    sheet: &Sheet,
-    defs: &[SymbolDef],
-    nets: &[Net],
-    wire: &Wire,
-) -> (String, String, String, String) {
-    let sheets = [WireSheet::new(sheet, defs, nets)];
-    let index = label_index(&sheets, &[&sheet_netlist(sheet, defs, false)]);
-    wire_from_to_indexed(&sheets[0], &index, wire)
-}
-
-/// [`wire_from_to`] の本体。ラベル端は`index`にあるシート全部から辿る
-/// (電線リストはプロジェクトの全実シートの索引を渡す)。
-fn wire_from_to_indexed(ws: &WireSheet, index: &LabelIndex, wire: &Wire) -> (String, String, String, String) {
-    let (Some(a), Some(b)) = (wire.points.first(), wire.points.last()) else {
-        return Default::default();
-    };
-    from_to(ws, index, [wire_end_kind(ws, wire, a), wire_end_kind(ws, wire, b)])
-}
-
-/// 電線`wire`の端`at`にあるもの。ピンにもラベルにも届かなければ、つながる別の電線の先を調べる。
-fn wire_end_kind(ws: &WireSheet, wire: &Wire, at: &Point) -> EndKind {
-    match resolve_endpoint(ws.sheet, ws.defs, at) {
-        EndKind::None => joint_end(ws, wire, at),
-        kind => kind,
-    }
-}
-
-/// シートに置かれた、ネット名を持つシンボル (接地の印) の entity id。
-fn mark_ids(sheet: &Sheet, defs: &[SymbolDef]) -> BTreeSet<EntityId> {
-    let by_id = crate::symbol::DefIndex::new(defs);
-    sheet
-        .entities
-        .values()
-        .filter_map(|e| match e {
-            Entity::Symbol(s) if by_id.get(s).is_some_and(|d| d.is_net_mark()) => Some(s.id),
-            _ => None,
-        })
-        .collect()
-}
-
-/// 両端の解決結果から (From, To, 嵌合相手, 備考) を組み立てる ([`wire_from_to`] と区間ケーブルの
-/// 芯の行が共有する。規則は [`wire_from_to`] の説明のとおり)。
-fn from_to(ws: &WireSheet, index: &LabelIndex, kinds: [EndKind; 2]) -> (String, String, String, String) {
-    let sheet = ws.sheet;
-    let joint_pins = pick_joint_pins(sheet, &kinds);
-    // ラベル端が届く機器 (反対側の端の側にある端子は除く)
-    let label_hits: Vec<Option<Result<&LabelPin, &'static str>>> = (0..2)
-        .map(|i| match &kinds[i] {
-            EndKind::Label(name) => {
-                Some(resolve_label_end(index, name, &pins_beside(sheet, ws.defs, &kinds[1 - i])))
-            }
-            _ => None,
-        })
-        .collect();
-    // 両端のラベルが同じ端子に届くときは、名前順で先のラベルを名前のまま残す
-    let kept_label = match (&kinds, label_hits.as_slice()) {
-        ([EndKind::Label(a), EndKind::Label(b)], [Some(Ok(p)), Some(Ok(q))]) if p.key == q.key => {
-            Some(usize::from(b < a))
-        }
-        _ => None,
-    };
-
-    let mut multi = false;
-    let mut no_device = false;
-    let mut branch = false;
-    let mut resolved: Vec<String> = Vec::with_capacity(2);
-    // 嵌合相手を探すシート (このシートと、ラベル越しに届いた機器のシート)
-    let mut sheets: Vec<&Sheet> = vec![sheet];
-    for (i, kind) in kinds.iter().enumerate() {
-        let text = match kind {
-            EndKind::Pin { entity_id, reference, pin, contact, stacked } => {
-                multi |= !stacked.is_empty();
-                end_ref(sheet, *entity_id, reference, pin, contact.as_deref())
-            }
-            EndKind::None => String::new(),
-            EndKind::Joint(joint) => {
-                let text = joint_pins[i].map_or(&joint.label, |p| &p.text).clone();
-                branch |= !text.is_empty();
-                text
-            }
-            EndKind::Label(name) => match label_hits[i] {
-                Some(Ok(hit)) if kept_label != Some(i) => {
-                    sheets.push(hit.sheet);
-                    hit.text.clone()
-                }
-                Some(Err(mark)) => {
-                    multi |= mark == REMARK_MULTI_ENDED;
-                    no_device |= mark == REMARK_NO_DEVICE;
-                    name.clone()
-                }
-                _ => {
-                    no_device = true;
-                    name.clone()
-                }
-            },
-        };
-        resolved.push(text);
-    }
-
-    // From/To を決めてから嵌合相手列を組み立てる (描いた向きで並びが変わらないように)
-    resolved.sort_by(|x, y| (x.is_empty(), x.as_str()).cmp(&(y.is_empty(), y.as_str())));
-    let mut mates: Vec<String> = Vec::new();
-    for text in &resolved {
-        if let Some(reference) = reference_of(text) {
-            let m = sheets.iter().map(|s| crate::mate::declared_mate(s, reference)).find(|m| !m.is_empty());
-            if let Some(m) = m.filter(|m| !mates.contains(m)) {
+/// [`wire_list_rows`] の本体。`table`は`sheets`から作った接続の表。
+fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> Vec<Vec<String>> {
+    // (シート, 行)
+    let mut rows: Vec<(usize, Vec<String>)> = Vec::new();
+    let mut push = |data: &WireData, core: bool, ends: &[usize], mut texts: Vec<String>, remark: &str| {
+        texts.sort_by(|x, y| (x.is_empty(), x.as_str()).cmp(&(y.is_empty(), y.as_str())));
+        texts.resize(texts.len().max(2), String::new());
+        let from = texts.remove(0);
+        let to = texts.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
+        // 嵌合相手は From の端から順に。このシートを先に、次に端のあるシートを探す
+        let mut ends: Vec<&End> = ends.iter().map(|&e| &table.ends[e]).collect();
+        ends.sort_by_key(|e| (e.text != from, e.text.clone()));
+        let mut mates: Vec<String> = Vec::new();
+        for end in &ends {
+            let found = std::iter::once(data.sheet)
+                .chain(ends.iter().map(|e| e.sheet))
+                .filter_map(|i| sheets.get(i))
+                .map(|s| crate::mate::declared_mate(s, &end.reference))
+                .find(|m| !m.is_empty());
+            if let Some(m) = found.filter(|m| !mates.contains(m)) {
                 mates.push(m);
             }
         }
-    }
-
-    let [from, to] = [resolved[0].clone(), resolved[1].clone()];
-    let remark = if multi {
-        REMARK_MULTI_ENDED
-    } else if no_device {
-        REMARK_NO_DEVICE
-    } else if branch {
-        REMARK_BRANCH
-    } else {
-        ""
-    };
-    (from, to, mates.join(", "), remark.to_string())
-}
-
-/// 区間ケーブルの芯の端`end`の行き先。ピンの行き先はそのピン、分岐の配線はその配線の反対側の端を
-/// 配線と同じに解決する ([`wire_end_kind`])。
-fn core_end_kind(ws: &WireSheet, c: &Cable, core: &CableCore, end: RunEnd) -> EndKind {
-    let sheet = ws.sheet;
-    match core.end(end) {
-        Some(CoreEnd::Pin { part, pin, contact, .. }) => match sheet.entities.get(part) {
-            Some(Entity::Symbol(s)) => EndKind::Pin {
-                entity_id: s.id,
-                reference: s.reference.clone(),
-                pin: pin.clone(),
-                contact: contact.clone(),
-                // 芯の行き先は端子を名指ししているので、重なった端子があっても1つに決まる
-                stacked: Vec::new(),
-            },
-            _ => EndKind::None,
-        },
-        Some(CoreEnd::Wire { wire }) => match (crate::cable::breakout_far_point(sheet, c, end, *wire), sheet.entities.get(wire)) {
-            (Some(far), Some(Entity::Wire(w))) => wire_end_kind(ws, w, &far),
-            _ => EndKind::None,
-        },
-        None => EndKind::None,
-    }
-}
-
-/// 電線に書かれた線番 (前後の空白なし。空なら無し)。
-fn wire_number(w: &Wire) -> Option<String> {
-    w.net.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(str::to_string)
-}
-
-/// 電線`wire`のネットのラベル名 (無ければ空)。線番の無い電線の線番欄に書く。
-fn label_of_wire(nets: &[Net], wire: crate::EntityId) -> String {
-    nets.iter()
-        .filter(|n| n.wire_ids.contains(&wire))
-        .find_map(|n| n.label.as_deref().map(str::trim).filter(|l| !l.is_empty()))
-        .unwrap_or_default()
-        .to_string()
-}
-
-/// From-To電線リストの行 ([`WIRE_LIST_COLUMNS`] と同じ並び)。図面シート化からも使う。
-/// 行はシート順、シート内はFrom→Toの辞書順で決定的に並ぶ。
-pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
-    // 線番の無い配線には、同じまとまりの線番を出す
-    let project = &*crate::number_table::shown(project);
-    let mut rows = Vec::new();
-    // ネットリストはワイヤごとではなくシートごとに1回だけ作る (G18の解決に全ワイヤが使う)
-    let extracted: Vec<_> = project
-        .real_sheets()
-        .map(|sheet| {
-            let defs = sheet_symbol_defs(sheet);
-            let netlist = sheet_netlist(sheet, &defs, false);
-            (sheet, defs, netlist)
-        })
-        .collect();
-    let sheets: Vec<WireSheet> =
-        extracted.iter().map(|(sheet, defs, netlist)| WireSheet::new(sheet, defs, &netlist.nets)).collect();
-    // ラベル端は別のシートの機器まで辿るので、ラベルの索引は全シートで1つ
-    let index = label_index(&sheets, &extracted.iter().map(|(.., netlist)| netlist).collect::<Vec<_>>());
-    for ws in &sheets {
-        let (sheet, nets) = (ws.sheet, ws.nets);
-        // 区間ケーブルの分岐の配線は芯の行に畳み込む (別の行にしない)
-        let breakout = crate::cable::breakout_wire_ids(sheet);
-        let core_labels = crate::cable::definition_core_labels(sheet);
-        let mut sheet_rows: Vec<Vec<String>> = sheet
-            .entities
-            .values()
-            .filter_map(|e| match e {
-                Entity::Wire(w) if !breakout.contains(&w.id) => Some(w),
-                _ => None,
-            })
-            .map(|w| {
-                let (from, to, mate, remark) = wire_from_to_indexed(ws, &index, w);
-                vec![
-                    sheet.name.clone(),
-                    from,
-                    to,
-                    mate,
-                    remark,
-                    wire_number(w).unwrap_or_else(|| label_of_wire(nets, w.id)),
-                    crate::wire_note::color_report(&w.color),
-                    fmt_num(w.sq),
-                    w.length_m.map(fmt_num).unwrap_or_default(),
-                    crate::wire_parts::wire_part_number(project, w).unwrap_or_default(),
-                    crate::harness::harness_name_of_wire(sheet, w),
-                    core_labels.get(&w.id).cloned().unwrap_or_default(),
-                ]
-            })
-            .collect();
-        // 区間ケーブルは芯1本につき端から端まで1行 (線色=芯、線径・長さ・型番=ケーブル、ハーネス=ケーブル)
-        for e in sheet.entities.values() {
-            let Entity::Cable(c) = e else { continue };
-            if !c.is_run() {
-                continue;
+        let part = if core {
+            data.part_nos.join(" / ")
+        } else {
+            // 書いた品番が無い配線は、線色+線径で電線品番表を引く
+            let mut parts: Vec<String> = Vec::new();
+            for (sheet, wire) in &data.spec_wires {
+                let wire = sheets.iter().find(|s| s.id == *sheet).and_then(|s| s.entities.get(wire));
+                if let Some(Entity::Wire(w)) = wire {
+                    let part = crate::wire_parts::wire_part_number(project, w).unwrap_or_default();
+                    if !part.is_empty() && !parts.contains(&part) {
+                        parts.push(part);
+                    }
+                }
             }
-            for core in &c.cores {
-                let kinds = [
-                    core_end_kind(ws, c, core, RunEnd::A),
-                    core_end_kind(ws, c, core, RunEnd::B),
-                ];
-                let (from, to, mate, remark) = from_to(ws, &index, kinds);
-                let wire_no = RunEnd::BOTH
-                    .iter()
-                    .find_map(|&end| match core.end(end) {
-                        Some(CoreEnd::Wire { wire }) => match sheet.entities.get(wire) {
-                            Some(Entity::Wire(w)) => wire_number(w),
-                            _ => None,
-                        },
-                        _ => None,
-                    })
-                    // 線番が無ければ分岐の配線のネットのラベル名 (電位の名前)
-                    .or_else(|| {
-                        RunEnd::BOTH.iter().find_map(|&end| match core.end(end) {
-                            Some(CoreEnd::Wire { wire }) => Some(label_of_wire(nets, *wire)).filter(|l| !l.is_empty()),
-                            _ => None,
-                        })
-                    })
-                    .unwrap_or_default();
-                sheet_rows.push(vec![
-                    sheet.name.clone(),
-                    from,
-                    to,
-                    mate,
-                    remark,
-                    wire_no,
-                    crate::wire_note::color_report(&core.color),
-                    fmt_num(c.sq),
-                    c.length_m.map(fmt_num).unwrap_or_default(),
-                    c.part_no.clone(),
-                    c.reference.clone(),
-                    format!("{}/{}", c.reference, core.core),
-                ]);
+            parts.join(" / ")
+        };
+        let mut colors: Vec<String> = Vec::new();
+        for c in data.colors.iter().map(|c| crate::wire_note::color_report(c)) {
+            if !colors.contains(&c) {
+                colors.push(c);
             }
         }
-        sheet_rows.sort_by(|a, b| (&a[1], &a[2], &a[5]).cmp(&(&b[1], &b[2], &b[5])));
-        rows.extend(sheet_rows);
+        let number = if data.numbers.is_empty() { data.net_name.clone() } else { data.numbers.join("/") };
+        let sheet = data.sheet.min(sheets.len().saturating_sub(1));
+        rows.push((
+            sheet,
+            vec![
+                sheets.get(sheet).map(|s| s.name.clone()).unwrap_or_default(),
+                from,
+                to,
+                mates.join(", "),
+                remark.to_string(),
+                number,
+                colors.join(" / "),
+                data.sqs.iter().map(|q| fmt_num(*q)).collect::<Vec<_>>().join(" / "),
+                data.length_m.map(fmt_num).unwrap_or_default(),
+                part,
+                data.harnesses.join(", "),
+                data.cores.join(", "),
+            ],
+        ));
+    };
+    for c in &table.connections {
+        if !matches!(c.conductor, Conductor::Wire | Conductor::Core) {
+            continue;
+        }
+        let stacked = c.ends.iter().any(|&e| table.ends[e].stacked);
+        let texts = c.ends.iter().map(|&e| table.ends[e].text.clone()).collect();
+        let remark = if stacked { REMARK_MULTI_ENDED } else { "" };
+        push(&c.data, c.conductor == Conductor::Core, &c.ends, texts, remark);
     }
-    rows
+    for o in &table.open {
+        // 印に重ねただけで配線の無い端子は、電線リストには出さない
+        if o.conductor == Conductor::Direct {
+            continue;
+        }
+        let mut texts: Vec<String> = o.ends.iter().map(|&e| table.ends[e].text.clone()).collect();
+        let lone = o.ends.len() < 2;
+        if lone {
+            // 端子が無い配線は、両端の名前が同じでも2つ書く
+            let mut names = o.names.clone();
+            names.sort();
+            if !o.ends.is_empty() {
+                names.dedup();
+            }
+            names.truncate(2 - o.ends.len().min(1));
+            texts.extend(names);
+        }
+        let remark = if o.redundant {
+            REMARK_LOOP
+        } else if o.ends.iter().any(|&e| table.ends[e].stacked) {
+            REMARK_MULTI_ENDED
+        } else if lone && !o.names.is_empty() {
+            REMARK_NO_DEVICE
+        } else {
+            ""
+        };
+        push(&o.data, o.conductor == Conductor::Core, &o.ends, texts, remark);
+    }
+    rows.sort_by(|a, b| (a.0, &a.1[1], &a.1[2], &a.1[5]).cmp(&(b.0, &b.1[1], &b.1[2], &b.1[5])));
+    rows.into_iter().map(|r| r.1).collect()
 }
 
 /// From-To電線リストCSV。Wireごとに1行で、両端の接続先 (From/To)・嵌合相手・備考・
@@ -1178,7 +672,8 @@ pub fn wire_list_csv(project: &Project) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::netlist::extract_wire_nets;
+    use crate::cable::endpoint_label;
+    use crate::netlist::pin_positions;
     use crate::geometry::Point;
     use crate::model::*;
     use uuid::Uuid;
@@ -1350,17 +845,10 @@ mod tests {
     fn from_to_rows(sheet: &Sheet) -> Vec<(String, String, String)> {
         let mut defs = crate::symbol::sheet_symbol_defs(sheet);
         defs.push(crate::symbol::test_net_mark("test_gnd_mark", "GND"));
-        let nets = extract_wire_nets(sheet, &defs);
-        let mut rows: Vec<(String, String, String)> = sheet
-            .entities
-            .values()
-            .filter_map(|e| match e {
-                Entity::Wire(w) => {
-                    let (from, to, _, remark) = wire_from_to(sheet, &defs, &nets, w);
-                    Some((from, to, remark))
-                }
-                _ => None,
-            })
+        let table = crate::connection::table_of(&[sheet], |_| defs.clone());
+        let mut rows: Vec<(String, String, String)> = rows_from(&Project::new("t"), &[sheet], &table)
+            .into_iter()
+            .map(|r| (r[1].clone(), r[2].clone(), r[4].clone()))
             .collect();
         rows.sort();
         rows
@@ -1877,14 +1365,14 @@ mod tests {
         }
         let rows = data_rows(&wire_list_csv(&project));
         let ends: Vec<(String, String)> = rows.iter().map(|r| (r[1].clone(), r[2].clone())).collect();
-        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows.len(), 1, "2本の配線で1つの接続: {rows:?}");
         assert!(ends.contains(&("R1:1".to_string(), "R2:1".to_string())), "R1側の鎖: {ends:?}");
     }
 
-    /// When a net label's net has more than one other pin, the label end keeps the net name instead of picking one device, and the remark column marks the row as multi-ended (G18).
-    /// ネットラベルのネットに他のピンが複数あるときは、ラベル端は1つのデバイスを選ばずネット名のまま残り、備考列がその行を多端点として印す (G18)。
+    /// Three devices on one label give two rows from terminal to terminal, so no row ends on the label name.
+    /// 同じラベルに3つの機器があるときは、端子から端子への2行になり、ラベル名で終わる行は無い。
     #[test]
-    fn a_label_end_with_multiple_other_pins_keeps_the_label_and_marks_the_remark() {
+    fn three_devices_on_a_label_give_two_rows_between_terminals() {
         let mut project = Project::new("t");
         let sid = project.sheets[0].id;
         let sheet = project.sheet_mut(sid).unwrap();
@@ -1902,9 +1390,8 @@ mod tests {
             sheet.entities.insert(e.id(), e);
         }
         let rows = data_rows(&wire_list_csv(&project));
-        let row = rows.iter().find(|r| r[1] == "N2" || r[2] == "N2").expect("N2を含む行");
-        assert!(row[1] == "N2" || row[2] == "N2", "{row:?}");
-        assert_eq!(row[4], REMARK_MULTI_ENDED, "多端点は備考にmulti: {row:?}");
+        let ends: Vec<(&str, &str, &str)> = rows.iter().map(|r| (r[1].as_str(), r[2].as_str(), r[4].as_str())).collect();
+        assert_eq!(ends, [("R1:1", "R2:1", ""), ("R2:1", "R3:1", "")], "{rows:?}");
     }
 
     /// A net that is entirely label-to-label with no device pin anywhere leaves the label name in place on both ends and remarks `none` (nothing to reach), which is a different reason from the multi-ended one.
@@ -2560,7 +2047,7 @@ mod tests {
         let def = crate::symbol::resolve_symbol("terminal_block_3p").unwrap();
         let at = pin_positions(s, &def).into_iter().find(|(no, _)| no == "2").unwrap().1;
         put(&mut project, 0, [tb, resistor("R1", 100.0, at.y), wire_between((at.x, at.y), (92.5, at.y))]);
-        let defs = sheet_symbol_defs(&project.sheets[0]);
+        let defs = crate::symbol::sheet_symbol_defs(&project.sheets[0]);
         assert_eq!(endpoint_label(&project.sheets[0], &defs, &at), "TB1:12");
         let row = wire_list_rows(&project).remove(0);
         assert_eq!(&row[1..3], ["R1:1", "TB1:12"], "{row:?}");
@@ -2617,14 +2104,14 @@ mod tests {
         project
     }
 
-    /// A wire that ends on a junction in the middle of another wire lists the nearest device on that connection and is marked "branch".
-    /// 別の電線の途中の接続点で終わる電線は、つながっている機器のうち一番近いものが行き先に書かれ、備考が branch になる。
+    /// A T of three devices is the trunk first and then the branch, from the last device of the trunk.
+    /// 3つの機器のT字は、幹の接続が先で、分岐の機器は幹の最後の機器からつなぐ。
     #[test]
-    fn a_branch_end_on_a_junction_lists_the_nearest_device() {
+    fn a_branch_on_a_junction_is_chained_after_the_trunk() {
         let mut project = t_branch_project();
         put(&mut project, 0, [junction(30.0, 0.0)]);
         let rows = ends(&project);
-        assert!(rows.contains(&end("R1:2", "R2:1", REMARK_BRANCH)), "{rows:?}");
+        assert_eq!(rows, vec![end("R1:2", "R3:1", ""), end("R2:1", "R3:1", "")]);
     }
 
     /// Without a junction dot, a wire ending in the middle of another wire is not connected, so that end stays blank.
@@ -2635,10 +2122,10 @@ mod tests {
         assert!(rows.contains(&end("R1:2", "", "")), "{rows:?}");
     }
 
-    /// When one connection is drawn as two wires, each row names the device at the far side and is marked "branch".
-    /// 1本の接続を2本の電線に分けて描いたときは、どちらの行にも反対側の機器が書かれ、備考が branch になる。
+    /// When one connection is drawn as two wires, it is one row from terminal to terminal.
+    /// 1本の接続を2本の電線に分けて描いたときは、端子から端子への1行になる。
     #[test]
-    fn a_wire_drawn_in_two_pieces_lists_the_far_device_on_both_rows() {
+    fn a_wire_drawn_in_two_pieces_is_one_row() {
         let mut project = Project::new("t");
         put(&mut project, 0, [
             resistor("R1", 12.5, 0.0),
@@ -2646,8 +2133,7 @@ mod tests {
             wire_between((20.0, 0.0), (50.0, 0.0)),
             wire_between((50.0, 0.0), (80.0, 0.0)),
         ]);
-        let row = end("R1:2", "R2:1", REMARK_BRANCH);
-        assert_eq!(ends(&project), vec![row.clone(), row]);
+        assert_eq!(ends(&project), vec![end("R1:2", "R2:1", "")]);
     }
 
     /// A joined end with no other device on the connection is written as the connection's label name.
@@ -2662,7 +2148,7 @@ mod tests {
             label("P24", 80.0, 0.0),
         ]);
         let rows = ends(&project);
-        assert!(rows.contains(&end("P24", "R1:2", REMARK_BRANCH)), "{rows:?}");
+        assert_eq!(rows, vec![end("P24", "R1:2", REMARK_NO_DEVICE); 2]);
     }
 
     /// A wire end that is joined to nothing stays blank and has no remark.
@@ -2697,15 +2183,15 @@ mod tests {
         assert_eq!(rows[0][4], "", "{rows:?}");
     }
 
-    /// When several devices on other sheets share the label, the label name is kept and the row is marked "multi".
-    /// 同じラベルの機器が別のシートに複数あるときは、ラベル名のまま備考が multi になる。
+    /// When several devices on other sheets share the label, they are chained terminal to terminal in reading order.
+    /// 同じラベルの機器が別のシートに複数あるときは、読み順に端子から端子へつないだ行になる。
     #[test]
-    fn a_label_shared_by_devices_on_other_sheets_is_marked_multi() {
+    fn devices_sharing_a_label_on_other_sheets_are_chained() {
         let mut project = two_sheet_label_project();
         put(&mut project, 1, [resistor("R2", 100.0, 50.0), wire_between((92.5, 50.0), (50.0, 50.0)), label("P24", 50.0, 50.0)]);
         let rows = wire_list_rows(&project);
-        let row = rows.iter().find(|r| r[2] == "P24" || r[1] == "K1:A1").expect("1枚目の行");
-        assert_eq!((&row[1..3], row[4].as_str()), (&["K1:A1".to_string(), "P24".to_string()][..], REMARK_MULTI_ENDED), "{rows:?}");
+        let ends: Vec<(&str, &str, &str)> = rows.iter().map(|r| (r[1].as_str(), r[2].as_str(), r[4].as_str())).collect();
+        assert_eq!(ends, [("K1:A1", "R1:1", ""), ("R1:1", "R2:1", "")], "{rows:?}");
     }
 
     /// The mate column also shows the mate declared by a connector that is reached through a label on another sheet.
@@ -2968,11 +2454,11 @@ mod tests {
             resistor("R1", 67.5, 0.0),
         ]);
         let rows = ends(&project);
-        assert_eq!(rows, vec![end("P24", "R1:1", REMARK_BRANCH), end("P24", "R1:1", REMARK_NO_DEVICE)]);
+        assert_eq!(rows, vec![end("P24", "R1:1", REMARK_NO_DEVICE); 2]);
     }
 
-    /// A short wire between two joints lists the device on each side, even when one device is nearest to both joints.
-    /// 2つの継ぎ目の間の短い電線は、片方の機器が両方の継ぎ目に近くても、それぞれの側の機器が書かれる。
+    /// Three wires joined end to end between two devices are one row.
+    /// 2つの機器の間で3本つないだ電線は、1行になる。
     #[test]
     fn a_wire_between_two_joints_lists_the_device_on_each_side() {
         let mut project = Project::new("t");
@@ -2983,7 +2469,7 @@ mod tests {
             wire_between((60.0, 0.0), (150.0, 0.0)),
             resistor("R9", 157.5, 0.0),
         ]);
-        assert_eq!(ends(&project), vec![end("R1:2", "R9:1", REMARK_BRANCH); 3]);
+        assert_eq!(ends(&project), vec![end("R1:2", "R9:1", "")]);
     }
 
     /// When both ends of a wire lead only to the same terminal, it is written once and the other end stays blank.
@@ -3002,14 +2488,14 @@ mod tests {
             back,
         ]);
         let rows = ends(&project);
-        assert!(rows.contains(&end("R1:2", "", REMARK_BRANCH)), "{rows:?}");
+        assert!(rows.contains(&end("R1:2", "", "")), "{rows:?}");
         assert!(rows.iter().all(|r| r.0 != r.1), "{rows:?}");
     }
 
-    /// A wire with the same label at both ends lists the only device on that label once and keeps the label name at the other end.
-    /// 両端に同じラベルがある電線は、そのラベルの唯一の機器を片側にだけ書き、もう片側はラベル名のままになる。
+    /// A wire between two labels that touches no terminal is listed with the label names, not with a device it does not reach.
+    /// どの端子にも触れないラベル間の電線は、届かない機器ではなくラベル名で出る。
     #[test]
-    fn a_wire_between_two_labels_lists_the_only_device_once() {
+    fn a_wire_between_two_labels_is_listed_with_the_label_names() {
         let mut project = Project::new("t");
         put(&mut project, 0, [
             label("N3", 0.0, 50.0),
@@ -3019,7 +2505,7 @@ mod tests {
             wire_between((0.0, 0.0), (12.5, 0.0)),
             resistor("R1", 20.0, 0.0),
         ]);
-        assert_eq!(ends(&project), vec![end("N3", "R1:1", REMARK_NO_DEVICE); 2]);
+        assert_eq!(ends(&project), vec![end("N3", "N3", REMARK_NO_DEVICE), end("N3", "R1:1", REMARK_NO_DEVICE)]);
     }
 
     /// 端子1と2に渡りを入れた3極端子台TB1と、その端子1の右の接続点。
@@ -3051,7 +2537,7 @@ mod tests {
             wire_between((at.x + 10.0, at.y), (at.x + 30.0, at.y)),
             resistor("R1", at.x + 37.5, at.y),
         ]);
-        assert_eq!(ends(&project), vec![end("R1:1", "TB1:1", REMARK_BRANCH); 2]);
+        assert_eq!(ends(&project), vec![end("R1:1", "TB1:1", "")]);
     }
 
     /// A label end of a wire on a jumpered terminal lists the only other device on the label, not the jumpered neighbour.
@@ -3095,7 +2581,7 @@ mod tests {
             label("B", 5.0, 0.0),
         ]);
         put(&mut project, 1, [resistor("R2", 20.0, 0.0), wire_between((0.0, 0.0), (12.5, 0.0)), label("B", 0.0, 0.0)]);
-        assert_eq!(ends(&project), vec![end("R1:1", "R2:1", ""); 2]);
+        assert_eq!(ends(&project), vec![end("R1:1", "R2:1", "")]);
     }
 
     /// PLC1のピン1が、2枚のシートの両方でラベルX0につながる図。
@@ -3121,7 +2607,8 @@ mod tests {
     fn a_pin_drawn_on_two_sheets_counts_once_as_a_destination() {
         let mut project = module_drawn_on_two_sheets();
         put(&mut project, 1, [resistor("S1", 20.0, 50.0), wire_between((0.0, 50.0), (12.5, 50.0)), label("X0", 0.0, 50.0)]);
-        assert_eq!(ends(&project), vec![end("PLC1:1", "S1:1", ""); 3]);
+        // 2枚目に描いたPLC1の配線は、同じ接続の描き直しなので loop の行になる
+        assert_eq!(ends(&project), vec![end("PLC1:1", "S1:1", ""), end("PLC1:1", "X0", REMARK_LOOP)]);
     }
 
     /// Blanks around a wire number are not written in the wire number column.
@@ -3132,8 +2619,8 @@ mod tests {
         assert_eq!(wire_list_rows(&project)[0][5], "12");
     }
 
-    /// When a cable core continues as a wire that is joined to another wire, both rows list the devices at the two ends.
-    /// ケーブルの芯から分かれた配線が別の電線に継がれているときは、どちらの行にも両端の機器が書かれる。
+    /// When a cable core continues as a wire that is joined to another wire, the joined wire is part of the core's row.
+    /// ケーブルの芯から分かれた配線が別の電線に継がれているときは、継いだ電線も芯の行に含まれる。
     #[test]
     fn a_core_whose_breakout_wire_is_joined_lists_the_device_beyond() {
         let mut lte = crate::cable::test_support::lte_sheet();
@@ -3144,9 +2631,8 @@ mod tests {
         put(&mut project, 0, [wire_between((77.5, 60.0), (100.0, 60.0)), resistor("R1", 107.5, 60.0)]);
         let rows = wire_list_rows(&project);
         let vbus = rows.iter().find(|r| r[11] == "W45/VBUS").expect("VBUS の行");
-        assert_eq!((vbus[1].as_str(), vbus[2].as_str(), vbus[4].as_str()), ("R1:1", "USB1:1", REMARK_BRANCH));
-        let joined = rows.iter().find(|r| r[11].is_empty()).expect("継いだ電線の行");
-        assert_eq!((joined[1].as_str(), joined[2].as_str(), joined[4].as_str()), ("R1:1", "USB1:1", REMARK_BRANCH));
+        assert_eq!((vbus[1].as_str(), vbus[2].as_str(), vbus[4].as_str()), ("R1:1", "USB1:1", ""));
+        assert!(rows.iter().all(|r| !r[11].is_empty()), "継いだ電線だけの行は無い: {rows:?}");
     }
 
     /// (参照記号, 型番/値) の並び。部品の行だけを取り出す。
@@ -3166,6 +2652,24 @@ mod tests {
 
     fn order(list: &[(&str, &str)]) -> Vec<String> {
         part_order(&parts_of(list)).into_iter().map(|(r, _)| r).collect()
+    }
+
+    /// The part number of a branch row belongs to the branch wire, like its colour, and not to the trunk wire it leaves.
+    /// 分岐した接続の行の電線品番は、線色と同じく分岐した配線のもので、分かれる前の幹の配線の品番は混じらない。
+    #[test]
+    fn a_branch_row_has_the_part_number_of_the_branch_wire() {
+        let mut project = t_branch_project();
+        put(&mut project, 0, [junction(30.0, 0.0)]);
+        for e in project.sheets[0].entities.values_mut() {
+            if let Entity::Wire(w) = e {
+                // 横1本の配線が幹
+                let branch = w.points.first().map(|p| p.y) != w.points.last().map(|p| p.y);
+                w.part_no = Some(if branch { "THIN" } else { "THICK" }.into());
+            }
+        }
+        let mut parts: Vec<String> = wire_list_rows(&project).into_iter().map(|r| r[9].clone()).collect();
+        parts.sort();
+        assert_eq!(parts, ["THICK", "THIN"]);
     }
 
     /// Parts list rows are ordered by reference designator, letters first and then the number, so K2 comes before K10 whatever the part numbers are.
