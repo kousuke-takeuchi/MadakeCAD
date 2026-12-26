@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5977 specification clauses** across 6 areas.
+**6011 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -529,6 +529,32 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A supply shorted by the drawing does not keep another supply from being split. <sub>`supplies_are_examined_one_by_one`</sub>
 - Nodes are connected when wires and closed contacts join them, and separate otherwise. <sub>`connected_follows_wires_and_contacts`</sub>
 
+### device_function_tests
+
+- Each contact of a relay with a contact configuration takes its own terminals: 13-14, 23-24, 31-32. <sub>`each_contact_takes_its_own_terminals`</sub>
+- Adding, moving or deleting a contact leaves the numbers of the other contacts as they are, and undo restores them. <sub>`other_contacts_keep_their_numbers`</sub>
+- A contact beyond what the part has gets no number, keeps the symbol pins and is reported. <sub>`a_contact_beyond_the_part_gets_no_number`</sub>
+- A relay without a contact configuration or part template keeps the pin numbers it printed before. <sub>`a_relay_without_a_template_is_unchanged`</sub>
+- The contact configuration added after the contacts keeps the numbers that the contact map showed. <sub>`a_configuration_added_later_keeps_the_contact_map_numbers`</sub>
+- A file saved without functions gets the numbers of the reading order when it is opened, and a second load changes nothing. <sub>`loading_a_file_without_functions_keeps_the_reading_order`</sub>
+- A changeover pole serves a make contact as common and make terminal, and a changeover contact as all three. <sub>`a_changeover_pole_serves_make_and_changeover_contacts`</sub>
+- A pasted contact takes the next free pole and the original keeps its number. <sub>`a_pasted_contact_takes_the_next_free_pole`</sub>
+- A contact renamed to another relay takes a pole there, and one without a device template loses its number. <sub>`a_contact_moved_to_another_relay_takes_a_pole_there`</sub>
+- A client that sends a symbol back without its device and function fields does not change its terminals. <sub>`a_client_that_drops_the_link_keeps_the_terminals`</sub>
+- Contacts on a comparison sheet show the numbers of their originals and use no pole. <sub>`a_comparison_sheet_uses_no_pole`</sub>
+- Terminal numbers written in the part's function list are used as they are, including the main poles of a contactor. <sub>`part_terminals_are_used_as_written`</sub>
+- A part function list that cannot be read is reported and ignored. <sub>`an_unreadable_part_template_is_reported`</sub>
+- Terminal numbers set by hand replace the derived ones, and undo brings the derived ones back. <sub>`manual_functions_replace_derived_ones_and_undo`</sub>
+- A function list that drops a function in use, or repeats a key, is refused. <sub>`a_function_list_that_drops_a_used_function_is_refused`</sub>
+- A contact can be placed on a free pole; a pole that another contact uses is refused until it is released. <sub>`a_contact_moves_to_a_free_pole`</sub>
+- The wire list names each contact by its own terminals, while the nets stay the same. <sub>`the_wire_list_prints_the_terminals`</sub>
+- A pin can be named by its terminal number, which also tells apart the contacts of one relay. <sub>`a_pin_is_found_by_its_terminal_number`</sub>
+- An old pin key that now matches several contacts is refused with the terminal numbers to use instead. <sub>`an_ambiguous_old_pin_key_names_the_terminals`</sub>
+- The netlist sent to other programs carries the terminal number beside the symbol pin, and the nets stay the same. <sub>`the_netlist_names_the_terminals`</sub>
+- The unconnected pin finding names the terminals printed in the reports. <sub>`the_unconnected_pin_finding_names_the_terminals`</sub>
+- An empty function list returns the device to the functions derived from the part. <sub>`an_empty_function_list_returns_to_the_derived_one`</sub>
+- The device list shows each relay function with the terminals the reports print, including a part's own coil terminals. <sub>`the_device_list_shows_the_terminals_of_the_reports`</sub>
+
 ### Frame templates (plot frames)
 
 - A template whose logo names a PNG next to it is listed with the image loaded as a data URI. <sub>`a_logo_png_next_to_the_template_is_loaded`</sub>
@@ -971,6 +997,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Opening an older parts database fills in the footprint sizes of the bundled samples that have none yet, without touching sizes someone entered by hand. <sub>`an_older_database_gains_the_bundled_footprint_sizes`</sub>
 - A part with only one of the two footprint dimensions filled in has no usable footprint size, because both width and height are needed to draw the outline. <sub>`a_half_filled_footprint_size_is_not_used`</sub>
 - The database path defaults to the OS app-data folder and can be overridden with MADAKE_PARTS_DB. <sub>`default_path_respects_env_override`</sub>
+- A schema-v7 parts database gains the terminal definition column, and a part keeps the definition it is saved with. <sub>`a_terminal_definition_is_stored_and_read_back`</sub>
+- Saving a part whose terminal definition cannot be read is refused. <sub>`an_unreadable_terminal_definition_is_refused`</sub>
 - An old schema-v6 database migrates to v7 on open, keeping its rows, gaining the terminal kind column, filling the bundled terminal block's kind and adding the terminal accessory samples. <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
 - The BOM lookup table built from the parts database holds the maker, name, price, currency and purchase link of every listed part number it knows, and leaves unknown part numbers out. <sub>`the_bom_catalog_holds_only_registered_part_numbers`</sub>
 - A freshly created parts database already holds the terminal block sample with its kind and the three terminal accessory samples. <sub>`a_new_database_has_terminal_kinds_and_accessory_samples`</sub>
@@ -2862,6 +2890,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### DXF interop (AutoCAD Electrical / EPLAN)
 
+- The DXF export writes the terminal numbers of the contact's pole in the TERM attributes. <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
 - The exported DXF is an AutoCAD 2000 (AC1015) file in millimetres with HEADER, TABLES, BLOCKS, ENTITIES and OBJECTS sections and unique entity handles. <sub>`export_writes_a_well_formed_ac1015_file`</sub>
 - Wires are written as one LINE per segment on the WIRES layer with the Y axis flipped to DXF's upward convention. <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
 - Each distinct block shape is its own DXF block (MDK_block for the template, MDK_block_<hash> otherwise); equal shapes share one, the picture is in it, and a block whose pin table cannot be read is reported, not drawn as the template. <sub>`each_block_shape_is_its_own_dxf_block`</sub>
@@ -2917,6 +2946,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Escaped quotes/newlines and multibyte (Japanese) text inside strings parse correctly. <sub>`parses_escaped_strings_and_multibyte`</sub>
 - children(name) iterates every child list with the given head symbol. <sub>`children_iterates_all_matches`</sub>
 - Unbalanced parentheses and unterminated strings are reported as syntax errors with a position. <sub>`syntax_errors_are_reported`</sub>
+- The KiCad export numbers the contact's pins with its terminals, and reading the file back gives the same symbols. <sub>`the_kicad_pins_are_the_numbers_of_the_contact_pole`</sub>
 - The KiCad export writes a label with the symbol's net name at the pin of every ground mark, so the marks stay connected in KiCad. <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
 - The KiCad export writes a label named after the value at the pin of every power rail, so rails with the same value stay connected in KiCad and a blank value writes no label. <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
 - A connector contact is written with both of its same-numbered pins and imports back as the same symbol with its designator and pole, and the pole is still its pin key afterwards. <sub>`a_connector_contact_round_trips_through_kicad`</sub>
@@ -3856,6 +3886,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake status output summarizes the endpoint and the document (sheets, entities). <sub>`status_summarizes_connection_and_document`</sub>
 - madake project lists each sheet with its entity count. <sub>`project_lists_sheets_with_entity_counts`</sub>
 - madake netlist renders a table of nets with their pin references (K1:2 style). <sub>`netlist_renders_table_with_pin_references`</sub>
+- madake netlist prints the terminal number of a relay contact instead of the symbol pin. <sub>`netlist_prints_the_terminal_number`</sub>
 - An empty netlist prints a friendly message instead of an empty table. <sub>`netlist_handles_empty`</sub>
 - madake exec reports how many commands ran and the resulting revision. <sub>`exec_result_reports_revision_and_op_count`</sub>
 - Undo/redo formatting handles the 'nothing to do' (null patch) case. <sub>`history_result_handles_null_patch`</sub>
@@ -4007,6 +4038,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - is picked by clicking near its definition line <sub>`多芯ケーブル`</sub>
 - recognises both cable kinds and lists the points of the run <sub>`多芯ケーブル`</sub>
 - names a pin end by designator and pin, and a breakout wire end as null <sub>`多芯ケーブル`</sub>
+- names the terminal of a relay contact as the core end <sub>`多芯ケーブル`</sub>
 - marks a run with a slash through the middle of its longest segment, like the printed sheet <sub>`多芯ケーブル`</sub>
 - draws a bar across the landed pins and a fan to each breakout wire <sub>`多芯ケーブル`</sub>
 - is picked by clicking near its run <sub>`多芯ケーブル`</sub>
@@ -4429,6 +4461,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - draws neither the contact table nor the coil location on that sheet <sub>`相互参照を出さないシートのリレー`</sub>
 - still lists the contacts of that sheet on the other sheets <sub>`相互参照を出さないシートのリレー`</sub>
 - blanks the addresses in a device block but keeps its terminals <sub>`相互参照を出さないシートのリレー`</sub>
+- labels each contact row with the terminals of its function and lists the unused ones <sub>`機器の機能を持つリレーの端子番号`</sub>
+- shows the common and break terminals of a changeover pole used as a break contact <sub>`機器の機能を持つリレーの端子番号`</sub>
+- writes a dash for a contact without a function <sub>`機器の機能を持つリレーの端子番号`</sub>
 
 ### renderer
 
@@ -5148,6 +5183,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### partRating
 
 - writes the rated current to current_a and the contact configuration for a symbol that is not a fuse <sub>`ratings written from a part`</sub>
+- copies the terminal definition of the part to function_template <sub>`ratings written from a part`</sub>
 - writes the rated current to rating_a instead of current_a for a fuse <sub>`ratings written from a part`</sub>
 - copies only the values the part has <sub>`ratings written from a part`</sub>
 - treats a symbol with the fuse role and the bundled fuse without a role as a fuse <sub>`ratings written from a part`</sub>
@@ -6770,6 +6806,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An empty or partial snapshot summarizes to an unnamed project with no sheets instead of failing. <sub>`test_an_empty_snapshot_summarizes_to_zero`</sub>
 - Each netlist row shows the net name, wire number, label, the pins as "K1:A1, TB1:3" and how many wires form the net. <sub>`test_rows_show_net_name_wire_number_label_pins_and_wire_count`</sub>
 - A pin whose symbol has no designator is shown as "?:<pin>" so the row still reads. <sub>`test_pins_without_a_designator_show_a_placeholder`</sub>
+- A pin with a terminal number is listed by that number instead of the symbol pin. <sub>`test_pins_show_the_terminal_number`</sub>
 
 ### Route sync, net highlight & placements
 

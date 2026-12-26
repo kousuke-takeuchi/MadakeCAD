@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5977仕様項目**。
+全6領域・**6011仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -529,6 +529,32 @@
 - 図面の短絡がある電源と別の電源は、それぞれ分けて調べます。 <sub>`supplies_are_examined_one_by_one`</sub>
 - 配線と閉じた接点でつながる節点だけを、つながっていると判定します。 <sub>`connected_follows_wires_and_contacts`</sub>
 
+### device_function_tests
+
+- 接点構成のあるリレーは、接点ごとに別の端子番号 (13-14、23-24、31-32) になります。 <sub>`each_contact_takes_its_own_terminals`</sub>
+- 接点の追加・移動・削除をしても、ほかの接点の番号は変わらず、元に戻すと元の番号になります。 <sub>`other_contacts_keep_their_numbers`</sub>
+- 部品の接点の数を超えた接点には番号を作らず、シンボルのピン番号のままにして指摘します。 <sub>`a_contact_beyond_the_part_gets_no_number`</sub>
+- 接点構成も部品の端子の定義も無いリレーは、これまでと同じピン番号のままです。 <sub>`a_relay_without_a_template_is_unchanged`</sub>
+- 接点を描いたあとで接点構成を入れると、接点表に出ていた番号がそのまま端子番号になります。 <sub>`a_configuration_added_later_keeps_the_contact_map_numbers`</sub>
+- 機能の無いファイルを開くと読み順の番号が入り、もう一度開いても変わりません。 <sub>`loading_a_file_without_functions_keeps_the_reading_order`</sub>
+- c接点の極は、a接点として描くと共通とa側の端子、c接点として描くと3端子を使います。 <sub>`a_changeover_pole_serves_make_and_changeover_contacts`</sub>
+- 貼り付けた接点は次の空いた極になり、元の接点の番号は変わりません。 <sub>`a_pasted_contact_takes_the_next_free_pole`</sub>
+- 接点の参照記号をほかのリレーに変えると移った先の極になり、端子の定義が無いリレーでは番号が無くなります。 <sub>`a_contact_moved_to_another_relay_takes_a_pole_there`</sub>
+- 機器と機能の項目を落として送り返す利用側の編集でも、端子番号は変わりません。 <sub>`a_client_that_drops_the_link_keeps_the_terminals`</sub>
+- 整え案のシートの接点は元と同じ番号になり、極を使いません。 <sub>`a_comparison_sheet_uses_no_pole`</sub>
+- 部品の端子の定義にある番号は、電磁接触器の主接点も含めてそのまま使います。 <sub>`part_terminals_are_used_as_written`</sub>
+- 読み取れない端子の定義は使わずに指摘します。 <sub>`an_unreadable_part_template_is_reported`</sub>
+- 手で指定した端子番号は自動の番号より優先し、元に戻すと自動の番号に戻ります。 <sub>`manual_functions_replace_derived_ones_and_undo`</sub>
+- 使っている機能を取り除く指定や、鍵の重なる指定は断ります。 <sub>`a_function_list_that_drops_a_used_function_is_refused`</sub>
+- 接点は空いた極へ移せます。ほかの接点が使っている極は、空けるまで断ります。 <sub>`a_contact_moves_to_a_free_pole`</sub>
+- 電線リストは接点ごとの端子番号で端を書き、ネットは変わりません。 <sub>`the_wire_list_prints_the_terminals`</sub>
+- ピンは端子番号で指定でき、同じリレーの接点を区別できる。 <sub>`a_pin_is_found_by_its_terminal_number`</sub>
+- 複数の接点に当たる古いピン指定は、代わりに指定する端子番号を挙げて断る。 <sub>`an_ambiguous_old_pin_key_names_the_terminals`</sub>
+- ほかのプログラムへ渡すネットの一覧は、シンボルのピン番号に端子番号を添える。ネットのまとまりは変わらない。 <sub>`the_netlist_names_the_terminals`</sub>
+- 未接続のピンの指摘は、帳票に出る端子番号を挙げる。 <sub>`the_unconnected_pin_finding_names_the_terminals`</sub>
+- 空の機能の一覧を指定すると、部品から作る一覧に戻る。 <sub>`an_empty_function_list_returns_to_the_derived_one`</sub>
+- デバイスの一覧は、帳票と同じ端子番号で機能を表示する。部品独自のコイル端子も同じ。 <sub>`the_device_list_shows_the_terminals_of_the_reports`</sub>
+
 ### 図枠テンプレート (プロットフレーム)
 
 - ロゴが隣のPNGを指すテンプレートは、画像がdata URIとして読み込まれた状態で一覧に出る。 <sub>`a_logo_png_next_to_the_template_is_loaded`</sub>
@@ -971,6 +997,8 @@
 - 前のバージョンで作られた部品DBを開くと、寸法の無い同梱サンプルにフットプリント寸法が追補される(自分で入れた寸法は書き換えない)。 <sub>`an_older_database_gains_the_bundled_footprint_sizes`</sub>
 - 幅か高さの片方しか入っていない部品はフットプリント寸法を持たない扱いになる(外形を描くには両方必要なため)。 <sub>`a_half_filled_footprint_size_is_not_used`</sub>
 - DBパスの既定はOSのアプリデータフォルダで、MADAKE_PARTS_DBで上書きできる。 <sub>`default_path_respects_env_override`</sub>
+- 旧スキーマv7の部品DBは端子の定義の列が足され、登録した端子の定義は読み出せる。 <sub>`a_terminal_definition_is_stored_and_read_back`</sub>
+- 読み取れない端子の定義を持つ部品は、登録を断る。 <sub>`an_unreadable_terminal_definition_is_refused`</sub>
 - 旧スキーマv6のDBは開いた時点でv7へ移行され、既存データを保持したまま端子台の種別列が使えるようになり、同梱の端子台サンプルに種別が入り、端子台付属品のサンプルが足される。 <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
 - 部品DBから作る部品表の引き当て表には、登録のある型番ごとにメーカ・品名・価格・通貨・購入先が入り、登録の無い型番は入らない。 <sub>`the_bom_catalog_holds_only_registered_part_numbers`</sub>
 - 新しく作った部品DBには、種別入りの端子台サンプルと端子台付属品3種のサンプルが最初から入っている。 <sub>`a_new_database_has_terminal_kinds_and_accessory_samples`</sub>
@@ -2862,6 +2890,7 @@
 
 ### DXF連携 (AutoCAD Electrical / EPLAN)
 
+- DXF書き出しのTERM属性は、接点の極の端子番号になる。 <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
 - 書き出したDXFはmm単位のAutoCAD 2000形式(AC1015)で、HEADER/TABLES/BLOCKS/ENTITIES/OBJECTSの各セクションと重複しないハンドルを持つ。 <sub>`export_writes_a_well_formed_ac1015_file`</sub>
 - 配線はセグメントごとに1本のLINEとしてWIRESレイヤに書かれ、Y座標はDXFの上向き座標へ反転される。 <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
 - ブロックは形ごとに別のDXFブロックになる(見本はMDK_block、他はMDK_block_<ハッシュ>)。同じ形は1つを共有し、絵も入る。ピン表を読めないブロックは見本の箱にせず報告する。 <sub>`each_block_shape_is_its_own_dxf_block`</sub>
@@ -2917,6 +2946,7 @@
 - 文字列内のエスケープ(引用符・改行)と日本語などのマルチバイト文字を正しく解釈する。 <sub>`parses_escaped_strings_and_multibyte`</sub>
 - children(name)は指定した先頭シンボルを持つ子リストをすべて列挙する。 <sub>`children_iterates_all_matches`</sub>
 - 括弧の不整合や閉じていない文字列は、位置付きの構文エラーとして報告される。 <sub>`syntax_errors_are_reported`</sub>
+- KiCad書き出しは接点のピン番号を端子番号にし、読み戻すと同じシンボルになる。 <sub>`the_kicad_pins_are_the_numbers_of_the_contact_pole`</sub>
 - KiCad書き出しは、接地の印それぞれのピンの位置にシンボルのネット名のラベルを書くので、KiCadでも印どうしのつながりが残る。 <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
 - KiCad書き出しは、電源の印それぞれのピンの位置に値の名前のラベルを書くので、同じ値の印どうしのつながりがKiCadでも残る。値が空の印にはラベルを書かない。 <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
 - コネクタ接点は、同じ番号の左右2ピンつきで書き出され、読み戻すと参照記号と極の番号を持つ同じシンボルになり、極の番号はその後もピンの鍵のままである。 <sub>`a_connector_contact_round_trips_through_kicad`</sub>
@@ -3856,6 +3886,7 @@
 - madake statusの出力は接続先とドキュメント(シート・要素数)を要約する。 <sub>`status_summarizes_connection_and_document`</sub>
 - madake projectは各シートを要素数付きで一覧する。 <sub>`project_lists_sheets_with_entity_counts`</sub>
 - madake netlistはネットの表をピン参照(K1:2形式)付きで描画する。 <sub>`netlist_renders_table_with_pin_references`</sub>
+- madake netlistは、リレーの接点をシンボルのピン番号ではなく端子番号で表示する。 <sub>`netlist_prints_the_terminal_number`</sub>
 - ネットが無い場合は空の表ではなく分かりやすいメッセージを出す。 <sub>`netlist_handles_empty`</sub>
 - madake execは実行したコマンド数と結果のrevisionを報告する。 <sub>`exec_result_reports_revision_and_op_count`</sub>
 - undo/redoの整形は「対象なし」(nullパッチ)の場合を扱う。 <sub>`history_result_handles_null_patch`</sub>
@@ -4007,6 +4038,7 @@
 - 定義線の近くをクリックするとケーブルを掴める <sub>`多芯ケーブル`</sub>
 - isCable は区間の有無にかかわらずケーブル (cable と run_cable) を見分け、cablePoints は定義線と区間の点を両方返す <sub>`多芯ケーブル`</sub>
 - 芯の行き先がピンなら「参照記号.ピン」(部品が消えていれば「?.ピン」)、分岐の配線ならnull <sub>`多芯ケーブル`</sub>
+- 芯の行き先がリレーの接点なら、ピン番号ではなく端子番号で表示する <sub>`多芯ケーブル`</sub>
 - 区間ケーブルの印は区間のいちばん長い線分の中点を通る45度の斜線で、芯数の文字・注記・シールドの楕円もそこを基準にする (Rust側と同じ) <sub>`多芯ケーブル`</sub>
 - 部品に着く端は着いたピンの先を結ぶ棒、分岐の端は区間の端から各芯の配線の端への扇になる <sub>`多芯ケーブル`</sub>
 - 区間ケーブルは区間の線の近くをクリックすると掴める <sub>`多芯ケーブル`</sub>
@@ -4429,6 +4461,9 @@
 - 相互参照を出さない設定のシートには、コイルの下の接点表も、接点の脇のコイルの所在も出ない <sub>`相互参照を出さないシートのリレー`</sub>
 - 相互参照を出さないシートにある接点も、他のシートの接点表には従来どおり並ぶ <sub>`相互参照を出さないシートのリレー`</sub>
 - 相互参照を出さないシートの実機ブロックには、端子と未使用の接点の「—」は残り、使用中の接点の所在は空欄になる <sub>`相互参照を出さないシートのリレー`</sub>
+- 接点表の端子は接点が置かれた機能の番号で、読み順によらない。使っていない機能は後ろに並ぶ <sub>`機器の機能を持つリレーの端子番号`</sub>
+- c接点の極をb接点として使うと、共通とb側の端子が出る <sub>`機器の機能を持つリレーの端子番号`</sub>
+- 機能の無い接点は番号を作らず「—」になる <sub>`機器の機能を持つリレーの端子番号`</sub>
 
 ### renderer
 
@@ -5148,6 +5183,7 @@
 ### partRating
 
 - ヒューズ以外のシンボルには、部品の定格電流を属性 current_a に、接点構成を contact_config に書く <sub>`ratings written from a part`</sub>
+- 部品の端子の定義は、属性 function_template に写す <sub>`ratings written from a part`</sub>
 - ヒューズのシンボルには、部品の定格電流をヒューズの定格 (rating_a) に書き、current_a には書かない <sub>`ratings written from a part`</sub>
 - 部品DBに値の無い項目は写さない (定格電流 0 は値として写す) <sub>`ratings written from a part`</sub>
 - 役割がヒューズのシンボルと、役割の指定が無い同梱のヒューズをヒューズとして扱う <sub>`ratings written from a part`</sub>
@@ -6770,6 +6806,7 @@
 - 空または欠けたスナップショットは、失敗せずにシート無しの無名プロジェクトとして要約される。 <sub>`test_an_empty_snapshot_summarizes_to_zero`</sub>
 - ネットリストの各行には、ネット名・線番・ラベル・「K1:A1, TB1:3」形式のピン一覧・配線本数が並ぶ。 <sub>`test_rows_show_net_name_wire_number_label_pins_and_wire_count`</sub>
 - 参照記号の無いシンボルのピンは「?:<ピン番号>」と表示され、行はそのまま読める。 <sub>`test_pins_without_a_designator_show_a_placeholder`</sub>
+- 端子番号のあるピンは、シンボルのピン番号ではなく端子番号で並べる。 <sub>`test_pins_show_the_terminal_number`</sub>
 
 ### 経路同期・ネットハイライト・配置
 

@@ -290,6 +290,16 @@ Three rules were settled in the review of stage 1:
   them again. A device with content that symbols cannot give (description, attributes, manual functions, fixed tag)
   is never dropped by this.
 
+Stage 3 as built (`docs/superpowers/plans/2026-12-27-device-functions.md`):
+
+- A terminal number comes only from data: manual functions, the part's terminal definition (`function_template`), or
+  `contact_config`. A device with none of them keeps the symbol pin names and the reading-order contact map. This
+  replaces decision 7 (generated two-digit numbers for parts without a configuration).
+- A symbol beyond what the part has gets no function and no number (`device.function_unassigned`, or
+  `erc.contact_overflow`).
+- Functions are filled on load by the same code as after an edit, so no format step was added.
+- Moving a contact to another function has a command (`place_function`) and no screen yet.
+
 The interface work of stages 2, 4 and 5 is designed before it is built, as the project's design workflow
 requires.
 

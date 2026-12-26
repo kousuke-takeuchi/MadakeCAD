@@ -185,6 +185,8 @@ classDiagram
 | 35 | 線番の表 `Project.wire_numbers` (id → `WireNumberEntry` = id・文字・状態 `auto`/`manual`/`issued`・発行順 `seq`)、配線の `number` (表のid) と `net_name` | 配線の `net` の値ごとに表の1件を作る。固定のある番号は `issued`、ほかは `manual`。番号の文字は変えない。意味が変わる版なので、元のファイルを `.v34.mdkproj.bak` に残す |
 | 36 | 機器表 `Project.devices`・`Project.tag_style`、`SymbolInstance.device`/`function`、`Footprint.device`、`PlcAssignment.device` | 参照記号から機器を作る。同じ参照記号のシンボルは、分け合える種類ごとに1台、分け合えないものは1個ずつ同じタグの別の機器にする(名前は変えない。無関係のシンボルが同じ参照記号でも、リレーのコイルと接点は分けない)。整え案のシンボルは元の機器に入る。部品は最初の空でない値(貫通の接点の値は極番号なので除く)。参照記号が空のシンボルとネットの印には作らない。読み込みは毎回、機器表を図面に合わせる: 参照記号が機器のタグと違うファイル(アプリの外で変えたもの)では**図面の参照記号を正**とし、全部のシンボルが同じ参照記号に変わっていれば機器の名前を変え(idと部品は残る)、一部だけならそのシンボルを別の機器へ移す。無い機器を指すシンボルは付け直し、利用者のシンボルの定義が無い端末で分かれた機器は、定義のある端末で開くと1台にまとまる。形式35のビルドは版番号で断る |
 
+形式36のまま、リレーと電磁接触器の機器は`functions`(機能の鍵・種類・端子・出どころ`part`/`manual`/`generated`)を持ち、シンボルは`function`で1つの機能を指す。出どころの優先順は、手で指定した一覧、属性`function_template`(部品の端子の定義)、属性`contact_config`。どれも無ければ機能を作らない。機能の無いファイルは読み込み時に割り当てる(接点表の番号は変わらない)。
+
 (17〜19の行はこの表にまだ無い。正は`madake-base/src/model.rs`の`FORMAT_VERSION`のコメント。)
 
 `NetLabel.attrs`(方向付きタグ形状)のように**追加するだけで旧アプリも読める**変更は版を上げていない。
@@ -247,7 +249,7 @@ Commandエンジンの外(ファイルのドメイン)なので、保存・削�
 
 ## 2. 部品DB(parts.sqlite)
 
-`schema_version: 6`(metaテーブルで管理。旧バージョンは起動時にマイグレーション)。
+`schema_version: 8`(metaテーブルで管理。旧バージョンは起動時にマイグレーション)。
 
 ```mermaid
 erDiagram
@@ -264,6 +266,7 @@ erDiagram
         TEXT rated_voltage "表記のまま(DC24V等)"
         REAL rated_current_a "検証のcurrent_aと連動"
         TEXT contact_config "接点構成 2NO+2NC等 (v3)"
+        TEXT functions "端子の定義JSON (v8)"
         TEXT plc_module "PLCモジュール定義JSON (v4)"
         REAL footprint_w "盤面の外形 幅mm (v6)"
         REAL footprint_h "盤面の外形 高さmm (v6)"
@@ -290,7 +293,7 @@ erDiagram
 - 新規作成時のみサンプル(ダミー型番 MDK-*)を投入
 - 図面との連携: 部品挿入ダイアログで選択→`SymbolInstance.value=part_no`、`attrs.current_a=rated_current_a`、`attrs.contact_config=contact_config`
 - 盤レイアウトとの連携: 未配置部品を置くとき`footprint_w`/`footprint_h`を型番で引く。**両方が正の値のときだけ**寸法として使い、そうでなければ既定の20×40mm
-- マイグレーションの版: v2=`spice_model` / v3=`contact_config` / v4=`plc_module` / v5=PLCサンプルの追補(列は変えない) / v6=`footprint_w`・`footprint_h`+同梱サンプルへの寸法追補。**列の追加を全部済ませてからデータ追補へ進む**(部品の読み書きが現行の全列を並べるため)
+- マイグレーションの版: v2=`spice_model` / v3=`contact_config` / v4=`plc_module` / v5=PLCサンプルの追補(列は変えない) / v6=`footprint_w`・`footprint_h`+同梱サンプルへの寸法追補。v7=`terminal_kind`+端子台付属品のサンプル / v8=`functions`(端子の定義JSON)。**列の追加を全部済ませてからデータ追補へ進む**(部品の読み書きが現行の全列を並べるため)
 
 ## 3. チャット履歴(.chat.json)
 

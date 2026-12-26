@@ -91,6 +91,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `geometry.rs` | Point(mm)、グリッドピッチ、回転/ミラー(`rotate_local`・`transform_local`・`rotate_arc_angles`)、文字幅の見積り(`text_width`) |
 | `device.rs` | 機器表の型(`Device`/`DeviceTag`/`TagStyle`)と、機器表を持つ形式の版番号`DEVICE_TABLE_FORMAT` |
 | `device_table.rs` | 機器表を保つ処理: 移行・読み込みの直し(`normalize`)・編集のあとの付け替え(`reconcile`)・フットプリントとPLC割付の指し先(`sync_links`)・索引(`device_index`) |
+| `device_function.rs` | 機能への割り当て(`assign`)と端子番号の決定(`pin_labels`)。端子の表記は`conn::PinLabels`がここを引き、帳票・配線表・DXF・KiCad・ピン指定・検証が同じ番号を使う。画面の写しは`src/canvas/deviceTerminals.ts` |
 | `diagnostic.rs` | 指摘の型`Diagnostic`/`Severity`(`verify`が再公開) |
 | `block_spec.rs` | ブロックの保存される仕様(属性のキー・ピン表とコネクタの種類の型・読み取りと検査。`block`と`connector`が再公開) |
 | `plc_options.rs` | PLC I/O図面の生成設定(`PlcSheetOptions`)と属性キー(`plc`が再公開) |
