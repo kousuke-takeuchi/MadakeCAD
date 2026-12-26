@@ -77,6 +77,8 @@ impl<'a> Page<'a> {
             id,
             points: points.to_vec(),
             net_fixed: false,
+            number: None,
+            net_name: None,
             color: color.into(),
             sq: 0.75,
             length_m: None,

@@ -104,8 +104,9 @@ const SHEET_CHECKS: &[&str] = &[
     "erc.unconnected_pin",
     "erc.view_part_mismatch",
     "erc.view_pin_repeated",
-    "erc.wire_number_conflict",
-    "erc.wire_number_duplicate",
+    "wireno.duplicate_text",
+    "wireno.net_has_two",
+    "wireno.shared_by_nets",
 ];
 
 /// プロジェクト全体の検証で追加する図面の検査の種類 (指摘コード)。
@@ -562,7 +563,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
         diags.extend(found.into_iter().filter(|d| {
             d.code != LABEL_CONFLICT
                 && d.code != CONTACT_POLE_REPEATED
-                && (variant || ![DUPLICATE_REFERENCE, WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()))
+                && (variant || ![DUPLICATE_REFERENCE, WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_SHARED, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()))
         }));
     }
     let electrical = project_electrical(&schematic, exe);
@@ -874,7 +875,9 @@ fn wire_number_findings<'a>(
     }
 
     let mut diags = Vec::new();
-    let mut by_number: BTreeMap<&str, (BTreeSet<usize>, Vec<(SheetId, EntityId)>)> = BTreeMap::new();
+    // 文字ごとの、(ネット, 指している線番) と配線。表を指さない線番は、ネットごとに別の番号として数える
+    type Uses = (BTreeSet<(usize, Result<uuid::Uuid, usize>)>, Vec<(SheetId, EntityId)>);
+    let mut by_number: BTreeMap<&str, Uses> = BTreeMap::new();
     let mut conflicts: BTreeSet<BTreeSet<EntityId>> = BTreeSet::new();
     for (ni, net) in nets.iter().enumerate() {
         let mut numbers = BTreeSet::new();
@@ -885,7 +888,7 @@ fn wire_number_findings<'a>(
             numbers.insert(number);
             numbered.push((sheet_id, id));
             let entry = by_number.entry(number).or_default();
-            entry.0.insert(group[ni]);
+            entry.0.insert((group[ni], w.number.map(|r| r.id).ok_or(group[ni])));
             if !entry.1.contains(&(sheet_id, id)) {
                 entry.1.push((sheet_id, id));
             }
@@ -903,15 +906,31 @@ fn wire_number_findings<'a>(
             });
         }
     }
-    for (number, (groups, wires)) in by_number {
-        if groups.len() >= 2 {
+    for (number, (uses, wires)) in by_number {
+        let groups: BTreeSet<usize> = uses.iter().map(|(g, _)| *g).collect();
+        if groups.len() < 2 {
+            continue;
+        }
+        let mut nets_of: BTreeMap<Result<uuid::Uuid, usize>, usize> = BTreeMap::new();
+        for (_, id) in &uses {
+            *nets_of.entry(*id).or_default() += 1;
+        }
+        let mut push = |code: &str, message: String| {
             diags.push(Diagnostic {
                 severity: Severity::Error,
-                code: WIRE_NUMBER_DUPLICATE.into(),
-                message: format!("線番 {number} が、別々の{}つのネットに使われています", groups.len()),
+                code: code.into(),
+                message,
                 sheet_id: wires[0].0,
                 entity_ids: wires.iter().map(|(_, id)| *id).collect(),
             });
+        };
+        // 1つの線番が切れて2つ以上のネットに分かれた
+        if nets_of.values().any(|n| *n >= 2) {
+            push(WIRE_NUMBER_SHARED, format!("線番 {number} を持つ配線が、別々の{}つのネットに分かれています", groups.len()));
+        }
+        // 同じ文字の線番が2つ以上ある
+        if nets_of.len() >= 2 {
+            push(WIRE_NUMBER_DUPLICATE, format!("線番 {number} が、別々の{}つのネットに使われています", groups.len()));
         }
     }
     diags
@@ -1003,10 +1022,12 @@ fn view_diagnostics(project: &crate::model::Project) -> Vec<Diagnostic> {
 
 /// 参照記号の重複の診断コード。
 const DUPLICATE_REFERENCE: &str = "erc.duplicate_reference";
-/// 同じ線番が別々のネットにある、の診断コード。
-const WIRE_NUMBER_DUPLICATE: &str = "erc.wire_number_duplicate";
+/// 1つの線番が別々のネットに分かれている、の診断コード。
+const WIRE_NUMBER_SHARED: &str = "wireno.shared_by_nets";
+/// 同じ文字の線番が2つ以上ある、の診断コード。
+const WIRE_NUMBER_DUPLICATE: &str = "wireno.duplicate_text";
 /// 1つのネットに違う線番がある、の診断コード。
-const WIRE_NUMBER_CONFLICT: &str = "erc.wire_number_conflict";
+const WIRE_NUMBER_CONFLICT: &str = "wireno.net_has_two";
 /// 配線がピンの上を通り抜けて接続されている、の診断コード。
 const PIN_ON_WIRE: &str = "erc.pin_on_wire";
 /// ネットラベル競合の診断コード。シート単位・プロジェクト全体で共通。
@@ -2415,6 +2436,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 
@@ -2800,6 +2823,8 @@ mod tests {
                 net: None,
                 dashed: false, weight_mm: None,
                 net_fixed: false,
+                number: None,
+                net_name: None,
             })
         };
         entities.push(mk_wire(&[(67.5, 100.0), (92.5, 100.0)]));
@@ -2915,6 +2940,8 @@ mod tests {
                 dashed: false,
                 weight_mm: None,
                 net_fixed: false,
+                number: None,
+                net_name: None,
             });
             sheet.entities.insert(e.id(), e);
         }
@@ -4721,7 +4748,7 @@ mod tests {
         project.sheets[1].variant_of = Some(project.sheets[0].id);
         let diags = verify_project(&project);
         assert!(of_code(&diags, DUP_REF).is_empty(), "{diags:?}");
-        assert!(of_code(&diags, "erc.wire_number_duplicate").is_empty(), "{diags:?}");
+        assert!(of_code(&diags, "wireno.duplicate_text").is_empty(), "{diags:?}");
     }
 
     /// A plug and socket, or connector contacts, may share one reference across sheets.
@@ -4741,7 +4768,7 @@ mod tests {
     fn one_wire_number_on_two_nets_is_an_error() {
         let (a, b) = (numbered("101", &[(0.0, 10.0), (20.0, 10.0)]), numbered(" 101 ", &[(0.0, 30.0), (20.0, 30.0)]));
         let (ida, idb) = (a.id(), b.id());
-        let hits = of_code(&run(&sheet_with(vec![a, b])), "erc.wire_number_duplicate");
+        let hits = of_code(&run(&sheet_with(vec![a, b])), "wireno.duplicate_text");
         assert_eq!(hits.len(), 1, "{hits:?}");
         assert_eq!(hits[0].severity, Severity::Error);
         assert_eq!(hits[0].message, "線番 101 が、別々の2つのネットに使われています");
@@ -4757,7 +4784,7 @@ mod tests {
             numbered("101", &[(20.0, 10.0), (40.0, 10.0)]),
         ]);
         let diags = run(&sheet);
-        assert!(!diags.iter().any(|d| d.code.starts_with("erc.wire_number")), "{diags:?}");
+        assert!(!diags.iter().any(|d| d.code.starts_with("wireno.")), "{diags:?}");
     }
 
     /// Wires on two sheets joined by the same net label may carry the same number.
@@ -4767,7 +4794,7 @@ mod tests {
         let sheet = || vec![numbered("101", &[(0.0, 10.0), (20.0, 10.0)]), net_label_named("P24", 0.0, 10.0)];
         let project = project_with(vec![sheet(), sheet()]);
         let diags = verify_project(&project);
-        assert!(!diags.iter().any(|d| d.code.starts_with("erc.wire_number")), "{diags:?}");
+        assert!(!diags.iter().any(|d| d.code.starts_with("wireno.")), "{diags:?}");
     }
 
     /// The same number on unconnected wires of two sheets is one error in the project check.
@@ -4776,7 +4803,7 @@ mod tests {
     fn one_number_on_unconnected_nets_of_two_sheets_is_an_error() {
         let sheet = || vec![numbered("101", &[(0.0, 10.0), (20.0, 10.0)])];
         let project = project_with(vec![sheet(), sheet()]);
-        let hits = of_code(&verify_project(&project), "erc.wire_number_duplicate");
+        let hits = of_code(&verify_project(&project), "wireno.duplicate_text");
         assert_eq!(hits.len(), 1, "{hits:?}");
         assert_eq!(hits[0].entity_ids.len(), 2);
     }
@@ -4790,7 +4817,7 @@ mod tests {
             numbered("101", &[(20.0, 10.0), (40.0, 10.0)]),
             wire(&[(40.0, 10.0), (60.0, 10.0)]),
         ]);
-        let hits = of_code(&run(&sheet), "erc.wire_number_conflict");
+        let hits = of_code(&run(&sheet), "wireno.net_has_two");
         assert_eq!(hits.len(), 1, "{hits:?}");
         assert_eq!(hits[0].severity, Severity::Warning);
         assert_eq!(hits[0].message, "1つのネットに異なる線番があります: 101, 102");
@@ -4803,7 +4830,7 @@ mod tests {
     fn two_numbers_on_a_net_across_sheets_are_a_warning() {
         let sheet = |no: &str| vec![numbered(no, &[(0.0, 10.0), (20.0, 10.0)]), net_label_named("P24", 0.0, 10.0)];
         let project = project_with(vec![sheet("101"), sheet("102")]);
-        assert_eq!(of_code(&verify_project(&project), "erc.wire_number_conflict").len(), 1);
+        assert_eq!(of_code(&verify_project(&project), "wireno.net_has_two").len(), 1);
     }
 
     /// Wires without a number (empty or blank) give no wire number findings.
@@ -4816,7 +4843,7 @@ mod tests {
             wire(&[(0.0, 50.0), (20.0, 50.0)]),
         ]);
         let diags = run(&sheet);
-        assert!(!diags.iter().any(|d| d.code.starts_with("erc.wire_number")), "{diags:?}");
+        assert!(!diags.iter().any(|d| d.code.starts_with("wireno.")), "{diags:?}");
     }
 
     /// Wire number problems inside one sheet are reported once by the project check.
@@ -4830,8 +4857,8 @@ mod tests {
             numbered("103", &[(20.0, 50.0), (40.0, 50.0)]),
         ]]);
         let diags = verify_project(&project);
-        assert_eq!(of_code(&diags, "erc.wire_number_duplicate").len(), 1, "{diags:?}");
-        assert_eq!(of_code(&diags, "erc.wire_number_conflict").len(), 1, "{diags:?}");
+        assert_eq!(of_code(&diags, "wireno.duplicate_text").len(), 1, "{diags:?}");
+        assert_eq!(of_code(&diags, "wireno.net_has_two").len(), 1, "{diags:?}");
     }
 
     const PIN_ON_WIRE: &str = "erc.pin_on_wire";
@@ -5929,7 +5956,7 @@ mod tests {
     fn jumpered_wires_may_share_a_number() {
         let sheet = jumper_numbered("12", "12");
         for diags in [run(&sheet), verify_project(&project_of(vec![sheet.clone()]))] {
-            assert!(!diags.iter().any(|d| d.code.starts_with("erc.wire_number")), "{diags:?}");
+            assert!(!diags.iter().any(|d| d.code.starts_with("wireno.")), "{diags:?}");
         }
     }
 
@@ -5939,8 +5966,8 @@ mod tests {
     fn jumpered_wires_with_two_numbers_are_a_warning() {
         let sheet = jumper_numbered("12", "13");
         for diags in [run(&sheet), verify_project(&project_of(vec![sheet.clone()]))] {
-            assert_eq!(of_code(&diags, "erc.wire_number_conflict").len(), 1, "{diags:?}");
-            assert!(of_code(&diags, "erc.wire_number_duplicate").is_empty(), "{diags:?}");
+            assert_eq!(of_code(&diags, "wireno.net_has_two").len(), 1, "{diags:?}");
+            assert!(of_code(&diags, "wireno.duplicate_text").is_empty(), "{diags:?}");
         }
     }
 
@@ -6148,7 +6175,7 @@ mod tests {
         assert_eq!(listed.len(), unique.len());
         // 検査ではない知らせと、判定できなかったことの知らせ
         let notices = [
-            "erc.wire_number", "erc.pin_group_",
+            "erc.pin_group_",
             "elec.approximate_mode", "elec.assumptions", "elec.device_excluded", "elec.exclusive_contacts",
             "elec.no_current_attr", "elec.not_evaluated", "elec.not_judged", "elec.solve_failed",
             "elec.voltage_drop_unevaluated", "elec.voltage_drop_unevaluated_load", "elec.wire_unchecked",
@@ -6162,7 +6189,7 @@ mod tests {
             let code_only = source.split("#[cfg(test)]\nmod tests").next().unwrap_or(source);
             for (i, part) in code_only.split('"').enumerate() {
                 let is_code = i % 2 == 1
-                    && ["erc.", "elec.", "terminal.", "panel."].iter().any(|p| part.starts_with(p))
+                    && ["erc.", "elec.", "terminal.", "panel.", "wireno."].iter().any(|p| part.starts_with(p))
                     && part.chars().all(|c| c.is_ascii_lowercase() || c == '.' || c == '_');
                 assert!(!is_code || unique.contains(part) || notices.contains(&part), "{part}");
             }

@@ -290,6 +290,8 @@ async fn simulate_op_returns_result() {
         part_no: None,
         net: None,
         net_fixed: false,
+        number: None,
+        net_name: None,
     });
     let w2 = madake_core::Entity::Wire(madake_core::Wire {
         dashed: false,
@@ -309,6 +311,8 @@ async fn simulate_op_returns_result() {
         part_no: None,
         net: None,
         net_fixed: false,
+        number: None,
+        net_name: None,
     });
     for e in [bt, lamp, w1, w2] {
         project.sheets[0].entities.insert(e.id(), e);

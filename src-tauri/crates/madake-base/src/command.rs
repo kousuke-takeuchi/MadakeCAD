@@ -222,6 +222,22 @@ pub enum Command {
         #[serde(default)]
         fixed: Vec<String>,
     },
+    /// 線番を付ける。`anchors` の配線があるネット (ラベルでつながるシートと端子台の渡りを含む) の
+    /// 配線すべてが、1つの線番を指す。`text` が空なら線番を消す。`state` を省くと手入力。
+    /// ほかのネットで使っている文字は、`allow_duplicate` が無ければ断る。
+    SetWireNumber {
+        anchors: Vec<EntityId>,
+        text: String,
+        #[serde(default)]
+        state: Option<crate::wire_number::WireNumberState>,
+        #[serde(default)]
+        allow_duplicate: bool,
+    },
+    /// 線番の表と配線の番号の項目を、控えた値に書き戻す (元に戻す・やり直しの内部用)。
+    RestoreWireNumbers {
+        numbers: Vec<crate::wire_number::WireNumberSlot>,
+        wires: Vec<crate::wire_number::WireNumberFields>,
+    },
     /// 線番の直接指定 (個別編集・自動採番の逆コマンド)。numberがnullなら線番を消す。
     SetWireNumbers {
         sheet_id: SheetId,
@@ -453,6 +469,10 @@ pub enum PatchOp {
     /// プロジェクト名・番号が変わった (G16)。表題欄側の変更は各シートの
     /// [`PatchOp::SheetMetaUpdated`]で別に届く。
     ProjectMetaChanged { name: String, no: Option<String> },
+    /// 線番の表の1件が追加・変更された。
+    WireNumberUpserted { number: crate::wire_number::WireNumberEntry },
+    /// 線番の表の1件が消えた。
+    WireNumberRemoved { id: crate::wire_number::WireNumberId },
     /// FreeCAD対応付けの一覧が置き換わった (1件の登録・解除でも全体を送る)。
     MechLinksReplaced { mech_links: Vec<MechLink> },
 }
@@ -510,7 +530,8 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(project: Project) -> Self {
+    pub fn new(mut project: Project) -> Self {
+        crate::number_table::adopt(&mut project, false);
         Self {
             project,
             revision: 0,
@@ -537,7 +558,8 @@ impl Engine {
     }
 
     /// プロジェクトを丸ごと置換(新規作成・読込)。履歴はクリアされる。
-    pub fn replace_project(&mut self, project: Project) -> Patch {
+    pub fn replace_project(&mut self, mut project: Project) -> Patch {
+        crate::number_table::adopt(&mut project, false);
         self.project = project;
         self.undo_stack.clear();
         self.redo_stack.clear();
@@ -567,7 +589,8 @@ impl Engine {
     /// 消えてしまうため。
     pub fn execute_as(&mut self, mut cmd: Command, origin: EditOrigin) -> Result<Patch> {
         resolve(&mut cmd);
-        let (ops, inverse) = self.apply(&cmd)?;
+        let (mut ops, mut inverse) = self.apply(&cmd)?;
+        self.settle_wire_numbers(std::slice::from_ref(&cmd), &mut ops, &mut inverse);
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Patch {
                 revision: self.revision,
@@ -603,7 +626,8 @@ impl Engine {
                 ops: Vec::new(),
             });
         }
-        let (ops, inverse) = self.apply_all(&cmds)?;
+        let (mut ops, mut inverse) = self.apply_all(&cmds)?;
+        self.settle_wire_numbers(&cmds, &mut ops, &mut inverse);
         self.undo_stack.push(HistoryEntry {
             forward: cmds,
             inverse,
@@ -672,6 +696,7 @@ impl Engine {
             inverse.splice(0..0, note_inverse);
             inverses.extend(notes);
         }
+        self.settle_after_revert(&mut ops, &mut inverse);
         if let Err(e) = validate_reverted(&snapshot, &self.project, &ops) {
             self.project = snapshot;
             return Err(CoreError::RevertConflict(e.to_string()));
@@ -785,6 +810,83 @@ impl Engine {
         let applied = self.apply_all(cmds);
         self.restoring = false;
         applied
+    }
+
+    /// 編集が書き換えた配線の番号を線番の表へ反映し、指されなくなった番号を消す
+    /// ([`crate::number_table::reconcile`])。戻す分は、逆コマンドの先頭 (最後にした変更から戻す)。
+    fn settle_wire_numbers(&mut self, cmds: &[Command], ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
+        let mut touched = Vec::new();
+        let mut removed = false;
+        for op in ops.iter() {
+            match op {
+                PatchOp::EntityUpserted { sheet_id, entity: Entity::Wire(w) } => touched.push((*sheet_id, w.id)),
+                PatchOp::SheetAdded { sheet, .. } => touched.extend(
+                    sheet.entities.values().filter_map(|e| match e {
+                        Entity::Wire(w) => Some((sheet.id, w.id)),
+                        _ => None,
+                    }),
+                ),
+                PatchOp::EntityRemoved { .. } | PatchOp::SheetRemoved { .. } => removed = true,
+                _ => {}
+            }
+        }
+        if touched.is_empty() && !removed {
+            return;
+        }
+        // 移動と追加は番号の指し先を減らさないので、指されなくなった番号は探さない (大きい図面の編集を速く保つ)
+        let orphans = removed
+            || !cmds.iter().all(|c| matches!(c, Command::MoveEntities { .. } | Command::AddEntity { .. }));
+        let state = if cmds.iter().any(|c| matches!(c, Command::RenumberWires { .. })) {
+            crate::wire_number::WireNumberState::Auto
+        } else {
+            crate::wire_number::WireNumberState::Manual
+        };
+        self.reconcile_wire_numbers(&touched, state, orphans, ops, inverse);
+    }
+
+    /// 巻き戻しのあと: 後の編集が指している番号を表から戻し忘れないように、全部の配線を調べる。
+    fn settle_after_revert(&mut self, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
+        if ops.is_empty() {
+            return;
+        }
+        let touched: Vec<_> = self
+            .project
+            .sheets
+            .iter()
+            .flat_map(|s| s.entities.values().filter_map(move |e| match e {
+                Entity::Wire(w) => Some((s.id, w.id)),
+                _ => None,
+            }))
+            .collect();
+        self.reconcile_wire_numbers(&touched, crate::wire_number::WireNumberState::Manual, true, ops, inverse);
+    }
+
+    fn reconcile_wire_numbers(
+        &mut self,
+        touched: &[(SheetId, EntityId)],
+        state: crate::wire_number::WireNumberState,
+        orphans: bool,
+        ops: &mut Vec<PatchOp>,
+        inverse: &mut Vec<Command>,
+    ) {
+        let mut journal = crate::number_table::Journal::default();
+        crate::number_table::reconcile(&mut self.project, &mut journal, touched, state, orphans);
+        let (changes, undo) = journal.finish(&self.project);
+        for op in changes {
+            // 同じ配線の差分があれば置き換える
+            let same = |o: &PatchOp| match (o, &op) {
+                (
+                    PatchOp::EntityUpserted { entity: a, .. },
+                    PatchOp::EntityUpserted { entity: b, .. },
+                ) => a.id() == b.id(),
+                _ => false,
+            };
+            match ops.iter().rposition(same) {
+                Some(at) => ops[at] = op,
+                None => ops.push(op),
+            }
+        }
+        inverse.splice(0..0, undo);
     }
 
     /// コマンド列を順に適用する。**途中で失敗したら適用前の状態へ戻して`Err`**
@@ -1507,7 +1609,24 @@ impl Engine {
                 Ok((ops, inverse))
             }
             Command::SetWireNumbers { sheet_id, numbers } => {
-                self.apply_wire_numbers(*sheet_id, numbers)
+                // 元に戻すときは配線1本ずつ、編集では配線のネット全体に付ける
+                if self.restoring {
+                    return self.apply_wire_numbers(*sheet_id, numbers);
+                }
+                if self.project.sheet(*sheet_id).is_none() {
+                    return Err(CoreError::SheetNotFound(*sheet_id));
+                }
+                let blank = |number: &Option<String>| number.as_deref().is_none_or(|n| n.trim().is_empty());
+                if numbers.iter().any(|n| n.fixed == Some(true) && blank(&n.number)) {
+                    return Err(CoreError::InvalidCommand("線番の無い配線は固定できません".to_string()));
+                }
+                Ok(crate::number_table::set_numbers_of_nets(&mut self.project, *sheet_id, numbers))
+            }
+            Command::SetWireNumber { anchors, text, state, allow_duplicate } => {
+                crate::number_table::set_number(&mut self.project, anchors, text, *state, *allow_duplicate)
+            }
+            Command::RestoreWireNumbers { numbers, wires } => {
+                Ok(crate::number_table::restore(&mut self.project, numbers, wires))
             }
             Command::RenumberPanelItems { sheet_id } => {
                 let sheet = self
@@ -2607,6 +2726,7 @@ fn sheet_meta(sheet: &Sheet) -> Sheet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire_number::WireNumberState;
     use crate::geometry::Point;
     use uuid::Uuid;
 
@@ -2628,6 +2748,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 
@@ -5899,6 +6021,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         };
         let id = w.id;
         engine.execute(Command::AddEntity { sheet_id, entity: Entity::Wire(w) }).unwrap();
@@ -7622,6 +7746,8 @@ mod tests {
             dashed: true,
             weight_mm: weight,
             net_fixed: false,
+            number: None,
+            net_name: None,
         };
         for bad in [0.1, 2.5, f64::NAN] {
             let err = engine
@@ -8291,7 +8417,7 @@ mod tests {
         let footprints = of_kind(|e| matches!(e, Entity::Footprint(_)));
         // 半分はグリッド外の位置と移動量 (足して引くと端数が残る値) にする
         let off = if rng.below(2) == 0 { 0.1 } else { 0.0 };
-        match rng.below(52) {
+        match rng.below(56) {
             0..=8 => {
                 let at = Point::new(100.0 + off + rng.step() * 4.0, 100.0 + rng.step() * 4.0);
                 let mut entity = match rng.below(6) {
@@ -8470,11 +8596,51 @@ mod tests {
                 axis: DimAxis::Horizontal,
                 pitch: (rng.below(2) == 0).then_some(33.3),
             },
+            52..=53 => Command::SetWireNumber {
+                anchors: vec![wire],
+                text: if rng.below(4) == 0 { String::new() } else { name(rng) },
+                state: rng.pick(&[WireNumberState::Auto, WireNumberState::Manual, WireNumberState::Issued]),
+                allow_duplicate: rng.below(2) == 0,
+            },
+            // 番号を持つ配線の貼り付け (番号の文字と表のidも写る)
+            54 => match sheet.entities.get(&wire) {
+                Some(Entity::Wire(source)) => {
+                    let mut copy = source.clone();
+                    copy.id = rng.id();
+                    let (dx, dy) = (rng.step(), rng.step());
+                    copy.points = copy.points.iter().map(|p| p.translated(dx, dy)).collect();
+                    made.push(copy.id);
+                    Command::AddEntity { sheet_id, entity: Entity::Wire(copy) }
+                }
+                _ => Command::SetWireParts { wire_parts: Vec::new() },
+            },
             _ => Command::SetRevisions {
                 sheet_id,
                 revisions: vec![Revision { mark: name(rng), ..Default::default() }],
             },
         }
+    }
+
+    /// 線番の表と配線が合っていること: 番号のある配線は表の1件を指し、文字と固定の印が表と同じで、
+    /// どの配線も指さない番号は表に無い。
+    fn assert_number_table(project: &Project, described: &str) {
+        let mut used = std::collections::BTreeSet::new();
+        for sheet in &project.sheets {
+            for e in sheet.entities.values() {
+                let Entity::Wire(w) = e else { continue };
+                let text = w.net.as_deref().map(str::trim).filter(|n| !n.is_empty());
+                match w.number {
+                    Some(r) => {
+                        let entry = project.wire_numbers.get(&r.id).unwrap_or_else(|| panic!("表に無い番号: {described}"));
+                        assert_eq!(Some(entry.text.as_str()), text, "文字: {described}");
+                        assert_eq!(entry.state == WireNumberState::Issued, w.net_fixed, "固定の印: {described}");
+                        used.insert(r.id);
+                    }
+                    None => assert_eq!(text, None, "表を指さない番号: {described}"),
+                }
+            }
+        }
+        assert_eq!(project.wire_numbers.keys().copied().collect::<std::collections::BTreeSet<_>>(), used, "{described}");
     }
 
     /// Over many generated series of edits, each undo gives back the drawing exactly as it was before that edit and each redo exactly as it was after, ids included, down to the start and back to the end.
@@ -8505,6 +8671,7 @@ mod tests {
                     assert_eq!(json(&engine), before, "断った編集は何も変えない: {described}");
                     continue;
                 }
+                assert_number_table(engine.project(), &described);
                 if engine.undo_depth() == depth {
                     continue;
                 }
@@ -8514,6 +8681,7 @@ mod tests {
                 if rng.below(6) == 0 {
                     engine.undo().unwrap_or_else(|e| panic!("{e}: {described}"));
                     assert_eq!(json(&engine), states[depth], "undo: {described}");
+                    assert_number_table(engine.project(), &described);
                     if rng.below(2) == 0 {
                         engine.redo().unwrap_or_else(|e| panic!("{e}: {described}"));
                         assert_eq!(json(&engine), states[depth + 1], "redo: {described}");

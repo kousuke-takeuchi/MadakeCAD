@@ -934,6 +934,8 @@ mod model_tests {
             dashed: false,
             weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 
@@ -2200,6 +2202,8 @@ fn default_wire(points: Vec<Point>) -> Wire {
         dashed: false,
         weight_mm: None,
         net_fixed: false,
+        number: None,
+        net_name: None,
     }
 }
 

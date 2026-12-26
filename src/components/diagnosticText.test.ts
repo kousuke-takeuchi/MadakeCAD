@@ -54,7 +54,8 @@ describe("diagnostic titles", () => {
     const list = (prefix: string, names: string) => names.split(" ").map((c) => prefix + c);
     const codes = [
       ...list("elec.", "solve_failed not_evaluated assumptions approximate_mode unreadable_value not_judged wire_unchecked voltage_drop_unevaluated voltage_drop_unevaluated_load load_not_energized device_excluded exclusive_contacts no_current_attr unreachable_load wire_ampacity fuse_rating voltage_drop"),
-      ...list("erc.", "wire_number_duplicate wire_number_conflict pin_on_wire"),
+      ...list("erc.", "pin_on_wire"),
+      ...list("wireno.", "duplicate_text net_has_two shared_by_nets"),
       ...list("sim.", "unreadable_value not_judged wire_unchecked contacts_unstable fuse_rating pin_rating source_overload converter_overload load_voltage wire_ampacity"),
     ];
     for (const dict of [ja, en, de, es, fr, zh]) {

@@ -1118,6 +1118,8 @@ fn old_wire_at(sheet: &Sheet, ids: &[EntityId], at: Point) -> Wire {
         dashed: false,
         weight_mm: None,
         net_fixed: false,
+        number: None,
+        net_name: None,
     });
     w.length_m = None;
     w.length_source = Default::default();
@@ -2343,6 +2345,8 @@ mod tests {
                 dashed: false,
                 weight_mm: None,
                 net_fixed: false,
+                number: None,
+                net_name: None,
             }),
         );
         id

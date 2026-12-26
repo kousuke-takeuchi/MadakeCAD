@@ -720,6 +720,8 @@ pub mod test_support {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         }
     }
 
@@ -927,6 +929,8 @@ pub mod test_support {
                 net: None,
                 dashed: false, weight_mm: None,
                 net_fixed: false,
+                number: None,
+                net_name: None,
             };
             wires.push(w.id);
             engine.execute(Command::AddEntity { sheet_id, entity: Entity::Wire(w) }).unwrap();

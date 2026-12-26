@@ -58,6 +58,9 @@ pub struct Net {
     /// 線番 (`Wire::net`)。ネット内の全Wireで同値になる。
     #[serde(default)]
     pub wire_no: Option<String>,
+    /// 同じネットに書かれた、`wire_no` 以外の線番 (食い違いがあるときだけ)。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_wire_nos: Vec<String>,
     /// このネットを通る区間ケーブルの芯 (v17)。ケーブルid・参照記号・芯の呼びの順に並ぶ。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cable_cores: Vec<NetCableCore>,
@@ -433,7 +436,7 @@ impl Slots {
 
 /// 線番の優先順: 手動の名前 (数字以外) を自動採番より先に、同じ種類どうしは数の大きさを
 /// 考えた順 (「9」は「10」の前)、それも同じなら文字列の順。
-fn wire_no_order(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn wire_no_order(a: &str, b: &str) -> std::cmp::Ordering {
     let generated = crate::wire_no::is_generated_number;
     generated(a)
         .cmp(&generated(b))
@@ -441,9 +444,20 @@ fn wire_no_order(a: &str, b: &str) -> std::cmp::Ordering {
         .then_with(|| a.cmp(b))
 }
 
-/// ネットに使う線番 ([`wire_no_order`] で最初のもの)。
-fn pick_wire_no(nos: &[String]) -> Option<String> {
-    nos.iter().min_by(|a, b| wire_no_order(a, b)).cloned()
+/// 線番の候補: (表の優先順, 文字)。表を指さない線番は、表にある番号の後。
+type Candidate = ((u8, u64), String);
+
+fn candidate(w: &crate::model::Wire, no: &str) -> Candidate {
+    (w.number.and_then(|r| r.rank).unwrap_or((u8::MAX, u64::MAX)), no.to_string())
+}
+
+fn candidate_order(a: &Candidate, b: &Candidate) -> std::cmp::Ordering {
+    a.0.cmp(&b.0).then_with(|| wire_no_order(&a.1, &b.1))
+}
+
+/// ネットに使う線番 ([`candidate_order`] で最初のもの: 状態、発行順の順。表の無い図面は [`wire_no_order`])。
+fn pick_wire_no(nos: &[Candidate]) -> Option<String> {
+    nos.iter().min_by(|a, b| candidate_order(a, b)).map(|c| c.1.clone())
 }
 
 /// 1つのネットに2種類以上の線番が書かれている箇所。
@@ -463,17 +477,19 @@ pub fn wire_number_conflicts(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<WireNu
     extract_wire_nets(sheet, symbols)
         .into_iter()
         .filter_map(|net| {
-            let mut numbers: Vec<String> = net
+            let mut numbers: Vec<Candidate> = net
                 .wire_ids
                 .iter()
                 .filter_map(|id| match sheet.entities.get(id) {
-                    Some(Entity::Wire(w)) => w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                    Some(Entity::Wire(w)) => {
+                        w.net.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|no| candidate(w, no))
+                    }
                     _ => None,
                 })
-                .map(str::to_string)
                 .collect();
-            numbers.sort_by(|a, b| wire_no_order(a, b));
-            numbers.dedup();
+            numbers.sort_by(candidate_order);
+            let mut seen = BTreeSet::new();
+            let numbers: Vec<String> = numbers.into_iter().map(|c| c.1).filter(|n| seen.insert(n.clone())).collect();
             (numbers.len() > 1).then(|| WireNumberConflict {
                 net_name: net.name,
                 chosen: numbers[0].clone(),
@@ -933,29 +949,34 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         labels: BTreeSet<String>,
         label_ids: BTreeSet<EntityId>,
         /// グループ内のWireに書かれた生の線番 (重複可)。
-        wire_nos: Vec<String>,
+        wire_nos: Vec<Candidate>,
         /// 名前の候補になる線番 (ポートの接点の枠では「W.接点」)。
-        name_wire_nos: Vec<String>,
+        name_wire_nos: Vec<Candidate>,
+        /// 配線に付けたネットの名前 ([`crate::model::Wire::net_name`])。線番より先に名前にする。
+        net_names: BTreeSet<String>,
         cable_cores: Vec<NetCableCore>,
         /// このまとまりのポートの枠: (かたまりの根, 接点の順位, 接点名。残りの枠は None)。
         ports: Vec<(usize, usize, Option<String>)>,
     }
     let mut groups: BTreeMap<usize, Group> = BTreeMap::new();
-    let mut cluster_nos: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    let mut cluster_nos: BTreeMap<usize, Vec<Candidate>> = BTreeMap::new();
     for (a, w) in wires.iter().enumerate() {
         let r = roots[wi + a];
         let no = w.net.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty());
         if let Some(no) = no {
-            cluster_nos.entry(r).or_default().push(no.to_string());
+            cluster_nos.entry(r).or_default().push(candidate(w, no));
         }
         for s in slots.every(r) {
             let g = groups.entry(sd.find(s)).or_default();
             g.drawn = true;
             g.wire_ids.push(w.id);
+            if !slots.is_port(r) {
+                g.net_names.extend(w.net_name.clone().filter(|n| !n.trim().is_empty()));
+            }
             if let Some(no) = no {
-                g.wire_nos.push(no.to_string());
+                g.wire_nos.push(candidate(w, no));
                 if !slots.is_port(r) {
-                    g.name_wire_nos.push(no.to_string());
+                    g.name_wire_nos.push(candidate(w, no));
                 }
             }
         }
@@ -1018,14 +1039,14 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
             if let Some(g) = groups.get_mut(&sd.find(slots.first[&r] + i)) {
                 g.ports.push((r, i, Some(c.clone())));
                 if let Some(w) = &base_no {
-                    g.name_wire_nos.push(format!("{w}.{c}"));
+                    g.name_wire_nos.push(((u8::MAX, u64::MAX), format!("{w}.{c}")));
                 }
             }
         }
         if let Some(g) = groups.get_mut(&sd.find(slots.single_or_residual(r))) {
             g.ports.push((r, list.len(), None));
             if let Some(w) = &base_no {
-                g.name_wire_nos.push(w.clone());
+                g.name_wire_nos.push(((u8::MAX, u64::MAX), w.clone()));
             }
         }
     }
@@ -1114,7 +1135,15 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         let wire_no = pick_wire_no(&g.wire_nos);
         let label = g.labels.iter().next().cloned();
         let contact = g.ports.iter().find_map(|(_, _, c)| c.clone());
-        let name = match label.clone().or_else(|| pick_wire_no(&g.name_wire_nos)) {
+        g.wire_nos.sort_by(candidate_order);
+        let mut other_wire_nos: Vec<String> = Vec::new();
+        for (_, no) in &g.wire_nos {
+            if Some(no) != wire_no.as_ref() && !other_wire_nos.contains(no) {
+                other_wire_nos.push(no.clone());
+            }
+        }
+        let net_name = g.net_names.iter().next().cloned();
+        let name = match label.clone().or(net_name).or_else(|| pick_wire_no(&g.name_wire_nos)) {
             Some(n) => n,
             None => match g.ports.first() {
                 Some((first, ..)) => {
@@ -1155,6 +1184,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
             wire_ids: g.wire_ids,
             label,
             wire_no,
+            other_wire_nos,
             cable_cores: g.cable_cores,
             contact,
             contact_labels,
@@ -1189,6 +1219,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 
@@ -2049,6 +2081,8 @@ mod tests {
                 dashed: false,
                 weight_mm: None,
                 net_fixed: false,
+                number: None,
+                net_name: None,
             });
             sheet.entities.insert(w.id(), w);
         }
@@ -2896,7 +2930,7 @@ mod project_tests {
         }
         project.sheets = vec![one, two];
         let found = crate::verify::verify_project(&project);
-        assert!(found.iter().any(|d| d.code == "erc.wire_number_conflict" && d.entity_ids.len() == 2), "{found:?}");
+        assert!(found.iter().any(|d| d.code == "wireno.net_has_two" && d.entity_ids.len() == 2), "{found:?}");
     }
 
     /// A label of a USB port net placed on a jumpered terminal of another sheet gets the warning that the sheets are not connected.

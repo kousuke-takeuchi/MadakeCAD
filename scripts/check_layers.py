@@ -38,6 +38,7 @@ MODEL_LAYER = {
     "shape",
     "stroke_font",
     "text_color",
+    "wire_number",
 }
 # Items `lib.rs` itself defines, usable from any layer.
 ROOT_ITEMS = {"CoreError", "Result"}

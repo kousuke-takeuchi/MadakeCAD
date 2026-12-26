@@ -1629,6 +1629,26 @@ fn is_closed(rec: &Record) -> bool {
     rec.num(70).map(|f| (f as i64) & 1 == 1).unwrap_or(false)
 }
 
+/// `numbered`の配線の線番を、同じネットの番号の無い配線にも付ける。
+fn spread_wire_numbers(sheet: &mut Sheet, numbered: &[EntityId]) {
+    if numbered.is_empty() {
+        return;
+    }
+    let nets = madake_base::netlist::extract_wire_nets(sheet, &madake_base::symbol::sheet_symbol_defs(sheet));
+    for net in nets {
+        let text = net.wire_ids.iter().filter(|id| numbered.contains(id)).find_map(|id| match sheet.entities.get(id) {
+            Some(Entity::Wire(w)) => w.net.clone(),
+            _ => None,
+        });
+        let Some(text) = text else { continue };
+        for id in &net.wire_ids {
+            if let Some(Entity::Wire(w)) = sheet.entities.get_mut(id) {
+                w.net.get_or_insert_with(|| text.clone());
+            }
+        }
+    }
+}
+
 /// 点と線分の距離。
 fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -1912,6 +1932,8 @@ pub fn import_dxf(
                             part_no: None,
                             net: None,
                             net_fixed: false,
+                            number: None,
+                            net_name: None,
                         }),
                     );
                     report.wires += 1;
@@ -2135,7 +2157,8 @@ pub fn import_dxf(
         }
         i += 1;
     }
-    // 線番テキスト → 最寄りの配線
+    // 線番テキスト → 最寄りの配線。線番はネット全体に付ける
+    let mut numbered: Vec<EntityId> = Vec::new();
     for (at, no) in wire_no_texts {
         let mut best: Option<(f64, EntityId)> = None;
         for e in sheet.entities.values() {
@@ -2152,6 +2175,7 @@ pub fn import_dxf(
             Some((d, id)) if d <= WIRENO_SNAP_MM => {
                 if let Some(Entity::Wire(w)) = sheet.entities.get_mut(&id) {
                     w.net = Some(no);
+                    numbered.push(id);
                 }
             }
             _ => {
@@ -2178,6 +2202,7 @@ pub fn import_dxf(
             }
         }
     }
+    spread_wire_numbers(&mut sheet, &numbered);
     // ハーネス名 → 左上角に最も近い囲み
     for (at, name) in harness_names {
         let mut best: Option<(f64, EntityId)> = None;
@@ -2283,6 +2308,8 @@ mod tests {
             net: Some("101".into()),
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         }));
         push(Entity::Junction(Junction {
             id: Uuid::new_v4(),
@@ -2763,7 +2790,8 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(numbered, vec!["101"]);
+        // 線番は、そのネットの2本の配線の両方に付く
+        assert_eq!(numbered, vec!["101", "101"]);
         let Entity::NetLabel(label) = find(back, |e| matches!(e, Entity::NetLabel(_))) else {
             unreachable!()
         };
@@ -2808,7 +2836,8 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(numbered, vec!["205"]);
+        // 線番は、そのネットの2本の配線の両方に付く
+        assert_eq!(numbered, vec!["205", "205"]);
         assert!(
             report.skipped.contains(&"HCR1 (CR1) x1".to_string()),
             "{:?}",
@@ -3407,6 +3436,8 @@ mod tests {
                     net: None,
                     dashed: false, weight_mm: None,
                     net_fixed: false,
+                    number: None,
+                    net_name: None,
                 };
                 sheet.entities.insert(wire.id, Entity::Wire(wire));
                 sheet.entities.insert(inst.id, Entity::Symbol(inst));
@@ -3531,6 +3562,42 @@ mod tests {
         assert!(madake_base::block::is_view(&back("U7")));
         assert!(!madake_base::block::is_view(&back("U8")));
         assert!(dxf.contains("BLOCK_VIEW"), "部分表示の属性が書き出される");
+    }
+
+    /// Importing a wire number text gives the number to every wire of that net, not only to the nearest one.
+    /// 線番の文字を取り込むと、一番近い配線だけでなく、そのネットのすべての配線に線番が付く。
+    #[test]
+    fn an_imported_wire_number_reaches_the_whole_net() {
+        let mut sheet = Sheet::new("S", PaperSize::A3, Orientation::Landscape);
+        for (points, net) in [([(20.0, 20.0), (60.0, 20.0)], Some("7")), ([(60.0, 20.0), (60.0, 60.0)], None)] {
+            let e = Entity::Wire(Wire {
+                id: Uuid::new_v4(),
+                points: points.iter().map(|&(x, y)| Point::new(x, y)).collect(),
+                color: "black".into(),
+                sq: 0.75,
+                length_m: None,
+                length_source: Default::default(),
+                part_no: None,
+                net: net.map(str::to_string),
+                dashed: false,
+                weight_mm: None,
+                net_fixed: false,
+                number: None,
+                net_name: None,
+            });
+            sheet.entities.insert(e.id(), e);
+        }
+        let dxf = sheet_to_dxf(&sheet, &defs(&sheet), &[]).0;
+        let (project, _) = import_dxf(&dxf, "往復", &DxfImportOptions::default()).unwrap();
+        let nets: Vec<Option<&str>> = project.sheets[0]
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Wire(w) => Some(w.net.as_deref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(nets, [Some("7"), Some("7")]);
     }
 
     /// When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer.

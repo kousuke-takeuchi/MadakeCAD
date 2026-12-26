@@ -305,7 +305,20 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
     added(32, "operated devices in study cases"),
     added(33, "fixed wire number mark"),
     added(34, "panel sheet scale"),
+    MigrationStep {
+        to: 35,
+        about: "wire number table",
+        changes_meaning: true,
+        raw: None,
+        typed: Some(wire_number_table),
+    },
 ];
+
+/// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。
+fn wire_number_table(project: &mut Project, _notes: &mut Vec<String>) -> Result<()> {
+    crate::number_table::adopt(project, true);
+    Ok(())
+}
 
 /// 変換で置き場の無かった内容の知らせ。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -414,6 +427,8 @@ fn finish_migration(
     for entity in project.sheets.iter_mut().flat_map(|s| s.entities.values_mut()) {
         crate::command::clear_stray_mark(entity);
     }
+    // 表の値を配線へ写す。表を指さない線番 (手で書き換えたファイル) も表へ移す
+    crate::number_table::adopt(project, false);
     Ok(())
 }
 
@@ -2035,6 +2050,8 @@ mod tests {
             dashed: false,
             weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         let id = wire.id();
         project.sheets[0].entities.insert(id, wire);

@@ -1063,6 +1063,8 @@ fn label_of_wire(nets: &[Net], wire: crate::EntityId) -> String {
 /// From-To電線リストの行 ([`WIRE_LIST_COLUMNS`] と同じ並び)。図面シート化からも使う。
 /// 行はシート順、シート内はFrom→Toの辞書順で決定的に並ぶ。
 pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
+    // 線番の無い配線には、同じまとまりの線番を出す
+    let project = &*crate::number_table::shown(project);
     let mut rows = Vec::new();
     // ネットリストはワイヤごとではなくシートごとに1回だけ作る (G18の解決に全ワイヤが使う)
     let extracted: Vec<_> = project
@@ -1215,6 +1217,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 
@@ -1528,6 +1532,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 

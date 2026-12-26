@@ -49,6 +49,8 @@ fn pin_key(pin: &str) -> (u32, String) {
 
 /// 盤レイアウトシートごと・部品ごと (盤の読み順) の配線。回路図に無い部品は端子の行が無い。
 pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
+    // 線番の無い配線には、同じまとまりの線番を出す
+    let project = &*madake_base::number_table::shown(project);
     let mut out = Vec::new();
     // 配置比較用の複製シートは、盤も回路図も数えない
     for panel in project.real_sheets().filter(|s| s.kind == SheetKind::Panel) {
@@ -244,6 +246,8 @@ mod tests {
             net: Some("101".into()),
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         sch.entities.insert(w.id(), w);
         let mut panel = Sheet::new_kind("盤 CP-1", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);

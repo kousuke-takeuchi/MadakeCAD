@@ -13,6 +13,7 @@ madake-output = { path = "../madake-output" }
 
 # The demo-seed test and example use several layers, so they live in this crate.
 [dev-dependencies]
+madake-base = { path = "../madake-base", features = ["test-support"] }
 dirs = "6"
 serde = { workspace = true }
 serde_json = { workspace = true }

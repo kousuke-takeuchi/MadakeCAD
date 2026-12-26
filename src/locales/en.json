@@ -1910,6 +1910,11 @@
     "filterHidden": "Hidden by the filter: {count}",
     "unknownCode": "There is an item to check.",
     "codes": {
+      "wireno": {
+        "duplicate_text": "Two wire numbers have the same text.",
+        "net_has_two": "One net has two wire numbers.",
+        "shared_by_nets": "One wire number is on two separate nets."
+      },
       "erc": {
         "cable_core_overflow": "More cores are assigned than the cable has.",
         "cable_core_unassigned": "A cable core has no destination.",
@@ -1942,8 +1947,6 @@
         "unconnected_pin": "A pin is not connected.",
         "view_part_mismatch": "Part numbers differ between partial views.",
         "view_pin_repeated": "One pin appears in several partial views.",
-        "wire_number_duplicate": "A wire number is duplicated.",
-        "wire_number_conflict": "One net has different wire numbers.",
         "pin_on_wire": "A pin lies on the middle of a wire."
       },
       "elec": {

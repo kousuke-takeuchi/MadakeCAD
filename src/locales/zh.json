@@ -1910,6 +1910,11 @@
     "filterHidden": "因筛选未显示 {count} 项。",
     "unknownCode": "有需要确认的项目。",
     "codes": {
+      "wireno": {
+        "duplicate_text": "有两个文字相同的线号。",
+        "net_has_two": "一个网络有两个线号。",
+        "shared_by_nets": "一个线号分在两个网络上。"
+      },
       "erc": {
         "cable_core_overflow": "分配的芯数超过了电缆芯数。",
         "cable_core_unassigned": "有电缆芯线没有去向。",
@@ -1942,8 +1947,6 @@
         "unconnected_pin": "有引脚未连接。",
         "view_part_mismatch": "分散表示的型号不一致。",
         "view_pin_repeated": "同一引脚出现在多个分散表示中。",
-        "wire_number_duplicate": "线号重复。",
-        "wire_number_conflict": "一个网络有不同的线号。",
         "pin_on_wire": "有引脚落在导线中段。"
       },
       "elec": {

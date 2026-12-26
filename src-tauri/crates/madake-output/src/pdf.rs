@@ -309,6 +309,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         for e in [tb, wire] {
             project.sheets[0].entities.insert(e.id(), e);
@@ -347,6 +349,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         for e in [s, w] {
             sheet.entities.insert(e.id(), e);

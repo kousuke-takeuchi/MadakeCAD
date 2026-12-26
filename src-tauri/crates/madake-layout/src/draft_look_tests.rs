@@ -42,6 +42,8 @@ fn wire_entity(points: &[Point]) -> Entity {
         dashed: false,
         weight_mm: None,
         net_fixed: false,
+        number: None,
+        net_name: None,
     })
 }
 

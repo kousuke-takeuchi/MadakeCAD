@@ -2252,6 +2252,8 @@ pub fn jumpered_numbered_sheet(a: &str, b: &str) -> Sheet {
             id: uuid::Uuid::new_v4(),
             points: vec![Point::new(at.x - 30.0, at.y), at],
             net_fixed: false,
+            number: None,
+            net_name: None,
             color: "black".into(),
             sq: 0.3,
             length_m: None,
@@ -2278,6 +2280,8 @@ pub fn numbered_rows_sheet(numbers: &[&str]) -> Sheet {
             id: uuid::Uuid::new_v4(),
             points: vec![Point::new(50.0, y), Point::new(150.0 - 10.0 * i as f64, y)],
             net_fixed: false,
+            number: None,
+            net_name: None,
             color: "black".into(),
             sq: 0.3,
             length_m: None,
@@ -2317,6 +2321,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         let s = Entity::Symbol(SymbolInstance {
             id: Uuid::new_v4(),
@@ -2379,6 +2385,8 @@ mod tests {
                     dashed: false,
                     weight_mm: None,
                     net_fixed: false,
+                    number: None,
+                    net_name: None,
                 });
                 sheet.entities.insert(w.id(), w);
             }
@@ -2409,6 +2417,8 @@ mod tests {
                 dashed: false,
                 weight_mm: None,
                 net_fixed: false,
+                number: None,
+                net_name: None,
             });
             sheet.entities.insert(w.id(), w);
         }
@@ -3178,6 +3188,8 @@ mod tests {
             net: net.map(|s| s.to_string()),
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 
@@ -3723,6 +3735,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         let sheet = sheet_with(vec![
             wire,
@@ -3773,6 +3787,8 @@ mod tests {
                 net: None,
                 dashed: false, weight_mm: None,
                 net_fixed: false,
+                number: None,
+                net_name: None,
             });
             let l = Entity::NetLabel(NetLabel {
                 id: Uuid::new_v4(),
@@ -4292,6 +4308,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         sheet.entities.insert(w.id(), w);
         let legend = Entity::WireLegend(WireLegend { id: Uuid::new_v4(), at: legend_at });
@@ -4347,6 +4365,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         sheet.entities.insert(w.id(), w);
         let legend = Entity::WireLegend(WireLegend { id: Uuid::new_v4(), at: Point::new(10.0, 10.0) });
@@ -4379,6 +4399,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         sheet.entities.insert(w.id(), w);
         let legend = Entity::WireLegend(WireLegend { id: Uuid::new_v4(), at: Point::new(10.0, 10.0) });
@@ -4406,6 +4428,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         sheet.entities.insert(w.id(), w);
         sheet
@@ -4458,6 +4482,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         sheet.entities.insert(w.id(), w);
         let svg = sheet_to_svg(&sheet, &builtin_symbols(), &[]);
@@ -4516,6 +4542,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         sheet.entities.insert(w.id(), w);
         let default_svg = sheet_to_svg(&sheet, &builtin_symbols(), &[]);
@@ -5881,6 +5909,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 

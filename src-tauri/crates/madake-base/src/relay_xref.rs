@@ -1594,6 +1594,8 @@ mod tests {
             length_source: crate::model::LengthSource::Manual,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         sheet.entities.insert(wire.id(), wire);
         let notes = crate::wire_note::wire_notes(&sheet);

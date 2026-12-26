@@ -1910,6 +1910,11 @@
     "filterHidden": "Durch den Filter ausgeblendet: {count}",
     "unknownCode": "Es gibt einen zu prüfenden Punkt.",
     "codes": {
+      "wireno": {
+        "duplicate_text": "Zwei Leitungsnummern haben denselben Text.",
+        "net_has_two": "Ein Netz hat zwei Leitungsnummern.",
+        "shared_by_nets": "Eine Leitungsnummer liegt auf zwei getrennten Netzen."
+      },
       "erc": {
         "cable_core_overflow": "Mehr Adern belegt, als das Kabel hat.",
         "cable_core_unassigned": "Eine Kabelader hat kein Ziel.",
@@ -1942,8 +1947,6 @@
         "unconnected_pin": "Ein Pin ist nicht verbunden.",
         "view_part_mismatch": "Die Artikelnummern der Teildarstellungen weichen ab.",
         "view_pin_repeated": "Ein Pin erscheint in mehreren Teildarstellungen.",
-        "wire_number_duplicate": "Eine Leitungsnummer ist doppelt vergeben.",
-        "wire_number_conflict": "Ein Netz hat verschiedene Leitungsnummern.",
         "pin_on_wire": "Ein Pin liegt mitten auf einer Leitung."
       },
       "elec": {
