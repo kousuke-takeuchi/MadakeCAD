@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5523 specification clauses** across 6 areas.
+**5542 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2840,6 +2840,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Importing a CSV replaces the whole table through the command engine, and one undo brings the previous table back. <sub>`importing_a_csv_replaces_the_table_and_undo_restores_it`</sub>
 - A CSV that cannot be read leaves the table exactly as it was. <sub>`a_csv_that_cannot_be_read_leaves_the_table_unchanged`</sub>
 - A wire part CSV saved by Excel with a byte-order mark at the start is read the same as one without it. <sub>`a_csv_starting_with_a_byte_order_mark_is_read_like_any_other`</sub>
+- A list of rows that is not yet part of a project is written with the same CSV columns as the project's table. <sub>`rows_that_are_not_in_a_project_are_written_as_the_same_csv`</sub>
 
 ### xref
 
@@ -3171,6 +3172,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A batch whose last command is refused applies nothing at all: the drawing is untouched and the reply says zero commands were applied. <sub>`a_refused_batch_applies_nothing`</sub>
 - Posting a wire-part CSV fills the project's colour+gauge table, and the wire list then prints the part number of a wire that has none of its own. <sub>`importing_a_wire_part_csv_fills_the_part_number_column_of_the_wire_list`</sub>
 - A CSV that cannot be read is refused with 400 and the table is left exactly as it was. <sub>`a_malformed_wire_part_csv_is_refused_and_changes_nothing`</sub>
+- Reading a wire-part CSV without applying it returns its rows and leaves the project's table and history untouched. <sub>`parsing_a_wire_part_csv_returns_the_rows_without_changing_the_project`</sub>
+- A CSV that cannot be read is refused with 400 and the reason names the line. <sub>`parsing_a_malformed_wire_part_csv_reports_the_line`</sub>
+- Writing a wire-part CSV writes the rows that were sent (not the saved table) as a file Excel can open, and does not edit the project. <sub>`exporting_wire_parts_writes_the_rows_that_were_sent`</sub>
 
 
 ## AI assistant (madake-agent)
@@ -4640,6 +4644,21 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - treats the English and the Japanese name of a colour as the same wire <sub>`wirePartNo`</sub>
 - does not look up a wire without a colour or a gauge <sub>`wirePartNo`</sub>
 - takes the first of two rows for the same colour and gauge <sub>`wirePartNo`</sub>
+- opens with a copy of the project table that can be edited on its own <sub>`wire part table dialog store`</sub>
+- replaces the whole table with one command when saved <sub>`wire part table dialog store`</sub>
+- sends nothing when the table is saved unchanged <sub>`wire part table dialog store`</sub>
+- saves an empty table after every row is removed <sub>`wire part table dialog store`</sub>
+- discards the changes on cancel <sub>`wire part table dialog store`</sub>
+- stays open and keeps the reason when saving fails <sub>`wire part table dialog store`</sub>
+- reports an error for each invalid field with its row <sub>`wire part table dialog store`</sub>
+- neither saves nor exports while a field is invalid <sub>`wire part table dialog store`</sub>
+- warns about a later row with the same colour and gauge as an earlier one <sub>`wire part table dialog store`</sub>
+- marks the rows whose colour and gauge are wired in the drawing <sub>`wire part table dialog store`</sub>
+- replaces the draft with the rows of an imported CSV without applying them <sub>`wire part table dialog store`</sub>
+- keeps the table and shows the line of a CSV that cannot be read <sub>`wire part table dialog store`</sub>
+- clears the import message on the next edit <sub>`wire part table dialog store`</sub>
+- exports the rows on screen including unsaved changes <sub>`wire part table dialog store`</sub>
+- matches a stored colour to a listed colour whatever its language or case <sub>`wire part table dialog store`</sub>
 
 ### wireStyle
 

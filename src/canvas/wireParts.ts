@@ -11,8 +11,13 @@ import { colorDisplay } from "./wireNotes";
 /** 線径 (sq) の一致とみなす誤差。 */
 export const SQ_EPS = 1e-9;
 
+/** プロパティと電線品番表で選べる線色 (保存する値は配線と同じキー)。 */
+export const WIRE_COLORS = [
+  "red", "black", "white", "blue", "yellow", "green", "orange", "purple", "brown", "gray", "pink", "light_blue",
+] as const;
+
 /** 線色の比較キー。空白を落として小文字化し、日本語の色名へそろえる。 */
-function colorKey(color: string): string {
+export function colorKey(color: string): string {
   // 図面へ色名を印字する関数と同じなので、引き当てのキーと図面の表記は必ず一致する
   return colorDisplay(color);
 }

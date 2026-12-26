@@ -2208,5 +2208,37 @@
       "sub": "Current {current} · found at startup",
       "later": "Later"
     }
+  },
+  "wireParts": {
+    "ribbonButton": "Wire part table...",
+    "openLog": "Wire part table: editing",
+    "savedLog": "Wire part table: saved {count} rows (Cmd+Z to undo)",
+    "unchangedLog": "Wire part table: closed without changes",
+    "exportedLog": "Wire part table: written to {path}",
+    "title": "Wire part table",
+    "close": "Close",
+    "caption": "Register a wire part number for each pair of colour and gauge. A wire with an empty part number appears in the wire list with the number from this table. A part number entered on the wire takes priority over this table.",
+    "addRow": "Add row",
+    "importCsv": "Import CSV...",
+    "exportCsv": "Export CSV...",
+    "exportPrompt": "Save the CSV to",
+    "color": "Colour",
+    "sq": "Gauge (sq)",
+    "partNo": "Wire part no.",
+    "note": "Note",
+    "used": "In drawing",
+    "usedYes": "Yes",
+    "deleteRow": "Delete row",
+    "chooseColor": "Choose a colour",
+    "empty": "No wire part numbers are registered yet. Use Add row or Import CSV to register them.",
+    "errColor": "Row {row}: enter a colour.",
+    "errSq": "Row {row}: enter a gauge greater than 0.",
+    "errPartNo": "Row {row}: enter a wire part number.",
+    "duplicate": "Row {row} has the same colour and gauge as row {first}. The part number of row {first} is used.",
+    "imported": "Imported {count} rows and replaced the table. Select Save to apply.",
+    "importFailed": "The CSV could not be imported. {reason}",
+    "save": "Save",
+    "saving": "Saving...",
+    "cancel": "Cancel"
   }
 }

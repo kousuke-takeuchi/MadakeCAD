@@ -113,6 +113,8 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 | POST | `/load` | `path` のプロジェクトを開きます。 |
 | GET | `/project/wire-parts` | プロジェクトの電線品番表を取得します。 |
 | POST | `/project/wire-parts/csv` | 電線品番表をCSVで置き換えます。 |
+| POST | `/project/wire-parts/parse` | 電線品番表のCSVを読み、行の一覧を返します。表は変わりません。 |
+| POST | `/export/wire-parts` | 指定した行の一覧を電線品番表のCSVに書き出します。 |
 
 ### 確認、検証、作図
 

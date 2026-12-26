@@ -2208,5 +2208,37 @@
       "sub": "Current {current} · found at startup",
       "later": "Later"
     }
+  },
+  "wireParts": {
+    "ribbonButton": "Leitungsartikeltabelle...",
+    "openLog": "Leitungsartikeltabelle: Bearbeiten",
+    "savedLog": "Leitungsartikeltabelle: {count} Zeilen gespeichert (Cmd+Z zum Rückgängigmachen)",
+    "unchangedLog": "Leitungsartikeltabelle: ohne Änderungen geschlossen",
+    "exportedLog": "Leitungsartikeltabelle: nach {path} geschrieben",
+    "title": "Leitungsartikeltabelle",
+    "close": "Schließen",
+    "caption": "Für jede Kombination aus Farbe und Querschnitt wird eine Leitungsartikelnummer hinterlegt. Eine Leitung ohne eigene Artikelnummer erscheint in der Verdrahtungsliste mit der Nummer aus dieser Tabelle. Eine an der Leitung eingegebene Nummer hat Vorrang.",
+    "addRow": "Zeile hinzufügen",
+    "importCsv": "CSV importieren...",
+    "exportCsv": "CSV exportieren...",
+    "exportPrompt": "CSV speichern unter",
+    "color": "Farbe",
+    "sq": "Querschnitt (sq)",
+    "partNo": "Leitungsartikelnr.",
+    "note": "Bemerkung",
+    "used": "In der Zeichnung",
+    "usedYes": "Ja",
+    "deleteRow": "Zeile löschen",
+    "chooseColor": "Farbe wählen",
+    "empty": "Noch keine Leitungsartikelnummern hinterlegt. Mit „Zeile hinzufügen“ oder „CSV importieren“ erfassen.",
+    "errColor": "Zeile {row}: Geben Sie eine Farbe ein.",
+    "errSq": "Zeile {row}: Geben Sie einen Querschnitt größer als 0 ein.",
+    "errPartNo": "Zeile {row}: Geben Sie eine Leitungsartikelnummer ein.",
+    "duplicate": "Zeile {row} hat dieselbe Farbe und denselben Querschnitt wie Zeile {first}. Verwendet wird die Artikelnummer aus Zeile {first}.",
+    "imported": "{count} Zeilen importiert und die Tabelle ersetzt. Mit „Speichern“ übernehmen.",
+    "importFailed": "Die CSV-Datei konnte nicht importiert werden. {reason}",
+    "save": "Speichern",
+    "saving": "Speichern läuft...",
+    "cancel": "Abbrechen"
   }
 }

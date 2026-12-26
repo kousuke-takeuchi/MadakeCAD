@@ -221,3 +221,66 @@ async fn a_malformed_wire_part_csv_is_refused_and_changes_nothing() {
     assert_eq!(parts.len(), 1, "取り込みに失敗しても前の表が残る");
     assert_eq!(parts[0].part_no, "SAMPLE0001");
 }
+
+/// Reading a wire-part CSV without applying it returns its rows and leaves the project's table and history untouched.
+/// 電線品番表のCSVを適用せずに読むと行の一覧が返り、プロジェクトの表と履歴は変わらない。
+#[tokio::test]
+async fn parsing_a_wire_part_csv_returns_the_rows_without_changing_the_project() {
+    let (doc, router) = setup();
+    let (status, body) = post(
+        &router,
+        "/api/v1/project/wire-parts/parse",
+        json!({ "csv": "線色,線径sq,電線品番,備考\n黒,1.25,SAMPLE0001,予備\n" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["wire_parts"],
+        json!([{ "part_no": "SAMPLE0001", "color": "黒", "sq": 1.25, "note": "予備" }])
+    );
+    let engine = doc.engine.lock().unwrap();
+    assert!(engine.project().wire_parts.is_empty());
+    assert!(!engine.can_undo());
+}
+
+/// A CSV that cannot be read is refused with 400 and the reason names the line.
+/// 読めないCSVは400で拒否され、理由に行番号が入る。
+#[tokio::test]
+async fn parsing_a_malformed_wire_part_csv_reports_the_line() {
+    let (_, router) = setup();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/project/wire-parts/parse")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&json!({ "csv": "黒,1.25,SAMPLE0001\n白,\"0,75\",SAMPLE0002\n" })).unwrap(),
+        ))
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let reason = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(reason.contains("2行目: 線径sqが数値ではありません"), "{reason}");
+}
+
+/// Writing a wire-part CSV writes the rows that were sent (not the saved table) as a file Excel can open, and does not edit the project.
+/// 電線品番表の書き出しは、保存済みの表ではなく送った行をExcelで開けるCSVに書き、プロジェクトは変更しない。
+#[tokio::test]
+async fn exporting_wire_parts_writes_the_rows_that_were_sent() {
+    let (doc, router) = setup();
+    let path = std::env::temp_dir().join(format!("madake-wire-parts-{}.csv", std::process::id()));
+    let (status, _) = post(
+        &router,
+        "/api/v1/export/wire-parts",
+        json!({
+            "path": path.to_string_lossy(),
+            "wire_parts": [{ "part_no": "SAMPLE0002", "color": "白", "sq": 0.75, "note": "" }]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let csv = std::fs::read_to_string(&path).expect("CSVが書かれる");
+    assert_eq!(csv, "\u{feff}線色,線径sq,電線品番,備考\n白,0.75,SAMPLE0002,\n");
+    assert!(doc.engine.lock().unwrap().project().wire_parts.is_empty());
+    let _ = std::fs::remove_file(&path);
+}
