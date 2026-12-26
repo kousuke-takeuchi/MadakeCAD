@@ -10,7 +10,7 @@
 //! 読み取り専用の純関数だけを置く (モデルは変更しない)。SVG/PDF出力 (`svg.rs`) と
 //! canvas描画 (`src/canvas/pinGroups.ts`) の双方がこの1か所のジオメトリを使う。
 //! 不正な項目 (範囲が重なる・存在しないピン・書式が読めない) は
-//! [`crate::verify::Diagnostic`] として報告し、その項目だけ描かない (パニックしない)。
+//! [`crate::diagnostic::Diagnostic`] として報告し、その項目だけ描かない (パニックしない)。
 
 use std::collections::BTreeSet;
 

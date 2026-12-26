@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::contact_short::{connected, split_shorts, Closes, Contact, Edge};
+pub use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
 use crate::netlist::{on_wire, pin_positions, same_point as near, sheet_netlist, Net, SheetNetlist};
@@ -13,25 +14,6 @@ use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
 use crate::spice::{is_fuse, load_current, potential_groups, ContactMode, DeckOptions, SpiceDeck, SpiceError};
 use crate::symbol::{ContactKind, ContactPosition, SimRole, SymbolDef};
 use crate::EntityId;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Severity {
-    Error,
-    Warning,
-    Info,
-}
-
-/// 検証結果の1件。UIは`entity_ids`で該当エンティティを選択・ズームする。
-#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct Diagnostic {
-    pub severity: Severity,
-    /// 安定ID (例: "erc.unconnected_pin")。
-    pub code: String,
-    pub message: String,
-    pub sheet_id: SheetId,
-    pub entity_ids: Vec<EntityId>,
-}
 
 /// 回路計算 (ngspice) の状態。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

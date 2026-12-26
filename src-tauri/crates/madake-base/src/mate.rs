@@ -19,8 +19,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId};
-use crate::verify::{Diagnostic, Severity};
 
 /// `mates_with`宣言を書き込む属性キー。
 pub const MATES_WITH_ATTR: &str = "mates_with";

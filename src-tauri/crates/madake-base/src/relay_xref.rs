@@ -16,10 +16,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, XrefStyle};
 use crate::symbol::SymbolDef;
-use crate::verify::{Diagnostic, Severity};
 use crate::wire_note::{NoteAlign, WireNote};
 
 /// 接点構成を持たせるシンボル属性のキー。部品DBの`contact_config`列を配置時に写す。
