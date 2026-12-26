@@ -1059,7 +1059,7 @@ mod tests {
         assert!(FORMAT_VERSION >= 29);
         let mut old = Project::new("x");
         old.format_version = 29;
-        migrate(&mut old);
+        migrate(&mut old).unwrap();
         assert_eq!(old.format_version, FORMAT_VERSION);
     }
 
@@ -1173,7 +1173,7 @@ mod tests {
         }
         let text = serde_json::to_string_pretty(&p).unwrap();
         let mut back: Project = serde_json::from_str(&text).unwrap();
-        migrate(&mut back);
+        migrate(&mut back).unwrap();
         assert_eq!(serde_json::to_string_pretty(&back).unwrap(), text);
         assert_eq!(back.format_version, FORMAT_VERSION);
     }
@@ -1187,7 +1187,7 @@ mod tests {
         let mut value = serde_json::to_value(&p).unwrap();
         assert!(value["sheets"][0].get("xref_style").is_none());
         let mut old: Project = serde_json::from_value(value.take()).unwrap();
-        migrate(&mut old);
+        migrate(&mut old).unwrap();
         assert_eq!(old.format_version, FORMAT_VERSION);
         assert_eq!(old.sheets[0].xref_style, XrefStyle::Zone);
         let mut p = Project::new("t");
@@ -1205,7 +1205,7 @@ mod tests {
         let mut old = Project::new("t");
         old.format_version = 29;
         old.sheets[0].xref_style = XrefStyle::SheetName;
-        migrate(&mut old);
+        migrate(&mut old).unwrap();
         assert_eq!(old.format_version, FORMAT_VERSION);
         assert!(FORMAT_VERSION >= 30);
         assert_eq!(old.sheets[0].xref_style, XrefStyle::SheetName);
@@ -1226,7 +1226,7 @@ mod tests {
         let mut value = serde_json::to_value(&old).unwrap();
         assert!(value["sheets"][0].get("frame_template").is_none());
         let mut old: Project = serde_json::from_value(value.take()).unwrap();
-        migrate(&mut old);
+        migrate(&mut old).unwrap();
         assert_eq!(old.format_version, FORMAT_VERSION);
         assert!(FORMAT_VERSION >= 31);
         assert_eq!(old.sheets[0].frame_template, None);
@@ -1871,7 +1871,7 @@ mod tests {
         let mut text = serde_json::to_value(&p).unwrap();
         text.as_object_mut().unwrap().remove("sim_cases");
         let mut old: Project = serde_json::from_value(text).unwrap();
-        migrate(&mut old);
+        migrate(&mut old).unwrap();
         assert_eq!(old.format_version, FORMAT_VERSION);
         assert!(old.sim_cases.is_empty());
         let mut p = Project::new("t");
