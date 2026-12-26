@@ -8,7 +8,7 @@ use crate::geometry::Point;
 pub type EntityId = Uuid;
 pub type SheetId = Uuid;
 
-/// `.mdkproj` のファイル形式バージョン。
+/// `.mdkproj` のファイル形式バージョン。上げるときは変換の表 ([`crate::io::MIGRATION_STEPS`]) に段を足す。
 ///
 /// - v1: 初版
 /// - v2: PLC I/O割付表 ([`Project::plc_assignments`]) を追加。旧ファイルは空の割付表で開き、
