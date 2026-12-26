@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // プロパティの「3Dモデル」の行 (画面29)。値は部品DBから読む。「適用」の対象ではない。
 import { TriangleAlert } from "lucide-vue-next";
-import { watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { usePartModelRow } from "../composables/partModelRow";
 import { usePartModelStore } from "../stores/partModel";
 import { modelFileName } from "./partModel";
 
@@ -10,7 +10,7 @@ const props = defineProps<{ partNo: string }>();
 const model = usePartModelStore();
 const { t } = useI18n();
 
-watch(() => props.partNo, (partNo) => void model.loadRow(partNo), { immediate: true });
+usePartModelRow(() => props.partNo);
 </script>
 
 <template>

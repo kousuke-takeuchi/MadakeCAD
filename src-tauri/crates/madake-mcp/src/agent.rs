@@ -257,13 +257,27 @@ pub fn load_project_with_chat(
     path: &Path,
 ) -> Result<Patch, String> {
     let project = madake_core::io::load_project(path).map_err(|e| e.to_string())?;
+    Ok(restore_project_with_chat(doc, agent, project, Some(path)))
+}
+
+/// 読み込み済みの内容でプロジェクトを置き換え、会話を`original`の隣のチャット履歴へ差し替える
+/// (自動保存とバックアップの復元もこれを使う)。以降の会話の削除は、その履歴ファイルにも反映する。
+///
+/// `original`が無ければ (一度も保存していない図面)、会話は空で始まり、履歴ファイルも持たない。
+/// 実行中のターンは、プロジェクト置換より前に中断する。
+pub fn restore_project_with_chat(
+    doc: &SharedDoc,
+    agent: &AgentManager,
+    project: madake_core::Project,
+    original: Option<&Path>,
+) -> Patch {
     agent.cancel_all();
     let patch = doc.engine.lock().unwrap().replace_project(project);
     let _ = doc.patches.send(patch.clone());
     let _history = agent.lock_history();
-    agent.set_conversations(load_chat_beside(path));
-    agent.set_history_path(Some(madake_agent::chat_path_for(path)));
-    Ok(patch)
+    agent.set_conversations(original.map(load_chat_beside).unwrap_or_default());
+    agent.set_history_path(original.map(madake_agent::chat_path_for));
+    patch
 }
 
 /// KiCad回路図(.kicad_sch)を読み込み、プロジェクトを置き換える。

@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { agentColorAt } from "../canvas/theme";
 import { useDocumentStore } from "./document";
+import { usePartsStore } from "./parts";
 import { useToastsStore } from "./toasts";
 import { inTauri, linkApiBase } from "../ipc";
 
@@ -643,13 +644,16 @@ export function conversationColor(
   return agentColorAt(index < 0 ? 0 : index);
 }
 
+/** 応答中の会話の削除を断るときの、サーバーのエラーの文。 */
+const CONVERSATION_RUNNING = "この会話は送信中です";
+
 /** 削除に失敗した理由の文 (Rust `AgentError`の前置きで見分ける)。分からなければ本文なし。 */
 function deleteFailureBody(error: unknown): string | undefined {
   const text = String(error);
   const reason = [
     ["会話の履歴ファイルに書き込めません", "writeFailed"],
     ["会話の履歴ファイルを読み込めません", "readFailed"],
-    ["この会話は送信中です", "running"],
+    [CONVERSATION_RUNNING, "running"],
   ].find(([prefix]) => text.includes(prefix));
   return reason && i18n.global.t(`chat.history.delete.${reason[1]}`);
 }
@@ -663,6 +667,9 @@ export function sortedConversations(conversations: ChatConversation[]): ChatConv
 }
 
 let localSeq = 0;
+
+/** 部品DBを書き換えるMCPツール。 */
+const PART_WRITE_TOOLS: ReadonlySet<string> = new Set(["upsert_part", "delete_part"]);
 
 /** サーバー採番前のローカル会話idの接頭辞。 */
 const LOCAL_ID_PREFIX = "local-";
@@ -931,6 +938,7 @@ export const useChatStore = defineStore("chat", {
         }
 
         case "tool_use_finished": {
+          if (!event.is_error && PART_WRITE_TOOLS.has(shortToolName(event.tool))) usePartsStore().changed();
           const turn = lastAssistant(conv);
           const call = turn?.tool_calls.find(
             (c) =>
@@ -1291,6 +1299,8 @@ export const useChatStore = defineStore("chat", {
       this.deleteRequest = null;
       if (!request) return;
       try {
+        // 確認を表示している間に応答が始まった
+        if (request.kind === "one" && this.running[request.id]) throw new Error(CONVERSATION_RUNNING);
         if (request.kind === "one") await this.deleteConversation(request.id);
         else await this.deleteAllConversations();
       } catch (e) {
@@ -1298,6 +1308,7 @@ export const useChatStore = defineStore("chat", {
           kind: "err",
           title: i18n.global.t("chat.history.delete.failed"),
           body: deleteFailureBody(e),
+          detail: String(e),
         });
       }
     },

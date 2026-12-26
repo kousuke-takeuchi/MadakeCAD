@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 import { i18n } from "../../i18n";
 import { useChatStore } from "../../stores/chat";
+import { closeTopModal, resetModals } from "../modalRegistry";
 import ChatDeleteDialog from "./ChatDeleteDialog.vue";
 import ChatHistoryMenu from "./ChatHistoryMenu.vue";
 import ChatHistoryPopup from "./ChatHistoryPopup.vue";
@@ -83,6 +84,16 @@ describe("chat history context menu", () => {
     const html = await render(ChatHistoryMenu, { x: 0, y: 0, running: true });
     expect(html).toContain("会話を開く");
     expect(html).not.toContain("会話を削除");
+  });
+
+  // ja: 開いている右クリックメニューは、Escキーでメニューだけを閉じる
+  it("closes on Esc", async () => {
+    resetModals();
+    const onClose = vi.fn();
+    await render(ChatHistoryMenu, { x: 0, y: 0, running: false, onClose });
+    expect(closeTopModal()).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+    resetModals();
   });
 });
 

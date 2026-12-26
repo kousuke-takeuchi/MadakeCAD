@@ -51,6 +51,11 @@ export function anyModalOpen(): boolean {
   return openModals.length > 0;
 }
 
+/** 開いているモーダルの数。 */
+export function openModalCount(): number {
+  return openModals.length;
+}
+
 /** 最前面のモーダルを閉じる (Esc)。開いているものが無ければfalse。 */
 export function closeTopModal(): boolean {
   const top = openModals[openModals.length - 1];
