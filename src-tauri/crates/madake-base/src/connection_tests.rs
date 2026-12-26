@@ -699,3 +699,83 @@ fn a_strip_terminal_joined_only_by_a_label_is_not_spare() {
     assert_eq!(chart.rows[0].internal, "R1:2");
     assert!(crate::terminal_chart::terminal_check_messages(&p).is_empty());
 }
+
+/// On many random drawings, the connections of every net form exactly one tree over its terminals, and every drawn wire is listed.
+/// 多くのランダムな図で、どのネットの接続もそのネットの端子をちょうど1本の木でつなぎ、描いた配線はすべてどこかに出る。
+#[test]
+fn every_net_of_random_drawings_is_spanned_exactly_once() {
+    let mut seed = 1u64;
+    let mut next = move |n: u64| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) % n
+    };
+    let mut total = 0;
+    for case in 0..400 {
+        let mut sheets = Vec::new();
+        for s in 0..2 {
+            let mut e = Vec::new();
+            // 抵抗を格子に置き、ピンと格子点の間を直角の配線で結ぶ
+            for i in 0..6 {
+                e.push(r(&format!("R{s}_{i}"), 20.0 + 20.0 * (i % 3) as f64, 20.0 + 10.0 * (i / 3) as f64));
+            }
+            let mut point = |next: &mut dyn FnMut(u64) -> u64| (12.5 + 2.5 * next(24) as f64, 20.0 + 5.0 * next(4) as f64);
+            for _ in 0..(3 + next(8)) {
+                let (a, b) = (point(&mut next), point(&mut next));
+                if a != b {
+                    let mid = (b.0, a.1);
+                    e.push(if mid == a || mid == b { w(&[a, b]) } else { w(&[a, mid, b]) });
+                }
+            }
+            for _ in 0..next(4) {
+                let p = point(&mut next);
+                e.push(junction(p.0, p.1));
+            }
+            for _ in 0..next(4) {
+                let p = point(&mut next);
+                e.push(label(["A", "B"][next(2) as usize], p.0, p.1));
+            }
+            sheets.push(e);
+        }
+        let p = project(sheets);
+        let t = connection_table(&p);
+        let nets = crate::netlist::extract_netlist_project(&p);
+        let end_of = |entity: EntityId, pin: &str| t.ends.iter().position(|x| x.entity == entity && x.pin == pin);
+        let mut group: Vec<usize> = (0..t.ends.len()).collect();
+        fn find(g: &[usize], mut i: usize) -> usize {
+            while g[i] != i {
+                i = g[i];
+            }
+            i
+        }
+        for c in &t.connections {
+            let (a, b) = (find(&group, c.ends[0]), find(&group, c.ends[1]));
+            assert_ne!(a, b, "case {case}: {} - {} closes a loop", t.ends[c.ends[0]].text, t.ends[c.ends[1]].text);
+            group[a] = b;
+        }
+        let mut expected = 0;
+        for n in &nets.nets {
+            let ends: BTreeSet<usize> =
+                n.members.iter().flat_map(|m| &m.net.pins).map(|x| end_of(x.entity_id, &x.pin).expect("end")).collect();
+            expected += ends.len().saturating_sub(1);
+            let roots: BTreeSet<usize> = ends.iter().map(|&e| find(&group, e)).collect();
+            assert!(roots.len() <= 1, "case {case}: a net is split: {:?}", ends.iter().map(|&e| &t.ends[e].text).collect::<Vec<_>>());
+        }
+        assert_eq!(t.connections.len(), expected, "case {case}");
+        total += expected;
+        let listed: BTreeSet<EntityId> = t
+            .connections
+            .iter()
+            .flat_map(|c| c.data.wires.iter())
+            .chain(t.open.iter().flat_map(|o| o.data.wires.iter()))
+            .map(|w| w.1)
+            .collect();
+        for sheet in &p.sheets {
+            for e in sheet.entities.values() {
+                if let Entity::Wire(w) = e {
+                    assert!(listed.contains(&w.id), "case {case}: wire {:?} is nowhere", w.points);
+                }
+            }
+        }
+    }
+    assert!(total > 400, "ほとんどの図に接続が無ければ、何も確かめていない: {total}");
+}
