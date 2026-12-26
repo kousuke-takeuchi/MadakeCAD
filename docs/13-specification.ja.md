@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5937仕様項目**。
+全6領域・**5962仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -451,12 +451,37 @@
 - 振り直しの無い端子台とその他のシンボルは、シンボルのピン番号のまま表記される。 <sub>`pins_without_an_override_keep_their_number`</sub>
 - 極番号を持つプラグ・ソケットは、ピン番号の代わりに極番号で表記される。 <sub>`a_plug_with_a_pole_number_is_written_with_the_pole`</sub>
 - シート上の端子は「参照記号:端子」で表記され、振り直した端子番号が使われる。見つからないシンボルはピン番号のままになる。 <sub>`pin_ref_joins_reference_and_label`</sub>
+
+### connection_tests
+
+- 1本の配線でつながる2つの端子は接続1件になり、その配線の線色・線径・長さを持つ。 <sub>`two_terminals_give_one_connection_with_the_wire_data`</sub>
+- T字でつながる3端子は接続2件になる。まっすぐの配線の先を先につなぎ、分岐はその後ろにつなぐ。 <sub>`a_t_junction_chains_the_trunk_and_then_the_branch`</sub>
+- 1つのネットのn端子は接続n-1件になり、どの端子もどれかの接続に載る。 <sub>`n_terminals_give_n_minus_one_connections`</sub>
+- 別のシートの端子は同じラベルで1つの接続になり、両方のシートの配線がその接続の配線になる。 <sub>`a_label_joins_terminals_across_sheets`</sub>
+- ピンに置いたラベルだけでつながる端子も接続になる。描いた配線は無い。 <sub>`labels_on_pins_alone_make_a_connection_without_a_wire`</sub>
+- 端子台の端子の左右は別の端点で、接続の表はそこを通り抜けてつながない。 <sub>`a_strip_terminal_splits_the_net_into_its_two_sides`</sub>
+- 端子台の端子を通り抜ける1本の配線は、左右それぞれの接続2件になり、端子の中の部分は配線に数えない。 <sub>`a_wire_through_a_strip_terminal_is_one_connection_per_side`</sub>
+- 端子台の渡りは配線ではない別の種類の接続で、2つの端子の配線を1つにつなげない。 <sub>`a_jumper_is_a_connection_but_not_a_wire`</sub>
+- 重ねて置いた端子どうしは、配線の無い直接の接続になる。 <sub>`stacked_pins_are_a_direct_connection`</sub>
+- すでにつながっている2端子の間の2本目の配線は、接続に載らない配線として残る (消えない)。 <sub>`a_second_wire_between_the_same_terminals_stays_listed`</sub>
+- 端子1つにしか届かない配線は、接続に載らない配線になり、その端子と端のラベル名を持つ。 <sub>`a_wire_to_a_lone_label_is_open`</sub>
+- 1つの接続の配線で線色や線径が違うときは、すべて残る (帳票に並べて書き、検証が知らせる)。 <sub>`mixed_colours_and_sizes_on_the_way_are_all_kept`</sub>
+- ピン番号が同じ2つのリレー接点は別の端子として数え、どれも消えない。 <sub>`relay_contacts_with_the_same_pin_number_are_not_merged`</sub>
+- 2枚のシートに描いた同じPLCの端子は、1つの端子として数える。 <sub>`the_same_terminal_drawn_twice_is_one_end`</sub>
+- ピンからピンへ直接着くケーブルの芯は、その芯の接続1件になり、芯の色とケーブル名を持つ。 <sub>`a_cable_core_from_pin_to_pin_is_a_connection`</sub>
+- 端が配線に分かれた芯は、端子から端子への接続1件になり、分岐の配線もその接続に含まれる。 <sub>`a_core_with_breakout_wires_is_one_connection`</sub>
+- 片端が未設定の芯は、端子1つを持つ接続に載らない芯として残る。 <sub>`a_core_with_one_end_is_open`</sub>
+- 「ポートのラベル.接点」と書いたラベルは、別のシートのポートのその接点につながる。 <sub>`a_dotted_label_reaches_the_contact_of_a_port`</sub>
+- プロジェクトのネットで他の端子と一緒の端子は必ず接続に載り、接続が2つのネットをまたぐことはない。 <sub>`the_table_agrees_with_the_project_netlist`</sub>
+- 部品4,800・配線38,000の図面で接続の表を作る時間を測る (手で実行する: `--release` と `--ignored`)。 <sub>`measure_the_table_of_a_large_drawing`</sub>
+- 1つの接続の配線で線色や線径が違うと、検証が両端の端子の名前を挙げて情報として知らせる。 <sub>`the_check_reports_mixed_wires_on_one_connection`</sub>
+- 太い配線から細い配線を分岐した場合、分岐の接続の線色と線径は、細い配線のものだけになる。 <sub>`a_thin_tap_off_a_thick_wire_keeps_its_own_colour_and_size`</sub>
 - 端子に着く配線は1本の接続になり、線番・電線の仕様・反対側の接続先が分かる。 <sub>`a_wire_ending_on_the_pin_leads_to_its_other_end`</sub>
 - 配線の途中にある端子は、その配線の両方の端につながる。 <sub>`a_pin_in_the_middle_of_a_wire_leads_to_both_ends`</sub>
 - 端子に直接着くケーブルの芯は、配線が描かれていなくても、芯の反対側への接続になる。 <sub>`a_cable_core_landing_on_the_pin_leads_to_its_other_end`</sub>
 - 芯の反対側が配線に分かれている場合は、その配線の先が接続先になり、その配線の線番が使われる。 <sub>`a_core_with_a_breakout_wire_takes_its_destination_and_number_from_the_wire`</sub>
-- 同じ番号の接続点が2つある部品では、芯はそれが着いている方の接続点でだけ見つかる。 <sub>`a_core_is_found_only_at_its_own_connection_point`</sub>
-- 端子の片側を通ってもう片側で終わる配線では、その端子自身は接続先に出ない。 <sub>`a_terminal_is_never_its_own_destination`</sub>
+- 接続点が2つある端子では、芯は端が指定する方の接続点でだけ見つかる。 <sub>`a_core_is_found_only_at_its_own_connection_point`</sub>
+- 端子の片側を通ってもう片側で終わる配線は、来た側だけに載り、その端子自身は接続先に出ない。 <sub>`a_terminal_is_never_its_own_destination`</sub>
 - ケーブルの芯から分かれた配線が着く端子では、芯の反対側が接続先になり、芯とケーブルの名前も分かる。 <sub>`a_breakout_wire_leads_through_the_core_to_its_other_end`</sub>
 - 芯の両側が配線に分かれている場合は、もう片方の配線の先の端子が接続先になる。 <sub>`a_core_with_wires_at_both_ends_leads_from_terminal_to_terminal`</sub>
 - 同じ位置に重ねた2つの端子は、配線が無くても互いの接続先になる。線番・線色・線径は無い。 <sub>`a_pin_stacked_on_another_pin_leads_to_that_pin`</sub>
@@ -464,6 +489,8 @@
 - 配線と他の部品の端子の両方が重なっている端子は、配線の反対側と、重なった端子の両方につながる。 <sub>`a_stacked_pin_with_a_wire_leads_to_both`</sub>
 - 同じ端子を同じ位置に2回描いても、その端子自身は接続先に出ない。 <sub>`a_terminal_drawn_twice_on_one_point_is_not_its_own_destination`</sub>
 - 接地の印に直接重ねた端子は、印のネット名が接続先になる。 <sub>`a_pin_on_a_ground_mark_leads_to_its_net_name`</sub>
+- 配線が無くラベルだけでつながる端子台の端子は、端子台チャートで予備にならず、別のシートの端子が相手として出る。 <sub>`a_strip_terminal_joined_only_by_a_label_is_not_spare`</sub>
+- 多くのランダムな図で、どのネットの接続もそのネットの端子をちょうど1本の木でつなぎ、描いた配線はすべてどこかに出る。 <sub>`every_net_of_random_drawings_is_spanned_exactly_once`</sub>
 
 ### connector
 
@@ -1047,6 +1074,7 @@
 - 区間ケーブルの芯の接点がポートのピンからなくなった (後でブロックを直した) ときは、その接点を書いた「芯の行き先なし」として知らせる。 <sub>`a_core_on_a_removed_contact_is_reported`</sub>
 - 接点をすべて消したピンで、接点を指定している芯は、その接点を名指しで割当て無しと報告される (黙って普通のピンに載せない)。 <sub>`a_core_on_a_pin_without_contacts_is_reported`</sub>
 - あるシートではポートのラベルなのに、別のシートではポートの無いネットに載っているラベルは、シートが繋がらないのでプロジェクトの警告になる。 <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
+- 「ポートのラベル.接点」のラベルが別のシートのポートにつながるときは情報として知らせる (別の信号名のつもりでつながったことに気付けるようにする)。 <sub>`a_dotted_label_joining_a_port_on_another_sheet_is_reported`</sub>
 
 ### rating
 
@@ -1192,7 +1220,7 @@
 - ネットラベルが付いているワイヤの端は、そのラベル名で書かれる。 <sub>`a_wire_end_with_a_net_label_is_written_as_the_label_name`</sub>
 - ネットラベルに届いたワイヤの端は、そのネットに他のピンがちょうど1つだけあれば、そのデバイスのピンまで辿って解決される (G18)。 <sub>`a_label_end_resolves_to_the_one_to_one_device`</sub>
 - 直接の配線が無くても同名のネットラベル2つだけで繋がったネット (2つのラベルを介した鎖) でも正しく解決され、鎖の両側のワイヤがそれぞれ反対側のデバイスへ解決される。 <sub>`the_net_chains_through_two_same_named_labels`</sub>
-- ネットラベルのネットに他のピンが複数あるときは、ラベル端は1つのデバイスを選ばずネット名のまま残り、備考列がその行を多端点として印す (G18)。 <sub>`a_label_end_with_multiple_other_pins_keeps_the_label_and_marks_the_remark`</sub>
+- 同じラベルに3つの機器があるときは、端子から端子への2行になり、ラベル名で終わる行は無い。 <sub>`three_devices_on_a_label_give_two_rows_between_terminals`</sub>
 - どこにもデバイスのピンが無い、ラベル同士だけのネットは両端ともラベル名のまま残り、備考は多端点とは別の「none」(辿る先が無い) になる。 <sub>`a_label_to_label_net_with_no_device_keeps_the_label_name`</sub>
 - 嵌合相手を宣言したコネクタに届くワイヤは、電線リストの嵌合相手列にその参照記号を載せる (G14)。 <sub>`wire_list_carries_the_declared_mate`</sub>
 - 両端とも嵌合相手を宣言したコネクタに届くワイヤは、どちら向きに描いても嵌合相手列に同じ並びで両方が載る (G14)。 <sub>`the_mate_column_does_not_depend_on_the_direction_the_wire_was_drawn`</sub>
@@ -1225,13 +1253,13 @@
 - 部分表示の印が無い普通のブロックは、参照記号と型番が同じでも今までどおり1個ずつ数える。 <sub>`plain_blocks_still_count_one_each_in_the_bom`</sub>
 - 端子番号を振り直した端子台に届く電線は、新しい端子番号で表記される。 <sub>`wire_ends_on_a_renumbered_terminal_use_the_new_number`</sub>
 - ネットラベル名の前後の空白は、電線リストに書かれない。 <sub>`blanks_around_a_label_name_are_not_listed`</sub>
-- 別の電線の途中の接続点で終わる電線は、つながっている機器のうち一番近いものが行き先に書かれ、備考が branch になる。 <sub>`a_branch_end_on_a_junction_lists_the_nearest_device`</sub>
+- 3つの機器のT字は、幹の接続が先で、分岐の機器は幹の最後の機器からつなぐ。 <sub>`a_branch_on_a_junction_is_chained_after_the_trunk`</sub>
 - 接続点が無ければ、別の電線の途中で終わる端はつながっていないので空欄のままになる。 <sub>`an_end_on_the_middle_of_a_wire_without_a_junction_stays_empty`</sub>
-- 1本の接続を2本の電線に分けて描いたときは、どちらの行にも反対側の機器が書かれ、備考が branch になる。 <sub>`a_wire_drawn_in_two_pieces_lists_the_far_device_on_both_rows`</sub>
+- 1本の接続を2本の電線に分けて描いたときは、端子から端子への1行になる。 <sub>`a_wire_drawn_in_two_pieces_is_one_row`</sub>
 - つながった先に他の機器が無い端は、その接続のラベル名が書かれる。 <sub>`a_joined_end_without_a_device_lists_the_label_name`</sub>
 - どこにもつながっていない電線の端は空欄で、備考も付かない。 <sub>`a_dangling_end_stays_empty_without_a_remark`</sub>
 - ラベルで終わる電線は、同じラベルの機器が別のシートに1つだけあるときも、その機器が行き先に書かれる。 <sub>`a_label_end_reaches_the_only_device_on_another_sheet`</sub>
-- 同じラベルの機器が別のシートに複数あるときは、ラベル名のまま備考が multi になる。 <sub>`a_label_shared_by_devices_on_other_sheets_is_marked_multi`</sub>
+- 同じラベルの機器が別のシートに複数あるときは、読み順に端子から端子へつないだ行になる。 <sub>`devices_sharing_a_label_on_other_sheets_are_chained`</sub>
 - 別のシートのコネクタへラベル越しに届くときも、そのコネクタの嵌合相手が嵌合相手列に書かれる。 <sub>`the_mate_of_a_connector_on_another_sheet_is_listed`</sub>
 - 線番の無い電線は、線番の欄にその接続のラベル名が書かれる。 <sub>`a_wire_without_a_number_shows_the_label_name_as_its_number`</sub>
 - 配置比較用の複製シートは、部品表の数量に数えない。 <sub>`the_bom_quantity_ignores_layout_comparison_copies`</sub>
@@ -1255,9 +1283,9 @@
 - 参照記号が同じプラグとソケットでも、型番が違えば部品表では別々の行になる。 <sub>`connector_halves_with_different_part_numbers_keep_both_rows`</sub>
 - 参照記号が同じプラグとソケットは、型番も同じなら1個のコネクタとして数える。 <sub>`connector_halves_with_the_same_part_number_count_as_one`</sub>
 - ラベルと継ぎ目の間の電線は、機器が継ぎ目側に書かれた1つだけなら、ラベル側はラベル名のまま書かれる。 <sub>`a_label_end_does_not_repeat_the_device_of_the_joined_end`</sub>
-- 2つの継ぎ目の間の短い電線は、片方の機器が両方の継ぎ目に近くても、それぞれの側の機器が書かれる。 <sub>`a_wire_between_two_joints_lists_the_device_on_each_side`</sub>
+- 2つの機器の間で3本つないだ電線は、1行になる。 <sub>`a_wire_between_two_joints_lists_the_device_on_each_side`</sub>
 - 電線の両端がどちらも同じ端子にしか届かないときは、その端子は片側にだけ書かれ、もう片側は空欄になる。 <sub>`a_wire_whose_both_ends_lead_to_one_pin_lists_it_once`</sub>
-- 両端に同じラベルがある電線は、そのラベルの唯一の機器を片側にだけ書き、もう片側はラベル名のままになる。 <sub>`a_wire_between_two_labels_lists_the_only_device_once`</sub>
+- どの端子にも触れないラベル間の電線は、届かない機器ではなくラベル名で出る。 <sub>`a_wire_between_two_labels_is_listed_with_the_label_names`</sub>
 - 分岐の先は、渡りでつながる隣の端子ではなく、描いた電線をたどって届く機器が書かれる。 <sub>`a_branch_end_follows_the_wires_and_not_a_terminal_jumper`</sub>
 - 渡りのある端子から出てラベルで終わる電線は、渡りの隣の端子ではなく、同じラベルの唯一の機器が書かれる。 <sub>`a_label_end_does_not_count_the_terminals_joined_by_a_jumper`</sub>
 - 渡りのある端子台のほかに機器が無いラベルは、ラベル名のまま備考が none になる。 <sub>`a_label_end_with_only_the_jumpered_block_is_marked_none`</sub>
@@ -1265,7 +1293,7 @@
 - 2枚のシートに描いた同じ端子は1つの端子なので、そこからラベルへの電線の行き先がその端子自身になることはない。 <sub>`a_pin_drawn_on_two_sheets_is_not_its_own_destination`</sub>
 - 2枚のシートに描いた同じ端子は1つと数えるので、同じラベルの押しボタン1つが行き先に書かれる。 <sub>`a_pin_drawn_on_two_sheets_counts_once_as_a_destination`</sub>
 - 線番の前後の空白は、線番の欄に書かれない。 <sub>`blanks_around_a_wire_number_are_not_listed`</sub>
-- ケーブルの芯から分かれた配線が別の電線に継がれているときは、どちらの行にも両端の機器が書かれる。 <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
+- ケーブルの芯から分かれた配線が別の電線に継がれているときは、継いだ電線も芯の行に含まれる。 <sub>`a_core_whose_breakout_wire_is_joined_lists_the_device_beyond`</sub>
 - 部品表の行は参照記号の順 (英字、次に番号) に並び、型番に関係なくK2はK10より前になる。 <sub>`bom_rows_are_ordered_by_reference_in_number_order`</sub>
 - 複数の部品がまとまった行は一番小さい参照記号の位置に並び、「R1, R5」の行は「R2」の行より前になる。 <sub>`a_grouped_row_is_ordered_by_its_smallest_reference`</sub>
 - 参照記号の無い行は、参照記号のある行の後ろに並ぶ。 <sub>`a_row_without_a_reference_comes_last`</sub>
