@@ -14,6 +14,7 @@ pub mod conn;
 pub mod connection;
 pub mod connector;
 mod contact_short;
+pub mod derived;
 pub mod device;
 pub mod device_table;
 pub mod diagnostic;

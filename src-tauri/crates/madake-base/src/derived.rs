@@ -1,0 +1,163 @@
+//! 1つの図面の写しに対する、途中の表の使い回し。
+//!
+//! 接続の表とプロジェクトのネットリストは、検証・帳票・端子台のどれもが使う。[`Memo::scope`] の中で
+//! **同じ図面の値** (同じ`&Project`) から作るときだけ、最初に作った表を返す。どの版の図面に [`Memo`] を
+//! 対応させるかは呼び出し側が決める (madake-mcpの`derived`が版番号と外部の入力で管理する)。
+//! 範囲の外、または別の図面 (絞り込んだ写しなど) に対しては、毎回作る。
+
+use std::cell::RefCell;
+use std::sync::{Arc, OnceLock};
+
+use crate::connection::ConnectionTable;
+use crate::model::Project;
+use crate::xref::ProjectNetlist;
+
+/// 1つの版の図面から作った途中の表。
+#[derive(Default)]
+pub struct Memo {
+    table: OnceLock<ConnectionTable>,
+    netlist: OnceLock<ProjectNetlist>,
+}
+
+impl Memo {
+    /// `project`から作る表を、この中に覚えて使い回しながら`run`を実行する (このスレッドの中だけ)。
+    pub fn scope<R>(self: &Arc<Self>, project: &Project, run: impl FnOnce() -> R) -> R {
+        /// 範囲を抜けたら (パニックでも) 外側の範囲へ戻す。
+        struct Restore(Option<Scoped>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let outer = self.0.take();
+                SCOPE.with(|scope| *scope.borrow_mut() = outer);
+            }
+        }
+        let inner = Scoped { project: std::ptr::from_ref(project), memo: Arc::clone(self) };
+        let _restore = Restore(SCOPE.with(|scope| scope.borrow_mut().replace(inner)));
+        run()
+    }
+}
+
+/// いまのスレッドで使い回している表と、その元の図面。
+struct Scoped {
+    /// [`Memo::scope`]が`project`を借りている間だけ有効。比べるだけで、たどらない。
+    project: *const Project,
+    memo: Arc<Memo>,
+}
+
+thread_local! {
+    static SCOPE: RefCell<Option<Scoped>> = const { RefCell::new(None) };
+}
+
+/// `project`が範囲の図面なら、その[`Memo`]。
+fn memo_of(project: &Project) -> Option<Arc<Memo>> {
+    SCOPE.with(|scope| {
+        scope.borrow().as_ref().filter(|s| std::ptr::eq(s.project, project)).map(|s| Arc::clone(&s.memo))
+    })
+}
+
+pub(crate) fn connection_table(project: &Project, build: impl FnOnce() -> ConnectionTable) -> ConnectionTable {
+    match memo_of(project) {
+        Some(memo) => memo.table.get_or_init(build).clone(),
+        None => build(),
+    }
+}
+
+pub(crate) fn project_netlist(project: &Project, build: impl FnOnce() -> ProjectNetlist) -> ProjectNetlist {
+    match memo_of(project) {
+        Some(memo) => memo.netlist.get_or_init(build).clone(),
+        None => build(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn count_builds(memo: &Arc<Memo>, project: &Project, asked_for: &Project) -> usize {
+        let builds = AtomicUsize::new(0);
+        memo.scope(project, || {
+            for _ in 0..2 {
+                connection_table(asked_for, || {
+                    builds.fetch_add(1, Ordering::SeqCst);
+                    ConnectionTable::default()
+                });
+                project_netlist(asked_for, || {
+                    builds.fetch_add(1, Ordering::SeqCst);
+                    ProjectNetlist { nets: Vec::new() }
+                });
+            }
+        });
+        builds.load(Ordering::SeqCst)
+    }
+
+    /// Inside the scope of a drawing, its connection table and project netlist are each made once and then reused.
+    /// 図面の範囲の中では、接続の表とプロジェクトのネットリストは1回だけ作られ、あとは使い回される。
+    #[test]
+    fn tables_are_built_once_for_the_scoped_drawing() {
+        let project = Project::new("a");
+        let memo = Arc::new(Memo::default());
+        assert_eq!(count_builds(&memo, &project, &project), 2);
+        assert_eq!(count_builds(&memo, &project, &project), 0, "次の範囲でも同じ覚え書きなら作り直さない");
+    }
+
+    /// A different drawing asked for inside the scope is computed afresh and never gets the remembered tables.
+    /// 範囲の中でも、別の図面の表は毎回作り直し、覚えた表を返さない。
+    #[test]
+    fn another_drawing_never_gets_the_remembered_tables() {
+        let project = Project::new("a");
+        let other = project.clone();
+        let memo = Arc::new(Memo::default());
+        count_builds(&memo, &project, &project);
+        assert_eq!(count_builds(&memo, &project, &other), 4);
+    }
+
+    /// Outside any scope, and after a scope that ended in a panic, every request builds its own table.
+    /// 範囲の外や、パニックで終わった範囲の後では、毎回その場で表を作る。
+    #[test]
+    fn nothing_is_remembered_outside_a_scope() {
+        let project = Project::new("a");
+        let memo = Arc::new(Memo::default());
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            memo.scope(&project, || panic!("計算の失敗"))
+        }));
+        assert!(panicked.is_err());
+        let builds = AtomicUsize::new(0);
+        for _ in 0..2 {
+            connection_table(&project, || {
+                builds.fetch_add(1, Ordering::SeqCst);
+                ConnectionTable::default()
+            });
+        }
+        assert_eq!(builds.load(Ordering::SeqCst), 2);
+    }
+
+    fn shown(t: &ConnectionTable) -> String {
+        format!("{:?} {:?} {:?} {:?}", t.ends, t.connections, t.open, t.sheets)
+    }
+
+    /// The connection table and the netlist of the whole drawing are the same with and without the scope.
+    /// 接続の表と図面全体のネットリストは、範囲の中でも外でも同じ内容になる。
+    #[test]
+    fn scoped_results_match_unscoped_ones() {
+        let mut project = Project::new("a");
+        let sheet = &mut project.sheets[0];
+        let wire = crate::model::Entity::Wire(serde_json::from_value(serde_json::json!({
+            "id": uuid::Uuid::new_v4(), "points": [{"x": 10.0, "y": 10.0}, {"x": 20.0, "y": 10.0}], "color": "black", "sq": 0.75
+        })).unwrap());
+        sheet.entities.insert(wire.id(), wire);
+        let memo = Arc::new(Memo::default());
+        let plain = (
+            shown(&crate::connection::connection_table(&project)),
+            format!("{:?}", crate::netlist::extract_netlist_project(&project)),
+        );
+        for _ in 0..2 {
+            let scoped = memo.scope(&project, || {
+                (
+                    shown(&crate::connection::connection_table(&project)),
+                    format!("{:?}", crate::netlist::extract_netlist_project(&project)),
+                )
+            });
+            assert_eq!(scoped, plain);
+        }
+    }
+}
