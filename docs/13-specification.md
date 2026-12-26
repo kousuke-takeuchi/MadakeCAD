@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5988 specification clauses** across 6 areas.
+**6011 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1754,6 +1754,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - connector_2p generated dynamically has exactly the same pin coordinates as the old static definition, so existing drawings are unaffected. <sub>`dynamic_connector_2p_matches_legacy_static_def`</sub>
 - resolve_symbol finds built-in ids, and rejects malformed or out-of-range dynamic ids (0 poles, 51 poles, missing count). <sub>`resolve_symbol_rejects_invalid_ids_and_finds_builtins`</sub>
 - sheet_symbol_defs returns the built-in library plus definitions for every dynamic symbol actually used on the sheet. <sub>`sheet_symbol_defs_includes_dynamic_ids_in_use`</sub>
+- Only a drawing with a part that is neither built in nor made on the fly depends on the user's symbol folder, even if that symbol is missing there. <sub>`only_a_drawing_with_user_symbols_reads_the_library`</sub>
 - A PLC input module symbol (e.g. 16 points) is a tall box with one connection point per I/O point on its left side, all on the 2.5 mm grid. <sub>`a_plc_input_module_has_one_connection_point_per_io_point`</sub>
 - A split piece of a PLC module, plc_di_{n}p_s{start}, numbers its points from the start point, so its pins carry the module's own point numbers. <sub>`a_split_plc_module_piece_numbers_its_points_from_the_start`</sub>
 - PLC modules come in an input and an output flavour, and both carry the PLC reference prefix. <sub>`plc_modules_come_in_input_and_output_flavours`</sub>
@@ -3112,6 +3113,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Arranging a sheet that is already arranged applies no edit at all: no new undo step and no change of revision. <sub>`arranging_an_arranged_sheet_applies_no_edit`</sub>
 - When the drawing changes once between planning and applying, the arrange plans again and applies on the new drawing as one edit. <sub>`arrange_plans_again_after_one_concurrent_edit`</sub>
 - When the drawing keeps changing, the arrange gives up after three tries with a message and applies nothing of its own. <sub>`arrange_gives_up_when_the_drawing_keeps_changing`</sub>
+- When another drawing is opened while the arrange is being planned, it reports that and changes nothing, even if the sheet has the same id. <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
+- When the AI answer is cancelled while its arrange is still being planned, nothing is changed afterwards; a request from outside the answer is not affected. <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
+
+### derived_cost
+
+- Measurement only: the time of each read and of an edit on a drawing of 48 sheets and 43,000 wires. <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
 
 ### draft_api
 
@@ -3123,6 +3130,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Drafting and checking only read the source file: its bytes and its modification time stay the same. <sub>`the_source_file_is_not_modified`</sub>
 - A request the planner refuses (a unit the source does not have) is an error and changes nothing. <sub>`a_refused_plan_changes_nothing`</sub>
 - When the drawing changes once between planning and applying, the draft plans again and still adds one sheet in one edit. <sub>`a_draft_plans_again_after_one_concurrent_edit`</sub>
+- When another drawing is opened while the draft is being planned, no sheet is added to it and the message says so. <sub>`a_draft_is_never_added_to_a_drawing_opened_meanwhile`</sub>
 - When the drawing keeps changing, the draft gives up after three tries with a message and adds no sheet. <sub>`a_draft_gives_up_when_the_drawing_keeps_changing`</sub>
 - Over MCP the draft tool adds the sheet and the check tool reports a half-drawn set as not ok, then ok once both sheets exist. <sub>`the_mcp_tools_draft_and_check`</sub>
 - The Link API draft endpoint returns the plan summary with the new sheet id, and refuses bad bodies with 400 and no change. <sub>`the_link_api_drafts_and_refuses_bad_bodies`</sub>
@@ -3344,6 +3352,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Duplicating a symbol that does not exist answers with an error instead of an empty symbol. <sub>`duplicating_an_unknown_symbol_is_an_error`</sub>
 - A broken file in the symbols folder never stops the listing: the good symbols still load and the broken file is reported with its path and reason. <sub>`a_broken_file_in_the_symbols_folder_is_reported_by_the_api`</sub>
 - Editing a user symbol's file outside the app changes the next netlist, even though the drawing itself has not changed. <sub>`editing_a_symbol_file_is_not_hidden_by_remembered_results`</sub>
+- A symbol file changed in the middle of a calculation and then put back does not leave half-old tables behind for the next report. <sub>`a_symbol_file_changed_during_a_calculation_leaves_nothing_behind`</sub>
 
 ### Start templates (REST)
 
@@ -3596,6 +3605,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Every broadcast event carries the sequence number of the turn that produced it, increasing with each send. <sub>`turn_events_carry_a_monotonic_turn_seq`</sub>
 - Cancelling reports the cancelled turn's sequence number, and the next turn gets a higher one, so late events can be told apart. <sub>`cancel_reports_the_cancelled_turn_seq`</sub>
 - Sending to a conversation that is already running a turn is rejected. <sub>`second_send_while_running_is_rejected`</sub>
+- Cancelling tells the drawing first and only then reads how far the edits go, so an edit still being calculated is never left outside the cancelled turn. <sub>`cancel_tells_the_document_before_recording_the_edits`</sub>
 - Cancel kills the CLI process and marks the message as cancelled. <sub>`cancel_stops_the_turn_and_marks_the_message`</sub>
 - Sending to an unknown conversation id fails cleanly. <sub>`send_to_unknown_conversation_fails`</sub>
 - The drawing context and selected model are forwarded to the CLI invocation. <sub>`context_and_model_are_forwarded_to_the_cli`</sub>
@@ -4515,6 +4525,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - clicking a result row makes that row the current one <sub>`Enter巡回と行クリック`</sub>
 - searching again resets the walk position <sub>`Enter巡回と行クリック`</sub>
 - the panel's close button closes only the results panel <sub>`Enter巡回と行クリック`</sub>
+- keeps the results of the last query when an earlier answer arrives later <sub>`検索の応答が前後して届く場合`</sub>
+- does not open the results panel when the search was closed or cleared meanwhile <sub>`検索の応答が前後して届く場合`</sub>
 
 ### shapes
 
@@ -5565,6 +5577,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - clears the filter when a new run produces results <sub>`severity filter`</sub>
 - hides only the unjudged findings when not evaluated is filtered out <sub>`severity filter`</sub>
 
+### terminalCheck
+
+- logs the result when the check finishes <sub>`terminal block check log`</sub>
+- logs the error when the check fails <sub>`terminal block check log`</sub>
+- says why there is no result when the drawing changed during the check <sub>`terminal block check log`</sub>
+- logs only the last of two checks, and nothing after closing <sub>`terminal block check log`</sub>
+
 ### Tidy metrics (crossings / overlaps / grid)
 
 - offers three tidy modes: layout, wiring and labels <sub>`tidyPrompt`</sub>
@@ -5736,6 +5755,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the selected row when deleting the device fails <sub>`デバイスの削除`</sub>
 - a terminal block whose one symbol carries several functions is deleted only once <sub>`デバイスの削除`</sub>
 - deleting the selected device clears the selection and reloads the tree <sub>`デバイスの削除`</sub>
+- keeps the tree of the newer drawing when an older answer arrives later <sub>`ツリーの応答が前後して届く場合`</sub>
 
 ### document
 
@@ -5922,6 +5942,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - saves the input and then imports when the user chooses to save <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - does not import and keeps the input when the user cancels <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - imports without asking when nothing was edited <sub>`PLC I/O CSV import with unsaved changes`</sub>
+- keeps the chosen module's table and edits when another module's answer arrives later <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+- keeps nothing when the editor was closed before the table arrived <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 
 ### Project file (open / save / recent files)
 
@@ -6080,6 +6102,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - can drop the cover and every report to export the schematics alone <sub>`PDF book dialog store`</sub>
 - cannot export while the output path is empty <sub>`PDF book dialog store`</sub>
 - writes one file, reports the page count and closes <sub>`PDF book dialog store`</sub>
+- does not list the terminal blocks of a report kind that is no longer chosen <sub>`report dialogs with answers that arrive late`</sub>
+- keeps a reopened report dialog open when the earlier export finishes <sub>`report dialogs with answers that arrive late`</sub>
+- logs the failure of an export whose dialog was already closed <sub>`report dialogs with answers that arrive late`</sub>
+- keeps a reopened PDF book dialog open when the earlier export finishes <sub>`report dialogs with answers that arrive late`</sub>
 
 ### revisions
 
@@ -6160,6 +6186,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - deleting the selected case falls back to Normal <sub>`simulation store`</sub>
 - a selected case that disappears from the project reads as Normal <sub>`simulation store`</sub>
 - short NET is stored as a short on the net's first wire <sub>`simulation store`</sub>
+- a short goes into the case it was typed for, even when another case is chosen meanwhile <sub>`simulation store`</sub>
 - a refused rename returns false and leaves the case unchanged <sub>`simulation store`</sub>
 - runs again after a rename so that the result stays current, but not when it was already old <sub>`simulation store`</sub>
 - an unreadable condition is refused and creates no case <sub>`simulation store`</sub>
@@ -6289,6 +6316,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - carries whether each row is swapped, treating a missing flag as not swapped <sub>`inside/outside swap (M4 phase 5 Task 6)`</sub>
 - keeps the chart asked for last when an earlier answer arrives later <sub>`terminal editor with answers that arrive out of order`</sub>
 - drops the findings of a check that the drawing has moved past <sub>`terminal editor with answers that arrive out of order`</sub>
+- does not show the failure of a check that is no longer wanted <sub>`terminal editor with answers that arrive out of order`</sub>
+- keeps the list of terminal blocks asked for last and nothing after closing <sub>`terminal editor with answers that arrive out of order`</sub>
 
 ### toasts
 
