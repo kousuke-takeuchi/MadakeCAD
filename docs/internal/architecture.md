@@ -89,7 +89,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `command.rs` | `Command` enum(全編集操作)+`Engine`(execute/undo/redo、Patch生成、revision) |
 | `geometry.rs` | Point(mm) |
 | `symbol.rs` | 静的シンボル13種+動的生成(`connector_{n}p`/`terminal_block_{n}p`)、`resolve_symbol`/`sheet_symbol_defs` |
-| `netlist.rs` | 接続グラフ抽出(座標一致・Junction・ラベル統合・端子台貫通)、`transform_local`(回転/ミラー) |
+| `netlist.rs` | 接続を決める唯一の場所: シートのネット(座標一致・Junction・ラベル・端子台貫通・渡り・区間ケーブルの芯)、プロジェクト全体のネット(`extract_netlist_project`。同じ名前のラベルでシートを結び、シートのネットリストはその1シートぶん)、`transform_local`(回転/ミラー) |
 | `verify.rs` | ERC+電気検証→`Diagnostic`。ngspice実解優先、近似フォールバック |
 | `spice.rs` | 図面→SPICEデッキ(接続点ノード・ワイヤ=抵抗・分割按分・開路what-if) |
 | `ngspice.rs` | ngspice探索(env→PATH→OS既定)+`-b`実行+出力パース |
