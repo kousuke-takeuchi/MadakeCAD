@@ -79,10 +79,8 @@ FreeCADのオブジェクトの`madake_id`は元に戻りません。もう一�
 ## 3Dモデルのパスを登録する
 
 挿入できる形式はSTEP、IGES、BREP、FCStdです。
-部品DBの画面はまだないため、3Dモデルのパス（`model_3d`）は画面から登録できません。
-MCPツール`upsert_part`またはLink APIで登録します。
-詳しくは {doc}`/how-to/automation/link-api` と {doc}`/how-to/automation/mcp` を参照してください。
-登録は部品の全項目を置き換えます。省略した項目は空になります。
+MadakeCADの［プロパティ］の［3Dモデル］の行で登録します。手順は {doc}`/how-to/parts/model-3d` を参照してください。
+登録したパスは、［MadakeCAD Link］パネルで［Refresh］をクリックすると反映されます。
 
 対応付けはMadakeCADのプロジェクトに記録されます。
 MadakeCADでプロジェクトを保存してください。

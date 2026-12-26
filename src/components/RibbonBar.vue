@@ -6,7 +6,7 @@ import {
   History, Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks, Minus,
   MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
   Spline, Square, SquareDashed,
-  Table2, Tag, Trash2, Type,
+  Table2, TableProperties, Tag, Trash2, Type,
   type LucideIcon,
 } from "lucide-vue-next";
 import { computed, inject, ref } from "vue";
@@ -38,6 +38,7 @@ import { useSymbolEditorStore } from "../stores/symbolEditor";
 import { usePlcIoStore } from "../stores/plcIo";
 import { useTerminalsStore } from "../stores/terminals";
 import { useWireNumbersStore } from "../stores/wireNumbers";
+import { useWirePartTableStore } from "../stores/wireParts";
 import { useSimulationStore } from "../stores/simulation";
 import { useVerificationStore } from "../stores/verification";
 import type { EditorController } from "../tools/controller";
@@ -76,6 +77,7 @@ const recovery = useRecoveryStore();
 const verification = useVerificationStore();
 const simulation = useSimulationStore();
 const revisions = useRevisionsStore();
+const wirePartTable = useWirePartTableStore();
 const projectInfo = useProjectInfoStore();
 const sheetPaper = useSheetPaperStore();
 const wireNumbers = useWireNumbersStore();
@@ -125,6 +127,12 @@ async function runVerification() {
   await verification.run(null);
   if (verification.error) ui.log(t("ribbon.verifyFailedLog", { error: verification.error }), "error");
   else ui.log(t("ribbon.verifyDoneLog", verification.counts));
+}
+
+/** 電線品番表ダイアログを開く (盤レイアウトシートを表示中も使える)。 */
+function openWirePartTable() {
+  wirePartTable.openDialog();
+  ui.hint(t("wireParts.openLog"));
 }
 
 /** 改訂欄編集ダイアログを開く (リボン「回路図」タブの編集グループ)。 */
@@ -914,6 +922,12 @@ const groups = computed<RibbonGroup[]>(() => [
         isActive: () => controller.tool === "wire_legend",
         isDisabled: schematicOnly,
         title: t("wireLegend.ribbonHint"),
+      },
+      {
+        label: t("wireParts.ribbonButton"),
+        icon: TableProperties,
+        action: () => openWirePartTable(),
+        isActive: () => wirePartTable.open,
       },
     ]],
   },

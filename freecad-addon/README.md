@@ -33,7 +33,7 @@ Registration with the FreeCAD Addon Manager is planned for the open-source relea
 4. **Follow live** (on by default) subscribes to MadakeCAD's event stream and reloads the view
    when the shown sheet changes. **Refresh** reloads on demand.
 5. **Parts** tab (M5-2): select a part and press **Insert 3D model** (STEP/IGES/BREP or FCStd from
-   the parts database's `model_3d`); the object gets a `madake_id` property and the link is stored
+   the parts database's `model_3d`, registered in MadakeCAD from the *3D model* row of the properties panel); the object gets a `madake_id` property and the link is stored
    in MadakeCAD. **Link selected object** ties an object you placed yourself; **Unlink** removes a link and takes the `madake_id` property off the object, so the next length write-back does not link it again.
 6. **Wires** tab (M5-2): **Link selected route** ties a Draft Wire (any shape) to a wire, then
    **Measure routes → write back lengths** measures every linked route and writes the lengths to

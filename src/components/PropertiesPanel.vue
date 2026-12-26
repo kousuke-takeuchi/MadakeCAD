@@ -14,10 +14,11 @@ import {
 import { panelUpdateCommand, railOfFootprint, type PanelPatch } from "../canvas/panelTools";
 import { legendRows } from "../canvas/panel";
 import { legendRows as wireLegendRows } from "../canvas/wireLegend";
-import { autoWirePartNo } from "../canvas/wireParts";
+import { autoWirePartNo, WIRE_COLORS } from "../canvas/wireParts";
 import { type NetSite, xrefJumpTarget, xrefSites } from "../canvas/xref";
 import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
+import PartModelRow from "./PartModelRow.vue";
 import { ipc } from "../ipc";
 import type { CoreEnd, Entity, TextAnchor, TextColorToken } from "../ipc";
 import { coreEndPin, isCable, isRunCable } from "../canvas/cable";
@@ -69,9 +70,6 @@ function coreEndText(end: CoreEnd | null | undefined): string {
   return (sheet ? coreEndPin(sheet, end) : null) ?? t("cable.endWire");
 }
 
-const wireColors = [
-  "red", "black", "white", "blue", "yellow", "green", "orange", "purple", "brown", "gray", "pink", "light_blue",
-] as const;
 const sqValues = [0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.5, 5.5];
 /** ネットラベルのタグ向き (G3)。空 = 従来どおり文字だけ。 */
 const tagDirs = [
@@ -509,7 +507,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         <span class="pvalue">
           <span class="swatch" :data-color="buf.color" />
           <select v-model="buf.color" class="bare">
-            <option v-for="v in wireColors" :key="v" :value="v">{{ t(`properties.colors.${v}`) }} ({{ v }})</option>
+            <option v-for="v in WIRE_COLORS" :key="v" :value="v">{{ t(`properties.colors.${v}`) }} ({{ v }})</option>
           </select>
         </span>
       </div>
@@ -579,6 +577,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         <span class="plabel">{{ t("properties.value") }}</span>
         <span class="pvalue"><input v-model="buf.value" class="bare" placeholder="RLY-24V" /></span>
       </div>
+      <PartModelRow :part-no="selected.value" />
       <div class="prow">
         <span class="plabel">{{ t("note.functionRow") }}</span>
         <span class="pvalue" :title="t('note.functionHint')">
@@ -828,6 +827,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
           <input v-model="buf.part_no" class="bare mono" spellcheck="false" @keyup.enter="apply" />
         </span>
       </div>
+      <PartModelRow :part-no="selected.part_no ?? ''" />
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.width") }}</span>
         <span class="pvalue"><input v-model="buf.w" class="bare mono" @keyup.enter="apply" /></span>

@@ -74,9 +74,14 @@ pub fn wire_part_number(project: &Project, wire: &Wire) -> Option<String> {
 
 /// 電線品番表のCSV ([`WIRE_PARTS_COLUMNS`] の4列)。[`parse_wire_parts_csv`]で読み戻せる。
 pub fn wire_parts_csv(project: &Project) -> String {
+    wire_parts_csv_of(&project.wire_parts)
+}
+
+/// 行の一覧を電線品番表のCSVにする (まだ保存していない表の書き出しにも使う)。
+pub fn wire_parts_csv_of(parts: &[WirePart]) -> String {
     let mut out = WIRE_PARTS_COLUMNS.join(",");
     out.push('\n');
-    for p in &project.wire_parts {
+    for p in parts {
         out.push_str(&crate::reports::csv_row_raw(&[
             p.color.clone(),
             crate::reports::fmt_num(p.sq),
@@ -362,5 +367,13 @@ mod tests {
         let rows = parse_wire_parts_csv(&csv).expect("読める");
         assert_eq!(rows.len(), 1);
         assert_eq!((rows[0].color.as_str(), rows[0].part_no.as_str()), ("水色", "SAMPLE0001"));
+    }
+
+    /// A list of rows that is not yet part of a project is written with the same CSV columns as the project's table.
+    /// プロジェクトに未保存の行の一覧も、プロジェクトの表と同じ列のCSVに書き出せる。
+    #[test]
+    fn rows_that_are_not_in_a_project_are_written_as_the_same_csv() {
+        let rows = vec![part("SAMPLE0001", "黒", 1.25)];
+        assert_eq!(wire_parts_csv_of(&rows), "線色,線径sq,電線品番,備考\n黒,1.25,SAMPLE0001,\n");
     }
 }
