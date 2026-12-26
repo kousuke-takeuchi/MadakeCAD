@@ -231,6 +231,9 @@ interface TerminalsState {
   selected: string[];
   /** 直前の端子台チェックの結果。未実行ならnull。 */
   diagnostics: Diagnostic[] | null;
+  /** 頼んだ順の番号 (古い応答を捨てる)。 */
+  chartRun: number;
+  checkRun: number;
   loading: boolean;
   busy: boolean;
   error: string | null;
@@ -253,6 +256,8 @@ export const useTerminalsStore = defineStore("terminals", {
     chart: null,
     selected: [],
     diagnostics: null,
+    chartRun: 0,
+    checkRun: 0,
     loading: false,
     busy: false,
     error: null,
@@ -432,7 +437,7 @@ export const useTerminalsStore = defineStore("terminals", {
       this.sheetId = resume ? resume.sheetId : sheetId;
       this.entityId = resume?.entityId ?? null;
       this.selected = resume ? [...resume.selected] : [];
-      this.diagnostics = null;
+      this.discardCheck();
       this.error = null;
       this.open = true;
       await this.reloadBlocks();
@@ -456,14 +461,23 @@ export const useTerminalsStore = defineStore("terminals", {
 
     /** 表示中の端子台のチャートを読み直す。 */
     async reloadChart() {
-      this.chart = this.entityId ? await ipc.getTerminalChart(this.entityId) : null;
+      const run = ++this.chartRun;
+      const chart = this.entityId ? await ipc.getTerminalChart(this.entityId) : null;
+      // 応答は頼んだ順に届くとは限らないので、後から頼んだ分があれば捨てる
+      if (run === this.chartRun) this.chart = chart;
+    },
+
+    /** チェック結果を捨てる。実行中のチェックの応答も使わない。 */
+    discardCheck() {
+      this.checkRun++;
+      this.diagnostics = null;
     },
 
     /** 別の端子台へ切り替える (選択と直前のチェック結果は捨てる)。 */
     async selectBlock(entityId: string) {
       this.entityId = entityId;
       this.selected = [];
-      this.diagnostics = null;
+      this.discardCheck();
       this.error = null;
       // 一覧 (極数・段数など) も併せて読み直す。チャートだけを取り直すと、切り替えている間に
       // 他の編集で一覧側の情報 (Lv列の要不要など) が古いままになりうる (フェーズ6の積み残し)
@@ -990,9 +1004,11 @@ export const useTerminalsStore = defineStore("terminals", {
     async runCheck(): Promise<Diagnostic[] | null> {
       if (!this.entityId) return null;
       this.error = null;
+      const run = ++this.checkRun;
       try {
         // バックエンドの返す形が変わっても (一覧を包む、説明文が無い) 指摘を表示できるようにそろえる
         const diags = normalizeDiagnostics(await ipc.checkTerminalBlock(this.entityId));
+        if (run !== this.checkRun) return null;
         this.diagnostics = [...diags].sort(
           (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
         );
@@ -1013,7 +1029,7 @@ export const useTerminalsStore = defineStore("terminals", {
     async refresh() {
       if (!this.open || this.busy) return;
       this.selected = [];
-      this.diagnostics = null;
+      this.discardCheck();
       await this.reloadBlocks();
     },
 
@@ -1024,7 +1040,7 @@ export const useTerminalsStore = defineStore("terminals", {
       this.blocks = [];
       this.entityId = null;
       this.selected = [];
-      this.diagnostics = null;
+      this.discardCheck();
       this.error = null;
     },
   },

@@ -26,9 +26,18 @@ struct AppState {
 #[derive(serde::Serialize)]
 struct ProjectSnapshot {
     revision: u64,
-    project: Project,
+    project: std::sync::Arc<Project>,
     can_undo: bool,
     can_redo: bool,
+}
+
+/// 時間のかかる読み取りを、画面の処理と非同期ランタイムを止めないスレッドで行う。
+async fn off_main<T: Send + 'static>(
+    doc: &SharedDoc,
+    work: impl FnOnce(SharedDoc) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let doc = doc.clone();
+    madake_mcp::blocking(move || work(doc)).await?
 }
 
 #[tauri::command]
@@ -36,7 +45,7 @@ fn get_project(state: State<AppState>) -> ProjectSnapshot {
     let engine = state.doc.engine.lock().unwrap();
     ProjectSnapshot {
         revision: engine.revision(),
-        project: engine.project().clone(),
+        project: engine.snapshot(),
         can_undo: engine.can_undo(),
         can_redo: engine.can_redo(),
     }
@@ -153,11 +162,7 @@ fn unplaced_components(
         let db = state.parts.lock().unwrap();
         db.footprint_sizes().map_err(|e| e.to_string())?
     };
-    let engine = state.doc.engine.lock().unwrap();
-    Ok(madake_core::panel::unplaced_components(
-        engine.project(),
-        &sizes,
-    ))
+    Ok(madake_core::panel::unplaced_components(&state.doc.snapshot().project, &sizes))
 }
 
 /// 使える開始テンプレートの一覧(同梱+ユーザーの`~/MadakeCAD/templates`)。
@@ -265,9 +270,8 @@ fn get_tidy_metrics(
     state: State<AppState>,
     sheet_id: madake_core::SheetId,
 ) -> Result<madake_core::tidy::TidyMetrics, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let sheet = engine
-        .project()
+    let project = state.doc.snapshot().project;
+    let sheet = project
         .sheet(sheet_id)
         .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
     Ok(madake_core::tidy::tidy_metrics(sheet, &sheet_symbol_defs(sheet)))
@@ -418,48 +422,33 @@ fn new_project(state: State<AppState>, name: String) -> Result<Patch, String> {
     Ok(madake_mcp::agent::new_project_with_chat(&state.doc, &state.agent, &name))
 }
 
-/// シートに描く線番 (印刷と同じまとまり)。大きい図面でも編集を待たせないよう、シートを写してから調べる。
+/// シートに描く線番 (印刷と同じまとまり)。大きい図面でも編集を待たせないよう、図面の写しに対して調べる。
 #[tauri::command]
 async fn get_wire_number_labels(
     state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
 ) -> Result<Vec<madake_core::number_table::WireNumberLabel>, String> {
-    let sheet = state.doc.engine.lock().unwrap().project().sheet(sheet_id).cloned();
-    let sheet = sheet.ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    Ok(madake_core::number_table::number_labels(&sheet, &sheet_symbol_defs(&sheet)))
+    off_main(&state.doc, move |doc| Ok(doc.wire_number_labels(Some(sheet_id))?.to_vec())).await
 }
 
 #[tauri::command]
-fn get_netlist(
-    state: State<AppState>,
+async fn get_netlist(
+    state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
 ) -> Result<Vec<madake_core::netlist::Net>, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let sheet = engine
-        .project()
-        .sheet(sheet_id)
-        .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    Ok(madake_core::netlist::extract_netlist(
-        sheet,
-        &sheet_symbol_defs(sheet),
-    ))
+    off_main(&state.doc, move |doc| Ok(doc.netlist(Some(sheet_id))?.to_vec())).await
 }
 
 #[tauri::command]
-fn export_svg(
-    state: State<AppState>,
+async fn export_svg(
+    state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
     path: String,
 ) -> Result<(), String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let project = engine.project();
-    let sheet = project
-        .sheet(sheet_id)
-        .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    // プロジェクト文脈で描くとネットラベルにシート間クロスリファレンスが入る
-    let svg = madake_core::svg::project_sheet_to_svg(project, sheet_id, &sheet_symbol_defs(sheet))
-        .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    std::fs::write(&path, svg).map_err(|e| e.to_string())
+    off_main(&state.doc, move |doc| {
+        std::fs::write(&path, doc.sheet_svg(Some(sheet_id))?).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command(async)]
@@ -473,32 +462,28 @@ fn import_kicad(state: State<AppState>, path: String) -> Result<serde_json::Valu
 }
 
 #[tauri::command]
-fn simulate_op(
-    state: State<AppState>,
+#[allow(clippy::too_many_arguments)]
+async fn simulate_op(
+    state: State<'_, AppState>,
     sheet_id: Option<madake_core::SheetId>,
     open_switches: Vec<String>,
     overrides: Option<std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>>,
     shorts: Option<Vec<String>>,
     case_id: Option<madake_core::EntityId>,
     operated: Option<Vec<String>>,
-) -> Result<madake_mcp::link_api::AtRevision<madake_core::sim::SimOpResult>, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let project = engine.project();
-    let sheet = match sheet_id {
-        Some(id) => project.sheet(id),
-        None => project.sheets.first(),
-    }
-    .ok_or("sheet not found")?;
-    let opts = madake_core::sim::SimOptions {
+) -> Result<madake_mcp::link_api::AtRevision<std::sync::Arc<madake_core::sim::SimOpResult>>, String> {
+    let options = madake_core::sim::SimOptions {
         open_switches,
         overrides: overrides.unwrap_or_default(),
         shorts: shorts.unwrap_or_default(),
         faults: Vec::new(),
         operated: operated.unwrap_or_default(),
     };
-    let opts = madake_core::sim::options_for_case(project, Some(sheet.id), case_id, opts)?;
-    let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &opts).map_err(|e| e.to_string())?;
-    Ok(madake_mcp::link_api::AtRevision { revision: engine.revision(), result })
+    off_main(&state.doc, move |doc| {
+        let (revision, result) = doc.simulate(sheet_id, case_id, options)?;
+        Ok(madake_mcp::link_api::AtRevision { revision, result })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -532,44 +517,25 @@ fn part_model_exists(path: String) -> bool {
 }
 
 #[tauri::command]
-fn run_verification(
-    state: State<AppState>,
+async fn run_verification(
+    state: State<'_, AppState>,
     sheet_id: Option<madake_core::SheetId>,
 ) -> Result<Vec<madake_core::verify::Diagnostic>, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let project = engine.project();
     // シート指定なし=プロジェクト全体。ネットラベル関連はシートを跨いだ統合ネットで評価する
-    let Some(id) = sheet_id else {
-        return Ok(madake_core::verify::verify_project(project));
-    };
-    let sheet = project
-        .sheet(id)
-        .ok_or_else(|| format!("sheet not found: {id}"))?;
-    Ok(madake_core::verify::verify_sheet(
-        sheet,
-        &sheet_symbol_defs(sheet),
-    ))
+    off_main(&state.doc, move |doc| Ok(doc.verify_report(sheet_id)?.1.diagnostics.clone())).await
 }
 
 /// `run_verification` の指摘に、回路計算の状態と計算の前提、計算したときの図面のrevisionを添えて返す。
 #[tauri::command]
-fn run_verification_report(
-    state: State<AppState>,
+async fn run_verification_report(
+    state: State<'_, AppState>,
     sheet_id: Option<madake_core::SheetId>,
-) -> Result<madake_mcp::link_api::AtRevision<madake_core::verify::VerifyReport>, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let project = engine.project();
-    let revision = engine.revision();
-    let report = match sheet_id {
-        None => madake_core::verify::verify_project_report(project),
-        Some(id) => {
-            let sheet = project
-                .sheet(id)
-                .ok_or_else(|| format!("sheet not found: {id}"))?;
-            madake_core::verify::verify_sheet_report(sheet, &sheet_symbol_defs(sheet))
-        }
-    };
-    Ok(madake_mcp::link_api::AtRevision { revision, result: report })
+) -> Result<madake_mcp::link_api::AtRevision<std::sync::Arc<madake_core::verify::VerifyReport>>, String> {
+    off_main(&state.doc, move |doc| {
+        let (revision, result) = doc.verify_report(sheet_id)?;
+        Ok(madake_mcp::link_api::AtRevision { revision, result })
+    })
+    .await
 }
 
 #[tauri::command(async)]
@@ -591,75 +557,61 @@ fn import_dxf(
 }
 
 #[tauri::command]
-fn export_dxf(
-    state: State<AppState>,
+async fn export_dxf(
+    state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
     path: String,
 ) -> Result<madake_core::ExportReport, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let project = engine.project();
-    let sheet = project
-        .sheet(sheet_id)
-        .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    let (dxf, report) =
-        madake_core::dxf::project_sheet_to_dxf(project, sheet_id, &sheet_symbol_defs(sheet))
-            .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    std::fs::write(&path, dxf).map_err(|e| e.to_string())?;
-    Ok(report)
+    off_main(&state.doc, move |doc| {
+        let (dxf, report) = doc.sheet_dxf(Some(sheet_id))?;
+        std::fs::write(&path, dxf).map_err(|e| e.to_string())?;
+        Ok(report)
+    })
+    .await
 }
 
 #[tauri::command]
-fn export_kicad(
-    state: State<AppState>,
+async fn export_kicad(
+    state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
     path: String,
 ) -> Result<madake_core::ExportReport, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let sheet = engine
-        .project()
-        .sheet(sheet_id)
-        .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    let (sch, report) = madake_core::kicad::export_kicad_sch(sheet, &sheet_symbol_defs(sheet));
-    std::fs::write(&path, sch).map_err(|e| e.to_string())?;
-    Ok(report)
+    off_main(&state.doc, move |doc| {
+        let (sch, report) = doc.sheet_kicad(Some(sheet_id))?;
+        std::fs::write(&path, sch).map_err(|e| e.to_string())?;
+        Ok(report)
+    })
+    .await
 }
 
 #[tauri::command]
-fn export_pdf(
-    state: State<AppState>,
+async fn export_pdf(
+    state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
     path: String,
 ) -> Result<(), String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let project = engine.project();
-    let sheet = project
-        .sheet(sheet_id)
-        .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    let pdf = madake_core::pdf::project_sheet_to_pdf(project, sheet_id, &sheet_symbol_defs(sheet))
-        .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
-        .map_err(|e| e.to_string())?;
-    std::fs::write(&path, pdf).map_err(|e| e.to_string())
+    off_main(&state.doc, move |doc| {
+        std::fs::write(&path, doc.sheet_pdf(Some(sheet_id))?).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// 図面一式を1つのPDFへ (表紙+回路図全シート+選択帳票)。書き出したページ数を返す。
 #[tauri::command]
-fn export_pdf_book(
-    state: State<AppState>,
+async fn export_pdf_book(
+    state: State<'_, AppState>,
     path: String,
     include_reports: Vec<madake_core::report_sheet::ReportKind>,
     cover: Option<bool>,
 ) -> Result<usize, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let options = madake_core::pdf::PdfBookOptions {
-        include_reports,
-        cover: cover.unwrap_or(true),
-    };
-    let catalog = madake_mcp::bom_catalog(engine.project(), &state.parts);
-    let svgs = madake_core::pdf::project_pdf_pages_with(engine.project(), &options, &catalog);
-    let pages = svgs.len();
-    let pdf = madake_core::pdf::svgs_to_pdf(&svgs).map_err(|e| e.to_string())?;
-    std::fs::write(&path, pdf).map_err(|e| e.to_string())?;
-    Ok(pages)
+    let parts = state.parts.clone();
+    let options = madake_core::pdf::PdfBookOptions { include_reports, cover: cover.unwrap_or(true) };
+    off_main(&state.doc, move |doc| {
+        let (pdf, pages) = doc.pdf_book(&parts, &options)?;
+        std::fs::write(&path, pdf).map_err(|e| e.to_string())?;
+        Ok(pages)
+    })
+    .await
 }
 
 /// プロジェクト内検索 (⌘F)。参照記号・型番・ネット名・線番・テキストを横断する。
@@ -670,15 +622,13 @@ fn search_project(
     query: String,
     kinds: Option<Vec<madake_core::search::SearchKind>>,
 ) -> Vec<madake_core::search::SearchHit> {
-    let engine = state.doc.engine.lock().unwrap();
-    madake_core::search::search_project(engine.project(), &query, &kinds.unwrap_or_default())
+    madake_core::search::search_project(&state.doc.snapshot().project, &query, &kinds.unwrap_or_default())
 }
 
 /// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
 #[tauri::command]
 fn get_device_tree(state: State<AppState>) -> Vec<madake_core::search::DeviceNode> {
-    let engine = state.doc.engine.lock().unwrap();
-    madake_core::search::device_tree(engine.project())
+    madake_core::search::device_tree(&state.doc.snapshot().project)
 }
 
 /// 端子台エディタ・帳票の対象選択に出す端子台の一覧 (sheet_id省略でプロジェクト全体)。
@@ -687,35 +637,43 @@ fn list_terminal_blocks(
     state: State<AppState>,
     sheet_id: Option<madake_core::SheetId>,
 ) -> Vec<madake_core::terminal_chart::TerminalBlockInfo> {
-    let engine = state.doc.engine.lock().unwrap();
-    madake_core::terminal_chart::terminal_block_infos(engine.project(), sheet_id)
+    state.doc.compute(&state.doc.snapshot(), |project| {
+        madake_core::terminal_chart::terminal_block_infos(project, sheet_id)
+    })
 }
 
 /// 端子台1つのチャート (端子ごとの行・ジャンパ)。端子台でなければNone。
 #[tauri::command]
-fn get_terminal_chart(
-    state: State<AppState>,
+async fn get_terminal_chart(
+    state: State<'_, AppState>,
     entity_id: madake_core::EntityId,
-) -> Option<madake_core::terminal_chart::TerminalChart> {
-    let engine = state.doc.engine.lock().unwrap();
-    madake_core::terminal_chart::terminal_chart_in_project(engine.project(), entity_id)
+) -> Result<Option<madake_core::terminal_chart::TerminalChart>, String> {
+    off_main(&state.doc, move |doc| {
+        Ok(doc.compute(&doc.snapshot(), |project| {
+            madake_core::terminal_chart::terminal_chart_in_project(project, entity_id)
+        }))
+    })
+    .await
 }
 
 /// 端子台チェック (未結線の端子・不正なジャンパ)。
 #[tauri::command]
-fn check_terminal_block(
-    state: State<AppState>,
+async fn check_terminal_block(
+    state: State<'_, AppState>,
     entity_id: madake_core::EntityId,
-) -> Vec<madake_core::verify::Diagnostic> {
-    let engine = state.doc.engine.lock().unwrap();
-    madake_core::terminal_chart::check_terminal_block_in_project(engine.project(), entity_id)
+) -> Result<Vec<madake_core::verify::Diagnostic>, String> {
+    off_main(&state.doc, move |doc| {
+        Ok(doc.compute(&doc.snapshot(), |project| {
+            madake_core::terminal_chart::check_terminal_block_in_project(project, entity_id)
+        }))
+    })
+    .await
 }
 
 /// 図面に置かれているPLC I/Oモジュールの一覧 (割付表エディタの選択肢)。
 #[tauri::command]
 fn list_plc_modules(state: State<AppState>) -> Vec<madake_core::plc::PlcModuleInfo> {
-    let engine = state.doc.engine.lock().unwrap();
-    madake_core::plc::plc_modules(engine.project())
+    madake_core::plc::plc_modules(&state.doc.snapshot().project)
 }
 
 /// 部品DBのPLCモジュールライブラリ (メーカ別のアドレス体系つき機種一覧)。
@@ -731,8 +689,7 @@ fn get_plc_assignments(
     state: State<AppState>,
     module_ref: String,
 ) -> Vec<madake_core::plc::PlcPoint> {
-    let engine = state.doc.engine.lock().unwrap();
-    madake_core::plc::plc_points(engine.project(), &module_ref)
+    state.doc.compute(&state.doc.snapshot(), |project| madake_core::plc::plc_points(project, &module_ref))
 }
 
 /// I/O割付表を丸ごと置き換える。UI操作なので由来は`user`、undo一発で元の表に戻る。
@@ -804,40 +761,37 @@ fn generate_plc_sheet(
 
 /// 帳票1種を1ファイルへ書き出す。戻り値はCSVなら行数、PDFならページ数。
 #[tauri::command]
-fn export_report(
-    state: State<AppState>,
+async fn export_report(
+    state: State<'_, AppState>,
     kind: madake_core::report_sheet::ReportKind,
     format: madake_core::report_sheet::ReportFormat,
     entity_id: Option<madake_core::EntityId>,
     path: String,
 ) -> Result<usize, String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let catalog = madake_mcp::bom_catalog(engine.project(), &state.parts);
-    let (bytes, count) = madake_core::report_sheet::report_bytes_with(
-        engine.project(),
-        kind,
-        format,
-        entity_id,
-        &catalog,
-    )
-    .map_err(|e| e.to_string())?;
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    Ok(count)
+    let parts = state.parts.clone();
+    off_main(&state.doc, move |doc| {
+        let (bytes, count) = doc.report_bytes(&parts, kind, format, entity_id)?;
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        Ok(count)
+    })
+    .await
 }
 
 #[tauri::command]
-fn export_bom(state: State<AppState>, path: String) -> Result<(), String> {
-    let engine = state.doc.engine.lock().unwrap();
-    let catalog = madake_mcp::bom_catalog(engine.project(), &state.parts);
-    std::fs::write(&path, madake_core::reports::csv_file_bytes(&madake_core::reports::bom_csv_with(engine.project(), &catalog)))
-        .map_err(|e| e.to_string())
+async fn export_bom(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let parts = state.parts.clone();
+    off_main(&state.doc, move |doc| {
+        std::fs::write(&path, doc.bom_file(&parts)).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn export_wire_list(state: State<AppState>, path: String) -> Result<(), String> {
-    let engine = state.doc.engine.lock().unwrap();
-    std::fs::write(&path, madake_core::reports::csv_file_bytes(&madake_core::reports::wire_list_csv(engine.project())))
-        .map_err(|e| e.to_string())
+async fn export_wire_list(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    off_main(&state.doc, move |doc| {
+        std::fs::write(&path, &*doc.wire_list_file()?).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// エージェントへ1ターン送る。`conversation_id`省略で新規会話を作り、そのIDを返す。

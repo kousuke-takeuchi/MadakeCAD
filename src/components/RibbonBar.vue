@@ -389,7 +389,8 @@ async function openTerminalEditor(check = false) {
     return;
   }
   if (!check) return;
-  await terminals.runCheck();
+  // 失敗したか、途中で図面が変わって結果を捨てたときは、件数を記録しない
+  if ((await terminals.runCheck()) === null) return;
   const result = terminals.checkOk
     ? t("terminals.checkOk")
     : t("terminals.checkCounts", terminals.checkCounts);

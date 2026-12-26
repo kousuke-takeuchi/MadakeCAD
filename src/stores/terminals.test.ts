@@ -1161,3 +1161,44 @@ describe("inside/outside swap (M4 phase 5 Task 6)", () => {
     expect(store.rows.map((r) => r.swapped)).toEqual([false, false, true, false]);
   });
 });
+
+/** 呼んだ順に、後から好きな順で応答を返せる読み取り。 */
+function deferred<T>() {
+  const pending: ((value: T) => void)[] = [];
+  return { call: () => new Promise<T>((resolve) => pending.push(resolve)), pending };
+}
+
+describe("terminal editor with answers that arrive out of order", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.restoreAllMocks();
+  });
+
+  // ja: 端子台のチャートの応答が前後して届いても、最後に頼んだチャートを表示する
+  it("keeps the chart asked for last when an earlier answer arrives later", async () => {
+    mockBackend();
+    const store = await opened();
+    const answers = deferred<TerminalChart | null>();
+    vi.spyOn(ipc, "getTerminalChart").mockImplementation(answers.call);
+    const first = store.reloadChart();
+    const second = store.reloadChart();
+    answers.pending[1](chart([row("2")]));
+    await second;
+    answers.pending[0](chart([row("1")]));
+    await first;
+    expect(store.chart?.rows.map((r) => r.terminal)).toEqual(["2"]);
+  });
+
+  // ja: チェックの途中で図面が変わった場合、変わる前の図面に対する指摘は表示しない
+  it("drops the findings of a check that the drawing has moved past", async () => {
+    mockBackend();
+    const store = await opened();
+    const answers = deferred<Diagnostic[]>();
+    vi.spyOn(ipc, "checkTerminalBlock").mockImplementation(answers.call);
+    const checking = store.runCheck();
+    await store.refresh();
+    answers.pending[0]([{ severity: "warning", code: "x", message: "old", entity_ids: [] } as unknown as Diagnostic]);
+    await checking;
+    expect(store.diagnostics).toBeNull();
+  });
+});
