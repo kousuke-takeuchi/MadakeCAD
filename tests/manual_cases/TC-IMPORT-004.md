@@ -17,6 +17,6 @@ howto: how-to/import/dxf
 すべての線分が配線になり、［配線レイヤ］に LINES と OUTLINE のボタンが表示される
 
 ## Step
-［LINES］をクリックし、［Yes］（Windowsでは［はい］）をクリックする
+［LINES］をクリックし、［未保存の変更］の画面で［保存しない］をクリックする
 ## Expect
 LINES の線分だけが配線として表示される
