@@ -31,7 +31,7 @@ const sim = useSimulationStore();
 const { t } = useI18n();
 
 // シミュレーション結果のプローブ (マウスを乗せた電線・部品の値)。
-const probe = ref<{ x: number; y: number; text: ReturnType<typeof formatProbe>; name: string } | null>(null);
+const probe = ref<{ x: number; y: number; text: ReturnType<typeof formatProbe>; name: string; unknown: boolean } | null>(null);
 
 function updateProbe(p: { x: number; y: number }) {
   if (!sim.overlay) {
@@ -46,7 +46,7 @@ function updateProbe(p: { x: number; y: number }) {
   }
   const e = store.activeSheet?.entities[id];
   const name = e && e.kind === "symbol" ? e.reference || e.symbol_id : t("simulation.wire");
-  probe.value = { x: p.x + 14, y: p.y + 14, text: formatProbe(load), name };
+  probe.value = { x: p.x + 14, y: p.y + 14, text: formatProbe(load), name, unknown: sim.currentUnknown(id) };
 }
 
 // シミュレーションの右クリックメニュー (パネルが開いているときだけ)。
@@ -388,7 +388,7 @@ watch(() => store.activeSheetId, () => scheduleDraw());
     />
     <div v-if="probe" class="sim-probe" :style="{ left: probe.x + 'px', top: probe.y + 'px' }">
       <div class="sim-probe-name">{{ probe.name }}</div>
-      <div>{{ t("simulation.current") }} <b>{{ probe.text.amps }}</b></div>
+      <div>{{ t("simulation.current") }} <b>{{ probe.unknown ? t("simulation.none") : probe.text.amps }}</b></div>
       <div>{{ t("simulation.voltages") }} {{ probe.text.volts }}</div>
       <div v-if="probe.text.limit">{{ t("simulation.limit") }} {{ probe.text.limit }} ({{ probe.text.ratio }})</div>
     </div>

@@ -167,6 +167,44 @@ pub struct EntityLoad {
     pub ratio: Option<f64>,
 }
 
+/// 定格を判定できなかった理由。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Unjudged {
+    /// 負荷の電流が分からない。
+    NoCurrent,
+    /// 比べる定格がない。
+    NoRating,
+    /// 回路につながっていないか、計算に含めていない。
+    NotInCircuit,
+    /// 接点が開いているか、開路に指定されている。
+    Open,
+}
+
+/// 定格の単位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub enum RatingUnit {
+    A,
+    V,
+}
+
+/// 電源・変換器・ヒューズ・負荷と、ピン定格のある部品の、電圧・電流・比べた定格 (部品ごとの結果の表)。
+/// 超過したかどうかは [`SimOpResult::findings`] が持つ。
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub struct DeviceResult {
+    pub entity_id: EntityId,
+    pub reference: String,
+    pub symbol_id: String,
+    /// 端子間の電圧 (V)。求められなければ None。
+    pub volts: Option<f64>,
+    /// 電流 (A)。電流が分からない負荷と、回路にない部品は None。
+    pub amps: Option<f64>,
+    pub rating: Option<f64>,
+    pub rating_unit: Option<RatingUnit>,
+    /// 判定していない理由。None なら `rating` と比べている。
+    pub unjudged: Option<Unjudged>,
+}
+
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct SimOpResult {
     /// 電源電圧 (V)。最初の電源の電圧。
@@ -179,6 +217,8 @@ pub struct SimOpResult {
     /// 電線・区間ケーブル・部品ごとの電流・電圧・限度・負荷率 (図面に重ねる表示とプローブ)。
     /// 電線、区間ケーブル (kind は wire)、部品の順で、それぞれ id 順。
     pub loads: Vec<EntityLoad>,
+    /// 部品ごとの電圧・電流・定格 (参照記号順)。
+    pub devices: Vec<DeviceResult>,
     /// 計算の状態。結果が返るときは常に計算できている。
     pub status: crate::verify::SolveStatus,
     /// 計算の前提。
@@ -580,6 +620,8 @@ pub fn simulate_op_opts_with(
     }
     let loads = loads(sheet, symbols, &deck_opts, &deck, &volt_of, &amps_of, &supply_amps);
 
+    let devices = device_results(sheet, symbols, &deck_opts, &deck, &volt_of, &loads);
+
     Ok(SimOpResult {
         voltage: deck.voltage,
         nets: net_voltages,
@@ -587,6 +629,7 @@ pub fn simulate_op_opts_with(
         warnings,
         findings,
         loads,
+        devices,
         status: crate::verify::SolveStatus::Solved,
         assumptions: assumptions(ContactMode::AsDrawn).iter().map(|s| s.to_string()).collect(),
         operated,
@@ -680,8 +723,10 @@ fn loads(
                 candidates.push((LimitKind::FuseRating, r, max_kind(&|k| matches!(k, ElementKind::Bridge))));
             }
         }
-        if let Some(r) = opts.number(s, "pin_rating_a") {
-            candidates.push((LimitKind::PinRating, r, max_kind(&|k| matches!(k, ElementKind::Pin(_) | ElementKind::Bridge))));
+        // ピンや接点を通る電流がない部品 (負荷・電源など) では、ピン定格と比べるものがない
+        let through_pins = |k: &ElementKind| matches!(k, ElementKind::Pin(_) | ElementKind::Bridge);
+        if let Some(r) = opts.number(s, "pin_rating_a").filter(|_| els.iter().any(|e| through_pins(&e.kind))) {
+            candidates.push((LimitKind::PinRating, r, max_kind(&through_pins)));
         }
         if role == Some(SimRole::Source) {
             if let Some(r) = opts.number(s, "i_max_a") {
@@ -709,6 +754,130 @@ fn loads(
             ratio: best.map(|b| b.2 / b.1),
         });
     }
+    out
+}
+
+/// 部品ごとの結果。限度は [`loads`]、負荷の下限の電圧は [`findings`] と同じ値を使う。
+fn device_results(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    opts: &crate::spice::DeckOptions,
+    deck: &crate::spice::SpiceDeck,
+    volt_of: &dyn Fn(&str) -> f64,
+    loads: &[EntityLoad],
+) -> Vec<DeviceResult> {
+    let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
+    // 配線かほかの端子につながっているピンの数 (つながっていないピンにも解の節点はある)
+    let mut wired: BTreeMap<EntityId, BTreeSet<String>> = BTreeMap::new();
+    for net in crate::netlist::extract_netlist(sheet, symbols) {
+        if net.pins.len() > 1 || !net.wire_ids.is_empty() || !net.cable_cores.is_empty() {
+            for p in net.pins {
+                wired.entry(p.entity_id).or_default().insert(p.pin);
+            }
+        }
+    }
+    // 節点につながる電線・部品
+    let mut at_node: BTreeMap<&str, BTreeSet<EntityId>> = BTreeMap::new();
+    let mut elements: BTreeMap<EntityId, Vec<&crate::spice::SpiceElement>> = BTreeMap::new();
+    for el in deck.wire_elements.iter().chain(&deck.component_elements).chain(&deck.cable_elements) {
+        if matches!(el.kind, ElementKind::Short(_) | ElementKind::Tie) {
+            continue;
+        }
+        for node in [&el.node_a, &el.node_b] {
+            at_node.entry(node).or_default().insert(el.entity_id);
+        }
+        elements.entry(el.entity_id).or_default().push(el);
+    }
+    for t in &deck.supplies {
+        for node in [&t.plus, &t.minus] {
+            at_node.entry(node).or_default().insert(t.entity_id);
+        }
+    }
+    let loads: BTreeMap<EntityId, &EntityLoad> = loads.iter().map(|l| (l.entity_id, l)).collect();
+    let load_ends: BTreeMap<EntityId, (&str, &str)> =
+        deck.load_terminals.iter().map(|t| (t.entity_id, (t.plus.as_str(), t.minus.as_str()))).collect();
+    let supply_ends: BTreeMap<EntityId, (&str, &str)> =
+        deck.supplies.iter().map(|t| (t.entity_id, (t.plus.as_str(), t.minus.as_str()))).collect();
+    let pin_nodes: BTreeMap<EntityId, &[(String, String)]> = deck.pin_nodes.iter().map(|(id, l)| (*id, l.as_slice())).collect();
+
+    let mut out: Vec<DeviceResult> = Vec::new();
+    for s in symbols_of(sheet) {
+        let Some(def) = defs.get(s.symbol_id.as_str()) else { continue };
+        let role = effective_role(def);
+        let rated_role = matches!(role, Some(SimRole::Source | SimRole::Converter | SimRole::Fuse | SimRole::Load));
+        if !rated_role && opts.number(s, "pin_rating_a").is_none() {
+            continue;
+        }
+        let els = elements.get(&s.id).map(Vec::as_slice).unwrap_or(&[]);
+        // 2つ以上の端子か、同じ番号のピンの両側が回路につながっている部品だけを、回路にあるとする
+        let two_pins = wired.get(&s.id).is_some_and(|pins| pins.len() >= 2);
+        let shared = |node: &str| at_node.get(node).is_some_and(|ids| ids.len() > 1);
+        let both_sides = els.iter().any(|e| matches!(e.kind, ElementKind::Pin(_)) && shared(&e.node_a) && shared(&e.node_b));
+        let load = loads.get(&s.id).filter(|_| two_pins || both_sides);
+        // 極性のある負荷の電圧は、下限の判定 (findings) と同じく向きを付ける
+        let volts = load.and_then(|_| {
+            if let Some((plus, minus)) = load_ends.get(&s.id) {
+                let v = volt_of(plus) - volt_of(minus);
+                return Some(if def.sim.is_none() { v.abs() } else { v });
+            }
+            let (plus, minus) = supply_ends.get(&s.id).copied().or(match pin_nodes.get(&s.id) {
+                Some([a, b]) => Some((a.1.as_str(), b.1.as_str())),
+                _ => None,
+            })?;
+            Some((volt_of(plus) - volt_of(minus)).abs())
+        });
+        let unknown_current = role == Some(SimRole::Load) && crate::spice::load_current(s, opts).is_none();
+        let amps = load.filter(|_| !unknown_current).map(|l| match role {
+            // 変換器は、定格と比べる出力の電流
+            Some(SimRole::Converter) => els
+                .iter()
+                .filter(|e| matches!(e.kind, ElementKind::ConverterOut))
+                .map(|e| (volt_of(&e.node_a) - volt_of(&e.node_b)).abs() / e.ohms)
+                .fold(0.0, f64::max),
+            _ => l.amps,
+        });
+        // 役割の定格が分からなければ、ピン定格の内側でも判定したことにしない
+        let own_rating_missing = match role {
+            Some(SimRole::Fuse) => opts.fuse_rating(s).is_none(),
+            Some(SimRole::Source) => opts.number(s, "i_max_a").is_none(),
+            Some(SimRole::Converter) => opts.number(s, "i_out_a").is_none(),
+            _ => false,
+        };
+        let current_limit = load.filter(|l| !own_rating_missing || l.ratio.unwrap_or(0.0) > 1.0).and_then(|l| l.limit);
+        let v_min = (role == Some(SimRole::Load) && load_ends.contains_key(&s.id))
+            .then(|| opts.number(s, "v_min"))
+            .flatten();
+        // 電圧の下限を割っていれば、その値を定格の欄に出す
+        let low = matches!((v_min, volts), (Some(min), Some(v)) if v < min - 1e-9);
+        let (rating, rating_unit) = match (current_limit, v_min) {
+            (_, Some(min)) if low => (Some(min), Some(RatingUnit::V)),
+            (Some(limit), _) => (Some(limit), Some(RatingUnit::A)),
+            (None, Some(min)) => (Some(min), Some(RatingUnit::V)),
+            (None, None) => (None, None),
+        };
+        let unjudged = if two_pins && els.is_empty() && matches!(role, Some(SimRole::Fuse | SimRole::Conductor)) {
+            Some(Unjudged::Open)
+        } else if load.is_none() {
+            Some(Unjudged::NotInCircuit)
+        } else if unknown_current {
+            Some(Unjudged::NoCurrent)
+        } else if rating.is_none() {
+            Some(Unjudged::NoRating)
+        } else {
+            None
+        };
+        out.push(DeviceResult {
+            entity_id: s.id,
+            reference: s.reference.clone(),
+            symbol_id: s.symbol_id.clone(),
+            volts,
+            amps,
+            rating,
+            rating_unit,
+            unjudged,
+        });
+    }
+    out.sort_by(|a, b| crate::natural::natural_cmp(&a.reference, &b.reference).then(a.entity_id.cmp(&b.entity_id)));
     out
 }
 
@@ -2045,6 +2214,139 @@ mod tests {
         let err = simulate_op_opts_with(&exe, &sheet, &defs, &SimOptions::default()).unwrap_err().to_string();
         assert!(err.contains("PS1") && err.contains("ピン9"), "{err}");
     }
+
+    fn device<'a>(r: &'a SimOpResult, reference: &str) -> &'a DeviceResult {
+        r.devices.iter().find(|d| d.reference == reference).unwrap_or_else(|| panic!("{reference}: {:?}", r.devices))
+    }
+
+    /// Each source, fuse and load gets one result with its voltage, current and the rating it was compared with.
+    /// 電源、ヒューズ、負荷は部品ごとに、電圧、電流、比べた定格を返します。
+    #[test]
+    fn each_rated_device_has_voltage_current_and_rating() {
+        let sheet = role_series(&[("voltage", "24"), ("i_max_a", "5")], &[("rating_a", "10")], &[("current_a", "2"), ("v_min", "20")]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let names: Vec<&str> = r.devices.iter().map(|d| d.reference.as_str()).collect();
+        assert_eq!(names, ["BT1", "F1", "LD1"]);
+        let source = device(&r, "BT1");
+        assert_eq!((source.rating, source.rating_unit, source.unjudged), (Some(5.0), Some(RatingUnit::A), None));
+        assert!((source.volts.unwrap() - 24.0).abs() < 0.1 && (source.amps.unwrap() - 2.0).abs() < 0.01, "{source:?}");
+        let fuse = device(&r, "F1");
+        assert_eq!((fuse.rating, fuse.unjudged), (Some(10.0), None));
+        let load = device(&r, "LD1");
+        assert_eq!((load.rating, load.rating_unit, load.unjudged), (Some(20.0), Some(RatingUnit::V), None));
+        assert!((load.volts.unwrap() - 24.0).abs() < 0.1, "{load:?}");
+    }
+
+    /// A load whose current is unknown has no current value and is not judged.
+    /// 電流が分からない負荷は、電流の値を返さず、未評価にします。
+    #[test]
+    fn a_load_without_current_has_no_current_value_and_is_not_judged() {
+        let sheet = role_series(&[("voltage", "24")], &[("rating_a", "10")], &[("v_min", "20")]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let load = device(&r, "LD1");
+        assert_eq!((load.amps, load.unjudged), (None, Some(Unjudged::NoCurrent)));
+    }
+
+    /// A device with no rating to compare with is not judged.
+    /// 比べる定格がない部品は、未評価にします。
+    #[test]
+    fn a_device_without_a_rating_is_not_judged() {
+        let sheet = role_series(&[("voltage", "24")], &[], &[("current_a", "2")]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        for reference in ["BT1", "F1", "LD1"] {
+            let d = device(&r, reference);
+            assert_eq!((d.rating, d.unjudged), (None, Some(Unjudged::NoRating)), "{d:?}");
+        }
+    }
+
+    /// A rated device that is not wired has no values and is not judged.
+    /// 配線していない部品は、値を返さず、未評価にします。
+    #[test]
+    fn an_unwired_device_has_no_values() {
+        let mut sheet = role_series(&[("voltage", "24")], &[("rating_a", "10")], &[("current_a", "2")]);
+        place(&mut sheet, "t_fuse", "F2", 200.0, 200.0, &[("rating_a", "1")]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let d = device(&r, "F2");
+        assert_eq!((d.volts, d.amps, d.unjudged), (None, None, Some(Unjudged::NotInCircuit)), "{d:?}");
+    }
+
+    /// A load wired backwards shows the same negative voltage as its low voltage finding.
+    /// 逆向きにつないだ負荷の電圧は、電圧不足の指摘と同じ負の値になります。
+    #[test]
+    fn a_reversed_load_shows_the_voltage_of_its_finding() {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        place(&mut sheet, "t_src", "BT1", 0.0, 100.0, &[("voltage", "24")]);
+        place(&mut sheet, "t_load", "LD1", 50.0, 100.0, &[("current_a", "2"), ("v_min", "20")]);
+        add_wire(&mut sheet, &[(0.0, 100.0), (0.0, 50.0), (90.0, 50.0), (90.0, 110.0), (50.0, 110.0)], 0.75, None);
+        add_wire(&mut sheet, &[(0.0, 110.0), (0.0, 150.0), (30.0, 150.0), (30.0, 100.0), (50.0, 100.0)], 0.75, None);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.load_voltage").expect("finding");
+        let d = device(&r, "LD1");
+        assert!(f.value < -20.0 && (d.volts.unwrap() - f.value).abs() < 1e-9, "{d:?} {f:?}");
+        assert_eq!((d.rating, d.rating_unit), (Some(20.0), Some(RatingUnit::V)));
+    }
+
+    /// A pin rating on a part without a current path through a pin or a contact is not compared, so the part is not judged.
+    /// 電流の通るピンや接点がない部品のピン定格は比べる電流がないので、部品は未評価にします。
+    #[test]
+    fn a_pin_rating_without_a_pin_current_is_not_judged() {
+        let sheet = role_series(&[("voltage", "24"), ("pin_rating_a", "1")], &[], &[("current_a", "2"), ("pin_rating_a", "1")]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        for reference in ["BT1", "LD1"] {
+            let d = device(&r, reference);
+            assert_eq!((d.rating, d.unjudged), (None, Some(Unjudged::NoRating)), "{d:?}");
+            let load = r.loads.iter().find(|l| l.entity_id == d.entity_id).unwrap();
+            assert_eq!((load.limit, load.ratio), (None, None), "{load:?}");
+        }
+    }
+
+    /// A fuse with a pin rating but no fuse rating is not judged, also when no current flows.
+    /// ピン定格だけがあり、ヒューズ定格がないヒューズは、電流が流れていなくても未評価にします。
+    #[test]
+    fn a_fuse_with_only_a_pin_rating_is_not_judged() {
+        let sheet = role_series(&[("voltage", "24")], &[("pin_rating_a", "5")], &[]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        assert_eq!(device(&r, "F1").unjudged, Some(Unjudged::NoRating), "{:?}", device(&r, "F1"));
+    }
+
+    /// A connector with one pin number wired on both sides is in the circuit, and its pin rating is compared.
+    /// 1つのピン番号の両側に配線したコネクタは回路にあり、ピン定格と比べます。
+    #[test]
+    fn a_pass_through_connector_is_compared_with_its_pin_rating() {
+        let mut sheet = role_series(&[("voltage", "24")], &[("rating_a", "10")], &[("current_a", "2")]);
+        sheet.entities.retain(|_, e| !matches!(e, Entity::Symbol(s) if s.reference == "F1"));
+        place(&mut sheet, "t_cn", "CN1", 20.0, 100.0, &[("pin_rating_a", "5")]);
+        place(&mut sheet, "t_cn", "CN2", 200.0, 200.0, &[("pin_rating_a", "5")]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let d = device(&r, "CN1");
+        assert_eq!((d.rating, d.unjudged), (Some(5.0), None), "{d:?}");
+        assert!((d.amps.unwrap() - 2.0).abs() < 0.01, "{d:?}");
+        assert_eq!(device(&r, "CN2").unjudged, Some(Unjudged::NotInCircuit));
+    }
+
+    /// A converter shows its output current, the one compared with its rating, even when its input current is larger.
+    /// 変換器の電流は、入力の電流のほうが大きくても、定格と比べる出力の電流です。
+    #[test]
+    fn a_converter_shows_the_output_current_that_is_compared() {
+        let sheet = converter_sheet(&[("v_out", "48"), ("eta", "0.8"), ("i_out_a", "5")]);
+        let Some(r) = run(&sheet, &SimOptions::default()) else { return };
+        let d = r.devices.iter().find(|d| d.symbol_id == "t_conv").unwrap();
+        let load = r.loads.iter().find(|l| l.entity_id == d.entity_id).unwrap();
+        assert!(load.amps > d.amps.unwrap() + 1.0, "{load:?} {d:?}");
+        assert!((d.amps.unwrap() - load.ratio.unwrap() * 5.0).abs() < 1e-9, "{load:?} {d:?}");
+        assert_eq!((d.rating, d.unjudged), (Some(5.0), None));
+    }
+
+    /// A wired fuse that is set open is not judged, and the reason is that it is open.
+    /// 配線したヒューズを開路にすると未評価になり、理由は開いていることです。
+    #[test]
+    fn an_open_fuse_gives_open_as_the_reason() {
+        let sheet = role_series(&[("voltage", "24")], &[("rating_a", "10")], &[("current_a", "2")]);
+        let opts = SimOptions { open_switches: vec!["F1".into()], ..Default::default() };
+        let Some(r) = run(&sheet, &opts) else { return };
+        let d = device(&r, "F1");
+        assert_eq!((d.amps, d.unjudged), (None, Some(Unjudged::Open)), "{d:?}");
+    }
 }
 
 /// 同梱シンボルを離して置き、ネットラベルでつないだ図面でのテスト (渡り・区間ケーブル・コイルと接点・定格)。
@@ -2629,5 +2931,4 @@ mod wiring_tests {
         let Some(r) = solve(&far_lamp(1.0, true), &SimOptions::default()) else { return };
         assert!(finding(&r, "sim.load_voltage").is_none(), "{:?}", r.findings);
     }
-
 }

@@ -1824,7 +1824,6 @@
     "conditionInvalid": "「参照記号.属性=値」か「短絡 ネット名」で書いてください",
     "clearConditions": "条件をすべて外す",
     "findings": "定格超過",
-    "noFindings": "定格を超えた所はありません",
     "showOnDrawing": "図面に重ねる",
     "stale": "図面が変わりました。再実行で更新してください",
     "details": "選択中",
@@ -1881,7 +1880,27 @@
     "openSwitchChip": "開路 {reference}",
     "autoOperatedChip": "{reference} (コイルにより動作)",
     "conditionHintAll": "例: M1.current_a=40 / 操作 K1 / 開路 SW1 / 短絡 P24",
-    "conditionInvalidAll": "「参照記号.属性=値」「操作 参照記号」「開路 参照記号」「短絡 ネット名」のいずれかの形式で入力してください"
+    "conditionInvalidAll": "「参照記号.属性=値」「操作 参照記号」「開路 参照記号」「短絡 ネット名」のいずれかの形式で入力してください",
+    "columns": {
+      "reference": "参照記号",
+      "part": "部品",
+      "rating": "定格",
+      "judgement": "判定"
+    },
+    "none": "なし",
+    "withinRating": "定格内",
+    "ratingAtLeast": "{volts} V 以上",
+    "unjudged": "未評価: {reason}",
+    "noDevices": "定格を確認する部品はありません。",
+    "cable": "ケーブル",
+    "reasons": {
+      "no_current": "電流の値が入力されていません。",
+      "no_rating": "比べる定格が入力されていません。",
+      "not_in_circuit": "回路につながっていないか、計算の対象外です。",
+      "open": "開いているため、電流は流れません。"
+    },
+    "caseGroup": "計算ケース",
+    "unknownLoads": "電流が分からない負荷が {count} 件あります。電源、ヒューズ、電線などの電流は、その負荷の分を含みません。"
   },
   "verification": {
     "title": "検証結果",
@@ -1980,15 +1999,36 @@
       "notRun": "未実行",
       "staleText": "図面を変更したあと、検証を実行していません。前回の結果: エラー {error}、警告 {warning} ({time})。",
       "solveFailed": "電気検証: 計算できませんでした",
-      "approxFallback": "電流と電圧は近似計算で判定しています。",
+      "approxFallback": "回路の計算に失敗しました。電源と負荷の接続を確認してください。電流と電圧は近似計算で判定しています。",
       "approxTitle": "電気検証: 近似計算",
       "noSolver": "計算プログラム (ngspice) が見つからないため、電流と電圧は近似計算で判定しています。",
       "passed": "問題はありません",
       "nothingToSolve": "{time} に実行。電流と電圧の計算の対象はありません。",
       "notEvaluated": "電気検証: 評価していません",
       "solved": "電気検証: 計算済み",
-      "ranAt": "{time} に実行。"
-    }
+      "ranAt": "{time} に実行。",
+      "deckFailed": "{reason} 電流と電圧は近似計算で判定しています。",
+      "passedChecks": "{time} に実行。図面の検査 {drawing} 項目、電気の検査 {electrical} 項目。未評価 0。",
+      "ranAtChecks": "{time} に実行。図面の検査 {drawing} 項目、電気の検査 {electrical} 項目。",
+      "nothingToSolveChecks": "{time} に実行。図面の検査 {drawing} 項目。未評価 0。電流と電圧の計算の対象はありません。"
+    },
+    "severity": {
+      "error": "エラー",
+      "warning": "警告",
+      "info": "情報"
+    },
+    "columns": {
+      "where": "シート・位置",
+      "content": "内容"
+    },
+    "wholeDrawing": "全体",
+    "allSheets": "すべてのシート",
+    "sheetFilter": "表示するシート",
+    "noneOnSheet": "このシートの指摘はありません。",
+    "notByCircuit": "電気の検査 {count} 項目は回路計算で評価していません。近似計算で判定しています。",
+    "notByCircuitPartial": "一部の回路は回路計算で評価していません。その回路は近似計算で判定しています。",
+    "notByCircuitAll": "電気の検査は回路計算で評価していません。近似計算で判定しています。",
+    "close": "閉じる"
   },
   "ui": {
     "welcome": "W: 配線 / Delete: 削除 / Cmd+Z: 元に戻す / F: 全体表示",

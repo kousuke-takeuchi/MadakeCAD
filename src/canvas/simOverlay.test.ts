@@ -1,7 +1,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { EntityLoad, Sheet, SimOpResult } from "../ipc";
-import { buildOverlay, formatProbe, loadLevel, overLabel } from "./simOverlay";
+import { buildOverlay, formatAmps, formatProbe, loadLevel, overLabel } from "./simOverlay";
 
 const load = (id: string, amps: number, limit: number | null, kind: "wire" | "component" = "wire"): EntityLoad => ({
   entity_id: id,
@@ -75,5 +75,13 @@ describe("simulation overlay", () => {
     expect(formatProbe(load("w", 6, 12))).toEqual({ amps: "6.00 A", volts: "24.00 V → 23.50 V", limit: "12 A", ratio: "50%" });
     expect(formatProbe(load("w", 6, null))).toEqual({ amps: "6.00 A", volts: "24.00 V → 23.50 V", limit: null, ratio: null });
     expect(formatProbe({ ...load("p", 2, 5, "component"), volts: [24, 23.9, 0] }).volts).toBe("24.00 / 23.90 / 0.00 V");
+  });
+
+  // ja: 0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する
+  it("shows a current below 0.01 A with three decimals", () => {
+    expect(formatAmps(0.004)).toBe("0.004 A");
+    expect(formatAmps(0.04)).toBe("0.04 A");
+    expect(formatAmps(0)).toBe("0.00 A");
+    expect(formatAmps(0.000024)).toBe("0.00 A");
   });
 });

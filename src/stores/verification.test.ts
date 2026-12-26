@@ -53,6 +53,112 @@ describe("verification store", () => {
     expect(store.sheetId).toBe("s1");
   });
 
+  // ja: 検査の項目数と、一部だけ近似計算かどうかを結果から受け取る
+  it("keeps the number of checks and whether the result is partly approximate", async () => {
+    const store = useVerificationStore();
+    answer({ ...report(), checks: { drawing: 41, electrical: 6 }, partial: true });
+    await store.run(null);
+    expect(store.checks).toEqual({ drawing: 41, electrical: 6 });
+    expect(store.partial).toBe(true);
+  });
+
+  // ja: シートの絞り込みは、全シートの結果では再検証せずに切り替える
+  it("switches the sheet filter without checking again when all sheets were checked", async () => {
+    const store = useVerificationStore();
+    const spy = answer(report());
+    await store.run(null);
+    await store.filterSheet("s2");
+    expect(store.sheetFilter).toBe("s2");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  // ja: 1シートの結果で別のシートを選ぶと、全シートを検証し直してから絞り込む
+  it("checks all sheets before showing another sheet after a one sheet check", async () => {
+    const store = useVerificationStore();
+    const spy = answer(report());
+    await store.run("s1");
+    expect(store.sheetFilter).toBe("s1");
+    await store.filterSheet("s2");
+    expect(spy).toHaveBeenLastCalledWith(null);
+    expect(store.sheetFilter).toBe("s2");
+    await store.run("s1");
+    await store.filterSheet(null);
+    expect(spy).toHaveBeenLastCalledWith(null);
+    expect(store.sheetFilter).toBeNull();
+  });
+
+  /** 呼ばれた順に、あとから答えを返せる検証。 */
+  const pending = () => {
+    const calls: ((r: VerifyReport) => void)[] = [];
+    vi.spyOn(ipc, "verifyReport").mockImplementation(() => new Promise((resolve) => calls.push(resolve)));
+    return calls;
+  };
+
+  // ja: 検証が重なったときは、あとから始めた検証の結果を残し、先に始めた検証の答えが遅れて届いても使わない
+  it("keeps the result of the latest check when an earlier one answers later", async () => {
+    const store = useVerificationStore();
+    const calls = pending();
+    const first = store.run("s1");
+    const second = store.run(null);
+    calls[1](report([diag("error", "erc.new")]));
+    await second;
+    calls[0](report([diag("error", "erc.old")]));
+    await first;
+    expect(store.diagnostics.map((d) => d.code)).toEqual(["erc.new"]);
+    expect(store.sheetId).toBeNull();
+    expect(store.running).toBe(false);
+  });
+
+  // ja: 先に始めた検証が終わっても、あとの検証が終わるまでは実行中のままにする
+  it("stays running until the latest check answers", async () => {
+    const store = useVerificationStore();
+    const calls = pending();
+    const first = store.run(null);
+    const second = store.run(null);
+    calls[0](report());
+    await first;
+    expect(store.running).toBe(true);
+    calls[1](report());
+    await second;
+    expect(store.running).toBe(false);
+  });
+
+  // ja: 絞り込みで始めた検証の途中に別の検証を始めたら、絞り込みはあとの検証に合わせる
+  it("drops a sheet choice when another check started while it was waiting", async () => {
+    const store = useVerificationStore();
+    answer(report());
+    await store.run("s1");
+    const calls = pending();
+    const chosen = store.filterSheet("s2");
+    const later = store.run("s1");
+    calls[1](report());
+    await later;
+    calls[0](report());
+    await chosen;
+    expect(store.sheetFilter).toBe("s1");
+  });
+
+  // ja: 絞り込んだシートを削除したら、すべてのシートの指摘を出す
+  it("shows all sheets when the chosen sheet was deleted", async () => {
+    const store = useVerificationStore();
+    const doc = useDocumentStore();
+    doc.project = { sheets: [{ id: "s1" }, { id: "s2" }] } as never;
+    answer(report());
+    await store.run(null);
+    await store.filterSheet("s2");
+    expect(store.shownSheet).toBe("s2");
+    doc.project = { sheets: [{ id: "s1" }] } as never;
+    expect(store.shownSheet).toBeNull();
+  });
+
+  // ja: 検査を1つもしていない結果 (盤レイアウト1枚だけの検証など) は、合格にしない
+  it("does not pass a result in which nothing was checked", async () => {
+    const store = useVerificationStore();
+    answer({ ...report([], { state: "not_run", reason: "r", cause: "not_applicable" }), checks: { drawing: 0, electrical: 0 } });
+    await store.run("p1");
+    expect(store.passed).toBe(false);
+  });
+
   // ja: 知らない重さの指摘は「情報」の件数に入る
   it("counts a finding of unknown severity under info", async () => {
     const store = useVerificationStore();

@@ -1824,7 +1824,6 @@
     "conditionInvalid": "Escriba REF.ATRIB=VALOR o short RED",
     "clearConditions": "Quitar todas las condiciones",
     "findings": "Excesos de valores nominales",
-    "noFindings": "Nada supera su valor nominal",
     "showOnDrawing": "Mostrar en el plano",
     "stale": "El plano ha cambiado. Vuelva a ejecutar para actualizar",
     "details": "Seleccionado",
@@ -1881,7 +1880,27 @@
     "openSwitchChip": "Abierto {reference}",
     "autoOperatedChip": "{reference} (accionado por la bobina)",
     "conditionHintAll": "p. ej. M1.current_a=40 / operate K1 / open SW1 / short P24",
-    "conditionInvalidAll": "Escriba «REF.ATRIBUTO=VALOR», «operate REF», «open REF» o «short RED»."
+    "conditionInvalidAll": "Escriba «REF.ATRIBUTO=VALOR», «operate REF», «open REF» o «short RED».",
+    "columns": {
+      "reference": "Referencia",
+      "part": "Componente",
+      "rating": "Valor nominal",
+      "judgement": "Resultado"
+    },
+    "none": "Ninguno",
+    "withinRating": "Dentro del valor nominal",
+    "ratingAtLeast": "{volts} V o más",
+    "unjudged": "Sin evaluar: {reason}",
+    "noDevices": "No hay componentes con un valor nominal que comprobar.",
+    "cable": "Cable",
+    "reasons": {
+      "no_current": "No se ha introducido el valor de corriente.",
+      "no_rating": "No se ha introducido un valor nominal con el que comparar.",
+      "not_in_circuit": "No está conectado a un circuito o no entra en el cálculo.",
+      "open": "Abierto, no circula corriente."
+    },
+    "caseGroup": "Casos de cálculo",
+    "unknownLoads": "Cargas con corriente desconocida: {count}. Las corrientes de las fuentes, los fusibles y los cables no las incluyen."
   },
   "verification": {
     "title": "Verificación",
@@ -1980,15 +1999,36 @@
       "notRun": "Sin ejecutar",
       "staleText": "El plano cambió y no se ha verificado desde entonces. Último resultado: errores {error}, advertencias {warning} ({time}).",
       "solveFailed": "Verificación eléctrica: el cálculo falló",
-      "approxFallback": "Las corrientes y tensiones se evalúan con un cálculo aproximado.",
+      "approxFallback": "El cálculo del circuito falló. Compruebe la conexión de las fuentes y las cargas. La corriente y la tensión se evalúan por aproximación.",
       "approxTitle": "Verificación eléctrica: aproximada",
       "noSolver": "No se encontró el programa de cálculo (ngspice), por lo que las corrientes y tensiones se evalúan con un cálculo aproximado.",
       "passed": "No se encontraron problemas",
       "nothingToSolve": "Ejecutado el {time}. No hay corrientes ni tensiones que calcular.",
       "notEvaluated": "Verificación eléctrica: sin evaluar",
       "solved": "Verificación eléctrica: calculada",
-      "ranAt": "Ejecutado el {time}."
-    }
+      "ranAt": "Ejecutado el {time}.",
+      "deckFailed": "{reason} La corriente y la tensión se evalúan por aproximación.",
+      "passedChecks": "Ejecutado el {time}. Comprobaciones del plano: {drawing}. Comprobaciones eléctricas: {electrical}. Sin evaluar: 0.",
+      "ranAtChecks": "Ejecutado el {time}. Comprobaciones del plano: {drawing}. Comprobaciones eléctricas: {electrical}.",
+      "nothingToSolveChecks": "Ejecutado el {time}. Comprobaciones del plano: {drawing}. Sin evaluar: 0. No hay corriente ni tensión que calcular."
+    },
+    "severity": {
+      "error": "Errores",
+      "warning": "Advertencias",
+      "info": "Información"
+    },
+    "columns": {
+      "where": "Hoja y zona",
+      "content": "Descripción"
+    },
+    "wholeDrawing": "Todo el plano",
+    "allSheets": "Todas las hojas",
+    "sheetFilter": "Hoja que se muestra",
+    "noneOnSheet": "No hay avisos en esta hoja.",
+    "notByCircuit": "{count} comprobaciones eléctricas no se evaluaron mediante el cálculo del circuito. Se usa una aproximación.",
+    "notByCircuitPartial": "Algunos circuitos no se evaluaron mediante el cálculo del circuito. Se usa una aproximación.",
+    "notByCircuitAll": "Las comprobaciones eléctricas no se evaluaron mediante el cálculo del circuito. Se usa una aproximación.",
+    "close": "Cerrar"
   },
   "ui": {
     "welcome": "W: cable / Supr: eliminar / Cmd+Z: deshacer / F: ajustar hoja",
