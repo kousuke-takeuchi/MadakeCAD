@@ -2208,5 +2208,37 @@
       "sub": "Current {current} · found at startup",
       "later": "Later"
     }
+  },
+  "wireParts": {
+    "ribbonButton": "Tabla de piezas de hilo...",
+    "openLog": "Tabla de piezas de hilo: edición",
+    "savedLog": "Tabla de piezas de hilo: {count} filas guardadas (Cmd+Z para deshacer)",
+    "unchangedLog": "Tabla de piezas de hilo: cerrada sin cambios",
+    "exportedLog": "Tabla de piezas de hilo: escrita en {path}",
+    "title": "Tabla de piezas de hilo",
+    "close": "Cerrar",
+    "caption": "Registre un número de pieza de hilo para cada combinación de color y sección. Un hilo sin número propio aparece en la lista de cableado con el número de esta tabla. El número introducido en el hilo tiene prioridad.",
+    "addRow": "Añadir fila",
+    "importCsv": "Importar CSV...",
+    "exportCsv": "Exportar CSV...",
+    "exportPrompt": "Guardar el CSV en",
+    "color": "Color",
+    "sq": "Sección (sq)",
+    "partNo": "N.º de pieza del hilo",
+    "note": "Nota",
+    "used": "En el plano",
+    "usedYes": "Sí",
+    "deleteRow": "Eliminar fila",
+    "chooseColor": "Elegir color",
+    "empty": "Todavía no hay números de pieza de hilo. Regístrelos con «Añadir fila» o «Importar CSV».",
+    "errColor": "Fila {row}: introduzca un color.",
+    "errSq": "Fila {row}: introduzca una sección mayor que 0.",
+    "errPartNo": "Fila {row}: introduzca un número de pieza de hilo.",
+    "duplicate": "La fila {row} tiene el mismo color y sección que la fila {first}. Se usa el número de la fila {first}.",
+    "imported": "Se importaron {count} filas y se sustituyó la tabla. Pulse «Guardar» para aplicar.",
+    "importFailed": "No se pudo importar el CSV. {reason}",
+    "save": "Guardar",
+    "saving": "Guardando...",
+    "cancel": "Cancelar"
   }
 }

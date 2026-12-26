@@ -210,6 +210,29 @@ async fn post_project_wire_parts_csv(
         .map_err(bad_request)
 }
 
+/// 電線品番表のCSVを読むだけ (適用しない)。画面の表の下書きに読み込むのに使う。
+async fn post_project_wire_parts_parse(
+    Json(body): Json<WirePartsCsvBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let wire_parts = madake_core::wire_parts::parse_wire_parts_csv(&body.csv).map_err(bad_request)?;
+    Ok(Json(serde_json::json!({ "wire_parts": wire_parts })))
+}
+
+#[derive(Deserialize)]
+struct WirePartsExportBody {
+    path: String,
+    wire_parts: Vec<madake_core::WirePart>,
+}
+
+/// 渡された行を電線品番表のCSVに書き出す (保存していない表も書き出せる。図面は変えない)。
+async fn post_export_wire_parts(
+    Json(body): Json<WirePartsExportBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let csv = madake_core::wire_parts::wire_parts_csv_of(&body.wire_parts);
+    std::fs::write(&body.path, madake_core::reports::csv_file_bytes(&csv)).map_err(bad_request)?;
+    Ok(Json(serde_json::json!({ "written": body.path })))
+}
+
 /// 使える開始テンプレートの一覧(同梱+ユーザーの`~/MadakeCAD/templates`)。
 async fn get_templates() -> Json<madake_core::templates::TemplateList> {
     Json(madake_core::templates::list())
@@ -1529,6 +1552,11 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
             "/api/v1/project/wire-parts/csv",
             post(post_project_wire_parts_csv),
         )
+        .route(
+            "/api/v1/project/wire-parts/parse",
+            post(post_project_wire_parts_parse),
+        )
+        .route("/api/v1/export/wire-parts", post(post_export_wire_parts))
         .route("/api/v1/undo", post(post_undo))
         .route("/api/v1/redo", post(post_redo))
         .route("/api/v1/export/svg", post(post_export_svg))

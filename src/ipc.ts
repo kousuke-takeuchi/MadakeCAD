@@ -1541,6 +1541,10 @@ interface Ipc extends RecoveryIpc {
    * 列は 線色・線径sq・電線品番 (+備考)。読めないCSVは理由つきで失敗し、表は変わらない。
    */
   importWirePartsCsv(csv: string): Promise<Patch>;
+  /** 電線品番表のCSVを読むだけ (適用しない)。読めないCSVは行番号つきの理由で失敗する。 */
+  parseWirePartsCsv(csv: string): Promise<WirePart[]>;
+  /** 渡した行を電線品番表のCSVに書き出す (図面は変えない)。 */
+  exportWirePartsCsv(wireParts: WirePart[], path: string): Promise<void>;
   /** PLC I/O図面 (ラダーページ) を生成する (1回の編集 = undo一発)。 */
   generatePlcSheet(
     moduleRef: string,
@@ -1657,6 +1661,9 @@ const tauriIpc: Ipc = {
   importPlcAssignmentsCsv: (moduleRef: string, csv: string) =>
     invoke<Patch>("import_plc_assignments_csv", { moduleRef, csv }),
   importWirePartsCsv: (csv: string) => invoke<Patch>("import_wire_parts_csv", { csv }),
+  parseWirePartsCsv: (csv: string) => invoke<WirePart[]>("parse_wire_parts_csv", { csv }),
+  exportWirePartsCsv: (wireParts: WirePart[], path: string) =>
+    invoke<void>("export_wire_parts_csv", { wireParts, path }),
   generatePlcSheet: (moduleRef, module, options) =>
     invoke<Patch>("generate_plc_sheet", { moduleRef, module, options }),
   exportReport: (kind, format, entityId, path) =>
@@ -1898,6 +1905,19 @@ const httpIpc: Ipc = {
     http<Patch>("/plc/assignments", { method: "PUT", body: JSON.stringify({ assignments }) }),
   importWirePartsCsv: (csv) =>
     http<Patch>("/project/wire-parts/csv", { method: "POST", body: JSON.stringify({ csv }) }),
+  parseWirePartsCsv: async (csv) =>
+    (
+      await http<{ wire_parts: WirePart[] }>("/project/wire-parts/parse", {
+        method: "POST",
+        body: JSON.stringify({ csv }),
+      })
+    ).wire_parts,
+  exportWirePartsCsv: async (wireParts, path) => {
+    await http<{ written: string }>("/export/wire-parts", {
+      method: "POST",
+      body: JSON.stringify({ path, wire_parts: wireParts }),
+    });
+  },
   importPlcAssignmentsCsv: (moduleRef, csv) =>
     http<Patch>("/plc/assignments/import", {
       method: "POST",

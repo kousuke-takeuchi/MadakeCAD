@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5523仕様項目**。
+全6領域・**5542仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2840,6 +2840,7 @@
 - CSVの取り込みはCommandエンジンを通して表全体を置き換え、undo一発で元の表に戻る。 <sub>`importing_a_csv_replaces_the_table_and_undo_restores_it`</sub>
 - 読めないCSVを取り込もうとしても、表は元のままである。 <sub>`a_csv_that_cannot_be_read_leaves_the_table_unchanged`</sub>
 - 先頭にBOMが付くExcelの電線品番表CSVも、BOMが無いCSVと同じように読み込まれる。 <sub>`a_csv_starting_with_a_byte_order_mark_is_read_like_any_other`</sub>
+- プロジェクトに未保存の行の一覧も、プロジェクトの表と同じ列のCSVに書き出せる。 <sub>`rows_that_are_not_in_a_project_are_written_as_the_same_csv`</sub>
 
 ### xref
 
@@ -3171,6 +3172,9 @@
 - 一括実行の最後のコマンドが拒否されると何も適用されない。図面は手つかずで、返答は適用0件と伝える。 <sub>`a_refused_batch_applies_nothing`</sub>
 - 電線品番表のCSVを投げるとプロジェクトの線色+線径の表が埋まり、品番を持たないワイヤでも電線リストに品番が出る。 <sub>`importing_a_wire_part_csv_fills_the_part_number_column_of_the_wire_list`</sub>
 - 読めないCSVは400で拒否され、表は元のままになる。 <sub>`a_malformed_wire_part_csv_is_refused_and_changes_nothing`</sub>
+- 電線品番表のCSVを適用せずに読むと行の一覧が返り、プロジェクトの表と履歴は変わらない。 <sub>`parsing_a_wire_part_csv_returns_the_rows_without_changing_the_project`</sub>
+- 読めないCSVは400で拒否され、理由に行番号が入る。 <sub>`parsing_a_malformed_wire_part_csv_reports_the_line`</sub>
+- 電線品番表の書き出しは、保存済みの表ではなく送った行をExcelで開けるCSVに書き、プロジェクトは変更しない。 <sub>`exporting_wire_parts_writes_the_rows_that_were_sent`</sub>
 
 
 ## AIアシスタント (madake-agent)
@@ -4640,6 +4644,21 @@
 - ワイヤの英語の色名と表の日本語の色名は同じ電線を指す <sub>`wirePartNo`</sub>
 - 線色が空・線径が0のワイヤは引き当てない <sub>`wirePartNo`</sub>
 - 同じ線色+線径の行が2つあるときは先に書いた行が勝つ <sub>`wirePartNo`</sub>
+- ダイアログはプロジェクトの電線品番表を下書きに複製して開き、下書きの編集はプロジェクトを変えない <sub>`wire part table dialog store`</sub>
+- 変更して保存すると、表全体を置き換えるコマンドを1回だけ送って閉じる <sub>`wire part table dialog store`</sub>
+- 内容を変えずに保存すると、コマンドを送らずに閉じる <sub>`wire part table dialog store`</sub>
+- すべての行を削除して保存すると、空の表を送る <sub>`wire part table dialog store`</sub>
+- キャンセルすると変更を破棄し、コマンドを送らない <sub>`wire part table dialog store`</sub>
+- 保存に失敗したら開いたままにして、失敗の理由を持つ <sub>`wire part table dialog store`</sub>
+- 空の線色、0以下や数値でない線径、空の電線品番を行と欄ごとに誤りにする <sub>`wire part table dialog store`</sub>
+- 誤りがあるあいだは保存もCSVの書き出しもしない <sub>`wire part table dialog store`</sub>
+- 色名の言語、前後の空白、大文字小文字だけが違う同じ線径の行は、先の行を指す重複の警告にする <sub>`wire part table dialog store`</sub>
+- 「図面で使用」は、同じ線色と線径の配線が図面にある行に付き、重複する行は先の行だけに付く <sub>`wire part table dialog store`</sub>
+- CSVを読み込むと表の内容が置き換わり、行数を知らせる。コマンドは保存まで送らない <sub>`wire part table dialog store`</sub>
+- 読めないCSVは表を変えず、接頭辞を除いた行番号つきの理由を持つ <sub>`wire part table dialog store`</sub>
+- 表を編集すると、読み込みの知らせを消す <sub>`wire part table dialog store`</sub>
+- CSVの書き出しは、保存していない変更を含む表示中の行を渡す <sub>`wire part table dialog store`</sub>
+- 線色の一覧との照合は、色名の言語、空白、大文字小文字の違いを無視し、一覧に無い色名はどれにも当たらない <sub>`wire part table dialog store`</sub>
 
 ### wireStyle
 

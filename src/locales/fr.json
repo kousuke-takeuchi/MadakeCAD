@@ -2208,5 +2208,37 @@
       "sub": "Current {current} · found at startup",
       "later": "Later"
     }
+  },
+  "wireParts": {
+    "ribbonButton": "Table des références de fil...",
+    "openLog": "Table des références de fil : modification",
+    "savedLog": "Table des références de fil : {count} lignes enregistrées (Cmd+Z pour annuler)",
+    "unchangedLog": "Table des références de fil : fermée sans modification",
+    "exportedLog": "Table des références de fil : écrite dans {path}",
+    "title": "Table des références de fil",
+    "close": "Fermer",
+    "caption": "Enregistrez une référence de fil pour chaque couple couleur et section. Un fil sans référence propre figure dans la liste de câblage avec celle de cette table. Une référence saisie sur le fil est prioritaire.",
+    "addRow": "Ajouter une ligne",
+    "importCsv": "Importer un CSV...",
+    "exportCsv": "Exporter en CSV...",
+    "exportPrompt": "Enregistrer le CSV sous",
+    "color": "Couleur",
+    "sq": "Section (sq)",
+    "partNo": "Réf. du fil",
+    "note": "Remarque",
+    "used": "Dans le plan",
+    "usedYes": "Oui",
+    "deleteRow": "Supprimer la ligne",
+    "chooseColor": "Choisir une couleur",
+    "empty": "Aucune référence de fil n'est encore enregistrée. Utilisez « Ajouter une ligne » ou « Importer un CSV ».",
+    "errColor": "Ligne {row} : saisissez une couleur.",
+    "errSq": "Ligne {row} : saisissez une section supérieure à 0.",
+    "errPartNo": "Ligne {row} : saisissez une référence de fil.",
+    "duplicate": "La ligne {row} a la même couleur et la même section que la ligne {first}. La référence de la ligne {first} est utilisée.",
+    "imported": "{count} lignes importées, la table a été remplacée. Cliquez sur « Enregistrer » pour appliquer.",
+    "importFailed": "Impossible d'importer le CSV. {reason}",
+    "save": "Enregistrer",
+    "saving": "Enregistrement...",
+    "cancel": "Annuler"
   }
 }

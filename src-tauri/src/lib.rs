@@ -734,6 +734,19 @@ fn import_wire_parts_csv(state: State<AppState>, csv: String) -> Result<Patch, S
         .map_err(|e| e.to_string())
 }
 
+/// 電線品番表のCSVを読むだけ (適用しない)。ダイアログの下書きに読み込むのに使う。
+#[tauri::command]
+fn parse_wire_parts_csv(csv: String) -> Result<Vec<madake_core::WirePart>, String> {
+    madake_core::wire_parts::parse_wire_parts_csv(&csv).map_err(|e| e.to_string())
+}
+
+/// 渡された行を電線品番表のCSVに書き出す (図面は変えない)。
+#[tauri::command]
+fn export_wire_parts_csv(wire_parts: Vec<madake_core::WirePart>, path: String) -> Result<(), String> {
+    let csv = madake_core::wire_parts::wire_parts_csv_of(&wire_parts);
+    std::fs::write(path, madake_core::reports::csv_file_bytes(&csv)).map_err(|e| e.to_string())
+}
+
 /// PLC I/O図面 (ラダーページ) を生成する。**1回の編集**なのでundo一発でページごと消える。
 #[tauri::command]
 fn generate_plc_sheet(
@@ -1156,6 +1169,8 @@ pub fn run() {
             set_plc_assignments,
             import_plc_assignments_csv,
             import_wire_parts_csv,
+            parse_wire_parts_csv,
+            export_wire_parts_csv,
             generate_plc_sheet,
             export_bom,
             export_wire_list,

@@ -2208,5 +2208,37 @@
       "sub": "現在 {current} ・ 起動時の確認で見つかりました",
       "later": "後で"
     }
+  },
+  "wireParts": {
+    "ribbonButton": "電線品番表...",
+    "openLog": "電線品番表: 編集を始めます",
+    "savedLog": "電線品番表: {count}行を保存しました (Cmd+Zで元に戻せます)",
+    "unchangedLog": "電線品番表: 変更なしで閉じました",
+    "exportedLog": "電線品番表: {path}に書き出しました",
+    "title": "電線品番表",
+    "close": "閉じる",
+    "caption": "線色と線径の組み合わせごとに電線品番を登録します。品番欄が空の配線は、この表の品番で電線リストに載ります。配線に直接入力した品番は、この表より優先します。",
+    "addRow": "行を追加",
+    "importCsv": "CSVを読み込む...",
+    "exportCsv": "CSVに書き出す...",
+    "exportPrompt": "CSVの保存先",
+    "color": "線色",
+    "sq": "線径 (sq)",
+    "partNo": "電線品番",
+    "note": "備考",
+    "used": "図面で使用",
+    "usedYes": "あり",
+    "deleteRow": "行を削除",
+    "chooseColor": "線色を選択",
+    "empty": "電線品番はまだ登録されていません。「行を追加」か「CSVを読み込む」で登録してください。",
+    "errColor": "{row} 行目: 線色を入力してください。",
+    "errSq": "{row} 行目: 線径は 0 より大きい数値を入力してください。",
+    "errPartNo": "{row} 行目: 電線品番を入力してください。",
+    "duplicate": "{row} 行目は {first} 行目と同じ線色と線径です。電線品番は {first} 行目を使います。",
+    "imported": "{count} 行を読み込み、表の内容を置き換えました。「保存」で確定します。",
+    "importFailed": "CSVを読み込めませんでした。{reason}",
+    "save": "保存",
+    "saving": "保存中...",
+    "cancel": "キャンセル"
   }
 }

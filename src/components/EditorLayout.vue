@@ -15,6 +15,7 @@ import PropertiesPanel from "./PropertiesPanel.vue";
 import RibbonBar from "./RibbonBar.vue";
 import StatusBar from "./StatusBar.vue";
 import RevisionsDialog from "./RevisionsDialog.vue";
+import WirePartsDialog from "./WirePartsDialog.vue";
 import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import SheetPaperDialog from "./SheetPaperDialog.vue";
 import WireNumberDialog from "./WireNumberDialog.vue";
@@ -155,6 +156,7 @@ onBeforeUnmount(() => {
     <SymbolPickerDialog />
     <SettingsDialog />
     <RevisionsDialog />
+    <WirePartsDialog />
     <ProjectInfoDialog />
     <SheetPaperDialog />
     <WireNumberDialog />
