@@ -8,6 +8,7 @@
 //!   PLC入出力表の接続先・盤内配線図・クロスリファレンス表)。
 
 use crate::model::{Entity, EntityId, Project, Sheet, SymbolInstance};
+use crate::symbol::SymbolDef;
 use crate::terminal_chart::{is_terminal_block, TerminalLabels};
 
 impl Project {
@@ -33,17 +34,34 @@ impl Project {
 /// - プラグ・ソケット: 極番号 (`attrs["pole"]`) があればその極番号
 /// - それ以外: ピン番号のまま
 pub fn instance_pin_label(inst: &SymbolInstance, raw_pin: &str) -> String {
-    if is_terminal_block(&inst.symbol_id) {
-        if let Some(def) = crate::symbol::resolve_symbol(&inst.symbol_id) {
-            return TerminalLabels::of(&def, &inst.attrs).display_of(raw_pin);
-        }
+    let def = if is_terminal_block(&inst.symbol_id) { crate::symbol::resolve_symbol(&inst.symbol_id) } else { None };
+    PinLabels::of(inst, def.as_ref()).display(raw_pin)
+}
+
+/// シンボル1個の端子の表記。全部の端子を書くときに、シンボルの定義を端子ごとに引かないためのもの。
+pub(crate) struct PinLabels {
+    block: TerminalLabels,
+    pole: Option<String>,
+}
+
+impl PinLabels {
+    /// `def`は`inst`の定義 (端子台のときだけ使う)。
+    pub(crate) fn of(inst: &SymbolInstance, def: Option<&SymbolDef>) -> Self {
+        let block = match def {
+            Some(def) if is_terminal_block(&inst.symbol_id) => TerminalLabels::of(def, &inst.attrs),
+            _ => TerminalLabels::default(),
+        };
+        let pole = if crate::mate::is_mate_half(&inst.symbol_id) {
+            inst.attrs.get(crate::mate::POLE_ATTR).map(|p| p.trim().to_string()).filter(|p| !p.is_empty())
+        } else {
+            None
+        };
+        Self { block, pole }
     }
-    if matches!(inst.symbol_id.as_str(), "connector_plug" | "connector_socket") {
-        if let Some(pole) = inst.attrs.get(crate::mate::POLE_ATTR).map(|p| p.trim()).filter(|p| !p.is_empty()) {
-            return pole.to_string();
-        }
+
+    pub(crate) fn display(&self, raw_pin: &str) -> String {
+        self.pole.clone().unwrap_or_else(|| self.block.display_of(raw_pin))
     }
-    raw_pin.to_string()
 }
 
 /// シート上のシンボル`entity_id`の端子`raw_pin`の表記 ([`instance_pin_label`])。
@@ -63,10 +81,14 @@ pub fn pin_ref(sheet: &Sheet, entity_id: EntityId, reference: &str, raw_pin: &st
 /// 配線や芯の端に書く端子の名前: `参照記号:端子` ([`pin_ref`])、ポートの接点を運ぶなら `/接点` を添える。
 /// 出力が端の端子を書くときはすべてこれを通す (機器と端子の決め方を変えるときはここだけを変える)。
 pub fn end_ref(sheet: &Sheet, entity_id: EntityId, reference: &str, raw_pin: &str, contact: Option<&str>) -> String {
-    let text = pin_ref(sheet, entity_id, reference, raw_pin);
+    end_text(reference, &pin_label(sheet, entity_id, raw_pin), contact)
+}
+
+/// [`end_ref`] の書き方。`label`は端子の表記。
+pub(crate) fn end_text(reference: &str, label: &str, contact: Option<&str>) -> String {
     match contact {
-        Some(c) => format!("{text}/{c}"),
-        None => text,
+        Some(c) => format!("{reference}:{label}/{c}"),
+        None => format!("{reference}:{label}"),
     }
 }
 

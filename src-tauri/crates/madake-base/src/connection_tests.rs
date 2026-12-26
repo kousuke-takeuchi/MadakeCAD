@@ -402,8 +402,8 @@ fn measure_the_table_of_a_large_drawing() {
     println!("{count} wires, {} connections, {} open: {:?}", t.connections.len(), t.open.len(), start.elapsed());
 }
 
-/// The check reports a connection whose wires differ in colour or size as info, naming both terminals.
-/// 1つの接続の配線で線色や線径が違うと、検証が両端の端子の名前を挙げて情報として知らせる。
+/// The check warns about a connection whose wires differ in colour or size, naming both terminals.
+/// 1つの接続の配線で線色や線径が違うと、検証が両端の端子の名前を挙げて警告する。
 #[test]
 fn the_check_reports_mixed_wires_on_one_connection() {
     let p = project(vec![vec![
@@ -414,7 +414,7 @@ fn the_check_reports_mixed_wires_on_one_connection() {
     ]]);
     let found: Vec<_> = crate::verify::verify_project(&p).into_iter().filter(|d| d.code == CONN_ATTRIBUTE_CONFLICT).collect();
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].severity, crate::diagnostic::Severity::Info);
+    assert_eq!(found[0].severity, crate::diagnostic::Severity::Warning);
     assert!(found[0].message.contains("R1:2") && found[0].message.contains("R2:1"), "{}", found[0].message);
     assert_eq!(found[0].entity_ids.len(), 2);
 }
@@ -434,6 +434,198 @@ fn a_thin_tap_off_a_thick_wire_keeps_its_own_colour_and_size() {
     let data: Vec<(Vec<String>, Vec<f64>)> = t.connections.iter().map(|c| (c.data.colors.clone(), c.data.sqs.clone())).collect();
     assert_eq!(data, [(vec!["black".to_string()], vec![2.0]), (vec!["yellow".to_string()], vec![0.75])]);
     assert!(conflict_diagnostics(&t).is_empty());
+}
+
+/// (接続, 線色, 線径) の一覧。並びは表のまま。
+fn specs(t: &ConnectionTable) -> Vec<(String, Vec<String>, Vec<f64>)> {
+    t.connections
+        .iter()
+        .map(|c| (format!("{}-{}", t.ends[c.ends[0]].text, t.ends[c.ends[1]].text), c.data.colors.clone(), c.data.sqs.clone()))
+        .collect()
+}
+
+/// When the trunk itself changes colour at a branch point, both colours stay on the trunk's connection, so no drawn colour disappears.
+/// 幹の配線が分かれ道で別の色に変わる場合は、幹の接続に両方の色が残り、描いた色が帳票から消えることはない。
+#[test]
+fn a_colour_change_at_a_branch_point_is_not_lost() {
+    let t = connection_table(&project(vec![vec![
+        r("R1", 20.0, 20.0),
+        r("R2", 100.0, 20.0),
+        r("R3", 67.5, 50.0),
+        colored(&[(27.5, 20.0), (60.0, 20.0)], "red", 2.0, None),
+        colored(&[(60.0, 20.0), (92.5, 20.0)], "black", 2.0, None),
+        colored(&[(60.0, 20.0), (60.0, 50.0)], "yellow", 0.75, None),
+    ]]));
+    assert_eq!(
+        specs(&t),
+        [
+            ("R1:2-R2:1".to_string(), vec!["red".to_string(), "black".into()], vec![2.0]),
+            ("R2:1-R3:1".to_string(), vec!["yellow".to_string()], vec![0.75]),
+        ]
+    );
+    assert_eq!(conflict_diagnostics(&t).len(), 1);
+}
+
+/// When the first terminal is the thin tap and the thick wire runs on between two other terminals, each connection has its own size and nothing is reported.
+/// 読み順で最初の端子が細い分岐の側にあり、太い配線が他の2端子の間を通る場合は、それぞれの接続が自分の線径だけを持ち、知らせは出ない。
+#[test]
+fn a_tap_that_comes_first_does_not_take_the_thick_wire() {
+    let t = connection_table(&project(vec![vec![
+        r("R1", 52.5, 20.0),
+        r("R2", 100.0, 50.0),
+        r("R3", 20.0, 50.0),
+        colored(&[(60.0, 20.0), (60.0, 50.0)], "yellow", 0.75, None),
+        colored(&[(27.5, 50.0), (92.5, 50.0)], "black", 2.0, Some(3.0)),
+        junction(60.0, 50.0),
+    ]]));
+    assert_eq!(
+        specs(&t),
+        [
+            ("R1:2-R3:2".to_string(), vec!["yellow".to_string()], vec![0.75]),
+            ("R2:1-R3:2".to_string(), vec!["black".to_string()], vec![2.0]),
+        ]
+    );
+    assert_eq!(t.connections[1].data.length_m, Some(3.0));
+    assert!(conflict_diagnostics(&t).is_empty());
+}
+
+/// The same colour written in Japanese and in English is one colour, not a difference.
+/// 同じ線色を日本語と英語で書いた配線は、線色の食い違いに数えない。
+#[test]
+fn one_colour_written_in_two_languages_is_not_a_conflict() {
+    let t = connection_table(&project(vec![vec![
+        r("R1", 20.0, 20.0),
+        r("R2", 60.0, 20.0),
+        colored(&[(27.5, 20.0), (40.0, 20.0)], "red", 0.5, None),
+        colored(&[(40.0, 20.0), (52.5, 20.0)], "赤", 0.5, None),
+    ]]));
+    assert_eq!(t.connections[0].data.colors, ["red"]);
+    assert!(conflict_diagnostics(&t).is_empty());
+}
+
+/// A cable core has two ends, so when its breakout wire branches to two terminals, only one connection is the core and the other joins the two terminals.
+/// ケーブルの芯の端は2つなので、分岐の配線の先が2つの端子に分かれていても、芯の接続は1件だけで、もう1件はその2つの端子をつなぐ。
+#[test]
+fn a_core_is_never_on_two_connections() {
+    // R1:2 (27.5,20) → 分かれ道 (40,20) → 芯 → J1:1、分かれ道から R2:1 (40,60)
+    for core_first in [false, true] {
+        let j = connector(1, "J1", 150.0, 20.0, true);
+        let id = j.id;
+        let stub = wire(&[(40.0, 20.0), (50.0, 20.0)]);
+        let stub_id = stub.id;
+        let mut cable = run_cable("W1", 0.2, vec![core("1", "red", CoreEnd::Wire { wire: stub_id }, pin_end(id, "1"))]);
+        if let Entity::Cable(c) = &mut cable {
+            c.run = vec![Point::new(51.0, 20.0), Point::new(140.0, 20.0)];
+        }
+        // 分岐の向きを変えて、芯を先にたどる場合と後にたどる場合の両方を調べる
+        let start = if core_first { r("R1", 20.0, 20.0) } else { r("R1", 32.5, 10.0) };
+        let first = if core_first { w(&[(27.5, 20.0), (40.0, 20.0)]) } else { w(&[(40.0, 10.0), (40.0, 20.0)]) };
+        let t = connection_table(&project(vec![vec![
+            start,
+            first,
+            r("R2", 47.5, 60.0),
+            w(&[(40.0, 20.0), (40.0, 60.0)]),
+            Entity::Wire(stub),
+            Entity::Symbol(j),
+            cable,
+        ]]));
+        let with_core: Vec<_> = t.connections.iter().filter(|c| !c.data.cores.is_empty()).collect();
+        assert_eq!((t.connections.len(), with_core.len()), (2, 1), "{:?}", specs(&t));
+        assert_eq!(pairs(&t, |c| c.conductor == Conductor::Core).len(), 1);
+        assert!(wires(&t).contains(&"R1:2-R2:1".to_string()), "{:?}", wires(&t));
+    }
+}
+
+/// Drawn wires are followed before labels, so the terminals of a sheet are joined to each other and only one connection crosses to the next sheet.
+/// ラベルより描いた配線を先にたどるので、シートの端子は同じシートの中でつながり、次のシートへ渡る接続は1件だけになる。
+#[test]
+fn a_label_to_another_sheet_comes_after_the_drawn_wires() {
+    let t = connection_table(&project(vec![
+        vec![
+            r("R1", 20.0, 20.0),
+            w(&[(27.5, 20.0), (92.5, 20.0)]),
+            label("P24", 80.0, 20.0),
+            r("R2", 100.0, 20.0),
+            w(&[(60.0, 20.0), (60.0, 50.0)]),
+            junction(60.0, 20.0),
+            r("R3", 67.5, 50.0),
+        ],
+        vec![r("R4", 60.0, 20.0), label("P24", 52.5, 20.0)],
+    ]));
+    let across = t.connections.iter().filter(|c| t.ends[c.ends[0]].sheet != t.ends[c.ends[1]].sheet).count();
+    assert_eq!((t.connections.len(), across), (3, 1), "{:?}", wires(&t));
+}
+
+/// A wire that is already on a connection is not listed again when another dangling wire is drawn from its loose end.
+/// すでに接続に使われている配線は、その余った端から別の配線が宙に伸びていても、もう一度は出ない。
+#[test]
+fn a_wire_on_a_connection_is_not_listed_as_open_too() {
+    let t = connection_table(&project(vec![vec![
+        r("R1", 20.0, 20.0),
+        r("R2", 67.5, 50.0),
+        colored(&[(27.5, 20.0), (80.0, 20.0)], "red", 0.5, None),
+        w(&[(60.0, 20.0), (60.0, 50.0)]),
+        junction(60.0, 20.0),
+        colored(&[(80.0, 20.0), (80.0, 40.0)], "blue", 0.5, None),
+    ]]));
+    assert_eq!(wires(&t), ["R1:2-R2:1"]);
+    let open: Vec<_> = t.open.iter().map(|o| o.data.colors.clone()).collect();
+    assert_eq!(open, [["blue"]]);
+}
+
+/// A dangling wire drawn from the middle of another wire names the nearest terminal of that wire, so the row can be found on the drawing.
+/// 別の配線の途中から出て、どこにも着かない配線は、つながっている一番近い端子の名前が付き、図面で探せる。
+#[test]
+fn a_dangling_branch_names_the_nearest_terminal() {
+    let t = connection_table(&project(vec![vec![
+        r("R1", 20.0, 20.0),
+        r("R2", 100.0, 20.0),
+        w(&[(27.5, 20.0), (92.5, 20.0)]),
+        w(&[(60.0, 20.0), (60.0, 50.0)]),
+        junction(60.0, 20.0),
+    ]]));
+    assert_eq!(t.open.len(), 1);
+    assert_eq!(t.open[0].ends.iter().map(|&e| t.ends[e].text.as_str()).collect::<Vec<_>>(), ["R1:2"]);
+}
+
+/// A plug and its socket stay two nets, and the table links them pole by pole with an internal connection that is not a wire.
+/// かみ合うプラグとソケットは別のネットのままで、表は極ごとに、配線ではない内部の接続で2つを結ぶ。
+#[test]
+fn mated_connectors_are_linked_pole_by_pole() {
+    let mut a = connector(2, "J1", 50.0, 50.0, false);
+    a.attrs.insert("mates_with".into(), "J2".into());
+    let mut b = connector(2, "J2", 100.0, 50.0, true);
+    b.attrs.insert("mates_with".into(), "J1".into());
+    let t = connection_table(&project(vec![vec![Entity::Symbol(a)], vec![Entity::Symbol(b)]]));
+    assert_eq!(pairs(&t, |c| c.conductor == Conductor::Internal), ["J1:1-J2:1", "J1:2-J2:2"]);
+    assert!(wires(&t).is_empty());
+    let entity = t.ends[0].entity;
+    assert!(t.at(entity, "1", None).is_empty(), "帳票の接続先には出ない");
+}
+
+/// The table names the same connections with the same wires when every part and wire has another internal id.
+/// 部品や配線の内部のidがすべて変わっても、接続の組み合わせと配線の割り当ては変わらない。
+#[test]
+fn the_table_does_not_depend_on_internal_ids() {
+    let rows: BTreeSet<Vec<Vec<String>>> = (0..24)
+        .map(|_| {
+            crate::reports::wire_list_rows(&project(vec![vec![
+                r("R1", 20.0, 20.0),
+                r("R2", 60.0, 20.0),
+                // 同じ2端子の間に、長さの同じ配線が2本 (上回りと下回り)
+                colored(&[(27.5, 20.0), (27.5, 10.0), (52.5, 10.0), (52.5, 20.0)], "red", 0.5, None),
+                colored(&[(27.5, 20.0), (27.5, 30.0), (52.5, 30.0), (52.5, 20.0)], "blue", 0.75, None),
+                // 1つの点に2つのラベル
+                label("B", 40.0, 10.0),
+                label("A", 40.0, 10.0),
+                r("R3", 20.0, 60.0),
+                label("A", 27.5, 60.0),
+                r("R4", 60.0, 60.0),
+                label("B", 67.5, 60.0),
+            ]]))
+        })
+        .collect();
+    assert_eq!(rows.len(), 1, "{rows:?}");
 }
 
 /// 端子1つから見た接続 ([`ConnectionTable::at`])。端子台チャート・PLC・盤内配線図が使う。
@@ -718,7 +910,7 @@ fn every_net_of_random_drawings_is_spanned_exactly_once() {
             for i in 0..6 {
                 e.push(r(&format!("R{s}_{i}"), 20.0 + 20.0 * (i % 3) as f64, 20.0 + 10.0 * (i / 3) as f64));
             }
-            let mut point = |next: &mut dyn FnMut(u64) -> u64| (12.5 + 2.5 * next(24) as f64, 20.0 + 5.0 * next(4) as f64);
+            let point = |next: &mut dyn FnMut(u64) -> u64| (12.5 + 2.5 * next(24) as f64, 20.0 + 5.0 * next(4) as f64);
             for _ in 0..(3 + next(8)) {
                 let (a, b) = (point(&mut next), point(&mut next));
                 if a != b {
@@ -778,4 +970,185 @@ fn every_net_of_random_drawings_is_spanned_exactly_once() {
         }
     }
     assert!(total > 400, "ほとんどの図に接続が無ければ、何も確かめていない: {total}");
+}
+
+/// ランダムな図1枚分。`seed`が同じなら、内部のidだけが違う同じ図になる。
+/// 部品 (抵抗、渡り付きの端子台、接地の印)、色がすべて違う配線、ラベル、区間ケーブル、定義線ケーブルを置く。
+fn random_drawing(seed: u64) -> Project {
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut next = move |n: u64| {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (state >> 33) % n
+    };
+    let mut sheets = Vec::new();
+    let mut colors = 0;
+    for s in 0..2 {
+        let mut e = Vec::new();
+        let mut parts: Vec<EntityId> = Vec::new();
+        for i in 0..4 {
+            let part = r(&format!("R{s}_{i}"), 20.0 + 40.0 * (i % 2) as f64, 20.0 + 15.0 * (i / 2) as f64);
+            parts.push(part.id());
+            e.push(part);
+        }
+        let mut tb = symbol("terminal_block_3p", &format!("TB{s}"), 40.0, 25.0);
+        tb.attrs.insert("jumpers".into(), ["", "1-2", "1-2,2-3"][next(3) as usize].into());
+        e.push(Entity::Symbol(tb));
+        let point = |next: &mut dyn FnMut(u64) -> u64| (12.5 + 2.5 * next(24) as f64, 20.0 + 5.0 * next(4) as f64);
+        if next(2) == 0 {
+            let p = point(&mut next);
+            // 接地の部品か、値「GND」がネット名になる電源の印
+            let mut mark = if next(2) == 0 { symbol("ground", &format!("E{s}"), p.0, p.1) } else { symbol("power_rail", "", p.0, p.1) };
+            mark.value = "GND".into();
+            e.push(Entity::Symbol(mark));
+        }
+        let mut drawn: Vec<EntityId> = Vec::new();
+        for _ in 0..(3 + next(7)) {
+            let (a, b) = (point(&mut next), point(&mut next));
+            if a != b {
+                let mid = (b.0, a.1);
+                colors += 1;
+                let points = if mid == a || mid == b { vec![a, b] } else { vec![a, mid, b] };
+                let x = colored(&points, &format!("c{colors}"), 0.5, None);
+                drawn.push(x.id());
+                e.push(x);
+            }
+        }
+        for _ in 0..next(4) {
+            let p = point(&mut next);
+            e.push(junction(p.0, p.1));
+        }
+        for _ in 0..next(4) {
+            let p = point(&mut next);
+            e.push(label(["A", "B", "GND"][next(3) as usize], p.0, p.1));
+        }
+        // 区間ケーブル: 芯1は部品の端子から部品の端子へ、芯2は分岐の配線から部品の端子へ
+        if next(2) == 0 {
+            let mut cores = vec![core("1", "", pin_end(parts[0], "1"), pin_end(parts[3], "2"))];
+            if let Some(&stub) = drawn.first() {
+                cores.push(core("2", "", CoreEnd::Wire { wire: stub }, pin_end(parts[2], "1")));
+            }
+            e.push(run_cable(&format!("W{s}"), 0.0, cores));
+        }
+        // 定義線ケーブル: 描いた配線が芯
+        if next(2) == 0 && drawn.len() > 2 {
+            let cores = drawn[1..3]
+                .iter()
+                .enumerate()
+                .map(|(i, &wire)| CableCore { core: (i + 1).to_string(), wire: Some(wire), ..Default::default() })
+                .collect::<Vec<_>>();
+            e.push(Entity::Cable(Cable {
+                id: Uuid::new_v4(),
+                reference: format!("D{s}"),
+                part_no: String::new(),
+                core_count: cores.len(),
+                sq: 0.0,
+                points: vec![Point::new(0.0, 0.0), Point::new(0.0, 5.0)],
+                cores,
+                shield: None,
+                length_m: None,
+                run: Vec::new(),
+            }));
+        }
+        sheets.push(e);
+    }
+    project(sheets)
+}
+
+/// On many random drawings with strips, jumpers, ground marks, labels and both kinds of cables, the terminals joined by the table are exactly the nets of the drawing, without a loop, and every wire colour and every core is listed.
+/// 端子台、渡り、接地の印、ラベル、2種類のケーブルがあるランダムな図でも、接続の表でつながる端子は図面のネットとちょうど一致し、輪はなく、どの線色も芯も必ず出る。
+#[test]
+fn random_drawings_with_strips_and_cables_match_the_nets() {
+    let (mut jumpers, mut cores, mut wired) = (0, 0, 0);
+    for case in 0..400 {
+        let p = random_drawing(case);
+        let t = connection_table(&p);
+        fn find(g: &[usize], mut i: usize) -> usize {
+            while g[i] != i {
+                i = g[i];
+            }
+            i
+        }
+        // 配線・芯・重なりの接続だけの木と、渡りと端子の左右も含めた、電気的なまとまり
+        let mut tree: Vec<usize> = (0..t.ends.len()).collect();
+        let mut net: Vec<usize> = (0..t.ends.len()).collect();
+        for c in &t.connections {
+            if c.conductor == Conductor::Jumper {
+                jumpers += 1;
+            } else {
+                let (a, b) = (find(&tree, c.ends[0]), find(&tree, c.ends[1]));
+                assert_ne!(a, b, "case {case}: {} - {} closes a loop", t.ends[c.ends[0]].text, t.ends[c.ends[1]].text);
+                tree[a] = b;
+                wired += 1;
+            }
+            let (a, b) = (find(&net, c.ends[0]), find(&net, c.ends[1]));
+            net[a] = b;
+        }
+        for i in 0..t.ends.len() {
+            for j in 0..i {
+                if t.ends[i].key.same_terminal(&t.ends[j].key) {
+                    let (a, b) = (find(&net, i), find(&net, j));
+                    net[a] = b;
+                }
+            }
+        }
+        // 渡りだけで配線の無い端子台の端子は、図面のネットには出ない
+        let joined = |g: &BTreeSet<String>| g.len() > 1 && g.iter().any(|x| x.split(':').next() != g.first().and_then(|f| f.split(':').next()));
+        // 図面のネット (接続の表とは別の実装) の端子の組と、過不足なく一致する
+        let expected: BTreeSet<BTreeSet<String>> = crate::netlist::extract_netlist_project(&p)
+            .nets
+            .iter()
+            .map(|n| {
+                // 参照記号の無い電源の印は、名前であって端子ではない
+                let pins = n.members.iter().flat_map(|m| &m.net.pins).filter(|x| !x.reference.is_empty());
+                pins.map(|x| format!("{}:{}", x.reference, x.pin)).collect()
+            })
+            .filter(joined)
+            .collect();
+        let mut groups: std::collections::BTreeMap<usize, BTreeSet<String>> = Default::default();
+        for (i, e) in t.ends.iter().enumerate() {
+            groups.entry(find(&net, i)).or_default().insert(e.text.clone());
+        }
+        let found: BTreeSet<BTreeSet<String>> = groups.into_values().filter(joined).collect();
+        assert_eq!(found, expected, "case {case}");
+
+        // 区間ケーブルの芯はちょうど1回、線色 (配線ごとに違う) は1回以上出る。芯の接続の分岐の配線は、芯の値が優先
+        let data = || t.connections.iter().map(|c| &c.data).chain(t.open.iter().map(|o| &o.data));
+        for entity in p.sheets.iter().flat_map(|s| s.entities.values()) {
+            match entity {
+                Entity::Cable(c) => {
+                    for k in &c.cores {
+                        let name = format!("{}/{}", c.reference, k.core);
+                        let count = data().filter(|d| d.cores.contains(&name)).count();
+                        // 配線を芯にする定義線ケーブルは、配線が端子の上を通ると接続ごとに芯の名前が出る
+                        let ok = if k.wire.is_some() { count >= 1 } else { count == 1 };
+                        assert!(ok, "case {case}: core {name} on {count} rows");
+                        cores += 1;
+                    }
+                }
+                Entity::Wire(w) => {
+                    assert!(data().any(|d| d.colors.contains(&w.color)), "case {case}: colour {} is nowhere", w.color);
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(jumpers > 100 && cores > 200 && wired > 1000, "調べた接続が少なすぎる: {jumpers} {cores} {wired}");
+}
+
+/// The wire list stays the same when all internal ids change, when the drawing is saved and opened again, and when an unrelated part is added or moved.
+/// 内部のidがすべて変わっても、図面を保存して開き直しても、関係のない部品を足したり動かしたりしても、電線リストは変わらない。
+#[test]
+fn the_wire_list_of_random_drawings_is_stable() {
+    for case in 0..150 {
+        let p = random_drawing(case);
+        let rows = crate::reports::wire_list_rows(&p);
+        assert_eq!(crate::reports::wire_list_rows(&random_drawing(case)), rows, "case {case}: ids");
+        let text = serde_json::to_string(&p).unwrap();
+        assert_eq!(crate::reports::wire_list_rows(&serde_json::from_str(&text).unwrap()), rows, "case {case}: reopened");
+        for x in [300.0, 5.0] {
+            let mut moved = p.clone();
+            insert(&mut moved.sheets[0], r("A0", x + 7.5, 5.0));
+            assert_eq!(crate::reports::wire_list_rows(&moved), rows, "case {case}: unrelated part");
+        }
+    }
 }
