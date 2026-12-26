@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5532 specification clauses** across 6 areas.
+**5536 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5460,6 +5460,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - switches without saving when the user chooses not to save <sub>`PLC I/O editor with unsaved changes`</sub>
 - stays on the current module with its edits when the user cancels switching <sub>`PLC I/O editor with unsaved changes`</sub>
 - switches modules without asking when nothing was edited <sub>`PLC I/O editor with unsaved changes`</sub>
+- asks whether to save before importing a CSV over unsaved input <sub>`PLC I/O CSV import with unsaved changes`</sub>
+- saves the input and then imports when the user chooses to save <sub>`PLC I/O CSV import with unsaved changes`</sub>
+- does not import and keeps the input when the user cancels <sub>`PLC I/O CSV import with unsaved changes`</sub>
+- imports without asking when nothing was edited <sub>`PLC I/O CSV import with unsaved changes`</sub>
 
 ### Project file (open / save / recent files)
 

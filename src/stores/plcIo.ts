@@ -428,6 +428,15 @@ export const usePlcIoStore = defineStore("plcIo", {
       return true;
     },
 
+    /**
+     * 利用者の操作でCSVを読み込む (未保存の編集があれば確認する)。
+     * 戻り値=`importCsv`の結果。確認で操作をやめたときはnull。
+     */
+    async requestImportCsv(csv: string): Promise<boolean | null> {
+      if (!(await this.confirmLeave())) return null;
+      return this.importCsv(csv);
+    },
+
     /** 生成設定ダイアログを開く。プロジェクトに保存した設定があればそれを初期値にする。 */
     openGenerate() {
       this.error = null;

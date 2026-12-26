@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5532仕様項目**。
+全6領域・**5536仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5460,6 +5460,10 @@
 - モジュールの切り替えで「保存しない」を選ぶと、何も保存せずに切り替える <sub>`PLC I/O editor with unsaved changes`</sub>
 - モジュールの切り替えで「キャンセル」を選ぶと、元のモジュールと入力した内容が残る <sub>`PLC I/O editor with unsaved changes`</sub>
 - 編集していなければ、確認せずにそのままモジュールを切り替える <sub>`PLC I/O editor with unsaved changes`</sub>
+- 保存していない入力があるときは、CSVを読み込む前に保存するかを確認する <sub>`PLC I/O CSV import with unsaved changes`</sub>
+- CSVの読み込みの確認で「保存」を選ぶと、入力を保存してから読み込む <sub>`PLC I/O CSV import with unsaved changes`</sub>
+- CSVの読み込みの確認でキャンセルすると、読み込まず、入力した内容が残る <sub>`PLC I/O CSV import with unsaved changes`</sub>
+- 保存していない入力がなければ、確認せずにCSVを読み込む <sub>`PLC I/O CSV import with unsaved changes`</sub>
 
 ### プロジェクトファイル (開く/保存/最近使ったファイル)
 
