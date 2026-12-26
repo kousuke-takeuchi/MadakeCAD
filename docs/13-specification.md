@@ -1414,7 +1414,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - The exported SVG contains the JIS frame, the title block text, wires and reference designators. <sub>`svg_contains_frame_wire_and_symbol`</sub>
 - The connector contact is drawn as a circle of radius 1 mm with its designator and pole number, and a power rail prints its value (the net name) next to the bar; neither prints the other's text. <sub>`svg_draws_the_connector_contact_and_the_power_rail`</sub>
-- Writes one SVG with every drawing-aid symbol for a visual check (run by hand: cargo test -p madake-core draws_every_drawing_aid -- --ignored). <sub>`draws_every_drawing_aid_symbol_for_a_proof_image`</sub>
+- Writes one SVG with every drawing-aid symbol for a visual check (run by hand: cargo test -p madake-base draws_every_drawing_aid -- --ignored). <sub>`draws_every_drawing_aid_symbol_for_a_proof_image`</sub>
 - A block symbol is drawn with its outline, its pin numbers and its pin names, taken from the instance attributes. <sub>`svg_draws_block_outline_with_pin_numbers_and_names`</sub>
 - Regression test for Task 5 (already passes): a plug's black insert is drawn as one more black-filled polygon than the same block without the connector, so PDF and PNG, which are made from this SVG, show it too. <sub>`svg_draws_a_plug_insert_as_a_black_polygon`</sub>
 - A revision table with its own columns prints the template's header words and each revision field in its column, with the row height the table states. <sub>`a_configured_revision_table_prints_its_own_columns`</sub>
