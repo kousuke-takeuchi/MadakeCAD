@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5541仕様項目**。
+全6領域・**5542仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -797,6 +797,7 @@
 - 同じ名前のネットラベルを置いた端子は、どのシートにも配線がなくてもつながり、クロスリファレンス表にもそのネットが載ります。 <sub>`labels_join_terminals_across_sheets_without_any_wire`</sub>
 - 1枚のシートで、配線のない2つの端子に同じネットラベルを置くと、1つのネットになります。ほかのネットの名前は変わりません。 <sub>`labels_join_unwired_terminals_of_one_sheet`</sub>
 - 配線のない端子1つだけに置いたラベルと、機器のない電源の印は、つなぐ相手がないのでネットになりません。 <sub>`a_lone_label_and_lone_power_marks_form_no_net`</sub>
+- 渡りでつながった端子に置いたラベルに相手がなければネットにならず、端子は未接続と指摘されます。別のシートに相手があれば、渡りの端子もすべてつながります。 <sub>`a_lone_label_on_jumpered_terminals_forms_no_net`</sub>
 - ポートのネットのラベル名を、別のシートの配線のない端子に置いたときも、シートがつながらないと警告します。 <sub>`a_port_label_on_an_unwired_terminal_is_warned`</sub>
 - シート1枚だけの検証でも、配線のない渡りの端子に置いたラベルを含めて、1つのネットにある違うラベルを指摘します。 <sub>`a_label_conflict_through_a_jumper_is_reported_for_one_sheet`</sub>
 - プロジェクトの検証では、ラベルで別のシートの端子とつながる端子を未接続と指摘しません。相手のないラベルを置いた端子は、今までどおり指摘します。 <sub>`a_terminal_joined_by_a_label_to_another_sheet_is_not_reported_as_unconnected`</sub>
