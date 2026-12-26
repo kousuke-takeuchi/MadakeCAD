@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5775 specification clauses** across 6 areas.
+**5795 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -827,6 +827,24 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net made only of stacked pins is numbered after the wired nets, so their automatic names do not change. <sub>`a_stacked_pin_net_is_named_after_the_wired_nets`</sub>
 - A net label placed on stacked pins gives the net its name. <sub>`a_label_on_stacked_pins_names_the_net`</sub>
 - Stacked pins give the same pins per net as the same drawing with a zero-length wire, in every kind of netlist. <sub>`stacked_pins_need_no_zero_length_wire`</sub>
+- A terminal that only has a net label on it, with no wire, belongs to the project net of that name, together with the parts on other sheets. <sub>`a_label_on_an_unwired_pin_joins_the_net_across_sheets`</sub>
+- The net cross-reference table lists a terminal that only has a net label on it, with its sheet. <sub>`the_cross_reference_table_lists_a_pin_that_only_has_a_label`</sub>
+- The wire list follows a label to the terminal on another sheet that only has that label on it. <sub>`the_wire_list_reaches_a_pin_that_only_has_a_label`</sub>
+- A net label on a jumpered terminal names the whole jumpered net on the other sheets too, not only on its own sheet. <sub>`a_label_on_a_jumpered_terminal_joins_across_sheets`</sub>
+- Two different labels on one net are reported even when one of them sits on a terminal that no wire reaches. <sub>`a_label_conflict_through_a_jumper_is_reported_for_the_project`</sub>
+- Wire numbers that differ on two sheets are reported when the sheets are joined by a label on a jumpered terminal. <sub>`wire_numbers_are_compared_through_a_label_on_a_jumpered_terminal`</sub>
+- A label of a USB port net placed on a jumpered terminal of another sheet gets the warning that the sheets are not connected. <sub>`a_port_label_on_a_jumpered_terminal_is_warned`</sub>
+- Terminals with the same net label are joined even when no wire is drawn on any sheet, and the cross-reference table lists that net. <sub>`labels_join_terminals_across_sheets_without_any_wire`</sub>
+- Two terminals of one sheet that have the same net label and no wire form a net; the names of the other nets stay the same. <sub>`labels_join_unwired_terminals_of_one_sheet`</sub>
+- A label on a single unwired terminal, and power marks with no device, connect nothing and form no net. <sub>`a_lone_label_and_lone_power_marks_form_no_net`</sub>
+- A label with no partner on jumpered terminals forms no net, so the terminals are still reported as unconnected; a partner on another sheet joins them all. <sub>`a_lone_label_on_jumpered_terminals_forms_no_net`</sub>
+- A label of a USB port net placed on a terminal without a wire on another sheet gets the same warning that the sheets are not connected. <sub>`a_port_label_on_an_unwired_terminal_is_warned`</sub>
+- Checking one sheet alone reports two different labels on one net also when a label sits on a jumpered terminal without a wire. <sub>`a_label_conflict_through_a_jumper_is_reported_for_one_sheet`</sub>
+- Checking the project does not call a terminal unconnected when its label joins it to a terminal of another sheet; a label with no partner is still reported. <sub>`a_terminal_joined_by_a_label_to_another_sheet_is_not_reported_as_unconnected`</sub>
+- A project net holds every net of each sheet exactly as the netlist of that sheet lists it. <sub>`the_netlist_of_a_sheet_is_a_view_of_the_project_netlist`</sub>
+- A terminal jumper and a cable core keep their terminals in one net of the project netlist. <sub>`jumpers_and_cable_cores_join_in_the_project_netlist`</sub>
+- Points less than 0.01 mm apart are the same point for wire ends, pins and labels; points 0.02 mm apart are not connected. <sub>`wire_ends_pins_and_labels_share_one_tolerance`</sub>
+- A wire that ends in the middle of another wire is not joined to it without a junction dot. <sub>`a_wire_ending_on_the_middle_of_a_wire_does_not_join`</sub>
 
 ### ngspice runner
 
@@ -1408,6 +1426,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A series circuit with its switch operated converts to a SPICE deck: one voltage source, ground at the battery minus pin, one resistor per wire (rho*L/A) plus component bridges, and a current source that draws the load's current_a. <sub>`series_circuit_builds_deck_with_source_ground_and_resistors`</sub>
 - A junction resting mid-wire splits that wire's resistance proportionally to the geometric length on each side. <sub>`junction_splits_wire_resistance_proportionally`</sub>
 - Same-named net labels in different places are one node, with no resistance between them. <sub>`same_name_labels_are_one_node`</sub>
+- Spaces around a label name do not make another net: " P24 " and "P24" are one node, as in the netlist. <sub>`spaces_around_a_label_name_do_not_split_the_node`</sub>
 - Forty 1 A lamps connected through net labels each see the full source voltage, however many labels there are. <sub>`many_labelled_loads_see_the_source_voltage`</sub>
 - Two batteries joined in parallel by labels placed directly on their terminals are still calculated. <sub>`batteries_in_parallel_through_labels_are_solved`</sub>
 - A wire whose two ends carry the same net label is short-circuited by the label and does not stop the calculation. <sub>`a_wire_between_two_labels_of_one_name_is_harmless`</sub>
@@ -2485,6 +2504,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### draft
 
+- Reading the source drawing for a draft also takes a pin of another sheet that only has a net label on it. <sub>`the_source_nets_include_a_pin_that_only_has_a_label`</sub>
 - Rebuilds the draft fixture file; ignored by default and run by hand only. <sub>`write_the_draft_fixture`</sub>
 - A blank planned name is refused. <sub>`a_blank_planned_name_is_refused`</sub>
 - The same planned name twice (ignoring surrounding spaces) is refused and the message names it. <sub>`a_duplicate_planned_name_is_refused`</sub>
