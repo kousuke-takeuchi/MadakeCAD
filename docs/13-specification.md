@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5962 specification clauses** across 6 areas.
+**5963 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2979,6 +2979,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Reports as drawing sheets
 
+- The chart, its drawing page and the connection diagram of one strip show a terminal on another sheet that is joined only by a label. <sub>`one_strip_reports_follow_labels_to_other_sheets`</sub>
 - A report page is an A4 landscape sheet with the JIS frame, the report title and a title block carrying project name, date and page number. <sub>`report_page_has_frame_title_and_title_block`</sub>
 - Every column header and every cell of the data rows is drawn on the page. <sub>`report_page_draws_headers_and_all_cells`</sub>
 - A table with no rows still produces exactly one page showing the column headers. <sub>`report_page_with_no_rows_still_shows_headers`</sub>

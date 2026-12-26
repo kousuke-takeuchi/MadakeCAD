@@ -15,7 +15,7 @@ use crate::report_sheet::{
     ReportMeta, REPORT_PAPER,
 };
 use madake_base::svg::{line_el, rect_el, text_el, CELL_PAD, FRAME_MARGIN, FRAME_STROKE};
-use madake_base::terminal_chart::{terminal_block_ids, terminal_chart, terminal_sort_key, TerminalRow};
+use madake_base::terminal_chart::{terminal_block_ids, terminal_chart_in_project, terminal_sort_key, ProjectCharts, TerminalChart, TerminalRow};
 
 /// 端子箱の幅 (mm)。
 const BOX_W: f64 = 24.0;
@@ -230,13 +230,10 @@ impl Side {
 /// [`terminals_per_page`] ごとに分け、ページ表題に端子の範囲を書く。
 /// `tb_id` が端子台シンボルでなければ1ページも返さない。
 pub fn terminal_diagram_svg(project: &Project, tb_id: EntityId) -> Vec<String> {
-    let Some(chart) = project
-        .sheets
-        .iter()
-        .find_map(|s| terminal_chart(s, tb_id))
-    else {
-        return Vec::new();
-    };
+    terminal_chart_in_project(project, tb_id).map(|chart| diagram_pages(project, chart)).unwrap_or_default()
+}
+
+fn diagram_pages(project: &Project, chart: TerminalChart) -> Vec<String> {
     let meta = ReportMeta::from_project(project);
     let base = format!("{} {}", ReportKind::TerminalDiagram.title(), chart.reference);
     let per_page = terminals_per_page();
@@ -296,8 +293,10 @@ pub fn terminal_diagrams_svg(project: &Project) -> Vec<String> {
         out.push_str("</svg>\n");
         return vec![out];
     }
+    let charts = ProjectCharts::new(project);
     ids.into_iter()
-        .flat_map(|id| terminal_diagram_svg(project, id))
+        .filter_map(|id| charts.chart(id))
+        .flat_map(|chart| diagram_pages(project, chart))
         .collect()
 }
 

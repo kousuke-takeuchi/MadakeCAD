@@ -1512,9 +1512,15 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
 
 /// 端子台チャートのCSV。見出しは [`TERMINAL_CHART_COLUMNS`]。端子台以外を指すと空文字。
 pub fn terminal_chart_csv(sheet: &Sheet, tb_id: EntityId) -> String {
-    let Some(chart) = terminal_chart(sheet, tb_id) else {
-        return String::new();
-    };
+    terminal_chart(sheet, tb_id).map(chart_csv).unwrap_or_default()
+}
+
+/// [`terminal_chart_csv`] を、プロジェクト全体の接続の表で作る (他のシートのラベルの先も出る)。
+pub fn terminal_chart_csv_in_project(project: &Project, tb_id: EntityId) -> String {
+    terminal_chart_in_project(project, tb_id).map(chart_csv).unwrap_or_default()
+}
+
+fn chart_csv(chart: TerminalChart) -> String {
     let mut out = TERMINAL_CHART_COLUMNS.join(",");
     out.push('\n');
     for row in chart.cells() {
@@ -1624,6 +1630,9 @@ pub fn check_terminal_block(sheet: &Sheet, tb_id: EntityId) -> Vec<Diagnostic> {
 ///
 /// 並びは参照記号の自然順 (TB2はTB10の前) → 端子番号の自然順 (番号を持たない指定の指摘が先)。
 pub fn terminal_check_messages(project: &Project) -> Vec<TerminalCheckMessage> {
+    if project.real_sheets().all(|sheet| terminal_blocks(sheet).is_empty()) {
+        return Vec::new();
+    }
     let charts = ProjectCharts::new(project);
     let mut out: Vec<TerminalCheckMessage> = project
         .real_sheets()

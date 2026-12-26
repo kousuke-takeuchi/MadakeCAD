@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5962仕様項目**。
+全6領域・**5963仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2979,6 +2979,7 @@
 
 ### 帳票の図面シート化
 
+- 端子台1台の端子台チャート (CSVと図面) と端子接続図は、別のシートとラベルだけでつながる相手の端子を出す。 <sub>`one_strip_reports_follow_labels_to_other_sheets`</sub>
 - 帳票ページはA4横で、JIS図枠・帳票名・プロジェクト名/日付/ページ番号入りの表題欄を持つ。 <sub>`report_page_has_frame_title_and_title_block`</sub>
 - 列見出しと全データ行のセルがページに描かれる。 <sub>`report_page_draws_headers_and_all_cells`</sub>
 - 行が0件でも列見出しだけのページを1枚出す。 <sub>`report_page_with_no_rows_still_shows_headers`</sub>
