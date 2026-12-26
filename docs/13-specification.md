@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5541 specification clauses** across 6 areas.
+**5542 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -797,6 +797,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Terminals with the same net label are joined even when no wire is drawn on any sheet, and the cross-reference table lists that net. <sub>`labels_join_terminals_across_sheets_without_any_wire`</sub>
 - Two terminals of one sheet that have the same net label and no wire form a net; the names of the other nets stay the same. <sub>`labels_join_unwired_terminals_of_one_sheet`</sub>
 - A label on a single unwired terminal, and power marks with no device, connect nothing and form no net. <sub>`a_lone_label_and_lone_power_marks_form_no_net`</sub>
+- A label with no partner on jumpered terminals forms no net, so the terminals are still reported as unconnected; a partner on another sheet joins them all. <sub>`a_lone_label_on_jumpered_terminals_forms_no_net`</sub>
 - A label of a USB port net placed on a terminal without a wire on another sheet gets the same warning that the sheets are not connected. <sub>`a_port_label_on_an_unwired_terminal_is_warned`</sub>
 - Checking one sheet alone reports two different labels on one net also when a label sits on a jumpered terminal without a wire. <sub>`a_label_conflict_through_a_jumper_is_reported_for_one_sheet`</sub>
 - Checking the project does not call a terminal unconnected when its label joins it to a terminal of another sheet; a label with no partner is still reported. <sub>`a_terminal_joined_by_a_label_to_another_sheet_is_not_reported_as_unconnected`</sub>
