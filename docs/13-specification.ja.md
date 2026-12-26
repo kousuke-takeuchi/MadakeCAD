@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5866仕様項目**。
+全6領域・**5873仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2851,6 +2851,7 @@
 - 上辺にピンのあるブロックの TAG1/CAT 属性は右揃え (72 = 2) で、基準点は外形の左。上辺にピンの無いブロックは今まで通り中央揃え (72 = 1)。 <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
 - 番号のないピン・すき間と見出しの行・文字の高さを持つブロックは、DXFへ書き出して読み戻しても、同じピン表・文字の高さ・絵に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
 - 部分表示のブロックはDXFへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
+- 線番の文字を取り込むと、一番近い配線だけでなく、そのネットのすべての配線に線番が付く。 <sub>`an_imported_wire_number_reaches_the_whole_net`</sub>
 - 渡りで線番5と6の配線がつながっていても、DXFの線番レイヤには5と6の両方が書き出される。 <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
 - つながっていない2本の配線がどちらも線番5のとき、DXFにはそれぞれの配線の5が書き出される。 <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
 - 線番を描かない設定のシートをDXFに書き出すと、線番は出力されず、配線は出力される。 <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
@@ -4785,6 +4786,10 @@
 - 配線以外のエンティティは線番の計算に影響しない <sub>`wireNumberLabels`</sub>
 - 注記文字高を設定していないシートの線番は、これまでどおり2.5mm・配線から2.5mmで描かれる <sub>`annotation text height`</sub>
 - シートの注記文字高を1.4mmにすると、線番も同じ比率(0.7倍)で小さくなり配線に寄る <sub>`annotation text height`</sub>
+- バックエンドのまとまりがあれば、同じ番号でもつながっていない配線にはそれぞれ番号を描く (印刷と同じ) <sub>`wireNumberLabels with the groups of the backend`</sub>
+- まとまりを受け取ったあとで番号が変わった配線は、まとまりを使わず同じ文字で束ねて描く <sub>`wireNumberLabels with the groups of the backend`</sub>
+- 線番の無い配線は同じまとまりの番号を表示し、番号のある配線は自分の番号を表示する <sub>`shownWireNumber`</sub>
+- 同じ番号が2本以上の配線にあるシートと、番号のある配線と無い配線が混ざるシートだけ、バックエンドに調べてもらう <sub>`needsWireNumberGroups`</sub>
 - 既定は「連番・開始1・現在のシート・既存の線番は保持」で開く <sub>`wire numbering dialog store`</sub>
 - 「現在のシート」+「保持する」は、そのシートだけを追い番で採番するコマンドになる <sub>`wire numbering dialog store`</sub>
 - 「現在のシート」+「すべて振り直す」は、そのシートを振り直すコマンドになる <sub>`wire numbering dialog store`</sub>
@@ -5079,6 +5084,7 @@
 
 ### propertyCommands
 
+- 線番を持たない配線に表示していたネットの番号を変えずに確定しても、コマンドは送らない <sub>`wireNumberCommand`</sub>
 - 線番を書き換えて確定するとset_wire_numbersコマンドが1件だけ組み立てられる(undoで戻せる) <sub>`wireNumberCommand`</sub>
 - 線番を空にして確定すると、その配線の線番を消すコマンドになる <sub>`wireNumberCommand`</sub>
 - 前後の空白は落とされ、空白だけの入力は線番を消す扱いになる <sub>`wireNumberCommand`</sub>
@@ -5676,6 +5682,7 @@
 - やり直しに失敗したときも通知し、内部の理由は画面の通知に含めない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 線番の表の差分で、表の1件が追加・更新・削除される <sub>`useDocumentStore wire number table`</sub>
 
 ### frameTemplates
 
