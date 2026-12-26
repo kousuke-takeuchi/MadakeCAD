@@ -1,9 +1,12 @@
 // プロジェクトファイルの状態: いま開いている`.mdkproj`のパス、未保存の編集の有無、
 // 最近使ったファイル。図面そのものはdocument storeのミラーで、ここは「どのファイルと
 // 対応しているか」だけを持つ。ファイルの読み書きはRust側(IPC)で行う。
+//
+// 保存先と未保存はアプリ側 (Rustのセッション) が正で、ここはその写し (`doc:file`と`file_state`)。
+// 画面の操作の直後と、知らせが届くまでの編集は、安全な側 (未保存) に見せる。
 
 import { defineStore } from "pinia";
-import { ipc, type KicadImportResult, type Patch } from "../ipc";
+import { ipc, type FileState, type KicadImportResult, type Patch } from "../ipc";
 import { dropPendingHistory, useDocumentStore } from "./document";
 
 /** 最近使ったファイルの上限 (リボンのホームタブに3件ずつの縦列で並ぶ)。 */
@@ -68,8 +71,15 @@ export interface LastDxfImport {
 interface ProjectFileState {
   /** いま開いている`.mdkproj`のパス。新規・KiCad読込直後はnull (保存先未定)。 */
   path: string | null;
-  /** ディスク上のファイルと一致しているドキュメントrevision。 */
-  savedRevision: number;
+  /** `unsaved`を調べたrevision。画面の図面がこれより先なら未保存として扱う。 */
+  stateRevision: number;
+  /** `stateRevision`の内容が保存した内容と違うか。 */
+  unsaved: boolean;
+  /** 適用した知らせの番号と、図面のid (アプリ側とつながっていなければnull)。 */
+  serial: number;
+  document: string | null;
+  /** 画面で図面が入れ替わった回数 (保存の間の入れ替えを見分ける)。 */
+  replacements: number;
   /** 最近使ったファイル (新しい順)。 */
   recent: string[];
   storage: RecentStorage;
@@ -83,23 +93,20 @@ interface ProjectFileState {
 export const useProjectFileStore = defineStore("projectFile", {
   state: (): ProjectFileState => ({
     path: null,
-    savedRevision: 0,
+    stateRevision: 0,
+    unsaved: false,
+    serial: 0,
+    document: null,
+    replacements: 0,
     recent: [],
     storage: localRecentStorage(),
     lastDxf: null,
   }),
 
   getters: {
-    /**
-     * ディスクに無い編集があるか。
-     *
-     * revisionは編集を1つ適用するたびに増えるだけで、undoでも戻らない (undoも1つの編集と
-     * して数える)。そのため**undoで保存時と同じ内容に戻しても未保存の印 (`*`) は消えない**。
-     * 内容を比較するのではなく「保存してからドキュメントが動いたか」を見る設計で、
-     * 保存を促し損なう方向には倒れない。
-     */
+    /** 保存した内容と違うか (未保存の印・閉じる前の確認・自動保存が使う)。 */
     dirty(state): boolean {
-      return useDocumentStore().revision !== state.savedRevision;
+      return useDocumentStore().revision !== state.stateRevision || state.unsaved;
     },
     /** 開いているファイルの名前 (パス無しならnull)。 */
     fileName(state): string | null {
@@ -115,12 +122,44 @@ export const useProjectFileStore = defineStore("projectFile", {
      */
     attach(storage?: RecentStorage) {
       if (storage) this.storage = storage;
-      this.savedRevision = useDocumentStore().revision;
+      this.stateRevision = useDocumentStore().revision;
+      this.unsaved = false;
       this.recent = [...new Set(this.storage.get())].slice(0, RECENT_LIMIT);
+    },
+
+    /**
+     * 起動時に[`attach`]の後で呼ぶ: アプリ側のファイル状態の知らせを受け始め、いまの状態を読む。
+     * ここでつながるまで (`document`がnullの間) は、各操作は状態を読み直さない。
+     */
+    async connect(): Promise<void> {
+      await ipc.onFile((state) => this.apply(state));
+      await this.refresh();
+    },
+
+    /** アプリ側の知らせを写す。適用済みより古いものは捨てる。適用したらtrue。 */
+    apply(state: FileState | null | undefined): boolean {
+      if (!state || state.revision < this.stateRevision) return false;
+      if (state.revision === this.stateRevision && state.serial < this.serial) return false;
+      this.path = state.path;
+      this.unsaved = state.unsaved;
+      this.stateRevision = state.revision;
+      this.serial = state.serial;
+      this.document = state.recovery_id;
+      return true;
+    },
+
+    /** いまのファイル状態を読み直す。読めなければ手元の状態 (編集があれば未保存) のまま。 */
+    async refresh(): Promise<void> {
+      try {
+        this.apply(await ipc.fileState());
+      } catch (e) {
+        console.warn("file state is not available", e);
+      }
     },
 
     /** 読み込んだプロジェクトをミラーへ入れる。置換なのでundo/redo履歴は空になる。 */
     applyReplacement(patch: Patch) {
+      this.replacements += 1;
       const doc = useDocumentStore();
       doc.applyPatch(patch);
       dropPendingHistory();
@@ -128,22 +167,32 @@ export const useProjectFileStore = defineStore("projectFile", {
       doc.canRedo = false;
     },
 
+    /** 画面の操作で図面を入れ替えた直後の状態を置き、アプリ側の状態で確かめる。 */
+    async replacedBy(patch: Patch, path: string | null, unsaved: boolean) {
+      this.path = path;
+      this.unsaved = unsaved;
+      this.stateRevision = patch.revision;
+      if (this.document !== null) await this.refresh();
+    },
+
     /**
      * 画面の外 (madake open・MCP・Link API・AI) が図面をまるごと入れ替えたときに呼ぶ。
-     * 前のファイルの保存先を忘れる: 覚えたままだと、次の上書き保存が前のファイルを
-     * 別の図面で上書きする。入れ替え後の図面は未保存として扱い、保存は保存先を聞く。
+     * その図面の知らせがまだ届いていなければ、前のファイルの保存先を忘れる: 覚えたままだと、
+     * 次の上書き保存が前のファイルを別の図面で上書きする。知らせが届けば、その保存先になる。
      */
-    replacedFromOutside() {
-      this.path = null;
+    replacedFromOutside(revision?: number) {
+      this.replacements += 1;
       this.lastDxf = null;
+      if (revision !== undefined && this.stateRevision >= revision) return;
+      this.path = null;
+      this.unsaved = true;
     },
 
     /** 空の新規プロジェクトを始める。保存先は無く、未保存の編集も無い状態から始まる。 */
     async create(name: string): Promise<Patch> {
       const patch = await ipc.newProject(name);
       this.applyReplacement(patch);
-      this.path = null;
-      this.savedRevision = patch.revision;
+      await this.replacedBy(patch, null, false);
       return patch;
     },
 
@@ -151,8 +200,7 @@ export const useProjectFileStore = defineStore("projectFile", {
     async open(path: string): Promise<Patch> {
       const patch = await ipc.loadProject(path);
       this.applyReplacement(patch);
-      this.path = path;
-      this.savedRevision = patch.revision;
+      await this.replacedBy(patch, path, false);
       this.addRecent(path);
       return patch;
     },
@@ -164,7 +212,7 @@ export const useProjectFileStore = defineStore("projectFile", {
     async importKicad(path: string): Promise<KicadImportResult> {
       const result = await ipc.importKicad(path);
       this.applyReplacement(result.patch);
-      this.path = null;
+      await this.replacedBy(result.patch, null, true);
       this.addRecent(path);
       return result;
     },
@@ -180,7 +228,7 @@ export const useProjectFileStore = defineStore("projectFile", {
     async importDxf(path: string, wireLayers?: string[]): Promise<KicadImportResult> {
       const result = await ipc.importDxf(path, wireLayers);
       this.applyReplacement(result.patch);
-      this.path = null;
+      await this.replacedBy(result.patch, null, true);
       this.addRecent(path);
       const layers = result.report.layers ?? [];
       this.lastDxf = layers.length ? { path, layers } : null;
@@ -192,21 +240,30 @@ export const useProjectFileStore = defineStore("projectFile", {
      * (呼び出し側が「名前を付けて保存」へ回す)。
      */
     async save(): Promise<string | null> {
-      if (!this.path) return null;
-      await this.saveAs(this.path);
-      return this.path;
+      // 保存先はアプリ側が正 (画面の外で図面が入れ替わっていることがある)
+      if (this.document !== null) await this.refresh();
+      const path = this.path;
+      if (!path) return null;
+      await this.saveAs(path);
+      return path;
     },
 
     /**
      * 指定パスへ保存し、そのパスを保存先として覚える。保存中に届いた編集
      * (エージェント等) はディスクに無いので、保存開始時のrevisionを基準にする。
+     * 保存の間に図面が入れ替わったら、入れ替わった図面の保存先は変えない。
      */
     async saveAs(path: string): Promise<void> {
       const revisionAtSave = useDocumentStore().revision;
-      await ipc.saveProject(path);
-      this.path = path;
-      this.savedRevision = revisionAtSave;
+      const replacements = this.replacements;
+      await (this.document ? ipc.saveProject(path, this.document) : ipc.saveProject(path));
+      if (replacements === this.replacements) {
+        this.path = path;
+        this.unsaved = false;
+        this.stateRevision = revisionAtSave;
+      }
       this.addRecent(path);
+      if (this.document !== null) await this.refresh();
     },
 
     /** 最近使ったファイルの先頭へ置く (重複は先頭へ移動、上限を超えた分は落とす)。 */

@@ -47,31 +47,23 @@ fn stage(project: Project, original: Option<PathBuf>) {
     *STAGED.lock().unwrap() = Some((project, original));
 }
 
-/// 開いている図面を復元用のフォルダへ書く。`original_path`は画面が持っている保存先、`revision`は
-/// 画面が見ている版。図面が画面より先に進んでいれば、何も書かずNoneを返す。
+/// 開いている図面を復元用のフォルダへ書く。`revision`は画面が見ている版。図面が画面より先に
+/// 進んでいれば、何も書かずNoneを返す。元の保存先は、図面と同じ時点のファイル状態から取る。
 #[tauri::command(async)]
 pub(crate) fn write_autosave(
     app: tauri::AppHandle,
     state: State<AppState>,
-    original_path: Option<String>,
     revision: u64,
 ) -> Result<Option<AutosaveMeta>, String> {
     // ロックは写しを取る間だけ持つ (ディスクへの書き込み中も編集できる)
-    let snapshot = autosave::snapshot(&state.doc.engine.lock().unwrap(), revision);
-    let Some((drawing, project)) = snapshot else {
+    let Some((drawing, project, original)) = state.doc.autosave_snapshot(revision) else {
         return Ok(None);
     };
     let dir = autosave_dir(&app)?;
     hold_lock(&dir);
-    autosave::write_autosave(
-        &dir,
-        original_path.as_deref().map(Path::new),
-        session_key(),
-        drawing,
-        &project,
-    )
-    .map(Some)
-    .map_err(|e| e.to_string())
+    autosave::write_autosave(&dir, original.as_deref(), session_key(), drawing, &project)
+        .map(Some)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]

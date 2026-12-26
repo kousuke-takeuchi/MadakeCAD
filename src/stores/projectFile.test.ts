@@ -3,7 +3,7 @@ import { setActivePinia, createPinia } from "pinia";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-import { ipc, type Patch, type Project } from "../ipc";
+import { ipc, type FileState, type Patch, type Project } from "../ipc";
 import { useDocumentStore } from "./document";
 import {
   RECENT_LIMIT,
@@ -124,17 +124,106 @@ describe("projectFile store: 開いているファイルと未保存の編集", 
     expect(file.dirty).toBe(true);
   });
 
-  // ja: undoで保存時と同じ内容に戻しても未保存の印は消えない (revisionは戻らない)
-  it("undoing back to the saved content still counts as unsaved", async () => {
+  /** アプリ側が知らせるファイル状態。 */
+  function state(over: Partial<FileState>): FileState {
+    return { recovery_id: "d1", serial: 1, revision: 5, path: null, unsaved: false, ...over };
+  }
+
+  // ja: undoで保存時と同じ内容に戻すと、アプリ側の知らせで未保存の印が消える
+  it("undoing back to the saved content clears unsaved once the app says so", async () => {
     vi.spyOn(ipc, "saveProject").mockResolvedValue();
     const file = useProjectFileStore();
     file.attach(memoryStorage());
     await file.saveAs("/work/panel.mdkproj");
-    expect(file.dirty).toBe(false);
     edit(6);
-    expect(file.dirty).toBe(true);
-    // undoも1つの編集としてrevisionを進めるので、内容が戻っても未保存のまま
     edit(7);
+    expect(file.dirty).toBe(true);
+    file.apply(state({ revision: 7, path: "/work/panel.mdkproj" }));
+    expect(file.dirty).toBe(false);
+  });
+
+  // ja: 知らせより新しい編集が画面にあれば、知らせを受けても未保存のまま
+  it("stays unsaved when the window has edits newer than the notice", () => {
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    edit(6);
+    edit(7);
+    file.apply(state({ revision: 6 }));
+    expect(file.dirty).toBe(true);
+  });
+
+  // ja: 古い知らせは、保存先や未保存の状態を前に戻さない
+  it("ignores a notice that is older than the one already applied", () => {
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    file.apply(state({ serial: 3, path: "/work/new.mdkproj" }));
+    expect(file.apply(state({ serial: 2, path: "/work/old.mdkproj" }))).toBe(false);
+    expect(file.apply(state({ serial: 9, revision: 4, path: "/work/old.mdkproj" }))).toBe(false);
+    expect(file.path).toBe("/work/new.mdkproj");
+  });
+
+  // ja: 画面の外の madake open は、知らせが届くと開いたファイルが保存先になる (知らせと図面のどちらが先でも同じ)
+  it("takes the path of a file opened from outside, whichever of the notice and the drawing arrives first", async () => {
+    const deliver = await connect();
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    deliver(replaced(6, "b"));
+    file.apply(state({ revision: 6, serial: 1, path: "/work/b.mdkproj" }));
+    expect(file.path).toBe("/work/b.mdkproj");
+    expect(file.dirty).toBe(false);
+    file.apply(state({ revision: 7, serial: 2, path: "/work/c.mdkproj" }));
+    deliver(replaced(7, "c"));
+    expect(file.path).toBe("/work/c.mdkproj");
+    expect(file.dirty).toBe(false);
+  });
+
+  // ja: 保存の前にアプリ側の保存先を読み直すので、置き換わった図面を前のファイルへ書かない
+  it("asks the app for the path before saving, so a replaced drawing is not written to the previous file", async () => {
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    file.apply(state({ path: "/work/a.mdkproj" }));
+    vi.spyOn(ipc, "fileState").mockResolvedValue(state({ serial: 2, recovery_id: "d2", unsaved: true }));
+    const save = vi.spyOn(ipc, "saveProject").mockResolvedValue();
+    expect(await file.save()).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  // ja: 起動時にアプリ側へつなぐと、いまの保存先と未保存の状態を読み、以後の知らせも受け取る
+  it("connecting at startup reads the current state and receives later notices", async () => {
+    let notify: ((s: FileState) => void) | null = null;
+    vi.spyOn(ipc, "onFile").mockImplementation(async (h) => {
+      notify = h;
+      return () => {};
+    });
+    vi.spyOn(ipc, "fileState").mockResolvedValue(state({ path: "/work/a.mdkproj", unsaved: true }));
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    await file.connect();
+    expect(file.path).toBe("/work/a.mdkproj");
+    expect(file.dirty).toBe(true);
+    notify!(state({ serial: 2, path: "/work/b.mdkproj" }));
+    expect(file.path).toBe("/work/b.mdkproj");
+    expect(file.dirty).toBe(false);
+  });
+
+  // ja: 保存の指示には対象の図面のidを添える (置き換わっていればアプリ側が書かない)
+  it("sends the id of the drawing with a save", async () => {
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    file.apply(state({ recovery_id: "d7" }));
+    const save = vi.spyOn(ipc, "saveProject").mockResolvedValue();
+    await file.saveAs("/work/a.mdkproj");
+    expect(save).toHaveBeenCalledWith("/work/a.mdkproj", "d7");
+  });
+
+  // ja: 保存の間に図面が置き換わったら、保存先は置き換わった図面に引き継がない
+  it("does not give the saved path to a drawing that replaced the saved one during the save", async () => {
+    const deliver = await connect();
+    const file = useProjectFileStore();
+    file.attach(memoryStorage());
+    vi.spyOn(ipc, "saveProject").mockImplementation(async () => deliver(replaced(6, "b")));
+    await file.saveAs("/work/a.mdkproj");
+    expect(file.path).toBeNull();
     expect(file.dirty).toBe(true);
   });
 

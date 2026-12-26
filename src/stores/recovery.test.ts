@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-import { ipc, type AutosaveEntry, type BackupCandidate, type Patch, type Project } from "../ipc";
+import {
+  ipc,
+  type AutosaveEntry,
+  type BackupCandidate,
+  type FileState,
+  type Patch,
+  type Project,
+} from "../ipc";
 import { useDocumentStore } from "./document";
 import { useProjectFileStore, type RecentStorage } from "./projectFile";
 import { useRecoveryStore } from "./recovery";
@@ -515,5 +522,58 @@ describe("recovery store: restore from backup", () => {
     await recovery.openFromRibbon();
     expect(recovery.dialogOpen).toBe(false);
     expect(useToastsStore().items[0].kind).toBe("info");
+  });
+});
+
+describe("recovery store: 編集の回数と、画面の外の保存", () => {
+  const state = (over: Partial<FileState>): FileState => ({
+    recovery_id: "d1",
+    serial: 1,
+    revision: useDocumentStore().revision,
+    path: "/work/panel.mdkproj",
+    unsaved: true,
+    ...over,
+  });
+
+  /** 編集を`n`回行い、監視が動くのを待つ。 */
+  async function edits(n: number) {
+    for (let i = 0; i < n; i++) edit();
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  // ja: 時間を待たず、50回の編集がたまると自動保存する
+  it("writes an autosave after fifty edits without waiting for the timer", async () => {
+    await edits(49);
+    expect(ipc.writeAutosave).not.toHaveBeenCalled();
+    await edits(1);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
+    await edits(49);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
+    await edits(1);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(2);
+  });
+
+  // ja: madake save などで画面の外から保存されたら、この図面の自動保存は削除する
+  it("removes the autosave of a drawing that is saved from outside the window", async () => {
+    const file = useProjectFileStore();
+    file.apply(state({}));
+    edit();
+    await tick(5);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
+    file.apply(state({ serial: 2, unsaved: false }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ipc.discardAutosave).toHaveBeenCalledWith("u-now");
+  });
+
+  // ja: 別の図面の「未保存なし」の知らせでは、前の図面の自動保存を削除しない
+  it("keeps the autosave when the notice with nothing unsaved is about another drawing", async () => {
+    const file = useProjectFileStore();
+    file.apply(state({}));
+    edit();
+    await tick(5);
+    file.apply(state({ serial: 2, recovery_id: "d2", unsaved: false }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ipc.discardAutosave).not.toHaveBeenCalled();
   });
 });

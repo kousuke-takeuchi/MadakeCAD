@@ -1512,8 +1512,8 @@ async fn get_unplaced_components(
     })))
 }
 
-async fn health() -> impl IntoResponse {
-    Json(serde_json::json!({ "name": "MadakeCAD Link API", "version": 1 }))
+async fn health(State(doc): State<SharedDoc>) -> impl IntoResponse {
+    Json(serde_json::json!({ "name": "MadakeCAD Link API", "version": 1, "file": doc.file_state() }))
 }
 
 /// /api/v1 のRouterを構築する。

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5795仕様項目**。
+全6領域・**5828仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -19,6 +19,7 @@
 ### autosave
 
 - 内訳は、すべてのシートを合わせたシート数・配置した部品数・配線数になる。 <sub>`summary_counts_sheets_parts_and_wires`</sub>
+- 自動保存の付帯情報には、書いたアプリの版が残る。 <sub>`the_autosave_information_records_the_application_version`</sub>
 - 自動保存は図面を復元用のフォルダに残し、プロジェクトファイルは書き換えない。 <sub>`autosave_does_not_touch_the_project_file`</sub>
 - 起動中に同じ図面をもう一度自動保存すると、件数は増えず新しい内容に置き換わる。 <sub>`a_newer_autosave_replaces_the_older_one`</sub>
 - 前回の起動で残った自動保存は、同じファイルをもう一度自動保存しても、内容が変わらずに残る。 <sub>`a_leftover_of_an_earlier_run_is_not_overwritten`</sub>
@@ -552,6 +553,7 @@
 
 ### プロジェクトファイルI/O (.mdkproj)
 
+- 図面のハッシュは保存で書く文字列のハッシュと同じになり、保存した直後の図面は変更なしと分かる。 <sub>`the_hash_of_a_drawing_matches_the_saved_text`</sub>
 - 形式2から現行までのすべての版が、形式の変更の表に順に1つずつ説明付きで載っている。 <sub>`every_format_version_has_one_migration_step`</sub>
 - 古いファイルを開くと、その版より後の変換が、まずファイルの中身に、次に読み込んだ図面に順に行われる。置き場の無かった値と、開いたファイルの版も分かる。 <sub>`an_older_file_runs_the_raw_part_and_then_the_typed_part`</sub>
 - すでに現行の版のファイルには変換を行わず、知らせる内容も無い。 <sub>`a_current_file_runs_no_step`</sub>
@@ -3210,6 +3212,28 @@
 - GET /devices はデバイスナビゲータが描く参照記号ツリーを、機能ごとの端子と所在つきで返す。 <sub>`the_device_tree_comes_back_over_the_link_api`</sub>
 - 何も置いていない図面のデバイスツリーは、エラーではなく空になる。 <sub>`an_empty_drawing_has_an_empty_device_tree`</sub>
 
+### session_state
+
+- 起動時の図面は保存先が無く、未保存の変更もない。 <sub>`the_drawing_at_startup_has_no_path_and_nothing_unsaved`</sub>
+- 編集すると未保存になり、元に戻して保存時と同じ内容になると未保存ではなくなる。 <sub>`undoing_back_to_the_saved_content_clears_unsaved`</sub>
+- 追加してから元に戻した場合も、未保存の変更なしに戻る。 <sub>`undoing_an_addition_clears_unsaved`</sub>
+- 画面の「開く」でも Link API (madake open) でも、開いたファイルが保存先になる。 <sub>`opening_sets_the_path_of_the_opened_file`</sub>
+- MCP の open_project で開くと、そのファイルが保存先になる。 <sub>`opening_with_the_mcp_tool_sets_the_path`</sub>
+- 画面で KiCad や DXF を読み込むと、保存先は無く、未保存になる。 <sub>`importing_from_the_window_leaves_no_path`</sub>
+- Link API (madake open で KiCad や DXF を指定) で読み込んでも、保存先は残らない。 <sub>`importing_through_the_link_api_leaves_no_path`</sub>
+- エージェントや MCP クライアントが読み込みで図面を置き換えると保存先は無くなり、前のファイルは上書きされない。 <sub>`importing_with_the_mcp_tools_leaves_no_path`</sub>
+- 新規作成した図面は保存先が無く、未保存の変更もない。 <sub>`a_new_project_has_no_path`</sub>
+- 画面・Link API・MCP のどれで保存しても、書いたファイルが保存先になり、未保存ではなくなる。 <sub>`every_way_of_saving_sets_the_path`</sub>
+- 保存に失敗したときは、保存先と未保存の状態が保存前のまま残る。 <sub>`a_failed_save_keeps_the_state`</sub>
+- 保存の対象にした図面がすでに別の図面に置き換わっていたら、何も書かない。 <sub>`saving_a_replaced_drawing_to_its_old_path_is_refused`</sub>
+- 保存先を更新しない経路で図面が置き換わっても、前の保存先は引き継がない。 <sub>`a_replacement_that_skips_the_session_has_no_path`</sub>
+- 開いた図面ごとに別の id が付き、編集と保存では変わらない。 <sub>`each_document_has_its_own_recovery_id`</sub>
+- 自動保存から復元した図面は元の保存先を持ち、未保存の扱いで、そのファイルには書き込まない。 <sub>`restoring_keeps_the_original_path_and_leaves_the_file_alone`</sub>
+- 相対パスで保存しても絶対パスとして覚えるので、次の保存は同じファイルへ行く。 <sub>`a_relative_path_is_remembered_as_absolute`</sub>
+- Link API の状態の入口と MCP の get_status は、保存先と未保存の有無を返す。 <sub>`status_reports_path_and_unsaved`</sub>
+- 自動保存には、いま開いている図面の保存先が使われる (画面が覚えている前の保存先は使わない)。 <sub>`an_autosave_snapshot_carries_the_path_of_the_open_drawing`</sub>
+- ファイルの状態は、保存・置き換えの後と、編集がひと区切りしたときに通知される。 <sub>`state_changes_are_announced`</sub>
+
 ### sheet_image
 
 - シート画像は既定で 4 px/mm のシート全体のPNGで、mm で範囲を指定すると一部を拡大できる。 <sub>`the_sheet_image_is_a_png_of_the_sheet_or_a_region`</sub>
@@ -3756,6 +3780,7 @@
 - 表示幅は全角文字を2桁として数え、表の桁揃えを正しくする。 <sub>`disp_width_counts_fullwidth_as_two`</sub>
 - パディングは表示幅基準で、日本語とASCIIのセルが揃う。 <sub>`pad_uses_display_width`</sub>
 - 表は最も広いセルに合わせて列を揃える。 <sub>`table_aligns_columns`</sub>
+- madake statusは、開いている図面のファイルと未保存の変更があるかを表示する。 <sub>`status_shows_the_file_and_unsaved_changes`</sub>
 - madake statusの出力は接続先とドキュメント(シート・要素数)を要約する。 <sub>`status_summarizes_connection_and_document`</sub>
 - madake projectは各シートを要素数付きで一覧する。 <sub>`project_lists_sheets_with_entity_counts`</sub>
 - madake netlistはネットの表をピン参照(K1:2形式)付きで描画する。 <sub>`netlist_renders_table_with_pin_references`</sub>
@@ -5265,6 +5290,7 @@
 
 - 保存先が決まっていれば「保存」はダイアログを出さずに上書きする <sub>`file menu: 保存`</sub>
 - 保存先が未定なら「保存」は保存ダイアログを出す (名前を付けて保存と同じ) <sub>`file menu: 保存`</sub>
+- 閉じる前の確認は、アプリ側の最新の状態で判断する (保存時と同じ内容なら確認しない) <sub>`file menu: 保存`</sub>
 - 保存ダイアログをキャンセルすると何も書かない <sub>`file menu: 保存`</sub>
 - 「名前を付けて保存」は開いているファイルのパスを既定にする <sub>`file menu: 保存`</sub>
 - 上書き保存に失敗したら、書こうとしたパスと理由をログに出し、未保存のまま残る <sub>`file menu: 保存`</sub>
@@ -5752,7 +5778,14 @@
 - 画面の「開く」は、同じ入れ替えの通知が先に届いても、開いたファイルを保存先として覚える <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - 画面の「開く」の通知があとから届いても、保存先は変わらない <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - 図面を編集すると未保存の編集ありになる <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
-- undoで保存時と同じ内容に戻しても未保存の印は消えない (revisionは戻らない) <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- undoで保存時と同じ内容に戻すと、アプリ側の知らせで未保存の印が消える <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 知らせより新しい編集が画面にあれば、知らせを受けても未保存のまま <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 古い知らせは、保存先や未保存の状態を前に戻さない <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 画面の外の madake open は、知らせが届くと開いたファイルが保存先になる (知らせと図面のどちらが先でも同じ) <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 保存の前にアプリ側の保存先を読み直すので、置き換わった図面を前のファイルへ書かない <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 起動時にアプリ側へつなぐと、いまの保存先と未保存の状態を読み、以後の知らせも受け取る <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 保存の指示には対象の図面のidを添える (置き換わっていればアプリ側が書かない) <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
+- 保存の間に図面が置き換わったら、保存先は置き換わった図面に引き継がない <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - ファイルを開くとそのパスが保存先になり、未保存の編集は無くなる <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - ファイルを開くとundo/redoの履歴は空になる (前の図面には戻れない) <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
 - 保存先が決まっていれば「保存」はダイアログ無しで同じファイルへ上書きする <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
@@ -5868,6 +5901,9 @@
 - 自動保存を書いている間に「バックアップから復元」を開いても、いま開いている図面自身の自動保存は出さない <sub>`recovery store: restore from backup`</sub>
 - 画面の外から図面が入れ替わると、残した前の図面の自動保存を、再起動しなくても一覧で選べる <sub>`recovery store: restore from backup`</sub>
 - 一度も保存していない図面で自動保存も無ければ、バックアップが無いことを知らせる <sub>`recovery store: restore from backup`</sub>
+- 時間を待たず、50回の編集がたまると自動保存する <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
+- madake save などで画面の外から保存されたら、この図面の自動保存は削除する <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
+- 別の図面の「未保存なし」の知らせでは、前の図面の自動保存を削除しない <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
 
 ### 帳票 (部品表 / 電線リスト)
 

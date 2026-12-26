@@ -7,7 +7,10 @@
 
 pub mod agent;
 pub mod link_api;
+mod session;
 pub mod tool_bridge;
+
+pub use session::{DocumentSource, FileState};
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -57,15 +60,22 @@ pub struct SharedDoc {
     /// [`EditOrigin::Agent`]として記録する(入口はUI・外部クライアントと共通なので
     /// 時間で見分ける)。
     agent_turns: Arc<AtomicUsize>,
+    /// 保存先・保存した内容・図面のid ([`session`])。ロックはエンジンより後に取る。
+    session: Arc<Mutex<session::Session>>,
+    /// 保存・図面の置き換えの知らせ。
+    file_changes: broadcast::Sender<()>,
 }
 
 impl SharedDoc {
     pub fn new(engine: Engine) -> Self {
         let (patches, _) = broadcast::channel(256);
+        let session = Arc::new(Mutex::new(session::Session::new(&engine)));
         Self {
             engine: Arc::new(Mutex::new(engine)),
             patches,
             agent_turns: Arc::new(AtomicUsize::new(0)),
+            session,
+            file_changes: broadcast::channel(16).0,
         }
     }
 
@@ -1360,6 +1370,13 @@ impl MadakeMcp {
     }
 
     #[tool(
+        description = "いま開いている図面のファイルの状態 (保存先のパス path、未保存の変更があるか unsaved、版番号、シート名) を返す。図面の中身は返さないので軽い。パスは外部の MCP クライアントにだけ返し、アプリ内エージェントのツールでは保存先の有無 has_path だけを返す"
+    )]
+    fn get_status(&self) -> Result<String, ErrorData> {
+        json_ok(&agent::status_report(&self.doc, self.agent.is_some()))
+    }
+
+    #[tool(
         description = "現在開いているMadakeCADプロジェクト全体(全シート・全エンティティ)をJSONで返す"
     )]
     fn get_project(&self) -> Result<String, ErrorData> {
@@ -2399,8 +2416,7 @@ impl MadakeMcp {
             .unwrap_or_else(|| "KiCadインポート".into());
         let (project, report) =
             madake_core::kicad::import_kicad_sch(&input, &name).map_err(internal)?;
-        let patch = self.doc.engine.lock().unwrap().replace_project(project);
-        let _ = self.doc.patches.send(patch.clone());
+        let patch = self.doc.replace_document(project, DocumentSource::Imported);
         json_ok(&serde_json::json!({ "patch": patch, "report": report }))
     }
 
@@ -2416,8 +2432,7 @@ impl MadakeMcp {
         let options = madake_core::dxf::DxfImportOptions { wire_layers: p.wire_layers };
         let (project, report) =
             madake_core::dxf::import_dxf(&input, &name, &options).map_err(internal)?;
-        let patch = self.doc.engine.lock().unwrap().replace_project(project);
-        let _ = self.doc.patches.send(patch.clone());
+        let patch = self.doc.replace_document(project, DocumentSource::Imported);
         json_ok(&serde_json::json!({ "patch": patch, "report": report }))
     }
 

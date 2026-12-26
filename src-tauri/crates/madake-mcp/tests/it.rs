@@ -14,6 +14,7 @@ mod plc_api;
 mod project_tools;
 mod reroute_api;
 mod search_api;
+mod session_state;
 mod sheet_image;
 mod stroke_fonts_api;
 mod templates_api;

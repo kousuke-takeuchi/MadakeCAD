@@ -146,7 +146,10 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
    * `covered`は、すでに判断を済ませたrevision。それから図面が変わっていなければ確認しない。
    */
   async function decideUnsaved(covered: number | null = null): Promise<number | null> {
-    while (file.dirty && store.revision !== covered) {
+    for (;;) {
+      // 判断はアプリ側の最新の状態で行う (元に戻して保存時と同じ内容になっていれば確認しない)
+      if (file.document !== null) await file.refresh();
+      if (!file.dirty || store.revision === covered) break;
       const choice = await dialogs.confirmUnsaved(
         documentName(file.fileName, store.project?.name, t("untitled")),
       );
@@ -243,14 +246,14 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
    * 保存先が決まっているかの判定はstoreの`save()`に任せる (分岐は1か所)。
    */
   async function saveProject(): Promise<boolean> {
-    const target = file.path;
     try {
-      if (await file.save()) {
-        ui.log(t("saveLog", { path: target }));
+      const saved = await file.save();
+      if (saved) {
+        ui.log(t("saveLog", { path: saved }));
         return true;
       }
     } catch (e) {
-      saveFailed(target ?? "", e);
+      saveFailed(file.path ?? "", e);
       return false;
     }
     return saveProjectAs();

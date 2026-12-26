@@ -106,13 +106,14 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | 場所 | 責務 |
 |---|---|
 | `madake-mcp/lib.rs` | `SharedDoc`(engine+patch broadcast)、MCPツール定義(rmcp)、`serve()`(9310で/mcpと/api/v1を同居) |
+| `madake-mcp/session.rs` | 図面のファイル状態(保存先・保存した内容のハッシュ・図面のid)。図面の置き換え(`replace_document`)と保存(`save_file`)の唯一の入口、`doc:file`の通知元 |
 | `madake-mcp/link_api.rs` | Link API(REST+SSE)。CORS/オリジンガード。全書き込みはSharedDoc経由 |
 | `madake-mcp/agent.rs` | SharedDoc⇔madake-agentのブリッジ、保存/読込/KiCadインポート(チャット履歴込み) |
 | `madake-agent/backend.rs` | `AgentBackend`トレイト+ClaudeCodeCliBackend(claude -p、stream-jsonパース) |
 | `madake-agent/manager.rs` | 会話マネージャ(ターン実行・キャンセル・undo深さ追跡) |
 | `madake-agent/conversation.rs` `events.rs` `settings.rs` | 会話モデル・イベント配信・AI設定 |
 | `madake-cli/` | `madake`コマンド。`cli.rs`=引数/ディスパッチ、`client.rs`=HTTP、`format.rs`=人間向け整形 |
-| `src-tauri/src/lib.rs` | Tauri IPCハンドラ(#[tauri::command]群)、MCPサーバ起動、patch→`doc:patch`転送、部品DB起動時オープン |
+| `src-tauri/src/lib.rs` | Tauri IPCハンドラ(#[tauri::command]群)、MCPサーバ起動、patch→`doc:patch`転送、ファイル状態→`doc:file`転送、部品DB起動時オープン |
 
 ### フロント: `src/`
 
@@ -212,6 +213,24 @@ revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複
 - 計算で戻すと端数が残る値(移動の座標、段数を変えた端子台の位置)は、逆コマンド(`restore_moved`、`restore_terminal_attrs`)が元の値を持ち、undo/redo ではその値をそのまま書く。`revert_range` では後の編集を残すため、差分だけを戻す
 - 復元モードでも戻せない undo は不具合で、`CoreError::HistoryCorrupt` を返して undo 履歴を空にする(下の段はその状態を前提にするため)。図面と redo 履歴はそのまま
 - `revert_range` は後入れ先出しではないので、状態の衝突に加えて、戻すと指す相手の無い参照や同じ名前の計算ケースが増える場合も `RevertConflict` にする
+
+### 5.4 ファイル状態と自動保存
+
+文書の内容ではないので`Command`ではなく、元に戻す対象でもない。`SharedDoc`が持つ。
+
+| 図面の入れ替え方 | 保存先 | 未保存 |
+|---|---|---|
+| 起動直後・新規 | なし | なし |
+| 開く (画面・`/api/v1/load`・`open_project`) | 開いたファイル | なし |
+| 読み込み (KiCad・DXF。画面・Link API・MCP) | なし | あり |
+| 自動保存・バックアップからの復元 | 元の保存先 (ファイルには書かない) | あり |
+| 保存 (画面・`/api/v1/save`・`save_project`) | 書いたファイル | なし |
+
+- 図面を置き換えるコードは`Engine::replace_project`を直接呼ばず、`SharedDoc::replace_document`を通す。通さなかった場合も、保存先は図面(`drawing_revision`)に結び付けてあるので「保存先なし」になる
+- 未保存は聞かれたときにだけ調べる: 版番号が保存時と同じ→なし、シート数か要素数が違う→あり、それ以外は図面の写しを取り、エンジンのロックの外で内容のハッシュを比べて版番号ごとに覚える。編集の処理は増えない。参考(releaseビルド、配線3.8万本・22.7MB): 写し約5ms、ハッシュ約60ms
+- 画面は`doc:file`と`file_state`の写し。編集してから知らせが届くまでは未保存に見せる。上書き保存は先に状態を読み直し、図面のidを添えて送る(置き換わっていれば書かない)
+- 保存先のパスは、Link API(127.0.0.1、ローカルのオリジンのみ)の`GET /api/v1`と、外部クライアント向けMCPの`get_status`が返す。アプリ内エージェントのツールには返さない。ログへ出さない
+- 自動保存のタイマーは画面側(`stores/recovery.ts`。設定の間隔か編集50回)。書き込みはRust(`recovery.rs`)で、元の保存先はファイル状態から取る
 
 ## 6. 変更レシピ(よくある修正はどこupdate)
 

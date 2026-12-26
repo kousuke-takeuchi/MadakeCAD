@@ -82,6 +82,24 @@ describe("file menu: 保存", () => {
     expect(useProjectFileStore().path).toBe("/work/new.mdkproj");
   });
 
+  // ja: 閉じる前の確認は、アプリ側の最新の状態で判断する (保存時と同じ内容なら確認しない)
+  it("the close confirmation asks the app for the latest state", async () => {
+    const file = useProjectFileStore();
+    file.apply({ recovery_id: "d1", serial: 0, revision: 1, path: "/work/panel.mdkproj", unsaved: false });
+    edit(2);
+    vi.spyOn(ipc, "fileState").mockResolvedValue({
+      recovery_id: "d1",
+      serial: 1,
+      revision: 2,
+      path: "/work/panel.mdkproj",
+      unsaved: false,
+    });
+    const dialogs = fakeDialogs({});
+    expect(await useFileActions(dialogs).confirmClose()).toBe(true);
+    expect(dialogs.confirmUnsaved).not.toHaveBeenCalled();
+    expect(file.dirty).toBe(false);
+  });
+
   // ja: 保存ダイアログをキャンセルすると何も書かない
   it("cancelling the save dialog writes nothing", async () => {
     const dialogs = fakeDialogs({ save: null });

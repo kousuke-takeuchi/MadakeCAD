@@ -14,6 +14,9 @@ use uuid::Uuid;
 /// MCPサーバーの待受ポート。環境変数MADAKE_MCP_PORTで上書き可能。
 const DEFAULT_MCP_PORT: u16 = 9310;
 
+/// 編集がこの時間止まったら、保存した内容と同じかを調べて画面へ知らせる。
+const FILE_STATE_QUIET: std::time::Duration = std::time::Duration::from_millis(500);
+
 struct AppState {
     doc: SharedDoc,
     agent: Arc<AgentManager>,
@@ -390,10 +393,17 @@ fn redo(state: State<AppState>) -> Result<Option<Patch>, String> {
     state.doc.redo().map_err(|e| e.to_string())
 }
 
+/// `document`は画面が保存しようとしている図面のid。置き換わっていれば何も書かない。
 #[tauri::command]
-fn save_project(state: State<AppState>, path: String) -> Result<(), String> {
+fn save_project(state: State<AppState>, path: String, document: Option<Uuid>) -> Result<(), String> {
     // 実処理はmadake-mcp側の共通関数(Link APIの/api/v1/saveと同一)
-    madake_mcp::agent::save_project_with_chat(&state.doc, &state.agent, &PathBuf::from(path))
+    madake_mcp::agent::save_drawing_with_chat(&state.doc, &state.agent, &PathBuf::from(path), document)
+}
+
+/// いまの保存先と未保存の有無 (変わったときは`doc:file`でも知らせる)。
+#[tauri::command(async)]
+fn file_state(state: State<AppState>) -> madake_mcp::FileState {
+    state.doc.file_state()
 }
 
 #[tauri::command]
@@ -403,13 +413,7 @@ fn load_project(state: State<AppState>, path: String) -> Result<Patch, String> {
 
 #[tauri::command]
 fn new_project(state: State<AppState>, name: String) -> Result<Patch, String> {
-    // 図枠は設定の「グローバル既定」で始める(未設定なら同梱のjis-a3)
-    let project = madake_mcp::agent::new_project(&name, &state.agent.settings());
-    let patch = state.doc.engine.lock().unwrap().replace_project(project);
-    let _ = state.doc.patches.send(patch.clone());
-    // 無題(未保存)プロジェクトの会話は保存先が無いため、履歴も新規から始める
-    state.agent.set_conversations(Vec::new());
-    Ok(patch)
+    Ok(madake_mcp::agent::new_project_with_chat(&state.doc, &state.agent, &name))
 }
 
 #[tauri::command]
@@ -1131,6 +1135,12 @@ pub fn run() {
                 }
             });
 
+            // ファイル状態 (保存先・未保存) をwebviewへ知らせる。編集はひと区切りしてから調べる
+            let file_app = app.handle().clone();
+            tauri::async_runtime::spawn(doc.watch_file_state(FILE_STATE_QUIET, move |state| {
+                let _ = file_app.emit("doc:file", &state);
+            }));
+
             // patchブロードキャストをwebviewイベントへ転送
             let app_handle = app.handle().clone();
             let mut rx = doc.patches.subscribe();
@@ -1182,6 +1192,7 @@ pub fn run() {
             save_project,
             load_project,
             new_project,
+            file_state,
             get_netlist,
             run_verification,
             run_verification_report,
