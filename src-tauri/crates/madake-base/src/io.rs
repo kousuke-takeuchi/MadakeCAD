@@ -53,6 +53,46 @@ pub fn project_text(project: &Project) -> Result<String> {
     Ok(serde_json::to_string_pretty(project)?)
 }
 
+/// 保存される内容のハッシュ。[`project_text`]の文字列の[`text_hash`]と同じ値で、文字列は作らない。
+/// 開いている図面が保存した内容と同じかを比べるのに使う (このプロセスの中だけで比べる)。
+pub fn content_hash(project: &Project) -> Result<u64> {
+    let _file = crate::model::FileWriteGuard::new();
+    let mut hasher = std::io::BufWriter::new(Fnv(FNV_OFFSET));
+    serde_json::to_writer_pretty(&mut hasher, project)?;
+    Ok(hasher.into_inner().map_err(std::io::IntoInnerError::into_error)?.0)
+}
+
+/// 保存する文字列のハッシュ ([`content_hash`])。
+pub fn text_hash(text: &str) -> u64 {
+    let mut hasher = Fnv(FNV_OFFSET);
+    hasher.update(text.as_bytes());
+    hasher.0
+}
+
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// FNV-1a。分けて書いても同じ値になる。
+struct Fnv(u64);
+
+impl Fnv {
+    fn update(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0 ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+}
+
+impl std::io::Write for Fnv {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// [`project_text`]で作った文字列を保存する ([`save_project`]の後半)。書き込み方は[`save_project`]と
 /// 同じで、一時ファイルからの入れ替えと`.bak`を残す動きも変わらない。
 pub fn save_project_text(path: &Path, text: &str) -> Result<()> {
@@ -158,6 +198,19 @@ fn versioned_backup_path(path: &Path, version: u32, copy: u32) -> std::path::Pat
     path.with_file_name(name)
 }
 
+/// 名前の付け替えを、停電などでも残るようにフォルダごとディスクへ流す (Unixのみ)。流せない保存先でも
+/// ファイルは書けているので、失敗は無視する。
+pub(crate) fn sync_parent(path: &Path) {
+    #[cfg(unix)]
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        if let Ok(dir) = std::fs::File::open(dir) {
+            let _ = dir.sync_all();
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
 /// 保存のたびに1つ前の内容を残すファイルの場所 (`a.mdkproj` → `a.mdkproj.bak`)。
 pub fn backup_path(path: &Path) -> std::path::PathBuf {
     let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
@@ -216,7 +269,9 @@ fn write_replacing(path: &Path, contents: &[u8]) -> Result<()> {
                     )
                 })?;
         }
-        std::fs::rename(&temp, &target)
+        std::fs::rename(&temp, &target)?;
+        sync_parent(&target);
+        Ok(())
     })();
     if let Err(e) = written {
         let _ = std::fs::remove_file(&temp);
@@ -424,6 +479,17 @@ mod tests {
     use crate::geometry::Point;
     use crate::model::*;
     use uuid::Uuid;
+
+    /// The hash of a drawing matches the hash of the text that saving it writes, so a saved drawing is recognised as unchanged.
+    /// 図面のハッシュは保存で書く文字列のハッシュと同じになり、保存した直後の図面は変更なしと分かる。
+    #[test]
+    fn the_hash_of_a_drawing_matches_the_saved_text() {
+        let mut project = Project::new("ハッシュ");
+        let hash = content_hash(&project).unwrap();
+        assert_eq!(hash, text_hash(&project_text(&project).unwrap()));
+        project.name.push('2');
+        assert_ne!(content_hash(&project).unwrap(), hash);
+    }
 
     /// テスト用の版上げ表: 本番の表の後ろに、次の版への段を1つ足す。
     fn steps_with(step: MigrationStep) -> Vec<MigrationStep> {

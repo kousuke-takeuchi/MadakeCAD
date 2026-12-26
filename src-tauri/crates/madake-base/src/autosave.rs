@@ -56,6 +56,9 @@ pub struct AutosaveMeta {
     /// 自動保存した時刻 (UNIX秒)。
     pub saved_at: u64,
     pub summary: ProjectSummary,
+    /// 書いたアプリの版。古い付帯情報には無い (空)。
+    #[serde(default)]
+    pub app_version: String,
 }
 
 /// 復元の一覧の1行。
@@ -146,7 +149,9 @@ fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
         file.write_all(contents)?;
         // 流す操作に対応していない保存先でも、自動保存そのものは続ける
         let _ = file.sync_all();
-        std::fs::rename(&temp, path)
+        std::fs::rename(&temp, path)?;
+        io::sync_parent(path);
+        Ok(())
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&temp);
@@ -247,6 +252,7 @@ pub fn write_autosave(
         project_name: project.name.clone(),
         saved_at: unix_seconds(SystemTime::now()),
         summary: ProjectSummary::of(project),
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
     };
     write_atomic(
         &data_path(dir, &meta.id),
@@ -456,6 +462,15 @@ mod tests {
                 wires: 4
             }
         );
+    }
+
+    /// The information written with an autosave records the version of the application that wrote it.
+    /// 自動保存の付帯情報には、書いたアプリの版が残る。
+    #[test]
+    fn the_autosave_information_records_the_application_version() {
+        let temp = Temp::new();
+        let meta = write_autosave(&temp.store(), None, "run", 0, &project_with("a", 0, 0)).unwrap();
+        assert_eq!(meta.app_version, env!("CARGO_PKG_VERSION"));
     }
 
     /// Autosaving keeps the drawing in the recovery folder and leaves the project file as it was.
