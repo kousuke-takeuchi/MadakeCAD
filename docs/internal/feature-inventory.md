@@ -123,6 +123,7 @@ specは`docs/superpowers/specs/2026-08-20-madakecad-design.md`、実装経緯は
 | Link API (/api/v1) | ✅ | REST+SSEパッチ。project / symbols(+/user・/user/save・/user/delete・/duplicate) / frame-templates / panel/unplaced / netlist / verify / tidy-metrics / search / devices / simulate/op / commands / undo / redo / save / load / import/kicad / import/dxf / terminals(+/chart・/check) / templates(+/apply) / variants(+/start・/finish) / macros(+/build・/save・/apply・/apply-inline) / export/*(svg・pdf・dxf・kicad・pdf-book・report・bom・wire-list) / parts / wire-parts / agent/*(send・cancel・conversations・undo-turn・detect・provider・api-key(PUT/DELETE)・test-connection・events) / settings / events |
 | madake CLI | ✅ | status / project / netlist / verify / sim / parts / terminals / export(svg・pdf・dxf・kicad・pdf-book+帳票6種を`--format csv\|pdf`・`--terminal`付きで) / save / open(.kicad_sch・.dxf対応、`--wire-layer`) / renumber / exec / undo / redo。マクロ・検索のサブコマンドは未(Link APIを`exec`/curlで直接叩ける) |
 | AIチャット(A1) | ✅ | 左ドック+浮きカード、送信は⌘Enter/Ctrl+Enter(Enterは改行。IME確定で誤送信しない)、応答中の割り込み送信(進行中ターンを中断→同じ会話へ再送)、Claude Code CLIバックエンド(Pro/Max OAuth再利用)、ツールチップ表示、ターン単位undo、編集オーバーレイ(シアンパルス)、会話履歴のプロジェクト保存。**添付**(2026-10-18): 画像・PDF(1件20MB・5件)を+メニュー・ドラッグ&ドロップ・⌘Vで。`madake_agent::attachments`(検証・プロバイダ別の渡し方)、Claude CLIは`--input-format stream-json`、Copilot CLIは一時フォルダ+`--add-dir`、OpenAI互換はPDF不可。会話には`AttachmentMeta`(名前・種類・大きさ)だけ保存。**表計算**(2026-10-20): Excel(.xlsx)・UTF-8のCSVも添付でき、`spreadsheet_text`(calamine)がシート見出し+タブ区切りのテキストにして全プロバイダへ本文の前のテキストで渡す(Copilot CLIは本文へ直接)。**作業過程のデータ**(2026-10-20、段階1 PR A): 応答を起きた順の`blocks`(本文・思考・ツール)で残し、ツールの結果を先頭8KBまで`ToolCall.output`に保存。思考はClaude CLI・Anthropic API・OpenAI互換のreasoningから。画面(段階1 PR B): 思考・ツールのまとまりを折りたたみ表示 (応答中は開き、終わると閉じる)、手順の入力・結果とコピー、返答のMarkdown (markdown-it 15.0.2、生HTML無効・http(s)リンクだけOSのブラウザで・画像はリンク) |
+| 会話の削除 | ✅ | 画面30。1件(行のごみ箱・右クリック)とすべて、確認つき。保存したプロジェクトは`<stem>.chat.json`を先に書き直し、書けないときは何も消さない。応答中の会話は消さない。IPC`agent_delete_conversation`/`agent_delete_all_conversations`、Link API`DELETE /agent/conversations[/{id}]` |
 | A1の持ち越し負債(M3フェーズ1で解消) | ✅ | ターン安定ID(`turn_id`。chat.json format_version 2へ移行)・編集origin(`Engine::execute_as` / `revert_range`でagent編集だけを逆適用。衝突は`RevertConflict`)・キャンセルseq(`turn_seq`で遅延イベントを破棄) |
 | 規格知識+検証ループ(M3フェーズ1) | ✅ | 同梱`resources/knowledge/standards.md`を毎ターン注入(設定`knowledge_path`で追記可、後勝ち)。図面コンテキストに検証サマリ。プロンプトで「編集後は`run_verification`→修正→再検証(最大3回)→件数報告」を必須化 |
 | ナレッジ回答・AIレビュー・部品選定(M3フェーズ1) | ✅ | `docs/`目次+`--add-dir`+読み取り専用ツール(Read/Glob/Grep)で出典付き回答(未対応機能はroadmapで回答)。レビューは決定的検証+5観点チェックリストを重要度表に。検証計画は手順表。部品選定は`search_parts`の比較表(最大10件) |
@@ -265,14 +266,9 @@ G12 同梱絵記号(拡声器・ブザー・サイレン・送風機。ブザー
 | プロパティパネル | 適用(接続点・寸法・盤の凡例表・電線品番凡例) | 編集できる項目が無く、押しても何も起きなかった | これらの要素に編集できる項目を足したとき |
 | 設定ダイアログ>一般>保存 | 保存時に1つ前の内容をバックアップ(.bak)として残す | オフにする処理がコアに無い(`io.rs`は常に`.bak`を残す)。承認済みデザイン04にはある | 保存の処理に`.bak`を残さない指定を足す |
 
-## 12. 設計済み・承認待ちの画面 (2026-12-25 第2回)
+## 12. 承認済みの画面 27〜31 (2026-12-27 承認、実装済み)
 
-デザインだけがあり、利用者の承認と実装はまだ。画面は`design/opendesign/screens/`、調査は`docs/internal/research/2026-12-25-second-round-ui-survey.md`。
-
-| 画面 | 内容 | 実装に必要なもの(現状のコードに無いもの) |
-|---|---|---|
-| `30-chat-delete.html` | エージェントの会話の削除(1件、すべて) | 会話を削除するAPI |
-| `31-panel-scale.html` | 盤レイアウトシートの尺度(用紙変更ダイアログ、ステータスバー) | シートの尺度の属性、`format_version`の更新、描画と寸法値の換算。上の表の「尺度の横の▾」は盤レイアウトシートに限って戻す |
+`design/opendesign/screens/27-log-list.html`から`31-panel-scale.html`までの5画面は実装済み。それぞれの機能は上の一覧に記載した。調査は`docs/internal/research/2026-12-25-second-round-ui-survey.md`。
 
 ## 13. 画面の用語の決定 (2026-12-25)
 

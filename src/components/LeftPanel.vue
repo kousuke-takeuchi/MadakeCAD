@@ -16,6 +16,7 @@ import { useSettingsStore } from "../stores/settings";
 import { useUiStore, type LeftPanelTab } from "../stores/ui";
 import { isPanelSheet } from "../canvas/sheets";
 import { useDocumentStore } from "../stores/document";
+import ChatDeleteDialog from "./chat/ChatDeleteDialog.vue";
 import ChatDock from "./chat/ChatDock.vue";
 import ChatHistoryPopup from "./chat/ChatHistoryPopup.vue";
 import DevicePanel from "./DevicePanel.vue";
@@ -147,6 +148,7 @@ function minimize() {
     <PanelPartsPanel v-if="ui.leftPanelTab === 'panel' && panelSheet" />
     <ChatDock v-show="chatTab" />
     </div>
+    <ChatDeleteDialog />
   </aside>
 </template>
 

@@ -867,6 +867,24 @@ fn agent_list_conversations(state: State<AppState>) -> Vec<Conversation> {
     state.agent.conversations()
 }
 
+/// 会話を1件削除する (応答中は断る)。保存したプロジェクトでは履歴ファイルにも反映する。
+#[tauri::command]
+fn agent_delete_conversation(state: State<AppState>, conversation_id: Uuid) -> Result<(), String> {
+    state
+        .agent
+        .delete_conversation(conversation_id)
+        .map_err(|e| e.to_string())
+}
+
+/// 応答中でない会話をすべて削除し、削除した会話のidを返す。
+#[tauri::command]
+fn agent_delete_all_conversations(state: State<AppState>) -> Result<Vec<Uuid>, String> {
+    state
+        .agent
+        .delete_all_conversations()
+        .map_err(|e| e.to_string())
+}
+
 /// 指定ターン(ターン安定ID)の編集を巻き戻す。戻り値は巻き戻し後のrevision。
 #[tauri::command]
 fn agent_undo_turn(
@@ -1199,6 +1217,8 @@ pub fn run() {
             agent_send,
             agent_cancel,
             agent_list_conversations,
+            agent_delete_conversation,
+            agent_delete_all_conversations,
             agent_undo_turn,
             agent_detect,
             agent_provider_status,
