@@ -1,7 +1,7 @@
 ---
 id: TC-REPORT-019
-title: ジャンパを掛けた端子台がネットラベルの先にあると multi になる
-objective: ジャンパで接続した端子が別々の接続先として数えられることを確認する
+title: 端子台のジャンパは電線リストの行にならない
+objective: ジャンパが配線として出力されず、配線の接続先が端子台の端子になることを確認する
 priority: low
 platforms: [macos, windows, linux]
 howto: how-to/reports/wire-list
@@ -16,4 +16,4 @@ howto: how-to/reports/wire-list
 ## Step
 ［レポート］タブの［From-To電線リスト］をクリックし、［出力形式:］で［CSV］を選択して wire-jumper.csv を生成し、開く
 ## Expect
-R1 からの配線の行で、接続先の一方が SIG、備考が multi になっている
+データは1行で、From、To が R1 のピンと TB1:1、備考が空欄である。TB1:1 と TB1:2 を結ぶ行はない

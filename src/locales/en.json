@@ -1917,6 +1917,9 @@
         "net_has_two": "One net has two wire numbers.",
         "shared_by_nets": "One wire number is on two separate nets."
       },
+      "conn": {
+        "attribute_conflict": "The wires of one connection differ in color or size."
+      },
       "erc": {
         "cable_core_overflow": "More cores are assigned than the cable has.",
         "cable_core_unassigned": "A cable core has no destination.",
@@ -1942,6 +1945,7 @@
         "pin_group_overlap": "Pin groups overlap.",
         "pin_group_unknown_pin": "A pin group names a pin that does not exist.",
         "pin_group_unsupported": "This symbol cannot show pin groups.",
+        "port_contact_by_label": "A net label connects to a port contact on another sheet.",
         "port_contact_unmatched": "A contact exists on one port only.",
         "port_label_unsplit": "A net label does not connect across sheets.",
         "port_to_plain_pin": "A port is wired to an ordinary pin.",

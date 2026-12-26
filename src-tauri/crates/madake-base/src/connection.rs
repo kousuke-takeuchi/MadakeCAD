@@ -133,11 +133,13 @@ pub struct Connection {
     lead: [Option<EntityId>; 2],
 }
 
-/// どの接続にも載らない配線・芯のまとまり。
+/// どの接続にも載らない配線 (描いた配線1本ごと) か芯 (1本ごと)。
 #[derive(Debug, Clone)]
 pub struct Open {
-    /// まとまりに着く端点。
+    /// つながっている先の端点。
     pub ends: Vec<usize>,
+    /// この配線・芯が直接着いている端点。
+    touching: Vec<usize>,
     /// まとまりに付いているラベル・印の名前。
     pub names: Vec<String>,
     pub conductor: Conductor,
@@ -817,7 +819,8 @@ impl Builder<'_> {
         let mut visited = vec![false; n];
         let mut parent: Vec<Option<(usize, usize)>> = vec![None; n];
         let mut depth = vec![0usize; n];
-        let mut connections: Vec<Connection> = Vec::new();
+        // (端点の節, 端点, 道, 電気的なまとまり)
+        let mut found: Vec<([usize; 2], [usize; 2], Vec<usize>, usize)> = Vec::new();
         let starts: Vec<usize> = groups.iter().map(|g| self.terminals[g[0]].node).collect();
         for start in starts {
             if visited[start] {
@@ -839,12 +842,7 @@ impl Builder<'_> {
                         used[e] = true;
                     }
                     // 線色などは From の端から順に並べる (`path`は`v`の側から)
-                    let mut route = path.clone();
-                    if ordered(end_of_node[&to], end_of_node[&v], &ends)[0] == end_of_node[&to] {
-                        route.reverse();
-                    }
-                    let data = self.wire_data(&route, names.get(&root));
-                    connections.push(self.connection([to, v], [end_of_node[&to], end_of_node[&v]], &path, data, &ends));
+                    found.push(([to, v], [end_of_node[&to], end_of_node[&v]], path, root));
                     last = v;
                 }
                 // 次に進む先。まっすぐ進む側が先、その次は読み順
@@ -868,6 +866,26 @@ impl Builder<'_> {
             }
         }
 
+        // 電線の仕様は、他の接続と共有しない区間のもの (分岐の接続は分岐した配線の仕様になる)。
+        // 共有しない区間に配線も芯も無ければ、道の全部から集める
+        let mut shared = vec![0usize; self.edges.len()];
+        for (.., path, _) in &found {
+            for &e in path {
+                shared[e] += 1;
+            }
+        }
+        let mut connections: Vec<Connection> = Vec::new();
+        for (nodes, [a, b], path, root) in found {
+            let mut route = path.clone();
+            if ordered(a, b, &ends)[0] == a {
+                route.reverse();
+            }
+            let own: Vec<usize> =
+                route.iter().copied().filter(|&e| shared[e] == 1 && self.edges[e].cond != Cond::None).collect();
+            let spec = if own.is_empty() { &route } else { &own };
+            let data = self.wire_data(spec, &route, names.get(&root));
+            connections.push(self.connection(nodes, [a, b], &path, data, &ends));
+        }
         // 渡り
         for &(a, b) in &self.jumpers {
             let (a, b) = (end_of_terminal[a], end_of_terminal[b]);
@@ -894,7 +912,7 @@ impl Builder<'_> {
         }
         let mut open_by_end = vec![Vec::new(); ends.len()];
         for (i, o) in open.iter().enumerate() {
-            for end in &o.ends {
+            for end in &o.touching {
                 open_by_end[*end].push(i);
             }
         }
@@ -936,8 +954,8 @@ impl Builder<'_> {
         Connection { ends: ordered, conductor, data, far, lead }
     }
 
-    /// 道にある配線と芯から、電線の仕様を集める。
-    fn wire_data(&self, path: &[usize], net_name: Option<&String>) -> WireData {
+    /// 道 `path` の配線と芯を集める。線色・線径・品番は `spec` の区間のもの。
+    fn wire_data(&self, spec_edges: &[usize], path: &[usize], net_name: Option<&String>) -> WireData {
         let mut out = WireData { sheet: usize::MAX, net_name: net_name.cloned().unwrap_or_default(), ..Default::default() };
         let mut wires: Vec<usize> = Vec::new();
         let mut cores: Vec<usize> = Vec::new();
@@ -964,6 +982,13 @@ impl Builder<'_> {
                 push_unique(&mut out.part_nos, p);
             }
         };
+        let spec_wires: BTreeSet<usize> = spec_edges
+            .iter()
+            .filter_map(|&e| match self.edges[e].cond {
+                Cond::Wire(w, _) => Some(w),
+                _ => None,
+            })
+            .collect();
         for &c in &cores {
             let (sheet, cable, k) = self.cores[c];
             let core = &cable.cores[k];
@@ -981,10 +1006,12 @@ impl Builder<'_> {
                 push_unique(&mut out.numbers, n);
             }
             // 芯の接続の線色・線径・品番は芯とケーブルのもの。分岐の配線の値は、芯に無いときだけ使う
-            let color = text(Some(&wire.color)).filter(|_| cores.is_empty() || out.colors.is_empty());
-            let sq = if cores.is_empty() || out.sqs.is_empty() { wire.sq } else { 0.0 };
-            let part = text(wire.part_no.as_deref()).filter(|_| cores.is_empty() || out.part_nos.is_empty());
-            spec(&mut out, color, sq, part);
+            if spec_wires.contains(&w) {
+                let color = text(Some(&wire.color)).filter(|_| cores.is_empty() || out.colors.is_empty());
+                let sq = if cores.is_empty() || out.sqs.is_empty() { wire.sq } else { 0.0 };
+                let part = text(wire.part_no.as_deref()).filter(|_| cores.is_empty() || out.part_nos.is_empty());
+                spec(&mut out, color, sq, part);
+            }
             if cores.is_empty() {
                 if !harness.is_empty() {
                     push_unique(&mut out.harnesses, harness.clone());
@@ -1113,14 +1140,34 @@ impl Builder<'_> {
                 own.extend(first_end.get(&root));
             }
             own.sort_by(|&a, &b| natural_cmp(&ends[a].text, &ends[b].text));
-            let data = self.wire_data(&edges, names.get(&root));
-            let conductor = if data.cores.is_empty() || !edges.iter().any(|&i| matches!(self.edges[i].cond, Cond::Core(_))) {
-                Conductor::Wire
+            let names_of_group: Vec<String> = tags.into_iter().map(|t| t.1).collect();
+            // 芯があれば芯と分岐の配線で1件、配線だけなら描いた配線1本ごとに1件
+            let mut items: Vec<(Conductor, Vec<usize>)> = Vec::new();
+            if edges.iter().any(|&i| is_core(i)) {
+                items.push((Conductor::Core, edges.clone()));
             } else {
-                Conductor::Core
-            };
-            let names = tags.into_iter().map(|t| t.1).collect();
-            out.push(Open { ends: own, names, conductor, data, redundant });
+                let mut by_wire: Vec<(usize, Vec<usize>)> = Vec::new();
+                for &i in &edges {
+                    let Cond::Wire(w, _) = self.edges[i].cond else { continue };
+                    match by_wire.iter_mut().find(|x| x.0 == w) {
+                        Some(x) => x.1.push(i),
+                        None => by_wire.push((w, vec![i])),
+                    }
+                }
+                items.extend(by_wire.into_iter().map(|x| (Conductor::Wire, x.1)));
+            }
+            for (conductor, edges) in items {
+                let data = self.wire_data(&edges, &edges, names.get(&root));
+                let mut touching: Vec<usize> = Vec::new();
+                for &i in &edges {
+                    for node in [self.edges[i].a, self.edges[i].b] {
+                        if let Some(&end) = end_of_node.get(&node) {
+                            push_unique(&mut touching, end);
+                        }
+                    }
+                }
+                out.push(Open { ends: own.clone(), touching, names: names_of_group.clone(), conductor, data, redundant });
+            }
         }
         // 節が1つにつぶれた配線 (長さ0など) も、必ずどこかに出す
         let mut listed: BTreeSet<usize> = BTreeSet::new();
@@ -1130,7 +1177,7 @@ impl Builder<'_> {
             }
         }
         for w in (0..self.wires.len()).filter(|w| !listed.contains(w)) {
-            let data = self.wire_data(&[], None);
+            let data = self.wire_data(&[], &[], None);
             let WireRef { sheet, wire, .. } = self.wires[w];
             let data = WireData {
                 sheet,
@@ -1139,7 +1186,7 @@ impl Builder<'_> {
                 sqs: Some(wire.sq).filter(|q| *q > 0.0).into_iter().collect(),
                 ..data
             };
-            out.push(Open { ends: Vec::new(), names: Vec::new(), conductor: Conductor::Wire, data, redundant: false });
+            out.push(Open { ends: Vec::new(), touching: Vec::new(), names: Vec::new(), conductor: Conductor::Wire, data, redundant: false });
         }
         // 接地の印に直接重ねた端子は、配線が無くても行き先 (印の名前) がある
         let mut tagged: BTreeMap<usize, Vec<String>> = BTreeMap::new();
@@ -1153,7 +1200,7 @@ impl Builder<'_> {
             let connected = adjacency[node].len() > tags.len() || tags.iter().any(|t| adjacency[self.hubs[t]].len() > 1);
             if !connected {
                 let data = WireData { sheet: ends[end].sheet, ..Default::default() };
-                out.push(Open { ends: vec![end], names: tags, conductor: Conductor::Direct, data, redundant: false });
+                out.push(Open { ends: vec![end], touching: vec![end], names: tags, conductor: Conductor::Direct, data, redundant: false });
             }
         }
         out
@@ -1245,7 +1292,8 @@ pub fn sheet_connection_table(sheet: &Sheet) -> ConnectionTable {
     table_of(&[sheet], |_| defs.clone())
 }
 
-/// 配線の道で線色・線径・品番が食い違う接続の警告。
+/// 配線の道で線色・線径・品番が食い違う接続の知らせ。主回路の太い配線と制御の細い配線が1つの接続になる
+/// 描き方は同梱の回路にもあるので、情報にする (帳票の行には両方の値が並ぶ)。
 pub fn conflict_diagnostics(table: &ConnectionTable) -> Vec<Diagnostic> {
     table
         .connections
@@ -1254,7 +1302,7 @@ pub fn conflict_diagnostics(table: &ConnectionTable) -> Vec<Diagnostic> {
         .filter_map(|c| {
             let sheet_id = *table.sheets.get(c.data.sheet)?;
             Some(Diagnostic {
-                severity: Severity::Warning,
+                severity: Severity::Info,
                 code: CONN_ATTRIBUTE_CONFLICT.into(),
                 message: format!(
                     "{} と {} の接続の途中で、配線の線色・線径・品番が食い違っています",

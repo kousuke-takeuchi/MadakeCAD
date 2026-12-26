@@ -1917,6 +1917,9 @@
         "net_has_two": "Ein Netz hat zwei Leitungsnummern.",
         "shared_by_nets": "Eine Leitungsnummer liegt auf zwei getrennten Netzen."
       },
+      "conn": {
+        "attribute_conflict": "Die Leitungen einer Verbindung unterscheiden sich in Farbe oder Querschnitt."
+      },
       "erc": {
         "cable_core_overflow": "Mehr Adern belegt, als das Kabel hat.",
         "cable_core_unassigned": "Eine Kabelader hat kein Ziel.",
@@ -1942,6 +1945,7 @@
         "pin_group_overlap": "Pingruppen überlappen sich.",
         "pin_group_unknown_pin": "Eine Pingruppe nennt einen fehlenden Pin.",
         "pin_group_unsupported": "Dieses Symbol kann keine Pingruppen zeigen.",
+        "port_contact_by_label": "Ein Netzlabel verbindet sich mit einem Portkontakt auf einem anderen Blatt.",
         "port_contact_unmatched": "Ein Kontakt existiert nur an einem Port.",
         "port_label_unsplit": "Ein Netzlabel verbindet die Blätter nicht.",
         "port_to_plain_pin": "Ein Port ist mit einem normalen Pin verbunden.",

@@ -12,6 +12,8 @@ use crate::symbol::sheet_symbol_defs;
 pub const PORT_TO_PLAIN_PIN: &str = "erc.port_to_plain_pin";
 /// 繋がったポートのうち1つにしか無い接点 (情報)。
 pub const PORT_CONTACT_UNMATCHED: &str = "erc.port_contact_unmatched";
+/// 別のシートのポートの接点に、「ラベル.接点」のラベルだけでつながる (情報)。
+pub const PORT_CONTACT_BY_LABEL: &str = "erc.port_contact_by_label";
 /// あるシートではポートのラベルなのに、別のシートではポートの無いネットに載っているラベル (警告)。
 pub const PORT_LABEL_UNSPLIT: &str = "erc.port_label_unsplit";
 
@@ -71,6 +73,25 @@ pub fn port_label_diagnostics(project: &Project) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     if port_sheets.is_empty() {
         return out;
+    }
+    // 別のシートの「ポートのラベル.接点」は、そのラベルだけでポートの接点につながる
+    for sheet in &project.sheets {
+        for entity in sheet.entities.values() {
+            let crate::model::Entity::NetLabel(l) = entity else { continue };
+            let name = l.name.trim();
+            let Some((port, _)) = name.rsplit_once('.') else { continue };
+            if port_sheets.get(port).is_some_and(|on| !on.contains(&sheet.id)) {
+                out.push(Diagnostic {
+                    severity: Severity::Info,
+                    code: PORT_CONTACT_BY_LABEL.into(),
+                    message: format!(
+                        "ラベル {name} は、別のシートのポート {port} の接点につながります。別の信号名のつもりの場合は、ラベル名を変えてください"
+                    ),
+                    sheet_id: sheet.id,
+                    entity_ids: vec![l.id],
+                });
+            }
+        }
     }
     for sheet in &project.sheets {
         let defs = sheet_symbol_defs(sheet);
@@ -232,4 +253,27 @@ mod tests {
         assert_eq!((diags[0].sheet_id, diags[0].entity_ids.clone()), (s2, vec![l]));
         assert!(crate::verify::verify_project(&project).iter().any(|d| d.code == PORT_LABEL_UNSPLIT));
     }
+
+    /// A label written as port label dot contact that joins the port on another sheet is reported as info, so a signal name that only looks like that is noticed.
+    /// 「ポートのラベル.接点」のラベルが別のシートのポートにつながるときは情報として知らせる (別の信号名のつもりでつながったことに気付けるようにする)。
+    #[test]
+    fn a_dotted_label_joining_a_port_on_another_sheet_is_reported() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("Sheet2", PaperSize::A3, Orientation::Landscape));
+        let (s1, s2) = (project.sheets[0].id, project.sheets[1].id);
+        let sheet1 = project.sheet_mut(s1).unwrap();
+        let hub = insert(sheet1, Entity::Symbol(port_block("39", 100.0, 100.0, "right", "U3", &USB)));
+        let h = pin_at(sheet1, hub, "U3");
+        insert(sheet1, label("USB", h));
+        // ポートと同じシートの「USB.GND」は描いた人に見えているので、知らせない
+        insert(sheet1, label("USB.GND", Point::new(30.0, 30.0)));
+        let sheet2 = project.sheet_mut(s2).unwrap();
+        let l = insert(sheet2, label("USB.VBUS", Point::new(80.0, 50.0)));
+        let found: Vec<Diagnostic> =
+            port_label_diagnostics(&project).into_iter().filter(|d| d.code == PORT_CONTACT_BY_LABEL).collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].severity, found[0].sheet_id, found[0].entity_ids.clone()), (Severity::Info, s2, vec![l]));
+        assert!(found[0].message.contains("USB.VBUS"), "{}", found[0].message);
+    }
+
 }

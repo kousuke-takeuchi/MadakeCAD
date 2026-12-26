@@ -1917,6 +1917,9 @@
         "net_has_two": "Una red tiene dos números de cable.",
         "shared_by_nets": "Un número de cable está en dos redes separadas."
       },
+      "conn": {
+        "attribute_conflict": "Los cables de una misma conexión difieren en color o sección."
+      },
       "erc": {
         "cable_core_overflow": "Se asignan más conductores de los que tiene el cable.",
         "cable_core_unassigned": "Un conductor del cable no tiene destino.",
@@ -1942,6 +1945,7 @@
         "pin_group_overlap": "Hay grupos de pines superpuestos.",
         "pin_group_unknown_pin": "Un grupo de pines incluye un pin inexistente.",
         "pin_group_unsupported": "Este símbolo no puede mostrar grupos de pines.",
+        "port_contact_by_label": "Una etiqueta de red se conecta a un contacto de puerto de otra hoja.",
         "port_contact_unmatched": "Un contacto existe en un solo puerto.",
         "port_label_unsplit": "Una etiqueta de red no conecta entre hojas.",
         "port_to_plain_pin": "Un puerto está conectado a un pin normal.",

@@ -1,7 +1,7 @@
 ---
 id: TC-REPORT-017
-title: 別の配線の途中につながる端に、一番近い接続先と branch が出力される
-objective: 分岐した配線の接続先と備考を確認する
+title: 分岐した配線が端子から端子への2行になる
+objective: 3端子の分岐が接続2件として出力されることを確認する
 priority: high
 platforms: [macos, windows, linux]
 howto: how-to/reports/wire-list
@@ -19,11 +19,6 @@ howto: how-to/reports/wire-list
 2行が出力されている
 
 ## Step
-分岐した配線の行を確認する
+2行の内容を確認する
 ## Expect
-From、To に R1 と R3 のピンが出力され、備考が branch になっている
-
-## Step
-R1 と R2 をつなぐ配線の行を確認する
-## Expect
-From、To に R1 と R2 のピンが出力され、備考は空欄である
+R1、R2、R3 のピンがいずれかの行の From または To に出力され、どの行も From と To の両方にピンがあり、備考は空欄である

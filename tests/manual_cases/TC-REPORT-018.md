@@ -17,9 +17,9 @@ howto: how-to/reports/wire-list
 ## Step
 ［レポート］タブの［From-To電線リスト］をクリックし、［出力形式:］で［CSV］を選択して wire-label.csv を生成し、開く
 ## Expect
-2行が出力されている
+1行が出力されている
 
 ## Step
-2行の内容を確認する
+行の内容を確認する
 ## Expect
-どちらの行も From、To に R1 と R2 のピンが出力され、備考は空欄、線番は SIG である
+From、To に R1 と R2 のピンが出力され、備考は空欄、線番は SIG、長さの欄は空欄である

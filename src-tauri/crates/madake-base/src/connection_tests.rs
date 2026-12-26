@@ -401,3 +401,37 @@ fn measure_the_table_of_a_large_drawing() {
     let t = connection_table(&p);
     println!("{count} wires, {} connections, {} open: {:?}", t.connections.len(), t.open.len(), start.elapsed());
 }
+
+/// The check reports a connection whose wires differ in colour or size as info, naming both terminals.
+/// 1つの接続の配線で線色や線径が違うと、検証が両端の端子の名前を挙げて情報として知らせる。
+#[test]
+fn the_check_reports_mixed_wires_on_one_connection() {
+    let p = project(vec![vec![
+        r("R1", 20.0, 20.0),
+        r("R2", 60.0, 20.0),
+        colored(&[(27.5, 20.0), (40.0, 20.0)], "red", 0.5, None),
+        colored(&[(40.0, 20.0), (52.5, 20.0)], "black", 0.5, None),
+    ]]);
+    let found: Vec<_> = crate::verify::verify_project(&p).into_iter().filter(|d| d.code == CONN_ATTRIBUTE_CONFLICT).collect();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].severity, crate::diagnostic::Severity::Info);
+    assert!(found[0].message.contains("R1:2") && found[0].message.contains("R2:1"), "{}", found[0].message);
+    assert_eq!(found[0].entity_ids.len(), 2);
+}
+
+/// A thin wire tapped off a thick wire gives the branch connection the colour and size of the thin wire only.
+/// 太い配線から細い配線を分岐した場合、分岐の接続の線色と線径は、細い配線のものだけになる。
+#[test]
+fn a_thin_tap_off_a_thick_wire_keeps_its_own_colour_and_size() {
+    let t = connection_table(&project(vec![vec![
+        r("R1", 20.0, 20.0),
+        r("R2", 100.0, 20.0),
+        r("R3", 67.5, 50.0),
+        colored(&[(27.5, 20.0), (92.5, 20.0)], "black", 2.0, None),
+        colored(&[(60.0, 20.0), (60.0, 50.0)], "yellow", 0.75, None),
+        junction(60.0, 20.0),
+    ]]));
+    let data: Vec<(Vec<String>, Vec<f64>)> = t.connections.iter().map(|c| (c.data.colors.clone(), c.data.sqs.clone())).collect();
+    assert_eq!(data, [(vec!["black".to_string()], vec![2.0]), (vec!["yellow".to_string()], vec![0.75])]);
+    assert!(conflict_diagnostics(&t).is_empty());
+}

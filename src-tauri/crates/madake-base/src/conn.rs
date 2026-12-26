@@ -13,7 +13,7 @@ use crate::geometry::Point;
 use crate::harness::harness_name_of_wire;
 use crate::model::{Cable, CableCore, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet, SymbolInstance, Wire};
 use crate::netlist::{on_wire, pin_positions, same_point};
-use crate::reports::endpoint_label;
+use crate::cable::endpoint_label;
 use crate::symbol::{DefIndex, SymbolDef};
 use crate::terminal_chart::{is_terminal_block, TerminalLabels};
 

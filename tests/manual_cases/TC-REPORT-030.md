@@ -16,7 +16,7 @@ howto: how-to/reports/wire-list
 ## Step
 ［レポート］タブの［From-To電線リスト］をクリックし、［出力形式:］で［CSV］を選択して wire-mark.csv を生成し、開く
 ## Expect
-2行が出力され、どちらの行も From、To に R1 と R2 のピンが出力され、備考は空欄である
+データは1行で、From、To に R1 と R2 のピンが出力され、備考は空欄である
 
 ## Step
 抵抗器 R3 と、［型番/値］が「V24」の電源の印を1個追加し、R3 の片側と追加した電源の印を配線1本でつなぐ
@@ -26,4 +26,4 @@ howto: how-to/reports/wire-list
 ## Step
 同じ手順で wire-mark-multi.csv を生成し、開く
 ## Expect
-3行が出力され、どの行も接続先の一方が V24、備考が multi になっている
+2行が出力され、R1、R2、R3 のピンがいずれかの行に出力され、備考は空欄である

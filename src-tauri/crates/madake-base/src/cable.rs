@@ -16,7 +16,7 @@ use crate::natural::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Cable, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet};
 use crate::netlist::pin_positions;
-use crate::reports::{csv_row, endpoint_label};
+use crate::reports::csv_row;
 use crate::symbol::{sheet_symbol_defs, SymbolDef};
 
 /// ERC: ケーブルに割り当てた芯が芯数を超えている。
@@ -539,6 +539,40 @@ pub fn effective_wire(sheet: &Sheet, w: &crate::model::Wire) -> crate::model::Wi
         }
     }
     out
+}
+
+/// 点`at`にある端子 (`参照記号:端子`) かラベル名 (ケーブル一覧の両端の機器を書くために使う)。
+///
+/// ピンがあればピン (重なっていれば表記の辞書順で先のもの)、無ければラベル・印の名前、どちらも無ければ空。
+pub(crate) fn endpoint_label(sheet: &Sheet, defs: &[SymbolDef], at: &Point) -> String {
+    let by_id = crate::symbol::DefIndex::new(defs);
+    let mut pins: Vec<(String, EntityId, String, String)> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    for entity in sheet.entities.values() {
+        match entity {
+            Entity::Symbol(s) => {
+                let Some(def) = by_id.get(s) else { continue };
+                let here: Vec<String> = crate::netlist::pin_positions(s, &def)
+                    .into_iter()
+                    .filter(|(_, pos)| crate::netlist::same_point(pos, at))
+                    .map(|p| p.0)
+                    .collect();
+                match def.net_name() {
+                    Some(name) if !here.is_empty() => names.push(name.to_string()),
+                    Some(_) => {}
+                    None => pins.extend(here.into_iter().map(|no| (format!("{}:{no}", s.reference), s.id, s.reference.clone(), no))),
+                }
+            }
+            Entity::NetLabel(l) if crate::netlist::same_point(&l.at, at) && !l.name.trim().is_empty() => {
+                names.push(l.name.trim().to_string())
+            }
+            _ => {}
+        }
+    }
+    match pins.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
+        Some((_, id, reference, no)) => crate::conn::end_ref(sheet, id, &reference, &no, None),
+        None => names.into_iter().min().unwrap_or_default(),
+    }
 }
 
 /// どれかのケーブルの芯になっている配線 (定義線ケーブルの芯の配線と、区間ケーブルの分岐の配線)。
