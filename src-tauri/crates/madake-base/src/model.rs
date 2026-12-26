@@ -57,7 +57,7 @@ pub type SheetId = Uuid;
 ///   接点 (`CoreEnd::Pin::contact`)。接点のあるブロックはファイルの中だけ種類`port_block`で書く
 ///   ([`EntityRepr::PortBlock`]、IPC・MCP は`symbol`のまま) ので、v0.4.0 以前はそのファイルを開けない
 ///   (ブロックを黙って消さない)。形式17のビルドは版番号で断る。接点の無いファイルは版番号以外これまでと同じ
-/// - v19: ブロックのピンのコネクタの絵 ([`crate::block::BlockPin::connector`] / `connector_ref`)。コネクタのある
+/// - v19: ブロックのピンのコネクタの絵 ([`crate::block_spec::BlockPin::connector`] / `connector_ref`)。コネクタのある
 ///   ブロックも種類`port_block`で書くので、v0.4.0 以前はそのファイルを開けない (知らないキーのブロックを黙って
 ///   消さない)。形式17・18のビルドは版番号で断る。コネクタの無いファイルは版番号以外これまでと同じ
 /// - v20: 改訂行の改訂番号・承認・個数 ([`Revision::rev_no`] ほか) と、表題欄の自由な欄 ([`TitleBlock::fields`])。
@@ -930,8 +930,8 @@ impl Drop for FileWriteGuard {
 
 /// 接点かコネクタを持つピンがあるブロックか (ファイルでは種類`port_block`)。
 fn is_port_block(s: &SymbolInstance) -> bool {
-    s.symbol_id == crate::block::BLOCK_SYMBOL_ID
-        && crate::block::parse_block_spec(&s.attrs).is_ok_and(|spec| spec.has_contacts() || spec.has_connectors())
+    s.symbol_id == crate::block_spec::BLOCK_SYMBOL_ID
+        && crate::block_spec::parse_block_spec(&s.attrs).is_ok_and(|spec| spec.has_contacts() || spec.has_connectors())
 }
 
 /// 保存・送受信するときのエンティティの形 (JSONの`kind`タグ)。
