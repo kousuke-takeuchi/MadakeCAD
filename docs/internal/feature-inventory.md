@@ -96,7 +96,8 @@ specは`docs/superpowers/specs/2026-08-20-madakecad-design.md`、実装経緯は
 | 部品マスタ | ✅ | 型番・メーカ・名称・カテゴリ・既定シンボル・定格電圧/電流・接点構成(`contact_config`、例"2NO+2NC")・PLCモジュール定義(`plc_module`、JSON)・購入先URL・データシートURL・価格・備考。外形寸法(`footprint_w`/`footprint_h`、mm)・スキーマ**v6**(バージョン管理+マイグレーション。v3→v4でPLCモジュール列、v4→v5は列を変えずPLCサンプルの追補、v5→v6で寸法2列+同梱サンプルへの寸法追補) |
 | 電線品番マスタ | ✅ | 線色+sq→品番(DBがマスタ。図面側`Project::wire_parts`はスナップショット) |
 | 電線品番表の編集ダイアログ | ✅ | `WirePartsDialog.vue`+`stores/wireParts.ts`(画面28)。行の追加・削除・編集、CSVの読み込み(適用せずに解析)と書き出し(未保存の内容)、入力の誤りと重複の指摘、「図面で使用」。保存は`set_wire_parts`1回。Link APIは`/project/wire-parts/parse`・`/export/wire-parts` |
-| 予約列 | ✅ | `model_3d`(フェーズM)・`mounting`・`spice_model`(過渡解析用) |
+| 部品の3Dモデルの登録 | ✅ | プロパティの「3Dモデル」の行と`PartModelDialog.vue`+`stores/partModel.ts`(画面29)。シンボルと盤のフットプリントの型番に`model_3d`だけを書き込む(空欄で解除)。絶対パスとアドオンが挿入できる拡張子だけを受け付ける。ファイルの存在確認はデスクトップアプリのみ。図面ではなく部品DBの値なので元に戻せない。IPC`get_part`/`set_part_model_3d`/`part_model_exists`、Link APIは`GET /parts/{型番}`・`PUT /parts/{型番}/model-3d` |
+| 予約列 | ✅ | `mounting`・`spice_model`(過渡解析用) |
 | サンプルデータ | ✅ | 初回作成時にダミー型番5件+PLCモジュール4件(三菱DI/DO16点・Siemens DI8点・Allen-Bradley DI16点)+電線4件。v5より前のDBを開くとPLCサンプルのうち**不足しているものだけ**追補する(同じ型番の既存部品は上書きしない) |
 | 検索→配置連携 | ✅ | 部品挿入ダイアログから配置すると型番(value)と定格(attrs.current_a、ヒューズは attrs.rating_a)・接点構成(attrs.contact_config)が図面に設定され、検証・シミュレーション・接点マップと連動(図面はDBのスナップショット) |
 | 管理UI(一覧・編集画面) | ⬜ | 登録・編集はCLI/MCP/API経由(意図した割り切り) |
@@ -270,7 +271,6 @@ G12 同梱絵記号(拡声器・ブザー・サイレン・送風機。ブザー
 | 画面 | 内容 | 実装に必要なもの(現状のコードに無いもの) |
 |---|---|---|
 | `27-log-list.html` | メッセージの一覧(下部ドックパネル。重要度の絞り込み、コピー、クリア) | ログの1件ごとの重要度と時刻(`ui.log`の呼び出しに重要度の指定) |
-| `29-part-3d-model.html` | 部品の3Dモデルのパスの設定(プロパティの型番の下) | 型番の部品を取得して`model_3d`を更新するIPC、ファイルの存在確認。部品DB管理画面には依存しない |
 | `30-chat-delete.html` | エージェントの会話の削除(1件、すべて) | 会話を削除するAPI |
 | `31-panel-scale.html` | 盤レイアウトシートの尺度(用紙変更ダイアログ、ステータスバー) | シートの尺度の属性、`format_version`の更新、描画と寸法値の換算。上の表の「尺度の横の▾」は盤レイアウトシートに限って戻す |
 

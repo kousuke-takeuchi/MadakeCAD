@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5542仕様項目**。
+全6領域・**5567仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1305,6 +1305,9 @@
 
 - 新規DBを開くとスキーマ作成とサンプル投入が一度だけ行われ、開き直しても再投入されない。 <sub>`open_creates_schema_and_seeds_samples_once`</sub>
 - 部品は登録・型番キーでの更新・取得ができ、名称の部分一致やカテゴリ完全一致で検索できる。 <sub>`upsert_get_and_search`</sub>
+- 3Dモデルの登録は、その部品の3Dモデルのパスだけを変え、ほかの項目は変えません。 <sub>`setting_the_3d_model_changes_nothing_else`</sub>
+- 空のパスを保存すると、3Dモデルの登録が解除されます。 <sub>`an_empty_path_unregisters_the_3d_model`</sub>
+- 部品DBにない型番には3Dモデルを登録できず、部品も追加されません。 <sub>`a_3d_model_needs_a_registered_part_number`</sub>
 - 電線品番は登録でき、線色+線径の完全一致で引き当てられる。 <sub>`wire_parts_crud_and_lookup`</sub>
 - 旧スキーマv1のDBは開いた時点でv2へ移行され、既存データを保持したままspice_model列が使えるようになる。 <sub>`v1_database_migrates_to_v2_preserving_data`</sub>
 - 旧スキーマv2のDBは開いた時点でv3へ移行され、既存データを保持したままcontact_config列が使えるようになる。 <sub>`v2_database_migrates_to_v3_preserving_data`</sub>
@@ -3031,6 +3034,7 @@
 - include_reports を省くと一括PDFに全部の帳票が付き、空の配列にすると帳票は付かない。 <sub>`export_pdf_book_attaches_every_report_unless_told_otherwise`</sub>
 - POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
+- RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。 <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 
 ### 回路マクロ (REST)
 
@@ -4819,6 +4823,30 @@
 - 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
 - テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
 - 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
+
+### partModel
+
+- 受け付ける拡張子は、FreeCADアドオンが挿入できる拡張子と同じ <sub>`3D model path of a part`</sub>
+- 対応する形式の絶対パスは、拡張子の大文字と小文字に関係なく受け付ける <sub>`3D model path of a part`</sub>
+- 空欄は誤りにしない (登録の解除に使う) <sub>`3D model path of a part`</sub>
+- STLのような対応していない形式は誤りにする <sub>`3D model path of a part`</sub>
+- フォルダの先頭から書いていないパスは誤りにする <sub>`3D model path of a part`</sub>
+- 行に表示するファイル名は、区切りが / でも \ でもパスの最後の部分 <sub>`3D model path of a part`</sub>
+- 型番が部品DBにあれば、行はその3Dモデルのパスを持つ <sub>`3D model of a part`</sub>
+- 部品DBにない型番は、登録なしの行になる <sub>`3D model of a part`</sub>
+- 型番が空なら行はない <sub>`3D model of a part`</sub>
+- 部品DBを読めないときは行を出さない <sub>`3D model of a part`</sub>
+- 読んでいる間に選択が変わったら、古い読み込みの結果は捨てる <sub>`3D model of a part`</sub>
+- 登録したファイルがないときは、行に見つからない印が付く <sub>`3D model of a part`</sub>
+- ダイアログは登録済みのパスを入れて開き、変更するまで保存できない <sub>`3D model of a part`</sub>
+- 未登録の型番で欄が空のままなら保存できない <sub>`3D model of a part`</sub>
+- 部品DBにない型番ではダイアログを開かない <sub>`3D model of a part`</sub>
+- 対応していない形式のパスは保存できない <sub>`3D model of a part`</sub>
+- ファイルがないパスは注意を出すが、保存はできる <sub>`3D model of a part`</sub>
+- 保存すると前後の空白を除いたパスを書き込み、ダイアログを閉じて行を読み直す <sub>`3D model of a part`</sub>
+- クリアして保存すると登録を解除する <sub>`3D model of a part`</sub>
+- キャンセルすると何も書き込まない <sub>`3D model of a part`</sub>
+- 保存に失敗したら、ダイアログを開いたまま誤りを保持する <sub>`3D model of a part`</sub>
 
 ### partRating
 

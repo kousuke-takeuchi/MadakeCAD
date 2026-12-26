@@ -1498,6 +1498,12 @@ interface Ipc extends RecoveryIpc {
   verifyReport(sheetId: string | null): Promise<VerifyReport>;
   /** 部品DB検索 (query: 部分一致、category: 完全一致)。 */
   searchParts(query: string, category?: string): Promise<Part[]>;
+  /** 部品DBの1件を型番で読む (登録が無ければnull)。 */
+  getPart(partNo: string): Promise<Part | null>;
+  /** 登録済みの型番の3Dモデルのパスだけを書き換える (空文字は解除)。 */
+  setPartModel3d(partNo: string, path: string): Promise<void>;
+  /** ファイルがこのコンピュータにあるか。ブラウザでは調べられないのでtrue (注意を出さない)。 */
+  partModelExists(path: string): Promise<boolean>;
   /** DC動作点シミュレーション。openSwitchesの参照記号は開路扱い。 */
   simulateOp(sheetId: string | null, openSwitches: string[], options?: SimExtraOptions): Promise<SimOpResult>;
   exportSvg(sheetId: string, path: string): Promise<void>;
@@ -1625,6 +1631,9 @@ const tauriIpc: Ipc = {
   verifyReport: (sheetId: string | null) => invoke<VerifyReport>("run_verification_report", { sheetId }),
   searchParts: (query: string, category?: string) =>
     invoke<Part[]>("search_parts", { query, category }),
+  getPart: (partNo) => invoke<Part | null>("get_part", { partNo }),
+  setPartModel3d: (partNo, path) => invoke<void>("set_part_model_3d", { partNo, model3d: path }),
+  partModelExists: (path) => invoke<boolean>("part_model_exists", { path }),
   simulateOp: (sheetId: string | null, openSwitches: string[], options?: SimExtraOptions) =>
     invoke<SimOpResult>("simulate_op", {
       sheetId,
@@ -1846,6 +1855,14 @@ const httpIpc: Ipc = {
     const qs = params.toString();
     return http<Part[]>(`/parts${qs ? `?${qs}` : ""}`);
   },
+  getPart: (partNo) => http<Part | null>(`/parts/${encodeURIComponent(partNo)}`),
+  setPartModel3d: async (partNo, path) => {
+    await http(`/parts/${encodeURIComponent(partNo)}/model-3d`, {
+      method: "PUT",
+      body: JSON.stringify({ model_3d: path }),
+    });
+  },
+  partModelExists: () => Promise.resolve(true),
   exportSvg: async (sheetId, path) => {
     await http("/export/svg", { method: "POST", body: JSON.stringify({ sheet_id: sheetId, path }) });
   },

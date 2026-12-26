@@ -496,6 +496,25 @@ fn search_parts(
 }
 
 #[tauri::command]
+fn get_part(state: State<AppState>, part_no: String) -> Result<Option<madake_core::parts::Part>, String> {
+    let db = state.parts.lock().unwrap();
+    db.get_part(&part_no).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_part_model_3d(state: State<AppState>, part_no: String, model_3d: String) -> Result<(), String> {
+    let db = state.parts.lock().unwrap();
+    db.set_model_3d(&part_no, &model_3d).map_err(|e| e.to_string())
+}
+
+/// 部品の3Dモデルのファイルがこのコンピュータにあるか。デスクトップアプリだけが確認する
+/// (Link APIには、任意のパスを調べられる入口を作らない)。
+#[tauri::command]
+fn part_model_exists(path: String) -> bool {
+    std::path::Path::new(&path).is_file()
+}
+
+#[tauri::command]
 fn run_verification(
     state: State<AppState>,
     sheet_id: Option<madake_core::SheetId>,
@@ -1149,6 +1168,9 @@ pub fn run() {
             run_verification,
             run_verification_report,
             search_parts,
+            get_part,
+            set_part_model_3d,
+            part_model_exists,
             simulate_op,
             import_kicad,
             import_dxf,

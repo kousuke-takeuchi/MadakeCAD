@@ -19,7 +19,7 @@ SOLIDWORKS Electrical ⇔ SOLIDWORKS の関係に相当する電気・機械の�
 
 ## 利用できる機能: 部品対応付け+電線長書き戻し(M5-2)
 
-- **Partsタブ**: プロジェクトの全シンボルと型番、部品DBの3Dモデルパス(`model_3d`)、対応付け済みのFreeCADオブジェクト。**Insert 3D model**はSTEP/IGES/BREPを読み込み(FCStdは取り込み)、オブジェクトに`madake_id`プロパティ(エンティティUUID)を付けてMadakeCADへ対応付けを登録する(`set_mech_link`、`Project.mech_links`に保存)。自分で置いたモデルは**Link selected object** / **Unlink**で対応付ける
+- **Partsタブ**: プロジェクトの全シンボルと型番、部品DBの3Dモデルパス(`model_3d`。MadakeCADのプロパティの「3Dモデル」の行で登録)、対応付け済みのFreeCADオブジェクト。**Insert 3D model**はSTEP/IGES/BREPを読み込み(FCStdは取り込み)、オブジェクトに`madake_id`プロパティ(エンティティUUID)を付けてMadakeCADへ対応付けを登録する(`set_mech_link`、`Project.mech_links`に保存)。自分で置いたモデルは**Link selected object** / **Unlink**で対応付ける
 - **Wiresタブ**: 全配線とネット/線番・現在の長さと出所・対応付け済みの経路オブジェクト。**Link selected route**でDraft Wire(形状を持つ任意のオブジェクト)を配線に対応付け、**Measure routes → write back lengths**で対応付け済み経路をすべて計測(`Shape.Length`、mm→m、1mm単位)し、確認のうえ`set_wire_lengths`で書き戻す(書き戻し全体を1回の編集として送るのでMadakeCAD側ではundo1回。電線リストと電圧降下検証に反映)
 - **暗黙の上書きなし**: 書き戻した長さは出所`freecad`を持つ。MadakeCADの配線プロパティでは長さの隣に「FreeCAD計測」バッジが出て、手で変えると出所は手入力に戻り警告がログに出る。同期は常にボタン操作
 - ファイル形式: `.mdkproj`形式12で`mech_links`・`length_source`・`placement`が増える。旧ファイルは対応付け空・長さ手入力扱いでそのまま開ける

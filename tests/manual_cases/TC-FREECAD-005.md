@@ -10,7 +10,7 @@ howto: how-to/freecad/link-parts
 - MadakeCADを起動し、demo-conveyor.mdkproj を開いている
 - FreeCAD 1.0以降に MadakeCAD Link アドオンをインストールしている
 - FreeCADの［MadakeCAD Link］パネルで［Connect］をクリックして接続している
-- 部品DBの DEMO-FU-2A の model_3d に、用意した STEP ファイルのパスを登録している（Link API または MCP の upsert_part を使う）
+- 部品DBの DEMO-FU-2A の model_3d に、用意した STEP ファイルのパスを登録している（F1を選択して［プロパティ］の［3Dモデル］の［設定...］を使う）
 - F1の［型番/値］が DEMO-FU-2A になっている
 
 # Test
