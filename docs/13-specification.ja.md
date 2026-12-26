@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5770仕様項目**。
+全6領域・**5802仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -266,7 +266,7 @@
 - 取り消したシートの追加をやり直すと同じシートが戻り、そのシートに描いた内容も続けてやり直せる。 <sub>`redoing_an_added_sheet_brings_back_the_same_sheet`</sub>
 - 削除を元に戻してからやり直すと、同じ要素がもう一度削除される。 <sub>`redo_removes_the_same_entities_again`</sub>
 - undoやredoをしたあとの新しい編集も検査され、存在しない要素を指す注記は拒否される。 <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
-- 適用できないundoは図面を何も変えず、その編集をundo履歴に残す (半分だけ戻ることも、失われることもない)。 <sub>`a_failed_undo_keeps_the_edit_in_the_history`</sub>
+- 適用できないundoは図面を何も変えずに専用のエラーを返し、その編集とそれより古い編集を履歴から外す。先に元に戻した内容はやり直せる。 <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
 - 開いたファイルの表題欄に、新しい編集では使えない名前の欄があっても、表題欄の変更は元に戻せて、その欄も戻る。 <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
 - 開いたファイルの注記の文字高や線の太さが範囲の外でも、それらの変更は元に戻せて、元の値に戻る。 <sub>`undo_restores_out_of_range_sheet_sizes`</sub>
 - 開いたファイルの書体がアプリに入っていないものでも、書体の変更は元に戻せて、元の指定に戻る。 <sub>`undo_restores_a_text_font_that_is_not_included`</sub>
@@ -426,6 +426,20 @@
 - 1・2・5・10・20以外の尺度は断られ、何も変わらない。 <sub>`an_unlisted_scale_is_refused`</sub>
 - 回路図シートには尺度を設定できない。 <sub>`a_schematic_sheet_takes_no_scale`</sub>
 - 盤レイアウトシートを複製すると尺度も引き継ぐ。 <sub>`duplicating_a_sheet_keeps_its_scale`</sub>
+- idを指定せずにシートを追加すると、エンジンが決めたidが編集の履歴に残る。 <sub>`an_added_sheet_is_recorded_with_its_id`</sub>
+- idを指定してシートを追加でき、同じ一括編集の続きのコマンドでそのシートに描ける。使われているidは断る。 <sub>`a_sheet_can_be_added_with_a_chosen_id`</sub>
+- 新しい端子が現れる位置に先に配線があっても、端子台の段を増やした操作は元に戻せて、やり直せる。 <sub>`adding_a_level_next_to_a_wire_can_be_undone`</sub>
+- 開いたファイルのシートの図枠名が空文字でも、図枠の変更は元に戻せて、空文字のまま戻る。 <sub>`undo_restores_a_blank_sheet_frame_name`</sub>
+- エージェントのターンを戻すと、利用者がそのあと消した要素を指す注記が戻ってしまう場合は、巻き戻しを断り何も変えない。 <sub>`a_revert_that_would_leave_a_leader_without_its_target_is_refused`</sub>
+- 巻き戻しの前から引き出し先が無かった注記は、巻き戻しを断る理由にしない。 <sub>`a_revert_accepts_a_leader_that_had_already_lost_its_target`</sub>
+- グリッドから外れた要素を動かして元に戻すと、どれだけ遠くへ動かしても、座標は元の値にぴったり戻る。 <sub>`undoing_a_move_restores_the_exact_coordinates`</sub>
+- 移動を戻す内部用のコマンドを外部から通常の編集として送っても、要素が動くだけで、中身は書き換わらない。 <sub>`the_move_restoring_command_cannot_replace_contents_from_outside`</sub>
+- グリッドから外れた端子台の段数を変えて元に戻すと、端子台は元の位置にぴったり戻る。 <sub>`undoing_a_level_change_restores_the_exact_position`</sub>
+- エージェントの移動を巻き戻すと、同じ距離だけ戻る。利用者がそのあと変えた色や、そのあとの移動は残る。 <sub>`reverting_a_move_keeps_later_edits_of_the_same_part`</sub>
+- 1回の編集で同じ配線や盤の部品を2回指定しても、元に戻すと編集前の値に戻る。 <sub>`an_edit_that_names_one_object_twice_undoes_to_the_first_value`</sub>
+- エージェントが削除した計算ケースと同じ名前のケースを利用者がそのあと作っていたら、削除の巻き戻しは断り、何も変えない。 <sub>`a_revert_that_would_repeat_a_study_case_name_is_refused`</sub>
+- 外部から送られたシートのidがUUIDでないときと、すべて0のUUIDのときは断り、シートを追加しない。 <sub>`a_malformed_sheet_id_is_refused`</sub>
+- 自動で作った多数の編集の並びで、undoは毎回その編集の前の図面を、redoは後の図面を、idまで同じに戻す。最初まで戻して最後まで進められる。 <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 
 ### conn
 
@@ -538,6 +552,22 @@
 
 ### プロジェクトファイルI/O (.mdkproj)
 
+- 形式2から現行までのすべての版が、形式の変更の表に順に1つずつ説明付きで載っている。 <sub>`every_format_version_has_one_migration_step`</sub>
+- 古いファイルを開くと、その版より後の変換が、まずファイルの中身に、次に読み込んだ図面に順に行われる。置き場の無かった値と、開いたファイルの版も分かる。 <sub>`an_older_file_runs_the_raw_part_and_then_the_typed_part`</sub>
+- すでに現行の版のファイルには変換を行わず、知らせる内容も無い。 <sub>`a_current_file_runs_no_step`</sub>
+- 変換に失敗したら、途中まで変換した図面を返さず、エラーにして開かない。 <sub>`a_failing_step_refuses_to_open_the_file`</sub>
+- アプリより新しい形式のファイルは、両方の版番号を示して断る。 <sub>`a_newer_file_is_refused_before_its_contents_are_read`</sub>
+- 意味の変わる変換をしたあと最初の保存では、古いファイルを版番号の付いた名前で残し、その後の保存はその写しに触れない。 <sub>`the_first_save_after_a_meaning_changing_step_keeps_the_old_version`</sub>
+- 意味の変わらない変換のあとの保存では、版番号の付いた写しを作らない。 <sub>`a_step_that_keeps_the_meaning_makes_no_versioned_backup`</sub>
+- 古い版の写しを作れないときは保存を断り、古いファイルはそのまま残る。 <sub>`a_versioned_backup_that_cannot_be_written_refuses_the_save`</sub>
+- ファイルの中身を変換する段を通して読んでも、そのまま読んだときと同じ図面になる。座標は最後の桁まで変わらない。 <sub>`reading_through_the_raw_part_keeps_every_digit`</sub>
+- 同じ項目が2回書かれたファイル (統合に失敗したものなど) は、片方だけを黙って残さず、開かずにエラーにする。 <sub>`a_file_with_an_item_written_twice_is_refused`</sub>
+- 形式の版が無いファイルと、版が整数でないファイルは、開かずにエラーにする。 <sub>`a_file_without_a_usable_version_is_refused`</sub>
+- 置き換えるファイルの版は先頭だけを読んで分かり、項目の順が違うファイルでも正しく分かる。 <sub>`the_version_of_the_file_on_disk_is_read_from_its_head`</sub>
+- 同じ名前の写しが別の図面のものなら、その写しには触れず、番号を足した名前で古いファイルを残す。 <sub>`a_versioned_backup_of_another_drawing_is_not_mistaken_for_this_one`</sub>
+- プロジェクトでないファイルや新しい形式のファイルへの上書きでは、版番号付きの写しは作らず、元の内容は通常の.bakに残る。 <sub>`overwriting_a_file_without_an_older_version_keeps_only_the_usual_backup`</sub>
+- 読み取り専用の古いファイルへの保存は断られ、フォルダに写しも残らない。 <sub>`a_refused_save_over_a_read_only_old_file_leaves_no_copy`</sub>
+- リンクを通して保存すると、古い版の写しは実体のファイルの隣に残り、リンクはリンクのまま残る。 <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - 形式19のプロジェクトファイルはこのビルドで開け、現行の形式になる。改訂や表題欄のデータは失われない。 <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - .mdkprojへ保存して読み直したプロジェクトは、全エンティティを含めて同一である。 <sub>`project_file_roundtrip`</sub>
 - 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。 <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
@@ -5580,6 +5610,8 @@
 - 履歴の状態を問い合わせている間に自分で編集したときは、編集後の状態を表示する (問い合わせの古い答えで上書きしない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 履歴の状態を取得できなかったときは、今の表示のまま続ける <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 元に戻したあとの「元に戻す」「やり直し」の可否は、図面の側の履歴から受け取る <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 元に戻せなくなったときは、それより前の編集も戻せないことと図面が変わっていないことを通知し、ボタンの可否も更新する <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- やり直しに失敗したときも通知し、内部の理由は画面の通知に含めない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 

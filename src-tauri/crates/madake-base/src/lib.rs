@@ -83,6 +83,10 @@ pub enum CoreError {
     /// 図面は変更されていない(部分適用しない)。
     #[error("revert conflict: {0}")]
     RevertConflict(String),
+    /// 履歴の逆コマンドを適用できなかった ([`command::Engine::undo`])。不具合を表す。図面は変わらず、
+    /// それより前の編集は元に戻せなくなる。
+    #[error("undo history is broken; earlier edits can no longer be undone: {0}")]
+    HistoryCorrupt(String),
     /// プロジェクトファイルがこのアプリより新しい形式で保存されている ([`crate::io::load_project`])。
     #[error("this file uses project format {found}, but this MadakeCAD reads up to format {supported}; update MadakeCAD to open it")]
     NewerFormat { found: u32, supported: u32 },

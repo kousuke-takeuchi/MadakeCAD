@@ -1595,7 +1595,9 @@
     "symbolsLoadFailed": "No se pudo cargar la lista de símbolos",
     "frameTemplatesLoadFailed": "No se pudieron cargar las plantillas de marco",
     "frameTemplatesFallback": "El dibujo se muestra con el marco estándar JIS A3.",
-    "macroInsertFailed": "No se pudo insertar la macro"
+    "macroInsertFailed": "No se pudo insertar la macro",
+    "undoFailed": "No se pudo deshacer la edición",
+    "redoFailed": "No se pudo rehacer la edición"
   },
   "failure": {
     "notFoundRead": "No se encontró el archivo. Es posible que se haya movido o eliminado.",
@@ -1611,6 +1613,7 @@
     "apiKeySave": "No se pudo guardar la clave de API en el llavero del sistema. Compruebe los permisos de acceso del llavero.",
     "apiKeyRemove": "No se pudo eliminar la clave de API del llavero del sistema. Compruebe los permisos de acceso del llavero.",
     "providerStatus": "No se pudo leer el estado del proveedor. Cierre la configuración y vuelva a abrirla.",
+    "historyBroken": "Esta edición y las anteriores ya no se pueden deshacer. El dibujo no ha cambiado.",
     "generic": "No se pudo completar la operación."
   },
   "file": {

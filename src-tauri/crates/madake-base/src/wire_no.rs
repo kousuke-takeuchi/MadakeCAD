@@ -689,6 +689,7 @@ mod tests {
         let (mut engine, sid, ids) = three_rows(Some("2"));
         set_number(&mut engine, sid, ids[1], Some("2"), Some(true));
         engine.execute(Command::AddSheet {
+            id: None,
             name: "Sheet2".into(),
             size: PaperSize::A3,
             orientation: Orientation::Landscape,

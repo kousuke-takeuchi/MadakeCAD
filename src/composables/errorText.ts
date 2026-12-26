@@ -10,6 +10,7 @@ export type ErrorKind =
   | "inUse"
   | "newerFormat"
   | "invalidContent"
+  | "historyBroken"
   | "generic";
 
 /** 失敗した操作の向き。同じ原因でも、読み取りと書き込みで案内する対処が違う。 */
@@ -41,6 +42,7 @@ const OS_ERROR_KINDS: Record<number, ErrorKind> = {
 };
 
 const TEXT_KINDS: [RegExp, ErrorKind][] = [
+  [/undo history is broken/i, "historyBroken"],
   [/uses project format \d+/i, "newerFormat"],
   [/no such file|file not found|cannot find the (file|path)|\bnotfound\b|ファイルが見つかりません/i, "notFound"],
   [/permission denied|access is denied|read-only file system|読み取り専用です/i, "permission"],
