@@ -1630,17 +1630,24 @@ fn is_closed(rec: &Record) -> bool {
 }
 
 /// `numbered`の配線の線番を、同じネットの番号の無い配線にも付ける。
+/// 2種類以上の線番があるネットでは、どちらか決められないので付けない。
 fn spread_wire_numbers(sheet: &mut Sheet, numbered: &[EntityId]) {
     if numbered.is_empty() {
         return;
     }
+    let numbered: std::collections::HashSet<EntityId> = numbered.iter().copied().collect();
     let nets = madake_base::netlist::extract_wire_nets(sheet, &madake_base::symbol::sheet_symbol_defs(sheet));
     for net in nets {
-        let text = net.wire_ids.iter().filter(|id| numbered.contains(id)).find_map(|id| match sheet.entities.get(id) {
-            Some(Entity::Wire(w)) => w.net.clone(),
-            _ => None,
-        });
-        let Some(text) = text else { continue };
+        let texts: std::collections::BTreeSet<String> = net
+            .wire_ids
+            .iter()
+            .filter(|id| numbered.contains(id))
+            .filter_map(|id| match sheet.entities.get(id) {
+                Some(Entity::Wire(w)) => w.net.clone(),
+                _ => None,
+            })
+            .collect();
+        let (Some(text), 1) = (texts.first(), texts.len()) else { continue };
         for id in &net.wire_ids {
             if let Some(Entity::Wire(w)) = sheet.entities.get_mut(id) {
                 w.net.get_or_insert_with(|| text.clone());
@@ -3598,6 +3605,47 @@ mod tests {
             })
             .collect();
         assert_eq!(nets, [Some("7"), Some("7")]);
+    }
+
+    /// Importing a net that carries two different numbers keeps both and leaves its unnumbered wire without a number of its own.
+    /// 2つの線番があるネットを取り込むと、両方の番号が残り、番号の無い配線には番号を付けない。
+    #[test]
+    fn an_import_does_not_choose_between_two_numbers_of_a_net() {
+        let mut sheet = Sheet::new("S", PaperSize::A3, Orientation::Landscape);
+        for (points, net) in [
+            ([(20.0, 20.0), (60.0, 20.0)], Some("7")),
+            ([(60.0, 20.0), (60.0, 60.0)], None),
+            ([(60.0, 60.0), (20.0, 60.0)], Some("8")),
+        ] {
+            let e = Entity::Wire(Wire {
+                id: Uuid::new_v4(),
+                points: points.iter().map(|&(x, y)| Point::new(x, y)).collect(),
+                color: "black".into(),
+                sq: 0.75,
+                length_m: None,
+                length_source: Default::default(),
+                part_no: None,
+                net: net.map(str::to_string),
+                dashed: false,
+                weight_mm: None,
+                net_fixed: false,
+                number: None,
+                net_name: None,
+            });
+            sheet.entities.insert(e.id(), e);
+        }
+        let dxf = sheet_to_dxf(&sheet, &defs(&sheet), &[]).0;
+        let (project, _) = import_dxf(&dxf, "往復", &DxfImportOptions::default()).unwrap();
+        let mut nets: Vec<Option<&str>> = project.sheets[0]
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Wire(w) => Some(w.net.as_deref()),
+                _ => None,
+            })
+            .collect();
+        nets.sort();
+        assert_eq!(nets, [None, Some("7"), Some("8")]);
     }
 
     /// When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer.
