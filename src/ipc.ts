@@ -56,7 +56,12 @@ export interface Wire {
   /** 電線長の出所 (手入力 / FreeCAD計測)。省略時は手入力。 */
   length_source?: LengthSource;
   part_no: string | null;
+  /** 線番の文字 (線番の表の写し。無い配線では省かれる)。 */
   net: string | null;
+  /** 指している線番 (線番の表のid)。 */
+  number?: string | null;
+  /** ネットの名前 (線番とは別に持つ)。 */
+  net_name?: string | null;
   /** 破線で描く (母線など)。省略時は実線。 */
   dashed?: boolean;
   /** この配線だけの線の太さ (mm)。省略時はシートの太さ。 */
@@ -412,7 +417,24 @@ export interface WirePart {
   note: string;
 }
 
+/** 線番の表の1件。 */
+export interface WireNumberEntry {
+  id: string;
+  text: string;
+  state: "auto" | "manual" | "issued";
+  seq: number;
+}
+
+/** シートに描く線番1件 (印刷と同じまとまり)。 */
+export interface WireNumberGroup {
+  number: string;
+  wire_ids: string[];
+  borrowing_wire_ids: string[];
+}
+
 export interface Project {
+  /** 線番の表 (空なら省かれる)。 */
+  wire_numbers?: Record<string, WireNumberEntry>;
   format_version: number;
   name: string;
   sheets: Sheet[];
@@ -641,6 +663,8 @@ export type PatchOp =
   | { op: "sheet_meta_updated"; sheet: Sheet }
   | { op: "entity_upserted"; sheet_id: string; entity: Entity }
   | { op: "entity_removed"; sheet_id: string; id: string }
+  | { op: "wire_number_upserted"; number: WireNumberEntry }
+  | { op: "wire_number_removed"; id: string }
   | { op: "wire_parts_replaced"; wire_parts: WirePart[] }
   | { op: "plc_assignments_replaced"; assignments: PlcAssignment[] }
   | { op: "frame_template_changed"; frame_template: string | null }
@@ -1520,6 +1544,8 @@ interface Ipc extends RecoveryIpc {
   /** ユーザーマクロの置き場をOSのファイラで開く (無ければ作る)。戻り値=そのパス。 */
   openMacrosFolder(): Promise<string>;
   getNetlist(sheetId: string): Promise<Net[]>;
+  /** シートに描く線番のまとまり。 */
+  getWireNumberLabels(sheetId: string): Promise<WireNumberGroup[]>;
   /** 図面検証 (ERC+電気検証)。sheetId=nullで全シート。 */
   verify(sheetId: string | null): Promise<Diagnostic[]>;
   /** 図面検証に、電気の計算の状態と前提を添えた結果。sheetId=nullで全シート。 */
@@ -1655,6 +1681,7 @@ const tauriIpc: Ipc = {
     invoke<Patch>("apply_macro_inline", { macro, variant, valueSet, sheetId, at, rotation }),
   openMacrosFolder: () => invoke<string>("open_macros_folder"),
   getNetlist: (sheetId: string) => invoke<Net[]>("get_netlist", { sheetId }),
+  getWireNumberLabels: (sheetId: string) => invoke<WireNumberGroup[]>("get_wire_number_labels", { sheetId }),
   verify: (sheetId: string | null) => invoke<Diagnostic[]>("run_verification", { sheetId }),
   verifyReport: (sheetId: string | null) => invoke<VerifyReport>("run_verification_report", { sheetId }),
   searchParts: (query: string, category?: string) =>
@@ -1862,6 +1889,7 @@ const httpIpc: Ipc = {
     }),
   openMacrosFolder: () => Promise.reject(new Error("browser mode: not supported")),
   getNetlist: (sheetId) => http<Net[]>(`/netlist?sheet_id=${sheetId}`),
+  getWireNumberLabels: (sheetId) => http<WireNumberGroup[]>(`/wire-numbers?sheet_id=${sheetId}`),
   verify: (sheetId) => http<Diagnostic[]>(sheetId ? `/verify?sheet_id=${sheetId}` : "/verify"),
   verifyReport: (sheetId) => http<VerifyReport>(sheetId ? `/verify/report?sheet_id=${sheetId}` : "/verify/report"),
   simulateOp: (sheetId, openSwitches, options) =>

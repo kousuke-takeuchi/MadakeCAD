@@ -2,11 +2,11 @@
 // render_wire_numbers と同一ルール: ネットごとに最も長い線分の中点へ1回だけ置き、
 // 横向きの線分なら上へ、縦向きなら左へ 2.5mm (グリッドピッチ) 離す。
 //
-// 線番は Wire::net に入る文字列で、同じネットの全ワイヤが同値を持つ。画面側は
-// ネットリストを持たないため、同じ文字列のワイヤを1つの線番として束ねる
-// (採番は図面全体で一意なので、別ネットが同じ線番を持つことはない)。
+// 線番は線番の表を写した Wire::net の文字列。どの配線が1つのまとまりか (印刷で番号を
+// 1回描く単位) は画面側では調べず、バックエンドの答え (WireNumberGroup) を使う。
+// 答えの無い配線は、同じ文字列のものを束ねる。
 
-import type { Point, Sheet } from "../ipc";
+import type { Point, Sheet, Wire, WireNumberGroup } from "../ipc";
 import { annotationScale } from "./annotationText";
 
 /** 線番テキストの文字高さ (mm)。svg.rsのWIRE_NO_FONTと一致させること (既定値)。 */
@@ -34,30 +34,63 @@ function lengthSq(a: Point, b: Point): number {
   return dx * dx + dy * dy;
 }
 
+/** 配線の線番 (前後の空白は落とす。無ければ空)。 */
+function ownNumber(wire: { net?: string | null }): string {
+  return (wire.net ?? "").trim();
+}
+
+/** 配線に表示する線番。自分の番号が無ければ、同じまとまりの番号 (帳票と同じ)。 */
+export function shownWireNumber(wire: Wire & { id: string }, groups: readonly WireNumberGroup[]): string {
+  return ownNumber(wire) || (groups.find((g) => g.borrowing_wire_ids.includes(wire.id))?.number ?? "");
+}
+
+/** 文字だけではまとまりが決まらない (同じ番号の配線が複数ある・番号の無い配線が混ざる) か。 */
+export function needsWireNumberGroups(sheet: Sheet): boolean {
+  const seen = new Set<string>();
+  let repeated = false;
+  let numbered = false;
+  let blank = false;
+  for (const entity of Object.values(sheet.entities)) {
+    if (entity.kind !== "wire") continue;
+    const number = ownNumber(entity);
+    if (!number) blank = true;
+    else {
+      numbered = true;
+      repeated ||= seen.has(number);
+      seen.add(number);
+    }
+  }
+  return repeated || (numbered && blank);
+}
+
 /**
  * シートの線番テキストを、線番の昇順 (辞書順) で返す。
  * 線番の無いワイヤ・空白だけの線番は含まない。
  */
-export function wireNumberLabels(sheet: Sheet): WireNumberLabel[] {
-  /** 線番 → その線番を持つ全ワイヤの中で最も長い線分。 */
-  const longest = new Map<string, { a: Point; b: Point; len: number }>();
+export function wireNumberLabels(sheet: Sheet, groups: readonly WireNumberGroup[] = []): WireNumberLabel[] {
+  // まとまりごと (まとまりに無い配線は文字ごと) の、一番長い線分
+  const longest = new Map<string, { number: string; a: Point; b: Point; len: number }>();
+  const groupOf = new Map<string, number>();
+  groups.forEach((group, i) => group.wire_ids.forEach((id) => groupOf.set(id, i)));
   for (const entity of Object.values(sheet.entities)) {
     if (entity.kind !== "wire") continue;
-    const number = (entity.net ?? "").trim();
+    const number = ownNumber(entity);
     if (!number) continue;
+    const at = groupOf.get(entity.id);
+    const key = at !== undefined && groups[at].number === number ? `g${at}` : `t${number}`;
     for (let i = 0; i + 1 < entity.points.length; i++) {
       const a = entity.points[i];
       const b = entity.points[i + 1];
       const len = lengthSq(a, b);
-      const best = longest.get(number);
-      if (!best || len > best.len) longest.set(number, { a, b, len });
+      const best = longest.get(key);
+      if (!best || len > best.len) longest.set(key, { number, a, b, len });
     }
   }
   // 注記文字高を下げたシートでは、配線からの逃がしも同じ比率で詰める
   const gap = WIRE_NO_GAP * annotationScale(sheet);
-  return [...longest.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([number, { a, b }]) => {
+  return [...longest.values()]
+    .sort((x, y) => (x.number < y.number ? -1 : x.number > y.number ? 1 : 0))
+    .map(({ number, a, b }) => {
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       // 横に長い線分は上へ、縦に長い線分は左へ逃がす (配線と重ねない)
       return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)

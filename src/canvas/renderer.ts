@@ -3,7 +3,7 @@
 
 import { inSheetSize, scaleFactor } from "./sheets";
 import { paperInSheetMm } from "./sheetFit";
-import type { Point, Shape, Sheet, SymbolDef, SymbolInstance, WireLegend as WireLegendEntity, WirePart } from "../ipc";
+import type { WireNumberGroup, Point, Shape, Sheet, SymbolDef, SymbolInstance, WireLegend as WireLegendEntity, WirePart } from "../ipc";
 import type { Region } from "./agentOverlay";
 import type { OverlayItem } from "./simOverlay";
 import { frameImage } from "./frameImages";
@@ -169,6 +169,8 @@ export interface RenderOptions {
   hidden?: ReadonlySet<ViewClass>;
   /** クロスヘア位置(スクリーンpx)。nullで非表示。 */
   cursor: { x: number; y: number } | null;
+  /** 線番のまとまり (バックエンドの答え)。省略時は同じ文字の配線を束ねる。 */
+  wireNumberGroups?: readonly WireNumberGroup[];
   /** エージェント編集オーバーレイ。省略時は描かない。 */
   agent?: AgentPaint;
   /**
@@ -1051,10 +1053,15 @@ export function drawAgentOverlay(
  * 線番 (IEC 62491) を描く。位置は wireNumberLabels が決める
  * (ネットごとに最長線分の中点、横線は上・縦線は左へ2.5mm)。Rust側svg.rsと同一ルール。
  */
-function drawWireNumbers(ctx: CanvasRenderingContext2D, vp: Viewport, sheet: Sheet) {
+function drawWireNumbers(
+  ctx: CanvasRenderingContext2D,
+  vp: Viewport,
+  sheet: Sheet,
+  groups: readonly WireNumberGroup[] = [],
+) {
   // シートが線番を描かない設定なら何も描かない (svg.rs と同じ)
   if (sheet.hide_wire_numbers) return;
-  const labels = wireNumberLabels(sheet);
+  const labels = wireNumberLabels(sheet, groups);
   if (labels.length === 0) return;
   ctx.fillStyle = theme.wireNumber;
   setDrawingFont(ctx, wireNumberFont(sheet), vp.scale, "monospace");
@@ -1782,7 +1789,7 @@ export function renderSheet(
   }
 
   // 線番 (表示クラス "wire_numbers")。SVG出力と同じ位置・等幅フォントで描く
-  if (!hidden.has("wire_numbers")) drawWireNumbers(ctx, vp, sheet);
+  if (!hidden.has("wire_numbers")) drawWireNumbers(ctx, vp, sheet, opts.wireNumberGroups);
   // 配線注記 (表示クラス "wire_notes")。画面では消せるが、SVG/PDF出力には必ず出る
   if (!hidden.has("wire_notes")) drawWireNotes(ctx, vp, sheet);
 

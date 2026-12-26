@@ -412,6 +412,17 @@ fn new_project(state: State<AppState>, name: String) -> Result<Patch, String> {
     Ok(patch)
 }
 
+/// シートに描く線番 (印刷と同じまとまり)。大きい図面でも編集を待たせないよう、シートを写してから調べる。
+#[tauri::command]
+async fn get_wire_number_labels(
+    state: State<'_, AppState>,
+    sheet_id: madake_core::SheetId,
+) -> Result<Vec<madake_core::number_table::WireNumberLabel>, String> {
+    let sheet = state.doc.engine.lock().unwrap().project().sheet(sheet_id).cloned();
+    let sheet = sheet.ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
+    Ok(madake_core::number_table::number_labels(&sheet, &sheet_symbol_defs(&sheet)))
+}
+
 #[tauri::command]
 fn get_netlist(
     state: State<AppState>,
@@ -1183,6 +1194,7 @@ pub fn run() {
             load_project,
             new_project,
             get_netlist,
+            get_wire_number_labels,
             run_verification,
             run_verification_report,
             search_parts,

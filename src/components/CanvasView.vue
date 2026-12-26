@@ -12,6 +12,7 @@ import { useDocumentStore } from "../stores/document";
 import { useChatStore, type ChatToolCall } from "../stores/chat";
 import { useUiStore } from "../stores/ui";
 import { useVariantsStore } from "../stores/variants";
+import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import ChatPanel from "./chat/ChatPanel.vue";
 import SearchBar from "./SearchBar.vue";
 import SurferPopup from "./SurferPopup.vue";
@@ -23,6 +24,7 @@ import { formatProbe } from "../canvas/simOverlay";
 import { useI18n } from "vue-i18n";
 
 const store = useDocumentStore();
+const wireNumbers = useWireNumberLabelsStore();
 const chat = useChatStore();
 const ui = useUiStore();
 const surfer = useSurferStore();
@@ -105,6 +107,7 @@ function draw() {
   const regions = overlay.activeRegions(now);
   const annotations = store.sheetAnnotations;
   renderSheet(ctx, sheet, store.symbols, controller.vp, {
+    wireNumberGroups: wireNumbers.groups,
     selection: store.selection,
     hidden: ui.hiddenViewClasses,
     cursor: controller.cursorScreen,
@@ -367,6 +370,7 @@ watch(() => [sim.overlay, sim.showOnDrawing], () => scheduleDraw());
 
 // シートの切り替え (表示位置の復元・描きかけの破棄) はコントローラが受ける。ここは描き直すだけ
 watch(() => store.activeSheetId, () => scheduleDraw());
+watch(() => wireNumbers.groups, () => scheduleDraw());
 </script>
 
 <template>

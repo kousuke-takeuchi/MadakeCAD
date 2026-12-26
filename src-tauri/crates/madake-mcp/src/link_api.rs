@@ -125,6 +125,23 @@ async fn get_netlist(
     )))
 }
 
+/// シートに描く線番 (印刷と同じまとまり)。画面の描画用。
+async fn get_wire_numbers(
+    State(doc): State<SharedDoc>,
+    Query(q): Query<NetlistQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let sheet = {
+        let engine = doc.engine.lock().unwrap();
+        match q.sheet_id {
+            Some(id) => engine.project().sheet(id),
+            None => engine.project().sheets.first(),
+        }
+        .ok_or_else(|| bad_request("sheet not found"))?
+        .clone()
+    };
+    Ok(Json(serde_json::json!(madake_core::number_table::number_labels(&sheet, &sheet_symbol_defs(&sheet)))))
+}
+
 #[derive(Deserialize)]
 struct CommandsQuery {
     /// `?batch=true`: 配列全体を**1回の編集**として実行する (undo一発)。
@@ -1566,6 +1583,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/symbols/user/delete", post(post_delete_user_symbol))
         .route("/api/v1/symbols/duplicate", post(post_duplicate_symbol))
         .route("/api/v1/netlist", get(get_netlist))
+        .route("/api/v1/wire-numbers", get(get_wire_numbers))
         .route("/api/v1/verify", get(get_verify))
         .route("/api/v1/verify/report", get(get_verify_report))
         .route("/api/v1/tidy-metrics", get(get_tidy_metrics))
