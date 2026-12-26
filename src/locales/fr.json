@@ -1873,7 +1873,8 @@
         "solve_failed": "Les courants et les tensions n’ont pas pu être calculés.",
         "not_evaluated": "Certains éléments n’ont pas pu être évalués.",
         "assumptions": "Le calcul repose sur des hypothèses.",
-        "rating_unreadable": "Une valeur assignée est illisible.",
+        "unreadable_value": "Une valeur assignée est illisible.",
+        "not_judged": "Certaines vérifications n’ont pas été effectuées.",
         "wire_unchecked": "Le courant admissible de certains fils n’a pas pu être vérifié.",
         "voltage_drop_unevaluated": "La chute de tension n’a pas été évaluée.",
         "voltage_drop_unevaluated_load": "La chute de tension de certaines charges n’a pas pu être évaluée.",
@@ -1901,7 +1902,7 @@
         "source_overload": "Le courant de la source dépasse la limite.",
         "wire_ampacity": "Le courant dépasse l'intensité admissible du fil.",
         "wire_unchecked": "L'intensité admissible d'un fil n'a pas pu être vérifiée.",
-        "rating_unreadable": "Une valeur assignée est illisible.",
+        "unreadable_value": "Une valeur assignée est illisible.",
         "contacts_unstable": "L’état des contacts ne se stabilise pas."
       }
     },

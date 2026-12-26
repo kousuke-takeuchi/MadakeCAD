@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5523 specification clauses** across 6 areas.
+**5534 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1016,8 +1016,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An empty attribute is not reported. <sub>`an_empty_attribute_is_not_reported`</sub>
 - A negative current is reported, because a load with it would otherwise be calculated as an unknown load. <sub>`a_negative_current_is_reported`</sub>
 - A negative voltage, resistance or efficiency is reported the same way, and zero is accepted. <sub>`other_negative_ratings_are_reported`</sub>
-- A converter whose output voltage cannot be read from its value says that 12 V is used. <sub>`an_unreadable_converter_value_is_reported`</sub>
+- A converter whose output voltage cannot be read from its value is not calculated. <sub>`an_unreadable_converter_value_is_reported`</sub>
 - The value of a power source is not checked when the voltage attribute is set. <sub>`a_source_with_a_voltage_attribute_ignores_its_value`</sub>
+- Pico, nano and giga prefixes are read. <sub>`pico_nano_and_giga_prefixes_are_converted`</sub>
+- A load whose value holds two currents is reported, because it would otherwise be left out without a reason. <sub>`a_load_value_with_two_currents_is_reported`</sub>
+- An unreadable efficiency or internal resistance stops the circuit calculation, and an unreadable limit does not. <sub>`only_values_of_the_calculation_block_it`</sub>
+- The assumptions name the allowable current table that is used. <sub>`the_ampacity_table_is_named`</sub>
 
 ### relay_xref
 
@@ -1293,7 +1297,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A 14 sq wire carrying 60 A has no finding. <sub>`a_14_sq_wire_at_60_a_has_no_finding`</sub>
 - A 14 sq wire carrying 90 A is an error that states the conditions of the allowable current. <sub>`a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions`</sub>
 - A 400 sq wire carrying current is noted as not judged and has no limit. <sub>`a_400_sq_wire_is_unchecked_and_has_no_limit`</sub>
-- A replaced rating that cannot be read is a warning with the device name. <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
+- A source whose voltage cannot be read is not simulated with a guessed voltage. <sub>`an_unreadable_source_voltage_stops_the_simulation`</sub>
+- A replaced rating that cannot be read is an error with the device name, and the rating is not judged. <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
 - A lamp behind a make pushbutton draws no current until the pushbutton is operated. <sub>`a_make_pushbutton_passes_current_only_when_operated`</sub>
 - A lamp behind an emergency stop draws current until the emergency stop is operated. <sub>`an_emergency_stop_cuts_the_current_when_operated`</sub>
 - The result names the devices that were operated. <sub>`the_result_names_the_operated_devices`</sub>
@@ -1393,6 +1398,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A lower-case a is a contact count, and two currents in one value cannot be told apart, so neither is read. <sub>`a_load_ignores_contact_counts_and_double_currents`</sub>
 - A bare number, a part number, zero or a negative value gives no current. <sub>`values_without_a_positive_rating_give_no_current`</sub>
 - Bundled parts without a simulation role are still judged as a source, fuse, load or conductor. <sub>`bundled_symbols_have_an_effective_role`</sub>
+- A rating that cannot be read, or is negative, is not replaced by the value field or by a default. <sub>`an_unreadable_rating_is_not_replaced`</sub>
 
 ### stroke_font
 
@@ -2041,7 +2047,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A fuse valued "3P 20A" is judged against 20 A. <sub>`a_fuse_with_a_pole_count_is_judged_against_its_current`</sub>
 - A fuse whose value is a part number is reported by name and is not judged. <sub>`a_fuse_with_a_part_number_is_reported_as_unreadable`</sub>
 - A load current that is not a number is reported with the device name. <sub>`an_unreadable_load_current_is_reported`</sub>
-- A battery whose value is a part number is calculated as 24 V and says so. <sub>`an_unreadable_source_voltage_is_reported`</sub>
+- A battery whose value is a part number is an error, and the circuit is not calculated with a guessed voltage. <sub>`an_unreadable_source_voltage_is_not_guessed`</sub>
+- Without a readable source voltage the allowable current is still judged from the entered load currents. <sub>`the_allowable_current_is_judged_without_a_source_voltage`</sub>
+- A load whose value holds two currents is an error and is not also reported as having no current. <sub>`a_load_with_two_currents_in_its_value_is_an_error`</sub>
+- A failure of the solver is told apart from a circuit that could not be built. <sub>`a_solver_failure_has_its_own_cause`</sub>
 - Loads on either side of a changeover contact count as reachable from the source. <sub>`loads_on_both_sides_of_a_changeover_are_reachable`</sub>
 - A wire that is overloaded only when the changeover contact is operated is reported once, and the common wire is not charged with both sides at once. <sub>`each_side_of_a_changeover_is_checked_separately`</sub>
 - A finding that does not depend on the changeover position is listed only once. <sub>`a_finding_common_to_both_sides_is_listed_once`</sub>
@@ -3655,6 +3664,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A drawing with nothing to calculate says why the electrical check was not evaluated. <sub>`verify_says_why_it_was_not_evaluated`</sub>
 - Findings that could not be judged are counted on their own line, and the no problems line is not shown. <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
 - The count of items that were not judged is also shown when there are errors. <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
+- An unreadable value is shown as an error, not only counted as an item that was not judged. <sub>`verify_shows_an_unreadable_value_as_an_error`</sub>
 
 
 ## Frontend (editor UI)
@@ -5623,6 +5633,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### severity
 
+- counts an unreadable value as an error, not as unevaluated <sub>`finding severity`</sub>
 - treats an unknown severity as info <sub>`finding severity`</sub>
 - recognises the codes that mean a check could not be judged <sub>`finding severity`</sub>
 - shows an unjudged finding as not evaluated whatever its severity <sub>`finding severity`</sub>

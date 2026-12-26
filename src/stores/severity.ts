@@ -24,11 +24,10 @@ const UNEVALUATED_CODES = new Set([
   "elec.voltage_drop_unevaluated",
   "elec.voltage_drop_unevaluated_load",
   "elec.no_current_attr",
-  "elec.rating_unreadable",
+  "elec.not_judged",
   "elec.load_not_energized",
   "elec.device_excluded",
   "sim.wire_unchecked",
-  "sim.rating_unreadable",
 ]);
 
 export function isUnevaluated(code: string): boolean {

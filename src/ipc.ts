@@ -808,7 +808,7 @@ export interface ExportReport {
 /** 電気の計算の状態。not_run の cause は、計算しなかった理由の分類。 */
 export type SolveStatus =
   | { state: "solved" }
-  | { state: "failed"; reason: string }
+  | { state: "failed"; reason: string; cause?: "deck" | "solver" }
   | { state: "not_run"; reason: string; cause?: "no_source" | "no_solver" | "not_applicable" };
 
 /** 図面検証の結果と、電気の計算の状態・前提。 */

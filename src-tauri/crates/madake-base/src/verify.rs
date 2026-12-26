@@ -9,7 +9,7 @@ use crate::contact_short::{connected, split_shorts, Closes, Contact, Edge};
 use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
 use crate::netlist::{extract_netlist, on_wire, pin_positions, Net, CONNECT_EPS};
-use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
+use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
 use crate::spice::{is_fuse, load_current, potential_groups, ContactMode, DeckOptions, SpiceDeck, SpiceError};
 use crate::symbol::{ContactKind, ContactPosition, SimRole, SymbolDef};
 use crate::EntityId;
@@ -40,13 +40,28 @@ pub enum SolveStatus {
     /// 回路計算の結果で判定した。
     Solved,
     /// 回路計算を実行したが失敗した。
-    Failed { reason: String },
+    Failed {
+        reason: String,
+        #[serde(default)]
+        cause: FailCause,
+    },
     /// 回路計算を実行していない。
     NotRun {
         reason: String,
         #[serde(default)]
         cause: NotRunCause,
     },
+}
+
+/// 回路計算が失敗した理由の分類。計算プログラムが無いのは [`NotRunCause::NoSolver`]。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FailCause {
+    /// 回路を組み立てられない (電源か変換器の値を読み取れない)。
+    Deck,
+    /// 計算プログラムが失敗した (一部の値しか返さないときを含む)。
+    #[default]
+    Solver,
 }
 
 /// 回路計算を実行していない理由の分類。
@@ -176,7 +191,7 @@ fn report_scoped(
         };
         match &solved.status {
             SolveStatus::Solved => {}
-            SolveStatus::Failed { reason } => note(
+            SolveStatus::Failed { reason, .. } => note(
                 Severity::Warning,
                 "elec.solve_failed",
                 format!("回路計算に失敗しました。電流と電圧は近似計算で判定しています (原因: {reason})"),
@@ -1195,6 +1210,19 @@ fn simulate(deck: Result<SpiceDeck, SpiceError>, exe: Option<&std::path::Path>) 
             let device_warnings = match e {
                 SpiceError::NoSource => Vec::new(),
                 SpiceError::SourceExcluded { devices } => devices,
+                SpiceError::UnreadableValue { devices } => {
+                    // 部品ごとの理由は elec.unreadable_value で知らせる
+                    let references: Vec<&str> = devices.iter().filter_map(|d| d.1.split(':').next()).collect();
+                    return Solve {
+                        status: SolveStatus::Failed {
+                            reason: format!("電源か変換器の値を読み取れません ({})", references.join(", ")),
+                            cause: FailCause::Deck,
+                        },
+                        result: None,
+                        has_source: true,
+                        device_warnings: Vec::new(),
+                    };
+                }
             };
             return Solve { device_warnings, ..not_run("このシートに電源がありません", NotRunCause::NoSource, false) };
         }
@@ -1211,7 +1239,7 @@ fn simulate(deck: Result<SpiceDeck, SpiceError>, exe: Option<&std::path::Path>) 
             device_warnings,
         },
         Err(e) => Solve {
-            status: SolveStatus::Failed { reason: short_reason(&e) },
+            status: SolveStatus::Failed { reason: short_reason(&e), cause: FailCause::Solver },
             result: None,
             has_source: true,
             device_warnings,
@@ -1238,6 +1266,7 @@ const COPPER_RESISTIVITY: f64 = 0.0175;
 /// 電圧降下の許容率 (電源電圧比)。
 const VOLTAGE_DROP_RATIO: f64 = 0.03;
 const VOLTAGE_DROP: &str = "elec.voltage_drop";
+const UNREADABLE_VALUE: &str = "elec.unreadable_value";
 const VOLTAGE_DROP_UNEVALUATED: &str = "elec.voltage_drop_unevaluated";
 /// 給電する電源を1つに決められず、電圧降下を判定していない負荷。
 const VOLTAGE_DROP_NO_SUPPLY: &str = "elec.voltage_drop_unevaluated_load";
@@ -1247,8 +1276,6 @@ const LOAD_NOT_ENERGIZED: &str = "elec.load_not_energized";
 const EXCLUSIVE_CONTACTS: &str = "elec.exclusive_contacts";
 /// 電圧降下の指摘に載せる電線の数の上限。
 const VOLTAGE_DROP_WIRES: usize = 5;
-/// 電源電圧が読み取れないときの既定値 (V)。
-const DEFAULT_VOLTAGE: f64 = 24.0;
 
 /// 導通部品 (スイッチ・接点・保護機器)。検証ではスイッチと接点を閉として扱う。
 pub(crate) fn is_conductor(def: &SymbolDef) -> bool {
@@ -1261,7 +1288,7 @@ pub(crate) fn is_load(def: &SymbolDef) -> bool {
 }
 
 /// 電流を消費する部品 (役割が負荷、または従来の扱いの負荷)。
-fn draws_current(def: &SymbolDef) -> bool {
+pub(crate) fn draws_current(def: &SymbolDef) -> bool {
     match &def.sim {
         Some(sim) => sim.role == SimRole::Load || is_load(def),
         None => is_load(def),
@@ -1271,7 +1298,7 @@ fn draws_current(def: &SymbolDef) -> bool {
 /// 電源 (電池・電源の役割の部品・変換器の出力)。
 struct Supply {
     nets: Vec<usize>,
-    volts: f64,
+    volts: Option<f64>,
 }
 
 fn unevaluated_message(count: usize) -> String {
@@ -1480,8 +1507,12 @@ fn electrical(
 
     // 定格として読み取れない文字 (計算では使わないので、入力した人に知らせる)
     let opts = DeckOptions::default();
+    let mut unreadable_values: BTreeSet<EntityId> = BTreeSet::new();
     for issue in rating_issues(sheet, symbols, &opts) {
-        found.push(diag(Severity::Warning, "elec.rating_unreadable", issue.message, vec![issue.entity_id]));
+        if issue.field == "value" {
+            unreadable_values.insert(issue.entity_id);
+        }
+        found.push(diag(Severity::Error, UNREADABLE_VALUE, issue.message, vec![issue.entity_id]));
     }
 
     // 電源。無ければ電流と電圧は評価しない
@@ -1493,17 +1524,14 @@ fn electrical(
             let found = numbers.iter().filter_map(|n| pin_net.get(&(s.id, n.trim())));
             found.flatten().copied().collect::<BTreeSet<_>>().into_iter().collect()
         };
-        let volts = |key: &str, default: f64| {
-            opts.number(s, key).or_else(|| parse_quantity(&s.value, Unit::Volt).ok()).unwrap_or(default)
-        };
         let has_pins = |numbers: &[String]| numbers.iter().all(|n| def.pins.iter().any(|p| p.number.trim() == n.trim()));
         let supply = match &def.sim {
-            None if def.id == "battery" => Some((nets_of(s, &def), volts("voltage", DEFAULT_VOLTAGE))),
+            None if def.id == "battery" => Some((nets_of(s, &def), opts.source_volts(s))),
             Some(sim) if sim.role == SimRole::Source && sim.pins.len() >= 2 && has_pins(&sim.pins[..2]) => {
-                Some((nets_at(&sim.pins[..2]), volts("voltage", DEFAULT_VOLTAGE)))
+                Some((nets_at(&sim.pins[..2]), opts.source_volts(s)))
             }
             Some(sim) if sim.role == SimRole::Converter && sim.pins.len() == 4 && has_pins(&sim.pins) => {
-                Some((nets_at(&sim.pins[2..]), volts("v_out", 12.0)))
+                Some((nets_at(&sim.pins[2..]), opts.converter_volts(s)))
             }
             _ => None,
         };
@@ -1526,7 +1554,7 @@ fn electrical(
                     net_current[ni] += amps;
                 }
             }
-            None if opts.attr(s, "current_a").is_none_or(|t| t.trim().is_empty()) => {
+            None if opts.attr(s, "current_a").is_none_or(|t| t.trim().is_empty()) && !unreadable_values.contains(&s.id) => {
                 // コイルの値の電流は接点の定格とみなして読まない
                 let coil = crate::relay_xref::relay_role(&def.id) == Some(crate::relay_xref::RelayRole::Coil);
                 let how = if coil { "値の電圧と電力 (例: DC24V 0.9W)" } else { "値 (例: 24V 5W、0.5A)" };
@@ -1537,7 +1565,7 @@ fn electrical(
                     vec![s.id],
                 ));
             }
-            // 属性はあるが電流にならない (読み取れないものは elec.rating_unreadable で知らせている)
+            // 書かれているが電流にならない (読み取れないものは elec.unreadable_value で知らせている)
             None => {}
         }
     }
@@ -1740,7 +1768,7 @@ fn electrical(
             if !is_fuse(&def) {
                 continue;
             }
-            let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
+            let rating = opts.fuse_rating(s);
             let Some(rating) = rating else { continue };
             let amps = comp_amps.get(&s.id).copied().unwrap_or(0.0);
             let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
@@ -1878,19 +1906,33 @@ fn electrical(
         .collect();
     for (s, label, _, [a, b]) in &judged_loads {
         let supply = path_to_supply(*a).zip(path_to_supply(*b)).and_then(|((end_a, path_a), (end_b, path_b))| {
-            let supply = supplies
+            let feeding: Vec<&Supply> = supplies
                 .iter()
                 .filter(|s| end_a != end_b && s.nets.contains(&end_a) && s.nets.contains(&end_b))
-                .max_by(|a, b| a.volts.total_cmp(&b.volts))?;
-            Some((supply, path_a.into_iter().chain(path_b).collect::<Vec<usize>>()))
+                .collect();
+            if feeding.is_empty() {
+                return None;
+            }
+            // 給電する電源のどれかの電圧が分からなければ、高いほうを決められない
+            let volts = feeding.iter().map(|s| s.volts).collect::<Option<Vec<f64>>>().and_then(|v| v.into_iter().reduce(f64::max));
+            Some((volts, path_a.into_iter().chain(path_b).collect::<Vec<usize>>()))
         });
-        let Some((supply, path)) = supply else {
+        let Some((volts, path)) = supply else {
             found.push(no_supply_finding(sheet.id, label, s.id));
+            continue;
+        };
+        let Some(volts) = volts else {
+            found.push(diag(
+                Severity::Info,
+                "elec.not_judged",
+                format!("{label}: 電源の電圧を読み取れないため、電圧降下は判定していません"),
+                vec![s.id],
+            ));
             continue;
         };
         let drop: f64 = path.iter().map(|ni| net_drops[*ni].0).sum();
         let wires = path.iter().flat_map(|ni| net_drops[*ni].1.iter().copied());
-        if let Some(mut finding) = voltage_drop_finding(sheet.id, label, s.id, drop, supply.volts, wires) {
+        if let Some(mut finding) = voltage_drop_finding(sheet.id, label, s.id, drop, volts, wires) {
             finding.diagnostic.message.push_str(" (近似計算)");
             found.push(finding);
         }
@@ -1919,7 +1961,7 @@ fn electrical(
         if !is_fuse(&def) {
             continue;
         }
-        let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
+        let rating = opts.fuse_rating(s);
         let Some(rating) = rating else { continue };
         let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
         let max_amps = nets_of(s, &def)
@@ -3632,7 +3674,7 @@ mod tests {
         assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
         assert_eq!(found[0].severity, Severity::Warning);
         assert!(found[0].entity_ids.is_empty());
-        let SolveStatus::Failed { reason } = &r.solve else { panic!("{:?}", r.solve) };
+        let SolveStatus::Failed { reason, .. } = &r.solve else { panic!("{:?}", r.solve) };
         assert!(!reason.is_empty() && found[0].message.contains(reason.as_str()), "{found:?}");
         assert!(with_code(r, "elec.approximate_mode").is_empty());
         assert!(
@@ -3747,7 +3789,7 @@ mod tests {
     fn the_fatal_error_line_is_the_reason() {
         let ng = crate::ngspice::fake::exe("echo 'Error: incomplete netlist'\necho 'Fatal error: shorted VSRC' >&2\nexit 1");
         let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
-        let SolveStatus::Failed { reason } = &r.solve else { panic!("{:?}", r.solve) };
+        let SolveStatus::Failed { reason, .. } = &r.solve else { panic!("{:?}", r.solve) };
         assert!(reason.contains("shorted VSRC"), "{reason}");
     }
 
@@ -3847,9 +3889,9 @@ mod tests {
     #[test]
     fn a_fuse_with_a_part_number_is_reported_as_unreadable() {
         for r in both_paths(&series_circuit(Some("10"), "FA-2015", 2.0, None, false)) {
-            let found = with_code(&r, "elec.rating_unreadable");
+            let found = with_code(&r, "elec.unreadable_value");
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
-            assert_eq!(found[0].severity, Severity::Warning);
+            assert_eq!(found[0].severity, Severity::Error);
             assert_eq!(found[0].entity_ids.len(), 1);
             assert_eq!(found[0].message, "F1: 値「FA-2015」から定格電流を読み取れません。属性 rating_a に定格電流を入力してください");
             assert!(with_code(&r, "elec.fuse_rating").is_empty());
@@ -3861,7 +3903,7 @@ mod tests {
     #[test]
     fn an_unreadable_load_current_is_reported() {
         for r in both_paths(&series_circuit(Some("abc"), "5A", 0.75, None, false)) {
-            let found = with_code(&r, "elec.rating_unreadable");
+            let found = with_code(&r, "elec.unreadable_value");
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(
                 found[0].message,
@@ -3871,21 +3913,61 @@ mod tests {
         }
     }
 
-    /// A battery whose value is a part number is calculated as 24 V and says so.
-    /// 値が型番の電源は 24V で計算し、そのことを知らせます。
+    /// A battery whose value is a part number is an error, and the circuit is not calculated with a guessed voltage.
+    /// 値が型番の電源はエラーにし、電圧を推定して回路計算することはしません。
     #[test]
-    fn an_unreadable_source_voltage_is_reported() {
-        let mut sheet = series_circuit(Some("1"), "5A", 0.75, None, false);
+    fn an_unreadable_source_voltage_is_not_guessed() {
+        let mut sheet = series_circuit(Some("1"), "5A", 0.75, Some(100.0), false);
         let id = set_symbol(&mut sheet, "BT1", |s| s.value = "FA-2015".into());
         for r in both_paths(&sheet) {
-            let found = with_code(&r, "elec.rating_unreadable");
+            let found = with_code(&r, "elec.unreadable_value");
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
-            assert_eq!(found[0].entity_ids, vec![id]);
+            assert_eq!((found[0].severity, &found[0].entity_ids), (Severity::Error, &vec![id]));
             assert_eq!(
                 found[0].message,
-                "BT1: 値「FA-2015」から電源電圧を読み取れません。24V として計算しています。属性 voltage に電圧を入力してください"
+                "BT1: 値「FA-2015」から電源電圧を読み取れないため、回路計算をしていません。属性 voltage に電圧を入力してください"
             );
+            assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Deck, .. }), "{:?}", r.solve);
+            assert_eq!(with_code(&r, "elec.solve_failed").len(), 1);
+            assert!(with_code(&r, "elec.voltage_drop").is_empty(), "{:?}", r.diagnostics);
+            let skipped = with_code(&r, "elec.not_judged");
+            assert_eq!(skipped.len(), 1, "{:?}", r.diagnostics);
+            assert_eq!(skipped[0].message, "L1: 電源の電圧を読み取れないため、電圧降下は判定していません");
         }
+    }
+
+    /// Without a readable source voltage the allowable current is still judged from the entered load currents.
+    /// 電源電圧を読み取れなくても、入力された負荷の電流で許容電流は判定します。
+    #[test]
+    fn the_allowable_current_is_judged_without_a_source_voltage() {
+        let mut sheet = series_circuit(Some("30"), "50A", 0.75, None, false);
+        set_symbol(&mut sheet, "BT1", |s| s.value = "FA-2015".into());
+        for r in both_paths(&sheet) {
+            assert!(!with_code(&r, "elec.wire_ampacity").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A load whose value holds two currents is an error and is not also reported as having no current.
+    /// 値の欄に電流が2つある負荷はエラーにし、電流の未入力としては重ねて指摘しません。
+    #[test]
+    fn a_load_with_two_currents_in_its_value_is_an_error() {
+        let mut sheet = series_circuit(None, "5A", 0.75, None, false);
+        set_symbol(&mut sheet, "L1", |s| s.value = "0.5A 5A".into());
+        for r in both_paths(&sheet) {
+            let found = with_code(&r, "elec.unreadable_value");
+            assert!(found.len() == 1 && found[0].severity == Severity::Error, "{:?}", r.diagnostics);
+            assert!(with_code(&r, "elec.no_current_attr").is_empty(), "{:?}", r.diagnostics);
+        }
+    }
+
+    /// A failure of the solver is told apart from a circuit that could not be built.
+    /// 計算プログラムの失敗は、回路を組み立てられなかった場合と区別します。
+    #[test]
+    #[cfg(unix)]
+    fn a_solver_failure_has_its_own_cause() {
+        let ng = crate::ngspice::fake::exe("echo 'Error: singular matrix'\nexit 1");
+        let r = report(&series_circuit(Some("1.0"), "5A", 0.75, None, false), Some(&ng.path));
+        assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Solver, .. }), "{:?}", r.solve);
     }
 
     /// 電源 BT1 と c接点 K1 の共通端子、b接点側にランプ LA、a接点側にランプ LB をつないだ図面。

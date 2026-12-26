@@ -1873,7 +1873,8 @@
         "solve_failed": "无法计算电流和电压。",
         "not_evaluated": "有无法评估的项目。",
         "assumptions": "计算基于一些前提。",
-        "rating_unreadable": "无法读取额定值。",
+        "unreadable_value": "无法读取额定值。",
+        "not_judged": "有未进行判定的项目。",
         "wire_unchecked": "有无法判定允许电流的电线。",
         "voltage_drop_unevaluated": "未评估电压降。",
         "voltage_drop_unevaluated_load": "有无法评估电压降的负载。",
@@ -1901,7 +1902,7 @@
         "source_overload": "电源电流超过允许值。",
         "wire_ampacity": "电流超过导线允许载流量。",
         "wire_unchecked": "有导线的载流量无法判定。",
-        "rating_unreadable": "无法读取额定值。",
+        "unreadable_value": "无法读取额定值。",
         "contacts_unstable": "触点状态无法确定。"
       }
     },

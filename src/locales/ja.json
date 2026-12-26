@@ -1873,7 +1873,8 @@
         "solve_failed": "電流と電圧を計算できませんでした。",
         "not_evaluated": "評価できない項目があります。",
         "assumptions": "計算の前提があります。",
-        "rating_unreadable": "定格の値を読み取れません。",
+        "unreadable_value": "定格の値を読み取れません。",
+        "not_judged": "判定できなかった項目があります。",
         "wire_unchecked": "許容電流を判定できない電線があります。",
         "voltage_drop_unevaluated": "電圧降下を評価していません。",
         "voltage_drop_unevaluated_load": "電圧降下を評価できない負荷があります。",
@@ -1901,7 +1902,7 @@
         "source_overload": "電源の電流が許容値を超えています。",
         "wire_ampacity": "電流が電線の許容電流を超えています。",
         "wire_unchecked": "許容電流を判定できない電線があります。",
-        "rating_unreadable": "定格の値を読み取れません。",
+        "unreadable_value": "定格の値を読み取れません。",
         "contacts_unstable": "接点の状態が定まりません。"
       }
     },

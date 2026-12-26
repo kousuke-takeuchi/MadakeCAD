@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { classOf, countClasses, countSeverities, isUnevaluated, severityOf } from "./severity";
 
 describe("finding severity", () => {
+  // ja: 読み取れない値はエラーとして数え、未評価にはしません。
+  it("counts an unreadable value as an error, not as unevaluated", () => {
+    expect(classOf({ severity: "error", code: "elec.unreadable_value" })).toBe("error");
+    expect(classOf({ severity: "error", code: "sim.unreadable_value" })).toBe("error");
+  });
+
   // ja: 知らない重さは「情報」として扱う。
   it("treats an unknown severity as info", () => {
     expect(severityOf("not_evaluated")).toBe("info");
@@ -13,8 +19,8 @@ describe("finding severity", () => {
   it("recognises the codes that mean a check could not be judged", () => {
     for (const code of [
       "elec.not_evaluated", "elec.wire_unchecked", "elec.voltage_drop_unevaluated", "elec.voltage_drop_unevaluated_load",
-      "elec.no_current_attr", "elec.rating_unreadable", "elec.load_not_energized", "elec.device_excluded",
-      "sim.wire_unchecked", "sim.rating_unreadable",
+      "elec.no_current_attr", "elec.not_judged", "elec.load_not_energized", "elec.device_excluded",
+      "sim.wire_unchecked",
     ]) {
       expect(isUnevaluated(code), code).toBe(true);
     }

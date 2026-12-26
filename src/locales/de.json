@@ -1873,7 +1873,8 @@
         "solve_failed": "Ströme und Spannungen konnten nicht berechnet werden.",
         "not_evaluated": "Einige Punkte konnten nicht bewertet werden.",
         "assumptions": "Die Berechnung beruht auf Annahmen.",
-        "rating_unreadable": "Ein Bemessungswert kann nicht gelesen werden.",
+        "unreadable_value": "Ein Bemessungswert kann nicht gelesen werden.",
+        "not_judged": "Einige Prüfungen wurden nicht durchgeführt.",
         "wire_unchecked": "Die Strombelastbarkeit einiger Leitungen konnte nicht geprüft werden.",
         "voltage_drop_unevaluated": "Der Spannungsfall wurde nicht bewertet.",
         "voltage_drop_unevaluated_load": "Der Spannungsfall einiger Verbraucher konnte nicht bewertet werden.",
@@ -1901,7 +1902,7 @@
         "source_overload": "Der Versorgungsstrom übersteigt den Grenzwert.",
         "wire_ampacity": "Der Strom übersteigt die Strombelastbarkeit.",
         "wire_unchecked": "Eine Strombelastbarkeit konnte nicht geprüft werden.",
-        "rating_unreadable": "Ein Bemessungswert kann nicht gelesen werden.",
+        "unreadable_value": "Ein Bemessungswert kann nicht gelesen werden.",
         "contacts_unstable": "Die Kontaktzustände stellen sich nicht stabil ein."
       }
     },

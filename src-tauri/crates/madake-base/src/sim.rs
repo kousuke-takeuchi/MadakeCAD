@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{Entity, Sheet};
 use crate::relay_xref::{relay_role, RelayRole};
-use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
+use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
 use crate::spice::{effective_role, ContactMode, ElementKind};
 use crate::symbol::{SimRole, SymbolDef};
 use crate::verify::Severity;
@@ -675,7 +675,7 @@ fn loads(
         let amps = els.iter().map(|e| amps_of(e)).fold(source_amps.unwrap_or(0.0), f64::max);
         let mut candidates: Vec<(LimitKind, f64, f64)> = Vec::new(); // (種類, 限度, その限度と比べる電流)
         if crate::spice::is_fuse(def) {
-            if let Some(r) = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok()) {
+            if let Some(r) = opts.fuse_rating(s) {
                 candidates.push((LimitKind::FuseRating, r, max_kind(&|k| matches!(k, ElementKind::Bridge))));
             }
         }
@@ -750,7 +750,7 @@ fn findings(
         };
         // ヒューズ: 役割 fuse か同梱の fuse。定格は rating_a、無ければ値の文字
         if crate::spice::is_fuse(def) {
-            let rating = opts.number(s, "rating_a").or_else(|| parse_quantity(&s.value, Unit::Ampere).ok());
+            let rating = opts.fuse_rating(s);
             if let Some(rating) = rating {
                 let amps = max_of(els, &|k| matches!(k, ElementKind::Bridge));
                 if amps > rating + 1e-9 {
@@ -872,8 +872,8 @@ fn findings(
     }
     for issue in rating_issues(sheet, symbols, opts) {
         out.push(SimFinding {
-            code: "sim.rating_unreadable".into(),
-            severity: Severity::Warning,
+            code: "sim.unreadable_value".into(),
+            severity: Severity::Error,
             reference: issue.reference,
             entity_ids: vec![issue.entity_id],
             value: 0.0,
@@ -1876,16 +1876,29 @@ mod tests {
         assert!(r.findings.iter().all(|f| f.code != "sim.wire_ampacity"));
     }
 
-    /// A replaced rating that cannot be read is a warning with the device name.
-    /// 置き換えた定格が読み取れないときは、機器名つきで警告します。
+    /// A source whose voltage cannot be read is not simulated with a guessed voltage.
+    /// 電圧を読み取れない電源は、電圧を推定して計算することはしません。
+    #[test]
+    fn an_unreadable_source_voltage_stops_the_simulation() {
+        let sheet = role_series(&[("voltage", "abc")], &[("rating_a", "5")], &[("current_a", "2")]);
+        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        let err = simulate_op_opts_with(&exe, &sheet, &role_defs(), &SimOptions::default()).unwrap_err();
+        let message = err.to_string();
+        assert!(matches!(err, SimError::Deck(crate::spice::SpiceError::UnreadableValue { .. })), "{message}");
+        assert!(message.contains("BT1: 属性 voltage の値「abc」"), "{message}");
+    }
+
+    /// A replaced rating that cannot be read is an error with the device name, and the rating is not judged.
+    /// 置き換えた定格が読み取れないときは、機器名つきのエラーにし、その定格は判定しません。
     #[test]
     fn an_unreadable_replaced_rating_is_a_finding() {
         let sheet = role_series(&[("voltage", "24")], &[("rating_a", "5")], &[("current_a", "2")]);
         let attrs: BTreeMap<String, String> = [("rating_a".to_string(), "abc".to_string())].into_iter().collect();
         let opts = SimOptions { overrides: [("F1".to_string(), attrs)].into_iter().collect(), ..Default::default() };
         let Some(r) = run(&sheet, &opts) else { return };
-        let f = r.findings.iter().find(|f| f.code == "sim.rating_unreadable").expect("unreadable finding");
-        assert_eq!((f.severity, f.value, f.limit), (Severity::Warning, 0.0, 0.0));
+        let f = r.findings.iter().find(|f| f.code == "sim.unreadable_value").expect("unreadable finding");
+        assert_eq!((f.severity, f.value, f.limit), (Severity::Error, 0.0, 0.0));
+        assert!(r.findings.iter().all(|f| f.code != "sim.fuse_rating"), "{:?}", r.findings);
         assert_eq!(f.reference, "F1");
         assert_eq!(f.entity_ids, vec![id_of(&sheet, "F1")]);
         assert!(f.message.starts_with("F1: 属性 rating_a の値「abc」"), "{f:?}");
@@ -2530,7 +2543,7 @@ mod wiring_tests {
     fn a_part_number_in_the_value_is_not_a_rating() {
         let Some(r) = solve(&lamp_by_value("MY2N", &[]), &SimOptions::default()) else { return };
         assert!(amps(&r, "L1") < 1e-3);
-        assert!(finding(&r, "sim.rating_unreadable").is_none(), "{:?}", r.findings);
+        assert!(finding(&r, "sim.unreadable_value").is_none(), "{:?}", r.findings);
     }
 
     /// The bundled battery reports an overload when the load draws more than its maximum current.
@@ -2590,4 +2603,5 @@ mod wiring_tests {
         let Some(r) = solve(&far_lamp(1.0, true), &SimOptions::default()) else { return };
         assert!(finding(&r, "sim.load_voltage").is_none(), "{:?}", r.findings);
     }
+
 }
