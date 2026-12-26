@@ -130,19 +130,6 @@ pub(crate) fn has_relay_functions(device: &Device) -> bool {
     device.functions.iter().any(|f| is_relay_kind(f.kind))
 }
 
-/// 一覧の機能の鍵を重ならないようにする。
-fn unique_keys(functions: &mut [Function]) {
-    let mut seen = BTreeSet::new();
-    for f in functions {
-        let base = f.key.clone();
-        let mut n = 1;
-        while !seen.insert(f.key.clone()) {
-            n += 1;
-            f.key = format!("{base}#{n}");
-        }
-    }
-}
-
 /// 端子の数が種類に合う (主接点は偶数)。
 pub(crate) fn valid_terminals(f: &Function) -> bool {
     let count = f.terminals.len();
@@ -155,8 +142,14 @@ pub(crate) fn valid_terminals(f: &Function) -> bool {
     fits && f.terminals.iter().all(|t| !t.trim().is_empty())
 }
 
+/// 同じ種類・同じ端子の機能が2つある (2つのシンボルが同じ番号になる)。
+pub(crate) fn repeats_terminals(functions: &[Function]) -> bool {
+    functions.iter().enumerate().any(|(i, f)| functions[..i].iter().any(|g| g.kind == f.kind && g.terminals == f.terminals))
+}
+
 /// 部品の端子の定義 (JSON) を読む。`[{"kind":"contact_no","terminals":["13","14"]}]`の形で、c接点の
-/// `terminals`は「共通・a・b」の順、主接点は「1次・2次」を極の順に並べる。読めなければNone。
+/// `terminals`は「共通・a・b」の順、主接点は「1次・2次」を極の順に並べる。読めないときと、
+/// 同じ端子を2回書いたときはNone。
 pub fn parse_template(raw: &str) -> Option<Vec<Function>> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -165,7 +158,7 @@ pub fn parse_template(raw: &str) -> Option<Vec<Function>> {
         terminals: Vec<String>,
     }
     let entries: Vec<Entry> = serde_json::from_str(raw).ok()?;
-    let mut functions: Vec<Function> = entries
+    let functions: Vec<Function> = entries
         .into_iter()
         .map(|e| {
             let terminals = e.terminals.iter().map(|t| t.trim().to_string()).collect();
@@ -174,12 +167,16 @@ pub fn parse_template(raw: &str) -> Option<Vec<Function>> {
             f
         })
         .collect();
-    let valid = !functions.is_empty() && functions.iter().all(|f| is_relay_kind(f.kind) && valid_terminals(f));
-    unique_keys(&mut functions);
+    let keys: BTreeSet<&str> = functions.iter().map(|f| f.key.as_str()).collect();
+    let valid = !functions.is_empty()
+        && functions.iter().all(|f| is_relay_kind(f.kind) && valid_terminals(f))
+        && !repeats_terminals(&functions)
+        && keys.len() == functions.len();
     valid.then_some(functions)
 }
 
 /// 機能を割り当てるシンボル1個。
+#[derive(Clone, Copy)]
 pub(crate) struct Member<'a> {
     pub symbol: &'a SymbolInstance,
     pub used: Use,
@@ -230,24 +227,6 @@ fn generated(position: usize, used: Use) -> Function {
     f
 }
 
-/// 接点構成の極を1つ取る。a接点・b接点は専用の極が無ければc接点の極を使う。
-fn take(left: &mut ContactConfig, used: Use) -> bool {
-    let own = match used {
-        Use::No => &mut left.no,
-        Use::Nc => &mut left.nc,
-        _ => &mut left.co,
-    };
-    if *own > 0 {
-        *own -= 1;
-        return true;
-    }
-    if matches!(used, Use::No | Use::Nc) && left.co > 0 {
-        left.co -= 1;
-        return true;
-    }
-    false
-}
-
 /// 接点構成の極をちょうど表している一覧か (前に作った並びを変えないため)。
 fn covers(config: ContactConfig, functions: &[Function]) -> bool {
     let count = |kind| functions.iter().filter(|f| f.kind == kind).count();
@@ -263,67 +242,115 @@ fn covers(config: ContactConfig, functions: &[Function]) -> bool {
         && allocation.spare == ContactConfig::default()
 }
 
-/// 接点構成から機能の一覧を作る。いまシンボルが持つ番号はその極に残し、番号の無い接点は読み順に
-/// 空いた極へ置き (それまで接点表に出ていた番号になる)、残りはa接点・b接点・c接点の順。
-fn from_config(config: ContactConfig, members: &[Member]) -> Vec<Function> {
-    let total = config.no + config.nc + config.co;
-    let mut left = config;
-    let mut poles: BTreeMap<usize, Use> = BTreeMap::new();
-    let contacts = || members.iter().filter(|m| m.used != Use::Coil && m.used != Use::Main);
-    let keyed: Vec<Option<(usize, Use)>> =
-        contacts().map(|m| m.symbol.function.as_deref().and_then(pole_of)).collect();
-    for (position, used) in keyed.iter().flatten() {
-        if (1..=total).contains(position) && !poles.contains_key(position) && take(&mut left, *used) {
-            poles.insert(*position, *used);
+/// 接点構成の極を1つ取る。a接点・b接点の番号は、専用の極が無ければc接点の極から取る。
+fn take(left: &mut ContactConfig, kind: Use) -> bool {
+    let own = match kind {
+        Use::No => &mut left.no,
+        Use::Nc => &mut left.nc,
+        _ => &mut left.co,
+    };
+    let from = if *own == 0 && kind != Use::Co { &mut left.co } else { own };
+    let some = *from > 0;
+    *from = from.saturating_sub(1);
+    some
+}
+
+/// 元のシートの接点の数。
+fn count_contacts<'a>(members: impl Iterator<Item = &'a Member<'a>>) -> ContactConfig {
+    let mut used = ContactConfig::default();
+    for m in members.filter(|m| m.layer.is_none()) {
+        match m.used {
+            Use::No => used.no += 1,
+            Use::Nc => used.nc += 1,
+            Use::Co => used.co += 1,
+            Use::Coil | Use::Main => {}
         }
     }
+    used
+}
+
+/// 接点構成から機能の一覧を作る。いま接点が持つ番号はその極に残し、番号の無い接点は読み順に
+/// 空いた極へ置き (それまで接点表に出ていた番号になる)、残りはa接点・b接点・c接点の順。
+/// 接点構成を超えた接点の番号は、ほかの接点に回さず空けておく。
+fn from_config(config: ContactConfig, current: &[Function], members: &[Member]) -> Vec<Function> {
+    let total = config.no + config.nc + config.co;
+    let mut left = config;
+    let contacts: Vec<&Member> =
+        members.iter().filter(|m| m.layer.is_none() && m.used != Use::Coil && m.used != Use::Main).collect();
+    let mut poles: BTreeMap<usize, Use> = BTreeMap::new();
+    let mut placed = vec![false; contacts.len()];
+    for newcomer in [false, true] {
+        for (i, m) in contacts.iter().enumerate().filter(|(_, m)| m.newcomer == newcomer) {
+            let Some(key) = m.symbol.function.as_deref() else { continue };
+            // 部品の番号 (「53-54」など) は、接点構成の極の順番としては読まない
+            let own = current.iter().any(|f| f.key == key && f.origin == FunctionOrigin::Generated);
+            let Some((position, kind)) = pole_of(key).filter(|(p, _)| *p >= 1 && (own || *p <= total)) else { continue };
+            let fits = kind == m.used || (kind == Use::Co && matches!(m.used, Use::No | Use::Nc));
+            if fits && !poles.contains_key(&position) && take(&mut left, kind) {
+                poles.insert(position, kind);
+                placed[i] = true;
+            }
+        }
+    }
+    // 残りの接点のうち、極を持てる数。c接点の極を借りる分も含む
+    let rest = count_contacts(contacts.iter().zip(&placed).filter(|(_, placed)| !**placed).map(|(m, _)| *m));
+    let allocation = allocate_contacts(left, rest);
+    let mut quota = ContactConfig {
+        no: rest.no - allocation.shortage.no,
+        nc: rest.nc - allocation.shortage.nc,
+        co: rest.co - allocation.shortage.co,
+    };
+    let mut skipped = BTreeSet::new();
     let mut position = 1;
-    for (m, _) in contacts().zip(&keyed).filter(|(m, key)| key.is_none() && m.layer.is_none()) {
+    for (m, _) in contacts.iter().zip(&placed).filter(|(_, placed)| !**placed) {
         while poles.contains_key(&position) {
             position += 1;
         }
-        if position <= total && take(&mut left, m.used) {
+        let own = match m.used {
+            Use::No => &mut quota.no,
+            Use::Nc => &mut quota.nc,
+            _ => &mut quota.co,
+        };
+        if *own > 0 {
+            *own -= 1;
             poles.insert(position, m.used);
+        } else {
+            skipped.insert(position);
         }
+        position += 1;
     }
-    for (used, count) in [(Use::No, left.no), (Use::Nc, left.nc), (Use::Co, left.co)] {
+    let spare = allocation.spare;
+    for (used, count) in [(Use::No, spare.no), (Use::Nc, spare.nc), (Use::Co, spare.co)] {
         for _ in 0..count {
-            let free = (1..).find(|p| !poles.contains_key(p)).expect("空いた番号");
+            let free = (1..).find(|p| !poles.contains_key(p) && !skipped.contains(p)).expect("空いた番号");
             poles.insert(free, used);
         }
     }
     std::iter::once(generated(0, Use::Coil)).chain(poles.into_iter().map(|(p, u)| generated(p, u))).collect()
 }
 
-/// 機器の新しい機能の一覧と、シンボル (`members`の順 = 読み順) ごとの機能の鍵。
-pub(crate) fn assign(current: &[Function], members: &[Member]) -> (Vec<Function>, Vec<Option<String>>) {
-    let (relay, mut functions): (Vec<Function>, Vec<Function>) =
-        current.iter().cloned().partition(|f| is_relay_kind(f.kind));
-    let derived = if relay.iter().any(|f| f.origin == FunctionOrigin::Manual) {
-        relay
-    } else if let Some(template) = attr(members, TEMPLATE_ATTR).find_map(parse_template) {
-        template
-    } else if let Some(config) = attr(members, crate::relay_xref::CONTACT_CONFIG_ATTR).next().and_then(parse_contact_config) {
-        let kept = relay.iter().all(|f| f.origin == FunctionOrigin::Generated) && covers(config, &relay);
-        if kept {
-            relay
-        } else {
-            from_config(config, members)
-        }
-    } else {
-        Vec::new()
-    };
+/// `functions`の中で、`key`の機能が同じ種類の何番目か。
+fn ordinal(functions: &[Function], key: &str) -> Option<(FunctionKind, usize)> {
+    let at = functions.iter().position(|f| f.key == key)?;
+    let kind = functions[at].kind;
+    Some((kind, functions[..at].iter().filter(|f| f.kind == kind).count()))
+}
+
+/// シンボル (`members`の順 = 読み順) ごとに、一覧`derived`の機能の鍵を決める。`current`は前の一覧。
+///
+/// 1. いまの鍵がまだあれば持ち続ける (前からあるシンボルが先)
+/// 2. 部品が変わって鍵が無くなったら、同じ種類の同じ順番の機能へ移る
+/// 3. 残りは読み順に空いた機能へ。同じ種類の機能を全員に配ってから、c接点の極を借りる
+fn place(derived: &[Function], current: &[Function], members: &[Member]) -> Vec<Option<String>> {
     let mut keys: Vec<Option<String>> = vec![None; members.len()];
     let layers: BTreeSet<Option<usize>> = members.iter().map(|m| m.layer).collect();
     for layer in layers {
         let mut taken: BTreeSet<&str> = BTreeSet::new();
         let here = || members.iter().enumerate().filter(move |(_, m)| m.layer == layer);
-        // いまの鍵を持てるものは持つ (前からあるシンボルが先)
         for newcomer in [false, true] {
             for (i, m) in here().filter(|(_, m)| m.newcomer == newcomer) {
                 let Some(key) = m.symbol.function.as_deref() else { continue };
-                let found = derived.iter().find(|f| f.key == key && m.used.fits(f, false));
-                if let Some(f) = found {
+                if let Some(f) = derived.iter().find(|f| f.key == key && m.used.fits(f, false)) {
                     if taken.insert(&f.key) {
                         keys[i] = Some(f.key.clone());
                     }
@@ -331,18 +358,64 @@ pub(crate) fn assign(current: &[Function], members: &[Member]) -> (Vec<Function>
             }
         }
         for (i, m) in here() {
-            if keys[i].is_some() {
+            let Some(key) = m.symbol.function.as_deref().filter(|_| keys[i].is_none()) else { continue };
+            // 前の一覧にも今の一覧にもある鍵は、同じ鍵のほかのシンボルが使っている (貼り付けなど)
+            if derived.iter().any(|f| f.key == key) {
                 continue;
             }
-            let free = [true, false]
-                .into_iter()
-                .find_map(|exact| derived.iter().find(|f| m.used.fits(f, exact) && !taken.contains(f.key.as_str())));
-            if let Some(f) = free {
-                taken.insert(&f.key);
-                keys[i] = Some(f.key.clone());
+            let Some((kind, n)) = ordinal(current, key) else { continue };
+            if let Some(f) = derived.iter().filter(|f| f.kind == kind).nth(n).filter(|f| m.used.fits(f, false)) {
+                if taken.insert(&f.key) {
+                    keys[i] = Some(f.key.clone());
+                }
+            }
+        }
+        for exact in [true, false] {
+            for (i, m) in here() {
+                if keys[i].is_some() {
+                    continue;
+                }
+                if let Some(f) = derived.iter().find(|f| m.used.fits(f, exact) && !taken.contains(f.key.as_str())) {
+                    taken.insert(&f.key);
+                    keys[i] = Some(f.key.clone());
+                }
             }
         }
     }
+    keys
+}
+
+/// 機器の新しい機能の一覧と、シンボル (`members`の順 = 読み順) ごとの機能の鍵。
+pub(crate) fn assign(current: &[Function], members: &[Member]) -> (Vec<Function>, Vec<Option<String>>) {
+    let (relay, mut functions): (Vec<Function>, Vec<Function>) =
+        current.iter().cloned().partition(|f| is_relay_kind(f.kind));
+    let config = || attr(members, crate::relay_xref::CONTACT_CONFIG_ATTR).next().and_then(parse_contact_config);
+    let (derived, keys) = if relay.iter().any(|f| f.origin == FunctionOrigin::Manual) {
+        let keys = place(&relay, &relay, members);
+        (relay, keys)
+    } else if let Some(template) = attr(members, TEMPLATE_ATTR).find_map(parse_template) {
+        let keys = place(&template, &relay, members);
+        (template, keys)
+    } else if let Some(config) = config() {
+        let keys = place(&relay, &relay, members);
+        let without = count_contacts(members.iter().zip(&keys).filter(|(_, k)| k.is_none()).map(|(m, _)| m));
+        let short = allocate_contacts(config, count_contacts(members.iter())).shortage;
+        // a接点が借りていた極がc接点に要るときなど、接点構成で足りるのに置けなければ作り直す
+        let fits = without.no + without.nc + without.co <= short.no + short.nc + short.co;
+        if fits && relay.iter().all(|f| f.origin == FunctionOrigin::Generated) && covers(config, &relay) {
+            (relay, keys)
+        } else {
+            let made = from_config(config, &relay, members);
+            let keys = place(&made, &relay, members);
+            (made, keys)
+        }
+    } else if !members.iter().any(|m| m.layer.is_none() && m.used == Use::Coil) {
+        // コイルを切り取っている間は、残った接点の番号を変えない
+        let keys = place(&relay, &relay, members);
+        (relay, keys)
+    } else {
+        (Vec::new(), vec![None; members.len()])
+    };
     functions.extend(derived);
     (functions, keys)
 }
@@ -352,7 +425,7 @@ pub fn annotate_nets(project: &Project, nets: &mut [crate::netlist::Net]) {
     for pin in nets.iter_mut().flat_map(|n| n.pins.iter_mut()) {
         pin.terminal = symbol_in(project, pin.entity_id)
             .and_then(|s| pin_labels(&project.devices, s))
-            .and_then(|labels| labels.into_iter().find(|(raw, _)| *raw == pin.pin))
+            .and_then(|labels| labels.into_iter().find(|(raw, label)| *raw == pin.pin && label != raw))
             .map(|(_, label)| label);
     }
 }

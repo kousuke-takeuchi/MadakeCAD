@@ -510,3 +510,439 @@ fn the_device_list_shows_the_terminals_of_the_reports() {
         .collect();
     assert_eq!(shown, ["1-2", "7-8"]);
 }
+
+fn co(n: u128, x: f64) -> Entity {
+    symbol(n, "relay_contact_co", "K1", x, &[])
+}
+
+/// Replaces one symbol through the engine.
+fn update(e: &mut Engine, n: u128, change: impl FnOnce(&mut SymbolInstance)) {
+    let sheet_id = sheet(e);
+    let mut s = get(e, n).clone();
+    change(&mut s);
+    e.execute(Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }).unwrap();
+}
+
+fn delete(e: &mut Engine, n: u128) {
+    let sheet_id = sheet(e);
+    e.execute(Command::DeleteEntities { sheet_id, ids: vec![uid(n)] }).unwrap();
+}
+
+/// A project as an older version saved it: no device table yet.
+fn drawn(entities: Vec<Entity>) -> Engine {
+    let mut project = Project::new("t");
+    project.sheets[0].id = uid(0xF000);
+    for entity in entities {
+        project.sheets[0].entities.insert(entity.id(), entity);
+    }
+    Engine::new(project)
+}
+
+const TWO_PAIRS: &str = r#"[{"kind":"coil","terminals":["13","14"]},{"kind":"contact_no","terminals":["9","5"]},
+    {"kind":"contact_no","terminals":["10","6"]}]"#;
+
+/// Deleting the coil and pasting it back leaves the contacts with the terminals they had, in any order on the sheet.
+/// コイルを削除して貼り直しても、図面のどの順に並んでいても、接点の端子番号は元のままです。
+#[test]
+fn contacts_keep_their_terminals_while_the_coil_is_away() {
+    let mut e = engine();
+    add(&mut e, coil(1, "2NO"));
+    add(&mut e, no(2, 100.0));
+    add(&mut e, no(3, 60.0));
+    let cut = Entity::Symbol(get(&e, 1).clone());
+    delete(&mut e, 1);
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["13,14", "23,24"]);
+    add(&mut e, cut);
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["13,14", "23,24"]);
+}
+
+/// Every edit gives the same terminals after undo and redo, and after saving and opening the file.
+/// どの編集のあとも、元に戻してやり直しても、保存して開き直しても、端子番号は同じです。
+#[test]
+fn undo_redo_and_reopening_give_the_same_terminals() {
+    let mut e = engine();
+    add(&mut e, coil(1, "2NO+1NC"));
+    add(&mut e, no(2, 100.0));
+    add(&mut e, no(3, 60.0));
+    add(&mut e, nc(4, 80.0));
+    update(&mut e, 2, |s| s.at.x = 10.0);
+    delete(&mut e, 3);
+    update(&mut e, 1, |s| {
+        s.attrs.insert("contact_config".into(), "3NO+1NC".into());
+    });
+    add(&mut e, no(5, 5.0));
+    let after = e.project().clone();
+    let mut steps = 0;
+    while e.undo().unwrap().is_some() {
+        steps += 1;
+    }
+    assert_eq!(steps, 8);
+    while e.redo().unwrap().is_some() {}
+    assert_eq!(json(e.project()), json(&after));
+    let reopened: Project = serde_json::from_str(&serde_json::to_string(&after).unwrap()).unwrap();
+    assert_eq!(json(Engine::new(reopened).project()), json(&after));
+}
+
+/// The terminals of an old drawing depend on where the contacts are, not on their ids.
+/// 以前の図面の端子番号は、接点の位置で決まり、内部のidには左右されません。
+#[test]
+fn the_terminals_do_not_depend_on_ids() {
+    let one = drawn(vec![coil(1, "2NO+1NC"), no(2, 60.0), nc(3, 80.0), no(4, 100.0)]);
+    let two = drawn(vec![coil(9, "2NO+1NC"), no(8, 60.0), nc(7, 80.0), no(6, 100.0)]);
+    assert_eq!([pins(&one, 2), pins(&one, 3), pins(&one, 4)], ["13,14", "21,22", "33,34"]);
+    assert_eq!([pins(&two, 8), pins(&two, 7), pins(&two, 6)], ["13,14", "21,22", "33,34"]);
+}
+
+/// Contacts left of the sheet origin are counted in the same order as the contact table.
+/// 用紙の左の外に描いた接点も、接点表と同じ順に数えます。
+#[test]
+fn contacts_at_negative_positions_follow_the_contact_table_order() {
+    let before = drawn(vec![symbol(1, "relay_coil", "K1", 20.0, &[]), no(2, -5.0), no(3, -2.5)]);
+    let order: Vec<Option<Uuid>> =
+        crate::relay_xref::relay_devices(before.project())[0].contact_map().iter().map(|r| r.entity_id).collect();
+    assert_eq!(order, [Some(uid(2)), Some(uid(3))]);
+    let e = drawn(vec![coil(1, "2NO"), no(2, -5.0), no(3, -2.5)]);
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["13,14", "23,24"]);
+}
+
+/// A make contact changed into a break contact takes a break pole, and going back gives the first number again.
+/// a接点をb接点に変えるとb接点の端子になり、a接点に戻すと元の番号になります。
+#[test]
+fn a_contact_changed_to_another_kind_takes_a_pole_of_that_kind() {
+    let mut e = engine();
+    add(&mut e, coil(1, "1NO+1NC"));
+    add(&mut e, no(2, 60.0));
+    update(&mut e, 2, |s| s.symbol_id = "relay_contact_nc".into());
+    assert_eq!(pins(&e, 2), "21,22");
+    update(&mut e, 2, |s| s.symbol_id = "relay_contact_no".into());
+    assert_eq!(pins(&e, 2), "13,14");
+}
+
+/// A larger contact configuration keeps the numbers in use; a smaller one takes the number only from contacts beyond it.
+/// 接点構成を増やしても使用中の番号は変わりません。減らすと、超えた接点だけが番号を失います。
+#[test]
+fn changing_the_configuration_keeps_the_numbers_that_still_exist() {
+    let mut e = engine();
+    add(&mut e, coil(1, "2NO"));
+    add(&mut e, no(2, 100.0));
+    add(&mut e, no(3, 60.0));
+    let set = |e: &mut Engine, config: &str| {
+        let config = config.to_string();
+        update(e, 1, |s| {
+            s.attrs.insert("contact_config".into(), config);
+        })
+    };
+    set(&mut e, "4NO+2NC");
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["13,14", "23,24"]);
+    set(&mut e, "1NO");
+    let left: Vec<String> = [2, 3].iter().map(|n| pins(&e, *n)).filter(|p| p != "1,2").collect();
+    assert_eq!(left.len(), 1, "one contact keeps a number: {left:?}");
+    assert_eq!(codes(&e), ["erc.contact_overflow"]);
+    e.undo().unwrap();
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["13,14", "23,24"]);
+}
+
+/// A contact beyond the configuration does not shift the numbers of the contacts that fit.
+/// 接点構成を超えた接点があっても、収まっている接点の番号は接点表に出ていた番号のままです。
+#[test]
+fn an_overflow_does_not_shift_the_other_contacts() {
+    let e = drawn(vec![coil(1, "1NO+1NC"), no(2, 60.0), no(3, 80.0), nc(4, 100.0)]);
+    assert_eq!([pins(&e, 2), pins(&e, 3), pins(&e, 4)], ["13,14", "1,2", "31,32"]);
+    assert_eq!(map(&e), ["13-14", "—", "31-32"]);
+    // もう一度開いても同じ
+    let again = Engine::new(e.project().clone());
+    assert_eq!(json(again.project()), json(e.project()));
+}
+
+/// Changeover contacts get their poles before make and break contacts borrow the rest.
+/// c接点は、a接点やb接点がc接点の極を借りるより先に極を取ります。
+#[test]
+fn changeover_contacts_come_before_borrowed_poles() {
+    let e = drawn(vec![coil(1, "1CO"), no(2, 60.0), co(3, 100.0)]);
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["1,2", "21,24,22"]);
+    assert_eq!(codes(&e), ["erc.contact_overflow"]);
+    let mut e = engine();
+    let template = r#"[{"kind":"contact_co","terminals":["9","5","1"]},{"kind":"contact_co","terminals":["10","6","2"]}]"#;
+    add(&mut e, no(2, 60.0));
+    add(&mut e, co(3, 100.0));
+    add(&mut e, co(4, 140.0));
+    add(&mut e, symbol(1, "relay_coil", "K1", 20.0, &[("function_template", template)]));
+    assert_eq!([pins(&e, 2), pins(&e, 3), pins(&e, 4)], ["1,2", "9,5,1", "10,6,2"]);
+}
+
+/// The two halves of one changeover pole print the common terminal of that pole, never of another one.
+/// c接点の極をa接点やb接点として描くと、その極の共通端子を印字します。
+#[test]
+fn a_borrowed_changeover_pole_prints_its_own_common_terminal() {
+    let template = r#"[{"kind":"contact_co","terminals":["9","5","1"]},{"kind":"contact_co","terminals":["10","6","2"]}]"#;
+    let mut e = engine();
+    add(&mut e, symbol(1, "relay_coil", "K1", 20.0, &[("function_template", template)]));
+    add(&mut e, no(2, 60.0));
+    add(&mut e, nc(3, 100.0));
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["9,5", "10,2"]);
+    assert_eq!(map(&e), ["9-5", "10-2"]);
+}
+
+/// A pole that a deleted make contact had borrowed is free again for a changeover contact.
+/// a接点が借りていたc接点の極は、a接点を削除するとc接点に使えます。
+#[test]
+fn a_borrowed_pole_returns_to_a_changeover_pole() {
+    let mut e = drawn(vec![coil(1, "1CO"), no(2, 60.0)]);
+    assert_eq!(pins(&e, 2), "13,14");
+    delete(&mut e, 2);
+    add(&mut e, co(3, 100.0));
+    assert_eq!(pins(&e, 3), "11,14,12");
+    assert!(codes(&e).is_empty(), "{:?}", codes(&e));
+}
+
+/// Changing the part moves each contact to the same pole of the new part, not to the first free one.
+/// 部品を変えると、接点は新しい部品の同じ順番の極に移ります。
+#[test]
+fn changing_the_part_keeps_the_order_of_the_poles() {
+    let mut e = engine();
+    add(&mut e, coil(1, "2NO"));
+    add(&mut e, no(2, 100.0));
+    add(&mut e, no(3, 60.0));
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["13,14", "23,24"]);
+    update(&mut e, 1, |s| {
+        s.attrs.insert("function_template".into(), TWO_PAIRS.into());
+    });
+    assert_eq!([pins(&e, 1), pins(&e, 2), pins(&e, 3)], ["13,14", "9,5", "10,6"]);
+    delete(&mut e, 2);
+    let other = TWO_PAIRS.replace("\"9\"", "\"3\"").replace("\"10\"", "\"4\"");
+    update(&mut e, 1, |s| {
+        s.attrs.insert("function_template".into(), other);
+    });
+    assert_eq!(pins(&e, 3), "4,6");
+}
+
+/// A part list that names the same terminals twice is refused, so two contacts never print the same numbers.
+/// 同じ端子を2回書いた端子の定義は使いません。2つの接点が同じ番号になることはありません。
+#[test]
+fn repeated_terminals_are_refused() {
+    let twice = r#"[{"kind":"contact_no","terminals":["13","14"]},{"kind":"contact_no","terminals":["13","14"]}]"#;
+    let mut e = engine();
+    add(&mut e, symbol(1, "relay_coil", "K1", 20.0, &[("function_template", twice)]));
+    add(&mut e, no(2, 60.0));
+    add(&mut e, no(3, 100.0));
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["1,2", "1,2"]);
+    assert_eq!(codes(&e), ["device.invalid_function_template"]);
+    let id = device_of(&e, 1);
+    let mut second = manual(FunctionKind::ContactNo, &["13", "14"]);
+    second.key = "other".into();
+    let functions = vec![manual(FunctionKind::ContactNo, &["13", "14"]), second];
+    assert!(e.execute(Command::SetDeviceFunctions { id, functions }).is_err());
+}
+
+/// The check names the relays whose terminal numbers come from the contact configuration, and not those with part data.
+/// 検証は、接点構成から作った端子番号を使うリレーを挙げます。部品の端子の定義があるリレーは挙げません。
+#[test]
+fn generated_terminals_are_reported() {
+    let mut e = two_contacts();
+    let found = |e: &Engine| -> Vec<crate::diagnostic::Diagnostic> {
+        crate::verify::verify_project(e.project()).into_iter().filter(|d| d.code == "device.generated_terminals").collect()
+    };
+    let diags = found(&e);
+    assert_eq!(diags.len(), 1);
+    assert_eq!(diags[0].severity, crate::diagnostic::Severity::Info);
+    assert!(diags[0].message.starts_with("K1: ") && diags[0].message.contains("2NO"), "{}", diags[0].message);
+    assert!(diags[0].message.contains("13-14, 23-24"), "{}", diags[0].message);
+    assert_eq!(diags[0].entity_ids, [uid(2), uid(3)]);
+    update(&mut e, 1, |s| {
+        s.attrs.insert("function_template".into(), TWO_PAIRS.into());
+    });
+    assert!(found(&e).is_empty());
+}
+
+/// A duplicated sheet draws relays of its own, and the originals keep their terminals.
+/// シートを複製すると別のリレーになり、元の接点の端子番号は変わりません。
+#[test]
+fn a_duplicated_sheet_has_its_own_poles() {
+    let mut e = two_contacts();
+    let sheet_id = sheet(&e);
+    e.execute(Command::DuplicateSheet { sheet_id, name: None }).unwrap();
+    assert_eq!([pins(&e, 2), pins(&e, 3)], ["13,14", "23,24"]);
+    let relays = crate::relay_xref::relay_devices(e.project());
+    assert_eq!(relays.len(), 2);
+    for relay in &relays {
+        let rows: Vec<String> = relay.contact_map().into_iter().map(|r| r.terminals).collect();
+        assert_eq!(rows, ["13-14", "23-24"], "{}", relay.reference);
+    }
+    let labels = printed_contacts(&e, 1);
+    assert_eq!(labels, ["13,14", "23,24"]);
+    e.undo().unwrap();
+    e.redo().unwrap();
+    assert_eq!(printed_contacts(&e, 1), labels);
+}
+
+/// The printed terminals of the contacts of a sheet, left to right.
+fn printed_contacts(e: &Engine, index: usize) -> Vec<String> {
+    let mut found: Vec<(f64, String)> = e.project().sheets[index]
+        .entities
+        .values()
+        .filter_map(|x| match x {
+            Entity::Symbol(s) if s.symbol_id.starts_with("relay_contact") => {
+                let labels = crate::device_function::pin_labels(&e.project().devices, s);
+                Some((s.at.x, labels.map_or("-".into(), |l| l.into_iter().map(|p| p.1).collect::<Vec<_>>().join(","))))
+            }
+            _ => None,
+        })
+        .collect();
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.into_iter().map(|f| f.1).collect()
+}
+
+/// Adopting or discarding a comparison sheet leaves the terminals of the drawing as they were.
+/// 整え案を採用しても破棄しても、図面の端子番号は変わりません。
+#[test]
+fn adopting_or_discarding_a_comparison_sheet_keeps_the_terminals() {
+    for adopt in [true, false] {
+        let mut e = engine();
+        add(&mut e, coil(1, "2NO"));
+        add(&mut e, no(2, 100.0));
+        add(&mut e, no(3, 60.0));
+        let (commands, copies) = crate::variants::start_commands(&e.project().sheets[0], 1, 1).unwrap();
+        e.execute_batch(commands, EditOrigin::User).unwrap();
+        let copy = e.project().sheets[1].id;
+        assert_eq!(printed_contacts(&e, 1), ["23,24", "13,14"]);
+        if adopt {
+            let (original, copy) = (e.project().sheets[0].clone(), e.project().sheets[1].clone());
+            let commands = crate::variants::adopt_commands(&original, &copy, &copies.variants[0].id_map, &[copy.id]);
+            e.execute_batch(commands, EditOrigin::User).unwrap();
+        } else {
+            e.execute_batch(crate::variants::discard_commands(&[copy]), EditOrigin::User).unwrap();
+        }
+        assert_eq!(e.project().sheets.len(), 1);
+        assert_eq!(printed_contacts(&e, 0), ["23,24", "13,14"], "adopt = {adopt}");
+    }
+}
+
+/// Two relays that end up with one reference keep one contact table that agrees with the pins on the drawing.
+/// 同じ参照記号のリレーが2台になっても、接点表の端子は図面のピンの番号と一致します。
+#[test]
+fn the_contact_table_agrees_with_the_pins_when_a_reference_is_shared() {
+    let mut e = two_contacts();
+    for (n, id, x) in [(11, "relay_coil", 200.0), (12, "relay_contact_no", 240.0)] {
+        let attrs: &[(&str, &str)] = if n == 11 { &[("contact_config", "2NO")] } else { &[] };
+        add(&mut e, symbol(n, id, "K2", x, attrs));
+    }
+    let sheet_id = sheet(&e);
+    let renamed: Vec<Command> = [11, 12]
+        .into_iter()
+        .map(|n| {
+            let mut s = get(&e, n).clone();
+            s.reference = "K1".into();
+            Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }
+        })
+        .collect();
+    e.execute_batch(renamed, EditOrigin::User).unwrap();
+    assert_ne!(device_of(&e, 1), device_of(&e, 11));
+    let relay = &crate::relay_xref::relay_devices(e.project())[0];
+    for row in relay.contact_map().iter().filter(|r| r.entity_id.is_some()) {
+        let n = row.entity_id.unwrap().as_u128();
+        assert_eq!(row.terminals, pins(&e, n).replace(',', "-"), "contact {n}");
+    }
+}
+
+/// A pin that is one contact's symbol pin and another symbol's real terminal is refused, with specifications that work.
+/// ある接点のシンボルのピン番号が、別のシンボルの実際の端子番号でもあるときは断り、使える指定を挙げます。
+#[test]
+fn a_pin_that_is_also_a_real_terminal_is_refused() {
+    let mut e = engine();
+    let template = r#"[{"kind":"coil","terminals":["1","2"]},{"kind":"contact_no","terminals":["7","8"]}]"#;
+    add(&mut e, symbol(1, "relay_coil", "K1", 20.0, &[("function_template", template)]));
+    add(&mut e, no(2, 60.0));
+    let sheet = &e.project().sheets[0];
+    let defs = crate::symbol::sheet_symbol_defs(sheet);
+    let resolve = |spec: &str| crate::pin_wiring::resolve_pin(&e.project().devices, sheet, &defs, spec);
+    let err = resolve("K1.1").unwrap_err();
+    let coil_pin = format!("{}.1", uid(1));
+    assert!(err.contains(&coil_pin) && err.contains("K1.7"), "{err}");
+    assert_eq!(resolve(&coil_pin).unwrap().entity_id, uid(1));
+    assert_eq!(resolve("K1.7").unwrap().entity_id, uid(2));
+}
+
+/// Terminals that swap the symbol's own pin numbers are never exchanged silently: the choice is asked for.
+/// シンボルのピン番号と実際の端子番号が入れ替わっているときは、黙って選ばずに指定し直しを求めます。
+#[test]
+fn swapped_terminals_ask_for_a_choice() {
+    let mut e = engine();
+    let template = r#"[{"kind":"contact_no","terminals":["2","1"]}]"#;
+    add(&mut e, symbol(1, "relay_coil", "K1", 20.0, &[("function_template", template)]));
+    add(&mut e, no(2, 60.0));
+    let sheet = &e.project().sheets[0];
+    let defs = crate::symbol::sheet_symbol_defs(sheet);
+    let resolve = |spec: &str| crate::pin_wiring::resolve_pin(&e.project().devices, sheet, &defs, spec);
+    let err = resolve("K1.1").unwrap_err();
+    assert!(err.contains("K1.1#1") && err.contains("K1.1#2"), "{err}");
+    assert_eq!(resolve("K1.1#1").unwrap().pin.number, "2", "the first choice is the terminal");
+    assert_eq!(resolve("K1.1#2").unwrap().pin.number, "1");
+}
+
+/// The netlist and the pin list carry a terminal only where it differs from the symbol pin.
+/// ネットの一覧とピンの一覧は、シンボルのピン番号と違うときだけ端子番号を添えます。
+#[test]
+fn a_terminal_equal_to_the_pin_is_not_repeated() {
+    let mut e = two_contacts();
+    wire(&mut e, 27.5, 52.5);
+    let named = crate::device_function::named_netlist(e.project(), &e.project().sheets[0]);
+    let coil_pin = named.iter().flat_map(|n| &n.pins).find(|p| p.entity_id == uid(1)).unwrap();
+    assert_eq!((coil_pin.pin.as_str(), coil_pin.terminal.as_deref()), ("A2", None));
+    let sheet = &e.project().sheets[0];
+    let defs = crate::symbol::sheet_symbol_defs(sheet);
+    let parts = crate::pin_wiring::find_parts(&e.project().devices, sheet, &defs, &uid(1).to_string());
+    assert!(parts[0].pins.iter().all(|p| p.terminal.is_none()));
+}
+
+/// A make contact on a changeover pole keeps that pole when the relay gets more poles.
+/// c接点の極に置いたa接点は、極を増やしても同じ極のままです。
+#[test]
+fn a_make_contact_on_a_changeover_pole_keeps_it() {
+    let mut e = engine();
+    add(&mut e, coil(1, "2CO"));
+    add(&mut e, no(2, 60.0));
+    add(&mut e, no(3, 100.0));
+    delete(&mut e, 2);
+    assert_eq!(pins(&e, 3), "21,24");
+    update(&mut e, 1, |s| {
+        s.attrs.insert("contact_config".into(), "1NO+3CO".into());
+    });
+    assert_eq!(pins(&e, 3), "21,24");
+    assert_eq!(map(&e), ["21-24", "13-14", "31-32-34", "41-42-44"]);
+}
+
+/// Opening an old drawing prints exactly the contact table it had, for every small relay; only contacts beyond the configuration lose their number.
+/// 以前の図面を開いても、接点表の端子はどの組み合わせでも元のままです。接点構成を超えた接点だけが番号を失います。
+#[test]
+fn an_old_drawing_keeps_its_contact_table() {
+    let kinds = ["relay_contact_no", "relay_contact_nc", "relay_contact_co"];
+    let mut checked = 0;
+    for config in 0..27usize {
+        let (n, c, o) = (config % 3, config / 3 % 3, config / 9);
+        if n + c + o == 0 {
+            continue;
+        }
+        for len in 0..=4u32 {
+            for order in 0..3usize.pow(len) {
+                let mut entities = vec![coil(1, &format!("{n}NO+{c}NC+{o}CO"))];
+                let contacts: Vec<&str> = (0..len).map(|i| kinds[order / 3usize.pow(i) % 3]).collect();
+                for (i, kind) in contacts.iter().enumerate() {
+                    entities.push(symbol(100 - i as u128, kind, "K1", 40.0 + 20.0 * i as f64, &[]));
+                }
+                let e = drawn(entities);
+                let relay = crate::relay_xref::relay_devices(e.project()).remove(0);
+                let now = relay.contact_map();
+                let before = crate::relay_xref::RelayDevice { terminals: None, ..relay }.contact_map();
+                let over = codes(&e).contains(&"erc.contact_overflow".to_string());
+                assert_eq!(now.len(), before.len(), "{n}NO+{c}NC+{o}CO {contacts:?}");
+                for (a, b) in now.iter().zip(&before) {
+                    let lost = over && a.terminals == "—" && a.entity_id.is_some();
+                    assert!(a == b || lost, "{n}NO+{c}NC+{o}CO {contacts:?}: {} was {}", a.terminals, b.terminals);
+                }
+                assert!(!over || now.iter().any(|r| r.terminals == "—"));
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 26 * 121);
+}

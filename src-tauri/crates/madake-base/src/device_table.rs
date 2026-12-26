@@ -570,7 +570,7 @@ impl<'a> Table<'a> {
         locs.sort_by_cached_key(|loc| {
             let s = symbol(project, *loc);
             let zone = crate::xref::zone_key(&crate::xref::zone_at(&project.sheets[loc.0], s.at));
-            (loc.0, zone, s.at.y.to_bits() as i64, s.at.x.to_bits() as i64, relay_order(&s.symbol_id), loc.1)
+            (loc.0, zone, float_order(s.at.y), float_order(s.at.x), relay_order(&s.symbol_id), loc.1)
         });
         let members: Vec<Member> = locs
             .iter()
@@ -603,6 +603,12 @@ impl<'a> Table<'a> {
     }
 }
 
+/// [`f64::total_cmp`]と同じ順になる整数 (負の値は、ビット列の大小が逆になる)。
+fn float_order(v: f64) -> i64 {
+    let bits = v.to_bits() as i64;
+    bits ^ (((bits >> 63) as u64) >> 1) as i64
+}
+
 /// 同じ場所に重なったシンボルの順 (接点表の並びと同じ: コイル、a接点、b接点、c接点)。
 fn relay_order(symbol_id: &str) -> Option<crate::relay_xref::RelayRole> {
     crate::relay_xref::relay_role(symbol_id)
@@ -620,6 +626,9 @@ pub(crate) fn check_functions(project: &Project, id: DeviceId, functions: &mut [
         if !device_function::valid_terminals(f) {
             return invalid(format!("機能 {} の端子の数が種類に合いません", f.key));
         }
+    }
+    if device_function::repeats_terminals(functions) {
+        return invalid("同じ端子の機能が2つあります".into());
     }
     if functions.is_empty() {
         return Ok(());
@@ -672,7 +681,7 @@ fn has_own_content(device: &Device) -> bool {
     device.tag_fixed
         || !device.description.is_empty()
         || !device.attrs.is_empty()
-        || device.functions.iter().any(|f| f.origin != FunctionOrigin::Generated)
+        || device.functions.iter().any(|f| f.origin == FunctionOrigin::Manual)
 }
 
 /// 機器を持たないシンボルに機器を付ける (移行の規則)。同じタグのシンボルを分け合える種類ごとに分け、

@@ -94,7 +94,8 @@ pub fn part_pins(inst: &SymbolInstance, def: &SymbolDef) -> PartPins {
 pub fn name_part_terminals(devices: &Devices, inst: &SymbolInstance, part: &mut PartPins) {
     let Some(labels) = crate::device_function::pin_labels(devices, inst) else { return };
     for pin in &mut part.pins {
-        pin.terminal = labels.iter().find(|(raw, _)| *raw == pin.number).map(|(_, label)| label.clone());
+        pin.terminal =
+            labels.iter().find(|(raw, label)| *raw == pin.number && label != raw).map(|(_, label)| label.clone());
     }
 }
 
@@ -142,7 +143,9 @@ pub struct ResolvedPin {
 }
 
 /// ピン指定を解決する。最後の「.」で参照記号 (またはentity id) とピンに分け、
-/// ピンは番号で探してから名前で探す。エラーの文には直すための候補を添える。
+/// ピンは図面に印字する端子番号 (無ければピン番号)、シンボルのピン番号 (端子番号の無かった頃の指定)、名前の順に
+/// 探す。印字した番号と、別のピンのシンボルの番号の両方に当たる指定は、どちらかを黙って選ばずに断る。
+/// エラーの文には直すための候補を添える。
 pub fn resolve_pin(
     devices: &Devices,
     sheet: &Sheet,
@@ -171,11 +174,9 @@ pub fn resolve_pin(
     };
     let mut hits: Vec<(&PartPins, &PinInfo)> = Vec::new();
     for part in &parts {
-        // 端子番号を先に見て、無ければシンボルのピン番号 (以前の指定) を見る
-        let mut matches: Vec<&PinInfo> = part.pins.iter().filter(|x| x.terminal.as_deref() == Some(pin)).collect();
-        if matches.is_empty() {
-            matches = part.pins.iter().filter(|x| x.number == pin).collect();
-        }
+        // 端子番号を先に見て、次にシンボルのピン番号 (以前の指定) を見る
+        let mut matches: Vec<&PinInfo> = part.pins.iter().filter(|x| printed(x) == pin).collect();
+        matches.extend(part.pins.iter().filter(|x| x.number == pin && printed(x) != pin));
         if matches.is_empty() {
             matches = part.pins.iter().filter(|x| x.name == pin).collect();
         }
@@ -192,7 +193,10 @@ pub fn resolve_pin(
                     matches
                         .iter()
                         .enumerate()
-                        .map(|(i, x)| format!("{key}.{pin}#{} ({:.1}, {:.1})", i + 1, x.x, x.y))
+                        .map(|(i, x)| {
+                            let terminal = x.terminal.as_ref().map(|t| format!("端子 {t}, ")).unwrap_or_default();
+                            format!("{key}.{pin}#{} ({terminal}{:.1}, {:.1})", i + 1, x.x, x.y)
+                        })
                         .collect::<Vec<_>>()
                         .join(", ")
                 ));
@@ -229,13 +233,28 @@ pub fn resolve_pin(
             "参照記号「{key}」の部品が複数あり、どれにもピン「{pin}」があります。端子番号かentity idで指定し直す: {}",
             many.iter()
                 .map(|(part, info)| match &info.terminal {
-                    Some(t) => format!("{}.{t}", part.reference),
-                    None => format!("{}.{pin}", part.entity_id),
+                    // 同じ指定がもう一度断られる候補は挙げない
+                    Some(t) if t != pin && settles(devices, sheet, defs, part, t) => format!("{}.{t}", part.reference),
+                    _ => format!("{}.{pin}", part.entity_id),
                 })
                 .collect::<Vec<_>>()
                 .join(", ")
         )),
     }
+}
+
+/// 図面と帳票に印字する番号。
+fn printed(pin: &PinInfo) -> &str {
+    pin.terminal.as_deref().unwrap_or(&pin.number)
+}
+
+/// 「参照記号.端子番号」が`part`のピンだけに当たるか。
+fn settles(devices: &Devices, sheet: &Sheet, defs: &[SymbolDef], part: &PartPins, terminal: &str) -> bool {
+    find_parts(devices, sheet, defs, &part.reference)
+        .iter()
+        .flat_map(|p| p.pins.iter().map(move |x| (p.entity_id, x)))
+        .filter(|(_, x)| printed(x) == terminal || x.number == terminal)
+        .all(|(id, x)| id == part.entity_id && printed(x) == terminal)
 }
 
 /// 見つからない参照記号に似た、シート上の参照記号 (先頭の英字が同じもの。無ければ全部)。
