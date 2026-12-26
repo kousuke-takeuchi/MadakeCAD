@@ -1,6 +1,6 @@
 # Potential and wire number (design)
 
-Date: 2026-12-25. Status: draft for review; nothing here is approved or implemented.
+Date: 2026-12-25. Status: approved on 2026-12-27, implementation in progress by stage (see `2026-12-25-redesign-order.md`).
 Redesign candidate R3 of the full review of 2026-12-25. Review items covered: R3, D8, D9. Read
 `2026-12-25-redesign-order.md` first.
 
@@ -269,6 +269,8 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
 - DXF import: the number reaches the whole net as `Manual`.
 
 ## Decisions for the user
+
+Decided on 2026-12-27: the user approved the redesign; every recommendation below is adopted.
 
 1. **Where the number is stored.** (a) A table in the project, wires point at it (proposed). (b) Keep the text
    on each wire and add a `fixed` flag per wire. Recommendation: (a). (b) keeps the copies that cause D8; every

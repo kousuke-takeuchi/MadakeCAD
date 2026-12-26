@@ -1,6 +1,6 @@
 # Physical connection model (design)
 
-Date: 2026-12-25. Status: draft for review; nothing here is approved or implemented.
+Date: 2026-12-25. Status: approved on 2026-12-27, implementation in progress by stage (see `2026-12-25-redesign-order.md`).
 Redesign candidate R2 of the full review of 2026-12-25. Review items covered: R2, D2, D5 (report side), D6, D7. Read `2026-12-25-redesign-order.md` first.
 
 This spec describes the **target**. Other sessions are adding stopgaps in `netlist.rs`, `reports.rs` and
@@ -314,6 +314,8 @@ beside the table. The tests those sessions write stay as tests of the table.
 - FreeCAD add-on (pure Python): route stubs per connection; length commands by key.
 
 ## Decisions for the user
+
+Decided on 2026-12-27: the user approved the redesign; every recommendation below is adopted.
 
 1. **Stored or derived connections.** (a) Derived table plus stored data keyed by the terminal pair (proposed).
    (b) Connections stored in the file and reconciled after every edit, as EPLAN generates them [S1].

@@ -1,7 +1,7 @@
 # Redesign order
 
 Date: 2026-12-25
-Status: draft for review.
+Status: approved on 2026-12-27, implementation in progress by stage (see `2026-12-25-redesign-order.md`).
 
 This document orders the stages of the five redesign specs of 2026-12-25 and states what each one changes for the others. It makes no new design claim. Where it adds a rule of its own for working in parallel, the rule is marked "Order rule".
 
@@ -101,6 +101,8 @@ The six code-fixing sessions of the same day patch behaviour inside the present 
 - Undo and redo (D13): replaced by Engine 2.
 
 ## Decisions for the user
+
+Decided on 2026-12-27: the user approved the redesign; every recommendation below is adopted.
 
 1. **First file-changing stage.** (a) Device 1. (b) Number 1. Recommendation: (a). Connection 2 and 3 and Electrical 2 wait on it; only later stages of the number spec wait on Number 1.
 2. **Crate Stage A timing.** (a) Immediately after the fix sessions' branches merge, before any other redesign branch starts. (b) Later, between waves. Recommendation: (a). It is a pure move, and every later branch then benefits and none has to rebase over it.
