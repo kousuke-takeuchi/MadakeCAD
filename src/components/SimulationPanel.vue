@@ -3,17 +3,17 @@
 // 見出し: 計算ケースのチップ、定格超過と未評価の件数 (押すと絞り込み)、「図面に重ねる」。条件バー。計算状態の帯と注意。
 // 本体: 部品ごとの結果の表 (行クリックで選択+ズーム) と選択中の詳細。下端: すべての値 (ネット電圧・部品電流) の折りたたみ。
 import { ChevronDown, ChevronRight, CircleDashed, CircleX, Copy, Info, Layers, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-vue-next";
-import { computed, inject, ref, watch, watchEffect } from "vue";
+import { computed, inject, nextTick, ref, toRaw, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useSimulationStore, type SimConditionChip } from "../stores/simulation";
-import { formatProbe } from "../canvas/simOverlay";
+import { formatAmps, formatProbe } from "../canvas/simOverlay";
 import { roleAttributes } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
-import { isUnevaluated } from "../stores/severity";
+import { useAtRun } from "../composables/atRun";
 import { diagnosticTitle, severityMark } from "./diagnosticText";
-import { JUDGEMENT_FILTERS, simRows, type Judgement, type SimRow } from "./resultTables";
+import { JUDGEMENT_FILTERS, shownReason, simRows, tableItems, unknownLoadCount, type Judgement, type SimRow, type UnevaluatedGroup } from "./resultTables";
 import SolveBand from "./SolveBand.vue";
 import { simulationBand } from "./solveBand";
 
@@ -30,7 +30,7 @@ function judgementLabel(j: Exclude<Judgement, "ok">): string {
   if (j === "unevaluated") return t("verification.unevaluated");
   return j === "over" ? t("simulation.findings") : t(`verification.severity.${j}`);
 }
-const allRows = computed(() => (sim.result ? simRows(sim.result) : []));
+const allRows = computed(() => (sim.result ? simRows(toRaw(sim.result)) : []));
 const counts = computed(() => {
   const out: Record<Judgement, number> = { over: 0, error: 0, warning: 0, info: 0, unevaluated: 0, ok: 0 };
   for (const r of allRows.value) out[r.judgement] += 1;
@@ -44,6 +44,15 @@ function toggleJudgement(j: Judgement) {
   hidden.value = next;
 }
 const rows = computed(() => allRows.value.filter((r) => !hidden.value.has(r.judgement)));
+/** 開いた未評価のまとまり。 */
+const openedGroups = ref(new Set<string>());
+function toggleGroup(key: string) {
+  const next = new Set(openedGroups.value);
+  if (!next.delete(key)) next.add(key);
+  openedGroups.value = next;
+}
+const items = computed(() => tableItems(rows.value, openedGroups.value));
+const unknownLoads = computed(() => unknownLoadCount(allRows.value));
 const hiddenCount = computed(() => allRows.value.length - rows.value.length);
 
 const band = computed(() =>
@@ -64,6 +73,7 @@ watch(
   () => sim.result,
   () => {
     hidden.value = new Set();
+    openedGroups.value = new Set();
     showAssumptions.value = false;
     showWarnings.value = warnings.value.length <= 3;
   },
@@ -79,9 +89,30 @@ async function commitRename() {
   renameRefused.value = !ok;
   if (ok) renaming.value = null;
 }
+function cancelRename() {
+  renaming.value = null;
+  renameRefused.value = false;
+}
+// ほかのケースに替わったら (新規、複製、削除、元に戻す)、入力中の名前をそのケースに付けない
+watch(() => sim.selectedCase?.id, cancelRename);
+const renameInput = ref<HTMLInputElement | null>(null);
+watch(renaming, async (now, before) => {
+  if (now === null || before !== null) return;
+  await nextTick();
+  renameInput.value?.select();
+});
+/** ケースのボタンの並び。多いときは中でスクロールするので、選んだケースを見える位置にする。 */
+const caseList = ref<HTMLElement | null>(null);
+watch(
+  () => sim.selectedCase?.id,
+  async () => {
+    await nextTick();
+    caseList.value?.querySelector(".case-chip.on")?.scrollIntoView({ block: "nearest" });
+  },
+);
 function chooseCase(id: string | null) {
   if ((sim.selectedCase?.id ?? null) === id) return;
-  renaming.value = null;
+  cancelRename();
   sim.selectCase(id);
 }
 
@@ -147,7 +178,9 @@ const selected = computed(() => {
     // 区間ケーブルの負荷は、いちばん電流の大きい芯の値
     name = e.reference;
   }
-  return { load, name, text: formatProbe(load) };
+  const text = formatProbe(load);
+  // 電流の値が無い負荷の計算上の電流は、0 A ではない
+  return { load, name, text: sim.currentUnknown(load.entity_id) ? { ...text, amps: t("simulation.none") } : text };
 });
 
 function volts(n: { volts_min: number; volts_max: number }): string {
@@ -165,33 +198,52 @@ async function add() {
 const picked = ref("");
 function pick(r: SimRow) {
   picked.value = r.key;
-  if (sim.sheetId && sim.sheetId !== store.activeSheetId) store.activeSheetId = sim.sheetId;
+  if (!store.project?.sheets.some((s) => s.id === sim.sheetId)) return;
+  if (sim.sheetId !== store.activeSheetId) store.activeSheetId = sim.sheetId;
   controller.reveal(r.entity_ids);
 }
 
+/** 行の対象とシンボルの定義。計算したときの図面のもの。 */
+const targets = useAtRun(
+  () => sim.result,
+  () => sim.stale,
+  () => {
+    const entities = toRaw(store.project)?.sheets.find((s) => s.id === sim.sheetId)?.entities ?? {};
+    return new Map(
+      allRows.value.map((r) => {
+        const e = entities[r.entity_ids[0]];
+        return [r.key, { e, def: e?.kind === "symbol" ? store.resolveInstance(e) : undefined }] as const;
+      }),
+    );
+  },
+);
 /** 部品の欄の文字。 */
 function partName(r: SimRow): string {
-  const e = store.project?.sheets.find((s) => s.id === sim.sheetId)?.entities[r.entity_ids[0]];
-  if (e?.kind === "symbol") {
-    const def = store.resolveInstance(e);
+  const { e, def } = targets.value.get(r.key) ?? {};
+  if (e?.kind === "symbol" || r.symbolId) {
     return def ? symbolName(def, locale.value) : t("simulation.unnamedPart");
   }
   if (e?.kind === "wire") return e.net ? `${t("simulation.wire")} ${e.net}` : t("simulation.wire");
   if (e?.kind === "cable") return t("simulation.cable");
   return t("simulation.none");
 }
-const fixed = (v: number | null, digits: number, unit: string) => (v === null ? null : `${v.toFixed(digits)} ${unit}`);
+/** 「-0.0 V」にしない。 */
+const voltsText = (v: number | null) => (v === null ? null : `${(Math.abs(v) < 0.05 ? 0 : v).toFixed(1)} V`);
 function ratingText(r: SimRow): string | null {
   if (r.rating === null) return null;
-  return r.ratingUnit === "V" ? t("simulation.ratingAtLeast", { volts: r.rating }) : `${r.rating} A`;
+  const value = Number(r.rating.toPrecision(6));
+  return r.ratingUnit === "V" ? t("simulation.ratingAtLeast", { volts: value }) : `${value} A`;
 }
 function cells(r: SimRow): (string | null)[] {
-  return [fixed(r.volts, 1, "V"), fixed(r.amps, 2, "A"), ratingText(r)];
+  return [voltsText(r.volts), r.amps === null ? null : formatAmps(r.amps), ratingText(r)];
 }
-/** 判定していない理由の文を出すか (指摘がすでに理由を述べていれば出さない)。 */
+/** 判定していない理由の文 (指摘がすでに理由を述べていれば空)。 */
 function reasonText(r: SimRow): string {
-  if (!r.reason || r.findings.some((f) => isUnevaluated(f.code))) return "";
-  return t("simulation.unjudged", { reason: t(`simulation.reasons.${r.reason}`) });
+  const reason = shownReason(r);
+  return reason ? t("simulation.unjudged", { reason: t(`simulation.reasons.${reason}`) }) : "";
+}
+function groupText(g: UnevaluatedGroup): string {
+  return t("simulation.unjudged", { reason: g.reason ? t(`simulation.reasons.${g.reason}`) : diagnosticTitle(g.code ?? "", t) });
 }
 </script>
 
@@ -202,15 +254,18 @@ function reasonText(r: SimRow): string {
       <span v-if="sim.result" class="chip">{{ t("simulation.source", { volts: sim.result.voltage }) }}</span>
       <input
         v-if="renaming !== null"
+        ref="renameInput"
         v-model="renaming"
+        :aria-label="t('simulation.renameCase')"
+        :aria-invalid="renameRefused"
         class="case-rename"
         :class="{ invalid: renameRefused }"
         :title="renameRefused ? t('simulation.caseNameTaken') : ''"
         @input="renameRefused = false"
-        @keydown.enter="commitRename()"
-        @keydown.esc="renaming = null"
+        @keydown.enter="!$event.isComposing && commitRename()"
+        @keydown.esc="!$event.isComposing && cancelRename()"
       />
-      <span v-else class="cases">
+      <span v-else ref="caseList" class="cases" role="group" :aria-label="t('simulation.caseGroup')">
         <button class="case-chip" :class="{ on: !sim.selectedCase }" :aria-pressed="!sim.selectedCase" @click="chooseCase(null)">
           {{ t("simulation.normalCase") }}
         </button>
@@ -220,6 +275,7 @@ function reasonText(r: SimRow): string {
           class="case-chip"
           :class="{ on: sim.selectedCase?.id === c.id }"
           :aria-pressed="sim.selectedCase?.id === c.id"
+          :title="c.name"
           @click="chooseCase(c.id)"
         >{{ c.name }}</button>
       </span>
@@ -238,13 +294,13 @@ function reasonText(r: SimRow): string {
           @click="toggleJudgement(j)"
         ><component :is="icons[j]" :size="10" />{{ judgementLabel(j) }} {{ counts[j] }}</button>
       </template>
-      <button class="toggle" :class="{ on: sim.showOnDrawing }" @click="sim.toggleShowOnDrawing()">
+      <button class="toggle" :class="{ on: sim.showOnDrawing }" :aria-pressed="sim.showOnDrawing" @click="sim.toggleShowOnDrawing()">
         <Layers :size="11" />{{ t("simulation.showOnDrawing") }}
       </button>
       <span v-if="sim.openSwitches.length" class="chip open">{{ t("simulation.open", { switches: sim.openSwitches.join(", ") }) }}</span>
       <span class="spacer" />
       <button class="rerun" :disabled="sim.running" @click="sim.run(store.activeSheetId)">{{ t("simulation.rerun") }}</button>
-      <button class="close" @click="sim.close()"><X :size="12" /></button>
+      <button class="close" :title="t('verification.close')" :aria-label="t('verification.close')" @click="sim.close()"><X :size="12" /></button>
     </div>
     <div class="conditions">
       <span class="cond-head">{{ t("simulation.conditions") }}</span>
@@ -261,7 +317,7 @@ function reasonText(r: SimRow): string {
         :class="{ invalid }"
         :placeholder="t('simulation.conditionHintAll')"
         @input="invalid = false"
-        @keydown.enter="add()"
+        @keydown.enter="!$event.isComposing && add()"
       />
       <button class="link" @click="add()">{{ t("simulation.addCondition") }}</button>
       <span v-if="invalid" class="cond-error">{{ t("simulation.conditionInvalidAll") }}</span>
@@ -287,6 +343,7 @@ function reasonText(r: SimRow): string {
         </div>
       </template>
     </div>
+    <div v-if="unknownLoads" class="unknown-loads">{{ t("simulation.unknownLoads", { count: unknownLoads }) }}</div>
     <div v-if="sim.error" class="no-result">{{ t("simulation.noResult") }}</div>
     <div v-else-if="sim.result" class="body">
       <div class="col results">
@@ -304,33 +361,43 @@ function reasonText(r: SimRow): string {
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="r in rows"
-              :key="r.key"
-              class="result-row"
-              :class="{ sel: r.key === picked }"
-              :data-judgement="r.judgement"
-              tabindex="0"
-              @click="pick(r)"
-              @keydown.enter="pick(r)"
-            >
-              <td class="mark-col">
-                <span v-if="r.judgement !== 'ok'" class="mark" :class="r.judgement">
-                  <component :is="icons[r.judgement]" :size="12" :aria-label="judgementLabel(r.judgement)" />
-                </span>
-              </td>
-              <td class="mono" :class="{ dim: !r.reference }">{{ r.reference || t("simulation.none") }}</td>
-              <td>{{ partName(r) }}</td>
-              <td v-for="(value, i) in cells(r)" :key="i" class="num mono" :class="{ dim: value === null }">{{ value ?? t("simulation.none") }}</td>
-              <td class="verdict">
-                <span v-if="r.judgement === 'ok'" class="ok-note">{{ t("simulation.withinRating") }}</span>
-                <span v-for="(f, i) in r.findings" :key="i" class="finding" :data-code="f.code">
-                  <span class="summary">{{ diagnosticTitle(f.code, t) }}</span>
-                  <span class="msg">{{ f.message }}</span>
-                </span>
-                <span v-if="reasonText(r)" class="msg">{{ reasonText(r) }}</span>
-              </td>
-            </tr>
+            <template v-for="{ key, row: r, group } in items" :key="key">
+              <tr v-if="group" class="group-row">
+                <td class="mark-col"><span class="mark unevaluated"><CircleDashed :size="12" /></span></td>
+                <td colspan="6">
+                  <button class="group-head" :aria-expanded="group.open" @click="toggleGroup(group.key)">
+                    <component :is="group.open ? ChevronDown : ChevronRight" :size="11" />{{ groupText(group) }} ({{ group.count }})
+                  </button>
+                </td>
+              </tr>
+              <tr
+                v-if="r"
+                class="result-row"
+                :class="{ sel: r.key === picked }"
+                :data-judgement="r.judgement"
+                tabindex="0"
+                @click="pick(r)"
+                @keydown.enter.prevent="pick(r)"
+                @keydown.space.prevent="pick(r)"
+              >
+                <td class="mark-col">
+                  <span v-if="r.judgement !== 'ok'" class="mark" :class="r.judgement">
+                    <component :is="icons[r.judgement]" :size="12" :aria-label="judgementLabel(r.judgement)" />
+                  </span>
+                </td>
+                <td class="mono" :class="{ dim: !r.reference }">{{ r.reference || t("simulation.none") }}</td>
+                <td class="part">{{ partName(r) }}</td>
+                <td v-for="(value, i) in cells(r)" :key="i" class="num mono" :class="{ dim: value === null }">{{ value ?? t("simulation.none") }}</td>
+                <td class="verdict">
+                  <span v-if="r.judgement === 'ok'" class="ok-note">{{ t("simulation.withinRating") }}</span>
+                  <span v-for="(f, i) in r.findings" :key="i" class="finding" :data-code="f.code">
+                    <span class="summary">{{ diagnosticTitle(f.code, t) }}</span>
+                    <span class="msg">{{ f.message }}</span>
+                  </span>
+                  <span v-if="reasonText(r)" class="msg">{{ reasonText(r) }}</span>
+                </td>
+              </tr>
+            </template>
           </tbody>
         </table>
         <div v-if="hiddenCount" class="hint pad">{{ t("verification.filterHidden", { count: hiddenCount }) }}</div>
@@ -401,6 +468,7 @@ function reasonText(r: SimRow): string {
 <style scoped>
 .panel {
   flex: none;
+  container-type: inline-size;
   max-height: 320px;
   overflow-y: auto;
   display: flex;
@@ -418,8 +486,13 @@ function reasonText(r: SimRow): string {
   background: var(--palette-head);
 }
 .title { font-size: 11px; font-weight: 600; color: var(--ui-text); }
-.cases { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+/* ケースが多いときは2行分の高さでスクロールする */
+.cases { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-height: 46px; overflow-y: auto; }
 .case-chip {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 10px;
   padding: 2px 8px;
   border: 1px solid var(--ribbon-line);
@@ -529,14 +602,22 @@ span.badge { cursor: default; }
 .warnings-head { display: flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 0; font-size: 10px; font-weight: 600; color: var(--warn-fg); cursor: pointer; }
 .warning-line { display: flex; gap: 6px; }
 .badge.unevaluated { color: var(--ui-muted); background: var(--off-bg); }
+.unknown-loads { flex: none; padding: 3px 10px; font-size: 10px; color: var(--ui-muted); background: var(--off-bg); border-bottom: 1px solid var(--ribbon-line); }
 .body { display: flex; overflow-y: auto; }
-/* 表は見出しと3行分より小さくしない (収まらないときはパネルがスクロールする)。狭いときは詳細が表の下に回る */
-.body:not(.all) { min-height: 88px; flex-wrap: wrap; align-content: flex-start; }
+/* 表は見出しと3行分より小さくしない (収まらないときはパネルがスクロールする)。表と詳細は別々にスクロールし、表の見出しと詳細は隠れない */
+.body:not(.all) { min-height: 88px; overflow: hidden; }
 .col { padding: 6px 10px; display: flex; flex-direction: column; gap: 3px; }
 .col.nets { flex: none; width: 210px; }
 .col.parts { flex: none; width: 230px; }
-.col.results { flex: 1 1 460px; padding: 0; gap: 0; min-width: 0; overflow-x: auto; }
-.col.details { flex: 1 0 240px; max-width: 100%; }
+.col.results { flex: 1 1 0; padding: 0; gap: 0; min-width: 0; overflow: auto; }
+.col.details { flex: none; width: 260px; overflow-y: auto; }
+/* 幅が足りないときは詳細を表の下に回し、まとめてスクロールする */
+@container (max-width: 700px) {
+  .body:not(.all) { flex-wrap: wrap; align-content: flex-start; overflow: auto; }
+  .col.results { flex: 1 0 100%; min-width: min-content; overflow: visible; }
+  .col.details { flex: 1 0 100%; width: auto; overflow: visible; }
+  .col.details.left-border { border-left: none; }
+}
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -593,11 +674,14 @@ span.badge { cursor: default; }
 }
 .tbl td { padding: 3px 8px; vertical-align: top; border-bottom: 1px solid var(--ribbon-line); }
 .tbl th.num, .tbl td.num { text-align: right; white-space: nowrap; }
+.tbl .part { min-width: 84px; }
 .tbl .mark-col { width: 14px; padding-right: 0; }
 .tbl td.mono.dim { color: var(--ui-muted); }
 .result-row { cursor: pointer; }
 .result-row:hover { background: var(--hover-bg); }
 .result-row.sel { background: var(--sel-blue); }
+.group-head { display: flex; align-items: center; gap: 4px; width: 100%; padding: 0; border: none; background: transparent; font-size: 11px; color: var(--ui-muted); text-align: left; cursor: pointer; }
+.group-row:hover { background: var(--hover-bg); }
 .verdict { min-width: 160px; overflow-wrap: anywhere; }
 .finding { display: block; }
 .mark { display: inline-flex; }
