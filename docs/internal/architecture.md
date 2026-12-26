@@ -17,7 +17,7 @@ flowchart TB
             Tauri[Tauri本体 src-tauri/src<br>IPCハンドラ・patch転送]
             MCP[madake-mcp<br>MCPサーバ+Link API]
             Agent[madake-agent<br>AIチャット会話管理]
-            Core[madake-core<br>モデル/Command/検証/sim/出力]
+            Core[madake-core 窓口<br>base / layout / interop / output]
             Shared[(SharedDoc<br>engine+patches)]
         end
     end
@@ -50,18 +50,38 @@ flowchart TB
 ## 2. クレート・依存関係
 
 ```
-madake-cad (Tauri本体) ──┬──> madake-mcp ──┬──> madake-core   (UI非依存。ロジックは原則ここ)
+madake-cad (Tauri本体) ──┬──> madake-mcp ──┬──> madake-core   (窓口。ドメインの再公開だけ)
                           │                 └──> madake-agent ──> (claude CLIをspawn)
                           ├──> madake-agent
                           └──> madake-core
+madake-core ──┬──> madake-layout  ──┐
+              ├──> madake-interop ──┼──> madake-base   (UI非依存。ロジックは原則 base か上の3つ)
+              ├──> madake-output  ──┘
+              └──> madake-base
 madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コアに依存しない薄いクライアント)
 ```
 
 依存は一方向(core←mcp←cad)。coreはTauri/axum/rmcpを知らない。
 
+| クレート | 中身 |
+|---|---|
+| `madake-base` | 下の3つ以外の全モジュール(モデル・Command・シンボル・ネットリスト・帳票・検証・SVG・部品DB・ファイルIO) |
+| `madake-layout` | `arrange`・`draft`(`draft_channel`と下書きのテスト)・`draft_check`・`route` |
+| `madake-interop` | `dxf`・`kicad` |
+| `madake-output` | `pdf`・`raster`・`report_sheet`・`terminal_diagram`・`panel_wiring`(svg2pdf・pdf-writer・resvgはここだけが使う) |
+| `madake-core` | `madake-base`と上の3つを再公開する。利用側は今までどおり`madake_core::draft::…`と書く。複数の層を使う`demo_seed`の例とテストはここ |
+
+層の決まり(`scripts/check_layers.py`が`scripts/check-all.sh`とCIで確かめる):
+
+- `madake-base`はワークスペースのほかのクレートに依存しない。3つのクレートは`madake-base`だけに依存する(dev-dependencyも同じ)
+- 3つのクレートが使う`madake-base`の非公開部分は`#[doc(hidden)] pub`にする
+- 上のクレートのテストが使う`madake-base`のテスト用の関数は、feature `test-support` で公開する(dev-dependencyだけが有効にする)
+- 複数の層が要るテストは、いちばん上のクレートに置く
+- baseのモジュールから下の3クレートのモジュールは呼べない。共有する小さな関数はbaseに置く(例: `natural.rs`の`natural_cmp`)
+
 ## 3. フォルダ・ファイルマップ
 
-### Rust: `src-tauri/crates/madake-core`(ドメインの心臓部)
+### Rust: ドメインの心臓部(`src-tauri/crates/madake-base`と、下の表で場所を書いたクレート)
 
 | ファイル | 責務 |
 |---|---|
@@ -75,10 +95,10 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `ngspice.rs` | ngspice探索(env→PATH→OS既定)+`-b`実行+出力パース |
 | `sim.rs` | DC動作点のユーザー向け結果(`SimOpResult`) |
 | `svg.rs` | JIS図枠+全エンティティのSVG出力(印刷品質の正) |
-| `pdf.rs` | SVG→PDF変換(svg2pdf、フォント埋め込み) |
+| `pdf.rs`(`madake-output`) | SVG→PDF変換(svg2pdf、フォント埋め込み) |
 | `reports.rs` | BOM CSV・電線リストCSV |
 | `parts.rs` | 部品DB(SQLite、schema_version管理+マイグレーション) |
-| `kicad.rs` | S式パーサ+`.kicad_sch`→Project変換(`ImportReport`) |
+| `kicad.rs`(`madake-interop`) | S式パーサ+`.kicad_sch`→Project変換(`ImportReport`) |
 | `io.rs` | `.mdkproj`の保存/読込 |
 
 ### Rust: その他クレート
@@ -207,7 +227,7 @@ revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複
 
 | 対象 | 場所 | 実行 |
 |---|---|---|
-| コアロジック | 各`.rs`の`#[cfg(test)]`(madake-coreに集中) | `cd src-tauri && cargo test` |
+| コアロジック | 各`.rs`の`#[cfg(test)]`(madake-baseと、その上の3クレートに集中) | `cd src-tauri && cargo test` |
 | Link API統合 | `madake-mcp/tests/link_export.rs`・`agent_api.rs`(サーバ不要、Router直呼び)。新しいファイルは`tests/it.rs`に`mod`で足す(環境変数を書き換えるものは`Cargo.toml`に単独の`[[test]]`) | `cargo test -p madake-mcp --test it <ファイル名>::` |
 | AIチャット | `madake-agent/tests/`(claudeはフェイクスクリプト)。ファイルの足し方は上と同じ | `cargo test -p madake-agent --test it <ファイル名>::` |
 | フロントの純ロジック | `src/**/*.test.ts`(ストア・dynamicSymbol・viewport等) | `npx vitest run` |
