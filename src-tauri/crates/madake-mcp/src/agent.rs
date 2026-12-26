@@ -46,6 +46,10 @@ impl DocBridge for SharedDocBridge {
         self.0.end_agent_turn();
     }
 
+    fn cancel_agent_calls(&self) {
+        self.0.cancel_agent_calls();
+    }
+
     fn revert_agent_edits(
         &self,
         start_depth: u64,

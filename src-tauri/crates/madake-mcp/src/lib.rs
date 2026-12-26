@@ -65,6 +65,10 @@ pub struct SharedDoc {
     /// [`EditOrigin::Agent`]として記録する(入口はUI・外部クライアントと共通なので
     /// 時間で見分ける)。
     agent_turns: Arc<AtomicUsize>,
+    /// 応答を中断した回数 ([`SharedDoc::cancel_agent_calls`])。
+    agent_cancels: Arc<AtomicUsize>,
+    /// エージェントのツール呼び出しのための写しなら、呼び出した時点の`agent_cancels`。
+    agent_call: Option<usize>,
     /// 保存先・保存した内容・図面のid ([`session`])。ロックはエンジンより後に取る。
     session: Arc<Mutex<session::Session>>,
     /// 保存・図面の置き換えの知らせ。
@@ -87,6 +91,8 @@ impl SharedDoc {
             engine: Arc::new(Mutex::new(engine)),
             patches,
             agent_turns: Arc::new(AtomicUsize::new(0)),
+            agent_cancels: Arc::default(),
+            agent_call: None,
             session,
             file_changes: broadcast::channel(16).0,
             files: Arc::default(),
@@ -148,6 +154,10 @@ impl SharedDoc {
             if engine.drawing_revision() != drawing {
                 return Err("計算中に別の図面へ置き換わったため、何も変更しませんでした。開いている図面を確認して、もう一度実行してください".to_string());
             }
+            // エンジンのロックの中で見るので、中断の時点の履歴に入るか、適用しないかのどちらかになる
+            if self.agent_call.is_some_and(|at| at != self.agent_cancels.load(Ordering::SeqCst)) {
+                return Err("AIの応答が中断されたため、何も変更しませんでした。必要な場合は、もう一度実行してください".to_string());
+            }
             if engine.revision() != revision {
                 return Ok((None, ()));
             }
@@ -180,6 +190,19 @@ impl SharedDoc {
         let _ = self
             .agent_turns
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+    }
+
+    /// 応答を中断した。計算中のツールの計画は、これ以降は適用しない。
+    pub fn cancel_agent_calls(&self) {
+        self.agent_cancels.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// これから始めるツールの呼び出しに使う写し。応答中に呼ばれたものなら、中断のあとに計画を適用しない
+    /// (適用すると、中断した応答の範囲の外に編集が入り、応答ごと元に戻せない)。
+    pub fn for_tool_call(&self) -> SharedDoc {
+        let agent_call =
+            (self.mcp_origin() == EditOrigin::Agent).then(|| self.agent_cancels.load(Ordering::SeqCst));
+        SharedDoc { agent_call, ..self.clone() }
     }
 
     /// 開始テンプレートをシートへ適用する(**1回の編集** = undo一発で戻る)。
@@ -1269,7 +1292,7 @@ impl MadakeMcp {
         work: impl FnOnce(SharedDoc, SharedParts) -> Result<T, ErrorData> + Send + 'static,
     ) -> Result<T, ErrorData> {
         let parts = self.parts.clone();
-        self.doc.calculate(derived::Caller::Api, move |doc| work(doc, parts)).await.map_err(internal)?
+        self.doc.for_tool_call().calculate(derived::Caller::Api, move |doc| work(doc, parts)).await.map_err(internal)?
     }
 
     pub fn new(doc: SharedDoc, parts: SharedParts) -> Self {

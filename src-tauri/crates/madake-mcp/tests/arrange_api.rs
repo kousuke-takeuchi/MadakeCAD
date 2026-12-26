@@ -262,3 +262,24 @@ async fn arrange_never_touches_a_drawing_opened_meanwhile() {
     assert!(err.contains("置き換わった"), "{err}");
     assert_eq!(doc.engine.lock().unwrap().undo_depth(), 0);
 }
+
+/// When the AI answer is cancelled while its arrange is still being planned, nothing is changed afterwards; a request from outside the answer is not affected.
+/// 並べ直しの計算中にAIの応答を中断すると、そのあと図面は変更されない。応答とは別に頼んだ並べ直しは影響を受けない。
+#[tokio::test]
+async fn an_arrange_of_a_cancelled_answer_changes_nothing() {
+    let (doc, bridge, _) = fixture();
+    let sheet = two_squeezed_parts(&doc, &bridge).await;
+    let depth = doc.engine.lock().unwrap().undo_depth();
+    doc.begin_agent_turn();
+    let err = doc
+        .for_tool_call()
+        .arrange_sheet_with(sheet, &Default::default(), madake_core::EditOrigin::Agent, || doc.cancel_agent_calls())
+        .expect_err("中断のあとは当てない");
+    assert!(err.contains("中断"), "{err}");
+    assert_eq!(doc.engine.lock().unwrap().undo_depth(), depth);
+    doc.end_agent_turn();
+    doc.for_tool_call()
+        .arrange_sheet_with(sheet, &Default::default(), madake_core::EditOrigin::Mcp, || doc.cancel_agent_calls())
+        .expect("応答の外から頼んだもの");
+    assert_eq!(doc.engine.lock().unwrap().undo_depth(), depth + 1);
+}

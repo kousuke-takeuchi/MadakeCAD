@@ -36,6 +36,8 @@ struct FakeDoc {
     edits_per_event: u64,
     pending_undos: AtomicU64,
     /// エージェントのターン実行中(begin/end_agent_turnの入れ子数)
+    /// 中断を知らされたときの履歴の深さ。
+    cancelled_at: Mutex<Vec<u64>>,
     agent_turns: AtomicU64,
     revert_calls: AtomicU64,
     /// 次の巻き戻しを失敗させる(衝突・エラーの再現)
@@ -50,6 +52,7 @@ impl FakeDoc {
             edits_per_event,
             pending_undos: AtomicU64::new(0),
             agent_turns: AtomicU64::new(0),
+            cancelled_at: Mutex::default(),
             revert_calls: AtomicU64::new(0),
             revert_error: Mutex::new(None),
         })
@@ -137,6 +140,10 @@ impl DocBridge for FakeDoc {
 
     fn begin_agent_turn(&self) {
         self.agent_turns.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn cancel_agent_calls(&self) {
+        self.cancelled_at.lock().unwrap().push(self.depth());
     }
 
     fn end_agent_turn(&self) {
@@ -805,6 +812,23 @@ async fn second_send_while_running_is_rejected() {
     assert!(matches!(err, madake_agent::AgentError::Busy), "{err}");
 
     manager.cancel(id);
+}
+
+/// Cancelling tells the drawing first and only then reads how far the edits go, so an edit still being calculated is never left outside the cancelled turn.
+/// キャンセルは、まず図面側へ中断を知らせ、そのあとで編集の範囲を読む。計算中の編集が、中断したターンの範囲の外に残ることはない。
+#[tokio::test]
+async fn cancel_tells_the_document_before_recording_the_edits() {
+    let doc = FakeDoc::new(1);
+    let manager = manager(doc.clone(), "fake_claude_flood.sh");
+    let mut rx = manager.subscribe();
+    let id = manager.send(None, "hi", None, None).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), rx.recv()).await.expect("イベントが来ない").unwrap();
+
+    assert!(manager.cancel(id));
+    let told = doc.cancelled_at.lock().unwrap().clone();
+    let end = manager.conversations()[0].last_turn().unwrap().applied_undo_depth.end;
+    assert_eq!(told.len(), 1, "1回だけ知らせる");
+    assert!(told[0] < end, "知らせた時点 {} は、記録した終わり {end} より前", told[0]);
 }
 
 /// Cancel kills the CLI process and marks the message as cancelled.
