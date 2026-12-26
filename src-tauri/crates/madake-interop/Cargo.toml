@@ -1,0 +1,22 @@
+[package]
+name = "madake-interop"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "MadakeCAD KiCad and DXF import and export"
+
+[dependencies]
+madake-base = { path = "../madake-base" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+schemars = { version = "1", features = ["uuid1"] }
+encoding_rs = "0.8"
+
+[dev-dependencies]
+madake-base = { path = "../madake-base", features = ["test-support"] }
+
+# No doc tests exist; building the empty doc-test binary only cost time.
+[lib]
+doctest = false

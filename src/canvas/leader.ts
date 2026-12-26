@@ -1,4 +1,4 @@
-// 注記の引き出し線 (G20)。Rust側 madake-core/src/leader.rs と同一ジオメトリの双子。
+// 注記の引き出し線 (G20)。Rust側 madake-base/src/leader.rs と同一ジオメトリの双子。
 //
 // 対象がシンボルのときの外接矩形は dynamicSymbol.ts の symbolBounds 1つだけを使う
 // (Rust側 leader.rs も svg::symbol_bounds 1つだけを使う)。図面に描かれる外形と、

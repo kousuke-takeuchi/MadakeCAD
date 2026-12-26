@@ -1,5 +1,5 @@
 // ピン数可変シンボル(connector_{n}p / terminal_block_{n}p / plc_di_{n}p / plc_do_{n}p / block)の
-// TS側生成。Rust側 madake-core/src/symbol.rs の dynamic_symbol・madake-core/src/block.rs と
+// TS側生成。Rust側 madake-base/src/symbol.rs の dynamic_symbol・madake-base/src/block.rs と
 // 同一座標を返すこと(両者は dynamicSymbol.test.ts と Rust側テストで代表値を突き合わせている)。
 
 import type { Point, Primitive, PinDef, SymbolDef, SymbolInstance, TextSlot } from "../ipc";
@@ -249,7 +249,7 @@ export function resolveInstanceDef(
   return resolveSymbolDef(inst.symbol_id, defs);
 }
 
-// ---- ブロックシンボル (madake-core/src/block.rs と対) ----
+// ---- ブロックシンボル (madake-base/src/block.rs と対) ----
 
 /** ブロックシンボルの symbol_id。 */
 export const BLOCK_SYMBOL_ID = "block";

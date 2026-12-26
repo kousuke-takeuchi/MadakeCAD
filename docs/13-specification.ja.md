@@ -16,109 +16,6 @@
 ## コアドメイン (madake-core)
 
 
-### arrange
-
-- 重なる区間は1つの帯にまとまり、離れた区間は別の帯のまま順に並ぶ。 <sub>`overlapping_spans_merge_into_bands`</sub>
-- 区間が無ければ帯も無い。 <sub>`an_empty_sheet_gives_no_bands`</sub>
-- 通り道より狭い空きは、2.5mm刻みで通り道の幅以上に広がる。 <sub>`narrow_gaps_widen_to_the_channel`</sub>
-- 上限より広い空きは詰まるが、上限より狭くはならない。 <sub>`wide_gaps_shrink_to_the_maximum`</sub>
-- 写像は帯の中の点を帯と一緒に動かし、帯の間の空きは順序を保ったまま伸び縮みさせる。 <sub>`the_warp_is_monotone_and_follows_bands`</sub>
-- ほぼ同じ座標は下側の中央値にそろい、離れた座標は動かない。 <sub>`nearly_aligned_keys_snap_to_the_median`</sub>
-- 1つの部品だけにつながる電源マークは、その部品の衛星になり一緒に動く。 <sub>`a_mark_wired_to_one_part_is_its_satellite`</sub>
-- 2つの部品のピンにつながるラベルは、それだけで1つの単位になる。 <sub>`a_label_between_two_symbols_is_its_own_unit`</sub>
-- 部品から3mm以内の注記は部品と一緒に動き、遠い注記はどの単位にも入らない。 <sub>`nearby_notes_join_their_part`</sub>
-- 範囲外の設定は、項目名を含むメッセージで断られる。 <sub>`bad_options_are_refused`</sub>
-- 3mmしか離れていない2つの部品は通り道の幅以上に離され、つながり方は変わらない。 <sub>`squeezed_parts_get_a_channel_and_keep_their_wiring`</sub>
-- 部品を並べ直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。 <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
-- 配線の代わりにラベルでつないだとき、短い配線には同じ線番の固定の印が残り、別の線番が固定されることはない。 <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
-- 部品の左右・上下の並び順は変わらない。 <sub>`order_is_kept_in_both_directions`</sub>
-- 同じ列で原点の差が2.5mmの部品は、同じxにそろう。 <sub>`nearly_aligned_parts_line_up`</sub>
-- ピンが重なる部品は1つの単位として動く。 <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
-- 電源マーク・タグのラベル・近くの注記は、部品と一緒に動く。 <sub>`satellites_move_with_their_part`</sub>
-- 2つの部品を囲む枠は、部品の間の空きに合わせて伸びる。 <sub>`an_enclosure_stretches_with_its_contents`</sub>
-- 並べた図面が図枠に収まらないときは計画を作らず、理由に大きさを書く。 <sub>`a_drawing_that_would_not_fit_is_refused`</sub>
-- 引けないかたまりは新しい名前のラベルでつながり、ピンのネットの分け方は変わらない。 <sub>`an_unroutable_cluster_is_joined_by_labels`</sub>
-- 代わりの名前はプロジェクトで使われている名前を避けるので、関係ないネットがつながることはない。 <sub>`fallback_names_never_join_unrelated_nets`</sub>
-- ケーブルのあるシートは断られ、計画は作られない。 <sub>`a_sheet_with_a_cable_is_refused`</sub>
-- 1つの部品から出て先が浮いている線は、形を変えずに部品と一緒に動く。 <sub>`a_free_stub_moves_with_its_part`</sub>
-- 配線と注記だけのシートでは何も変わらない。 <sub>`a_sheet_without_symbols_changes_nothing`</sub>
-- 2.5mmグリッドから外れた部品も2.5mm刻みで動き、ずれを保ったまま接続も保つ。 <sub>`off_grid_symbols_keep_their_offset_and_stay_connected`</sub>
-- 並べ直した後のシートをもう一度並べ直しても、それ以上は動かない。 <sub>`arranging_twice_does_not_move_more`</sub>
-- 配線もつながるピンの上に置いたネットラベルは、部品が動いてもそのピンの上に残り、ネットの名前は変わらない。 <sub>`a_label_on_a_wired_pin_moves_with_the_part`</sub>
-- 配線なしでピンの上に直接置いた接地の印は部品と一緒に動き、ネットの名前を保つ。 <sub>`a_ground_mark_on_a_pin_moves_with_the_part`</sub>
-- 配線の無いピンの上のネットラベルは、部品と一緒に動く。 <sub>`a_label_on_a_bare_pin_moves_with_the_part`</sub>
-- 引けないかたまりが名前の違う2つのラベルを持つときは、ネット名を挙げて断り、計画は作らない。 <sub>`an_unroutable_cluster_with_two_label_names_is_refused`</sub>
-- 引けるかたまりでも、名前の違う2つのラベルを持てば、引き直す前に断る。 <sub>`a_routable_cluster_with_two_label_names_is_refused`</sub>
-- 2つの部品がそれぞれ自分の接地の印を持つとき、同じネット名でも印はそれぞれの部品の衛星になる。 <sub>`ground_marks_of_two_parts_are_each_a_satellite`</sub>
-- 2つの部品に同じ名前のタグのラベルがあっても、それぞれ自分の部品の衛星になる。 <sub>`same_named_tags_on_two_parts_are_each_a_satellite`</sub>
-- 端が動かないかたまりは、引き直せない場合でも元の配線をそのまま残す。 <sub>`an_unmoved_cluster_keeps_its_wire`</sub>
-- 検算は、ピンのつながりが同じでも、ネットがラベルの名前を失った結果を断る。 <sub>`the_self_check_refuses_a_lost_net_name`</sub>
-- 検算が数えないのは計画が作った新しいARRの名前だけで、それ以外の名前がネットに増えれば断る。 <sub>`the_self_check_ignores_only_fresh_names`</sub>
-- 検算は、ピンの上にあったラベルがピンから離れた結果を断る。 <sub>`the_self_check_refuses_a_label_moved_off_its_pin`</sub>
-- ラベルでつなぐ短い線が他のネットの配線に触れれば断り、何にも触れなければ通す。 <sub>`a_label_stub_touching_another_wire_is_refused`</sub>
-- 表題欄の範囲は図枠テンプレートの隅に従う。左上なら図枠の左上に、表題欄の幅と高さで置く。 <sub>`the_title_block_area_follows_the_template_corner`</sub>
-- 表題欄の上に描く改訂欄の行も、避ける範囲に入る。 <sub>`the_title_block_area_includes_the_revision_rows`</sub>
-- ずれたピン・印・ラベルのある生成した図面では、並べ直しはピンのつながりと全てのネットの名前を保つか、断るかのどちらかになる。 <sub>`generated_sheets_keep_connections_and_names_or_refuse`</sub>
-- 関係のない2つの引けないかたまりは別々の新しい名前になり、ラベルで1つのネットにつながることはない。 <sub>`two_unroutable_clusters_get_different_names`</sub>
-- ラベルでつなぐかたまりは自分のラベルの名前を使い、古いラベルは置き換わる。 <sub>`the_fallback_uses_the_cluster_label_name`</sub>
-- ラベルでつなぐかたまりに接地の印があれば、その印のネット名を使い、印は図面に残る。 <sub>`the_fallback_uses_a_net_name_symbol`</sub>
-- 整列の移動で、今まで重なっていなかった2つの単位が重なるなら、その移動はしない。 <sub>`an_alignment_that_would_overlap_is_skipped`</sub>
-- 通常の空きの上限では図枠に収まらないときは、空きを通り道の幅まで詰めて並べ直す。 <sub>`a_tight_frame_reduces_the_gaps_and_fits`</sub>
-- 元の図面が表題欄を避けていたのに、並べると表題欄に掛かるときは断る。 <sub>`a_layout_into_the_title_block_is_refused`</sub>
-- 注記が指す配線や、FreeCADと対応付けた配線があれば、並べ直しはネット名を挙げて断る。 <sub>`pointed_wires_are_refused`</sub>
-- 1つのかたまりの配線の長さの出所がまちまちなら、並べ直しは断る。 <sub>`mixed_length_sources_are_refused`</sub>
-- 整列の組は整列の距離より広がらないので、近い座標が鎖のように続いても遠くへは動かさず、組を分ける。 <sub>`alignment_groups_do_not_chain`</sub>
-- 2.5mmへの丸めで2つの部品の順が入れ替わる整列はしない。 <sub>`alignment_never_swaps_order`</sub>
-- かたまりのために作る新しいラベルは、置き換えるラベルの向きと属性を引き継ぐ。 <sub>`new_labels_copy_the_old_label_style`</sub>
-- 注記が指すラベルは、かたまりをラベルでつなぐときも消さず、ネットの名前も変わらない。 <sub>`a_label_pointed_at_by_a_note_is_kept`</sub>
-- 配線を伸び縮みさせると、全ての点が列の写像で写り、曲がり角も列と一緒に動く。 <sub>`stretching_a_wire_maps_every_point_through_the_warp`</sub>
-- 端子が横へずれると、端は端子の新しい位置へ行き、隣の点も一緒にずれて直角が保たれる。 <sub>`stretching_moves_the_neighbour_point_to_keep_right_angles`</sub>
-- 2点だけの直線の配線は、端が動いて斜めになりそうなとき、中ほどで折れる。 <sub>`a_two_point_wire_that_would_turn_diagonal_gets_a_jog`</sub>
-- 伸び縮みさせた配線が他の配線と交わるなら断る (その場合はラベルでつなぐ)。 <sub>`stretching_is_refused_when_it_would_cross_another_wire`</sub>
-- 伸び縮みさせた配線が他のピンやラベルの上に乗るなら断る。 <sub>`stretching_is_refused_when_it_would_touch_a_pin_or_label`</sub>
-- 伸び縮みさせた配線は、他の部品の外形を横切れないが、自分の端子の部品の中は通ってよい。 <sub>`stretching_does_not_cross_other_symbols_except_its_own`</sub>
-- 引けないかたまりは元の配線の形のまま伸び縮みし、`kept_shape` に載る (ラベルでつながない)。 <sub>`an_unroutable_cluster_keeps_its_wire_shape`</sub>
-- 半径1mm以下の円は接続点として数え、大きな円や他の図形は数えない。 <sub>`only_small_circles_are_dot_shapes`</sub>
-- 点は配線の途中や端にあれば配線の上にあり、わきにあれば上にない。 <sub>`on_any_wire_follows_the_wire`</sub>
-- 配線の上にあった小さな円は、引き直した配線がそこを通らなくなったら消える。 <sub>`a_dot_left_off_the_redrawn_wire_is_removed`</sub>
-- 計画の後もまだ配線の上にある小さな円は残る。 <sub>`a_dot_still_on_the_wire_stays`</sub>
-- もともと配線の上になかった小さな円には手を付けない。 <sub>`a_dot_that_was_not_on_a_wire_is_left_alone`</sub>
-- 自分のラベルが無くても、同じネットの別のかたまりにラベルがあれば、そのラベルの名前でつなぎ、新しいARRの名前は使わない。 <sub>`the_fallback_uses_the_net_wide_label`</sub>
-- ラベルでつなぐかたまりにつながる接地の印は消されず、印の名前 (GND) でほかの端とつながる。 <sub>`a_ground_mark_in_a_label_joined_cluster_is_never_deleted`</sub>
-- 1つの部品にだけ配線された接地の印は、配線ごと図面に残り、部品と一緒に動く。 <sub>`a_ground_mark_wired_to_a_part_stays_with_its_wire`</sub>
-- 印のピンと同じ単位のピンを直接結ぶ配線は残し、両端には短い線を出さない。 <sub>`a_wire_between_a_mark_and_a_pin_of_its_unit_is_kept`</sub>
-- 残した配線は、端を持つ単位の移動量だけ動かした写しになる。 <sub>`a_kept_wire_is_copied_with_its_unit_movement`</sub>
-- もともと重なっている (0.5mm以内に近い) 2つの単位は、互いの位置を変えない。 <sub>`units_that_already_overlap_keep_their_relative_position`</sub>
-- 外接矩形が0.5mm以内に近づく移動は重なりとして断り、0.6mm離れるなら許す。 <sub>`closing_within_half_a_millimetre_counts_as_overlap`</sub>
-- 何も邪魔が無いと、短い線はピンの向きへまっすぐ2.5mm出て、先に選んだ名前のラベルが付く。 <sub>`a_free_pin_gets_a_straight_stub_of_2_5_mm`</sub>
-- 真っすぐな短い線がどれも他の線に当たるときは、曲げて、その線を避ける。 <sub>`a_blocked_pin_gets_a_bent_or_led_stub_that_stays_clear`</sub>
-- どの候補もゆとりの距離以内に何かが来るときは、それでも電気的に触れない最初の候補を使う。 <sub>`a_crowded_pin_takes_the_first_stub_that_does_not_touch`</sub>
-- 西向きのピンの、タグなしのラベルは、文字が自分の部品に重ならない。文字が収まる長さまで短い線を伸ばす。 <sub>`a_plain_label_on_a_west_pin_keeps_its_text_off_its_own_part`</sub>
-- 2.5 mm 離れた2つのピンのラベルは、文字が互いに重ならない。 <sub>`labels_on_neighbouring_pins_do_not_overlap_their_texts`</sub>
-- タグ付きの手本のラベルが西へ出る短い線に付くときは、旗の本体がピンと反対を向く側のタグになる。 <sub>`a_tagged_label_on_a_west_stub_gets_its_body_away_from_the_pin`</sub>
-- どの短い線にも文字の置き場が無いときは、文字を調べずに選ぶ短い線と同じものになり、ピンからつながる。 <sub>`a_boxed_in_pin_keeps_the_stub_chosen_without_the_text_check`</sub>
-- 文字の置き場のために伸ばす短い線は、そのために他の部品の外形を突き抜けない。 <sub>`a_stub_lengthened_for_its_text_does_not_run_through_another_part`</sub>
-- 文字の置き場のために伸ばす短い線は図枠の内側にとどまり、図枠からはみ出して並べ直しが断られることはない。 <sub>`a_stub_lengthened_for_its_text_stays_inside_the_frame`</sub>
-- 先に置いた短い線とその先は、次の短い線が避けるものに加わる。 <sub>`a_placed_stub_is_avoided_by_the_next`</sub>
-- 端子が全て同じ単位にあるかたまりは、単位1つのかたまりと見なす。 <sub>`single_unit_detects_clusters_inside_one_unit`</sub>
-- 部品とその部品の接地の印の間の配線は、元の形のまま部品と一緒に動き、引き直さない。 <sub>`a_wire_inside_one_unit_moves_rigidly_with_it`</sub>
-- 検算の断り文は、つながり方が変わったピンを「参照記号.ピン番号」で、前と後に分けて書く。 <sub>`the_self_check_names_the_pins_whose_net_changed`</sub>
-- 参照記号の無い部品のピンは、idの先頭の文字で書く。 <sub>`a_pin_without_a_reference_is_named_by_its_id`</sub>
-- 短い線の検査は、触れたものを書く: 他の配線・ラベル・ジャンクション・部品のピン。 <sub>`the_stub_check_names_a_touched_label_and_pin`</sub>
-- 短い線の上にジャンクションがあれば、検査は「ジャンクション」と書く。 <sub>`the_stub_check_names_a_touched_junction`</sub>
-- ピンの上のラベルが離れて別のピンの上に乗ると、断り文は離れた組と新しく重なった組を書く。 <sub>`the_self_check_names_separated_and_new_pin_contacts`</sub>
-- 引けないかたまりがあっても、引けるネットは引き直され、引けなかったかたまりは短い線とラベルでつながる。 <sub>`routing_goes_on_around_the_stubs_of_failed_clusters`</sub>
-- 伸び縮みで、動いた線分から枝の線が外れる (T字のつなぎ目が離れる) なら断り、かたまりはラベルでつなぐ。 <sub>`stretching_is_refused_when_a_t_joint_would_come_loose`</sub>
-- 伸び縮みで、線分の途中にあるピンが線から外れるなら断る。 <sub>`stretching_is_refused_when_a_mid_segment_terminal_would_come_off`</sub>
-- 伸び縮みで、ジャンクションが動いた線分から外れるなら断る。 <sub>`stretching_is_refused_when_a_junction_would_come_off`</sub>
-- 曲がり角から出る枝の線とそこのジャンクションは、曲がり角が動くと一緒に動き、かたまりはつながったまま。 <sub>`a_branch_at_a_bend_follows_the_bend`</sub>
-- 引けないかたまりで、伸び縮みさせると線の途中のピン (整列で動く部品) が外れるなら、ラベルでつなぎ、並べ直し全体は断らない。 <sub>`a_stretch_that_would_drop_a_mid_wire_pin_falls_back_to_labels`</sub>
-- 同じ回に置いたラベルの短い線と交わる経路は、次の回にその線を避けて引き直し、触れない経路はそのまま使う。 <sub>`a_route_crossed_by_a_new_stub_is_routed_again_next_round`</sub>
-- 検算は、部品を消す計画を断る (ピンの無い部品でも)。 <sub>`the_self_check_refuses_a_deleted_part`</sub>
-- 「BUS.VBUS」のようなポートの接点の名前は、代わりのラベル名に借りない (その文字のラベルは図面に無いため)。 <sub>`contact_net_names_are_not_borrowed_for_labels`</sub>
-- 点の無い配線を残す線に指定しても、止まらずに飛ばす。 <sub>`a_kept_link_without_points_is_skipped`</sub>
-- どの短い線の候補も何かに触れるときは 2.5 mm のまっすぐな線を使い、検算がそれを断る (短い線のことを挙げて)。 <sub>`a_stub_with_no_free_candidate_is_refused_by_the_stub_check`</sub>
-
 ### autosave
 
 - 内訳は、すべてのシートを合わせたシート数・配置した部品数・配線数になる。 <sub>`summary_counts_sheets_parts_and_wires`</sub>
@@ -190,7 +87,6 @@
 - 上辺にピンが無く幅も高さも2.5mmの奇数倍の2.5mm間隔のブロックでは、参照記号・型番は配置点ではなく、回転・ミラーの後の描かれた外形の中央にそろう。5mm間隔のブロックは配置点ちょうどのまま。 <sub>`centred_captions_of_a_fine_block_follow_the_shifted_outline`</sub>
 - 読めないブロックの取り込みの警告は、読めない値がピン表だけでなく間隔や番号の位置のこともあるので、ブロックの属性全体のこととして書き、見本の箱にしたことを伝える。 <sub>`the_unreadable_block_warning_names_the_attributes`</sub>
 - 参照記号・型番が動くのはブロックだけ。普通のシンボルは今まで通り外形の上に中央揃え。 <sub>`captions_of_a_plain_symbol_keep_the_centred_anchor`</sub>
-- 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - 間隔と番号の属性が無いブロックは、これまでどおり5mm間隔・番号は外側のブロックになる。 <sub>`a_block_without_the_new_attributes_is_coarse_with_numbers_outside`</sub>
 - block_pitch は "5" と "2.5" だけ、block_numbers は "outside" と "inside" だけを受け付ける。それ以外は属性名を含むメッセージで断る。 <sub>`unknown_pitch_and_number_values_are_refused`</sub>
 - 2.5mm間隔のブロックでは、ピンがn本の辺は (n + 1) × 2.5mm (最小5mm) 必要。それより小さい block_size は断り、必要な大きさをメッセージに出す。 <sub>`a_fine_block_size_must_hold_its_pins`</sub>
@@ -237,7 +133,6 @@
 - 芯数を指定せずに置いたケーブルは、横切った配線の本数を芯数にする。定義線が届かない配線は入らない。 <sub>`a_cable_without_a_core_count_takes_the_number_of_crossed_wires`</sub>
 - ケーブルの注記は参照記号・型番・芯数×線径・長さの順に並ぶ。 <sub>`the_cable_label_reads_designator_part_cores_gauge_and_length`</sub>
 - ケーブルの芯数より多い配線を割り当てるとERCのErrorになり、そのケーブルを指す。 <sub>`more_assigned_wires_than_cores_is_an_erc_error`</sub>
-- ケーブル一覧は、ケーブルごとに型番・芯数・線径・長さ・配線両端の機器・使用芯/予備芯・シールド・シートを並べる。 <sub>`the_cable_list_shows_ends_used_and_spare_cores`</sub>
 - 部品表ではケーブルを型番ごとに数え、全部に長さがあれば合計の長さ、1本でも無ければ本数にする。型番の無いケーブルは載せない。 <sub>`the_bom_counts_cables_per_part_number`</sub>
 - 印刷される図面には、ケーブルの定義線と、シールドがあればシールドの楕円、注記が描かれる。 <sub>`the_printed_sheet_draws_the_definition_line_shield_and_label`</sub>
 - 定義線が2点でない・芯数が0のケーブルは拒否される。芯の配線がシートに無い (先に消された) だけなら受け付けてERCに任せる (ケーブルの削除の取り消しが失敗しないように)。 <sub>`a_malformed_cable_is_refused`</sub>
@@ -574,306 +469,12 @@
 - 図面の短絡がある電源と別の電源は、それぞれ分けて調べます。 <sub>`supplies_are_examined_one_by_one`</sub>
 - 配線と閉じた接点でつながる節点だけを、つながっていると判定します。 <sub>`connected_follows_wires_and_contacts`</sub>
 
-### draft
-
-- 下書きの見本の元の図のファイルを作り直す。普段は走らせず、手で動かしたときだけ作り直す。 <sub>`write_the_draft_fixture`</sub>
-- 空白だけの計画のシート名は断られる。 <sub>`a_blank_planned_name_is_refused`</sub>
-- 同じ計画のシート名が2回 (前後の空白は無視) あると断られ、その名前が文に出る。 <sub>`a_duplicate_planned_name_is_refused`</sub>
-- 見本として作った元の図は読み込めて、検証しても間違い(エラー)が1件も出ない。 <sub>`the_draft_fixture_loads_and_verifies_clean`</sub>
-- 機器の箱が持つのは、ほかのピンと結ばれているネットのピンだけで、つながりのないピンは持たない。 <sub>`a_view_carries_only_the_pins_in_use`</sub>
-- 相手のいない1本だけのネットのピンは外し、外した理由を残す。 <sub>`a_pin_on_a_one_pin_net_is_skipped_with_a_reason`</sub>
-- どの配線にもつながっていないピンも外し、「つながっていない」という理由を残す。 <sub>`a_pin_on_no_net_is_skipped_with_a_reason`</sub>
-- pins の指定があると、その機器は挙げたピンだけを持つ。 <sub>`the_pins_option_limits_a_view`</sub>
-- 描くピンが1本もない機器はシートに置かず、そのピンは外したものとして残す。 <sub>`a_unit_without_a_drawable_pin_is_dropped`</sub>
-- 機器には、並べて書いたとおりの列と行が付く。 <sub>`units_keep_their_column_and_row`</sub>
-- ブロックの機器は箱にし、ライブラリの部品(抵抗)は部品のまま置く。 <sub>`a_library_symbol_stays_a_symbol`</sub>
-- ネットの全てのピンがこのシートにあるなら、内部のネットになる。 <sub>`a_net_with_all_pins_on_the_sheet_is_internal`</sub>
-- ネットのピンの一部がほかのシートにあるなら、シートから出ていくネットになる。 <sub>`a_net_with_pins_elsewhere_is_leaving`</sub>
-- power_nets と ground_nets に挙げたネットは、電源・接地の種類になる。 <sub>`listed_power_and_ground_nets_get_their_class`</sub>
-- ground_nets を省くと、印のあるネットは全て接地になる(電源に挙げたネットは除く)。元の図が使う印の種類も覚える。 <sub>`ground_nets_default_to_nets_with_a_mark`</sub>
-- 印の付いたネットに自分のピンしかなくても、そのピンには印を描くので「使われている」として持つ。 <sub>`a_ground_pin_alone_on_its_net_is_in_use`</sub>
-- 番号付きのピンが互いの名前や別のピンの番号と同じ名前を持つブロック (PX と PX_2 がどちらも名前 PX、GND と GND_2 がどちらも GND、1 と 2 がどちらも COM) は元の図で正しく、下書きはその全ての番号と名前を保ったビューを作る。 <sub>`numbered_pins_that_share_names_are_drafted_with_their_names`</sub>
-- 番号と名前が同じピンは、同じ名前の別のピンがその機器に無ければ、これまでどおり番号なしで書かれ、ビューの見た目は変わらない。 <sub>`a_pin_named_like_its_number_alone_keeps_the_short_form`</sub>
-- 1つの機器に同じ鍵のピンが2本あるとビューに描けず、断る文は機器とピンを挙げる。 <sub>`a_real_key_collision_is_refused_naming_the_unit_and_the_pin`</sub>
-- destinations に書いた行き先は、名前を挙げたネットに付く。 <sub>`a_destination_is_kept_on_its_net`</sub>
-- 名前(ネットラベル)のあるネットは、そのラベルの名前を使う。 <sub>`a_labelled_net_keeps_its_label_name`</sub>
-- 名前のないネットは、元の図のネット全体の最初のピンで名前を決めるので、どのシートから下書きしても同じ名前になる。 <sub>`unlabelled_net_name_is_the_same_on_every_sheet`</sub>
-- ピン番号の並びは数の大きさで決める。U2.9 は U2.10 の前、U2 は U10 の前に来る。 <sub>`natural_order_puts_nine_before_ten`</sub>
-- 下書きの依頼はJSONから読め、省いた項目は既定値になり、知らない項目があれば読み込みを断る。 <sub>`a_request_reads_with_defaults_and_refuses_unknown_fields`</sub>
-- 元の図にない参照記号を挙げると断り、その参照記号を文に入れる。 <sub>`an_unknown_reference_is_refused`</sub>
-- 同じ参照記号を2回挙げると断る。 <sub>`a_reference_listed_twice_is_refused`</sub>
-- columns に空白の参照記号があると、列の番号を挙げて断る。 <sub>`a_blank_reference_is_refused`</sub>
-- 元の図で何個かのシンボルで描いたライブラリのシンボルの機器 (リレーのコイルと接点など) は、1つのシンボルとして置けないので断る。 <sub>`a_library_unit_drawn_by_several_symbols_is_refused`</sub>
-- その機器にないピンの番号を pins に挙げると断る。 <sub>`an_unknown_pin_key_is_refused`</sub>
-- columns にない参照記号を pins に挙げると断る。 <sub>`a_pins_entry_for_a_reference_not_in_columns_is_refused`</sub>
-- 元の図にないネット名は、power_nets・ground_nets・destinations のどれに書いても断り、項目名とネット名を文に入れる。 <sub>`an_unknown_net_is_refused_in_each_option`</sub>
-- 同じネットを電源と接地の両方に挙げると断る。 <sub>`a_net_in_both_power_and_ground_is_refused`</sub>
-- 開いているプロジェクトにすでにあるシート名を付けると断る。 <sub>`a_sheet_name_in_use_is_refused`</sub>
-- シート名が空(空白だけも同じ)だと断る。 <sub>`a_blank_name_is_refused`</sub>
-- 列が0個、または9個以上だと断る。 <sub>`zero_or_nine_columns_are_refused`</sub>
-- ピン間隔が 2.5 でも 5.0 でもないと断る。 <sub>`a_pitch_other_than_two_values_is_refused`</sub>
-- 開いているプロジェクトの部分表示がすでに出しているピンを使うと断り、そのピンを文に入れる。 <sub>`a_pin_already_shown_by_a_view_is_refused`</sub>
-- 同じ機器の部分表示でも、別のピンを出しているだけなら下書きを断らない。 <sub>`a_view_of_other_pins_does_not_stop_the_draft`</sub>
-- 開いているプロジェクトにすでに同じ参照記号のライブラリの部品があると断る。 <sub>`a_library_symbol_already_on_a_function_sheet_is_refused`</sub>
-- 描くピンがどの機器にも1本もないときは断る。 <sub>`no_carried_pin_is_refused`</sub>
-- 描くピンが接点をもつポートのピンだと断る。 <sub>`a_port_with_contacts_is_refused`</sub>
-- 描くピンのネットが多芯ケーブルの芯を通っていると断る。 <sub>`a_net_through_a_cable_core_is_refused`</sub>
-- 箱は、運ぶことになったピンだけを持ち、部分表示の印が付き、ピンの文字は2.2mm以上の高さになる。 <sub>`a_box_carries_only_its_pins_and_is_a_view`</sub>
-- 抵抗のようなライブラリのシンボルは箱にせず、元の参照記号・値・向きのまま同じシンボルを置く。 <sub>`a_library_symbol_is_placed_as_it_is`</sub>
-- 相手のピンがすべて左の列にあるピンは、箱の左側に出る。 <sub>`a_pin_with_peers_on_the_left_goes_left`</sub>
-- 相手のピンがすべて右の列にあるピンは、箱の右側に出る。 <sub>`a_pin_with_peers_on_the_right_goes_right`</sub>
-- 相手が左右に同じ数あるときは、左側に出る。 <sub>`a_tie_goes_left`</sub>
-- このシートに相手のいないピンは、最後の列の機器なら右側、それ以外は左側に出る。 <sub>`a_pin_with_no_peer_goes_right_only_in_the_last_column`</sub>
-- 電源のピンは左側の最初の行、接地のピンは左側の最後の行に並び、信号のピンとは1行のすき間で区切られる。 <sub>`power_pins_come_first_and_ground_pins_last_on_the_left_side`</sub>
-- 電源・接地のピンしか持たない機器も、印だけを付けた箱として描かれる。 <sub>`a_unit_with_only_power_pins_is_drawn_with_marks`</sub>
-- 2つの箱のあいだの線が交差しないように、元の順序が逆でもピンの並びを入れ替える。 <sub>`straight_connections_do_not_cross`</sub>
-- 同じ入力からは、いつも同じ配置ができる。 <sub>`the_same_request_gives_the_same_layout`</sub>
-- 電源のピンには、ネット名を値にした電源の印が付く。短い線 (その辺のいちばん広い番号に合わせた長さ) の先から、引き出しがピン間隔ぶん上へ伸びて箱から離れる向きへ曲がり、その先に印が立つ。 <sub>`each_power_pin_gets_its_own_rail_mark_named_after_the_net`</sub>
-- 接地の印は、モデルが示す元の図の印のシンボルを使う。値からネット名を取るシンボルなら、値にネット名を入れる。 <sub>`ground_uses_the_marks_symbol_of_the_source`</sub>
-- 元の図に接地の印が無いときは、ライブラリの電源の印を下向き (180度回転) にして、ネット名を値にして置く。 <sub>`ground_falls_back_to_the_library_mark`</sub>
-- 出ていくネットには札が1つだけ付き、列の順で最初のピンに下がる。このシートでも配線するネットなら、札はそのピンの短い線の先のさらに5mm先にあり、短い線の先と札のすべてが配線の端になる。 <sub>`a_leaving_net_gets_one_tag_at_the_first_pin_in_column_order`</sub>
-- 持っているピンが1本だけの出ていくネットには、タグが付くが、配線の端は作らない。 <sub>`a_leaving_net_with_one_pin_has_no_terminal`</sub>
-- 右側のピンのタグは外向き (tag_flow = out)、左側のピンのタグは本体が外側 (左) に伸びる向きで、out は付かない。 <sub>`a_tag_on_a_right_side_pin_points_outward`</sub>
-- destinations に書いた行き先は、タグの行き先の文字になる。 <sub>`a_destination_option_becomes_the_tags_destination`</sub>
-- 隣り合うピンのタグは、ピン間隔が5mmでも2.5mmでも、互いに触れない。 <sub>`tags_on_adjacent_pins_do_not_touch`</sub>
-- 札は、後から中に書かれる他のシートの名前の場所を空けておく。配線が近づかない範囲は、10文字の行き先と、開いているプロジェクトの最も長いシート名を入れた旗を含む。 <sub>`a_tag_reserves_room_for_ten_characters_and_the_longest_sheet_name`</sub>
-- 行き先の名前の集合から作る最も広い文字は、1つならその名前、2つならつないだもの、3つ以上なら広い2つに「他」を付けたものになる。 <sub>`the_widest_destination_text_follows_the_flag_rules`</sub>
-- シートが最後にどの順に並んでも、旗に書かれる文字 (シート順で最初の2つの名前と、3つ以上なら「他」) は、確保した文字 (いちばん広い2つの名前をつないだもの) より広くならない。 <sub>`the_reserved_text_covers_every_order_the_export_can_print`</sub>
-- 名前だけの計画のシートは、どの札の行き先にもなりうる。自分の名前は数えず、10文字の下限は付けない。 <sub>`name_only_entries_reserve_for_every_tag_and_the_own_name_is_left_out`</sub>
-- 項目に機器とピンを書いた計画のシートは、そのピンを載せるネットの札だけの行き先になる。ネットAは他の1枚、Bは2枚、Cはどこへも行かない。 <sub>`an_object_entry_is_a_destination_only_for_the_nets_it_carries`</sub>
-- 名前だけの項目と機器つきの項目を混ぜると、名前だけの項目は全ての札に、機器つきの項目はそのネットの札にだけ加わる。 <sub>`object_and_name_only_entries_mix`</sub>
-- すでにあるシートと同じ名前の計画の項目は、計画ではなく、そのシートのラベルがあるかで数える。 <sub>`an_entry_that_already_exists_counts_by_its_labels`</sub>
-- A4で、計画のシートを名前だけで渡すと、どの札も全部の名前の場所を空けるので幅が足りず断られる。同じシートを機器つきで渡すと、そのシートが載せるネットの札だけが場所を空けるので収まる。 <sub>`per_tag_room_lets_a_sheet_fit_that_the_worst_case_refuses`</sub>
-- 計画のシートに書いた機器が元の図に無い、またはピンがその機器に無いときは、項目を挙げて断られる。 <sub>`planned_objects_with_unknown_units_or_pins_are_refused`</sub>
-- planned_sheets の項目が名前でも {name, units, pins?} でもない (数、units の無い項目、知らない項目のある項目) と、planned_sheets と何番目の項目かを挙げた文で断られる。一覧でないものも planned_sheets を挙げて断られる。 <sub>`a_malformed_planned_entry_is_refused_naming_its_position`</sub>
-- 計画のシートは、文字列でも、機器つきの項目でも書け、1つの一覧に混ぜてよい。知らない項目のある項目は断られる。 <sub>`planned_sheets_read_both_forms_from_json`</sub>
-- 計画した名前を渡すと、いちばん広い旗が収まるように、渡さないときより1列目の位置が右になる。 <sub>`planned_names_push_the_first_column_right`</sub>
-- 変わっていても正しい計画の一覧は受け付け、何度でも同じ幅になる: 50項目、機器の無い項目 (どの札の行き先にもならない)、下書きするシート自身を名前に持つ項目 (数えない)、すでにある名前で別の機器を書いた項目 (そのシートのラベルで数える)。 <sub>`odd_planned_lists_are_accepted_and_deterministic`</sub>
-- planned_sheets の無い依頼は空の一覧として読まれ、空の一覧を明示した依頼とまったく同じ配置になる。 <sub>`a_request_without_planned_sheets_lays_out_as_before`</sub>
-- 箱の原点・ピン・短い線の先・タグは、どちらのピン間隔でも2.5mmの格子の上にある。 <sub>`every_pin_and_origin_is_on_the_grid`</sub>
-- 列は描画範囲の左から、指定した順に、通り道の最小幅以上のすき間をあけて詰めて並び、描画範囲からはみ出さない。 <sub>`columns_are_packed_from_the_left_of_the_drawing_area`</sub>
-- 新しいシートの上のものは、何も表題欄に入らない。 <sub>`nothing_enters_the_title_block`</sub>
-- 描画範囲より背の高い列は断られ、メッセージに列の番号と超えた量 (mm) が入る。 <sub>`a_column_taller_than_the_area_is_refused_with_the_excess`</sub>
-- 列のあいだに配線の通り道をあけられないときは断られ、入りきらない列の番号と超えた量 (mm) が入る。 <sub>`columns_that_leave_no_channel_are_refused`</sub>
-- 見て確かめるために、配置した見本のシートを MADAKE_DRAFT_SVG の場所へSVGで書き出す (--ignored で実行する)。 <sub>`write_the_laid_out_sheet_as_svg`</sub>
-- 下書きのシートの内部のネットは配線でつながり、機器のピンのまとまりは元の図と全く同じになる。 <sub>`an_internal_net_is_wired_and_the_sheet_netlist_matches_the_source`</sub>
-- 3本のピンをつなぐネットは、枝分かれのところに接点の丸がある木として描かれる。 <sub>`a_three_pin_net_gets_a_junction`</sub>
-- 下書きのシートには、途中で宙に浮く配線も、使うはずなのに未接続のピンも無い。 <sub>`no_wire_is_dangling_and_no_pin_in_use_is_unconnected`</sub>
-- 配線どうしは直角にしか交わらず、並んで重なることも、機器の本体を横切ることも無い。 <sub>`wires_cross_only_at_right_angles_and_stay_off_boxes`</sub>
-- 配線を引けないネットは、各ピンに短い線と同じ名前のラベルを付けてつなぐ。引きかけの線は残らず、つながりは変わらない。 <sub>`a_net_the_router_cannot_place_is_joined_by_labels`</sub>
-- 計画の数 (機器・ピン・配線したネット・印・タグ) は、シートの中身と一致する。 <sub>`the_plan_counts_match_the_sheet`</sub>
-- 同じ依頼を2回計画すると、ランダムな id を出てくる順の番号に置き換えれば、全く同じシートになる。 <sub>`planning_twice_gives_the_same_sheet`</sub>
-- シートの外へ出るネットはタグを持ち、そこへ行く配線はタグの短い線の先でちょうど止まるので、ピンとタグは1つのネットになる。 <sub>`a_leaving_net_with_two_pins_is_wired_to_its_tag`</sub>
-- 機器つきで3枚を計画すると、SIG_Aの札は他の2枚、SIG_Bは1枚、M1.1はどれも無い分の場所を空ける。3枚を下書きし終えると、書き出しと同じ行き先で描いた旗がどれも空けた場所に収まり、枠からはみ出す札も無い。 <sub>`per_net_reserves_hold_the_real_flags_of_three_drafted_sheets`</sub>
-- 計画した3枚をどの順で下書きしても (U2を1枚に載せても、pinsで2枚に分けても、1枚を名前だけで計画しても)、書き出しが描く旗はどれも、そのシートが空けた場所に収まり、検算も枠からはみ出す札を見つけない。 <sub>`every_drafting_order_keeps_each_flag_inside_its_reserve`</sub>
-- 出ていくネットをこのシートでも配線するとき、札の旗の上や脇を通る配線は無い。旗に触れるのは、札の点で止まる札自身の線だけ。ピン間隔5mmではほかの線は経路探索のすき間を空け、隣の旗どうしが0.25mmしか離れない2.5mmでも旗に触れる線は無い。 <sub>`no_wire_runs_through_or_along_a_tag_flag`</sub>
-- 札は線の行き止まりにある。札の点へ届く線はちょうど1本で、旗はほかの旗にも、機器の外形にも、印にも触れない。 <sub>`a_tag_hangs_at_a_free_end_clear_of_other_tags_boxes_and_marks`</sub>
-- 3本以上の線が会う点には必ず接点の丸がある。札への枝と相手への線がピンの短い線の先で分かれるところも同じ。 <sub>`every_point_where_three_wires_meet_has_a_junction`</sub>
-- 出ていくネットの配線を引けないときは、札のピンは札まで一直線の線でつなぎ、ほかのピンには同じ名前のラベルを付ける。ピンと札は1つのネットのままで、宙に浮く線も無い。 <sub>`a_tag_stays_joined_when_the_router_gives_up`</sub>
-- 札の中に後から書かれる他のシートの名前の場所を空けておく。長い名前のシートを先に下書きしてから2枚目を下書きしても、どちらのシートの配線も広がった旗に近づかない。 <sub>`wires_keep_clear_of_the_sheet_names_that_tags_show_later`</sub>
-- 電源・接地の印の図形と名前の文字には、その印自身の短い線を除き、どの配線も経路探索のすき間より近づかない。 <sub>`wires_keep_clear_of_marks_and_their_names`</sub>
-- 仕上がったシートでは、機器の原点・ピン・短い線の先・札・印は2.5mmの格子の上にある。1.25mmの経路の格子に乗ってよいのは、引いた配線の曲がりだけ。 <sub>`everything_but_routed_bends_is_on_the_grid`</sub>
-- 配線・札・印は図枠の内側から出ず、表題欄 (改訂欄の行を含む) にも入らない。既定の図枠の A3 と A4 でも、余白が広く表題欄の大きい図枠でも同じ。 <sub>`nothing_leaves_the_frame_or_enters_the_title_block`</sub>
-- 経路探索は、配置の段から渡された表題欄の矩形に入らない。自由に引いた配線の途中に表題欄を置き直すと、配線はそれを避けて回る。 <sub>`the_router_keeps_out_of_the_title_block_the_layout_reports`</sub>
-- 依頼に表題欄が無いとき、新しいシートの品名はシート名になり、他の欄は全て空のままになる。 <sub>`the_drawing_title_is_the_sheet_name_by_default`</sub>
-- 依頼の title_block に書いた欄は、品名も含めて既定を置き換え、書かなかった欄は既定のままになる。 <sub>`title_block_fields_in_the_request_override_the_defaults`</sub>
-- 表題欄に無い欄名を書いた依頼は断られ、その欄名が文に出る。 <sub>`an_unknown_title_block_field_is_refused`</sub>
-- 表題欄の自由な欄の名前が a-z・0-9・_ の1〜32文字でなければ、set_title_block と同じく断られ、文に title_block.fields が出る。 <sub>`a_bad_free_field_name_in_title_block_is_refused`</sub>
-- planned_sheets があると、図番は「k/n」(計画のn枚の中でこのシートが何番目か。名前は前後の空白を無視して比べ、文字列の項目でも詳しい項目でも同じ) になり、計画が1項目だけなら「1/1」になる。 <sub>`the_drawing_number_is_the_position_among_the_planned_sheets`</sub>
-- このシートの名前が計画の項目に無いときは、図番は空のままになる。 <sub>`the_drawing_number_is_left_alone_when_the_sheet_is_not_planned`</sub>
-- title_block に図番を書けば、計画の位置から決まる図番より優先され、空の図番を書いた場合も同じになる。 <sub>`a_drawing_number_in_the_request_is_not_replaced_by_the_planned_position`</sub>
-- 下書きしたシートの絵には、図枠の表題欄の中にシート名が品名として印字される。 <sub>`the_drawn_sheet_prints_its_name_inside_the_title_block`</sub>
-- 品名の欄に収まらない長いシート名は、文字を小さくして表題欄の中で終わるように印字され、短い名前はふつうの文字の大きさのままになる。 <sub>`a_long_sheet_name_is_shrunk_to_fit_the_title_block`</sub>
-- 下書きのシートは、ゴールデンファイル (id は出てくる順の番号に置き換え) と全く同じ絵になる。ファイルを作り直すときは MADAKE_UPDATE_DRAFT_GOLDEN=1 を付ける。 <sub>`a_drafted_sheet_renders_like_the_golden_file`</sub>
-
-### draft_channel_tests
-
-- 1本だけのネットは、いちばん左の位置、つまり最初のトラックに置く。 <sub>`a_single_net_takes_the_first_track`</sub>
-- 幹の範囲を両側に5mm広げても重ならない2本のネットは、1つのトラックを分け合える。 <sub>`nets_with_distant_spans_share_one_track`</sub>
-- 範囲のあいだがちょうど10mm (広げた範囲が触れるだけ) なら相乗りでき、それより近いと相乗りできない。 <sub>`spans_closer_than_ten_millimetres_do_not_share_a_track`</sub>
-- 全ての位置のうち、交差がいちばん少ない位置に置く。2本目は、2か所で交差する右ではなく、交差しない左に置く。 <sub>`the_position_with_the_fewest_crossings_wins`</sub>
-- 入れ子の範囲は交差なしで引ける。範囲がいちばん広いネットは外側のトラックに行き、どの枝も他の幹を横切らない。 <sub>`nested_spans_are_assigned_without_a_crossing`</sub>
-- 両側の同じ高さにある2つの端は1本の横線になり、トラックは要らない。 <sub>`two_terminals_at_one_height_need_no_track`</sub>
-- ネットを渡す順に関わらず結果は同じで、同じネットを2回割り当てても同じ結果になる。 <sub>`the_assignment_does_not_depend_on_the_input_order`</sub>
-- どの位置に置いても先に置いたネットに触れてしまうネットは割り当てずに残し、格子の経路探索に任せる。 <sub>`a_net_that_would_short_at_every_position_is_left_unplaced`</sub>
-- 枝が別のネットの短い線の先を通ってしまうと短絡なので、そのネットは使えない。その短い線が無ければ使える。 <sub>`a_drop_through_a_foreign_stub_end_is_refused`</sub>
-- 枝が動かない接点の丸を通る・札の枝を横切るときは使えない。別の配線の途中を直角に横切るだけなら使える。 <sub>`a_junction_or_a_tag_branch_on_the_way_is_refused_but_a_plain_crossing_is_not`</sub>
-- 別のネットの配線と頂点や線の上で触れてしまうネットは使えない。直角に交わるだけなら使える。 <sub>`a_wire_touching_an_accepted_net_is_refused`</sub>
-- 端が3つあるネットの配線は、幹1本と、端ごとに1本の枝と、3本以上の端が会う幹の点ごとの接点になる。 <sub>`a_trunk_with_three_drops_has_a_junction_at_the_middle_drop_only`</sub>
-- 縦に積んだ2つの機器のあいだの3本のネットは、別々の3本のトラックに縦の幹を1本ずつ持つ。途中の折れは無く、シートの配線は全て2点の直線になる。 <sub>`three_nets_between_stacked_units_get_three_trunks_and_no_jog`</sub>
-- トラックは2.5mm間隔で2.5mmの格子の上にあり、両側の列の張り出しから5mm以上離れている。 <sub>`tracks_are_on_the_grid_and_keep_their_distance_from_the_columns`</sub>
-- 通り道の配線の頂点は全て2.5mmの格子の上にある。 <sub>`every_vertex_of_a_channel_wire_is_on_the_grid`</sub>
-- 隣り合う2つの列の5つの機器にまたがる5ピンのネットは、幹1本と枝5本で描かれ、3本が会う枝ごとに接点の丸がある。通り道にそれ以外の線は無い。 <sub>`a_net_over_five_units_in_two_columns_is_one_trunk_with_five_drops`</sub>
-- 1つのネットの5ピンが3つの機器にあるとき (2つの機器は2ピンずつで棒になる)、幹1本と枝3本で描かれる。 <sub>`bars_count_as_one_terminal_each`</sub>
-- 両側の同じ高さにある2つの端は、短い線の先から先まで1本の横線になる。幹も接点も無い。 <sub>`terminals_at_one_height_are_one_straight_wire`</sub>
-- 2つ先の列まで届くネットは、通り道の中で同じ高さを別のネットの枝が使っていると置ける位置が無い。格子の経路探索が引き、つながりは変わらない。 <sub>`a_net_reaching_two_columns_over_whose_row_is_taken_goes_to_the_grid_router`</sub>
-- 組が2つの出ていくネットは、他のシートの名前の既定の余白があっても20mmの通り道で札を幹につける(旗は隣の列の空いた所にかかってよい)。シートに組が1つだけの出ていくネットは配線が無く、札は短い線の先に残る。 <sub>`a_tag_in_a_narrow_channel_moves_to_the_trunk_and_a_single_group_keeps_its_stub_tag`</sub>
-- 通り道の幅は10mm + トラック1本につき2.5mmで、20mm以上。トラックは必ず収まる。 <sub>`the_channel_width_follows_the_track_count`</sub>
-- 同じ依頼を2回計画すると、ランダムなidを除けば、全く同じ配線になる。 <sub>`planning_twice_gives_the_same_channel_wires`</sub>
-- 通り道の配線がふさがれたネット (ここでは幹の上に立入禁止の領域を置く) は格子の経路探索に渡され、それでもつながり、つながりは変わらない。 <sub>`a_blocked_channel_net_is_taken_by_the_grid_router`</sub>
-- 基本・棒・積んだ見本のどれでも、どちらのピン間隔でも、下書きのシートは元の図と同じつながりを持ち、札の旗・印・文字の枠・箱に触れる配線は無い。 <sub>`drafted_fixtures_keep_the_connections_and_wires_off_everything`</sub>
-- 決まった種から作った200個のでたらめな元の図のどれでも、下書きのシートは元の図と同じつながりを持ち、札の旗に触れる配線は無く、通り道のトラックは全て通り道の中で列から5mm以上離れて格子の上にある。同じ依頼を2回計画すると同じ配線になる。 <sub>`random_sources_keep_the_connections_and_every_track_inside_its_channel`</sub>
-- 格子の経路探索が引けないネットに後から付けた札のそばを通ってしまう通り道のネットは、格子の経路探索に渡される。トラックの上にはもう無いが配線はされ、旗に触れる配線は無く、つながりは変わらない。 <sub>`a_channel_net_near_a_later_fallback_tag_is_handed_to_the_grid_router`</sub>
-- 1つの通り道の入れ子の40本のネットは、1本も残さず40本のトラックに1秒よりずっと短い時間で割り当てられる。端が30個のネットは幹1本で、内側の28本の枝ごとに接点がある。 <sub>`forty_nets_and_thirty_terminals_are_assigned_quickly`</sub>
-- 同じ2本のトラックのあいだに何度も新しいトラックを開いても、トラックは1つの位置に重ならない。触れていないトラックのせいで短絡したり断られたりはしない。 <sub>`many_tracks_opened_in_one_gap_stay_apart`</sub>
-- おかしな依頼でも止まらない: 1列だけ、機器1つだけ、機器の中のジャンパだけ、全てのネットが出ていくシートは、通り道が無くても計画できる。 <sub>`odd_requests_plan_without_a_channel`</sub>
-
-### draft_check
-
-- 呼び出し側がこれから下書きする全てのシートの名前を渡すと、1列目の左の札は後から足される名前の分の場所を空けておき、どの旗も図枠からはみ出さない。 <sub>`planned_sheets_keep_every_tag_inside_the_frame`</sub>
-- 後のシートの名前を渡さないと、同じ左の札の旗は図枠の左端を越えて伸び、検算がそれを知らせる。つながりは合ったままである。 <sub>`without_planned_sheets_the_check_reports_the_flag_that_leaves_the_frame`</sub>
-- 旗のはみ出しは `ok` を変えない。`ok` はつながりが同じかどうかだけを表す。 <sub>`layout_ok_false_does_not_change_ok`</sub>
-- 既存の2枚の下書きでは、図枠の外へはみ出す札は無く、`layout_ok` は true になる。 <sub>`the_two_sheet_scenario_has_no_tag_outside_the_frame`</sub>
-- 旗が図枠の内側の左・右・上・下の縁を越える札、表題欄の中にある札は、はみ出した量 (mm) と一緒に挙がる。描画範囲の中の札は挙がらない。並びはシート順、次にネット名の自然順 (N2 は N10 より先)。 <sub>`tags_outside_are_found_on_every_side_and_in_the_title_block`</sub>
-- 枠からはみ出した札は、シートの並び順、次にネット名の自然順で並ぶ。 <sub>`tags_outside_are_sorted_by_sheet_then_net`</sub>
-- 元の図を全部合わせて写した2枚の下書きは、検算に通り、数えたネットがすべて一致する。 <sub>`a_full_set_of_drafted_sheets_passes`</sub>
-- どのシートにも描かれていないピンは、元のネットの名前つきで「足りない」と報告される。 <sub>`a_pin_on_no_sheet_is_missing`</sub>
-- 開いた図にだけあって元の図に無いピンは、「余分」と報告される。 <sub>`a_pin_the_source_does_not_have_is_extra`</sub>
-- 片方のシートでタグの名前を変えると、ネットが2つに割れる。検算は元のネットの名前と2つの組を示す。 <sub>`a_tag_renamed_on_one_sheet_splits_the_net`</sub>
-- 元では別のネットだった2本が開いた図で1本につながると、「混ざった」と報告される。 <sub>`two_source_nets_joined_by_a_wire_are_merged`</sub>
-- 無視する参照記号に挙げた機器は両側から除かれるので、描いていない機器でも「足りない」にならない。 <sub>`ignored_references_are_left_out`</sub>
-- 3枚のシートにピンがあるネットは、どのシートにもタグがあり、1本のネットとして数えられる。 <sub>`a_net_over_three_sheets_is_one_net`</sub>
-- 電源のネットの名前が別のシートでは普通のタグになっていても、同じ名前の印とタグは1本のネットになる。 <sub>`power_marks_and_tags_of_one_name_are_one_net`</sub>
-- 検算は、元の図も開いたプロジェクトも書き換えない。 <sub>`the_check_changes_nothing`</sub>
-- 一覧は自然順に並ぶ。U2 は U10 より前、ピン 9 は 10 より前。 <sub>`lists_are_in_natural_order`</sub>
-- 描いてあるのにどこにもつながっていないピンは、「足りない」ではなく「割れた」に出る。 <sub>`an_unconnected_view_pin_is_split_not_missing`</sub>
-
-### draft_look_tests
-
-- 棒・長い番号の見本の元の図のファイルを作り直す。普段は走らせず、手で動かしたときだけ作り直す。 <sub>`write_the_bars_fixture`</sub>
-- 1つの機器の3本の接地ピンは隣の行に番号順に並び、縦の棒でつながって、接地の印を1つだけ持つ。棒の下の端からピン間隔ぶん下へ伸び、箱から離れる向きへ曲がった先に印が下がる。 <sub>`three_ground_pins_of_one_unit_get_one_mark_at_the_lower_end_of_a_bar`</sub>
-- 1つの機器の2本の電源ピンは、電源の印を1つだけ持つ。印は棒の上の端からピン間隔ぶん上へ伸びて箱から離れる向きへ曲がった先に立つ。 <sub>`two_power_pins_of_one_unit_get_one_mark_at_the_upper_end_of_a_bar`</sub>
-- 棒には、3本の端が会う所 (真ん中のピンの短い線の先と、印の引き出しが出る端) に接点の丸が付き、反対の端には付かない。 <sub>`a_bar_has_a_junction_where_three_ends_meet`</sub>
-- 1つの機器の2本のピンで運ぶ信号のネットは、同じ辺の隣の行に番号順に並ぶ。 <sub>`pins_of_a_signal_group_are_in_adjacent_rows_in_key_order`</sub>
-- 1つの機器の中だけのジャンパ (同じネットの2本のピンだけ) は棒だけでつなぐ。配線は引かず、ラベルも付けないが、2本のピンは同じネットのまま。 <sub>`a_jumper_inside_one_unit_is_only_a_bar`</sub>
-- 1つの機器の2本のピンで運ぶ出ていくネットは、札が1つだけで、棒の端に下がる。配線は引かない。 <sub>`a_leaving_net_carried_by_two_pins_of_one_unit_has_one_tag_on_the_bar`</sub>
-- 2つの機器がそれぞれ棒でまとめたピンを持つネットは、2本の棒のあいだを配線1本でつなぐ。 <sub>`a_net_between_two_groups_is_one_routed_wire`</sub>
-- 棒のまとまりの配線の端は、相手のピンにいちばん近い棒の端にある。 <sub>`the_terminal_of_a_group_is_the_bar_end_nearest_to_its_peers`</sub>
-- 結果の marked は印の数であってピンの数ではない。3本の接地ピンを棒でまとめれば、接地の印は1つと数える。 <sub>`marked_counts_marks_not_pins`</sub>
-- 印は、まわりの行のピン番号・短い線・文字に重ならない。 <sub>`marks_do_not_overlap_the_rows_around_them`</sub>
-- 辺のすべてのピンの短い線は、その辺のいちばん広い番号に合わせた同じ長さになる (5mm以上、番号の幅+2.5mmを2.5mm刻みに切り上げ)。6文字の番号の辺は12.5mm、2桁の辺は7.5mm、1桁の辺は5mm。 <sub>`the_stub_length_follows_the_widest_number_of_a_side`</sub>
-- 番号が1桁のときは、短い線は今までどおり5mmのまま。 <sub>`short_numbers_keep_the_five_millimetre_stub`</sub>
-- 印・札・棒・配線のどれも、印字されたピン番号に重ならない。 <sub>`nothing_overlaps_a_printed_pin_number`</sub>
-- 配線を引けないネットは、各端の短い線の先に札 (行き先なし、旗は箱から離れる向き) を付ける。ただのラベルは使わない。 <sub>`a_failed_net_gets_tags_at_the_stub_ends`</sub>
-- 札は、同じネットがすでにある他のシートの名前を、旗に書かれるとおりにつないだ分の場所を空ける (2枚の名前と「他」)。 <sub>`a_tag_reserves_room_for_the_sheets_that_already_carry_the_net`</sub>
-- 札の旗は、行き先の文字の場所を含めて、A3でもA4でも描画範囲の中に収まる。 <sub>`every_tag_flag_stays_inside_the_drawing_area`</sub>
-- 同じネットをすでに持つ他のシートの名前まで含めると札が描画範囲の右の縁を越える依頼は、A4でもA3でも、列の番号と超えた量 (mm) を挙げて断る。 <sub>`tags_that_would_cross_the_edge_are_refused_with_column_and_excess`</sub>
-- 行き先の文字が長すぎて収まらないときも、同じ形で断る。 <sub>`a_destination_too_long_for_the_sheet_is_refused`</sub>
-- 列k+1は、列kの右の張り出しから通り道1つぶん (20mmと、10mm+トラック1本につき2.5mmの大きい方) あけて始まり、最初の列は描画範囲の左端から始まる。 <sub>`columns_are_packed_with_the_channel_rule`</sub>
-- ネットが少ないときの通り道は20mmで、列が1つだけでも描画範囲の中央ではなく左端に置く。 <sub>`a_single_column_sits_at_the_left_edge`</sub>
-- 機器の印は、その機器自身の参照記号の文字にも、下に積んだ次の機器の参照記号の文字にも触れず、すき間はピン間隔4つぶん以上ある。 <sub>`marks_keep_clear_of_the_captions_and_the_gap_stays_four_pitches`</sub>
-- シートの上の相手が全て同じ列にあるピンは右の辺に置く。ただし最後の列では左の辺に置く。 <sub>`a_pin_with_peers_only_in_its_own_column_goes_right_except_in_the_last_column`</sub>
-- 相手が混ざるときは、同じ列の相手は数えない。左に1つ・同じ列に2つの相手を持つピンは、最後の列でも左に置く。 <sub>`same_column_peers_do_not_vote_in_a_mixed_case`</sub>
-- 積んだ列の右の通り道には、その列の機器どうしをつなぐネットのトラックが入るので、幅は必要なトラックの数に従う (離れたネットは1つのトラックを分け合う)。ネットの数ではない。 <sub>`the_channel_counts_the_nets_inside_a_column`</sub>
-- 積んだ見本・基本の見本・棒の見本を下書きしても、つながりは変わらない。シートの機器のピンのまとまりは、どちらのピン間隔でも、経路をあきらめたときも、元の図と同じ。 <sub>`the_pin_groups_of_drafted_sheets_equal_the_source`</sub>
-- 札の旗 (書き出しが書く行き先を入れたもの) を横切る配線も触れる配線も無い。1つの列に積んで互いに配線した機器と2枚のシート名を持つ札の見本でも、基本の見本でも、どちらのピン間隔でも、経路をあきらめたネットがあるとき (代わりの札も障害物) でも同じ。 <sub>`no_wire_crosses_or_touches_a_tag_flag`</sub>
-- 経路をあきらめたネットの札は組の棒の上の端に下がるので、棒は札の点でしか旗に触れない。 <sub>`a_fallback_tag_hangs_at_the_upper_end_of_its_bar`</sub>
-- どの組の配線の端も、相手にいちばん近い棒の端になる。相手が全て上か同じ高さなら上の端、全て下なら下の端、上にも下にもあれば真ん中 (格子の上)。 <sub>`every_group_terminal_is_the_bar_end_nearest_to_its_peers`</sub>
-- どの印の文字も、全ての配線 (棒・短い線・印の引き出し・引いた配線) とピン番号にかからず、印どうしも触れない。電源の組でも接地の組でも、ピン間隔5.0でも2.5でも、1つの辺に電源と接地の組が2つずつあっても同じ。 <sub>`mark_texts_are_clear_of_wires_and_pin_numbers`</sub>
-- 下書きのシートでは、印字されたピン番号が箱の外形にもピン名にも触れない。6文字の番号でも、ピン間隔2.5でも同じ (箱は番号を辺の外で終わらせる)。 <sub>`no_pin_number_touches_the_box_outline_or_a_pin_name`</sub>
-- 左の列にも右の列にも相手がいるネットの、1つの機器にある2本のピンは、同じ辺の隣の行に並んで1本の棒でつながる。反対側の辺にそのネットのピンは出ない。 <sub>`pins_of_one_net_on_one_unit_share_one_side_and_one_bar`</sub>
-- 相手がほかの列にいるときは、その相手だけで決める。全て左の列なら左、全て右の列なら右に置く。 <sub>`the_side_follows_the_peers_in_other_columns`</sub>
-- 左右の両方に相手がいるときは、相手の多い側に置き、同数なら左に置く。 <sub>`the_side_with_more_peers_wins_and_a_tie_goes_left`</sub>
-- 相手が全て同じ列の機器にあるピンは右に置く。最後の列では左に置く。 <sub>`peers_only_in_the_own_column_put_the_pin_right_or_left_in_the_last_column`</sub>
-- 同じ列の相手の方が多くても、ほかの列の相手が決める。積んだ2つの機器のネットが左の列の機器にも届くなら、2つとも左の辺に置く。 <sub>`own_column_peers_do_not_vote_when_another_column_has_a_peer`</sub>
-- 1つの機器の中だけのジャンパ (ネットのピンが全てその機器にある) は従来どおりの辺に置く。左で、最後の列では右。 <sub>`a_jumper_inside_one_unit_goes_left_or_right_in_the_last_column`</sub>
-- 見て確かめるために、棒の見本を下書きしたシートを MADAKE_DRAFT_SVG の場所へSVGで書き出す (--ignored で実行する)。 <sub>`write_the_bars_sheet_as_svg`</sub>
-- 見て確かめるために、積んだ見本を2通り (積んだ列がSYの前・最後の列) に下書きしたシートを、MADAKE_DRAFT_SVG_DIR のフォルダへSVGで書き出す (--ignored で実行する)。 <sub>`write_the_stacked_sheets_as_svg`</sub>
-- 手元のファイルの依頼を順に下書きして、シートをSVGで書き出し、見て確かめる (--ignored で実行。環境変数 MADAKE_DRAFT_REQUESTS と MADAKE_DRAFT_OUT を指定する。無ければ何もしない)。 <sub>`draft_requests_from_a_file_for_looking`</sub>
-
-### draft_span_tests
-
-- 見て確かめるために、通り道の幹と札の見本を下書きしたシートを、MADAKE_DRAFT_SVG_DIR のフォルダへSVGで書き出す (--ignored で実行する)。 <sub>`write_the_span_sheets_as_svg`</sub>
-- 3つの列に端があるバスは、列1と列2のあいだの通り道に幹1本で引かれ、端ごとに1本のまっすぐな横の枝が付く。どの箱の上も配線は通らない。 <sub>`a_bus_over_three_columns_is_one_trunk_with_straight_drops`</sub>
-- 2列目の箱が枝の高さに立ちふさがるときは、バスは幹で引かれない。格子の経路探索が引き、箱の上は通らず、つながりは変わらない。 <sub>`a_box_in_the_row_of_a_drop_sends_the_bus_to_the_grid_router`</sub>
-- 端が全て、通り道より前の列の機器の右辺か、後ろの列の機器の左辺にあるネットは、その通り道の候補になる。枝は間の通り道を通り抜ける。 <sub>`a_net_is_a_candidate_for_every_channel_that_all_its_terminals_face`</sub>
-- 候補の通り道が複数あるときは、番号が小さい通り道ではなく、枝の合計がいちばん短い通り道を使う。最後の列に積んだ2つの機器は隣の通り道、最初の列に積んだ2つは、その隣の通り道を使う。 <sub>`the_channel_with_the_shortest_drops_wins`</sub>
-- 枝の合計が同じなら小さい番号の通り道を選び、外された通り道は飛ばして次の通り道を選ぶ。 <sub>`equal_lengths_take_the_lower_channel_and_an_excluded_channel_is_skipped`</sub>
-- 他の通り道を通り抜ける枝は、その通り道の幹を途中で直角に横切るだけで、幹の端には乗らない。その通り道の幅は、その通り道自身のトラックの数のままになる。 <sub>`a_drop_through_another_channel_crosses_its_trunk_at_a_right_angle`</sub>
-- 通り道のトラックの割り当てでは、その通り道を通り抜ける枝は動かない線として数える。幹の端がその枝の高さになる位置は選べない。 <sub>`a_through_drop_is_a_fixed_line_in_the_track_assignment`</sub>
-- 同じ依頼を2回計画すると配線は全く同じで、決まった配置も同じになる。 <sub>`the_bus_sheet_is_the_same_every_time`</sub>
-- 出ていくネットが隣り合う列の2つの機器を結ぶとき、幹の端に札を付けて引く。ピンに札の枝は無く、旗は何にも触れず、シートのネットリストは両方のピンと札の名前をつなぐ。 <sub>`a_tagged_net_between_two_units_has_its_tag_at_the_end_of_the_trunk`</sub>
-- 札の位置は決まった順に試す。長さは5・10・15…40mm、各長さで上の右・上の左・下の右・下の左。札が取った位置をふさぐと、より後ろの位置へだけ動き、10mmより長い位置も使われ、全部ふさぐと札は枝に残る。 <sub>`the_tag_positions_are_tried_in_a_fixed_order_over_lengths_up_to_forty_millimetres`</sub>
-- 組のいちばん下のネットでは、空いているのは下の位置なので、最初に取る位置は下の位置で、順は前へだけ進む。 <sub>`the_tag_of_a_bottom_net_takes_a_bottom_position_first`</sub>
-- 幹へ動かした札を、あとのネットは避ける。同じ2つの機器のあいだに、札付きのネット3本と普通のネット2本があっても、他のネットの配線は旗の0.5mm以内に近づかず、つながりは変わらない。 <sub>`later_nets_avoid_a_flag_that_moved_to_a_trunk`</sub>
-- 3枚の計画に完全な planned_sheets を付けてどの順に下書きしても、開いたプロジェクトの旗は全て図枠の中にあり、検算は「はみ出す札なし」で、元の図と同じつながりを返す。 <sub>`three_planned_sheets_drafted_in_every_order_keep_every_flag_inside`</sub>
-- 配線の記録は、ネットを邪魔したものを名前で挙げる。2列目の箱に枝が当たるバスは、候補の通り道が「どの高さで、どの箱に」と理由つきで外され、格子の経路探索が引いたと記録される。 <sub>`the_routing_log_names_the_box_that_blocked_a_drop`</sub>
-- 配線の記録は、試した札の位置を並べる。幅を正確に確保したときは、最初の位置が使われ、記録にそう残る。 <sub>`the_routing_log_lists_the_tag_positions_that_were_tried`</sub>
-- 通常の20mmの通り道で、他のシートの名前の既定の余白があっても、札付きのネットの札は、隣の列が空いている幹の端に付く。旗は隣の列の帯の上にかかっても、箱・文字・配線・印のどれにも触れず、つながりは変わらない。 <sub>`a_tag_in_a_narrow_channel_goes_where_the_next_column_is_empty`</sub>
-- 図枠の上の縁がふさぐ位置は飛ばされ、記録は「図枠」と名前を挙げる。札は下の位置へ行く。 <sub>`a_position_cut_by_the_frame_is_skipped_and_named`</sub>
-- 表題欄がふさぐ位置は飛ばされ、記録は「表題欄」と名前を挙げる。 <sub>`a_position_in_the_title_block_is_skipped_and_named`</sub>
-- すでに動かした札の旗の上に重なる位置は飛ばされ、記録はその札のネットの名前を挙げる。 <sub>`a_position_on_another_moved_flag_is_named_by_its_net`</sub>
-- 32の位置が全て立入禁止の領域でふさがれると、全て試し、どれも「何が邪魔か」の名前つきで外れ(「列の帯」という理由はもう無い)、札は従来どおり枝に残る。 <sub>`a_tag_with_no_free_position_lists_all_32_with_their_obstacles_and_stays_on_the_branch`</sub>
-- 既定の余白でも、幹へ動かした旗から、あとのネット(格子の経路探索が引くものも)は0.5mm以上離れる(込み入った見本で)。 <sub>`with_the_default_room_later_nets_keep_clear_of_a_moved_flag`</sub>
-- 完全な planned_sheets のある3枚の計画をどの順に下書きしても、旗は全て図枠の中で確保した幅に収まり、検算は「はみ出す札なし」で、つながりは元の図と同じ。 <sub>`planned_three_sheets_keep_every_flag_inside_the_frame_and_its_reserve`</sub>
-- 列の先頭の隙間は、その列の最初の機器をちょうどその mm だけ下げる。他の列は動かず、全てが2.5mmの格子の上に残る。 <sub>`a_spacer_at_the_start_of_a_column_moves_the_first_unit_down_by_that_many_millimetres`</sub>
-- 2つの機器のあいだの隙間は、普通のすき間に足される。後ろの機器だけが下がり、前の機器は動かない。 <sub>`a_spacer_between_two_units_moves_only_the_second_down`</sub>
-- 続く隙間は足し合わされる。10と15は、25と同じだけ機器を下げる。 <sub>`consecutive_spacers_add_up`</sub>
-- 列の末尾の隙間、2.5mmの格子に乗らない値、2.5〜200の外の値は、列の番号と項目の番号を挙げて断る。何も下書きされない。 <sub>`bad_spacers_are_refused_with_the_column_and_the_entry`</sub>
-- 参照記号でも {"gap_mm": 数} でもない項目は、依頼を読むときに、columns[c][i] と列・項目の番号を挙げて断る。 <sub>`a_malformed_column_entry_is_refused_naming_its_place`</sub>
-- 高さの断りは隙間も数える。収まる列も、隙間で描画範囲を越えれば断られる。 <sub>`the_height_refusal_counts_the_spacers`</sub>
-- 隙間の無い依頼は従来どおりに読まれ、列は参照記号だけで、計画も従来の依頼と同じになる。 <sub>`a_request_without_spacers_plans_as_before`</sub>
-- 2列目の箱が枝をふさいでいたバスは、隙間でその箱を高さからはずすと、幹1本とまっすぐな枝で引かれ、配線の記録にもそう出る。 <sub>`a_spacer_moves_the_blocking_box_out_of_the_row_and_the_bus_gets_its_trunk`</sub>
-- 8列・40個の機器・120本のネット (幹へ動く札と、3つの列をまたぐ枝を含む) のシートは、ゆとりのある時間のうちに計画でき、元の図と同じつながりで、どの旗にも配線が触れず、2回計画しても同じになる。 <sub>`a_sheet_of_eight_columns_forty_units_and_120_nets_plans_quickly_and_soundly`</sub>
-- 外した通り道のあとで作り直した配置が幅に収まらない (ネットが別の通り道を広げる) ときは、収まるシートを断らずに、1つ前の配置を使う。そこではそのネットは格子の経路探索が引いている。 <sub>`a_layout_made_again_that_does_not_fit_keeps_the_one_before_it`</sub>
-- やり直しは必ず終わる。作り物のでたらめなシートで、配置を作る回数は (ネット, 通り道) の候補の数 + 1 を越えず、どのシートもつながりを保ち、旗に配線が触れず、2回計画しても同じになる。 <sub>`the_retry_loop_ends_within_its_bound_and_random_sheets_stay_sound`</sub>
-- 外される機器 (描くピンが無い) の前の隙間は、その列の次の機器へ持ち越される。列の最後の外される機器の前の隙間は、何も下げない。 <sub>`a_spacer_before_a_dropped_unit_moves_on_to_the_next_unit`</sub>
-- planned_sheets の項目の units に隙間のオブジェクトを書くと、その項目を挙げて断る。計画のシートは参照記号だけの並びのまま。 <sub>`a_spacer_in_planned_sheets_units_is_refused`</sub>
-- 矩形が空いているかの検査は、矩形を外側の格子の線まで広げて調べるので、経路探索のすき間が周り全部で保たれる。旗の右の辺から0.3mm先にある箱は、その辺に最も近い格子の線が旗の内側にあっても、旗を「空いていない」にする。 <sub>`a_rectangle_is_not_free_when_a_box_is_within_the_clearance_of_its_edge`</sub>
-- 札のために伸ばした幹は、いちばん上の端の高さを通り抜けるので、そこに接点が付く (枝と、上下の幹の3本が会う)。伸ばした先の札の位置には付かない。 <sub>`an_extended_trunk_gets_a_junction_where_it_passes_its_end_row`</sub>
-
-### DXF連携 (AutoCAD Electrical / EPLAN)
-
-- 書き出したDXFはmm単位のAutoCAD 2000形式(AC1015)で、HEADER/TABLES/BLOCKS/ENTITIES/OBJECTSの各セクションと重複しないハンドルを持つ。 <sub>`export_writes_a_well_formed_ac1015_file`</sub>
-- 配線はセグメントごとに1本のLINEとしてWIRESレイヤに書かれ、Y座標はDXFの上向き座標へ反転される。 <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
-- ブロックは形ごとに別のDXFブロックになる(見本はMDK_block、他はMDK_block_<ハッシュ>)。同じ形は1つを共有し、絵も入る。ピン表を読めないブロックは見本の箱にせず報告する。 <sub>`each_block_shape_is_its_own_dxf_block`</sub>
-- DXFへ書き出したブロックの形は、ピン表をblock_pinsに戻した普通のブロックとして読み戻せる(大文字のBLOCK_PINSは残らない)。 <sub>`our_block_shapes_import_back_as_blocks_with_their_pin_table`</sub>
-- 番号を内側に描く2.5mm間隔のブロックは、DXFへ書き出して読み戻しても間隔と番号の位置を保ち、ピンの位置も変わらない。 <sub>`a_fine_block_survives_a_dxf_round_trip`</sub>
-- 図面の補助の記号 (トランジスタ・フォトカプラ・オペアンプ・TVS・電源の印・コネクタ接点) は、DXFへ書き出して読み戻すと、参照記号と値つきの同じシンボルに戻り、読み飛ばしは無い。 <sub>`drawing_aid_symbols_survive_a_dxf_round_trip`</sub>
-- 間隔と番号の属性を持たないブロックのDXF書き出しには、その2つの属性は現れない。 <sub>`a_plain_block_dxf_export_does_not_mention_pitch_or_numbers`</sub>
-- 読み戻すときにピン表が読めないブロックは、名前入りの警告つきで見本の箱になる。 <sub>`an_unreadable_block_pin_table_imports_as_the_template_with_a_warning`</sub>
-- シンボルはMDK_<symbol_id>ブロック(1回だけ定義)のINSERTになり、ミラー(X倍率-1)・TAG1/CAT/DESC1/RATING1/TERMnnの属性を持つ。 <sub>`symbols_become_block_inserts_with_attributes`</sub>
-- 線番はWIRENOレイヤ、ネットラベルはLABELS、注記はMISCに書かれ、ハーネス境界はHARNESSレイヤの閉じた破線多角形と名前になる。 <sub>`texts_and_harness_go_to_their_layers`</sub>
-- 非ASCII文字は\U+XXXXで書かれ読み込み時に戻る。MTEXTの段落区切り(\P)や書式コードも読み込みで処理する。 <sub>`unicode_is_escaped_and_decoded`</sub>
-- バックスラッシュや波かっこを含む注記は、逃がし文字なしの素のTEXTで書かれ (他のCADの表示どおり)、読み戻しても変わらない。 <sub>`plain_text_with_backslash_and_braces_is_written_as_is_and_read_back`</sub>
-- シートをDXFへ書き出して読み戻すと、用紙・シンボル(種類・位置・回転・ミラー・参照記号・型番・属性)・配線・ジャンクション・線番・ラベル・注記・ハーネス名が保たれる。 <sub>`export_then_import_round_trips_the_sheet`</sub>
-- AutoCAD Electrical流のDXFを読むと、配線レイヤ(WIRES・_MULTI_WIRE_*)の線分が配線になり、WIRENOの文字は最寄りの配線の線番になり、他の線分と未知のブロックはスキップ項目として報告され、文字はデコードされる。 <sub>`imports_acade_style_wires_and_reports_unknown_blocks`</sub>
-- 読み込みオプションで配線レイヤを明示すると、そのレイヤだけが配線になる。 <sub>`explicit_wire_layers_limit_what_becomes_a_wire`</sub>
-- 指定した配線レイヤに線分が1本も無いときは配線を1本も読まず、警告がそのDXFに実際にあるレイヤ名を挙げる(明示した絞り込みが「全ての線分を配線」に反転しない)。 <sub>`explicit_wire_layers_that_match_nothing_import_no_wire`</sub>
-- 小さい円がジャンクションになるのは配線レイヤの上だけ。全線分を配線として読む救済の下では、他社図面のピン円はスキップされ、ネットが勝手に繋がらない。 <sub>`small_circles_become_junctions_only_on_wire_layers`</sub>
-- 配線レイヤの無いDXFは全ての線分を配線として読み、その旨を警告する。近くに配線の無い線番の文字は注記になる。 <sub>`without_wire_layers_all_lines_become_wires`</sub>
-- ヘッダの図面限界 ($LIMMIN/$LIMMAX、無ければ$EXTMIN/$EXTMAX) がある図面は用紙サイズと原点をそこから決めるので、内容が隅にしか無いA3図面もA3のまま同じ座標で読める。 <sub>`header_limits_decide_the_paper_and_origin`</sub>
-- 揃え指定のあるTEXT(群72か73が0以外)は、読み捨てられる群10/20ではなく群11/21の揃え基準点に置かれる。 <sub>`justified_text_is_placed_at_its_alignment_point`</sub>
-- インチ単位のDXFはmmへ換算され、用紙サイズは図面の外形が収まる最小のA判になる。 <sub>`inch_files_are_scaled_and_paper_fits_extents`</sub>
-- 90度の倍数でない角度で置かれたブロックは0度で配置され、警告が出る。 <sub>`non_right_angle_rotation_is_rounded_with_a_warning`</sub>
-- ENTITIESセクションの無いファイルはDXFではないとして拒否され、数値でないグループコードは行番号付きの構文エラーになる。 <sub>`rejects_non_dxf_and_reports_syntax_errors`</sub>
-- シンボルブロックの図形はY反転したローカル座標で書かれ、弧は用紙座標の時計回りがDXFでは反時計回りになる分だけ角度を入れ替えて向きを保つ。 <sub>`block_graphics_are_y_flipped_and_arcs_keep_direction`</sub>
-- 図枠はFRAMEレイヤに出る: 外枠・ゾーン目盛の英字と数字・バインドを解決した表題欄のセル(図番・品名・改訂)。 <sub>`the_frame_and_title_block_go_to_the_frame_layer`</sub>
-- DXFの図枠の外枠は、辺ごとの余白に従う。 <sub>`the_dxf_border_follows_margins_per_side`</sub>
-- 図形・電線品番凡例・盤レイアウトのエンティティもそれぞれのレイヤ(SHAPES / ANNOTATION / PANEL)へ書き出され、書き出し結果の内訳が種別ごとの件数を返す。 <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
-- 回転したブロックで左右のピン番号の文字が外形より下へはみ出すとき、DESC1 の属性は外形の下ではなく、いちばん下の番号の文字よりさらに下に置く。 <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
-- シンボル定義が見つからないシンボルは、黙って消えるのではなく書き出し結果の内訳で報告される。 <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
-- 回転・ミラーしたシンボルのピンはモデルどおりの用紙座標に着地するので、書き出したDXFでもピンがそのピンへ引いた配線の端と一致し、読み戻すと同じ回転角・ミラーになる。 <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
-- 上辺にピンのあるブロックの TAG1/CAT 属性は右揃え (72 = 2) で、基準点は外形の左。上辺にピンの無いブロックは今まで通り中央揃え (72 = 1)。 <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
-- 番号のないピン・すき間と見出しの行・文字の高さを持つブロックは、DXFへ書き出して読み戻しても、同じピン表・文字の高さ・絵に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
-- 部分表示のブロックはDXFへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
-- 渡りで線番5と6の配線がつながっていても、DXFの線番レイヤには5と6の両方が書き出される。 <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
-- つながっていない2本の配線がどちらも線番5のとき、DXFにはそれぞれの配線の5が書き出される。 <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
-- 線番を描かない設定のシートをDXFに書き出すと、線番は出力されず、配線は出力される。 <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
-- 文字コードにANSI_932を指定したShift_JISのDXFは、日本語が化けずに読み込まれる。 <sub>`a_shift_jis_dxf_keeps_its_japanese_text`</sub>
-- UTF-8ではなく文字コードの指定もないDXFは、Shift_JISとして読み込まれる。 <sub>`a_dxf_without_a_code_page_falls_back_to_shift_jis`</sub>
-- DXFのヘッダに書かれた日本語以外の文字コードも使われ、欧文のアクセント付き文字が化けない。 <sub>`a_western_code_page_is_honoured`</sub>
-- 先頭にBOMが付いたUTF-8のDXFも読み込まれ、BOMは文字に混ざらない。 <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
-- UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。 <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
-
 ### 図枠テンプレート (プロットフレーム)
 
 - ロゴが隣のPNGを指すテンプレートは、画像がdata URIとして読み込まれた状態で一覧に出る。 <sub>`a_logo_png_next_to_the_template_is_loaded`</sub>
 - ロゴが無い・大きすぎる・知らない種類のときも、テンプレートは画像無しで一覧に出る。 <sub>`an_unusable_logo_leaves_the_template_listed_without_an_image`</sub>
 - JPEGのロゴはimage/jpegの種類で読み込まれる。 <sub>`a_jpeg_logo_is_loaded_with_the_jpeg_type`</sub>
 - 拡張子が大文字のロゴ画像 (LOGO.PNG) も受け付ける。 <sub>`an_upper_case_logo_extension_is_accepted`</sub>
-- 実際のPNGファイルから読み込んだロゴを持つテンプレートで描いた図面は、その画像を含むPDFとして書き出される。 <sub>`a_loaded_logo_reaches_the_pdf`</sub>
-- 画像の拡張子を持つが画像として読めないロゴファイルがあっても、書き出しは止まらない。図面はPDFになる。 <sub>`a_broken_logo_image_does_not_stop_the_pdf_export`</sub>
 - テンプレートの保存では、読み込んだ画像も同梱フラグもファイルへ書かない。 <sub>`saving_does_not_write_the_loaded_image`</sub>
 - 表題欄の自由な欄は、テンプレートが`{field.名前}`でバインドした場所に印字される。設定の無い名前は何も出ない。 <sub>`free_fields_resolve_through_field_binds`</sub>
 - 同梱の図枠テンプレートは「JIS A3 横」「JIS A4 縦」の2種がこの順で並び、英語名と日本語名を持ち、どちらも定義として正しい。 <sub>`the_two_bundled_frame_templates_are_listed_in_both_languages`</sub>
@@ -995,43 +596,6 @@
 - 版 26 のプロジェクトは計算ケースなしの版 27 として開き、計算ケースは保存して開き直しても残る。 <sub>`sim_cases_load_from_old_files_and_round_trip`</sub>
 - 形式31のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ現行の形式として開きます。操作する機器は形式32で加わりました。 <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - 計算ケースの操作する機器は、保存して開き直しても残ります。 <sub>`operated_devices_of_a_study_case_round_trip`</sub>
-
-### KiCadインポート / エクスポート
-
-- KiCadインポートは用紙サイズ・表題欄・配線・ジャンクション・ラベル(電源シンボルはネットラベル化)・テキストを変換する。 <sub>`imports_paper_title_block_and_geometry`</sub>
-- 既知のlib_idは本ライブラリへ対応付けられ(Device:R→抵抗、Conn_01x03→connector_3p)、参照記号・値・回転・ミラーが保たれる。未知のシンボルはスキップされレポートに列挙される。 <sub>`maps_symbols_and_reports_skipped`</sub>
-- kicad_sch文書でないファイルは明確なエラーで拒否される。 <sub>`rejects_non_schematic`</sub>
-- S式パーサはアトム・クォート文字列・数値・入れ子リストを読み、型付きアクセサで取り出せる。 <sub>`parses_atoms_strings_numbers_and_nesting`</sub>
-- 文字列内のエスケープ(引用符・改行)と日本語などのマルチバイト文字を正しく解釈する。 <sub>`parses_escaped_strings_and_multibyte`</sub>
-- children(name)は指定した先頭シンボルを持つ子リストをすべて列挙する。 <sub>`children_iterates_all_matches`</sub>
-- 括弧の不整合や閉じていない文字列は、位置付きの構文エラーとして報告される。 <sub>`syntax_errors_are_reported`</sub>
-- KiCad書き出しは、接地の印それぞれのピンの位置にシンボルのネット名のラベルを書くので、KiCadでも印どうしのつながりが残る。 <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
-- KiCad書き出しは、電源の印それぞれのピンの位置に値の名前のラベルを書くので、同じ値の印どうしのつながりがKiCadでも残る。値が空の印にはラベルを書かない。 <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
-- コネクタ接点は、同じ番号の左右2ピンつきで書き出され、読み戻すと参照記号と極の番号を持つ同じシンボルになり、極の番号はその後もピンの鍵のままである。 <sub>`a_connector_contact_round_trips_through_kicad`</sub>
-- KiCad書き出しの内訳は、書いた電気要素の件数と、まったく書かない種別(図形・電線品番凡例・盤レイアウト)を挙げるので、黙って落ちるものが無い。 <sub>`the_kicad_export_report_names_the_kinds_it_cannot_write`</sub>
-- シートを.kicad_schへ書き出して読み戻すと、用紙・表題欄・シンボル(種類・参照記号・型番・回転・ミラー)・配線・ジャンクション・ラベル・注記が保たれる。 <sub>`export_then_import_round_trips_the_sheet`</sub>
-- 折れ線で描いた配線は、セグメントごとに2点のKiCad wireとして書き出される。 <sub>`polyline_wires_are_split_into_segments`</sub>
-- シートで使うシンボルは図形とピンごとにlib_symbolsへ1回だけ埋め込まれ、KiCad側にライブラリが無くても開ける。 <sub>`used_symbols_are_embedded_in_lib_symbols`</sub>
-- ブロックは形ごとに別のlib_symbolになる(見本はMadakeCAD:block、他はblock_<ハッシュ>)。ピン番号つきで、塗りはKiCadの塗りになり、同じ形は1つを共有する。ピン表を読めないブロックは見本の箱にせず書けなかったものとして報告する。 <sub>`each_block_shape_is_its_own_kicad_lib_symbol`</sub>
-- 自前の形ごとのブロックlib_symbolは、スキップされずにピン表(block_pins)を保ったブロックとして読み戻せる。 <sub>`our_block_lib_symbols_import_back_as_blocks_with_their_pin_table`</sub>
-- 番号を内側に描く2.5mm間隔のブロックは、KiCadへ書き出して読み戻しても間隔と番号の位置を保ち、ピンの位置も変わらない。 <sub>`a_fine_block_survives_a_kicad_round_trip`</sub>
-- 貫通ピン (向かい合う辺に同じ番号) を持つブロックは、KiCadへ2本のピンとして書き出され、読み戻しても同じブロックに戻る。 <sub>`a_feedthrough_block_survives_a_kicad_round_trip`</sub>
-- 間隔と番号の属性を持たないブロックのKiCad書き出しには、その2つの属性は現れない。 <sub>`a_plain_block_kicad_export_does_not_mention_pitch_or_numbers`</sub>
-- 線番はそのネット上のKiCadラベルになり、KiCadでも再インポート後もネット名として残る。 <sub>`wire_numbers_become_labels`</sub>
-- ラベルのタグの属性 (向き・行き先の文字・先端の置き方) はタグそのものと同じく書き出されないが、ラベルは名前のままKiCadに残る。 <sub>`tag_attributes_are_dropped_but_the_label_name_stays`</sub>
-- ハーネス境界は破線の閉じた多角形と、その名前の注記として書き出される。 <sub>`harness_becomes_dashed_polyline_with_name`</sub>
-- 注記内の引用符・バックスラッシュ・改行はエスケープされ、書き出したファイルは正しく解釈されて同じ文字列に戻る。 <sub>`strings_are_escaped_and_read_back`</sub>
-- MadakeCADが書き出した回路図の"MadakeCAD:<id>"ライブラリidは、端子台・コネクタの動的シンボルも含めそのまま同じシンボルに戻る。 <sub>`madakecad_lib_ids_resolve_directly_on_import`</sub>
-- 自分の太さを持つ破線の配線は、KiCadへその太さの破線として書き出され、読み戻しても破線・同じ太さになる。普通の配線は実線・太さなしのまま。 <sub>`a_dashed_wire_survives_a_kicad_round_trip`</sub>
-- 番号のないピンだけのブロックは、ピン名を鍵にしてKiCadへ書き出される。見出し・すき間の行と文字の高さを持つブロックは、読み戻しても同じ絵・同じピン表に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_kicad_round_trip`</sub>
-- 部分表示のブロックはKiCadへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_kicad_round_trip`</sub>
-- 渡りで線番5と6の配線がつながっていても、KiCadには5と6の両方のラベルが書き出される。 <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
-- つながっていない2本の配線がどちらも線番5のとき、KiCadにはそれぞれの配線に5のラベルが書き出される。 <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
-- ネットラベルのあるネットの線番5は書き出されないが、別のネットの線番5はラベルとして書き出される。 <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
-- 線番を描かない設定のシートでも、KiCadではネットの名前になるので、線番は書き出される。 <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
-- KiCadから読み込めない要素は、種類ごとに件数が一覧になる。 <sub>`import_counts_every_kind_it_leaves_out`</sub>
-- 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。 <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
-- すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 
 ### leader
 
@@ -1287,20 +851,6 @@
 - 盤内部品配置表は、配置比較用の複製シートの部品を重ねて載せない。 <sub>`the_placement_table_ignores_layout_comparison_copies`</sub>
 - 銘板に使う機器の説明は、配置比較用の複製シートからは取らない。 <sub>`device_descriptions_ignore_layout_comparison_copies`</sub>
 
-### panel_wiring
-
-- 盤内配線図は、盤に置いた部品ごとに、回路図でそのピンに繋がる電線を端子・線番・行き先・線色・線径で並べる。 <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
-- 盤内配線図の線色の列と図面ページには、日本語の色名が出る。 <sub>`the_panel_wiring_prints_japanese_colour_names`</sub>
-- ピンに着く区間ケーブルの分岐の配線は、空欄ではなく芯の線色とケーブルの線径で並ぶ。 <sub>`a_breakout_wire_is_listed_with_the_core_colour_and_cable_gauge`</sub>
-- 盤内配線図の図面ページは部品ごとに端子の行を描き、盤に部品が無ければ見出しだけのページになる。 <sub>`the_panel_wiring_sheet_draws_parts_or_an_empty_page`</sub>
-- ブロックの部品は、そのブロック自身の端子名と接続先が並ぶ。 <sub>`a_block_is_listed_under_its_own_pin_names`</sub>
-- 端子番号を振り直した端子台は、新しい端子番号で並ぶ。 <sub>`a_renumbered_terminal_block_is_listed_with_its_new_numbers`</sub>
-- ケーブルの芯だけでつながる部品にも、芯の行き先・線色・線径の行が出る。 <sub>`a_part_fed_only_by_a_cable_core_gets_a_row`</sub>
-- 回路図や盤の配置比較用の複製シートがあっても、同じ配線が重ねて並ばない。 <sub>`layout_copies_do_not_double_the_panel_wiring`</sub>
-- ケーブルの芯から分かれた配線が着く部品には、ケーブルの反対側の機器が行き先として並ぶ。 <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
-- 端子の両側の接続点に触れる配線は1行だけ並び、その端子自身は行き先に出ない。 <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
-- 他の部品の端子に直接重ねた端子は、その端子を行き先として並び、線番・線色・線径は空欄になる。 <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
-
 ### 部品データベース
 
 - 新規DBを開くとスキーマ作成とサンプル投入が一度だけ行われ、開き直しても再投入されない。 <sub>`open_creates_schema_and_seeds_samples_once`</sub>
@@ -1321,25 +871,6 @@
 - 旧スキーマv6のDBは開いた時点でv7へ移行され、既存データを保持したまま端子台の種別列が使えるようになり、同梱の端子台サンプルに種別が入り、端子台付属品のサンプルが足される。 <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
 - 部品DBから作る部品表の引き当て表には、登録のある型番ごとにメーカ・品名・価格・通貨・購入先が入り、登録の無い型番は入らない。 <sub>`the_bom_catalog_holds_only_registered_part_numbers`</sub>
 - 新しく作った部品DBには、種別入りの端子台サンプルと端子台付属品3種のサンプルが最初から入っている。 <sub>`a_new_database_has_terminal_kinds_and_accessory_samples`</sub>
-
-### PDF出力
-
-- PDFの文字はOSごとに日本語グリフを持つ標準書体へ割り当てる: macOS=Hiragino Sans/Menlo、Windows=Yu Gothic UI/Consolas、その他(Linux)=Noto Sans CJK JP/DejaVu Sans Mono。 <sub>`preferred_families_follow_the_operating_system`</sub>
-- PDF出力は日本語を含む正しいPDF文書(%PDF-ヘッダ)を非自明なサイズで生成する。 <sub>`sheet_to_pdf_produces_pdf_bytes`</sub>
-- PDFのページ寸法は用紙そのもの (A3横=420×297mm) になり、100%で印刷すると原寸になる。 <sub>`pdf_page_is_the_size_of_the_paper`</sub>
-- PDF一括出力のページは 表紙 → 回路図の全シート → 選択した帳票 の順に並ぶ。 <sub>`pdf_book_is_cover_then_sheets_then_reports`</sub>
-- PDF一括出力には端子接続図も入れられ、指定した順で帳票ページとして並ぶ。 <sub>`pdf_book_can_include_the_terminal_diagram`</sub>
-- 帳票を選ばなければPDF一括出力は表紙と回路図シートだけになる。 <sub>`pdf_book_without_reports_is_cover_and_sheets_only`</sub>
-- 表紙は外すことができ、その場合は回路図シートが先頭になる。 <sub>`pdf_book_can_omit_the_cover`</sub>
-- 一括出力は全ページを1つのPDF文書にまとめ、回路図がA3でも帳票ページはA4になる。 <sub>`pdf_book_merges_every_page_into_one_document`</sub>
-- シートが1枚も無いプロジェクトでも、表紙だけの正しい1ページPDFになる。 <sub>`pdf_book_of_an_empty_project_is_just_the_cover`</sub>
-- 盤レイアウトシートも一括出力に含まれ、回路図シートに続けてPDFへ入る。 <sub>`the_pdf_book_includes_the_panel_sheet`</sub>
-- 盤内部品配置表も他の帳票と同じようにPDF一括出力へ綴じられる。 <sub>`the_pdf_book_can_include_the_panel_placement_table`</sub>
-- シートのSVGへdata URIで埋め込んだPNGは、PDFに画像オブジェクトとして書き出される。 <sub>`an_embedded_png_reaches_the_pdf`</sub>
-- data URIで埋め込んだSVG画像も変換される。PDFができ、画像の無い同じページより大きい。 <sub>`an_embedded_svg_image_reaches_the_pdf`</sub>
-- ストロークフォントを選ぶと、PDF一括出力の全ページ (表紙・全シート・全種類の帳票) の文字が線で描かれ、text要素は1つも残らない。 <sub>`every_page_of_the_pdf_book_uses_the_stroke_font`</sub>
-- ストロークフォントのプロジェクトを一括出力した後でも、書体の無いプロジェクトの一括出力は単独で書いたときと1バイトも変わらない。 <sub>`the_stroke_font_of_one_book_does_not_leak_into_the_next`</sub>
-- 配置比較用の複製シートがあってもPDF一括出力のページは増えず、表紙のシート一覧・帳票の数量・各ページの内容は複製が無いときと同じになる。 <sub>`the_pdf_book_ignores_layout_comparison_copies`</sub>
 
 ### pin_groups
 
@@ -1452,13 +983,6 @@
 - 接点をすべて消したピンで、接点を指定している芯は、その接点を名指しで割当て無しと報告される (黙って普通のピンに載せない)。 <sub>`a_core_on_a_pin_without_contacts_is_reported`</sub>
 - あるシートではポートのラベルなのに、別のシートではポートの無いネットに載っているラベルは、シートが繋がらないのでプロジェクトの警告になる。 <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
 
-### raster
-
-- シートは用紙寸法×指定した1mmあたりのピクセル数の大きさのPNGになる。 <sub>`a_sheet_becomes_a_png_of_the_paper_size`</sub>
-- mm で指定した範囲で切り抜けるので、エージェントはシートの一部を拡大して見られる。 <sub>`a_region_crops_the_image`</sub>
-- 上限より大きい画像は収まるように縮め、実際に使った倍率を返す。 <sub>`a_large_image_is_scaled_down_to_the_limit`</sub>
-- 用紙の外や面積の無い範囲は断る。 <sub>`an_empty_region_is_refused`</sub>
-
 ### rating
 
 - 単位のない数は、その欄の単位の値として読み取ります。 <sub>`a_bare_number_is_in_the_expected_unit`</sub>
@@ -1553,45 +1077,6 @@
 - 相互参照を出さない設定のシートには、コイルの下の接点表も、接点の脇のコイルの所在も出ない。 <sub>`a_sheet_without_cross_references_shows_no_relay_address`</sub>
 - 相互参照を出さないシートにある接点も、他のシートの接点表には従来どおり並ぶ。 <sub>`contacts_on_a_sheet_without_cross_references_are_still_listed_elsewhere`</sub>
 - 相互参照を出さないシートの実機ブロックには、端子と未使用の接点の「—」は残り、使用中の接点の所在は空欄になる。 <sub>`a_device_block_without_cross_references_has_blank_addresses`</sub>
-
-### 帳票の図面シート化
-
-- 帳票ページはA4横で、JIS図枠・帳票名・プロジェクト名/日付/ページ番号入りの表題欄を持つ。 <sub>`report_page_has_frame_title_and_title_block`</sub>
-- 列見出しと全データ行のセルがページに描かれる。 <sub>`report_page_draws_headers_and_all_cells`</sub>
-- 行が0件でも列見出しだけのページを1枚出す。 <sub>`report_page_with_no_rows_still_shows_headers`</sub>
-- 1ページに収まらない行は次ページへ続き、各ページに列見出しを再掲してページ番号 n/N を振る。 <sub>`report_pages_split_and_repeat_headers`</sub>
-- 列幅より長いセルは途中で切られ末尾が省略記号になる(文字が列からはみ出さない)。 <sub>`report_page_truncates_cells_wider_than_the_column`</sub>
-- 列幅は指定した相対比に従い、指定が無ければ等分になる。 <sub>`report_page_column_widths_follow_ratios`</sub>
-- データ中のXML特殊文字はエスケープされ、ページは正しいSVGのままになる。 <sub>`report_page_escapes_xml_special_characters`</sub>
-- 端子台チャートのシートは帳票名に参照記号を含み、チャートのデータと同じ行を端子ごとに並べる。 <sub>`terminal_chart_sheet_matches_chart_rows`</sub>
-- 図枠付きの端子台チャートシートは、チャートと同じ行順でセルを描く。`row_order`を変えると図面シート上の行の位置そのものが動く (見出しだけ変わるのではない)。 <sub>`the_terminal_chart_sheet_draws_the_rows_in_the_chart_row_order`</sub>
-- 端子台でないエンティティのチャートシートは1ページも出ない。 <sub>`terminal_chart_sheet_is_none_for_other_entities`</sub>
-- From-To電線リストのシートはCSV帳票と同じ列・同じ行を使う。 <sub>`wire_list_sheet_matches_report_rows`</sub>
-- 部品表のシートは部品グループごとに参照記号と数量を並べる。 <sub>`bom_sheet_lists_parts_with_quantity`</sub>
-- 部品カタログを渡して部品表を書き出すと、CSVでもPDFでもカタログ由来の欄が埋まり、CSVの件数には合計行も含まれる。 <sub>`exporting_the_bom_with_a_catalog_fills_the_catalog_columns`</sub>
-- クロスリファレンス表のシートはネットごとに接続先ピンと現れるシートを並べる。 <sub>`xref_table_sheet_lists_nets_and_pins`</sub>
-- 表紙にはプロジェクト名・全シートと図番・プロジェクト全体で最新の改訂が出る。 <sub>`cover_page_shows_project_sheets_and_latest_revision`</sub>
-- 改訂が1件も無いプロジェクトの表紙は空欄ではなく「なし」と記す。 <sub>`cover_page_states_when_there_is_no_revision`</sub>
-- 帳票をCSVで書き出すと図面シートと同じ表が返り、書き出した本文の行数も分かる。 <sub>`a_csv_export_returns_the_table_and_its_row_count`</sub>
-- 対象を絞らずに端子台チャートを出すと、どの端子台の行かが分かるよう先頭列に参照記号が入る。 <sub>`a_project_wide_terminal_chart_names_the_terminal_block_in_each_row`</sub>
-- 帳票をPDFで書き出すと図枠付きの図面ページが1つのPDFにまとまり、ページ数が分かる。 <sub>`a_pdf_export_binds_the_framed_pages_into_one_file`</sub>
-- 端子接続図は図面なのでCSVでは出せず、その旨を返す。 <sub>`the_terminal_connection_diagram_has_no_csv_form`</sub>
-- 端子台ではないものを対象にすると、空のファイルを書かずにエラーになる。 <sub>`a_terminal_report_of_an_unknown_block_fails`</sub>
-- 端子台以外の帳票は端子台の指定を無視し、常にプロジェクト全体を対象にする。 <sub>`other_reports_always_cover_the_whole_project`</sub>
-- クロスリファレンス表のCSVの見出しは、図面シート版の列見出しと同じ。 <sub>`the_cross_reference_csv_has_the_same_columns_as_its_sheet`</sub>
-- PLC I/Oレポートは割付済みの点ごとに1行で、CSVでも図枠付きの図面シートでも出せる。 <sub>`the_plc_io_report_has_one_row_per_assigned_point`</sub>
-- 帳票の種類はCLI・Link APIと同じケバブケース表記でJSONへ入る。 <sub>`report_kind_json_names_match_cli_spelling`</sub>
-- 盤内部品配置表はCSVで出せる。フットプリント1つにつき1行で、アイテム番号・位置・レールが並ぶ。 <sub>`the_panel_placement_table_is_available_as_csv`</sub>
-- 盤内部品配置表は図枠付きのA4図面ページとしても出せるので、図面と一緒に綴じられる。 <sub>`the_panel_placement_table_is_available_as_a_drawing_sheet`</sub>
-- 盤シートが1枚も無いプロジェクトでも配置表は出る(列見出しだけで本文が空になる)。 <sub>`the_panel_placement_table_of_a_project_without_panels_is_empty`</sub>
-- ストロークフォントを選ぶと、どの種類の帳票ページも文字が線で描かれ、text要素は1つも残らない。 <sub>`every_report_page_uses_the_stroke_font`</sub>
-- ストロークフォントのプロジェクトの帳票を書いた後でも、書体の無いプロジェクトの帳票は単独で書いたときと1バイトも変わらない。 <sub>`the_stroke_font_of_one_project_does_not_leak_into_the_next_reports`</sub>
-- CSVで保存する帳票は先頭にBOMが付き、プログラムに渡すCSVの文字列には付かない。 <sub>`only_the_saved_csv_has_a_byte_order_mark`</sub>
-- 表紙のシート一覧に配置比較用の複製シートは出ず、複製にだけ書いた改訂は最新改訂にならない。 <sub>`the_cover_page_ignores_layout_comparison_copies`</sub>
-- 表紙のシート番号はプロジェクトの並びの番号で、途中に複製シートがあっても図面上の住所のシート番号と一致する。 <sub>`the_cover_page_keeps_the_project_sheet_numbers`</sub>
-- 選んだPLCモジュールの割付表はCSVファイルに書き出せて、読み込み直すと同じ値になる。 <sub>`an_exported_assignment_table_imports_back`</sub>
-- PLCモジュールが1つだけなら、モジュールを指定しなくても割付表を書き出せる。 <sub>`the_only_plc_module_needs_no_choice`</sub>
-- PLCモジュールが2つ以上あるのに指定せず割付表を書き出そうとすると、エラーになる。 <sub>`several_plc_modules_need_a_choice`</sub>
 
 ### 帳票 (部品表 / 電線リスト)
 
@@ -1718,57 +1203,6 @@
 - 2つの端子を重ねた位置で終わる電線は、名前順で先の端子が行き先に書かれ、行き先が複数あることを示す multi が備考に付く。 <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
 - 同じ端子を同じ位置に2回描いても行き先は1つと数えるので、備考は付かない。 <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
 - 重ねた2つの端子からラベルへ引いた電線では、その2つのどちらもラベルの先の機器とは数えない。 <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
-
-### route
-
-- 向かい合ったピンが一直線上にあるときは、1本の直線の配線でつながる。 <sub>`facing_pins_on_one_line_get_a_straight_wire`</sub>
-- 一直線上にないピンどうしは、曲がりが1回だけのL字の配線でつながる。 <sub>`pins_not_in_line_get_an_l_shaped_wire`</sub>
-- 2つのピンの間にシンボルがあるときは、外形の中を通らずに迂回する。 <sub>`the_wire_goes_around_a_symbol_in_the_way`</sub>
-- 途中に文字の注記があるときは、文字の枠を避けて迂回する。 <sub>`the_wire_goes_around_a_text_box_in_the_way`</sub>
-- ピンが壁で完全に囲まれていて届かないときは、経路なしになる。 <sub>`a_pin_that_is_walled_in_has_no_route`</sub>
-- 格子の上にないピンには、ピンの位置ぴったりから始まり格子の上で終わる短い引き出し線がつく。 <sub>`an_off_grid_pin_gets_a_lead_that_starts_exactly_at_the_pin`</sub>
-- 遠回りしている2ピンのネットは、ピンぴったりに始まり終わる、直交する1本の新しい配線に置き換わる。 <sub>`a_two_pin_net_is_replaced_by_one_orthogonal_wire`</sub>
-- 端子が3つのネットは、T字の分岐が1か所だけの木になり、分岐点にはジャンクションの点が付く。 <sub>`a_three_terminal_net_gets_one_t_and_a_junction`</sub>
-- 1点のまわりに4つの端子があっても、4本が1点で出会う十字にはならず、ジャンクション付きのT字が2か所になる。 <sub>`four_terminals_around_one_point_never_make_a_four_way_point`</sub>
-- 新しい配線は、別の部品のピンの上を通らない。通るとネットリスト上でそのピンが配線につながってしまうため。 <sub>`a_route_never_passes_over_another_nets_pin`</sub>
-- 新しい配線は、ぽつんと置かれたネットラベルの上を通らない。通るとネットリスト上でラベルが配線につながってしまうため。 <sub>`a_route_never_passes_over_a_lone_net_label`</sub>
-- 近くに描かれた2つのネットの新しい配線は、端点を共有しない。共有するとネットリスト上で1つに合体してしまうため。 <sub>`two_nets_never_share_a_wire_endpoint`</sub>
-- 他のネットを横切るしかないときは、直角に横切るだけで、つながらない。 <sub>`a_perpendicular_crossing_is_used_when_it_cannot_be_avoided`</sub>
-- 線の色がまちまちなネットは、そのまま残し、理由を知らせる。 <sub>`a_net_with_mixed_wire_colours_is_left_unchanged_with_a_reason`</sub>
-- 引き直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。 <sub>`a_rerouted_net_keeps_its_fixed_mark`</sub>
-- ケーブルの区間が使っている配線のネットは、ケーブルが配線を失わないよう、そのまま残す。 <sub>`a_net_used_by_a_cable_run_is_left_unchanged`</sub>
-- 経路が見つからないネットは、古い配線をそのまま残し、理由を知らせる。 <sub>`an_unroutable_net_keeps_its_old_wires`</sub>
-- 同じ図面に2回かけても、同じ配線が同じ順序で得られる。 <sub>`the_result_is_deterministic`</sub>
-- ネットの名前を指定すると、そのネットだけを引き直す。 <sub>`only_the_named_nets_are_rerouted`</sub>
-- ネットの名前を指定すると、配線を持つほかのネットは「選ばれていない」と知らせる。 <sub>`nets_that_are_not_named_are_reported_as_not_selected`</sub>
-- 指定したネットの名前がシートに無いときは「そのネットは無い」と知らせる。 <sub>`an_unknown_net_name_is_reported`</sub>
-- 新しい配線には、古い配線の色・線径・品番・線番・破線・太さ・長さがそのまま引き継がれる。 <sub>`new_wires_keep_the_attributes_of_the_old_wires`</sub>
-- 1つのネットが何本かの配線に引き直されたとき、元の長さは一番長い新しい配線だけが持ち、合計で二重に数えられない。 <sub>`only_the_longest_new_wire_keeps_the_old_length`</sub>
-- 何にもつながっていない配線の端があるネットは、その端が何のためか分からないので、そのまま残す。 <sub>`a_net_with_a_free_wire_end_is_left_unchanged`</sub>
-- ふつうのネットが何本あっても、引き直した後のピンのまとまりは元とまったく同じになる。 <sub>`plain_nets_keep_the_same_pin_groups`</sub>
-- ネットラベルだけでつながったネットも、ピンのまとまりは変わらず、ラベルは配線の上に残る。 <sub>`nets_joined_by_net_labels_keep_their_pins_and_labels`</sub>
-- 接地の印 (ネット名を持つシンボル) でつながったネットも、ピンのまとまりは変わらず、印は配線につながったままになる。 <sub>`nets_joined_by_ground_marks_keep_their_pins`</sub>
-- 部品を格子に並べてランダムに配線した多数の図面で、引き直した後もネットのピンのまとまりは元と同じになる。 <sub>`generated_sheets_keep_the_same_pin_groups`</sub>
-- 90度回した部品は、回したあとのピンの向きに配線を出す。下向きになったピンからは、まず下へ線が出る。 <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
-- 格子の上にないピンにも、ピンの位置ぴったりから始まる配線がつく。 <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
-- そのまま残すネットの配線は動かさず、ほかのネットはそれにつながらないように避けて引かれる。 <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
-- ピンの引き出し線が、引き直さないネットのジャンクションの上で終わってしまうときは、2つのネットはつながらず、ピンのネットはそのまま残る。 <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
-- ピンの引き出し線が、引き直さないネットの配線の端の上を通ってしまうときは、ピンのネットはそのまま残る。 <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
-- ピンの引き出し線が、後で経路が見つからず古い配線を残すことになったネットの配線に触れるときは、ピンのネットもそのまま残る。 <sub>`a_lead_never_touches_the_old_wire_of_a_net_that_keeps_its_wires`</sub>
-- 2つのネットの引き出し線が同じ格子点で終わってしまうときは、先のネットだけを引き直し、後のネットは古い配線を残すので、ネットはつながらない。 <sub>`two_leads_never_end_on_the_same_grid_point`</sub>
-- ネットラベルの引き出し線は、文字だけのラベルでも左向き・右向きのタグのラベルでも、そのラベル自身の文字の中を通らない。 <sub>`a_label_lead_does_not_run_through_its_own_text`</sub>
-- 外形のまわりのすき間が0でも、格子の線から0.008mmだけずれたピンは線の上にあるものとして扱い、新しい配線がそのピンにつながるほど近くを通らない。 <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
-- ケーブルの芯が割り当てられた配線 (定義線で描いたケーブル) は残し、ケーブルが配線を失わない。 <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
-- 注記の引き出し線が指している配線は残し、引き出し線が行き先を失わない。 <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
-- 外から守るよう渡された配線 (FreeCADのオブジェクトと対応付けた配線など) は残す。 <sub>`a_wire_in_the_protected_ids_is_kept`</sub>
-- 格子の間隔が0のときは、落ちずにエラーで断る。 <sub>`a_zero_grid_is_refused`</sub>
-- 費用が負のときは、その設定の名前を挙げてエラーで断る。 <sub>`a_negative_cost_is_refused`</sub>
-- 古い配線の長さの出所がそろっている3端子のネットは、長さの合計を一番長い新しい配線に持たせる。 <sub>`the_sum_of_the_old_lengths_goes_on_the_longest_new_wire`</sub>
-- 古い配線の長さの出所がまちまち (手入力とFreeCADの計測) なネットは、理由を付けてそのまま残す。 <sub>`a_net_with_lengths_from_different_sources_is_left_unchanged`</sub>
-- 多くのネットが壁に囲まれて経路が見つからない大きなA0の図面でも、すぐに終わり、そのネットは全て古い配線を残す。 <sub>`a_large_sheet_with_many_unroutable_nets_finishes_quickly`</sub>
-- 格子の外のピン・ネットラベル・選ばれていないネットを含む多数の生成した図面で、引き直した後もネットのピンのまとまりは元と同じで、ラベルは配線の上に残る。 <sub>`generated_sheets_with_off_grid_pins_labels_and_fixed_nets_keep_the_same_pin_groups`</sub>
-- シートの配線を集めると、単純な2つのかたまりは引き直せる単位になり、残すものは無い。 <sub>`collecting_finds_simple_clusters_as_units`</sub>
-- 端が浮いたかたまりは残され、残した記録にその配線と理由が入る。 <sub>`collecting_records_a_free_end_cluster`</sub>
 
 ### search
 
@@ -2402,35 +1836,6 @@
 - 他の部品の端子に直接重ねた端子は予備端子ではなく、重なった側にその端子が接続先として載る。電線の欄は空のまま。 <sub>`a_terminal_stacked_on_another_pin_shows_that_pin`</sub>
 - 他の部品の端子が重なっている端子は、端子台チェックで未結線 (予備端子) と報告されない。 <sub>`the_check_does_not_report_a_stacked_terminal_as_unconnected`</sub>
 
-### 端子接続図
-
-- 端子ストリップは端子1個につき1つの番号入りの箱として、端子番号の順に上から下へ縦に積まれる。 <sub>`the_strip_stacks_one_numbered_box_per_terminal`</sub>
-- 端子接続図はチャート(エディタ)と同じ並び順に従う: `row_order`でジャンパの掛かった極をまとめると、ストリップの箱もその順に積まれ、単純な端子番号順にはならない。 <sub>`the_strip_follows_the_chart_row_order_not_plain_terminal_order`</sub>
-- 盤外 (外部側) はストリップの左、盤内 (内部側) は右に描かれ、それぞれ見出しが付く。 <sub>`the_outside_is_on_the_left_and_the_inside_on_the_right`</sub>
-- 何も繋がっていない端子は、薄く塗った箱に予備の注記を付けてストリップに残る。 <sub>`a_spare_terminal_stays_in_the_strip_lightly_filled`</sub>
-- ケーブルの芯だけがつながる端子は、予備ではなく結線済みの端子として描かれる。 <sub>`a_cable_fed_terminal_is_not_drawn_as_a_spare`</sub>
-- 同じハーネスに属する電線は引出線の外端で1つのブラケットにまとめられ、ハーネス名が添えられる。 <sub>`wires_of_one_harness_are_gathered_into_a_bracket`</sub>
-- どのハーネスにも属さない電線にはブラケットが付かない。 <sub>`a_wire_without_a_harness_gets_no_bracket`</sub>
-- 隣り合う端子のサドルジャンパは、端子箱の内部側の縁に縦の連結線として描かれる。 <sub>`a_jumper_is_drawn_on_the_inside_edge_of_the_boxes`</sub>
-- 各引出線には、その電線の線色・線径sq・品番が線の下に小さく書かれる。 <sub>`each_lead_line_carries_the_wire_specification`</sub>
-- 内外をスワップした端子は、2本の電線が反対側に描かれる。ほかの端子は元の側のまま。 <sub>`a_swapped_terminal_draws_its_wires_on_the_opposite_sides`</sub>
-- 多段端子台の接続図は、各箱に段記号付きの完全な端子番号(1a,1b,2a,2b,…)を書くので、2つの段が同じ端子として描かれることはない。 <sub>`a_multilevel_terminal_block_labels_boxes_with_the_level_letter`</sub>
-- 多段端子台の接続図は段を列で表す。端子ストリップが段の数だけの列に分かれ(段aが左)、各端子の箱は自分の段の列に置かれる。 <sub>`a_multilevel_terminal_diagram_draws_each_level_as_a_column`</sub>
-- 多段端子台の接続図は、段の列それぞれの上に段記号を書くので、箱の番号を読まなくてもどの列がどの段か分かる。 <sub>`a_multilevel_terminal_diagram_heads_each_level_column_with_its_letter`</sub>
-- 同じ段の2極を繋ぐジャンパ("1a-2a")は、間に挟まる別の段の行("1b")を飛び越えるので、どの行の引出線よりも外側のレーンを通る — 間に挟まる行自身の引出線が走る帯を横切らない。 <sub>`a_same_level_jumper_that_skips_a_row_never_crosses_the_skipped_rows_lead_line`</sub>
-- 1つの極の2つの段を繋ぐジャンパ("1a-1b")は、必ず物理的に隣り合う行を繋ぐ (段はクラスタでまとまる) ので、単段の端子台と同じ、箱のすぐそばの近いレーンを使う。 <sub>`a_cross_level_jumper_between_adjacent_rows_uses_the_same_near_lane_as_single_level`</sub>
-- 段の違う2つの同段ジャンパ("1a-2a"と"1b-2b")はそれぞれ別の段の行を飛び越えるので、それぞれ専用のレーンを使う: 2つのレーンは別のXになり、どちらもどこかの行の引出線が走る帯には入らない。 <sub>`each_level_gets_its_own_distinct_jumper_lane`</sub>
-- 段ごとのジャンパレーンはどれも、ブラケットとハーネス名が入る20mmの帯の外側で、かつ印刷できる紙の内側に収まる (2段でも3段でも) ので、レーンがハーネス名の上を走ることも紙からはみ出すこともない。 <sub>`every_jumper_lane_clears_the_harness_zone_and_stays_inside_the_page`</sub>
-- 内部側の接続先表記は段レーンの帯の幅だけ短く収められるので、文字がレーンに届くことはない。単段の端子台では帯は0で、表記の幅は変わらない。 <sub>`the_inside_label_width_reserves_the_lane_band`</sub>
-- 行を飛び越える同段ジャンパがあっても、千鳥配置 (行ごとに1箱、段は列) の外部側左・内部側右は崩れない: 箱の列や引出線の向きは、ジャンパ線がどのレーンを使うかに影響されない。 <sub>`the_staggered_layout_keeps_outside_left_and_inside_right_with_skipping_jumpers`</sub>
-- 単段の端子台の接続図には段の見出しが付かない (端子の列が1本しかないため)。 <sub>`a_single_level_terminal_diagram_has_no_level_heading`</sub>
-- 1ページに収まらない端子は次のページへ続き、各ページの表題にそのページの端子の範囲が入る。 <sub>`terminals_that_do_not_fit_continue_on_the_next_page`</sub>
-- ページ表題の端子の範囲は、そのページに載る端子の最小と最大を書く。ジャンパ順のように行が端子番号順に並んでいない並べ替えでも、範囲として読める表記のままになる。 <sub>`the_page_title_range_names_the_smallest_and_largest_terminal_on_the_page`</sub>
-- 端子台1つにつき1ページが出て、端子台でないものには1ページも出ない。 <sub>`one_page_per_terminal_block_and_none_for_anything_else`</sub>
-- 端子接続図のページはA4横で、JIS図枠と、端子台の参照記号が入った表題欄を持つ。 <sub>`the_page_has_the_frame_and_a_title_block`</sub>
-- 端子接続図はterminal-diagramという名前の帳票として選べ、CLI・Link API・MCPで同じ綴りになる。 <sub>`the_terminal_diagram_is_a_report_named_terminal_diagram`</sub>
-- 端子台が1つも無いプロジェクトでも1ページは出るので、帳票が空になることはない。 <sub>`a_project_without_terminal_blocks_still_yields_one_page`</sub>
-
 ### text_style
 
 - 注記の色はどれも印刷色を持つ名前付きトークンで、既定のトークンは黒で刷られる。 <sub>`every_colour_token_has_a_print_colour`</sub>
@@ -2891,6 +2296,601 @@
 - 同じゾーンにある同じラベルの所在は、内部のidに関係なく、上から下、同じ高さなら左から右の順に並ぶ。 <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
 - 同じ参照記号の機器の所在も同じ順に並ぶ。ゾーンの列は数の大きさで、同じゾーンの中では位置で比べる。 <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
 - プロジェクト全体のネットリストでも、1つのネットのラベルの所在はゾーンの列を数の大きさで比べて並ぶ。ラベル名が複数あるネットでも同じ。 <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
+
+### arrange
+
+- 重なる区間は1つの帯にまとまり、離れた区間は別の帯のまま順に並ぶ。 <sub>`overlapping_spans_merge_into_bands`</sub>
+- 区間が無ければ帯も無い。 <sub>`an_empty_sheet_gives_no_bands`</sub>
+- 通り道より狭い空きは、2.5mm刻みで通り道の幅以上に広がる。 <sub>`narrow_gaps_widen_to_the_channel`</sub>
+- 上限より広い空きは詰まるが、上限より狭くはならない。 <sub>`wide_gaps_shrink_to_the_maximum`</sub>
+- 写像は帯の中の点を帯と一緒に動かし、帯の間の空きは順序を保ったまま伸び縮みさせる。 <sub>`the_warp_is_monotone_and_follows_bands`</sub>
+- ほぼ同じ座標は下側の中央値にそろい、離れた座標は動かない。 <sub>`nearly_aligned_keys_snap_to_the_median`</sub>
+- 1つの部品だけにつながる電源マークは、その部品の衛星になり一緒に動く。 <sub>`a_mark_wired_to_one_part_is_its_satellite`</sub>
+- 2つの部品のピンにつながるラベルは、それだけで1つの単位になる。 <sub>`a_label_between_two_symbols_is_its_own_unit`</sub>
+- 部品から3mm以内の注記は部品と一緒に動き、遠い注記はどの単位にも入らない。 <sub>`nearby_notes_join_their_part`</sub>
+- 範囲外の設定は、項目名を含むメッセージで断られる。 <sub>`bad_options_are_refused`</sub>
+- 3mmしか離れていない2つの部品は通り道の幅以上に離され、つながり方は変わらない。 <sub>`squeezed_parts_get_a_channel_and_keep_their_wiring`</sub>
+- 部品を並べ直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。 <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
+- 配線の代わりにラベルでつないだとき、短い配線には同じ線番の固定の印が残り、別の線番が固定されることはない。 <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
+- 部品の左右・上下の並び順は変わらない。 <sub>`order_is_kept_in_both_directions`</sub>
+- 同じ列で原点の差が2.5mmの部品は、同じxにそろう。 <sub>`nearly_aligned_parts_line_up`</sub>
+- ピンが重なる部品は1つの単位として動く。 <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
+- 電源マーク・タグのラベル・近くの注記は、部品と一緒に動く。 <sub>`satellites_move_with_their_part`</sub>
+- 2つの部品を囲む枠は、部品の間の空きに合わせて伸びる。 <sub>`an_enclosure_stretches_with_its_contents`</sub>
+- 並べた図面が図枠に収まらないときは計画を作らず、理由に大きさを書く。 <sub>`a_drawing_that_would_not_fit_is_refused`</sub>
+- 引けないかたまりは新しい名前のラベルでつながり、ピンのネットの分け方は変わらない。 <sub>`an_unroutable_cluster_is_joined_by_labels`</sub>
+- 代わりの名前はプロジェクトで使われている名前を避けるので、関係ないネットがつながることはない。 <sub>`fallback_names_never_join_unrelated_nets`</sub>
+- ケーブルのあるシートは断られ、計画は作られない。 <sub>`a_sheet_with_a_cable_is_refused`</sub>
+- 1つの部品から出て先が浮いている線は、形を変えずに部品と一緒に動く。 <sub>`a_free_stub_moves_with_its_part`</sub>
+- 配線と注記だけのシートでは何も変わらない。 <sub>`a_sheet_without_symbols_changes_nothing`</sub>
+- 2.5mmグリッドから外れた部品も2.5mm刻みで動き、ずれを保ったまま接続も保つ。 <sub>`off_grid_symbols_keep_their_offset_and_stay_connected`</sub>
+- 並べ直した後のシートをもう一度並べ直しても、それ以上は動かない。 <sub>`arranging_twice_does_not_move_more`</sub>
+- 配線もつながるピンの上に置いたネットラベルは、部品が動いてもそのピンの上に残り、ネットの名前は変わらない。 <sub>`a_label_on_a_wired_pin_moves_with_the_part`</sub>
+- 配線なしでピンの上に直接置いた接地の印は部品と一緒に動き、ネットの名前を保つ。 <sub>`a_ground_mark_on_a_pin_moves_with_the_part`</sub>
+- 配線の無いピンの上のネットラベルは、部品と一緒に動く。 <sub>`a_label_on_a_bare_pin_moves_with_the_part`</sub>
+- 引けないかたまりが名前の違う2つのラベルを持つときは、ネット名を挙げて断り、計画は作らない。 <sub>`an_unroutable_cluster_with_two_label_names_is_refused`</sub>
+- 引けるかたまりでも、名前の違う2つのラベルを持てば、引き直す前に断る。 <sub>`a_routable_cluster_with_two_label_names_is_refused`</sub>
+- 2つの部品がそれぞれ自分の接地の印を持つとき、同じネット名でも印はそれぞれの部品の衛星になる。 <sub>`ground_marks_of_two_parts_are_each_a_satellite`</sub>
+- 2つの部品に同じ名前のタグのラベルがあっても、それぞれ自分の部品の衛星になる。 <sub>`same_named_tags_on_two_parts_are_each_a_satellite`</sub>
+- 端が動かないかたまりは、引き直せない場合でも元の配線をそのまま残す。 <sub>`an_unmoved_cluster_keeps_its_wire`</sub>
+- 検算は、ピンのつながりが同じでも、ネットがラベルの名前を失った結果を断る。 <sub>`the_self_check_refuses_a_lost_net_name`</sub>
+- 検算が数えないのは計画が作った新しいARRの名前だけで、それ以外の名前がネットに増えれば断る。 <sub>`the_self_check_ignores_only_fresh_names`</sub>
+- 検算は、ピンの上にあったラベルがピンから離れた結果を断る。 <sub>`the_self_check_refuses_a_label_moved_off_its_pin`</sub>
+- ラベルでつなぐ短い線が他のネットの配線に触れれば断り、何にも触れなければ通す。 <sub>`a_label_stub_touching_another_wire_is_refused`</sub>
+- 表題欄の範囲は図枠テンプレートの隅に従う。左上なら図枠の左上に、表題欄の幅と高さで置く。 <sub>`the_title_block_area_follows_the_template_corner`</sub>
+- 表題欄の上に描く改訂欄の行も、避ける範囲に入る。 <sub>`the_title_block_area_includes_the_revision_rows`</sub>
+- ずれたピン・印・ラベルのある生成した図面では、並べ直しはピンのつながりと全てのネットの名前を保つか、断るかのどちらかになる。 <sub>`generated_sheets_keep_connections_and_names_or_refuse`</sub>
+- 関係のない2つの引けないかたまりは別々の新しい名前になり、ラベルで1つのネットにつながることはない。 <sub>`two_unroutable_clusters_get_different_names`</sub>
+- ラベルでつなぐかたまりは自分のラベルの名前を使い、古いラベルは置き換わる。 <sub>`the_fallback_uses_the_cluster_label_name`</sub>
+- ラベルでつなぐかたまりに接地の印があれば、その印のネット名を使い、印は図面に残る。 <sub>`the_fallback_uses_a_net_name_symbol`</sub>
+- 整列の移動で、今まで重なっていなかった2つの単位が重なるなら、その移動はしない。 <sub>`an_alignment_that_would_overlap_is_skipped`</sub>
+- 通常の空きの上限では図枠に収まらないときは、空きを通り道の幅まで詰めて並べ直す。 <sub>`a_tight_frame_reduces_the_gaps_and_fits`</sub>
+- 元の図面が表題欄を避けていたのに、並べると表題欄に掛かるときは断る。 <sub>`a_layout_into_the_title_block_is_refused`</sub>
+- 注記が指す配線や、FreeCADと対応付けた配線があれば、並べ直しはネット名を挙げて断る。 <sub>`pointed_wires_are_refused`</sub>
+- 1つのかたまりの配線の長さの出所がまちまちなら、並べ直しは断る。 <sub>`mixed_length_sources_are_refused`</sub>
+- 整列の組は整列の距離より広がらないので、近い座標が鎖のように続いても遠くへは動かさず、組を分ける。 <sub>`alignment_groups_do_not_chain`</sub>
+- 2.5mmへの丸めで2つの部品の順が入れ替わる整列はしない。 <sub>`alignment_never_swaps_order`</sub>
+- かたまりのために作る新しいラベルは、置き換えるラベルの向きと属性を引き継ぐ。 <sub>`new_labels_copy_the_old_label_style`</sub>
+- 注記が指すラベルは、かたまりをラベルでつなぐときも消さず、ネットの名前も変わらない。 <sub>`a_label_pointed_at_by_a_note_is_kept`</sub>
+- 配線を伸び縮みさせると、全ての点が列の写像で写り、曲がり角も列と一緒に動く。 <sub>`stretching_a_wire_maps_every_point_through_the_warp`</sub>
+- 端子が横へずれると、端は端子の新しい位置へ行き、隣の点も一緒にずれて直角が保たれる。 <sub>`stretching_moves_the_neighbour_point_to_keep_right_angles`</sub>
+- 2点だけの直線の配線は、端が動いて斜めになりそうなとき、中ほどで折れる。 <sub>`a_two_point_wire_that_would_turn_diagonal_gets_a_jog`</sub>
+- 伸び縮みさせた配線が他の配線と交わるなら断る (その場合はラベルでつなぐ)。 <sub>`stretching_is_refused_when_it_would_cross_another_wire`</sub>
+- 伸び縮みさせた配線が他のピンやラベルの上に乗るなら断る。 <sub>`stretching_is_refused_when_it_would_touch_a_pin_or_label`</sub>
+- 伸び縮みさせた配線は、他の部品の外形を横切れないが、自分の端子の部品の中は通ってよい。 <sub>`stretching_does_not_cross_other_symbols_except_its_own`</sub>
+- 引けないかたまりは元の配線の形のまま伸び縮みし、`kept_shape` に載る (ラベルでつながない)。 <sub>`an_unroutable_cluster_keeps_its_wire_shape`</sub>
+- 半径1mm以下の円は接続点として数え、大きな円や他の図形は数えない。 <sub>`only_small_circles_are_dot_shapes`</sub>
+- 点は配線の途中や端にあれば配線の上にあり、わきにあれば上にない。 <sub>`on_any_wire_follows_the_wire`</sub>
+- 配線の上にあった小さな円は、引き直した配線がそこを通らなくなったら消える。 <sub>`a_dot_left_off_the_redrawn_wire_is_removed`</sub>
+- 計画の後もまだ配線の上にある小さな円は残る。 <sub>`a_dot_still_on_the_wire_stays`</sub>
+- もともと配線の上になかった小さな円には手を付けない。 <sub>`a_dot_that_was_not_on_a_wire_is_left_alone`</sub>
+- 自分のラベルが無くても、同じネットの別のかたまりにラベルがあれば、そのラベルの名前でつなぎ、新しいARRの名前は使わない。 <sub>`the_fallback_uses_the_net_wide_label`</sub>
+- ラベルでつなぐかたまりにつながる接地の印は消されず、印の名前 (GND) でほかの端とつながる。 <sub>`a_ground_mark_in_a_label_joined_cluster_is_never_deleted`</sub>
+- 1つの部品にだけ配線された接地の印は、配線ごと図面に残り、部品と一緒に動く。 <sub>`a_ground_mark_wired_to_a_part_stays_with_its_wire`</sub>
+- 印のピンと同じ単位のピンを直接結ぶ配線は残し、両端には短い線を出さない。 <sub>`a_wire_between_a_mark_and_a_pin_of_its_unit_is_kept`</sub>
+- 残した配線は、端を持つ単位の移動量だけ動かした写しになる。 <sub>`a_kept_wire_is_copied_with_its_unit_movement`</sub>
+- もともと重なっている (0.5mm以内に近い) 2つの単位は、互いの位置を変えない。 <sub>`units_that_already_overlap_keep_their_relative_position`</sub>
+- 外接矩形が0.5mm以内に近づく移動は重なりとして断り、0.6mm離れるなら許す。 <sub>`closing_within_half_a_millimetre_counts_as_overlap`</sub>
+- 何も邪魔が無いと、短い線はピンの向きへまっすぐ2.5mm出て、先に選んだ名前のラベルが付く。 <sub>`a_free_pin_gets_a_straight_stub_of_2_5_mm`</sub>
+- 真っすぐな短い線がどれも他の線に当たるときは、曲げて、その線を避ける。 <sub>`a_blocked_pin_gets_a_bent_or_led_stub_that_stays_clear`</sub>
+- どの候補もゆとりの距離以内に何かが来るときは、それでも電気的に触れない最初の候補を使う。 <sub>`a_crowded_pin_takes_the_first_stub_that_does_not_touch`</sub>
+- 西向きのピンの、タグなしのラベルは、文字が自分の部品に重ならない。文字が収まる長さまで短い線を伸ばす。 <sub>`a_plain_label_on_a_west_pin_keeps_its_text_off_its_own_part`</sub>
+- 2.5 mm 離れた2つのピンのラベルは、文字が互いに重ならない。 <sub>`labels_on_neighbouring_pins_do_not_overlap_their_texts`</sub>
+- タグ付きの手本のラベルが西へ出る短い線に付くときは、旗の本体がピンと反対を向く側のタグになる。 <sub>`a_tagged_label_on_a_west_stub_gets_its_body_away_from_the_pin`</sub>
+- どの短い線にも文字の置き場が無いときは、文字を調べずに選ぶ短い線と同じものになり、ピンからつながる。 <sub>`a_boxed_in_pin_keeps_the_stub_chosen_without_the_text_check`</sub>
+- 文字の置き場のために伸ばす短い線は、そのために他の部品の外形を突き抜けない。 <sub>`a_stub_lengthened_for_its_text_does_not_run_through_another_part`</sub>
+- 文字の置き場のために伸ばす短い線は図枠の内側にとどまり、図枠からはみ出して並べ直しが断られることはない。 <sub>`a_stub_lengthened_for_its_text_stays_inside_the_frame`</sub>
+- 先に置いた短い線とその先は、次の短い線が避けるものに加わる。 <sub>`a_placed_stub_is_avoided_by_the_next`</sub>
+- 端子が全て同じ単位にあるかたまりは、単位1つのかたまりと見なす。 <sub>`single_unit_detects_clusters_inside_one_unit`</sub>
+- 部品とその部品の接地の印の間の配線は、元の形のまま部品と一緒に動き、引き直さない。 <sub>`a_wire_inside_one_unit_moves_rigidly_with_it`</sub>
+- 検算の断り文は、つながり方が変わったピンを「参照記号.ピン番号」で、前と後に分けて書く。 <sub>`the_self_check_names_the_pins_whose_net_changed`</sub>
+- 参照記号の無い部品のピンは、idの先頭の文字で書く。 <sub>`a_pin_without_a_reference_is_named_by_its_id`</sub>
+- 短い線の検査は、触れたものを書く: 他の配線・ラベル・ジャンクション・部品のピン。 <sub>`the_stub_check_names_a_touched_label_and_pin`</sub>
+- 短い線の上にジャンクションがあれば、検査は「ジャンクション」と書く。 <sub>`the_stub_check_names_a_touched_junction`</sub>
+- ピンの上のラベルが離れて別のピンの上に乗ると、断り文は離れた組と新しく重なった組を書く。 <sub>`the_self_check_names_separated_and_new_pin_contacts`</sub>
+- 引けないかたまりがあっても、引けるネットは引き直され、引けなかったかたまりは短い線とラベルでつながる。 <sub>`routing_goes_on_around_the_stubs_of_failed_clusters`</sub>
+- 伸び縮みで、動いた線分から枝の線が外れる (T字のつなぎ目が離れる) なら断り、かたまりはラベルでつなぐ。 <sub>`stretching_is_refused_when_a_t_joint_would_come_loose`</sub>
+- 伸び縮みで、線分の途中にあるピンが線から外れるなら断る。 <sub>`stretching_is_refused_when_a_mid_segment_terminal_would_come_off`</sub>
+- 伸び縮みで、ジャンクションが動いた線分から外れるなら断る。 <sub>`stretching_is_refused_when_a_junction_would_come_off`</sub>
+- 曲がり角から出る枝の線とそこのジャンクションは、曲がり角が動くと一緒に動き、かたまりはつながったまま。 <sub>`a_branch_at_a_bend_follows_the_bend`</sub>
+- 引けないかたまりで、伸び縮みさせると線の途中のピン (整列で動く部品) が外れるなら、ラベルでつなぎ、並べ直し全体は断らない。 <sub>`a_stretch_that_would_drop_a_mid_wire_pin_falls_back_to_labels`</sub>
+- 同じ回に置いたラベルの短い線と交わる経路は、次の回にその線を避けて引き直し、触れない経路はそのまま使う。 <sub>`a_route_crossed_by_a_new_stub_is_routed_again_next_round`</sub>
+- 検算は、部品を消す計画を断る (ピンの無い部品でも)。 <sub>`the_self_check_refuses_a_deleted_part`</sub>
+- 「BUS.VBUS」のようなポートの接点の名前は、代わりのラベル名に借りない (その文字のラベルは図面に無いため)。 <sub>`contact_net_names_are_not_borrowed_for_labels`</sub>
+- 点の無い配線を残す線に指定しても、止まらずに飛ばす。 <sub>`a_kept_link_without_points_is_skipped`</sub>
+- どの短い線の候補も何かに触れるときは 2.5 mm のまっすぐな線を使い、検算がそれを断る (短い線のことを挙げて)。 <sub>`a_stub_with_no_free_candidate_is_refused_by_the_stub_check`</sub>
+
+### draft
+
+- 下書きの見本の元の図のファイルを作り直す。普段は走らせず、手で動かしたときだけ作り直す。 <sub>`write_the_draft_fixture`</sub>
+- 空白だけの計画のシート名は断られる。 <sub>`a_blank_planned_name_is_refused`</sub>
+- 同じ計画のシート名が2回 (前後の空白は無視) あると断られ、その名前が文に出る。 <sub>`a_duplicate_planned_name_is_refused`</sub>
+- 見本として作った元の図は読み込めて、検証しても間違い(エラー)が1件も出ない。 <sub>`the_draft_fixture_loads_and_verifies_clean`</sub>
+- 機器の箱が持つのは、ほかのピンと結ばれているネットのピンだけで、つながりのないピンは持たない。 <sub>`a_view_carries_only_the_pins_in_use`</sub>
+- 相手のいない1本だけのネットのピンは外し、外した理由を残す。 <sub>`a_pin_on_a_one_pin_net_is_skipped_with_a_reason`</sub>
+- どの配線にもつながっていないピンも外し、「つながっていない」という理由を残す。 <sub>`a_pin_on_no_net_is_skipped_with_a_reason`</sub>
+- pins の指定があると、その機器は挙げたピンだけを持つ。 <sub>`the_pins_option_limits_a_view`</sub>
+- 描くピンが1本もない機器はシートに置かず、そのピンは外したものとして残す。 <sub>`a_unit_without_a_drawable_pin_is_dropped`</sub>
+- 機器には、並べて書いたとおりの列と行が付く。 <sub>`units_keep_their_column_and_row`</sub>
+- ブロックの機器は箱にし、ライブラリの部品(抵抗)は部品のまま置く。 <sub>`a_library_symbol_stays_a_symbol`</sub>
+- ネットの全てのピンがこのシートにあるなら、内部のネットになる。 <sub>`a_net_with_all_pins_on_the_sheet_is_internal`</sub>
+- ネットのピンの一部がほかのシートにあるなら、シートから出ていくネットになる。 <sub>`a_net_with_pins_elsewhere_is_leaving`</sub>
+- power_nets と ground_nets に挙げたネットは、電源・接地の種類になる。 <sub>`listed_power_and_ground_nets_get_their_class`</sub>
+- ground_nets を省くと、印のあるネットは全て接地になる(電源に挙げたネットは除く)。元の図が使う印の種類も覚える。 <sub>`ground_nets_default_to_nets_with_a_mark`</sub>
+- 印の付いたネットに自分のピンしかなくても、そのピンには印を描くので「使われている」として持つ。 <sub>`a_ground_pin_alone_on_its_net_is_in_use`</sub>
+- 番号付きのピンが互いの名前や別のピンの番号と同じ名前を持つブロック (PX と PX_2 がどちらも名前 PX、GND と GND_2 がどちらも GND、1 と 2 がどちらも COM) は元の図で正しく、下書きはその全ての番号と名前を保ったビューを作る。 <sub>`numbered_pins_that_share_names_are_drafted_with_their_names`</sub>
+- 番号と名前が同じピンは、同じ名前の別のピンがその機器に無ければ、これまでどおり番号なしで書かれ、ビューの見た目は変わらない。 <sub>`a_pin_named_like_its_number_alone_keeps_the_short_form`</sub>
+- 1つの機器に同じ鍵のピンが2本あるとビューに描けず、断る文は機器とピンを挙げる。 <sub>`a_real_key_collision_is_refused_naming_the_unit_and_the_pin`</sub>
+- destinations に書いた行き先は、名前を挙げたネットに付く。 <sub>`a_destination_is_kept_on_its_net`</sub>
+- 名前(ネットラベル)のあるネットは、そのラベルの名前を使う。 <sub>`a_labelled_net_keeps_its_label_name`</sub>
+- 名前のないネットは、元の図のネット全体の最初のピンで名前を決めるので、どのシートから下書きしても同じ名前になる。 <sub>`unlabelled_net_name_is_the_same_on_every_sheet`</sub>
+- ピン番号の並びは数の大きさで決める。U2.9 は U2.10 の前、U2 は U10 の前に来る。 <sub>`natural_order_puts_nine_before_ten`</sub>
+- 下書きの依頼はJSONから読め、省いた項目は既定値になり、知らない項目があれば読み込みを断る。 <sub>`a_request_reads_with_defaults_and_refuses_unknown_fields`</sub>
+- 元の図にない参照記号を挙げると断り、その参照記号を文に入れる。 <sub>`an_unknown_reference_is_refused`</sub>
+- 同じ参照記号を2回挙げると断る。 <sub>`a_reference_listed_twice_is_refused`</sub>
+- columns に空白の参照記号があると、列の番号を挙げて断る。 <sub>`a_blank_reference_is_refused`</sub>
+- 元の図で何個かのシンボルで描いたライブラリのシンボルの機器 (リレーのコイルと接点など) は、1つのシンボルとして置けないので断る。 <sub>`a_library_unit_drawn_by_several_symbols_is_refused`</sub>
+- その機器にないピンの番号を pins に挙げると断る。 <sub>`an_unknown_pin_key_is_refused`</sub>
+- columns にない参照記号を pins に挙げると断る。 <sub>`a_pins_entry_for_a_reference_not_in_columns_is_refused`</sub>
+- 元の図にないネット名は、power_nets・ground_nets・destinations のどれに書いても断り、項目名とネット名を文に入れる。 <sub>`an_unknown_net_is_refused_in_each_option`</sub>
+- 同じネットを電源と接地の両方に挙げると断る。 <sub>`a_net_in_both_power_and_ground_is_refused`</sub>
+- 開いているプロジェクトにすでにあるシート名を付けると断る。 <sub>`a_sheet_name_in_use_is_refused`</sub>
+- シート名が空(空白だけも同じ)だと断る。 <sub>`a_blank_name_is_refused`</sub>
+- 列が0個、または9個以上だと断る。 <sub>`zero_or_nine_columns_are_refused`</sub>
+- ピン間隔が 2.5 でも 5.0 でもないと断る。 <sub>`a_pitch_other_than_two_values_is_refused`</sub>
+- 開いているプロジェクトの部分表示がすでに出しているピンを使うと断り、そのピンを文に入れる。 <sub>`a_pin_already_shown_by_a_view_is_refused`</sub>
+- 同じ機器の部分表示でも、別のピンを出しているだけなら下書きを断らない。 <sub>`a_view_of_other_pins_does_not_stop_the_draft`</sub>
+- 開いているプロジェクトにすでに同じ参照記号のライブラリの部品があると断る。 <sub>`a_library_symbol_already_on_a_function_sheet_is_refused`</sub>
+- 描くピンがどの機器にも1本もないときは断る。 <sub>`no_carried_pin_is_refused`</sub>
+- 描くピンが接点をもつポートのピンだと断る。 <sub>`a_port_with_contacts_is_refused`</sub>
+- 描くピンのネットが多芯ケーブルの芯を通っていると断る。 <sub>`a_net_through_a_cable_core_is_refused`</sub>
+- 箱は、運ぶことになったピンだけを持ち、部分表示の印が付き、ピンの文字は2.2mm以上の高さになる。 <sub>`a_box_carries_only_its_pins_and_is_a_view`</sub>
+- 抵抗のようなライブラリのシンボルは箱にせず、元の参照記号・値・向きのまま同じシンボルを置く。 <sub>`a_library_symbol_is_placed_as_it_is`</sub>
+- 相手のピンがすべて左の列にあるピンは、箱の左側に出る。 <sub>`a_pin_with_peers_on_the_left_goes_left`</sub>
+- 相手のピンがすべて右の列にあるピンは、箱の右側に出る。 <sub>`a_pin_with_peers_on_the_right_goes_right`</sub>
+- 相手が左右に同じ数あるときは、左側に出る。 <sub>`a_tie_goes_left`</sub>
+- このシートに相手のいないピンは、最後の列の機器なら右側、それ以外は左側に出る。 <sub>`a_pin_with_no_peer_goes_right_only_in_the_last_column`</sub>
+- 電源のピンは左側の最初の行、接地のピンは左側の最後の行に並び、信号のピンとは1行のすき間で区切られる。 <sub>`power_pins_come_first_and_ground_pins_last_on_the_left_side`</sub>
+- 電源・接地のピンしか持たない機器も、印だけを付けた箱として描かれる。 <sub>`a_unit_with_only_power_pins_is_drawn_with_marks`</sub>
+- 2つの箱のあいだの線が交差しないように、元の順序が逆でもピンの並びを入れ替える。 <sub>`straight_connections_do_not_cross`</sub>
+- 同じ入力からは、いつも同じ配置ができる。 <sub>`the_same_request_gives_the_same_layout`</sub>
+- 電源のピンには、ネット名を値にした電源の印が付く。短い線 (その辺のいちばん広い番号に合わせた長さ) の先から、引き出しがピン間隔ぶん上へ伸びて箱から離れる向きへ曲がり、その先に印が立つ。 <sub>`each_power_pin_gets_its_own_rail_mark_named_after_the_net`</sub>
+- 接地の印は、モデルが示す元の図の印のシンボルを使う。値からネット名を取るシンボルなら、値にネット名を入れる。 <sub>`ground_uses_the_marks_symbol_of_the_source`</sub>
+- 元の図に接地の印が無いときは、ライブラリの電源の印を下向き (180度回転) にして、ネット名を値にして置く。 <sub>`ground_falls_back_to_the_library_mark`</sub>
+- 出ていくネットには札が1つだけ付き、列の順で最初のピンに下がる。このシートでも配線するネットなら、札はそのピンの短い線の先のさらに5mm先にあり、短い線の先と札のすべてが配線の端になる。 <sub>`a_leaving_net_gets_one_tag_at_the_first_pin_in_column_order`</sub>
+- 持っているピンが1本だけの出ていくネットには、タグが付くが、配線の端は作らない。 <sub>`a_leaving_net_with_one_pin_has_no_terminal`</sub>
+- 右側のピンのタグは外向き (tag_flow = out)、左側のピンのタグは本体が外側 (左) に伸びる向きで、out は付かない。 <sub>`a_tag_on_a_right_side_pin_points_outward`</sub>
+- destinations に書いた行き先は、タグの行き先の文字になる。 <sub>`a_destination_option_becomes_the_tags_destination`</sub>
+- 隣り合うピンのタグは、ピン間隔が5mmでも2.5mmでも、互いに触れない。 <sub>`tags_on_adjacent_pins_do_not_touch`</sub>
+- 札は、後から中に書かれる他のシートの名前の場所を空けておく。配線が近づかない範囲は、10文字の行き先と、開いているプロジェクトの最も長いシート名を入れた旗を含む。 <sub>`a_tag_reserves_room_for_ten_characters_and_the_longest_sheet_name`</sub>
+- 行き先の名前の集合から作る最も広い文字は、1つならその名前、2つならつないだもの、3つ以上なら広い2つに「他」を付けたものになる。 <sub>`the_widest_destination_text_follows_the_flag_rules`</sub>
+- シートが最後にどの順に並んでも、旗に書かれる文字 (シート順で最初の2つの名前と、3つ以上なら「他」) は、確保した文字 (いちばん広い2つの名前をつないだもの) より広くならない。 <sub>`the_reserved_text_covers_every_order_the_export_can_print`</sub>
+- 名前だけの計画のシートは、どの札の行き先にもなりうる。自分の名前は数えず、10文字の下限は付けない。 <sub>`name_only_entries_reserve_for_every_tag_and_the_own_name_is_left_out`</sub>
+- 項目に機器とピンを書いた計画のシートは、そのピンを載せるネットの札だけの行き先になる。ネットAは他の1枚、Bは2枚、Cはどこへも行かない。 <sub>`an_object_entry_is_a_destination_only_for_the_nets_it_carries`</sub>
+- 名前だけの項目と機器つきの項目を混ぜると、名前だけの項目は全ての札に、機器つきの項目はそのネットの札にだけ加わる。 <sub>`object_and_name_only_entries_mix`</sub>
+- すでにあるシートと同じ名前の計画の項目は、計画ではなく、そのシートのラベルがあるかで数える。 <sub>`an_entry_that_already_exists_counts_by_its_labels`</sub>
+- A4で、計画のシートを名前だけで渡すと、どの札も全部の名前の場所を空けるので幅が足りず断られる。同じシートを機器つきで渡すと、そのシートが載せるネットの札だけが場所を空けるので収まる。 <sub>`per_tag_room_lets_a_sheet_fit_that_the_worst_case_refuses`</sub>
+- 計画のシートに書いた機器が元の図に無い、またはピンがその機器に無いときは、項目を挙げて断られる。 <sub>`planned_objects_with_unknown_units_or_pins_are_refused`</sub>
+- planned_sheets の項目が名前でも {name, units, pins?} でもない (数、units の無い項目、知らない項目のある項目) と、planned_sheets と何番目の項目かを挙げた文で断られる。一覧でないものも planned_sheets を挙げて断られる。 <sub>`a_malformed_planned_entry_is_refused_naming_its_position`</sub>
+- 計画のシートは、文字列でも、機器つきの項目でも書け、1つの一覧に混ぜてよい。知らない項目のある項目は断られる。 <sub>`planned_sheets_read_both_forms_from_json`</sub>
+- 計画した名前を渡すと、いちばん広い旗が収まるように、渡さないときより1列目の位置が右になる。 <sub>`planned_names_push_the_first_column_right`</sub>
+- 変わっていても正しい計画の一覧は受け付け、何度でも同じ幅になる: 50項目、機器の無い項目 (どの札の行き先にもならない)、下書きするシート自身を名前に持つ項目 (数えない)、すでにある名前で別の機器を書いた項目 (そのシートのラベルで数える)。 <sub>`odd_planned_lists_are_accepted_and_deterministic`</sub>
+- planned_sheets の無い依頼は空の一覧として読まれ、空の一覧を明示した依頼とまったく同じ配置になる。 <sub>`a_request_without_planned_sheets_lays_out_as_before`</sub>
+- 箱の原点・ピン・短い線の先・タグは、どちらのピン間隔でも2.5mmの格子の上にある。 <sub>`every_pin_and_origin_is_on_the_grid`</sub>
+- 列は描画範囲の左から、指定した順に、通り道の最小幅以上のすき間をあけて詰めて並び、描画範囲からはみ出さない。 <sub>`columns_are_packed_from_the_left_of_the_drawing_area`</sub>
+- 新しいシートの上のものは、何も表題欄に入らない。 <sub>`nothing_enters_the_title_block`</sub>
+- 描画範囲より背の高い列は断られ、メッセージに列の番号と超えた量 (mm) が入る。 <sub>`a_column_taller_than_the_area_is_refused_with_the_excess`</sub>
+- 列のあいだに配線の通り道をあけられないときは断られ、入りきらない列の番号と超えた量 (mm) が入る。 <sub>`columns_that_leave_no_channel_are_refused`</sub>
+- 見て確かめるために、配置した見本のシートを MADAKE_DRAFT_SVG の場所へSVGで書き出す (--ignored で実行する)。 <sub>`write_the_laid_out_sheet_as_svg`</sub>
+- 下書きのシートの内部のネットは配線でつながり、機器のピンのまとまりは元の図と全く同じになる。 <sub>`an_internal_net_is_wired_and_the_sheet_netlist_matches_the_source`</sub>
+- 3本のピンをつなぐネットは、枝分かれのところに接点の丸がある木として描かれる。 <sub>`a_three_pin_net_gets_a_junction`</sub>
+- 下書きのシートには、途中で宙に浮く配線も、使うはずなのに未接続のピンも無い。 <sub>`no_wire_is_dangling_and_no_pin_in_use_is_unconnected`</sub>
+- 配線どうしは直角にしか交わらず、並んで重なることも、機器の本体を横切ることも無い。 <sub>`wires_cross_only_at_right_angles_and_stay_off_boxes`</sub>
+- 配線を引けないネットは、各ピンに短い線と同じ名前のラベルを付けてつなぐ。引きかけの線は残らず、つながりは変わらない。 <sub>`a_net_the_router_cannot_place_is_joined_by_labels`</sub>
+- 計画の数 (機器・ピン・配線したネット・印・タグ) は、シートの中身と一致する。 <sub>`the_plan_counts_match_the_sheet`</sub>
+- 同じ依頼を2回計画すると、ランダムな id を出てくる順の番号に置き換えれば、全く同じシートになる。 <sub>`planning_twice_gives_the_same_sheet`</sub>
+- シートの外へ出るネットはタグを持ち、そこへ行く配線はタグの短い線の先でちょうど止まるので、ピンとタグは1つのネットになる。 <sub>`a_leaving_net_with_two_pins_is_wired_to_its_tag`</sub>
+- 機器つきで3枚を計画すると、SIG_Aの札は他の2枚、SIG_Bは1枚、M1.1はどれも無い分の場所を空ける。3枚を下書きし終えると、書き出しと同じ行き先で描いた旗がどれも空けた場所に収まり、枠からはみ出す札も無い。 <sub>`per_net_reserves_hold_the_real_flags_of_three_drafted_sheets`</sub>
+- 計画した3枚をどの順で下書きしても (U2を1枚に載せても、pinsで2枚に分けても、1枚を名前だけで計画しても)、書き出しが描く旗はどれも、そのシートが空けた場所に収まり、検算も枠からはみ出す札を見つけない。 <sub>`every_drafting_order_keeps_each_flag_inside_its_reserve`</sub>
+- 出ていくネットをこのシートでも配線するとき、札の旗の上や脇を通る配線は無い。旗に触れるのは、札の点で止まる札自身の線だけ。ピン間隔5mmではほかの線は経路探索のすき間を空け、隣の旗どうしが0.25mmしか離れない2.5mmでも旗に触れる線は無い。 <sub>`no_wire_runs_through_or_along_a_tag_flag`</sub>
+- 札は線の行き止まりにある。札の点へ届く線はちょうど1本で、旗はほかの旗にも、機器の外形にも、印にも触れない。 <sub>`a_tag_hangs_at_a_free_end_clear_of_other_tags_boxes_and_marks`</sub>
+- 3本以上の線が会う点には必ず接点の丸がある。札への枝と相手への線がピンの短い線の先で分かれるところも同じ。 <sub>`every_point_where_three_wires_meet_has_a_junction`</sub>
+- 出ていくネットの配線を引けないときは、札のピンは札まで一直線の線でつなぎ、ほかのピンには同じ名前のラベルを付ける。ピンと札は1つのネットのままで、宙に浮く線も無い。 <sub>`a_tag_stays_joined_when_the_router_gives_up`</sub>
+- 札の中に後から書かれる他のシートの名前の場所を空けておく。長い名前のシートを先に下書きしてから2枚目を下書きしても、どちらのシートの配線も広がった旗に近づかない。 <sub>`wires_keep_clear_of_the_sheet_names_that_tags_show_later`</sub>
+- 電源・接地の印の図形と名前の文字には、その印自身の短い線を除き、どの配線も経路探索のすき間より近づかない。 <sub>`wires_keep_clear_of_marks_and_their_names`</sub>
+- 仕上がったシートでは、機器の原点・ピン・短い線の先・札・印は2.5mmの格子の上にある。1.25mmの経路の格子に乗ってよいのは、引いた配線の曲がりだけ。 <sub>`everything_but_routed_bends_is_on_the_grid`</sub>
+- 配線・札・印は図枠の内側から出ず、表題欄 (改訂欄の行を含む) にも入らない。既定の図枠の A3 と A4 でも、余白が広く表題欄の大きい図枠でも同じ。 <sub>`nothing_leaves_the_frame_or_enters_the_title_block`</sub>
+- 経路探索は、配置の段から渡された表題欄の矩形に入らない。自由に引いた配線の途中に表題欄を置き直すと、配線はそれを避けて回る。 <sub>`the_router_keeps_out_of_the_title_block_the_layout_reports`</sub>
+- 依頼に表題欄が無いとき、新しいシートの品名はシート名になり、他の欄は全て空のままになる。 <sub>`the_drawing_title_is_the_sheet_name_by_default`</sub>
+- 依頼の title_block に書いた欄は、品名も含めて既定を置き換え、書かなかった欄は既定のままになる。 <sub>`title_block_fields_in_the_request_override_the_defaults`</sub>
+- 表題欄に無い欄名を書いた依頼は断られ、その欄名が文に出る。 <sub>`an_unknown_title_block_field_is_refused`</sub>
+- 表題欄の自由な欄の名前が a-z・0-9・_ の1〜32文字でなければ、set_title_block と同じく断られ、文に title_block.fields が出る。 <sub>`a_bad_free_field_name_in_title_block_is_refused`</sub>
+- planned_sheets があると、図番は「k/n」(計画のn枚の中でこのシートが何番目か。名前は前後の空白を無視して比べ、文字列の項目でも詳しい項目でも同じ) になり、計画が1項目だけなら「1/1」になる。 <sub>`the_drawing_number_is_the_position_among_the_planned_sheets`</sub>
+- このシートの名前が計画の項目に無いときは、図番は空のままになる。 <sub>`the_drawing_number_is_left_alone_when_the_sheet_is_not_planned`</sub>
+- title_block に図番を書けば、計画の位置から決まる図番より優先され、空の図番を書いた場合も同じになる。 <sub>`a_drawing_number_in_the_request_is_not_replaced_by_the_planned_position`</sub>
+- 下書きしたシートの絵には、図枠の表題欄の中にシート名が品名として印字される。 <sub>`the_drawn_sheet_prints_its_name_inside_the_title_block`</sub>
+- 品名の欄に収まらない長いシート名は、文字を小さくして表題欄の中で終わるように印字され、短い名前はふつうの文字の大きさのままになる。 <sub>`a_long_sheet_name_is_shrunk_to_fit_the_title_block`</sub>
+- 下書きのシートは、ゴールデンファイル (id は出てくる順の番号に置き換え) と全く同じ絵になる。ファイルを作り直すときは MADAKE_UPDATE_DRAFT_GOLDEN=1 を付ける。 <sub>`a_drafted_sheet_renders_like_the_golden_file`</sub>
+
+### draft_channel_tests
+
+- 1本だけのネットは、いちばん左の位置、つまり最初のトラックに置く。 <sub>`a_single_net_takes_the_first_track`</sub>
+- 幹の範囲を両側に5mm広げても重ならない2本のネットは、1つのトラックを分け合える。 <sub>`nets_with_distant_spans_share_one_track`</sub>
+- 範囲のあいだがちょうど10mm (広げた範囲が触れるだけ) なら相乗りでき、それより近いと相乗りできない。 <sub>`spans_closer_than_ten_millimetres_do_not_share_a_track`</sub>
+- 全ての位置のうち、交差がいちばん少ない位置に置く。2本目は、2か所で交差する右ではなく、交差しない左に置く。 <sub>`the_position_with_the_fewest_crossings_wins`</sub>
+- 入れ子の範囲は交差なしで引ける。範囲がいちばん広いネットは外側のトラックに行き、どの枝も他の幹を横切らない。 <sub>`nested_spans_are_assigned_without_a_crossing`</sub>
+- 両側の同じ高さにある2つの端は1本の横線になり、トラックは要らない。 <sub>`two_terminals_at_one_height_need_no_track`</sub>
+- ネットを渡す順に関わらず結果は同じで、同じネットを2回割り当てても同じ結果になる。 <sub>`the_assignment_does_not_depend_on_the_input_order`</sub>
+- どの位置に置いても先に置いたネットに触れてしまうネットは割り当てずに残し、格子の経路探索に任せる。 <sub>`a_net_that_would_short_at_every_position_is_left_unplaced`</sub>
+- 枝が別のネットの短い線の先を通ってしまうと短絡なので、そのネットは使えない。その短い線が無ければ使える。 <sub>`a_drop_through_a_foreign_stub_end_is_refused`</sub>
+- 枝が動かない接点の丸を通る・札の枝を横切るときは使えない。別の配線の途中を直角に横切るだけなら使える。 <sub>`a_junction_or_a_tag_branch_on_the_way_is_refused_but_a_plain_crossing_is_not`</sub>
+- 別のネットの配線と頂点や線の上で触れてしまうネットは使えない。直角に交わるだけなら使える。 <sub>`a_wire_touching_an_accepted_net_is_refused`</sub>
+- 端が3つあるネットの配線は、幹1本と、端ごとに1本の枝と、3本以上の端が会う幹の点ごとの接点になる。 <sub>`a_trunk_with_three_drops_has_a_junction_at_the_middle_drop_only`</sub>
+- 縦に積んだ2つの機器のあいだの3本のネットは、別々の3本のトラックに縦の幹を1本ずつ持つ。途中の折れは無く、シートの配線は全て2点の直線になる。 <sub>`three_nets_between_stacked_units_get_three_trunks_and_no_jog`</sub>
+- トラックは2.5mm間隔で2.5mmの格子の上にあり、両側の列の張り出しから5mm以上離れている。 <sub>`tracks_are_on_the_grid_and_keep_their_distance_from_the_columns`</sub>
+- 通り道の配線の頂点は全て2.5mmの格子の上にある。 <sub>`every_vertex_of_a_channel_wire_is_on_the_grid`</sub>
+- 隣り合う2つの列の5つの機器にまたがる5ピンのネットは、幹1本と枝5本で描かれ、3本が会う枝ごとに接点の丸がある。通り道にそれ以外の線は無い。 <sub>`a_net_over_five_units_in_two_columns_is_one_trunk_with_five_drops`</sub>
+- 1つのネットの5ピンが3つの機器にあるとき (2つの機器は2ピンずつで棒になる)、幹1本と枝3本で描かれる。 <sub>`bars_count_as_one_terminal_each`</sub>
+- 両側の同じ高さにある2つの端は、短い線の先から先まで1本の横線になる。幹も接点も無い。 <sub>`terminals_at_one_height_are_one_straight_wire`</sub>
+- 2つ先の列まで届くネットは、通り道の中で同じ高さを別のネットの枝が使っていると置ける位置が無い。格子の経路探索が引き、つながりは変わらない。 <sub>`a_net_reaching_two_columns_over_whose_row_is_taken_goes_to_the_grid_router`</sub>
+- 組が2つの出ていくネットは、他のシートの名前の既定の余白があっても20mmの通り道で札を幹につける(旗は隣の列の空いた所にかかってよい)。シートに組が1つだけの出ていくネットは配線が無く、札は短い線の先に残る。 <sub>`a_tag_in_a_narrow_channel_moves_to_the_trunk_and_a_single_group_keeps_its_stub_tag`</sub>
+- 通り道の幅は10mm + トラック1本につき2.5mmで、20mm以上。トラックは必ず収まる。 <sub>`the_channel_width_follows_the_track_count`</sub>
+- 同じ依頼を2回計画すると、ランダムなidを除けば、全く同じ配線になる。 <sub>`planning_twice_gives_the_same_channel_wires`</sub>
+- 通り道の配線がふさがれたネット (ここでは幹の上に立入禁止の領域を置く) は格子の経路探索に渡され、それでもつながり、つながりは変わらない。 <sub>`a_blocked_channel_net_is_taken_by_the_grid_router`</sub>
+- 基本・棒・積んだ見本のどれでも、どちらのピン間隔でも、下書きのシートは元の図と同じつながりを持ち、札の旗・印・文字の枠・箱に触れる配線は無い。 <sub>`drafted_fixtures_keep_the_connections_and_wires_off_everything`</sub>
+- 決まった種から作った200個のでたらめな元の図のどれでも、下書きのシートは元の図と同じつながりを持ち、札の旗に触れる配線は無く、通り道のトラックは全て通り道の中で列から5mm以上離れて格子の上にある。同じ依頼を2回計画すると同じ配線になる。 <sub>`random_sources_keep_the_connections_and_every_track_inside_its_channel`</sub>
+- 格子の経路探索が引けないネットに後から付けた札のそばを通ってしまう通り道のネットは、格子の経路探索に渡される。トラックの上にはもう無いが配線はされ、旗に触れる配線は無く、つながりは変わらない。 <sub>`a_channel_net_near_a_later_fallback_tag_is_handed_to_the_grid_router`</sub>
+- 1つの通り道の入れ子の40本のネットは、1本も残さず40本のトラックに1秒よりずっと短い時間で割り当てられる。端が30個のネットは幹1本で、内側の28本の枝ごとに接点がある。 <sub>`forty_nets_and_thirty_terminals_are_assigned_quickly`</sub>
+- 同じ2本のトラックのあいだに何度も新しいトラックを開いても、トラックは1つの位置に重ならない。触れていないトラックのせいで短絡したり断られたりはしない。 <sub>`many_tracks_opened_in_one_gap_stay_apart`</sub>
+- おかしな依頼でも止まらない: 1列だけ、機器1つだけ、機器の中のジャンパだけ、全てのネットが出ていくシートは、通り道が無くても計画できる。 <sub>`odd_requests_plan_without_a_channel`</sub>
+
+### draft_check
+
+- 呼び出し側がこれから下書きする全てのシートの名前を渡すと、1列目の左の札は後から足される名前の分の場所を空けておき、どの旗も図枠からはみ出さない。 <sub>`planned_sheets_keep_every_tag_inside_the_frame`</sub>
+- 後のシートの名前を渡さないと、同じ左の札の旗は図枠の左端を越えて伸び、検算がそれを知らせる。つながりは合ったままである。 <sub>`without_planned_sheets_the_check_reports_the_flag_that_leaves_the_frame`</sub>
+- 旗のはみ出しは `ok` を変えない。`ok` はつながりが同じかどうかだけを表す。 <sub>`layout_ok_false_does_not_change_ok`</sub>
+- 既存の2枚の下書きでは、図枠の外へはみ出す札は無く、`layout_ok` は true になる。 <sub>`the_two_sheet_scenario_has_no_tag_outside_the_frame`</sub>
+- 旗が図枠の内側の左・右・上・下の縁を越える札、表題欄の中にある札は、はみ出した量 (mm) と一緒に挙がる。描画範囲の中の札は挙がらない。並びはシート順、次にネット名の自然順 (N2 は N10 より先)。 <sub>`tags_outside_are_found_on_every_side_and_in_the_title_block`</sub>
+- 枠からはみ出した札は、シートの並び順、次にネット名の自然順で並ぶ。 <sub>`tags_outside_are_sorted_by_sheet_then_net`</sub>
+- 元の図を全部合わせて写した2枚の下書きは、検算に通り、数えたネットがすべて一致する。 <sub>`a_full_set_of_drafted_sheets_passes`</sub>
+- どのシートにも描かれていないピンは、元のネットの名前つきで「足りない」と報告される。 <sub>`a_pin_on_no_sheet_is_missing`</sub>
+- 開いた図にだけあって元の図に無いピンは、「余分」と報告される。 <sub>`a_pin_the_source_does_not_have_is_extra`</sub>
+- 片方のシートでタグの名前を変えると、ネットが2つに割れる。検算は元のネットの名前と2つの組を示す。 <sub>`a_tag_renamed_on_one_sheet_splits_the_net`</sub>
+- 元では別のネットだった2本が開いた図で1本につながると、「混ざった」と報告される。 <sub>`two_source_nets_joined_by_a_wire_are_merged`</sub>
+- 無視する参照記号に挙げた機器は両側から除かれるので、描いていない機器でも「足りない」にならない。 <sub>`ignored_references_are_left_out`</sub>
+- 3枚のシートにピンがあるネットは、どのシートにもタグがあり、1本のネットとして数えられる。 <sub>`a_net_over_three_sheets_is_one_net`</sub>
+- 電源のネットの名前が別のシートでは普通のタグになっていても、同じ名前の印とタグは1本のネットになる。 <sub>`power_marks_and_tags_of_one_name_are_one_net`</sub>
+- 検算は、元の図も開いたプロジェクトも書き換えない。 <sub>`the_check_changes_nothing`</sub>
+- 一覧は自然順に並ぶ。U2 は U10 より前、ピン 9 は 10 より前。 <sub>`lists_are_in_natural_order`</sub>
+- 描いてあるのにどこにもつながっていないピンは、「足りない」ではなく「割れた」に出る。 <sub>`an_unconnected_view_pin_is_split_not_missing`</sub>
+
+### draft_look_tests
+
+- 棒・長い番号の見本の元の図のファイルを作り直す。普段は走らせず、手で動かしたときだけ作り直す。 <sub>`write_the_bars_fixture`</sub>
+- 1つの機器の3本の接地ピンは隣の行に番号順に並び、縦の棒でつながって、接地の印を1つだけ持つ。棒の下の端からピン間隔ぶん下へ伸び、箱から離れる向きへ曲がった先に印が下がる。 <sub>`three_ground_pins_of_one_unit_get_one_mark_at_the_lower_end_of_a_bar`</sub>
+- 1つの機器の2本の電源ピンは、電源の印を1つだけ持つ。印は棒の上の端からピン間隔ぶん上へ伸びて箱から離れる向きへ曲がった先に立つ。 <sub>`two_power_pins_of_one_unit_get_one_mark_at_the_upper_end_of_a_bar`</sub>
+- 棒には、3本の端が会う所 (真ん中のピンの短い線の先と、印の引き出しが出る端) に接点の丸が付き、反対の端には付かない。 <sub>`a_bar_has_a_junction_where_three_ends_meet`</sub>
+- 1つの機器の2本のピンで運ぶ信号のネットは、同じ辺の隣の行に番号順に並ぶ。 <sub>`pins_of_a_signal_group_are_in_adjacent_rows_in_key_order`</sub>
+- 1つの機器の中だけのジャンパ (同じネットの2本のピンだけ) は棒だけでつなぐ。配線は引かず、ラベルも付けないが、2本のピンは同じネットのまま。 <sub>`a_jumper_inside_one_unit_is_only_a_bar`</sub>
+- 1つの機器の2本のピンで運ぶ出ていくネットは、札が1つだけで、棒の端に下がる。配線は引かない。 <sub>`a_leaving_net_carried_by_two_pins_of_one_unit_has_one_tag_on_the_bar`</sub>
+- 2つの機器がそれぞれ棒でまとめたピンを持つネットは、2本の棒のあいだを配線1本でつなぐ。 <sub>`a_net_between_two_groups_is_one_routed_wire`</sub>
+- 棒のまとまりの配線の端は、相手のピンにいちばん近い棒の端にある。 <sub>`the_terminal_of_a_group_is_the_bar_end_nearest_to_its_peers`</sub>
+- 結果の marked は印の数であってピンの数ではない。3本の接地ピンを棒でまとめれば、接地の印は1つと数える。 <sub>`marked_counts_marks_not_pins`</sub>
+- 印は、まわりの行のピン番号・短い線・文字に重ならない。 <sub>`marks_do_not_overlap_the_rows_around_them`</sub>
+- 辺のすべてのピンの短い線は、その辺のいちばん広い番号に合わせた同じ長さになる (5mm以上、番号の幅+2.5mmを2.5mm刻みに切り上げ)。6文字の番号の辺は12.5mm、2桁の辺は7.5mm、1桁の辺は5mm。 <sub>`the_stub_length_follows_the_widest_number_of_a_side`</sub>
+- 番号が1桁のときは、短い線は今までどおり5mmのまま。 <sub>`short_numbers_keep_the_five_millimetre_stub`</sub>
+- 印・札・棒・配線のどれも、印字されたピン番号に重ならない。 <sub>`nothing_overlaps_a_printed_pin_number`</sub>
+- 配線を引けないネットは、各端の短い線の先に札 (行き先なし、旗は箱から離れる向き) を付ける。ただのラベルは使わない。 <sub>`a_failed_net_gets_tags_at_the_stub_ends`</sub>
+- 札は、同じネットがすでにある他のシートの名前を、旗に書かれるとおりにつないだ分の場所を空ける (2枚の名前と「他」)。 <sub>`a_tag_reserves_room_for_the_sheets_that_already_carry_the_net`</sub>
+- 札の旗は、行き先の文字の場所を含めて、A3でもA4でも描画範囲の中に収まる。 <sub>`every_tag_flag_stays_inside_the_drawing_area`</sub>
+- 同じネットをすでに持つ他のシートの名前まで含めると札が描画範囲の右の縁を越える依頼は、A4でもA3でも、列の番号と超えた量 (mm) を挙げて断る。 <sub>`tags_that_would_cross_the_edge_are_refused_with_column_and_excess`</sub>
+- 行き先の文字が長すぎて収まらないときも、同じ形で断る。 <sub>`a_destination_too_long_for_the_sheet_is_refused`</sub>
+- 列k+1は、列kの右の張り出しから通り道1つぶん (20mmと、10mm+トラック1本につき2.5mmの大きい方) あけて始まり、最初の列は描画範囲の左端から始まる。 <sub>`columns_are_packed_with_the_channel_rule`</sub>
+- ネットが少ないときの通り道は20mmで、列が1つだけでも描画範囲の中央ではなく左端に置く。 <sub>`a_single_column_sits_at_the_left_edge`</sub>
+- 機器の印は、その機器自身の参照記号の文字にも、下に積んだ次の機器の参照記号の文字にも触れず、すき間はピン間隔4つぶん以上ある。 <sub>`marks_keep_clear_of_the_captions_and_the_gap_stays_four_pitches`</sub>
+- シートの上の相手が全て同じ列にあるピンは右の辺に置く。ただし最後の列では左の辺に置く。 <sub>`a_pin_with_peers_only_in_its_own_column_goes_right_except_in_the_last_column`</sub>
+- 相手が混ざるときは、同じ列の相手は数えない。左に1つ・同じ列に2つの相手を持つピンは、最後の列でも左に置く。 <sub>`same_column_peers_do_not_vote_in_a_mixed_case`</sub>
+- 積んだ列の右の通り道には、その列の機器どうしをつなぐネットのトラックが入るので、幅は必要なトラックの数に従う (離れたネットは1つのトラックを分け合う)。ネットの数ではない。 <sub>`the_channel_counts_the_nets_inside_a_column`</sub>
+- 積んだ見本・基本の見本・棒の見本を下書きしても、つながりは変わらない。シートの機器のピンのまとまりは、どちらのピン間隔でも、経路をあきらめたときも、元の図と同じ。 <sub>`the_pin_groups_of_drafted_sheets_equal_the_source`</sub>
+- 札の旗 (書き出しが書く行き先を入れたもの) を横切る配線も触れる配線も無い。1つの列に積んで互いに配線した機器と2枚のシート名を持つ札の見本でも、基本の見本でも、どちらのピン間隔でも、経路をあきらめたネットがあるとき (代わりの札も障害物) でも同じ。 <sub>`no_wire_crosses_or_touches_a_tag_flag`</sub>
+- 経路をあきらめたネットの札は組の棒の上の端に下がるので、棒は札の点でしか旗に触れない。 <sub>`a_fallback_tag_hangs_at_the_upper_end_of_its_bar`</sub>
+- どの組の配線の端も、相手にいちばん近い棒の端になる。相手が全て上か同じ高さなら上の端、全て下なら下の端、上にも下にもあれば真ん中 (格子の上)。 <sub>`every_group_terminal_is_the_bar_end_nearest_to_its_peers`</sub>
+- どの印の文字も、全ての配線 (棒・短い線・印の引き出し・引いた配線) とピン番号にかからず、印どうしも触れない。電源の組でも接地の組でも、ピン間隔5.0でも2.5でも、1つの辺に電源と接地の組が2つずつあっても同じ。 <sub>`mark_texts_are_clear_of_wires_and_pin_numbers`</sub>
+- 下書きのシートでは、印字されたピン番号が箱の外形にもピン名にも触れない。6文字の番号でも、ピン間隔2.5でも同じ (箱は番号を辺の外で終わらせる)。 <sub>`no_pin_number_touches_the_box_outline_or_a_pin_name`</sub>
+- 左の列にも右の列にも相手がいるネットの、1つの機器にある2本のピンは、同じ辺の隣の行に並んで1本の棒でつながる。反対側の辺にそのネットのピンは出ない。 <sub>`pins_of_one_net_on_one_unit_share_one_side_and_one_bar`</sub>
+- 相手がほかの列にいるときは、その相手だけで決める。全て左の列なら左、全て右の列なら右に置く。 <sub>`the_side_follows_the_peers_in_other_columns`</sub>
+- 左右の両方に相手がいるときは、相手の多い側に置き、同数なら左に置く。 <sub>`the_side_with_more_peers_wins_and_a_tie_goes_left`</sub>
+- 相手が全て同じ列の機器にあるピンは右に置く。最後の列では左に置く。 <sub>`peers_only_in_the_own_column_put_the_pin_right_or_left_in_the_last_column`</sub>
+- 同じ列の相手の方が多くても、ほかの列の相手が決める。積んだ2つの機器のネットが左の列の機器にも届くなら、2つとも左の辺に置く。 <sub>`own_column_peers_do_not_vote_when_another_column_has_a_peer`</sub>
+- 1つの機器の中だけのジャンパ (ネットのピンが全てその機器にある) は従来どおりの辺に置く。左で、最後の列では右。 <sub>`a_jumper_inside_one_unit_goes_left_or_right_in_the_last_column`</sub>
+- 見て確かめるために、棒の見本を下書きしたシートを MADAKE_DRAFT_SVG の場所へSVGで書き出す (--ignored で実行する)。 <sub>`write_the_bars_sheet_as_svg`</sub>
+- 見て確かめるために、積んだ見本を2通り (積んだ列がSYの前・最後の列) に下書きしたシートを、MADAKE_DRAFT_SVG_DIR のフォルダへSVGで書き出す (--ignored で実行する)。 <sub>`write_the_stacked_sheets_as_svg`</sub>
+- 手元のファイルの依頼を順に下書きして、シートをSVGで書き出し、見て確かめる (--ignored で実行。環境変数 MADAKE_DRAFT_REQUESTS と MADAKE_DRAFT_OUT を指定する。無ければ何もしない)。 <sub>`draft_requests_from_a_file_for_looking`</sub>
+
+### draft_span_tests
+
+- 見て確かめるために、通り道の幹と札の見本を下書きしたシートを、MADAKE_DRAFT_SVG_DIR のフォルダへSVGで書き出す (--ignored で実行する)。 <sub>`write_the_span_sheets_as_svg`</sub>
+- 3つの列に端があるバスは、列1と列2のあいだの通り道に幹1本で引かれ、端ごとに1本のまっすぐな横の枝が付く。どの箱の上も配線は通らない。 <sub>`a_bus_over_three_columns_is_one_trunk_with_straight_drops`</sub>
+- 2列目の箱が枝の高さに立ちふさがるときは、バスは幹で引かれない。格子の経路探索が引き、箱の上は通らず、つながりは変わらない。 <sub>`a_box_in_the_row_of_a_drop_sends_the_bus_to_the_grid_router`</sub>
+- 端が全て、通り道より前の列の機器の右辺か、後ろの列の機器の左辺にあるネットは、その通り道の候補になる。枝は間の通り道を通り抜ける。 <sub>`a_net_is_a_candidate_for_every_channel_that_all_its_terminals_face`</sub>
+- 候補の通り道が複数あるときは、番号が小さい通り道ではなく、枝の合計がいちばん短い通り道を使う。最後の列に積んだ2つの機器は隣の通り道、最初の列に積んだ2つは、その隣の通り道を使う。 <sub>`the_channel_with_the_shortest_drops_wins`</sub>
+- 枝の合計が同じなら小さい番号の通り道を選び、外された通り道は飛ばして次の通り道を選ぶ。 <sub>`equal_lengths_take_the_lower_channel_and_an_excluded_channel_is_skipped`</sub>
+- 他の通り道を通り抜ける枝は、その通り道の幹を途中で直角に横切るだけで、幹の端には乗らない。その通り道の幅は、その通り道自身のトラックの数のままになる。 <sub>`a_drop_through_another_channel_crosses_its_trunk_at_a_right_angle`</sub>
+- 通り道のトラックの割り当てでは、その通り道を通り抜ける枝は動かない線として数える。幹の端がその枝の高さになる位置は選べない。 <sub>`a_through_drop_is_a_fixed_line_in_the_track_assignment`</sub>
+- 同じ依頼を2回計画すると配線は全く同じで、決まった配置も同じになる。 <sub>`the_bus_sheet_is_the_same_every_time`</sub>
+- 出ていくネットが隣り合う列の2つの機器を結ぶとき、幹の端に札を付けて引く。ピンに札の枝は無く、旗は何にも触れず、シートのネットリストは両方のピンと札の名前をつなぐ。 <sub>`a_tagged_net_between_two_units_has_its_tag_at_the_end_of_the_trunk`</sub>
+- 札の位置は決まった順に試す。長さは5・10・15…40mm、各長さで上の右・上の左・下の右・下の左。札が取った位置をふさぐと、より後ろの位置へだけ動き、10mmより長い位置も使われ、全部ふさぐと札は枝に残る。 <sub>`the_tag_positions_are_tried_in_a_fixed_order_over_lengths_up_to_forty_millimetres`</sub>
+- 組のいちばん下のネットでは、空いているのは下の位置なので、最初に取る位置は下の位置で、順は前へだけ進む。 <sub>`the_tag_of_a_bottom_net_takes_a_bottom_position_first`</sub>
+- 幹へ動かした札を、あとのネットは避ける。同じ2つの機器のあいだに、札付きのネット3本と普通のネット2本があっても、他のネットの配線は旗の0.5mm以内に近づかず、つながりは変わらない。 <sub>`later_nets_avoid_a_flag_that_moved_to_a_trunk`</sub>
+- 3枚の計画に完全な planned_sheets を付けてどの順に下書きしても、開いたプロジェクトの旗は全て図枠の中にあり、検算は「はみ出す札なし」で、元の図と同じつながりを返す。 <sub>`three_planned_sheets_drafted_in_every_order_keep_every_flag_inside`</sub>
+- 配線の記録は、ネットを邪魔したものを名前で挙げる。2列目の箱に枝が当たるバスは、候補の通り道が「どの高さで、どの箱に」と理由つきで外され、格子の経路探索が引いたと記録される。 <sub>`the_routing_log_names_the_box_that_blocked_a_drop`</sub>
+- 配線の記録は、試した札の位置を並べる。幅を正確に確保したときは、最初の位置が使われ、記録にそう残る。 <sub>`the_routing_log_lists_the_tag_positions_that_were_tried`</sub>
+- 通常の20mmの通り道で、他のシートの名前の既定の余白があっても、札付きのネットの札は、隣の列が空いている幹の端に付く。旗は隣の列の帯の上にかかっても、箱・文字・配線・印のどれにも触れず、つながりは変わらない。 <sub>`a_tag_in_a_narrow_channel_goes_where_the_next_column_is_empty`</sub>
+- 図枠の上の縁がふさぐ位置は飛ばされ、記録は「図枠」と名前を挙げる。札は下の位置へ行く。 <sub>`a_position_cut_by_the_frame_is_skipped_and_named`</sub>
+- 表題欄がふさぐ位置は飛ばされ、記録は「表題欄」と名前を挙げる。 <sub>`a_position_in_the_title_block_is_skipped_and_named`</sub>
+- すでに動かした札の旗の上に重なる位置は飛ばされ、記録はその札のネットの名前を挙げる。 <sub>`a_position_on_another_moved_flag_is_named_by_its_net`</sub>
+- 32の位置が全て立入禁止の領域でふさがれると、全て試し、どれも「何が邪魔か」の名前つきで外れ(「列の帯」という理由はもう無い)、札は従来どおり枝に残る。 <sub>`a_tag_with_no_free_position_lists_all_32_with_their_obstacles_and_stays_on_the_branch`</sub>
+- 既定の余白でも、幹へ動かした旗から、あとのネット(格子の経路探索が引くものも)は0.5mm以上離れる(込み入った見本で)。 <sub>`with_the_default_room_later_nets_keep_clear_of_a_moved_flag`</sub>
+- 完全な planned_sheets のある3枚の計画をどの順に下書きしても、旗は全て図枠の中で確保した幅に収まり、検算は「はみ出す札なし」で、つながりは元の図と同じ。 <sub>`planned_three_sheets_keep_every_flag_inside_the_frame_and_its_reserve`</sub>
+- 列の先頭の隙間は、その列の最初の機器をちょうどその mm だけ下げる。他の列は動かず、全てが2.5mmの格子の上に残る。 <sub>`a_spacer_at_the_start_of_a_column_moves_the_first_unit_down_by_that_many_millimetres`</sub>
+- 2つの機器のあいだの隙間は、普通のすき間に足される。後ろの機器だけが下がり、前の機器は動かない。 <sub>`a_spacer_between_two_units_moves_only_the_second_down`</sub>
+- 続く隙間は足し合わされる。10と15は、25と同じだけ機器を下げる。 <sub>`consecutive_spacers_add_up`</sub>
+- 列の末尾の隙間、2.5mmの格子に乗らない値、2.5〜200の外の値は、列の番号と項目の番号を挙げて断る。何も下書きされない。 <sub>`bad_spacers_are_refused_with_the_column_and_the_entry`</sub>
+- 参照記号でも {"gap_mm": 数} でもない項目は、依頼を読むときに、columns[c][i] と列・項目の番号を挙げて断る。 <sub>`a_malformed_column_entry_is_refused_naming_its_place`</sub>
+- 高さの断りは隙間も数える。収まる列も、隙間で描画範囲を越えれば断られる。 <sub>`the_height_refusal_counts_the_spacers`</sub>
+- 隙間の無い依頼は従来どおりに読まれ、列は参照記号だけで、計画も従来の依頼と同じになる。 <sub>`a_request_without_spacers_plans_as_before`</sub>
+- 2列目の箱が枝をふさいでいたバスは、隙間でその箱を高さからはずすと、幹1本とまっすぐな枝で引かれ、配線の記録にもそう出る。 <sub>`a_spacer_moves_the_blocking_box_out_of_the_row_and_the_bus_gets_its_trunk`</sub>
+- 8列・40個の機器・120本のネット (幹へ動く札と、3つの列をまたぐ枝を含む) のシートは、ゆとりのある時間のうちに計画でき、元の図と同じつながりで、どの旗にも配線が触れず、2回計画しても同じになる。 <sub>`a_sheet_of_eight_columns_forty_units_and_120_nets_plans_quickly_and_soundly`</sub>
+- 外した通り道のあとで作り直した配置が幅に収まらない (ネットが別の通り道を広げる) ときは、収まるシートを断らずに、1つ前の配置を使う。そこではそのネットは格子の経路探索が引いている。 <sub>`a_layout_made_again_that_does_not_fit_keeps_the_one_before_it`</sub>
+- やり直しは必ず終わる。作り物のでたらめなシートで、配置を作る回数は (ネット, 通り道) の候補の数 + 1 を越えず、どのシートもつながりを保ち、旗に配線が触れず、2回計画しても同じになる。 <sub>`the_retry_loop_ends_within_its_bound_and_random_sheets_stay_sound`</sub>
+- 外される機器 (描くピンが無い) の前の隙間は、その列の次の機器へ持ち越される。列の最後の外される機器の前の隙間は、何も下げない。 <sub>`a_spacer_before_a_dropped_unit_moves_on_to_the_next_unit`</sub>
+- planned_sheets の項目の units に隙間のオブジェクトを書くと、その項目を挙げて断る。計画のシートは参照記号だけの並びのまま。 <sub>`a_spacer_in_planned_sheets_units_is_refused`</sub>
+- 矩形が空いているかの検査は、矩形を外側の格子の線まで広げて調べるので、経路探索のすき間が周り全部で保たれる。旗の右の辺から0.3mm先にある箱は、その辺に最も近い格子の線が旗の内側にあっても、旗を「空いていない」にする。 <sub>`a_rectangle_is_not_free_when_a_box_is_within_the_clearance_of_its_edge`</sub>
+- 札のために伸ばした幹は、いちばん上の端の高さを通り抜けるので、そこに接点が付く (枝と、上下の幹の3本が会う)。伸ばした先の札の位置には付かない。 <sub>`an_extended_trunk_gets_a_junction_where_it_passes_its_end_row`</sub>
+
+### route
+
+- 向かい合ったピンが一直線上にあるときは、1本の直線の配線でつながる。 <sub>`facing_pins_on_one_line_get_a_straight_wire`</sub>
+- 一直線上にないピンどうしは、曲がりが1回だけのL字の配線でつながる。 <sub>`pins_not_in_line_get_an_l_shaped_wire`</sub>
+- 2つのピンの間にシンボルがあるときは、外形の中を通らずに迂回する。 <sub>`the_wire_goes_around_a_symbol_in_the_way`</sub>
+- 途中に文字の注記があるときは、文字の枠を避けて迂回する。 <sub>`the_wire_goes_around_a_text_box_in_the_way`</sub>
+- ピンが壁で完全に囲まれていて届かないときは、経路なしになる。 <sub>`a_pin_that_is_walled_in_has_no_route`</sub>
+- 格子の上にないピンには、ピンの位置ぴったりから始まり格子の上で終わる短い引き出し線がつく。 <sub>`an_off_grid_pin_gets_a_lead_that_starts_exactly_at_the_pin`</sub>
+- 遠回りしている2ピンのネットは、ピンぴったりに始まり終わる、直交する1本の新しい配線に置き換わる。 <sub>`a_two_pin_net_is_replaced_by_one_orthogonal_wire`</sub>
+- 端子が3つのネットは、T字の分岐が1か所だけの木になり、分岐点にはジャンクションの点が付く。 <sub>`a_three_terminal_net_gets_one_t_and_a_junction`</sub>
+- 1点のまわりに4つの端子があっても、4本が1点で出会う十字にはならず、ジャンクション付きのT字が2か所になる。 <sub>`four_terminals_around_one_point_never_make_a_four_way_point`</sub>
+- 新しい配線は、別の部品のピンの上を通らない。通るとネットリスト上でそのピンが配線につながってしまうため。 <sub>`a_route_never_passes_over_another_nets_pin`</sub>
+- 新しい配線は、ぽつんと置かれたネットラベルの上を通らない。通るとネットリスト上でラベルが配線につながってしまうため。 <sub>`a_route_never_passes_over_a_lone_net_label`</sub>
+- 近くに描かれた2つのネットの新しい配線は、端点を共有しない。共有するとネットリスト上で1つに合体してしまうため。 <sub>`two_nets_never_share_a_wire_endpoint`</sub>
+- 他のネットを横切るしかないときは、直角に横切るだけで、つながらない。 <sub>`a_perpendicular_crossing_is_used_when_it_cannot_be_avoided`</sub>
+- 線の色がまちまちなネットは、そのまま残し、理由を知らせる。 <sub>`a_net_with_mixed_wire_colours_is_left_unchanged_with_a_reason`</sub>
+- 引き直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。 <sub>`a_rerouted_net_keeps_its_fixed_mark`</sub>
+- ケーブルの区間が使っている配線のネットは、ケーブルが配線を失わないよう、そのまま残す。 <sub>`a_net_used_by_a_cable_run_is_left_unchanged`</sub>
+- 経路が見つからないネットは、古い配線をそのまま残し、理由を知らせる。 <sub>`an_unroutable_net_keeps_its_old_wires`</sub>
+- 同じ図面に2回かけても、同じ配線が同じ順序で得られる。 <sub>`the_result_is_deterministic`</sub>
+- ネットの名前を指定すると、そのネットだけを引き直す。 <sub>`only_the_named_nets_are_rerouted`</sub>
+- ネットの名前を指定すると、配線を持つほかのネットは「選ばれていない」と知らせる。 <sub>`nets_that_are_not_named_are_reported_as_not_selected`</sub>
+- 指定したネットの名前がシートに無いときは「そのネットは無い」と知らせる。 <sub>`an_unknown_net_name_is_reported`</sub>
+- 新しい配線には、古い配線の色・線径・品番・線番・破線・太さ・長さがそのまま引き継がれる。 <sub>`new_wires_keep_the_attributes_of_the_old_wires`</sub>
+- 1つのネットが何本かの配線に引き直されたとき、元の長さは一番長い新しい配線だけが持ち、合計で二重に数えられない。 <sub>`only_the_longest_new_wire_keeps_the_old_length`</sub>
+- 何にもつながっていない配線の端があるネットは、その端が何のためか分からないので、そのまま残す。 <sub>`a_net_with_a_free_wire_end_is_left_unchanged`</sub>
+- ふつうのネットが何本あっても、引き直した後のピンのまとまりは元とまったく同じになる。 <sub>`plain_nets_keep_the_same_pin_groups`</sub>
+- ネットラベルだけでつながったネットも、ピンのまとまりは変わらず、ラベルは配線の上に残る。 <sub>`nets_joined_by_net_labels_keep_their_pins_and_labels`</sub>
+- 接地の印 (ネット名を持つシンボル) でつながったネットも、ピンのまとまりは変わらず、印は配線につながったままになる。 <sub>`nets_joined_by_ground_marks_keep_their_pins`</sub>
+- 部品を格子に並べてランダムに配線した多数の図面で、引き直した後もネットのピンのまとまりは元と同じになる。 <sub>`generated_sheets_keep_the_same_pin_groups`</sub>
+- 90度回した部品は、回したあとのピンの向きに配線を出す。下向きになったピンからは、まず下へ線が出る。 <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
+- 格子の上にないピンにも、ピンの位置ぴったりから始まる配線がつく。 <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
+- そのまま残すネットの配線は動かさず、ほかのネットはそれにつながらないように避けて引かれる。 <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
+- ピンの引き出し線が、引き直さないネットのジャンクションの上で終わってしまうときは、2つのネットはつながらず、ピンのネットはそのまま残る。 <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
+- ピンの引き出し線が、引き直さないネットの配線の端の上を通ってしまうときは、ピンのネットはそのまま残る。 <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
+- ピンの引き出し線が、後で経路が見つからず古い配線を残すことになったネットの配線に触れるときは、ピンのネットもそのまま残る。 <sub>`a_lead_never_touches_the_old_wire_of_a_net_that_keeps_its_wires`</sub>
+- 2つのネットの引き出し線が同じ格子点で終わってしまうときは、先のネットだけを引き直し、後のネットは古い配線を残すので、ネットはつながらない。 <sub>`two_leads_never_end_on_the_same_grid_point`</sub>
+- ネットラベルの引き出し線は、文字だけのラベルでも左向き・右向きのタグのラベルでも、そのラベル自身の文字の中を通らない。 <sub>`a_label_lead_does_not_run_through_its_own_text`</sub>
+- 外形のまわりのすき間が0でも、格子の線から0.008mmだけずれたピンは線の上にあるものとして扱い、新しい配線がそのピンにつながるほど近くを通らない。 <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
+- ケーブルの芯が割り当てられた配線 (定義線で描いたケーブル) は残し、ケーブルが配線を失わない。 <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
+- 注記の引き出し線が指している配線は残し、引き出し線が行き先を失わない。 <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
+- 外から守るよう渡された配線 (FreeCADのオブジェクトと対応付けた配線など) は残す。 <sub>`a_wire_in_the_protected_ids_is_kept`</sub>
+- 格子の間隔が0のときは、落ちずにエラーで断る。 <sub>`a_zero_grid_is_refused`</sub>
+- 費用が負のときは、その設定の名前を挙げてエラーで断る。 <sub>`a_negative_cost_is_refused`</sub>
+- 古い配線の長さの出所がそろっている3端子のネットは、長さの合計を一番長い新しい配線に持たせる。 <sub>`the_sum_of_the_old_lengths_goes_on_the_longest_new_wire`</sub>
+- 古い配線の長さの出所がまちまち (手入力とFreeCADの計測) なネットは、理由を付けてそのまま残す。 <sub>`a_net_with_lengths_from_different_sources_is_left_unchanged`</sub>
+- 多くのネットが壁に囲まれて経路が見つからない大きなA0の図面でも、すぐに終わり、そのネットは全て古い配線を残す。 <sub>`a_large_sheet_with_many_unroutable_nets_finishes_quickly`</sub>
+- 格子の外のピン・ネットラベル・選ばれていないネットを含む多数の生成した図面で、引き直した後もネットのピンのまとまりは元と同じで、ラベルは配線の上に残る。 <sub>`generated_sheets_with_off_grid_pins_labels_and_fixed_nets_keep_the_same_pin_groups`</sub>
+- シートの配線を集めると、単純な2つのかたまりは引き直せる単位になり、残すものは無い。 <sub>`collecting_finds_simple_clusters_as_units`</sub>
+- 端が浮いたかたまりは残され、残した記録にその配線と理由が入る。 <sub>`collecting_records_a_free_end_cluster`</sub>
+
+### DXF連携 (AutoCAD Electrical / EPLAN)
+
+- 書き出したDXFはmm単位のAutoCAD 2000形式(AC1015)で、HEADER/TABLES/BLOCKS/ENTITIES/OBJECTSの各セクションと重複しないハンドルを持つ。 <sub>`export_writes_a_well_formed_ac1015_file`</sub>
+- 配線はセグメントごとに1本のLINEとしてWIRESレイヤに書かれ、Y座標はDXFの上向き座標へ反転される。 <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
+- ブロックは形ごとに別のDXFブロックになる(見本はMDK_block、他はMDK_block_<ハッシュ>)。同じ形は1つを共有し、絵も入る。ピン表を読めないブロックは見本の箱にせず報告する。 <sub>`each_block_shape_is_its_own_dxf_block`</sub>
+- DXFへ書き出したブロックの形は、ピン表をblock_pinsに戻した普通のブロックとして読み戻せる(大文字のBLOCK_PINSは残らない)。 <sub>`our_block_shapes_import_back_as_blocks_with_their_pin_table`</sub>
+- 番号を内側に描く2.5mm間隔のブロックは、DXFへ書き出して読み戻しても間隔と番号の位置を保ち、ピンの位置も変わらない。 <sub>`a_fine_block_survives_a_dxf_round_trip`</sub>
+- 図面の補助の記号 (トランジスタ・フォトカプラ・オペアンプ・TVS・電源の印・コネクタ接点) は、DXFへ書き出して読み戻すと、参照記号と値つきの同じシンボルに戻り、読み飛ばしは無い。 <sub>`drawing_aid_symbols_survive_a_dxf_round_trip`</sub>
+- 間隔と番号の属性を持たないブロックのDXF書き出しには、その2つの属性は現れない。 <sub>`a_plain_block_dxf_export_does_not_mention_pitch_or_numbers`</sub>
+- 読み戻すときにピン表が読めないブロックは、名前入りの警告つきで見本の箱になる。 <sub>`an_unreadable_block_pin_table_imports_as_the_template_with_a_warning`</sub>
+- シンボルはMDK_<symbol_id>ブロック(1回だけ定義)のINSERTになり、ミラー(X倍率-1)・TAG1/CAT/DESC1/RATING1/TERMnnの属性を持つ。 <sub>`symbols_become_block_inserts_with_attributes`</sub>
+- 線番はWIRENOレイヤ、ネットラベルはLABELS、注記はMISCに書かれ、ハーネス境界はHARNESSレイヤの閉じた破線多角形と名前になる。 <sub>`texts_and_harness_go_to_their_layers`</sub>
+- 非ASCII文字は\U+XXXXで書かれ読み込み時に戻る。MTEXTの段落区切り(\P)や書式コードも読み込みで処理する。 <sub>`unicode_is_escaped_and_decoded`</sub>
+- バックスラッシュや波かっこを含む注記は、逃がし文字なしの素のTEXTで書かれ (他のCADの表示どおり)、読み戻しても変わらない。 <sub>`plain_text_with_backslash_and_braces_is_written_as_is_and_read_back`</sub>
+- シートをDXFへ書き出して読み戻すと、用紙・シンボル(種類・位置・回転・ミラー・参照記号・型番・属性)・配線・ジャンクション・線番・ラベル・注記・ハーネス名が保たれる。 <sub>`export_then_import_round_trips_the_sheet`</sub>
+- AutoCAD Electrical流のDXFを読むと、配線レイヤ(WIRES・_MULTI_WIRE_*)の線分が配線になり、WIRENOの文字は最寄りの配線の線番になり、他の線分と未知のブロックはスキップ項目として報告され、文字はデコードされる。 <sub>`imports_acade_style_wires_and_reports_unknown_blocks`</sub>
+- 読み込みオプションで配線レイヤを明示すると、そのレイヤだけが配線になる。 <sub>`explicit_wire_layers_limit_what_becomes_a_wire`</sub>
+- 指定した配線レイヤに線分が1本も無いときは配線を1本も読まず、警告がそのDXFに実際にあるレイヤ名を挙げる(明示した絞り込みが「全ての線分を配線」に反転しない)。 <sub>`explicit_wire_layers_that_match_nothing_import_no_wire`</sub>
+- 小さい円がジャンクションになるのは配線レイヤの上だけ。全線分を配線として読む救済の下では、他社図面のピン円はスキップされ、ネットが勝手に繋がらない。 <sub>`small_circles_become_junctions_only_on_wire_layers`</sub>
+- 配線レイヤの無いDXFは全ての線分を配線として読み、その旨を警告する。近くに配線の無い線番の文字は注記になる。 <sub>`without_wire_layers_all_lines_become_wires`</sub>
+- ヘッダの図面限界 ($LIMMIN/$LIMMAX、無ければ$EXTMIN/$EXTMAX) がある図面は用紙サイズと原点をそこから決めるので、内容が隅にしか無いA3図面もA3のまま同じ座標で読める。 <sub>`header_limits_decide_the_paper_and_origin`</sub>
+- 揃え指定のあるTEXT(群72か73が0以外)は、読み捨てられる群10/20ではなく群11/21の揃え基準点に置かれる。 <sub>`justified_text_is_placed_at_its_alignment_point`</sub>
+- インチ単位のDXFはmmへ換算され、用紙サイズは図面の外形が収まる最小のA判になる。 <sub>`inch_files_are_scaled_and_paper_fits_extents`</sub>
+- 90度の倍数でない角度で置かれたブロックは0度で配置され、警告が出る。 <sub>`non_right_angle_rotation_is_rounded_with_a_warning`</sub>
+- ENTITIESセクションの無いファイルはDXFではないとして拒否され、数値でないグループコードは行番号付きの構文エラーになる。 <sub>`rejects_non_dxf_and_reports_syntax_errors`</sub>
+- シンボルブロックの図形はY反転したローカル座標で書かれ、弧は用紙座標の時計回りがDXFでは反時計回りになる分だけ角度を入れ替えて向きを保つ。 <sub>`block_graphics_are_y_flipped_and_arcs_keep_direction`</sub>
+- 図枠はFRAMEレイヤに出る: 外枠・ゾーン目盛の英字と数字・バインドを解決した表題欄のセル(図番・品名・改訂)。 <sub>`the_frame_and_title_block_go_to_the_frame_layer`</sub>
+- DXFの図枠の外枠は、辺ごとの余白に従う。 <sub>`the_dxf_border_follows_margins_per_side`</sub>
+- 図形・電線品番凡例・盤レイアウトのエンティティもそれぞれのレイヤ(SHAPES / ANNOTATION / PANEL)へ書き出され、書き出し結果の内訳が種別ごとの件数を返す。 <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
+- 回転したブロックで左右のピン番号の文字が外形より下へはみ出すとき、DESC1 の属性は外形の下ではなく、いちばん下の番号の文字よりさらに下に置く。 <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
+- シンボル定義が見つからないシンボルは、黙って消えるのではなく書き出し結果の内訳で報告される。 <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
+- 回転・ミラーしたシンボルのピンはモデルどおりの用紙座標に着地するので、書き出したDXFでもピンがそのピンへ引いた配線の端と一致し、読み戻すと同じ回転角・ミラーになる。 <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
+- 上辺にピンのあるブロックの TAG1/CAT 属性は右揃え (72 = 2) で、基準点は外形の左。上辺にピンの無いブロックは今まで通り中央揃え (72 = 1)。 <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
+- 番号のないピン・すき間と見出しの行・文字の高さを持つブロックは、DXFへ書き出して読み戻しても、同じピン表・文字の高さ・絵に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
+- 部分表示のブロックはDXFへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
+- 渡りで線番5と6の配線がつながっていても、DXFの線番レイヤには5と6の両方が書き出される。 <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
+- つながっていない2本の配線がどちらも線番5のとき、DXFにはそれぞれの配線の5が書き出される。 <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
+- 線番を描かない設定のシートをDXFに書き出すと、線番は出力されず、配線は出力される。 <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
+- 文字コードにANSI_932を指定したShift_JISのDXFは、日本語が化けずに読み込まれる。 <sub>`a_shift_jis_dxf_keeps_its_japanese_text`</sub>
+- UTF-8ではなく文字コードの指定もないDXFは、Shift_JISとして読み込まれる。 <sub>`a_dxf_without_a_code_page_falls_back_to_shift_jis`</sub>
+- DXFのヘッダに書かれた日本語以外の文字コードも使われ、欧文のアクセント付き文字が化けない。 <sub>`a_western_code_page_is_honoured`</sub>
+- 先頭にBOMが付いたUTF-8のDXFも読み込まれ、BOMは文字に混ざらない。 <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
+- UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。 <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
+
+### KiCadインポート / エクスポート
+
+- KiCadインポートは用紙サイズ・表題欄・配線・ジャンクション・ラベル(電源シンボルはネットラベル化)・テキストを変換する。 <sub>`imports_paper_title_block_and_geometry`</sub>
+- 既知のlib_idは本ライブラリへ対応付けられ(Device:R→抵抗、Conn_01x03→connector_3p)、参照記号・値・回転・ミラーが保たれる。未知のシンボルはスキップされレポートに列挙される。 <sub>`maps_symbols_and_reports_skipped`</sub>
+- kicad_sch文書でないファイルは明確なエラーで拒否される。 <sub>`rejects_non_schematic`</sub>
+- S式パーサはアトム・クォート文字列・数値・入れ子リストを読み、型付きアクセサで取り出せる。 <sub>`parses_atoms_strings_numbers_and_nesting`</sub>
+- 文字列内のエスケープ(引用符・改行)と日本語などのマルチバイト文字を正しく解釈する。 <sub>`parses_escaped_strings_and_multibyte`</sub>
+- children(name)は指定した先頭シンボルを持つ子リストをすべて列挙する。 <sub>`children_iterates_all_matches`</sub>
+- 括弧の不整合や閉じていない文字列は、位置付きの構文エラーとして報告される。 <sub>`syntax_errors_are_reported`</sub>
+- KiCad書き出しは、接地の印それぞれのピンの位置にシンボルのネット名のラベルを書くので、KiCadでも印どうしのつながりが残る。 <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
+- KiCad書き出しは、電源の印それぞれのピンの位置に値の名前のラベルを書くので、同じ値の印どうしのつながりがKiCadでも残る。値が空の印にはラベルを書かない。 <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
+- コネクタ接点は、同じ番号の左右2ピンつきで書き出され、読み戻すと参照記号と極の番号を持つ同じシンボルになり、極の番号はその後もピンの鍵のままである。 <sub>`a_connector_contact_round_trips_through_kicad`</sub>
+- KiCad書き出しの内訳は、書いた電気要素の件数と、まったく書かない種別(図形・電線品番凡例・盤レイアウト)を挙げるので、黙って落ちるものが無い。 <sub>`the_kicad_export_report_names_the_kinds_it_cannot_write`</sub>
+- シートを.kicad_schへ書き出して読み戻すと、用紙・表題欄・シンボル(種類・参照記号・型番・回転・ミラー)・配線・ジャンクション・ラベル・注記が保たれる。 <sub>`export_then_import_round_trips_the_sheet`</sub>
+- 折れ線で描いた配線は、セグメントごとに2点のKiCad wireとして書き出される。 <sub>`polyline_wires_are_split_into_segments`</sub>
+- シートで使うシンボルは図形とピンごとにlib_symbolsへ1回だけ埋め込まれ、KiCad側にライブラリが無くても開ける。 <sub>`used_symbols_are_embedded_in_lib_symbols`</sub>
+- ブロックは形ごとに別のlib_symbolになる(見本はMadakeCAD:block、他はblock_<ハッシュ>)。ピン番号つきで、塗りはKiCadの塗りになり、同じ形は1つを共有する。ピン表を読めないブロックは見本の箱にせず書けなかったものとして報告する。 <sub>`each_block_shape_is_its_own_kicad_lib_symbol`</sub>
+- 自前の形ごとのブロックlib_symbolは、スキップされずにピン表(block_pins)を保ったブロックとして読み戻せる。 <sub>`our_block_lib_symbols_import_back_as_blocks_with_their_pin_table`</sub>
+- 番号を内側に描く2.5mm間隔のブロックは、KiCadへ書き出して読み戻しても間隔と番号の位置を保ち、ピンの位置も変わらない。 <sub>`a_fine_block_survives_a_kicad_round_trip`</sub>
+- 貫通ピン (向かい合う辺に同じ番号) を持つブロックは、KiCadへ2本のピンとして書き出され、読み戻しても同じブロックに戻る。 <sub>`a_feedthrough_block_survives_a_kicad_round_trip`</sub>
+- 間隔と番号の属性を持たないブロックのKiCad書き出しには、その2つの属性は現れない。 <sub>`a_plain_block_kicad_export_does_not_mention_pitch_or_numbers`</sub>
+- 線番はそのネット上のKiCadラベルになり、KiCadでも再インポート後もネット名として残る。 <sub>`wire_numbers_become_labels`</sub>
+- ラベルのタグの属性 (向き・行き先の文字・先端の置き方) はタグそのものと同じく書き出されないが、ラベルは名前のままKiCadに残る。 <sub>`tag_attributes_are_dropped_but_the_label_name_stays`</sub>
+- ハーネス境界は破線の閉じた多角形と、その名前の注記として書き出される。 <sub>`harness_becomes_dashed_polyline_with_name`</sub>
+- 注記内の引用符・バックスラッシュ・改行はエスケープされ、書き出したファイルは正しく解釈されて同じ文字列に戻る。 <sub>`strings_are_escaped_and_read_back`</sub>
+- MadakeCADが書き出した回路図の"MadakeCAD:<id>"ライブラリidは、端子台・コネクタの動的シンボルも含めそのまま同じシンボルに戻る。 <sub>`madakecad_lib_ids_resolve_directly_on_import`</sub>
+- 自分の太さを持つ破線の配線は、KiCadへその太さの破線として書き出され、読み戻しても破線・同じ太さになる。普通の配線は実線・太さなしのまま。 <sub>`a_dashed_wire_survives_a_kicad_round_trip`</sub>
+- 番号のないピンだけのブロックは、ピン名を鍵にしてKiCadへ書き出される。見出し・すき間の行と文字の高さを持つブロックは、読み戻しても同じ絵・同じピン表に戻る。 <sub>`unnumbered_pins_and_pin_rows_survive_a_kicad_round_trip`</sub>
+- 部分表示のブロックはKiCadへ書き出して読み戻しても部分表示のままで、印の無い普通のブロックが部分表示になることはない。 <sub>`a_view_block_survives_a_kicad_round_trip`</sub>
+- 渡りで線番5と6の配線がつながっていても、KiCadには5と6の両方のラベルが書き出される。 <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
+- つながっていない2本の配線がどちらも線番5のとき、KiCadにはそれぞれの配線に5のラベルが書き出される。 <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
+- ネットラベルのあるネットの線番5は書き出されないが、別のネットの線番5はラベルとして書き出される。 <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- 線番を描かない設定のシートでも、KiCadではネットの名前になるので、線番は書き出される。 <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
+- KiCadから読み込めない要素は、種類ごとに件数が一覧になる。 <sub>`import_counts_every_kind_it_leaves_out`</sub>
+- 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。 <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
+- すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
+- 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
+
+### panel_wiring
+
+- 盤内配線図は、盤に置いた部品ごとに、回路図でそのピンに繋がる電線を端子・線番・行き先・線色・線径で並べる。 <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
+- 盤内配線図の線色の列と図面ページには、日本語の色名が出る。 <sub>`the_panel_wiring_prints_japanese_colour_names`</sub>
+- ピンに着く区間ケーブルの分岐の配線は、空欄ではなく芯の線色とケーブルの線径で並ぶ。 <sub>`a_breakout_wire_is_listed_with_the_core_colour_and_cable_gauge`</sub>
+- 盤内配線図の図面ページは部品ごとに端子の行を描き、盤に部品が無ければ見出しだけのページになる。 <sub>`the_panel_wiring_sheet_draws_parts_or_an_empty_page`</sub>
+- ブロックの部品は、そのブロック自身の端子名と接続先が並ぶ。 <sub>`a_block_is_listed_under_its_own_pin_names`</sub>
+- 端子番号を振り直した端子台は、新しい端子番号で並ぶ。 <sub>`a_renumbered_terminal_block_is_listed_with_its_new_numbers`</sub>
+- ケーブルの芯だけでつながる部品にも、芯の行き先・線色・線径の行が出る。 <sub>`a_part_fed_only_by_a_cable_core_gets_a_row`</sub>
+- 回路図や盤の配置比較用の複製シートがあっても、同じ配線が重ねて並ばない。 <sub>`layout_copies_do_not_double_the_panel_wiring`</sub>
+- ケーブルの芯から分かれた配線が着く部品には、ケーブルの反対側の機器が行き先として並ぶ。 <sub>`a_part_on_a_breakout_wire_lists_the_other_end_of_the_cable`</sub>
+- 端子の両側の接続点に触れる配線は1行だけ並び、その端子自身は行き先に出ない。 <sub>`a_wire_across_a_terminal_is_listed_once_without_the_terminal_itself`</sub>
+- 他の部品の端子に直接重ねた端子は、その端子を行き先として並び、線番・線色・線径は空欄になる。 <sub>`a_stacked_pin_is_listed_without_a_wire`</sub>
+
+### PDF出力
+
+- PDFの文字はOSごとに日本語グリフを持つ標準書体へ割り当てる: macOS=Hiragino Sans/Menlo、Windows=Yu Gothic UI/Consolas、その他(Linux)=Noto Sans CJK JP/DejaVu Sans Mono。 <sub>`preferred_families_follow_the_operating_system`</sub>
+- PDF出力は日本語を含む正しいPDF文書(%PDF-ヘッダ)を非自明なサイズで生成する。 <sub>`sheet_to_pdf_produces_pdf_bytes`</sub>
+- PDFのページ寸法は用紙そのもの (A3横=420×297mm) になり、100%で印刷すると原寸になる。 <sub>`pdf_page_is_the_size_of_the_paper`</sub>
+- PDF一括出力のページは 表紙 → 回路図の全シート → 選択した帳票 の順に並ぶ。 <sub>`pdf_book_is_cover_then_sheets_then_reports`</sub>
+- PDF一括出力には端子接続図も入れられ、指定した順で帳票ページとして並ぶ。 <sub>`pdf_book_can_include_the_terminal_diagram`</sub>
+- 帳票を選ばなければPDF一括出力は表紙と回路図シートだけになる。 <sub>`pdf_book_without_reports_is_cover_and_sheets_only`</sub>
+- 表紙は外すことができ、その場合は回路図シートが先頭になる。 <sub>`pdf_book_can_omit_the_cover`</sub>
+- 一括出力は全ページを1つのPDF文書にまとめ、回路図がA3でも帳票ページはA4になる。 <sub>`pdf_book_merges_every_page_into_one_document`</sub>
+- シートが1枚も無いプロジェクトでも、表紙だけの正しい1ページPDFになる。 <sub>`pdf_book_of_an_empty_project_is_just_the_cover`</sub>
+- 盤レイアウトシートも一括出力に含まれ、回路図シートに続けてPDFへ入る。 <sub>`the_pdf_book_includes_the_panel_sheet`</sub>
+- 盤内部品配置表も他の帳票と同じようにPDF一括出力へ綴じられる。 <sub>`the_pdf_book_can_include_the_panel_placement_table`</sub>
+- シートのSVGへdata URIで埋め込んだPNGは、PDFに画像オブジェクトとして書き出される。 <sub>`an_embedded_png_reaches_the_pdf`</sub>
+- data URIで埋め込んだSVG画像も変換される。PDFができ、画像の無い同じページより大きい。 <sub>`an_embedded_svg_image_reaches_the_pdf`</sub>
+- ストロークフォントを選ぶと、PDF一括出力の全ページ (表紙・全シート・全種類の帳票) の文字が線で描かれ、text要素は1つも残らない。 <sub>`every_page_of_the_pdf_book_uses_the_stroke_font`</sub>
+- ストロークフォントのプロジェクトを一括出力した後でも、書体の無いプロジェクトの一括出力は単独で書いたときと1バイトも変わらない。 <sub>`the_stroke_font_of_one_book_does_not_leak_into_the_next`</sub>
+- 配置比較用の複製シートがあってもPDF一括出力のページは増えず、表紙のシート一覧・帳票の数量・各ページの内容は複製が無いときと同じになる。 <sub>`the_pdf_book_ignores_layout_comparison_copies`</sub>
+- 実際のPNGファイルから読み込んだロゴを持つテンプレートで描いた図面は、その画像を含むPDFとして書き出される。 <sub>`a_loaded_logo_reaches_the_pdf`</sub>
+- 画像の拡張子を持つが画像として読めないロゴファイルがあっても、書き出しは止まらない。図面はPDFになる。 <sub>`a_broken_logo_image_does_not_stop_the_pdf_export`</sub>
+
+### raster
+
+- シートは用紙寸法×指定した1mmあたりのピクセル数の大きさのPNGになる。 <sub>`a_sheet_becomes_a_png_of_the_paper_size`</sub>
+- mm で指定した範囲で切り抜けるので、エージェントはシートの一部を拡大して見られる。 <sub>`a_region_crops_the_image`</sub>
+- 上限より大きい画像は収まるように縮め、実際に使った倍率を返す。 <sub>`a_large_image_is_scaled_down_to_the_limit`</sub>
+- 用紙の外や面積の無い範囲は断る。 <sub>`an_empty_region_is_refused`</sub>
+
+### 帳票の図面シート化
+
+- 帳票ページはA4横で、JIS図枠・帳票名・プロジェクト名/日付/ページ番号入りの表題欄を持つ。 <sub>`report_page_has_frame_title_and_title_block`</sub>
+- 列見出しと全データ行のセルがページに描かれる。 <sub>`report_page_draws_headers_and_all_cells`</sub>
+- 行が0件でも列見出しだけのページを1枚出す。 <sub>`report_page_with_no_rows_still_shows_headers`</sub>
+- 1ページに収まらない行は次ページへ続き、各ページに列見出しを再掲してページ番号 n/N を振る。 <sub>`report_pages_split_and_repeat_headers`</sub>
+- 列幅より長いセルは途中で切られ末尾が省略記号になる(文字が列からはみ出さない)。 <sub>`report_page_truncates_cells_wider_than_the_column`</sub>
+- 列幅は指定した相対比に従い、指定が無ければ等分になる。 <sub>`report_page_column_widths_follow_ratios`</sub>
+- データ中のXML特殊文字はエスケープされ、ページは正しいSVGのままになる。 <sub>`report_page_escapes_xml_special_characters`</sub>
+- 端子台チャートのシートは帳票名に参照記号を含み、チャートのデータと同じ行を端子ごとに並べる。 <sub>`terminal_chart_sheet_matches_chart_rows`</sub>
+- 図枠付きの端子台チャートシートは、チャートと同じ行順でセルを描く。`row_order`を変えると図面シート上の行の位置そのものが動く (見出しだけ変わるのではない)。 <sub>`the_terminal_chart_sheet_draws_the_rows_in_the_chart_row_order`</sub>
+- 端子台でないエンティティのチャートシートは1ページも出ない。 <sub>`terminal_chart_sheet_is_none_for_other_entities`</sub>
+- From-To電線リストのシートはCSV帳票と同じ列・同じ行を使う。 <sub>`wire_list_sheet_matches_report_rows`</sub>
+- 部品表のシートは部品グループごとに参照記号と数量を並べる。 <sub>`bom_sheet_lists_parts_with_quantity`</sub>
+- 部品カタログを渡して部品表を書き出すと、CSVでもPDFでもカタログ由来の欄が埋まり、CSVの件数には合計行も含まれる。 <sub>`exporting_the_bom_with_a_catalog_fills_the_catalog_columns`</sub>
+- クロスリファレンス表のシートはネットごとに接続先ピンと現れるシートを並べる。 <sub>`xref_table_sheet_lists_nets_and_pins`</sub>
+- 表紙にはプロジェクト名・全シートと図番・プロジェクト全体で最新の改訂が出る。 <sub>`cover_page_shows_project_sheets_and_latest_revision`</sub>
+- 改訂が1件も無いプロジェクトの表紙は空欄ではなく「なし」と記す。 <sub>`cover_page_states_when_there_is_no_revision`</sub>
+- 帳票をCSVで書き出すと図面シートと同じ表が返り、書き出した本文の行数も分かる。 <sub>`a_csv_export_returns_the_table_and_its_row_count`</sub>
+- 対象を絞らずに端子台チャートを出すと、どの端子台の行かが分かるよう先頭列に参照記号が入る。 <sub>`a_project_wide_terminal_chart_names_the_terminal_block_in_each_row`</sub>
+- 帳票をPDFで書き出すと図枠付きの図面ページが1つのPDFにまとまり、ページ数が分かる。 <sub>`a_pdf_export_binds_the_framed_pages_into_one_file`</sub>
+- 端子接続図は図面なのでCSVでは出せず、その旨を返す。 <sub>`the_terminal_connection_diagram_has_no_csv_form`</sub>
+- 端子台ではないものを対象にすると、空のファイルを書かずにエラーになる。 <sub>`a_terminal_report_of_an_unknown_block_fails`</sub>
+- 端子台以外の帳票は端子台の指定を無視し、常にプロジェクト全体を対象にする。 <sub>`other_reports_always_cover_the_whole_project`</sub>
+- クロスリファレンス表のCSVの見出しは、図面シート版の列見出しと同じ。 <sub>`the_cross_reference_csv_has_the_same_columns_as_its_sheet`</sub>
+- PLC I/Oレポートは割付済みの点ごとに1行で、CSVでも図枠付きの図面シートでも出せる。 <sub>`the_plc_io_report_has_one_row_per_assigned_point`</sub>
+- 帳票の種類はCLI・Link APIと同じケバブケース表記でJSONへ入る。 <sub>`report_kind_json_names_match_cli_spelling`</sub>
+- 盤内部品配置表はCSVで出せる。フットプリント1つにつき1行で、アイテム番号・位置・レールが並ぶ。 <sub>`the_panel_placement_table_is_available_as_csv`</sub>
+- 盤内部品配置表は図枠付きのA4図面ページとしても出せるので、図面と一緒に綴じられる。 <sub>`the_panel_placement_table_is_available_as_a_drawing_sheet`</sub>
+- 盤シートが1枚も無いプロジェクトでも配置表は出る(列見出しだけで本文が空になる)。 <sub>`the_panel_placement_table_of_a_project_without_panels_is_empty`</sub>
+- ストロークフォントを選ぶと、どの種類の帳票ページも文字が線で描かれ、text要素は1つも残らない。 <sub>`every_report_page_uses_the_stroke_font`</sub>
+- ストロークフォントのプロジェクトの帳票を書いた後でも、書体の無いプロジェクトの帳票は単独で書いたときと1バイトも変わらない。 <sub>`the_stroke_font_of_one_project_does_not_leak_into_the_next_reports`</sub>
+- CSVで保存する帳票は先頭にBOMが付き、プログラムに渡すCSVの文字列には付かない。 <sub>`only_the_saved_csv_has_a_byte_order_mark`</sub>
+- 表紙のシート一覧に配置比較用の複製シートは出ず、複製にだけ書いた改訂は最新改訂にならない。 <sub>`the_cover_page_ignores_layout_comparison_copies`</sub>
+- 表紙のシート番号はプロジェクトの並びの番号で、途中に複製シートがあっても図面上の住所のシート番号と一致する。 <sub>`the_cover_page_keeps_the_project_sheet_numbers`</sub>
+- 選んだPLCモジュールの割付表はCSVファイルに書き出せて、読み込み直すと同じ値になる。 <sub>`an_exported_assignment_table_imports_back`</sub>
+- PLCモジュールが1つだけなら、モジュールを指定しなくても割付表を書き出せる。 <sub>`the_only_plc_module_needs_no_choice`</sub>
+- PLCモジュールが2つ以上あるのに指定せず割付表を書き出そうとすると、エラーになる。 <sub>`several_plc_modules_need_a_choice`</sub>
+- ケーブル一覧は、ケーブルごとに型番・芯数・線径・長さ・配線両端の機器・使用芯/予備芯・シールド・シートを並べる。 <sub>`the_cable_list_shows_ends_used_and_spare_cores`</sub>
+
+### 端子接続図
+
+- 端子ストリップは端子1個につき1つの番号入りの箱として、端子番号の順に上から下へ縦に積まれる。 <sub>`the_strip_stacks_one_numbered_box_per_terminal`</sub>
+- 端子接続図はチャート(エディタ)と同じ並び順に従う: `row_order`でジャンパの掛かった極をまとめると、ストリップの箱もその順に積まれ、単純な端子番号順にはならない。 <sub>`the_strip_follows_the_chart_row_order_not_plain_terminal_order`</sub>
+- 盤外 (外部側) はストリップの左、盤内 (内部側) は右に描かれ、それぞれ見出しが付く。 <sub>`the_outside_is_on_the_left_and_the_inside_on_the_right`</sub>
+- 何も繋がっていない端子は、薄く塗った箱に予備の注記を付けてストリップに残る。 <sub>`a_spare_terminal_stays_in_the_strip_lightly_filled`</sub>
+- ケーブルの芯だけがつながる端子は、予備ではなく結線済みの端子として描かれる。 <sub>`a_cable_fed_terminal_is_not_drawn_as_a_spare`</sub>
+- 同じハーネスに属する電線は引出線の外端で1つのブラケットにまとめられ、ハーネス名が添えられる。 <sub>`wires_of_one_harness_are_gathered_into_a_bracket`</sub>
+- どのハーネスにも属さない電線にはブラケットが付かない。 <sub>`a_wire_without_a_harness_gets_no_bracket`</sub>
+- 隣り合う端子のサドルジャンパは、端子箱の内部側の縁に縦の連結線として描かれる。 <sub>`a_jumper_is_drawn_on_the_inside_edge_of_the_boxes`</sub>
+- 各引出線には、その電線の線色・線径sq・品番が線の下に小さく書かれる。 <sub>`each_lead_line_carries_the_wire_specification`</sub>
+- 内外をスワップした端子は、2本の電線が反対側に描かれる。ほかの端子は元の側のまま。 <sub>`a_swapped_terminal_draws_its_wires_on_the_opposite_sides`</sub>
+- 多段端子台の接続図は、各箱に段記号付きの完全な端子番号(1a,1b,2a,2b,…)を書くので、2つの段が同じ端子として描かれることはない。 <sub>`a_multilevel_terminal_block_labels_boxes_with_the_level_letter`</sub>
+- 多段端子台の接続図は段を列で表す。端子ストリップが段の数だけの列に分かれ(段aが左)、各端子の箱は自分の段の列に置かれる。 <sub>`a_multilevel_terminal_diagram_draws_each_level_as_a_column`</sub>
+- 多段端子台の接続図は、段の列それぞれの上に段記号を書くので、箱の番号を読まなくてもどの列がどの段か分かる。 <sub>`a_multilevel_terminal_diagram_heads_each_level_column_with_its_letter`</sub>
+- 同じ段の2極を繋ぐジャンパ("1a-2a")は、間に挟まる別の段の行("1b")を飛び越えるので、どの行の引出線よりも外側のレーンを通る — 間に挟まる行自身の引出線が走る帯を横切らない。 <sub>`a_same_level_jumper_that_skips_a_row_never_crosses_the_skipped_rows_lead_line`</sub>
+- 1つの極の2つの段を繋ぐジャンパ("1a-1b")は、必ず物理的に隣り合う行を繋ぐ (段はクラスタでまとまる) ので、単段の端子台と同じ、箱のすぐそばの近いレーンを使う。 <sub>`a_cross_level_jumper_between_adjacent_rows_uses_the_same_near_lane_as_single_level`</sub>
+- 段の違う2つの同段ジャンパ("1a-2a"と"1b-2b")はそれぞれ別の段の行を飛び越えるので、それぞれ専用のレーンを使う: 2つのレーンは別のXになり、どちらもどこかの行の引出線が走る帯には入らない。 <sub>`each_level_gets_its_own_distinct_jumper_lane`</sub>
+- 段ごとのジャンパレーンはどれも、ブラケットとハーネス名が入る20mmの帯の外側で、かつ印刷できる紙の内側に収まる (2段でも3段でも) ので、レーンがハーネス名の上を走ることも紙からはみ出すこともない。 <sub>`every_jumper_lane_clears_the_harness_zone_and_stays_inside_the_page`</sub>
+- 内部側の接続先表記は段レーンの帯の幅だけ短く収められるので、文字がレーンに届くことはない。単段の端子台では帯は0で、表記の幅は変わらない。 <sub>`the_inside_label_width_reserves_the_lane_band`</sub>
+- 行を飛び越える同段ジャンパがあっても、千鳥配置 (行ごとに1箱、段は列) の外部側左・内部側右は崩れない: 箱の列や引出線の向きは、ジャンパ線がどのレーンを使うかに影響されない。 <sub>`the_staggered_layout_keeps_outside_left_and_inside_right_with_skipping_jumpers`</sub>
+- 単段の端子台の接続図には段の見出しが付かない (端子の列が1本しかないため)。 <sub>`a_single_level_terminal_diagram_has_no_level_heading`</sub>
+- 1ページに収まらない端子は次のページへ続き、各ページの表題にそのページの端子の範囲が入る。 <sub>`terminals_that_do_not_fit_continue_on_the_next_page`</sub>
+- ページ表題の端子の範囲は、そのページに載る端子の最小と最大を書く。ジャンパ順のように行が端子番号順に並んでいない並べ替えでも、範囲として読める表記のままになる。 <sub>`the_page_title_range_names_the_smallest_and_largest_terminal_on_the_page`</sub>
+- 端子台1つにつき1ページが出て、端子台でないものには1ページも出ない。 <sub>`one_page_per_terminal_block_and_none_for_anything_else`</sub>
+- 端子接続図のページはA4横で、JIS図枠と、端子台の参照記号が入った表題欄を持つ。 <sub>`the_page_has_the_frame_and_a_title_block`</sub>
+- 端子接続図はterminal-diagramという名前の帳票として選べ、CLI・Link API・MCPで同じ綴りになる。 <sub>`the_terminal_diagram_is_a_report_named_terminal_diagram`</sub>
+- 端子台が1つも無いプロジェクトでも1ページは出るので、帳票が空になることはない。 <sub>`a_project_without_terminal_blocks_still_yields_one_page`</sub>
 
 
 ## 自動化API (MCP / REST)

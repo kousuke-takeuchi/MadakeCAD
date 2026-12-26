@@ -1,5 +1,5 @@
 // 2D盤レイアウト (M4仕様 §8) の幾何計算。
-// Rust側 madake-core/src/panel.rs と同じ数式で、画面とSVG/PDF出力の見た目を一致させる:
+// Rust側 madake-base/src/panel.rs と同じ数式で、画面とSVG/PDF出力の見た目を一致させる:
 //   - 盤外形の内側に PLATE_INSET だけ入ったところが取付板
 //   - DINレールは取付線 (y) を中心とした高さ DIN_RAIL_H の帯
 //   - ダクトは用紙座標に固定した45度の斜線 (DUCT_HATCH_PITCH間隔) で埋める

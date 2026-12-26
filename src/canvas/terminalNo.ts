@@ -1,4 +1,4 @@
-// 端子番号の読み取りと端子の印の寸法。Rust側 madake-core/src/symbol.rs の
+// 端子番号の読み取りと端子の印の寸法。Rust側 madake-base/src/symbol.rs の
 // parse_terminal_no / TERMINAL_MARK_R / TERMINAL_NUMBER_HEIGHT と同一。
 //
 // **何もimportしない葉モジュール**にしてあるのは循環importを防ぐため

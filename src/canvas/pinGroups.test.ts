@@ -1,4 +1,4 @@
-// Rust側 madake-core/src/pin_groups.rs の parse_pin_groups / pin_group_bracket と
+// Rust側 madake-base/src/pin_groups.rs の parse_pin_groups / pin_group_bracket と
 // 同一ルールを検証する (parityテスト)。
 import { describe, expect, it } from "vitest";
 

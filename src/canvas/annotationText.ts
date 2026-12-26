@@ -1,4 +1,4 @@
-// シートごとの注記文字高 (G20)。Rust側 madake-core/src/model.rs の
+// シートごとの注記文字高 (G20)。Rust側 madake-base/src/model.rs の
 // Sheet::annotation_text_mm / annotation_scale と同一ルール。
 //
 // 配線注記・線番・ネットタグは「図面規格」としてシート単位で大きさを決める。

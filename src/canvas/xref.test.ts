@@ -1,5 +1,5 @@
 // シート間クロスリファレンスの仕様 (docs/internal/specs/m2-drawing-parity.md §4)。
-// Rust側 madake-core/src/xref.rs と同一ルール。
+// Rust側 madake-base/src/xref.rs と同一ルール。
 import { describe, expect, it } from "vitest";
 
 import type { Entity, NetLabel, Project, Sheet, SymbolInstance } from "../ipc";

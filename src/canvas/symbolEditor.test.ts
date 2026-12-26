@@ -1,7 +1,7 @@
 // シンボルエディタのキャンバス幾何と保存前チェックの仕様テスト
 // (M4仕様 §7、.pen「M4デザイン - シンボルエディタ」)。
 //
-// 検証のコードはRust側 madake-core/src/symbol_library.rs の `code` と同じ文字列を使う
+// 検証のコードはRust側 madake-base/src/symbol_library.rs の `code` と同じ文字列を使う
 // (エディタが出す指摘と、保存が拒否される理由がずれないようにするため)。
 import { describe, expect, it } from "vitest";
 

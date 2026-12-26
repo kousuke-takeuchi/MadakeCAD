@@ -1,4 +1,4 @@
-// ピングループ括弧 (G8)。Rust側 madake-core/src/pin_groups.rs と同一ジオメトリの双子。
+// ピングループ括弧 (G8)。Rust側 madake-base/src/pin_groups.rs と同一ジオメトリの双子。
 //
 // SymbolInstance.attrs["pin_groups"] = カンマ区切りの「範囲:名前」(例 "1-4:電源,5-8:信号")
 // を解析し、範囲の最初から最後のピンにかけて角括弧を描く (縦書きの近似として、名前は

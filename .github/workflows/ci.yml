@@ -41,7 +41,7 @@ jobs:
       # run in the macOS leg of `rust-cross`, and the `bundle` job compiles it on all three platforms
       - name: cargo test
         working-directory: src-tauri
-        run: cargo test -p madake-core -p madake-mcp -p madake-agent -p madake-cli
+        run: cargo test -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-mcp -p madake-agent -p madake-cli
 
   rust-cross:
     name: Rust tests (${{ matrix.os }})
@@ -55,11 +55,11 @@ jobs:
           # Tauri shell (madake-cad): no system packages are needed for it there. Its build
           # script reads the built frontend, hence the Node steps (`shell: true`)
           - os: macos-latest
-            packages: -p madake-core -p madake-mcp -p madake-agent -p madake-cli -p madake-cad
+            packages: -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-mcp -p madake-agent -p madake-cli -p madake-cad
             shell: true
           # Windows runs the OS-independent crates (no bash for the agent fakes)
           - os: windows-latest
-            packages: -p madake-core -p madake-cli
+            packages: -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-cli
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -152,6 +152,8 @@ jobs:
       # text, so the result cannot differ per OS — and running it on Windows would compare
       # against CRLF-checked-out files and fail for a reason that is not a spec problem.
       - run: python3 scripts/gen_spec.py --check
+      # madake-base and the three crates on it must not depend upward (see the script).
+      - run: python3 scripts/check_layers.py
 
   manual:
     name: User manual (build & tool tests)
