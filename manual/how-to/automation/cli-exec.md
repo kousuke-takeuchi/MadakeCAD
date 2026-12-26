@@ -77,7 +77,7 @@ JSONファイルに書いた編集コマンドを順に実行します。元に�
 
 | `type` | 内容 |
 |---|---|
-| `add_sheet` | シートを追加します。`name`、`size`（`A4` から `A0`）、`orientation`（`Landscape` または `Portrait`）を指定します。 |
+| `add_sheet` | シートを追加します。`name`、`size`（`A4` から `A0`）、`orientation`（`Landscape` または `Portrait`）を指定します。`id`（UUID）を指定すると、同じファイルの後のコマンドで、そのシートを `sheet_id` に指定できます。省略すると自動で決まります。使用中の `id` は指定できません。 |
 | `rename_sheet` | シート名を変更します。 |
 | `remove_sheet` | シートを削除します。 |
 | `add_entity` | 図面の要素（シンボル、配線など）を追加します。 |
@@ -94,5 +94,5 @@ JSONファイルに書いた編集コマンドを順に実行します。元に�
 
 ## テストケース
 
-```{testcase-links} TC-CLI-021 TC-CLI-022 TC-CLI-023
+```{testcase-links} TC-CLI-021 TC-CLI-022 TC-CLI-023 TC-CLI-033
 ```

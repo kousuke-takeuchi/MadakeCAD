@@ -668,6 +668,45 @@ describe("document store: 版番号の抜けと履歴の状態", () => {
     expect(store.canRedo).toBe(true);
   });
 
+  // ja: 元に戻せなくなったときは、それより前の編集も戻せないことと図面が変わっていないことを通知し、ボタンの可否も更新する
+  it("tells the user when older edits can no longer be undone and updates the buttons", async () => {
+    setLocale("ja");
+    try {
+      const store = useDocumentStore();
+      store.project = testProject();
+      store.revision = 3;
+      store.canUndo = true;
+      vi.spyOn(ipc, "undo").mockRejectedValue(
+        "undo history is broken; earlier edits can no longer be undone: entity not found: 0000",
+      );
+      vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 3, can_undo: false, can_redo: true });
+      await store.undo();
+      const [toast] = useToastsStore().items;
+      expect(toast.kind).toBe("err");
+      expect(toast.title).toBe("元に戻せませんでした");
+      expect(toast.body).toBe(
+        "この編集と、それより前の編集は、元に戻せなくなりました。図面の内容は変わっていません。",
+      );
+      expect(store.revision).toBe(3);
+      expect(store.canUndo).toBe(false);
+      expect(store.canRedo).toBe(true);
+    } finally {
+      setLocale("en");
+    }
+  });
+
+  // ja: やり直しに失敗したときも通知し、内部の理由は画面の通知に含めない
+  it("tells the user when a redo fails without showing the internal reason", async () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    vi.spyOn(ipc, "redo").mockRejectedValue(new Error("entity not found: 0000"));
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 0, can_undo: false, can_redo: true });
+    await store.redo();
+    const [toast] = useToastsStore().items;
+    expect(toast.title).toBe("The edit could not be redone");
+    expect(toast.body).toBe("The operation could not be completed.");
+  });
+
   // ja: 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る)
   it("sends several commands as one edit, so one undo takes all of them back", async () => {
     const store = useDocumentStore();

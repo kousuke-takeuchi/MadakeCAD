@@ -1595,7 +1595,9 @@
     "symbolsLoadFailed": "Impossible de charger la liste des symboles",
     "frameTemplatesLoadFailed": "Impossible de charger les modèles de cadre",
     "frameTemplatesFallback": "Le dessin est affiché avec le cadre standard JIS A3.",
-    "macroInsertFailed": "Impossible d'insérer la macro"
+    "macroInsertFailed": "Impossible d'insérer la macro",
+    "undoFailed": "Impossible d'annuler la modification",
+    "redoFailed": "Impossible de rétablir la modification"
   },
   "failure": {
     "notFoundRead": "Le fichier est introuvable. Il a peut-être été déplacé ou supprimé.",
@@ -1611,6 +1613,7 @@
     "apiKeySave": "La clé API n'a pas pu être enregistrée dans le trousseau du système. Vérifiez les droits d'accès du trousseau.",
     "apiKeyRemove": "La clé API n'a pas pu être supprimée du trousseau du système. Vérifiez les droits d'accès du trousseau.",
     "providerStatus": "L'état du fournisseur n'a pas pu être lu. Fermez les paramètres, puis ouvrez-les à nouveau.",
+    "historyBroken": "Cette modification et les précédentes ne peuvent plus être annulées. Le dessin n'a pas changé.",
     "generic": "L'opération n'a pas pu être terminée."
   },
   "file": {

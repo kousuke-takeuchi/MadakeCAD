@@ -133,6 +133,8 @@ classDiagram
 
 ### format_versionの履歴
 
+版ごとの変換は`madake-base/src/io.rs`の`MIGRATION_STEPS`に1段ずつ登録する(足し方は`architecture.md`の6.1)。意味の変わる段(`changes_meaning`)を通った図面は、最初の保存で古いファイルを`<名前>.v<旧版>.mdkproj.bak`にも残す。現在この印を持つ段は無い。
+
 | 版 | 変更 | 旧ファイルの扱い |
 |---|---|---|
 | 1 | 初版 | — |
