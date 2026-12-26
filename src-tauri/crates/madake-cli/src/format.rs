@@ -127,7 +127,7 @@ pub fn status(health: &Value, snapshot: &Value, port: u16) -> String {
         health["name"].as_str().unwrap_or("Link API"),
         health["version"].as_u64().unwrap_or(1)
     );
-    let rows = [
+    let mut rows = vec![
         (
             "接続",
             format!("{} ({})", crate::client::base_url(port), api),
@@ -148,6 +148,13 @@ pub fn status(health: &Value, snapshot: &Value, port: u16) -> String {
             ),
         ),
     ];
+    // 古いアプリはファイルの状態を返さない
+    if let Some(file) = health.get("file") {
+        let path = file["path"].as_str().unwrap_or("(保存先なし)").to_string();
+        let unsaved = if file["unsaved"].as_bool() == Some(true) { "あり" } else { "なし" };
+        rows.insert(2, ("ファイル", path));
+        rows.insert(3, ("未保存の変更", unsaved.to_string()));
+    }
     let label_width = rows.iter().map(|(l, _)| disp_width(l)).max().unwrap_or(0);
     rows.iter()
         .map(|(l, v)| format!("{} : {}", pad(l, label_width), v))
@@ -922,6 +929,20 @@ mod tests {
         assert!(lines[1].contains("Sheet1"));
         // 末尾に余分な空白を残さない
         assert!(lines.iter().all(|l| !l.ends_with(' ')));
+    }
+
+    /// madake status shows the open drawing's file and whether it has unsaved changes.
+    /// madake statusは、開いている図面のファイルと未保存の変更があるかを表示する。
+    #[test]
+    fn status_shows_the_file_and_unsaved_changes() {
+        let health = serde_json::json!({ "file": { "path": "/work/a.mdkproj", "unsaved": true } });
+        let out = status(&health, &sample_snapshot(), 9310);
+        assert!(out.contains("/work/a.mdkproj"), "{out}");
+        assert!(out.lines().any(|l| l.starts_with("未保存の変更") && l.ends_with("あり")), "{out}");
+        let health = serde_json::json!({ "file": { "path": null, "unsaved": false } });
+        let out = status(&health, &sample_snapshot(), 9310);
+        assert!(out.contains("(保存先なし)"), "{out}");
+        assert!(out.lines().any(|l| l.starts_with("未保存の変更") && l.ends_with("なし")), "{out}");
     }
 
     /// madake status output summarizes the endpoint and the document (sheets, entities).

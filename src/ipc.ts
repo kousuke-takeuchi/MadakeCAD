@@ -1403,6 +1403,18 @@ export interface BackupCandidate {
   readable: boolean;
 }
 
+/** 開いている図面のファイル状態 (Rust側の`FileState`)。 */
+export interface FileState {
+  /** 開いている図面のid。置き換えるたびに変わる。 */
+  recovery_id: string;
+  /** 保存・置き換えのたびに増える番号。 */
+  serial: number;
+  /** `unsaved`を調べた版番号。 */
+  revision: number;
+  path: string | null;
+  unsaved: boolean;
+}
+
 export interface RestoreResult {
   patch: Patch;
   original_path: string | null;
@@ -1452,7 +1464,12 @@ interface Ipc extends RecoveryIpc {
   historyState(): Promise<HistoryState>;
   undo(): Promise<Patch | null>;
   redo(): Promise<Patch | null>;
-  saveProject(path: string): Promise<void>;
+  /** `document`は保存する図面のid。その図面が置き換わっていれば、何も書かずに失敗する。 */
+  saveProject(path: string, document?: string): Promise<void>;
+  /** 開いている図面の保存先と未保存の有無。 */
+  fileState(): Promise<FileState>;
+  /** ファイル状態の知らせ (`doc:file`) を受け取る。 */
+  onFile(handler: (state: FileState) => void): Promise<UnlistenFn>;
   loadProject(path: string): Promise<Patch>;
   importKicad(path: string): Promise<KicadImportResult>;
   /** DXF (AutoCAD Electrical / EPLAN の中間形式) を読み込んでプロジェクトを置き換える。 */
@@ -1623,7 +1640,10 @@ const tauriIpc: Ipc = {
   historyState: () => invoke<HistoryState>("history_state"),
   undo: () => invoke<Patch | null>("undo"),
   redo: () => invoke<Patch | null>("redo"),
-  saveProject: (path: string) => invoke<void>("save_project", { path }),
+  saveProject: (path, document) =>
+    invoke<void>("save_project", document ? { path, document } : { path }),
+  fileState: () => invoke<FileState>("file_state"),
+  onFile: (handler) => listen<FileState>("doc:file", (e) => handler(e.payload)),
   loadProject: (path: string) => invoke<Patch>("load_project", { path }),
   importKicad: (path: string) => invoke<KicadImportResult>("import_kicad", { path }),
   importDxf: (path: string, wireLayers?: string[]) =>
@@ -1791,8 +1811,11 @@ const httpIpc: Ipc = {
   },
   undo: () => http<Patch | null>("/undo", { method: "POST", body: "{}" }),
   redo: () => http<Patch | null>("/redo", { method: "POST", body: "{}" }),
-  saveProject: async (path) => {
-    await http("/save", { method: "POST", body: JSON.stringify({ path }) });
+  fileState: async () => (await http<{ file: FileState }>("")).file,
+  // ブラウザ検証モードはファイル状態の知らせを受け取らない (操作のたびに読み直す)
+  onFile: () => Promise.resolve(() => {}),
+  saveProject: async (path, document) => {
+    await http("/save", { method: "POST", body: JSON.stringify({ path, document }) });
   },
   loadProject: (path) => http<Patch>("/load", { method: "POST", body: JSON.stringify({ path }) }),
   importKicad: (path) =>

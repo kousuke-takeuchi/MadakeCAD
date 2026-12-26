@@ -84,7 +84,7 @@ macOSとWindowsでは、この場所はコマンドの検索先（PATH）に含�
 
 :::{admonition} 結果
 :class: result
-`madake status` は、接続先、プロジェクト名、シート名などを表示します。
+`madake status` は、接続先、プロジェクト名、保存先のファイル、未保存の変更の有無、シート名などを表示します。
 `madake verify` は、エラー、警告、情報の件数と内容、電気検証の状態を表示します。
 `madake export bom` は、書き出し先と行数を表示します。
 :::
@@ -127,5 +127,5 @@ madake: MadakeCADアプリが起動していません (127.0.0.1:9310 に接続�
 
 ## テストケース
 
-```{testcase-links} TC-CLI-001 TC-CLI-002 TC-CLI-003 TC-CLI-004 TC-CLI-005 TC-CLI-006 TC-CLI-007 TC-CLI-030
+```{testcase-links} TC-CLI-001 TC-CLI-002 TC-CLI-003 TC-CLI-004 TC-CLI-005 TC-CLI-006 TC-CLI-007 TC-CLI-030 TC-CLI-034
 ```

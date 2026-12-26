@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-import { ipc, type AutosaveEntry, type BackupCandidate, type Patch, type Project } from "../ipc";
+import {
+  ipc,
+  type AutosaveEntry,
+  type BackupCandidate,
+  type FileState,
+  type Patch,
+  type Project,
+} from "../ipc";
 import { useDocumentStore } from "./document";
 import { useProjectFileStore, type RecentStorage } from "./projectFile";
 import { useRecoveryStore } from "./recovery";
@@ -358,6 +365,15 @@ describe("recovery store: restore", () => {
     );
   });
 
+  // ja: 画面に未保存の印がまだ出ていなくても、入れ替えの前に必ず確認へ回す (最新の状態で判断する)
+  it("always lets the confirmation decide, even when the window shows nothing unsaved", async () => {
+    vi.mocked(ipc.listAutosaves).mockResolvedValue([entry("p-a")]);
+    const recovery = useRecoveryStore();
+    await recovery.checkStartup();
+    expect(await recovery.restore("p-a", async () => false)).toBe(false);
+    expect(ipc.restoreStaged).not.toHaveBeenCalled();
+  });
+
   // ja: 未保存の変更の確認でキャンセルすると、図面は入れ替わらない
   it("replaces nothing when the unsaved-changes confirmation is cancelled", async () => {
     edit();
@@ -515,5 +531,102 @@ describe("recovery store: restore from backup", () => {
     await recovery.openFromRibbon();
     expect(recovery.dialogOpen).toBe(false);
     expect(useToastsStore().items[0].kind).toBe("info");
+  });
+});
+
+describe("recovery store: 編集の回数と、画面の外の保存", () => {
+  const state = (over: Partial<FileState>): FileState => ({
+    recovery_id: "d1",
+    serial: 1,
+    revision: useDocumentStore().revision,
+    path: "/work/panel.mdkproj",
+    unsaved: true,
+    ...over,
+  });
+
+  /** 編集を`n`回行い、監視が動くのを待つ。 */
+  async function edits(n: number) {
+    for (let i = 0; i < n; i++) edit();
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  // ja: 時間を待たず、50回の編集がたまると自動保存する
+  it("writes an autosave after fifty edits without waiting for the timer", async () => {
+    await edits(49);
+    expect(ipc.writeAutosave).not.toHaveBeenCalled();
+    await edits(1);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
+    await edits(49);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
+    await edits(1);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(2);
+  });
+
+  // ja: madake save などで画面の外から保存されたら、この図面の自動保存は削除する
+  it("removes the autosave of a drawing that is saved from outside the window", async () => {
+    const file = useProjectFileStore();
+    file.apply(state({}));
+    edit();
+    await tick(5);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
+    file.apply(state({ serial: 2, unsaved: false }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ipc.discardAutosave).toHaveBeenCalledWith("u-now");
+  });
+
+  // ja: 画面にある新しい編集より前の版の「未保存なし」の知らせでは、自動保存を削除しない
+  it("keeps the autosave when the notice with nothing unsaved is older than the edits in the window", async () => {
+    const file = useProjectFileStore();
+    file.apply(state({}));
+    edit();
+    const saved = useDocumentStore().revision;
+    edit();
+    await tick(5);
+    file.apply(state({ serial: 2, revision: saved, unsaved: false }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(file.dirty).toBe(true);
+    expect(ipc.discardAutosave).not.toHaveBeenCalled();
+  });
+
+  // ja: 保存の間に届いた編集は、保存した後すぐに自動保存し直す (古い自動保存だけを残さない)
+  it("autosaves edits that arrived during a save, instead of only deleting the autosave", async () => {
+    edit();
+    await tick(5);
+    vi.mocked(ipc.writeAutosave).mockClear().mockResolvedValue(meta("u-next"));
+    vi.mocked(ipc.saveProject).mockImplementation(async () => edit());
+    await useProjectFileStore().saveAs("/work/a.mdkproj");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
+    expect(useRecoveryStore().autosaved?.revision).toBe(useDocumentStore().revision);
+    expect(vi.mocked(ipc.discardAutosave).mock.calls).toEqual([["u-now"]]);
+  });
+
+  // ja: 自動保存を削除している途中に次の自動保存が始まっても、削除が終わってから書く (書いた内容が消えない)
+  it("writes a new autosave only after a removal in progress has finished", async () => {
+    edit();
+    await tick(5);
+    vi.mocked(ipc.writeAutosave).mockClear();
+    let removed!: () => void;
+    vi.mocked(ipc.discardAutosave).mockReturnValue(new Promise((resolve) => (removed = resolve)));
+    await useProjectFileStore().saveAs("/work/a.mdkproj");
+    edit();
+    await tick(5);
+    expect(ipc.writeAutosave).not.toHaveBeenCalled();
+    removed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ipc.writeAutosave).toHaveBeenCalledTimes(1);
+    expect(useRecoveryStore().autosaved?.revision).toBe(useDocumentStore().revision);
+  });
+
+  // ja: 別の図面の「未保存なし」の知らせでは、前の図面の自動保存を削除しない
+  it("keeps the autosave when the notice with nothing unsaved is about another drawing", async () => {
+    const file = useProjectFileStore();
+    file.apply(state({}));
+    edit();
+    await tick(5);
+    file.apply(state({ serial: 2, recovery_id: "d2", unsaved: false }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ipc.discardAutosave).not.toHaveBeenCalled();
   });
 });

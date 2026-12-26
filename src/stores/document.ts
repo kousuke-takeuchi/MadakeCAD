@@ -200,7 +200,7 @@ export const useDocumentStore = defineStore("document", {
         // 画面の「開く」「新規」は戻り値で適用したあと自分で保存先を決める (通知が先に届いた
         // 場合も、そのあとで決め直す)。ここで新しく当たった入れ替えは外からのもの
         if (patch.ops.some((op) => op.op === "project_replaced")) {
-          useProjectFileStore().replacedFromOutside();
+          useProjectFileStore().replacedFromOutside(patch.revision);
           // 前のプロジェクトの表の下書きは、新しいプロジェクトには当てはまらない
           useWirePartTableStore().cancel();
         }

@@ -82,6 +82,60 @@ describe("file menu: 保存", () => {
     expect(useProjectFileStore().path).toBe("/work/new.mdkproj");
   });
 
+  // ja: 閉じる前の確認は、アプリ側の最新の状態で判断する (保存時と同じ内容なら確認しない)
+  it("the close confirmation asks the app for the latest state", async () => {
+    const file = useProjectFileStore();
+    file.apply({ recovery_id: "d1", serial: 0, revision: 1, path: "/work/panel.mdkproj", unsaved: false });
+    edit(2);
+    vi.spyOn(ipc, "fileState").mockResolvedValue({
+      recovery_id: "d1",
+      serial: 1,
+      revision: 2,
+      path: "/work/panel.mdkproj",
+      unsaved: false,
+    });
+    const dialogs = fakeDialogs({});
+    expect(await useFileActions(dialogs).confirmClose()).toBe(true);
+    expect(dialogs.confirmUnsaved).not.toHaveBeenCalled();
+    expect(file.dirty).toBe(false);
+  });
+
+  // ja: 保存先を選んでいる間に図面が置き換わったら、選び始めたときの図面のidで保存を頼む (アプリ側が断り、別の図面を書かない)
+  it("save-as names the drawing it was started for, even if another one replaces it while the dialog is open", async () => {
+    const file = useProjectFileStore();
+    const state = { recovery_id: "d1", serial: 1, revision: 1, path: "/work/a.mdkproj", unsaved: false };
+    file.apply(state);
+    vi.spyOn(ipc, "fileState").mockResolvedValue(state);
+    vi.spyOn(ipc, "saveProject").mockRejectedValue("図面が別のものに置き換わったため、保存しませんでした。");
+    const dialogs = fakeDialogs({});
+    dialogs.pickSave = vi.fn(async () => {
+      const next = { recovery_id: "d2", serial: 2, revision: 3, path: null, unsaved: true };
+      vi.mocked(ipc.fileState).mockResolvedValue(next);
+      file.apply(next);
+      return "/work/a.mdkproj";
+    });
+    expect(await useFileActions(dialogs).saveProjectAs()).toBe(false);
+    expect(ipc.saveProject).toHaveBeenCalledWith("/work/a.mdkproj", "d1");
+    expect(file.path).toBeNull();
+    expect(file.document).toBe("d2");
+  });
+
+  // ja: 「保存しない」を選んだ後に、画面にまだ届いていない編集がアプリ側にあれば、もう一度確認する
+  it("asks again when the app has edits, not yet shown in the window, made after Don't save was chosen", async () => {
+    const file = useProjectFileStore();
+    const state = { recovery_id: "d1", serial: 1, revision: 2, path: "/work/a.mdkproj", unsaved: true };
+    edit(2);
+    file.apply(state);
+    vi.spyOn(ipc, "fileState").mockResolvedValue(state);
+    const dialogs = fakeDialogs({ unsaved: "discard" });
+    vi.mocked(dialogs.confirmUnsaved).mockImplementationOnce(async () => {
+      vi.mocked(ipc.fileState).mockResolvedValue({ ...state, revision: 3 });
+      return "discard";
+    });
+    expect(await useFileActions(dialogs).confirmClose()).toBe(true);
+    expect(dialogs.confirmUnsaved).toHaveBeenCalledTimes(2);
+  });
+
   // ja: 保存ダイアログをキャンセルすると何も書かない
   it("cancelling the save dialog writes nothing", async () => {
     const dialogs = fakeDialogs({ save: null });

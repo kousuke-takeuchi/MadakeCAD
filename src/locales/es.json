@@ -1614,6 +1614,8 @@
     "apiKeyRemove": "No se pudo eliminar la clave de API del llavero del sistema. Compruebe los permisos de acceso del llavero.",
     "providerStatus": "No se pudo leer el estado del proveedor. Cierre la configuración y vuelva a abrirla.",
     "historyBroken": "Esta edición y las anteriores ya no se pueden deshacer. El dibujo no ha cambiado.",
+    "drawingReplaced": "No se guardó nada porque otro dibujo reemplazó a este. Compruebe el dibujo que se muestra y guarde de nuevo.",
+    "projectExtension": "No se puede guardar un proyecto con esta extensión. Cambie la extensión a .mdkproj.",
     "generic": "No se pudo completar la operación."
   },
   "file": {

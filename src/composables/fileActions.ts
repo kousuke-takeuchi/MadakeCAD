@@ -146,15 +146,21 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
    * `covered`は、すでに判断を済ませたrevision。それから図面が変わっていなければ確認しない。
    */
   async function decideUnsaved(covered: number | null = null): Promise<number | null> {
-    while (file.dirty && store.revision !== covered) {
+    // アプリ側の編集が画面に届く前でも、判断が済んでいない編集として数える
+    const latest = () => Math.max(store.revision, file.stateRevision);
+    for (;;) {
+      // 判断はアプリ側の最新の状態で行う (元に戻して保存時と同じ内容になっていれば確認しない)
+      if (file.document !== null) await file.refresh();
+      if (!file.dirty || latest() === covered) break;
+      const decided = latest();
       const choice = await dialogs.confirmUnsaved(
         documentName(file.fileName, store.project?.name, t("untitled")),
       );
       if (choice === "cancel") return null;
-      if (choice === "discard") covered = store.revision;
+      if (choice === "discard") covered = decided;
       else if (!(await saveProject())) return null;
     }
-    return store.revision;
+    return latest();
   }
 
   async function confirmDiscard(): Promise<boolean> {
@@ -220,9 +226,9 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
     }
   }
 
-  async function saveTo(path: string): Promise<boolean> {
+  async function saveTo(path: string, document: string | null): Promise<boolean> {
     try {
-      await file.saveAs(path);
+      await file.saveAs(path, document);
       ui.log(t("saveLog", { path }));
       return true;
     } catch (e) {
@@ -233,9 +239,12 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
 
   /** 保存先を選んで保存する。 */
   async function saveProjectAs(): Promise<boolean> {
+    // 選んでいる間に図面が入れ替わったら、選んだファイルへ別の図面を書かない
+    if (file.document !== null) await file.refresh();
+    const document = file.document;
     const path = await dialogs.pickSave(defaultSavePath(), [projectFilter()]);
     if (!path) return false;
-    return saveTo(path);
+    return saveTo(path, document);
   }
 
   /**
@@ -243,14 +252,14 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
    * 保存先が決まっているかの判定はstoreの`save()`に任せる (分岐は1か所)。
    */
   async function saveProject(): Promise<boolean> {
-    const target = file.path;
     try {
-      if (await file.save()) {
-        ui.log(t("saveLog", { path: target }));
+      const saved = await file.save();
+      if (saved) {
+        ui.log(t("saveLog", { path: saved }));
         return true;
       }
     } catch (e) {
-      saveFailed(target ?? "", e);
+      saveFailed(file.path ?? "", e);
       return false;
     }
     return saveProjectAs();

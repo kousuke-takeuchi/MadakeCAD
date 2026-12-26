@@ -41,7 +41,7 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Commands {
-    /// 接続確認と図面の概要
+    /// 接続確認と図面の概要 (保存先・未保存の変更の有無を含む)
     Status,
     /// プロジェクト全体 (シート一覧・電線品番)
     Project,
@@ -146,9 +146,9 @@ pub enum Commands {
         #[arg(long, value_name = "ID")]
         sheet: Option<String>,
     },
-    /// プロジェクトを保存
+    /// プロジェクトを保存 (保存したファイルが画面の保存先になる)
     Save {
-        /// 保存先 .mdkproj
+        /// 保存先 .mdkproj (.kicad_sch / .dxf には保存できない)
         path: String,
     },
     /// プロジェクトを読み込む (.mdkproj / .kicad_sch / .dxf)

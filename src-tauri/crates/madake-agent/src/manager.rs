@@ -465,6 +465,22 @@ impl AgentManager {
         state.history_path = None;
     }
 
+    /// 応答中の会話だけを残し、履歴ファイルから切り離す (エージェント自身が図面を置き換えたとき)。
+    ///
+    /// 残した会話の終わったターンは、置き換わる前の図面への編集なので「適用済み」ではなくする。
+    /// 残すと「元に戻す」が、置き換わった図面の別の編集を戻す。
+    pub fn keep_running_conversations(&self) {
+        let mut state = self.state.lock().unwrap();
+        let ManagerState { conversations, running, history_path, .. } = &mut *state;
+        conversations.retain(|c| running.contains_key(&c.id));
+        for message in conversations.iter_mut().flat_map(|c| &mut c.messages) {
+            if message.has_edits() {
+                message.record_reverted();
+            }
+        }
+        *history_path = None;
+    }
+
     /// 履歴ファイルを読み書きする間、削除を待たせる。読んだ内容や書く内容が削除とすれ違うと、
     /// 削除した会話が戻るため。これを持ったまま削除の関数を呼んではならない。
     pub fn lock_history(&self) -> MutexGuard<'_, ()> {

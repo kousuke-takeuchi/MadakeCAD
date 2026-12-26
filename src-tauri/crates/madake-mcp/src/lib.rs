@@ -7,17 +7,21 @@
 
 pub mod agent;
 pub mod link_api;
+mod session;
 pub mod tool_bridge;
+
+pub use session::{DocumentSource, FileState};
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use madake_core::macros::Mirror;
 use madake_core::{resolve_symbol, sheet_symbol_defs, Command, EditOrigin, Engine, Entity, Patch, Point, SymbolInstance, Wire};
 use axum::response::IntoResponse;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ErrorData, ServerCapabilities, ServerInfo};
+use rmcp::service::{RequestContext, RoleServer};
 use rmcp::transport::streamable_http_server::{
     session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
 };
@@ -57,15 +61,25 @@ pub struct SharedDoc {
     /// [`EditOrigin::Agent`]として記録する(入口はUI・外部クライアントと共通なので
     /// 時間で見分ける)。
     agent_turns: Arc<AtomicUsize>,
+    /// 保存先・保存した内容・図面のid ([`session`])。ロックはエンジンより後に取る。
+    session: Arc<Mutex<session::Session>>,
+    /// 保存・図面の置き換えの知らせ。
+    file_changes: broadcast::Sender<()>,
+    /// ファイルの読み書きと図面の置き換えを1つずつにするロック ([`SharedDoc::lock_files`])。
+    files: Arc<Mutex<()>>,
 }
 
 impl SharedDoc {
     pub fn new(engine: Engine) -> Self {
         let (patches, _) = broadcast::channel(256);
+        let session = Arc::new(Mutex::new(session::Session::new(&engine)));
         Self {
             engine: Arc::new(Mutex::new(engine)),
             patches,
             agent_turns: Arc::new(AtomicUsize::new(0)),
+            session,
+            file_changes: broadcast::channel(16).0,
+            files: Arc::default(),
         }
     }
 
@@ -1274,16 +1288,57 @@ pub struct MadakeMcp {
     /// 外部の MCP クライアント向けの窓口だけが持つ (open_project / save_project がチャット履歴も扱う)。
     /// アプリ内エージェントのツール窓口 ([`crate::tool_bridge`]) では `None`。
     agent: Option<Arc<madake_agent::AgentManager>>,
+    /// アプリ内エージェントのツール窓口が持つ、自分を動かしている管理。管理が窓口を持つので弱い参照。
+    in_app: Weak<madake_agent::AgentManager>,
+}
+
+/// アプリ内エージェントからの呼び出しか。CLIのエージェントも`/mcp`へつなぐが、この起動の
+/// インスタンスidのヘッダを付ける ([`router`])。
+fn is_in_app(mcp: &MadakeMcp, context: &RequestContext<RoleServer>) -> bool {
+    let from_cli = context
+        .extensions
+        .get::<axum::http::request::Parts>()
+        .is_some_and(|parts| parts.headers.contains_key(madake_agent::INSTANCE_HEADER));
+    mcp.agent.is_none() || from_cli
+}
+
+/// ディスクを使う処理を、非同期ランタイムを止めないスレッドで行う。
+pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tokio::task::spawn_blocking(work).await.map_err(|e| e.to_string())
 }
 
 impl MadakeMcp {
     pub fn new(doc: SharedDoc, parts: SharedParts) -> Self {
-        Self { doc, parts, agent: None }
+        Self { doc, parts, agent: None, in_app: Weak::new() }
     }
 
     /// 外部の MCP クライアント向け (エージェント管理つき)。
     pub fn with_agent(doc: SharedDoc, parts: SharedParts, agent: Arc<madake_agent::AgentManager>) -> Self {
-        Self { doc, parts, agent: Some(agent) }
+        Self { doc, parts, agent: Some(agent), in_app: Weak::new() }
+    }
+
+    /// アプリ内エージェントのツール窓口向け。
+    pub(crate) fn in_app(doc: SharedDoc, parts: SharedParts, agent: Weak<madake_agent::AgentManager>) -> Self {
+        Self { doc, parts, agent: None, in_app: agent }
+    }
+
+    /// 読み込みのツールの本体 ([`agent::import_with_tool`])。
+    async fn import(
+        &self,
+        path: String,
+        dxf: Option<madake_core::dxf::DxfImportOptions>,
+        in_app: bool,
+    ) -> Result<String, ErrorData> {
+        let doc = self.doc.clone();
+        let manager = self.agent.clone().or_else(|| self.in_app.upgrade());
+        let (patch, report) = blocking(move || {
+            let format = dxf.as_ref().map_or(agent::ImportFormat::Kicad, agent::ImportFormat::Dxf);
+            agent::import_with_tool(&doc, manager.as_deref(), in_app, std::path::Path::new(&path), format)
+        })
+        .await
+        .and_then(|imported| imported)
+        .map_err(internal)?;
+        json_ok(&serde_json::json!({ "patch": patch, "report": report }))
     }
 
     fn resolve_sheet(&self, sheet_id: Option<Uuid>) -> Result<Uuid, ErrorData> {
@@ -1337,8 +1392,11 @@ impl MadakeMcp {
     #[tool(
         description = "MadakeCAD のプロジェクトファイル (.mdkproj) を開き、いま開いている図面と置き換える (隣の <名前>.chat.json があればチャット履歴も読む)。置き換えは undo で戻らないので、必要なら先に save_project で保存すること。エージェントの応答中は断る。KiCad 回路図は import_kicad、DXF は import_dxf を使う"
     )]
-    fn open_project(&self, Parameters(p): Parameters<ProjectPathParams>) -> Result<String, ErrorData> {
-        agent::open_project_tool(&self.doc, self.agent.as_deref(), std::path::Path::new(&p.path))
+    async fn open_project(&self, Parameters(p): Parameters<ProjectPathParams>) -> Result<String, ErrorData> {
+        let (doc, manager, path) = (self.doc.clone(), self.agent.clone(), p.path.clone());
+        blocking(move || agent::open_project_tool(&doc, manager.as_deref(), std::path::Path::new(&path)))
+            .await
+            .and_then(|opened| opened)
             .map_err(|e| ErrorData::invalid_params(e, None))?;
         let engine = self.doc.engine.lock().unwrap();
         let project = engine.project();
@@ -1351,12 +1409,23 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "いま開いている図面をプロジェクトファイル (.mdkproj) として保存する (画面の「保存」と同じ。チャット履歴があれば隣に <名前>.chat.json も書く)。同じパスがあれば上書きする"
+        description = "いま開いている図面をプロジェクトファイル (.mdkproj) として保存する (画面の「保存」と同じ。チャット履歴があれば隣に <名前>.chat.json も書く)。同じパスがあれば上書きする。拡張子 .kicad_sch と .dxf には保存できない"
     )]
-    fn save_project(&self, Parameters(p): Parameters<ProjectPathParams>) -> Result<String, ErrorData> {
-        agent::save_project_tool(&self.doc, self.agent.as_deref(), std::path::Path::new(&p.path))
+    async fn save_project(&self, Parameters(p): Parameters<ProjectPathParams>) -> Result<String, ErrorData> {
+        let (doc, manager, path) = (self.doc.clone(), self.agent.clone(), p.path.clone());
+        blocking(move || agent::save_project_tool(&doc, manager.as_deref(), std::path::Path::new(&path)))
+            .await
+            .and_then(|saved| saved)
             .map_err(|e| ErrorData::invalid_params(e, None))?;
         json_ok(&serde_json::json!({ "written": p.path }))
+    }
+
+    #[tool(
+        description = "いま開いている図面のファイルの状態 (保存先のパス path、未保存の変更があるか unsaved、版番号、シート名) を返す。図面の中身は返さないので軽い。パスは外部の MCP クライアントにだけ返し、アプリ内エージェントのツールでは保存先の有無 has_path だけを返す"
+    )]
+    async fn get_status(&self, context: RequestContext<RoleServer>) -> Result<String, ErrorData> {
+        let (doc, include_path) = (self.doc.clone(), !is_in_app(self, &context));
+        json_ok(&blocking(move || agent::status_report(&doc, include_path)).await.map_err(internal)?)
     }
 
     #[tool(
@@ -2389,36 +2458,26 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "KiCad回路図(.kicad_sch)を読み込み、現在のプロジェクトを置き換える。変換結果の要約(スキップしたシンボル等)を返す"
+        description = "KiCad回路図(.kicad_sch)を読み込み、現在のプロジェクトを置き換える。変換結果の要約(スキップしたシンボル等)を返す。保存先は未定になる。外部のMCPクライアントからは、エージェントの応答中は断る"
     )]
-    fn import_kicad(&self, Parameters(p): Parameters<ExportPathParams>) -> Result<String, ErrorData> {
-        let input = std::fs::read_to_string(&p.path).map_err(internal)?;
-        let name = std::path::Path::new(&p.path)
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "KiCadインポート".into());
-        let (project, report) =
-            madake_core::kicad::import_kicad_sch(&input, &name).map_err(internal)?;
-        let patch = self.doc.engine.lock().unwrap().replace_project(project);
-        let _ = self.doc.patches.send(patch.clone());
-        json_ok(&serde_json::json!({ "patch": patch, "report": report }))
+    async fn import_kicad(
+        &self,
+        Parameters(p): Parameters<ExportPathParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<String, ErrorData> {
+        self.import(p.path, None, is_in_app(self, &context)).await
     }
 
     #[tool(
-        description = "DXF(AutoCAD Electrical / EPLANが書き出した図面、またはMadakeCADのDXF)を読み込み、現在のプロジェクトを置き換える。配線レイヤの線分→配線、MDK_<symbol_id>ブロック→シンボル、WIRENOレイヤの文字→線番。未対応ブロックはスキップ報告"
+        description = "DXF(AutoCAD Electrical / EPLANが書き出した図面、またはMadakeCADのDXF)を読み込み、現在のプロジェクトを置き換える。配線レイヤの線分→配線、MDK_<symbol_id>ブロック→シンボル、WIRENOレイヤの文字→線番。未対応ブロックはスキップ報告。保存先は未定になる。外部のMCPクライアントからは、エージェントの応答中は断る"
     )]
-    fn import_dxf(&self, Parameters(p): Parameters<ImportDxfParams>) -> Result<String, ErrorData> {
-        let input = madake_core::dxf::decode_dxf_bytes(&std::fs::read(&p.path).map_err(internal)?);
-        let name = std::path::Path::new(&p.path)
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "DXFインポート".into());
+    async fn import_dxf(
+        &self,
+        Parameters(p): Parameters<ImportDxfParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<String, ErrorData> {
         let options = madake_core::dxf::DxfImportOptions { wire_layers: p.wire_layers };
-        let (project, report) =
-            madake_core::dxf::import_dxf(&input, &name, &options).map_err(internal)?;
-        let patch = self.doc.engine.lock().unwrap().replace_project(project);
-        let _ = self.doc.patches.send(patch.clone());
-        json_ok(&serde_json::json!({ "patch": patch, "report": report }))
+        self.import(p.path, Some(options), is_in_app(self, &context)).await
     }
 
     #[tool(description = "シートをDXF(AutoCAD 2000形式。AutoCAD Electrical / EPLANで開ける。配線=WIRESレイヤのLINE、シンボル=MDK_<id>ブロック+TAG1/CAT属性、線番=WIRENOレイヤ)として指定パスに書き出す")]
@@ -2527,11 +2586,11 @@ pub fn router(
             }
         },
     );
-    // rmcpが調べるのはHostだけでOriginは素通しなので、Link APIと同じ規則を掛ける
+    // rmcpはOriginを素通しするので、Link APIと同じ規則 (OriginとHost) を掛ける
     axum::Router::new()
         .nest_service("/mcp", service)
         .layer(guard)
-        .layer(axum::middleware::from_fn(link_api::guard_origin))
+        .layer(axum::middleware::from_fn(link_api::guard_local))
         .merge(link_api::router(doc, agent, parts))
 }
 

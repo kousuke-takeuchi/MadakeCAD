@@ -18,6 +18,7 @@ use madake_agent::{
 use madake_core::{sheet_symbol_defs, Entity, Patch};
 use uuid::Uuid;
 
+use crate::session::{DocumentSource, FilesGuard};
 use crate::SharedDoc;
 
 /// [`SharedDoc`]をmadake-agentの[`DocBridge`]として見せるアダプタ。
@@ -91,7 +92,7 @@ pub fn manager_with_tools(
     mcp_port: u16,
 ) -> Arc<AgentManager> {
     let manager = manager(doc, mcp_port);
-    manager.set_tool_bridge(crate::tool_bridge::McpToolBridge::shared(doc, parts));
+    manager.set_tool_bridge(crate::tool_bridge::McpToolBridge::shared(doc, parts, &manager));
     manager
 }
 
@@ -256,28 +257,82 @@ pub fn load_project_with_chat(
     agent: &AgentManager,
     path: &Path,
 ) -> Result<Patch, String> {
+    // 読む前に取る。同じファイルへの保存が途中なら、書き終わった内容を読む
+    let files = doc.lock_files();
     let project = madake_core::io::load_project(path).map_err(|e| e.to_string())?;
-    Ok(restore_project_with_chat(doc, agent, project, Some(path)))
+    Ok(replace_with_chat(doc, &files, agent, project, DocumentSource::Opened(path)))
 }
 
-/// 読み込み済みの内容でプロジェクトを置き換え、会話を`original`の隣のチャット履歴へ差し替える
-/// (自動保存とバックアップの復元もこれを使う)。以降の会話の削除は、その履歴ファイルにも反映する。
-///
-/// `original`が無ければ (一度も保存していない図面)、会話は空で始まり、履歴ファイルも持たない。
-/// 実行中のターンは、プロジェクト置換より前に中断する。
+/// 読み込み済みの内容でプロジェクトを置き換える (自動保存とバックアップの復元が使う)。
+/// 保存先は`original`のまま、未保存の扱いになり、ファイルには書かない。会話は`original`の隣の
+/// チャット履歴へ差し替える。
 pub fn restore_project_with_chat(
     doc: &SharedDoc,
     agent: &AgentManager,
     project: madake_core::Project,
     original: Option<&Path>,
 ) -> Patch {
-    agent.cancel_all();
-    let patch = doc.engine.lock().unwrap().replace_project(project);
-    let _ = doc.patches.send(patch.clone());
+    replace_with_chat(doc, &doc.lock_files(), agent, project, DocumentSource::Restored(original))
+}
+
+/// 空の新規プロジェクトに置き換える。実行中のターンは中断し、会話は空になる。
+pub fn new_project_with_chat(doc: &SharedDoc, agent: &AgentManager, name: &str) -> Patch {
+    // 図枠は設定の「グローバル既定」で始める(未設定なら同梱のjis-a3)
+    let project = new_project(name, &agent.settings());
+    replace_with_chat(doc, &doc.lock_files(), agent, project, DocumentSource::New)
+}
+
+/// プロジェクトを置き換え、会話を置き換え先の隣のチャット履歴へ差し替える。以降の会話の削除は、
+/// その履歴ファイルにも反映する。保存先の無い図面は、会話が空で始まり、履歴ファイルも持たない。
+/// 実行中のターンは、プロジェクト置換より前に中断する。
+fn replace_with_chat(
+    doc: &SharedDoc,
+    files: &FilesGuard,
+    agent: &AgentManager,
+    project: madake_core::Project,
+    source: DocumentSource,
+) -> Patch {
+    let original = match source {
+        DocumentSource::Opened(path) => Some(path),
+        DocumentSource::Restored(path) => path,
+        DocumentSource::New | DocumentSource::Imported => None,
+    };
+    // 会話は置き換えの前に読む (画面は置き換えの知らせを受けると、すぐに会話を読み直す)
     let _history = agent.lock_history();
-    agent.set_conversations(original.map(load_chat_beside).unwrap_or_default());
+    let conversations = original.map(load_chat_beside).unwrap_or_default();
+    agent.cancel_all();
+    let patch = doc.replace_document_locked(files, project, source);
+    agent.set_conversations(conversations);
     agent.set_history_path(original.map(madake_agent::chat_path_for));
     patch
+}
+
+/// 読み込む図面の形式。
+#[derive(Debug, Clone, Copy)]
+pub enum ImportFormat<'a> {
+    Kicad,
+    Dxf(&'a madake_core::dxf::DxfImportOptions),
+}
+
+/// ファイルを読んで図面に変換する (開いている図面には触れない)。図面の名前はファイル名から取る。
+fn read_import(
+    path: &Path,
+    format: ImportFormat,
+) -> Result<(madake_core::Project, madake_core::kicad::ImportReport), String> {
+    let name = |default: &str| {
+        path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| default.into())
+    };
+    match format {
+        ImportFormat::Kicad => {
+            let input = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+            madake_core::kicad::import_kicad_sch(&input, &name("KiCadインポート")).map_err(|e| e.to_string())
+        }
+        ImportFormat::Dxf(options) => {
+            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+            let input = madake_core::dxf::decode_dxf_bytes(&bytes);
+            madake_core::dxf::import_dxf(&input, &name("DXFインポート"), options).map_err(|e| e.to_string())
+        }
+    }
 }
 
 /// KiCad回路図(.kicad_sch)を読み込み、プロジェクトを置き換える。
@@ -287,18 +342,8 @@ pub fn import_kicad_with_chat(
     agent: &AgentManager,
     path: &Path,
 ) -> Result<(Patch, madake_core::kicad::ImportReport), String> {
-    let input = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let name = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "KiCadインポート".into());
-    let (project, report) =
-        madake_core::kicad::import_kicad_sch(&input, &name).map_err(|e| e.to_string())?;
-    agent.cancel_all();
-    let patch = doc.engine.lock().unwrap().replace_project(project);
-    let _ = doc.patches.send(patch.clone());
-    agent.set_conversations(Vec::new());
-    Ok((patch, report))
+    let (project, report) = read_import(path, ImportFormat::Kicad)?;
+    Ok((replace_with_chat(doc, &doc.lock_files(), agent, project, DocumentSource::Imported), report))
 }
 
 /// DXF (AutoCAD Electrical / EPLAN の中間形式) を読み込み、プロジェクトを置き換える。
@@ -309,17 +354,37 @@ pub fn import_dxf_with_chat(
     path: &Path,
     options: &madake_core::dxf::DxfImportOptions,
 ) -> Result<(Patch, madake_core::kicad::ImportReport), String> {
-    let input = madake_core::dxf::decode_dxf_bytes(&std::fs::read(path).map_err(|e| e.to_string())?);
-    let name = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "DXFインポート".into());
-    let (project, report) =
-        madake_core::dxf::import_dxf(&input, &name, options).map_err(|e| e.to_string())?;
-    agent.cancel_all();
-    let patch = doc.engine.lock().unwrap().replace_project(project);
-    let _ = doc.patches.send(patch.clone());
-    agent.set_conversations(Vec::new());
+    let (project, report) = read_import(path, ImportFormat::Dxf(options))?;
+    Ok((replace_with_chat(doc, &doc.lock_files(), agent, project, DocumentSource::Imported), report))
+}
+
+/// MCP ツール import_kicad / import_dxf の本体。前の図面の履歴ファイルは、以降書き換えない。
+///
+/// - 外部のクライアント: 画面の読み込みと同じく会話は空になる。エージェントの応答中は断る
+///   ([`open_project_tool`]と同じ)
+/// - アプリ内エージェント (`in_app`): 自分の応答は続け、応答中の会話だけを新しい図面へ引き継ぐ
+pub fn import_with_tool(
+    doc: &SharedDoc,
+    agent: Option<&AgentManager>,
+    in_app: bool,
+    path: &Path,
+    format: ImportFormat,
+) -> Result<(Patch, madake_core::kicad::ImportReport), String> {
+    if !in_app && agent.is_some_and(|a| a.running_count() > 0) {
+        return Err("エージェントの応答中は図面を読み込めません。応答が終わってから読み込んでください".into());
+    }
+    let (project, report) = read_import(path, format)?;
+    let patch = match agent {
+        Some(agent) if in_app => {
+            let files = doc.lock_files();
+            let _history = agent.lock_history();
+            let patch = doc.replace_document_locked(&files, project, DocumentSource::Imported);
+            agent.keep_running_conversations();
+            patch
+        }
+        Some(agent) => replace_with_chat(doc, &doc.lock_files(), agent, project, DocumentSource::Imported),
+        None => doc.replace_document(project, DocumentSource::Imported),
+    };
     Ok((patch, report))
 }
 
@@ -329,30 +394,42 @@ pub fn save_project_with_chat(
     agent: &AgentManager,
     path: &Path,
 ) -> Result<(), String> {
-    save_doc(doc, path)?;
+    save_drawing_with_chat(doc, agent, path, None)
+}
+
+/// [`save_project_with_chat`]で、保存する図面のidを指定する ([`SharedDoc::save_file`])。
+pub fn save_drawing_with_chat(
+    doc: &SharedDoc,
+    agent: &AgentManager,
+    path: &Path,
+    expected: Option<uuid::Uuid>,
+) -> Result<(), String> {
+    // 書いている間に図面が置き換わっていたら、会話は置き換わった図面のものなので書かない
+    let files = doc.lock_files();
+    if !doc.save_file_locked(&files, path, expected)? {
+        return Ok(());
+    }
     let _history = agent.lock_history();
     save_chat_beside(agent, path);
     agent.set_history_path(Some(madake_agent::chat_path_for(path)));
     Ok(())
 }
 
-/// 図面の保存を1つずつにするロック ([`save_doc`])。
-static SAVE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// 開いている図面を`path`へ保存する。エンジンのロックは**ファイルの文字列を作る間だけ**持ち、
-/// ディスクへの書き込み (ディスクへ流す・バックアップを写す) はロックを放してから行う。
-/// 遅いディスクへ保存している間も、編集や画面の読み取りを待たせないため。
-///
-/// 保存どうしは[`SAVE_LOCK`]で1つずつ行う。エンジンのロックより先に取り、書き終わるまで持つので、
-/// あとから始めた保存の新しい内容を、先に始めた保存の古い内容で上書きすることがない。
-fn save_doc(doc: &SharedDoc, path: &Path) -> Result<(), String> {
-    // 守っている値は無いので、前の保存がパニックしていても続けてよい
-    let _saving = SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let text = {
-        let engine = doc.engine.lock().unwrap();
-        madake_core::io::project_text(engine.project()).map_err(|e| e.to_string())?
-    };
-    madake_core::io::save_project_text(path, &text).map_err(|e| e.to_string())
+/// MCP ツール get_status の本体。`include_path`が無ければ、保存先の有無だけを返す。
+pub fn status_report(doc: &SharedDoc, include_path: bool) -> serde_json::Value {
+    let state = doc.file_state();
+    let engine = doc.engine.lock().unwrap();
+    let mut report = serde_json::json!({
+        "name": engine.project().name,
+        "sheets": engine.project().sheets.iter().map(|s| s.name.clone()).collect::<Vec<_>>(),
+        "revision": state.revision,
+        "has_path": state.path.is_some(),
+        "unsaved": state.unsaved,
+    });
+    if include_path {
+        report["path"] = serde_json::json!(state.path);
+    }
+    report
 }
 
 /// MCP ツール open_project の本体。`.mdkproj` を開き、開いていた図面と置き換える。
@@ -382,7 +459,7 @@ pub fn open_project_tool(doc: &SharedDoc, agent: Option<&AgentManager>, path: &P
 pub fn save_project_tool(doc: &SharedDoc, agent: Option<&AgentManager>, path: &Path) -> Result<(), String> {
     match agent {
         Some(agent) => save_project_with_chat(doc, agent, path),
-        None => save_doc(doc, path),
+        None => doc.save_file(path, None).map(|_| ()),
     }
 }
 
@@ -400,10 +477,7 @@ pub fn save_chat_beside(agent: &AgentManager, project_path: &Path) {
     };
     if let Err(e) = saved {
         // 図面本体の保存は成功しているので、失敗しても保存操作自体は失敗させない
-        eprintln!(
-            "チャット履歴の保存に失敗しました ({}): {e}",
-            chat_path.display()
-        );
+        eprintln!("チャット履歴の保存に失敗しました: {e}");
     }
 }
 
@@ -413,10 +487,7 @@ pub fn load_chat_beside(project_path: &Path) -> Vec<Conversation> {
     match madake_agent::load_chat(&chat_path) {
         Ok(conversations) => conversations,
         Err(e) => {
-            eprintln!(
-                "チャット履歴の読込に失敗しました ({}): {e}",
-                chat_path.display()
-            );
+            eprintln!("チャット履歴の読込に失敗しました: {e}");
             Vec::new()
         }
     }

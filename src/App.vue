@@ -22,6 +22,8 @@ onMounted(async () => {
     await store.bootstrap();
     // 起動時の図面を「保存済み」の基準にし、最近使ったファイルを読む
     projectFile.attach();
+    // 保存先と未保存の有無はアプリ側が持つ (知らせを受け、いまの状態を読む)
+    await projectFile.connect();
     // ウィンドウを閉じる / リロードするときも未保存の編集を確認する
     detachCloseGuard = await closeGuard.install({
       dirty: () => projectFile.dirty,

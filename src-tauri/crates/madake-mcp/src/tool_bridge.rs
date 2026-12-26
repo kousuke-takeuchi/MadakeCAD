@@ -9,8 +9,9 @@
 //! **ツールを1つ足せばCLI経由でもAPI経由でも同時に使えるようになる**(取りこぼしが出ない)。
 //! 編集は当然[`crate::SharedDoc`]のCommandエンジンを通り、undo履歴とpatch配信に乗る。
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
+use madake_agent::AgentManager;
 use madake_agent::tools::{ToolBridge, ToolDef, ToolFuture, ToolOutcome};
 use rmcp::model::CallToolRequestParams;
 use rmcp::service::{serve_directly, RoleClient, RoleServer, RunningService};
@@ -32,6 +33,8 @@ struct InProcess {
 pub struct McpToolBridge {
     doc: SharedDoc,
     parts: SharedParts,
+    /// この窓口を使うエージェントの管理 (管理が窓口を持つので弱い参照)
+    agent: Weak<AgentManager>,
     /// 初回のツール実行時にサーバー/クライアントを立てる(tokioランタイム上で作る必要がある)
     service: tokio::sync::OnceCell<InProcess>,
 }
@@ -41,13 +44,14 @@ impl McpToolBridge {
         Self {
             doc,
             parts,
+            agent: Weak::new(),
             service: tokio::sync::OnceCell::new(),
         }
     }
 
     /// [`SharedDoc`]/[`SharedParts`]から窓口を作って共有ハンドルにする。
-    pub fn shared(doc: &SharedDoc, parts: &SharedParts) -> Arc<dyn ToolBridge> {
-        Arc::new(Self::new(doc.clone(), parts.clone()))
+    pub fn shared(doc: &SharedDoc, parts: &SharedParts, agent: &Arc<AgentManager>) -> Arc<dyn ToolBridge> {
+        Arc::new(Self { agent: Arc::downgrade(agent), ..Self::new(doc.clone(), parts.clone()) })
     }
 
     async fn service(&self) -> &InProcess {
@@ -56,7 +60,7 @@ impl McpToolBridge {
                 let (server_io, client_io) = tokio::io::duplex(PIPE_CAPACITY);
                 // initializeハンドシェイクは省く(同一プロセス内で相手が確定しているため)
                 let server = serve_directly::<RoleServer, _, _, _, _>(
-                    MadakeMcp::new(self.doc.clone(), self.parts.clone()),
+                    MadakeMcp::in_app(self.doc.clone(), self.parts.clone(), self.agent.clone()),
                     server_io,
                     None,
                 );

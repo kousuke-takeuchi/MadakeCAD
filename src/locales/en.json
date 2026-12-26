@@ -1614,6 +1614,8 @@
     "apiKeyRemove": "The API key could not be removed from the OS keychain. Check the access rights of the keychain.",
     "providerStatus": "The provider status could not be read. Close the settings and open them again.",
     "historyBroken": "This edit and the edits before it can no longer be undone. The drawing has not changed.",
+    "drawingReplaced": "Nothing was saved because another drawing has replaced this one. Check the drawing shown, then save again.",
+    "projectExtension": "A project cannot be saved with this extension. Change the extension to .mdkproj.",
     "generic": "The operation could not be completed."
   },
   "file": {

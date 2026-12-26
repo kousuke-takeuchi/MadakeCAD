@@ -55,7 +55,7 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 
 :::{admonition} 結果
 :class: result
-手順1では `{"name":"MadakeCAD Link API","version":1}` が返ります。手順2では `revision`（変更のたびに増える番号）、`project`、`can_undo`、`can_redo` が返ります。手順4では、手順3のターミナルに `event: patch` と変更内容が表示されます。
+手順1では、`name`、`version`、`file`（保存先と未保存の変更の有無）を持つJSONが返ります。手順2では `revision`（変更のたびに増える番号）、`project`、`can_undo`、`can_redo` が返ります。手順4では、手順3のターミナルに `event: patch` と変更内容が表示されます。
 :::
 
 ## 編集コマンドの送信
@@ -75,7 +75,7 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 | 状態コード | 内容 |
 |---|---|
 | 400 | 実行できない要求です。本文に理由が返ります。 |
-| 403 | ローカル以外のWebページからの要求です。 |
+| 403 | ローカル以外のWebページからの要求、または接続先の名前が `127.0.0.1`、`localhost`、`[::1]` 以外の要求です。 |
 | 415 | `Content-Type: application/json` の指定がありません。 |
 | 422 | JSONの項目や値が、定義と一致しません。 |
 
@@ -103,13 +103,13 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| GET | （`/api/v1` のみ） | 接続を確認します。 |
+| GET | （`/api/v1` のみ） | 接続を確認します。`file` に、保存先のパス（`path`）と未保存の変更の有無（`unsaved`）が入ります。 |
 | GET | `/project` | プロジェクト全体を取得します。 |
 | POST | `/commands` | 編集コマンドの配列を実行します。 |
 | POST | `/undo` | 元に戻します。対象がなければ `null` が返ります。 |
 | POST | `/redo` | やり直します。 |
 | GET | `/events` | 変更の通知を受信します（SSE）。 |
-| POST | `/save` | `path` にプロジェクトを保存します。 |
+| POST | `/save` | `path` にプロジェクトを保存します。拡張子 `.kicad_sch` と `.dxf` には保存できません。`document` に `/api/v1` の `file.recovery_id` を指定すると、別の図面に入れ替わっていた場合は保存せずに400を返します。 |
 | POST | `/load` | `path` のプロジェクトを開きます。 |
 | GET | `/project/wire-parts` | プロジェクトの電線品番表を取得します。 |
 | POST | `/project/wire-parts/csv` | 電線品番表をCSVで置き換えます。 |
@@ -206,5 +206,5 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 
 ## テストケース
 
-```{testcase-links} TC-API-001 TC-API-002 TC-API-003 TC-API-004 TC-API-005
+```{testcase-links} TC-API-001 TC-API-002 TC-API-003 TC-API-004 TC-API-005 TC-API-006
 ```

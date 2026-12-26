@@ -23,6 +23,9 @@ const REPLACING = ["create", "open", "importKicad", "importDxf"];
 /** 自動保存の書き直しまでの待ち時間 (画面が図面の変化に追いつくのを待つ)。 */
 const RETRY_MS = 1000;
 
+/** この回数の編集がたまると、間隔を待たずに自動保存する。 */
+const EDITS_PER_AUTOSAVE = 50;
+
 /**
  * 書き込み中の自動保存。書いている間に図面が入れ替わったり保存されたりすると、`fate`が
  * `current` (いまの図面のもの) から`keep` (残す) か`remove` (書き終わったら消す) に変わる。
@@ -67,12 +70,18 @@ export const useRecoveryStore = defineStore("recovery", () => {
   let owned = new Set<string>();
   /** いまの図面の復元に使った、前回の起動の自動保存のid。保存できたときだけ消す。 */
   let restored = new Set<string>();
+  /** `owned`と`restored`の図面のid。その図面が画面の外で保存されたら、自動保存を削除する。 */
+  let ownedDocument: string | null = null;
+  /** 編集の回数を数え始めたrevision。 */
+  let countedFrom = 0;
   let pending: PendingWrite | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let failureShown = false;
   let startupChecked = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   let stops: (() => void)[] = [];
+  /** 途中の削除。同じ図面の自動保存は同じidになるので、終わるまで次を書かない。 */
+  let removing: Promise<unknown> | null = null;
 
   function toastError(title: string, e: unknown, operation: "read" | "write") {
     toasts.push({ kind: "err", title: t(title), body: errorText(e, operation), detail: String(e) });
@@ -80,6 +89,15 @@ export const useRecoveryStore = defineStore("recovery", () => {
 
   /** 消せなくても操作は続ける (残った自動保存は次の起動で確認される)。 */
   async function remove(ids: Iterable<string>) {
+    const own = removeEach(ids);
+    const all = Promise.all([removing, own]).finally(() => {
+      if (removing === all) removing = null;
+    });
+    removing = all;
+    await own;
+  }
+
+  async function removeEach(ids: Iterable<string>) {
     for (const id of ids) {
       try {
         await ipc.discardAutosave(id);
@@ -101,6 +119,7 @@ export const useRecoveryStore = defineStore("recovery", () => {
     const previous = owned;
     owned = new Set();
     restored = new Set();
+    countedFrom = doc.revision;
     if (pending?.fate === "current") pending.fate = fate;
     if (retry !== null) clearTimeout(retry);
     retry = null;
@@ -125,7 +144,16 @@ export const useRecoveryStore = defineStore("recovery", () => {
     };
   }
 
+  function released(write: PendingWrite): boolean {
+    return write.fate !== "current";
+  }
+
   async function write(own: PendingWrite) {
+    if (removing) {
+      await removing;
+      // 待っている間に図面が入れ替わったか、保存された
+      if (own !== pending || released(own)) return;
+    }
     const revision = doc.revision;
     try {
       const meta = await ipc.writeAutosave(file.path, revision);
@@ -156,6 +184,8 @@ export const useRecoveryStore = defineStore("recovery", () => {
     if (pending || !settings.settings.autosave_enabled || !file.dirty) return;
     if (autosaved.value?.revision === doc.revision) return;
     const own: PendingWrite = { fate: "current", id: null, done: Promise.resolve() };
+    ownedDocument = file.document;
+    countedFrom = doc.revision;
     pending = own;
     own.done = write(own).finally(() => (pending = null));
     await own.done;
@@ -175,9 +205,32 @@ export const useRecoveryStore = defineStore("recovery", () => {
     timer = setInterval(() => void writeNow(), minutes * 60_000);
   }
 
+  /** いまの図面が保存された: この図面の自動保存と、復元元を削除する。 */
+  function removeSaved() {
+    const used = [...restored];
+    void remove(new Set([...used, ...forget("remove")]));
+  }
+
+  /** 画面に、調べ終わったファイル状態より新しい編集があるか。 */
+  function hasNewerEdits(): boolean {
+    return doc.revision > file.stateRevision;
+  }
+
+  /**
+   * 画面から保存できた。保存の間に届いた編集はファイルに無いので、あれば自動保存を消さずに
+   * 書き直す (古い自動保存は、書き直したときに置き換わる)。
+   */
+  function afterSave() {
+    if (!hasNewerEdits()) return removeSaved();
+    saveFailed.value = false;
+    void remove([...restored]);
+    void writeNow();
+  }
+
   /** アプリの起動時に1回呼ぶ。 */
   function start() {
     stop();
+    countedFrom = doc.revision;
     const unsubscribe = file.$onAction(({ name, after, onError }) => {
       if (name === "replacedFromOutside") {
         // 画面の外からの入れ替え: 確認を経ていないので、前の図面の自動保存は残す
@@ -185,11 +238,15 @@ export const useRecoveryStore = defineStore("recovery", () => {
           forget("keep");
           void refreshEntries();
         });
-      } else if (name === "saveAs") {
-        after(() => {
-          const used = [...restored];
-          void remove(new Set([...used, ...forget("remove")]));
+      } else if (name === "apply") {
+        // 画面の外の保存や、保存時と同じ内容に戻した場合
+        after((applied) => {
+          if (!applied || file.unsaved || hasNewerEdits()) return;
+          if (ownedDocument === null || file.document !== ownedDocument) return;
+          if (owned.size || restored.size || pending) removeSaved();
         });
+      } else if (name === "saveAs") {
+        after(afterSave);
         onError(() => (saveFailed.value = true));
       } else if (REPLACING.includes(name)) {
         const release = capture();
@@ -201,7 +258,13 @@ export const useRecoveryStore = defineStore("recovery", () => {
       restartTimer,
       { immediate: true },
     );
-    stops = [unsubscribe, unwatch];
+    const unwatchEdits = watch(
+      () => doc.revision,
+      (revision) => {
+        if (revision - countedFrom >= EDITS_PER_AUTOSAVE) void writeNow();
+      },
+    );
+    stops = [unsubscribe, unwatch, unwatchEdits];
   }
 
   function stop() {
@@ -222,6 +285,7 @@ export const useRecoveryStore = defineStore("recovery", () => {
     const ids = forget("remove");
     await written;
     await remove(ids);
+    await removing;
   }
 
   function showEntries(found: AutosaveEntry[], startup: boolean) {
@@ -294,14 +358,14 @@ export const useRecoveryStore = defineStore("recovery", () => {
     busy.value = true;
     try {
       await stage();
-      if (file.dirty && !(await confirm())) return false;
+      // 未保存かどうかの判断は確認側が行う (アプリ側の最新の状態を読む)
+      if (!(await confirm())) return false;
       const release = capture();
       const { patch, original_path } = await ipc.restoreStaged();
       file.applyReplacement(patch);
-      file.path = original_path;
       file.lastDxf = null;
-      // どのrevisionとも一致しない値: ファイルに書くまで未保存として扱う
-      file.savedRevision = -1;
+      // ファイルに書くまで未保存として扱う
+      await file.replacedBy(patch, original_path, true);
       return { previous: release() };
     } catch (e) {
       toastError("restoreFailed", e, "read");
@@ -326,6 +390,7 @@ export const useRecoveryStore = defineStore("recovery", () => {
     // この起動で書いたものから復元したなら、書き直したときに置き換えてよい
     if (previous.delete(id)) owned = new Set([id]);
     else restored = new Set([id]);
+    ownedDocument = file.document;
     await remove(previous);
     // 確認の「保存」で消えていても、復元した内容がすぐに残るようにする
     await pending?.done;
