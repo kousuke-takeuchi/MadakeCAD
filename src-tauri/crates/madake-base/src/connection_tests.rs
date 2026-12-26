@@ -435,3 +435,267 @@ fn a_thin_tap_off_a_thick_wire_keeps_its_own_colour_and_size() {
     assert_eq!(data, [(vec!["black".to_string()], vec![2.0]), (vec!["yellow".to_string()], vec![0.75])]);
     assert!(conflict_diagnostics(&t).is_empty());
 }
+
+/// 端子1つから見た接続 ([`ConnectionTable::at`])。端子台チャート・PLC・盤内配線図が使う。
+mod at {
+    use super::super::*;
+    use crate::cable::test_support::{aux_sheet, lte_sheet};
+    use crate::model::*;
+    use crate::symbol::sheet_symbol_defs;
+    use uuid::Uuid;
+
+    fn symbol(symbol_id: &str, reference: &str, attrs: &[(&str, &str)]) -> SymbolInstance {
+        SymbolInstance {
+            device: None,
+            function: None,
+            id: Uuid::new_v4(),
+            symbol_id: symbol_id.into(),
+            at: Point::new(100.0, 50.0),
+            rotation: 0,
+            mirror: false,
+            reference: reference.into(),
+            value: String::new(),
+            attrs: attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        }
+    }
+
+    /// `reference`の部品の端子`pin`に繋がるもの。
+    fn connections_of(sheet: &Sheet, reference: &str, pin: &str) -> Vec<PinConnection> {
+        let defs = sheet_symbol_defs(sheet);
+        let inst = sheet
+            .entities
+            .values()
+            .find_map(|e| match e {
+                Entity::Symbol(s) if s.reference == reference => Some(s),
+                _ => None,
+            })
+            .expect("部品");
+        let def = crate::symbol::DefIndex::new(&defs).get(inst).expect("定義");
+        let (_, at) = crate::netlist::pin_positions(inst, &def).into_iter().find(|(no, _)| no == pin).expect("端子");
+        sheet_connection_table(sheet).at(inst.id, pin, Some(&at))
+    }
+
+    /// R1 (ピン2が107.5,50) と R2 (ピン1が122.5,50) を置き、`points`の配線 (線番7・赤0.5sq) を引いたシート。
+    fn wired(points: &[(f64, f64)]) -> Sheet {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        for (r, x) in [("R1", 100.0), ("R2", 130.0)] {
+            let mut s = symbol("resistor", r, &[]);
+            s.at = Point::new(x, 50.0);
+            sheet.entities.insert(s.id, Entity::Symbol(s));
+        }
+        let mut w = crate::cable::test_support::wire(points);
+        w.net = Some(" 7 ".into());
+        w.color = "red".into();
+        w.sq = 0.5;
+        sheet.entities.insert(w.id, Entity::Wire(w));
+        sheet
+    }
+
+    /// A wire ending on a terminal is one connection, with the wire number, the wire itself and what is at its other end.
+    /// 端子に着く配線は1本の接続になり、線番・電線の仕様・反対側の接続先が分かる。
+    #[test]
+    fn a_wire_ending_on_the_pin_leads_to_its_other_end() {
+        let sheet = wired(&[(107.5, 50.0), (122.5, 50.0)]);
+        let c = connections_of(&sheet, "R1", "2");
+        assert_eq!(c.len(), 1);
+        assert_eq!((c[0].wire_no.as_str(), c[0].color.as_str(), c[0].sq), ("7", "red", 0.5));
+        assert_eq!(c[0].dests, ["R2:1"]);
+        assert_eq!(c[0].far_points, [Point::new(122.5, 50.0)]);
+        assert!(c[0].wire_id.is_some() && c[0].cable_core.is_empty());
+    }
+
+    /// A terminal that sits in the middle of a wire has a connection to each end of that wire.
+    /// 配線の途中にある端子は、その配線の両方の端につながる。
+    #[test]
+    fn a_pin_in_the_middle_of_a_wire_leads_to_both_ends() {
+        let sheet = wired(&[(92.5, 50.0), (122.5, 50.0)]);
+        let c = connections_of(&sheet, "R1", "2");
+        assert_eq!(c.len(), 2);
+        assert_eq!(c.iter().flat_map(|c| c.dests.clone()).collect::<Vec<_>>(), ["R1:1", "R2:1"]);
+        assert_eq!(c[0].wire_id, c[1].wire_id);
+    }
+
+    /// A cable core that lands directly on a terminal is a connection to the other end of that core, even though no wire is drawn.
+    /// 端子に直接着くケーブルの芯は、配線が描かれていなくても、芯の反対側への接続になる。
+    #[test]
+    fn a_cable_core_landing_on_the_pin_leads_to_its_other_end() {
+        let (mut sheet, cable) = aux_sheet();
+        if let Some(Entity::Cable(c)) = sheet.entities.get_mut(&cable) {
+            c.cores[0].color = "white".into();
+            c.sq = 0.2;
+        }
+        let c = connections_of(&sheet, "J1", "1");
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].dests, ["J2:1"]);
+        assert_eq!((c[0].cable_core.as_str(), c[0].harness.as_str()), ("W58/L", "W58"));
+        assert_eq!((c[0].color.as_str(), c[0].sq, c[0].wire_no.as_str()), ("white", 0.2, ""));
+        assert!(c[0].wire_id.is_none() && c[0].far_points.is_empty());
+    }
+
+    /// When the other end of a core continues as a wire, the destination is what that wire reaches and the wire number is the one written on it.
+    /// 芯の反対側が配線に分かれている場合は、その配線の先が接続先になり、その配線の線番が使われる。
+    #[test]
+    fn a_core_with_a_breakout_wire_takes_its_destination_and_number_from_the_wire() {
+        let mut lte = lte_sheet();
+        if let Some(Entity::Wire(w)) = lte.sheet.entities.get_mut(&lte.wires[0]) {
+            w.net = Some("15".into());
+        }
+        let c = connections_of(&lte.sheet, "USB1", "1");
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].dests, ["J45:1"]);
+        assert_eq!((c[0].wire_no.as_str(), c[0].cable_core.as_str()), ("15", "W45/VBUS"));
+    }
+
+    /// When a terminal has two connection points, a core is found only at the point its end names.
+    /// 接続点が2つある端子では、芯は端が指定する方の接続点でだけ見つかる。
+    #[test]
+    fn a_core_is_found_only_at_its_own_connection_point() {
+        use crate::cable::test_support::{core, insert, pin_end, run_cable};
+        let mut sheet = beside_r1("R2", 200.0);
+        let mut tb = symbol("terminal_block_1p", "TB1", &[]);
+        tb.at = Point::new(150.0, 50.0);
+        let (id, def) = (tb.id, crate::symbol::resolve_symbol("terminal_block_1p").unwrap());
+        let points = crate::netlist::pin_positions(&tb, &def);
+        insert(&mut sheet, Entity::Symbol(tb));
+        let r1 = sheet.entities.values().find(|e| matches!(e, Entity::Symbol(s) if s.reference == "R1")).unwrap().id();
+        let second = CoreEnd::Pin { part: id, pin: points[1].0.clone(), index: Some(2), contact: None };
+        insert(&mut sheet, run_cable("W1", 0.2, vec![core("1", "red", pin_end(r1, "1"), second)]));
+        let table = sheet_connection_table(&sheet);
+        assert_eq!(table.at(id, &points[0].0, Some(&points[0].1)).len(), 0);
+        assert_eq!(table.at(id, &points[1].0, Some(&points[1].1)).len(), 1);
+    }
+
+    /// A wire that crosses one side of a terminal and ends on its other side is on the side it comes from only, and never lists the terminal itself.
+    /// 端子の片側を通ってもう片側で終わる配線は、来た側だけに載り、その端子自身は接続先に出ない。
+    #[test]
+    fn a_terminal_is_never_its_own_destination() {
+        let mut sheet = wired(&[(107.5, 50.0), (152.5, 50.0)]);
+        sheet.entities.retain(|_, e| !matches!(e, Entity::Symbol(s) if s.reference == "R2"));
+        let mut tb = symbol("terminal_block_1p", "TB1", &[]);
+        tb.at = Point::new(150.0, 50.0);
+        let (id, def) = (tb.id, crate::symbol::resolve_symbol("terminal_block_1p").unwrap());
+        let points = crate::netlist::pin_positions(&tb, &def);
+        sheet.entities.insert(id, Entity::Symbol(tb));
+        assert_eq!(points.len(), 2);
+        let table = sheet_connection_table(&sheet);
+        let dests: Vec<Vec<String>> = points
+            .iter()
+            .map(|(pin, at)| table.at(id, pin, Some(at)).into_iter().flat_map(|c| c.dests).collect())
+            .collect();
+        assert_eq!(dests, [vec!["R1:2".to_string()], Vec::new()]);
+    }
+
+    /// From the terminal where a cable core's breakout wire ends, the destination is the far end of the core, with the core and cable names.
+    /// ケーブルの芯から分かれた配線が着く端子では、芯の反対側が接続先になり、芯とケーブルの名前も分かる。
+    #[test]
+    fn a_breakout_wire_leads_through_the_core_to_its_other_end() {
+        let lte = lte_sheet();
+        let c = connections_of(&lte.sheet, "J45", "2");
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].dests, ["USB1:2"]);
+        assert_eq!((c[0].cable_core.as_str(), c[0].harness.as_str()), ("W45/D-", "W45"));
+    }
+
+    /// When a core continues as a wire at both ends, each terminal leads to the terminal at the end of the other wire.
+    /// 芯の両側が配線に分かれている場合は、もう片方の配線の先の端子が接続先になる。
+    #[test]
+    fn a_core_with_wires_at_both_ends_leads_from_terminal_to_terminal() {
+        use crate::cable::test_support::{core, insert, run_cable, wire};
+        let mut sheet = wired(&[(107.5, 50.0), (110.0, 50.0)]);
+        let left = sheet.entities.values().find_map(|e| if let Entity::Wire(w) = e { Some(w.id) } else { None }).unwrap();
+        let right = insert(&mut sheet, Entity::Wire(wire(&[(122.5, 50.0), (120.0, 50.0)])));
+        let mut cable = run_cable("W1", 0.2, vec![core("1", "red", CoreEnd::Wire { wire: left }, CoreEnd::Wire { wire: right })]);
+        if let Entity::Cable(c) = &mut cable {
+            c.run = vec![Point::new(111.0, 50.0), Point::new(119.0, 50.0)];
+        }
+        insert(&mut sheet, cable);
+        assert_eq!(connections_of(&sheet, "R1", "2")[0].dests, ["R2:1"]);
+        assert_eq!(connections_of(&sheet, "R2", "1")[0].dests, ["R1:2"]);
+    }
+
+    /// R1 (ピン2が107.5,50) と、`x`に中心を置いた`reference`の抵抗だけのシート (配線なし)。
+    fn beside_r1(reference: &str, x: f64) -> Sheet {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        for (r, x) in [("R1", 100.0), (reference, x)] {
+            let mut s = symbol("resistor", r, &[]);
+            s.at = Point::new(x, 50.0);
+            sheet.entities.insert(s.id, Entity::Symbol(s));
+        }
+        sheet
+    }
+
+    /// Two terminals placed on exactly the same point are connected to each other without a wire, so there is no wire number, colour or gauge.
+    /// 同じ位置に重ねた2つの端子は、配線が無くても互いの接続先になる。線番・線色・線径は無い。
+    #[test]
+    fn a_pin_stacked_on_another_pin_leads_to_that_pin() {
+        let sheet = beside_r1("R2", 115.0);
+        let c = connections_of(&sheet, "R1", "2");
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].dests, ["R2:1"]);
+        assert_eq!((c[0].wire_id, c[0].wire_no.as_str(), c[0].color.as_str(), c[0].sq), (None, "", "", 0.0));
+        assert_eq!(connections_of(&sheet, "R2", "1")[0].dests, ["R1:2"]);
+        assert!(connections_of(&sheet, "R1", "1").is_empty());
+    }
+
+    /// Terminals that are close together but not on the same point are not connected.
+    /// 近くにあっても同じ位置にない端子どうしは、接続先にならない。
+    #[test]
+    fn a_pin_next_to_another_pin_is_not_connected() {
+        assert!(connections_of(&beside_r1("R2", 116.0), "R1", "2").is_empty());
+    }
+
+    /// A terminal that has both a wire and another part's terminal on it leads to the far end of the wire and to that terminal.
+    /// 配線と他の部品の端子の両方が重なっている端子は、配線の反対側と、重なった端子の両方につながる。
+    #[test]
+    fn a_stacked_pin_with_a_wire_leads_to_both() {
+        let mut sheet = beside_r1("R2", 115.0);
+        let mut r3 = symbol("resistor", "R3", &[]);
+        r3.at = Point::new(100.0, 90.0);
+        sheet.entities.insert(r3.id, Entity::Symbol(r3));
+        let w = crate::cable::test_support::wire(&[(107.5, 50.0), (107.5, 90.0)]);
+        sheet.entities.insert(w.id, Entity::Wire(w));
+        let dests: Vec<Vec<String>> = connections_of(&sheet, "R1", "2").into_iter().map(|c| c.dests).collect();
+        assert_eq!(dests, [["R3:2"], ["R2:1"]]);
+    }
+
+    /// The same terminal drawn twice on one point is not listed as its own destination.
+    /// 同じ端子を同じ位置に2回描いても、その端子自身は接続先に出ない。
+    #[test]
+    fn a_terminal_drawn_twice_on_one_point_is_not_its_own_destination() {
+        assert!(connections_of(&beside_r1("R1", 100.0), "R1", "2").is_empty());
+    }
+
+    /// A terminal placed directly on a ground mark leads to the net name of the mark.
+    /// 接地の印に直接重ねた端子は、印のネット名が接続先になる。
+    #[test]
+    fn a_pin_on_a_ground_mark_leads_to_its_net_name() {
+        let mut sheet = beside_r1("R2", 200.0);
+        let mut mark = symbol("test_gnd_mark", "", &[]);
+        mark.at = Point::new(107.5, 50.0);
+        sheet.entities.insert(mark.id, Entity::Symbol(mark));
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(crate::symbol::test_net_mark("test_gnd_mark", "GND"));
+        let r1 = sheet.entities.values().find(|e| matches!(e, Entity::Symbol(s) if s.reference == "R1")).unwrap().id();
+        let table = table_of(&[&sheet], |_| defs.clone());
+        let c = table.at(r1, "2", Some(&Point::new(107.5, 50.0)));
+        assert_eq!(c.iter().map(|c| c.dests.clone()).collect::<Vec<_>>(), [["GND"]]);
+    }
+}
+
+/// A strip terminal joined only by labels, with no wire, is not shown as spare in the terminal chart and shows the terminal on the other sheet.
+/// 配線が無くラベルだけでつながる端子台の端子は、端子台チャートで予備にならず、別のシートの端子が相手として出る。
+#[test]
+fn a_strip_terminal_joined_only_by_a_label_is_not_spare() {
+    let tb = symbol("terminal_block_1p", "TB1", 50.0, 20.0);
+    let id = tb.id;
+    let def = crate::symbol::resolve_symbol("terminal_block_1p").unwrap();
+    let left = crate::netlist::pin_positions(&tb, &def).into_iter().map(|p| p.1).min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+    let p = project(vec![
+        vec![Entity::Symbol(tb), label("IN1", left.x, left.y)],
+        vec![r("R1", 20.0, 20.0), label("IN1", 27.5, 20.0)],
+    ]);
+    let chart = crate::terminal_chart::terminal_chart_in_project(&p, id).unwrap();
+    assert!(!chart.rows[0].spare);
+    assert_eq!(chart.rows[0].internal, "R1:2");
+    assert!(crate::terminal_chart::terminal_check_messages(&p).is_empty());
+}

@@ -303,6 +303,7 @@ erDiagram
 | 型 | 生成元 | 用途 |
 |---|---|---|
 | `Net { name, pins[], wire_ids[] }` | netlist.rs | BOM/電線リスト/検証/表示 |
+| `ConnectionTable { ends[], connections[], open[] }` | connection.rs | 電線リスト・端子台チャート・PLC I/Oレポート・盤内配線図・検証(`conn.attribute_conflict`)。帳票のたびにプロジェクトから作り、保存しない。端点(`EndKey`)=機器(`device`、無ければ参照記号)・function・端子・接点・左右。接続=2端点+導体(Wire/Core/Jumper/Direct)+電線の仕様。`open`=どの接続にも使わない配線・芯 |
 | `Diagnostic { severity, code, message, sheet_id, entity_ids }` | diagnostic.rs | 検証結果パネル・CLI・MCP |
 | `SpiceDeck` | spice.rs | ngspice入力(ワイヤ=抵抗、ノード=接続点クラスタ) |
 | `SimOpResult { voltage, nets[], components[] }` | sim.rs | シミュレーション結果パネル |

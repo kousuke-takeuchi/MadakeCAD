@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::{Command, EditOrigin, Engine, Patch};
-use crate::conn::pin_connections;
+use crate::connection::{connection_table, ConnectionTable};
 use crate::geometry::Point;
 use crate::model::{
     Entity, EntityId, Junction, NetLabel, Orientation, PaperSize, PlcAssignment, Project, Sheet,
@@ -26,7 +26,7 @@ pub use crate::plc_options::{
     PLC_PREV_NOTE_ATTR,
 };
 use crate::reports::csv_row;
-use crate::symbol::{resolve_symbol, sheet_symbol_defs, PLC_POINT_MAX, PLC_POINT_PITCH_MM};
+use crate::symbol::{resolve_symbol, PLC_POINT_MAX, PLC_POINT_PITCH_MM};
 use crate::{CoreError, Result};
 
 /// I/O割付表の編集できる列 (CSV入出力の列見出し)。接続先・線番は図面から導くので入らない。
@@ -306,6 +306,11 @@ pub fn assigned_module_refs(project: &Project) -> Vec<String> {
 /// 同じモジュールが複数のシートに描かれていることがある (I/O図面を生成すると元のシートと
 /// 生成したページの両方に置かれる) ので、**すべての置き場所の結線をまとめて**読む。
 pub fn plc_points(project: &Project, module_ref: &str) -> Vec<PlcPoint> {
+    points_from(&connection_table(project), project, module_ref)
+}
+
+/// [`plc_points`] の本体。`table`はプロジェクトの接続の表。
+fn points_from(table: &ConnectionTable, project: &Project, module_ref: &str) -> Vec<PlcPoint> {
     // 線番の無い配線には、同じまとまりの線番を出す
     let project = &*crate::number_table::shown(project);
     let placed: Vec<(&Sheet, &SymbolInstance)> = project
@@ -329,7 +334,7 @@ pub fn plc_points(project: &Project, module_ref: &str) -> Vec<PlcPoint> {
             let mut targets: Vec<String> = Vec::new();
             let mut numbers: Vec<String> = Vec::new();
             for (sheet, inst) in &placed {
-                point_connection(sheet, inst, &point.to_string(), &mut targets, &mut numbers);
+                point_connection(table, sheet, inst, &point.to_string(), &mut targets, &mut numbers);
             }
             targets.sort();
             numbers.sort();
@@ -348,8 +353,10 @@ pub fn plc_points(project: &Project, module_ref: &str) -> Vec<PlcPoint> {
 /// モジュールの1点に繋がっている配線・ケーブルの芯から接続先と線番を読み、`targets`/`numbers`へ足す
 /// (同じものは重複させない)。
 ///
-/// 接続先は電線の**反対側**の端と、点に直接重なった端子の表記 ([`pin_connections`])。
+/// 接続先は接続の表 ([`crate::connection`]) で、この点の端子とつながる相手の端子 (無ければラベル名)。
+/// 配置比較用の複製シートに置いたモジュールは表に無いので読まない。
 fn point_connection(
+    table: &ConnectionTable,
     sheet: &Sheet,
     inst: &SymbolInstance,
     pin_no: &str,
@@ -366,8 +373,10 @@ fn point_connection(
     else {
         return;
     };
-    let defs = sheet_symbol_defs(sheet);
-    for c in pin_connections(sheet, &defs, inst.id, pin_no, &at, None) {
+    if sheet.is_variant() {
+        return;
+    }
+    for c in table.at(inst.id, pin_no, Some(&at)) {
         if !c.wire_no.is_empty() && !numbers.contains(&c.wire_no) {
             numbers.push(c.wire_no);
         }
@@ -382,6 +391,7 @@ fn point_connection(
 /// I/Oレポートの行 ([`PLC_IO_PROJECT_COLUMNS`]と同じ並び)。図面シート化・CSVから使う。
 pub fn plc_io_rows(project: &Project) -> Vec<Vec<String>> {
     let duplicates = duplicate_module_refs(project);
+    let table = connection_table(project);
     let mut rows = Vec::new();
     for module_ref in assigned_module_refs(project) {
         let label = if duplicates.contains(&module_ref) {
@@ -389,7 +399,7 @@ pub fn plc_io_rows(project: &Project) -> Vec<Vec<String>> {
         } else {
             module_ref.clone()
         };
-        for point in plc_points(project, &module_ref) {
+        for point in points_from(&table, project, &module_ref) {
             let mut row = vec![label.clone()];
             row.extend(point.cells());
             rows.push(row);
@@ -1510,8 +1520,10 @@ mod tests {
             })
             .unwrap();
         let points = plc_points(engine.project(), "PLC1");
-        assert_eq!(points[0].target, "PB1:1", "結線した押釦が1点目の接続先になる");
-        assert_eq!(points[1].target, "", "他の点は空欄のまま");
+        // ラングの配線は、押釦の2番の端子の上を通って1番の端子に着くので、接続の相手は近い方の2番
+        assert_eq!(points[0].target, "PB1:2", "結線した押釦が1点目の接続先になる");
+        // 押釦を置いていない点は、ラングの配線で母線につながる。接続の表では母線の隣の点が相手になる
+        assert_eq!(points[1].target, "PLC1:3", "他の点の相手は母線でつながるモジュールの点");
     }
 
     /// Rungs sit at the requested vertical spacing, and the requested number of leading rung positions is left empty.

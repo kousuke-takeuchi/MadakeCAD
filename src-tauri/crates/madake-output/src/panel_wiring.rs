@@ -9,8 +9,9 @@
 
 use std::collections::BTreeSet;
 
-use madake_base::conn::{instance_pin_label, pin_connections};
-use madake_base::model::{Entity, EntityId, Project, SheetKind};
+use madake_base::conn::instance_pin_label;
+use madake_base::connection::connection_table;
+use madake_base::model::{Entity, Project, SheetKind};
 use madake_base::netlist::pin_positions;
 use crate::report_sheet::{body_bottom, page_open, report_title_block, table_top, ReportKind, ReportMeta, REPORT_PAPER};
 use madake_base::reports::csv_row;
@@ -49,8 +50,8 @@ fn pin_key(pin: &str) -> (u32, String) {
 
 /// 盤レイアウトシートごと・部品ごと (盤の読み順) の配線。回路図に無い部品は端子の行が無い。
 pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
-    // 線番の無い配線には、同じまとまりの線番を出す
-    let project = &*madake_base::number_table::shown(project);
+    // 接続先・線番・線色は接続の表から読む (表は1回だけ作る)
+    let table = connection_table(project);
     let mut out = Vec::new();
     // 配置比較用の複製シートは、盤も回路図も数えない
     for panel in project.real_sheets().filter(|s| s.kind == SheetKind::Panel) {
@@ -60,6 +61,7 @@ pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
                 continue;
             }
             let mut rows: Vec<WiringRow> = Vec::new();
+            let mut seen = BTreeSet::new();
             for sheet in project.real_sheets().filter(|s| s.kind != SheetKind::Panel) {
                 let defs = sheet_symbol_defs(sheet);
                 let index = DefIndex::new(&defs);
@@ -69,23 +71,21 @@ pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
                         continue;
                     }
                     let Some(def) = index.get(s) else { continue };
-                    let pins = pin_positions(s, &def);
-                    // 端子の左右の接続点の両方に触れる配線は、その端子に1行だけ
-                    let mut seen: BTreeSet<(&str, EntityId)> = BTreeSet::new();
-                    for (i, (pin, at)) in pins.iter().enumerate() {
-                        // 同じ番号の接続点のうち何番目か (ケーブルの芯を接続点ごとに1回だけ数える)
-                        let nth = pins[..i].iter().filter(|(no, _)| no == pin).count() as u32 + 1;
-                        let label = instance_pin_label(s, pin);
-                        for c in pin_connections(sheet, &defs, s.id, pin, at, Some(nth)) {
-                            if c.wire_id.is_some_and(|id| !seen.insert((pin, id))) {
+                    for (pin, at) in pin_positions(s, &def) {
+                        let label = instance_pin_label(s, &pin);
+                        for c in table.at(s.id, &pin, Some(&at)) {
+                            // 同じ電線は、端子の左右の接続点や描き直しがあっても1行
+                            let dest = c.dests.join(", ");
+                            if !seen.insert((label.clone(), c.wire_id, c.cable_core.clone(), dest.clone())) {
                                 continue;
                             }
                             rows.push(WiringRow {
                                 pin: label.clone(),
                                 wire_no: c.wire_no,
-                                dest: c.dests.join(", "),
+                                dest,
                                 color: c.color,
-                                sq: c.sq,
+                                // 道の途中で線径が違う接続は、1つに決められないので空欄
+                                sq: if c.sq_text.contains(" / ") { 0.0 } else { c.sq },
                             });
                         }
                     }

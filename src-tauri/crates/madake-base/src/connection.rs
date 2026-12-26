@@ -140,6 +140,8 @@ pub struct Open {
     pub ends: Vec<usize>,
     /// この配線・芯が直接着いている端点。
     touching: Vec<usize>,
+    /// 描いた配線の端の点 (端子台チャートのページ順が使う)。
+    far: Vec<(usize, Point)>,
     /// まとまりに付いているラベル・印の名前。
     pub names: Vec<String>,
     pub conductor: Conductor,
@@ -224,10 +226,19 @@ impl ConnectionTable {
                         continue;
                     }
                     let far = c.far[side].iter().filter(|(s, _)| *s == sheet).map(|p| p.1).collect();
-                    out.push(pin_connection(&c.data, c.conductor, c.lead[side], other.text.clone(), far));
+                    // 端子の左右を結ぶだけの配線には、接続先が無い
+                    let own = other.entity == self.ends[me].entity && other.pin == self.ends[me].pin;
+                    let dest = if own { String::new() } else { other.text.clone() };
+                    out.push(pin_connection(&c.data, c.conductor, c.lead[side], dest, far));
                 }
             }
             for o in self.open_by_end[me].iter().map(|&i| &self.open[i]) {
+                let far: Vec<Point> = o
+                    .far
+                    .iter()
+                    .filter(|(s, p)| *s == sheet && !instances.iter().any(|i| i.end == me && same_point(p, &i.at)))
+                    .map(|p| p.1)
+                    .collect();
                 let mut dests: Vec<String> = o.names.clone();
                 dests.dedup();
                 dests.extend(o.ends.iter().filter(|&&e| e != me).map(|&e| self.ends[e].text.clone()));
@@ -236,7 +247,7 @@ impl ConnectionTable {
                 }
                 for dest in dests {
                     let lead = o.data.wires.first().map(|w| w.1);
-                    out.push(pin_connection(&o.data, o.conductor, lead, dest, Vec::new()));
+                    out.push(pin_connection(&o.data, o.conductor, lead, dest, far.clone()));
                 }
             }
         }
@@ -411,6 +422,11 @@ struct WireRef<'a> {
     harness: String,
     /// 定義線ケーブルの芯の配線なら `W1/1`。
     core_label: Option<String>,
+    /// 線色・線径・品番。区間ケーブルの分岐の配線は、空の欄を芯とケーブルから借りる
+    /// ([`crate::cable::effective_wire`] と同じ)。
+    color: String,
+    sq: f64,
+    part_no: Option<String>,
 }
 
 struct Builder<'a> {
@@ -565,6 +581,16 @@ impl<'a> Builder<'a> {
 
         // 配線の上の節: 端点と、載っている接続点・端子・ラベル
         let base = self.wires.len();
+        let mut borrowed: HashMap<EntityId, (&str, f64, &str)> = HashMap::new();
+        for cable in &cables {
+            for core in &cable.cores {
+                for end in RunEnd::BOTH {
+                    if let Some(CoreEnd::Wire { wire }) = core.end(end) {
+                        borrowed.entry(*wire).or_insert((core.color.as_str(), cable.sq, cable.part_no.trim()));
+                    }
+                }
+            }
+        }
         let segments = SegmentIndex::new(&wires);
         let mut on: Vec<Vec<(f64, usize, Point)>> = vec![Vec::new(); wires.len()];
         let along: Vec<Vec<f64>> = wires
@@ -586,7 +612,20 @@ impl<'a> Builder<'a> {
                 on[w].push((at, n, p));
             }
             let harness = crate::harness::innermost(&harnesses, wire).map(|h| h.name.clone()).unwrap_or_default();
-            self.wires.push(WireRef { sheet: si, wire, length, harness, core_label: core_labels.get(&wire.id).cloned() });
+            let (mut color, mut sq, mut part_no) = (wire.color.clone(), wire.sq, wire.part_no.clone());
+            if let Some(&(core_color, core_sq, part)) = borrowed.get(&wire.id) {
+                if color.trim().is_empty() {
+                    color = core_color.to_string();
+                }
+                if sq <= 0.0 {
+                    sq = core_sq;
+                }
+                if part_no.as_deref().is_none_or(|p| p.trim().is_empty()) && !part.is_empty() {
+                    part_no = Some(part.to_string());
+                }
+            }
+            let core_label = core_labels.get(&wire.id).cloned();
+            self.wires.push(WireRef { sheet: si, wire, length, harness, core_label, color, sq, part_no });
         }
         let attach: Vec<Point> = junctions
             .iter()
@@ -617,7 +656,8 @@ impl<'a> Builder<'a> {
                 let db = direction(&pb, &prev(to).unwrap_or(pa));
                 // 同じ端子の左右を結ぶ部分は端子の中なので、配線に数えない
                 let terminal = |n: usize| self.nodes[n].terminal.map(|t| (self.terminals[t].entity, self.terminals[t].pin.clone()));
-                if terminal(a).is_some_and(|t| terminal(b) == Some(t)) {
+                let straight = (to - from - pa.distance_to(&pb)).abs() < CONNECT_EPS;
+                if straight && terminal(a).is_some_and(|t| terminal(b) == Some(t)) {
                     continue;
                 }
                 self.edges.push(Edge { a, b, cond: Cond::Wire(base + w, to - from), dir: [da, db], electrical_only: false });
@@ -998,7 +1038,7 @@ impl Builder<'_> {
             out.sheet = out.sheet.min(sheet);
         }
         for &w in &wires {
-            let WireRef { sheet: si, wire, ref harness, ref core_label, .. } = self.wires[w];
+            let WireRef { sheet: si, wire, ref harness, ref core_label, ref color, sq, ref part_no, .. } = self.wires[w];
             let sheet = self.sheets[si];
             out.sheet = out.sheet.min(si);
             out.wires.push((sheet.id, wire.id));
@@ -1007,9 +1047,9 @@ impl Builder<'_> {
             }
             // 芯の接続の線色・線径・品番は芯とケーブルのもの。分岐の配線の値は、芯に無いときだけ使う
             if spec_wires.contains(&w) {
-                let color = text(Some(&wire.color)).filter(|_| cores.is_empty() || out.colors.is_empty());
-                let sq = if cores.is_empty() || out.sqs.is_empty() { wire.sq } else { 0.0 };
-                let part = text(wire.part_no.as_deref()).filter(|_| cores.is_empty() || out.part_nos.is_empty());
+                let color = text(Some(color)).filter(|_| cores.is_empty() || out.colors.is_empty());
+                let sq = if cores.is_empty() || out.sqs.is_empty() { sq } else { 0.0 };
+                let part = text(part_no.as_deref()).filter(|_| cores.is_empty() || out.part_nos.is_empty());
                 spec(&mut out, color, sq, part);
             }
             if cores.is_empty() {
@@ -1166,7 +1206,20 @@ impl Builder<'_> {
                         }
                     }
                 }
-                out.push(Open { ends: own.clone(), touching, names: names_of_group.clone(), conductor, data, redundant });
+                let far = if conductor == Conductor::Wire {
+                    let mut far = Vec::new();
+                    for &i in &edges {
+                        if let Cond::Wire(w, _) = self.edges[i].cond {
+                            let WireRef { sheet, wire, .. } = self.wires[w];
+                            far.extend([wire.points[0], wire.points[wire.points.len() - 1]].map(|p| (sheet, p)));
+                            break;
+                        }
+                    }
+                    far
+                } else {
+                    Vec::new()
+                };
+                out.push(Open { ends: own.clone(), far, touching, names: names_of_group.clone(), conductor, data, redundant });
             }
         }
         // 節が1つにつぶれた配線 (長さ0など) も、必ずどこかに出す
@@ -1186,7 +1239,7 @@ impl Builder<'_> {
                 sqs: Some(wire.sq).filter(|q| *q > 0.0).into_iter().collect(),
                 ..data
             };
-            out.push(Open { ends: Vec::new(), touching: Vec::new(), names: Vec::new(), conductor: Conductor::Wire, data, redundant: false });
+            out.push(Open { ends: Vec::new(), far: Vec::new(), touching: Vec::new(), names: Vec::new(), conductor: Conductor::Wire, data, redundant: false });
         }
         // 接地の印に直接重ねた端子は、配線が無くても行き先 (印の名前) がある
         let mut tagged: BTreeMap<usize, Vec<String>> = BTreeMap::new();
@@ -1200,7 +1253,7 @@ impl Builder<'_> {
             let connected = adjacency[node].len() > tags.len() || tags.iter().any(|t| adjacency[self.hubs[t]].len() > 1);
             if !connected {
                 let data = WireData { sheet: ends[end].sheet, ..Default::default() };
-                out.push(Open { ends: vec![end], touching: vec![end], names: tags, conductor: Conductor::Direct, data, redundant: false });
+                out.push(Open { ends: vec![end], far: Vec::new(), touching: vec![end], names: tags, conductor: Conductor::Direct, data, redundant: false });
             }
         }
         out

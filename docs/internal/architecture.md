@@ -97,6 +97,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `text_color.rs` | 文字と図形の色トークン(`text_style`が再公開) |
 | `symbol.rs` | 静的シンボル13種+動的生成(`connector_{n}p`/`terminal_block_{n}p`)、`resolve_symbol`/`sheet_symbol_defs` |
 | `netlist.rs` | 接続を決める唯一の場所: シートのネット(座標一致・Junction・ラベル・端子台貫通・渡り・区間ケーブルの芯)、プロジェクト全体のネット(`extract_netlist_project`。同じ名前のラベルでシートを結び、シートのネットリストはその1シートぶん) |
+| `connection.rs` | 接続の表(From-To): 図面から導く端子から端子への接続。電線リスト・端子台チャート・PLC I/Oレポート・盤内配線図はこれだけを読む(帳票ごとの端の調べ方は持たない)。端子の名前を決めるのは`terminal_key`だけ |
 | `verify.rs` | ERC+電気検証→`Diagnostic`。ngspice実解優先、近似フォールバック |
 | `spice.rs` | 図面→SPICEデッキ(接続点ノード・ワイヤ=抵抗・分割按分・開路what-if) |
 | `ngspice.rs` | ngspice探索(env→PATH→OS既定)+`-b`実行+出力パース |
