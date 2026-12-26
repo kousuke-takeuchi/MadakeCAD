@@ -44,6 +44,8 @@ export const useSimulationStore = defineStore("simulation", {
     error: null as string | null,
     panelOpen: false,
     running: false,
+    /** 最後に始めた計算の番号。それより前に始めた計算の答えは使わない。 */
+    runNo: 0,
     /** 開路扱いにするスイッチ/接点の参照記号 (what-if、ケースとは別に足す)。 */
     openSwitches: [] as string[],
     /** 選んでいる計算ケースの id (null = 通常)。 */
@@ -91,6 +93,11 @@ export const useSimulationStore = defineStore("simulation", {
     loadOf(state): (id: string) => EntityLoad | null {
       const byId = new Map((state.result?.loads ?? []).map((l) => [l.entity_id, l]));
       return (id: string) => byId.get(id) ?? null;
+    },
+    /** 電流の値が無い負荷か (計算上の電流はほぼ0だが、0 A とは見せない)。 */
+    currentUnknown(state): (id: string) => boolean {
+      const ids = new Set((state.result?.devices ?? []).filter((d) => d.unjudged === "no_current").map((d) => d.entity_id));
+      return (id: string) => ids.has(id);
     },
     /** 図面で選んだ物のうち、最初に負荷のある物の値。 */
     selectedLoad(): EntityLoad | null {
@@ -155,26 +162,30 @@ export const useSimulationStore = defineStore("simulation", {
   },
   actions: {
     async run(sheetId: string | null) {
+      const no = (this.runNo += 1);
       this.running = true;
       // 計算を始めたときの図面の revision (計算中に編集されたら、結果は最初から古い)
       const revisionAtStart = useDocumentStore().revision;
       if (this.caseId && !this.selectedCase) this.caseId = null;
       try {
-        this.result = await ipc.simulateOp(sheetId, this.openSwitches, this.caseId ? { caseId: this.caseId } : {});
+        const result = await ipc.simulateOp(sheetId, this.openSwitches, this.caseId ? { caseId: this.caseId } : {});
+        // 続けてケースを切り替えたときに、前のケースの結果を今のケースの結果として見せない
+        if (no !== this.runNo) return;
+        this.result = result;
         this.error = null;
         // 計算したシート (指定が無ければ先頭シート)。定格超過の行から部品へ移るとき、このシートへ切り替える
         this.sheetId = sheetId ?? useDocumentStore().project?.sheets[0]?.id ?? null;
-        this.resultRevision = this.result.revision ?? revisionAtStart;
+        this.resultRevision = result.revision ?? revisionAtStart;
         this.ranAt = new Date();
       } catch (e) {
+        if (no !== this.runNo) return;
         this.result = null;
         this.resultRevision = null;
         this.ranAt = null;
         this.error = e instanceof Error ? e.message : String(e);
-      } finally {
-        this.running = false;
-        this.panelOpen = true;
       }
+      this.running = false;
+      this.panelOpen = true;
     },
     toggleOpen(reference: string) {
       const i = this.openSwitches.indexOf(reference);
@@ -232,7 +243,11 @@ export const useSimulationStore = defineStore("simulation", {
     async renameCase(name: string): Promise<boolean> {
       const c = this.selectedCase;
       if (!c) return false;
-      return this.saveCase({ ...c, name });
+      const current = this.result !== null && !this.stale;
+      const ok = await this.saveCase({ ...c, name });
+      // 名前だけの変更で結果が「未実行」にならないように、計算し直す
+      if (ok && current) void this.run(this.sheetId);
+      return ok;
     },
     async duplicateCase(): Promise<boolean> {
       const c = this.selectedCase;

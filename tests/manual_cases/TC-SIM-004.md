@@ -20,7 +20,7 @@ howto: how-to/simulation/conditions
 ## Step
 ［条件］の入力欄に「L1.current_a=3」を入力し、［追加］をクリックする
 ## Expect
-「L1.current_a=3」の条件が表示され、ケースの欄が［ケース 1］になる
+「L1.current_a=3」の条件が表示され、見出しの［ケース 1］が選択された状態になる
 
 ## Step
 条件の右の×をクリックする

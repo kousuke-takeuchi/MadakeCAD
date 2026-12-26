@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5795仕様項目**。
+全6領域・**5862仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1386,6 +1386,16 @@
 - c接点は、a接点側が図面の状態で開いているため、参照記号が示されます。 <sub>`a_changeover_at_rest_is_named`</sub>
 - 開いている接点は20個まで参照記号を示し、残りは個数で示します。 <sub>`many_open_contacts_are_shortened`</sub>
 - 1つしかない電源の設定に存在しないピンがあると、シミュレーションのエラーに機器名とピン番号が示されます。 <sub>`a_source_with_a_missing_pin_is_named_in_the_simulation_error`</sub>
+- 電源、ヒューズ、負荷は部品ごとに、電圧、電流、比べた定格を返します。 <sub>`each_rated_device_has_voltage_current_and_rating`</sub>
+- 電流が分からない負荷は、電流の値を返さず、未評価にします。 <sub>`a_load_without_current_has_no_current_value_and_is_not_judged`</sub>
+- 比べる定格がない部品は、未評価にします。 <sub>`a_device_without_a_rating_is_not_judged`</sub>
+- 配線していない部品は、値を返さず、未評価にします。 <sub>`an_unwired_device_has_no_values`</sub>
+- 逆向きにつないだ負荷の電圧は、電圧不足の指摘と同じ負の値になります。 <sub>`a_reversed_load_shows_the_voltage_of_its_finding`</sub>
+- 電流の通るピンや接点がない部品のピン定格は比べる電流がないので、部品は未評価にします。 <sub>`a_pin_rating_without_a_pin_current_is_not_judged`</sub>
+- ピン定格だけがあり、ヒューズ定格がないヒューズは、電流が流れていなくても未評価にします。 <sub>`a_fuse_with_only_a_pin_rating_is_not_judged`</sub>
+- 1つのピン番号の両側に配線したコネクタは回路にあり、ピン定格と比べます。 <sub>`a_pass_through_connector_is_compared_with_its_pin_rating`</sub>
+- 変換器の電流は、入力の電流のほうが大きくても、定格と比べる出力の電流です。 <sub>`a_converter_shows_the_output_current_that_is_compared`</sub>
+- 配線したヒューズを開路にすると未評価になり、理由は開いていることです。 <sub>`an_open_fuse_gives_open_as_the_reason`</sub>
 - 端子台の渡りだけでつながった2つの端子を通って、その先のランプに電流が流れます。 <sub>`a_terminal_jumper_carries_current`</sub>
 - 区間ケーブルの芯だけでつながったランプは点灯し、電源の電圧がそのまま届きます。 <sub>`a_run_cable_core_feeds_a_lamp`</sub>
 - 長さと太さのあるケーブルは、銅の抵抗の分だけ電圧が下がります (0.75sq で 100 m、2A なら約 4.67V)。 <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
@@ -2239,6 +2249,9 @@
 - 電源の値が「AC100V/DC24V」や「AC100-240V/DC24V 5A」なら 24V で計算し、型番だけなら計算しません。 <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
 - 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
+- 図面の検査と電気の検査の指摘コードは、どれも件数に1回ずつ数えます。 <sub>`every_check_code_is_counted_once`</sub>
+- 検証結果は検査の項目数を返し、図面の検査はシート1枚よりプロジェクト全体のほうが多くなります。 <sub>`the_report_counts_the_checks`</sub>
+- 盤レイアウトだけの図面では盤の検査だけを数え、盤レイアウト1枚の検証は検査をしないので0になります。 <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
 
 ### wire_legend
 
@@ -4492,6 +4505,7 @@
 - 許容電流を超えた電源も、部品として重ねる表示に入る <sub>`simulation overlay`</sub>
 - 古い結果 (loads の無い結果) でも空の表示になり、落ちない <sub>`simulation overlay`</sub>
 - プローブは電流・電圧・限度・負荷率を読める文字にし、限度が無ければ限度と負荷率は出さない <sub>`simulation overlay`</sub>
+- 0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する <sub>`simulation overlay`</sub>
 
 ### strokeFont
 
@@ -4952,6 +4966,8 @@
 - シンボルエディタの座標の行は、折り返さず1行で表示する <sub>`layout at narrow widths`</sub>
 - シミュレーションのパネルは、指摘の一覧の高さを3行分より小さくしない <sub>`layout at narrow widths`</sub>
 - 下部のパネルを2つ以上開いたときは、シミュレーションのパネルを縮めず、下部の領域をスクロールする <sub>`layout at narrow widths`</sub>
+- 検証結果のパネルも、ほかの下部のパネルと並ぶときは縮めないので、一覧の行が見える <sub>`layout at narrow widths`</sub>
+- シミュレーションの表は自分の中でスクロールし、列の見出しは上に残る <sub>`layout at narrow widths`</sub>
 
 ### FreeCAD対応付けの表示 (プロパティパネル)
 
@@ -5101,6 +5117,47 @@
 - ホームタブに「復元」グループと「バックアップから復元...」を表示する <sub>`ribbon and settings`</sub>
 - 設定の「一般」に自動保存のオンオフと間隔があり、.bakを止めるチェックは置かない <sub>`ribbon and settings`</sub>
 
+### resultPanels
+
+- 問題の行を先に、未評価の行をあとに表示する <sub>`verification panel`</sub>
+- 図面全体の未評価は、別のシートに絞り込んでも表示し、「指摘はありません」とは表示しない <sub>`verification panel`</sub>
+- 未評価が多いときは、理由と件数の1行にまとめ、見出しの件数はそのまま表示する <sub>`simulation panel`</sub>
+- 電流が分からない負荷があるときは、ほかの部品の電流にその分が含まれないことを表示する <sub>`simulation panel`</sub>
+- 電流が分からない負荷を選ぶと、詳細の電流は 0 A ではなく「なし」になる <sub>`simulation panel`</sub>
+- 計算ケースのボタンは「計算ケース」のまとまりにし、長い名前は全体をツールチップで表示する <sub>`simulation panel`</sub>
+- 結果のあとで図面を変えても、位置や部品名は計算したときのまま残す。新しい結果では作り直す <sub>`values taken from the drawing of the run`</sub>
+
+### resultTables
+
+- 位置の欄には、シートの番号と対象のゾーンを出す。 <sub>`sheet and zone of a finding`</sub>
+- 配線は、いちばん上で左の端のゾーンを出す。 <sub>`sheet and zone of a finding`</sub>
+- 対象が複数の場所にあるときは並べて出し、同じ場所は1回にする。3か所目からは省略する。 <sub>`sheet and zone of a finding`</sub>
+- 対象の無い指摘には位置が無い。 <sub>`sheet and zone of a finding`</sub>
+- シートで絞り込むと、そのシートの指摘と、そのシートに対象がある指摘を残す。 <sub>`sheet and zone of a finding`</sub>
+- 図面全体の指摘は、どのシートで絞り込んでも残す。 <sub>`sheet and zone of a finding`</sub>
+- 対象が図面にもう無い指摘は、「全体」とせず、シートの番号を出す。 <sub>`sheet and zone of a finding`</sub>
+- 同じ対象が複数のシートにあるときは、指摘のシートの位置を出す。 <sub>`sheet and zone of a finding`</sub>
+- 尺度のある盤レイアウトシートでは、用紙の上のゾーンを出す。 <sub>`sheet and zone of a finding`</sub>
+- 行はエラー、警告、未評価、情報の順に並べ、同じ区分の中の順は変えない。 <sub>`sheet and zone of a finding`</sub>
+- 行を押すと指摘のシートを開く。絞り込んだシートにも対象があれば、そのシートを開く。 <sub>`sheet and zone of a finding`</sub>
+- 図面全体の指摘と、削除したシートの指摘では、シートを切り替えない。 <sub>`sheet and zone of a finding`</sub>
+- 定格と比べて超えていない部品は「定格内」にする。 <sub>`simulation result of each part`</sub>
+- 定格を超えた指摘がある部品は、超過にして指摘を添える。 <sub>`simulation result of each part`</sub>
+- 判定していない理由がある部品、または定格が無い部品は、合格にせず「未評価」にする。 <sub>`simulation result of each part`</sub>
+- 判定できなかったという指摘がある部品は「未評価」にする。 <sub>`simulation result of each part`</sub>
+- 値を読み取れない部品はエラーにする。 <sub>`simulation result of each part`</sub>
+- 電線の指摘は1行ずつ出し、電流と許容電流を添える。 <sub>`simulation result of each part`</sub>
+- 接点が定まらないという指摘は、コイルの行に混ぜず、値の無い行にする。 <sub>`simulation result of each part`</sub>
+- 部品ごとの結果を返さないアプリ本体では、指摘の行だけを出す。 <sub>`simulation result of each part`</sub>
+- 問題のある行を先に、未評価をその次に、定格内を最後に並べる。 <sub>`simulation result of each part`</sub>
+- 指摘が理由を述べている行と、値を読み取れない行には、「入力されていません」の理由を重ねて出さない。 <sub>`simulation result of each part`</sub>
+- 電流が分からない負荷の数を数える。電源とヒューズの電流に含まれない分を知らせるため。 <sub>`simulation result of each part`</sub>
+- 同じ理由の未評価が3件までなら、1行ずつ出す。 <sub>`grouping of parts that were not evaluated`</sub>
+- 4件以上は、理由と件数の見出し1行にまとめ、問題の行と定格内の行の間に置く。 <sub>`grouping of parts that were not evaluated`</sub>
+- 見出しを開くと、その理由の行が見出しの下に並ぶ。ほかの理由は閉じたままにする。 <sub>`grouping of parts that were not evaluated`</sub>
+- 理由が無い未評価 (電線の太さなど) は、指摘の種類でまとめる。 <sub>`grouping of parts that were not evaluated`</sub>
+- 部品が数千件あっても、すぐに並べ替えとまとめが終わる。 <sub>`grouping of parts that were not evaluated`</sub>
+
 ### ribbonCleanup
 
 - 「管理」タブのライブラリには、ユーザーのマクロを置くフォルダを開く「マクロのフォルダ」がある <sub>`ribbon`</sub>
@@ -5148,6 +5205,11 @@
 - 計算の対象が無く指摘も無ければ「問題はありません」と出す。 <sub>`verification status band`</sub>
 - 計算の対象が無く指摘があれば、評価していないことと理由を出す。 <sub>`verification status band`</sub>
 - 計算済みで合格なら「問題はありません」、そうでなければ「計算済み」と実行した時刻を出す。 <sub>`verification status band`</sub>
+- 一部の回路だけを近似計算にしたときは、全部を近似計算したとは書かず、本体の理由を出す。 <sub>`verification status band`</sub>
+- 回路を組み立てられなかったときは、理由と、近似計算で判定していることを出す。 <sub>`verification status band`</sub>
+- 合格の帯には、実行した時刻、検査の項目数、未評価が0件であることを出す。 <sub>`verification status band`</sub>
+- 指摘があるときも、実行した時刻と検査の項目数を出す。 <sub>`verification status band`</sub>
+- 計算の対象が無い合格では、図面の検査の項目数だけを出す。 <sub>`verification status band`</sub>
 - 計算していなければ帯を出さない。 <sub>`simulation status band`</sub>
 - 計算できなかったときは、赤い帯に理由を出す。 <sub>`simulation status band`</sub>
 - 図面を変更したあとは「未実行」にする。 <sub>`simulation status band`</sub>
@@ -5950,6 +6012,8 @@
 - runでDC解析結果を取得してパネルを開く <sub>`simulation store`</sub>
 - 開閉トグルは再実行時にopen_switchesとして渡される <sub>`simulation store`</sub>
 - 失敗時(ngspice未導入等)はエラーメッセージを保持したままパネルを開く <sub>`simulation store`</sub>
+- 計算が重なったときは、あとから始めた計算の結果を残す (ケースを続けて切り替えても、選んだケースの結果になる) <sub>`simulation store`</sub>
+- 電流の値が無い負荷は「電流が分からない」とし、0 A と区別する <sub>`simulation store`</sub>
 - 定格超過は重さごとに数えられ、結果に定格超過が無ければ空になる <sub>`simulation store`</sub>
 - 知らない重さの定格超過は「情報」の件数に入る <sub>`simulation store`</sub>
 - 計算したシートを覚え、シートの指定が無ければ先頭シートを覚える <sub>`simulation store`</sub>
@@ -5967,6 +6031,7 @@
 - undo などでケースが無くなったら、選択は「通常」として扱われる <sub>`simulation store`</sub>
 - 「短絡 ネット名」はそのネットの最初の電線への短絡としてケースに入る <sub>`simulation store`</sub>
 - ケースの名前の変更が断られたら false を返し、ケースは変わらない <sub>`simulation store`</sub>
+- ケースの名前を変えると、結果が「未実行」にならないように計算し直す。結果が古ければ計算しない <sub>`simulation store`</sub>
 - 読めない条件の入力は断られ、ケースは作られない <sub>`simulation store`</sub>
 - 結果が出ているときにケースの条件を変えると、同じシートで自動で計算し直す <sub>`simulation store`</sub>
 - 結果がまだ無いときにケースを変えても、計算は始めない <sub>`simulation store`</sub>
@@ -6167,6 +6232,14 @@
 ### verification
 
 - 検証を実行すると指摘を取得してパネルを開き、エラー、警告、情報、未評価の件数を数える <sub>`verification store`</sub>
+- 検査の項目数と、一部だけ近似計算かどうかを結果から受け取る <sub>`verification store`</sub>
+- シートの絞り込みは、全シートの結果では再検証せずに切り替える <sub>`verification store`</sub>
+- 1シートの結果で別のシートを選ぶと、全シートを検証し直してから絞り込む <sub>`verification store`</sub>
+- 検証が重なったときは、あとから始めた検証の結果を残し、先に始めた検証の答えが遅れて届いても使わない <sub>`verification store`</sub>
+- 先に始めた検証が終わっても、あとの検証が終わるまでは実行中のままにする <sub>`verification store`</sub>
+- 絞り込みで始めた検証の途中に別の検証を始めたら、絞り込みはあとの検証に合わせる <sub>`verification store`</sub>
+- 絞り込んだシートを削除したら、すべてのシートの指摘を出す <sub>`verification store`</sub>
+- 検査を1つもしていない結果 (盤レイアウト1枚だけの検証など) は、合格にしない <sub>`verification store`</sub>
 - 知らない重さの指摘は「情報」の件数に入る <sub>`verification store`</sub>
 - 計算の前提、計算の失敗、近似計算の知らせは行にも件数にも入れない <sub>`verification store`</sub>
 - 計算済みで指摘がなければ合格とする。情報だけの指摘は合格を妨げない <sub>`verification store`</sub>

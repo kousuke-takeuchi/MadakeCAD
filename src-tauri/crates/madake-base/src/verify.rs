@@ -84,7 +84,81 @@ pub struct VerifyReport {
     pub solve: SolveStatus,
     /// 計算の前提。電流と電圧を評価していなければ空。
     pub assumptions: Vec<String>,
+    /// この検証で行う検査の種類の数。盤レイアウトだけの図面では盤の検査だけ、検査するものがなければ 0。
+    pub checks: CheckCounts,
+    /// 一部の回路だけを近似計算で判定し、ほかの回路は回路計算の結果で判定したか。
+    pub partial: bool,
 }
+
+/// 検査の種類の数。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct CheckCounts {
+    pub drawing: usize,
+    pub electrical: usize,
+}
+
+/// シート1枚で行う図面の検査の種類 (指摘コード)。
+const SHEET_CHECKS: &[&str] = &[
+    "erc.cable_core_overflow",
+    "erc.cable_core_unassigned",
+    "erc.cable_cores_shorted",
+    "erc.cable_run_end_detached",
+    "erc.contact_pole_repeated",
+    "erc.dangling_label",
+    "erc.dangling_wire",
+    "erc.duplicate_reference",
+    "erc.empty_net_name",
+    "erc.empty_reference",
+    "erc.label_conflict",
+    "erc.leader_target_missing",
+    "erc.outside_paper",
+    "erc.pin_group_invalid",
+    "erc.pin_group_overlap",
+    "erc.pin_group_unknown_pin",
+    "erc.pin_group_unsupported",
+    "erc.pin_on_wire",
+    "erc.port_contact_unmatched",
+    "erc.port_to_plain_pin",
+    "erc.unconnected_pin",
+    "erc.view_part_mismatch",
+    "erc.view_pin_repeated",
+    "erc.wire_number_conflict",
+    "erc.wire_number_duplicate",
+];
+
+/// プロジェクト全体の検証で追加する図面の検査の種類 (指摘コード)。
+const PROJECT_CHECKS: &[&str] = &[
+    "erc.coil_without_contact",
+    "erc.contact_overflow",
+    "erc.invalid_contact_config",
+    "erc.mate_one_sided",
+    "erc.mate_pole_mismatch",
+    "erc.mate_unknown",
+    "erc.orphan_contact",
+    "erc.port_label_unsplit",
+    "erc.terminal_swap_unknown",
+    "terminal.accessory_invalid",
+    "terminal.jumper_invalid",
+    "terminal.jumper_unknown_terminal",
+];
+
+/// 盤レイアウトの検査の種類 (指摘コード)。プロジェクト全体の検証で行う。
+const PANEL_CHECKS: &[&str] = &[
+    "panel.off_rail",
+    "panel.orphan_footprint",
+    "panel.overlap",
+    "panel.rail_fill",
+];
+
+/// 電気の検査の種類 (指摘コード)。
+const ELECTRICAL_CHECKS: &[&str] = &[
+    "elec.fuse_rating",
+    "elec.load_not_energized",
+    "elec.unreachable_load",
+    "elec.unreadable_value",
+    "elec.voltage_drop",
+    "elec.wire_ampacity",
+];
 
 /// シート1枚の検証。指摘に加えて、回路計算の状態と計算の前提を返す (UI向け)。
 pub fn verify_sheet_report(sheet: &Sheet, symbols: &[SymbolDef]) -> VerifyReport {
@@ -101,6 +175,8 @@ fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Pat
                 cause: NotRunCause::NotApplicable,
             },
             assumptions: Vec::new(),
+            checks: CheckCounts::default(),
+            partial: false,
         };
     }
     report_scoped(sheet, symbols, &sheet_netlist(sheet, symbols, true), exe, Scope::Sheet)
@@ -278,7 +354,8 @@ fn report_scoped(
             solved.status = SolveStatus::NotRun { reason: "プロジェクトに電源がありません".into(), cause: NotRunCause::NoSource };
         }
     }
-    VerifyReport { diagnostics, solve: solved.status, assumptions }
+    let checks = CheckCounts { drawing: SHEET_CHECKS.len(), electrical: ELECTRICAL_CHECKS.len() };
+    VerifyReport { diagnostics, solve: solved.status, assumptions, checks, partial: partly }
 }
 
 /// 値を読み取れない部品につながる回路だけを、近似計算で判定したことの説明。
@@ -525,7 +602,18 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(crate::mate::mate_diagnostics(project));
     // ポートのラベルはシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::port::port_label_diagnostics(project));
-    VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions }
+    let checks = if project.sheets.iter().any(|s| !s.is_panel()) {
+        CheckCounts {
+            drawing: SHEET_CHECKS.len() + PROJECT_CHECKS.len() + PANEL_CHECKS.len(),
+            electrical: ELECTRICAL_CHECKS.len(),
+        }
+    } else if !project.sheets.is_empty() {
+        // 盤レイアウトだけの図面では、盤の検査だけをする
+        CheckCounts { drawing: PANEL_CHECKS.len(), electrical: 0 }
+    } else {
+        CheckCounts::default()
+    };
+    VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions, checks, partial: electrical.partial }
 }
 
 /// シートを離して並べる間隔 (mm)。座標が重ならないので、シートどうしは名前でしかつながらない。
@@ -538,6 +626,8 @@ fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> Ve
             diagnostics: Vec::new(),
             solve: SolveStatus::NotRun { reason: "回路図シートがありません".into(), cause: NotRunCause::NotApplicable },
             assumptions: Vec::new(),
+            checks: CheckCounts::default(),
+            partial: false,
         };
     };
     let (merged, defs, owner) = merged_sheet(sheets);
@@ -6065,5 +6155,60 @@ mod tests {
             assert!(with_code(&r, "elec.not_judged").iter().any(|d| d.message.contains("入力電流を含めずに")), "{:?}", r.diagnostics);
             assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Deck, .. }), "{:?}", r.solve);
         }
+    }
+
+    /// Every drawing and electrical check code is counted once, so the number shown in the result matches the checks.
+    /// 図面の検査と電気の検査の指摘コードは、どれも件数に1回ずつ数えます。
+    #[test]
+    fn every_check_code_is_counted_once() {
+        let listed: Vec<&str> = SHEET_CHECKS.iter().chain(PROJECT_CHECKS).chain(PANEL_CHECKS).chain(ELECTRICAL_CHECKS).copied().collect();
+        let unique: std::collections::BTreeSet<&str> = listed.iter().copied().collect();
+        assert_eq!(listed.len(), unique.len());
+        // 検査ではない知らせと、判定できなかったことの知らせ
+        let notices = [
+            "erc.wire_number", "erc.pin_group_",
+            "elec.approximate_mode", "elec.assumptions", "elec.device_excluded", "elec.exclusive_contacts",
+            "elec.no_current_attr", "elec.not_evaluated", "elec.not_judged", "elec.solve_failed",
+            "elec.voltage_drop_unevaluated", "elec.voltage_drop_unevaluated_load", "elec.wire_unchecked",
+            "terminal.unconnected",
+        ];
+        let sources = [
+            include_str!("verify.rs"), include_str!("cable.rs"), include_str!("port.rs"), include_str!("mate.rs"),
+            include_str!("pin_groups.rs"), include_str!("relay_xref.rs"), include_str!("terminal_chart.rs"), include_str!("panel.rs"),
+        ];
+        for source in sources {
+            let code_only = source.split("#[cfg(test)]\nmod tests").next().unwrap_or(source);
+            for (i, part) in code_only.split('"').enumerate() {
+                let is_code = i % 2 == 1
+                    && ["erc.", "elec.", "terminal.", "panel."].iter().any(|p| part.starts_with(p))
+                    && part.chars().all(|c| c.is_ascii_lowercase() || c == '.' || c == '_');
+                assert!(!is_code || unique.contains(part) || notices.contains(&part), "{part}");
+            }
+        }
+    }
+
+    /// The report tells how many kinds of checks were made, with more drawing checks for the whole project than for one sheet.
+    /// 検証結果は検査の項目数を返し、図面の検査はシート1枚よりプロジェクト全体のほうが多くなります。
+    #[test]
+    fn the_report_counts_the_checks() {
+        let sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        let one = report(&sheet, None);
+        let all = project_report_with(&project_of(vec![sheet]), None);
+        assert!(one.checks.drawing > 0 && one.checks.electrical > 0);
+        assert!(all.checks.drawing > one.checks.drawing);
+        assert_eq!(all.checks.electrical, one.checks.electrical);
+        assert!(!one.partial && !all.partial);
+    }
+
+    /// A project with panel sheets only counts the panel checks, and one panel sheet alone counts none.
+    /// 盤レイアウトだけの図面では盤の検査だけを数え、盤レイアウト1枚の検証は検査をしないので0になります。
+    #[test]
+    fn a_panel_only_project_counts_the_panel_checks() {
+        let mut sheet = Sheet::new("p", PaperSize::A3, Orientation::Landscape);
+        sheet.kind = SheetKind::Panel;
+        assert_eq!(report(&sheet, None).checks, CheckCounts::default());
+        let checks = project_report_with(&project_of(vec![sheet]), None).checks;
+        assert_eq!((checks.drawing, checks.electrical), (4, 0));
+        assert_eq!(project_report_with(&project_of(vec![]), None).checks, CheckCounts::default());
     }
 }
