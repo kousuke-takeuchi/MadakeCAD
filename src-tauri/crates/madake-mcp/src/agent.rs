@@ -456,9 +456,11 @@ pub fn drawing_context_for(doc: &SharedDoc, active_sheet: Option<Uuid>) -> Strin
                 Entity::Wire(_) => (s, w + 1),
                 _ => (s, w),
             });
+        // 盤レイアウトシートは尺度を添える (座標と寸法は実寸mmのまま)
+        let scale = sheet.scale_text().map(|s| format!(" 盤レイアウト 尺度{s}")).unwrap_or_default();
         out.push_str(&format!(
-            "  - {} \"{}\" ({:?} {:?}, シンボル{}個, 配線{}本)\n",
-            sheet.id, sheet.name, sheet.size, sheet.orientation, symbols, wires
+            "  - {} \"{}\" ({:?} {:?}{}, シンボル{}個, 配線{}本)\n",
+            sheet.id, sheet.name, sheet.size, sheet.orientation, scale, symbols, wires
         ));
     }
 

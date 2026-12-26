@@ -89,7 +89,20 @@ pub type SheetId = Uuid;
 /// - v32: 計算ケースの操作する機器 ([`SimCase::operated`])。形式31のビルドは項目を黙って落とすので、版番号で断る。
 ///   使っていないファイルは版番号以外これまでと同じ (計算ケースがあるファイルは空の一覧が増える)
 /// - v33: 線番の固定の印 ([`Wire::net_fixed`])。古いビルドは版番号で断る。使っていないファイルは版番号以外これまでと同じ
-pub const FORMAT_VERSION: u32 = 33;
+/// - v34: 盤レイアウトシートの尺度 ([`Sheet::scale`])。形式33のビルドは項目を黙って捨てて実寸のまま
+///   用紙に描いてしまうので、版番号で断る。使っていないファイルは版番号以外これまでと同じ
+pub const FORMAT_VERSION: u32 = 34;
+
+/// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
+pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
+
+fn one() -> u32 {
+    1
+}
+
+fn is_one(v: &u32) -> bool {
+    *v == 1
+}
 
 fn is_false(b: &bool) -> bool {
     !*b
@@ -382,6 +395,10 @@ pub struct Sheet {
     pub kind: SheetKind,
     pub size: PaperSize,
     pub orientation: Orientation,
+    /// 盤レイアウトシートの尺度の分母 S (尺度 1:S、[`SHEET_SCALES`])。座標と寸法は実寸mmのままで、
+    /// 用紙はS倍の範囲を映す窓になる。回路図シートでは効かない ([`Sheet::scale_factor`])。
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub scale: u32,
     /// ゾーン分割数(横方向)。縦方向は用紙比率から自動。
     pub zone_cols: u32,
     pub zone_rows: u32,
@@ -452,6 +469,7 @@ impl Sheet {
             kind,
             size,
             orientation,
+            scale: 1,
             zone_cols: 4,
             zone_rows: 6,
             title_block: TitleBlock::default(),
@@ -511,6 +529,49 @@ impl Sheet {
     /// 文字高さも配線からの逃がし量も、この倍率で一緒に縮む・伸びる。
     pub fn annotation_scale(&self) -> f64 {
         self.annotation_text_mm() / DEFAULT_ANNOTATION_TEXT_MM
+    }
+
+    /// 用紙上の1mmがシート座標で何mmか (尺度 1:S の S)。回路図シートと、一覧に無い値は1。
+    pub fn scale_factor(&self) -> f64 {
+        if self.is_panel() && SHEET_SCALES.contains(&self.scale) {
+            f64::from(self.scale)
+        } else {
+            1.0
+        }
+    }
+
+    /// 表題欄に出す尺度の文字 (`1:5`)。回路図シートは None (入力した文字を使う)。
+    pub fn scale_text(&self) -> Option<String> {
+        self.is_panel().then(|| format!("1:{}", self.scale_factor()))
+    }
+
+    /// 用紙が映すシート座標の範囲 (幅, 高さ) mm。図形の外形や用紙外の判定はこちらと比べる。
+    pub fn paper_in_sheet_mm(&self) -> (f64, f64) {
+        let (w, h) = self.paper_mm();
+        let s = self.scale_factor();
+        (w * s, h * s)
+    }
+
+    /// シート座標の点が用紙のどこに来るか (mm)。
+    pub fn to_paper(&self, p: Point) -> Point {
+        let s = self.scale_factor();
+        Point::new(p.x / s, p.y / s)
+    }
+
+    /// 文字の高さ (保存値は用紙上のmm) をシート座標の大きさにしたシート。描画と外形の計算に使う。
+    /// 尺度1:1ではそのまま借りる。
+    pub fn with_paper_sizes(&self) -> std::borrow::Cow<'_, Sheet> {
+        let s = self.scale_factor();
+        if s == 1.0 {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut sheet = self.clone();
+        for e in sheet.entities.values_mut() {
+            if let Entity::Text(t) = e {
+                t.height *= s;
+            }
+        }
+        std::borrow::Cow::Owned(sheet)
     }
 
     /// 用紙サイズ (幅, 高さ) mm。向きを反映。
@@ -1940,5 +2001,43 @@ mod tests {
         e.translate(5.0, 2.5);
         let Entity::Cable(c) = &e else { panic!("ケーブル") };
         assert_eq!(c.run, vec![Point::new(85.0, 102.5), Point::new(197.5, 102.5)]);
+    }
+
+    /// A sheet is at 1:1 unless a scale is set, and 1:1 is not written to the file.
+    /// 尺度を設定していないシートは1:1で、1:1はファイルに書かない。
+    #[test]
+    fn a_sheet_without_a_scale_is_one_to_one() {
+        let mut sheet = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
+        assert_eq!(sheet.scale_factor(), 1.0);
+        assert!(!serde_json::to_string(&sheet).unwrap().contains("\"scale\":1"));
+        sheet.scale = 5;
+        let json = serde_json::to_string(&sheet).unwrap();
+        assert!(json.contains("\"scale\":5"));
+        assert_eq!(serde_json::from_str::<Sheet>(&json).unwrap().scale_factor(), 5.0);
+    }
+
+    /// At 1:5 the paper covers five times as many millimetres of the sheet.
+    /// 尺度1:5では、用紙がシート上の5倍の範囲になる。
+    #[test]
+    fn the_paper_of_a_panel_sheet_grows_with_the_scale() {
+        let mut sheet = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
+        sheet.scale = 5;
+        assert_eq!(sheet.paper_in_sheet_mm(), (2100.0, 1485.0));
+        assert_eq!(sheet.paper_mm(), (420.0, 297.0));
+        assert_eq!(sheet.to_paper(Point::new(500.0, 250.0)), Point::new(100.0, 50.0));
+        assert_eq!(sheet.scale_text().as_deref(), Some("1:5"));
+    }
+
+    /// A schematic sheet is never scaled, and a value that is not in the list counts as 1:1.
+    /// 回路図シートには尺度が効かず、一覧に無い値は1:1として扱う。
+    #[test]
+    fn only_a_panel_sheet_with_a_listed_value_is_scaled() {
+        let mut schematic = Sheet::new("S", PaperSize::A3, Orientation::Landscape);
+        schematic.scale = 5;
+        assert_eq!(schematic.scale_factor(), 1.0);
+        assert_eq!(schematic.scale_text(), None);
+        let mut panel = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
+        panel.scale = 3;
+        assert_eq!(panel.scale_factor(), 1.0);
     }
 }

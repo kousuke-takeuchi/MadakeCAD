@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5602 specification clauses** across 6 areas.
+**5619 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -526,6 +526,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - SetSheetFrameTemplate gives one sheet its own frame template, leaves the project frame and the other sheets alone, and undo returns the sheet to the project's frame. <sub>`set_sheet_frame_template_is_undoable`</sub>
 - An empty or blank frame name means no frame of its own, so the sheet is drawn with the project's frame. <sub>`a_blank_sheet_frame_template_means_the_project_frame`</sub>
 - The command takes the snake_case style names from JSON and refuses an unknown one. <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
+- Size and scale change in one command, the patch carries the new sheet and one undo brings both back. <sub>`size_and_scale_change_as_one_step`</sub>
+- A paper change without a scale keeps the sheet's scale. <sub>`a_paper_change_without_a_scale_keeps_it`</sub>
+- A scale that is not 1, 2, 5, 10 or 20 is refused and nothing changes. <sub>`an_unlisted_scale_is_refused`</sub>
+- A schematic sheet cannot be given a scale. <sub>`a_schematic_sheet_takes_no_scale`</sub>
+- Duplicating a panel sheet keeps its scale. <sub>`duplicating_a_sheet_keeps_its_scale`</sub>
 
 ### conn
 
@@ -865,6 +870,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A code page other than Japanese written in the DXF header is honoured, so Western accented letters survive. <sub>`a_western_code_page_is_honoured`</sub>
 - A UTF-8 DXF that starts with a byte order mark is imported, and the mark does not appear in the text. <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
 - A plain UTF-8 DXF is read as it is, even when its header names an older code page. <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
+- A panel sheet at 1:5 keeps real sizes in the model space, and the frame and the drawing limits are five times larger. <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
 
 ### Frame templates (plot frames)
 
@@ -910,6 +916,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Values that are not finite numbers, too many columns, a column without width and bad mark or revision styles are refused by name. <sub>`more_invalid_items_are_refused_by_name`</sub>
 - The mark and revision styles are optional too: defaults are 4 mm trim insets, 15 mm arms and an equilateral triangle 0.8 of the row high, and a template using every style item survives a write and a read. <sub>`mark_and_revision_styles_default_and_round_trip`</sub>
 - The total number of sheets written in the title block does not count a layout-comparison copy, and the copy itself is never numbered above the total. <sub>`the_sheet_total_bind_ignores_layout_comparison_copies`</sub>
+- The scale cell of the title block shows the sheet's scale on a panel sheet and the typed text on a schematic sheet. <sub>`the_scale_of_a_panel_sheet_fills_the_title_block`</sub>
 
 ### Geometry & coordinates
 
@@ -995,6 +1002,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A version 26 project file opens as version 27 with no study cases, and study cases survive save and load. <sub>`sim_cases_load_from_old_files_and_round_trip`</sub>
 - A version 31 project file, whose study cases have no operated devices, opens as the current version with an empty list; the operated devices arrived in version 32. <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - The devices a study case operates survive save and load. <sub>`operated_devices_of_a_study_case_round_trip`</sub>
+- A file from before panel sheets had a scale opens with every sheet at 1:1. <sub>`a_project_without_a_scale_opens_at_one_to_one`</sub>
 
 ### KiCad import / export
 
@@ -1134,6 +1142,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Entity::id() returns the inner entity's UUID regardless of the entity kind. <sub>`entity_id_is_uniform_across_kinds`</sub>
 - A run cable lists the wires and parts its cores land on as in-sheet references, and remapping (sheet duplication) points every core end at the copies; ends with no copy are dropped. <sub>`a_run_cable_remaps_its_core_ends`</sub>
 - Moving a run cable moves every point of its single-line run. <sub>`translating_a_run_cable_moves_its_run`</sub>
+- A sheet is at 1:1 unless a scale is set, and 1:1 is not written to the file. <sub>`a_sheet_without_a_scale_is_one_to_one`</sub>
+- At 1:5 the paper covers five times as many millimetres of the sheet. <sub>`the_paper_of_a_panel_sheet_grows_with_the_scale`</sub>
+- A schematic sheet is never scaled, and a value that is not in the list counts as 1:1. <sub>`only_a_panel_sheet_with_a_listed_value_is_scaled`</sub>
 
 ### net_tag
 
@@ -2156,6 +2167,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Wires joined only by a jumper are separate sides, so number 5 written on both sides is printed on both. <sub>`svg_prints_the_same_wire_number_on_both_sides_of_a_jumper`</sub>
 - Two pieces of wire joined by the same net label are one net, so their number is printed once. <sub>`svg_prints_a_wire_number_once_across_equal_net_labels`</sub>
 - Exporting a drawing with repeated wire numbers twice gives exactly the same file. <sub>`svg_with_repeated_wire_numbers_is_the_same_every_time`</sub>
+- At 1:5 the panel is drawn in real millimetres inside a group scaled down to one fifth. <sub>`svg_at_one_to_five_scales_the_panel_content`</sub>
+- The frame and the title block are the same at every scale, except the scale text. <sub>`the_frame_does_not_change_with_the_scale`</sub>
+- The engraved text of a nameplate is real size: it is not enlarged with the scale. <sub>`nameplate_text_stays_real_size`</sub>
 
 ### Symbol library
 
@@ -2739,6 +2753,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Without a power source the reason is that there is no source, even when ngspice is also missing. <sub>`a_missing_source_is_its_own_cause`</sub>
 - A panel layout sheet, or a project without schematic sheets, is outside the calculation. <sub>`a_panel_is_not_applicable_to_the_calculation`</sub>
 - The calculation state is written for the screen with its cause in words a program can read. <sub>`the_state_is_written_with_its_cause`</sub>
+- A panel sheet at 1:5 carries a board larger than the paper without an outside-paper warning. <sub>`a_scaled_panel_sheet_is_not_reported_outside_the_paper`</sub>
 
 ### wire_legend
 
@@ -2897,6 +2912,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Places of one label inside the same zone are listed from top to bottom, then from left to right, whatever internal ids they have. <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
 - Places of one device are ordered in the same way: by zone column number, then by position. <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
 - In the project netlist, the label places of one net are also listed by zone column number, even when the net carries several label names. <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
+- On a panel sheet at 1:5 the zone of a point is taken on the paper, not in real millimetres. <sub>`zones_follow_the_scale_of_a_panel_sheet`</sub>
 
 
 ## Automation APIs (MCP / REST)
@@ -2916,6 +2932,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The origin guard treats only loopback hosts (localhost/127.0.0.1) as local. <sub>`local_origin_predicate_matches_only_loopback_hosts`</sub>
 - The drawing context given to the agent summarizes the active sheet (name, nets, entity count). <sub>`drawing_context_summarizes_the_active_sheet`</sub>
 - The agent is told to work on the sheet shown on screen; without one, or when it no longer exists, the first sheet is used. <sub>`drawing_context_uses_the_sheet_on_screen`</sub>
+- The drawing context states the scale of a panel layout sheet and none for a schematic sheet. <sub>`drawing_context_states_the_scale_of_a_panel_sheet`</sub>
 - A clean drawing reports zero errors and zero warnings in the drawing context. <sub>`drawing_context_reports_a_clean_drawing_as_no_diagnostics`</sub>
 - The drawing context summarizes verification: severity counts plus the first few findings. <sub>`drawing_context_summarizes_the_verification_result`</sub>
 - AI settings endpoints persist changes and apply them to the agent manager. <sub>`settings_endpoints_persist_and_apply`</sub>

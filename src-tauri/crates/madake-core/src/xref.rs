@@ -89,6 +89,8 @@ pub struct ProjectNetlist {
 pub fn zone_at(sheet: &Sheet, p: Point) -> String {
     let (pw, ph) = sheet.paper_mm();
     let m = crate::svg::FRAME_MARGIN;
+    // ゾーンは図枠の住所なので、盤レイアウトの尺度では用紙上の位置で数える
+    let p = sheet.to_paper(p);
     let cols = sheet.zone_cols.max(1) as f64;
     let rows = sheet.zone_rows.max(1) as f64;
     let zw = (pw - 2.0 * m) / cols;
@@ -1632,5 +1634,17 @@ mod tests {
         let nets = extract_netlist_project(&project).nets;
         assert_eq!(nets.len(), 1);
         assert_eq!(nets[0].sites.iter().map(|s| s.zone.as_str()).collect::<Vec<_>>(), ["A2", "A10"]);
+    }
+
+    /// On a panel sheet at 1:5 the zone of a point is taken on the paper, not in real millimetres.
+    /// 尺度1:5の盤レイアウトシートでは、点のゾーンは実寸ではなく用紙上の位置で決まる。
+    #[test]
+    fn zones_follow_the_scale_of_a_panel_sheet() {
+        let mut sheet = Sheet::new_kind("P", crate::model::PaperSize::A3, crate::model::Orientation::Landscape, crate::model::SheetKind::Panel);
+        let p = Point::new(150.0, 100.0);
+        let at_one = zone_at(&sheet, p);
+        sheet.scale = 5;
+        assert_eq!(zone_at(&sheet, Point::new(750.0, 500.0)), at_one);
+        assert_eq!(zone_at(&sheet, p), "A1");
     }
 }

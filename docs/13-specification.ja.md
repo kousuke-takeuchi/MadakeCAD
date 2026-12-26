@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5602仕様項目**。
+全6領域・**5619仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -526,6 +526,11 @@
 - SetSheetFrameTemplateは1枚のシートに自分の図枠テンプレートを持たせる。プロジェクトの図枠と他のシートは変わらず、undoでシートはプロジェクトの図枠へ戻る。 <sub>`set_sheet_frame_template_is_undoable`</sub>
 - 空または空白だけの図枠名は「シート自身の図枠なし」として扱い、シートはプロジェクトの図枠で描かれる。 <sub>`a_blank_sheet_frame_template_means_the_project_frame`</sub>
 - コマンドはJSONの snake_case の書き方名を受け取り、知らない名前は断る。 <sub>`set_sheet_xref_style_reads_json_style_names`</sub>
+- サイズと尺度は1つのコマンドで変わり、patchに新しいシートが載り、undo1回で両方戻る。 <sub>`size_and_scale_change_as_one_step`</sub>
+- 尺度を指定しない用紙変更は、シートの尺度を保つ。 <sub>`a_paper_change_without_a_scale_keeps_it`</sub>
+- 1・2・5・10・20以外の尺度は断られ、何も変わらない。 <sub>`an_unlisted_scale_is_refused`</sub>
+- 回路図シートには尺度を設定できない。 <sub>`a_schematic_sheet_takes_no_scale`</sub>
+- 盤レイアウトシートを複製すると尺度も引き継ぐ。 <sub>`duplicating_a_sheet_keeps_its_scale`</sub>
 
 ### conn
 
@@ -865,6 +870,7 @@
 - DXFのヘッダに書かれた日本語以外の文字コードも使われ、欧文のアクセント付き文字が化けない。 <sub>`a_western_code_page_is_honoured`</sub>
 - 先頭にBOMが付いたUTF-8のDXFも読み込まれ、BOMは文字に混ざらない。 <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
 - UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。 <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
+- 尺度1:5の盤レイアウトシートは、盤は実寸のまま、図枠と図面範囲が5倍になる。 <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
@@ -910,6 +916,7 @@
 - 有限の数でない値、多すぎる列、幅の無い列、記号や改訂欄の不正な形は、項目名つきで拒否される。 <sub>`more_invalid_items_are_refused_by_name`</sub>
 - 記号と改訂欄の形も省略できる。既定は裁断マークが4mm内側・腕15mm、三角は行高の0.8倍の正三角形で、全ての項目を使うテンプレートは書いて読み直しても変わらない。 <sub>`mark_and_revision_styles_default_and_round_trip`</sub>
 - 表題欄のシート総数は配置比較用の複製シートを数えず、複製シート自身でも番号が総数を超えない。 <sub>`the_sheet_total_bind_ignores_layout_comparison_copies`</sub>
+- 表題欄の尺度は、盤レイアウトシートではシートの尺度、回路図シートでは入力した文字になる。 <sub>`the_scale_of_a_panel_sheet_fills_the_title_block`</sub>
 
 ### 座標・ジオメトリ
 
@@ -995,6 +1002,7 @@
 - 版 26 のプロジェクトは計算ケースなしの版 27 として開き、計算ケースは保存して開き直しても残る。 <sub>`sim_cases_load_from_old_files_and_round_trip`</sub>
 - 形式31のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ現行の形式として開きます。操作する機器は形式32で加わりました。 <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - 計算ケースの操作する機器は、保存して開き直しても残ります。 <sub>`operated_devices_of_a_study_case_round_trip`</sub>
+- 盤レイアウトの尺度が無かった頃のファイルは、全てのシートが1:1で開く。 <sub>`a_project_without_a_scale_opens_at_one_to_one`</sub>
 
 ### KiCadインポート / エクスポート
 
@@ -1134,6 +1142,9 @@
 - Entity::id()は種別によらず内側エンティティのUUIDを返す。 <sub>`entity_id_is_uniform_across_kinds`</sub>
 - 区間ケーブルは芯が着く配線と部品をシート内参照として挙げ、写し替え (シート複製) で芯の端がすべて複製先を指す。複製先の無い端は落とす。 <sub>`a_run_cable_remaps_its_core_ends`</sub>
 - 区間ケーブルを動かすと、1本線の区間の全頂点が動く。 <sub>`translating_a_run_cable_moves_its_run`</sub>
+- 尺度を設定していないシートは1:1で、1:1はファイルに書かない。 <sub>`a_sheet_without_a_scale_is_one_to_one`</sub>
+- 尺度1:5では、用紙がシート上の5倍の範囲になる。 <sub>`the_paper_of_a_panel_sheet_grows_with_the_scale`</sub>
+- 回路図シートには尺度が効かず、一覧に無い値は1:1として扱う。 <sub>`only_a_panel_sheet_with_a_listed_value_is_scaled`</sub>
 
 ### net_tag
 
@@ -2156,6 +2167,9 @@
 - 渡りだけでつながる2本の配線がどちらも線番5のとき、SVGには渡りの両側に5が描かれる。 <sub>`svg_prints_the_same_wire_number_on_both_sides_of_a_jumper`</sub>
 - 同じ名前のネットラベルでつながる2本の配線は1つのネットなので、線番は1か所だけに描かれる。 <sub>`svg_prints_a_wire_number_once_across_equal_net_labels`</sub>
 - 同じ線番が何度も出てくる図面でも、2回書き出した内容は完全に同じになる。 <sub>`svg_with_repeated_wire_numbers_is_the_same_every_time`</sub>
+- 尺度1:5では、盤は実寸のまま、5分の1に縮めたグループの中に描く。 <sub>`svg_at_one_to_five_scales_the_panel_content`</sub>
+- 図枠と表題欄は尺度の文字を除いてどの尺度でも同じ。 <sub>`the_frame_does_not_change_with_the_scale`</sub>
+- 銘板の刻印の文字は実寸で、尺度で拡大しない。 <sub>`nameplate_text_stays_real_size`</sub>
 
 ### シンボルライブラリ
 
@@ -2739,6 +2753,7 @@
 - 電源がないときの理由は、ngspiceがない場合でも電源がないことです。 <sub>`a_missing_source_is_its_own_cause`</sub>
 - 盤レイアウトのシートや回路図シートのないプロジェクトは、計算の対象外です。 <sub>`a_panel_is_not_applicable_to_the_calculation`</sub>
 - 計算の状態は、理由の分類をプログラムで読める言葉にして画面へ渡します。 <sub>`the_state_is_written_with_its_cause`</sub>
+- 尺度1:5の盤レイアウトシートでは、用紙より大きい盤を描いても用紙の外の警告は出ない。 <sub>`a_scaled_panel_sheet_is_not_reported_outside_the_paper`</sub>
 
 ### wire_legend
 
@@ -2897,6 +2912,7 @@
 - 同じゾーンにある同じラベルの所在は、内部のidに関係なく、上から下、同じ高さなら左から右の順に並ぶ。 <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
 - 同じ参照記号の機器の所在も同じ順に並ぶ。ゾーンの列は数の大きさで、同じゾーンの中では位置で比べる。 <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
 - プロジェクト全体のネットリストでも、1つのネットのラベルの所在はゾーンの列を数の大きさで比べて並ぶ。ラベル名が複数あるネットでも同じ。 <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
+- 尺度1:5の盤レイアウトシートでは、点のゾーンは実寸ではなく用紙上の位置で決まる。 <sub>`zones_follow_the_scale_of_a_panel_sheet`</sub>
 
 
 ## 自動化API (MCP / REST)
@@ -2916,6 +2932,7 @@
 - オリジンガードはループバックホスト(localhost/127.0.0.1)のみをローカル扱いする。 <sub>`local_origin_predicate_matches_only_loopback_hosts`</sub>
 - エージェントへ渡す図面コンテキストはアクティブシートの要約(名前・ネット数・要素数)を含む。 <sub>`drawing_context_summarizes_the_active_sheet`</sub>
 - エージェントは画面に表示しているシートを対象にする。指定が無いときや、もう無いシートのときは先頭のシートになる。 <sub>`drawing_context_uses_the_sheet_on_screen`</sub>
+- 図面コンテキストは盤レイアウトシートの尺度を伝え、回路図シートには尺度を書かない。 <sub>`drawing_context_states_the_scale_of_a_panel_sheet`</sub>
 - 指摘の無い図面では、図面コンテキストの検証サマリがエラー0・警告0になる。 <sub>`drawing_context_reports_a_clean_drawing_as_no_diagnostics`</sub>
 - 図面コンテキストは検証サマリ(重要度ごとの件数と先頭数件のcode・メッセージ)を含む。 <sub>`drawing_context_summarizes_the_verification_result`</sub>
 - AI設定のエンドポイントは変更を永続化し、エージェントマネージャへ適用する。 <sub>`settings_endpoints_persist_and_apply`</sub>

@@ -616,6 +616,24 @@ fn drawing_context_uses_the_sheet_on_screen() {
     }
 }
 
+/// The drawing context states the scale of a panel layout sheet and none for a schematic sheet.
+/// 図面コンテキストは盤レイアウトシートの尺度を伝え、回路図シートには尺度を書かない。
+#[test]
+fn drawing_context_states_the_scale_of_a_panel_sheet() {
+    let mut project = Project::new("盤A");
+    let mut panel = madake_core::model::Sheet::new_kind(
+        "盤",
+        madake_core::model::PaperSize::A3,
+        madake_core::model::Orientation::Landscape,
+        madake_core::model::SheetKind::Panel,
+    );
+    panel.scale = 5;
+    project.sheets.push(panel);
+    let context = madake_mcp::agent::drawing_context(&SharedDoc::new(Engine::new(project)));
+    assert!(context.contains("尺度1:5"), "{context}");
+    assert_eq!(context.matches("尺度").count(), 1, "{context}");
+}
+
 /// A clean drawing reports zero errors and zero warnings in the drawing context.
 /// 指摘の無い図面では、図面コンテキストの検証サマリがエラー0・警告0になる。
 #[test]

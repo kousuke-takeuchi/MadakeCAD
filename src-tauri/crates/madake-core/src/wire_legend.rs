@@ -95,8 +95,10 @@ pub fn legend_rows(project: &crate::model::Project, sheet: &Sheet) -> Vec<Vec<St
 
 /// 凡例ブロックの矩形 (左上, 右下)。列見出しの1行＋本文の行数ぶんだけ下へ伸びる。
 pub fn legend_rect_with(sheet: &Sheet, wire_parts: &[WirePart], legend: &WireLegend) -> (Point, Point) {
-    let w: f64 = LEGEND_COL_W.iter().sum();
-    let h = LEGEND_ROW_H * (1 + legend_rows_with(sheet, wire_parts).len()) as f64;
+    // 表の大きさは用紙上の値 (盤レイアウトの尺度に合わせて大きくする)
+    let k = sheet.scale_factor();
+    let w: f64 = LEGEND_COL_W.iter().sum::<f64>() * k;
+    let h = LEGEND_ROW_H * (1 + legend_rows_with(sheet, wire_parts).len()) as f64 * k;
     (legend.at, Point::new(legend.at.x + w, legend.at.y + h))
 }
 
