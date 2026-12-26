@@ -650,7 +650,8 @@ fn a_device_without_symbols_is_not_counted_anywhere() {
 #[test]
 fn migration_works_beside_the_fields_of_another_format_change() {
     let mut json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(fixture()).unwrap()).unwrap();
-    json["wire_numbers"] = json!({ id(900).to_string(): {"text": "1"} });
+    json["wire_numbers"] = json!({});
+    json["added_by_another_change"] = json!({ "a": 1 });
     let dir = TempDir::new("other-fields");
     let path = dir.0.join("a.mdkproj");
     std::fs::write(&path, json.to_string()).unwrap();
