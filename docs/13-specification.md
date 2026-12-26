@@ -1925,10 +1925,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A terminal placed directly on another part's pin is not a spare: the chart shows that pin on the side where it touches, with no wire. <sub>`a_terminal_stacked_on_another_pin_shows_that_pin`</sub>
 - The terminal check does not report a terminal as unconnected when another part's pin is placed on it. <sub>`the_check_does_not_report_a_stacked_terminal_as_unconnected`</sub>
 
-### text_style
+### text_color
 
 - Every note colour is a named token with a print colour, and the default token prints black. <sub>`every_colour_token_has_a_print_colour`</sub>
 - A raw colour code is not a colour token, so it can never sneak into a drawing. <sub>`a_raw_colour_code_is_not_a_colour_token`</sub>
+
+### text_style
+
 - A note with no colour is drawn in the default colour, and a note with a token is drawn in that token's print colour. <sub>`a_note_without_a_colour_uses_the_default_colour`</sub>
 - The three anchors map to the three SVG text-anchor values, and the default anchor is the one drawings have always used. <sub>`anchors_map_to_svg_text_anchor`</sub>
 - A symbol with no function label attribute has nothing extra to draw. <sub>`a_symbol_without_a_function_label_draws_nothing_extra`</sub>

@@ -1925,10 +1925,13 @@
 - 他の部品の端子に直接重ねた端子は予備端子ではなく、重なった側にその端子が接続先として載る。電線の欄は空のまま。 <sub>`a_terminal_stacked_on_another_pin_shows_that_pin`</sub>
 - 他の部品の端子が重なっている端子は、端子台チェックで未結線 (予備端子) と報告されない。 <sub>`the_check_does_not_report_a_stacked_terminal_as_unconnected`</sub>
 
-### text_style
+### text_color
 
 - 注記の色はどれも印刷色を持つ名前付きトークンで、既定のトークンは黒で刷られる。 <sub>`every_colour_token_has_a_print_colour`</sub>
 - 生の色コードは色トークンではないので、図面に紛れ込むことはない。 <sub>`a_raw_colour_code_is_not_a_colour_token`</sub>
+
+### text_style
+
 - 色を指定していない注記は既定色で描かれ、トークンを指定した注記はそのトークンの印刷色で描かれる。 <sub>`a_note_without_a_colour_uses_the_default_colour`</sub>
 - 3つの基準位置はSVGの text-anchor の3つの値に対応し、既定は従来の図面が使ってきた左揃えである。 <sub>`anchors_map_to_svg_text_anchor`</sub>
 - 機能ラベルの属性が無いシンボルには、余分に描くものが無い。 <sub>`a_symbol_without_a_function_label_draws_nothing_extra`</sub>
