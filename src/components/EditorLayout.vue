@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
         <FileTabs />
         <CanvasView />
         <ToastHost />
-        <!-- 下部のパネルは同時に開ける。合計の高さを抑えて、図面の表示を半分以上残す (各パネルが縮む) -->
+        <!-- 下部のパネルは同時に開ける。合計の高さを抑えて、図面の表示を半分以上残す (各パネルが縮む。シミュレーションは縮めずに全体をスクロールする) -->
         <div class="bottom-panels">
           <SimulationPanel />
           <VerificationPanel />
@@ -206,5 +206,9 @@ onBeforeUnmount(() => {
 .bottom-panels > .panel {
   flex: 0 1 auto;
   min-height: 72px;
+}
+/* シミュレーションは他のパネルと並ぶときは縮めない。指摘の行を残し、収まらない分は下部の領域がスクロールする */
+.bottom-panels > .panel.simulation:not(:only-child) {
+  flex-shrink: 0;
 }
 </style>

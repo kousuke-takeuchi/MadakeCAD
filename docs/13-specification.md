@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5523 specification clauses** across 6 areas.
+**5525 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4769,6 +4769,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the add-sheet menu behind the dialogs <sub>`layout at narrow widths`</sub>
 - shrinks the frame preview to its column <sub>`layout at narrow widths`</sub>
 - keeps the symbol editor coordinate bar on one line <sub>`layout at narrow widths`</sub>
+- keeps at least three rows of simulation findings <sub>`layout at narrow widths`</sub>
+- does not shrink the simulation panel next to another bottom panel, so the stack scrolls <sub>`layout at narrow widths`</sub>
 
 ### FreeCAD link display (properties panel)
 

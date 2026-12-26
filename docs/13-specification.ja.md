@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5523仕様項目**。
+全6領域・**5525仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4769,6 +4769,8 @@
 - リボンから開くシート追加のメニューは、ダイアログより奥に表示する <sub>`layout at narrow widths`</sub>
 - 図枠のプレビューは、列が狭いときは縦横比を保って縮む <sub>`layout at narrow widths`</sub>
 - シンボルエディタの座標の行は、折り返さず1行で表示する <sub>`layout at narrow widths`</sub>
+- シミュレーションのパネルは、指摘の一覧の高さを3行分より小さくしない <sub>`layout at narrow widths`</sub>
+- 下部のパネルを2つ以上開いたときは、シミュレーションのパネルを縮めず、下部の領域をスクロールする <sub>`layout at narrow widths`</sub>
 
 ### FreeCAD対応付けの表示 (プロパティパネル)
 
