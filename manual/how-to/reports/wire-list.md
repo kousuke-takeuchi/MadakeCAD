@@ -95,5 +95,5 @@ madake export wire-list ~/madakecad-demo/wire-list.csv
 
 ## テストケース
 
-```{testcase-links} TC-REPORT-001 TC-REPORT-017 TC-REPORT-018 TC-REPORT-019 TC-REPORT-026 TC-REPORT-030 TC-REPORT-031
+```{testcase-links} TC-REPORT-001 TC-REPORT-017 TC-REPORT-018 TC-REPORT-019 TC-REPORT-026 TC-REPORT-030
 ```

@@ -64,5 +64,5 @@ madake export xref-table ~/madakecad-demo/xref.csv
 
 ## テストケース
 
-```{testcase-links} TC-REPORT-008 TC-REPORT-022 TC-REPORT-031 TC-VERIFY-013
+```{testcase-links} TC-REPORT-008 TC-REPORT-022 TC-REPORT-031
 ```
