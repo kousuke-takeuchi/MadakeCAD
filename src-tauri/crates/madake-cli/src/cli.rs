@@ -164,7 +164,7 @@ pub enum Commands {
         /// シートID (省略時はプロジェクト全体で一意に採番)
         #[arg(long, value_name = "ID")]
         sheet: Option<String>,
-        /// 採番方式: append=未採番のネットだけ追い番 / renumber=全て振り直し
+        /// 採番方式: append (new)=未採番のネットだけ追い番 / except-manual=手入力を除いて振り直し / renumber (all)=全て振り直し
         #[arg(long, value_enum, default_value_t = RenumberMode::Append)]
         mode: RenumberMode,
         /// 開始番号
@@ -173,6 +173,23 @@ pub enum Commands {
         /// 変えない線番 (空白かカンマで区切って複数指定)
         #[arg(long, num_args = 1.., value_delimiter = ',', value_name = "線番")]
         fixed: Vec<String>,
+    },
+    /// 線番の一覧 (番号・状態・付いている配線の数)
+    WireNumbers {
+        /// 同じ文字の線番が2つ以上あるものだけ
+        #[arg(long)]
+        duplicates: bool,
+    },
+    /// 線番の状態を変える (issued=固定。どの採番でも変わらない。undo可)
+    WireNumberState {
+        /// auto=自動 / manual=手入力 / issued=固定
+        state: WireNumberStateArg,
+        /// 対象の線番の文字 (空白かカンマで区切って複数指定)
+        #[arg(num_args = 1.., value_delimiter = ',', value_name = "線番", required_unless_present = "all", conflicts_with = "all")]
+        numbers: Vec<String>,
+        /// すべての線番
+        #[arg(long)]
+        all: bool,
     },
     /// Command配列のJSONファイルを実行する (Commandエンジン経由)
     Exec {
@@ -183,6 +200,67 @@ pub enum Commands {
     Undo,
     /// 元に戻した編集をやり直す
     Redo,
+}
+
+/// `madake wire-number-state` の状態。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum WireNumberStateArg {
+    Auto,
+    Manual,
+    Issued,
+}
+
+impl WireNumberStateArg {
+    fn as_json(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Manual => "manual",
+            Self::Issued => "issued",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "自動",
+            Self::Manual => "手入力",
+            Self::Issued => "固定",
+        }
+    }
+}
+
+/// プロジェクト (`/project`) の線番の表を、配線の数を添えて番号の順に並べる。
+fn wire_number_list(project: &Value, duplicates: bool) -> Value {
+    let mut wires: std::collections::HashMap<&str, usize> = Default::default();
+    for sheet in project["sheets"].as_array().into_iter().flatten() {
+        for entity in sheet["entities"].as_object().into_iter().flatten().map(|(_, e)| e) {
+            if let Some(id) = entity["number"].as_str() {
+                *wires.entry(id).or_default() += 1;
+            }
+        }
+    }
+    let entries: Vec<&Value> = project["wire_numbers"].as_object().into_iter().flatten().map(|(_, e)| e).collect();
+    let text = |e: &Value| e["text"].as_str().unwrap_or_default().to_string();
+    let mut rows: Vec<Value> = entries
+        .iter()
+        .filter(|e| !duplicates || entries.iter().filter(|o| o["text"] == e["text"]).count() > 1)
+        .map(|e| {
+            let mut row = (*e).clone();
+            row["wires"] = serde_json::json!(e["id"].as_str().and_then(|id| wires.get(id)).copied().unwrap_or(0));
+            row
+        })
+        .collect();
+    rows.sort_by(|a, b| madake_natural(&text(a), &text(b)).then_with(|| a["seq"].as_u64().cmp(&b["seq"].as_u64())));
+    Value::Array(rows)
+}
+
+/// 数字の線番は数の大きさの順、そのほかは文字の順。
+fn madake_natural(a: &str, b: &str) -> std::cmp::Ordering {
+    match (a.parse::<u64>(), b.parse::<u64>()) {
+        (Ok(x), Ok(y)) => x.cmp(&y).then_with(|| a.cmp(b)),
+        (Ok(_), _) => std::cmp::Ordering::Less,
+        (_, Ok(_)) => std::cmp::Ordering::Greater,
+        _ => a.cmp(b),
+    }
 }
 
 /// 相対パスを今いる場所からの絶対パスにする (中身は見ない。無いファイルはアプリが断る)。
@@ -496,6 +574,36 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                 return Ok(pretty(&patches));
             }
             Ok(format::renumbered(&patches))
+        }
+        Commands::WireNumbers { duplicates } => {
+            let list = wire_number_list(&api.project()?, *duplicates);
+            if cli.json {
+                return Ok(pretty(&list));
+            }
+            Ok(format::wire_numbers(&list))
+        }
+        Commands::WireNumberState { state, numbers, all } => {
+            let list = wire_number_list(&api.project()?, false);
+            let rows = list.as_array().cloned().unwrap_or_default();
+            if let Some(missing) = numbers.iter().find(|n| !rows.iter().any(|r| r["text"] == n.as_str())) {
+                return Err(CliError::Usage(format!("線番 {missing} はありません (madake wire-numbers で確認できます)")));
+            }
+            let ids: Vec<Value> = rows
+                .iter()
+                .filter(|r| *all || numbers.iter().any(|n| r["text"] == n.as_str()))
+                .map(|r| r["id"].clone())
+                .collect();
+            if ids.is_empty() {
+                return Err(CliError::Usage("線番がありません".into()));
+            }
+            let count = ids.len();
+            let patches = api.exec(serde_json::json!([
+                { "type": "set_wire_number_state", "ids": ids, "state": state.as_json() }
+            ]))?;
+            if cli.json {
+                return Ok(pretty(&patches));
+            }
+            Ok(format::wire_number_state(&patches, count, state.label()))
         }
         Commands::Exec { file } => {
             let text = std::fs::read_to_string(file)
@@ -1702,5 +1810,57 @@ mod tests {
         assert!(run(&parse(&["madake", "open", &tmp("b.mdkproj")]), &api)
             .unwrap()
             .contains(&tmp("b.mdkproj")));
+    }
+
+    /// madake renumber --mode except-manual, new and all send the matching numbering mode.
+    /// madake renumberの--modeは、except-manual・new・allをそれぞれの採番方式としてコマンドへ載せる。
+    #[test]
+    fn renumber_accepts_the_new_mode_names() {
+        for (written, sent) in [("except-manual", "except_manual"), ("new", "append"), ("all", "renumber")] {
+            let api = FakeApi { result: json!([]), ..Default::default() };
+            run(&parse(&["madake", "renumber", "--mode", written]), &api).unwrap();
+            let call = api.calls()[0].clone();
+            assert!(call.contains(&format!("\"mode\":\"{sent}\"")), "{call}");
+        }
+    }
+
+    fn numbered_project() -> Value {
+        json!({
+            "sheets": [{ "entities": { "w1": { "number": "a" }, "w2": { "number": "a" }, "w3": { "number": "b" } } }],
+            "wire_numbers": {
+                "a": { "id": "a", "text": "10", "state": "auto", "seq": 1 },
+                "b": { "id": "b", "text": "9", "state": "issued", "seq": 2 },
+                "c": { "id": "c", "text": "10", "state": "manual", "seq": 3 }
+            }
+        })
+    }
+
+    /// madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts.
+    /// madake wire-numbersは線番を数の順に状態と配線の本数を添えて並べ、--duplicatesは同じ文字が2つ以上あるものだけにする。
+    #[test]
+    fn wire_numbers_are_listed_with_states() {
+        let api = FakeApi { project: numbered_project(), ..Default::default() };
+        let out = run(&parse(&["madake", "wire-numbers"]), &api).unwrap();
+        let at = |text: &str| out.find(text).unwrap_or_else(|| panic!("{text}: {out}"));
+        assert!(at("固定") < at("自動") && at("自動") < at("手入力"), "{out}");
+        let out = run(&parse(&["madake", "wire-numbers", "--duplicates"]), &api).unwrap();
+        assert!(!out.contains("固定") && out.contains("手入力"), "{out}");
+    }
+
+    /// madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist.
+    /// madake wire-number-stateは指定した線番 (--allですべて) の状態を変え、無い線番は断る。
+    #[test]
+    fn wire_number_state_sends_the_chosen_ids() {
+        for (args, ids) in [(vec!["10"], json!(["a", "c"])), (vec!["--all"], json!(["b", "a", "c"]))] {
+            let api = FakeApi { project: numbered_project(), ..Default::default() };
+            let mut line = vec!["madake", "wire-number-state", "issued"];
+            line.extend(args);
+            run(&parse(&line), &api).unwrap();
+            let call = api.calls().into_iter().find(|c| c.starts_with("exec(")).unwrap();
+            let sent: Value = serde_json::from_str(call.trim_start_matches("exec(").trim_end_matches(')')).unwrap();
+            assert_eq!(sent, json!([{ "type": "set_wire_number_state", "ids": ids, "state": "issued" }]));
+        }
+        let api = FakeApi { project: numbered_project(), ..Default::default() };
+        assert!(run(&parse(&["madake", "wire-number-state", "issued", "99"]), &api).is_err());
     }
 }

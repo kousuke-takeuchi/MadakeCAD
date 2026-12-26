@@ -260,10 +260,39 @@ madake renumber --mode append --start 1
 | 項目 | 内容 |
 |---|---|
 | `--sheet <ID>` | 既定はプロジェクト全体です。 |
-| `--mode <append\|renumber>` | 既定は `append` です。 |
+| `--mode <append\|except-manual\|renumber>` | 既定は `append` です。`new` は `append`、`all` は `renumber` と同じです。 |
 | `--start <START>` | 既定は1です。 |
 | `--fixed <FIXED>...` | この実行で変更しない線番です。空白かカンマで区切ります。 |
 | 出力 | 線番を書いた配線の本数。変更がない場合はその旨 |
+| 終了コード | 0、1、2 |
+
+## wire-numbers
+
+線番の一覧（線番、状態、配線の本数）を表示します。
+
+```bash
+madake wire-numbers
+```
+
+| 項目 | 内容 |
+|---|---|
+| `--duplicates` | 同じ文字の線番が2つ以上あるものだけを表示します。 |
+| 終了コード | 0、1、2 |
+
+## wire-number-state
+
+線番の状態を変更します。固定の線番は、採番で変わりません。
+
+```bash
+madake wire-number-state issued 100 101
+```
+
+| 項目 | 内容 |
+|---|---|
+| `<STATE>` | `auto`（自動）、`manual`（手入力）、`issued`（固定）です（必須）。 |
+| `<線番>...` | 対象の線番です。空白かカンマで区切ります。 |
+| `--all` | すべての線番を対象にします。 |
+| 出力 | 状態を変更した線番の件数 |
 | 終了コード | 0、1、2 |
 
 ## exec

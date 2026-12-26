@@ -496,6 +496,36 @@ pub fn renumbered(patches: &Value) -> String {
     }
 }
 
+/// `madake wire-numbers`
+pub fn wire_numbers(list: &Value) -> String {
+    let rows = list.as_array().cloned().unwrap_or_default();
+    if rows.is_empty() {
+        return "線番がありません。".to_string();
+    }
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            let state = match r["state"].as_str() {
+                Some("auto") => "自動",
+                Some("issued") => "固定",
+                _ => "手入力",
+            };
+            format!("{:<12} {state}  配線 {} 本", text(r, "text"), r["wires"].as_u64().unwrap_or(0))
+        })
+        .collect();
+    format!("線番: {}件\n\n{}", rows.len(), lines.join("\n"))
+}
+
+/// `madake wire-number-state` (Patch配列)
+pub fn wire_number_state(patches: &Value, count: usize, state: &str) -> String {
+    match patches_summary(patches) {
+        Some((revision, _)) if patches.as_array().is_some_and(|p| p.iter().any(|p| p["ops"].as_array().is_some_and(|o| !o.is_empty()))) => {
+            format!("線番 {count} 件の状態を{state}にしました (revision {revision})")
+        }
+        _ => format!("線番 {count} 件の状態はすでに{state}です"),
+    }
+}
+
 /// `madake draft` (Link APIの返り値)
 pub fn draft(result: &Value) -> String {
     let count = |key: &str| result[key].as_u64().unwrap_or(0);
