@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5710仕様項目**。
+全6領域・**5743仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1029,8 +1029,26 @@
 - 空欄の属性は指摘しません。 <sub>`an_empty_attribute_is_not_reported`</sub>
 - 負の電流は指摘します。そのままでは電流が未入力の負荷として計算されるためです。 <sub>`a_negative_current_is_reported`</sub>
 - 電圧・抵抗・効率も負の値なら同じように指摘し、0 は指摘しません。 <sub>`other_negative_ratings_are_reported`</sub>
-- 変換器の値から出力電圧を読み取れないときは、12V で計算していると知らせます。 <sub>`an_unreadable_converter_value_is_reported`</sub>
+- 変換器の値から出力電圧を読み取れないときは、その回路を計算しないことを知らせます。 <sub>`an_unreadable_converter_value_is_reported`</sub>
 - 属性 voltage が入力された電源では、値の文字は確かめません。 <sub>`a_source_with_a_voltage_attribute_ignores_its_value`</sub>
+- 接頭語の p、n、G も読み取ります。 <sub>`pico_nano_and_giga_prefixes_are_converted`</sub>
+- 値の欄に電流が2つある負荷は指摘します。指摘しないと、理由を示さずに計算から外れるためです。 <sub>`a_load_value_with_two_currents_is_reported`</sub>
+- 効率や内部抵抗が読み取れないと回路計算を止めます。限度の値が読み取れなくても計算は止めません。 <sub>`only_values_of_the_calculation_block_it`</sub>
+- 計算の前提に、使っている許容電流表の名前を示します。 <sub>`the_ampacity_table_is_named`</sub>
+- 電源や変換器の「AC100V/DC24V」は、交流の入力と並ぶ直流の電圧が1つだけなので、出力 24V と読み取ります。 <sub>`an_ac_input_and_one_dc_output_give_the_output`</sub>
+- 「AC100-240V/DC24V 5A」は出力 24V と読み取り、入力の範囲は電圧として使いません。 <sub>`an_ac_input_range_does_not_hide_the_dc_output`</sub>
+- 「DC24V 5A」は、電源では 24V、ヒューズと負荷では 5A と読み取ります。 <sub>`a_dc_voltage_with_a_current_is_read_for_each_part`</sub>
+- 変換器の「AC200V」は入力の電圧なので、出力の電圧としては読み取りません。 <sub>`an_ac_voltage_alone_is_not_a_converter_output`</sub>
+- 「24V 5W」は、電源では 24V、負荷では約 0.21A と読み取ります。 <sub>`a_voltage_with_a_power_is_read_for_each_part`</sub>
+- 「RLY-24V」のような型番からは、電圧も電流も読み取りません。 <sub>`a_part_number_gives_no_value_for_any_part`</sub>
+- どちらが出力か分からない2つの電圧は、読み取りません。 <sub>`an_unclear_pair_of_voltages_is_not_read`</sub>
+- 遮断器の「3P 20A」「2P1E 30AF/20AT」は定格 20A と読み取り、フレームの大きさ (AF) は使いません。 <sub>`a_breaker_rating_is_the_trip_and_not_the_frame`</sub>
+- 値の前後に続けて日本語が書かれていても、値を読み取ります。 <sub>`japanese_words_beside_a_value_do_not_matter`</sub>
+- ㎟ や ㎃ のような1文字の単位は、mm2 や mA と同じように読み取ります。 <sub>`single_character_units_are_read`</sub>
+- 形の違う横線で書いた負の符号や範囲も、半角のハイフンと同じに扱います。 <sub>`other_dashes_are_hyphens`</sub>
+- 出力電圧が未入力の変換器は指摘し、仮の電圧では計算しません。 <sub>`a_converter_without_an_output_voltage_is_reported`</sub>
+- 0 より大きく 1 以下でない効率は指摘し、回路計算をしません。 <sub>`an_impossible_efficiency_is_reported`</sub>
+- 値の欄に電流が2つあるヒューズと、負の電流のヒューズは指摘します。 <sub>`a_fuse_value_with_two_or_negative_currents_is_reported`</sub>
 
 ### relay_xref
 
@@ -1277,7 +1295,9 @@
 - 太さの許容電流を超えて流れる電線はエラーになる。許容電流の表の範囲外の電線は判定せず、情報で知らせる。 <sub>`wire_currents_are_checked_against_their_size`</sub>
 - シミュレーションの条件はどの項目も省略して送れる。空のオブジェクトは「図面のまま」を意味する。 <sub>`simulation_options_default_to_the_drawing_as_it_is`</sub>
 - 絶縁された変換器の出力 (帰路が入力側とつながっていない) は負極を接地の基準にするので、ネットは浮いた値でなく 0V と 12V になり、結果にもそう書かれる。 <sub>`an_isolated_converter_output_is_referenced_to_ground`</sub>
-- eta の無い変換器は効率 90% で計算し、0〜1 の外の eta も注意を出して 90% にする。 <sub>`a_converter_without_a_valid_efficiency_uses_ninety_percent`</sub>
+- eta の無い変換器は効率 90% で計算し、計算の前提でそのことを示します。 <sub>`a_converter_without_an_efficiency_uses_ninety_percent`</sub>
+- 効率が 0〜1 の範囲にない変換器と、出力電圧が未入力の変換器は、シミュレーションしません。 <sub>`a_converter_with_unusable_values_stops_the_simulation`</sub>
+- 電流が流れるヒューズの定格が未入力のときは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_listed_as_not_judged`</sub>
 - ヒューズの役割の部品を開路にすると (切れたヒューズ・切ったブレーカー)、負荷の電流は止まる。 <sub>`opening_a_fuse_role_part_cuts_the_current`</sub>
 - 置き換えは、同じ参照記号を持つ全ての部品に効く (例: 離して描いたリレーのコイルと接点)。 <sub>`an_override_reaches_every_part_with_the_reference`</sub>
 - 同梱の battery の電圧も置き換えられる (属性 voltage)。例: 残量が少ないときの電圧で計算する。 <sub>`the_built_in_battery_voltage_can_be_overridden`</sub>
@@ -1306,7 +1326,8 @@
 - 14sq の電線に 60A が流れても指摘はありません。 <sub>`a_14_sq_wire_at_60_a_has_no_finding`</sub>
 - 14sq の電線に 90A が流れるとエラーになり、許容電流の条件も示されます。 <sub>`a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions`</sub>
 - 400sq の電線に電流が流れると、判定していないことを知らせ、限度は出しません。 <sub>`a_400_sq_wire_is_unchecked_and_has_no_limit`</sub>
-- 置き換えた定格が読み取れないときは、機器名つきで警告します。 <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
+- 電圧を読み取れない電源は、電圧を推定して計算することはしません。 <sub>`an_unreadable_source_voltage_stops_the_simulation`</sub>
+- 置き換えた定格が読み取れないときは、機器名つきのエラーにし、その定格は判定しません。 <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
 - a接点の押しボタンの先のランプは、押しボタンを操作すると電流が流れます。 <sub>`a_make_pushbutton_passes_current_only_when_operated`</sub>
 - 非常停止の先のランプは、非常停止を操作すると電流が止まります。 <sub>`an_emergency_stop_cuts_the_current_when_operated`</sub>
 - 結果には、操作指定した機器が示されます。 <sub>`the_result_names_the_operated_devices`</sub>
@@ -1406,6 +1427,7 @@
 - 小文字の a は接点の数とみなし、電流が2つある値はどちらか決められないので、電流として読み取りません。 <sub>`a_load_ignores_contact_counts_and_double_currents`</sub>
 - 単位のない数字、型番、0、負の値からは電流を読み取りません。 <sub>`values_without_a_positive_rating_give_no_current`</sub>
 - シミュレーションの役割を持たない同梱部品も、電源、ヒューズ、負荷、導通部品として判定します。 <sub>`bundled_symbols_have_an_effective_role`</sub>
+- 読み取れない定格や負の定格は、値の欄や既定の値に置き換えません。 <sub>`an_unreadable_rating_is_not_replaced`</sub>
 
 ### stroke_font
 
@@ -2059,7 +2081,10 @@
 - 値が「3P 20A」のヒューズは、定格 20A で判定します。 <sub>`a_fuse_with_a_pole_count_is_judged_against_its_current`</sub>
 - 値が型番のヒューズは、定格を読み取れないことを機器名つきで知らせ、定格の判定はしません。 <sub>`a_fuse_with_a_part_number_is_reported_as_unreadable`</sub>
 - 数値でない電流の入力は、機器名つきで知らせます。 <sub>`an_unreadable_load_current_is_reported`</sub>
-- 値が型番の電源は 24V で計算し、そのことを知らせます。 <sub>`an_unreadable_source_voltage_is_reported`</sub>
+- 値が型番の電源はエラーにし、電圧を推定して回路計算することはしません。 <sub>`an_unreadable_source_voltage_is_not_guessed`</sub>
+- 電源電圧を読み取れなくても、入力された負荷の電流で許容電流は判定します。 <sub>`the_allowable_current_is_judged_without_a_source_voltage`</sub>
+- 値の欄に電流が2つある負荷はエラーにし、電流の未入力としては重ねて指摘しません。 <sub>`a_load_with_two_currents_in_its_value_is_an_error`</sub>
+- 計算プログラムの失敗は、回路を組み立てられなかった場合と区別します。 <sub>`a_solver_failure_has_its_own_cause`</sub>
 - c接点のb接点側とa接点側の負荷は、どちらも電源から到達できる扱いです。 <sub>`loads_on_both_sides_of_a_changeover_are_reachable`</sub>
 - c接点を切り替えたときだけ過電流になる電線は1回だけ指摘し、共通端子の電線には両側の電流を足しません。 <sub>`each_side_of_a_changeover_is_checked_separately`</sub>
 - c接点の位置に関係しない指摘は、1回だけ示されます。 <sub>`a_finding_common_to_both_sides_is_listed_once`</sub>
@@ -2159,6 +2184,12 @@
 - 計算の状態は、理由の分類をプログラムで読める言葉にして画面へ渡します。 <sub>`the_state_is_written_with_its_cause`</sub>
 - 尺度1:5の盤レイアウトシートでは、用紙より大きい盤を描いても用紙の外の警告は出ない。 <sub>`a_scaled_panel_sheet_is_not_reported_outside_the_paper`</sub>
 - 尺度1:5の盤レイアウトシートの用紙の外の判定は、用紙の5倍の範囲を超えたところから始まり、文にもその大きさを書く。 <sub>`a_scaled_panel_sheet_reports_only_what_leaves_the_scaled_paper`</sub>
+- 値を読み取れない電源につながらないシートは通常どおり計算し、計算していない回路を知らせます。 <sub>`a_sheet_without_the_unreadable_supply_is_still_calculated`</sub>
+- 同じシートの中でも、値を読み取れない電源とつながらない回路は計算します。 <sub>`a_separate_circuit_on_the_same_sheet_is_still_calculated`</sub>
+- 値を読み取れない電源の回路と共用する 0V の電線は、両方の回路の電流で判定します。 <sub>`a_shared_return_wire_counts_the_uncalculated_current`</sub>
+- 電源の値が「AC100V/DC24V」や「AC100-240V/DC24V 5A」なら 24V で計算し、型番だけなら計算しません。 <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
+- 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
+- 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 
 ### wire_legend
 
@@ -3700,6 +3731,7 @@
 - 計算するものがない図面では、電気検証を評価していない理由を表示します。 <sub>`verify_says_why_it_was_not_evaluated`</sub>
 - 判定できなかった指摘があるときは、その件数を表示し、問題がないとは表示しません。 <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
 - エラーがあるときも、判定できなかった項目の件数を表示します。 <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
+- 読み取れない値は、未評価の件数ではなくエラーとして表示します。 <sub>`verify_shows_an_unreadable_value_as_an_error`</sub>
 
 
 ## フロントエンド (エディタUI)
@@ -5835,6 +5867,7 @@
 
 ### severity
 
+- 読み取れない値はエラーとして数え、未評価にはしません。 <sub>`finding severity`</sub>
 - 知らない重さは「情報」として扱う。 <sub>`finding severity`</sub>
 - 判定できなかった指摘のコードは「未評価」とみなし、それ以外のコードはみなさない。 <sub>`finding severity`</sub>
 - 判定できなかった指摘は、重さに関わらず「未評価」として表示する。 <sub>`finding severity`</sub>

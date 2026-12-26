@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5710 specification clauses** across 6 areas.
+**5743 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1029,8 +1029,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An empty attribute is not reported. <sub>`an_empty_attribute_is_not_reported`</sub>
 - A negative current is reported, because a load with it would otherwise be calculated as an unknown load. <sub>`a_negative_current_is_reported`</sub>
 - A negative voltage, resistance or efficiency is reported the same way, and zero is accepted. <sub>`other_negative_ratings_are_reported`</sub>
-- A converter whose output voltage cannot be read from its value says that 12 V is used. <sub>`an_unreadable_converter_value_is_reported`</sub>
+- A converter whose output voltage cannot be read from its value is not calculated. <sub>`an_unreadable_converter_value_is_reported`</sub>
 - The value of a power source is not checked when the voltage attribute is set. <sub>`a_source_with_a_voltage_attribute_ignores_its_value`</sub>
+- Pico, nano and giga prefixes are read. <sub>`pico_nano_and_giga_prefixes_are_converted`</sub>
+- A load whose value holds two currents is reported, because it would otherwise be left out without a reason. <sub>`a_load_value_with_two_currents_is_reported`</sub>
+- An unreadable efficiency or internal resistance stops the circuit calculation, and an unreadable limit does not. <sub>`only_values_of_the_calculation_block_it`</sub>
+- The assumptions name the allowable current table that is used. <sub>`the_ampacity_table_is_named`</sub>
+- AC100V/DC24V on a power supply is read as a 24 V DC output, because it names one DC voltage beside an AC input. <sub>`an_ac_input_and_one_dc_output_give_the_output`</sub>
+- AC100-240V/DC24V 5A is read as a 24 V output, and the input range is not taken for a voltage. <sub>`an_ac_input_range_does_not_hide_the_dc_output`</sub>
+- DC24V 5A is read as 24 V for a supply and as 5 A for a fuse or a load. <sub>`a_dc_voltage_with_a_current_is_read_for_each_part`</sub>
+- AC200V on a converter is its input, so its output is not read from it. <sub>`an_ac_voltage_alone_is_not_a_converter_output`</sub>
+- 24V 5W is read as a 24 V supply, and as about 0.21 A for a load. <sub>`a_voltage_with_a_power_is_read_for_each_part`</sub>
+- Part numbers such as RLY-24V give no voltage and no current. <sub>`a_part_number_gives_no_value_for_any_part`</sub>
+- Two voltages of which the output cannot be told are not read. <sub>`an_unclear_pair_of_voltages_is_not_read`</sub>
+- 3P 20A and 2P1E 30AF/20AT give 20 A as a breaker rating, and the frame size (AF) is never used. <sub>`a_breaker_rating_is_the_trip_and_not_the_frame`</sub>
+- Japanese words directly beside a value do not prevent reading it. <sub>`japanese_words_beside_a_value_do_not_matter`</sub>
+- Unit characters such as ㎟ and ㎃ are read like mm2 and mA. <sub>`single_character_units_are_read`</sub>
+- A minus sign or a range written with a dash of another shape is treated like a hyphen. <sub>`other_dashes_are_hyphens`</sub>
+- A converter without any output voltage is reported and not calculated with an assumed voltage. <sub>`a_converter_without_an_output_voltage_is_reported`</sub>
+- An efficiency that is not above 0 and at most 1 is reported and stops the calculation. <sub>`an_impossible_efficiency_is_reported`</sub>
+- A fuse with two currents or a negative current in its value is reported. <sub>`a_fuse_value_with_two_or_negative_currents_is_reported`</sub>
 
 ### relay_xref
 
@@ -1277,7 +1295,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire carrying more than the ampacity of its size is an error; a wire outside the ampacity table is not judged and is noted as information. <sub>`wire_currents_are_checked_against_their_size`</sub>
 - Simulation options can be sent with any field left out; an empty object means "the drawing as it is". <sub>`simulation_options_default_to_the_drawing_as_it_is`</sub>
 - An isolated converter output (its return not tied to the input side) is referenced to ground at its minus, so its nets read 0 V and 12 V instead of floating values, and the result says so. <sub>`an_isolated_converter_output_is_referenced_to_ground`</sub>
-- A converter without eta uses 90 % efficiency, and an eta outside 0 to 1 also falls back to 90 % with a warning. <sub>`a_converter_without_a_valid_efficiency_uses_ninety_percent`</sub>
+- A converter without eta uses 90 % efficiency, and the assumptions say so. <sub>`a_converter_without_an_efficiency_uses_ninety_percent`</sub>
+- A converter with an efficiency outside 0 to 1, or without an output voltage, is not simulated. <sub>`a_converter_with_unusable_values_stops_the_simulation`</sub>
+- A fuse that carries current but has no rating is listed as not judged. <sub>`a_fuse_without_a_rating_is_listed_as_not_judged`</sub>
 - Opening a part with the fuse role (a blown fuse or an open breaker) cuts the load current. <sub>`opening_a_fuse_role_part_cuts_the_current`</sub>
 - An override reaches every part that shares the reference (for example a relay coil and its contact drawn apart). <sub>`an_override_reaches_every_part_with_the_reference`</sub>
 - The built-in battery's voltage can be overridden too (attribute voltage), for example to run at a low state of charge. <sub>`the_built_in_battery_voltage_can_be_overridden`</sub>
@@ -1306,7 +1326,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A 14 sq wire carrying 60 A has no finding. <sub>`a_14_sq_wire_at_60_a_has_no_finding`</sub>
 - A 14 sq wire carrying 90 A is an error that states the conditions of the allowable current. <sub>`a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions`</sub>
 - A 400 sq wire carrying current is noted as not judged and has no limit. <sub>`a_400_sq_wire_is_unchecked_and_has_no_limit`</sub>
-- A replaced rating that cannot be read is a warning with the device name. <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
+- A source whose voltage cannot be read is not simulated with a guessed voltage. <sub>`an_unreadable_source_voltage_stops_the_simulation`</sub>
+- A replaced rating that cannot be read is an error with the device name, and the rating is not judged. <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
 - A lamp behind a make pushbutton draws no current until the pushbutton is operated. <sub>`a_make_pushbutton_passes_current_only_when_operated`</sub>
 - A lamp behind an emergency stop draws current until the emergency stop is operated. <sub>`an_emergency_stop_cuts_the_current_when_operated`</sub>
 - The result names the devices that were operated. <sub>`the_result_names_the_operated_devices`</sub>
@@ -1406,6 +1427,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A lower-case a is a contact count, and two currents in one value cannot be told apart, so neither is read. <sub>`a_load_ignores_contact_counts_and_double_currents`</sub>
 - A bare number, a part number, zero or a negative value gives no current. <sub>`values_without_a_positive_rating_give_no_current`</sub>
 - Bundled parts without a simulation role are still judged as a source, fuse, load or conductor. <sub>`bundled_symbols_have_an_effective_role`</sub>
+- A rating that cannot be read, or is negative, is not replaced by the value field or by a default. <sub>`an_unreadable_rating_is_not_replaced`</sub>
 
 ### stroke_font
 
@@ -2059,7 +2081,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A fuse valued "3P 20A" is judged against 20 A. <sub>`a_fuse_with_a_pole_count_is_judged_against_its_current`</sub>
 - A fuse whose value is a part number is reported by name and is not judged. <sub>`a_fuse_with_a_part_number_is_reported_as_unreadable`</sub>
 - A load current that is not a number is reported with the device name. <sub>`an_unreadable_load_current_is_reported`</sub>
-- A battery whose value is a part number is calculated as 24 V and says so. <sub>`an_unreadable_source_voltage_is_reported`</sub>
+- A battery whose value is a part number is an error, and the circuit is not calculated with a guessed voltage. <sub>`an_unreadable_source_voltage_is_not_guessed`</sub>
+- Without a readable source voltage the allowable current is still judged from the entered load currents. <sub>`the_allowable_current_is_judged_without_a_source_voltage`</sub>
+- A load whose value holds two currents is an error and is not also reported as having no current. <sub>`a_load_with_two_currents_in_its_value_is_an_error`</sub>
+- A failure of the solver is told apart from a circuit that could not be built. <sub>`a_solver_failure_has_its_own_cause`</sub>
 - Loads on either side of a changeover contact count as reachable from the source. <sub>`loads_on_both_sides_of_a_changeover_are_reachable`</sub>
 - A wire that is overloaded only when the changeover contact is operated is reported once, and the common wire is not charged with both sides at once. <sub>`each_side_of_a_changeover_is_checked_separately`</sub>
 - A finding that does not depend on the changeover position is listed only once. <sub>`a_finding_common_to_both_sides_is_listed_once`</sub>
@@ -2159,6 +2184,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The calculation state is written for the screen with its cause in words a program can read. <sub>`the_state_is_written_with_its_cause`</sub>
 - A panel sheet at 1:5 carries a board larger than the paper without an outside-paper warning. <sub>`a_scaled_panel_sheet_is_not_reported_outside_the_paper`</sub>
 - The outside-paper check of a panel sheet at 1:5 starts at five times the paper size, and the message gives that size. <sub>`a_scaled_panel_sheet_reports_only_what_leaves_the_scaled_paper`</sub>
+- A sheet that is not connected to the unreadable supply is calculated as usual, and the result says which circuit was not. <sub>`a_sheet_without_the_unreadable_supply_is_still_calculated`</sub>
+- On one sheet, a circuit apart from the unreadable supply is calculated too. <sub>`a_separate_circuit_on_the_same_sheet_is_still_calculated`</sub>
+- A 0 V wire shared with the circuit of the unreadable supply is judged with the currents of both circuits. <sub>`a_shared_return_wire_counts_the_uncalculated_current`</sub>
+- A supply valued AC100V/DC24V or AC100-240V/DC24V 5A is calculated at 24 V, and one with only a part number is not calculated. <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
+- A fuse without any rating is listed as not judged instead of being passed over. <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
+- A converter without an output voltage does not stop the calculation of the rest, and its missing input current is told. <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 
 ### wire_legend
 
@@ -3700,6 +3731,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A drawing with nothing to calculate says why the electrical check was not evaluated. <sub>`verify_says_why_it_was_not_evaluated`</sub>
 - Findings that could not be judged are counted on their own line, and the no problems line is not shown. <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
 - The count of items that were not judged is also shown when there are errors. <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
+- An unreadable value is shown as an error, not only counted as an item that was not judged. <sub>`verify_shows_an_unreadable_value_as_an_error`</sub>
 
 
 ## Frontend (editor UI)
@@ -5835,6 +5867,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### severity
 
+- counts an unreadable value as an error, not as unevaluated <sub>`finding severity`</sub>
 - treats an unknown severity as info <sub>`finding severity`</sub>
 - recognises the codes that mean a check could not be judged <sub>`finding severity`</sub>
 - shows an unjudged finding as not evaluated whatever its severity <sub>`finding severity`</sub>

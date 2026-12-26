@@ -372,11 +372,11 @@ fn is_unevaluated(code: &str) -> bool {
             | "elec.voltage_drop_unevaluated"
             | "elec.voltage_drop_unevaluated_load"
             | "elec.no_current_attr"
-            | "elec.rating_unreadable"
+            | "elec.not_judged"
             | "elec.load_not_energized"
             | "elec.device_excluded"
             | "sim.wire_unchecked"
-            | "sim.rating_unreadable"
+            | "sim.not_judged"
     )
 }
 
@@ -1245,11 +1245,11 @@ mod tests {
             "elec.voltage_drop_unevaluated",
             "elec.voltage_drop_unevaluated_load",
             "elec.no_current_attr",
-            "elec.rating_unreadable",
+            "elec.not_judged",
             "elec.load_not_energized",
             "elec.device_excluded",
             "sim.wire_unchecked",
-            "sim.rating_unreadable",
+            "sim.not_judged",
         ];
         for solve in [json!({"state": "solved"}), json!({"state": "not_run", "reason": "r", "cause": "no_source"})] {
             for code in codes {
@@ -1267,10 +1267,19 @@ mod tests {
     fn verify_counts_unevaluated_items_beside_errors() {
         let diags = json!([
             { "severity": "error", "code": "elec.wire_ampacity", "message": "超過" },
-            { "severity": "warning", "code": "elec.rating_unreadable", "message": "x" },
+            { "severity": "warning", "code": "elec.not_judged", "message": "x" },
             { "severity": "info", "code": "elec.no_current_attr", "message": "y" },
         ]);
         let out = verification(&report_of(diags, json!({"state": "solved"})));
         assert!(out.starts_with("未評価の項目が 2 件あります。\n\n検証結果: エラー 1 / 警告 1 / 情報 1"), "{out}");
+    }
+
+    /// An unreadable value is shown as an error, not only counted as an item that was not judged.
+    /// 読み取れない値は、未評価の件数ではなくエラーとして表示します。
+    #[test]
+    fn verify_shows_an_unreadable_value_as_an_error() {
+        let diags = json!([{ "severity": "error", "code": "elec.unreadable_value", "message": "x" }]);
+        let out = verification(&report_of(diags, json!({"state": "solved"})));
+        assert!(out.contains("✗ [elec.unreadable_value] x") && !out.contains("未評価"), "{out}");
     }
 }
