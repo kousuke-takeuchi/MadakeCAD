@@ -2065,6 +2065,19 @@ pub fn sheet_symbol_defs(sheet: &crate::model::Sheet) -> Vec<SymbolDef> {
     defs
 }
 
+/// 図面の計算がユーザーシンボルの置き場を読むか。同梱でも極数可変でもないidの部品が1つでもあれば読む
+/// (置き場に無いidでも、後からファイルを置けば結果が変わる)。
+pub fn reads_user_library(project: &crate::model::Project) -> bool {
+    let mut seen: std::collections::HashSet<String> = builtin_symbols().into_iter().map(|d| d.id).collect();
+    project.sheets.iter().flat_map(|s| s.entities.values()).any(|e| match e {
+        crate::model::Entity::Symbol(s) if !seen.contains(&s.symbol_id) => {
+            seen.insert(s.symbol_id.clone());
+            dynamic_symbol(&s.symbol_id).is_none()
+        }
+        _ => false,
+    })
+}
+
 /// テスト用: ピン1本 (ローカル原点) で、指定のネット名を持つ印のシンボル定義。
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
@@ -2312,6 +2325,25 @@ mod tests {
         let defs = sheet_symbol_defs(&sheet);
         assert!(defs.iter().any(|d| d.id == "resistor"), "builtin含む");
         assert!(defs.iter().any(|d| d.id == "terminal_block_3p"), "使用中の動的ID含む");
+    }
+
+    /// Only a drawing with a part that is neither built in nor made on the fly depends on the user's symbol folder, even if that symbol is missing there.
+    /// ユーザーシンボルの置き場に左右されるのは、同梱でも極数可変でもない記号の部品がある図面だけ (置き場にその記号が無い場合も含む)。
+    #[test]
+    fn only_a_drawing_with_user_symbols_reads_the_library() {
+        let mut project = crate::model::Project::new("a");
+        let mut add = |symbol_id: &str| {
+            let part: crate::model::Entity = serde_json::from_value(serde_json::json!({
+                "kind": "symbol", "id": uuid::Uuid::new_v4(), "symbol_id": symbol_id, "at": { "x": 50.0, "y": 50.0 },
+                "rotation": 0, "mirror": false, "reference": "X1", "value": "",
+            }))
+            .unwrap();
+            project.sheets[0].entities.insert(part.id(), part);
+            reads_user_library(&project)
+        };
+        assert!(!add("resistor"));
+        assert!(!add("terminal_block_8p"));
+        assert!(add("my_missing_symbol"));
     }
 
     /// A PLC input module symbol (e.g. 16 points) is a tall box with one connection point per I/O point on its left side, all on the 2.5 mm grid.

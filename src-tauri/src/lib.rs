@@ -36,8 +36,7 @@ async fn off_main<T: Send + 'static>(
     doc: &SharedDoc,
     work: impl FnOnce(SharedDoc) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    let doc = doc.clone();
-    madake_mcp::blocking(move || work(doc)).await?
+    doc.calculate(madake_mcp::derived::Caller::Window, work).await?
 }
 
 #[tauri::command]
@@ -446,6 +445,7 @@ async fn export_svg(
     path: String,
 ) -> Result<(), String> {
     off_main(&state.doc, move |doc| {
+        let _order = doc.lock_exports();
         std::fs::write(&path, doc.sheet_svg(Some(sheet_id))?).map_err(|e| e.to_string())
     })
     .await
@@ -563,6 +563,7 @@ async fn export_dxf(
     path: String,
 ) -> Result<madake_core::ExportReport, String> {
     off_main(&state.doc, move |doc| {
+        let _order = doc.lock_exports();
         let (dxf, report) = doc.sheet_dxf(Some(sheet_id))?;
         std::fs::write(&path, dxf).map_err(|e| e.to_string())?;
         Ok(report)
@@ -577,6 +578,7 @@ async fn export_kicad(
     path: String,
 ) -> Result<madake_core::ExportReport, String> {
     off_main(&state.doc, move |doc| {
+        let _order = doc.lock_exports();
         let (sch, report) = doc.sheet_kicad(Some(sheet_id))?;
         std::fs::write(&path, sch).map_err(|e| e.to_string())?;
         Ok(report)
@@ -591,6 +593,7 @@ async fn export_pdf(
     path: String,
 ) -> Result<(), String> {
     off_main(&state.doc, move |doc| {
+        let _order = doc.lock_exports();
         std::fs::write(&path, doc.sheet_pdf(Some(sheet_id))?).map_err(|e| e.to_string())
     })
     .await
@@ -607,6 +610,7 @@ async fn export_pdf_book(
     let parts = state.parts.clone();
     let options = madake_core::pdf::PdfBookOptions { include_reports, cover: cover.unwrap_or(true) };
     off_main(&state.doc, move |doc| {
+        let _order = doc.lock_exports();
         let (pdf, pages) = doc.pdf_book(&parts, &options)?;
         std::fs::write(&path, pdf).map_err(|e| e.to_string())?;
         Ok(pages)
@@ -617,18 +621,21 @@ async fn export_pdf_book(
 /// プロジェクト内検索 (⌘F)。参照記号・型番・ネット名・線番・テキストを横断する。
 /// `kinds`が空なら全種別。結果は図面の読み順で、各ヒットはジャンプ先の所在を持つ。
 #[tauri::command]
-fn search_project(
-    state: State<AppState>,
+async fn search_project(
+    state: State<'_, AppState>,
     query: String,
     kinds: Option<Vec<madake_core::search::SearchKind>>,
-) -> Vec<madake_core::search::SearchHit> {
-    madake_core::search::search_project(&state.doc.snapshot().project, &query, &kinds.unwrap_or_default())
+) -> Result<Vec<madake_core::search::SearchHit>, String> {
+    off_main(&state.doc, move |doc| {
+        Ok(madake_core::search::search_project(&doc.snapshot().project, &query, &kinds.unwrap_or_default()))
+    })
+    .await
 }
 
 /// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
 #[tauri::command]
-fn get_device_tree(state: State<AppState>) -> Vec<madake_core::search::DeviceNode> {
-    madake_core::search::device_tree(&state.doc.snapshot().project)
+async fn get_device_tree(state: State<'_, AppState>) -> Result<Vec<madake_core::search::DeviceNode>, String> {
+    off_main(&state.doc, |doc| Ok(madake_core::search::device_tree(&doc.snapshot().project))).await
 }
 
 /// 端子台エディタ・帳票の対象選択に出す端子台の一覧 (sheet_id省略でプロジェクト全体)。
@@ -637,9 +644,7 @@ fn list_terminal_blocks(
     state: State<AppState>,
     sheet_id: Option<madake_core::SheetId>,
 ) -> Vec<madake_core::terminal_chart::TerminalBlockInfo> {
-    state.doc.compute(&state.doc.snapshot(), |project| {
-        madake_core::terminal_chart::terminal_block_infos(project, sheet_id)
-    })
+    madake_core::terminal_chart::terminal_block_infos(&state.doc.snapshot().project, sheet_id)
 }
 
 /// 端子台1つのチャート (端子ごとの行・ジャンパ)。端子台でなければNone。
@@ -685,11 +690,14 @@ fn list_plc_module_parts(state: State<AppState>) -> Result<Vec<madake_core::part
 
 /// 1つのモジュールのI/O割付表 (接続先・線番は図面から読んだ値)。
 #[tauri::command]
-fn get_plc_assignments(
-    state: State<AppState>,
+async fn get_plc_assignments(
+    state: State<'_, AppState>,
     module_ref: String,
-) -> Vec<madake_core::plc::PlcPoint> {
-    state.doc.compute(&state.doc.snapshot(), |project| madake_core::plc::plc_points(project, &module_ref))
+) -> Result<Vec<madake_core::plc::PlcPoint>, String> {
+    off_main(&state.doc, move |doc| {
+        Ok(doc.compute(&doc.snapshot(), |project| madake_core::plc::plc_points(project, &module_ref)))
+    })
+    .await
 }
 
 /// I/O割付表を丸ごと置き換える。UI操作なので由来は`user`、undo一発で元の表に戻る。
@@ -770,6 +778,7 @@ async fn export_report(
 ) -> Result<usize, String> {
     let parts = state.parts.clone();
     off_main(&state.doc, move |doc| {
+        let _order = doc.lock_exports();
         let (bytes, count) = doc.report_bytes(&parts, kind, format, entity_id)?;
         std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
         Ok(count)
@@ -781,6 +790,7 @@ async fn export_report(
 async fn export_bom(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let parts = state.parts.clone();
     off_main(&state.doc, move |doc| {
+        let _order = doc.lock_exports();
         std::fs::write(&path, doc.bom_file(&parts)).map_err(|e| e.to_string())
     })
     .await
@@ -789,6 +799,7 @@ async fn export_bom(state: State<'_, AppState>, path: String) -> Result<(), Stri
 #[tauri::command]
 async fn export_wire_list(state: State<'_, AppState>, path: String) -> Result<(), String> {
     off_main(&state.doc, move |doc| {
+        let _order = doc.lock_exports();
         std::fs::write(&path, &*doc.wire_list_file()?).map_err(|e| e.to_string())
     })
     .await
@@ -807,7 +818,7 @@ async fn agent_send(
     // 画面に表示しているシート (省略時は先頭シート)
     sheet_id: Option<Uuid>,
 ) -> Result<Uuid, String> {
-    let context = madake_mcp::agent::drawing_context_for(&state.doc, sheet_id);
+    let context = off_main(&state.doc, move |doc| Ok(madake_mcp::agent::drawing_context_for(&doc, sheet_id))).await?;
     // 添付 (画像・PDF) はファイルのパスかbase64で届く。読めないものがあれば何も送らない
     let attachments = madake_agent::attachments::resolve_all(&attachments.unwrap_or_default())
         .map_err(|e| e.to_string())?;

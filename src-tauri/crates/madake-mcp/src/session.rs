@@ -174,6 +174,7 @@ impl SharedDoc {
             session.replaced(&engine, path, saved);
             // ロックの中で送る。続く編集の知らせに追い越されると、画面が置き換えに気付けない
             let _ = self.patches.send(patch.clone());
+            self.derived_cache.retire(patch.revision);
             patch
         };
         let _ = self.file_changes.send(());

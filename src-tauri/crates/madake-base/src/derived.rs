@@ -20,6 +20,11 @@ pub struct Memo {
 }
 
 impl Memo {
+    /// まだ何も作っていないか。
+    pub fn is_empty(&self) -> bool {
+        self.table.get().is_none() && self.netlist.get().is_none()
+    }
+
     /// `project`から作る表を、この中に覚えて使い回しながら`run`を実行する (このスレッドの中だけ)。
     pub fn scope<R>(self: &Arc<Self>, project: &Project, run: impl FnOnce() -> R) -> R {
         /// 範囲を抜けたら (パニックでも) 外側の範囲へ戻す。

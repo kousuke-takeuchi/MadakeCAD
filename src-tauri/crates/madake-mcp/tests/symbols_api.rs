@@ -462,3 +462,40 @@ async fn editing_a_symbol_file_is_not_hidden_by_remembered_results() {
     let (_, after) = get(&router, "/api/v1/netlist").await;
     assert!(!pins_on_wire(&after), "{after}");
 }
+
+/// A symbol file changed in the middle of a calculation and then put back does not leave half-old tables behind for the next report.
+/// 計算の途中でシンボルのファイルが書き換わり、その後で元へ戻っても、途中の内容で作った表を次の帳票に使いません。
+#[tokio::test]
+async fn a_symbol_file_changed_during_a_calculation_leaves_nothing_behind() {
+    let (doc, router, _guard) = setup();
+    let pin = |number: &str, x: f64, y: f64| json!({ "number": number, "name": "", "at": { "x": x, "y": y }, "dir": if x < 0.0 { "left" } else { "right" } });
+    let (status, reply) =
+        post(&router, "/api/v1/symbols/user/save", symbol("user_two_pin", json!([pin("1", -5.0, 0.0), pin("2", 5.0, 0.0)]))).await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let file = PathBuf::from(reply["path"].as_str().unwrap());
+    let sheet_id = doc.engine.lock().unwrap().project().sheets[0].id;
+    let part = |reference: &str, x: f64| json!({ "type": "add_entity", "sheet_id": sheet_id, "entity": {
+        "kind": "symbol", "id": Uuid::new_v4(), "symbol_id": "user_two_pin", "at": { "x": x, "y": 100.0 }, "reference": reference, "value": "" } });
+    let wire = json!({ "type": "add_entity", "sheet_id": sheet_id, "entity": {
+        "kind": "wire", "id": Uuid::new_v4(), "color": "black", "sq": 0.75,
+        "points": [{ "x": 105.0, "y": 100.0 }, { "x": 145.0, "y": 100.0 }] } });
+    let (status, reply) = post(&router, "/api/v1/commands", json!([part("X1", 100.0), part("X2", 150.0), wire])).await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let original = std::fs::read(&file).unwrap();
+    let expected = madake_core::reports::wire_list_csv(&doc.snapshot().project);
+    let mut moved: Value = serde_json::from_slice(&original).unwrap();
+    moved["pins"][0]["at"]["y"] = json!(5.0);
+    moved["pins"][1]["at"]["y"] = json!(5.0);
+
+    let changed = file.clone();
+    let once = std::sync::Once::new();
+    doc.set_derived_hook(move |phase, _| {
+        if phase == madake_mcp::derived::Phase::Computing {
+            once.call_once(|| std::fs::write(&changed, moved.to_string()).unwrap());
+        }
+    });
+    let during = doc.compute(&doc.snapshot(), madake_core::reports::wire_list_csv);
+    assert_ne!(during, expected, "計算の途中でファイルが変わっている");
+    std::fs::write(&file, original).unwrap();
+    assert_eq!(doc.compute(&doc.snapshot(), madake_core::reports::wire_list_csv), expected);
+}

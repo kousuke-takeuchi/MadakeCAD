@@ -23,6 +23,7 @@ use serde::Deserialize;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use uuid::Uuid;
 
+use crate::derived::Caller;
 use crate::{SharedDoc, SharedParts};
 
 type ApiError = (StatusCode, String);
@@ -31,20 +32,21 @@ fn bad_request(msg: impl std::fmt::Display) -> ApiError {
     (StatusCode::BAD_REQUEST, msg.to_string())
 }
 
-/// 時間のかかる読み取りを、非同期ランタイムを止めないスレッドで行う。
+/// 時間のかかる読み取りを、非同期ランタイムを止めないスレッドで行う ([`SharedDoc::calculate`])。
 async fn off_runtime<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+    doc: SharedDoc,
+    work: impl FnOnce(SharedDoc) -> Result<T, String> + Send + 'static,
 ) -> Result<T, ApiError> {
-    crate::blocking(work).await.and_then(|done| done).map_err(bad_request)
+    doc.calculate(Caller::Api, work).await.and_then(|done| done).map_err(bad_request)
 }
 
 async fn get_project(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
-    // 画面が編集後に持っている「元に戻す」の可否と同じ時点の値にするため、写しと一緒に取る
-    let (project, revision, can_undo, can_redo) = {
-        let engine = doc.engine.lock().unwrap();
-        (engine.snapshot(), engine.revision(), engine.can_undo(), engine.can_redo())
-    };
-    off_runtime(move || {
+    off_runtime(doc, |doc| {
+        // 画面が編集後に持っている「元に戻す」の可否と同じ時点の値にするため、写しと一緒に取る
+        let (project, revision, can_undo, can_redo) = {
+            let engine = doc.engine.lock().unwrap();
+            (engine.snapshot(), engine.revision(), engine.can_undo(), engine.can_redo())
+        };
         Ok(Json(serde_json::json!({
             "revision": revision,
             "project": &*project,
@@ -129,7 +131,7 @@ async fn get_netlist(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || Ok(Json(serde_json::json!(*doc.netlist(q.sheet_id)?)))).await
+    off_runtime(doc, move |doc| Ok(Json(serde_json::json!(*doc.netlist(q.sheet_id)?)))).await
 }
 
 /// シートに描く線番 (印刷と同じまとまり)。画面の描画用。
@@ -137,7 +139,7 @@ async fn get_wire_numbers(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || Ok(Json(serde_json::json!(*doc.wire_number_labels(q.sheet_id)?)))).await
+    off_runtime(doc, move |doc| Ok(Json(serde_json::json!(*doc.wire_number_labels(q.sheet_id)?)))).await
 }
 
 #[derive(Deserialize)]
@@ -444,7 +446,7 @@ struct PlcModuleQuery {
 
 /// 図面に置かれているPLC I/Oモジュールの一覧 (参照記号・点数・入出力の種別)。
 async fn get_plc_modules(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let project = doc.snapshot().project;
         Ok(Json(serde_json::json!({ "modules": madake_core::plc::plc_modules(&project) })))
     })
@@ -456,7 +458,7 @@ async fn get_plc_assignments(
     State(doc): State<SharedDoc>,
     Query(q): Query<PlcModuleQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         doc.compute(&doc.snapshot(), |project| {
             let refs = match q.module_ref {
                 Some(r) => vec![r],
@@ -695,7 +697,8 @@ async fn post_export_dxf(
     State(doc): State<SharedDoc>,
     Json(body): Json<ExportSvgBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
         let (dxf, report) = doc.sheet_dxf(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
         std::fs::write(&body.path, dxf).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
@@ -708,7 +711,8 @@ async fn post_export_kicad(
     State(doc): State<SharedDoc>,
     Json(body): Json<ExportSvgBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
         let (sch, report) = doc.sheet_kicad(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
         std::fs::write(&body.path, sch).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
@@ -720,7 +724,8 @@ async fn post_export_svg(
     State(doc): State<SharedDoc>,
     Json(body): Json<ExportSvgBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
         let svg = doc.sheet_svg(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
         std::fs::write(&body.path, svg).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path })))
@@ -743,7 +748,7 @@ async fn post_simulate_op(
     State(doc): State<SharedDoc>,
     Json(body): Json<SimulateBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let (revision, result) = doc.simulate(body.sheet_id, body.case_id, body.options)?;
         Ok(Json(serde_json::json!(AtRevision { revision, result })))
     })
@@ -770,7 +775,7 @@ async fn post_route_reroute(
         options.route = route;
     }
     options.route.validate().map_err(bad_request)?;
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let sheet_id = match body.sheet_id {
             Some(id) => id,
             None => crate::sheet_of(&doc.snapshot().project, None)?.id,
@@ -794,7 +799,7 @@ async fn post_route_arrange(
     // 設定はロックを取る前に確かめる (使えない値は400)
     let options = body.options.unwrap_or_default();
     options.validate().map_err(bad_request)?;
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let sheet_id = match body.sheet_id {
             Some(id) => id,
             None => crate::sheet_of(&doc.snapshot().project, None)?.id,
@@ -812,7 +817,7 @@ async fn post_draft_function_sheet(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let params: crate::DraftFunctionSheetParams =
         serde_json::from_value(body).map_err(|e| bad_request(format!("invalid draft request: {e}")))?;
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         doc.draft_function_sheet(&params.source_path, &params.request, madake_core::EditOrigin::Mcp).map(Json)
     })
     .await
@@ -825,7 +830,7 @@ async fn post_draft_check(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let params: crate::CheckFunctionSheetsParams =
         serde_json::from_value(body).map_err(|e| bad_request(format!("invalid check request: {e}")))?;
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let check = doc.check_function_sheets(&params.source_path, &params.ignore_references)?;
         Ok(Json(serde_json::json!(check)))
     })
@@ -837,7 +842,7 @@ async fn get_verify(
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     // シート指定なし=プロジェクト全体。ネットラベル関連はシートを跨いだ統合ネットで評価する
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let (_, report) = doc.verify_report(q.sheet_id).map_err(|_| "sheet not found".to_string())?;
         Ok(Json(serde_json::json!(report.diagnostics)))
     })
@@ -858,7 +863,7 @@ async fn get_verify_report(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<AtRevision<Arc<madake_core::verify::VerifyReport>>>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let (revision, result) = doc.verify_report(q.sheet_id).map_err(|_| "sheet not found".to_string())?;
         Ok(Json(AtRevision { revision, result }))
     })
@@ -871,7 +876,7 @@ async fn get_tidy_metrics(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<madake_core::tidy::TidyReport>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let project = doc.snapshot().project;
         let sheet = crate::sheet_of(&project, q.sheet_id).map_err(|_| "sheet not found".to_string())?;
         Ok(Json(madake_core::tidy::tidy_report(sheet, &sheet_symbol_defs(sheet))))
@@ -883,7 +888,8 @@ async fn post_export_pdf(
     State(doc): State<SharedDoc>,
     Json(body): Json<ExportSvgBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
         let pdf = doc.sheet_pdf(body.sheet_id)?;
         std::fs::write(&body.path, pdf).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path })))
@@ -912,14 +918,15 @@ async fn post_export_pdf_book(
     State(api): State<DocPartsApi>,
     Json(body): Json<ExportPdfBookBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(api.doc, move |doc| {
+        let _order = doc.lock_exports();
         let options = madake_core::pdf::PdfBookOptions {
             include_reports: body
                 .include_reports
                 .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
             cover: body.cover,
         };
-        let (pdf, pages) = api.doc.pdf_book(&api.parts, &options)?;
+        let (pdf, pages) = doc.pdf_book(&api.parts, &options)?;
         std::fs::write(&body.path, pdf).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "pages": pages })))
     })
@@ -931,7 +938,7 @@ async fn get_terminals(
     State(doc): State<SharedDoc>,
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         doc.compute(&doc.snapshot(), |project| {
             Ok(Json(serde_json::json!(madake_core::terminal_chart::terminal_block_infos(project, q.sheet_id))))
         })
@@ -972,7 +979,7 @@ async fn get_search(
             })
             .collect::<Result<Vec<_>, _>>()?,
     };
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let project = doc.snapshot().project;
         let hits = madake_core::search::search_project(&project, &q.q, &kinds);
         Ok(Json(serde_json::json!({ "count": hits.len(), "hits": hits })))
@@ -982,7 +989,7 @@ async fn get_search(
 
 /// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
 async fn get_devices(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         let project = doc.snapshot().project;
         Ok(Json(serde_json::json!({ "devices": madake_core::search::device_tree(&project) })))
     })
@@ -994,7 +1001,7 @@ async fn get_terminal_chart(
     State(doc): State<SharedDoc>,
     Query(q): Query<EntityQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         doc.compute(&doc.snapshot(), |project| {
             let chart = madake_core::terminal_chart::terminal_chart_in_project(project, q.entity_id)
                 .ok_or_else(|| "terminal block not found".to_string())?;
@@ -1009,7 +1016,7 @@ async fn get_terminal_check(
     State(doc): State<SharedDoc>,
     Query(q): Query<EntityQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
         doc.compute(&doc.snapshot(), |project| {
             Ok(Json(serde_json::json!(
                 madake_core::terminal_chart::check_terminal_block_in_project(project, q.entity_id)
@@ -1037,8 +1044,9 @@ async fn post_export_report(
     State(api): State<DocPartsApi>,
     Json(body): Json<ExportReportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
-        let (bytes, count) = api.doc.report_bytes(&api.parts, body.kind, body.format, body.entity_id)?;
+    off_runtime(api.doc, move |doc| {
+        let _order = doc.lock_exports();
+        let (bytes, count) = doc.report_bytes(&api.parts, body.kind, body.format, body.entity_id)?;
         std::fs::write(&body.path, bytes).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "count": count })))
     })
@@ -1049,8 +1057,9 @@ async fn post_export_bom(
     State(api): State<DocPartsApi>,
     Json(body): Json<PathBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
-        std::fs::write(&body.path, api.doc.bom_file(&api.parts)).map_err(|e| e.to_string())?;
+    off_runtime(api.doc, move |doc| {
+        let _order = doc.lock_exports();
+        std::fs::write(&body.path, doc.bom_file(&api.parts)).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path })))
     })
     .await
@@ -1060,7 +1069,8 @@ async fn post_export_wire_list(
     State(doc): State<SharedDoc>,
     Json(body): Json<PathBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(doc, move |doc| {
+        let _order = doc.lock_exports();
         std::fs::write(&body.path, &*doc.wire_list_file()?).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path })))
     })
@@ -1114,8 +1124,9 @@ async fn post_agent_send(
     State(state): State<AgentApi>,
     Json(body): Json<AgentSendBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (doc, sheet_id) = (state.doc.clone(), body.sheet_id);
-    let context = off_runtime(move || Ok(crate::agent::drawing_context_for(&doc, sheet_id))).await?;
+    let sheet_id = body.sheet_id;
+    let context =
+        off_runtime(state.doc.clone(), move |doc| Ok(crate::agent::drawing_context_for(&doc, sheet_id))).await?;
     let attachments =
         madake_agent::attachments::resolve_all(&body.attachments).map_err(bad_request)?;
     let id = state
@@ -1489,12 +1500,12 @@ struct DocPartsApi {
 async fn get_unplaced_components(
     State(api): State<DocPartsApi>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    off_runtime(move || {
+    off_runtime(api.doc, move |doc| {
         let sizes = {
             let db = api.parts.lock().unwrap();
             db.footprint_sizes().map_err(|e| e.to_string())?
         };
-        let project = api.doc.snapshot().project;
+        let project = doc.snapshot().project;
         Ok(Json(serde_json::json!({
             "unplaced": madake_core::panel::unplaced_components(&project, &sizes)
         })))

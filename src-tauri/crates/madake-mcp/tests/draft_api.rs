@@ -272,6 +272,25 @@ async fn a_draft_plans_again_after_one_concurrent_edit() {
     assert_eq!(doc.engine.lock().unwrap().undo_depth(), depth + 2);
 }
 
+/// When another drawing is opened while the draft is being planned, no sheet is added to it and the message says so.
+/// 下書きの計算中に別の図面を開くと、その図面にはシートを足さず、置き換わったことを伝える。
+#[tokio::test]
+async fn a_draft_is_never_added_to_a_drawing_opened_meanwhile() {
+    let (doc, _, _) = fixture();
+    let err = doc
+        .draft_function_sheet_with(
+            fixture_path().to_str().unwrap(),
+            &request_of(&first_request()),
+            madake_core::EditOrigin::Mcp,
+            || {
+                doc.replace_document(madake_core::Project::new("別の図面"), madake_mcp::DocumentSource::New);
+            },
+        )
+        .expect_err("別の図面へは足さない");
+    assert!(err.contains("置き換わった"), "{err}");
+    assert_eq!(doc.engine.lock().unwrap().undo_depth(), 0);
+}
+
 /// When the drawing keeps changing, the draft gives up after three tries with a message and adds no sheet.
 /// 図面が変わり続けると、下書きは3回で諦めてメッセージを返し、シートを足さない。
 #[tokio::test]

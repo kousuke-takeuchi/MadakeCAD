@@ -73,6 +73,10 @@ pub struct SharedDoc {
     files: Arc<Mutex<()>>,
     /// 版ごとの計算結果 ([`derived`])。
     derived_cache: Arc<derived::DerivedCache>,
+    /// 同時に動かす重い処理の数の上限 ([`SharedDoc::calculate`])。
+    gate: Arc<derived::Gate>,
+    /// ファイルへの書き出しを1つずつにするロック ([`SharedDoc::lock_exports`])。
+    exports: Arc<Mutex<()>>,
 }
 
 impl SharedDoc {
@@ -87,6 +91,8 @@ impl SharedDoc {
             file_changes: broadcast::channel(16).0,
             files: Arc::default(),
             derived_cache: Arc::default(),
+            gate: Arc::default(),
+            exports: Arc::default(),
         }
     }
 
@@ -109,11 +115,50 @@ impl SharedDoc {
         self.execute_as(cmd, EditOrigin::Mcp)
     }
 
+    /// 図面の編集の共通の入口。`run`をエンジンのロックの中で行い、patchを知らせて、前の版の計算結果を捨てる。
+    /// 知らせはロックの中で送る。ロックを放してから送ると、続く編集の知らせに追い越されて、画面が編集を取りこぼす。
+    /// `run`のpatchが空 (何も変わらなかった) でも知らせる。
+    pub(crate) fn edit<E>(&self, run: impl FnOnce(&mut Engine) -> Result<Patch, E>) -> Result<Patch, E> {
+        self.edit_with(|engine| run(engine).map(|patch| (Some(patch), ()))).map(|(patch, ())| patch.expect("patchは必ずある"))
+    }
+
+    /// [`Self::edit`]と同じで、`run`の結果も返す。patchがNoneなら図面は変わっていない (知らせない)。
+    pub(crate) fn edit_with<T, E>(
+        &self,
+        run: impl FnOnce(&mut Engine) -> Result<(Option<Patch>, T), E>,
+    ) -> Result<(Option<Patch>, T), E> {
+        let mut engine = self.engine.lock().unwrap();
+        let (patch, value) = run(&mut engine)?;
+        if let Some(patch) = &patch {
+            let _ = self.patches.send(patch.clone());
+            self.derived_cache.retire(engine.revision());
+        }
+        Ok((patch, value))
+    }
+
+    /// `snapshot`から作った計画を1回の編集として適用する。計画の間に図面が変わっていればNone (計画し直す)。
+    /// 図面そのものが置き換わっていれば、頼まれた図面ではないのでエラー。
+    fn apply_plan(
+        &self,
+        (revision, drawing): (u64, u64),
+        commands: Vec<Command>,
+        origin: EditOrigin,
+    ) -> Result<Option<Patch>, String> {
+        let applied = self.edit_with(|engine| {
+            if engine.drawing_revision() != drawing {
+                return Err("計算中に別の図面へ置き換わったため、何も変更しませんでした。開いている図面を確認して、もう一度実行してください".to_string());
+            }
+            if engine.revision() != revision {
+                return Ok((None, ()));
+            }
+            engine.execute_batch(commands, origin).map(|patch| (Some(patch), ())).map_err(|e| e.to_string())
+        })?;
+        Ok(applied.0)
+    }
+
     /// 由来を明示してコマンドを実行し、patchをブロードキャストする。
     pub fn execute_as(&self, cmd: Command, origin: EditOrigin) -> madake_core::Result<Patch> {
-        let patch = self.engine.lock().unwrap().execute_as(cmd, origin)?;
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+        self.edit(|engine| engine.execute_as(cmd, origin))
     }
 
     /// いまMCP経由で届いた編集に付ける由来。
@@ -147,14 +192,7 @@ impl SharedDoc {
         sheet_id: Uuid,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::templates::apply(
-            &mut self.engine.lock().unwrap(),
-            template_id,
-            sheet_id,
-            origin,
-        )?;
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+        self.edit(|engine| madake_core::templates::apply(engine, template_id, sheet_id, origin))
     }
 
     /// 複数コマンドを**1回の編集**として実行し、patchをブロードキャストする (undo一発)。
@@ -163,9 +201,7 @@ impl SharedDoc {
         cmds: Vec<Command>,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = self.engine.lock().unwrap().execute_batch(cmds, origin)?;
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+        self.edit(|engine| engine.execute_batch(cmds, origin))
     }
 
     /// 配線の引き直し。設定を確かめてから、シートの写しと版番号 ([`Engine::revision`]) を取ってロックを放し、
@@ -183,15 +219,18 @@ impl SharedDoc {
         origin: EditOrigin,
     ) -> Result<serde_json::Value, String> {
         options.route.validate()?;
+        // 最初に計画した図面。途中で置き換わったら、別の図面へは適用しない
+        let mut drawing = None;
         for _ in 0..3 {
-            let (revision, sheet, protected) = {
-                let Snapshot { project, revision } = self.snapshot();
+            let (planned_on, sheet, protected) = {
+                let Snapshot { project, revision, drawing: now } = self.snapshot();
+                let planned_on = (revision, *drawing.get_or_insert(now));
                 let sheet = project
                     .sheet(sheet_id)
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
                 let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
-                (revision, sheet, protected)
+                (planned_on, sheet, protected)
             };
             let defs = sheet_symbol_defs(&sheet);
             let plan = madake_core::route::plan_reroute(&sheet, &defs, options, &protected)?;
@@ -236,15 +275,9 @@ impl SharedDoc {
             if commands.is_empty() {
                 return Ok(reply);
             }
-            let patch = {
-                let mut engine = self.engine.lock().unwrap();
-                if engine.revision() != revision {
-                    continue;
-                }
-                engine.execute_batch(commands, origin).map_err(|e| e.to_string())?
-            };
-            let _ = self.patches.send(patch);
-            return Ok(reply);
+            if self.apply_plan(planned_on, commands, origin)?.is_some() {
+                return Ok(reply);
+            }
         }
         Err("引き直しの計算中に図面が何度も変わったため、引き直しをやめました。もう一度実行してください".to_string())
     }
@@ -277,9 +310,11 @@ impl SharedDoc {
         mut between: impl FnMut(),
     ) -> Result<serde_json::Value, String> {
         options.validate()?;
+        let mut drawing = None;
         for _ in 0..3 {
-            let (revision, sheet, ctx) = {
-                let Snapshot { project, revision } = self.snapshot();
+            let (planned_on, sheet, ctx) = {
+                let Snapshot { project, revision, drawing: now } = self.snapshot();
+                let planned_on = (revision, *drawing.get_or_insert(now));
                 let sheet = project
                     .sheet(sheet_id)
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
@@ -309,7 +344,7 @@ impl SharedDoc {
                 taken_names.dedup();
                 let tag_dests = madake_core::xref::sheet_tag_dests(&project, sheet_id);
                 let ctx = madake_core::arrange::ArrangeContext { protected, frame, title_block, taken_names, tag_dests };
-                (revision, sheet, ctx)
+                (planned_on, sheet, ctx)
             };
             let defs = sheet_symbol_defs(&sheet);
             let plan = madake_core::arrange::plan_arrange(&sheet, &defs, options, &ctx)?;
@@ -355,15 +390,9 @@ impl SharedDoc {
                 return Ok(reply);
             }
             between();
-            let patch = {
-                let mut engine = self.engine.lock().unwrap();
-                if engine.revision() != revision {
-                    continue;
-                }
-                engine.execute_batch(commands, origin).map_err(|e| e.to_string())?
-            };
-            let _ = self.patches.send(patch);
-            return Ok(reply);
+            if self.apply_plan(planned_on, commands, origin)?.is_some() {
+                return Ok(reply);
+            }
         }
         Err("並べ直しの計算中に図面が何度も変わったため、並べ直しをやめました。もう一度実行してください".to_string())
     }
@@ -399,9 +428,13 @@ impl SharedDoc {
         origin: EditOrigin,
         mut between: impl FnMut(),
     ) -> Result<serde_json::Value, String> {
+        // 頼まれたときの図面。元の図を読む間も含めて、置き換わったら別の図面へは適用しない
+        let mut drawing = Some(self.snapshot().drawing);
         let source = Self::load_draft_source(source_path)?;
         for _ in 0..3 {
-            let Snapshot { project: open, revision } = self.snapshot();
+            let Snapshot { project: open, revision, drawing: now } = self.snapshot();
+            let planned_on = (revision, *drawing.get_or_insert(now));
+            let index = open.sheets.len();
             let plan = madake_core::draft::plan_function_sheet(&source, &open, request)?;
             drop(open);
             let defs = sheet_symbol_defs(&plan.sheet);
@@ -412,17 +445,10 @@ impl SharedDoc {
                 obj.insert("metrics".into(), serde_json::json!(metrics));
             }
             between();
-            let patch = {
-                let mut engine = self.engine.lock().unwrap();
-                if engine.revision() != revision {
-                    continue;
-                }
-                let index = engine.project().sheets.len();
-                let command = Command::RestoreSheet { index, sheet: Box::new(plan.sheet) };
-                engine.execute_batch(vec![command], origin).map_err(|e| e.to_string())?
-            };
-            let _ = self.patches.send(patch);
-            return Ok(reply);
+            let command = Command::RestoreSheet { index, sheet: Box::new(plan.sheet) };
+            if self.apply_plan(planned_on, vec![command], origin)?.is_some() {
+                return Ok(reply);
+            }
         }
         Err("下書きの計算中に図面が何度も変わったため、下書きをやめました。もう一度実行してください".to_string())
     }
@@ -449,8 +475,7 @@ impl SharedDoc {
         count: usize,
         origin: EditOrigin,
     ) -> Result<(Patch, madake_core::variants::VariantRun), String> {
-        let (patch, run) = {
-            let mut engine = self.engine.lock().unwrap();
+        let (patch, run) = self.edit_with(|engine| {
             let (commands, run) = {
                 let project = engine.project();
                 let sheet = project
@@ -461,10 +486,9 @@ impl SharedDoc {
             let patch = engine
                 .execute_batch(commands, origin)
                 .map_err(|e| e.to_string())?;
-            (patch, run)
-        };
-        let _ = self.patches.send(patch.clone());
-        Ok((patch, run))
+            Ok::<_, String>((Some(patch), run))
+        })?;
+        Ok((patch.expect("patchは必ずある"), run))
     }
 
     /// 整えバリアントの終了: `chosen`があればその案を元シートへ写し戻して全複製を消す (採用)、
@@ -480,8 +504,7 @@ impl SharedDoc {
         origin: EditOrigin,
     ) -> Result<Patch, String> {
         let sheet_ids: Vec<Uuid> = run.variants.iter().map(|v| v.sheet_id).collect();
-        let patch = {
-            let mut engine = self.engine.lock().unwrap();
+        self.edit(|engine| {
             let commands = {
                 let project = engine.project();
                 madake_core::variants::validate_run(project, run, chosen)?;
@@ -508,12 +531,8 @@ impl SharedDoc {
                     None => madake_core::variants::discard_commands(&sheet_ids),
                 }
             };
-            engine
-                .execute_batch(commands, origin)
-                .map_err(|e| e.to_string())?
-        };
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+            engine.execute_batch(commands, origin).map_err(|e| e.to_string())
+        })
     }
 
     /// 選択したエンティティから回路マクロを**組み立てるだけ**(ファイルには書かない)。
@@ -612,19 +631,7 @@ impl SharedDoc {
         mirror: Mirror,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::macros::apply_mirrored(
-            &mut self.engine.lock().unwrap(),
-            macro_id,
-            variant,
-            value_set,
-            sheet_id,
-            at,
-            rotation,
-            mirror,
-            origin,
-        )?;
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+        self.edit(|engine| madake_core::macros::apply_mirrored(engine, macro_id, variant, value_set, sheet_id, at, rotation, mirror, origin))
     }
 
     /// マクロ**そのもの**をシートへ挿入する(ライブラリのidを引かない)。
@@ -658,19 +665,7 @@ impl SharedDoc {
         mirror: Mirror,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::macros::insert_macro_mirrored(
-            &mut self.engine.lock().unwrap(),
-            m,
-            variant,
-            value_set,
-            sheet_id,
-            at,
-            rotation,
-            mirror,
-            origin,
-        )?;
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+        self.edit(|engine| madake_core::macros::insert_macro_mirrored(engine, m, variant, value_set, sheet_id, at, rotation, mirror, origin))
     }
 
     /// PLC I/O割付表を丸ごと置き換える(1回の編集 = undo一発で元の表に戻る)。
@@ -689,14 +684,7 @@ impl SharedDoc {
         csv: &str,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::plc::import_assignments_csv(
-            &mut self.engine.lock().unwrap(),
-            module_ref,
-            csv,
-            origin,
-        )?;
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+        self.edit(|engine| madake_core::plc::import_assignments_csv(engine, module_ref, csv, origin))
     }
 
     /// 電線品番表 (線色+線径→品番) のCSVを取り込む。**Commandを通す**のでundoで戻る。
@@ -705,13 +693,7 @@ impl SharedDoc {
         csv: &str,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::wire_parts::import_wire_parts_csv(
-            &mut self.engine.lock().unwrap(),
-            csv,
-            origin,
-        )?;
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+        self.edit(|engine| madake_core::wire_parts::import_wire_parts_csv(engine, csv, origin))
     }
 
     /// PLC I/O図面 (ラダーページ) を生成する(**1回の編集** = undo一発でページごと消える)。
@@ -722,15 +704,7 @@ impl SharedDoc {
         options: &madake_core::plc::PlcSheetOptions,
         origin: EditOrigin,
     ) -> madake_core::Result<Patch> {
-        let patch = madake_core::plc::generate_plc_sheet(
-            &mut self.engine.lock().unwrap(),
-            module_ref,
-            spec,
-            options,
-            origin,
-        )?;
-        let _ = self.patches.send(patch.clone());
-        Ok(patch)
+        self.edit(|engine| madake_core::plc::generate_plc_sheet(engine, module_ref, spec, options, origin))
     }
 
     /// undo深さの区間`[start, end)`にあるエージェント編集だけを巻き戻す。
@@ -741,31 +715,19 @@ impl SharedDoc {
         start_depth: usize,
         end_depth: usize,
     ) -> madake_core::Result<Option<madake_core::Reverted>> {
-        let reverted =
-            self.engine
-                .lock()
-                .unwrap()
-                .revert_range(start_depth, end_depth, EditOrigin::Agent)?;
-        if let Some(r) = &reverted {
-            let _ = self.patches.send(r.patch.clone());
-        }
+        let (_, reverted) = self.edit_with(|engine| {
+            let reverted = engine.revert_range(start_depth, end_depth, EditOrigin::Agent)?;
+            Ok::<_, madake_core::CoreError>((reverted.as_ref().map(|r| r.patch.clone()), reverted))
+        })?;
         Ok(reverted)
     }
 
     pub fn undo(&self) -> madake_core::Result<Option<Patch>> {
-        let patch = self.engine.lock().unwrap().undo()?;
-        if let Some(p) = &patch {
-            let _ = self.patches.send(p.clone());
-        }
-        Ok(patch)
+        Ok(self.edit_with(|engine| engine.undo().map(|patch| (patch, ())))?.0)
     }
 
     pub fn redo(&self) -> madake_core::Result<Option<Patch>> {
-        let patch = self.engine.lock().unwrap().redo()?;
-        if let Some(p) = &patch {
-            let _ = self.patches.send(p.clone());
-        }
-        Ok(patch)
+        Ok(self.edit_with(|engine| engine.redo().map(|patch| (patch, ())))?.0)
     }
 }
 
@@ -1296,7 +1258,7 @@ fn is_in_app(mcp: &MadakeMcp, context: &RequestContext<RoleServer>) -> bool {
 }
 
 /// ディスクを使う処理を、非同期ランタイムを止めないスレッドで行う。
-pub async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     tokio::task::spawn_blocking(work).await.map_err(|e| e.to_string())
 }
 
@@ -1306,8 +1268,8 @@ impl MadakeMcp {
         &self,
         work: impl FnOnce(SharedDoc, SharedParts) -> Result<T, ErrorData> + Send + 'static,
     ) -> Result<T, ErrorData> {
-        let (doc, parts) = (self.doc.clone(), self.parts.clone());
-        blocking(move || work(doc, parts)).await.map_err(internal)?
+        let parts = self.parts.clone();
+        self.doc.calculate(derived::Caller::Api, move |doc| work(doc, parts)).await.map_err(internal)?
     }
 
     pub fn new(doc: SharedDoc, parts: SharedParts) -> Self {
@@ -1435,7 +1397,7 @@ impl MadakeMcp {
     )]
     async fn get_project(&self) -> Result<String, ErrorData> {
         self.off_runtime(|doc, _| {
-            let Snapshot { project, revision } = doc.snapshot();
+            let Snapshot { project, revision, .. } = doc.snapshot();
             json_ok(&serde_json::json!({ "revision": revision, "project": &*project }))
         })
         .await
@@ -1873,8 +1835,8 @@ impl MadakeMcp {
             }
         };
         // ピンの解決から追加までを同じロックの中で行う (間で部品が動くと端点がピンから外れる)
-        let (wires, patch) = {
-            let mut engine = self.doc.engine.lock().unwrap();
+        let origin = self.doc.mcp_origin();
+        let (patch, wires) = self.doc.edit_with(|engine| {
             let mut wires = Vec::with_capacity(connections.len());
             {
                 let sheet = engine
@@ -1915,12 +1877,10 @@ impl MadakeMcp {
                 .iter()
                 .map(|w| Command::AddEntity { sheet_id, entity: Entity::Wire(w.clone()) })
                 .collect();
-            let patch = engine
-                .execute_batch(commands, self.doc.mcp_origin())
-                .map_err(internal)?;
-            (wires, patch)
-        };
-        let _ = self.doc.patches.send(patch.clone());
+            let patch = engine.execute_batch(commands, origin).map_err(internal)?;
+            Ok::<_, ErrorData>((Some(patch), wires))
+        })?;
+        let patch = patch.expect("patchは必ずある");
         if single {
             let w = &wires[0];
             return json_ok(&serde_json::json!({ "entity_id": w.id, "points": w.points, "revision": patch.revision }));
@@ -2068,8 +2028,8 @@ impl MadakeMcp {
             }
         };
         // 計画から追加までを同じロックの中で行う (間で部品が動くと端がピンから外れる)
-        let (planned, patch) = {
-            let mut engine = self.doc.engine.lock().unwrap();
+        let origin = self.doc.mcp_origin();
+        let (patch, planned) = self.doc.edit_with(|engine| {
             let sheet = engine
                 .project()
                 .sheet(sheet_id)
@@ -2094,11 +2054,11 @@ impl MadakeMcp {
                 .map(|entity| Command::AddEntity { sheet_id, entity })
                 .collect();
             let patch = engine
-                .execute_batch(commands, self.doc.mcp_origin())
+                .execute_batch(commands, origin)
                 .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
-            (planned, patch)
-        };
-        let _ = self.doc.patches.send(patch.clone());
+            Ok::<_, ErrorData>((Some(patch), planned))
+        })?;
+        let patch = patch.expect("patchは必ずある");
         let out: Vec<serde_json::Value> = planned
             .iter()
             .map(|plan| {
@@ -2295,6 +2255,7 @@ impl MadakeMcp {
         Parameters(p): Parameters<ExportReportParams>,
     ) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, parts| {
+            let _order = doc.lock_exports();
             let (bytes, count) = doc
                 .report_bytes(&parts, p.kind, p.format, p.entity_id)
                 .map_err(|e| ErrorData::invalid_params(e, None))?;
@@ -2307,6 +2268,7 @@ impl MadakeMcp {
     #[tool(description = "部品表(BOM)CSVを指定パスに書き出す。型番を部品DBで引き当て、メーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行を付ける")]
     async fn export_bom(&self, Parameters(p): Parameters<ExportPathParams>) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, parts| {
+            let _order = doc.lock_exports();
             std::fs::write(&p.path, doc.bom_file(&parts)).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path }))
         })
@@ -2319,6 +2281,7 @@ impl MadakeMcp {
         Parameters(p): Parameters<ExportPathParams>,
     ) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, _| {
+            let _order = doc.lock_exports();
             std::fs::write(&p.path, &*doc.wire_list_file().map_err(internal)?).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path }))
         })
@@ -2358,6 +2321,7 @@ impl MadakeMcp {
     async fn export_svg(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         self.off_runtime(move |doc, _| {
+            let _order = doc.lock_exports();
             let svg = doc.sheet_svg(Some(sheet_id)).map_err(|e| ErrorData::invalid_params(e, None))?;
             std::fs::write(&p.path, svg).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path }))
@@ -2369,6 +2333,7 @@ impl MadakeMcp {
     async fn export_pdf(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         self.off_runtime(move |doc, _| {
+            let _order = doc.lock_exports();
             let pdf = doc.sheet_pdf(Some(sheet_id)).map_err(internal)?;
             std::fs::write(&p.path, pdf).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path }))
@@ -2384,6 +2349,7 @@ impl MadakeMcp {
         Parameters(p): Parameters<ExportPdfBookParams>,
     ) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, parts| {
+            let _order = doc.lock_exports();
             let options = madake_core::pdf::PdfBookOptions {
                 include_reports: p
                     .include_reports
@@ -2478,6 +2444,7 @@ impl MadakeMcp {
     #[tool(description = "シートをDXF(AutoCAD 2000形式。AutoCAD Electrical / EPLANで開ける。配線=WIRESレイヤのLINE、シンボル=MDK_<id>ブロック+TAG1/CAT属性、線番=WIRENOレイヤ)として指定パスに書き出す")]
     async fn export_dxf(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, _| {
+            let _order = doc.lock_exports();
             let (dxf, report) = doc.sheet_dxf(p.sheet_id).map_err(|_| internal("sheet not found"))?;
             std::fs::write(&p.path, dxf).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path, "report": report }))
@@ -2488,6 +2455,7 @@ impl MadakeMcp {
     #[tool(description = "シートをKiCad回路図(.kicad_sch、KiCad 9形式。シンボル図形はファイルに埋め込むのでKiCad側にライブラリ不要)として指定パスに書き出す。線番はネットのラベルになる")]
     async fn export_kicad(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, _| {
+            let _order = doc.lock_exports();
             let (sch, report) = doc.sheet_kicad(p.sheet_id).map_err(|_| internal("sheet not found"))?;
             std::fs::write(&p.path, sch).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path, "report": report }))
