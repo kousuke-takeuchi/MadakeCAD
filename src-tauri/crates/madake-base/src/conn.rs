@@ -12,7 +12,7 @@ use crate::natural::natural_cmp;
 use crate::geometry::Point;
 use crate::harness::harness_name_of_wire;
 use crate::model::{Cable, CableCore, CoreEnd, Entity, EntityId, Project, RunEnd, Sheet, SymbolInstance, Wire};
-use crate::netlist::{on_wire, pin_positions, CONNECT_EPS};
+use crate::netlist::{on_wire, pin_positions, same_point};
 use crate::reports::endpoint_label;
 use crate::symbol::{DefIndex, SymbolDef};
 use crate::terminal_chart::{is_terminal_block, TerminalLabels};
@@ -65,6 +65,16 @@ pub fn pin_label(sheet: &Sheet, entity_id: EntityId, raw_pin: &str) -> String {
 /// `参照記号:端子` の表記 ([`pin_label`] を通した端子)。
 pub fn pin_ref(sheet: &Sheet, entity_id: EntityId, reference: &str, raw_pin: &str) -> String {
     format!("{reference}:{}", pin_label(sheet, entity_id, raw_pin))
+}
+
+/// 配線や芯の端に書く端子の名前: `参照記号:端子` ([`pin_ref`])、ポートの接点を運ぶなら `/接点` を添える。
+/// 出力が端の端子を書くときはすべてこれを通す (機器と端子の決め方を変えるときはここだけを変える)。
+pub fn end_ref(sheet: &Sheet, entity_id: EntityId, reference: &str, raw_pin: &str, contact: Option<&str>) -> String {
+    let text = pin_ref(sheet, entity_id, reference, raw_pin);
+    match contact {
+        Some(c) => format!("{text}/{c}"),
+        None => text,
+    }
 }
 
 /// 端子1つに繋がるもの1つぶん (配線、区間ケーブルの芯、または直接重なった他のピン)。
@@ -128,7 +138,7 @@ pub fn pin_connections(
             let far_points: Vec<Point> = [w.points.first(), w.points.last()]
                 .into_iter()
                 .flatten()
-                .filter(|p| p.distance_to(at) >= CONNECT_EPS && own.iter().all(|o| p.distance_to(o) >= CONNECT_EPS))
+                .filter(|p| !same_point(p, at) && own.iter().all(|o| !same_point(p, o)))
                 .copied()
                 .collect();
             let spec = effective_wire(sheet, w);
@@ -210,7 +220,7 @@ fn stacked_dests(sheet: &Sheet, defs: &DefIndex, part: EntityId, raw_pin: &str, 
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
         for (no, pos) in pin_positions(s, &def) {
-            if pos.distance_to(at) >= CONNECT_EPS || (s.id == part && no == raw_pin) {
+            if !same_point(&pos, at) || (s.id == part && no == raw_pin) {
                 continue;
             }
             let text = match def.net_name() {
@@ -254,7 +264,7 @@ pub(crate) fn core_of_breakout(sheet: &Sheet, wire: EntityId) -> Option<(&Cable,
 /// 配線`w`の端`far`にあるものの表記。芯から分かれた配線の分岐側の端なら、芯のもう一方の端にあるもの。
 pub(crate) fn wire_far_dest(sheet: &Sheet, defs: &[SymbolDef], w: &Wire, far: &Point) -> String {
     if let Some((c, core, end)) = core_of_breakout(sheet, w.id) {
-        if breakout_point(sheet, c, end, w.id).is_some_and(|p| p.distance_to(far) < CONNECT_EPS) {
+        if breakout_point(sheet, c, end, w.id).is_some_and(|p| same_point(&p, far)) {
             let (dest, _) = core_far_end(sheet, defs, c, core, other_end(end));
             if !dest.is_empty() {
                 return dest;
@@ -282,11 +292,7 @@ fn core_far_end(sheet: &Sheet, defs: &[SymbolDef], c: &Cable, core: &CableCore, 
             let Some(Entity::Symbol(s)) = sheet.entities.get(part) else {
                 return Default::default();
             };
-            let mut dest = pin_ref(sheet, *part, &s.reference, pin);
-            if let Some(contact) = contact {
-                dest = format!("{dest}/{contact}");
-            }
-            (dest, String::new())
+            (end_ref(sheet, *part, &s.reference, pin, contact.as_deref()), String::new())
         }
         Some(CoreEnd::Wire { wire }) => {
             let dest = breakout_far_point(sheet, c, end, *wire)

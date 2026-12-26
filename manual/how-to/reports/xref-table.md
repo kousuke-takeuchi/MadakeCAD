@@ -52,6 +52,8 @@
 
 同じ名前のネットラベルを持つネットは、シートが異なっても1行にまとめます。端子台のジャンパで接続した端子は、同じネットにまとめます。行はネット名の順に並びます。
 
+配線がなく、ネットラベルを置いただけのピンも、同じ名前のネットの接続先に含めます。
+
 ## コマンドラインで書き出す
 
 起動中のアプリに対して、次のコマンドでも書き出せます。相対パスは、コマンドを実行したフォルダから解釈します。詳しくは{doc}`/how-to/automation/cli-export`を参照してください。
@@ -62,5 +64,5 @@ madake export xref-table ~/madakecad-demo/xref.csv
 
 ## テストケース
 
-```{testcase-links} TC-REPORT-008 TC-REPORT-022
+```{testcase-links} TC-REPORT-008 TC-REPORT-022 TC-REPORT-031
 ```

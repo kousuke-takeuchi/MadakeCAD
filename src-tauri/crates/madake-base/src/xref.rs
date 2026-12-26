@@ -13,12 +13,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::conn::pin_ref;
+use crate::conn::end_ref;
 use crate::natural::natural_cmp;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, NetLabel, Project, Sheet, SheetId, XrefStyle};
-use crate::netlist::{extract_netlist, on_wire, Net};
-use crate::symbol::SymbolDef;
+use crate::netlist::Net;
 
 /// XRefテキストの文字高さ (mm)。ネットラベル本文より一回り小さい。
 pub const XREF_FONT: f64 = 2.0;
@@ -108,7 +107,7 @@ pub(crate) fn zone_key(zone: &str) -> (Option<char>, u32) {
 
 /// 所在の並び: シート→ゾーン→上から下→左から右→id。引数は (シート番号, ゾーン, id)。
 /// entity idは乱数なので、位置より先に使うとファイルごとに順が変わる。
-fn site_order(a: (usize, &str, EntityId), b: (usize, &str, EntityId), placed: &BTreeMap<EntityId, Point>) -> std::cmp::Ordering {
+pub(crate) fn site_order(a: (usize, &str, EntityId), b: (usize, &str, EntityId), placed: &BTreeMap<EntityId, Point>) -> std::cmp::Ordering {
     let (pa, pb) = (placed[&a.2], placed[&b.2]);
     a.0.cmp(&b.0)
         .then_with(|| zone_key(a.1).cmp(&zone_key(b.1)))
@@ -118,7 +117,7 @@ fn site_order(a: (usize, &str, EntityId), b: (usize, &str, EntityId), placed: &B
 }
 
 /// 実シートの全ネットラベルの位置。
-fn label_points(project: &Project) -> BTreeMap<EntityId, Point> {
+pub(crate) fn label_points(project: &Project) -> BTreeMap<EntityId, Point> {
     project
         .real_sheets()
         .flat_map(|s| s.entities.values())
@@ -502,109 +501,9 @@ pub fn xref_text_at(label: &NetLabel, font: f64) -> Point {
     )
 }
 
-/// プロジェクト全体のネットリスト。シートごとのネットリストを取り、**同名ネットラベル**を
-/// 共有するネット同士をシートを跨いで1つに統合する。統合されたネットは帳票・検証で
-/// 1ネットとして数える。配置比較用の複製シートは含まない。
-pub fn extract_netlist_project(project: &Project) -> ProjectNetlist {
-    extract_netlist_project_with(project, crate::symbol::sheet_symbol_defs)
-}
-
-/// [`extract_netlist_project`] の本体。シートごとのシンボル定義を `defs_for` で引く (テストで定義を足すため)。
-pub(crate) fn extract_netlist_project_with(
-    project: &Project,
-    defs_for: impl Fn(&Sheet) -> Vec<SymbolDef>,
-) -> ProjectNetlist {
-    // シート単位ネットを平坦に並べ、載っているラベルを添える
-    let mut members: Vec<NetMember> = Vec::new();
-    let mut member_names: Vec<BTreeSet<String>> = Vec::new();
-    for (sheet_no, sheet) in project.real_sheets_numbered() {
-        let defs = defs_for(sheet);
-        for net in extract_netlist(sheet, &defs) {
-            let (label_ids, names) = labels_on_net(sheet, &defs, &net);
-            // ポートから分けたネットは「L.接点」の名前で統合する (配線を共有するので、位置で探すと全接点が1つになる)
-            let names = if net.contact_labels.is_empty() { names } else { net.contact_labels.iter().cloned().collect() };
-            members.push(NetMember {
-                sheet_id: sheet.id,
-                sheet_no,
-                net,
-                label_ids,
-            });
-            member_names.push(names);
-        }
-    }
-
-    // ラベル名を共有するネット同士を統合
-    let roots = merge_by_name(&member_names);
-
-    // グループ化 (代表→メンバ番号)。並びは最初に現れた順で決定的
-    let mut order: Vec<usize> = Vec::new();
-    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for (i, &root) in roots.iter().enumerate() {
-        if !groups.contains_key(&root) {
-            order.push(root);
-        }
-        groups.entry(root).or_default().push(i);
-    }
-
-    let sites_by_name = label_sites(project);
-    let placed = label_points(project);
-    let mut nets = Vec::new();
-    for root in order {
-        let idx = &groups[&root];
-        let mut label_names: BTreeSet<String> = BTreeSet::new();
-        for &i in idx {
-            label_names.extend(member_names[i].iter().cloned());
-        }
-        let mut sites: Vec<NetSite> = Vec::new();
-        for name in &label_names {
-            if let Some(v) = sites_by_name.get(name) {
-                sites.extend(v.iter().cloned());
-            }
-        }
-        sites.sort_by(|a, b| {
-            site_order((a.sheet_no, &a.zone, a.label_id), (b.sheet_no, &b.zone, b.label_id), &placed)
-        });
-        let group: Vec<NetMember> = idx.iter().map(|&i| members[i].clone()).collect();
-        let name = label_names
-            .iter()
-            .next()
-            .cloned()
-            .or_else(|| group.iter().find_map(|m| m.net.wire_no.clone()))
-            .unwrap_or_else(|| group[0].net.name.clone());
-        nets.push(ProjectNet {
-            name,
-            label_names: label_names.into_iter().collect(),
-            sites,
-            members: group,
-        });
-    }
-    ProjectNetlist { nets }
-}
-
-/// ラベル名を1つでも共有するネット同士をまとめ、ネットごとに代表の番号を返す
-/// (`names[i]` はi番目のネットに付いている全ラベル名)。
-pub(crate) fn merge_by_name(names: &[BTreeSet<String>]) -> Vec<usize> {
-    fn find(parent: &mut Vec<usize>, i: usize) -> usize {
-        if parent[i] != i {
-            let r = find(parent, parent[i]);
-            parent[i] = r;
-        }
-        parent[i]
-    }
-    let mut parent: Vec<usize> = (0..names.len()).collect();
-    let mut first_by_name: BTreeMap<&str, usize> = BTreeMap::new();
-    for (i, own) in names.iter().enumerate() {
-        for name in own {
-            // 同じ名前を持つ最初のネットへ寄せる
-            let j = *first_by_name.entry(name.as_str()).or_insert(i);
-            let (a, b) = (find(&mut parent, i), find(&mut parent, j));
-            if a != b {
-                parent[a] = b;
-            }
-        }
-    }
-    (0..names.len()).map(|i| find(&mut parent, i)).collect()
-}
+pub use crate::netlist::extract_netlist_project;
+#[cfg(test)]
+pub(crate) use crate::netlist::extract_netlist_project_with;
 
 /// クロスリファレンス表 (ネット所在一覧) の列見出し。
 pub const XREF_TABLE_COLUMNS: [&str; 5] = ["ネット", "線番", "接続先", "シート", "所在"];
@@ -629,10 +528,9 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
                 }
                 let sheet = project.sheet(m.sheet_id);
                 for p in &m.net.pins {
-                    pins.insert(match (sheet, &p.contact) {
-                        (Some(s), None) => pin_ref(s, p.entity_id, &p.reference, &p.pin),
-                        (Some(s), Some(c)) => format!("{}/{c}", pin_ref(s, p.entity_id, &p.reference, &p.pin)),
-                        (None, _) => p.to_string(),
+                    pins.insert(match sheet {
+                        Some(s) => end_ref(s, p.entity_id, &p.reference, &p.pin, p.contact.as_deref()),
+                        None => p.to_string(),
                     });
                 }
                 sheet_nos.insert(m.sheet_no);
@@ -676,43 +574,10 @@ pub fn xref_table_csv(project: &Project) -> String {
     out
 }
 
-/// シート内でそのネットの配線に載っているネットラベル (entity id, 名前)。
-/// ネット名を持つシンボル (接地の印など) のピンがネットにあれば、そのシンボルのidとネット名も含める。
-pub(crate) fn labels_on_net(sheet: &Sheet, symbols: &[SymbolDef], net: &Net) -> (Vec<EntityId>, BTreeSet<String>) {
-    let wires: Vec<&crate::model::Wire> = net
-        .wire_ids
-        .iter()
-        .filter_map(|id| match sheet.entities.get(id) {
-            Some(Entity::Wire(w)) => Some(w),
-            _ => None,
-        })
-        .collect();
-    let mut ids = Vec::new();
-    let mut names = BTreeSet::new();
-    for entity in sheet.entities.values() {
-        let Entity::NetLabel(l) = entity else { continue };
-        let name = l.name.trim();
-        if name.is_empty() {
-            continue;
-        }
-        if wires.iter().any(|w| on_wire(w, &l.at)) {
-            ids.push(l.id);
-            names.insert(name.to_string());
-        }
-    }
-    for (id, name) in crate::netlist::symbol_net_names(sheet, symbols, net) {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-        names.insert(name);
-    }
-    ids.sort();
-    (ids, names)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::symbol::SymbolDef;
     use crate::model::*;
     use uuid::Uuid;
 

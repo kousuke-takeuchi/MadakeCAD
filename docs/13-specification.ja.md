@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5523仕様項目**。
+全6領域・**5534仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -787,6 +787,16 @@
 - ピンを重ねただけのネットの自動名は配線のあるネットの後ろになり、配線のあるネットの名前は変わりません。 <sub>`a_stacked_pin_net_is_named_after_the_wired_nets`</sub>
 - 重ねたピンの位置にネットラベルを置くと、そのネットの名前になります。 <sub>`a_label_on_stacked_pins_names_the_net`</sub>
 - ピンを重ねた図面は、長さ0の配線を置いた図面と同じつながりになり、どの方法で調べても変わりません。 <sub>`stacked_pins_need_no_zero_length_wire`</sub>
+- 配線がなくネットラベルを置いただけの端子は、別のシートの部品と一緒に、その名前のプロジェクト全体のネットに入ります。 <sub>`a_label_on_an_unwired_pin_joins_the_net_across_sheets`</sub>
+- ネット所在一覧には、ネットラベルを置いただけの端子も、そのシート番号と一緒に載ります。 <sub>`the_cross_reference_table_lists_a_pin_that_only_has_a_label`</sub>
+- 電線リストは、ラベルの先にある、別のシートでラベルを置いただけの端子まで辿ります。 <sub>`the_wire_list_reaches_a_pin_that_only_has_a_label`</sub>
+- 渡りでつながった端子に置いたネットラベルは、そのシートだけでなく別のシートに対しても、渡りを含むネット全体の名前になります。 <sub>`a_label_on_a_jumpered_terminal_joins_across_sheets`</sub>
+- 1つのネットに違うラベルが2つあれば、片方が配線の届かない端子に置いてあっても指摘します。 <sub>`a_label_conflict_through_a_jumper_is_reported_for_the_project`</sub>
+- 渡りでつながった端子に置いたラベルでシートがつながるとき、2つのシートで違う線番を指摘します。 <sub>`wire_numbers_are_compared_through_a_label_on_a_jumpered_terminal`</sub>
+- ポートのネットのラベル名を、別のシートの渡りでつながった端子に置くと、シートがつながらないと警告します。 <sub>`a_port_label_on_a_jumpered_terminal_is_warned`</sub>
+- プロジェクト全体のネットは、各シートのネットリストに出るネットをそのまま持ちます。 <sub>`the_netlist_of_a_sheet_is_a_view_of_the_project_netlist`</sub>
+- プロジェクト全体のネットでも、端子の渡りとケーブルの芯は端子どうしを1つのネットにします。 <sub>`jumpers_and_cable_cores_join_in_the_project_netlist`</sub>
+- 別の配線の途中で終わる配線は、接続点がなければつながりません。 <sub>`a_wire_ending_on_the_middle_of_a_wire_does_not_join`</sub>
 
 ### ngspiceランナー
 
@@ -2402,6 +2412,7 @@
 
 ### draft
 
+- 下書きの元の図を読むとき、別のシートでネットラベルを置いただけのピンも、そのネットに入れます。 <sub>`the_source_nets_include_a_pin_that_only_has_a_label`</sub>
 - 下書きの見本の元の図のファイルを作り直す。普段は走らせず、手で動かしたときだけ作り直す。 <sub>`write_the_draft_fixture`</sub>
 - 空白だけの計画のシート名は断られる。 <sub>`a_blank_planned_name_is_refused`</sub>
 - 同じ計画のシート名が2回 (前後の空白は無視) あると断られ、その名前が文に出る。 <sub>`a_duplicate_planned_name_is_refused`</sub>
