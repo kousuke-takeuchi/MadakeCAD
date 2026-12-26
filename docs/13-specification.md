@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5862 specification clauses** across 6 areas.
+**5866 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5008,6 +5008,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - each full-screen dialog component calls useModal <sub>`every dialog registers itself`</sub>
 - the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
 - the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
+
+### panelReveal
+
+- scrolls to a panel that has just opened <sub>`revealing a bottom panel`</sub>
+- scrolls to an open panel when its run finishes again <sub>`revealing a bottom panel`</sub>
+- does not scroll when a panel closes <sub>`revealing a bottom panel`</sub>
+- covers all five bottom panels <sub>`revealing a bottom panel`</sub>
 
 ### panelScale
 

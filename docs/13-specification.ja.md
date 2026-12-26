@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5862仕様項目**。
+全6領域・**5866仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5008,6 +5008,13 @@
 - 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
 - テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
 - 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
+
+### panelReveal
+
+- ほかのパネルを開いたまま新しいパネルを開くと、新しいパネルが見える位置までスクロールする <sub>`revealing a bottom panel`</sub>
+- 開いているパネルの検証や計算をもう一度実行すると、そのパネルが見える位置までスクロールする <sub>`revealing a bottom panel`</sub>
+- パネルを閉じたときは、ほかのパネルの表示位置を動かさない <sub>`revealing a bottom panel`</sub>
+- 下部の5つのパネルは、すべて見える位置へのスクロールの対象になる <sub>`revealing a bottom panel`</sub>
 
 ### panelScale
 

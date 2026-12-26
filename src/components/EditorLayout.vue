@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, provide, reactive } from "vue";
+import { onBeforeUnmount, onMounted, provide, reactive, ref, watch, type ComponentPublicInstance } from "vue";
 import { useFileActions } from "../composables/fileActions";
 import { fileShortcutOf, historyShortcutOf, type FileShortcut } from "./editorShortcuts";
 import { EditorController } from "../tools/controller";
@@ -41,7 +41,12 @@ import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
 import RecoveryDialog from "./RecoveryDialog.vue";
 import BackupRestoreDialog from "./BackupRestoreDialog.vue";
 import { useSymbolEditorStore } from "../stores/symbolEditor";
+import { useMessagesStore } from "../stores/messages";
 import { useSearchStore } from "../stores/search";
+import { useSimulationStore } from "../stores/simulation";
+import { useVariantsStore } from "../stores/variants";
+import { useVerificationStore } from "../stores/verification";
+import { panelToReveal, revealKey } from "./panelReveal";
 import { anyModalOpen, closeTopModal, topModalAllowsHistory } from "./modalRegistry";
 
 const store = useDocumentStore();
@@ -122,6 +127,33 @@ function onKeyUp(ev: KeyboardEvent) {
   controller.onKeyUp(ev);
 }
 
+// 下部のパネルが並んで収まらないときは、いま開いた (実行した) パネルを見える位置へ動かす
+const bottomPanels = ref<HTMLElement | null>(null);
+const panels: (ComponentPublicInstance | null)[] = [];
+const panelRef = (i: number) => (c: unknown) => {
+  panels[i] = c as ComponentPublicInstance | null;
+};
+const simulation = useSimulationStore();
+const verification = useVerificationStore();
+const variants = useVariantsStore();
+const messages = useMessagesStore();
+watch(
+  () => [
+    revealKey(simulation.panelOpen, simulation.runNo, simulation.running),
+    revealKey(verification.panelOpen, verification.runNo, verification.running),
+    revealKey(variants.panelOpen),
+    revealKey(search.panelOpen),
+    revealKey(messages.panelOpen),
+  ],
+  (after, before) => {
+    const i = panelToReveal(before, after);
+    const area = bottomPanels.value;
+    const panel = i === null ? null : panels[i]?.$el;
+    if (area && panel instanceof HTMLElement) area.scrollTop += panel.getBoundingClientRect().top - area.getBoundingClientRect().top;
+  },
+  { flush: "post" },
+);
+
 onMounted(() => {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
@@ -145,12 +177,12 @@ onBeforeUnmount(() => {
         <CanvasView />
         <ToastHost />
         <!-- 下部のパネルは同時に開ける。合計の高さを抑えて、図面の表示を半分以上残す (各パネルが縮む。検証結果とシミュレーションは縮めずに全体をスクロールする) -->
-        <div class="bottom-panels">
-          <SimulationPanel />
-          <VerificationPanel />
-          <VariantsPanel />
-          <SearchResultsPanel />
-          <MessagesPanel />
+        <div ref="bottomPanels" class="bottom-panels">
+          <SimulationPanel :ref="panelRef(0)" />
+          <VerificationPanel :ref="panelRef(1)" />
+          <VariantsPanel :ref="panelRef(2)" />
+          <SearchResultsPanel :ref="panelRef(3)" />
+          <MessagesPanel :ref="panelRef(4)" />
         </div>
       </div>
       <PropertiesPanel />
