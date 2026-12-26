@@ -306,6 +306,8 @@ pub fn assigned_module_refs(project: &Project) -> Vec<String> {
 /// 同じモジュールが複数のシートに描かれていることがある (I/O図面を生成すると元のシートと
 /// 生成したページの両方に置かれる) ので、**すべての置き場所の結線をまとめて**読む。
 pub fn plc_points(project: &Project, module_ref: &str) -> Vec<PlcPoint> {
+    // 線番の無い配線には、同じまとまりの線番を出す
+    let project = &*crate::number_table::shown(project);
     let placed: Vec<(&Sheet, &SymbolInstance)> = project
         .real_sheets()
         .flat_map(|sheet| {
@@ -1110,6 +1112,8 @@ fn wire(points: Vec<Point>) -> Entity {
         part_no: None,
         net: None,
         net_fixed: false,
+        number: None,
+        net_name: None,
     })
 }
 
@@ -1370,6 +1374,8 @@ mod tests {
             net: Some("101".into()),
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         let sheet = project.sheet_mut(sid).unwrap();
         for e in [r1, wire] {

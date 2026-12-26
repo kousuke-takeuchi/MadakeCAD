@@ -59,17 +59,18 @@ export function symbolAttrs(
 /**
  * 線番の個別編集コマンド (docs/internal/specs/m2-drawing-parity.md §2)。
  * 前後の空白は落とし、空欄なら線番を消す。変わっていなければnull (コマンドを送らない)。
+ * `shown` は入力欄に出していた値 (番号の無い配線ではネットから借りた番号)。
  * 配線以外のエンティティにはnullを返す。
  */
 export function wireNumberCommand(
   sheetId: string,
   entity: Entity,
   input: string,
+  shown: string = entity.kind === "wire" ? (entity.net ?? "") : "",
 ): Command | null {
   if (entity.kind !== "wire") return null;
   const next = input.trim();
-  const current = (entity.net ?? "").trim();
-  if (next === current) return null;
+  if (next === shown.trim()) return null;
   return {
     type: "set_wire_numbers",
     sheet_id: sheetId,

@@ -1912,6 +1912,11 @@
     "filterHidden": "絞り込みにより {count} 件を表示していません。",
     "unknownCode": "確認が必要な項目があります。",
     "codes": {
+      "wireno": {
+        "duplicate_text": "同じ線番が2つあります。",
+        "net_has_two": "1つのネットに2つの線番があります。",
+        "shared_by_nets": "1つの線番が2つのネットに分かれています。"
+      },
       "erc": {
         "cable_core_overflow": "ケーブルの芯数を超えて割り当てています。",
         "cable_core_unassigned": "行き先がないケーブルの芯があります。",
@@ -1944,8 +1949,6 @@
         "unconnected_pin": "未接続のピンがあります。",
         "view_part_mismatch": "部分表示の型番が一致していません。",
         "view_pin_repeated": "同じピンが複数の部分表示にあります。",
-        "wire_number_duplicate": "線番が重複しています。",
-        "wire_number_conflict": "1つのネットに異なる線番があります。",
         "pin_on_wire": "ピンが配線の途中に重なっています。"
       },
       "elec": {

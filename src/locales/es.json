@@ -1912,6 +1912,11 @@
     "filterHidden": "Ocultos por el filtro: {count}",
     "unknownCode": "Hay un elemento que revisar.",
     "codes": {
+      "wireno": {
+        "duplicate_text": "Dos números de cable tienen el mismo texto.",
+        "net_has_two": "Una red tiene dos números de cable.",
+        "shared_by_nets": "Un número de cable está en dos redes separadas."
+      },
       "erc": {
         "cable_core_overflow": "Se asignan más conductores de los que tiene el cable.",
         "cable_core_unassigned": "Un conductor del cable no tiene destino.",
@@ -1944,8 +1949,6 @@
         "unconnected_pin": "Un pin no está conectado.",
         "view_part_mismatch": "Las referencias de pieza de las vistas parciales difieren.",
         "view_pin_repeated": "Un pin aparece en varias vistas parciales.",
-        "wire_number_duplicate": "Hay un número de cable duplicado.",
-        "wire_number_conflict": "Una red tiene números de cable distintos.",
         "pin_on_wire": "Un pin está sobre el tramo de un cable."
       },
       "elec": {

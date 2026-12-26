@@ -83,6 +83,12 @@ describe("error sentences", () => {
     expect(errorText(raw, "read")).toContain("新しいバージョンの MadakeCAD で作成されたファイルです。");
   });
 
+  // ja: 線番の情報が欠けたファイルは、内容を読み取れないことを表示する
+  it("says a file with missing wire numbers cannot be read", () => {
+    const raw = "invalid command: ファイルが壊れています。2本の配線の線番が、線番の表にありません (シートと配線: 主回路 (1))";
+    expect(errorText(raw, "read")).toContain("ファイルの内容を読み取れません。");
+  });
+
   // ja: 壊れたファイルや対応していない形式のファイルは、内容を読み取れないことを表示する
   it("says the content cannot be read for a broken or unsupported file", () => {
     for (const raw of ["serialization error: EOF at line 1", "kicad_schではありません", "DXFの構文エラー (行 3): x"]) {

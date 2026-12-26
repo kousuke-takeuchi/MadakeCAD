@@ -2,7 +2,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { Entity, Sheet } from "../ipc";
-import { WIRE_NO_FONT, WIRE_NO_GAP, wireNumberFont, wireNumberLabels } from "./wireNumbers";
+import {
+  WIRE_NO_FONT,
+  WIRE_NO_GAP,
+  needsWireNumberGroups,
+  shownWireNumber,
+  wireNumberFont,
+  wireNumberLabels,
+} from "./wireNumbers";
 
 let seq = 0;
 function wire(points: [number, number][], net: string | null): Entity {
@@ -102,5 +109,49 @@ describe("annotation text height", () => {
     const s = { ...sheet([wire([[10, 40], [30, 40]], "12")]), annotation_text_mm: 1.4 };
     expect(wireNumberFont(s)).toBeCloseTo(WIRE_NO_FONT * 0.7, 9);
     expect(wireNumberLabels(s)[0].at.y).toBeCloseTo(40 - WIRE_NO_GAP * 0.7, 9);
+  });
+});
+
+describe("wireNumberLabels with the groups of the backend", () => {
+  // ja: バックエンドのまとまりがあれば、同じ番号でもつながっていない配線にはそれぞれ番号を描く (印刷と同じ)
+  it("draws one number for each group of the backend, even when the text is the same", () => {
+    const a = wire([[0, 10], [20, 10]], "5");
+    const b = wire([[0, 30], [40, 30]], "5");
+    const labels = wireNumberLabels(sheet([a, b]), [
+      { number: "5", wire_ids: [a.id], borrowing_wire_ids: [] },
+      { number: "5", wire_ids: [b.id], borrowing_wire_ids: [] },
+    ]);
+    expect(labels.map((l) => l.at.y)).toEqual([10 - WIRE_NO_GAP, 30 - WIRE_NO_GAP]);
+  });
+
+  // ja: まとまりを受け取ったあとで番号が変わった配線は、まとまりを使わず同じ文字で束ねて描く
+  it("falls back to grouping by text for wires the groups do not describe", () => {
+    const a = wire([[0, 10], [20, 10]], "9");
+    const gone = wire([[0, 30], [40, 30]], null);
+    const labels = wireNumberLabels(sheet([a, gone]), [{ number: "5", wire_ids: [a.id, "deleted"], borrowing_wire_ids: [] }]);
+    expect(labels).toEqual([{ number: "9", at: { x: 10, y: 10 - WIRE_NO_GAP }, align: "center" }]);
+  });
+});
+
+describe("shownWireNumber", () => {
+  // ja: 線番の無い配線は同じまとまりの番号を表示し、番号のある配線は自分の番号を表示する
+  it("shows the borrowed number of the group for a wire without its own", () => {
+    const own = wire([[0, 10], [20, 10]], "5");
+    const borrower = wire([[20, 10], [20, 30]], null);
+    const groups = [{ number: "5", wire_ids: [own.id], borrowing_wire_ids: [borrower.id] }];
+    expect(shownWireNumber(own as never, groups)).toBe("5");
+    expect(shownWireNumber(borrower as never, groups)).toBe("5");
+    expect(shownWireNumber(borrower as never, [])).toBe("");
+  });
+});
+
+describe("needsWireNumberGroups", () => {
+  // ja: 同じ番号が2本以上の配線にあるシートと、番号のある配線と無い配線が混ざるシートだけ、バックエンドに調べてもらう
+  it("asks only when the text alone cannot tell the groups apart", () => {
+    const at = (net: string | null) => wire([[0, 10], [20, 10]], net);
+    expect(needsWireNumberGroups(sheet([at(null), at(null)]))).toBe(false);
+    expect(needsWireNumberGroups(sheet([at("1"), at("2")]))).toBe(false);
+    expect(needsWireNumberGroups(sheet([at("1"), at("1")]))).toBe(true);
+    expect(needsWireNumberGroups(sheet([at("1"), at(null)]))).toBe(true);
   });
 });

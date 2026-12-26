@@ -1094,7 +1094,12 @@ pub fn build_deck_with(
     if !opts.shorts.is_empty() {
         let nets = crate::netlist::extract_netlist(sheet, symbols);
         for name in &opts.shorts {
-            let Some(net) = nets.iter().find(|n| &n.name == name || n.label.as_deref() == Some(name.as_str())) else {
+            // 名前で探し、なければ線番の文字で探す
+            let found = nets
+                .iter()
+                .find(|n| &n.name == name || n.label.as_deref() == Some(name.as_str()))
+                .or_else(|| nets.iter().find(|n| n.wire_no.as_deref() == Some(name.as_str())));
+            let Some(net) = found else {
                 warnings.push(format!("短絡指定のネット {name} が図面にありません"));
                 continue;
             };
@@ -1380,6 +1385,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 

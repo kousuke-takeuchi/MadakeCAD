@@ -557,6 +557,8 @@ mod tests {
             net: no.map(str::to_string),
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         })
     }
 

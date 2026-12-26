@@ -388,6 +388,8 @@ fn plan_side(
                     part_no: None,
                     net: None,
                     net_fixed: false,
+                    number: None,
+                    net_name: None,
                 };
                 ends.push(CoreEnd::Wire { wire: wire.id });
                 wires.push(wire);
@@ -541,6 +543,8 @@ fn plan_label_side(
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         };
         ends.push(CoreEnd::Wire { wire: wire.id });
         net_labels.push(NetLabel {

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // プロパティパレット (Pencilデザイン準拠): セクション見出し + ラベル列(灰)/値列(白)のグリッド。
+import { shownWireNumber } from "../canvas/wireNumbers";
+import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import { ChevronDown, Pin } from "lucide-vue-next";
 import { computed, inject, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -183,6 +185,17 @@ const harnessWires = computed(() => {
   return sheet && e?.kind === "harness" ? harnessWireCount(sheet, e.id) : 0;
 });
 
+const wireNumberLabelsStore = useWireNumberLabelsStore();
+/** 選択中の配線の線番 (番号の無い配線はネットの番号)。 */
+const shownNumber = computed(() => {
+  const e = selected.value;
+  return e?.kind === "wire" ? shownWireNumber(e, wireNumberLabelsStore.groups) : "";
+});
+// 答えが後から届いたら、入力していない欄だけ差し替える
+watch(shownNumber, (next, previous) => {
+  if (buf.wire_no === previous) buf.wire_no = next;
+});
+
 watch(
   selected,
   (e) => {
@@ -192,7 +205,7 @@ watch(
       buf.sq = e.sq;
       buf.part_no = e.part_no ?? "";
       buf.length_m = e.length_m?.toString() ?? "";
-      buf.wire_no = e.net ?? "";
+      buf.wire_no = shownNumber.value;
     } else if (e.kind === "symbol") {
       buf.reference = e.reference;
       buf.value = e.value;
@@ -345,7 +358,7 @@ async function apply() {
     // 色・線径・品番・長さ (長さの出所つき。FreeCAD計測値の手上書きは警告する)
     const wireEdit = wireUpdateCommand(sheet.id, e, buf);
     // 線番はネット単位の属性なので、専用のset_wire_numbersコマンドで書き換える
-    const numberCommand = wireNumberCommand(sheet.id, e, buf.wire_no);
+    const numberCommand = wireNumberCommand(sheet.id, e, buf.wire_no, shownNumber.value);
     if (wireEdit.command) await store.execute(wireEdit.command);
     if (wireEdit.overwroteMeasured) ui.log(t("mech.overwroteLog"), "warning");
     if (numberCommand) {

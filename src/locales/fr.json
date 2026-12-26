@@ -1912,6 +1912,11 @@
     "filterHidden": "Masqués par le filtre : {count}",
     "unknownCode": "Un élément est à vérifier.",
     "codes": {
+      "wireno": {
+        "duplicate_text": "Deux numéros de fil ont le même texte.",
+        "net_has_two": "Un même équipotentiel porte deux numéros de fil.",
+        "shared_by_nets": "Un numéro de fil se trouve sur deux équipotentiels séparés."
+      },
       "erc": {
         "cable_core_overflow": "Plus de conducteurs affectés que le câble n'en a.",
         "cable_core_unassigned": "Un conducteur du câble n'a pas de destination.",
@@ -1944,8 +1949,6 @@
         "unconnected_pin": "Une broche n'est pas connectée.",
         "view_part_mismatch": "Les références des vues partielles diffèrent.",
         "view_pin_repeated": "Une broche figure dans plusieurs vues partielles.",
-        "wire_number_duplicate": "Un numéro de fil est en double.",
-        "wire_number_conflict": "Un même équipotentiel porte des numéros de fil différents.",
         "pin_on_wire": "Une broche se trouve au milieu d’un fil."
       },
       "elec": {

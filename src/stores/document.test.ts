@@ -732,3 +732,18 @@ describe("document store: 版番号の抜けと履歴の状態", () => {
     expect(store.canUndo).toBe(false);
   });
 });
+
+describe("useDocumentStore wire number table", () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  // ja: 線番の表の差分で、表の1件が追加・更新・削除される
+  it("applies the changes of the wire number table", () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    const number = { id: "n1", text: "5", state: "manual" as const, seq: 1 };
+    store.applyPatch({ revision: 1, ops: [{ op: "wire_number_upserted", number }] });
+    expect(store.project.wire_numbers).toEqual({ n1: number });
+    store.applyPatch({ revision: 2, ops: [{ op: "wire_number_removed", id: "n1" }] });
+    expect(store.project.wire_numbers).toEqual({});
+  });
+});

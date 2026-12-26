@@ -1433,6 +1433,9 @@ pub fn terminal_chart(sheet: &Sheet, tb_id: EntityId) -> Option<TerminalChart> {
     }
     let def = resolve_symbol(&inst.symbol_id)?;
     let defs = sheet_symbol_defs(sheet);
+    // 線番の無い配線には、同じまとまりの線番を出す
+    let sheet = &*crate::number_table::shown_sheet(sheet, &defs);
+    let Some(Entity::Symbol(inst)) = sheet.entities.get(&tb_id) else { return None };
 
     // 端子番号ごとの接続点 (行番号→段記号→表記の順で並ぶ。単段は段記号なし)
     // 接続点には、同じ番号の中で定義順の何番目か (1始まり。ケーブルの芯の`index`) を添える
@@ -1801,6 +1804,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         };
         f(&mut w);
         sheet.entities.insert(w.id, Entity::Wire(w));
@@ -3479,6 +3484,8 @@ mod tests {
                 id: Uuid::new_v4(),
                 points: vec![at, Point::new(at.x + dx, at.y)],
                 net_fixed: false,
+                number: None,
+                net_name: None,
                 color: "red".into(),
                 sq: 0.75,
                 length_m: None,

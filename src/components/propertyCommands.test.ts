@@ -31,6 +31,16 @@ function wire(net: string | null): Entity {
 }
 
 describe("wireNumberCommand", () => {
+  // ja: 線番を持たない配線に表示していたネットの番号を変えずに確定しても、コマンドは送らない
+  it("sends nothing when the number borrowed from the net is left as shown", () => {
+    expect(wireNumberCommand("s1", wire(null), "5", "5")).toBeNull();
+    expect(wireNumberCommand("s1", wire(null), "6", "5")).toEqual({
+      type: "set_wire_numbers",
+      sheet_id: "s1",
+      numbers: [{ wire_id: "w1", number: "6" }],
+    });
+  });
+
   // ja: 線番を書き換えて確定するとset_wire_numbersコマンドが1件だけ組み立てられる(undoで戻せる)
   it("builds a single set_wire_numbers command for an edited wire number", () => {
     expect(wireNumberCommand("s1", wire("3"), "W7")).toEqual({

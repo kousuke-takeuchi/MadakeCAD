@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5919 specification clauses** across 6 areas.
+**5934 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2853,6 +2853,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The TAG1/CAT attributes of a block with top pins are right-justified (group 72 = 2) with their anchor left of the box; a block without top pins keeps them centred (72 = 1). <sub>`top_pin_block_tag_attributes_are_right_justified_left_of_the_box`</sub>
 - Blocks with unnumbered pins, spacer and caption rows and a text size export to DXF and import back with the same pin table, text size and drawing. <sub>`unnumbered_pins_and_pin_rows_survive_a_dxf_round_trip`</sub>
 - A view block exported to DXF imports back as a view, and a plain block does not become one. <sub>`a_view_block_survives_a_dxf_round_trip`</sub>
+- Importing a wire number text gives the number to every wire of that net, not only to the nearest one. <sub>`an_imported_wire_number_reaches_the_whole_net`</sub>
+- Importing a net that carries two different numbers keeps both and leaves its unnumbered wire without a number of its own. <sub>`an_import_does_not_choose_between_two_numbers_of_a_net`</sub>
 - When a jumper joins wires numbered 5 and 6, the DXF carries both numbers on the wire number layer. <sub>`dxf_prints_both_wire_numbers_of_a_jumpered_net`</sub>
 - When two wires that are not connected both carry number 5, the DXF carries 5 for each of them. <sub>`dxf_prints_the_same_wire_number_on_each_unconnected_net`</sub>
 - A sheet set to hide its wire numbers is exported to DXF without them, and its wires are still drawn. <sub>`dxf_leaves_out_hidden_wire_numbers`</sub>
@@ -4822,6 +4824,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - ignores entities that are not wires <sub>`wireNumberLabels`</sub>
 - keeps the default wire number size and offset on a sheet with no setting <sub>`annotation text height`</sub>
 - shrinks the wire number in proportion to the sheet's annotation text height <sub>`annotation text height`</sub>
+- draws one number for each group of the backend, even when the text is the same <sub>`wireNumberLabels with the groups of the backend`</sub>
+- falls back to grouping by text for wires the groups do not describe <sub>`wireNumberLabels with the groups of the backend`</sub>
+- shows the borrowed number of the group for a wire without its own <sub>`shownWireNumber`</sub>
+- asks only when the text alone cannot tell the groups apart <sub>`needsWireNumberGroups`</sub>
 - opens with sequential numbering from 1 over the current sheet, keeping existing numbers <sub>`wire numbering dialog store`</sub>
 - numbers only the current sheet in append mode when keeping existing numbers <sub>`wire numbering dialog store`</sub>
 - renumbers only the current sheet when all numbers are reassigned <sub>`wire numbering dialog store`</sub>
@@ -5116,6 +5122,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### propertyCommands
 
+- sends nothing when the number borrowed from the net is left as shown <sub>`wireNumberCommand`</sub>
 - builds a single set_wire_numbers command for an edited wire number <sub>`wireNumberCommand`</sub>
 - clears the wire number when the field is emptied <sub>`wireNumberCommand`</sub>
 - trims the entered number and treats whitespace as clearing it <sub>`wireNumberCommand`</sub>
@@ -5361,6 +5368,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports a full disk and does not mistake it for a missing file <sub>`error sentences`</sub>
 - suggests closing the other app when the file is in use <sub>`error sentences`</sub>
 - suggests updating the app for a file from a newer version <sub>`error sentences`</sub>
+- says a file with missing wire numbers cannot be read <sub>`error sentences`</sub>
 - says the content cannot be read for a broken or unsupported file <sub>`error sentences`</sub>
 - falls back to a general sentence without the internal text <sub>`error sentences`</sub>
 - keeps the explanation of an input mistake inside a dialog <sub>`error sentences`</sub>
@@ -5718,6 +5726,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - tells the user when a redo fails without showing the internal reason <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- applies the changes of the wire number table <sub>`useDocumentStore wire number table`</sub>
 
 ### frameTemplates
 
@@ -6315,6 +6324,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - close hides the panel but keeps the findings <sub>`verification store`</sub>
 - opens the panel with the reason and drops the old findings when the check cannot run <sub>`verification store`</sub>
 - clears the failure reason on the next successful run <sub>`verification store`</sub>
+
+### wireNumberLabels
+
+- asks as soon as the drawing is open and draws without groups until the answer arrives <sub>`線番のまとまりの問い合わせ`</sub>
+- keeps one request in flight during fast edits, uses its answer, and asks once more at the end <sub>`線番のまとまりの問い合わせ`</sub>
+- drops the answer of the sheet that was left and asks for the sheet on the screen <sub>`線番のまとまりの問い合わせ`</sub>
+- draws without groups when the request fails and asks again after the next edit <sub>`線番のまとまりの問い合わせ`</sub>
+- does not ask when the sheet has no numbers or every wire has its own number <sub>`線番のまとまりの問い合わせ`</sub>
+- ignores an answer that arrives after the last number was removed <sub>`線番のまとまりの問い合わせ`</sub>
 
 ### blockPlacement
 

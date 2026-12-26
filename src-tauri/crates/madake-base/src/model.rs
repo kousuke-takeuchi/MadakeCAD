@@ -91,7 +91,9 @@ pub type SheetId = Uuid;
 /// - v33: 線番の固定の印 ([`Wire::net_fixed`])。古いビルドは版番号で断る。使っていないファイルは版番号以外これまでと同じ
 /// - v34: 盤レイアウトシートの尺度 ([`Sheet::scale`])。形式33のビルドは項目を黙って捨てて実寸のまま
 ///   用紙に描いてしまうので、版番号で断る。使っていないファイルは版番号以外これまでと同じ
-pub const FORMAT_VERSION: u32 = 34;
+/// - v35: 線番の表 ([`Project::wire_numbers`])。配線は番号の文字ではなく表のidを持つ ([`Wire::number`])。
+///   古いビルドは版番号で断る
+pub const FORMAT_VERSION: u32 = 35;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
@@ -198,6 +200,9 @@ pub struct Project {
     /// 「通常」(条件なし) は保存しない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sim_cases: Vec<SimCase>,
+    /// 線番の表 (v35)。配線は [`Wire::number`] でここを指す。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wire_numbers: BTreeMap<crate::wire_number::WireNumberId, crate::wire_number::WireNumberEntry>,
 }
 
 /// シミュレーションの計算ケース。
@@ -294,6 +299,7 @@ impl Project {
             mech_links: Vec::new(),
             plc_generate: None,
             sim_cases: Vec::new(),
+            wire_numbers: BTreeMap::new(),
         }
     }
 
@@ -996,7 +1002,14 @@ impl From<Entity> for EntityRepr {
         match e {
             Entity::Symbol(e) if WRITING_FILE.with(|f| f.get()) && is_port_block(&e) => EntityRepr::PortBlock(e),
             Entity::Symbol(e) => EntityRepr::Symbol(e),
-            Entity::Wire(e) => EntityRepr::Wire(e),
+            // ファイルでは、表を指す配線の番号の文字と固定の印は書かない (表が正)
+            Entity::Wire(mut e) => {
+                if WRITING_FILE.with(|f| f.get()) && e.number.is_some() {
+                    e.net = None;
+                    e.net_fixed = false;
+                }
+                EntityRepr::Wire(e)
+            }
             Entity::Junction(e) => EntityRepr::Junction(e),
             Entity::NetLabel(e) => EntityRepr::NetLabel(e),
             Entity::Text(e) => EntityRepr::Text(e),
@@ -1400,9 +1413,17 @@ pub struct Wire {
     /// 電線品番。
     #[serde(default)]
     pub part_no: Option<String>,
-    /// ネット名(明示指定時のみ。通常はネットリスト抽出で導出)。
-    #[serde(default)]
+    /// 線番の文字。正は線番の表 ([`Project::wire_numbers`]) で、ここは表から写した値。
+    /// 画面・APIには出し、番号の表を指す配線 ([`Wire::number`]) ではファイルに書かない。
+    /// 追加・更新のコマンドで書き換えると、エンジンが表へ反映する。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net: Option<String>,
+    /// 指している線番 (v35)。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<crate::wire_number::NumberRef>,
+    /// ネットの名前 (v35。線番とは別に持つ。通常はネットラベルを使う)。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net_name: Option<String>,
     /// 線番の固定 (既定=false)。固定した線番は自動採番で変わらない。線番の無い配線には付かない。
     #[serde(default, skip_serializing_if = "is_false")]
     pub net_fixed: bool,
@@ -1657,6 +1678,8 @@ mod tests {
             net: None,
             dashed: false, weight_mm: None,
             net_fixed: false,
+            number: None,
+            net_name: None,
         });
         wire.translate(5.0, 2.5);
         let Entity::Wire(w) = &wire else { panic!() };

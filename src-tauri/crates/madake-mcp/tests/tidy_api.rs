@@ -38,6 +38,8 @@ fn wire(points: &[(f64, f64)]) -> Entity {
         net: None,
         dashed: false, weight_mm: None,
         net_fixed: false,
+        number: None,
+        net_name: None,
     })
 }
 

@@ -269,6 +269,13 @@ revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複
 7. `raw`を通る読み込みでは、同じ項目が2回書かれたファイルの後の値が黙って残る(直接読む経路では断る)。`raw`は、項目が無い場合と型が違う場合にもpanicせず`Err`を返す
 8. 前の版のファイルを`tests/fixtures/`に置き、開いた内容を確かめるテストを書く
 
+### 6.2 線番を読む・書く
+
+- 型は `madake-base/src/wire_number.rs` (モデル層)、処理は `number_table.rs`。
+- 帳票などで配線の番号を読むときは、`number_table::shown` / `shown_sheet` を通す (番号の無い配線にネットの番号が入る)。
+- 画面は `number_table::number_labels` の答え (Tauri `get_wire_number_labels`、Link API `GET /api/v1/wire-numbers`) で描く。
+- 書き込みは Command `set_wire_number`。`Wire.net` を書く従来の経路は、`Engine` が編集の後に表へ取り込む。
+
 ## 7. テストの置き場所
 
 | 対象 | 場所 | 実行 |
