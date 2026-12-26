@@ -483,11 +483,23 @@ fn symbol_in(project: &Project, id: EntityId) -> Option<&SymbolInstance> {
     })
 }
 
+/// 故障に指定したピンの端子番号 (シンボルのピン番号と違うものだけ)。
+pub fn fault_pin_names(project: &Project, faults: &[crate::model::SimFault]) -> BTreeMap<(EntityId, String), String> {
+    use crate::model::{FaultTarget, SimFault};
+    let name = |fault: &SimFault| {
+        let SimFault::Short { target: FaultTarget::Pin { entity_id, pin } } = fault else { return None };
+        let labels = pin_labels(&project.devices, symbol_in(project, *entity_id)?)?;
+        let (raw, label) = labels.into_iter().find(|(raw, label)| *raw == pin.trim() && raw != label)?;
+        Some(((*entity_id, raw.to_string()), label))
+    };
+    faults.iter().filter_map(name).collect()
+}
+
 /// 配線の検証の指摘に挙げたピン番号を、帳票に出る端子番号にする。
 pub fn name_terminals(project: &Project, diags: &mut [Diagnostic]) {
     const UNCONNECTED: &str = "未接続のピン: ";
     for d in diags {
-        if d.code != "erc.unconnected_pin" && d.code != crate::verify::PIN_ON_WIRE {
+        if !["erc.unconnected_pin", crate::verify::PIN_ON_WIRE, crate::port::PORT_TO_PLAIN_PIN].contains(&d.code.as_str()) {
             continue;
         }
         let labels = d.entity_ids.first().and_then(|id| symbol_in(project, *id)).and_then(|s| pin_labels(&project.devices, s));
@@ -497,6 +509,13 @@ pub fn name_terminals(project: &Project, diags: &mut [Diagnostic]) {
             if let Some((head, pins)) = d.message.split_once(UNCONNECTED) {
                 let pins: Vec<String> = pins.split(", ").map(named).collect();
                 d.message = format!("{head}{UNCONNECTED}{}", pins.join(", "));
+            }
+        } else if d.code == crate::port::PORT_TO_PLAIN_PIN {
+            // 先頭が「参照記号:ピン は 」
+            if let Some((head, rest)) = d.message.split_once(" は ") {
+                if let Some((reference, pin)) = head.rsplit_once(':') {
+                    d.message = format!("{reference}:{} は {rest}", named(pin));
+                }
             }
         } else if let Some((raw, label)) = labels.iter().find(|(raw, _)| d.message.contains(&format!("のピン {raw}:"))) {
             d.message = d.message.replacen(&format!("のピン {raw}:"), &format!("のピン {label}:"), 1);

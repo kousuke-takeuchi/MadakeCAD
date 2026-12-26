@@ -2426,6 +2426,7 @@ impl MadakeMcp {
             shorts: p.shorts,
             faults: Vec::new(),
             operated: p.operated,
+            ..Default::default()
         };
         let opts = madake_core::sim::options_for_case(engine.project(), Some(sheet.id), p.case_id, opts)
             .map_err(|e| ErrorData::invalid_params(e, None))?;

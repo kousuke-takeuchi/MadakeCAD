@@ -946,3 +946,44 @@ fn an_old_drawing_keeps_its_contact_table() {
     }
     assert_eq!(checked, 26 * 121);
 }
+
+/// Messages of verification, wiring and simulation name the terminal printed on the drawing, not the pin of the symbol.
+/// 検証、配線、シミュレーションのメッセージは、シンボルのピン番号ではなく、図面に印字した端子番号で書きます。
+#[test]
+fn messages_name_the_printed_terminal() {
+    use crate::model::{FaultTarget, SimCase, SimFault};
+    // 右の接点の左のピン (23) を、左の接点の右のピン (14) から引いた線が通る
+    let mut e = drawn(vec![coil(1, "2NO"), no(2, 60.0), no(3, 100.0), symbol(4, "resistor", "R1", 160.0, &[]), symbol(5, "battery", "BT1", 220.0, &[("voltage", "24")])]);
+    let sheet = e.project().sheets[0].clone();
+    let defs = crate::symbol::sheet_symbol_defs(&sheet);
+    let err = crate::pin_wiring::plan_connection(&e.project().devices, &sheet, &defs, "K1.14", "R1.2", &[]).unwrap_err();
+    assert!(err.contains("K1.23") && !err.contains("K1.1,"), "{err}");
+
+    let mut case: SimCase = serde_json::from_value(serde_json::json!({"id": uid(0xC), "name": "c"})).unwrap();
+    case.faults = vec![SimFault::Short { target: FaultTarget::Pin { entity_id: uid(3), pin: "1".into() } }];
+    e.execute(Command::SetSimCase { case, at: None }).unwrap();
+    let opts = crate::sim::options_for_case(e.project(), Some(sheet.id), Some(uid(0xC)), Default::default()).unwrap();
+    assert_eq!(opts.pin_names.get(&(uid(3), "1".to_string())).map(String::as_str), Some("23"));
+    let deck = crate::spice::DeckOptions { faults: opts.faults, pin_names: opts.pin_names, ..Default::default() };
+    let warnings = match crate::spice::build_deck_with(&sheet, &defs, &deck) {
+        Ok(deck) => deck.warnings,
+        Err(e) => panic!("{e}"),
+    };
+    assert!(warnings.contains(&"短絡指定: K1 ピン23".to_string()), "{warnings:?}");
+}
+
+/// A relay contact wired to a port without naming a contact is warned with the printed terminal.
+/// ポートにつないだ接点の警告も、印字した端子番号で書きます。
+#[test]
+fn the_port_warning_names_the_printed_terminal() {
+    let e = drawn(vec![coil(1, "2NO"), no(2, 60.0)]);
+    let mut diags = vec![crate::verify::Diagnostic {
+        severity: crate::verify::Severity::Warning,
+        code: crate::port::PORT_TO_PLAIN_PIN.into(),
+        message: "K1:1 は 39:U3 (GND) につながっています".into(),
+        sheet_id: sheet(&e),
+        entity_ids: vec![uid(2)],
+    }];
+    crate::device_function::name_terminals(e.project(), &mut diags);
+    assert_eq!(diags[0].message, "K1:13 は 39:U3 (GND) につながっています");
+}

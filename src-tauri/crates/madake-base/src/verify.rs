@@ -4888,7 +4888,7 @@ mod tests {
         assert_eq!(of_code(&diags, "wireno.net_has_two").len(), 1, "{diags:?}");
     }
 
-    pub(crate) const PIN_ON_WIRE: &str = "erc.pin_on_wire";
+    const PIN_ON_WIRE: &str = "erc.pin_on_wire";
 
     /// A wire drawn straight across a resistor pin is warned, naming the reference and the pin.
     /// 抵抗のピンの上を配線が通り抜けていると、参照記号とピン番号を挙げて警告します。

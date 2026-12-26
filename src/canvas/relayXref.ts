@@ -204,27 +204,42 @@ interface RelayTerminals {
   spare: { role: RelayRole; terminals: string }[];
 }
 
-/** コイルと接点が1台の機器にそろい、その機器が機能を持つときの接点表の端子。 */
+/**
+ * 接点の機器かコイルの機器が機能を持つときの接点表の端子。同じ参照記号の機器が2台以上あっても、
+ * 接点ごとに自分の機器の端子を書く。Rust側 relay_xref::relay_terminals と同一ルール。
+ */
 function relayTerminals(
   project: Project,
   coils: RelayFunction[],
   contacts: RelayFunction[],
   symbols: Map<string, SymbolInstance>,
 ): RelayTerminals | null {
-  const members = [...coils, ...contacts].map((f) => symbols.get(f.entityId)!);
-  const id = members[0]?.device;
-  const device = id ? project.devices?.[id] : undefined;
-  if (!device || !hasRelayFunctions(device) || members.some((s) => s.device !== id)) return null;
+  const deviceOf = (f: RelayFunction) => symbols.get(f.entityId)!.device;
+  const own = (f: RelayFunction): string[] => {
+    const id = deviceOf(f);
+    const device = id ? project.devices?.[id] : undefined;
+    return id && device && hasRelayFunctions(device) ? [id] : [];
+  };
+  const members = [...coils, ...contacts];
+  const ofCoils = coils.flatMap(own);
+  const ofContacts = contacts.flatMap(own);
+  // 機能を持つ接点が無ければ、コイルと接点が1台にそろうときだけ
+  const together = ofCoils.length > 0 && members.every((f) => deviceOf(f) === ofCoils[0]);
+  if (!ofContacts.length && !together) return null;
   const used = new Set<string>();
   const rows = new Map<string, string>();
   for (const c of contacts) {
     const inst = symbols.get(c.entityId)!;
-    if (inst.function) used.add(inst.function);
+    if (inst.device && inst.function) used.add(`${inst.device} ${inst.function}`);
     rows.set(c.entityId, contactTerminals(project.devices, inst) ?? CONTACT_UNUSED);
   }
-  const spare = (device.functions ?? [])
-    .filter((f) => !used.has(f.key) && ["contact_no", "contact_nc", "contact_co"].includes(f.kind))
-    .map((f) => ({ role: f.kind as RelayRole, terminals: functionText(f) }));
+  // 使っていない極。コイルを消してあれば、接点の機器のもの
+  const shown = [...new Set(ofCoils.length ? ofCoils : ofContacts)].sort();
+  const spare = shown.flatMap((id) =>
+    (project.devices![id].functions ?? [])
+      .filter((f) => !used.has(`${id} ${f.key}`) && ["contact_no", "contact_nc", "contact_co"].includes(f.kind))
+      .map((f) => ({ role: f.kind as RelayRole, terminals: functionText(f) })),
+  );
   return { contacts: rows, spare };
 }
 

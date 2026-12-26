@@ -573,6 +573,15 @@ describe("機器の機能を持つリレーの端子番号", () => {
     expect(rows(p)).toEqual([["23-24", true], ["13-14", true], ["31-32-34", false]]);
   });
 
+  // ja: 同じ参照記号の機器が分かれていても、接点表は接点ごとに自分の機器の端子を示す (図面の端子番号と同じ)
+  it("prints each contact's own terminals when one reference is shared by several devices", () => {
+    const p = templated([["relay_contact_no", "23-24"], ["relay_contact_no", null]]);
+    const contacts = Object.values(p.sheets[0].entities).filter((e) => e.kind === "symbol" && e.symbol_id === "relay_contact_no") as SymbolInstance[];
+    contacts[1].device = "d2";
+    p.devices!.d2 = { id: "d2", tag: { product: "K1" }, kind: "relay" } as unknown as NonNullable<Project["devices"]>[string];
+    expect(rows(p)).toEqual([["23-24", true], ["—", true], ["13-14", false], ["31-32-34", false]]);
+  });
+
   // ja: c接点の極をb接点として使うと、共通とb側の端子が出る
   it("shows the common and break terminals of a changeover pole used as a break contact", () => {
     const p = templated([["relay_contact_nc", "31-32-34"]]);

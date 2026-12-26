@@ -492,6 +492,7 @@ fn simulate_op(
         shorts: shorts.unwrap_or_default(),
         faults: Vec::new(),
         operated: operated.unwrap_or_default(),
+        ..Default::default()
     };
     let opts = madake_core::sim::options_for_case(project, Some(sheet.id), case_id, opts)?;
     let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &opts).map_err(|e| e.to_string())?;

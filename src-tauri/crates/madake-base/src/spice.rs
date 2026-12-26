@@ -196,6 +196,8 @@ pub struct DeckOptions {
     pub contacts: ContactMode,
     /// 操作した状態にする機器の参照記号。
     pub operated: Vec<String>,
+    /// 故障のピンの、図面に印字した端子番号 (シンボルのピン番号と違うものだけ)。文にだけ使う。
+    pub pin_names: BTreeMap<(EntityId, String), String>,
 }
 
 impl DeckOptions {
@@ -1135,6 +1137,10 @@ pub fn build_deck_with(
     }
 
     // 故障の短絡: 電線なら始点、ピンならそのピンの点を接地へ 1mΩ
+    let pin_name = |id: EntityId, pin: &str| match opts.pin_names.get(&(id, pin.trim().to_string())) {
+        Some(name) => name.clone(),
+        None => pin.trim().to_string(),
+    };
     for f in &opts.faults {
         let crate::model::SimFault::Short { target } = f else { continue };
         let found: Option<(EntityId, Point, String)> = match target {
@@ -1147,7 +1153,7 @@ pub fn build_deck_with(
                     pin_positions(s, d)
                         .into_iter()
                         .find(|(n, _)| n.trim() == pin.trim())
-                        .map(|(_, p)| (s.id, p, format!("{} ピン{}", s.reference, pin.trim())))
+                        .map(|(_, p)| (s.id, p, format!("{} ピン{}", s.reference, pin_name(s.id, pin))))
                 }),
                 _ => None,
             },
@@ -1155,7 +1161,7 @@ pub fn build_deck_with(
         let Some((entity_id, point, label)) = found else {
             let what = match target {
                 crate::model::FaultTarget::Wire { wire_id } => format!("電線 {wire_id}"),
-                crate::model::FaultTarget::Pin { entity_id, pin } => format!("部品 {entity_id} のピン{pin}"),
+                crate::model::FaultTarget::Pin { entity_id, pin } => format!("部品 {entity_id} のピン{}", pin_name(*entity_id, pin)),
             };
             warnings.push(format!("短絡の対象 ({what}) が見つかりません"));
             continue;

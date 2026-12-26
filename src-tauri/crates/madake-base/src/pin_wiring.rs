@@ -244,7 +244,7 @@ pub fn resolve_pin(
 }
 
 /// 図面と帳票に印字する番号。
-fn printed(pin: &PinInfo) -> &str {
+pub(crate) fn printed(pin: &PinInfo) -> &str {
     pin.terminal.as_deref().unwrap_or(&pin.number)
 }
 
@@ -352,7 +352,7 @@ pub fn plan_connection(
     }
     let pts = route(pa, a.pin.dir, pb, b.pin.dir, via);
     // ネットリストは線分上のどこにピンがあっても接続とみなすので、両端以外のピンを通る経路は断る
-    let crossed = pins_on_route(sheet, defs, &pts, &[&a, &b]);
+    let crossed = pins_on_route(devices, sheet, defs, &pts, &[&a, &b]);
     if !crossed.is_empty() {
         return Err(format!(
             "経路が別のピンの上を通るため、そのピンまでつながってしまいます: {}。viaで経由点を足して避ける",
@@ -364,6 +364,7 @@ pub fn plan_connection(
 
 /// 経路の線分上にあるピン (両端のピンと、それと同じ部品の同じ番号のピンは除く)。
 pub(crate) fn pins_on_route(
+    devices: &Devices,
     sheet: &Sheet,
     defs: &[SymbolDef],
     pts: &[Point],
@@ -392,7 +393,9 @@ pub(crate) fn pins_on_route(
                 } else {
                     s.reference.clone()
                 };
-                out.push(format!("{owner}.{}", pin.number));
+                let labels = crate::device_function::pin_labels(devices, s).unwrap_or_default();
+                let label = labels.iter().find(|(raw, _)| *raw == pin.number).map_or(&pin.number, |(_, label)| label);
+                out.push(format!("{owner}.{label}"));
             }
         }
     }

@@ -60,12 +60,12 @@ class NetlistRowsTest(unittest.TestCase):
         """A pin whose symbol has no designator is shown as "?:<pin>" so the row still reads.
         参照記号の無いシンボルのピンは「?:<ピン番号>」と表示され、行はそのまま読める。"""
         self.assertEqual(format_pins([{"reference": "", "pin": "1"}]), "?:1")
+        self.assertEqual(netlist_rows([]), [])
 
     def test_pins_show_the_terminal_number(self):
         """A pin with a terminal number is listed by that number instead of the symbol pin.
         端子番号のあるピンは、シンボルのピン番号ではなく端子番号で並べる。"""
         self.assertEqual(format_pins([{"reference": "K1", "pin": "1", "terminal": "13"}]), "K1:13")
-        self.assertEqual(netlist_rows([]), [])
 
 
 if __name__ == "__main__":

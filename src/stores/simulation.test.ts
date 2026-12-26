@@ -425,6 +425,22 @@ describe("simulation store", () => {
     expect(store.selectedCase?.name).toBe("Case 1");
   });
 
+  // ja: 接点の短絡のチップは、図面に印字した端子番号で示す
+  it("fault chips on a relay contact carry the terminal printed on the drawing", () => {
+    const doc = docWith(["w1"]);
+    (doc.project!.sheets[0].entities as Record<string, unknown>).k1 = {
+      kind: "symbol", id: "k1", symbol_id: "relay_contact_no", reference: "K1", device: "d1", function: "23-24",
+    };
+    doc.project!.devices = {
+      d1: { id: "d1", tag: { product: "K1" }, kind: "relay", functions: [{ key: "23-24", kind: "contact_no", terminals: ["23", "24"], origin: "derived" }] },
+    } as unknown as NonNullable<typeof doc.project>["devices"];
+    doc.project!.sim_cases = [{ id: "c1", name: "c", open_switches: [], overrides: {}, faults: [
+      { kind: "short", target: { entity_id: "k1", pin: "1" } } ] }];
+    const store = useSimulationStore();
+    store.caseId = "c1";
+    expect(store.conditions[0]).toMatchObject({ reference: "K1", pin: "23" });
+  });
+
   // ja: 故障のチップは、電線かどうか・参照記号・ピン番号を言語に依らない形で持つ
   it("fault chips carry the wire flag, reference and pin instead of translated text", () => {
     const doc = docWith(["w1"]);

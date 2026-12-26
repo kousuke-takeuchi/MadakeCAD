@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::geometry::Point;
 use crate::model::{Cable, CableCore, CableShield, CoreEnd, Entity, NetLabel, Sheet, Wire};
 use crate::device_function::Devices;
-use crate::pin_wiring::{find_parts, pins_on_route, resolve_pin, route, ResolvedPin, ROUTE_GRID};
+use crate::pin_wiring::{find_parts, pins_on_route, printed, resolve_pin, route, ResolvedPin, ROUTE_GRID};
 use crate::symbol::{PinDir, SymbolDef};
 
 /// 自動で置く分岐点を、ピンの並びの先からどれだけ離すか (mm)。
@@ -370,7 +370,7 @@ fn plan_side(
                     ));
                 }
                 let points = route(pin_at, r.pin.dir, end, opposite(r.pin.dir), &[]);
-                let crossed = pins_on_route(sheet, defs, &points, &[r]);
+                let crossed = pins_on_route(devices, sheet, defs, &points, &[r]);
                 if !crossed.is_empty() {
                     return Err(format!(
                         "{name} 側の芯 {core} の配線が別のピンの上を通ります: {}。breakout_at をずらす",
@@ -406,8 +406,8 @@ fn plan_side(
 fn pin_label(r: &ResolvedPin, index: Option<u32>) -> String {
     let owner = if r.reference.is_empty() { r.entity_id.to_string() } else { r.reference.clone() };
     match index {
-        Some(n) => format!("{owner}.{}#{n}", r.pin.number),
-        None => format!("{owner}.{}", r.pin.number),
+        Some(n) => format!("{owner}.{}#{n}", printed(&r.pin)),
+        None => format!("{owner}.{}", printed(&r.pin)),
     }
 }
 
