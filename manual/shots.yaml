@@ -546,6 +546,18 @@ shots:
     marks:
       - {css: ".main-row > aside.panel .prow", has_text: "品番 (自動)", n: 2}
 
+  - id: parts-wire-table
+    role: none
+    url: /
+    page: how-to/parts/wire-parts
+    steps:
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "電線品番表...", within: ".ribbon-body"}}
+    marks:
+      - {role: "button", name: "行を追加", within: ".dialog", n: 2}
+      - {css: ".dialog .egrid", n: 3}
+      - {role: "button", name: "保存", within: ".dialog", n: 4}
+
   # ---- plc ----
   - id: plc-picker-parts
     role: none

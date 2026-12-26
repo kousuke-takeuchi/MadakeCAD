@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5558仕様項目**。
+全6領域・**5602仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1305,6 +1305,9 @@
 
 - 新規DBを開くとスキーマ作成とサンプル投入が一度だけ行われ、開き直しても再投入されない。 <sub>`open_creates_schema_and_seeds_samples_once`</sub>
 - 部品は登録・型番キーでの更新・取得ができ、名称の部分一致やカテゴリ完全一致で検索できる。 <sub>`upsert_get_and_search`</sub>
+- 3Dモデルの登録は、その部品の3Dモデルのパスだけを変え、ほかの項目は変えません。 <sub>`setting_the_3d_model_changes_nothing_else`</sub>
+- 空のパスを保存すると、3Dモデルの登録が解除されます。 <sub>`an_empty_path_unregisters_the_3d_model`</sub>
+- 部品DBにない型番には3Dモデルを登録できず、部品も追加されません。 <sub>`a_3d_model_needs_a_registered_part_number`</sub>
 - 電線品番は登録でき、線色+線径の完全一致で引き当てられる。 <sub>`wire_parts_crud_and_lookup`</sub>
 - 旧スキーマv1のDBは開いた時点でv2へ移行され、既存データを保持したままspice_model列が使えるようになる。 <sub>`v1_database_migrates_to_v2_preserving_data`</sub>
 - 旧スキーマv2のDBは開いた時点でv3へ移行され、既存データを保持したままcontact_config列が使えるようになる。 <sub>`v2_database_migrates_to_v3_preserving_data`</sub>
@@ -2842,6 +2845,7 @@
 - CSVの取り込みはCommandエンジンを通して表全体を置き換え、undo一発で元の表に戻る。 <sub>`importing_a_csv_replaces_the_table_and_undo_restores_it`</sub>
 - 読めないCSVを取り込もうとしても、表は元のままである。 <sub>`a_csv_that_cannot_be_read_leaves_the_table_unchanged`</sub>
 - 先頭にBOMが付くExcelの電線品番表CSVも、BOMが無いCSVと同じように読み込まれる。 <sub>`a_csv_starting_with_a_byte_order_mark_is_read_like_any_other`</sub>
+- プロジェクトに未保存の行の一覧も、プロジェクトの表と同じ列のCSVに書き出せる。 <sub>`rows_that_are_not_in_a_project_are_written_as_the_same_csv`</sub>
 
 ### xref
 
@@ -3032,6 +3036,7 @@
 - include_reports を省くと一括PDFに全部の帳票が付き、空の配列にすると帳票は付かない。 <sub>`export_pdf_book_attaches_every_report_unless_told_otherwise`</sub>
 - POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
+- RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。 <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 
 ### 回路マクロ (REST)
 
@@ -3173,6 +3178,9 @@
 - 一括実行の最後のコマンドが拒否されると何も適用されない。図面は手つかずで、返答は適用0件と伝える。 <sub>`a_refused_batch_applies_nothing`</sub>
 - 電線品番表のCSVを投げるとプロジェクトの線色+線径の表が埋まり、品番を持たないワイヤでも電線リストに品番が出る。 <sub>`importing_a_wire_part_csv_fills_the_part_number_column_of_the_wire_list`</sub>
 - 読めないCSVは400で拒否され、表は元のままになる。 <sub>`a_malformed_wire_part_csv_is_refused_and_changes_nothing`</sub>
+- 電線品番表のCSVを適用せずに読むと行の一覧が返り、プロジェクトの表と履歴は変わらない。 <sub>`parsing_a_wire_part_csv_returns_the_rows_without_changing_the_project`</sub>
+- 読めないCSVは400で拒否され、理由に行番号が入る。 <sub>`parsing_a_malformed_wire_part_csv_reports_the_line`</sub>
+- 電線品番表の書き出しは、保存済みの表ではなく送った行をExcelで開けるCSVに書き、プロジェクトは変更しない。 <sub>`exporting_wire_parts_writes_the_rows_that_were_sent`</sub>
 
 
 ## AIアシスタント (madake-agent)
@@ -4642,6 +4650,21 @@
 - ワイヤの英語の色名と表の日本語の色名は同じ電線を指す <sub>`wirePartNo`</sub>
 - 線色が空・線径が0のワイヤは引き当てない <sub>`wirePartNo`</sub>
 - 同じ線色+線径の行が2つあるときは先に書いた行が勝つ <sub>`wirePartNo`</sub>
+- ダイアログはプロジェクトの電線品番表を下書きに複製して開き、下書きの編集はプロジェクトを変えない <sub>`wire part table dialog store`</sub>
+- 変更して保存すると、表全体を置き換えるコマンドを1回だけ送って閉じる <sub>`wire part table dialog store`</sub>
+- 内容を変えずに保存すると、コマンドを送らずに閉じる <sub>`wire part table dialog store`</sub>
+- すべての行を削除して保存すると、空の表を送る <sub>`wire part table dialog store`</sub>
+- キャンセルすると変更を破棄し、コマンドを送らない <sub>`wire part table dialog store`</sub>
+- 保存に失敗したら開いたままにして、失敗の理由を持つ <sub>`wire part table dialog store`</sub>
+- 空の線色、0以下や数値でない線径、空の電線品番を行と欄ごとに誤りにする <sub>`wire part table dialog store`</sub>
+- 誤りがあるあいだは保存もCSVの書き出しもしない <sub>`wire part table dialog store`</sub>
+- 色名の言語、前後の空白、大文字小文字だけが違う同じ線径の行は、先の行を指す重複の警告にする <sub>`wire part table dialog store`</sub>
+- 「図面で使用」は、同じ線色と線径の配線が図面にある行に付き、重複する行は先の行だけに付く <sub>`wire part table dialog store`</sub>
+- CSVを読み込むと表の内容が置き換わり、行数を知らせる。コマンドは保存まで送らない <sub>`wire part table dialog store`</sub>
+- 読めないCSVは表を変えず、接頭辞を除いた行番号つきの理由を持つ <sub>`wire part table dialog store`</sub>
+- 表を編集すると、読み込みの知らせを消す <sub>`wire part table dialog store`</sub>
+- CSVの書き出しは、保存していない変更を含む表示中の行を渡す <sub>`wire part table dialog store`</sub>
+- 線色の一覧との照合は、色名の言語、空白、大文字小文字の違いを無視し、一覧に無い色名はどれにも当たらない <sub>`wire part table dialog store`</sub>
 
 ### wireStyle
 
@@ -4813,6 +4836,30 @@
 - 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
 - テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
 - 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
+
+### partModel
+
+- 受け付ける拡張子は、FreeCADアドオンが挿入できる拡張子と同じ <sub>`3D model path of a part`</sub>
+- 対応する形式の絶対パスは、拡張子の大文字と小文字に関係なく受け付ける <sub>`3D model path of a part`</sub>
+- 空欄は誤りにしない (登録の解除に使う) <sub>`3D model path of a part`</sub>
+- STLのような対応していない形式は誤りにする <sub>`3D model path of a part`</sub>
+- フォルダの先頭から書いていないパスは誤りにする <sub>`3D model path of a part`</sub>
+- 行に表示するファイル名は、区切りが / でも \ でもパスの最後の部分 <sub>`3D model path of a part`</sub>
+- 型番が部品DBにあれば、行はその3Dモデルのパスを持つ <sub>`3D model of a part`</sub>
+- 部品DBにない型番は、登録なしの行になる <sub>`3D model of a part`</sub>
+- 型番が空なら行はない <sub>`3D model of a part`</sub>
+- 部品DBを読めないときは行を出さない <sub>`3D model of a part`</sub>
+- 読んでいる間に選択が変わったら、古い読み込みの結果は捨てる <sub>`3D model of a part`</sub>
+- 登録したファイルがないときは、行に見つからない印が付く <sub>`3D model of a part`</sub>
+- ダイアログは登録済みのパスを入れて開き、変更するまで保存できない <sub>`3D model of a part`</sub>
+- 未登録の型番で欄が空のままなら保存できない <sub>`3D model of a part`</sub>
+- 部品DBにない型番ではダイアログを開かない <sub>`3D model of a part`</sub>
+- 対応していない形式のパスは保存できない <sub>`3D model of a part`</sub>
+- ファイルがないパスは注意を出すが、保存はできる <sub>`3D model of a part`</sub>
+- 保存すると前後の空白を除いたパスを書き込み、ダイアログを閉じて行を読み直す <sub>`3D model of a part`</sub>
+- クリアして保存すると登録を解除する <sub>`3D model of a part`</sub>
+- キャンセルすると何も書き込まない <sub>`3D model of a part`</sub>
+- 保存に失敗したら、ダイアログを開いたまま誤りを保持する <sub>`3D model of a part`</sub>
 
 ### partRating
 
