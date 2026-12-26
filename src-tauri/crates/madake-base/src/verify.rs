@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::contact_short::{connected, split_shorts, Closes, Contact, Edge};
 use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
-use crate::netlist::{extract_netlist, on_wire, pin_positions, Net, CONNECT_EPS};
+use crate::netlist::{on_wire, pin_positions, same_point as near, sheet_netlist, Net, SheetNetlist};
 use crate::rating::{ampacity, parse_quantity, rating_issues, unchecked_message, Unit, AMPACITY_SHORT};
 use crate::spice::{is_fuse, load_current, potential_groups, ContactMode, DeckOptions, SpiceDeck, SpiceError};
 use crate::symbol::{ContactKind, ContactPosition, SimRole, SymbolDef};
@@ -88,7 +88,7 @@ fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Pat
             assumptions: Vec::new(),
         };
     }
-    report_scoped(sheet, symbols, &extract_netlist(sheet, symbols), exe, Scope::Sheet)
+    report_scoped(sheet, symbols, &sheet_netlist(sheet, symbols, true), exe, Scope::Sheet)
 }
 
 /// 検証する範囲。
@@ -100,14 +100,15 @@ enum Scope {
     Project,
 }
 
-/// `nets` は `sheet` のネットリスト (接点の状態によらないので、c接点の両側の計算で使い回す)。
+/// `netlist` は `sheet` のネットリスト (接点の状態によらないので、c接点の両側の計算で使い回す)。
 fn report_scoped(
     sheet: &Sheet,
     symbols: &[SymbolDef],
-    nets: &[Net],
+    netlist: &SheetNetlist,
     exe: Option<&std::path::Path>,
     scope: Scope,
 ) -> VerifyReport {
+    let nets = &netlist.nets;
     // ngspiceがあるときは、接点を閉じて電源が短絡する回路を、同時に閉じない組に分けて計算する (近似計算には短絡がない)
     let plan = |changeover| match exe {
         Some(_) => plan_contacts(sheet, symbols, changeover),
@@ -149,7 +150,7 @@ fn report_scoped(
     let electrical = found.into_iter().map(|f| f.diagnostic);
     let mut diagnostics = match scope {
         Scope::Sheet => {
-            let mut all = erc(sheet, symbols, nets);
+            let mut all = erc(sheet, symbols, netlist, &connected_pins(nets));
             all.extend(electrical);
             // 多芯ケーブルの芯数超過 (M4 §5)
             all.extend(crate::cable::check_cables(sheet));
@@ -332,7 +333,11 @@ pub fn verify_project_report(project: &crate::model::Project) -> VerifyReport {
 fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::Path>) -> VerifyReport {
     let mut diags = Vec::new();
     // 盤レイアウトと整えバリアントを除く、回路図シートのネットリスト (電気検証でも使う)
-    let mut schematic: Vec<SheetNets> = Vec::new();
+    let schematic: Vec<SheetNets> =
+        project.sheets.iter().filter(|s| !s.is_panel() && !s.is_variant()).map(SheetNets::new).collect();
+    let joined = joined_nets(&schematic);
+    let connected = connected_pins(&joined);
+    let mut own_nets = schematic.iter();
     for sheet in project.sheets.iter().filter(|s| !s.is_panel()) {
         let found = if sheet.is_variant() {
             // 計算についての通知は、プロジェクト全体の分だけを出す
@@ -344,11 +349,10 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
             });
             found
         } else {
-            let own = SheetNets::new(sheet);
-            let mut found = erc(sheet, &own.defs, &own.nets);
+            let own = own_nets.next().expect("回路図シートごとに1つある");
+            let mut found = erc(sheet, &own.defs, &own.netlist, &connected);
             found.extend(crate::cable::check_cables(sheet));
             found.extend(crate::port::check_ports(sheet));
-            schematic.push(own);
             found
         };
         // ラベル競合・接点の極の重なりは、シート単位ではなくプロジェクト全体で評価し直す
@@ -396,7 +400,7 @@ fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> Ve
         };
     };
     let (merged, defs, owner) = merged_sheet(sheets);
-    let nets = joined_nets(sheets);
+    let nets = SheetNetlist { nets: joined_nets(sheets), ..Default::default() };
     let mut report = report_scoped(&merged, &defs, &nets, exe, Scope::Project);
     for d in &mut report.diagnostics {
         d.sheet_id = d.entity_ids.first().and_then(|id| owner.get(id)).copied().unwrap_or(first.sheet.id);
@@ -408,16 +412,14 @@ fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> Ve
 struct SheetNets<'a> {
     sheet: &'a Sheet,
     defs: Vec<SymbolDef>,
-    nets: Vec<Net>,
-    netlist: crate::netlist::SheetNetlist,
+    netlist: SheetNetlist,
 }
 
 impl<'a> SheetNets<'a> {
     fn new(sheet: &'a Sheet) -> Self {
         let defs = crate::symbol::sheet_symbol_defs(sheet);
-        let netlist = crate::netlist::sheet_netlist(sheet, &defs, true);
-        let nets = netlist.nets.clone();
-        Self { sheet, defs, nets, netlist }
+        let netlist = sheet_netlist(sheet, &defs, true);
+        Self { sheet, defs, netlist }
     }
 }
 
@@ -1820,12 +1822,20 @@ fn electrical(
     found
 }
 
-fn near(a: &Point, b: &Point) -> bool {
-    a.distance_to(b) < CONNECT_EPS
+/// ネットに属する (シンボルid, ピン番号) の集合。端子台は左右どちらかが繋がれば接続扱い。
+fn connected_pins(nets: &[Net]) -> BTreeSet<(EntityId, &str)> {
+    nets.iter().flat_map(|n| n.pins.iter().map(|p| (p.entity_id, p.pin.as_str()))).collect()
 }
 
-/// 図面の規則の検査 (ERC)。`nets` は `sheet` のネットリスト。
-fn erc(sheet: &Sheet, symbols: &[SymbolDef], nets: &[Net]) -> Vec<Diagnostic> {
+/// 図面の規則の検査 (ERC)。`netlist` は `sheet` のネットリスト、`connected` は接続済みの端子
+/// (プロジェクトの検証では、ラベルで別のシートとつながる端子も入る)。
+fn erc(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    netlist: &SheetNetlist,
+    connected: &BTreeSet<(EntityId, &str)>,
+) -> Vec<Diagnostic> {
+    let nets = &netlist.nets;
     let defs = crate::symbol::DefIndex::new(symbols);
     let mut diags = Vec::new();
     let diag = |severity: Severity, code: &str, message: String, ids: Vec<EntityId>| Diagnostic {
@@ -1835,12 +1845,6 @@ fn erc(sheet: &Sheet, symbols: &[SymbolDef], nets: &[Net]) -> Vec<Diagnostic> {
         sheet_id: sheet.id,
         entity_ids: ids,
     };
-
-    // ネットに属する (シンボルid, ピン番号) の集合。端子台は左右どちらかが繋がれば接続扱い
-    let connected: BTreeSet<(EntityId, &str)> = nets
-        .iter()
-        .flat_map(|n| n.pins.iter().map(|p| (p.entity_id, p.pin.as_str())))
-        .collect();
 
     // 同じコネクタ (参照記号) の同じ極の接点が別々のネットにある: ネットリストの J7:2 がどこを指すか決まらない。
     // 同じネットに同じ極を2回描くのは同じ接点を2回描いただけなので指摘しない。
@@ -2080,46 +2084,18 @@ fn erc(sheet: &Sheet, symbols: &[SymbolDef], nets: &[Net]) -> Vec<Diagnostic> {
         ));
     }
 
-    // 1ネット上の異名ネットラベル(異電位ネットの直結の代表例)
-    for net in nets {
-        let net_wires: Vec<&crate::model::Wire> = net
-            .wire_ids
-            .iter()
-            .filter_map(|id| match sheet.entities.get(id) {
-                Some(Entity::Wire(w)) => Some(w),
-                _ => None,
-            })
-            .collect();
-        let mut names: BTreeSet<String> = BTreeSet::new();
-        let mut label_ids = Vec::new();
-        for e in sheet.entities.values() {
-            if let Entity::NetLabel(l) = e {
-                if net_wires.iter().any(|w| on_wire(w, &l.at)) {
-                    names.insert(l.name.clone());
-                    label_ids.push(l.id);
-                }
-            }
-        }
-        // ネット名を持つシンボル (接地の印など) のピンも、その名前のラベルとして数える
-        for (id, name) in crate::netlist::symbol_net_names(sheet, symbols, net) {
-            names.insert(name);
-            if !label_ids.contains(&id) {
-                label_ids.push(id);
-            }
-        }
-        // ポートの接点のネットは、シートを跨ぐときと同じ名前 (「L.接点」) で比べる
-        if !net.contact_labels.is_empty() {
-            names = net.contact_labels.iter().cloned().collect();
-        }
-        if names.len() >= 2 {
+    // 1ネット上の異名ネットラベル(異電位ネットの直結の代表例)。ピンの上のラベルと、ネット名を持つシンボル
+    // (接地の印など) も数え、ポートの接点のネットはシートを跨ぐときと同じ名前 (「L.接点」) で比べる
+    for tag in &netlist.names {
+        if tag.names.len() >= 2 {
             diags.push(diag(
                 Severity::Error,
                 LABEL_CONFLICT,
                 format!(
                     "1つのネットに異なるネットラベルが混在しています: {}",
-                    names.into_iter().collect::<Vec<_>>().join(", ")
+                    tag.names.iter().cloned().collect::<Vec<_>>().join(", ")
                 ),
-                label_ids,
+                tag.label_ids.iter().copied().collect(),
             ));
         }
     }
@@ -2160,6 +2136,7 @@ mod tests {
     use super::*;
     use crate::geometry::Point;
     use crate::model::*;
+    use crate::netlist::extract_netlist;
     use crate::symbol::sheet_symbol_defs;
     use uuid::Uuid;
 

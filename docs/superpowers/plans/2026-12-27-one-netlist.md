@@ -13,6 +13,8 @@ Spec: `docs/superpowers/specs/2026-12-25-connection-model-design.md`, "Staged ro
 - `netlist::join_sheets` is the only join across sheets. `extract_netlist_project`, `flat_nets` (electrical check) and the wire list use it.
 - Per-sheet netlists are the sheet members of the project netlist.
 - "On this terminal": `on_wire` for wires, `same_point` for points, `CoreEnd` assignment for run cable cores.
+- Terminals that only share a label join too, on one sheet or across sheets, when there are two or more of them and at least one belongs to a device. A lone label and power marks without a device form no net.
+- The project check takes "connected" from the project netlist, so a terminal joined by a label to another sheet is not reported as unconnected.
 - `conn::end_ref` is the one place that names the terminal of an end (stage 2 and device stage 3 replace it).
 
 ## Left for stage 2

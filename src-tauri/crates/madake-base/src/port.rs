@@ -75,20 +75,20 @@ pub fn port_label_diagnostics(project: &Project) -> Vec<Diagnostic> {
     for sheet in &project.sheets {
         let defs = sheet_symbol_defs(sheet);
         let netlist = crate::netlist::sheet_netlist(sheet, &defs, true);
-        for (net, tag) in netlist.nets.into_iter().zip(netlist.names) {
+        for (net, tag) in netlist.named() {
             if net.contact.is_some() || !net.contact_labels.is_empty() {
                 continue;
             }
-            let (label_ids, names) = (tag.label_ids, tag.names);
-            for name in names {
-                let Some(on) = port_sheets.get(&name) else { continue };
+            for name in &tag.names {
+                let Some(on) = port_sheets.get(name) else { continue };
                 if on.iter().all(|s| *s == sheet.id) {
                     continue;
                 }
-                let ids: Vec<_> = label_ids
+                let ids: Vec<_> = tag
+                    .label_ids
                     .iter()
                     .copied()
-                    .filter(|id| matches!(sheet.entities.get(id), Some(crate::model::Entity::NetLabel(l)) if l.name.trim() == name))
+                    .filter(|id| matches!(sheet.entities.get(id), Some(crate::model::Entity::NetLabel(l)) if l.name.trim() == name.as_str()))
                     .collect();
                 out.push(Diagnostic {
                     severity: Severity::Warning,
