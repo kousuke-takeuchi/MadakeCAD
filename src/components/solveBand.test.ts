@@ -91,6 +91,49 @@ describe("verification status band", () => {
     expect(band()).toEqual({ kind: "ok", titleKey: "verification.band.passed", textKey: "verification.band.ranAt", params });
     expect(band({ passed: false })).toEqual({ kind: "ok", titleKey: "verification.band.solved", textKey: "verification.band.ranAt", params });
   });
+
+  const failed = (cause: "deck" | "solver") => ({ state: "failed" as const, reason: "理由", cause });
+  const checks = { drawing: 41, electrical: 6 };
+
+  // ja: 一部の回路だけを近似計算にしたときは、全部を近似計算したとは書かず、本体の理由を出す。
+  it("shows the backend reason alone when only some circuits were approximated", () => {
+    expect(band({ solve: failed("deck"), partial: true, passed: false })).toEqual({ kind: "err", titleKey: "verification.band.solveFailed", text: "理由" });
+  });
+
+  // ja: 回路を組み立てられなかったときは、理由と、近似計算で判定していることを出す。
+  it("gives the reason and says the values are approximate when no circuit could be built", () => {
+    expect(band({ solve: failed("deck"), partial: false, passed: false })).toEqual({
+      kind: "err",
+      titleKey: "verification.band.solveFailed",
+      textKey: "verification.band.deckFailed",
+      params: { reason: "理由" },
+    });
+  });
+
+  // ja: 合格の帯には、実行した時刻、検査の項目数、未評価が0件であることを出す。
+  it("shows the number of checks and no unevaluated items when passed", () => {
+    expect(band({ checks })).toEqual({
+      kind: "ok",
+      titleKey: "verification.band.passed",
+      textKey: "verification.band.passedChecks",
+      params: { time: "01-05 09:07", drawing: 41, electrical: 6 },
+    });
+  });
+
+  // ja: 指摘があるときも、実行した時刻と検査の項目数を出す。
+  it("shows the number of checks when something was found", () => {
+    expect(band({ checks, passed: false })?.textKey).toBe("verification.band.ranAtChecks");
+  });
+
+  // ja: 計算の対象が無い合格では、図面の検査の項目数だけを出す。
+  it("counts only the drawing checks when there is nothing to calculate", () => {
+    expect(band({ checks, solve: { state: "not_run", reason: "r", cause: "no_source" } })).toEqual({
+      kind: "ok",
+      titleKey: "verification.band.passed",
+      textKey: "verification.band.nothingToSolveChecks",
+      params: { time: "01-05 09:07", drawing: 41 },
+    });
+  });
 });
 
 describe("simulation status band", () => {

@@ -1,7 +1,7 @@
 // 下部パネル (検証結果・シミュレーション) の「計算状態の帯」に何を出すかを決める純ロジック。
 // 文章はi18nのキーで返し、バックエンドや例外の文はそのまま text に入れる。
 
-import type { SolveStatus } from "../ipc";
+import type { CheckCounts, SolveStatus } from "../ipc";
 
 export type SolveBandKind = "ok" | "err" | "off";
 
@@ -31,6 +31,10 @@ export interface VerificationBandState {
   passed: boolean;
   counts: { error: number; warning: number };
   ranAt: Date | null;
+  /** 検査の項目数。 */
+  checks?: CheckCounts | null;
+  /** 一部の回路だけを近似計算で判定したか。 */
+  partial?: boolean;
 }
 
 export function verificationBand(s: VerificationBandState): SolveBandState | null {
@@ -47,6 +51,11 @@ export function verificationBand(s: VerificationBandState): SolveBandState | nul
   }
   const solve = s.solve;
   if (solve.state === "failed") {
+    // 一部だけの近似は、全部を近似したと書かない。本体の理由がそのまま範囲を述べる
+    if (s.partial) return { kind: "err", titleKey: "verification.band.solveFailed", text: solve.reason };
+    if (solve.cause === "deck") {
+      return { kind: "err", titleKey: "verification.band.solveFailed", textKey: "verification.band.deckFailed", params: { reason: solve.reason } };
+    }
     return { kind: "err", titleKey: "verification.band.solveFailed", textKey: "verification.band.approxFallback", detail: solve.reason };
   }
   if (solve.state === "not_run") {
@@ -54,9 +63,16 @@ export function verificationBand(s: VerificationBandState): SolveBandState | nul
       return { kind: "off", titleKey: "verification.band.approxTitle", textKey: "verification.band.noSolver" };
     }
     if (!s.passed) return { kind: "off", titleKey: "verification.band.notEvaluated", text: solve.reason };
+    if (s.checks?.drawing) {
+      return { kind: "ok", titleKey: "verification.band.passed", textKey: "verification.band.nothingToSolveChecks", params: { time, drawing: s.checks.drawing } };
+    }
     return { kind: "ok", titleKey: "verification.band.passed", textKey: "verification.band.nothingToSolve", params: { time } };
   }
   const titleKey = s.passed ? "verification.band.passed" : "verification.band.solved";
+  if (s.checks?.drawing) {
+    const textKey = s.passed ? "verification.band.passedChecks" : "verification.band.ranAtChecks";
+    return { kind: "ok", titleKey, textKey, params: { time, ...s.checks } };
+  }
   return { kind: "ok", titleKey, textKey: "verification.band.ranAt", params: { time } };
 }
 

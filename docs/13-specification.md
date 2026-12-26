@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5743 specification clauses** across 6 areas.
+**5770 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1338,6 +1338,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A changeover contact is named because its make side is open in the drawing. <sub>`a_changeover_at_rest_is_named`</sub>
 - Up to twenty open contacts are named, and the rest are given as a number. <sub>`many_open_contacts_are_shortened`</sub>
 - When the only source names a pin that does not exist, the simulation error names the device and the pin. <sub>`a_source_with_a_missing_pin_is_named_in_the_simulation_error`</sub>
+- Each source, fuse and load gets one result with its voltage, current and the rating it was compared with. <sub>`each_rated_device_has_voltage_current_and_rating`</sub>
+- A load whose current is unknown has no current value and is not judged. <sub>`a_load_without_current_has_no_current_value_and_is_not_judged`</sub>
+- A device with no rating to compare with is not judged. <sub>`a_device_without_a_rating_is_not_judged`</sub>
+- A rated device that is not wired has no values and is not judged. <sub>`an_unwired_device_has_no_values`</sub>
 - Two terminals joined only by a terminal block jumper carry the current to the lamp behind them. <sub>`a_terminal_jumper_carries_current`</sub>
 - A lamp fed only through a core of a run cable lights: the supply voltage reaches it. <sub>`a_run_cable_core_feeds_a_lamp`</sub>
 - A cable with a length and a wire size drops voltage by its copper resistance (100 m of 0.75 sq at 2 A drops about 4.67 V). <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
@@ -2190,6 +2194,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A supply valued AC100V/DC24V or AC100-240V/DC24V 5A is calculated at 24 V, and one with only a part number is not calculated. <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
 - A fuse without any rating is listed as not judged instead of being passed over. <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - A converter without an output voltage does not stop the calculation of the rest, and its missing input current is told. <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
+- Every drawing and electrical check code is counted once, so the number shown in the result matches the checks. <sub>`every_check_code_is_counted_once`</sub>
+- The report tells how many kinds of checks were made, with more drawing checks for the whole project than for one sheet. <sub>`the_report_counts_the_checks`</sub>
 
 ### wire_legend
 
@@ -5051,6 +5057,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - has the restore group on the Home tab <sub>`ribbon and settings`</sub>
 - offers autosave on/off and the interval in the general settings, with no .bak switch <sub>`ribbon and settings`</sub>
 
+### resultTables
+
+- shows the sheet number and the zone of the target <sub>`sheet and zone of a finding`</sub>
+- uses the top left end of a wire <sub>`sheet and zone of a finding`</sub>
+- lists different places once each and shortens a long list <sub>`sheet and zone of a finding`</sub>
+- has no place without a target <sub>`sheet and zone of a finding`</sub>
+- keeps the findings of the chosen sheet and those with a target on it <sub>`sheet and zone of a finding`</sub>
+- marks a part within the rating it was compared with <sub>`simulation result of each part`</sub>
+- marks a part over its rating and keeps the finding <sub>`simulation result of each part`</sub>
+- never shows a part that was not judged as within its rating <sub>`simulation result of each part`</sub>
+- marks a part with a not judged finding as not judged <sub>`simulation result of each part`</sub>
+- marks a part with an unreadable value as an error <sub>`simulation result of each part`</sub>
+- adds a row for each wire finding after the parts <sub>`simulation result of each part`</sub>
+- keeps the unstable contact finding on its own row <sub>`simulation result of each part`</sub>
+- shows the findings alone when the backend sends no part results <sub>`simulation result of each part`</sub>
+
 ### ribbonCleanup
 
 - offers a button that opens the user macro folder in the library group of the Manage tab <sub>`ribbon`</sub>
@@ -5098,6 +5120,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows no problems when there is nothing to calculate and nothing was found <sub>`verification status band`</sub>
 - shows not evaluated with the reason when there is nothing to calculate but something was found <sub>`verification status band`</sub>
 - shows no problems when solved and passed, and solved otherwise <sub>`verification status band`</sub>
+- shows the backend reason alone when only some circuits were approximated <sub>`verification status band`</sub>
+- gives the reason and says the values are approximate when no circuit could be built <sub>`verification status band`</sub>
+- shows the number of checks and no unevaluated items when passed <sub>`verification status band`</sub>
+- shows the number of checks when something was found <sub>`verification status band`</sub>
+- counts only the drawing checks when there is nothing to calculate <sub>`verification status band`</sub>
 - shows no band before the first run <sub>`simulation status band`</sub>
 - shows a red band with the message when the calculation failed <sub>`simulation status band`</sub>
 - shows not run after the drawing changed <sub>`simulation status band`</sub>
@@ -6115,6 +6142,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### verification
 
 - run fetches the findings, opens the panel, and counts errors, warnings, info and not evaluated <sub>`verification store`</sub>
+- keeps the number of checks and whether the result is partly approximate <sub>`verification store`</sub>
+- switches the sheet filter without checking again when all sheets were checked <sub>`verification store`</sub>
+- checks all sheets before showing another sheet after a one sheet check <sub>`verification store`</sub>
 - counts a finding of unknown severity under info <sub>`verification store`</sub>
 - keeps the assumption, solve failure and approximation notices out of the rows and counts <sub>`verification store`</sub>
 - passes when solved with no findings, or with info findings only <sub>`verification store`</sub>

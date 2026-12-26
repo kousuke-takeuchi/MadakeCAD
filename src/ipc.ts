@@ -820,6 +820,16 @@ export interface VerifyReport {
   diagnostics: Diagnostic[];
   solve: SolveStatus;
   assumptions: string[];
+  /** 検査の項目数 (古い版のアプリ本体は返さない)。 */
+  checks?: CheckCounts;
+  /** 一部の回路だけを近似計算で判定したか。 */
+  partial?: boolean;
+}
+
+/** 検証で行った検査の項目数。 */
+export interface CheckCounts {
+  drawing: number;
+  electrical: number;
 }
 
 /** DC動作点シミュレーションの結果。 */
@@ -842,6 +852,20 @@ export interface SimOpResult {
   findings?: SimFinding[];
   /** 電線・部品ごとの負荷 (電線が先)。 */
   loads?: EntityLoad[];
+  /** 電源・変換器・ヒューズ・負荷などの部品ごとの電圧・電流・定格 (古い版のアプリ本体は返さない)。 */
+  devices?: SimDevice[];
+}
+
+/** シミュレーションの部品1つの結果。unjudged は定格を判定していない理由。 */
+export interface SimDevice {
+  entity_id: string;
+  reference: string;
+  symbol_id: string;
+  volts: number | null;
+  amps: number | null;
+  rating: number | null;
+  rating_unit: "A" | "V" | null;
+  unjudged: "no_current" | "no_rating" | "not_in_circuit" | null;
 }
 
 /** シミュレーションの定格超過1件。value は測った値、limit は比べた限度 (A または V)。 */

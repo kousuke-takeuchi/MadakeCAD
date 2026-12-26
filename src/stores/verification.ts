@@ -1,7 +1,7 @@
 // 検証結果ストア (spec §3.5)。検証はRust側の純関数で、ここは結果の保持とパネル状態のみ。
 
 import { defineStore } from "pinia";
-import { ipc, type Diagnostic, type SolveStatus } from "../ipc";
+import { ipc, type CheckCounts, type Diagnostic, type SolveStatus } from "../ipc";
 import { countClasses, type FindingClass } from "./severity";
 import { useDocumentStore } from "./document";
 
@@ -13,6 +13,11 @@ interface VerificationState {
   /** 電気の計算の状態 (null = 結果なし)。 */
   solve: SolveStatus | null;
   assumptions: string[];
+  checks: CheckCounts | null;
+  /** 一部の回路だけを近似計算で判定したか。 */
+  partial: boolean;
+  /** 一覧に出すシート (null = すべて)。 */
+  sheetFilter: string | null;
   ranAt: Date | null;
   /** 検証を始めたときの文書の revision (今と違えば結果は古い)。 */
   resultRevision: number | null;
@@ -28,6 +33,9 @@ export const useVerificationStore = defineStore("verification", {
     diagnostics: [],
     solve: null,
     assumptions: [],
+    checks: null,
+    partial: false,
+    sheetFilter: null,
     ranAt: null,
     resultRevision: null,
     sheetId: null,
@@ -68,6 +76,11 @@ export const useVerificationStore = defineStore("verification", {
         this.diagnostics = report.diagnostics.filter((d) => !BAND_CODES.has(d.code));
         this.solve = report.solve;
         this.assumptions = report.assumptions;
+        this.checks = report.checks ?? null;
+        this.partial = report.partial ?? false;
+        // 1シートの検証ではそのシートを、全シートの検証では今の絞り込み (消えたシートは解除) を使う
+        const known = useDocumentStore().project?.sheets.some((s) => s.id === this.sheetFilter);
+        this.sheetFilter = sheetId ?? (known ? this.sheetFilter : null);
         this.ranAt = new Date();
         this.resultRevision = report.revision ?? revisionAtStart;
         this.sheetId = sheetId;
@@ -76,6 +89,8 @@ export const useVerificationStore = defineStore("verification", {
         this.diagnostics = [];
         this.solve = null;
         this.assumptions = [];
+        this.checks = null;
+        this.partial = false;
         this.ranAt = null;
         this.resultRevision = null;
         this.sheetId = sheetId;
@@ -84,6 +99,11 @@ export const useVerificationStore = defineStore("verification", {
         this.running = false;
         this.panelOpen = true;
       }
+    },
+    /** 一覧に出すシートを選ぶ。検証していないシートを選んだときは、全シートを検証し直す。 */
+    async filterSheet(sheetId: string | null) {
+      if (this.sheetId !== null && this.sheetId !== sheetId) await this.run(null);
+      this.sheetFilter = sheetId;
     },
     close() {
       this.panelOpen = false;
