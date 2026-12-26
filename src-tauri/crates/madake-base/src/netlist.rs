@@ -65,22 +65,6 @@ pub fn pin_positions(inst: &SymbolInstance, def: &SymbolDef) -> Vec<(String, Poi
         .collect()
 }
 
-/// ネットのピンのうち、定義がネット名を持つシンボル (接地の印など) のもの。
-/// (インスタンスのentity id, ネット名) を、ネットのピン順に重複なく返す。
-pub(crate) fn symbol_net_names(sheet: &Sheet, symbols: &[SymbolDef], net: &Net) -> Vec<(EntityId, String)> {
-    let defs = crate::symbol::DefIndex::new(symbols);
-    let mut out: Vec<(EntityId, String)> = Vec::new();
-    for pin in &net.pins {
-        let Some(Entity::Symbol(s)) = sheet.entities.get(&pin.entity_id) else { continue };
-        let Some(def) = defs.get(s) else { continue };
-        let Some(name) = def.net_name() else { continue };
-        if !out.iter().any(|(id, n)| *id == s.id && n == name) {
-            out.push((s.id, name.to_string()));
-        }
-    }
-    out
-}
-
 /// ネットに属するシンボルピン。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct NetPin {
@@ -230,6 +214,8 @@ pub(crate) struct NetNames {
     pub names: BTreeSet<String>,
     /// その名前を作っているラベル・シンボルの entity id。
     pub label_ids: BTreeSet<EntityId>,
+    /// ネットのピンのうち、ネット名の印 (電源・接地の印) のものの数。
+    marks: usize,
 }
 
 /// シート1枚ぶんのネットと、他のシートと結ぶための名前。
@@ -239,9 +225,22 @@ pub(crate) struct SheetNetlist {
     pub nets: Vec<Net>,
     /// `nets` と同じ並びの名前。
     pub names: Vec<NetNames>,
-    /// ラベルを置いただけで配線も芯もないピンのまとまり。シートのネットには出ないが、
-    /// 同じ名前のネットがあればプロジェクト全体ではその一員になる。
-    loose: Vec<(Net, NetNames)>,
+    /// ラベルを置いただけの端子で、このシートにはつなぐ相手がないもの。シートのネットには出ないが、
+    /// 別のシートに同じ名前の相手があれば、プロジェクト全体ではそのネットの一員になる。
+    pub loose: Vec<(Net, NetNames)>,
+}
+
+impl SheetNetlist {
+    /// 名前を持つまとまりすべて: シートのネットと、ラベルを置いただけの端子。
+    pub fn named(&self) -> impl Iterator<Item = (&Net, &NetNames)> {
+        self.nets.iter().zip(&self.names).chain(self.loose.iter().map(|(net, names)| (net, names)))
+    }
+}
+
+/// ラベルだけで集まった端子がネットになるか: 端子が2つ以上あり、機器の端子を含む
+/// (機器のない電源の印どうしは、つなぐものがない)。
+fn labels_make_a_net(terminals: usize, marks: usize) -> bool {
+    terminals >= 2 && terminals > marks
 }
 
 /// シート1枚のネットを、名前と一緒に作る。`split`ならポートを接点ごとに分ける。
@@ -268,7 +267,8 @@ fn merge_by_name(names: &[&BTreeSet<String>]) -> Vec<usize> {
 pub(crate) type Joined<'a> = (usize, &'a Net, &'a NetNames);
 
 /// シートごとのネットを名前でまとめる。並びは最初に現れた順で、1つのまとまりの中は、シートのネット
-/// (シート順) の後にラベルだけのピン。シートのネットを1つも含まないまとまり (配線も芯もない) は出さない。
+/// (シート順) の後にラベルだけの端子。ラベルだけの端子しかないまとまりは、つなぐ相手があるときだけ出す
+/// ([`labels_make_a_net`])。
 pub(crate) fn join_sheets<'a>(sheets: &[&'a SheetNetlist]) -> Vec<Vec<Joined<'a>>> {
     let mut members: Vec<Joined<'a>> = Vec::new();
     for (i, s) in sheets.iter().enumerate() {
@@ -291,8 +291,10 @@ pub(crate) fn join_sheets<'a>(sheets: &[&'a SheetNetlist]) -> Vec<Vec<Joined<'a>
     order
         .into_iter()
         .filter_map(|root| {
-            let idx = &groups[&root];
-            (idx[0] < real).then(|| idx.iter().map(|&i| members[i]).collect())
+            let group: Vec<Joined<'a>> = groups[&root].iter().map(|&i| members[i]).collect();
+            let terminals = group.iter().map(|m| m.1.pins.len()).sum();
+            let marks = group.iter().map(|m| m.2.marks).sum();
+            (groups[&root][0] < real || labels_make_a_net(terminals, marks)).then_some(group)
         })
         .collect()
 }
@@ -627,8 +629,8 @@ pub fn point_is_attached(
 /// - 同名NetLabelのネットは統合され、ネット名はラベル名(辞書順最小)になる
 /// - 区間ケーブル ([`crate::model::Cable::run`]) の芯は、芯の行き先 ([`CoreEnd`]) が指すピン・配線と
 ///   だけ繋がる。区間の線は位置では何にも繋がらない (ピン列の上を通っても短絡しない)
-/// - 配線か区間ケーブルの芯を1つ以上含むまとまりと、重ねたピンのまとまりをネットにする。
-///   並びは配線のあるネット、芯だけのネット、重ねたピンだけのネットの順
+/// - 配線か区間ケーブルの芯を1つ以上含むまとまり、重ねたピンのまとまり、同じ名前のラベルを置いた
+///   2つ以上の端子のまとまりをネットにする。並びは配線のあるネット、芯だけのネット、どちらもないネットの順
 /// - 無名ネットは決定的な順序で "N001" から連番
 /// - **ポート** (接点を持つピン、[`crate::symbol::PinDef::contacts`]) を含むまとまりは接点ごとのネット
 ///   「<名前>.<接点>」に分かれる。配線・ラベル・かみ合わせの片側は全部の接点を運び、普通のピンは
@@ -676,6 +678,8 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
     let mut label_ids: Vec<EntityId> = Vec::new();
     let mut cables = Vec::new();
     let mut pins: Vec<PinNode> = Vec::new();
+    // ネット名の印 (電源・接地の印) の entity id
+    let mut marks: BTreeSet<EntityId> = BTreeSet::new();
     for entity in sheet.entities.values() {
         match entity {
             Entity::Wire(w) => wires.push(w),
@@ -690,6 +694,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
             Entity::Cable(c) if c.is_run() => cables.push(c),
             Entity::Symbol(s) => {
                 if let Some(def) = defs.get(s) {
+                    if def.is_net_mark() {
+                        marks.insert(s.id);
+                    }
                     let pass = crate::mate::is_mate_half(&s.symbol_id);
                     for pin in &def.pins {
                         pins.push(PinNode {
@@ -941,9 +948,12 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         }
     }
 
-    // グループ化 (配線か区間ケーブルの芯を1つ以上含むグループと、重ねたピンのグループだけをネットにする)
+    // グループ化 (ネットにするのは、配線か区間ケーブルの芯を1つ以上含むグループ、重ねたピンのグループ、
+    // ラベルで2つ以上の端子が集まったグループ)
     #[derive(Default)]
     struct Group {
+        /// 配線か芯を含むか、重ねたピンのグループ。
+        drawn: bool,
         wire_ids: Vec<EntityId>,
         pins: Vec<NetPin>,
         /// 名前の候補になるラベル (ポートの接点の枠では「L.接点」)。
@@ -967,6 +977,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         }
         for s in slots.every(r) {
             let g = groups.entry(sd.find(s)).or_default();
+            g.drawn = true;
             g.wire_ids.push(w.id);
             if let Some(no) = no {
                 g.wire_nos.push(no.to_string());
@@ -977,7 +988,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         }
     }
     for (k, (c, core)) in cores.iter().enumerate() {
-        groups.entry(sd.find(slots.count + k)).or_default().cable_cores.push(NetCableCore {
+        let g = groups.entry(sd.find(slots.count + k)).or_default();
+        g.drawn = true;
+        g.cable_cores.push(NetCableCore {
             cable_id: c.id,
             reference: c.reference.clone(),
             core: core.core.clone(),
@@ -985,19 +998,14 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
     }
     for &p in &touching {
         for (s, _) in pin_slots(p) {
-            groups.entry(sd.find(s)).or_default();
+            groups.entry(sd.find(s)).or_default().drawn = true;
         }
     }
-    // 配線も芯もないのにラベルがある枠。シートのネットにはしないが、他のシートとは名前で結ぶ
-    let mut loose: BTreeMap<usize, Group> = BTreeMap::new();
+    // 配線も芯もない枠も、ラベルがあれば名前で結ぶ
     for (l, (_, name)) in labels.iter().enumerate() {
         let r = roots[li + l];
         let mut add = |slot: usize, name: String| {
-            let key = sd.find(slot);
-            let g = match groups.get_mut(&key) {
-                Some(g) => g,
-                None => loose.entry(key).or_default(),
-            };
+            let g = groups.entry(sd.find(slot)).or_default();
             g.labels.insert(name);
             g.label_ids.insert(label_ids[l]);
         };
@@ -1007,7 +1015,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                 for (i, c) in list.iter().enumerate() {
                     add(slots.first[&r] + i, format!("{name}.{c}"));
                 }
-                // 残りの枠は、シートのネットにあるときだけ名前を持つ
+                // 残りの枠は、ほかの枠のほかに配線や重ねたピンがあるときだけ名前を持つ
                 if let Some(g) = groups.get_mut(&sd.find(slots.single_or_residual(r))) {
                     g.labels.insert(name.to_string());
                     g.label_ids.insert(label_ids[l]);
@@ -1017,8 +1025,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
     }
     for (p, node) in pins.iter().enumerate() {
         for (s, contact) in pin_slots(p) {
-            let key = sd.find(s);
-            if let Some(g) = groups.get_mut(&key).or_else(|| loose.get_mut(&key)) {
+            if let Some(g) = groups.get_mut(&sd.find(s)) {
                 // 同一シンボル同一番号の接続点(内部短絡済み)は1エントリに集約
                 if !g.pins.iter().any(|np| np.entity_id == node.entity_id && np.pin == node.no && np.contact == contact) {
                     g.pins.push(NetPin {
@@ -1051,7 +1058,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
     // 普通のピンも芯も無い残りの枠は出さない (共有の配線は接点のネット全部に入っている)
     groups.retain(|_, g| {
         let residual_only = !g.ports.is_empty() && g.ports.iter().all(|(_, _, c)| c.is_none());
-        !(residual_only && g.pins.is_empty() && g.cable_cores.is_empty())
+        !(residual_only && g.pins.is_empty() && g.cable_cores.is_empty()) && (g.drawn || !g.pins.is_empty())
     });
 
     // ポートの報告
@@ -1105,7 +1112,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         }
     }
 
-    // 決定的順序: 配線のあるネットが先 (最小wire id)、芯だけのネット、重ねたピンだけのネットの順、
+    // 決定的順序: 配線のあるネットが先 (最小wire id)、芯だけのネット、どちらもないネットの順、
     // 同じかたまりの接点は接点の順
     let mut ordered: Vec<Group> = groups.into_values().collect();
     for g in &mut ordered {
@@ -1125,6 +1132,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
     let mut port_base: BTreeMap<usize, (usize, String)> = BTreeMap::new();
     let mut nets = Vec::with_capacity(ordered.len());
     let mut names = Vec::with_capacity(ordered.len());
+    let mut loose = Vec::new();
     for mut g in ordered {
         g.wire_ids.sort();
         g.pins.sort_by(|a, b| (&a.reference, &a.pin, &a.contact).cmp(&(&b.reference, &b.pin, &b.contact)));
@@ -1160,8 +1168,10 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
             },
         };
         let contact_labels = if g.ports.is_empty() { Vec::new() } else { g.labels.iter().cloned().collect() };
-        names.push(NetNames { names: g.labels, label_ids: g.label_ids });
-        nets.push(Net {
+        let mark_pins = g.pins.iter().filter(|p| marks.contains(&p.entity_id)).count();
+        let own = g.drawn || labels_make_a_net(g.pins.len(), mark_pins);
+        let tag = NetNames { names: g.labels, label_ids: g.label_ids, marks: mark_pins };
+        let net = Net {
             name,
             pins: g.pins,
             wire_ids: g.wire_ids,
@@ -1170,28 +1180,14 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
             cable_cores: g.cable_cores,
             contact,
             contact_labels,
-        });
+        };
+        if own {
+            nets.push(net);
+            names.push(tag);
+        } else {
+            loose.push((net, tag));
+        }
     }
-    let loose = loose
-        .into_values()
-        .filter(|g| !g.pins.is_empty())
-        .map(|mut g| {
-            g.pins.sort_by(|a, b| (&a.reference, &a.pin, &a.contact).cmp(&(&b.reference, &b.pin, &b.contact)));
-            let label = g.labels.first().cloned();
-            let contact = g.pins[0].contact.clone();
-            let net = Net {
-                name: label.clone().unwrap_or_default(),
-                pins: g.pins,
-                wire_ids: Vec::new(),
-                label,
-                wire_no: None,
-                cable_cores: Vec::new(),
-                contact,
-                contact_labels: Vec::new(),
-            };
-            (net, NetNames { names: g.labels, label_ids: g.label_ids })
-        })
-        .collect();
     (SheetNetlist { nets, names, loose }, report)
 }
 
@@ -2957,6 +2953,112 @@ mod project_tests {
         assert_eq!((found[0].code.as_str(), found[0].sheet_id, found[0].entity_ids.len()), (crate::port::PORT_LABEL_UNSPLIT, second, 1));
     }
 
+    /// Terminals with the same net label are joined even when no wire is drawn on any sheet, and the cross-reference table lists that net.
+    /// 同じ名前のネットラベルを置いた端子は、どのシートにも配線がなくてもつながり、クロスリファレンス表にもそのネットが載ります。
+    #[test]
+    fn labels_join_terminals_across_sheets_without_any_wire() {
+        let (mut project, mut one, mut two) = two_sheets();
+        for (sheet, reference, no) in [(&mut one, "R1", "2"), (&mut two, "R2", "1")] {
+            let id = part(sheet, "resistor", reference, 100.0, 50.0, &[]);
+            let at = points(sheet, id, no)[0];
+            label(sheet, "X", at);
+        }
+        project.sheets = vec![one, two];
+        let nets = extract_netlist_project(&project).nets;
+        assert_eq!(nets.len(), 1);
+        assert_eq!(pins(net_named(&nets, "X")), set(&["R1:2", "R2:1"]));
+        let rows = xref_table_rows(&project);
+        assert_eq!((rows[0][0].as_str(), rows[0][2].as_str(), rows[0][3].as_str()), ("X", "R1:2, R2:1", "1, 2"));
+    }
+
+    /// Two terminals of one sheet that have the same net label and no wire form a net; the names of the other nets stay the same.
+    /// 1枚のシートで、配線のない2つの端子に同じネットラベルを置くと、1つのネットになります。ほかのネットの名前は変わりません。
+    #[test]
+    fn labels_join_unwired_terminals_of_one_sheet() {
+        let (_, mut sheet, _) = two_sheets();
+        for (reference, y) in [("R1", 50.0), ("R2", 80.0)] {
+            let id = part(&mut sheet, "resistor", reference, 100.0, y, &[]);
+            let at = points(&sheet, id, "1")[0];
+            label(&mut sheet, "X", at);
+        }
+        insert(&mut sheet, Entity::Wire(wire(&[(200.0, 200.0), (220.0, 200.0)])));
+        let nets = extract_netlist(&sheet, &sheet_symbol_defs(&sheet));
+        assert_eq!(nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), ["N001", "X"]);
+        assert_eq!(nets[1].pins.iter().map(ToString::to_string).collect::<Vec<_>>(), ["R1:1", "R2:1"]);
+        assert!(nets[1].wire_ids.is_empty());
+    }
+
+    /// A label on a single unwired terminal, and power marks with no device, connect nothing and form no net.
+    /// 配線のない端子1つだけに置いたラベルと、機器のない電源の印は、つなぐ相手がないのでネットになりません。
+    #[test]
+    fn a_lone_label_and_lone_power_marks_form_no_net() {
+        let (mut project, mut one, mut two) = two_sheets();
+        let r1 = part(&mut one, "resistor", "R1", 100.0, 50.0, &[]);
+        let at = points(&one, r1, "1")[0];
+        label(&mut one, "ALONE", at);
+        for (first, x) in [(true, 200.0), (true, 250.0), (false, 200.0)] {
+            let sheet = if first { &mut one } else { &mut two };
+            let id = part(sheet, "power_rail", "", x, 50.0, &[]);
+            let Some(Entity::Symbol(s)) = sheet.entities.get_mut(&id) else { panic!("シンボル") };
+            s.value = "P24".into();
+        }
+        assert!(extract_netlist(&one, &sheet_symbol_defs(&one)).is_empty());
+        project.sheets = vec![one, two];
+        assert!(extract_netlist_project(&project).nets.is_empty());
+    }
+
+    /// A label of a USB port net placed on a terminal without a wire on another sheet gets the same warning that the sheets are not connected.
+    /// ポートのネットのラベル名を、別のシートの配線のない端子に置いたときも、シートがつながらないと警告します。
+    #[test]
+    fn a_port_label_on_an_unwired_terminal_is_warned() {
+        use crate::block::port_fixtures::{pin_at, port_block, USB};
+        let (mut project, mut one, mut two) = two_sheets();
+        let hub = insert(&mut one, Entity::Symbol(port_block("39", 100.0, 100.0, "right", "U3", &USB)));
+        let h = pin_at(&one, hub, "U3");
+        label(&mut one, "USB_MIC", h);
+        let r1 = part(&mut two, "resistor", "R1", 100.0, 50.0, &[]);
+        let at = points(&two, r1, "1")[0];
+        label(&mut two, "USB_MIC", at);
+        let second = two.id;
+        project.sheets = vec![one, two];
+        let found = crate::port::port_label_diagnostics(&project);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].code.as_str(), found[0].sheet_id), (crate::port::PORT_LABEL_UNSPLIT, second));
+    }
+
+    /// Checking one sheet alone reports two different labels on one net also when a label sits on a jumpered terminal without a wire.
+    /// シート1枚だけの検証でも、配線のない渡りの端子に置いたラベルを含めて、1つのネットにある違うラベルを指摘します。
+    #[test]
+    fn a_label_conflict_through_a_jumper_is_reported_for_one_sheet() {
+        let (_, mut one, _) = two_sheets();
+        jumpered_block_with_a_label(&mut one, "B");
+        let from = one.entities.values().find_map(|e| if let Entity::Wire(w) = e { Some(w.points[0]) } else { None }).unwrap();
+        label(&mut one, "A", from);
+        let found = crate::verify::verify_sheet(&one, &sheet_symbol_defs(&one));
+        assert!(found.iter().any(|d| d.code == "erc.label_conflict" && d.entity_ids.len() == 2), "{found:?}");
+    }
+
+    /// Checking the project does not call a terminal unconnected when its label joins it to a terminal of another sheet; a label with no partner is still reported.
+    /// プロジェクトの検証では、ラベルで別のシートの端子とつながる端子を未接続と指摘しません。相手のないラベルを置いた端子は、今までどおり指摘します。
+    #[test]
+    fn a_terminal_joined_by_a_label_to_another_sheet_is_not_reported_as_unconnected() {
+        let (mut project, mut one, mut two) = two_sheets();
+        for (sheet, reference, no) in [(&mut one, "R1", "2"), (&mut two, "R2", "1")] {
+            let id = part(sheet, "resistor", reference, 100.0, 50.0, &[]);
+            let (joined, other) = (points(sheet, id, no)[0], points(sheet, id, if no == "1" { "2" } else { "1" })[0]);
+            label(sheet, "X", joined);
+            label(sheet, &format!("ALONE_{reference}"), other);
+        }
+        project.sheets = vec![one, two];
+        let mut found: Vec<String> = crate::verify::verify_project(&project)
+            .into_iter()
+            .filter(|d| d.code == "erc.unconnected_pin")
+            .map(|d| d.message)
+            .collect();
+        found.sort();
+        assert_eq!(found, ["R1: 未接続のピン: 1", "R2: 未接続のピン: 2"]);
+    }
+
     /// A project net holds every net of each sheet exactly as the netlist of that sheet lists it.
     /// プロジェクト全体のネットは、各シートのネットリストに出るネットをそのまま持ちます。
     #[test]
@@ -2989,6 +3091,33 @@ mod project_tests {
         let nets = extract_netlist_project(&project).nets;
         assert_eq!(pins(net_named(&nets, "P24")), set(&["R1:2", "TB1:1", "TB1:2"]));
         assert!(nets.iter().any(|n| pins(n) == set(&["J1:1", "J2:1"])));
+    }
+
+    /// Points less than 0.01 mm apart are the same point for wire ends, pins and labels; points 0.02 mm apart are not connected.
+    /// 配線の端、ピン、ラベルは、離れが0.01mm未満なら同じ位置としてつながり、0.02mm離れているとつながりません。
+    #[test]
+    fn wire_ends_pins_and_labels_share_one_tolerance() {
+        let pins_of = |gap: f64| {
+            let (_, mut sheet, _) = two_sheets();
+            let r1 = part(&mut sheet, "resistor", "R1", 100.0, 50.0, &[]);
+            let from = points(&sheet, r1, "2")[0];
+            // R1 → 配線 → 配線 → R2 のピンに重ねた R3 と、離れた位置のラベルでつながる R4
+            let r2 = part(&mut sheet, "resistor", "R2", from.x + 47.5 + gap, 50.0, &[]);
+            part(&mut sheet, "resistor", "R3", from.x + 47.5, 50.0 + gap, &[]);
+            let at = points(&sheet, r2, "1")[0];
+            insert(&mut sheet, Entity::Wire(wire(&[(from.x, from.y + gap), (from.x + 20.0, from.y)])));
+            insert(&mut sheet, Entity::Wire(wire(&[(from.x + 20.0, from.y + gap), (from.x + 40.0, from.y)])));
+            label(&mut sheet, "X", Point::new(at.x, at.y - gap));
+            let r4 = part(&mut sheet, "resistor", "R4", 100.0, 150.0, &[]);
+            let at = points(&sheet, r4, "1")[0];
+            label(&mut sheet, "X", Point::new(at.x, at.y + gap));
+            let nets = extract_netlist(&sheet, &sheet_symbol_defs(&sheet));
+            nets.iter().map(|n| n.pins.iter().map(ToString::to_string).collect::<Vec<_>>()).collect::<Vec<_>>()
+        };
+        let joined = pins_of(0.005);
+        assert!(joined.contains(&["R1:2", "R2:1", "R3:1", "R4:1"].map(String::from).to_vec()), "{joined:?}");
+        let apart = pins_of(0.02);
+        assert!(apart.iter().all(|pins| pins.len() < 2), "{apart:?}");
     }
 
     /// A wire that ends in the middle of another wire is not joined to it without a junction dot.

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5534 specification clauses** across 6 areas.
+**5541 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -794,8 +794,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Two different labels on one net are reported even when one of them sits on a terminal that no wire reaches. <sub>`a_label_conflict_through_a_jumper_is_reported_for_the_project`</sub>
 - Wire numbers that differ on two sheets are reported when the sheets are joined by a label on a jumpered terminal. <sub>`wire_numbers_are_compared_through_a_label_on_a_jumpered_terminal`</sub>
 - A label of a USB port net placed on a jumpered terminal of another sheet gets the warning that the sheets are not connected. <sub>`a_port_label_on_a_jumpered_terminal_is_warned`</sub>
+- Terminals with the same net label are joined even when no wire is drawn on any sheet, and the cross-reference table lists that net. <sub>`labels_join_terminals_across_sheets_without_any_wire`</sub>
+- Two terminals of one sheet that have the same net label and no wire form a net; the names of the other nets stay the same. <sub>`labels_join_unwired_terminals_of_one_sheet`</sub>
+- A label on a single unwired terminal, and power marks with no device, connect nothing and form no net. <sub>`a_lone_label_and_lone_power_marks_form_no_net`</sub>
+- A label of a USB port net placed on a terminal without a wire on another sheet gets the same warning that the sheets are not connected. <sub>`a_port_label_on_an_unwired_terminal_is_warned`</sub>
+- Checking one sheet alone reports two different labels on one net also when a label sits on a jumpered terminal without a wire. <sub>`a_label_conflict_through_a_jumper_is_reported_for_one_sheet`</sub>
+- Checking the project does not call a terminal unconnected when its label joins it to a terminal of another sheet; a label with no partner is still reported. <sub>`a_terminal_joined_by_a_label_to_another_sheet_is_not_reported_as_unconnected`</sub>
 - A project net holds every net of each sheet exactly as the netlist of that sheet lists it. <sub>`the_netlist_of_a_sheet_is_a_view_of_the_project_netlist`</sub>
 - A terminal jumper and a cable core keep their terminals in one net of the project netlist. <sub>`jumpers_and_cable_cores_join_in_the_project_netlist`</sub>
+- Points less than 0.01 mm apart are the same point for wire ends, pins and labels; points 0.02 mm apart are not connected. <sub>`wire_ends_pins_and_labels_share_one_tolerance`</sub>
 - A wire that ends in the middle of another wire is not joined to it without a junction dot. <sub>`a_wire_ending_on_the_middle_of_a_wire_does_not_join`</sub>
 
 ### ngspice runner

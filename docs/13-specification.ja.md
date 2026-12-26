@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5534仕様項目**。
+全6領域・**5541仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -794,8 +794,15 @@
 - 1つのネットに違うラベルが2つあれば、片方が配線の届かない端子に置いてあっても指摘します。 <sub>`a_label_conflict_through_a_jumper_is_reported_for_the_project`</sub>
 - 渡りでつながった端子に置いたラベルでシートがつながるとき、2つのシートで違う線番を指摘します。 <sub>`wire_numbers_are_compared_through_a_label_on_a_jumpered_terminal`</sub>
 - ポートのネットのラベル名を、別のシートの渡りでつながった端子に置くと、シートがつながらないと警告します。 <sub>`a_port_label_on_a_jumpered_terminal_is_warned`</sub>
+- 同じ名前のネットラベルを置いた端子は、どのシートにも配線がなくてもつながり、クロスリファレンス表にもそのネットが載ります。 <sub>`labels_join_terminals_across_sheets_without_any_wire`</sub>
+- 1枚のシートで、配線のない2つの端子に同じネットラベルを置くと、1つのネットになります。ほかのネットの名前は変わりません。 <sub>`labels_join_unwired_terminals_of_one_sheet`</sub>
+- 配線のない端子1つだけに置いたラベルと、機器のない電源の印は、つなぐ相手がないのでネットになりません。 <sub>`a_lone_label_and_lone_power_marks_form_no_net`</sub>
+- ポートのネットのラベル名を、別のシートの配線のない端子に置いたときも、シートがつながらないと警告します。 <sub>`a_port_label_on_an_unwired_terminal_is_warned`</sub>
+- シート1枚だけの検証でも、配線のない渡りの端子に置いたラベルを含めて、1つのネットにある違うラベルを指摘します。 <sub>`a_label_conflict_through_a_jumper_is_reported_for_one_sheet`</sub>
+- プロジェクトの検証では、ラベルで別のシートの端子とつながる端子を未接続と指摘しません。相手のないラベルを置いた端子は、今までどおり指摘します。 <sub>`a_terminal_joined_by_a_label_to_another_sheet_is_not_reported_as_unconnected`</sub>
 - プロジェクト全体のネットは、各シートのネットリストに出るネットをそのまま持ちます。 <sub>`the_netlist_of_a_sheet_is_a_view_of_the_project_netlist`</sub>
 - プロジェクト全体のネットでも、端子の渡りとケーブルの芯は端子どうしを1つのネットにします。 <sub>`jumpers_and_cable_cores_join_in_the_project_netlist`</sub>
+- 配線の端、ピン、ラベルは、離れが0.01mm未満なら同じ位置としてつながり、0.02mm離れているとつながりません。 <sub>`wire_ends_pins_and_labels_share_one_tolerance`</sub>
 - 別の配線の途中で終わる配線は、接続点がなければつながりません。 <sub>`a_wire_ending_on_the_middle_of_a_wire_does_not_join`</sub>
 
 ### ngspiceランナー
