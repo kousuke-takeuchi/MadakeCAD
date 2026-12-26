@@ -1551,6 +1551,7 @@
     "saveFailed": "Could not save",
     "openFailed": "Could not open the file",
     "importFailed": "Could not import the file",
+    "outdated": "The wire part table was changed by another operation. Select Save again to replace it with the rows shown here.",
     "exportFailed": "Could not export the file",
     "reportFailed": "Could not create the report",
     "newFailed": "Could not create a new project",

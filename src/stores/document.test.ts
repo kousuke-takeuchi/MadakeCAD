@@ -6,6 +6,7 @@ import { useDocumentStore } from "./document";
 import { ipc, type FrameTemplate, type Project, type Sheet } from "../ipc";
 import { DEFAULT_FRAME_TEMPLATE } from "../canvas/frameTemplate";
 import { useToastsStore } from "./toasts";
+import { useWirePartTableStore } from "./wireParts";
 import { setLocale } from "../i18n";
 
 function testProject(): Project {
@@ -564,6 +565,19 @@ describe("document store: 版番号の抜けと履歴の状態", () => {
     await flush();
     expect(store.canRedo).toBe(false);
   });
+  // ja: 画面の外からプロジェクトが入れ替わると、前のプロジェクトの表を開いている電線品番表のダイアログは閉じる
+  it("closes the wire part table when the project is replaced from outside", async () => {
+    const store = useDocumentStore();
+    const notify = await bootstrapped(store);
+    vi.spyOn(ipc, "historyState").mockResolvedValue({ revision: 2, can_undo: false, can_redo: false });
+    const table = useWirePartTableStore();
+    table.openDialog();
+    notify({ revision: 1, ops: [] });
+    expect(table.open).toBe(true);
+    notify({ revision: 2, ops: [{ op: "project_replaced", project: { ...testProject(), name: "opened" } }] });
+    expect(table.open).toBe(false);
+  });
+
 
   // ja: AIや外部ツールが「元に戻す」を実行して履歴が空になると、「元に戻す」は使えなくなり「やり直し」が使える
   it("follows an undo made by an outside tool", async () => {

@@ -92,6 +92,50 @@ describe("wire part table dialog store", () => {
     expect(sent).toEqual([]);
   });
 
+  /** ダイアログを開いたまま、表がほかの操作で変わった状態にする。 */
+  const changeOutside = (parts: WirePart[]) => (useDocumentStore().project!.wire_parts = parts);
+
+  // ja: 開いている間に表がほかの操作で変わると、1回目の保存は送らずに警告し、2回目の保存で表示中の内容に置き換える
+  it("warns on the first save when the table was changed elsewhere and replaces it on the second", async () => {
+    const sent = spyCommands();
+    const store = openWith([part("黒", 1.25, "SAMPLE0001")]);
+    store.updateRow(0, { partNo: "SAMPLE0009" });
+    changeOutside([part("赤", 2, "SAMPLE0002")]);
+    expect(store.outdated).toBe(false);
+    expect(await store.save()).toBeNull();
+    expect(sent).toEqual([]);
+    expect(store.open).toBe(true);
+    expect(store.outdated).toBe(true);
+    expect(await store.save()).toBe(1);
+    expect(sent).toEqual([{ type: "set_wire_parts", wire_parts: [part("黒", 1.25, "SAMPLE0009")] }]);
+    expect(store.open).toBe(false);
+  });
+
+  // ja: 警告のあとに表がさらに変わると、次の保存も送らずにもう一度警告する
+  it("warns again when the table changes once more after the warning", async () => {
+    const sent = spyCommands();
+    const store = openWith([part("黒", 1.25, "SAMPLE0001")]);
+    changeOutside([part("赤", 2, "SAMPLE0002")]);
+    await store.save();
+    changeOutside([part("赤", 2, "SAMPLE0003")]);
+    expect(await store.save()).toBeNull();
+    expect(sent).toEqual([]);
+    expect(store.outdated).toBe(true);
+    expect(await store.save()).toBe(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  // ja: ほかの操作で変わった表が表示中の内容と同じなら、警告もコマンドの送信もせずに閉じる
+  it("closes without a warning when the outside change equals the rows on screen", async () => {
+    const sent = spyCommands();
+    const store = openWith([part("黒", 1.25, "SAMPLE0001")]);
+    store.updateRow(0, { partNo: "SAMPLE0009" });
+    changeOutside([part("黒", 1.25, "SAMPLE0009")]);
+    expect(await store.save()).toBeNull();
+    expect(sent).toEqual([]);
+    expect(store.open).toBe(false);
+  });
+
   // ja: 保存に失敗したら開いたままにして、失敗の理由を持つ
   it("stays open and keeps the reason when saving fails", async () => {
     vi.spyOn(ipc, "executeCommand").mockRejectedValue("boom");

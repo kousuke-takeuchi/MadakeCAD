@@ -52,11 +52,20 @@ function sameWire(a: { color: string; sq: number }, b: { color: string; sq: numb
   return colorKey(a.color) === colorKey(b.color) && Math.abs(a.sq - b.sq) < SQ_EPS;
 }
 
+/** 2つの表が同じ内容か (保存する値で比べる)。 */
+const sameTable = (a: WirePartRow[], b: WirePartRow[]) =>
+  JSON.stringify(a.map(toPart)) === JSON.stringify(b.map(toPart));
+
+/** プロジェクトのいまの表。 */
+const projectRows = () => (useDocumentStore().project?.wire_parts ?? []).map(toRow);
+
 interface WirePartTableState {
   open: boolean;
   draft: WirePartRow[];
-  /** 開いた時点の内容。変更の有無の判定に使う。 */
+  /** 開いた時点 (警告したあとはその時点) のプロジェクトの表。ほかの操作による変更の判定に使う。 */
   original: WirePartRow[];
+  /** 開いている間に、プロジェクトの表がほかの操作で変わったと警告したか。 */
+  outdated: boolean;
   selected: number | null;
   /** 直前のCSV読み込みの行数 (知らせを出すあいだ)。 */
   imported: number | null;
@@ -71,6 +80,7 @@ function closed(): WirePartTableState {
     open: false,
     draft: [],
     original: [],
+    outdated: false,
     selected: null,
     imported: null,
     importError: null,
@@ -116,17 +126,13 @@ export const useWirePartTableStore = defineStore("wirePartTable", {
           wires.some((w) => sameWire(p, w)),
       );
     },
-    dirty(state): boolean {
-      return JSON.stringify(state.draft.map(toPart)) !== JSON.stringify(state.original.map(toPart));
-    },
   },
 
   actions: {
     openDialog() {
-      const rows = (useDocumentStore().project?.wire_parts ?? []).map(toRow);
       this.$patch({ ...closed(), open: true });
-      this.draft = rows;
-      this.original = rows.map((r) => ({ ...r }));
+      this.draft = projectRows();
+      this.original = projectRows();
     },
 
     /** 編集を捨てて閉じる (コマンドは送らない)。 */
@@ -191,11 +197,20 @@ export const useWirePartTableStore = defineStore("wirePartTable", {
       }
     },
 
-    /** set_wire_partsを1回実行して閉じる。戻り値=保存した行数 (未送信ならnull)。 */
+    /**
+     * set_wire_partsを1回実行して閉じる。戻り値=保存した行数 (未送信ならnull)。
+     * 表がほかの操作で変わっていたら、送らずに警告する (もう一度呼ぶと置き換える)。
+     */
     async save(): Promise<number | null> {
       if (this.saving || this.errors.length > 0) return null;
-      if (!this.dirty) {
+      const current = projectRows();
+      if (sameTable(this.draft, current)) {
         this.cancel();
+        return null;
+      }
+      if (!sameTable(this.original, current)) {
+        this.original = current;
+        this.outdated = true;
         return null;
       }
       const wire_parts = this.draft.map(toPart);

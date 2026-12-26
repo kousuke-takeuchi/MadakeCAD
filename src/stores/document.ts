@@ -6,6 +6,7 @@ import { deviceDescriptions } from "../canvas/panelMarks";
 import { defineStore } from "pinia";
 import { useProjectFileStore } from "./projectFile";
 import { useToastsStore } from "./toasts";
+import { useWirePartTableStore } from "./wireParts";
 import { errorText } from "../composables/errorText";
 import { i18n } from "../i18n";
 import { resolveInstanceDef, resolveSymbolDef } from "../canvas/dynamicSymbol";
@@ -199,6 +200,8 @@ export const useDocumentStore = defineStore("document", {
         // 場合も、そのあとで決め直す)。ここで新しく当たった入れ替えは外からのもの
         if (patch.ops.some((op) => op.op === "project_replaced")) {
           useProjectFileStore().replacedFromOutside();
+          // 前のプロジェクトの表の下書きは、新しいプロジェクトには当てはまらない
+          useWirePartTableStore().cancel();
         }
       });
     },

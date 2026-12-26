@@ -1551,6 +1551,7 @@
     "saveFailed": "Speichern nicht möglich",
     "openFailed": "Die Datei konnte nicht geöffnet werden",
     "importFailed": "Die Datei konnte nicht importiert werden",
+    "outdated": "Die Leitungsartikeltabelle wurde durch einen anderen Vorgang geändert. Wenn Sie erneut auf „Speichern“ klicken, wird sie durch den angezeigten Inhalt ersetzt.",
     "exportFailed": "Die Datei konnte nicht exportiert werden",
     "reportFailed": "Die Auswertung konnte nicht erstellt werden",
     "newFailed": "Das neue Projekt konnte nicht erstellt werden",

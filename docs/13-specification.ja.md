@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5687仕様項目**。
+全6領域・**5691仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4712,6 +4712,9 @@
 - 内容を変えずに保存すると、コマンドを送らずに閉じる <sub>`wire part table dialog store`</sub>
 - すべての行を削除して保存すると、空の表を送る <sub>`wire part table dialog store`</sub>
 - キャンセルすると変更を破棄し、コマンドを送らない <sub>`wire part table dialog store`</sub>
+- 開いている間に表がほかの操作で変わると、1回目の保存は送らずに警告し、2回目の保存で表示中の内容に置き換える <sub>`wire part table dialog store`</sub>
+- 警告のあとに表がさらに変わると、次の保存も送らずにもう一度警告する <sub>`wire part table dialog store`</sub>
+- ほかの操作で変わった表が表示中の内容と同じなら、警告もコマンドの送信もせずに閉じる <sub>`wire part table dialog store`</sub>
 - 保存に失敗したら開いたままにして、失敗の理由を持つ <sub>`wire part table dialog store`</sub>
 - 空の線色、0以下や数値でない線径、空の電線品番を行と欄ごとに誤りにする <sub>`wire part table dialog store`</sub>
 - 誤りがあるあいだは保存もCSVの書き出しもしない <sub>`wire part table dialog store`</sub>
@@ -5489,6 +5492,7 @@
 - 読み直しの途中に届いた古い通知は、読み直した図面へ重ねて当てない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - AIや外部ツールの編集が届いたら「元に戻す」が使えるようになる (可否は図面の側から受け取る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - AIや外部ツールが編集すると、やり直しの履歴は消えるので「やり直し」は使えなくなる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- 画面の外からプロジェクトが入れ替わると、前のプロジェクトの表を開いている電線品番表のダイアログは閉じる <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - AIや外部ツールが「元に戻す」を実行して履歴が空になると、「元に戻す」は使えなくなり「やり直し」が使える <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - すでに適用した変更通知がもう一度届いても、履歴の状態は問い合わせない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 外からの編集が続けて届いたときは、最後に問い合わせた履歴の状態を表示する (古い答えが後から届いても戻らない) <sub>`document store: 版番号の抜けと履歴の状態`</sub>

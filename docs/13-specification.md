@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5687 specification clauses** across 6 areas.
+**5691 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4712,6 +4712,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends nothing when the table is saved unchanged <sub>`wire part table dialog store`</sub>
 - saves an empty table after every row is removed <sub>`wire part table dialog store`</sub>
 - discards the changes on cancel <sub>`wire part table dialog store`</sub>
+- warns on the first save when the table was changed elsewhere and replaces it on the second <sub>`wire part table dialog store`</sub>
+- warns again when the table changes once more after the warning <sub>`wire part table dialog store`</sub>
+- closes without a warning when the outside change equals the rows on screen <sub>`wire part table dialog store`</sub>
 - stays open and keeps the reason when saving fails <sub>`wire part table dialog store`</sub>
 - reports an error for each invalid field with its row <sub>`wire part table dialog store`</sub>
 - neither saves nor exports while a field is invalid <sub>`wire part table dialog store`</sub>
@@ -5489,6 +5492,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not apply an older notice on top of the reloaded drawing <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - enables undo after an edit made by the AI or an outside tool arrives <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - disables redo after an outside edit clears the redo history <sub>`document store: 版番号の抜けと履歴の状態`</sub>
+- closes the wire part table when the project is replaced from outside <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - follows an undo made by an outside tool <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - does not ask for the history again when a notice it already applied arrives twice <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - keeps the newest history state when an older answer arrives late <sub>`document store: 版番号の抜けと履歴の状態`</sub>
