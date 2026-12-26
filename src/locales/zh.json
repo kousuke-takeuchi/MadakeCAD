@@ -1614,6 +1614,8 @@
     "apiKeyRemove": "无法从系统钥匙串删除 API 密钥。请检查钥匙串的访问权限。",
     "providerStatus": "无法读取提供方的状态。请关闭设置后重新打开。",
     "historyBroken": "此编辑及其之前的编辑已无法撤销。图纸内容没有改变。",
+    "drawingReplaced": "图纸已被其他图纸替换，因此未保存。请确认当前显示的图纸后重新保存。",
+    "projectExtension": "无法使用此扩展名保存项目。请将扩展名更改为 .mdkproj。",
     "generic": "无法完成操作。"
   },
   "file": {

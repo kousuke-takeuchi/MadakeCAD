@@ -1614,6 +1614,8 @@
     "apiKeyRemove": "Der API-Schlüssel konnte nicht aus dem Schlüsselbund des Betriebssystems entfernt werden. Prüfen Sie die Zugriffsrechte des Schlüsselbunds.",
     "providerStatus": "Der Status des Anbieters konnte nicht gelesen werden. Schließen Sie die Einstellungen und öffnen Sie sie erneut.",
     "historyBroken": "Diese und die vorherigen Bearbeitungen können nicht mehr rückgängig gemacht werden. Die Zeichnung ist unverändert.",
+    "drawingReplaced": "Es wurde nichts gespeichert, weil die Zeichnung durch eine andere ersetzt wurde. Prüfen Sie die angezeigte Zeichnung und speichern Sie erneut.",
+    "projectExtension": "Mit dieser Dateiendung kann kein Projekt gespeichert werden. Ändern Sie die Endung in .mdkproj.",
     "generic": "Der Vorgang konnte nicht abgeschlossen werden."
   },
   "file": {

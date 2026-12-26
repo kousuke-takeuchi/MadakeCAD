@@ -56,7 +56,7 @@
 | `madake save` | 保存したファイル |
 
 :::{warning}
-同じ名前のファイルがある場合、`madake save` は確認せずに上書きします。相対パスは、コマンドを実行したフォルダから解釈します。
+同じ名前のファイルがある場合、`madake save` は確認せずに上書きします。ただし、拡張子 `.kicad_sch` と `.dxf` には保存できません。相対パスは、コマンドを実行したフォルダから解釈します。
 :::
 
 ## 開けるファイル
@@ -77,5 +77,5 @@ madake open ~/madakecad-demo/demo-import.dxf --wire-layer WIRES
 
 ## テストケース
 
-```{testcase-links} TC-CLI-008 TC-CLI-009 TC-CLI-032
+```{testcase-links} TC-CLI-008 TC-CLI-009 TC-CLI-032 TC-CLI-035
 ```

@@ -252,11 +252,21 @@ export const useProjectFileStore = defineStore("projectFile", {
      * 指定パスへ保存し、そのパスを保存先として覚える。保存中に届いた編集
      * (エージェント等) はディスクに無いので、保存開始時のrevisionを基準にする。
      * 保存の間に図面が入れ替わったら、入れ替わった図面の保存先は変えない。
+     *
+     * `startedFor`は保存する図面のid (省略時はいまの図面)。保存先を選んでいる間に図面が入れ替わることがあるので、
+     * 選び始めたときのidを渡す (入れ替わっていればアプリ側が断る)。
      */
-    async saveAs(path: string): Promise<void> {
+    async saveAs(path: string, startedFor?: string | null): Promise<void> {
+      const document = startedFor === undefined ? this.document : startedFor;
       const revisionAtSave = useDocumentStore().revision;
       const replacements = this.replacements;
-      await (this.document ? ipc.saveProject(path, this.document) : ipc.saveProject(path));
+      try {
+        await (document ? ipc.saveProject(path, document) : ipc.saveProject(path));
+      } catch (e) {
+        // 図面が入れ替わっていて断られたときは、もう一度保存できるように状態を合わせる
+        if (this.document !== null) await this.refresh();
+        throw e;
+      }
       if (replacements === this.replacements) {
         this.path = path;
         this.unsaved = false;

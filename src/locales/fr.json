@@ -1614,6 +1614,8 @@
     "apiKeyRemove": "La clé API n'a pas pu être supprimée du trousseau du système. Vérifiez les droits d'accès du trousseau.",
     "providerStatus": "L'état du fournisseur n'a pas pu être lu. Fermez les paramètres, puis ouvrez-les à nouveau.",
     "historyBroken": "Cette modification et les précédentes ne peuvent plus être annulées. Le dessin n'a pas changé.",
+    "drawingReplaced": "Rien n'a été enregistré, car un autre dessin a remplacé celui-ci. Vérifiez le dessin affiché, puis enregistrez de nouveau.",
+    "projectExtension": "Impossible d'enregistrer un projet avec cette extension. Remplacez l'extension par .mdkproj.",
     "generic": "L'opération n'a pas pu être terminée."
   },
   "file": {

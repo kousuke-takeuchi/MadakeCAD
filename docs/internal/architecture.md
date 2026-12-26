@@ -112,7 +112,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 |---|---|
 | `madake-mcp/lib.rs` | `SharedDoc`(engine+patch broadcast)、MCPツール定義(rmcp)、`serve()`(9310で/mcpと/api/v1を同居) |
 | `madake-mcp/session.rs` | 図面のファイル状態(保存先・保存した内容のハッシュ・図面のid)。図面の置き換え(`replace_document`)と保存(`save_file`)の唯一の入口、`doc:file`の通知元 |
-| `madake-mcp/link_api.rs` | Link API(REST+SSE)。CORS/オリジンガード。全書き込みはSharedDoc経由 |
+| `madake-mcp/link_api.rs` | Link API(REST+SSE)。CORS/オリジンとHostのガード(`/mcp`にも掛ける)。全書き込みはSharedDoc経由 |
 | `madake-mcp/agent.rs` | SharedDoc⇔madake-agentのブリッジ、保存/読込/KiCadインポート(チャット履歴込み) |
 | `madake-agent/backend.rs` | `AgentBackend`トレイト+ClaudeCodeCliBackend(claude -p、stream-jsonパース) |
 | `madake-agent/manager.rs` | 会話マネージャ(ターン実行・キャンセル・undo深さ追跡) |
@@ -232,9 +232,12 @@ revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複
 | 保存 (画面・`/api/v1/save`・`save_project`) | 書いたファイル | なし |
 
 - 図面を置き換えるコードは`Engine::replace_project`を直接呼ばず、`SharedDoc::replace_document`を通す。通さなかった場合も、保存先は図面(`drawing_revision`)に結び付けてあるので「保存先なし」になる
-- 未保存は聞かれたときにだけ調べる: 版番号が保存時と同じ→なし、シート数か要素数が違う→あり、それ以外は図面の写しを取り、エンジンのロックの外で内容のハッシュを比べて版番号ごとに覚える。編集の処理は増えない。参考(releaseビルド、配線3.8万本・22.7MB): 写し約5ms、ハッシュ約60ms
-- 画面は`doc:file`と`file_state`の写し。編集してから知らせが届くまでは未保存に見せる。上書き保存は先に状態を読み直し、図面のidを添えて送る(置き換わっていれば書かない)
-- 保存先のパスは、Link API(127.0.0.1、ローカルのオリジンのみ)の`GET /api/v1`と、外部クライアント向けMCPの`get_status`が返す。アプリ内エージェントのツールには返さない。ログへ出さない
+- 未保存は聞かれたときにだけ調べる: 版番号が保存時と同じ→なし、シート数か要素数が違う→あり、それ以外は図面の写しを取り、エンジンのロックの外で内容のハッシュを比べて版番号ごとに覚える。比べている間に編集が進めば比べ直し、3回で追いつけなければ「あり」と答える。編集の処理は増えない。参考(releaseビルド、配線3.8万本・22.7MB): 写し約5ms、ハッシュ約60ms
+- 開く・読み込む・保存する操作は、会話の読み書きまで含めて1つずつ行う(`SharedDoc::lock_files`)。ロックの順は、ファイル→会話の履歴→エンジン→ファイル状態。編集は待たせない
+- MCPの`import_kicad`・`import_dxf`は、外部のクライアントからなら画面の読み込みと同じく会話を空にし、エージェントの応答中は断る。アプリ内エージェントからなら応答中の会話だけを引き継ぐ。どちらも前の図面の履歴ファイルから切り離す
+- `.kicad_sch`・`.dxf`への保存は断る(読み込み元のファイルを守る)
+- 画面は`doc:file`と`file_state`の写し。編集してから知らせが届くまでは未保存に見せる。上書き保存は先に状態を読み直し、図面のidを添えて送る(置き換わっていれば書かない)。名前を付けて保存は、保存先を選び始めたときのidを送る
+- 保存先のパスは、Link API(127.0.0.1、ローカルのオリジンとHostのみ)の`GET /api/v1`と、外部クライアント向けMCPの`get_status`が返す。アプリ内エージェントには、API直結のツールにも、`/mcp`へつなぐCLI(インスタンスidのヘッダで見分ける)にも返さない。ログへ出さない
 - 自動保存のタイマーは画面側(`stores/recovery.ts`。設定の間隔か編集50回)。書き込みはRust(`recovery.rs`)で、元の保存先はファイル状態から取る
 
 ## 6. 変更レシピ(よくある修正はどこupdate)

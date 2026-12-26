@@ -230,7 +230,7 @@ madake save ~/madakecad-demo/backup.mdkproj
 
 | 項目 | 内容 |
 |---|---|
-| `<PATH>` | 保存先です（必須）。 |
+| `<PATH>` | 保存先の `.mdkproj` ファイルです（必須）。`.kicad_sch` と `.dxf` には保存できません。 |
 | 出力 | 「保存しました: 」と保存先 |
 | 終了コード | 0、1、2 |
 

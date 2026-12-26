@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**5899仕様項目**。
+全6領域・**5919仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3136,6 +3136,9 @@
 - アプリを起動するたびに別のインスタンスidになる。 <sub>`each_app_run_gets_its_own_instance_id`</sub>
 - ほかのサイトのWebページは /mcp から図面に触れない。リクエストは断られる。 <sub>`mcp_refuses_a_web_page_from_another_origin`</sub>
 - このパソコンから開いたページは、Link APIと同じように /mcp を使える。 <sub>`mcp_serves_a_page_from_this_computer`</sub>
+- アプリ内アシスタントの CLI も /mcp につなぐが、内容が AI サービスへ送られるため、保存先の有無だけを返す。外部のクライアントにはパスを返す。 <sub>`the_assistants_command_line_tool_does_not_get_the_path`</sub>
+- 自分のドメイン名をこのパソコンへ向けたWebページ (DNSリバインディング) は、Originが付かなくても Link API と /mcp で断られる。 <sub>`a_request_for_another_host_name_is_refused`</sub>
+- このパソコン宛てのリクエストは、ポート番号によらず通る。Hostを付けない単純なクライアントも通る。 <sub>`a_request_for_this_computer_is_served`</sub>
 
 ### it
 
@@ -3246,6 +3249,15 @@
 - Link API の状態の入口と MCP の get_status は、保存先と未保存の有無を返す。 <sub>`status_reports_path_and_unsaved`</sub>
 - 自動保存には、いま開いている図面の保存先が使われる (画面が覚えている前の保存先は使わない)。 <sub>`an_autosave_snapshot_carries_the_path_of_the_open_drawing`</sub>
 - ファイルの状態は、保存・置き換えの後と、編集がひと区切りしたときに通知される。 <sub>`state_changes_are_announced`</sub>
+- KiCad や DXF の拡張子では保存できないので、読み込み元のファイルをプロジェクトの内容で上書きしない。 <sub>`saving_to_a_kicad_or_dxf_name_is_refused`</sub>
+- 開けないファイルを開こうとしても、保存先・未保存の状態・図面の id は変わらない。 <sub>`a_failed_open_keeps_the_state`</sub>
+- 保存先を更新しない経路で置き換わった図面も、名前を付けて保存できる。 <sub>`a_replacement_that_skips_the_session_can_be_saved`</sub>
+- Link API の保存では対象の図面の id を指定でき、別の図面に置き換わっていれば何も書かない。 <sub>`a_link_api_save_can_name_the_drawing`</sub>
+- 編集が続いている間も、保存と図面の置き換えはすぐに通知される。 <sub>`a_save_is_announced_while_edits_keep_arriving`</sub>
+- MCP クライアントが読み込みで図面を置き換えると、前の図面の会話は閉じ、その履歴ファイルにはもう書き込まない。 <sub>`an_import_over_mcp_leaves_the_previous_chat_history_alone`</sub>
+- アシスタントの応答中は、外部の MCP クライアントの読み込みを断り、応答はそのまま続く。 <sub>`an_outside_import_is_refused_while_a_turn_is_running`</sub>
+- アシスタント自身が読み込んだときは、その応答を続けて新しい図面へ引き継ぎ、前の図面の履歴ファイルはそのまま残る。 <sub>`an_import_by_the_assistant_keeps_its_own_turn_only`</sub>
+- アプリ内アシスタントの読み込みツールも前の図面の会話を閉じるので、あとで会話を削除しても前の履歴ファイルは書き換わらない。 <sub>`the_in_app_import_tool_closes_the_previous_chat`</sub>
 
 ### sheet_image
 
@@ -5343,6 +5355,8 @@
 - 保存先のフォルダが無いときは、保存先の変更を案内する <sub>`error sentences`</sub>
 - 書き込む権限が無いときは、保存先の変更を案内する <sub>`error sentences`</sub>
 - 読み取り専用のファイルへの保存は、書き込む権限が無いときと同じ文を表示する <sub>`error sentences`</sub>
+- 別の図面に入れ替わっていて保存しなかったときは、表示中の図面の確認を案内する <sub>`error sentences`</sub>
+- KiCad や DXF の拡張子では保存できないときは、拡張子の変更を案内する <sub>`error sentences`</sub>
 - 開く権限が無いときは、アクセス権の確認を案内する <sub>`error sentences`</sub>
 - ディスクの空き容量が足りないときは、ファイルが無いときの文と取り違えずに表示する <sub>`error sentences`</sub>
 - ほかのアプリが使用中のファイルは、アプリの終了を案内する <sub>`error sentences`</sub>
@@ -5360,6 +5374,8 @@
 - 保存先が決まっていれば「保存」はダイアログを出さずに上書きする <sub>`file menu: 保存`</sub>
 - 保存先が未定なら「保存」は保存ダイアログを出す (名前を付けて保存と同じ) <sub>`file menu: 保存`</sub>
 - 閉じる前の確認は、アプリ側の最新の状態で判断する (保存時と同じ内容なら確認しない) <sub>`file menu: 保存`</sub>
+- 保存先を選んでいる間に図面が置き換わったら、選び始めたときの図面のidで保存を頼む (アプリ側が断り、別の図面を書かない) <sub>`file menu: 保存`</sub>
+- 「保存しない」を選んだ後に、画面にまだ届いていない編集がアプリ側にあれば、もう一度確認する <sub>`file menu: 保存`</sub>
 - 保存ダイアログをキャンセルすると何も書かない <sub>`file menu: 保存`</sub>
 - 「名前を付けて保存」は開いているファイルのパスを既定にする <sub>`file menu: 保存`</sub>
 - 上書き保存に失敗したら、書こうとしたパスと理由をログに出し、未保存のまま残る <sub>`file menu: 保存`</sub>
@@ -5958,6 +5974,7 @@
 - 復元した図面は、元の保存先を持つ未保存の状態で開き、自動保存はまだ残る <sub>`recovery store: restore`</sub>
 - 復元した図面を保存しないで閉じると、復元に使った自動保存は残り、次の起動時にまた選べる <sub>`recovery store: restore`</sub>
 - 確認でキャンセルしたあとに別の行を復元すると、あとで選んだ内容を読み直して開く <sub>`recovery store: restore`</sub>
+- 画面に未保存の印がまだ出ていなくても、入れ替えの前に必ず確認へ回す (最新の状態で判断する) <sub>`recovery store: restore`</sub>
 - 未保存の変更の確認でキャンセルすると、図面は入れ替わらない <sub>`recovery store: restore`</sub>
 - 確認で「保存」して自動保存が消えても、復元した内容をすぐに自動保存し直す <sub>`recovery store: restore`</sub>
 - 読み込みに失敗したら、図面は変えずに理由をトーストで知らせる <sub>`recovery store: restore`</sub>
@@ -5972,6 +5989,9 @@
 - 一度も保存していない図面で自動保存も無ければ、バックアップが無いことを知らせる <sub>`recovery store: restore from backup`</sub>
 - 時間を待たず、50回の編集がたまると自動保存する <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
 - madake save などで画面の外から保存されたら、この図面の自動保存は削除する <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
+- 画面にある新しい編集より前の版の「未保存なし」の知らせでは、自動保存を削除しない <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
+- 保存の間に届いた編集は、保存した後すぐに自動保存し直す (古い自動保存だけを残さない) <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
+- 自動保存を削除している途中に次の自動保存が始まっても、削除が終わってから書く (書いた内容が消えない) <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
 - 別の図面の「未保存なし」の知らせでは、前の図面の自動保存を削除しない <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
 
 ### 帳票 (部品表 / 電線リスト)

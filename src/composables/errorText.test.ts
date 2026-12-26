@@ -40,6 +40,22 @@ describe("error sentences", () => {
     );
   });
 
+  // ja: 別の図面に入れ替わっていて保存しなかったときは、表示中の図面の確認を案内する
+  it("explains that nothing was saved because another drawing replaced this one", () => {
+    expect(errorText("図面が別のものに置き換わったため、保存しませんでした。もう一度保存してください", "write")).toBe(
+      "ほかの操作で別の図面に入れ替わったため、保存しませんでした。表示中の図面を確認してから、もう一度保存してください。",
+    );
+  });
+
+  // ja: KiCad や DXF の拡張子では保存できないときは、拡張子の変更を案内する
+  it("suggests the project extension when saving under a KiCad or DXF name", () => {
+    for (const extension of ["dxf", "kicad_sch"]) {
+      expect(errorText(`拡張子 .${extension} のファイルには保存できません。`, "write")).toBe(
+        "この拡張子では保存できません。拡張子を .mdkproj に変更してください。",
+      );
+    }
+  });
+
   // ja: 開く権限が無いときは、アクセス権の確認を案内する
   it("suggests checking the access rights when reading is not permitted", () => {
     expect(errorText("io error: Permission denied (os error 13)", "read")).toBe(

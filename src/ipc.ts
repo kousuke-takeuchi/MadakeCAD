@@ -1814,8 +1814,8 @@ const httpIpc: Ipc = {
   fileState: async () => (await http<{ file: FileState }>("")).file,
   // ブラウザ検証モードはファイル状態の知らせを受け取らない (操作のたびに読み直す)
   onFile: () => Promise.resolve(() => {}),
-  saveProject: async (path) => {
-    await http("/save", { method: "POST", body: JSON.stringify({ path }) });
+  saveProject: async (path, document) => {
+    await http("/save", { method: "POST", body: JSON.stringify({ path, document }) });
   },
   loadProject: (path) => http<Patch>("/load", { method: "POST", body: JSON.stringify({ path }) }),
   importKicad: (path) =>

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**5899 specification clauses** across 6 areas.
+**5919 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3136,6 +3136,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Every app run gets its own instance id. <sub>`each_app_run_gets_its_own_instance_id`</sub>
 - A web page from another site cannot reach the drawing through /mcp: the request is refused. <sub>`mcp_refuses_a_web_page_from_another_origin`</sub>
 - A page served from this computer can use /mcp, the same as the Link API. <sub>`mcp_serves_a_page_from_this_computer`</sub>
+- The assistant's own command-line tool connects over /mcp too, and is told only whether a file exists, because its replies go to an AI service. Outside clients get the path. <sub>`the_assistants_command_line_tool_does_not_get_the_path`</sub>
+- A page that points its own domain name at this computer (DNS rebinding) is refused by the Link API and /mcp, although the browser sends no Origin. <sub>`a_request_for_another_host_name_is_refused`</sub>
+- Requests addressed to this computer are served whatever the port, and so is a simple client that sends no Host. <sub>`a_request_for_this_computer_is_served`</sub>
 
 ### it
 
@@ -3246,6 +3249,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The Link API status route and the MCP status tool report the path and the unsaved flag. <sub>`status_reports_path_and_unsaved`</sub>
 - An autosave is filed under the path of the drawing being saved, never one the window remembers from before. <sub>`an_autosave_snapshot_carries_the_path_of_the_open_drawing`</sub>
 - The state is announced after a save, a replacement and a pause in editing. <sub>`state_changes_are_announced`</sub>
+- Saving over a KiCad or DXF file name is refused, so importing a file and saving to the same name cannot destroy it. <sub>`saving_to_a_kicad_or_dxf_name_is_refused`</sub>
+- A file that cannot be opened leaves the path, the unsaved flag and the drawing's id as they were. <sub>`a_failed_open_keeps_the_state`</sub>
+- A drawing that was replaced without telling the session can still be saved under a name the user chooses. <sub>`a_replacement_that_skips_the_session_can_be_saved`</sub>
+- A save request to the Link API can name the drawing it means; if another drawing has replaced it, nothing is written. <sub>`a_link_api_save_can_name_the_drawing`</sub>
+- Saves and replacements are announced at once even while edits keep arriving. <sub>`a_save_is_announced_while_edits_keep_arriving`</sub>
+- When an MCP client imports a file, the chat of the previous drawing is closed and its history file is no longer touched. <sub>`an_import_over_mcp_leaves_the_previous_chat_history_alone`</sub>
+- While the assistant is answering, an outside MCP client cannot import over its drawing; the turn keeps running. <sub>`an_outside_import_is_refused_while_a_turn_is_running`</sub>
+- When the assistant itself imports a file, its own answer goes on with the new drawing, and the previous drawing's history file is left as it was. <sub>`an_import_by_the_assistant_keeps_its_own_turn_only`</sub>
+- The in-app assistant's import tool also closes the previous drawing's chat, so deleting a conversation later does not rewrite the previous history file. <sub>`the_in_app_import_tool_closes_the_previous_chat`</sub>
 
 ### sheet_image
 
@@ -5343,6 +5355,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - suggests another location when the destination folder is missing <sub>`error sentences`</sub>
 - suggests another location when writing is not permitted <sub>`error sentences`</sub>
 - treats a read-only file as missing write permission <sub>`error sentences`</sub>
+- explains that nothing was saved because another drawing replaced this one <sub>`error sentences`</sub>
+- suggests the project extension when saving under a KiCad or DXF name <sub>`error sentences`</sub>
 - suggests checking the access rights when reading is not permitted <sub>`error sentences`</sub>
 - reports a full disk and does not mistake it for a missing file <sub>`error sentences`</sub>
 - suggests closing the other app when the file is in use <sub>`error sentences`</sub>
@@ -5360,6 +5374,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - save overwrites the current file without showing a dialog <sub>`file menu: 保存`</sub>
 - save asks for a path when the project has none yet <sub>`file menu: 保存`</sub>
 - the close confirmation asks the app for the latest state <sub>`file menu: 保存`</sub>
+- save-as names the drawing it was started for, even if another one replaces it while the dialog is open <sub>`file menu: 保存`</sub>
+- asks again when the app has edits, not yet shown in the window, made after Don't save was chosen <sub>`file menu: 保存`</sub>
 - cancelling the save dialog writes nothing <sub>`file menu: 保存`</sub>
 - save-as defaults to the currently open file's path <sub>`file menu: 保存`</sub>
 - a failed overwrite logs the path it tried and the drawing stays unsaved <sub>`file menu: 保存`</sub>
@@ -5958,6 +5974,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - opens the restored drawing as unsaved with its original path <sub>`recovery store: restore`</sub>
 - keeps the restored entry when the restored drawing is closed without saving <sub>`recovery store: restore`</sub>
 - reads the newly chosen entry after an earlier restore was cancelled <sub>`recovery store: restore`</sub>
+- always lets the confirmation decide, even when the window shows nothing unsaved <sub>`recovery store: restore`</sub>
 - replaces nothing when the unsaved-changes confirmation is cancelled <sub>`recovery store: restore`</sub>
 - writes the restored content again even if saving removed the entry <sub>`recovery store: restore`</sub>
 - shows why and changes nothing when the content cannot be read <sub>`recovery store: restore`</sub>
@@ -5972,6 +5989,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - explains that there is no backup for a drawing never saved <sub>`recovery store: restore from backup`</sub>
 - writes an autosave after fifty edits without waiting for the timer <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
 - removes the autosave of a drawing that is saved from outside the window <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
+- keeps the autosave when the notice with nothing unsaved is older than the edits in the window <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
+- autosaves edits that arrived during a save, instead of only deleting the autosave <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
+- writes a new autosave only after a removal in progress has finished <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
 - keeps the autosave when the notice with nothing unsaved is about another drawing <sub>`recovery store: 編集の回数と、画面の外の保存`</sub>
 
 ### Reports (BOM / wire list)

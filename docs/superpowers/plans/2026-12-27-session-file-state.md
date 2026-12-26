@@ -10,6 +10,11 @@ Spec: `docs/superpowers/specs/2026-12-25-engine-build-design.md`, sections 6 and
 - New, startup: no path, saved. Open: the file's path, saved. Import (any entry): no path, unsaved. Restore: original path, unsaved. Save: the written path, saved, only if the same document is still open.
 - `unsaved` is computed only when asked: same revision as saved = false; different sheet or entity counts = true; otherwise hash a copy outside the engine lock and cache by revision.
 - The webview mirrors `doc:file` and sends `recovery_id` with a save, so a stale path cannot be written over a drawing that replaced its owner.
+- Opening, importing, replacing and saving (chat history included) run one at a time per document (`SharedDoc::lock_files`). Lock order: files, chat history, engine, session.
+- `unsaved` is answered for the revision at the time of the answer; if edits outrun the comparison it is true.
+- Saving under `.kicad_sch` or `.dxf` is refused.
+- An MCP import detaches the previous chat history file. Outside clients are refused while a turn runs; the in-app agent keeps only its running conversations.
+- The path is never given to the in-app agent, including the command-line agents on `/mcp` (instance header). The Link API and `/mcp` accept only loopback `Host` values.
 
 ## Steps (test first)
 
