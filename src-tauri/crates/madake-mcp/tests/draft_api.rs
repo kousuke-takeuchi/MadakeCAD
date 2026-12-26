@@ -243,6 +243,7 @@ async fn a_draft_plans_again_after_one_concurrent_edit() {
         .lock()
         .unwrap()
         .execute(madake_core::Command::AddSheet {
+            id: None,
             name: "Existing".into(),
             size: madake_core::PaperSize::A3,
             orientation: madake_core::Orientation::Landscape,
@@ -280,6 +281,7 @@ async fn a_draft_gives_up_when_the_drawing_keeps_changing() {
         .lock()
         .unwrap()
         .execute(madake_core::Command::AddSheet {
+            id: None,
             name: "Existing".into(),
             size: madake_core::PaperSize::A3,
             orientation: madake_core::Orientation::Landscape,
