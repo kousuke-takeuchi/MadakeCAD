@@ -12,6 +12,7 @@ pub mod command;
 pub mod conn;
 pub mod connector;
 mod contact_short;
+pub mod diagnostic;
 pub mod frame_template;
 pub mod geometry;
 pub mod harness;
