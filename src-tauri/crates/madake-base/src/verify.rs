@@ -189,20 +189,24 @@ fn report_scoped(
     exe: Option<&std::path::Path>,
     scope: Scope,
 ) -> VerifyReport {
-    // 値を読み取れない電源と変換器を外した図面。それらの部品につながらない回路は、これで計算する
+    // 値を読み取れない電源と変換器は、外して計算する。それらの部品につながらない回路は、その結果で判定する
     let unreadable = crate::spice::unreadable_supplies(sheet, symbols, &DeckOptions::default());
     let skipped: BTreeSet<EntityId> = unreadable.iter().map(|d| d.0).collect();
-    let reduced = (exe.is_some() && !skipped.is_empty()).then(|| {
-        let mut rest = sheet.clone();
-        rest.entities.retain(|id, _| !skipped.contains(id));
-        rest
-    });
-    let calculated = reduced.as_ref().unwrap_or(sheet);
+    // 計算しない電源につながる変換器は、入力の電圧が足りているものとして、その先の回路を計算する
+    let ac_sources = crate::rating::rating_issues(sheet, symbols, &DeckOptions::default())
+        .into_iter()
+        .filter(|i| i.error == crate::rating::RatingError::Alternating && !i.blocks_solve)
+        .map(|i| i.entity_id);
+    let ac_sources: BTreeSet<EntityId> = ac_sources.collect();
+    let left_out: BTreeSet<EntityId> = match exe {
+        Some(_) => skipped.union(&ac_sources).copied().collect(),
+        None => BTreeSet::new(),
+    };
     let mut partly = false;
     let nets = &netlist.nets;
     // ngspiceがあるときは、接点を閉じて電源が短絡する回路を、同時に閉じない組に分けて計算する (近似計算には短絡がない)
     let plan = |changeover| match exe {
-        Some(_) => plan_contacts(calculated, symbols, changeover),
+        Some(_) => plan_contacts(sheet, symbols, changeover, &left_out),
         None => ContactPlan::default(),
     };
     let mut plans = vec![(ContactPosition::Rest, plan(ContactPosition::Rest))];
@@ -212,10 +216,10 @@ fn report_scoped(
     while index < plans.len() {
         let (changeover, open_sets) = (plans[index].0, plans[index].1.open_sets.clone());
         for open in &open_sets {
-            let mut pass = simulate(all_closed_deck(calculated, symbols, changeover, open), exe);
+            let mut pass = simulate(all_closed_deck(sheet, symbols, changeover, open, &left_out), exe);
             if !skipped.is_empty() && !pass.has_source {
                 // ほかに電源がなければ、計算できる回路はない
-                pass = simulate(all_closed_deck(sheet, symbols, changeover, open), exe);
+                pass = simulate(all_closed_deck(sheet, symbols, changeover, open, &ac_sources), exe);
             }
             all_solved &= pass.result.is_some();
             let findings = match &pass.result {
@@ -1140,16 +1144,18 @@ fn has_switching_contact(sheet: &Sheet, symbols: &[SymbolDef]) -> bool {
     })
 }
 
-/// 接点を閉じた状態の回路。c接点は `changeover` の側につなぎ、`open` の機器は開く。
+/// 接点を閉じた状態の回路。c接点は `changeover` の側につなぎ、`open` の機器は開く。`left_out` の電源と変換器は計算しない。
 fn all_closed_deck(
     sheet: &Sheet,
     symbols: &[SymbolDef],
     changeover: ContactPosition,
     open: &BTreeSet<String>,
+    left_out: &BTreeSet<EntityId>,
 ) -> Result<SpiceDeck, SpiceError> {
     let opts = DeckOptions {
         contacts: ContactMode::AllClosed { changeover },
         open_switches: open.iter().cloned().collect(),
+        left_out: left_out.clone(),
         ..Default::default()
     };
     crate::spice::build_deck_with(sheet, symbols, &opts)
@@ -1246,15 +1252,16 @@ fn shorted_supplies(deck: &SpiceDeck, edges: &[Edge]) -> BTreeSet<EntityId> {
 
 /// 接点をすべて閉じると短絡する回路を、同時に閉じない組に分ける。
 /// 図面の状態でも短絡している電源と、1つの機器が動くだけで短絡する電源は、図面の短絡なので分けない。
-fn plan_contacts(sheet: &Sheet, symbols: &[SymbolDef], changeover: ContactPosition) -> ContactPlan {
+fn plan_contacts(sheet: &Sheet, symbols: &[SymbolDef], changeover: ContactPosition, left_out: &BTreeSet<EntityId>) -> ContactPlan {
     let mut plan = ContactPlan::default();
-    let Ok(deck) = all_closed_deck(sheet, symbols, changeover, &BTreeSet::new()) else { return plan };
+    let Ok(deck) = all_closed_deck(sheet, symbols, changeover, &BTreeSet::new(), left_out) else { return plan };
     let (edges, owners) = conductor_edges(sheet, symbols, &deck, changeover);
     let shorted = shorted_supplies(&deck, &edges);
     if shorted.is_empty() {
         return plan;
     }
-    let Ok(rest) = crate::spice::build_deck_with(sheet, symbols, &DeckOptions::default()) else { return plan };
+    let as_drawn = DeckOptions { left_out: left_out.clone(), ..Default::default() };
+    let Ok(rest) = crate::spice::build_deck_with(sheet, symbols, &as_drawn) else { return plan };
     let at_rest = shorted_supplies(&rest, &conductor_edges(sheet, symbols, &rest, changeover).0);
     let supplies: Vec<(&str, &str)> = deck
         .supplies
@@ -1782,14 +1789,29 @@ fn electrical(
             across[ni].extend(bridge.iter().copied().filter(|other| *other != ni));
         }
     }
-    while let Some(ni) = queue.pop() {
-        for &other in &across[ni] {
-            if !reachable[other] {
-                reachable[other] = true;
-                queue.push(other);
+    let spread = |reached: &mut Vec<bool>, mut queue: Vec<usize>| {
+        while let Some(ni) = queue.pop() {
+            for &other in &across[ni] {
+                if !std::mem::replace(&mut reached[other], true) {
+                    queue.push(other);
+                }
             }
         }
-    }
+    };
+    spread(&mut reachable, queue);
+    // 計算しない交流電源につながるネット
+    let ac_nets: Vec<usize> = sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Symbol(s) => defs.get(s).filter(|d| d.id == "ac_source").map(|d| nets_of(s, &d)),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let mut on_ac = vec![false; nets.len()];
+    ac_nets.iter().for_each(|&ni| on_ac[ni] = true);
+    spread(&mut on_ac, ac_nets);
     // シート単体では、ネットラベルや電源の印につながる先は別のシートから給電されうるので指摘しない
     let fed_elsewhere = |start: usize| {
         let mut seen = BTreeSet::from([start]);
@@ -1816,7 +1838,7 @@ fn electrical(
             _ => nets_of(s, def),
         }
     };
-    // 電源から到達できないと指摘した負荷 (計算していないことを重ねて知らせない)
+    // 電源から到達できないか、交流の電源につながると知らせた負荷 (計算していないことを重ねて知らせない)
     let mut unreachable: BTreeSet<EntityId> = BTreeSet::new();
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
@@ -1836,7 +1858,16 @@ fn electrical(
         }
         let all_pins_wired = ns.len() >= pin_count.len().min(2);
         let dead = ns.iter().any(|&ni| !reachable[ni] && !left_to_project(ni));
-        if !all_pins_wired || dead {
+        // 交流の電源から給電される負荷は、断線ではなく、判定していないことを知らせる
+        if all_pins_wired && !ns.iter().all(|&ni| reachable[ni]) && ns.iter().all(|&ni| reachable[ni] || on_ac[ni]) {
+            found.push(diag(
+                Severity::Info,
+                NOT_JUDGED,
+                format!("{label}: 交流の電源につながるため、電流と電圧は判定していません"),
+                vec![s.id],
+            ));
+            unreachable.insert(s.id);
+        } else if !all_pins_wired || dead {
             found.push(diag(
                 Severity::Warning,
                 "elec.unreachable_load",
@@ -6229,6 +6260,63 @@ mod tests {
             assert!(with_code(&r, "elec.not_judged").iter().any(|d| d.message.contains("入力電流を含めずに")), "{:?}", r.diagnostics);
             assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Deck, .. }), "{:?}", r.solve);
         }
+    }
+
+    /// 電源 `source` → 入力の下限の電圧がある変換器 PS1 → 細い電線 (0.3sq) のランプ L1 (5A)。
+    fn fed_converter(source: (&str, &str, &str)) -> (Sheet, Vec<SymbolDef>) {
+        let converter = user_symbol(
+            "u_psu",
+            "user",
+            serde_json::json!({"role": "converter", "pins": ["a", "b", "c", "d"]}),
+            &[("a", 0.0, 0.0), ("b", 0.0, 10.0), ("c", 10.0, 0.0), ("d", 10.0, 10.0)],
+        );
+        let mut all = tagged(source.0, source.1, source.2, (200.0, 40.0), &["U", "V"], 0.75);
+        all.push(part("u_psu", "PS1", 40.0, 40.0, &[("v_out", "24"), ("v_in_min", "85")]));
+        for (at, name) in [((40.0, 40.0), "U"), ((40.0, 50.0), "V"), ((50.0, 40.0), "P5"), ((50.0, 50.0), "N5")] {
+            all.push(label_at(name, at.0, at.1));
+            all.push(sized(&[at, (at.0, at.1 + 2.5)], 0.75, None));
+        }
+        let mut lamp = tagged("lamp", "L1", "", (120.0, 80.0), &["P5", "N5"], 0.3);
+        let Entity::Symbol(s) = &mut lamp[0] else { unreachable!() };
+        s.attrs.insert("current_a".into(), "5".into());
+        all.extend(lamp);
+        let sheet = sheet_with(all);
+        let mut defs = sheet_symbol_defs(&sheet);
+        defs.push(converter);
+        (sheet, defs)
+    }
+
+    /// The circuit behind a power supply is judged at its output voltage when its input comes from an AC supply or a supply whose value cannot be read.
+    /// 入力が交流の電源や値を読み取れない電源につながる電源装置の先の回路は、出力の電圧がある状態で判定します。
+    #[test]
+    fn a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged() {
+        let Some(exe) = solver() else { return };
+        for source in [("ac_source", "G1", "AC100V"), ("battery", "G1", "AC100V"), ("battery", "BT1", "FA-2015")] {
+            let (sheet, defs) = fed_converter(source);
+            let r = report_with(&sheet, &defs, Some(&exe));
+            assert!(with_code(&r, LOAD_NOT_ENERGIZED).is_empty(), "{source:?} {:?}", r.diagnostics);
+            assert!(!with_code(&r, "elec.wire_ampacity").is_empty(), "{source:?} {:?}", r.diagnostics);
+        }
+    }
+
+    /// A load on an AC supply is told as not judged because of the AC supply, not as a load that no contact state energizes.
+    /// 交流の電源につながる負荷は、電流が流れない回路とは示さず、交流のため判定していないことを知らせます。
+    #[test]
+    fn a_load_on_an_ac_supply_is_not_called_unenergized() {
+        let Some(exe) = solver() else { return };
+        let mut all = fed_lamp(("BT1", "DC24V"), "L1", "1", 40.0, ["P", "N"], 0.75);
+        all.extend(tagged("ac_source", "G1", "AC100V", (120.0, 40.0), &["U", "V"], 0.75));
+        let mut lamp = tagged("lamp", "L2", "", (120.0, 80.0), &["U", "V"], 0.75);
+        let Entity::Symbol(s) = &mut lamp[0] else { unreachable!() };
+        s.attrs.insert("current_a".into(), "1".into());
+        let id = lamp[0].id();
+        all.extend(lamp);
+        let r = project_report_with(&project_of(vec![sheet_with(all)]), Some(&exe));
+        for code in [LOAD_NOT_ENERGIZED, "elec.unreachable_load"] {
+            assert!(with_code(&r, code).is_empty(), "{:?}", r.diagnostics);
+        }
+        let told = with_code(&r, NOT_JUDGED);
+        assert!(told.iter().any(|d| d.entity_ids == [id] && d.message.contains("交流")), "{told:?}");
     }
 
     /// Every drawing and electrical check code is counted once, so the number shown in the result matches the checks.
