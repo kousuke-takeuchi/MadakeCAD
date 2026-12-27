@@ -583,6 +583,7 @@ pub fn verify_project_report(project: &crate::model::Project) -> VerifyReport {
 }
 
 fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::Path>) -> VerifyReport {
+    let project = &*crate::device_view::distinct_view(project);
     let mut diags = Vec::new();
     let project = &*crate::connection_data::with_connection_lengths(project);
     // 電気特性を属性として読めるようにしたシート

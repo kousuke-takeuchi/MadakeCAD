@@ -231,6 +231,7 @@ fn fmt_money(v: f64) -> String {
 
 /// 図面から数えた部品表の先頭5列 (カタログを引く前)。
 fn base_bom_rows(project: &Project) -> Vec<Vec<String>> {
+    let project = &*crate::device_view::distinct_view(project);
     base_bom_rows_with(project, crate::symbol::sheet_symbol_defs)
 }
 

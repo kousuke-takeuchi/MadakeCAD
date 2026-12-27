@@ -31,6 +31,7 @@ pub mod device_function;
 #[cfg(test)]
 mod device_function_tests;
 pub mod device_table;
+pub mod device_view;
 pub mod diagnostic;
 pub mod electrical;
 pub mod electrical_data;
@@ -42,6 +43,7 @@ pub mod leader;
 pub mod macros;
 pub mod manufacturing;
 pub mod mate;
+pub mod mech;
 pub mod model;
 #[doc(hidden)]
 pub mod natural;

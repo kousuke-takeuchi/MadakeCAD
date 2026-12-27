@@ -47,6 +47,33 @@ impl DeviceIndex {
     }
 }
 
+/// 同じ参照記号の機器`holders`のうち、送られた機能と位置`aspects`に当たるもの。
+///
+/// 「機能と位置を付ける」の形式で機能と位置の指定が無いときは、機能も位置も無い機器、無ければ1台だけの
+/// ときのその機器。「参照記号だけ」の形式では最初の機器。
+pub(crate) fn pick<'a>(style: TagStyle, holders: &[&'a Device], aspects: Option<&(String, String)>) -> Option<&'a Device> {
+    let is = |d: &Device, f: &str, l: &str| d.tag.function == f && d.tag.location == l;
+    match aspects {
+        Some((f, l)) => holders.iter().find(|d| is(d, f, l)).copied(),
+        None if style == TagStyle::Plain => holders.first().copied(),
+        None => holders.iter().find(|d| is(d, "", "")).copied().or(match holders {
+            [one] => Some(one),
+            _ => None,
+        }),
+    }
+}
+
+/// 図面の文字 (表示) → 機器。参照記号だけを書いた文字は、1台に決まればその機器。
+fn only_text(project: &Project, by_tag: &BTreeMap<String, Vec<DeviceId>>, text: &str) -> Option<DeviceId> {
+    let (aspects, product) = parse_tag(project.tag_style, text);
+    let mut found = by_tag.get(&product).into_iter().flatten().filter(|id| {
+        let tag = &project.devices[*id].tag;
+        aspects.as_ref().is_none_or(|(f, l)| tag.function == *f && tag.location == *l)
+    });
+    let first = found.next()?;
+    found.next().is_none().then_some(*first)
+}
+
 fn only(by_tag: &BTreeMap<String, Vec<DeviceId>>, tag: &str) -> Option<DeviceId> {
     match by_tag.get(tag.trim()).map(Vec::as_slice) {
         Some([id]) => Some(*id),
@@ -376,8 +403,12 @@ impl<'a> Table<'a> {
         self.before.entry(id).or_insert_with(|| devices.get(&id).cloned());
     }
 
-    fn tag_matches(&self, id: DeviceId, tag: &str) -> bool {
-        self.project.devices.get(&id).is_some_and(|d| d.tag.product == tag)
+    /// 図面の文字`text`がこの機器を指すか (機能と位置の指定が無い文字は、参照記号が同じならよい)。
+    fn tag_matches(&self, id: DeviceId, text: &str) -> bool {
+        let (aspects, product) = parse_tag(self.project.tag_style, text);
+        self.project.devices.get(&id).is_some_and(|d| {
+            d.tag.product == product && aspects.is_none_or(|(f, l)| d.tag.function == f && d.tag.location == l)
+        })
     }
 
     /// 機器を作る。idは最初に描くシンボル`first`のidから作る (同じ図面の移行が毎回同じidになるように)。
@@ -390,7 +421,9 @@ impl<'a> Table<'a> {
         }
         let id = Uuid::from_u128(n);
         self.touch(id);
-        let tag = DeviceTag { product: tag.to_string(), ..Default::default() };
+        let (aspects, product) = parse_tag(self.project.tag_style, tag);
+        let (function, location) = aspects.unwrap_or_default();
+        let tag = DeviceTag { function, location, product };
         self.by_tag.entry(tag.product.clone()).or_default().push(id);
         let device = Device {
             id,
@@ -414,11 +447,15 @@ impl<'a> Table<'a> {
         if self.tag_matches(id, tag) {
             return Vec::new();
         }
+        let (aspects, product) = parse_tag(self.project.tag_style, tag);
         self.touch(id);
         let Some(device) = self.project.devices.get_mut(&id) else { return Vec::new() };
-        let old = std::mem::replace(&mut device.tag.product, tag.to_string());
+        if let Some((function, location)) = aspects {
+            (device.tag.function, device.tag.location) = (function, location);
+        }
+        let old = std::mem::replace(&mut device.tag.product, product.clone());
         self.untag(&old, id);
-        self.by_tag.entry(tag.to_string()).or_default().push(id);
+        self.by_tag.entry(product).or_default().push(id);
         self.occupants.remove(&id).unwrap_or_default()
     }
 
@@ -455,9 +492,22 @@ impl<'a> Table<'a> {
         // 分け合えないシンボルは空いている機器にしか入らない。先に外す (同じ参照記号が多い図面で効く)
         let single = !members.iter().all(|l| self.is_variant(*l))
             && self.defs.class(symbol(self.project, members[0])) == ShareClass::Single;
+        let style = self.project.tag_style;
+        let (aspects, product) = parse_tag(style, tag);
+        let mut named: Vec<DeviceId> = self.by_tag.get(&product).cloned().unwrap_or_default();
+        if style == TagStyle::Aspects && aspects.is_none() {
+            // 機能と位置の指定が無い文字は、機能も位置も無い機器を指す。無ければ1台だけのときのその機器
+            let bare: Vec<DeviceId> =
+                named.iter().copied().filter(|id| !self.project.devices[id].tag.has_aspects()).collect();
+            if !bare.is_empty() {
+                named = bare;
+            } else if named.len() > 1 {
+                named.clear();
+            }
+        }
         let candidates: Vec<DeviceId> = prefer
             .iter()
-            .chain(self.by_tag.get(tag).into_iter().flatten())
+            .chain(&named)
             .copied()
             .filter(|id| !single || !self.has_real(*id))
             .collect();
@@ -497,12 +547,13 @@ impl<'a> Table<'a> {
         };
         let has_coil = ids.iter().flat_map(|id| self.real(*id)).collect::<Vec<_>>().into_iter()
             .any(|l| self.defs.class(symbol(self.project, l)) == ShareClass::Relay { coil: true });
-        let mut same: Vec<(ShareClass, Vec<DeviceId>)> = Vec::new();
+        // 機能か位置の違う機器は別の機器なので、まとめない
+        let mut same: Vec<((ShareClass, String), Vec<DeviceId>)> = Vec::new();
         for id in ids {
             let Some(first) = self.real(id).into_iter().min() else { continue };
             let class = match self.defs.class(symbol(self.project, first)) {
                 ShareClass::Single => continue,
-                class => family(class, has_coil),
+                class => (family(class, has_coil), self.project.devices[&id].tag.designation()),
             };
             match same.iter_mut().find(|(c, _)| *c == class) {
                 Some((_, list)) => list.push(id),
@@ -908,6 +959,8 @@ pub fn normalize(project: &mut Project) {
     normalize_links(project);
     crate::strip::adopt(project, false);
     crate::cable_device::normalize(project);
+    // アプリの外で加えた対応付けも、デバイスを鍵にする
+    crate::mech::rekey(project);
 }
 
 fn normalize_links(project: &mut Project) {
@@ -917,8 +970,8 @@ fn normalize_links(project: &mut Project) {
     for (loc, s) in symbols(project) {
         let Some(id) = s.device else { continue };
         match (project.devices.get(&id), defs.tag_of(s)) {
-            (Some(device), Some(tag)) if device.tag.product != tag => {
-                let old = SymbolInstance { reference: device.tag.product.clone(), ..s.clone() };
+            (Some(device), Some(tag)) if device.tag.text(project.tag_style) != tag => {
+                let old = SymbolInstance { reference: device.tag.text(project.tag_style), ..s.clone() };
                 changes.push(Change { loc, old: Some(old) });
             }
             (Some(_), Some(_)) => {}
@@ -936,6 +989,7 @@ fn normalize_links(project: &mut Project) {
     let mut table = Table::new(project, defs, &pending);
     relink(&mut table, &changes);
     attach_unlinked(&mut table);
+    canonicalize(&mut table);
     let repeated: Vec<String> =
         table.by_tag.iter().filter(|(_, ids)| ids.len() > 1).map(|(tag, _)| tag.clone()).collect();
     repeated.iter().for_each(|tag| table.regroup(tag));
@@ -1193,6 +1247,10 @@ pub(crate) fn reconcile(
         .filter_map(|p| p.symbol.map(|s| (s, p.variant)))
         .collect();
 
+    // 形式の変更は指し先を変えず、文字を形式に合わせて書き直すだけ
+    let style = project.tag_style;
+    let restyled = ops.iter().any(|op| matches!(op, PatchOp::TagSettingsChanged { .. }));
+
     // 付け替えを考えるシンボルだけを残す (部品を動かすだけの編集では、定義も機器表も調べない)
     let changes: Vec<Change> = present
         .into_iter()
@@ -1202,9 +1260,14 @@ pub(crate) fn reconcile(
             let before = old.remove(&now.id).map_or_else(|| Some(now.clone()), |p| p.symbol);
             let unchanged = before.as_ref().is_some_and(|b| !link_fields_differ(b, now));
             let linked = now.device.is_none_or(|d| {
-                project.devices.get(&d).is_some_and(|d| d.tag.product == now.reference.trim())
+                project.devices.get(&d).is_some_and(|d| d.tag.text(style) == now.reference.trim())
             });
-            (!(unchanged && linked)).then_some(Change { loc, old: before })
+            let rewritten = restyled
+                && linked
+                && before.as_ref().is_some_and(|b| {
+                    !link_fields_differ(b, &SymbolInstance { reference: b.reference.clone(), ..now.clone() })
+                });
+            (!((unchanged || rewritten) && linked)).then_some(Change { loc, old: before })
         })
         .collect();
     // 巻き戻しで書き戻された機器。指すシンボルが戻らなければ片づける (部品があれば残す)
@@ -1274,6 +1337,8 @@ pub(crate) fn reconcile(
         }
     }
 
+    let rewritten = canonicalize(&mut table);
+
     // 変わった内容をpatchと逆コマンドにする
     let Table { project, before, links, .. } = table;
     let mut restore = Vec::new();
@@ -1309,7 +1374,34 @@ pub(crate) fn reconcile(
     if !restore.is_empty() || !remove.is_empty() || !other_links.is_empty() {
         inverse.insert(0, Command::RestoreDevices { devices: restore, remove, links: other_links });
     }
+    for loc in rewritten {
+        if !changed.iter().any(|(_, e)| e.id() == loc.1) {
+            changed.push((project.sheets[loc.0].id, Entity::Symbol(symbol(project, loc).clone())));
+        }
+    }
     patch_entities(ops, changed);
+}
+
+/// 機器を指すシンボルの参照記号を、機器の表示にそろえる (「機能と位置を付ける」の形式で、参照記号だけを
+/// 送る利用側のため)。書き直した場所を返す。
+fn canonicalize(table: &mut Table) -> Vec<Loc> {
+    let style = table.project.tag_style;
+    if style == TagStyle::Plain {
+        return Vec::new();
+    }
+    let stale: Vec<(Loc, String)> = symbols(table.project)
+        .filter_map(|(loc, s)| {
+            let text = table.project.devices.get(&s.device?)?.tag.text(style);
+            (s.reference != text).then_some((loc, text))
+        })
+        .collect();
+    stale
+        .into_iter()
+        .map(|(loc, text)| {
+            symbol_mut(table.project, loc).reference = text;
+            loc
+        })
+        .collect()
 }
 
 /// まとめて受け入れる機器が無いとき、1個ずつ受け入れる機器へ入れる (無ければ作る)。コイルを先に決め、
@@ -1393,11 +1485,25 @@ pub(crate) fn patch_entities(ops: &mut Vec<PatchOp>, changed: Vec<(SheetId, Enti
 /// 図面の内容だけから決まるので、戻すコマンドは作らない (戻したあとに合わせ直せば同じになる)。
 pub(crate) fn sync_links(project: &mut Project, ops: &mut Vec<PatchOp>) {
     let by_tag = tags(project);
+    let found: HashMap<String, Option<DeviceId>> = project
+        .sheets
+        .iter()
+        .flat_map(|s| s.entities.values())
+        .filter_map(|e| match e {
+            Entity::Footprint(f) => Some(f.reference.clone()),
+            _ => None,
+        })
+        .chain(project.plc_assignments.iter().map(|a| a.module_ref.clone()))
+        .map(|text| {
+            let device = only_text(project, &by_tag, &text);
+            (text, device)
+        })
+        .collect();
     let mut changed = Vec::new();
     for sheet in &mut project.sheets {
         for entity in sheet.entities.values_mut() {
             let Entity::Footprint(f) = entity else { continue };
-            let device = only(&by_tag, &f.reference);
+            let device = found[&f.reference];
             if f.device != device {
                 f.device = device;
                 changed.push((sheet.id, entity.clone()));
@@ -1407,7 +1513,7 @@ pub(crate) fn sync_links(project: &mut Project, ops: &mut Vec<PatchOp>) {
     patch_entities(ops, changed);
     let mut assigned = false;
     for a in &mut project.plc_assignments {
-        let device = only(&by_tag, &a.module_ref);
+        let device = found[&a.module_ref];
         assigned |= a.device != device;
         a.device = device;
     }
