@@ -1577,6 +1577,27 @@ describe("chat store: turns whose edits are in the drawing", () => {
     expect(undoableTurnIndex(store.messages)).toBe(3);
   });
 
+  // ja: 別の画面から始めたターンが終わると会話を読み直し、前のターンに結果を書き込まない
+  it("reloads the conversation when a turn started elsewhere finishes, instead of marking the previous turn", async () => {
+    const TURN3 = "66666666-6666-4666-8666-666666666666";
+    const server = { live: { [TURN]: 1 } as Record<string, number> };
+    const { store } = await connected(server);
+
+    server.live = { [TURN]: 1, [TURN3]: 1 };
+    const grown = turns(server.live);
+    grown.messages.push({ turn_id: TURN3, role: "assistant", text: "追加しました", live_edits: 1 });
+    vi.mocked(agentApi.listConversations).mockResolvedValue([grown]);
+    store.applyAgentEvent({
+      conversation_id: CONV,
+      event: { type: "turn_applied", turn_id: TURN3, start_revision: 4, end_revision: 5, live_edits: 1 },
+    });
+    expect(store.messages[3].turn_id).toBe(TURN2);
+    await flush();
+
+    expect(store.messages.map((m) => m.turn_id)).toEqual([TURN, TURN, TURN2, TURN2, TURN3]);
+    expect(undoableTurnIndex(store.messages)).toBe(4);
+  });
+
   // ja: やり直しだけをしたターンは飛ばし、「元に戻す」は取り消せるターンに表示する
   it("skips a turn that has no edits of its own even if it changed the undo depth", () => {
     const conversation = normalizeConversation(turns({ [TURN]: 1 }));

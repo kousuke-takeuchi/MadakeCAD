@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6697 specification clauses** across 6 areas.
+**6698 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -6427,6 +6427,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - says that an answering conversation cannot be deleted when it starts answering during the confirmation <sub>`chat store: deleting conversations`</sub>
 - deletes nothing when the confirmation is closed <sub>`chat store: deleting conversations`</sub>
 - moves the undo button to the previous turn after a normal undo, and back after a redo <sub>`chat store: turns whose edits are in the drawing`</sub>
+- reloads the conversation when a turn started elsewhere finishes, instead of marking the previous turn <sub>`chat store: turns whose edits are in the drawing`</sub>
 - skips a turn that has no edits of its own even if it changed the undo depth <sub>`chat store: turns whose edits are in the drawing`</sub>
 - falls back to the undo depth when the server does not send the count <sub>`chat store: turns whose edits are in the drawing`</sub>
 - offers a turn again when its undo is taken back in the drawing <sub>`chat store: turns whose edits are in the drawing`</sub>

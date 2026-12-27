@@ -1054,7 +1054,10 @@ export const useChatStore = defineStore("chat", {
 
         case "turn_applied": {
           const turn = lastAssistant(conv);
-          if (turn) {
+          if (turn && event.turn_id && turn.turn_id && turn.turn_id !== event.turn_id) {
+            // 別の画面から始めたターン。直前の応答へ書くと取り違えるので、会話ごと読み直す
+            void this.loadConversations().catch(() => {});
+          } else if (turn) {
             // 「元に戻す」の対象指定はこの安定ID(添字ではない)。旧サーバー(ID無し)では
             // 空のままになり、ChatDockが巻き戻し前に会話を再取得して補う
             if (event.turn_id) turn.turn_id = event.turn_id;

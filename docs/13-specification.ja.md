@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6697仕様項目**。
+全6領域・**6698仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -6427,6 +6427,7 @@
 - 確認を表示している間に会話が応答を始めたら、削除せずに「応答中の会話は削除できません」と知らせる <sub>`chat store: deleting conversations`</sub>
 - 確認を閉じると、何も削除しない <sub>`chat store: deleting conversations`</sub>
 - 最新のターンを図面の［元に戻す］で戻すと、「元に戻す」は1つ前のターンに移り、やり直すと最新のターンに戻る <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 別の画面から始めたターンが終わると会話を読み直し、前のターンに結果を書き込まない <sub>`chat store: turns whose edits are in the drawing`</sub>
 - やり直しだけをしたターンは飛ばし、「元に戻す」は取り消せるターンに表示する <sub>`chat store: turns whose edits are in the drawing`</sub>
 - 残っている編集の数を返さない旧サーバーでは、undo深さの増分で判断する <sub>`chat store: turns whose edits are in the drawing`</sub>
 - チャットから取り消したターンは、その取り消しを図面で元に戻すと、また「元に戻す」を表示する <sub>`chat store: turns whose edits are in the drawing`</sub>
