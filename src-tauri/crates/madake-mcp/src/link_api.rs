@@ -170,6 +170,19 @@ async fn get_wire_number_counts(
     .await
 }
 
+/// 線番の書式のプレビュー (本文は NumberingRule)。図面は変えない。
+async fn post_wire_number_preview(
+    State(doc): State<SharedDoc>,
+    Json(rule): Json<madake_core::numbering_rule::NumberingRule>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let snapshot = doc.snapshot();
+        let rows = doc.compute(&snapshot, |p| madake_core::number_query::preview_numbering(p, &rule));
+        Ok(Json(serde_json::json!(rows)))
+    })
+    .await
+}
+
 #[derive(Deserialize)]
 struct NetlistQuery {
     sheet_id: Option<Uuid>,
@@ -1619,6 +1632,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/wire-numbers", get(get_wire_numbers))
         .route("/api/v1/wire-numbers/info", get(get_wire_number_info))
         .route("/api/v1/wire-numbers/counts", get(get_wire_number_counts))
+        .route("/api/v1/wire-numbers/preview", post(post_wire_number_preview))
         .route("/api/v1/verify", get(get_verify))
         .route("/api/v1/verify/report", get(get_verify_report))
         .route("/api/v1/tidy-metrics", get(get_tidy_metrics))

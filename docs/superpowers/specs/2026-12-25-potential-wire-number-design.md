@@ -248,6 +248,13 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
 3. **Across sheets.** One number for a labelled net over the project, printed once per sheet. Needs stage 1 of
    the connection spec (one project netlist).
 4. **Formats.** `NumberingRule` with tokens and presets; settings dialog designed first, per the project's design workflow.
+   - *As built (2026-12-27, stage 2 screen and stage 4):* `NumberingRule` has `format`, `reset` (Project or Sheet),
+     `start`, `step`, `exclude`, `unique_in`, `show`; `scope`, `through_terminal`, `PotentialName` and the reset per
+     potential wait for stages 5 and 6 (format 38). `RenumberWires.start` 0 or absent means the start of the rule, and
+     `RenumberWires.wires` limits a run to the nets of the chosen wires. The sheet number is the position among
+     non-variant sheets; row and column are the frame zone of the net's top-left point. `show: EveryWire` applies to the
+     canvas, SVG, PDF and DXF; KiCad keeps one label per net. Releasing an issued number makes it Manual. A supply or
+     ground name is the list in `supply_net.rs` plus names given by net mark symbols.
 5. **Potentials.** `PotentialDef` on labels, `potential.conflict`, `PotentialName` token.
 6. **Per connection and terminal behaviour.** Scope `Connection` and `through_terminal: Change`. Needs stage 2
    of the connection spec.

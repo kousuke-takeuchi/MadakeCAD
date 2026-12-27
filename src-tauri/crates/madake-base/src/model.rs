@@ -98,7 +98,8 @@ pub type SheetId = Uuid;
 /// - v37: リレーの接点の端子番号 ([`crate::device::Device::functions`]、[`SymbolInstance::function`])。JSONの形は変わらないが、
 ///   接点構成のあるリレーの接点は、帳票と書き出しの番号がシンボルのピン番号 (`K1:1`) から接点表の番号 (`K1:13`) に変わる。
 ///   形式36のビルドは割り当てを保てないので、版番号で断る
-pub const FORMAT_VERSION: u32 = crate::device::DEVICE_FUNCTION_FORMAT;
+/// - v38: 線番の書式 ([`Project::wire_numbering`])。既定の連番は書かない。形式37のビルドは書式を捨てるので、版番号で断る
+pub const FORMAT_VERSION: u32 = crate::numbering_rule::NUMBERING_RULE_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
@@ -208,6 +209,9 @@ pub struct Project {
     /// 線番の表 (v35)。配線は [`Wire::number`] でここを指す。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub wire_numbers: BTreeMap<crate::wire_number::WireNumberId, crate::wire_number::WireNumberEntry>,
+    /// 線番の書式。
+    #[serde(default, skip_serializing_if = "crate::numbering_rule::NumberingRule::is_default")]
+    pub wire_numbering: crate::numbering_rule::NumberingRule,
     /// 機器表。シンボルの[`SymbolInstance::device`]が指す。[`crate::command::Engine`]が保つ。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub devices: BTreeMap<crate::device::DeviceId, crate::device::Device>,
@@ -315,6 +319,7 @@ impl Project {
             plc_generate: None,
             sim_cases: Vec::new(),
             wire_numbers: BTreeMap::new(),
+            wire_numbering: Default::default(),
             devices: BTreeMap::new(),
             tag_style: Default::default(),
         }
@@ -455,6 +460,9 @@ pub struct Sheet {
     /// 線番 (配線に付けたネット名・番号の文字) を描かない。ネット名はデータに残る。信号名を注記で書く図面で使う。
     #[serde(default, skip_serializing_if = "is_false")]
     pub hide_wire_numbers: bool,
+    /// 線番を配線ごとに描く。線番の書式 ([`Project::wire_numbering`]) を、印刷する写しへ移した値。
+    #[serde(skip)]
+    pub every_wire_number: bool,
     /// タグ付きネットラベルの行き先の書き方。既定はゾーン住所を旗の外へ小さく書く (従来どおり)。
     #[serde(default, skip_serializing_if = "XrefStyle::is_default")]
     pub xref_style: XrefStyle,
@@ -506,6 +514,7 @@ impl Sheet {
             symbol_weight_mm: None,
             vivid_wire_colors: false,
             hide_wire_numbers: false,
+            every_wire_number: false,
             xref_style: XrefStyle::Zone,
             frame_template: None,
             variant_of: None,

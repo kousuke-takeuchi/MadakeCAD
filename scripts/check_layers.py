@@ -35,6 +35,7 @@ MODEL_LAYER = {
     "geometry",
     "harness",
     "model",
+    "numbering_rule",
     "plc_options",
     "shape",
     "stroke_font",

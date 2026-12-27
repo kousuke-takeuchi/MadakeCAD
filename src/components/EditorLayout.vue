@@ -22,6 +22,7 @@ import SheetPaperDialog from "./SheetPaperDialog.vue";
 import PartModelDialog from "./PartModelDialog.vue";
 import WireNumberDialog from "./WireNumberDialog.vue";
 import WireNumberStateDialog from "./WireNumberStateDialog.vue";
+import WireNumberFormatDialog from "./WireNumberFormatDialog.vue";
 import { useWireNumbersStore } from "../stores/wireNumbers";
 import TerminalEditorDialog from "./TerminalEditorDialog.vue";
 import PlcIoDialog from "./PlcIoDialog.vue";
@@ -205,6 +206,7 @@ onBeforeUnmount(() => {
     <PartModelDialog />
     <WireNumberDialog />
     <WireNumberStateDialog />
+    <WireNumberFormatDialog />
     <TerminalEditorDialog />
     <PlcIoDialog />
     <PlcGenerateDialog />

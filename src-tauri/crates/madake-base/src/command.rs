@@ -217,7 +217,8 @@ pub enum Command {
         #[serde(default)]
         sheet_id: Option<SheetId>,
         mode: RenumberMode,
-        #[serde(default = "crate::wire_no::default_start")]
+        /// 開始番号。省略 (0) は線番の書式の開始番号。
+        #[serde(default)]
         start: u32,
         /// このコマンドに限って確定する線番 (配線の確定の印に加えて扱う)。
         #[serde(default)]
@@ -242,6 +243,8 @@ pub enum Command {
         ids: Vec<crate::wire_number::WireNumberId>,
         state: crate::wire_number::WireNumberState,
     },
+    /// 線番の書式を入れ替える。付いている線番は変えない。
+    SetWireNumbering { rule: crate::numbering_rule::NumberingRule },
     /// 線番の表と配線の番号の項目を、控えた値に書き戻す (元に戻す・やり直しの内部用)。
     RestoreWireNumbers {
         numbers: Vec<crate::wire_number::WireNumberSlot>,
@@ -559,6 +562,7 @@ pub enum PatchOp {
     WireNumberUpserted { number: crate::wire_number::WireNumberEntry },
     /// 線番の表の1件が消えた。
     WireNumberRemoved { id: crate::wire_number::WireNumberId },
+    WireNumberingChanged { rule: crate::numbering_rule::NumberingRule },
     /// FreeCAD対応付けの一覧が置き換わった (1件の登録・解除でも全体を送る)。
     MechLinksReplaced { mech_links: Vec<MechLink> },
     /// 機器が足された・変わった。
@@ -1870,6 +1874,17 @@ impl Engine {
                 let state = crate::wire_number::WireNumberState::Auto;
                 self.reconcile_wire_numbers(&touched, state, Default::default(), &mut ops, &mut inverse);
                 Ok((ops, inverse))
+            }
+            Command::SetWireNumbering { rule } => {
+                rule.validate().map_err(|m| CoreError::InvalidCommand(m.to_string()))?;
+                if self.project.wire_numbering == *rule {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                let old = std::mem::replace(&mut self.project.wire_numbering, rule.clone());
+                Ok((
+                    vec![PatchOp::WireNumberingChanged { rule: rule.clone() }],
+                    vec![Command::SetWireNumbering { rule: old }],
+                ))
             }
             Command::SetWireNumbers { sheet_id, numbers } => {
                 // 元に戻すときは配線1本ずつ、編集では配線のネット全体に付ける

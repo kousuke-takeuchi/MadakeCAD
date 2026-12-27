@@ -1252,7 +1252,7 @@ shots:
       - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
       - {click: {role: "button", name: "線番", within: ".ribbon-body"}}
     marks:
-      - {role: "button", name: "採番実行", within: ".dialog", n: 5}
+      - {role: "button", name: "採番", within: ".dialog", n: 5}
   - id: wiring-draw
     role: none
     url: /

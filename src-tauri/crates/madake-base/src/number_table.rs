@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::numbering_rule::{Scope, Show};
 use crate::command::{Command, PatchOp};
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, Wire};
 use crate::netlist::{
@@ -482,9 +483,12 @@ pub(crate) fn set_number(
     let state = state.unwrap_or(WireNumberState::Manual);
     if !text.is_empty() && !allow_duplicate {
         let index = nets.take_index(project);
+        // 重複の禁止がシートごとなら、このネットがあるシートの番号だけを見る
+        let everywhere = project.wire_numbering.unique_in == Scope::Project;
         let outside = |k: &WireKey| {
             wire(project, *k).and_then(text_of) == Some(text)
                 && !inside.contains(k)
+                && (everywhere || inside.iter().any(|own| own.0 == k.0))
                 && !project.sheet(k.0).is_some_and(Sheet::is_variant)
         };
         // 同じまとまりの前の編集で書いた番号は、まだ表に無い
@@ -1267,14 +1271,22 @@ fn supply_named<'a>(project: &Project, sheet: Cow<'a, Sheet>, symbols: &[SymbolD
 /// 番号の無い電源・接地のまとまりには名前を写す。
 pub fn printed_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
     let numbered = written(Cow::Borrowed(sheet), lend(project, |l| l.borrowed(sheet)));
-    supply_named(project, numbered, &sheet_symbol_defs(sheet))
+    shown_by_rule(project, supply_named(project, numbered, &sheet_symbol_defs(sheet)))
+}
+
+/// 線番を配線ごとに描く書式なら、印刷する写しに印を付ける。
+fn shown_by_rule<'a>(project: &Project, mut sheet: Cow<'a, Sheet>) -> Cow<'a, Sheet> {
+    if project.wire_numbering.show == Show::EveryWire {
+        sheet.to_mut().every_wire_number = true;
+    }
+    sheet
 }
 
 /// [`printed_sheet`] と同じ形を、まだ図面へ書いていないシート (引き直し・並べ直し・下書きの案) で作る。
 /// 同じidの元のシートを調べた結果は使わない。
 pub fn printed_plan<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
     let loans = Lender { project, known: Default::default() }.borrowed(sheet);
-    supply_named(project, written(Cow::Borrowed(sheet), loans), &sheet_symbol_defs(sheet))
+    shown_by_rule(project, supply_named(project, written(Cow::Borrowed(sheet), loans), &sheet_symbol_defs(sheet)))
 }
 
 /// 古い形式のファイルを開いたときの知らせ: 線番の無い配線に、ほかのシートの線番を印字するシートと、その番号。

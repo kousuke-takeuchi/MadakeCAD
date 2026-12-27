@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Entity, EntityId, Project, SheetId, Wire};
-use crate::wire_no::{preview_renumber, Plan, RenumberMode};
+use crate::numbering_rule::{NumberingRule, Scope};
+use crate::wire_no::{preview_format, preview_renumber, Plan, RenumberMode};
 use crate::wire_number::{WireNumberEntry, WireNumberState};
 
 /// 配線1本のネットの線番の状況。
@@ -21,6 +22,24 @@ pub struct WireNumberInfo {
     pub duplicate: bool,
     /// 電源・接地のネットの名前。
     pub supply_name: Option<String>,
+}
+
+/// 書式のプレビュー1行。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PreviewRow {
+    /// 何枚目のシートか。
+    pub sheet: usize,
+    /// 図枠のゾーン (例 "A2")。
+    pub zone: String,
+    pub number: String,
+}
+
+/// `rule` で採番するときの例 (最大5件)。図面は変えない。使えない書式は空。
+pub fn preview_numbering(project: &Project, rule: &NumberingRule) -> Vec<PreviewRow> {
+    if rule.validate().is_err() {
+        return Vec::new();
+    }
+    preview_format(project, rule, 5).into_iter().map(|(sheet, zone, number)| PreviewRow { sheet, zone, number }).collect()
 }
 
 /// 採番の対象にあるネットの、状態ごとの件数。
@@ -58,8 +77,13 @@ pub fn wire_number_info(project: &Project, wire_id: EntityId, text: &str) -> Opt
     let own = units.iter().position(|u| u.wires.contains(&(sheet.id, wire_id)))?;
     let numbers: Vec<WireNumberEntry> = entries(project, &units[own].wires).into_iter().cloned().collect();
     let text = text.trim();
+    let everywhere = project.wire_numbering.unique_in == Scope::Project;
+    let sheets: BTreeSet<SheetId> = units[own].wires.iter().map(|w| w.0).collect();
     let others = |wanted: &str| {
-        let has = |u: &&crate::wire_no::Unit| entries(project, &u.wires).iter().any(|e| e.text == wanted);
+        let has = |u: &&crate::wire_no::Unit| {
+            (everywhere || u.wires.iter().any(|w| sheets.contains(&w.0)))
+                && entries(project, &u.wires).iter().any(|e| e.text == wanted)
+        };
         units.iter().enumerate().filter(|(n, _)| *n != own).map(|(_, u)| u).filter(has).count()
     };
     Some(WireNumberInfo {

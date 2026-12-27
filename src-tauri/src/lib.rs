@@ -454,6 +454,19 @@ async fn get_wire_number_counts(
     .await
 }
 
+/// 線番の書式のプレビュー (書式ダイアログ用)。
+#[tauri::command]
+async fn preview_wire_numbering(
+    state: State<'_, AppState>,
+    rule: madake_core::numbering_rule::NumberingRule,
+) -> Result<Vec<madake_core::number_query::PreviewRow>, String> {
+    off_main(&state.doc, move |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, |p| madake_core::number_query::preview_numbering(p, &rule)))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn get_netlist(
     state: State<'_, AppState>,
@@ -1200,6 +1213,7 @@ pub fn run() {
             get_wire_number_labels,
             get_wire_number_info,
             get_wire_number_counts,
+            preview_wire_numbering,
             run_verification,
             run_verification_report,
             search_parts,

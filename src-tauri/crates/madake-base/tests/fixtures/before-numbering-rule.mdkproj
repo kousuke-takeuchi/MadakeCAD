@@ -1,0 +1,56 @@
+{
+  "format_version": 37,
+  "name": "format 34 numbers",
+  "sheets": [
+    {
+      "id": "00000000-0000-0000-0000-0000000000c9",
+      "name": "A",
+      "size": "A3",
+      "orientation": "Landscape",
+      "zone_cols": 4,
+      "zone_rows": 6,
+      "title_block": {
+        "company": "",
+        "title": "",
+        "drawing_no": "",
+        "scale": "",
+        "date": "",
+        "designed": "",
+        "drawn": "",
+        "checked": "",
+        "approved": "",
+        "rev": ""
+      },
+      "revisions": [],
+      "entities": {
+        "00000000-0000-0000-0000-000000000001": {
+          "kind": "wire",
+          "id": "00000000-0000-0000-0000-000000000001",
+          "points": [
+            {
+              "x": 20,
+              "y": 20
+            },
+            {
+              "x": 60,
+              "y": 20
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "part_no": null,
+          "number": "00000000-0000-0000-0000-000000000007"
+        }
+      }
+    }
+  ],
+  "wire_numbers": {
+    "00000000-0000-0000-0000-000000000007": {
+      "id": "00000000-0000-0000-0000-000000000007",
+      "text": "7",
+      "state": "manual",
+      "seq": 1
+    }
+  }
+}

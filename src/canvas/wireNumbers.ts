@@ -70,7 +70,11 @@ export function needsWireNumberGroups(sheet: Sheet, mayBorrow = false): boolean 
  * シートの線番テキストを、線番の昇順 (辞書順) で返す。
  * 線番の無いワイヤ・空白だけの線番は、まとまりが番号を持つ場合を除き含まない。
  */
-export function wireNumberLabels(sheet: Sheet, groups: readonly WireNumberGroup[] = []): WireNumberLabel[] {
+export function wireNumberLabels(
+  sheet: Sheet,
+  groups: readonly WireNumberGroup[] = [],
+  everyWire = false,
+): WireNumberLabel[] {
   // まとまりごと (まとまりに無い配線は文字ごと) の、一番長い線分
   const longest = new Map<string, { number: string; a: Point; b: Point; len: number }>();
   const groupOf = new Map<string, number>();
@@ -81,7 +85,9 @@ export function wireNumberLabels(sheet: Sheet, groups: readonly WireNumberGroup[
     // 番号の無い配線がまとまりの配線に入るのは、別のシートの番号を借りるとき
     const number = ownNumber(entity) || (at !== undefined ? groups[at].number : "");
     if (!number) continue;
-    const key = at !== undefined && groups[at].number === number ? `g${at}` : `t${number}`;
+    // 「すべての配線」の書式では、配線ごとに1か所描く
+    const group = at !== undefined && groups[at].number === number ? `g${at}` : `t${number}`;
+    const key = everyWire ? entity.id : group;
     for (let i = 0; i + 1 < entity.points.length; i++) {
       const a = entity.points[i];
       const b = entity.points[i + 1];

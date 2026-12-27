@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6115 specification clauses** across 6 areas.
+**6126 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4982,6 +4982,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks only when the text alone cannot tell the groups apart <sub>`needsWireNumberGroups`</sub>
 - asks for a sheet of blank wires when the number may come from another sheet <sub>`needsWireNumberGroups`</sub>
 - draws the number the backend gives to wires without their own <sub>`a number borrowed from another sheet`</sub>
+- draws the number beside each wire instead of once <sub>`図面への表示「すべての配線」`</sub>
 - opens on the whole project, numbering only unnumbered wires <sub>`wire numbering dialog store`</sub>
 - omits the sheet id for the whole project and sends it for the current sheet <sub>`wire numbering dialog store`</sub>
 - sends the chosen mode <sub>`wire numbering dialog store`</sub>
@@ -4992,6 +4993,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not run without a sheet <sub>`wire numbering dialog store`</sub>
 - sends nothing when the dialog is cancelled <sub>`wire numbering dialog store`</sub>
 - keeps the dialog open and reports the error when numbering fails <sub>`wire numbering dialog store`</sub>
+- closes the numbering dialog when the format dialog opens <sub>`線番の書式のダイアログ`</sub>
 
 ### wireParts
 
@@ -5207,6 +5209,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - each full-screen dialog component calls useModal <sub>`every dialog registers itself`</sub>
 - the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
 - the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
+
+### numberingRule
+
+- reads numbers and ranges separated by commas, and nothing as no exclusion <sub>`parseExclude`</sub>
+- rejects input that is not in the form of the example <sub>`parseExclude`</sub>
+- recognises the two presets and calls everything else custom <sub>`presetOf`</sub>
+- replaces the elements and the reset scope and keeps the other fields <sub>`withPreset`</sub>
+- round-trips a saved format through the fields <sub>`ruleOf`</sub>
+- requires a counter <sub>`ruleOf`</sub>
+- rejects an empty text and a digit count outside 1 to 10 <sub>`ruleOf`</sub>
+- reports each invalid field <sub>`ruleOf`</sub>
+- warns when numbers restart and repeat per sheet without a sheet element <sub>`repeatsAcrossSheets`</sub>
 
 ### panelReveal
 

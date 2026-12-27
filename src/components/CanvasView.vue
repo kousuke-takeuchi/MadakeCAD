@@ -143,6 +143,7 @@ function draw() {
   const annotations = store.sheetAnnotations;
   renderSheet(ctx, sheet, store.symbols, controller.vp, {
     wireNumberGroups: wireNumbers.groups,
+    wireNumberEveryWire: store.project?.wire_numbering?.show === "every_wire",
     selection: store.selection,
     hidden: ui.hiddenViewClasses,
     cursor: controller.cursorScreen,

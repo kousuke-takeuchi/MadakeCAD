@@ -173,3 +173,13 @@ describe("a number borrowed from another sheet", () => {
     ]);
   });
 });
+
+describe("図面への表示「すべての配線」", () => {
+  // ja: 同じ番号の配線が2本あると、1か所ではなく配線ごとに線番を描く
+  it("draws the number beside each wire instead of once", () => {
+    const wires = ["a", "b"].map((id, i) => ({ kind: "wire", id, points: [{ x: 0, y: i * 10 }, { x: 10, y: i * 10 }], net: "5" }));
+    const sheet = { entities: Object.fromEntries(wires.map((w) => [w.id, w])) } as unknown as Parameters<typeof wireNumberLabels>[0];
+    expect(wireNumberLabels(sheet)).toHaveLength(1);
+    expect(wireNumberLabels(sheet, [], true)).toHaveLength(2);
+  });
+});

@@ -1,18 +1,39 @@
 <script setup lang="ts">
 // 線番の自動採番ダイアログ (画面33)。件数を見て方式を選び、renumber_wires を1回だけ送る (undo一発で戻る)。
 import { X } from "lucide-vue-next";
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { ipc } from "../ipc";
+import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
 import { useWireNumbersStore, type NumberingScope, type RenumberMode } from "../stores/wireNumbers";
 
 import { useModal } from "./modalRegistry";
+import { DEFAULT_RULE, presetOf } from "./numberingRule";
 const wireNumbers = useWireNumbersStore();
 const ui = useUiStore();
 const { t } = useI18n();
 
 const SCOPES: NumberingScope[] = ["project", "sheet", "selection"];
 const MODES: RenumberMode[] = ["append", "except_manual", "renumber"];
+
+const store = useDocumentStore();
+/** 書式の名前と、この図面での番号の例。 */
+const example = ref("");
+const formatSummary = computed(() => {
+  const preset = presetOf(store.project?.wire_numbering ?? DEFAULT_RULE);
+  return [t(`wireNumbers.preset.${preset}`), example.value].filter(Boolean).join(" ");
+});
+watch(
+  () => wireNumbers.open,
+  async (open) => {
+    if (!open) return;
+    const rule = store.project?.wire_numbering ?? DEFAULT_RULE;
+    const rows = await ipc.previewWireNumbering(rule).catch(() => []);
+    example.value = rows.slice(0, 3).map((r) => r.number).join(", ");
+  },
+  { immediate: true },
+);
 
 const rows = computed(() => {
   const c = wireNumbers.counts;
@@ -78,7 +99,8 @@ useModal(() => wireNumbers.open, cancel);
       <div class="dbody">
         <div class="frow">
           <span class="flabel">{{ t("wireNumbers.format") }}</span>
-          <span>{{ t("wireNumbers.formatSequential") }}</span>
+          <span>{{ formatSummary }}</span>
+          <button class="link" @click="wireNumbers.openFormat()">{{ t("wireNumbers.changeFormat") }}</button>
         </div>
         <div class="frow">
           <span class="flabel">{{ t("wireNumbers.scope") }}</span>
@@ -149,4 +171,5 @@ useModal(() => wireNumbers.open, cancel);
 <style scoped src="./wireNumberDialog.css"></style>
 <style scoped>
 .dialog { width: min(420px, 94vw); }
+.link { border: 0; background: none; padding: 0; font-size: 11px; font-weight: 600; color: var(--acad-blue); cursor: pointer; }
 </style>

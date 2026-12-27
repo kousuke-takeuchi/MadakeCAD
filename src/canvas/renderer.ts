@@ -171,6 +171,8 @@ export interface RenderOptions {
   cursor: { x: number; y: number } | null;
   /** 線番のまとまり (バックエンドの答え)。省略時は同じ文字の配線を束ねる。 */
   wireNumberGroups?: readonly WireNumberGroup[];
+  /** 線番を配線ごとに描く (線番の書式の「すべての配線」)。 */
+  wireNumberEveryWire?: boolean;
   /** エージェント編集オーバーレイ。省略時は描かない。 */
   agent?: AgentPaint;
   /**
@@ -1058,10 +1060,11 @@ function drawWireNumbers(
   vp: Viewport,
   sheet: Sheet,
   groups: readonly WireNumberGroup[] = [],
+  everyWire = false,
 ) {
   // シートが線番を描かない設定なら何も描かない (svg.rs と同じ)
   if (sheet.hide_wire_numbers) return;
-  const labels = wireNumberLabels(sheet, groups);
+  const labels = wireNumberLabels(sheet, groups, everyWire);
   if (labels.length === 0) return;
   ctx.fillStyle = theme.wireNumber;
   setDrawingFont(ctx, wireNumberFont(sheet), vp.scale, "monospace");
@@ -1789,7 +1792,7 @@ export function renderSheet(
   }
 
   // 線番 (表示クラス "wire_numbers")。SVG出力と同じ位置・等幅フォントで描く
-  if (!hidden.has("wire_numbers")) drawWireNumbers(ctx, vp, sheet, opts.wireNumberGroups);
+  if (!hidden.has("wire_numbers")) drawWireNumbers(ctx, vp, sheet, opts.wireNumberGroups, opts.wireNumberEveryWire);
   // 配線注記 (表示クラス "wire_notes")。画面では消せるが、SVG/PDF出力には必ず出る
   if (!hidden.has("wire_notes")) drawWireNotes(ctx, vp, sheet);
 

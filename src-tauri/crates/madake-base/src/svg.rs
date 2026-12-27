@@ -1372,7 +1372,11 @@ pub fn wires_by_number<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Vec<(&'a 
     if !sheet.entities.keys().any(|id| printed_number(sheet, id).is_some()) {
         return Vec::new();
     }
-    group_by_number(sheet, &crate::netlist::extract_wire_nets_without_jumpers(sheet, symbols))
+    let groups = group_by_number(sheet, &crate::netlist::extract_wire_nets_without_jumpers(sheet, symbols));
+    if !sheet.every_wire_number {
+        return groups;
+    }
+    groups.into_iter().flat_map(|(no, ids)| ids.into_iter().map(move |id| (no, vec![id]))).collect()
 }
 
 /// [`wires_by_number`] の、渡りを除いたネットを調べ終えているときの版。

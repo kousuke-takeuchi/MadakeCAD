@@ -171,3 +171,14 @@ describe("wire numbering dialog store", () => {
     expect(store.error).toContain("boom");
   });
 });
+
+describe("線番の書式のダイアログ", () => {
+  // ja: 書式のダイアログを開くと、自動採番のダイアログは閉じる
+  it("closes the numbering dialog when the format dialog opens", () => {
+    setActivePinia(createPinia());
+    const store = useWireNumbersStore();
+    store.openFor(sheet());
+    store.openFormat();
+    expect([store.open, store.formatOpen]).toEqual([false, true]);
+  });
+});

@@ -20,6 +20,8 @@ interface WireNumbersState {
   counts: NumberCounts | null;
   /** 「線番の状態の変更」を開いている。 */
   stateOpen: boolean;
+  /** 「線番の書式」を開いている。 */
+  formatOpen: boolean;
   /** プロパティの線番欄へ移る要求の回数 (F2・右クリックメニュー)。 */
   focusRequest: number;
   sheetName: string;
@@ -55,6 +57,7 @@ export const useWireNumbersStore = defineStore("wireNumbers", {
     selected: [],
     counts: null,
     stateOpen: false,
+    formatOpen: false,
     focusRequest: 0,
     running: false,
     error: null,
@@ -122,6 +125,12 @@ export const useWireNumbersStore = defineStore("wireNumbers", {
       this.sheetName = sheet.name;
       this.selected = selected;
       this.stateOpen = true;
+    },
+
+    /** 「線番の書式」を開く。自動採番のダイアログの上には重ねない。 */
+    openFormat() {
+      this.open = false;
+      this.formatOpen = true;
     },
 
     cancel() {

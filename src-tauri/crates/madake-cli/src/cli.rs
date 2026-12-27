@@ -167,9 +167,9 @@ pub enum Commands {
         /// 採番方式: append (new)=未採番のネットだけ追い番 / except-manual=手動を除いて振り直し / renumber (all)=手動も含めて振り直し (確定の線番は保持)
         #[arg(long, value_enum, default_value_t = RenumberMode::Append)]
         mode: RenumberMode,
-        /// 開始番号
-        #[arg(long, default_value_t = 1)]
-        start: u32,
+        /// 開始番号 (省略すると線番の書式の開始番号)
+        #[arg(long)]
+        start: Option<u32>,
         /// 変えない線番 (空白かカンマで区切って複数指定)
         #[arg(long, num_args = 1.., value_delimiter = ',', value_name = "線番")]
         fixed: Vec<String>,
@@ -222,7 +222,7 @@ impl WireNumberStateArg {
     fn label(self) -> &'static str {
         match self {
             Self::Auto => "自動",
-            Self::Manual => "手入力",
+            Self::Manual => "手動",
             Self::Issued => "確定",
         }
     }
@@ -561,8 +561,10 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             let mut cmd = serde_json::json!({
                 "type": "renumber_wires",
                 "mode": mode.as_json(),
-                "start": start,
             });
+            if let Some(start) = start {
+                cmd["start"] = serde_json::json!(start);
+            }
             if let Some(id) = sheet {
                 cmd["sheet_id"] = Value::String(id.clone());
             }
@@ -1493,7 +1495,7 @@ mod tests {
         .expect("送信したCommand");
         assert_eq!(
             sent,
-            json!([{ "type": "renumber_wires", "mode": "append", "start": 1 }])
+            json!([{ "type": "renumber_wires", "mode": "append" }])
         );
         assert!(out.contains("線番を採番しました"), "{out}");
     }
@@ -1542,7 +1544,7 @@ mod tests {
             .expect("送信したCommand");
         assert_eq!(
             sent,
-            json!([{ "type": "renumber_wires", "mode": "append", "start": 1, "fixed": ["100", "101", "102"] }])
+            json!([{ "type": "renumber_wires", "mode": "append", "fixed": ["100", "101", "102"] }])
         );
     }
 

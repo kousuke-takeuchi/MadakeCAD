@@ -455,6 +455,32 @@ export interface WireNumberEntry {
 }
 
 /** シートに描く線番1件 (印刷と同じまとまり)。 */
+/** 線番の文字を作る要素。 */
+export type NumberToken =
+  | { type: "text"; text: string }
+  | { type: "sheet"; digits: number }
+  | { type: "zone_row" }
+  | { type: "zone_col" }
+  | { type: "counter"; digits: number };
+
+/** 線番の書式 (Rustの NumberingRule)。 */
+export interface NumberingRule {
+  format: NumberToken[];
+  reset: "project" | "sheet";
+  start: number;
+  step: number;
+  exclude: { from: number; to: number }[];
+  unique_in: "project" | "sheet";
+  show: "once_per_sheet" | "every_wire";
+}
+
+/** 書式のプレビュー1行。 */
+export interface NumberingPreviewRow {
+  sheet: number;
+  zone: string;
+  number: string;
+}
+
 /** 配線1本のネットの線番の状況 (プロパティパネル用)。 */
 export interface WireNumberInfo {
   /** ネットの配線が指す線番 (表示する番号が先)。 */
@@ -486,6 +512,8 @@ export interface WireNumberGroup {
 export interface Project {
   /** 線番の表 (空なら省かれる)。 */
   wire_numbers?: Record<string, WireNumberEntry>;
+  /** 線番の書式 (既定の連番なら省かれる)。 */
+  wire_numbering?: NumberingRule;
   format_version: number;
   name: string;
   sheets: Sheet[];
@@ -637,6 +665,7 @@ export type Command =
       allow_duplicate?: boolean;
     }
   | { type: "set_wire_number_state"; ids: string[]; state: WireNumberEntry["state"] }
+  | { type: "set_wire_numbering"; rule: NumberingRule }
   /** 線番の直接指定(個別編集)。numberがnullなら線番を消す。 */
   | {
       type: "set_wire_numbers";
@@ -734,6 +763,7 @@ export type PatchOp =
   | { op: "entity_removed"; sheet_id: string; id: string }
   | { op: "wire_number_upserted"; number: WireNumberEntry }
   | { op: "wire_number_removed"; id: string }
+  | { op: "wire_numbering_changed"; rule: NumberingRule }
   | { op: "wire_parts_replaced"; wire_parts: WirePart[] }
   | { op: "plc_assignments_replaced"; assignments: PlcAssignment[] }
   | { op: "frame_template_changed"; frame_template: string | null }
@@ -1642,6 +1672,7 @@ interface Ipc extends RecoveryIpc {
   getWireNumberLabels(sheetId: string): Promise<WireNumberGroup[]>;
   getWireNumberInfo(wireId: string, text: string): Promise<WireNumberInfo | null>;
   getWireNumberCounts(sheetId: string | null, wires: string[]): Promise<NumberCounts>;
+  previewWireNumbering(rule: NumberingRule): Promise<NumberingPreviewRow[]>;
   /** 図面検証 (ERC+電気検証)。sheetId=nullで全シート。 */
   verify(sheetId: string | null): Promise<Diagnostic[]>;
   /** 図面検証に、電気の計算の状態と前提を添えた結果。sheetId=nullで全シート。 */
@@ -1785,6 +1816,8 @@ const tauriIpc: Ipc = {
     invoke<WireNumberInfo | null>("get_wire_number_info", { wireId, text }),
   getWireNumberCounts: (sheetId: string | null, wires: string[]) =>
     invoke<NumberCounts>("get_wire_number_counts", { sheetId, wires }),
+  previewWireNumbering: (rule: NumberingRule) =>
+    invoke<NumberingPreviewRow[]>("preview_wire_numbering", { rule }),
   verify: (sheetId: string | null) => invoke<Diagnostic[]>("run_verification", { sheetId }),
   verifyReport: (sheetId: string | null) => invoke<VerifyReport>("run_verification_report", { sheetId }),
   searchParts: (query: string, category?: string) =>
@@ -2003,6 +2036,11 @@ const httpIpc: Ipc = {
     if (sheetId) query.set("sheet_id", sheetId);
     return http<NumberCounts>(`/wire-numbers/counts?${query}`);
   },
+  previewWireNumbering: (rule) =>
+    http<NumberingPreviewRow[]>("/wire-numbers/preview", {
+      method: "POST",
+      body: JSON.stringify(rule),
+    }),
   verify: (sheetId) => http<Diagnostic[]>(sheetId ? `/verify?sheet_id=${sheetId}` : "/verify"),
   verifyReport: (sheetId) => http<VerifyReport>(sheetId ? `/verify/report?sheet_id=${sheetId}` : "/verify/report"),
   simulateOp: (sheetId, openSwitches, options) =>

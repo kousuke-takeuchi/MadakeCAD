@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6115仕様項目**。
+全6領域・**6126仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4982,6 +4982,7 @@
 - 同じ番号が2本以上の配線にあるシートと、番号のある配線と無い配線が混ざるシートだけ、バックエンドに調べてもらう <sub>`needsWireNumberGroups`</sub>
 - 番号のある図面に2枚以上のシートがあれば、番号の無い配線だけのシートも、別のシートの番号を問い合わせる <sub>`needsWireNumberGroups`</sub>
 - 番号の無い配線のまとまりを、バックエンドが別のシートの番号として答えたら、その番号を1回描く <sub>`a number borrowed from another sheet`</sub>
+- 同じ番号の配線が2本あると、1か所ではなく配線ごとに線番を描く <sub>`図面への表示「すべての配線」`</sub>
 - 既定は「プロジェクト全体・未採番のみ」で開く <sub>`wire numbering dialog store`</sub>
 - 「プロジェクト全体」はシート指定を省き、「現在のシート」はそのシートだけを指定する <sub>`wire numbering dialog store`</sub>
 - 「手動を除くすべて」と「すべて」は、それぞれの方式のコマンドになる <sub>`wire numbering dialog store`</sub>
@@ -4992,6 +4993,7 @@
 - 対象のシートが無いままでは採番せず、何も送らない <sub>`wire numbering dialog store`</sub>
 - キャンセルするとコマンドは送られずに閉じる <sub>`wire numbering dialog store`</sub>
 - 採番に失敗したらダイアログは開いたままエラーを表示する <sub>`wire numbering dialog store`</sub>
+- 書式のダイアログを開くと、自動採番のダイアログは閉じる <sub>`線番の書式のダイアログ`</sub>
 
 ### wireParts
 
@@ -5207,6 +5209,18 @@
 - 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
 - テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
 - 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
+
+### numberingRule
+
+- 番号と範囲をカンマで区切って読み、空欄は除外なし <sub>`parseExclude`</sub>
+- 例の形式でない入力は受け付けない <sub>`parseExclude`</sub>
+- 連番と「シートと行」の形は、その名前の書式として開き、ほかはカスタム <sub>`presetOf`</sub>
+- 書式を選ぶと要素と番号を戻す単位が入れ替わり、開始番号などはそのまま <sub>`withPreset`</sub>
+- 保存した書式は、入力欄を通しても同じ内容になる <sub>`ruleOf`</sub>
+- 連番が無い書式は保存できない <sub>`ruleOf`</sub>
+- 固定の文字が空か、桁数が1から10でなければ保存できない <sub>`ruleOf`</sub>
+- 開始番号と増分は1以上の整数、除外する番号は例の形式だけを受け付ける <sub>`ruleOf`</sub>
+- 番号も重複の禁止もシートごとで、シート番号が無い書式は、シートが違うと同じ線番になる <sub>`repeatsAcrossSheets`</sub>
 
 ### panelReveal
 

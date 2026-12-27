@@ -3,7 +3,8 @@
 import {
   Activity, AlignJustify, Cable, ChevronDown, Circle, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
   FileOutput, FilePlus, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Frame, Grid3x3, Hash,
-  History, Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks, Minus,
+  History, Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks,
+  ListFilter, Minus,
   MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
   Spline, Square, SquareDashed,
   Table2, TableProperties, Tag, Trash2, Type,
@@ -931,6 +932,11 @@ const groups = computed<RibbonGroup[]>(() => [
         label: t("wireNumbers.stateDialog.ribbonButton"),
         icon: ListChecks,
         action: () => openWireNumberState(),
+      },
+      {
+        label: t("wireNumbers.formatDialog.title"),
+        icon: ListFilter,
+        action: () => wireNumbers.openFormat(),
       },
       {
         label: t("wireLegend.ribbonButton"),

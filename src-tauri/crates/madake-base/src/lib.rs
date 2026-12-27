@@ -36,6 +36,7 @@ pub mod netlist;
 pub mod ngspice;
 pub mod number_query;
 pub mod number_table;
+pub mod numbering_rule;
 pub mod panel;
 pub mod parts;
 pub mod pin_groups;
