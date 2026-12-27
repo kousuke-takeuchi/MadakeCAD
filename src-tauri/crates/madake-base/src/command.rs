@@ -1001,7 +1001,7 @@ impl Engine {
     ///   (消える段への結線、戻した要素が指す相手の有無)。戻す順の途中ではなく、戻し終えた図面で調べる
     /// - 戻す内容がすでにすべて無くなっていれば、図面もrevisionも履歴も変えない
     /// - 区間に対象の編集が1件も無ければ`Ok(None)`(図面もrevisionも変わらない)
-    /// - 区間の対象の編集が件数の上限で1件でも捨てられていれば[`CoreError::RevertConflict`]
+    /// - 区間の対象の編集が、件数の上限か失敗したundoで1件でも捨てられていれば[`CoreError::RevertConflict`]
     pub fn revert_range(
         &mut self,
         start_depth: usize,
@@ -1010,12 +1010,9 @@ impl Engine {
     ) -> Result<Option<Reverted>> {
         let end = end_depth.min(self.undo_stack.depth());
         let start = start_depth.min(end);
-        // 件数の上限で区間の編集が一部でも捨てられていたら、残りだけを戻さない
+        // 区間の編集が一部でも履歴から捨てられていたら、残りだけを戻さない
         if self.undo_stack.lost(start, end, origin) {
-            return Err(CoreError::RevertConflict(format!(
-                "元に戻せる回数 ({}回) を超えた古い編集が含まれています",
-                crate::history::HISTORY_LIMIT
-            )));
+            return Err(CoreError::RevertConflict("元に戻す履歴に残っていない古い編集が含まれています".into()));
         }
         // 新しい編集から順に戻す(逆コマンドはLIFOで適用しないと前提が崩れる)
         let mut commands = 0usize;
@@ -1040,11 +1037,17 @@ impl Engine {
         self.reverting = true;
         let applied = self.apply_restoring(&inverses);
         self.reverting = false;
-        let (mut ops, mut inverse) = applied.map_err(|e| CoreError::RevertConflict(e.to_string()))?;
+        let (mut ops, mut inverse) = match applied {
+            Ok(applied) => applied,
+            Err(e) => return Err(self.refuse_revert(snapshot, e)),
+        };
         // シートの並びを変えない編集なので、ここで書き直した文字は履歴に残し、undoで元のとおりに戻す
         let notes = self.restored_note_updates(&ops);
         if !notes.is_empty() {
-            let (note_ops, note_inverse) = self.apply_restoring(&notes).expect("文字は直前に存在を確認済み");
+            let (note_ops, note_inverse) = match self.apply_restoring(&notes) {
+                Ok(applied) => applied,
+                Err(e) => return Err(self.refuse_revert(snapshot, e)),
+            };
             ops.extend(note_ops);
             inverse.splice(0..0, note_inverse);
             inverses.extend(notes);
@@ -1071,9 +1074,7 @@ impl Engine {
         let checked = validate_reverted(&snapshot, &self.project, &ops)
             .and_then(|()| crate::device_edit::check_tags(&allowed, &self.project));
         if let Err(e) = checked {
-            self.nets = Default::default();
-            self.project = snapshot;
-            return Err(CoreError::RevertConflict(e.to_string()));
+            return Err(self.refuse_revert(snapshot, e));
         }
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Some(Reverted {
@@ -1107,11 +1108,19 @@ impl Engine {
         }))
     }
 
+    /// 巻き戻しを断る: 図面を巻き戻しの前の写しに戻す。
+    fn refuse_revert(&mut self, before: SharedProject, reason: CoreError) -> CoreError {
+        self.nets = Default::default();
+        self.project = before;
+        CoreError::RevertConflict(reason.to_string())
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo_stack.is_empty()
     }
 
-    /// undo履歴の深さ: 積んでまだ戻していない編集の数。件数の上限で捨てた編集も数える。
+    /// undo履歴の深さ: 積んでまだ戻していない編集の数。履歴から捨てた編集 (件数の上限、
+    /// 失敗したundo) も、図面に残っているので数える。
     ///
     /// `revision`はundo/redoでも進むため「ある区間で何コマンド積まれたか」を測るのに
     /// 使えない。区間の前後でこの深さを比べれば、増分がそのまま巻き戻しに必要な
@@ -1125,7 +1134,7 @@ impl Engine {
     }
 
     /// 直前の編集を元に戻す。戻すものが無ければ`Ok(None)`。戻せなければ
-    /// [`CoreError::HistoryCorrupt`]を返して undo 履歴を空にする (redo 履歴は残る)。
+    /// [`CoreError::HistoryCorrupt`]を返して undo 履歴を空にする (redo 履歴と深さは残る)。
     ///
     /// redo履歴には**逆コマンドの逆**を積む (元のコマンドは再実行しない)。元のコマンドを
     /// 再実行すると`AddSheet`のように新しいidを作るものがあり、後に続くredoが失敗するため。
@@ -1138,7 +1147,8 @@ impl Engine {
         let (mut ops, forward) = match self.apply_restoring(&entry.inverse) {
             Ok(applied) => applied,
             Err(e) => {
-                self.undo_stack.clear();
+                self.undo_stack.push(entry);
+                self.undo_stack.discard_all();
                 return Err(CoreError::HistoryCorrupt(e.to_string()));
             }
         };
@@ -1204,7 +1214,9 @@ impl Engine {
         };
         let checked = crate::device_edit::check_tags(before, &self.project).and(numbers);
         let Err(e) = checked else { return Ok(()) };
-        let (mut ops, _) = self.apply_restoring(inverse).expect("直前の編集は戻せる");
+        // 戻せないのは不具合。ここでパニックすると、図面のロックが壊れて保存もできなくなる。図面は編集の後の
+        // まま (apply_all が戻す) なので、断らずに編集を認め、差分を画面へ届ける
+        let Ok((mut ops, _)) = self.apply_restoring(inverse) else { return Ok(()) };
         crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
         self.renumber_report = Default::default();
@@ -1407,11 +1419,15 @@ impl Engine {
                     groups.push(inv);
                 }
                 Err(e) => {
-                    match snapshot {
-                        Some(snapshot) => self.project = snapshot,
+                    let taken_back = match snapshot {
+                        Some(snapshot) => {
+                            self.project = snapshot;
+                            Ok(())
+                        }
                         None => self.roll_back(&groups),
-                    }
+                    };
                     self.nets = Default::default();
+                    taken_back?;
                     #[cfg(test)]
                     assert_eq!(serde_json::to_value(&*self.project).expect("図面は書き出せる"), expected);
                     return Err(e);
@@ -1424,13 +1440,25 @@ impl Engine {
 
     /// 適用し終えたコマンドの逆コマンドを、新しい順に適用して戻す。以前の図面へ戻すので、undoと同じく
     /// 検査をせず、覚えた値をそのまま書く。
-    fn roll_back(&mut self, groups: &[Vec<Command>]) {
+    ///
+    /// 戻せないコマンドがあるのは不具合。パニックすると図面のロックが壊れて保存もできなくなるので、残りを
+    /// 戻せるだけ戻して[`CoreError::HistoryCorrupt`]を返す。図面が差分なしに変わったことになるため、履歴を
+    /// 捨て、revisionを進める (画面は次の差分で番号が飛んだことに気付いて読み直し、未保存の印も付く)。
+    fn roll_back(&mut self, groups: &[Vec<Command>]) -> Result<()> {
         let flags = (self.restoring, self.reverting);
         (self.restoring, self.reverting) = (true, false);
+        let mut failed = None;
         for cmd in groups.iter().rev().flatten() {
-            self.apply(cmd).expect("直前の適用は戻せる");
+            if let Err(e) = self.apply(cmd) {
+                failed.get_or_insert(e);
+            }
         }
         (self.restoring, self.reverting) = flags;
+        let Some(e) = failed else { return Ok(()) };
+        self.undo_stack.discard_all();
+        self.redo_stack.clear();
+        self.revision += 1;
+        Err(CoreError::HistoryCorrupt(e.to_string()))
     }
 
     /// コマンドを適用し、(生成patch, 逆コマンド列) を返す。履歴には触れない。
@@ -1862,6 +1890,7 @@ impl Engine {
                             .ok_or(CoreError::SheetNotFound(*sheet_id))?,
                     )?;
                 }
+                let entity = self.checked_mark(entity);
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
@@ -1889,7 +1918,6 @@ impl Engine {
             Command::DistributeFootprints { sheet_id, ids, axis, pitch } => {
                 let sheet = self.project.sheet(*sheet_id).ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let moves = crate::panel::distribute_moves(sheet, ids, *axis, *pitch)?;
-                let entity = self.checked_mark(entity);
                 self.apply_footprint_moves(*sheet_id, moves)
             }
             Command::AddCable { sheet_id, cable } => {
@@ -1935,6 +1963,7 @@ impl Engine {
                             .ok_or(CoreError::SheetNotFound(*sheet_id))?,
                     )?;
                 }
+                let mut entity = self.checked_mark(entity);
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
@@ -1962,7 +1991,6 @@ impl Engine {
                     vec![PatchOp::EntityUpserted { sheet_id: *sheet_id, entity }],
                     vec![Command::UpdateEntity {
                         sheet_id: *sheet_id,
-                let mut entity = self.checked_mark(entity);
                         entity: old,
                     }],
                 ))
@@ -2333,6 +2361,8 @@ impl Engine {
                 let set = crate::number_table::set_numbers_of_nets;
                 if crate::connection_number::per_connection(&self.project, Some(*sheet_id)) {
                     let (mut ops, mut inverse) = (Vec::new(), Vec::new());
+                    // 途中の配線に付けられなければ、先に付けた分も戻す
+                    let before = (numbers.len() > 1).then(|| self.project.clone());
                     for edit in numbers {
                         self.nets.forget_numbers();
                         let legacy = crate::connection_number::set_legacy(&mut self.project, edit).inspect_err(|_| {
@@ -2367,8 +2397,6 @@ impl Engine {
                 let allowed = crate::number_table::Allowed { duplicate: *allow_duplicate, issued: *change_issued };
                 if !*allow_duplicate && !self.restoring && crate::connection_number::used_elsewhere(&self.project, anchors, text.trim()) {
                     return Err(CoreError::InvalidCommand(format!("線番 {} は別の接続で使われています", text.trim())));
-                    // 途中の配線に付けられなければ、先に付けた分も戻す
-                    let before = (numbers.len() > 1).then(|| self.project.clone());
                 }
                 self.on_nets(|w| anchors.contains(&w.1), |project, nets| {
                     crate::number_table::set_number(project, nets, anchors, text, *state, allowed)
@@ -2735,6 +2763,9 @@ impl Engine {
         &mut self,
         entity_ids: &std::collections::BTreeSet<EntityId>,
     ) -> (Vec<PatchOp>, Vec<Command>) {
+        if self.stepping_history() {
+            return (Vec::new(), Vec::new());
+        }
         let mut inverse = Vec::new();
         let mut index = 0;
         self.project.mech_links.retain(|link| {
@@ -2763,9 +2794,6 @@ impl Engine {
         name: &Option<String>,
         no: &Option<Option<String>>,
         company: &Option<String>,
-        if self.stepping_history() {
-            return (Vec::new(), Vec::new());
-        }
         drawing_no: &Option<String>,
         title: &Option<String>,
     ) -> Result<(Vec<PatchOp>, Vec<Command>)> {
@@ -5858,7 +5886,8 @@ mod tests {
         assert!(matches!(err, CoreError::HistoryCorrupt(_)), "{err}");
         assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "半分だけ戻さない");
         assert_eq!(engine.revision(), revision);
-        assert_eq!(engine.undo_depth(), 0);
+        assert_eq!(engine.undo_depth(), 3, "図面に残っている編集なので、深さは減らない");
+        assert!(!engine.can_undo());
         assert!(engine.undo().unwrap().is_none(), "同じ失敗を繰り返さない");
         let note = leader_note(Uuid::new_v4());
         assert!(
@@ -5867,6 +5896,72 @@ mod tests {
         );
         engine.redo().unwrap().unwrap();
         assert_eq!(engine.project().sheets[0].name, "renamed");
+    }
+
+    /// After an undo failed and the history was dropped, reverting an older agent turn is refused instead of touching newer agent edits.
+    /// 元に戻す操作が失敗して履歴が外れたあと、それより前のAIのターンを戻そうとすると断られ、後のAIの編集には触れない。
+    #[test]
+    fn a_failed_undo_does_not_let_an_older_turn_reach_newer_edits() {
+        let (mut engine, sheet_id) = test_engine();
+        let rename = |engine: &mut Engine, name: &str| {
+            engine.execute_as(Command::RenameSheet { sheet_id, name: name.into() }, EditOrigin::Agent).unwrap();
+        };
+        rename(&mut engine, "old turn");
+        let turn = (0, engine.undo_depth());
+        // 通常の操作では起きない、戻せない編集を直接作る
+        engine.undo_stack.push(HistoryEntry {
+            forward: Vec::new(),
+            inverse: vec![Command::UpdateEntity { sheet_id, entity: sample_wire() }],
+            origin: EditOrigin::User,
+            shared: Default::default(),
+        });
+        assert!(matches!(engine.undo(), Err(CoreError::HistoryCorrupt(_))));
+        assert_eq!(engine.undo_depth(), 2, "戻せなかった編集も図面に残っているので数える");
+        assert!(!engine.can_undo());
+
+        rename(&mut engine, "new turn");
+        let err = engine.revert_range(turn.0, turn.1, EditOrigin::Agent).unwrap_err();
+
+        assert!(matches!(err, CoreError::RevertConflict(_)), "{err}");
+        assert_eq!(engine.project().sheets[0].name, "new turn");
+    }
+
+    /// When commands of a failed batch cannot be taken back, the program keeps running, takes back the rest, drops the history and advances the revision so that the screen reads the drawing again.
+    /// 失敗した編集の一部を取り消せない場合も、プログラムは止まらない。残りを取り消し、履歴を外し、画面が図面を読み直せるように版の番号を進める。
+    #[test]
+    fn a_rollback_that_fails_does_not_stop_the_program() {
+        let (mut engine, sheet_id) = test_engine();
+        engine.execute(Command::RenameSheet { sheet_id, name: "before".into() }).unwrap();
+        engine.execute(Command::RenameSheet { sheet_id, name: "half".into() }).unwrap();
+        let (depth, revision) = (engine.undo_depth(), engine.revision());
+        // 通常の操作では起きない、戻せない逆コマンドを直接渡す
+        let groups = [
+            vec![Command::RenameSheet { sheet_id, name: "before".into() }],
+            vec![Command::UpdateEntity { sheet_id, entity: sample_wire() }],
+        ];
+
+        let err = engine.roll_back(&groups).unwrap_err();
+
+        assert!(matches!(err, CoreError::HistoryCorrupt(_)), "{err}");
+        assert_eq!(engine.project().sheets[0].name, "before");
+        assert_eq!((engine.undo_depth(), engine.revision()), (depth, revision + 1));
+        assert!(!engine.can_undo() && !engine.can_redo());
+        engine.execute(Command::RenameSheet { sheet_id, name: "next".into() }).unwrap();
+        assert!(engine.execute(Command::AddEntity { sheet_id, entity: leader_note(Uuid::new_v4()) }).is_err(), "検査は続く");
+    }
+
+    /// When a refused edit cannot be taken back, the edit is kept and recorded instead of stopping the program.
+    /// 断る編集を取り消せない場合は、プログラムを止めずに、その編集を認めて履歴に残す。
+    #[test]
+    fn a_refused_edit_that_cannot_be_taken_back_is_kept() {
+        let (mut engine, sheet_id) = test_engine();
+        let before = serde_json::to_value(engine.project()).unwrap();
+        let lost = [Command::UpdateEntity { sheet_id, entity: sample_wire() }];
+
+        assert!(engine.refuse_conflicts(&Default::default(), Some("1".into()), &lost).is_ok());
+
+        assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+        assert!(engine.refuse_conflicts(&Default::default(), Some("1".into()), &[]).is_err(), "取り消せる編集は断る");
     }
 
     /// 読み込んだプロジェクトに`change`を1回実行し、元に戻すと読み込んだときの内容に戻ることを確かめる。
@@ -10151,7 +10246,6 @@ mod tests {
         }
         assert!(taken_back > 100, "コマンドを取り消して戻す場合が足りない: {taken_back}");
     }
-}
 
     /// 必ず断られるコマンド。
     fn refused_command(rng: &mut Rng, project: &Project) -> Command {
@@ -10261,3 +10355,4 @@ mod tests {
         }
         assert!(taken_back > 100 && steps_back > 100 && refused > 100, "{taken_back} {steps_back} {refused}");
     }
+}

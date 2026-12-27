@@ -1,7 +1,7 @@
 //! 元に戻す履歴。新しいものから[`HISTORY_LIMIT`]件だけを持つ (規則D)。
 //!
 //! 深さは「これまでに積んで、まだ戻していない編集の数」で、古い段を捨てても変わらない。AIエージェントの
-//! ターンは深さの区間を覚えるので、件数の上限で深さが止まると、区間が別の編集を指す。
+//! ターンは深さの区間を覚えるので、深さが止まったり減ったりすると、区間が別の編集を指す。
 
 /// 元に戻せる編集の数。
 pub const HISTORY_LIMIT: usize = 200;
@@ -36,9 +36,10 @@ impl<T> UndoStack<T> {
         self.entries.pop_back()
     }
 
-    /// 持っている段を全部捨てる (戻せなくなった履歴)。深さの数え始めは変えない。
-    pub(crate) fn clear(&mut self) {
-        self.entries.clear();
+    /// 持っている段を全部捨てる (戻せなくなった履歴)。編集は図面に残っているので、上限で捨てた段と同じく
+    /// 深さに数え続ける (数えないと、前のAIのターンの区間が、後から積む別の編集を指す)。
+    pub(crate) fn discard_all(&mut self) {
+        self.dropped.extend(self.entries.drain(..).map(|entry| (self.origin_of)(&entry)));
     }
 
     pub(crate) fn is_empty(&self) -> bool {

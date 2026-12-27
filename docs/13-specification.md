@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6649 specification clauses** across 6 areas.
+**6656 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -323,6 +323,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Redo after undoing a delete removes the same objects again. <sub>`redo_removes_the_same_entities_again`</sub>
 - A new edit made after undo and redo is still checked, so a note pointing at a missing object is refused. <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
 - An undo that cannot be applied changes nothing, says so, and drops that edit and every older one, while what was undone before can still be redone. <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
+- After an undo failed and the history was dropped, reverting an older agent turn is refused instead of touching newer agent edits. <sub>`a_failed_undo_does_not_let_an_older_turn_reach_newer_edits`</sub>
+- When commands of a failed batch cannot be taken back, the program keeps running, takes back the rest, drops the history and advances the revision so that the screen reads the drawing again. <sub>`a_rollback_that_fails_does_not_stop_the_program`</sub>
+- When a refused edit cannot be taken back, the edit is kept and recorded instead of stopping the program. <sub>`a_refused_edit_that_cannot_be_taken_back_is_kept`</sub>
 - A title block edit can be undone even when the opened file held a field name that is not allowed for new edits, and that field comes back. <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
 - Changes to the annotation text height and the line weights of a sheet can be undone even when the opened file held values outside the allowed range. <sub>`undo_restores_out_of_range_sheet_sizes`</sub>
 - A change of the text font can be undone even when the opened file named a font that is not included in the app. <sub>`undo_restores_a_text_font_that_is_not_included`</sub>
@@ -499,6 +502,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Over many generated series of edits, some of which are reverted as agent turns, every symbol with a reference stays on a device with that tag and no empty device without a part is left. <sub>`generated_edit_series_with_reverts_keep_the_device_table_consistent`</sub>
 - Over many generated series of edits, each undo gives back the drawing exactly as it was before that edit and each redo exactly as it was after, ids included, down to the start and back to the end. <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 - Over many generated batches that fail at their last command, the drawing stays exactly as it was, whether it is restored from a copy or by taking the commands back. <sub>`generated_batches_that_fail_leave_the_drawing_as_before`</sub>
+- Over many generated drawings, a batch that fails at any position and for any reason, an undo that fails part way and a single edit that is refused all leave the drawing exactly as it was. <sub>`any_failure_leaves_a_generated_drawing_as_before`</sub>
 
 ### conn
 
@@ -1688,6 +1692,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - When any command of a batch fails, the commands before it are taken back and the drawing is exactly as before. <sub>`a_failure_at_any_position_leaves_the_drawing_as_before`</sub>
 - Editing, undoing and redoing parts and wires changes the drawing where it is, without copying the whole drawing first. <sub>`common_edits_do_not_copy_the_drawing`</sub>
+- Taking back a batch that failed after adding a part keeps a FreeCAD link that already named that part. <sub>`taking_back_an_added_part_keeps_the_link_that_named_it`</sub>
+- Taking back an edit of a wire writes back exactly what was there, even a "fixed" mark on a wire without a number. <sub>`taking_back_a_wire_edit_restores_a_mark_without_a_number`</sub>
+- When wire numbers are kept per connection and one of several numbers cannot be set, none of them is set. <sub>`wire_numbers_of_connections_are_all_set_or_none`</sub>
 
 ### search
 

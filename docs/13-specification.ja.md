@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6649仕様項目**。
+全6領域・**6656仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -323,6 +323,9 @@
 - 削除を元に戻してからやり直すと、同じ要素がもう一度削除される。 <sub>`redo_removes_the_same_entities_again`</sub>
 - undoやredoをしたあとの新しい編集も検査され、存在しない要素を指す注記は拒否される。 <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
 - 適用できないundoは図面を何も変えずに専用のエラーを返し、その編集とそれより古い編集を履歴から外す。先に元に戻した内容はやり直せる。 <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
+- 元に戻す操作が失敗して履歴が外れたあと、それより前のAIのターンを戻そうとすると断られ、後のAIの編集には触れない。 <sub>`a_failed_undo_does_not_let_an_older_turn_reach_newer_edits`</sub>
+- 失敗した編集の一部を取り消せない場合も、プログラムは止まらない。残りを取り消し、履歴を外し、画面が図面を読み直せるように版の番号を進める。 <sub>`a_rollback_that_fails_does_not_stop_the_program`</sub>
+- 断る編集を取り消せない場合は、プログラムを止めずに、その編集を認めて履歴に残す。 <sub>`a_refused_edit_that_cannot_be_taken_back_is_kept`</sub>
 - 開いたファイルの表題欄に、新しい編集では使えない名前の欄があっても、表題欄の変更は元に戻せて、その欄も戻る。 <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
 - 開いたファイルの注記の文字高や線の太さが範囲の外でも、それらの変更は元に戻せて、元の値に戻る。 <sub>`undo_restores_out_of_range_sheet_sizes`</sub>
 - 開いたファイルの書体がアプリに入っていないものでも、書体の変更は元に戻せて、元の指定に戻る。 <sub>`undo_restores_a_text_font_that_is_not_included`</sub>
@@ -499,6 +502,7 @@
 - 自動で作った多数の編集の並び (一部はエージェントの編集として巻き戻す) のあいだ、参照記号のあるシンボルは同じタグの機器を指し続け、部品の無い空の機器は残らない。 <sub>`generated_edit_series_with_reverts_keep_the_device_table_consistent`</sub>
 - 自動で作った多数の編集の並びで、undoは毎回その編集の前の図面を、redoは後の図面を、idまで同じに戻す。最初まで戻して最後まで進められる。 <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
 - 自動で作った多数のまとめた編集を最後のコマンドで失敗させても、図面は編集の前と同じになる (写しから戻す場合も、コマンドを取り消して戻す場合も)。 <sub>`generated_batches_that_fail_leave_the_drawing_as_before`</sub>
+- 自動で作った多数の図面で、まとめた編集がどの位置でどの理由で失敗しても、元に戻す操作が途中で失敗しても、1つの編集が断られても、図面は前とまったく同じになる。 <sub>`any_failure_leaves_a_generated_drawing_as_before`</sub>
 
 ### conn
 
@@ -1688,6 +1692,9 @@
 
 - まとめた編集のどの位置で失敗しても、それより前のコマンドは取り消され、図面は編集の前と同じになる。 <sub>`a_failure_at_any_position_leaves_the_drawing_as_before`</sub>
 - 部品と配線の編集、元に戻す、やり直しは、図面全体を複製せずに、その場で書き換える。 <sub>`common_edits_do_not_copy_the_drawing`</sub>
+- 部品を置いたあとで失敗した編集を取り消しても、前からその部品を指していたFreeCADの対応付けは残る。 <sub>`taking_back_an_added_part_keeps_the_link_that_named_it`</sub>
+- 配線の編集を取り消すと、線番の無い配線に付いていた確定の印も含めて、編集の前と同じ内容に戻る。 <sub>`taking_back_a_wire_edit_restores_a_mark_without_a_number`</sub>
+- 接続ごとの線番で、いくつかの線番をまとめて付けて1つでも付けられなければ、どの線番も付かない。 <sub>`wire_numbers_of_connections_are_all_set_or_none`</sub>
 
 ### search
 

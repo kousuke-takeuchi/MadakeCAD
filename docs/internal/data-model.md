@@ -310,7 +310,7 @@ erDiagram
 ## 3. チャット履歴(.chat.json)
 
 `format_version`付き。会話の配列(各会話: id・タイトル・messages)。メッセージはターンごとに
-`applied_undo_depth`(そのターンでドキュメントに積まれたundo段数)を持ち、「ターンを元に戻す」はundo N回と等価。undoの深さは、件数の上限(200件)で捨てた段も数える。区間の段が捨てられたターンは戻せない。
+`applied_undo_depth`(そのターンでドキュメントに積まれたundo段数)を持ち、「ターンを元に戻す」はundo N回と等価。undoの深さは、件数の上限(200件)や失敗したundoで捨てた段も数える。区間の段が捨てられたターンは戻せない。
 詳細は`madake-agent`クレートと`docs/superpowers/plans/2026-08-20-phaseA1-ai-chat-and-cli.md`。
 
 ## 4. 派生データの型(保存されない)

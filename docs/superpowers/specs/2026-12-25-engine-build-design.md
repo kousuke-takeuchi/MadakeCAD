@@ -292,6 +292,12 @@ As built (2026-12-27, stage 7):
   full copy.
 - Not changed: a single `execute` never copied the drawing for rollback, and a snapshot held by a running
   calculation still makes the next edit copy it.
+- After review (2026-12-28): stepping through history writes stored values back as they were (a fixed mark on a wire
+  without a number, a FreeCAD link that named the part before it was placed). `set_wire_numbers` with numbers per
+  connection sets all or none. `HistoryCorrupt` keeps `undo_depth`, so an older agent turn is refused and cannot
+  reach newer edits. A rollback that fails no longer panics while the engine lock is held: the engine takes back what
+  it can, drops the history, advances the revision (the screen then reads the drawing again) and returns
+  `HistoryCorrupt`. A refused edit that cannot be taken back is kept and recorded.
 
 As built (2026-12-27, stage 8): no further cut. One line changed in `madake-base/src/command.rs`, then
 `cargo test --workspace --no-run --timings` (3 jobs, 12 cores, load average 9 to 12):
