@@ -93,6 +93,8 @@ enum ShareClass {
     Relay { coil: bool },
     /// かみ合わせの片側。
     Mate,
+    /// 端子台 (描く極が重ならないシンボルどうしは1つの端子台)。
+    Strip,
     /// 部分表示のブロック。
     View,
     /// PLCモジュール (別々のモジュールは分け合えない)。
@@ -183,6 +185,9 @@ impl Defs {
         if crate::plc::is_plc_module(&s.symbol_id) {
             return ShareClass::Plc;
         }
+        if crate::terminal_chart::is_terminal_block(&s.symbol_id) {
+            return ShareClass::Strip;
+        }
         if crate::block::is_view(s) {
             return ShareClass::View;
         }
@@ -246,6 +251,16 @@ impl Defs {
         }
         match self.class(first) {
             ShareClass::Single | ShareClass::Breaker | ShareClass::Button { .. } => false,
+            ShareClass::Strip => {
+                let mut taken = BTreeSet::new();
+                classes.iter().all(|c| *c == ShareClass::Strip)
+                    && members.iter().all(|s| {
+                        crate::symbol::resolve_symbol(&s.symbol_id).is_some_and(|def| {
+                            // 段の違いは区別せず、極が重ならないこと
+                            crate::strip::symbol_poles(s, &def).into_iter().all(|p| taken.insert(p))
+                        })
+                    })
+            }
             ShareClass::Relay { .. } => {
                 classes.iter().all(|c| matches!(c, ShareClass::Relay { .. }))
                     && classes.iter().filter(|c| matches!(c, ShareClass::Relay { coil: true })).count() <= 1
@@ -386,6 +401,7 @@ impl<'a> Table<'a> {
             attrs: BTreeMap::new(),
             functions: Vec::new(),
             electrical: Default::default(),
+            content: Default::default(),
         };
         self.project.devices.insert(id, device);
         id
@@ -887,6 +903,11 @@ const NOTED_RELAYS: usize = 20;
 /// (スクリプト・手での編集) で変えたもの。図面に印刷される参照記号を正とし、編集で参照記号が
 /// 変わったときと同じ規則で機器の側を合わせる。参照記号は書き換えない。
 pub fn normalize(project: &mut Project) {
+    normalize_links(project);
+    crate::strip::adopt(project, false);
+}
+
+fn normalize_links(project: &mut Project) {
     let mut defs = Defs::new(false);
     let mut changes = Vec::new();
     let mut unlink = Vec::new();
@@ -942,14 +963,14 @@ struct Change {
 }
 
 /// 編集の前のシンボルと、それが整え案のシートにあったか。
-struct Previous {
+pub(crate) struct Previous {
     /// 編集で新しく入ったシンボルはNone。
-    symbol: Option<SymbolInstance>,
-    variant: bool,
+    pub(crate) symbol: Option<SymbolInstance>,
+    pub(crate) variant: bool,
 }
 
 /// 逆コマンドから、触ったシンボルの編集の前の状態を集める。同じ要素が2回あれば古い方 (列の後ろ) が残る。
-fn previous(project: &Project, inverse: &[Command]) -> HashMap<EntityId, Previous> {
+pub(crate) fn previous(project: &Project, inverse: &[Command]) -> HashMap<EntityId, Previous> {
     let mut old: HashMap<EntityId, Previous> = HashMap::new();
     // 同じ編集で取り除いたシートは、列の前の方の`RestoreSheet`から分かる
     let mut variants: HashMap<SheetId, bool> = project.sheets.iter().map(|s| (s.id, s.is_variant())).collect();
@@ -1330,7 +1351,7 @@ fn carry_inputs(table: &mut Table, inputs: &crate::electrical::Ratings, members:
 }
 
 /// `changed`の内容を、patchの同じ要素 (無ければ末尾) に反映する。
-fn patch_entities(ops: &mut Vec<PatchOp>, changed: Vec<(SheetId, Entity)>) {
+pub(crate) fn patch_entities(ops: &mut Vec<PatchOp>, changed: Vec<(SheetId, Entity)>) {
     if changed.is_empty() {
         return;
     }

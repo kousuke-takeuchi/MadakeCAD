@@ -493,6 +493,8 @@ struct Builder<'a> {
     cores: Vec<(usize, &'a Cable, usize)>,
     hubs: BTreeMap<String, usize>,
     jumpers: Vec<(usize, usize)>,
+    /// ほかのシンボルへ渡るジャンパの名前 → その端の節。
+    ties: BTreeMap<String, Vec<usize>>,
     /// 接地・電源の印がある節と、その名前。
     marks: BTreeSet<(usize, String)>,
     instances: HashMap<(EntityId, String), Vec<(usize, Point)>>,
@@ -536,6 +538,17 @@ impl<'a> Builder<'a> {
 
     fn link(&mut self, a: usize, b: usize, cond: Cond) {
         self.edges.push(Edge { a, b, cond, dir: [None, None], electrical_only: false });
+    }
+
+    /// ほかのシンボルへ渡るジャンパの両端を、全シートを読んだ後でつなぐ。
+    fn tie_jumpers(&mut self) {
+        for nodes in std::mem::take(&mut self.ties).into_values() {
+            if let [a, b] = nodes[..] {
+                self.electrical(a, b);
+                let (ta, tb) = (self.nodes[a].terminal, self.nodes[b].terminal);
+                self.jumpers.extend(ta.zip(tb));
+            }
+        }
     }
 
     fn electrical(&mut self, a: usize, b: usize) {
@@ -676,6 +689,15 @@ impl<'a> Builder<'a> {
                 self.electrical(a, b);
                 let (ta, tb) = (self.nodes[a].terminal, self.nodes[b].terminal);
                 self.jumpers.extend(ta.zip(tb));
+            }
+        }
+
+        for entity in sheet.entities.values() {
+            let Entity::Symbol(s) = entity else { continue };
+            for (pin, tie) in crate::strip::ties_of(s) {
+                if let Some(n) = sides.get(&(s.id, pin.to_string())).map(|n| n[0]) {
+                    self.ties.entry(tie.to_string()).or_default().push(n);
+                }
             }
         }
 
@@ -1647,6 +1669,7 @@ pub(crate) fn table_of<'a>(
         cores: Vec::new(),
         hubs: BTreeMap::new(),
         jumpers: Vec::new(),
+        ties: BTreeMap::new(),
         marks: BTreeSet::new(),
         instances: HashMap::new(),
         contact_nodes: HashMap::new(),
@@ -1656,6 +1679,7 @@ pub(crate) fn table_of<'a>(
         let defs = defs_for(sheets[si]);
         b.sheet(si, &defs);
     }
+    b.tie_jumpers();
     b.dotted_names();
     b.finish()
 }

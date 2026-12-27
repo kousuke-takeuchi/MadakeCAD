@@ -768,6 +768,9 @@ fn project_contact_poles(project: &crate::model::Project, netlist: &crate::xref:
     diags
 }
 
+/// 端子台のシンボルの分類。
+const STRIP_KIND: &str = "terminal_strip";
+
 /// 参照記号を使っているシンボル1個。
 struct RefMember {
     sheet_id: SheetId,
@@ -802,6 +805,8 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
         } else if def.as_ref().is_some_and(|d| d.through) {
             // 貫通のシンボル (コネクタの接点) は、同じ参照記号 (コネクタ名) で何個置いてもよい
             format!("{THROUGH_KIND}:{}", s.symbol_id)
+        } else if crate::terminal_chart::is_terminal_block(&s.symbol_id) {
+            STRIP_KIND.to_string()
         } else if crate::device_table::is_breaker(&s.symbol_id) {
             BREAKER_KIND.to_string()
         } else if crate::device_table::is_push_button(&s.symbol_id) {
@@ -844,6 +849,9 @@ fn duplicate_reference_findings(
             || button
             || all(MATE_HALF)
             || all(VIEW_KIND)
+            // 描く極の重ならない端子台のシンボルは、1台の端子台を分け合う (機器表が同じ機器にする)
+            || (all(STRIP_KIND)
+                && members.iter().all(|m| m.device.is_some() && m.device == members[0].device))
             || (all(PLC_KIND) && !separate_plc.contains(reference))
             // 貫通のシンボルだけが、同じ種類どうしで1つの参照記号を分け合う
             || (members[0].kind.starts_with(THROUGH_KIND) && all(&members[0].kind));
@@ -2464,13 +2472,14 @@ fn erc(
     // 1ネット上の異名ネットラベル(異電位ネットの直結の代表例)。ピンの上のラベルと、ネット名を持つシンボル
     // (接地の印など) も数え、ポートの接点のネットはシートを跨ぐときと同じ名前 (「L.接点」) で比べる
     for tag in &netlist.names {
-        if tag.names.len() >= 2 {
+        let names: Vec<&String> = tag.names.iter().filter(|n| !crate::netlist::is_tie(n)).collect();
+        if names.len() >= 2 {
             diags.push(diag(
                 Severity::Error,
                 LABEL_CONFLICT,
                 format!(
                     "1つのネットに異なるネットラベルが混在しています: {}",
-                    tag.names.iter().cloned().collect::<Vec<_>>().join(", ")
+                    names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
                 ),
                 tag.label_ids.iter().copied().collect(),
             ));

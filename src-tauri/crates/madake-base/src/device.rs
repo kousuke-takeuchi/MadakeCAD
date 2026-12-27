@@ -129,6 +129,9 @@ pub struct Device {
     /// この図面で入力した電気特性 (v38、[`crate::electrical`])。部品DBの値はシンボルの属性が持つ。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub electrical: crate::electrical_data::Ratings,
+    /// 種類ごとの内容 (v40、端子台は[`crate::strip`])。
+    #[serde(default, skip_serializing_if = "crate::strip::DeviceContent::is_none")]
+    pub content: crate::strip::DeviceContent,
 }
 
 /// シンボル1個の機器の指し先 (元に戻すときに使う)。

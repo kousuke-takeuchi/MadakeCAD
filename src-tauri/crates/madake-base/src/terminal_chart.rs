@@ -39,7 +39,7 @@ pub(crate) const JUMPER_BAR_STROKE: f64 = 0.8;
 /// ジャンパの記述が読み取れない・隣り合わない端子に掛かっている。
 pub const JUMPER_INVALID: &str = "terminal.jumper_invalid";
 /// ジャンパが端子台に存在しない端子番号を指している。
-pub const JUMPER_UNKNOWN_TERMINAL: &str = "terminal.jumper_unknown_terminal";
+pub const JUMPER_UNKNOWN_TERMINAL: &str = "strip.jumper_unknown_terminal";
 /// 端子に電線が1本も繋がっていない (予備端子)。
 pub const TERMINAL_UNCONNECTED: &str = "terminal.unconnected";
 /// 付属品の指定 (`attrs["accessories"]`) の1項が読めない・種別が3種以外・端子台に無い端子番号を指す。
@@ -197,12 +197,28 @@ pub fn terminal_blocks(sheet: &Sheet) -> Vec<&SymbolInstance> {
 
 /// プロジェクト内の全端子台のID (シート順→シート内は参照記号順)。配置比較用の複製シートは数えない。
 /// 端子台チャート・端子接続図をプロジェクト全体へ広げるときの並び順の正。
+///
+/// 複数のシンボルが描く端子台は、最初の端子を描くシンボル1件にする。
 pub fn terminal_block_ids(project: &Project) -> Vec<EntityId> {
+    let firsts = strip_firsts(project);
+    let mut seen = BTreeSet::new();
     project
         .real_sheets()
         .flat_map(terminal_blocks)
-        .map(|tb| tb.id)
+        .filter_map(|tb| match tb.device.and_then(|d| firsts.get(&d).map(|m| (d, m))) {
+            Some((device, members)) => seen.insert(device).then(|| members[0].id),
+            None => Some(tb.id),
+        })
         .collect()
+}
+
+/// 端子台の機器ごとの、実シートのシンボル。
+fn strip_firsts(project: &Project) -> BTreeMap<crate::device::DeviceId, Vec<crate::strip::Member>> {
+    let devices: BTreeSet<_> = project.real_sheets().flat_map(terminal_blocks).filter_map(|tb| tb.device).collect();
+    let mut out = crate::strip::members_by_device(project, &devices);
+    out.values_mut().for_each(|m| m.retain(|m| !m.variant));
+    out.retain(|_, m| !m.is_empty());
+    out
 }
 
 /// 端子台1つの概要 (端子台エディタの切替ドロップダウン・帳票の対象選択に使う)。
@@ -655,12 +671,13 @@ pub fn terminal_count_of(symbol_id: &str) -> usize {
 ///
 /// 端子番号 (`1` / `1a`) から数えるので、ユーザーシンボルの端子台にも効く。
 pub fn poles_and_levels_of(symbol_id: &str) -> (usize, usize) {
-    let Some(def) = resolve_symbol(symbol_id) else {
-        return (0, 0);
-    };
+    resolve_symbol(symbol_id).map_or((0, 0), |def| poles_and_levels_of_def(&def))
+}
+
+fn poles_and_levels_of_def(def: &SymbolDef) -> (usize, usize) {
     let mut poles = std::collections::BTreeSet::new();
     let mut levels = std::collections::BTreeSet::new();
-    for no in terminal_numbers_of(&def) {
+    for no in terminal_numbers_of(def) {
         let (pole, level) = parse_terminal_no(&no);
         poles.insert(pole);
         if let Some(letter) = level {
@@ -787,7 +804,7 @@ fn split_label_number(label: &str) -> Option<(&str, u32, &str)> {
 ///
 /// 数値部が無い表記・`u32`を超える結果は`None` (呼び出し側が理由を添えて拒否する。
 /// パニックも桁溢れもしない)。
-fn bump_label_number(label: &str, delta: u32) -> Option<String> {
+pub(crate) fn bump_label_number(label: &str, delta: u32) -> Option<String> {
     let (prefix, n, suffix) = split_label_number(label)?;
     Some(format!("{prefix}{}{suffix}", n.checked_add(delta)?))
 }
@@ -938,25 +955,48 @@ pub fn terminal_range_of(symbol_id: &str) -> String {
 ///
 /// 並びは [`terminal_block_ids`] と同じ (シート順→シート内は参照記号順)。
 pub fn terminal_block_infos(project: &Project, sheet_id: Option<SheetId>) -> Vec<TerminalBlockInfo> {
+    let strips = strip_firsts(project);
+    let mut seen = BTreeSet::new();
     // シートを指定しなければ実シートだけ。指定したシートは複製シートでも一覧する
     project
         .sheets
         .iter()
         .filter(|s| sheet_id.map_or(!s.is_variant(), |id| s.id == id))
-        .flat_map(|sheet| {
-            terminal_blocks(sheet).into_iter().map(move |tb| {
-                let (poles, levels) = poles_and_levels_of(&tb.symbol_id);
-                TerminalBlockInfo {
-                    entity_id: tb.id,
-                    sheet_id: sheet.id,
-                    sheet_name: sheet.name.clone(),
-                    reference: tb.reference.clone(),
-                    value: tb.value.clone(),
-                    terminal_count: terminal_count_of(&tb.symbol_id),
-                    poles,
-                    levels,
-                    jumpers: tb.attrs.get("jumpers").cloned().unwrap_or_default(),
+        .flat_map(|sheet| terminal_blocks(sheet).into_iter().map(move |tb| (sheet, tb)))
+        .filter_map(|(sheet, tb)| {
+            let strip = tb.device.filter(|_| !sheet.is_variant()).and_then(|d| strips.get(&d).map(|m| (d, m)));
+            if strip.is_some_and(|(d, _)| !seen.insert(d)) {
+                return None;
+            }
+            let (mut poles, levels) = poles_and_levels_of(&tb.symbol_id);
+            let mut terminal_count = terminal_count_of(&tb.symbol_id);
+            let mut jumpers = tb.attrs.get(crate::strip::JUMPERS_ATTR).cloned().unwrap_or_default();
+            if let Some((device, members)) = strip.filter(|(_, m)| m.len() > 1) {
+                terminal_count = members.iter().map(|m| m.keys.len()).sum();
+                poles = members.iter().map(|m| poles_and_levels_of_def(&m.def).0).sum();
+                if let Some(content) = project.devices.get(&device).and_then(|d| d.content.strip()) {
+                    jumpers = content
+                        .jumpers
+                        .iter()
+                        .filter(|j| !j.rejected)
+                        .filter_map(|j| match j.to.as_str() {
+                            "" => j.text.clone(),
+                            to => Some(format!("{}-{}", content.number_of(&j.from), content.number_of(to))),
+                        })
+                        .collect::<Vec<_>>()
+                        .join(",");
                 }
+            }
+            Some(TerminalBlockInfo {
+                entity_id: tb.id,
+                sheet_id: sheet.id,
+                sheet_name: sheet.name.clone(),
+                reference: tb.reference.clone(),
+                value: tb.value.clone(),
+                terminal_count,
+                poles,
+                levels,
+                jumpers,
             })
         })
         .collect()
@@ -985,13 +1025,107 @@ impl<'a> ProjectCharts<'a> {
     }
 
     /// 端子台`tb_id`のチャート。配置比較用の複製シートの端子台は、そのシートの中だけをたどる。
+    /// 複数のシンボルが描く端子台は、どのシンボルを指しても端子台全体のチャートになる。
     pub fn chart(&self, tb_id: EntityId) -> Option<TerminalChart> {
         let sheet = self.project.sheets.iter().find(|s| s.entities.contains_key(&tb_id))?;
         if sheet.is_variant() {
-            terminal_chart(sheet, tb_id)
-        } else {
-            chart_from(&self.table, sheet, tb_id)
+            return terminal_chart(sheet, tb_id);
         }
+        let Some(Entity::Symbol(inst)) = sheet.entities.get(&tb_id) else { return None };
+        let device = inst.device.and_then(|d| self.project.devices.get(&d));
+        let Some((device, content)) = device.and_then(|d| Some((d, d.content.strip()?))) else {
+            return chart_from(&self.table, sheet, tb_id);
+        };
+        let mut members = crate::strip::members(&self.project, device.id);
+        members.retain(|m| !m.variant);
+        if members.len() <= 1 {
+            let mut chart = chart_from(&self.table, sheet, tb_id)?;
+            chart.device = Some(device.id);
+            add_content(&mut chart, content, &members);
+            return Some(chart);
+        }
+        let mut parts: Vec<(usize, TerminalChart)> = members
+            .iter()
+            .filter_map(|m| Some((m.sheet, chart_from(&self.table, &self.project.sheets[m.sheet], m.id)?)))
+            .collect();
+        let row_order = parts.first()?.1.row_order;
+        if row_order == RowOrder::Page {
+            // ページ順はシート順 (シートの中はそのシンボルの並び)
+            parts.sort_by_key(|(sheet, _)| *sheet);
+        }
+        let first_sheet = members[0].sheet;
+        let mut parts = parts.into_iter().map(|(_, c)| c);
+        let mut chart = parts.next()?;
+        for part in parts {
+            if chart.value.is_empty() {
+                chart.value = part.value;
+            }
+            chart.terminal_count += part.terminal_count;
+            chart.rows.extend(part.rows);
+            chart.jumpers.extend(part.jumpers);
+            chart.jumper_issues.extend(part.jumper_issues);
+            chart.accessories.extend(part.accessories);
+            chart.accessory_issues.extend(part.accessory_issues);
+            chart.swap_unknown.extend(part.swap_unknown);
+        }
+        chart.entity_id = members[0].id;
+        chart.reference = device.tag.product.clone();
+        chart.device = Some(device.id);
+        chart.symbols = members.len();
+        add_content(&mut chart, content, &members);
+        if row_order != RowOrder::Page {
+            chart.rows.sort_by_cached_key(|r| terminal_sort_key(&r.terminal));
+            sort_terminal_rows(&mut chart.rows, row_order, &[], &self.project.sheets[first_sheet]);
+        }
+        Some(chart)
+    }
+}
+
+/// シンボルの写しに出ない内容 (ほかのシンボルへ渡るジャンパ、無い端子を指す指定、無効のままの指定) を足す。
+fn add_content(chart: &mut TerminalChart, content: &crate::strip::StripContent, members: &[crate::strip::Member]) {
+    let at = |key: &str| members.iter().position(|m| m.keys.iter().any(|k| k == key));
+    let mut crossing = false;
+    for j in content.jumpers.iter().filter(|j| !j.to.is_empty()) {
+        let (a, b) = (content.number_of(&j.from).to_string(), content.number_of(&j.to).to_string());
+        let issue = |code: &str, message: String| JumperIssue { text: format!("{a}-{b}"), code: code.to_string(), message };
+        match (at(&j.from), at(&j.to)) {
+            (Some(x), Some(y)) if !j.rejected => {
+                if x != y {
+                    chart.jumpers.push((a, b));
+                    crossing = true;
+                }
+            }
+            (Some(_), Some(_)) => chart.jumper_issues.push(issue(
+                JUMPER_INVALID,
+                "隣り合わない端子に指定した前の版のジャンパです。接続していません".into(),
+            )),
+            _ => chart.jumper_issues.push(issue(JUMPER_UNKNOWN_TERMINAL, "端子台に無い端子を指しています".into())),
+        }
+    }
+    if !crossing && chart.symbols <= 1 {
+        return;
+    }
+    let order: Vec<String> = {
+        let mut labels: Vec<String> = chart.rows.iter().map(|r| r.terminal.clone()).collect();
+        labels.sort_by_cached_key(|l| terminal_sort_key(l));
+        labels
+    };
+    let rank = |t: &str| order.iter().position(|x| x == t).unwrap_or(usize::MAX);
+    for pair in &mut chart.jumpers {
+        if rank(&pair.0) > rank(&pair.1) {
+            std::mem::swap(&mut pair.0, &mut pair.1);
+        }
+    }
+    chart.jumpers.sort_by_key(|(a, b)| (rank(a), rank(b)));
+    chart.jumpers.dedup();
+    for row in &mut chart.rows {
+        row.jumper = chart
+            .jumpers
+            .iter()
+            .filter(|(a, b)| *a == row.terminal || *b == row.terminal)
+            .map(|(a, b)| format!("{a}-{b}"))
+            .collect::<Vec<_>>()
+            .join(",");
     }
 }
 
@@ -1043,6 +1177,14 @@ pub struct TerminalRow {
     /// 入れ替え後の値が入っている。
     #[serde(default)]
     pub swapped: bool,
+    /// 端子の鍵 ([`crate::strip`]。採番し直しても変わらない)。
+    #[serde(default)]
+    pub key: String,
+    /// この端子を描くシンボルとそのシート。
+    #[serde(default)]
+    pub entity_id: EntityId,
+    #[serde(default)]
+    pub sheet_id: SheetId,
     /// CSV・図面・端子接続図へ印字する電線の欄。JSONには含めない。
     #[serde(skip)]
     #[doc(hidden)]
@@ -1053,6 +1195,12 @@ pub struct TerminalRow {
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TerminalChart {
     pub entity_id: EntityId,
+    /// 端子台の機器 (参照記号の無い端子台には無い)。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<crate::device::DeviceId>,
+    /// この端子台を描くシンボルの数。
+    #[serde(default)]
+    pub symbols: usize,
     /// 端子台の参照記号 (例 "TB1")。
     pub reference: String,
     /// 端子台の型番・値。
@@ -1146,7 +1294,7 @@ pub struct Jumpers {
 /// 端子台は極が縦、段 (G6) が横に並ぶので、隣り合うのは
 /// **同じ段で極番号が1違い** (縦の隣) か、**同じ極で段記号が1違い** (横の隣) の組だけ。
 /// 極も段も違う斜めの組 (`1a-2b`) は隣り合っていない。
-fn terminals_are_adjacent(a: &str, b: &str) -> bool {
+pub(crate) fn terminals_are_adjacent(a: &str, b: &str) -> bool {
     let (pole_a, level_a) = parse_terminal_no(a);
     let (pole_b, level_b) = parse_terminal_no(b);
     if level_a == level_b {
@@ -1233,12 +1381,8 @@ pub fn parse_jumpers(spec: &str, terminals: &[String], raw_terminals: &[String])
                 continue;
             }
         };
-        if !terminals_are_adjacent(&raw_terminals[i0], &raw_terminals[i1]) {
-            issues.push(issue(
-                text,
-                JUMPER_INVALID,
-                "ジャンパは隣り合う端子どうしにしか掛けられません".into(),
-            ));
+        if i0 == i1 {
+            issues.push(issue(text, JUMPER_INVALID, "ジャンパは異なる2つの端子を指定してください".into()));
             continue;
         }
         let (a, b) = if i0 <= i1 { (parts[0], parts[1]) } else { (parts[1], parts[0]) };
@@ -1294,6 +1438,8 @@ pub fn jumper_bars(def: &SymbolDef, pairs: &[(String, String)]) -> Vec<(Point, P
     let mark = crate::symbol::TERMINAL_MARK_R;
     pairs
         .iter()
+        // 離れた端子どうしのジャンパはバーを描かない (途中の端子を跨ぐ形の図示は未定)
+        .filter(|(a, b)| terminals_are_adjacent(a, b))
         .filter_map(|(a, b)| {
             let (pa, pb) = (terminal_center(def, a)?, terminal_center(def, b)?);
             let (dx, dy) = (pb.x - pa.x, pb.y - pa.y);
@@ -1390,12 +1536,15 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
     }
     let def = resolve_symbol(&inst.symbol_id)?;
     // 端子番号ごとの接続点 (行番号→段記号→表記の順で並ぶ。単段は段記号なし)
-    let mut by_no: BTreeMap<(u32, Option<char>, String), Vec<Point>> = BTreeMap::new();
+    let mut by_no: BTreeMap<(u32, Option<char>, String), Vec<(f64, Point)>> = BTreeMap::new();
     for pin in &def.pins {
         let (num, level) = parse_terminal_no(&pin.number);
         let key = (num, level, pin.number.clone());
-        by_no.entry(key).or_default().push(transform_local(pin.at, inst));
+        by_no.entry(key).or_default().push((pin.at.x, transform_local(pin.at, inst)));
     }
+    // 端子台で決めた内部側 ([`crate::strip::StripSides`])。決まっていなければ用紙上の向き
+    let side = inst.attrs.get(crate::strip::SIDE_ATTR).and_then(|s| crate::strip::PinSide::parse(s));
+    let keys = crate::strip::symbol_keys(inst, &def);
     // 生の端子番号 (シンボル定義そのまま。ジャンパの隣接判定・多段判定の正) と、
     // 表示ラベル (`attrs["terminal_numbers"]` の上書きがあればそれ。同じ並び・同じ個数)
     let raw_terminals: Vec<String> = by_no.keys().map(|(_, _, no)| no.clone()).collect();
@@ -1411,19 +1560,24 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
     // 端子ごとの、内外を入れ替えたときの電線の欄 (保存した線色、書く線色)
     let mut swapped_cells: HashMap<String, [WireCells; 2]> = HashMap::new();
     let mut page_points: Vec<Option<Point>> = Vec::with_capacity(terminal_count);
-    for (idx, ((_num, level, raw_no), mut points)) in by_no.into_iter().enumerate() {
+    for (idx, ((_num, level, raw_no), mut pins)) in by_no.into_iter().enumerate() {
         let terminal = display_terminals
             .get(idx)
             .cloned()
             .unwrap_or_else(|| raw_terminals[idx].clone());
-        // 用紙上の左 (同じなら上) が内部側
-        points.sort_by(|a, b| {
-            if (a.x - b.x).abs() < CONNECT_EPS {
-                a.y.partial_cmp(&b.y).unwrap_or(std::cmp::Ordering::Equal)
-            } else {
-                a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal)
-            }
-        });
+        // 内部側を先にする。決まっていなければ用紙上の左 (同じなら上)
+        match side {
+            Some(crate::strip::PinSide::Left) => pins.sort_by(|a, b| a.0.total_cmp(&b.0)),
+            Some(crate::strip::PinSide::Right) => pins.sort_by(|a, b| b.0.total_cmp(&a.0)),
+            None => pins.sort_by(|(_, a), (_, b)| {
+                if (a.x - b.x).abs() < CONNECT_EPS {
+                    a.y.partial_cmp(&b.y).unwrap_or(std::cmp::Ordering::Equal)
+                } else {
+                    a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal)
+                }
+            }),
+        }
+        let points: Vec<Point> = pins.into_iter().map(|(_, p)| p).collect();
         let inside = side_at(table, tb_id, &raw_no, &points[0]);
         let outside = match points.len() {
             0 | 1 => Side::default(),
@@ -1462,6 +1616,9 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
             jumper,
             spare,
             swapped: false,
+            key: keys.get(idx).cloned().unwrap_or_default(),
+            entity_id: tb_id,
+            sheet_id: sheet.id,
         });
         // ページ順 (RowOrder::Page) の代表点: 内部側・外部側どちらの配線でも、読み順で
         // 最初に来る方を使う。ケーブルの芯だけの端子は端子自身の位置。何も無ければNone=予備
@@ -1500,6 +1657,8 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
 
     Some(TerminalChart {
         entity_id: tb_id,
+        device: inst.device,
+        symbols: 1,
         reference: inst.reference.clone(),
         value: inst.value.clone(),
         sheet_name: sheet.name.clone(),
@@ -1614,8 +1773,10 @@ fn strip_messages(chart: Option<TerminalChart>, sheet: &Sheet, tb_id: EntityId) 
             format!("端子台 {tb} の内外スワップ指定にある端子 {t} はこの端子台にありません (無視しました)"),
         )
     });
-    let spares = chart.rows.iter().filter(|r| r.spare).map(|r| {
-        message(
+    let spares = chart.rows.iter().filter(|r| r.spare).map(|r| TerminalCheckMessage {
+        sheet_id: r.sheet_id,
+        entity_id: r.entity_id,
+        ..message(
             Severity::Info,
             TERMINAL_UNCONNECTED,
             Some(&r.terminal),
@@ -1642,10 +1803,11 @@ pub fn terminal_check_messages(project: &Project) -> Vec<TerminalCheckMessage> {
 
 /// [`terminal_check_messages`] の本体。
 fn check_messages(project: &Project, charts: &ProjectCharts) -> Vec<TerminalCheckMessage> {
-    let mut out: Vec<TerminalCheckMessage> = project
-        .real_sheets()
-        .flat_map(|sheet| {
-            terminal_blocks(sheet).into_iter().flat_map(move |tb| strip_messages(charts.chart(tb.id), sheet, tb.id))
+    let mut out: Vec<TerminalCheckMessage> = terminal_block_ids(project)
+        .into_iter()
+        .flat_map(|id| {
+            let sheet = project.real_sheets().find(|s| s.entities.contains_key(&id));
+            sheet.map(|sheet| strip_messages(charts.chart(id), sheet, id)).unwrap_or_default()
         })
         .collect();
     // 安定ソート: 同じ参照記号・端子の指摘はシート順と規則の順のまま
@@ -1993,14 +2155,14 @@ mod tests {
         assert_eq!(jumpers_to_string(&j.pairs), "1-2,3-4");
     }
 
-    /// A jumper between terminals that are not next to each other is rejected, and the valid jumpers in the same text are still kept.
-    /// 隣り合っていない端子どうしのジャンパは受け付けられず、同じ記述内の正しいジャンパは残る。
+    /// A jumper may join terminals that are not next to each other, and a jumper from a terminal to itself is rejected.
+    /// 隣り合っていない端子どうしもジャンパで接続でき、同じ端子どうしの指定は受け付けない。
     #[test]
-    fn a_jumper_between_non_adjacent_terminals_is_rejected() {
-        let j = parse_jumpers("1-3,3-4", &numbered(4), &numbered(4));
-        assert_eq!(j.pairs, pairs(&[("3", "4")]));
+    fn a_jumper_joins_non_adjacent_terminals_but_not_one_terminal() {
+        let j = parse_jumpers("1-3,3-4,2-2", &numbered(4), &numbered(4));
+        assert_eq!(j.pairs, pairs(&[("1", "3"), ("3", "4")]));
         assert_eq!(j.issues.len(), 1);
-        assert_eq!(j.issues[0].text, "1-3");
+        assert_eq!(j.issues[0].text, "2-2");
         assert_eq!(j.issues[0].code, JUMPER_INVALID);
     }
 
@@ -2233,15 +2395,14 @@ mod tests {
         assert_eq!(chart.jumper_issues[0].code, JUMPER_UNKNOWN_TERMINAL);
     }
 
-    /// A diagonal jumper ("1a-2b" — a different pole and a different level at once) is refused, because those two terminals are not next to each other.
-    /// 斜めのジャンパ ("1a-2b"、極も段も違う組) は、その2端子が隣り合っていないので受け付けられない。
+    /// A jumper across a pole and a level at once ("1a-2b") is accepted.
+    /// 極も段も違う端子どうし ("1a-2b") もジャンパで接続できる。
     #[test]
-    fn a_diagonal_jumper_across_a_pole_and_a_level_is_refused() {
+    fn a_jumper_across_a_pole_and_a_level_is_accepted() {
         let (sheet, id) = sheet_with_multilevel_tb(4, 2, "1a-2b");
         let chart = terminal_chart(&sheet, id).expect("chart");
-        assert!(chart.jumpers.is_empty());
-        assert_eq!(chart.jumper_issues.len(), 1);
-        assert_eq!(chart.jumper_issues[0].code, JUMPER_INVALID);
+        assert_eq!(chart.jumpers, pairs(&[("1a", "2b")]));
+        assert!(chart.jumper_issues.is_empty());
     }
 
     /// The jumper column of a multi-level chart shows a jumper only on the two rows it actually links, never on the other levels of the same poles.
@@ -2308,18 +2469,18 @@ mod tests {
         assert_eq!(spares[0].sheet_id, sheet.id);
     }
 
-    /// The terminal block check reports a jumper between non-adjacent terminals as an error.
-    /// 端子台チェックは、隣り合わない端子に掛けられたジャンパをエラーとして報告する。
+    /// The terminal block check reports a jumper from a terminal to itself as an error.
+    /// 端子台チェックは、同じ端子どうしのジャンパをエラーとして報告する。
     #[test]
     fn the_check_reports_an_invalid_jumper_as_an_error() {
         let (mut sheet, id) = sheet_with_tb(4, 0);
         let Some(Entity::Symbol(s)) = sheet.entities.get_mut(&id) else { panic!() };
-        s.attrs.insert("jumpers".into(), "1-3".into());
+        s.attrs.insert("jumpers".into(), "3-3".into());
         let diags = check_terminal_block(&sheet, id);
         let bad: Vec<&Diagnostic> = diags.iter().filter(|d| d.code == JUMPER_INVALID).collect();
         assert_eq!(bad.len(), 1);
         assert_eq!(bad[0].severity, Severity::Error);
-        assert!(bad[0].message.contains("1-3"), "{}", bad[0].message);
+        assert!(bad[0].message.contains("3-3"), "{}", bad[0].message);
     }
 
     /// The terminal block check reports a jumper to a terminal that does not exist as an error.
