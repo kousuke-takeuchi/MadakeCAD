@@ -23,8 +23,8 @@ export const useWireNumberLabelsStore = defineStore("wireNumberLabels", () => {
     // 番号の無い配線が、別のシートの番号か電源・接地の名前を借りることがある図面
     const named = Object.values(sheet?.entities ?? {}).some((e) => e.kind === "net_label" || e.kind === "symbol");
     const mayBorrow = ((project?.sheets.length ?? 0) > 1 || named) && Object.keys(project?.wire_numbers ?? {}).length > 0;
-    // 接続ごとの番号は配線に書かれないので、番号があれば問い合わせる
-    const perConnection = project?.wire_numbering?.scope === "connection" && Object.keys(project.wire_numbers ?? {}).length > 0;
+    // 接続の番号は配線に書かれないので、あれば問い合わせる (単位をネットに戻しても、次の採番まで残る)
+    const perConnection = (project?.connection_data ?? []).some((e) => e.data.number);
     return sheet && (perConnection || needsWireNumberGroups(sheet, mayBorrow)) ? sheet.id : null;
   }
 

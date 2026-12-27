@@ -1457,8 +1457,11 @@ fn supply_named<'a>(project: &Project, sheet: Cow<'a, Sheet>, symbols: &[SymbolD
 /// 画面・SVG・PDF・DXF・KiCad・ネットリストが使う。写すものが無ければそのまま返す。
 /// 番号の無い電源・接地のまとまりには名前を写す。
 pub fn printed_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
+    printed_with(project, sheet, &crate::connection_number::drawn(project))
+}
+
+fn printed_with<'a>(project: &Project, sheet: &'a Sheet, drawn: &crate::connection_number::Drawn) -> Cow<'a, Sheet> {
     let loans = on_own_side(project, sheet, lend(project, |l| l.borrowed(sheet)));
-    let drawn = crate::connection_number::drawn(project);
     let mine = |id: EntityId| drawn.placed.contains(&(sheet.id, id)) || drawn.unnumbered.contains(&(sheet.id, id));
     let numbered = written(Cow::Borrowed(sheet), loans.into_iter().filter(|loan| !mine(loan.wire)).collect());
     let mut printed = shown_by_rule(project, supply_named(project, numbered, &sheet_symbol_defs(sheet)));
@@ -1519,7 +1522,8 @@ pub(crate) fn borrowing_note(project: &Project) -> Option<String> {
 /// 画面に描く線番 ([`number_labels`]) を、別のシートから借りる番号も含めて返す。
 pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumberLabel> {
     let list = on_own_side(project, sheet, lend(project, |l| l.borrowed(sheet)));
-    let printed = printed_sheet(project, sheet);
+    let drawn = crate::connection_number::drawn(project);
+    let printed = printed_with(project, sheet, &drawn);
     let blank = |id: &EntityId| sheet_wire(sheet, id).and_then(text_of).is_none();
     let lent: HashSet<EntityId> = list
         .iter()
@@ -1542,7 +1546,6 @@ pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumber
         }
     }
     // 自分の番号を持つ接続の配線と、番号の無い接続の配線は、まとまりのほかの番号を使わない
-    let drawn = crate::connection_number::drawn(project);
     if !drawn.bare.is_empty() || !drawn.unnumbered.is_empty() {
         for label in &mut labels {
             let own = |id: &EntityId| {
@@ -1555,9 +1558,10 @@ pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumber
     }
     labels.extend(printed.connection_numbers.iter().map(|p| WireNumberLabel {
         number: p.text.clone(),
-        wire_ids: vec![p.wire_id],
+        wire_ids: p.wire_ids.clone(),
         borrowing_wire_ids: Vec::new(),
         segment: Some([p.a, p.b]),
+        number_id: Some(p.number),
     }));
     labels
 }
@@ -1569,6 +1573,10 @@ pub fn shown_sheet<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Cow<'a, Sheet
 
 /// 帳票に出す形の図面 ([`shown_sheet`] を全シートに。番号の無いまとまりはラベルでつながるシートから借りる)。
 pub fn shown(project: &Project) -> Cow<'_, Project> {
+    crate::derived::shared(project, || shown_in(project))
+}
+
+fn shown_in(project: &Project) -> Cow<'_, Project> {
     let mut out = Cow::Borrowed(project);
     let lent: Vec<Vec<Loan>> = lend(project, |l| project.sheets.iter().map(|s| l.borrowed(s)).collect());
     for ((i, sheet), lent) in project.sheets.iter().enumerate().zip(lent) {
@@ -1593,6 +1601,9 @@ pub struct WireNumberLabel {
     /// 接続ごとの線番を描く線分 (両端)。無ければ`wire_ids`の一番長い線分に描く。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segment: Option<[Point; 2]>,
+    /// `segment` に描く番号のid (配線は番号を指していない)。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number_id: Option<WireNumberId>,
 }
 
 /// シートに描く線番 (印刷と同じまとまり: [`crate::svg::wires_by_number`])。
@@ -1611,7 +1622,7 @@ pub fn number_labels(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<WireNumberLabe
                 .filter(|net| best(sheet, net).is_some_and(|b| b.text == number))
                 .map(|net| blanks(sheet, net).collect())
                 .unwrap_or_default();
-            WireNumberLabel { number: number.to_string(), wire_ids, borrowing_wire_ids, segment: None }
+            WireNumberLabel { number: number.to_string(), wire_ids, borrowing_wire_ids, segment: None, number_id: None }
         })
         .collect()
 }

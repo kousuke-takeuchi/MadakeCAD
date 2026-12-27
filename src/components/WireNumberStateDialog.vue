@@ -5,11 +5,13 @@ import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
+import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import { useWireNumbersStore, type NumberingScope } from "../stores/wireNumbers";
 import { useModal } from "./modalRegistry";
 import { numbersToChange, type NumberState } from "./wireNumberStates";
 
 const wireNumbers = useWireNumbersStore();
+const labels = useWireNumberLabelsStore();
 const store = useDocumentStore();
 const ui = useUiStore();
 const { t } = useI18n();
@@ -40,7 +42,7 @@ const ids = computed(() => {
     from,
     digitsOnly: digitsOnly.value,
     to: to.value,
-  });
+  }, labels.groups);
 });
 
 const summary = computed(() =>

@@ -446,6 +446,9 @@ pub enum SheetKind {
 pub struct NumberPlacement {
     pub sheet_id: SheetId,
     pub text: String,
+    pub number: crate::wire_number::WireNumberId,
+    /// この番号の配線 (このシートの分)。
+    pub wire_ids: Vec<EntityId>,
     /// 番号を描く配線と、その線分。
     pub wire_id: EntityId,
     pub a: Point,

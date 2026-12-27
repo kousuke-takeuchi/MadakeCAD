@@ -78,7 +78,7 @@ function onContextMenu(e: MouseEvent) {
   const id = controller.hitTest(world);
   if (!id || sheet.entities[id]?.kind !== "wire" || !store.project) return;
   if (!store.selection.has(id)) store.selection = new Set([id]);
-  wireMenu.value = { x: p.x, y: p.y, items: wireMenuItems(store.project, selectedWires()) };
+  wireMenu.value = { x: p.x, y: p.y, items: wireMenuItems(store.project, selectedWires(), wireNumbers.groups) };
 }
 
 const wireMenu = ref<{ x: number; y: number; items: WireMenuItem[] } | null>(null);

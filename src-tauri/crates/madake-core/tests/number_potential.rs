@@ -127,6 +127,41 @@ fn a_potential_followed_through_a_fuse_keeps_its_name() {
     assert!(names.iter().all(|n| n.as_deref() == Some("CTRL")), "{names:?}");
 }
 
+/// When one net carries several potential names, the first in natural order is used on every run, whatever the drawing order.
+/// 1つのネットに電位名がいくつもあるときは、名前順で最初のものを使います。描いた順では変わりません。
+#[test]
+fn the_first_of_several_potential_names_is_used() {
+    for names in [["CTRL10", "CTRL2"], ["CTRL2", "CTRL10"]] {
+        let (mut engine, sheet) = engine();
+        wire(&mut engine, sheet, 1, &[(20.0, 20.0), (60.0, 20.0)]);
+        for (i, name) in names.into_iter().enumerate() {
+            let n = 100 + i as u128;
+            label(&mut engine, sheet, n, name, (20.0 + 40.0 * i as f64, 20.0));
+            potential(&mut engine, sheet, n, 24.0);
+        }
+        rule(&mut engine, by_potential());
+        renumber(&mut engine, "new");
+        assert_eq!(number(&engine, 1), "CTRL2-1");
+    }
+}
+
+/// Supply nets stay unnumbered in both scopes, and their name is shown instead of a number.
+/// 電源・接地のネットは、どちらの単位でも線番を付けず、番号の代わりに名前が出ます。
+#[test]
+fn supply_nets_stay_unnumbered_in_both_scopes() {
+    for scope in ["net", "connection"] {
+        let (mut engine, sheet) = branch();
+        label(&mut engine, sheet, 100, "P24", (90.0, 40.0));
+        potential(&mut engine, sheet, 100, 24.0);
+        named_wire(&mut engine, sheet, 30, "CTRL", 150.0);
+        rule(&mut engine, json!({"scope": scope, "format": by_potential()["format"], "reset": "potential"}));
+        renumber(&mut engine, "all");
+        assert_eq!((number(&engine, 1), number(&engine, 30)), (String::new(), "CTRL-1".into()), "{scope}");
+        assert_eq!(wire_numbers_of(&engine), ["P24", "P24"], "{scope}");
+        assert_eq!(engine.project().wire_numbers.len(), 1, "{scope}");
+    }
+}
+
 /// 端子台の端子1の両側に配線が1本ずつある図面。
 fn through_strip() -> (Engine, Uuid) {
     let (mut engine, sheet) = engine();

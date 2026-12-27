@@ -114,7 +114,9 @@ pub(crate) fn simulate_with_defs(
         let sheet = calculated(project, sheet);
         return solve_alone(exe, &sheet, &defs_for(&sheet), opts).map_err(|e| name_sheets(e, |_| Some(sheet.name.as_str())));
     }
-    let sheets: Vec<Sheet> = project.sheets.iter().filter(|s| solved_together(s)).map(|s| calculated(project, s)).collect();
+    let sheets: Vec<Sheet> = crate::derived::shared(project, || {
+        project.sheets.iter().filter(|s| solved_together(s)).map(|s| calculated(project, s)).collect()
+    });
     let own: Vec<Vec<SymbolDef>> = sheets.iter().map(defs_for).collect();
     let (mut merged, defs, owner) = merged_sheet(sheets.iter().zip(&own).map(|(s, d)| (s, d.as_slice())));
     merged.electrical = project.electrical.clone();

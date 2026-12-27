@@ -340,6 +340,28 @@ fn typing_a_connection_number_undoes_exactly() {
     }
 }
 
+/// The label of a connection number names its wires and its entry, so it can be fixed from the drawing. A full run then keeps it.
+/// 接続の番号のラベルには配線と番号のidがあり、図面から確定できます。確定した番号は「すべて」の採番でも変わりません。
+#[test]
+fn a_connection_number_can_be_fixed_from_its_label() {
+    let (mut engine, _) = branch();
+    per_connection(&mut engine);
+    renumber(&mut engine, "new");
+    let project = engine.project();
+    let labels = project_number_labels(project, &project.sheets[0]);
+    let label = labels.iter().find(|l| l.wire_ids == [id(2)]).unwrap();
+    let number = label.number_id.unwrap();
+    assert_eq!(project.wire_numbers[&number].text, "2");
+    let before = state(&engine);
+    run(&mut engine, json!({"type": "set_wire_number_state", "ids": [number], "state": "issued"}));
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+    engine.redo().unwrap();
+    rule(&mut engine, json!({"scope": "connection", "start": 10}));
+    renumber(&mut engine, "all");
+    assert_eq!(reported(&engine), ["10", "2"]);
+}
+
 /// A number for wires of two nets or for a missing wire is refused, and the drawing does not change.
 /// 別々のネットの配線や、無い配線を指定した番号の入力は拒否され、図面は変わりません。
 #[test]

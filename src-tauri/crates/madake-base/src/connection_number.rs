@@ -727,6 +727,11 @@ fn build_drawn(project: &Project) -> Drawn {
         out.placements.extend(longest.into_iter().map(|((sheet_id, _), (_, wire_id, a, b))| Placement {
             sheet_id,
             text: entry.text.clone(),
+            number: entry.id,
+            wire_ids: match every_wire {
+                true => vec![wire_id],
+                false => c.data.own_wires.iter().filter(|w| w.0 == sheet_id).map(|w| w.1).collect(),
+            },
             wire_id,
             a,
             b,

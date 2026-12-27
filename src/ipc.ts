@@ -577,6 +577,8 @@ export interface WireNumberGroup {
   borrowing_wire_ids: string[];
   /** 接続ごとの線番を描く線分。あるときは、配線でなくこの線分に描く。 */
   segment?: Point[];
+  /** `segment`に描く番号のid (配線の`number`には無い)。 */
+  number_id?: string;
 }
 
 export interface Project {
@@ -939,6 +941,8 @@ export interface ConnectionData {
   a_end?: EndTreatment;
   b_end?: EndTreatment;
   note?: string;
+  /** 接続ごとの線番のid。 */
+  number?: string;
 }
 
 export interface ConnectionDataEntry {

@@ -75,6 +75,15 @@ fn memo_of(project: &Project) -> Option<Arc<Memo>> {
     })
 }
 
+/// `project`から作る表を使い回しながら`run`を実行する。[`Memo::scope`]の中なら、その表を使う。
+/// 全シートの出力のように、同じ表を何度も使う処理を包む。
+pub fn shared<R>(project: &Project, run: impl FnOnce() -> R) -> R {
+    match memo_of(project) {
+        Some(_) => run(),
+        None => Arc::new(Memo::default()).scope(project, run),
+    }
+}
+
 pub(crate) fn connection_table(project: &Project, build: impl FnOnce() -> ConnectionTable) -> ConnectionTable {
     match memo_of(project) {
         Some(memo) => memo.table.get_or_init(build).clone(),

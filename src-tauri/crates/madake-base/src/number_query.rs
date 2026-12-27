@@ -188,6 +188,10 @@ fn connection_info(project: &Project, wire_id: EntityId, text: &str) -> Option<W
 
 /// 採番の対象 (`sheet_id` のシート、`wires` があればその配線のネット) の、状態ごとの件数。
 pub fn number_counts(project: &Project, sheet_id: Option<SheetId>, wires: &[EntityId]) -> NumberCounts {
+    crate::derived::shared(project, || counts(project, sheet_id, wires))
+}
+
+fn counts(project: &Project, sheet_id: Option<SheetId>, wires: &[EntityId]) -> NumberCounts {
     let picked: HashSet<EntityId> = wires.iter().copied().collect();
     let mut out = NumberCounts::default();
     if per_connection(project, sheet_id) {
