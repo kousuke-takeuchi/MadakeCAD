@@ -874,7 +874,10 @@
       "plc-io": "Informe de E/S de PLC",
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
-      "panel-wiring": "Panel wiring diagram"
+      "panel-wiring": "Panel wiring diagram",
+      "harness": "Tabla de mazos de cables",
+      "mark-tubes": "Datos de tubos marcadores",
+      "wire-cut": "Lista de corte de cables"
     },
     "targetLabel": "Alcance:",
     "targetProject": "Todo el proyecto",

@@ -17,10 +17,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::{Command, PatchOp};
-use crate::connection::{connection_table, Conductor, ConnectionTable};
+use crate::connection::{connection_table, Conductor, ConnectionTable, WireData};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::{CoreError, Result};
 use crate::model::{Entity, EntityId, LengthSource, Project, SheetId};
+use crate::natural::natural_cmp;
 
 /// 検証: 接続がないデータがある。
 pub const CONN_DATA_ORPHANED: &str = "conn.data_orphaned";
@@ -620,21 +621,31 @@ fn treatments(
     if !takes_data(c.conductor) {
         return [None, None];
     }
-    // 線径が食い違う接続は、ルールを決められない
-    let sq = match c.data.sqs.as_slice() {
-        [sq] => Some(*sq),
-        _ => None,
-    };
     [0, 1].map(|side| {
         let of_a = |swapped: bool| (side == 0) != swapped;
         let recorded = stored.and_then(|(e, swapped)| if of_a(swapped) { e.data.a_end.clone() } else { e.data.b_end.clone() });
         if let Some(treatment) = recorded {
             return Some(ProposedEnd { treatment, source: "stored".into() });
         }
-        let kind = terminal_kind(project, table.ends[c.ends[side]].entity);
-        let rule = project.termination_rules.iter().find(|r| r.matches(sq, kind))?;
-        Some(ProposedEnd { treatment: rule.treatment.clone(), source: "rule".into() })
+        let treatment = ruled_treatment(project, table, &c.data, c.ends[side])?.clone();
+        Some(ProposedEnd { treatment, source: "rule".into() })
     })
+}
+
+/// 電線の仕様`data`の、端点`end`の端末処理 (ルールの提案)。
+fn ruled_treatment<'a>(project: &'a Project, table: &ConnectionTable, data: &WireData, end: usize) -> Option<&'a EndTreatment> {
+    // 線径が食い違う接続は、ルールを決められない
+    let sq = match data.sqs.as_slice() {
+        [sq] => Some(*sq),
+        _ => None,
+    };
+    let kind = terminal_kind(project, table.ends[end].entity);
+    project.termination_rules.iter().find(|r| r.matches(sq, kind)).map(|r| &r.treatment)
+}
+
+/// 接続の記録を持たない電線 (同じ端子間の2本目の配線など) の端末処理の表記。
+pub(crate) fn ruled_treatment_text(project: &Project, table: &ConnectionTable, data: &WireData, end: usize) -> String {
+    ruled_treatment(project, table, data, end).map(EndTreatment::text).unwrap_or_default()
 }
 
 /// 電線リストの端末処理の表記 (From, To)。接続ごと。1つも無ければ空の一覧。
@@ -798,7 +809,11 @@ pub fn filtered(project: &Project, filter: &ConnectionFilter) -> ConnectionListi
 pub fn listing(project: &Project) -> ConnectionListing {
     let table = connection_table(project);
     let connections = infos(project, &table);
-    let orphans = orphan_entries(project, &table)
+    // 接続は表の順 (読み順、接続順を指定したネットはその順)。保存データは内部のidの順なので並べ直す。
+    // 表記が同じ (参照記号が空か重複の) 端子は、シートと位置の順
+    let mut entries = orphan_entries(project, &table);
+    entries.sort_by_cached_key(|e| [end_place(project, &e.key.a), end_place(project, &e.key.b)]);
+    let mut orphans: Vec<OrphanInfo> = entries
         .into_iter()
         .map(|e| OrphanInfo {
             key: e.key.clone(),
@@ -807,6 +822,7 @@ pub fn listing(project: &Project) -> ConnectionListing {
             data: e.data.clone(),
         })
         .collect();
+    orphans.sort_by(|a, b| natural_cmp(&a.from, &b.from).then_with(|| natural_cmp(&a.to, &b.to)));
     let printed_lengths = wire_lengths(project, Share::Longest)
         .into_iter()
         .map(|((sheet_id, wire_id), (length_m, _))| PrintedLength { sheet_id, wire_id, length_m })
@@ -876,6 +892,18 @@ pub(crate) fn infos(project: &Project, table: &ConnectionTable) -> Vec<Connectio
 }
 
 /// 端子の表記。シンボルが削除されていれば空。
+/// 端子の場所: シート、位置 (上から、左から。1/1000mm)、ピン、接続点、接点。シンボルが無ければ後ろ。
+type EndPlace<'a> = (usize, i64, i64, &'a str, Option<u8>, Option<&'a str>);
+
+fn end_place<'a>(project: &Project, end: &'a EndRef) -> EndPlace<'a> {
+    let at = project.sheets.iter().enumerate().find_map(|(i, s)| match s.entities.get(&end.entity) {
+        Some(Entity::Symbol(s)) => Some((i, (s.at.y * 1000.0).round() as i64, (s.at.x * 1000.0).round() as i64)),
+        _ => None,
+    });
+    let (sheet, y, x) = at.unwrap_or((usize::MAX, 0, 0));
+    (sheet, y, x, &end.pin, end.side, end.contact.as_deref())
+}
+
 fn end_name(project: &Project, end: &EndRef) -> String {
     project
         .sheets

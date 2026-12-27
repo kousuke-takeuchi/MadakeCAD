@@ -874,7 +874,10 @@
       "plc-io": "SPS-E/A-Bericht",
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
-      "panel-wiring": "Panel wiring diagram"
+      "panel-wiring": "Panel wiring diagram",
+      "harness": "Kabelbaumtabelle",
+      "mark-tubes": "Markierungsschlauch-Daten",
+      "wire-cut": "Drahtzuschnittliste"
     },
     "targetLabel": "Bereich:",
     "targetProject": "Gesamtes Projekt",

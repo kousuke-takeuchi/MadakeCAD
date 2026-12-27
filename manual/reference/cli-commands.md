@@ -81,6 +81,8 @@ madake connections --device TB1
 | 出力 | 接続数と、From、To、線色、sq、芯、長さ、端末処理の表。接続がないデータがある場合は件数 |
 | 終了コード | 0、1、2 |
 
+行の順は図面の内容だけで決まります。配線とケーブルの芯の接続（読み順で最初の端子からたどる順）の後に、端子台のジャンパ、嵌合したコネクタの内部の接続が並びます。接続がないデータは端子の番号の順です。
+
 ## potentials
 
 ネットの電位の一覧と、電位の食い違いを表示します。
@@ -242,12 +244,12 @@ madake export wire-list ~/madakecad-demo/wires.csv
 
 | 項目 | 内容 |
 |---|---|
-| `<KIND>` | `svg`、`pdf`、`dxf`、`kicad`、`pdf-book`、`bom`、`wire-list`（`from-to`）、`terminal-chart`、`terminal-diagram`、`xref-table`（`xref`）、`plc-io`（`plc`）、`panel-placement`（`panel`）、`cable-list`（`cables`）、`panel-wiring`（必須） |
+| `<KIND>` | `svg`、`pdf`、`dxf`、`kicad`、`pdf-book`、`bom`、`wire-list`（`from-to`）、`terminal-chart`、`terminal-diagram`、`xref-table`（`xref`）、`plc-io`（`plc`）、`panel-placement`（`panel`）、`cable-list`（`cables`）、`panel-wiring`、`harness`、`mark-tubes`、`wire-cut`（必須） |
 | `<PATH>` | 保存先です（必須）。 |
 | `--sheet <ID>` | `svg`、`pdf`、`dxf`、`kicad` の対象です。既定は先頭のシートです。帳票では `--terminal` と併用して、端子台を探すシートを指定します。`pdf-book` では使いません。 |
 | `--terminal <REF\|ID>` | `terminal-chart`、`terminal-diagram` の対象を1台に限定します。既定は全台です。 |
 | `--format <csv\|pdf>` | 帳票の形式です。既定は拡張子が `.pdf` ならPDF、それ以外はCSVです。 |
-| `--reports <KIND,...>` | `pdf-book` に付ける帳票です。`wire-list`、`terminal-chart`、`terminal-diagram`、`bom`、`xref`、`plc-io`、`panel-placement`、`cable-list`、`panel-wiring` を指定できます。並べた順に付きます。既定は9種すべてです。帳票を付けない場合は `none` を指定します。 |
+| `--reports <KIND,...>` | `pdf-book` に付ける帳票です。`wire-list`、`terminal-chart`、`terminal-diagram`、`bom`、`xref`、`plc-io`、`panel-placement`、`cable-list`、`panel-wiring`、`harness`、`mark-tubes`、`wire-cut` を指定できます。並べた順に付きます。既定は `harness`、`mark-tubes`、`wire-cut` を除く9種です。帳票を付けない場合は `none` を指定します。 |
 | `--no-cover` | `pdf-book` の表紙を付けません。既定は表紙ありです。 |
 | 出力 | 書き出し先。`pdf-book` はページ数、帳票は行数またはページ数。DXFとKiCadは内容の件数と、書き出せなかったもの |
 | 終了コード | 0、1、2 |

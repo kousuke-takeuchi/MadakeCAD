@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6495 specification clauses** across 6 areas.
+**6533 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -558,6 +558,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - On many random drawings, the connections of every net form exactly one tree over its terminals, and every drawn wire is listed. <sub>`every_net_of_random_drawings_is_spanned_exactly_once`</sub>
 - On many random drawings with strips, jumpers, ground marks, labels and both kinds of cables, the terminals joined by the table are exactly the nets of the drawing, without a loop, and every wire colour and every core is listed. <sub>`random_drawings_with_strips_and_cables_match_the_nets`</sub>
 - The wire list stays the same when all internal ids change, when the drawing is saved and opened again, and when an unrelated part is added or moved. <sub>`the_wire_list_of_random_drawings_is_stable`</sub>
+- The rows of the connection list come in the same order whatever the internal ids are, also for jumpers. <sub>`the_connection_list_order_does_not_depend_on_ids`</sub>
+- Jumper connections come in the order of their terminals in the table, whatever the internal ids are. <sub>`jumpers_follow_the_order_of_their_terminals`</sub>
+- Saved data whose connection is gone is listed in the natural order of its terminals (R2 before R10). <sub>`orphaned_data_is_listed_in_the_natural_order_of_its_terminals`</sub>
+- Saved data whose terminals print the same (blank or repeated reference designators) is listed by sheet and position, whatever the internal ids are. <sub>`orphaned_data_with_equal_names_is_listed_by_position`</sub>
 
 ### connector
 
@@ -908,6 +912,33 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A label used only once in the macro is a connection to the outside, so its name is kept. <sub>`a_label_used_once_keeps_its_name`</sub>
 - A new internal label name skips numbers already taken by the drawing or by another label of the macro. <sub>`a_new_label_name_skips_names_already_taken`</sub>
 - When a sheet is left out of the comparison, its label names do not count as existing nets (they are still avoided as new names), while its tags still count as used. <sub>`renaming_can_leave_one_sheet_out_of_the_label_comparison`</sub>
+
+### Manufacturing outputs (harness table / mark tubes / wire cut)
+
+- A row of the wire cut list carries the part number, size, Japanese colour name, length and both terminations of one connection. <sub>`a_cut_row_has_part_size_colour_length_and_both_terminations`</sub>
+- A connection without a length leaves the length blank, never 0, and the list says how many are missing. <sub>`a_missing_length_stays_blank_and_is_counted`</sub>
+- Cable cores and terminal strip jumpers are not cut as single wires, so the cut list leaves them out. <sub>`the_cut_list_leaves_out_cable_cores_and_jumpers`</sub>
+- Wires on two sheets joined by a net label are one wire to cut, not one per sheet. <sub>`a_connection_across_sheets_is_one_wire`</sub>
+- A wire of a supply or ground net shows the net name in place of a number, and a wire with neither stays blank. <sub>`supply_names_stand_in_for_numbers`</sub>
+- Rows are sorted by wire number as numbers (2 before 10), and rows without a number come last. <sub>`cut_rows_are_sorted_by_wire_number`</sub>
+- The sheets made to compare panel layouts are copies and do not add wires to the manufacturing outputs. <sub>`check_variant_sheets_are_left_out`</sub>
+- A wire that makes no connection (a loose end) is not listed, and the list says how many there are. <sub>`a_loose_wire_is_counted_not_listed`</sub>
+- The harness table lists the connections of each harness with ends, length and terminations, in natural order of the harness names (H2 before H10). <sub>`the_harness_table_lists_connections_by_harness`</sub>
+- Boundaries with the same name, also on different sheets, are one harness. <sub>`harnesses_with_one_name_are_one_group`</sub>
+- Connections outside every harness are not listed in the harness table, and their number is shown. <sub>`connections_in_no_harness_are_counted`</sub>
+- A cable reference is not a harness: a core is listed in the harness table only when a harness boundary encloses its drawn wire. <sub>`a_cable_reference_is_not_a_harness`</sub>
+- The mark tube data has one row for each end of a connection, with the wire number, the terminal, the far end and a quantity of 1. <sub>`mark_tubes_have_one_row_per_connection_end`</sub>
+- Both ends of a cable core get a mark tube row with the core name, and a jumper gets none. <sub>`mark_tubes_cover_cores_but_not_jumpers`</sub>
+- The CSV writes the notes after the rows, and protects a value that a spreadsheet would run as a formula while keeping +24V as typed. <sub>`the_csv_protects_formulas_and_ends_with_the_notes`</sub>
+- A drawing without connections gives the three outputs with headings only. <sub>`an_empty_drawing_gives_headings_only`</sub>
+- A connection whose wires run through two harnesses is one row naming both, so its length is not counted twice. <sub>`a_connection_through_two_harnesses_is_one_row`</sub>
+- A wire inside a harness that makes no connection is counted in the harness table's notes. <sub>`a_loose_wire_inside_a_harness_is_counted`</sub>
+- A wire inside a harness counts for every connection that runs through it, also when a branch shares it with another connection. <sub>`every_connection_through_a_harness_wire_is_listed`</sub>
+- A connection in a harness without a name is listed last as (名前なし), not counted as being outside every harness. <sub>`a_harness_without_a_name_is_visible`</sub>
+- A wire that only crosses a harness boundary, with a part of it outside, does not belong to the harness, and nested boundaries give the inner name. <sub>`a_crossing_wire_is_outside_and_the_inner_boundary_wins`</sub>
+- A cable core without a wire of its own takes the wire number of its net, also from a wire on another sheet. <sub>`a_cable_core_takes_the_wire_number_of_its_net`</sub>
+- A second wire between the same two terminals is a wire to cut and mark too, with its own length and the termination of the rules. <sub>`a_parallel_wire_has_its_own_rows`</sub>
+- The length of a wire that two connections share is printed once, for the connection that uses all of it; the other one needs a length recorded on the connection. <sub>`the_length_of_a_shared_wire_is_printed_once`</sub>
 
 ### mate
 
@@ -1580,6 +1611,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire end on two stacked terminals lists the alphabetically first one, and the remark "multi" tells that there is more than one. <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
 - The same terminal drawn twice on one point counts as one destination, so no remark is added. <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
 - When a wire runs from two stacked terminals to a label, neither of the two is taken as the device behind the label. <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
+- Parts, terminal blocks and cables without a reference are counted in the BOM, but leave no gap or comma in the reference column. <sub>`blank_references_are_counted_but_not_printed_in_the_bom`</sub>
 
 ### search
 
@@ -3241,6 +3273,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 
+### Manufacturing outputs as reports
+
+- The harness table, mark tube data and wire cut list are reports named harness, mark-tubes and wire-cut. <sub>`the_manufacturing_outputs_are_report_kinds`</sub>
+- The drawing page of each manufacturing output shows its title and, at the top right, the notes about what is missing or left out. <sub>`every_sheet_page_shows_the_notes`</sub>
+- The CSV carries the notes after the rows, and the reported count is the number of data rows. <sub>`the_count_leaves_out_the_notes`</sub>
+- The manufacturing outputs are bound into a PDF book when selected, and are not part of the default set. <sub>`the_manufacturing_outputs_are_bound_only_when_selected`</sub>
+- A long manufacturing output goes over several pages, and every page repeats the headings and the notes, clear of the title. <sub>`a_long_output_repeats_headings_and_notes_on_every_page`</sub>
+
 ### panel_wiring
 
 - The panel wiring lists, for each part on a panel sheet, every wire on its pins in the schematic: pin, wire number, the other end, colour and gauge. <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
@@ -3528,6 +3568,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text. <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 - Over REST one part can be read by its part number and only its 3D model path changed; an unregistered part number is refused. <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 - POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise). <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
+- POST /api/v1/export/report writes the harness table, the mark tube data and the wire cut list, and counts the data rows without the notes. <sub>`export_report_writes_the_manufacturing_outputs`</sub>
 
 ### Circuit macros (REST)
 
@@ -4114,6 +4155,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake export terminal-chart writes the whole project's chart, choosing CSV from the .csv extension. <sub>`export_terminal_chart_defaults_to_csv_for_the_whole_project`</sub>
 - A .pdf output path selects the PDF (framed drawing sheet) form of a report without asking for --format. <sub>`export_report_picks_pdf_from_the_extension`</sub>
 - `madake export cable-list` writes the cable list report (CSV by default). <sub>`export_cable_list_writes_the_cable_list_report`</sub>
+- `madake export harness`, `mark-tubes` and `wire-cut` write the three manufacturing outputs. <sub>`export_writes_the_manufacturing_outputs`</sub>
+- --reports of madake export pdf-book accepts the three manufacturing outputs. <sub>`export_pdf_book_binds_the_manufacturing_outputs_on_request`</sub>
 - `madake export panel-wiring` writes the panel wiring diagram report. <sub>`export_panel_wiring_writes_the_panel_wiring_report`</sub>
 - --format wins over the file extension. <sub>`export_report_format_option_overrides_the_extension`</sub>
 - --terminal takes a reference designator (TB1) and looks its entity id up in the terminal list. <sub>`export_terminal_diagram_resolves_a_reference_designator`</sub>
@@ -6601,7 +6644,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Reports (BOM / wire list)
 
-- offers the nine report kinds of the reports tab <sub>`report generation dialog store`</sub>
+- offers the twelve report kinds of the reports tab <sub>`report generation dialog store`</sub>
 - opens a project-wide report as a CSV export <sub>`report generation dialog store`</sub>
 - switches the same report to a framed drawing-sheet PDF <sub>`report generation dialog store`</sub>
 - lets the terminal chart target one terminal block as well as the whole project <sub>`report generation dialog store`</sub>
@@ -6613,7 +6656,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - cannot generate anything while the output path is empty <sub>`report generation dialog store`</sub>
 - writes the report once, reports how much it wrote and closes <sub>`report generation dialog store`</sub>
 - keeps the dialog open and shows the error when the export fails <sub>`report generation dialog store`</sub>
-- includes the cover and every report by default <sub>`PDF book dialog store`</sub>
+- includes the cover and every report but the manufacturing outputs by default <sub>`PDF book dialog store`</sub>
+- binds the manufacturing outputs once they are chosen <sub>`PDF book dialog store`</sub>
 - keeps the chosen reports in the fixed report order <sub>`PDF book dialog store`</sub>
 - can drop the cover and every report to export the schematics alone <sub>`PDF book dialog store`</sub>
 - cannot export while the output path is empty <sub>`PDF book dialog store`</sub>

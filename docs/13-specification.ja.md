@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6495仕様項目**。
+全6領域・**6533仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -558,6 +558,10 @@
 - 多くのランダムな図で、どのネットの接続もそのネットの端子をちょうど1本の木でつなぎ、描いた配線はすべてどこかに出る。 <sub>`every_net_of_random_drawings_is_spanned_exactly_once`</sub>
 - 端子台、渡り、接地の印、ラベル、2種類のケーブルがあるランダムな図でも、接続の表でつながる端子は図面のネットとちょうど一致し、輪はなく、どの線色も芯も必ず出る。 <sub>`random_drawings_with_strips_and_cables_match_the_nets`</sub>
 - 内部のidがすべて変わっても、図面を保存して開き直しても、関係のない部品を足したり動かしたりしても、電線リストは変わらない。 <sub>`the_wire_list_of_random_drawings_is_stable`</sub>
+- 接続の一覧の行の順は、渡りを含めて、内部のidに左右されない。 <sub>`the_connection_list_order_does_not_depend_on_ids`</sub>
+- 渡りの接続は、内部のidに関係なく、表の端子の順に並ぶ。 <sub>`jumpers_follow_the_order_of_their_terminals`</sub>
+- 接続がなくなった保存データは、端子の番号の順に並べて一覧にする (R2はR10より前)。 <sub>`orphaned_data_is_listed_in_the_natural_order_of_its_terminals`</sub>
+- 端子の表記が同じ (参照記号が空か重複の) 保存データは、内部のidに関係なく、シートと位置の順に並べる。 <sub>`orphaned_data_with_equal_names_is_listed_by_position`</sub>
 
 ### connector
 
@@ -908,6 +912,33 @@
 - マクロの中に1つしかないネットラベルは外への接続口なので、名前はそのままです。 <sub>`a_label_used_once_keeps_its_name`</sub>
 - ネットラベルの新しい名前は、図面やマクロ内の別のラベルが使っている番号を飛ばして決まります。 <sub>`a_new_label_name_skips_names_already_taken`</sub>
 - 比較から外すシートがあるとき、そのシートのラベル名は既存のネットと見なさず(新しい名前には使いません)、参照記号は使用済みとして数えます。 <sub>`renaming_can_leave_one_sheet_out_of_the_label_comparison`</sub>
+
+### 製造用の帳票 (ハーネス表・マークチューブ・電線切断)
+
+- 電線切断リストの1行は、接続1件の電線品番、線径、日本語の線色名、長さ、両端の端末処理を持つ。 <sub>`a_cut_row_has_part_size_colour_length_and_both_terminations`</sub>
+- 長さのない接続は長さを空欄にし (0は書かない)、未入力の件数を示す。 <sub>`a_missing_length_stays_blank_and_is_counted`</sub>
+- ケーブルの芯と端子台の渡りは単独の電線として切断しないので、電線切断リストに出さない。 <sub>`the_cut_list_leaves_out_cable_cores_and_jumpers`</sub>
+- 2枚のシートの配線がネットラベルでつながる接続は、シートごとではなく1本の電線として出す。 <sub>`a_connection_across_sheets_is_one_wire`</sub>
+- 電源や接地のネットの配線は線番の代わりにネット名を書き、どちらもない配線は空欄にする。 <sub>`supply_names_stand_in_for_numbers`</sub>
+- 行は線番の番号の順に並び (2は10より前)、線番のない行は最後になる。 <sub>`cut_rows_are_sorted_by_wire_number`</sub>
+- 配置比較用の複製シートの配線は、製造用の帳票に重ねて出ない。 <sub>`check_variant_sheets_are_left_out`</sub>
+- 接続になっていない配線 (片端が空いた配線) は行にせず、その本数を示す。 <sub>`a_loose_wire_is_counted_not_listed`</sub>
+- ハーネス表は、ハーネスごとの接続の両端、長さ、端末処理を、ハーネス名の番号の順 (H2はH10より前) で出す。 <sub>`the_harness_table_lists_connections_by_harness`</sub>
+- 同じ名前の囲みは、別のシートにあっても1つのハーネスとしてまとめる。 <sub>`harnesses_with_one_name_are_one_group`</sub>
+- どのハーネスにも入らない接続はハーネス表に出さず、その件数を示す。 <sub>`connections_in_no_harness_are_counted`</sub>
+- ケーブルの参照記号はハーネスではない。芯は、描いた配線が囲みに入るときだけハーネス表に出る。 <sub>`a_cable_reference_is_not_a_harness`</sub>
+- マークチューブデータは接続の端ごとに1行で、線番、端子、行き先、個数1を持つ。 <sub>`mark_tubes_have_one_row_per_connection_end`</sub>
+- ケーブルの芯の両端はケーブル芯の名前付きでマークチューブの行になり、渡りは行にならない。 <sub>`mark_tubes_cover_cores_but_not_jumpers`</sub>
+- CSVは行の後ろに注記を書き、表計算ソフトが数式として実行する値を無効にし、+24Vはそのまま書く。 <sub>`the_csv_protects_formulas_and_ends_with_the_notes`</sub>
+- 接続のない図面では、3つの帳票は見出しだけになる。 <sub>`an_empty_drawing_gives_headings_only`</sub>
+- 配線が2つのハーネスを通る接続は、両方の名前を並べた1行にする (長さを2回数えない)。 <sub>`a_connection_through_two_harnesses_is_one_row`</sub>
+- ハーネスの中の接続になっていない配線は、ハーネス表の注記で本数を示す。 <sub>`a_loose_wire_inside_a_harness_is_counted`</sub>
+- ハーネスの中の配線を通る接続は、分岐で配線を共有する接続も含めて、すべてハーネス表に出る。 <sub>`every_connection_through_a_harness_wire_is_listed`</sub>
+- 名前のないハーネスの接続は「(名前なし)」として最後に出し、ハーネスに入っていない接続には数えない。 <sub>`a_harness_without_a_name_is_visible`</sub>
+- ハーネスの囲みを横切るだけで一部が外に出る配線はハーネスに入らず、入れ子の囲みでは内側の名前になる。 <sub>`a_crossing_wire_is_outside_and_the_inner_boundary_wins`</sub>
+- 配線のないケーブルの芯のマークチューブには、同じネットの線番を書く (別のシートの配線の線番も使う)。 <sub>`a_cable_core_takes_the_wire_number_of_its_net`</sub>
+- 同じ2つの端子をつなぐ2本目の配線も、切断とマークチューブの行になる。長さはその配線のもの、端末処理はルールのもの。 <sub>`a_parallel_wire_has_its_own_rows`</sub>
+- 2つの接続が共有する配線の長さは、配線全体を使う接続の行に1回だけ書く。もう一方の接続には、接続に記録した長さを書く。 <sub>`the_length_of_a_shared_wire_is_printed_once`</sub>
 
 ### mate
 
@@ -1580,6 +1611,7 @@
 - 2つの端子を重ねた位置で終わる電線は、名前順で先の端子が行き先に書かれ、行き先が複数あることを示す multi が備考に付く。 <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
 - 同じ端子を同じ位置に2回描いても行き先は1つと数えるので、備考は付かない。 <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
 - 重ねた2つの端子からラベルへ引いた電線では、その2つのどちらもラベルの先の機器とは数えない。 <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
+- 参照記号のない部品、端子台、ケーブルも部品表の数量に数えるが、参照記号の欄に空の項目やカンマは残さない。 <sub>`blank_references_are_counted_but_not_printed_in_the_bom`</sub>
 
 ### search
 
@@ -3241,6 +3273,14 @@
 - すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 
+### 製造用の帳票の書き出し
+
+- ハーネス表、マークチューブデータ、電線切断リストは、harness、mark-tubes、wire-cutという名前の帳票。 <sub>`the_manufacturing_outputs_are_report_kinds`</sub>
+- 製造用の各帳票の図面ページは、帳票名と、右上に足りないものと含めていないものの注記を出す。 <sub>`every_sheet_page_shows_the_notes`</sub>
+- CSVは行の後ろに注記を持ち、件数はデータの行数になる。 <sub>`the_count_leaves_out_the_notes`</sub>
+- 製造用の帳票は選んだときにPDF一括出力へ綴じる。何も指定しないときの帳票には含まれない。 <sub>`the_manufacturing_outputs_are_bound_only_when_selected`</sub>
+- 長い製造用の帳票は複数のページに分かれ、どのページにも列見出しと注記が帳票名と重ならずに出る。 <sub>`a_long_output_repeats_headings_and_notes_on_every_page`</sub>
+
 ### panel_wiring
 
 - 盤内配線図は、盤に置いた部品ごとに、回路図でそのピンに繋がる電線を端子・線番・行き先・線色・線径で並べる。 <sub>`the_panel_wiring_lists_each_pin_wire_with_its_destination`</sub>
@@ -3528,6 +3568,7 @@
 - POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 - RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。 <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 - sheet_id の無い POST /api/v1/simulate/op は全シートの部品を返し、sheet_id を指定すると、別のシートの電源で計算したそのシートの部品を返します (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
+- POST /api/v1/export/report はハーネス表、マークチューブデータ、電線切断リストを書き出し、件数は注記を除いた行数になる。 <sub>`export_report_writes_the_manufacturing_outputs`</sub>
 
 ### 回路マクロ (REST)
 
@@ -4114,6 +4155,8 @@
 - madake export terminal-chart は図面全体のチャートを、拡張子.csvからCSVと判断して書き出す。 <sub>`export_terminal_chart_defaults_to_csv_for_the_whole_project`</sub>
 - 出力先が.pdfなら--format無しでも帳票のPDF(図枠付き図面シート)形式になる。 <sub>`export_report_picks_pdf_from_the_extension`</sub>
 - `madake export cable-list` はケーブル一覧の帳票を書き出す (既定はCSV)。 <sub>`export_cable_list_writes_the_cable_list_report`</sub>
+- `madake export harness`、`mark-tubes`、`wire-cut` は製造用の3帳票を書き出す。 <sub>`export_writes_the_manufacturing_outputs`</sub>
+- madake export pdf-book の --reports には製造用の3帳票も指定できる。 <sub>`export_pdf_book_binds_the_manufacturing_outputs_on_request`</sub>
 - `madake export panel-wiring` は盤内配線図の帳票を書き出す。 <sub>`export_panel_wiring_writes_the_panel_wiring_report`</sub>
 - --formatは拡張子より優先される。 <sub>`export_report_format_option_overrides_the_extension`</sub>
 - --terminalは参照記号(TB1)を受け取り、端子台一覧からentity idを引く。 <sub>`export_terminal_diagram_resolves_a_reference_designator`</sub>
@@ -6601,7 +6644,7 @@
 
 ### 帳票 (部品表 / 電線リスト)
 
-- 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図 の9つ <sub>`report generation dialog store`</sub>
+- 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図・ハーネス表・マークチューブデータ・電線切断リスト の12種 <sub>`report generation dialog store`</sub>
 - 部品表はプロジェクト全体が対象で、既定はCSV出力 <sub>`report generation dialog store`</sub>
 - 出力形式を図面シートPDFにすると、同じ帳票がPDF要求になる <sub>`report generation dialog store`</sub>
 - 端子台チャートは「プロジェクト全体」に加えて端子台1つを対象に選べる <sub>`report generation dialog store`</sub>
@@ -6613,7 +6656,8 @@
 - 出力先パスが空のままでは生成できない <sub>`report generation dialog store`</sub>
 - 生成すると帳票を1回だけ書き出し、書き出した件数を返して閉じる <sub>`report generation dialog store`</sub>
 - 書き出しに失敗したらダイアログは開いたままエラーを表示する <sub>`report generation dialog store`</sub>
-- 既定では表紙付きで、全ての帳票が回路図の後ろに付く <sub>`PDF book dialog store`</sub>
+- 既定では表紙付きで、製造用の3帳票を除く全ての帳票が回路図の後ろに付く <sub>`PDF book dialog store`</sub>
+- ハーネス表、マークチューブデータ、電線切断リストは、選ぶとPDF一括出力に付く <sub>`PDF book dialog store`</sub>
 - 選んだ帳票は種類の並び順どおりに並ぶ(選んだ順ではない) <sub>`PDF book dialog store`</sub>
 - 表紙は外せる。帳票を1つも選ばなければ回路図だけのPDFになる <sub>`PDF book dialog store`</sub>
 - 出力先パスが空のままでは出力できない <sub>`PDF book dialog store`</sub>

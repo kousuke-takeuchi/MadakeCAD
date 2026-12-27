@@ -874,7 +874,10 @@
       "plc-io": "PLC I/O 报表",
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
-      "panel-wiring": "Panel wiring diagram"
+      "panel-wiring": "Panel wiring diagram",
+      "harness": "线束表",
+      "mark-tubes": "号码管数据",
+      "wire-cut": "电线切割清单"
     },
     "targetLabel": "范围:",
     "targetProject": "整个项目",

@@ -874,7 +874,10 @@
       "plc-io": "PLC I/Oレポート",
       "panel-placement": "盤内部品配置表",
       "cable-list": "ケーブル一覧",
-      "panel-wiring": "盤内配線図"
+      "panel-wiring": "盤内配線図",
+      "harness": "ハーネス表",
+      "mark-tubes": "マークチューブデータ",
+      "wire-cut": "電線切断リスト"
     },
     "targetLabel": "対象:",
     "targetProject": "プロジェクト全体",

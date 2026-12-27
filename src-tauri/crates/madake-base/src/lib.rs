@@ -40,6 +40,7 @@ pub mod harness;
 pub mod io;
 pub mod leader;
 pub mod macros;
+pub mod manufacturing;
 pub mod mate;
 pub mod model;
 #[doc(hidden)]

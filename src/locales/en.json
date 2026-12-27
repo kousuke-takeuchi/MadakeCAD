@@ -874,7 +874,10 @@
       "plc-io": "PLC I/O report",
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
-      "panel-wiring": "Panel wiring diagram"
+      "panel-wiring": "Panel wiring diagram",
+      "harness": "Harness table",
+      "mark-tubes": "Mark tube data",
+      "wire-cut": "Wire cut list"
     },
     "targetLabel": "Target:",
     "targetProject": "Whole project",

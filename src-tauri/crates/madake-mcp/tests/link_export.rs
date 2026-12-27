@@ -1197,3 +1197,51 @@ async fn simulate_op_filters_the_project_result_by_sheet() {
         assert_eq!(devices, expected, "{body:?}");
     }
 }
+
+/// POST /api/v1/export/report writes the harness table, the mark tube data and the wire cut list, and counts the data rows without the notes.
+/// POST /api/v1/export/report はハーネス表、マークチューブデータ、電線切断リストを書き出し、件数は注記を除いた行数になる。
+#[tokio::test]
+async fn export_report_writes_the_manufacturing_outputs() {
+    let dir = std::env::temp_dir().join(format!("madake-manufacturing-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = SharedDoc::new(Engine::new(madake_core::Project::new("製造")));
+    let sheet_id = doc.snapshot().project.sheets[0].id;
+    let wire = madake_core::model::Entity::Wire(serde_json::from_value(json!({
+        "id": uuid::Uuid::new_v4(),
+        "points": [{"x": 10.0, "y": 10.0}, {"x": 30.0, "y": 10.0}],
+        "color": "red", "sq": 0.75
+    }))
+    .unwrap());
+    doc.execute(madake_core::Command::AddEntity { sheet_id, entity: wire }).unwrap();
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("manufacturing")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, agent, parts);
+    for (kind, header) in [
+        ("harness", "ハーネス,シート,From,To,"),
+        ("mark-tubes", "線番,端子,行き先,"),
+        ("wire-cut", "線番,From,To,"),
+    ] {
+        for format in ["csv", "pdf"] {
+            let path = dir.join(format!("{kind}.{format}"));
+            let body = json!({"path": path.to_string_lossy(), "kind": kind, "format": format});
+            let req = Request::builder()
+                .method("POST")
+                .uri("/api/v1/export/report")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let res = router.clone().oneshot(req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "{kind} {format}");
+            let reply: Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            if format == "csv" {
+                assert_eq!(reply["count"], json!(0), "{kind}");
+                assert!(String::from_utf8(bytes).unwrap().starts_with(&format!("\u{feff}{header}")), "{kind}");
+            } else {
+                assert!(bytes.starts_with(b"%PDF-"), "{kind}");
+            }
+        }
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

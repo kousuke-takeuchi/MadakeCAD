@@ -96,6 +96,11 @@ pub(crate) fn fmt_num(v: f64) -> String {
     }
 }
 
+/// 部品表の「参照記号」欄。空の参照記号は書かない (数量には数える)。
+pub(crate) fn join_references(refs: &[String]) -> String {
+    refs.iter().map(String::as_str).filter(|r| !r.trim().is_empty()).collect::<Vec<_>>().join(", ")
+}
+
 /// 部品表の列見出し。
 ///
 /// 先頭の「アイテム番号」は**盤レイアウトのバルーンと同じ番号** (M4仕様 §8)。
@@ -470,7 +475,7 @@ fn base_bom_rows_with(
                     .map(|n| n.to_string())
                     .collect::<Vec<_>>()
                     .join(", "),
-                refs.join(", "),
+                join_references(&refs),
                 value,
                 names.get(&symbol_id).cloned().unwrap_or(symbol_id),
                 quantity.to_string(),
@@ -520,7 +525,7 @@ fn accessory_rows(project: &Project) -> Vec<Vec<String>> {
             refs.sort_by(|a, b| natural_cmp(a, b));
             vec![
                 String::new(),
-                refs.join(", "),
+                join_references(&refs),
                 part_no,
                 BOM_ACCESSORY_KIND.into(),
                 count.to_string(),
@@ -652,6 +657,40 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
     rows_from(&project, &sheets, &table)
 }
 
+/// 接続の電線品番の表記。芯はケーブルの品番。配線は、書いた品番が無ければ線色+線径で電線品番表を引く。
+pub(crate) fn connection_part(project: &Project, sheets: &[&Sheet], data: &WireData, core: bool) -> String {
+    if core {
+        return data.part_nos.join(" / ");
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for (sheet, wire) in &data.spec_wires {
+        let wire = sheets.iter().find(|s| s.id == *sheet).and_then(|s| s.entities.get(wire));
+        if let Some(Entity::Wire(w)) = wire {
+            let part = crate::wire_parts::wire_part_number(project, w).unwrap_or_default();
+            if !part.is_empty() && !parts.contains(&part) {
+                parts.push(part);
+            }
+        }
+    }
+    parts.join(" / ")
+}
+
+/// 接続の線色の表記 (帳票の日本語名)。
+pub(crate) fn color_text(data: &WireData) -> String {
+    let mut colors: Vec<String> = Vec::new();
+    for c in data.colors.iter().map(|c| crate::wire_note::color_report(c)) {
+        if !colors.contains(&c) {
+            colors.push(c);
+        }
+    }
+    colors.join(" / ")
+}
+
+/// 接続の線番の表記。線番が無ければネットの名前 (ラベル・印)。
+pub(crate) fn number_text(data: &WireData) -> String {
+    if data.numbers.is_empty() { data.net_name.clone() } else { data.numbers.join("/") }
+}
+
 /// [`wire_list_rows`] の本体。`table`は`sheets`から作った接続の表。
 fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> Vec<Vec<String>> {
     // (シート, 行)
@@ -680,29 +719,9 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
                 mates.push(m);
             }
         }
-        let part = if core {
-            data.part_nos.join(" / ")
-        } else {
-            // 書いた品番が無い配線は、線色+線径で電線品番表を引く
-            let mut parts: Vec<String> = Vec::new();
-            for (sheet, wire) in &data.spec_wires {
-                let wire = sheets.iter().find(|s| s.id == *sheet).and_then(|s| s.entities.get(wire));
-                if let Some(Entity::Wire(w)) = wire {
-                    let part = crate::wire_parts::wire_part_number(project, w).unwrap_or_default();
-                    if !part.is_empty() && !parts.contains(&part) {
-                        parts.push(part);
-                    }
-                }
-            }
-            parts.join(" / ")
-        };
-        let mut colors: Vec<String> = Vec::new();
-        for c in data.colors.iter().map(|c| crate::wire_note::color_report(c)) {
-            if !colors.contains(&c) {
-                colors.push(c);
-            }
-        }
-        let number = if data.numbers.is_empty() { data.net_name.clone() } else { data.numbers.join("/") };
+        let part = connection_part(project, sheets, data, core);
+        let color = color_text(data);
+        let number = number_text(data);
         let sheet = data.sheet.min(sheets.len().saturating_sub(1));
         let extra = match treatments.is_empty() {
             true => Vec::new(),
@@ -717,7 +736,7 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
                 mates.join(", "),
                 remark.to_string(),
                 number,
-                colors.join(" / "),
+                color,
                 data.sqs.iter().map(|q| fmt_num(*q)).collect::<Vec<_>>().join(" / "),
                 data.length_m.map(fmt_num).unwrap_or_default(),
                 part,
@@ -2989,5 +3008,30 @@ mod tests {
             ],
         );
         assert_eq!(ends(&project), vec![end("P24", "R1:2", REMARK_MULTI_ENDED)]);
+    }
+
+    /// Parts, terminal blocks and cables without a reference are counted in the BOM, but leave no gap or comma in the reference column.
+    /// 参照記号のない部品、端子台、ケーブルも部品表の数量に数えるが、参照記号の欄に空の項目やカンマは残さない。
+    #[test]
+    fn blank_references_are_counted_but_not_printed_in_the_bom() {
+        use crate::cable::test_support::run_cable;
+        let mut project = Project::new("t");
+        let sheet = &mut project.sheets[0];
+        for reference in ["", "2", " ", "1"] {
+            let name = |prefix: &str| if reference.trim().is_empty() { reference.to_string() } else { format!("{prefix}{reference}") };
+            let entities = [
+                sym(&name("R"), "SAMPLE-R"),
+                tb_with_accessories(&name("TB"), 2, "end:end_bracket:SAMPLE-EB"),
+                run_cable(&name("W"), 0.5, Vec::new()),
+            ];
+            for e in entities {
+                sheet.entities.insert(e.id(), e);
+            }
+        }
+        let rows = bom_rows(&project);
+        let row = |part: &str| rows.iter().find(|r| r[2] == part).unwrap_or_else(|| panic!("{part}: {rows:?}"));
+        assert_eq!([&row("SAMPLE-R")[1], &row("SAMPLE-R")[4]], ["R1, R2", "4"]);
+        assert_eq!([&row("SAMPLE-EB")[1], &row("SAMPLE-EB")[4]], ["TB1, TB2", "4"]);
+        assert_eq!([&row("CAB")[1], &row("CAB")[4]], ["W1, W2", "4"]);
     }
 }

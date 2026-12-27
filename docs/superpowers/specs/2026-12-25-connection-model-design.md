@@ -383,6 +383,27 @@ No command stores a connection. Topology is edited by drawing.
    - Cable numbers are proposed over the whole project.
 7. **Manufacturing outputs.** Harness table, mark tube data, wire cut list.
 
+   As built (no file change):
+   - Report kinds `harness`, `mark-tubes`, `wire-cut` (`core/manufacturing.rs`), read from the connection table only.
+   - Rows are wire and core connections. Jumpers, stacked terminals and mated poles have no row. A second wire or
+     core directly between two terminals that are already connected is a real conductor, so it has its own rows, with
+     its own length and the termination of the rules. Other wires that make no connection are counted in a note.
+   - The wire cut list has wire connections only: a cable core is not cut as a single wire. It adds no allowance.
+   - The harness table has one row per connection with a harness boundary among the wires on its path, also
+     those it shares with another connection: its conductor runs there. The harness column of the wire list keeps its
+     rule (own wires only), so a branch can be blank there. A boundary without a name prints `(名前なし)`. A cable reference
+     is not a harness, although the wire list prints it in its harness column. Equal names are one harness; a
+     connection through two harnesses is one row naming both. Others are counted in a note.
+   - A core without a number of its own prints the wire number of its net in the three outputs (blank or the net
+     name in the wire list, as before).
+   - Mark tube data has one row per connection end, quantity 1. It has no text direction: neither the drawing nor
+     a setting holds one, and no convention is assumed.
+   - A length is the one of the wire list; a missing one stays blank and is counted.
+   - They are not part of the default PDF book, so the book of an existing drawing is unchanged. The report dialog
+     lists them; the ribbon has no buttons for them (no approved design).
+   - The connection table lists jumpers in the order of their terminals (it followed internal ids), and orphaned
+     data is listed by terminal.
+
 **Convergence of today's stopgaps.** A stopgap that makes `netlist.rs` read jumpers from the symbol attribute, or
 makes a report follow a net, is a partial stage 1 or 2. When stage 1 lands, the jumper reading moves behind the
 one netlist function; when stage 2 lands, each report's own end resolution (`core/reports.rs:425-518`,

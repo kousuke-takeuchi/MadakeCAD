@@ -363,7 +363,7 @@ pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
             } else {
                 lengths.len().to_string()
             };
-            vec![String::new(), refs.join(", "), part, BOM_CABLE_KIND.to_string(), qty]
+            vec![String::new(), crate::reports::join_references(&refs), part, BOM_CABLE_KIND.to_string(), qty]
         })
         .collect()
 }

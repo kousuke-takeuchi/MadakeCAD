@@ -1166,3 +1166,87 @@ fn the_wire_list_of_random_drawings_is_stable() {
         }
     }
 }
+
+/// 渡りのある端子台を左右に`order`の順で並べた図。呼ぶたびに内部のidは変わる。
+fn jumpered_strips() -> Project {
+    let strips = (1..=12).map(|i| {
+        let mut tb = symbol("terminal_block_2p", &format!("TB{i}"), 20.0 + 15.0 * i as f64, 50.0);
+        tb.attrs.insert("jumpers".into(), "1-2".into());
+        Entity::Symbol(tb)
+    });
+    project(vec![strips.collect()])
+}
+
+/// The rows of the connection list come in the same order whatever the internal ids are, also for jumpers.
+/// 接続の一覧の行の順は、渡りを含めて、内部のidに左右されない。
+#[test]
+fn the_connection_list_order_does_not_depend_on_ids() {
+    let rows = |p: &Project| {
+        let list = crate::connection_data::listing(p).connections;
+        list.into_iter().map(|c| format!("{}>{} {}", c.from, c.to, c.conductor)).collect::<Vec<_>>()
+    };
+    let expected = rows(&jumpered_strips());
+    assert_eq!(expected.first().map(String::as_str), Some("TB1:1>TB1:2 jumper"));
+    for _ in 0..3 {
+        assert_eq!(rows(&jumpered_strips()), expected);
+    }
+    for case in 0..200 {
+        assert_eq!(rows(&random_drawing(case)), rows(&random_drawing(case)), "case {case}");
+    }
+}
+
+/// Jumper connections come in the order of their terminals in the table, whatever the internal ids are.
+/// 渡りの接続は、内部のidに関係なく、表の端子の順に並ぶ。
+#[test]
+fn jumpers_follow_the_order_of_their_terminals() {
+    for _ in 0..3 {
+        let t = connection_table(&jumpered_strips());
+        let ends: Vec<[usize; 2]> = t.connections.iter().map(|c| c.ends).collect();
+        let mut sorted = ends.clone();
+        sorted.sort();
+        assert_eq!(ends, sorted);
+    }
+}
+
+/// Saved data whose connection is gone is listed in the natural order of its terminals (R2 before R10).
+/// 接続がなくなった保存データは、端子の番号の順に並べて一覧にする (R2はR10より前)。
+#[test]
+fn orphaned_data_is_listed_in_the_natural_order_of_its_terminals() {
+    use crate::connection_data::{end_ref, listing, ConnectionData, ConnectionDataEntry, ConnectionKey};
+    let entities: Vec<Entity> = (1..=12).map(|i| r(&format!("R{i}"), 20.0 * i as f64, 50.0)).collect();
+    let ids: Vec<EntityId> = entities.iter().map(Entity::id).collect();
+    let mut p = project(vec![entities]);
+    p.connection_data = ids
+        .iter()
+        .map(|&id| ConnectionDataEntry {
+            key: ConnectionKey { a: end_ref(id, "1", None, None), b: end_ref(id, "2", None, None) },
+            data: ConnectionData { length_m: Some(1.0), ..Default::default() },
+        })
+        .collect();
+    crate::connection_data::normalize(&mut p);
+    let from: Vec<String> = listing(&p).orphans.into_iter().map(|o| o.from).collect();
+    assert_eq!(from, (1..=12).map(|i| format!("R{i}:1")).collect::<Vec<_>>());
+}
+
+/// Saved data whose terminals print the same (blank or repeated reference designators) is listed by sheet and position, whatever the internal ids are.
+/// 端子の表記が同じ (参照記号が空か重複の) 保存データは、内部のidに関係なく、シートと位置の順に並べる。
+#[test]
+fn orphaned_data_with_equal_names_is_listed_by_position() {
+    use crate::connection_data::{end_ref, listing, ConnectionData, ConnectionDataEntry, ConnectionKey};
+    for reference in ["", "R1"] {
+        let entities: Vec<Entity> = (1..=12).map(|i| r(reference, 20.0 * i as f64, 50.0)).collect();
+        let ids: Vec<EntityId> = entities.iter().map(Entity::id).collect();
+        let mut p = project(vec![entities]);
+        p.connection_data = ids
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| ConnectionDataEntry {
+                key: ConnectionKey { a: end_ref(id, "1", None, None), b: end_ref(id, "2", None, None) },
+                data: ConnectionData { length_m: Some(i as f64 + 1.0), ..Default::default() },
+            })
+            .collect();
+        crate::connection_data::normalize(&mut p);
+        let lengths: Vec<f64> = listing(&p).orphans.into_iter().filter_map(|o| o.data.length_m).collect();
+        assert_eq!(lengths, (1..=12).map(f64::from).collect::<Vec<_>>(), "{reference:?}");
+    }
+}
