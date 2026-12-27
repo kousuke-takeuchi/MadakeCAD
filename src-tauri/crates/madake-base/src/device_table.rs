@@ -906,6 +906,7 @@ pub fn normalize(project: &mut Project) {
     crate::strip::fill_views(project);
     normalize_links(project);
     crate::strip::adopt(project, false);
+    crate::cable_device::normalize(project);
 }
 
 fn normalize_links(project: &mut Project) {

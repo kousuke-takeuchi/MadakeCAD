@@ -433,6 +433,22 @@ pub enum Command {
         id: crate::device::DeviceId,
         accessories: Vec<crate::strip::StripAccessory>,
     },
+    /// ケーブルの芯の表を置き換える ([`crate::cable_device`])。`cable`はケーブルのデバイスか、ケーブルの図の
+    /// id。`cores`が空なら、図の芯を集めた表に戻す。
+    SetCableCores {
+        cable: uuid::Uuid,
+        cores: Vec<crate::cable_device::CoreDef>,
+    },
+    /// 1本線のケーブルの芯の行き先を設定する。両端を省くと芯を空きにする。端は、ほかのシートの部品の
+    /// ピンでもよい。
+    AssignCore {
+        cable: crate::device::DeviceId,
+        core: String,
+        #[serde(default)]
+        end_a: Option<crate::model::CoreEnd>,
+        #[serde(default)]
+        end_b: Option<crate::model::CoreEnd>,
+    },
     /// 端子台の内部側の向きと、内外を入れ替える端子を置き換える。
     SetStripSides {
         id: crate::device::DeviceId,
@@ -1001,6 +1017,7 @@ impl Engine {
         if !ops.is_empty() || !inverse.is_empty() {
             crate::device_table::reconcile(&mut self.project, &mut ops, &mut inverse, &removals);
             crate::strip::refresh(&mut self.project, &mut ops);
+            crate::cable_device::settle(&mut self.project, &mut ops, &mut inverse);
             self.update_links(&mut ops);
         }
         // 戻す参照記号を、後の編集がほかの機器に使っていれば戻さない
@@ -1155,6 +1172,7 @@ impl Engine {
         }
         crate::device_table::reconcile(&mut self.project, ops, inverse, &Default::default());
         let repeated = crate::strip::settle(&mut self.project, ops, inverse);
+        crate::cable_device::settle(&mut self.project, ops, inverse);
         self.update_links(ops);
         repeated
     }
@@ -1802,6 +1820,10 @@ impl Engine {
                         ..Default::default()
                     })
                     .collect();
+                cable.device = None;
+                if let Some(device) = crate::cable_device::existing(&self.project, &cable.reference, &cable.part_no) {
+                    crate::cable_device::continue_cable(&self.project, device, &mut cable);
+                }
                 if cable.core_count == 0 {
                     cable.core_count = cable.cores.len().max(1);
                 }
@@ -2311,6 +2333,43 @@ impl Engine {
                     tag_fixed: *tag_fixed,
                 };
                 crate::device_edit::update(&mut self.project, *id, change, self.restoring)
+            }
+            Command::SetCableCores { cable, cores } => {
+                crate::cable_device::set_cores(&mut self.project, *cable, cores, self.restoring)
+            }
+            Command::AssignCore { cable, core, end_a, end_b } => {
+                let Some((sheet_id, mut drawing)) = crate::cable_device::run_drawing(&self.project, *cable, core.trim())
+                else {
+                    return Err(CoreError::InvalidCommand("1本線で描いたケーブルがありません".into()));
+                };
+                let at = drawing.cores.iter().position(|k| k.core.trim() == core.trim());
+                match (at, end_a.is_none() && end_b.is_none()) {
+                    (Some(i), true) => {
+                        drawing.cores.remove(i);
+                    }
+                    (None, true) => {}
+                    (Some(i), false) => {
+                        drawing.cores[i].end_a.clone_from(end_a);
+                        drawing.cores[i].end_b.clone_from(end_b);
+                    }
+                    (None, false) => {
+                        let def = self
+                            .project
+                            .devices
+                            .get(cable)
+                            .and_then(|d| d.content.cable())
+                            .and_then(|c| c.cores.iter().find(|c| c.key == core.trim()));
+                        drawing.cores.push(crate::model::CableCore {
+                            core: core.trim().to_string(),
+                            color: def.map(|d| d.color.clone()).unwrap_or_default(),
+                            sq: def.and_then(|d| d.sq),
+                            end_a: end_a.clone(),
+                            end_b: end_b.clone(),
+                            ..Default::default()
+                        });
+                    }
+                }
+                self.apply(&Command::UpdateEntity { sheet_id, entity: Entity::Cable(drawing) })
             }
             Command::SetStripTerminals { id, terminals } => {
                 crate::strip::set(&mut self.project, *id, self.restoring, |c| c.terminals.clone_from(terminals))
@@ -9498,6 +9557,7 @@ mod tests {
                         shield: None,
                         length_m: None,
                         run: Vec::new(),
+                        device: None,
                     },
                 }
             }
@@ -9636,6 +9696,12 @@ mod tests {
                     used.extend(s.device);
                 }
                 Entity::Footprint(f) => assert_eq!(f.device, tagged(&f.reference), "{context}"),
+                Entity::Cable(c) if c.reference.trim().is_empty() => assert_eq!(c.device, None, "{context}"),
+                Entity::Cable(c) => {
+                    let device = c.device.and_then(|d| project.devices.get(&d));
+                    assert_eq!(device.map(|d| d.tag.product.as_str()), Some(c.reference.trim()), "{context}");
+                    used.extend(c.device);
+                }
                 _ => {}
             }
         }

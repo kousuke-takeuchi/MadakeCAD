@@ -1631,6 +1631,7 @@ mod model_tests {
             wire: None,
             end_a: Some(CoreEnd::Pin { part: u1, pin: "5".into(), index: None, contact: None }),
             end_b: Some(CoreEnd::Pin { part: m1, pin: "1".into(), index: None, contact: None }),
+            sq: None,
         };
         let cable = Entity::Cable(Cable {
             id: Uuid::new_v4(),
@@ -1643,6 +1644,7 @@ mod model_tests {
             shield: None,
             length_m: None,
             run: vec![Point::new(100.0, 250.0), Point::new(140.0, 250.0)],
+            device: None,
         });
         project.sheets[0].entities.insert(cable.id(), cable);
         let e = refuse(&project, &open(), &request(&[&["U1"]]));

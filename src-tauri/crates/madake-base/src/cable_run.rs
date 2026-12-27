@@ -191,6 +191,7 @@ pub fn plan_cable_run(devices: &Devices, sheet: &Sheet, defs: &[SymbolDef], spec
             wire: None,
             end_a: Some(a.ends[i].clone()),
             end_b: Some(b.ends[i].clone()),
+            sq: None,
         })
         .collect();
     let cable = Cable {
@@ -207,6 +208,7 @@ pub fn plan_cable_run(devices: &Devices, sheet: &Sheet, defs: &[SymbolDef], spec
         shield: spec.shield.clone(),
         length_m: spec.length_m,
         run,
+        device: None,
     };
     let ends = (0..spec.cores.len()).map(|i| [a.labels[i].clone(), b.labels[i].clone()]).collect();
     let mut wires = a.wires;

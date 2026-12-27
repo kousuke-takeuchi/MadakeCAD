@@ -104,7 +104,9 @@ pub type SheetId = Uuid;
 ///   シンボルの属性には書かない。古いビルドは版番号で断る
 /// - v41: 接続ごとの長さと端末処理 ([`Project::connection_data`])
 /// - v42: ネットの接続順 ([`Project::net_sequences`])。指定がなければ書かない
-pub const FORMAT_VERSION: u32 = crate::connection_content::NET_SEQUENCE_FORMAT;
+/// - v43: ケーブルをデバイスとして持つ ([`crate::cable_device`])。図の[`Cable::device`]、芯の表、ドレイン線。
+///   古いビルドは版番号で断る
+pub const FORMAT_VERSION: u32 = crate::cable_content::CABLE_DEVICE_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
@@ -1205,6 +1207,10 @@ pub struct Cable {
     /// 区間の線そのものには位置では何も繋がらない ([`crate::netlist::extract_netlist`])。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub run: Vec<Point>,
+    /// この図を持つケーブルのデバイス (v43、[`crate::cable_device`])。参照記号の無いケーブルには無い。
+    /// 参照記号・型番・芯数・線径・長さ・シールドはデバイスの内容の写し。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<crate::device::DeviceId>,
 }
 
 /// 区間の端。A = [`Cable::run`]の最初の点、B = 最後の点。
@@ -1228,6 +1234,11 @@ impl RunEnd {
 }
 
 impl Cable {
+    /// `core`がシールドのドレイン線か。
+    pub fn is_drain(&self, core: &CableCore) -> bool {
+        self.shield.as_ref().and_then(|s| s.drain_core.as_deref()).is_some_and(|d| d.trim() == core.core.trim())
+    }
+
     /// 1本線の区間を持つか (区間ケーブル)。
     pub fn is_run(&self) -> bool {
         !self.run.is_empty()
@@ -1259,9 +1270,17 @@ pub struct CableCore {
     /// 区間の終点 (B) 側でこの芯がどこへ出るか (区間ケーブル、v17)。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_b: Option<CoreEnd>,
+    /// 芯の線径 sq (芯の表の写し、v43)。未指定はケーブルの線径。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sq: Option<f64>,
 }
 
 impl CableCore {
+    /// この芯の線径。芯ごとの指定がなければケーブルの線径。
+    pub fn sq_in(&self, cable: &Cable) -> f64 {
+        self.sq.unwrap_or(cable.sq)
+    }
+
     /// 区間の端`end`での行き先。
     pub fn end(&self, end: RunEnd) -> Option<&CoreEnd> {
         match end {
@@ -1311,11 +1330,14 @@ impl CoreEnd {
 }
 
 /// ケーブルのシールド。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CableShield {
     /// シールドを接地するか (片端接地の印を描く)。
     #[serde(default)]
     pub grounded: bool,
+    /// ドレイン線にする芯の呼び (v43)。この芯は芯数に数えず、片端だけの接続を認める。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drain_core: Option<String>,
 }
 
 /// 盤の外形 (筐体) と取付板 (M4仕様 §8)。

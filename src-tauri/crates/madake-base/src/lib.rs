@@ -7,6 +7,8 @@ pub mod autosave;
 pub mod block;
 pub mod block_spec;
 pub mod cable;
+pub mod cable_content;
+pub mod cable_device;
 pub mod cable_run;
 pub mod caption;
 pub mod command;

@@ -11,6 +11,7 @@ pub enum DeviceContent {
     #[default]
     None,
     TerminalStrip(StripContent),
+    Cable(crate::cable_content::CableContent),
 }
 
 impl DeviceContent {
@@ -21,7 +22,14 @@ impl DeviceContent {
     pub fn strip(&self) -> Option<&StripContent> {
         match self {
             DeviceContent::TerminalStrip(s) => Some(s),
-            DeviceContent::None => None,
+            DeviceContent::None | DeviceContent::Cable(_) => None,
+        }
+    }
+
+    pub fn cable(&self) -> Option<&crate::cable_content::CableContent> {
+        match self {
+            DeviceContent::Cable(c) => Some(c),
+            _ => None,
         }
     }
 }

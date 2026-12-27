@@ -1994,6 +1994,7 @@ mod tests {
         );
         // 定義線ケーブルで遊びの配線を芯1にすると、その配線も数えない
         let defline = Cable {
+            device: None,
             id: Uuid::new_v4(),
             reference: "W1".into(),
             part_no: String::new(),

@@ -672,8 +672,12 @@ pub fn validate_run_cable(sheet: &Sheet, c: &Cable) -> Result<(), String> {
                 c.reference, core.core
             ));
         }
+        let drain = c.is_drain(core);
         for end in RunEnd::BOTH {
             let Some(e) = core.end(end) else {
+                if drain && (core.end_a.is_some() || core.end_b.is_some()) {
+                    continue;
+                }
                 return Err(format!("cable {} core {} has no end_{}", c.reference, core.core, end.letter()));
             };
             match e {
@@ -777,10 +781,12 @@ pub mod test_support {
                 wire: None,
                 end_a: Some(CoreEnd::Wire { wire }),
                 end_b: None,
+                sq: None,
             }],
             shield: None,
             length_m: None,
             run: vec![Point::new(0.0, 0.0), Point::new(10.0, 0.0)],
+            device: None,
         };
         insert(sheet, Entity::Cable(cable));
     }
@@ -799,7 +805,7 @@ pub mod test_support {
 
     /// 芯1本。
     pub fn core(name: &str, color: &str, a: CoreEnd, b: CoreEnd) -> CableCore {
-        CableCore { core: name.into(), color: color.into(), wire: None, end_a: Some(a), end_b: Some(b) }
+        CableCore { core: name.into(), color: color.into(), wire: None, end_a: Some(a), end_b: Some(b), sq: None }
     }
 
     /// 区間ケーブル (型番`CAB`、長さ未記入)。区間は (0,0)→(10,0) に固定。分岐の配線を持つ芯を
@@ -816,6 +822,7 @@ pub mod test_support {
             shield: None,
             length_m: None,
             run: vec![Point::new(0.0, 0.0), Point::new(10.0, 0.0)],
+            device: None,
         })
     }
 
@@ -860,6 +867,7 @@ pub mod test_support {
                 wire: None,
                 end_a: Some(CoreEnd::Wire { wire: id }),
                 end_b: Some(CoreEnd::Pin { part: usb, pin: (i + 1).to_string(), index: None, contact: None }),
+                sq: None,
             });
         }
         let cable = Cable {
@@ -873,6 +881,7 @@ pub mod test_support {
             shield: None,
             length_m: Some(0.3),
             run: vec![Point::new(80.0, 100.0), Point::new(192.5, 100.0)],
+            device: None,
         };
         let cable = insert(&mut sheet, Entity::Cable(cable));
         Lte { sheet, cable, usb, wires }
@@ -906,6 +915,7 @@ pub mod test_support {
             shield: None,
             length_m: None,
             run: vec![Point::new(57.5, 50.0), Point::new(142.5, 50.0)],
+            device: None,
         };
         let id = insert(&mut sheet, Entity::Cable(cable));
         (sheet, id)
@@ -989,6 +999,7 @@ pub mod test_support {
             shield: None,
             length_m: Some(12.5),
             run: Vec::new(),
+            device: None,
         }
     }
 }
@@ -1098,7 +1109,7 @@ mod tests {
     fn the_printed_sheet_draws_the_definition_line_shield_and_label() {
         let (mut engine, sheet_id, _) = three_wires();
         let mut c = cable(4, (50.0, 5.0), (50.0, 35.0));
-        c.shield = Some(CableShield { grounded: false });
+        c.shield = Some(CableShield { grounded: false, ..Default::default() });
         engine.execute(Command::AddCable { sheet_id, cable: c }).unwrap();
         let sheet = engine.project().sheet(sheet_id).unwrap();
         let svg = crate::svg::project_sheet_to_svg(engine.project(), sheet_id, &sheet_symbol_defs(sheet)).unwrap();

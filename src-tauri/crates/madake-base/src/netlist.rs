@@ -1989,6 +1989,7 @@ mod tests {
         put(&mut sheet, Entity::Cable(Cable {
             id: Uuid::new_v4(), reference: "W1".into(), part_no: String::new(), core_count: 4, sq: 0.0,
             points: Vec::new(), cores, shield: None, length_m: None, run: vec![a, b],
+            device: None,
         }));
         let nets = extract_netlist(&sheet, &crate::symbol::sheet_symbol_defs(&sheet));
         assert_eq!(nets.len(), 4);
@@ -2051,6 +2052,7 @@ mod tests {
         put(&mut sheet, Entity::Cable(Cable {
             id: Uuid::new_v4(), reference: "W1".into(), part_no: String::new(), core_count: 2, sq: 0.0,
             points: Vec::new(), cores, shield: None, length_m: None, run: vec![Point::new(130.0, 120.0), Point::new(170.0, 120.0)],
+            device: None,
         }));
         let nets = extract_netlist(&sheet, &crate::symbol::sheet_symbol_defs(&sheet));
         let names: Vec<&str> = nets.iter().map(|n| n.name.as_str()).collect();
