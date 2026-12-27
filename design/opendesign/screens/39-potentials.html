@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>39 電位の設定</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+  .dk { width: 711px; border: 1px solid var(--ribbon-line); }
+  .dk .tbl { table-layout: fixed; }
+  .dk .dkrow b { font-weight: 600; }
+  .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .none { padding: 14px 10px; font-size: var(--fs-label); color: var(--ui-muted); }
+  .cfl { display: flex; flex-direction: column; gap: 4px; padding: 2px 0; }
+  .cfr { display: flex; align-items: center; gap: 8px; }
+  .cfr .w { width: 100px; flex: none; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>39 電位の設定<span class="new-tag">承認待ち</span></h1>
+  <p class="lead">ネットの電位 (種類、極・相、公称電圧) を入力する欄と、プロジェクト全体の電位の一覧です。電位はネット名からは決めません。</p>
+  <section>
+    <p class="frame-title">プロパティの「電位」: ネットラベル、電源の印、接地の印</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">直流 (入力)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>ネットラベル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="bare mono">P24</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電位</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">直流</span><span class="badge off">入力</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">極・相</span><span class="pvalue"><span class="bare">+</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">公称電圧</span><span class="pvalue"><span class="bare mono">24</span> V</span></div>
+          <div class="prow"><span class="plabel">系統</span><span class="pvalue"><span class="muted">直流</span></span></div>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">三相交流 (入力)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>ネットラベル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="bare mono">R</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電位</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">交流</span><span class="badge off">入力</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">極・相</span><span class="pvalue"><span class="bare">L1</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">公称電圧</span><span class="pvalue"><span class="bare mono">200</span> V</span></div>
+          <div class="prow"><span class="plabel">系統</span><span class="pvalue"><span class="muted">三相交流</span></span></div>
+          <p class="phint">三相交流の公称電圧は線間電圧です。</p>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">「系統」は電源のシンボルから決まります。入力はできません。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">保護接地</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>ネットラベル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="bare mono">PE</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電位</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">保護接地</span><span class="badge off">入力</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">保護接地と信号には、極・相と公称電圧の欄を表示しません。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">指定なし、電源から決定</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>ネットラベル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="bare mono">N24</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電位</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">指定しない</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">決定した電位</span><span class="pvalue"><span class="muted">直流 − 0 V</span><span class="badge info">電源</span></span></div>
+          <div class="prow"><span class="plabel">供給元</span><span class="pvalue"><span class="muted">PS1</span></span></div>
+          <p class="phint">電源の端子につながるため、電位が決まっています。</p>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">指定なし、決定できない</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>ネットラベル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="bare mono">SIG1</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電位</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">指定しない</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">決定した電位</span><span class="pvalue"><span class="muted">なし</span><span class="badge warn">未設定</span></span></div>
+          <p class="phint">ネット名からは電位を決めません。種類を選択してください。</p>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">入力の誤り</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>ネットラベル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="bare mono">S</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電位</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">交流</span><span class="badge off">入力</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">極・相</span><span class="pvalue"><span class="bare">L2</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">公称電圧</span><span class="pvalue"><span class="bare mono"><span class="fg-err">-200</span></span> V</span></div>
+          <p class="phint err">公称電圧は 0 以上の数値を入力してください。</p>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">直流には負の値を入力できます。交流には入力できません。誤りがあるあいだ「適用」は無効です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">不一致</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>ネットラベル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="bare mono">P24</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電位</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">交流</span><span class="badge off">入力</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">極・相</span><span class="pvalue"><span class="bare">L1</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">公称電圧</span><span class="pvalue"><span class="bare mono">200</span> V</span></div>
+          <p class="phint err">このネットの電位が一致していません。ほかの指定: 直流 + 24 V (電源回路のネットラベル「P24」)</p>
+          <div class="phint"><span class="btn link">電位の一覧で確認</span></div>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">「電位の一覧で確認」は、一覧でこのネットの不一致を開きます。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">電源の印、最も長い文字</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>電源の印 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="bare mono">CONTROL_POWER_P24_BACKUP_01</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電位</div>
+          <div class="prow"><span class="plabel">種類</span><span class="pvalue"><span class="bare">直流</span><span class="badge off">入力</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">極・相</span><span class="pvalue"><span class="bare">+</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">公称電圧</span><span class="pvalue"><span class="bare mono">24</span> V</span></div>
+          <div class="prow"><span class="plabel">系統</span><span class="pvalue"><span class="muted">直流</span></span></div>
+          <div class="prow"><span class="plabel">供給元</span><span class="pvalue"><span class="muted">PS1、PS2、PS3、ほか 2 個</span></span></div>
+          <div class="papply"><span class="btn primary">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">ネット名が欄に収まらないときは末尾を省略します。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">配線を選択 (表示だけ)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="muted">P24</span></span></div>
+          <div class="prow"><span class="plabel">電位</span><span class="pvalue"><span class="muted">直流 + 24 V</span><span class="badge off">入力</span></span></div>
+        </div>
+        <p class="frame-note" style="width:240px">配線には電位を入力しません。ネットラベルか電源の印に入力します。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">配線を選択、ラベルがない</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>ネット</div>
+          <div class="prow"><span class="plabel">ネット名</span><span class="pvalue"><span class="muted">なし</span></span></div>
+          <div class="prow"><span class="plabel">電位</span><span class="pvalue"><span class="muted">なし</span><span class="badge warn">未設定</span></span></div>
+          <p class="phint">ネットラベルを配置すると、電位を設定できます。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">電位の一覧 (下部のパネル。リボン「回路図」タブの「線番とラベル」>「電位の一覧」で開く)</p>
+    <div class="row">
+      <div style="width:711px">
+        <p class="frame-title">通常</p>
+        <div class="dock dk"><div class="dkhead"><b>電位の一覧</b><span class="muted">7 ネット</span><span class="badge off sel">未設定 2</span><span class="grow"></span><span class="input" style="height:22px;width:150px;font-size:var(--fs-caption)">すべてのシート<span class="caret">▼</span></span><i data-i="x" data-s="12" class="muted"></i></div><table class="tbl" style="border:none"><tr><th style="width:18px"></th><th>ネット名</th><th style="width:62px">種類</th><th style="width:48px">極・相</th><th style="width:84px;text-align:right">公称電圧</th><th style="width:62px">系統</th><th style="width:76px">決定の方法</th><th style="width:80px">供給元</th><th style="width:130px">シート</th></tr><tr class="sel"><td></td><td class="mono cut">P24</td><td>直流</td><td class="mono">+</td><td class="num">24 V</td><td>直流</td><td><span class="badge off">入力</span></td><td class="mono cut">PS1</td><td class="cut">電源回路、制御回路</td></tr><tr><td></td><td class="mono cut">N24</td><td>直流</td><td class="mono">−</td><td class="num">0 V</td><td>直流</td><td><span class="badge info">電源</span></td><td class="mono cut">PS1</td><td class="cut">電源回路、制御回路</td></tr><tr><td></td><td class="mono cut">P24-F1</td><td>直流</td><td class="mono">+</td><td class="num">24 V</td><td>直流</td><td><span class="badge info">引き継ぎ</span></td><td class="mono cut">PS1</td><td class="cut">制御回路</td></tr><tr><td></td><td class="mono cut">R</td><td>交流</td><td class="mono">L1</td><td class="num">200 V</td><td>三相交流</td><td><span class="badge off">入力</span></td><td class="mono cut">なし</td><td class="cut">電源回路</td></tr><tr><td></td><td class="mono cut">PE</td><td>保護接地</td><td class="mono"></td><td class="num"></td><td></td><td><span class="badge off">入力</span></td><td class="mono cut">なし</td><td class="cut">電源回路</td></tr><tr><td><span class="fg-off"><i data-i="circle-dashed" data-s="12"></i></span></td><td class="mono cut">SIG1</td><td>なし</td><td class="mono"></td><td class="num"></td><td></td><td><span class="badge warn">未設定</span></td><td class="mono cut">なし</td><td class="cut">制御回路</td></tr><tr><td><span class="fg-off"><i data-i="circle-dashed" data-s="12"></i></span></td><td class="mono cut">ネット名なし (K1:13)</td><td>なし</td><td class="mono"></td><td class="num"></td><td></td><td><span class="badge warn">未設定</span></td><td class="mono cut">なし</td><td class="cut">制御回路</td></tr></table></div>
+        <p class="frame-note" style="width:711px">行をクリックすると、電位を入力したネットラベルか電源の印を図面で選択します。値はプロパティで変更します。ラベルがないネットは、配線を選択します。<br>幅 711 は、画面の幅が 1211 で左右のパネルを開いたときの作図領域の幅です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:711px">
+        <p class="frame-title">不一致がある状態</p>
+        <div class="dock dk"><div class="dkhead"><b>電位の一覧</b><span class="muted">5 ネット</span><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>不一致 1</span><span class="badge off sel">未設定 1</span><span class="grow"></span><span class="input" style="height:22px;width:150px;font-size:var(--fs-caption)">すべてのシート<span class="caret">▼</span></span><i data-i="x" data-s="12" class="muted"></i></div><table class="tbl" style="border:none"><tr><th style="width:18px"></th><th>ネット名</th><th style="width:62px">種類</th><th style="width:48px">極・相</th><th style="width:84px;text-align:right">公称電圧</th><th style="width:62px">系統</th><th style="width:76px">決定の方法</th><th style="width:80px">供給元</th><th style="width:130px">シート</th></tr><tr class="sel"><td><span class="fg-err"><i data-i="circle-x" data-s="12"></i></span></td><td class="mono cut">P24X</td><td><span class="fg-err">不一致</span></td><td class="mono"></td><td class="num"></td><td></td><td></td><td class="mono cut">PS2</td><td class="cut">電源回路、入出力</td></tr><tr><td></td><td colspan="8"><div class="cfl"><div class="fg-err">ネットの電位が一致していません。同じ電位にそろえてください。</div>
+<div class="cfr"><span class="w">直流 + 24 V</span><span class="grow">電源回路 · B2 のネットラベル「P24X」 <span class="badge off">入力</span></span><span class="btn link">図面で表示</span></div>
+<div class="cfr"><span class="w">交流 L1 200 V</span><span class="grow">入出力 · C4 の PS2 のピン L1 <span class="badge info">電源</span></span><span class="btn link">図面で表示</span></div></div></td></tr><tr class="sel"><td></td><td class="mono cut">P24</td><td>直流</td><td class="mono">+</td><td class="num">24 V</td><td>直流</td><td><span class="badge off">入力</span></td><td class="mono cut">PS1</td><td class="cut">電源回路、制御回路</td></tr><tr><td></td><td class="mono cut">N24</td><td>直流</td><td class="mono">−</td><td class="num">0 V</td><td>直流</td><td><span class="badge info">電源</span></td><td class="mono cut">PS1</td><td class="cut">電源回路、制御回路</td></tr><tr><td></td><td class="mono cut">P24-F1</td><td>直流</td><td class="mono">+</td><td class="num">24 V</td><td>直流</td><td><span class="badge info">引き継ぎ</span></td><td class="mono cut">PS1</td><td class="cut">制御回路</td></tr><tr><td><span class="fg-off"><i data-i="circle-dashed" data-s="12"></i></span></td><td class="mono cut">SIG1</td><td>なし</td><td class="mono"></td><td class="num"></td><td></td><td><span class="badge warn">未設定</span></td><td class="mono cut">なし</td><td class="cut">制御回路</td></tr></table></div>
+        <p class="frame-note" style="width:711px">不一致の行を先頭に表示し、最初の不一致は開いた状態にします。どちらかを自動では選びません。「図面で表示」で選択し、プロパティで変更します。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:711px">
+        <p class="frame-title">「未設定」だけを表示</p>
+        <div class="dock dk"><div class="dkhead"><b>電位の一覧</b><span class="muted">7 ネット</span><span class="badge off sel">未設定 2</span><span class="grow"></span><span class="input" style="height:22px;width:150px;font-size:var(--fs-caption)">すべてのシート<span class="caret">▼</span></span><i data-i="x" data-s="12" class="muted"></i></div><table class="tbl" style="border:none"><tr><th style="width:18px"></th><th>ネット名</th><th style="width:62px">種類</th><th style="width:48px">極・相</th><th style="width:84px;text-align:right">公称電圧</th><th style="width:62px">系統</th><th style="width:76px">決定の方法</th><th style="width:80px">供給元</th><th style="width:130px">シート</th></tr><tr><td><span class="fg-off"><i data-i="circle-dashed" data-s="12"></i></span></td><td class="mono cut">SIG1</td><td>なし</td><td class="mono"></td><td class="num"></td><td></td><td><span class="badge warn">未設定</span></td><td class="mono cut">なし</td><td class="cut">制御回路</td></tr><tr><td><span class="fg-off"><i data-i="circle-dashed" data-s="12"></i></span></td><td class="mono cut">ネット名なし (K1:13)</td><td>なし</td><td class="mono"></td><td class="num"></td><td></td><td><span class="badge warn">未設定</span></td><td class="mono cut">なし</td><td class="cut">制御回路</td></tr></table><div class="unknown-loads">絞り込みにより 5 件を表示していません。</div></div>
+        <p class="frame-note" style="width:711px">バッジは絞り込みのボタンを兼ねます。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:711px">
+        <p class="frame-title">ネットがない状態</p>
+        <div class="dock dk"><div class="dkhead"><b>電位の一覧</b><span class="grow"></span><span class="input" style="height:22px;width:150px;font-size:var(--fs-caption)">すべてのシート<span class="caret">▼</span></span><i data-i="x" data-s="12" class="muted"></i></div><div class="none">ネットがありません。配線を作図すると、ここに表示します。</div></div>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:711px">
+        <p class="frame-title">最も長い文字</p>
+        <div class="dock dk"><div class="dkhead"><b>電位の一覧</b><span class="muted">1 ネット</span><span class="grow"></span><span class="input" style="height:22px;width:150px;font-size:var(--fs-caption)">すべてのシート<span class="caret">▼</span></span><i data-i="x" data-s="12" class="muted"></i></div><table class="tbl" style="border:none"><tr><th style="width:18px"></th><th>ネット名</th><th style="width:62px">種類</th><th style="width:48px">極・相</th><th style="width:84px;text-align:right">公称電圧</th><th style="width:62px">系統</th><th style="width:76px">決定の方法</th><th style="width:80px">供給元</th><th style="width:130px">シート</th></tr><tr><td></td><td class="mono cut">CONTROL_POWER_P24_BACKUP_01</td><td>直流</td><td class="mono">+</td><td class="num">−1,234.5 V</td><td>三相交流</td><td><span class="badge info">引き継ぎ</span></td><td class="mono cut">PS1、PS2、PS3</td><td class="cut">電源回路、制御回路、入出力、非常停止回路</td></tr></table></div>
+        <p class="frame-note" style="width:711px">収まらない文字は末尾を省略し、ポインタを重ねると全体を表示します。</p>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">検証結果での表示</p>
+    <div class="dock dk"><div class="dkrow"><span class="mark fg-err"><i data-i="circle-x" data-s="12"></i></span><span class="where">1 · B2 / 3 · C4</span><div><b>ネットの電位が一致していません。</b><div class="detail">ネット「P24X」の電位が一致しません: 直流 + 24 V (シート「電源回路」のネットラベル「P24X」) と 交流 L1 200 V (シート「入出力」のPS2のピンL1)</div></div></div></div>
+    <p class="frame-note">重要度はエラーです。行をクリックすると、図面の該当箇所を表示します。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">利用者の判断が必要な点 (推奨案で作図)</p>
+    <ul class="decisions">
+      <li>入力する場所: ネットラベルと電源の印のプロパティです (推奨)。専用のダイアログは作りません。一覧の行から、その場所へ移動します。</li>
+      <li>不一致の扱い: すべての指定を表示し、どちらも優先しません (推奨)。EPLAN は最初の定義を優先しますが、誤った電位で検証するおそれがあります。</li>
+      <li>「不明」という種類: 選択肢に出しません (推奨)。「指定しない」と区別しにくいためです。コマンドで指定した「不明」は、一覧に「不明」と表示します。</li>
+      <li>一覧の場所: 検証結果と同じ下部のパネルです (推奨)。図面を見ながら順に確認できます。</li>
+    </ul>
+  </section>
+  <section>
+    <p class="frame-title">いまのコードにないデータと処理<span class="need-tag">データが必要</span></p>
+    <ul class="decisions">
+      <li>系統 (直流、単相交流、三相交流) の入力。いまは電源の端子から決まる値を表示するだけです。</li>
+      <li>電位の名前。ネット名とは別の名前 (制御電源など) は入力できません。</li>
+      <li>ネットラベルも電源の印もないネットへの、直接の指定。</li>
+      <li>並列にした電源の公称電圧の違い。いまの検証は指摘しません。</li>
+      <li>電位ごとの線番 (画面 33)。電位の実装後に追加します。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
