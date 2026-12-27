@@ -317,7 +317,7 @@ sequenceDiagram
 - 帳票などで配線の番号を読むときは、`number_table::shown` / `shown_sheet` を通す (番号の無い配線にネットの番号が入る)。図面を描く出力 (SVG・PDF・DXF・KiCad・ネットリスト・計算) は `number_table::printed_sheet` を通す (別のシートから借りる番号だけが入る)。
 - 採番 (`wire_no.rs::plan_renumber`) はプロジェクトのネット単位 (`join_sheets`)。1枚を対象にしても、続きのシートの配線にも書く。
 - 画面は `number_table::project_number_labels` の答え (Tauri `get_wire_number_labels`、Link API `GET /api/v1/wire-numbers`) で描く。
-- 書き込みは Command `set_wire_number`。`Wire.net` を書く従来の経路は、`Engine` が編集の後に表へ取り込む。
+- 書き込みは Command `set_wire_number` (確定した番号の変更と削除は `change_issued` が無ければ断る。画面は確認のあとに付ける)。`Wire.net` を書く従来の経路は、`Engine` が編集の後に表へ取り込む。
 
 ## 7. テストの置き場所
 

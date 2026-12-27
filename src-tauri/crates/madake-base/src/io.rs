@@ -504,6 +504,14 @@ fn finish_migration(
     for entity in project.sheets.iter_mut().flat_map(|s| s.entities.values_mut()) {
         crate::command::clear_stray_mark(entity);
     }
+    // 手で書き換えた使えない書式のままでは採番が終わらないので、既定の書式に戻して知らせる
+    if let Err(reason) = project.wire_numbering.validate() {
+        project.wire_numbering = Default::default();
+        notes.push(MigrationNote {
+            step: crate::numbering_rule::NUMBERING_RULE_FORMAT,
+            message: format!("線番の書式が正しくないため、「連番」に戻しました ({reason})。付いている線番は変わりません"),
+        });
+    }
     // 表の値を配線へ写す。表を指さない線番 (手で書き換えたファイル) も表へ移す
     crate::number_table::adopt(project, false);
     Ok(())
@@ -579,6 +587,22 @@ mod tests {
         assert_eq!(loaded.opened_version, FORMAT_VERSION);
         let notes: Vec<(u32, &str)> = loaded.migration_notes.iter().map(|n| (n.step, n.message.as_str())).collect();
         assert_eq!(notes, [(FORMAT_VERSION + 1, "raw part"), (FORMAT_VERSION + 1, "typed part")]);
+    }
+
+    /// A file edited by hand to a wire number format that cannot work (step 0) opens with the default format and a message, its numbers stay, and numbering then finishes.
+    /// 増分0など使えない線番の書式が書かれたファイルは、書式を既定に戻して知らせます。付いている線番はそのままで、採番も終わります。
+    #[test]
+    fn a_file_with_an_unusable_wire_number_format_opens_with_the_default() {
+        let mut project = Project::new("now");
+        project.wire_numbering.start = 5;
+        let mut file: serde_json::Value = serde_json::from_str(&project_text(&project).unwrap()).unwrap();
+        for (key, value) in [("step", serde_json::json!(0)), ("format", serde_json::json!([]))] {
+            file["wire_numbering"][key] = value;
+            let loaded = load_text(&file.to_string(), MIGRATION_STEPS).unwrap();
+            assert_eq!(loaded.project.wire_numbering, Default::default());
+            assert_eq!(loaded.migration_notes.len(), 1);
+            assert!(loaded.migration_notes[0].message.contains("線番の書式"));
+        }
     }
 
     /// A file already at the current version runs no conversion and has nothing to report.

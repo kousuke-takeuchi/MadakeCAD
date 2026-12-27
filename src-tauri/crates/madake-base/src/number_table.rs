@@ -456,6 +456,15 @@ fn find_wire(project: &Project, id: EntityId) -> Option<WireKey> {
     project.sheets.iter().find(|s| matches!(s.entities.get(&id), Some(Entity::Wire(_)))).map(|s| (s.id, id))
 }
 
+/// [`Command::SetWireNumber`] で人が認めたこと。
+#[derive(Clone, Copy)]
+pub(crate) struct Allowed {
+    /// ほかのネットで使っている文字を付ける。
+    pub duplicate: bool,
+    /// 確定した線番を変更・削除する。
+    pub issued: bool,
+}
+
 /// [`Command::SetWireNumber`] の中身: `anchors` の配線があるネットの配線すべてに、1つの線番を付ける。
 pub(crate) fn set_number(
     project: &mut Project,
@@ -463,7 +472,7 @@ pub(crate) fn set_number(
     anchors: &[EntityId],
     text: &str,
     state: Option<WireNumberState>,
-    allow_duplicate: bool,
+    allowed: Allowed,
 ) -> crate::Result<(Vec<PatchOp>, Vec<Command>)> {
     let invalid = |message: &str| Err(crate::CoreError::InvalidCommand(message.to_string()));
     let mut keys = Vec::new();
@@ -480,8 +489,23 @@ pub(crate) fn set_number(
     if text.is_empty() && state == Some(WireNumberState::Issued) {
         return invalid("線番の無い配線は確定できません");
     }
-    let state = state.unwrap_or(WireNumberState::Manual);
-    if !text.is_empty() && !allow_duplicate {
+    let issued: Vec<&WireNumberEntry> = net
+        .iter()
+        .filter_map(|k| project.wire_numbers.get(&wire(project, *k)?.number?.id))
+        .filter(|e| e.state == WireNumberState::Issued)
+        .collect();
+    if let Some(lost) = issued.iter().find(|e| e.text != text).filter(|_| !allowed.issued) {
+        return invalid(&format!(
+            "線番 {} は確定しています。変更するには change_issued を true にするか、先に確定を解除してください",
+            lost.text
+        ));
+    }
+    // 状態を指定せずに確定した線番と同じ文字を付けても、確定は外さない
+    let state = state.unwrap_or(match issued.is_empty() || issued.iter().any(|e| e.text != text) {
+        true => WireNumberState::Manual,
+        false => WireNumberState::Issued,
+    });
+    if !text.is_empty() && !allowed.duplicate {
         let index = nets.take_index(project);
         // 重複の禁止がシートごとなら、このネットがあるシートの番号だけを見る
         let everywhere = project.wire_numbering.unique_in == Scope::Project;
@@ -1084,6 +1108,8 @@ struct Lender<'a> {
 /// [`Lender`] が調べたことの控え。同じ図面のシートを続けて描くあいだ使い回す ([`crate::derived`])。
 #[derive(Clone, Default)]
 pub(crate) struct Lent {
+    /// 図面のどれかのシートでネット名の印が付ける名前。
+    marks: Option<Arc<BTreeSet<String>>>,
     holders: Option<Arc<HashMap<String, Vec<SheetId>>>>,
     sheets: HashMap<SheetId, Arc<Vec<NamedNet>>>,
 }
@@ -1098,6 +1124,19 @@ fn lend<R>(project: &Project, run: impl FnOnce(&mut Lender) -> R) -> R {
 }
 
 impl Lender<'_> {
+    /// 図面のどれかのシート (と `sheet`) で、ネット名の印が付ける名前。
+    fn marks(&mut self, sheet: &Sheet, symbols: &[SymbolDef]) -> BTreeSet<String> {
+        let project = self.project;
+        let all = self.known.marks.get_or_insert_with(|| {
+            Arc::new(project.real_sheets().flat_map(|s| mark_names(s, &sheet_symbol_defs(s))).collect())
+        });
+        let mut out = mark_names(sheet, symbols);
+        if !sheet.is_variant() {
+            out.extend(all.iter().cloned());
+        }
+        out
+    }
+
     fn sheet(&mut self, sheet: &Sheet) -> Arc<Vec<NamedNet>> {
         Arc::clone(self.known.sheets.entry(sheet.id).or_insert_with(|| Arc::new(named_nets(sheet))))
     }
@@ -1125,13 +1164,19 @@ impl Lender<'_> {
         let mut visited = BTreeSet::from([sheet.id]);
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut names: Vec<String> = waiting.iter().flat_map(|&i| own[i].names.iter().cloned()).collect();
-        while let Some(name) = names.pop() {
-            if !seen.insert(name.clone()) {
-                continue;
-            }
+        while !names.is_empty() {
             let holders = Arc::clone(self.known.holders.get_or_insert_with(|| Arc::new(name_holders(project))));
-            for &id in holders.get(&name).into_iter().flatten() {
-                let Some(other) = project.sheet(id).filter(|_| visited.insert(id)) else { continue };
+            // 名前の一覧で届くシートをまとめて調べる (電源のラベルは全シートにあることが多い)
+            let mut reached: Vec<&Sheet> = Vec::new();
+            for name in names.drain(..).filter(|name| seen.insert(name.clone())) {
+                let ids = holders.get(&name).into_iter().flatten();
+                reached.extend(ids.filter_map(|id| project.sheet(*id)).filter(|s| visited.insert(s.id)));
+            }
+            let unknown: Vec<&Sheet> = reached.iter().copied().filter(|s| !self.known.sheets.contains_key(&s.id)).collect();
+            for (sheet, nets) in unknown.iter().zip(per_sheet(&unknown, named_nets)) {
+                self.known.sheets.insert(sheet.id, Arc::new(nets));
+            }
+            for other in reached {
                 let list = self.sheet(other);
                 names.extend(list.iter().flat_map(|n| n.names.iter().cloned()));
                 lists.push(list);
@@ -1249,16 +1294,24 @@ fn supply_named<'a>(project: &Project, sheet: Cow<'a, Sheet>, symbols: &[SymbolD
     {
         return sheet;
     }
-    let marks = mark_names(&sheet, symbols);
-    let labelled = |e: &Entity| matches!(e, Entity::NetLabel(l) if is_supply_name(&l.name));
-    if marks.is_empty() && !sheet.entities.values().any(labelled) {
+    let own_marks = !mark_names(&sheet, symbols).is_empty();
+    let marks = lend(project, |l| l.marks(&sheet, symbols));
+    let labelled = |e: &Entity| matches!(e, Entity::NetLabel(l) if is_supply_name(&l.name) || marks.contains(l.name.trim()));
+    if !own_marks && !sheet.entities.values().any(labelled) {
         return sheet;
     }
-    let list = sheet_netlist_without_jumpers(&sheet, symbols);
-    let loans: Vec<Loan> = list
+    // 採番と同じく、端子台の渡りの先も同じ電源のネット
+    let named = sheet_netlist(&sheet, symbols, false);
+    let names: HashMap<EntityId, &String> = named
         .named()
-        .filter_map(|(net, names)| {
-            let name = supply_name(&names.names, &marks)?;
+        .filter_map(|(net, names)| Some((net, supply_name(&names.names, &marks)?)))
+        .flat_map(|(net, name)| net.wire_ids.iter().map(move |id| (*id, name)))
+        .collect();
+    let list = extract_wire_nets_without_jumpers(&sheet, symbols);
+    let loans: Vec<Loan> = list
+        .iter()
+        .filter_map(|net| {
+            let name = *names.get(net.wire_ids.first()?)?;
             net.wire_ids.iter().all(|id| sheet_wire(&sheet, id).and_then(text_of).is_none()).then_some((net, name))
         })
         .flat_map(|(net, name)| net.wire_ids.iter().map(|id| Loan { wire: *id, text: name.clone(), number: None }))

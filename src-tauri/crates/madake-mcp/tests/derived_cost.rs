@@ -158,6 +158,23 @@ fn measure_wire_numbers_across_sheets() {
         "id": Uuid::new_v4(), "at": {"x": 10.0, "y": 280.0}, "name": "P24", "rotation": 0}})))
     .unwrap();
     measure("番号を借りる配線あり");
+    // 選択を変えるたびのプロパティの問い合わせと、採番の画面の件数 (同じ版の図面)
+    let picked: Vec<Uuid> = {
+        let p = doc.snapshot().project;
+        p.sheets[0].entities.values().filter(|e| matches!(e, Entity::Wire(_))).take(4).map(Entity::id).collect()
+    };
+    for id in &picked {
+        timed("プロパティの線番 (選択の変更)", || {
+            let snapshot = doc.snapshot();
+            doc.compute(&snapshot, |p| madake_core::number_query::wire_number_info(p, *id, "")).unwrap().net_wires
+        });
+    }
+    for _ in 0..2 {
+        timed("採番の画面の件数", || {
+            let snapshot = doc.snapshot();
+            doc.compute(&snapshot, |p| madake_core::number_query::number_counts(p, None, &[])).auto
+        });
+    }
     let numbered = doc.snapshot().project.sheets[0]
         .entities
         .values()

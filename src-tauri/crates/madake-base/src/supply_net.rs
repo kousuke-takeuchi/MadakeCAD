@@ -4,7 +4,7 @@
 //! ネットラベルは名前の文字しか持たないので、次のどちらかに当てはまる名前を電源・接地とする。
 //!
 //! 1. ネット名の印 (接地・保護接地・フレーム接地・電源レールなど) が付ける名前。
-//! 2. 名前の形 (大文字小文字は区別しない):
+//! 2. 名前の形 (大文字と小文字、全角と半角は区別しない):
 //!    - 接地と保護接地: `PE` `FG` `E` `SG` `GND` `AGND` `DGND` `PGND`
 //!    - 電源端子: `VCC` `VDD` `VSS` `VEE` `L` `N` `L1` `L2` `L3`
 //!    - 電圧: `24V` `0V` `+24V` `-15V` `DC24V` `AC200V` `DC24` `24VDC`
@@ -20,7 +20,12 @@ const EXACT: [&str; 17] =
 
 /// 名前の形が電源・接地か。
 pub fn is_supply_name(name: &str) -> bool {
-    let name = name.trim().to_ascii_uppercase();
+    // 全角の英数字と記号は半角と同じに読む
+    let narrow = |c: char| match c {
+        '！'..='～' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+        _ => c,
+    };
+    let name: String = name.trim().chars().map(narrow).collect::<String>().to_ascii_uppercase();
     if EXACT.contains(&name.as_str()) {
         return true;
     }

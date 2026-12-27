@@ -936,7 +936,7 @@ fn every_output_shows_the_same_number_and_untouched_nets_keep_theirs() {
             let kind = rng.below(14);
             let value = match kind {
                 0..=2 => json!({"type": "set_wire_number", "anchors": [anchor.1], "text": text,
-                    "state": if text.is_empty() { "manual" } else { state }, "allow_duplicate": true}),
+                    "state": if text.is_empty() { "manual" } else { state }, "allow_duplicate": true, "change_issued": true}),
                 3..=4 => json!({"type": "set_wire_numbers", "sheet_id": anchor.0, "numbers": [{"wire_id": anchor.1, "number": text}]}),
                 5 if !before.wire_numbers.is_empty() => json!({"type": "set_wire_number_state",
                     "ids": [before.wire_numbers.keys().nth(rng.below(before.wire_numbers.len()))], "state": state}),

@@ -71,6 +71,7 @@ fn set_number(engine: &mut Engine, anchor: u128, text: &str, state: &str) {
         "allow_duplicate": true}));
 }
 
+use madake_core::wire_number::WireNumberState;
 use madake_core::number_query::{number_counts, wire_number_info, NumberCounts};
 
 fn info(engine: &Engine, n: u128, text: &str) -> madake_core::number_query::WireNumberInfo {
@@ -182,4 +183,79 @@ fn renumbering_one_of_two_nets_sharing_a_number_gives_it_a_new_one() {
     set_number(&mut engine, 2, "1", "auto");
     run(&mut engine, json!({"type": "renumber_wires", "mode": "except_manual", "wires": [id(1)]}));
     assert_eq!(numbers(&engine, &[1, 2]), ["2", "1"]);
+}
+
+fn try_set(engine: &mut Engine, n: u128, text: &str, extra: Value) -> Result<(), String> {
+    let mut value = json!({"type": "set_wire_number", "anchors": [id(n)], "text": text});
+    value.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    engine.execute(command(value)).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Changing or clearing an issued number is refused with its number in the message unless the edit says that issued numbers may change; undo restores the issued number.
+/// 確定した線番の変更と削除は、確定の変更を認める指定がなければ、線番を示して断ります。認めた変更は、元に戻すと確定した線番に戻ります。
+#[test]
+fn an_issued_number_changes_only_with_permission() {
+    let (mut engine, s) = sheets(1);
+    add_wire(&mut engine, s[0], 1, 20.0);
+    set_number(&mut engine, 1, "102", "issued");
+    for text in ["110", ""] {
+        let refused = try_set(&mut engine, 1, text, json!({"allow_duplicate": true})).unwrap_err();
+        assert!(refused.contains("102") && refused.contains("確定"), "{refused}");
+        assert_eq!(numbers(&engine, &[1]), ["102"]);
+        try_set(&mut engine, 1, text, json!({"change_issued": true})).unwrap();
+        assert_eq!(numbers(&engine, &[1]), [text]);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(info(&engine, 1, "").numbers[0].state, WireNumberState::Issued);
+        assert_eq!(numbers(&engine, &[1]), ["102"]);
+    }
+}
+
+/// On a net with two numbers, an edit from the wire with the automatic number does not silently remove the issued one.
+/// 2つの線番があるネットでは、自動の線番の配線から変更しても、確定した線番を黙って削除しません。
+#[test]
+fn an_issued_number_elsewhere_on_the_net_is_protected() {
+    let (mut engine, s) = sheets(1);
+    add_wire(&mut engine, s[0], 1, 20.0);
+    add_wire(&mut engine, s[0], 2, 40.0);
+    set_number(&mut engine, 1, "102", "issued");
+    set_number(&mut engine, 2, "108", "auto");
+    run(&mut engine, json!({"type": "add_entity", "sheet_id": s[0], "entity": {"kind": "wire", "id": id(3), "color": "red",
+        "sq": 0.75, "points": [{"x": 20.0, "y": 20.0}, {"x": 20.0, "y": 40.0}]}}));
+    assert_eq!(info(&engine, 2, "").numbers.len(), 2);
+    assert!(try_set(&mut engine, 2, "110", json!({})).is_err());
+    assert_eq!(numbers(&engine, &[1, 2]), ["102", "108"]);
+    // 確定した線番にそろえるのは、確定した線番を変えない
+    try_set(&mut engine, 2, "102", json!({})).unwrap();
+    assert_eq!(numbers(&engine, &[1, 2, 3]), ["102", "102", "102"]);
+    assert_eq!(info(&engine, 2, "").numbers[0].state, WireNumberState::Issued);
+}
+
+/// The answer "something to number" agrees with what the run changes, for the project, a sheet and chosen wires, also when only two automatic numbers of one net are left to unify.
+/// 「採番するものがある」の答えは、図面全体・シート・選んだ配線のどれでも、実際の採番で変わるかどうかと同じです。自動の線番が2つ残るネットを1つにそろえるだけのときも同じです。
+#[test]
+fn the_count_says_whether_a_run_changes_anything() {
+    let (mut engine, s) = sheets(2);
+    for (n, y) in [(1, 20.0), (2, 40.0), (3, 80.0)] {
+        add_wire(&mut engine, s[0], n, y);
+        set_number(&mut engine, n, &n.to_string(), "auto");
+    }
+    run(&mut engine, json!({"type": "add_entity", "sheet_id": s[0], "entity": {"kind": "wire", "id": id(9), "color": "red",
+        "sq": 0.75, "net": "2", "points": [{"x": 20.0, "y": 20.0}, {"x": 20.0, "y": 40.0}]}}));
+    let cases = [
+        (None, vec![], true),
+        (Some(s[0]), vec![], true),
+        (Some(s[1]), vec![], false),
+        (Some(s[0]), vec![id(1)], true),
+        (Some(s[0]), vec![id(3)], false),
+    ];
+    for (sheet, wires, expected) in cases {
+        let changes = number_counts(engine.project(), sheet, &wires).changes;
+        let before = numbers(&engine, &[1, 2, 3, 9]);
+        run(&mut engine, json!({"type": "renumber_wires", "mode": "append", "sheet_id": sheet, "wires": wires}));
+        let ran = numbers(&engine, &[1, 2, 3, 9]) != before;
+        assert_eq!((changes, ran), (expected, expected), "{sheet:?} {wires:?}");
+        if ran {
+            engine.undo().unwrap().unwrap();
+        }
+    }
 }

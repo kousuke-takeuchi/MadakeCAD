@@ -119,7 +119,10 @@ fn labelled(name: &str) -> (Engine, SheetId) {
 /// 電源や接地の名前のラベルが付いたネットには、どの方式の採番でも番号を付けません (1枚でも複数シートでも)。ほかのネットには付けます。
 #[test]
 fn a_run_gives_no_number_to_a_supply_or_ground_net() {
-    for name in ["P24", "N24", "PE", "FG", "GND", "0V", "24V", "+24V", "DC24V", "AC200V", "L1", "N", "V24", "p24"] {
+    for name in [
+        "P24", "N24", "PE", "FG", "GND", "0V", "24V", "+24V", "DC24V", "AC200V", "L1", "N", "V24", "p24", "gnd", "Ｐ２４",
+        "２４Ｖ", "＋２４Ｖ",
+    ] {
         for mode in ["append", "except_manual", "renumber"] {
             let (mut engine, s) = sheets(2);
             add_wire(&mut engine, s[0], 1, 20.0);
@@ -278,4 +281,53 @@ fn append_keeps_existing_numbers_on_labelled_nets() {
         assert_eq!(numbers(&engine, &[1, 2]), ["77", "1"], "{state}");
         assert_eq!(engine.project().wire_numbers.get(&before.id), Some(&before), "{state}");
     }
+}
+
+/// A supply name is printed on every wire of its net, also behind a terminal jumper, so no wire is left with neither a number nor a name.
+/// 電源の名前は、端子台のジャンパの先の配線にも書きます。番号も名前もない配線は残りません。
+#[test]
+fn the_supply_name_is_printed_behind_a_terminal_jumper() {
+    let (mut engine, s) = sheets(1);
+    let block: madake_core::model::SymbolInstance = serde_json::from_value(json!({"id": id(200), "symbol_id": "terminal_block_3p",
+        "at": {"x": 100.0, "y": 50.0}, "rotation": 0, "mirror": false, "reference": "TB1", "value": "",
+        "attrs": {"jumpers": "1-2"}}))
+    .unwrap();
+    let def = madake_core::symbol::resolve_symbol("terminal_block_3p").unwrap();
+    let pins = madake_core::netlist::pin_positions(&block, &def);
+    run(&mut engine, json!({"type": "add_entity", "sheet_id": s[0], "entity": Entity::Symbol(block)}));
+    let mut left = Vec::new();
+    for (n, pin) in [(1, "1"), (2, "2"), (3, "3")] {
+        let at = pins.iter().filter(|(p, _)| p == pin).map(|(_, at)| *at).min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+        left.push(at);
+        run(&mut engine, json!({"type": "add_entity", "sheet_id": s[0], "entity": {"kind": "wire", "id": id(n), "color": "red",
+            "sq": 0.75, "points": [{"x": at.x - 20.0, "y": at.y}, {"x": at.x, "y": at.y}]}}));
+    }
+    run(&mut engine, json!({"type": "add_entity", "sheet_id": s[0], "entity": {"kind": "net_label", "id": id(101),
+        "at": {"x": left[0].x - 20.0, "y": left[0].y}, "name": "P24", "rotation": 0}}));
+    renumber(&mut engine, "append");
+    assert_eq!(numbers(&engine, &[1, 2, 3]), ["", "", "1"]);
+    let shown = madake_core::number_table::shown(engine.project());
+    let text = |n: u128| match &shown.sheets[0].entities[&id(n)] {
+        Entity::Wire(w) => w.net.clone().unwrap_or_default(),
+        _ => panic!(),
+    };
+    assert_eq!([1, 2, 3].map(text), ["P24", "P24", "1"]);
+    assert_eq!(drawn_dxf(&engine, s[0], "P24"), 2);
+}
+
+/// A label whose name comes from a power rail symbol on another sheet prints that name on its own sheet too.
+/// 別のシートの電源の印と同じ名前のラベルが付いた配線にも、そのシートで名前を書きます。
+#[test]
+fn a_label_named_by_a_mark_on_another_sheet_prints_the_name() {
+    let (mut engine, s) = sheets(2);
+    add_wire(&mut engine, s[0], 1, 20.0);
+    add_label(&mut engine, s[0], 101, 20.0, "VBAT");
+    add_wire(&mut engine, s[0], 3, 60.0);
+    add_wire(&mut engine, s[1], 2, 20.0);
+    run(&mut engine, json!({"type": "add_entity", "sheet_id": s[1], "entity": {"kind": "symbol", "id": id(202),
+        "symbol_id": "power_rail", "at": {"x": 20.0, "y": 20.0}, "rotation": 0, "mirror": false,
+        "reference": "", "value": "VBAT", "attrs": {}}}));
+    renumber(&mut engine, "append");
+    assert_eq!(numbers(&engine, &[1, 2, 3]), ["", "", "1"]);
+    assert_eq!((drawn_dxf(&engine, s[0], "VBAT"), drawn(&engine, s[0], "VBAT")), (1, 1));
 }

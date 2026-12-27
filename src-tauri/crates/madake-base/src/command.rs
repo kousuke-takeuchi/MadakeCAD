@@ -230,6 +230,7 @@ pub enum Command {
     /// 線番を付ける。`anchors` の配線があるネット (ラベルでつながるシートと端子台の渡りを含む) の
     /// 配線すべてが、1つの線番を指す。`text` が空なら線番を消す。`state` を省くと手動。
     /// ほかのネットで使っている文字は、`allow_duplicate` が無ければ断る。
+    /// 確定した線番の変更と削除は、`change_issued` が無ければ断る。
     SetWireNumber {
         anchors: Vec<EntityId>,
         text: String,
@@ -237,6 +238,8 @@ pub enum Command {
         state: Option<crate::wire_number::WireNumberState>,
         #[serde(default)]
         allow_duplicate: bool,
+        #[serde(default)]
+        change_issued: bool,
     },
     /// 選んだ線番 (線番の表のid) の状態を変える。`issued` は確定で、どの採番でも変わらない。
     SetWireNumberState {
@@ -1900,8 +1903,9 @@ impl Engine {
                 }
                 Ok(crate::number_table::set_numbers_of_nets(&mut self.project, &mut self.nets, *sheet_id, numbers))
             }
-            Command::SetWireNumber { anchors, text, state, allow_duplicate } => {
-                crate::number_table::set_number(&mut self.project, &mut self.nets, anchors, text, *state, *allow_duplicate)
+            Command::SetWireNumber { anchors, text, state, allow_duplicate, change_issued } => {
+                let allowed = crate::number_table::Allowed { duplicate: *allow_duplicate, issued: *change_issued };
+                crate::number_table::set_number(&mut self.project, &mut self.nets, anchors, text, *state, allowed)
             }
             Command::SetWireNumberState { ids, state } => {
                 crate::number_table::set_state(&mut self.project, ids, *state)
@@ -9105,6 +9109,7 @@ mod tests {
                 text: if rng.below(4) == 0 { String::new() } else { name(rng) },
                 state: rng.pick(&[WireNumberState::Auto, WireNumberState::Manual, WireNumberState::Issued]),
                 allow_duplicate: rng.below(2) == 0,
+                change_issued: rng.below(4) != 0,
             },
             // 番号を持つ配線の貼り付け (番号の文字と表のidも写る)
             66 => match sheet.entities.get(&wire) {

@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
+use std::sync::Arc;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -118,6 +119,13 @@ pub(crate) struct Unit {
     pub(crate) supply_name: Option<String>,
 }
 
+impl Unit {
+    /// 採番の対象 (`target` のシートと、`picked` があればその配線) にかかるネットか。
+    pub(crate) fn targeted(&self, target: Option<SheetId>, picked: &HashSet<EntityId>) -> bool {
+        self.wires.iter().any(|k| target.is_none_or(|t| k.0 == t) && (picked.is_empty() || picked.contains(&k.1)))
+    }
+}
+
 /// 線番を書く配線の集まり1つ。`keep` が None なら新しい番号を振る。
 struct Item {
     wires: Vec<WireKey>,
@@ -131,7 +139,7 @@ pub(crate) struct Plan<'a> {
     project: &'a Project,
     /// ネットを結ぶシート (複製シートを採番するときは、その1枚)。
     sheets: Vec<&'a Sheet>,
-    netlists: Vec<SheetNetlist>,
+    netlists: Arc<Vec<SheetNetlist>>,
     info: HashMap<WireKey, Info<'a>>,
     mode: RenumberMode,
     fixed: BTreeSet<String>,
@@ -147,11 +155,15 @@ struct Direct {
 
 impl<'a> Plan<'a> {
     pub(crate) fn new(project: &'a Project, sheet_id: Option<SheetId>, mode: RenumberMode, fixed: &BTreeSet<String>) -> Self {
-        let sheets: Vec<&Sheet> = match sheet_id.and_then(|id| project.sheet(id)) {
-            Some(s) if s.is_variant() => vec![s],
-            _ => project.real_sheets().collect(),
+        let list = |sheets: &[&Sheet]| per_sheet(sheets, |s| sheet_netlist(s, &sheet_symbol_defs(s), false));
+        let (sheets, netlists) = match sheet_id.and_then(|id| project.sheet(id)) {
+            Some(s) if s.is_variant() => (vec![s], Arc::new(list(&[s]))),
+            _ => {
+                let sheets: Vec<&Sheet> = project.real_sheets().collect();
+                let netlists = crate::derived::sheet_netlists(project, || list(&sheets));
+                (sheets, netlists)
+            }
         };
-        let netlists = per_sheet(&sheets, |s| sheet_netlist(s, &sheet_symbol_defs(s), false));
         let mut info = HashMap::new();
         for sheet in &sheets {
             for entity in sheet.entities.values() {
@@ -367,19 +379,15 @@ impl<'a> Plan<'a> {
         })
     }
 
-    /// 採番の対象 (`target` のシートと、`picked` があればその配線) にかかるネットか。
-    pub(crate) fn targeted(&self, unit: &Unit, target: Option<SheetId>, picked: &[EntityId]) -> bool {
-        unit.wires.iter().any(|k| target.is_none_or(|t| k.0 == t) && (picked.is_empty() || picked.contains(&k.1)))
-    }
-
     /// 書くものを決める。`target` が None なら全シート。
     fn items(&self, target: Option<SheetId>, picked: &[EntityId]) -> Vec<Item> {
+        let picked: &HashSet<EntityId> = &picked.iter().copied().collect();
         let units = self.units();
         let owners = if self.mode == RenumberMode::Append { self.owners(&units) } else { HashMap::new() };
         let mut out = Vec::new();
         for (n, unit) in units.iter().enumerate() {
             // 電源・接地のネットは名前を番号の代わりに書くので、ある番号もそのままにする
-            if !self.targeted(unit, target, picked) || unit.supply {
+            if !unit.targeted(target, picked) || unit.supply {
                 continue;
             }
             let foreign: HashSet<WireKey> = unit
@@ -562,8 +570,13 @@ pub fn preview_renumber(
     start: u32,
     fixed: &BTreeSet<String>,
 ) -> Vec<WireNumberChange> {
+    changes_of(project, plan_renumber(project, sheet_id, &[], mode, start, fixed))
+}
+
+/// 採番の計画のうち、今の線番と違うもの。
+pub(crate) fn changes_of(project: &Project, plan: Vec<(SheetId, Vec<WireNumber>)>) -> Vec<WireNumberChange> {
     let mut out = Vec::new();
-    for (sheet_id, numbers) in plan_renumber(project, sheet_id, &[], mode, start, fixed) {
+    for (sheet_id, numbers) in plan {
         let Some(sheet) = project.sheet(sheet_id) else { continue };
         for WireNumber { wire_id, number, .. } in numbers {
             let (Some(Entity::Wire(w)), Some(new)) = (sheet.entities.get(&wire_id), number) else { continue };
