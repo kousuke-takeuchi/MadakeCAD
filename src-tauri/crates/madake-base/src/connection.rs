@@ -1016,6 +1016,7 @@ impl Builder<'_> {
 
         let specs = self.spec_edges(&found);
         let mut connections: Vec<Connection> = Vec::new();
+        let mut net_numbers: Option<[HashMap<usize, String>; 2]> = None;
         for (r, mut spec) in found.into_iter().zip(specs) {
             let [a, b] = r.ends;
             let (mut route, mut own) = (r.path.clone(), r.own);
@@ -1025,7 +1026,19 @@ impl Builder<'_> {
                 spec.reverse();
             }
             let data = self.wire_data(&spec, &own, &route, names.get(&r.root));
-            connections.push(self.connection(r.nodes, [a, b], &r.path, data, &ends));
+            let mut made = self.connection(r.nodes, [a, b], &r.path, data, &ends);
+            // 端子に置いたラベルだけでつなぐ接続には描いた配線が無い。両端の端子の配線の番号か、無ければ
+            // 同じネットの番号を付ける
+            if made.conductor == Conductor::Wire && made.data.wires.is_empty() {
+                let [here, whole] = net_numbers.get_or_insert_with(|| [self.net_numbers(false), self.net_numbers(true)]);
+                for number in r.nodes.iter().filter_map(|n| here.get(n)) {
+                    push_unique(&mut made.data.numbers, number.clone());
+                }
+                if made.data.numbers.is_empty() {
+                    made.data.numbers.extend(whole.get(&r.nodes[0]).cloned());
+                }
+            }
+            connections.push(made);
         }
         // 渡り
         for &(a, b) in &self.jumpers {
@@ -1193,6 +1206,28 @@ impl Builder<'_> {
         };
         let data = if data.sheet == usize::MAX { WireData { sheet: ends[ordered[0]].sheet, ..data } } else { data };
         Connection { ends: ordered, conductor, data, far, lead }
+    }
+
+    /// 節ごとの、端子台の渡りを越えないまとまりの線番 (状態・発行順で勝つもの)。`by_name` なら、同じ名前の
+    /// ラベルでつながる所も1つのまとまり。
+    fn net_numbers(&self, by_name: bool) -> HashMap<usize, String> {
+        let mut direct = Dsu::new(self.nodes.len());
+        let named = |e: &Edge| [e.a, e.b].iter().any(|n| self.nodes[*n].sheet == usize::MAX);
+        for e in self.edges.iter().filter(|e| !e.electrical_only && (by_name || !named(e))) {
+            direct.union(e.a, e.b);
+        }
+        let mut best: HashMap<usize, ((u8, u64), &str)> = HashMap::new();
+        for e in &self.edges {
+            let Cond::Wire(w, _) = e.cond else { continue };
+            let wire = self.wires[w].wire;
+            let Some(text) = wire.net.as_deref().map(str::trim).filter(|t| !t.is_empty()) else { continue };
+            let rank = wire.number.and_then(|r| r.rank).unwrap_or((u8::MAX, u64::MAX));
+            let held = best.entry(direct.find(e.a)).or_insert((rank, text));
+            if rank.cmp(&held.0).then_with(|| crate::netlist::wire_no_order(text, held.1)).is_lt() {
+                *held = (rank, text);
+            }
+        }
+        (0..self.nodes.len()).filter_map(|n| Some((n, best.get(&direct.find(n))?.1.to_string()))).collect()
     }
 
     /// 道 `route` の接続の電線の仕様。線色・線径・品番は `spec` の区間、線番・ハーネス・芯は、この接続だけの

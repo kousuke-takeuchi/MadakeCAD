@@ -181,5 +181,33 @@ fn measure_wire_numbers_across_sheets() {
             .unwrap()
         });
     }
+    timed("ラベルでつながる配線の追加 (番号あり)", || {
+        doc.execute_user(command(json!({"type": "add_entity", "sheet_id": sheet_id, "entity": {"kind": "wire",
+            "id": Uuid::new_v4(), "color": "red", "sq": 0.75, "net": "1",
+            "points": [{"x": 10.0, "y": 280.0}, {"x": 10.0, "y": 285.0}]}})))
+        .unwrap()
+    });
+    timed("配線1本の削除", || {
+        doc.execute_user(Command::DeleteEntities { sheet_id, ids: vec![numbered] }).unwrap()
+    });
+    for sheet in doc.snapshot().project.sheets.iter().map(|s| s.id).collect::<Vec<_>>() {
+        for (kind, extra) in [("wire", json!({"color": "red", "sq": 0.75, "points": [{"x": 10.0, "y": 290.0}, {"x": 20.0, "y": 290.0}]})),
+            ("net_label", json!({"at": {"x": 10.0, "y": 290.0}, "name": "P24", "rotation": 0}))]
+        {
+            let mut entity = extra;
+            entity["kind"] = json!(kind);
+            entity["id"] = json!(Uuid::new_v4());
+            doc.execute_user(command(json!({"type": "add_entity", "sheet_id": sheet, "entity": entity}))).unwrap();
+        }
+    }
+    let project = doc.snapshot().project;
+    timed("全シートの図面 (SVG、番号を借りる配線が全シートにある)", || {
+        let memo = std::sync::Arc::new(madake_core::derived::Memo::default());
+        let pages = || project.sheets.iter().filter_map(|s| {
+            madake_core::svg::project_sheet_to_svg(&project, s.id, &madake_core::sheet_symbol_defs(s))
+        });
+        memo.scope(&project, || pages().map(|p| p.len()).sum::<usize>())
+    });
+    timed("検索 (線番)", || madake_core::search::search_project(&project, "900002", &[]).len());
     assert_ne!(sheet_id, other);
 }

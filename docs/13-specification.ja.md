@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6087仕様項目**。
+全6領域・**6089仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -960,6 +960,11 @@
 - 節点のある回路で計算結果が空のときはエラーになる。 <sub>`an_empty_solution_is_an_error`</sub>
 - 数値として成り立たない値 (非数や無限大) がある計算結果はエラーになる。 <sub>`a_value_that_is_not_finite_is_an_error`</sub>
 - ngspiceが正常終了しても、一部の節点の値しか出力しないときはエラーになる。 <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
+
+### number_table
+
+- 枚数の多い図面のシートは並べて調べますが、結果は必ずシートの順に戻ります。 <sub>`sheets_examined_side_by_side_come_back_in_order`</sub>
+- 1枚のシートの調べが失敗したら、そのシートを抜かした結果を返さず、全体が失敗します。 <sub>`a_failure_on_one_sheet_is_not_hidden`</sub>
 
 ### panel
 

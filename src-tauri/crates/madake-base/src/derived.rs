@@ -6,7 +6,7 @@
 //! 範囲の外、または別の図面 (絞り込んだ写しなど) に対しては、毎回作る。
 
 use std::cell::RefCell;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::connection::ConnectionTable;
 use crate::model::Project;
@@ -17,6 +17,8 @@ use crate::xref::ProjectNetlist;
 pub struct Memo {
     table: OnceLock<ConnectionTable>,
     netlist: OnceLock<ProjectNetlist>,
+    /// シートをまたいで表示する線番を調べた控え。
+    lent: Mutex<crate::number_table::Lent>,
 }
 
 impl Memo {
@@ -71,6 +73,15 @@ pub(crate) fn project_netlist(project: &Project, build: impl FnOnce() -> Project
         Some(memo) => memo.netlist.get_or_init(build).clone(),
         None => build(),
     }
+}
+
+/// 線番を借りる相手の控えを使って`run`を実行する。範囲の図面なら控えを次へ残す。
+pub(crate) fn with_lent<R>(project: &Project, run: impl FnOnce(&mut crate::number_table::Lent) -> R) -> R {
+    let Some(memo) = memo_of(project) else { return run(&mut Default::default()) };
+    let mut known = memo.lent.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let out = run(&mut known);
+    *memo.lent.lock().unwrap_or_else(PoisonError::into_inner) = known;
+    out
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 //! 同じ文字列を書き込む。同じ名前のラベルでシートをまたぐネットも1つのネット。採番順は
 //! 「シート順、上→下、同じ高さなら左→右」で決定的。
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -49,7 +50,7 @@ type WireKey = (SheetId, EntityId);
 
 /// 連番の発行器。既に使われている名前・線番を避けて番号を配る。
 struct Numberer {
-    next: u32,
+    next: u64,
     used: BTreeSet<String>,
 }
 
@@ -62,7 +63,7 @@ impl Numberer {
     fn issue(&mut self) -> String {
         loop {
             let candidate = self.next.to_string();
-            self.next = self.next.saturating_add(1);
+            self.next = self.next + 1;
             if !self.used.contains(&candidate) {
                 self.used.insert(candidate.clone());
                 return candidate;
@@ -232,8 +233,8 @@ impl<'a> Plan<'a> {
     fn items_of(&self, unit: &Unit, foreign: &HashSet<WireKey>) -> Vec<(Vec<WireKey>, Option<String>, bool)> {
         let listed = |k: &WireKey| self.info[k].text.is_some_and(|t| self.fixed.contains(t));
         if self.mode == RenumberMode::Renumber {
-            let marked = unit.wires.iter().filter_map(|k| self.info[k].text.filter(|_| self.info[k].marked)).min();
-            let given = unit.wires.iter().filter(|k| listed(k)).filter_map(|k| self.info[k].text).min();
+            let marked = self.winner(unit.wires.iter().filter(|k| self.info[*k].marked));
+            let given = self.winner(unit.wires.iter().filter(|k| listed(k)));
             // 数字の番号が先に発行されていても、名前のほうを残す
             let name = || {
                 self.winner(unit.wires.iter().filter(|k| self.info[*k].text.is_some_and(|t| !is_generated_number(t))))
@@ -386,7 +387,7 @@ impl<'a> Plan<'a> {
     /// 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、1枚だけ振るときは
     /// 互いに予約しない。
     fn numberer(&self, target: Option<SheetId>, items: &[Item], start: u32) -> Numberer {
-        let mut numberer = Numberer { next: start, used: BTreeSet::new() };
+        let mut numberer = Numberer { next: start.into(), used: BTreeSet::new() };
         for number in &self.fixed {
             numberer.reserve(number);
         }
@@ -406,10 +407,11 @@ impl<'a> Plan<'a> {
             if !relevant {
                 continue;
             }
-            for net in sheet_netlist(sheet, &sheet_symbol_defs(sheet), false).nets {
-                if let Some(label) = net.label {
-                    numberer.reserve(&label);
-                }
+            // 計画で調べたシートは、その結果を使う
+            let known = self.sheets.iter().position(|s| s.id == sheet.id).map(|i| &self.netlists[i]);
+            let list = known.map_or_else(|| Cow::Owned(sheet_netlist(sheet, &sheet_symbol_defs(sheet), false)), Cow::Borrowed);
+            for label in list.nets.iter().filter_map(|net| net.label.as_deref()) {
+                numberer.reserve(label);
             }
             for entity in sheet.entities.values() {
                 let Entity::Wire(w) = entity else { continue };

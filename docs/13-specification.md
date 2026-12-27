@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6087 specification clauses** across 6 areas.
+**6089 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -960,6 +960,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An empty result for a circuit that has nodes is an error. <sub>`an_empty_solution_is_an_error`</sub>
 - A value that is not a finite number is an error. <sub>`a_value_that_is_not_finite_is_an_error`</sub>
 - A solver that ends normally but prints only some of the nodes is an error, not a result. <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
+
+### number_table
+
+- The sheets of a large drawing are examined side by side, and the results always come back in the order of the sheets. <sub>`sheets_examined_side_by_side_come_back_in_order`</sub>
+- When examining one sheet fails, the whole examination fails instead of returning a drawing with a missing sheet. <sub>`a_failure_on_one_sheet_is_not_hidden`</sub>
 
 ### panel
 

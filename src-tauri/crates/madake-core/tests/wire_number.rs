@@ -684,7 +684,7 @@ fn random_edit(rng: &mut Rng, project: &Project, next: &mut u128) -> Command {
     let text = |rng: &mut Rng| [None, Some("1"), Some("2"), Some("12"), Some("P24"), Some("COM"), Some(" 2 ")][rng.below(7)];
     let state = |rng: &mut Rng| ["auto", "manual", "issued"][rng.below(3)];
     let at = |rng: &mut Rng| (20.0 + 20.0 * rng.below(4) as f64, 20.0 + 20.0 * rng.below(4) as f64);
-    let edit = match (rng.below(20), some) {
+    let edit = match (rng.below(23), some) {
         (0..=4, _) | (_, None) => {
             let (from, to) = (at(rng), at(rng));
             let to = if from == to { (from.0 + 20.0, from.1) } else { to };
@@ -726,7 +726,7 @@ fn random_edit(rng: &mut Rng, project: &Project, next: &mut u128) -> Command {
                 .collect();
             json!({"type": "set_wire_numbers", "sheet_id": sheet_id, "numbers": numbers})
         }
-        (16, _) => json!({"type": "renumber_wires", "mode": (["append", "renumber"][rng.below(2)]),
+        (16, _) => json!({"type": "renumber_wires", "mode": (["append", "except_manual", "renumber"][rng.below(3)]),
             "sheet_id": (rng.below(2) == 0).then_some(sheet_id)}),
         (17, _) if project.sheets.len() < 4 => {
             if rng.below(2) == 0 {
@@ -737,6 +737,22 @@ fn random_edit(rng: &mut Rng, project: &Project, next: &mut u128) -> Command {
             }
         }
         (18, _) if project.sheets.len() > 1 => json!({"type": "remove_sheet", "sheet_id": sheet_id}),
+        // 発行済みにする・外す
+        (19, _) if !project.wire_numbers.is_empty() => {
+            let ids: Vec<Uuid> = project.wire_numbers.keys().copied().collect();
+            json!({"type": "set_wire_number_state", "ids": [ids[rng.below(ids.len())]], "state": state(rng)})
+        }
+        // ラベルの名前の変更 (シートをまたぐネットの結び直し)
+        (20..=21, _) => {
+            let labels = sheet.entities.values().filter(|e| matches!(e, Entity::NetLabel(_))).collect::<Vec<_>>();
+            if labels.is_empty() {
+                json!({"type": "add_sheet", "id": new_id(), "name": "S", "size": "A3", "orientation": "Landscape"})
+            } else {
+                let mut label = serde_json::to_value(labels[rng.below(labels.len())]).unwrap();
+                label["name"] = json!(["COM", "GND", "L1"][rng.below(3)]);
+                json!({"type": "update_entity", "sheet_id": sheet_id, "entity": label})
+            }
+        }
         // 必ず断られる編集 (まとめた編集の途中で失敗する)
         _ => json!({"type": "delete_entities", "sheet_id": id(0), "ids": []}),
     };

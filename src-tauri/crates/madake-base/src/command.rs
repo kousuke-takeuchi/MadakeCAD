@@ -670,8 +670,9 @@ impl Engine {
     /// 消えてしまうため。
     pub fn execute_as(&mut self, mut cmd: Command, origin: EditOrigin) -> Result<Patch> {
         resolve(&mut cmd);
+        let heirs = self.number_heirs(std::slice::from_ref(&cmd));
         let (mut ops, mut inverse) = self.apply(&cmd)?;
-        self.settle_wire_numbers(&mut ops, &mut inverse);
+        self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
         self.update_devices(&mut ops, &mut inverse);
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Patch {
@@ -711,8 +712,9 @@ impl Engine {
                 ops: Vec::new(),
             });
         }
+        let heirs = self.number_heirs(&cmds);
         let (mut ops, mut inverse) = self.apply_all(&cmds)?;
-        self.settle_wire_numbers(&mut ops, &mut inverse);
+        self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
         self.update_devices(&mut ops, &mut inverse);
         self.undo_stack.push(HistoryEntry {
             forward: cmds,
@@ -936,9 +938,31 @@ impl Engine {
         applied
     }
 
+    /// この編集が消す配線だけに書いてある線番と、それを表示している残りの配線 ([`crate::number_table::heirs`])。
+    fn number_heirs(&self, cmds: &[Command]) -> crate::number_table::Heirs {
+        let mut removed = std::collections::HashSet::new();
+        let mut sheet_removed = false;
+        for cmd in cmds {
+            match cmd {
+                Command::DeleteEntities { sheet_id, ids } => removed.extend(ids.iter().map(|id| (*sheet_id, *id))),
+                Command::RemoveSheet { sheet_id } => {
+                    let sheet = self.project.sheet(*sheet_id);
+                    sheet_removed = true;
+                    removed.extend(sheet.into_iter().flat_map(|s| s.entities.keys().map(|id| (*sheet_id, *id))));
+                }
+                _ => {}
+            }
+        }
+        crate::number_table::heirs(&self.project, &removed, sheet_removed)
+    }
+
     /// 編集が書き換えた配線の番号を線番の表へ反映し、指されなくなった番号を消す
     /// ([`crate::number_table::reconcile`])。戻す分は、逆コマンドの先頭 (最後にした変更から戻す)。
-    fn settle_wire_numbers(&mut self, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
+    /// 番号の書いてある配線がなくなっても、表示していた配線が残っていれば、`heirs` がその番号を引き継ぐ。
+    fn settle_wire_numbers(&mut self, heirs: &crate::number_table::Heirs, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
+        let mut journal = crate::number_table::Journal::default();
+        crate::number_table::inherit(&mut self.project, &mut journal, heirs);
+        self.finish_wire_numbers(journal, ops, inverse);
         let mut touched = Vec::new();
         for op in ops.iter() {
             match op {
@@ -986,7 +1010,17 @@ impl Engine {
         inverse: &mut Vec<Command>,
     ) {
         let mut journal = crate::number_table::Journal::default();
-        crate::number_table::reconcile(&mut self.project, &mut journal, touched, state, left);
+        crate::number_table::reconcile(&mut self.project, &mut self.nets, &mut journal, touched, state, left);
+        self.finish_wire_numbers(journal, ops, inverse);
+    }
+
+    /// 線番の変更の控えを、差分と逆コマンドに加える。
+    fn finish_wire_numbers(
+        &mut self,
+        journal: crate::number_table::Journal,
+        ops: &mut Vec<PatchOp>,
+        inverse: &mut Vec<Command>,
+    ) {
         let (changes, undo) = journal.finish(&self.project);
         if changes.is_empty() {
             return;
