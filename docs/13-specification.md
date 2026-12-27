@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6682 specification clauses** across 6 areas.
+**6697 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5562,6 +5562,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows how many conversations a delete-all removes <sub>`chat delete confirmation`</sub>
 - says which conversations a delete-all keeps <sub>`chat delete confirmation`</sub>
 
+### chatUndoButton
+
+- appears only under the newest answer whose edits are in the drawing <sub>`undo button under an answer`</sub>
+- does not appear when no answer has edits in the drawing <sub>`undo button under an answer`</sub>
+- does not appear while an answer is running <sub>`undo button under an answer`</sub>
+
 ### connectionDialog
 
 - shows the net, one row per connection and the fields of the selected connection <sub>`connection dialog`</sub>
@@ -6420,6 +6426,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the original text of an unknown delete failure for the message list <sub>`chat store: deleting conversations`</sub>
 - says that an answering conversation cannot be deleted when it starts answering during the confirmation <sub>`chat store: deleting conversations`</sub>
 - deletes nothing when the confirmation is closed <sub>`chat store: deleting conversations`</sub>
+- moves the undo button to the previous turn after a normal undo, and back after a redo <sub>`chat store: turns whose edits are in the drawing`</sub>
+- skips a turn that has no edits of its own even if it changed the undo depth <sub>`chat store: turns whose edits are in the drawing`</sub>
+- falls back to the undo depth when the server does not send the count <sub>`chat store: turns whose edits are in the drawing`</sub>
+- offers a turn again when its undo is taken back in the drawing <sub>`chat store: turns whose edits are in the drawing`</sub>
+- asks one at a time while the drawing keeps changing, ends on the last state, and never reloads the conversations <sub>`chat store: turns whose edits are in the drawing`</sub>
+- ignores an answer that was asked for before the turn was undone <sub>`chat store: turns whose edits are in the drawing`</sub>
+- keeps the button of a finished turn when an older answer arrives late <sub>`chat store: turns whose edits are in the drawing`</sub>
+- reads the counts again when the drawing changed while the conversations were loading <sub>`chat store: turns whose edits are in the drawing`</sub>
+- asks nothing without conversations or after the chat was closed <sub>`chat store: turns whose edits are in the drawing`</sub>
+- keeps the current state when the counts cannot be read, and tries again on the next change <sub>`chat store: turns whose edits are in the drawing`</sub>
+- undoes the turn that shows the button <sub>`chat store: turns whose edits are in the drawing`</sub>
+- does not undo another turn when the button moved right after the click <sub>`chat store: turns whose edits are in the drawing`</sub>
 
 ### chatAttachments
 

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6682仕様項目**。
+全6領域・**6697仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5562,6 +5562,12 @@
 - すべて削除は、削除する件数を表示して確認する <sub>`chat delete confirmation`</sub>
 - 応答中の会話があるすべて削除は、その件数を残すと知らせる <sub>`chat delete confirmation`</sub>
 
+### chatUndoButton
+
+- 編集が図面に残っている回答のうち、最新の1つにだけ「元に戻す」を表示する <sub>`undo button under an answer`</sub>
+- どの回答の編集も図面に残っていなければ、「元に戻す」を表示しない <sub>`undo button under an answer`</sub>
+- 応答中は「元に戻す」を表示しない <sub>`undo button under an answer`</sub>
+
 ### connectionDialog
 
 - 接続順の編集は、ネット名と線番、接続ごとの両端・電線・端末処理・長さと、選択した接続の入力欄を表示する <sub>`connection dialog`</sub>
@@ -6420,6 +6426,18 @@
 - 理由の分からない失敗でも、元のエラーをメッセージの一覧で確認できる <sub>`chat store: deleting conversations`</sub>
 - 確認を表示している間に会話が応答を始めたら、削除せずに「応答中の会話は削除できません」と知らせる <sub>`chat store: deleting conversations`</sub>
 - 確認を閉じると、何も削除しない <sub>`chat store: deleting conversations`</sub>
+- 最新のターンを図面の［元に戻す］で戻すと、「元に戻す」は1つ前のターンに移り、やり直すと最新のターンに戻る <sub>`chat store: turns whose edits are in the drawing`</sub>
+- やり直しだけをしたターンは飛ばし、「元に戻す」は取り消せるターンに表示する <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 残っている編集の数を返さない旧サーバーでは、undo深さの増分で判断する <sub>`chat store: turns whose edits are in the drawing`</sub>
+- チャットから取り消したターンは、その取り消しを図面で元に戻すと、また「元に戻す」を表示する <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 図面が続けて変わっても、問い合わせは1つずつ行い、最後の状態を表示する。会話の一覧は読み直さない <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 取り消しの前に頼んだ古い答えが遅れて届いても、取り消したターンは適用済みに戻らない <sub>`chat store: turns whose edits are in the drawing`</sub>
+- ターンが終わる前に頼んだ答えが遅れて届いても、終わったターンの「元に戻す」は消えない <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 会話の一覧を読んでいる間に図面が変わったら、残っている編集の数を読み直す <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 会話が無い間と、チャットを閉じたあとは、図面が変わっても問い合わせない <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 残っている編集の数を読めなくても表示は変えず、次に図面が変わったときに読み直す <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 「元に戻す」は、表示しているターンを取り消す <sub>`chat store: turns whose edits are in the drawing`</sub>
+- クリックした直後に対象が別のターンへ移っていたら、利用者が選んでいないターンは取り消さない <sub>`chat store: turns whose edits are in the drawing`</sub>
 
 ### chatAttachments
 

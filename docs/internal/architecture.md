@@ -88,7 +88,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 |---|---|
 | `model.rs` | Project/Sheet/Entity(Symbol・Wire・Junction・NetLabel・Text)、表題欄・改訂欄 |
 | `command.rs` | `Command` enum(全編集操作)+`Engine`(execute/undo/redo、Patch生成、revision) |
-| `history.rs` | undo履歴の件数の上限と、捨てた段を含む深さ |
+| `history.rs` | undo履歴の件数の上限、捨てた段を含む深さ、図面に残っている編集の数え方 |
 | `rollback.rs` | 図面の写しを取らずに逆コマンドで戻せるコマンドの一覧 |
 | `geometry.rs` | Point(mm)、グリッドピッチ、回転/ミラー(`rotate_local`・`transform_local`・`rotate_arc_angles`)、文字幅の見積り(`text_width`) |
 | `device.rs` | 機器表の型(`Device`/`DeviceTag`/`TagStyle`)と、機器表を持つ形式の版番号`DEVICE_TABLE_FORMAT` |
@@ -124,7 +124,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `madake-mcp/link_api.rs` | Link API(REST+SSE)。CORS/オリジンとHostのガード(`/mcp`にも掛ける)。全書き込みはSharedDoc経由 |
 | `madake-mcp/agent.rs` | SharedDoc⇔madake-agentのブリッジ、保存/読込/KiCadインポート(チャット履歴込み) |
 | `madake-agent/backend.rs` | `AgentBackend`トレイト+ClaudeCodeCliBackend(claude -p、stream-jsonパース) |
-| `madake-agent/manager.rs` | 会話マネージャ(ターン実行・キャンセル・undo深さ追跡) |
+| `madake-agent/manager.rs` | 会話マネージャ(ターン実行・キャンセル・ターンの巻き戻し) |
 | `madake-agent/conversation.rs` `events.rs` `settings.rs` | 会話モデル・イベント配信・AI設定 |
 | `madake-cli/` | `madake`コマンド。`cli.rs`=引数/ディスパッチ、`client.rs`=HTTP、`format.rs`=人間向け整形 |
 | `src-tauri/src/lib.rs` | Tauri IPCハンドラ(#[tauri::command]群)、MCPサーバ起動、patch→`doc:patch`転送、ファイル状態→`doc:file`転送、部品DB起動時オープン |
@@ -204,13 +204,13 @@ stateDiagram-v2
     [*] --> idle
     idle --> running : send(prompt) → claude CLI spawn
     running --> running : stream_event(テキストδ)<br>assistant(tool_use)=ツールチップ表示<br>MCP経由でCommand実行(patchは即UIへ)
-    running --> applied : result(success)<br>applied_undo_depth=ターン中のundo増分を記録
+    running --> applied : result(success)<br>applied_revisions=ターンの前後のrevisionを記録
     running --> cancelled : cancel() → プロセスkill
     running --> error : CLIエラー/パース失敗
     applied --> idle
     cancelled --> idle
     error --> idle
-    note right of applied : 「元に戻す」= undo × applied_undo_depth<br>(最新ターンのみ許可)
+    note right of applied : 「元に戻す」= applied_revisions の間の<br>残っているエージェント編集を revert_turn<br>(画面は、編集が残る最新ターンにだけ表示)
 ```
 
 ### 5.3 Engineの履歴
@@ -231,7 +231,9 @@ revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複
 - 1つの`execute`は図面の写しを取らないので、`apply`の各コマンドが、失敗するときに図面を変えないことを守る(途中で失敗しうるものは、そのコマンドの中で写しを取って戻す)
 - 戻す処理の失敗(不具合)で、ロックを持ったままパニックしない。一覧のコマンドの取り消しに失敗したら、残りを戻し、履歴を捨て、revisionを進めて`HistoryCorrupt`を返す(画面は次の差分で番号が飛んだことに気付いて読み直す)。断る編集を戻せないときは、断らずに認めて差分を届ける
 - 復元モードでも戻せない undo は不具合で、`CoreError::HistoryCorrupt` を返して undo 履歴を空にする(下の段はその状態を前提にするため)。図面、redo 履歴、`undo_depth` はそのまま
-- undo 履歴は新しいものから200件だけを持つ。`undo_depth` は捨てた段(上限と、失敗した undo)も数える(エージェントのターンが深さの区間を覚えるため)。`revert_range` は、区間の中の対象の由来の段が捨てられていれば `RevertConflict` で断り、一部だけを戻さない
+- undo 履歴は新しいものから200件だけを持つ。`undo_depth` は捨てた段(上限と、失敗した undo)も数える。`revert_range` と `revert_turn` は、対象の段が1つでも捨てられていれば `RevertConflict` で断り、一部だけを戻さない
+- エージェントのターンはrevisionの区間を覚え、`live_edits` がその間のエージェント編集のうち図面に残っている数を返す。段は編集したときのrevisionを、undo/redo の後も持ち続けるので、残っているかは undo 履歴にあるかで決まる。巻き戻しの段は取り消した編集のrevision(`reverts`)を持ち、その段が履歴にある間は、取り消した編集を数えず、もう一度巻き戻すこともない。何も変わらなかった巻き戻しは段を積まず、履歴の一番上の段に`reverts`を足す
+- 画面は図面のrevisionが変わるたびに `GET /agent/live-turns`(`agent_live_turns`)で残っている数だけを読み直す。会話は読み直さない。問い合わせは1つずつで、その間の変更は1回にまとめる
 - `revert_range` は後入れ先出しではないので、状態の衝突に加えて、戻すと指す相手の無い参照や同じ名前の計算ケースが増える場合も `RevertConflict` にする
 
 ### 5.4 ファイル状態と自動保存

@@ -6,7 +6,7 @@
 import { nextTick, computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useChatComposer } from "../../composables/chatComposer";
-import { appliedCommandCount, useChatStore } from "../../stores/chat";
+import { undoableTurnIndex, useChatStore } from "../../stores/chat";
 import { useDocumentStore } from "../../stores/document";
 import { useSettingsStore } from "../../stores/settings";
 import { useUiStore } from "../../stores/ui";
@@ -27,33 +27,12 @@ const listRef = ref<HTMLDivElement | null>(null);
 // 接続バッジ: Claude Code CLIならCLIの検出、Anthropic APIならキーの保存状況を見る
 const connected = computed(() => settings.agentReady(store.detect !== null));
 
-/**
- * 「元に戻す」を出すのは最新の適用済みターンだけ (サーバーは古いターンの巻き戻しも
- * 受け付けるが、UIは直前のターンを取り消す1ボタンに絞る)。該当なしは-1。
- */
-const lastAppliedIndex = computed(() => {
-  const messages = store.messages;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (appliedCommandCount(messages[i]) > 0 && !messages[i].undone) return i;
-  }
-  return -1;
-});
+/** 「元に戻す」を出すターンの位置。 */
+const undoableIndex = computed(() => undoableTurnIndex(store.messages));
 
-/**
- * 最新の適用済みターンを巻き戻す。実行前にサーバーの会話状態へ再同期する
- * (再取得でターン安定IDも埋まるため、添字のズレとは無関係に対象を指定できる)。
- */
 async function onUndo() {
-  const id = store.activeId;
-  // ストリーミング中の再同期は進行中ターンの表示を壊すため不可 (サーバー側もBusyで拒否する)
-  if (!id || store.streaming) return;
   try {
-    await store.loadConversations();
-    const index = lastAppliedIndex.value;
-    if (store.activeId !== id || index < 0) return;
-    const turnId = store.messages[index].turn_id;
-    if (!turnId) return;
-    await store.undoTurn(id, turnId);
+    await store.undoShownTurn();
   } catch (e) {
     ui.log(t("chat.dock.undoFailedLog", { error: String(e) }), "error");
   }
@@ -102,7 +81,7 @@ onBeforeUnmount(() => store.unsubscribe());
         v-for="(message, index) in store.messages"
         :key="index"
         :message="message"
-        :can-undo="index === lastAppliedIndex && !store.streaming"
+        :can-undo="index === undoableIndex && !store.streaming"
         @undo="onUndo()"
       />
       <p v-if="!store.messages.length" class="empty">

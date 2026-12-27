@@ -4,6 +4,7 @@
 // (編集はエージェントがMCP経由でCommandエンジンを通し、document storeへpatchで届く)。
 
 import { defineStore } from "pinia";
+import { watch } from "vue";
 import { i18n } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -50,6 +51,8 @@ export type AgentEvent =
       turn_id?: string;
       start_revision: number;
       end_revision: number;
+      /** このターンの編集のうち、図面に残っている数。旧サーバーは付けてこない。 */
+      live_edits?: number;
       start_undo_depth?: number;
       end_undo_depth?: number;
     };
@@ -95,6 +98,8 @@ export interface WireChatMessage {
   applied_revisions?: AppliedRevisions;
   /** 旧`chat.json`には無いフィールド(Rust側は`serde(default)`で{0,0})。 */
   applied_undo_depth?: AppliedUndoDepth;
+  /** このターンの編集のうち、図面に残っている数。旧サーバーは付けてこない。 */
+  live_edits?: number | null;
   error?: string | null;
   /** ユーザー発言の添付 (名前・種類・大きさ。中身は持たない)。添付の無い発言には無い。 */
   attachments?: AttachmentMeta[];
@@ -148,10 +153,10 @@ export type ToolStatus = "running" | "ok" | "error";
 export type PanelState = "collapsed" | "expanded";
 
 /**
- * ターンの前後で挟んだEngineのrevision範囲(表示専用: 「rev N」の表示に使う)。
+ * ターンの前後で挟んだEngineのrevision範囲(画面では「rev N」の表示に使う)。
  *
- * undo/redoでもrevisionは進むため、`end - start`は積まれたコマンド数ではない。
- * 巻き戻し可否・件数の正は [`AppliedUndoDepth`]。
+ * undo/redoでもrevisionは進むため、`end - start`は図面に残っている編集の数ではない。
+ * 巻き戻し可否の正は `live_edits`。
  */
 export interface AppliedRevisions {
   start: number;
@@ -159,10 +164,8 @@ export interface AppliedRevisions {
 }
 
 /**
- * ターンの前後で挟んだundoスタックの深さ。
- *
- * `end - start`がこのターンで新たに積まれた編集コマンド数(= 必要なundo回数)。
- * ターン中にエージェントがundo/redoを混ぜても過不足なく数えられる。
+ * ターンの前後で挟んだundoスタックの深さ。`live_edits`を返さない旧サーバーのときだけ、
+ * `end - start`を編集の数とみなす。
  */
 export interface AppliedUndoDepth {
   start: number;
@@ -197,13 +200,17 @@ export interface ChatMessage {
   tool_calls: ChatToolCall[];
   /** 表示用のrevision範囲 */
   applied_revisions: AppliedRevisions;
-  /** 「元に戻す」可否・適用済み表示の判定に使う(`end - start > 0`が適用済み) */
   applied_undo_depth: AppliedUndoDepth;
+  /**
+   * このターンの編集のうち、図面に残っている数。「元に戻す」可否・適用済み表示の判定に使う。
+   * 図面の元に戻す・やり直すで変わるので、変更のたびにサーバーから受け取る (`refreshLiveTurns`)。
+   */
+  live_edits?: number | null;
   error: string | null;
   usage: Usage | null;
   /** ストリーミング進行中(ローダ表示用) */
   streaming: boolean;
-  /** 「元に戻す」実行済み */
+  /** 「元に戻す」実行済み。その取り消しを図面で元に戻し、編集が復活したら下ろす */
   undone: boolean;
   /** ユーザー発言の添付 (表示用。中身は持たない) */
   attachments: AttachmentMeta[];
@@ -238,6 +245,8 @@ interface AgentApi {
   ): Promise<string>;
   cancel(conversationId: string | null): Promise<void>;
   listConversations(): Promise<WireConversation[]>;
+  /** 図面に編集が残っているターン (ターンid → 残っている数)。 */
+  liveTurns(): Promise<Record<string, number>>;
   undoTurn(conversationId: string, turnId: string): Promise<void>;
   deleteConversation(conversationId: string): Promise<void>;
   /** 応答中でない会話をすべて削除する。戻り値は削除した会話id。 */
@@ -251,6 +260,7 @@ const tauriAgentApi: AgentApi = {
     invoke<string>("agent_send", { conversationId, prompt, model, attachments: attachments ?? [], sheetId }),
   cancel: (conversationId) => invoke<void>("agent_cancel", { conversationId }),
   listConversations: () => invoke<WireConversation[]>("agent_list_conversations"),
+  liveTurns: () => invoke<Record<string, number>>("agent_live_turns"),
   undoTurn: (conversationId, turnId) =>
     invoke<void>("agent_undo_turn", { conversationId, turnId }),
   deleteConversation: (conversationId) => invoke<void>("agent_delete_conversation", { conversationId }),
@@ -287,6 +297,7 @@ const httpAgentApi: AgentApi = {
     });
   },
   listConversations: () => http<WireConversation[]>("/agent/conversations"),
+  liveTurns: () => http<Record<string, number>>("/agent/live-turns"),
   undoTurn: async (conversationId, turnId) => {
     await http("/agent/undo-turn", {
       method: "POST",
@@ -533,6 +544,7 @@ function normalizeMessage(message: WireChatMessage): ChatMessage {
     tool_calls: (message.tool_calls ?? []).map(normalizeToolCall),
     applied_revisions: message.applied_revisions ?? emptyRevisions(),
     applied_undo_depth: message.applied_undo_depth ?? emptyUndoDepth(),
+    live_edits: message.live_edits ?? null,
     error: message.error ?? null,
     usage: null,
     streaming: false,
@@ -555,13 +567,24 @@ export function normalizeConversation(conversation: WireConversation): ChatConve
 }
 
 /**
- * このターンで確定した編集コマンド数(= 元に戻すのに必要なundo回数)。
+ * このターンの編集のうち、図面に残っている数。元に戻したターンは0。
  *
- * revisionではなくundoスタックの深さ増分で数える(revisionはundo/redoでも進むため、
- * 差分は積まれたコマンド数と一致しない)。Rust側`ChatMessage::applied_command_count`と同じ定義。
+ * 数えるのはサーバー (Rust側`ChatMessage::applied_command_count`と同じ定義)。数を返さない
+ * 旧サーバーでは、undoスタックの深さの増分で代用する。
  */
 export function appliedCommandCount(message: ChatMessage): number {
-  return Math.max(message.applied_undo_depth.end - message.applied_undo_depth.start, 0);
+  return message.live_edits ?? Math.max(message.applied_undo_depth.end - message.applied_undo_depth.start, 0);
+}
+
+/**
+ * 「元に戻す」を出すターンの位置。最新の適用済みターンだけ (サーバーは古いターンの巻き戻しも
+ * 受け付けるが、UIは直前のターンを取り消す1ボタンに絞る)。該当なしは-1。
+ */
+export function undoableTurnIndex(messages: ChatMessage[]): number {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (appliedCommandCount(messages[i]) > 0 && !messages[i].undone) return i;
+  }
+  return -1;
 }
 
 // ---------------------------------------------------------------------------
@@ -715,6 +738,14 @@ interface ChatState {
   unlisten: UnlistenFn | null;
   /** 購読処理そのもの(解決前にunsubscribeされても確実に閉じるため保持する) */
   subscription: Promise<UnlistenFn> | null;
+  /** 図面の変更の見張りを止める関数 */
+  stopWatchingDrawing: (() => void) | null;
+  /** 残っている編集の数を頼んだ回数。読んでいる間に増えたら読み直す */
+  liveAsked: number;
+  /** 残っている編集の数を読んでいる最中か */
+  liveLoading: boolean;
+  /** 画面側で数を決めた回数。その前に頼んだ答えは古いので使わない */
+  liveSettled: number;
   /** 未知の会話を検知して一覧を取り直している最中か(再取得の多重起動よけ) */
   reloading: boolean;
   /** 削除の確認で聞いている対象 (確認を出していなければ`null`) */
@@ -739,6 +770,10 @@ export const useChatStore = defineStore("chat", {
     cancelledTurnSeq: {},
     unlisten: null,
     subscription: null,
+    stopWatchingDrawing: null,
+    liveAsked: 0,
+    liveLoading: false,
+    liveSettled: 0,
     reloading: false,
     deleteRequest: null,
     deletedIds: [],
@@ -841,6 +876,12 @@ export const useChatStore = defineStore("chat", {
         return;
       }
       this.unlisten = unlisten;
+      // 元に戻す・やり直す・ほかの編集で、どのターンの編集が図面に残っているかが変わる
+      const doc = useDocumentStore();
+      this.stopWatchingDrawing = watch(
+        () => doc.revision,
+        () => void this.refreshLiveTurns(),
+      );
     },
 
     unsubscribe() {
@@ -848,7 +889,44 @@ export const useChatStore = defineStore("chat", {
       this.unlisten = null;
       // 解決前ならsubscribe()側がこの取り消しに気づいて閉じる
       this.subscription = null;
+      this.stopWatchingDrawing?.();
+      this.stopWatchingDrawing = null;
       settled?.();
+    },
+
+    /**
+     * 図面に編集が残っているターンを読み直す (購読中だけ)。
+     *
+     * 図面の変更のたびに呼ばれるので、会話は読まず、残っている数だけを読む。読んでいる間に頼まれた分は、
+     * 何回でも1回にまとめて読み直す。
+     */
+    async refreshLiveTurns() {
+      this.liveAsked++;
+      if (!this.subscription || this.liveLoading || !this.conversations.length) return;
+      this.liveLoading = true;
+      try {
+        for (let asked = -1; asked !== this.liveAsked; ) {
+          asked = this.liveAsked;
+          const settled = this.liveSettled;
+          const live = await agentApi.liveTurns();
+          if (settled === this.liveSettled) this.applyLiveTurns(live);
+        }
+      } catch {
+        // 読めなければ今の表示のまま (次の変更でまた読む)
+      } finally {
+        this.liveLoading = false;
+      }
+    },
+
+    applyLiveTurns(live: Record<string, number>) {
+      for (const conversation of this.conversations) {
+        for (const message of conversation.messages) {
+          if (message.role !== "assistant" || !message.turn_id) continue;
+          const left = live[message.turn_id] ?? 0;
+          message.live_edits = left;
+          if (left > 0) message.undone = false;
+        }
+      }
     },
 
     async detectCli() {
@@ -862,6 +940,7 @@ export const useChatStore = defineStore("chat", {
 
     async loadConversations() {
       const deletedBefore = this.deletedIds.length;
+      const askedBefore = this.liveAsked;
       const list = await agentApi.listConversations();
       // 一覧を頼んだあとに削除した会話は戻さない
       const gone = this.deletedIds.slice(deletedBefore);
@@ -881,6 +960,8 @@ export const useChatStore = defineStore("chat", {
       for (const id of Object.keys(this.running)) {
         if (!this.conversations.some((c) => c.id === id)) delete this.running[id];
       }
+      // 一覧を頼んだあとに図面が変わっていたら、一覧の数は古いかもしれない
+      if (askedBefore !== this.liveAsked) void this.refreshLiveTurns();
     },
 
     // --- イベントリデューサ -------------------------------------------------
@@ -992,7 +1073,11 @@ export const useChatStore = defineStore("chat", {
               // 正確な件数はloadConversations()の再取得で上書きする。
               turn.applied_undo_depth = { start: 0, end: 1 };
             }
+            turn.live_edits = event.live_edits ?? null;
             turn.undone = false;
+            // ターンが終わる前に頼んだ答えには、このターンの編集が入っていない
+            this.liveSettled++;
+            void this.refreshLiveTurns();
           }
           break;
         }
@@ -1251,15 +1336,27 @@ export const useChatStore = defineStore("chat", {
       if (appliedCommandCount(message) === 0) return;
       await agentApi.undoTurn(conversationId, turnId);
       message.undone = true;
-      // Rust側`record_reverted`と同じ後始末(全部戻したのでrevision範囲も畳む)
-      message.applied_undo_depth = {
-        start: message.applied_undo_depth.start,
-        end: message.applied_undo_depth.start,
-      };
-      message.applied_revisions = {
-        start: message.applied_revisions.start,
-        end: message.applied_revisions.start,
-      };
+      // 範囲は残す (取り消しを図面で元に戻すと、このターンはまた適用済みになる)
+      message.live_edits = 0;
+      this.liveSettled++;
+      // 同じ期間に編集した別の会話のターンも、一緒に戻っていることがある
+      void this.refreshLiveTurns();
+    },
+
+    /**
+     * 開いている会話で「元に戻す」を表示しているターンを巻き戻す。実行前にサーバーの会話状態へ
+     * 再同期する(再取得でターン安定IDも埋まる)。再同期で対象が別のターンに変わったら、利用者が
+     * 選んだターンではないので何もしない。
+     */
+    async undoShownTurn() {
+      const id = this.activeId;
+      // ストリーミング中の再同期は進行中ターンの表示を壊すため不可 (サーバー側もBusyで拒否する)
+      if (!id || this.streaming) return;
+      const shown = this.messages[undoableTurnIndex(this.messages)]?.turn_id;
+      await this.loadConversations();
+      const turnId = this.messages[undoableTurnIndex(this.messages)]?.turn_id;
+      if (this.activeId !== id || !turnId || (shown && turnId !== shown)) return;
+      await this.undoTurn(id, turnId);
     },
 
     setModel(model: string | null) {
