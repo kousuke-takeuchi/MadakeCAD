@@ -442,6 +442,25 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// Opening an old file tells that it was converted and gives the name of the copy the first save keeps; a current file says nothing.
+    /// 古いファイルを開くと、変換したことと、最初の保存で残す写しの名前が分かる。現行の形式のファイルでは何も知らせない。
+    #[test]
+    fn opening_an_old_file_reports_the_conversion() {
+        let dir = temp_dir();
+        let path = dir.join("old.mdkproj");
+        std::fs::write(&path, r#"{"format_version":34,"name":"old","sheets":[]}"#).unwrap();
+        let doc = SharedDoc::new(Engine::new(Project::new("open")));
+        let manager = agent::manager(&doc, 9310);
+        let patch = agent::load_project_with_chat(&doc, &manager, &path).unwrap();
+        let conversion = patch.conversion.expect("古い形式");
+        assert_eq!(conversion.note_kinds.len(), patch.notes.len());
+        assert_eq!(conversion.kept_copy.as_deref(), Some("old.v34.mdkproj.bak"));
+        madake_core::io::save_project(&path, &Project::new("now")).unwrap();
+        assert!(dir.join("old.v34.mdkproj.bak").is_file());
+        assert!(agent::load_project_with_chat(&doc, &manager, &path).unwrap().conversion.is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// A drawing cannot be replaced between writing its file and writing its chat, so the chat of another drawing never lands beside it.
     /// 図面を書いてからその会話を書き終わるまで図面は置き換わらないので、別の図面の会話が隣に書かれることはない。
     #[test]

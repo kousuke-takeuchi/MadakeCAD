@@ -1590,7 +1590,6 @@
     "reportFailed": "Could not create the report",
     "newFailed": "Could not create a new project",
     "imported": "File imported",
-    "converted": "File converted to the current format",
     "importedCounts": "Imported {symbols} symbols, {wires} wires and {labels} labels.",
     "importedSkipped": "{count} kinds were not imported: {items}",
     "importedWarnings": "Note: {items}",
@@ -2399,5 +2398,27 @@
     "duplicatedUnnumbered": "Wire numbers are not assigned.",
     "numberWires": "Number wires...",
     "failed": "The sheet could not be changed"
+  },
+  "conversion": {
+    "title": "Conversion to the new format",
+    "intro": "\"{name}\" is a file in an old format. It was converted to the new format and opened.",
+    "kind": {
+      "needs_check": "Check",
+      "changed": "Changed"
+    },
+    "count": {
+      "needs_check": "{count} to check",
+      "changed": "{count} changed"
+    },
+    "separator": ", ",
+    "unchanged": "The file is not changed until you save. ",
+    "kept": "The first save keeps the original file as \"{name}\".",
+    "later": "You can see this list later in the message list.",
+    "copy": "Copy list",
+    "ok": "OK",
+    "close": "Close",
+    "toastTitle": "The file was converted to the new format.",
+    "toastBody": "Saving writes it in the new format.",
+    "log": "Converted \"{name}\" to the new format and opened it ({summary})."
   }
 }

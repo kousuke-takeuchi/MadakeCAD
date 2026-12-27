@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::conversion::{Note, NoteKind};
+
 use crate::model::Project;
 use crate::Result;
 
@@ -104,6 +106,50 @@ fn save_text_with(path: &Path, text: &str, steps: &[MigrationStep]) -> Result<()
     write_replacing(path, text.as_bytes())
 }
 
+/// 版番号付きで残すファイル。
+struct VersionCopy {
+    /// 置き換える相手の実体。
+    target: std::path::PathBuf,
+    backup: std::path::PathBuf,
+    /// 同じ内容の写しが既にある。
+    kept: bool,
+}
+
+/// `path`を次に保存するときに残す写し。残さないときはNone。
+fn version_copy(path: &Path, steps: &[MigrationStep]) -> Result<Option<VersionCopy>> {
+    if !steps.iter().any(|s| s.changes_meaning) {
+        return Ok(None);
+    }
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let Some(old) = file_version_on_disk(&target)? else { return Ok(None) };
+    if !steps.iter().any(|s| s.to > old && s.changes_meaning) {
+        return Ok(None);
+    }
+    // 読み取り専用のファイルへの保存は書き込み側が断るので、写しも作らない
+    if std::fs::metadata(&target)?.permissions().readonly() {
+        return Ok(None);
+    }
+    let contents = std::fs::read(&target)?;
+    let mut copy = 1;
+    loop {
+        let backup = versioned_backup_path(&target, old, copy);
+        let kept = backup.is_file();
+        if !kept || std::fs::read(&backup)? == contents {
+            return Ok(Some(VersionCopy { target, backup, kept }));
+        }
+        copy += 1;
+    }
+}
+
+/// 開いた直後の画面に出す、古いファイルを残す場所。最初の保存 ([`save_project`]) と同じ名前になる。
+pub fn planned_version_copy(path: &Path) -> Result<Option<std::path::PathBuf>> {
+    planned_version_copy_with(path, MIGRATION_STEPS)
+}
+
+fn planned_version_copy_with(path: &Path, steps: &[MigrationStep]) -> Result<Option<std::path::PathBuf>> {
+    Ok(version_copy(path, steps)?.map(|c| c.backup))
+}
+
 /// 意味の変わる変換 ([`MigrationStep::changes_meaning`]) より前の版のファイルを置き換える前に、
 /// `<名前>.v<版>.mdkproj.bak`として残す。`.bak`は次の保存で上書きされるが、この写しは残り続ける。
 ///
@@ -111,30 +157,10 @@ fn save_text_with(path: &Path, text: &str, steps: &[MigrationStep]) -> Result<()
 /// 同じ内容の写しが既にあれば何もしない。同じ名前で内容の違う写し (前に同じ名前だった別の図面) が
 /// あれば触らずに、番号を足した名前 (`a.v32-2.mdkproj.bak`) で残す。写せなければ保存をやめる。
 fn keep_old_version(path: &Path, steps: &[MigrationStep]) -> Result<()> {
-    if !steps.iter().any(|s| s.changes_meaning) {
+    let Some(VersionCopy { target, backup, kept }) = version_copy(path, steps)? else { return Ok(()) };
+    if kept {
         return Ok(());
     }
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let Some(old) = file_version_on_disk(&target)? else { return Ok(()) };
-    if !steps.iter().any(|s| s.to > old && s.changes_meaning) {
-        return Ok(());
-    }
-    // 読み取り専用のファイルへの保存は書き込み側が断るので、写しも作らない
-    if std::fs::metadata(&target)?.permissions().readonly() {
-        return Ok(());
-    }
-    let contents = std::fs::read(&target)?;
-    let mut copy = 1;
-    let backup = loop {
-        let backup = versioned_backup_path(&target, old, copy);
-        if !backup.is_file() {
-            break backup;
-        }
-        if std::fs::read(&backup)? == contents {
-            return Ok(());
-        }
-        copy += 1;
-    };
     let mut temp = backup.clone().into_os_string();
     temp.push(format!(".{}.tmp", uuid::Uuid::new_v4()));
     let copied = std::fs::copy(&target, &temp).and_then(|_| std::fs::rename(&temp, &backup));
@@ -315,9 +341,9 @@ pub struct MigrationStep {
 }
 
 /// [`MigrationStep::raw`]の型。置き場の無い値は消さずに2番目の引数へ書き出す。
-pub type RawPart = fn(&mut serde_json::Value, &mut Vec<String>) -> Result<()>;
+pub type RawPart = fn(&mut serde_json::Value, &mut Vec<Note>) -> Result<()>;
 /// [`MigrationStep::typed`]の型。
-pub type TypedPart = fn(&mut Project, &mut Vec<String>) -> Result<()>;
+pub type TypedPart = fn(&mut Project, &mut Vec<Note>) -> Result<()>;
 
 /// 項目を足しただけの版 (足りない項目は読み込みの既定値で埋まる)。
 const fn added(to: u32, about: &'static str) -> MigrationStep {
@@ -386,9 +412,9 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの
 /// 線番を印字するようになったシートは知らせる。
-fn wire_number_table(project: &mut Project, notes: &mut Vec<String>) -> Result<()> {
+fn wire_number_table(project: &mut Project, notes: &mut Vec<Note>) -> Result<()> {
     crate::number_table::adopt(project, true);
-    notes.extend(crate::number_table::borrowing_note(project));
+    notes.extend(crate::number_table::borrowing_note(project).map(Note::changed));
     Ok(())
 }
 
@@ -397,6 +423,7 @@ fn wire_number_table(project: &mut Project, notes: &mut Vec<String>) -> Result<(
 pub struct MigrationNote {
     /// 知らせを出した変換の版 ([`MigrationStep::to`])。
     pub step: u32,
+    pub kind: NoteKind,
     pub message: String,
 }
 
@@ -479,12 +506,12 @@ fn run_parts(
     steps: &[MigrationStep],
     from: u32,
     notes: &mut Vec<MigrationNote>,
-    mut part: impl FnMut(&MigrationStep, &mut Vec<String>) -> Result<()>,
+    mut part: impl FnMut(&MigrationStep, &mut Vec<Note>) -> Result<()>,
 ) -> Result<()> {
     for step in steps.iter().filter(|s| s.to > from) {
         let mut messages = Vec::new();
         part(step, &mut messages)?;
-        notes.extend(messages.into_iter().map(|message| MigrationNote { step: step.to, message }));
+        notes.extend(messages.into_iter().map(|n| MigrationNote { step: step.to, kind: n.kind, message: n.message }));
     }
     Ok(())
 }
@@ -544,12 +571,12 @@ mod tests {
                 if let Some(old) = file.as_object_mut().and_then(|o| o.remove("legacy_name")) {
                     file["name"] = old;
                 }
-                notes.push("raw part".into());
+                notes.push(Note::check("raw part"));
                 Ok(())
             }),
             typed: Some(|project, notes| {
                 project.name.push_str(" (migrated)");
-                notes.push("typed part".into());
+                notes.push(Note::changed("typed part"));
                 Ok(())
             }),
         }
@@ -578,6 +605,8 @@ mod tests {
         assert_eq!(loaded.opened_version, FORMAT_VERSION);
         let notes: Vec<(u32, &str)> = loaded.migration_notes.iter().map(|n| (n.step, n.message.as_str())).collect();
         assert_eq!(notes, [(FORMAT_VERSION + 1, "raw part"), (FORMAT_VERSION + 1, "typed part")]);
+        let kinds: Vec<NoteKind> = loaded.migration_notes.iter().map(|n| n.kind).collect();
+        assert_eq!(kinds, [NoteKind::NeedsCheck, NoteKind::Changed]);
     }
 
     /// A file already at the current version runs no conversion and has nothing to report.
@@ -880,6 +909,55 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// The name shown for the copy of the old file is the name the first save really creates, also when an older copy already has the usual name.
+    /// 画面に表示する古いファイルの写しの名前は、最初の保存で実際に作る名前と同じになる。同じ名前の写しがある場合も同じ。
+    #[test]
+    fn the_planned_copy_name_is_the_one_the_first_save_creates() {
+        let dir = save_dir("planned-copy");
+        let path = dir.join("drawing.mdkproj");
+        std::fs::write(&path, old_file_text()).unwrap();
+        std::fs::write(dir.join(format!("drawing.v{FORMAT_VERSION}.mdkproj.bak")), "another drawing").unwrap();
+        let steps = steps_with(test_step(true));
+        let planned = planned_version_copy_with(&path, &steps).unwrap().unwrap();
+        assert_eq!(planned.file_name().unwrap().to_str().unwrap(), format!("drawing.v{FORMAT_VERSION}-2.mdkproj.bak"));
+        save_text_with(&path, "{}", &steps).unwrap();
+        assert_eq!(std::fs::read_to_string(&planned).unwrap(), old_file_text());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// No copy of the old file is announced when the conversion keeps the meaning, so no copy will be made.
+    /// 意味の変わらない変換では写しを作らないので、写しの名前も表示しない。
+    #[test]
+    fn no_copy_is_planned_for_a_conversion_that_keeps_the_meaning() {
+        let dir = save_dir("no-planned-copy");
+        let path = dir.join("drawing.mdkproj");
+        std::fs::write(&path, old_file_text()).unwrap();
+        assert_eq!(planned_version_copy_with(&path, &steps_with(test_step(false))).unwrap(), None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Wire numbers that start printing on unnumbered wires of other sheets are reported as a change, with nothing for the user to enter.
+    /// ほかのシートの線番を線番の無い配線にも印字するようになったことは、「変更」の知らせになる。
+    #[test]
+    fn borrowed_wire_numbers_are_reported_as_a_change() {
+        let mut project = Project::new("p");
+        for (name, number) in [("a", Some("101")), ("b", None)] {
+            let mut sheet = Sheet::new(name, PaperSize::A3, Orientation::Landscape);
+            let points = vec![Point::new(10.0, 10.0), Point::new(30.0, 10.0)];
+            let mut wire: Wire = serde_json::from_value(serde_json::json!({ "id": Uuid::new_v4(), "points": points })).unwrap();
+            wire.net = number.map(str::to_string);
+            let label: NetLabel =
+                serde_json::from_value(serde_json::json!({ "id": Uuid::new_v4(), "at": points[1], "name": "SIG" })).unwrap();
+            for entity in [Entity::Wire(wire), Entity::NetLabel(label)] {
+                sheet.entities.insert(entity.id(), entity);
+            }
+            project.sheets.push(sheet);
+        }
+        let mut notes = Vec::new();
+        wire_number_table(&mut project, &mut notes).unwrap();
+        assert_eq!(notes.iter().map(|n| n.kind).collect::<Vec<_>>(), [NoteKind::Changed], "{notes:?}");
     }
 
     /// Saving over an existing file keeps the previous content next to it as a .bak file.

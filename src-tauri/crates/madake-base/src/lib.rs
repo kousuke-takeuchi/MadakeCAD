@@ -11,6 +11,7 @@ pub mod cable_run;
 pub mod caption;
 pub mod command;
 pub mod conn;
+pub mod conversion;
 pub mod connection;
 pub mod connector;
 mod contact_short;

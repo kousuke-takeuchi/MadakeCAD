@@ -1590,7 +1590,6 @@
     "reportFailed": "Impossible de créer le rapport",
     "newFailed": "Impossible de créer le nouveau projet",
     "imported": "Fichier importé",
-    "converted": "Fichier converti au format actuel",
     "importedCounts": "{symbols} symboles, {wires} fils et {labels} étiquettes importés.",
     "importedSkipped": "{count} types n'ont pas été importés : {items}",
     "importedWarnings": "Remarque : {items}",
@@ -2399,5 +2398,27 @@
     "duplicatedUnnumbered": "Les fils ne sont pas numérotés.",
     "numberWires": "Numéroter les fils...",
     "failed": "La feuille n'a pas pu être modifiée"
+  },
+  "conversion": {
+    "title": "Conversion vers le nouveau format",
+    "intro": "« {name} » est dans un ancien format. Il a été converti au nouveau format et ouvert.",
+    "kind": {
+      "needs_check": "À vérifier",
+      "changed": "Modifié"
+    },
+    "count": {
+      "needs_check": "{count} à vérifier",
+      "changed": "{count} modification(s)"
+    },
+    "separator": ", ",
+    "unchanged": "Le fichier ne change pas avant l'enregistrement. ",
+    "kept": "Au premier enregistrement, le fichier d'origine est conservé sous « {name} ».",
+    "later": "Vous pouvez consulter cette liste plus tard dans la liste des messages.",
+    "copy": "Copier la liste",
+    "ok": "OK",
+    "close": "Fermer",
+    "toastTitle": "Le fichier a été converti au nouveau format.",
+    "toastBody": "L'enregistrement utilise le nouveau format.",
+    "log": "« {name} » a été converti au nouveau format et ouvert ({summary})."
   }
 }

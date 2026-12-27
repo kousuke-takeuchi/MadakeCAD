@@ -1590,7 +1590,6 @@
     "reportFailed": "无法生成报表",
     "newFailed": "无法创建新项目",
     "imported": "已导入文件",
-    "converted": "文件已转换为当前格式",
     "importedCounts": "已导入 {symbols} 个符号、{wires} 条导线、{labels} 个标签。",
     "importedSkipped": "有 {count} 种内容未导入: {items}",
     "importedWarnings": "注意: {items}",
@@ -2399,5 +2398,27 @@
     "duplicatedUnnumbered": "线号未编号。",
     "numberWires": "编线号...",
     "failed": "无法修改图纸"
+  },
+  "conversion": {
+    "title": "转换为新格式",
+    "intro": "“{name}”是旧格式文件。已转换为新格式并打开。",
+    "kind": {
+      "needs_check": "需确认",
+      "changed": "变更"
+    },
+    "count": {
+      "needs_check": "需确认 {count} 项",
+      "changed": "变更 {count} 项"
+    },
+    "separator": "，",
+    "unchanged": "保存之前，原文件不会改变。",
+    "kept": "首次保存时，原文件将保留为“{name}”。",
+    "later": "此列表之后可在“消息列表”中查看。",
+    "copy": "复制列表",
+    "ok": "OK",
+    "close": "关闭",
+    "toastTitle": "已转换为新格式并打开。",
+    "toastBody": "保存时将以新格式保存。",
+    "log": "已将“{name}”转换为新格式并打开（{summary}）。"
   }
 }

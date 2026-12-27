@@ -475,6 +475,9 @@ pub struct Patch {
     /// 添え、画面への配信には入れない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// 古い形式のファイルを新しい形式に変換して開いたときの内訳。`notes`と同じく開いた操作の結果だけに添える。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversion: Option<crate::conversion::Conversion>,
     /// 線番の採番が、付いていた番号を変えたか、選んだシートのほかにも書いたときの内訳。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub renumbered: Option<RenumberReport>,
@@ -699,6 +702,7 @@ impl Engine {
         Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: None,
             ops: vec![PatchOp::ProjectReplaced {
                 project: Project::clone(&self.project),
@@ -731,6 +735,7 @@ impl Engine {
             return Ok(Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                conversion: None,
                 renumbered: None,
                 ops,
             });
@@ -745,6 +750,7 @@ impl Engine {
         Ok(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: self.take_renumber_report(),
             ops,
         })
@@ -765,6 +771,7 @@ impl Engine {
             return Ok(Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                conversion: None,
                 renumbered: None,
                 ops: Vec::new(),
             });
@@ -783,6 +790,7 @@ impl Engine {
         Ok(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: self.take_renumber_report(),
             ops,
         })
@@ -868,6 +876,7 @@ impl Engine {
                 patch: Patch {
                     revision: self.revision,
                     notes: Vec::new(),
+                    conversion: None,
                     renumbered: None,
                     ops,
                 },
@@ -885,6 +894,7 @@ impl Engine {
             patch: Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                conversion: None,
                 renumbered: None,
                 ops,
             },
@@ -936,6 +946,7 @@ impl Engine {
         Ok(Some(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: None,
             ops,
         }))
@@ -964,6 +975,7 @@ impl Engine {
         Ok(Some(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: None,
             ops,
         }))

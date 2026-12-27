@@ -1590,7 +1590,6 @@
     "reportFailed": "帳票を作成できませんでした",
     "newFailed": "新しいプロジェクトを作成できませんでした",
     "imported": "ファイルを読み込みました",
-    "converted": "ファイルを現在の形式に変換しました",
     "importedCounts": "シンボル {symbols} 個、配線 {wires} 本、ラベル {labels} 個を読み込みました。",
     "importedSkipped": "読み込まなかった種類が {count} 件あります: {items}",
     "importedWarnings": "注意: {items}",
@@ -2399,5 +2398,27 @@
     "duplicatedUnnumbered": "線番は未採番です。",
     "numberWires": "線番を採番...",
     "failed": "シートを変更できませんでした"
+  },
+  "conversion": {
+    "title": "新しい形式への変換",
+    "intro": "「{name}」は旧形式のファイルです。新しい形式に変換して開きました。",
+    "kind": {
+      "needs_check": "要確認",
+      "changed": "変更"
+    },
+    "count": {
+      "needs_check": "要確認 {count} 件",
+      "changed": "変更 {count} 件"
+    },
+    "separator": "、",
+    "unchanged": "保存するまで、元のファイルは変わりません。",
+    "kept": "最初の保存で、元のファイルを「{name}」に残します。",
+    "later": "この一覧は、後から「メッセージの一覧」で確認できます。",
+    "copy": "一覧をコピー",
+    "ok": "OK",
+    "close": "閉じる",
+    "toastTitle": "新しい形式に変換して開きました。",
+    "toastBody": "保存すると、新しい形式で保存します。",
+    "log": "「{name}」を新しい形式に変換して開きました ({summary})。"
   }
 }

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6115仕様項目**。
+全6領域・**6123仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -673,6 +673,9 @@
 - リンクを通して保存すると、古い版の写しは実体のファイルの隣に残り、リンクはリンクのまま残る。 <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - 形式19のプロジェクトファイルはこのビルドで開け、現行の形式になる。改訂や表題欄のデータは失われない。 <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - .mdkprojへ保存して読み直したプロジェクトは、全エンティティを含めて同一である。 <sub>`project_file_roundtrip`</sub>
+- 画面に表示する古いファイルの写しの名前は、最初の保存で実際に作る名前と同じになる。同じ名前の写しがある場合も同じ。 <sub>`the_planned_copy_name_is_the_one_the_first_save_creates`</sub>
+- 意味の変わらない変換では写しを作らないので、写しの名前も表示しない。 <sub>`no_copy_is_planned_for_a_conversion_that_keeps_the_meaning`</sub>
+- ほかのシートの線番を線番の無い配線にも印字するようになったことは、「変更」の知らせになる。 <sub>`borrowed_wire_numbers_are_reported_as_a_change`</sub>
 - 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。 <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
 - 2段階の保存 (先にファイルの文字列を作り、後で書き込む) は通常の保存と同じファイルを書き、1つ前の内容を .bak ファイルとして残す。 <sub>`saving_prepared_text_writes_the_same_file_as_a_normal_save`</sub>
 - 2段階の保存で作った文字列はその時点の写しで、作った後の編集は保存したファイルに入らない。 <sub>`prepared_text_does_not_follow_later_edits`</sub>
@@ -5120,6 +5123,13 @@
 - すべて削除は、削除する件数を表示して確認する <sub>`chat delete confirmation`</sub>
 - 応答中の会話があるすべて削除は、その件数を残すと知らせる <sub>`chat delete confirmation`</sub>
 
+### conversionDialog
+
+- 件数、要確認を先にした一覧、古いファイルを残す名前を表示する <sub>`conversion dialog`</sub>
+- 変更だけのときは変更の件数だけを表示し、写しを作らないときは写しの説明を表示しない <sub>`conversion dialog`</sub>
+- 「一覧をコピー」は、区分と内容をタブで区切って1行ずつコピーする <sub>`conversion dialog`</sub>
+- 「OK」で閉じると、もう表示しない <sub>`conversion dialog`</sub>
+
 ### deadControls
 
 - プロジェクトマネージャーのツールバーは「シートを追加」と「プロジェクトを開く」だけを表示する <sub>`controls without a function`</sub>
@@ -5573,7 +5583,8 @@
 - 読み込みの結果は、件数の情報と、読み込まなかった種類と注意の警告を1行ずつ一覧に残し、トーストの行は重ねない <sub>`file menu: 新規と開く`</sub>
 - .dxfを選ぶとDXF図面として読み込み、件数と警告をログに出す <sub>`file menu: 新規と開く`</sub>
 - 「読み込み」ボタンは選んだ形式のフィルタだけで開くダイアログを出し、未保存の編集があれば先に確認する <sub>`file menu: 新規と開く`</sub>
-- 古い形式の図面を開いて端子番号が変わったときは、閉じるまで残る警告で知らせ、メッセージの一覧にも残す <sub>`file menu: 新規と開く`</sub>
+- 古い形式の図面を開くと、変換の一覧を表示し、同じ内容をメッセージの一覧にも残す <sub>`file menu: 新規と開く`</sub>
+- 変換して一覧に表示する項目がないときは、ダイアログを出さず、情報の通知だけを表示する <sub>`file menu: 新規と開く`</sub>
 - 最近使ったファイルはダイアログ無しで開く <sub>`file menu: 新規と開く`</sub>
 - 無くなっていた最近使ったファイルは一覧から外し、理由をログに出す <sub>`file menu: 新規と開く`</sub>
 - 一時的に開けなかっただけ (権限・共有ドライブ未マウント) のファイルは一覧に残す <sub>`file menu: 新規と開く`</sub>

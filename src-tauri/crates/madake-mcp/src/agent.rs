@@ -266,7 +266,16 @@ pub fn load_project_with_chat(
     // 読む前に取る。同じファイルへの保存が途中なら、書き終わった内容を読む
     let files = doc.lock_files();
     let loaded = madake_core::io::load_project_with_notes(path).map_err(|e| e.to_string())?;
+    let converted = loaded.opened_version < loaded.project.format_version;
     let mut patch = replace_with_chat(doc, &files, agent, loaded.project, DocumentSource::Opened(path));
+    if converted {
+        // 写しの名前が分からなくても開く (読めないファイルは保存のときに理由を出す)
+        let kept_copy = madake_core::io::planned_version_copy(path).ok().flatten();
+        patch.conversion = Some(madake_core::conversion::Conversion {
+            note_kinds: loaded.migration_notes.iter().map(|n| n.kind).collect(),
+            kept_copy: kept_copy.and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())),
+        });
+    }
     patch.notes = loaded.migration_notes.into_iter().map(|n| n.message).collect();
     Ok(patch)
 }

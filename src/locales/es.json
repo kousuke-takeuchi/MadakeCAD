@@ -1590,7 +1590,6 @@
     "reportFailed": "No se pudo crear el informe",
     "newFailed": "No se pudo crear el proyecto nuevo",
     "imported": "Archivo importado",
-    "converted": "Archivo convertido al formato actual",
     "importedCounts": "Se importaron {symbols} símbolos, {wires} cables y {labels} etiquetas.",
     "importedSkipped": "{count} tipos no se importaron: {items}",
     "importedWarnings": "Nota: {items}",
@@ -2399,5 +2398,27 @@
     "duplicatedUnnumbered": "Los cables no están numerados.",
     "numberWires": "Numerar cables...",
     "failed": "No se pudo modificar la hoja"
+  },
+  "conversion": {
+    "title": "Conversión al nuevo formato",
+    "intro": "«{name}» tiene un formato antiguo. Se ha convertido al nuevo formato y se ha abierto.",
+    "kind": {
+      "needs_check": "Revisar",
+      "changed": "Cambio"
+    },
+    "count": {
+      "needs_check": "{count} por revisar",
+      "changed": "{count} cambios"
+    },
+    "separator": ", ",
+    "unchanged": "El archivo no cambia hasta que guarde. ",
+    "kept": "Al guardar por primera vez, el archivo original se conserva como «{name}».",
+    "later": "Puede consultar esta lista más tarde en la lista de mensajes.",
+    "copy": "Copiar lista",
+    "ok": "OK",
+    "close": "Cerrar",
+    "toastTitle": "El archivo se ha convertido al nuevo formato.",
+    "toastBody": "Al guardar se escribe en el nuevo formato.",
+    "log": "«{name}» se ha convertido al nuevo formato y se ha abierto ({summary})."
   }
 }

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6115 specification clauses** across 6 areas.
+**6123 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -673,6 +673,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Saving through a link keeps the copy of the old version next to the real file, and the link stays a link. <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - A version 19 project file opens in this build and becomes the current version, with no revision or title block data lost. <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - A project saved to .mdkproj and loaded back is identical, including all entities. <sub>`project_file_roundtrip`</sub>
+- The name shown for the copy of the old file is the name the first save really creates, also when an older copy already has the usual name. <sub>`the_planned_copy_name_is_the_one_the_first_save_creates`</sub>
+- No copy of the old file is announced when the conversion keeps the meaning, so no copy will be made. <sub>`no_copy_is_planned_for_a_conversion_that_keeps_the_meaning`</sub>
+- Wire numbers that start printing on unnumbered wires of other sheets are reported as a change, with nothing for the user to enter. <sub>`borrowed_wire_numbers_are_reported_as_a_change`</sub>
 - Saving over an existing file keeps the previous content next to it as a .bak file. <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
 - Saving in two steps (make the file text first, write it later) writes the same file as a normal save and keeps the previous content as a .bak file. <sub>`saving_prepared_text_writes_the_same_file_as_a_normal_save`</sub>
 - The text made for a two-step save is a snapshot: edits made after it was taken are not in the saved file. <sub>`prepared_text_does_not_follow_later_edits`</sub>
@@ -5120,6 +5123,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows how many conversations a delete-all removes <sub>`chat delete confirmation`</sub>
 - says which conversations a delete-all keeps <sub>`chat delete confirmation`</sub>
 
+### conversionDialog
+
+- counts the notes, lists what needs checking first and names the kept copy <sub>`conversion dialog`</sub>
+- shows only the change count and no copy sentence when no copy is made <sub>`conversion dialog`</sub>
+- copies one line per note with its kind <sub>`conversion dialog`</sub>
+- is gone once closed <sub>`conversion dialog`</sub>
+
 ### deadControls
 
 - shows only add sheet and open in the project manager toolbar <sub>`controls without a function`</sub>
@@ -5573,7 +5583,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lists an import as one summary row plus one warning row per kind of problem <sub>`file menu: 新規と開く`</sub>
 - choosing a .dxf imports it as a DXF drawing and logs the counts and warnings <sub>`file menu: 新規と開く`</sub>
 - the import buttons open the dialog with that format's filter only and confirm unsaved changes first <sub>`file menu: 新規と開く`</sub>
-- tells what the conversion of an older drawing changed, in a warning that stays until it is closed <sub>`file menu: 新規と開く`</sub>
+- shows the conversion list after opening an older drawing and keeps it in the message list <sub>`file menu: 新規と開く`</sub>
+- only shows a notice when the conversion has nothing to list <sub>`file menu: 新規と開く`</sub>
 - a recent file opens without a dialog <sub>`file menu: 新規と開く`</sub>
 - a recent file that no longer exists is dropped from the list with the reason logged <sub>`file menu: 新規と開く`</sub>
 - a recent file that failed for a temporary reason stays in the list <sub>`file menu: 新規と開く`</sub>

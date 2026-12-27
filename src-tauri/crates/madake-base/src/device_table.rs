@@ -772,7 +772,7 @@ fn original_device(table: &Table, tag: &str, copy: Loc) -> Option<DeviceId> {
 }
 
 /// 版を上げるときの変換 ([`crate::io::MIGRATION_STEPS`])。参照記号から機器表を作る。
-pub(crate) fn migrate(project: &mut Project, _notes: &mut Vec<String>) -> Result<()> {
+pub(crate) fn migrate(project: &mut Project, _notes: &mut Vec<crate::conversion::Note>) -> Result<()> {
     let mut table = Table::new(project, Defs::new(true), &BTreeSet::new());
     attach_unlinked(&mut table);
     let touched: Vec<DeviceId> = table.before.keys().copied().collect();
@@ -784,7 +784,7 @@ pub(crate) fn migrate(project: &mut Project, _notes: &mut Vec<String>) -> Result
 /// 版を上げるときの変換: 接点に端子番号を割り当て、印字する番号が変わったリレーを`notes`へ書く。
 ///
 /// 知らせに挙げる参照記号は[`NOTED_RELAYS`]個までで、残りは数で書く。
-pub(crate) fn migrate_functions(project: &mut Project, notes: &mut Vec<String>) -> Result<()> {
+pub(crate) fn migrate_functions(project: &mut Project, notes: &mut Vec<crate::conversion::Note>) -> Result<()> {
     let mut table = Table::new(project, Defs::new(true), &BTreeSet::new());
     let devices: Vec<DeviceId> = table.occupants.keys().copied().collect();
     devices.into_iter().for_each(|id| table.sync_functions(id));
@@ -821,16 +821,16 @@ pub(crate) fn migrate_functions(project: &mut Project, notes: &mut Vec<String>) 
         }
     };
     if let Some((reference, (raw, label))) = changed.first_key_value() {
-        notes.push(format!(
+        notes.push(crate::conversion::Note::check(format!(
             "接点構成から端子番号を割り当てたリレー: {}。電線リスト、端子台の帳票、盤内配線図、書き出したファイルでは、接点の番号が接点表と同じ端子番号に変わります (例: {reference}:{raw} は {reference}:{label})。部品の端子番号と異なる場合があるため、部品の仕様書で確認してください",
             listed(changed.keys().collect())
-        ));
+        )));
     }
     if !beyond.is_empty() {
-        notes.push(format!(
+        notes.push(crate::conversion::Note::check(format!(
             "接点構成の数を超えた接点があるリレー: {}。超えた接点には端子番号を割り当てず、接点表に「—」と表示します",
             listed(beyond.iter().collect())
-        ));
+        )));
     }
     Ok(())
 }

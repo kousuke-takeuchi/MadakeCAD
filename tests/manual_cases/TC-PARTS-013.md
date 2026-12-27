@@ -13,7 +13,7 @@ howto: how-to/parts/contact-terminals
 ## Step
 ［ホーム］タブの［開く...］から `relay.mdkproj` を開く
 ## Expect
-「ファイルを現在の形式に変換しました」という通知が表示され、K1 の番号の変更が示される
+［新しい形式への変換］の画面が表示され、［要確認］の項目に K1 の番号の変更が示される。［OK］で閉じる
 
 ## Step
 図面を保存し、フォルダを確認する
@@ -23,4 +23,4 @@ howto: how-to/parts/contact-terminals
 ## Step
 保存した図面を開き直す
 ## Expect
-変換の通知は表示されない
+［新しい形式への変換］の画面は表示されない

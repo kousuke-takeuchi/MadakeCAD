@@ -267,6 +267,12 @@ Every stage leaves the application usable and all tests passing.
 
 Stages 1, 2 and 3 touch different files (`io.rs`; `command.rs`; manifests and `lib.rs`) and can run in parallel. Stage 3 should merge at a quiet moment because it moves files that every other branch touches.
 
+As built (2026-12-27, screen 37): stage 1 reports what a step did as `Patch.notes` (texts, unchanged for the CLI and
+the Link API) plus `Patch.conversion`, which gives each note a kind (`needs_check`, `changed`) and the name of the
+versioned copy the first save will keep. Borrowed wire numbers are `changed`; relay terminal numbers are
+`needs_check`, because the note asks for a check against the part. Sheet names are trimmed, and empty or used names
+are refused by the engine; undo and redo restore old names as they were.
+
 ## Test plan
 
 Each test carries the two-line English and Japanese specification sentence the project requires.
