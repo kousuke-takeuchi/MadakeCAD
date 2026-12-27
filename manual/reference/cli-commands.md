@@ -314,9 +314,21 @@ madake renumber --mode append --start 1
 | 出力 | 線番を書いた配線の本数。変更がない場合はその旨 |
 | 終了コード | 0、1、2 |
 
+## wire-numbering
+
+線番の書式を表示、変更します。指定がない場合は表示だけです。元に戻すことができます。
+
+```bash
+madake wire-numbering
+madake wire-numbering --preset per-connection
+madake wire-numbering --scope net --through-terminal change
+```
+
+指定できる値は{doc}`/how-to/automation/cli-renumber`を参照してください。
+
 ## wire-numbers
 
-線番の一覧（線番、状態、配線の本数）を表示します。
+線番の一覧（線番、状態、配線の本数）を表示します。接続ごとの番号は、接続の件数も表示します。
 
 ```bash
 madake wire-numbers

@@ -401,7 +401,9 @@ fn fixture() -> PathBuf {
 fn an_older_drawing_keeps_every_cable() {
     let old: Value = serde_json::from_str(&std::fs::read_to_string(fixture()).unwrap()).unwrap();
     let project = load_project(&fixture()).unwrap();
-    assert_eq!((project.format_version, FORMAT_VERSION), (FORMAT_VERSION, CABLE_DEVICE_FORMAT));
+    assert_eq!(project.format_version, FORMAT_VERSION);
+    // 後の形式の追加があっても、このファイルはケーブルのデバイス化を通る
+    assert!(FORMAT_VERSION >= CABLE_DEVICE_FORMAT);
     let new: Value = serde_json::from_str(&project_text(&project).unwrap()).unwrap();
     for (i, sheet) in old["sheets"].as_array().unwrap().iter().enumerate() {
         for (key, entity) in sheet["entities"].as_object().unwrap().iter().filter(|e| e.1["kind"] != "symbol") {

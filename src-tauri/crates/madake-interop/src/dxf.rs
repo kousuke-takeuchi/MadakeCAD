@@ -1336,11 +1336,8 @@ fn write_dxf(
         }
     }
     // 線番。シートが線番を描かない設定なら出さない (SVG・画面と同じ)
-    let numbers = if sheet.hide_wire_numbers { Vec::new() } else { madake_base::svg::wires_by_number(sheet, symbols) };
-    for (no, wire_ids) in numbers {
-        let Some((a, b)) = madake_base::svg::longest_segment(sheet, &wire_ids) else {
-            continue;
-        };
+    let numbers = if sheet.hide_wire_numbers { Vec::new() } else { madake_base::svg::number_segments(sheet, symbols) };
+    for (no, a, b) in numbers {
         let mid = madake_base::svg::midpoint(&a, &b);
         if (b.x - a.x).abs() >= (b.y - a.y).abs() {
             w.text(

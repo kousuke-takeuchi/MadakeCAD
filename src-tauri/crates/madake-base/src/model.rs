@@ -106,7 +106,9 @@ pub type SheetId = Uuid;
 /// - v42: ネットの接続順 ([`Project::net_sequences`])。指定がなければ書かない
 /// - v43: ケーブルをデバイスとして持つ ([`crate::cable_device`])。図の[`Cable::device`]、芯の表、ドレイン線。
 ///   古いビルドは版番号で断る
-pub const FORMAT_VERSION: u32 = crate::cable_content::CABLE_DEVICE_FORMAT;
+/// - v44: 接続ごとの線番 ([`crate::connection_content::ConnectionData::number`])、線番の書式の単位・端子台の扱い・
+///   電位名。内容は変えない。古いビルドは指定を捨てるので、版番号で断る
+pub const FORMAT_VERSION: u32 = crate::numbering_rule::NUMBER_POTENTIAL_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
@@ -439,6 +441,17 @@ pub enum SheetKind {
     Panel,
 }
 
+/// 図面に描く、接続の番号1件 (配線が番号を指していない接続だけ)。
+#[derive(Debug, Clone, PartialEq)]
+pub struct NumberPlacement {
+    pub sheet_id: SheetId,
+    pub text: String,
+    /// 番号を描く配線と、その線分。
+    pub wire_id: EntityId,
+    pub a: Point,
+    pub b: Point,
+}
+
 /// 図面シート1枚。JIS図枠・表題欄・改訂欄を持つ。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Sheet {
@@ -489,6 +502,9 @@ pub struct Sheet {
     /// 線番を配線ごとに描く。線番の書式 ([`Project::wire_numbering`]) を、印刷する写しへ移した値。
     #[serde(skip)]
     pub every_wire_number: bool,
+    /// 接続ごとの線番の位置 (`connection_number::placements`)。印刷する写しへ移した値。
+    #[serde(skip)]
+    pub connection_numbers: Vec<NumberPlacement>,
     /// タグ付きネットラベルの行き先の書き方。既定はゾーン住所を旗の外へ小さく書く (従来どおり)。
     #[serde(default, skip_serializing_if = "XrefStyle::is_default")]
     pub xref_style: XrefStyle,
@@ -542,6 +558,7 @@ impl Sheet {
             vivid_wire_colors: false,
             hide_wire_numbers: false,
             every_wire_number: false,
+            connection_numbers: Vec::new(),
             xref_style: XrefStyle::Zone,
             frame_template: None,
             variant_of: None,

@@ -55,7 +55,9 @@ impl SharedDoc {
         let id = sheet_of(&snapshot.project, sheet_id)?.id;
         self.derived(snapshot, Key::Netlist(id), |project| {
             let sheet = sheet_of(project, Some(id))?;
-            Ok((madake_core::device_function::named_netlist(project, sheet), true))
+            let mut nets = madake_core::device_function::named_netlist(project, sheet);
+            madake_core::potential::annotate_nets(project, sheet.id, &mut nets);
+            Ok((nets, true))
         })
     }
 

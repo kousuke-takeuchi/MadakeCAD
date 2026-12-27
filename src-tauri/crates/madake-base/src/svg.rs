@@ -1379,6 +1379,15 @@ pub fn wires_by_number<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Vec<(&'a 
     groups.into_iter().flat_map(|(no, ids)| ids.into_iter().map(move |id| (no, vec![id]))).collect()
 }
 
+/// 線番を描く線分と文字: [`wires_by_number`] の1件ごとの代表線分と、接続ごとの線番の線分。
+#[doc(hidden)]
+pub fn number_segments<'a>(sheet: &'a Sheet, symbols: &[SymbolDef]) -> Vec<(&'a str, Point, Point)> {
+    let wires = wires_by_number(sheet, symbols)
+        .into_iter()
+        .filter_map(|(no, ids)| longest_segment(sheet, &ids).map(|(a, b)| (no, a, b)));
+    wires.chain(sheet.connection_numbers.iter().map(|p| (p.text.as_str(), p.a, p.b))).collect()
+}
+
 /// [`wires_by_number`] の、渡りを除いたネットを調べ終えているときの版。
 pub(crate) fn group_by_number<'a>(
     sheet: &'a Sheet,
@@ -1407,10 +1416,7 @@ fn render_wire_numbers(out: &mut String, sheet: &Sheet, symbols: &[SymbolDef]) {
     // 文字も配線からの逃がしも、シートの注記文字高 (G20) に合わせて一緒に伸縮する
     let scale = sheet.annotation_scale();
     let (font, gap) = (WIRE_NO_FONT * scale, WIRE_NO_GAP * scale);
-    for (no, wire_ids) in wires_by_number(sheet, symbols) {
-        let Some((a, b)) = longest_segment(sheet, &wire_ids) else {
-            continue;
-        };
+    for (no, a, b) in number_segments(sheet, symbols) {
         let mid = midpoint(&a, &b);
         if (b.x - a.x).abs() >= (b.y - a.y).abs() {
             text_family_el(out, mid.x, mid.y - gap, font, "#000", "middle", "monospace", no);

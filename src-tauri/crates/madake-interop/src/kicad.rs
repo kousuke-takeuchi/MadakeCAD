@@ -976,6 +976,10 @@ fn write_kicad_sch(
             .filter(|net| net.label.is_some())
             .flat_map(|net| net.wire_ids)
             .collect();
+    // KiCadの線番はネットの名前になるので、1つのネットに複数ある接続ごとの線番は出さない
+    if !sheet.connection_numbers.is_empty() {
+        report.skip("connection_number", sheet.connection_numbers.len(), "接続ごとの線番は、KiCadではネットの名前になるので書き出さない");
+    }
     for (no, mut wire_ids) in madake_base::svg::wires_by_number(real, symbols) {
         wire_ids.retain(|id| !labelled.contains(id));
         let Some((a, b)) = madake_base::svg::longest_segment(sheet, &wire_ids) else { continue };

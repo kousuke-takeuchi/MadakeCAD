@@ -1,12 +1,13 @@
 //! 線番の画面が問い合わせる値: 配線の番号の状況と、採番の対象の状態ごとの件数。図面は変えない。
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::connection_number::{self, per_connection};
 use crate::model::{Entity, EntityId, Project, SheetId, Wire};
-use crate::numbering_rule::{NumberingRule, Scope};
+use crate::numbering_rule::{NumberingRule, NumberingScope, Scope};
 use crate::wire_no::{changes_of, plan_renumber, preview_format, Plan, RenumberMode, Unit};
 use crate::wire_number::{WireNumberEntry, WireNumberState};
 
@@ -40,7 +41,11 @@ pub fn preview_numbering(project: &Project, rule: &NumberingRule) -> Vec<Preview
     if rule.validate().is_err() {
         return Vec::new();
     }
-    preview_format(project, rule, 5).into_iter().map(|(sheet, zone, number)| PreviewRow { sheet, zone, number }).collect()
+    let rows = match rule.scope {
+        NumberingScope::Net => preview_format(project, rule, 5),
+        NumberingScope::Connection => connection_number::preview(project, rule, 5),
+    };
+    rows.into_iter().map(|(sheet, zone, number)| PreviewRow { sheet, zone, number }).collect()
 }
 
 /// 採番の対象にあるネットの、状態ごとの件数。
@@ -52,6 +57,17 @@ pub struct NumberCounts {
     pub issued: usize,
     /// 「未採番のみ」の採番で変わる線番がある。
     pub changes: bool,
+}
+
+impl NumberCounts {
+    fn add(&mut self, state: Option<WireNumberState>) {
+        match state {
+            Some(WireNumberState::Auto) => self.auto += 1,
+            Some(WireNumberState::Manual) => self.manual += 1,
+            Some(WireNumberState::Issued) => self.issued += 1,
+            None => self.unnumbered += 1,
+        }
+    }
 }
 
 fn wire<'a>(project: &'a Project, key: (SheetId, EntityId)) -> Option<&'a Wire> {
@@ -104,6 +120,9 @@ impl NumberNets {
 /// 配線 `wire_id` の線番の状況。`text` は入力中の番号 (空なら重複を調べない)。配線でなければ None。
 pub fn wire_number_info(project: &Project, wire_id: EntityId, text: &str) -> Option<WireNumberInfo> {
     let sheet = project.sheets.iter().find(|s| matches!(s.entities.get(&wire_id), Some(Entity::Wire(_))))?;
+    if per_connection(project, Some(sheet.id)) {
+        return connection_info(project, wire_id, text.trim());
+    }
     let nets = NumberNets::of(project, Some(sheet.id));
     let own = *nets.of_wire.get(&(sheet.id, wire_id))?;
     let unit = &nets.units[own];
@@ -124,18 +143,66 @@ pub fn wire_number_info(project: &Project, wire_id: EntityId, text: &str) -> Opt
     })
 }
 
+/// 接続ごとの書式の状況。配線を通る接続の番号を、1つの番号を「1本の配線」と同じように扱う。
+fn connection_info(project: &Project, wire_id: EntityId, text: &str) -> Option<WireNumberInfo> {
+    let holders = connection_number::holders(project);
+    let alone = !holders.iter().any(|h| h.own_wires.iter().any(|w| w.1 == wire_id));
+    let own: Vec<usize> = (0..holders.len())
+        .filter(|&n| {
+            let list = if alone { &holders[n].wires } else { &holders[n].own_wires };
+            list.iter().any(|w| w.1 == wire_id)
+        })
+        .collect();
+    let first = &holders[*own.first()?];
+    let numbers: Vec<WireNumberEntry> = own
+        .iter()
+        .filter_map(|&n| holders[n].entry.as_ref())
+        .map(|e| (e.rank(), e.clone()))
+        .collect::<BTreeMap<_, _>>()
+        .into_values()
+        .collect();
+    let everywhere = project.wire_numbering.unique_in == Scope::Project;
+    let sheets: BTreeSet<SheetId> = own.iter().flat_map(|&n| holders[n].sheets.iter().copied()).collect();
+    let near = |n: usize| everywhere || holders[n].sheets.iter().any(|s| sheets.contains(s));
+    // 同じ文字の、別の番号を持つもの
+    let others = |wanted: &str| {
+        (0..holders.len())
+            .filter(|n| !own.contains(n) && near(*n))
+            .filter_map(|n| holders[n].entry.as_ref())
+            .filter(|e| e.text == wanted && numbers.iter().all(|mine| mine.id != e.id))
+            .map(|e| e.id)
+            .collect::<BTreeSet<_>>()
+            .len()
+    };
+    Some(WireNumberInfo {
+        shared_nets: numbers.first().map_or(0, |e| others(&e.text) + 1),
+        duplicate: !text.is_empty() && numbers.iter().all(|e| e.text != text) && others(text) > 0,
+        net_wires: own.iter().flat_map(|&n| holders[n].wires.iter()).collect::<BTreeSet<_>>().len(),
+        supply_name: first.supply_name.clone(),
+        numbers,
+    })
+}
+
 /// 採番の対象 (`sheet_id` のシート、`wires` があればその配線のネット) の、状態ごとの件数。
 pub fn number_counts(project: &Project, sheet_id: Option<SheetId>, wires: &[EntityId]) -> NumberCounts {
-    let nets = NumberNets::of(project, sheet_id);
     let picked: HashSet<EntityId> = wires.iter().copied().collect();
     let mut out = NumberCounts::default();
-    for unit in nets.units.iter().filter(|u| !u.supply && u.targeted(sheet_id, &picked)) {
-        match entries(project, &unit.wires).first().map(|e| e.state) {
-            Some(WireNumberState::Auto) => out.auto += 1,
-            Some(WireNumberState::Manual) => out.manual += 1,
-            Some(WireNumberState::Issued) => out.issued += 1,
-            None => out.unnumbered += 1,
+    if per_connection(project, sheet_id) {
+        let holders = connection_number::holders(project);
+        let targeted = |h: &&connection_number::Holder| {
+            h.supply_name.is_none()
+                && sheet_id.is_none_or(|s| h.sheets.contains(&s))
+                && (picked.is_empty() || h.wires.iter().any(|w| picked.contains(&w.1)))
+        };
+        for holder in holders.iter().filter(targeted) {
+            out.add(holder.entry.as_ref().map(|e| e.state));
         }
+        out.changes = out.unnumbered > 0 || connection_number::changes(project, sheet_id, wires, RenumberMode::Append);
+        return out;
+    }
+    let nets = NumberNets::of(project, sheet_id);
+    for unit in nets.units.iter().filter(|u| !u.supply && u.targeted(sheet_id, &picked)) {
+        out.add(entries(project, &unit.wires).first().map(|e| e.state));
     }
     out.changes = out.unnumbered > 0 || {
         let plan = plan_renumber(project, sheet_id, wires, RenumberMode::Append, 1, &BTreeSet::new());

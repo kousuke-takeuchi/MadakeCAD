@@ -627,6 +627,24 @@ pub struct NumberChange {
 }
 
 impl RenumberReport {
+    /// 接続ごとの採番で変わった番号の組を足す。
+    fn changes(&mut self, changed: Vec<(String, String)>) {
+        for (old, new) in changed {
+            let change = NumberChange { old, new };
+            if !self.changed.contains(&change) {
+                self.changed.push(change);
+            }
+        }
+        self.sort();
+    }
+
+    fn sort(&mut self) {
+        self.changed.sort_by(|a, b| {
+            let order = crate::netlist::wire_no_order;
+            order(&a.old, &b.old).then_with(|| order(&a.new, &b.new))
+        });
+    }
+
     /// `plan` をまだ書いていない図面から作る。
     fn add(&mut self, project: &Project, target: Option<SheetId>, plan: &[(SheetId, Vec<WireNumber>)]) {
         for (id, numbers) in plan {
@@ -648,10 +666,7 @@ impl RenumberReport {
                 self.other_sheets.push(sheet.name.clone());
             }
         }
-        self.changed.sort_by(|a, b| {
-            let order = crate::netlist::wire_no_order;
-            order(&a.old, &b.old).then_with(|| order(&a.new, &b.new))
-        });
+        self.sort();
     }
 }
 
@@ -2168,6 +2183,14 @@ impl Engine {
                     let state = crate::wire_number::WireNumberState::Manual;
                     self.reconcile_wire_numbers(&written, state, Default::default(), &mut ops, &mut inverse);
                 }
+                if crate::connection_number::per_connection(&self.project, *sheet_id) {
+                    let (o, inv, changed) =
+                        crate::connection_number::renumber(&mut self.project, *sheet_id, wires, *mode, *start, &fixed);
+                    self.renumber_report.changes(changed);
+                    ops.extend(o);
+                    inverse.splice(0..0, inv);
+                    return Ok((ops, inverse));
+                }
                 // プレビュー (`wire_no::preview_renumber`) と同じ計画を書き込む
                 let plan = crate::wire_no::plan_renumber(&self.project, *sheet_id, wires, *mode, *start, &fixed);
                 self.renumber_report.add(&self.project, *sheet_id, &plan);
@@ -2192,6 +2215,8 @@ impl Engine {
                     return Ok((Vec::new(), Vec::new()));
                 }
                 let old = std::mem::replace(&mut self.project.wire_numbering, rule.clone());
+                // ネットの分け方が書式で変わる
+                self.nets = Default::default();
                 Ok((
                     vec![PatchOp::WireNumberingChanged { rule: rule.clone() }],
                     vec![Command::SetWireNumbering { rule: old }],
@@ -2212,6 +2237,15 @@ impl Engine {
                 Ok(crate::number_table::set_numbers_of_nets(&mut self.project, &mut self.nets, *sheet_id, numbers))
             }
             Command::SetWireNumber { anchors, text, state, allow_duplicate, change_issued } => {
+                if !self.restoring && crate::connection_number::per_connection(&self.project, None) {
+                    let done = crate::connection_number::set_number(
+                        &mut self.project, anchors, text, *state, *allow_duplicate, *change_issued,
+                    )?;
+                    if let Some(done) = done {
+                        self.nets.forget_numbers();
+                        return Ok(done);
+                    }
+                }
                 let allowed = crate::number_table::Allowed { duplicate: *allow_duplicate, issued: *change_issued };
                 crate::number_table::set_number(&mut self.project, &mut self.nets, anchors, text, *state, allowed)
             }

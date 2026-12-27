@@ -11,9 +11,10 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::numbering_rule::{Scope, Show};
+use crate::numbering_rule::{Scope, Show, ThroughTerminal};
 use crate::cable_cross::CrossCores;
 use crate::command::{Command, PatchOp};
+use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, Wire};
 use crate::netlist::{
     extract_wire_nets_without_jumpers, join_sheets, merge_by_name, sheet_netlist,
@@ -56,7 +57,7 @@ fn all_wires(project: &Project) -> impl Iterator<Item = (WireKey, &Wire)> {
     })
 }
 
-fn next_seq(project: &Project) -> u64 {
+pub(crate) fn next_seq(project: &Project) -> u64 {
     project.wire_numbers.values().map(|e| e.seq).max().map_or(1, |n| n.saturating_add(1))
 }
 
@@ -91,7 +92,7 @@ pub(crate) fn per_sheet<T: Send>(sheets: &[&Sheet], work: impl Fn(&Sheet) -> T +
 
 /// 配線ごとのネット。同じ名前のラベルでつながるシートは1つのネット ([`join_sheets`])。
 /// 整えバリアントの複製シートは、ほかのシートと結ばずに1枚ずつ調べる。
-pub(crate) fn wire_groups(sheets: &[&Sheet]) -> Vec<Vec<WireKey>> {
+pub(crate) fn wire_groups(sheets: &[&Sheet], through: ThroughTerminal) -> Vec<Vec<WireKey>> {
     let cross = CrossCores::collect(sheets.iter().copied().filter(|s| !s.is_variant()));
     let alone = CrossCores::default();
     let lists = per_sheet(sheets, |s| if s.is_variant() { &alone } else { &cross }.netlist(s, false));
@@ -111,7 +112,25 @@ pub(crate) fn wire_groups(sheets: &[&Sheet]) -> Vec<Vec<WireKey>> {
             push(net.wire_ids.iter().map(|id| (sheet.id, *id)).collect());
         }
     }
-    out
+    numbering_groups(through, sheets, out)
+}
+
+/// 端子台の端子で番号を変える書式なら、まとまりを端子の両側と渡りの先に分ける。
+pub(crate) fn numbering_groups(through: ThroughTerminal, sheets: &[&Sheet], groups: Vec<Vec<WireKey>>) -> Vec<Vec<WireKey>> {
+    if through == ThroughTerminal::Keep {
+        return groups;
+    }
+    let sides = crate::connection::wire_sides(sheets);
+    groups
+        .into_iter()
+        .flat_map(|group| {
+            let mut parts: BTreeMap<Option<usize>, Vec<WireKey>> = BTreeMap::new();
+            for key in group {
+                parts.entry(sides.get(&key).copied()).or_default().push(key);
+            }
+            parts.into_values()
+        })
+        .collect()
 }
 
 /// シートに置いたネット名 (ネットラベルと、ネット名を持つ印のシンボル)。
@@ -243,7 +262,16 @@ impl NetCache {
                 }
             }
         }
-        let net = Arc::new(wires.into_iter().collect::<Vec<_>>());
+        let mut net: Vec<WireKey> = wires.into_iter().collect();
+        if project.wire_numbering.through_terminal == ThroughTerminal::Change {
+            let sheets: Vec<&Sheet> = match alone {
+                true => project.sheet(key.0).into_iter().collect(),
+                false => project.real_sheets().collect(),
+            };
+            let sides = crate::connection::wire_sides(&sheets);
+            net.retain(|w| sides.get(w) == sides.get(&key));
+        }
+        let net = Arc::new(net);
         for wire in net.iter() {
             self.nets.insert(*wire, Arc::clone(&net));
         }
@@ -270,7 +298,7 @@ fn fields(key: WireKey, w: &Wire) -> WireNumberFields {
 }
 
 impl Journal {
-    fn set_entry(&mut self, project: &mut Project, id: WireNumberId, entry: Option<WireNumberEntry>) {
+    pub(crate) fn set_entry(&mut self, project: &mut Project, id: WireNumberId, entry: Option<WireNumberEntry>) {
         let old = match entry {
             Some(e) => project.wire_numbers.insert(id, e),
             None => project.wire_numbers.remove(&id),
@@ -292,7 +320,7 @@ impl Journal {
     }
 
     /// 線番 `entry` を `key` の配線に指させる (`None` は線番なし)。
-    fn point(&mut self, project: &mut Project, key: WireKey, entry: Option<&WireNumberEntry>) {
+    pub(crate) fn point(&mut self, project: &mut Project, key: WireKey, entry: Option<&WireNumberEntry>) {
         let Some(w) = wire(project, key) else { return };
         let mut new = fields(key, w);
         // 番号を写しただけの名前は、番号が変われば消す (別に付けた名前は残す)
@@ -372,7 +400,7 @@ pub(crate) fn refresh_ranks(project: &mut Project) {
 
 /// 新しい線番のid。配線のid・文字・発行順から決めるので、同じ図面への同じ操作は同じidになる
 /// (デモデータの作り直しや、採番のプレビューの反映が同じ結果になる)。
-fn new_id(first: Option<EntityId>, text: &str, seq: u64) -> WireNumberId {
+pub(crate) fn new_id(first: Option<EntityId>, text: &str, seq: u64) -> WireNumberId {
     // FNV-1a (128bit)
     let mut hash: u128 = 0x6c62272e07bb014262b821756295c58d;
     let bytes = first.unwrap_or_default().into_bytes().into_iter().chain(seq.to_le_bytes()).chain(text.bytes());
@@ -390,7 +418,7 @@ pub(crate) struct Index {
 
 impl Index {
     /// 全部の配線の索引。
-    fn all(project: &Project) -> Self {
+    pub(crate) fn all(project: &Project) -> Self {
         let mut users: HashMap<WireNumberId, HashSet<WireKey>> = HashMap::new();
         for (key, w) in all_wires(project) {
             if let Some(r) = w.number {
@@ -414,7 +442,7 @@ impl Index {
         Self { users, next_seq: next_seq(project) }
     }
 
-    fn point(&mut self, project: &mut Project, journal: &mut Journal, key: WireKey, entry: Option<&WireNumberEntry>) {
+    pub(crate) fn point(&mut self, project: &mut Project, journal: &mut Journal, key: WireKey, entry: Option<&WireNumberEntry>) {
         if let Some(old) = wire(project, key).and_then(|w| w.number) {
             if let Some(set) = self.users.get_mut(&old.id) {
                 set.remove(&key);
@@ -447,10 +475,11 @@ pub(crate) fn assign(
         return;
     }
     let inside: HashSet<WireKey> = wires.iter().copied().collect();
+    let held: HashSet<WireNumberId> = connection_numbers(project).collect();
     let entry = wires
         .iter()
         .filter_map(|k| wire(project, *k)?.number)
-        .filter(|r| index.users.get(&r.id).is_some_and(|u| u.iter().all(|k| inside.contains(k))))
+        .filter(|r| !held.contains(&r.id) && index.users.get(&r.id).is_some_and(|u| u.iter().all(|k| inside.contains(k))))
         .filter_map(|r| project.wire_numbers.get(&r.id))
         .min_by_key(|e| (e.text != text, e.rank()))
         .cloned();
@@ -713,6 +742,11 @@ pub(crate) fn unsettled(project: &Project) -> Vec<WireKey> {
     all_wires(project).filter(|(_, w)| !consistent(project, w)).map(|(key, _)| key).collect()
 }
 
+/// 接続のデータが持つ線番 (接続ごとの採番)。
+pub(crate) fn connection_numbers(project: &Project) -> impl Iterator<Item = WireNumberId> + '_ {
+    project.connection_data.iter().filter_map(|e| e.data.number)
+}
+
 /// 表にある線番をすべて、使われているか調べる対象にするときの一覧。
 pub(crate) fn all_numbers(project: &Project) -> HashSet<WireNumberId> {
     project.wire_numbers.keys().copied().collect()
@@ -799,6 +833,9 @@ pub(crate) fn reconcile(
     left.extend(journal.left());
     if left.is_empty() {
         return;
+    }
+    for id in connection_numbers(project) {
+        left.remove(&id);
     }
     for (_, w) in all_wires(project) {
         if w.number.is_some_and(|r| left.remove(&r.id)) && left.is_empty() {
@@ -971,14 +1008,15 @@ pub(crate) fn adopt(project: &mut Project, keep_names: bool) {
         sync(project);
     }
     if !project.wire_numbers.is_empty() {
-        let used: HashSet<WireNumberId> = all_wires(project).filter_map(|(_, w)| Some(w.number?.id)).collect();
+        let used: HashSet<WireNumberId> =
+            all_wires(project).filter_map(|(_, w)| Some(w.number?.id)).chain(connection_numbers(project)).collect();
         project.wire_numbers.retain(|id, _| used.contains(id));
     }
 }
 
 fn adopt_raw(project: &mut Project, keep_names: bool, raw: impl Fn(&Wire) -> bool) {
     let sheets: Vec<&Sheet> = project.sheets.iter().collect();
-    let mut groups = wire_groups(&sheets);
+    let mut groups = wire_groups(&sheets, project.wire_numbering.through_terminal);
     // 発行順は、シートの順、上→下、左→右 (採番と同じ)。複製シートは元のシートの番号を使うので後
     let place = |key: &WireKey| {
         let index = project.sheets.iter().position(|s| s.id == key.0).unwrap_or(usize::MAX);
@@ -1371,7 +1409,13 @@ fn supply_named<'a>(project: &Project, sheet: Cow<'a, Sheet>, symbols: &[SymbolD
 /// 番号の無い電源・接地のまとまりには名前を写す。
 pub fn printed_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
     let numbered = written(Cow::Borrowed(sheet), lend(project, |l| l.borrowed(sheet)));
-    shown_by_rule(project, supply_named(project, numbered, &sheet_symbol_defs(sheet)))
+    let mut printed = shown_by_rule(project, supply_named(project, numbered, &sheet_symbol_defs(sheet)));
+    let mut placed = crate::connection_number::placements(project);
+    placed.retain(|p| p.sheet_id == sheet.id);
+    if !placed.is_empty() {
+        printed.to_mut().connection_numbers = placed;
+    }
+    printed
 }
 
 /// 線番を配線ごとに描く書式なら、印刷する写しに印を付ける。
@@ -1426,6 +1470,12 @@ pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumber
     for label in labels.iter_mut().filter(|l| l.wire_ids.iter().all(|id| lent.contains(id))) {
         label.borrowing_wire_ids = label.wire_ids.clone();
     }
+    labels.extend(printed.connection_numbers.iter().map(|p| WireNumberLabel {
+        number: p.text.clone(),
+        wire_ids: vec![p.wire_id],
+        borrowing_wire_ids: Vec::new(),
+        segment: Some([p.a, p.b]),
+    }));
     labels
 }
 
@@ -1456,6 +1506,9 @@ pub struct WireNumberLabel {
     pub wire_ids: Vec<EntityId>,
     /// 線番を持たないが、このまとまりの番号が帳票とプロパティに出る配線。
     pub borrowing_wire_ids: Vec<EntityId>,
+    /// 接続ごとの線番を描く線分 (両端)。無ければ`wire_ids`の一番長い線分に描く。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segment: Option<[Point; 2]>,
 }
 
 /// シートに描く線番 (印刷と同じまとまり: [`crate::svg::wires_by_number`])。
@@ -1474,7 +1527,7 @@ pub fn number_labels(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<WireNumberLabe
                 .filter(|net| best(sheet, net).is_some_and(|b| b.text == number))
                 .map(|net| blanks(sheet, net).collect())
                 .unwrap_or_default();
-            WireNumberLabel { number: number.to_string(), wire_ids, borrowing_wire_ids }
+            WireNumberLabel { number: number.to_string(), wire_ids, borrowing_wire_ids, segment: None }
         })
         .collect()
 }

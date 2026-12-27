@@ -64,6 +64,9 @@ pub struct Net {
     /// 同じネットに書かれた、`wire_no` 以外の線番 (食い違いがあるときだけ)。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_wire_nos: Vec<String>,
+    /// 電位名 (電位を指定したラベルや印の名前。[`crate::potential`])。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub potential: Option<String>,
     /// このネットを通る区間ケーブルの芯 (v17)。ケーブルid・参照記号・芯の呼びの順に並ぶ。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cable_cores: Vec<NetCableCore>,
@@ -1227,6 +1230,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         };
         let own = g.drawn || labels_make_a_net(tag.places, tag.marks);
         let net = Net {
+            potential: None,
             name,
             pins: g.pins,
             wire_ids: g.wire_ids,

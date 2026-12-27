@@ -146,7 +146,7 @@ fn position(project: &Project, key: &ConnectionKey) -> std::result::Result<usize
 }
 
 /// 1件を書き換え、前の内容を返す (変わらなければNone)。
-fn put(project: &mut Project, key: &ConnectionKey, data: Option<ConnectionData>) -> Option<ConnectionDataChange> {
+pub(crate) fn put(project: &mut Project, key: &ConnectionKey, data: Option<ConnectionData>) -> Option<ConnectionDataChange> {
     let data = data.filter(|d| !d.is_empty());
     let previous = match (position(project, key), data) {
         (Ok(i), Some(data)) => {
@@ -165,7 +165,7 @@ fn put(project: &mut Project, key: &ConnectionKey, data: Option<ConnectionData>)
     Some(ConnectionDataChange { key: key.clone(), data: previous })
 }
 
-fn restore_command(mut previous: Vec<ConnectionDataChange>) -> Vec<Command> {
+pub(crate) fn restore_command(mut previous: Vec<ConnectionDataChange>) -> Vec<Command> {
     if previous.is_empty() {
         return Vec::new();
     }
@@ -174,7 +174,7 @@ fn restore_command(mut previous: Vec<ConnectionDataChange>) -> Vec<Command> {
     vec![Command::SetConnectionData { entries: previous, skip_missing: false }]
 }
 
-fn ops(project: &Project, changed: bool) -> Vec<PatchOp> {
+pub(crate) fn ops(project: &Project, changed: bool) -> Vec<PatchOp> {
     match changed {
         true => vec![PatchOp::ConnectionDataReplaced { entries: project.connection_data.clone() }],
         false => Vec::new(),
@@ -231,7 +231,16 @@ pub(crate) fn assign<'a>(project: &'a Project, table: &ConnectionTable) -> Vec<O
 }
 
 /// どの接続にも当たらないデータ。
+/// 知らせる接続のないデータ。自動の線番だけの記録は、次の採番で消えるので挙げない。
 fn orphan_entries<'a>(project: &'a Project, table: &ConnectionTable) -> Vec<&'a ConnectionDataEntry> {
+    let auto = |e: &&ConnectionDataEntry| {
+        let only = ConnectionData { number: None, ..e.data.clone() }.is_empty();
+        only && e.data.number.is_some_and(|id| project.wire_numbers.get(&id).is_none_or(|n| n.state == crate::wire_number::WireNumberState::Auto))
+    };
+    all_orphans(project, table).into_iter().filter(|e| !auto(e)).collect()
+}
+
+pub(crate) fn all_orphans<'a>(project: &'a Project, table: &ConnectionTable) -> Vec<&'a ConnectionDataEntry> {
     if project.connection_data.is_empty() {
         return Vec::new();
     }
@@ -260,7 +269,11 @@ fn write(
     let mut table = None;
     let mut plan: Vec<(ConnectionKey, Option<ConnectionData>, Option<usize>, bool)> = Vec::new();
     for change in changes {
-        let (mut key, data) = normalized(&change.key, change.data.clone());
+        let (mut key, mut data) = normalized(&change.key, change.data.clone());
+        // 線番は線番のコマンドだけが書き換える
+        if let Some(d) = data.as_mut().filter(|_| !restoring) {
+            d.number = None;
+        }
         let mut data = data.filter(|d| !d.is_empty());
         let mut connection = None;
         if let Some(data) = data.as_ref().filter(|_| !restoring) {
@@ -315,6 +328,11 @@ fn write(
                 });
             }
         }
+        let held = position(project, &key).ok().and_then(|i| project.connection_data[i].data.number);
+        let data = match held.filter(|_| !restoring) {
+            Some(number) => Some(ConnectionData { number: Some(number), ..data.unwrap_or_default() }),
+            None => data,
+        };
         previous.extend(put(project, &key, data));
     }
     let mut patch = ops(project, !previous.is_empty());
@@ -377,7 +395,7 @@ pub(crate) fn set_lengths(project: &mut Project, lengths: &[ConnectionLength], r
 /// [`Command::PruneConnectionData`]。
 pub(crate) fn prune(project: &mut Project) -> (Vec<PatchOp>, Vec<Command>) {
     let table = connection_table(project);
-    let keys: Vec<ConnectionKey> = orphan_entries(project, &table).into_iter().map(|e| e.key.clone()).collect();
+    let keys: Vec<ConnectionKey> = all_orphans(project, &table).into_iter().map(|e| e.key.clone()).collect();
     let previous: Vec<_> = keys.iter().filter_map(|key| put(project, key, None)).collect();
     (ops(project, !previous.is_empty()), restore_command(previous))
 }
@@ -416,7 +434,9 @@ pub(crate) fn duplicate(project: &mut Project, ids: &BTreeMap<EntityId, EntityId
         .filter_map(|e| {
             let end = |r: &EndRef| Some(EndRef { entity: *ids.get(&r.entity)?, ..r.clone() });
             let (key, data) = normalized(&ConnectionKey { a: end(&e.key.a)?, b: end(&e.key.b)? }, Some(e.data.clone()));
-            Some(ConnectionDataEntry { key, data: data.unwrap_or_default() })
+            // 線番は複写しない (配線の線番と同じ)
+            let data = ConnectionData { number: None, ..data.unwrap_or_default() };
+            (!data.is_empty()).then_some(ConnectionDataEntry { key, data })
         })
         .collect();
     if copies.is_empty() {
@@ -973,7 +993,7 @@ pub(crate) fn diagnostics(project: &Project, table: &ConnectionTable) -> Vec<Dia
         out.push(Diagnostic {
             severity: Severity::Warning,
             code: CONN_DATA_ORPHANED.into(),
-            message: format!("長さか端末処理のデータが{orphans}件残っています"),
+            message: format!("長さ、端末処理、線番のいずれかのデータが{orphans}件残っています"),
             sheet_id: *sheet_id,
             entity_ids: Vec::new(),
         });

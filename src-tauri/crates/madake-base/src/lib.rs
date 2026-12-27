@@ -22,6 +22,7 @@ pub mod conversion;
 pub mod connection;
 pub mod connection_content;
 pub mod connection_data;
+pub mod connection_number;
 pub mod connector;
 mod contact_short;
 pub mod derived;

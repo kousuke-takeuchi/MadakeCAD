@@ -517,6 +517,8 @@ pub const XREF_TABLE_COLUMNS: [&str; 5] = ["ネット", "線番", "接続先", "
 /// 線番と接続先は番号の順 (K2はK10より前)。「シート」はネットが現れるシート番号、
 /// 「所在」はネットラベルの図面上の住所 (`/シート.ゾーン`)。行はネット名の昇順で決定的に並ぶ。
 pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
+    // 接続ごとの書式では、ネットの接続すべての番号を並べる
+    let per_wire = crate::connection_number::numbers_by_wire(project);
     let mut rows: Vec<Vec<String>> = extract_netlist_project(project)
         .nets
         .into_iter()
@@ -528,6 +530,8 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
                 if let Some(no) = &m.net.wire_no {
                     wire_nos.insert(no.clone());
                 }
+                let own = m.net.wire_ids.iter().filter_map(|id| per_wire.get(&(m.sheet_id, *id)));
+                wire_nos.extend(own.flatten().cloned());
                 let sheet = project.sheet(m.sheet_id);
                 for p in &m.net.pins {
                     pins.insert(match sheet {

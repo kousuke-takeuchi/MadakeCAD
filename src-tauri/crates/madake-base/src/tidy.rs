@@ -378,11 +378,8 @@ pub fn text_boxes_with_dests(
     }
     // 線番はSVG出力と同じまとまり ([`crate::svg::wires_by_number`]) ごとに、代表線分の脇へ1回だけ描かれる。
     // 線番を描かないシートでは数えない
-    let numbered = if sheet.hide_wire_numbers { Vec::new() } else { crate::svg::wires_by_number(sheet, symbols) };
-    for (no, wire_ids) in numbered {
-        let Some((a, b)) = crate::svg::longest_segment(sheet, &wire_ids) else {
-            continue;
-        };
+    let numbered = if sheet.hide_wire_numbers { Vec::new() } else { crate::svg::number_segments(sheet, symbols) };
+    for (no, a, b) in numbered {
         let mid = crate::svg::midpoint(&a, &b);
         let (font, gap) = (WIRE_NO_FONT * annotation_scale, WIRE_NO_GAP * annotation_scale);
         let rect = if (b.x - a.x).abs() >= (b.y - a.y).abs() {

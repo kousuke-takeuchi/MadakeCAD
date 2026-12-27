@@ -70,6 +70,9 @@ pub struct ConnectionData {
     pub b_end: Option<EndTreatment>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// 接続ごとに採番する書式の線番 (線番の表のid)。線番のコマンドだけが書き換える。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<crate::wire_number::WireNumberId>,
 }
 
 fn is_manual(source: &LengthSource) -> bool {
@@ -78,7 +81,11 @@ fn is_manual(source: &LengthSource) -> bool {
 
 impl ConnectionData {
     pub fn is_empty(&self) -> bool {
-        self.length_m.is_none() && self.a_end.is_none() && self.b_end.is_none() && self.note.trim().is_empty()
+        self.length_m.is_none()
+            && self.a_end.is_none()
+            && self.b_end.is_none()
+            && self.note.trim().is_empty()
+            && self.number.is_none()
     }
 }
 

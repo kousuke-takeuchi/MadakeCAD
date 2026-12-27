@@ -435,6 +435,7 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
         raw: None,
         typed: Some(crate::cable_device::migrate),
     },
+    added(crate::numbering_rule::NUMBER_POTENTIAL_FORMAT, "numbering per connection and potential name in wire numbers"),
 ];
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの
