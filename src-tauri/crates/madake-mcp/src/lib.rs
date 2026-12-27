@@ -1006,6 +1006,12 @@ pub struct ConnectCableParams {
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct SetConnectionDataParams {
+    /// 記録する接続。
+    pub entries: Vec<madake_core::connection_data::ConnectionDataChange>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct SheetRefParams {
     /// 対象シートID。省略時は先頭シート。
     pub sheet_id: Option<Uuid>,
@@ -2157,6 +2163,29 @@ impl MadakeMcp {
             json_ok(&*doc.netlist(Some(sheet_id)).map_err(|e| ErrorData::invalid_params(e, None))?)
         })
         .await
+    }
+
+    #[tool(
+        description = "接続 (端子から端子への電線1本) の一覧と、接続がなくなった保存データ (orphans) を返す。各接続は key (データを書くときの鍵)・from・to・線色・sq・長さ (length_m と出所 length_source)・端末処理 (from_end/to_end。source=stored は記録した値、rule はルールの初期値) を持つ。device/strip/cable/net で絞り込める"
+    )]
+    async fn get_connections(
+        &self,
+        Parameters(filter): Parameters<madake_core::connection_data::ConnectionFilter>,
+    ) -> Result<String, ErrorData> {
+        self.off_runtime(move |doc, _| {
+            let snapshot = doc.snapshot();
+            json_ok(&doc.compute(&snapshot, |p| madake_core::connection_data::filtered(p, &filter)))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "接続ごとの長さと端末処理を記録する (set_connection_data コマンド)。entries=[{key, data}]。key は get_connections の key をそのまま渡す。data={length_m?, a_end?, b_end?, note?} (a_end/b_end は {kind, part_no?, strip_mm?}。kind は none|ferrule|twin_ferrule|ring|fork|pin|other)。a_end は key.a の端、b_end は key.b の端。data はその接続の記録を丸ごと置き換え、null で削除する。undo一発で戻る"
+    )]
+    fn set_connection_data(&self, Parameters(p): Parameters<SetConnectionDataParams>) -> Result<String, ErrorData> {
+        let command = madake_core::Command::SetConnectionData { entries: p.entries, skip_missing: false };
+        let patch = self.doc.execute(command).map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        json_ok(&patch)
     }
 
     #[tool(

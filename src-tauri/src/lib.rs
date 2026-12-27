@@ -468,6 +468,15 @@ async fn preview_wire_numbering(
 }
 
 #[tauri::command]
+async fn get_connections(state: State<'_, AppState>) -> Result<madake_core::connection_data::ConnectionListing, String> {
+    off_main(&state.doc, move |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, madake_core::connection_data::listing))
+    })
+    .await
+}
+
+#[tauri::command]
 async fn get_netlist(
     state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
@@ -1237,6 +1246,7 @@ pub fn run() {
             new_project,
             file_state,
             get_netlist,
+            get_connections,
             get_wire_number_labels,
             get_wire_number_info,
             get_wire_number_counts,

@@ -198,6 +198,32 @@ describe("document store", () => {
     expect(store.project?.mech_links?.map((l) => l.object_name)).toEqual(["Relay001"]);
   });
 
+  // ja: 接続のデータと端末処理ルールのパッチで、図面の一覧が置き換わり、空なら項目ごと消える
+  it("connection data and termination rule patches replace the lists of the mirror", () => {
+    const store = useDocumentStore();
+    store.project = testProject();
+    const key = { a: { entity: "e1", pin: "1" }, b: { entity: "e2", pin: "1" } };
+    const rule = { treatment: { kind: "ferrule" as const } };
+    store.applyPatch({
+      revision: 1,
+      ops: [
+        { op: "connection_data_replaced", entries: [{ key, length_m: 1 }] },
+        { op: "termination_rules_replaced", rules: [rule] },
+      ],
+    });
+    expect(store.project?.connection_data).toEqual([{ key, length_m: 1 }]);
+    expect(store.project?.termination_rules).toEqual([rule]);
+    store.applyPatch({
+      revision: 2,
+      ops: [
+        { op: "connection_data_replaced", entries: [] },
+        { op: "termination_rules_replaced", rules: [] },
+      ],
+    });
+    expect("connection_data" in store.project!).toBe(false);
+    expect("termination_rules" in store.project!).toBe(false);
+  });
+
   // ja: device_upserted と device_removed のパッチで機器表が更新される
   it("device patches update the device table of the mirror", () => {
     const store = useDocumentStore();

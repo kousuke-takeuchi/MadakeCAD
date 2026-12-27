@@ -380,6 +380,40 @@ fn a_single_wire_connection_and_its_wire_hold_the_same_length() {
     assert_eq!(w.length_m, Some(0.42));
 }
 
+/// Removing a recorded length also removes it from the single wire of the connection, and undo restores both.
+/// 記録した長さを削除すると1本の配線の長さも削除され、元に戻すと両方が復元されます。
+#[test]
+fn removing_a_recorded_length_also_removes_it_from_the_wire() {
+    let (mut engine, _, key) = with_data();
+    let wire_length = |engine: &Engine| match &engine.project().sheets[0].entities[&id(10)] {
+        Entity::Wire(w) => w.length_m,
+        _ => panic!(),
+    };
+    let before = state(&engine);
+    set(&mut engine, &key, Some(data(None, Some(ferrule()))));
+    assert_eq!((only(&engine).length_m, wire_length(&engine)), (None, None));
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+    set(&mut engine, &key, None);
+    assert_eq!(wire_length(&engine), None);
+}
+
+/// Writing an empty length by key removes the length that was drawn on the wire.
+/// 接続の鍵を指定して長さを空で書き込むと、配線に入力した長さを削除します。
+#[test]
+fn an_empty_length_written_by_key_removes_the_wire_length() {
+    let (mut engine, sheet) = engine();
+    block(&mut engine, sheet, 1, "TB1", (100.0, 60.0));
+    block(&mut engine, sheet, 2, "TB2", (200.0, 60.0));
+    wire(&mut engine, sheet, 10, (1, "1"), (2, "1"), Some(3.0));
+    let key = only(&engine).key;
+    set(&mut engine, &key, Some(data(None, Some(ferrule()))));
+    assert_eq!(only(&engine).length_m, Some(3.0));
+    let lengths = vec![ConnectionLength { key, length_m: None, source: LengthSource::Manual }];
+    run(&mut engine, Command::SetConnectionLengths { lengths });
+    assert_eq!(only(&engine).length_m, None);
+}
+
 /// Changing the length of the wire changes the length of its connection too.
 /// 配線の長さを変更すると、接続の長さも同じ値に変わります。
 #[test]

@@ -51,6 +51,21 @@ pub enum Commands {
         #[arg(long, value_name = "ID")]
         sheet: Option<String>,
     },
+    /// 接続の一覧 (From-To・長さ・端末処理)
+    Connections {
+        /// 機器の参照記号
+        #[arg(long, value_name = "TAG")]
+        device: Option<String>,
+        /// 端子台の参照記号
+        #[arg(long, value_name = "TAG")]
+        strip: Option<String>,
+        /// ケーブルの参照記号
+        #[arg(long, value_name = "TAG")]
+        cable: Option<String>,
+        /// ネット名か線番
+        #[arg(long, value_name = "NAME")]
+        net: Option<String>,
+    },
     /// 部品DBを検索する (グローバル共有マスタ)
     Parts {
         /// 型番・名称・メーカの部分一致 (省略時は全件)
@@ -387,6 +402,17 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                 return Ok(pretty(&nets));
             }
             Ok(format::netlist(&nets))
+        }
+        Commands::Connections { device, strip, cable, net } => {
+            let filter: Vec<(&str, &str)> = [("device", device), ("strip", strip), ("cable", cable), ("net", net)]
+                .into_iter()
+                .filter_map(|(key, value)| Some((key, value.as_deref()?)))
+                .collect();
+            let list = api.connections(&filter)?;
+            if cli.json {
+                return Ok(pretty(&list));
+            }
+            Ok(format::connections(&list))
         }
         Commands::Parts { query, category } => {
             let parts = api.parts(query.as_deref(), category.as_deref())?;
@@ -765,6 +791,10 @@ mod tests {
         }
         fn draft_check(&self, source_path: &str, ignore_references: &[String]) -> Result<Value, CliError> {
             self.record(format!("draft_check({source_path}, {ignore_references:?})"));
+            Ok(self.result.clone())
+        }
+        fn connections(&self, filter: &[(&str, &str)]) -> Result<Value, CliError> {
+            self.record(format!("connections({filter:?})"));
             Ok(self.result.clone())
         }
         fn netlist(&self, sheet_id: Option<&str>) -> Result<Value, CliError> {
@@ -1288,6 +1318,24 @@ mod tests {
         let out = run(&parse(&["madake", "netlist", "--json"]), &api).unwrap();
         let parsed: Value = serde_json::from_str(&out).expect("生JSON");
         assert_eq!(parsed[0]["name"], "N001");
+    }
+
+    /// madake connections forwards only the filters given and prints each connection with its length and end treatments.
+    /// madake connectionsは指定した絞り込みだけをAPIへ渡し、接続ごとの長さと端末処理を表示する。
+    #[test]
+    fn connections_forwards_the_filters_and_prints_a_table() {
+        let api = FakeApi {
+            result: json!({"connections": [
+                {"from": "TB1:1", "to": "K1:13", "colors": ["red"], "sqs": [0.75], "cores": [], "length_m": 0.42,
+                 "from_end": {"treatment": {"kind": "ferrule", "part_no": "F075"}, "source": "stored"}}
+            ], "orphans": [{"from": "K3:13", "to": "X1:5"}]}),
+            ..Default::default()
+        };
+        let out = run(&parse(&["madake", "connections", "--device", "TB1", "--net", "101"]), &api).unwrap();
+        assert_eq!(api.calls(), vec![r#"connections([("device", "TB1"), ("net", "101")])"#]);
+        for part in ["TB1:1", "K1:13", "0.42", "棒端子 F075", "接続がないデータ: 1 件"] {
+            assert!(out.contains(part), "{part}: {out}");
+        }
     }
 
     /// madake netlist forwards the --sheet option to the API.

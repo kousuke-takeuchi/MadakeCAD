@@ -195,6 +195,19 @@ async fn get_netlist(
     off_runtime(doc, move |doc| Ok(Json(serde_json::json!(*doc.netlist(q.sheet_id)?)))).await
 }
 
+/// 接続の一覧と、接続がないデータ。
+async fn get_connections(
+    State(doc): State<SharedDoc>,
+    Query(filter): Query<madake_core::connection_data::ConnectionFilter>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let snapshot = doc.snapshot();
+        let out = doc.compute(&snapshot, |p| madake_core::connection_data::filtered(p, &filter));
+        Ok(Json(serde_json::json!(out)))
+    })
+    .await
+}
+
 /// シートに描く線番 (印刷と同じまとまり)。画面の描画用。
 async fn get_wire_numbers(
     State(doc): State<SharedDoc>,
@@ -1663,6 +1676,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/symbols/user/delete", post(post_delete_user_symbol))
         .route("/api/v1/symbols/duplicate", post(post_duplicate_symbol))
         .route("/api/v1/netlist", get(get_netlist))
+        .route("/api/v1/connections", get(get_connections))
         .route("/api/v1/wire-numbers", get(get_wire_numbers))
         .route("/api/v1/wire-numbers/info", get(get_wire_number_info))
         .route("/api/v1/wire-numbers/counts", get(get_wire_number_counts))

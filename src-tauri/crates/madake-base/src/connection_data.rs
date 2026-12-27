@@ -329,8 +329,19 @@ pub(crate) fn set(
     skip_missing: bool,
     restoring: bool,
 ) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+    write(project, changes, skip_missing, restoring, &[])
+}
+
+/// [`set`]の中身。`emptied`の接続は、記録が無くても配線の長さを削除する。
+fn write(
+    project: &mut Project,
+    changes: &[ConnectionDataChange],
+    skip_missing: bool,
+    restoring: bool,
+    emptied: &[ConnectionKey],
+) -> Result<(Vec<PatchOp>, Vec<Command>)> {
     let mut table = None;
-    let mut plan: Vec<(ConnectionKey, Option<ConnectionData>, Option<usize>)> = Vec::new();
+    let mut plan: Vec<(ConnectionKey, Option<ConnectionData>, Option<usize>, bool)> = Vec::new();
     for change in changes {
         let (key, data) = normalized(&change.key, change.data.clone());
         let data = data.filter(|d| !d.is_empty());
@@ -346,18 +357,26 @@ pub(crate) fn set(
                 return Err(invalid("この2つの端子は接続されていません"));
             }
         }
-        plan.push((key, data, connection));
+        // 記録した長さを削除する接続は、配線に持たせた長さも削除する
+        let recorded = || position(project, &key).is_ok_and(|i| project.connection_data[i].data.length_m.is_some());
+        let clear = !restoring && data.as_ref().is_none_or(|d| d.length_m.is_none()) && (emptied.contains(&key) || recorded());
+        if clear && connection.is_none() {
+            let table = table.get_or_insert_with(|| connection_table(project));
+            connection = connection_of(table, &key);
+        }
+        plan.push((key, data, connection, clear));
     }
     let mut previous = Vec::new();
     let mut wires: BTreeMap<SheetId, Vec<crate::command::WireLength>> = BTreeMap::new();
-    for (key, data, connection) in plan {
+    for (key, data, connection, clear) in plan {
         // 配線1本まるごとの接続は、記録した長さを配線にも持たせる
-        if let (Some(data), Some(i), Some(table)) = (&data, connection, &table) {
-            if let (Some(length), Some((sheet, wire))) = (data.length_m, table.connections[i].data.whole_wire) {
+        if let Some((sheet, wire)) = connection.zip(table.as_ref()).and_then(|(i, t)| t.connections[i].data.whole_wire) {
+            let length = data.as_ref().and_then(|d| Some((d.length_m?, d.length_source)));
+            if length.is_some() || clear {
                 wires.entry(sheet).or_default().push(crate::command::WireLength {
                     wire_id: wire,
-                    length_m: Some(length),
-                    source: data.length_source,
+                    length_m: length.map(|l| l.0),
+                    source: length.map(|l| l.1).unwrap_or(LengthSource::Manual),
                 });
             }
         }
@@ -406,7 +425,12 @@ pub(crate) fn set_lengths(project: &mut Project, lengths: &[ConnectionLength], r
             ConnectionDataChange { key, data: Some(data) }
         })
         .collect();
-    set(project, &changes, false, restoring)
+    let emptied: Vec<ConnectionKey> = changes
+        .iter()
+        .filter(|c| c.data.as_ref().is_some_and(|d| d.length_m.is_none()))
+        .map(|c| c.key.clone())
+        .collect();
+    write(project, &changes, false, restoring, &emptied)
 }
 
 /// [`Command::PruneConnectionData`]。
@@ -697,6 +721,36 @@ pub fn with_connection_lengths(project: &Project) -> Cow<'_, Project> {
         }
     }
     Cow::Owned(out)
+}
+
+/// 接続の一覧を絞り込む条件 (Link API・MCP・CLI)。指定した条件の全部に合う接続を返す。
+#[derive(Debug, Clone, Default, serde::Deserialize, schemars::JsonSchema)]
+pub struct ConnectionFilter {
+    /// 機器の参照記号 (どちらかの端)。
+    pub device: Option<String>,
+    /// 端子台の参照記号 (どちらかの端)。
+    pub strip: Option<String>,
+    /// ケーブルの参照記号 (芯を通る接続)。
+    pub cable: Option<String>,
+    /// ネット名か線番。
+    pub net: Option<String>,
+}
+
+impl ConnectionFilter {
+    fn matches(&self, c: &ConnectionInfo) -> bool {
+        let at = |tag: &Option<String>| tag.as_ref().is_none_or(|t| c.from_reference == *t || c.to_reference == *t);
+        at(&self.device)
+            && at(&self.strip)
+            && self.cable.as_ref().is_none_or(|w| c.cores.iter().any(|core| core.split_once('/').is_some_and(|(r, _)| r == w)))
+            && self.net.as_ref().is_none_or(|n| c.net_name == *n || c.numbers.iter().any(|x| x == n))
+    }
+}
+
+/// 条件に合う接続の一覧。接続がないデータは絞り込まない。
+pub fn filtered(project: &Project, filter: &ConnectionFilter) -> ConnectionListing {
+    let mut out = listing(project);
+    out.connections.retain(|c| filter.matches(c));
+    out
 }
 
 /// 図面の接続と、接続がないデータの一覧。
