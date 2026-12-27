@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6340仕様項目**。
+全6領域・**6359仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -473,6 +473,7 @@
 - ピン番号が同じ2つのリレー接点は別の端子として数え、どれも消えない。 <sub>`relay_contacts_with_the_same_pin_number_are_not_merged`</sub>
 - 2枚のシートに描いた同じPLCの端子は、1つの端子として数える。 <sub>`the_same_terminal_drawn_twice_is_one_end`</sub>
 - ピンからピンへ直接着くケーブルの芯は、その芯の接続1件になり、芯の色とケーブル名を持つ。 <sub>`a_cable_core_from_pin_to_pin_is_a_connection`</sub>
+- ケーブルの芯に記録した長さは、長さをケーブルが持つので、分岐の配線には加えない。 <sub>`a_length_recorded_for_a_core_is_not_given_to_its_breakout_wires`</sub>
 - 端が配線に分かれた芯は、端子から端子への接続1件になり、分岐の配線もその接続に含まれる。 <sub>`a_core_with_breakout_wires_is_one_connection`</sub>
 - 片端が未設定の芯は、端子1つを持つ接続に載らない芯として残る。 <sub>`a_core_with_one_end_is_open`</sub>
 - 「ポートのラベル.接点」と書いたラベルは、別のシートのポートのその接点につながる。 <sub>`a_dotted_label_reaches_the_contact_of_a_port`</sub>
@@ -3297,6 +3298,8 @@
 
 - GET /api/v1/connections は接続の一覧を返し、接続の鍵を指定して書き込んだ長さを読み出せる。 <sub>`a_length_written_by_key_is_read_back`</sub>
 - GET /api/v1/connections は機器・ケーブル・ネットで一覧を絞り込む。 <sub>`the_list_is_narrowed_by_device_cable_and_net`</sub>
+- エージェントは接続の一覧を読み、鍵を指定して長さと端末処理を記録でき、元に戻す1回で両方が戻る。 <sub>`the_agent_tools_read_and_record_connection_data`</sub>
+- 接続のない2つの端子を指定したエージェントにはエラーを返し、図面は変わらない。 <sub>`the_agent_tool_refuses_terminals_without_a_connection`</sub>
 
 ### derived_api
 
@@ -5248,6 +5251,15 @@
 - すべて削除は、削除する件数を表示して確認する <sub>`chat delete confirmation`</sub>
 - 応答中の会話があるすべて削除は、その件数を残すと知らせる <sub>`chat delete confirmation`</sub>
 
+### connectionDialog
+
+- 接続の編集は、ネット名と線番、接続ごとの両端・電線・端末処理・長さと、選択した接続の入力欄を表示する <sub>`connection dialog`</sub>
+- どの入力欄にも、項目名を結び付ける <sub>`connection dialog`</sub>
+- 0以下や数値でない長さを入力すると、理由を表示し、［適用］を押せない <sub>`connection dialog`</sub>
+- 接続がない配線では、配線の線番と、配線の端を端子に接続する案内を表示し、［適用］を押せない <sub>`connection dialog`</sub>
+- Escキーを押すと、変更を記録せずに閉じる <sub>`connection dialog`</sub>
+- 接続がなくなったデータの削除では、件数と、元の両端と記録した内容を表示してから確認する <sub>`connection dialog`</sub>
+
 ### connectionText
 
 - 電線の接続は線色の名前と線径を、ケーブル芯の接続は芯を表示する <sub>`conductor text of a connection`</sub>
@@ -6294,6 +6306,13 @@
 - モジュールを続けて切り替えたとき、前のモジュールの表が遅れて届いても、選んだモジュールの表と入力中の内容を残す <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - 読み込みの途中で閉じた場合、あとから届いた表は残らない <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 
+### printedLengths
+
+- 接続に長さを記録した図面では、画面の配線にも電線リストと同じ長さを書き、図面のデータは変えない <sub>`図面に書く配線の長さ`</sub>
+- 接続に長さの記録がない図面では問い合わせず、配線に入力した長さを書く <sub>`図面に書く配線の長さ`</sub>
+- 配線を編集すると新しい形で描き、書く長さをもう一度問い合わせる <sub>`図面に書く配線の長さ`</sub>
+- 問い合わせに失敗したときと、最後の記録を削除したときは、配線に入力した長さを書く <sub>`図面に書く配線の長さ`</sub>
+
 ### プロジェクトファイル (開く/保存/最近使ったファイル)
 
 - 起動直後は読み込み済みの図面が「保存済み」の基準になり、未保存の編集は無い <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
@@ -7196,6 +7215,15 @@
 - ネットリストの各行には、ネット名・線番・ラベル・「K1:A1, TB1:3」形式のピン一覧・配線本数が並ぶ。 <sub>`test_rows_show_net_name_wire_number_label_pins_and_wire_count`</sub>
 - 参照記号の無いシンボルのピンは「?:<ピン番号>」と表示され、行はそのまま読める。 <sub>`test_pins_without_a_designator_show_a_placeholder`</sub>
 - 端子番号のあるピンは、シンボルのピン番号ではなく端子番号で並べる。 <sub>`test_pins_show_the_terminal_number`</sub>
+
+### link_panel
+
+- 経路の対応付けを解除すると、その経路の接続だけが外れ、開いている別のドキュメントの同じ名前の経路は変わらない。 <sub>`test_unlinking_a_route_leaves_a_route_of_the_same_name_in_another_document_alone`</sub>
+- 新しいスタブは、既に経路がある配線には登録しない。前の経路の対応付けは残る。 <sub>`test_new_stubs_do_not_take_a_wire_that_another_route_is_linked_to`</sub>
+- 対応付けた経路がドキュメントから削除されていれば、新しいスタブがその配線の経路になる。 <sub>`test_a_new_stub_replaces_the_link_of_a_route_that_was_deleted`</sub>
+- MadakeCADから接続の一覧を読めないときは、長さを1つも書き込まず、理由を表示する。 <sub>`test_lengths_are_not_written_when_the_connections_cannot_be_read`</sub>
+- ほかの長さは書き込み、MadakeCADに接続がない経路の名前を表示する。 <sub>`test_routes_without_a_connection_are_named_after_the_write_back`</sub>
+- 接続の一覧がない以前のMadakeCADには、配線の経路の長さを書き込み、接続の経路の名前を表示する。 <sub>`test_an_older_madakecad_still_gets_the_lengths_of_wire_routes`</sub>
 
 ### 経路同期・ネットハイライト・配置
 

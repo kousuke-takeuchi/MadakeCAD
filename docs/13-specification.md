@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6340 specification clauses** across 6 areas.
+**6359 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -473,6 +473,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Two relay contacts that share a pin number are two terminals, so none of them disappears. <sub>`relay_contacts_with_the_same_pin_number_are_not_merged`</sub>
 - The same PLC terminal drawn on two sheets is one terminal. <sub>`the_same_terminal_drawn_twice_is_one_end`</sub>
 - A cable core that lands on two pins is one connection of that core, with the core colour and the cable as harness. <sub>`a_cable_core_from_pin_to_pin_is_a_connection`</sub>
+- A length recorded for a cable core is not added to its breakout wires, because the cable already has the length. <sub>`a_length_recorded_for_a_core_is_not_given_to_its_breakout_wires`</sub>
 - A core with breakout wires at its ends is one connection from terminal to terminal that holds those wires. <sub>`a_core_with_breakout_wires_is_one_connection`</sub>
 - A core with one end unassigned is listed as an open wire with its terminal. <sub>`a_core_with_one_end_is_open`</sub>
 - A label written as port label dot contact connects to that contact of the port on another sheet. <sub>`a_dotted_label_reaches_the_contact_of_a_port`</sub>
@@ -3297,6 +3298,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - GET /api/v1/connections lists the connections, and a length written by its key is read back. <sub>`a_length_written_by_key_is_read_back`</sub>
 - GET /api/v1/connections narrows the list by device, cable and net. <sub>`the_list_is_narrowed_by_device_cable_and_net`</sub>
+- An agent reads the connections, records a length and an end treatment by key, and one undo takes both back. <sub>`the_agent_tools_read_and_record_connection_data`</sub>
+- An agent that names two terminals without a connection gets an error, and the drawing does not change. <sub>`the_agent_tool_refuses_terminals_without_a_connection`</sub>
 
 ### derived_api
 
@@ -5248,6 +5251,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows how many conversations a delete-all removes <sub>`chat delete confirmation`</sub>
 - says which conversations a delete-all keeps <sub>`chat delete confirmation`</sub>
 
+### connectionDialog
+
+- shows the net, one row per connection and the fields of the selected connection <sub>`connection dialog`</sub>
+- ties a label to every field <sub>`connection dialog`</sub>
+- explains a wrong number and does not let it be applied <sub>`connection dialog`</sub>
+- names the wire number and tells what to do when the wire has no connection <sub>`connection dialog`</sub>
+- closes without recording when Escape closes the front dialog <sub>`connection dialog`</sub>
+- lists the ends and the recorded data before deleting data without a connection <sub>`connection dialog`</sub>
+
 ### connectionText
 
 - shows the color name and size of a wire, and the core of a cable <sub>`conductor text of a connection`</sub>
@@ -6294,6 +6306,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the chosen module's table and edits when another module's answer arrives later <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - keeps nothing when the editor was closed before the table arrived <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 
+### printedLengths
+
+- draws the recorded length of the connection without changing the drawing itself <sub>`図面に書く配線の長さ`</sub>
+- does not ask and draws the lengths of the wires when no connection has a recorded length <sub>`図面に書く配線の長さ`</sub>
+- draws the edited wire at once and asks for the lengths again after an edit <sub>`図面に書く配線の長さ`</sub>
+- draws the lengths of the wires when the request fails or the last record is deleted <sub>`図面に書く配線の長さ`</sub>
+
 ### Project file (open / save / recent files)
 
 - right after startup the loaded drawing counts as saved, with nothing unsaved <sub>`projectFile store: 開いているファイルと未保存の編集`</sub>
@@ -7196,6 +7215,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Each netlist row shows the net name, wire number, label, the pins as "K1:A1, TB1:3" and how many wires form the net. <sub>`test_rows_show_net_name_wire_number_label_pins_and_wire_count`</sub>
 - A pin whose symbol has no designator is shown as "?:<pin>" so the row still reads. <sub>`test_pins_without_a_designator_show_a_placeholder`</sub>
 - A pin with a terminal number is listed by that number instead of the symbol pin. <sub>`test_pins_show_the_terminal_number`</sub>
+
+### link_panel
+
+- Unlinking a route takes the connection off that route only; a route with the same name in another open document keeps its connection. <sub>`test_unlinking_a_route_leaves_a_route_of_the_same_name_in_another_document_alone`</sub>
+- A new stub is not registered on a wire that already has a route, so the link of the older route stays. <sub>`test_new_stubs_do_not_take_a_wire_that_another_route_is_linked_to`</sub>
+- When the linked route was deleted from the document, the new stub becomes the route of the wire. <sub>`test_a_new_stub_replaces_the_link_of_a_route_that_was_deleted`</sub>
+- When MadakeCAD does not answer with its connections, no length is written and the reason is shown. <sub>`test_lengths_are_not_written_when_the_connections_cannot_be_read`</sub>
+- The other lengths are written, and the status names every route whose connection is not in MadakeCAD. <sub>`test_routes_without_a_connection_are_named_after_the_write_back`</sub>
+- With a MadakeCAD that has no connection list, routes tagged with a wire are written and the others are named. <sub>`test_an_older_madakecad_still_gets_the_lengths_of_wire_routes`</sub>
 
 ### Route sync, net highlight & placements
 

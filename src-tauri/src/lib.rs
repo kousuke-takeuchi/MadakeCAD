@@ -469,7 +469,12 @@ async fn preview_wire_numbering(
 
 #[tauri::command]
 async fn get_connections(state: State<'_, AppState>) -> Result<madake_core::connection_data::ConnectionListing, String> {
-    off_main(&state.doc, move |doc| {
+    connection_listing(&state.doc).await
+}
+
+/// [`get_connections`]の中身。
+async fn connection_listing(doc: &SharedDoc) -> Result<madake_core::connection_data::ConnectionListing, String> {
+    off_main(doc, move |doc| {
         let snapshot = doc.snapshot();
         Ok(doc.compute(&snapshot, madake_core::connection_data::listing))
     })
@@ -1343,6 +1348,26 @@ mod tests {
         let engine = doc.engine.lock().unwrap();
         assert_eq!(engine.project().sheets.len(), before);
         assert!(!engine.can_undo());
+    }
+
+    /// The window gets every connection of the drawing with its recorded length, and the data whose connection is gone.
+    /// 画面は、図面の接続を記録した長さとともに受け取り、接続がなくなったデータも受け取る。
+    #[test]
+    fn the_window_gets_the_connections_and_the_data_without_one() {
+        let project: madake_core::Project =
+            serde_json::from_str(include_str!("../crates/madake-base/tests/fixtures/before-connection-data.mdkproj")).unwrap();
+        let sheet_id = project.sheets[0].id;
+        let doc = SharedDoc::new(madake_core::Engine::new(project));
+        let read = || tauri::async_runtime::block_on(connection_listing(&doc)).unwrap();
+        let connection = read().connections.remove(0);
+        assert_eq!((connection.from.as_str(), connection.to.as_str()), ("TB1:1", "TB2:1"));
+        let edit = |command: serde_json::Value| run_user_batch(&doc, vec![serde_json::from_value(command).unwrap()]).unwrap();
+        edit(serde_json::json!({"type": "set_connection_lengths",
+            "lengths": [{"key": connection.key, "length_m": 1.5, "source": "manual"}]}));
+        assert_eq!(read().connections[0].length_m, Some(1.5));
+        edit(serde_json::json!({"type": "delete_entities", "sheet_id": sheet_id, "ids": [connection.wires[0].1]}));
+        let after = read();
+        assert_eq!((after.connections.len(), after.orphans.len()), (0, 1));
     }
 
     /// When one edit in a batch fails, none of the edits in that batch is applied.
