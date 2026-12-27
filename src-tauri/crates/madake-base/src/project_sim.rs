@@ -117,11 +117,9 @@ pub(crate) fn simulate_with_defs(
     let sheet_name = |id: &EntityId| owner.get(id).and_then(|o| sheets.iter().find(|s| s.id == *o)).map(|s| s.name.as_str());
 
     // 交流の電源と、値を読み取れない電源は外して、残りの直流の回路を計算する (外したことは知らせる)
-    let LeftOut { alternating, unreadable, ids: left_out } = left_out_supplies(&merged, &defs, opts);
-    let unreadable_error = || {
-        let devices = unreadable.iter().cloned().collect();
-        name_sheets(SimError::Deck(SpiceError::UnreadableValue { devices }), sheet_name)
-    };
+    let out = left_out_supplies(&merged, &defs, opts);
+    let LeftOut { alternating, unreadable, ids: left_out } = &out;
+    let unreadable_error = || name_sheets(out.error(), sheet_name);
 
     let ranks = sheets.iter().enumerate().flat_map(|(i, s)| s.entities.keys().map(move |id| (*id, i))).collect();
     // 短絡のネット名は、表示するシートの名前を先に探す
@@ -151,23 +149,23 @@ pub(crate) fn simulate_with_defs(
     let extras = sim::Project { source_rank: ranks, left_out: left_out.clone(), short_nets, nets: Some(nets), listed };
 
     let solved = sim::solve(exe, &merged, &defs, opts, &extras).map_err(|e| match (view, e) {
-        (_, SimError::Deck(SpiceError::NoSource)) if !unreadable.is_empty() => unreadable_error(),
+        (_, SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. })) if !left_out.is_empty() => unreadable_error(),
         (None, SimError::Deck(SpiceError::NoSource)) => SimError::Deck(SpiceError::NoProjectSource),
         (_, e) => name_sheets(e, sheet_name),
     })?;
     let sim::Solved { mut result, deck, deck_opts } = solved;
     result.warnings.extend(notes);
     result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
-    let reach = Reach::new(&merged, &defs, &deck, &deck_opts, &unreadable);
+    let reach = Reach::new(&merged, &defs, &deck, &deck_opts, unreadable);
     // 読み取れる電源がほかの回路に1つも届かないときは、エラーにする
     if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
         return Err(unreadable_error());
     }
-    for (id, message) in &unreadable {
+    for (id, message) in unreadable {
         let sheet = sheet_name(id).unwrap_or_default();
         result.warnings.push(format!("シート「{sheet}」の{message}。この電源につながる回路は計算していません"));
     }
-    note_unfed(&mut result, &sheets, &own, &deck, &deck_opts, &reach);
+    note_unfed(&mut result, &sheets, &own, &deck, &reach);
     if sheets.len() > 1 {
         result.assumptions.push("回路図の全シートを、配線、ジャンパ、ケーブルの芯、ネットラベルでつないで計算しています。".into());
     }
@@ -175,9 +173,13 @@ pub(crate) fn simulate_with_defs(
     let Some(view) = view else { return Ok(result) };
     let ids: BTreeSet<EntityId> = owner.iter().filter(|(_, sheet)| **sheet == view).map(|(id, _)| *id).collect();
     if !reach.feeds(&ids) {
-        let here: Vec<_> = unreadable.iter().filter(|(id, _)| ids.contains(id)).cloned().collect();
-        if !here.is_empty() {
-            return Err(name_sheets(SimError::Deck(SpiceError::UnreadableValue { devices: here }), sheet_name));
+        let mut devices: Vec<_> = unreadable.iter().filter(|(id, _)| ids.contains(id)).cloned().collect();
+        if devices.is_empty() && !reach.unknown.is_disjoint(&ids) {
+            // 別のシートの、値を読み取れない電源につながる
+            devices = unreadable.clone();
+        }
+        if !devices.is_empty() {
+            return Err(name_sheets(SimError::Deck(SpiceError::UnreadableValue { devices }), sheet_name));
         }
         // 交流の電源につながるシートは、そのことを示す
         if !reach.ac.is_disjoint(&ids) || alternating.iter().any(|i| ids.contains(&i.entity_id)) {
@@ -214,6 +216,14 @@ struct LeftOut {
     ids: BTreeSet<EntityId>,
 }
 
+impl LeftOut {
+    /// 計算できる電源がないことを、外した電源ごとの理由で示すエラー。
+    fn error(&self) -> SimError {
+        let alternating = self.alternating.iter().map(|i| (i.entity_id, i.message.clone()));
+        SimError::Deck(SpiceError::UnreadableValue { devices: self.unreadable.iter().cloned().chain(alternating).collect() })
+    }
+}
+
 fn left_out_supplies(sheet: &Sheet, defs: &[SymbolDef], opts: &SimOptions) -> LeftOut {
     let alternating = alternating_supplies(sheet, defs, opts);
     let mut ids: BTreeSet<EntityId> = alternating.iter().map(|i| i.entity_id).collect();
@@ -225,21 +235,21 @@ fn left_out_supplies(sheet: &Sheet, defs: &[SymbolDef], opts: &SimOptions) -> Le
 
 /// 整えバリアントのように、1枚だけで解くシートの結果。電源につながらない所は、全体の計算と同じく値を示さない。
 fn solve_alone(exe: &std::path::Path, sheet: &Sheet, defs: &[SymbolDef], opts: &SimOptions) -> Result<SimOpResult, SimError> {
-    let LeftOut { alternating, unreadable, ids } = left_out_supplies(sheet, defs, opts);
-    let unreadable_error = || SimError::Deck(SpiceError::UnreadableValue { devices: unreadable.clone() });
-    let extras = sim::Project { left_out: ids, ..Default::default() };
+    let out = left_out_supplies(sheet, defs, opts);
+    let LeftOut { alternating, unreadable, ids } = &out;
+    let extras = sim::Project { left_out: ids.clone(), ..Default::default() };
     let solved = sim::solve(exe, sheet, defs, opts, &extras).map_err(|e| match e {
-        SimError::Deck(SpiceError::NoSource) if !unreadable.is_empty() => unreadable_error(),
+        SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. }) if !ids.is_empty() => out.error(),
         e => e,
     })?;
     let sim::Solved { mut result, deck, deck_opts } = solved;
-    result.warnings.extend(alternating.into_iter().map(|i| i.message));
-    let reach = Reach::new(sheet, defs, &deck, &deck_opts, &unreadable);
+    result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
+    let reach = Reach::new(sheet, defs, &deck, &deck_opts, unreadable);
     if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
-        return Err(unreadable_error());
+        return Err(out.error());
     }
     result.warnings.extend(unreadable.iter().map(|(_, m)| format!("{m}。この電源につながる回路は計算していません")));
-    note_unfed(&mut result, std::slice::from_ref(sheet), &[defs.to_vec()], &deck, &deck_opts, &reach);
+    note_unfed(&mut result, std::slice::from_ref(sheet), &[defs.to_vec()], &deck, &reach);
     Ok(result)
 }
 
@@ -548,7 +558,6 @@ fn note_unfed(
     sheets: &[Sheet],
     defs: &[Vec<SymbolDef>],
     deck: &SpiceDeck,
-    opts: &DeckOptions,
     reach: &Reach,
 ) {
     /// 参照記号を示す数の上限。

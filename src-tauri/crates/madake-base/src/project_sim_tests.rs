@@ -789,3 +789,47 @@ fn a_power_supply_behind_a_transformer_keeps_its_output() {
     assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{:?} {:?}", r.components, r.findings);
 }
 
+
+/// A sheet fed only by a supply on another sheet whose value cannot be read is told so, not that it has no supply.
+/// 別のシートの、値を読み取れない電源だけにつながるシートは、電源がないとは示さず、その電源を示します。
+#[test]
+fn a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it() {
+    let mut p = project(3);
+    battery(&mut p, 0, "BT1", "DC24V/12V", "P", "N");
+    lamp(&mut p, 1, "L1", "P", "N");
+    battery(&mut p, 2, "BT3", "DC24V", "Q", "M");
+    lamp(&mut p, 2, "L3", "Q", "M");
+    let Some(r) = solve(&p, Some(1), &SimOptions::default()) else { return };
+    let message = r.unwrap_err().to_string();
+    assert!(message.contains("シート「1」のBT1: "), "{message}");
+}
+
+/// When the only supplies are an AC supply and one whose value cannot be read, the error names both.
+/// 交流の電源と値を読み取れない電源しか無いときは、エラーに両方を示します。
+#[test]
+fn an_ac_supply_and_an_unreadable_supply_are_both_named() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V/12V", "P", "N");
+    battery(&mut p, 0, "BT2", "AC100V", "R", "S");
+    lamp(&mut p, 0, "L1", "P", "N");
+    for view in [None, Some(0)] {
+        let Some(r) = solve(&p, view, &SimOptions::default()) else { return };
+        let message = r.unwrap_err().to_string();
+        assert!(message.contains("BT1: ") && message.contains("BT2: "), "{message}");
+    }
+}
+
+/// When every supply is AC, the calculation is refused with the names of the supplies.
+/// 電源が交流だけのときは、計算せずに、その電源を示します。
+#[test]
+fn only_ac_supplies_are_named_in_the_error() {
+    let mut p = project(2);
+    part(&mut p, 0, "ac3_source", "G1", "AC200V", &[], &[("L1", "R"), ("L2", "S")]);
+    battery(&mut p, 0, "BT2", "AC100V", "U", "V");
+    lamp(&mut p, 1, "L1", "R", "S");
+    for view in [None, Some(0), Some(1)] {
+        let Some(r) = solve(&p, view, &SimOptions::default()) else { return };
+        let message = r.unwrap_err().to_string();
+        assert!(message.contains("G1: 交流") && message.contains("BT2: 交流"), "{message}");
+    }
+}
