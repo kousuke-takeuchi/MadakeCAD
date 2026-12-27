@@ -211,7 +211,8 @@
         "sheet": "Blattnummer",
         "zone_row": "Zeile",
         "zone_col": "Spalte",
-        "text": "Fester Text"
+        "text": "Fester Text",
+        "potential_name": "Potentialname"
       },
       "sheetElement": "Blattnummer ({digits}-stellig)",
       "digits": {
@@ -226,6 +227,7 @@
       "reset": "Neu beginnen:",
       "resetProject": "Nie (gesamtes Projekt)",
       "bySheet": "Je Blatt",
+      "byPotential": "Je Potential",
       "exclude": "Ausgeschlossene Nummern:",
       "excludeExample": "z. B. 13, 90-99",
       "duplicateGroup": "Doppelte und Anzeige",

@@ -523,12 +523,17 @@ export type NumberToken =
   | { type: "sheet"; digits: number }
   | { type: "zone_row" }
   | { type: "zone_col" }
-  | { type: "counter"; digits: number };
+  | { type: "counter"; digits: number }
+  | { type: "potential_name" };
 
 /** 線番の書式 (Rustの NumberingRule)。 */
 export interface NumberingRule {
   format: NumberToken[];
-  reset: "project" | "sheet";
+  reset: "project" | "sheet" | "potential";
+  /** 番号を付ける単位 (省略はネットごと)。画面に入力欄は無い。 */
+  scope?: "net" | "connection";
+  /** 端子台の端子で番号を変えるか (省略は変えない)。画面に入力欄は無い。 */
+  through_terminal?: "keep" | "change";
   start: number;
   step: number;
   exclude: { from: number; to: number }[];
@@ -570,6 +575,8 @@ export interface WireNumberGroup {
   number: string;
   wire_ids: string[];
   borrowing_wire_ids: string[];
+  /** 接続ごとの線番を描く線分。あるときは、配線でなくこの線分に描く。 */
+  segment?: Point[];
 }
 
 export interface Project {

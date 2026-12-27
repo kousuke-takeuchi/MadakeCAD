@@ -34,6 +34,9 @@ export interface Draft {
   preset: Preset;
   format: NumberToken[];
   reset: NumberingRule["reset"];
+  /** 画面に入力欄の無い設定。開いた値のまま保存する。 */
+  scope?: NumberingRule["scope"];
+  through_terminal?: NumberingRule["through_terminal"];
   start: string;
   step: string;
   exclude: string;
@@ -46,6 +49,8 @@ export function draftOf(rule: NumberingRule): Draft {
     preset: presetOf(rule),
     format: rule.format.map((t) => ({ ...t })),
     reset: rule.reset,
+    ...(rule.scope && { scope: rule.scope }),
+    ...(rule.through_terminal && { through_terminal: rule.through_terminal }),
     start: String(rule.start),
     step: String(rule.step),
     exclude: rule.exclude.map((r) => (r.from === r.to ? `${r.from}` : `${r.from}-${r.to}`)).join(", "),
@@ -102,8 +107,9 @@ export function ruleOf(draft: Draft): { rule: NumberingRule | null; errors: Draf
   if (!step) errors.step = true;
   if (!exclude) errors.exclude = true;
   if (Object.keys(errors).length || !start || !step || !exclude) return { rule: null, errors };
-  const { format, reset, unique_in, show } = draft;
-  return { rule: { format, reset, start, step, exclude, unique_in, show }, errors };
+  const { format, reset, unique_in, show, scope, through_terminal } = draft;
+  const kept = { ...(scope && { scope }), ...(through_terminal && { through_terminal }) };
+  return { rule: { format, reset, start, step, exclude, unique_in, show, ...kept }, errors };
 }
 
 /** 番号がシートごとに戻り、重複もシートの中だけを禁止し、書式にシート番号が無い。 */

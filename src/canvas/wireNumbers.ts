@@ -73,7 +73,12 @@ export function wireNumberLabels(
   // まとまりごと (まとまりに無い配線は文字ごと) の、一番長い線分
   const longest = new Map<string, { number: string; a: Point; b: Point; len: number }>();
   const groupOf = new Map<string, number>();
-  groups.forEach((group, i) => group.wire_ids.forEach((id) => groupOf.set(id, i)));
+  groups.forEach((group, i) => {
+    if (!group.segment) return void group.wire_ids.forEach((id) => groupOf.set(id, i));
+    // 接続ごとの番号は、バックエンドが決めた線分に描く
+    const [a, b] = group.segment;
+    longest.set(`s${i}`, { number: group.number, a, b, len: lengthSq(a, b) });
+  });
   for (const entity of Object.values(sheet.entities)) {
     if (entity.kind !== "wire") continue;
     const at = groupOf.get(entity.id);

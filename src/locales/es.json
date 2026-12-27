@@ -211,7 +211,8 @@
         "sheet": "Número de hoja",
         "zone_row": "Fila",
         "zone_col": "Columna",
-        "text": "Texto fijo"
+        "text": "Texto fijo",
+        "potential_name": "Nombre del potencial"
       },
       "sheetElement": "Número de hoja ({digits} cifras)",
       "digits": {
@@ -226,6 +227,7 @@
       "reset": "Reiniciar numeración:",
       "resetProject": "Nunca (todo el proyecto)",
       "bySheet": "Por hoja",
+      "byPotential": "Por potencial",
       "exclude": "Números excluidos:",
       "excludeExample": "p. ej. 13, 90-99",
       "duplicateGroup": "Duplicados y presentación",

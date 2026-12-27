@@ -201,6 +201,8 @@ useModal(() => wireNumbers.formatOpen, cancel);
             <select v-model="draft.reset" class="field" @change="draft.preset = 'custom'">
               <option value="project">{{ t("wireNumbers.formatDialog.resetProject") }}</option>
               <option value="sheet">{{ t("wireNumbers.formatDialog.bySheet") }}</option>
+              <!-- 電位ごとは、その書式を読み込んだときだけ表示する (指定する画面は未設計) -->
+              <option v-if="draft.reset === 'potential'" value="potential">{{ t("wireNumbers.formatDialog.byPotential") }}</option>
             </select>
           </label>
           <label class="frow">

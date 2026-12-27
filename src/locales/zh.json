@@ -211,7 +211,8 @@
         "sheet": "图页号",
         "zone_row": "行",
         "zone_col": "列",
-        "text": "固定文字"
+        "text": "固定文字",
+        "potential_name": "电位名称"
       },
       "sheetElement": "图页号 ({digits} 位)",
       "digits": {
@@ -226,6 +227,7 @@
       "reset": "重新开始编号:",
       "resetProject": "不重新开始 (整个项目)",
       "bySheet": "按图页",
+      "byPotential": "按电位",
       "exclude": "排除的编号:",
       "excludeExample": "例: 13, 90-99",
       "duplicateGroup": "重复和显示",

@@ -211,7 +211,8 @@
         "sheet": "Sheet number",
         "zone_row": "Row",
         "zone_col": "Column",
-        "text": "Fixed text"
+        "text": "Fixed text",
+        "potential_name": "Potential name"
       },
       "sheetElement": "Sheet number ({digits} digits)",
       "digits": {
@@ -226,6 +227,7 @@
       "reset": "Restart numbering:",
       "resetProject": "Never (whole project)",
       "bySheet": "Per sheet",
+      "byPotential": "Per potential",
       "exclude": "Excluded numbers:",
       "excludeExample": "e.g. 13, 90-99",
       "duplicateGroup": "Duplicates and display",
