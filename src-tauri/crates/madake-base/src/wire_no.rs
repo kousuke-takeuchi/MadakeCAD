@@ -242,9 +242,10 @@ impl<'a> Plan<'a> {
             return nets.collect();
         }
         // 端子で番号を変える。電源・接地の名前は、ネット全体のものを両側に使う
+        let sides = crate::connection::wire_sides(&self.sheets);
         nets.flat_map(|unit| {
             let Unit { wires, supply, supply_name } = unit;
-            crate::number_table::numbering_groups(self.rule.through_terminal, &self.sheets, vec![wires])
+            crate::number_table::split_by_side(&sides, vec![wires])
                 .into_iter()
                 .map(move |wires| Unit { wires, supply, supply_name: supply_name.clone() })
         })
@@ -479,6 +480,12 @@ impl<'a> Plan<'a> {
     /// 互いに予約しない。
     fn numberer<'r>(&'r self, target: Option<SheetId>, items: &[Item], start: u32) -> Numberer<'r> {
         let mut numberer = Numberer::new(self.rule, start, self.fixed.clone());
+        // 書式の単位をネットに戻した図面で、対象の外の接続が前から持つ番号
+        for id in crate::number_table::connection_numbers(self.project) {
+            if let Some(entry) = self.project.wire_numbers.get(&id) {
+                self.sheets.iter().for_each(|s| numberer.reserve(s.id, &entry.text));
+            }
+        }
         let rewritten: HashSet<WireKey> = items.iter().flat_map(|i| i.wires.iter().copied()).collect();
         for item in items {
             if let Some(keep) = &item.keep {

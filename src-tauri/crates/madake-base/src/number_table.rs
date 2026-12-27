@@ -115,12 +115,19 @@ pub(crate) fn wire_groups(sheets: &[&Sheet], through: ThroughTerminal) -> Vec<Ve
     numbering_groups(through, sheets, out)
 }
 
+/// 配線 → 端子台の端子と渡りを越えないまとまりの番号。
+pub(crate) type Sides = HashMap<WireKey, usize>;
+
 /// 端子台の端子で番号を変える書式なら、まとまりを端子の両側と渡りの先に分ける。
 pub(crate) fn numbering_groups(through: ThroughTerminal, sheets: &[&Sheet], groups: Vec<Vec<WireKey>>) -> Vec<Vec<WireKey>> {
     if through == ThroughTerminal::Keep {
         return groups;
     }
-    let sides = crate::connection::wire_sides(sheets);
+    split_by_side(&crate::connection::wire_sides(sheets), groups)
+}
+
+/// まとまりを、`sides` ([`crate::connection::wire_sides`]) の番号ごとに分ける。
+pub(crate) fn split_by_side(sides: &Sides, groups: Vec<Vec<WireKey>>) -> Vec<Vec<WireKey>> {
     groups
         .into_iter()
         .flat_map(|group| {
@@ -183,6 +190,8 @@ pub(crate) struct NetCache {
     cross: Option<Arc<CrossCores>>,
     sheets: HashMap<SheetId, Arc<SheetNets>>,
     nets: HashMap<WireKey, Arc<Vec<WireKey>>>,
+    /// 端子で番号を変える書式の、配線の側 (複製シートはその1枚、ほかは図面全体)。
+    sides: HashMap<Option<SheetId>, Arc<Sides>>,
     /// 線番ごとの配線。線番を付けるコマンドだけが続くあいだ使い回す。
     index: Option<Index>,
     /// まだ表へ反映していない配線 ([`unsettled`])。
@@ -264,11 +273,13 @@ impl NetCache {
         }
         let mut net: Vec<WireKey> = wires.into_iter().collect();
         if project.wire_numbering.through_terminal == ThroughTerminal::Change {
-            let sheets: Vec<&Sheet> = match alone {
-                true => project.sheet(key.0).into_iter().collect(),
-                false => project.real_sheets().collect(),
-            };
-            let sides = crate::connection::wire_sides(&sheets);
+            let sides = self.sides.entry(alone.then_some(key.0)).or_insert_with(|| {
+                let sheets: Vec<&Sheet> = match alone {
+                    true => project.sheet(key.0).into_iter().collect(),
+                    false => project.real_sheets().collect(),
+                };
+                Arc::new(crate::connection::wire_sides(&sheets))
+            });
             net.retain(|w| sides.get(w) == sides.get(&key));
         }
         let net = Arc::new(net);
@@ -619,9 +630,10 @@ pub(crate) fn set_numbers_of_nets(
         let whole = present.len() < 2;
         if !whole && current.is_none() {
             current = project.sheet(sheet_id).and_then(|sheet| {
-                let own = borrowed(sheet, &sheet_symbol_defs(sheet));
-                let lent = own.into_iter().find(|loan| loan.wire == key.1);
-                lent.or_else(|| lend(project, |l| l.borrowed(sheet)).into_iter().find(|loan| loan.wire == key.1)).map(|loan| loan.text)
+                let find = |list: Vec<Loan>| on_own_side(project, sheet, list).into_iter().find(|loan| loan.wire == key.1);
+                find(borrowed(sheet, &sheet_symbol_defs(sheet)))
+                    .or_else(|| find(lend(project, |l| l.borrowed(sheet))))
+                    .map(|loan| loan.text)
             });
         }
         let targets: Vec<WireKey> = net
@@ -1098,7 +1110,7 @@ struct Loan {
 
 /// 書いてある番号の中で勝つもの。
 #[derive(Clone)]
-struct Best {
+pub(crate) struct Best {
     rank: (u8, u64),
     text: String,
     number: Option<WireNumberId>,
@@ -1148,11 +1160,15 @@ fn best(sheet: &Sheet, net: &Net) -> Option<Best> {
     net.wire_ids
         .iter()
         .filter_map(|id| {
-            let w = sheet_wire(sheet, id)?;
-            let rank = w.number.and_then(|r| r.rank).unwrap_or((u8::MAX, u64::MAX));
-            Some(Best { rank, text: text_of(w)?.to_string(), number: w.number.map(|r| r.id) })
+            best_of(sheet_wire(sheet, id)?)
         })
         .reduce(|held, next| if next.beats(&held) { next } else { held })
+}
+
+/// 配線に書いてある番号。
+fn best_of(w: &Wire) -> Option<Best> {
+    let rank = w.number.and_then(|r| r.rank).unwrap_or((u8::MAX, u64::MAX));
+    Some(Best { rank, text: text_of(w)?.to_string(), number: w.number.map(|r| r.id) })
 }
 
 /// 渡りを越えないまとまりのうち、名前のあるもの。
@@ -1300,8 +1316,8 @@ fn loans(project: &Project, ids: &BTreeSet<SheetId>) -> Vec<(WireKey, WireNumber
         let mut out = Vec::new();
         for sheet in project.sheets.iter().filter(|s| ids.contains(&s.id)) {
             let own = borrowed(sheet, &sheet_symbol_defs(sheet));
-            let list = own.into_iter().chain(lender.borrowed(sheet));
-            out.extend(list.filter_map(|loan| Some(((sheet.id, loan.wire), loan.number?))));
+            let list = on_own_side(project, sheet, own.into_iter().chain(lender.borrowed(sheet)).collect());
+            out.extend(list.into_iter().filter_map(|loan| Some(((sheet.id, loan.wire), loan.number?))));
         }
         out
     })
@@ -1314,6 +1330,9 @@ pub(crate) fn heirs(project: &Project, removed: &HashSet<WireKey>, sheet_removed
         return Heirs::default();
     }
     let mut last: HashSet<WireNumberId> = removed.iter().filter_map(|k| Some(wire(project, *k)?.number?.id)).collect();
+    // 接続が持つ番号は、その接続のもの。ネットの残りの配線へは移さない
+    let held: HashSet<WireNumberId> = connection_numbers(project).collect();
+    last.retain(|id| !held.contains(id));
     if last.is_empty() && !sheet_removed {
         return Heirs::default();
     }
@@ -1333,7 +1352,7 @@ pub(crate) fn heirs(project: &Project, removed: &HashSet<WireKey>, sheet_removed
         return Heirs::default();
     }
     let mut loans = loans(project, &blank);
-    loans.retain(|(key, id)| !removed.contains(key) && (sheet_removed || last.contains(id)));
+    loans.retain(|(key, id)| !removed.contains(key) && !held.contains(id) && (sheet_removed || last.contains(id)));
     Heirs { loans, sheet_removed }
 }
 
@@ -1356,6 +1375,36 @@ pub(crate) fn inherit(project: &mut Project, journal: &mut Journal, heirs: &Heir
             journal.point(project, *key, Some(&entry));
         }
     }
+}
+
+/// 端子台の端子で番号を変える書式では、端子の反対側の番号を借りない。同じ側に番号があれば、それを借りる。
+fn on_own_side(project: &Project, sheet: &Sheet, list: Vec<Loan>) -> Vec<Loan> {
+    if list.is_empty() || project.wire_numbering.through_terminal == ThroughTerminal::Keep {
+        return list;
+    }
+    let best = crate::derived::side_numbers(project, sheet.is_variant().then_some(sheet.id), || side_numbers(project, sheet));
+    let own = |loan: &Loan| best.get(&(sheet.id, loan.wire)).map(|b| b.lend(loan.wire));
+    list.iter().filter_map(own).collect()
+}
+
+/// 番号のある側の配線 → その側の番号のうち勝つもの。
+pub(crate) type SideNumbers = HashMap<WireKey, Best>;
+
+fn side_numbers(project: &Project, sheet: &Sheet) -> SideNumbers {
+    let sheets: Vec<&Sheet> = match sheet.is_variant() {
+        true => vec![sheet],
+        false => project.real_sheets().collect(),
+    };
+    let sides = crate::connection::wire_sides(&sheets);
+    let mut best: HashMap<usize, Best> = HashMap::new();
+    for (key, side) in &sides {
+        let Some(found) = wire(project, *key).and_then(best_of) else { continue };
+        let held = best.entry(*side).or_insert_with(|| found.clone());
+        if found.beats(held) {
+            *held = found;
+        }
+    }
+    sides.into_iter().filter_map(|(key, side)| Some((key, best.get(&side)?.clone()))).collect()
 }
 
 fn written<'a>(sheet: Cow<'a, Sheet>, list: Vec<Loan>) -> Cow<'a, Sheet> {
@@ -1408,12 +1457,23 @@ fn supply_named<'a>(project: &Project, sheet: Cow<'a, Sheet>, symbols: &[SymbolD
 /// 画面・SVG・PDF・DXF・KiCad・ネットリストが使う。写すものが無ければそのまま返す。
 /// 番号の無い電源・接地のまとまりには名前を写す。
 pub fn printed_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
-    let numbered = written(Cow::Borrowed(sheet), lend(project, |l| l.borrowed(sheet)));
+    let loans = on_own_side(project, sheet, lend(project, |l| l.borrowed(sheet)));
+    let drawn = crate::connection_number::drawn(project);
+    let mine = |id: EntityId| drawn.placed.contains(&(sheet.id, id)) || drawn.unnumbered.contains(&(sheet.id, id));
+    let numbered = written(Cow::Borrowed(sheet), loans.into_iter().filter(|loan| !mine(loan.wire)).collect());
     let mut printed = shown_by_rule(project, supply_named(project, numbered, &sheet_symbol_defs(sheet)));
-    let mut placed = crate::connection_number::placements(project);
-    placed.retain(|p| p.sheet_id == sheet.id);
-    if !placed.is_empty() {
-        printed.to_mut().connection_numbers = placed;
+    // 番号を持つ接続の配線には、電源・接地の名前を重ねて書かない
+    let named = |key: &&WireKey| {
+        key.0 == sheet.id && sheet_wire(&printed, &key.1).and_then(text_of).is_some() && wire(project, **key).and_then(text_of).is_none()
+    };
+    let bare: Vec<EntityId> = drawn.bare.iter().filter(named).map(|key| key.1).collect();
+    for id in bare {
+        if let Some(Entity::Wire(w)) = printed.to_mut().entities.get_mut(&id) {
+            w.net = None;
+        }
+    }
+    if drawn.placements.iter().any(|p| p.sheet_id == sheet.id) {
+        printed.to_mut().connection_numbers = drawn.placements.iter().filter(|p| p.sheet_id == sheet.id).cloned().collect();
     }
     printed
 }
@@ -1429,7 +1489,7 @@ fn shown_by_rule<'a>(project: &Project, mut sheet: Cow<'a, Sheet>) -> Cow<'a, Sh
 /// [`printed_sheet`] と同じ形を、まだ図面へ書いていないシート (引き直し・並べ直し・下書きの案) で作る。
 /// 同じidの元のシートを調べた結果は使わない。
 pub fn printed_plan<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
-    let loans = Lender { project, known: Default::default() }.borrowed(sheet);
+    let loans = on_own_side(project, sheet, Lender { project, known: Default::default() }.borrowed(sheet));
     shown_by_rule(project, supply_named(project, written(Cow::Borrowed(sheet), loans), &sheet_symbol_defs(sheet)))
 }
 
@@ -1458,7 +1518,7 @@ pub(crate) fn borrowing_note(project: &Project) -> Option<String> {
 
 /// 画面に描く線番 ([`number_labels`]) を、別のシートから借りる番号も含めて返す。
 pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumberLabel> {
-    let list = lend(project, |l| l.borrowed(sheet));
+    let list = on_own_side(project, sheet, lend(project, |l| l.borrowed(sheet)));
     let printed = printed_sheet(project, sheet);
     let blank = |id: &EntityId| sheet_wire(sheet, id).and_then(text_of).is_none();
     let lent: HashSet<EntityId> = list
@@ -1469,6 +1529,29 @@ pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumber
     let mut labels = number_labels(&printed, &sheet_symbol_defs(&printed));
     for label in labels.iter_mut().filter(|l| l.wire_ids.iter().all(|id| lent.contains(id))) {
         label.borrowing_wire_ids = label.wire_ids.clone();
+    }
+    if project.wire_numbering.through_terminal == ThroughTerminal::Change {
+        // 端子の同じ側の配線だけが、番号を借りる
+        let nets = extract_wire_nets_without_jumpers(&printed, &sheet_symbol_defs(&printed));
+        for label in labels.iter_mut().filter(|l| !l.wire_ids.iter().all(|id| lent.contains(id))) {
+            let net = nets.iter().find(|n| label.wire_ids.first().is_some_and(|id| n.wire_ids.contains(id)));
+            let loans = net.into_iter().flat_map(|n| blanks(&printed, n));
+            let loans = loans.map(|id| Loan { wire: id, text: label.number.clone(), number: None }).collect();
+            let own = on_own_side(project, sheet, loans).into_iter().filter(|l| l.text == label.number).map(|l| l.wire);
+            label.borrowing_wire_ids = own.collect();
+        }
+    }
+    // 自分の番号を持つ接続の配線と、番号の無い接続の配線は、まとまりのほかの番号を使わない
+    let drawn = crate::connection_number::drawn(project);
+    if !drawn.bare.is_empty() || !drawn.unnumbered.is_empty() {
+        for label in &mut labels {
+            let own = |id: &EntityId| {
+                let key = (sheet.id, *id);
+                drawn.bare.contains(&key) || drawn.unnumbered.contains(&key) && !label.wire_ids.contains(id)
+            };
+            let kept = label.borrowing_wire_ids.iter().copied().filter(|id| !own(id)).collect();
+            label.borrowing_wire_ids = kept;
+        }
     }
     labels.extend(printed.connection_numbers.iter().map(|p| WireNumberLabel {
         number: p.text.clone(),
@@ -1490,7 +1573,8 @@ pub fn shown(project: &Project) -> Cow<'_, Project> {
     let lent: Vec<Vec<Loan>> = lend(project, |l| project.sheets.iter().map(|s| l.borrowed(s)).collect());
     for ((i, sheet), lent) in project.sheets.iter().enumerate().zip(lent) {
         let symbols = sheet_symbol_defs(sheet);
-        let numbered = written(written(Cow::Borrowed(sheet), borrowed(sheet, &symbols)), lent);
+        let own = on_own_side(project, sheet, borrowed(sheet, &symbols));
+        let numbered = written(written(Cow::Borrowed(sheet), own), on_own_side(project, sheet, lent));
         if let Cow::Owned(sheet) = supply_named(project, numbered, &symbols) {
             out.to_mut().sheets[i] = sheet;
         }

@@ -1,10 +1,17 @@
 //! 接続ごとの線番 (線番の書式の単位が [`NumberingScope::Connection`] のとき)。
 //!
-//! 番号は接続のデータ ([`crate::connection_content::ConnectionData::number`]) が持つ。持たない接続は、その配線に
-//! 書いてある番号を使う (書式を保存しただけでは、図面は変わらない)。ネットの配線は、ネットの接続すべてが
-//! 同じ1つの番号を持つときだけその番号を指し、それ以外は指さない (番号は接続の表から描く)。
+//! 番号は接続のデータ ([`crate::connection_content::ConnectionData::number`]) が持つ。ネットの配線は、ネットの接続
+//! すべてが同じ1つの番号を持つときだけその番号を指し、それ以外は指さない (番号は接続の表から描く)。
 //! 接続を持たないネット (端子に届かない配線だけ) は、ネットごとに番号を付ける。
+//!
+//! 図面と帳票が同じ番号を出すように、接続の番号は1か所 ([`current`]) で決める:
+//! 1. その接続だけの区間の配線が指す番号 (採番のあとで配線に直接書いた番号)
+//! 2. 接続のデータの番号
+//! 3. どの接続もデータの番号を持たないネットでは、配線の番号 (書式を保存しただけでは、図面は変わらない)
+//!
+//! 書式の単位をネットに戻しても、次に採番するか番号を入力するまで、接続の番号を使い続ける ([`push_down`])。
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::command::{Command, PatchOp};
@@ -35,6 +42,48 @@ fn wire<'a>(project: &'a Project, key: WireKey) -> Option<&'a Wire> {
     }
 }
 
+/// 接続のデータに番号がある図面か。単位をネットに戻した図面にも、次の採番まで残っている。
+pub(crate) fn has_numbers(project: &Project) -> bool {
+    crate::number_table::connection_numbers(project).any(|id| project.wire_numbers.contains_key(&id))
+}
+
+/// 接続1件の今の番号。
+#[derive(Clone, Copy, Default)]
+struct Current<'a> {
+    entry: Option<&'a WireNumberEntry>,
+    /// 接続のデータの番号を使っている。
+    owned: bool,
+    /// 番号を接続の表から描く (その接続だけの区間の配線は、番号を指していない)。
+    placed: bool,
+}
+
+/// 接続ごとの今の番号と、データの番号を持つ接続のあるまとまり。
+fn current<'a>(project: &'a Project, table: &ConnectionTable) -> (Vec<Current<'a>>, HashSet<usize>) {
+    let held: Vec<Option<&WireNumberEntry>> = crate::connection_data::assign(project, table)
+        .into_iter()
+        .map(|h| project.wire_numbers.get(&h?.0.data.number?))
+        .collect();
+    let nets: HashSet<usize> =
+        table.connections.iter().zip(&held).filter(|(c, h)| numbered(c) && h.is_some()).map(|(c, _)| table.net_of(c.ends[0])).collect();
+    let list = table
+        .connections
+        .iter()
+        .zip(held)
+        .map(|(c, held)| {
+            if !numbered(c) {
+                return Current::default();
+            }
+            match (winner(project, &c.data.own_wires), held) {
+                (Some(own), held) => Current { entry: Some(own), owned: held.is_some_and(|h| h.id == own.id), placed: false },
+                (None, Some(held)) => Current { entry: Some(held), owned: true, placed: true },
+                (None, None) if nets.contains(&table.net_of(c.ends[0])) => Current::default(),
+                (None, None) => Current { entry: winner(project, &c.data.wires), ..Default::default() },
+            }
+        })
+        .collect();
+    (list, nets)
+}
+
 /// 配線の集まりが指す番号のうち、勝つもの (状態、発行順)。
 fn winner<'a>(project: &'a Project, wires: &[WireKey]) -> Option<&'a WireNumberEntry> {
     wires
@@ -60,12 +109,17 @@ struct Item {
     sheets: Vec<SheetId>,
     /// 道の配線。
     wires: Vec<WireKey>,
+    /// この接続だけの区間の配線と、同じ端子の間の2本目以降の配線。
     own_wires: Vec<WireKey>,
+    /// `own_wires` のうち、同じ端子の間の2本目以降の配線 (同じ番号にする)。
+    twins: Vec<WireKey>,
     anchor: Anchor,
-    /// 今の番号 (接続のデータの番号、無ければ配線の番号)。
+    /// 今の番号 ([`current`])。
     entry: Option<WireNumberEntry>,
-    /// 接続のデータが番号を持つ。
+    /// 接続のデータの番号を使っている。
     owned: bool,
+    /// `own_wires` に書いてある、`entry` でない番号。
+    losers: Vec<WireNumberEntry>,
     /// 電源・接地の名前 (採番は番号を付けない)。
     supply_name: Option<String>,
 }
@@ -91,6 +145,19 @@ fn view(project: &Project, table: &ConnectionTable, units: Vec<Unit>) -> View {
         unit_of.extend(unit.wires.iter().map(|w| (*w, n)));
     }
     let held = crate::connection_data::assign(project, table);
+    let (now, kept) = current(project, table);
+    // 接続の鍵。同じ端子を2か所に描いた図面では、同じ端子の間の接続が2件あり得るので、鍵を分ける
+    let mut keys: HashSet<ConnectionKey> = held.iter().flatten().map(|(e, _)| e.key.clone()).collect();
+    let mut twins: HashMap<[usize; 2], Vec<WireKey>> = HashMap::new();
+    for open in &table.open {
+        if let Some(ends) = open.parallel(&table.ends) {
+            twins.entry(ends).or_default().extend(&open.data.wires);
+        }
+    }
+    let on_path: HashSet<WireKey> = match twins.is_empty() {
+        true => HashSet::new(),
+        false => table.connections.iter().flat_map(|c| c.data.wires.iter().copied()).collect(),
+    };
     let mut items = Vec::new();
     let mut net_units: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
     for (i, c) in table.connections.iter().enumerate() {
@@ -101,15 +168,28 @@ fn view(project: &Project, table: &ConnectionTable, units: Vec<Unit>) -> View {
         let units_here: BTreeSet<usize> = c.data.wires.iter().filter_map(|w| unit_of.get(w)).copied().collect();
         net_units.entry(net).or_default().extend(units_here.iter().copied());
         let key = held[i].map(|(e, _)| e.key.clone()).unwrap_or_else(|| {
-            let [a, b] = c.ends.map(|e| table.ends[e].refs[0].clone());
-            if a <= b {
-                ConnectionKey { a, b }
-            } else {
-                ConnectionKey { a: b, b: a }
-            }
+            let [a, b] = c.ends.map(|e| &table.ends[e].refs);
+            let mut free = a.iter().flat_map(|a| b.iter().map(move |b| (a.clone(), b.clone()))).map(|(a, b)| match a <= b {
+                true => ConnectionKey { a, b },
+                false => ConnectionKey { a: b, b: a },
+            });
+            let first = free.next().expect("端点には鍵が1つ以上ある");
+            let key = if keys.contains(&first) { free.find(|k| !keys.contains(k)).unwrap_or(first) } else { first };
+            keys.insert(key.clone());
+            key
         });
-        let own = held[i].and_then(|(e, _)| e.data.number).and_then(|id| project.wire_numbers.get(&id));
-        let inherited = || winner(project, &c.data.own_wires).or_else(|| winner(project, &c.data.wires));
+        let same = |e: &[usize; 2]| *e == c.ends || *e == [c.ends[1], c.ends[0]];
+        let twins: Vec<WireKey> =
+            twins.iter().filter(|(e, _)| same(e)).flat_map(|(_, w)| w).copied().filter(|w| !on_path.contains(w)).collect();
+        let own_wires: Vec<WireKey> = c.data.own_wires.iter().chain(&twins).copied().collect();
+        let Current { entry, owned, .. } = now[i];
+        let written: BTreeMap<_, &WireNumberEntry> = own_wires
+            .iter()
+            .filter_map(|k| project.wire_numbers.get(&wire(project, *k)?.number?.id))
+            .filter(|e| Some(e.id) != entry.map(|e| e.id))
+            .map(|e| (e.rank(), e))
+            .collect();
+        let losers = written.into_values().cloned().collect();
         let points = c.data.pieces.iter().filter_map(|(s, w, a, b)| {
             let at = order.get(s)?;
             Some([(*at, a.y, a.x, *w), (*at, b.y, b.x, *w)])
@@ -128,26 +208,25 @@ fn view(project: &Project, table: &ConnectionTable, units: Vec<Unit>) -> View {
             net,
             sheets,
             wires: c.data.wires.clone(),
-            own_wires: c.data.own_wires.clone(),
+            own_wires,
+            twins,
             anchor,
-            entry: own.cloned(),
-            owned: own.is_some(),
+            entry: entry.cloned(),
+            owned,
+            losers,
             supply_name: units_here
                 .iter()
                 .find_map(|&n| units[n].supply_name.clone())
                 .or_else(|| Some(c.data.net_name.clone()).filter(|n| crate::supply_net::is_supply_name(n))),
         });
-        if own.is_none() {
-            items.last_mut().expect("直前に足した").entry = inherited().cloned();
-        }
     }
-    // 描いた配線の無い接続 (ラベルや印だけ) は、同じまとまりの配線の番号を使う
+    // 接続ごとの番号がまだ無いまとまりでは、番号の無い配線も同じまとまりの番号を使う (帳票の表示と同じ)
     let net_wires: BTreeMap<usize, Vec<WireKey>> = net_units
         .iter()
         .map(|(net, list)| (*net, list.iter().flat_map(|&n| units[n].wires.iter().copied()).collect()))
         .collect();
     for item in &mut items {
-        if item.entry.is_none() && item.wires.is_empty() {
+        if item.entry.is_none() && !kept.contains(&item.net) {
             item.entry = winner(project, &net_wires[&item.net]).cloned();
         }
     }
@@ -171,6 +250,8 @@ struct Decided {
     connections: BTreeMap<usize, Option<WireNumberEntry>>,
     /// 接続の無いネットの配線と番号。
     open: Vec<(Vec<WireKey>, WireNumberEntry)>,
+    /// 書いてある番号が2つ以上あり、どれも変えられない接続。配線の番号をそのまま残す。
+    frozen: HashSet<usize>,
 }
 
 struct Target<'a> {
@@ -198,25 +279,35 @@ impl Target<'_> {
 }
 
 /// 採番の結果を決める。図面は変えない。
-fn decide(project: &Project, plan: &Plan, view: &View, target: &Target, start: u32) -> Decided {
+fn decide(project: &Project, table: &ConnectionTable, plan: &Plan, view: &View, target: &Target, start: u32) -> Decided {
     let rule = &project.wire_numbering;
     let owned: HashSet<WireNumberId> = view.items.iter().filter(|i| i.owned).filter_map(|i| Some(i.entry.as_ref()?.id)).collect();
     let mut claimed = HashSet::new();
-    let mut numberer = Numberer::new(rule, start, target.fixed.clone());
+    // 接続の無くなったデータの手動と確定の番号は、つなぎ直すと戻るので、ほかに使わない
+    let mut reserved = target.fixed.clone();
+    let orphans = crate::connection_data::all_orphans(project, table);
+    let orphans = orphans.into_iter().filter_map(|e| project.wire_numbers.get(&e.data.number?));
+    reserved.extend(orphans.filter(|e| e.state != WireNumberState::Auto).map(|e| e.text.clone()));
+    let mut numberer = Numberer::new(rule, start, reserved);
     let mut waiting: Vec<usize> = Vec::new();
     let mut out = Decided::default();
     for (n, item) in view.items.iter().enumerate() {
         let wanted = item.supply_name.is_none() && target.wants(&item.sheets, &item.wires);
-        let keep = item.entry.as_ref().filter(|e| {
-            let mut first = || claimed.insert(e.id) && (item.owned || !owned.contains(&e.id));
-            !wanted || target.keeps(e, e.state != WireNumberState::Auto || first())
-        });
+        // 対象の外の接続が先に使う自動の番号も、2件目からは振り直す
+        let first = item.entry.as_ref().is_some_and(|e| (item.owned || !owned.contains(&e.id)) && claimed.insert(e.id));
+        let keep = item.entry.as_ref().filter(|e| !wanted || target.keeps(e, first));
+        if item.losers.iter().any(|e| !wanted || target.keeps(e, false)) {
+            out.frozen.insert(n);
+            for (sheet, e) in item.sheets.iter().flat_map(|s| item.losers.iter().map(move |e| (s, e))) {
+                numberer.reserve(*sheet, &e.text);
+            }
+        }
         if let Some(e) = keep {
             for sheet in &item.sheets {
                 numberer.reserve(*sheet, &e.text);
             }
         }
-        if item.supply_name.is_none() && target.wants(&item.sheets, &item.wires) {
+        if wanted {
             match keep {
                 Some(e) => {
                     out.connections.insert(n, Some(e.clone()));
@@ -279,7 +370,7 @@ fn decide(project: &Project, plan: &Plan, view: &View, target: &Target, start: u
 }
 
 /// 決まった番号を書く。対象の接続があるまとまりは、すべての接続に今の番号を持たせてから、ネットの配線を揃える。
-fn write(project: &mut Project, view: View, decided: Decided) -> (Vec<PatchOp>, Vec<Command>) {
+fn write(project: &mut Project, view: &View, decided: Decided) -> (Vec<PatchOp>, Vec<Command>) {
     let mut journal = Journal::default();
     let mut index = Index::all(project);
     let nets: BTreeSet<usize> = decided.connections.keys().map(|&n| view.items[n].net).collect();
@@ -292,7 +383,7 @@ fn write(project: &mut Project, view: View, decided: Decided) -> (Vec<PatchOp>, 
         if let Some(e) = &entry {
             entries.insert(e.id, e.clone());
         }
-        let data = project.connection_data.iter().find(|d| d.key == item.key).map(|d| d.data.clone()).unwrap_or_default();
+        let data = crate::connection_data::get(project, &item.key).cloned().unwrap_or_default();
         let data = ConnectionData { number: entry.map(|e| e.id), ..data };
         previous.extend(crate::connection_data::put(project, &item.key, Some(data)));
     }
@@ -301,11 +392,26 @@ fn write(project: &mut Project, view: View, decided: Decided) -> (Vec<PatchOp>, 
             journal.set_entry(project, *id, Some(entry.clone()));
         }
     }
+    // 消してはいけない番号のある配線: 直せない食い違いのある接続の配線と、接続に載らない配線の手動・確定の番号
+    let mut left: HashSet<WireKey> = decided.frozen.iter().flat_map(|&n| view.items[n].own_wires.iter().copied()).collect();
+    let on_path: HashSet<WireKey> = view.items.iter().flat_map(|i| i.wires.iter().chain(&i.own_wires)).copied().collect();
     for (net, ids) in uniform {
         let one = ids.first().copied().flatten().filter(|id| ids.iter().all(|i| *i == Some(*id)));
         let entry = one.and_then(|id| entries.get(&id));
         for key in &view.net_wires[&net] {
-            index.point(project, &mut journal, *key, entry);
+            let written = wire(project, *key).and_then(|w| project.wire_numbers.get(&w.number?.id));
+            if written.is_some_and(|e| e.state != WireNumberState::Auto && !on_path.contains(key) && !ids.contains(&Some(e.id))) {
+                left.insert(*key);
+            }
+            if !left.contains(key) {
+                index.point(project, &mut journal, *key, entry);
+            }
+        }
+    }
+    for (n, item) in view.items.iter().enumerate().filter(|(_, i)| nets.contains(&i.net) && !i.twins.is_empty()) {
+        let entry = decided.connections.get(&n).cloned().unwrap_or_else(|| item.entry.clone());
+        for key in item.twins.iter().filter(|k| !left.contains(k)) {
+            index.point(project, &mut journal, *key, entry.as_ref());
         }
     }
     for (wires, entry) in &decided.open {
@@ -320,20 +426,21 @@ fn write(project: &mut Project, view: View, decided: Decided) -> (Vec<PatchOp>, 
     (ops, inverse)
 }
 
-/// 使われなくなった、自動の番号だけの記録 (接続が無くなったもの) を消す。
+/// 接続が無くなった記録の、自動の番号を消す。番号のほかに内容の無い記録は、記録ごと消す。
 fn drop_stale(project: &mut Project, table: &ConnectionTable) -> (Vec<PatchOp>, Vec<Command>) {
-    let stale: Vec<ConnectionKey> = crate::connection_data::all_orphans(project, table)
+    let state = |id| project.wire_numbers.get(&id).map(|e| e.state);
+    let stale: Vec<(ConnectionKey, ConnectionData)> = crate::connection_data::all_orphans(project, table)
         .into_iter()
-        .filter(|e| ConnectionData { number: None, ..e.data.clone() }.is_empty())
-        .filter(|e| e.data.number.and_then(|id| project.wire_numbers.get(&id)).is_none_or(|n| n.state == WireNumberState::Auto))
-        .map(|e| e.key.clone())
+        .filter(|e| e.data.number.is_some_and(|id| state(id).is_none_or(|s| s == WireNumberState::Auto)))
+        .map(|e| (e.key.clone(), ConnectionData { number: None, ..e.data.clone() }))
         .collect();
-    let previous: Vec<_> = stale.iter().filter_map(|key| crate::connection_data::put(project, key, None)).collect();
+    let previous: Vec<_> =
+        stale.into_iter().filter_map(|(key, data)| crate::connection_data::put(project, &key, Some(data))).collect();
     (crate::connection_data::ops(project, !previous.is_empty()), crate::connection_data::restore_command(previous))
 }
 
 /// どの配線も接続も指さなくなった番号を消す。
-fn drop_unused(project: &mut Project) -> (Vec<PatchOp>, Vec<Command>) {
+pub(crate) fn drop_unused(project: &mut Project) -> (Vec<PatchOp>, Vec<Command>) {
     let used: HashSet<WireNumberId> = project
         .sheets
         .iter()
@@ -368,7 +475,7 @@ pub(crate) fn renumber(
         let (plan, units) = units_of(project, &rule, &fixed);
         let view = view(project, &table, units);
         let target = Target { sheet: sheet_id, picked: wires.iter().copied().collect(), mode, fixed: &fixed };
-        let decided = decide(project, &plan, &view, &target, start);
+        let decided = decide(project, &table, &plan, &view, &target, start);
         (view, decided)
     };
     let changed: Vec<(String, String)> = decided
@@ -377,7 +484,7 @@ pub(crate) fn renumber(
         .filter_map(|(&n, e)| Some((view.items[n].entry.as_ref()?.text.clone(), e.as_ref()?.text.clone())))
         .filter(|(old, new)| old != new)
         .collect();
-    let (mut ops, mut inverse) = write(project, view, decided);
+    let (mut ops, mut inverse) = write(project, &view, decided);
     for (more, back) in [drop_stale(project, &table), drop_unused(project)] {
         ops.extend(more);
         inverse.splice(0..0, back);
@@ -403,12 +510,27 @@ pub(crate) fn set_number(
         let (_, units) = units_of(project, &rule, &none);
         view(project, &table, units)
     };
-    let on = |item: &Item, id: &EntityId| {
-        let own = item.own_wires.iter().any(|w| w.1 == *id);
-        own || (!view.items.iter().any(|i| i.own_wires.iter().any(|w| w.1 == *id)) && item.wires.iter().any(|w| w.1 == *id))
+    // 配線を区間に持つ接続。無ければ、その配線を通る接続
+    let of_anchor = |id: &EntityId| -> Vec<usize> {
+        let holding = |list: fn(&Item) -> &[WireKey]| -> Vec<usize> {
+            (0..view.items.len()).filter(|&n| list(&view.items[n]).iter().any(|w| w.1 == *id)).collect()
+        };
+        let own = holding(|i| &i.own_wires);
+        if own.is_empty() { holding(|i| &i.wires) } else { own }
     };
-    let chosen: Vec<usize> =
-        (0..view.items.len()).filter(|&n| anchors.iter().any(|id| on(&view.items[n], id))).collect();
+    let found: Vec<Vec<usize>> = anchors.iter().map(of_anchor).collect();
+    let chosen: Vec<usize> = found.iter().flatten().copied().collect::<BTreeSet<_>>().into_iter().collect();
+    for (id, _) in anchors.iter().zip(&found).filter(|(_, list)| list.is_empty()) {
+        if !project.sheets.iter().any(|s| matches!(s.entities.get(id), Some(Entity::Wire(_)))) {
+            return Err(CoreError::EntityNotFound(*id));
+        }
+        if !chosen.is_empty() {
+            return invalid("指定した配線が別々のネットにあります".into());
+        }
+        if view.net_wires.values().flatten().any(|w| w.1 == *id) {
+            return invalid("端子から端子への接続にない配線には、接続ごとの線番を付けられません。配線の端を端子につないでください".into());
+        }
+    }
     let Some(&first) = chosen.first() else { return Ok(None) };
     if chosen.iter().any(|&n| view.items[n].net != view.items[first].net) {
         return invalid("指定した配線が別々のネットにあります".into());
@@ -419,7 +541,7 @@ pub(crate) fn set_number(
     }
     let issued: Vec<&WireNumberEntry> = chosen
         .iter()
-        .filter_map(|&n| view.items[n].entry.as_ref())
+        .flat_map(|&n| view.items[n].entry.iter().chain(&view.items[n].losers))
         .filter(|e| e.state == WireNumberState::Issued)
         .collect();
     if let Some(lost) = issued.iter().find(|e| e.text != text).filter(|_| !change_issued) {
@@ -473,47 +595,125 @@ pub(crate) fn set_number(
     for n in chosen {
         decided.connections.insert(n, entry.clone());
     }
-    if decided.connections.iter().all(|(&n, e)| view.items[n].entry == *e) {
+    if decided.connections.iter().all(|(&n, e)| view.items[n].entry == *e && view.items[n].losers.is_empty()) {
         return Ok(Some(Default::default()));
     }
-    let (mut ops, mut inverse) = write(project, view, decided);
+    let (mut ops, mut inverse) = write(project, &view, decided);
     let (more, back) = drop_unused(project);
     ops.extend(more);
     inverse.splice(0..0, back);
     Ok(Some((ops, inverse)))
 }
 
-/// 接続の表の線番を、接続が持つ番号にする (持たない接続は配線の番号のまま)。
+/// 接続の表の線番を、接続の今の番号 ([`current`]) にする。データの番号を持つ接続のないまとまりは変えない。
 pub(crate) fn apply_numbers(project: &Project, table: &mut ConnectionTable) {
-    if project.wire_numbering.scope != NumberingScope::Connection {
+    if !has_numbers(project) {
         return;
     }
-    let held = crate::connection_data::assign(project, table);
-    let numbers: Vec<Option<String>> = held
-        .into_iter()
-        .map(|h| Some(project.wire_numbers.get(&h?.0.data.number?)?.text.clone()))
+    // 番号の無い接続が、同じまとまりのほかの接続の番号を借りないようにする (電源・接地の名前は残す)
+    let texts: HashSet<&str> = project.wire_numbers.values().map(|e| e.text.as_str()).collect();
+    let (now, nets) = current(project, table);
+    let numbers: Vec<Option<Vec<String>>> = table
+        .connections
+        .iter()
+        .zip(&now)
+        .map(|(c, now)| {
+            if !numbered(c) || !nets.contains(&table.net_of(c.ends[0])) {
+                return None;
+            }
+            Some(match now.entry {
+                Some(e) if now.placed => vec![e.text.clone()],
+                Some(_) => {
+                    let mut own = Vec::new();
+                    for text in c.data.own_wires.iter().filter_map(|k| wire(project, *k)?.net.as_deref()).map(str::trim) {
+                        if !text.is_empty() && !own.iter().any(|o| o == text) {
+                            own.push(text.to_string());
+                        }
+                    }
+                    own
+                }
+                None => c.data.numbers.iter().filter(|n| !texts.contains(n.as_str())).cloned().collect(),
+            })
+        })
         .collect();
-    for (c, number) in table.connections.iter_mut().zip(numbers) {
-        if let Some(number) = number.filter(|_| numbered(c)) {
-            c.data.numbers = vec![number];
+    let of_ends: HashMap<[usize; 2], usize> =
+        table.connections.iter().enumerate().filter(|(_, c)| numbered(c)).map(|(i, c)| (sorted(c.ends), i)).collect();
+    let open: Vec<Option<Vec<String>>> = table
+        .open
+        .iter()
+        .map(|o| {
+            if !o.ends.first().is_some_and(|&e| nets.contains(&table.net_of(e))) {
+                return None;
+            }
+            let written = o.data.wires.iter().any(|k| wire(project, *k).is_some_and(|w| w.number.is_some()));
+            let twin = o.parallel(&table.ends).and_then(|ends| numbers[*of_ends.get(&sorted(ends))?].clone());
+            match twin {
+                _ if written => None,
+                Some(twin) => Some(twin),
+                None => Some(o.data.numbers.iter().filter(|n| !texts.contains(n.as_str())).cloned().collect()),
+            }
+        })
+        .collect();
+    let set = |data: &mut crate::connection::WireData, list: Option<Vec<String>>| {
+        if let Some(list) = list {
+            data.numbers = list;
+            data.net_number = data.net_number.take().filter(|n| !texts.contains(n.as_str()));
         }
-    }
+    };
+    table.connections.iter_mut().zip(numbers).for_each(|(c, list)| set(&mut c.data, list));
+    table.open.iter_mut().zip(open).for_each(|(o, list)| set(&mut o.data, list));
+}
+
+fn sorted([a, b]: [usize; 2]) -> [usize; 2] {
+    [a.min(b), a.max(b)]
 }
 
 pub use crate::model::NumberPlacement as Placement;
 
+/// 接続の表から描く番号。
+#[derive(Default)]
+pub(crate) struct Drawn {
+    pub(crate) placements: Vec<Placement>,
+    /// 接続の表から番号を描く接続の区間の配線。ネットのほかの番号を写さない。
+    pub(crate) placed: HashSet<WireKey>,
+    /// 番号の無い接続の区間の配線。電源・接地の名前だけを写す。
+    pub(crate) unnumbered: HashSet<WireKey>,
+    /// 番号の代わりに電源・接地の名前も書かない配線 (`placed` と、帳票の線番が空の接続の区間の配線)。
+    pub(crate) bare: HashSet<WireKey>,
+}
+
 /// 接続の番号を描く位置。シートごとに、その接続だけの区間の一番長い線分 (`every_wire` なら配線ごと)。
+pub(crate) fn drawn(project: &Project) -> std::sync::Arc<Drawn> {
+    crate::derived::drawn_numbers(project, || match has_numbers(project) {
+        true => build_drawn(project),
+        false => Drawn::default(),
+    })
+}
+
 pub fn placements(project: &Project) -> Vec<Placement> {
-    if project.wire_numbering.scope != NumberingScope::Connection || project.connection_data.is_empty() {
-        return Vec::new();
-    }
+    drawn(project).placements.clone()
+}
+
+fn build_drawn(project: &Project) -> Drawn {
     let every_wire = project.wire_numbering.show == crate::numbering_rule::Show::EveryWire;
     let table = crate::connection::connection_table(project);
-    let held = crate::connection_data::assign(project, &table);
-    let mut out = Vec::new();
-    for (c, held) in table.connections.iter().zip(held) {
-        let Some(entry) = held.and_then(|h| project.wire_numbers.get(&h.0.data.number?)) else { continue };
-        if !numbered(c) || c.data.wires.iter().any(|w| wire(project, *w).is_some_and(|w| w.number.is_some())) {
+    let (now, nets) = current(project, &table);
+    let mut out = Drawn::default();
+    for (c, now) in table.connections.iter().zip(now).filter(|(c, _)| numbered(c)) {
+        let Some(entry) = now.entry else {
+            if nets.contains(&table.net_of(c.ends[0])) {
+                out.unnumbered.extend(&c.data.own_wires);
+                if c.data.numbers.is_empty() {
+                    out.bare.extend(&c.data.own_wires);
+                }
+            }
+            continue;
+        };
+        if !now.placed {
+            continue;
+        }
+        out.placed.extend(&c.data.own_wires);
+        if c.data.wires.iter().any(|w| wire(project, *w).and_then(|w| w.number).is_some_and(|r| r.id == entry.id)) {
             continue;
         }
         let mut longest: BTreeMap<(SheetId, Option<EntityId>), (f64, EntityId, Point, Point)> = BTreeMap::new();
@@ -524,7 +724,7 @@ pub fn placements(project: &Project) -> Vec<Placement> {
                 longest.insert(key, (len, *wire_id, *a, *b));
             }
         }
-        out.extend(longest.into_iter().map(|((sheet_id, _), (_, wire_id, a, b))| Placement {
+        out.placements.extend(longest.into_iter().map(|((sheet_id, _), (_, wire_id, a, b))| Placement {
             sheet_id,
             text: entry.text.clone(),
             wire_id,
@@ -532,7 +732,114 @@ pub fn placements(project: &Project) -> Vec<Placement> {
             b,
         }));
     }
+    let placed = &out.placed;
+    out.unnumbered.retain(|w| !placed.contains(w));
+    out.bare.extend(placed);
     out
+}
+
+/// 配線と、それを含むまとまり。接続の配線と、端点に着いている接続のない配線。
+fn nets_of_wires(table: &ConnectionTable) -> HashMap<WireKey, usize> {
+    let connections = table.connections.iter().flat_map(|c| c.data.wires.iter().map(|w| (*w, table.net_of(c.ends[0]))));
+    let open = table.open.iter().filter_map(|o| Some((&o.data.wires, table.net_of(*o.ends.first()?))));
+    connections.chain(open.flat_map(|(wires, net)| wires.iter().map(move |w| (*w, net)))).collect()
+}
+
+/// 接続のデータの番号を、その接続だけの区間の配線へ移す (ネットごとに番号を付ける前に使う)。`wanted` の配線を
+/// 含むネットだけを変える。`None` なら図面全体 (配線の無い接続と、接続が無くなった記録も)。2つ以上の番号があるネットは、ネットごとの採番の規則 (状態、発行順) で1つになる。
+/// 配線の無い接続は、確定の番号だけデータに残す。
+pub(crate) fn push_down(project: &mut Project, wanted: Option<&dyn Fn(&WireKey) -> bool>) -> (Vec<PatchOp>, Vec<Command>) {
+    let table = crate::connection::connection_table(project);
+    let nets: Option<HashSet<usize>> =
+        wanted.map(|wanted| nets_of_wires(&table).into_iter().filter(|(w, _)| wanted(w)).map(|(_, net)| net).collect());
+    let targeted = |c: &Connection| nets.as_ref().is_none_or(|nets| nets.contains(&table.net_of(c.ends[0])));
+    let mut moves: Vec<(Vec<WireKey>, WireNumberEntry)> = Vec::new();
+    let mut cleared: Vec<ConnectionKey> = Vec::new();
+    {
+        let (now, _) = current(project, &table);
+        let held = crate::connection_data::assign(project, &table);
+        for ((c, now), held) in table.connections.iter().zip(now).zip(held) {
+            let Some((held, _)) = held.filter(|(e, _)| e.data.number.is_some() && targeted(c)) else {
+                continue;
+            };
+            if let Some(entry) = now.entry.filter(|_| now.placed) {
+                if c.data.own_wires.is_empty() && entry.state == WireNumberState::Issued {
+                    continue;
+                }
+                moves.push((c.data.own_wires.clone(), entry.clone()));
+            }
+            cleared.push(held.key.clone());
+        }
+    }
+    let mut journal = Journal::default();
+    let mut index = Index::all(project);
+    for (wires, entry) in &moves {
+        for key in wires {
+            index.point(project, &mut journal, *key, Some(entry));
+        }
+    }
+    let mut previous = Vec::new();
+    for key in cleared {
+        let data = crate::connection_data::get(project, &key).cloned().unwrap_or_default();
+        previous.extend(crate::connection_data::put(project, &key, Some(ConnectionData { number: None, ..data })));
+    }
+    let (mut ops, mut inverse) = journal.finish(project);
+    ops.extend(crate::connection_data::ops(project, !previous.is_empty()));
+    inverse.extend(crate::connection_data::restore_command(previous));
+    if nets.is_none() {
+        let (more, back) = drop_stale(project, &table);
+        ops.extend(more);
+        inverse.splice(0..0, back);
+    }
+    (ops, inverse)
+}
+
+/// ネットごとに調べるための図面。接続のデータに番号が残っていれば、配線へ移した写し ([`push_down`])。
+pub(crate) fn by_net(project: &Project) -> Cow<'_, Project> {
+    if !has_numbers(project) || per_connection(project, None) {
+        return Cow::Borrowed(project);
+    }
+    let mut copy = project.clone();
+    push_down(&mut copy, None);
+    Cow::Owned(copy)
+}
+
+/// `text` の番号を、`anchors` の配線のネットの外の接続がデータに持つか。
+pub(crate) fn used_elsewhere(project: &Project, anchors: &[EntityId], text: &str) -> bool {
+    if text.is_empty() || !has_numbers(project) {
+        return false;
+    }
+    let table = crate::connection::connection_table(project);
+    let own: HashMap<WireKey, usize> = nets_of_wires(&table).into_iter().filter(|(w, _)| anchors.contains(&w.1)).collect();
+    let nets: HashSet<usize> = own.values().copied().collect();
+    let everywhere = project.wire_numbering.unique_in == Scope::Project;
+    let near = |c: &Connection| {
+        everywhere || c.data.wires.iter().any(|w| project.sheet(w.0).is_some_and(|s| anchors.iter().any(|a| s.entities.contains_key(a))))
+    };
+    let (now, _) = current(project, &table);
+    table
+        .connections
+        .iter()
+        .zip(now)
+        .any(|(c, now)| now.entry.is_some_and(|e| e.text == text) && !nets.contains(&table.net_of(c.ends[0])) && near(c))
+}
+
+/// 旧形式の [`Command::SetWireNumbers`] の1件を、配線を通る接続に付ける。接続の無い配線なら None。
+pub(crate) fn set_legacy(project: &mut Project, edit: &crate::model::WireNumber) -> Result<Option<(Vec<PatchOp>, Vec<Command>)>> {
+    let text = edit.number.as_deref().map(str::trim).unwrap_or_default();
+    let numbers = crate::number_query::wire_number_info(project, edit.wire_id, "").map(|i| i.numbers).unwrap_or_default();
+    let was_fixed = numbers.iter().any(|e| e.state == WireNumberState::Issued);
+    let fixed = !text.is_empty() && edit.fixed.unwrap_or(was_fixed);
+    let same = match numbers.as_slice() {
+        [] => text.is_empty(),
+        [e] => e.text == text && was_fixed == fixed,
+        _ => false,
+    };
+    if same {
+        return Ok(Some(Default::default()));
+    }
+    let state = if fixed { WireNumberState::Issued } else { WireNumberState::Manual };
+    set_number(project, &[edit.wire_id], text, Some(state), true, true)
 }
 
 /// 状況と検査に使う、番号を持つもの1件 (接続か、接続の無いネット)。
@@ -572,10 +879,10 @@ pub(crate) fn holders(project: &Project) -> Vec<Holder> {
     connections.chain(open).collect()
 }
 
-/// 配線ごとの、そのネットの接続が持つ番号 (接続ごとの書式のときだけ。クロスリファレンス表が使う)。
+/// 配線ごとの、そのネットの接続が持つ番号 (接続のデータに番号があるときだけ。クロスリファレンス表が使う)。
 pub(crate) fn numbers_by_wire(project: &Project) -> HashMap<WireKey, Vec<String>> {
     let mut out: HashMap<WireKey, Vec<String>> = HashMap::new();
-    if project.wire_numbering.scope != NumberingScope::Connection {
+    if !has_numbers(project) {
         return out;
     }
     for holder in holders(project) {

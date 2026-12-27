@@ -1295,6 +1295,28 @@ impl Engine {
         self.finish_wire_numbers(journal, ops, inverse);
     }
 
+    /// ネットごとに番号を付ける編集 `edit` を行う。前に接続ごとに付けた番号が `wanted` の配線のネットに残っていれば、
+    /// 先に配線へ移す ([`crate::connection_number::push_down`])。`edit` が失敗したら図面は変えない。
+    fn on_nets(
+        &mut self,
+        wanted: impl Fn(&(SheetId, EntityId)) -> bool,
+        edit: impl FnOnce(&mut Project, &mut crate::number_table::NetCache) -> Result<(Vec<PatchOp>, Vec<Command>)>,
+    ) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        if self.restoring || !crate::connection_number::has_numbers(&self.project) {
+            return edit(&mut self.project, &mut self.nets);
+        }
+        let before = self.project.clone();
+        let (mut ops, mut inverse) = crate::connection_number::push_down(&mut self.project, Some(&wanted));
+        self.nets.forget_numbers();
+        let done = edit(&mut self.project, &mut self.nets);
+        self.nets.forget_numbers();
+        let (o, inv) = done.inspect_err(|_| self.project = before)?;
+        let (more, back) = crate::connection_number::drop_unused(&mut self.project);
+        ops.extend(o.into_iter().chain(more));
+        inverse.splice(0..0, back.into_iter().chain(inv));
+        Ok((ops, inverse))
+    }
+
     /// 線番の変更の控えを、差分と逆コマンドに加える。
     fn finish_wire_numbers(
         &mut self,
@@ -2191,6 +2213,18 @@ impl Engine {
                     inverse.splice(0..0, inv);
                     return Ok((ops, inverse));
                 }
+                // 前に接続ごとに付けた番号が残っていれば、先にネットの配線へ移す
+                let moved = !self.project.sheet(sheet_id.unwrap_or_default()).is_some_and(|s| s.is_variant())
+                    && crate::connection_number::has_numbers(&self.project);
+                if moved {
+                    let wanted =
+                        |w: &(SheetId, EntityId)| sheet_id.is_none_or(|s| w.0 == s) && (wires.is_empty() || wires.contains(&w.1));
+                    let part = sheet_id.is_some() || !wires.is_empty();
+                    let (o, inv) = crate::connection_number::push_down(&mut self.project, part.then_some(&wanted));
+                    self.nets.forget_numbers();
+                    ops.extend(o);
+                    inverse.splice(0..0, inv);
+                }
                 // プレビュー (`wire_no::preview_renumber`) と同じ計画を書き込む
                 let plan = crate::wire_no::plan_renumber(&self.project, *sheet_id, wires, *mode, *start, &fixed);
                 self.renumber_report.add(&self.project, *sheet_id, &plan);
@@ -2206,6 +2240,12 @@ impl Engine {
                 if *mode == crate::wire_no::RenumberMode::Renumber {
                     let journal = crate::number_table::mark_renumbered(&mut self.project, &touched, &fixed);
                     self.finish_wire_numbers(journal, &mut ops, &mut inverse);
+                }
+                if moved {
+                    let (o, inv) = crate::connection_number::drop_unused(&mut self.project);
+                    self.nets.forget_numbers();
+                    ops.extend(o);
+                    inverse.splice(0..0, inv);
                 }
                 Ok((ops, inverse))
             }
@@ -2234,7 +2274,23 @@ impl Engine {
                 if numbers.iter().any(|n| n.fixed == Some(true) && blank(&n.number)) {
                     return Err(CoreError::InvalidCommand("線番の無い配線は確定できません".to_string()));
                 }
-                Ok(crate::number_table::set_numbers_of_nets(&mut self.project, &mut self.nets, *sheet_id, numbers))
+                let set = crate::number_table::set_numbers_of_nets;
+                if crate::connection_number::per_connection(&self.project, Some(*sheet_id)) {
+                    let (mut ops, mut inverse) = (Vec::new(), Vec::new());
+                    for edit in numbers {
+                        self.nets.forget_numbers();
+                        let (o, inv) = match crate::connection_number::set_legacy(&mut self.project, edit)? {
+                            Some(done) => done,
+                            None => set(&mut self.project, &mut self.nets, *sheet_id, std::slice::from_ref(edit)),
+                        };
+                        ops.extend(o);
+                        inverse.splice(0..0, inv);
+                    }
+                    self.nets.forget_numbers();
+                    return Ok((ops, inverse));
+                }
+                let edited = |w: &(SheetId, EntityId)| w.0 == *sheet_id && numbers.iter().any(|n| n.wire_id == w.1);
+                self.on_nets(edited, |project, nets| Ok(set(project, nets, *sheet_id, numbers)))
             }
             Command::SetWireNumber { anchors, text, state, allow_duplicate, change_issued } => {
                 if !self.restoring && crate::connection_number::per_connection(&self.project, None) {
@@ -2247,7 +2303,12 @@ impl Engine {
                     }
                 }
                 let allowed = crate::number_table::Allowed { duplicate: *allow_duplicate, issued: *change_issued };
-                crate::number_table::set_number(&mut self.project, &mut self.nets, anchors, text, *state, allowed)
+                if !*allow_duplicate && !self.restoring && crate::connection_number::used_elsewhere(&self.project, anchors, text.trim()) {
+                    return Err(CoreError::InvalidCommand(format!("線番 {} は別の接続で使われています", text.trim())));
+                }
+                self.on_nets(|w| anchors.contains(&w.1), |project, nets| {
+                    crate::number_table::set_number(project, nets, anchors, text, *state, allowed)
+                })
             }
             Command::SetWireNumberState { ids, state } => {
                 crate::number_table::set_state(&mut self.project, ids, *state)

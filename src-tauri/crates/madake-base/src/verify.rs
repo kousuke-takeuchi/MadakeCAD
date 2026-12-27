@@ -171,7 +171,10 @@ pub fn verify_sheet_report(sheet: &Sheet, symbols: &[SymbolDef]) -> VerifyReport
 /// [`verify_sheet_report`] の、ほかのシートのケーブルの芯が届くピンを接続済みとする版。
 pub(crate) fn sheet_report_in(project: &crate::model::Project, sheet: &Sheet) -> VerifyReport {
     let cross = if sheet.is_variant() { CrossCores::default() } else { CrossCores::collect(project.real_sheets()) };
-    report_linked(sheet, &crate::symbol::sheet_symbol_defs(sheet), &cross, crate::ngspice::find_ngspice().as_deref())
+    let mut report =
+        report_linked(sheet, &crate::symbol::sheet_symbol_defs(sheet), &cross, crate::ngspice::find_ngspice().as_deref());
+    recheck_wire_numbers(project, sheet, &mut report.diagnostics);
+    report
 }
 
 /// ngspiceの実行ファイルを指定して検証する (None は未検出)。
@@ -604,6 +607,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
             // 計算についての通知は、プロジェクト全体の分だけを出す
             let mut found = report_with(sheet, &crate::symbol::sheet_symbol_defs(sheet), exe).diagnostics;
             crate::cable::recheck_cables(&cables, sheet, &mut found);
+            recheck_wire_numbers(project, sheet, &mut found);
             found.retain(|d| {
                 // すべて閉じた状態で計算した警告は残し、分けて計算した通知は出さない
                 let split_note = d.code == EXCLUSIVE_CONTACTS && d.severity == Severity::Info;
@@ -1045,6 +1049,7 @@ fn project_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
     if project.wire_numbering.scope == crate::numbering_rule::NumberingScope::Connection {
         return connection_wire_numbers(project);
     }
+    let project = &*crate::connection_number::by_net(project);
     let sheets: Vec<&Sheet> = project.sheets.iter().filter(|s| !s.is_variant() && !s.is_panel()).collect();
     let mut diags = wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&sheets, project.wire_numbering.through_terminal));
     // 重複の禁止がシートごとなら、同じ文字の線番はシートの中だけで数える
@@ -1056,6 +1061,29 @@ fn project_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
         }
     }
     diags
+}
+
+/// シート1枚の検証の線番の指摘を、線番の書式に合わせて作り直す。シートの図面だけからは、端子で番号を変える
+/// 書式と接続ごとの番号がわからない。
+fn recheck_wire_numbers(project: &crate::model::Project, sheet: &Sheet, diags: &mut Vec<Diagnostic>) {
+    use crate::numbering_rule::{NumberingScope, ThroughTerminal};
+    let rule = &project.wire_numbering;
+    let plain = rule.scope == NumberingScope::Net && rule.through_terminal == ThroughTerminal::Keep;
+    if sheet.is_panel() || plain && !crate::connection_number::has_numbers(project) {
+        return;
+    }
+    diags.retain(|d| ![WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_SHARED, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()));
+    if sheet.is_variant() {
+        let groups = crate::number_table::wire_groups(&[sheet], rule.through_terminal);
+        diags.extend(wire_number_findings(|_| Some(sheet), &groups));
+        return;
+    }
+    let here = |d: &Diagnostic| d.entity_ids.iter().any(|id| sheet.entities.contains_key(id));
+    diags.extend(project_wire_numbers(project).into_iter().filter(here).map(|mut d| {
+        d.sheet_id = sheet.id;
+        d.entity_ids.retain(|id| sheet.entities.contains_key(id));
+        d
+    }));
 }
 
 /// 接続ごとの書式の線番の検査。同じ番号を持つ接続は1つのネットの中ならよい (書式を変える前の番号)。

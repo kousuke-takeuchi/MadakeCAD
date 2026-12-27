@@ -24,6 +24,10 @@ pub struct Memo {
     /// 採番のネット (複製シートを除く全シート)。
     sheet_netlists: OnceLock<Arc<Vec<SheetNetlist>>>,
     number_nets: OnceLock<Arc<NumberNets>>,
+    /// 接続の表から描く線番。
+    drawn_numbers: OnceLock<Arc<crate::connection_number::Drawn>>,
+    /// 端子で番号を変える書式の、側ごとの線番 (複製シートを除く全シート)。
+    side_numbers: OnceLock<Arc<crate::number_table::SideNumbers>>,
 }
 
 impl Memo {
@@ -33,6 +37,8 @@ impl Memo {
             && self.netlist.get().is_none()
             && self.sheet_netlists.get().is_none()
             && self.number_nets.get().is_none()
+            && self.drawn_numbers.get().is_none()
+            && self.side_numbers.get().is_none()
     }
 
     /// `project`から作る表を、この中に覚えて使い回しながら`run`を実行する (このスレッドの中だけ)。
@@ -95,6 +101,29 @@ pub(crate) fn sheet_netlists(project: &Project, build: impl FnOnce() -> Vec<Shee
 pub(crate) fn number_nets(project: &Project, build: impl FnOnce() -> NumberNets) -> Arc<NumberNets> {
     match memo_of(project) {
         Some(memo) => Arc::clone(memo.number_nets.get_or_init(|| Arc::new(build()))),
+        None => Arc::new(build()),
+    }
+}
+
+/// 接続の表から描く線番。
+pub(crate) fn drawn_numbers(
+    project: &Project,
+    build: impl FnOnce() -> crate::connection_number::Drawn,
+) -> Arc<crate::connection_number::Drawn> {
+    match memo_of(project) {
+        Some(memo) => Arc::clone(memo.drawn_numbers.get_or_init(|| Arc::new(build()))),
+        None => Arc::new(build()),
+    }
+}
+
+/// 端子で番号を変える書式の、側ごとの線番。複製シート `variant` の分は覚えない。
+pub(crate) fn side_numbers(
+    project: &Project,
+    variant: Option<crate::model::SheetId>,
+    build: impl FnOnce() -> crate::number_table::SideNumbers,
+) -> Arc<crate::number_table::SideNumbers> {
+    match memo_of(project).filter(|_| variant.is_none()) {
+        Some(memo) => Arc::clone(memo.side_numbers.get_or_init(|| Arc::new(build()))),
         None => Arc::new(build()),
     }
 }

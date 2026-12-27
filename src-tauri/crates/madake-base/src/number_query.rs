@@ -12,7 +12,7 @@ use crate::wire_no::{changes_of, plan_renumber, preview_format, Plan, RenumberMo
 use crate::wire_number::{WireNumberEntry, WireNumberState};
 
 /// 配線1本のネットの線番の状況。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct WireNumberInfo {
     /// ネットの配線が指す線番 (重複なし。表示する番号が先)。
     pub numbers: Vec<WireNumberEntry>,
@@ -123,8 +123,10 @@ pub fn wire_number_info(project: &Project, wire_id: EntityId, text: &str) -> Opt
     if per_connection(project, Some(sheet.id)) {
         return connection_info(project, wire_id, text.trim());
     }
-    let nets = NumberNets::of(project, Some(sheet.id));
-    let own = *nets.of_wire.get(&(sheet.id, wire_id))?;
+    let sheet = sheet.id;
+    let project = &*connection_number::by_net(project);
+    let nets = NumberNets::of(project, Some(sheet));
+    let own = *nets.of_wire.get(&(sheet, wire_id))?;
     let unit = &nets.units[own];
     let numbers: Vec<WireNumberEntry> = entries(project, &unit.wires).into_iter().cloned().collect();
     let text = text.trim();
@@ -153,7 +155,8 @@ fn connection_info(project: &Project, wire_id: EntityId, text: &str) -> Option<W
             list.iter().any(|w| w.1 == wire_id)
         })
         .collect();
-    let first = &holders[*own.first()?];
+    // 端子から端子への接続にない配線には、番号が無い
+    let Some(first) = own.first().map(|&n| &holders[n]) else { return Some(WireNumberInfo::default()) };
     let numbers: Vec<WireNumberEntry> = own
         .iter()
         .filter_map(|&n| holders[n].entry.as_ref())
@@ -200,6 +203,7 @@ pub fn number_counts(project: &Project, sheet_id: Option<SheetId>, wires: &[Enti
         out.changes = out.unnumbered > 0 || connection_number::changes(project, sheet_id, wires, RenumberMode::Append);
         return out;
     }
+    let project = &*connection_number::by_net(project);
     let nets = NumberNets::of(project, sheet_id);
     for unit in nets.units.iter().filter(|u| !u.supply && u.targeted(sheet_id, &picked)) {
         out.add(entries(project, &unit.wires).first().map(|e| e.state));

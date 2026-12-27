@@ -145,6 +145,11 @@ fn position(project: &Project, key: &ConnectionKey) -> std::result::Result<usize
     project.connection_data.binary_search_by(|e| e.key.cmp(key))
 }
 
+/// 鍵の記録の内容。
+pub(crate) fn get<'a>(project: &'a Project, key: &ConnectionKey) -> Option<&'a ConnectionData> {
+    position(project, key).ok().map(|i| &project.connection_data[i].data)
+}
+
 /// 1件を書き換え、前の内容を返す (変わらなければNone)。
 pub(crate) fn put(project: &mut Project, key: &ConnectionKey, data: Option<ConnectionData>) -> Option<ConnectionDataChange> {
     let data = data.filter(|d| !d.is_empty());
@@ -230,7 +235,6 @@ pub(crate) fn assign<'a>(project: &'a Project, table: &ConnectionTable) -> Vec<O
     out
 }
 
-/// どの接続にも当たらないデータ。
 /// 知らせる接続のないデータ。自動の線番だけの記録は、次の採番で消えるので挙げない。
 fn orphan_entries<'a>(project: &'a Project, table: &ConnectionTable) -> Vec<&'a ConnectionDataEntry> {
     let auto = |e: &&ConnectionDataEntry| {
@@ -240,6 +244,7 @@ fn orphan_entries<'a>(project: &'a Project, table: &ConnectionTable) -> Vec<&'a 
     all_orphans(project, table).into_iter().filter(|e| !auto(e)).collect()
 }
 
+/// どの接続にも当たらないデータ。
 pub(crate) fn all_orphans<'a>(project: &'a Project, table: &ConnectionTable) -> Vec<&'a ConnectionDataEntry> {
     if project.connection_data.is_empty() {
         return Vec::new();
