@@ -228,7 +228,7 @@ impl WireNumberStateArg {
     }
 }
 
-/// プロジェクト (`/project`) の線番の表を、配線の数を添えて番号の順に並べる。
+/// プロジェクト (`/project` の応答の `project`) の線番の表を、配線の数を添えて番号の順に並べる。
 fn wire_number_list(project: &Value, duplicates: bool) -> Value {
     let mut wires: std::collections::HashMap<&str, usize> = Default::default();
     for sheet in project["sheets"].as_array().into_iter().flatten() {
@@ -576,14 +576,14 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             Ok(format::renumbered(&patches))
         }
         Commands::WireNumbers { duplicates } => {
-            let list = wire_number_list(&api.project()?, *duplicates);
+            let list = wire_number_list(&api.project()?["project"], *duplicates);
             if cli.json {
                 return Ok(pretty(&list));
             }
             Ok(format::wire_numbers(&list))
         }
         Commands::WireNumberState { state, numbers, all } => {
-            let list = wire_number_list(&api.project()?, false);
+            let list = wire_number_list(&api.project()?["project"], false);
             let rows = list.as_array().cloned().unwrap_or_default();
             if let Some(missing) = numbers.iter().find(|n| !rows.iter().any(|r| r["text"] == n.as_str())) {
                 return Err(CliError::Usage(format!("線番 {missing} はありません (madake wire-numbers で確認できます)")));
@@ -1825,14 +1825,14 @@ mod tests {
     }
 
     fn numbered_project() -> Value {
-        json!({
+        json!({ "revision": 1, "project": {
             "sheets": [{ "entities": { "w1": { "number": "a" }, "w2": { "number": "a" }, "w3": { "number": "b" } } }],
             "wire_numbers": {
                 "a": { "id": "a", "text": "10", "state": "auto", "seq": 1 },
                 "b": { "id": "b", "text": "9", "state": "issued", "seq": 2 },
                 "c": { "id": "c", "text": "10", "state": "manual", "seq": 3 }
             }
-        })
+        } })
     }
 
     /// madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts.
