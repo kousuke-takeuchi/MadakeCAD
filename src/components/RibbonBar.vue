@@ -3,7 +3,8 @@
 import {
   Activity, AlignJustify, Cable, ChevronDown, Circle, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
   FileOutput, FilePlus, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Frame, Grid3x3, Hash,
-  History, Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks, Minus,
+  History, Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks,
+  ListFilter, Minus,
   MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
   Spline, Square, SquareDashed,
   Table2, TableProperties, Tag, Trash2, Type,
@@ -173,8 +174,24 @@ function openWireNumbers() {
     ui.log(t("wireNumbers.noSheetLog"), "warning");
     return;
   }
-  wireNumbers.openFor(sheet);
+  wireNumbers.openFor(sheet, selectedWireIds());
   ui.hint(t("wireNumbers.openLog", { sheet: sheet.name }));
+}
+
+/** 選んでいる配線のid。 */
+function selectedWireIds(): string[] {
+  const store = useDocumentStore();
+  return [...store.selection].filter((id) => store.activeSheet?.entities[id]?.kind === "wire");
+}
+
+/** 「線番の状態の変更」を開く。 */
+function openWireNumberState() {
+  const sheet = useDocumentStore().activeSheet;
+  if (!sheet) {
+    ui.log(t("wireNumbers.noSheetLog"), "warning");
+    return;
+  }
+  wireNumbers.openState(sheet, selectedWireIds());
 }
 
 /**
@@ -913,6 +930,16 @@ const groups = computed<RibbonGroup[]>(() => [
       isDisabled: schematicOnly,
     },
     small: [[
+      {
+        label: t("wireNumbers.stateDialog.ribbonButton"),
+        icon: ListChecks,
+        action: () => openWireNumberState(),
+      },
+      {
+        label: t("wireNumbers.formatDialog.title"),
+        icon: ListFilter,
+        action: () => wireNumbers.openFormat(),
+      },
       {
         label: t("wireLegend.ribbonButton"),
         icon: Table2,

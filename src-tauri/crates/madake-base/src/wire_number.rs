@@ -18,7 +18,7 @@ pub enum WireNumberState {
     Auto,
     /// 人が入力した。
     Manual,
-    /// 発行済み (固定)。どの採番でも変わらない。
+    /// 発行済み (確定)。どの採番でも変わらない。
     Issued,
 }
 

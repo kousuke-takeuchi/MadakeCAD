@@ -999,7 +999,16 @@ fn wire_number_findings<'a>(
 /// ネットの数え方は線番を付けるときと同じ ([`crate::number_table::wire_groups`])。
 fn project_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
     let sheets: Vec<&Sheet> = project.sheets.iter().filter(|s| !s.is_variant() && !s.is_panel()).collect();
-    wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&sheets))
+    let mut diags = wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&sheets));
+    // 重複の禁止がシートごとなら、同じ文字の線番はシートの中だけで数える
+    if project.wire_numbering.unique_in == crate::numbering_rule::Scope::Sheet {
+        diags.retain(|d| d.code != WIRE_NUMBER_DUPLICATE);
+        for sheet in &sheets {
+            let own = wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&[*sheet]));
+            diags.extend(own.into_iter().filter(|d| d.code == WIRE_NUMBER_DUPLICATE));
+        }
+    }
+    diags
 }
 
 /// 部分表示 ([`crate::block::is_view`]) のプロジェクト全体の検査。参照記号ごとに、シート順→シート内の並び順で

@@ -189,33 +189,144 @@
     "ribbonButton": "Wire numbers",
     "title": "Automatic wire numbering",
     "close": "Close",
-    "note": "IEC 62491: one number per net. It is drawn once at a representative spot on the drawing and follows through to the wire list.",
-    "method": "Numbering scheme",
-    "sequential": "Sequential",
-    "sequentialExample": "1, 2, 3, ...",
-    "start": "Start number",
-    "startInvalid": "Enter a whole number of 1 or more.",
-    "scope": "Target",
-    "scopeSheet": "Current sheet",
-    "scopeProject": "Whole project",
-    "existing": "Existing wire numbers",
-    "existingKeep": "Keep them (number only what has none)",
-    "existingRenumber": "Renumber everything",
+    "scope": "Target:",
+    "existing": "Wires to number:",
     "cancel": "Cancel",
-    "run": "Run numbering",
+    "run": "Number",
     "running": "Numbering...",
+    "format": "Number format:",
+    "changeFormat": "Change format...",
+    "preset": {
+      "sequential": "Sequential",
+      "sheet_line": "Sheet and row",
+      "custom": "Custom"
+    },
+    "formatDialog": {
+      "title": "Wire number format",
+      "format": "Format",
+      "add": "Add",
+      "remove": "Remove element",
+      "element": {
+        "counter": "Counter",
+        "sheet": "Sheet number",
+        "zone_row": "Row",
+        "zone_col": "Column",
+        "text": "Fixed text"
+      },
+      "sheetElement": "Sheet number ({digits} digits)",
+      "digits": {
+        "counter": "Counter digits:",
+        "sheet": "Sheet number digits:"
+      },
+      "padding": "Missing digits are filled with 0.",
+      "textRow": "Fixed text:",
+      "counterGroup": "Counter",
+      "start": "Start number:",
+      "step": "Step:",
+      "reset": "Restart numbering:",
+      "resetProject": "Never (whole project)",
+      "bySheet": "Per sheet",
+      "exclude": "Excluded numbers:",
+      "excludeExample": "e.g. 13, 90-99",
+      "duplicateGroup": "Duplicates and display",
+      "unique": "No duplicates within:",
+      "show": "Show on drawing:",
+      "showOnce": "Once per sheet",
+      "showEvery": "On every wire",
+      "preview": "Preview",
+      "position": "Sheet / position",
+      "exampleNote": "Examples for the wires of this drawing.",
+      "keepNote": "Saving the format does not change existing numbers. It applies from the next run.",
+      "checkFormat": "Check the format.",
+      "repeats": "Different sheets get the same numbers. To tell them apart, add \"Sheet number\" to the format.",
+      "save": "Save",
+      "savedLog": "Wire numbers: format saved (undo with Cmd+Z)",
+      "errors": {
+        "noCounter": "Add a counter.",
+        "text": "Enter the fixed text without leading or trailing spaces.",
+        "digits": "Enter a whole number from 1 to 10.",
+        "positive": "Enter a whole number of 1 or more.",
+        "exclude": "Use the form of the example."
+      }
+    },
     "openLog": "Wire numbers: numbering \"{sheet}\"",
     "doneSheetLog": "Wire numbers: numbered {count} net(s) on \"{sheet}\" (undo with Cmd+Z)",
     "doneProjectLog": "Wire numbers: numbered {count} net(s) across the project (undo with Cmd+Z)",
     "changedLog": "Wire numbers: changed {count} existing number(s): {list}",
     "otherSheetsLog": "Wire numbers: also numbered the sheets the nets continue on: {sheets}",
     "noSheetLog": "Wire numbers: no sheet is open",
-    "invalidLog": "Wire numbers: the start number must be a whole number of 1 or more",
     "propertyLabel": "Wire no.",
     "propertyHint": "Number of this net",
     "setLog": "Wire numbers: wire number set to {number} (undo with Cmd+Z)",
     "clearedLog": "Wire numbers: wire number cleared (undo with Cmd+Z)",
-    "borrowedLog": "Wire numbers: this wire shows the number {number} of another wire of its net. Clear it on the wire that carries it"
+    "otherChangedLog": "Wire numbers: the numbers on the sheets the net continues on also changed: {sheets}",
+    "scopes": {
+      "project": "Whole project",
+      "sheet": "Current sheet",
+      "selection": "Selected wires"
+    },
+    "modes": {
+      "append": "Unnumbered only",
+      "except_manual": "All except manual",
+      "renumber": "All"
+    },
+    "modeHints": {
+      "append": "Keeps existing numbers",
+      "except_manual": "Renumbers automatic numbers",
+      "renumber": "Renumbers automatic and manual numbers"
+    },
+    "table": {
+      "state": "State",
+      "count": "Count",
+      "after": "After"
+    },
+    "after": {
+      "number": "Number",
+      "keep": "Keep",
+      "renumber": "Renumber"
+    },
+    "unnumbered": "Unnumbered",
+    "none": "None",
+    "stateRow": "Number state",
+    "varies": "Multiple values",
+    "state": {
+      "auto": "Auto",
+      "manual": "Manual",
+      "issued": "Issued"
+    },
+    "replaceManual": "{count} manual numbers are also replaced with new numbers.",
+    "nothingToNumber": "There are no unnumbered wires. To assign numbers again, select \"All except manual\".",
+    "duplicate": "{number} is used by another net. Enter a different number.",
+    "allowDuplicate": "Allow duplicate",
+    "twoNumbers": "This net has the numbers {first} and {second}. {first} is shown.",
+    "unify": "Use {number} for both",
+    "shared": "{count} unconnected nets use the number {number}.",
+    "giveNew": "Assign a new number",
+    "confirm": {
+      "title": "Change an issued number",
+      "question": "Number {from} is issued. Change it to {to}?",
+      "detail": "The number of {count} wire(s) on this net changes. The state stays Issued.",
+      "detailState": "The number of {count} wire(s) on this net changes. The state becomes {state}.",
+      "detailClear": "The number of {count} wire(s) on this net is cleared.",
+      "change": "Change"
+    },
+    "menu": {
+      "edit": "Change wire number",
+      "fix": "Issue wire number",
+      "unfix": "Release issued number",
+      "auto": "Automatic wire numbering..."
+    },
+    "stateDialog": {
+      "ribbonButton": "Number states",
+      "title": "Change wire number states",
+      "from": "From state:",
+      "to": "To state:",
+      "digitsOnly": "Only numbers made of digits",
+      "summary": "{count} {states} number(s) change to \"{to}\". The numbers themselves do not change.",
+      "separator": ", ",
+      "none": "There are no matching numbers.",
+      "doneLog": "Wire numbers: changed the state of {count} number(s) (undo with Cmd+Z)"
+    }
   },
   "harness": {
     "ribbonButton": "Harness",

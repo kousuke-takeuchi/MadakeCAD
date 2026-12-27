@@ -189,33 +189,144 @@
     "ribbonButton": "線番",
     "title": "線番の自動採番",
     "close": "閉じる",
-    "note": "IEC 62491: 1ネット=1線番。図面上はネットの代表1箇所に表示され、電線リストと連動",
-    "method": "採番方式",
-    "sequential": "連番",
-    "sequentialExample": "1, 2, 3, …",
-    "start": "開始番号",
-    "startInvalid": "1以上の整数を入力してください",
-    "scope": "対象",
-    "scopeSheet": "現在のシート",
-    "scopeProject": "プロジェクト全体",
-    "existing": "既存の線番",
-    "existingKeep": "保持する(未採番のみ追加)",
-    "existingRenumber": "すべて振り直す",
+    "scope": "対象:",
+    "existing": "採番する線番:",
     "cancel": "キャンセル",
-    "run": "採番実行",
+    "run": "採番",
     "running": "採番中...",
+    "format": "線番の書式:",
+    "changeFormat": "書式を変更...",
+    "preset": {
+      "sequential": "連番",
+      "sheet_line": "シートと行",
+      "custom": "カスタム"
+    },
+    "formatDialog": {
+      "title": "線番の書式",
+      "format": "書式",
+      "add": "追加",
+      "remove": "要素を削除",
+      "element": {
+        "counter": "連番",
+        "sheet": "シート番号",
+        "zone_row": "行",
+        "zone_col": "列",
+        "text": "固定の文字"
+      },
+      "sheetElement": "シート番号 ({digits} 桁)",
+      "digits": {
+        "counter": "連番の桁数:",
+        "sheet": "シート番号の桁数:"
+      },
+      "padding": "不足する桁は 0 で埋めます。",
+      "textRow": "固定の文字:",
+      "counterGroup": "連番",
+      "start": "開始番号:",
+      "step": "増分:",
+      "reset": "番号を最初に戻す:",
+      "resetProject": "戻さない (プロジェクト全体)",
+      "bySheet": "シートごと",
+      "exclude": "除外する番号:",
+      "excludeExample": "例: 13, 90-99",
+      "duplicateGroup": "重複と表示",
+      "unique": "重複を許可しない:",
+      "show": "図面への表示:",
+      "showOnce": "シートごとに 1 か所",
+      "showEvery": "すべての配線",
+      "preview": "プレビュー",
+      "position": "シート・位置",
+      "exampleNote": "この図面の配線での例です。",
+      "keepNote": "書式を保存しても、既存の線番は変わりません。次の採番から使用します。",
+      "checkFormat": "書式を確認してください。",
+      "repeats": "シートが違うと、同じ線番になります。区別するときは、書式に「シート番号」を追加してください。",
+      "save": "保存",
+      "savedLog": "線番: 書式を保存しました (Cmd+Zで元に戻せます)",
+      "errors": {
+        "noCounter": "「連番」を追加してください。",
+        "text": "固定の文字を入力してください。前後に空白は使用できません。",
+        "digits": "桁数は 1 から 10 の整数を入力してください。",
+        "positive": "1以上の整数を入力してください。",
+        "exclude": "例の形式で入力してください。"
+      }
+    },
     "openLog": "線番: 「{sheet}」を採番します",
     "doneSheetLog": "線番: 「{sheet}」の{count}ネットを採番しました (Cmd+Zで元に戻せます)",
     "doneProjectLog": "線番: プロジェクト全体で{count}ネットを採番しました (Cmd+Zで元に戻せます)",
     "changedLog": "線番: 付いていた線番を{count}件変更しました: {list}",
     "otherSheetsLog": "線番: ネットが続くほかのシートにも線番を付けました: {sheets}",
     "noSheetLog": "線番: シートが開かれていません",
-    "invalidLog": "線番: 開始番号は1以上の整数で入力してください",
     "propertyLabel": "線番",
     "propertyHint": "このネットの線番",
     "setLog": "線番: {number} に設定しました (Cmd+Zで元に戻せます)",
-    "clearedLog": "線番: 線番を消しました (Cmd+Zで元に戻せます)",
-    "borrowedLog": "線番: この配線は、同じネットのほかの配線の線番 {number} を表示しています。線番を付けた配線で削除してください"
+    "clearedLog": "線番: 線番を削除しました (Cmd+Zで元に戻せます)",
+    "otherChangedLog": "線番: ネットが続くほかのシートの線番も変更しました: {sheets}",
+    "scopes": {
+      "project": "プロジェクト全体",
+      "sheet": "現在のシート",
+      "selection": "選択した配線"
+    },
+    "modes": {
+      "append": "未採番のみ",
+      "except_manual": "手動を除くすべて",
+      "renumber": "すべて"
+    },
+    "modeHints": {
+      "append": "既存の線番を保持します",
+      "except_manual": "自動の線番を振り直します",
+      "renumber": "自動と手動の線番を振り直します"
+    },
+    "table": {
+      "state": "状態",
+      "count": "件数",
+      "after": "実行後"
+    },
+    "after": {
+      "number": "採番",
+      "keep": "保持",
+      "renumber": "振り直し"
+    },
+    "unnumbered": "未採番",
+    "none": "なし",
+    "stateRow": "線番の状態",
+    "varies": "複数の値",
+    "state": {
+      "auto": "自動",
+      "manual": "手動",
+      "issued": "確定"
+    },
+    "replaceManual": "手動の線番 {count} 件も、新しい番号に置き換えます。",
+    "nothingToNumber": "未採番の配線はありません。番号を付け直すときは「手動を除くすべて」を選択してください。",
+    "duplicate": "{number} は別のネットで使用しています。別の線番を入力してください。",
+    "allowDuplicate": "重複を許可",
+    "twoNumbers": "このネットには線番 {first} と {second} があります。{first} を表示しています。",
+    "unify": "{number} にそろえる",
+    "shared": "つながっていない {count} つのネットが、線番 {number} を使用しています。",
+    "giveNew": "新しい線番を付ける",
+    "confirm": {
+      "title": "確定した線番の変更",
+      "question": "線番 {from} は確定しています。{to} に変更しますか？",
+      "detail": "このネットの配線 {count} 本の線番を変更します。状態は「確定」のままです。",
+      "detailState": "このネットの配線 {count} 本の線番を変更します。状態は「{state}」になります。",
+      "detailClear": "このネットの配線 {count} 本の線番を削除します。",
+      "change": "変更"
+    },
+    "menu": {
+      "edit": "線番の変更",
+      "fix": "線番を確定",
+      "unfix": "線番の確定を解除",
+      "auto": "線番の自動採番..."
+    },
+    "stateDialog": {
+      "ribbonButton": "線番の状態の変更",
+      "title": "線番の状態の変更",
+      "from": "変更前の状態:",
+      "to": "変更後の状態:",
+      "digitsOnly": "数字だけの線番に限る",
+      "summary": "{states}の線番 {count} 件を「{to}」に変更します。線番の文字は変わりません。",
+      "separator": "・",
+      "none": "対象の線番はありません。",
+      "doneLog": "線番: {count}件の状態を変更しました (Cmd+Zで元に戻せます)"
+    }
   },
   "harness": {
     "ribbonButton": "ハーネス",

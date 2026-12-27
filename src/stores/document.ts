@@ -316,6 +316,9 @@ export const useDocumentStore = defineStore("document", {
           case "wire_number_removed":
             delete this.project?.wire_numbers?.[op.id];
             break;
+          case "wire_numbering_changed":
+            if (this.project) this.project.wire_numbering = op.rule;
+            break;
           case "wire_parts_replaced":
             if (this.project) this.project.wire_parts = op.wire_parts;
             break;

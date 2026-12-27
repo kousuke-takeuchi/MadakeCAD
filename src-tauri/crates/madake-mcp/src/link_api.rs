@@ -123,6 +123,67 @@ async fn post_duplicate_symbol(
 }
 
 #[derive(Deserialize)]
+struct WireInfoQuery {
+    wire_id: Uuid,
+    #[serde(default)]
+    text: String,
+}
+
+/// 配線1本の線番の状況。配線でなければ null。
+async fn get_wire_number_info(
+    State(doc): State<SharedDoc>,
+    Query(q): Query<WireInfoQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let snapshot = doc.snapshot();
+        let info = doc.compute(&snapshot, |p| madake_core::number_query::wire_number_info(p, q.wire_id, &q.text));
+        Ok(Json(serde_json::json!(info)))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct CountsQuery {
+    sheet_id: Option<Uuid>,
+    /// 配線のidをカンマで区切ったもの (省略・空は対象のシート全体)。
+    #[serde(default)]
+    wires: String,
+}
+
+/// 採番の対象の、状態ごとの件数。
+async fn get_wire_number_counts(
+    State(doc): State<SharedDoc>,
+    Query(q): Query<CountsQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let wires = q
+        .wires
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(Uuid::parse_str)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(bad_request)?;
+    off_runtime(doc, move |doc| {
+        let snapshot = doc.snapshot();
+        let counts = doc.compute(&snapshot, |p| madake_core::number_query::number_counts(p, q.sheet_id, &wires));
+        Ok(Json(serde_json::json!(counts)))
+    })
+    .await
+}
+
+/// 線番の書式のプレビュー (本文は NumberingRule)。図面は変えない。
+async fn post_wire_number_preview(
+    State(doc): State<SharedDoc>,
+    Json(rule): Json<madake_core::numbering_rule::NumberingRule>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let snapshot = doc.snapshot();
+        let rows = doc.compute(&snapshot, |p| madake_core::number_query::preview_numbering(p, &rule));
+        Ok(Json(serde_json::json!(rows)))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
 struct NetlistQuery {
     sheet_id: Option<Uuid>,
 }
@@ -1603,6 +1664,9 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/symbols/duplicate", post(post_duplicate_symbol))
         .route("/api/v1/netlist", get(get_netlist))
         .route("/api/v1/wire-numbers", get(get_wire_numbers))
+        .route("/api/v1/wire-numbers/info", get(get_wire_number_info))
+        .route("/api/v1/wire-numbers/counts", get(get_wire_number_counts))
+        .route("/api/v1/wire-numbers/preview", post(post_wire_number_preview))
         .route("/api/v1/verify", get(get_verify))
         .route("/api/v1/verify/report", get(get_verify_report))
         .route("/api/v1/tidy-metrics", get(get_tidy_metrics))

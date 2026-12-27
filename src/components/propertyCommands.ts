@@ -11,7 +11,7 @@ import { DEVICE_BLOCK_ATTR } from "../canvas/relayXref";
 import { FUNCTION_LABEL_ATTR } from "../canvas/textStyle";
 import { isCable } from "../canvas/cable";
 import { symbolName } from "../canvas/symbolLibrary";
-import type { Command, Entity, Patch, Sheet, SymbolDef, SymbolInstance } from "../ipc";
+import type { Command, Entity, Sheet, SymbolDef, SymbolInstance } from "../ipc";
 
 /** プロパティパネルに編集できる項目が無い要素の種類 (表示だけ)。 */
 const READ_ONLY_KINDS: ReadonlySet<Entity["kind"]> = new Set(["junction", "dimension", "panel_legend", "wire_legend"]);
@@ -54,41 +54,6 @@ export function symbolAttrs(
     else delete attrs[MATES_WITH_ATTR];
   }
   return attrs;
-}
-
-/**
- * 線番の個別編集コマンド (docs/internal/specs/m2-drawing-parity.md §2)。
- * 前後の空白は落とし、空欄なら線番を消す。変わっていなければnull (コマンドを送らない)。
- * `shown` は入力欄に出していた値 (番号の無い配線ではネットから借りた番号)。
- * 配線以外のエンティティにはnullを返す。
- */
-export function wireNumberCommand(
-  sheetId: string,
-  entity: Entity,
-  input: string,
-  shown: string = entity.kind === "wire" ? (entity.net ?? "") : "",
-): Command | null {
-  if (entity.kind !== "wire") return null;
-  const next = input.trim();
-  if (next === shown.trim()) return null;
-  return {
-    type: "set_wire_numbers",
-    sheet_id: sheetId,
-    numbers: [{ wire_id: entity.id, number: next === "" ? null : next }],
-  };
-}
-
-/** 線番の編集のあとに出す知らせ (文言のキーと値)。`shown` は編集前に入力欄に出していた番号。 */
-export function wireNumberLog(
-  input: string,
-  shown: string,
-  patch: Patch,
-): { key: string; values: Record<string, string>; severity: "info" | "warning" } {
-  const number = input.trim();
-  if (number) return { key: "wireNumbers.setLog", values: { number }, severity: "info" };
-  // ほかの配線から借りて出していた番号は、この配線には書いていないので消せない
-  if (!patch.ops.length) return { key: "wireNumbers.borrowedLog", values: { number: shown.trim() }, severity: "warning" };
-  return { key: "wireNumbers.clearedLog", values: {}, severity: "info" };
 }
 
 /** 配線プロパティの編集結果。 */

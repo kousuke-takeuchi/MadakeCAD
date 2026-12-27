@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::connection::ConnectionTable;
 use crate::model::Project;
+use crate::netlist::SheetNetlist;
+use crate::number_query::NumberNets;
 use crate::xref::ProjectNetlist;
 
 /// 1つの版の図面から作った途中の表。
@@ -19,12 +21,18 @@ pub struct Memo {
     netlist: OnceLock<ProjectNetlist>,
     /// シートをまたいで表示する線番を調べた控え。
     lent: Mutex<crate::number_table::Lent>,
+    /// 採番のネット (複製シートを除く全シート)。
+    sheet_netlists: OnceLock<Arc<Vec<SheetNetlist>>>,
+    number_nets: OnceLock<Arc<NumberNets>>,
 }
 
 impl Memo {
     /// まだ何も作っていないか。
     pub fn is_empty(&self) -> bool {
-        self.table.get().is_none() && self.netlist.get().is_none()
+        self.table.get().is_none()
+            && self.netlist.get().is_none()
+            && self.sheet_netlists.get().is_none()
+            && self.number_nets.get().is_none()
     }
 
     /// `project`から作る表を、この中に覚えて使い回しながら`run`を実行する (このスレッドの中だけ)。
@@ -72,6 +80,22 @@ pub(crate) fn project_netlist(project: &Project, build: impl FnOnce() -> Project
     match memo_of(project) {
         Some(memo) => memo.netlist.get_or_init(build).clone(),
         None => build(),
+    }
+}
+
+/// 複製シートを除く全シートの、端子の渡りを含むネットリスト (シートの順)。
+pub(crate) fn sheet_netlists(project: &Project, build: impl FnOnce() -> Vec<SheetNetlist>) -> Arc<Vec<SheetNetlist>> {
+    match memo_of(project) {
+        Some(memo) => Arc::clone(memo.sheet_netlists.get_or_init(|| Arc::new(build()))),
+        None => Arc::new(build()),
+    }
+}
+
+/// 図面全体の、ネットごとの線番の状況。
+pub(crate) fn number_nets(project: &Project, build: impl FnOnce() -> NumberNets) -> Arc<NumberNets> {
+    match memo_of(project) {
+        Some(memo) => Arc::clone(memo.number_nets.get_or_init(|| Arc::new(build()))),
+        None => Arc::new(build()),
     }
 }
 
@@ -125,6 +149,26 @@ mod tests {
         let memo = Arc::new(Memo::default());
         count_builds(&memo, &project, &project);
         assert_eq!(count_builds(&memo, &project, &other), 4);
+    }
+
+    /// The nets behind the wire number panel and dialog are worked out once per drawing version, however often they ask.
+    /// 線番のプロパティと採番の画面が使うネットは、何度問い合わせても、1つの版の図面で1回だけ調べる。
+    #[test]
+    fn the_nets_of_the_wire_number_screens_are_built_once() {
+        let project = Project::new("a");
+        let memo = Arc::new(Memo::default());
+        let builds = AtomicUsize::new(0);
+        for _ in 0..3 {
+            memo.scope(&project, || {
+                sheet_netlists(&project, || {
+                    builds.fetch_add(1, Ordering::SeqCst);
+                    vec![SheetNetlist::default()]
+                });
+                crate::number_query::number_counts(&project, None, &[]);
+            });
+        }
+        assert_eq!(builds.load(Ordering::SeqCst), 1);
+        assert!(memo.number_nets.get().is_some() && !memo.is_empty());
     }
 
     /// Outside any scope, and after a scope that ended in a panic, every request builds its own table.

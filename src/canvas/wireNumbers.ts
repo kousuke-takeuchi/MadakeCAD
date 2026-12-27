@@ -6,7 +6,7 @@
 // 1回描く単位) は画面側では調べず、バックエンドの答え (WireNumberGroup) を使う。
 // 答えの無い配線は、同じ文字列のものを束ねる。
 
-import type { Point, Sheet, Wire, WireNumberGroup } from "../ipc";
+import type { Point, Sheet, WireNumberGroup } from "../ipc";
 import { annotationScale } from "./annotationText";
 
 /** 線番テキストの文字高さ (mm)。svg.rsのWIRE_NO_FONTと一致させること (既定値)。 */
@@ -39,11 +39,6 @@ function ownNumber(wire: { net?: string | null }): string {
   return (wire.net ?? "").trim();
 }
 
-/** 配線に表示する線番。自分の番号が無ければ、同じまとまりの番号 (帳票と同じ)。 */
-export function shownWireNumber(wire: Wire & { id: string }, groups: readonly WireNumberGroup[]): string {
-  return ownNumber(wire) || (groups.find((g) => g.borrowing_wire_ids.includes(wire.id))?.number ?? "");
-}
-
 /**
  * 文字だけではまとまりが決まらない (同じ番号の配線が複数ある・番号の無い配線が混ざる) か。
  * `mayBorrow` は、番号の無い配線が別のシートの番号を借りることがある図面 (シートが2枚以上で番号がある)。
@@ -70,7 +65,11 @@ export function needsWireNumberGroups(sheet: Sheet, mayBorrow = false): boolean 
  * シートの線番テキストを、線番の昇順 (辞書順) で返す。
  * 線番の無いワイヤ・空白だけの線番は、まとまりが番号を持つ場合を除き含まない。
  */
-export function wireNumberLabels(sheet: Sheet, groups: readonly WireNumberGroup[] = []): WireNumberLabel[] {
+export function wireNumberLabels(
+  sheet: Sheet,
+  groups: readonly WireNumberGroup[] = [],
+  everyWire = false,
+): WireNumberLabel[] {
   // まとまりごと (まとまりに無い配線は文字ごと) の、一番長い線分
   const longest = new Map<string, { number: string; a: Point; b: Point; len: number }>();
   const groupOf = new Map<string, number>();
@@ -81,7 +80,9 @@ export function wireNumberLabels(sheet: Sheet, groups: readonly WireNumberGroup[
     // 番号の無い配線がまとまりの配線に入るのは、別のシートの番号を借りるとき
     const number = ownNumber(entity) || (at !== undefined ? groups[at].number : "");
     if (!number) continue;
-    const key = at !== undefined && groups[at].number === number ? `g${at}` : `t${number}`;
+    // 「すべての配線」の書式では、配線ごとに1か所描く
+    const group = at !== undefined && groups[at].number === number ? `g${at}` : `t${number}`;
+    const key = everyWire ? entity.id : group;
     for (let i = 0; i + 1 < entity.points.length; i++) {
       const a = entity.points[i];
       const b = entity.points[i + 1];

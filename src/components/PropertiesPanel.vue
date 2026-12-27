@@ -1,7 +1,5 @@
 <script setup lang="ts">
 // プロパティパレット (Pencilデザイン準拠): セクション見出し + ラベル列(灰)/値列(白)のグリッド。
-import { shownWireNumber } from "../canvas/wireNumbers";
-import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import { ChevronDown, Pin } from "lucide-vue-next";
 import { computed, inject, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -24,8 +22,9 @@ import PartModelRow from "./PartModelRow.vue";
 import DeviceReferenceRows from "./DeviceReferenceRows.vue";
 import DeviceUsageRow from "./DeviceUsageRow.vue";
 import { referenceState, type ReferenceScope } from "./deviceReference";
+import WireNumberPanel from "./WireNumberPanel.vue";
 import { ipc } from "../ipc";
-import type { CoreEnd, Entity, TextAnchor, TextColorToken } from "../ipc";
+import type { CoreEnd, Entity, TextAnchor, TextColorToken, Wire } from "../ipc";
 import { coreEndPin, isCable, isRunCable } from "../canvas/cable";
 import { FUNCTION_LABEL_ATTR, TEXT_ANCHORS, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
 import { COIL_SYMBOL_ID, isDeviceBlock } from "../canvas/relayXref";
@@ -42,8 +41,6 @@ import {
   hasApplicableProperties,
   nameplateUpdateCommand,
   symbolDisplayName,
-  wireNumberCommand,
-  wireNumberLog,
   wireUpdateCommand,
 } from "./propertyCommands";
 import { createSymbolApply } from "./symbolApply";
@@ -98,8 +95,6 @@ const buf = reactive({
   sq: 0.75,
   part_no: "",
   length_m: "",
-  /** 線番 (ネット単位。確定でset_wire_numbersコマンドを送る)。 */
-  wire_no: "",
   reference: "",
   scope: "all" as ReferenceScope,
   value: "",
@@ -199,15 +194,13 @@ const harnessWires = computed(() => {
   return sheet && e?.kind === "harness" ? harnessWireCount(sheet, e.id) : 0;
 });
 
-const wireNumberLabelsStore = useWireNumberLabelsStore();
-/** 選択中の配線の線番 (番号の無い配線はネットの番号)。 */
-const shownNumber = computed(() => {
-  const e = selected.value;
-  return e?.kind === "wire" ? shownWireNumber(e, wireNumberLabelsStore.groups) : "";
-});
-// 答えが後から届いたら、入力していない欄だけ差し替える
-watch(shownNumber, (next, previous) => {
-  if (buf.wire_no === previous) buf.wire_no = next;
+const numberPanel = ref<InstanceType<typeof WireNumberPanel> | null>(null);
+/** 2本以上の配線だけを選んでいるときの配線 (線番の状態をまとめて変えられる)。 */
+const selectedWires = computed<Wire[]>(() => {
+  const sheet = store.activeSheet;
+  if (!sheet || store.selection.size < 2) return [];
+  const picked = [...store.selection].map((id) => sheet.entities[id]);
+  return picked.every((e) => e?.kind === "wire") ? (picked as (Entity & { kind: "wire" })[]) : [];
 });
 
 watch(
@@ -219,7 +212,6 @@ watch(
       buf.sq = e.sq;
       buf.part_no = e.part_no ?? "";
       buf.length_m = e.length_m?.toString() ?? "";
-      buf.wire_no = shownNumber.value;
     } else if (e.kind === "symbol") {
       buf.reference = e.reference;
       buf.scope = "all";
@@ -392,17 +384,10 @@ async function apply() {
   if (e.kind === "wire") {
     // 色・線径・品番・長さ (長さの出所つき。FreeCAD計測値の手上書きは警告する)
     const wireEdit = wireUpdateCommand(sheet.id, e, buf);
-    // 線番はネット単位の属性なので、専用のset_wire_numbersコマンドで書き換える
-    const numberCommand = wireNumberCommand(sheet.id, e, buf.wire_no, shownNumber.value);
     if (wireEdit.command) await store.execute(wireEdit.command);
     if (wireEdit.overwroteMeasured) ui.log(t("mech.overwroteLog"), "warning");
-    if (numberCommand) {
-      const shown = shownNumber.value;
-      const log = wireNumberLog(buf.wire_no, shown, await store.execute(numberCommand));
-      ui.log(t(log.key, log.values), log.severity);
-      // 消していない番号は、入力欄へ戻す
-      if (log.severity === "warning") buf.wire_no = shown;
-    }
+    // 線番はネット単位の属性なので、線番の欄が書く
+    await numberPanel.value?.apply();
     return;
   } else if (e.kind === "symbol") {
     // 部品DBを調べる間に図面や選択が変わっても混ざらないよう、先に入力を控えて渡す
@@ -599,19 +584,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         <span class="plabel">{{ t("mech.linkLabel") }}</span>
         <span class="pvalue mono" :title="mechLink.fcstd_path">{{ mechLinkText }}</span>
       </div>
-      <div class="prow">
-        <span class="plabel">{{ t("wireNumbers.propertyLabel") }}</span>
-        <span class="pvalue">
-          <input
-            v-model="buf.wire_no"
-            class="bare mono"
-            :title="t('wireNumbers.propertyHint')"
-            placeholder="1"
-            spellcheck="false"
-            @keyup.enter="apply"
-          />
-        </span>
-      </div>
+      <WireNumberPanel ref="numberPanel" :wires="[selected]" />
     </template>
 
     <template v-else-if="selected?.kind === 'symbol'">
@@ -1043,6 +1016,8 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         </span>
       </div>
     </template>
+
+    <WireNumberPanel v-if="selectedWires.length" :wires="selectedWires" />
 
     <!-- 選択が無いときはシート全体の設定 (図面規格) を出す -->
     <template v-if="!selected && store.selection.size === 0">

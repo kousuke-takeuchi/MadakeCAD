@@ -248,6 +248,13 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
 3. **Across sheets.** One number for a labelled net over the project, printed once per sheet. Needs stage 1 of
    the connection spec (one project netlist).
 4. **Formats.** `NumberingRule` with tokens and presets; settings dialog designed first, per the project's design workflow.
+   - *As built (2026-12-27, stage 2 screen and stage 4):* `NumberingRule` has `format`, `reset` (Project or Sheet),
+     `start`, `step`, `exclude`, `unique_in`, `show`; `scope`, `through_terminal`, `PotentialName` and the reset per
+     potential wait for stages 5 and 6 (format 39). `RenumberWires.start` 0 or absent means the start of the rule, and
+     `RenumberWires.wires` limits a run to the nets of the chosen wires. The sheet number is the position among
+     non-variant sheets; row and column are the frame zone of the net's top-left point. `show: EveryWire` applies to the
+     canvas, SVG, PDF and DXF; KiCad keeps one label per net. Releasing an issued number makes it Manual. A supply or
+     ground name is the list in `supply_net.rs` plus names given by net mark symbols.
 5. **Potentials.** `PotentialDef` on labels, `potential.conflict`, `PotentialName` token.
 6. **Per connection and terminal behaviour.** Scope `Connection` and `through_terminal: Change`. Needs stage 2
    of the connection spec.
@@ -295,12 +302,18 @@ Decided on 2026-12-27, together with the approval of design screen 33:
 8. **Named supplies and grounds.** A net named by a supply or ground label (`P24`, `N24`, `PE`) gets no number from a
    run. Drawings and reports print its name where other nets print the number. A number a person types on such a net
    is kept and printed. Numbers that older files already carry on such nets stay until a person removes them.
+   - *As built:* only these nets are exempt. A net named by an ordinary signal label (`EMG`) is numbered like any
+     other net, in every mode and scope, also when it stays on one sheet.
 9. **`All` and manual numbers.** The run "すべて" also replaces `Manual` numbers and never an `Issued` one, as the
    table in section 3 says. Where stage 2 or 3 text or code says otherwise, this table is right.
 10. **Wording of the mode `New`.** The dialog says 「未採番のみ」 with the note 「既存の線番を保持します」 (screen 33).
     The old label 「保持する(未採番のみ追加)」 is removed from the interface, the manual and the test cases. The two
     cases in which a run in this mode still changes an `Auto` number (split and merge) are stated in the manual.
 11. **Bundled motor starter.** Its 24 V bus is 2 sq instead of 0.75 sq.
+    - *As built:* both rails (24V and 0V, from the battery on) are 2 sq, because the return carries the same motor
+      current. The return wire of the coil joins the 0V rail before the motor; when it joined after the motor, the
+      connection from the battery to the coil was drawn partly at 2 sq and partly at 0.75 sq, and the check rightly
+      reported `conn.attribute_conflict`.
 
 ## Sources
 

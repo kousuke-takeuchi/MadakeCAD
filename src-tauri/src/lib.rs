@@ -426,6 +426,47 @@ async fn get_wire_number_labels(
     off_main(&state.doc, move |doc| Ok(doc.wire_number_labels(Some(sheet_id))?.to_vec())).await
 }
 
+/// 配線1本の線番の状況 (プロパティパネル用)。`text` は入力中の番号。
+#[tauri::command]
+async fn get_wire_number_info(
+    state: State<'_, AppState>,
+    wire_id: madake_core::EntityId,
+    text: String,
+) -> Result<Option<madake_core::number_query::WireNumberInfo>, String> {
+    off_main(&state.doc, move |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, |p| madake_core::number_query::wire_number_info(p, wire_id, &text)))
+    })
+    .await
+}
+
+/// 採番の対象の、状態ごとの件数 (採番ダイアログ用)。
+#[tauri::command]
+async fn get_wire_number_counts(
+    state: State<'_, AppState>,
+    sheet_id: Option<madake_core::SheetId>,
+    wires: Vec<madake_core::EntityId>,
+) -> Result<madake_core::number_query::NumberCounts, String> {
+    off_main(&state.doc, move |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, |p| madake_core::number_query::number_counts(p, sheet_id, &wires)))
+    })
+    .await
+}
+
+/// 線番の書式のプレビュー (書式ダイアログ用)。
+#[tauri::command]
+async fn preview_wire_numbering(
+    state: State<'_, AppState>,
+    rule: madake_core::numbering_rule::NumberingRule,
+) -> Result<Vec<madake_core::number_query::PreviewRow>, String> {
+    off_main(&state.doc, move |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, |p| madake_core::number_query::preview_numbering(p, &rule)))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn get_netlist(
     state: State<'_, AppState>,
@@ -1197,6 +1238,9 @@ pub fn run() {
             file_state,
             get_netlist,
             get_wire_number_labels,
+            get_wire_number_info,
+            get_wire_number_counts,
+            preview_wire_numbering,
             run_verification,
             run_verification_report,
             search_parts,

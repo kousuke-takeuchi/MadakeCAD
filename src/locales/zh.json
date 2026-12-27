@@ -189,33 +189,144 @@
     "ribbonButton": "线号",
     "title": "自动线号编号",
     "close": "关闭",
-    "note": "IEC 62491: 每个网络一个线号。线号在图纸上的一处代表位置绘制一次,并贯穿到接线表。",
-    "method": "编号方式",
-    "sequential": "顺序编号",
-    "sequentialExample": "1, 2, 3, ...",
-    "start": "起始编号",
-    "startInvalid": "请输入 1 或更大的整数。",
-    "scope": "范围",
-    "scopeSheet": "当前图页",
-    "scopeProject": "整个项目",
-    "existing": "已有线号",
-    "existingKeep": "保留(仅为无线号的网络编号)",
-    "existingRenumber": "全部重新编号",
+    "scope": "范围:",
+    "existing": "编号对象:",
     "cancel": "取消",
-    "run": "执行编号",
+    "run": "编号",
     "running": "正在编号...",
+    "format": "线号格式:",
+    "changeFormat": "更改格式...",
+    "preset": {
+      "sequential": "顺序编号",
+      "sheet_line": "图页和行",
+      "custom": "自定义"
+    },
+    "formatDialog": {
+      "title": "线号格式",
+      "format": "格式",
+      "add": "添加",
+      "remove": "删除元素",
+      "element": {
+        "counter": "序号",
+        "sheet": "图页号",
+        "zone_row": "行",
+        "zone_col": "列",
+        "text": "固定文字"
+      },
+      "sheetElement": "图页号 ({digits} 位)",
+      "digits": {
+        "counter": "序号位数:",
+        "sheet": "图页号位数:"
+      },
+      "padding": "不足的位数用 0 补齐。",
+      "textRow": "固定文字:",
+      "counterGroup": "序号",
+      "start": "起始编号:",
+      "step": "增量:",
+      "reset": "重新开始编号:",
+      "resetProject": "不重新开始 (整个项目)",
+      "bySheet": "按图页",
+      "exclude": "排除的编号:",
+      "excludeExample": "例: 13, 90-99",
+      "duplicateGroup": "重复和显示",
+      "unique": "禁止重复的范围:",
+      "show": "图纸上的显示:",
+      "showOnce": "每页一处",
+      "showEvery": "所有导线",
+      "preview": "预览",
+      "position": "图页・位置",
+      "exampleNote": "以本图纸的导线为例。",
+      "keepNote": "保存格式不会更改已有线号。下次编号时使用。",
+      "checkFormat": "请检查格式。",
+      "repeats": "不同图页会得到相同的线号。如需区分,请在格式中添加图页号。",
+      "save": "保存",
+      "savedLog": "线号: 格式已保存(Cmd+Z 可撤销)",
+      "errors": {
+        "noCounter": "请添加序号。",
+        "text": "请输入固定文字,前后不能有空格。",
+        "digits": "请输入 1 到 10 的整数。",
+        "positive": "请输入 1 或更大的整数。",
+        "exclude": "请按示例格式输入。"
+      }
+    },
     "openLog": "线号: 正在为“{sheet}”编号",
     "doneSheetLog": "线号: 已为“{sheet}”上的 {count} 个网络编号(Cmd+Z 可撤销)",
     "doneProjectLog": "线号: 已为整个项目的 {count} 个网络编号(Cmd+Z 可撤销)",
     "changedLog": "线号: 已更改 {count} 个现有线号: {list}",
     "otherSheetsLog": "线号: 网络延续到的其他图纸也已编号: {sheets}",
     "noSheetLog": "线号: 没有打开的图页",
-    "invalidLog": "线号: 起始编号必须是 1 或更大的整数",
     "propertyLabel": "线号",
     "propertyHint": "此网络的线号",
     "setLog": "线号: 线号已设为 {number}(Cmd+Z 可撤销)",
     "clearedLog": "线号: 线号已清除(Cmd+Z 可撤销)",
-    "borrowedLog": "线号: 此导线显示的是同一网络中其他导线的线号 {number}。请在带有该线号的导线上清除"
+    "otherChangedLog": "线号: 网络延续到的其他图纸上的线号也已更改: {sheets}",
+    "scopes": {
+      "project": "整个项目",
+      "sheet": "当前图页",
+      "selection": "选中的导线"
+    },
+    "modes": {
+      "append": "仅未编号",
+      "except_manual": "除手动外全部",
+      "renumber": "全部"
+    },
+    "modeHints": {
+      "append": "保留已有线号",
+      "except_manual": "重新编排自动线号",
+      "renumber": "重新编排自动和手动线号"
+    },
+    "table": {
+      "state": "状态",
+      "count": "数量",
+      "after": "执行后"
+    },
+    "after": {
+      "number": "编号",
+      "keep": "保留",
+      "renumber": "重新编号"
+    },
+    "unnumbered": "未编号",
+    "none": "无",
+    "stateRow": "线号状态",
+    "varies": "多个值",
+    "state": {
+      "auto": "自动",
+      "manual": "手动",
+      "issued": "已确定"
+    },
+    "replaceManual": "{count} 个手动线号也会替换为新线号。",
+    "nothingToNumber": "没有未编号的导线。如需重新编号,请选择“除手动外全部”。",
+    "duplicate": "{number} 已被其他网络使用。请输入其他线号。",
+    "allowDuplicate": "允许重复",
+    "twoNumbers": "此网络有线号 {first} 和 {second}。当前显示 {first}。",
+    "unify": "统一为 {number}",
+    "shared": "{count} 个未连接的网络使用线号 {number}。",
+    "giveNew": "分配新线号",
+    "confirm": {
+      "title": "更改已确定的线号",
+      "question": "线号 {from} 已确定。要更改为 {to} 吗?",
+      "detail": "此网络的 {count} 根导线的线号将更改。状态保持为已确定。",
+      "detailState": "此网络的 {count} 根导线的线号将更改。状态变为{state}。",
+      "detailClear": "此网络的 {count} 根导线的线号将清除。",
+      "change": "更改"
+    },
+    "menu": {
+      "edit": "更改线号",
+      "fix": "确定线号",
+      "unfix": "取消线号确定",
+      "auto": "自动线号编号..."
+    },
+    "stateDialog": {
+      "ribbonButton": "线号状态",
+      "title": "更改线号状态",
+      "from": "更改前状态:",
+      "to": "更改后状态:",
+      "digitsOnly": "仅限纯数字线号",
+      "summary": "{count} 个{states}线号将改为“{to}”。线号文字不变。",
+      "separator": "、",
+      "none": "没有符合条件的线号。",
+      "doneLog": "线号: 已更改 {count} 个线号的状态(Cmd+Z 可撤销)"
+    }
   },
   "harness": {
     "ribbonButton": "线束",

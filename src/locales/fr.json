@@ -189,33 +189,144 @@
     "ribbonButton": "Numéros de fil",
     "title": "Numérotation automatique des fils",
     "close": "Fermer",
-    "note": "IEC 62491 : un numéro par réseau (net). Il est dessiné une seule fois à un endroit représentatif du schéma et se retrouve dans la liste des fils.",
-    "method": "Schéma de numérotation",
-    "sequential": "Séquentiel",
-    "sequentialExample": "1, 2, 3, ...",
-    "start": "Numéro de départ",
-    "startInvalid": "Saisissez un nombre entier supérieur ou égal à 1.",
-    "scope": "Cible",
-    "scopeSheet": "Feuille courante",
-    "scopeProject": "Projet entier",
-    "existing": "Numéros de fil existants",
-    "existingKeep": "Les conserver (numéroter seulement les fils sans numéro)",
-    "existingRenumber": "Tout renuméroter",
+    "scope": "Cible :",
+    "existing": "Fils à numéroter :",
     "cancel": "Annuler",
-    "run": "Lancer la numérotation",
+    "run": "Numéroter",
     "running": "Numérotation...",
+    "format": "Format des numéros :",
+    "changeFormat": "Modifier le format...",
+    "preset": {
+      "sequential": "Séquentiel",
+      "sheet_line": "Feuille et ligne",
+      "custom": "Personnalisé"
+    },
+    "formatDialog": {
+      "title": "Format des numéros",
+      "format": "Format",
+      "add": "Ajouter",
+      "remove": "Retirer l'élément",
+      "element": {
+        "counter": "Compteur",
+        "sheet": "Numéro de feuille",
+        "zone_row": "Ligne",
+        "zone_col": "Colonne",
+        "text": "Texte fixe"
+      },
+      "sheetElement": "Numéro de feuille ({digits} chiffres)",
+      "digits": {
+        "counter": "Chiffres du compteur :",
+        "sheet": "Chiffres du numéro de feuille :"
+      },
+      "padding": "Les chiffres manquants sont remplacés par 0.",
+      "textRow": "Texte fixe :",
+      "counterGroup": "Compteur",
+      "start": "Numéro de départ :",
+      "step": "Pas :",
+      "reset": "Recommencer la numérotation :",
+      "resetProject": "Jamais (projet entier)",
+      "bySheet": "Par feuille",
+      "exclude": "Numéros exclus :",
+      "excludeExample": "ex. 13, 90-99",
+      "duplicateGroup": "Doublons et affichage",
+      "unique": "Pas de doublon dans :",
+      "show": "Affichage sur le schéma :",
+      "showOnce": "Une fois par feuille",
+      "showEvery": "Sur chaque fil",
+      "preview": "Aperçu",
+      "position": "Feuille / position",
+      "exampleNote": "Exemples avec les fils de ce schéma.",
+      "keepNote": "L'enregistrement ne modifie pas les numéros existants. Il s'applique à la prochaine numérotation.",
+      "checkFormat": "Vérifiez le format.",
+      "repeats": "Des feuilles différentes auront les mêmes numéros. Pour les distinguer, ajoutez le numéro de feuille.",
+      "save": "Enregistrer",
+      "savedLog": "Numéros de fil : format enregistré (annuler avec Cmd+Z)",
+      "errors": {
+        "noCounter": "Ajoutez un compteur.",
+        "text": "Saisissez le texte sans espace au début ni à la fin.",
+        "digits": "Saisissez un nombre entier de 1 à 10.",
+        "positive": "Saisissez un nombre entier supérieur ou égal à 1.",
+        "exclude": "Utilisez la forme de l'exemple."
+      }
+    },
     "openLog": "Numéros de fil : numérotation de « {sheet} »",
     "doneSheetLog": "Numéros de fil : {count} réseau(x) numéroté(s) sur « {sheet} » (annuler avec Cmd+Z)",
     "doneProjectLog": "Numéros de fil : {count} réseau(x) numéroté(s) dans tout le projet (annuler avec Cmd+Z)",
     "changedLog": "Numéros de fil : {count} numéro(s) existant(s) modifié(s) : {list}",
     "otherSheetsLog": "Numéros de fil : les feuilles où les réseaux se poursuivent ont aussi été numérotées : {sheets}",
     "noSheetLog": "Numéros de fil : aucune feuille n'est ouverte",
-    "invalidLog": "Numéros de fil : le numéro de départ doit être un nombre entier supérieur ou égal à 1",
     "propertyLabel": "N° de fil",
     "propertyHint": "Numéro de ce réseau",
     "setLog": "Numéros de fil : numéro de fil défini sur {number} (annuler avec Cmd+Z)",
     "clearedLog": "Numéros de fil : numéro de fil effacé (annuler avec Cmd+Z)",
-    "borrowedLog": "Numéros de fil : ce fil affiche le numéro {number} d'un autre fil de son réseau. Effacez-le sur le fil qui le porte"
+    "otherChangedLog": "Numéros de fil : les numéros des feuilles où le réseau se poursuit ont aussi changé : {sheets}",
+    "scopes": {
+      "project": "Projet entier",
+      "sheet": "Feuille courante",
+      "selection": "Fils sélectionnés"
+    },
+    "modes": {
+      "append": "Non numérotés uniquement",
+      "except_manual": "Tout sauf les manuels",
+      "renumber": "Tout"
+    },
+    "modeHints": {
+      "append": "Conserve les numéros existants",
+      "except_manual": "Renumérote les numéros automatiques",
+      "renumber": "Renumérote les numéros automatiques et manuels"
+    },
+    "table": {
+      "state": "État",
+      "count": "Nombre",
+      "after": "Après"
+    },
+    "after": {
+      "number": "Numéroter",
+      "keep": "Conserver",
+      "renumber": "Renuméroter"
+    },
+    "unnumbered": "Non numéroté",
+    "none": "Aucun",
+    "stateRow": "État du numéro",
+    "varies": "Valeurs multiples",
+    "state": {
+      "auto": "Automatique",
+      "manual": "Manuel",
+      "issued": "Figé"
+    },
+    "replaceManual": "{count} numéros manuels sont aussi remplacés par de nouveaux numéros.",
+    "nothingToNumber": "Aucun fil n'est sans numéro. Pour renuméroter, choisissez « Tout sauf les manuels ».",
+    "duplicate": "{number} est utilisé par un autre réseau. Saisissez un autre numéro.",
+    "allowDuplicate": "Autoriser le doublon",
+    "twoNumbers": "Ce réseau porte les numéros {first} et {second}. {first} est affiché.",
+    "unify": "Unifier sur {number}",
+    "shared": "{count} réseaux non reliés utilisent le numéro {number}.",
+    "giveNew": "Attribuer un nouveau numéro",
+    "confirm": {
+      "title": "Modifier un numéro figé",
+      "question": "Le numéro {from} est figé. Le remplacer par {to} ?",
+      "detail": "Le numéro de {count} fil(s) de ce réseau change. L'état reste Figé.",
+      "detailState": "Le numéro de {count} fil(s) de ce réseau change. L'état devient {state}.",
+      "detailClear": "Le numéro de {count} fil(s) de ce réseau est effacé.",
+      "change": "Modifier"
+    },
+    "menu": {
+      "edit": "Modifier le numéro de fil",
+      "fix": "Figer le numéro de fil",
+      "unfix": "Libérer le numéro figé",
+      "auto": "Numérotation automatique..."
+    },
+    "stateDialog": {
+      "ribbonButton": "État des numéros",
+      "title": "Modifier l'état des numéros",
+      "from": "État actuel :",
+      "to": "Nouvel état :",
+      "digitsOnly": "Uniquement les numéros composés de chiffres",
+      "summary": "{count} numéro(s) ({states}) passent à « {to} ». Les numéros eux-mêmes ne changent pas.",
+      "separator": ", ",
+      "none": "Aucun numéro ne correspond.",
+      "doneLog": "Numéros de fil : état de {count} numéro(s) modifié (annuler avec Cmd+Z)"
+    }
   },
   "harness": {
     "ribbonButton": "Faisceau",

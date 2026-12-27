@@ -6,7 +6,6 @@ import {
   WIRE_NO_FONT,
   WIRE_NO_GAP,
   needsWireNumberGroups,
-  shownWireNumber,
   wireNumberFont,
   wireNumberLabels,
 } from "./wireNumbers";
@@ -133,18 +132,6 @@ describe("wireNumberLabels with the groups of the backend", () => {
   });
 });
 
-describe("shownWireNumber", () => {
-  // ja: 線番の無い配線は同じまとまりの番号を表示し、番号のある配線は自分の番号を表示する
-  it("shows the borrowed number of the group for a wire without its own", () => {
-    const own = wire([[0, 10], [20, 10]], "5");
-    const borrower = wire([[20, 10], [20, 30]], null);
-    const groups = [{ number: "5", wire_ids: [own.id], borrowing_wire_ids: [borrower.id] }];
-    expect(shownWireNumber(own as never, groups)).toBe("5");
-    expect(shownWireNumber(borrower as never, groups)).toBe("5");
-    expect(shownWireNumber(borrower as never, [])).toBe("");
-  });
-});
-
 describe("needsWireNumberGroups", () => {
   // ja: 同じ番号が2本以上の配線にあるシートと、番号のある配線と無い配線が混ざるシートだけ、バックエンドに調べてもらう
   it("asks only when the text alone cannot tell the groups apart", () => {
@@ -171,5 +158,15 @@ describe("a number borrowed from another sheet", () => {
     expect(wireNumberLabels(sheet([blank]), groups)).toEqual([
       { number: "42", at: { x: 20, y: 17.5 }, align: "center" },
     ]);
+  });
+});
+
+describe("図面への表示「すべての配線」", () => {
+  // ja: 同じ番号の配線が2本あると、1か所ではなく配線ごとに線番を描く
+  it("draws the number beside each wire instead of once", () => {
+    const wires = ["a", "b"].map((id, i) => ({ kind: "wire", id, points: [{ x: 0, y: i * 10 }, { x: 10, y: i * 10 }], net: "5" }));
+    const sheet = { entities: Object.fromEntries(wires.map((w) => [w.id, w])) } as unknown as Parameters<typeof wireNumberLabels>[0];
+    expect(wireNumberLabels(sheet)).toHaveLength(1);
+    expect(wireNumberLabels(sheet, [], true)).toHaveLength(2);
   });
 });

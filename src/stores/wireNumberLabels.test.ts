@@ -149,3 +149,17 @@ describe("線番のまとまりの問い合わせ", () => {
     expect(waiting.map((r) => r.sheetId)).toEqual(["s1"]);
   });
 });
+
+describe("電源・接地の名前の問い合わせ", () => {
+  // ja: 線番がある図面では、ラベルのある1枚のシートでも番号の無い配線のまとまりを問い合わせる (電源の名前を描くため)
+  it("asks for a single labelled sheet of a numbered drawing so that supply names can be drawn", async () => {
+    const { waiting } = heldRequests();
+    const one = sheet("s1", [null]);
+    (one.entities as Record<string, unknown>).l = { kind: "net_label", id: "l", name: "P24", at: { x: 0, y: 0 } };
+    const document = useDocumentStore();
+    document.project = { name: "t", sheets: [one], wire_numbers: { n: {} } } as unknown as Project;
+    document.activeSheetId = "s1";
+    useWireNumberLabelsStore();
+    expect(waiting.map((r) => r.sheetId)).toEqual(["s1"]);
+  });
+});

@@ -1,28 +1,66 @@
 <script setup lang="ts">
-// 線番自動採番ダイアログ (Pencilデザイン「M2デザイン - 図面記法(規格準拠)」内の
-// 「線番自動採番ダイアログ」準拠)。CAD調モーダル: palette-headヘッダ+グループ
-// (採番方式/開始番号/対象/既存の線番)+フッタ(キャンセル/採番実行)。幅420。
-// 実行で renumber_wires コマンドを1回だけ送る (undo一発で戻る)。
-// 文字列はすべてi18nカタログ経由 (docs/internal/specs/i18n.md)。
+// 線番の自動採番ダイアログ (画面33)。件数を見て方式を選び、renumber_wires を1回だけ送る (undo一発で戻る)。
 import { X } from "lucide-vue-next";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { ipc } from "../ipc";
+import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
-import { useWireNumbersStore } from "../stores/wireNumbers";
+import { useWireNumbersStore, type NumberingScope, type RenumberMode } from "../stores/wireNumbers";
 
 import { useModal } from "./modalRegistry";
+import { DEFAULT_RULE, presetOf } from "./numberingRule";
 const wireNumbers = useWireNumbersStore();
 const ui = useUiStore();
 const { t } = useI18n();
+
+const SCOPES: NumberingScope[] = ["project", "sheet", "selection"];
+const MODES: RenumberMode[] = ["append", "except_manual", "renumber"];
+
+const store = useDocumentStore();
+/** 書式の名前と、この図面での番号の例。 */
+const example = ref("");
+const formatSummary = computed(() => {
+  const preset = presetOf(store.project?.wire_numbering ?? DEFAULT_RULE);
+  return [t(`wireNumbers.preset.${preset}`), example.value].filter(Boolean).join(" ");
+});
+watch(
+  () => wireNumbers.open,
+  async (open) => {
+    if (!open) return;
+    const rule = store.project?.wire_numbering ?? DEFAULT_RULE;
+    const rows = await ipc.previewWireNumbering(rule).catch(() => []);
+    example.value = rows.slice(0, 3).map((r) => r.number).join(", ");
+  },
+  { immediate: true },
+);
+
+const rows = computed(() => {
+  const c = wireNumbers.counts;
+  if (!c) return [];
+  const mode = wireNumbers.mode;
+  const kept = t("wireNumbers.after.keep");
+  const redo = t("wireNumbers.after.renumber");
+  return [
+    { state: t("wireNumbers.unnumbered"), count: c.unnumbered, after: c.unnumbered ? t("wireNumbers.after.number") : t("wireNumbers.none") },
+    { state: t("wireNumbers.state.auto"), count: c.auto, after: mode === "append" ? kept : redo },
+    { state: t("wireNumbers.state.manual"), count: c.manual, after: mode === "renumber" ? redo : kept },
+    { state: t("wireNumbers.state.issued"), count: c.issued, after: kept },
+  ];
+});
+
+watch(
+  () => [wireNumbers.open, wireNumbers.scope],
+  () => {
+    if (wireNumbers.open) void wireNumbers.refreshCounts();
+  },
+);
 
 function cancel() {
   if (wireNumbers.open) wireNumbers.cancel();
 }
 
 async function run() {
-  if (!wireNumbers.startValid) {
-    ui.log(t("wireNumbers.invalidLog"), "warning");
-    return;
-  }
   const scope = wireNumbers.scope;
   const sheet = wireNumbers.sheetName;
   const count = await wireNumbers.run();
@@ -32,9 +70,9 @@ async function run() {
   }
   if (count === null) return;
   ui.log(
-    scope === "sheet"
-      ? t("wireNumbers.doneSheetLog", { count, sheet })
-      : t("wireNumbers.doneProjectLog", { count }),
+    scope === "project"
+      ? t("wireNumbers.doneProjectLog", { count })
+      : t("wireNumbers.doneSheetLog", { count, sheet }),
   );
   if (wireNumbers.otherSheets.length) {
     ui.log(t("wireNumbers.otherSheetsLog", { sheets: wireNumbers.otherSheets.join(", ") }));
@@ -53,200 +91,85 @@ useModal(() => wireNumbers.open, cancel);
 <template>
   <div v-if="wireNumbers.open" class="overlay" @click.self="cancel">
     <div class="dialog">
-      <div class="titlebar">
-        <span class="title">{{ t("wireNumbers.title") }}</span>
-        <button class="close" :title="t('wireNumbers.close')" @click="cancel">
-          <X :size="14" />
-        </button>
+      <div class="dhead">
+        <span>{{ t("wireNumbers.title") }}</span>
+        <button class="close" :title="t('wireNumbers.close')" @click="cancel"><X :size="14" /></button>
       </div>
 
-      <div class="body">
-        <p class="caption">{{ t("wireNumbers.note") }}</p>
-
-        <div class="group">
-          <span class="group-label">{{ t("wireNumbers.method") }}</span>
-          <div class="fixed-value">
-            <span>{{ t("wireNumbers.sequential") }}</span>
-            <span class="example mono">{{ t("wireNumbers.sequentialExample") }}</span>
-          </div>
+      <div class="dbody">
+        <div class="frow">
+          <span class="flabel">{{ t("wireNumbers.format") }}</span>
+          <span>{{ formatSummary }}</span>
+          <button class="link" @click="wireNumbers.openFormat()">{{ t("wireNumbers.changeFormat") }}</button>
+        </div>
+        <div class="frow">
+          <span class="flabel">{{ t("wireNumbers.scope") }}</span>
+          <span class="choices">
+            <label
+              v-for="s in SCOPES"
+              :key="s"
+              class="choice"
+              :class="{ off: s === 'selection' && !wireNumbers.selected.length }"
+            >
+              <input
+                v-model="wireNumbers.scope"
+                type="radio"
+                :value="s"
+                :disabled="s === 'selection' && !wireNumbers.selected.length"
+              />
+              {{ t(`wireNumbers.scopes.${s}`) }}
+            </label>
+          </span>
+        </div>
+        <div class="frow">
+          <span class="flabel">{{ t("wireNumbers.existing") }}</span>
+          <span class="choices">
+            <label v-for="m in MODES" :key="m" class="choice">
+              <input v-model="wireNumbers.mode" type="radio" :value="m" />
+              {{ t(`wireNumbers.modes.${m}`) }}
+              <span class="sub">{{ t(`wireNumbers.modeHints.${m}`) }}</span>
+            </label>
+          </span>
         </div>
 
-        <div class="group">
-          <span class="group-label">{{ t("wireNumbers.start") }}</span>
-          <input
-            v-model="wireNumbers.start"
-            class="start mono"
-            :class="{ invalid: !wireNumbers.startValid }"
-            inputmode="numeric"
-            spellcheck="false"
-          />
-          <p v-if="!wireNumbers.startValid" class="error">{{ t("wireNumbers.startInvalid") }}</p>
-        </div>
+        <table v-if="rows.length" class="tbl">
+          <thead>
+            <tr>
+              <th>{{ t("wireNumbers.table.state") }}</th>
+              <th>{{ t("wireNumbers.table.count") }}</th>
+              <th>{{ t("wireNumbers.table.after") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.state">
+              <td>{{ row.state }}</td>
+              <td>{{ row.count }}</td>
+              <td>{{ row.after }}</td>
+            </tr>
+          </tbody>
+        </table>
 
-        <div class="group">
-          <span class="group-label">{{ t("wireNumbers.scope") }}</span>
-          <label class="radio">
-            <input v-model="wireNumbers.scope" type="radio" value="sheet" />
-            <span class="radio-label">{{ t("wireNumbers.scopeSheet") }}</span>
-            <span class="example">{{ wireNumbers.sheetName }}</span>
-          </label>
-          <label class="radio">
-            <input v-model="wireNumbers.scope" type="radio" value="project" />
-            <span class="radio-label">{{ t("wireNumbers.scopeProject") }}</span>
-          </label>
-        </div>
-
-        <div class="group">
-          <span class="group-label">{{ t("wireNumbers.existing") }}</span>
-          <label class="radio">
-            <input v-model="wireNumbers.existing" type="radio" value="keep" />
-            <span class="radio-label">{{ t("wireNumbers.existingKeep") }}</span>
-          </label>
-          <label class="radio">
-            <input v-model="wireNumbers.existing" type="radio" value="renumber" />
-            <span class="radio-label">{{ t("wireNumbers.existingRenumber") }}</span>
-          </label>
-        </div>
-
+        <p v-if="wireNumbers.mode === 'renumber' && wireNumbers.counts?.manual" class="msgbox warn">
+          {{ t("wireNumbers.replaceManual", { count: wireNumbers.counts.manual }) }}
+        </p>
+        <p v-if="wireNumbers.mode === 'append' && wireNumbers.counts && !wireNumbers.counts.changes" class="caption">
+          {{ t("wireNumbers.nothingToNumber") }}
+        </p>
         <p v-if="wireNumbers.error" class="error">{{ wireNumbers.error }}</p>
       </div>
 
-      <div class="footer">
-        <button
-          class="btn primary"
-          :disabled="wireNumbers.running || !wireNumbers.startValid"
-          @click="run"
-        >
+      <div class="dfoot">
+        <button class="btn primary" :disabled="wireNumbers.running || !wireNumbers.canRun" @click="run">
           {{ wireNumbers.running ? t("wireNumbers.running") : t("wireNumbers.run") }}
         </button>
-        <button class="btn secondary" @click="cancel">{{ t("wireNumbers.cancel") }}</button>
+        <button class="btn" @click="cancel">{{ t("wireNumbers.cancel") }}</button>
       </div>
     </div>
   </div>
 </template>
 
+<style scoped src="./wireNumberDialog.css"></style>
 <style scoped>
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--scrim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-}
-.dialog {
-  width: min(420px, 94vw);
-  max-height: 90vh;
-  background: var(--ribbon-bg);
-  border: 1px solid var(--ribbon-line);
-  border-radius: 8px;
-  box-shadow: var(--shadow-panel-lg);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* --- タイトルバー --- */
-.titlebar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: var(--palette-head);
-  flex: none;
-}
-.title { font-size: 12px; font-weight: 600; color: var(--ui-text); }
-.close {
-  border: none;
-  background: transparent;
-  color: var(--ui-muted);
-  display: flex;
-  cursor: pointer;
-  padding: 0;
-}
-
-/* --- 本体 --- */
-.body {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 14px;
-  padding: 16px;
-  overflow-y: auto;
-}
-.caption { margin: 0; font-size: 10px; line-height: 15px; color: var(--ui-muted); }
-
-/* --- グループ --- */
-.group {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-.group-label { font-size: 11px; font-weight: 600; color: var(--ui-muted); }
-/* 選択肢が1つだけの項目は、選ばせずに値だけを表示する */
-.fixed-value {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--ui-text);
-}
-.radio {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--ui-text);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.radio input { accent-color: var(--acad-blue); margin: 0; }
-.radio-label { line-height: 16px; }
-.example { font-size: 10px; color: var(--ui-placeholder); }
-.mono { font-family: var(--mono-font); }
-
-/* --- 開始番号 --- */
-.start {
-  width: 120px;
-  background: var(--input-bg);
-  border: 1px solid var(--ribbon-line);
-  border-radius: 4px;
-  padding: 5px 8px;
-  font-size: 12px;
-  color: var(--ui-text);
-  outline: none;
-}
-.start:focus { border-color: var(--acad-blue); }
-.start.invalid { border-color: var(--err-fg); }
-
-/* --- ボタン --- */
-.btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 72px;
-  border-radius: 4px;
-  padding: 5px 14px;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.btn:disabled { opacity: 0.5; cursor: default; }
-.btn.primary { background: var(--acad-blue); border: 1px solid var(--acad-blue); color: var(--card-bg); }
-.btn.secondary { background: var(--card-bg); border: 1px solid var(--ribbon-line); color: var(--ui-text); }
-.btn.secondary:hover:not(:disabled) { background: var(--hover-bg); }
-
-/* --- フッタ --- */
-.footer {
-  flex: none;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--ribbon-line);
-}
-.error { margin: 0; font-size: 10px; color: var(--err-fg); }
+.dialog { width: min(420px, 94vw); }
+.link { border: 0; background: none; padding: 0; font-size: 11px; font-weight: 600; color: var(--acad-blue); cursor: pointer; }
 </style>

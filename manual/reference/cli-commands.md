@@ -281,7 +281,7 @@ madake wire-numbers
 
 ## wire-number-state
 
-線番の状態を変更します。固定の線番は、採番で変わりません。
+線番の状態を変更します。確定の線番は、採番で変わりません。
 
 ```bash
 madake wire-number-state issued 100 101
@@ -289,7 +289,7 @@ madake wire-number-state issued 100 101
 
 | 項目 | 内容 |
 |---|---|
-| `<STATE>` | `auto`（自動）、`manual`（手入力）、`issued`（固定）です（必須）。 |
+| `<STATE>` | `auto`（自動）、`manual`（手動）、`issued`（確定）です（必須）。 |
 | `<線番>...` | 対象の線番です。空白かカンマで区切ります。 |
 | `--all` | すべての線番を対象にします。 |
 | 出力 | 状態を変更した線番の件数 |

@@ -11,12 +11,14 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::numbering_rule::{Scope, Show};
 use crate::command::{Command, PatchOp};
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, Wire};
 use crate::netlist::{
     extract_wire_nets_without_jumpers, join_sheets, merge_by_name, sheet_netlist, sheet_netlist_without_jumpers,
     wire_no_order, Net,
 };
+use crate::supply_net::{is_supply_name, mark_names, supply_name};
 use crate::symbol::{sheet_symbol_defs, SymbolDef};
 use crate::wire_number::{
     WireNumberEntry, WireNumberFields, WireNumberId, WireNumberSlot, WireNumberState,
@@ -454,6 +456,15 @@ fn find_wire(project: &Project, id: EntityId) -> Option<WireKey> {
     project.sheets.iter().find(|s| matches!(s.entities.get(&id), Some(Entity::Wire(_)))).map(|s| (s.id, id))
 }
 
+/// [`Command::SetWireNumber`] で人が認めたこと。
+#[derive(Clone, Copy)]
+pub(crate) struct Allowed {
+    /// ほかのネットで使っている文字を付ける。
+    pub duplicate: bool,
+    /// 確定した線番を変更・削除する。
+    pub issued: bool,
+}
+
 /// [`Command::SetWireNumber`] の中身: `anchors` の配線があるネットの配線すべてに、1つの線番を付ける。
 pub(crate) fn set_number(
     project: &mut Project,
@@ -461,7 +472,7 @@ pub(crate) fn set_number(
     anchors: &[EntityId],
     text: &str,
     state: Option<WireNumberState>,
-    allow_duplicate: bool,
+    allowed: Allowed,
 ) -> crate::Result<(Vec<PatchOp>, Vec<Command>)> {
     let invalid = |message: &str| Err(crate::CoreError::InvalidCommand(message.to_string()));
     let mut keys = Vec::new();
@@ -476,14 +487,32 @@ pub(crate) fn set_number(
     }
     let text = text.trim();
     if text.is_empty() && state == Some(WireNumberState::Issued) {
-        return invalid("線番の無い配線は固定できません");
+        return invalid("線番の無い配線は確定できません");
     }
-    let state = state.unwrap_or(WireNumberState::Manual);
-    if !text.is_empty() && !allow_duplicate {
+    let issued: Vec<&WireNumberEntry> = net
+        .iter()
+        .filter_map(|k| project.wire_numbers.get(&wire(project, *k)?.number?.id))
+        .filter(|e| e.state == WireNumberState::Issued)
+        .collect();
+    if let Some(lost) = issued.iter().find(|e| e.text != text).filter(|_| !allowed.issued) {
+        return invalid(&format!(
+            "線番 {} は確定しています。変更するには change_issued を true にするか、先に確定を解除してください",
+            lost.text
+        ));
+    }
+    // 状態を指定せずに確定した線番と同じ文字を付けても、確定は外さない
+    let state = state.unwrap_or(match issued.is_empty() || issued.iter().any(|e| e.text != text) {
+        true => WireNumberState::Manual,
+        false => WireNumberState::Issued,
+    });
+    if !text.is_empty() && !allowed.duplicate {
         let index = nets.take_index(project);
+        // 重複の禁止がシートごとなら、このネットがあるシートの番号だけを見る
+        let everywhere = project.wire_numbering.unique_in == Scope::Project;
         let outside = |k: &WireKey| {
             wire(project, *k).and_then(text_of) == Some(text)
                 && !inside.contains(k)
+                && (everywhere || inside.iter().any(|own| own.0 == k.0))
                 && !project.sheet(k.0).is_some_and(Sheet::is_variant)
         };
         // 同じまとまりの前の編集で書いた番号は、まだ表に無い
@@ -684,7 +713,7 @@ pub(crate) fn numbers_left(project: &Project, inverse: &[Command]) -> HashSet<Wi
 ///
 /// 同じネットで同じ文字を持つ配線は1つの線番を指す。ネットにその文字の線番があればそれを使い、
 /// なければ、書き換えた配線だけが指していた線番の文字を変える (どちらもなければ新しい番号)。
-/// 新しい番号と文字を変えた番号の状態は `state` (固定の印があれば発行済み)。
+/// 新しい番号と文字を変えた番号の状態は `state` (確定の印があれば発行済み)。
 /// `left` の線番とこの処理で指されなくなった線番のうち、どの配線も指さないものを表から消す。
 pub(crate) fn reconcile(
     project: &mut Project,
@@ -892,7 +921,7 @@ pub(crate) fn sync(project: &mut Project) {
 }
 
 /// 表を指していない線番 (形式34以前のファイル、DXFの読み込み、プログラムが組み立てた図面) を表へ移す。
-/// 文字は変えない。ネットごと・文字ごとに1つの線番を作り、固定の印があれば発行済み、なければ手入力。
+/// 文字は変えない。ネットごと・文字ごとに1つの線番を作り、確定の印があれば発行済み、なければ手動。
 /// 1つのネットに2種類の文字があれば2つの線番になり、これまで線番に使っていた文字 ([`wire_no_order`])
 /// を先に発行する。`keep_names` なら、数字でない番号をネットの名前 ([`Wire::net_name`]) にも残す。
 pub(crate) fn adopt(project: &mut Project, keep_names: bool) {
@@ -1079,6 +1108,8 @@ struct Lender<'a> {
 /// [`Lender`] が調べたことの控え。同じ図面のシートを続けて描くあいだ使い回す ([`crate::derived`])。
 #[derive(Clone, Default)]
 pub(crate) struct Lent {
+    /// 図面のどれかのシートでネット名の印が付ける名前。
+    marks: Option<Arc<BTreeSet<String>>>,
     holders: Option<Arc<HashMap<String, Vec<SheetId>>>>,
     sheets: HashMap<SheetId, Arc<Vec<NamedNet>>>,
 }
@@ -1093,6 +1124,19 @@ fn lend<R>(project: &Project, run: impl FnOnce(&mut Lender) -> R) -> R {
 }
 
 impl Lender<'_> {
+    /// 図面のどれかのシート (と `sheet`) で、ネット名の印が付ける名前。
+    fn marks(&mut self, sheet: &Sheet, symbols: &[SymbolDef]) -> BTreeSet<String> {
+        let project = self.project;
+        let all = self.known.marks.get_or_insert_with(|| {
+            Arc::new(project.real_sheets().flat_map(|s| mark_names(s, &sheet_symbol_defs(s))).collect())
+        });
+        let mut out = mark_names(sheet, symbols);
+        if !sheet.is_variant() {
+            out.extend(all.iter().cloned());
+        }
+        out
+    }
+
     fn sheet(&mut self, sheet: &Sheet) -> Arc<Vec<NamedNet>> {
         Arc::clone(self.known.sheets.entry(sheet.id).or_insert_with(|| Arc::new(named_nets(sheet))))
     }
@@ -1120,13 +1164,19 @@ impl Lender<'_> {
         let mut visited = BTreeSet::from([sheet.id]);
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut names: Vec<String> = waiting.iter().flat_map(|&i| own[i].names.iter().cloned()).collect();
-        while let Some(name) = names.pop() {
-            if !seen.insert(name.clone()) {
-                continue;
-            }
+        while !names.is_empty() {
             let holders = Arc::clone(self.known.holders.get_or_insert_with(|| Arc::new(name_holders(project))));
-            for &id in holders.get(&name).into_iter().flatten() {
-                let Some(other) = project.sheet(id).filter(|_| visited.insert(id)) else { continue };
+            // 名前の一覧で届くシートをまとめて調べる (電源のラベルは全シートにあることが多い)
+            let mut reached: Vec<&Sheet> = Vec::new();
+            for name in names.drain(..).filter(|name| seen.insert(name.clone())) {
+                let ids = holders.get(&name).into_iter().flatten();
+                reached.extend(ids.filter_map(|id| project.sheet(*id)).filter(|s| visited.insert(s.id)));
+            }
+            let unknown: Vec<&Sheet> = reached.iter().copied().filter(|s| !self.known.sheets.contains_key(&s.id)).collect();
+            for (sheet, nets) in unknown.iter().zip(per_sheet(&unknown, named_nets)) {
+                self.known.sheets.insert(sheet.id, Arc::new(nets));
+            }
+            for other in reached {
                 let list = self.sheet(other);
                 names.extend(list.iter().flat_map(|n| n.names.iter().cloned()));
                 lists.push(list);
@@ -1236,17 +1286,60 @@ fn written<'a>(sheet: Cow<'a, Sheet>, list: Vec<Loan>) -> Cow<'a, Sheet> {
     Cow::Owned(out)
 }
 
+/// 番号が1つも無い電源・接地のまとまりの配線に、番号の代わりに書く名前を写す。番号は持たせない。
+/// 名前は番号を書く所に出すものなので、線番が1つも無い図面には写さない。
+fn supply_named<'a>(project: &Project, sheet: Cow<'a, Sheet>, symbols: &[SymbolDef]) -> Cow<'a, Sheet> {
+    if project.wire_numbers.is_empty()
+        || !sheet.entities.values().any(|e| matches!(e, Entity::Wire(w) if text_of(w).is_none()))
+    {
+        return sheet;
+    }
+    let own_marks = !mark_names(&sheet, symbols).is_empty();
+    let marks = lend(project, |l| l.marks(&sheet, symbols));
+    let labelled = |e: &Entity| matches!(e, Entity::NetLabel(l) if is_supply_name(&l.name) || marks.contains(l.name.trim()));
+    if !own_marks && !sheet.entities.values().any(labelled) {
+        return sheet;
+    }
+    // 採番と同じく、端子台の渡りの先も同じ電源のネット
+    let named = sheet_netlist(&sheet, symbols, false);
+    let names: HashMap<EntityId, &String> = named
+        .named()
+        .filter_map(|(net, names)| Some((net, supply_name(&names.names, &marks)?)))
+        .flat_map(|(net, name)| net.wire_ids.iter().map(move |id| (*id, name)))
+        .collect();
+    let list = extract_wire_nets_without_jumpers(&sheet, symbols);
+    let loans: Vec<Loan> = list
+        .iter()
+        .filter_map(|net| {
+            let name = *names.get(net.wire_ids.first()?)?;
+            net.wire_ids.iter().all(|id| sheet_wire(&sheet, id).and_then(text_of).is_none()).then_some((net, name))
+        })
+        .flat_map(|(net, name)| net.wire_ids.iter().map(|id| Loan { wire: *id, text: name.clone(), number: None }))
+        .collect();
+    written(sheet, loans)
+}
+
 /// 図面に描く形のシート。番号が1つも無いまとまりに、ラベルでつながる別のシートの番号を写す。
 /// 画面・SVG・PDF・DXF・KiCad・ネットリストが使う。写すものが無ければそのまま返す。
+/// 番号の無い電源・接地のまとまりには名前を写す。
 pub fn printed_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
-    written(Cow::Borrowed(sheet), lend(project, |l| l.borrowed(sheet)))
+    let numbered = written(Cow::Borrowed(sheet), lend(project, |l| l.borrowed(sheet)));
+    shown_by_rule(project, supply_named(project, numbered, &sheet_symbol_defs(sheet)))
+}
+
+/// 線番を配線ごとに描く書式なら、印刷する写しに印を付ける。
+fn shown_by_rule<'a>(project: &Project, mut sheet: Cow<'a, Sheet>) -> Cow<'a, Sheet> {
+    if project.wire_numbering.show == Show::EveryWire {
+        sheet.to_mut().every_wire_number = true;
+    }
+    sheet
 }
 
 /// [`printed_sheet`] と同じ形を、まだ図面へ書いていないシート (引き直し・並べ直し・下書きの案) で作る。
 /// 同じidの元のシートを調べた結果は使わない。
 pub fn printed_plan<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
     let loans = Lender { project, known: Default::default() }.borrowed(sheet);
-    written(Cow::Borrowed(sheet), loans)
+    shown_by_rule(project, supply_named(project, written(Cow::Borrowed(sheet), loans), &sheet_symbol_defs(sheet)))
 }
 
 /// 古い形式のファイルを開いたときの知らせ: 線番の無い配線に、ほかのシートの線番を印字するシートと、その番号。
@@ -1275,9 +1368,14 @@ pub(crate) fn borrowing_note(project: &Project) -> Option<String> {
 /// 画面に描く線番 ([`number_labels`]) を、別のシートから借りる番号も含めて返す。
 pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumberLabel> {
     let list = lend(project, |l| l.borrowed(sheet));
-    let lent: HashSet<EntityId> = list.iter().map(|loan| loan.wire).collect();
-    let sheet = written(Cow::Borrowed(sheet), list);
-    let mut labels = number_labels(&sheet, &sheet_symbol_defs(&sheet));
+    let printed = printed_sheet(project, sheet);
+    let blank = |id: &EntityId| sheet_wire(sheet, id).and_then(text_of).is_none();
+    let lent: HashSet<EntityId> = list
+        .iter()
+        .map(|loan| loan.wire)
+        .chain(printed.entities.keys().copied().filter(|id| sheet_wire(&printed, id).and_then(text_of).is_some() && blank(id)))
+        .collect();
+    let mut labels = number_labels(&printed, &sheet_symbol_defs(&printed));
     for label in labels.iter_mut().filter(|l| l.wire_ids.iter().all(|id| lent.contains(id))) {
         label.borrowing_wire_ids = label.wire_ids.clone();
     }
@@ -1294,7 +1392,9 @@ pub fn shown(project: &Project) -> Cow<'_, Project> {
     let mut out = Cow::Borrowed(project);
     let lent: Vec<Vec<Loan>> = lend(project, |l| project.sheets.iter().map(|s| l.borrowed(s)).collect());
     for ((i, sheet), lent) in project.sheets.iter().enumerate().zip(lent) {
-        if let Cow::Owned(sheet) = written(shown_sheet(sheet, &sheet_symbol_defs(sheet)), lent) {
+        let symbols = sheet_symbol_defs(sheet);
+        let numbered = written(written(Cow::Borrowed(sheet), borrowed(sheet, &symbols)), lent);
+        if let Cow::Owned(sheet) = supply_named(project, numbered, &symbols) {
             out.to_mut().sheets[i] = sheet;
         }
     }

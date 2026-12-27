@@ -178,7 +178,7 @@
           }
         ],
         "color": "blue",
-        "sq": 0.75,
+        "sq": 2,
         "length_m": null,
         "part_no": null,
         "net": null
@@ -201,7 +201,7 @@
           }
         ],
         "color": "blue",
-        "sq": 0.75,
+        "sq": 2,
         "length_m": null,
         "part_no": null,
         "net": null
@@ -232,7 +232,7 @@
           }
         ],
         "color": "blue",
-        "sq": 0.75,
+        "sq": 2,
         "length_m": null,
         "part_no": null,
         "net": null
@@ -323,7 +323,7 @@
             "y": 180
           }
         ],
-        "color": "black",
+        "color": "blue",
         "sq": 2.0,
         "length_m": null,
         "part_no": null,
@@ -389,6 +389,14 @@
           },
           {
             "x": 220,
+            "y": 172.5
+          },
+          {
+            "x": 125,
+            "y": 172.5
+          },
+          {
+            "x": 125,
             "y": 180
           }
         ],
@@ -504,7 +512,7 @@
         "kind": "junction",
         "id": "00000000-0000-0000-0000-000000000025",
         "at": {
-          "x": 220,
+          "x": 125,
           "y": 180
         }
       }

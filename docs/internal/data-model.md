@@ -186,6 +186,7 @@ classDiagram
 | 36 | 機器表 `Project.devices`・`Project.tag_style`、`SymbolInstance.device`/`function`、`Footprint.device`、`PlcAssignment.device` | 参照記号から機器を作る。同じ参照記号のシンボルは、分け合える種類ごとに1台、分け合えないものは1個ずつ同じタグの別の機器にする(名前は変えない。無関係のシンボルが同じ参照記号でも、リレーのコイルと接点は分けない)。整え案のシンボルは元の機器に入る。部品は最初の空でない値(貫通の接点の値は極番号なので除く)。参照記号が空のシンボルとネットの印には作らない。読み込みは毎回、機器表を図面に合わせる: 参照記号が機器のタグと違うファイル(アプリの外で変えたもの)では**図面の参照記号を正**とし、全部のシンボルが同じ参照記号に変わっていれば機器の名前を変え(idと部品は残る)、一部だけならそのシンボルを別の機器へ移す。無い機器を指すシンボルは付け直し、利用者のシンボルの定義が無い端末で分かれた機器は、定義のある端末で開くと1台にまとまる。形式35のビルドは版番号で断る |
 | 37 | リレーと電磁接触器の機器の `Device.functions`(鍵・種類・端子・出どころ `part`/`manual`/`generated`)と、シンボルの `function`(使う機能の鍵) | 接点構成のあるリレーの接点を、接点表の並びのまま機能に割り当てる。接点表の番号は同じで、帳票と書き出しの番号がシンボルのピン番号から接点表の番号に変わる(`changes_meaning`。`.v36.mdkproj.bak`が残り、番号の変わったリレーを`Patch.notes`で知らせる)。接点構成を超えた接点は番号が無くなり、接点表は「—」になる |
 | 38 | 型付きの電気特性。機器の `Device.electrical`(項目名→値)、プロジェクトの `electrical`(許容電流の表・低減係数・電圧降下の限度・既定の電源電圧。既定なら省く) | 読み取れる定格の属性を機器へ移し、読み取れないものは属性のまま残して `Patch.notes` で知らせる(`changes_meaning`。`.v37.mdkproj.bak`が残る)。部品の定格はシンボルの属性 `part_ratings`(JSON)。Command `set_device_electrical` / `set_electrical_settings` |
+| 39 | 線番の書式 `Project.wire_numbering`(`NumberingRule` = 要素 `format`・`reset`・`start`・`step`・`exclude`・`unique_in`・`show`)。Command `set_wire_numbering` | 書式が無いファイルは連番の書式で開く。既定の書式は書かない。書式を変えても付いている線番は変わらない |
 
 出どころの優先順は、手で指定した一覧、属性`function_template`(部品の端子の定義)、属性`contact_config`。どれも無ければ機能を作らず、ピン番号のまま印字する。接点構成から作った番号は`generated`で、検証の`device.generated_terminals`(情報)が機器ごとに挙げる。
 

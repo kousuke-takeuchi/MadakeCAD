@@ -333,8 +333,8 @@ fn comparison_sheets_neither_lend_nor_borrow_numbers() {
     assert_eq!(drawn(&engine, first, "42"), 0);
     renumber(&mut engine, "append");
     assert_eq!(numbers(&engine, &[2, 4]), ["42", ""]);
-    // 1枚に閉じたラベル付きのネットには、今までどおり番号を付けない
-    assert_eq!(numbers(&engine, &[1, 3]), ["", "1"]);
+    // もとのシートのネットは、ラベルが付いていても採番する
+    assert_eq!(numbers(&engine, &[1, 3]), ["1", "2"]);
 }
 
 /// Removing the label that joins two sheets leaves the number on both, reports it, and a new numbering run renumbers only the cut-off part.
@@ -936,7 +936,7 @@ fn every_output_shows_the_same_number_and_untouched_nets_keep_theirs() {
             let kind = rng.below(14);
             let value = match kind {
                 0..=2 => json!({"type": "set_wire_number", "anchors": [anchor.1], "text": text,
-                    "state": if text.is_empty() { "manual" } else { state }, "allow_duplicate": true}),
+                    "state": if text.is_empty() { "manual" } else { state }, "allow_duplicate": true, "change_issued": true}),
                 3..=4 => json!({"type": "set_wire_numbers", "sheet_id": anchor.0, "numbers": [{"wire_id": anchor.1, "number": text}]}),
                 5 if !before.wire_numbers.is_empty() => json!({"type": "set_wire_number_state",
                     "ids": [before.wire_numbers.keys().nth(rng.below(before.wire_numbers.len()))], "state": state}),
