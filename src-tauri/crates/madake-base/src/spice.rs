@@ -6,7 +6,7 @@
 //! シンボル定義に `sim` (役割) があれば、それに従って電源・負荷・ヒューズ・導通・変換器を作る
 //! (ユーザーシンボルでもシミュレーションできる。値は置いた部品の属性)。無ければカテゴリで決める従来の扱い。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::geometry::Point;
 use crate::model::{Sheet, SymbolInstance};
@@ -34,6 +34,11 @@ pub const DEFAULT_VOLTAGE: f64 = crate::electrical_data::DEFAULT_SOURCE_VOLTAGE;
 pub enum SpiceError {
     #[error("このシートに電源がありません")]
     NoSource,
+    #[error("プロジェクトに電源がありません")]
+    NoProjectSource,
+    /// ほかのシートには電源があるが、このシートの回路はつながっていない。
+    #[error("このシートの回路は、どの電源にもつながっていません")]
+    NotFed,
     /// 電源のシンボルはあるが、役割が使うピンが見つからない。部品ごとの注意が付く。
     #[error("このシートに電源がありません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
     SourceExcluded { devices: Vec<(EntityId, String)> },
@@ -69,6 +74,13 @@ pub enum ElementKind {
     Tie,
 }
 
+impl ElementKind {
+    /// 導体か (電線・芯・端子の貫通・渡り・閉じた接点)。負荷・電源・変換器ではない。
+    pub(crate) fn conducts(&self) -> bool {
+        matches!(self, Self::Wire | Self::CableCore(_) | Self::Pin(_) | Self::Jumper | Self::Bridge)
+    }
+}
+
 /// デッキ中の抵抗素子1つ。電流はノード電圧差/ohmsで後計算する。
 #[derive(Debug, Clone)]
 pub struct SpiceElement {
@@ -99,6 +111,8 @@ pub struct SupplyTerminals {
     pub minus: String,
     /// 電源の電流が解に出るときのキー (例: "v1#branch")。同梱の電池だけ。
     pub branch: Option<String>,
+    /// 電源の電圧 (V)。
+    pub volts: f64,
 }
 
 #[derive(Debug)]
@@ -117,6 +131,8 @@ pub struct SpiceDeck {
     pub cable_elements: Vec<SpiceElement>,
     /// 負荷の部品の端子ノード。
     pub load_terminals: Vec<LoadTerminals>,
+    /// 変換器の入力の端子ノード。
+    pub(crate) converter_inputs: Vec<LoadTerminals>,
     /// 部品ごとのピンのノード (定義のピンの順、同じ番号は最初の点)。回路につながらないピンは入らない。
     pub pin_nodes: Vec<(EntityId, Vec<(String, String)>)>,
     /// 組み立て時の注意 (見つからない短絡ネット・参照記号など)。
@@ -128,6 +144,29 @@ pub struct SpiceDeck {
     pub open_at_rest: Vec<String>,
     /// デッキ本文に出てくる節点名 (接地の "0" を除く。小文字・昇順・重複なし)。解に値が要る節点。
     pub nodes: Vec<String>,
+}
+
+impl SpiceDeck {
+    /// 節点 → まとまりの番号。電線・芯・端子の貫通・渡り・接点だけをたどり、負荷・電源・変換器はまたがない。
+    pub(crate) fn conductor_groups(&self) -> BTreeMap<&str, usize> {
+        let mut groups: Groups<&str> = Groups::new();
+        let mut nodes: Vec<&str> = Vec::new();
+        for el in self.wire_elements.iter().chain(&self.cable_elements).chain(&self.component_elements) {
+            if el.kind.conducts() {
+                groups.union(&el.node_a.as_str(), &el.node_b.as_str());
+                nodes.extend([el.node_a.as_str(), el.node_b.as_str()]);
+            }
+        }
+        let mut roots: BTreeMap<&str, usize> = BTreeMap::new();
+        nodes
+            .into_iter()
+            .map(|node| {
+                let root = groups.find(&node);
+                let next = roots.len();
+                (node, *roots.entry(root).or_insert(next))
+            })
+            .collect()
+    }
 }
 
 /// 座標→ノードクラスタキー (0.01mm量子化。実座標は2.5mmグリッド上なので十分)。
@@ -198,6 +237,12 @@ pub struct DeckOptions {
     pub operated: Vec<String>,
     /// 故障のピンの、図面に印字した端子番号 (シンボルのピン番号と違うものだけ)。文にだけ使う。
     pub pin_names: BTreeMap<(EntityId, String), String>,
+    /// 電源を選ぶ順 (部品 → シートの順番)。無い部品は0。接地と `voltage` は、順番が一番前の電源で決める。
+    pub source_rank: BTreeMap<EntityId, usize>,
+    /// 計算しない交流の電源。電源として扱わず、部品とピンは残す。これにつながる変換器は入力があるとみなす。
+    pub left_out: BTreeSet<EntityId>,
+    /// 短絡指定の名前を探すネット。None なら `sheet` のネットリスト。
+    pub short_nets: Option<Vec<crate::netlist::Net>>,
 }
 
 impl DeckOptions {
@@ -217,7 +262,7 @@ impl DeckOptions {
 
     /// 部品の属性を、キーの単位の数で読む (例: current_a の "500mA" → 0.5)。読み取れないものと負の値は None。
     pub fn number(&self, s: &SymbolInstance, key: &str) -> Option<f64> {
-        if key == "pickup_ratio" {
+        if key == "pickup_ratio" || key == "dropout_ratio" {
             return self.attr(s, key).and_then(|text| crate::rating::parse_share(text).ok());
         }
         let unit = if key.ends_with("_a") {
@@ -426,7 +471,7 @@ fn closes_when_operated(def: &SymbolDef) -> bool {
     groups(true).iter().any(|g| !rest.contains(g))
 }
 
-fn label_of<'a>(s: &'a SymbolInstance, def: &'a SymbolDef) -> &'a str {
+pub(crate) fn label_of<'a>(s: &'a SymbolInstance, def: &'a SymbolDef) -> &'a str {
     if s.reference.is_empty() { &def.id } else { &s.reference }
 }
 
@@ -564,7 +609,7 @@ pub(crate) fn unreadable_supplies(sheet: &Sheet, symbols: &[SymbolDef], opts: &D
         .into_iter()
         .filter(|issue| {
             let Some(crate::model::Entity::Symbol(s)) = sheet.entities.get(&issue.entity_id) else { return false };
-            issue.blocks_solve && defs.get(s).is_some_and(|def| missing_pin_message(s, &def).is_none())
+            issue.blocks_solve && !opts.left_out.contains(&s.id) && defs.get(s).is_some_and(|def| missing_pin_message(s, &def).is_none())
         })
         .map(|issue| (issue.entity_id, issue.message))
         .collect()
@@ -579,7 +624,6 @@ pub fn build_deck_with(
     use crate::model::Entity;
     use crate::netlist::{pin_positions, segment_distance, CONNECT_EPS};
     use crate::verify::{is_conductor, is_load};
-    use std::collections::BTreeSet;
 
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
     let mut warnings: Vec<String> = Vec::new();
@@ -609,7 +653,7 @@ pub fn build_deck_with(
                     }
                     if let Some(sim) = &def.sim {
                         has_roles = true;
-                        if sim.role == SimRole::Source {
+                        if sim.role == SimRole::Source && !opts.left_out.contains(&s.id) {
                             if let (Some(p), Some(m)) = (
                                 sim.pins.first().and_then(|n| pin_of(&pins, n)),
                                 sim.pins.get(1).and_then(|n| pin_of(&pins, n)),
@@ -617,7 +661,7 @@ pub fn build_deck_with(
                                 role_sources.push((s, pins.clone(), p, m));
                             }
                         }
-                    } else if def.id == "battery" {
+                    } else if def.id == "battery" && !opts.left_out.contains(&s.id) {
                         batteries.push((s, def, pins));
                     }
                 }
@@ -625,7 +669,10 @@ pub fn build_deck_with(
             Entity::Junction(j) => attachments.push(j.at),
             Entity::NetLabel(l) => {
                 attachments.push(l.at);
-                labels.entry(l.name.trim()).or_default().push((l.id, l.at));
+                // 名前が空のラベルは、ネットリストと同じく無いものとして扱う
+                if !l.name.trim().is_empty() {
+                    labels.entry(l.name.trim()).or_default().push((l.id, l.at));
+                }
             }
             Entity::Wire(_)
             | Entity::Text(_)
@@ -642,6 +689,9 @@ pub fn build_deck_with(
         }
     }
     let cores = cable_cores(sheet, symbols, &mut attachments, &mut warnings);
+    let rank = |id: EntityId| opts.source_rank.get(&id).copied().unwrap_or(0);
+    batteries.sort_by_key(|(s, ..)| rank(s.id));
+    role_sources.sort_by_key(|(s, ..)| rank(s.id));
     // 同じ名前のネットラベル (と印) の点は、間に抵抗を入れず1つの節点にする
     let alias: BTreeMap<(i64, i64), (i64, i64)> = {
         let mut groups = Groups::new();
@@ -660,21 +710,26 @@ pub fn build_deck_with(
     let default_volts = sheet.electrical.default_source_voltage;
     let source_volts = |s: &SymbolInstance| opts.source_volts_or(s, default_volts).unwrap_or(f64::NAN);
     // 電池も役割の電源も無いシートは、変換器の出力を電源にする
-    let first_converter = sheet.entities.values().find_map(|e| {
+    let converter_of = |e: &'_ Entity| {
         let Entity::Symbol(s) = e else { return None };
+        if opts.left_out.contains(&s.id) {
+            return None;
+        }
         let def = defs.get(s.symbol_id.as_str())?;
         let sim = def.sim.as_ref().filter(|sim| sim.role == SimRole::Converter)?;
         let pins = pin_positions(s, def);
         let ends: Option<Vec<Point>> = sim.pins.iter().map(|n| pin_of(&pins, n)).collect();
-        ends.filter(|e| e.len() == 4).map(|e| (s, e[3]))
-    });
+        ends.filter(|e| e.len() == 4).map(|e| (s.id, e[3]))
+    };
+    let first_converter = sheet.entities.values().filter_map(converter_of).min_by_key(|(id, _)| rank(*id));
     let converter_volts = |s: &SymbolInstance| opts.converter_volts(s).unwrap_or(f64::NAN);
     let (voltage, gnd_key) = if let Some((s, _, pins)) = batteries.first() {
         let minus = pins.last().map(|(_, p)| *p).expect("battery has pins");
         (source_volts(s), node_key(minus))
     } else if let Some((s, _, _, m)) = role_sources.first() {
         (source_volts(s), node_key(*m))
-    } else if let Some((s, m)) = first_converter {
+    } else if let Some((id, m)) = first_converter {
+        let Some(Entity::Symbol(s)) = sheet.entities.get(&id) else { unreachable!("変換器はシンボル") };
         (converter_volts(s), node_key(m))
     } else {
         // 電源のシンボルがあるのに使えないときは、その理由を知らせる
@@ -710,7 +765,8 @@ pub fn build_deck_with(
     let mut component_elements = Vec::new();
     let mut extras: Vec<Extra> = Vec::new();
     let mut raw_loads: Vec<(EntityId, (i64, i64), (i64, i64))> = Vec::new();
-    let mut raw_supplies: Vec<(EntityId, Node, Node)> = Vec::new();
+    let mut raw_inputs: Vec<(EntityId, (i64, i64), (i64, i64))> = Vec::new();
+    let mut raw_supplies: Vec<(EntityId, Node, Node, f64)> = Vec::new();
     let mut device_warnings: Vec<(EntityId, String)> = Vec::new();
     let mut raw_pin_nodes: Vec<(EntityId, Vec<(String, String)>)> = Vec::new();
     let next_name = |seq: &mut usize| {
@@ -902,6 +958,7 @@ pub fn build_deck_with(
         if let Some(sim) = &def.sim {
             match sim.role {
                 SimRole::None => {}
+                SimRole::Source | SimRole::Converter if opts.left_out.contains(&s.id) => {}
                 SimRole::Fuse | SimRole::Conductor => {
                     if !is_open {
                         // ピン指定が無ければ同梱と同じ極の規則と接点の状態
@@ -935,7 +992,7 @@ pub fn build_deck_with(
                         owner: (s.id, s.reference.clone()),
                         limit: None,
                     });
-                    raw_supplies.push((s.id, Node::Key(node_key(p)), Node::Key(node_key(m))));
+                    raw_supplies.push((s.id, Node::Key(node_key(p)), Node::Key(node_key(m)), source_volts(s)));
                     push(inner, key(p), r, ElementKind::Source, &mut used_keys);
                 }
                 SimRole::Load => {
@@ -960,6 +1017,7 @@ pub fn build_deck_with(
                         in_m: Node::Key(node_key(im)),
                     });
                     let out_src = format!("V{}", co.to_uppercase());
+                    raw_inputs.push((s.id, node_key(ip), node_key(im)));
                     used_keys.insert(node_key(im));
                     used_keys.insert(node_key(om));
                     extras.push(Extra::Volt {
@@ -982,7 +1040,7 @@ pub fn build_deck_with(
                     });
                     push(key(ip), ci, BRIDGE_OHMS, ElementKind::ConverterIn, &mut used_keys);
                     push(co, key(op), BRIDGE_OHMS, ElementKind::ConverterOut, &mut used_keys);
-                    raw_supplies.push((s.id, Node::Key(node_key(op)), Node::Key(node_key(om))));
+                    raw_supplies.push((s.id, Node::Key(node_key(op)), Node::Key(node_key(om)), v_out));
                 }
             }
         } else if is_conductor(def) {
@@ -1071,6 +1129,27 @@ pub fn build_deck_with(
         });
     }
 
+    // 計算しない交流の電源に、閉じた回路でつながる変換器は、入力の電圧が足りているとみなす
+    if !opts.left_out.is_empty() {
+        let mut joined: Groups<String> = Groups::new();
+        let conductors = wire_elements.iter().chain(&component_elements).chain(&cable_elements);
+        for el in conductors.filter(|el| el.kind.conducts()) {
+            joined.union(&el.node_a, &el.node_b);
+        }
+        let mut supplied: BTreeSet<EntityId> = BTreeSet::new();
+        for (_, pins) in raw_pin_nodes.iter().filter(|(id, _)| opts.left_out.contains(id)) {
+            let ends: BTreeSet<String> = pins.iter().map(|(_, node)| joined.find(node)).collect();
+            let mut fed = |key: &(i64, i64)| ends.contains(&joined.find(&format!("{key:?}")));
+            supplied.extend(raw_inputs.iter().filter(|(_, p, m)| fed(p) && fed(m)).map(|(id, ..)| *id));
+        }
+        for x in &mut extras {
+            match x {
+                Extra::Volt { owner, limit: Some(limit), .. } if supplied.contains(&owner.0) => limit.v_in_min = 0.0,
+                _ => {}
+            }
+        }
+    }
+
     // 並列の電池などで電圧源だけの閉路ができると解けないので、閉路を作る電池には内部抵抗を入れる
     let mut battery_inner: BTreeMap<EntityId, String> = BTreeMap::new();
     let mut joined: Groups<(i64, i64)> = Groups::new();
@@ -1108,8 +1187,50 @@ pub fn build_deck_with(
                 groups.union(&raw(plus), &raw(minus));
             }
         }
+        let battery_ends = |pins: &[(String, Point)]| {
+            let end = |p: Point| format!("{:?}", node_key(p));
+            Some((end(pins.first()?.1), end(pins.last()?.1)))
+        };
+        // 配線につながった電池だけを基準に結ぶ (どこにもつながらない電池は、下の漏れ抵抗で解く)
+        let wired: BTreeSet<&str> = wire_elements
+            .iter()
+            .chain(component_elements.iter())
+            .chain(cable_elements.iter())
+            .flat_map(|el| [el.node_a.as_str(), el.node_b.as_str()])
+            .collect();
+        let isolated: Vec<(EntityId, String, String)> = batteries
+            .iter()
+            .filter_map(|(s, _, pins)| {
+                let (p, m) = battery_ends(pins)?;
+                (wired.contains(p.as_str()) || wired.contains(m.as_str())).then(|| (s.id, m, s.reference.clone()))
+            })
+            .collect();
+        for (_, _, pins) in &batteries {
+            if let Some((p, m)) = battery_ends(pins) {
+                groups.union(&p, &m);
+            }
+        }
         if let Some((_, _, pins)) = batteries.first() {
             groups.union(&format!("{:?}", node_key(pins[0].1)), &gnd);
+        }
+        let mut ties: Vec<(EntityId, String, String)> = Vec::new();
+        for (id, m, reference) in isolated {
+            if groups.union(&m, &gnd) {
+                ties.push((id, m, reference));
+            }
+        }
+        for (id, m, reference) in ties {
+            used_keys.insert(gnd_key);
+            used_keys.extend(parse_key(&m));
+            component_elements.push(SpiceElement {
+                entity_id: id,
+                name: next_name(&mut seq),
+                node_a: m,
+                node_b: gnd.clone(),
+                ohms: BRIDGE_OHMS,
+                kind: ElementKind::Tie,
+            });
+            warnings.push(format!("{reference}: 接地につながっていない回路のため、負極を接地の基準にしました"));
         }
         for x in &extras {
             let Extra::Volt { minus, owner, .. } = x else { continue };
@@ -1131,7 +1252,7 @@ pub fn build_deck_with(
 
     // 短絡指定: ネットの最初の接続点から接地へ 1mΩ
     if !opts.shorts.is_empty() {
-        let nets = crate::netlist::extract_netlist(sheet, symbols);
+        let nets = opts.short_nets.clone().unwrap_or_else(|| crate::netlist::extract_netlist(sheet, symbols));
         for name in &opts.shorts {
             // 名前で探し、なければ線番の文字で探す
             let found = nets
@@ -1253,14 +1374,16 @@ pub fn build_deck_with(
         el.node_a = resolve(&el.node_a, &names);
         el.node_b = resolve(&el.node_b, &names);
     }
-    let load_terminals = raw_loads
-        .into_iter()
-        .map(|(entity_id, p, m)| LoadTerminals {
-            entity_id,
-            plus: node_name(&Node::Key(p)),
-            minus: node_name(&Node::Key(m)),
-        })
-        .collect();
+    let terminals = |raw: Vec<(EntityId, (i64, i64), (i64, i64))>| -> Vec<LoadTerminals> {
+        raw.into_iter()
+            .map(|(entity_id, p, m)| LoadTerminals {
+                entity_id,
+                plus: node_name(&Node::Key(p)),
+                minus: node_name(&Node::Key(m)),
+            })
+            .collect()
+    };
+    let (load_terminals, converter_inputs) = (terminals(raw_loads), terminals(raw_inputs));
     let mut supplies: Vec<SupplyTerminals> = batteries
         .iter()
         .enumerate()
@@ -1271,15 +1394,18 @@ pub fn build_deck_with(
                 plus: node_name(&Node::Key(node_key(p))),
                 minus: node_name(&Node::Key(node_key(m))),
                 branch: Some(format!("v{}#branch", i + 1)),
+                volts: source_volts(s),
             })
         })
         .collect();
-    supplies.extend(raw_supplies.iter().map(|(id, p, m)| SupplyTerminals {
+    supplies.extend(raw_supplies.iter().map(|(id, p, m, volts)| SupplyTerminals {
         entity_id: *id,
         plus: node_name(p),
         minus: node_name(m),
         branch: None,
+        volts: *volts,
     }));
+    supplies.sort_by_key(|s| rank(s.entity_id));
     let pin_nodes = raw_pin_nodes
         .into_iter()
         .map(|(id, list)| {
@@ -1377,6 +1503,7 @@ pub fn build_deck_with(
         component_elements,
         cable_elements,
         load_terminals,
+        converter_inputs,
         pin_nodes,
         warnings,
         nodes,

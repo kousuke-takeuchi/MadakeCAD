@@ -1,7 +1,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { EntityLoad, Sheet, SimOpResult } from "../ipc";
-import { buildOverlay, formatAmps, formatProbe, loadLevel, overLabel } from "./simOverlay";
+import { buildOverlay, formatAmps, formatNetVolts, formatProbe, loadLevel, overLabel } from "./simOverlay";
 
 const load = (id: string, amps: number, limit: number | null, kind: "wire" | "component" = "wire"): EntityLoad => ({
   entity_id: id,
@@ -72,9 +72,23 @@ describe("simulation overlay", () => {
 
   // ja: プローブは電流・電圧・限度・負荷率を読める文字にし、限度が無ければ限度と負荷率は出さない
   it("the probe text shows current, voltages, limit and ratio, without limit and ratio when there is none", () => {
-    expect(formatProbe(load("w", 6, 12))).toEqual({ amps: "6.00 A", volts: "24.00 V → 23.50 V", limit: "12 A", ratio: "50%" });
-    expect(formatProbe(load("w", 6, null))).toEqual({ amps: "6.00 A", volts: "24.00 V → 23.50 V", limit: null, ratio: null });
-    expect(formatProbe({ ...load("p", 2, 5, "component"), volts: [24, 23.9, 0] }).volts).toBe("24.00 / 23.90 / 0.00 V");
+    expect(formatProbe(load("w", 6, 12), "なし")).toEqual({ amps: "6.00 A", volts: "24.00 V → 23.50 V", limit: "12 A", ratio: "50%" });
+    expect(formatProbe(load("w", 6, null), "なし")).toEqual({ amps: "6.00 A", volts: "24.00 V → 23.50 V", limit: null, ratio: null });
+    expect(formatProbe({ ...load("p", 2, 5, "component"), volts: [24, 23.9, 0] }, "なし").volts).toBe("24.00 / 23.90 / 0.00 V");
+  });
+
+  // ja: 計算していない電線と部品のピンは 0 ではなく「なし」にし、戻り側の 0 V はそのまま表示する
+  it("the probe shows no value where nothing was calculated and keeps a real 0 V", () => {
+    const wire = { ...load("w", 0, 12), amps: null, ratio: null, volts: [null, null] };
+    expect(formatProbe(wire, "なし")).toEqual({ amps: "なし", volts: "なし", limit: "12 A", ratio: null });
+    expect(formatProbe({ ...load("p", 0, null, "component"), volts: [null, 0] }, "なし").volts).toBe("なし / 0.00 V");
+  });
+
+  // ja: ネット電圧は、計算していないネットを「なし」、0 V のネットを「0.00 V」と表示する
+  it("a net that was not calculated shows no voltage, and a 0 V net shows 0.00 V", () => {
+    expect(formatNetVolts({ volts_min: null, volts_max: null }, "なし")).toBe("なし");
+    expect(formatNetVolts({ volts_min: 0, volts_max: 0 }, "なし")).toBe("0.00 V");
+    expect(formatNetVolts({ volts_min: 23, volts_max: 24 }, "なし")).toBe("23.00 〜 24.00 V");
   });
 
   // ja: 0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する

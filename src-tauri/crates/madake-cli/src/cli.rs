@@ -61,7 +61,7 @@ pub enum Commands {
     },
     /// DC動作点シミュレーション (ngspice)
     Sim {
-        /// シートID (省略時は先頭シート)
+        /// 結果を返すシートID (省略時はプロジェクト全体。計算は常に全シート)
         #[arg(long, value_name = "ID")]
         sheet: Option<String>,
         /// 開路にするスイッチ/接点の参照記号 (カンマ区切り。例: SW1,K1)

@@ -258,6 +258,8 @@ fn the_view_names_the_source_of_each_value() {
     assert_eq!((contact.text.as_str(), contact.source, contact.part_text.as_deref()), ("3 A", ValueSource::Input, Some("5 A")));
     let pickup = field(Field::PickupRatio);
     assert_eq!((pickup.text.as_str(), pickup.source, pickup.detail), ("85 %", ValueSource::Default, true));
+    let dropout = field(Field::DropoutRatio);
+    assert_eq!((dropout.text.as_str(), dropout.source, dropout.detail), ("10 %", ValueSource::Default, true));
 }
 
 /// A value that could not be read stays visible as text and the item is shown as not set.

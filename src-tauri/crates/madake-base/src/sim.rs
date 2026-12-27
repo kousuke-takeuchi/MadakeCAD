@@ -45,7 +45,7 @@ pub const ASSUMPTIONS: &[&str] = &[
 pub fn assumptions(contacts: ContactMode) -> Vec<&'static str> {
     let contact_note = match contacts {
         ContactMode::AsDrawn => {
-            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の動作電圧 (既定は85%) 以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大でリレーの数+2回) 切り替えて計算しています。定格電圧はコイル電圧の指定、無ければ値の欄の電圧、どちらも無ければ電源電圧です。タイマの遅れと、コイルの動作と復帰の電圧差は計算せず、操作指定した機器は操作した状態のままにします。"
+            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の動作電圧 (既定は85%) 以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大でリレーの数+2回) 切り替えて計算しています。動作したコイルは、電圧が復帰電圧 (既定は10%) 以下になると復帰します。定格電圧はコイル電圧の指定、無ければ値の欄の電圧、どちらも無ければ電源電圧です。タイマの遅れは計算せず、操作指定した機器は操作した状態のままにします。"
         }
         ContactMode::AllClosed { .. } => {
             "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。"
@@ -118,8 +118,10 @@ impl SimOptions {
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct NetVoltage {
     pub name: String,
-    pub volts_min: f64,
-    pub volts_max: f64,
+    /// 一番低い電圧 (V)。電源につながらず、計算していないネットは None。
+    pub volts_min: Option<f64>,
+    /// 一番高い電圧 (V)。計算していないネットは None。
+    pub volts_max: Option<f64>,
     pub wire_ids: Vec<EntityId>,
 }
 
@@ -128,8 +130,9 @@ pub struct NetVoltage {
 pub struct ComponentCurrent {
     pub reference: String,
     pub entity_id: EntityId,
-    pub amps: f64,
-    pub watts: f64,
+    /// 電源につながらず、計算していない部品は None。
+    pub amps: Option<f64>,
+    pub watts: Option<f64>,
 }
 
 /// 定格を超えた所1件。
@@ -174,9 +177,11 @@ pub struct EntityLoad {
     pub entity_id: EntityId,
     pub kind: LoadKind,
     /// 電線は区間の最大、部品は素子の最大、区間ケーブルは芯の最大 (A)。
-    pub amps: f64,
+    /// 電源につながらず、計算していないものは None。
+    pub amps: Option<f64>,
     /// 電線は [始点, 終点]、区間ケーブルは電流が最大の芯の [A側, B側]、部品はピンの順の電圧 (V)。
-    pub volts: Vec<f64>,
+    /// 計算していない所は None。
+    pub volts: Vec<Option<f64>>,
     pub limit: Option<f64>,
     pub limit_kind: Option<LimitKind>,
     /// amps / limit。
@@ -248,6 +253,8 @@ pub struct SimOpResult {
 
 /// コイルが動作したとみなす、定格電圧に対する割合。
 pub const PICKUP_RATIO: f64 = crate::electrical::DEFAULT_PICKUP_RATIO;
+/// 動作したコイルが復帰するとみなす、定格電圧に対する割合。
+pub const DROPOUT_RATIO: f64 = crate::electrical::DEFAULT_DROPOUT_RATIO;
 /// 動作しないコイルを知らせる電圧の下限 (電源電圧に対する割合)。
 const LOW_COIL_RATIO: f64 = 0.1;
 /// 接点の状態を決めるために解く回数の、図面によらない上限。
@@ -279,14 +286,28 @@ pub fn options_for_case(
     case_id: Option<uuid::Uuid>,
     base: SimOptions,
 ) -> Result<SimOptions, String> {
-    let mut opts = case_options(project, sheet_id, case_id, base)?;
+    let here = match sheet_id {
+        Some(sid) => project.sheet(sid),
+        None => project.sheets.first(),
+    };
+    options_for_sheets(project, here.as_slice(), case_id, base)
+}
+
+/// [`options_for_case`] の、計算するシートを並べて渡す版。
+pub(crate) fn options_for_sheets(
+    project: &crate::model::Project,
+    here: &[&Sheet],
+    case_id: Option<uuid::Uuid>,
+    base: SimOptions,
+) -> Result<SimOptions, String> {
+    let mut opts = case_options(project, here, case_id, base)?;
     opts.pin_names = crate::device_function::fault_pin_names(project, &opts.faults);
     Ok(opts)
 }
 
 fn case_options(
     project: &crate::model::Project,
-    sheet_id: Option<crate::SheetId>,
+    here: &[&Sheet],
     case_id: Option<uuid::Uuid>,
     base: SimOptions,
 ) -> Result<SimOptions, String> {
@@ -297,10 +318,6 @@ fn case_options(
         .iter()
         .find(|c| c.id == id)
         .ok_or_else(|| format!("計算ケース {id} がありません"))?;
-    let here = match sheet_id {
-        Some(sid) => project.sheet(sid),
-        None => project.sheets.first(),
-    };
     let target_of = |f: &SimFault| match f {
         SimFault::Open { wire_id } => *wire_id,
         SimFault::Short { target: FaultTarget::Wire { wire_id } } => *wire_id,
@@ -309,12 +326,12 @@ fn case_options(
     let mut case = case.clone();
     case.faults.retain(|f| {
         let id = target_of(f);
-        let on_here = here.is_some_and(|s| s.entities.contains_key(&id));
+        let on_here = here.iter().any(|s| s.entities.contains_key(&id));
         let elsewhere = project.sheets.iter().any(|s| s.entities.contains_key(&id));
         on_here || !elsewhere
     });
     let placed = |sheet: &Sheet, r: &str| symbols_of(sheet).any(|s| s.reference == r);
-    let belongs = |r: &String| here.is_some_and(|s| placed(s, r)) || !project.sheets.iter().any(|s| placed(s, r));
+    let belongs = |r: &String| here.iter().any(|s| placed(s, r)) || !project.sheets.iter().any(|s| placed(s, r));
     case.open_switches.retain(belongs);
     case.operated.retain(belongs);
     case.overrides.retain(|r, _| belongs(r));
@@ -403,6 +420,10 @@ struct CoilVoltage {
     rated: f64,
     /// 動作するとみなす、定格に対する割合。
     ratio: f64,
+    /// 復帰するとみなす、定格に対する割合。
+    dropout: f64,
+    /// このコイルにつながる電源の電圧。分からなければ、最初の電源の電圧。
+    supply: f64,
 }
 
 impl CoilVoltage {
@@ -415,9 +436,14 @@ impl CoilVoltage {
         // 橋の 1mΩ の降下で、ちょうど80%が下回らないように余裕を持たせる
         self.volts > 1e-9 && self.volts >= self.pickup() - 1e-6
     }
+
+    /// 動作したあと、動作したままでいるか (復帰電圧を超えている)。
+    fn holds(&self) -> bool {
+        self.volts > self.dropout * self.rated + 1e-6
+    }
 }
 
-/// 参照記号のあるコイルの電圧。定格電圧は値の欄の直流の電圧、決められなければ電源電圧。
+/// 参照記号のあるコイルの電圧。定格電圧は値の欄の直流の電圧、決められなければ、コイルにつながる電源の電圧。
 fn coil_voltages(
     sheet: &Sheet,
     opts: &crate::spice::DeckOptions,
@@ -425,14 +451,29 @@ fn coil_voltages(
     volts: &BTreeMap<String, f64>,
 ) -> Vec<CoilVoltage> {
     let nodes: BTreeMap<EntityId, &Vec<(String, String)>> = deck.pin_nodes.iter().map(|(id, pins)| (*id, pins)).collect();
+    let groups = deck.conductor_groups();
+    let same = |a: &str, b: &str| a == b || groups.get(a).is_some_and(|g| groups.get(b) == Some(g));
+    // 両端が同じ電源の両側につながっていれば、その電源の電圧。片側だけなら、そちらにつながる電源の電圧
+    let supply_volts = |a: &str, b: &str| {
+        let touches = |node: &str| same(a, node) || same(b, node);
+        let supplies = || deck.supplies.iter();
+        supplies()
+            .find(|s| (same(a, &s.plus) && same(b, &s.minus)) || (same(b, &s.plus) && same(a, &s.minus)))
+            .or_else(|| supplies().find(|s| touches(&s.plus)))
+            .or_else(|| supplies().find(|s| touches(&s.minus)))
+            .map_or(deck.voltage, |s| s.volts)
+    };
     named_coils(sheet)
         .filter_map(|s| {
             let [(_, a), (_, b), ..] = nodes.get(&s.id)?.as_slice() else { return None };
+            let supply = supply_volts(a, b);
             Some(CoilVoltage {
                 reference: s.reference.clone(),
                 volts: (solved_voltage(volts, a) - solved_voltage(volts, b)).abs(),
-                rated: rated_coil_voltage(opts, s).unwrap_or(deck.voltage),
+                rated: rated_coil_voltage(opts, s).unwrap_or(supply),
+                supply,
                 ratio: pickup_ratio(opts, s),
+                dropout: dropout_ratio(opts, s),
             })
         })
         .collect()
@@ -448,6 +489,11 @@ pub(crate) fn pickup_ratio(opts: &crate::spice::DeckOptions, s: &crate::model::S
     opts.number(s, "pickup_ratio").filter(|r| *r > 0.0 && *r <= 1.0).unwrap_or(PICKUP_RATIO)
 }
 
+/// コイルが復帰するとみなす割合 (属性 `dropout_ratio`、無ければ既定値)。
+pub(crate) fn dropout_ratio(opts: &crate::spice::DeckOptions, s: &crate::model::SymbolInstance) -> f64 {
+    opts.number(s, "dropout_ratio").filter(|r| *r > 0.0 && *r <= 1.0).unwrap_or(DROPOUT_RATIO)
+}
+
 /// 電圧がかかっているコイルの参照記号。
 fn energized_references(coils: &[CoilVoltage]) -> BTreeSet<String> {
     coils.iter().filter(|c| c.is_energized()).map(|c| c.reference.clone()).collect()
@@ -460,6 +506,7 @@ fn settle_contacts(
     sheet: &Sheet,
     symbols: &[SymbolDef],
     opts: &SimOptions,
+    project: &Project,
 ) -> Result<Settled, SimError> {
     let user: BTreeSet<String> = opts.operated.iter().cloned().collect();
     let relays = named_coils(sheet).map(|s| s.reference.as_str()).collect::<BTreeSet<_>>().len();
@@ -476,11 +523,16 @@ fn settle_contacts(
             contacts: ContactMode::AsDrawn,
             operated: state.iter().cloned().collect(),
             pin_names: opts.pin_names.clone(),
+            source_rank: project.source_rank.clone(),
+            left_out: project.left_out.clone(),
+            short_nets: project.short_nets.clone(),
         };
         let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
         let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
         let coils = coil_voltages(sheet, &deck_opts, &deck, &volts);
-        let next: BTreeSet<String> = user.union(&energized_references(&coils)).cloned().collect();
+        // 動作電圧に届いたコイルは動作し、動作しているコイルは復帰電圧を超える間そのまま
+        let held = coils.iter().filter(|c| c.holds() && state.contains(&c.reference)).map(|c| c.reference.clone());
+        let next: BTreeSet<String> = user.union(&energized_references(&coils)).cloned().chain(held).collect();
         let seen = history.iter().position(|s| *s == next);
         let passes = history.len();
         let stable = next == state;
@@ -500,7 +552,7 @@ fn settle_contacts(
 }
 
 /// 電源が交流だけのシートでは、「電源がありません」ではなく、計算できない電源を示す。
-fn name_ac_source(error: SimError, sheet: &Sheet, symbols: &[SymbolDef]) -> SimError {
+pub(crate) fn name_ac_source(error: SimError, sheet: &Sheet, symbols: &[SymbolDef]) -> SimError {
     use crate::spice::SpiceError;
     if !matches!(error, SimError::Deck(SpiceError::NoSource)) {
         return error;
@@ -520,6 +572,39 @@ pub fn simulate_op_opts_with(
     symbols: &[SymbolDef],
     opts: &SimOptions,
 ) -> Result<SimOpResult, SimError> {
+    solve(exe, sheet, symbols, opts, &Project::default()).map(|solved| solved.result)
+}
+
+/// プロジェクト全体を1枚にまとめて解くときに足すもの。既定値はシート1枚の計算。
+#[derive(Debug, Default)]
+pub(crate) struct Project {
+    /// 電源を選ぶ順。
+    pub source_rank: BTreeMap<EntityId, usize>,
+    /// 計算しない交流の電源。
+    pub left_out: BTreeSet<EntityId>,
+    /// 短絡指定の名前を探すネット。
+    pub short_nets: Option<Vec<crate::netlist::Net>>,
+    /// ネットの電圧を返すネット。None なら `sheet` の配線ごと。
+    pub nets: Option<Vec<crate::netlist::Net>>,
+    /// 図面の状態で開いている接点の注意に挙げる参照記号。None はすべて。
+    pub listed: Option<BTreeSet<String>>,
+}
+
+/// 解いた結果と、その回路。
+pub(crate) struct Solved {
+    pub result: SimOpResult,
+    pub deck: crate::spice::SpiceDeck,
+    /// 回路を作った条件 (最後の接点の状態)。
+    pub deck_opts: crate::spice::DeckOptions,
+}
+
+pub(crate) fn solve(
+    exe: &std::path::Path,
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    opts: &SimOptions,
+    project: &Project,
+) -> Result<Solved, SimError> {
     let mut warnings = Vec::new();
     // シートに無い参照記号の指定は、注意を出して外す
     let mut opts = opts.clone();
@@ -535,7 +620,7 @@ pub fn simulate_op_opts_with(
     }
     let opts = &opts;
     let open_switches = &opts.open_switches;
-    let Settled { deck_opts, deck, volts, coils, unstable } = settle_contacts(exe, sheet, symbols, opts).map_err(|e| name_ac_source(e, sheet, symbols))?;
+    let Settled { deck_opts, deck, volts, coils, unstable } = settle_contacts(exe, sheet, symbols, opts, project).map_err(|e| name_ac_source(e, sheet, symbols))?;
     let energized = energized_references(&coils);
     let volt_of = |node: &str| solved_voltage(&volts, node);
 
@@ -549,7 +634,13 @@ pub fn simulate_op_opts_with(
         let list: Vec<String> = attrs.iter().map(|(k, v)| format!("{k}={v}")).collect();
         warnings.push(format!("置き換え: {r} {}", list.join(" ")));
     }
-    warnings.extend(open_contacts_warning(&deck.open_at_rest));
+    let open_at_rest: Vec<String> = deck
+        .open_at_rest
+        .iter()
+        .filter(|r| project.listed.as_ref().is_none_or(|listed| listed.contains(*r)))
+        .cloned()
+        .collect();
+    warnings.extend(open_contacts_warning(&open_at_rest));
     warnings.extend(deck.warnings.iter().cloned());
 
     let user: BTreeSet<String> = symbols_of(sheet)
@@ -557,10 +648,11 @@ pub fn simulate_op_opts_with(
         .map(|s| s.reference.clone())
         .chain(opts.operated.iter().cloned())
         .collect();
+    let held: BTreeSet<&String> = coils.iter().filter(|c| c.holds()).map(|c| &c.reference).collect();
     let auto_operated: Vec<String> = deck_opts
         .operated
         .iter()
-        .filter(|r| energized.contains(*r) && !user.contains(*r))
+        .filter(|r| (energized.contains(*r) || held.contains(r)) && !user.contains(*r))
         .cloned()
         .collect();
     let operated: Vec<String> = user.iter().chain(&auto_operated).cloned().collect::<BTreeSet<_>>().into_iter().collect();
@@ -572,7 +664,7 @@ pub fn simulate_op_opts_with(
     }
     for c in &coils {
         let switched = energized.contains(&c.reference) || user.contains(&c.reference) || deck_opts.operated.contains(&c.reference);
-        if !switched && c.volts > LOW_COIL_RATIO * deck.voltage {
+        if !switched && c.volts > LOW_COIL_RATIO * c.supply {
             warnings.push(format!(
                 "{}: コイルの電圧 {:.1}V が動作電圧 ({:.1}V = 定格 {}V の{}%) に届かないため、接点を切り替えていません",
                 c.reference,
@@ -603,25 +695,28 @@ pub fn simulate_op_opts_with(
 
     // ネット電圧: ネットの配線に対応するSPICE素子の両端ノード電圧のmin/max
     // SPICE はポートを知らないので、描いた配線のまとまりごと (接点に分けない)
-    let nets = crate::netlist::extract_wire_nets(sheet, symbols);
+    let nets = project.nets.clone().unwrap_or_else(|| crate::netlist::extract_wire_nets(sheet, symbols));
+    let mut of_wire: BTreeMap<EntityId, (f64, f64)> = BTreeMap::new();
+    for el in &deck.wire_elements {
+        let range = of_wire.entry(el.entity_id).or_insert((f64::INFINITY, f64::NEG_INFINITY));
+        for node in [&el.node_a, &el.node_b] {
+            let v = volt_of(node);
+            *range = (range.0.min(v), range.1.max(v));
+        }
+    }
     let mut net_voltages = Vec::new();
     for net in &nets {
         let mut min = f64::INFINITY;
         let mut max = f64::NEG_INFINITY;
-        for el in &deck.wire_elements {
-            if net.wire_ids.contains(&el.entity_id) {
-                for node in [&el.node_a, &el.node_b] {
-                    let v = volt_of(node);
-                    min = min.min(v);
-                    max = max.max(v);
-                }
-            }
+        for (low, high) in net.wire_ids.iter().filter_map(|id| of_wire.get(id)) {
+            min = min.min(*low);
+            max = max.max(*high);
         }
         if min.is_finite() {
             net_voltages.push(NetVoltage {
                 name: net.name.clone(),
-                volts_min: min,
-                volts_max: max,
+                volts_min: Some(min),
+                volts_max: Some(max),
                 wire_ids: net.wire_ids.clone(),
             });
         }
@@ -661,8 +756,8 @@ pub fn simulate_op_opts_with(
         components.push(ComponentCurrent {
             reference,
             entity_id,
-            amps,
-            watts,
+            amps: Some(amps),
+            watts: Some(watts),
         });
     }
     components.sort_by(|a, b| a.reference.cmp(&b.reference));
@@ -683,7 +778,7 @@ pub fn simulate_op_opts_with(
 
     let devices = device_results(sheet, symbols, &deck_opts, &deck, &volt_of, &loads);
 
-    Ok(SimOpResult {
+    let result = SimOpResult {
         voltage: deck.voltage,
         nets: net_voltages,
         components,
@@ -695,7 +790,8 @@ pub fn simulate_op_opts_with(
         assumptions: assumptions_for(ContactMode::AsDrawn, &sheet.electrical),
         operated,
         auto_operated,
-    })
+    };
+    Ok(Solved { result, deck, deck_opts })
 }
 
 
@@ -720,12 +816,12 @@ fn loads(
     for (id, els) in by_wire {
         let Some(Entity::Wire(w)) = sheet.entities.get(&id) else { continue };
         let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
-        let volts = vec![volt_of(&els[0].node_a), volt_of(&els[els.len() - 1].node_b)];
+        let volts = vec![Some(volt_of(&els[0].node_a)), Some(volt_of(&els[els.len() - 1].node_b))];
         let limit = ampacity(w.sq).map(|a| a * sheet.electrical.reduction_factor);
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
-            amps,
+            amps: Some(amps),
             volts,
             limit,
             limit_kind: limit.map(|_| LimitKind::WireAmpacity),
@@ -748,8 +844,8 @@ fn loads(
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
-            amps,
-            volts: vec![volt_of(&el.node_a), volt_of(&el.node_b)],
+            amps: Some(amps),
+            volts: vec![Some(volt_of(&el.node_a)), Some(volt_of(&el.node_b))],
             limit,
             limit_kind: limit.map(|_| LimitKind::WireAmpacity),
             ratio: limit.map(|l| amps / l),
@@ -804,11 +900,11 @@ fn loads(
             .into_iter()
             .filter(|(_, limit, _)| *limit > 0.0)
             .max_by(|a, b| (a.2 / a.1).total_cmp(&(b.2 / b.1)));
-        let volts = pin_nodes.get(&id).map(|l| l.iter().map(|(_, n)| volt_of(n)).collect()).unwrap_or_default();
+        let volts = pin_nodes.get(&id).map(|l| l.iter().map(|(_, n)| Some(volt_of(n))).collect()).unwrap_or_default();
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Component,
-            amps,
+            amps: Some(amps),
             volts,
             limit: best.map(|b| b.1),
             limit_kind: best.map(|b| b.0),
@@ -888,13 +984,14 @@ fn device_results(
             Some((volt_of(plus) - volt_of(minus)).abs())
         });
         let unknown_current = role == Some(SimRole::Load) && crate::spice::load_current(s, opts).is_none();
-        let amps = load.filter(|_| !unknown_current).map(|l| match role {
+        let amps = load.filter(|_| !unknown_current).and_then(|l| match role {
             // 変換器は、定格と比べる出力の電流
-            Some(SimRole::Converter) => els
-                .iter()
-                .filter(|e| matches!(e.kind, ElementKind::ConverterOut))
-                .map(|e| (volt_of(&e.node_a) - volt_of(&e.node_b)).abs() / e.ohms)
-                .fold(0.0, f64::max),
+            Some(SimRole::Converter) => Some(
+                els.iter()
+                    .filter(|e| matches!(e.kind, ElementKind::ConverterOut))
+                    .map(|e| (volt_of(&e.node_a) - volt_of(&e.node_b)).abs() / e.ohms)
+                    .fold(0.0, f64::max),
+            ),
             _ => l.amps,
         });
         // 役割の定格が分からなければ、ピン定格の内側でも判定したことにしない
@@ -1128,7 +1225,7 @@ fn findings(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::geometry::Point;
     use crate::model::*;
@@ -1222,13 +1319,13 @@ mod tests {
         assert!((r.voltage - 24.0).abs() < 1e-9);
         // 2A負荷 (24V/12Ω)。配線・橋は1mΩなのでほぼ2A
         let l1 = r.components.iter().find(|c| c.reference == "L1").unwrap();
-        assert!((l1.amps - 2.0).abs() < 0.01, "{l1:?}");
-        assert!((l1.watts - 48.0).abs() < 0.5, "{l1:?}");
+        assert!((l1.amps.unwrap() - 2.0).abs() < 0.01, "{l1:?}");
+        assert!((l1.watts.unwrap() - 48.0).abs() < 0.5, "{l1:?}");
         let f1 = r.components.iter().find(|c| c.reference == "F1").unwrap();
-        assert!((f1.amps - 2.0).abs() < 0.01, "{f1:?}");
+        assert!((f1.amps.unwrap() - 2.0).abs() < 0.01, "{f1:?}");
         // ネットは4つ、電圧は0V〜24Vの範囲
         assert_eq!(r.nets.len(), 4, "{:?}", r.nets);
-        let vmax = r.nets.iter().map(|n| n.volts_max).fold(0.0, f64::max);
+        let vmax = r.nets.iter().filter_map(|n| n.volts_max).fold(0.0, f64::max);
         assert!((vmax - 24.0).abs() < 0.01, "{vmax}");
     }
 
@@ -1244,7 +1341,7 @@ mod tests {
         let opts = SimOptions { open_switches: vec!["SW1".into()], operated: vec!["SW1".into()], ..Default::default() };
         let r = simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap();
         let l1 = r.components.iter().find(|c| c.reference == "L1").unwrap();
-        assert!(l1.amps < 1e-3, "開路で電流はほぼ0: {l1:?}");
+        assert!(l1.amps.unwrap() < 1e-3, "開路で電流はほぼ0: {l1:?}");
         assert!(r.warnings.iter().any(|w| w.contains("SW1")));
     }
 
@@ -1273,7 +1370,7 @@ mod tests {
     use crate::symbol::{PinDef, PinDir, Primitive, SimRole, SimSpec, TextSlot};
 
     /// 役割付きのテスト用シンボル。ピンは (番号, x, y)。
-    fn role_def(id: &str, role: SimRole, pins: &[(&str, f64, f64)], sim_pins: &[&str]) -> SymbolDef {
+    pub(crate) fn role_def(id: &str, role: SimRole, pins: &[(&str, f64, f64)], sim_pins: &[&str]) -> SymbolDef {
         SymbolDef {
             id: id.into(),
             name: id.into(),
@@ -1377,7 +1474,7 @@ mod tests {
     }
 
     fn amps(r: &SimOpResult, reference: &str) -> f64 {
-        r.components.iter().find(|c| c.reference == reference).map(|c| c.amps).unwrap_or(0.0)
+        r.components.iter().find(|c| c.reference == reference).and_then(|c| c.amps).unwrap_or(0.0)
     }
 
     /// A user symbol marked as a source drives a user symbol marked as a load: the load draws exactly its current_a (2 A) and the source and fuse carry the same current.
@@ -1391,7 +1488,7 @@ mod tests {
             assert!((amps(&r, reference) - 2.0).abs() < 0.01, "{reference}: {:?}", r.components);
         }
         let ld = r.components.iter().find(|c| c.reference == "LD1").unwrap();
-        assert!((ld.watts - 48.0).abs() < 0.5, "{ld:?}");
+        assert!((ld.watts.unwrap() - 48.0).abs() < 0.5, "{ld:?}");
         assert!(r.findings.is_empty(), "{:?}", r.findings);
     }
 
@@ -1523,7 +1620,7 @@ mod tests {
         // 12V × 4A / (0.8 × 24V) = 2.5A
         assert!((amps(&r, "BT1") - 2.5).abs() < 0.02, "{:?}", r.components);
         let ld = r.components.iter().find(|c| c.reference == "LD1").unwrap();
-        assert!((ld.watts - 48.0).abs() < 0.5, "{ld:?}");
+        assert!((ld.watts.unwrap() - 48.0).abs() < 0.5, "{ld:?}");
         // 出力 4A は定格 3A を超える
         let f = r.findings.iter().find(|f| f.code == "sim.converter_overload").expect("converter finding");
         assert!((f.value - 4.0).abs() < 0.01 && (f.limit - 3.0).abs() < 1e-9, "{f:?}");
@@ -1596,7 +1693,7 @@ mod tests {
     fn an_isolated_converter_output_is_referenced_to_ground() {
         let sheet = converter_sheet(&[("v_out", "12")]);
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
-        let mut volts: Vec<f64> = r.nets.iter().map(|n| n.volts_max).collect();
+        let mut volts: Vec<f64> = r.nets.iter().filter_map(|n| n.volts_max).collect();
         volts.sort_by(f64::total_cmp);
         assert!(volts.iter().all(|v| *v > -0.01), "{volts:?}");
         assert!(volts.iter().any(|v| (v - 12.0).abs() < 0.05), "{volts:?}");
@@ -1649,7 +1746,7 @@ mod tests {
         assert!(amps(&r, "BT1") < 1e-3, "{:?}", r.components);
         assert!(amps(&r, "LD1") < 1e-3, "{:?}", r.components);
         // 経路が切れても電圧は暴れない (負荷は端子電圧が無くなると電流も止まる)
-        assert!(r.nets.iter().all(|n| n.volts_min > -1.0 && n.volts_max < 25.0), "{:?}", r.nets);
+        assert!(r.nets.iter().all(|n| n.volts_min.unwrap() > -1.0 && n.volts_max.unwrap() < 25.0), "{:?}", r.nets);
     }
 
     /// An override reaches every part that shares the reference (for example a relay coil and its contact drawn apart).
@@ -1679,7 +1776,7 @@ mod tests {
         opts.overrides.insert("BT1".into(), [("voltage".to_string(), "20".to_string())].into_iter().collect());
         let r = simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap();
         assert!((r.voltage - 20.0).abs() < 1e-9);
-        let vmax = r.nets.iter().map(|n| n.volts_max).fold(0.0, f64::max);
+        let vmax = r.nets.iter().filter_map(|n| n.volts_max).fold(0.0, f64::max);
         assert!((vmax - 20.0).abs() < 0.05, "{vmax}");
     }
 
@@ -1761,10 +1858,10 @@ mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let l = load_of(&r, w);
         assert_eq!(l.kind, LoadKind::Wire);
-        assert!((l.amps - 6.0).abs() < 0.01, "{l:?}");
+        assert!((l.amps.unwrap() - 6.0).abs() < 0.01, "{l:?}");
         assert_eq!(l.volts.len(), 2);
         // 0.0175 × 10m / 0.75sq = 0.233Ω → 6A で 1.4V 落ちる
-        assert!((l.volts[0] - l.volts[1] - 1.4).abs() < 0.05, "{l:?}");
+        assert!((l.volts[0].unwrap() - l.volts[1].unwrap() - 1.4).abs() < 0.05, "{l:?}");
         assert_eq!(l.limit, Some(12.0));
         assert_eq!(l.limit_kind, Some(LimitKind::WireAmpacity));
         assert!((l.ratio.unwrap() - 0.5).abs() < 0.01);
@@ -1782,7 +1879,7 @@ mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         for id in [bare, thick] {
             let l = load_of(&r, id);
-            assert!((l.amps - 6.0).abs() < 0.01 && l.limit.is_none() && l.ratio.is_none(), "{l:?}");
+            assert!((l.amps.unwrap() - 6.0).abs() < 0.01 && l.limit.is_none() && l.ratio.is_none(), "{l:?}");
         }
     }
 
@@ -2098,7 +2195,7 @@ mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let wires: Vec<&EntityLoad> = r.loads.iter().filter(|l| l.kind == LoadKind::Wire).collect();
         assert_eq!(wires.len(), 2);
-        assert!(wires.iter().all(|l| (l.amps - 1.0).abs() < 0.01), "{wires:?}");
+        assert!(wires.iter().all(|l| (l.amps.unwrap() - 1.0).abs() < 0.01), "{wires:?}");
         // 区間ごとの電流も確かめる
         let deck = crate::spice::build_deck(&sheet, &role_defs()).unwrap();
         assert_eq!(deck.wire_elements.len(), 3);
@@ -2404,7 +2501,7 @@ mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let d = r.devices.iter().find(|d| d.symbol_id == "t_conv").unwrap();
         let load = r.loads.iter().find(|l| l.entity_id == d.entity_id).unwrap();
-        assert!(load.amps > d.amps.unwrap() + 1.0, "{load:?} {d:?}");
+        assert!(load.amps.unwrap() > d.amps.unwrap() + 1.0, "{load:?} {d:?}");
         assert!((d.amps.unwrap() - load.ratio.unwrap() * 5.0).abs() < 1e-9, "{load:?} {d:?}");
         assert_eq!((d.rating, d.unjudged), (Some(5.0), None));
     }
@@ -2484,12 +2581,12 @@ mod wiring_tests {
     }
 
     fn amps(r: &SimOpResult, reference: &str) -> f64 {
-        r.components.iter().find(|c| c.reference == reference).map(|c| c.amps).unwrap_or(0.0)
+        r.components.iter().find(|c| c.reference == reference).and_then(|c| c.amps).unwrap_or(0.0)
     }
 
     fn voltage_across(r: &SimOpResult, id: EntityId) -> f64 {
         let l = r.loads.iter().find(|l| l.entity_id == id).expect("load");
-        (l.volts[0] - l.volts[1]).abs()
+        (l.volts[0].unwrap() - l.volts[1].unwrap()).abs()
     }
 
     fn finding<'a>(r: &'a SimOpResult, code: &str) -> Option<&'a SimFinding> {
@@ -2620,7 +2717,7 @@ mod wiring_tests {
         let Some(r) = solve(&s, &SimOptions::default()) else { return };
         let l = r.loads.iter().find(|l| l.entity_id == w).expect("load");
         assert_eq!((l.kind, l.limit, l.limit_kind), (LoadKind::Wire, Some(12.0), Some(LimitKind::WireAmpacity)));
-        assert!((l.amps - 2.0).abs() < 0.01, "{l:?}");
+        assert!((l.amps.unwrap() - 2.0).abs() < 0.01, "{l:?}");
     }
 
     // ---- コイルと接点 ----

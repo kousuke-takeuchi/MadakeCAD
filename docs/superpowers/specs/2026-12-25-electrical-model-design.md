@@ -278,6 +278,23 @@ Running an analysis is not a command; it changes nothing in the document.
    - File format 38. AC sources are not calculated.
 3. **Project-wide DC and contact states.** Deck from connections, accumulated drop, switch states and coil
    coupling, solver outside the lock.
+
+   As built (2026-12-27):
+   - All schematic sheets are placed apart on one merged sheet (the same one verification uses) and solved once.
+     A sheet id only filters the result. Tidy-variant sheets are solved alone.
+   - Nets are joined as in the project netlist. Mated connectors do not conduct yet.
+   - Accumulated drop and the solver outside the lock were already in place.
+   - Coil coupling stays always on, as it already shipped, and keeps its limit of relays plus 2 (200 at most).
+     The finding code stays `sim.contacts_unstable`.
+   - Drop-out is `dropout_ratio`, default 10 % as in this document, not checked against a standard.
+   - Study cases keep `open_switches` and `operated`; no state field and no file format change.
+   - An alternating supply is left out and reported, except a battery or source-role part on the chosen sheet,
+     which stops the calculation. Loads on it are "not judged"; contacts of relays on it stay as drawn. A converter
+     fed from it by a closed path keeps its DC output. An unreadable DC supply anywhere still stops the calculation.
+   - A load that no calculated source reaches, even with all contacts closed, is "not judged", never 0 V.
+     Nets, wires and pins without such a path have no value (`null`); the return side of a fed source is 0 V.
+   - Isolated DC systems stay in one deck. Each negative is tied to ground; the tie never closes a loop, so it
+     carries no current.
 4. **Other sources.** Roles on the bundled power symbols, three-phase supply symbol, potentials on nets,
    separate decks per DC system.
 5. **AC by formula.** Level 4.

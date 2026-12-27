@@ -1881,7 +1881,7 @@
     "oldValue": "No se pudo leer el valor antiguo \"{text}\". Introduzca {label}.",
     "multiHint": "Se muestra cuando solo se seleccionan piezas de la misma función.",
     "loadUnset": "Introduzca la corriente nominal o la potencia. Mientras tanto, la corriente y la caída de tensión no se evalúan.",
-    "pickupHint": "La tensión de activación es un porcentaje de la tensión de la bobina.",
+    "pickupHint": "Las tensiones de activación y desactivación son porcentajes de la tensión de la bobina.",
     "applyFailedLog": "No se pudieron cambiar las características eléctricas: {message}",
     "source": {
       "part": "BD de piezas",
@@ -1918,6 +1918,7 @@
       "coil_a": "Corriente de bobina",
       "contact_a": "Capacidad del contacto",
       "pickup_ratio": "Tensión de activación",
+      "dropout_ratio": "Tensión de desactivación",
       "protective_kind": "Tipo",
       "poles": "Polos",
       "breaking_ka": "Poder de corte",

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6266 specification clauses** across 6 areas.
+**6307 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1210,6 +1210,42 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A core that names a contact on a pin edited to have no contacts at all is reported as unassigned with that contact named, not silently put on the plain pin. <sub>`a_core_on_a_pin_without_contacts_is_reported`</sub>
 - A label that is a port label on one sheet but sits on a net without a port on another sheet is a project warning, because those sheets are not joined. <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
 - A label written as port label dot contact that joins the port on another sheet is reported as info, so a signal name that only looks like that is noticed. <sub>`a_dotted_label_joining_a_port_on_another_sheet_is_reported`</sub>
+
+### project_sim_tests
+
+- A lamp on the second sheet is fed by the battery on the first one through the net labels. <sub>`a_label_carries_the_supply_to_another_sheet`</sub>
+- Jumpers and cable cores conduct on a sheet that has no source of its own. <sub>`a_jumper_and_a_cable_core_conduct_on_another_sheet`</sub>
+- Asking for one sheet returns only that sheet's parts and nets, taken from the calculation of the whole project. <sub>`a_sheet_filters_the_project_result`</sub>
+- Two DC systems that share no conductor are each calculated from their own source. <sub>`two_isolated_systems_keep_their_own_voltages`</sub>
+- A coil on one sheet operates its contact on another sheet. <sub>`a_coil_operates_its_contact_on_another_sheet`</sub>
+- A coil cut by its own break contact on another sheet has no stable state, and every sheet view says so. <sub>`a_self_interrupting_relay_is_reported_on_every_view`</sub>
+- An operated coil stays operated while its voltage is above the drop-out ratio (10 % by default), even below pick-up. <sub>`an_operated_coil_holds_above_the_drop_out_voltage`</sub>
+- A coil whose entered drop-out ratio is above the holding voltage releases again. <sub>`a_coil_releases_below_its_entered_drop_out_voltage`</sub>
+- A sheet whose circuit reaches no source is an error for that sheet, not a result of 0 V. <sub>`a_sheet_with_no_path_to_a_source_is_an_error`</sub>
+- A sheet fed only through a contact that is open in the drawing is calculated, and its lamp is off. <sub>`a_sheet_behind_an_open_contact_is_still_calculated`</sub>
+- A project without any source says so instead of naming one sheet. <sub>`a_project_without_a_source_is_an_error`</sub>
+- An AC supply on another sheet does not stop the DC calculation, and it is reported as not calculated. <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
+- A study case that operates a switch on one sheet applies when another sheet is shown. <sub>`case_conditions_apply_across_sheets`</sub>
+- The voltage drop of wires on three sheets is added up from the source to the load: each wire is within the limit, together they are over it. <sub>`voltage_drop_adds_up_across_sheets`</sub>
+- Lamps on a sheet that no source reaches do not stop the calculation of the other sheets, and the project result says they are not calculated instead of showing 0 V as a result. <sub>`an_unfed_sheet_is_reported_in_the_project_result`</sub>
+- A lamp whose supply label is mistyped is reported even when its other end is on the common 0 V. <sub>`a_lamp_connected_only_to_the_common_zero_volts_is_not_judged`</sub>
+- A sheet that holds only the return side of a lamp on another sheet is part of the circuit. <sub>`a_sheet_on_the_return_side_of_a_load_is_fed`</sub>
+- A replaced value applies when the program checks whether a sheet behind an open contact has a source. <sub>`a_replaced_supply_value_reaches_a_sheet_behind_an_open_contact`</sub>
+- A part fed by an AC supply is not judged, and the message says that contacts of its relay stay as drawn. <sub>`parts_on_an_ac_supply_are_named_as_not_calculated`</sub>
+- A power supply with an input voltage limit keeps its DC output when a closed path connects it to an AC supply, because the AC side is not calculated. <sub>`a_power_supply_fed_by_ac_keeps_its_output`</sub>
+- A power supply whose input reaches no source gives 0 V, and the result says why. <sub>`a_power_supply_without_an_input_supply_is_named`</sub>
+- A coil without a rated voltage is compared with the supply of its own circuit, even when that circuit is in series with another part. <sub>`an_unrated_coil_uses_the_supply_of_its_own_system`</sub>
+- Relays that lock each other out are reported as unsettled, whichever sheet comes first. <sub>`an_interlock_does_not_depend_on_the_sheet_order`</sub>
+- A chain of relays spread over the sheets settles however long it is, and a contact forced open stops the chain there. <sub>`a_long_relay_chain_settles_and_stops_at_a_forced_open_contact`</sub>
+- Nets with the same automatic name on two sheets are not joined; shorting that name says which sheet was shorted, and the name shown in the result selects the other one. <sub>`a_repeated_net_name_is_not_joined_and_a_short_names_its_sheet`</sub>
+- An open contact without a reference is still named by its symbol when one sheet is shown. <sub>`an_unnamed_open_contact_is_listed_on_its_sheet`</sub>
+- Labels without a name do not join the points they are placed on. <sub>`labels_without_a_name_do_not_connect_sheets`</sub>
+- Parts that touch no source do not stop the calculation even when no load has a current. <sub>`floating_parts_without_currents_do_not_stop_the_calculation`</sub>
+- A net that no supply feeds has no voltage, while the return side of a fed supply stays at 0 V, on a normal sheet and on a tidy variant. <sub>`an_unfed_net_has_no_voltage_and_the_return_side_is_zero`</sub>
+- A net behind an open contact is calculated, because closing the contact feeds it. <sub>`a_net_behind_an_open_contact_keeps_its_voltage`</sub>
+- A fuse in a circuit without a supply is not shown as within its rating. <sub>`a_fuse_in_an_unfed_circuit_is_not_judged`</sub>
+- The input pins of a power supply on an AC line have no voltage, and its output pins keep theirs. <sub>`the_input_pins_of_a_power_supply_on_ac_have_no_voltage`</sub>
+- The error for a supply whose value cannot be read names the sheet and the part. <sub>`an_unreadable_supply_is_named_with_its_sheet`</sub>
 
 ### rating
 
@@ -2440,6 +2476,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A supply valued AC100V/DC24V or AC100-240V/DC24V 5A is calculated at 24 V, and one with only a part number is not calculated. <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
 - A fuse without any rating is listed as not judged instead of being passed over. <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - A converter without an output voltage does not stop the calculation of the rest, and its missing input current is told. <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
+- The circuit behind a power supply is judged at its output voltage when its input comes from an AC supply or a supply whose value cannot be read. <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
+- A load on an AC supply is told as not judged because of the AC supply, not as a load that no contact state energizes. <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
 - Every drawing and electrical check code is counted once, so the number shown in the result matches the checks. <sub>`every_check_code_is_counted_once`</sub>
 - The report tells how many kinds of checks were made, with more drawing checks for the whole project than for one sheet. <sub>`the_report_counts_the_checks`</sub>
 - A project with panel sheets only counts the panel checks, and one panel sheet alone counts none. <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
@@ -3261,6 +3299,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - Measurement only: the time of each read and of an edit on a drawing of 48 sheets and 43,000 wires. <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
 - Measurement only: an edit followed by the wire number refresh of one sheet on a numbered drawing of 48 sheets whose supplies continue over every sheet. <sub>`measure_wire_numbers_across_sheets`</sub>
+- Measurement only: the DC calculation of a drawing of 48 sheets with one supply and a chain of 12 relays spread over the sheets. <sub>`measure_the_project_wide_simulation`</sub>
 
 ### draft_api
 
@@ -3372,6 +3411,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /api/v1/simulate/op takes the devices to operate from the body and lists them in the result (requires ngspice; skipped otherwise). <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text. <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 - Over REST one part can be read by its part number and only its 3D model path changed; an unregistered part number is refused. <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
+- POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise). <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 
 ### Circuit macros (REST)
 
@@ -4047,6 +4087,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake open prints the notices of the conversion of an older file below the result. <sub>`opened_lists_the_conversion_notices`</sub>
 - madake netlist writes a port pin with its contact (39:U3/VBUS). <sub>`netlist_shows_port_contacts`</sub>
 - The simulation summary lists rating findings after the voltages and currents, marking errors, warnings and notes differently. <sub>`sim_summary_lists_findings`</sub>
+- The simulation summary shows no value for a net and a part that were not calculated, and 0.00 V for a net at 0 V. <sub>`sim_summary_shows_no_value_for_uncalculated_nets`</sub>
 - The simulation summary names the operated devices, saying which of them act because their coil is energized. <sub>`sim_summary_lists_operated_devices`</sub>
 - When every operated device was operated by hand, the summary does not mention coil-driven ones. <sub>`sim_summary_omits_the_coil_note_without_coil_driven_devices`</sub>
 - The simulation summary ends with the assumptions of the calculation, one per line under a heading. <sub>`sim_summary_lists_assumptions`</sub>
@@ -4778,6 +4819,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps an overloaded source as a component <sub>`simulation overlay`</sub>
 - a result without loads gives an empty overlay <sub>`simulation overlay`</sub>
 - the probe text shows current, voltages, limit and ratio, without limit and ratio when there is none <sub>`simulation overlay`</sub>
+- the probe shows no value where nothing was calculated and keeps a real 0 V <sub>`simulation overlay`</sub>
+- a net that was not calculated shows no voltage, and a 0 V net shows 0.00 V <sub>`simulation overlay`</sub>
 - shows a current below 0.01 A with three decimals <sub>`simulation overlay`</sub>
 
 ### strokeFont
@@ -5462,6 +5505,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - folds many parts that were not evaluated into one line with the reason, and keeps the count <sub>`simulation panel`</sub>
 - says that currents leave out the loads of unknown current <sub>`simulation panel`</sub>
 - shows no current for a selected load of unknown current <sub>`simulation panel`</sub>
+- shows no current and no voltage for a selected wire that no supply feeds <sub>`simulation panel`</sub>
 - groups the study case buttons under a name and gives the full name as a tooltip <sub>`simulation panel`</sub>
 - keeps the values after a later edit and rebuilds them for a new result <sub>`values taken from the drawing of the run`</sub>
 

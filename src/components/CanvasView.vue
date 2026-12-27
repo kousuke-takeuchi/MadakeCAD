@@ -51,7 +51,7 @@ function updateProbe(p: { x: number; y: number }) {
   }
   const e = store.activeSheet?.entities[id];
   const name = e && e.kind === "symbol" ? e.reference || e.symbol_id : t("simulation.wire");
-  probe.value = { x: p.x + 14, y: p.y + 14, text: formatProbe(load), name, unknown: sim.currentUnknown(id) };
+  probe.value = { x: p.x + 14, y: p.y + 14, text: formatProbe(load, t("simulation.none")), name, unknown: sim.currentUnknown(id) };
 }
 
 // シミュレーションの右クリックメニュー (パネルが開いているときだけ)。

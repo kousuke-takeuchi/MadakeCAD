@@ -32,6 +32,7 @@ const UNITS: Record<string, [string, string, string]> = {
   resistance_ohm: ["Ω", "100", "resistance"],
   r_int_ohm: ["Ω", "0.1", "resistance"],
   pickup_ratio: ["%", "85", "ratio"],
+  dropout_ratio: ["%", "10", "ratio"],
   impedance_pct: ["%", "4", "ratio"],
 };
 

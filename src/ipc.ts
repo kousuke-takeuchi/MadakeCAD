@@ -1061,8 +1061,10 @@ export interface SimOpResult {
   /** 計算したときの図面のrevision (古い版のアプリ本体は返さない)。 */
   revision?: number;
   voltage: number;
-  nets: { name: string; volts_min: number; volts_max: number; wire_ids: string[] }[];
-  components: { reference: string; entity_id: string; amps: number; watts: number }[];
+  /** 電源につながらず、計算していないネットの電圧は null。 */
+  nets: { name: string; volts_min: number | null; volts_max: number | null; wire_ids: string[] }[];
+  /** 計算していない部品の電流と電力は null。 */
+  components: { reference: string; entity_id: string; amps: number | null; watts: number | null }[];
   warnings: string[];
   /** 計算の状態。結果が返るときは常に solved (失敗は呼び出しの失敗になる)。 */
   status?: SolveStatus;
@@ -1107,8 +1109,10 @@ export interface SimFinding {
 export interface EntityLoad {
   entity_id: string;
   kind: "wire" | "component";
-  amps: number;
-  volts: number[];
+  /** 電源につながらず、計算していないものは null。 */
+  amps: number | null;
+  /** 計算していない所は null。 */
+  volts: (number | null)[];
   limit: number | null;
   limit_kind: "wire_ampacity" | "fuse_rating" | "pin_rating" | "source_max" | "converter_out" | null;
   ratio: number | null;

@@ -8,7 +8,7 @@ import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useSimulationStore, type SimConditionChip } from "../stores/simulation";
-import { formatAmps, formatProbe } from "../canvas/simOverlay";
+import { formatAmps, formatNetVolts, formatProbe } from "../canvas/simOverlay";
 import { drawingValue, roleAttributes } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
 import { useAtRun } from "../composables/atRun";
@@ -179,15 +179,10 @@ const selected = computed(() => {
     // 区間ケーブルの負荷は、いちばん電流の大きい芯の値
     name = e.reference;
   }
-  const text = formatProbe(load);
+  const text = formatProbe(load, t("simulation.none"));
   // 電流の値が無い負荷の計算上の電流は、0 A ではない
   return { load, name, text: sim.currentUnknown(load.entity_id) ? { ...text, amps: t("simulation.none") } : text };
 });
-
-function volts(n: { volts_min: number; volts_max: number }): string {
-  if (Math.abs(n.volts_max - n.volts_min) < 0.005) return `${n.volts_max.toFixed(2)} V`;
-  return `${n.volts_min.toFixed(2)} 〜 ${n.volts_max.toFixed(2)} V`;
-}
 
 async function add() {
   if (!draft.value.trim()) return;
@@ -450,7 +445,7 @@ function groupText(g: UnevaluatedGroup): string {
         <div v-for="n in sim.result.nets" :key="n.name" class="row">
           <span class="mono">{{ n.name }}</span>
           <span class="spacer" />
-          <span class="mono strong">{{ volts(n) }}</span>
+          <span class="mono strong">{{ formatNetVolts(n, t("simulation.none")) }}</span>
         </div>
       </div>
       <div class="col parts left-border">
@@ -458,8 +453,8 @@ function groupText(g: UnevaluatedGroup): string {
         <div v-for="c in sim.result.components" :key="c.entity_id" class="row">
           <span class="mono">{{ c.reference }}</span>
           <span class="spacer" />
-          <span class="mono strong">{{ c.amps.toFixed(3) }} A</span>
-          <span class="mono dim">{{ c.watts.toFixed(2) }} W</span>
+          <span class="mono strong">{{ c.amps === null ? t("simulation.none") : `${c.amps.toFixed(3)} A` }}</span>
+          <span v-if="c.watts !== null" class="mono dim">{{ c.watts.toFixed(2) }} W</span>
         </div>
       </div>
     </div>

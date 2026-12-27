@@ -554,6 +554,7 @@ const ATTRIBUTES: &[(&str, Unit)] = &[
     ("eta", Unit::Ratio),
     ("coil_v", Unit::Volt),
     ("pickup_ratio", Unit::Ratio),
+    ("dropout_ratio", Unit::Ratio),
 ];
 
 /// メッセージで示す属性の名前。画面の「電気特性」に項目があればその名前、なければ属性名。
@@ -639,7 +640,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
             let name = shown_name(def.as_deref(), key);
             let read = match key {
                 "rating_a" => rated_current(text),
-                "pickup_ratio" => parse_share(text),
+                "pickup_ratio" | "dropout_ratio" => parse_share(text),
                 _ => parse_quantity(text, unit),
             };
             if let Err(error) = read.and_then(not_negative) {
@@ -647,7 +648,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
             } else if key == "eta" && !read.is_ok_and(|v| v > 0.0 && v <= 1.0) {
                 let message = format!("{label}: {name}の値「{text}」を効率として使えません。0 より大きく 1 以下の数値 (例: 0.9) を入力してください");
                 push(key, text, RatingError::NoQuantity, message);
-            } else if key == "pickup_ratio" && !read.is_ok_and(|v| v > 0.0 && v <= 1.0) {
+            } else if matches!(key, "pickup_ratio" | "dropout_ratio") && !read.is_ok_and(|v| v > 0.0 && v <= 1.0) {
                 let message = format!("{label}: {name}の値「{text}」を使えません。0% より大きく 100% 以下の値 (例: 85%) を入力してください");
                 push(key, text, RatingError::NoQuantity, message);
             }

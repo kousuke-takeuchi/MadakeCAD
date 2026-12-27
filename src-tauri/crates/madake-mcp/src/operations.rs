@@ -69,7 +69,8 @@ impl SharedDoc {
         })
     }
 
-    /// シートの直流の動作点。`case_id`のケースの条件を`options`に足して計算する。
+    /// 直流の動作点。回路はプロジェクト全体で1回作り、`sheet_id` は返すシートの指定 (省略は全体)。
+    /// `case_id`のケースの条件を`options`に足して計算する。
     pub fn simulate(
         &self,
         sheet_id: Option<SheetId>,
@@ -77,14 +78,12 @@ impl SharedDoc {
         options: SimOptions,
     ) -> Result<(u64, Arc<SimOpResult>), String> {
         let snapshot = self.snapshot();
-        let id = sheet_of(&snapshot.project, sheet_id)?.id;
-        let options = madake_core::sim::options_for_case(&snapshot.project, Some(id), case_id, options)?;
-        let result = self.derived(&snapshot, Key::Simulation(id, format!("{options:?}")), |project| {
-            let sheet = sheet_of(project, Some(id))?;
-            let sheet = &*madake_core::number_table::printed_sheet(project, sheet);
-            let sheet = &*madake_core::electrical::resolved_sheet(project, sheet);
-            let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &options)
-                .map_err(|e| e.to_string())?;
+        if sheet_id.is_some() {
+            sheet_of(&snapshot.project, sheet_id)?;
+        }
+        let options = madake_core::project_sim::options_for_view(&snapshot.project, sheet_id, case_id, options)?;
+        let result = self.derived(&snapshot, Key::Simulation(sheet_id, format!("{options:?}")), |project| {
+            let result = madake_core::project_sim::simulate_project(project, sheet_id, &options).map_err(|e| e.to_string())?;
             Ok::<_, String>((result, true))
         })?;
         Ok((snapshot.revision, result))

@@ -1881,7 +1881,7 @@
     "oldValue": "L'ancienne valeur \"{text}\" n'a pas pu être lue. Saisissez {label}.",
     "multiHint": "Affiché lorsque seules des pièces de même rôle sont sélectionnées.",
     "loadUnset": "Saisissez le courant nominal ou la puissance. D'ici là, le courant et la chute de tension ne sont pas évalués.",
-    "pickupHint": "La tension d'enclenchement est un pourcentage de la tension de la bobine.",
+    "pickupHint": "Les tensions d'enclenchement et de relâchement sont des parts de la tension de la bobine.",
     "applyFailedLog": "Impossible de modifier les caractéristiques électriques : {message}",
     "source": {
       "part": "Base de pièces",
@@ -1918,6 +1918,7 @@
       "coil_a": "Courant de bobine",
       "contact_a": "Calibre du contact",
       "pickup_ratio": "Tension d'enclenchement",
+      "dropout_ratio": "Tension de relâchement",
       "protective_kind": "Type",
       "poles": "Pôles",
       "breaking_ka": "Pouvoir de coupure",

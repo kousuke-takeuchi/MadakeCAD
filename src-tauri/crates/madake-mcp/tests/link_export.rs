@@ -1139,3 +1139,61 @@ async fn one_part_is_read_and_its_3d_model_is_set() {
     let (status, _) = call("PUT", "/api/v1/parts/SAMPLE0001/model-3d", json!({ "model_3d": "/a.step" })).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+/// POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise).
+/// sheet_id の無い POST /api/v1/simulate/op は全シートの部品を返し、sheet_id を指定すると、別のシートの電源で計算したそのシートの部品を返します (ngspice必須。未導入時はスキップ)。
+#[tokio::test]
+async fn simulate_op_filters_the_project_result_by_sheet() {
+    if madake_core::ngspice::find_ngspice().is_none() {
+        eprintln!("ngspice未検出のためスキップ");
+        return;
+    }
+    let mut project = Project::new("simテスト");
+    project.sheets.push(madake_core::Sheet::new("2", madake_core::PaperSize::A3, madake_core::Orientation::Landscape));
+    let second = project.sheets[1].id;
+    for (index, symbol_id, reference, value, pins) in
+        [(0, "battery", "BT1", "DC24V", ["1", "2"]), (1, "lamp", "L1", "24V 24W", ["1", "2"])]
+    {
+        let part = madake_core::SymbolInstance {
+            device: None,
+            function: None,
+            id: uuid::Uuid::new_v4(),
+            symbol_id: symbol_id.into(),
+            at: madake_core::Point::new(60.0, 100.0),
+            rotation: 0,
+            mirror: false,
+            reference: reference.into(),
+            value: value.into(),
+            attrs: Default::default(),
+        };
+        project.sheets[index].entities.insert(part.id, madake_core::Entity::Symbol(part.clone()));
+        let defs = madake_core::sheet_symbol_defs(&project.sheets[index]);
+        let def = defs.iter().find(|d| d.id == symbol_id).unwrap();
+        for ((_, at), (no, net)) in madake_core::netlist::pin_positions(&part, def).into_iter().zip(pins.iter().zip(["P", "N"])) {
+            let label = madake_core::NetLabel { id: uuid::Uuid::new_v4(), at, name: net.into(), rotation: 0, attrs: Default::default() };
+            assert!(!no.is_empty());
+            project.sheets[index].entities.insert(label.id, madake_core::Entity::NetLabel(label));
+        }
+    }
+    let doc = SharedDoc::new(Engine::new(project));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("sim-project")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+
+    for (body, expected) in [(json!({}), vec!["BT1", "L1"]), (json!({ "sheet_id": second }), vec!["L1"])] {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/simulate/op")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+        let devices: Vec<&str> = body["devices"].as_array().unwrap().iter().filter_map(|d| d["reference"].as_str()).collect();
+        assert_eq!(devices, expected, "{body:?}");
+    }
+}

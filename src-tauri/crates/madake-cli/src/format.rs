@@ -261,10 +261,11 @@ pub fn sim_op(result: &Value) -> String {
     if !nets.is_empty() {
         out.push_str("\nネット電圧:\n");
         for n in &nets {
-            let (lo, hi) = (
-                n["volts_min"].as_f64().unwrap_or(0.0),
-                n["volts_max"].as_f64().unwrap_or(0.0),
-            );
+            // 電源につながらず、計算していないネットは 0 V ではない
+            let (Some(lo), Some(hi)) = (n["volts_min"].as_f64(), n["volts_max"].as_f64()) else {
+                out.push_str(&format!("  {:<10} {:>7}\n", text(n, "name"), "なし"));
+                continue;
+            };
             if (hi - lo).abs() < 0.005 {
                 out.push_str(&format!("  {:<10} {:>7.2} V\n", text(n, "name"), hi));
             } else {
@@ -281,12 +282,11 @@ pub fn sim_op(result: &Value) -> String {
     if !comps.is_empty() {
         out.push_str("\n部品電流:\n");
         for c in &comps {
-            out.push_str(&format!(
-                "  {:<8} {:>7.3} A  {:>8.2} W\n",
-                text(c, "reference"),
-                c["amps"].as_f64().unwrap_or(0.0),
-                c["watts"].as_f64().unwrap_or(0.0)
-            ));
+            let (Some(amps), Some(watts)) = (c["amps"].as_f64(), c["watts"].as_f64()) else {
+                out.push_str(&format!("  {:<8} {:>7}\n", text(c, "reference"), "なし"));
+                continue;
+            };
+            out.push_str(&format!("  {:<8} {amps:>7.3} A  {watts:>8.2} W\n", text(c, "reference")));
         }
     }
     for w in result["warnings"].as_array().cloned().unwrap_or_default() {
@@ -1231,6 +1231,24 @@ mod tests {
         assert!(out.contains("定格超過:"), "{out}");
         assert!(out.contains("✗ [sim.wire_ampacity]"), "{out}");
         assert!(out.contains("⚠ [sim.fuse_rating] F1"), "{out}");
+    }
+
+    /// The simulation summary shows no value for a net and a part that were not calculated, and 0.00 V for a net at 0 V.
+    /// シミュレーションの要約は、計算していないネットと部品を「なし」とし、0V のネットは 0.00 V と示す。
+    #[test]
+    fn sim_summary_shows_no_value_for_uncalculated_nets() {
+        let out = sim_op(&json!({
+            "voltage": 24.0, "warnings": [],
+            "nets": [
+                {"name": "N", "volts_min": 0.0, "volts_max": 0.0},
+                {"name": "U", "volts_min": null, "volts_max": null}
+            ],
+            "components": [{"reference": "L2", "amps": null, "watts": null}]
+        }));
+        let line = |name: &str| out.lines().find(|l| l.trim_start().starts_with(name)).unwrap_or_default().to_string();
+        assert!(line("N ").ends_with("0.00 V"), "{out}");
+        assert!(line("U ").ends_with("なし"), "{out}");
+        assert!(line("L2 ").ends_with("なし"), "{out}");
     }
 
     /// The simulation summary names the operated devices, saying which of them act because their coil is energized.

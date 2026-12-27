@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6266仕様項目**。
+全6領域・**6307仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1210,6 +1210,42 @@
 - 接点をすべて消したピンで、接点を指定している芯は、その接点を名指しで割当て無しと報告される (黙って普通のピンに載せない)。 <sub>`a_core_on_a_pin_without_contacts_is_reported`</sub>
 - あるシートではポートのラベルなのに、別のシートではポートの無いネットに載っているラベルは、シートが繋がらないのでプロジェクトの警告になる。 <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
 - 「ポートのラベル.接点」のラベルが別のシートのポートにつながるときは情報として知らせる (別の信号名のつもりでつながったことに気付けるようにする)。 <sub>`a_dotted_label_joining_a_port_on_another_sheet_is_reported`</sub>
+
+### project_sim_tests
+
+- 2枚目のシートのランプは、ネットラベルを通じて1枚目の電池から給電されます。 <sub>`a_label_carries_the_supply_to_another_sheet`</sub>
+- 自分の電源が無いシートでも、端子台の渡りとケーブルの芯を通じて電流が流れます。 <sub>`a_jumper_and_a_cable_core_conduct_on_another_sheet`</sub>
+- シートを指定すると、プロジェクト全体の計算結果から、そのシートの部品とネットだけを返します。 <sub>`a_sheet_filters_the_project_result`</sub>
+- 導体を共有しない2つの直流の回路は、それぞれの電源の電圧で計算します。 <sub>`two_isolated_systems_keep_their_own_voltages`</sub>
+- あるシートのコイルは、別のシートにある接点を動かします。 <sub>`a_coil_operates_its_contact_on_another_sheet`</sub>
+- 別のシートにある自分のb接点で切れるコイルは状態が定まらず、どのシートの結果にもそのことを示します。 <sub>`a_self_interrupting_relay_is_reported_on_every_view`</sub>
+- 動作したコイルは、電圧が動作電圧を下回っても、復帰電圧 (既定は10%) を超える間は動作したままです。 <sub>`an_operated_coil_holds_above_the_drop_out_voltage`</sub>
+- 入力した復帰電圧より低い電圧になったコイルは、復帰します。 <sub>`a_coil_releases_below_its_entered_drop_out_voltage`</sub>
+- どの電源にもつながらないシートは、0Vの結果ではなくエラーになります。 <sub>`a_sheet_with_no_path_to_a_source_is_an_error`</sub>
+- 図面で開いている接点の先にあるシートは、エラーにせず、ランプに電流が流れない結果を返します。 <sub>`a_sheet_behind_an_open_contact_is_still_calculated`</sub>
+- プロジェクトに電源が無いときは、そのことを伝えます。 <sub>`a_project_without_a_source_is_an_error`</sub>
+- 別のシートに交流の電源があっても直流の計算は止まらず、交流は計算していないと知らせます。 <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
+- 計算ケースで別のシートのスイッチを操作した状態は、表示するシートの結果にも反映します。 <sub>`case_conditions_apply_across_sheets`</sub>
+- 3枚のシートの電線の電圧降下は、電源から負荷まで合計します。1本ずつは限度内でも、合計が超えれば指摘します。 <sub>`voltage_drop_adds_up_across_sheets`</sub>
+- どの電源にもつながらないシートがあっても、ほかのシートは計算します。そのシートのランプは0Vの結果にせず、計算していないと知らせます。 <sub>`an_unfed_sheet_is_reported_in_the_project_result`</sub>
+- 電源側のラベルを間違えたランプは、もう片方が共通の0Vにつながっていても、計算していないと知らせます。 <sub>`a_lamp_connected_only_to_the_common_zero_volts_is_not_judged`</sub>
+- 別のシートのランプの0V側だけがあるシートも、回路の一部として計算します。 <sub>`a_sheet_on_the_return_side_of_a_load_is_fed`</sub>
+- 開いている接点の先のシートに電源があるかを調べるときも、置き換えた値を使います。 <sub>`a_replaced_supply_value_reaches_a_sheet_behind_an_open_contact`</sub>
+- 交流の電源につながる部品は判定せず、そのリレーの接点は図面の状態で計算したことを知らせます。 <sub>`parts_on_an_ac_supply_are_named_as_not_calculated`</sub>
+- 入力の下限の電圧がある電源装置は、閉じた回路で交流の電源につながっていれば、交流側を計算しなくても直流の出力を保ちます。 <sub>`a_power_supply_fed_by_ac_keeps_its_output`</sub>
+- 入力がどの電源にもつながらない電源装置は出力を0Vとして計算し、その理由を知らせます。 <sub>`a_power_supply_without_an_input_supply_is_named`</sub>
+- 定格電圧の無いコイルは、ほかの部品と直列でも、自分の回路の電源の電圧と比べます。 <sub>`an_unrated_coil_uses_the_supply_of_its_own_system`</sub>
+- 互いにb接点で止め合うリレーは、シートの順番によらず、状態が定まらないと知らせます。 <sub>`an_interlock_does_not_depend_on_the_sheet_order`</sub>
+- シートにまたがるリレーの連鎖は、長くても最後まで動作します。開路に指定した接点があれば、そこで止まります。 <sub>`a_long_relay_chain_settles_and_stops_at_a_forced_open_contact`</sub>
+- 2枚のシートで自動の名前が同じネットは、つながりません。その名前を短絡に指定すると、どのシートを短絡したかを知らせます。結果に表示する名前で、もう一方を指定できます。 <sub>`a_repeated_net_name_is_not_joined_and_a_short_names_its_sheet`</sub>
+- 参照記号の無い開いた接点も、シートを指定した結果の注意に、シンボルの名前で示します。 <sub>`an_unnamed_open_contact_is_listed_on_its_sheet`</sub>
+- 名前の無いネットラベルは、置いた点どうしをつなぎません。 <sub>`labels_without_a_name_do_not_connect_sheets`</sub>
+- 電流の分かる負荷が1つも無くても、どこにもつながらない部品のせいで計算が失敗することはありません。 <sub>`floating_parts_without_currents_do_not_stop_the_calculation`</sub>
+- 電源につながらないネットには電圧の値がなく、給電される電源の戻り側は 0V のままです。整えバリアントでも同じです。 <sub>`an_unfed_net_has_no_voltage_and_the_return_side_is_zero`</sub>
+- 開いた接点の先のネットは、接点を閉じれば給電されるため、計算した値を示します。 <sub>`a_net_behind_an_open_contact_keeps_its_voltage`</sub>
+- 電源につながらない回路のヒューズは、定格内とは示しません。 <sub>`a_fuse_in_an_unfed_circuit_is_not_judged`</sub>
+- 交流につながる電源装置は、入力のピンの電圧を示さず、出力のピンの電圧を示します。 <sub>`the_input_pins_of_a_power_supply_on_ac_have_no_voltage`</sub>
+- 値を読み取れない電源のエラーは、シートと部品の名前を示します。 <sub>`an_unreadable_supply_is_named_with_its_sheet`</sub>
 
 ### rating
 
@@ -2440,6 +2476,8 @@
 - 電源の値が「AC100V/DC24V」や「AC100-240V/DC24V 5A」なら 24V で計算し、型番だけなら計算しません。 <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
 - 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
+- 入力が交流の電源や値を読み取れない電源につながる電源装置の先の回路は、出力の電圧がある状態で判定します。 <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
+- 交流の電源につながる負荷は、電流が流れない回路とは示さず、交流のため判定していないことを知らせます。 <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
 - 図面の検査と電気の検査の指摘コードは、どれも件数に1回ずつ数えます。 <sub>`every_check_code_is_counted_once`</sub>
 - 検証結果は検査の項目数を返し、図面の検査はシート1枚よりプロジェクト全体のほうが多くなります。 <sub>`the_report_counts_the_checks`</sub>
 - 盤レイアウトだけの図面では盤の検査だけを数え、盤レイアウト1枚の検証は検査をしないので0になります。 <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
@@ -3261,6 +3299,7 @@
 
 - 計測用: 48シート・配線43,000本の図面で、読み取りと編集にかかる時間を表示します。 <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
 - 計測用: 電源のラベルが全シートへ続く、番号を付けた48シートの図面で、編集1回と画面の線番の問い合わせにかかる時間を表示します。 <sub>`measure_wire_numbers_across_sheets`</sub>
+- 計測用: 電源1つと、シートにまたがる12個のリレーの連鎖がある48シートの図面で、直流の計算にかかる時間を表示します。 <sub>`measure_the_project_wide_simulation`</sub>
 
 ### draft_api
 
@@ -3372,6 +3411,7 @@
 - POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 - RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。 <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
+- sheet_id の無い POST /api/v1/simulate/op は全シートの部品を返し、sheet_id を指定すると、別のシートの電源で計算したそのシートの部品を返します (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 
 ### 回路マクロ (REST)
 
@@ -4047,6 +4087,7 @@
 - madake open は、古い形式のファイルを変換したときの知らせを結果の下に表示する。 <sub>`opened_lists_the_conversion_notices`</sub>
 - madake netlist はポートのピンを接点付き (39:U3/VBUS) で書く。 <sub>`netlist_shows_port_contacts`</sub>
 - シミュレーションの要約は、電圧と電流の後に定格超過を並べ、エラー・警告・情報を別の印で示す。 <sub>`sim_summary_lists_findings`</sub>
+- シミュレーションの要約は、計算していないネットと部品を「なし」とし、0V のネットは 0.00 V と示す。 <sub>`sim_summary_shows_no_value_for_uncalculated_nets`</sub>
 - シミュレーションの要約は、操作した機器を並べ、そのうちコイルの通電で動いたものを示す。 <sub>`sim_summary_lists_operated_devices`</sub>
 - 操作した機器がすべて手で指定したものなら、要約はコイルによる動作を書かない。 <sub>`sim_summary_omits_the_coil_note_without_coil_driven_devices`</sub>
 - シミュレーションの要約の最後には、見出しを付けて、計算の前提を1行ずつ示す。 <sub>`sim_summary_lists_assumptions`</sub>
@@ -4778,6 +4819,8 @@
 - 許容電流を超えた電源も、部品として重ねる表示に入る <sub>`simulation overlay`</sub>
 - 古い結果 (loads の無い結果) でも空の表示になり、落ちない <sub>`simulation overlay`</sub>
 - プローブは電流・電圧・限度・負荷率を読める文字にし、限度が無ければ限度と負荷率は出さない <sub>`simulation overlay`</sub>
+- 計算していない電線と部品のピンは 0 ではなく「なし」にし、戻り側の 0 V はそのまま表示する <sub>`simulation overlay`</sub>
+- ネット電圧は、計算していないネットを「なし」、0 V のネットを「0.00 V」と表示する <sub>`simulation overlay`</sub>
 - 0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する <sub>`simulation overlay`</sub>
 
 ### strokeFont
@@ -5462,6 +5505,7 @@
 - 未評価が多いときは、理由と件数の1行にまとめ、見出しの件数はそのまま表示する <sub>`simulation panel`</sub>
 - 電流が分からない負荷があるときは、ほかの部品の電流にその分が含まれないことを表示する <sub>`simulation panel`</sub>
 - 電流が分からない負荷を選ぶと、詳細の電流は 0 A ではなく「なし」になる <sub>`simulation panel`</sub>
+- 電源につながらない電線を選ぶと、詳細の電流と電圧は 0 ではなく「なし」になる <sub>`simulation panel`</sub>
 - 計算ケースのボタンは「計算ケース」のまとまりにし、長い名前は全体をツールチップで表示する <sub>`simulation panel`</sub>
 - 結果のあとで図面を変えても、位置や部品名は計算したときのまま残す。新しい結果では作り直す <sub>`values taken from the drawing of the run`</sub>
 
