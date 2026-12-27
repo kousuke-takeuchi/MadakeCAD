@@ -324,7 +324,12 @@ fn report_scoped(
             .entities
             .values()
             .any(|e| matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| draws_current(&d))));
-        if has_load {
+        // 交流の電源だけのときは、その電源の指摘が理由を示す
+        let has_ac = sheet
+            .entities
+            .values()
+            .any(|e| matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| d.id == "ac_source")));
+        if has_load && !has_ac {
             let message = match scope {
                 Scope::Sheet => "このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します",
                 Scope::Project => "電源がないため、電流と電圧は計算していません",
@@ -1692,11 +1697,12 @@ fn electrical(
             None if opts.attr(s, "current_a").is_none_or(|t| t.trim().is_empty()) && !unreadable_values.contains(&s.id) => {
                 // コイルの値の電流は接点の定格とみなして読まない
                 let coil = crate::relay_xref::relay_role(&def.id) == Some(crate::relay_xref::RelayRole::Coil);
+                let field = if coil { "コイル電流" } else { "定格電流" };
                 let how = if coil { "値の電圧と電力 (例: DC24V 0.9W)" } else { "値 (例: 24V 5W、0.5A)" };
                 found.push(diag(
                     Severity::Info,
                     "elec.no_current_attr",
-                    format!("{label}: 電流が未入力のため、電流計算から除外しました。属性 current_a か、{how} に入力してください"),
+                    format!("{label}: 電流が未入力のため、電流計算から除外しました。「電気特性」の「{field}」か、{how} に入力してください"),
                     vec![s.id],
                 ));
             }
@@ -1714,9 +1720,7 @@ fn electrical(
         let Some(def) = defs.get(s) else { continue };
         let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
         let converter = def.sim.as_ref().is_some_and(|sim| sim.role == SimRole::Converter);
-        let message = if def.id == "ac_source" {
-            format!("{label}: 交流の電源はまだ計算できないため、この電源から給電する回路は「未評価」です")
-        } else if is_fuse(&def) && opts.fuse_rating_missing(s) {
+        let message = if is_fuse(&def) && opts.fuse_rating_missing(s) {
             crate::rating::no_fuse_rating_message(label)
         } else if converter && unreadable_supplies.contains(&s.id) {
             format!("{label}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています")
@@ -4073,7 +4077,7 @@ mod tests {
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(found[0].severity, Severity::Error);
             assert_eq!(found[0].entity_ids.len(), 1);
-            assert_eq!(found[0].message, "F1: 値「FA-2015」から定格電流を読み取れません。属性 rating_a に定格電流を入力してください");
+            assert_eq!(found[0].message, "F1: 値「FA-2015」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください");
             assert!(with_code(&r, "elec.fuse_rating").is_empty());
         }
     }
@@ -4087,7 +4091,7 @@ mod tests {
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(
                 found[0].message,
-                "L1: 属性 current_a の値「abc」を定格として読み取れません。数値と単位 (例: 5A、500mA) で入力してください"
+                "L1: 「電気特性」の「定格電流」の値「abc」を定格として読み取れません。数値と単位 (例: 5A、500mA) で入力してください"
             );
             assert!(with_code(&r, "elec.no_current_attr").is_empty());
         }
@@ -4105,7 +4109,7 @@ mod tests {
             assert_eq!((found[0].severity, &found[0].entity_ids), (Severity::Error, &vec![id]));
             assert_eq!(
                 found[0].message,
-                "BT1: 値「FA-2015」から電源電圧を読み取れないため、この部品がある回路を計算していません。属性 voltage に電圧を入力してください"
+                "BT1: 値「FA-2015」から電源電圧を読み取れないため、この部品がある回路を計算していません。「電気特性」の「電圧」を入力してください"
             );
             assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Deck, .. }), "{:?}", r.solve);
             assert_eq!(with_code(&r, "elec.solve_failed").len(), 1);
@@ -5881,7 +5885,7 @@ mod tests {
             assert!(with_code(&r, "elec.wire_ampacity").is_empty(), "{:?}", r.diagnostics);
             assert_eq!(
                 with_code(&r, "elec.no_current_attr")[0].message,
-                "K1: 電流が未入力のため、電流計算から除外しました。属性 current_a か、値の電圧と電力 (例: DC24V 0.9W) に入力してください"
+                "K1: 電流が未入力のため、電流計算から除外しました。「電気特性」の「コイル電流」か、値の電圧と電力 (例: DC24V 0.9W) に入力してください"
             );
         }
     }
@@ -5894,7 +5898,7 @@ mod tests {
             let found = with_code(&r, "elec.no_current_attr");
             assert_eq!(
                 found[0].message,
-                "L1: 電流が未入力のため、電流計算から除外しました。属性 current_a か、値 (例: 24V 5W、0.5A) に入力してください"
+                "L1: 電流が未入力のため、電流計算から除外しました。「電気特性」の「定格電流」か、値 (例: 24V 5W、0.5A) に入力してください"
             );
         }
     }
@@ -6207,7 +6211,7 @@ mod tests {
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(
                 (found[0].severity, found[0].message.as_str()),
-                (Severity::Info, "F1: 定格電流が未入力のため、ヒューズの定格は判定していません。属性 rating_a に定格電流を入力してください")
+                (Severity::Info, "F1: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください")
             );
         }
     }

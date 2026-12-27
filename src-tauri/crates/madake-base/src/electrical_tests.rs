@@ -428,3 +428,234 @@ fn a_format_37_file_is_migrated() {
     assert_eq!(values, vec![&BTreeMap::from([(Field::RatedA, number(0.5))])]);
     assert!(loaded.migration_notes.iter().any(|n| n.message.starts_with("F1: ")));
 }
+
+/// A number is not accepted for a choice such as the kind of supply, and an empty text is not stored.
+/// 電源の種類のような選択肢に数は入力できず、空の文字も保存しません。
+#[test]
+fn a_choice_refuses_a_number_and_text_must_not_be_empty() {
+    assert_eq!(parse_input(Field::System, &number(1.0)), Err(InputError::Format));
+    assert_eq!(parse_input(Field::Curve, &text(" ")), Err(InputError::Format));
+}
+
+/// Decimal commas, thousands separators, shared units and percent in a current are refused; full-width digits are read.
+/// 小数や桁区切りのコンマ、単位を共有する値、電流の「%」は断り、全角の数字は読み取ります。
+#[test]
+fn input_is_never_partly_read() {
+    for input in ["2,5", "1,000", "200/220V", "5%", "1e3", "2.5KA", "1 500", "", "-"] {
+        assert!(parse_input(Field::RatedA, &text(input)).is_err(), "{input}");
+    }
+    assert!(parse_input(Field::NominalV, &text("200/220V")).is_err());
+    assert_eq!(parse_input(Field::RatedA, &text("５００ｍＡ")), Ok(number(0.5)));
+}
+
+/// The pick-up voltage written as an attribute means the same in the panel and in the calculation.
+/// 属性に書いた動作電圧は、画面の表示と計算で同じ値になります。
+#[test]
+fn the_panel_and_the_calculation_read_the_same_pickup() {
+    for (raw, shown, ratio) in [("0.7", "70 %", 0.7), ("70 %", "70 %", 0.7), ("70%", "70 %", 0.7)] {
+        let (engine, sheet_id, id, _) = placed(symbol("relay_coil", "K1", "", &[("pickup_ratio", raw)]));
+        let seen = view(engine.project(), sheet_id, &[id], &BTreeMap::new()).unwrap();
+        assert_eq!(seen.fields.iter().find(|f| f.field == Field::PickupRatio).unwrap().text, shown, "{raw}");
+        let used = crate::sim::pickup_ratio(&Default::default(), &symbol_of(&engine, id));
+        assert!((used - ratio).abs() < 1e-9, "{raw}: {used}");
+    }
+}
+
+/// A value field such as "24V 5W" is shown as voltage and power, and an entered voltage is used with that power.
+/// 値の欄の「24V 5W」は電圧と電力として表示し、電圧を入力するとその電力と合わせて計算します。
+#[test]
+fn the_power_in_the_value_field_is_shown_and_used() {
+    let (mut engine, sheet_id, id, device) = placed(symbol("lamp", "L1", "24V 5W", &[]));
+    let seen = view(engine.project(), sheet_id, &[id], &BTreeMap::new()).unwrap();
+    assert_eq!(seen.fields.iter().find(|f| f.field == Field::RatedW).unwrap().text, "5 W");
+    assert_eq!(resolved_attr(&engine, id, "current_a"), None, "値の欄だけなら、値の欄の読み取りを使う");
+    set(&mut engine, device, Field::RatedV, Some(number(12.0))).unwrap();
+    let amps: f64 = resolved_attr(&engine, id, "current_a").unwrap().parse().unwrap();
+    assert!((amps - 5.0 / 12.0).abs() < 1e-9, "{amps}");
+}
+
+/// The resistance in the value field of a resistor is shown, with or without the ohm sign.
+/// 抵抗器の値の欄の抵抗値は、「Ω」を省いても表示します。
+#[test]
+fn the_resistance_comes_from_the_value_field() {
+    for (value, shown) in [("10k", "10 kΩ"), ("4.7kΩ", "4.7 kΩ"), ("RES-10K-A", "")] {
+        let (engine, sheet_id, id, _) = placed(symbol("resistor", "R1", value, &[]));
+        let seen = view(engine.project(), sheet_id, &[id], &BTreeMap::new()).unwrap();
+        assert_eq!(seen.fields[0].text, shown, "{value}");
+    }
+}
+
+/// A part number in the value field is not shown as an old value that could not be read.
+/// 値の欄の型番は、読み取れなかった以前の値としては表示しません。
+#[test]
+fn a_part_number_is_not_an_old_value() {
+    let (engine, sheet_id, id, _) = placed(symbol("fuse", "F1", "DEMO-FU-2A", &[]));
+    let seen = view(engine.project(), sheet_id, &[id], &BTreeMap::new()).unwrap();
+    let rated = seen.fields.iter().find(|f| f.field == Field::RatedA).unwrap();
+    assert_eq!((rated.old_text.as_deref(), rated.source), (None, ValueSource::Unset));
+}
+
+/// Values that differ between the selected parts are not represented by the value of the first part.
+/// 選択した部品で値が違うときは、最初の部品の値を表示しません。
+#[test]
+fn a_mixed_value_shows_no_text() {
+    let (mut engine, sheet_id, first, _) = placed(symbol("lamp", "L1", "", &[("current_a", "1")]));
+    let second = symbol("lamp", "L2", "", &[("current_a", "2")]);
+    let id = second.id();
+    engine.execute(Command::AddEntity { sheet_id, entity: second }).unwrap();
+    let seen = view(engine.project(), sheet_id, &[first, id], &BTreeMap::new()).unwrap();
+    assert_eq!(seen.fields.iter().find(|f| f.field == Field::RatedA).unwrap().text, "");
+}
+
+/// A coil renamed away from its contacts keeps the values entered for it, and undo restores the drawing exactly.
+/// 接点を残してコイルの参照記号だけを変えても入力した値は残り、元に戻すと図面は完全に元どおりになります。
+#[test]
+fn a_renamed_coil_keeps_its_entered_values() {
+    let (mut engine, sheet_id, id, device) = placed(symbol("relay_coil", "K1", "", &[]));
+    engine.execute(Command::AddEntity { sheet_id, entity: symbol("relay_contact_no", "K1", "", &[]) }).unwrap();
+    set(&mut engine, device, Field::CoilV, Some(number(48.0))).unwrap();
+    let before = serde_json::to_value(engine.project()).unwrap();
+    let mut coil = symbol_of(&engine, id);
+    coil.reference = "K2".into();
+    engine.execute(Command::UpdateEntity { sheet_id, entity: Entity::Symbol(coil) }).unwrap();
+    let made = symbol_of(&engine, id).device.unwrap();
+    assert_ne!(made, device);
+    assert_eq!(engine.project().devices[&made].electrical, BTreeMap::from([(Field::CoilV, number(48.0))]));
+    let after = serde_json::to_value(engine.project()).unwrap();
+    engine.undo().unwrap();
+    assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    engine.redo().unwrap();
+    assert_eq!(serde_json::to_value(engine.project()).unwrap(), after);
+}
+
+/// A duplicated sheet keeps the entered values of every part on it.
+/// シートを複製しても、部品に入力した値は残ります。
+#[test]
+fn a_duplicated_sheet_keeps_the_entered_values() {
+    let (mut engine, sheet_id, _, device) = placed(symbol("lamp", "L1", "", &[]));
+    set(&mut engine, device, Field::RatedA, Some(number(0.5))).unwrap();
+    engine.execute(Command::DuplicateSheet { sheet_id, name: None }).unwrap();
+    let project = engine.project();
+    let copy = project.sheets.iter().find(|s| s.id != sheet_id).unwrap();
+    let Some(Entity::Symbol(s)) = copy.entities.values().next() else { panic!() };
+    assert_eq!(project.devices[&s.device.unwrap()].electrical[&Field::RatedA], number(0.5));
+}
+
+/// Values carried by a copy are read back exactly, including percent, hertz and values with many digits.
+/// 複製が持って行く値は、%、Hz、桁の多い値も含めて、同じ値に戻ります。
+#[test]
+fn carried_values_are_read_back_exactly() {
+    for (symbol_id, field, value) in [
+        ("relay_coil", Field::PickupRatio, 0.7),
+        ("battery", Field::FrequencyHz, 60.0),
+        ("battery", Field::ShortCircuitKa, 2.5),
+        ("lamp", Field::RatedA, 1.0 / 3.0),
+        ("lamp", Field::RatedA, 5e-9),
+        ("lamp", Field::RatedW, 1234.56789012),
+    ] {
+        let (mut engine, _, id, device) = placed(symbol(symbol_id, "X1", "", &[]));
+        set(&mut engine, device, field, Some(number(value))).unwrap();
+        let mut copy = Entity::Symbol(symbol_of(&engine, id));
+        carry_inputs(engine.project(), &mut copy);
+        let Entity::Symbol(copy) = copy else { panic!() };
+        let key = attr_names(role_of(&crate::symbol::resolve_symbol(symbol_id).unwrap()).unwrap(), field)[0].clone();
+        assert_eq!(read_old(field, &copy.attrs[&key]), Some(number(value)), "{}", copy.attrs[&key]);
+    }
+}
+
+/// Opening an old drawing says that a part's rated current cannot be told from an entered one, and that it stays entered.
+/// 以前の図面を開くと、定格電流が部品DBの値か入力した値かを区別できず、「入力」の値として残すことを知らせます。
+#[test]
+fn migration_says_when_the_source_is_unknown() {
+    let lamp = symbol("lamp", "L1", "SAMPLE-LAMP", &[("current_a", "0.5")]);
+    let loaded = old_file(vec![lamp, symbol("lamp", "L2", "", &[("current_a", "1")])]);
+    let notes: Vec<&str> = loaded.migration_notes.iter().map(|n| n.message.as_str()).filter(|n| n.contains("区別できない")).collect();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with("L1: "), "{notes:?}");
+}
+
+/// An AC supply that older versions calculated as DC is listed when the drawing is opened.
+/// 以前の版が直流として計算していた交流の電源は、図面を開いたときに知らせます。
+#[test]
+fn migration_lists_ac_supplies() {
+    let loaded = old_file(vec![symbol("battery", "G1", "", &[("voltage", "AC200V")]), symbol("battery", "G2", "AC100V", &[])]);
+    for label in ["G1: ", "G2: "] {
+        assert!(loaded.migration_notes.iter().any(|n| n.message.starts_with(label) && n.message.contains("交流")), "{label}");
+    }
+}
+
+/// Every unreadable value is listed, however many there are, and opening the saved drawing again lists nothing.
+/// 読み取れない値は件数にかかわらず全部知らせ、保存して開き直すと何も知らせません。
+#[test]
+fn migration_lists_every_unreadable_value_once() {
+    let fuses = (1..=40).map(|n| symbol("fuse", &format!("F{n}"), "", &[("rating_a", "2.5-4A")])).collect();
+    let loaded = old_file(fuses);
+    assert_eq!(loaded.migration_notes.iter().filter(|n| n.message.contains("読み取れません")).count(), 40);
+    let path = std::env::temp_dir().join(format!("madake-elec-{}.mdkproj", Uuid::new_v4()));
+    crate::io::save_project(&path, &loaded.project).unwrap();
+    let again = crate::io::load_project_with_notes(&path).unwrap();
+    std::fs::remove_file(&path).ok();
+    assert!(again.migration_notes.is_empty(), "{:?}", again.migration_notes);
+    assert_eq!(serde_json::to_value(&again.project).unwrap(), serde_json::to_value(&loaded.project).unwrap());
+}
+
+/// A part with a rating that cannot be read is refused and changes nothing; a readable text is stored as a number.
+/// 読み取れない定格を持つ部品の登録は断って何も変えず、読み取れる文字は数として登録します。
+#[test]
+fn registering_a_part_checks_its_ratings() {
+    let dir = std::env::temp_dir().join(format!("madake-elec-{}", Uuid::new_v4()));
+    let db = crate::parts::PartsDb::open(&dir.join("parts.sqlite")).unwrap();
+    let part = |value: RatingValue| crate::parts::Part {
+        part_no: "SAMPLE-1".into(),
+        symbol_id: "fuse".into(),
+        ratings: BTreeMap::from([(Field::RatedA, value)]),
+        ..Default::default()
+    };
+    let error = db.upsert_part(&part(text("3P 20A"))).unwrap_err().to_string();
+    assert!(error.contains("SAMPLE-1") && error.contains("rated_a") && error.contains("3P 20A"), "{error}");
+    assert!(db.upsert_part(&part(number(-1.0))).is_err());
+    assert!(db.get_part("SAMPLE-1").unwrap().is_none());
+    db.upsert_part(&part(text("500 mA"))).unwrap();
+    assert_eq!(db.get_part("SAMPLE-1").unwrap().unwrap().ratings, BTreeMap::from([(Field::RatedA, number(0.5))]));
+    drop(db);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The AC voltage of a load in the parts database is not used as a DC voltage to work out a current.
+/// 部品DBの負荷の交流の電圧は、直流の電圧として電流の計算に使いません。
+#[test]
+fn an_ac_part_voltage_gives_no_dc_current() {
+    let dir = std::env::temp_dir().join(format!("madake-elec-{}", Uuid::new_v4()));
+    let db = crate::parts::PartsDb::open(&dir.join("parts.sqlite")).unwrap();
+    let part = crate::parts::Part { part_no: "M".into(), symbol_id: "lamp".into(), rated_voltage: "AC200V".into(), ..Default::default() };
+    db.upsert_part(&part).unwrap();
+    assert!(db.get_part("M").unwrap().unwrap().ratings.is_empty());
+    drop(db);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// One unreadable item in the ratings copied from a part does not discard the others.
+/// 部品から写した定格に読み取れない項目があっても、ほかの項目は使います。
+#[test]
+fn one_bad_part_rating_does_not_hide_the_others() {
+    let (engine, _, id, _) = placed(symbol("fuse", "F1", "", &[("part_ratings", r#"{"rated_a":"5 A","poles":"x","unknown":1}"#)]));
+    assert_eq!(part_values(&symbol_of(&engine, id)), BTreeMap::from([(Field::RatedA, number(5.0))]));
+}
+
+/// A coil that joins an existing device never overwrites a value of that device; it only adds the missing ones.
+/// 既にある機器の参照記号に変えたコイルは、その機器の値を上書きせず、ない項目だけを足します。
+#[test]
+fn joining_a_device_does_not_overwrite_its_values() {
+    let (mut engine, sheet_id, id, first) = placed(symbol("relay_coil", "K1", "", &[]));
+    engine.execute(Command::AddEntity { sheet_id, entity: symbol("relay_contact_no", "K2", "", &[]) }).unwrap();
+    let second = engine.project().devices.values().find(|d| d.tag.product == "K2").unwrap().id;
+    set(&mut engine, first, Field::CoilV, Some(number(48.0))).unwrap();
+    set(&mut engine, first, Field::CoilA, Some(number(0.04))).unwrap();
+    set(&mut engine, second, Field::CoilV, Some(number(24.0))).unwrap();
+    let mut coil = symbol_of(&engine, id);
+    coil.reference = "K2".into();
+    engine.execute(Command::UpdateEntity { sheet_id, entity: Entity::Symbol(coil) }).unwrap();
+    assert_eq!(symbol_of(&engine, id).device, Some(second));
+    let expected = BTreeMap::from([(Field::CoilV, number(24.0)), (Field::CoilA, number(0.04))]);
+    assert_eq!(engine.project().devices[&second].electrical, expected);
+}

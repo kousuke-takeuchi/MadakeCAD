@@ -629,7 +629,6 @@ async fn search_project(
     .await
 }
 
-/// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
 /// 選択したシンボルの電気特性 (役割のない部品は null)。
 #[tauri::command]
 async fn electrical_view(
@@ -644,6 +643,7 @@ async fn electrical_view(
     .await
 }
 
+/// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
 #[tauri::command]
 async fn get_device_tree(state: State<'_, AppState>) -> Result<Vec<madake_core::search::DeviceNode>, String> {
     off_main(&state.doc, |doc| Ok(madake_core::search::device_tree(&doc.snapshot().project))).await

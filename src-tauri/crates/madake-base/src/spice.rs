@@ -208,7 +208,8 @@ impl DeckOptions {
         self.overrides
             .get(&s.reference)
             .and_then(|m| names().find_map(|k| m.get(k)))
-            .or_else(|| names().find_map(|k| s.attrs.get(k)))
+            // 空欄の属性は、別の名前で書いた値を隠さない
+            .or_else(|| names().find_map(|k| s.attrs.get(k).filter(|v| !v.trim().is_empty())).or_else(|| s.attrs.get(key)))
             .map(String::as_str)
     }
 
@@ -216,6 +217,9 @@ impl DeckOptions {
 
     /// 部品の属性を、キーの単位の数で読む (例: current_a の "500mA" → 0.5)。読み取れないものと負の値は None。
     pub fn number(&self, s: &SymbolInstance, key: &str) -> Option<f64> {
+        if key == "pickup_ratio" {
+            return self.attr(s, key).and_then(|text| crate::rating::parse_share(text).ok());
+        }
         let unit = if key.ends_with("_a") {
             Unit::Ampere
         } else if key == "voltage" || key.starts_with("v_") || key.ends_with("_v") {
@@ -276,6 +280,8 @@ impl DeckOptions {
             match self.attr(s, "system").map(str::trim) {
                 Some("ac1" | "ac3") => return true,
                 Some("dc") => return false,
+                // 「AC」「AC 三相」など、選択肢にない書き方でも、交流を直流として計算しない
+                Some(t) if t.to_ascii_lowercase().starts_with("ac") || t.contains("交流") => return true,
                 _ => {}
             }
         }

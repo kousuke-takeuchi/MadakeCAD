@@ -34,7 +34,7 @@ pub enum SimError {
 /// 計算の前提のうち、シミュレーションと図面の検証が同じ文を出すもの。
 pub const ASSUMPTIONS: &[&str] = &[
     "直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。",
-    "電流 (属性 current_a、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。",
+    "電流 (「電気特性」の電流か消費電力、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。",
     "電圧が未入力の電源は 24V、効率が未入力の変換器は 90% として計算しています。",
     "突入電流と始動電流は計算していません。",
     "ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。",
@@ -499,6 +499,20 @@ fn settle_contacts(
     }
 }
 
+/// 電源が交流だけのシートでは、「電源がありません」ではなく、計算できない電源を示す。
+fn name_ac_source(error: SimError, sheet: &Sheet, symbols: &[SymbolDef]) -> SimError {
+    use crate::spice::SpiceError;
+    if !matches!(error, SimError::Deck(SpiceError::NoSource)) {
+        return error;
+    }
+    let devices: Vec<(EntityId, String)> = rating_issues(sheet, symbols, &Default::default())
+        .into_iter()
+        .filter(|i| i.error == crate::rating::RatingError::Alternating)
+        .map(|i| (i.entity_id, i.message))
+        .collect();
+    if devices.is_empty() { error } else { SimError::Deck(SpiceError::UnreadableValue { devices }) }
+}
+
 /// 実行ファイルと条件を指定して解く。
 pub fn simulate_op_opts_with(
     exe: &std::path::Path,
@@ -521,7 +535,7 @@ pub fn simulate_op_opts_with(
     }
     let opts = &opts;
     let open_switches = &opts.open_switches;
-    let Settled { deck_opts, deck, volts, coils, unstable } = settle_contacts(exe, sheet, symbols, opts)?;
+    let Settled { deck_opts, deck, volts, coils, unstable } = settle_contacts(exe, sheet, symbols, opts).map_err(|e| name_ac_source(e, sheet, symbols))?;
     let energized = energized_references(&coils);
     let volt_of = |node: &str| solved_voltage(&volts, node);
 
@@ -1609,7 +1623,7 @@ mod tests {
     #[test]
     fn a_converter_with_unusable_values_stops_the_simulation() {
         let Some(exe) = crate::ngspice::find_ngspice() else { return };
-        for (attrs, text) in [(vec![("v_out", "12"), ("eta", "85")], "eta の値「85」"), (vec![], "出力電圧が未入力")] {
+        for (attrs, text) in [(vec![("v_out", "12"), ("eta", "85")], "「効率」の値「85」"), (vec![], "出力電圧が未入力")] {
             let err = simulate_op_opts_with(&exe, &converter_sheet(&attrs), &role_defs(), &SimOptions::default()).unwrap_err();
             assert!(err.to_string().contains(text), "{err}");
         }
@@ -1623,7 +1637,7 @@ mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let f = r.findings.iter().find(|f| f.code == "sim.not_judged").expect("not judged finding");
         assert_eq!((f.severity, f.reference.as_str()), (Severity::Info, "F1"));
-        assert_eq!(f.message, "F1: 定格電流が未入力のため、ヒューズの定格は判定していません。属性 rating_a に定格電流を入力してください");
+        assert_eq!(f.message, "F1: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください");
     }
 
     /// Opening a part with the fuse role (a blown fuse or an open breaker) cuts the load current.
@@ -2138,7 +2152,7 @@ mod tests {
         let err = simulate_op_opts_with(&exe, &sheet, &role_defs(), &SimOptions::default()).unwrap_err();
         let message = err.to_string();
         assert!(matches!(err, SimError::Deck(crate::spice::SpiceError::UnreadableValue { .. })), "{message}");
-        assert!(message.contains("BT1: 属性 voltage の値「abc」"), "{message}");
+        assert!(message.contains("BT1: 「電気特性」の「電圧」の値「abc」"), "{message}");
     }
 
     /// A replaced rating that cannot be read is an error with the device name, and the rating is not judged.
@@ -2154,7 +2168,7 @@ mod tests {
         assert!(r.findings.iter().all(|f| f.code != "sim.fuse_rating"), "{:?}", r.findings);
         assert_eq!(f.reference, "F1");
         assert_eq!(f.entity_ids, vec![id_of(&sheet, "F1")]);
-        assert!(f.message.starts_with("F1: 属性 rating_a の値「abc」"), "{f:?}");
+        assert!(f.message.starts_with("F1: 「電気特性」の「定格電流」の値「abc」"), "{f:?}");
     }
 
     /// battery - F1 - (指定の接点 SW1) - 2A のランプ の直列回路を、操作指定を付けて解く。
@@ -2723,6 +2737,62 @@ mod wiring_tests {
         battery(&mut s, &[]);
         coil(&mut s, "K1", value, "P", "N");
         s
+    }
+
+    /// Verification warns about a coil below its pick-up voltage exactly when the simulation does not switch it.
+    /// 図面の検証がコイルの電圧不足を警告するのは、シミュレーションで接点が切り替わらないときと一致します。
+    #[test]
+    fn verification_and_simulation_use_the_same_pickup_voltage() {
+        // 30V のコイルに 24V (定格の80%)
+        for (ratio, operates) in [("", false), ("0.7", true), ("70 %", true), ("80%", true), ("0.9", false)] {
+            let mut s = sheet();
+            battery(&mut s, &[]);
+            part(&mut s, "relay_coil", "K1", "", &[("coil_v", "30"), ("pickup_ratio", ratio)], &[("A1", "P"), ("A2", "N")]);
+            let Some(r) = solve(&s, &SimOptions::default()) else { return };
+            assert_eq!(!r.auto_operated.is_empty(), operates, "{ratio}");
+            let found = crate::verify::verify_sheet(&s, &sheet_symbol_defs(&s));
+            assert_eq!(found.iter().any(|d| d.code == "elec.coil_voltage"), !operates, "{ratio}: {found:?}");
+        }
+    }
+
+    /// A drawing fed only by an AC source is not simulated, and the message names the source as not calculated.
+    /// 交流の電源だけの図面はシミュレーションせず、その電源を計算できないことを示します。
+    #[test]
+    fn an_ac_source_is_named_instead_of_a_missing_source() {
+        let mut s = sheet();
+        part(&mut s, "ac_source", "G1", "", &[], &[("1", "P"), ("2", "N")]);
+        lamp(&mut s, "P", "1");
+        let found = crate::verify::verify_sheet(&s, &sheet_symbol_defs(&s));
+        assert!(found.iter().any(|d| d.code == "elec.not_judged" && d.message.starts_with("G1: 交流の電源")), "{found:?}");
+        assert!(found.iter().all(|d| d.code != "elec.not_evaluated"), "{found:?}");
+        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        let err = simulate_op_opts_with(&exe, &s, &sheet_symbol_defs(&s), &SimOptions::default()).unwrap_err();
+        assert!(err.to_string().contains("G1: 交流の電源はまだ計算できない"), "{err}");
+    }
+
+    /// An AC source beside a DC circuit is listed as not judged, so the result is not taken for the whole drawing.
+    /// 直流の回路と並ぶ交流の電源は「判定できなかった項目」に示し、図面全体の結果と区別します。
+    #[test]
+    fn an_ac_source_beside_a_dc_circuit_is_listed() {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        lamp(&mut s, "P", "1");
+        part(&mut s, "ac_source", "G1", "", &[], &[("1", "X"), ("2", "Y")]);
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.reference == "G1"), "{:?}", r.findings);
+    }
+
+    /// A supply whose kind says AC in any wording is never calculated as DC.
+    /// 電源の種類が、どの書き方でも交流なら、直流としては計算しません。
+    #[test]
+    fn a_supply_marked_ac_is_never_dc() {
+        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        for system in ["ac1", "ac3", "AC", "三相交流"] {
+            let mut s = sheet();
+            battery(&mut s, &[("system", system)]);
+            lamp(&mut s, "P", "1");
+            assert!(simulate_op_opts_with(&exe, &s, &sheet_symbol_defs(&s), &SimOptions::default()).is_err(), "{system}");
+        }
     }
 
     /// The rated voltage is read from the value field: a 48 V coil does not operate on a 24 V supply.

@@ -198,10 +198,15 @@ impl std::fmt::Display for InputError {
 /// 入力欄の文字を読む。数値に接頭語と単位を付けた形だけを受け付け、推測はしない。
 pub fn parse_input(field: Field, value: &RatingValue) -> Result<RatingValue, InputError> {
     let kind = field.kind();
-    let text = match value {
-        RatingValue::Number(n) => return in_range(field, *n),
-        RatingValue::Text(t) => t.trim(),
+    let text = match (value, kind) {
+        (RatingValue::Number(_), Kind::Choice(_)) => return Err(InputError::Format),
+        (RatingValue::Number(n), Kind::Text) => return Ok(RatingValue::Text(n.to_string())),
+        (RatingValue::Number(n), _) => return in_range(field, *n),
+        (RatingValue::Text(t), _) => t.trim(),
     };
+    if text.is_empty() {
+        return Err(InputError::Format);
+    }
     match kind {
         Kind::Choice(options) => {
             if options.contains(&text) {
@@ -286,6 +291,41 @@ pub fn format_value(field: Field, value: &RatingValue) -> String {
     }
 }
 
+/// 属性 `attr` の代わりの名前も含めた、項目の属性の名前。計算 ([`crate::spice::DeckOptions::attr`]) と同じ順。
+fn attr_names(role: Role, field: Field) -> Vec<String> {
+    let key = check_attr(role, field);
+    let aliases = key.map(attr_aliases).unwrap_or_default();
+    let mut out: Vec<String> = key.into_iter().chain(aliases.iter().copied()).map(str::to_string).collect();
+    if !out.contains(&field.name()) {
+        out.push(field.name());
+    }
+    out
+}
+
+/// メッセージで示す、属性 `key` の「電気特性」の項目の名前 (画面の表示名と同じ)。項目がなければ None。
+pub(crate) fn attr_label(def: &SymbolDef, key: &str) -> Option<&'static str> {
+    let role = role_of(def)?;
+    let field = *ALL_FIELDS.iter().find(|f| check_attr(role, **f) == Some(key))?;
+    Some(match field {
+        Field::System => "電源の種類",
+        Field::RatedA => "定格電流",
+        Field::VMin => "最低動作電圧",
+        Field::CoilA => "コイル電流",
+        Field::CoilV => "コイル電圧",
+        Field::CoilSystem => "コイルの種類",
+        Field::PickupRatio => "動作電圧",
+        Field::NominalV => "電圧",
+        Field::RIntOhm => "内部抵抗",
+        Field::IMaxA => "最大電流",
+        Field::VOut => "出力電圧",
+        Field::IOutA => "定格出力電流",
+        Field::VInMin => "入力電圧の下限",
+        Field::ILimitA => "出力電流の制限値",
+        Field::Eta => "効率",
+        _ => return None,
+    })
+}
+
 /// 属性へ書く文字 (基本単位の数だけ)。
 fn attr_text(value: &RatingValue) -> String {
     match value {
@@ -294,9 +334,29 @@ fn attr_text(value: &RatingValue) -> String {
     }
 }
 
-/// シンボルの部品DBの値。
+/// 複製のために属性へ書く文字。読み戻して同じ値になる書き方にする (表示用の丸めを持ち込まない)。
+fn carried_text(field: Field, value: &RatingValue) -> String {
+    let shown = format_value(field, value);
+    if read_old(field, &shown).as_ref() == Some(value) {
+        return shown;
+    }
+    match (field.kind(), value) {
+        (Kind::Number(unit), RatingValue::Number(n)) => format!("{n} {unit}").trim().to_string(),
+        _ => attr_text(value),
+    }
+}
+
+/// シンボルの部品DBの値。読み取れない項目だけを除く。
 pub fn part_values(s: &SymbolInstance) -> Ratings {
-    s.attrs.get(PART_RATINGS_ATTR).and_then(|json| serde_json::from_str(json).ok()).unwrap_or_default()
+    let Some(json) = s.attrs.get(PART_RATINGS_ATTR) else { return Ratings::new() };
+    let raw: BTreeMap<String, serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
+    raw.into_iter()
+        .filter_map(|(name, value)| {
+            let field: Field = serde_json::from_value(serde_json::Value::String(name)).ok()?;
+            let value: RatingValue = serde_json::from_value(value).ok()?;
+            Some((field, parse_input(field, &value).ok()?))
+        })
+        .collect()
 }
 
 /// 機器ごとの部品DBの値 (機器を描くシンボルの`part_ratings`を合わせたもの)。
@@ -353,7 +413,16 @@ pub fn resolved_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet>
                 _ => None,
             };
             let ac = matches!(values.get(&Field::System), Some(RatingValue::Text(t)) if t != "dc");
-            if let (false, Some(w), Some(v)) = (ac, number(Field::RatedW), number(Field::RatedV).filter(|v| *v > 0.0)) {
+            let (watts, volts) = (number(Field::RatedW), number(Field::RatedV));
+            // 片方だけの入力は、値の欄のもう片方と合わせる。値の欄だけのときは、値の欄の読み取りにまかせる
+            let from_value = |field| match value_field(role, field, s) {
+                Some(Ok(RatingValue::Number(n))) => Some(n),
+                _ => None,
+            };
+            let typed = watts.is_some() || (volts.is_some() && from_value(Field::RatedA).is_none());
+            let watts = watts.or_else(|| from_value(Field::RatedW));
+            let volts = volts.or_else(|| from_value(Field::RatedV)).filter(|v| *v > 0.0);
+            if let (true, false, Some(w), Some(v)) = (typed, ac, watts, volts) {
                 add.push(("current_a", format!("{}", w / v)));
             }
         }
@@ -368,7 +437,6 @@ pub fn resolved_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet>
         Cow::Borrowed(sheet)
     }
 }
-
 
 impl ElectricalSettings {
     pub fn validate(&self) -> Result<(), String> {
@@ -467,6 +535,11 @@ pub fn view(project: &Project, sheet_id: SheetId, ids: &[EntityId], drafts: &BTr
     if devices.len() > 1 {
         fields.retain(|f| !f.detail);
     }
+    // 違う値の代表として、最初の部品の値を見せない
+    for f in fields.iter_mut().filter(|f| f.mixed) {
+        f.text.clear();
+        f.old_text = None;
+    }
     for f in &mut fields {
         if let Some(draft) = drafts.get(&f.field).filter(|d| !d.trim().is_empty()) {
             f.error = parse_input(f.field, &RatingValue::Text(draft.clone())).err();
@@ -506,12 +579,11 @@ fn device_view(
     let mut out = Vec::new();
     for (field, is_detail) in main.iter().map(|f| (*f, false)).chain(detail.iter().map(|f| (*f, true))) {
         // 属性 (以前からの書き方) が一番強い。値の欄は、部品DBの値もないときに使う
-        let name = field.name();
-        let keys: Vec<&str> = check_attr(role, field).into_iter().chain([name.as_str()]).collect();
+        let keys = attr_names(role, field);
         let written = symbols
             .iter()
             .filter(|(_, r)| *r == role)
-            .find_map(|(s, _)| keys.iter().find_map(|k| s.attrs.get(*k).map(|v| v.trim()).filter(|v| !v.is_empty())));
+            .find_map(|(s, _)| keys.iter().find_map(|k| s.attrs.get(k).map(|v| v.trim()).filter(|v| !v.is_empty())));
         let typed = device.electrical.get(&field);
         let part_value = part.get(&field);
         let mut text = String::new();
@@ -530,7 +602,8 @@ fn device_view(
         } else if let Some(raw) = symbols.iter().filter(|(_, r)| *r == role).find_map(|(s, _)| value_field(role, field, s)) {
             match raw {
                 Ok(v) => (text, source) = (format_value(field, &v), ValueSource::Input),
-                Err(raw) => old_text = Some(raw),
+                // 数で始まる文字だけを、読めなかった定格として示す (型番は定格の書き損じではない)
+                Err(raw) => old_text = Some(raw).filter(|t| normalize(t).first().is_some_and(char::is_ascii_digit)),
             }
         } else if field == Field::PickupRatio {
             (text, source) = (format_value(field, &RatingValue::Number(DEFAULT_PICKUP_RATIO)), ValueSource::Default);
@@ -558,11 +631,14 @@ fn read_old(field: Field, raw: &str) -> Option<RatingValue> {
                 "V" => Unit::Volt,
                 "W" | "VA" => Unit::Watt,
                 "Ω" => Unit::Ohm,
-                _ => Unit::Ratio,
+                "" => Unit::Ratio,
+                _ => return parse_input(field, &RatingValue::Text(raw.into())).ok(),
             };
             let read = if field == Field::RatedA { crate::rating::rated_current(raw) } else { parse_quantity(raw, unit) };
             RatingValue::Number(read.ok()?)
         }
+        // 属性の割合は 0.85 と 85% のどちらでも書ける (検査と同じ)
+        Kind::Percent => RatingValue::Number(crate::rating::parse_share(raw).ok()?),
         _ => return parse_input(field, &RatingValue::Text(raw.into())).ok(),
     };
     match value {
@@ -583,6 +659,9 @@ fn value_field(role: Role, field: Field, s: &SymbolInstance) -> Option<Result<Ra
         (Role::Source, Field::NominalV) => supply_voltage(value, SupplyKind::Source),
         (Role::Converter, Field::VOut) => supply_voltage(value, SupplyKind::Converter),
         (Role::Load, Field::RatedA) => return crate::rating::written_current(value).ok().flatten().map(|a| Ok(RatingValue::Number(a))),
+        // 値の欄の電力は、同じ欄の直流の電圧で割って電流にする
+        (Role::Load, Field::RatedW) => return parse_quantity(value, Unit::Watt).ok().filter(|_| crate::rating::names_direct_power(value)).map(|w| Ok(RatingValue::Number(w))),
+        (Role::Passive, Field::ResistanceOhm) => return resistance(value).map(|r| Ok(RatingValue::Number(r))),
         (Role::Coil, Field::CoilV) | (Role::Load, Field::RatedV) => {
             return crate::rating::direct_voltage(value).map(|v| Ok(RatingValue::Number(v)))
         }
@@ -591,7 +670,14 @@ fn value_field(role: Role, field: Field, s: &SymbolInstance) -> Option<Result<Ra
     Some(read.map(RatingValue::Number).map_err(|_| value.to_string()))
 }
 
-/// 移行の知らせに挙げる件数の上限。
+/// 抵抗器の値の欄の抵抗値。単位を省いた「10k」「1M」も読む。
+fn resistance(value: &str) -> Option<f64> {
+    let text: String = normalize(value).into_iter().collect();
+    let full = if text.ends_with(['k', 'K', 'M']) { format!("{text}Ω") } else { text };
+    parse_quantity(&full, Unit::Ohm).ok().filter(|r| *r >= 0.0)
+}
+
+/// 読み方が変わった値を移行の知らせに挙げる件数の上限。読み取れない値は全部挙げる。
 const NOTED_VALUES: usize = 30;
 
 /// 以前の版の読み方 (最初に出てくる数字の並び)。
@@ -613,8 +699,10 @@ fn differs(old: f64, new: f64) -> bool {
 /// 検査は以前と同じ属性を読む。値の欄は部品の表示にも使うので移さず、読み方の変わるものだけを知らせる。
 pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<String>) -> crate::Result<()> {
     let mut review: BTreeSet<String> = BTreeSet::new();
+    let mut unreadable: BTreeSet<String> = BTreeSet::new();
+    let mut unknown_source: BTreeSet<String> = BTreeSet::new();
     // (機器, 属性) → その属性を使うシンボル。機器のないシンボルは移さず、知らせだけを作る
-    let mut groups: BTreeMap<(DeviceId, Field), Vec<(usize, EntityId, Option<String>)>> = BTreeMap::new();
+    let mut groups: BTreeMap<(DeviceId, Field), Vec<(usize, EntityId, &'static str, Option<String>)>> = BTreeMap::new();
     for (index, sheet) in project.sheets.iter().enumerate() {
         let defs = crate::symbol::sheet_symbol_defs(sheet);
         let defs = DefIndex::new(&defs);
@@ -633,17 +721,27 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<String>) -> crate::
                 has_voltage_attr |= raw.is_some() && matches!(*field, Field::NominalV | Field::VOut);
                 has_current_attr |= raw.is_some() && matches!(*field, Field::RatedA | Field::CoilA);
                 if let Some(raw) = &raw {
-                    review_text(label, key, *field, raw, &mut review);
+                    if matches!(*field, Field::NominalV | Field::VOut) && crate::rating::is_alternating(raw) {
+                        unreadable.insert(alternating_note(label, raw));
+                    } else {
+                        review_text(label, key, *field, raw, &mut review, &mut unreadable);
+                    }
                 }
                 if let Some(id) = s.device {
-                    groups.entry((id, *field)).or_default().push((index, s.id, raw));
+                    groups.entry((id, *field)).or_default().push((index, s.id, key, raw));
                 }
+            }
+            if role == Role::Source && !has_voltage_attr && crate::rating::is_alternating(&s.value) {
+                unreadable.insert(alternating_note(label, s.value.trim()));
+                continue;
             }
             // 値の欄を定格として読む部品
             let used = match role {
                 Role::Source if !has_voltage_attr => Some(Field::NominalV),
                 Role::Converter if !has_voltage_attr => Some(Field::VOut),
-                Role::Protective | Role::Load if !has_current_attr => Some(Field::RatedA),
+                // ヒューズでない保護機器の定格は、検査で使わない
+                Role::Protective if !has_current_attr && defs.get(s).is_some_and(|d| crate::spice::is_fuse(&d)) => Some(Field::RatedA),
+                Role::Load if !has_current_attr => Some(Field::RatedA),
                 _ => None,
             };
             if let Some(field) = used {
@@ -658,7 +756,7 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<String>) -> crate::
                         }
                     }
                     Some(Err(raw)) => {
-                        review.insert(format!("{label}: 値「{raw}」を定格として読み取れません。関係する検査は「未評価」になります"));
+                        unreadable.insert(format!("{label}: 値「{raw}」を定格として読み取れません。関係する検査は「未評価」になります"));
                     }
                     _ => {}
                 }
@@ -666,8 +764,8 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<String>) -> crate::
         }
     }
     for ((id, field), members) in groups {
-        let Some(raw) = members.first().and_then(|m| m.2.clone()) else { continue };
-        if members.iter().any(|m| m.2.as_deref() != Some(raw.as_str())) {
+        let Some(raw) = members.first().and_then(|m| m.3.clone()) else { continue };
+        if members.iter().any(|m| m.3.as_deref() != Some(raw.as_str())) {
             continue;
         }
         // 交流の電圧は、相の数が分からないので数だけを移さない
@@ -680,15 +778,23 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<String>) -> crate::
             continue;
         }
         device.electrical.insert(field, value);
-        for (sheet, entity, _) in members {
+        let tag = device.tag.product.clone();
+        for (sheet, entity, key, _) in members {
             let Some(Entity::Symbol(s)) = project.sheets[sheet].entities.get_mut(&entity) else { continue };
-            for key in ["current_a", "rating_a", "voltage", "r_int_ohm", "i_max_a", "v_min", "v_out", "i_out_a", "i_limit_a", "v_in_min", "eta"] {
-                if s.attrs.get(key).is_some_and(|v| v.trim() == raw) && is_key_of(&s.symbol_id, field, key) {
-                    s.attrs.remove(key);
-                }
+            s.attrs.remove(key);
+            // 部品DBから配置した部品は、以前の版も定格電流だけを属性へ書いた。入力した値と区別する記録はない
+            if matches!(field, Field::RatedA | Field::CoilA) && !s.value.trim().is_empty() {
+                unknown_source.insert(tag.clone());
             }
         }
     }
+    if !unknown_source.is_empty() {
+        let names = unknown_source.into_iter().collect::<Vec<_>>().join("、");
+        notes.push(format!(
+            "{names}: 定格電流が部品DBの値か入力した値かを区別できないため、「入力」の値として残します。型番を変更しても変わらないため、変更したときは値を確認してください"
+        ));
+    }
+    notes.extend(unreadable);
     let more = review.len().saturating_sub(NOTED_VALUES);
     notes.extend(review.into_iter().take(NOTED_VALUES));
     if more > 0 {
@@ -697,13 +803,18 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<String>) -> crate::
     Ok(())
 }
 
-/// 属性 `key` が、このシンボルの項目 `field` の属性か。
-fn is_key_of(symbol_id: &str, field: Field, key: &str) -> bool {
-    let role = crate::symbol::resolve_symbol(symbol_id).and_then(|d| role_of(&d));
-    role.is_none_or(|role| check_attr(role, field) == Some(key))
+fn alternating_note(label: &str, raw: &str) -> String {
+    format!("{label}: 電圧「{raw}」は交流のため、この版では直流として計算しません。この電源がある回路は「未評価」になります")
 }
 
-fn review_text(label: &str, key: &str, field: Field, raw: &str, review: &mut BTreeSet<String>) {
+fn review_text(
+    label: &str,
+    key: &str,
+    field: Field,
+    raw: &str,
+    review: &mut BTreeSet<String>,
+    unreadable: &mut BTreeSet<String>,
+) {
     match read_old(field, raw) {
         Some(RatingValue::Number(new)) => {
             if let Some(old) = first_number(raw).filter(|old| differs(*old, new)) {
@@ -715,7 +826,7 @@ fn review_text(label: &str, key: &str, field: Field, raw: &str, review: &mut BTr
         }
         Some(_) => {}
         None => {
-            review.insert(format!("{label}: 属性 {key}「{raw}」を読み取れません。値は残し、関係する検査は「未評価」になります"));
+            unreadable.insert(format!("{label}: 属性 {key}「{raw}」を読み取れません。値は残し、関係する検査は「未評価」になります"));
         }
     }
 }
@@ -733,12 +844,26 @@ pub(crate) fn carry_inputs(project: &Project, entity: &mut Entity) {
     let (main, detail) = fields(role, &device.electrical);
     for field in main.into_iter().chain(detail) {
         let Some(value) = device.electrical.get(&field) else { continue };
-        let name = field.name();
-        let key = check_attr(role, field).unwrap_or(&name);
-        if !s.attrs.contains_key(key) && !s.attrs.contains_key(&name) {
-            s.attrs.insert(key.to_string(), format_value(field, value));
+        let names = attr_names(role, field);
+        if !names.iter().any(|k| s.attrs.get(k).is_some_and(|v| !v.trim().is_empty())) {
+            s.attrs.insert(names[0].clone(), carried_text(field, value));
         }
     }
+}
+
+/// 別の参照記号になったシンボル `s` が持って行く、元の機器の入力値 (そのシンボルの役割の項目だけ)。
+pub(crate) fn inputs_for(s: &SymbolInstance, inputs: &Ratings) -> Ratings {
+    if inputs.is_empty() {
+        return Ratings::new();
+    }
+    let Some(role) = crate::symbol::resolve_symbol(&s.symbol_id).and_then(|d| role_of(&d)) else { return Ratings::new() };
+    let (main, detail) = fields(role, inputs);
+    main.into_iter().chain(detail).filter_map(|f| Some((f, inputs.get(&f)?.clone()))).collect()
+}
+
+/// 接点だけのシンボルか (リレーの値を持って行かせない)。
+pub(crate) fn is_contact(s: &SymbolInstance) -> bool {
+    crate::symbol::resolve_symbol(&s.symbol_id).and_then(|d| role_of(&d)) == Some(Role::Contact)
 }
 
 /// 機器の電気特性を書き換える前後で、同じ項目を指す属性 (以前からの書き方) を取り除いたシンボル。
@@ -756,9 +881,8 @@ pub(crate) fn without_shadowing_attrs(project: &Project, id: DeviceId, changed: 
             let Some(role) = defs.get(s).and_then(|d| role_of(&d)) else { continue };
             let mut next = s.clone();
             for field in changed {
-                next.attrs.remove(&field.name());
-                if let Some(key) = check_attr(role, *field) {
-                    next.attrs.remove(key);
+                for name in attr_names(role, *field) {
+                    next.attrs.remove(&name);
                 }
             }
             if next.attrs != s.attrs {

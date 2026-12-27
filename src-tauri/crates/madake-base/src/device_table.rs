@@ -1027,8 +1027,13 @@ fn relink(table: &mut Table, changes: &[Change]) {
         let own = from.filter(|d| table.vacated.contains(d) && !members.iter().all(|l| table.is_variant(*l)));
         // 部品だけを残した機器には、機器ごと改名したシンボルを入れない (別の部品の型番が付く)
         let joined = table.find(&tag, &members, &[]).filter(|id| own.is_none() || table.has_real(*id));
+        let inputs = from.and_then(|d| table.project.devices.get(&d)).map(|d| d.electrical.clone()).unwrap_or_default();
         if let Some(id) = joined {
             members.iter().for_each(|loc| table.link(*loc, Some(id)));
+            // 接点は、入った先の機器の値を使う
+            let owners: Vec<Loc> =
+                members.iter().copied().filter(|l| !crate::electrical::is_contact(symbol(table.project, *l))).collect();
+            carry_inputs(table, &inputs, &owners);
         } else if let Some(id) = own {
             // 機器を描くシンボルが全部同じ参照記号へ変わったら、機器の名前を変える (部品とidを残す)
             let old_tag = table.project.devices[&id].tag.product.clone();
@@ -1036,7 +1041,7 @@ fn relink(table: &mut Table, changes: &[Change]) {
             leftovers.push((old_tag, rest));
             members.iter().for_each(|loc| table.link(*loc, Some(id)));
         } else {
-            join_each(table, &tag, &members);
+            join_each_with(table, &tag, &members, &inputs);
         }
     }
 
@@ -1047,17 +1052,8 @@ fn relink(table: &mut Table, changes: &[Change]) {
         match carried.or_else(|| table.find(&tag, &members, &[])) {
             Some(id) => members.iter().for_each(|loc| table.link(*loc, Some(id))),
             None => {
-                join_each(table, &tag, &members);
-                // 別の参照記号になった複製は、元の機器で入力した電気特性を持っていく
                 let source = incoming.and_then(|d| table.project.devices.get(&d)).map(|d| d.electrical.clone());
-                if let (Some(values), Some(made)) = (source, symbol(table.project, members[0]).device) {
-                    table.touch(made);
-                    if let Some(device) = table.project.devices.get_mut(&made) {
-                        if device.electrical.is_empty() {
-                            device.electrical = values;
-                        }
-                    }
-                }
+                join_each_with(table, &tag, &members, &source.unwrap_or_default());
             }
         }
     }
@@ -1260,6 +1256,34 @@ fn join_each(table: &mut Table, tag: &str, members: &[Loc]) {
         table.link(loc, Some(id));
         if !chosen.contains(&id) {
             chosen.push(id);
+        }
+    }
+}
+
+/// [`join_each`]のうえで、新しく作った機器に、元の機器で入力した電気特性`inputs`を引き継ぐ。
+fn join_each_with(table: &mut Table, tag: &str, members: &[Loc], inputs: &crate::electrical::Ratings) {
+    let known: BTreeSet<DeviceId> = table.project.devices.keys().copied().collect();
+    join_each(table, tag, members);
+    let made: Vec<Loc> = members
+        .iter()
+        .copied()
+        .filter(|l| symbol(table.project, *l).device.is_some_and(|d| !known.contains(&d)))
+        .collect();
+    carry_inputs(table, inputs, &made);
+}
+
+/// `members`の機器に、まだ値のない項目だけ`inputs`を足す。
+fn carry_inputs(table: &mut Table, inputs: &crate::electrical::Ratings, members: &[Loc]) {
+    for loc in members {
+        let s = symbol(table.project, *loc);
+        let (Some(id), values) = (s.device, crate::electrical::inputs_for(s, inputs)) else { continue };
+        if values.is_empty() {
+            continue;
+        }
+        table.touch(id);
+        let Some(device) = table.project.devices.get_mut(&id) else { continue };
+        for (field, value) in values {
+            device.electrical.entry(field).or_insert(value);
         }
     }
 }
