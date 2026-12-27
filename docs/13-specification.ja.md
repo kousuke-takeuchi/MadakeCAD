@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6639仕様項目**。
+全6領域・**6640仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4287,6 +4287,7 @@
 - madake wire-numbersは線番を数の順に状態と配線の本数を添えて並べ、--duplicatesは同じ文字が2つ以上あるものだけにする。 <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-stateは指定した線番 (--allですべて) の状態を変え、無い線番は断る。 <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 - madake renumberは、付いていた番号のうち変えたものと、番号を書いたほかのシートを表示する。番号を追加しただけなら、どちらも表示しない。 <sub>`renumber_lists_the_changed_numbers`</sub>
+- madake renumberは、接続ごとに採番したとき、線番を書いた配線を0本とは表示しない。 <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-stateは、選んだ件数ではなく、状態が変わった線番の件数を表示する。 <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
 
 ### Link APIクライアント

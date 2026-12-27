@@ -2207,6 +2207,16 @@ mod tests {
         assert!(!out.contains("既存の線番") && !out.contains("ほかのシート"), "{out}");
     }
 
+    /// madake renumber does not claim zero wires when it numbered connections instead of whole nets.
+    /// madake renumberは、接続ごとに採番したとき、線番を書いた配線を0本とは表示しない。
+    #[test]
+    fn renumber_does_not_report_zero_wires_for_connections() {
+        let result = json!([{ "revision": 5, "ops": [{ "op": "connection_data_replaced", "entries": [] }] }]);
+        let api = FakeApi { result, ..Default::default() };
+        let out = run(&parse(&["madake", "renumber"]), &api).unwrap();
+        assert_eq!(out.trim(), "線番を採番しました (revision 5)");
+    }
+
     /// madake wire-number-state reports how many numbers changed state, not how many were chosen.
     /// madake wire-number-stateは、選んだ件数ではなく、状態が変わった線番の件数を表示する。
     #[test]

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6639 specification clauses** across 6 areas.
+**6640 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4287,6 +4287,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts. <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist. <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 - madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers. <sub>`renumber_lists_the_changed_numbers`</sub>
+- madake renumber does not claim zero wires when it numbered connections instead of whole nets. <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-state reports how many numbers changed state, not how many were chosen. <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
 
 ### Link API client

@@ -578,7 +578,9 @@ pub fn renumbered(patches: &Value) -> String {
         Some((revision, _)) => revision,
     };
     let wires = ops_of(patches, "entity_upserted");
-    let mut out = format!("線番を採番しました (revision {revision}, 線番を書いた配線 {wires} 本)");
+    // 接続ごとの採番は番号を接続の表に書くため、配線の変更が無いことがある。
+    let written = if wires == 0 { String::new() } else { format!(", 線番を書いた配線 {wires} 本") };
+    let mut out = format!("線番を採番しました (revision {revision}{written})");
     let reports = || patches.as_array().into_iter().flatten().map(|p| &p["renumbered"]);
     let changed: Vec<String> = reports()
         .filter_map(|r| r["changed"].as_array())
