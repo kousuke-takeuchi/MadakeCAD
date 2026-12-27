@@ -940,7 +940,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Seleccione bornes contiguos y añada un puente. Cmd+Z lo deshace.",
+    "jumperHint": "Seleccione dos o más bornes y añada un puente. Cmd+Z lo deshace.",
     "check": "Comprobar bornera",
     "checkPending": "Sin comprobar todavía",
     "checkOk": "No se encontraron problemas",

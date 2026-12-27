@@ -1,7 +1,7 @@
 ---
 id: TC-TERM-005
-title: 隣り合わない端子にはジャンパを掛けられない
-objective: 隣り合わない端子ではジャンパ生成が無効になることを確認する
+title: 離れた端子にジャンパを掛けられる
+objective: 隣り合わない端子どうしもジャンパで接続できることを確認する
 priority: medium
 platforms: [macos, windows, linux]
 howto: how-to/terminals/jumpers
@@ -17,6 +17,6 @@ howto: how-to/terminals/jumpers
 端子台エディタが開き、X1の端子1から6の行が表示される
 
 ## Step
-端子3の行と端子5の行をクリックする
+端子3の行、端子5の行の順にクリックし、［ジャンパ生成］をクリックする
 ## Expect
-［ジャンパ生成］が無効になっている
+端子3、5の［ジャンパ］列に 3-5 が表示される

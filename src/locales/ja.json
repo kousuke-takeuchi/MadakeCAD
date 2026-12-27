@@ -940,7 +940,7 @@
     "swapHint": "選んだ端子の内部側と外部側を入れ替えます (もう一度押すと戻ります)",
     "swapped": "スワップ",
     "swapLog": "{reference}: 端子 {terminals} の内外を入れ替えました",
-    "jumperHint": "隣り合う端子を選択して、サドルジャンパを取り付けます。Cmd+Zで元に戻せます。",
+    "jumperHint": "2つ以上の端子を選択して、サドルジャンパを取り付けます。Cmd+Zで元に戻せます。",
     "check": "端子台チェック",
     "checkPending": "未チェック",
     "checkOk": "問題なし",

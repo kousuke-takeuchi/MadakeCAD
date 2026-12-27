@@ -940,7 +940,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Select neighbouring terminals and add a saddle jumper. Cmd+Z takes it back.",
+    "jumperHint": "Select two or more terminals and add a saddle jumper. Cmd+Z takes it back.",
     "check": "Check terminal block",
     "checkPending": "Not checked yet",
     "checkOk": "No problem found",

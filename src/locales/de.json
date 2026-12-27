@@ -940,7 +940,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Benachbarte Klemmen auswählen und eine Brücke einsetzen. Cmd+Z macht es rückgängig.",
+    "jumperHint": "Zwei oder mehr Klemmen auswählen und eine Brücke einsetzen. Cmd+Z macht es rückgängig.",
     "check": "Klemmleiste prüfen",
     "checkPending": "Noch nicht geprüft",
     "checkOk": "Kein Problem gefunden",

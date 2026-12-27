@@ -13,7 +13,7 @@ MadakeCADの永続データは3系統ある:
 
 ## 1. 図面ドキュメント(.mdkproj)
 
-`format_version: 38`(旧版は既定値で開ける。版ごとの変更は下の履歴表)。構造(mermaid classDiagram):
+`format_version: 40`(旧版は既定値で開ける。版ごとの変更は下の履歴表)。構造(mermaid classDiagram):
 
 ```mermaid
 classDiagram
@@ -187,6 +187,7 @@ classDiagram
 | 37 | リレーと電磁接触器の機器の `Device.functions`(鍵・種類・端子・出どころ `part`/`manual`/`generated`)と、シンボルの `function`(使う機能の鍵) | 接点構成のあるリレーの接点を、接点表の並びのまま機能に割り当てる。接点表の番号は同じで、帳票と書き出しの番号がシンボルのピン番号から接点表の番号に変わる(`changes_meaning`。`.v36.mdkproj.bak`が残り、番号の変わったリレーを`Patch.notes`で知らせる)。接点構成を超えた接点は番号が無くなり、接点表は「—」になる |
 | 38 | 型付きの電気特性。機器の `Device.electrical`(項目名→値)、プロジェクトの `electrical`(許容電流の表・低減係数・電圧降下の限度・既定の電源電圧。既定なら省く) | 読み取れる定格の属性を機器へ移し、読み取れないものは属性のまま残して `Patch.notes` で知らせる(`changes_meaning`。`.v37.mdkproj.bak`が残る)。部品の定格はシンボルの属性 `part_ratings`(JSON)。Command `set_device_electrical` / `set_electrical_settings` |
 | 39 | 線番の書式 `Project.wire_numbering`(`NumberingRule` = 要素 `format`・`reset`・`start`・`step`・`exclude`・`unique_in`・`show`)。Command `set_wire_numbering` | 書式が無いファイルは連番の書式で開く。既定の書式は書かない。書式を変えても付いている線番は変わらない |
+| 40 | 端子台の内容。端子台の機器の `Device.content`(`terminals` 番号・`jumpers`・`accessories`・`sides`)。シンボルの属性 `terminal_numbers`/`jumpers`/`accessories`/`swapped` はファイルに書かない。描く極は属性 `strip_poles` | 属性を機器の内容へ移し、内部側は移行時に用紙の左(上)だった側に固定する(意味が変わるステップ)。隣り合わない端子のジャンパは無効のまま残して知らせる |
 
 出どころの優先順は、手で指定した一覧、属性`function_template`(部品の端子の定義)、属性`contact_config`。どれも無ければ機能を作らず、ピン番号のまま印字する。接点構成から作った番号は`generated`で、検証の`device.generated_terminals`(情報)が機器ごとに挙げる。
 
