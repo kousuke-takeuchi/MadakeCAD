@@ -66,7 +66,7 @@ const end = (e: ProposedEnd | null) => t(`connections.kinds.${e?.treatment.kind 
       </template>
     </template>
     <div class="prow">
-      <span class="plabel">{{ t("connections.section") }}</span>
+      <span class="plabel">{{ t("connections.order.row") }}</span>
       <span class="pvalue"><button class="link" data-action="edit-connections" @click="connections.open(sheetId, wireId)">{{ t("connections.edit") }}</button></span>
     </div>
   </template>

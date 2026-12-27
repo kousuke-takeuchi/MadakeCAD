@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "The wires of one connection differ in color or size.",
         "data_orphaned": "Some data has no connection.",
+        "sequence_stale": "A set connection order is not used.",
         "terminal_many_wires": "A terminal has three or more wires.",
         "terminal_overfilled": "A terminal exceeds the number or size of wires it takes."
       },
@@ -2735,6 +2736,7 @@
       "other": "Other"
     },
     "order": {
+      "row": "Connection order",
       "label": "Order:",
       "drawing": "Drawing order",
       "custom": "Set order",

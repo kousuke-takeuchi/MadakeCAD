@@ -85,10 +85,14 @@ export function sheetToOpen(row: FindingRow, filter: string | null, project: Pro
   return project?.sheets.some((s) => s.id === id) ? id : null;
 }
 
-/** 行を押したときの動作。接続がなくなったデータは図面上に対象がないので、シートを開かずに確認の画面を開く (画面35)。 */
-export function findingAction(row: FindingRow, filter: string | null, project: Project | null): { orphans: boolean; sheetId: string | null } {
-  if (row.diagnostic.code === "conn.data_orphaned") return { orphans: true, sheetId: null };
-  return { orphans: false, sheetId: sheetToOpen(row, filter, project) };
+/** 行を押したときに開く画面 (画面35)。`orphans` = 接続がなくなったデータの削除、`order` = 接続順の編集。 */
+export type FindingDialog = "orphans" | "order" | null;
+
+/** 行を押したときの動作。接続がなくなったデータは図面上に対象がないので、シートを開かずに確認の画面を開く。 */
+export function findingAction(row: FindingRow, filter: string | null, project: Project | null): { dialog: FindingDialog; sheetId: string | null } {
+  if (row.diagnostic.code === "conn.data_orphaned") return { dialog: "orphans", sheetId: null };
+  const sheetId = sheetToOpen(row, filter, project);
+  return { dialog: row.diagnostic.code === "conn.sequence_stale" && sheetId ? "order" : null, sheetId };
 }
 
 export type Judgement = "over" | "error" | "warning" | "unevaluated" | "info" | "ok";

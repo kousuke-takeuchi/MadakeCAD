@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "同一连接的导线颜色或线径不一致。",
         "data_orphaned": "存在没有对应连接的数据。",
+        "sequence_stale": "未使用已指定的连接顺序。",
         "terminal_many_wires": "一个端子上有 3 根以上导线。",
         "terminal_overfilled": "端子超过了可接的导线根数或线径。"
       },
@@ -2735,6 +2736,7 @@
       "other": "其他"
     },
     "order": {
+      "row": "连接顺序",
       "label": "顺序：",
       "drawing": "图纸顺序",
       "custom": "指定顺序",

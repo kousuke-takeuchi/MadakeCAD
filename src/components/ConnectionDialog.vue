@@ -2,7 +2,7 @@
 // 「接続順の編集」ダイアログ (画面35)。ネットの端子の順を指定し、接続ごとに長さと両端の端末処理を記録する。
 // 適用は1回の操作 (元に戻す1回で全体が戻る)。
 import { ArrowDown, ArrowUp, CircleAlert, Info, TriangleAlert, X } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { positive, useConnectionsStore } from "../stores/connections";
 import { useDocumentStore } from "../stores/document";
@@ -58,7 +58,22 @@ const changes = computed(() => {
   if (view.lost) out.push(t("connections.order.lost", { count: view.lost }));
   return out.join(locale.value === "ja" || locale.value === "zh" ? "" : " ");
 });
+/** 接続の行か、使っていない指定がある (接続がなくなったネットでも、指定を解除できる)。 */
+const editable = computed(() => connections.rows.length > 0 || connections.view?.stored === true);
+const list = ref<HTMLElement | null>(null);
+/** ボタンで移動する。続けてキーボードで操作できるように、移動した行のボタンにフォーカスを残す。 */
+async function moveRow(from: number, to: number) {
+  void connections.move(from, to);
+  await nextTick();
+  const buttons = [...(list.value?.children[to]?.querySelectorAll("button") ?? [])];
+  if (to > from) buttons.reverse();
+  buttons.find((b) => !b.disabled)?.focus();
+}
 const dragged = ref<number | null>(null);
+function drag(event: DragEvent, from: number) {
+  dragged.value = from;
+  event.dataTransfer?.setData("application/x-madake-terminal", String(from));
+}
 function drop(to: number) {
   if (dragged.value !== null) void connections.move(dragged.value, to);
   dragged.value = null;
@@ -77,15 +92,15 @@ useModal(() => connections.target !== null, () => connections.close());
         <button class="close" :title="t('connections.close')" @click="connections.close()"><X :size="14" /></button>
       </div>
       <div class="dbody">
-        <div v-if="netText || connections.rows.length" class="frow">
+        <div v-if="netText || editable" class="frow">
           <span>{{ t("connections.net") }} <b>{{ netText }}</b></span>
-          <template v-if="connections.rows.length">
+          <template v-if="editable">
             <span class="state">{{ t("connections.order.label") }} <b>{{ t(`connections.order.${connections.custom ? "custom" : "drawing"}`) }}</b></span>
             <span class="grow"></span>
             <button class="btn small" :disabled="!connections.canReset" @click="connections.resetOrder()">{{ t("connections.order.reset") }}</button>
           </template>
         </div>
-        <template v-if="connections.rows.length">
+        <template v-if="editable">
           <div v-if="stale" class="msgbox warn" role="status"><TriangleAlert :size="12" /><span>{{ stale }}</span></div>
           <div v-if="refused" class="msgbox err" role="alert"><CircleAlert :size="12" /><span>{{ refused }}</span></div>
           <div v-if="changes" class="msgbox info" role="status"><Info :size="12" /><span>{{ changes }}</span></div>
@@ -95,15 +110,16 @@ useModal(() => connections.target !== null, () => connections.close());
                 <th v-for="column in ['order', 'terminal', 'part', 'place', 'move']" :key="column">{{ t(`connections.order.columns.${column}`) }}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref="list">
               <tr
                 v-for="(terminal, i) in terminals"
-                :key="terminal.text"
+                :key="JSON.stringify(terminal.end)"
                 class="row"
                 :class="{ sel: i === connections.terminal }"
                 :draggable="movable"
                 @click="connections.terminal = i"
-                @dragstart="dragged = i"
+                @dragstart="drag($event, i)"
+                @dragend="dragged = null"
                 @dragover.prevent
                 @drop.prevent="drop(i)"
               >
@@ -113,14 +129,14 @@ useModal(() => connections.target !== null, () => connections.close());
                 <td>{{ terminal.sheet }} · {{ terminal.zone }}</td>
                 <td>
                   <span class="moves">
-                    <button class="ibtn" :title="t('connections.order.up')" :aria-label="t('connections.order.up')" :disabled="!movable || i === 0" @click.stop="connections.move(i, i - 1)"><ArrowUp :size="11" /></button>
-                    <button class="ibtn" :title="t('connections.order.down')" :aria-label="t('connections.order.down')" :disabled="!movable || i === terminals.length - 1" @click.stop="connections.move(i, i + 1)"><ArrowDown :size="11" /></button>
+                    <button class="ibtn" :title="t('connections.order.up')" :aria-label="t('connections.order.up')" :disabled="!movable || i === 0" @click.stop="moveRow(i, i - 1)"><ArrowUp :size="11" /></button>
+                    <button class="ibtn" :title="t('connections.order.down')" :aria-label="t('connections.order.down')" :disabled="!movable || i === terminals.length - 1" @click.stop="moveRow(i, i + 1)"><ArrowDown :size="11" /></button>
                   </span>
                 </td>
               </tr>
             </tbody>
           </table>
-          <table class="tbl">
+          <table v-if="connections.rows.length" class="tbl">
             <thead>
               <tr>
                 <th>{{ t("connections.from") }}</th>
@@ -182,7 +198,7 @@ useModal(() => connections.target !== null, () => connections.close());
             <p v-if="terminals.length === 2" class="caption">{{ t("connections.order.twoTerminals") }}</p>
           </template>
         </template>
-        <template v-else>
+        <template v-if="!connections.rows.length">
           <p>{{ t("connections.empty") }}</p>
           <p class="caption">{{ t("connections.emptyHint") }}</p>
         </template>

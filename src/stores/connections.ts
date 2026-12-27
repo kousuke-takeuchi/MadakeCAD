@@ -103,11 +103,13 @@ export function commandsOf(rows: ConnectionInfo[], drafts: ConnectionDraft[]): C
 
 export const useConnectionsStore = defineStore("connections", {
   state: () => ({
-    /** 開いているダイアログの、対象の配線。 */
-    target: null as { sheetId: string; wireId: string } | null,
+    /** 開いているダイアログの、対象の配線。検証結果から開いたときは、指摘のシンボル。 */
+    target: null as { sheetId: string; wireId?: string; terminals?: string[] } | null,
     /** 図面の順序 (開いたときの内容) と、画面に表示している内容。 */
     base: null as NetOrderView | null,
     view: null as NetOrderView | null,
+    /** 最後に受け取った内容。移動した行は、問い合わせの結果を待たずに並べ替えて表示する。 */
+    received: null as NetOrderView | null,
     /** 指定しようとしている順。図面に保存した順のままならnull。 */
     asked: null as EndRef[] | null,
     /** 図面の順に戻す。 */
@@ -132,7 +134,7 @@ export const useConnectionsStore = defineStore("connections", {
     custom: (s) => !s.reset && (s.asked !== null || s.base?.custom === true),
     canReset: (s) => !s.reset && (s.asked !== null || s.base?.stored === true),
     canApply(): boolean {
-      return this.rows.length > 0 && !this.invalid && !this.busy && !this.previewing && !(this.asked && this.view?.error);
+      return (this.rows.length > 0 || this.reset) && !this.invalid && !this.busy && !this.previewing && !(this.asked && this.view?.error);
     },
   },
   actions: {
@@ -147,9 +149,9 @@ export const useConnectionsStore = defineStore("connections", {
 
     async ask(order: EndRef[] | null, reset: boolean) {
       if (!this.target) return undefined;
-      const { sheetId, wireId } = this.target;
+      const { sheetId, wireId, terminals } = this.target;
       try {
-        return await ipc.getNetOrder({ sheet_id: sheetId, wire_id: wireId, order, reset });
+        return await ipc.getNetOrder({ sheet_id: sheetId, wire_id: wireId, terminals, order, reset });
       } catch (e) {
         useUiStore().log(String(e), "error");
         return undefined;
@@ -163,22 +165,37 @@ export const useConnectionsStore = defineStore("connections", {
         else delete this.kept[keyText(row)];
       });
       this.view = view;
+      this.received = view;
       this.rows = view?.connections ?? [];
       this.drafts = this.rows.map((r) => this.kept[keyText(r)] ?? draftOf(r));
       this.selected = Math.min(this.selected, Math.max(0, this.rows.length - 1));
     },
 
-    /** 配線のネットの接続を開く。 */
-    async open(sheetId: string, wireId: string) {
+    /** 対象のネットを読み込む。`needed`なら、ネットがなければ閉じる。 */
+    async start(target: NonNullable<typeof this.target>, needed: boolean): Promise<boolean> {
       this.close();
-      this.target = { sheetId, wireId };
+      this.target = target;
+      const ticket = this.latest;
       const view = await this.ask(null, false);
-      if (view === undefined) {
+      // 待つ間に閉じたか、別のネットを開いた
+      if (ticket !== this.latest) return false;
+      if (view === undefined || (needed && !view)) {
         this.close();
-        return;
+        return false;
       }
       this.base = view;
       this.show(view);
+      return true;
+    },
+
+    /** 検証結果の、使っていない接続順のネットを開く。検証の後で図面が変わって見つからなければ、何も開かない。 */
+    async openFinding(sheetId: string, terminals: string[]) {
+      await this.start({ sheetId, terminals }, true);
+    },
+
+    /** 配線のネットの接続を開く。 */
+    async open(sheetId: string, wireId: string) {
+      if (!(await this.start({ sheetId, wireId }, false))) return;
       const has = (c: ConnectionInfo) => c.wires.some(([s, w]) => s === sheetId && w === wireId);
       this.selected = Math.max(0, this.rows.findIndex(has));
     },
@@ -187,6 +204,7 @@ export const useConnectionsStore = defineStore("connections", {
       this.target = null;
       this.base = null;
       this.view = null;
+      this.received = null;
       this.asked = null;
       this.reset = false;
       this.rows = [];
@@ -205,7 +223,10 @@ export const useConnectionsStore = defineStore("connections", {
       // 後の操作の結果だけを表示する
       if (ticket !== this.latest) return;
       this.previewing = false;
-      if (view === undefined) return;
+      if (view === undefined) {
+        this.view = this.received;
+        return;
+      }
       this.asked = order;
       this.reset = reset;
       this.show(view);
@@ -216,8 +237,10 @@ export const useConnectionsStore = defineStore("connections", {
       const terminals = this.view?.terminals ?? [];
       const inside = (i: number) => i >= 0 && i < terminals.length;
       if (terminals.length < 3 || from === to || !inside(from) || !inside(to)) return;
-      const ends = terminals.map((t) => t.end);
-      ends.splice(to, 0, ...ends.splice(from, 1));
+      const moved = [...terminals];
+      moved.splice(to, 0, ...moved.splice(from, 1));
+      this.view = { ...this.view!, terminals: moved };
+      const ends = moved.map((t) => t.end);
       this.terminal = to;
       // 保存した順のままに戻ったら、指定し直さない
       const unchanged = !this.base?.stale && !!this.base && same(ends, endsOf(this.base));

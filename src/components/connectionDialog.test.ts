@@ -122,6 +122,20 @@ describe("connection dialog", () => {
     expect(html).toContain('<span class="badge info">追加</span>');
   });
 
+  // ja: 配線がなくなったネットの使えない順も、理由と端子を表示し、図面の順に戻せる
+  it("lets a stale order be removed when the net has no connection left", async () => {
+    const store = await open([connection(1)]);
+    store.view = { ...store.view!, terminals: terminals(1), connections: [], stored: true, stale: { kind: "changed", terminals: [] } };
+    store.base = store.view;
+    store.rows = [];
+    store.drafts = [];
+    const html = await render(ConnectionDialog);
+    expect(html).toContain("ネットの端子が変わったため、指定した順を使用していません。");
+    expect(html).toContain("このネットには、接続できる端子が 1 個以下です。");
+    expect(html.match(/<button class="btn small"[^>]*>/)![0]).not.toContain("disabled");
+    expect(applyButton(html)).toContain("disabled");
+  });
+
   // ja: 指定できない順は理由を表示し、［適用］を押せない
   it("explains a refused order and does not let it be applied", async () => {
     const store = await open([connection(1), connection(2)], [], { terminals: terminals(3), error: { kind: "capacity", terminals: ["K1:13"] } });

@@ -72,8 +72,9 @@ watch(
 
 function pick(r: FindingRow) {
   picked.value = r;
-  const { orphans, sheetId } = findingAction(r, verification.shownSheet, store.project);
-  if (orphans) void useConnectionsStore().openOrphans();
+  const { dialog, sheetId } = findingAction(r, verification.shownSheet, store.project);
+  if (dialog === "orphans") void useConnectionsStore().openOrphans();
+  if (dialog === "order") void useConnectionsStore().openFinding(r.diagnostic.sheet_id, r.diagnostic.entity_ids);
   if (!sheetId) return;
   if (sheetId !== store.activeSheetId) store.activeSheetId = sheetId;
   // 参照記号の重複は1つのシンボルを選び、プロパティの参照記号の欄へ移る (画面32)

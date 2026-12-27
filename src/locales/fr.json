@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "Les fils d'une même liaison diffèrent en couleur ou en section.",
         "data_orphaned": "Des données n'ont pas de liaison.",
+        "sequence_stale": "Un ordre de liaison défini n'est pas utilisé.",
         "terminal_many_wires": "Une borne a trois fils ou plus.",
         "terminal_overfilled": "Une borne dépasse le nombre ou la section de fils admis."
       },
@@ -2735,6 +2736,7 @@
       "other": "Autre"
     },
     "order": {
+      "row": "Ordre des liaisons",
       "label": "Ordre :",
       "drawing": "Ordre du dessin",
       "custom": "Ordre défini",

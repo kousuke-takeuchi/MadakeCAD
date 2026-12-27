@@ -43,7 +43,7 @@ function viewOf(listing: ConnectionListing, sheetId: string, wireId: string): Ne
 }
 
 function backend(listing: ConnectionListing): Command[] {
-  vi.spyOn(ipc, "getNetOrder").mockImplementation(async ({ sheet_id, wire_id }) => viewOf(listing, sheet_id, wire_id));
+  vi.spyOn(ipc, "getNetOrder").mockImplementation(async ({ sheet_id, wire_id }) => viewOf(listing, sheet_id, wire_id ?? ""));
   const sent: Command[] = [];
   vi.spyOn(ipc, "getConnections").mockResolvedValue(listing);
   vi.spyOn(ipc, "executeCommand").mockImplementation(async (command) => {
@@ -284,6 +284,48 @@ describe("connection order in the store", () => {
     expect(asked.mock.calls[1][0]).toMatchObject({ reset: true });
     await store.apply();
     expect(sent).toEqual([[{ type: "remove_net_sequence", ends: [e("a"), e("b"), e("c")] }]]);
+  });
+
+  // ja: 結果を待つ間も移動した順で表示し、続けて移動すると両方の移動を合わせた順を問い合わせる
+  it("adds up moves made before the answer arrives", async () => {
+    const { sent, store } = await ordered();
+    const first = store.move(0, 1);
+    expect(store.view!.terminals.map((t) => t.text)).toEqual(["b:1", "a:1", "c:1"]);
+    await Promise.all([first, store.move(1, 2)]);
+    await store.apply();
+    expect(sent).toEqual([[{ type: "set_net_sequence", ends: [e("b"), e("c"), e("a")] }]]);
+  });
+
+  // ja: 移動した順を問い合わせられなかったときは、元の順の表示に戻す
+  it("shows the previous order again when the question fails", async () => {
+    const { sent, store, asked } = await ordered();
+    asked.mockRejectedValueOnce(new Error("no answer"));
+    await store.move(2, 1);
+    expect(store.view!.terminals.map((t) => t.text)).toEqual(["a:1", "b:1", "c:1"]);
+    expect(store.custom).toBe(false);
+    await store.apply();
+    expect(sent).toEqual([]);
+  });
+
+  // ja: 検証結果から開いたネットは、配線も接続もなくても、図面の順に戻して適用すると指定を削除する
+  it("removes a stale order opened from the check result without any wire", async () => {
+    const { sent, store, asked } = await ordered({ stored: true, stale: { kind: "changed", terminals: [] }, connections: [] }, { connections: [] });
+    await store.openFinding("s1", ["a", "b"]);
+    expect(asked.mock.lastCall![0]).toMatchObject({ sheet_id: "s1", terminals: ["a", "b"] });
+    expect(store.canApply).toBe(false);
+    await store.resetOrder();
+    expect(asked.mock.lastCall![0]).toMatchObject({ terminals: ["a", "b"], reset: true });
+    expect(store.canApply).toBe(true);
+    await store.apply();
+    expect(sent).toEqual([[{ type: "remove_net_sequence", ends: [e("a"), e("b"), e("c")] }]]);
+  });
+
+  // ja: 検証の後で図面が変わり、指摘の順がなくなっていれば、画面を開かない
+  it("opens nothing when the reported order is gone", async () => {
+    const { store, asked } = await ordered();
+    asked.mockResolvedValue(null);
+    await store.openFinding("s1", ["a"]);
+    expect(store.target).toBeNull();
   });
 
   // ja: 使えなくなった指定があるとき、順を確認して適用すると、表示している順を指定する

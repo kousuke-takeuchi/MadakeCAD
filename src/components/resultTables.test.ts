@@ -106,8 +106,18 @@ describe("sheet and zone of a finding", () => {
   it("opens the confirmation for data without a connection although nothing is on the sheet", () => {
     const rows = findingRows([diag({ code: "conn.data_orphaned", severity: "warning", entity_ids: [] }), diag({ code: "e1", entity_ids: ["a"] })], project);
     const action = (code: string) => findingAction(rows.find((r) => r.code === code)!, null, project);
-    expect(action("conn.data_orphaned")).toEqual({ orphans: true, sheetId: null });
-    expect(action("e1")).toEqual({ orphans: false, sheetId: "s1" });
+    expect(action("conn.data_orphaned")).toEqual({ dialog: "orphans", sheetId: null });
+    expect(action("e1")).toEqual({ dialog: null, sheetId: "s1" });
+  });
+
+  // ja: 使っていない接続順の指摘を押すと、シートを開いて接続順の編集を開く。削除したシートの指摘では開かない。
+  it("opens the sheet and the order editor for an order that is not used", () => {
+    const stale = { code: "conn.sequence_stale", severity: "warning" as const, entity_ids: ["a"] };
+    const rows = findingRows([diag(stale), diag({ ...stale, sheet_id: "gone", entity_ids: ["x"] })], project);
+    expect(rows.map((r) => findingAction(r, null, project))).toEqual([
+      { dialog: "order", sheetId: "s1" },
+      { dialog: null, sheetId: null },
+    ]);
   });
 });
 

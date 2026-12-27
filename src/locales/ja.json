@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "1つの接続の配線で線色や線径が違います。",
         "data_orphaned": "接続がないデータがあります。",
+        "sequence_stale": "指定した接続順を使用していません。",
         "terminal_many_wires": "1 つの端子に 3 本以上の配線があります。",
         "terminal_overfilled": "端子に接続できる本数か線径を超えています。"
       },
@@ -2735,6 +2736,7 @@
       "other": "その他"
     },
     "order": {
+      "row": "接続順",
       "label": "順序:",
       "drawing": "図面の順",
       "custom": "指定した順",

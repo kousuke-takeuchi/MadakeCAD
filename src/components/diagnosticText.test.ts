@@ -53,7 +53,7 @@ describe("diagnostic titles", () => {
   it("has a title in every language for each code the check and the simulation can report", () => {
     const list = (prefix: string, names: string) => names.split(" ").map((c) => prefix + c);
     const codes = [
-      ...list("conn.", "attribute_conflict data_orphaned terminal_many_wires terminal_overfilled"),
+      ...list("conn.", "attribute_conflict data_orphaned sequence_stale terminal_many_wires terminal_overfilled"),
       ...list("elec.", "solve_failed not_evaluated assumptions approximate_mode unreadable_value not_judged wire_unchecked voltage_drop_unevaluated voltage_drop_unevaluated_load load_not_energized device_excluded exclusive_contacts no_current_attr unreachable_load wire_ampacity fuse_rating voltage_drop"),
       ...list("device.", "function_unassigned generated_terminals invalid_function_template"),
       ...list("erc.", "pin_on_wire"),

@@ -969,7 +969,9 @@ export interface OrderProblem {
 
 export interface NetOrderRequest {
   sheet_id: string;
-  wire_id: string;
+  wire_id?: string;
+  /** 配線の代わりに、検証結果 conn.sequence_stale の entity_ids。 */
+  terminals?: string[];
   order?: EndRef[] | null;
   reset?: boolean;
 }

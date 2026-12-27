@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "Die Leitungen einer Verbindung unterscheiden sich in Farbe oder Querschnitt.",
         "data_orphaned": "Es gibt Daten ohne Verbindung.",
+        "sequence_stale": "Eine festgelegte Verbindungsreihenfolge wird nicht verwendet.",
         "terminal_many_wires": "An einer Klemme liegen drei oder mehr Leitungen.",
         "terminal_overfilled": "Eine Klemme überschreitet die zulässige Anzahl oder den Querschnitt."
       },
@@ -2735,6 +2736,7 @@
       "other": "Sonstige"
     },
     "order": {
+      "row": "Verbindungsreihenfolge",
       "label": "Reihenfolge:",
       "drawing": "Zeichnungsreihenfolge",
       "custom": "Festgelegte Reihenfolge",

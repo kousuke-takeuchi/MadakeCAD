@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "Los cables de una misma conexión difieren en color o sección.",
         "data_orphaned": "Hay datos sin conexión.",
+        "sequence_stale": "No se usa un orden de conexión definido.",
         "terminal_many_wires": "Un borne tiene tres o más cables.",
         "terminal_overfilled": "Un borne supera el número o la sección de cables que admite."
       },
@@ -2735,6 +2736,7 @@
       "other": "Otro"
     },
     "order": {
+      "row": "Orden de conexión",
       "label": "Orden:",
       "drawing": "Orden del plano",
       "custom": "Orden fijado",
