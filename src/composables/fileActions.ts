@@ -11,6 +11,7 @@ import { i18n } from "../i18n";
 import { ipc, type ExportReport, type KicadImportResult } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { fileNameOf, isDxfPath, isKicadPath, useProjectFileStore } from "../stores/projectFile";
+import { useConversionStore } from "../stores/conversion";
 import { useToastsStore, type ToastAction } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 import { useUnsavedConfirmStore, type UnsavedChoice } from "../stores/unsavedConfirm";
@@ -211,16 +212,9 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
           ui.log(t("dxfWireLayerHintLog", { layers: file.lastDxf.layers.join(", ") }), "warning");
         }
       } else {
-        const { notes } = await file.open(path);
+        const { notes, conversion } = await file.open(path);
         ui.log(t("openLog", { path }));
-        // 印字する番号が変わったなどの知らせは、閉じるまで残す (トーストの行は一覧にも残る)
-        for (const message of notes ?? []) {
-          toasts.push({
-            kind: "warn",
-            title: i18n.global.t("toast.converted"),
-            body: i18n.global.t("toast.body", { name: fileNameOf(path), message }),
-          });
-        }
+        if (conversion) useConversionStore().show(fileNameOf(path), notes ?? [], conversion);
       }
       return true;
     } catch (e) {

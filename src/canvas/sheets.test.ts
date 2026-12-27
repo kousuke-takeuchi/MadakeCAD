@@ -68,6 +68,12 @@ describe("sheet kind (schematic / panel)", () => {
     expect(addSheetCommand(p, "schematic")).toMatchObject({ name: "Sheet3" });
   });
 
+  // ja: 前後に空白のある古い名前も使用中と数える (エンジンと同じ規則)
+  it("counts an old name with spaces around it as used", () => {
+    const p = project(sheet("s1", "Sheet1"), sheet("s2", " Sheet3 "));
+    expect(addSheetCommand(p, "schematic")).toMatchObject({ name: "Sheet4" });
+  });
+
   // ja: 用紙は表示中のシートに合わせる (盤シートだけA4になってしまわない)。
   it("keeps the paper size and orientation of the sheet in front", () => {
     const wide = { ...sheet("s1", "Sheet1"), size: "A2" as const, orientation: "Portrait" as const };

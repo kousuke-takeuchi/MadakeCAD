@@ -37,6 +37,7 @@ import BlockEditorDialog from "./BlockEditorDialog.vue";
 import TitleBar from "./TitleBar.vue";
 import SettingsDialog from "./settings/SettingsDialog.vue";
 import ToastHost from "./ToastHost.vue";
+import ConversionDialog from "./ConversionDialog.vue";
 import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
 import RecoveryDialog from "./RecoveryDialog.vue";
 import BackupRestoreDialog from "./BackupRestoreDialog.vue";
@@ -210,6 +211,7 @@ onBeforeUnmount(() => {
     <BlockEditorDialog />
     <RecoveryDialog />
     <BackupRestoreDialog />
+    <ConversionDialog />
     <UnsavedChangesDialog />
   </div>
 </template>

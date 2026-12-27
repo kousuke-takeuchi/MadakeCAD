@@ -9,6 +9,7 @@ import { i18n } from "../i18n";
 import { useChatStore, type ChatMessage } from "../stores/chat";
 import { useChatAttachmentsStore } from "../stores/chatAttachments";
 import { useUiStore } from "../stores/ui";
+import { isComposingKey } from "./composingKey";
 
 /**
  * 会話の使用量を足し合わせる。
@@ -41,7 +42,7 @@ export function isSendShortcut(
   ev: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "isComposing" | "keyCode">,
 ): boolean {
   if (ev.key !== "Enter") return false;
-  if (ev.isComposing || ev.keyCode === 229) return false;
+  if (isComposingKey(ev)) return false;
   return ev.metaKey || ev.ctrlKey;
 }
 

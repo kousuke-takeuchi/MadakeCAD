@@ -475,6 +475,9 @@ pub struct Patch {
     /// 添え、画面への配信には入れない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// 古い形式のファイルを新しい形式に変換して開いたときの内訳。`notes`と同じく開いた操作の結果だけに添える。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversion: Option<crate::conversion::Conversion>,
     /// 線番の採番が、付いていた番号を変えたか、選んだシートのほかにも書いたときの内訳。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub renumbered: Option<RenumberReport>,
@@ -699,6 +702,7 @@ impl Engine {
         Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: None,
             ops: vec![PatchOp::ProjectReplaced {
                 project: Project::clone(&self.project),
@@ -731,6 +735,7 @@ impl Engine {
             return Ok(Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                conversion: None,
                 renumbered: None,
                 ops,
             });
@@ -745,6 +750,7 @@ impl Engine {
         Ok(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: self.take_renumber_report(),
             ops,
         })
@@ -765,6 +771,7 @@ impl Engine {
             return Ok(Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                conversion: None,
                 renumbered: None,
                 ops: Vec::new(),
             });
@@ -783,6 +790,7 @@ impl Engine {
         Ok(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: self.take_renumber_report(),
             ops,
         })
@@ -868,6 +876,7 @@ impl Engine {
                 patch: Patch {
                     revision: self.revision,
                     notes: Vec::new(),
+                    conversion: None,
                     renumbered: None,
                     ops,
                 },
@@ -885,6 +894,7 @@ impl Engine {
             patch: Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                conversion: None,
                 renumbered: None,
                 ops,
             },
@@ -936,6 +946,7 @@ impl Engine {
         Ok(Some(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: None,
             ops,
         }))
@@ -964,6 +975,7 @@ impl Engine {
         Ok(Some(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            conversion: None,
             renumbered: None,
             ops,
         }))
@@ -1241,6 +1253,7 @@ impl Engine {
                 if self.project.sheet(sheet.id).is_some() {
                     return Err(CoreError::InvalidCommand(format!("sheet already exists: {}", sheet.id)));
                 }
+                sheet.name = crate::sheet_names::checked(&self.project, None, name)?;
                 let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
                 let index = self.project.sheets.len();
                 self.project.sheets.push(sheet.clone());
@@ -1253,6 +1266,10 @@ impl Engine {
                     .iter()
                     .position(|s| s.id == *sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                // 戻す操作は、シートのない図面 (古いファイル) にも戻せる
+                if self.project.sheets.len() == 1 && !self.restoring {
+                    return Err(crate::sheet_names::last_sheet());
+                }
                 let sheet = self.project.sheets.remove(index);
                 let (link_ops, link_inverse) =
                     self.remove_mech_links(&sheet.entities.keys().copied().collect());
@@ -1284,12 +1301,22 @@ impl Engine {
                 ))
             }
             Command::RenameSheet { sheet_id, name } => {
+                if self.project.sheet(*sheet_id).is_none() {
+                    return Err(CoreError::SheetNotFound(*sheet_id));
+                }
+                // undo/redoは以前の名前 (古いファイルの空や重複を含む) をそのまま戻す
+                let name = match self.restoring {
+                    true => name.clone(),
+                    false => crate::sheet_names::checked(&self.project, Some(*sheet_id), name)?,
+                };
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
-                let old = sheet.name.clone();
-                sheet.name = name.clone();
+                if sheet.name == name {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                let old = std::mem::replace(&mut sheet.name, name);
                 let meta = sheet_meta(sheet);
                 Ok((
                     vec![PatchOp::SheetMetaUpdated { sheet: meta }],
@@ -1328,17 +1355,8 @@ impl Engine {
                 let (mut sheet, _) = crate::variants::duplicate_sheet(source, "");
                 sheet.variant_of = None;
                 sheet.name = match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
-                    Some(name) => name.to_string(),
-                    None => {
-                        let mut n = 2u32;
-                        loop {
-                            let candidate = format!("{} ({n})", source.name);
-                            if !self.project.sheets.iter().any(|s| s.name == candidate) {
-                                break candidate;
-                            }
-                            n += 1;
-                        }
-                    }
+                    Some(name) => crate::sheet_names::checked(&self.project, None, name)?,
+                    None => crate::sheet_names::numbered(&self.project, &source.name),
                 };
                 let mut entities: Vec<&mut Entity> = sheet.entities.values_mut().collect();
                 crate::macros::rename_inserted(&self.project, Some(*sheet_id), &mut entities);
@@ -3037,6 +3055,7 @@ fn resolve(cmd: &mut Command) {
 /// 巻き戻しで書き戻した要素と計算ケースの名前の重複を、戻し終えた図面に対して通常の編集と同じく検査する。
 /// 巻き戻しの前から検査に通らなかった要素 (引き出し先を消された注記など) は、そのまま認める。
 fn validate_reverted(before: &Project, after: &Project, ops: &[PatchOp]) -> Result<()> {
+    crate::sheet_names::validate_reverted(before, after)?;
     for op in ops {
         let PatchOp::EntityUpserted { sheet_id, entity } = op else { continue };
         let id = entity.id();
@@ -8008,6 +8027,7 @@ mod tests {
     #[test]
     fn removing_a_sheet_removes_its_mech_links_and_undo_restores_them() {
         let (mut engine, sheet_id) = test_engine();
+        engine.execute(add_sheet_command(None)).unwrap();
         // シートの2本の対応付けを、ほかの対応付けの間に置く
         let (a, b) = (put(&mut engine, sheet_id, sample_wire()), put(&mut engine, sheet_id, sample_wire()));
         let others = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
@@ -8549,7 +8569,7 @@ mod tests {
     fn add_sheet_command(id: Option<SheetId>) -> Command {
         Command::AddSheet {
             id,
-            name: "S2".into(),
+            name: format!("S {}", Uuid::new_v4()),
             size: PaperSize::A3,
             orientation: Orientation::Landscape,
             kind: SheetKind::Schematic,

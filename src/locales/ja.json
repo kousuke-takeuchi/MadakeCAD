@@ -1590,7 +1590,6 @@
     "reportFailed": "帳票を作成できませんでした",
     "newFailed": "新しいプロジェクトを作成できませんでした",
     "imported": "ファイルを読み込みました",
-    "converted": "ファイルを現在の形式に変換しました",
     "importedCounts": "シンボル {symbols} 個、配線 {wires} 本、ラベル {labels} 個を読み込みました。",
     "importedSkipped": "読み込まなかった種類が {count} 件あります: {items}",
     "importedWarnings": "注意: {items}",
@@ -1755,10 +1754,6 @@
     "landscape": "横",
     "sheet": "シート",
     "entities": "要素数"
-  },
-  "fileTabs": {
-    "lastSheetLog": "最後のシートは削除できません",
-    "deleteConfirm": "このシートを削除しますか。(Cmd+Zで元に戻せます)"
   },
   "properties": {
     "title": "プロパティ",
@@ -2377,5 +2372,53 @@
     "browsePrompt": "3Dモデルのファイルのパスを入力してください",
     "savedLog": "{partNo} の3Dモデルを保存しました",
     "saveFailed": "3Dモデルを保存できませんでした。{error}"
+  },
+  "sheetOps": {
+    "open": "開く",
+    "rename": "名前の変更",
+    "duplicate": "複製",
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動",
+    "moveLeft": "左へ移動",
+    "moveRight": "右へ移動",
+    "add": "シートを追加",
+    "delete": "削除",
+    "nameLabel": "シート名",
+    "nameRequired": "シート名を入力してください。",
+    "nameTaken": "同じ名前のシートがあります。",
+    "lastSheet": "最後のシートは削除できません。",
+    "deleteTitle": "シートの削除",
+    "deleteMessage": "シート「{name}」を削除します。",
+    "deleteCounts": "部品 {parts} 個と配線 {wires} 本が含まれています。",
+    "deleteUndo": "削除後も「元に戻す」で戻せます。",
+    "cancel": "キャンセル",
+    "close": "閉じる",
+    "duplicatedTitle": "「{name}」を追加しました。",
+    "duplicatedRefs": "部品 {count} 個に新しい参照記号を付けました。",
+    "duplicatedUnnumbered": "線番は未採番です。",
+    "numberWires": "線番を採番...",
+    "failed": "シートを変更できませんでした"
+  },
+  "conversion": {
+    "title": "新しい形式への変換",
+    "intro": "「{name}」は旧形式のファイルです。新しい形式に変換して開きました。",
+    "kind": {
+      "needs_check": "要確認",
+      "changed": "変更"
+    },
+    "count": {
+      "needs_check": "要確認 {count} 件",
+      "changed": "変更 {count} 件"
+    },
+    "separator": "、",
+    "unchanged": "保存するまで、元のファイルは変わりません。",
+    "kept": "最初の保存で、元のファイルを「{name}」に残します。",
+    "later": "この一覧は、後から「メッセージの一覧」で確認できます。",
+    "copy": "一覧をコピー",
+    "ok": "OK",
+    "close": "閉じる",
+    "toastTitle": "新しい形式に変換して開きました。",
+    "toastBody": "保存すると、新しい形式で保存します。",
+    "log": "「{name}」を新しい形式に変換して開きました ({summary})。"
   }
 }

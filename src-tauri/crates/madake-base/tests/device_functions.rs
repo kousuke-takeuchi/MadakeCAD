@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use madake_base::device::DEVICE_FUNCTION_FORMAT;
+use madake_base::conversion::NoteKind;
 use madake_base::io::{load_project, load_project_with_notes, save_project};
 use madake_base::macros::{insert_macro, save_macro, MacroMeta};
 use madake_base::model::{Entity, Project, SymbolInstance};
@@ -80,8 +81,8 @@ fn a_drawing_of_the_previous_format_gets_the_numbers_of_its_contact_table() {
     assert_eq!((rows[0][1].as_str(), rows[0][2].as_str()), ("K1:12", "K1:23"));
 }
 
-/// The user is told which relays print other numbers after opening the drawing, and only once.
-/// 開いたことで印字する番号が変わったリレーを知らせます。知らせは変換した1回だけです。
+/// The user is told to check the relays that print other numbers after opening the drawing, and only once.
+/// 開いたことで印字する番号が変わったリレーを、要確認の項目として知らせます。知らせは変換した1回だけです。
 #[test]
 fn opening_an_old_drawing_tells_which_numbers_changed() {
     let loaded = load_project_with_notes(&fixture()).unwrap();
@@ -91,6 +92,9 @@ fn opening_an_old_drawing_tells_which_numbers_changed() {
     assert!(notes[0].contains("K1, K3") && !notes[0].contains("K2"), "{}", notes[0]);
     assert!(notes[0].contains("K1:1") && notes[0].contains("K1:11"), "{}", notes[0]);
     assert!(notes[1].contains("K3") && !notes[1].contains("K1"), "{}", notes[1]);
+    let kinds: Vec<NoteKind> =
+        loaded.migration_notes.iter().filter(|n| n.step == DEVICE_FUNCTION_FORMAT).map(|n| n.kind).collect();
+    assert_eq!(kinds, [NoteKind::NeedsCheck, NoteKind::NeedsCheck]);
     let dir = TempDir::new("notes");
     let path = dir.0.join("a.mdkproj");
     save_project(&path, &loaded.project).unwrap();

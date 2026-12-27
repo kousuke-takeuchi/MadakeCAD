@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 import { ipc, type Patch, type Project } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useProjectFileStore, type RecentStorage } from "../stores/projectFile";
+import { useConversionStore } from "../stores/conversion";
 import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 import { useMessagesStore } from "../stores/messages";
@@ -316,16 +317,34 @@ describe("file menu: 新規と開く", () => {
     expect(cancel.pickOpen).not.toHaveBeenCalled();
   });
 
-  // ja: 古い形式の図面を開いて端子番号が変わったときは、閉じるまで残る警告で知らせ、メッセージの一覧にも残す
-  it("tells what the conversion of an older drawing changed, in a warning that stays until it is closed", async () => {
-    vi.mocked(ipc.loadProject).mockResolvedValueOnce({ ...replaced(20, "old"), notes: ["K1 changed", "K3 has no number"] });
+  // ja: 古い形式の図面を開くと、変換の一覧を表示し、同じ内容をメッセージの一覧にも残す
+  it("shows the conversion list after opening an older drawing and keeps it in the message list", async () => {
+    vi.mocked(ipc.loadProject).mockResolvedValueOnce({
+      ...replaced(20, "old"),
+      notes: ["K3 moved", "K1 has no number"],
+      conversion: { note_kinds: ["changed", "needs_check"], kept_copy: "old.v36.mdkproj.bak" },
+    });
     expect(await useFileActions(fakeDialogs({})).openRecent("/work/old.mdkproj")).toBe(true);
-    const toasts = useToastsStore().items;
-    expect(toasts.map((x) => [x.kind, x.title, x.body])).toEqual([
-      ["warn", "File converted to the current format", "old.mdkproj: K1 changed"],
-      ["warn", "File converted to the current format", "old.mdkproj: K3 has no number"],
+    const shown = useConversionStore();
+    expect(shown.fileName).toBe("old.mdkproj");
+    expect(shown.keptCopy).toBe("old.v36.mdkproj.bak");
+    expect(shown.items.map((x) => x.message)).toEqual(["K1 has no number", "K3 moved"]);
+    // 一覧は新しい順に表示するので、要確認が変更より上になる
+    const rows = useMessagesStore().rows.map((m) => [m.severity, m.text]);
+    expect(rows.findIndex(([, text]) => text === "K1 has no number")).toBeLessThan(rows.findIndex(([, text]) => text === "K3 moved"));
+    expect(rows).toContainEqual(["warning", "K1 has no number"]);
+    expect(rows).toContainEqual(["info", "K3 moved"]);
+    expect(useToastsStore().items).toEqual([]);
+  });
+
+  // ja: 変換して一覧に表示する項目がないときは、ダイアログを出さず、情報の通知だけを表示する
+  it("only shows a notice when the conversion has nothing to list", async () => {
+    vi.mocked(ipc.loadProject).mockResolvedValueOnce({ ...replaced(20, "old"), conversion: { note_kinds: [] } });
+    expect(await useFileActions(fakeDialogs({})).openRecent("/work/old.mdkproj")).toBe(true);
+    expect(useConversionStore().fileName).toBeNull();
+    expect(useToastsStore().items.map((x) => [x.kind, x.title, x.body])).toEqual([
+      ["info", "The file was converted to the new format.", "Saving writes it in the new format."],
     ]);
-    expect(useMessagesStore().items.map((m) => m.text).join("\n")).toContain("K1 changed");
   });
 
   // ja: 最近使ったファイルはダイアログ無しで開く

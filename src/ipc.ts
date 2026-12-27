@@ -712,11 +712,22 @@ export type PatchOp =
   | { op: "device_upserted"; device: Device }
   | { op: "device_removed"; id: string };
 
+export type NoteKind = "needs_check" | "changed";
+
+export interface Conversion {
+  /** `Patch.notes`の各行の種類 (同じ順)。 */
+  note_kinds: NoteKind[];
+  /** 最初の保存で古いファイルを残す名前 (写しを作らないときは無い)。 */
+  kept_copy?: string;
+}
+
 export interface Patch {
   revision: number;
   ops: PatchOp[];
   /** 古い形式のファイルを開いたときの、変換の知らせ。 */
   notes?: string[];
+  /** 古い形式のファイルを変換して開いたときの内訳。 */
+  conversion?: Conversion;
   /** 線番の採番が変えた既存の線番と、選んだシートのほかに番号を書いたシートの名前。 */
   renumbered?: { changed: { old: string; new: string }[]; other_sheets: string[] };
 }

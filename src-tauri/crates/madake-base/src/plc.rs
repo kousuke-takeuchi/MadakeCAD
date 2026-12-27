@@ -918,7 +918,7 @@ pub fn generate_plc_sheet(
                 String::new()
             };
             let mut sheet = Sheet::new(
-                &format!("PLC {module_ref}{suffix}"),
+                &crate::sheet_names::free(engine.project(), &format!("PLC {module_ref}{suffix}")),
                 PaperSize::A3,
                 Orientation::Landscape,
             );
@@ -1467,6 +1467,20 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    /// Making the I/O sheet of the same module again gives the new sheet a free name, so no two sheets share a name.
+    /// 同じモジュールのI/O図面をもう一度作ると、新しいシートには使われていない名前が付き、シート名は重複しない。
+    #[test]
+    fn a_second_io_sheet_of_a_module_gets_a_free_name() {
+        let (project, _) = project_with_module(4);
+        let mut engine = Engine::new(project);
+        for _ in 0..2 {
+            let spec = spec(4, PlcIoKind::Di, "X", PlcAddressStyle::Mitsubishi);
+            generate_plc_sheet(&mut engine, "PLC1", &spec, &PlcSheetOptions::default(), EditOrigin::User).unwrap();
+        }
+        let names: Vec<&str> = engine.project().sheets.iter().rev().take(2).map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["PLC PLC1 (2)", "PLC PLC1"]);
     }
 
     /// Wiring a field device onto a generated rung makes that device the target of the matching point in the assignment table.

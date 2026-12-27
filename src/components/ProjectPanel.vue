@@ -5,16 +5,23 @@ import {
 } from "lucide-vue-next";
 import { useAddSheet } from "../composables/addSheet";
 import { useFileActions } from "../composables/fileActions";
+import { useSheetDrag } from "../composables/sheetDrag";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDocumentStore } from "../stores/document";
+import { useSheetOpsStore } from "../stores/sheetOps";
+import SheetNameInput from "./SheetNameInput.vue";
 import { sheetTreeRows } from "./sheetLabel";
 
 const store = useDocumentStore();
 const files = useFileActions();
 const { t } = useI18n();
 const addSheet = useAddSheet();
+const ops = useSheetOpsStore();
+const drag = useSheetDrag("tree");
 const rows = computed(() => sheetTreeRows(store.project?.sheets ?? []));
+
+const renaming = (id: string) => ops.renaming?.where === "tree" && ops.renaming.id === id;
 
 const toolButtons = computed(() => [
   { icon: FolderPlus, title: t("projectPanel.addSheet"), action: () => addSheet("schematic") },
@@ -38,21 +45,33 @@ const toolButtons = computed(() => [
         <Folder :size="13" class="folder" />
         <span class="project-name">{{ store.project?.name ?? t("projectPanel.untitled") }}</span>
       </div>
-      <button
-        v-for="s in rows"
-        :key="s.id"
-        class="row"
-        :class="{ active: s.id === store.activeSheet?.id }"
-        @click="store.activeSheetId = s.id"
-      >
-        <span class="no">{{ s.no }}</span>
-        <component
-          :is="s.panel ? LayoutPanelTop : File"
-          :size="12"
-          :class="s.id === store.activeSheet?.id ? 'file-active' : 'muted'"
-        />
-        {{ s.label }}
-      </button>
+      <div class="sheet-rows">
+        <template v-for="(s, i) in rows" :key="s.id">
+          <div v-if="ops.drag?.where === 'tree' && ops.drag.gap === i" class="drop-line" />
+          <component
+            :is="renaming(s.id) ? 'div' : 'button'"
+            class="row"
+            data-sheet
+            :class="{ active: s.id === store.activeSheet?.id, dragging: ops.drag?.id === s.id }"
+            :title="renaming(s.id) ? undefined : s.label"
+            @click="store.activeSheetId = s.id"
+            @pointerdown="!renaming(s.id) && drag.start($event, s.id)"
+            @contextmenu.prevent="ops.openMenu(s.id, 'tree', $event.clientX, $event.clientY)"
+          >
+            <span class="no">{{ s.no }}</span>
+            <component
+              :is="s.panel ? LayoutPanelTop : File"
+              :size="12"
+              class="kind-icon"
+              :class="s.id === store.activeSheet?.id ? 'file-active' : 'muted'"
+            />
+            <SheetNameInput v-if="renaming(s.id)" />
+            <span v-else class="name">{{ s.label }}</span>
+          </component>
+          <div v-if="renaming(s.id) && ops.renameError" class="name-error" role="alert">{{ ops.renameError }}</div>
+        </template>
+        <div v-if="ops.drag?.where === 'tree' && ops.drag.gap === rows.length" class="drop-line" />
+      </div>
     </div>
     <div class="spacer" />
     <div class="detail-head">{{ t("projectPanel.detail") }}</div>
@@ -148,6 +167,11 @@ const toolButtons = computed(() => [
   font-size: 10px;
   color: var(--ui-muted);
 }
+.kind-icon { flex: none; }
+.name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.name-error { padding: 2px 9px 4px 46px; font-size: 10px; color: var(--err-fg); }
+.drop-line { height: 2px; margin: 0 9px 0 28px; background: var(--acad-blue); }
+.row.dragging { opacity: 0.6; }
 .row:hover { background: var(--hover-bg); }
 .row.active { background: var(--sel-blue); }
 .spacer { flex: 1; }

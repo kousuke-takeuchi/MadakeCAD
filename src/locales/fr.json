@@ -1590,7 +1590,6 @@
     "reportFailed": "Impossible de créer le rapport",
     "newFailed": "Impossible de créer le nouveau projet",
     "imported": "Fichier importé",
-    "converted": "Fichier converti au format actuel",
     "importedCounts": "{symbols} symboles, {wires} fils et {labels} étiquettes importés.",
     "importedSkipped": "{count} types n'ont pas été importés : {items}",
     "importedWarnings": "Remarque : {items}",
@@ -1755,10 +1754,6 @@
     "landscape": "paysage",
     "sheet": "Feuille",
     "entities": "Entités"
-  },
-  "fileTabs": {
-    "lastSheetLog": "La dernière feuille ne peut pas être supprimée",
-    "deleteConfirm": "Supprimer cette feuille ? (annuler la restaure)"
   },
   "properties": {
     "title": "Propriétés",
@@ -2377,5 +2372,53 @@
     "browsePrompt": "Saisissez le chemin du fichier du modèle 3D",
     "savedLog": "Modèle 3D de {partNo} enregistré",
     "saveFailed": "Impossible d'enregistrer le modèle 3D. {error}"
+  },
+  "sheetOps": {
+    "open": "Ouvrir",
+    "rename": "Renommer",
+    "duplicate": "Dupliquer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "moveLeft": "Déplacer à gauche",
+    "moveRight": "Déplacer à droite",
+    "add": "Ajouter une feuille",
+    "delete": "Supprimer",
+    "nameLabel": "Nom de la feuille",
+    "nameRequired": "Saisissez un nom de feuille.",
+    "nameTaken": "Une feuille porte déjà ce nom.",
+    "lastSheet": "La dernière feuille ne peut pas être supprimée.",
+    "deleteTitle": "Supprimer la feuille",
+    "deleteMessage": "La feuille « {name} » sera supprimée.",
+    "deleteCounts": "Elle contient {parts} composant(s) et {wires} fil(s). ",
+    "deleteUndo": "La commande Annuler la rétablit.",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "duplicatedTitle": "« {name} » a été ajoutée.",
+    "duplicatedRefs": "{count} composant(s) ont reçu de nouveaux repères. ",
+    "duplicatedUnnumbered": "Les fils ne sont pas numérotés.",
+    "numberWires": "Numéroter les fils...",
+    "failed": "La feuille n'a pas pu être modifiée"
+  },
+  "conversion": {
+    "title": "Conversion vers le nouveau format",
+    "intro": "« {name} » est dans un ancien format. Il a été converti au nouveau format et ouvert.",
+    "kind": {
+      "needs_check": "À vérifier",
+      "changed": "Modifié"
+    },
+    "count": {
+      "needs_check": "{count} à vérifier",
+      "changed": "{count} modification(s)"
+    },
+    "separator": ", ",
+    "unchanged": "Le fichier ne change pas avant l'enregistrement. ",
+    "kept": "Au premier enregistrement, le fichier d'origine est conservé sous « {name} ».",
+    "later": "Vous pouvez consulter cette liste plus tard dans la liste des messages.",
+    "copy": "Copier la liste",
+    "ok": "OK",
+    "close": "Fermer",
+    "toastTitle": "Le fichier a été converti au nouveau format.",
+    "toastBody": "L'enregistrement utilise le nouveau format.",
+    "log": "« {name} » a été converti au nouveau format et ouvert ({summary})."
   }
 }

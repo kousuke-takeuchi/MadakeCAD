@@ -1590,7 +1590,6 @@
     "reportFailed": "Die Auswertung konnte nicht erstellt werden",
     "newFailed": "Das neue Projekt konnte nicht erstellt werden",
     "imported": "Datei importiert",
-    "converted": "Datei in das aktuelle Format konvertiert",
     "importedCounts": "{symbols} Symbole, {wires} Leitungen und {labels} Beschriftungen importiert.",
     "importedSkipped": "{count} Arten wurden nicht importiert: {items}",
     "importedWarnings": "Hinweis: {items}",
@@ -1755,10 +1754,6 @@
     "landscape": "Querformat",
     "sheet": "Blatt",
     "entities": "Elemente"
-  },
-  "fileTabs": {
-    "lastSheetLog": "Das letzte Blatt kann nicht gelöscht werden",
-    "deleteConfirm": "Dieses Blatt löschen? (Rückgängig stellt es wieder her)"
   },
   "properties": {
     "title": "Eigenschaften",
@@ -2377,5 +2372,53 @@
     "browsePrompt": "Pfad der 3D-Modelldatei eingeben",
     "savedLog": "3D-Modell von {partNo} gespeichert",
     "saveFailed": "Das 3D-Modell konnte nicht gespeichert werden. {error}"
+  },
+  "sheetOps": {
+    "open": "Öffnen",
+    "rename": "Umbenennen",
+    "duplicate": "Duplizieren",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten",
+    "moveLeft": "Nach links",
+    "moveRight": "Nach rechts",
+    "add": "Blatt hinzufügen",
+    "delete": "Löschen",
+    "nameLabel": "Blattname",
+    "nameRequired": "Geben Sie einen Blattnamen ein.",
+    "nameTaken": "Ein Blatt mit diesem Namen ist bereits vorhanden.",
+    "lastSheet": "Das letzte Blatt kann nicht gelöscht werden.",
+    "deleteTitle": "Blatt löschen",
+    "deleteMessage": "Das Blatt „{name}“ wird gelöscht.",
+    "deleteCounts": "Es enthält {parts} Bauteil(e) und {wires} Leitung(en). ",
+    "deleteUndo": "Mit „Rückgängig“ lässt es sich wiederherstellen.",
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "duplicatedTitle": "„{name}“ wurde hinzugefügt.",
+    "duplicatedRefs": "{count} Bauteil(e) haben neue Betriebsmittelkennzeichen erhalten. ",
+    "duplicatedUnnumbered": "Die Leitungsnummern sind nicht vergeben.",
+    "numberWires": "Leitungen nummerieren...",
+    "failed": "Das Blatt konnte nicht geändert werden"
+  },
+  "conversion": {
+    "title": "Umwandlung in das neue Format",
+    "intro": "„{name}“ liegt in einem alten Format vor. Die Datei wurde in das neue Format umgewandelt und geöffnet.",
+    "kind": {
+      "needs_check": "Prüfen",
+      "changed": "Geändert"
+    },
+    "count": {
+      "needs_check": "{count} zu prüfen",
+      "changed": "{count} geändert"
+    },
+    "separator": ", ",
+    "unchanged": "Bis zum Speichern bleibt die Datei unverändert. ",
+    "kept": "Beim ersten Speichern bleibt die ursprüngliche Datei als „{name}“ erhalten.",
+    "later": "Diese Liste finden Sie später in der Meldungsliste.",
+    "copy": "Liste kopieren",
+    "ok": "OK",
+    "close": "Schließen",
+    "toastTitle": "Die Datei wurde in das neue Format umgewandelt.",
+    "toastBody": "Beim Speichern wird das neue Format verwendet.",
+    "log": "„{name}“ wurde in das neue Format umgewandelt und geöffnet ({summary})."
   }
 }

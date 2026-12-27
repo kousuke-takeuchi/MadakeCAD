@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6094 specification clauses** across 6 areas.
+**6140 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -673,6 +673,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Saving through a link keeps the copy of the old version next to the real file, and the link stays a link. <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - A version 19 project file opens in this build and becomes the current version, with no revision or title block data lost. <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - A project saved to .mdkproj and loaded back is identical, including all entities. <sub>`project_file_roundtrip`</sub>
+- The name shown for the copy of the old file is the name the first save really creates, also when an older copy already has the usual name. <sub>`the_planned_copy_name_is_the_one_the_first_save_creates`</sub>
+- No copy of the old file is announced when the conversion keeps the meaning, so no copy will be made. <sub>`no_copy_is_planned_for_a_conversion_that_keeps_the_meaning`</sub>
+- Wire numbers that start printing on unnumbered wires of other sheets are reported as a change, with nothing for the user to enter. <sub>`borrowed_wire_numbers_are_reported_as_a_change`</sub>
 - Saving over an existing file keeps the previous content next to it as a .bak file. <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
 - Saving in two steps (make the file text first, write it later) writes the same file as a normal save and keeps the previous content as a .bak file. <sub>`saving_prepared_text_writes_the_same_file_as_a_normal_save`</sub>
 - The text made for a two-step save is a snapshot: edits made after it was taken are not in the saved file. <sub>`prepared_text_does_not_follow_later_edits`</sub>
@@ -1102,6 +1105,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Each point of the assignment table picks up the connected device and the wire number from the drawing. <sub>`each_point_picks_up_its_target_and_wire_number_from_the_drawing`</sub>
 - The modules placed on the drawing are listed with their point count and I/O kind, so the editor can offer them for selection. <sub>`placed_modules_are_listed_with_their_point_count_and_kind`</sub>
 - Generating an I/O drawing adds one new sheet whose ladder has one rung per point of the module. <sub>`generating_an_io_drawing_makes_one_rung_per_point`</sub>
+- Making the I/O sheet of the same module again gives the new sheet a free name, so no two sheets share a name. <sub>`a_second_io_sheet_of_a_module_gets_a_free_name`</sub>
 - Wiring a field device onto a generated rung makes that device the target of the matching point in the assignment table. <sub>`a_device_wired_onto_a_generated_rung_becomes_that_points_target`</sub>
 - Rungs sit at the requested vertical spacing, and the requested number of leading rung positions is left empty. <sub>`rungs_follow_the_requested_spacing_and_leading_skip`</sub>
 - The whole generated page is a single edit, so one undo removes the sheet and everything on it. <sub>`a_generated_io_page_is_undone_in_one_step`</sub>
@@ -1436,6 +1440,21 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Shapes are left out of the tidy metrics, so drawing an annotation off the grid never counts against the drawing. <sub>`shapes_are_left_out_of_the_tidy_metrics`</sub>
 - Listing the shapes of a sheet returns only shapes, never wires, notes or harness boundaries. <sub>`only_shapes_are_listed`</sub>
 - A line or polyline with an arrow at its end gets a triangle whose tip is the last point and which points along the last segment; its length is 2 mm plus twice the stroke width. Without the switch, and on rectangles and circles, there is no arrow. <sub>`an_arrow_sits_at_the_end_of_a_line`</sub>
+
+### sheet_names
+
+- A new sheet name is saved without the spaces before and after it. <sub>`spaces_around_a_sheet_name_are_removed`</sub>
+- An empty name, or one made of spaces only, is refused and nothing changes. <sub>`an_empty_sheet_name_is_refused`</sub>
+- A name that another sheet already has is refused, also when it only differs in surrounding spaces. <sub>`a_sheet_name_in_use_is_refused`</sub>
+- Giving a sheet the name it already has changes nothing and adds nothing to undo. <sub>`renaming_to_the_same_name_is_not_an_edit`</sub>
+- Sheets of an old file that share a name can be renamed, and undo brings the shared name back. <sub>`duplicate_names_of_an_old_file_stay_editable`</sub>
+- A name given to a duplicated sheet follows the same rule as renaming. <sub>`a_duplicate_cannot_take_a_name_in_use`</sub>
+- A new sheet follows the same rule as renaming: spaces around the name are removed, and an empty name or one in use is refused. <sub>`an_added_sheet_follows_the_name_rule`</sub>
+- The last sheet cannot be removed, and a batch that would leave no sheet changes nothing. <sub>`the_last_sheet_cannot_be_removed`</sub>
+- A sheet added to a file that has no sheet can still be taken back with undo. <sub>`adding_the_first_sheet_can_be_undone`</sub>
+- Taking back the agent's edits is refused when it would leave no sheet, and the drawing stays as it is. <sub>`a_revert_that_would_leave_no_sheet_is_refused`</sub>
+- Taking back the agent's rename is refused when another sheet has taken the old name since. <sub>`a_revert_that_would_repeat_a_sheet_name_is_refused`</sub>
+- The automatic name of a copy skips a number that an old file uses with spaces around it. <sub>`the_automatic_name_of_a_copy_is_free_when_spaces_are_ignored`</sub>
 
 ### DC simulation
 
@@ -4657,6 +4676,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - adds a schematic sheet when the schematic kind is chosen <sub>`sheet kind (schematic / panel)`</sub>
 - numbers the new sheet within its own kind <sub>`sheet kind (schematic / panel)`</sub>
 - skips a number that another sheet already uses <sub>`sheet kind (schematic / panel)`</sub>
+- counts an old name with spaces around it as used <sub>`sheet kind (schematic / panel)`</sub>
 - keeps the paper size and orientation of the sheet in front <sub>`sheet kind (schematic / panel)`</sub>
 - treats a sheet with no kind as a schematic sheet <sub>`sheet kind (schematic / panel)`</sub>
 - labels the sheet kind shown next to the drawing tabs <sub>`sheet kind (schematic / panel)`</sub>
@@ -5111,6 +5131,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows how many conversations a delete-all removes <sub>`chat delete confirmation`</sub>
 - says which conversations a delete-all keeps <sub>`chat delete confirmation`</sub>
 
+### conversionDialog
+
+- counts the notes, lists what needs checking first and names the kept copy <sub>`conversion dialog`</sub>
+- shows only the change count and no copy sentence when no copy is made <sub>`conversion dialog`</sub>
+- copies one line per note with its kind <sub>`conversion dialog`</sub>
+- is gone once closed <sub>`conversion dialog`</sub>
+
 ### deadControls
 
 - shows only add sheet and open in the project manager toolbar <sub>`controls without a function`</sub>
@@ -5400,6 +5427,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - numbers the sheets from one in their order <sub>`project tree rows`</sub>
 - marks panel layout sheets so that they get their own icon <sub>`project tree rows`</sub>
 
+### sheetMenu
+
+- lists the tree entries and disables move up on the first sheet <sub>`sheet context menu`</sub>
+- lists left and right on a tab and disables right on the last one <sub>`sheet context menu`</sub>
+- disables moving and deleting the only sheet and says why <sub>`sheet context menu`</sub>
+- names the sheet and counts its parts and wires <sub>`sheet delete dialog`</sub>
+- shows no counts for an empty sheet <sub>`sheet delete dialog`</sub>
+
 ### solveBand
 
 - shows the run time as MM-DD HH:mm in local time <sub>`run time on the status band`</sub>
@@ -5556,7 +5591,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lists an import as one summary row plus one warning row per kind of problem <sub>`file menu: 新規と開く`</sub>
 - choosing a .dxf imports it as a DXF drawing and logs the counts and warnings <sub>`file menu: 新規と開く`</sub>
 - the import buttons open the dialog with that format's filter only and confirm unsaved changes first <sub>`file menu: 新規と開く`</sub>
-- tells what the conversion of an older drawing changed, in a warning that stays until it is closed <sub>`file menu: 新規と開く`</sub>
+- shows the conversion list after opening an older drawing and keeps it in the message list <sub>`file menu: 新規と開く`</sub>
+- only shows a notice when the conversion has nothing to list <sub>`file menu: 新規と開く`</sub>
 - a recent file opens without a dialog <sub>`file menu: 新規と開く`</sub>
 - a recent file that no longer exists is dropped from the list with the reason logged <sub>`file menu: 新規と開く`</sub>
 - a recent file that failed for a temporary reason stays in the list <sub>`file menu: 新規と開く`</sub>
@@ -5665,6 +5701,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows the findings again when the same severity is toggled twice <sub>`severity filter`</sub>
 - clears the filter when a new run produces results <sub>`severity filter`</sub>
 - hides only the unjudged findings when not evaluated is filtered out <sub>`severity filter`</sub>
+
+### sheetDrag
+
+- moves the sheet to the marked position when released <sub>`dragging a sheet`</sub>
+- moves nothing after Esc <sub>`dragging a sheet`</sub>
+- treats a movement under 4 px as a click <sub>`dragging a sheet`</sub>
+- cancels when the button was released outside the window <sub>`dragging a sheet`</sub>
 
 ### terminalCheck
 
@@ -6231,6 +6274,24 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - recognises the codes that mean a check could not be judged <sub>`finding severity`</sub>
 - shows an unjudged finding as not evaluated whatever its severity <sub>`finding severity`</sub>
 - counts errors, warnings, info and not evaluated without counting a finding twice <sub>`finding severity`</sub>
+
+### sheetOps
+
+- renames with the spaces around the name removed <sub>`renaming a sheet`</sub>
+- keeps the field open for an empty name and a name in use <sub>`renaming a sheet`</sub>
+- goes back to the old name when the field is left with an error <sub>`renaming a sheet`</sub>
+- does nothing when the name is unchanged <sub>`renaming a sheet`</sub>
+- does not undo a rename made by another client when the field is left untouched <sub>`renaming a sheet`</sub>
+- does not switch the sheet in view when renaming starts <sub>`renaming a sheet`</sub>
+- commits with Enter and cancels with Esc, but not while Japanese text is being composed <sub>`renaming a sheet`</sub>
+- closes the rename field, the menu and the delete dialog of a sheet that is gone <sub>`sheets changed by another client`</sub>
+- drops the outdated drag position but keeps the rename of a sheet that is still there <sub>`sheets changed by another client`</sub>
+- moves by one and stops at both ends <sub>`moving a sheet`</sub>
+- turns a drop position into the order after the move <sub>`moving a sheet`</sub>
+- opens the copy and reports the new references (not the parts that keep theirs) and the unnumbered wires <sub>`duplicating a sheet`</sub>
+- says only that the sheet was added for an empty sheet <sub>`duplicating a sheet`</sub>
+- asks before deleting and deletes when confirmed <sub>`deleting a sheet`</sub>
+- refuses to delete the last sheet <sub>`deleting a sheet`</sub>
 
 ### sheetPaper
 

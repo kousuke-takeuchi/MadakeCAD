@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6094仕様項目**。
+全6領域・**6140仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -673,6 +673,9 @@
 - リンクを通して保存すると、古い版の写しは実体のファイルの隣に残り、リンクはリンクのまま残る。 <sub>`a_versioned_backup_through_a_link_is_kept_next_to_the_real_file`</sub>
 - 形式19のプロジェクトファイルはこのビルドで開け、現行の形式になる。改訂や表題欄のデータは失われない。 <sub>`a_version_19_project_migrates_to_the_current_version`</sub>
 - .mdkprojへ保存して読み直したプロジェクトは、全エンティティを含めて同一である。 <sub>`project_file_roundtrip`</sub>
+- 画面に表示する古いファイルの写しの名前は、最初の保存で実際に作る名前と同じになる。同じ名前の写しがある場合も同じ。 <sub>`the_planned_copy_name_is_the_one_the_first_save_creates`</sub>
+- 意味の変わらない変換では写しを作らないので、写しの名前も表示しない。 <sub>`no_copy_is_planned_for_a_conversion_that_keeps_the_meaning`</sub>
+- ほかのシートの線番を線番の無い配線にも印字するようになったことは、「変更」の知らせになる。 <sub>`borrowed_wire_numbers_are_reported_as_a_change`</sub>
 - 既にあるファイルへ保存すると、1つ前の内容が隣に .bak ファイルとして残る。 <sub>`saving_over_a_file_keeps_the_previous_content_as_a_backup`</sub>
 - 2段階の保存 (先にファイルの文字列を作り、後で書き込む) は通常の保存と同じファイルを書き、1つ前の内容を .bak ファイルとして残す。 <sub>`saving_prepared_text_writes_the_same_file_as_a_normal_save`</sub>
 - 2段階の保存で作った文字列はその時点の写しで、作った後の編集は保存したファイルに入らない。 <sub>`prepared_text_does_not_follow_later_edits`</sub>
@@ -1102,6 +1105,7 @@
 - 割付表の各点は、図面の結線から接続先の機器と線番を拾ってくる。 <sub>`each_point_picks_up_its_target_and_wire_number_from_the_drawing`</sub>
 - 図面に置かれたPLCモジュールは点数と入出力の種別つきで一覧でき、エディタの選択肢にできる。 <sub>`placed_modules_are_listed_with_their_point_count_and_kind`</sub>
 - I/O図面の生成はシートを1枚増やし、そのラダーにはモジュールの点数ぶんのラングが並ぶ。 <sub>`generating_an_io_drawing_makes_one_rung_per_point`</sub>
+- 同じモジュールのI/O図面をもう一度作ると、新しいシートには使われていない名前が付き、シート名は重複しない。 <sub>`a_second_io_sheet_of_a_module_gets_a_free_name`</sub>
 - 生成したラングへ現場機器を結線すると、その機器が割付表の対応する点の接続先になる。 <sub>`a_device_wired_onto_a_generated_rung_becomes_that_points_target`</sub>
 - ラングは指定したラング間隔で並び、先頭の指定本数ぶんの位置は空けられる。 <sub>`rungs_follow_the_requested_spacing_and_leading_skip`</sub>
 - 生成したページ全体が1回の編集なので、undo一発でシートごと消える。 <sub>`a_generated_io_page_is_undone_in_one_step`</sub>
@@ -1436,6 +1440,21 @@
 - 図形は整頓メトリクスの対象外なので、注記の枠をグリッドから外して描いても図面の点数は下がらない。 <sub>`shapes_are_left_out_of_the_tidy_metrics`</sub>
 - シートの図形を数えると図形だけが返り、配線・注記・ハーネス境界は混ざらない。 <sub>`only_shapes_are_listed`</sub>
 - 終点に矢印を付けた線・折れ線には三角が付く。先端は最後の点で、最後の区間の向きを向く。長さは2mm+線幅の2倍。指定が無いとき、矩形や円には矢印は付かない。 <sub>`an_arrow_sits_at_the_end_of_a_line`</sub>
+
+### sheet_names
+
+- シート名は、前後の空白を取り除いて登録される。 <sub>`spaces_around_a_sheet_name_are_removed`</sub>
+- 空の名前と空白だけの名前は断り、何も変わらない。 <sub>`an_empty_sheet_name_is_refused`</sub>
+- ほかのシートが使っている名前は、前後の空白が違うだけでも断る。 <sub>`a_sheet_name_in_use_is_refused`</sub>
+- 今と同じ名前への変更は何も変えず、元に戻す操作も増えない。 <sub>`renaming_to_the_same_name_is_not_an_edit`</sub>
+- 同じ名前のシートがある古いファイルでも名前を変更でき、元に戻すと元の名前に戻る。 <sub>`duplicate_names_of_an_old_file_stay_editable`</sub>
+- 複製で指定する名前も、名前の変更と同じ規則で確認する。 <sub>`a_duplicate_cannot_take_a_name_in_use`</sub>
+- 追加するシートの名前も、名前の変更と同じ規則に従う。前後の空白は取り除き、空の名前と使用中の名前は断る。 <sub>`an_added_sheet_follows_the_name_rule`</sub>
+- 最後の1枚のシートは削除できない。シートがなくなる一括編集は、何も変えずに断る。 <sub>`the_last_sheet_cannot_be_removed`</sub>
+- シートが1枚もない古いファイルに追加したシートも、元に戻す操作で取り消せる。 <sub>`adding_the_first_sheet_can_be_undone`</sub>
+- エージェントの編集の巻き戻しでシートがなくなる場合は断り、図面は変わらない。 <sub>`a_revert_that_would_leave_no_sheet_is_refused`</sub>
+- エージェントによる名前の変更の巻き戻しは、元の名前を別のシートが使っている場合は断る。 <sub>`a_revert_that_would_repeat_a_sheet_name_is_refused`</sub>
+- 複製の自動の名前は、古いファイルで前後に空白のある名前も使用中と数えて、空いている番号にする。 <sub>`the_automatic_name_of_a_copy_is_free_when_spaces_are_ignored`</sub>
 
 ### DCシミュレーション
 
@@ -4657,6 +4676,7 @@
 - 種別に回路図を選ぶと、これまでどおりの回路図シートが増える。 <sub>`sheet kind (schematic / panel)`</sub>
 - 名前は種別ごとに数える (回路図が3枚あっても最初の盤は「Panel1」になる)。 <sub>`sheet kind (schematic / panel)`</sub>
 - すでに同じ名前のシートがあるときは、空いている番号まで数を進める。 <sub>`sheet kind (schematic / panel)`</sub>
+- 前後に空白のある古い名前も使用中と数える (エンジンと同じ規則) <sub>`sheet kind (schematic / panel)`</sub>
 - 用紙は表示中のシートに合わせる (盤シートだけA4になってしまわない)。 <sub>`sheet kind (schematic / panel)`</sub>
 - 種別を書いていない古いシートは回路図シートとして扱う。 <sub>`sheet kind (schematic / panel)`</sub>
 - 図面タブの「シート種別」の表示は種別ごとの文言になる。 <sub>`sheet kind (schematic / panel)`</sub>
@@ -5111,6 +5131,13 @@
 - すべて削除は、削除する件数を表示して確認する <sub>`chat delete confirmation`</sub>
 - 応答中の会話があるすべて削除は、その件数を残すと知らせる <sub>`chat delete confirmation`</sub>
 
+### conversionDialog
+
+- 件数、要確認を先にした一覧、古いファイルを残す名前を表示する <sub>`conversion dialog`</sub>
+- 変更だけのときは変更の件数だけを表示し、写しを作らないときは写しの説明を表示しない <sub>`conversion dialog`</sub>
+- 「一覧をコピー」は、区分と内容をタブで区切って1行ずつコピーする <sub>`conversion dialog`</sub>
+- 「OK」で閉じると、もう表示しない <sub>`conversion dialog`</sub>
+
 ### deadControls
 
 - プロジェクトマネージャーのツールバーは「シートを追加」と「プロジェクトを開く」だけを表示する <sub>`controls without a function`</sub>
@@ -5400,6 +5427,14 @@
 - プロジェクトツリーのシートには、並び順に1からの番号を付ける <sub>`project tree rows`</sub>
 - 盤レイアウトシートの行は、盤レイアウトのアイコンで区別する <sub>`project tree rows`</sub>
 
+### sheetMenu
+
+- プロジェクトツリーでは、開くから削除までを表示し、先頭のシートの「上へ移動」は選べない <sub>`sheet context menu`</sub>
+- 図面タブでは左右の移動を表示し、最後のタブの「右へ移動」は選べない <sub>`sheet context menu`</sub>
+- シートが1枚だけのときは移動と削除を選べず、削除には理由を表示する <sub>`sheet context menu`</sub>
+- 削除するシートの名前と、含まれる部品と配線の数を表示する <sub>`sheet delete dialog`</sub>
+- 部品も配線もないシートは、数を表示しない <sub>`sheet delete dialog`</sub>
+
 ### solveBand
 
 - 実行した時刻は、端末の時刻で「月-日 時:分」を2桁ずつ表示する。 <sub>`run time on the status band`</sub>
@@ -5556,7 +5591,8 @@
 - 読み込みの結果は、件数の情報と、読み込まなかった種類と注意の警告を1行ずつ一覧に残し、トーストの行は重ねない <sub>`file menu: 新規と開く`</sub>
 - .dxfを選ぶとDXF図面として読み込み、件数と警告をログに出す <sub>`file menu: 新規と開く`</sub>
 - 「読み込み」ボタンは選んだ形式のフィルタだけで開くダイアログを出し、未保存の編集があれば先に確認する <sub>`file menu: 新規と開く`</sub>
-- 古い形式の図面を開いて端子番号が変わったときは、閉じるまで残る警告で知らせ、メッセージの一覧にも残す <sub>`file menu: 新規と開く`</sub>
+- 古い形式の図面を開くと、変換の一覧を表示し、同じ内容をメッセージの一覧にも残す <sub>`file menu: 新規と開く`</sub>
+- 変換して一覧に表示する項目がないときは、ダイアログを出さず、情報の通知だけを表示する <sub>`file menu: 新規と開く`</sub>
 - 最近使ったファイルはダイアログ無しで開く <sub>`file menu: 新規と開く`</sub>
 - 無くなっていた最近使ったファイルは一覧から外し、理由をログに出す <sub>`file menu: 新規と開く`</sub>
 - 一時的に開けなかっただけ (権限・共有ドライブ未マウント) のファイルは一覧に残す <sub>`file menu: 新規と開く`</sub>
@@ -5665,6 +5701,13 @@
 - 重さのボタンをもう一度押すと、隠した指摘を再び表示する。 <sub>`severity filter`</sub>
 - 再実行で新しい結果が出ると、絞り込みを解除してすべて表示する。 <sub>`severity filter`</sub>
 - 「未評価」を隠すと判定できなかった指摘だけが隠れ、同じ重さのほかの指摘は残る。 <sub>`severity filter`</sub>
+
+### sheetDrag
+
+- 行をドラッグして離すと、青い線の位置へ移動する <sub>`dragging a sheet`</sub>
+- ドラッグ中にEscを押すと取り消し、離しても移動しない <sub>`dragging a sheet`</sub>
+- 4px未満の動きはクリックとして扱い、移動しない <sub>`dragging a sheet`</sub>
+- ウィンドウの外でボタンを離してから戻ると、ドラッグを取り消す <sub>`dragging a sheet`</sub>
 
 ### terminalCheck
 
@@ -6231,6 +6274,24 @@
 - 判定できなかった指摘のコードは「未評価」とみなし、それ以外のコードはみなさない。 <sub>`finding severity`</sub>
 - 判定できなかった指摘は、重さに関わらず「未評価」として表示する。 <sub>`finding severity`</sub>
 - 件数はエラー、警告、情報、未評価に分けて数え、1件を二重に数えない。 <sub>`finding severity`</sub>
+
+### sheetOps
+
+- 前後の空白を取り除いた名前で変更する <sub>`renaming a sheet`</sub>
+- 空の名前と重複した名前は確定できず、入力欄を開いたままにする <sub>`renaming a sheet`</sub>
+- エラーの状態で欄の外へ移ると、元の名前に戻す <sub>`renaming a sheet`</sub>
+- 名前を変えずに確定しても、編集は行わない <sub>`renaming a sheet`</sub>
+- 入力中にほかの利用側が名前を変更しても、入力欄を触らずに閉じれば、その変更を元に戻さない <sub>`renaming a sheet`</sub>
+- 名前の変更を始めても表示中のシートは変わらない (盤レイアウトのシートでも入力欄が隠れない) <sub>`renaming a sheet`</sub>
+- Enterで確定、Escで取り消し。日本語入力の変換中のEnterとEscでは、どちらも行わない <sub>`renaming a sheet`</sub>
+- 操作中のシートをほかの利用側が削除すると、名前の変更、メニュー、削除の確認を閉じる。元に戻しても再び開かない <sub>`sheets changed by another client`</sub>
+- ドラッグ中にシートの並びが変わると、古い位置へは移動しない。残っているシートの名前の入力は続けられる <sub>`sheets changed by another client`</sub>
+- 上へ移動と下へ移動は1枚ずつ移動し、端より先へは移動しない <sub>`moving a sheet`</sub>
+- ドラッグした位置は行の中央で決め、挿入位置を移動後の順番に直す <sub>`moving a sheet`</sub>
+- 複製したシートを開き、新しい参照記号の数 (同じ記号のままの部品は数えない) と線番が未採番であることを通知する <sub>`duplicating a sheet`</sub>
+- 部品も配線もないシートの通知には、本文も採番の操作も付けない <sub>`duplicating a sheet`</sub>
+- 削除の前に確認し、確定すると削除する <sub>`deleting a sheet`</sub>
+- 最後の1枚は削除せず、確認も表示しない <sub>`deleting a sheet`</sub>
 
 ### sheetPaper
 

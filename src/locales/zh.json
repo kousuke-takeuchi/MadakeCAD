@@ -1590,7 +1590,6 @@
     "reportFailed": "无法生成报表",
     "newFailed": "无法创建新项目",
     "imported": "已导入文件",
-    "converted": "文件已转换为当前格式",
     "importedCounts": "已导入 {symbols} 个符号、{wires} 条导线、{labels} 个标签。",
     "importedSkipped": "有 {count} 种内容未导入: {items}",
     "importedWarnings": "注意: {items}",
@@ -1755,10 +1754,6 @@
     "landscape": "横向",
     "sheet": "图页",
     "entities": "实体数"
-  },
-  "fileTabs": {
-    "lastSheetLog": "无法删除最后一个图页",
-    "deleteConfirm": "是否删除此图页?(撤销可恢复)"
   },
   "properties": {
     "title": "属性",
@@ -2377,5 +2372,53 @@
     "browsePrompt": "请输入3D模型文件的路径",
     "savedLog": "已保存 {partNo} 的3D模型",
     "saveFailed": "无法保存3D模型。{error}"
+  },
+  "sheetOps": {
+    "open": "打开",
+    "rename": "重命名",
+    "duplicate": "复制",
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "moveLeft": "左移",
+    "moveRight": "右移",
+    "add": "添加图纸",
+    "delete": "删除",
+    "nameLabel": "图纸名称",
+    "nameRequired": "请输入图纸名称。",
+    "nameTaken": "已存在同名图纸。",
+    "lastSheet": "无法删除最后一张图纸。",
+    "deleteTitle": "删除图纸",
+    "deleteMessage": "将删除图纸“{name}”。",
+    "deleteCounts": "其中包含 {parts} 个元件和 {wires} 条导线。",
+    "deleteUndo": "删除后可通过“撤销”恢复。",
+    "cancel": "取消",
+    "close": "关闭",
+    "duplicatedTitle": "已添加“{name}”。",
+    "duplicatedRefs": "已为 {count} 个元件分配新的参照代号。",
+    "duplicatedUnnumbered": "线号未编号。",
+    "numberWires": "编线号...",
+    "failed": "无法修改图纸"
+  },
+  "conversion": {
+    "title": "转换为新格式",
+    "intro": "“{name}”是旧格式文件。已转换为新格式并打开。",
+    "kind": {
+      "needs_check": "需确认",
+      "changed": "变更"
+    },
+    "count": {
+      "needs_check": "需确认 {count} 项",
+      "changed": "变更 {count} 项"
+    },
+    "separator": "，",
+    "unchanged": "保存之前，原文件不会改变。",
+    "kept": "首次保存时，原文件将保留为“{name}”。",
+    "later": "此列表之后可在“消息列表”中查看。",
+    "copy": "复制列表",
+    "ok": "OK",
+    "close": "关闭",
+    "toastTitle": "已转换为新格式并打开。",
+    "toastBody": "保存时将以新格式保存。",
+    "log": "已将“{name}”转换为新格式并打开（{summary}）。"
   }
 }
