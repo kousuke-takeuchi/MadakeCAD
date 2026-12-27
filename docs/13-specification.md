@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6317 specification clauses** across 6 areas.
+**6344 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1212,6 +1212,24 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A label that is a port label on one sheet but sits on a net without a port on another sheet is a project warning, because those sheets are not joined. <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
 - A label written as port label dot contact that joins the port on another sheet is reported as info, so a signal name that only looks like that is noticed. <sub>`a_dotted_label_joining_a_port_on_another_sheet_is_reported`</sub>
 
+### potential_tests
+
+- A battery gives its positive net its voltage and its negative net 0 V, as a DC supply. <sub>`a_battery_gives_two_dc_potentials`</sub>
+- A single-phase AC source gives a phase net and a neutral net. <sub>`an_ac_source_gives_a_phase_and_a_neutral`</sub>
+- A three-phase source gives L1, L2, L3 with the line voltage, the neutral and the protective earth. <sub>`a_three_phase_source_gives_three_phases`</sub>
+- A potential entered on a label is the potential of the whole net on every sheet, and a power symbol carries one the same way. <sub>`an_entered_potential_applies_to_the_whole_net`</sub>
+- Names alone never give a potential: L1, N, E, P10 and COM stay unknown. <sub>`a_name_alone_gives_no_potential`</sub>
+- Two entered voltages on one net are an error that names both values and both sheets. <sub>`two_entered_potentials_on_one_net_are_an_error`</sub>
+- Joining the two poles of one source, a DC and an AC supply, or two phases is an error. <sub>`joining_different_supply_potentials_is_an_error`</sub>
+- Batteries in series or in parallel with the same polarity, and a protective earth on the 0 V side, are not errors. <sub>`ordinary_dc_arrangements_are_not_errors`</sub>
+- Voltages entered on both sides of a source must differ by its voltage. <sub>`entered_voltages_must_match_the_source_between_them`</sub>
+- A phase follows a breaker to the net behind it, and two supplies that could reach one net through switches are not an error. <sub>`a_potential_follows_protective_devices_without_raising_errors`</sub>
+- A rectifier or a transformer in a drawing never raises a conflict by itself. <sub>`a_rectifier_or_transformer_raises_no_conflict`</sub>
+- A potential whose fields do not fit its kind is refused. <sub>`a_potential_definition_is_checked`</sub>
+- Setting a potential writes it on the label, undo puts the label back, and clearing removes it. <sub>`set_potential_is_one_undo_step`</sub>
+- A potential is refused on a part that is not a label or a power symbol, and when its fields do not fit. <sub>`set_potential_refuses_other_targets_and_bad_fields`</sub>
+- Verification reports a potential conflict once, for one sheet and for the whole project. <sub>`verification_reports_the_conflict_once`</sub>
+
 ### project_sim_tests
 
 - A lamp on the second sheet is fed by the battery on the first one through the net labels. <sub>`a_label_carries_the_supply_to_another_sheet`</sub>
@@ -1246,7 +1264,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net behind an open contact is calculated, because closing the contact feeds it. <sub>`a_net_behind_an_open_contact_keeps_its_voltage`</sub>
 - A fuse in a circuit without a supply is not shown as within its rating. <sub>`a_fuse_in_an_unfed_circuit_is_not_judged`</sub>
 - The input pins of a power supply on an AC line have no voltage, and its output pins keep theirs. <sub>`the_input_pins_of_a_power_supply_on_ac_have_no_voltage`</sub>
-- The error for a supply whose value cannot be read names the sheet and the part. <sub>`an_unreadable_supply_is_named_with_its_sheet`</sub>
+- A supply whose value cannot be read is named with its sheet, and the other circuits are still calculated. <sub>`an_unreadable_supply_is_named_with_its_sheet`</sub>
+- A supply whose value cannot be read and that is the only supply stops the calculation. <sub>`an_unreadable_only_supply_stops_the_calculation`</sub>
+- A circuit shared by an unreadable supply and a readable one gives no values. <sub>`a_circuit_shared_with_an_unreadable_supply_has_no_values`</sub>
+- An AC battery on the shown sheet does not stop the DC results of that sheet. <sub>`an_ac_battery_on_the_shown_sheet_is_left_out`</sub>
+- A converter whose input reaches no supply gives no value on its output, also through a second converter. <sub>`a_dead_converter_output_has_no_value`</sub>
+- A power supply fed by AC through a transformer keeps its output. <sub>`a_power_supply_behind_a_transformer_keeps_its_output`</sub>
 
 ### rating
 
@@ -1637,13 +1660,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A supply whose kind says AC in any wording is never calculated as DC. <sub>`a_supply_marked_ac_is_never_dc`</sub>
 - The rated voltage is read from the value field: a 48 V coil does not operate on a 24 V supply. <sub>`a_coil_rated_above_the_supply_does_not_operate`</sub>
 - A coil operates at exactly 85 % of its rated voltage (25.5 V on a 30 V coil). <sub>`a_coil_operates_at_eighty_five_percent_of_its_rating`</sub>
-- Only a direct voltage in the value is the coil rating; the alternating voltage of the contacts is ignored. <sub>`the_coil_rating_is_the_direct_voltage`</sub>
+- Only a direct voltage in the value is the coil rating. An alternating voltage next to a current is the contact rating and is ignored, and an alternating voltage alone makes it an AC coil. <sub>`the_coil_rating_is_the_direct_voltage`</sub>
 - A coil that has some voltage but less than it needs is named in a warning with both voltages. <sub>`a_coil_below_its_pickup_voltage_is_a_warning`</sub>
 - A coil that operates, one without voltage, and one operated by hand get no pickup warning. <sub>`a_coil_that_needs_no_notice_has_no_pickup_warning`</sub>
 - Twelve relays that switch on one after another all operate, and the result is not called unstable. <sub>`a_chain_of_twelve_relays_settles`</sub>
 - When the limit is reached before any state repeats, the notice says how many times it was calculated. <sub>`reaching_the_limit_without_a_repeat_has_its_own_text`</sub>
 - A reference that is not on the sheet is a warning and is not listed among the operated devices. <sub>`unknown_references_are_warnings`</sub>
 - A coil fed through its own break contact never settles: the run stops, keeps the last result and says so. <sub>`a_buzzer_circuit_stops_with_an_unstable_finding`</sub>
+- An AC coil in a DC circuit does not move its contacts and is told as not judged. <sub>`an_ac_coil_is_not_operated_by_direct_current`</sub>
+- A coil whose type is entered as DC is operated even when its value text mentions AC. <sub>`a_coil_entered_as_dc_is_operated`</sub>
 - Operating by hand a relay whose coil has no voltage is calculated as asked, with a warning. <sub>`operating_an_unpowered_relay_is_a_warning`</sub>
 - A device listed both as operated and as open stays open. <sub>`open_wins_over_an_energized_coil`</sub>
 - A device operated by its drawing attribute is listed among the operated ones. <sub>`a_device_operated_by_attribute_is_listed`</sub>
@@ -1949,6 +1974,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The relay changeover contact uses the IEC terminal numbers 11 (common), 12 (break) and 14 (make). <sub>`relay_contact_co_uses_iec_terminal_numbers`</sub>
 - The two-winding transformer draws both windings as arcs on either side of the core, with primary terminals 1/2 and secondary 3/4. <sub>`transformer_has_two_windings_around_a_core`</sub>
 - The AC source is a circle with a sine wave inside and two connection points. <sub>`ac_source_is_a_circle_with_a_sine_wave`</sub>
+- The three-phase supply is a plain box marked "3~" with the terminals L1, L2, L3, N and PE on the 2.5 mm grid. <sub>`the_three_phase_source_has_five_terminals_on_the_grid`</sub>
 - The bridge rectifier is a diamond with a diode inside, the AC terminals on the left and right and the DC terminals on top (+) and bottom (-). <sub>`rectifier_bridge_has_ac_and_dc_terminals`</sub>
 - Protective earth encloses the earth symbol in a circle, while functional (frame) earth uses the chassis symbol; both have a single connection point. <sub>`earth_symbols_distinguish_protective_and_frame_earth`</sub>
 - The zener diode keeps the diode outline and bends both ends of the cathode bar. <sub>`zener_diode_bends_the_cathode_bar`</sub>
@@ -2478,6 +2504,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A fuse without any rating is listed as not judged instead of being passed over. <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - A converter without an output voltage does not stop the calculation of the rest, and its missing input current is told. <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 - The circuit behind a power supply is judged at its output voltage when its input comes from an AC supply or a supply whose value cannot be read. <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
+- An AC battery is told as not judged, and the DC circuit beside it is judged as usual, not as partly calculated. <sub>`an_ac_battery_is_not_reported_as_unreadable`</sub>
+- An AC coil with a DC voltage across it is told as not judged instead of being judged by its pickup voltage. <sub>`an_ac_coil_on_direct_current_is_not_judged`</sub>
 - A load on an AC supply is told as not judged because of the AC supply, not as a load that no contact state energizes. <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
 - Every drawing and electrical check code is counted once, so the number shown in the result matches the checks. <sub>`every_check_code_is_counted_once`</sub>
 - The report tells how many kinds of checks were made, with more drawing checks for the whole project than for one sheet. <sub>`the_report_counts_the_checks`</sub>
@@ -4041,6 +4069,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake redo reports the new document revision on success. <sub>`redo_reports_revision`</sub>
 - madake save/open report the file path they acted on. <sub>`save_and_open_report_path`</sub>
 - madake renumber --mode except-manual, new and all send the matching numbering mode. <sub>`renumber_accepts_the_new_mode_names`</sub>
+- madake potentials lists each net with its potential and supply, followed by the potential conflicts. <sub>`potentials_are_listed_with_conflicts`</sub>
+- madake potential-set sends one set_potential command, and --clear sends a null potential. <sub>`potential_set_sends_the_command`</sub>
 - madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts. <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist. <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 - madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers. <sub>`renumber_lists_the_changed_numbers`</sub>

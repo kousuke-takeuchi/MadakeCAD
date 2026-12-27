@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6317仕様項目**。
+全6領域・**6344仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1212,6 +1212,24 @@
 - あるシートではポートのラベルなのに、別のシートではポートの無いネットに載っているラベルは、シートが繋がらないのでプロジェクトの警告になる。 <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
 - 「ポートのラベル.接点」のラベルが別のシートのポートにつながるときは情報として知らせる (別の信号名のつもりでつながったことに気付けるようにする)。 <sub>`a_dotted_label_joining_a_port_on_another_sheet_is_reported`</sub>
 
+### potential_tests
+
+- 電池は、+側のネットに電源の電圧、−側のネットに0Vの直流の電位を与えます。 <sub>`a_battery_gives_two_dc_potentials`</sub>
+- 単相の交流電源は、相のネットと中性線のネットを与えます。 <sub>`an_ac_source_gives_a_phase_and_a_neutral`</sub>
+- 三相の交流電源は、線間電圧を持つL1・L2・L3と、中性線、保護接地を与えます。 <sub>`a_three_phase_source_gives_three_phases`</sub>
+- ラベルに指定した電位は、全シートのそのネットの電位になり、電源の印の指定も同じように使います。 <sub>`an_entered_potential_applies_to_the_whole_net`</sub>
+- ネット名だけでは電位を決めません。L1・N・E・P10・COMは不明のままです。 <sub>`a_name_alone_gives_no_potential`</sub>
+- 1つのネットに異なる電圧を指定すると、両方の値とシートを示すエラーになります。 <sub>`two_entered_potentials_on_one_net_are_an_error`</sub>
+- 1つの電源の+と−、直流と交流の電源、または異なる相をつなぐとエラーになります。 <sub>`joining_different_supply_potentials_is_an_error`</sub>
+- 直列の電池、同じ向きの並列の電池、0V側の保護接地は、エラーにしません。 <sub>`ordinary_dc_arrangements_are_not_errors`</sub>
+- 電源の両側に電圧を指定したときは、その差が電源の電圧と合わなければエラーになります。 <sub>`entered_voltages_must_match_the_source_between_them`</sub>
+- 相の電位は遮断器の先のネットに引き継ぎ、接点を通じて2つの電源が届くネットはエラーにせず不明にします。 <sub>`a_potential_follows_protective_devices_without_raising_errors`</sub>
+- 整流器や変圧器を置いただけでは、電位の食い違いにしません。 <sub>`a_rectifier_or_transformer_raises_no_conflict`</sub>
+- 種類に合わない項目を持つ電位の指定は受け付けません。 <sub>`a_potential_definition_is_checked`</sub>
+- 電位を指定するとラベルに書き込み、元に戻すと指定前の状態になり、解除すると指定が消えます。 <sub>`set_potential_is_one_undo_step`</sub>
+- ラベルでも電源の印でもない部品と、項目が合わない指定は受け付けません。 <sub>`set_potential_refuses_other_targets_and_bad_fields`</sub>
+- 検証は、電位の食い違いをシート1枚でもプロジェクト全体でも1件だけ指摘します。 <sub>`verification_reports_the_conflict_once`</sub>
+
 ### project_sim_tests
 
 - 2枚目のシートのランプは、ネットラベルを通じて1枚目の電池から給電されます。 <sub>`a_label_carries_the_supply_to_another_sheet`</sub>
@@ -1246,7 +1264,12 @@
 - 開いた接点の先のネットは、接点を閉じれば給電されるため、計算した値を示します。 <sub>`a_net_behind_an_open_contact_keeps_its_voltage`</sub>
 - 電源につながらない回路のヒューズは、定格内とは示しません。 <sub>`a_fuse_in_an_unfed_circuit_is_not_judged`</sub>
 - 交流につながる電源装置は、入力のピンの電圧を示さず、出力のピンの電圧を示します。 <sub>`the_input_pins_of_a_power_supply_on_ac_have_no_voltage`</sub>
-- 値を読み取れない電源のエラーは、シートと部品の名前を示します。 <sub>`an_unreadable_supply_is_named_with_its_sheet`</sub>
+- 値を読み取れない電源はシートと部品の名前で知らせ、ほかの回路は計算します。 <sub>`an_unreadable_supply_is_named_with_its_sheet`</sub>
+- 値を読み取れない電源しか無いときは、計算せずにエラーを返します。 <sub>`an_unreadable_only_supply_stops_the_calculation`</sub>
+- 値を読み取れない電源と読み取れる電源が同じ回路にあるときは、その回路の値を示しません。 <sub>`a_circuit_shared_with_an_unreadable_supply_has_no_values`</sub>
+- 表示中のシートに交流の電池があっても、そのシートの直流の結果を表示します。 <sub>`an_ac_battery_on_the_shown_sheet_is_left_out`</sub>
+- 入力が電源につながらない変換器は、出力の値を示しません。その先の変換器も同じです。 <sub>`a_dead_converter_output_has_no_value`</sub>
+- 変圧器を通して交流の電源につながる電源装置は、出力を計算します。 <sub>`a_power_supply_behind_a_transformer_keeps_its_output`</sub>
 
 ### rating
 
@@ -1637,13 +1660,15 @@
 - 電源の種類が、どの書き方でも交流なら、直流としては計算しません。 <sub>`a_supply_marked_ac_is_never_dc`</sub>
 - 定格電圧は値の欄から読むので、48V のコイルは 24V の電源では動きません。 <sub>`a_coil_rated_above_the_supply_does_not_operate`</sub>
 - コイルは定格電圧のちょうど85%で動きます (30V のコイルに 25.5V)。 <sub>`a_coil_operates_at_eighty_five_percent_of_its_rating`</sub>
-- 値の欄の電圧のうち、コイルの定格として使うのは直流だけで、接点の交流の定格は使いません。 <sub>`the_coil_rating_is_the_direct_voltage`</sub>
+- 値の欄の電圧のうち、コイルの定格として使うのは直流だけです。電流と並ぶ交流の電圧は接点の定格として使わず、交流の電圧だけなら交流のコイルとします。 <sub>`the_coil_rating_is_the_direct_voltage`</sub>
 - 電圧がかかっているのに動作電圧に届かないコイルは、両方の電圧を示して注意します。 <sub>`a_coil_below_its_pickup_voltage_is_a_warning`</sub>
 - 動作したコイル、電圧のないコイル、手で操作したコイルには、動作電圧の注意を出しません。 <sub>`a_coil_that_needs_no_notice_has_no_pickup_warning`</sub>
 - 12個のリレーが順に動く回路は、すべて動作した状態に落ち着き、安定しないとは知らせません。 <sub>`a_chain_of_twelve_relays_settles`</sub>
 - 同じ状態に戻らないまま上限の回数に達したときは、計算した回数を示して最後の結果を表示します。 <sub>`reaching_the_limit_without_a_repeat_has_its_own_text`</sub>
 - 図面にない参照記号を指定すると注意を出し、操作した機器の一覧には入れません。 <sub>`unknown_references_are_warnings`</sub>
 - 自分の b接点で切れるコイルは状態が安定しないので、計算を打ち切って最後の結果を返し、そのことを知らせます。 <sub>`a_buzzer_circuit_stops_with_an_unstable_finding`</sub>
+- 直流の回路にある交流のコイルは接点を動かさず、判定していないことを知らせます。 <sub>`an_ac_coil_is_not_operated_by_direct_current`</sub>
+- コイルの種類に直流を指定したコイルは、値の欄に交流とあっても動作させます。 <sub>`a_coil_entered_as_dc_is_operated`</sub>
 - コイルに電圧がかからないリレーを手で操作すると、指定どおりに計算して注意を出します。 <sub>`operating_an_unpowered_relay_is_a_warning`</sub>
 - 操作と開路の両方に指定した機器は、開いたままです。 <sub>`open_wins_over_an_energized_coil`</sub>
 - 図面の属性で操作状態にした機器も、操作した機器の一覧に並びます。 <sub>`a_device_operated_by_attribute_is_listed`</sub>
@@ -1949,6 +1974,7 @@
 - リレーの切替接点(c接点)は、IECの端子番号11(共通)・12(b接点)・14(a接点)を使う。 <sub>`relay_contact_co_uses_iec_terminal_numbers`</sub>
 - 変圧器(2巻線)は鉄心を挟んで両側に巻線を半円で描き、一次側が端子1/2、二次側が端子3/4になる。 <sub>`transformer_has_two_windings_around_a_core`</sub>
 - 交流電源は円の中に正弦波を描いた記号で、接続点は2つである。 <sub>`ac_source_is_a_circle_with_a_sine_wave`</sub>
+- 三相交流電源は「3~」と書いた四角の記号で、L1、L2、L3、N、PEの端子が2.5mmグリッドに並ぶ。 <sub>`the_three_phase_source_has_five_terminals_on_the_grid`</sub>
 - 整流器(ブリッジ)は菱形の中にダイオードを描いた記号で、交流側が左右、直流側が上(+)と下(-)の端子になる。 <sub>`rectifier_bridge_has_ac_and_dc_terminals`</sub>
 - 保護接地は接地記号を円で囲み、機能接地(フレーム接地)はシャーシ記号で表す。どちらも接続点は1つ。 <sub>`earth_symbols_distinguish_protective_and_frame_earth`</sub>
 - ツェナーダイオードはダイオードの形を保ちつつ、陰極バーの両端を折り曲げた形で描く。 <sub>`zener_diode_bends_the_cathode_bar`</sub>
@@ -2478,6 +2504,8 @@
 - 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 - 入力が交流の電源や値を読み取れない電源につながる電源装置の先の回路は、出力の電圧がある状態で判定します。 <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
+- 交流の電池は判定していないことを知らせ、隣の直流の回路は一部だけの計算とせず通常どおり判定します。 <sub>`an_ac_battery_is_not_reported_as_unreadable`</sub>
+- 直流の電圧がかかる交流のコイルは、動作電圧で判定せず、判定していないことを知らせます。 <sub>`an_ac_coil_on_direct_current_is_not_judged`</sub>
 - 交流の電源につながる負荷は、電流が流れない回路とは示さず、交流のため判定していないことを知らせます。 <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
 - 図面の検査と電気の検査の指摘コードは、どれも件数に1回ずつ数えます。 <sub>`every_check_code_is_counted_once`</sub>
 - 検証結果は検査の項目数を返し、図面の検査はシート1枚よりプロジェクト全体のほうが多くなります。 <sub>`the_report_counts_the_checks`</sub>
@@ -4041,6 +4069,8 @@
 - madake redoは成功時に新しいドキュメントrevisionを報告する。 <sub>`redo_reports_revision`</sub>
 - madake save/openは対象のファイルパスを報告する。 <sub>`save_and_open_report_path`</sub>
 - madake renumberの--modeは、except-manual・new・allをそれぞれの採番方式としてコマンドへ載せる。 <sub>`renumber_accepts_the_new_mode_names`</sub>
+- madake potentialsはネットごとの電位と供給元を並べ、続けて電位の食い違いを出す。 <sub>`potentials_are_listed_with_conflicts`</sub>
+- madake potential-setはset_potentialコマンドを1つ送り、--clearは指定を消す内容を送る。 <sub>`potential_set_sends_the_command`</sub>
 - madake wire-numbersは線番を数の順に状態と配線の本数を添えて並べ、--duplicatesは同じ文字が2つ以上あるものだけにする。 <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-stateは指定した線番 (--allですべて) の状態を変え、無い線番は断る。 <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 - madake renumberは、付いていた番号のうち変えたものと、番号を書いたほかのシートを表示する。番号を追加しただけなら、どちらも表示しない。 <sub>`renumber_lists_the_changed_numbers`</sub>

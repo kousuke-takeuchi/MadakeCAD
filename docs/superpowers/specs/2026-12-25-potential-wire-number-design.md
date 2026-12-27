@@ -256,6 +256,11 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
      canvas, SVG, PDF and DXF; KiCad keeps one label per net. Releasing an issued number makes it Manual. A supply or
      ground name is the list in `supply_net.rs` plus names given by net mark symbols.
 5. **Potentials.** `PotentialDef` on labels, `potential.conflict`, `PotentialName` token.
+   - *As built (2026-12-27, electrical stage 4):* `PotentialDef` (kind, nominal voltage, pole or phase) and
+     `potential.conflict` exist. It is stored as the label attribute `potential`, not as a typed `NetLabel.potential`
+     field. Left for the numbering stages: a potential name, the `PotentialName` token, `Net.potential` in the
+     netlist, the entry screen and the reset per potential. Numbering still takes supply nets from `supply_net.rs`
+     names, so `L1`, `N`, `E` and `P10` still count as supplies there; potentials ignore names.
 6. **Per connection and terminal behaviour.** Scope `Connection` and `through_terminal: Change`. Needs stage 2
    of the connection spec.
 
