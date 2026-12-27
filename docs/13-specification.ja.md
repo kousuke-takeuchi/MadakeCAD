@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6123仕様項目**。
+全6領域・**6140仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1105,6 +1105,7 @@
 - 割付表の各点は、図面の結線から接続先の機器と線番を拾ってくる。 <sub>`each_point_picks_up_its_target_and_wire_number_from_the_drawing`</sub>
 - 図面に置かれたPLCモジュールは点数と入出力の種別つきで一覧でき、エディタの選択肢にできる。 <sub>`placed_modules_are_listed_with_their_point_count_and_kind`</sub>
 - I/O図面の生成はシートを1枚増やし、そのラダーにはモジュールの点数ぶんのラングが並ぶ。 <sub>`generating_an_io_drawing_makes_one_rung_per_point`</sub>
+- 同じモジュールのI/O図面をもう一度作ると、新しいシートには使われていない名前が付き、シート名は重複しない。 <sub>`a_second_io_sheet_of_a_module_gets_a_free_name`</sub>
 - 生成したラングへ現場機器を結線すると、その機器が割付表の対応する点の接続先になる。 <sub>`a_device_wired_onto_a_generated_rung_becomes_that_points_target`</sub>
 - ラングは指定したラング間隔で並び、先頭の指定本数ぶんの位置は空けられる。 <sub>`rungs_follow_the_requested_spacing_and_leading_skip`</sub>
 - 生成したページ全体が1回の編集なので、undo一発でシートごと消える。 <sub>`a_generated_io_page_is_undone_in_one_step`</sub>
@@ -1448,6 +1449,12 @@
 - 今と同じ名前への変更は何も変えず、元に戻す操作も増えない。 <sub>`renaming_to_the_same_name_is_not_an_edit`</sub>
 - 同じ名前のシートがある古いファイルでも名前を変更でき、元に戻すと元の名前に戻る。 <sub>`duplicate_names_of_an_old_file_stay_editable`</sub>
 - 複製で指定する名前も、名前の変更と同じ規則で確認する。 <sub>`a_duplicate_cannot_take_a_name_in_use`</sub>
+- 追加するシートの名前も、名前の変更と同じ規則に従う。前後の空白は取り除き、空の名前と使用中の名前は断る。 <sub>`an_added_sheet_follows_the_name_rule`</sub>
+- 最後の1枚のシートは削除できない。シートがなくなる一括編集は、何も変えずに断る。 <sub>`the_last_sheet_cannot_be_removed`</sub>
+- シートが1枚もない古いファイルに追加したシートも、元に戻す操作で取り消せる。 <sub>`adding_the_first_sheet_can_be_undone`</sub>
+- エージェントの編集の巻き戻しでシートがなくなる場合は断り、図面は変わらない。 <sub>`a_revert_that_would_leave_no_sheet_is_refused`</sub>
+- エージェントによる名前の変更の巻き戻しは、元の名前を別のシートが使っている場合は断る。 <sub>`a_revert_that_would_repeat_a_sheet_name_is_refused`</sub>
+- 複製の自動の名前は、古いファイルで前後に空白のある名前も使用中と数えて、空いている番号にする。 <sub>`the_automatic_name_of_a_copy_is_free_when_spaces_are_ignored`</sub>
 
 ### DCシミュレーション
 
@@ -4669,6 +4676,7 @@
 - 種別に回路図を選ぶと、これまでどおりの回路図シートが増える。 <sub>`sheet kind (schematic / panel)`</sub>
 - 名前は種別ごとに数える (回路図が3枚あっても最初の盤は「Panel1」になる)。 <sub>`sheet kind (schematic / panel)`</sub>
 - すでに同じ名前のシートがあるときは、空いている番号まで数を進める。 <sub>`sheet kind (schematic / panel)`</sub>
+- 前後に空白のある古い名前も使用中と数える (エンジンと同じ規則) <sub>`sheet kind (schematic / panel)`</sub>
 - 用紙は表示中のシートに合わせる (盤シートだけA4になってしまわない)。 <sub>`sheet kind (schematic / panel)`</sub>
 - 種別を書いていない古いシートは回路図シートとして扱う。 <sub>`sheet kind (schematic / panel)`</sub>
 - 図面タブの「シート種別」の表示は種別ごとの文言になる。 <sub>`sheet kind (schematic / panel)`</sub>
@@ -5694,6 +5702,13 @@
 - 再実行で新しい結果が出ると、絞り込みを解除してすべて表示する。 <sub>`severity filter`</sub>
 - 「未評価」を隠すと判定できなかった指摘だけが隠れ、同じ重さのほかの指摘は残る。 <sub>`severity filter`</sub>
 
+### sheetDrag
+
+- 行をドラッグして離すと、青い線の位置へ移動する <sub>`dragging a sheet`</sub>
+- ドラッグ中にEscを押すと取り消し、離しても移動しない <sub>`dragging a sheet`</sub>
+- 4px未満の動きはクリックとして扱い、移動しない <sub>`dragging a sheet`</sub>
+- ウィンドウの外でボタンを離してから戻ると、ドラッグを取り消す <sub>`dragging a sheet`</sub>
+
 ### terminalCheck
 
 - チェックが終わると、結果を出力パネルに記録する <sub>`terminal block check log`</sub>
@@ -6266,9 +6281,14 @@
 - 空の名前と重複した名前は確定できず、入力欄を開いたままにする <sub>`renaming a sheet`</sub>
 - エラーの状態で欄の外へ移ると、元の名前に戻す <sub>`renaming a sheet`</sub>
 - 名前を変えずに確定しても、編集は行わない <sub>`renaming a sheet`</sub>
+- 入力中にほかの利用側が名前を変更しても、入力欄を触らずに閉じれば、その変更を元に戻さない <sub>`renaming a sheet`</sub>
+- 名前の変更を始めても表示中のシートは変わらない (盤レイアウトのシートでも入力欄が隠れない) <sub>`renaming a sheet`</sub>
+- Enterで確定、Escで取り消し。日本語入力の変換中のEnterとEscでは、どちらも行わない <sub>`renaming a sheet`</sub>
+- 操作中のシートをほかの利用側が削除すると、名前の変更、メニュー、削除の確認を閉じる。元に戻しても再び開かない <sub>`sheets changed by another client`</sub>
+- ドラッグ中にシートの並びが変わると、古い位置へは移動しない。残っているシートの名前の入力は続けられる <sub>`sheets changed by another client`</sub>
 - 上へ移動と下へ移動は1枚ずつ移動し、端より先へは移動しない <sub>`moving a sheet`</sub>
 - ドラッグした位置は行の中央で決め、挿入位置を移動後の順番に直す <sub>`moving a sheet`</sub>
-- 複製したシートを開き、新しい参照記号の数と線番が未採番であることを通知する <sub>`duplicating a sheet`</sub>
+- 複製したシートを開き、新しい参照記号の数 (同じ記号のままの部品は数えない) と線番が未採番であることを通知する <sub>`duplicating a sheet`</sub>
 - 部品も配線もないシートの通知には、本文も採番の操作も付けない <sub>`duplicating a sheet`</sub>
 - 削除の前に確認し、確定すると削除する <sub>`deleting a sheet`</sub>
 - 最後の1枚は削除せず、確認も表示しない <sub>`deleting a sheet`</sub>

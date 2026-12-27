@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6123 specification clauses** across 6 areas.
+**6140 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1105,6 +1105,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Each point of the assignment table picks up the connected device and the wire number from the drawing. <sub>`each_point_picks_up_its_target_and_wire_number_from_the_drawing`</sub>
 - The modules placed on the drawing are listed with their point count and I/O kind, so the editor can offer them for selection. <sub>`placed_modules_are_listed_with_their_point_count_and_kind`</sub>
 - Generating an I/O drawing adds one new sheet whose ladder has one rung per point of the module. <sub>`generating_an_io_drawing_makes_one_rung_per_point`</sub>
+- Making the I/O sheet of the same module again gives the new sheet a free name, so no two sheets share a name. <sub>`a_second_io_sheet_of_a_module_gets_a_free_name`</sub>
 - Wiring a field device onto a generated rung makes that device the target of the matching point in the assignment table. <sub>`a_device_wired_onto_a_generated_rung_becomes_that_points_target`</sub>
 - Rungs sit at the requested vertical spacing, and the requested number of leading rung positions is left empty. <sub>`rungs_follow_the_requested_spacing_and_leading_skip`</sub>
 - The whole generated page is a single edit, so one undo removes the sheet and everything on it. <sub>`a_generated_io_page_is_undone_in_one_step`</sub>
@@ -1448,6 +1449,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Giving a sheet the name it already has changes nothing and adds nothing to undo. <sub>`renaming_to_the_same_name_is_not_an_edit`</sub>
 - Sheets of an old file that share a name can be renamed, and undo brings the shared name back. <sub>`duplicate_names_of_an_old_file_stay_editable`</sub>
 - A name given to a duplicated sheet follows the same rule as renaming. <sub>`a_duplicate_cannot_take_a_name_in_use`</sub>
+- A new sheet follows the same rule as renaming: spaces around the name are removed, and an empty name or one in use is refused. <sub>`an_added_sheet_follows_the_name_rule`</sub>
+- The last sheet cannot be removed, and a batch that would leave no sheet changes nothing. <sub>`the_last_sheet_cannot_be_removed`</sub>
+- A sheet added to a file that has no sheet can still be taken back with undo. <sub>`adding_the_first_sheet_can_be_undone`</sub>
+- Taking back the agent's edits is refused when it would leave no sheet, and the drawing stays as it is. <sub>`a_revert_that_would_leave_no_sheet_is_refused`</sub>
+- Taking back the agent's rename is refused when another sheet has taken the old name since. <sub>`a_revert_that_would_repeat_a_sheet_name_is_refused`</sub>
+- The automatic name of a copy skips a number that an old file uses with spaces around it. <sub>`the_automatic_name_of_a_copy_is_free_when_spaces_are_ignored`</sub>
 
 ### DC simulation
 
@@ -4669,6 +4676,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - adds a schematic sheet when the schematic kind is chosen <sub>`sheet kind (schematic / panel)`</sub>
 - numbers the new sheet within its own kind <sub>`sheet kind (schematic / panel)`</sub>
 - skips a number that another sheet already uses <sub>`sheet kind (schematic / panel)`</sub>
+- counts an old name with spaces around it as used <sub>`sheet kind (schematic / panel)`</sub>
 - keeps the paper size and orientation of the sheet in front <sub>`sheet kind (schematic / panel)`</sub>
 - treats a sheet with no kind as a schematic sheet <sub>`sheet kind (schematic / panel)`</sub>
 - labels the sheet kind shown next to the drawing tabs <sub>`sheet kind (schematic / panel)`</sub>
@@ -5694,6 +5702,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - clears the filter when a new run produces results <sub>`severity filter`</sub>
 - hides only the unjudged findings when not evaluated is filtered out <sub>`severity filter`</sub>
 
+### sheetDrag
+
+- moves the sheet to the marked position when released <sub>`dragging a sheet`</sub>
+- moves nothing after Esc <sub>`dragging a sheet`</sub>
+- treats a movement under 4 px as a click <sub>`dragging a sheet`</sub>
+- cancels when the button was released outside the window <sub>`dragging a sheet`</sub>
+
 ### terminalCheck
 
 - logs the result when the check finishes <sub>`terminal block check log`</sub>
@@ -6266,9 +6281,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the field open for an empty name and a name in use <sub>`renaming a sheet`</sub>
 - goes back to the old name when the field is left with an error <sub>`renaming a sheet`</sub>
 - does nothing when the name is unchanged <sub>`renaming a sheet`</sub>
+- does not undo a rename made by another client when the field is left untouched <sub>`renaming a sheet`</sub>
+- does not switch the sheet in view when renaming starts <sub>`renaming a sheet`</sub>
+- commits with Enter and cancels with Esc, but not while Japanese text is being composed <sub>`renaming a sheet`</sub>
+- closes the rename field, the menu and the delete dialog of a sheet that is gone <sub>`sheets changed by another client`</sub>
+- drops the outdated drag position but keeps the rename of a sheet that is still there <sub>`sheets changed by another client`</sub>
 - moves by one and stops at both ends <sub>`moving a sheet`</sub>
 - turns a drop position into the order after the move <sub>`moving a sheet`</sub>
-- opens the copy and reports the new references and the unnumbered wires <sub>`duplicating a sheet`</sub>
+- opens the copy and reports the new references (not the parts that keep theirs) and the unnumbered wires <sub>`duplicating a sheet`</sub>
 - says only that the sheet was added for an empty sheet <sub>`duplicating a sheet`</sub>
 - asks before deleting and deletes when confirmed <sub>`deleting a sheet`</sub>
 - refuses to delete the last sheet <sub>`deleting a sheet`</sub>

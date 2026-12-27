@@ -1253,6 +1253,7 @@ impl Engine {
                 if self.project.sheet(sheet.id).is_some() {
                     return Err(CoreError::InvalidCommand(format!("sheet already exists: {}", sheet.id)));
                 }
+                sheet.name = crate::sheet_names::checked(&self.project, None, name)?;
                 let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
                 let index = self.project.sheets.len();
                 self.project.sheets.push(sheet.clone());
@@ -1265,6 +1266,10 @@ impl Engine {
                     .iter()
                     .position(|s| s.id == *sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                // 戻す操作は、シートのない図面 (古いファイル) にも戻せる
+                if self.project.sheets.len() == 1 && !self.restoring {
+                    return Err(crate::sheet_names::last_sheet());
+                }
                 let sheet = self.project.sheets.remove(index);
                 let (link_ops, link_inverse) =
                     self.remove_mech_links(&sheet.entities.keys().copied().collect());
@@ -1351,16 +1356,7 @@ impl Engine {
                 sheet.variant_of = None;
                 sheet.name = match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
                     Some(name) => crate::sheet_names::checked(&self.project, None, name)?,
-                    None => {
-                        let mut n = 2u32;
-                        loop {
-                            let candidate = format!("{} ({n})", source.name);
-                            if !self.project.sheets.iter().any(|s| s.name == candidate) {
-                                break candidate;
-                            }
-                            n += 1;
-                        }
-                    }
+                    None => crate::sheet_names::numbered(&self.project, &source.name),
                 };
                 let mut entities: Vec<&mut Entity> = sheet.entities.values_mut().collect();
                 crate::macros::rename_inserted(&self.project, Some(*sheet_id), &mut entities);
@@ -3059,6 +3055,7 @@ fn resolve(cmd: &mut Command) {
 /// 巻き戻しで書き戻した要素と計算ケースの名前の重複を、戻し終えた図面に対して通常の編集と同じく検査する。
 /// 巻き戻しの前から検査に通らなかった要素 (引き出し先を消された注記など) は、そのまま認める。
 fn validate_reverted(before: &Project, after: &Project, ops: &[PatchOp]) -> Result<()> {
+    crate::sheet_names::validate_reverted(before, after)?;
     for op in ops {
         let PatchOp::EntityUpserted { sheet_id, entity } = op else { continue };
         let id = entity.id();
@@ -8030,6 +8027,7 @@ mod tests {
     #[test]
     fn removing_a_sheet_removes_its_mech_links_and_undo_restores_them() {
         let (mut engine, sheet_id) = test_engine();
+        engine.execute(add_sheet_command(None)).unwrap();
         // シートの2本の対応付けを、ほかの対応付けの間に置く
         let (a, b) = (put(&mut engine, sheet_id, sample_wire()), put(&mut engine, sheet_id, sample_wire()));
         let others = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
@@ -8571,7 +8569,7 @@ mod tests {
     fn add_sheet_command(id: Option<SheetId>) -> Command {
         Command::AddSheet {
             id,
-            name: "S2".into(),
+            name: format!("S {}", Uuid::new_v4()),
             size: PaperSize::A3,
             orientation: Orientation::Landscape,
             kind: SheetKind::Schematic,

@@ -442,6 +442,19 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// Starting tidy variants of a sheet twice gives every copy its own name.
+    /// 同じシートの整え案を2回始めても、案のシート名は重複しない。
+    #[test]
+    fn variants_started_twice_have_different_names() {
+        let doc = SharedDoc::new(Engine::new(Project::new("p")));
+        let sheet_id = doc.snapshot().project.sheets[0].id;
+        for _ in 0..2 {
+            doc.start_variants(sheet_id, 1, madake_core::command::EditOrigin::User).unwrap();
+        }
+        let names: Vec<String> = doc.snapshot().project.sheets.iter().map(|s| s.name.clone()).collect();
+        assert_eq!(names, ["Sheet1", "Sheet1 · 案A", "Sheet1 · 案A (2)"]);
+    }
+
     /// Opening an old file tells that it was converted and gives the name of the copy the first save keeps; a current file says nothing.
     /// 古いファイルを開くと、変換したことと、最初の保存で残す写しの名前が分かる。現行の形式のファイルでは何も知らせない。
     #[test]

@@ -48,7 +48,7 @@ pub mod relay_xref;
 pub mod reports;
 pub mod search;
 pub mod shape;
-mod sheet_names;
+pub mod sheet_names;
 pub mod sim;
 pub mod spice;
 pub mod stroke_font;

@@ -271,7 +271,9 @@ As built (2026-12-27, screen 37): stage 1 reports what a step did as `Patch.note
 the Link API) plus `Patch.conversion`, which gives each note a kind (`needs_check`, `changed`) and the name of the
 versioned copy the first save will keep. Borrowed wire numbers are `changed`; relay terminal numbers are
 `needs_check`, because the note asks for a check against the part. Sheet names are trimmed, and empty or used names
-are refused by the engine; undo and redo restore old names as they were.
+are refused by the engine (`add_sheet`, `rename_sheet`, `duplicate_sheet`); undo and redo restore old names as they
+were. Generated names (PLC pages, tidy variants, copies) take a free number. The last sheet cannot be removed, and
+reverting an agent turn is refused when it would leave no sheet or repeat a name. `restore_sheet` does not check.
 
 ## Test plan
 

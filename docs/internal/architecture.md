@@ -304,7 +304,7 @@ sequenceDiagram
 
 1. `model.rs`の`FORMAT_VERSION`を1つ上げ、説明コメントに互換性を書く
 2. `io.rs`の`MIGRATION_STEPS`の末尾に段を1つ足す。項目を足すだけなら`added(版, "説明")`。表に抜けがあるとテストが失敗する
-3. 形を変える(名前・場所・型)なら`raw: fn(&mut Value, &mut Vec<String>)`。ネットやシンボルの種類など導き出す情報が要るなら`typed: fn(&mut Project, &mut Vec<String>)`。`typed`が読む古い項目は「読むが書かない」項目として型に残し、`typed`が空にする。読む段が無くなったら、後の版の`raw`で消す
+3. 形を変える(名前・場所・型)なら`raw: fn(&mut Value, &mut Vec<Note>)`。ネットやシンボルの種類など導き出す情報が要るなら`typed: fn(&mut Project, &mut Vec<Note>)`。`typed`が読む古い項目は「読むが書かない」項目として型に残し、`typed`が空にする。読む段が無くなったら、後の版の`raw`で消す
 4. `typed`が使ってよいのは図面と同梱のシンボルライブラリだけ(利用者のフォルダ・部品DB・ネットワークは使わない)
 5. 置き場の無い値と、変換で変わった印字の内容は、2番目の引数へ文章で書き出す。`load_project_with_notes`が`migration_notes`として返し、ファイルを開いた`Patch.notes`で配る。各行には種類 (`Note::check` = 要確認、`Note::changed` = 変更) を付け、`Patch.conversion`が同じ順の種類と、最初の保存で古いファイルを残す名前を運ぶ (`notes`は文字の並びのまま)。画面は確認のダイアログ (画面37) とメッセージの一覧に、CLIの`open`は「注意:」の行に出す(形式37が最初)。図面には保存しないので、知らせは開いたときの1回だけ。元の内容は6の`.bak`で確認する。自動保存と`.bak`からの復元では出ない。図面に残して利用者が消す方式(設計書の5節の`DismissMigrationNotes`)は、画面の設計が要るため入れていない
 6. 既にある内容の意味や置き場が変わる段は`changes_meaning: true`にする。変換した図面の最初の保存で、古いファイルが`<名前>.v<旧版>.mdkproj.bak`としても残る(次の保存では上書きしない)。内容の違う同名の写しがあれば`<名前>.v<旧版>-2.mdkproj.bak`のように番号を足す

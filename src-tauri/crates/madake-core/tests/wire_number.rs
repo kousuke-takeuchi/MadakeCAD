@@ -746,7 +746,7 @@ fn random_edit(rng: &mut Rng, project: &Project, next: &mut u128) -> Command {
         (20..=21, _) => {
             let labels = sheet.entities.values().filter(|e| matches!(e, Entity::NetLabel(_))).collect::<Vec<_>>();
             if labels.is_empty() {
-                json!({"type": "add_sheet", "id": new_id(), "name": "S", "size": "A3", "orientation": "Landscape"})
+                json!({"type": "add_sheet", "id": new_id(), "name": format!("S{}", new_id()), "size": "A3", "orientation": "Landscape"})
             } else {
                 let mut label = serde_json::to_value(labels[rng.below(labels.len())]).unwrap();
                 label["name"] = json!(["COM", "GND", "L1"][rng.below(3)]);

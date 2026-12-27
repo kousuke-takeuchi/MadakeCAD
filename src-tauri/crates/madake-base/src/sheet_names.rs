@@ -12,15 +12,55 @@ pub(crate) fn checked(project: &Project, sheet_id: Option<SheetId>, name: &str) 
         return Err(CoreError::InvalidCommand("シート名を入力してください。".into()));
     }
     let keeps = project.sheets.iter().any(|s| Some(s.id) == sheet_id && s.name.trim() == name);
-    if !keeps && project.sheets.iter().any(|s| Some(s.id) != sheet_id && s.name.trim() == name) {
-        return Err(CoreError::InvalidCommand("同じ名前のシートがあります。".into()));
+    if !keeps && in_use(project, name) {
+        return Err(taken());
     }
     Ok(name.to_string())
 }
 
+fn in_use(project: &Project, name: &str) -> bool {
+    project.sheets.iter().any(|s| s.name.trim() == name)
+}
+
+fn taken() -> CoreError {
+    CoreError::InvalidCommand("同じ名前のシートがあります。".into())
+}
+
+pub(crate) fn last_sheet() -> CoreError {
+    CoreError::InvalidCommand("最後のシートは削除できません。".into())
+}
+
+/// `base`に番号を付けた、使われていない名前 (「電源回路 (2)」から)。
+pub(crate) fn numbered(project: &Project, base: &str) -> String {
+    let base = base.trim();
+    let name = |n: u32| format!("{base} ({n})").trim().to_string();
+    (2..).map(name).find(|name| !in_use(project, name)).expect("番号は尽きない")
+}
+
+/// 自動で付けるシート名。`wanted`が使われていれば番号を付ける。
+pub fn free(project: &Project, wanted: &str) -> String {
+    match in_use(project, wanted.trim()) {
+        true => numbered(project, wanted),
+        false => wanted.trim().to_string(),
+    }
+}
+
+/// 巻き戻した図面のシートを確かめる。シートがなくなる場合と、同じ名前が新しくできる場合は断る。
+pub(crate) fn validate_reverted(before: &Project, after: &Project) -> Result<()> {
+    if after.sheets.is_empty() && !before.sheets.is_empty() {
+        return Err(last_sheet());
+    }
+    let count = |project: &Project, name: &str| project.sheets.iter().filter(|s| s.name.trim() == name).count();
+    let repeated = after.sheets.iter().map(|s| s.name.trim()).any(|name| {
+        let now = count(after, name);
+        now > 1 && now > count(before, name)
+    });
+    if repeated { Err(taken()) } else { Ok(()) }
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::command::{Command, Engine};
+    use crate::command::{Command, EditOrigin, Engine};
     use crate::model::{Orientation, PaperSize, Project, Sheet, SheetId, SheetKind};
 
     fn engine() -> (Engine, SheetId, SheetId) {
@@ -105,5 +145,101 @@ mod tests {
             .unwrap_err();
         assert!(err.to_string().contains("同じ名前のシートがあります。"), "{err}");
         assert_eq!(engine.project().sheets.len(), 2);
+    }
+
+    fn add(name: &str) -> Command {
+        Command::AddSheet {
+            id: None,
+            name: name.into(),
+            size: PaperSize::A3,
+            orientation: Orientation::Landscape,
+            kind: SheetKind::default(),
+        }
+    }
+
+    /// A new sheet follows the same rule as renaming: spaces around the name are removed, and an empty name or one in use is refused.
+    /// 追加するシートの名前も、名前の変更と同じ規則に従う。前後の空白は取り除き、空の名前と使用中の名前は断る。
+    #[test]
+    fn an_added_sheet_follows_the_name_rule() {
+        let (mut engine, _, _) = engine();
+        for (name, message) in [("\u{3000} ", "シート名を入力してください。"), (" 電源回路 ", "同じ名前のシートがあります。")] {
+            let err = engine.execute(add(name)).unwrap_err();
+            assert!(err.to_string().contains(message), "{err}");
+        }
+        assert!(!engine.can_undo());
+        engine.execute(add(" 予備 ")).unwrap();
+        assert_eq!(names(&engine), ["電源回路", "制御回路", "予備"]);
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+        assert_eq!(names(&engine), ["電源回路", "制御回路", "予備"]);
+    }
+
+    /// The last sheet cannot be removed, and a batch that would leave no sheet changes nothing.
+    /// 最後の1枚のシートは削除できない。シートがなくなる一括編集は、何も変えずに断る。
+    #[test]
+    fn the_last_sheet_cannot_be_removed() {
+        let (mut engine, first, second) = engine();
+        let both = [first, second].map(|sheet_id| Command::RemoveSheet { sheet_id });
+        let err = engine.execute_batch(both.to_vec(), EditOrigin::User).unwrap_err();
+        assert!(err.to_string().contains("最後のシートは削除できません。"), "{err}");
+        assert_eq!(names(&engine), ["電源回路", "制御回路"]);
+        engine.execute(Command::RemoveSheet { sheet_id: first }).unwrap();
+        assert!(engine.execute(Command::RemoveSheet { sheet_id: second }).is_err());
+        assert_eq!(names(&engine), ["制御回路"]);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(names(&engine), ["電源回路", "制御回路"]);
+    }
+
+    /// A sheet added to a file that has no sheet can still be taken back with undo.
+    /// シートが1枚もない古いファイルに追加したシートも、元に戻す操作で取り消せる。
+    #[test]
+    fn adding_the_first_sheet_can_be_undone() {
+        let mut project = Project::new("p");
+        project.sheets.clear();
+        let mut engine = Engine::new(project);
+        engine.execute(add("電源回路")).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert!(names(&engine).is_empty());
+        engine.redo().unwrap().unwrap();
+        assert_eq!(names(&engine), ["電源回路"]);
+    }
+
+    /// Taking back the agent's edits is refused when it would leave no sheet, and the drawing stays as it is.
+    /// エージェントの編集の巻き戻しでシートがなくなる場合は断り、図面は変わらない。
+    #[test]
+    fn a_revert_that_would_leave_no_sheet_is_refused() {
+        let (mut engine, first, second) = engine();
+        engine.execute_as(add("予備"), EditOrigin::Agent).unwrap();
+        for sheet_id in [first, second] {
+            engine.execute(Command::RemoveSheet { sheet_id }).unwrap();
+        }
+        let err = engine.revert_range(0, 3, EditOrigin::Agent).unwrap_err();
+        assert!(err.to_string().contains("最後のシートは削除できません。"), "{err}");
+        assert_eq!(names(&engine), ["予備"]);
+    }
+
+    /// Taking back the agent's rename is refused when another sheet has taken the old name since.
+    /// エージェントによる名前の変更の巻き戻しは、元の名前を別のシートが使っている場合は断る。
+    #[test]
+    fn a_revert_that_would_repeat_a_sheet_name_is_refused() {
+        let (mut engine, first, second) = engine();
+        engine.execute_as(Command::RenameSheet { sheet_id: first, name: "主回路".into() }, EditOrigin::Agent).unwrap();
+        rename(&mut engine, second, "電源回路").unwrap();
+        let err = engine.revert_range(0, 2, EditOrigin::Agent).unwrap_err();
+        assert!(err.to_string().contains("同じ名前のシートがあります。"), "{err}");
+        assert_eq!(names(&engine), ["主回路", "電源回路"]);
+    }
+
+    /// The automatic name of a copy skips a number that an old file uses with spaces around it.
+    /// 複製の自動の名前は、古いファイルで前後に空白のある名前も使用中と数えて、空いている番号にする。
+    #[test]
+    fn the_automatic_name_of_a_copy_is_free_when_spaces_are_ignored() {
+        let (engine, first, _) = engine();
+        let mut project = engine.project().clone();
+        project.sheets[0].name = " 電源回路 ".into();
+        project.sheets[1].name = "電源回路 (2) ".into();
+        let mut engine = Engine::new(project);
+        engine.execute(Command::DuplicateSheet { sheet_id: first, name: None }).unwrap();
+        assert_eq!(names(&engine)[1], "電源回路 (3)");
     }
 }
