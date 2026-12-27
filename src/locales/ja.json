@@ -2075,7 +2075,11 @@
       "notRun": "未実行",
       "staleText": "図面を変更したあと、計算していません。再実行すると更新します。",
       "solved": "計算済み",
-      "solvedText": "直流の動作点。シート「{sheet}」、{time}。"
+      "solvedText": "直流の動作点。シート「{sheet}」、{time}。",
+      "solvedBothText": "直流の動作点と交流の計算。シート「{sheet}」、{time}。",
+      "solvedAcText": "交流の計算。シート「{sheet}」、{time}。",
+      "notEvaluated": "評価していません",
+      "notEvaluatedAc": "電流を計算できた交流の負荷がありません。理由は一覧の「未評価」に表示します。シート「{sheet}」、{time}。"
     },
     "noResult": "結果はありません。電圧と電流の値は表示しません。",
     "warnings": "注意 {count} 件",
@@ -2189,7 +2193,9 @@
         "voltage_drop_unevaluated_load": "電圧降下を評価できない負荷があります。",
         "load_not_energized": "通電しないため評価していない負荷があります。",
         "device_excluded": "計算の対象に含めていない部品があります。",
-        "exclusive_contacts": "接点をすべて閉じると電源が短絡する回路があります。"
+        "exclusive_contacts": "接点をすべて閉じると電源が短絡する回路があります。",
+        "contact_rating": "接点の定格を超える電流があります。",
+        "transformer_rating": "変圧器の定格容量を超える負荷があります。"
       },
       "panel": {
         "off_rail": "DINレールに取り付けていない部品があります。",
@@ -2215,7 +2221,10 @@
         "wire_unchecked": "許容電流を判定できない電線があります。",
         "unreadable_value": "定格の値を読み取れません。",
         "not_judged": "判定できなかった項目があります。",
-        "contacts_unstable": "接点の状態が定まりません。"
+        "contacts_unstable": "接点の状態が定まりません。",
+        "contact_rating": "接点の定格を超える電流があります。",
+        "transformer_rating": "変圧器の定格容量を超える負荷があります。",
+        "voltage_drop": "電圧降下が上限を超えています。"
       }
     },
     "unevaluated": "未評価",

@@ -62,6 +62,8 @@ const band = computed(() =>
     hasResult: sim.result !== null,
     sheetName: store.project?.sheets.find((s) => s.id === sim.sheetId)?.name ?? "",
     ranAt: sim.ranAt,
+    ac: sim.result?.ac,
+    status: sim.result?.status,
   }),
 );
 /** 「計算の前提」と「注意」の開閉。注意は3行までなら最初から開く。 */

@@ -642,7 +642,10 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     } else {
         CheckCounts::default()
     };
-    VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions, checks, partial: electrical.partial }
+    let mut report =
+        VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions, checks, partial: electrical.partial };
+    crate::ac_calc::apply_to_report(project, &mut report, None);
+    report
 }
 
 /// 回路図シートを1枚にまとめて電気検証し、指摘を元のシートに割り当てる。
@@ -1169,7 +1172,7 @@ pub(crate) fn is_bridging(def: &SymbolDef) -> bool {
 }
 
 /// 両側を計算する接点 (c接点・3位置の切替) がシートにあるか。
-fn has_switching_contact(sheet: &Sheet, symbols: &[SymbolDef]) -> bool {
+pub(crate) fn has_switching_contact(sheet: &Sheet, symbols: &[SymbolDef]) -> bool {
     let defs = crate::symbol::DefIndex::new(symbols);
     sheet.entities.values().any(|e| {
         matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| is_bridging(&d)
@@ -1195,9 +1198,9 @@ fn all_closed_deck(
 }
 
 /// c接点の側ごとに、計算する状態。
-struct ContactPlan {
+pub(crate) struct ContactPlan {
     /// 開く機器の組。分けないときは「何も開かない」の1つ。
-    open_sets: Vec<BTreeSet<String>>,
+    pub(crate) open_sets: Vec<BTreeSet<String>>,
     /// 同時に閉じないものとした機器の組と、その接点の部品。
     groups: Vec<Vec<String>>,
     contacts: BTreeSet<EntityId>,
@@ -1220,7 +1223,7 @@ impl Default for ContactPlan {
 }
 
 /// コイルで動く接点か (リレーと電磁接触器の接点)。人が操作するスイッチと保護機器は含まない。
-fn is_coil_contact(def: &SymbolDef) -> bool {
+pub(crate) fn is_coil_contact(def: &SymbolDef) -> bool {
     use crate::relay_xref::{relay_role, RelayRole};
     let relay = match relay_role(&def.id) {
         Some(role) => role != RelayRole::Coil,
@@ -1286,7 +1289,7 @@ fn shorted_supplies(deck: &SpiceDeck, edges: &[Edge]) -> BTreeSet<EntityId> {
 /// 接点をすべて閉じると短絡する回路を、同時に閉じない組に分ける。
 /// 図面の状態でも短絡している電源と、1つの機器が動くだけで短絡する電源は、図面の短絡なので分けない。
 fn plan_contacts(sheet: &Sheet, symbols: &[SymbolDef], changeover: ContactPosition, left_out: &BTreeSet<EntityId>) -> ContactPlan {
-    let mut plan = ContactPlan::default();
+    let plan = ContactPlan::default();
     let Ok(deck) = all_closed_deck(sheet, symbols, changeover, &BTreeSet::new(), left_out) else { return plan };
     let (edges, owners) = conductor_edges(sheet, symbols, &deck, changeover);
     let shorted = shorted_supplies(&deck, &edges);
@@ -1302,33 +1305,41 @@ fn plan_contacts(sheet: &Sheet, symbols: &[SymbolDef], changeover: ContactPositi
         .filter(|s| shorted.contains(&s.entity_id) && !at_rest.contains(&s.entity_id))
         .map(|s| (s.plus.as_str(), s.minus.as_str()))
         .collect();
-    let split = split_shorts(&edges, &supplies);
+    ContactPlan::new(&edges, &owners, &supplies)
+}
 
-    let contacts_of = |reference: &str| -> BTreeSet<EntityId> {
-        let same = |e: &Edge| e.contact.is_some_and(|c| c.reference == reference);
-        edges.iter().zip(&owners).filter(|(e, _)| same(e)).map(|(_, id)| *id).collect()
-    };
-    plan.undecided = split.undecided.iter().map(|&i| owners[i]).collect();
-    plan.contacts = split.groups.iter().flatten().flat_map(|r| contacts_of(r)).collect();
-    plan.unclosed = split.unclosed.iter().map(|r| (r.clone(), contacts_of(r).into_iter().collect())).collect();
-    plan.groups = split.groups;
-    if !split.open_sets.is_empty() {
-        plan.open_sets = split.open_sets;
+impl ContactPlan {
+    /// `supplies` の端子どうしの短絡を、同時に閉じない組に分ける。`owners` は辺ごとの部品。
+    pub(crate) fn new<'a>(edges: &[Edge<'a>], owners: &[EntityId], supplies: &[(&'a str, &'a str)]) -> Self {
+        let mut plan = Self::default();
+        let split = split_shorts(edges, supplies);
+        let contacts_of = |reference: &str| -> BTreeSet<EntityId> {
+            let same = |e: &Edge| e.contact.is_some_and(|c| c.reference == reference);
+            edges.iter().zip(owners).filter(|(e, _)| same(e)).map(|(_, id)| *id).collect()
+        };
+        plan.undecided = split.undecided.iter().map(|&i| owners[i]).collect();
+        plan.contacts = split.groups.iter().flatten().flat_map(|r| contacts_of(r)).collect();
+        plan.unclosed = split.unclosed.iter().map(|r| (r.clone(), contacts_of(r).into_iter().collect())).collect();
+        plan.groups = split.groups;
+        if !split.open_sets.is_empty() {
+            plan.open_sets = split.open_sets;
+        }
+        plan
     }
-    plan
 }
 
 /// 接点の扱いについての通知。
-struct ContactNote {
-    severity: Severity,
-    message: String,
-    contacts: Vec<EntityId>,
+#[derive(Debug, Clone)]
+pub(crate) struct ContactNote {
+    pub(crate) severity: Severity,
+    pub(crate) message: String,
+    pub(crate) contacts: Vec<EntityId>,
     /// 計算の前提にも載せる。
     assumed: bool,
 }
 
 /// 接点を分けて計算したこと、計算しきれなかったこと、分けられなかったことの通知。
-fn contact_notes(plans: &[&ContactPlan]) -> Vec<ContactNote> {
+pub(crate) fn contact_notes(plans: &[&ContactPlan]) -> Vec<ContactNote> {
     let mut groups: Vec<String> = Vec::new();
     let mut unclosed: Vec<&str> = Vec::new();
     let (mut split, mut left_out, mut stuck) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
@@ -1443,14 +1454,14 @@ const COPPER_RESISTIVITY: f64 = 0.0175;
 /// 電圧降下の許容率 (電源電圧比)。
 const VOLTAGE_DROP: &str = "elec.voltage_drop";
 const UNREADABLE_VALUE: &str = "elec.unreadable_value";
-const NOT_JUDGED: &str = "elec.not_judged";
+pub(crate) const NOT_JUDGED: &str = "elec.not_judged";
 const VOLTAGE_DROP_UNEVALUATED: &str = "elec.voltage_drop_unevaluated";
 /// 給電する電源を1つに決められず、電圧降下を判定していない負荷。
 const VOLTAGE_DROP_NO_SUPPLY: &str = "elec.voltage_drop_unevaluated_load";
 /// 回路計算で電流が流れなかった負荷。
 const LOAD_NOT_ENERGIZED: &str = "elec.load_not_energized";
 /// 接点を閉じると短絡する回路の計算のしかた。
-const EXCLUSIVE_CONTACTS: &str = "elec.exclusive_contacts";
+pub(crate) const EXCLUSIVE_CONTACTS: &str = "elec.exclusive_contacts";
 /// 電圧降下の指摘に載せる電線の数の上限。
 const VOLTAGE_DROP_WIRES: usize = 5;
 
@@ -1626,7 +1637,7 @@ fn solved_voltage_drops(
 }
 
 /// 太さが未入力の電線の指摘。
-const NO_SIZE_MESSAGE: &str = "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません";
+pub(crate) const NO_SIZE_MESSAGE: &str = "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません";
 
 /// 電気検証。`nets` は `sheet` のネットリスト。
 fn electrical(
@@ -6382,14 +6393,27 @@ mod tests {
         all
     }
 
-    /// When every supply is AC, the result says that nothing was calculated and names the supply and each load, on one sheet and for the project, with and without the solver.
-    /// 電源が交流だけのときは、計算していないことと、その電源とすべての負荷を示します。シート1枚でも全体でも、ngspiceがなくても同じです。
+    /// When every supply is AC, the sheet calculation alone names the supply and each load, the project calculates by formula, and neither passes, with and without the solver.
+    /// 電源が交流だけのとき、シートの回路計算は電源と負荷を示し、プロジェクトは式で計算します。どちらも合格にはせず、ngspiceがなくても同じです。
     #[test]
     fn only_ac_supplies_is_never_a_pass() {
         for source in [("ac_source", "AC100V"), ("ac3_source", "AC200V"), ("battery", "AC100V")] {
             let sheet = sheet_with(ac_lamps(source));
             for exe in [None, solver()] {
-                for r in [report(&sheet, exe.as_deref()), project_report_with(&project_of(vec![sheet.clone()]), exe.as_deref())] {
+                // プロジェクト全体では式で計算するが、判定できないものが残るので合格にはならない
+                let all = project_report_with(&project_of(vec![sheet.clone()]), exe.as_deref());
+                if source.0 == "ac3_source" {
+                    // 三相のこの図は、L1とL2が短絡しているので、計算できた負荷がない
+                    assert!(matches!(all.solve, SolveStatus::NotRun { cause: NotRunCause::NoSource, .. }), "{:?}", all.solve);
+                } else {
+                    assert_eq!(all.solve, SolveStatus::Solved, "{source:?}");
+                }
+                for name in ["L2", "L3"] {
+                    assert!(with_code(&all, NOT_JUDGED).iter().any(|d| d.message.contains(name)), "{source:?} {name}: {:?}", all.diagnostics);
+                }
+                assert_eq!(with_code(&all, "elec.wire_ampacity").is_empty(), source.0 == "ac3_source", "{:?}", all.diagnostics);
+                assert!(all.assumptions.iter().any(|a| a.contains("交流")), "{:?}", all.assumptions);
+                for r in [report(&sheet, exe.as_deref())] {
                     let SolveStatus::NotRun { reason, cause } = &r.solve else { panic!("{source:?} {:?}", r.solve) };
                     assert_eq!(*cause, NotRunCause::NoSource);
                     assert!(reason.contains("交流") && reason.contains("G1"), "{reason}");
@@ -6414,7 +6438,9 @@ mod tests {
                 assert!(!matches!(r.solve, SolveStatus::Failed { .. }), "{:?}", r.solve);
                 assert!(with_code(&r, LOAD_NOT_ENERGIZED).is_empty(), "{:?}", r.diagnostics);
                 let told = with_code(&r, NOT_JUDGED);
-                assert!(told.iter().any(|d| d.message.starts_with("L2: 交流の電源につながるため")), "{told:?}");
+                // シートの回路計算は交流の電源を、プロジェクトの式の計算は足りないデータを理由にする
+                let reasons = ["L2: 交流の電源につながるため", "L2: 長さが未入力の電線があるため"];
+                assert!(told.iter().any(|d| reasons.iter().any(|reason| d.message.starts_with(reason))), "{told:?}");
             }
         }
     }
@@ -6443,8 +6469,8 @@ mod tests {
         assert!(with_code(&r, NOT_JUDGED).iter().any(|d| d.message.starts_with("K1: 交流のコイル")), "{:?}", r.diagnostics);
     }
 
-    /// A load on an AC supply is told as not judged because of the AC supply, not as a load that no contact state energizes.
-    /// 交流の電源につながる負荷は、電流が流れない回路とは示さず、交流のため判定していないことを知らせます。
+    /// A load on an AC supply is calculated by formula and is never told as a load that no contact state energizes.
+    /// 交流の電源につながる負荷は式で計算し、電流が流れない回路とは示しません。
     #[test]
     fn a_load_on_an_ac_supply_is_not_called_unenergized() {
         let Some(exe) = solver() else { return };
@@ -6460,7 +6486,7 @@ mod tests {
             assert!(with_code(&r, code).is_empty(), "{:?}", r.diagnostics);
         }
         let told = with_code(&r, NOT_JUDGED);
-        assert!(told.iter().any(|d| d.entity_ids == [id] && d.message.contains("交流")), "{told:?}");
+        assert!(told.iter().any(|d| d.entity_ids == [id] && d.message.contains("長さが未入力の電線")), "{told:?}");
     }
 
     /// Every drawing and electrical check code is counted once, so the number shown in the result matches the checks.

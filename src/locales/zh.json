@@ -2075,7 +2075,11 @@
       "notRun": "未运行",
       "staleText": "图纸修改后尚未计算。重新运行即可更新。",
       "solved": "已计算",
-      "solvedText": "直流工作点。图页“{sheet}”，{time}。"
+      "solvedText": "直流工作点。图页“{sheet}”，{time}。",
+      "solvedBothText": "直流工作点与交流计算。图页“{sheet}”，{time}。",
+      "solvedAcText": "交流计算。图页“{sheet}”，{time}。",
+      "notEvaluated": "未评估",
+      "notEvaluatedAc": "没有可以计算电流的交流负载。原因在列表中显示为未评估。图页“{sheet}”，{time}。"
     },
     "noResult": "没有结果。不显示电压和电流值。",
     "warnings": "注意事项 {count} 条",
@@ -2189,7 +2193,9 @@
         "voltage_drop_unevaluated_load": "有无法评估电压降的负载。",
         "load_not_energized": "有因未通电而未评估的负载。",
         "device_excluded": "有未纳入计算的元件。",
-        "exclusive_contacts": "同时闭合所有触点会使电源短路。"
+        "exclusive_contacts": "同时闭合所有触点会使电源短路。",
+        "contact_rating": "电流超过触点的额定值。",
+        "transformer_rating": "负载超过变压器的额定容量。"
       },
       "panel": {
         "off_rail": "有元件未安装在DIN导轨上。",
@@ -2215,7 +2221,10 @@
         "wire_unchecked": "有导线的载流量无法判定。",
         "unreadable_value": "无法读取额定值。",
         "not_judged": "有未进行判定的项目。",
-        "contacts_unstable": "触点状态无法确定。"
+        "contacts_unstable": "触点状态无法确定。",
+        "contact_rating": "电流超过触点的额定值。",
+        "transformer_rating": "负载超过变压器的额定容量。",
+        "voltage_drop": "电压降超过上限。"
       }
     },
     "unevaluated": "未评估",

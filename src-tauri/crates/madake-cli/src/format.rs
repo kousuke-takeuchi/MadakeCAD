@@ -256,7 +256,15 @@ pub fn imported(what: &str, result: &Value, path: &str) -> String {
 /// `madake sim`
 pub fn sim_op(result: &Value) -> String {
     let voltage = result["voltage"].as_f64().unwrap_or(0.0);
-    let mut out = format!("DC動作点 (電源 {voltage}V)\n");
+    let ac = result.get("ac").filter(|ac| ac.is_object());
+    let mut out = match ac.map(|ac| ac["with_dc"].as_bool() == Some(true)) {
+        None => format!("DC動作点 (電源 {voltage}V)\n"),
+        Some(true) => format!("DC動作点と交流の計算 (直流の電源 {voltage}V)\n"),
+        Some(false) => "交流の計算\n".to_string(),
+    };
+    if result["status"]["state"].as_str() == Some("not_run") {
+        out.push_str(&format!("未評価: {}\n", text(&result["status"], "reason")));
+    }
     let nets = result["nets"].as_array().cloned().unwrap_or_default();
     if !nets.is_empty() {
         out.push_str("\nネット電圧:\n");
@@ -287,6 +295,20 @@ pub fn sim_op(result: &Value) -> String {
                 continue;
             };
             out.push_str(&format!("  {:<8} {amps:>7.3} A  {watts:>8.2} W\n", text(c, "reference")));
+        }
+    }
+    let parts = ac.and_then(|ac| ac["parts"].as_array()).cloned().unwrap_or_default();
+    if !parts.is_empty() {
+        out.push_str("\n交流の部品 (電流・回路の電圧・電圧降下):\n");
+        for p in &parts {
+            let shown = |key: &str, digits: usize, unit: &str| p[key].as_f64().map_or_else(|| "なし".into(), |v| format!("{v:.digits$} {unit}"));
+            out.push_str(&format!(
+                "  {:<8} {:>10}  {:>8}  {:>8}\n",
+                text(p, "reference"),
+                shown("amps", 3, "A"),
+                shown("volts", 1, "V"),
+                shown("drop_percent", 2, "%")
+            ));
         }
     }
     for w in result["warnings"].as_array().cloned().unwrap_or_default() {
@@ -583,7 +605,11 @@ pub fn potentials(value: &Value) -> String {
     let mut out: Vec<String> = nets
         .iter()
         .map(|n| {
-            let kind = word(&n["kind"], &[("dc", "直流"), ("ac", "交流"), ("pe", "保護接地"), ("signal", "信号"), ("unknown", "不明")]);
+            let kind = if n["conflicted"].as_bool() == Some(true) {
+                "不一致".to_string()
+            } else {
+                word(&n["kind"], &[("dc", "直流"), ("ac", "交流"), ("pe", "保護接地"), ("signal", "信号"), ("unknown", "不明")])
+            };
             let pole = word(&n["pole"], &[("plus", "+"), ("minus", "−"), ("l", "L"), ("l1", "L1"), ("l2", "L2"), ("l3", "L3"), ("n", "N")]);
             let volts = n["nominal_v"].as_f64().map_or_else(|| "-".into(), |v| format!("{v} V"));
             let system = word(&n["system"], &[("dc", "直流"), ("ac1", "単相"), ("ac3", "三相")]);
@@ -1476,5 +1502,31 @@ mod tests {
         let diags = json!([{ "severity": "error", "code": "elec.unreadable_value", "message": "x" }]);
         let out = verification(&report_of(diags, json!({"state": "solved"})));
         assert!(out.contains("✗ [elec.unreadable_value] x") && !out.contains("未評価"), "{out}");
+    }
+
+    /// A net in conflict is shown as 不一致, not as 不明.
+    /// 食い違いのあるネットは、不明ではなく不一致と表示します。
+    #[test]
+    fn a_conflicted_net_reads_as_mismatch() {
+        let value = serde_json::json!({"nets": [{"name": "A", "kind": "unknown", "origin": "entered", "conflicted": true}], "conflicts": []});
+        assert!(potentials(&value).starts_with("A\t不一致\t"), "{}", potentials(&value));
+    }
+
+    /// An AC result is headed as an AC calculation and lists the current, voltage and drop of each part.
+    /// 交流の結果は交流の計算として表示し、部品ごとの電流、電圧、電圧降下を並べます。
+    #[test]
+    fn an_ac_result_lists_the_parts() {
+        let value = serde_json::json!({"voltage": 200.0, "ac": {"with_dc": false, "parts": [{"reference": "H1", "amps": 10.0, "volts": 200.0, "drop_percent": 3.56}]}});
+        let shown = sim_op(&value);
+        assert!(shown.starts_with("交流の計算") && !shown.contains("DC"), "{shown}");
+        assert!(shown.contains("H1") && shown.contains("10.000 A") && shown.contains("3.56 %"), "{shown}");
+    }
+
+    /// An AC result without any calculated load is shown as not evaluated.
+    /// 計算できた負荷がない交流の結果は、未評価と理由を表示します。
+    #[test]
+    fn an_ac_result_without_a_load_reads_as_not_evaluated() {
+        let value = serde_json::json!({"voltage": 0.0, "status": {"state": "not_run", "reason": "負荷がありません", "cause": "no_source"}, "ac": {"with_dc": false, "parts": []}});
+        assert!(sim_op(&value).contains("未評価: 負荷がありません"), "{}", sim_op(&value));
     }
 }

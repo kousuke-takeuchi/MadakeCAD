@@ -70,7 +70,7 @@ pub enum RatingError {
     WrongUnit,
     /// 負の値 (読み取れるが、定格としては使えない)。
     Negative,
-    /// 交流の電源 (まだ計算できない)。
+    /// 交流の電源 (直流の回路計算に含めない)。
     Alternating,
 }
 
@@ -427,6 +427,61 @@ fn voltage_range(chars: &[char], at: usize) -> Option<(Option<Mark>, usize)> {
     ends_token(chars, end).then_some((lead.or(trail).map(|(mark, _)| mark), end))
 }
 
+/// 定格電圧の文字が、回路の電圧 `volts` に当てはまるか。範囲 (AC100-240V) は両端を含む間、並べた値 (200/220V) は
+/// そのどれか、1つの値は同じ電圧 (1V未満の端数は同じとみなす)。電圧を読み取れない文字と、直流だけの文字は None。
+pub(crate) fn covers_voltage(text: &str, volts: f64) -> Option<bool> {
+    let same = |v: f64| v == volts || v == volts.floor() || v == volts.round();
+    let chars = normalize(text);
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if !starts_token(&chars, i) {
+            i += 1;
+        } else if let Some((mark, end)) = voltage_range(&chars, i) {
+            if mark != Some(Mark::Dc) {
+                found.push(listed_voltages(&chars[i..end]).any(|(low, high)| same(low) || same(high) || (low < volts && volts < high)));
+            }
+            i = end;
+        } else if let Some(q) = quantity_at(&chars, i) {
+            if q.unit == Unit::Volt && mark_of(&chars, &q) != Some(Mark::Dc) {
+                found.push(same(q.value.ok()?));
+            }
+            i = q.end;
+        } else {
+            i += 1;
+        }
+    }
+    if found.is_empty() {
+        let whole: String = chars.iter().collect();
+        return whole.trim().parse::<f64>().ok().filter(|v| *v > 0.0).map(same);
+    }
+    Some(found.contains(&true))
+}
+
+/// [`voltage_range`] の文字の中の電圧。「-」でつないだ2つは範囲、「/」で並べたものは1つずつ。
+fn listed_voltages(chars: &[char]) -> impl Iterator<Item = (f64, f64)> {
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    let mut joined = false;
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() {
+            let digits = skip_digits(chars, i);
+            let end = if chars.get(digits) == Some(&'.') { skip_digits(chars, digits + 1) } else { digits };
+            let value = chars[i..end].iter().collect::<String>().parse().unwrap_or(0.0);
+            match out.last_mut().filter(|_| joined) {
+                Some(last) => last.1 = value,
+                None => out.push((value, value)),
+            }
+            joined = false;
+            i = end;
+        } else {
+            joined |= "-~〜".contains(chars[i]);
+            i += 1;
+        }
+    }
+    out.into_iter()
+}
+
 /// 電源の電圧を読むときの、部品の種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SupplyKind {
@@ -658,11 +713,11 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
                 Some(text) => (supply_key, text),
                 None => ("value", s.value.as_str()),
             };
-            let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
+            let message = format!("{label}: 交流の電源は直流の回路計算に含めないため、この部品がある回路は「未評価」です");
             push(field, text, RatingError::Alternating, message);
         }
         if def.as_ref().is_some_and(|d| d.id == "ac_source" || d.id == "ac3_source") {
-            let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
+            let message = format!("{label}: 交流の電源は直流の回路計算に含めないため、この部品がある回路は「未評価」です");
             push("value", s.value.as_str(), RatingError::Alternating, message);
         }
         for &(key, unit) in ATTRIBUTES {

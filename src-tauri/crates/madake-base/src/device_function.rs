@@ -477,6 +477,9 @@ pub fn verify_sheet_report_named(project: &Project, sheet: &Sheet) -> crate::ver
     let sheet = &*crate::electrical::resolved_sheet(project, sheet);
     let mut report = crate::verify::verify_sheet_report(sheet, &crate::symbol::sheet_symbol_defs(sheet));
     cables_across_sheets(project, sheet, &mut report.diagnostics);
+    if !sheet.is_panel() && !sheet.is_variant() {
+        crate::ac_calc::apply_to_report(project, &mut report, Some(sheet.id));
+    }
     name_terminals(project, &mut report.diagnostics);
     report
 }

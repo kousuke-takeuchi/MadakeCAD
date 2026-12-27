@@ -168,3 +168,21 @@ describe("simulation status band", () => {
     });
   });
 });
+
+describe("simulationBand with AC", () => {
+  const solved = { error: null, stale: false, hasResult: true, sheetName: "1", ranAt: null };
+
+  // ja: 交流の計算があるときは、直流の動作点だけとは表示しない
+  it("does not call an AC calculation a DC operating point", () => {
+    expect(simulationBand({ ...solved, ac: { with_dc: false } })?.textKey).toBe("simulation.band.solvedAcText");
+    expect(simulationBand({ ...solved, ac: { with_dc: true } })?.textKey).toBe("simulation.band.solvedBothText");
+    expect(simulationBand(solved)?.textKey).toBe("simulation.band.solvedText");
+  });
+
+  // ja: 計算できた交流の負荷がないときは、「計算済み」と表示しない
+  it("does not say calculated when no AC load could be calculated", () => {
+    const band = simulationBand({ ...solved, ac: { with_dc: false }, status: { state: "not_run", reason: "x", cause: "no_source" } });
+    expect(band?.kind).toBe("off");
+    expect(band?.titleKey).toBe("simulation.band.notEvaluated");
+  });
+});

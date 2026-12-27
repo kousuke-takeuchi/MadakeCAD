@@ -3,6 +3,9 @@
 //! UIにもTauriにも依存しない。全ての編集はシリアライズ可能な [`command::Command`] として
 //! [`command::Engine`] で実行され、UI(Tauri IPC)とAI(MCPサーバー)が同じAPIを共有する。
 
+pub mod ac_calc;
+#[cfg(test)]
+mod ac_calc_tests;
 pub mod autosave;
 pub mod block;
 pub mod block_spec;
