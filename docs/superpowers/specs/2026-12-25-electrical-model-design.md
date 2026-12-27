@@ -288,8 +288,12 @@ Running an analysis is not a command; it changes nothing in the document.
      The finding code stays `sim.contacts_unstable`.
    - Drop-out is `dropout_ratio`, default 10 % as in this document, not checked against a standard.
    - Study cases keep `open_switches` and `operated`; no state field and no file format change.
-   - An alternating supply on another sheet is left out and reported. An unreadable DC supply anywhere still
-     stops the calculation.
+   - An alternating supply is left out and reported, except a battery or source-role part on the chosen sheet,
+     which stops the calculation. Loads on it are "not judged"; contacts of relays on it stay as drawn. A converter
+     fed from it by a closed path keeps its DC output. An unreadable DC supply anywhere still stops the calculation.
+   - A load that no calculated source reaches, even with all contacts closed, is "not judged", never 0 V.
+   - Isolated DC systems stay in one deck. Each negative is tied to ground; the tie never closes a loop, so it
+     carries no current.
 4. **Other sources.** Roles on the bundled power symbols, three-phase supply symbol, potentials on nets,
    separate decks per DC system.
 5. **AC by formula.** Level 4.

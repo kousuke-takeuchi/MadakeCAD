@@ -10,9 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::model::{Entity, Orientation, PaperSize, Project, Sheet, SheetId};
 use crate::netlist::{extract_netlist, extract_wire_nets, Net};
 use crate::rating::{rating_issues, RatingError};
-use crate::sim::{self, SimError, SimFinding, SimOpResult, SimOptions};
-use crate::spice::{ContactMode, DeckOptions, ElementKind, SpiceDeck, SpiceError};
-use crate::symbol::{sheet_symbol_defs, ContactPosition, SymbolDef};
+use crate::relay_xref::{relay_role, RelayRole};
+use crate::sim::{self, SimError, SimFinding, SimOpResult, SimOptions, Unjudged};
+use crate::spice::{label_of, ContactMode, DeckOptions, ElementKind, SpiceDeck, SpiceError};
+use crate::symbol::{sheet_symbol_defs, ContactPosition, DefIndex, SymbolDef};
 use crate::verify::Severity;
 use crate::EntityId;
 
@@ -90,12 +91,23 @@ pub fn simulate_project_with(
     view: Option<SheetId>,
     opts: &SimOptions,
 ) -> Result<SimOpResult, SimError> {
+    simulate_with_defs(exe, project, view, opts, &sheet_symbol_defs)
+}
+
+/// [`simulate_project_with`] の本体。シートごとのシンボル定義を `defs_for` で引く (テストで定義を足すため)。
+pub(crate) fn simulate_with_defs(
+    exe: &std::path::Path,
+    project: &Project,
+    view: Option<SheetId>,
+    opts: &SimOptions,
+    defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
+) -> Result<SimOpResult, SimError> {
     if let Some(sheet) = view.and_then(|id| project.sheet(id)).filter(|s| !solved_together(s)) {
         let sheet = calculated(project, sheet);
-        return sim::simulate_op_opts_with(exe, &sheet, &sheet_symbol_defs(&sheet), opts);
+        return sim::simulate_op_opts_with(exe, &sheet, &defs_for(&sheet), opts);
     }
     let sheets: Vec<Sheet> = project.sheets.iter().filter(|s| solved_together(s)).map(|s| calculated(project, s)).collect();
-    let own: Vec<Vec<SymbolDef>> = sheets.iter().map(sheet_symbol_defs).collect();
+    let own: Vec<Vec<SymbolDef>> = sheets.iter().map(defs_for).collect();
     let (mut merged, defs, owner) = merged_sheet(sheets.iter().zip(&own).map(|(s, d)| (s, d.as_slice())));
     merged.electrical = project.electrical.clone();
     let shown = view.and_then(|id| sheets.iter().position(|s| s.id == id));
@@ -104,71 +116,66 @@ pub fn simulate_project_with(
     }
     let on_view = |id: &EntityId| view.is_none_or(|v| owner.get(id) == Some(&v));
 
-    // 表示しないシートの交流の電源は外して、直流の回路を計算する (外したことは知らせる)
+    // 交流の電源は外して、直流の回路を計算する (外したことは知らせる)。表示するシートの電源で、値を直流として
+    // 使うはずのもの (電池など) は、外さずに計算を止める
     let alternating: Vec<_> = rating_issues(&merged, &defs, &DeckOptions { overrides: opts.overrides.clone(), ..Default::default() })
         .into_iter()
         .filter(|i| i.error == RatingError::Alternating)
         .collect();
-    let left_out: BTreeSet<EntityId> =
-        alternating.iter().map(|i| i.entity_id).filter(|id| view.is_none() || !on_view(id)).collect();
-    let mut circuit = merged.clone();
-    circuit.entities.retain(|id, _| !left_out.contains(id));
+    let left_out: BTreeSet<EntityId> = alternating
+        .iter()
+        .filter(|i| view.is_none() || !i.blocks_solve || !on_view(&i.entity_id))
+        .map(|i| i.entity_id)
+        .collect();
 
     let ranks = sheets.iter().enumerate().flat_map(|(i, s)| s.entities.keys().map(move |id| (*id, i))).collect();
     // 短絡のネット名は、表示するシートの名前を先に探す
     let mut order: Vec<usize> = (0..sheets.len()).collect();
     order.sort_by_key(|&i| Some(i) != shown);
-    let short_nets = (!opts.shorts.is_empty()).then(|| order.iter().flat_map(|&i| extract_netlist(&sheets[i], &own[i])).collect());
     let nets = match shown {
         Some(i) => extract_wire_nets(&sheets[i], &own[i]),
         None => project_wire_nets(&sheets, &own),
     };
-    let listed = shown.map(|i| {
-        sheets[i]
-            .entities
-            .values()
-            .filter_map(|e| match e {
-                Entity::Symbol(s) => Some(s.reference.clone()),
-                _ => None,
-            })
-            .collect()
-    });
-    let extras = sim::Project { source_rank: ranks, short_nets, nets: Some(nets), listed };
-
-    let solved = sim::solve(exe, &circuit, &defs, opts, &extras).map_err(|e| match e {
-        SimError::Deck(SpiceError::NoSource) => {
-            let e = sim::name_ac_source(e, &merged, &defs);
-            match (view, &e) {
-                (None, SimError::Deck(SpiceError::NoSource)) => SimError::Deck(SpiceError::NoProjectSource),
-                _ => e,
-            }
-        }
-        e => e,
-    })?;
-    let sim::Solved { mut result, deck } = solved;
-
-    for issue in alternating.iter().filter(|i| left_out.contains(&i.entity_id)) {
-        if result.findings.iter().any(|f| f.entity_ids == [issue.entity_id] && f.code == "sim.not_judged") {
-            continue;
-        }
-        result.warnings.push(issue.message.clone());
-        result.findings.push(SimFinding {
-            code: "sim.not_judged".into(),
-            severity: Severity::Warning,
-            reference: issue.reference.clone(),
-            entity_ids: vec![issue.entity_id],
-            value: 0.0,
-            limit: 0.0,
-            message: issue.message.clone(),
-        });
+    let mut notes: Vec<String> = Vec::new();
+    if view.is_none() {
+        notes.extend(opts.shorts.iter().filter_map(|name| repeated_short_note(name, &nets, &sheets, &own)));
     }
+    // 結果に表示する名前 (同じ名前が2つあるネットはシート名付き) でも指定できる
+    let short_nets = (!opts.shorts.is_empty()).then(|| {
+        let project_nets = nets.iter().filter(|_| view.is_none()).cloned();
+        project_nets.chain(order.iter().flat_map(|&i| extract_netlist(&sheets[i], &own[i]))).collect()
+    });
+    let listed = shown.map(|i| {
+        let symbols = sheets[i].entities.values().filter_map(|e| match e {
+            Entity::Symbol(s) => Some(s),
+            _ => None,
+        });
+        let index = DefIndex::new(&own[i]);
+        symbols.filter_map(|s| index.get(s).map(|def| label_of(s, &def).to_string())).collect()
+    });
+    let extras = sim::Project { source_rank: ranks, left_out: left_out.clone(), short_nets, nets: Some(nets), listed };
+
+    let solved = sim::solve(exe, &merged, &defs, opts, &extras).map_err(|e| match (view, e) {
+        (None, SimError::Deck(SpiceError::NoSource)) => SimError::Deck(SpiceError::NoProjectSource),
+        (_, e) => e,
+    })?;
+    let sim::Solved { mut result, deck, deck_opts } = solved;
+    result.warnings.extend(notes);
+    result.warnings.extend(alternating.iter().filter(|i| left_out.contains(&i.entity_id)).map(|i| i.message.clone()));
+    let reach = Reach::new(&merged, &defs, &deck, &deck_opts);
+    note_unfed(&mut result, &sheets, &own, &deck, &deck_opts, &reach);
     if sheets.len() > 1 {
         result.assumptions.push("回路図の全シートを、配線、ジャンパ、ケーブルの芯、ネットラベルでつないで計算しています。".into());
     }
 
     let Some(view) = view else { return Ok(result) };
     let ids: BTreeSet<EntityId> = owner.iter().filter(|(_, sheet)| **sheet == view).map(|(id, _)| *id).collect();
-    if !fed(&circuit, &defs, &deck, &ids) {
+    if !reach.feeds(&ids) {
+        // 交流の電源につながるシートは、そのことを示す
+        if !reach.ac.is_disjoint(&ids) {
+            let devices = alternating.iter().map(|i| (i.entity_id, i.message.clone())).collect();
+            return Err(SimError::Deck(SpiceError::UnreadableValue { devices }));
+        }
         return Err(SimError::Deck(SpiceError::NotFed));
     }
     result.voltage = view_voltage(&deck, &ids).unwrap_or(result.voltage);
@@ -202,6 +209,21 @@ fn project_wire_nets(sheets: &[Sheet], defs: &[Vec<SymbolDef>]) -> Vec<Net> {
     nets
 }
 
+/// 2か所以上にある名前の短絡指定で、どのシートのネットを短絡したかの注意。
+fn repeated_short_note(name: &str, nets: &[Net], sheets: &[Sheet], defs: &[Vec<SymbolDef>]) -> Option<String> {
+    if nets.iter().any(|n| n.name == name) {
+        return None;
+    }
+    let named = |net: &Net| net.name == name || net.wire_no.as_deref() == Some(name);
+    let mut places = sheets.iter().zip(defs).filter(|(s, d)| extract_wire_nets(s, d).iter().any(named)).map(|(s, _)| s);
+    let first = places.next()?;
+    places.next()?;
+    Some(format!(
+        "短絡指定のネット {name} は、つながっていない複数のシートにあります。シート「{}」のネットを短絡して計算しています",
+        first.name
+    ))
+}
+
 /// 回路の素子のうち、`ids` の部品・電線が持つ節点。
 fn nodes_of<'a>(deck: &'a SpiceDeck, ids: &'a BTreeSet<EntityId>) -> impl Iterator<Item = &'a str> {
     let elements = deck.wire_elements.iter().chain(&deck.cable_elements).chain(&deck.component_elements);
@@ -222,23 +244,193 @@ fn view_voltage(deck: &SpiceDeck, ids: &BTreeSet<EntityId>) -> Option<f64> {
     feeds.map(|s| s.volts)
 }
 
-/// `ids` のシートに電源があるか、その回路が (接点を閉じれば) 電源につながるか。
-fn fed(sheet: &Sheet, defs: &[SymbolDef], deck: &SpiceDeck, ids: &BTreeSet<EntityId>) -> bool {
-    let reaches = |deck: &SpiceDeck| {
-        if deck.supplies.iter().any(|s| ids.contains(&s.entity_id)) {
-            return true;
+/// 導体でつながった節点の1まとまり。導体の素子が無い節点は、それだけで1つ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Place<'a> {
+    Group(usize),
+    Node(&'a str),
+}
+
+/// `starts` から `links` をたどって届く場所。0V 側の導体 (`zero`) は、ほかの回路と共通のことが多いので、
+/// そこから先へはたどらない。
+fn walk<'a>(starts: BTreeSet<Place<'a>>, links: &BTreeMap<Place<'a>, Vec<Place<'a>>>, zero: &BTreeSet<Place<'a>>) -> BTreeSet<Place<'a>> {
+    let mut queue: Vec<Place> = starts.iter().copied().collect();
+    let mut reached = starts;
+    while let Some(at) = queue.pop() {
+        for next in links.get(&at).into_iter().flatten() {
+            if !zero.contains(next) && reached.insert(*next) {
+                queue.push(*next);
+            }
         }
-        let groups = deck.groups_of(|kind| !matches!(kind, ElementKind::Short(_) | ElementKind::Tie));
-        let powered: BTreeSet<usize> =
-            deck.supplies.iter().filter_map(|s| groups.get(s.plus.as_str()).copied()).collect();
-        let reached = nodes_of(deck, ids).any(|n| groups.get(n).is_some_and(|g| powered.contains(g)));
-        reached
-    };
-    reaches(deck)
-        || [ContactPosition::Rest, ContactPosition::Operated].into_iter().any(|changeover| {
-            let opts = DeckOptions { contacts: ContactMode::AllClosed { changeover }, ..Default::default() };
-            crate::spice::build_deck_with(sheet, defs, &opts).is_ok_and(|d| reaches(&d))
-        })
+    }
+    reached
+}
+
+/// 電源につながるもの。開いている接点は、閉じればつながるものも含める。
+#[derive(Default)]
+struct Reach {
+    /// 計算した直流の電源から届く、電線・ケーブル・部品。共通の 0V だけでつながるものは含めない。
+    fed: BTreeSet<EntityId>,
+    /// 計算しない交流の電源から届く、電線・ケーブル・部品。
+    ac: BTreeSet<EntityId>,
+    /// 直流の電源の 0V 側の導体に触れるもの。
+    zero: BTreeSet<EntityId>,
+    /// 0V 側の導体ではない導体に触れるもの。
+    beyond_zero: BTreeSet<EntityId>,
+    /// 端子に、ほかの部品か電線、または 0V 側の導体がつながる負荷。
+    joined: BTreeSet<EntityId>,
+    /// 端子が直流の電源から届く負荷と、入力が届く変換器。
+    fed_ends: BTreeSet<EntityId>,
+    /// 端子が交流の電源から届く負荷と、入力が届く変換器。
+    ac_ends: BTreeSet<EntityId>,
+}
+
+impl Reach {
+    fn new(sheet: &Sheet, defs: &[SymbolDef], deck: &SpiceDeck, opts: &DeckOptions) -> Self {
+        let mut out = Self::default();
+        out.add(deck, &opts.left_out);
+        for changeover in [ContactPosition::Rest, ContactPosition::Operated] {
+            let closed = DeckOptions {
+                contacts: ContactMode::AllClosed { changeover },
+                overrides: opts.overrides.clone(),
+                left_out: opts.left_out.clone(),
+                source_rank: opts.source_rank.clone(),
+                ..Default::default()
+            };
+            if let Ok(deck) = crate::spice::build_deck_with(sheet, defs, &closed) {
+                out.add(&deck, &opts.left_out);
+            }
+        }
+        out
+    }
+
+    fn add(&mut self, deck: &SpiceDeck, left_out: &BTreeSet<EntityId>) {
+        let groups = deck.conductor_groups();
+        let place = |node| groups.get(node).map_or(Place::Node(node), |g| Place::Group(*g));
+        let ends = || deck.load_terminals.iter().chain(&deck.converter_inputs);
+
+        // 負荷と変換器の入力は、両端をつなぐものとしてたどる
+        let mut links: BTreeMap<Place, Vec<Place>> = BTreeMap::new();
+        for t in ends() {
+            let (p, m) = (place(&t.plus), place(&t.minus));
+            links.entry(p).or_default().push(m);
+            links.entry(m).or_default().push(p);
+        }
+        let zero: BTreeSet<Place> = deck.supplies.iter().map(|s| place(&s.minus)).collect();
+        let fed = walk(deck.supplies.iter().map(|s| place(&s.plus)).collect(), &links, &zero);
+        let ac_pins = deck.pin_nodes.iter().filter(|(id, _)| left_out.contains(id)).flat_map(|(_, pins)| pins);
+        let ac = walk(ac_pins.map(|(_, node)| place(node)).filter(|p| !zero.contains(p)).collect(), &links, &zero);
+
+        let mut touched: BTreeMap<EntityId, BTreeSet<Place>> = BTreeMap::new();
+        for el in deck.wire_elements.iter().chain(&deck.cable_elements) {
+            touched.entry(el.entity_id).or_default().extend([place(&el.node_a), place(&el.node_b)]);
+        }
+        for (id, pins) in &deck.pin_nodes {
+            touched.entry(*id).or_default().extend(pins.iter().map(|(_, node)| place(node)));
+        }
+        let mut users: BTreeMap<Place, usize> = BTreeMap::new();
+        for (id, places) in &touched {
+            for p in places {
+                *users.entry(*p).or_default() += 1;
+                for (set, holds) in [
+                    (&mut self.fed, fed.contains(p)),
+                    (&mut self.ac, ac.contains(p)),
+                    (&mut self.zero, zero.contains(p)),
+                    (&mut self.beyond_zero, !zero.contains(p)),
+                ] {
+                    if holds {
+                        set.insert(*id);
+                    }
+                }
+            }
+        }
+        for t in ends() {
+            let both = [place(&t.plus), place(&t.minus)];
+            for (set, holds) in [
+                (&mut self.fed_ends, both.iter().any(|p| fed.contains(p))),
+                (&mut self.ac_ends, both.iter().any(|p| ac.contains(p))),
+                (&mut self.joined, both.iter().any(|p| zero.contains(p) || users.get(p).is_some_and(|n| *n > 1))),
+            ] {
+                if holds {
+                    set.insert(t.entity_id);
+                }
+            }
+        }
+    }
+
+    /// `ids` のシートの回路が、直流の電源につながるか。0V 側の導体だけのシートも、つながるとみなす。
+    fn feeds(&self, ids: &BTreeSet<EntityId>) -> bool {
+        !self.fed.is_disjoint(ids) || (!self.zero.is_disjoint(ids) && self.beyond_zero.is_disjoint(ids))
+    }
+}
+
+/// 電源につながらない負荷と変換器を、0V の結果にせず、計算していないと知らせる。
+fn note_unfed(
+    result: &mut SimOpResult,
+    sheets: &[Sheet],
+    defs: &[Vec<SymbolDef>],
+    deck: &SpiceDeck,
+    opts: &DeckOptions,
+    reach: &Reach,
+) {
+    /// 参照記号を示す数の上限。
+    const LISTED: usize = 20;
+    let loads: BTreeSet<EntityId> = deck.load_terminals.iter().map(|t| t.entity_id).filter(|id| !reach.fed_ends.contains(id)).collect();
+    let inputs: BTreeSet<EntityId> = deck.converter_inputs.iter().map(|t| t.entity_id).collect();
+    let mut found = Vec::new();
+    for (sheet, defs) in sheets.iter().zip(defs) {
+        let index = DefIndex::new(defs);
+        let (mut on_ac, mut alone) = (Vec::new(), Vec::new());
+        for e in sheet.entities.values() {
+            let Entity::Symbol(s) = e else { continue };
+            let Some(def) = index.get(s) else { continue };
+            let label = label_of(s, &def).to_string();
+            let coil = relay_role(&s.symbol_id) == Some(RelayRole::Coil);
+            if loads.contains(&s.id) && reach.ac_ends.contains(&s.id) {
+                on_ac.push((label, s.id, coil));
+            } else if loads.contains(&s.id) && reach.joined.contains(&s.id) {
+                alone.push((label, s.id, coil));
+            } else if inputs.contains(&s.id)
+                && !reach.fed_ends.contains(&s.id)
+                && !reach.ac_ends.contains(&s.id)
+                && opts.number(s, "v_in_min").is_some_and(|v| v > 0.0)
+            {
+                let message = format!("{label}: 入力が計算できる電源につながっていないため、出力を0Vとして計算しています");
+                found.push(not_judged(s.reference.clone(), vec![s.id], message));
+            }
+        }
+        for (mut parts, reason) in [(on_ac, "交流の電源につながるため"), (alone, "計算できる電源につながっていないため")] {
+            if parts.is_empty() {
+                continue;
+            }
+            parts.sort_by(|a, b| crate::natural::natural_cmp(&a.0, &b.0).then(a.1.cmp(&b.1)));
+            let names: Vec<&str> = parts.iter().take(LISTED).map(|p| p.0.as_str()).collect();
+            let rest = match parts.len().saturating_sub(LISTED) {
+                0 => String::new(),
+                n => format!(" ほか{n}個"),
+            };
+            let contacts = if parts.iter().any(|p| p.2) {
+                "。リレーの接点は、操作指定がなければ図面の状態で計算しています"
+            } else {
+                ""
+            };
+            let message = format!("{reason}、計算していない部品があります: {}{rest}{contacts}", names.join(", "));
+            found.push(not_judged(String::new(), parts.iter().map(|p| p.1).collect(), message));
+        }
+    }
+    for d in result.devices.iter_mut().filter(|d| loads.contains(&d.entity_id)) {
+        (d.volts, d.amps, d.unjudged) = (None, None, Some(Unjudged::NotInCircuit));
+    }
+    // 計算していない負荷の 0V は、電圧の不足ではない
+    result.findings.retain(|f| f.code != "sim.load_voltage" || !f.entity_ids.iter().any(|id| loads.contains(id)));
+    // 並び順はエラー → 警告 → 情報
+    let at = result.findings.iter().take_while(|f| f.severity != Severity::Info).count();
+    result.findings.splice(at..at, found);
+}
+
+fn not_judged(reference: String, entity_ids: Vec<EntityId>, message: String) -> SimFinding {
+    let (code, severity) = ("sim.not_judged".into(), Severity::Warning);
+    SimFinding { code, severity, reference, entity_ids, value: 0.0, limit: 0.0, message }
 }
 
 #[cfg(test)]

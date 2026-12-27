@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6281仕様項目**。
+全6領域・**6296仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1227,6 +1227,20 @@
 - 別のシートに交流の電源があっても直流の計算は止まらず、交流は計算していないと知らせます。 <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
 - 計算ケースで別のシートのスイッチを操作した状態は、表示するシートの結果にも反映します。 <sub>`case_conditions_apply_across_sheets`</sub>
 - 3枚のシートの電線の電圧降下は、電源から負荷まで合計します。1本ずつは限度内でも、合計が超えれば指摘します。 <sub>`voltage_drop_adds_up_across_sheets`</sub>
+- どの電源にもつながらないシートがあっても、ほかのシートは計算します。そのシートのランプは0Vの結果にせず、計算していないと知らせます。 <sub>`an_unfed_sheet_is_reported_in_the_project_result`</sub>
+- 電源側のラベルを間違えたランプは、もう片方が共通の0Vにつながっていても、計算していないと知らせます。 <sub>`a_lamp_connected_only_to_the_common_zero_volts_is_not_judged`</sub>
+- 別のシートのランプの0V側だけがあるシートも、回路の一部として計算します。 <sub>`a_sheet_on_the_return_side_of_a_load_is_fed`</sub>
+- 開いている接点の先のシートに電源があるかを調べるときも、置き換えた値を使います。 <sub>`a_replaced_supply_value_reaches_a_sheet_behind_an_open_contact`</sub>
+- 交流の電源につながる部品は判定せず、そのリレーの接点は図面の状態で計算したことを知らせます。 <sub>`parts_on_an_ac_supply_are_named_as_not_calculated`</sub>
+- 入力の下限の電圧がある電源装置は、閉じた回路で交流の電源につながっていれば、交流側を計算しなくても直流の出力を保ちます。 <sub>`a_power_supply_fed_by_ac_keeps_its_output`</sub>
+- 入力がどの電源にもつながらない電源装置は出力を0Vとして計算し、その理由を知らせます。 <sub>`a_power_supply_without_an_input_supply_is_named`</sub>
+- 定格電圧の無いコイルは、ほかの部品と直列でも、自分の回路の電源の電圧と比べます。 <sub>`an_unrated_coil_uses_the_supply_of_its_own_system`</sub>
+- 互いにb接点で止め合うリレーは、シートの順番によらず、状態が定まらないと知らせます。 <sub>`an_interlock_does_not_depend_on_the_sheet_order`</sub>
+- シートにまたがるリレーの連鎖は、長くても最後まで動作します。開路に指定した接点があれば、そこで止まります。 <sub>`a_long_relay_chain_settles_and_stops_at_a_forced_open_contact`</sub>
+- 2枚のシートで自動の名前が同じネットは、つながりません。その名前を短絡に指定すると、どのシートを短絡したかを知らせます。結果に表示する名前で、もう一方を指定できます。 <sub>`a_repeated_net_name_is_not_joined_and_a_short_names_its_sheet`</sub>
+- 参照記号の無い開いた接点も、シートを指定した結果の注意に、シンボルの名前で示します。 <sub>`an_unnamed_open_contact_is_listed_on_its_sheet`</sub>
+- 名前の無いネットラベルは、置いた点どうしをつなぎません。 <sub>`labels_without_a_name_do_not_connect_sheets`</sub>
+- 電流の分かる負荷が1つも無くても、どこにもつながらない部品のせいで計算が失敗することはありません。 <sub>`floating_parts_without_currents_do_not_stop_the_calculation`</sub>
 
 ### rating
 
@@ -3278,6 +3292,7 @@
 
 - 計測用: 48シート・配線43,000本の図面で、読み取りと編集にかかる時間を表示します。 <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
 - 計測用: 電源のラベルが全シートへ続く、番号を付けた48シートの図面で、編集1回と画面の線番の問い合わせにかかる時間を表示します。 <sub>`measure_wire_numbers_across_sheets`</sub>
+- 計測用: 電源1つと、シートにまたがる12個のリレーの連鎖がある48シートの図面で、直流の計算にかかる時間を表示します。 <sub>`measure_the_project_wide_simulation`</sub>
 
 ### draft_api
 

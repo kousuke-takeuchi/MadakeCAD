@@ -51,7 +51,7 @@ export const useSimulationStore = defineStore("simulation", {
     openSwitches: [] as string[],
     /** 選んでいる計算ケースの id (null = 通常)。 */
     caseId: null as string | null,
-    /** 最後に計算したシート (定格超過の行から部品へ移るときに使う)。null = 先頭シート。 */
+    /** 最後に計算したシート (定格超過の行から部品へ移るときに使う)。null = 未計算。 */
     sheetId: null as string | null,
     /** 結果を計算したときの文書の revision (今と違えば結果は古い)。 */
     resultRevision: null as number | null,
@@ -176,7 +176,7 @@ export const useSimulationStore = defineStore("simulation", {
         if (no !== this.runNo) return;
         this.result = result;
         this.error = null;
-        // 計算したシート (指定が無ければ先頭シート)。定格超過の行から部品へ移るとき、このシートへ切り替える
+        // 結果を表示するシート。定格超過の行から部品へ移るとき、このシートへ切り替える
         this.sheetId = sheetId ?? useDocumentStore().project?.sheets[0]?.id ?? null;
         this.resultRevision = result.revision ?? revisionAtStart;
         this.ranAt = new Date();

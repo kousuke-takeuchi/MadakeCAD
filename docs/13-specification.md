@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6281 specification clauses** across 6 areas.
+**6296 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1227,6 +1227,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An AC supply on another sheet does not stop the DC calculation, and it is reported as not calculated. <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
 - A study case that operates a switch on one sheet applies when another sheet is shown. <sub>`case_conditions_apply_across_sheets`</sub>
 - The voltage drop of wires on three sheets is added up from the source to the load: each wire is within the limit, together they are over it. <sub>`voltage_drop_adds_up_across_sheets`</sub>
+- Lamps on a sheet that no source reaches do not stop the calculation of the other sheets, and the project result says they are not calculated instead of showing 0 V as a result. <sub>`an_unfed_sheet_is_reported_in_the_project_result`</sub>
+- A lamp whose supply label is mistyped is reported even when its other end is on the common 0 V. <sub>`a_lamp_connected_only_to_the_common_zero_volts_is_not_judged`</sub>
+- A sheet that holds only the return side of a lamp on another sheet is part of the circuit. <sub>`a_sheet_on_the_return_side_of_a_load_is_fed`</sub>
+- A replaced value applies when the program checks whether a sheet behind an open contact has a source. <sub>`a_replaced_supply_value_reaches_a_sheet_behind_an_open_contact`</sub>
+- A part fed by an AC supply is not judged, and the message says that contacts of its relay stay as drawn. <sub>`parts_on_an_ac_supply_are_named_as_not_calculated`</sub>
+- A power supply with an input voltage limit keeps its DC output when a closed path connects it to an AC supply, because the AC side is not calculated. <sub>`a_power_supply_fed_by_ac_keeps_its_output`</sub>
+- A power supply whose input reaches no source gives 0 V, and the result says why. <sub>`a_power_supply_without_an_input_supply_is_named`</sub>
+- A coil without a rated voltage is compared with the supply of its own circuit, even when that circuit is in series with another part. <sub>`an_unrated_coil_uses_the_supply_of_its_own_system`</sub>
+- Relays that lock each other out are reported as unsettled, whichever sheet comes first. <sub>`an_interlock_does_not_depend_on_the_sheet_order`</sub>
+- A chain of relays spread over the sheets settles however long it is, and a contact forced open stops the chain there. <sub>`a_long_relay_chain_settles_and_stops_at_a_forced_open_contact`</sub>
+- Nets with the same automatic name on two sheets are not joined; shorting that name says which sheet was shorted, and the name shown in the result selects the other one. <sub>`a_repeated_net_name_is_not_joined_and_a_short_names_its_sheet`</sub>
+- An open contact without a reference is still named by its symbol when one sheet is shown. <sub>`an_unnamed_open_contact_is_listed_on_its_sheet`</sub>
+- Labels without a name do not join the points they are placed on. <sub>`labels_without_a_name_do_not_connect_sheets`</sub>
+- Parts that touch no source do not stop the calculation even when no load has a current. <sub>`floating_parts_without_currents_do_not_stop_the_calculation`</sub>
 
 ### rating
 
@@ -3278,6 +3292,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - Measurement only: the time of each read and of an edit on a drawing of 48 sheets and 43,000 wires. <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
 - Measurement only: an edit followed by the wire number refresh of one sheet on a numbered drawing of 48 sheets whose supplies continue over every sheet. <sub>`measure_wire_numbers_across_sheets`</sub>
+- Measurement only: the DC calculation of a drawing of 48 sheets with one supply and a chain of 12 relays spread over the sheets. <sub>`measure_the_project_wide_simulation`</sub>
 
 ### draft_api
 

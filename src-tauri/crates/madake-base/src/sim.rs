@@ -448,12 +448,15 @@ fn coil_voltages(
     let nodes: BTreeMap<EntityId, &Vec<(String, String)>> = deck.pin_nodes.iter().map(|(id, pins)| (*id, pins)).collect();
     let groups = deck.conductor_groups();
     let same = |a: &str, b: &str| a == b || groups.get(a).is_some_and(|g| groups.get(b) == Some(g));
-    // 両端が、同じ電源の両側につながっていれば、その電源の電圧
+    // 両端が同じ電源の両側につながっていれば、その電源の電圧。片側だけなら、そちらにつながる電源の電圧
     let supply_volts = |a: &str, b: &str| {
-        let feeds = |s: &&crate::spice::SupplyTerminals| {
-            (same(a, &s.plus) && same(b, &s.minus)) || (same(b, &s.plus) && same(a, &s.minus))
-        };
-        deck.supplies.iter().find(feeds).map_or(deck.voltage, |s| s.volts)
+        let touches = |node: &str| same(a, node) || same(b, node);
+        let supplies = || deck.supplies.iter();
+        supplies()
+            .find(|s| (same(a, &s.plus) && same(b, &s.minus)) || (same(b, &s.plus) && same(a, &s.minus)))
+            .or_else(|| supplies().find(|s| touches(&s.plus)))
+            .or_else(|| supplies().find(|s| touches(&s.minus)))
+            .map_or(deck.voltage, |s| s.volts)
     };
     named_coils(sheet)
         .filter_map(|s| {
@@ -516,6 +519,7 @@ fn settle_contacts(
             operated: state.iter().cloned().collect(),
             pin_names: opts.pin_names.clone(),
             source_rank: project.source_rank.clone(),
+            left_out: project.left_out.clone(),
             short_nets: project.short_nets.clone(),
         };
         let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
@@ -571,6 +575,8 @@ pub fn simulate_op_opts_with(
 pub(crate) struct Project {
     /// 電源を選ぶ順。
     pub source_rank: BTreeMap<EntityId, usize>,
+    /// 計算しない交流の電源。
+    pub left_out: BTreeSet<EntityId>,
     /// 短絡指定の名前を探すネット。
     pub short_nets: Option<Vec<crate::netlist::Net>>,
     /// ネットの電圧を返すネット。None なら `sheet` の配線ごと。
@@ -583,6 +589,8 @@ pub(crate) struct Project {
 pub(crate) struct Solved {
     pub result: SimOpResult,
     pub deck: crate::spice::SpiceDeck,
+    /// 回路を作った条件 (最後の接点の状態)。
+    pub deck_opts: crate::spice::DeckOptions,
 }
 
 pub(crate) fn solve(
@@ -683,18 +691,21 @@ pub(crate) fn solve(
     // ネット電圧: ネットの配線に対応するSPICE素子の両端ノード電圧のmin/max
     // SPICE はポートを知らないので、描いた配線のまとまりごと (接点に分けない)
     let nets = project.nets.clone().unwrap_or_else(|| crate::netlist::extract_wire_nets(sheet, symbols));
+    let mut of_wire: BTreeMap<EntityId, (f64, f64)> = BTreeMap::new();
+    for el in &deck.wire_elements {
+        let range = of_wire.entry(el.entity_id).or_insert((f64::INFINITY, f64::NEG_INFINITY));
+        for node in [&el.node_a, &el.node_b] {
+            let v = volt_of(node);
+            *range = (range.0.min(v), range.1.max(v));
+        }
+    }
     let mut net_voltages = Vec::new();
     for net in &nets {
         let mut min = f64::INFINITY;
         let mut max = f64::NEG_INFINITY;
-        for el in &deck.wire_elements {
-            if net.wire_ids.contains(&el.entity_id) {
-                for node in [&el.node_a, &el.node_b] {
-                    let v = volt_of(node);
-                    min = min.min(v);
-                    max = max.max(v);
-                }
-            }
+        for (low, high) in net.wire_ids.iter().filter_map(|id| of_wire.get(id)) {
+            min = min.min(*low);
+            max = max.max(*high);
         }
         if min.is_finite() {
             net_voltages.push(NetVoltage {
@@ -775,7 +786,7 @@ pub(crate) fn solve(
         operated,
         auto_operated,
     };
-    Ok(Solved { result, deck })
+    Ok(Solved { result, deck, deck_opts })
 }
 
 
@@ -1208,7 +1219,7 @@ fn findings(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::geometry::Point;
     use crate::model::*;
@@ -1353,7 +1364,7 @@ mod tests {
     use crate::symbol::{PinDef, PinDir, Primitive, SimRole, SimSpec, TextSlot};
 
     /// 役割付きのテスト用シンボル。ピンは (番号, x, y)。
-    fn role_def(id: &str, role: SimRole, pins: &[(&str, f64, f64)], sim_pins: &[&str]) -> SymbolDef {
+    pub(crate) fn role_def(id: &str, role: SimRole, pins: &[(&str, f64, f64)], sim_pins: &[&str]) -> SymbolDef {
         SymbolDef {
             id: id.into(),
             name: id.into(),

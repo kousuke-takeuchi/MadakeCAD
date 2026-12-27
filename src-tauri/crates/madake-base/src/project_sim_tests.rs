@@ -315,3 +315,288 @@ fn voltage_drop_adds_up_across_sheets() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].entity_ids.first(), Some(&l));
 }
+
+/// Lamps on a sheet that no source reaches do not stop the calculation of the other sheets, and the project result says they are not calculated instead of showing 0 V as a result.
+/// どの電源にもつながらないシートがあっても、ほかのシートは計算します。そのシートのランプは0Vの結果にせず、計算していないと知らせます。
+#[test]
+fn an_unfed_sheet_is_reported_in_the_project_result() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    let unfed = lamp(&mut p, 1, "L2", "X", "Y");
+    part(&mut p, 1, "lamp", "L3", "", &[], &[("1", "X"), ("2", "Y")]);
+    long_wire(&mut p, 1, "S", "T", 1.0);
+    let Some(r) = ok(&p, None) else { return };
+    assert!((amps(&r, "L1") - 1.0).abs() < 0.01);
+    let device = r.devices.iter().find(|d| d.entity_id == unfed).unwrap();
+    assert_eq!((device.volts, device.unjudged), (None, Some(crate::sim::Unjudged::NotInCircuit)));
+    let found = r.findings.iter().find(|f| f.code == "sim.not_judged").expect("知らせる");
+    assert!(found.message.contains("L2") && found.message.contains("L3"), "{}", found.message);
+}
+
+/// A lamp whose supply label is mistyped is reported even when its other end is on the common 0 V.
+/// 電源側のラベルを間違えたランプは、もう片方が共通の0Vにつながっていても、計算していないと知らせます。
+#[test]
+fn a_lamp_connected_only_to_the_common_zero_volts_is_not_judged() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    part(&mut p, 0, "lamp", "L3", "", &[], &[("1", "P"), ("2", "N")]);
+    let lost = lamp(&mut p, 1, "L2", "P2", "N");
+    let Some(r) = ok(&p, None) else { return };
+    assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.entity_ids == [lost]), "{:?}", r.findings);
+    let Some(view) = solve(&p, Some(1), &SimOptions::default()) else { return };
+    assert!(view.unwrap_err().to_string().contains("どの電源にもつながっていません"));
+}
+
+/// A sheet that holds only the return side of a lamp on another sheet is part of the circuit.
+/// 別のシートのランプの0V側だけがあるシートも、回路の一部として計算します。
+#[test]
+fn a_sheet_on_the_return_side_of_a_load_is_fed() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "X");
+    let second = lamp(&mut p, 1, "L2", "X", "N");
+    let Some(r) = ok(&p, Some(1)) else { return };
+    assert!(r.devices.iter().any(|d| d.entity_id == second && d.volts.is_some()), "{:?}", r.devices);
+}
+
+/// A replaced value applies when the program checks whether a sheet behind an open contact has a source.
+/// 開いている接点の先のシートに電源があるかを調べるときも、置き換えた値を使います。
+#[test]
+fn a_replaced_supply_value_reaches_a_sheet_behind_an_open_contact() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "unknown", "P", "N");
+    part(&mut p, 0, "switch_spst", "SW1", "", &[], &[("1", "P"), ("2", "S")]);
+    lamp(&mut p, 1, "L1", "S", "N");
+    let voltage = BTreeMap::from([("voltage".to_string(), "24".to_string())]);
+    let opts = SimOptions { overrides: BTreeMap::from([("BT1".to_string(), voltage)]), ..Default::default() };
+    let Some(r) = solve(&p, Some(1), &opts) else { return };
+    assert!((r.unwrap().voltage - 24.0).abs() < 1e-9);
+}
+
+/// A part fed by an AC supply is not judged, and the message says that contacts of its relay stay as drawn.
+/// 交流の電源につながる部品は判定せず、そのリレーの接点は図面の状態で計算したことを知らせます。
+#[test]
+fn parts_on_an_ac_supply_are_named_as_not_calculated() {
+    for supply in ["battery", "ac_source"] {
+        let mut p = project(2);
+        battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+        part(&mut p, 0, "relay_contact_no", "K1", "", &[], &[("1", "P"), ("2", "L")]);
+        lamp(&mut p, 0, "L1", "L", "N");
+        let ac = part(&mut p, 1, supply, "G1", "AC100V", &[], &[("1", "U"), ("2", "V")]);
+        let k1 = part(&mut p, 1, "relay_coil", "K1", "AC100V", &[("current_a", "0.04")], &[("A1", "U"), ("A2", "V")]);
+        let Some(r) = ok(&p, None) else { return };
+        let named = r.findings.iter().filter(|f| f.code == "sim.not_judged").collect::<Vec<_>>();
+        assert!(named.iter().any(|f| f.entity_ids == [ac]), "{supply} {named:?}");
+        let coil = named.iter().find(|f| f.entity_ids == [k1]).expect("コイル");
+        assert!(coil.message.contains("交流") && coil.message.contains("図面の状態"), "{}", coil.message);
+        // 電池は電源として部品の一覧に載る。交流電源のシンボルは定格を持たないので、もともと載らない
+        assert_eq!(r.devices.iter().any(|d| d.entity_id == ac), supply == "battery");
+        let Some(view) = solve(&p, Some(1), &SimOptions::default()) else { return };
+        assert!(view.unwrap_err().to_string().contains("交流"), "{supply}");
+    }
+}
+
+/// シンボル `u_psu` (変換器) の定義を足して計算する。
+fn solve_with_psu(p: &Project, view: Option<usize>) -> Option<Result<SimOpResult, SimError>> {
+    let exe = crate::ngspice::find_ngspice()?;
+    let defs = |sheet: &Sheet| {
+        let mut defs = sheet_symbol_defs(sheet);
+        defs.push(crate::sim::tests::role_def(
+            "u_psu",
+            crate::symbol::SimRole::Converter,
+            &[("i+", 0.0, 0.0), ("i-", 0.0, 10.0), ("o+", 20.0, 0.0), ("o-", 20.0, 10.0)],
+            &["i+", "i-", "o+", "o-"],
+        ));
+        defs
+    };
+    Some(crate::project_sim::simulate_with_defs(&exe, p, view.map(|i| p.sheets[i].id), &SimOptions::default(), &defs))
+}
+
+/// シート `index` に変換器を置く。入力の下限の電圧がある。
+fn psu(p: &mut Project, index: usize, reference: &str, nets: [&str; 4]) {
+    let sheet = &mut p.sheets[index];
+    let at = Point::new(400.0, 100.0 + 50.0 * sheet.entities.len() as f64);
+    let s = SymbolInstance {
+        device: None,
+        function: None,
+        id: Uuid::new_v4(),
+        symbol_id: "u_psu".into(),
+        at,
+        rotation: 0,
+        mirror: false,
+        reference: reference.into(),
+        value: String::new(),
+        attrs: [("v_out", "24"), ("v_in_min", "85")].map(|(k, v)| (k.into(), v.into())).into(),
+    };
+    insert(sheet, Entity::Symbol(s));
+    for (net, (dx, dy)) in nets.into_iter().zip([(0.0, 0.0), (0.0, 10.0), (20.0, 0.0), (20.0, 10.0)]) {
+        label(sheet, net, Point::new(at.x + dx, at.y + dy));
+    }
+}
+
+/// A power supply with an input voltage limit keeps its DC output when a closed path connects it to an AC supply, because the AC side is not calculated.
+/// 入力の下限の電圧がある電源装置は、閉じた回路で交流の電源につながっていれば、交流側を計算しなくても直流の出力を保ちます。
+#[test]
+fn a_power_supply_fed_by_ac_keeps_its_output() {
+    let mut p = project(2);
+    part(&mut p, 0, "ac_source", "G1", "AC100V", &[], &[("1", "U"), ("2", "V")]);
+    psu(&mut p, 0, "PS1", ["U", "V", "P", "N"]);
+    lamp(&mut p, 1, "L1", "P", "N");
+    for view in [None, Some(0), Some(1)] {
+        let Some(r) = solve_with_psu(&p, view) else { return };
+        let r = r.unwrap();
+        if view != Some(0) {
+            assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{view:?} {:?}", r.components);
+        }
+    }
+}
+
+/// A power supply whose input reaches no source gives 0 V, and the result says why.
+/// 入力がどの電源にもつながらない電源装置は出力を0Vとして計算し、その理由を知らせます。
+#[test]
+fn a_power_supply_without_an_input_supply_is_named() {
+    let mut p = project(1);
+    psu(&mut p, 0, "PS1", ["U", "V", "P", "N"]);
+    lamp(&mut p, 0, "L1", "P", "N");
+    let Some(r) = solve_with_psu(&p, None) else { return };
+    let r = r.unwrap();
+    assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.message.contains("PS1")), "{:?}", r.findings);
+}
+
+/// A coil without a rated voltage is compared with the supply of its own circuit, even when that circuit is in series with another part.
+/// 定格電圧の無いコイルは、ほかの部品と直列でも、自分の回路の電源の電圧と比べます。
+#[test]
+fn an_unrated_coil_uses_the_supply_of_its_own_system() {
+    for first in [0, 1] {
+        let mut p = project(2);
+        battery(&mut p, 1 - first, "BT1", "DC48V", "P", "N");
+        battery(&mut p, first, "BT2", "DC12V", "Q", "M");
+        long_wire(&mut p, first, "Q", "A", 1.0);
+        part(&mut p, first, "relay_coil", "K1", "", &[("current_a", "0.04")], &[("A1", "A"), ("A2", "B")]);
+        // 0V側に直列に入る、電流の大きい負荷
+        part(&mut p, first, "lamp", "L1", "", &[("current_a", "1")], &[("1", "B"), ("2", "M")]);
+        let Some(r) = ok(&p, None) else { return };
+        assert_eq!(r.auto_operated, ["K1"], "{first} {:?}", r.warnings);
+    }
+}
+
+/// Relays that lock each other out are reported as unsettled, whichever sheet comes first.
+/// 互いにb接点で止め合うリレーは、シートの順番によらず、状態が定まらないと知らせます。
+#[test]
+fn an_interlock_does_not_depend_on_the_sheet_order() {
+    let mut p = project(3);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    for (sheet, own, other) in [(1, "K1", "K2"), (2, "K2", "K1")] {
+        let node = format!("A{own}");
+        part(&mut p, sheet, "relay_contact_nc", other, "", &[], &[("1", "P"), ("2", &node)]);
+        part(&mut p, sheet, "relay_coil", own, "DC24V", &[("current_a", "0.04")], &[("A1", &node), ("A2", "N")]);
+    }
+    let Some(forward) = ok(&p, None) else { return };
+    p.sheets.reverse();
+    let Some(backward) = ok(&p, None) else { return };
+    assert!(unstable(&forward) && unstable(&backward));
+    assert_eq!(forward.operated, backward.operated);
+}
+
+/// A chain of relays spread over the sheets settles however long it is, and a contact forced open stops the chain there.
+/// シートにまたがるリレーの連鎖は、長くても最後まで動作します。開路に指定した接点があれば、そこで止まります。
+#[test]
+fn a_long_relay_chain_settles_and_stops_at_a_forced_open_contact() {
+    const RELAYS: usize = 30;
+    let mut p = project(3);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    for i in 0..RELAYS {
+        let (own, node) = (format!("K{i}"), format!("A{i}"));
+        let sheet = (i * 7) % 3;
+        if i > 0 {
+            part(&mut p, sheet, "relay_contact_no", &format!("K{}", i - 1), "", &[], &[("1", "P"), ("2", &node)]);
+        }
+        let from = if i == 0 { "P" } else { node.as_str() };
+        part(&mut p, sheet, "relay_coil", &own, "DC24V", &[("current_a", "0.04")], &[("A1", from), ("A2", "N")]);
+    }
+    let Some(r) = ok(&p, None) else { return };
+    assert!(!unstable(&r));
+    assert_eq!(r.auto_operated.len(), RELAYS);
+    let opts = SimOptions { open_switches: vec!["K9".into()], ..Default::default() };
+    let r = solve(&p, None, &opts).unwrap().unwrap();
+    assert_eq!(r.auto_operated.len(), 10, "{:?}", r.auto_operated);
+}
+
+/// Nets with the same automatic name on two sheets are not joined; shorting that name says which sheet was shorted, and the name shown in the result selects the other one.
+/// 2枚のシートで自動の名前が同じネットは、つながりません。その名前を短絡に指定すると、どのシートを短絡したかを知らせます。結果に表示する名前で、もう一方を指定できます。
+#[test]
+fn a_repeated_net_name_is_not_joined_and_a_short_names_its_sheet() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    for i in 0..2 {
+        let from = part(&mut p, i, "fuse", &format!("F{i}"), "5A", &[], &[("1", "P")]);
+        let to = lamp_at_right_of(&mut p, i, from, &format!("L{i}"));
+        assert!(p.sheets[i].entities.contains_key(&to));
+    }
+    let Some(all) = ok(&p, None) else { return };
+    let repeated: Vec<&str> = all.nets.iter().map(|n| n.name.as_str()).filter(|n| n.contains(" (")).collect();
+    assert_eq!(repeated.len(), 2, "{:?}", all.nets);
+    let short = |name: &str| solve(&p, None, &SimOptions { shorts: vec![name.into()], ..Default::default() }).unwrap().unwrap();
+    let plain = repeated[0].split(" (").next().unwrap();
+    let r = short(plain);
+    assert!(r.warnings.iter().any(|w| w.contains(plain) && w.contains("シート「1」")), "{:?}", r.warnings);
+    let second = repeated.iter().find(|n| n.ends_with("(2)")).unwrap();
+    let r = short(second);
+    assert!(amps(&r, "F1") > 100.0 && amps(&r, "F0") < 2.0, "{:?}", r.components);
+}
+
+/// `from` のピン2から、ラベルの無い電線でランプへつなぐ。
+fn lamp_at_right_of(p: &mut Project, index: usize, from: EntityId, reference: &str) -> EntityId {
+    let pin = |p: &Project, id: EntityId, no: &str| {
+        let sheet = &p.sheets[index];
+        let Some(Entity::Symbol(s)) = sheet.entities.get(&id) else { panic!("部品") };
+        let defs = sheet_symbol_defs(sheet);
+        let def = defs.iter().find(|d| d.id == s.symbol_id).unwrap();
+        crate::netlist::pin_positions(s, def).into_iter().find(|(n, _)| n == no).unwrap().1
+    };
+    let id = part(p, index, "lamp", reference, "", &[("current_a", "1")], &[("2", "N")]);
+    let (a, b) = (pin(p, from, "2"), pin(p, id, "1"));
+    let w = wire(&[(a.x, a.y), (a.x, 60.0), (b.x, 60.0), (b.x, b.y)]);
+    insert(&mut p.sheets[index], Entity::Wire(w));
+    id
+}
+
+/// An open contact without a reference is still named by its symbol when one sheet is shown.
+/// 参照記号の無い開いた接点も、シートを指定した結果の注意に、シンボルの名前で示します。
+#[test]
+fn an_unnamed_open_contact_is_listed_on_its_sheet() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    part(&mut p, 0, "switch_spst", "", "", &[], &[("1", "P"), ("2", "S")]);
+    lamp(&mut p, 0, "L1", "S", "N");
+    let Some(r) = ok(&p, Some(0)) else { return };
+    assert!(r.warnings.iter().any(|w| w.contains("switch_spst")), "{:?}", r.warnings);
+}
+
+/// Labels without a name do not join the points they are placed on.
+/// 名前の無いネットラベルは、置いた点どうしをつなぎません。
+#[test]
+fn labels_without_a_name_do_not_connect_sheets() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    part(&mut p, 0, "switch_spst", "SW1", "", &[("sim_state", "operated")], &[("1", "P"), ("2", " ")]);
+    lamp(&mut p, 1, "L1", " ", "N");
+    let Some(r) = ok(&p, None) else { return };
+    assert!(amps(&r, "L1") < 1e-3, "{:?}", r.components);
+}
+
+/// Parts that touch no source do not stop the calculation even when no load has a current.
+/// 電流の分かる負荷が1つも無くても、どこにもつながらない部品のせいで計算が失敗することはありません。
+#[test]
+fn floating_parts_without_currents_do_not_stop_the_calculation() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    part(&mut p, 0, "lamp", "L1", "", &[], &[("1", "P"), ("2", "N")]);
+    part(&mut p, 1, "lamp", "L2", "", &[], &[("1", "X"), ("2", "Y")]);
+    long_wire(&mut p, 1, "S", "T", 1.0);
+    let Some(r) = ok(&p, None) else { return };
+    let l1 = r.devices.iter().find(|d| d.reference == "L1").unwrap();
+    assert!((l1.volts.unwrap() - 24.0).abs() < 0.01);
+}
