@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>36 デバイスの機能と位置、参照記号の形式</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>36 デバイスの機能と位置、参照記号の形式<span class="new-tag">承認 2026-12-27</span></h1>
+  <p class="lead">デバイスに機能 (=) と位置 (+) を付け、図面での表示を選ぶ画面です。機能と位置は入力しなくても使えます。</p>
+
+  <section>
+    <p class="frame-title">プロパティパネル: 機能と位置</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">未入力 (既定)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">機能 (=)</span><span class="pvalue"><span class="bare ph">なし</span></span></div>
+          <div class="prow"><span class="plabel">位置 (+)</span><span class="pvalue"><span class="bare ph">なし</span></span></div>
+          <div class="prow"><span class="plabel">図面の表示</span><span class="pvalue"><span class="mono">K1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">機能と位置は、入力しなくても使えます。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">機能と位置を表示する形式</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">機能 (=)</span><span class="pvalue"><span class="bare mono">A1</span></span></div>
+          <div class="prow"><span class="plabel">位置 (+)</span><span class="pvalue"><span class="bare mono">MP1</span></span></div>
+          <div class="prow"><span class="plabel">図面の表示</span><span class="pvalue"><span class="mono">=A1+MP1-K1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">機能は「何のための部品か」、位置は「どこに付ける部品か」です。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">参照記号だけを表示する形式</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">機能 (=)</span><span class="pvalue"><span class="bare mono">A1</span></span></div>
+          <div class="prow"><span class="plabel">位置 (+)</span><span class="pvalue"><span class="bare mono">MP1</span></span></div>
+          <div class="prow"><span class="plabel">図面の表示</span><span class="pvalue"><span class="mono">K1</span></span></div>
+          <div class="phint ">機能と位置は図面に表示していません。「参照記号の形式」で変更できます。</div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">値は保存します。端子台チャートなどの帳票でも、同じ形式を使用します。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">使用できない文字 (エラー)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">機能 (=)</span><span class="pvalue"><span class="bare mono">A1-2</span></span></div>
+          <div class="phint err">機能に使用できない文字があります。=、+、- を除いて入力してください。</div>
+          <div class="prow"><span class="plabel">位置 (+)</span><span class="pvalue"><span class="bare mono">MP1</span></span></div>
+          <div class="prow"><span class="plabel">図面の表示</span><span class="pvalue"><span class="mono">=A1+MP1-K1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="prow"><span class="plabel">機能ラベル</span><span class="pvalue"><span class="bare">運転リレー</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">入力欄には、記号 = と + を付けずに入力します。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">同じ位置に重複 (エラー)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">機能 (=)</span><span class="pvalue"><span class="bare ph">なし</span></span></div>
+          <div class="prow"><span class="plabel">位置 (+)</span><span class="pvalue"><span class="bare mono">MP2</span></span></div>
+          <div class="phint err">+MP2-K1 は別のデバイスで使用しています。別の参照記号か位置を入力してください。</div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">位置が違えば、同じ参照記号を使用できます。例: +MP1-K1 と +MP2-K1。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">参照記号だけでは区別できない (警告)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare">K1</span></span></div>
+          <div class="prow"><span class="plabel">機能 (=)</span><span class="pvalue"><span class="bare ph">なし</span></span></div>
+          <div class="prow"><span class="plabel">位置 (+)</span><span class="pvalue"><span class="bare mono">MP1</span></span></div>
+          <div class="prow"><span class="plabel">図面の表示</span><span class="pvalue"><span class="mono">K1</span></span></div>
+          <div class="phint fg-warn">図面では、+MP2 の K1 と区別できません。形式を「機能と位置を付ける」に変更してください。</div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare">RLY-24V</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">複数の部品を選択</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>5 個選択</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">機能 (=)</span><span class="pvalue"><span class="bare mono">A1</span></span></div>
+          <div class="prow"><span class="plabel">位置 (+)</span><span class="pvalue"><span class="bare ph">複数の値</span></span></div>
+          <div class="phint ">入力した欄だけを、選択した 5 個に適用します。</div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">盤ごとに位置をまとめて入力するときに使います。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">参照記号の形式 (プロジェクトの設定)</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">参照記号だけ (既定)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:640px">
+            <div class="dhead">参照記号の形式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="gbox"><div class="gtitle">図面の表示</div><span class="opt"><span class="radio on"></span>参照記号だけ<span class=muted style=font-size:10px>例: <span class="mono">K1</span></span></span><span class="opt"><span class="radio"></span>機能と位置を付ける<span class=muted style=font-size:10px>例: <span class="mono">=A1+MP1-K1</span>。入力していない項目は省略します。</span></span></div>
+              <div class="gbox"><div class="gtitle">新しい部品の接頭文字</div><div class="frow"><label>接頭文字:</label><span class="input " style="flex:none;width:300px">MadakeCAD の標準 (K、CB、PB)<span class=caret>▼</span></span></div></div>
+              <div class="gbox"><div class="gtitle">プレビュー</div><div class="egrid">
+              <div class="er head"><span style="flex:1;min-width:0">部品</span><span style="width:130px">参照記号</span><span style="width:220px">図面の表示</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">盤 MP1 のリレー</span><span class="" style="width:130px"><span class="mono">K1</span></span><span class="" style="width:220px"><span class="mono">K1</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">機能 A1 の電動機</span><span class="" style="width:130px"><span class="mono">M1</span></span><span class="" style="width:220px"><span class="mono">M1</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">機能と位置が未入力</span><span class="" style="width:130px"><span class="mono">PB1</span></span><span class="" style="width:220px"><span class="mono">PB1</span></span></div>
+              </div></div>
+              <div class="cap">プロジェクト全体の設定です。配置済みの部品の参照記号は変わりません。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:696px">日本の盤図面で多い形式です。変更がない間は、保存できません。</p>
+      </div>
+      <div>
+        <p class="frame-title">機能と位置を付ける</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:640px">
+            <div class="dhead">参照記号の形式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="gbox"><div class="gtitle">図面の表示</div><span class="opt"><span class="radio"></span>参照記号だけ<span class=muted style=font-size:10px>例: <span class="mono">K1</span></span></span><span class="opt"><span class="radio on"></span>機能と位置を付ける<span class=muted style=font-size:10px>例: <span class="mono">=A1+MP1-K1</span>。入力していない項目は省略します。</span></span></div>
+              <div class="gbox"><div class="gtitle">新しい部品の接頭文字</div><div class="frow"><label>接頭文字:</label><span class="input " style="flex:none;width:300px">MadakeCAD の標準 (K、CB、PB)<span class=caret>▼</span></span></div></div>
+              <div class="gbox"><div class="gtitle">プレビュー</div><div class="egrid">
+              <div class="er head"><span style="flex:1;min-width:0">部品</span><span style="width:130px">参照記号</span><span style="width:220px">図面の表示</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">盤 MP1 のリレー</span><span class="" style="width:130px"><span class="mono">K1</span></span><span class="" style="width:220px"><span class="mono">+MP1-K1</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">機能 A1 の電動機</span><span class="" style="width:130px"><span class="mono">M1</span></span><span class="" style="width:220px"><span class="mono">=A1+FD1-M1</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">機能と位置が未入力</span><span class="" style="width:130px"><span class="mono">PB1</span></span><span class="" style="width:220px"><span class="mono">-PB1</span></span></div>
+              </div></div>
+              <div class="msgbox info"><i data-i="info" data-s="12"></i><span>表示が長くなります。文字の重なりを図面で確認してください。</span></div>
+              <div class="cap">プロジェクト全体の設定です。配置済みの部品の参照記号は変わりません。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">参照記号だけでは区別できない部品がある (エラー)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:640px">
+            <div class="dhead">参照記号の形式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="gbox"><div class="gtitle">図面の表示</div><span class="opt"><span class="radio on"></span>参照記号だけ<span class=muted style=font-size:10px>例: <span class="mono">K1</span></span></span><span class="opt"><span class="radio"></span>機能と位置を付ける<span class=muted style=font-size:10px>例: <span class="mono">=A1+MP1-K1</span>。入力していない項目は省略します。</span></span></div>
+              <div class="gbox"><div class="gtitle">新しい部品の接頭文字</div><div class="frow"><label>接頭文字:</label><span class="input " style="flex:none;width:300px">MadakeCAD の標準 (K、CB、PB)<span class=caret>▼</span></span></div></div>
+              <div class="gbox"><div class="gtitle">プレビュー</div><div class="egrid">
+              <div class="er head"><span style="flex:1;min-width:0">部品</span><span style="width:130px">参照記号</span><span style="width:220px">図面の表示</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">盤 MP1 のリレー</span><span class="" style="width:130px"><span class="mono">K1</span></span><span class="" style="width:220px"><span class="mono">K1</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">機能 A1 の電動機</span><span class="" style="width:130px"><span class="mono">M1</span></span><span class="" style="width:220px"><span class="mono">M1</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">機能と位置が未入力</span><span class="" style="width:130px"><span class="mono">PB1</span></span><span class="" style="width:220px"><span class="mono">PB1</span></span></div>
+              </div></div>
+              <div class="msgbox err"><i data-i="circle-alert" data-s="12"></i><span>参照記号だけでは区別できない部品が 2 組あります (+MP1-K1 と +MP2-K1、+MP1-F1 と +MP2-F1)。参照記号を変更してから、形式を変更してください。</span></div>
+              <div class="cap">プロジェクト全体の設定です。配置済みの部品の参照記号は変わりません。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:696px">「機能と位置を付ける」から「参照記号だけ」に変更するときの確認です。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">接頭文字の選択肢</p>
+    <div class="row"><div style="width:720px"><div class="egrid">
+              <div class="er head"><span style="flex:1;min-width:0">部品</span><span style="width:150px">MadakeCAD の標準</span><span style="width:150px">日本の慣用</span><span style="width:160px">IEC 81346-2:2019</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">電磁接触器</span><span class="" style="width:150px"><span class="mono">K</span></span><span class="" style="width:150px"><span class="mono">MC</span></span><span class="" style="width:160px"><span class="mono">Q</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">補助リレー</span><span class="" style="width:150px"><span class="mono">K</span></span><span class="" style="width:150px"><span class="mono">CR</span></span><span class="" style="width:160px"><span class="mono">K</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">配線用遮断器</span><span class="" style="width:150px"><span class="mono">CB</span></span><span class="" style="width:150px"><span class="mono">MCCB</span></span><span class="" style="width:160px"><span class="muted">規格で確認</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">押しボタンスイッチ</span><span class="" style="width:150px"><span class="mono">PB</span></span><span class="" style="width:150px"><span class="mono">PB</span></span><span class="" style="width:160px"><span class="muted">規格で確認</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">表示灯</span><span class="" style="width:150px"><span class="mono">L</span></span><span class="" style="width:150px"><span class="mono">PL</span></span><span class="" style="width:160px"><span class="muted">規格で確認</span></span></div>
+              </div></div></div>
+    <p class="frame-note">IEC 81346-2 は 2009 年版と 2019 年版で文字が違います。選択肢の名前に版の年を入れます。<br>「規格で確認」の欄は、実装の前に規格の原文で確認します。表は代表の部品だけです。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">帳票での表示の例</p>
+    <div style="width:640px"><div class="egrid">
+              <div class="er head"><span style="flex:1;min-width:0">表示する場所</span><span style="width:160px">参照記号だけ</span><span style="width:240px">機能と位置を付ける</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">シンボルの参照記号</span><span class="" style="width:160px"><span class="mono">K1</span></span><span class="" style="width:240px"><span class="mono">=A1+MP1-K1</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">From-To電線リスト</span><span class="" style="width:160px"><span class="mono">K1:13</span></span><span class="" style="width:240px"><span class="mono">=A1+MP1-K1:13</span></span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">端子台の相手先</span><span class="" style="width:160px"><span class="mono">M1:U</span></span><span class="" style="width:240px"><span class="mono">=A1+FD1-M1:U</span></span></div>
+              </div></div>
+  </section>
+
+  <section>
+    <p class="frame-title">判断した点</p>
+    <ul class="decisions">
+      <li>既定は「参照記号だけ」です。これまでの図面の表示は変わりません。</li>
+      <li>欄の名前には記号を添えます (機能 (=)、位置 (+))。既存の「機能ラベル」と区別するためです。</li>
+      <li>重複は、機能、位置、参照記号の 3 つの組で判定します。</li>
+      <li>形式はプロジェクト全体で 1 つです。シートごとには変更できません。</li>
+      <li>参照記号だけでは区別できない部品があるときは、「参照記号だけ」に変更できません。</li>
+      <li>接頭文字の設定は、新しく配置する部品だけに使用します。配置済みの部品は「参照記号の振り直し」でも接頭文字を変えません。</li>
+      <li>入口は、リボン「プロジェクト」タブの「プロジェクト」グループです。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

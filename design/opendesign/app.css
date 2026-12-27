@@ -214,6 +214,20 @@ body {
 .solve.ok { background: var(--ok-bg); } .solve.err { background: var(--err-bg); } .solve.off { background: var(--off-bg); }
 .fg-err { color: var(--err-fg); } .fg-warn { color: var(--warn-fg); } .fg-info { color: var(--info-fg); } .fg-ok { color: var(--ok-fg); } .fg-off { color: var(--off-fg); }
 
+/* rows grouped by the same reason, and the note above the simulation table */
+.tbl tr.group-row td { padding: 3px 8px; }
+.group-head { display: flex; align-items: center; gap: 4px; width: 100%; font-size: var(--fs-label); color: var(--ui-muted); }
+.tbl tr.group-row.hover td { background: var(--hover-bg); }
+.unknown-loads { flex: none; padding: 3px 10px; font-size: var(--fs-caption); color: var(--ui-muted); background: var(--off-bg); border-bottom: 1px solid var(--ribbon-line); }
+
+/* row of number format elements (wire number format, reference format) */
+.fmtrow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-height: 34px; padding: 4px; background: var(--card-bg); border: 1px solid var(--ribbon-line); border-radius: var(--r-sm); }
+.fmtrow.bad { border-color: var(--err-fg); }
+.fmtel { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px 0 8px; background: var(--input-bg); border: 1px solid var(--ribbon-line); border-radius: var(--r-sm); font-size: var(--fs-label); white-space: nowrap; }
+.fmtel .ic { color: var(--ui-muted); }
+.fmtel.cur { background: var(--sel-blue); border-color: var(--acad-blue); }
+.fmtel.text { font-family: var(--mono-font); background: var(--card-bg); }
+
 /* ---------- canvas drawing helpers (mock drawing only) ---------- */
 .canvas > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cv-chip { position: absolute; background: #2e333be6; border: 1px solid var(--acad-blue); color: #e8eaec; border-radius: var(--r-sm); padding: 3px 8px; font-size: var(--fs-caption); }

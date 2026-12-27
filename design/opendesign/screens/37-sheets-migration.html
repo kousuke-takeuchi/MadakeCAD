@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>37 シートの操作の状態と、旧形式のファイルの確認</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>37 シートの操作の状態と、旧形式のファイルの確認<span class="new-tag">承認 2026-12-27</span></h1>
+  <p class="lead">画面 03 のシートの操作について、エラー、選べない項目、複製の結果を補います。旧形式のファイルを開いた後の確認の一覧も示します。</p>
+
+  <section>
+    <p class="frame-title">名前の変更</p>
+    <div class="row">
+      <div style="width:260px"><p class="frame-title">入力中</p><div class="left" style="width:260px;height:250px;border:1px solid var(--ribbon-line);position:relative;overflow:visible">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div class="tree-row active"><span class="no">2</span><i data-i="file" data-s="12" class="c-blue"></i><span class="input focus" style="height:20px;flex:1;margin-right:8px;padding:0 5px">制御回路 1</span></div>
+        <div class="tree-row"><span class="no">3</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div></div><p class="frame-note">F2 か右クリックメニューで開始します。Enter で確定し、Esc で取り消します。</p></div>
+      <div style="width:260px"><p class="frame-title">同じ名前 (エラー)</p><div class="left" style="width:260px;height:250px;border:1px solid var(--ribbon-line);position:relative;overflow:visible">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div class="tree-row active"><span class="no">2</span><i data-i="file" data-s="12" class="c-blue"></i><span class="input bad" style="height:20px;flex:1;margin-right:8px;padding:0 5px">電源回路</span></div>
+        <div class="phint err" style="padding:2px 9px 4px 46px">同じ名前のシートがあります。</div>
+        <div class="tree-row"><span class="no">3</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div></div><p class="frame-note">エラーの間は、Enter を押しても確定しません。欄の外をクリックすると、元の名前に戻します。</p></div>
+      <div style="width:260px"><p class="frame-title">空欄 (エラー)</p><div class="left" style="width:260px;height:250px;border:1px solid var(--ribbon-line);position:relative;overflow:visible">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div class="tree-row active"><span class="no">2</span><i data-i="file" data-s="12" class="c-blue"></i><span class="input bad" style="height:20px;flex:1;margin-right:8px;padding:0 5px"></span></div>
+        <div class="phint err" style="padding:2px 9px 4px 46px">シート名を入力してください。</div>
+        <div class="tree-row"><span class="no">3</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div></div><p class="frame-note">前後の空白は取り除きます。空白だけの名前も空欄として扱います。</p></div>
+      <div style="width:260px"><p class="frame-title">長い名前</p><div class="left" style="width:260px;height:250px;border:1px solid var(--ribbon-line);position:relative;overflow:visible">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div class="tree-row active"><span class="no">2</span><i data-i="file" data-s="12" class="c-blue"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">制御回路 (搬送コンベヤ 1 号機から 3 号機)</span></div>
+        <div class="tree-row"><span class="no">3</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div></div><p class="frame-note">パネルの幅で省略します。ポインタを重ねると、全体を表示します。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">並べ替えと、選べない項目</p>
+    <div class="row">
+      <div style="width:260px"><p class="frame-title">ドラッグ中</p><div class="left" style="width:260px;height:340px;border:1px solid var(--ribbon-line);position:relative;overflow:visible">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div style="height:2px;background:var(--acad-blue);margin:0 9px 0 28px"></div>
+        <div class="tree-row"><span class="no">2</span><i data-i="file" data-s="12" class="muted"></i>制御回路</div>
+        <div class="tree-row active" style="opacity:.6"><span class="no">3</span><i data-i="file" data-s="12" class="c-blue"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div></div><p class="frame-note">青い線の位置へ移動します。Esc で取り消します。図面タブも同じ順になります。</p></div>
+      <div style="width:260px"><p class="frame-title">先頭のシート</p><div class="left" style="width:260px;height:340px;border:1px solid var(--ribbon-line);position:relative;overflow:visible">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row active"><span class="no">1</span><i data-i="file" data-s="12" class="c-blue"></i>電源回路</div>
+        <div class="tree-row"><span class="no">2</span><i data-i="file" data-s="12" class="muted"></i>制御回路</div>
+        <div class="tree-row"><span class="no">3</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div><div class="menu" style="position:absolute;left:64px;top:76px"><div class="mitem "><i data-i="folder-open" data-s="12"></i>開く</div><div class="mitem "><i data-i="pencil" data-s="12"></i>名前の変更<span class=key>F2</span></div><div class="mitem "><i data-i="copy" data-s="12"></i>複製</div><div class="msep"></div><div class="mitem dim"><i data-i="arrow-up" data-s="12"></i>上へ移動</div><div class="mitem "><i data-i="arrow-down" data-s="12"></i>下へ移動</div><div class="msep"></div><div class="mitem "><i data-i="file-plus" data-s="12"></i>シートを追加</div><div class="mitem "><i data-i="settings-2" data-s="12"></i>シートのプロパティ...</div><div class="msep"></div><div class="mitem danger"><i data-i="trash-2" data-s="12"></i>削除</div></div></div><p class="frame-note">先頭のシートでは「上へ移動」、最後のシートでは「下へ移動」を選べません。</p></div>
+      <div style="width:260px"><p class="frame-title">シートが 1 枚だけ</p><div class="left" style="width:260px;height:340px;border:1px solid var(--ribbon-line);position:relative;overflow:visible">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row active"><span class="no">1</span><i data-i="file" data-s="12" class="c-blue"></i>電源回路</div><div class="menu" style="position:absolute;left:64px;top:76px"><div class="mitem "><i data-i="folder-open" data-s="12"></i>開く</div><div class="mitem "><i data-i="pencil" data-s="12"></i>名前の変更<span class=key>F2</span></div><div class="mitem "><i data-i="copy" data-s="12"></i>複製</div><div class="msep"></div><div class="mitem dim"><i data-i="arrow-up" data-s="12"></i>上へ移動</div><div class="mitem dim"><i data-i="arrow-down" data-s="12"></i>下へ移動</div><div class="msep"></div><div class="mitem "><i data-i="file-plus" data-s="12"></i>シートを追加</div><div class="mitem "><i data-i="settings-2" data-s="12"></i>シートのプロパティ...</div><div class="msep"></div><div class="mitem danger dim"><i data-i="trash-2" data-s="12"></i>削除</div></div></div><p class="frame-note">「上へ移動」「下へ移動」「削除」を選べません。ポインタを重ねると、理由「最後のシートは削除できません。」を表示します。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">複製</p>
+    <div class="row">
+      <div style="width:260px"><p class="frame-title">複製した直後</p><div class="left" style="width:260px;height:250px;border:1px solid var(--ribbon-line);position:relative;overflow:visible">
+        <div class="ltabs"><span class="ltab active">プロジェクト</span><span class="ltab">デバイス</span><span class="ltab">エージェント</span></div>
+        <div class="tree-row top"><i data-i="chevron-down" data-s="11" class="muted"></i><i data-i="folder" data-s="13" class="c-edit"></i>制御盤A</div>
+        <div class="tree-row"><span class="no">1</span><i data-i="file" data-s="12" class="muted"></i>電源回路</div>
+        <div class="tree-row"><span class="no">2</span><i data-i="file" data-s="12" class="muted"></i>制御回路</div>
+        <div class="tree-row active"><span class="no">3</span><i data-i="file" data-s="12" class="c-blue"></i>制御回路 (2)</div>
+        <div class="tree-row"><span class="no">4</span><i data-i="file" data-s="12" class="muted"></i>PLC 入力</div>
+        <div class="tree-row"><span class="no">5</span><i data-i="layout-panel-top" data-s="12" class="muted"></i>盤レイアウト</div></div><p class="frame-note">元のシートの直後に追加し、開きます。名前はそのまま変更できます。</p></div>
+      <div style="width:340px"><p class="frame-title">結果の通知</p><div class="toast ok"><i data-i="circle-check" data-s="14"></i><div><div class="ttitle">「制御回路 (2)」を追加しました。</div><div class="tbody">部品 14 個に新しい参照記号を付けました。線番は未採番です。</div><div class=tacts><span class="btn link" style="padding:0">線番を採番...</span></div></div><span class="tclose"><i data-i="x" data-s="12"></i></span></div><p class="frame-note">参照記号は、プロジェクト全体で重複しない番号にします。シートの中だけで使うネットラベルも、新しい名前にします。<br>「元に戻す」1 回で、複製したシートを取り消せます。</p></div>
+      <div style="width:400px"><p class="frame-title">元のシートと比べる表</p><div class="egrid">
+              <div class="er head"><span style="flex:1;min-width:0">項目</span><span style="width:190px">複製したシート</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">図形、部品、配線</span><span class="" style="width:190px">同じ</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">参照記号</span><span class="" style="width:190px">新しい番号</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">ネットラベル (シート内だけ)</span><span class="" style="width:190px">新しい名前</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">ネットラベル (他シートと共通)</span><span class="" style="width:190px">同じ</span></div>
+              <div class="er "><span class="" style="flex:1;min-width:0">線番</span><span class="" style="width:190px">未採番</span></div>
+              </div><p class="frame-note">利用者に表示する表ではありません。動作の確認用です。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">図面タブの右クリックメニュー</p>
+    <div class="row">
+      <div style="width:520px"><div class="ftabs"><span class="ftab active">電源回路</span><span class="ftab">制御回路</span><span class="ftab">PLC 入力</span><span class="ftab">盤レイアウト</span><span class="ftab-add">+</span></div><div class="menu" style="margin-top:2px"><div class="mitem "><i data-i="pencil" data-s="12"></i>名前の変更</div><div class="mitem "><i data-i="copy" data-s="12"></i>複製</div><div class="mitem dim"><i data-i="arrow-left" data-s="12"></i>左へ移動</div><div class="mitem "><i data-i="arrow-right" data-s="12"></i>右へ移動</div><div class="msep"></div><div class="mitem "><i data-i="settings-2" data-s="12"></i>シートのプロパティ...</div><div class="mitem danger"><i data-i="trash-2" data-s="12"></i>削除</div></div></div>
+      <p class="frame-note" style="max-width:380px;margin:0">項目は画面 03 と同じです。左端のタブでは「左へ移動」を選べません。<br>タブのドラッグでも並べ替えできます。</p>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">旧形式のファイルを開いた後の確認</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">確認が必要な項目がある</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:640px">
+            <div class="dhead">新しい形式への変換<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div>「制御盤A.mdkproj」は旧形式のファイルです。新しい形式に変換して開きました。</div>
+              <div class="frow"><b>要確認 3 件、変更 3 件</b></div>
+              <div class="egrid" style=""><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">F2 の定格電流「2.5-4A」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">PB1 を 2 つのデバイスで使用しています。参照記号は変更していません。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">M3 の電圧「200/220V」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge info"><i data-i="info" data-s="10"></i>変更</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">K5 のコイル電流「500mA」を 0.5 A として読み取りました。以前は 500 A として扱っていました。</span></div><div class="er"><span style="width:86px"><span class="badge info"><i data-i="info" data-s="10"></i>変更</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">線番 38 件を「手動」にしました。線番の文字は変わりません。</span></div><div class="er"><span style="width:86px"><span class="badge info"><i data-i="info" data-s="10"></i>変更</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">端子台 3 台の設定を新しい形式に移しました。</span></div></div>
+              <div class="cap">保存するまで、元のファイルは変わりません。最初の保存で、元のファイルを「制御盤A.v33.mdkproj.bak」に残します。<br>この一覧は、後から「メッセージの一覧」で確認できます。</div>
+            </div>
+            <div class="dfoot std"><span class="btn" style=margin-right:auto>一覧をコピー</span> <span class="btn primary">OK</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:696px">ファイルを開いた直後に 1 回だけ表示します。要確認の項目を先に並べます。</p>
+      </div>
+      <div>
+        <p class="frame-title">変更だけ</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:640px">
+            <div class="dhead">新しい形式への変換<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div>「制御盤A.mdkproj」は旧形式のファイルです。新しい形式に変換して開きました。</div>
+              <div class="frow"><b>変更 2 件</b></div>
+              <div class="egrid" style=""><div class="er"><span style="width:86px"><span class="badge info"><i data-i="info" data-s="10"></i>変更</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">線番 38 件を「手動」にしました。線番の文字は変わりません。</span></div><div class="er"><span style="width:86px"><span class="badge info"><i data-i="info" data-s="10"></i>変更</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">端子台 3 台の設定を新しい形式に移しました。</span></div></div>
+              <div class="cap">保存するまで、元のファイルは変わりません。最初の保存で、元のファイルを「制御盤A.v33.mdkproj.bak」に残します。<br>この一覧は、後から「メッセージの一覧」で確認できます。</div>
+            </div>
+            <div class="dfoot std"><span class="btn" style=margin-right:auto>一覧をコピー</span> <span class="btn primary">OK</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:696px">操作は不要です。内容を確認して「OK」で閉じます。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">項目が多い</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:640px">
+            <div class="dhead">新しい形式への変換<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div>「制御盤A.mdkproj」は旧形式のファイルです。新しい形式に変換して開きました。</div>
+              <div class="frow"><b>要確認 24 件、変更 9 件</b></div>
+              <div class="egrid" style="height:240px;overflow-y:scroll"><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">F2 の定格電流「2.5-4A」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">PB1 を 2 つのデバイスで使用しています。参照記号は変更していません。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">M3 の電圧「200/220V」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">F2 の定格電流「2.5-4A」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">PB1 を 2 つのデバイスで使用しています。参照記号は変更していません。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">M3 の電圧「200/220V」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">F2 の定格電流「2.5-4A」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">PB1 を 2 つのデバイスで使用しています。参照記号は変更していません。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">M3 の電圧「200/220V」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">F2 の定格電流「2.5-4A」を読み取れませんでした。値を入力してください。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">PB1 を 2 つのデバイスで使用しています。参照記号は変更していません。</span></div><div class="er"><span style="width:86px"><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>要確認</span></span><span style="flex:1;min-width:0;white-space:normal;line-height:1.5">M3 の電圧「200/220V」を読み取れませんでした。値を入力してください。</span></div></div>
+              <div class="cap">保存するまで、元のファイルは変わりません。最初の保存で、元のファイルを「制御盤A.v33.mdkproj.bak」に残します。<br>この一覧は、後から「メッセージの一覧」で確認できます。</div>
+            </div>
+            <div class="dfoot std"><span class="btn" style=margin-right:auto>一覧をコピー</span> <span class="btn primary">OK</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:696px">一覧の中をスクロールします。ダイアログの高さは変わりません。</p>
+      </div>
+      <div style="width:340px"><p class="frame-title">一覧に表示する項目がない</p><div class="toast info"><i data-i="info" data-s="14"></i><div><div class="ttitle">新しい形式に変換して開きました。</div><div class="tbody">保存すると、新しい形式で保存します。</div></div><span class="tclose"><i data-i="x" data-s="12"></i></span></div><p class="frame-note">ダイアログは表示しません。5 秒で消えます。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">判断した点</p>
+    <ul class="decisions">
+      <li>シートの操作は、承認済みの画面 03 から変更しません。この画面は状態を補うものです。</li>
+      <li>空の名前と重複した名前は、画面で確定できないようにします。</li>
+      <li>複製の結果は通知で表示します。参照記号と線番が元のシートと違うことを知らせるためです。</li>
+      <li>変換の一覧は、項目があるときだけ、開いた直後に 1 回表示します。</li>
+      <li>閉じた後も確認できるように、「メッセージの一覧」(画面 27) に同じ内容を残します。</li>
+      <li>項目は「要確認」と「変更」に分けます。値の入力などが必要な項目を先に表示します。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

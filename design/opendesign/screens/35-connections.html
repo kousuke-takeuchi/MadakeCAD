@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>35 接続順と端末処理</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>35 接続順と端末処理<span class="new-tag">承認 2026-12-27</span></h1>
+  <p class="lead">1 つのネットに端子が 3 個以上あるとき、どの端子からどの端子へ電線をつなぐかを決める画面です。端末処理と芯も接続ごとに設定します。</p>
+
+  <section>
+    <p class="frame-title">接続順の編集</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">図面の順 (既定)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">接続順の編集<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><span>ネット: <b>P24 (線番 101)</b></span><span style="margin-left:20px">順序: <b>図面の順</b></span><span class="grow"></span><span class="btn small dim">図面の順に戻す</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:40px">順序</span><span style="width:130px">端子</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:80px">移動</span></div>
+              <div class="er "><span class="" style="width:40px">1</span><span class="" style="width:130px"><span class="mono">PS1:+</span></span><span class="" style="flex:1;min-width:0">直流電源装置</span><span class="" style="width:110px">1 · C2</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er sel"><span class="" style="width:40px">2</span><span class="" style="width:130px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">ヒューズ</span><span class="" style="width:110px">1 · D4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">3</span><span class="" style="width:130px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">4</span><span class="" style="width:130px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              </div>
+              <div class="gbox"><div class="gtitle">接続 (From-To)</div><div class="egrid">
+              <div class="er head"><span style="width:90px">From</span><span style="width:90px">To</span><span style="flex:1;min-width:0">電線、芯</span><span style="width:130px">From の端末処理</span><span style="width:130px">To の端末処理</span><span style="width:70px">長さ m</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">PS1:+</span></span><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">丸形端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.42</span></div>
+              <div class="er sel"><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.85</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="width:90px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子 (2線用)</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.10</span></div>
+              </div><div style="display:flex;gap:20px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px"><div class="frow"><label style="width:104px">From の端末処理:</label><span class="input ">棒端子<span class=caret>▼</span></span></div><div class="frow"><label style="width:104px">品番:</label><span class="input mono">SAMPLE-F075</span></div><div class="frow"><label style="width:104px">ストリップ長:</label><span class="input mono" style="flex:none;width:80px">8</span><span class="muted">mm</span></div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px"><div class="frow"><label style="width:104px">To の端末処理:</label><span class="input ">棒端子<span class=caret>▼</span></span></div><div class="frow"><label style="width:104px">品番:</label><span class="input mono">SAMPLE-F075</span></div><div class="frow"><label style="width:104px">ストリップ長:</label><span class="input mono" style="flex:none;width:80px">8</span><span class="muted">mm</span></div></div></div><div class="cap">端末処理の初期値は、線径と端子の種類で決まります。変更すると、この接続だけの値になります。</div></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">適用</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:856px">端子が 4 個のネットには、接続が 3 本あります。順序は、図面に描いた配線をたどって決まります。行をドラッグしても移動できます。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">順序を変更した状態</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">接続順の編集<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><span>ネット: <b>P24 (線番 101)</b></span><span style="margin-left:20px">順序: <b>指定した順</b></span><span class="grow"></span><span class="btn small">図面の順に戻す</span></div>
+              <div class="msgbox info"><i data-i="info" data-s="12"></i><span>接続が 2 本変わります。変わった接続には、長さがありません。</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:40px">順序</span><span style="width:130px">端子</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:80px">移動</span></div>
+              <div class="er "><span class="" style="width:40px">1</span><span class="" style="width:130px"><span class="mono">PS1:+</span></span><span class="" style="flex:1;min-width:0">直流電源装置</span><span class="" style="width:110px">1 · C2</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">2</span><span class="" style="width:130px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">ヒューズ</span><span class="" style="width:110px">1 · D4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er sel"><span class="" style="width:40px">3</span><span class="" style="width:130px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">4</span><span class="" style="width:130px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              </div>
+              <div class="gbox"><div class="gtitle">接続 (From-To)</div><div class="egrid">
+              <div class="er head"><span style="width:90px">From</span><span style="width:90px">To</span><span style="flex:1;min-width:0">電線、芯</span><span style="width:130px">From の端末処理</span><span style="width:130px">To の端末処理</span><span style="width:70px">長さ m</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">PS1:+</span></span><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">丸形端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.42</span></div>
+              <div class="er sel"><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="width:90px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">なし</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">K2:13</span></span><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子 (2線用)</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">なし</span></div>
+              </div><div style="display:flex;gap:20px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px"><div class="frow"><label style="width:104px">From の端末処理:</label><span class="input ">棒端子<span class=caret>▼</span></span></div><div class="frow"><label style="width:104px">品番:</label><span class="input mono">SAMPLE-F075</span></div><div class="frow"><label style="width:104px">ストリップ長:</label><span class="input mono" style="flex:none;width:80px">8</span><span class="muted">mm</span></div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px"><div class="frow"><label style="width:104px">To の端末処理:</label><span class="input ">棒端子<span class=caret>▼</span></span></div><div class="frow"><label style="width:104px">品番:</label><span class="input mono">SAMPLE-F075</span></div><div class="frow"><label style="width:104px">ストリップ長:</label><span class="input mono" style="flex:none;width:80px">8</span><span class="muted">mm</span></div></div></div><div class="cap">端末処理の初期値は、線径と端子の種類で決まります。変更すると、この接続だけの値になります。</div></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">適用</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:856px">図面の配線は変わりません。From-To電線リストと端子台チャートに、新しい順序を使用します。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">警告とエラー</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">端子が増えて、指定した順が使えない (警告)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">接続順の編集<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><span>ネット: <b>P24 (線番 101)</b></span><span style="margin-left:20px">順序: <b>図面の順</b></span><span class="grow"></span><span class="btn small">図面の順に戻す</span></div>
+              <div class="msgbox warn"><i data-i="triangle-alert" data-s="12"></i><span>端子 K5:13 が追加されたため、指定した順を使用していません。順序を確認して「適用」をクリックしてください。</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:40px">順序</span><span style="width:130px">端子</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:80px">移動</span></div>
+              <div class="er "><span class="" style="width:40px">1</span><span class="" style="width:130px"><span class="mono">PS1:+</span></span><span class="" style="flex:1;min-width:0">直流電源装置</span><span class="" style="width:110px">1 · C2</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">2</span><span class="" style="width:130px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">ヒューズ</span><span class="" style="width:110px">1 · D4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">3</span><span class="" style="width:130px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">4</span><span class="" style="width:130px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er sel"><span class="" style="width:40px">5</span><span class="" style="width:130px"><span class="mono">K5:13</span></span><span class="" style="flex:1;min-width:0"><span style="display:flex;gap:8px">リレー (a接点) <span class="badge info">追加</span></span></span><span class="" style="width:110px">2 · B6</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              </div>
+              <div class="gbox"><div class="gtitle">接続 (From-To)</div><div class="egrid">
+              <div class="er head"><span style="width:90px">From</span><span style="width:90px">To</span><span style="flex:1;min-width:0">電線、芯</span><span style="width:130px">From の端末処理</span><span style="width:130px">To の端末処理</span><span style="width:70px">長さ m</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">PS1:+</span></span><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">丸形端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.42</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.85</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="width:90px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子 (2線用)</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.10</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">K2:13</span></span><span class="" style="width:90px"><span class="mono">K5:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子 (2線用)</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">なし</span></div>
+              </div></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">適用</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:856px">確認するまで、図面の順で帳票を作成します。検証結果にも警告を表示します。接続の行を選択すると、端末処理の欄を表示します。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">1 本しか接続できない端子が途中にある (エラー)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">接続順の編集<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><span>ネット: <b>P24 (線番 101)</b></span><span style="margin-left:20px">順序: <b>指定した順</b></span><span class="grow"></span><span class="btn small">図面の順に戻す</span></div>
+              <div class="msgbox err"><i data-i="circle-alert" data-s="12"></i><span>K1:13 に接続できる電線は 1 本です。K1:13 を最初か最後に移動してください。</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:40px">順序</span><span style="width:130px">端子</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:80px">移動</span></div>
+              <div class="er "><span class="" style="width:40px">1</span><span class="" style="width:130px"><span class="mono">PS1:+</span></span><span class="" style="flex:1;min-width:0">直流電源装置</span><span class="" style="width:110px">1 · C2</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er sel"><span class="" style="width:40px">2</span><span class="" style="width:130px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">3</span><span class="" style="width:130px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">ヒューズ</span><span class="" style="width:110px">1 · D4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">4</span><span class="" style="width:130px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              </div>
+              <div class="gbox"><div class="gtitle">接続 (From-To)</div><div class="egrid">
+              <div class="er head"><span style="width:90px">From</span><span style="width:90px">To</span><span style="flex:1;min-width:0">電線、芯</span><span style="width:130px">From の端末処理</span><span style="width:130px">To の端末処理</span><span style="width:70px">長さ m</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">PS1:+</span></span><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">丸形端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">なし</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">なし</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="width:90px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">なし</span></div>
+              </div></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">適用</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:856px">接続できる本数は、部品DBの値です。値がない端子では判定しません。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">ストリップ長が不正 (エラー)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">接続順の編集<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><span>ネット: <b>P24 (線番 101)</b></span><span style="margin-left:20px">順序: <b>図面の順</b></span><span class="grow"></span><span class="btn small dim">図面の順に戻す</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:40px">順序</span><span style="width:130px">端子</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:80px">移動</span></div>
+              <div class="er "><span class="" style="width:40px">1</span><span class="" style="width:130px"><span class="mono">PS1:+</span></span><span class="" style="flex:1;min-width:0">直流電源装置</span><span class="" style="width:110px">1 · C2</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er sel"><span class="" style="width:40px">2</span><span class="" style="width:130px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">ヒューズ</span><span class="" style="width:110px">1 · D4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">3</span><span class="" style="width:130px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">4</span><span class="" style="width:130px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B4</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              </div>
+              <div class="gbox"><div class="gtitle">接続 (From-To)</div><div class="egrid">
+              <div class="er head"><span style="width:90px">From</span><span style="width:90px">To</span><span style="flex:1;min-width:0">電線、芯</span><span style="width:130px">From の端末処理</span><span style="width:130px">To の端末処理</span><span style="width:70px">長さ m</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">PS1:+</span></span><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">丸形端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.42</span></div>
+              <div class="er sel"><span class="" style="width:90px"><span class="mono">F1:2</span></span><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.85</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">K1:13</span></span><span class="" style="width:90px"><span class="mono">K2:13</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子 (2線用)</span><span class="" style="width:130px">棒端子</span><span class="" style="width:70px">0.10</span></div>
+              </div><div style="display:flex;gap:20px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px"><div class="frow"><label style="width:104px">From の端末処理:</label><span class="input ">棒端子<span class=caret>▼</span></span></div><div class="frow"><label style="width:104px">品番:</label><span class="input mono">SAMPLE-F075</span></div><div class="frow"><label style="width:104px">ストリップ長:</label><span class="input mono bad" style="flex:none;width:80px">-8</span><span class="muted">mm</span></div><p class="errline" style="padding-left:112px">0 より大きい数値を入力してください。</p></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px"><div class="frow"><label style="width:104px">To の端末処理:</label><span class="input ">棒端子<span class=caret>▼</span></span></div><div class="frow"><label style="width:104px">品番:</label><span class="input mono">SAMPLE-F075</span></div><div class="frow"><label style="width:104px">ストリップ長:</label><span class="input mono" style="flex:none;width:80px">8</span><span class="muted">mm</span></div></div></div></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">適用</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">端子が 2 個のネット、端子がないネット</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">端子が 2 個 (順序の変更なし)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">接続順の編集<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><span>ネット: <b>線番 105</b></span><span style="margin-left:20px">順序: <b>図面の順</b></span><span class="grow"></span><span class="btn small dim">図面の順に戻す</span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:40px">順序</span><span style="width:130px">端子</span><span style="flex:1;min-width:0">部品</span><span style="width:110px">シート・位置</span><span style="width:80px">移動</span></div>
+              <div class="er "><span class="" style="width:40px">1</span><span class="" style="width:130px"><span class="mono">K1:14</span></span><span class="" style="flex:1;min-width:0">リレー (a接点)</span><span class="" style="width:110px">2 · B3</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              <div class="er "><span class="" style="width:40px">2</span><span class="" style="width:130px"><span class="mono">PL1:1</span></span><span class="" style="flex:1;min-width:0">ランプ</span><span class="" style="width:110px">2 · B8</span><span class="" style="width:80px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim"><i data-i="arrow-down" data-s="11"></i></span></span></span></div>
+              </div>
+              <div class="gbox"><div class="gtitle">接続 (From-To)</div><div class="egrid">
+              <div class="er head"><span style="width:90px">From</span><span style="width:90px">To</span><span style="flex:1;min-width:0">電線、芯</span><span style="width:130px">From の端末処理</span><span style="width:130px">To の端末処理</span><span style="width:70px">長さ m</span></div>
+              <div class="er sel"><span class="" style="width:90px"><span class="mono">K1:14</span></span><span class="" style="width:90px"><span class="mono">PL1:1</span></span><span class="" style="flex:1;min-width:0">赤 0.75 sq</span><span class="" style="width:130px">棒端子</span><span class="" style="width:130px">なし</span><span class="" style="width:70px">0.60</span></div>
+              </div><div style="display:flex;gap:20px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px"><div class="frow"><label style="width:104px">From の端末処理:</label><span class="input ">棒端子<span class=caret>▼</span></span></div><div class="frow"><label style="width:104px">品番:</label><span class="input mono">SAMPLE-F075</span></div><div class="frow"><label style="width:104px">ストリップ長:</label><span class="input mono" style="flex:none;width:80px">8</span><span class="muted">mm</span></div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px"><div class="frow"><label style="width:104px">To の端末処理:</label><span class="input ">なし<span class=caret>▼</span></span></div><div class="frow"><label style="width:104px">品番:</label><span class="input mono ro"></span></div><div class="frow"><label style="width:104px">ストリップ長:</label><span class="input mono ro" style="flex:none;width:80px"></span><span class="muted">mm</span></div></div></div><div class="cap">端子が 2 個のネットは、接続が 1 本です。順序は変更できません。端末処理は変更できます。</div></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">適用</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">端子がない (空)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:480px">
+            <div class="dhead">接続順の編集<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><span>ネット: <b>線番 109</b></span></div>
+              <div class="pframe muted" style="height:90px">このネットには、接続できる端子が 1 個以下です。</div>
+              <div class="cap">配線の端を部品の端子に接続してください。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">適用</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+      <div>
+        <p class="frame-title">接続がなくなったデータ</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:480px">
+            <div class="dhead">接続がなくなったデータの削除<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div>接続がなくなったデータ 2 件を削除しますか？</div>
+              <div class="egrid">
+              <div class="er head"><span style="width:90px">From</span><span style="width:90px">To</span><span style="flex:1;min-width:0">データ</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">K3:13</span></span><span class="" style="width:90px"><span class="mono">X1:5</span></span><span class="" style="flex:1;min-width:0">長さ 0.55 m、棒端子</span></div>
+              <div class="er "><span class="" style="width:90px"><span class="mono">PB1:3</span></span><span class="" style="width:90px"><span class="mono">X2:2</span></span><span class="" style="flex:1;min-width:0">長さ 1.20 m</span></div>
+              </div>
+              <div class="cap">配線を削除した接続の、長さと端末処理だけを削除します。図面は変わりません。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">削除</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:536px">検証結果の「接続がないデータがあります。」の行から開きます。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">プロパティパネルの「接続」、端末処理と芯の選択</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">電線の接続</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>接続</div>
+          <div class="prow"><span class="plabel">From</span><span class="pvalue"><span class="mono">X1:1</span></span></div>
+          <div class="prow"><span class="plabel">端末処理</span><span class="pvalue"><span class="bare">棒端子</span><span class="muted">初期値</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">To</span><span class="pvalue"><span class="mono">K1:13</span></span></div>
+          <div class="prow"><span class="plabel">端末処理</span><span class="pvalue"><span class="bare">棒端子 (2線用)</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">接続順</span><span class="pvalue"><span class="btn link" style="padding:0">編集...</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">配線を 1 本選択したときに表示します。1 本の配線が複数の接続を含むときは、「接続順」の行だけを表示します。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">ケーブルの芯の接続</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>接続</div>
+          <div class="prow"><span class="plabel">From</span><span class="pvalue"><span class="mono">X1:4</span></span></div>
+          <div class="prow"><span class="plabel">To</span><span class="pvalue"><span class="mono">M1:U</span></span></div>
+          <div class="prow"><span class="plabel">ケーブル</span><span class="pvalue"><span class="mono">W3</span></span></div>
+          <div class="prow"><span class="plabel">芯</span><span class="pvalue"><span class="bare">2 (白)</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">接続順</span><span class="pvalue"><span class="btn link" style="padding:0">編集...</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">「芯」の変更は、ケーブルをデバイスとして扱う段階で追加します。それまでは表示だけです。</p>
+      </div>
+      <div><p class="frame-title">芯の選択肢 (ケーブル W3)</p><div class="menu" style="min-width:240px"><div class="mitem dim">芯 1 (黒)<span class="key">X1:3 で使用中</span></div><div class="mitem current">芯 2 (白)<span class="key"></span></div><div class="mitem ">芯 3 (赤)<span class="key">空き</span></div><div class="mitem ">芯 4 (緑)<span class="key">空き</span></div></div><p class="frame-note" style="max-width:240px">使用中の芯は選べません。接続先を右に表示します。</p></div>
+      <div><p class="frame-title">端末処理の選択肢</p><div class="menu" style="min-width:160px"><div class="mitem">なし</div><div class="mitem current">棒端子</div><div class="mitem">棒端子 (2線用)</div><div class="mitem">丸形端子</div><div class="mitem">Y形端子</div><div class="mitem">ピン端子</div><div class="mitem">その他</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">判断した点</p>
+    <ul class="decisions">
+      <li>順序は一覧と「上へ移動」「下へ移動」で変更します (AutoCAD Electrical の配線の接続シーケンスと同じ構成)。</li>
+      <li>順序を変更しても、図面の配線は変わりません。つながりは、作図だけで変更します。</li>
+      <li>指定した順が使えなくなったときは、図面の順に戻し、警告を表示します。指定した順を自動で直しません。</li>
+      <li>端末処理は From と To で別々に設定します (EPLAN の接続プロパティと同じ考え方)。初期値は線径と端子の種類から決めます。</li>
+      <li>From-To電線リストと同じ「From」「To」の表記を使います。</li>
+      <li>端子台の端子では、内側と外側の順序を別々に決めます。端子台チャートの両側に対応させるためです。</li>
+      <li>ジャンパの接続は、端子台エディタで編集します。この画面では変更できません。</li>
+      <li>入口は、配線のプロパティパネルと右クリックメニューです。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>

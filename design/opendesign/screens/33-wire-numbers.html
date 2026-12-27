@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>33 線番</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>33 線番<span class="new-tag">承認 2026-12-27</span></h1>
+  <p class="lead">線番の状態、採番の方法、線番の確定、書式の設定です。状態は「自動」「手動」「確定」の 3 つです。</p>
+
+  <section>
+    <p class="frame-title">プロパティパネル: 線番と状態</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">未採番</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気属性</div>
+          <div class="prow"><span class="plabel">線径</span><span class="pvalue"><span class="bare">0.75 sq</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">電線品番</span><span class="pvalue"><span class="bare ph">SAMPLE-075R</span></span></div>
+          <div class="prow"><span class="plabel">線番</span><span class="pvalue"><span class="bare mono ph">なし</span><span class="badge warn">未採番</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">線番を入力すると「手動」になります。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">自動</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気属性</div>
+          <div class="prow"><span class="plabel">線径</span><span class="pvalue"><span class="bare">0.75 sq</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">電線品番</span><span class="pvalue"><span class="bare ph">SAMPLE-075R</span></span></div>
+          <div class="prow"><span class="plabel">線番</span><span class="pvalue"><span class="bare mono">101</span><span class="badge off">自動</span></span></div>
+          <div class="prow"><span class="plabel">線番の状態</span><span class="pvalue"><span class="bare">自動</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">自動採番で付けた線番です。採番の方法によって、番号が変わります。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">手動</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気属性</div>
+          <div class="prow"><span class="plabel">線径</span><span class="pvalue"><span class="bare">0.75 sq</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">電線品番</span><span class="pvalue"><span class="bare ph">SAMPLE-075R</span></span></div>
+          <div class="prow"><span class="plabel">線番</span><span class="pvalue"><span class="bare mono">P24-1</span><span class="badge info">手動</span></span></div>
+          <div class="prow"><span class="plabel">線番の状態</span><span class="pvalue"><span class="bare">手動</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">入力した線番です。「すべて」の採番だけで変わります。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">確定</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気属性</div>
+          <div class="prow"><span class="plabel">線径</span><span class="pvalue"><span class="bare">0.75 sq</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">電線品番</span><span class="pvalue"><span class="bare ph">SAMPLE-075R</span></span></div>
+          <div class="prow"><span class="plabel">線番</span><span class="pvalue"><span class="bare mono">102</span><span class="badge ok"><i data-i="lock" data-s="9"></i>確定</span></span></div>
+          <div class="prow"><span class="plabel">線番の状態</span><span class="pvalue"><span class="bare">確定</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">図面の発行後など、変更しない線番です。採番では変わりません。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">使用中の線番 (エラー)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気属性</div>
+          <div class="prow"><span class="plabel">線径</span><span class="pvalue"><span class="bare">0.75 sq</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">電線品番</span><span class="pvalue"><span class="bare ph">SAMPLE-075R</span></span></div>
+          <div class="prow"><span class="plabel">線番</span><span class="pvalue"><span class="bare mono">101</span><span class="badge info">手動</span></span></div>
+          <div class="phint err">101 は別のネットで使用しています。別の線番を入力してください。</div>
+          <div class="phint" style="padding-top:0"><span class="opt"><span class="check"></span>重複を許可</span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">「重複を許可」にチェックを付けると適用できます。重複は検証結果に警告で表示します。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">1 つのネットに 2 つの線番 (警告)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気属性</div>
+          <div class="prow"><span class="plabel">線径</span><span class="pvalue"><span class="bare">0.75 sq</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">電線品番</span><span class="pvalue"><span class="bare ph">SAMPLE-075R</span></span></div>
+          <div class="prow"><span class="plabel">線番</span><span class="pvalue"><span class="bare mono">102</span><span class="badge ok"><i data-i="lock" data-s="9"></i>確定</span></span></div>
+          <div class="prow"><span class="plabel">線番の状態</span><span class="pvalue"><span class="bare">確定</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="phint fg-warn">このネットには線番 102 と 108 があります。102 を表示しています。</div>
+          <div class="phint" style="padding-top:0"><span class="btn link">102 にそろえる</span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">配線をつないだときに起こります。表示する線番は、確定、手動、自動の順で選びます。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">分かれたネットに同じ線番 (警告)</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>配線 (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気属性</div>
+          <div class="prow"><span class="plabel">線径</span><span class="pvalue"><span class="bare">0.75 sq</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="prow"><span class="plabel">電線品番</span><span class="pvalue"><span class="bare ph">SAMPLE-075R</span></span></div>
+          <div class="prow"><span class="plabel">線番</span><span class="pvalue"><span class="bare mono">103</span><span class="badge off">自動</span></span></div>
+          <div class="prow"><span class="plabel">線番の状態</span><span class="pvalue"><span class="bare">自動</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="phint fg-warn">つながっていない 2 つのネットが、線番 103 を使用しています。</div>
+          <div class="phint" style="padding-top:0"><span class="btn link">新しい線番を付ける</span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">配線を切ったときに起こります。「未採番のみ」の採番でも、片方に新しい線番を付けます。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">複数の配線を選択</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>3 個選択</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>電気属性</div>
+          <div class="prow"><span class="plabel">線番</span><span class="pvalue"><span class="bare ph">複数の値</span></span></div>
+          <div class="prow"><span class="plabel">線番の状態</span><span class="pvalue"><span class="bare">複数の値</span><i data-i="chevron-down" data-s="10" class="caret"></i></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">状態だけをまとめて変更できます。線番はまとめて入力できません。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">確定した線番を変更するときの確認、右クリックメニュー</p>
+    <div class="row">
+      <div>
+        
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:400px">
+            <div class="dhead">確定した線番の変更<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div>線番 102 は確定しています。110 に変更しますか？</div>
+              <div class="cap">このネットの配線 5 本の線番を変更します。状態は「確定」のままです。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">変更</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+      <div><div class="menu"><div class="mitem "><i data-i="pencil" data-s="12"></i>線番の変更<span class=key>F2</span></div><div class="mitem hover"><i data-i="lock" data-s="12"></i>線番を確定</div><div class="mitem dim"><i data-i="lock-open" data-s="12"></i>線番の確定を解除</div><div class="msep"></div><div class="mitem "><i data-i="list-ordered" data-s="12"></i>線番の自動採番...</div></div><p class="frame-note" style="max-width:260px">配線の右クリックメニューです。選択した配線がすべて「自動」か「手動」のときは、「線番の確定を解除」を選べません。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">線番の自動採番 (画面 16 のダイアログを変更)</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">未採番のみ (既定)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:480px">
+            <div class="dhead">線番の自動採番<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><label>線番の書式:</label><span>連番 <span class="mono muted">1, 2, 3</span></span><span class="btn link">書式を変更...</span></div>
+              <div class="frow"><label>対象:</label><span style="display:flex;gap:12px"><span class="opt"><span class="radio on"></span>プロジェクト全体</span><span class="opt"><span class="radio"></span>現在のシート</span><span class="opt dim"><span class="radio"></span>選択した配線</span></span></div>
+              <div class="frow" style="align-items:flex-start"><label>採番する線番:</label><span style="display:flex;flex-direction:column;gap:7px"><span class="opt"><span class="radio on"></span>未採番のみ<span class=muted style=font-size:10px>既存の線番を保持します</span></span><span class="opt"><span class="radio"></span>手動を除くすべて<span class=muted style=font-size:10px>自動の線番を振り直します</span></span><span class="opt"><span class="radio"></span>すべて<span class=muted style=font-size:10px>自動と手動の線番を振り直します</span></span></span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:140px">状態</span><span style="width:80px">件数</span><span style="flex:1;min-width:0">実行後</span></div>
+              <div class="er "><span class="" style="width:140px">未採番</span><span class="" style="width:80px">6</span><span class="" style="flex:1;min-width:0">採番</span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge off">自動</span></span><span class="" style="width:80px">42</span><span class="" style="flex:1;min-width:0"><span class="muted">保持</span></span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge info">手動</span></span><span class="" style="width:80px">5</span><span class="" style="flex:1;min-width:0"><span class="muted">保持</span></span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge ok"><i data-i="lock" data-s="9"></i>確定</span></span><span class="" style="width:80px">12</span><span class="" style="flex:1;min-width:0"><span class="muted">保持</span></span></div>
+              </div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">採番</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:536px">開始番号などの設定は「線番の書式」に移します。「書式を変更...」は、このダイアログを閉じて書式のダイアログを開きます。</p>
+      </div>
+      <div>
+        <p class="frame-title">すべて (警告)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:480px">
+            <div class="dhead">線番の自動採番<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><label>線番の書式:</label><span>連番 <span class="mono muted">1, 2, 3</span></span><span class="btn link">書式を変更...</span></div>
+              <div class="frow"><label>対象:</label><span style="display:flex;gap:12px"><span class="opt"><span class="radio on"></span>プロジェクト全体</span><span class="opt"><span class="radio"></span>現在のシート</span><span class="opt dim"><span class="radio"></span>選択した配線</span></span></div>
+              <div class="frow" style="align-items:flex-start"><label>採番する線番:</label><span style="display:flex;flex-direction:column;gap:7px"><span class="opt"><span class="radio"></span>未採番のみ<span class=muted style=font-size:10px>既存の線番を保持します</span></span><span class="opt"><span class="radio"></span>手動を除くすべて<span class=muted style=font-size:10px>自動の線番を振り直します</span></span><span class="opt"><span class="radio on"></span>すべて<span class=muted style=font-size:10px>自動と手動の線番を振り直します</span></span></span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:140px">状態</span><span style="width:80px">件数</span><span style="flex:1;min-width:0">実行後</span></div>
+              <div class="er "><span class="" style="width:140px">未採番</span><span class="" style="width:80px">6</span><span class="" style="flex:1;min-width:0">採番</span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge off">自動</span></span><span class="" style="width:80px">42</span><span class="" style="flex:1;min-width:0">振り直し</span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge info">手動</span></span><span class="" style="width:80px">5</span><span class="" style="flex:1;min-width:0">振り直し</span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge ok"><i data-i="lock" data-s="9"></i>確定</span></span><span class="" style="width:80px">12</span><span class="" style="flex:1;min-width:0"><span class="muted">保持</span></span></div>
+              </div>
+              <div class="msgbox warn"><i data-i="triangle-alert" data-s="12"></i><span>手動の線番 5 件も、新しい番号に置き換えます。</span></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">採番</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:536px">確定した線番は、どの方法でも変わりません。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">対象の線番がない</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:480px">
+            <div class="dhead">線番の自動採番<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><label>線番の書式:</label><span>連番 <span class="mono muted">1, 2, 3</span></span><span class="btn link">書式を変更...</span></div>
+              <div class="frow"><label>対象:</label><span style="display:flex;gap:12px"><span class="opt"><span class="radio"></span>プロジェクト全体</span><span class="opt"><span class="radio on"></span>現在のシート</span><span class="opt dim"><span class="radio"></span>選択した配線</span></span></div>
+              <div class="frow" style="align-items:flex-start"><label>採番する線番:</label><span style="display:flex;flex-direction:column;gap:7px"><span class="opt"><span class="radio on"></span>未採番のみ<span class=muted style=font-size:10px>既存の線番を保持します</span></span><span class="opt"><span class="radio"></span>手動を除くすべて<span class=muted style=font-size:10px>自動の線番を振り直します</span></span><span class="opt"><span class="radio"></span>すべて<span class=muted style=font-size:10px>自動と手動の線番を振り直します</span></span></span></div>
+              <div class="egrid">
+              <div class="er head"><span style="width:140px">状態</span><span style="width:80px">件数</span><span style="flex:1;min-width:0">実行後</span></div>
+              <div class="er "><span class="" style="width:140px">未採番</span><span class="" style="width:80px">0</span><span class="" style="flex:1;min-width:0"><span class="muted">なし</span></span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge off">自動</span></span><span class="" style="width:80px">18</span><span class="" style="flex:1;min-width:0"><span class="muted">保持</span></span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge info">手動</span></span><span class="" style="width:80px">2</span><span class="" style="flex:1;min-width:0"><span class="muted">保持</span></span></div>
+              <div class="er "><span class="" style="width:140px"><span class="badge ok"><i data-i="lock" data-s="9"></i>確定</span></span><span class="" style="width:80px">0</span><span class="" style="flex:1;min-width:0"><span class="muted">保持</span></span></div>
+              </div>
+              <div class="cap">未採番の配線はありません。番号を付け直すときは「手動を除くすべて」を選択してください。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">採番</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:536px">配線を選択していないときは、「選択した配線」を選べません。</p>
+      </div>
+      <div>
+        <p class="frame-title">線番の状態の変更</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:480px">
+            <div class="dhead">線番の状態の変更<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div class="frow"><label>対象:</label><span style="display:flex;gap:12px"><span class="opt"><span class="radio on"></span>プロジェクト全体</span><span class="opt"><span class="radio"></span>現在のシート</span><span class="opt dim"><span class="radio"></span>選択した配線</span></span></div>
+              <div class="frow"><label>変更前の状態:</label><span style="display:flex;gap:16px"><span class="opt"><span class="check"></span>自動</span><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>手動</span><span class="opt"><span class="check"></span>確定</span></span></div>
+              <div class="frow"><label></label><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>数字だけの線番に限る</span></div>
+              <div class="frow"><label>変更後の状態:</label><span class="input " style="flex:none;width:140px">自動<span class=caret>▼</span></span></div>
+              <div class="msgbox info"><i data-i="info" data-s="12"></i><span>手動の線番 38 件を「自動」に変更します。線番の文字は変わりません。</span></div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">変更</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:536px">旧形式の図面の線番は、すべて「手動」として開きます。以前のように番号を振り直したいときは、この操作で「自動」に変更します。図面の発行時に、全体を「確定」にするときにも使います。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">線番の書式</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">連番 (既定)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">線番の書式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div style="display:flex;gap:14px;align-items:flex-start"><div class="cattree boxed" style="align-self:stretch"><div class="catitem active">連番</div><div class="catitem">シートと行</div><div class="catitem">カスタム</div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div class="gbox"><div class="gtitle">書式</div><div class="fmtrow"><span class="fmtel cur">連番<i data-i="x" data-s="10"></i></span><span class="btn link"><i data-i="plus" data-s="11"></i>追加</span></div>
+<div class="frow"><label>連番の桁数:</label><span class="input mono" style="flex:none;width:70px">1</span><span class="muted" style="font-size:10px">不足する桁は 0 で埋めます。</span></div></div>
+<div class="gbox"><div class="gtitle">連番</div><div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:70px">1</span><label style="width:auto;margin-left:16px">増分:</label><span class="input mono" style="flex:none;width:70px">1</span></div>
+<div class="frow"><label>番号を最初に戻す:</label><span class="input " style="flex:none;width:200px">戻さない (プロジェクト全体)<span class=caret>▼</span></span></div>
+<div class="frow"><label>除外する番号:</label><span class="input mono" style="flex:none;width:150px"></span><span class="muted" style="font-size:10px">例: 13, 90-99</span></div></div>
+<div class="gbox"><div class="gtitle">重複と表示</div><div class="frow"><label>重複を許可しない:</label><span class="input " style="flex:none;width:200px">プロジェクト全体<span class=caret>▼</span></span></div>
+<div class="frow"><label>図面への表示:</label><span class="input " style="flex:none;width:200px">シートごとに 1 か所<span class=caret>▼</span></span></div></div></div><div style="width:190px;flex:none;display:flex;flex-direction:column;gap:6px"><div class="gtitle" style="font-size:11px;font-weight:600">プレビュー</div><div class="egrid">
+              <div class="er head"><span style="width:96px">シート・位置</span><span style="flex:1;min-width:0">線番</span></div>
+              <div class="er "><span class="" style="width:96px">1 · A2</span><span class="" style="flex:1;min-width:0"><span class="mono">1</span></span></div>
+              <div class="er "><span class="" style="width:96px">1 · B2</span><span class="" style="flex:1;min-width:0"><span class="mono">2</span></span></div>
+              <div class="er "><span class="" style="width:96px">2 · A1</span><span class="" style="flex:1;min-width:0"><span class="mono">3</span></span></div>
+              <div class="er "><span class="" style="width:96px">2 · A3</span><span class="" style="flex:1;min-width:0"><span class="mono">4</span></span></div>
+              <div class="er "><span class="" style="width:96px">3 · B1</span><span class="" style="flex:1;min-width:0"><span class="mono">5</span></span></div>
+              </div><div class="cap">この図面の配線での例です。</div></div></div>
+              <div class="cap">書式を保存しても、既存の線番は変わりません。次の採番から使用します。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:856px">書式要素は、連番、シート番号、行、列、固定の文字です。要素を変更すると、左の一覧は「カスタム」に変わります。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">シートと行</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">線番の書式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div style="display:flex;gap:14px;align-items:flex-start"><div class="cattree boxed" style="align-self:stretch"><div class="catitem">連番</div><div class="catitem active">シートと行</div><div class="catitem">カスタム</div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div class="gbox"><div class="gtitle">書式</div><div class="fmtrow"><span class="fmtel ">シート番号 (2 桁)<i data-i="x" data-s="10"></i></span><span class="fmtel ">行<i data-i="x" data-s="10"></i></span><span class="fmtel cur">連番<i data-i="x" data-s="10"></i></span><span class="btn link"><i data-i="plus" data-s="11"></i>追加</span></div>
+<div class="frow"><label>連番の桁数:</label><span class="input mono" style="flex:none;width:70px">1</span><span class="muted" style="font-size:10px">不足する桁は 0 で埋めます。</span></div></div>
+<div class="gbox"><div class="gtitle">連番</div><div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:70px">1</span><label style="width:auto;margin-left:16px">増分:</label><span class="input mono" style="flex:none;width:70px">1</span></div>
+<div class="frow"><label>番号を最初に戻す:</label><span class="input " style="flex:none;width:200px">シートごと<span class=caret>▼</span></span></div>
+<div class="frow"><label>除外する番号:</label><span class="input mono" style="flex:none;width:150px"></span><span class="muted" style="font-size:10px">例: 13, 90-99</span></div></div>
+<div class="gbox"><div class="gtitle">重複と表示</div><div class="frow"><label>重複を許可しない:</label><span class="input " style="flex:none;width:200px">プロジェクト全体<span class=caret>▼</span></span></div>
+<div class="frow"><label>図面への表示:</label><span class="input " style="flex:none;width:200px">シートごとに 1 か所<span class=caret>▼</span></span></div></div></div><div style="width:190px;flex:none;display:flex;flex-direction:column;gap:6px"><div class="gtitle" style="font-size:11px;font-weight:600">プレビュー</div><div class="egrid">
+              <div class="er head"><span style="width:96px">シート・位置</span><span style="flex:1;min-width:0">線番</span></div>
+              <div class="er "><span class="" style="width:96px">1 · A2</span><span class="" style="flex:1;min-width:0"><span class="mono">01A1</span></span></div>
+              <div class="er "><span class="" style="width:96px">1 · B2</span><span class="" style="flex:1;min-width:0"><span class="mono">01B2</span></span></div>
+              <div class="er "><span class="" style="width:96px">2 · A1</span><span class="" style="flex:1;min-width:0"><span class="mono">02A1</span></span></div>
+              <div class="er "><span class="" style="width:96px">2 · A3</span><span class="" style="flex:1;min-width:0"><span class="mono">02A2</span></span></div>
+              <div class="er "><span class="" style="width:96px">3 · B1</span><span class="" style="flex:1;min-width:0"><span class="mono">03B1</span></span></div>
+              </div><div class="cap">この図面の配線での例です。</div></div></div>
+              <div class="cap">書式を保存しても、既存の線番は変わりません。次の採番から使用します。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:856px">線番から、配線のあるシートと行が分かります。行は図枠のゾーンの記号です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">カスタム: 除外する番号が不正 (エラー)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">線番の書式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div style="display:flex;gap:14px;align-items:flex-start"><div class="cattree boxed" style="align-self:stretch"><div class="catitem">連番</div><div class="catitem">シートと行</div><div class="catitem active">カスタム</div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div class="gbox"><div class="gtitle">書式</div><div class="fmtrow"><span class="fmtel text">W<i data-i="x" data-s="10"></i></span><span class="fmtel cur">連番<i data-i="x" data-s="10"></i></span><span class="btn link"><i data-i="plus" data-s="11"></i>追加</span></div>
+<div class="frow"><label>連番の桁数:</label><span class="input mono" style="flex:none;width:70px">3</span><span class="muted" style="font-size:10px">不足する桁は 0 で埋めます。</span></div></div>
+<div class="gbox"><div class="gtitle">連番</div><div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:70px">101</span><label style="width:auto;margin-left:16px">増分:</label><span class="input mono" style="flex:none;width:70px">1</span></div>
+<div class="frow"><label>番号を最初に戻す:</label><span class="input " style="flex:none;width:200px">戻さない (プロジェクト全体)<span class=caret>▼</span></span></div>
+<div class="frow"><label>除外する番号:</label><span class="input mono bad" style="flex:none;width:150px">90-</span><span class="muted" style="font-size:10px">例: 13, 90-99</span></div><p class="errline" style="padding-left:138px">例の形式で入力してください。</p></div>
+<div class="gbox"><div class="gtitle">重複と表示</div><div class="frow"><label>重複を許可しない:</label><span class="input " style="flex:none;width:200px">プロジェクト全体<span class=caret>▼</span></span></div>
+<div class="frow"><label>図面への表示:</label><span class="input " style="flex:none;width:200px">シートごとに 1 か所<span class=caret>▼</span></span></div></div></div><div style="width:190px;flex:none;display:flex;flex-direction:column;gap:6px"><div class="gtitle" style="font-size:11px;font-weight:600">プレビュー</div><div class="pframe muted" style="height:80px;font-size:10px">書式を確認してください。</div><div class="cap">この図面の配線での例です。</div></div></div>
+              <div class="cap">書式を保存しても、既存の線番は変わりません。次の採番から使用します。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">カスタム: 連番がない (エラー)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">線番の書式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div style="display:flex;gap:14px;align-items:flex-start"><div class="cattree boxed" style="align-self:stretch"><div class="catitem">連番</div><div class="catitem">シートと行</div><div class="catitem active">カスタム</div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div class="gbox"><div class="gtitle">書式</div><div class="fmtrow bad"><span class="fmtel cur">シート番号 (2 桁)<i data-i="x" data-s="10"></i></span><span class="fmtel text">-<i data-i="x" data-s="10"></i></span><span class="btn link"><i data-i="plus" data-s="11"></i>追加</span></div><p class="errline">「連番」を追加してください。</p>
+<div class="frow"><label>シート番号の桁数:</label><span class="input mono" style="flex:none;width:70px">2</span><span class="muted" style="font-size:10px">不足する桁は 0 で埋めます。</span></div></div>
+<div class="gbox"><div class="gtitle">連番</div><div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:70px">1</span><label style="width:auto;margin-left:16px">増分:</label><span class="input mono" style="flex:none;width:70px">1</span></div>
+<div class="frow"><label>番号を最初に戻す:</label><span class="input " style="flex:none;width:200px">シートごと<span class=caret>▼</span></span></div>
+<div class="frow"><label>除外する番号:</label><span class="input mono" style="flex:none;width:150px"></span><span class="muted" style="font-size:10px">例: 13, 90-99</span></div></div>
+<div class="gbox"><div class="gtitle">重複と表示</div><div class="frow"><label>重複を許可しない:</label><span class="input " style="flex:none;width:200px">プロジェクト全体<span class=caret>▼</span></span></div>
+<div class="frow"><label>図面への表示:</label><span class="input " style="flex:none;width:200px">シートごとに 1 か所<span class=caret>▼</span></span></div></div></div><div style="width:190px;flex:none;display:flex;flex-direction:column;gap:6px"><div class="gtitle" style="font-size:11px;font-weight:600">プレビュー</div><div class="pframe muted" style="height:80px;font-size:10px">書式を確認してください。</div><div class="cap">この図面の配線での例です。</div></div></div>
+              <div class="cap">書式を保存しても、既存の線番は変わりません。次の採番から使用します。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary dim">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <p class="frame-title">カスタム: シートごとに同じ番号になる (警告)</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">線番の書式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div style="display:flex;gap:14px;align-items:flex-start"><div class="cattree boxed" style="align-self:stretch"><div class="catitem">連番</div><div class="catitem">シートと行</div><div class="catitem active">カスタム</div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div class="gbox"><div class="gtitle">書式</div><div class="fmtrow"><span class="fmtel cur">連番<i data-i="x" data-s="10"></i></span><span class="btn link"><i data-i="plus" data-s="11"></i>追加</span></div>
+<div class="frow"><label>連番の桁数:</label><span class="input mono" style="flex:none;width:70px">3</span><span class="muted" style="font-size:10px">不足する桁は 0 で埋めます。</span></div></div>
+<div class="gbox"><div class="gtitle">連番</div><div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:70px">1</span><label style="width:auto;margin-left:16px">増分:</label><span class="input mono" style="flex:none;width:70px">1</span></div>
+<div class="frow"><label>番号を最初に戻す:</label><span class="input " style="flex:none;width:200px">シートごと<span class=caret>▼</span></span></div>
+<div class="frow"><label>除外する番号:</label><span class="input mono" style="flex:none;width:150px"></span><span class="muted" style="font-size:10px">例: 13, 90-99</span></div></div>
+<div class="gbox"><div class="gtitle">重複と表示</div><div class="frow"><label>重複を許可しない:</label><span class="input " style="flex:none;width:200px">シートごと<span class=caret>▼</span></span></div>
+<div class="frow"><label>図面への表示:</label><span class="input " style="flex:none;width:200px">シートごとに 1 か所<span class=caret>▼</span></span></div></div></div><div style="width:190px;flex:none;display:flex;flex-direction:column;gap:6px"><div class="gtitle" style="font-size:11px;font-weight:600">プレビュー</div><div class="egrid">
+              <div class="er head"><span style="width:96px">シート・位置</span><span style="flex:1;min-width:0">線番</span></div>
+              <div class="er "><span class="" style="width:96px">1 · A2</span><span class="" style="flex:1;min-width:0"><span class="mono">001</span></span></div>
+              <div class="er "><span class="" style="width:96px">1 · B2</span><span class="" style="flex:1;min-width:0"><span class="mono">002</span></span></div>
+              <div class="er "><span class="" style="width:96px">2 · A1</span><span class="" style="flex:1;min-width:0"><span class="mono">001</span></span></div>
+              <div class="er "><span class="" style="width:96px">2 · A3</span><span class="" style="flex:1;min-width:0"><span class="mono">002</span></span></div>
+              <div class="er "><span class="" style="width:96px">3 · B1</span><span class="" style="flex:1;min-width:0"><span class="mono">001</span></span></div>
+              </div><div class="cap">この図面の配線での例です。</div></div></div>
+              <div class="msgbox warn"><i data-i="triangle-alert" data-s="12"></i><span>シートが違うと、同じ線番になります。区別するときは、書式に「シート番号」を追加してください。</span></div>
+              <div class="cap">書式を保存しても、既存の線番は変わりません。次の採番から使用します。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">電位名を使えるようになった後に追加するプリセット</p>
+    <div class="row">
+      <div>
+        <p class="frame-title">電位ごと</p>
+        <div class="scrim-wrap">
+          <div class="dialog" style="width:800px">
+            <div class="dhead">線番の書式<i data-i="x" data-s="13"></i></div>
+            <div class="dbody">
+              <div style="display:flex;gap:14px;align-items:flex-start"><div class="cattree boxed" style="align-self:stretch"><div class="catitem">連番</div><div class="catitem">シートと行</div><div class="catitem active">電位ごと</div><div class="catitem">カスタム</div></div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div class="gbox"><div class="gtitle">書式</div><div class="fmtrow"><span class="fmtel ">電位名<i data-i="x" data-s="10"></i></span><span class="fmtel text">-<i data-i="x" data-s="10"></i></span><span class="fmtel cur">連番<i data-i="x" data-s="10"></i></span><span class="btn link"><i data-i="plus" data-s="11"></i>追加</span></div>
+<div class="frow"><label>連番の桁数:</label><span class="input mono" style="flex:none;width:70px">1</span><span class="muted" style="font-size:10px">不足する桁は 0 で埋めます。</span></div></div>
+<div class="gbox"><div class="gtitle">連番</div><div class="frow"><label>開始番号:</label><span class="input mono" style="flex:none;width:70px">1</span><label style="width:auto;margin-left:16px">増分:</label><span class="input mono" style="flex:none;width:70px">1</span></div>
+<div class="frow"><label>番号を最初に戻す:</label><span class="input " style="flex:none;width:200px">電位ごと<span class=caret>▼</span></span></div>
+<div class="frow"><label>除外する番号:</label><span class="input mono" style="flex:none;width:150px"></span><span class="muted" style="font-size:10px">例: 13, 90-99</span></div></div>
+<div class="gbox"><div class="gtitle">重複と表示</div><div class="frow"><label>重複を許可しない:</label><span class="input " style="flex:none;width:200px">プロジェクト全体<span class=caret>▼</span></span></div>
+<div class="frow"><label>図面への表示:</label><span class="input " style="flex:none;width:200px">シートごとに 1 か所<span class=caret>▼</span></span></div></div></div><div style="width:190px;flex:none;display:flex;flex-direction:column;gap:6px"><div class="gtitle" style="font-size:11px;font-weight:600">プレビュー</div><div class="egrid">
+              <div class="er head"><span style="width:96px">シート・位置</span><span style="flex:1;min-width:0">線番</span></div>
+              <div class="er "><span class="" style="width:96px">1 · A2</span><span class="" style="flex:1;min-width:0"><span class="mono">P24-1</span></span></div>
+              <div class="er "><span class="" style="width:96px">1 · B2</span><span class="" style="flex:1;min-width:0"><span class="mono">P24-2</span></span></div>
+              <div class="er "><span class="" style="width:96px">2 · A1</span><span class="" style="flex:1;min-width:0"><span class="mono">N24-1</span></span></div>
+              <div class="er "><span class="" style="width:96px">2 · A3</span><span class="" style="flex:1;min-width:0"><span class="mono">N24-2</span></span></div>
+              <div class="er "><span class="" style="width:96px">3 · B1</span><span class="" style="flex:1;min-width:0"><span class="mono">S-1</span></span></div>
+              </div><div class="cap">この図面の配線での例です。</div></div></div>
+              <div class="cap">書式を保存しても、既存の線番は変わりません。次の採番から使用します。</div>
+            </div>
+            <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+          </div>
+        </div>
+        <p class="frame-note" style="max-width:856px">電位の設定を実装するまで、「電位ごと」と書式要素「電位名」は表示しません。電位名がないネットの扱いは、電位の画面を設計するときに決めます。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">判断した点</p>
+    <ul class="decisions">
+      <li>「確定」は AutoCAD Electrical の「線番確定」、「手動」は EPLAN の「手動設定」に合わせます。</li>
+      <li>採番の既定は「未採番のみ」です。確定した線番は、どの方法でも変わりません。</li>
+      <li>使用中の線番は、「重複を許可」にチェックを付けたときだけ適用できます。</li>
+      <li>実行の前に、状態ごとの件数と、保持するか振り直すかを表示します。</li>
+      <li>書式の設定は、自動採番のダイアログの上に重ねません。入口はリボン「回路図」タブの「線番とラベル」グループと、自動採番のダイアログです。</li>
+      <li>「線番の状態の変更」も同じグループに置きます。</li>
+      <li>書式を変更しても、既存の線番は変わりません。</li>
+      <li>動作しない「電位ごと」と「接続ごと」は、実装するまで表示しません。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
