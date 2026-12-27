@@ -197,6 +197,7 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 | POST | `/agent/send` | AIエージェントに指示を送ります。 |
 | POST | `/agent/cancel` | 応答を停止します。 |
 | GET | `/agent/conversations` | 会話の一覧を取得します。 |
+| GET | `/agent/live-turns` | 図面に編集が残っている応答と、残っている編集の数を取得します。 |
 | POST | `/agent/undo-turn` | 1回の応答で行った編集を取り消します。 |
 | GET | `/agent/detect` | 利用できるClaude Codeを検出します。 |
 | GET | `/agent/provider` | AIの接続先の状態を取得します。 |

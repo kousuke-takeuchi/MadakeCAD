@@ -750,16 +750,15 @@ impl SharedDoc {
         self.edit(|engine| madake_core::plc::generate_plc_sheet(engine, module_ref, spec, options, origin))
     }
 
-    /// undo深さの区間`[start, end)`にあるエージェント編集だけを巻き戻す。
+    /// revisionが`(start, end]`の間に行い、図面に残っているエージェント編集だけを巻き戻す。
     ///
     /// 逆Commandの適用として実行されるためpatchも配信され、UIへそのまま反映される。
     pub fn revert_agent_edits(
         &self,
-        start_depth: usize,
-        end_depth: usize,
+        revisions: (u64, u64),
     ) -> madake_core::Result<Option<madake_core::Reverted>> {
         let (_, reverted) = self.edit_with(|engine| {
-            let reverted = engine.revert_range(start_depth, end_depth, EditOrigin::Agent)?;
+            let reverted = engine.revert_turn(revisions, EditOrigin::Agent)?;
             Ok::<_, madake_core::CoreError>((reverted.as_ref().map(|r| r.patch.clone()), reverted))
         })?;
         Ok(reverted)

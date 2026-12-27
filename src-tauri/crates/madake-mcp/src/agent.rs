@@ -13,9 +13,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use madake_agent::{
-    AgentManager, AppSettings, Conversation, DocBridge, DocState, RevertError, RevertReport,
+    AgentManager, AppSettings, AppliedRevisions, Conversation, DocBridge, DocState, RevertError, RevertReport,
 };
-use madake_core::{Entity, Patch};
+use madake_core::{EditOrigin, Entity, Patch};
 use uuid::Uuid;
 
 use crate::session::{DocumentSource, FilesGuard};
@@ -50,15 +50,14 @@ impl DocBridge for SharedDocBridge {
         self.0.cancel_agent_calls();
     }
 
-    fn revert_agent_edits(
-        &self,
-        start_depth: u64,
-        end_depth: u64,
-    ) -> Result<RevertReport, RevertError> {
-        match self
-            .0
-            .revert_agent_edits(start_depth as usize, end_depth as usize)
-        {
+    fn live_agent_edits(&self, ranges: &[AppliedRevisions]) -> Vec<u64> {
+        let ranges: Vec<_> = ranges.iter().map(|r| (r.start, r.end)).collect();
+        let live = self.0.engine.lock().unwrap().live_edits(&ranges, EditOrigin::Agent);
+        live.into_iter().map(|n| n as u64).collect()
+    }
+
+    fn revert_agent_edits(&self, revisions: AppliedRevisions) -> Result<RevertReport, RevertError> {
+        match self.0.revert_agent_edits((revisions.start, revisions.end)) {
             Ok(reverted) => Ok(RevertReport {
                 reverted: reverted.as_ref().map(|r| r.commands as u64).unwrap_or(0),
                 revision: reverted
@@ -316,7 +315,8 @@ fn replace_with_chat(
     };
     // 会話は置き換えの前に読む (画面は置き換えの知らせを受けると、すぐに会話を読み直す)
     let _history = agent.lock_history();
-    let conversations = original.map(load_chat_beside).unwrap_or_default();
+    let mut conversations = original.map(load_chat_beside).unwrap_or_default();
+    conversations.iter_mut().for_each(Conversation::forget_edits);
     agent.cancel_all();
     let patch = doc.replace_document_locked(files, project, source);
     agent.set_conversations(conversations);

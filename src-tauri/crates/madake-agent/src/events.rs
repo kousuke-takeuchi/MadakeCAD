@@ -65,16 +65,18 @@ pub enum AgentEvent {
     },
     /// ターンで確定した編集が図面に適用されたことの通知。
     ///
-    /// CLIの出力には存在しない合成イベントで、[`crate::AgentManager`]だけが発行する
-    /// (ターン開始/終了時のEngine revision。差が「元に戻す」に必要なundo回数)。
+    /// CLIの出力には存在しない合成イベントで、[`crate::AgentManager`]だけが発行する。
     TurnApplied {
         /// 適用されたターンの安定ID(`undo_turn`へ渡す対象)
         #[serde(default)]
         turn_id: uuid::Uuid,
+        /// ターン開始/終了時のEngine revision
         start_revision: u64,
         end_revision: u64,
-        /// ターン開始/終了時のundoスタック深さ。差が「元に戻す」に必要なundo回数
-        /// (revision差はundo/redo混入で狂うため、こちらが正)
+        /// このターンの編集のうち、図面に残っている数
+        #[serde(default)]
+        live_edits: u64,
+        /// ターン開始/終了時のundoスタック深さ (以前の版の画面のための記録)
         #[serde(default)]
         start_undo_depth: u64,
         #[serde(default)]

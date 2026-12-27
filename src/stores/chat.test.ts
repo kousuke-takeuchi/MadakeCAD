@@ -18,7 +18,9 @@ import {
   type AgentEvent,
   type ChatConversation,
   type ChatMessage,
+  type WireConversation,
   conversationColor,
+  undoableTurnIndex,
 } from "./chat";
 import { useDocumentStore } from "./document";
 import { usePartsStore } from "./parts";
@@ -796,9 +798,8 @@ describe("chat store: アクション", () => {
     expect(undoTurn).toHaveBeenCalledWith(CONV, TURN);
     expect(store.messages[0].undone).toBe(true);
     expect(appliedCommandCount(store.messages[0])).toBe(0);
-    expect(store.messages[0].applied_revisions.end).toBe(
-      store.messages[0].applied_revisions.start,
-    );
+    // 範囲は残す (取り消しを図面で元に戻すと、また適用済みになる)
+    expect(store.messages[0].applied_revisions).toEqual({ start: 4, end: 6 });
 
     // 巻き戻し済み(編集の残っていない)ターンではAPIを呼ばない
     await store.undoTurn(CONV, TURN);
@@ -1520,5 +1521,219 @@ describe("chat store: deleting conversations", () => {
     await store.confirmDelete();
     expect(del).not.toHaveBeenCalled();
     expect(ids(store)).toHaveLength(3);
+  });
+});
+
+describe("chat store: turns whose edits are in the drawing", () => {
+  const TURN2 = "55555555-5555-4555-8555-555555555555";
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setActivePinia(createPinia());
+    vi.spyOn(agentApi, "onEvent").mockResolvedValue(() => {});
+  });
+
+  function turns(live: Record<string, number>, id = CONV): WireConversation {
+    const messages = [TURN, TURN2].flatMap((turn_id) => [
+      { turn_id, role: "user" as const, text: "お願い" },
+      { turn_id, role: "assistant" as const, text: "しました", live_edits: live[turn_id] ?? 0 },
+    ]);
+    return { id, session_id: null, model: null, messages };
+  }
+
+  /** 会話を読み込み、図面の変更を見張っているストア。`server`はサーバーが数えている編集の数。 */
+  async function connected(server: { live: Record<string, number> }) {
+    vi.spyOn(agentApi, "listConversations").mockImplementation(async () => [turns(server.live)]);
+    const liveTurns = vi.spyOn(agentApi, "liveTurns").mockImplementation(async () => ({ ...server.live }));
+    const store = useChatStore();
+    await store.subscribe();
+    await store.loadConversations();
+    return { store, liveTurns };
+  }
+
+  /** 図面が変わったときと同じように、版の番号を進める。 */
+  async function drawingChanged() {
+    useDocumentStore().revision++;
+    await flush();
+  }
+
+  // ja: 最新のターンを図面の［元に戻す］で戻すと、「元に戻す」は1つ前のターンに移り、やり直すと最新のターンに戻る
+  it("moves the undo button to the previous turn after a normal undo, and back after a redo", async () => {
+    const server = { live: { [TURN]: 1, [TURN2]: 2 } as Record<string, number> };
+    const { store } = await connected(server);
+    expect(undoableTurnIndex(store.messages)).toBe(3);
+
+    server.live = { [TURN]: 1 };
+    await drawingChanged();
+    expect(undoableTurnIndex(store.messages)).toBe(1);
+    expect(store.messages[3].undone).toBe(false);
+
+    server.live = {};
+    await drawingChanged();
+    expect(undoableTurnIndex(store.messages)).toBe(-1);
+
+    server.live = { [TURN]: 1, [TURN2]: 2 };
+    await drawingChanged();
+    expect(undoableTurnIndex(store.messages)).toBe(3);
+  });
+
+  // ja: やり直しだけをしたターンは飛ばし、「元に戻す」は取り消せるターンに表示する
+  it("skips a turn that has no edits of its own even if it changed the undo depth", () => {
+    const conversation = normalizeConversation(turns({ [TURN]: 1 }));
+    conversation.messages[3].applied_undo_depth = { start: 1, end: 2 };
+
+    expect(undoableTurnIndex(conversation.messages)).toBe(1);
+  });
+
+  // ja: 残っている編集の数を返さない旧サーバーでは、undo深さの増分で判断する
+  it("falls back to the undo depth when the server does not send the count", () => {
+    const conversation = normalizeConversation(turns({}));
+    for (const m of conversation.messages) m.live_edits = null;
+    conversation.messages[1].applied_undo_depth = { start: 0, end: 2 };
+
+    expect(undoableTurnIndex(conversation.messages)).toBe(1);
+  });
+
+  // ja: チャットから取り消したターンは、その取り消しを図面で元に戻すと、また「元に戻す」を表示する
+  it("offers a turn again when its undo is taken back in the drawing", async () => {
+    const server = { live: { [TURN2]: 2 } as Record<string, number> };
+    const { store } = await connected(server);
+    vi.spyOn(agentApi, "undoTurn").mockImplementation(async () => {
+      server.live = {};
+    });
+    await store.undoTurn(CONV, TURN2);
+    await flush();
+    expect(store.messages[3].undone).toBe(true);
+    expect(undoableTurnIndex(store.messages)).toBe(-1);
+
+    server.live = { [TURN2]: 2 };
+    await drawingChanged();
+
+    expect(store.messages[3].undone).toBe(false);
+    expect(undoableTurnIndex(store.messages)).toBe(3);
+  });
+
+  // ja: 図面が続けて変わっても、問い合わせは1つずつ行い、最後の状態を表示する。会話の一覧は読み直さない
+  it("asks one at a time while the drawing keeps changing, ends on the last state, and never reloads the conversations", async () => {
+    const server = { live: { [TURN]: 1, [TURN2]: 1 } as Record<string, number> };
+    const { store, liveTurns } = await connected(server);
+    const lists = vi.mocked(agentApi.listConversations).mock.calls.length;
+    let answer: (live: Record<string, number>) => void = () => {};
+    liveTurns.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+
+    for (let i = 0; i < 5; i++) await drawingChanged();
+    expect(liveTurns).toHaveBeenCalledTimes(1);
+    server.live = { [TURN]: 1 };
+    answer({ [TURN]: 1, [TURN2]: 1 });
+    await flush();
+
+    expect(liveTurns).toHaveBeenCalledTimes(2);
+    expect(undoableTurnIndex(store.messages)).toBe(1);
+    expect(agentApi.listConversations).toHaveBeenCalledTimes(lists);
+  });
+
+  // ja: 取り消しの前に頼んだ古い答えが遅れて届いても、取り消したターンは適用済みに戻らない
+  it("ignores an answer that was asked for before the turn was undone", async () => {
+    const server = { live: { [TURN2]: 1 } as Record<string, number> };
+    const { store, liveTurns } = await connected(server);
+    let answer: (live: Record<string, number>) => void = () => {};
+    liveTurns.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await drawingChanged();
+    vi.spyOn(agentApi, "undoTurn").mockImplementation(async () => {
+      server.live = {};
+    });
+
+    await store.undoTurn(CONV, TURN2);
+    answer({ [TURN2]: 1 });
+    await flush();
+
+    expect(store.messages[3].undone).toBe(true);
+    expect(undoableTurnIndex(store.messages)).toBe(-1);
+  });
+
+  // ja: ターンが終わる前に頼んだ答えが遅れて届いても、終わったターンの「元に戻す」は消えない
+  it("keeps the button of a finished turn when an older answer arrives late", async () => {
+    const { store, liveTurns } = await connected({ live: {} });
+    let answer: (live: Record<string, number>) => void = () => {};
+    liveTurns
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      // 読み直しの答えはまだ届かない
+      .mockImplementationOnce(() => new Promise(() => {}));
+    await drawingChanged();
+
+    feed(store, [{ type: "turn_applied", turn_id: TURN2, start_revision: 1, end_revision: 2, live_edits: 1 }]);
+    answer({});
+    await flush();
+
+    expect(undoableTurnIndex(store.messages)).toBe(3);
+  });
+
+  // ja: 会話の一覧を読んでいる間に図面が変わったら、残っている編集の数を読み直す
+  it("reads the counts again when the drawing changed while the conversations were loading", async () => {
+    const server = { live: { [TURN]: 1, [TURN2]: 1 } as Record<string, number> };
+    const { store } = await connected(server);
+    vi.mocked(agentApi.listConversations).mockImplementationOnce(async () => {
+      const old = [turns(server.live)];
+      server.live = { [TURN]: 1 };
+      await drawingChanged();
+      return old;
+    });
+
+    await store.loadConversations();
+    await flush();
+
+    expect(undoableTurnIndex(store.messages)).toBe(1);
+  });
+
+  // ja: 会話が無い間と、チャットを閉じたあとは、図面が変わっても問い合わせない
+  it("asks nothing without conversations or after the chat was closed", async () => {
+    const server = { live: { [TURN]: 1 } as Record<string, number> };
+    const { store, liveTurns } = await connected(server);
+    store.unsubscribe();
+    await drawingChanged();
+    expect(liveTurns).not.toHaveBeenCalled();
+
+    vi.mocked(agentApi.listConversations).mockResolvedValue([]);
+    await store.subscribe();
+    await store.loadConversations();
+    liveTurns.mockClear();
+    await drawingChanged();
+    expect(liveTurns).not.toHaveBeenCalled();
+  });
+
+  // ja: 残っている編集の数を読めなくても表示は変えず、次に図面が変わったときに読み直す
+  it("keeps the current state when the counts cannot be read, and tries again on the next change", async () => {
+    const server = { live: { [TURN]: 1, [TURN2]: 1 } as Record<string, number> };
+    const { store, liveTurns } = await connected(server);
+    server.live = { [TURN]: 1 };
+    liveTurns.mockRejectedValueOnce(new Error("Link API 500"));
+    await drawingChanged();
+    expect(undoableTurnIndex(store.messages)).toBe(3);
+
+    await drawingChanged();
+    expect(undoableTurnIndex(store.messages)).toBe(1);
+  });
+
+  // ja: 「元に戻す」は、表示しているターンを取り消す
+  it("undoes the turn that shows the button", async () => {
+    const { store } = await connected({ live: { [TURN]: 1, [TURN2]: 1 } });
+    const undoTurn = vi.spyOn(agentApi, "undoTurn").mockResolvedValue();
+
+    await store.undoShownTurn();
+
+    expect(undoTurn).toHaveBeenCalledExactlyOnceWith(CONV, TURN2);
+  });
+
+  // ja: クリックした直後に対象が別のターンへ移っていたら、利用者が選んでいないターンは取り消さない
+  it("does not undo another turn when the button moved right after the click", async () => {
+    const server = { live: { [TURN]: 1, [TURN2]: 1 } as Record<string, number> };
+    const { store } = await connected(server);
+    const undoTurn = vi.spyOn(agentApi, "undoTurn").mockResolvedValue();
+    server.live = { [TURN]: 1 };
+
+    await store.undoShownTurn();
+
+    expect(undoTurn).not.toHaveBeenCalled();
+    expect(undoableTurnIndex(store.messages)).toBe(1);
   });
 });

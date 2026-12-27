@@ -758,16 +758,30 @@ pub struct Reverted {
 }
 
 struct HistoryEntry {
+    /// この編集を行ったときのrevision。元に戻してやり直しても変わらない ([`Engine::revert_turn`])。
+    revision: u64,
     /// 適用したコマンド列(通常は1件。巻き戻しのように1操作=複数コマンドの場合もある)
     forward: Vec<Command>,
     inverse: Vec<Command>,
     origin: EditOrigin,
     /// 編集の前にあった参照記号の重複 (旧形式の図面だけ)。巻き戻しで元の重複へ戻すのは断らない。
     shared: crate::device_edit::SharedTags,
+    /// この段が取り消した編集のrevision (巻き戻しだけ)。この段が履歴にある間、その編集は取り消し済みになる。
+    reverts: Vec<u64>,
 }
 
-fn new_undo_stack() -> crate::history::UndoStack<HistoryEntry> {
-    crate::history::UndoStack::new(|entry| entry.origin)
+impl crate::history::Step for HistoryEntry {
+    fn origin(&self) -> EditOrigin {
+        self.origin
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn reverts(&self) -> &[u64] {
+        &self.reverts
+    }
 }
 
 /// 写し ([`Engine::snapshot`]) と中身を分け合う図面。写しを持つものがある間の最初の書き換えで複製し、
@@ -826,7 +840,7 @@ impl Engine {
             project: project.into(),
             revision: 0,
             drawing_revision: 0,
-            undo_stack: new_undo_stack(),
+            undo_stack: crate::history::UndoStack::new(),
             redo_stack: Vec::new(),
             restoring: false,
             reverting: false,
@@ -867,7 +881,7 @@ impl Engine {
         crate::device_table::normalize(&mut project);
         crate::connection_data::normalize(&mut project);
         self.project = project.into();
-        self.undo_stack = new_undo_stack();
+        self.undo_stack = crate::history::UndoStack::new();
         self.redo_stack.clear();
         self.revision += 1;
         self.drawing_revision = self.revision;
@@ -918,10 +932,12 @@ impl Engine {
             });
         }
         self.undo_stack.push(HistoryEntry {
+            revision: self.revision + 1,
             forward: vec![cmd],
             inverse,
             origin,
             shared,
+            reverts: Vec::new(),
         });
         self.redo_stack.clear();
         self.revision += 1;
@@ -964,10 +980,12 @@ impl Engine {
         crate::mech::settle(&mut self.project, &linked, &mut ops, &mut inverse);
         self.refuse_conflicts(&shared, repeated, &inverse)?;
         self.undo_stack.push(HistoryEntry {
+            revision: self.revision + 1,
             forward: cmds,
             inverse,
             origin,
             shared,
+            reverts: Vec::new(),
         });
         self.redo_stack.clear();
         self.revision += 1;
@@ -1008,22 +1026,46 @@ impl Engine {
         end_depth: usize,
         origin: EditOrigin,
     ) -> Result<Option<Reverted>> {
-        let end = end_depth.min(self.undo_stack.depth());
-        let start = start_depth.min(end);
+        self.revert_marked(start_depth, end_depth, |mark| mark.origin == origin)
+    }
+
+    /// [`Self::revert_range`]と同じ巻き戻しを、revisionが`(start, end]`の間に行い、図面に残っている編集
+    /// ([`Self::live_edits`]が数えるもの) に対して行う。AIのターンの巻き戻しに使う。
+    ///
+    /// 深さの区間では、ターンの編集が決まらない。深さは、元に戻したあとの新しい編集にも同じ値が付き、
+    /// ターンの途中で図面を読み込んだり元に戻したりすると、ターンの始めより浅くなる。
+    pub fn revert_turn(&mut self, revisions: (u64, u64), origin: EditOrigin) -> Result<Option<Reverted>> {
+        let (start, end) = revisions;
+        self.revert_marked(0, self.undo_depth(), |mark| {
+            mark.origin == origin && !mark.reverted && start < mark.revision && mark.revision <= end
+        })
+    }
+
+    /// revisionが`(start, end]`の間に行った`origin`の編集のうち、図面に残っているものを、区間ごとに数える。
+    ///
+    /// 元に戻した編集と、巻き戻しで取り消した編集は数えない。やり直した編集と、巻き戻しを元に戻して復活した
+    /// 編集は数える。履歴から捨てた編集は、戻せないが図面に残っているので数える。
+    pub fn live_edits(&self, revisions: &[(u64, u64)], origin: EditOrigin) -> Vec<usize> {
+        self.undo_stack.count_live(revisions, origin)
+    }
+
+    fn revert_marked(
+        &mut self,
+        start_depth: usize,
+        end_depth: usize,
+        wanted: impl Fn(crate::history::Mark) -> bool,
+    ) -> Result<Option<Reverted>> {
         // 区間の編集が一部でも履歴から捨てられていたら、残りだけを戻さない
-        if self.undo_stack.lost(start, end, origin) {
+        let Some(targets) = self.undo_stack.matching(start_depth, end_depth, wanted) else {
             return Err(CoreError::RevertConflict("元に戻す履歴に残っていない古い編集が含まれています".into()));
-        }
+        };
         // 新しい編集から順に戻す(逆コマンドはLIFOで適用しないと前提が崩れる)
-        let mut commands = 0usize;
+        let commands = targets.len();
+        let reverts: Vec<u64> = targets.iter().map(|entry| entry.revision).collect();
         let mut inverses: Vec<Command> = Vec::new();
         let shared = crate::device_edit::shared_tags(&self.project);
         let mut allowed = shared.clone();
-        for entry in self.undo_stack.range(start, end).rev() {
-            if entry.origin != origin {
-                continue;
-            }
-            commands += 1;
+        for entry in targets {
             for (tag, n) in &entry.shared {
                 let most = allowed.entry(tag.clone()).or_insert(*n);
                 *most = (*most).max(*n);
@@ -1077,6 +1119,10 @@ impl Engine {
             return Err(self.refuse_revert(snapshot, e));
         }
         if ops.is_empty() && inverse.is_empty() {
+            // 後の編集で、戻す内容がもう無くなっている。その最後の編集を元に戻すと復活するので、そこに覚えておく
+            if let Some(last) = self.undo_stack.last_mut() {
+                last.reverts.extend(reverts);
+            }
             return Ok(Some(Reverted {
                 commands,
                 patch: Patch {
@@ -1089,10 +1135,12 @@ impl Engine {
             }));
         }
         self.undo_stack.push(HistoryEntry {
+            revision: self.revision + 1,
             forward: inverses,
             inverse,
             origin: EditOrigin::User,
             shared,
+            reverts,
         });
         self.redo_stack.clear();
         self.revision += 1;
@@ -1155,10 +1203,12 @@ impl Engine {
         crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
         self.redo_stack.push(HistoryEntry {
+            revision: entry.revision,
             forward,
             inverse: entry.inverse,
             origin: entry.origin,
             shared: entry.shared,
+            reverts: entry.reverts,
         });
         self.revision += 1;
         Ok(Some(Patch {
@@ -1186,10 +1236,12 @@ impl Engine {
         crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
         self.undo_stack.push(HistoryEntry {
+            revision: entry.revision,
             forward: entry.forward,
             inverse,
             origin: entry.origin,
             shared: entry.shared,
+            reverts: entry.reverts,
         });
         self.revision += 1;
         Ok(Some(Patch {
@@ -5910,10 +5962,12 @@ mod tests {
         let turn = (0, engine.undo_depth());
         // 通常の操作では起きない、戻せない編集を直接作る
         engine.undo_stack.push(HistoryEntry {
+            revision: 2,
             forward: Vec::new(),
             inverse: vec![Command::UpdateEntity { sheet_id, entity: sample_wire() }],
             origin: EditOrigin::User,
             shared: Default::default(),
+            reverts: Vec::new(),
         });
         assert!(matches!(engine.undo(), Err(CoreError::HistoryCorrupt(_))));
         assert_eq!(engine.undo_depth(), 2, "戻せなかった編集も図面に残っているので数える");
@@ -5924,6 +5978,34 @@ mod tests {
 
         assert!(matches!(err, CoreError::RevertConflict(_)), "{err}");
         assert_eq!(engine.project().sheets[0].name, "new turn");
+    }
+
+    /// After an undo failed and the history was dropped, the older agent turn still counts its edits but its revert is refused, a turn reverted before stays reverted, and a newer turn can be reverted.
+    /// 元に戻す操作が失敗して履歴が外れたあと、前のAIのターンの編集は残っていると数えるが、取り消しは断られる。先に取り消したターンは取り消し済みのまま、後のターンは取り消せる。
+    #[test]
+    fn a_failed_undo_keeps_track_of_which_turns_are_left() {
+        let (mut engine, sheet_id) = test_engine();
+        let rename = |engine: &mut Engine, name: &str| {
+            engine.execute_as(Command::RenameSheet { sheet_id, name: name.into() }, EditOrigin::Agent).unwrap();
+            (engine.revision() - 1, engine.revision())
+        };
+        let left = rename(&mut engine, "left");
+        let reverted = rename(&mut engine, "reverted");
+        engine.revert_turn(reverted, EditOrigin::Agent).unwrap().unwrap();
+        engine.execute(Command::RenameSheet { sheet_id, name: "by hand".into() }).unwrap();
+        // 通常の操作では起きない、戻せない編集にする
+        engine.undo_stack.last_mut().unwrap().inverse =
+            vec![Command::UpdateEntity { sheet_id, entity: sample_wire() }];
+        assert!(matches!(engine.undo(), Err(CoreError::HistoryCorrupt(_))));
+
+        assert_eq!(engine.live_edits(&[left, reverted], EditOrigin::Agent), [1, 0]);
+        let err = engine.revert_turn(left, EditOrigin::Agent).unwrap_err();
+        assert!(matches!(err, CoreError::RevertConflict(_)), "{err}");
+        assert!(engine.revert_turn(reverted, EditOrigin::Agent).unwrap().is_none());
+
+        let newer = rename(&mut engine, "newer");
+        engine.revert_turn(newer, EditOrigin::Agent).unwrap().unwrap();
+        assert_eq!(engine.project().sheets[0].name, "by hand");
     }
 
     /// When commands of a failed batch cannot be taken back, the program keeps running, takes back the rest, drops the history and advances the revision so that the screen reads the drawing again.

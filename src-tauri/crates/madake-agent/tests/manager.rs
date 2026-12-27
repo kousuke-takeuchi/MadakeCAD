@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use madake_agent::manager::{AgentManager, ConversationEvent, DocBridge, RevertError, RevertReport};
-use madake_agent::{AgentEvent, AppSettings, Attachment, DocState};
+use madake_agent::{AgentEvent, AppSettings, AppliedRevisions, Attachment, DocState};
 use tokio::sync::broadcast::Receiver;
 use uuid::Uuid;
 
@@ -21,6 +21,8 @@ struct Edit {
     agent: bool,
     /// 巻き戻し済みか
     reverted: bool,
+    /// 編集を行ったときのrevision
+    revision: u64,
 }
 
 /// テスト用のドキュメント。実エンジンと同じく編集はundo履歴に積まれ、
@@ -42,6 +44,8 @@ struct FakeDoc {
     revert_calls: AtomicU64,
     /// 次の巻き戻しを失敗させる(衝突・エラーの再現)
     revert_error: Mutex<Option<RevertError>>,
+    /// ターンが始まったときに図面で起きること (1回だけ)
+    on_turn: Mutex<Option<fn(&FakeDoc)>>,
 }
 
 impl FakeDoc {
@@ -55,26 +59,25 @@ impl FakeDoc {
             cancelled_at: Mutex::default(),
             revert_calls: AtomicU64::new(0),
             revert_error: Mutex::new(None),
+            on_turn: Mutex::new(None),
         })
     }
 
     /// 1コマンド実行(revision+1・履歴+1)。ターン実行中ならエージェント編集になる。
     fn record_edit(&self) {
         let agent = self.agent_turns.load(Ordering::SeqCst) > 0;
-        self.stack.lock().unwrap().push(Edit {
-            agent,
-            reverted: false,
-        });
-        self.revision.fetch_add(1, Ordering::SeqCst);
+        self.push(agent);
     }
 
     /// ユーザーがUIで1コマンド編集した(ターン中でもエージェント編集にはならない)。
     fn record_user_edit(&self) {
-        self.stack.lock().unwrap().push(Edit {
-            agent: false,
-            reverted: false,
-        });
-        self.revision.fetch_add(1, Ordering::SeqCst);
+        self.push(false);
+    }
+
+    fn push(&self, agent: bool) {
+        let mut stack = self.stack.lock().unwrap();
+        let revision = self.revision.fetch_add(1, Ordering::SeqCst) + 1;
+        stack.push(Edit { agent, reverted: false, revision });
     }
 
     /// 1回undo(revision+1・履歴-1)。戻せる編集が無ければ何もしない。
@@ -140,6 +143,10 @@ impl DocBridge for FakeDoc {
 
     fn begin_agent_turn(&self) {
         self.agent_turns.fetch_add(1, Ordering::SeqCst);
+        let happens = self.on_turn.lock().unwrap().take();
+        if let Some(happens) = happens {
+            happens(self);
+        }
     }
 
     fn cancel_agent_calls(&self) {
@@ -152,37 +159,35 @@ impl DocBridge for FakeDoc {
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
     }
 
-    fn revert_agent_edits(
-        &self,
-        start_depth: u64,
-        end_depth: u64,
-    ) -> Result<RevertReport, RevertError> {
+    fn live_agent_edits(&self, ranges: &[AppliedRevisions]) -> Vec<u64> {
+        let stack = self.stack.lock().unwrap();
+        ranges.iter().map(|range| stack.iter().filter(|edit| edit.is_live_in(range)).count() as u64).collect()
+    }
+
+    fn revert_agent_edits(&self, revisions: AppliedRevisions) -> Result<RevertReport, RevertError> {
         self.revert_calls.fetch_add(1, Ordering::SeqCst);
         if let Some(e) = self.revert_error.lock().unwrap().clone() {
             return Err(e);
         }
-        let mut stack = self.stack.lock().unwrap();
-        let end = (end_depth as usize).min(stack.len());
-        let start = (start_depth as usize).min(end);
         let mut reverted = 0u64;
-        for edit in stack[start..end].iter_mut() {
-            if edit.agent && !edit.reverted {
-                edit.reverted = true;
-                reverted += 1;
-            }
+        for edit in self.stack.lock().unwrap().iter_mut().filter(|edit| edit.is_live_in(&revisions)) {
+            edit.reverted = true;
+            reverted += 1;
         }
         if reverted > 0 {
             // 巻き戻しも新しい編集として履歴に積まれる(ユーザー操作)
-            stack.push(Edit {
-                agent: false,
-                reverted: false,
-            });
-            self.revision.fetch_add(1, Ordering::SeqCst);
+            self.push(false);
         }
         Ok(RevertReport {
             reverted,
             revision: self.revision.load(Ordering::SeqCst),
         })
+    }
+}
+
+impl Edit {
+    fn is_live_in(&self, range: &AppliedRevisions) -> bool {
+        self.agent && !self.reverted && range.start < self.revision && self.revision <= range.end
     }
 }
 
@@ -432,12 +437,14 @@ async fn turn_records_applied_revisions_and_emits_turn_applied() {
             turn_id,
             start_revision,
             end_revision,
+            live_edits,
             start_undo_depth,
             end_undo_depth,
         }) => {
             assert_eq!(*turn_id, turn.turn_id, "巻き戻し対象のターンIDが載る");
             assert_eq!(*start_revision, turn.applied_revisions.start);
             assert_eq!(*end_revision, turn.applied_revisions.end);
+            assert_eq!(*live_edits, turn.applied_command_count());
             assert_eq!(*start_undo_depth, turn.applied_undo_depth.start);
             assert_eq!(*end_undo_depth, turn.applied_undo_depth.end);
         }
@@ -457,6 +464,50 @@ async fn turn_records_applied_revisions_and_emits_turn_applied() {
         0,
         "巻き戻し後は適用済みではなくなる"
     );
+}
+
+/// A turn that left the drawing with a shorter history than before, for example by importing another drawing, still announces its edits and can be undone.
+/// 別の図面を読み込むなどして、始めより履歴が短くなったターンも、編集が図面に適用されたことを知らせ、取り消せる。
+#[tokio::test]
+async fn a_turn_that_shortened_the_history_still_announces_its_edits() {
+    let doc = FakeDoc::new(1);
+    (0..100).for_each(|_| doc.record_user_edit());
+    *doc.on_turn.lock().unwrap() = Some(|doc| {
+        doc.stack.lock().unwrap().clear();
+        doc.revision.fetch_add(1, Ordering::SeqCst);
+    });
+    let manager = manager(Arc::clone(&doc), "fake_claude.sh");
+    let mut rx = manager.subscribe();
+
+    let id = manager.send(None, "読み込んで", None, None).await.unwrap();
+    let events = collect_turn(&mut rx).await;
+
+    let Some(AgentEvent::TurnApplied { turn_id, live_edits, .. }) = events.last() else { panic!("{events:?}") };
+    assert_eq!(*live_edits, doc.live_agent_edits() as u64);
+    manager.undo_turn(id, *turn_id).unwrap();
+    assert_eq!(doc.live_agent_edits(), 0);
+}
+
+/// A turn that only redid an older edit does not announce that it edited the drawing.
+/// 以前の編集をやり直しただけのターンは、図面を編集したことを知らせない。
+#[tokio::test]
+async fn a_turn_that_only_redid_an_edit_announces_nothing() {
+    let doc = FakeDoc::new(0);
+    doc.revision.store(5, Ordering::SeqCst);
+    *doc.on_turn.lock().unwrap() = Some(|doc| {
+        // 前のターンの編集 (revision 1) が戻る
+        doc.stack.lock().unwrap().push(Edit { agent: true, reverted: false, revision: 1 });
+        doc.revision.fetch_add(1, Ordering::SeqCst);
+    });
+    let manager = manager(Arc::clone(&doc), "fake_claude.sh");
+    let mut rx = manager.subscribe();
+
+    manager.send(None, "やり直して", None, None).await.unwrap();
+    let events = collect_turn(&mut rx).await;
+
+    assert_eq!(doc.live_agent_edits(), 1);
+    assert!(!events.iter().any(|e| matches!(e, AgentEvent::TurnApplied { .. })), "{events:?}");
+    assert!(manager.live_turns().is_empty());
 }
 
 /// Edits made while a turn is running count as agent edits, and edits outside a turn stay user edits.

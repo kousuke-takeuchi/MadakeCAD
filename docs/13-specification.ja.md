@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6658仕様項目**。
+全6領域・**6697仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -324,6 +324,7 @@
 - undoやredoをしたあとの新しい編集も検査され、存在しない要素を指す注記は拒否される。 <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
 - 適用できないundoは図面を何も変えずに専用のエラーを返し、その編集とそれより古い編集を履歴から外す。先に元に戻した内容はやり直せる。 <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
 - 元に戻す操作が失敗して履歴が外れたあと、それより前のAIのターンを戻そうとすると断られ、後のAIの編集には触れない。 <sub>`a_failed_undo_does_not_let_an_older_turn_reach_newer_edits`</sub>
+- 元に戻す操作が失敗して履歴が外れたあと、前のAIのターンの編集は残っていると数えるが、取り消しは断られる。先に取り消したターンは取り消し済みのまま、後のターンは取り消せる。 <sub>`a_failed_undo_keeps_track_of_which_turns_are_left`</sub>
 - 失敗した編集の一部を取り消せない場合も、プログラムは止まらない。残りを取り消し、履歴を外し、画面が図面を読み直せるように版の番号を進める。 <sub>`a_rollback_that_fails_does_not_stop_the_program`</sub>
 - 断る編集を取り消せない場合は、プログラムを止めずに、その編集を認めて履歴に残す。 <sub>`a_refused_edit_that_cannot_be_taken_back_is_kept`</sub>
 - 開いたファイルの表題欄に、新しい編集では使えない名前の欄があっても、表題欄の変更は元に戻せて、その欄も戻る。 <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
@@ -771,6 +772,15 @@
 - AIのターンの古い編集が捨てられていたら、残りだけを戻すことはせず、図面を変えずに断る。 <sub>`a_turn_with_dropped_edits_is_refused`</sub>
 - 捨てられたのが手作業の編集だけなら、残っているAIの編集は元に戻せる。 <sub>`dropped_user_edits_do_not_block_a_revert`</sub>
 - 別の図面を開くと、履歴と深さは0から数え直す。 <sub>`a_replaced_project_starts_from_zero`</sub>
+- AIのターンを［元に戻す］で戻したあと、チャットからそのターンを取り消しても、後のAIの編集は変わらない。 <sub>`reverting_an_undone_turn_keeps_newer_agent_edits`</sub>
+- AIのターンの後半だけを［元に戻す］で戻していた場合、そのターンを取り消すと残りだけが戻り、後のAIの編集は残る。 <sub>`reverting_a_partly_undone_turn_takes_back_only_what_is_left`</sub>
+- ［元に戻す］のあと［やり直し］で戻したAIのターンは、チャットからも取り消せる。 <sub>`a_redone_turn_can_still_be_reverted`</sub>
+- AIのターンで残っている編集の数は、元に戻すと減り、やり直すと増える。手作業の編集と、後の編集は数えない。 <sub>`the_edits_left_of_a_turn_follow_undo_and_redo`</sub>
+- 一方のターンで取り消した編集は、期間の重なるターンの取り消しでは飛ばす。最初の取り消しを元に戻すと、また対象になる。 <sub>`an_edit_is_reverted_only_once`</sub>
+- 後の編集で図面がもう元の内容になっていれば、ターンを取り消しても図面は変わらず、取り消し済みになる。その編集を元に戻すと、また対象になる。 <sub>`a_revert_without_any_change_still_settles_the_turn`</sub>
+- 200回の上限で履歴から外れた編集も、図面に残っている編集として数える。そのターンの取り消しは断られる。 <sub>`dropped_edits_still_count_as_left`</sub>
+- 取り消したターンは、その編集が200回の上限で履歴から外れても、続いて取り消しの操作が外れても、取り消し済みのまま変わらない。 <sub>`a_reverted_turn_stays_reverted_past_the_limit`</sub>
+- ターンの途中で別の図面を開くと、そのターンに残るのは、開いたあとの編集だけになる。 <sub>`a_turn_keeps_only_the_edits_made_after_the_drawing_was_replaced`</sub>
 
 ### プロジェクトファイルI/O (.mdkproj)
 
@@ -3495,6 +3505,17 @@
 - POST /agent/send はアシスタントのターンを実行し、会話一覧に新しいメッセージが反映される。 <sub>`send_runs_a_turn_and_conversations_reflects_it`</sub>
 - 存在しない会話IDへの送信は400を返し、不正なデータを作らない。 <sub>`send_to_unknown_conversation_is_400`</sub>
 - キャンセルとターン巻き戻しのエンドポイントはターン安定IDを受け取り、戻せる編集が無いターンは拒否する。 <sub>`cancel_and_undo_turn_respond`</sub>
+- ターンの編集を通常の［元に戻す］で戻したあと、チャットからそのターンを取り消しても、新しいターンの編集は残る。 <sub>`undoing_an_old_turn_does_not_touch_a_newer_turn`</sub>
+- 一部を戻してあった古いターンを取り消しても、図面に編集が残る新しいターンは、取り消し済みにならない。 <sub>`undoing_an_old_turn_keeps_a_newer_turn_undoable`</sub>
+- アプリを再起動して図面を開き直すと、以前の会話のターンは取り消せなくなる。開いたあとの編集が、代わりに戻ることはない。 <sub>`turns_of_an_earlier_session_cannot_be_undone_after_reopening`</sub>
+- 応答の途中でAIが別の図面を読み込んだ場合、そのターンを取り消すと、読み込んだあとのAIの編集がすべて戻る。 <sub>`a_turn_that_imported_a_drawing_is_undone_completely`</sub>
+- 応答の途中で、それより前の編集を［元に戻す］で戻しても、そのターンを取り消すと、そのターンの編集がすべて戻る。 <sub>`a_turn_during_which_older_edits_were_undone_is_undone_completely`</sub>
+- 以前の編集をやり直しただけのターンには、取り消す編集が無い。取り消せるのは、その編集を行ったターンになる。 <sub>`a_turn_that_only_redid_older_edits_has_nothing_to_undo`</sub>
+- 通常の［元に戻す］で戻したターンは適用済みではなくなり、その前のターンは適用済みのまま残る。やり直すと、そのターンをまた取り消せる。 <sub>`the_normal_undo_and_redo_change_which_turns_are_applied`</sub>
+- ターンの取り消しを［元に戻す］で取り消すと、そのターンはまた適用済みになり、もう一度取り消せる。やり直すと、取り消し済みに戻る。 <sub>`undoing_the_undo_of_a_turn_makes_it_undoable_again`</sub>
+- 2つの会話の期間が重なったとき、一方のターンで取り消した編集を、もう一方のターンの取り消しで重ねて戻すことはない。後の手作業の編集は残る。 <sub>`an_edit_shared_by_two_turns_is_taken_back_only_once`</sub>
+- GET /agent/live-turns は、図面に編集が残っているターンだけを、残っている数とともに返す。元に戻す・やり直すと変わる。 <sub>`live_turns_follow_the_drawing`</sub>
+- ターンの編集が、元に戻せる200回分より古くなると、そのターンは適用済みのまま残り、取り消しは図面を変えずに断られる。 <sub>`a_turn_older_than_the_undo_limit_is_refused`</sub>
 - ターンの巻き戻しはCommandエンジン経由でエージェントの編集だけを戻し、ターン中にユーザーが手で入れた編集は残す。 <sub>`undo_turn_rolls_back_agent_edits_and_keeps_the_manual_edit`</sub>
 - ターンが触った要素を手編集で消していた場合、巻き戻しは衝突エラーで拒否され、図面は一切変更されない。 <sub>`undo_turn_refuses_a_conflicting_rollback`</sub>
 - GET /agent/events は会話イベントをTauriのagent:eventと同じ形でSSE配信する。 <sub>`events_endpoint_streams_agent_events`</sub>
@@ -3926,6 +3947,7 @@
 - idの無いツール完了 (Copilotの一部の行) でも、今までどおり同じツールの未完了の呼び出しに結果が付く。 <sub>`a_finish_without_an_id_puts_the_result_on_the_open_call_of_that_tool`</sub>
 - ブロックとツールの結果が無かった頃に保存した会話ファイルも読み込め、メッセージのブロックは空になる。保存し直しても空のブロックや結果は書き出さない。 <sub>`an_old_chat_file_without_blocks_still_loads`</sub>
 - このビルドが知らない種類のブロックを含む会話ファイルも読み込める。知らないブロックは「不明」として受け止め、残りの履歴はそのまま残る。 <sub>`a_chat_file_with_an_unknown_block_kind_still_loads`</sub>
+- 履歴ファイルには、残っている編集の数を書かない。すべて元に戻したターンは範囲を空にして書くので、以前の版で開いても「元に戻す」の対象にならない。 <sub>`the_history_file_leaves_out_the_number_of_edits_left`</sub>
 
 ### copilot_cli
 
@@ -4042,6 +4064,8 @@
 
 - 会話IDなしの送信は会話を新規作成し、そのイベントを配信する。 <sub>`send_creates_conversation_and_broadcasts_events`</sub>
 - 図面を編集したターンは適用revisionを記録し、undo深さ付きのターン適用イベントを発行する。 <sub>`turn_records_applied_revisions_and_emits_turn_applied`</sub>
+- 別の図面を読み込むなどして、始めより履歴が短くなったターンも、編集が図面に適用されたことを知らせ、取り消せる。 <sub>`a_turn_that_shortened_the_history_still_announces_its_edits`</sub>
+- 以前の編集をやり直しただけのターンは、図面を編集したことを知らせない。 <sub>`a_turn_that_only_redid_an_edit_announces_nothing`</sub>
 - ターン実行中に入った編集はエージェント編集として記録され、ターン外の編集はユーザー編集のままになる。 <sub>`edits_during_a_turn_are_recorded_as_agent_edits`</sub>
 - ターンの巻き戻しはエージェントの編集だけを戻し、ターン中に入れたものも含めてユーザーの手編集は残す。 <sub>`undo_turn_reverts_only_the_agent_edits_of_the_turn`</sub>
 - 古いターンも後から巻き戻せて、そのあとに入った編集は保持される。 <sub>`undo_turn_can_revert_an_older_turn_and_keeps_later_edits`</sub>
@@ -5538,6 +5562,12 @@
 - すべて削除は、削除する件数を表示して確認する <sub>`chat delete confirmation`</sub>
 - 応答中の会話があるすべて削除は、その件数を残すと知らせる <sub>`chat delete confirmation`</sub>
 
+### chatUndoButton
+
+- 編集が図面に残っている回答のうち、最新の1つにだけ「元に戻す」を表示する <sub>`undo button under an answer`</sub>
+- どの回答の編集も図面に残っていなければ、「元に戻す」を表示しない <sub>`undo button under an answer`</sub>
+- 応答中は「元に戻す」を表示しない <sub>`undo button under an answer`</sub>
+
 ### connectionDialog
 
 - 接続順の編集は、ネット名と線番、接続ごとの両端・電線・端末処理・長さと、選択した接続の入力欄を表示する <sub>`connection dialog`</sub>
@@ -6396,6 +6426,18 @@
 - 理由の分からない失敗でも、元のエラーをメッセージの一覧で確認できる <sub>`chat store: deleting conversations`</sub>
 - 確認を表示している間に会話が応答を始めたら、削除せずに「応答中の会話は削除できません」と知らせる <sub>`chat store: deleting conversations`</sub>
 - 確認を閉じると、何も削除しない <sub>`chat store: deleting conversations`</sub>
+- 最新のターンを図面の［元に戻す］で戻すと、「元に戻す」は1つ前のターンに移り、やり直すと最新のターンに戻る <sub>`chat store: turns whose edits are in the drawing`</sub>
+- やり直しだけをしたターンは飛ばし、「元に戻す」は取り消せるターンに表示する <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 残っている編集の数を返さない旧サーバーでは、undo深さの増分で判断する <sub>`chat store: turns whose edits are in the drawing`</sub>
+- チャットから取り消したターンは、その取り消しを図面で元に戻すと、また「元に戻す」を表示する <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 図面が続けて変わっても、問い合わせは1つずつ行い、最後の状態を表示する。会話の一覧は読み直さない <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 取り消しの前に頼んだ古い答えが遅れて届いても、取り消したターンは適用済みに戻らない <sub>`chat store: turns whose edits are in the drawing`</sub>
+- ターンが終わる前に頼んだ答えが遅れて届いても、終わったターンの「元に戻す」は消えない <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 会話の一覧を読んでいる間に図面が変わったら、残っている編集の数を読み直す <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 会話が無い間と、チャットを閉じたあとは、図面が変わっても問い合わせない <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 残っている編集の数を読めなくても表示は変えず、次に図面が変わったときに読み直す <sub>`chat store: turns whose edits are in the drawing`</sub>
+- 「元に戻す」は、表示しているターンを取り消す <sub>`chat store: turns whose edits are in the drawing`</sub>
+- クリックした直後に対象が別のターンへ移っていたら、利用者が選んでいないターンは取り消さない <sub>`chat store: turns whose edits are in the drawing`</sub>
 
 ### chatAttachments
 

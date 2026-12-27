@@ -20,7 +20,7 @@ use crate::backend::{
     AgentBackend, ClaudeCodeCliBackend, DetectResult, HistoryMessage, TurnRequest,
 };
 use crate::conversation::{
-    remove_from_chat, AppliedRevisions, AppliedUndoDepth, Conversation, DocState,
+    remove_from_chat, AppliedRevisions, ChatMessage, Conversation, DocState,
 };
 use crate::copilot_cli::CopilotCliBackend;
 use crate::events::AgentEvent;
@@ -65,15 +65,19 @@ pub trait DocBridge: Send + Sync + 'static {
     /// 現在のundoスタック深さ(積まれている編集コマンド数)。
     fn undo_depth(&self) -> u64;
 
-    /// undo深さの区間`[start_depth, end_depth)`にある**エージェント由来の編集だけ**を
-    /// 逆Commandとして適用し、巻き戻す。
+    /// `ranges`の範囲ごとに、その間に行われた**エージェント由来の編集**のうち、図面に残っている数を返す。
     ///
-    /// 区間に挟まったユーザーの手編集は保持する。逆適用が現在の図面と衝突する場合は
+    /// 元に戻した編集と、[`Self::revert_agent_edits`]で取り消した編集は数えない。やり直した編集と、
+    /// 取り消しを元に戻して復活した編集は数える。
+    fn live_agent_edits(&self, ranges: &[AppliedRevisions]) -> Vec<u64>;
+
+    /// [`Self::live_agent_edits`]が数える編集を、逆Commandとして適用し、巻き戻す。
+    ///
+    /// 間に挟まったユーザーの手編集は保持する。逆適用が現在の図面と衝突する場合は
     /// [`RevertError::Conflict`]を返し、図面は一切変更しない(部分適用しない)。
     fn revert_agent_edits(
         &self,
-        start_depth: u64,
-        end_depth: u64,
+        revisions: AppliedRevisions,
     ) -> std::result::Result<RevertReport, RevertError>;
 
     /// エージェントのターン実行が始まったことを知らせる。
@@ -161,30 +165,6 @@ impl ManagerState {
         self.conversations.retain(|c| !ids.contains(&c.id));
         self.deleted.extend(ids);
         Ok(())
-    }
-
-    /// 巻き戻した区間`swept`に**すっぽり収まる**ターンを、全会話から探して
-    /// 巻き戻し済みにする。
-    ///
-    /// 会話をまたいでターンが同時に走ると、あとから巻き戻す区間に別会話のターンの
-    /// 編集が混ざる(エージェント編集は由来だけで選ぶため、会話別には戻せない)。
-    /// 巻き込まれたターンをそのままにすると、UIが「適用済み」と表示し続けたまま
-    /// 「元に戻す」が空振りするので、ここで実態に合わせる。
-    /// 区間から**はみ出す**ターン(まだ戻っていない編集が残るターン)は触らない。
-    fn mark_swept_turns(&mut self, swept: AppliedUndoDepth) {
-        for conversation in &mut self.conversations {
-            let mut changed = false;
-            for message in &mut conversation.messages {
-                let depth = message.applied_undo_depth;
-                if message.has_edits() && swept.start <= depth.start && depth.end <= swept.end {
-                    message.record_reverted();
-                    changed = true;
-                }
-            }
-            if changed {
-                conversation.touch();
-            }
-        }
     }
 }
 
@@ -452,9 +432,31 @@ impl AgentManager {
         state.settings = settings;
     }
 
-    /// 全会話のスナップショット。
+    /// 全会話のスナップショット。各ターンに、図面に残っている編集の数 ([`ChatMessage::live_edits`]) を入れる。
     pub fn conversations(&self) -> Vec<Conversation> {
-        self.state.lock().unwrap().conversations.clone()
+        let mut conversations = self.state.lock().unwrap().conversations.clone();
+        let messages = || conversations.iter().flat_map(|c| &c.messages);
+        let live = self.doc.live_agent_edits(&messages().map(|m| m.applied_revisions).collect::<Vec<_>>());
+        for (message, live) in conversations.iter_mut().flat_map(|c| &mut c.messages).zip(live) {
+            message.live_edits = Some(live);
+        }
+        conversations
+    }
+
+    /// 図面に編集が残っているターンと、残っている数。
+    ///
+    /// 画面が図面の変更のたびに読むので、会話は複製せず、該当するターンだけを返す。
+    pub fn live_turns(&self) -> HashMap<Uuid, u64> {
+        let (ids, ranges): (Vec<Uuid>, Vec<AppliedRevisions>) = {
+            let state = self.state.lock().unwrap();
+            let messages = state.conversations.iter().flat_map(|c| &c.messages);
+            // ユーザーの発言と、図面に触れていないターンの範囲は空
+            messages.filter(|m| m.applied_revisions.count() > 0).map(|m| (m.turn_id, m.applied_revisions)).unzip()
+        };
+        if ranges.is_empty() {
+            return HashMap::new();
+        }
+        ids.into_iter().zip(self.doc.live_agent_edits(&ranges)).filter(|(_, live)| *live > 0).collect()
     }
 
     /// 会話を丸ごと差し替える(プロジェクト読込・新規作成時)。
@@ -476,11 +478,7 @@ impl AgentManager {
         let mut state = self.state.lock().unwrap();
         let ManagerState { conversations, running, history_path, .. } = &mut *state;
         conversations.retain(|c| running.contains_key(&c.id));
-        for message in conversations.iter_mut().flat_map(|c| &mut c.messages) {
-            if message.has_edits() {
-                message.record_reverted();
-            }
-        }
+        conversations.iter_mut().for_each(Conversation::forget_edits);
         *history_path = None;
     }
 
@@ -762,11 +760,7 @@ impl AgentManager {
                 let message = c.current_turn_mut()?;
                 message.error = Some(CANCELLED_MESSAGE.to_string());
                 message.finish_turn(doc_state);
-                message.has_edits().then_some((
-                    message.turn_id,
-                    message.applied_revisions,
-                    message.applied_undo_depth,
-                ))
+                turn_applied(&*self.doc, message)
             });
             (seq, applied)
         };
@@ -779,8 +773,8 @@ impl AgentManager {
                 message: CANCELLED_MESSAGE.to_string(),
             },
         );
-        if let Some((turn_id, revisions, depth)) = applied {
-            self.broadcast_applied(conversation_id, seq, turn_id, revisions, depth);
+        if let Some(event) = applied {
+            self.broadcast(conversation_id, seq, event);
         }
         true
     }
@@ -796,11 +790,11 @@ impl AgentManager {
     ///
     /// エラー:
     /// - 実行中のターン: [`AgentError::Busy`](編集がまだ増えるため確定後に戻す)
-    /// - 既に巻き戻したターン: [`AgentError::TurnNotApplied`](黙って成功を返すと、
-    ///   UIが「戻した」と表示したまま何も起きない)
+    /// - 図面に編集が残っていないターン(既に巻き戻した、通常のundoで戻した): [`AgentError::TurnNotApplied`]
+    ///   (黙って成功を返すと、UIが「戻した」と表示したまま何も起きない)
     /// - 逆適用が現在の図面と衝突: [`AgentError::TurnConflict`](図面は無変更)
     pub fn undo_turn(&self, conversation_id: Uuid, turn_id: Uuid) -> Result<u64> {
-        let range = {
+        let revisions = {
             let state = self.state.lock().unwrap();
             if state.running.contains_key(&conversation_id) {
                 // 実行中ターンはまだ編集が増える。確定してから戻す
@@ -814,37 +808,31 @@ impl AgentManager {
             let index = conversation
                 .turn_index(turn_id)
                 .ok_or(AgentError::UnknownTurn(turn_id))?;
-            let message = &conversation.messages[index];
-            if !message.has_edits() {
-                return Err(AgentError::TurnNotApplied(turn_id));
-            }
-            message.applied_undo_depth
+            conversation.messages[index].applied_revisions
         };
+        if self.doc.live_agent_edits(&[revisions]) == [0] {
+            return Err(AgentError::TurnNotApplied(turn_id));
+        }
 
-        let report = match self.doc.revert_agent_edits(range.start, range.end) {
+        let report = match self.doc.revert_agent_edits(revisions) {
             Ok(report) => report,
             Err(RevertError::Conflict(detail)) => {
                 return Err(AgentError::TurnConflict { turn_id, detail })
             }
             Err(RevertError::Failed(detail)) => return Err(AgentError::Doc(detail)),
         };
-        // 区間にエージェント編集が1件も無かった(履歴が入れ替わった等)。図面は無変更
+        // 数えてから戻すまでの間に、ほかの操作で無くなった。図面は無変更
         if report.reverted == 0 {
             return Err(AgentError::TurnNotApplied(turn_id));
         }
 
+        // 取り消したことは図面の側が覚える (取り消しを元に戻せば、ターンはまた適用済みになる)。
+        // 同じ期間に走っていた別会話のターンの編集も一緒に戻るが (エージェント編集は由来だけを見て戻すため、
+        // 会話ごとには選り分けられない)、その分も数え直すと減っている
         let mut state = self.state.lock().unwrap();
         if let Some(conversation) = state.conversation_mut(conversation_id) {
             conversation.touch();
-            if let Some(index) = conversation.turn_index(turn_id) {
-                conversation.messages[index].record_reverted();
-            }
         }
-        // 並行して走っていた別会話のターンの編集も、区間に入っていれば一緒に戻っている
-        // (エージェント編集は由来だけを見て戻すため、会話ごとには選り分けられない)。
-        // まるごと戻ったターンはここで巻き戻し済みにして、UIが「適用済み」と表示したまま
-        // 実体の無い巻き戻しを勧めることのないようにする。
-        state.mark_swept_turns(range);
         Ok(report.revision)
     }
 
@@ -871,27 +859,20 @@ impl AgentManager {
             event,
         });
     }
+}
 
-    fn broadcast_applied(
-        &self,
-        conversation_id: Uuid,
-        turn_seq: u64,
-        turn_id: Uuid,
-        revisions: AppliedRevisions,
-        depth: AppliedUndoDepth,
-    ) {
-        self.broadcast(
-            conversation_id,
-            turn_seq,
-            AgentEvent::TurnApplied {
-                turn_id,
-                start_revision: revisions.start,
-                end_revision: revisions.end,
-                start_undo_depth: depth.start,
-                end_undo_depth: depth.end,
-            },
-        );
-    }
+/// 終わったターンの[`AgentEvent::TurnApplied`]。図面に残っている編集が無ければ`None`。
+fn turn_applied(doc: &dyn DocBridge, message: &ChatMessage) -> Option<AgentEvent> {
+    let (revisions, depth) = (message.applied_revisions, message.applied_undo_depth);
+    let live_edits = doc.live_agent_edits(&[revisions]).first().copied().unwrap_or(0);
+    (live_edits > 0).then_some(AgentEvent::TurnApplied {
+        turn_id: message.turn_id,
+        start_revision: revisions.start,
+        end_revision: revisions.end,
+        live_edits,
+        start_undo_depth: depth.start,
+        end_undo_depth: depth.end,
+    })
 }
 
 /// 1ターン分の実行コンテキスト(spawnされたタスクが所有する)。
@@ -1001,24 +982,14 @@ impl Turn {
                     if let Some(doc_state) = final_state {
                         message.finish_turn(doc_state);
                     }
-                    message.has_edits().then_some((
-                        message.turn_id,
-                        message.applied_revisions,
-                        message.applied_undo_depth,
-                    ))
+                    turn_applied(&*self.doc, message)
                 })
         };
-        if let Some((turn_id, revisions, depth)) = applied {
+        if let Some(event) = applied {
             let _ = self.events.send(ConversationEvent {
                 conversation_id: self.conversation_id,
                 turn_seq: self.seq,
-                event: AgentEvent::TurnApplied {
-                    turn_id,
-                    start_revision: revisions.start,
-                    end_revision: revisions.end,
-                    start_undo_depth: depth.start,
-                    end_undo_depth: depth.end,
-                },
+                event,
             });
         }
     }

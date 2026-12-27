@@ -128,15 +128,16 @@ async fn the_agent_bridge_reverts_only_agent_edits() {
     let (doc, _agent, _router) = setup();
     let bridge = madake_mcp::agent::SharedDocBridge(doc.clone());
 
-    let start = bridge.undo_depth();
+    let start = bridge.state();
     doc.begin_agent_turn();
     doc.execute(add_text(&doc, "AI-1")).unwrap();
     doc.execute_user(add_text(&doc, "手編集")).unwrap();
     doc.execute(add_text(&doc, "AI-2")).unwrap();
     doc.end_agent_turn();
-    let end = bridge.undo_depth();
+    let end = bridge.state();
 
-    let report = bridge.revert_agent_edits(start, end).expect("巻き戻し成功");
+    let revisions = madake_agent::AppliedRevisions { start: start.revision, end: end.revision };
+    let report = bridge.revert_agent_edits(revisions).expect("巻き戻し成功");
     assert_eq!(report.reverted, 2, "エージェント編集2件だけ");
     let engine = doc.engine.lock().unwrap();
     let entities = &engine.project().sheets[0].entities;

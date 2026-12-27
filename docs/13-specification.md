@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6658 specification clauses** across 6 areas.
+**6697 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -324,6 +324,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A new edit made after undo and redo is still checked, so a note pointing at a missing object is refused. <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
 - An undo that cannot be applied changes nothing, says so, and drops that edit and every older one, while what was undone before can still be redone. <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
 - After an undo failed and the history was dropped, reverting an older agent turn is refused instead of touching newer agent edits. <sub>`a_failed_undo_does_not_let_an_older_turn_reach_newer_edits`</sub>
+- After an undo failed and the history was dropped, the older agent turn still counts its edits but its revert is refused, a turn reverted before stays reverted, and a newer turn can be reverted. <sub>`a_failed_undo_keeps_track_of_which_turns_are_left`</sub>
 - When commands of a failed batch cannot be taken back, the program keeps running, takes back the rest, drops the history and advances the revision so that the screen reads the drawing again. <sub>`a_rollback_that_fails_does_not_stop_the_program`</sub>
 - When a refused edit cannot be taken back, the edit is kept and recorded instead of stopping the program. <sub>`a_refused_edit_that_cannot_be_taken_back_is_kept`</sub>
 - A title block edit can be undone even when the opened file held a field name that is not allowed for new edits, and that field comes back. <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
@@ -771,6 +772,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An agent turn whose oldest edits were already dropped is not undone in part; the drawing stays as it is. <sub>`a_turn_with_dropped_edits_is_refused`</sub>
 - Dropped edits of the user do not stop the revert of the agent edits that are still in the history. <sub>`dropped_user_edits_do_not_block_a_revert`</sub>
 - Opening another drawing starts the history and its depth again from zero. <sub>`a_replaced_project_starts_from_zero`</sub>
+- After the user took an agent turn back with undo, reverting that turn from the chat does not touch a newer agent edit. <sub>`reverting_an_undone_turn_keeps_newer_agent_edits`</sub>
+- When only the end of an agent turn was undone, reverting the turn takes back what is left of it and keeps newer agent edits. <sub>`reverting_a_partly_undone_turn_takes_back_only_what_is_left`</sub>
+- An agent turn that was undone and then redone can still be reverted from the chat. <sub>`a_redone_turn_can_still_be_reverted`</sub>
+- The number of agent edits left of a turn goes down with each undo, comes back with each redo, and does not count edits by hand or later edits. <sub>`the_edits_left_of_a_turn_follow_undo_and_redo`</sub>
+- An edit that was reverted through one turn is skipped by the revert of an overlapping turn, until the first revert is undone. <sub>`an_edit_is_reverted_only_once`</sub>
+- When a later edit already brought the drawing back, reverting the turn changes nothing and the turn counts as reverted; undoing that later edit makes the turn count again. <sub>`a_revert_without_any_change_still_settles_the_turn`</sub>
+- Edits dropped by the 200-edit limit still count as left in the drawing, and reverting their turn is refused. <sub>`dropped_edits_still_count_as_left`</sub>
+- A reverted turn stays reverted when its edits, and later the revert itself, are dropped by the 200-edit limit. <sub>`a_reverted_turn_stays_reverted_past_the_limit`</sub>
+- Opening another drawing during a turn leaves only the edits made after it in the turn. <sub>`a_turn_keeps_only_the_edits_made_after_the_drawing_was_replaced`</sub>
 
 ### Project file I/O (.mdkproj)
 
@@ -3495,6 +3505,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /agent/send runs an assistant turn and the conversation list reflects the new messages. <sub>`send_runs_a_turn_and_conversations_reflects_it`</sub>
 - Sending to a non-existent conversation id returns 400 instead of creating garbage. <sub>`send_to_unknown_conversation_is_400`</sub>
 - Cancel and undo-turn endpoints take a stable turn id and reject turns with nothing to roll back. <sub>`cancel_and_undo_turn_respond`</sub>
+- After the user took a turn back with the normal undo, undoing it from the chat leaves a newer turn alone. <sub>`undoing_an_old_turn_does_not_touch_a_newer_turn`</sub>
+- Undoing a longer old turn does not mark a newer turn as undone when that turn's edits stay in the drawing. <sub>`undoing_an_old_turn_keeps_a_newer_turn_undoable`</sub>
+- After the application is restarted and the drawing is opened again, its older chat turns no longer offer undo, so they cannot take back edits made since. <sub>`turns_of_an_earlier_session_cannot_be_undone_after_reopening`</sub>
+- When the agent imports another drawing during a turn, undoing the turn takes back every edit it made after the import. <sub>`a_turn_that_imported_a_drawing_is_undone_completely`</sub>
+- When older edits are taken back with the normal undo while a turn runs, undoing the turn still takes back all of its own edits. <sub>`a_turn_during_which_older_edits_were_undone_is_undone_completely`</sub>
+- A turn that only redid older edits has nothing of its own to undo; the turn that made those edits can be undone instead. <sub>`a_turn_that_only_redid_older_edits_has_nothing_to_undo`</sub>
+- A turn taken back with the normal undo no longer counts as applied, the turn before it still does, and a redo makes the turn undoable again. <sub>`the_normal_undo_and_redo_change_which_turns_are_applied`</sub>
+- When the user takes back the undo of a turn, the turn counts as applied again and can be undone again; a redo takes that away. <sub>`undoing_the_undo_of_a_turn_makes_it_undoable_again`</sub>
+- When two conversations overlapped, an edit taken back through one turn is not taken back again through the other, so a later manual edit stays. <sub>`an_edit_shared_by_two_turns_is_taken_back_only_once`</sub>
+- GET /agent/live-turns lists only the turns whose edits are in the drawing, with their number, and follows undo and redo. <sub>`live_turns_follow_the_drawing`</sub>
+- Once an edit of a turn is older than the 200 edits that can be undone, the turn stays marked as applied and its undo is refused without changing the drawing. <sub>`a_turn_older_than_the_undo_limit_is_refused`</sub>
 - Undoing a turn rolls back exactly the agent's edits through the command engine, keeping a manual edit the user made during the turn. <sub>`undo_turn_rolls_back_agent_edits_and_keeps_the_manual_edit`</sub>
 - If a manual edit removed what the turn touched, the rollback is refused with a conflict error and the drawing is left untouched. <sub>`undo_turn_refuses_a_conflicting_rollback`</sub>
 - GET /agent/events streams conversation events over SSE, in the same shape as the Tauri agent:event. <sub>`events_endpoint_streams_agent_events`</sub>
@@ -3926,6 +3947,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A tool finish without an id (some Copilot lines) still puts its result on the open call of the same tool, as before. <sub>`a_finish_without_an_id_puts_the_result_on_the_open_call_of_that_tool`</sub>
 - A chat file saved before blocks and tool results existed still loads, its messages have no blocks, and saving it again does not write empty blocks or results. <sub>`an_old_chat_file_without_blocks_still_loads`</sub>
 - A chat file containing a block kind this build does not know still loads: the unknown block is kept as an unknown placeholder and the rest of the history is intact. <sub>`a_chat_file_with_an_unknown_block_kind_still_loads`</sub>
+- The history file does not store how many edits are left; a turn whose edits were all taken back is written without a range, so an older version does not offer to undo it. <sub>`the_history_file_leaves_out_the_number_of_edits_left`</sub>
 
 ### copilot_cli
 
@@ -4042,6 +4064,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - Sending without a conversation id creates a conversation and broadcasts its events. <sub>`send_creates_conversation_and_broadcasts_events`</sub>
 - A turn that edits the document records the applied revisions and emits a turn-applied event with the undo depth. <sub>`turn_records_applied_revisions_and_emits_turn_applied`</sub>
+- A turn that left the drawing with a shorter history than before, for example by importing another drawing, still announces its edits and can be undone. <sub>`a_turn_that_shortened_the_history_still_announces_its_edits`</sub>
+- A turn that only redid an older edit does not announce that it edited the drawing. <sub>`a_turn_that_only_redid_an_edit_announces_nothing`</sub>
 - Edits made while a turn is running count as agent edits, and edits outside a turn stay user edits. <sub>`edits_during_a_turn_are_recorded_as_agent_edits`</sub>
 - Rolling back a turn reverts only the agent's edits and keeps the user's manual edits, even those made during the turn. <sub>`undo_turn_reverts_only_the_agent_edits_of_the_turn`</sub>
 - An older turn can still be rolled back later; edits made after it are kept. <sub>`undo_turn_can_revert_an_older_turn_and_keeps_later_edits`</sub>
@@ -5538,6 +5562,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows how many conversations a delete-all removes <sub>`chat delete confirmation`</sub>
 - says which conversations a delete-all keeps <sub>`chat delete confirmation`</sub>
 
+### chatUndoButton
+
+- appears only under the newest answer whose edits are in the drawing <sub>`undo button under an answer`</sub>
+- does not appear when no answer has edits in the drawing <sub>`undo button under an answer`</sub>
+- does not appear while an answer is running <sub>`undo button under an answer`</sub>
+
 ### connectionDialog
 
 - shows the net, one row per connection and the fields of the selected connection <sub>`connection dialog`</sub>
@@ -6396,6 +6426,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the original text of an unknown delete failure for the message list <sub>`chat store: deleting conversations`</sub>
 - says that an answering conversation cannot be deleted when it starts answering during the confirmation <sub>`chat store: deleting conversations`</sub>
 - deletes nothing when the confirmation is closed <sub>`chat store: deleting conversations`</sub>
+- moves the undo button to the previous turn after a normal undo, and back after a redo <sub>`chat store: turns whose edits are in the drawing`</sub>
+- skips a turn that has no edits of its own even if it changed the undo depth <sub>`chat store: turns whose edits are in the drawing`</sub>
+- falls back to the undo depth when the server does not send the count <sub>`chat store: turns whose edits are in the drawing`</sub>
+- offers a turn again when its undo is taken back in the drawing <sub>`chat store: turns whose edits are in the drawing`</sub>
+- asks one at a time while the drawing keeps changing, ends on the last state, and never reloads the conversations <sub>`chat store: turns whose edits are in the drawing`</sub>
+- ignores an answer that was asked for before the turn was undone <sub>`chat store: turns whose edits are in the drawing`</sub>
+- keeps the button of a finished turn when an older answer arrives late <sub>`chat store: turns whose edits are in the drawing`</sub>
+- reads the counts again when the drawing changed while the conversations were loading <sub>`chat store: turns whose edits are in the drawing`</sub>
+- asks nothing without conversations or after the chat was closed <sub>`chat store: turns whose edits are in the drawing`</sub>
+- keeps the current state when the counts cannot be read, and tries again on the next change <sub>`chat store: turns whose edits are in the drawing`</sub>
+- undoes the turn that shows the button <sub>`chat store: turns whose edits are in the drawing`</sub>
+- does not undo another turn when the button moved right after the click <sub>`chat store: turns whose edits are in the drawing`</sub>
 
 ### chatAttachments
 

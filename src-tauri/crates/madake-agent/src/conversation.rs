@@ -1,14 +1,18 @@
 //! 会話・ターン管理と、チャット履歴の永続化。
 //!
-//! ターン中にエージェントがMCP経由で実行した編集はCommandエンジンのundo履歴に積まれる。
-//! ターン開始/終了時のundoスタック深さを [`ChatMessage::applied_undo_depth`] に記録して
-//! おけば、その区間が「このターンの編集が入った範囲」になる。「元に戻す」はこの区間の
-//! **エージェント由来の編集だけ**を逆Commandとして戻す([`crate::DocBridge::revert_agent_edits`])。
+//! ターン中にエージェントがMCP経由で実行した編集はCommandエンジンのundo履歴に積まれ、それぞれが
+//! 「誰が」「どのrevisionで」行ったかを覚える。ターンはrevisionの範囲
+//! ([`ChatMessage::applied_revisions`]) を持ち、その間に行った**エージェント由来の編集だけ**が
+//! このターンの編集になる。「元に戻す」は、そのうち図面に残っているものを逆Commandとして戻す
+//! ([`crate::DocBridge::revert_agent_edits`])。
 //!
-//! **revisionではなく深さを使う理由**: エンジンの`revision`はundo/redoでも進むため、
-//! ターン中にエージェントがMCPのundo/redoツールを使ったり、ユーザーがUIで編集+undoを
-//! 挟んだりすると、revision差分は実際に積まれたコマンド数より大きくなる。
-//! [`ChatMessage::applied_revisions`] は表示用に残してあるが、対象区間の正は深さ。
+//! **いくつ残っているかはターンに書かず、エンジンに数えさせる** ([`crate::DocBridge::live_agent_edits`])。
+//! 通常の「元に戻す」「やり直し」や、別の会話のターンの取り消しでも変わるため。画面へ渡す会話には、
+//! 渡す時点の数を[`ChatMessage::live_edits`]に入れる。
+//!
+//! undoスタックの深さ ([`ChatMessage::applied_undo_depth`]) は、以前の版で開いたときのために残してある。
+//! 対象は決められない: 深さは、元に戻したあとの新しい編集にも同じ値が付き、ターンの途中で図面を
+//! 読み込んだり元に戻したりすると、ターンの始めより浅くなる。
 //!
 //! 履歴はプロジェクトファイルの隣に`<stem>.chat.json`(整形JSON)として保存する。
 
@@ -32,10 +36,10 @@ pub enum Role {
     Assistant,
 }
 
-/// ターンの前後で挟んだEngineのrevision範囲(表示・デバッグ用)。
+/// ターンの前後で挟んだEngineのrevision範囲。「元に戻す」は、この間に行った編集を対象にする。
 ///
-/// undo/redoでもrevisionは進むため、`end - start`は「積まれたコマンド数」ではない。
-/// 巻き戻し回数には [`AppliedUndoDepth`] を使うこと。
+/// undo/redoでもrevisionは進むため、`end - start`は「残っている編集の数」ではない。
+/// 数は [`crate::DocBridge::live_agent_edits`] で数える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AppliedRevisions {
     /// ターン開始時のrevision
@@ -59,9 +63,8 @@ impl AppliedRevisions {
 
 /// ターンの前後で挟んだundoスタックの深さ。
 ///
-/// `[start, end)`がこのターンの編集が積まれたundo履歴の区間で、`end - start`は
-/// そこに積まれた編集コマンド数(エージェント編集+ターン中のユーザー手編集の合計)。
-/// 巻き戻しはこの区間のうちエージェント由来の編集だけを戻す。
+/// 以前の版が巻き戻しの対象に使っていた値。いまは [`AppliedRevisions`] を使い、これは記録だけする。
+/// ターンの途中で元に戻したり図面を読み込んだりすると、`end`が`start`より小さいこともある。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AppliedUndoDepth {
     /// ターン開始時のundoスタック深さ
@@ -169,11 +172,16 @@ pub struct ChatMessage {
     pub text: String,
     #[serde(default)]
     pub tool_calls: Vec<ToolCall>,
-    /// ターン開始/終了時のEngine revision(表示用)
+    /// ターン開始/終了時のEngine revision(「元に戻す」の対象の範囲)
     pub applied_revisions: AppliedRevisions,
-    /// ターン開始/終了時のundoスタック深さ(巻き戻し回数の正)
+    /// ターン開始/終了時のundoスタック深さ(以前の版のための記録)
     #[serde(default)]
     pub applied_undo_depth: AppliedUndoDepth,
+    /// このターンのエージェント編集のうち、図面に残っている数。[`crate::AgentManager::conversations`]が
+    /// 渡す時点の値を入れる。`None`はまだ数えていない。図面の側の状態なので、履歴ファイルには書かない
+    /// ([`save_chat`])
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_edits: Option<u64>,
     #[serde(default)]
     pub error: Option<String>,
     /// ユーザー発言に付いた添付の名前・種類・大きさ (中身は保存しない)。
@@ -197,6 +205,7 @@ impl ChatMessage {
             tool_calls: Vec::new(),
             applied_revisions: AppliedRevisions::at(state.revision),
             applied_undo_depth: AppliedUndoDepth::at(state.undo_depth),
+            live_edits: None,
             error: None,
             attachments: Vec::new(),
             blocks: Vec::new(),
@@ -234,11 +243,11 @@ impl ChatMessage {
         self.thinking_started_ms = None;
     }
 
-    /// このターンで確定した編集コマンド数(undo履歴の深さの増分)。
+    /// このターンの編集のうち、図面に残っている数。元に戻したターンは`0`。
     ///
-    /// 巻き戻し済みなら`0`。ターン中にundo/redoが混ざっても過不足なく数えられる。
+    /// まだ数えていないターン ([`Self::live_edits`]が`None`) は、undo履歴の深さの増分で答える。
     pub fn applied_command_count(&self) -> u64 {
-        self.applied_undo_depth.count()
+        self.live_edits.unwrap_or_else(|| self.applied_undo_depth.count())
     }
 
     pub fn has_edits(&self) -> bool {
@@ -249,16 +258,14 @@ impl ChatMessage {
     pub fn finish_turn(&mut self, state: DocState) {
         self.applied_revisions.end = state.revision;
         self.applied_undo_depth.end = state.undo_depth;
+        self.live_edits = None;
     }
 
-    /// このターンの編集を巻き戻したことを記録する(以降は「適用済み」でなくなる)。
-    ///
-    /// 巻き戻しは全件成功か全件失敗のどちらかなので([`crate::DocBridge::revert_agent_edits`]は
-    /// 部分適用しない)、成功したときだけ呼んで範囲を畳む。失敗時は何も記録しないため、
-    /// 衝突を解消してからそのまま再試行できる。
+    /// このターンの範囲を空にする。どの編集も指さなくなり、「元に戻す」の対象に戻ることもない。
     pub fn record_reverted(&mut self) {
         self.applied_undo_depth.end = self.applied_undo_depth.start;
         self.applied_revisions = AppliedRevisions::at(self.applied_revisions.start);
+        self.live_edits = None;
     }
 }
 
@@ -301,6 +308,12 @@ impl Conversation {
             model: None,
             updated_at: now_millis(),
         }
+    }
+
+    /// 終わったターンの編集を「適用済み」ではなくする。図面を開き直したか置き換えたときに使う。
+    /// アプリを再起動するとrevisionは数え直しになるので、残すと「元に戻す」が、開いたあとの別の編集を戻す。
+    pub fn forget_edits(&mut self) {
+        self.messages.iter_mut().for_each(ChatMessage::record_reverted);
     }
 
     /// 最終更新時刻を現在時刻にする。会話の内容が変わる操作は必ずこれを通す。
@@ -452,10 +465,19 @@ pub fn chat_path_for(project_path: &Path) -> PathBuf {
 }
 
 /// チャット履歴を整形JSONで保存する(同ディレクトリの一時ファイル→renameでアトミックに)。
+///
+/// 残っている編集の数は書かず、編集が残っていないターンは範囲を空にして書く (以前の版は、範囲だけを
+/// 見て「元に戻す」を出すため)。
 pub fn save_chat(path: &Path, conversations: &[Conversation]) -> Result<()> {
+    let mut conversations = conversations.to_vec();
+    for message in conversations.iter_mut().flat_map(|c| &mut c.messages) {
+        if message.live_edits.take() == Some(0) {
+            message.record_reverted();
+        }
+    }
     let file = ChatFile {
         format_version: CHAT_FORMAT_VERSION,
-        conversations: conversations.to_vec(),
+        conversations,
     };
     crate::write_atomic(path, &serde_json::to_string_pretty(&file)?)
 }
