@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6495 specification clauses** across 6 areas.
+**6528 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1338,6 +1338,42 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A sheet fed only by a supply on another sheet whose value cannot be read is told so, not that it has no supply. <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - When the only supplies are an AC supply and one whose value cannot be read, the error names both. <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
 - When every supply is AC, the result is calculated by formula and names what it cannot judge. <sub>`only_ac_supplies_are_calculated_by_formula`</sub>
+
+### protection_tests
+
+- A wire behind a protective device rated above the wire's ampacity is reported, naming the wire and the device. <sub>`a_wire_thinner_than_its_protective_device_is_reported`</sub>
+- A circuit whose wires, including the return to the source, carry at least the fuse rating raises nothing. <sub>`wires_that_carry_the_rating_pass_including_the_return_wire`</sub>
+- The return wire of a single fused circuit is compared with that fuse. <sub>`the_return_wire_is_compared_with_the_device_that_feeds_the_load`</sub>
+- Only the nearest device upstream counts: behind a small fuse fed from a large one, a thin wire passes. <sub>`only_the_nearest_upstream_device_counts`</sub>
+- A circuit without a protective device, next to a protected one, is reported as not judged with a wire count. <sub>`wires_without_a_protective_device_are_not_judged`</sub>
+- The lead between the source and the first device has nothing upstream, and the assumptions say it is not compared. <sub>`the_lead_from_the_source_to_the_first_device_is_not_judged`</sub>
+- A drawing without any protective device says in the assumptions that wires were not compared with ratings. <sub>`a_drawing_without_protective_devices_says_nothing_was_compared`</sub>
+- Checking one sheet alone applies the same wire comparison as the project check. <sub>`a_single_sheet_check_compares_the_wires_too`</sub>
+- Two fuses in parallel whose ratings add up to more than the wire's ampacity are not judged; a sum within it passes. <sub>`parallel_devices_are_judged_only_when_their_sum_fits`</sub>
+- With two parallel fuses, one rated above the wire is already an excess. <sub>`one_parallel_device_above_the_ampacity_is_an_excess`</sub>
+- A return wire shared by two fused circuits carries both currents, so it is never reported as an excess from one fuse. <sub>`a_shared_return_wire_is_not_judged_against_one_fuse`</sub>
+- A device without a rating is named as not judged for the wires behind it, and no excess is claimed. <sub>`a_device_without_a_rating_is_not_judged`</sub>
+- An open push button between the fuse and the wire does not hide the wire from the check. <sub>`open_contacts_do_not_hide_a_wire`</sub>
+- A disconnector is not a protective device, so the wire behind it is compared with the fuse before it. <sub>`a_disconnector_is_not_a_protective_device`</sub>
+- A fuse on the primary side of a transformer does not judge the wires on the secondary side. <sub>`a_device_before_a_transformer_does_not_protect_the_secondary`</sub>
+- The output limit of a power supply is not treated as a protective device. <sub>`a_current_limit_of_a_supply_is_not_a_protective_device`</sub>
+- The project's reduction factor lowers the ampacity used for the comparison. <sub>`the_reduction_factor_applies`</sub>
+- A size outside the ampacity table and a missing size are each reported once as not judged. <sub>`a_size_that_cannot_be_judged_is_reported_once`</sub>
+- Each cable core is compared with the device using the core's own size. <sub>`a_cable_core_is_judged_with_its_own_size`</sub>
+- A device on one sheet protects wires on another sheet joined by a net label. <sub>`devices_apply_across_sheets`</sub>
+- The assumptions state that coordination and trip curves are not judged. <sub>`the_assumptions_say_coordination_is_not_judged`</sub>
+- A circuit breaker rated below the load current of a direct current circuit is reported like a fuse. <sub>`a_breaker_below_its_load_current_is_reported`</sub>
+- A circuit breaker without a readable rating is reported as not judged. <sub>`a_breaker_without_a_rating_is_not_judged`</sub>
+- A breaking capacity below the short-circuit value entered for the source is an error; at or above it passes. <sub>`a_breaking_capacity_below_the_short_circuit_value_is_reported`</sub>
+- With only one of the two values entered the breaking capacity is not judged; with neither nothing is said. <sub>`a_breaking_capacity_with_one_value_is_not_judged`</sub>
+- An AC supply and a DC coil on the same net are reported as mixed voltage classes, once. <sub>`alternating_and_direct_parts_on_one_net_are_reported`</sub>
+- Different voltages of the same kind on one net are not called a mix, because no voltage bands are defined. <sub>`different_voltages_of_one_kind_are_not_a_mix`</sub>
+- A contact rating written on a coil, such as AC250V 5A, is not read as the coil's supply. <sub>`a_contact_rating_on_a_coil_is_not_a_voltage_class`</sub>
+- A part with a PE pin that reaches no protective earth is reported. <sub>`a_pe_pin_without_protective_earth_is_reported`</sub>
+- A PE pin wired to the protective earth mark passes. <sub>`a_pe_pin_on_the_protective_earth_passes`</sub>
+- A net only named PE, with no earth mark or potential, is not judged rather than passed. <sub>`a_net_only_named_pe_is_not_judged`</sub>
+- An AC supply in a drawing with no protective earth anywhere is reported. <sub>`an_ac_supply_without_any_protective_earth_is_reported`</sub>
+- Protective conductors are not compared with protective devices. <sub>`protective_conductors_are_left_out_of_the_wire_check`</sub>
 
 ### rating
 
@@ -6601,7 +6637,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Reports (BOM / wire list)
 
-- offers the nine report kinds of the reports tab <sub>`report generation dialog store`</sub>
+- offers the eleven report kinds of the reports tab <sub>`report generation dialog store`</sub>
 - opens a project-wide report as a CSV export <sub>`report generation dialog store`</sub>
 - switches the same report to a framed drawing-sheet PDF <sub>`report generation dialog store`</sub>
 - lets the terminal chart target one terminal block as well as the whole project <sub>`report generation dialog store`</sub>

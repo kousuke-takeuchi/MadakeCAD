@@ -57,6 +57,7 @@ pub mod pin_groups;
 pub mod pin_wiring;
 pub mod port;
 pub mod potential;
+pub mod protection;
 pub mod rating;
 pub mod plc;
 pub mod project_sim;

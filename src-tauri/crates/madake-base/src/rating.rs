@@ -525,6 +525,18 @@ fn voltages(chars: &[char]) -> Vec<(Option<Mark>, Result<f64, RatingError>)> {
     found
 }
 
+/// 電圧に直流か交流の印が書かれた文字の種類 (true は交流)。印がないもの、両用 (AC/DC)、混在は None。
+pub(crate) fn marked_alternating(text: &str) -> Option<bool> {
+    let chars = normalize(text);
+    let joined: String = chars.iter().collect::<String>().to_ascii_uppercase();
+    if joined.contains("AC/DC") || joined.contains("DC/AC") {
+        return None;
+    }
+    let found = voltages(&chars);
+    let first = found.first()?.0?;
+    found.iter().all(|(mark, _)| *mark == Some(first)).then_some(first == Mark::Ac)
+}
+
 /// 値の文字に書かれた、電源か変換器の出力の電圧。
 ///
 /// 電圧が1つだけならその値。複数なら、直流の印があるものが1つだけで、残りがすべて交流の印のある入力のとき

@@ -150,11 +150,15 @@ const PANEL_CHECKS: &[&str] = &[
 
 /// 電気の検査の種類 (指摘コード)。
 const ELECTRICAL_CHECKS: &[&str] = &[
+    "elec.breaking_capacity",
     "elec.coil_voltage",
     "elec.fuse_rating",
     "elec.load_not_energized",
+    "elec.pe_missing",
+    "elec.protection_exceeds_wire",
     "elec.unreachable_load",
     "elec.unreadable_value",
+    "elec.voltage_class_mixed",
     "elec.voltage_drop",
     "elec.wire_ampacity",
 ];
@@ -172,7 +176,9 @@ pub(crate) fn sheet_report_in(project: &crate::model::Project, sheet: &Sheet) ->
 
 /// ngspiceの実行ファイルを指定して検証する (None は未検出)。
 fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>) -> VerifyReport {
-    report_linked(sheet, symbols, &CrossCores::default(), exe)
+    let mut report = report_linked(sheet, symbols, &CrossCores::default(), exe);
+    crate::protection::apply_to_sheet(sheet, &mut report);
+    report
 }
 
 fn report_linked(sheet: &Sheet, symbols: &[SymbolDef], cross: &CrossCores, exe: Option<&std::path::Path>) -> VerifyReport {
@@ -667,6 +673,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     let mut report =
         VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions, checks, partial: electrical.partial };
     crate::ac_calc::apply_to_report(project, &mut report, None);
+    crate::protection::apply_to_report(project, &mut report, None);
     report
 }
 
@@ -1790,6 +1797,8 @@ fn electrical(
         let converter = def.sim.as_ref().is_some_and(|sim| sim.role == SimRole::Converter);
         let message = if is_fuse(&def) && opts.fuse_rating_missing(s) {
             crate::rating::no_fuse_rating_message(label)
+        } else if !is_fuse(&def) && crate::protection::is_guard(&def) && opts.fuse_rating(s).is_none() {
+            format!("{label}: 定格電流が未入力か読み取れないため、保護機器の定格は判定していません。「電気特性」の「定格電流」を入力してください")
         } else if converter && unreadable_supplies.contains(&s.id) {
             format!("{label}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています")
         } else {
@@ -2072,19 +2081,22 @@ fn electrical(
             let Entity::Symbol(s) = e else { continue };
             let Some(def) = defs.get(s) else { continue };
             // 定格は属性 rating_a、無ければ値の文字
-            if !is_fuse(&def) {
+            // 交流の電源につながる機器は、交流の計算が調べる
+            let guard = crate::protection::is_guard(&def) && !nets_of(s, &def).iter().any(|&ni| on_ac[ni]);
+            if !(is_fuse(&def) || guard) {
                 continue;
             }
             let rating = opts.fuse_rating(s);
             let Some(rating) = rating else { continue };
+            let (fallback, what) = if is_fuse(&def) { ("fuse", "ヒューズ") } else { ("breaker", "保護機器の") };
             let amps = comp_amps.get(&s.id).copied().unwrap_or(0.0);
-            let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
+            let label = if s.reference.is_empty() { fallback } else { s.reference.as_str() };
             if amps > rating + 1e-9 {
                 found.push(rated(
                     Severity::Warning,
                     "elec.fuse_rating",
                     format!(
-                        "{label}: 電流 {amps:.2}A がヒューズ定格 {rating}A を超えています (シミュレーション値)"
+                        "{label}: 電流 {amps:.2}A が{what}定格 {rating}A を超えています (シミュレーション値)"
                     ),
                     vec![s.id],
                     amps,
@@ -2265,12 +2277,14 @@ fn electrical(
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
-        if !is_fuse(&def) {
+        let guard = crate::protection::is_guard(&def) && !nets_of(s, &def).iter().any(|&ni| on_ac[ni]);
+        if !(is_fuse(&def) || guard) {
             continue;
         }
         let rating = opts.fuse_rating(s);
         let Some(rating) = rating else { continue };
-        let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
+        let (fallback, what) = if is_fuse(&def) { ("fuse", "ヒューズ") } else { ("breaker", "保護機器の") };
+        let label = if s.reference.is_empty() { fallback } else { s.reference.as_str() };
         let max_amps = nets_of(s, &def)
             .into_iter()
             .map(|ni| net_current[ni])
@@ -2279,7 +2293,7 @@ fn electrical(
             found.push(diag(
                 Severity::Warning,
                 "elec.fuse_rating",
-                format!("{label}: 負荷電流 {max_amps}A がヒューズ定格 {rating}A を超えています"),
+                format!("{label}: 負荷電流 {max_amps}A が{what}定格 {rating}A を超えています"),
                 vec![s.id],
             ));
         }

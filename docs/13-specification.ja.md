@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6495仕様項目**。
+全6領域・**6528仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1338,6 +1338,42 @@
 - 別のシートの、値を読み取れない電源だけにつながるシートは、電源がないとは示さず、その電源を示します。 <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - 交流の電源と値を読み取れない電源しか無いときは、エラーに両方を示します。 <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
 - 電源が交流だけのときは式で計算し、判定できないものを示します。 <sub>`only_ac_supplies_are_calculated_by_formula`</sub>
+
+### protection_tests
+
+- 電線の許容電流より定格の大きい保護機器の下流にある電線は、電線と保護機器を示して指摘する。 <sub>`a_wire_thinner_than_its_protective_device_is_reported`</sub>
+- 戻りの電線を含め、すべての電線の許容電流がヒューズの定格以上なら、超過も判定していない指摘もない。 <sub>`wires_that_carry_the_rating_pass_including_the_return_wire`</sub>
+- 1つのヒューズから給電する負荷の戻りの電線は、そのヒューズの定格と比べる。 <sub>`the_return_wire_is_compared_with_the_device_that_feeds_the_load`</sub>
+- 一番近い上流の保護機器だけと比べる。大きいヒューズの先の小さいヒューズより下流では、細い電線も適合する。 <sub>`only_the_nearest_upstream_device_counts`</sub>
+- 保護機器のある回路の隣の、保護機器のない回路の電線は、超過ではなく「判定していません」と本数を示して知らせる。 <sub>`wires_without_a_protective_device_are_not_judged`</sub>
+- 電源と最初の保護機器の間の電線は上流に保護機器がないので比較せず、そのことを計算の前提に書く。 <sub>`the_lead_from_the_source_to_the_first_device_is_not_judged`</sub>
+- 保護機器が1つもない図面では、電線と定格を比較していないことを計算の前提に書く。 <sub>`a_drawing_without_protective_devices_says_nothing_was_compared`</sub>
+- シート1枚だけの検証でも、プロジェクト全体と同じく電線と保護機器を比べる。 <sub>`a_single_sheet_check_compares_the_wires_too`</sub>
+- 並列のヒューズは、定格の合計が許容電流を超えれば判定せず、合計が許容電流以内なら適合とする。 <sub>`parallel_devices_are_judged_only_when_their_sum_fits`</sub>
+- 並列のヒューズのうち1つでも定格が許容電流を超えれば、超過として指摘する。 <sub>`one_parallel_device_above_the_ampacity_is_an_excess`</sub>
+- 2つのヒューズの回路が共用する戻りの電線は、片方の定格では超過にせず、合計が許容電流を超えれば判定しない。 <sub>`a_shared_return_wire_is_not_judged_against_one_fuse`</sub>
+- 定格電流のない保護機器の下流の電線は、機器を示して「判定していません」とする。超過とはしない。 <sub>`a_device_without_a_rating_is_not_judged`</sub>
+- ヒューズと電線の間に開いた押しボタンがあっても、その先の電線を判定する。 <sub>`open_contacts_do_not_hide_a_wire`</sub>
+- 断路器は保護機器とみなさず、その先の電線は手前のヒューズと比べる。 <sub>`a_disconnector_is_not_a_protective_device`</sub>
+- 変圧器の一次側のヒューズは、二次側の電線の保護機器とみなさない。 <sub>`a_device_before_a_transformer_does_not_protect_the_secondary`</sub>
+- 電源装置の出力の制限値は保護機器とみなさず、出力側の電線は判定していないと知らせる。 <sub>`a_current_limit_of_a_supply_is_not_a_protective_device`</sub>
+- 低減係数を掛けた許容電流と比べる。 <sub>`the_reduction_factor_applies`</sub>
+- 表の範囲外の太さと未入力の太さは、超過にせず、電線ごとに1回だけ知らせる。 <sub>`a_size_that_cannot_be_judged_is_reported_once`</sub>
+- ケーブルは、芯ごとの太さで保護機器と比べる。 <sub>`a_cable_core_is_judged_with_its_own_size`</sub>
+- 別のシートにある保護機器も、ネットラベルでつながる電線の上流として扱う。 <sub>`devices_apply_across_sheets`</sub>
+- 計算の前提に、保護協調と動作特性曲線は判定しないことを書く。 <sub>`the_assumptions_say_coordination_is_not_judged`</sub>
+- 直流の回路で定格が負荷電流より小さい遮断器は、ヒューズと同じく指摘する。 <sub>`a_breaker_below_its_load_current_is_reported`</sub>
+- 定格電流を読み取れない遮断器は、判定していないと知らせる。 <sub>`a_breaker_without_a_rating_is_not_judged`</sub>
+- 遮断容量が電源に入力した短絡電流より小さければエラーにし、以上なら指摘しない。 <sub>`a_breaking_capacity_below_the_short_circuit_value_is_reported`</sub>
+- 遮断容量と短絡電流の片方だけなら「判定していません」と知らせ、どちらもなければ何も出さない。 <sub>`a_breaking_capacity_with_one_value_is_not_judged`</sub>
+- 交流の電源の線に直流のコイルをつなぐと、電圧の区分の混在を1件指摘する。 <sub>`alternating_and_direct_parts_on_one_net_are_reported`</sub>
+- 同じ交流や直流どうしで電圧が違うだけなら、区分の混在とはしない (電圧の高さの区分は定めていない)。 <sub>`different_voltages_of_one_kind_are_not_a_mix`</sub>
+- コイルの値の欄の接点の定格 (AC250V 5A) は、コイルの電圧とみなさない。 <sub>`a_contact_rating_on_a_coil_is_not_a_voltage_class`</sub>
+- PEのピンが保護接地につながらない部品は指摘する。 <sub>`a_pe_pin_without_protective_earth_is_reported`</sub>
+- PEのピンが保護接地の印につながれば指摘しない。 <sub>`a_pe_pin_on_the_protective_earth_passes`</sub>
+- ネット名がPEだけで保護接地の印も電位もないときは、判定していないと知らせる。 <sub>`a_net_only_named_pe_is_not_judged`</sub>
+- 交流の電源があるのに、図面に保護接地がひとつもなければ指摘する。 <sub>`an_ac_supply_without_any_protective_earth_is_reported`</sub>
+- 保護接地の電線は、保護機器の定格とは比べない。 <sub>`protective_conductors_are_left_out_of_the_wire_check`</sub>
 
 ### rating
 
@@ -6601,7 +6637,7 @@
 
 ### 帳票 (部品表 / 電線リスト)
 
-- 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図 の9つ <sub>`report generation dialog store`</sub>
+- 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図・負荷・電圧降下一覧・保護機器一覧 の11個 <sub>`report generation dialog store`</sub>
 - 部品表はプロジェクト全体が対象で、既定はCSV出力 <sub>`report generation dialog store`</sub>
 - 出力形式を図面シートPDFにすると、同じ帳票がPDF要求になる <sub>`report generation dialog store`</sub>
 - 端子台チャートは「プロジェクト全体」に加えて端子台1つを対象に選べる <sub>`report generation dialog store`</sub>
