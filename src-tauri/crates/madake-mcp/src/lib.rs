@@ -755,11 +755,11 @@ impl SharedDoc {
     /// 逆Commandの適用として実行されるためpatchも配信され、UIへそのまま反映される。
     pub fn revert_agent_edits(
         &self,
-        start_depth: usize,
-        end_depth: usize,
+        depths: (usize, usize),
+        revisions: (u64, u64),
     ) -> madake_core::Result<Option<madake_core::Reverted>> {
         let (_, reverted) = self.edit_with(|engine| {
-            let reverted = engine.revert_range(start_depth, end_depth, EditOrigin::Agent)?;
+            let reverted = engine.revert_turn(depths, revisions, EditOrigin::Agent)?;
             Ok::<_, madake_core::CoreError>((reverted.as_ref().map(|r| r.patch.clone()), reverted))
         })?;
         Ok(reverted)

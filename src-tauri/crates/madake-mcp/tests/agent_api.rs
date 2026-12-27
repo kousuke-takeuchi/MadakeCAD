@@ -238,6 +238,92 @@ fn finish_turn(agent: &AgentManager, doc: &SharedDoc) {
     agent.set_conversations(conversations);
 }
 
+/// 会話を1本足し、その中でエージェントが文字を1つ置いたターンを終わらせる。(会話ID, ターンID) を返す。
+fn turn_placing(agent: &AgentManager, doc: &SharedDoc, text: &str) -> (Uuid, Uuid) {
+    let mut conversation = madake_agent::Conversation::new();
+    let turn = conversation.begin_turn(text, doc_state(doc));
+    doc.begin_agent_turn();
+    doc.execute(add_text(doc, Uuid::new_v4(), text)).unwrap();
+    doc.end_agent_turn();
+    conversation.current_turn_mut().unwrap().finish_turn(doc_state(doc));
+    let id = conversation.id;
+    let mut all = agent.conversations();
+    all.push(conversation);
+    agent.set_conversations(all);
+    (id, turn)
+}
+
+/// 図面にある文字。
+fn texts(doc: &SharedDoc) -> Vec<String> {
+    let engine = doc.engine.lock().unwrap();
+    let entities = engine.project().sheets[0].entities.values();
+    entities.filter_map(|e| if let madake_core::Entity::Text(t) = e { Some(t.text.clone()) } else { None }).collect()
+}
+
+/// After the user took a turn back with the normal undo, undoing it from the chat leaves a newer turn alone.
+/// ターンの編集を通常の［元に戻す］で戻したあと、チャットからそのターンを取り消しても、新しいターンの編集は残る。
+#[tokio::test]
+async fn undoing_an_old_turn_does_not_touch_a_newer_turn() {
+    let (doc, agent, _router) = setup("fake_claude.sh");
+    let old = turn_placing(&agent, &doc, "古い");
+    doc.undo().unwrap();
+    let new = turn_placing(&agent, &doc, "新しい");
+
+    let err = agent.undo_turn(old.0, old.1).unwrap_err();
+    assert!(matches!(err, madake_agent::AgentError::TurnNotApplied(_)), "{err}");
+    assert_eq!(texts(&doc), ["新しい"]);
+
+    agent.undo_turn(new.0, new.1).unwrap();
+    assert!(texts(&doc).is_empty());
+}
+
+/// Undoing a longer old turn does not mark a newer turn as undone when that turn's edits stay in the drawing.
+/// 一部を戻してあった古いターンを取り消しても、図面に編集が残る新しいターンは、取り消し済みにならない。
+#[tokio::test]
+async fn undoing_an_old_turn_keeps_a_newer_turn_undoable() {
+    let (doc, agent, _router) = setup("fake_claude.sh");
+    let mut conversation = madake_agent::Conversation::new();
+    let turn = conversation.begin_turn("2つ", doc_state(&doc));
+    doc.begin_agent_turn();
+    for text in ["古い1", "古い2"] {
+        doc.execute(add_text(&doc, Uuid::new_v4(), text)).unwrap();
+    }
+    doc.end_agent_turn();
+    conversation.current_turn_mut().unwrap().finish_turn(doc_state(&doc));
+    let old = conversation.id;
+    agent.set_conversations(vec![conversation]);
+    doc.undo().unwrap();
+    let new = turn_placing(&agent, &doc, "新しい");
+
+    agent.undo_turn(old, turn).unwrap();
+    assert_eq!(texts(&doc), ["新しい"]);
+
+    agent.undo_turn(new.0, new.1).unwrap();
+    assert!(texts(&doc).is_empty());
+}
+
+/// After a drawing is opened again, its older chat turns no longer offer undo, so they cannot take back edits made since.
+/// 図面を開き直すと、以前の会話のターンは取り消せなくなる。開いたあとの編集が、代わりに戻ることはない。
+#[tokio::test]
+async fn turns_of_an_earlier_session_cannot_be_undone_after_reopening() {
+    let (doc, agent, _router) = setup("fake_claude.sh");
+    let old = turn_placing(&agent, &doc, "前回");
+    let dir = std::env::temp_dir().join(format!("madake-agent-reopen-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("a.mdkproj");
+    madake_mcp::agent::save_project_with_chat(&doc, &agent, &path).unwrap();
+    madake_mcp::agent::load_project_with_chat(&doc, &agent, &path).unwrap();
+    turn_placing(&agent, &doc, "今回");
+
+    let err = agent.undo_turn(old.0, old.1).unwrap_err();
+
+    assert!(matches!(err, madake_agent::AgentError::TurnNotApplied(_)), "{err}");
+    let mut left = texts(&doc);
+    left.sort();
+    assert_eq!(left, ["今回", "前回"]);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Undoing a turn rolls back exactly the agent's edits through the command engine, keeping a manual edit the user made during the turn.
 /// ターンの巻き戻しはCommandエンジン経由でエージェントの編集だけを戻し、ターン中にユーザーが手で入れた編集は残す。
 #[tokio::test]

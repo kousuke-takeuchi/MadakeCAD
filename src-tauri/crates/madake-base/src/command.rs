@@ -758,6 +758,8 @@ pub struct Reverted {
 }
 
 struct HistoryEntry {
+    /// この編集を行ったときのrevision。元に戻してやり直しても変わらない ([`Engine::revert_turn`])。
+    revision: u64,
     /// 適用したコマンド列(通常は1件。巻き戻しのように1操作=複数コマンドの場合もある)
     forward: Vec<Command>,
     inverse: Vec<Command>,
@@ -767,7 +769,7 @@ struct HistoryEntry {
 }
 
 fn new_undo_stack() -> crate::history::UndoStack<HistoryEntry> {
-    crate::history::UndoStack::new(|entry| entry.origin)
+    crate::history::UndoStack::new(|entry| (entry.origin, entry.revision))
 }
 
 /// 写し ([`Engine::snapshot`]) と中身を分け合う図面。写しを持つものがある間の最初の書き換えで複製し、
@@ -918,6 +920,7 @@ impl Engine {
             });
         }
         self.undo_stack.push(HistoryEntry {
+            revision: self.revision + 1,
             forward: vec![cmd],
             inverse,
             origin,
@@ -964,6 +967,7 @@ impl Engine {
         crate::mech::settle(&mut self.project, &linked, &mut ops, &mut inverse);
         self.refuse_conflicts(&shared, repeated, &inverse)?;
         self.undo_stack.push(HistoryEntry {
+            revision: self.revision + 1,
             forward: cmds,
             inverse,
             origin,
@@ -1008,10 +1012,34 @@ impl Engine {
         end_depth: usize,
         origin: EditOrigin,
     ) -> Result<Option<Reverted>> {
+        self.revert_marked(start_depth, end_depth, |(from, _)| from == origin)
+    }
+
+    /// [`Self::revert_range`]と同じ巻き戻しを、revisionが`(start, end]`の間に行った編集だけに絞る。
+    ///
+    /// 深さは、元に戻したあとの新しい編集にも同じ値が付く。ターンの編集をundoで戻してから別の編集をすると、
+    /// 深さの区間だけでは新しい編集を指してしまうため、AIのターンの巻き戻しにはこちらを使う。
+    pub fn revert_turn(
+        &mut self,
+        depths: (usize, usize),
+        revisions: (u64, u64),
+        origin: EditOrigin,
+    ) -> Result<Option<Reverted>> {
+        self.revert_marked(depths.0, depths.1, |(from, at)| {
+            from == origin && revisions.0 < at && at <= revisions.1
+        })
+    }
+
+    fn revert_marked(
+        &mut self,
+        start_depth: usize,
+        end_depth: usize,
+        wanted: impl Fn(crate::history::Mark) -> bool,
+    ) -> Result<Option<Reverted>> {
         let end = end_depth.min(self.undo_stack.depth());
         let start = start_depth.min(end);
         // 区間の編集が一部でも履歴から捨てられていたら、残りだけを戻さない
-        if self.undo_stack.lost(start, end, origin) {
+        if self.undo_stack.lost(start, end, &wanted) {
             return Err(CoreError::RevertConflict("元に戻す履歴に残っていない古い編集が含まれています".into()));
         }
         // 新しい編集から順に戻す(逆コマンドはLIFOで適用しないと前提が崩れる)
@@ -1020,7 +1048,7 @@ impl Engine {
         let shared = crate::device_edit::shared_tags(&self.project);
         let mut allowed = shared.clone();
         for entry in self.undo_stack.range(start, end).rev() {
-            if entry.origin != origin {
+            if !wanted((entry.origin, entry.revision)) {
                 continue;
             }
             commands += 1;
@@ -1089,6 +1117,7 @@ impl Engine {
             }));
         }
         self.undo_stack.push(HistoryEntry {
+            revision: self.revision + 1,
             forward: inverses,
             inverse,
             origin: EditOrigin::User,
@@ -1155,6 +1184,7 @@ impl Engine {
         crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
         self.redo_stack.push(HistoryEntry {
+            revision: entry.revision,
             forward,
             inverse: entry.inverse,
             origin: entry.origin,
@@ -1186,6 +1216,7 @@ impl Engine {
         crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
         self.undo_stack.push(HistoryEntry {
+            revision: entry.revision,
             forward: entry.forward,
             inverse,
             origin: entry.origin,
@@ -5910,6 +5941,7 @@ mod tests {
         let turn = (0, engine.undo_depth());
         // 通常の操作では起きない、戻せない編集を直接作る
         engine.undo_stack.push(HistoryEntry {
+            revision: 2,
             forward: Vec::new(),
             inverse: vec![Command::UpdateEntity { sheet_id, entity: sample_wire() }],
             origin: EditOrigin::User,

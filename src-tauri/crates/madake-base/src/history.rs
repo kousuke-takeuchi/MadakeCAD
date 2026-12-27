@@ -10,17 +10,20 @@ use std::collections::VecDeque;
 
 use crate::command::EditOrigin;
 
-/// 古い段を捨てる、元に戻す側の履歴。`origin_of`は段の由来。
+/// 段の由来と、その編集を行ったときのrevision (やり直しても変わらない)。
+pub(crate) type Mark = (EditOrigin, u64);
+
+/// 古い段を捨てる、元に戻す側の履歴。`mark_of`は段の由来とrevision。
 pub(crate) struct UndoStack<T> {
     entries: VecDeque<T>,
-    /// 捨てた段の由来 (古い順)。長さが、いま持つ一番古い段の深さになる。1段1バイトなので削らない。
-    dropped: Vec<EditOrigin>,
-    origin_of: fn(&T) -> EditOrigin,
+    /// 捨てた段の印 (古い順)。長さが、いま持つ一番古い段の深さになる。1段16バイトなので削らない。
+    dropped: Vec<Mark>,
+    mark_of: fn(&T) -> Mark,
 }
 
 impl<T> UndoStack<T> {
-    pub(crate) fn new(origin_of: fn(&T) -> EditOrigin) -> Self {
-        Self { entries: VecDeque::new(), dropped: Vec::new(), origin_of }
+    pub(crate) fn new(mark_of: fn(&T) -> Mark) -> Self {
+        Self { entries: VecDeque::new(), dropped: Vec::new(), mark_of }
     }
 
     /// 段を積み、上限を超えた分は古いものから捨てる。
@@ -28,7 +31,7 @@ impl<T> UndoStack<T> {
         self.entries.push_back(entry);
         while self.entries.len() > HISTORY_LIMIT {
             let oldest = self.entries.pop_front();
-            self.dropped.extend(oldest.as_ref().map(self.origin_of));
+            self.dropped.extend(oldest.as_ref().map(self.mark_of));
         }
     }
 
@@ -39,7 +42,7 @@ impl<T> UndoStack<T> {
     /// 持っている段を全部捨てる (戻せなくなった履歴)。編集は図面に残っているので、上限で捨てた段と同じく
     /// 深さに数え続ける (数えないと、前のAIのターンの区間が、後から積む別の編集を指す)。
     pub(crate) fn discard_all(&mut self) {
-        self.dropped.extend(self.entries.drain(..).map(|entry| (self.origin_of)(&entry)));
+        self.dropped.extend(self.entries.drain(..).map(|entry| (self.mark_of)(&entry)));
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -63,10 +66,10 @@ impl<T> UndoStack<T> {
         self.entries.range(from.min(to)..to)
     }
 
-    /// 深さ`[start, end)`に、捨ててしまった`origin`の段があるか。
-    pub(crate) fn lost(&self, start: usize, end: usize, origin: EditOrigin) -> bool {
+    /// 深さ`[start, end)`に、捨ててしまった段のうち`wanted`に当たるものがあるか。
+    pub(crate) fn lost(&self, start: usize, end: usize, wanted: impl Fn(Mark) -> bool) -> bool {
         let to = end.min(self.dropped.len());
-        self.dropped[start.min(to)..to].contains(&origin)
+        self.dropped[start.min(to)..to].iter().any(|&mark| wanted(mark))
     }
 }
 
@@ -212,5 +215,66 @@ mod tests {
         assert_eq!(engine.undo_depth(), 0);
         rename_times(&mut engine, 1);
         assert_eq!(engine.undo_depth(), 1);
+    }
+
+    /// After the user took an agent turn back with undo, reverting that turn from the chat does not touch a newer agent edit.
+    /// AIのターンを［元に戻す］で戻したあと、チャットからそのターンを取り消しても、後のAIの編集は変わらない。
+    #[test]
+    fn reverting_an_undone_turn_keeps_newer_agent_edits() {
+        let mut engine = engine();
+        rename(&mut engine, "old turn", EditOrigin::Agent);
+        let old = ((0, engine.undo_depth()), (0, engine.revision()));
+        engine.undo().unwrap().unwrap();
+        rename(&mut engine, "new turn", EditOrigin::Agent);
+
+        assert!(engine.revert_turn(old.0, old.1, EditOrigin::Agent).unwrap().is_none());
+        assert_eq!(name(&engine), "new turn");
+
+        // 上限を超えて履歴から外れたあとも同じ
+        rename_times(&mut engine, HISTORY_LIMIT);
+        assert!(engine.revert_turn(old.0, old.1, EditOrigin::Agent).unwrap().is_none());
+        assert_eq!(name(&engine), format!("S{HISTORY_LIMIT}"));
+    }
+
+    /// When only the end of an agent turn was undone, reverting the turn takes back what is left of it and keeps newer agent edits.
+    /// AIのターンの後半だけを［元に戻す］で戻していた場合、そのターンを取り消すと残りだけが戻り、後のAIの編集は残る。
+    #[test]
+    fn reverting_a_partly_undone_turn_takes_back_only_what_is_left() {
+        let mut engine = engine();
+        let add = |name: &str| Command::AddSheet {
+            id: None,
+            name: name.into(),
+            size: crate::model::PaperSize::A3,
+            orientation: crate::model::Orientation::Landscape,
+            kind: Default::default(),
+        };
+        engine.execute_as(add("old 1"), EditOrigin::Agent).unwrap();
+        engine.execute_as(add("old 2"), EditOrigin::Agent).unwrap();
+        let old = ((0, engine.undo_depth()), (0, engine.revision()));
+        engine.undo().unwrap().unwrap();
+        engine.execute_as(add("new"), EditOrigin::Agent).unwrap();
+
+        let reverted = engine.revert_turn(old.0, old.1, EditOrigin::Agent).unwrap().unwrap();
+
+        assert_eq!(reverted.commands, 1);
+        let names: Vec<&str> = engine.project().sheets[1..].iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["new"]);
+    }
+
+    /// An agent turn that was undone and then redone can still be reverted from the chat.
+    /// ［元に戻す］のあと［やり直し］で戻したAIのターンは、チャットからも取り消せる。
+    #[test]
+    fn a_redone_turn_can_still_be_reverted() {
+        let mut engine = engine();
+        let before = name(&engine).to_string();
+        rename(&mut engine, "agent", EditOrigin::Agent);
+        let turn = ((0, engine.undo_depth()), (0, engine.revision()));
+        engine.undo().unwrap().unwrap();
+        engine.redo().unwrap().unwrap();
+
+        let reverted = engine.revert_turn(turn.0, turn.1, EditOrigin::Agent).unwrap().unwrap();
+
+        assert_eq!(reverted.commands, 1);
+        assert_eq!(name(&engine), before);
     }
 }

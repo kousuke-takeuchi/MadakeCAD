@@ -154,16 +154,16 @@ impl DocBridge for FakeDoc {
 
     fn revert_agent_edits(
         &self,
-        start_depth: u64,
-        end_depth: u64,
+        depths: madake_agent::AppliedUndoDepth,
+        _: madake_agent::AppliedRevisions,
     ) -> Result<RevertReport, RevertError> {
         self.revert_calls.fetch_add(1, Ordering::SeqCst);
         if let Some(e) = self.revert_error.lock().unwrap().clone() {
             return Err(e);
         }
         let mut stack = self.stack.lock().unwrap();
-        let end = (end_depth as usize).min(stack.len());
-        let start = (start_depth as usize).min(end);
+        let end = (depths.end as usize).min(stack.len());
+        let start = (depths.start as usize).min(end);
         let mut reverted = 0u64;
         for edit in stack[start..end].iter_mut() {
             if edit.agent && !edit.reverted {

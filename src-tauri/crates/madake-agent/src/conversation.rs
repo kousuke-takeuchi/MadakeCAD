@@ -303,6 +303,12 @@ impl Conversation {
         }
     }
 
+    /// 終わったターンの編集を「適用済み」ではなくする。図面を開き直したか置き換えたときに使う。
+    /// 編集の履歴はそのたびに空から始まるので、残すと「元に戻す」が、開いたあとの別の編集を戻す。
+    pub fn forget_edits(&mut self) {
+        self.messages.iter_mut().filter(|m| m.has_edits()).for_each(ChatMessage::record_reverted);
+    }
+
     /// 最終更新時刻を現在時刻にする。会話の内容が変わる操作は必ずこれを通す。
     pub fn touch(&mut self) {
         self.updated_at = now_millis();

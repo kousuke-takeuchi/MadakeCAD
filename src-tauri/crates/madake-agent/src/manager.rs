@@ -65,15 +65,16 @@ pub trait DocBridge: Send + Sync + 'static {
     /// 現在のundoスタック深さ(積まれている編集コマンド数)。
     fn undo_depth(&self) -> u64;
 
-    /// undo深さの区間`[start_depth, end_depth)`にある**エージェント由来の編集だけ**を
-    /// 逆Commandとして適用し、巻き戻す。
+    /// undo深さの区間`depths`にあり、`revisions`の間に行われた**エージェント由来の編集だけ**を
+    /// 逆Commandとして適用し、巻き戻す。元に戻したあとの新しい編集は同じ深さになるので、深さだけでは
+    /// どのターンの編集か決まらない。
     ///
     /// 区間に挟まったユーザーの手編集は保持する。逆適用が現在の図面と衝突する場合は
     /// [`RevertError::Conflict`]を返し、図面は一切変更しない(部分適用しない)。
     fn revert_agent_edits(
         &self,
-        start_depth: u64,
-        end_depth: u64,
+        depths: AppliedUndoDepth,
+        revisions: AppliedRevisions,
     ) -> std::result::Result<RevertReport, RevertError>;
 
     /// エージェントのターン実行が始まったことを知らせる。
@@ -171,12 +172,15 @@ impl ManagerState {
     /// 巻き込まれたターンをそのままにすると、UIが「適用済み」と表示し続けたまま
     /// 「元に戻す」が空振りするので、ここで実態に合わせる。
     /// 区間から**はみ出す**ターン(まだ戻っていない編集が残るターン)は触らない。
-    fn mark_swept_turns(&mut self, swept: AppliedUndoDepth) {
+    fn mark_swept_turns(&mut self, swept: AppliedUndoDepth, revisions: AppliedRevisions) {
         for conversation in &mut self.conversations {
             let mut changed = false;
             for message in &mut conversation.messages {
-                let depth = message.applied_undo_depth;
-                if message.has_edits() && swept.start <= depth.start && depth.end <= swept.end {
+                let (depth, at) = (message.applied_undo_depth, message.applied_revisions);
+                let within = swept.start <= depth.start && depth.end <= swept.end;
+                // 深さが同じでも、元に戻したあとの新しいターンは戻っていない
+                let same_time = revisions.start <= at.start && at.end <= revisions.end;
+                if message.has_edits() && within && same_time {
                     message.record_reverted();
                     changed = true;
                 }
@@ -476,11 +480,7 @@ impl AgentManager {
         let mut state = self.state.lock().unwrap();
         let ManagerState { conversations, running, history_path, .. } = &mut *state;
         conversations.retain(|c| running.contains_key(&c.id));
-        for message in conversations.iter_mut().flat_map(|c| &mut c.messages) {
-            if message.has_edits() {
-                message.record_reverted();
-            }
-        }
+        conversations.iter_mut().for_each(Conversation::forget_edits);
         *history_path = None;
     }
 
@@ -800,7 +800,7 @@ impl AgentManager {
     ///   UIが「戻した」と表示したまま何も起きない)
     /// - 逆適用が現在の図面と衝突: [`AgentError::TurnConflict`](図面は無変更)
     pub fn undo_turn(&self, conversation_id: Uuid, turn_id: Uuid) -> Result<u64> {
-        let range = {
+        let (range, revisions) = {
             let state = self.state.lock().unwrap();
             if state.running.contains_key(&conversation_id) {
                 // 実行中ターンはまだ編集が増える。確定してから戻す
@@ -818,10 +818,10 @@ impl AgentManager {
             if !message.has_edits() {
                 return Err(AgentError::TurnNotApplied(turn_id));
             }
-            message.applied_undo_depth
+            (message.applied_undo_depth, message.applied_revisions)
         };
 
-        let report = match self.doc.revert_agent_edits(range.start, range.end) {
+        let report = match self.doc.revert_agent_edits(range, revisions) {
             Ok(report) => report,
             Err(RevertError::Conflict(detail)) => {
                 return Err(AgentError::TurnConflict { turn_id, detail })
@@ -844,7 +844,7 @@ impl AgentManager {
         // (エージェント編集は由来だけを見て戻すため、会話ごとには選り分けられない)。
         // まるごと戻ったターンはここで巻き戻し済みにして、UIが「適用済み」と表示したまま
         // 実体の無い巻き戻しを勧めることのないようにする。
-        state.mark_swept_turns(range);
+        state.mark_swept_turns(range, revisions);
         Ok(report.revision)
     }
 

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6658 specification clauses** across 6 areas.
+**6664 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -771,6 +771,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An agent turn whose oldest edits were already dropped is not undone in part; the drawing stays as it is. <sub>`a_turn_with_dropped_edits_is_refused`</sub>
 - Dropped edits of the user do not stop the revert of the agent edits that are still in the history. <sub>`dropped_user_edits_do_not_block_a_revert`</sub>
 - Opening another drawing starts the history and its depth again from zero. <sub>`a_replaced_project_starts_from_zero`</sub>
+- After the user took an agent turn back with undo, reverting that turn from the chat does not touch a newer agent edit. <sub>`reverting_an_undone_turn_keeps_newer_agent_edits`</sub>
+- When only the end of an agent turn was undone, reverting the turn takes back what is left of it and keeps newer agent edits. <sub>`reverting_a_partly_undone_turn_takes_back_only_what_is_left`</sub>
+- An agent turn that was undone and then redone can still be reverted from the chat. <sub>`a_redone_turn_can_still_be_reverted`</sub>
 
 ### Project file I/O (.mdkproj)
 
@@ -3495,6 +3498,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /agent/send runs an assistant turn and the conversation list reflects the new messages. <sub>`send_runs_a_turn_and_conversations_reflects_it`</sub>
 - Sending to a non-existent conversation id returns 400 instead of creating garbage. <sub>`send_to_unknown_conversation_is_400`</sub>
 - Cancel and undo-turn endpoints take a stable turn id and reject turns with nothing to roll back. <sub>`cancel_and_undo_turn_respond`</sub>
+- After the user took a turn back with the normal undo, undoing it from the chat leaves a newer turn alone. <sub>`undoing_an_old_turn_does_not_touch_a_newer_turn`</sub>
+- Undoing a longer old turn does not mark a newer turn as undone when that turn's edits stay in the drawing. <sub>`undoing_an_old_turn_keeps_a_newer_turn_undoable`</sub>
+- After a drawing is opened again, its older chat turns no longer offer undo, so they cannot take back edits made since. <sub>`turns_of_an_earlier_session_cannot_be_undone_after_reopening`</sub>
 - Undoing a turn rolls back exactly the agent's edits through the command engine, keeping a manual edit the user made during the turn. <sub>`undo_turn_rolls_back_agent_edits_and_keeps_the_manual_edit`</sub>
 - If a manual edit removed what the turn touched, the rollback is refused with a conflict error and the drawing is left untouched. <sub>`undo_turn_refuses_a_conflicting_rollback`</sub>
 - GET /agent/events streams conversation events over SSE, in the same shape as the Tauri agent:event. <sub>`events_endpoint_streams_agent_events`</sub>

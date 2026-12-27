@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6658仕様項目**。
+全6領域・**6664仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -771,6 +771,9 @@
 - AIのターンの古い編集が捨てられていたら、残りだけを戻すことはせず、図面を変えずに断る。 <sub>`a_turn_with_dropped_edits_is_refused`</sub>
 - 捨てられたのが手作業の編集だけなら、残っているAIの編集は元に戻せる。 <sub>`dropped_user_edits_do_not_block_a_revert`</sub>
 - 別の図面を開くと、履歴と深さは0から数え直す。 <sub>`a_replaced_project_starts_from_zero`</sub>
+- AIのターンを［元に戻す］で戻したあと、チャットからそのターンを取り消しても、後のAIの編集は変わらない。 <sub>`reverting_an_undone_turn_keeps_newer_agent_edits`</sub>
+- AIのターンの後半だけを［元に戻す］で戻していた場合、そのターンを取り消すと残りだけが戻り、後のAIの編集は残る。 <sub>`reverting_a_partly_undone_turn_takes_back_only_what_is_left`</sub>
+- ［元に戻す］のあと［やり直し］で戻したAIのターンは、チャットからも取り消せる。 <sub>`a_redone_turn_can_still_be_reverted`</sub>
 
 ### プロジェクトファイルI/O (.mdkproj)
 
@@ -3495,6 +3498,9 @@
 - POST /agent/send はアシスタントのターンを実行し、会話一覧に新しいメッセージが反映される。 <sub>`send_runs_a_turn_and_conversations_reflects_it`</sub>
 - 存在しない会話IDへの送信は400を返し、不正なデータを作らない。 <sub>`send_to_unknown_conversation_is_400`</sub>
 - キャンセルとターン巻き戻しのエンドポイントはターン安定IDを受け取り、戻せる編集が無いターンは拒否する。 <sub>`cancel_and_undo_turn_respond`</sub>
+- ターンの編集を通常の［元に戻す］で戻したあと、チャットからそのターンを取り消しても、新しいターンの編集は残る。 <sub>`undoing_an_old_turn_does_not_touch_a_newer_turn`</sub>
+- 一部を戻してあった古いターンを取り消しても、図面に編集が残る新しいターンは、取り消し済みにならない。 <sub>`undoing_an_old_turn_keeps_a_newer_turn_undoable`</sub>
+- 図面を開き直すと、以前の会話のターンは取り消せなくなる。開いたあとの編集が、代わりに戻ることはない。 <sub>`turns_of_an_earlier_session_cannot_be_undone_after_reopening`</sub>
 - ターンの巻き戻しはCommandエンジン経由でエージェントの編集だけを戻し、ターン中にユーザーが手で入れた編集は残す。 <sub>`undo_turn_rolls_back_agent_edits_and_keeps_the_manual_edit`</sub>
 - ターンが触った要素を手編集で消していた場合、巻き戻しは衝突エラーで拒否され、図面は一切変更されない。 <sub>`undo_turn_refuses_a_conflicting_rollback`</sub>
 - GET /agent/events は会話イベントをTauriのagent:eventと同じ形でSSE配信する。 <sub>`events_endpoint_streams_agent_events`</sub>
