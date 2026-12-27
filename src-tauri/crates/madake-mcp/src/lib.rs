@@ -2180,7 +2180,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "配線1本 (sheet_id, wire_id) のネットの接続順を返す。terminals は使っている順の端子 (end は接続順の指定に使う形)、connections はその順の接続、custom は指定した順を使っているか、stale は指定を使っていない理由。order (端子の end の並び) か reset=true を指定すると、図面を変えずに、その順の接続と、変わる本数 (changed)、指定できない理由 (error) を返す。指定と解除は execute_command の set_net_sequence (ends) / remove_net_sequence (ends)"
+        description = "配線1本 (sheet_id, wire_id) のネットの接続順を返す。検証の conn.sequence_stale の指摘は、wire_id の代わりに terminals=指摘の entity_ids で開ける。terminals は使っている順の端子 (end は接続順の指定に使う形)、connections はその順の接続、custom は指定した順を使っているか、stale は指定を使っていない理由。order (端子の end の並び) か reset=true を指定すると、図面を変えずに、その順の接続と、変わる本数 (changed)、指定できない理由 (error) を返す。指定と解除は execute_commands の set_net_sequence (ends) / remove_net_sequence (ends)"
     )]
     async fn get_net_order(
         &self,

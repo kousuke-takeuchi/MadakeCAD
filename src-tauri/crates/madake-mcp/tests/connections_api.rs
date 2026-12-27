@@ -125,3 +125,88 @@ async fn the_agent_tool_refuses_terminals_without_a_connection() {
     let engine = doc.engine.lock().unwrap();
     assert!(engine.project().connection_data.is_empty() && !engine.can_undo());
 }
+
+fn id(n: u32) -> String {
+    format!("00000000-0000-0000-0000-{n:012}")
+}
+
+/// 抵抗R1からR3のピン1を順につないだ1つのネットを描くコマンド (配線は101と102)。
+fn chain_commands(sheet: &str) -> Value {
+    let x = |n: u32| 50.0 * f64::from(n);
+    let mut out: Vec<Value> = (1..=3)
+        .map(|n| {
+            json!({"type": "add_entity", "sheet_id": sheet, "entity": {"kind": "symbol", "id": id(500 + n),
+                "symbol_id": "resistor", "at": {"x": x(n), "y": 200.0}, "reference": format!("R{n}")}})
+        })
+        .collect();
+    for n in 1..=2 {
+        let (a, b, y) = (x(n) - 7.5, x(n + 1) - 7.5, 210.0 + 5.0 * f64::from(n));
+        out.push(json!({"type": "add_entity", "sheet_id": sheet, "entity": {"kind": "wire", "id": id(100 + n),
+            "color": "red", "sq": 0.75, "points": [{"x": a, "y": 200.0}, {"x": a, "y": y}, {"x": b, "y": y}, {"x": b, "y": 200.0}]}}));
+    }
+    json!(out)
+}
+
+fn texts(view: &Value) -> Vec<&str> {
+    view["terminals"].as_array().unwrap().iter().map(|t| t["text"].as_str().unwrap()).collect()
+}
+
+fn ends_in(view: &Value, order: [usize; 3]) -> Value {
+    json!(order.map(|i| view["terminals"][i]["end"].clone()))
+}
+
+/// POST /api/v1/net-order lists the terminals of the net, previews an order without editing, and shows the order once it is set.
+/// POST /api/v1/net-order はネットの端子を返し、図面を変えずに順を確かめ、指定した後はその順を返す。
+#[tokio::test]
+async fn the_order_route_reads_and_previews_an_order() {
+    let router = setup();
+    let sheet = id(1);
+    assert_eq!(send(&router, "POST", "/api/v1/commands", chain_commands(&sheet)).await.0, StatusCode::OK);
+    let ask = |extra: Value| {
+        let mut body = json!({"sheet_id": sheet, "wire_id": id(101)});
+        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        send(&router, "POST", "/api/v1/net-order", body)
+    };
+    let (status, drawn) = ask(json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((texts(&drawn), &drawn["custom"]), (vec!["R1:1", "R2:1", "R3:1"], &json!(false)));
+
+    let order = ends_in(&drawn, [0, 2, 1]);
+    let (_, preview) = ask(json!({"order": order})).await;
+    assert_eq!((texts(&preview), &preview["changed"], &preview["error"]), (vec!["R1:1", "R3:1", "R2:1"], &json!(1), &Value::Null));
+    assert_eq!(ask(json!({})).await.1, drawn);
+
+    let command = json!([{"type": "set_net_sequence", "ends": order}]);
+    assert_eq!(send(&router, "POST", "/api/v1/commands", command).await.0, StatusCode::OK);
+    let (_, set) = ask(json!({})).await;
+    assert_eq!((texts(&set), &set["custom"]), (vec!["R1:1", "R3:1", "R2:1"], &json!(true)));
+    assert_eq!(texts(&ask(json!({"reset": true})).await.1), ["R1:1", "R2:1", "R3:1"]);
+
+    let (status, none) = send(&router, "POST", "/api/v1/net-order", json!({"sheet_id": sheet, "wire_id": id(999)})).await;
+    assert_eq!((status, none), (StatusCode::OK, Value::Null));
+}
+
+/// An agent reads the order of a net, sets a new one, and gets the reason when an order leaves out a terminal.
+/// エージェントはネットの接続順を読んで指定でき、端子の足りない順には理由が返る。
+#[tokio::test]
+async fn the_agent_tools_read_and_set_an_order() {
+    let (doc, bridge) = agent_tools();
+    let sheet = id(1);
+    let drawn = bridge.call("execute_commands", json!({"commands": chain_commands(&sheet)})).await;
+    assert!(!drawn.is_error, "{}", drawn.content);
+    let request = json!({"sheet_id": sheet, "wire_id": id(102)});
+    let read = bridge.call("get_net_order", request.clone()).await;
+    assert!(!read.is_error, "{}", read.content);
+    let view: Value = serde_json::from_str(&read.content).unwrap();
+
+    let short = json!({"commands": [{"type": "set_net_sequence", "ends": [view["terminals"][0]["end"], view["terminals"][1]["end"]]}]});
+    let refused = bridge.call("execute_commands", short).await;
+    assert!(refused.is_error && refused.content.contains("すべて"), "{}", refused.content);
+    let set = json!({"commands": [{"type": "set_net_sequence", "ends": ends_in(&view, [1, 0, 2])}]});
+    let set = bridge.call("execute_commands", set).await;
+    assert!(!set.is_error, "{}", set.content);
+    let read: Value = serde_json::from_str(&bridge.call("get_net_order", request).await.content).unwrap();
+    assert_eq!((texts(&read), &read["custom"]), (vec!["R2:1", "R1:1", "R3:1"], &json!(true)));
+    doc.engine.lock().unwrap().undo().unwrap();
+    assert!(doc.engine.lock().unwrap().project().net_sequences.is_empty());
+}

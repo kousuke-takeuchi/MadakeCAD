@@ -465,7 +465,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                 let ends: Option<Vec<_>> =
                     order.iter().map(|n| terminals.get(n.checked_sub(1)?).map(|t| t["end"].clone())).collect();
                 let Some(ends) = ends else {
-                    return Ok(format!("順の番号は1から{}の間で指定してください。", terminals.len()));
+                    return Err(CliError::Usage(format!("順の番号は1から{}の間で指定してください", terminals.len())));
                 };
                 serde_json::json!({ "type": "set_net_sequence", "ends": ends })
             };
@@ -1429,6 +1429,18 @@ mod tests {
             api.calls()[1],
             r#"exec([{"ends":[{"entity":"a","pin":"1"},{"entity":"c","pin":"1"},{"entity":"b","pin":"1"}],"type":"set_net_sequence"}])"#
         );
+    }
+
+    /// madake net-order --order with a number that is not in the list fails without editing the drawing.
+    /// madake net-orderの--orderに一覧にない番号を指定すると、図面を編集せずにエラーになります。
+    #[test]
+    fn net_order_refuses_a_number_outside_the_list() {
+        let api = FakeApi { result: json!({"terminals": [{"end": {"entity": "a", "pin": "1"}}]}), ..Default::default() };
+        for order in ["0", "2"] {
+            let result = run(&parse(&["madake", "net-order", "s", "w", "--order", order]), &api);
+            assert!(matches!(result, Err(CliError::Usage(_))), "{order}");
+        }
+        assert!(api.calls().iter().all(|c| !c.starts_with("exec")));
     }
 
     /// madake connections forwards only the filters given and prints each connection with its length and end treatments.
