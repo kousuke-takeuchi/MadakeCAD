@@ -243,3 +243,39 @@ fn renumber_all_replaces_a_typed_number_on_a_one_sheet_labelled_net() {
     renumber(&mut engine, "renumber");
     assert_eq!(numbers(&engine, &[1]), ["1"]);
 }
+
+/// A net with a signal label that stays on one sheet gets a number in every mode and scope, whether the whole project, its sheet or its wire is chosen.
+/// 1枚で閉じる信号のラベル付きのネットには、どの方式でも、対象が図面全体・シート・選んだ配線のどれでも番号が付きます。
+#[test]
+fn a_one_sheet_signal_label_is_numbered_in_every_mode_and_scope() {
+    for mode in ["append", "except_manual", "renumber"] {
+        for scope in ["project", "sheet", "wires"] {
+            let (mut engine, sheet) = labelled("EMG");
+            let mut command = json!({"type": "renumber_wires", "mode": mode});
+            match scope {
+                "sheet" => command["sheet_id"] = json!(sheet),
+                "wires" => command["wires"] = json!([id(1)]),
+                _ => {}
+            }
+            run(&mut engine, command);
+            assert_eq!(numbers(&engine, &[1]), ["1"], "{mode} {scope}");
+            assert_eq!(drawn_dxf(&engine, sheet, "1"), 1, "{mode} {scope}");
+            engine.undo().unwrap().unwrap();
+            assert_eq!(numbers(&engine, &[1]), [""], "{mode} {scope}");
+        }
+    }
+}
+
+/// Numbering only what has no number leaves the numbers already on labelled nets as they are, in every state.
+/// 未採番だけの採番では、ラベル付きのネットにすでにある番号は、どの状態でも変わりません。
+#[test]
+fn append_keeps_existing_numbers_on_labelled_nets() {
+    for state in ["auto", "manual", "issued"] {
+        let (mut engine, _) = labelled("EMG");
+        set_number(&mut engine, 1, "77", state);
+        let before = engine.project().wire_numbers[&wire(&engine, 1).number.unwrap().id].clone();
+        renumber(&mut engine, "append");
+        assert_eq!(numbers(&engine, &[1, 2]), ["77", "1"], "{state}");
+        assert_eq!(engine.project().wire_numbers.get(&before.id), Some(&before), "{state}");
+    }
+}

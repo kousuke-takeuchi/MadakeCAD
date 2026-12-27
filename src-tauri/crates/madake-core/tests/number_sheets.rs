@@ -333,8 +333,8 @@ fn comparison_sheets_neither_lend_nor_borrow_numbers() {
     assert_eq!(drawn(&engine, first, "42"), 0);
     renumber(&mut engine, "append");
     assert_eq!(numbers(&engine, &[2, 4]), ["42", ""]);
-    // 1枚に閉じたラベル付きのネットには、今までどおり番号を付けない
-    assert_eq!(numbers(&engine, &[1, 3]), ["", "1"]);
+    // もとのシートのネットは、ラベルが付いていても採番する
+    assert_eq!(numbers(&engine, &[1, 3]), ["1", "2"]);
 }
 
 /// Removing the label that joins two sheets leaves the number on both, reports it, and a new numbering run renumbers only the cut-off part.

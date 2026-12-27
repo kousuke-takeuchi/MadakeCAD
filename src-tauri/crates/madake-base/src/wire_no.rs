@@ -112,10 +112,6 @@ struct Info<'a> {
 /// プロジェクトのネット1つ (端子の渡りを含む)。
 pub(crate) struct Unit {
     pub(crate) wires: Vec<WireKey>,
-    /// ネットラベル (またはネット名の印) がある。
-    pub(crate) named: bool,
-    /// 2枚以上のシートにある。
-    spans: bool,
     /// 電源・接地の名前を持つ ([`crate::supply_net`])。採番は番号を付けない。
     pub(crate) supply: bool,
     /// 電源・接地の名前。
@@ -192,21 +188,10 @@ impl<'a> Plan<'a> {
                     .collect();
                 wires.sort();
                 wires.dedup();
-                let named = group.iter().any(|m| !m.2.names.is_empty());
-                let spans = group.iter().any(|m| m.0 != group[0].0);
                 let found = group.iter().find_map(|m| supply_name(&m.2.names, &marks)).cloned();
-                (!wires.is_empty()).then_some(Unit { wires, named, spans, supply: found.is_some(), supply_name: found })
+                (!wires.is_empty()).then_some(Unit { wires, supply: found.is_some(), supply_name: found })
             })
             .collect()
-    }
-
-    /// この採番が置き換えうる番号を持つ配線か。
-    fn replaceable(&self, key: &WireKey) -> bool {
-        let info = &self.info[key];
-        match self.mode {
-            RenumberMode::Renumber => info.text.is_some() && !info.marked,
-            _ => info.auto,
-        }
     }
 
     fn sheet_order(&self, id: SheetId) -> usize {
@@ -387,20 +372,14 @@ impl<'a> Plan<'a> {
         unit.wires.iter().any(|k| target.is_none_or(|t| k.0 == t) && (picked.is_empty() || picked.contains(&k.1)))
     }
 
-    /// 採番が番号を扱わないネット: 電源・接地のネットと、置き換える番号の無い1枚に閉じたラベル付きのネット。
-    pub(crate) fn skipped(&self, unit: &Unit) -> bool {
-        unit.supply || unit.named && !unit.spans && !unit.wires.iter().any(|k| self.replaceable(k))
-    }
-
     /// 書くものを決める。`target` が None なら全シート。
     fn items(&self, target: Option<SheetId>, picked: &[EntityId]) -> Vec<Item> {
         let units = self.units();
         let owners = if self.mode == RenumberMode::Append { self.owners(&units) } else { HashMap::new() };
         let mut out = Vec::new();
         for (n, unit) in units.iter().enumerate() {
-            // 電源・接地のネットは名前を番号の代わりに書くので、ある番号もそのままにする。1枚に閉じた
-            // ラベル付きのネットは名前があるので番号を付けない
-            if !self.targeted(unit, target, picked) || self.skipped(unit) {
+            // 電源・接地のネットは名前を番号の代わりに書くので、ある番号もそのままにする
+            if !self.targeted(unit, target, picked) || unit.supply {
                 continue;
             }
             let foreign: HashSet<WireKey> = unit
@@ -499,7 +478,7 @@ pub(crate) fn preview_format(project: &Project, rule: &NumberingRule, limit: usi
     let mut items: Vec<_> = plan
         .units()
         .into_iter()
-        .filter(|u| !(u.supply || u.named && !u.spans))
+        .filter(|u| !u.supply)
         .map(|u| (plan.anchor(&u.wires, None), u.wires))
         .collect();
     items.sort_by(|(a, _), (b, _)| {
@@ -1010,25 +989,28 @@ mod tests {
         assert_eq!(net_of(&engine, sid, ids[2]).as_deref(), Some("3"));
     }
 
-    /// A net that carries a net label keeps the label as its name and is never given a wire number.
-    /// ネットラベルが付いたネットはラベル名がそのまま名前になり、線番は振られない。
+    /// A net named by an ordinary signal label is numbered like any other net, and a net named by a supply label is not.
+    /// 信号の名前のネットラベルが付いたネットには、ほかのネットと同じように線番が付き、電源の名前のネットには付かない。
     #[test]
-    fn nets_with_a_net_label_are_never_numbered() {
-        let label = Entity::NetLabel(NetLabel {
-            id: Uuid::new_v4(),
-            at: Point::new(0.0, 20.0),
-            name: "N-P1".into(),
-            rotation: 0,
-            attrs: Default::default(),
-        });
+    fn a_signal_label_does_not_stop_numbering_and_a_supply_label_does() {
+        let label = |y: f64, name: &str| {
+            Entity::NetLabel(NetLabel {
+                id: Uuid::new_v4(),
+                at: Point::new(0.0, y),
+                name: name.into(),
+                rotation: 0,
+                attrs: Default::default(),
+            })
+        };
         let (mut engine, sid, ids) = engine_with(vec![
             wire(&[(0.0, 10.0), (20.0, 10.0)], None),
             wire(&[(0.0, 20.0), (20.0, 20.0)], None),
-            label,
+            wire(&[(0.0, 30.0), (20.0, 30.0)], None),
+            label(20.0, "N-P1"),
+            label(30.0, "N24"),
         ]);
         renumber(&mut engine, Some(sid), RenumberMode::Renumber, 1);
-        assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("1"));
-        assert_eq!(net_of(&engine, sid, ids[1]), None, "ラベル付きネットは無採番");
+        assert_eq!(numbers_of(&engine, sid, &ids[..3]), vec![Some("1".into()), Some("2".into()), None]);
     }
 
     /// All wires of one net receive the very same wire number, even when they were drawn as separate segments.
@@ -1351,8 +1333,8 @@ mod tests {
         assert_eq!(net_of(&engine, copy_id, extra_id), None);
     }
 
-    /// In append mode, a net numbered 5 keeps its number even when another net on the sheet is labelled 5.
-    /// 追い番では、ラベル名が5のネットが別にあっても、線番5のネットの番号は変わりません。
+    /// In append mode, a net numbered 5 keeps its number even when another net on the sheet is labelled 5; the labelled net gets the next free number.
+    /// 追い番では、ラベル名が5のネットが別にあっても、線番5のネットの番号は変わりません。ラベルのネットには空いている次の番号が付きます。
     #[test]
     fn append_keeps_a_number_that_is_the_label_of_another_net() {
         let label = Entity::NetLabel(NetLabel {
@@ -1368,7 +1350,7 @@ mod tests {
             label,
         ]);
         renumber(&mut engine, Some(sid), RenumberMode::Append, 1);
-        assert_eq!(numbers_of(&engine, sid, &ids[..2]), vec![Some("5".into()), None]);
+        assert_eq!(numbers_of(&engine, sid, &ids[..2]), vec![Some("5".into()), Some("1".into())]);
     }
 
     /// 端子台 TB1 (端子1と2を渡りでつなぐ) と、端子ごとの左側の配線。3本目は端子2の配線の先につながる。

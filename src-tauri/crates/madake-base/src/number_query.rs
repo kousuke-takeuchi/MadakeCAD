@@ -99,17 +99,15 @@ pub fn wire_number_info(project: &Project, wire_id: EntityId, text: &str) -> Opt
 pub fn number_counts(project: &Project, sheet_id: Option<SheetId>, wires: &[EntityId]) -> NumberCounts {
     let fixed = BTreeSet::new();
     let plan = Plan::new(project, sheet_id, RenumberMode::Renumber, &fixed);
-    let append = Plan::new(project, sheet_id, RenumberMode::Append, &fixed);
     let mut out = NumberCounts::default();
     for unit in plan.units().iter().filter(|u| plan.targeted(u, sheet_id, wires)) {
         match entries(project, &unit.wires).first().map(|e| e.state) {
-            // 固定の番号だけを持つラベル付きのネットも数える
             Some(state) if !unit.supply => match state {
                 WireNumberState::Auto => out.auto += 1,
                 WireNumberState::Manual => out.manual += 1,
                 WireNumberState::Issued => out.issued += 1,
             },
-            None if !append.skipped(unit) => out.unnumbered += 1,
+            None if !unit.supply => out.unnumbered += 1,
             _ => {}
         }
     }

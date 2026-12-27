@@ -136,8 +136,8 @@ fn a_supply_net_reports_its_name() {
     assert!(wire_number_info(engine.project(), id(101), "").is_none());
 }
 
-/// The counts give the nets of the target per state, leaving out supply nets and labelled nets that a run does not number.
-/// 件数は対象のネットを状態ごとに数え、電源のネットと、採番しないラベル付きのネットは数えません。
+/// The counts give the nets of the target per state, leaving out supply nets; a net with a signal label counts like any other net.
+/// 件数は対象のネットを状態ごとに数え、電源のネットは数えません。信号の名前のラベルが付いたネットは、ほかのネットと同じように数えます。
 #[test]
 fn counts_are_per_state_and_skip_nets_a_run_leaves_alone() {
     let (mut engine, s) = sheets(2);
@@ -151,7 +151,7 @@ fn counts_are_per_state_and_skip_nets_a_run_leaves_alone() {
     add_label(&mut engine, s[0], 101, 100.0, "P24");
     add_label(&mut engine, s[0], 102, 120.0, "EMG");
     let all = number_counts(engine.project(), None, &[]);
-    assert_eq!(all, NumberCounts { unnumbered: 2, auto: 1, manual: 1, issued: 1, changes: true });
+    assert_eq!(all, NumberCounts { unnumbered: 3, auto: 1, manual: 1, issued: 1, changes: true });
     assert_eq!(number_counts(engine.project(), Some(s[1]), &[]).unnumbered, 1);
     let picked = number_counts(engine.project(), Some(s[0]), &[id(2), id(3)]);
     assert_eq!((picked.unnumbered, picked.auto, picked.manual, picked.changes), (0, 1, 1, false));

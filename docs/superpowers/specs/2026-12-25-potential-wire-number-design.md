@@ -302,6 +302,8 @@ Decided on 2026-12-27, together with the approval of design screen 33:
 8. **Named supplies and grounds.** A net named by a supply or ground label (`P24`, `N24`, `PE`) gets no number from a
    run. Drawings and reports print its name where other nets print the number. A number a person types on such a net
    is kept and printed. Numbers that older files already carry on such nets stay until a person removes them.
+   - *As built:* only these nets are exempt. A net named by an ordinary signal label (`EMG`) is numbered like any
+     other net, in every mode and scope, also when it stays on one sheet.
 9. **`All` and manual numbers.** The run "すべて" also replaces `Manual` numbers and never an `Issued` one, as the
    table in section 3 says. Where stage 2 or 3 text or code says otherwise, this table is right.
 10. **Wording of the mode `New`.** The dialog says 「未採番のみ」 with the note 「既存の線番を保持します」 (screen 33).
