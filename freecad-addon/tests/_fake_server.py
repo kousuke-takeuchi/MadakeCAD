@@ -43,6 +43,8 @@ NETLIST = [
 
 
 class Handler(BaseHTTPRequestHandler):
+    #: ``GET /api/v1/connections`` の応答。Noneは、接続の一覧が無い以前のアプリ (404)。
+    connections = None
     calls: list = []
 
     def log_message(self, *args):  # quiet
@@ -62,6 +64,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"name": "MadakeCAD Link API", "version": 1})
         if self.path == "/api/v1/project":
             return self._json(PROJECT)
+        if self.path == "/api/v1/connections" and Handler.connections is not None:
+            return self._json(Handler.connections)
         if self.path.startswith("/api/v1/netlist"):
             return self._json(NETLIST)
         if self.path.startswith("/api/v1/parts"):

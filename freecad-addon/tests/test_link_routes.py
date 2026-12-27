@@ -1,5 +1,6 @@
 """Route sync, net highlight and placement write-back specification tests."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -7,7 +8,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from madakecad_link.routes import (  # noqa: E402
+    connection_route_stubs,
     format_placement,
+    key_tag,
     net_highlight_objects,
     placement_command,
     placement_commands,
@@ -123,6 +126,36 @@ class PlacementTest(unittest.TestCase):
         self.assertEqual(rotation_deg_about_z((1.0, 0.0, 0.0), 0.0), 0.0)
         self.assertIsNone(rotation_deg_about_z((1.0, 0.0, 0.0), 90.0))
         self.assertIsNone(rotation_deg_about_z((0.0, 0.707, 0.707), 45.0))
+
+
+def connection(n, a, b, conductor="wire", wires=None):
+    key = {"a": {"entity": a, "pin": "1"}, "b": {"entity": b, "pin": "1"}}
+    return {"key": key, "from": f"{a}:1", "to": f"{b}:1", "numbers": [str(n)], "net_name": "", "conductor": conductor,
+            "wires": wires or [["s1", f"w{n}"]]}
+
+
+class ConnectionRouteStubsTest(unittest.TestCase):
+    def test_each_connection_between_linked_parts_gets_a_stub_between_its_own_two_parts(self):
+        """Each connection between two linked parts gets one stub from the part of its own From end to the part of its To end, tagged with the connection key.
+        対応付け済みの部品どうしの接続ごとに、その接続のFromの部品からToの部品へのスタブが1本でき、接続の鍵を持つ。"""
+        connections = [connection(101, "k1", "tb1"), connection(102, "tb1", "pb1")]
+        stubs = connection_route_stubs(SNAPSHOT, connections, PLACEMENTS)
+        self.assertEqual([(s.from_object, s.to_object, s.name) for s in stubs],
+                         [("Relay001", "Terminal001", "Route_101"), ("Terminal001", "Button001", "Route_102")])
+        self.assertEqual(json.loads(stubs[0].key_tag), connections[0]["key"])
+
+    def test_jumpers_unlinked_parts_and_one_part_connections_get_no_stub(self):
+        """A jumper, a connection with an unlinked part and a connection between two terminals of one part get no stub.
+        渡り、対応付けの無い部品を含む接続、同じ部品の端子どうしの接続にはスタブを作らない。"""
+        connections = [connection(1, "k1", "tb1", conductor="jumper"), connection(2, "k1", "x1"), connection(3, "k1", "k1")]
+        self.assertEqual(connection_route_stubs(SNAPSHOT, connections, PLACEMENTS), [])
+
+    def test_a_connection_with_a_route_is_not_given_another(self):
+        """A connection that already has a route, tagged by connection key or by one of its wires as an older version did, gets no new stub.
+        接続の鍵か、以前の版が付けた配線のidで経路がある接続には、新しいスタブを作らない。"""
+        first, second = connection(1, "k1", "tb1"), connection(2, "tb1", "pb1")
+        existing = {key_tag(first["key"]), "w2"}
+        self.assertEqual(connection_route_stubs(SNAPSHOT, [first, second], PLACEMENTS, existing), [])
 
 
 if __name__ == "__main__":
