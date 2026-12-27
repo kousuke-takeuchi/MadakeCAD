@@ -21,6 +21,7 @@ import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import SheetPaperDialog from "./SheetPaperDialog.vue";
 import PartModelDialog from "./PartModelDialog.vue";
 import WireNumberDialog from "./WireNumberDialog.vue";
+import RenumberDialog from "./RenumberDialog.vue";
 import TerminalEditorDialog from "./TerminalEditorDialog.vue";
 import PlcIoDialog from "./PlcIoDialog.vue";
 import PlcGenerateDialog from "./PlcGenerateDialog.vue";
@@ -196,6 +197,7 @@ onBeforeUnmount(() => {
     <SheetPaperDialog />
     <PartModelDialog />
     <WireNumberDialog />
+    <RenumberDialog />
     <TerminalEditorDialog />
     <PlcIoDialog />
     <PlcGenerateDialog />

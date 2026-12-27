@@ -2,7 +2,8 @@
 // 送る内容は調べ終えた時点のシンボルから作る。
 
 import { CONTACT_CONFIG_ATTR, isDeviceBlock } from "../canvas/relayXref";
-import type { Command, Entity, Part, SymbolDef } from "../ipc";
+import type { Command, Entity, Part, Project, SymbolDef } from "../ipc";
+import { placedSymbols, type ReferenceScope } from "./deviceReference";
 import { attrsForPartChange, currentAttr, FUNCTION_TEMPLATE_ATTR, lookupPart, ratingTarget, type RatingTarget } from "./partRating";
 import { symbolAttrs } from "./propertyCommands";
 
@@ -16,6 +17,8 @@ export interface SymbolEdit {
   functionLabel: string;
   deviceBlock: boolean;
   mate: string;
+  /** 参照記号の変更の対象 (省略はすべて)。 */
+  scope?: ReferenceScope;
 }
 
 export interface SymbolApplyDeps {
@@ -24,6 +27,10 @@ export interface SymbolApplyDeps {
   resolve: (entity: SymbolEntity) => SymbolDef | undefined;
   search: (query: string) => Promise<Part[]>;
   execute: (command: Command) => Promise<unknown>;
+  /** いまの図面 (デバイスを持つシンボルの変更に使う)。 */
+  project?: () => Project | null;
+  /** 2つ以上のコマンドを1回の操作にする。 */
+  executeBatch?: (commands: Command[]) => Promise<unknown>;
   log: (line: string, severity?: Severity) => void;
   t: (key: string, values?: Record<string, unknown>) => string;
 }
@@ -84,18 +91,48 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     // 端子の定義は型番ごとのもの。前の部品のものが残ると、新しい部品に無い端子番号を印字する
     if (entity.value.trim() !== edited.value.trim()) delete kept[FUNCTION_TEMPLATE_ATTR];
     const attrs = attrsForPartChange(kept, oldPart, newPart, target);
-    const unchanged =
-      entity.reference === edited.reference && entity.value === edited.value && sameAttrs(entity.attrs ?? {}, attrs);
-    if (unchanged) return;
+    const project = deps.project?.() ?? null;
+    const device = entity.device ? project?.devices?.[entity.device] : undefined;
+    const to = edited.reference.trim();
+    const renamed = !!device && to !== entity.reference.trim();
+    const peers = project && device ? placedSymbols(project).filter((p) => p.symbol.device === device.id) : [];
+    const one = edited.scope === "one" && peers.length >= 2;
+    const partChanged = entity.value.trim() !== edited.value.trim();
+    // デバイスの参照記号は専用のコマンドで変える
+    const written = renamed ? entity.reference : edited.reference;
 
-    const reference = edited.reference.trim() || deps.t("simulation.unnamedPart");
-    const blockChanged = isDeviceBlock(entity) !== edited.deviceBlock;
-    try {
-      await deps.execute({
+    const commands: Command[] = [];
+    // すべてを変更するときは、同じ型番を持つほかのシンボルも合わせる (入力した属性は残る)
+    if (!one && partChanged && entity.value.trim()) {
+      for (const { sheetId: other, symbol } of peers) {
+        if (symbol.id === entity.id || symbol.value.trim() !== entity.value.trim()) continue;
+        const rest = { ...(symbol.attrs ?? {}) };
+        delete rest[FUNCTION_TEMPLATE_ATTR];
+        const next = attrsForPartChange(rest, oldPart, newPart, ratingTarget(deps.resolve(symbol)));
+        commands.push({ type: "update_entity", sheet_id: other, entity: { ...symbol, value: edited.value, attrs: next } });
+      }
+    }
+    if (entity.reference !== written || entity.value !== edited.value || !sameAttrs(entity.attrs ?? {}, attrs)) {
+      commands.push({
         type: "update_entity",
         sheet_id: sheetId,
-        entity: { ...entity, reference: edited.reference, value: edited.value, attrs },
+        entity: { ...entity, reference: written, value: edited.value, attrs },
       });
+    }
+    if (renamed) {
+      commands.push(
+        one
+          ? { type: "move_to_device", sheet_id: sheetId, entity_id: entity.id, reference: to }
+          : { type: "update_device", id: device.id, tag: { ...device.tag, product: to } },
+      );
+    }
+    if (!commands.length) return;
+
+    const reference = to || deps.t("simulation.unnamedPart");
+    const blockChanged = isDeviceBlock(entity) !== edited.deviceBlock;
+    try {
+      if (commands.length === 1) await deps.execute(commands[0]);
+      else await deps.executeBatch!(commands);
     } catch (e) {
       deps.log(deps.t("properties.applyFailedLog", { reference, message: String(e) }), "error");
       return;

@@ -1,6 +1,6 @@
 // プロパティの［適用］でシンボルを変更する仕様 (部品DBを調べている間の編集・二重の適用・失敗)。
 import { describe, expect, it, vi } from "vitest";
-import type { Command, Part, SymbolDef } from "../ipc";
+import type { Command, Part, Project, SymbolDef } from "../ipc";
 import { createSymbolApply, type SymbolEdit, type SymbolEntity } from "./symbolApply";
 
 const part = (part_no: string, over: Partial<Part> = {}) => ({ part_no, rated_current_a: 0.5, contact_config: "", ...over }) as Part;
@@ -190,5 +190,58 @@ describe("messages about ratings from the parts database", () => {
     expect(s.logs.some((l) => l.startsWith("relay.deviceBlockChangedLog"))).toBe(false);
     await s.apply(edit({ reference: "K1", deviceBlock: true }));
     expect(s.logs[s.logs.length - 1]).toContain("relay.deviceBlockChangedLog");
+  });
+});
+
+// デバイスの参照記号の変更 (画面32)
+describe("applying a device reference", () => {
+  const contact = (id: string, value = "") => symbol({ id, symbol_id: "relay_contact_no", reference: "K1", value, device: "d1" } as Partial<SymbolEntity>);
+
+  function device(scopeValue = "") {
+    const entities = { e1: contact("e1", scopeValue), e2: contact("e2", scopeValue) };
+    const project = {
+      sheets: [{ id: "s1", entities }],
+      devices: { d1: { id: "d1", tag: { product: "K1" }, kind: "relay" } },
+    } as unknown as Project;
+    const batches: Command[][] = [];
+    const single: Command[] = [];
+    const apply = createSymbolApply({
+      find: () => entities.e1,
+      resolve: () => undefined,
+      search: async () => [],
+      execute: async (c) => void single.push(c),
+      executeBatch: async (c) => void batches.push(c),
+      project: () => project,
+      log: () => {},
+      t: (key) => key,
+    });
+    return { single, batches, apply: (e: SymbolEdit) => apply("s1", "e1", e) };
+  }
+
+  // ja: すべてを変更するときは、デバイスの参照記号の変更を1回送る
+  it("renames the device with one command for all symbols", async () => {
+    const d = device();
+    await d.apply(edit({ reference: "K10", scope: "all" }));
+    expect(d.single).toEqual([{ type: "update_device", id: "d1", tag: { product: "K10" } }]);
+    expect(d.batches).toEqual([]);
+  });
+
+  // ja: このシンボルだけのときは、このシンボルの移し替えを送る
+  it("moves only this symbol when the scope is this symbol", async () => {
+    const d = device();
+    await d.apply(edit({ reference: "K2", scope: "one" }));
+    expect(d.single).toEqual([{ type: "move_to_device", sheet_id: "s1", entity_id: "e1", reference: "K2" }]);
+  });
+
+  // ja: 型番と参照記号の変更は、同じ型番のシンボルも含めて1回の操作で送る
+  it("sends the part number and the rename as one operation", async () => {
+    const d = device("OLD");
+    await d.apply(edit({ reference: "K10", value: "NEW", scope: "all" }));
+    expect(d.batches).toHaveLength(1);
+    expect(d.batches[0].map((c) => c.type)).toEqual(["update_entity", "update_entity", "update_device"]);
+    expect(d.batches[0].slice(0, 2)).toMatchObject([
+      { entity: { id: "e2", value: "NEW", reference: "K1" } },
+      { entity: { id: "e1", value: "NEW", reference: "K1" } },
+    ]);
   });
 });
