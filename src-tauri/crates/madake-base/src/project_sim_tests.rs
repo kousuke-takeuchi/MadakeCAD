@@ -87,7 +87,7 @@ fn ok(p: &Project, view: Option<usize>) -> Option<SimOpResult> {
 }
 
 fn amps(r: &SimOpResult, reference: &str) -> f64 {
-    r.components.iter().find(|c| c.reference == reference).map(|c| c.amps).unwrap_or(f64::NAN)
+    r.components.iter().find(|c| c.reference == reference).and_then(|c| c.amps).unwrap_or(f64::NAN)
 }
 
 fn references(r: &SimOpResult) -> Vec<&str> {
@@ -157,7 +157,7 @@ fn two_isolated_systems_keep_their_own_voltages() {
     battery(&mut p, 1, "BT2", "DC5V", "Q", "M");
     let second = lamp(&mut p, 1, "L2", "Q", "M");
     let (Some(all), Some(view)) = (ok(&p, None), ok(&p, Some(1))) else { return };
-    let volts = |id| all.loads.iter().find(|l| l.entity_id == id).unwrap().volts.clone();
+    let volts = |id| all.loads.iter().find(|l| l.entity_id == id).unwrap().volts.iter().map(|v| v.unwrap()).collect::<Vec<_>>();
     for (id, expected) in [(first, 24.0), (second, 5.0)] {
         let v = volts(id);
         assert!((v[0] - expected).abs() < 0.01 && v[1].abs() < 0.01, "{v:?}");
@@ -584,7 +584,8 @@ fn labels_without_a_name_do_not_connect_sheets() {
     part(&mut p, 0, "switch_spst", "SW1", "", &[("sim_state", "operated")], &[("1", "P"), ("2", " ")]);
     lamp(&mut p, 1, "L1", " ", "N");
     let Some(r) = ok(&p, None) else { return };
-    assert!(amps(&r, "L1") < 1e-3, "{:?}", r.components);
+    let l1 = r.components.iter().find(|c| c.reference == "L1").expect("L1");
+    assert_eq!(l1.amps, None, "{l1:?}");
 }
 
 /// Parts that touch no source do not stop the calculation even when no load has a current.
@@ -599,4 +600,105 @@ fn floating_parts_without_currents_do_not_stop_the_calculation() {
     let Some(r) = ok(&p, None) else { return };
     let l1 = r.devices.iter().find(|d| d.reference == "L1").unwrap();
     assert!((l1.volts.unwrap() - 24.0).abs() < 0.01);
+}
+
+fn net<'a>(r: &'a SimOpResult, name: &str) -> &'a crate::sim::NetVoltage {
+    r.nets.iter().find(|n| n.name == name).unwrap_or_else(|| panic!("{name}: {:?}", r.nets))
+}
+
+fn load(r: &SimOpResult, id: EntityId) -> &crate::sim::EntityLoad {
+    r.loads.iter().find(|l| l.entity_id == id).expect("負荷")
+}
+
+/// 給電される回路 P-N と、電源につながらない回路 U-V を持つシート。返すのは U と N の電線とランプ L2。
+fn half_fed(p: &mut Project, index: usize) -> (EntityId, EntityId, EntityId) {
+    battery(p, index, "BT1", "DC24V", "P", "N");
+    lamp(p, index, "L1", "P", "N");
+    let dead = long_wire(p, index, "U", "U2", 1.0);
+    let zero = long_wire(p, index, "N", "N2", 1.0);
+    let l2 = lamp(p, index, "L2", "U", "N");
+    (dead, zero, l2)
+}
+
+/// A net that no supply feeds has no voltage, while the return side of a fed supply stays at 0 V, on a normal sheet and on a tidy variant.
+/// 電源につながらないネットには電圧の値がなく、給電される電源の戻り側は 0V のままです。整えバリアントでも同じです。
+#[test]
+fn an_unfed_net_has_no_voltage_and_the_return_side_is_zero() {
+    for variant in [false, true] {
+        let mut p = project(2);
+        let (dead, zero, l2) = half_fed(&mut p, 1);
+        if variant {
+            p.sheets[1].variant_of = Some(p.sheets[0].id);
+        }
+        let Some(r) = ok(&p, Some(1)) else { return };
+        assert_eq!((net(&r, "U").volts_min, net(&r, "U").volts_max), (None, None), "{variant}");
+        assert!(net(&r, "N").volts_max.is_some_and(|v| v.abs() < 0.01), "{variant} {:?}", r.nets);
+        assert!(load(&r, zero).volts.iter().all(|v| v.is_some_and(|v| v.abs() < 0.01)), "{variant}");
+        let wire = load(&r, dead);
+        assert_eq!((wire.amps, wire.volts.as_slice(), wire.ratio), (None, [None, None].as_slice(), None), "{variant}");
+        // 戻り側につながる端子だけが 0V
+        let lamp = load(&r, l2);
+        assert_eq!((lamp.amps, lamp.volts[0]), (None, None), "{variant} {lamp:?}");
+        assert!(lamp.volts[1].is_some_and(|v| v.abs() < 0.01), "{variant} {lamp:?}");
+        let part = r.components.iter().find(|c| c.reference == "L2").expect("L2");
+        assert_eq!((part.amps, part.watts), (None, None), "{variant}");
+    }
+}
+
+/// A net behind an open contact is calculated, because closing the contact feeds it.
+/// 開いた接点の先のネットは、接点を閉じれば給電されるため、計算した値を示します。
+#[test]
+fn a_net_behind_an_open_contact_keeps_its_voltage() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    part(&mut p, 0, "relay_contact_no", "K1", "", &[], &[("1", "P"), ("2", "L")]);
+    long_wire(&mut p, 0, "L", "L9", 1.0);
+    lamp(&mut p, 0, "L1", "L9", "N");
+    let Some(r) = ok(&p, None) else { return };
+    assert!(net(&r, "L").volts_max.is_some_and(|v| v.abs() < 0.1), "{:?}", r.nets);
+}
+
+/// A fuse in a circuit without a supply is not shown as within its rating.
+/// 電源につながらない回路のヒューズは、定格内とは示しません。
+#[test]
+fn a_fuse_in_an_unfed_circuit_is_not_judged() {
+    let mut p = project(1);
+    half_fed(&mut p, 0);
+    part(&mut p, 0, "fuse", "F1", "5A", &[], &[("1", "U"), ("2", "W")]);
+    lamp(&mut p, 0, "L3", "W", "N");
+    let Some(r) = ok(&p, None) else { return };
+    let f1 = r.devices.iter().find(|d| d.reference == "F1").expect("F1");
+    assert_eq!((f1.volts, f1.amps, f1.unjudged), (None, None, Some(crate::sim::Unjudged::NotInCircuit)), "{f1:?}");
+}
+
+/// The input pins of a power supply on an AC line have no voltage, and its output pins keep theirs.
+/// 交流につながる電源装置は、入力のピンの電圧を示さず、出力のピンの電圧を示します。
+#[test]
+fn the_input_pins_of_a_power_supply_on_ac_have_no_voltage() {
+    let mut p = project(1);
+    part(&mut p, 0, "ac_source", "G1", "AC100V", &[], &[("1", "U"), ("2", "V")]);
+    psu(&mut p, 0, "PS1", ["U", "V", "P", "N"]);
+    lamp(&mut p, 0, "L1", "P", "N");
+    let Some(r) = solve_with_psu(&p, None) else { return };
+    let r = r.unwrap();
+    let id = r.devices.iter().find(|d| d.reference == "PS1").expect("PS1").entity_id;
+    let volts = &load(&r, id).volts;
+    assert!(volts[0].is_none() && volts[1].is_none(), "{volts:?}");
+    assert!(volts[2].is_some_and(|v| (v - 24.0).abs() < 0.1), "{volts:?}");
+}
+
+/// The error for a supply whose value cannot be read names the sheet and the part.
+/// 値を読み取れない電源のエラーは、シートと部品の名前を示します。
+#[test]
+fn an_unreadable_supply_is_named_with_its_sheet() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    p.sheets[1].name = "電源盤".into();
+    battery(&mut p, 1, "BT2", "DC24V/12V", "Q", "M");
+    for view in [None, Some(0)] {
+        let Some(r) = solve(&p, view, &SimOptions::default()) else { return };
+        let message = r.unwrap_err().to_string();
+        assert!(message.contains("シート「電源盤」のBT2: "), "{message}");
+    }
 }

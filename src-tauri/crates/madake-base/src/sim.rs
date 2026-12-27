@@ -118,8 +118,10 @@ impl SimOptions {
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct NetVoltage {
     pub name: String,
-    pub volts_min: f64,
-    pub volts_max: f64,
+    /// 一番低い電圧 (V)。電源につながらず、計算していないネットは None。
+    pub volts_min: Option<f64>,
+    /// 一番高い電圧 (V)。計算していないネットは None。
+    pub volts_max: Option<f64>,
     pub wire_ids: Vec<EntityId>,
 }
 
@@ -128,8 +130,9 @@ pub struct NetVoltage {
 pub struct ComponentCurrent {
     pub reference: String,
     pub entity_id: EntityId,
-    pub amps: f64,
-    pub watts: f64,
+    /// 電源につながらず、計算していない部品は None。
+    pub amps: Option<f64>,
+    pub watts: Option<f64>,
 }
 
 /// 定格を超えた所1件。
@@ -174,9 +177,11 @@ pub struct EntityLoad {
     pub entity_id: EntityId,
     pub kind: LoadKind,
     /// 電線は区間の最大、部品は素子の最大、区間ケーブルは芯の最大 (A)。
-    pub amps: f64,
+    /// 電源につながらず、計算していないものは None。
+    pub amps: Option<f64>,
     /// 電線は [始点, 終点]、区間ケーブルは電流が最大の芯の [A側, B側]、部品はピンの順の電圧 (V)。
-    pub volts: Vec<f64>,
+    /// 計算していない所は None。
+    pub volts: Vec<Option<f64>>,
     pub limit: Option<f64>,
     pub limit_kind: Option<LimitKind>,
     /// amps / limit。
@@ -710,8 +715,8 @@ pub(crate) fn solve(
         if min.is_finite() {
             net_voltages.push(NetVoltage {
                 name: net.name.clone(),
-                volts_min: min,
-                volts_max: max,
+                volts_min: Some(min),
+                volts_max: Some(max),
                 wire_ids: net.wire_ids.clone(),
             });
         }
@@ -751,8 +756,8 @@ pub(crate) fn solve(
         components.push(ComponentCurrent {
             reference,
             entity_id,
-            amps,
-            watts,
+            amps: Some(amps),
+            watts: Some(watts),
         });
     }
     components.sort_by(|a, b| a.reference.cmp(&b.reference));
@@ -811,12 +816,12 @@ fn loads(
     for (id, els) in by_wire {
         let Some(Entity::Wire(w)) = sheet.entities.get(&id) else { continue };
         let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
-        let volts = vec![volt_of(&els[0].node_a), volt_of(&els[els.len() - 1].node_b)];
+        let volts = vec![Some(volt_of(&els[0].node_a)), Some(volt_of(&els[els.len() - 1].node_b))];
         let limit = ampacity(w.sq).map(|a| a * sheet.electrical.reduction_factor);
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
-            amps,
+            amps: Some(amps),
             volts,
             limit,
             limit_kind: limit.map(|_| LimitKind::WireAmpacity),
@@ -839,8 +844,8 @@ fn loads(
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
-            amps,
-            volts: vec![volt_of(&el.node_a), volt_of(&el.node_b)],
+            amps: Some(amps),
+            volts: vec![Some(volt_of(&el.node_a)), Some(volt_of(&el.node_b))],
             limit,
             limit_kind: limit.map(|_| LimitKind::WireAmpacity),
             ratio: limit.map(|l| amps / l),
@@ -895,11 +900,11 @@ fn loads(
             .into_iter()
             .filter(|(_, limit, _)| *limit > 0.0)
             .max_by(|a, b| (a.2 / a.1).total_cmp(&(b.2 / b.1)));
-        let volts = pin_nodes.get(&id).map(|l| l.iter().map(|(_, n)| volt_of(n)).collect()).unwrap_or_default();
+        let volts = pin_nodes.get(&id).map(|l| l.iter().map(|(_, n)| Some(volt_of(n))).collect()).unwrap_or_default();
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Component,
-            amps,
+            amps: Some(amps),
             volts,
             limit: best.map(|b| b.1),
             limit_kind: best.map(|b| b.0),
@@ -979,13 +984,14 @@ fn device_results(
             Some((volt_of(plus) - volt_of(minus)).abs())
         });
         let unknown_current = role == Some(SimRole::Load) && crate::spice::load_current(s, opts).is_none();
-        let amps = load.filter(|_| !unknown_current).map(|l| match role {
+        let amps = load.filter(|_| !unknown_current).and_then(|l| match role {
             // 変換器は、定格と比べる出力の電流
-            Some(SimRole::Converter) => els
-                .iter()
-                .filter(|e| matches!(e.kind, ElementKind::ConverterOut))
-                .map(|e| (volt_of(&e.node_a) - volt_of(&e.node_b)).abs() / e.ohms)
-                .fold(0.0, f64::max),
+            Some(SimRole::Converter) => Some(
+                els.iter()
+                    .filter(|e| matches!(e.kind, ElementKind::ConverterOut))
+                    .map(|e| (volt_of(&e.node_a) - volt_of(&e.node_b)).abs() / e.ohms)
+                    .fold(0.0, f64::max),
+            ),
             _ => l.amps,
         });
         // 役割の定格が分からなければ、ピン定格の内側でも判定したことにしない
@@ -1313,13 +1319,13 @@ pub(crate) mod tests {
         assert!((r.voltage - 24.0).abs() < 1e-9);
         // 2A負荷 (24V/12Ω)。配線・橋は1mΩなのでほぼ2A
         let l1 = r.components.iter().find(|c| c.reference == "L1").unwrap();
-        assert!((l1.amps - 2.0).abs() < 0.01, "{l1:?}");
-        assert!((l1.watts - 48.0).abs() < 0.5, "{l1:?}");
+        assert!((l1.amps.unwrap() - 2.0).abs() < 0.01, "{l1:?}");
+        assert!((l1.watts.unwrap() - 48.0).abs() < 0.5, "{l1:?}");
         let f1 = r.components.iter().find(|c| c.reference == "F1").unwrap();
-        assert!((f1.amps - 2.0).abs() < 0.01, "{f1:?}");
+        assert!((f1.amps.unwrap() - 2.0).abs() < 0.01, "{f1:?}");
         // ネットは4つ、電圧は0V〜24Vの範囲
         assert_eq!(r.nets.len(), 4, "{:?}", r.nets);
-        let vmax = r.nets.iter().map(|n| n.volts_max).fold(0.0, f64::max);
+        let vmax = r.nets.iter().filter_map(|n| n.volts_max).fold(0.0, f64::max);
         assert!((vmax - 24.0).abs() < 0.01, "{vmax}");
     }
 
@@ -1335,7 +1341,7 @@ pub(crate) mod tests {
         let opts = SimOptions { open_switches: vec!["SW1".into()], operated: vec!["SW1".into()], ..Default::default() };
         let r = simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap();
         let l1 = r.components.iter().find(|c| c.reference == "L1").unwrap();
-        assert!(l1.amps < 1e-3, "開路で電流はほぼ0: {l1:?}");
+        assert!(l1.amps.unwrap() < 1e-3, "開路で電流はほぼ0: {l1:?}");
         assert!(r.warnings.iter().any(|w| w.contains("SW1")));
     }
 
@@ -1468,7 +1474,7 @@ pub(crate) mod tests {
     }
 
     fn amps(r: &SimOpResult, reference: &str) -> f64 {
-        r.components.iter().find(|c| c.reference == reference).map(|c| c.amps).unwrap_or(0.0)
+        r.components.iter().find(|c| c.reference == reference).and_then(|c| c.amps).unwrap_or(0.0)
     }
 
     /// A user symbol marked as a source drives a user symbol marked as a load: the load draws exactly its current_a (2 A) and the source and fuse carry the same current.
@@ -1482,7 +1488,7 @@ pub(crate) mod tests {
             assert!((amps(&r, reference) - 2.0).abs() < 0.01, "{reference}: {:?}", r.components);
         }
         let ld = r.components.iter().find(|c| c.reference == "LD1").unwrap();
-        assert!((ld.watts - 48.0).abs() < 0.5, "{ld:?}");
+        assert!((ld.watts.unwrap() - 48.0).abs() < 0.5, "{ld:?}");
         assert!(r.findings.is_empty(), "{:?}", r.findings);
     }
 
@@ -1614,7 +1620,7 @@ pub(crate) mod tests {
         // 12V × 4A / (0.8 × 24V) = 2.5A
         assert!((amps(&r, "BT1") - 2.5).abs() < 0.02, "{:?}", r.components);
         let ld = r.components.iter().find(|c| c.reference == "LD1").unwrap();
-        assert!((ld.watts - 48.0).abs() < 0.5, "{ld:?}");
+        assert!((ld.watts.unwrap() - 48.0).abs() < 0.5, "{ld:?}");
         // 出力 4A は定格 3A を超える
         let f = r.findings.iter().find(|f| f.code == "sim.converter_overload").expect("converter finding");
         assert!((f.value - 4.0).abs() < 0.01 && (f.limit - 3.0).abs() < 1e-9, "{f:?}");
@@ -1687,7 +1693,7 @@ pub(crate) mod tests {
     fn an_isolated_converter_output_is_referenced_to_ground() {
         let sheet = converter_sheet(&[("v_out", "12")]);
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
-        let mut volts: Vec<f64> = r.nets.iter().map(|n| n.volts_max).collect();
+        let mut volts: Vec<f64> = r.nets.iter().filter_map(|n| n.volts_max).collect();
         volts.sort_by(f64::total_cmp);
         assert!(volts.iter().all(|v| *v > -0.01), "{volts:?}");
         assert!(volts.iter().any(|v| (v - 12.0).abs() < 0.05), "{volts:?}");
@@ -1740,7 +1746,7 @@ pub(crate) mod tests {
         assert!(amps(&r, "BT1") < 1e-3, "{:?}", r.components);
         assert!(amps(&r, "LD1") < 1e-3, "{:?}", r.components);
         // 経路が切れても電圧は暴れない (負荷は端子電圧が無くなると電流も止まる)
-        assert!(r.nets.iter().all(|n| n.volts_min > -1.0 && n.volts_max < 25.0), "{:?}", r.nets);
+        assert!(r.nets.iter().all(|n| n.volts_min.unwrap() > -1.0 && n.volts_max.unwrap() < 25.0), "{:?}", r.nets);
     }
 
     /// An override reaches every part that shares the reference (for example a relay coil and its contact drawn apart).
@@ -1770,7 +1776,7 @@ pub(crate) mod tests {
         opts.overrides.insert("BT1".into(), [("voltage".to_string(), "20".to_string())].into_iter().collect());
         let r = simulate_op_opts_with(&exe, &sheet, &sheet_symbol_defs(&sheet), &opts).unwrap();
         assert!((r.voltage - 20.0).abs() < 1e-9);
-        let vmax = r.nets.iter().map(|n| n.volts_max).fold(0.0, f64::max);
+        let vmax = r.nets.iter().filter_map(|n| n.volts_max).fold(0.0, f64::max);
         assert!((vmax - 20.0).abs() < 0.05, "{vmax}");
     }
 
@@ -1852,10 +1858,10 @@ pub(crate) mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let l = load_of(&r, w);
         assert_eq!(l.kind, LoadKind::Wire);
-        assert!((l.amps - 6.0).abs() < 0.01, "{l:?}");
+        assert!((l.amps.unwrap() - 6.0).abs() < 0.01, "{l:?}");
         assert_eq!(l.volts.len(), 2);
         // 0.0175 × 10m / 0.75sq = 0.233Ω → 6A で 1.4V 落ちる
-        assert!((l.volts[0] - l.volts[1] - 1.4).abs() < 0.05, "{l:?}");
+        assert!((l.volts[0].unwrap() - l.volts[1].unwrap() - 1.4).abs() < 0.05, "{l:?}");
         assert_eq!(l.limit, Some(12.0));
         assert_eq!(l.limit_kind, Some(LimitKind::WireAmpacity));
         assert!((l.ratio.unwrap() - 0.5).abs() < 0.01);
@@ -1873,7 +1879,7 @@ pub(crate) mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         for id in [bare, thick] {
             let l = load_of(&r, id);
-            assert!((l.amps - 6.0).abs() < 0.01 && l.limit.is_none() && l.ratio.is_none(), "{l:?}");
+            assert!((l.amps.unwrap() - 6.0).abs() < 0.01 && l.limit.is_none() && l.ratio.is_none(), "{l:?}");
         }
     }
 
@@ -2189,7 +2195,7 @@ pub(crate) mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let wires: Vec<&EntityLoad> = r.loads.iter().filter(|l| l.kind == LoadKind::Wire).collect();
         assert_eq!(wires.len(), 2);
-        assert!(wires.iter().all(|l| (l.amps - 1.0).abs() < 0.01), "{wires:?}");
+        assert!(wires.iter().all(|l| (l.amps.unwrap() - 1.0).abs() < 0.01), "{wires:?}");
         // 区間ごとの電流も確かめる
         let deck = crate::spice::build_deck(&sheet, &role_defs()).unwrap();
         assert_eq!(deck.wire_elements.len(), 3);
@@ -2495,7 +2501,7 @@ pub(crate) mod tests {
         let Some(r) = run(&sheet, &SimOptions::default()) else { return };
         let d = r.devices.iter().find(|d| d.symbol_id == "t_conv").unwrap();
         let load = r.loads.iter().find(|l| l.entity_id == d.entity_id).unwrap();
-        assert!(load.amps > d.amps.unwrap() + 1.0, "{load:?} {d:?}");
+        assert!(load.amps.unwrap() > d.amps.unwrap() + 1.0, "{load:?} {d:?}");
         assert!((d.amps.unwrap() - load.ratio.unwrap() * 5.0).abs() < 1e-9, "{load:?} {d:?}");
         assert_eq!((d.rating, d.unjudged), (Some(5.0), None));
     }
@@ -2575,12 +2581,12 @@ mod wiring_tests {
     }
 
     fn amps(r: &SimOpResult, reference: &str) -> f64 {
-        r.components.iter().find(|c| c.reference == reference).map(|c| c.amps).unwrap_or(0.0)
+        r.components.iter().find(|c| c.reference == reference).and_then(|c| c.amps).unwrap_or(0.0)
     }
 
     fn voltage_across(r: &SimOpResult, id: EntityId) -> f64 {
         let l = r.loads.iter().find(|l| l.entity_id == id).expect("load");
-        (l.volts[0] - l.volts[1]).abs()
+        (l.volts[0].unwrap() - l.volts[1].unwrap()).abs()
     }
 
     fn finding<'a>(r: &'a SimOpResult, code: &str) -> Option<&'a SimFinding> {
@@ -2711,7 +2717,7 @@ mod wiring_tests {
         let Some(r) = solve(&s, &SimOptions::default()) else { return };
         let l = r.loads.iter().find(|l| l.entity_id == w).expect("load");
         assert_eq!((l.kind, l.limit, l.limit_kind), (LoadKind::Wire, Some(12.0), Some(LimitKind::WireAmpacity)));
-        assert!((l.amps - 2.0).abs() < 0.01, "{l:?}");
+        assert!((l.amps.unwrap() - 2.0).abs() < 0.01, "{l:?}");
     }
 
     // ---- コイルと接点 ----

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6296 specification clauses** across 6 areas.
+**6307 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1241,6 +1241,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An open contact without a reference is still named by its symbol when one sheet is shown. <sub>`an_unnamed_open_contact_is_listed_on_its_sheet`</sub>
 - Labels without a name do not join the points they are placed on. <sub>`labels_without_a_name_do_not_connect_sheets`</sub>
 - Parts that touch no source do not stop the calculation even when no load has a current. <sub>`floating_parts_without_currents_do_not_stop_the_calculation`</sub>
+- A net that no supply feeds has no voltage, while the return side of a fed supply stays at 0 V, on a normal sheet and on a tidy variant. <sub>`an_unfed_net_has_no_voltage_and_the_return_side_is_zero`</sub>
+- A net behind an open contact is calculated, because closing the contact feeds it. <sub>`a_net_behind_an_open_contact_keeps_its_voltage`</sub>
+- A fuse in a circuit without a supply is not shown as within its rating. <sub>`a_fuse_in_an_unfed_circuit_is_not_judged`</sub>
+- The input pins of a power supply on an AC line have no voltage, and its output pins keep theirs. <sub>`the_input_pins_of_a_power_supply_on_ac_have_no_voltage`</sub>
+- The error for a supply whose value cannot be read names the sheet and the part. <sub>`an_unreadable_supply_is_named_with_its_sheet`</sub>
 
 ### rating
 
@@ -2471,6 +2476,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A supply valued AC100V/DC24V or AC100-240V/DC24V 5A is calculated at 24 V, and one with only a part number is not calculated. <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
 - A fuse without any rating is listed as not judged instead of being passed over. <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - A converter without an output voltage does not stop the calculation of the rest, and its missing input current is told. <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
+- The circuit behind a power supply is judged at its output voltage when its input comes from an AC supply or a supply whose value cannot be read. <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
+- A load on an AC supply is told as not judged because of the AC supply, not as a load that no contact state energizes. <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
 - Every drawing and electrical check code is counted once, so the number shown in the result matches the checks. <sub>`every_check_code_is_counted_once`</sub>
 - The report tells how many kinds of checks were made, with more drawing checks for the whole project than for one sheet. <sub>`the_report_counts_the_checks`</sub>
 - A project with panel sheets only counts the panel checks, and one panel sheet alone counts none. <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
@@ -4080,6 +4087,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake open prints the notices of the conversion of an older file below the result. <sub>`opened_lists_the_conversion_notices`</sub>
 - madake netlist writes a port pin with its contact (39:U3/VBUS). <sub>`netlist_shows_port_contacts`</sub>
 - The simulation summary lists rating findings after the voltages and currents, marking errors, warnings and notes differently. <sub>`sim_summary_lists_findings`</sub>
+- The simulation summary shows no value for a net and a part that were not calculated, and 0.00 V for a net at 0 V. <sub>`sim_summary_shows_no_value_for_uncalculated_nets`</sub>
 - The simulation summary names the operated devices, saying which of them act because their coil is energized. <sub>`sim_summary_lists_operated_devices`</sub>
 - When every operated device was operated by hand, the summary does not mention coil-driven ones. <sub>`sim_summary_omits_the_coil_note_without_coil_driven_devices`</sub>
 - The simulation summary ends with the assumptions of the calculation, one per line under a heading. <sub>`sim_summary_lists_assumptions`</sub>
@@ -4811,6 +4819,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps an overloaded source as a component <sub>`simulation overlay`</sub>
 - a result without loads gives an empty overlay <sub>`simulation overlay`</sub>
 - the probe text shows current, voltages, limit and ratio, without limit and ratio when there is none <sub>`simulation overlay`</sub>
+- the probe shows no value where nothing was calculated and keeps a real 0 V <sub>`simulation overlay`</sub>
+- a net that was not calculated shows no voltage, and a 0 V net shows 0.00 V <sub>`simulation overlay`</sub>
 - shows a current below 0.01 A with three decimals <sub>`simulation overlay`</sub>
 
 ### strokeFont
@@ -5495,6 +5505,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - folds many parts that were not evaluated into one line with the reason, and keeps the count <sub>`simulation panel`</sub>
 - says that currents leave out the loads of unknown current <sub>`simulation panel`</sub>
 - shows no current for a selected load of unknown current <sub>`simulation panel`</sub>
+- shows no current and no voltage for a selected wire that no supply feeds <sub>`simulation panel`</sub>
 - groups the study case buttons under a name and gives the full name as a tooltip <sub>`simulation panel`</sub>
 - keeps the values after a later edit and rebuilds them for a new result <sub>`values taken from the drawing of the run`</sub>
 

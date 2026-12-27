@@ -23,7 +23,7 @@ export function loadLevel(ratio: number | null): OverlayLevel {
 }
 
 export function overLabel(l: EntityLoad): string {
-  return `${l.amps.toFixed(1)}A / ${l.limit}A`;
+  return `${(l.amps ?? 0).toFixed(1)}A / ${l.limit}A`;
 }
 
 /** 注意・超過の電線と部品 (計算の後で消えたものは除く)。 */
@@ -43,12 +43,21 @@ export function formatAmps(amps: number): string {
   return `${amps.toFixed(amps >= 0.0005 && amps < 0.01 ? 3 : 2)} A`;
 }
 
-/** プローブ (吹き出し) の文字。電線の電圧は「始点 → 終点」、部品はピンの順に「/」で区切る。 */
-export function formatProbe(l: EntityLoad): { amps: string; volts: string; limit: string | null; ratio: string | null } {
-  const v = (x: number) => x.toFixed(2);
-  const volts = l.kind === "wire" && l.volts.length === 2 ? `${v(l.volts[0])} V → ${v(l.volts[1])} V` : `${l.volts.map(v).join(" / ")} V`;
+/** ネットの電圧の文字。計算していないネットは `none`。 */
+export function formatNetVolts(n: { volts_min: number | null; volts_max: number | null }, none: string): string {
+  if (n.volts_min === null || n.volts_max === null) return none;
+  if (Math.abs(n.volts_max - n.volts_min) < 0.005) return `${n.volts_max.toFixed(2)} V`;
+  return `${n.volts_min.toFixed(2)} 〜 ${n.volts_max.toFixed(2)} V`;
+}
+
+/** プローブ (吹き出し) の文字。電線の電圧は「始点 → 終点」、部品はピンの順に「/」で区切る。計算していない値は `none`。 */
+export function formatProbe(l: EntityLoad, none: string): { amps: string; volts: string; limit: string | null; ratio: string | null } {
+  const v = (x: number | null) => x?.toFixed(2) ?? none;
+  const known = l.volts.some((x) => x !== null);
+  const wire = l.kind === "wire" && l.volts.length === 2;
+  const volts = !known ? none : wire ? l.volts.map((x) => `${v(x)} V`).join(" → ") : `${l.volts.map(v).join(" / ")} V`;
   return {
-    amps: formatAmps(l.amps),
+    amps: l.amps === null ? none : formatAmps(l.amps),
     volts,
     limit: l.limit === null ? null : `${l.limit} A`,
     ratio: l.ratio === null ? null : `${Math.round(l.ratio * 100)}%`,

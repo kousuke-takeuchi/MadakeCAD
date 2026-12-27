@@ -96,6 +96,17 @@ describe("simulation panel", () => {
     expect(await render(SimulationPanel)).not.toContain("0.00 A");
   });
 
+  // ja: 電源につながらない電線を選ぶと、詳細の電流と電圧は 0 ではなく「なし」になる
+  it("shows no current and no voltage for a selected wire that no supply feeds", async () => {
+    show([]);
+    const sim = useSimulationStore();
+    sim.result!.loads = [{ entity_id: "a", kind: "wire", amps: null, volts: [null, null], limit: 12, limit_kind: "wire_ampacity", ratio: null }];
+    useDocumentStore().selection = new Set(["a"]);
+    const html = await render(SimulationPanel);
+    expect(html).not.toContain("0.00");
+    expect(html.match(/>なし</g)).toHaveLength(2);
+  });
+
   // ja: 計算ケースのボタンは「計算ケース」のまとまりにし、長い名前は全体をツールチップで表示する
   it("groups the study case buttons under a name and gives the full name as a tooltip", async () => {
     show([]);

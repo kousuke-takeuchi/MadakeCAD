@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6296仕様項目**。
+全6領域・**6307仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1241,6 +1241,11 @@
 - 参照記号の無い開いた接点も、シートを指定した結果の注意に、シンボルの名前で示します。 <sub>`an_unnamed_open_contact_is_listed_on_its_sheet`</sub>
 - 名前の無いネットラベルは、置いた点どうしをつなぎません。 <sub>`labels_without_a_name_do_not_connect_sheets`</sub>
 - 電流の分かる負荷が1つも無くても、どこにもつながらない部品のせいで計算が失敗することはありません。 <sub>`floating_parts_without_currents_do_not_stop_the_calculation`</sub>
+- 電源につながらないネットには電圧の値がなく、給電される電源の戻り側は 0V のままです。整えバリアントでも同じです。 <sub>`an_unfed_net_has_no_voltage_and_the_return_side_is_zero`</sub>
+- 開いた接点の先のネットは、接点を閉じれば給電されるため、計算した値を示します。 <sub>`a_net_behind_an_open_contact_keeps_its_voltage`</sub>
+- 電源につながらない回路のヒューズは、定格内とは示しません。 <sub>`a_fuse_in_an_unfed_circuit_is_not_judged`</sub>
+- 交流につながる電源装置は、入力のピンの電圧を示さず、出力のピンの電圧を示します。 <sub>`the_input_pins_of_a_power_supply_on_ac_have_no_voltage`</sub>
+- 値を読み取れない電源のエラーは、シートと部品の名前を示します。 <sub>`an_unreadable_supply_is_named_with_its_sheet`</sub>
 
 ### rating
 
@@ -2471,6 +2476,8 @@
 - 電源の値が「AC100V/DC24V」や「AC100-240V/DC24V 5A」なら 24V で計算し、型番だけなら計算しません。 <sub>`a_supply_with_an_ac_input_and_a_dc_output_is_calculated`</sub>
 - 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
+- 入力が交流の電源や値を読み取れない電源につながる電源装置の先の回路は、出力の電圧がある状態で判定します。 <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
+- 交流の電源につながる負荷は、電流が流れない回路とは示さず、交流のため判定していないことを知らせます。 <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
 - 図面の検査と電気の検査の指摘コードは、どれも件数に1回ずつ数えます。 <sub>`every_check_code_is_counted_once`</sub>
 - 検証結果は検査の項目数を返し、図面の検査はシート1枚よりプロジェクト全体のほうが多くなります。 <sub>`the_report_counts_the_checks`</sub>
 - 盤レイアウトだけの図面では盤の検査だけを数え、盤レイアウト1枚の検証は検査をしないので0になります。 <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
@@ -4080,6 +4087,7 @@
 - madake open は、古い形式のファイルを変換したときの知らせを結果の下に表示する。 <sub>`opened_lists_the_conversion_notices`</sub>
 - madake netlist はポートのピンを接点付き (39:U3/VBUS) で書く。 <sub>`netlist_shows_port_contacts`</sub>
 - シミュレーションの要約は、電圧と電流の後に定格超過を並べ、エラー・警告・情報を別の印で示す。 <sub>`sim_summary_lists_findings`</sub>
+- シミュレーションの要約は、計算していないネットと部品を「なし」とし、0V のネットは 0.00 V と示す。 <sub>`sim_summary_shows_no_value_for_uncalculated_nets`</sub>
 - シミュレーションの要約は、操作した機器を並べ、そのうちコイルの通電で動いたものを示す。 <sub>`sim_summary_lists_operated_devices`</sub>
 - 操作した機器がすべて手で指定したものなら、要約はコイルによる動作を書かない。 <sub>`sim_summary_omits_the_coil_note_without_coil_driven_devices`</sub>
 - シミュレーションの要約の最後には、見出しを付けて、計算の前提を1行ずつ示す。 <sub>`sim_summary_lists_assumptions`</sub>
@@ -4811,6 +4819,8 @@
 - 許容電流を超えた電源も、部品として重ねる表示に入る <sub>`simulation overlay`</sub>
 - 古い結果 (loads の無い結果) でも空の表示になり、落ちない <sub>`simulation overlay`</sub>
 - プローブは電流・電圧・限度・負荷率を読める文字にし、限度が無ければ限度と負荷率は出さない <sub>`simulation overlay`</sub>
+- 計算していない電線と部品のピンは 0 ではなく「なし」にし、戻り側の 0 V はそのまま表示する <sub>`simulation overlay`</sub>
+- ネット電圧は、計算していないネットを「なし」、0 V のネットを「0.00 V」と表示する <sub>`simulation overlay`</sub>
 - 0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する <sub>`simulation overlay`</sub>
 
 ### strokeFont
@@ -5495,6 +5505,7 @@
 - 未評価が多いときは、理由と件数の1行にまとめ、見出しの件数はそのまま表示する <sub>`simulation panel`</sub>
 - 電流が分からない負荷があるときは、ほかの部品の電流にその分が含まれないことを表示する <sub>`simulation panel`</sub>
 - 電流が分からない負荷を選ぶと、詳細の電流は 0 A ではなく「なし」になる <sub>`simulation panel`</sub>
+- 電源につながらない電線を選ぶと、詳細の電流と電圧は 0 ではなく「なし」になる <sub>`simulation panel`</sub>
 - 計算ケースのボタンは「計算ケース」のまとまりにし、長い名前は全体をツールチップで表示する <sub>`simulation panel`</sub>
 - 結果のあとで図面を変えても、位置や部品名は計算したときのまま残す。新しい結果では作り直す <sub>`values taken from the drawing of the run`</sub>
 
