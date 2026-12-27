@@ -24,3 +24,10 @@
 .tbl { width: 100%; border-collapse: collapse; border: 1px solid var(--ribbon-line); background: var(--card-bg); font-size: 11px; }
 .tbl th { background: var(--input-bg); font-size: 10px; font-weight: 600; color: var(--ui-placeholder); text-align: left; }
 .tbl th, .tbl td { padding: 4px 8px; border-bottom: 1px solid var(--ribbon-line); }
+.badge { flex: none; font-size: 10px; font-weight: 600; border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
+.badge.off { color: var(--ui-muted); background: var(--off-bg); }
+.badge.info { color: var(--info-fg); background: var(--info-bg); }
+.badge.ok { color: var(--ok-fg); background: var(--ok-bg); }
+.badge.warn { color: var(--warn-fg); background: var(--warn-bg); }
+.field { flex: 1; min-width: 0; height: 26px; padding: 0 8px; background: var(--input-bg); border: 1px solid var(--ribbon-line); border-radius: 4px; font-size: 11px; color: var(--ui-text); outline: none; }
+.field:focus { border-color: var(--acad-blue); }

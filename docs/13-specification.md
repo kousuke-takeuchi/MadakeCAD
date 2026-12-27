@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6264 specification clauses** across 6 areas.
+**6266 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5071,6 +5071,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks for the counts of the target and can run only when the mode has something to number <sub>`wire numbering dialog store`</sub>
 - runs one command, reports how many nets were numbered and closes <sub>`wire numbering dialog store`</sub>
 - keeps the changed numbers and the other sheets of the last run for the result message <sub>`wire numbering dialog store`</sub>
+- counts a net whose number stays the same but becomes automatic <sub>`wire numbering dialog store`</sub>
 - does not run without a sheet <sub>`wire numbering dialog store`</sub>
 - sends nothing when the dialog is cancelled <sub>`wire numbering dialog store`</sub>
 - keeps the dialog open and reports the error when numbering fails <sub>`wire numbering dialog store`</sub>
@@ -5214,6 +5215,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows the number format as plain text instead of a single radio button <sub>`controls without a function`</sub>
 - disables the selected-wires target without a selection and warns about manual numbers <sub>`controls without a function`</sub>
 - explains what to choose and disables numbering when nothing is unnumbered <sub>`controls without a function`</sub>
+- suggests only a method that can change the numbers on the drawing <sub>`controls without a function`</sub>
 - has no selected-rows choice when renumbering terminals <sub>`controls without a function`</sub>
 
 ### deviceReference

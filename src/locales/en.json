@@ -295,7 +295,8 @@
       "issued": "Issued"
     },
     "replaceManual": "{count} manual numbers are also replaced with new numbers.",
-    "nothingToNumber": "There are no unnumbered wires. To assign numbers again, select \"All except manual\".",
+    "nothingToNumber": "There are no unnumbered wires.",
+    "renumberHint": " To assign numbers again, select \"{mode}\".",
     "duplicate": "{number} is used by another net. Enter a different number.",
     "allowDuplicate": "Allow duplicate",
     "twoNumbers": "This net has the numbers {first} and {second}. {first} is shown.",

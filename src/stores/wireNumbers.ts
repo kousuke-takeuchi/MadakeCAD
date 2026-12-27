@@ -35,10 +35,11 @@ interface WireNumbersState {
 
 export type RenumberMode = "append" | "except_manual" | "renumber";
 
-/** 採番したネット数 = patchで書き換わったワイヤの線番の種類数。 */
+/** 採番したネット数 = patchで書き換わった線番の種類数 (番号が同じで状態だけ変わったものも数える)。 */
 function numberedNetCount(patch: Patch): number {
   const nets = new Set<string>();
   for (const op of patch.ops) {
+    if (op.op === "wire_number_upserted") nets.add(op.number.text.trim());
     if (op.op !== "entity_upserted") continue;
     if (op.entity.kind !== "wire") continue;
     const net = (op.entity.net ?? "").trim();

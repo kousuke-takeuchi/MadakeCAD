@@ -2015,7 +2015,7 @@ impl Engine {
                         return Err(CoreError::SheetNotFound(*id));
                     }
                 }
-                let fixed = fixed.iter().cloned().collect();
+                let fixed: std::collections::BTreeSet<String> = fixed.iter().cloned().collect();
                 let mut ops = Vec::new();
                 let mut inverse = Vec::new();
                 // 同じまとまりの前の編集で書いた線番は、採番の前に手動として表へ入れる
@@ -2036,6 +2036,10 @@ impl Engine {
                 }
                 let state = crate::wire_number::WireNumberState::Auto;
                 self.reconcile_wire_numbers(&touched, state, Default::default(), &mut ops, &mut inverse);
+                if *mode == crate::wire_no::RenumberMode::Renumber {
+                    let journal = crate::number_table::mark_renumbered(&mut self.project, &touched, &fixed);
+                    self.finish_wire_numbers(journal, &mut ops, &mut inverse);
+                }
                 Ok((ops, inverse))
             }
             Command::SetWireNumbering { rule } => {

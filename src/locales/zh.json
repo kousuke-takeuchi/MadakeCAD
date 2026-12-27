@@ -295,7 +295,8 @@
       "issued": "已确定"
     },
     "replaceManual": "{count} 个手动线号也会替换为新线号。",
-    "nothingToNumber": "没有未编号的导线。如需重新编号,请选择“除手动外全部”。",
+    "nothingToNumber": "没有未编号的导线。",
+    "renumberHint": "如需重新编号,请选择“{mode}”。",
     "duplicate": "{number} 已被其他网络使用。请输入其他线号。",
     "allowDuplicate": "允许重复",
     "twoNumbers": "此网络有线号 {first} 和 {second}。当前显示 {first}。",

@@ -81,7 +81,7 @@ useModal(() => wireNumbers.stateOpen, cancel);
       <div class="dbody">
         <div class="frow">
           <span class="flabel">{{ t("wireNumbers.scope") }}</span>
-          <span class="choices">
+          <span class="choices inline">
             <label v-for="s in SCOPES" :key="s" class="choice" :class="{ off: s === 'selection' && !wireNumbers.selected.length }">
               <input v-model="scope" type="radio" :value="s" :disabled="s === 'selection' && !wireNumbers.selected.length" />
               {{ t(`wireNumbers.scopes.${s}`) }}
@@ -103,7 +103,7 @@ useModal(() => wireNumbers.stateOpen, cancel);
         </div>
         <div class="frow">
           <span class="flabel">{{ t("wireNumbers.stateDialog.to") }}</span>
-          <select v-model="to">
+          <select v-model="to" class="field state">
             <option v-for="s in STATES" :key="s" :value="s">{{ t(`wireNumbers.state.${s}`) }}</option>
           </select>
         </div>
@@ -120,5 +120,7 @@ useModal(() => wireNumbers.stateOpen, cancel);
 
 <style scoped src="./wireNumberDialog.css"></style>
 <style scoped>
-.dialog { width: min(420px, 94vw); }
+.field.state { flex: none; width: 140px; }
+.dialog { width: min(480px, 94vw); }
+.choices.inline { flex-flow: row wrap; gap: 6px 12px; }
 </style>

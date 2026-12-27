@@ -295,7 +295,8 @@
       "issued": "Emitido"
     },
     "replaceManual": "También se sustituyen {count} números manuales por números nuevos.",
-    "nothingToNumber": "No hay hilos sin número. Para volver a numerar, seleccione \"Todo salvo los manuales\".",
+    "nothingToNumber": "No hay hilos sin número.",
+    "renumberHint": " Para volver a numerar, seleccione \"{mode}\".",
     "duplicate": "{number} se usa en otra red. Introduzca otro número.",
     "allowDuplicate": "Permitir duplicado",
     "twoNumbers": "Esta red tiene los números {first} y {second}. Se muestra {first}.",

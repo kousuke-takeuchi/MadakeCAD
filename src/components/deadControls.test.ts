@@ -130,6 +130,15 @@ describe("controls without a function", () => {
     expect(html).toMatch(/<button class="btn primary" disabled/);
   });
 
+  // ja: 未採番の配線が無いときの案内は、付け直せる線番がある方式だけを示す (手動だけなら「すべて」、確定だけなら示さない)
+  it("suggests only a method that can change the numbers on the drawing", async () => {
+    const counts = { unnumbered: 0, auto: 0, manual: 6, issued: 0, changes: false };
+    useWireNumbersStore().$patch({ open: true, sheetId: "s1", counts });
+    expect(await render(WireNumberDialog)).toContain("番号を付け直すときは「すべて」を選択してください。");
+    useWireNumbersStore().$patch({ counts: { ...counts, manual: 0, issued: 6 } });
+    expect(await render(WireNumberDialog)).not.toContain("番号を付け直すときは");
+  });
+
   // ja: 端子番号の振り直しに、選べない「選択行」の指定は表示しない
   it("has no selected-rows choice when renumbering terminals", () => {
     expect(terminalEditorSource).not.toContain("targetSelected");

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6264仕様項目**。
+全6領域・**6266仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5071,6 +5071,7 @@
 - 対象の件数を問い合わせ、方式ごとに採番するものがあるときだけ実行できる <sub>`wire numbering dialog store`</sub>
 - 採番実行はコマンドを1回だけ送り、採番したネット数を返して閉じる <sub>`wire numbering dialog store`</sub>
 - 採番で変わった既存の線番は前後の番号で、続きのシートへ書いたことはシート名で控え、次の採番で変わらなければ空に戻る <sub>`wire numbering dialog store`</sub>
+- 振り直した番号が前と同じで、状態だけが「自動」に変わったネットも、採番した数に含める <sub>`wire numbering dialog store`</sub>
 - 対象のシートが無いままでは採番せず、何も送らない <sub>`wire numbering dialog store`</sub>
 - キャンセルするとコマンドは送られずに閉じる <sub>`wire numbering dialog store`</sub>
 - 採番に失敗したらダイアログは開いたままエラーを表示する <sub>`wire numbering dialog store`</sub>
@@ -5214,6 +5215,7 @@
 - 線番の書式は、選択ボタンを付けずに値として表示する <sub>`controls without a function`</sub>
 - 線番の自動採番は、選んでいる配線が無ければ「選択した配線」を選べず、すべて振り直すときは手動の件数を警告する <sub>`controls without a function`</sub>
 - 未採番の配線が無いときは、付け直す方式を案内して「採番」を押せなくする <sub>`controls without a function`</sub>
+- 未採番の配線が無いときの案内は、付け直せる線番がある方式だけを示す (手動だけなら「すべて」、確定だけなら示さない) <sub>`controls without a function`</sub>
 - 端子番号の振り直しに、選べない「選択行」の指定は表示しない <sub>`controls without a function`</sub>
 
 ### deviceReference

@@ -295,7 +295,8 @@
       "issued": "Festgeschrieben"
     },
     "replaceManual": "Auch {count} manuelle Nummern werden durch neue Nummern ersetzt.",
-    "nothingToNumber": "Es gibt keine nicht nummerierten Leitungen. Um neu zu nummerieren, wählen Sie „Alle außer manuelle“.",
+    "nothingToNumber": "Es gibt keine nicht nummerierten Leitungen.",
+    "renumberHint": " Um neu zu nummerieren, wählen Sie „{mode}“.",
     "duplicate": "{number} wird von einem anderen Netz verwendet. Geben Sie eine andere Nummer ein.",
     "allowDuplicate": "Doppelte zulassen",
     "twoNumbers": "Dieses Netz hat die Nummern {first} und {second}. {first} wird angezeigt.",

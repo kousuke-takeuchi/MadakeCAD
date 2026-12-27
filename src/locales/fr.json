@@ -295,7 +295,8 @@
       "issued": "Figé"
     },
     "replaceManual": "{count} numéros manuels sont aussi remplacés par de nouveaux numéros.",
-    "nothingToNumber": "Aucun fil n'est sans numéro. Pour renuméroter, choisissez « Tout sauf les manuels ».",
+    "nothingToNumber": "Aucun fil n'est sans numéro.",
+    "renumberHint": " Pour renuméroter, choisissez « {mode} ».",
     "duplicate": "{number} est utilisé par un autre réseau. Saisissez un autre numéro.",
     "allowDuplicate": "Autoriser le doublon",
     "twoNumbers": "Ce réseau porte les numéros {first} et {second}. {first} est affiché.",

@@ -269,7 +269,7 @@ useModal(() => wireNumbers.formatOpen, cancel);
 .preview { display: flex; flex: none; flex-direction: column; gap: 6px; width: 190px; }
 .gtitle { font-size: 11px; font-weight: 600; }
 .fmtrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 34px; padding: 4px; background: var(--card-bg); border: 1px solid var(--ribbon-line); border-radius: 4px; }
-.fmtrow.bad, .field.bad { border-color: var(--err-fg); }
+.fmtrow.bad, .field.field.bad { border-color: var(--err-fg); }
 .fmtel { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px 0 8px; background: var(--input-bg); border: 1px solid var(--ribbon-line); border-radius: 4px; font-size: 11px; white-space: nowrap; cursor: pointer; }
 .fmtel.cur { background: var(--sel-blue); border-color: var(--acad-blue); }
 .fmtel.text { font-family: var(--mono-font); }
@@ -277,8 +277,6 @@ useModal(() => wireNumbers.formatOpen, cancel);
 .addlist .preset { border: 1px solid var(--ribbon-line); background: var(--card-bg); }
 .link { border: 0; background: none; padding: 0 4px; font-size: 11px; font-weight: 600; color: var(--acad-blue); cursor: pointer; }
 .frow { align-items: center; }
-.field { flex: 1; min-width: 0; height: 26px; padding: 0 8px; background: var(--input-bg); border: 1px solid var(--ribbon-line); border-radius: 4px; font-size: 11px; color: var(--ui-text); outline: none; }
 .field.short { flex: none; width: 90px; }
-.field:focus { border-color: var(--acad-blue); }
 .mono { font-family: var(--mono-font); }
 </style>

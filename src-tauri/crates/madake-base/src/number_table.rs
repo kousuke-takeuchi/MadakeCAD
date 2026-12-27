@@ -640,6 +640,27 @@ fn change_state(
     entry
 }
 
+/// 「すべて」の採番で振り直した配線の番号を「自動」にする。新しい番号が前と同じ文字でも、
+/// 手動のままにしない。`fixed` の番号と確定の番号は変えない。
+pub(crate) fn mark_renumbered(project: &mut Project, touched: &[WireKey], fixed: &BTreeSet<String>) -> Journal {
+    let mut journal = Journal::default();
+    let ids: BTreeSet<WireNumberId> =
+        touched.iter().filter_map(|k| wire(project, *k)?.number.map(|r| r.id)).collect();
+    let manual: Vec<WireNumberEntry> = ids
+        .iter()
+        .filter_map(|id| project.wire_numbers.get(id))
+        .filter(|e| e.state == WireNumberState::Manual && !fixed.contains(&e.text))
+        .cloned()
+        .collect();
+    if !manual.is_empty() {
+        let mut index = Index::all(project);
+        for entry in manual {
+            change_state(project, &mut journal, &mut index, entry, WireNumberState::Auto);
+        }
+    }
+    journal
+}
+
 /// [`Command::SetWireNumberState`] の中身: 選んだ線番の状態を変え、指している配線へ写す。
 pub(crate) fn set_state(
     project: &mut Project,

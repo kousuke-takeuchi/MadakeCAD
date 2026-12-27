@@ -141,6 +141,15 @@ describe("wire numbering dialog store", () => {
     expect(store.otherSheets).toEqual([]);
   });
 
+  // ja: 振り直した番号が前と同じで、状態だけが「自動」に変わったネットも、採番した数に含める
+  it("counts a net whose number stays the same but becomes automatic", async () => {
+    const number = { id: "n1", text: "1", state: "auto", seq: 1 };
+    spyCommands({ ...numberedPatch("2"), ops: [...numberedPatch("2").ops, { op: "wire_number_upserted", number }] } as never);
+    const store = useWireNumbersStore();
+    store.openFor(sheet());
+    expect(await store.run()).toBe(2);
+  });
+
   // ja: 対象のシートが無いままでは採番せず、何も送らない
   it("does not run without a sheet", async () => {
     const sent = spyCommands();

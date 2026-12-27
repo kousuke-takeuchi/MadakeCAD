@@ -237,6 +237,23 @@ fn renumber_all_replaces_typed_numbers_and_keeps_fixed_ones() {
     assert_eq!(state(&engine, 3), WireNumberState::Issued);
 }
 
+/// The run "all" turns every replaced number into an automatic one, also when the new number happens to equal the typed one; a number listed as kept stays manual, and one undo brings the states back.
+/// 「すべて」の採番では、新しい番号がたまたま手入力の番号と同じでも、状態は「自動」になります。保持すると指定した番号は「手動」のままで、1回の「元に戻す」で状態も戻ります。
+#[test]
+fn renumber_all_makes_a_number_automatic_even_when_its_text_stays() {
+    let (mut engine, s) = sheets(1);
+    for (n, y) in [(1, 20.0), (2, 40.0), (3, 60.0)] {
+        add_wire(&mut engine, s[0], n, y);
+        set_number(&mut engine, n, &n.to_string(), "manual");
+    }
+    let command = json!({"type": "renumber_wires", "mode": "renumber", "fixed": ["3"]});
+    engine.execute(serde_json::from_value(command).unwrap()).unwrap();
+    assert_eq!(numbers(&engine, &[1, 2, 3]), ["1", "2", "3"]);
+    assert_eq!([1, 2, 3].map(|n| state(&engine, n)), [WireNumberState::Auto, WireNumberState::Auto, WireNumberState::Manual]);
+    engine.undo().unwrap();
+    assert_eq!([1, 2, 3].map(|n| state(&engine, n)), [WireNumberState::Manual; 3]);
+}
+
 /// The run "all" also replaces a typed number on a labelled net that stays on one sheet.
 /// 1枚で閉じるラベル付きのネットに手で入力した番号も、「すべて」の採番で置き換わります。
 #[test]

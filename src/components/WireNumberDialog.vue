@@ -42,11 +42,18 @@ const rows = computed(() => {
   const kept = t("wireNumbers.after.keep");
   const redo = t("wireNumbers.after.renumber");
   return [
-    { state: t("wireNumbers.unnumbered"), count: c.unnumbered, after: c.unnumbered ? t("wireNumbers.after.number") : t("wireNumbers.none") },
-    { state: t("wireNumbers.state.auto"), count: c.auto, after: mode === "append" ? kept : redo },
-    { state: t("wireNumbers.state.manual"), count: c.manual, after: mode === "renumber" ? redo : kept },
-    { state: t("wireNumbers.state.issued"), count: c.issued, after: kept },
+    { state: t("wireNumbers.unnumbered"), badge: "", count: c.unnumbered, after: c.unnumbered ? t("wireNumbers.after.number") : t("wireNumbers.none") },
+    { state: t("wireNumbers.state.auto"), badge: "off", count: c.auto, after: mode === "append" ? kept : redo },
+    { state: t("wireNumbers.state.manual"), badge: "info", count: c.manual, after: mode === "renumber" ? redo : kept },
+    { state: t("wireNumbers.state.issued"), badge: "ok", count: c.issued, after: kept },
   ];
+});
+
+/** 未採番がないとき、番号を付け直せる方式の名前 (付け直せる線番がなければ空)。 */
+const again = computed(() => {
+  const c = wireNumbers.counts;
+  if (c?.auto) return t("wireNumbers.modes.except_manual");
+  return c?.manual ? t("wireNumbers.modes.renumber") : "";
 });
 
 watch(
@@ -104,7 +111,7 @@ useModal(() => wireNumbers.open, cancel);
         </div>
         <div class="frow">
           <span class="flabel">{{ t("wireNumbers.scope") }}</span>
-          <span class="choices">
+          <span class="choices inline">
             <label
               v-for="s in SCOPES"
               :key="s"
@@ -142,7 +149,7 @@ useModal(() => wireNumbers.open, cancel);
           </thead>
           <tbody>
             <tr v-for="row in rows" :key="row.state">
-              <td>{{ row.state }}</td>
+              <td><span :class="row.badge && ['badge', row.badge]">{{ row.state }}</span></td>
               <td>{{ row.count }}</td>
               <td>{{ row.after }}</td>
             </tr>
@@ -153,7 +160,7 @@ useModal(() => wireNumbers.open, cancel);
           {{ t("wireNumbers.replaceManual", { count: wireNumbers.counts.manual }) }}
         </p>
         <p v-if="wireNumbers.mode === 'append' && wireNumbers.counts && !wireNumbers.counts.changes" class="caption">
-          {{ t("wireNumbers.nothingToNumber") }}
+          {{ t("wireNumbers.nothingToNumber") }}<template v-if="again">{{ t("wireNumbers.renumberHint", { mode: again }) }}</template>
         </p>
         <p v-if="wireNumbers.error" class="error">{{ wireNumbers.error }}</p>
       </div>
@@ -170,6 +177,7 @@ useModal(() => wireNumbers.open, cancel);
 
 <style scoped src="./wireNumberDialog.css"></style>
 <style scoped>
-.dialog { width: min(420px, 94vw); }
+.choices.inline { flex-flow: row wrap; gap: 6px 12px; }
+.dialog { width: min(480px, 94vw); }
 .link { border: 0; background: none; padding: 0; font-size: 11px; font-weight: 600; color: var(--acad-blue); cursor: pointer; }
 </style>

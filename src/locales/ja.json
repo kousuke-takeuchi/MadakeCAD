@@ -295,7 +295,8 @@
       "issued": "確定"
     },
     "replaceManual": "手動の線番 {count} 件も、新しい番号に置き換えます。",
-    "nothingToNumber": "未採番の配線はありません。番号を付け直すときは「手動を除くすべて」を選択してください。",
+    "nothingToNumber": "未採番の配線はありません。",
+    "renumberHint": "番号を付け直すときは「{mode}」を選択してください。",
     "duplicate": "{number} は別のネットで使用しています。別の線番を入力してください。",
     "allowDuplicate": "重複を許可",
     "twoNumbers": "このネットには線番 {first} と {second} があります。{first} を表示しています。",
