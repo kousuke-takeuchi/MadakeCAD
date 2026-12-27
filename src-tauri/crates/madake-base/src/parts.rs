@@ -18,7 +18,8 @@ use serde::{Deserialize, Serialize};
 /// v7: partsに`terminal_kind`列を追加 (端子台・端子台付属品の種別。M4 §1.1 の部品割当)。
 ///     同梱の端子台サンプルへ種別を追補し、付属品 (エンドブラケット等) のサンプルを足す。
 /// v8: partsに`functions`列を追加 (リレー・電磁接触器の端子の定義。[`crate::device_function`])。
-pub const SCHEMA_VERSION: u32 = 8;
+/// v9: partsに`ratings`列を追加 (型付きの定格。[`crate::electrical`])。
+pub const SCHEMA_VERSION: u32 = 9;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PartsError {
@@ -95,6 +96,9 @@ pub struct Part {
     /// `function_template`へ写る。読み方は [`crate::device_function::parse_template`]。
     #[serde(default)]
     pub functions: String,
+    /// 型付きの定格 (v9。[`crate::electrical::Ratings`])。空なら`rated_voltage`と`rated_current_a`から作る。
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub ratings: crate::electrical::Ratings,
 }
 
 /// 端子台の種別 (部品DBの`terminal_kind`列。M4 §1.1)。
@@ -110,6 +114,52 @@ impl Part {
             _ => None,
         }
     }
+}
+
+/// 以前からの列から作る型付きの定格。役割は既定のシンボルで決め、読み取れない値は入れない。
+fn legacy_ratings(part: &Part) -> crate::electrical::Ratings {
+    use crate::electrical::{role_of, Field, RatingValue, Role};
+    use crate::rating::{is_alternating, parse_quantity, Unit};
+    let mut out = crate::electrical::Ratings::new();
+    let Some(role) = crate::symbol::resolve_symbol(&part.symbol_id).and_then(|d| role_of(&d)) else { return out };
+    let volts = parse_quantity(&part.rated_voltage, Unit::Volt).ok().filter(|v| *v > 0.0);
+    let amps = part.rated_current_a.filter(|a| a.is_finite() && *a >= 0.0);
+    let mut put = |field: Field, value: Option<f64>| {
+        if let Some(v) = value {
+            out.insert(field, RatingValue::Number(v));
+        }
+    };
+    let system = match role {
+        Role::Coil => {
+            put(Field::CoilV, volts);
+            put(Field::CoilA, amps);
+            Some(Field::CoilSystem)
+        }
+        Role::Protective => {
+            put(Field::RatedA, amps);
+            None
+        }
+        Role::Load => {
+            put(Field::RatedV, volts);
+            put(Field::RatedA, amps);
+            Some(Field::System)
+        }
+        Role::Contact => {
+            put(Field::ContactA, amps);
+            None
+        }
+        Role::Converter => {
+            put(Field::VOut, volts.filter(|_| !is_alternating(&part.rated_voltage)));
+            put(Field::IOutA, amps);
+            None
+        }
+        Role::Source | Role::Transformer | Role::Passive => None,
+    };
+    // 直流か交流かは、定格電圧に印があるときだけ (交流の相の数は分からないので入れない)
+    if let Some(field) = system.filter(|_| part.rated_voltage.to_ascii_uppercase().contains("DC")) {
+        out.insert(field, RatingValue::Text("dc".into()));
+    }
+    out
 }
 
 fn default_currency() -> String {
@@ -279,7 +329,7 @@ pub fn default_db_path() -> PathBuf {
 
 const PART_COLUMNS: &str = "part_no, maker, name, category, symbol_id, rated_voltage, \
      rated_current_a, purchase_url, datasheet_url, price, currency, note, model_3d, mounting, \
-     spice_model, contact_config, plc_module, footprint_w, footprint_h, terminal_kind, functions";
+     spice_model, contact_config, plc_module, footprint_w, footprint_h, terminal_kind, functions, ratings";
 
 fn row_to_part(row: &rusqlite::Row<'_>) -> rusqlite::Result<Part> {
     Ok(Part {
@@ -304,6 +354,15 @@ fn row_to_part(row: &rusqlite::Row<'_>) -> rusqlite::Result<Part> {
         footprint_h: row.get(18)?,
         terminal_kind: row.get(19)?,
         functions: row.get(20)?,
+        ratings: Default::default(),
+    })
+    .and_then(|mut part| {
+        let stored: String = row.get(21)?;
+        part.ratings = serde_json::from_str(&stored).unwrap_or_default();
+        if part.ratings.is_empty() {
+            part.ratings = legacy_ratings(&part);
+        }
+        Ok(part)
     })
 }
 
@@ -337,7 +396,8 @@ impl PartsDb {
                footprint_w REAL,
                footprint_h REAL,
                terminal_kind TEXT NOT NULL DEFAULT '',
-               functions TEXT NOT NULL DEFAULT ''
+               functions TEXT NOT NULL DEFAULT '',
+               ratings TEXT NOT NULL DEFAULT ''
              );
              CREATE TABLE IF NOT EXISTS wire_parts (
                part_no TEXT PRIMARY KEY,
@@ -425,6 +485,11 @@ impl PartsDb {
         if from < 8 {
             // v7→v8: 端子の定義の列
             self.add_column("ALTER TABLE parts ADD COLUMN functions TEXT NOT NULL DEFAULT ''")?;
+        }
+        if from < 9 {
+            // v8→v9: 型付きの定格の列。読み取れる定格は`rated_voltage`と`rated_current_a`から作って読むので、
+            // ここでは値を書かない (元の列を直したときに古い値が残らない)
+            self.add_column("ALTER TABLE parts ADD COLUMN ratings TEXT NOT NULL DEFAULT ''")?;
         }
         if from < 5 {
             // v4→v5: PLCモジュールのサンプルを追補する。
@@ -575,16 +640,22 @@ impl PartsDb {
         if !functions.is_empty() && crate::device_function::parse_template(functions).is_none() {
             return Err(PartsError::InvalidFunctions(part.part_no.clone()));
         }
+        // 以前からの列から作れる定格は書かない (列を直したときに古い値が残らない)
+        let ratings = if part.ratings.is_empty() || part.ratings == legacy_ratings(part) {
+            String::new()
+        } else {
+            serde_json::to_string(&part.ratings).unwrap_or_default()
+        };
         self.conn.execute(
             &format!(
                 "INSERT INTO parts ({PART_COLUMNS}) \
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22) \
                  ON CONFLICT(part_no) DO UPDATE SET \
                  maker=?2, name=?3, category=?4, symbol_id=?5, rated_voltage=?6, \
                  rated_current_a=?7, purchase_url=?8, datasheet_url=?9, price=?10, \
                  currency=?11, note=?12, model_3d=?13, mounting=?14, spice_model=?15, \
                  contact_config=?16, plc_module=?17, footprint_w=?18, footprint_h=?19, \
-                 terminal_kind=?20, functions=?21"
+                 terminal_kind=?20, functions=?21, ratings=?22"
             ),
             rusqlite::params![
                 part.part_no,
@@ -608,6 +679,7 @@ impl PartsDb {
                 part.footprint_h,
                 part.terminal_kind,
                 part.functions,
+                ratings,
             ],
         )?;
         Ok(())
@@ -792,7 +864,9 @@ mod tests {
             ..Default::default()
         };
         db.upsert_part(&part).unwrap();
-        assert_eq!(db.get_part("OMR-MY2N-D2-DC24").unwrap().as_ref(), Some(&part));
+        // 読み戻すと、定格電圧と定格電流から作った型付きの定格が添う
+        let read = Part { ratings: legacy_ratings(&part), ..part.clone() };
+        assert_eq!(db.get_part("OMR-MY2N-D2-DC24").unwrap(), Some(read));
         // 上書き
         let mut updated = part.clone();
         updated.price = Some(920.0);

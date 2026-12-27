@@ -45,13 +45,26 @@ pub const ASSUMPTIONS: &[&str] = &[
 pub fn assumptions(contacts: ContactMode) -> Vec<&'static str> {
     let contact_note = match contacts {
         ContactMode::AsDrawn => {
-            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の80%以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大でリレーの数+2回) 切り替えて計算しています。定格電圧は値の欄の電圧、無ければ電源電圧です。タイマの遅れと、コイルの動作と復帰の電圧差は計算せず、操作指定した機器は操作した状態のままにします。"
+            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の動作電圧 (既定は85%) 以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大でリレーの数+2回) 切り替えて計算しています。定格電圧はコイル電圧の指定、無ければ値の欄の電圧、どちらも無ければ電源電圧です。タイマの遅れと、コイルの動作と復帰の電圧差は計算せず、操作指定した機器は操作した状態のままにします。"
         }
         ContactMode::AllClosed { .. } => {
             "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。"
         }
     };
     ASSUMPTIONS.iter().copied().chain([contact_note]).collect()
+}
+
+/// [`assumptions`]に、プロジェクトの電気の設定を反映したもの。
+pub fn assumptions_for(contacts: ContactMode, settings: &crate::electrical::ElectricalSettings) -> Vec<String> {
+    let default_volts = format!("電圧が未入力の電源は {}V、", crate::spice::DEFAULT_VOLTAGE);
+    let mut out: Vec<String> = assumptions(contacts)
+        .into_iter()
+        .map(|a| a.replace(&default_volts, &format!("電圧が未入力の電源は {}V、", settings.default_source_voltage)))
+        .collect();
+    if settings.reduction_factor < 1.0 {
+        out.push(format!("許容電流には、このプロジェクトの低減係数 {} を掛けています。", settings.reduction_factor));
+    }
+    out
 }
 
 /// シミュレーションの条件。全項目が省略可 (省略 = 図面のまま)。
@@ -234,7 +247,7 @@ pub struct SimOpResult {
 }
 
 /// コイルが動作したとみなす、定格電圧に対する割合。
-pub const PICKUP_RATIO: f64 = 0.8;
+pub const PICKUP_RATIO: f64 = crate::electrical::DEFAULT_PICKUP_RATIO;
 /// 動作しないコイルを知らせる電圧の下限 (電源電圧に対する割合)。
 const LOW_COIL_RATIO: f64 = 0.1;
 /// 接点の状態を決めるために解く回数の、図面によらない上限。
@@ -388,11 +401,13 @@ struct CoilVoltage {
     reference: String,
     volts: f64,
     rated: f64,
+    /// 動作するとみなす、定格に対する割合。
+    ratio: f64,
 }
 
 impl CoilVoltage {
     fn pickup(&self) -> f64 {
-        PICKUP_RATIO * self.rated
+        self.ratio * self.rated
     }
 
     /// 接点を動かせるか (定格電圧の [`PICKUP_RATIO`] 以上)。
@@ -403,7 +418,12 @@ impl CoilVoltage {
 }
 
 /// 参照記号のあるコイルの電圧。定格電圧は値の欄の直流の電圧、決められなければ電源電圧。
-fn coil_voltages(sheet: &Sheet, deck: &crate::spice::SpiceDeck, volts: &BTreeMap<String, f64>) -> Vec<CoilVoltage> {
+fn coil_voltages(
+    sheet: &Sheet,
+    opts: &crate::spice::DeckOptions,
+    deck: &crate::spice::SpiceDeck,
+    volts: &BTreeMap<String, f64>,
+) -> Vec<CoilVoltage> {
     let nodes: BTreeMap<EntityId, &Vec<(String, String)>> = deck.pin_nodes.iter().map(|(id, pins)| (*id, pins)).collect();
     named_coils(sheet)
         .filter_map(|s| {
@@ -411,10 +431,21 @@ fn coil_voltages(sheet: &Sheet, deck: &crate::spice::SpiceDeck, volts: &BTreeMap
             Some(CoilVoltage {
                 reference: s.reference.clone(),
                 volts: (solved_voltage(volts, a) - solved_voltage(volts, b)).abs(),
-                rated: crate::rating::direct_voltage(&s.value).unwrap_or(deck.voltage),
+                rated: rated_coil_voltage(opts, s).unwrap_or(deck.voltage),
+                ratio: pickup_ratio(opts, s),
             })
         })
         .collect()
+}
+
+/// コイルの定格電圧。指定 (`coil_v`)、無ければ値の欄の直流の電圧。
+pub(crate) fn rated_coil_voltage(opts: &crate::spice::DeckOptions, s: &crate::model::SymbolInstance) -> Option<f64> {
+    opts.number(s, "coil_v").or_else(|| crate::rating::direct_voltage(&s.value)).filter(|v| *v > 0.0)
+}
+
+/// コイルが動作するとみなす割合 (属性 `pickup_ratio`、無ければ既定値)。
+pub(crate) fn pickup_ratio(opts: &crate::spice::DeckOptions, s: &crate::model::SymbolInstance) -> f64 {
+    opts.number(s, "pickup_ratio").filter(|r| *r > 0.0 && *r <= 1.0).unwrap_or(PICKUP_RATIO)
 }
 
 /// 電圧がかかっているコイルの参照記号。
@@ -448,7 +479,7 @@ fn settle_contacts(
         };
         let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
         let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
-        let coils = coil_voltages(sheet, &deck, &volts);
+        let coils = coil_voltages(sheet, &deck_opts, &deck, &volts);
         let next: BTreeSet<String> = user.union(&energized_references(&coils)).cloned().collect();
         let seen = history.iter().position(|s| *s == next);
         let passes = history.len();
@@ -529,11 +560,12 @@ pub fn simulate_op_opts_with(
         let switched = energized.contains(&c.reference) || user.contains(&c.reference) || deck_opts.operated.contains(&c.reference);
         if !switched && c.volts > LOW_COIL_RATIO * deck.voltage {
             warnings.push(format!(
-                "{}: コイルの電圧 {:.1}V が動作電圧 ({:.1}V = 定格 {}V の80%) に届かないため、接点を切り替えていません",
+                "{}: コイルの電圧 {:.1}V が動作電圧 ({:.1}V = 定格 {}V の{}%) に届かないため、接点を切り替えていません",
                 c.reference,
                 c.volts,
                 c.pickup(),
-                c.rated
+                c.rated,
+                (c.ratio * 1000.0).round() / 10.0
             ));
         }
     }
@@ -646,7 +678,7 @@ pub fn simulate_op_opts_with(
         loads,
         devices,
         status: crate::verify::SolveStatus::Solved,
-        assumptions: assumptions(ContactMode::AsDrawn).iter().map(|s| s.to_string()).collect(),
+        assumptions: assumptions_for(ContactMode::AsDrawn, &sheet.electrical),
         operated,
         auto_operated,
     })
@@ -675,7 +707,7 @@ fn loads(
         let Some(Entity::Wire(w)) = sheet.entities.get(&id) else { continue };
         let amps = els.iter().map(|e| amps_of(e)).fold(0.0, f64::max);
         let volts = vec![volt_of(&els[0].node_a), volt_of(&els[els.len() - 1].node_b)];
-        let limit = ampacity(w.sq);
+        let limit = ampacity(w.sq).map(|a| a * sheet.electrical.reduction_factor);
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
@@ -698,7 +730,7 @@ fn loads(
     for (id, el) in by_cable {
         let Some(Entity::Cable(c)) = sheet.entities.get(&id) else { continue };
         let amps = amps_of(el);
-        let limit = (c.sq > 0.0).then(|| ampacity(c.sq)).flatten();
+        let limit = (c.sq > 0.0).then(|| ampacity(c.sq).map(|a| a * sheet.electrical.reduction_factor)).flatten();
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
@@ -1012,7 +1044,7 @@ fn findings(
         if w.sq <= 0.0 || amps <= 1e-6 {
             continue;
         }
-        let (code, severity, limit, message) = match ampacity(w.sq) {
+        let (code, severity, limit, message) = match ampacity(w.sq).map(|a| a * sheet.electrical.reduction_factor) {
             Some(cap) if amps > cap + 1e-9 => (
                 "sim.wire_ampacity",
                 Severity::Error,
@@ -1040,7 +1072,7 @@ fn findings(
             continue;
         }
         let head = format!("ケーブル {} の芯 {core}", c.reference);
-        let (code, severity, limit, message) = match ampacity(c.sq) {
+        let (code, severity, limit, message) = match ampacity(c.sq).map(|a| a * sheet.electrical.reduction_factor) {
             Some(cap) if amps > cap + 1e-9 => (
                 "sim.wire_ampacity",
                 Severity::Error,
@@ -1061,9 +1093,10 @@ fn findings(
         });
     }
     for issue in rating_issues(sheet, symbols, opts) {
+        let alternating = issue.error == crate::rating::RatingError::Alternating;
         out.push(SimFinding {
-            code: "sim.unreadable_value".into(),
-            severity: Severity::Error,
+            code: if alternating { "sim.not_judged" } else { "sim.unreadable_value" }.into(),
+            severity: if alternating { Severity::Warning } else { Severity::Error },
             reference: issue.reference,
             entity_ids: vec![issue.entity_id],
             value: 0.0,
@@ -2700,11 +2733,14 @@ mod wiring_tests {
         assert!(r.auto_operated.is_empty());
     }
 
-    /// A coil operates at exactly 80 % of its rated voltage (24 V on a 30 V coil).
-    /// コイルは定格電圧のちょうど80%で動きます (30V のコイルに 24V)。
+    /// A coil operates at exactly 85 % of its rated voltage (25.5 V on a 30 V coil).
+    /// コイルは定格電圧のちょうど85%で動きます (30V のコイルに 25.5V)。
     #[test]
-    fn a_coil_operates_at_eighty_percent_of_its_rating() {
-        let Some(r) = solve(&lone_coil("DC30V"), &SimOptions::default()) else { return };
+    fn a_coil_operates_at_eighty_five_percent_of_its_rating() {
+        let mut s = sheet();
+        battery(&mut s, &[("voltage", "25.5V")]);
+        coil(&mut s, "K1", "DC30V", "P", "N");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
         assert_eq!(r.auto_operated, vec!["K1".to_string()]);
     }
 
@@ -2729,7 +2765,7 @@ mod wiring_tests {
     #[test]
     fn a_coil_below_its_pickup_voltage_is_a_warning() {
         let Some(r) = solve(&lone_coil("5A 250V"), &SimOptions::default()) else { return };
-        let message = "K1: コイルの電圧 24.0V が動作電圧 (200.0V = 定格 250V の80%) に届かないため、接点を切り替えていません";
+        let message = "K1: コイルの電圧 24.0V が動作電圧 (212.5V = 定格 250V の85%) に届かないため、接点を切り替えていません";
         assert!(r.warnings.iter().any(|w| w == message), "{:?}", r.warnings);
     }
 
@@ -2858,12 +2894,12 @@ mod wiring_tests {
         assert!(r.auto_operated.is_empty());
     }
 
-    /// The assumptions say that contacts follow their coil once it has 80 % of its rated voltage.
-    /// 計算の前提には、定格電圧の80%以上がかかったコイルに接点が連動することを示します。
+    /// The assumptions say that contacts follow their coil once it has the pick-up voltage, 85 % by default.
+    /// 計算の前提には、動作電圧 (既定は定格の85%) 以上がかかったコイルに接点が連動することを示します。
     #[test]
     fn the_assumptions_describe_the_coil_rule() {
         let list = assumptions(ContactMode::AsDrawn);
-        assert!(list.iter().any(|a| a.contains("80%") && a.contains("コイル") && a.contains("リレーの数+2回")), "{list:?}");
+        assert!(list.iter().any(|a| a.contains("85%") && a.contains("コイル") && a.contains("リレーの数+2回")), "{list:?}");
     }
 
     // ---- 値の欄の定格と同梱シンボルの役割 ----

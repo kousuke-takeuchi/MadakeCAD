@@ -21,6 +21,7 @@ pub mod device_function;
 mod device_function_tests;
 pub mod device_table;
 pub mod diagnostic;
+pub mod electrical;
 pub mod frame_template;
 pub mod geometry;
 pub mod harness;

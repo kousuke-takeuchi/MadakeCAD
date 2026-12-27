@@ -465,13 +465,15 @@ pub fn named_netlist(project: &Project, sheet: &Sheet) -> Vec<crate::netlist::Ne
 
 /// シート1枚の検証。指摘の端子は帳票の番号で書く。
 pub fn verify_sheet_named(project: &Project, sheet: &Sheet) -> Vec<Diagnostic> {
-    let mut diags = crate::verify::verify_sheet(sheet, &crate::symbol::sheet_symbol_defs(sheet));
+    let resolved = crate::electrical::resolved_sheet(project, sheet);
+    let mut diags = crate::verify::verify_sheet(&resolved, &crate::symbol::sheet_symbol_defs(&resolved));
     name_terminals(project, &mut diags);
     diags
 }
 
 /// [`verify_sheet_named`] の、回路計算の状態を添える版。
 pub fn verify_sheet_report_named(project: &Project, sheet: &Sheet) -> crate::verify::VerifyReport {
+    let sheet = &*crate::electrical::resolved_sheet(project, sheet);
     let mut report = crate::verify::verify_sheet_report(sheet, &crate::symbol::sheet_symbol_defs(sheet));
     name_terminals(project, &mut report.diagnostics);
     report

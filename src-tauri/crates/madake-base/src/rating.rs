@@ -70,10 +70,12 @@ pub enum RatingError {
     WrongUnit,
     /// 負の値 (読み取れるが、定格としては使えない)。
     Negative,
+    /// 交流の電源 (まだ計算できない)。
+    Alternating,
 }
 
 /// 全角の英数字と記号を半角にし、単位の記号 (Ω、µ、㎟ など) と横線の表記をそろえる。
-fn normalize(text: &str) -> Vec<char> {
+pub(crate) fn normalize(text: &str) -> Vec<char> {
     let mut out = Vec::new();
     for c in text.trim().chars() {
         let unit = match c {
@@ -351,6 +353,13 @@ fn names_phases(chars: &[char]) -> bool {
     })
 }
 
+/// 文字に交流の印があり、直流の印がない (AC200V、200VAC など)。
+pub(crate) fn is_alternating(text: &str) -> bool {
+    let chars = normalize(text);
+    let marks: Vec<_> = quantities(&chars).iter().filter(|q| q.unit == Unit::Volt).map(|q| mark_of(&chars, q)).collect();
+    !marks.is_empty() && marks.iter().all(|m| *m == Some(Mark::Ac))
+}
+
 /// 値の文字に書かれた、直流の回路で使う電圧。1つだけなら直流か印のないもの、複数なら直流の印があるただ1つ。
 pub(crate) fn direct_voltage(text: &str) -> Option<f64> {
     let chars = normalize(text);
@@ -539,7 +548,7 @@ fn attribute_message(label: &str, key: &str, text: &str, unit: Unit, error: Rati
         RatingError::Negative => {
             return format!("{label}: 属性 {key} の値「{text}」が負の値です。0 以上の値を入力してください");
         }
-        RatingError::NoQuantity | RatingError::WrongUnit => {}
+        RatingError::NoQuantity | RatingError::WrongUnit | RatingError::Alternating => {}
     }
     let how = match unit {
         Unit::Ampere => "数値と単位 (例: 5A、500mA)",
@@ -586,6 +595,16 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
             });
         };
         let filled = |key: &str| opts.attr(s, key).filter(|t| !t.trim().is_empty());
+        let supply_key = if is_source { "voltage" } else { "v_out" };
+        let alternating = (is_source || is_converter) && opts.alternating_supply(s, supply_key);
+        if alternating {
+            let (field, text) = match filled(supply_key) {
+                Some(text) => (supply_key, text),
+                None => ("value", s.value.as_str()),
+            };
+            let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
+            push(field, text, RatingError::Alternating, message);
+        }
         for &(key, unit) in ATTRIBUTES {
             let Some(text) = filled(key) else { continue };
             let read = if key == "rating_a" { rated_current(text) } else { parse_quantity(text, unit) };
@@ -621,10 +640,10 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         let source_message = |what: &str, key: &str| {
             format!("{label}: 値「{value}」から{what}を読み取れないため、この部品がある回路を計算していません。属性 {key} に電圧を入力してください")
         };
-        if is_source && filled("voltage").is_none() {
+        if is_source && filled("voltage").is_none() && !alternating {
             check_value(supply_voltage(value, SupplyKind::Source), source_message("電源電圧", "voltage"));
         }
-        if is_converter && filled("v_out").is_none() {
+        if is_converter && filled("v_out").is_none() && !alternating {
             check_value(supply_voltage(value, SupplyKind::Converter), source_message("出力電圧", "v_out"));
         }
         // 負荷の値の電流が1つに決まらない (コイルの値の電流は接点の定格なので読まない)
@@ -1095,11 +1114,11 @@ mod tests {
         assert_eq!(read_as("DC24V 5A"), [Some(24.0), Some(24.0), Some(5.0), Some(5.0)]);
     }
 
-    /// AC200V on a converter is its input, so its output is not read from it.
-    /// 変換器の「AC200V」は入力の電圧なので、出力の電圧としては読み取りません。
+    /// AC200V is not used as a DC voltage, neither for a power source nor as a converter output.
+    /// 「AC200V」は、電源の電圧にも変換器の出力にも、直流の電圧としては使いません。
     #[test]
-    fn an_ac_voltage_alone_is_not_a_converter_output() {
-        assert_eq!(read_as("AC200V"), [Some(200.0), None, None, None]);
+    fn an_ac_voltage_alone_is_not_a_direct_voltage() {
+        assert_eq!(read_as("AC200V"), [None, None, None, None]);
     }
 
     /// 24V 5W is read as a 24 V supply, and as about 0.21 A for a load.

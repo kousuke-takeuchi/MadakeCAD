@@ -203,10 +203,12 @@ pub struct DeckOptions {
 impl DeckOptions {
     /// 部品の属性 (置き換えがあればそちら)。
     pub fn attr<'a>(&'a self, s: &'a SymbolInstance, key: &str) -> Option<&'a str> {
+        // 型付きの項目の名前 (rated_a など) で書いた置き換えと属性も、同じ値として読む
+        let names = || std::iter::once(key).chain(crate::electrical::attr_aliases(key).iter().copied());
         self.overrides
             .get(&s.reference)
-            .and_then(|m| m.get(key))
-            .or_else(|| s.attrs.get(key))
+            .and_then(|m| names().find_map(|k| m.get(k)))
+            .or_else(|| names().find_map(|k| s.attrs.get(k)))
             .map(String::as_str)
     }
 
@@ -216,7 +218,7 @@ impl DeckOptions {
     pub fn number(&self, s: &SymbolInstance, key: &str) -> Option<f64> {
         let unit = if key.ends_with("_a") {
             Unit::Ampere
-        } else if key == "voltage" || key.starts_with("v_") {
+        } else if key == "voltage" || key.starts_with("v_") || key.ends_with("_v") {
             Unit::Volt
         } else if key.ends_with("_ohm") {
             Unit::Ohm
@@ -256,12 +258,40 @@ impl DeckOptions {
 
     /// 電源の電圧 (V)。属性 `voltage`、空欄なら値の欄、どちらも空欄なら [`DEFAULT_VOLTAGE`]。読み取れなければ None。
     pub fn source_volts(&self, s: &SymbolInstance) -> Option<f64> {
+        self.source_volts_or(s, DEFAULT_VOLTAGE)
+    }
+
+    /// [`Self::source_volts`]で、電圧の指定がないときの値を指定する。交流の電源は直流として計算せず None。
+    pub fn source_volts_or(&self, s: &SymbolInstance, default: f64) -> Option<f64> {
+        if self.alternating_supply(s, "voltage") {
+            return None;
+        }
         self.written(s, "voltage", |t| parse_quantity(t, Unit::Volt), |t| supply_voltage(t, SupplyKind::Source))
-            .map(|v| v.unwrap_or(DEFAULT_VOLTAGE))
+            .map(|v| v.unwrap_or(default))
+    }
+
+    /// 交流の電源か。電源の種類 (`system`) があればそれに従い、無ければ電圧の文字 (属性 `key`、空欄なら値の欄) の印。
+    pub(crate) fn alternating_supply(&self, s: &SymbolInstance, key: &str) -> bool {
+        if key == "voltage" {
+            match self.attr(s, "system").map(str::trim) {
+                Some("ac1" | "ac3") => return true,
+                Some("dc") => return false,
+                _ => {}
+            }
+        }
+        let filled = self.attr(s, key).filter(|t| !t.trim().is_empty());
+        // 変換器の値の欄の交流の電圧は入力なので、出力の指定 (v_out) だけを見る
+        match filled {
+            Some(text) => crate::rating::is_alternating(text),
+            None => key == "voltage" && crate::rating::is_alternating(&s.value),
+        }
     }
 
     /// 変換器の出力電圧 (V)。属性 `v_out`、空欄なら値の欄、どちらも空欄か、読み取れなければ None。
     pub fn converter_volts(&self, s: &SymbolInstance) -> Option<f64> {
+        if self.alternating_supply(s, "v_out") {
+            return None;
+        }
         self.written(s, "v_out", |t| parse_quantity(t, Unit::Volt), |t| supply_voltage(t, SupplyKind::Converter))
             .flatten()
     }
@@ -621,7 +651,8 @@ pub fn build_deck_with(
         alias.get(&key).copied().unwrap_or(key)
     };
     // 読み取れない値は、この後の確認でエラーにする (NaN の回路は返さない)
-    let source_volts = |s: &SymbolInstance| opts.source_volts(s).unwrap_or(f64::NAN);
+    let default_volts = sheet.electrical.default_source_voltage;
+    let source_volts = |s: &SymbolInstance| opts.source_volts_or(s, default_volts).unwrap_or(f64::NAN);
     // 電池も役割の電源も無いシートは、変換器の出力を電源にする
     let first_converter = sheet.entities.values().find_map(|e| {
         let Entity::Symbol(s) = e else { return None };

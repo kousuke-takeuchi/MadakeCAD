@@ -347,6 +347,7 @@ impl<'a> Table<'a> {
             description: String::new(),
             attrs: BTreeMap::new(),
             functions: Vec::new(),
+            electrical: Default::default(),
         };
         self.project.devices.insert(id, device);
         id
@@ -681,6 +682,7 @@ fn has_own_content(device: &Device) -> bool {
     device.tag_fixed
         || !device.description.is_empty()
         || !device.attrs.is_empty()
+        || !device.electrical.is_empty()
         || device.functions.iter().any(|f| f.origin == FunctionOrigin::Manual)
 }
 
@@ -1044,7 +1046,19 @@ fn relink(table: &mut Table, changes: &[Change]) {
             .filter(|d| table.tag_matches(*d, &tag) && !table.vacated.contains(d) && table.accepts(*d, &members));
         match carried.or_else(|| table.find(&tag, &members, &[])) {
             Some(id) => members.iter().for_each(|loc| table.link(*loc, Some(id))),
-            None => join_each(table, &tag, &members),
+            None => {
+                join_each(table, &tag, &members);
+                // 別の参照記号になった複製は、元の機器で入力した電気特性を持っていく
+                let source = incoming.and_then(|d| table.project.devices.get(&d)).map(|d| d.electrical.clone());
+                if let (Some(values), Some(made)) = (source, symbol(table.project, members[0]).device) {
+                    table.touch(made);
+                    if let Some(device) = table.project.devices.get_mut(&made) {
+                        if device.electrical.is_empty() {
+                            device.electrical = values;
+                        }
+                    }
+                }
+            }
         }
     }
     // 4. 機器の名前が変わったあとも前の参照記号のまま残る、整え案の写し

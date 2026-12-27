@@ -82,6 +82,7 @@ impl SharedDoc {
         let result = self.derived(&snapshot, Key::Simulation(id, format!("{options:?}")), |project| {
             let sheet = sheet_of(project, Some(id))?;
             let sheet = &*madake_core::number_table::printed_sheet(project, sheet);
+            let sheet = &*madake_core::electrical::resolved_sheet(project, sheet);
             let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &options)
                 .map_err(|e| e.to_string())?;
             Ok::<_, String>((result, true))

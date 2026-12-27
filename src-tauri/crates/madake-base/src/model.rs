@@ -98,7 +98,7 @@ pub type SheetId = Uuid;
 /// - v37: リレーの接点の端子番号 ([`crate::device::Device::functions`]、[`SymbolInstance::function`])。JSONの形は変わらないが、
 ///   接点構成のあるリレーの接点は、帳票と書き出しの番号がシンボルのピン番号 (`K1:1`) から接点表の番号 (`K1:13`) に変わる。
 ///   形式36のビルドは割り当てを保てないので、版番号で断る
-pub const FORMAT_VERSION: u32 = crate::device::DEVICE_FUNCTION_FORMAT;
+pub const FORMAT_VERSION: u32 = crate::electrical::ELECTRICAL_DATA_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
@@ -214,6 +214,9 @@ pub struct Project {
     /// 参照記号の書き方。
     #[serde(default, skip_serializing_if = "is_plain_tag_style")]
     pub tag_style: crate::device::TagStyle,
+    /// 電気の設定 (v38)。
+    #[serde(default, skip_serializing_if = "crate::electrical::ElectricalSettings::is_default")]
+    pub electrical: crate::electrical::ElectricalSettings,
 }
 
 fn is_plain_tag_style(style: &crate::device::TagStyle) -> bool {
@@ -316,6 +319,7 @@ impl Project {
             sim_cases: Vec::new(),
             wire_numbers: BTreeMap::new(),
             devices: BTreeMap::new(),
+            electrical: Default::default(),
             tag_style: Default::default(),
         }
     }
@@ -414,6 +418,9 @@ pub enum SheetKind {
 /// 図面シート1枚。JIS図枠・表題欄・改訂欄を持つ。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Sheet {
+    /// 計算に使うプロジェクトの電気の設定。[`crate::electrical::resolved_sheet`]が入れる (保存しない)。
+    #[serde(skip)]
+    pub electrical: crate::electrical::ElectricalSettings,
     pub id: SheetId,
     pub name: String,
     /// シート種別 (回路図 / 盤レイアウト)。旧ファイルは回路図。
@@ -490,6 +497,7 @@ impl Sheet {
         kind: SheetKind,
     ) -> Self {
         Self {
+            electrical: Default::default(),
             id: Uuid::new_v4(),
             name: name.to_string(),
             kind,
