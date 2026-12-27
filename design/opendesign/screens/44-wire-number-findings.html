@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>44 線番の指摘</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>44 検証結果: 線番の指摘<span class="new-tag">承認待ち</span></h1>
+  <p class="lead">検証結果のパネルに、線番の指摘を 2 つ追加します。線番がない接続と、帳票には出力するのに図面に表示できない線番です。パネルの構成は、いまのままです。値はすべて架空の例です。</p>
+  <section>
+    <p class="frame-title">指摘の一覧 (「未採番の接続を指摘する」がオン、単位は接続)</p>
+    <div class="row">
+<div style="width:960px"><div class="dock" style="width:960px"><div class="dkhead"><b>検証結果</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 0</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 2</span><span class="badge info sel"><i data-i="info" data-s="10"></i>情報 2</span><span class="grow"></span><span class="input " style="flex:none;width:130px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">すべてのシート</span><span class="caret">▼</span></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkcols"><span style="width:14px"></span><span style="width:96px">シート・位置</span><span>内容</span></div><div class="dkrow sel"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">1 · B3</span><b style="font-weight:600">未採番の接続があります。</b><span class="detail">K1:14 と XT1:3 の接続</span></div><div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">2 · C1</span><b style="font-weight:600">未採番の接続があります。</b><span class="detail">ケーブル W1 の芯 2 (XT1:5 と M1:V)</span></div><div class="dkrow"><span class="mark fg-info"><i data-i="info" data-s="12"></i></span><span class="where">2 · C2</span><b style="font-weight:600">図面に表示できない線番があります。</b><span class="detail">102: XT1:4 と M1:U の接続 (ケーブル W1 の芯 1)。帳票には出力します。</span></div><div class="dkrow"><span class="mark fg-info"><i data-i="info" data-s="12"></i></span><span class="where">1 · E2 / 2 · A1</span><b style="font-weight:600">図面に表示できない線番があります。</b><span class="detail">105: K1:A2 と PL1:X2 の接続 (ネットラベルで接続)。帳票には出力します。</span></div></div><p class="frame-note" style="max-width:960px">行をクリックすると、該当の配線を選択して表示します。配線がない接続は、ケーブルと両端の部品を選択します。ほかのシートの行は、シートを切り替えます。</p></div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">単位がネットの場合、長い内容、絞り込み</p>
+    <div class="row">
+<div style="width:600px"><div class="dock" style="width:600px"><div class="dkhead"><b>検証結果</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 0</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 2</span><span class="badge info sel"><i data-i="info" data-s="10"></i>情報 0</span><span class="grow"></span><span class="input " style="flex:none;width:130px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">すべてのシート</span><span class="caret">▼</span></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkcols"><span style="width:14px"></span><span style="width:96px">シート・位置</span><span>内容</span></div><div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">1 · A2</span><b style="font-weight:600">未採番の接続があります。</b><span class="detail">ネット N24 (配線 3 本)</span></div><div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">1 · D4 / 2 · B2</span><b style="font-weight:600">未採番の接続があります。</b><span class="detail">ネット SPINDLE_INVERTER_FAULT_RESET (配線 12 本、シート 2 枚)。長い内容は折り返します。</span></div></div></div>
+<div style="width:520px"><p class="frame-title">「警告」を非表示にした状態</p><div class="dock" style="width:520px"><div class="dkhead"><b>検証結果</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 0</span><span class="badge warn"><i data-i="triangle-alert" data-s="10"></i>警告 2</span><span class="badge info sel"><i data-i="info" data-s="10"></i>情報 1</span><span class="grow"></span><span class="input " style="flex:none;width:130px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">すべてのシート</span><span class="caret">▼</span></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkcols"><span style="width:14px"></span><span style="width:96px">シート・位置</span><span>内容</span></div><div class="dkrow"><span class="mark fg-info"><i data-i="info" data-s="12"></i></span><span class="where">2 · C2</span><b style="font-weight:600">図面に表示できない線番があります。</b><span class="detail">102: XT1:4 と M1:U の接続</span></div><div class="dkrow"><span class="muted">絞り込みにより 2 件を表示していません。</span></div></div></div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">指摘がない、オフ (既定)</p>
+    <div class="row">
+<div style="width:540px"><p class="frame-title">指摘がない</p><div class="dock" style="width:540px"><div class="dkhead"><b>検証結果</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 0</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 0</span><span class="badge info sel"><i data-i="info" data-s="10"></i>情報 0</span><span class="grow"></span><span class="input " style="flex:none;width:130px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">すべてのシート</span><span class="caret">▼</span></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkcols"><span style="width:14px"></span><span style="width:96px">シート・位置</span><span>内容</span></div><div class="dkrow"><span class="mark fg-ok"><i data-i="circle-check" data-s="12"></i></span><span class="where">全体</span><span>問題は見つかりませんでした</span></div></div></div>
+<div style="width:520px"><p class="frame-title">オフ</p><div class="dock" style="width:520px"><div class="dkhead"><b>検証結果</b><span class="badge err sel"><i data-i="circle-x" data-s="10"></i>エラー 0</span><span class="badge warn sel"><i data-i="triangle-alert" data-s="10"></i>警告 0</span><span class="badge info sel"><i data-i="info" data-s="10"></i>情報 1</span><span class="grow"></span><span class="input " style="flex:none;width:130px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">すべてのシート</span><span class="caret">▼</span></span><span class="btn link">再検証</span><i data-i="x" data-s="12" class="muted"></i></div><div class="dkcols"><span style="width:14px"></span><span style="width:96px">シート・位置</span><span>内容</span></div><div class="dkrow"><span class="mark fg-info"><i data-i="info" data-s="12"></i></span><span class="where">2 · C2</span><b style="font-weight:600">図面に表示できない線番があります。</b><span class="detail">102: XT1:4 と M1:U の接続</span></div></div><p class="frame-note" style="max-width:520px">オフのときは「未採番の接続があります。」を表示しません。「図面に表示できない線番があります。」は、設定に関係なく表示します。</p></div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">オン、オフの設定 (線番の書式の「重複と表示」に 1 行を追加)</p>
+    <div class="row">
+<div style="width:500px"><p class="frame-title">既定 (オフ)</p><div class="scrim-wrap"><div class="dialog" style="width:440px"><div class="dhead">線番の書式<i data-i="x" data-s="13"></i></div><div class="dbody"><div class="gbox"><div class="gtitle">重複と表示</div><div class="frow"><label>重複を許可しない:</label><span class="input " style="flex:none;width:200px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">プロジェクト全体</span><span class="caret">▼</span></span></div><div class="frow"><label>図面への表示:</label><span class="input " style="flex:none;width:200px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">シートごとに 1 か所</span><span class="caret">▼</span></span></div><div class="frow"><label>検証:</label><span class="opt"><span class="check"></span>未採番の接続を指摘する</span></div><div class="cap">オンにすると、線番がない接続を検証結果に警告で表示します。</div></div></div><div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div></div></div><p class="frame-note" style="max-width:500px">ほかの欄は、画面 33 と画面 43 のとおりです。</p></div>
+<div style="width:500px"><p class="frame-title">オン</p><div class="scrim-wrap"><div class="dialog" style="width:440px"><div class="dhead">線番の書式<i data-i="x" data-s="13"></i></div><div class="dbody"><div class="gbox"><div class="gtitle">重複と表示</div><div class="frow"><label>重複を許可しない:</label><span class="input " style="flex:none;width:200px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">プロジェクト全体</span><span class="caret">▼</span></span></div><div class="frow"><label>図面への表示:</label><span class="input " style="flex:none;width:200px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">シートごとに 1 か所</span><span class="caret">▼</span></span></div><div class="frow"><label>検証:</label><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>未採番の接続を指摘する</span></div><div class="cap">オンにすると、線番がない接続を検証結果に警告で表示します。</div></div></div><div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div></div></div><p class="frame-note" style="max-width:500px">プロジェクトごとに保存します。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">利用者の判断が必要な点 (推奨案で作図)</p>
+    <ul class="decisions">
+      <li>「未採番の接続があります。」の重要度は「警告」、既定はオフです。オフの既定は設計書 (wireno.missing) のとおりです。(推奨)</li>
+      <li>「図面に表示できない線番があります。」の重要度は「情報」、常に表示します。図面の誤りではないためです。(推奨)</li>
+      <li>オン、オフは線番の書式のダイアログに置き、プロジェクトに保存します。ほかの案は、検証結果のパネルのメニューです。(推奨: 書式のダイアログ)</li>
+      <li>指摘は接続ごとに 1 行にします。件数が多い場合にまとめる表示は、今回は追加しません。(推奨)</li>
+    </ul>
+  </section>
+
+  <section>
+    <p class="frame-title">いまのコードにないデータと処理<span class="need-tag">データが必要</span></p>
+    <ul class="decisions">
+      <li>検証の指摘 2 種類 (wireno.missing と、表示できない番号の指摘) はコアにありません。判定に使うデータ (接続ごとの番号の有無、描く配線の有無) はあります。</li>
+      <li>指摘のオン、オフを保存するプロジェクトのデータがありません。ファイル形式の追加が必要です。</li>
+      <li>配線のない接続の指摘で、ケーブルと両端の部品を選択する処理は、指摘の対象の指定に追加が必要です。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
