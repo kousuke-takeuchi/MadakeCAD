@@ -2140,7 +2140,10 @@
       },
       "erc": {
         "cable_core_overflow": "分配的芯数超过了电缆芯数。",
+        "cable_core_duplicate": "同一根电缆芯线被使用了两处或以上。",
+        "cable_core_free": "电缆有未使用的芯线。",
         "cable_core_unassigned": "有电缆芯线没有去向。",
+        "cable_core_unknown": "使用了电缆芯线表中没有的芯线。",
         "cable_cores_shorted": "同一电缆的芯线发生短接。",
         "cable_run_end_detached": "电缆端部远离元件。",
         "coil_without_contact": "有线圈没有任何触点。",
@@ -2735,6 +2738,13 @@
     "edit": "编辑...",
     "cable": "电缆",
     "core": "芯线",
+    "coreSelect": {
+      "option": "芯线 {core}",
+      "usedBy": "{end} 使用中",
+      "used": "使用中",
+      "free": "空闲",
+      "hint": "使用中的芯线无法选择。右侧显示其连接目标。"
+    },
     "kinds": {
       "none": "无",
       "ferrule": "管形端子",

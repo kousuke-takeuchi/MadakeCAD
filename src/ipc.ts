@@ -74,8 +74,27 @@ export interface Device {
   functions?: { key: string; kind: string; terminals?: string[]; origin: string }[];
   /** この図面で入力した電気の定格 (項目名 → 値)。 */
   electrical?: Record<string, RatingValue>;
-  /** 種類ごとの内容 (端子台だけが持つ)。 */
-  content?: { type: "terminal_strip" } & StripContent;
+  /** 種類ごとの内容 (端子台とケーブルが持つ)。 */
+  content?: ({ type: "terminal_strip" } & StripContent) | ({ type: "cable" } & CableContent);
+}
+
+/** ケーブルの芯の表の1本。 */
+export interface CoreDef {
+  key: string;
+  color?: string;
+  /** 線径 sq (未指定はケーブルの線径)。 */
+  sq?: number | null;
+}
+
+/** ケーブルのデバイスの内容 (形式43)。 */
+export interface CableContent {
+  core_count: number;
+  sq?: number;
+  length_m?: number | null;
+  shield?: CableShield | null;
+  cores?: CoreDef[];
+  /** 芯の表を部品か利用者が定めたか。 */
+  defined?: boolean;
 }
 
 /** 端子台の内容。端子は鍵 (極の番号と段記号) で指す (Rust側 strip.rs)。 */
@@ -256,6 +275,8 @@ export interface Cable {
   length_m: number | null;
   /** 1本線の区間 (format v17)。無ければ定義線ケーブル。区間のあるケーブルは種類 "run_cable" で届く。 */
   run?: Point[];
+  /** この図を持つケーブルのデバイス (形式43)。 */
+  device?: string;
 }
 
 /** ケーブルの芯線1本の割当。 */
@@ -264,6 +285,8 @@ export interface CableCore {
   color: string;
   /** 割り当てた配線 (消えていればnull)。 */
   wire: string | null;
+  /** この芯の線径 sq (未指定はケーブルの線径)。 */
+  sq?: number | null;
   /** 区間の始点 (run[0]) 側の行き先 (v17)。 */
   end_a?: CoreEnd | null;
   /** 区間の終点側の行き先 (v17)。 */
@@ -279,6 +302,8 @@ export type CoreEnd =
 export interface CableShield {
   /** シールドを接地するか。 */
   grounded: boolean;
+  /** ドレイン線にする芯の呼び。 */
+  drain_core?: string;
 }
 
 export interface Harness {
@@ -809,6 +834,7 @@ export type Command =
   | { type: "set_strip_jumpers"; id: string; jumpers: StripJumper[] }
   | { type: "set_strip_accessories"; id: string; accessories: StripAccessory[] }
   | { type: "set_strip_sides"; id: string; sides: StripSides }
+  | { type: "set_cable_cores"; cable: string; cores: CoreDef[] }
   | {
       type: "set_terminal_levels";
       sheet_id: string;
@@ -1189,6 +1215,8 @@ export interface Part {
   note: string;
   model_3d: string;
   mounting: string;
+  /** ケーブル部品の芯の表 (部品DB v11)。 */
+  cable_cores?: CoreDef[];
   /** 接点構成 (リレー・コンタクタの実装数。例 "2NO+2NC")。配置時にattrsへ写る。 */
   contact_config?: string;
   /** 端子の定義JSON (リレー・電磁接触器、部品DB v8)。配置時にattrs.function_templateへ写る。 */

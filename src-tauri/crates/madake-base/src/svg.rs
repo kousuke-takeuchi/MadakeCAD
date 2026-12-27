@@ -5755,6 +5755,7 @@ mod tests {
             shield: None,
             length_m: Some(2.5),
             run: Vec::new(),
+            device: None,
         });
         let extra = [
             Entity::Text(plain_note("注記 NOTE-1")),

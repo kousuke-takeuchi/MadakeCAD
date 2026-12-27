@@ -11,10 +11,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::cable_cross::CrossCores;
 use crate::command::Command;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, WireNumber};
 use crate::netlist::{
-    extract_wire_nets_without_jumpers, join_sheets, sheet_netlist, sheet_netlist_without_jumpers, wire_no_order,
+    extract_wire_nets_without_jumpers, join_sheets, sheet_netlist, wire_no_order,
     wire_number_conflicts, SheetNetlist, WireNumberConflict,
 };
 use crate::number_table::per_sheet;
@@ -153,9 +154,17 @@ struct Direct {
     across: Vec<Vec<WireKey>>,
 }
 
+/// シートをまたぐケーブルの芯。複製シートは1枚だけで採番するので、ほかのシートとつながない。
+fn cross_cores(sheets: &[&Sheet]) -> CrossCores {
+    CrossCores::collect(sheets.iter().copied().filter(|s| !s.is_variant()))
+}
+
 impl<'a> Plan<'a> {
     pub(crate) fn new(project: &'a Project, sheet_id: Option<SheetId>, mode: RenumberMode, fixed: &BTreeSet<String>) -> Self {
-        let list = |sheets: &[&Sheet]| per_sheet(sheets, |s| sheet_netlist(s, &sheet_symbol_defs(s), false));
+        let list = |sheets: &[&Sheet]| {
+            let cross = cross_cores(sheets);
+            per_sheet(sheets, |s| cross.netlist(s, false))
+        };
         let (sheets, netlists) = match sheet_id.and_then(|id| project.sheet(id)) {
             Some(s) if s.is_variant() => (vec![s], Arc::new(list(&[s]))),
             _ => {
@@ -367,8 +376,8 @@ impl<'a> Plan<'a> {
                         .collect()
                 })
                 .collect();
-            let lists: Vec<SheetNetlist> =
-                self.sheets.iter().map(|s| sheet_netlist_without_jumpers(s, &sheet_symbol_defs(s))).collect();
+            let cross = cross_cores(&self.sheets);
+            let lists: Vec<SheetNetlist> = self.sheets.iter().map(|s| cross.netlist_without_jumpers(s)).collect();
             let across = join_sheets(&lists.iter().collect::<Vec<_>>())
                 .into_iter()
                 .map(|g| {

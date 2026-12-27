@@ -427,6 +427,14 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
     },
     added(crate::connection_data::CONNECTION_DATA_FORMAT, "lengths and end treatments per connection, termination rules"),
     added(crate::connection_content::NET_SEQUENCE_FORMAT, "connection order of nets"),
+    MigrationStep {
+        to: crate::cable_content::CABLE_DEVICE_FORMAT,
+        about: "cables as devices with their cores",
+        // 同じ参照記号の図をまとめると、ケーブル一覧と部品表の行が変わる
+        changes_meaning: true,
+        raw: None,
+        typed: Some(crate::cable_device::migrate),
+    },
 ];
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの
@@ -1842,7 +1850,8 @@ mod tests {
             sq: 1.25,
             points: vec![Point::new(10.0, 10.0), Point::new(20.0, 40.0)],
             cores: vec![crate::model::CableCore { core: "1".into(), color: "black".into(), wire: Some(wire), ..Default::default() }],
-            shield: Some(crate::model::CableShield { grounded: true }),
+            shield: Some(crate::model::CableShield { grounded: true, ..Default::default() }),
+            device: None,
             length_m: Some(12.5),
             run: Vec::new(),
         });
@@ -1856,7 +1865,7 @@ mod tests {
         let Entity::Cable(c) = &loaded.sheets[0].entities[&id] else { panic!("ケーブル") };
         assert_eq!((c.reference.as_str(), c.core_count, c.sq, c.length_m), ("W1", 4, 1.25, Some(12.5)));
         assert_eq!(c.cores[0].wire, Some(wire));
-        assert_eq!(c.shield, Some(crate::model::CableShield { grounded: true }));
+        assert_eq!(c.shield, Some(crate::model::CableShield { grounded: true, ..Default::default() }));
         std::fs::remove_dir_all(&dir).ok();
     }
 

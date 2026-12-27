@@ -39,6 +39,19 @@ pub const AMPACITY_NOTE: &str = "許容電流は、許容電流表「ビニル�
 /// 許容電流を超えた指摘の末尾に付ける条件。
 pub(crate) const AMPACITY_SHORT: &str = "ビニル絶縁電線、周囲温度30℃、気中1条布設の値。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません";
 
+/// 1本のケーブルの芯を1つの値で表すとき、芯 `a` (電流, 許容電流) が `b` より余裕が少ないか。
+/// 電流の流れる判定できない芯 (許容電流なし) は、判定できて超えていない芯より先に示す。
+pub(crate) fn tighter(a: (f64, Option<f64>), b: (f64, Option<f64>)) -> bool {
+    let rank = |(amps, limit): (f64, Option<f64>)| match limit {
+        _ if amps <= 1e-6 => (0, 0.0),
+        Some(l) if amps > l + 1e-9 => (3, amps / l),
+        None => (2, amps),
+        Some(l) => (1, amps / l),
+    };
+    let (a, b) = (rank(a), rank(b));
+    a.0 > b.0 || (a.0 == b.0 && a.1 > b.1)
+}
+
 /// 許容電流の表の範囲外で判定しなかった電線の指摘。
 pub(crate) fn unchecked_message(sq: f64, amps: f64) -> String {
     let (min, max) = (AMPACITY[0].0, AMPACITY[AMPACITY.len() - 1].0);

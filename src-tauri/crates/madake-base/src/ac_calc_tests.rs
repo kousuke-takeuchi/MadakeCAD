@@ -728,3 +728,63 @@ fn an_ac_fuse_without_a_rating_is_reported_once() {
     assert_eq!(told.len(), 1, "{told:#?}");
     assert!(told[0].message.contains("電流 1.00A"), "{}", told[0].message);
 }
+
+/// 電源 G1 → TB1 =区間ケーブル W1 (0.75sq、芯の太さは `sizes`)= TB2 → ランプ H1。
+fn cabled(sizes: [Option<f64>; 2], length_m: f64, amps: f64) -> (Project, EntityId) {
+    use crate::cable::test_support::{core, pin_end, run_cable};
+    let mut p = project();
+    source1(&mut p, 0.0, 0.0);
+    let a = part(&mut p, "terminal_block_3p", "TB1", "", &[], &[("1", "U", 0.0, 0.0), ("2", "V", 0.0, 0.0)]);
+    let b = part(&mut p, "terminal_block_3p", "TB2", "", &[], &[("1", "U2", 0.0, 0.0), ("2", "V2", 0.0, 0.0)]);
+    load1(&mut p, "H1", &[("current_a", &amps.to_string())], ("U2", "V2"), 0.0, 0.0);
+    let mut cable = run_cable("W1", 0.75, vec![
+        core("1", "red", pin_end(a, "1"), pin_end(b, "1")),
+        core("2", "blue", pin_end(a, "2"), pin_end(b, "2")),
+    ]);
+    let Entity::Cable(c) = &mut cable else { unreachable!() };
+    c.length_m = Some(length_m);
+    for (core, sq) in c.cores.iter_mut().zip(sizes) {
+        core.sq = sq;
+    }
+    let id = insert(&mut p.sheets[0], cable);
+    // 電線は長さと太さを入力済みにして、ケーブルだけを見る
+    for e in p.sheets[0].entities.values_mut() {
+        if let Entity::Wire(w) = e {
+            (w.length_m, w.sq) = (Some(0.001), 5.5);
+        }
+    }
+    (p, id)
+}
+
+/// Every core of a cable is compared with the ampacity of its own size, and the finding names the cable and the core.
+/// ケーブルの芯は、1本ずつその芯の太さの許容電流と比べ、ケーブルと芯の名前を示して指摘します。
+#[test]
+fn each_core_is_compared_by_its_own_size() {
+    let (thin, thick) = (crate::rating::ampacity(0.3).unwrap(), crate::rating::ampacity(0.75).unwrap());
+    let amps = thin + 0.5;
+    assert!(amps < thick);
+    let (p, _) = cabled([None, None], 1.0, amps);
+    assert!(of(&run(&p), AcCode::WireAmpacity).is_empty());
+    // 太い芯が先でも後でも、細い芯だけを指摘する
+    for (sizes, core) in [([None, Some(0.3)], "2"), ([Some(0.3), None], "1")] {
+        let (p, id) = cabled(sizes, 1.0, amps);
+        let r = run(&p);
+        let found = of(&r, AcCode::WireAmpacity);
+        assert_eq!(found.len(), 1, "{:#?}", r.findings);
+        assert!(found[0].contains(&format!("ケーブル W1 の芯 {core} (0.3sq)")), "{}", found[0]);
+        let wire = r.wires.iter().find(|w| w.entity_id == id).unwrap();
+        assert_eq!(wire.limit, Some(thin), "負荷の表示は、余裕のない芯の値");
+    }
+    let (p, _) = cabled([Some(0.3), Some(0.3)], 1.0, amps);
+    assert_eq!(of(&run(&p), AcCode::WireAmpacity).len(), 2, "超えた芯はすべて指摘する");
+}
+
+/// The voltage drop through a cable uses the size of each core.
+/// ケーブルの電圧降下は、芯ごとの太さで計算します。
+#[test]
+fn the_drop_uses_the_size_of_each_core() {
+    // 17.8 × 10m × 1A × (1/0.75 + 1/0.3) / 1000 = 0.83067V、200V の 0.41533%。電線 0.001m の分は無視できる
+    let (p, _) = cabled([None, Some(0.3)], 10.0, 1.0);
+    let found = sink(&run(&p), "H1").1.unwrap();
+    assert!((found - 0.415333).abs() < 1e-3, "{found}");
+}

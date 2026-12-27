@@ -1060,6 +1060,7 @@ fn random_drawing(seed: u64) -> Project {
                 shield: None,
                 length_m: None,
                 run: Vec::new(),
+                device: None,
             }));
         }
         sheets.push(e);

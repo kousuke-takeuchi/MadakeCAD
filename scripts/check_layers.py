@@ -29,6 +29,7 @@ BASE_SRC = ROOT / "src-tauri/crates/madake-base/src"
 # Stored data and the small helpers it needs: the future `madake-model` crate.
 MODEL_LAYER = {
     "block_spec",
+    "cable_content",
     "caption",
     "device",
     "diagnostic",

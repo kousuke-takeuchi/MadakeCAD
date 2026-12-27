@@ -466,8 +466,10 @@ fn relative_commands(project: &Project, picked: &[&Entity]) -> Result<(Point, Ve
         // 貼り付けた部品は別の機器になるので、入力した電気の値は属性で持って行く
         crate::electrical::carry_inputs(project, &mut entity);
         // 元の機器を指したままだと、貼り付けたときに、保存した後に入力した値まで引き継いでしまう
-        if let Entity::Symbol(s) = &mut entity {
-            s.device = None;
+        match &mut entity {
+            Entity::Symbol(s) => s.device = None,
+            Entity::Cable(c) => c.device = None,
+            _ => {}
         }
         entity.translate(-base.x, -base.y);
         if let Entity::Wire(w) = &mut entity {
@@ -2789,6 +2791,7 @@ mod tests {
                 shield: None,
                 length_m: None,
                 run: Vec::new(),
+                device: None,
             }),
         )
     }

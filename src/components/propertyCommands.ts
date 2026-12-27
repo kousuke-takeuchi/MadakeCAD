@@ -193,7 +193,7 @@ export function cableUpdateCommand(sheetId: string, entity: Entity, patch: Cable
     part_no: patch.part_no.trim(),
     core_count: cores,
     sq: sq ?? 0,
-    shield: patch.shield ? { grounded: patch.grounded } : null,
+    shield: patch.shield ? { ...entity.shield, grounded: patch.grounded } : null,
     length_m: length,
   };
   const same =

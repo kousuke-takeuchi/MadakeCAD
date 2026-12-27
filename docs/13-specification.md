@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6476 specification clauses** across 6 areas.
+**6495 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -58,6 +58,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Two wires in parallel are not judged: the current is neither doubled nor halved. <sub>`parallel_wires_are_not_judged`</sub>
 - The time to calculate a project of 48 sheets with a supply, reversing contactors and loads is printed (run by hand). <sub>`the_time_to_calculate_48_sheets_is_printed`</sub>
 - In a drawing with both DC and AC, a fuse without a rating on the AC circuit is reported once. <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
+- Every core of a cable is compared with the ampacity of its own size, and the finding names the cable and the core. <sub>`each_core_is_compared_by_its_own_size`</sub>
+- The voltage drop through a cable uses the size of each core. <sub>`the_drop_uses_the_size_of_each_core`</sub>
 
 ### autosave
 
@@ -202,6 +204,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Cable numbers are listed in numeric order, so W2 comes before W10, both in the cable list and in the parts list. <sub>`cable_references_are_listed_in_numeric_order`</sub>
 - Two cores landing on terminals that are joined only by a terminal block jumper are not reported as a short. <sub>`cores_joined_only_by_a_terminal_jumper_are_not_a_short`</sub>
 - Two cores tied together by a wire are still reported as a short even when a terminal block jumper is present. <sub>`cores_joined_by_a_wire_are_a_short_even_with_a_jumper`</sub>
+
+### cable_cross
+
+- Cores between USB ports on two sheets join contact by contact, by the contact they name or by their own name. <sub>`port_contacts_join_one_by_one_across_sheets`</sub>
+- A core whose contact on the other sheet cannot be decided is reported with the reason, and joins nothing. <sub>`an_undecided_contact_on_another_sheet_is_reported`</sub>
+- The wire numbers see a port as one conductor on both sides of the cores. <sub>`numbering_joins_whole_ports`</sub>
 
 ### cable_run
 
@@ -1706,6 +1714,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Two terminals joined only by a terminal block jumper carry the current to the lamp behind them. <sub>`a_terminal_jumper_carries_current`</sub>
 - A lamp fed only through a core of a run cable lights: the supply voltage reaches it. <sub>`a_run_cable_core_feeds_a_lamp`</sub>
 - A cable with a length and a wire size drops voltage by its copper resistance (100 m of 0.75 sq at 2 A drops about 4.67 V). <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
+- A core that is thinner than the rest of the cable drops voltage by its own size. <sub>`a_thin_core_drops_voltage_by_its_own_size`</sub>
+- The allowable current of a core comes from its own size, not from the size of the cable. <sub>`a_thin_core_is_judged_by_its_own_size`</sub>
 - A core end that points at a pin that does not exist is skipped silently, and the calculation still succeeds. <sub>`a_core_with_an_unresolvable_end_is_ignored`</sub>
 - Cores that land on a port pin are not calculated, and one warning is given for the cable however many such cores it has. <sub>`a_core_on_a_port_pin_is_a_warning`</sub>
 - A core that lands on an ordinary pin of a block is calculated like any other pin. <sub>`a_core_on_a_block_pin_is_calculated`</sub>
@@ -2550,6 +2560,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A load with neither a current attribute nor a current in the value is told how to enter one. <sub>`a_load_without_any_current_is_told_how_to_enter_it`</sub>
 - A lamp fed through a terminal jumper is connected to the supply and carries current. <sub>`a_lamp_behind_a_terminal_jumper_is_fed`</sub>
 - A lamp fed only through a run cable is connected to the supply and carries current. <sub>`a_lamp_behind_a_run_cable_is_fed`</sub>
+- A core with its own size is checked against that size, not against the size of the cable. <sub>`a_thin_core_is_checked_by_its_own_size`</sub>
 - A cable core above the allowable current of its size is an error that names the cable and the core. <sub>`an_overloaded_cable_core_is_an_error`</sub>
 - A cable core outside the allowable current table, or without a size, is reported as not judged. <sub>`a_cable_core_without_a_usable_size_is_unchecked`</sub>
 - The voltage drop includes the resistance of a run cable that has a length. <sub>`a_long_run_cable_causes_a_voltage_drop`</sub>
@@ -3465,6 +3476,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A block whose only pins have no numbers is keyed by pin name everywhere: place_symbol and get_pins return the name as the key and skip spacer and caption rows, connect_pins wires by name, verification finds no unconnected pin, and the netlist lists the pins by name. <sub>`a_block_of_unnumbered_pins_is_keyed_by_name_in_every_pin_tool`</sub>
 - The place_symbol description tells the agent about unnumbered pins, spacer and caption rows and block_pin_text. <sub>`place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size`</sub>
 - place_symbol returns the reference that the application gave to a part placed without one. <sub>`place_symbol_returns_the_given_reference`</sub>
+- connect_cable with a part number that has a core table in the parts database gives the cable that table's colours in the same edit. <sub>`connect_cable_takes_the_core_table_of_the_part`</sub>
 
 ### Frame templates (REST)
 
@@ -4335,10 +4347,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - labels a cable with designator, part, cores times gauge and length, skipping empty items <sub>`多芯ケーブル`</sub>
 - draws the shield as an ellipse around the definition line, a little longer than it <sub>`多芯ケーブル`</sub>
 - numbers a new cable after the W numbers of the cables and harnesses on the sheet <sub>`多芯ケーブル`</sub>
+- skips the W numbers of cables on other sheets <sub>`多芯ケーブル`</sub>
 - turns a drag into an add_cable command with no core count, and a mere click into nothing <sub>`多芯ケーブル`</sub>
 - is picked by clicking near its definition line <sub>`多芯ケーブル`</sub>
 - recognises both cable kinds and lists the points of the run <sub>`多芯ケーブル`</sub>
 - names a pin end by designator and pin, and a breakout wire end as null <sub>`多芯ケーブル`</sub>
+- finds the part of a core end on another sheet <sub>`多芯ケーブル`</sub>
 - names the terminal of a relay contact as the core end <sub>`多芯ケーブル`</sub>
 - marks a run with a slash through the middle of its longest segment, like the printed sheet <sub>`多芯ケーブル`</sub>
 - draws a bar across the landed pins and a fan to each breakout wire <sub>`多芯ケーブル`</sub>
@@ -5339,6 +5353,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reads a plain list of findings and a wrapped list <sub>`check result shapes`</sub>
 - treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
 - treats an unreadable result as no findings <sub>`check result shapes`</sub>
+
+### cableCores
+
+- lists the cores with where each used one goes <sub>`cable core selection`</sub>
+- takes the choices from the core table <sub>`cable core selection`</sub>
+- renames the core row of the wire <sub>`cable core selection`</sub>
+- does not count the drain core as a used core <sub>`cable core selection`</sub>
+- does not list cores used by the other drawings as spare <sub>`cable core selection`</sub>
+- names the spare cores by the core table <sub>`cable core selection`</sub>
+- sets the core table of a new part in the same edit <sub>`applying a cable edit`</sub>
+- only changes the part number of a part without a core table <sub>`applying a cable edit`</sub>
 
 ### chatDelete
 

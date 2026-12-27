@@ -6,6 +6,8 @@ import { useI18n } from "vue-i18n";
 import { ipc, type ConnectionInfo, type ProposedEnd } from "../ipc";
 import { useConnectionsStore } from "../stores/connections";
 import { useDocumentStore } from "../stores/document";
+import { coreChoices } from "./cableCores";
+import CoreSelect from "./CoreSelect.vue";
 
 const props = defineProps<{ sheetId: string; wireId: string }>();
 const store = useDocumentStore();
@@ -21,6 +23,7 @@ watch(
     const current = ++request;
     const listing = await ipc.getConnections().catch(() => null);
     if (current !== request) return;
+    all.value = listing?.connections ?? [];
     found.value = (listing?.connections ?? []).filter(
       (c) => (c.conductor === "wire" || c.conductor === "core") && c.wires.some(([s, w]) => s === props.sheetId && w === props.wireId),
     );
@@ -31,6 +34,9 @@ watch(
 /** 配線が1つの接続だけを含むときの、その接続。 */
 const only = computed(() => (found.value.length === 1 ? found.value[0] : null));
 const core = computed(() => only.value?.cores[0]?.split("/") ?? null);
+const all = ref<ConnectionInfo[]>([]);
+/** 芯を選び直せるときの選択肢。 */
+const selection = computed(() => coreChoices(store.project, props.sheetId, props.wireId, all.value));
 const end = (e: ProposedEnd | null) => t(`connections.kinds.${e?.treatment.kind ?? "none"}`);
 </script>
 
@@ -61,7 +67,8 @@ const end = (e: ProposedEnd | null) => t(`connections.kinds.${e?.treatment.kind 
         </div>
         <div class="prow">
           <span class="plabel">{{ t("connections.core") }}</span>
-          <span class="pvalue mono">{{ core.slice(1).join("/") }}</span>
+          <CoreSelect v-if="selection" :selection="selection" />
+          <span v-else class="pvalue mono">{{ core.slice(1).join("/") }}</span>
         </div>
       </template>
     </template>

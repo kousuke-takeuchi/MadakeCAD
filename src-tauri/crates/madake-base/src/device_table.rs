@@ -56,7 +56,8 @@ fn only(by_tag: &BTreeMap<String, Vec<DeviceId>>, tag: &str) -> Option<DeviceId>
 
 fn tags(project: &Project) -> BTreeMap<String, Vec<DeviceId>> {
     let mut by_tag: BTreeMap<String, Vec<DeviceId>> = BTreeMap::new();
-    for device in project.devices.values() {
+    // ケーブルは部品のシンボルも盤の外形も持たないので、同じ参照記号の部品を探すときの候補にしない
+    for device in project.devices.values().filter(|d| d.kind != DeviceKind::Cable) {
         by_tag.entry(device.tag.product.clone()).or_default().push(device.id);
     }
     by_tag
@@ -906,6 +907,7 @@ pub fn normalize(project: &mut Project) {
     crate::strip::fill_views(project);
     normalize_links(project);
     crate::strip::adopt(project, false);
+    crate::cable_device::normalize(project);
 }
 
 fn normalize_links(project: &mut Project) {

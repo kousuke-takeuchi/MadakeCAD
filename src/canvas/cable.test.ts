@@ -1,3 +1,4 @@
+import type { Device } from "../ipc";
 // 多芯ケーブル (M4 §5) の作図領域側の仕様テスト。芯線割当そのものはRust側のテストが正。
 import { describe, expect, it } from "vitest";
 import type { Cable, CableCore, CoreEnd, Entity, Sheet, SymbolDef } from "../ipc";
@@ -7,6 +8,7 @@ import {
   cableLabel,
   cablePoints,
   coreEndPin,
+  coreEndSheet,
   isCable,
   nextCableReference,
   pinEndPosition,
@@ -77,6 +79,12 @@ describe("多芯ケーブル", () => {
     expect(nextCableReference(sheet())).toBe("W1");
   });
 
+  // ja: ほかのシートのケーブルで使っているW番号は、次の参照記号に使わない
+  it("skips the W numbers of cables on other sheets", () => {
+    const cable = { id: "d", tag: { product: "W7" }, kind: "cable" } as unknown as Device;
+    expect(nextCableReference(sheet(), { d: cable })).toBe("W8");
+  });
+
   // ja: 定義線のドラッグは、芯数0 (横切った本数にする) のadd_cableコマンドになり、クリックしただけでは何も作らない
   it("turns a drag into an add_cable command with no core count, and a mere click into nothing", () => {
     const command = cableAddCommand(sheet(), { x: 0, y: 0 }, { x: 10, y: 20 });
@@ -108,6 +116,21 @@ describe("多芯ケーブル", () => {
     expect(coreEndPin(s, { kind: "pin", part: "usb", pin: "2" })).toBe("USB1.2");
     expect(coreEndPin(s, { kind: "pin", part: "gone", pin: "1" })).toBe("?.1");
     expect(coreEndPin(s, { kind: "wire", wire: "w1" })).toBeNull();
+  });
+
+  // ja: 芯の行き先の部品がほかのシートにあるときは、そのシートの部品の参照記号で表示する (配置比較用の複製は探さない)
+  it("finds the part of a core end on another sheet", () => {
+    const symbol = (id: string, reference: string) =>
+      ({ kind: "symbol", id, symbol_id: "lamp", at: { x: 0, y: 0 }, rotation: 0, mirror: false, reference, value: "", attrs: {} });
+    const here = sheet({});
+    const far = sheet({ l: symbol("l", "L1") } as unknown as Sheet["entities"]);
+    const copy = { ...sheet({ v: symbol("v", "L2") } as unknown as Sheet["entities"]), variant_of: "s" };
+    const project = { sheets: [here, copy, far] } as unknown as Parameters<typeof coreEndSheet>[0];
+    const text = (part: string) => {
+      const end = { kind: "pin" as const, part, pin: "1" };
+      return coreEndPin(coreEndSheet(project, here, end), end);
+    };
+    expect([text("l"), text("v")]).toEqual(["L1.1", "?.1"]);
   });
 
   // ja: 芯の行き先がリレーの接点なら、ピン番号ではなく端子番号で表示する

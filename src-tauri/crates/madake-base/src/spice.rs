@@ -489,6 +489,8 @@ fn missing_pin_message(s: &SymbolInstance, def: &SymbolDef) -> Option<String> {
 pub(crate) struct CoreRun {
     pub(crate) cable: EntityId,
     pub(crate) core: String,
+    /// 芯の太さ (芯ごとの太さがなければケーブルの線径)。
+    pub(crate) sq: f64,
     ohms: f64,
     pub(crate) a: Point,
     pub(crate) b: Point,
@@ -512,8 +514,8 @@ pub(crate) fn cable_cores(
         if !c.is_run() {
             continue;
         }
-        let ohms = match c.length_m {
-            Some(l) if l > 0.0 && c.sq > 0.0 => COPPER_RESISTIVITY * l / c.sq,
+        let ohms = |sq: f64| match c.length_m {
+            Some(l) if l > 0.0 && sq > 0.0 => COPPER_RESISTIVITY * l / sq,
             _ => BRIDGE_OHMS,
         };
         let mut on_port = false;
@@ -537,7 +539,7 @@ pub(crate) fn cable_cores(
             // 両端を見てから判断する (片方がポートでも注意を出す)
             let (a, b) = (end_point(RunEnd::A), end_point(RunEnd::B));
             if let (Some(a), Some(b)) = (a, b) {
-                out.push(CoreRun { cable: c.id, core: core.core.clone(), ohms, a, b });
+                out.push(CoreRun { cable: c.id, core: core.core.clone(), sq: core.sq_in(c), ohms: ohms(core.sq_in(c)), a, b });
             }
         }
         if on_port {

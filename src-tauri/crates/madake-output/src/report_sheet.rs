@@ -1667,7 +1667,7 @@ mod cable_list_tests {
     fn the_cable_list_shows_ends_used_and_spare_cores() {
         let (mut engine, sheet_id, _) = three_wires();
         let mut c = cable(4, (50.0, 5.0), (50.0, 35.0));
-        c.shield = Some(CableShield { grounded: true });
+        c.shield = Some(CableShield { grounded: true, ..Default::default() });
         engine.execute(Command::AddCable { sheet_id, cable: c }).unwrap();
         let rows = cable_list_rows(engine.project());
         assert_eq!(

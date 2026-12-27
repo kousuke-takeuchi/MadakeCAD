@@ -1046,7 +1046,7 @@ export class EditorController {
       case "cable": {
         // 定義線を1回のadd_cableコマンドで置く (芯線割当はRust側が交差順に決める。undo一発)
         if (sheet) {
-          const command = cableAddCommand(sheet, this.dragStartWorld, this.rubberEnd);
+          const command = cableAddCommand(sheet, this.dragStartWorld, this.rubberEnd, this.store.project?.devices);
           if (command && command.type === "add_cable") {
             await this.store.execute(command);
             const after = this.store.activeSheet;

@@ -193,6 +193,13 @@ pub(crate) struct NetNames {
     marks: usize,
 }
 
+impl NetNames {
+    /// 端子1つに名前 `name` だけを付けたもの。
+    pub(crate) fn of_pin(name: String) -> Self {
+        Self { names: [name].into(), label_ids: BTreeSet::new(), places: 1, marks: 0 }
+    }
+}
+
 /// シート1枚ぶんのネットと、他のシートと結ぶための名前。
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SheetNetlist {
@@ -212,10 +219,10 @@ impl SheetNetlist {
     }
 }
 
-/// ジャンパの名前の先頭 (ラベル名に使えない制御文字)。
-const TIE_PREFIX: char = '\u{1}';
+/// ジャンパと、シートをまたぐ芯 ([`crate::cable_cross`]) の名前の先頭 (ラベル名に使えない制御文字)。
+pub(crate) const TIE_PREFIX: char = '\u{1}';
 
-/// [`NetNames::names`]の名前がジャンパのものか。
+/// [`NetNames::names`]の名前がジャンパか、シートをまたぐ芯のものか (ラベルではないか)。
 pub(crate) fn is_tie(name: &str) -> bool {
     name.starts_with(TIE_PREFIX)
 }
@@ -329,10 +336,14 @@ pub(crate) fn extract_netlist_project_with(
     project: &Project,
     defs_for: impl Fn(&Sheet) -> Vec<SymbolDef>,
 ) -> ProjectNetlist {
-    let (ids, sheets): (Vec<_>, Vec<_>) = project
-        .real_sheets_numbered()
-        .map(|(sheet_no, sheet)| ((sheet.id, sheet_no), sheet_netlist(sheet, &defs_for(sheet), true)))
-        .unzip();
+    let drawn: Vec<(usize, &Sheet, Vec<SymbolDef>)> =
+        project.real_sheets_numbered().map(|(sheet_no, sheet)| (sheet_no, sheet, defs_for(sheet))).collect();
+    let ids: Vec<_> = drawn.iter().map(|(sheet_no, sheet, _)| (sheet.id, *sheet_no)).collect();
+    let mut sheets: Vec<SheetNetlist> = drawn.iter().map(|(_, sheet, defs)| sheet_netlist(sheet, defs, true)).collect();
+    let cross = crate::cable_cross::CrossCores::collect(drawn.iter().map(|d| d.1));
+    for ((_, sheet, defs), list) in drawn.iter().zip(&mut sheets) {
+        cross.link(sheet, defs, list);
+    }
     let sites_by_name = crate::xref::label_sites(project);
     let placed = crate::xref::label_points(project);
     let nets = join_sheets(&sheets.iter().collect::<Vec<_>>())
@@ -864,6 +875,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         }
     };
 
+    // ほかのシートの部品へ行く芯 (芯の番号, 結ぶための名前)
+    let mut cross: Vec<(usize, String)> = Vec::new();
+
     // 芯 ⇔ 行き先 (割当てだけで結ぶ。区間の線はどの位置判定にも出てこない)
     for (k, (c, core)) in cores.iter().enumerate() {
         let me = slots.count + k;
@@ -881,7 +895,12 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                 },
                 // 同じ番号の接続点は内部短絡済みなので、最初の1つを見れば足りる (index は描画用)
                 CoreEnd::Pin { part, pin, contact, .. } => match pins.iter().position(|n| n.entity_id == *part && n.no == *pin) {
-                    None => None,
+                    None => {
+                        if !sheet.entities.contains_key(part) {
+                            cross.push((k, crate::cable_cross::cross_name(*part, pin, contact.as_deref(), core.core.trim())));
+                        }
+                        None
+                    }
                     Some(p) => {
                         let node = &pins[p];
                         let r = roots[pi + p];
@@ -1034,6 +1053,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                 }
             }
         }
+    }
+    for (k, name) in cross {
+        groups.entry(sd.find(slots.count + k)).or_default().ties.insert(name);
     }
     for (p, name) in &ties {
         for (s, _) in pin_slots(*p) {
@@ -1989,6 +2011,7 @@ mod tests {
         put(&mut sheet, Entity::Cable(Cable {
             id: Uuid::new_v4(), reference: "W1".into(), part_no: String::new(), core_count: 4, sq: 0.0,
             points: Vec::new(), cores, shield: None, length_m: None, run: vec![a, b],
+            device: None,
         }));
         let nets = extract_netlist(&sheet, &crate::symbol::sheet_symbol_defs(&sheet));
         assert_eq!(nets.len(), 4);
@@ -2051,6 +2074,7 @@ mod tests {
         put(&mut sheet, Entity::Cable(Cable {
             id: Uuid::new_v4(), reference: "W1".into(), part_no: String::new(), core_count: 2, sq: 0.0,
             points: Vec::new(), cores, shield: None, length_m: None, run: vec![Point::new(130.0, 120.0), Point::new(170.0, 120.0)],
+            device: None,
         }));
         let nets = extract_netlist(&sheet, &crate::symbol::sheet_symbol_defs(&sheet));
         let names: Vec<&str> = nets.iter().map(|n| n.name.as_str()).collect();

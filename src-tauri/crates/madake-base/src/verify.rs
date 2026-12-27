@@ -9,6 +9,7 @@ use crate::contact_short::{connected, split_shorts, Closes, Contact, Edge};
 pub use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
+use crate::cable_cross::CrossCores;
 use crate::netlist::{on_wire, pin_positions, same_point as near, sheet_netlist, Net, SheetNetlist};
 use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
 use crate::relay_xref::{relay_role, RelayRole};
@@ -83,6 +84,9 @@ pub struct CheckCounts {
 /// シート1枚で行う図面の検査の種類 (指摘コード)。
 const SHEET_CHECKS: &[&str] = &[
     "potential.conflict",
+    "erc.cable_core_duplicate",
+    "erc.cable_core_free",
+    "erc.cable_core_unknown",
     "erc.cable_core_overflow",
     "erc.cable_core_unassigned",
     "erc.cable_cores_shorted",
@@ -160,8 +164,18 @@ pub fn verify_sheet_report(sheet: &Sheet, symbols: &[SymbolDef]) -> VerifyReport
     report_with(sheet, symbols, crate::ngspice::find_ngspice().as_deref())
 }
 
+/// [`verify_sheet_report`] の、ほかのシートのケーブルの芯が届くピンを接続済みとする版。
+pub(crate) fn sheet_report_in(project: &crate::model::Project, sheet: &Sheet) -> VerifyReport {
+    let cross = if sheet.is_variant() { CrossCores::default() } else { CrossCores::collect(project.real_sheets()) };
+    report_linked(sheet, &crate::symbol::sheet_symbol_defs(sheet), &cross, crate::ngspice::find_ngspice().as_deref())
+}
+
 /// ngspiceの実行ファイルを指定して検証する (None は未検出)。
 fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>) -> VerifyReport {
+    report_linked(sheet, symbols, &CrossCores::default(), exe)
+}
+
+fn report_linked(sheet: &Sheet, symbols: &[SymbolDef], cross: &CrossCores, exe: Option<&std::path::Path>) -> VerifyReport {
     if sheet.is_panel() {
         return VerifyReport {
             diagnostics: Vec::new(),
@@ -174,7 +188,9 @@ fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Pat
             partial: false,
         };
     }
-    report_scoped(sheet, symbols, &sheet_netlist(sheet, symbols, true), exe, Scope::Sheet)
+    let mut netlist = sheet_netlist(sheet, symbols, true);
+    cross.link(sheet, symbols, &mut netlist);
+    report_scoped(sheet, symbols, &netlist, exe, Scope::Sheet)
 }
 
 /// 検証する範囲。
@@ -263,7 +279,11 @@ fn report_scoped(
     let electrical = found.into_iter().map(|f| f.diagnostic);
     let mut diagnostics = match scope {
         Scope::Sheet => {
-            let mut all = erc(sheet, symbols, netlist, &connected_pins(nets));
+            let mut connected = connected_pins(nets);
+            // ほかのシートのケーブルの芯だけがつながるピン
+            let reached = netlist.loose.iter().filter(|(_, names)| names.names.iter().any(|n| crate::cable_cross::is_cross(n)));
+            connected.extend(reached.flat_map(|(net, _)| net.pins.iter().map(|p| (p.entity_id, p.pin.as_str()))));
+            let mut all = erc(sheet, symbols, netlist, &connected);
             all.extend(electrical);
             // 多芯ケーブルの芯数超過 (M4 §5)
             all.extend(crate::cable::check_cables(sheet));
@@ -563,8 +583,13 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     let resolved: Vec<std::borrow::Cow<Sheet>> =
         project.sheets.iter().map(|s| crate::electrical::resolved_sheet(project, s)).collect();
     // 盤レイアウトと整えバリアントを除く、回路図シートのネットリスト (電気検証でも使う)
-    let schematic: Vec<SheetNets> =
+    let mut schematic: Vec<SheetNets> =
         resolved.iter().map(|s| &**s).filter(|s| !s.is_panel() && !s.is_variant()).map(SheetNets::new).collect();
+    let cross = CrossCores::collect(schematic.iter().map(|s| s.sheet));
+    for s in &mut schematic {
+        cross.link(s.sheet, &s.defs, &mut s.netlist);
+    }
+    let cables = crate::cable_check::CableIndex::new(project);
     let joined = joined_nets(&schematic);
     let connected = connected_pins(&joined);
     let mut own_nets = schematic.iter();
@@ -572,6 +597,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
         let found = if sheet.is_variant() {
             // 計算についての通知は、プロジェクト全体の分だけを出す
             let mut found = report_with(sheet, &crate::symbol::sheet_symbol_defs(sheet), exe).diagnostics;
+            crate::cable::recheck_cables(&cables, sheet, &mut found);
             found.retain(|d| {
                 // すべて閉じた状態で計算した警告は残し、分けて計算した通知は出さない
                 let split_note = d.code == EXCLUSIVE_CONTACTS && d.severity == Severity::Info;
@@ -581,7 +607,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
         } else {
             let own = own_nets.next().expect("回路図シートごとに1つある");
             let mut found = erc(sheet, &own.defs, &own.netlist, &connected);
-            found.extend(crate::cable::check_cables(sheet));
+            found.extend(crate::cable::check_cables_with(&cables, sheet));
             found.extend(crate::port::check_ports(sheet));
             found
         };
@@ -2008,23 +2034,23 @@ fn electrical(
         for el in &sim.deck.cable_elements {
             let Some(Entity::Cable(c)) = sheet.entities.get(&el.entity_id) else { continue };
             let crate::spice::ElementKind::CableCore(core) = &el.kind else { continue };
-            let amps = sim.amps(el);
+            let (amps, sq) = (sim.amps(el), c.core_sq(core));
             if amps <= 1e-6 {
                 continue;
             }
             let head = format!("ケーブル {} の芯 {core}", c.reference);
-            let (severity, code, message) = if c.sq <= 0.0 {
+            let (severity, code, message) = if sq <= 0.0 {
                 let message = format!("{head}: 太さ (sq) が未入力のため、許容電流と電圧降下は判定していません");
                 (Severity::Info, "elec.wire_unchecked", message)
             } else {
-                match ampacity(c.sq).map(|a| a * sheet.electrical.reduction_factor) {
+                match ampacity(sq).map(|a| a * sheet.electrical.reduction_factor) {
                     Some(cap) if amps > cap + 1e-9 => (
                         Severity::Error,
                         "elec.wire_ampacity",
-                        format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", c.sq),
+                        format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", sq),
                     ),
                     Some(_) => continue,
-                    None => (Severity::Info, "elec.wire_unchecked", format!("{head}: {}", unchecked_message(c.sq, amps))),
+                    None => (Severity::Info, "elec.wire_unchecked", format!("{head}: {}", unchecked_message(sq, amps))),
                 }
             };
             let mut finding = rated(severity, code, message, vec![c.id], amps);
@@ -6061,6 +6087,22 @@ mod tests {
             assert!(with_code(&r, LOAD_NOT_ENERGIZED).is_empty(), "{:?}", r.diagnostics);
             assert!(with_code(&r, VOLTAGE_DROP_NO_SUPPLY).is_empty(), "{:?}", r.diagnostics);
         }
+    }
+
+    /// A core with its own size is checked against that size, not against the size of the cable.
+    /// 太さを個別に指定した芯の許容電流は、ケーブルの線径ではなく、その芯の太さで判定します。
+    #[test]
+    fn a_thin_core_is_checked_by_its_own_size() {
+        let Some(exe) = solver() else { return };
+        let amps = ampacity(0.3).unwrap() + 0.5;
+        assert!(amps < ampacity(0.75).unwrap(), "ケーブルの線径なら合格する電流");
+        let (mut sheet, id) = cabled(0.75, None, &amps.to_string());
+        let Some(Entity::Cable(c)) = sheet.entities.get_mut(&id) else { unreachable!() };
+        c.cores[0].sq = Some(0.3);
+        let r = report(&sheet, Some(&exe));
+        let found = with_code(&r, "elec.wire_ampacity");
+        assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+        assert!(found[0].message.contains("0.3sq"), "{}", found[0].message);
     }
 
     /// A cable core above the allowable current of its size is an error that names the cable and the core.

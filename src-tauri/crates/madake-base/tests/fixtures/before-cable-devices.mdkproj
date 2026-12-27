@@ -1,0 +1,251 @@
+{
+ "format_version": 42,
+ "name": "sample",
+ "sheets": [
+  {
+   "id": "00000000-0000-0000-0000-000000000001",
+   "name": "1",
+   "size": "A3",
+   "orientation": "Landscape",
+   "zone_cols": 4,
+   "zone_rows": 6,
+   "title_block": {},
+   "revisions": [],
+   "entities": {
+    "00000000-0000-0000-0000-000000000011": {
+     "kind": "symbol",
+     "id": "00000000-0000-0000-0000-000000000011",
+     "symbol_id": "terminal_block_4p",
+     "at": {
+      "x": 100.0,
+      "y": 60.0
+     },
+     "rotation": 0,
+     "reference": "TB1",
+     "value": "",
+     "attrs": {}
+    },
+    "00000000-0000-0000-0000-000000000012": {
+     "kind": "symbol",
+     "id": "00000000-0000-0000-0000-000000000012",
+     "symbol_id": "terminal_block_4p",
+     "at": {
+      "x": 200.0,
+      "y": 60.0
+     },
+     "rotation": 0,
+     "reference": "TB2",
+     "value": "",
+     "attrs": {}
+    },
+    "00000000-0000-0000-0000-000000000021": {
+     "kind": "cable",
+     "id": "00000000-0000-0000-0000-000000000021",
+     "reference": "W1",
+     "part_no": "SAMPLE-CBL",
+     "core_count": 4,
+     "sq": 0.75,
+     "points": [
+      {
+       "x": 150.0,
+       "y": 40.0
+      },
+      {
+       "x": 150.0,
+       "y": 80.0
+      }
+     ],
+     "cores": [
+      {
+       "core": "1",
+       "color": "black",
+       "wire": null
+      },
+      {
+       "core": "2",
+       "color": "white",
+       "wire": null
+      }
+     ],
+     "shield": null,
+     "length_m": 5.0
+    },
+    "00000000-0000-0000-0000-000000000022": {
+     "kind": "run_cable",
+     "id": "00000000-0000-0000-0000-000000000022",
+     "reference": "W2",
+     "part_no": "SAMPLE-CBL",
+     "core_count": 2,
+     "sq": 0.75,
+     "points": [],
+     "cores": [
+      {
+       "core": "1",
+       "color": "black",
+       "wire": null,
+       "end_a": {
+        "kind": "pin",
+        "part": "00000000-0000-0000-0000-000000000011",
+        "pin": "1"
+       },
+       "end_b": {
+        "kind": "pin",
+        "part": "00000000-0000-0000-0000-000000000012",
+        "pin": "1"
+       }
+      },
+      {
+       "core": "2",
+       "color": "white",
+       "wire": null,
+       "end_a": {
+        "kind": "pin",
+        "part": "00000000-0000-0000-0000-000000000011",
+        "pin": "2"
+       },
+       "end_b": {
+        "kind": "pin",
+        "part": "00000000-0000-0000-0000-000000000012",
+        "pin": "2"
+       }
+      }
+     ],
+     "shield": {
+      "grounded": true
+     },
+     "length_m": 2.5,
+     "run": [
+      {
+       "x": 107.5,
+       "y": 60.0
+      },
+      {
+       "x": 192.5,
+       "y": 60.0
+      }
+     ]
+    },
+    "00000000-0000-0000-0000-000000000024": {
+     "kind": "cable",
+     "id": "00000000-0000-0000-0000-000000000024",
+     "reference": "W3",
+     "part_no": "SAMPLE-CBL",
+     "core_count": 4,
+     "sq": 0.75,
+     "points": [
+      {
+       "x": 150.0,
+       "y": 40.0
+      },
+      {
+       "x": 150.0,
+       "y": 80.0
+      }
+     ],
+     "cores": [
+      {
+       "core": "1",
+       "color": "red",
+       "wire": null
+      }
+     ],
+     "shield": null,
+     "length_m": null
+    },
+    "00000000-0000-0000-0000-000000000026": {
+     "kind": "cable",
+     "id": "00000000-0000-0000-0000-000000000026",
+     "reference": "",
+     "part_no": "SAMPLE-CBL",
+     "core_count": 4,
+     "sq": 0.75,
+     "points": [
+      {
+       "x": 150.0,
+       "y": 40.0
+      },
+      {
+       "x": 150.0,
+       "y": 80.0
+      }
+     ],
+     "cores": [
+      {
+       "core": "1",
+       "color": "red",
+       "wire": null
+      }
+     ],
+     "shield": null,
+     "length_m": null
+    }
+   }
+  },
+  {
+   "id": "00000000-0000-0000-0000-000000000002",
+   "name": "2",
+   "size": "A3",
+   "orientation": "Landscape",
+   "zone_cols": 4,
+   "zone_rows": 6,
+   "title_block": {},
+   "revisions": [],
+   "entities": {
+    "00000000-0000-0000-0000-000000000023": {
+     "kind": "cable",
+     "id": "00000000-0000-0000-0000-000000000023",
+     "reference": "W1",
+     "part_no": "SAMPLE-CBL",
+     "core_count": 4,
+     "sq": 0.75,
+     "points": [
+      {
+       "x": 150.0,
+       "y": 40.0
+      },
+      {
+       "x": 150.0,
+       "y": 80.0
+      }
+     ],
+     "cores": [
+      {
+       "core": "3",
+       "color": "red",
+       "wire": null
+      }
+     ],
+     "shield": null,
+     "length_m": 5.0
+    },
+    "00000000-0000-0000-0000-000000000025": {
+     "kind": "cable",
+     "id": "00000000-0000-0000-0000-000000000025",
+     "reference": "W3",
+     "part_no": "SAMPLE-CBL",
+     "core_count": 4,
+     "sq": 0.75,
+     "points": [
+      {
+       "x": 150.0,
+       "y": 40.0
+      },
+      {
+       "x": 150.0,
+       "y": 80.0
+      }
+     ],
+     "cores": [
+      {
+       "core": "1",
+       "color": "red",
+       "wire": null
+      }
+     ],
+     "shield": null,
+     "length_m": null
+    }
+   }
+  }
+ ]
+}

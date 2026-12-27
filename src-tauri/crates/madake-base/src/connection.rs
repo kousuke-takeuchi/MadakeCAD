@@ -544,6 +544,8 @@ struct Builder<'a> {
     ties: BTreeMap<String, Vec<usize>>,
     /// 接地・電源の印がある節と、その名前。
     marks: BTreeSet<(usize, String)>,
+    /// ほかのシートの部品へ行く芯。全シートを読んだ後でつなぐ。
+    remote: Vec<RemoteCore<'a>>,
     instances: HashMap<(EntityId, String), Vec<(usize, Point)>>,
     /// ポートの接点ごとの節。
     contact_nodes: HashMap<(EntityId, EndKey), usize>,
@@ -569,7 +571,38 @@ fn direction(from: &Point, to: &Point) -> Option<(f64, f64)> {
     (len > CONNECT_EPS).then(|| (dx / len, dy / len))
 }
 
+/// ほかのシートの部品へ行く端のある芯。
+struct RemoteCore<'a> {
+    core: usize,
+    sheet: usize,
+    name: &'a str,
+    /// このシートで決まった端の節。
+    ends: Vec<usize>,
+    /// ほかのシートの端: (部品, ピン, 何番目の接続点, 接点)。
+    far: Vec<(EntityId, &'a str, Option<u32>, Option<&'a str>)>,
+}
+
 impl<'a> Builder<'a> {
+    fn link_remote(&mut self) {
+        for pending in std::mem::take(&mut self.remote) {
+            let mut ends = pending.ends;
+            for (part, pin, index, contact) in pending.far {
+                let found = self.instances.get(&(part, pin.to_string())).and_then(|list| {
+                    list.get(index.unwrap_or(1).saturating_sub(1) as usize).or_else(|| list.first())
+                });
+                if let Some(&(t, _)) = found {
+                    let node = self.core_pin(t, contact, pending.name);
+                    ends.push(node);
+                }
+            }
+            while ends.len() < 2 {
+                let n = self.node(pending.sheet, Point::new(0.0, 0.0));
+                ends.push(n);
+            }
+            self.link(ends[0], ends[1], Cond::Core(pending.core));
+        }
+    }
+
     fn node(&mut self, sheet: usize, pos: Point) -> usize {
         self.nodes.push(Node { sheet, pos, terminal: None });
         self.nodes.len() - 1
@@ -759,7 +792,7 @@ impl<'a> Builder<'a> {
             for core in &cable.cores {
                 for end in RunEnd::BOTH {
                     if let Some(CoreEnd::Wire { wire }) = core.end(end) {
-                        borrowed.entry(*wire).or_insert((core.color.as_str(), cable.sq, cable.part_no.trim()));
+                        borrowed.entry(*wire).or_insert((core.color.as_str(), core.sq_in(cable), cable.part_no.trim()));
                     }
                 }
             }
@@ -852,8 +885,13 @@ impl<'a> Builder<'a> {
                 let core = self.cores.len();
                 self.cores.push((si, cable, k));
                 let mut ends = Vec::new();
+                let mut far = Vec::new();
                 for end in RunEnd::BOTH {
                     let node = match c.end(end) {
+                        Some(CoreEnd::Pin { part, pin, index, contact }) if !sheet.entities.contains_key(part) => {
+                            far.push((*part, pin.as_str(), *index, contact.as_deref()));
+                            None
+                        }
                         Some(CoreEnd::Pin { part, pin, index, contact }) => {
                             let at = pin_points
                                 .get(&(*part, pin.clone()))
@@ -868,6 +906,10 @@ impl<'a> Builder<'a> {
                         None => None,
                     };
                     ends.extend(node);
+                }
+                if !far.is_empty() {
+                    self.remote.push(RemoteCore { core, sheet: si, name: &c.core, ends, far });
+                    continue;
                 }
                 // 行き先の無い端は、宙に浮いた節にする
                 while ends.len() < 2 {
@@ -1376,7 +1418,7 @@ impl Builder<'_> {
         for c in cores_of(spec) {
             let (_, cable, k) = self.cores[c];
             text(&cable.cores[k].color).into_iter().for_each(|c| add_color(&mut out.colors, c));
-            add_sq(&mut out.sqs, cable.sq);
+            add_sq(&mut out.sqs, cable.cores[k].sq_in(cable));
             text(&cable.part_no).into_iter().for_each(|p| push_unique(&mut out.part_nos, p));
         }
         let from_core = (!out.colors.is_empty(), !out.sqs.is_empty(), !out.part_nos.is_empty());
@@ -1765,6 +1807,7 @@ pub(crate) fn table_of<'a>(
         jumpers: Vec::new(),
         ties: BTreeMap::new(),
         marks: BTreeSet::new(),
+        remote: Vec::new(),
         instances: HashMap::new(),
         contact_nodes: HashMap::new(),
         mates: BTreeMap::new(),
@@ -1773,6 +1816,7 @@ pub(crate) fn table_of<'a>(
         let defs = defs_for(sheets[si]);
         b.sheet(si, &defs);
     }
+    b.link_remote();
     b.tie_jumpers();
     b.dotted_names();
     b.finish()

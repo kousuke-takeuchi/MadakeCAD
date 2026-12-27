@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6476仕様項目**。
+全6領域・**6495仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -58,6 +58,8 @@
 - 並列の2本の電線は判定せず、電流を2倍にも半分にもしません。 <sub>`parallel_wires_are_not_judged`</sub>
 - 電源、正転・逆転の接触器、負荷のある48枚のプロジェクトの計算時間を表示します (手動で実行する計測用です)。 <sub>`the_time_to_calculate_48_sheets_is_printed`</sub>
 - 直流と交流のある図面で、交流の回路にある定格のないヒューズの指摘は1件だけです。 <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
+- ケーブルの芯は、1本ずつその芯の太さの許容電流と比べ、ケーブルと芯の名前を示して指摘します。 <sub>`each_core_is_compared_by_its_own_size`</sub>
+- ケーブルの電圧降下は、芯ごとの太さで計算します。 <sub>`the_drop_uses_the_size_of_each_core`</sub>
 
 ### autosave
 
@@ -202,6 +204,12 @@
 - ケーブルの記号は数の順に並ぶので、ケーブル一覧でも部品表でも W2 が W10 より先になる。 <sub>`cable_references_are_listed_in_numeric_order`</sub>
 - 端子台の渡りだけでつながる2つの端子に芯が1本ずつ着いていても、短絡とは報告されない。 <sub>`cores_joined_only_by_a_terminal_jumper_are_not_a_short`</sub>
 - 端子台に渡りがあっても、配線で直結された2本の芯は短絡として報告される。 <sub>`cores_joined_by_a_wire_are_a_short_even_with_a_jumper`</sub>
+
+### cable_cross
+
+- 2枚のシートのUSBポートをつなぐ芯は、指定した接点か、芯の名前と同じ接点どうしをつなぎます。 <sub>`port_contacts_join_one_by_one_across_sheets`</sub>
+- ほかのシートのポートで接点が決まらない芯は、理由を付けて指摘し、何ともつなぎません。 <sub>`an_undecided_contact_on_another_sheet_is_reported`</sub>
+- 線番では、芯の両側のポートをそれぞれ1本の導体として扱います。 <sub>`numbering_joins_whole_ports`</sub>
 
 ### cable_run
 
@@ -1706,6 +1714,8 @@
 - 端子台の渡りだけでつながった2つの端子を通って、その先のランプに電流が流れます。 <sub>`a_terminal_jumper_carries_current`</sub>
 - 区間ケーブルの芯だけでつながったランプは点灯し、電源の電圧がそのまま届きます。 <sub>`a_run_cable_core_feeds_a_lamp`</sub>
 - 長さと太さのあるケーブルは、銅の抵抗の分だけ電圧が下がります (0.75sq で 100 m、2A なら約 4.67V)。 <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
+- ケーブルの線径より細い芯の電圧降下は、その芯の太さで計算します。 <sub>`a_thin_core_drops_voltage_by_its_own_size`</sub>
+- 芯の許容電流は、ケーブルの線径ではなく、その芯の太さで判定します。 <sub>`a_thin_core_is_judged_by_its_own_size`</sub>
 - 存在しないピンを指す芯の端は、何も言わずに飛ばし、計算はそのまま成功します。 <sub>`a_core_with_an_unresolvable_end_is_ignored`</sub>
 - ポートのピンに着く芯は計算せず、その芯が何本あっても注意はケーブルごとに1件だけ出します。 <sub>`a_core_on_a_port_pin_is_a_warning`</sub>
 - ブロックの普通のピンに着く芯は、ほかのピンと同じように計算します。 <sub>`a_core_on_a_block_pin_is_calculated`</sub>
@@ -2550,6 +2560,7 @@
 - 属性にも値にも電流がない負荷には、入力のしかたを知らせます。 <sub>`a_load_without_any_current_is_told_how_to_enter_it`</sub>
 - 端子台の渡りを通して給電するランプは、電源につながっていて電流が流れます。 <sub>`a_lamp_behind_a_terminal_jumper_is_fed`</sub>
 - 区間ケーブルだけで給電するランプは、電源につながっていて電流が流れます。 <sub>`a_lamp_behind_a_run_cable_is_fed`</sub>
+- 太さを個別に指定した芯の許容電流は、ケーブルの線径ではなく、その芯の太さで判定します。 <sub>`a_thin_core_is_checked_by_its_own_size`</sub>
 - 許容電流を超える電流が流れるケーブルの芯は、ケーブルと芯の名前を示してエラーにします。 <sub>`an_overloaded_cable_core_is_an_error`</sub>
 - 許容電流の表にない太さや太さが未入力のケーブルの芯は、判定していないことを知らせます。 <sub>`a_cable_core_without_a_usable_size_is_unchecked`</sub>
 - 長さを入力した区間ケーブルは、その抵抗の分も電圧降下に含めます。 <sub>`a_long_run_cable_causes_a_voltage_drop`</sub>
@@ -3465,6 +3476,7 @@
 - 番号のあるピンが無いブロックは、どこでもピン名が鍵になる: place_symbol と get_pins は名前を鍵として返し、すき間と見出しの行は返さず、connect_pins は名前で配線でき、検証は未接続ピンを出さず、ネットリストもピン名で並ぶ。 <sub>`a_block_of_unnumbered_pins_is_keyed_by_name_in_every_pin_tool`</sub>
 - place_symbol の説明には、番号なしのピン・すき間と見出しの行・block_pin_text が書かれている。 <sub>`place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size`</sub>
 - place_symbolは、参照記号を省いて置いた部品に付いた参照記号を返す。 <sub>`place_symbol_returns_the_given_reference`</sub>
+- 部品DBに芯の表がある型番で connect_cable を呼ぶと、同じ1回の編集で、ケーブルの芯が表の線色になる。 <sub>`connect_cable_takes_the_core_table_of_the_part`</sub>
 
 ### 図枠テンプレート (REST)
 
@@ -4335,10 +4347,12 @@
 - ケーブルの注記は参照記号・型番・芯数×線径・長さの順に並び、空の項は飛ばす (Rust側と同じ) <sub>`多芯ケーブル`</sub>
 - シールドの楕円は定義線の中点を中心に、定義線より少し長く囲む <sub>`多芯ケーブル`</sub>
 - 新しいケーブルの参照記号は、シート上のケーブルとハーネスのW番号の続きになる <sub>`多芯ケーブル`</sub>
+- ほかのシートのケーブルで使っているW番号は、次の参照記号に使わない <sub>`多芯ケーブル`</sub>
 - 定義線のドラッグは、芯数0 (横切った本数にする) のadd_cableコマンドになり、クリックしただけでは何も作らない <sub>`多芯ケーブル`</sub>
 - 定義線の近くをクリックするとケーブルを掴める <sub>`多芯ケーブル`</sub>
 - isCable は区間の有無にかかわらずケーブル (cable と run_cable) を見分け、cablePoints は定義線と区間の点を両方返す <sub>`多芯ケーブル`</sub>
 - 芯の行き先がピンなら「参照記号.ピン」(部品が消えていれば「?.ピン」)、分岐の配線ならnull <sub>`多芯ケーブル`</sub>
+- 芯の行き先の部品がほかのシートにあるときは、そのシートの部品の参照記号で表示する (配置比較用の複製は探さない) <sub>`多芯ケーブル`</sub>
 - 芯の行き先がリレーの接点なら、ピン番号ではなく端子番号で表示する <sub>`多芯ケーブル`</sub>
 - 区間ケーブルの印は区間のいちばん長い線分の中点を通る45度の斜線で、芯数の文字・注記・シールドの楕円もそこを基準にする (Rust側と同じ) <sub>`多芯ケーブル`</sub>
 - 部品に着く端は着いたピンの先を結ぶ棒、分岐の端は区間の端から各芯の配線の端への扇になる <sub>`多芯ケーブル`</sub>
@@ -5339,6 +5353,17 @@
 - チェック結果は、指摘の配列でも、配列を包んだ形でも読める <sub>`check result shapes`</sub>
 - 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
 - 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
+
+### cableCores
+
+- 選択肢はケーブルの芯で、使用中の芯には接続先が付き、選んだ配線の芯は現在の芯になる <sub>`cable core selection`</sub>
+- 芯の表があるケーブルは、表の芯と線色を選択肢にする <sub>`cable core selection`</sub>
+- 芯を選び直すと、その行の芯の呼びと表の線色だけを変えるコマンドになる <sub>`cable core selection`</sub>
+- 空きの芯の数は、ドレイン線を芯数に含めずに数える <sub>`cable core selection`</sub>
+- ほかの図で使っている芯は、空きの芯に数えない <sub>`cable core selection`</sub>
+- 芯の表があるケーブルの空きの芯は、表の呼び名で示す <sub>`cable core selection`</sub>
+- 型番を変え、その部品に芯の表があると、型番の変更と芯の表の設定を1回の編集にする <sub>`applying a cable edit`</sub>
+- 芯の表の無い部品の型番は、型番の変更だけになる <sub>`applying a cable edit`</sub>
 
 ### chatDelete
 

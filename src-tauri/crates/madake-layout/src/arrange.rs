@@ -2829,6 +2829,7 @@ mod tests {
                 shield: None,
                 length_m: None,
                 run: Vec::new(),
+                device: None,
             }),
         );
         assert!(plan_arrange(&sh, &defs(), &ArrangeOptions::default(), &ctx()).is_err());

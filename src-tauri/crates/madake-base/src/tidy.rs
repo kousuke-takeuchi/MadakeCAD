@@ -1152,6 +1152,7 @@ mod tests {
                 shield: None,
                 length_m: None,
                 run: vec![Point::new(100.0, 100.0), Point::new(140.0, 100.0)],
+                device: None,
             })
         };
         let id = Uuid::new_v4();

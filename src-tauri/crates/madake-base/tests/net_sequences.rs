@@ -399,7 +399,7 @@ fn an_older_drawing_opens_without_orders() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/before-net-sequences.mdkproj");
     let project = load_project(&path).unwrap();
     assert_eq!(project.format_version, FORMAT_VERSION);
-    assert_eq!(FORMAT_VERSION, NET_SEQUENCE_FORMAT);
+    assert!(FORMAT_VERSION >= NET_SEQUENCE_FORMAT);
     assert!(project.net_sequences.is_empty());
     assert_eq!(wire_list_rows(&project)[0][8], "3");
     assert!(!project_text(&project).unwrap().contains("net_sequences"));

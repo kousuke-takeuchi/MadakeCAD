@@ -12,10 +12,11 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::numbering_rule::{Scope, Show};
+use crate::cable_cross::CrossCores;
 use crate::command::{Command, PatchOp};
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, Wire};
 use crate::netlist::{
-    extract_wire_nets_without_jumpers, join_sheets, merge_by_name, sheet_netlist, sheet_netlist_without_jumpers,
+    extract_wire_nets_without_jumpers, join_sheets, merge_by_name, sheet_netlist,
     wire_no_order, Net,
 };
 use crate::supply_net::{is_supply_name, mark_names, supply_name};
@@ -91,7 +92,9 @@ pub(crate) fn per_sheet<T: Send>(sheets: &[&Sheet], work: impl Fn(&Sheet) -> T +
 /// 配線ごとのネット。同じ名前のラベルでつながるシートは1つのネット ([`join_sheets`])。
 /// 整えバリアントの複製シートは、ほかのシートと結ばずに1枚ずつ調べる。
 pub(crate) fn wire_groups(sheets: &[&Sheet]) -> Vec<Vec<WireKey>> {
-    let lists = per_sheet(sheets, |s| sheet_netlist(s, &sheet_symbol_defs(s), false));
+    let cross = CrossCores::collect(sheets.iter().copied().filter(|s| !s.is_variant()));
+    let alone = CrossCores::default();
+    let lists = per_sheet(sheets, |s| if s.is_variant() { &alone } else { &cross }.netlist(s, false));
     let netlists: Vec<_> = sheets.iter().zip(lists).collect();
     let (real, variants): (Vec<_>, Vec<_>) = netlists.iter().partition(|(s, _)| !s.is_variant());
     let mut out = Vec::new();
@@ -130,19 +133,23 @@ fn sheet_names(sheet: &Sheet) -> BTreeSet<String> {
 /// シート1枚のネット (配線と、名前)。ラベルだけの端子のまとまりは配線が空。
 type SheetNets = Vec<(Vec<EntityId>, BTreeSet<String>)>;
 
-fn sheet_nets(sheet: &Sheet) -> SheetNets {
-    let list = sheet_netlist(sheet, &sheet_symbol_defs(sheet), false);
+fn sheet_nets(sheet: &Sheet, cross: &CrossCores) -> SheetNets {
+    let alone = CrossCores::default();
+    let list = if sheet.is_variant() { &alone } else { cross }.netlist(sheet, false);
     let drawn = list.nets.into_iter().zip(list.names);
     drawn.chain(list.loose).map(|(net, names)| (net.wire_ids, names.names)).collect()
 }
 
-/// 名前の置いてあるシート (複製シートを除く)。
-fn name_holders(project: &Project) -> HashMap<String, Vec<SheetId>> {
+/// 名前の置いてあるシート (複製シートを除く)。シートをまたぐ芯の名前 `cross` も含む。
+fn name_holders(project: &Project, cross: &CrossCores) -> HashMap<String, Vec<SheetId>> {
     let mut out: HashMap<String, Vec<SheetId>> = HashMap::new();
     for sheet in project.real_sheets() {
         for name in sheet_names(sheet) {
             out.entry(name).or_default().push(sheet.id);
         }
+    }
+    for (name, sheet) in cross.holders(project.real_sheets()) {
+        out.entry(name).or_default().push(sheet);
     }
     out
 }
@@ -153,6 +160,8 @@ fn name_holders(project: &Project) -> HashMap<String, Vec<SheetId>> {
 pub(crate) struct NetCache {
     /// 名前の置いてあるシート (複製シートを除く)。
     sheets_with: Option<HashMap<String, Vec<SheetId>>>,
+    /// シートをまたぐケーブルの芯 (複製シートを除く)。
+    cross: Option<Arc<CrossCores>>,
     sheets: HashMap<SheetId, Arc<SheetNets>>,
     nets: HashMap<WireKey, Arc<Vec<WireKey>>>,
     /// 線番ごとの配線。線番を付けるコマンドだけが続くあいだ使い回す。
@@ -172,8 +181,14 @@ impl NetCache {
         self.index.take().unwrap_or_else(|| Index::all(project))
     }
 
+    fn cross(&mut self, project: &Project) -> Arc<CrossCores> {
+        Arc::clone(self.cross.get_or_insert_with(|| Arc::new(CrossCores::collect(project.real_sheets()))))
+    }
+
     fn sheet(&mut self, project: &Project, id: SheetId) -> Arc<SheetNets> {
-        let known = self.sheets.entry(id).or_insert_with(|| Arc::new(project.sheet(id).map(sheet_nets).unwrap_or_default()));
+        let cross = self.cross(project);
+        let nets = || Arc::new(project.sheet(id).map(|s| sheet_nets(s, &cross)).unwrap_or_default());
+        let known = self.sheets.entry(id).or_insert_with(nets);
         Arc::clone(known)
     }
 
@@ -181,7 +196,8 @@ impl NetCache {
     fn nets_within(&mut self, project: &Project, ids: &BTreeSet<SheetId>) -> Vec<Vec<WireKey>> {
         let sheets: Vec<&Sheet> = project.sheets.iter().filter(|s| ids.contains(&s.id)).collect();
         let new: Vec<&Sheet> = sheets.iter().copied().filter(|s| !self.sheets.contains_key(&s.id)).collect();
-        for (sheet, nets) in new.iter().zip(per_sheet(&new, sheet_nets)) {
+        let cross = self.cross(project);
+        for (sheet, nets) in new.iter().zip(per_sheet(&new, |s| sheet_nets(s, &cross))) {
             self.sheets.insert(sheet.id, Arc::new(nets));
         }
         let lists: Vec<(&Sheet, Arc<SheetNets>)> =
@@ -218,7 +234,8 @@ impl NetCache {
         }
         let alone = project.sheet(key.0).is_none_or(Sheet::is_variant);
         while let Some(name) = waiting.pop().filter(|_| !alone) {
-            let holders = self.sheets_with.get_or_insert_with(|| name_holders(project));
+            let cross = self.cross(project);
+            let holders = self.sheets_with.get_or_insert_with(|| name_holders(project, &cross));
             for id in holders.get(&name).cloned().unwrap_or_default() {
                 for (ids, own) in self.sheet(project, id).iter().filter(|(_, own)| own.contains(&name)) {
                     wires.extend(ids.iter().map(|w| (id, *w)));
@@ -1107,8 +1124,8 @@ struct NamedNet {
     best: Option<Best>,
 }
 
-fn named_nets(sheet: &Sheet) -> Vec<NamedNet> {
-    let list = sheet_netlist_without_jumpers(sheet, &sheet_symbol_defs(sheet));
+fn named_nets(sheet: &Sheet, cross: &CrossCores) -> Vec<NamedNet> {
+    let list = cross.netlist_without_jumpers(sheet);
     list.named()
         .filter(|(_, names)| !names.names.is_empty())
         .map(|(net, names)| NamedNet {
@@ -1132,6 +1149,7 @@ pub(crate) struct Lent {
     /// 図面のどれかのシートでネット名の印が付ける名前。
     marks: Option<Arc<BTreeSet<String>>>,
     holders: Option<Arc<HashMap<String, Vec<SheetId>>>>,
+    cross: Option<Arc<CrossCores>>,
     sheets: HashMap<SheetId, Arc<Vec<NamedNet>>>,
 }
 
@@ -1159,7 +1177,14 @@ impl Lender<'_> {
     }
 
     fn sheet(&mut self, sheet: &Sheet) -> Arc<Vec<NamedNet>> {
-        Arc::clone(self.known.sheets.entry(sheet.id).or_insert_with(|| Arc::new(named_nets(sheet))))
+        let cross = self.cross();
+        Arc::clone(self.known.sheets.entry(sheet.id).or_insert_with(|| Arc::new(named_nets(sheet, &cross))))
+    }
+
+    /// シートをまたぐケーブルの芯。
+    fn cross(&mut self) -> Arc<CrossCores> {
+        let project = self.project;
+        Arc::clone(self.known.cross.get_or_insert_with(|| Arc::new(CrossCores::collect(project.real_sheets()))))
     }
 
     /// `sheet` の配線と、借りる線番の文字。
@@ -1170,7 +1195,7 @@ impl Lender<'_> {
             || sheet.is_variant()
             || !project.real_sheets().any(|s| s.id != sheet.id)
             || !sheet.entities.values().any(blank)
-            || sheet_names(sheet).is_empty()
+            || sheet_names(sheet).is_empty() && !self.cross().touches(sheet)
         {
             return Vec::new();
         }
@@ -1185,8 +1210,9 @@ impl Lender<'_> {
         let mut visited = BTreeSet::from([sheet.id]);
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut names: Vec<String> = waiting.iter().flat_map(|&i| own[i].names.iter().cloned()).collect();
+        let cross = self.cross();
         while !names.is_empty() {
-            let holders = Arc::clone(self.known.holders.get_or_insert_with(|| Arc::new(name_holders(project))));
+            let holders = Arc::clone(self.known.holders.get_or_insert_with(|| Arc::new(name_holders(project, &cross))));
             // 名前の一覧で届くシートをまとめて調べる (電源のラベルは全シートにあることが多い)
             let mut reached: Vec<&Sheet> = Vec::new();
             for name in names.drain(..).filter(|name| seen.insert(name.clone())) {
@@ -1194,7 +1220,7 @@ impl Lender<'_> {
                 reached.extend(ids.filter_map(|id| project.sheet(*id)).filter(|s| visited.insert(s.id)));
             }
             let unknown: Vec<&Sheet> = reached.iter().copied().filter(|s| !self.known.sheets.contains_key(&s.id)).collect();
-            for (sheet, nets) in unknown.iter().zip(per_sheet(&unknown, named_nets)) {
+            for (sheet, nets) in unknown.iter().zip(per_sheet(&unknown, |s| named_nets(s, &cross))) {
                 self.known.sheets.insert(sheet.id, Arc::new(nets));
             }
             for other in reached {
