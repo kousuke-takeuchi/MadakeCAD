@@ -2112,6 +2112,9 @@
     "filterHidden": "Masqués par le filtre : {count}",
     "unknownCode": "Un élément est à vérifier.",
     "codes": {
+      "potential": {
+        "conflict": "Un réseau a des potentiels contradictoires."
+      },
       "device": {
         "tag_duplicate": "Un repère est en double.",
         "function_unassigned": "La pièce n'a plus de bornes libres pour ce symbole.",

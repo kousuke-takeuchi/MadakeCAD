@@ -2112,6 +2112,9 @@
     "filterHidden": "因筛选未显示 {count} 项。",
     "unknownCode": "有需要确认的项目。",
     "codes": {
+      "potential": {
+        "conflict": "网络的电位不一致。"
+      },
       "device": {
         "tag_duplicate": "位号重复。",
         "function_unassigned": "元件没有可分配给该符号的空闲端子。",

@@ -2112,6 +2112,9 @@
     "filterHidden": "Durch den Filter ausgeblendet: {count}",
     "unknownCode": "Es gibt einen zu prüfenden Punkt.",
     "codes": {
+      "potential": {
+        "conflict": "Ein Netz hat widersprüchliche Potentiale."
+      },
       "device": {
         "tag_duplicate": "Ein Referenzkennzeichen ist doppelt vergeben.",
         "function_unassigned": "Das Bauteil hat keine freien Klemmen für dieses Symbol.",

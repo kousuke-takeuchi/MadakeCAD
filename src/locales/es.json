@@ -2112,6 +2112,9 @@
     "filterHidden": "Ocultos por el filtro: {count}",
     "unknownCode": "Hay un elemento que revisar.",
     "codes": {
+      "potential": {
+        "conflict": "Una red tiene potenciales incompatibles."
+      },
       "device": {
         "tag_duplicate": "Hay una referencia duplicada.",
         "function_unassigned": "La pieza no tiene bornes libres para este símbolo.",

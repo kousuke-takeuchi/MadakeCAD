@@ -65,6 +65,7 @@ export const DIAGNOSTIC_CODES = [
   "panel.orphan_footprint",
   "panel.overlap",
   "panel.rail_fill",
+  "potential.conflict",
   "terminal.accessory_invalid",
   "terminal.jumper_invalid",
   "strip.jumper_unknown_terminal",
