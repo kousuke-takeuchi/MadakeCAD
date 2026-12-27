@@ -228,3 +228,44 @@ fn measure_wire_numbers_across_sheets() {
     timed("検索 (線番)", || madake_core::search::search_project(&project, "900002", &[]).len());
     assert_ne!(sheet_id, other);
 }
+
+/// Measurement only: the DC calculation of a drawing of 48 sheets with one supply and a chain of 12 relays spread over the sheets.
+/// 計測用: 電源1つと、シートにまたがる12個のリレーの連鎖がある48シートの図面で、直流の計算にかかる時間を表示します。
+#[test]
+#[ignore = "計測用。--release --ignored --nocapture で実行する"]
+fn measure_the_project_wide_simulation() {
+    crate::isolate_user_folders();
+    if madake_core::ngspice::find_ngspice().is_none() {
+        return;
+    }
+    let mut project = large_project();
+    let mut place = |sheet: usize, symbol: &str, reference: String, value: &str, nets: [String; 2]| {
+        let def = madake_core::symbol::builtin_symbols().into_iter().find(|d| d.id == symbol).unwrap();
+        let at = 1000.0 + 50.0 * project.sheets[sheet].entities.len() as f64;
+        let mut add = |value| {
+            let e = entity(value);
+            project.sheets[sheet].entities.insert(e.id(), e);
+        };
+        add(json!({ "kind": "symbol", "id": Uuid::new_v4(), "symbol_id": symbol, "at": {"x": at, "y": 0.0},
+            "rotation": 0, "mirror": false, "reference": reference, "value": value, "attrs": {"current_a": "0.04"} }));
+        for (pin, net) in def.pins.iter().zip(nets) {
+            add(json!({ "kind": "net_label", "id": Uuid::new_v4(), "at": {"x": at + pin.at.x, "y": pin.at.y},
+                "name": net, "rotation": 0 }));
+        }
+    };
+    place(0, "battery", "BT1".into(), "DC24V", ["P".into(), "N".into()]);
+    for i in 0..12 {
+        let node = if i == 0 { "P".to_string() } else { format!("A{i}") };
+        if i > 0 {
+            place(i * 3, "relay_contact_no", format!("K{}", i - 1), "", ["P".into(), node.clone()]);
+        }
+        place(i * 4, "relay_coil", format!("K{i}"), "DC24V", [node, "N".into()]);
+    }
+    let doc = SharedDoc::new(Engine::new(project));
+    let sheet = doc.snapshot().project.sheets[0].id;
+    println!("| 処理 | ms |\n|---|---|");
+    let all = timed("simulate (プロジェクト全体)", || doc.simulate(None, None, Default::default()).unwrap().1);
+    assert_eq!(all.auto_operated.len(), 12);
+    timed("simulate (1シートの結果)", || doc.simulate(Some(sheet), None, Default::default()).unwrap());
+    timed("simulate (2回目)", || doc.simulate(Some(sheet), None, Default::default()).unwrap());
+}
