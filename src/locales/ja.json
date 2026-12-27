@@ -2185,10 +2185,12 @@
         "overlap": "盤の部品が重なっています。",
         "rail_fill": "DINレールの充填率です。"
       },
+      "strip": {
+        "jumper_unknown_terminal": "ジャンパに存在しない端子があります。"
+      },
       "terminal": {
         "accessory_invalid": "端子台の付属品の指定に誤りがあります。",
         "jumper_invalid": "ジャンパの指定に誤りがあります。",
-        "jumper_unknown_terminal": "ジャンパに存在しない端子があります。",
         "unconnected": "未接続の端子があります。"
       },
       "sim": {

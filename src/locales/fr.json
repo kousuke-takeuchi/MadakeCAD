@@ -2185,10 +2185,12 @@
         "overlap": "Des pièces de l'armoire se chevauchent.",
         "rail_fill": "Voici le taux d'occupation du rail DIN."
       },
+      "strip": {
+        "jumper_unknown_terminal": "Un pontage cite une borne inexistante."
+      },
       "terminal": {
         "accessory_invalid": "Un accessoire de bornier est mal indiqué.",
         "jumper_invalid": "Un pontage est mal indiqué.",
-        "jumper_unknown_terminal": "Un pontage cite une borne inexistante.",
         "unconnected": "Une borne n'est pas connectée."
       },
       "sim": {

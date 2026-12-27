@@ -2185,10 +2185,12 @@
         "overlap": "Bauteile im Schaltschrank überlappen sich.",
         "rail_fill": "Dies ist der Füllgrad der Hutschiene."
       },
+      "strip": {
+        "jumper_unknown_terminal": "Eine Brücke nennt eine fehlende Klemme."
+      },
       "terminal": {
         "accessory_invalid": "Eine Zubehörangabe der Klemmleiste ist fehlerhaft.",
         "jumper_invalid": "Eine Brückenangabe ist fehlerhaft.",
-        "jumper_unknown_terminal": "Eine Brücke nennt eine fehlende Klemme.",
         "unconnected": "Eine Klemme ist nicht verbunden."
       },
       "sim": {

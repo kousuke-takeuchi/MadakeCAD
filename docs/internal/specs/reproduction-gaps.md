@@ -457,7 +457,7 @@ Text styling is new.
 > diagonal pair (`1a-2b`) is not adjacent. A plain numeric spec (`1-2`) on a
 > multi-level block is refused with the `terminal.jumper_invalid` diagnostic, and a
 > reference to a terminal the block does not have with
-> `terminal.jumper_unknown_terminal`, so the chart rows, the schematic bar and the
+> `strip.jumper_unknown_terminal`, so the chart rows, the schematic bar and the
 > ERC can never disagree. Single-level blocks keep plain numeric specs.
 >
 > **Status 2026-08-23 (phase 5): unchanged.** Still reports only; nothing is drawn

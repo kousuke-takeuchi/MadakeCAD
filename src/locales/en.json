@@ -2185,10 +2185,12 @@
         "overlap": "Panel parts overlap.",
         "rail_fill": "This is the DIN rail fill ratio."
       },
+      "strip": {
+        "jumper_unknown_terminal": "A jumper names a missing terminal."
+      },
       "terminal": {
         "accessory_invalid": "A terminal accessory setting is wrong.",
         "jumper_invalid": "A jumper setting is wrong.",
-        "jumper_unknown_terminal": "A jumper names a missing terminal.",
         "unconnected": "A terminal is not connected."
       },
       "sim": {

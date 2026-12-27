@@ -128,7 +128,7 @@ const PROJECT_CHECKS: &[&str] = &[
     "erc.terminal_swap_unknown",
     "terminal.accessory_invalid",
     "terminal.jumper_invalid",
-    "terminal.jumper_unknown_terminal",
+    "strip.jumper_unknown_terminal",
 ];
 
 /// 盤レイアウトの検査の種類 (指摘コード)。プロジェクト全体の検証で行う。

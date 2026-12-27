@@ -67,7 +67,7 @@ export const DIAGNOSTIC_CODES = [
   "panel.rail_fill",
   "terminal.accessory_invalid",
   "terminal.jumper_invalid",
-  "terminal.jumper_unknown_terminal",
+  "strip.jumper_unknown_terminal",
   "terminal.unconnected",
   "sim.contacts_unstable",
   "sim.converter_overload",

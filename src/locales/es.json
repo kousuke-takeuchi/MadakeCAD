@@ -2185,10 +2185,12 @@
         "overlap": "Hay piezas del cuadro superpuestas.",
         "rail_fill": "Esta es la ocupación del carril DIN."
       },
+      "strip": {
+        "jumper_unknown_terminal": "Un puente indica un borne inexistente."
+      },
       "terminal": {
         "accessory_invalid": "Un accesorio de bornes está mal indicado.",
         "jumper_invalid": "Un puente está mal indicado.",
-        "jumper_unknown_terminal": "Un puente indica un borne inexistente.",
         "unconnected": "Un borne no está conectado."
       },
       "sim": {

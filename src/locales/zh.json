@@ -2185,10 +2185,12 @@
         "overlap": "盘面元件重叠。",
         "rail_fill": "此为DIN导轨的占用率。"
       },
+      "strip": {
+        "jumper_unknown_terminal": "跨接指定了不存在的端子。"
+      },
       "terminal": {
         "accessory_invalid": "端子排附件指定有误。",
         "jumper_invalid": "跨接指定有误。",
-        "jumper_unknown_terminal": "跨接指定了不存在的端子。",
         "unconnected": "有端子未连接。"
       },
       "sim": {
