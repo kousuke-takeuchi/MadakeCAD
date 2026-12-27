@@ -107,8 +107,6 @@ export function changedValues(view: ElectricalView, drafts: Drafts): Record<stri
   for (const field of view.fields) {
     const draft = drafts[field.field]?.trim();
     if (draft === undefined || field.error || draft === field.text) continue;
-    // 値が違う部品をまとめて選び、入力をやめただけの欄で、全部の入力を取り消さない
-    if (!draft && field.mixed) continue;
     if (draft) values[field.field] = draft;
     // 空にした欄は、この図面で入力した値だけを取り消す (部品DBの値は消せない)
     else if (field.source === "input") values[field.field] = null;
