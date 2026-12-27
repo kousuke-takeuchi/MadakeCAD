@@ -496,3 +496,15 @@ fn a_core_across_sheets_is_not_reported_as_loose() {
     let pins: Vec<&str> = text.matches("TB2:1").collect();
     assert!(!text.contains("TB1:1 ") && pins.is_empty(), "{text}");
 }
+
+/// A cable drawn twice is one row in the cable list and is counted once in the parts list.
+/// 2つの図で描いたケーブルは、ケーブル一覧で1行になり、部品表の長さは1回だけ数える。
+#[test]
+fn a_cable_drawn_twice_is_one_report_row() {
+    let (engine, _) = two_drawings();
+    let rows = madake_base::cable::cable_list_rows(engine.project());
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!((rows[0][0].as_str(), rows[0][4].as_str(), rows[0][10].as_str()), ("W1", "5", "Sheet1"));
+    let bom = madake_base::cable::cable_bom_rows(engine.project());
+    assert_eq!((bom[0][1].as_str(), bom[0][4].as_str()), ("W1", "5.00 m"));
+}

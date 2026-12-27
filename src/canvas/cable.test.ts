@@ -1,3 +1,4 @@
+import type { Device } from "../ipc";
 // 多芯ケーブル (M4 §5) の作図領域側の仕様テスト。芯線割当そのものはRust側のテストが正。
 import { describe, expect, it } from "vitest";
 import type { Cable, CableCore, CoreEnd, Entity, Sheet, SymbolDef } from "../ipc";
@@ -75,6 +76,12 @@ describe("多芯ケーブル", () => {
     });
     expect(nextCableReference(s)).toBe("W6");
     expect(nextCableReference(sheet())).toBe("W1");
+  });
+
+  // ja: ほかのシートのケーブルで使っているW番号は、次の参照記号に使わない
+  it("skips the W numbers of cables on other sheets", () => {
+    const cable = { id: "d", tag: { product: "W7" }, kind: "cable" } as unknown as Device;
+    expect(nextCableReference(sheet(), { d: cable })).toBe("W8");
   });
 
   // ja: 定義線のドラッグは、芯数0 (横切った本数にする) のadd_cableコマンドになり、クリックしただけでは何も作らない

@@ -6,7 +6,7 @@
 // (svg.rs) と同じ規則で作る。
 
 import { wireWeightMm } from "./wireStyle";
-import type { Cable, CableCore, Command, CoreEnd, Entity, Point, Sheet, SymbolDef, Wire, Project } from "../ipc";
+import type { Cable, CableCore, Command, CoreEnd, Entity, Point, Sheet, SymbolDef, Wire, Project, Device } from "../ipc";
 import { pinTerminals } from "./deviceTerminals";
 import { resolveInstanceDef, throughPinKey, transformLocal } from "./dynamicSymbol";
 import { theme } from "./theme";
@@ -209,11 +209,12 @@ export function shieldEllipse(c: Cable): { center: Point; rx: number; ry: number
   };
 }
 
-/** シート上の次のケーブル参照記号 (ケーブルとハーネスの W 番号の続き)。 */
-export function nextCableReference(sheet: Sheet): string {
+/** 次のケーブル参照記号 (このシートのケーブルとハーネス、図面全体のケーブルの W 番号の続き)。 */
+export function nextCableReference(sheet: Sheet, devices: Record<string, Device> = {}): string {
   let max = 0;
-  for (const e of Object.values(sheet.entities)) {
-    const name = isCable(e) ? e.reference : e.kind === "harness" ? e.name : "";
+  const names = Object.values(sheet.entities).map((e) => (isCable(e) ? e.reference : e.kind === "harness" ? e.name : ""));
+  names.push(...Object.values(devices).map((d) => (d.kind === "cable" ? d.tag.product : "")));
+  for (const name of names) {
     const m = /^W(\d+)$/.exec(name ?? "");
     if (m) max = Math.max(max, Number(m[1]));
   }
@@ -224,14 +225,19 @@ export function nextCableReference(sheet: Sheet): string {
  * 定義線のドラッグ → ケーブル追加コマンド。芯数0=横切った本数にする (Rust側で決まる)。
  * 短すぎる線 (クリックしただけ) ではnullを返してコマンドを送らない。
  */
-export function cableAddCommand(sheet: Sheet, a: Point, b: Point): Command | null {
+export function cableAddCommand(
+  sheet: Sheet,
+  a: Point,
+  b: Point,
+  devices: Record<string, Device> = {},
+): Command | null {
   if (Math.hypot(b.x - a.x, b.y - a.y) < MIN_LENGTH) return null;
   return {
     type: "add_cable",
     sheet_id: sheet.id,
     cable: {
       id: crypto.randomUUID(),
-      reference: nextCableReference(sheet),
+      reference: nextCableReference(sheet, devices),
       part_no: "",
       core_count: 0,
       sq: 0,

@@ -92,6 +92,21 @@ pub fn next_cable_reference(sheet: &Sheet) -> String {
     format!("{prefix}{}", max + 1)
 }
 
+/// [`next_cable_reference`]に、図面全体のケーブルのデバイスの番号も数えたもの (ほかのシートのケーブルと
+/// 同じ番号にしない)。
+pub fn next_cable_reference_in(devices: &Devices, sheet: &Sheet) -> String {
+    let prefix = crate::harness::HARNESS_PREFIX;
+    let number = |name: &str| name.strip_prefix(prefix).and_then(|n| n.parse::<u32>().ok());
+    let used = devices
+        .values()
+        .filter(|d| d.kind == crate::device::DeviceKind::Cable)
+        .filter_map(|d| number(&d.tag.product))
+        .max()
+        .unwrap_or(0);
+    let here = number(&next_cable_reference(sheet)).unwrap_or(1);
+    format!("{prefix}{}", here.max(used + 1))
+}
+
 /// 着いたピンの位置から、部品に着く端の棒の両端 (上→下、同じ高さなら左→右に並べた最初と最後)。
 pub fn bar_ends(positions: &[Point]) -> Option<(Point, Point)> {
     let order = |a: &&Point, b: &&Point| {
@@ -240,13 +255,22 @@ fn end_devices(devices: &Devices, sheet: &Sheet, wires: &[&crate::model::Wire], 
     out.join(", ")
 }
 
+/// "A, B" の形の2つの欄を、重ねずに1つにする。
+fn join_names(a: &str, b: &str) -> String {
+    let mut out: Vec<&str> = a.split(", ").chain(b.split(", ")).filter(|s| !s.is_empty()).collect();
+    out.sort_by(|a, b| natural_cmp(a, b));
+    out.dedup();
+    out.join(", ")
+}
+
 /// ケーブル一覧の行 ([`CABLE_LIST_COLUMNS`] と同じ並び)。全シート (配置比較用の複製は除く) の
 /// ケーブルを参照記号順 (数字は数値順) に。
 pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows: Vec<(String, Vec<String>)> = Vec::new();
-    for sheet in project.real_sheets() {
-        for e in sheet.entities.values() {
-            let Entity::Cable(c) = e else { continue };
+    for drawings in crate::cable_device::cables(project) {
+        let mut merged: Vec<String> = Vec::new();
+        let mut used_names: BTreeSet<&str> = BTreeSet::new();
+        for &(sheet, c) in &drawings {
             let (from, to) = if c.is_run() {
                 (run_end_devices(project, sheet, c, RunEnd::A), run_end_devices(project, sheet, c, RunEnd::B))
             } else {
@@ -254,9 +278,8 @@ pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
                 (end_devices(&project.devices, sheet, &wires, true), end_devices(&project.devices, sheet, &wires, false))
             };
             let used = used_cores(sheet, c);
-            rows.push((
-                c.reference.clone(),
-                vec![
+            used_names.extend(c.cores.iter().filter(|k| !c.is_drain(k)).map(|k| k.core.as_str()));
+            let row = vec![
                     c.reference.clone(),
                     c.part_no.clone(),
                     c.core_count.to_string(),
@@ -272,9 +295,22 @@ pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
                         None => String::new(),
                     },
                     sheet.name.clone(),
-                ],
-            ));
+                ];
+            if merged.is_empty() {
+                merged = row;
+            } else {
+                for column in [5, 6, 10] {
+                    merged[column] = join_names(&merged[column], &row[column]);
+                }
+            }
         }
+        let Some(&(_, first)) = drawings.first() else { continue };
+        // 図が2つ以上のケーブルは、使っている芯を呼びで数える
+        if drawings.len() > 1 {
+            merged[7] = used_names.len().to_string();
+            merged[8] = first.core_count.saturating_sub(used_names.len()).to_string();
+        }
+        rows.push((first.reference.clone(), merged));
     }
     rows.sort_by(|a, b| natural_cmp(&a.0, &b.0));
     rows.into_iter().map(|(_, r)| r).collect()
@@ -295,17 +331,15 @@ pub fn cable_list_csv(project: &Project) -> String {
 /// 合計の長さ (`12.50 m`)、1本でも長さが無ければ本数。型番の無いケーブルは載せない。
 pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
     let mut groups: BTreeMap<String, (Vec<String>, Vec<Option<f64>>)> = BTreeMap::new();
-    for sheet in project.real_sheets() {
-        for e in sheet.entities.values() {
-            let Entity::Cable(c) = e else { continue };
-            let part = c.part_no.trim();
-            if part.is_empty() {
-                continue;
-            }
-            let g = groups.entry(part.to_string()).or_default();
-            g.0.push(c.reference.clone());
-            g.1.push(c.length_m);
+    for drawings in crate::cable_device::cables(project) {
+        let Some(&(_, c)) = drawings.first() else { continue };
+        let part = c.part_no.trim();
+        if part.is_empty() {
+            continue;
         }
+        let g = groups.entry(part.to_string()).or_default();
+        g.0.push(c.reference.clone());
+        g.1.push(c.length_m);
     }
     groups
         .into_iter()
@@ -635,9 +669,11 @@ pub fn definition_core_labels(sheet: &Sheet) -> BTreeMap<EntityId, String> {
 /// 使っている芯の数: 定義線ケーブルは配線が今もある芯、区間ケーブルは両端のある芯。
 fn used_cores(sheet: &Sheet, c: &Cable) -> usize {
     if c.is_run() {
-        c.cores.iter().filter(|k| k.end_a.is_some() && k.end_b.is_some()).count()
+        c.cores.iter().filter(|k| k.end_a.is_some() && k.end_b.is_some() && !c.is_drain(k)).count()
     } else {
-        live_cores(sheet, c).count()
+        let drain = c.cores.iter().filter(|k| c.is_drain(k)).filter_map(|k| k.wire);
+        let drain = drain.filter(|w| matches!(sheet.entities.get(w), Some(Entity::Wire(_)))).count();
+        live_cores(sheet, c).count() - drain
     }
 }
 

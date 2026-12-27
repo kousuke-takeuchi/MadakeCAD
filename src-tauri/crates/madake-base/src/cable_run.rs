@@ -199,7 +199,7 @@ pub fn plan_cable_run(devices: &Devices, sheet: &Sheet, defs: &[SymbolDef], spec
         reference: spec
             .reference
             .clone()
-            .unwrap_or_else(|| crate::cable::next_cable_reference(sheet)),
+            .unwrap_or_else(|| crate::cable::next_cable_reference_in(devices, sheet)),
         part_no: spec.part_no.clone().unwrap_or_default(),
         core_count: spec.cores.len(),
         sq: spec.sq.unwrap_or(0.0),
