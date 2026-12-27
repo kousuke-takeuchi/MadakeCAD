@@ -8,6 +8,7 @@
 draw-wire
 wire-attributes
 connection-data
+connection-order
 wire-numbers
 cable
 harness

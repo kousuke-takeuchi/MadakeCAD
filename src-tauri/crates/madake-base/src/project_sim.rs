@@ -170,6 +170,10 @@ pub(crate) fn simulate_with_defs(
     if sheets.len() > 1 {
         result.assumptions.push("回路図の全シートを、配線、ジャンパ、ケーブルの芯、ネットラベルでつないで計算しています。".into());
     }
+    if !project.net_sequences.is_empty() {
+        let note = crate::net_sequence::calculation_note(&crate::connection::connection_table(project));
+        result.assumptions.extend(note.map(String::from));
+    }
 
     let Some(view) = view else { return Ok(result) };
     let ids: BTreeSet<EntityId> = owner.iter().filter(|(_, sheet)| **sheet == view).map(|(id, _)| *id).collect();

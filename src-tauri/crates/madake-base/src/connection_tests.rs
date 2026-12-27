@@ -881,7 +881,7 @@ mod at {
         let mut defs = sheet_symbol_defs(&sheet);
         defs.push(crate::symbol::test_net_mark("test_gnd_mark", "GND"));
         let r1 = sheet.entities.values().find(|e| matches!(e, Entity::Symbol(s) if s.reference == "R1")).unwrap().id();
-        let table = table_of(&Default::default(), &[&sheet], |_| defs.clone());
+        let table = table_of(&Default::default(), &[&sheet], Default::default(), |_| defs.clone());
         let c = table.at(r1, "2", Some(&Point::new(107.5, 50.0)));
         assert_eq!(c.iter().map(|c| c.dests.clone()).collect::<Vec<_>>(), [["GND"]]);
     }

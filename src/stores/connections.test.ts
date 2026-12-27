@@ -1,9 +1,9 @@
-// 接続の編集ダイアログと、接続がなくなったデータの削除の仕様。
+// 接続順の編集ダイアログと、接続がなくなったデータの削除の仕様。
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-import { ipc, type Command, type ConnectionInfo, type ConnectionListing } from "../ipc";
+import { ipc, type Command, type ConnectionInfo, type ConnectionListing, type NetOrderView } from "../ipc";
 import { useConnectionsStore } from "./connections";
 
 const end = (entity: string) => ({ entity, pin: "1" });
@@ -33,7 +33,17 @@ const connection = (n: number, over: Partial<ConnectionInfo> = {}): ConnectionIn
 const ferrule = { kind: "ferrule" as const, part_no: "F075", strip_mm: 8 };
 
 /** 一覧を返し、送られたコマンドを記録する。 */
+/** 一覧から、配線のネットの接続順の画面の内容を作る。 */
+function viewOf(listing: ConnectionListing, sheetId: string, wireId: string): NetOrderView | null {
+  const wired = listing.connections.filter((c) => c.conductor === "wire" || c.conductor === "core");
+  const net = wired.find((c) => c.wires.some(([s, w]) => s === sheetId && w === wireId))?.net;
+  const rows = wired.filter((c) => c.net === net);
+  if (!rows.length) return null;
+  return { net_name: "", numbers: [], terminals: [], custom: false, stored: false, stale: null, confirmable: false, error: null, connections: rows, changed: 0, lost: 0 };
+}
+
 function backend(listing: ConnectionListing): Command[] {
+  vi.spyOn(ipc, "getNetOrder").mockImplementation(async ({ sheet_id, wire_id }) => viewOf(listing, sheet_id, wire_id ?? ""));
   const sent: Command[] = [];
   vi.spyOn(ipc, "getConnections").mockResolvedValue(listing);
   vi.spyOn(ipc, "executeCommand").mockImplementation(async (command) => {
@@ -158,5 +168,171 @@ describe("connection editing store", () => {
     await store.prune();
     expect(sent).toEqual([{ type: "prune_connection_data" }]);
     expect(store.orphans).toBeNull();
+  });
+});
+
+const chainView = (patch: Partial<NetOrderView> = {}): NetOrderView => ({
+  net_name: "P24",
+  numbers: ["101"],
+  terminals: ["a", "b", "c"].map((e) => ({
+    end: { entity: e, pin: "1" },
+    text: `${e}:1`,
+    part: "Resistor",
+    part_ja: "抵抗器",
+    sheet: 1,
+    zone: "C2",
+    added: false,
+  })),
+  custom: false,
+  stored: false,
+  stale: null,
+  confirmable: false,
+  error: null,
+  connections: [connection(1), connection(2)],
+  changed: 0,
+  lost: 0,
+  ...patch,
+});
+
+/** 尋ねた順をそのまま返すバックエンド。 */
+async function ordered(base: Partial<NetOrderView> = {}, preview: Partial<NetOrderView> = {}) {
+  const sent: Command[][] = [];
+  const view = chainView(base);
+  const asked = vi.spyOn(ipc, "getNetOrder").mockImplementation(async (request) => {
+    if (!request.order && !request.reset) return view;
+    const terminals = request.order
+      ? request.order.map((end) => view.terminals.find((t) => t.end.entity === end.entity)!)
+      : view.terminals;
+    return chainView({ terminals, custom: !request.reset, connections: [connection(1), connection(3)], changed: 1, ...preview });
+  });
+  vi.spyOn(ipc, "executeCommand").mockImplementation(async (command) => {
+    sent.push([command]);
+    return { revision: 1, ops: [] };
+  });
+  vi.spyOn(ipc, "executeBatch").mockImplementation(async (commands) => {
+    sent.push(commands);
+    return { revision: 1, ops: [] };
+  });
+  const store = useConnectionsStore();
+  await store.open("s1", "w1");
+  return { sent, store, asked };
+}
+
+const e = (entity: string) => ({ entity, pin: "1" });
+
+describe("connection order in the store", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.restoreAllMocks();
+  });
+
+  // ja: 端子を移動すると、その順の接続を問い合わせて一覧を入れ替え、適用で接続順の指定を1回送る
+  it("previews a moved terminal and sends the order on apply", async () => {
+    const { sent, store, asked } = await ordered();
+    await store.move(2, 1);
+    expect(asked.mock.calls[1][0]).toMatchObject({ sheet_id: "s1", wire_id: "w1", order: [e("a"), e("c"), e("b")] });
+    expect(store.rows.map((r) => r.from)).toEqual(["TB1:1", "TB1:3"]);
+    expect(store.custom).toBe(true);
+    await store.apply();
+    expect(sent).toEqual([[{ type: "set_net_sequence", ends: [e("a"), e("c"), e("b")] }]]);
+  });
+
+  // ja: 順を変えても接続の入力は残り、適用では順の指定の後に長さを記録する
+  it("keeps the input of a connection across a move and records it after the order", async () => {
+    const { sent, store } = await ordered();
+    store.drafts[0].length = "0.4";
+    await store.move(2, 1);
+    expect(store.drafts[0].length).toBe("0.4");
+    await store.apply();
+    expect(sent[0].map((c) => c.type)).toEqual(["set_net_sequence", "set_connection_data"]);
+  });
+
+  // ja: 移動して元の順に戻すと、順の指定は送らない
+  it("sends no order when the terminals are moved back", async () => {
+    const { sent, store } = await ordered();
+    await store.move(2, 1);
+    await store.move(1, 2);
+    expect(store.custom).toBe(false);
+    expect(store.canApply).toBe(true);
+    await store.apply();
+    expect(sent).toEqual([]);
+  });
+
+  // ja: 端にある端子を外側へ移動する操作と、端子が2個のネットの移動は何もしない
+  it("does not move beyond the ends or in a net of two terminals", async () => {
+    const { store, asked } = await ordered();
+    await store.move(0, -1);
+    await store.move(2, 3);
+    store.view!.terminals.splice(2);
+    await store.move(0, 1);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  // ja: 指定できない順は適用できない
+  it("cannot apply a refused order", async () => {
+    const { sent, store } = await ordered({}, { error: { kind: "capacity", terminals: ["b:1"] } });
+    await store.move(2, 1);
+    expect(store.canApply).toBe(false);
+    await store.apply();
+    expect(sent).toEqual([]);
+  });
+
+  // ja: ［図面の順に戻す］の後に適用すると、指定の削除を送る
+  it("removes a stored order after returning to the drawing order", async () => {
+    const { sent, store, asked } = await ordered({ custom: true, stored: true });
+    await store.resetOrder();
+    expect(asked.mock.calls[1][0]).toMatchObject({ reset: true });
+    await store.apply();
+    expect(sent).toEqual([[{ type: "remove_net_sequence", ends: [e("a"), e("b"), e("c")] }]]);
+  });
+
+  // ja: 結果を待つ間も移動した順で表示し、続けて移動すると両方の移動を合わせた順を問い合わせる
+  it("adds up moves made before the answer arrives", async () => {
+    const { sent, store } = await ordered();
+    const first = store.move(0, 1);
+    expect(store.view!.terminals.map((t) => t.text)).toEqual(["b:1", "a:1", "c:1"]);
+    await Promise.all([first, store.move(1, 2)]);
+    await store.apply();
+    expect(sent).toEqual([[{ type: "set_net_sequence", ends: [e("b"), e("c"), e("a")] }]]);
+  });
+
+  // ja: 移動した順を問い合わせられなかったときは、元の順の表示に戻す
+  it("shows the previous order again when the question fails", async () => {
+    const { sent, store, asked } = await ordered();
+    asked.mockRejectedValueOnce(new Error("no answer"));
+    await store.move(2, 1);
+    expect(store.view!.terminals.map((t) => t.text)).toEqual(["a:1", "b:1", "c:1"]);
+    expect(store.custom).toBe(false);
+    await store.apply();
+    expect(sent).toEqual([]);
+  });
+
+  // ja: 検証結果から開いたネットは、配線も接続もなくても、図面の順に戻して適用すると指定を削除する
+  it("removes a stale order opened from the check result without any wire", async () => {
+    const { sent, store, asked } = await ordered({ stored: true, stale: { kind: "changed", terminals: [] }, connections: [] }, { connections: [] });
+    await store.openFinding("s1", ["a", "b"]);
+    expect(asked.mock.lastCall![0]).toMatchObject({ sheet_id: "s1", terminals: ["a", "b"] });
+    expect(store.canApply).toBe(false);
+    await store.resetOrder();
+    expect(asked.mock.lastCall![0]).toMatchObject({ terminals: ["a", "b"], reset: true });
+    expect(store.canApply).toBe(true);
+    await store.apply();
+    expect(sent).toEqual([[{ type: "remove_net_sequence", ends: [e("a"), e("b"), e("c")] }]]);
+  });
+
+  // ja: 検証の後で図面が変わり、指摘の順がなくなっていれば、画面を開かない
+  it("opens nothing when the reported order is gone", async () => {
+    const { store, asked } = await ordered();
+    asked.mockResolvedValue(null);
+    await store.openFinding("s1", ["a"]);
+    expect(store.target).toBeNull();
+  });
+
+  // ja: 使えなくなった指定があるとき、順を確認して適用すると、表示している順を指定する
+  it("confirms the shown order when the stored order is stale", async () => {
+    const stale = { kind: "added" as const, terminals: ["c:1"] };
+    const { sent, store } = await ordered({ stored: true, stale, confirmable: true });
+    await store.apply();
+    expect(sent).toEqual([[{ type: "set_net_sequence", ends: [e("a"), e("b"), e("c")] }]]);
   });
 });

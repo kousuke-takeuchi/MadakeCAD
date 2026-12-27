@@ -658,8 +658,11 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
     let mut rows: Vec<(usize, Vec<String>)> = Vec::new();
     // 端末処理 (接続ごとの [From, To]、無ければ空)
     let treatments = crate::connection_data::treatment_texts(project, table);
-    let mut push = |data: &WireData, core: bool, ends: &[usize], mut texts: Vec<String>, remark: &str, treatment: Option<[String; 2]>| {
-        texts.sort_by(|x, y| (x.is_empty(), x.as_str()).cmp(&(y.is_empty(), y.as_str())));
+    // `sequenced`の行は、指定した接続順の向きのまま出す
+    let mut push = |data: &WireData, core: bool, sequenced: bool, ends: &[usize], mut texts: Vec<String>, remark: &str, treatment: Option<[String; 2]>| {
+        if !sequenced {
+            texts.sort_by(|x, y| (x.is_empty(), x.as_str()).cmp(&(y.is_empty(), y.as_str())));
+        }
         texts.resize(texts.len().max(2), String::new());
         let from = texts.remove(0);
         let to = texts.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
@@ -734,7 +737,7 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
         let texts = c.ends.iter().map(|&e| table.ends[e].text.clone()).collect();
         let remark = if stacked { REMARK_MULTI_ENDED } else { "" };
         // 行のFromは表記の順なので、接続の端と同じ
-        push(&c.data, c.conductor == Conductor::Core, &c.ends, texts, remark, treatments.get(i).cloned());
+        push(&c.data, c.conductor == Conductor::Core, c.sequenced, &c.ends, texts, remark, treatments.get(i).cloned());
     }
     for o in &table.open {
         // 印に重ねただけで配線の無い端子は、電線リストには出さない
@@ -762,7 +765,7 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
         } else {
             ""
         };
-        push(&o.data, o.conductor == Conductor::Core, &o.ends, texts, remark, None);
+        push(&o.data, o.conductor == Conductor::Core, false, &o.ends, texts, remark, None);
     }
     rows.sort_by(|a, b| (a.0, &a.1[1], &a.1[2], &a.1[5]).cmp(&(b.0, &b.1[1], &b.1[2], &b.1[5])));
     rows.into_iter().map(|r| r.1).collect()
@@ -960,7 +963,7 @@ mod tests {
     fn from_to_rows(sheet: &Sheet) -> Vec<(String, String, String)> {
         let mut defs = crate::symbol::sheet_symbol_defs(sheet);
         defs.push(crate::symbol::test_net_mark("test_gnd_mark", "GND"));
-        let table = crate::connection::table_of(&Default::default(), &[sheet], |_| defs.clone());
+        let table = crate::connection::table_of(&Default::default(), &[sheet], Default::default(), |_| defs.clone());
         let mut rows: Vec<(String, String, String)> = rows_from(&Project::new("t"), &[sheet], &table)
             .into_iter()
             .map(|r| (r[1].clone(), r[2].clone(), r[4].clone()))

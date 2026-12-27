@@ -1,0 +1,21 @@
+{
+  "format_version": 41,
+  "name": "sample",
+  "sheets": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "name": "1",
+      "size": "A3",
+      "orientation": "Landscape",
+      "zone_cols": 4,
+      "zone_rows": 6,
+      "title_block": {},
+      "revisions": [],
+      "entities": {
+        "00000000-0000-0000-0000-000000000011": {"kind": "symbol", "id": "00000000-0000-0000-0000-000000000011", "symbol_id": "terminal_block_4p", "at": {"x": 100.0, "y": 60.0}, "rotation": 0, "reference": "TB1", "value": "", "attrs": {}},
+        "00000000-0000-0000-0000-000000000012": {"kind": "symbol", "id": "00000000-0000-0000-0000-000000000012", "symbol_id": "terminal_block_4p", "at": {"x": 200.0, "y": 60.0}, "rotation": 0, "reference": "TB2", "value": "", "attrs": {}},
+        "00000000-0000-0000-0000-000000000013": {"kind": "wire", "id": "00000000-0000-0000-0000-000000000013", "color": "red", "sq": 0.75, "points": [{"x": 102.5, "y": 52.5}, {"x": 197.5, "y": 52.5}], "length_m": 3.0}
+      }
+    }
+  ]
+}

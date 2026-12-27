@@ -349,6 +349,12 @@ export const useDocumentStore = defineStore("document", {
               else delete this.project.connection_data;
             }
             break;
+          case "net_sequences_replaced":
+            if (this.project) {
+              if (op.sequences.length) this.project.net_sequences = op.sequences;
+              else delete this.project.net_sequences;
+            }
+            break;
           case "termination_rules_replaced":
             if (this.project) {
               if (op.rules.length) this.project.termination_rules = op.rules;

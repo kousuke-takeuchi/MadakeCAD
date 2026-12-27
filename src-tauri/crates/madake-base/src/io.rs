@@ -426,6 +426,7 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
         typed: Some(crate::strip::migrate),
     },
     added(crate::connection_data::CONNECTION_DATA_FORMAT, "lengths and end treatments per connection, termination rules"),
+    added(crate::connection_content::NET_SEQUENCE_FORMAT, "connection order of nets"),
 ];
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの

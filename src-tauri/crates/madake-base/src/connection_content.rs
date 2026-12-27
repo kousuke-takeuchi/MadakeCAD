@@ -102,3 +102,12 @@ pub struct TerminationRule {
     pub terminal_kind: String,
     pub treatment: EndTreatment,
 }
+
+/// 接続順を持つ形式の版。コードの中の版番号はここだけに書く。
+pub const NET_SEQUENCE_FORMAT: u32 = 42;
+
+/// 1つのネットの接続順 (接続の順に並べた端子)。[`Project::net_sequences`](crate::model::Project::net_sequences)。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct NetSequence {
+    pub ends: Vec<EndRef>,
+}

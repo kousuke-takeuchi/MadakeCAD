@@ -102,7 +102,9 @@ pub type SheetId = Uuid;
 /// - v39: 線番の書式 ([`Project::wire_numbering`])。既定の連番は書かない。形式38のビルドは書式を捨てるので、版番号で断る
 /// - v40: 端子台の内容 ([`crate::strip`])。端子番号・ジャンパ・付属品・内外の向きを端子台の機器が持ち、
 ///   シンボルの属性には書かない。古いビルドは版番号で断る
-pub const FORMAT_VERSION: u32 = crate::connection_content::CONNECTION_DATA_FORMAT;
+/// - v41: 接続ごとの長さと端末処理 ([`Project::connection_data`])
+/// - v42: ネットの接続順 ([`Project::net_sequences`])。指定がなければ書かない
+pub const FORMAT_VERSION: u32 = crate::connection_content::NET_SEQUENCE_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
@@ -230,6 +232,9 @@ pub struct Project {
     /// 端末処理のルール (v41)。上が先。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub termination_rules: Vec<crate::connection_content::TerminationRule>,
+    /// ネットの接続順 (v42)。指定がないネットは、図面の順。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub net_sequences: Vec<crate::connection_content::NetSequence>,
 }
 
 fn is_plain_tag_style(style: &crate::device::TagStyle) -> bool {
@@ -322,6 +327,7 @@ impl Project {
             format_version: FORMAT_VERSION,
             connection_data: Vec::new(),
             termination_rules: Vec::new(),
+            net_sequences: Vec::new(),
             name: name.to_string(),
             sheets: vec![Sheet::new("Sheet1", PaperSize::A3, Orientation::Landscape)],
             wire_parts: Vec::new(),

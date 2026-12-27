@@ -316,7 +316,7 @@
       "fix": "Figer le numéro de fil",
       "unfix": "Libérer le numéro figé",
       "auto": "Numérotation automatique...",
-      "connections": "Modifier les liaisons..."
+      "connections": "Modifier l'ordre de liaison..."
     },
     "stateDialog": {
       "ribbonButton": "État des numéros",
@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "Les fils d'une même liaison diffèrent en couleur ou en section.",
         "data_orphaned": "Des données n'ont pas de liaison.",
+        "sequence_stale": "Un ordre de liaison défini n'est pas utilisé.",
         "terminal_many_wires": "Une borne a trois fils ou plus.",
         "terminal_overfilled": "Une borne dépasse le nombre ou la section de fils admis."
       },
@@ -2697,7 +2698,7 @@
     "log": "« {name} » a été converti au nouveau format et ouvert ({summary})."
   },
   "connections": {
-    "title": "Modifier les liaisons",
+    "title": "Modifier l'ordre de liaison",
     "close": "Fermer",
     "net": "Équipotentielle :",
     "wireNumber": "numéro de fil {numbers}",
@@ -2733,6 +2734,44 @@
       "fork": "Cosse à fourche",
       "pin": "Cosse à broche",
       "other": "Autre"
+    },
+    "order": {
+      "row": "Ordre des liaisons",
+      "label": "Ordre :",
+      "drawing": "Ordre du dessin",
+      "custom": "Ordre défini",
+      "reset": "Revenir à l'ordre du dessin",
+      "changed": "{count} liaisons changent.",
+      "noLength": "Les liaisons modifiées n'ont pas de longueur.",
+      "lost": "Les longueurs et traitements d'extrémité de {count} liaisons supprimées sont conservés comme données sans liaison.",
+      "confirm": "Vérifiez l'ordre et cliquez sur « Appliquer ».",
+      "twoTerminals": "Un potentiel à 2 bornes a 1 liaison. L'ordre ne peut pas être modifié. Vous pouvez modifier les traitements d'extrémité.",
+      "added": "Ajoutée",
+      "columns": {
+        "order": "Ordre",
+        "terminal": "Borne",
+        "part": "Composant",
+        "place": "Folio et position",
+        "move": "Déplacer"
+      },
+      "up": "Monter",
+      "down": "Descendre",
+      "separator": ", ",
+      "stale": {
+        "added": "L'ordre défini n'est pas utilisé car la borne {list} a été ajoutée.",
+        "removed": "L'ordre défini n'est pas utilisé car la borne {list} ne fait plus partie du potentiel.",
+        "deleted": "L'ordre défini n'est pas utilisé car l'une de ses bornes a été supprimée.",
+        "changed": "L'ordre défini n'est pas utilisé car les bornes du potentiel ont changé.",
+        "other": "L'ordre défini n'est pas utilisé car il ne correspond pas aux fils dessinés."
+      },
+      "error": {
+        "capacity": "{list} n'accepte qu'un seul fil. Déplacez {list} au début ou à la fin.",
+        "core": "Cet ordre ne correspond pas aux conducteurs du câble entre {list}.",
+        "stacked": "{list} sont superposées et doivent se suivre.",
+        "length": "{list} sont reliées par un fil dont la longueur est saisie et doivent se suivre.",
+        "mixed": "L'ordre ne peut pas être modifié car les fils diffèrent par la couleur, la section, la référence ou le numéro de fil.",
+        "other": "Cet ordre ne peut pas être défini."
+      }
     },
     "orphan": {
       "title": "Supprimer les données sans liaison",

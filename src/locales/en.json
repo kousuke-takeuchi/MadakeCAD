@@ -316,7 +316,7 @@
       "fix": "Issue wire number",
       "unfix": "Release issued number",
       "auto": "Automatic wire numbering...",
-      "connections": "Edit connections..."
+      "connections": "Edit connection order..."
     },
     "stateDialog": {
       "ribbonButton": "Number states",
@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "The wires of one connection differ in color or size.",
         "data_orphaned": "Some data has no connection.",
+        "sequence_stale": "A set connection order is not used.",
         "terminal_many_wires": "A terminal has three or more wires.",
         "terminal_overfilled": "A terminal exceeds the number or size of wires it takes."
       },
@@ -2697,7 +2698,7 @@
     "log": "Converted \"{name}\" to the new format and opened it ({summary})."
   },
   "connections": {
-    "title": "Edit connections",
+    "title": "Edit connection order",
     "close": "Close",
     "net": "Net:",
     "wireNumber": "wire number {numbers}",
@@ -2733,6 +2734,44 @@
       "fork": "Fork terminal",
       "pin": "Pin terminal",
       "other": "Other"
+    },
+    "order": {
+      "row": "Connection order",
+      "label": "Order:",
+      "drawing": "Drawing order",
+      "custom": "Set order",
+      "reset": "Return to drawing order",
+      "changed": "{count} connections change.",
+      "noLength": "The changed connections have no length.",
+      "lost": "The lengths and end treatments of {count} connections that no longer exist are kept as data without a connection.",
+      "confirm": "Check the order and click \"Apply\".",
+      "twoTerminals": "A net with 2 terminals has 1 connection. The order cannot be changed. You can change the end treatments.",
+      "added": "Added",
+      "columns": {
+        "order": "Order",
+        "terminal": "Terminal",
+        "part": "Part",
+        "place": "Sheet and position",
+        "move": "Move"
+      },
+      "up": "Move up",
+      "down": "Move down",
+      "separator": ", ",
+      "stale": {
+        "added": "The set order is not used because terminal {list} was added.",
+        "removed": "The set order is not used because terminal {list} left the net.",
+        "deleted": "The set order is not used because one of its terminals was deleted.",
+        "changed": "The set order is not used because the terminals of the net changed.",
+        "other": "The set order is not used because it does not agree with the drawn wires."
+      },
+      "error": {
+        "capacity": "{list} takes only 1 wire. Move {list} to the start or the end.",
+        "core": "This order does not agree with the cable cores between {list}.",
+        "stacked": "Keep {list} next to each other. They are placed on top of each other.",
+        "length": "{list} are joined by a wire with an entered length. Keep them next to each other.",
+        "mixed": "The order cannot be changed because the wires differ in colour, size, part number or wire number.",
+        "other": "This order cannot be set."
+      }
     },
     "orphan": {
       "title": "Delete data without a connection",

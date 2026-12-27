@@ -189,6 +189,7 @@ classDiagram
 | 39 | 線番の書式 `Project.wire_numbering`(`NumberingRule` = 要素 `format`・`reset`・`start`・`step`・`exclude`・`unique_in`・`show`)。Command `set_wire_numbering` | 書式が無いファイルは連番の書式で開く。既定の書式は書かない。書式を変えても付いている線番は変わらない |
 | 40 | 端子台の内容。端子台の機器の `Device.content`(`terminals` 番号・`jumpers`・`accessories`・`sides`)。シンボルの属性 `terminal_numbers`/`jumpers`/`accessories`/`swapped` はファイルに書かない。描く極は属性 `strip_poles` | 属性を機器の内容へ移し、内部側は移行時に用紙の左(上)だった側に固定する(意味が変わるステップ)。隣り合わない端子のジャンパは無効のまま残して知らせる |
 | 41 | 接続ごとの長さと端末処理 `Project.connection_data` (鍵は両端の端子: シンボルid・ピン・接続点・接点)、端末処理のルール `Project.termination_rules`。Command `set_connection_data` / `set_connection_lengths` / `prune_connection_data` / `set_termination_rules` | 追加だけ。どちらも空なら書かない。接続がなくなったデータは残し、検証の`conn.data_orphaned`が挙げる。配線1本だけの接続の長さは配線の`length_m`にも書く |
+| 42 | ネットの接続順 `Project.net_sequences` (端子の並び。端子の指し方は接続の鍵と同じ)。Command `set_net_sequence` / `remove_net_sequence` | 追加だけ。指定がなければ書かない。使えなくなった指定は残し、検証の`conn.sequence_stale`が挙げる |
 
 出どころの優先順は、手で指定した一覧、属性`function_template`(部品の端子の定義)、属性`contact_config`。どれも無ければ機能を作らず、ピン番号のまま印字する。接点構成から作った番号は`generated`で、検証の`device.generated_terminals`(情報)が機器ごとに挙げる。
 

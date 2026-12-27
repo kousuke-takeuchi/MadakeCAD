@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6406仕様項目**。
+全6領域・**6428仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3346,6 +3346,8 @@
 - GET /api/v1/connections は機器・ケーブル・ネットで一覧を絞り込む。 <sub>`the_list_is_narrowed_by_device_cable_and_net`</sub>
 - エージェントは接続の一覧を読み、鍵を指定して長さと端末処理を記録でき、元に戻す1回で両方が戻る。 <sub>`the_agent_tools_read_and_record_connection_data`</sub>
 - 接続のない2つの端子を指定したエージェントにはエラーを返し、図面は変わらない。 <sub>`the_agent_tool_refuses_terminals_without_a_connection`</sub>
+- POST /api/v1/net-order はネットの端子を返し、図面を変えずに順を確かめ、指定した後はその順を返す。 <sub>`the_order_route_reads_and_previews_an_order`</sub>
+- エージェントはネットの接続順を読んで指定でき、端子の足りない順には理由が返る。 <sub>`the_agent_tools_read_and_set_an_order`</sub>
 
 ### derived_api
 
@@ -4064,6 +4066,8 @@
 - 帳票ではない回路図の出力(svg/pdf/pdf-book)に--formatを付けると拒否する。 <sub>`export_rejects_format_option_on_schematic_exports`</sub>
 - madake statusはヘルスチェックとプロジェクト概要を取得する。 <sub>`status_queries_health_and_project`</sub>
 - --jsonはjq等へ渡せる整形JSONをそのまま出力する。 <sub>`json_flag_emits_raw_json`</sub>
+- madake net-orderの--orderは、表示の番号を端子に直して、接続順の指定コマンドを1件送ります。 <sub>`net_order_sends_the_terminals_in_the_new_order`</sub>
+- madake net-orderの--orderに一覧にない番号を指定すると、図面を編集せずにエラーになります。 <sub>`net_order_refuses_a_number_outside_the_list`</sub>
 - madake connectionsは指定した絞り込みだけをAPIへ渡し、接続ごとの長さと端末処理を表示する。 <sub>`connections_forwards_the_filters_and_prints_a_table`</sub>
 - madake netlistは--sheetオプションをAPIへ引き渡す。 <sub>`netlist_forwards_sheet_option`</sub>
 - madake sim --case は計算ケースの名前か id を受けて id を送る。無いケースは、あるケースの名前を添えて断る。 <sub>`sim_resolves_a_case_name_to_its_id`</sub>
@@ -5301,7 +5305,13 @@
 
 ### connectionDialog
 
-- 接続の編集は、ネット名と線番、接続ごとの両端・電線・端末処理・長さと、選択した接続の入力欄を表示する <sub>`connection dialog`</sub>
+- 接続順の編集は、ネット名と線番、接続ごとの両端・電線・端末処理・長さと、選択した接続の入力欄を表示する <sub>`connection dialog`</sub>
+- 端子が3個のネットは、順序の名前と端子の一覧を表示し、両端の移動ボタンを押せない <sub>`connection dialog`</sub>
+- 端子が2個のネットは移動ボタンを押せず、順序を変更できない理由を表示する <sub>`connection dialog`</sub>
+- 端子が増えて指定した順を使えないときは、理由と追加の印を表示する <sub>`connection dialog`</sub>
+- 配線がなくなったネットの使えない順も、理由と端子を表示し、図面の順に戻せる <sub>`connection dialog`</sub>
+- 指定できない順は理由を表示し、［適用］を押せない <sub>`connection dialog`</sub>
+- 順を変えると、変わる接続の本数と、データが残る接続の本数を知らせる <sub>`connection dialog`</sub>
 - 名前も線番もないネットでは、ネットの欄に［なし］と表示する <sub>`connection dialog`</sub>
 - どの入力欄にも、項目名を結び付ける <sub>`connection dialog`</sub>
 - 0以下や数値でない長さを入力すると、理由を表示し、［適用］を押せない <sub>`connection dialog`</sub>
@@ -5600,6 +5610,7 @@
 - 行を押すと指摘のシートを開く。絞り込んだシートにも対象があれば、そのシートを開く。 <sub>`sheet and zone of a finding`</sub>
 - 図面全体の指摘と、削除したシートの指摘では、シートを切り替えない。 <sub>`sheet and zone of a finding`</sub>
 - 接続がないデータの指摘を押すと、図面上に対象がなくても、削除の確認を開く。ほかの指摘では開かない。 <sub>`sheet and zone of a finding`</sub>
+- 使っていない接続順の指摘を押すと、シートを開いて接続順の編集を開く。削除したシートの指摘では開かない。 <sub>`sheet and zone of a finding`</sub>
 - 定格と比べて超えていない部品は「定格内」にする。 <sub>`simulation result of each part`</sub>
 - 定格を超えた指摘がある部品は、超過にして指摘を添える。 <sub>`simulation result of each part`</sub>
 - 判定していない理由がある部品、または定格が無い部品は、合格にせず「未評価」にする。 <sub>`simulation result of each part`</sub>
@@ -5764,7 +5775,7 @@
 - 「数字だけの線番に限る」を外すと、文字を含む線番も対象にする <sub>`numbersToChange`</sub>
 - 対象を現在のシートや選んだ配線にすると、その配線の線番だけになる <sub>`numbersToChange`</sub>
 - 変更後と同じ状態の線番は数えない <sub>`numbersToChange`</sub>
-- 「接続の編集」は配線を1本だけ選んでいるときに使える <sub>`wireMenuItems`</sub>
+- 「接続順の編集」は配線を1本だけ選んでいるときに使える <sub>`wireMenuItems`</sub>
 - 確定していない線番には「線番を確定」が使え、「線番の確定を解除」は使えない <sub>`wireMenuItems`</sub>
 - 確定した線番を含む複数選択では解除が使え、番号の打ち替えは使えない <sub>`wireMenuItems`</sub>
 - 番号の無い配線では、状態の操作は使えず、自動採番は使える <sub>`wireMenuItems`</sub>
@@ -6152,6 +6163,17 @@
 - 0以下の値や数値でない値があるときは、適用できない <sub>`connection editing store`</sub>
 - 長さを消した接続と記録した接続が混ざる適用は、1回の操作で送る <sub>`connection editing store`</sub>
 - 接続がなくなったデータは、一覧で確認してから削除のコマンドを1回送る <sub>`connection editing store`</sub>
+- 端子を移動すると、その順の接続を問い合わせて一覧を入れ替え、適用で接続順の指定を1回送る <sub>`connection order in the store`</sub>
+- 順を変えても接続の入力は残り、適用では順の指定の後に長さを記録する <sub>`connection order in the store`</sub>
+- 移動して元の順に戻すと、順の指定は送らない <sub>`connection order in the store`</sub>
+- 端にある端子を外側へ移動する操作と、端子が2個のネットの移動は何もしない <sub>`connection order in the store`</sub>
+- 指定できない順は適用できない <sub>`connection order in the store`</sub>
+- ［図面の順に戻す］の後に適用すると、指定の削除を送る <sub>`connection order in the store`</sub>
+- 結果を待つ間も移動した順で表示し、続けて移動すると両方の移動を合わせた順を問い合わせる <sub>`connection order in the store`</sub>
+- 移動した順を問い合わせられなかったときは、元の順の表示に戻す <sub>`connection order in the store`</sub>
+- 検証結果から開いたネットは、配線も接続もなくても、図面の順に戻して適用すると指定を削除する <sub>`connection order in the store`</sub>
+- 検証の後で図面が変わり、指摘の順がなくなっていれば、画面を開かない <sub>`connection order in the store`</sub>
+- 使えなくなった指定があるとき、順を確認して適用すると、表示している順を指定する <sub>`connection order in the store`</sub>
 
 ### devices
 

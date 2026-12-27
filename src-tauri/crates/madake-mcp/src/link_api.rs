@@ -208,6 +208,19 @@ async fn get_connections(
     .await
 }
 
+/// 配線1本のネットの接続順。`order` / `reset` を指定すると、その順の接続を図面を変えずに返す。
+async fn post_net_order(
+    State(doc): State<SharedDoc>,
+    Json(request): Json<madake_core::net_sequence::NetOrderRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let snapshot = doc.snapshot();
+        let out = doc.compute(&snapshot, |p| madake_core::net_sequence::view(p, &request));
+        Ok(Json(serde_json::json!(out)))
+    })
+    .await
+}
+
 /// ネットの電位と、電位の食い違い。
 async fn get_potentials(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, |doc| {
@@ -1686,6 +1699,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/symbols/duplicate", post(post_duplicate_symbol))
         .route("/api/v1/netlist", get(get_netlist))
         .route("/api/v1/connections", get(get_connections))
+        .route("/api/v1/net-order", post(post_net_order))
         .route("/api/v1/potentials", get(get_potentials))
         .route("/api/v1/wire-numbers", get(get_wire_numbers))
         .route("/api/v1/wire-numbers/info", get(get_wire_number_info))

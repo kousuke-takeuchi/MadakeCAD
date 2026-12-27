@@ -481,6 +481,27 @@ async fn connection_listing(doc: &SharedDoc) -> Result<madake_core::connection_d
     .await
 }
 
+/// 接続順の画面の内容 (順を指定した場合の確認を含む。図面は変えない)。
+#[tauri::command]
+async fn get_net_order(
+    state: State<'_, AppState>,
+    request: madake_core::net_sequence::NetOrderRequest,
+) -> Result<Option<madake_core::net_sequence::NetOrderView>, String> {
+    net_order(&state.doc, request).await
+}
+
+/// [`get_net_order`]の中身。
+async fn net_order(
+    doc: &SharedDoc,
+    request: madake_core::net_sequence::NetOrderRequest,
+) -> Result<Option<madake_core::net_sequence::NetOrderView>, String> {
+    off_main(doc, move |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, |p| madake_core::net_sequence::view(p, &request)))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn get_netlist(
     state: State<'_, AppState>,
@@ -1252,6 +1273,7 @@ pub fn run() {
             file_state,
             get_netlist,
             get_connections,
+            get_net_order,
             get_wire_number_labels,
             get_wire_number_info,
             get_wire_number_counts,
@@ -1368,6 +1390,25 @@ mod tests {
         edit(serde_json::json!({"type": "delete_entities", "sheet_id": sheet_id, "ids": [connection.wires[0].1]}));
         let after = read();
         assert_eq!((after.connections.len(), after.orphans.len()), (0, 1));
+    }
+
+    /// The window gets the terminals and connections of the net of a wire, and nothing for a wire that is not in the drawing.
+    /// 画面は、配線のネットの端子と接続を受け取り、図面にない配線では何も受け取らない。
+    #[test]
+    fn the_window_gets_the_order_of_a_net() {
+        let project: madake_core::Project =
+            serde_json::from_str(include_str!("../crates/madake-base/tests/fixtures/before-connection-data.mdkproj")).unwrap();
+        let sheet_id = project.sheets[0].id;
+        let doc = SharedDoc::new(madake_core::Engine::new(project));
+        let wire = tauri::async_runtime::block_on(connection_listing(&doc)).unwrap().connections[0].wires[0].1;
+        let ask = |wire: serde_json::Value| {
+            let request = serde_json::from_value(serde_json::json!({"sheet_id": sheet_id, "wire_id": wire})).unwrap();
+            tauri::async_runtime::block_on(net_order(&doc, request)).unwrap()
+        };
+        let view = ask(serde_json::json!(wire)).unwrap();
+        assert_eq!(view.terminals.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["TB1:1", "TB2:1"]);
+        assert_eq!((view.connections.len(), view.custom, view.stored), (1, false, false));
+        assert!(ask(serde_json::json!("00000000-0000-4000-8000-0000000000ff")).is_none());
     }
 
     /// When one edit in a batch fails, none of the edits in that batch is applied.

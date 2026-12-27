@@ -1,4 +1,4 @@
-// 接続の編集 (画面35) と、接続がなくなったデータの削除。編集は set_connection_data などのコマンドで行い、
+// 接続順の編集 (画面35) と、接続がなくなったデータの削除。編集は set_connection_data などのコマンドで行い、
 // 1回の適用は元に戻す1回で戻る。
 import { defineStore } from "pinia";
 import {
@@ -9,7 +9,9 @@ import {
   type ConnectionInfo,
   type ConnectionKey,
   type EndKind,
+  type EndRef,
   type EndTreatment,
+  type NetOrderView,
   type OrphanInfo,
   type ProposedEnd,
 } from "../ipc";
@@ -58,6 +60,18 @@ function treatment(draft: EndDraft): EndTreatment {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const keyText = (c: ConnectionInfo) => JSON.stringify(c.key);
+const endsOf = (view: NetOrderView) => view.terminals.map((t) => t.end);
+
+/** 接続順の変更のコマンド。順を変えていなければnull。 */
+export function orderCommand(base: NetOrderView | null, asked: EndRef[] | null, reset: boolean): Command | null {
+  if (!base) return null;
+  if (reset) return base.stored ? { type: "remove_net_sequence", ends: endsOf(base) } : null;
+  if (asked) return { type: "set_net_sequence", ends: asked };
+  // 使えなくなった指定は、表示している順を確認して適用すると指定し直す
+  return base.stale && base.confirmable ? { type: "set_net_sequence", ends: endsOf(base) } : null;
+}
+
 /** 入力の変更をコマンドにする。 */
 export function commandsOf(rows: ConnectionInfo[], drafts: ConnectionDraft[]): Command[] {
   const entries: ConnectionDataChange[] = [];
@@ -89,11 +103,26 @@ export function commandsOf(rows: ConnectionInfo[], drafts: ConnectionDraft[]): C
 
 export const useConnectionsStore = defineStore("connections", {
   state: () => ({
-    /** 開いているダイアログの、対象の配線。 */
-    target: null as { sheetId: string; wireId: string } | null,
+    /** 開いているダイアログの、対象の配線。検証結果から開いたときは、指摘のシンボル。 */
+    target: null as { sheetId: string; wireId?: string; terminals?: string[] } | null,
+    /** 図面の順序 (開いたときの内容) と、画面に表示している内容。 */
+    base: null as NetOrderView | null,
+    view: null as NetOrderView | null,
+    /** 最後に受け取った内容。移動した行は、問い合わせの結果を待たずに並べ替えて表示する。 */
+    received: null as NetOrderView | null,
+    /** 指定しようとしている順。図面に保存した順のままならnull。 */
+    asked: null as EndRef[] | null,
+    /** 図面の順に戻す。 */
+    reset: false,
     rows: [] as ConnectionInfo[],
     drafts: [] as ConnectionDraft[],
+    /** 順を変える前に入力した内容 (接続ごと)。 */
+    kept: {} as Record<string, ConnectionDraft>,
     selected: 0,
+    /** 選択している端子の行。 */
+    terminal: 0,
+    previewing: false,
+    latest: 0,
     /** 接続がなくなったデータの確認を開いているときの一覧。 */
     orphans: null as OrphanInfo[] | null,
     busy: false,
@@ -101,6 +130,12 @@ export const useConnectionsStore = defineStore("connections", {
   getters: {
     invalid: (s) =>
       s.drafts.some((d) => [d.length, d.from.strip_mm, d.to.strip_mm].some((text) => positive(text) === undefined)),
+    /** 画面の順が、指定した順。 */
+    custom: (s) => !s.reset && (s.asked !== null || s.base?.custom === true),
+    canReset: (s) => !s.reset && (s.asked !== null || s.base?.stored === true),
+    canApply(): boolean {
+      return (this.rows.length > 0 || this.reset) && !this.invalid && !this.busy && !this.previewing && !(this.asked && this.view?.error);
+    },
   },
   actions: {
     async load() {
@@ -112,23 +147,109 @@ export const useConnectionsStore = defineStore("connections", {
       }
     },
 
+    async ask(order: EndRef[] | null, reset: boolean) {
+      if (!this.target) return undefined;
+      const { sheetId, wireId, terminals } = this.target;
+      try {
+        return await ipc.getNetOrder({ sheet_id: sheetId, wire_id: wireId, terminals, order, reset });
+      } catch (e) {
+        useUiStore().log(String(e), "error");
+        return undefined;
+      }
+    },
+
+    /** 接続の一覧を入れ替える。入力した内容は、同じ接続に残す。 */
+    show(view: NetOrderView | null) {
+      this.rows.forEach((row, i) => {
+        if (!same(this.drafts[i], draftOf(row))) this.kept[keyText(row)] = this.drafts[i];
+        else delete this.kept[keyText(row)];
+      });
+      this.view = view;
+      this.received = view;
+      this.rows = view?.connections ?? [];
+      this.drafts = this.rows.map((r) => this.kept[keyText(r)] ?? draftOf(r));
+      this.selected = Math.min(this.selected, Math.max(0, this.rows.length - 1));
+    },
+
+    /** 対象のネットを読み込む。`needed`なら、ネットがなければ閉じる。 */
+    async start(target: NonNullable<typeof this.target>, needed: boolean): Promise<boolean> {
+      this.close();
+      this.target = target;
+      const ticket = this.latest;
+      const view = await this.ask(null, false);
+      // 待つ間に閉じたか、別のネットを開いた
+      if (ticket !== this.latest) return false;
+      if (view === undefined || (needed && !view)) {
+        this.close();
+        return false;
+      }
+      this.base = view;
+      this.show(view);
+      return true;
+    },
+
+    /** 検証結果の、使っていない接続順のネットを開く。検証の後で図面が変わって見つからなければ、何も開かない。 */
+    async openFinding(sheetId: string, terminals: string[]) {
+      await this.start({ sheetId, terminals }, true);
+    },
+
     /** 配線のネットの接続を開く。 */
     async open(sheetId: string, wireId: string) {
-      const listing = await this.load();
-      if (!listing) return;
-      const wired = listing.connections.filter((c) => c.conductor === "wire" || c.conductor === "core");
+      if (!(await this.start({ sheetId, wireId }, false))) return;
       const has = (c: ConnectionInfo) => c.wires.some(([s, w]) => s === sheetId && w === wireId);
-      const net = wired.find(has)?.net;
-      this.rows = wired.filter((c) => c.net === net);
-      this.drafts = this.rows.map(draftOf);
       this.selected = Math.max(0, this.rows.findIndex(has));
-      this.target = { sheetId, wireId };
     },
 
     close() {
       this.target = null;
+      this.base = null;
+      this.view = null;
+      this.received = null;
+      this.asked = null;
+      this.reset = false;
       this.rows = [];
       this.drafts = [];
+      this.kept = {};
+      this.selected = 0;
+      this.terminal = 0;
+      this.previewing = false;
+      this.latest += 1;
+    },
+
+    async preview(order: EndRef[] | null, reset: boolean) {
+      const ticket = ++this.latest;
+      this.previewing = true;
+      const view = order || reset ? await this.ask(order, reset) : this.base;
+      // 後の操作の結果だけを表示する
+      if (ticket !== this.latest) return;
+      this.previewing = false;
+      if (view === undefined) {
+        this.view = this.received;
+        return;
+      }
+      this.asked = order;
+      this.reset = reset;
+      this.show(view);
+    },
+
+    /** 端子の行を`from`から`to`へ移動する。端子が3個以上のネットだけ。 */
+    async move(from: number, to: number) {
+      const terminals = this.view?.terminals ?? [];
+      const inside = (i: number) => i >= 0 && i < terminals.length;
+      if (terminals.length < 3 || from === to || !inside(from) || !inside(to)) return;
+      const moved = [...terminals];
+      moved.splice(to, 0, ...moved.splice(from, 1));
+      this.view = { ...this.view!, terminals: moved };
+      const ends = moved.map((t) => t.end);
+      this.terminal = to;
+      // 保存した順のままに戻ったら、指定し直さない
+      const unchanged = !this.base?.stale && !!this.base && same(ends, endsOf(this.base));
+      await this.preview(unchanged ? null : ends, false);
+    },
+
+    async resetOrder() {
+      if (!this.canReset) return;
+      await this.preview(null, !!this.base?.stored);
     },
 
     async run(commands: Command[]): Promise<boolean> {
@@ -148,8 +269,10 @@ export const useConnectionsStore = defineStore("connections", {
     },
 
     async apply() {
-      if (this.invalid) return;
-      const commands = commandsOf(this.rows, this.drafts);
+      if (this.invalid || this.previewing || (this.asked && this.view?.error)) return;
+      // 長さと端末処理は順の接続に記録するので、順が先
+      const order = orderCommand(this.base, this.asked, this.reset);
+      const commands = [...(order ? [order] : []), ...commandsOf(this.rows, this.drafts)];
       if (!commands.length || (await this.run(commands))) this.close();
     },
 

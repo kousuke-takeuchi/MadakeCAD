@@ -5,6 +5,7 @@
 export const DIAGNOSTIC_CODES = [
   "conn.attribute_conflict",
   "conn.data_orphaned",
+  "conn.sequence_stale",
   "conn.terminal_many_wires",
   "conn.terminal_overfilled",
   "device.function_unassigned",

@@ -327,7 +327,7 @@ fn write(
 }
 
 /// 配線の長さを書き、差分と戻すコマンドを返す。
-fn write_wires(project: &mut Project, sheet_id: SheetId, lengths: &[crate::command::WireLength]) -> (Vec<PatchOp>, Vec<Command>) {
+pub(crate) fn write_wires(project: &mut Project, sheet_id: SheetId, lengths: &[crate::command::WireLength]) -> (Vec<PatchOp>, Vec<Command>) {
     let Some(sheet) = project.sheet_mut(sheet_id) else { return Default::default() };
     let (mut patch, mut old) = (Vec::new(), Vec::new());
     for l in lengths {
@@ -797,8 +797,27 @@ pub fn filtered(project: &Project, filter: &ConnectionFilter) -> ConnectionListi
 /// 図面の接続と、接続がないデータの一覧。
 pub fn listing(project: &Project) -> ConnectionListing {
     let table = connection_table(project);
-    let data = assign(project, &table);
-    let connections = table
+    let connections = infos(project, &table);
+    let orphans = orphan_entries(project, &table)
+        .into_iter()
+        .map(|e| OrphanInfo {
+            key: e.key.clone(),
+            from: end_name(project, &e.key.a),
+            to: end_name(project, &e.key.b),
+            data: e.data.clone(),
+        })
+        .collect();
+    let printed_lengths = wire_lengths(project, Share::Longest)
+        .into_iter()
+        .map(|((sheet_id, wire_id), (length_m, _))| PrintedLength { sheet_id, wire_id, length_m })
+        .collect();
+    ConnectionListing { connections, orphans, printed_lengths }
+}
+
+/// 接続の表の接続ごとの内容 (添字は[`ConnectionTable::connections`])。
+pub(crate) fn infos(project: &Project, table: &ConnectionTable) -> Vec<ConnectionInfo> {
+    let data = assign(project, table);
+    table
         .connections
         .iter()
         .enumerate()
@@ -810,7 +829,7 @@ pub fn listing(project: &Project) -> ConnectionListing {
                 let [a, b] = ends.map(|e| e.refs[0].clone());
                 normalized(&ConnectionKey { a, b }, None).0
             });
-            let [from_end, to_end] = treatments(project, &table, i, stored);
+            let [from_end, to_end] = treatments(project, table, i, stored);
             let length_source = c.data.length_m.map(|_| {
                 let recorded = stored.filter(|s| s.0.data.length_m.is_some()).map(|s| s.0.data.length_source);
                 let wire = c.data.whole_wire.and_then(|(sheet, id)| match project.sheet(sheet)?.entities.get(&id)? {
@@ -853,21 +872,7 @@ pub fn listing(project: &Project) -> ConnectionListing {
                 sheet_id: table.sheets.get(c.data.sheet).copied(),
             }
         })
-        .collect();
-    let orphans = orphan_entries(project, &table)
-        .into_iter()
-        .map(|e| OrphanInfo {
-            key: e.key.clone(),
-            from: end_name(project, &e.key.a),
-            to: end_name(project, &e.key.b),
-            data: e.data.clone(),
-        })
-        .collect();
-    let printed_lengths = wire_lengths(project, Share::Longest)
-        .into_iter()
-        .map(|((sheet_id, wire_id), (length_m, _))| PrintedLength { sheet_id, wire_id, length_m })
-        .collect();
-    ConnectionListing { connections, orphans, printed_lengths }
+        .collect()
 }
 
 /// 端子の表記。シンボルが削除されていれば空。
@@ -934,6 +939,7 @@ pub(crate) fn diagnostics(project: &Project, table: &ConnectionTable) -> Vec<Dia
             }
         }
     }
+    out.extend(crate::net_sequence::diagnostics(table));
     let orphans = orphan_entries(project, table).len();
     if let (true, Some(sheet_id)) = (orphans > 0, table.sheets.first()) {
         out.push(Diagnostic {

@@ -571,6 +571,8 @@ export interface Project {
   mech_links?: MechLink[];
   /** 接続ごとの長さと端末処理 (v41)。無ければ空。 */
   connection_data?: ConnectionDataEntry[];
+  /** 指定した接続順 (v42)。無ければ空。 */
+  net_sequences?: NetSequence[];
   /** 端末処理のルール (v41)。上が先。無ければ空。 */
   termination_rules?: TerminationRule[];
   /** PLC I/O図面の生成設定 (生成ダイアログで「プロジェクトに保存」したもの。format v14)。 */
@@ -722,6 +724,8 @@ export type Command =
   | { type: "set_connection_data"; entries: ConnectionDataChange[]; skip_missing?: boolean }
   | { type: "set_connection_lengths"; lengths: { key: ConnectionKey; length_m: number | null; source: LengthSource }[] }
   | { type: "prune_connection_data" }
+  | { type: "set_net_sequence"; ends: EndRef[]; skip_unfit?: boolean }
+  | { type: "remove_net_sequence"; ends: EndRef[] }
   | { type: "set_termination_rules"; rules: TerminationRule[] }
   /** デバイスの参照記号・部品・番号の確定を変える。指定しない項目は変えない。 */
   | {
@@ -870,6 +874,7 @@ export type PatchOp =
   | { op: "mech_links_replaced"; mech_links: MechLink[] }
   | { op: "connection_data_replaced"; entries: ConnectionDataEntry[] }
   | { op: "termination_rules_replaced"; rules: TerminationRule[] }
+  | { op: "net_sequences_replaced"; sequences: NetSequence[] }
   | { op: "device_upserted"; device: Device }
   | { op: "device_removed"; id: string }
   | { op: "electrical_settings_changed"; settings: ElectricalSettings };
@@ -948,6 +953,52 @@ export interface ConnectionInfo {
   data: ConnectionData;
   wires: [string, string][];
   sheet_id: string | null;
+}
+
+/** ネット1つの接続順の指定。 */
+export interface NetSequence {
+  ends: EndRef[];
+}
+
+export type OrderProblemKind = "added" | "removed" | "changed" | "capacity" | "core" | "stacked" | "length" | "mixed";
+
+export interface OrderProblem {
+  kind: OrderProblemKind;
+  terminals: string[];
+}
+
+export interface NetOrderRequest {
+  sheet_id: string;
+  wire_id?: string;
+  /** 配線の代わりに、検証結果 conn.sequence_stale の entity_ids。 */
+  terminals?: string[];
+  order?: EndRef[] | null;
+  reset?: boolean;
+}
+
+export interface NetOrderTerminal {
+  end: EndRef;
+  text: string;
+  part: string;
+  part_ja: string;
+  sheet: number;
+  zone: string;
+  added: boolean;
+}
+
+/** 接続順の画面の内容 (Rustの`NetOrderView`)。 */
+export interface NetOrderView {
+  net_name: string;
+  numbers: string[];
+  terminals: NetOrderTerminal[];
+  custom: boolean;
+  stored: boolean;
+  stale: OrderProblem | null;
+  confirmable: boolean;
+  error: OrderProblem | null;
+  connections: ConnectionInfo[];
+  changed: number;
+  lost: number;
 }
 
 export interface OrphanInfo {
@@ -1924,6 +1975,7 @@ interface Ipc extends RecoveryIpc {
   openMacrosFolder(): Promise<string>;
   getNetlist(sheetId: string): Promise<Net[]>;
   getConnections(): Promise<ConnectionListing>;
+  getNetOrder(request: NetOrderRequest): Promise<NetOrderView | null>;
   /** シートに描く線番のまとまり。 */
   getWireNumberLabels(sheetId: string): Promise<WireNumberGroup[]>;
   getWireNumberInfo(wireId: string, text: string): Promise<WireNumberInfo | null>;
@@ -2072,6 +2124,7 @@ const tauriIpc: Ipc = {
   openMacrosFolder: () => invoke<string>("open_macros_folder"),
   getNetlist: (sheetId: string) => invoke<Net[]>("get_netlist", { sheetId }),
   getConnections: () => invoke<ConnectionListing>("get_connections"),
+  getNetOrder: (request) => invoke<NetOrderView | null>("get_net_order", { request }),
   getWireNumberLabels: (sheetId: string) => invoke<WireNumberGroup[]>("get_wire_number_labels", { sheetId }),
   getWireNumberInfo: (wireId: string, text: string) =>
     invoke<WireNumberInfo | null>("get_wire_number_info", { wireId, text }),
@@ -2293,6 +2346,7 @@ const httpIpc: Ipc = {
   openMacrosFolder: () => Promise.reject(new Error("browser mode: not supported")),
   getNetlist: (sheetId) => http<Net[]>(`/netlist?sheet_id=${sheetId}`),
   getConnections: () => http<ConnectionListing>("/connections"),
+  getNetOrder: (request) => http<NetOrderView | null>("/net-order", { method: "POST", body: JSON.stringify(request) }),
   getWireNumberLabels: (sheetId) => http<WireNumberGroup[]>(`/wire-numbers?sheet_id=${sheetId}`),
   getWireNumberInfo: (wireId, text) =>
     http<WireNumberInfo | null>(`/wire-numbers/info?wire_id=${wireId}&text=${encodeURIComponent(text)}`),

@@ -782,7 +782,7 @@ fn saving_and_opening_keeps_the_data() {
 fn an_older_drawing_opens_without_data() {
     let project = load_project(&fixture("before-connection-data.mdkproj")).unwrap();
     assert_eq!(project.format_version, FORMAT_VERSION);
-    assert_eq!(FORMAT_VERSION, CONNECTION_DATA_FORMAT);
+    assert_eq!(CONNECTION_DATA_FORMAT, 41);
     assert!(project.connection_data.is_empty() && project.termination_rules.is_empty());
     assert_eq!(wire_list_rows(&project)[0][8], "3");
     assert!(!project_text(&project).unwrap().contains("connection_data"));
@@ -820,7 +820,25 @@ fn random_command(rng: &mut Rng, engine: &Engine, next: &mut u32) -> Option<Comm
     let wires: Vec<Uuid> = sheet.entities.values().filter(|e| matches!(e, Entity::Wire(_))).map(Entity::id).collect();
     let pick_key = |rng: &mut Rng| (!keys.is_empty()).then(|| keys[rng.below(keys.len() as u64) as usize].clone());
     let length = |rng: &mut Rng| (rng.below(3) > 0).then(|| 0.5 + rng.below(5) as f64);
-    Some(match rng.below(14) {
+    Some(match rng.below(17) {
+        14 | 15 => {
+            // 1つのネットの端子を、でたらめな順で指定する
+            let list = listing(project).connections;
+            let net = list.get(rng.below(list.len().max(1) as u64) as usize)?.net;
+            let mut ends: Vec<_> =
+                list.iter().filter(|c| c.net == net).flat_map(|c| [c.key.a.clone(), c.key.b.clone()]).collect();
+            ends.sort();
+            ends.dedup();
+            for i in (1..ends.len()).rev() {
+                ends.swap(i, rng.below(i as u64 + 1) as usize);
+            }
+            Command::SetNetSequence { ends, skip_unfit: rng.below(2) == 0 }
+        }
+        16 => {
+            let sequences = &project.net_sequences;
+            let ends = sequences.get(rng.below(sequences.len().max(1) as u64) as usize)?.ends.clone();
+            Command::RemoveNetSequence { ends }
+        }
         0 | 1 => {
             let data = (rng.below(4) > 0).then(|| ConnectionData {
                 length_m: length(rng),
@@ -863,6 +881,10 @@ fn random_command(rng: &mut Rng, engine: &Engine, next: &mut u32) -> Option<Comm
         9 if !symbols.is_empty() => {
             let mut s = symbols[rng.below(symbols.len() as u64) as usize].clone();
             s.reference = format!("TB{}", 1 + rng.below(30));
+            // 電線を1本だけ接続できる端子台にすると、図面の順も変わる
+            if rng.below(3) == 0 {
+                s.attrs.insert("terminal_max_wires".into(), "1".into());
+            }
             Command::UpdateEntity { sheet_id: sheet.id, entity: Entity::Symbol(s) }
         }
         10 if !symbols.is_empty() => {
@@ -892,8 +914,29 @@ fn random_command(rng: &mut Rng, engine: &Engine, next: &mut u32) -> Option<Comm
     })
 }
 
-/// (受け付けたまとまりの数, そのうち接続のデータが変わったものの数)
-fn series(series: u64) -> (usize, usize) {
+/// 接続順を指定しても、接続の本数と、接続につながる端子は図面の順と同じ (欠けたり重なったりしない)。
+fn assert_same_conductors(project: &Project, context: &str) {
+    if project.net_sequences.is_empty() {
+        return;
+    }
+    let shape = |project: &Project| {
+        let list = listing(project).connections;
+        let mut ends: Vec<(usize, String)> =
+            list.iter().flat_map(|c| [(c.net, c.from.clone()), (c.net, c.to.clone())]).collect();
+        ends.sort();
+        ends.dedup();
+        let mut wires: Vec<_> = list.iter().flat_map(|c| c.wires.clone()).collect();
+        wires.sort();
+        wires.dedup();
+        (list.len(), ends, wires)
+    };
+    let mut plain = project.clone();
+    plain.net_sequences.clear();
+    assert_eq!(shape(project), shape(&plain), "{context}");
+}
+
+/// (受け付けたまとまりの数, そのうち接続のデータが変わったものの数, 接続順の指定が変わったものの数)
+fn series(series: u64) -> (usize, usize, usize) {
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (series + 1).wrapping_mul(0xBF58_476D_1CE4_E5B9));
     let (mut engine, sheet) = engine();
     for n in 1..=4 {
@@ -902,7 +945,7 @@ fn series(series: u64) -> (usize, usize) {
     wire(&mut engine, sheet, 10, (1, "1"), (2, "1"), None);
     wire(&mut engine, sheet, 11, (3, "1"), (4, "1"), Some(1.0));
     let mut next = 1000;
-    let (mut accepted, mut changed) = (0, 0);
+    let (mut accepted, mut changed, mut reordered) = (0, 0, 0);
     let mut states = vec![state(&engine)];
     let base = engine.undo_depth();
     for step in 0..30 {
@@ -920,6 +963,8 @@ fn series(series: u64) -> (usize, usize) {
         }
         accepted += 1;
         let after = state(&engine);
+        assert_same_conductors(engine.project(), &context);
+        reordered += usize::from(after["net_sequences"] != states.last().unwrap()["net_sequences"]);
         changed += usize::from(after["connection_data"] != states.last().unwrap()["connection_data"]);
         engine.undo().unwrap();
         assert_eq!(&state(&engine), states.last().unwrap(), "undo {context}");
@@ -934,7 +979,7 @@ fn series(series: u64) -> (usize, usize) {
         assert_eq!(&state(&engine), expected, "series {series}");
     }
     assert_eq!(engine.undo_depth(), base);
-    (accepted, changed)
+    (accepted, changed, reordered)
 }
 
 /// Over many generated edits of the drawing and of connection data, alone or in batches, a refused edit changes nothing, undo and redo are exact, and a saved drawing opens the same.
@@ -942,13 +987,13 @@ fn series(series: u64) -> (usize, usize) {
 #[test]
 fn generated_connection_edits_are_exact() {
     // 系列は互いに独立なので、8本のスレッドに分ける
-    let counts: Vec<(usize, usize)> = std::thread::scope(|scope| {
+    let counts: Vec<(usize, usize, usize)> = std::thread::scope(|scope| {
         let workers: Vec<_> =
             (0..8).map(|w| scope.spawn(move || (w..48).step_by(8).map(series).collect::<Vec<_>>())).collect();
         workers.into_iter().flat_map(|w| w.join().unwrap()).collect()
     });
-    let (accepted, changed) = counts.iter().fold((0, 0), |a, c| (a.0 + c.0, a.1 + c.1));
-    assert!(accepted > 400 && changed > 150, "{accepted} {changed}");
+    let (accepted, changed, reordered) = counts.iter().fold((0, 0, 0), |a, c| (a.0 + c.0, a.1 + c.1, a.2 + c.2));
+    assert!(accepted > 400 && changed > 150 && reordered > 30, "{accepted} {changed} {reordered}");
 }
 
 /// A length recorded on a connection drawn with two wires is used by the circuit calculation.

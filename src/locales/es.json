@@ -316,7 +316,7 @@
       "fix": "Emitir número de hilo",
       "unfix": "Anular emisión del número",
       "auto": "Numeración automática...",
-      "connections": "Editar conexiones..."
+      "connections": "Editar el orden de conexión..."
     },
     "stateDialog": {
       "ribbonButton": "Estado de números",
@@ -2130,6 +2130,7 @@
       "conn": {
         "attribute_conflict": "Los cables de una misma conexión difieren en color o sección.",
         "data_orphaned": "Hay datos sin conexión.",
+        "sequence_stale": "No se usa un orden de conexión definido.",
         "terminal_many_wires": "Un borne tiene tres o más cables.",
         "terminal_overfilled": "Un borne supera el número o la sección de cables que admite."
       },
@@ -2697,7 +2698,7 @@
     "log": "«{name}» se ha convertido al nuevo formato y se ha abierto ({summary})."
   },
   "connections": {
-    "title": "Editar conexiones",
+    "title": "Editar el orden de conexión",
     "close": "Cerrar",
     "net": "Red:",
     "wireNumber": "número de cable {numbers}",
@@ -2733,6 +2734,44 @@
       "fork": "Terminal de horquilla",
       "pin": "Terminal de pin",
       "other": "Otro"
+    },
+    "order": {
+      "row": "Orden de conexión",
+      "label": "Orden:",
+      "drawing": "Orden del plano",
+      "custom": "Orden fijado",
+      "reset": "Volver al orden del plano",
+      "changed": "Cambian {count} conexiones.",
+      "noLength": "Las conexiones modificadas no tienen longitud.",
+      "lost": "Las longitudes y terminaciones de {count} conexiones que desaparecen se conservan como datos sin conexión.",
+      "confirm": "Compruebe el orden y haga clic en \"Aplicar\".",
+      "twoTerminals": "Una red con 2 bornes tiene 1 conexión. El orden no se puede cambiar. Puede cambiar las terminaciones.",
+      "added": "Añadido",
+      "columns": {
+        "order": "Orden",
+        "terminal": "Borne",
+        "part": "Pieza",
+        "place": "Hoja y posición",
+        "move": "Mover"
+      },
+      "up": "Subir",
+      "down": "Bajar",
+      "separator": ", ",
+      "stale": {
+        "added": "El orden fijado no se usa porque se ha añadido el borne {list}.",
+        "removed": "El orden fijado no se usa porque el borne {list} ya no pertenece a la red.",
+        "deleted": "El orden fijado no se usa porque se ha eliminado uno de sus bornes.",
+        "changed": "El orden fijado no se usa porque han cambiado los bornes de la red.",
+        "other": "El orden fijado no se usa porque no coincide con los cables dibujados."
+      },
+      "error": {
+        "capacity": "En {list} solo se puede conectar 1 cable. Mueva {list} al principio o al final.",
+        "core": "Este orden no coincide con los conductores del cable entre {list}.",
+        "stacked": "{list} están superpuestos y deben ir seguidos.",
+        "length": "{list} están unidos por un cable con longitud introducida y deben ir seguidos.",
+        "mixed": "El orden no se puede cambiar porque los cables difieren en color, sección, referencia o número de cable.",
+        "other": "Este orden no se puede fijar."
+      }
     },
     "orphan": {
       "title": "Eliminar datos sin conexión",
