@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6656仕様項目**。
+全6領域・**6657仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1695,6 +1695,7 @@
 - 部品を置いたあとで失敗した編集を取り消しても、前からその部品を指していたFreeCADの対応付けは残る。 <sub>`taking_back_an_added_part_keeps_the_link_that_named_it`</sub>
 - 配線の編集を取り消すと、線番の無い配線に付いていた確定の印も含めて、編集の前と同じ内容に戻る。 <sub>`taking_back_a_wire_edit_restores_a_mark_without_a_number`</sub>
 - 接続ごとの線番で、いくつかの線番をまとめて付けて1つでも付けられなければ、どの線番も付かない。 <sub>`wire_numbers_of_connections_are_all_set_or_none`</sub>
+- 芯の呼び名が重複する表は、ケーブルにまだデバイスが無いときも、何も書く前に断る。 <sub>`a_refused_core_list_does_not_leave_a_new_device`</sub>
 
 ### search
 

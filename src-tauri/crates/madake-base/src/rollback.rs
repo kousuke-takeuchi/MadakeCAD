@@ -179,4 +179,20 @@ mod tests {
         assert_eq!(json_of(&engine), before);
         assert_eq!(engine.revision(), revision);
     }
+
+    /// Setting a cable's list of cores with a repeated name is refused before anything is written, even when the cable has no device yet.
+    /// 芯の呼び名が重複する表は、ケーブルにまだデバイスが無いときも、何も書く前に断る。
+    #[test]
+    fn a_refused_core_list_does_not_leave_a_new_device() {
+        let cable = entity(json!({"kind": "cable", "id": Uuid::new_v4(), "reference": "W1", "part_no": "",
+            "core_count": 2, "sq": 0.75, "points": [{"x": 10.0, "y": 10.0}, {"x": 10.0, "y": 40.0}], "cores": []}));
+        let mut project = Project::new("t");
+        project.sheets[0].entities.insert(cable.id(), cable.clone());
+        let before = serde_json::to_value(&project).unwrap();
+        let cores = serde_json::from_value::<Vec<_>>(json!([{"key": "1"}, {"key": "1"}])).unwrap();
+
+        assert!(crate::cable_device::set_cores(&mut project, cable.id(), &cores, false).is_err());
+
+        assert_eq!(serde_json::to_value(&project).unwrap(), before);
+    }
 }

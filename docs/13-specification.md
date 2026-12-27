@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6656 specification clauses** across 6 areas.
+**6657 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1695,6 +1695,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Taking back a batch that failed after adding a part keeps a FreeCAD link that already named that part. <sub>`taking_back_an_added_part_keeps_the_link_that_named_it`</sub>
 - Taking back an edit of a wire writes back exactly what was there, even a "fixed" mark on a wire without a number. <sub>`taking_back_a_wire_edit_restores_a_mark_without_a_number`</sub>
 - When wire numbers are kept per connection and one of several numbers cannot be set, none of them is set. <sub>`wire_numbers_of_connections_are_all_set_or_none`</sub>
+- Setting a cable's list of cores with a repeated name is refused before anything is written, even when the cable has no device yet. <sub>`a_refused_core_list_does_not_leave_a_new_device`</sub>
 
 ### search
 
