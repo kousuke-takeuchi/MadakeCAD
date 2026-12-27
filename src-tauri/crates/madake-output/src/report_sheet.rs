@@ -393,6 +393,29 @@ pub(crate) fn fit_text(s: &str, max_w: f64, font: f64) -> String {
     out
 }
 
+/// 最後の列に収まらない文字を、下の行 (ほかの列は空欄) に続ける。`ratios`は[`ReportMeta::with_col_ratios`]と同じ。
+pub(crate) fn wrap_last_column(rows: Vec<Vec<String>>, ratios: &[f64]) -> Vec<Vec<String>> {
+    let (pw, _) = REPORT_PAPER.dimensions_mm();
+    let share = ratios.last().copied().unwrap_or(1.0) / ratios.iter().sum::<f64>().max(1.0);
+    let width = (pw - FRAME_MARGIN * 2.0) * share - CELL_PAD * 2.0;
+    let mut out = Vec::with_capacity(rows.len());
+    for mut row in rows {
+        let Some(text) = row.last_mut().map(std::mem::take) else { continue };
+        let columns = row.len();
+        let mut line = String::new();
+        for c in text.chars() {
+            if !line.is_empty() && text_width(&line, TABLE_FONT) + text_width(&c.to_string(), TABLE_FONT) > width {
+                row[columns - 1] = std::mem::take(&mut line);
+                out.push(std::mem::replace(&mut row, vec![String::new(); columns]));
+            }
+            line.push(c);
+        }
+        row[columns - 1] = line;
+        out.push(row);
+    }
+    out
+}
+
 /// 列の左端X (列数+1個。最後の要素は表の右端)。
 fn column_lefts(x: f64, width: f64, columns: usize, ratios: &[f64]) -> Vec<f64> {
     let cols = columns.max(1);

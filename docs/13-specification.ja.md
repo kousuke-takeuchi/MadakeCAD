@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6537仕様項目**。
+全6領域・**6555仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1346,8 +1346,16 @@
 - 1つのヒューズから給電する負荷の戻りの電線は、そのヒューズの定格と比べる。 <sub>`the_return_wire_is_compared_with_the_device_that_feeds_the_load`</sub>
 - 一番近い上流の保護機器だけと比べる。大きいヒューズの先の小さいヒューズより下流では、細い電線も適合する。 <sub>`only_the_nearest_upstream_device_counts`</sub>
 - 保護機器のある回路の隣の、保護機器のない回路の電線は、超過ではなく「判定していません」と本数を示して知らせる。 <sub>`wires_without_a_protective_device_are_not_judged`</sub>
-- 電源と最初の保護機器の間の電線は上流に保護機器がないので比較せず、そのことを計算の前提に書く。 <sub>`the_lead_from_the_source_to_the_first_device_is_not_judged`</sub>
-- 保護機器が1つもない図面では、電線と定格を比較していないことを計算の前提に書く。 <sub>`a_drawing_without_protective_devices_says_nothing_was_compared`</sub>
+- 電源と最初の保護機器の間の電線は上流に保護機器がないので、1件の「判定していません」にまとめて知らせる。 <sub>`the_lead_from_the_source_to_the_first_device_is_not_judged`</sub>
+- 保護機器が1つもない図面では、どの電線も定格と比較していないことを、シートごとに1件の「判定していません」で知らせる。 <sub>`a_drawing_without_protective_devices_says_nothing_was_compared`</sub>
+- 三相のうち2相だけに遮断器がある場合、残りの1相の電線は適合とせず「判定していません」と知らせる。 <sub>`a_phase_without_a_breaker_is_not_passed`</sub>
+- 0V側だけにヒューズがある場合、電源の＋側から負荷までの電線は適合とせず「判定していません」と知らせる。 <sub>`a_device_only_in_the_return_does_not_protect_the_supply_side`</sub>
+- 両極の主遮断器がある回路では、分岐の戻りの電線は主遮断器ではなく分岐のヒューズの定格と比べる。 <sub>`a_branch_return_behind_a_two_pole_main_breaker_is_compared_with_the_branch_fuse`</sub>
+- コネクタの相手側の回路と共用する戻りの電線は、見えない回路の電流が流れるかもしれないので適合としない。 <sub>`a_return_wire_shared_with_a_connector_is_not_judged`</sub>
+- PLCの出力のように部品を通して給電する電線は、「保護機器を通らない」ではなく、部品を通すため判定していないと知らせる。 <sub>`a_wire_fed_through_a_part_is_named_as_such`</sub>
+- 1台の遮断器の極を並列に使うと定格より大きい電流が流れるので、極の数だけ足した定格が許容電流以下のときだけ適合とする。 <sub>`parallel_poles_of_one_breaker_are_added_up`</sub>
+- 正逆転の回路のように、接点がヒューズの先と0V側をつなぐ場合も、電線を黙って通さず「判定していません」と知らせる。 <sub>`wires_of_a_reversing_circuit_are_not_silently_passed`</sub>
+- 整えバリアントの複製シートは、そのシートだけの検証でも、プロジェクト全体の検証と同じく電線と保護機器を比べる。 <sub>`a_layout_variant_is_compared_in_both_checks`</sub>
 - シート1枚だけの検証でも、プロジェクト全体と同じく電線と保護機器を比べる。 <sub>`a_single_sheet_check_compares_the_wires_too`</sub>
 - 並列のヒューズは、定格の合計が許容電流を超えれば判定せず、合計が許容電流以内なら適合とする。 <sub>`parallel_devices_are_judged_only_when_their_sum_fits`</sub>
 - 並列のヒューズのうち1つでも定格が許容電流を超えれば、超過として指摘する。 <sub>`one_parallel_device_above_the_ampacity_is_an_excess`</sub>
@@ -1366,6 +1374,9 @@
 - 定格電流を読み取れない遮断器は、判定していないと知らせる。 <sub>`a_breaker_without_a_rating_is_not_judged`</sub>
 - 遮断容量が電源に入力した短絡電流より小さければエラーにし、以上なら指摘しない。 <sub>`a_breaking_capacity_below_the_short_circuit_value_is_reported`</sub>
 - 遮断容量と短絡電流の片方だけなら「判定していません」と知らせ、どちらもなければ何も出さない。 <sub>`a_breaking_capacity_with_one_value_is_not_judged`</sub>
+- 整流器の出力側の遮断器が、別の電源と0Vだけを共用する場合、その電源の短絡電流とは比べない。 <sub>`a_shared_zero_volt_does_not_make_a_source_feed_the_breaker`</sub>
+- サーマルリレーは短絡電流を遮断する機器ではないので、遮断容量を求めない。 <sub>`a_thermal_relay_has_no_breaking_capacity_check`</sub>
+- 遮断容量のない保護機器は、シートごとに1件にまとめ、先頭の5台の参照記号と残りの台数を示す。 <sub>`missing_breaking_capacities_are_one_entry_per_sheet`</sub>
 - 交流の電源の線に直流のコイルをつなぐと、電圧の区分の混在を1件指摘する。 <sub>`alternating_and_direct_parts_on_one_net_are_reported`</sub>
 - 同じ交流や直流どうしで電圧が違うだけなら、区分の混在とはしない (電圧の高さの区分は定めていない)。 <sub>`different_voltages_of_one_kind_are_not_a_mix`</sub>
 - コイルの値の欄の接点の定格 (AC250V 5A) は、コイルの電圧とみなさない。 <sub>`a_contact_rating_on_a_coil_is_not_a_voltage_class`</sub>
@@ -1380,6 +1391,12 @@
 - 電線の長さを入力すると、負荷の一覧に計算電流、負荷の電圧、電圧降下を載せる。 <sub>`the_load_table_gives_the_direct_current_drop`</sub>
 - 長さが未入力の電線で給電する負荷は、電圧降下を「適合」にせず「未判定」にする。 <sub>`a_load_behind_wires_without_length_is_not_passed`</sub>
 - 交流の負荷は、回路計算プログラムがなくても電圧降下を一覧に載せる。 <sub>`the_load_table_gives_the_alternating_current_drop`</sub>
+- 保護機器一覧は、電線と遮断容量を別の列で判定する。遮断容量と短絡電流がなければ、遮断容量は「未判定」になる。 <sub>`the_protection_table_judges_wires_and_breaking_capacity_apart`</sub>
+- 戻りの電線を保護機器のない回路と共用する機器は、一覧で「適合」にせず「未判定」と理由を載せる。 <sub>`the_protection_table_does_not_pass_a_device_with_unjudged_wires`</sub>
+- 電流がほとんど流れない負荷は、電圧降下がなくても「適合」にせず「未判定」にする。 <sub>`a_load_without_current_is_not_passed`</sub>
+- 消費電力から求めた電流は計算電流に載せ、入力していない定格電流は空欄にする。 <sub>`a_rated_current_that_was_not_entered_is_blank`</sub>
+- 値の欄が型番だけなら定格電圧は空欄にし、電圧が書かれていればその文字を載せる。名称は日本語で載せる。 <sub>`a_part_number_is_not_listed_as_a_rated_voltage`</sub>
+- 定格がなく下流の電線もたどれない保護機器は、保護機器一覧に両方の理由を載せる。 <sub>`a_device_without_rating_or_wires_gives_both_reasons`</sub>
 
 ### rating
 
@@ -3323,6 +3340,7 @@
 
 - 負荷・電圧降下一覧と保護機器一覧は、載せるものがなくても、見出しだけのCSVと図枠付きのページで書き出せる。 <sub>`the_protection_reports_have_csv_and_pages`</sub>
 - 2つの帳票は、依頼では load-table と protection-table と指定し、並びは従来の帳票の後ろになる。 <sub>`the_protection_reports_are_requested_by_name`</sub>
+- 図面シートでは、長い理由は下の行に続けて全文を載せる。列の見出しも省略しない。 <sub>`long_reasons_continue_on_the_rows_below`</sub>
 
 ### raster
 

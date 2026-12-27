@@ -5,27 +5,32 @@ use madake_base::protection_report::{
     load_table_rows, protection_table_rows, LOAD_TABLE_COLUMNS, PROTECTION_TABLE_COLUMNS,
 };
 
-use crate::report_sheet::{report_sheet_svg, ReportKind, ReportMeta};
+use crate::report_sheet::{report_sheet_svg, wrap_last_column, ReportKind, ReportMeta};
+
+/// 列幅 (mm)。見出しが省略されない幅にし、残りを「理由」にあてる。
+const LOAD_RATIOS: [f64; 11] = [20.0, 16.0, 26.0, 16.0, 17.0, 20.0, 20.0, 23.0, 20.0, 25.0, 74.0];
+const PROTECTION_RATIOS: [f64; 12] = [16.0, 16.0, 22.0, 20.0, 22.0, 22.0, 22.0, 25.0, 29.0, 19.0, 25.0, 39.0];
 
 /// 負荷・電圧降下一覧の図面ページ。
 pub fn load_table_sheet_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
-        .with_col_ratios(&[7.0, 7.0, 10.0, 6.0, 8.0, 7.0, 7.0, 7.0, 7.0, 6.0, 28.0]);
-    report_sheet_svg(ReportKind::LoadTable.title(), &LOAD_TABLE_COLUMNS, &load_table_rows(project), &meta)
+        .with_col_ratios(&LOAD_RATIOS);
+    report_sheet_svg(ReportKind::LoadTable.title(), &LOAD_TABLE_COLUMNS, &wrap_last_column(load_table_rows(project), &LOAD_RATIOS), &meta)
 }
 
 /// 保護機器一覧の図面ページ。
 pub fn protection_table_sheet_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
-        .with_col_ratios(&[7.0, 7.0, 9.0, 7.0, 7.0, 7.0, 7.0, 7.0, 8.0, 6.0, 28.0]);
-    report_sheet_svg(ReportKind::ProtectionTable.title(), &PROTECTION_TABLE_COLUMNS, &protection_table_rows(project), &meta)
+        .with_col_ratios(&PROTECTION_RATIOS);
+    report_sheet_svg(ReportKind::ProtectionTable.title(), &PROTECTION_TABLE_COLUMNS, &wrap_last_column(protection_table_rows(project), &PROTECTION_RATIOS), &meta)
 }
 
 #[cfg(test)]
 mod tests {
     use madake_base::model::Project;
 
-    use crate::report_sheet::{report_csv, report_pages, ReportKind};
+    use super::{LOAD_RATIOS, LOAD_TABLE_COLUMNS, PROTECTION_RATIOS, PROTECTION_TABLE_COLUMNS};
+    use crate::report_sheet::{report_csv, report_pages, report_sheet_svg, wrap_last_column, ReportKind, ReportMeta};
 
     /// The load table and the protection table are written as CSV and as framed pages, even with nothing to list.
     /// 負荷・電圧降下一覧と保護機器一覧は、載せるものがなくても、見出しだけのCSVと図枠付きのページで書き出せる。
@@ -46,5 +51,22 @@ mod tests {
     fn the_protection_reports_are_requested_by_name() {
         let names: Vec<String> = ReportKind::ALL.iter().map(|k| serde_json::to_value(k).unwrap().as_str().unwrap().to_string()).collect();
         assert_eq!(&names[names.len() - 2..], ["load-table", "protection-table"]);
+    }
+
+    /// On the framed page a long reason continues on the rows below, so all of it can be read, and no heading is cut.
+    /// 図面シートでは、長い理由は下の行に続けて全文を載せる。列の見出しも省略しない。
+    #[test]
+    fn long_reasons_continue_on_the_rows_below() {
+        let reason = "変圧器と電源装置の出力側は短絡電流を入力できないため、遮断容量は判定していません。太さが未入力の電線は判定していません。ほかの保護機器と電流が合流する電線は判定していません";
+        for (columns, ratios) in [(&LOAD_TABLE_COLUMNS[..], &LOAD_RATIOS[..]), (&PROTECTION_TABLE_COLUMNS[..], &PROTECTION_RATIOS[..])] {
+            let mut row = vec!["F1".to_string(); columns.len()];
+            *row.last_mut().unwrap() = reason.into();
+            let rows = wrap_last_column(vec![row], ratios);
+            assert_eq!(rows.iter().map(|r| r.last().unwrap().as_str()).collect::<String>(), reason);
+            assert!(rows.len() > 1 && rows[1..].iter().all(|r| r[..r.len() - 1].iter().all(String::is_empty)), "{rows:?}");
+            let meta = ReportMeta::from_project(&Project::new("サンプル")).with_col_ratios(ratios);
+            let page = report_sheet_svg("t", columns, &rows, &meta).concat();
+            assert!(!page.contains('…'), "{page}");
+        }
     }
 }

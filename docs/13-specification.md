@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6537 specification clauses** across 6 areas.
+**6555 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1346,8 +1346,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The return wire of a single fused circuit is compared with that fuse. <sub>`the_return_wire_is_compared_with_the_device_that_feeds_the_load`</sub>
 - Only the nearest device upstream counts: behind a small fuse fed from a large one, a thin wire passes. <sub>`only_the_nearest_upstream_device_counts`</sub>
 - A circuit without a protective device, next to a protected one, is reported as not judged with a wire count. <sub>`wires_without_a_protective_device_are_not_judged`</sub>
-- The lead between the source and the first device has nothing upstream, and the assumptions say it is not compared. <sub>`the_lead_from_the_source_to_the_first_device_is_not_judged`</sub>
-- A drawing without any protective device says in the assumptions that wires were not compared with ratings. <sub>`a_drawing_without_protective_devices_says_nothing_was_compared`</sub>
+- The lead between the source and the first device has nothing upstream, so it is reported as not judged, in one entry. <sub>`the_lead_from_the_source_to_the_first_device_is_not_judged`</sub>
+- A drawing without any protective device says in one entry per sheet that no wire was compared with a rating. <sub>`a_drawing_without_protective_devices_says_nothing_was_compared`</sub>
+- A three-phase motor with a breaker in only two phases has an unprotected third phase, which is never passed. <sub>`a_phase_without_a_breaker_is_not_passed`</sub>
+- A fuse only in the 0 V side does not make the wire on the supply side count as protected. <sub>`a_device_only_in_the_return_does_not_protect_the_supply_side`</sub>
+- Behind a two-pole main breaker, the return wire of a branch is compared with the branch fuse, not the main breaker. <sub>`a_branch_return_behind_a_two_pole_main_breaker_is_compared_with_the_branch_fuse`</sub>
+- A return wire that also serves a connector may carry the current of the unseen side, so it is not passed. <sub>`a_return_wire_shared_with_a_connector_is_not_judged`</sub>
+- A wire from an output of a block, such as a PLC output, is said to be fed through a part, not to lack a device. <sub>`a_wire_fed_through_a_part_is_named_as_such`</sub>
+- Poles of one breaker wired in parallel can pass more than its rating, so a wire is passed only for the sum. <sub>`parallel_poles_of_one_breaker_are_added_up`</sub>
+- When contacts can join the fused side to 0 V, as in a reversing circuit, the wires are still reported as not judged. <sub>`wires_of_a_reversing_circuit_are_not_silently_passed`</sub>
+- A copied layout variant gets the same wire comparison, whether it is checked alone or with the project. <sub>`a_layout_variant_is_compared_in_both_checks`</sub>
 - Checking one sheet alone applies the same wire comparison as the project check. <sub>`a_single_sheet_check_compares_the_wires_too`</sub>
 - Two fuses in parallel whose ratings add up to more than the wire's ampacity are not judged; a sum within it passes. <sub>`parallel_devices_are_judged_only_when_their_sum_fits`</sub>
 - With two parallel fuses, one rated above the wire is already an excess. <sub>`one_parallel_device_above_the_ampacity_is_an_excess`</sub>
@@ -1366,6 +1374,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A circuit breaker without a readable rating is reported as not judged. <sub>`a_breaker_without_a_rating_is_not_judged`</sub>
 - A breaking capacity below the short-circuit value entered for the source is an error; at or above it passes. <sub>`a_breaking_capacity_below_the_short_circuit_value_is_reported`</sub>
 - With only one of the two values entered the breaking capacity is not judged; with neither nothing is said. <sub>`a_breaking_capacity_with_one_value_is_not_judged`</sub>
+- A breaker behind a rectifier that only shares 0 V with another source is not compared with that source. <sub>`a_shared_zero_volt_does_not_make_a_source_feed_the_breaker`</sub>
+- A thermal relay does not interrupt a short circuit, so it is not asked for a breaking capacity. <sub>`a_thermal_relay_has_no_breaking_capacity_check`</sub>
+- Devices without a breaking capacity are gathered into one entry per sheet, naming the first five. <sub>`missing_breaking_capacities_are_one_entry_per_sheet`</sub>
 - An AC supply and a DC coil on the same net are reported as mixed voltage classes, once. <sub>`alternating_and_direct_parts_on_one_net_are_reported`</sub>
 - Different voltages of the same kind on one net are not called a mix, because no voltage bands are defined. <sub>`different_voltages_of_one_kind_are_not_a_mix`</sub>
 - A contact rating written on a coil, such as AC250V 5A, is not read as the coil's supply. <sub>`a_contact_rating_on_a_coil_is_not_a_voltage_class`</sub>
@@ -1380,6 +1391,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - With wire lengths entered, the load table gives the current, the voltage at the load and the drop. <sub>`the_load_table_gives_the_direct_current_drop`</sub>
 - A load whose wires have no length is not judged for its drop, never passed. <sub>`a_load_behind_wires_without_length_is_not_passed`</sub>
 - An alternating-current load is listed with its drop, without the circuit solver. <sub>`the_load_table_gives_the_alternating_current_drop`</sub>
+- The protection table judges wires and breaking capacity in separate columns, each never passed without its values. <sub>`the_protection_table_judges_wires_and_breaking_capacity_apart`</sub>
+- A device whose return wire is shared with an unprotected circuit is listed as not judged, with the reason. <sub>`the_protection_table_does_not_pass_a_device_with_unjudged_wires`</sub>
+- A load behind a second load, with almost no current, is not listed as passing. <sub>`a_load_without_current_is_not_passed`</sub>
+- A current worked out from the power is shown as calculated; the rated current stays blank when it was not entered. <sub>`a_rated_current_that_was_not_entered_is_blank`</sub>
+- A part number in the value field is not listed as a rated voltage, while a written voltage is. <sub>`a_part_number_is_not_listed_as_a_rated_voltage`</sub>
+- A device without a rating and without wires says both in the protection table. <sub>`a_device_without_rating_or_wires_gives_both_reasons`</sub>
 
 ### rating
 
@@ -3323,6 +3340,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - The load table and the protection table are written as CSV and as framed pages, even with nothing to list. <sub>`the_protection_reports_have_csv_and_pages`</sub>
 - The two reports are named load-table and protection-table in requests, after the existing kinds. <sub>`the_protection_reports_are_requested_by_name`</sub>
+- On the framed page a long reason continues on the rows below, so all of it can be read, and no heading is cut. <sub>`long_reasons_continue_on_the_rows_below`</sub>
 
 ### raster
 
