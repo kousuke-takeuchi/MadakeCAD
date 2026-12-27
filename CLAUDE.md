@@ -127,7 +127,7 @@ Rustは`~/.cargo/bin`にある(rustup)。PATHに無ければ `export PATH="$HOME
 
 UIはOpenDesign(open-design MCP、プロジェクトid `madakecad`)で先にデザインし、利用者の承認後に実装する(2026-12-25決定。それまでのPencilから移行)。デザインファイルは`design/opendesign/`(画面は`screens/`、一覧は`index.html`)で、OpenDesignのプロジェクトフォルダとの同期方法は`DESIGN.md`の「同期」。デザイン前に同分野の製品(AutoCAD Electrical / EPLAN / ACAD-DENKI など)の公式ヘルプを調べ、出典を`docs/internal/research/`に残す。UIの見た目に関わる実装はデザイン確定前に進めないこと。
 
-リポジトリ直下の`MadakeCAD.pen`(Pencil)は読み取り専用の保管物。編集しない。実装済み画面のボードは未移植で、画面を変更するときにその画面をOpenDesignへ移してから変更する。
+Pencilのデザインファイル(`*.pen`)は2026-12-27にリポジトリから削除した。コミットしない(`.gitignore`で除外)。
 
 ## FreeCAD連携(将来フェーズM、設計済み)
 

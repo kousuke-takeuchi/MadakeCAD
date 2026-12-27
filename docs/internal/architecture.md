@@ -143,7 +143,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `canvas/viewClasses.ts` | 表示クラス(レイヤ)定義 |
 | `canvas/wireNumbers.ts` | 線番テキストの配置計算(svg.rsと同一ルール) |
 | `canvas/agentOverlay.ts` `theme.ts` | AI編集領域パルス・色トークン |
-| `components/` | 画面部品(EditorLayoutが全体、CanvasViewが描画ループ+入力、他は一覧表=ui-screens廃止につき`MadakeCAD.pen`参照) |
+| `components/` | 画面部品(EditorLayoutが全体、CanvasViewが描画ループ+入力、他は一覧表=ui-screens廃止につき`design/opendesign/`参照) |
 | `composables/` | ファイル操作(fileActions)・ポップオーバー・チャット入力 |
 
 ## 4. 編集のデータフロー(シーケンス)
@@ -293,7 +293,7 @@ sequenceDiagram
 | 新しいLink APIエンドポイント | `link_api.rs`にハンドラ+route追加。統合テストは`tests/link_export.rs`方式(Routerへ直接oneshot) |
 | 新しいCLIサブコマンド | `madake-cli/cli.rs`(enum+dispatch)+`client.rs`(LinkApiトレイト)+`format.rs`+FakeApi更新 |
 | 新しいTauri IPC | `src-tauri/src/lib.rs`に`#[tauri::command]`+invoke_handler登録+`src/ipc.ts`両実装(invoke/HTTP) |
-| 新しいUIパネル/画面 | **先に`MadakeCAD.pen`でデザイン**(不足部品はDSボードへ)→ design-system.md記載 → コンポーネント+ストア実装 → ブラウザ(1420)で実機検証 |
+| 新しいUIパネル/画面 | **先に`design/opendesign/`でデザイン**(不足部品は`components.html`へ)→ design-system.md記載 → コンポーネント+ストア実装 → ブラウザ(1420)で実機検証 |
 | 出力(SVG/PDF)の見た目 | `svg.rs`(正)+画面側は`renderer.ts`(両者は同じルールを二重実装。片方だけ変えない) |
 | `.mdkproj`のフィールド追加 | `model.rs`(serde default必須)→`format_version`を上げるなら下の「6.1 版上げの段を足す」→ TS型(`ipc.ts`) |
 | 部品DBの列追加 | `parts.rs`: SCHEMA_VERSION++、CREATE文とmigrate()、Part構造体、テスト |

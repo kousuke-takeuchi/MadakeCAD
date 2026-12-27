@@ -1,6 +1,6 @@
 # MadakeCAD デザインガイドライン
 
-Apple HIGに相当する、MadakeCAD全UIの規範。**すべての画面・ダイアログ・パネルはこのガイドラインのFoundationsとコンポーネントだけで構成する。** ビジュアル版は`design/opendesign/`(OpenDesign。規則=`DESIGN.md`、値=`tokens.css`、共通コンポーネント=`components.html`)。2026-12-25にPencilから移行した。本文中の「.pen「…」」は移行前のPencilボード名で、`MadakeCAD.pen`は読み取り専用の保管物として残す(未移植の画面は、変更するときにOpenDesignへ移す)。実装上の色・影の定義箇所は`src/App.vue`のCSS変数と`src/canvas/theme.ts`のみ。
+Apple HIGに相当する、MadakeCAD全UIの規範。**すべての画面・ダイアログ・パネルはこのガイドラインのFoundationsとコンポーネントだけで構成する。** ビジュアル版は`design/opendesign/`(OpenDesign。規則=`DESIGN.md`、値=`tokens.css`、共通コンポーネント=`components.html`)。2026-12-25にPencilから移行した。本文中の「.pen「…」」は移行前のPencilボード名で、そのファイルは2026-12-27に削除した。実装上の色・影の定義箇所は`src/App.vue`のCSS変数と`src/canvas/theme.ts`のみ。
 
 ## 1. デザイン原則
 
@@ -351,14 +351,14 @@ UIトークンとは別系統。紙面は常に白地・黒線で、IEC/ISO/JIS�
 
 ## 7. ロゴ
 
-`MadakeCAD.pen`「ロゴ - 電球×真竹」ボードが正(採用案 N1「横並びオーバーラップ」)。マスタ64x64ベクタ、線幅はサイズ比例。配色は`--logo-bulb`/`--logo-bamboo`(§2.1)。ワードマーク: Noto Sans JP 700「Madake」(ui-text)+「CAD」(acad-blue、ダーク地は#4A9EFF)。用途: アプリアイコン(ダーク地・角丸22%)、ファビコン、READMEロックアップ(`docs/images/lockup-*.png`)。実装は`src/components/AppLogo.vue`。
+`src/components/AppLogo.vue`が正(採用案 N1「横並びオーバーラップ」)。マスタ64x64ベクタ、線幅はサイズ比例。配色は`--logo-bulb`/`--logo-bamboo`(§2.1)。ワードマーク: Noto Sans JP 700「Madake」(ui-text)+「CAD」(acad-blue、ダーク地は#4A9EFF)。用途: アプリアイコン(ダーク地・角丸22%)、ファビコン、READMEロックアップ(`docs/images/lockup-*.png`)。実装は`src/components/AppLogo.vue`。
 
 ## 8. 主要インタラクション規約
 
 - **ツール**: 選択(既定)/配線(L)/配置/マクロ配置。配置中ゴースト、`R`回転、`Esc`解除。配線はダブルクリック/Escで確定
 - **マクロ配置**: 回路全体のゴーストを半透明で表示(参照記号の注記は挿入時に振り直すため描かない)。`R`=回転、`Tab`=バリアント切替、クリックで確定して連続配置、`Esc`解除
 - **キャンバス**: 中ボタン or Space+ドラッグ=パン、ホイール=ズーム、ドラッグ=移動、空白ドラッグ=矩形選択、`⌘Z`/`⇧⌘Z`、`⌘C`=選択範囲を無名マクロとしてコピー/`⌘V`=マクロ配置モードへ
-- 画面構成・遷移のビジュアルは`MadakeCAD.pen`が正(本書はトークン・スケール・部品・規約)
+- 画面構成・遷移のビジュアルは`design/opendesign/`が正(本書はトークン・スケール・部品・規約)
 - 2026-09の整合パスで追加したボード: 「リボン - ホーム(ファイル/最近使ったファイル)」/「リボン - 読み込み/書き出しタブ」/「M3デザイン - 整え案の比較パネル」/「M5デザイン - FreeCAD連携」。同時に「リボン - 表示タブ」のタブ行を実装どおり8本に、「リボン情報設計(全機能マップ)」へ「ホーム」列(ファイル/最近使ったファイル)・DXF入出力・帳票グループ・メカ連携の注記を追加した。§2.1の状態色・カード色・アイコン色は`.pen`側にも同名の変数として定義済み(`ok-fg`/`warn-fg`/`err-fg`/`info-fg`/`off-fg`とその`-bg`、`card-bg`/`hover-bg`/`input-bg`/`ui-placeholder`/`ribbon-icon`/`icon-wire`/`icon-edit`)
 
 ## 9. 運用ルール

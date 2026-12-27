@@ -10,7 +10,7 @@ Thanks for your interest. MadakeCAD is an industrial electrical-drawing CAD (Tau
 2. **Tests are the specification.** Every test carries a bilingual one-line spec (Rust: two `///` lines above `#[test]`; Vitest: `it("…")` plus a `// ja:` comment; Python: a two-line docstring). `docs/13-specification.md` is generated from them with `python3 scripts/gen_spec.py` and checked in CI. Behaviour without a test does not exist.
 3. **English is canonical for documentation**, with a Japanese twin (`*.ja.md`). New docs are written in both.
 4. **UI strings live in the message catalogs** (`src/locales/*.json`), never as literals in components. All catalogs must stay key-identical (a test enforces it).
-5. **Design before UI.** Screens are designed in Pencil (`MadakeCAD.pen`) and described in `docs/internal/design-system.md` before they are implemented. Reuse existing tokens and components; add new ones to the design system first.
+5. **Design before UI.** Screens are designed in OpenDesign (`design/opendesign/`) and described in `docs/internal/design-system.md` before they are implemented. Reuse existing tokens and components; add new ones to the design system first.
 
 ## Workflow
 

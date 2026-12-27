@@ -8,7 +8,7 @@
 | [architecture.md](architecture.md) | システム設計書: 構成図・ファイルマップ・データフロー・状態遷移・**変更レシピ** |
 | [data-model.md](data-model.md) | データ設計書: ドキュメントモデル・部品DB ER図・派生データ |
 | [tech-stack.md](tech-stack.md) | 技術スタック: バージョン・選定理由・不採用判断 |
-| [design-system.md](design-system.md) | デザインシステム: UIトークン・コンポーネント規約・操作規約(ビジュアルの正は`MadakeCAD.pen`) |
+| [design-system.md](design-system.md) | デザインシステム: UIトークン・コンポーネント規約・操作規約(ビジュアルの正は`design/opendesign/`) |
 | [feature-inventory.md](feature-inventory.md) | 機能インベントリ: 実装済み/未実装の棚卸し |
 | [specs/](specs/README.md) | 機能仕様集: M2〜M6の詳細仕様+[ギャップ分析](specs/gap-analysis.md)(ACADE/EPLAN比較) |
 | [release-audit.md](release-audit.md) | OSS公開前監査(M6): 機密スキャン結果・第三者権利レビュー・公開方法の推奨 |

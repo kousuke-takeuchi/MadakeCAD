@@ -10,7 +10,7 @@
 2. **テストが仕様書です。** すべてのテストに英日1行ずつの仕様文を付けます(Rust: `#[test]`直前の`///`2行 / Vitest: `it("…")`+`// ja:`コメント / Python: 2行のdocstring)。`docs/13-specification.md`は`python3 scripts/gen_spec.py`で生成し、CIで鮮度を確認します。テストの無い挙動は存在しないものとして扱います。
 3. **ドキュメントは英語が正本**、日本語版は`*.ja.md`。新規文書は両方を書きます。
 4. **UI文字列はメッセージカタログ**(`src/locales/*.json`)に置き、コンポーネントへ直書きしません。全カタログのキー一致はテストで強制されます。
-5. **UIはデザインが先。** 画面はPencil(`MadakeCAD.pen`)で設計し、`docs/internal/design-system.md`に記載してから実装します。既存のトークン・部品を再利用し、足りなければ先にデザインシステムへ追加します。
+5. **UIはデザインが先。** 画面はOpenDesign(`design/opendesign/`)で設計し、`docs/internal/design-system.md`に記載してから実装します。既存のトークン・部品を再利用し、足りなければ先にデザインシステムへ追加します。
 
 ## 進め方
 

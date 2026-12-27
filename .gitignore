@@ -33,3 +33,6 @@ docs/references/repro/
 # Python bytecode caches (FreeCAD add-on tests)
 __pycache__/
 *.pyc
+
+# Pencil design files (removed 2026-12-27; designs live in design/opendesign/)
+*.pen

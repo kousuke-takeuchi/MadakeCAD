@@ -54,7 +54,7 @@
 |---|---|---|
 | ngspice (46+) | 電気検証の電流・電圧計算、DC動作点シミュレーション。サブプロセス`ngspice -b`で実行、`MADAKE_NGSPICE`→PATH→OS既定パスの順に探索 | 任意(未導入時: 検証はグラフ近似へフォールバック、シミュレーションは導入案内エラー) |
 | Claude Code CLI | アプリ内AIチャットのバックエンド(Pro/Max OAuth再利用、自アプリのMCPへ自己接続) | チャット利用時のみ |
-| Pen.app (Pencil) | UIデザイン(`MadakeCAD.pen`)。デザイン先行ワークフロー | 開発時のみ |
+| OpenDesign | UIデザイン(`design/opendesign/`)。デザイン先行ワークフロー | 開発時のみ |
 
 ## 設計上の不採用・保留
 

@@ -112,7 +112,7 @@ MadakeCAD の画面デザインの正です。2026-12-25 に Pencil (`MadakeCAD.
 
 ## Pencil からの移行
 
-- `MadakeCAD.pen` は読み取り専用の保管物として残します。今後の編集は OpenDesign で行います。
+- `MadakeCAD.pen` は 2026-12-27 に削除しました。編集は OpenDesign で行います。
 - 移植済み: 色と文字の規則、共通コンポーネント (`components.html`)、実装済みの画面 (`screens/10` から `screens/26`。2026-12-25 に実装 `src/components/` から移植)。画面と Vue ファイルの対応は `index.html` の表にあります。
 - 未移植: なし。Pencil のボードそのものは移していません。実装を正として画面を作り直しました。FreeCAD アドオンの画面は対象外です。
 
