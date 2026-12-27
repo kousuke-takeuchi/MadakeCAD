@@ -335,3 +335,114 @@ fn a_loose_wire_inside_a_harness_is_counted() {
     let p = project(vec![vec![wired(&[(30.0, 50.0), (40.0, 50.0)], |_| {}), boundary("H1", (25.0, 45.0), (55.0, 55.0))]]);
     assert_eq!(harness_table(&p).notes, ["ハーネス内の接続になっていない配線: 1本 (この表に含みません)"]);
 }
+
+/// A wire inside a harness counts for every connection that runs through it, also when a branch shares it with another connection.
+/// ハーネスの中の配線を通る接続は、分岐で配線を共有する接続も含めて、すべてハーネス表に出る。
+#[test]
+fn every_connection_through_a_harness_wire_is_listed() {
+    let p = project(vec![vec![
+        resistor("R1", 20.0, 50.0),
+        resistor("R2", 80.0, 50.0),
+        resistor("R3", 80.0, 70.0),
+        wired(&[(27.5, 50.0), (50.0, 50.0)], |w| w.length_m = Some(1.0)),
+        wired(&[(50.0, 50.0), (72.5, 50.0)], |_| {}),
+        wired(&[(50.0, 50.0), (50.0, 70.0), (72.5, 70.0)], |_| {}),
+        boundary("H1", (49.0, 45.0), (75.0, 55.0)),
+    ]]);
+    let t = harness_table(&p);
+    assert_eq!(column(&t, "From"), ["R1:2", "R2:1"]);
+    assert_eq!(column(&t, "To"), ["R2:1", "R3:1"]);
+    assert_eq!(t.notes, ["長さ未入力: 2件"]);
+}
+
+/// A connection in a harness without a name is listed last as (名前なし), not counted as being outside every harness.
+/// 名前のないハーネスの接続は「(名前なし)」として最後に出し、ハーネスに入っていない接続には数えない。
+#[test]
+fn a_harness_without_a_name_is_visible() {
+    let mut entities = pair("R1", "R2", 50.0, |w| w.length_m = Some(1.0));
+    entities.push(boundary(" ", (25.0, 45.0), (55.0, 55.0)));
+    entities.extend(pair("R3", "R4", 70.0, |w| w.length_m = Some(1.0)));
+    entities.push(boundary("H1", (25.0, 65.0), (55.0, 75.0)));
+    let t = harness_table(&project(vec![entities]));
+    assert_eq!(column(&t, "ハーネス"), ["H1", "(名前なし)"]);
+    assert!(t.notes.is_empty(), "{:?}", t.notes);
+}
+
+/// A wire that only crosses a harness boundary, with a part of it outside, does not belong to the harness, and nested boundaries give the inner name.
+/// ハーネスの囲みを横切るだけで一部が外に出る配線はハーネスに入らず、入れ子の囲みでは内側の名前になる。
+#[test]
+fn a_crossing_wire_is_outside_and_the_inner_boundary_wins() {
+    let mut entities = pair("R1", "R2", 50.0, |w| w.length_m = Some(1.0));
+    entities.push(boundary("H1", (35.0, 45.0), (45.0, 55.0)));
+    entities.extend(pair("R3", "R4", 70.0, |w| w.length_m = Some(1.0)));
+    entities.push(boundary("OUT", (10.0, 60.0), (70.0, 80.0)));
+    entities.push(boundary("IN", (25.0, 65.0), (55.0, 75.0)));
+    let t = harness_table(&project(vec![entities]));
+    assert_eq!(column(&t, "ハーネス"), ["IN"]);
+    assert_eq!(t.notes, ["ハーネスに入っていない接続: 1件 (この表に含みません)"]);
+}
+
+/// A cable core without a wire of its own takes the wire number of its net, also from a wire on another sheet.
+/// 配線のないケーブルの芯のマークチューブには、同じネットの線番を書く (別のシートの配線の線番も使う)。
+#[test]
+fn a_cable_core_takes_the_wire_number_of_its_net() {
+    let (r1, r2) = (resistor("R1", 20.0, 50.0), resistor("R2", 60.0, 50.0));
+    let cable = run_cable("W1", 0.5, vec![core("1", "red", pin_end(r1.id(), "2"), pin_end(r2.id(), "1"))]);
+    let p = project(vec![
+        vec![r1, r2, cable, label("IN1", 52.5, 50.0)],
+        vec![resistor("R3", 60.0, 50.0), wired(&[(40.0, 50.0), (52.5, 50.0)], |w| w.net = Some("101".into())), label("IN1", 40.0, 50.0)],
+    ]);
+    let t = mark_tube_data(&p);
+    assert_eq!(column(&t, "線番"), ["101"; 4]);
+    assert_eq!(column(&t, "ケーブル芯"), ["W1/1", "W1/1", "", ""]);
+    assert!(t.notes.is_empty(), "{:?}", t.notes);
+}
+
+/// A second wire between the same two terminals is a wire to cut and mark too, with its own length and the termination of the rules.
+/// 同じ2つの端子をつなぐ2本目の配線も、切断とマークチューブの行になる。長さはその配線のもの、端末処理はルールのもの。
+#[test]
+fn a_parallel_wire_has_its_own_rows() {
+    let mut entities = pair("R1", "R2", 50.0, |w| {
+        w.net = Some("5".into());
+        w.length_m = Some(1.0);
+    });
+    entities.push(wired(&[(27.5, 50.0), (27.5, 60.0), (52.5, 60.0), (52.5, 50.0)], |w| w.length_m = Some(1.2)));
+    entities.push(boundary("H1", (25.0, 45.0), (55.0, 65.0)));
+    let mut p = project(vec![entities]);
+    ferrules(&mut p);
+    let cut = wire_cut_list(&p);
+    assert_eq!(column(&cut, "線番"), ["5", "5"]);
+    assert_eq!(column(&cut, "長さm"), ["1", "1.2"]);
+    assert_eq!(column(&cut, "To端末処理"), ["棒端子 F-1", "棒端子 F-1"]);
+    let tubes = mark_tube_data(&p);
+    assert_eq!(column(&tubes, "端子"), ["R1:2", "R1:2", "R2:1", "R2:1"]);
+    let harness = harness_table(&p);
+    assert_eq!(column(&harness, "長さm"), ["1", "1.2"]);
+    for t in [cut, tubes, harness] {
+        assert!(t.notes.is_empty(), "{:?}", t.notes);
+    }
+}
+
+/// The length of a wire that two connections share is printed once, for the connection that uses all of it; the other one needs a length recorded on the connection.
+/// 2つの接続が共有する配線の長さは、配線全体を使う接続の行に1回だけ書く。もう一方の接続には、接続に記録した長さを書く。
+#[test]
+fn the_length_of_a_shared_wire_is_printed_once() {
+    use crate::connection_data::{end_ref, ConnectionData, ConnectionDataEntry, ConnectionKey};
+    let (r1, r2, r3) = (resistor("R1", 20.0, 50.0), resistor("R2", 80.0, 50.0), resistor("R3", 80.0, 70.0));
+    let key = ConnectionKey { a: end_ref(r2.id(), "1", None, None), b: end_ref(r3.id(), "1", None, None) };
+    let mut p = project(vec![vec![
+        r1,
+        r2,
+        r3,
+        wired(&[(27.5, 50.0), (72.5, 50.0)], |w| w.length_m = Some(9.0)),
+        wired(&[(50.0, 50.0), (50.0, 70.0), (72.5, 70.0)], |w| w.length_m = Some(8.0)),
+        Entity::Junction(Junction { id: Uuid::new_v4(), at: Point::new(50.0, 50.0) }),
+    ]]);
+    p.connection_data = vec![ConnectionDataEntry { key, data: ConnectionData { length_m: Some(2.5), ..Default::default() } }];
+    crate::connection_data::normalize(&mut p);
+    let t = wire_cut_list(&p);
+    assert_eq!(column(&t, "To"), ["R2:1", "R3:1"]);
+    assert_eq!(column(&t, "長さm"), ["9", "2.5"]);
+    p.connection_data.clear();
+    assert_eq!(column(&wire_cut_list(&p), "長さm"), ["9", ""]);
+}

@@ -1227,3 +1227,26 @@ fn orphaned_data_is_listed_in_the_natural_order_of_its_terminals() {
     let from: Vec<String> = listing(&p).orphans.into_iter().map(|o| o.from).collect();
     assert_eq!(from, (1..=12).map(|i| format!("R{i}:1")).collect::<Vec<_>>());
 }
+
+/// Saved data whose terminals print the same (blank or repeated reference designators) is listed by sheet and position, whatever the internal ids are.
+/// 端子の表記が同じ (参照記号が空か重複の) 保存データは、内部のidに関係なく、シートと位置の順に並べる。
+#[test]
+fn orphaned_data_with_equal_names_is_listed_by_position() {
+    use crate::connection_data::{end_ref, listing, ConnectionData, ConnectionDataEntry, ConnectionKey};
+    for reference in ["", "R1"] {
+        let entities: Vec<Entity> = (1..=12).map(|i| r(reference, 20.0 * i as f64, 50.0)).collect();
+        let ids: Vec<EntityId> = entities.iter().map(Entity::id).collect();
+        let mut p = project(vec![entities]);
+        p.connection_data = ids
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| ConnectionDataEntry {
+                key: ConnectionKey { a: end_ref(id, "1", None, None), b: end_ref(id, "2", None, None) },
+                data: ConnectionData { length_m: Some(i as f64 + 1.0), ..Default::default() },
+            })
+            .collect();
+        crate::connection_data::normalize(&mut p);
+        let lengths: Vec<f64> = listing(&p).orphans.into_iter().filter_map(|o| o.data.length_m).collect();
+        assert_eq!(lengths, (1..=12).map(f64::from).collect::<Vec<_>>(), "{reference:?}");
+    }
+}

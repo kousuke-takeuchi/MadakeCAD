@@ -130,10 +130,13 @@ pub struct WireData {
     /// 長さ。芯はケーブルの長さ。配線は、道が描いた配線1本まるごとのときだけ (同じ長さを2行に出さない)。
     pub length_m: Option<f64>,
     pub numbers: Vec<String>,
+    /// `numbers`が無いときの、同じネットの配線の線番 (配線のないケーブルの芯など)。
+    pub net_number: Option<String>,
     /// まとまりのネット名 (ラベル・印)。無ければ空。
     pub net_name: String,
     pub harnesses: Vec<String>,
-    /// この接続だけの配線が入るハーネスの囲みの名前 (ケーブルの参照記号は含まない)。
+    /// 道にある配線が入るハーネスの囲みの名前 (ケーブルの参照記号は含まない。名前のない囲みは空文字)。他の接続と
+    /// 共有する配線も含む。この接続の電線もそこを通る。
     pub boundaries: Vec<String>,
     /// `W45/D-` の形のケーブル芯。
     pub cores: Vec<String>,
@@ -184,6 +187,16 @@ pub struct Open {
     pub data: WireData,
     /// すでにつながっている所どうしを結ぶ、余分な道 (輪や二重の配線)。
     pub redundant: bool,
+}
+
+impl Open {
+    /// 接続のある2つの端子を直接結ぶ2本目以降の配線・芯なら、その両端 (From, To)。
+    pub(crate) fn parallel(&self, ends: &[End]) -> Option<[usize; 2]> {
+        match self.touching[..] {
+            [a, b] if self.redundant => Some(ordered(a, b, ends)),
+            _ => None,
+        }
+    }
 }
 
 /// 端子1つから見た接続1件。
@@ -519,6 +532,8 @@ struct WireRef<'a> {
     length: f64,
     /// 配線が入るハーネスの名前 (無ければ空)。
     harness: String,
+    /// 配線がハーネスの囲みに入るか (名前のない囲みも含む)。
+    enclosed: bool,
     /// 定義線ケーブルの芯の配線なら `W1/1`。
     core_label: Option<String>,
     /// 区間ケーブルの分岐の配線。
@@ -819,7 +834,9 @@ impl<'a> Builder<'a> {
                 let n = self.at(&mut points, si, p);
                 on[w].push((at, n, p));
             }
-            let harness = crate::harness::innermost(&harnesses, wire).map(|h| h.name.clone()).unwrap_or_default();
+            let boundary = crate::harness::innermost(&harnesses, wire);
+            let enclosed = boundary.is_some();
+            let harness = boundary.map(|h| h.name.clone()).unwrap_or_default();
             let (mut color, mut sq, mut part_no) = (wire.color.clone(), wire.sq, wire.part_no.clone());
             if let Some(&(core_color, core_sq, part)) = borrowed.get(&wire.id) {
                 if color.trim().is_empty() {
@@ -834,7 +851,7 @@ impl<'a> Builder<'a> {
             }
             let core_label = core_labels.get(&wire.id).cloned();
             let breakout = borrowed.contains_key(&wire.id);
-            self.wires.push(WireRef { sheet: si, wire, length, harness, core_label, breakout, color, sq, part_no });
+            self.wires.push(WireRef { sheet: si, wire, length, harness, enclosed, core_label, breakout, color, sq, part_no });
         }
         let attach: Vec<Point> = junctions
             .iter()
@@ -1178,6 +1195,10 @@ impl Builder<'_> {
                     made.data.numbers.extend(whole.get(&r.nodes[0]).cloned());
                 }
             }
+            if made.data.numbers.is_empty() {
+                let [here, whole] = net_numbers.get_or_insert_with(|| [self.net_numbers(false), self.net_numbers(true)]);
+                made.data.net_number = r.nodes.iter().find_map(|n| here.get(n)).or_else(|| whole.get(&r.nodes[0])).cloned();
+            }
             connections.push(made);
         }
         // 渡り (シートの要素は内部のidの順なので、端子の順に並べる)
@@ -1197,7 +1218,12 @@ impl Builder<'_> {
         }
         connections.extend(self.mated_poles(&ends));
 
-        let open = self.open_items(&used, &adjacency, &end_of_node, &rep, &names, &mut electrical, &ends, &tree);
+        let mut open = self.open_items(&used, &adjacency, &end_of_node, &rep, &names, &mut electrical, &ends, &tree);
+        for o in open.iter_mut().filter(|o| o.data.numbers.is_empty()) {
+            let Some(node) = o.touching.first().map(|&e| node_of_end[e]) else { continue };
+            let [here, whole] = net_numbers.get_or_insert_with(|| [self.net_numbers(false), self.net_numbers(true)]);
+            o.data.net_number = here.get(&node).or_else(|| whole.get(&node)).cloned();
+        }
         let mut instances: HashMap<(EntityId, String), Vec<Instance>> = HashMap::new();
         for (key, list) in &self.instances {
             instances.insert(key.clone(), list.iter().map(|&(t, at)| Instance { end: end_of_terminal[t], at }).collect());
@@ -1448,9 +1474,6 @@ impl Builder<'_> {
             push_unique(&mut out.cores, format!("{}/{}", cable.reference, cable.cores[k].core));
         }
         let own_wires = wires_of(own).0;
-        for &w in &own_wires {
-            text(&self.wires[w].harness).into_iter().for_each(|h| push_unique(&mut out.boundaries, h));
-        }
         let numbers = |wires: &[usize]| {
             let mut list = Vec::new();
             for no in wires.iter().filter_map(|&w| self.wires[w].wire.net.as_deref().and_then(text)) {
@@ -1473,6 +1496,9 @@ impl Builder<'_> {
             let w = &self.wires[w];
             out.sheet = out.sheet.min(w.sheet);
             out.wires.push((self.sheets[w.sheet].id, w.wire.id));
+            if w.enclosed {
+                push_unique(&mut out.boundaries, w.harness.trim().to_string());
+            }
         }
         for c in cores_of(route) {
             out.sheet = out.sheet.min(self.cores[c].0);
