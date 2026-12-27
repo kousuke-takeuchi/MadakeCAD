@@ -338,6 +338,25 @@ Stage 3 as built (`docs/superpowers/plans/2026-12-27-device-functions.md`):
 The interface work of stages 2, 4 and 5 is designed before it is built, as the project's design workflow
 requires.
 
+Stage 5 as built (format 44, screen 36):
+
+- `SymbolInstance.reference` is the displayed tag. `SetTagStyle { style, prefix_set }` rewrites it, with the
+  footprint, PLC, mate and study-case texts, in one step.
+- Plain style with one reference in two locations: derived outputs that group by text read a view where those
+  devices carry `+MP1-K1` (`device_view::distinct_view`), so they are not merged. Those outputs show the full
+  designation although the style is plain.
+- Prefix sets: MadakeCAD standard and Japanese practice. The IEC 81346-2:2019 set is not built (only two of its
+  letters are recorded in the repository).
+- Cables keep their own reference without aspects.
+
+Stage 6 as built:
+
+- `mech_links[].entity_id` holds the device id for parts and the wire id for wires. A symbol id is accepted and
+  mapped. Migration 44 keeps one link per device and reports the dropped objects.
+- `NetPin` did not gain `device_id`; the add-on maps a symbol to its device from the project snapshot.
+- DXF writes `TAG2` on every symbol of a device except the coil (or the first non-contact symbol).
+- KiCad import marks the units of one part (`kicad_unit`) so they share one device. Export is unchanged.
+
 ## Test plan
 
 Each test carries its two specification sentences.

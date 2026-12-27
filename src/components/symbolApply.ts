@@ -2,8 +2,9 @@
 // 送る内容は調べ終えた時点のシンボルから作る。
 
 import { CONTACT_CONFIG_ATTR, isDeviceBlock } from "../canvas/relayXref";
-import type { Command, Entity, Part, Project, RatingValue, SymbolDef } from "../ipc";
-import { joinsDevice, placedSymbols, type ReferenceScope } from "./deviceReference";
+import type { Command, Device, Entity, Part, Project, RatingValue, SymbolDef } from "../ipc";
+import { tagText } from "../canvas/deviceTag";
+import { joinsDevice, placedSymbols, productOf, type ReferenceScope } from "./deviceReference";
 import {
   attrsForPartChange,
   currentAttr,
@@ -26,6 +27,9 @@ export interface SymbolEdit {
   functionLabel: string;
   deviceBlock: boolean;
   mate: string;
+  /** 機能 (=) と位置 (+)。省略は変えない。 */
+  function?: string;
+  location?: string;
   /** 参照記号の変更の対象 (省略はすべて)。 */
   scope?: ReferenceScope;
 }
@@ -49,6 +53,14 @@ export interface SymbolApplyDeps {
 function sameAttrs(a: Record<string, string>, b: Record<string, string>): boolean {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
+
+/** タグの参照記号と機能・位置を置き換える。空で、もともと無い機能と位置は足さない。 */
+function withAspects(tag: Device["tag"], aspects: { function: string; location: string }, product: string): Device["tag"] {
+  const next = { ...tag, product };
+  if (aspects.function || tag.function !== undefined) next.function = aspects.function;
+  if (aspects.location || tag.location !== undefined) next.location = aspects.location;
+  return next;
 }
 
 /** 型番の変更で変わった定格を伝える1行 (変わっていなければ null)。 */
@@ -107,13 +119,21 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     const project = deps.project?.() ?? null;
     const device = entity.device ? project?.devices?.[entity.device] : undefined;
     const to = edited.reference.trim();
-    const renamed = !!device && to !== entity.reference.trim();
+    const renamed = !!device && !!project && to !== productOf(project, entity);
+    const aspects = device
+      ? {
+          function: (edited.function ?? device.tag.function ?? "").trim(),
+          location: (edited.location ?? device.tag.location ?? "").trim(),
+        }
+      : null;
+    const relocated =
+      !!device && (aspects!.function !== (device.tag.function ?? "") || aspects!.location !== (device.tag.location ?? ""));
     const peers = project && device ? placedSymbols(project).filter((p) => p.symbol.device === device.id) : [];
     const joins = !!project && joinsDevice(project, entity, to);
     const one = joins || (edited.scope === "one" && peers.length >= 2);
     const partChanged = entity.value.trim() !== edited.value.trim();
     // デバイスの参照記号は専用のコマンドで変える
-    const written = renamed ? entity.reference : edited.reference;
+    const written = device ? entity.reference : edited.reference;
 
     const commands: Command[] = [];
     // すべてを変更するときは、同じ型番を持つほかのシンボルも合わせる (入力した属性は残る)
@@ -133,16 +153,17 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
         entity: { ...entity, reference: written, value: edited.value, attrs },
       });
     }
-    if (renamed) {
-      commands.push(
-        one
-          ? { type: "move_to_device", sheet_id: sheetId, entity_id: entity.id, reference: to }
-          : { type: "update_device", id: device.id, tag: { ...device.tag, product: to } },
-      );
-    }
-    // 移し替えるときの電気特性は、移った先のデバイスへ書く (元のデバイスの値を変えない)
+    // 移し替えるときの電気特性と機能・位置は、移った先のデバイスへ書く (元のデバイスの値を変えない)
     const moves = renamed && one;
-    if (!moves) commands.push(...extra);
+    if (moves) {
+      const text = tagText(project!.tag_style, { ...aspects!, product: to });
+      commands.push({ type: "move_to_device", sheet_id: sheetId, entity_id: entity.id, reference: text });
+    } else {
+      if (device && (renamed || relocated)) {
+        commands.push({ type: "update_device", id: device.id, tag: withAspects(device.tag, aspects!, to) });
+      }
+      commands.push(...extra);
+    }
     if (!commands.length) return;
 
     // 同時に入力した項目は、いま決めた値なので知らせない
@@ -157,9 +178,12 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     try {
       if (commands.length === 1 && commands[0].type !== "set_device_electrical") await deps.execute(commands[0]);
       else await deps.executeBatch!(commands);
-      if (moves && extra.length) {
+      if (moves && (extra.length || relocated)) {
         const moved = deps.find(sheetId, entityId)?.device;
-        if (moved) await deps.executeBatch!(extra.map((c) => (c.type === "set_device_electrical" ? { ...c, id: moved } : c)));
+        const later = extra.map((c) => (c.type === "set_device_electrical" ? { ...c, id: moved! } : c));
+        const tag = moved ? deps.project?.()?.devices?.[moved]?.tag : undefined;
+        if (tag && relocated) later.push({ type: "update_device", id: moved!, tag: withAspects(tag, aspects!, tag.product) });
+        if (moved && later.length) await deps.executeBatch!(later);
       }
     } catch (e) {
       deps.log(deps.t("properties.applyFailedLog", { reference, message: String(e) }), "error");

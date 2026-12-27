@@ -2810,5 +2810,51 @@
       "note": "Nur die Längen und Endenbehandlungen entfernter Verbindungen werden gelöscht. Die Zeichnung ändert sich nicht.",
       "delete": "Löschen"
     }
+  },
+  "deviceAspects": {
+    "function": "Funktion (=)",
+    "location": "Einbauort (+)",
+    "functionName": "Funktion",
+    "locationName": "Einbauort",
+    "none": "Keine",
+    "shown": "In der Zeichnung",
+    "mixed": "Mehrere Werte",
+    "hidden": "Funktion und Einbauort werden in der Zeichnung nicht angezeigt. Ändern Sie dies unter \"Kennzeichenformat\".",
+    "invalid": "{field} enthält unzulässige Zeichen. Geben Sie den Wert ohne =, + und - ein.",
+    "duplicate": "{name} wird von einem anderen Betriebsmittel verwendet. Geben Sie ein anderes Kennzeichen oder einen anderen Einbauort ein.",
+    "lookalike": "In der Zeichnung nicht von {reference} in {aspects} zu unterscheiden. Ändern Sie das Format auf \"Mit Funktion und Einbauort\".",
+    "lookalikeBare": "In der Zeichnung nicht von {reference} ohne Funktion und Einbauort zu unterscheiden. Ändern Sie das Format auf \"Mit Funktion und Einbauort\".",
+    "multiHint": "Nur die ausgefüllten Felder werden auf die {count} ausgewählten Elemente angewendet.",
+    "applyFailedLog": "Funktion und Einbauort konnten nicht angewendet werden: {message}"
+  },
+  "tagStyle": {
+    "ribbonButton": "Kennzeichenformat",
+    "title": "Kennzeichenformat",
+    "close": "Schließen",
+    "shown": "In der Zeichnung",
+    "plain": "Nur Kennzeichen",
+    "aspects": "Mit Funktion und Einbauort",
+    "example": "Beispiel: {text}",
+    "aspectsExample": "Beispiel: {text}. Leere Angaben entfallen.",
+    "prefixGroup": "Kennbuchstaben neuer Bauteile",
+    "prefixLabel": "Kennbuchstaben:",
+    "prefixStandard": "MadakeCAD-Standard (K, CB, PB)",
+    "prefixJapanese": "Japanische Praxis (MC, CR, MCCB)",
+    "preview": "Vorschau",
+    "part": "Bauteil",
+    "reference": "Kennzeichen",
+    "sample": {
+      "relay": "Relais im Schaltschrank MP1",
+      "motor": "Motor der Funktion A1",
+      "none": "Ohne Funktion und Einbauort"
+    },
+    "longer": "Der Text wird länger. Prüfen Sie die Zeichnung auf überlappende Texte.",
+    "note": "Diese Einstellung gilt für das ganze Projekt. Kennzeichen platzierter Bauteile ändern sich nicht.",
+    "conflicts": "{count} Gruppen von Bauteilen sind allein am Kennzeichen nicht zu unterscheiden ({pairs}). Ändern Sie die Kennzeichen, bevor Sie das Format ändern.",
+    "pairJoin": " und ",
+    "listJoin": ", ",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "savedLog": "Kennzeichenformat gespeichert"
   }
 }

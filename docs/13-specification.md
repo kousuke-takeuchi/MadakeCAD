@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6594 specification clauses** across 6 areas.
+**6611 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -448,7 +448,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Sending the project number as null clears it back to unset, which is how a number set by mistake is removed. <sub>`a_null_project_number_clears_it`</sub>
 - Undoing a cleared project number brings the previous number back exactly as it was. <sub>`undoing_a_cleared_project_number_brings_it_back`</sub>
 - Leaving the project number out of the command leaves an existing number untouched, even while other fields change. <sub>`omitting_the_project_number_leaves_it_untouched`</sub>
-- Registering a FreeCAD link stores it under the entity id, registering again replaces it, removing it takes it away, and each step undoes back to the previous list. <sub>`mech_links_are_upserted_removed_and_undone`</sub>
+- Registering a FreeCAD link stores it under the wire id (a part: its device id), registering again replaces it, removing it takes it away, and each step undoes back to the previous list. <sub>`mech_links_are_upserted_removed_and_undone`</sub>
 - Deleting an object also removes its FreeCAD link, and links of other objects stay. <sub>`deleting_an_entity_removes_its_mech_link`</sub>
 - Undoing a delete brings back both the object and its FreeCAD link, and redo removes both again. <sub>`undo_and_redo_of_a_delete_carry_the_mech_link`</sub>
 - Undoing a delete, a link removal or a link update puts the FreeCAD links back in their original order, wherever in the list they were. <sub>`undo_keeps_the_order_of_mech_links`</sub>
@@ -3245,6 +3245,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### DXF interop (AutoCAD Electrical / EPLAN)
 
 - The DXF export writes the terminal numbers of the contact's pole in the TERM attributes. <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
+- The DXF export writes TAG1 on the coil of a relay and TAG2 on its contacts, and reading the file back keeps both references. <sub>`contacts_are_written_with_tag2`</sub>
 - The exported DXF is an AutoCAD 2000 (AC1015) file in millimetres with HEADER, TABLES, BLOCKS, ENTITIES and OBJECTS sections and unique entity handles. <sub>`export_writes_a_well_formed_ac1015_file`</sub>
 - Wires are written as one LINE per segment on the WIRES layer with the Y axis flipped to DXF's upward convention. <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
 - Each distinct block shape is its own DXF block (MDK_block for the template, MDK_block_<hash> otherwise); equal shapes share one, the picture is in it, and a block whose pin table cannot be read is reported, not drawn as the template. <sub>`each_block_shape_is_its_own_dxf_block`</sub>
@@ -3293,6 +3294,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### KiCad import / export
 
+- Units of one KiCad part (same reference, different unit numbers) become one device, without a duplicate reference error. <sub>`units_of_one_part_become_one_device`</sub>
 - KiCad import converts paper size, title block, wires, junctions, labels (power symbols become net labels) and text. <sub>`imports_paper_title_block_and_geometry`</sub>
 - Known lib_ids map to our symbols (Device:R -> resistor, Conn_01x03 -> connector_3p) keeping designator/value/rotation/mirror; unknown symbols are skipped and itemized in the report. <sub>`maps_symbols_and_reports_skipped`</sub>
 - A file that is not a kicad_sch document is rejected with a clear error. <sub>`rejects_non_schematic`</sub>
@@ -4477,6 +4479,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reads offset, size, alignment and hide, with defaults for what is left out <sub>`caption layout`</sub>
 - refuses bad layouts with the attribute name in the message <sub>`caption layout`</sub>
 
+### deviceTag
+
+- prints the reference alone or with the entered aspects <sub>`device tag`</sub>
+- reads a signed reference back into its parts <sub>`device tag`</sub>
+- uses the Japanese letters when that prefix set is chosen <sub>`device tag`</sub>
+- lists the devices that the reference alone cannot tell apart <sub>`device tag`</sub>
+- gives split devices their full name in the view that groups by reference <sub>`device tag`</sub>
+
 ### deviceTree
 
 - an expanded device is followed by one row per function <sub>`デバイスツリーの整形`</sub>
@@ -5530,6 +5540,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - suggests only a method that can change the numbers on the drawing <sub>`controls without a function`</sub>
 - has no selected-rows choice when renumbering terminals <sub>`controls without a function`</sub>
 
+### deviceAspects
+
+- reports a duplicate only for the same function, location and reference <sub>`device aspects`</sub>
+- rejects the signs in function and location <sub>`device aspects`</sub>
+- applies only the filled fields to the devices of the selected parts <sub>`device aspects`</sub>
+
 ### deviceReference
 
 - shows the scope row only for two or more symbols, not counting comparison sheets <sub>`reference row states`</sub>
@@ -5821,7 +5837,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - orders the schematic tab groups by the drawing workflow <sub>`ribbon`</sub>
 - shows the schematic tab buttons in group order <sub>`ribbon`</sub>
 - orders the project tab groups as project, sheet and start <sub>`ribbon`</sub>
-- places project information and the sheet actions on the project tab <sub>`ribbon`</sub>
+- places project information, the reference format and the sheet actions on the project tab <sub>`ribbon`</sub>
 - keeps the export buttons off the schematic tab <sub>`ribbon`</sub>
 
 ### ribbonLayout
@@ -6857,6 +6873,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - removes operate and open chips one by one, and clearing removes operated devices too <sub>`simulation store`</sub>
 - creates a new case with no operated devices <sub>`simulation store`</sub>
 
+### tagStyle
+
+- saves the chosen style and prefix set in one command only when changed <sub>`tag style dialog`</sub>
+- refuses going back to the reference alone while devices cannot be told apart <sub>`tag style dialog`</sub>
+- stays open with the message when the engine refuses <sub>`tag style dialog`</sub>
+
 ### Start templates
 
 - opens with the first template selected <sub>`template picker store`</sub>
@@ -7450,6 +7472,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Part linking & wire-length write-back
 
+- A device drawn with several symbols has one row, keyed by the device and showing the coil's sheet and part. <sub>`test_part_rows_have_one_row_per_device`</sub>
+- A link stored with the id of one symbol is shown on the row of its device. <sub>`test_an_old_link_by_symbol_id_resolves`</sub>
+- The link of a device is found from any of its symbols, so nets reach the linked object. <sub>`test_every_symbol_of_a_linked_device_finds_the_link`</sub>
+- Unlinking a device also removes the id of its symbols that an older version wrote on FreeCAD objects. <sub>`test_untag_removes_old_symbol_ids_too`</sub>
 - The parts list has one row per symbol, sorted by sheet and designator, with the 3D model of its part number and the FreeCAD object it is linked to. <sub>`test_part_rows_list_symbols_with_their_3d_model_and_linked_object`</sub>
 - The wire list has one row per wire with its net or wire number, current length, where the length came from, and the linked route object. <sub>`test_wire_rows_show_net_length_source_and_linked_route`</sub>
 - STEP/IGES/BREP files are inserted as shapes, .FCStd files are merged as documents, and anything else cannot be inserted. <sub>`test_model_kind_recognises_shape_files_and_freecad_documents`</sub>

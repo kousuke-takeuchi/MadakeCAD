@@ -319,6 +319,12 @@ lucideを使用。サイズ: リボン大=26、メニュー/パネル=14、リ�
 | 値の出所と番号の状態の印 | `.badge` | プロパティの電気特性、線番 |
 | チャット | `.msgs` `.bubble` `.chat-md` `.tstep` `.composer` `.att` `.send-btn` `.fcard` | エージェント |
 
+### デバイスの機能と位置・参照記号の形式 (画面36, 2026-12-27)
+
+- `DeviceAspectRows.vue`: プロパティの「識別」に機能 (=)、位置 (+)、図面の表示の行。入力欄は等幅。エラーは `--err-fg`、区別できない警告は `--warn-fg`。
+- `MultiDeviceAspects.vue`: 複数選択の「識別」。値が違う欄は「複数の値」。
+- `TagStyleDialog.vue`: 幅640px。枠線の組 (図面の表示、接頭文字、プレビュー)、表 `.tbl`、`.msgbox`。部品は `wireNumberDialog.css` を使う。
+
 ## 5. サーフェス選択パターン(いつ何を使うか)
 
 | サーフェス | 使う場面 | 例 |

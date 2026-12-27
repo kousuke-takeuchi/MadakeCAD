@@ -8442,8 +8442,8 @@ mod tests {
         }
     }
 
-    /// Registering a FreeCAD link stores it under the entity id, registering again replaces it, removing it takes it away, and each step undoes back to the previous list.
-    /// FreeCAD対応付けを登録するとentity idをキーに保存され、再登録で置き換わり、解除で消える。各操作はundoで直前の一覧に戻る。
+    /// Registering a FreeCAD link stores it under the wire id (a part: its device id), registering again replaces it, removing it takes it away, and each step undoes back to the previous list.
+    /// FreeCAD対応付けを登録すると配線のid (部品はデバイスのid) をキーに保存され、再登録で置き換わり、解除で消える。各操作はundoで直前の一覧に戻る。
     #[test]
     fn mech_links_are_upserted_removed_and_undone() {
         let (mut engine, _) = test_engine();

@@ -2810,5 +2810,51 @@
       "note": "Seules les longueurs et extrémités des liaisons retirées sont supprimées. Le dessin ne change pas.",
       "delete": "Supprimer"
     }
+  },
+  "deviceAspects": {
+    "function": "Fonction (=)",
+    "location": "Emplacement (+)",
+    "functionName": "Fonction",
+    "locationName": "Emplacement",
+    "none": "Aucun",
+    "shown": "Sur le plan",
+    "mixed": "Plusieurs valeurs",
+    "hidden": "La fonction et l'emplacement ne sont pas affichés sur le plan. Modifiez-le dans « Format du repère ».",
+    "invalid": "{field} contient des caractères non autorisés. Saisissez-le sans =, + ni -.",
+    "duplicate": "{name} est utilisé par un autre appareil. Saisissez un autre repère ou un autre emplacement.",
+    "lookalike": "Sur le plan, impossible de le distinguer de {reference} en {aspects}. Choisissez le format « Avec fonction et emplacement ».",
+    "lookalikeBare": "Sur le plan, impossible de le distinguer de {reference} sans fonction ni emplacement. Choisissez le format « Avec fonction et emplacement ».",
+    "multiHint": "Seuls les champs saisis sont appliqués aux {count} éléments sélectionnés.",
+    "applyFailedLog": "Impossible d'appliquer la fonction et l'emplacement : {message}"
+  },
+  "tagStyle": {
+    "ribbonButton": "Format du repère",
+    "title": "Format du repère",
+    "close": "Fermer",
+    "shown": "Sur le plan",
+    "plain": "Repère seul",
+    "aspects": "Avec fonction et emplacement",
+    "example": "Exemple : {text}",
+    "aspectsExample": "Exemple : {text}. Les éléments vides sont omis.",
+    "prefixGroup": "Lettres des nouveaux composants",
+    "prefixLabel": "Lettres :",
+    "prefixStandard": "Standard MadakeCAD (K, CB, PB)",
+    "prefixJapanese": "Usage japonais (MC, CR, MCCB)",
+    "preview": "Aperçu",
+    "part": "Composant",
+    "reference": "Repère",
+    "sample": {
+      "relay": "Relais du coffret MP1",
+      "motor": "Moteur de la fonction A1",
+      "none": "Sans fonction ni emplacement"
+    },
+    "longer": "Le texte est plus long. Vérifiez sur le plan les textes qui se chevauchent.",
+    "note": "Ce réglage s'applique à tout le projet. Les repères des composants placés ne changent pas.",
+    "conflicts": "{count} groupes de composants ne se distinguent pas par le repère seul ({pairs}). Modifiez les repères avant de changer le format.",
+    "pairJoin": " et ",
+    "listJoin": ", ",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "savedLog": "Format du repère enregistré"
   }
 }

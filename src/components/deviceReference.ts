@@ -2,9 +2,10 @@
 // 送る前に画面で理由を示すためのもの。
 import { hasRelayFunctions } from "../canvas/deviceTerminals";
 import { isBlockView } from "../canvas/dynamicSymbol";
+import { designation } from "../canvas/deviceTag";
 import { CONTACT_CONFIG_ATTR, relayRole } from "../canvas/relayXref";
 import { zoneAt } from "../canvas/xref";
-import type { Device, Entity, Project, RenumberRow } from "../ipc";
+import type { Command, Device, Entity, Project, RenumberRow, Sheet } from "../ipc";
 
 type Sym = Extract<Entity, { kind: "symbol" }>;
 type Message = { key: string; values: Record<string, unknown> };
@@ -49,6 +50,43 @@ function placedDevices(project: Project, placed: PlacedSymbol[]): Device[] {
   return Object.values(project.devices ?? {}).filter((d) => ids.has(d.id));
 }
 
+/** 参照記号の欄の値 (機能と位置を除いた参照記号)。デバイスの無いシンボルは図面の文字。 */
+export function productOf(project: Project | null | undefined, symbol: Sym): string {
+  return ((symbol.device ? project?.devices?.[symbol.device]?.tag.product : undefined) ?? symbol.reference).trim();
+}
+
+/** 機能と位置の入力値。 */
+export interface Aspects {
+  function: string;
+  location: string;
+}
+
+/** 機能と位置に入力できない記号を含む。 */
+export function invalidAspect(value: string): boolean {
+  return /[=+-]/.test(value);
+}
+
+/** 選択した部品のシンボルの数と、そのデバイス (ケーブルを除く)。 */
+export function selectedDevices(project: Project | null, sheet: Sheet | null | undefined, selection: Set<string>) {
+  if (!project || !sheet || selection.size < 2) return { symbols: 0, devices: [] as Device[] };
+  const symbols = [...selection].flatMap((id) => {
+    const e = sheet.entities[id];
+    return e?.kind === "symbol" && e.device && project.devices?.[e.device] ? [e.device] : [];
+  });
+  return { symbols: symbols.length, devices: [...new Set(symbols)].map((id) => project.devices![id]) };
+}
+
+/** 入力した欄 (空でないもの) だけを、各デバイスへ適用するコマンド。 */
+export function aspectCommands(devices: Device[], input: Aspects): Command[] {
+  const fn = input.function.trim();
+  const location = input.location.trim();
+  return devices.flatMap((d): Command[] => {
+    const tag = { ...d.tag, ...(fn ? { function: fn } : {}), ...(location ? { location } : {}) };
+    const same = (d.tag.function ?? "") === (tag.function ?? "") && (d.tag.location ?? "") === (tag.location ?? "");
+    return same ? [] : [{ type: "update_device", id: d.id, tag }];
+  });
+}
+
 /** 末尾の番号を分けた接頭文字。番号が無ければnull。 */
 function prefixOf(reference: string): string | null {
   return /^(.*?\D)\d+$/.exec(reference.trim())?.[1] ?? null;
@@ -58,7 +96,7 @@ function prefixOf(reference: string): string | null {
 export function freeReference(project: Project, current: string): string | null {
   const prefix = prefixOf(current);
   if (!prefix) return null;
-  const used = new Set(placedSymbols(project).map((p) => p.symbol.reference.trim()));
+  const used = new Set(placedSymbols(project).map((p) => productOf(project, p.symbol)));
   let n = 1;
   while (used.has(`${prefix}${n}`)) n++;
   return `${prefix}${n}`;
@@ -107,30 +145,47 @@ function canShare(symbols: Sym[]): boolean {
  */
 export function joinsDevice(project: Project, entity: Sym, reference: string): boolean {
   const to = reference.trim();
-  if (!to || to === entity.reference.trim() || !entity.device) return false;
+  if (!to || to === productOf(project, entity) || !entity.device) return false;
   const placed = placedSymbols(project);
   if (placed.filter((p) => p.symbol.device === entity.device).length !== 1) return false;
-  const others = placed.filter((p) => p.symbol.reference.trim() === to).map((p) => p.symbol);
+  const others = placed.filter((p) => productOf(project, p.symbol) === to).map((p) => p.symbol);
   return others.length > 0 && new Set(others.map((s) => s.device)).size === 1 && canShare([entity, ...others]);
 }
 
-export function referenceState(project: Project, entity: Sym, input: string, scope: ReferenceScope): ReferenceState {
+export function referenceState(
+  project: Project,
+  entity: Sym,
+  input: string,
+  scope: ReferenceScope,
+  aspects?: Aspects,
+): ReferenceState {
   const placed = placedSymbols(project);
   const device = entity.device ? project.devices?.[entity.device] : undefined;
   const mine = device ? placed.filter((p) => p.symbol.device === device.id) : [];
   const count = mine.length;
   const state: ReferenceState = { count, showScope: count >= 2, hint: null, error: null, suggestion: null };
   const to = input.trim();
-  const from = entity.reference.trim();
+  const from = productOf(project, entity);
   if (!device) return state;
   if (!to) return { ...state, error: { key: "deviceRef.empty", values: {} } };
-  const holders = placedDevices(project, placed).filter((d) => d.tag.product === to);
-  if (to === from) {
+  const f = (aspects?.function ?? device.tag.function ?? "").trim();
+  const l = (aspects?.location ?? device.tag.location ?? "").trim();
+  // 同じ参照記号でも、機能か位置が違えば別のデバイスとして使える
+  const holders = placedDevices(project, placed).filter(
+    (d) => d.tag.product === to && (d.tag.function ?? "") === f && (d.tag.location ?? "") === l,
+  );
+  const moved = f !== (device.tag.function ?? "") || l !== (device.tag.location ?? "");
+  if (to === from && !moved) {
     return holders.length > 1
       ? { ...state, error: { key: "deviceRef.duplicate", values: { reference: to, count: holders.length } } }
       : state;
   }
   const other = holders.find((d) => d.id !== device.id);
+  if (other && (f || l) && (moved || !joinsDevice(project, entity, to)) && !(scope === "one" && count >= 2)) {
+    const name = designation({ function: f, location: l, product: to });
+    return { ...state, error: { key: "deviceAspects.duplicate", values: { name } } };
+  }
+  if (to === from) return state;
   const one = (scope === "one" && count >= 2) || joinsDevice(project, entity, to);
   if (!one) {
     if (other) {

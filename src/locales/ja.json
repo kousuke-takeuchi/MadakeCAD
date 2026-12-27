@@ -2810,5 +2810,51 @@
       "note": "配線を削除した接続の、長さと端末処理だけを削除します。図面は変わりません。",
       "delete": "削除"
     }
+  },
+  "deviceAspects": {
+    "function": "機能 (=)",
+    "location": "位置 (+)",
+    "functionName": "機能",
+    "locationName": "位置",
+    "none": "なし",
+    "shown": "図面の表示",
+    "mixed": "複数の値",
+    "hidden": "機能と位置は図面に表示していません。「参照記号の形式」で変更できます。",
+    "invalid": "{field}に使用できない文字があります。=、+、- を除いて入力してください。",
+    "duplicate": "{name} は別のデバイスで使用しています。別の参照記号か位置を入力してください。",
+    "lookalike": "図面では、{aspects} の {reference} と区別できません。形式を「機能と位置を付ける」に変更してください。",
+    "lookalikeBare": "図面では、機能と位置が未入力の {reference} と区別できません。形式を「機能と位置を付ける」に変更してください。",
+    "multiHint": "入力した欄だけを、選択した {count} 個に適用します。",
+    "applyFailedLog": "機能と位置を適用できませんでした: {message}"
+  },
+  "tagStyle": {
+    "ribbonButton": "参照記号の形式",
+    "title": "参照記号の形式",
+    "close": "閉じる",
+    "shown": "図面の表示",
+    "plain": "参照記号だけ",
+    "aspects": "機能と位置を付ける",
+    "example": "例: {text}",
+    "aspectsExample": "例: {text}。入力していない項目は省略します。",
+    "prefixGroup": "新しい部品の接頭文字",
+    "prefixLabel": "接頭文字:",
+    "prefixStandard": "MadakeCAD の標準 (K、CB、PB)",
+    "prefixJapanese": "日本の慣用 (MC、CR、MCCB)",
+    "preview": "プレビュー",
+    "part": "部品",
+    "reference": "参照記号",
+    "sample": {
+      "relay": "盤 MP1 のリレー",
+      "motor": "機能 A1 の電動機",
+      "none": "機能と位置が未入力"
+    },
+    "longer": "表示が長くなります。文字の重なりを図面で確認してください。",
+    "note": "プロジェクト全体の設定です。配置済みの部品の参照記号は変わりません。",
+    "conflicts": "参照記号だけでは区別できない部品が {count} 組あります ({pairs})。参照記号を変更してから、形式を変更してください。",
+    "pairJoin": " と ",
+    "listJoin": "、",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "savedLog": "参照記号の形式を保存しました"
   }
 }

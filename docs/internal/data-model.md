@@ -191,6 +191,7 @@ classDiagram
 | 41 | 接続ごとの長さと端末処理 `Project.connection_data` (鍵は両端の端子: シンボルid・ピン・接続点・接点)、端末処理のルール `Project.termination_rules`。Command `set_connection_data` / `set_connection_lengths` / `prune_connection_data` / `set_termination_rules` | 追加だけ。どちらも空なら書かない。接続がなくなったデータは残し、検証の`conn.data_orphaned`が挙げる。配線1本だけの接続の長さは配線の`length_m`にも書く |
 | 42 | ネットの接続順 `Project.net_sequences` (端子の並び。端子の指し方は接続の鍵と同じ)。Command `set_net_sequence` / `remove_net_sequence` | 追加だけ。指定がなければ書かない。使えなくなった指定は残し、検証の`conn.sequence_stale`が挙げる |
 | 43 | ケーブルをデバイス(`kind: cable`)として持つ。図の`Cable.device`、`Device.content`(`core_count`・`sq`・`length_m`・`shield`・芯の表`cores[{key,color,sq}]`・`defined`)、芯の`sq`、`shield.drain_core`。型番はデバイスの部品。部品DBはスキーマv11の`cable_cores` | 参照記号が同じで内容が同じ、芯の重ならない図は1台にまとめ、知らせる。変換の前に元のファイルの控えを残す |
+| 44 | 新しい部品の接頭文字 `Project.prefix_set`。`Project.tag_style`が`aspects`のとき、シンボルの`reference`は`=機能+位置-参照記号`。部品の`mech_links[].entity_id`はデバイスのid(配線は配線のid) | シンボルのidを鍵にした対応付けをデバイスのidに直し、同じデバイスの2つ目からは外して知らせる(意味が変わる変換なので、開く前の版の写しを残す) |
 
 出どころの優先順は、手で指定した一覧、属性`function_template`(部品の端子の定義)、属性`contact_config`。どれも無ければ機能を作らず、ピン番号のまま印字する。接点構成から作った番号は`generated`で、検証の`device.generated_terminals`(情報)が機器ごとに挙げる。
 

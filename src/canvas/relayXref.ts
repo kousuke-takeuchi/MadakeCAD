@@ -7,6 +7,7 @@
 //   - 端子対は IEC 60947-1: 先頭が接点の連番、末尾が a接点=3/4・b接点=1/2。
 //     c接点 (切換接点) は共通=1・b側=2・a側=4 の3端子で「11-12-14」と書く
 
+import { distinctView } from "./deviceTag";
 import type { Point, Project, SymbolInstance } from "../ipc";
 import { contactTerminals, functionText, hasRelayFunctions } from "./deviceTerminals";
 import { LABEL_FONT, REF_LABEL_DY, VALUE_LABEL_DY } from "./textStyle";
@@ -291,6 +292,7 @@ function buildContactMap(
  * 1デバイスにまとまる。参照記号が空のシンボルはどのデバイスにも属さない。
  */
 export function relayDevices(project: Project | null): RelayDevice[] {
+  project = project && distinctView(project);
   if (!project) return [];
   const byRef = new Map<string, { coils: RelayFunction[]; contacts: RelayFunction[]; raw: string }>();
   // 読み順の並べ替えに使う配置位置
@@ -368,6 +370,7 @@ export function sheetContactMaps(
   project: Project | null,
   sheetId: string,
 ): Map<string, ContactMapRow[]> {
+  project = project && distinctView(project);
   const out = new Map<string, ContactMapRow[]>();
   const sheet = project?.sheets.find((s) => s.id === sheetId);
   if (sheet?.xref_style === "none") return out;
@@ -407,6 +410,7 @@ export function sheetDeviceBlocks(
   project: Project | null,
   sheetId: string,
 ): Map<string, DeviceBlock> {
+  project = project && distinctView(project);
   const out = new Map<string, DeviceBlock>();
   const sheet = project?.sheets.find((s) => s.id === sheetId);
   if (!project || !sheet) return out;
@@ -436,6 +440,7 @@ export function sheetDeviceBlocks(
  * Rust側 relay_xref::annotated_instances と同一ルール。
  */
 export function annotatedInstances(project: Project | null): Set<string> {
+  project = project && distinctView(project);
   const out = new Set<string>();
   if (!project) return out;
   const blocks = new Set<string>();
@@ -464,6 +469,7 @@ export function sheetCoilLocations(
   project: Project | null,
   sheetId: string,
 ): Map<string, string> {
+  project = project && distinctView(project);
   const out = new Map<string, string>();
   if (project?.sheets.find((s) => s.id === sheetId)?.xref_style === "none") return out;
   for (const device of relayDevices(project)) {

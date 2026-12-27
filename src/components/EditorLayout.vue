@@ -18,6 +18,7 @@ import StatusBar from "./StatusBar.vue";
 import RevisionsDialog from "./RevisionsDialog.vue";
 import WirePartsDialog from "./WirePartsDialog.vue";
 import ProjectInfoDialog from "./ProjectInfoDialog.vue";
+import TagStyleDialog from "./TagStyleDialog.vue";
 import SheetPaperDialog from "./SheetPaperDialog.vue";
 import PartModelDialog from "./PartModelDialog.vue";
 import WireNumberDialog from "./WireNumberDialog.vue";
@@ -206,6 +207,7 @@ onBeforeUnmount(() => {
     <RevisionsDialog />
     <WirePartsDialog />
     <ProjectInfoDialog />
+    <TagStyleDialog />
     <SheetPaperDialog />
     <PartModelDialog />
     <WireNumberDialog />

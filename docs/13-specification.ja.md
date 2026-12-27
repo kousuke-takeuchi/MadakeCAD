@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6594仕様項目**。
+全6領域・**6611仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -448,7 +448,7 @@
 - プロジェクト番号にnullを送ると未設定へ戻る(間違って付けた番号を消す手段)。 <sub>`a_null_project_number_clears_it`</sub>
 - 消したプロジェクト番号をundoすると、元の番号がそのまま戻る。 <sub>`undoing_a_cleared_project_number_brings_it_back`</sub>
 - コマンドからプロジェクト番号の欄を省くと、ほかの欄を変えても既にある番号はそのまま残る。 <sub>`omitting_the_project_number_leaves_it_untouched`</sub>
-- FreeCAD対応付けを登録するとentity idをキーに保存され、再登録で置き換わり、解除で消える。各操作はundoで直前の一覧に戻る。 <sub>`mech_links_are_upserted_removed_and_undone`</sub>
+- FreeCAD対応付けを登録すると配線のid (部品はデバイスのid) をキーに保存され、再登録で置き換わり、解除で消える。各操作はundoで直前の一覧に戻る。 <sub>`mech_links_are_upserted_removed_and_undone`</sub>
 - 要素を削除するとそのFreeCAD対応付けも解除され、ほかの要素の対応付けは残る。 <sub>`deleting_an_entity_removes_its_mech_link`</sub>
 - 削除を元に戻すと要素とFreeCAD対応付けの両方が戻り、やり直すと両方がまた消える。 <sub>`undo_and_redo_of_a_delete_carry_the_mech_link`</sub>
 - 要素の削除、対応付けの解除、対応付けの更新を元に戻すと、FreeCAD対応付けは一覧のどこにあったものでも元の並び順に戻る。 <sub>`undo_keeps_the_order_of_mech_links`</sub>
@@ -3245,6 +3245,7 @@
 ### DXF連携 (AutoCAD Electrical / EPLAN)
 
 - DXF書き出しのTERM属性は、接点の極の端子番号になる。 <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
+- DXF書き出しはリレーのコイルにTAG1、接点にTAG2を書き、読み込むとどちらも参照記号になる。 <sub>`contacts_are_written_with_tag2`</sub>
 - 書き出したDXFはmm単位のAutoCAD 2000形式(AC1015)で、HEADER/TABLES/BLOCKS/ENTITIES/OBJECTSの各セクションと重複しないハンドルを持つ。 <sub>`export_writes_a_well_formed_ac1015_file`</sub>
 - 配線はセグメントごとに1本のLINEとしてWIRESレイヤに書かれ、Y座標はDXFの上向き座標へ反転される。 <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
 - ブロックは形ごとに別のDXFブロックになる(見本はMDK_block、他はMDK_block_<ハッシュ>)。同じ形は1つを共有し、絵も入る。ピン表を読めないブロックは見本の箱にせず報告する。 <sub>`each_block_shape_is_its_own_dxf_block`</sub>
@@ -3293,6 +3294,7 @@
 
 ### KiCadインポート / エクスポート
 
+- KiCadの1つの部品のユニット (同じ参照記号でユニット番号が違うもの) は1つのデバイスになり、参照記号の重複にもならない。 <sub>`units_of_one_part_become_one_device`</sub>
 - KiCadインポートは用紙サイズ・表題欄・配線・ジャンクション・ラベル(電源シンボルはネットラベル化)・テキストを変換する。 <sub>`imports_paper_title_block_and_geometry`</sub>
 - 既知のlib_idは本ライブラリへ対応付けられ(Device:R→抵抗、Conn_01x03→connector_3p)、参照記号・値・回転・ミラーが保たれる。未知のシンボルはスキップされレポートに列挙される。 <sub>`maps_symbols_and_reports_skipped`</sub>
 - kicad_sch文書でないファイルは明確なエラーで拒否される。 <sub>`rejects_non_schematic`</sub>
@@ -4477,6 +4479,14 @@
 - 行の指定は、配置点からのずれ・文字サイズ・寄せ・非表示を持つ。省いたものは既定になる (ずれ0、いつもの大きさ、中央寄せ、表示) <sub>`caption layout`</sub>
 - 壊れた JSON・知らないキー・0.5〜20mm の外の文字サイズ・数でないずれは断り、メッセージに属性名を出す。描画は壊れた属性を無いものとして扱う <sub>`caption layout`</sub>
 
+### deviceTag
+
+- 参照記号だけの形式では参照記号、機能と位置を付ける形式では入力した項目を付けた表示になる <sub>`device tag`</sub>
+- 記号付きの参照記号は機能、位置、参照記号に分けて読み、記号の無い文字は参照記号にする <sub>`device tag`</sub>
+- 日本の慣用では電磁接触器がMC、補助リレーがCR、配線用遮断器がMCCB、表示灯がPLになる <sub>`device tag`</sub>
+- 参照記号だけでは区別できない組は、機能と位置を付けた表示で返す <sub>`device tag`</sub>
+- 区別できないデバイスがあるときだけ、参照記号の文字でまとめる処理が読む図面の参照記号を機能と位置付きにする <sub>`device tag`</sub>
+
 ### deviceTree
 
 - 展開中のデバイスは、見出しの下に機能の行が続く <sub>`デバイスツリーの整形`</sub>
@@ -5530,6 +5540,12 @@
 - 未採番の配線が無いときの案内は、付け直せる線番がある方式だけを示す (手動だけなら「すべて」、確定だけなら示さない) <sub>`controls without a function`</sub>
 - 端子番号の振り直しに、選べない「選択行」の指定は表示しない <sub>`controls without a function`</sub>
 
+### deviceAspects
+
+- 同じ参照記号は位置が違えば使え、同じ位置にすると重複の名前を知らせる <sub>`device aspects`</sub>
+- 機能と位置に =、+、- は入力できない <sub>`device aspects`</sub>
+- 複数選択では部品のシンボルを数え、ケーブルや配線を除いたデバイスに、入力した欄だけを適用する <sub>`device aspects`</sub>
+
 ### deviceReference
 
 - 同じ参照記号のシンボルが2個以上あるときだけ「変更の対象」を表示し、比較用のシートは数えない <sub>`reference row states`</sub>
@@ -5821,7 +5837,7 @@
 - 「回路図」タブは、部品を挿入、配線、線番とラベル、編集、図形、検証の順にグループを並べる <sub>`ribbon`</sub>
 - 「回路図」タブには、各グループの操作を決まった順に表示する <sub>`ribbon`</sub>
 - 「プロジェクト」タブは、プロジェクト、シート、作図の開始の順にグループを並べる <sub>`ribbon`</sub>
-- プロジェクト情報、シートの追加、用紙、改訂欄は「プロジェクト」タブにある <sub>`ribbon`</sub>
+- プロジェクト情報、参照記号の形式、シートの追加、用紙、改訂欄は「プロジェクト」タブにある <sub>`ribbon`</sub>
 - 部品表、電線リスト、SVG、PDFの書き出しは「回路図」タブに重複して表示しない <sub>`ribbon`</sub>
 
 ### ribbonLayout
@@ -6857,6 +6873,12 @@
 - 操作と開路のチップは1つずつ外せ、まとめて外すと操作も消える <sub>`simulation store`</sub>
 - 新しいケースは、操作した部品が無い状態で作られる <sub>`simulation store`</sub>
 
+### tagStyle
+
+- 開いた直後は保存できず、形式か接頭文字を変えると1回のコマンドで保存する <sub>`tag style dialog`</sub>
+- 参照記号だけでは区別できないデバイスがあると、参照記号だけへの変更は保存できず、組を知らせる <sub>`tag style dialog`</sub>
+- エンジンが保存を断ったときは、開いたまま理由を表示する <sub>`tag style dialog`</sub>
+
 ### 開始テンプレート
 
 - ダイアログを開くとテンプレート一覧を読み込み、先頭を選んだ状態で表示する <sub>`template picker store`</sub>
@@ -7450,6 +7472,10 @@
 
 ### 部品対応付け・電線長書き戻し
 
+- 複数のシンボルで描いたデバイスは1行になり、デバイスを鍵にして、コイルのシートと型番を表示する。 <sub>`test_part_rows_have_one_row_per_device`</sub>
+- シンボルのidで保存した対応付けも、そのデバイスの行に表示する。 <sub>`test_an_old_link_by_symbol_id_resolves`</sub>
+- デバイスの対応付けはどのシンボルからも引けるので、ネットから対応付けたオブジェクトにたどれる。 <sub>`test_every_symbol_of_a_linked_device_finds_the_link`</sub>
+- デバイスの対応付けを外すと、以前の版がFreeCADのオブジェクトに書いたシンボルのidも削除する。 <sub>`test_untag_removes_old_symbol_ids_too`</sub>
 - 部品リストはシンボルごとに1行(シート・参照記号順)で、型番の3Dモデルと対応付け済みのFreeCADオブジェクト名を持つ。 <sub>`test_part_rows_list_symbols_with_their_3d_model_and_linked_object`</sub>
 - 配線リストは配線ごとに1行で、ネット/線番・現在の長さ・長さの出所・対応付け済みの経路オブジェクトを持つ。 <sub>`test_wire_rows_show_net_length_source_and_linked_route`</sub>
 - STEP/IGES/BREPはシェイプとして挿入、.FCStdはドキュメントとして取り込み、それ以外は挿入できない。 <sub>`test_model_kind_recognises_shape_files_and_freecad_documents`</sub>

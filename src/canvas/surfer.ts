@@ -9,6 +9,7 @@
 // ジャンプは検索・デバイスナビゲータと同じreveal機構 (シート切替+選択+ズーム)。
 // 文言はi18nカタログが持ち、ここが返すのは種別と所在だけ。
 
+import { distinctView } from "./deviceTag";
 import type { DeviceFunctionKind, DeviceNode, Project } from "../ipc";
 import { zoneAt } from "./xref";
 
@@ -53,7 +54,7 @@ export function surferTargetFor(
   entityId: string,
 ): SurferTarget | null {
   if (!project) return null;
-  const sheet = project.sheets.find((s) => s.id === sheetId);
+  const sheet = distinctView(project).sheets.find((s) => s.id === sheetId);
   const entity = sheet?.entities[entityId];
   if (!entity) return null;
 
