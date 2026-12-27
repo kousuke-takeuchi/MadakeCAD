@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6639 specification clauses** across 6 areas.
+**6649 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -498,6 +498,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Over many generated edits, made one at a time or several in one batch, undone, redone and reverted, applying only the patches keeps a copy of the drawing and its device table equal to the original. <sub>`patches_alone_keep_a_copy_of_the_drawing_and_its_devices_in_step`</sub>
 - Over many generated series of edits, some of which are reverted as agent turns, every symbol with a reference stays on a device with that tag and no empty device without a part is left. <sub>`generated_edit_series_with_reverts_keep_the_device_table_consistent`</sub>
 - Over many generated series of edits, each undo gives back the drawing exactly as it was before that edit and each redo exactly as it was after, ids included, down to the start and back to the end. <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
+- Over many generated batches that fail at their last command, the drawing stays exactly as it was, whether it is restored from a copy or by taking the commands back. <sub>`generated_batches_that_fail_leave_the_drawing_as_before`</sub>
 
 ### conn
 
@@ -756,6 +757,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The wire count of a harness reports how many wires it currently encloses. <sub>`wire_count_reports_the_enclosed_wires`</sub>
 - A new harness is named W1 on an empty sheet and takes the next free number after existing ones. <sub>`the_next_harness_name_continues_the_w_series`</sub>
 - A rectangle drag produces four corner points regardless of the direction it was dragged in. <sub>`rect_points_normalize_the_drag_direction`</sub>
+
+### history
+
+- Only the newest 200 edits can be undone; the oldest one is dropped, and redo brings all 200 back. <sub>`only_the_newest_edits_can_be_undone`</sub>
+- Commands run as one batch count as one edit toward the limit. <sub>`a_batch_counts_as_one_edit`</sub>
+- The undo depth keeps growing by one per edit after old edits are dropped, so agent turns still know which edits are theirs. <sub>`the_depth_keeps_counting_past_the_limit`</sub>
+- An agent turn made after old edits were dropped can still be undone as one, and only that turn. <sub>`a_later_agent_turn_can_still_be_reverted`</sub>
+- An agent turn whose oldest edits were already dropped is not undone in part; the drawing stays as it is. <sub>`a_turn_with_dropped_edits_is_refused`</sub>
+- Dropped edits of the user do not stop the revert of the agent edits that are still in the history. <sub>`dropped_user_edits_do_not_block_a_revert`</sub>
+- Opening another drawing starts the history and its depth again from zero. <sub>`a_replaced_project_starts_from_zero`</sub>
 
 ### Project file I/O (.mdkproj)
 
@@ -1672,6 +1683,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The same terminal drawn twice on one point counts as one destination, so no remark is added. <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
 - When a wire runs from two stacked terminals to a label, neither of the two is taken as the device behind the label. <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
 - Parts, terminal blocks and cables without a reference are counted in the BOM, but leave no gap or comma in the reference column. <sub>`blank_references_are_counted_but_not_printed_in_the_bom`</sub>
+
+### rollback
+
+- When any command of a batch fails, the commands before it are taken back and the drawing is exactly as before. <sub>`a_failure_at_any_position_leaves_the_drawing_as_before`</sub>
+- Editing, undoing and redoing parts and wires changes the drawing where it is, without copying the whole drawing first. <sub>`common_edits_do_not_copy_the_drawing`</sub>
 
 ### search
 

@@ -293,6 +293,45 @@ As built (2026-12-27, stage 7):
 - Not changed: a single `execute` never copied the drawing for rollback, and a snapshot held by a running
   calculation still makes the next edit copy it.
 
+As built (2026-12-27, stage 8): no further cut. One line changed in `madake-base/src/command.rs`, then
+`cargo test --workspace --no-run --timings` (3 jobs, 12 cores, load average 9 to 12):
+
+| Unit | Time |
+|---|---|
+| whole build | 120 s |
+| `madake-base` library | 80 s |
+| `madake-base` library test binary (in parallel with the library) | 120 s |
+| every other crate and test binary together | each 4 s or less, mostly under 1 s |
+
+- The rebuild is `madake-base` itself. Only a cut inside it can shorten this.
+- The one cut that is nearly mechanical is `madake-model` (the model layer, already checked by
+  `scripts/check_layers.py`). It holds 4,300 of 60,000 production lines and 1,200 of 53,000 test lines of the base, so
+  a change elsewhere in the base would save roughly 7% of the library build and 2% of the test lines. That is not a
+  clear gain, and it was not measured by doing the cut.
+- A large gain needs the engine, check and render layers apart, which needs the upward uses in the table of section 8
+  removed first. That is design work in modules other branches are changing, not a mechanical cut.
+- Not measured: whether `opt-level = 1` for `madake-base` in the dev profile (`src-tauri/Cargo.toml`) is still worth
+  its compile time now that the drafting tests live in `madake-layout`.
+
+As built (2026-12-27, stage 9): not built. Measured with `madake-base/tests/derived_cost.rs` (release, loaded
+machine, median of 5) after one edit:
+
+| Sheets / wires | edit | one sheet's netlist | all sheets' netlists | shown netlist | shown wire numbers | connection listing | wire list | project verification |
+|---|---|---|---|---|---|---|---|---|
+| 1 / 200 | 0.04 ms | 0.6 ms | 0.6 ms | 0.7 ms | 0.8 ms | 1.3 ms | 1.7 ms | 11 ms |
+| 20 / 4,000 | 1.4 ms | 0.6 ms | 12.5 ms | 0.7 ms | 0.8 ms | 31 ms | 36 ms | 229 ms |
+| 100 / 20,000 | 8.3 ms | 0.7 ms | 62 ms | 0.7 ms | 0.8 ms | 253 ms | 198 ms | 1,691 ms |
+
+- What the active sheet shows stays under 1 ms at any project size.
+- Netlists of untouched sheets are recomputed by project-wide values, but they are at most 62 ms: about a quarter of
+  the connection listing, a third of the wire list and 4% of the verification. Those run outside the document lock.
+- A per-sheet cache needs a per-sheet revision for every command and every input a sheet's netlist depends on
+  (project devices and terminal strips, user symbols), in the engine and both `derived` modules. That is not a
+  contained change for this gain.
+- Open for later: the connection listing and the verification grow faster than the netlists. A profile of those two
+  is the next step if large projects feel slow. The canvas asks for the connection listing after each edit when
+  connection lengths are printed.
+
 ## Test plan
 
 Each test carries the two-line English and Japanese specification sentence the project requires.

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6639仕様項目**。
+全6領域・**6649仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -498,6 +498,7 @@
 - 自動で作った多数の編集 (1つずつ・まとめて・元に戻す・やり直す・巻き戻す) のあいだ、patchだけを当てた写しは、図面も機器表も元と同じになる。 <sub>`patches_alone_keep_a_copy_of_the_drawing_and_its_devices_in_step`</sub>
 - 自動で作った多数の編集の並び (一部はエージェントの編集として巻き戻す) のあいだ、参照記号のあるシンボルは同じタグの機器を指し続け、部品の無い空の機器は残らない。 <sub>`generated_edit_series_with_reverts_keep_the_device_table_consistent`</sub>
 - 自動で作った多数の編集の並びで、undoは毎回その編集の前の図面を、redoは後の図面を、idまで同じに戻す。最初まで戻して最後まで進められる。 <sub>`generated_edit_series_undo_to_the_start_and_redo_to_the_end`</sub>
+- 自動で作った多数のまとめた編集を最後のコマンドで失敗させても、図面は編集の前と同じになる (写しから戻す場合も、コマンドを取り消して戻す場合も)。 <sub>`generated_batches_that_fail_leave_the_drawing_as_before`</sub>
 
 ### conn
 
@@ -756,6 +757,16 @@
 - ハーネスの「含む電線」本数は、その囲みが今いくつのワイヤを囲んでいるかを表す。 <sub>`wire_count_reports_the_enclosed_wires`</sub>
 - 新しいハーネスの名前は、何も無いシートではW1、既にあるときはその次の番号になる。 <sub>`the_next_harness_name_continues_the_w_series`</sub>
 - 矩形ドラッグはどの向きに引いても同じ4隅の頂点になる。 <sub>`rect_points_normalize_the_drag_direction`</sub>
+
+### history
+
+- 元に戻せるのは新しい200回分の編集だけで、いちばん古い編集は残らない。戻した200回分はすべてやり直せる。 <sub>`only_the_newest_edits_can_be_undone`</sub>
+- まとめて実行した複数のコマンドは、上限の数え方では1回の編集になる。 <sub>`a_batch_counts_as_one_edit`</sub>
+- 古い編集を捨てたあとも、編集1回ごとに深さは1増える。AIのターンは自分の編集の範囲を指し続ける。 <sub>`the_depth_keeps_counting_past_the_limit`</sub>
+- 古い編集を捨てたあとのAIのターンも、そのターンの分だけをまとめて元に戻せる。 <sub>`a_later_agent_turn_can_still_be_reverted`</sub>
+- AIのターンの古い編集が捨てられていたら、残りだけを戻すことはせず、図面を変えずに断る。 <sub>`a_turn_with_dropped_edits_is_refused`</sub>
+- 捨てられたのが手作業の編集だけなら、残っているAIの編集は元に戻せる。 <sub>`dropped_user_edits_do_not_block_a_revert`</sub>
+- 別の図面を開くと、履歴と深さは0から数え直す。 <sub>`a_replaced_project_starts_from_zero`</sub>
 
 ### プロジェクトファイルI/O (.mdkproj)
 
@@ -1672,6 +1683,11 @@
 - 同じ端子を同じ位置に2回描いても行き先は1つと数えるので、備考は付かない。 <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
 - 重ねた2つの端子からラベルへ引いた電線では、その2つのどちらもラベルの先の機器とは数えない。 <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
 - 参照記号のない部品、端子台、ケーブルも部品表の数量に数えるが、参照記号の欄に空の項目やカンマは残さない。 <sub>`blank_references_are_counted_but_not_printed_in_the_bom`</sub>
+
+### rollback
+
+- まとめた編集のどの位置で失敗しても、それより前のコマンドは取り消され、図面は編集の前と同じになる。 <sub>`a_failure_at_any_position_leaves_the_drawing_as_before`</sub>
+- 部品と配線の編集、元に戻す、やり直しは、図面全体を複製せずに、その場で書き換える。 <sub>`common_edits_do_not_copy_the_drawing`</sub>
 
 ### search
 
