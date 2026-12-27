@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>38 端末処理のルールと端子の容量</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+  .dk { width: 900px; border: 1px solid var(--ribbon-line); }
+  .dk .dkrow b { font-weight: 600; white-space: nowrap; }
+  .empty { padding: 10px 8px; font-size: var(--fs-label); color: var(--ui-muted); }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>38 端末処理のルールと端子の容量<span class="new-tag">承認待ち</span></h1>
+  <p class="lead">線径と端子の種類から端末処理の初期値を決めるルールと、1 つの端子に接続できる電線の本数と線径を入力する画面です。品番と値はすべて架空の例です。</p>
+  <section>
+    <p class="frame-title">入口: リボン「回路図」タブの「線番とラベル」</p>
+    <div class="ribbon" style="width:640px"><div class="ribbon-tabs"><span class="ribbon-tab">プロジェクト</span><span class="ribbon-tab active">回路図</span><span class="ribbon-tab">パネル</span></div><div class="ribbon-body"><div class="rgroup"><div class="rgroup-body"><span class="rbig"><i data-i="list-ordered" data-s="26" class="c-wire"></i>線番</span><div class="rsmalls"><span class="rsmall"><i data-i="list-checks" data-s="13"></i>線番の状態</span><span class="rsmall"><i data-i="table-2" data-s="13"></i>電線品番凡例</span><span class="rsmall"><i data-i="table-properties" data-s="13"></i>電線品番表...</span></div><div class="rsmalls"><span class="rsmall active"><i data-i="cable" data-s="13"></i>端末処理のルール...</span></div></div><span class="rgroup-label">線番とラベル</span></div></div></div>
+    <p class="frame-note">「電線品番表...」の隣に置きます。ルールはプロジェクト全体で 1 つです。「接続の編集」(画面 35) の端末処理の初期値に使用します。</p>
+  </section>
+  <section>
+    <p class="frame-title">端末処理のルール</p>
+    <div class="row">
+      <div style="width:856px">
+        <p class="frame-title">通常 (変更あり)</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:800px">
+          <div class="dhead">端末処理のルール<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">線径と端子の種類から、端末処理の初期値を決めます。上の行から順に調べ、最初に条件が合った行を使用します。接続ごとに変更した端末処理は、このルールより優先します。</p>
+          <div class="frow"><span class="btn small"><i data-i="plus" data-s="11"></i>行を追加</span><span class="muted">線径の単位は sq、ストリップ長の単位は mm です。下限と上限の値を範囲に含みます。</span><span class="grow"></span><span class="muted">5 行</span></div>
+          <div class="egrid">
+            <div class="er head"><span style="width:44px">順序</span><span style="width:78px">線径の下限</span><span style="width:78px">線径の上限</span><span style="width:104px">端子の種類</span><span style="width:134px">端末処理</span><span style="flex:1;min-width:0">品番</span><span style="width:86px">ストリップ長</span><span style="width:66px">移動</span><span style="width:36px"></span></div>
+            <div class="er"><span style="width:44px">1</span><span class="mono" style="width:78px"></span><span class="mono" style="width:78px">0.5</span><span style="width:104px">貫通<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F05</span><span class="mono" style="width:86px">8</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">2</span><span class="mono" style="width:78px">0.75</span><span class="mono" style="width:78px">0.75</span><span style="width:104px">貫通<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F075</span><span class="mono" style="width:86px">8</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er sel"><span style="width:44px">3</span><span class="mono" style="width:78px">1.25</span><span class="mono" style="width:78px">2</span><span style="width:104px">貫通<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F125</span><span class="mono" style="width:86px">10</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">4</span><span class="mono" style="width:78px">3.5</span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">丸形端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-R35-4</span><span class="mono" style="width:86px">7</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">5</span><span class="mono" style="width:78px"></span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">なし<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0"></span><span class="mono" style="width:86px"></span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+          </div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:856px">「保存」を押すと、表の全体を 1 回で置き換えます。元に戻す 1 回で戻ります。<br>線径の下限と上限が空の行は、すべての線径に合います。線径が未入力の接続と、線径が一致しない接続には、線径の条件がない行だけを使用します。<br>「端子の種類」は端子台の端子の種類です。「すべて」以外を選んだ行は、端子台の端子だけに使用します。<br>変更がないあいだ、「保存」は無効です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:856px">
+        <p class="frame-title">ルールがない状態</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:800px">
+          <div class="dhead">端末処理のルール<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">線径と端子の種類から、端末処理の初期値を決めます。上の行から順に調べ、最初に条件が合った行を使用します。接続ごとに変更した端末処理は、このルールより優先します。</p>
+          <div class="frow"><span class="btn small"><i data-i="plus" data-s="11"></i>行を追加</span><span class="muted">線径の単位は sq、ストリップ長の単位は mm です。下限と上限の値を範囲に含みます。</span><span class="grow"></span><span class="muted">0 行</span></div>
+          <div class="egrid">
+            <div class="er head"><span style="width:44px">順序</span><span style="width:78px">線径の下限</span><span style="width:78px">線径の上限</span><span style="width:104px">端子の種類</span><span style="width:134px">端末処理</span><span style="flex:1;min-width:0">品番</span><span style="width:86px">ストリップ長</span><span style="width:66px">移動</span><span style="width:36px"></span></div>
+            <div class="empty">端末処理のルールはありません。「行を追加」で追加してください。</div>
+          </div>
+          </div>
+          <div class="dfoot std"><span class="btn primary dim">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:856px">ルールがないとき、端末処理の初期値は「なし」です。例のルールは用意しません。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:856px">
+        <p class="frame-title">入力の誤り</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:800px">
+          <div class="dhead">端末処理のルール<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">線径と端子の種類から、端末処理の初期値を決めます。上の行から順に調べ、最初に条件が合った行を使用します。接続ごとに変更した端末処理は、このルールより優先します。</p>
+          <div class="frow"><span class="btn small"><i data-i="plus" data-s="11"></i>行を追加</span><span class="muted">線径の単位は sq、ストリップ長の単位は mm です。下限と上限の値を範囲に含みます。</span><span class="grow"></span><span class="muted">3 行</span></div>
+          <div class="egrid">
+            <div class="er head"><span style="width:44px">順序</span><span style="width:78px">線径の下限</span><span style="width:78px">線径の上限</span><span style="width:104px">端子の種類</span><span style="width:134px">端末処理</span><span style="flex:1;min-width:0">品番</span><span style="width:86px">ストリップ長</span><span style="width:66px">移動</span><span style="width:36px"></span></div>
+            <div class="er"><span style="width:44px">1</span><span class="mono bad" style="width:78px">2</span><span class="mono bad" style="width:78px">0.75</span><span style="width:104px">貫通<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F075</span><span class="mono" style="width:86px">8</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">2</span><span class="mono" style="width:78px">0.75</span><span class="mono" style="width:78px">2</span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F05</span><span class="mono bad" style="width:86px">0</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">3</span><span class="mono" style="width:78px"></span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">なし<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0"></span><span class="mono" style="width:86px"></span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+          </div>
+          <div class="msgbox err"><i data-i="circle-x" data-s="12"></i><span>1 行目: 線径の下限が上限を超えています。<br>2 行目: ストリップ長は 0 より大きい数値を入力してください。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary dim">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:856px">誤りのある欄は赤い枠です。誤りがあるあいだ、「保存」は無効です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:856px">
+        <p class="frame-title">使用されない行の警告</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:800px">
+          <div class="dhead">端末処理のルール<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">線径と端子の種類から、端末処理の初期値を決めます。上の行から順に調べ、最初に条件が合った行を使用します。接続ごとに変更した端末処理は、このルールより優先します。</p>
+          <div class="frow"><span class="btn small"><i data-i="plus" data-s="11"></i>行を追加</span><span class="muted">線径の単位は sq、ストリップ長の単位は mm です。下限と上限の値を範囲に含みます。</span><span class="grow"></span><span class="muted">2 行</span></div>
+          <div class="egrid">
+            <div class="er head"><span style="width:44px">順序</span><span style="width:78px">線径の下限</span><span style="width:78px">線径の上限</span><span style="width:104px">端子の種類</span><span style="width:134px">端末処理</span><span style="flex:1;min-width:0">品番</span><span style="width:86px">ストリップ長</span><span style="width:66px">移動</span><span style="width:36px"></span></div>
+            <div class="er"><span style="width:44px">1</span><span class="mono" style="width:78px"></span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F075</span><span class="mono" style="width:86px">8</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">2</span><span class="mono" style="width:78px">3.5</span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">丸形端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-R35-4</span><span class="mono" style="width:86px">7</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+          </div>
+          <div class="msgbox warn"><i data-i="triangle-alert" data-s="12"></i><span>2 行目は使用されません。1 行目がすべての接続に合います。1 行目を下へ移動してください。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:856px">警告があっても保存できます。上の 1 つの行が、下の行の条件をすべて含むときに表示します。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:856px">
+        <p class="frame-title">最も長い文字</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:800px">
+          <div class="dhead">端末処理のルール<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">線径と端子の種類から、端末処理の初期値を決めます。上の行から順に調べ、最初に条件が合った行を使用します。接続ごとに変更した端末処理は、このルールより優先します。</p>
+          <div class="frow"><span class="btn small"><i data-i="plus" data-s="11"></i>行を追加</span><span class="muted">線径の単位は sq、ストリップ長の単位は mm です。下限と上限の値を範囲に含みます。</span><span class="grow"></span><span class="muted">3 行</span></div>
+          <div class="egrid">
+            <div class="er head"><span style="width:44px">順序</span><span style="width:78px">線径の下限</span><span style="width:78px">線径の上限</span><span style="width:104px">端子の種類</span><span style="width:134px">端末処理</span><span style="flex:1;min-width:0">品番</span><span style="width:86px">ストリップ長</span><span style="width:66px">移動</span><span style="width:36px"></span></div>
+            <div class="er sel"><span style="width:44px">1</span><span class="mono" style="width:78px">0.75</span><span class="mono" style="width:78px">1.25</span><span style="width:104px">ヒューズ<span class="caret">▼</span></span><span style="width:134px">棒端子 (2線用)<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-TWIN-F125-LONG-0001-BLUE</span><span class="mono" style="width:86px">12.5</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">2</span><span class="mono" style="width:78px">3.5</span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">丸形端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-R35-4</span><span class="mono" style="width:86px">7</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">3</span><span class="mono" style="width:78px"></span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">なし<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0"></span><span class="mono" style="width:86px"></span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+          </div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:856px">品番が欄に収まらないときは末尾を省略し、ポインタを重ねると全体を表示します。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:856px">
+        <p class="frame-title">編集中に、ほかの操作でルールが変わった状態</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:800px">
+          <div class="dhead">端末処理のルール<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">線径と端子の種類から、端末処理の初期値を決めます。上の行から順に調べ、最初に条件が合った行を使用します。接続ごとに変更した端末処理は、このルールより優先します。</p>
+          <div class="frow"><span class="btn small"><i data-i="plus" data-s="11"></i>行を追加</span><span class="muted">線径の単位は sq、ストリップ長の単位は mm です。下限と上限の値を範囲に含みます。</span><span class="grow"></span><span class="muted">5 行</span></div>
+          <div class="egrid">
+            <div class="er head"><span style="width:44px">順序</span><span style="width:78px">線径の下限</span><span style="width:78px">線径の上限</span><span style="width:104px">端子の種類</span><span style="width:134px">端末処理</span><span style="flex:1;min-width:0">品番</span><span style="width:86px">ストリップ長</span><span style="width:66px">移動</span><span style="width:36px"></span></div>
+            <div class="er"><span style="width:44px">1</span><span class="mono" style="width:78px"></span><span class="mono" style="width:78px">0.5</span><span style="width:104px">貫通<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F05</span><span class="mono" style="width:86px">8</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small dim" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">2</span><span class="mono" style="width:78px">0.75</span><span class="mono" style="width:78px">0.75</span><span style="width:104px">貫通<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F075</span><span class="mono" style="width:86px">8</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">3</span><span class="mono" style="width:78px">1.25</span><span class="mono" style="width:78px">2</span><span style="width:104px">貫通<span class="caret">▼</span></span><span style="width:134px">棒端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-F125</span><span class="mono" style="width:86px">10</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">4</span><span class="mono" style="width:78px">3.5</span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">丸形端子<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0">SAMPLE-R35-4</span><span class="mono" style="width:86px">7</span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+            <div class="er"><span style="width:44px">5</span><span class="mono" style="width:78px"></span><span class="mono" style="width:78px"></span><span style="width:104px">すべて<span class="caret">▼</span></span><span style="width:134px">なし<span class="caret">▼</span></span><span class="mono" style="flex:1;min-width:0"></span><span class="mono" style="width:86px"></span><span style="width:66px"><span style="display:flex;gap:4px"><span class="ibtn boxed small" title="上へ移動"><i data-i="arrow-up" data-s="11"></i></span><span class="ibtn boxed small dim" title="下へ移動"><i data-i="arrow-down" data-s="11"></i></span></span></span><span style="width:36px"><span class="ibtn" title="行を削除"><i data-i="trash-2" data-s="12"></i></span></span></div>
+          </div>
+          <div class="msgbox warn"><i data-i="triangle-alert" data-s="12"></i><span>ルールがほかの操作で変更されました。「保存」を押すと、この表の内容で置き換えます。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:856px">エージェントやコマンドが変更したときに表示します。</p>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">入口: プロパティの「端子の容量」(型番の下)</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">登録あり</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare mono">X1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare mono">SAMPLE-TB25</span></span></div>
+          <div class="prow"><span class="plabel">端子の容量</span><span class="pvalue" style="flex-wrap:wrap"><span class="mono">2 本、2.5 sq</span><span class="badge info">部品DB</span><span class="btn link">設定...</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">未設定</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare mono">X1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare mono">SAMPLE-TB25</span></span></div>
+          <div class="prow"><span class="plabel">端子の容量</span><span class="pvalue" style="flex-wrap:wrap"><span class="badge warn">未設定</span><span class="btn link">設定...</span></span></div>
+          <p class="phint">1 つの端子に 3 本以上の電線があるときだけ、検証結果の「情報」に表示します。</p>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">型番が部品DBにない</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare mono">X1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare mono">SAMPLE-TB99</span></span></div>
+          <div class="prow"><span class="plabel">端子の容量</span><span class="pvalue" style="flex-wrap:wrap"><span class="muted">部品DBに登録がありません</span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">「設定...」は表示しません。</p>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">型番が未入力</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare mono">X1</span></span></div>
+          <div class="prow"><span class="plabel">型番/値</span><span class="pvalue"><span class="bare mono"></span></span></div>
+          <p class="phint">型番を入力すると、端子の容量を設定できます。</p>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">端子の容量のダイアログ</p>
+    <div class="row">
+      <div style="width:516px">
+        <p class="frame-title">通常</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:460px">
+          <div class="dhead">端子の容量<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <div class="frow"><label>型番:</label><span class="input mono ro">SAMPLE-TB25</span></div>
+          <div class="frow"><label>接続できる電線の本数:</label><span class="input mono" style="flex:none;width:88px">2</span><span class="muted">本 (端子 1 つ)</span></div>
+          <div class="frow"><label>接続できる最大の線径:</label><span class="input mono" style="flex:none;width:88px">2.5</span><span class="muted">sq</span></div>
+          <p class="cap">空欄の項目は検証しません。値は部品のすべての端子に共通です。</p>
+          <div class="frow"><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>この図面の同じ型番の部品 (3 個) にも反映する</span><span class="need-tag">データが必要</span></div>
+          <div class="msgbox info"><i data-i="info" data-s="12"></i><span>部品DBに保存します。同じ型番を使うすべてのプロジェクトで使用します。図面の「元に戻す」では戻りません。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+      </div>
+      <div style="width:516px">
+        <p class="frame-title">未設定</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:460px">
+          <div class="dhead">端子の容量<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <div class="frow"><label>型番:</label><span class="input mono ro">SAMPLE-TB25</span></div>
+          <div class="frow"><label>接続できる電線の本数:</label><span class="input mono" style="flex:none;width:88px"></span><span class="muted">本 (端子 1 つ)</span></div>
+          <div class="frow"><label>接続できる最大の線径:</label><span class="input mono" style="flex:none;width:88px"></span><span class="muted">sq</span></div>
+          <p class="cap">空欄の項目は検証しません。値は部品のすべての端子に共通です。</p>
+          <div class="frow"><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>この図面の同じ型番の部品 (3 個) にも反映する</span><span class="need-tag">データが必要</span></div>
+          <div class="msgbox info"><i data-i="info" data-s="12"></i><span>部品DBに保存します。同じ型番を使うすべてのプロジェクトで使用します。図面の「元に戻す」では戻りません。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary dim">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:516px">部品のカタログの値を入力します。変更がないあいだ、「保存」は無効です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:516px">
+        <p class="frame-title">入力の誤り</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:460px">
+          <div class="dhead">端子の容量<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <div class="frow"><label>型番:</label><span class="input mono ro">SAMPLE-TB25</span></div>
+          <div class="frow"><label>接続できる電線の本数:</label><span class="input mono bad" style="flex:none;width:88px">0</span><span class="muted">本 (端子 1 つ)</span></div>
+          <div class="frow"><label>接続できる最大の線径:</label><span class="input mono bad" style="flex:none;width:88px">-1</span><span class="muted">sq</span></div>
+          <p class="cap">空欄の項目は検証しません。値は部品のすべての端子に共通です。</p>
+          <div class="frow"><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>この図面の同じ型番の部品 (3 個) にも反映する</span><span class="need-tag">データが必要</span></div>
+          <div class="msgbox err"><i data-i="circle-x" data-s="12"></i><span>電線の本数は 1 以上の整数を入力してください。<br>最大の線径は 0 より大きい数値を入力してください。</span></div>
+          <div class="msgbox info"><i data-i="info" data-s="12"></i><span>部品DBに保存します。同じ型番を使うすべてのプロジェクトで使用します。図面の「元に戻す」では戻りません。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary dim">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+      </div>
+      <div style="width:516px">
+        <p class="frame-title">最も長い型番と、保存の失敗</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:460px">
+          <div class="dhead">端子の容量<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <div class="frow"><label>型番:</label><span class="input mono ro">SAMPLE-TERMINAL-FEED-THROUGH-25-GY-0001</span></div>
+          <div class="frow"><label>接続できる電線の本数:</label><span class="input mono" style="flex:none;width:88px">2</span><span class="muted">本 (端子 1 つ)</span></div>
+          <div class="frow"><label>接続できる最大の線径:</label><span class="input mono" style="flex:none;width:88px">2.5</span><span class="muted">sq</span></div>
+          <p class="cap">空欄の項目は検証しません。値は部品のすべての端子に共通です。</p>
+          <div class="frow"><span class="opt"><span class="check on"><i data-i="check" data-s="10"></i></span>この図面の同じ型番の部品 (3 個) にも反映する</span><span class="need-tag">データが必要</span></div>
+          <div class="msgbox err"><i data-i="circle-x" data-s="12"></i><span>部品DBに保存できませんでした。値は変わっていません。</span></div>
+          <div class="msgbox info"><i data-i="info" data-s="12"></i><span>部品DBに保存します。同じ型番を使うすべてのプロジェクトで使用します。図面の「元に戻す」では戻りません。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">保存</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">検証結果での表示 (実装済みの検証)</p>
+    <div class="dock dk"><div class="dkcols"><span style="width:18px"></span><span style="width:96px">シート · 位置</span><span style="flex:1">内容</span></div>
+      <div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">2 · C3</span><b>端子に接続できる本数か線径を超えています。</b><span class="detail">X1:3 に接続できる電線は2本ですが、3本接続されています</span></div>
+      <div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">2 · C5</span><b>端子に接続できる本数か線径を超えています。</b><span class="detail">X1:7 に接続できる線径は2.5 sqまでですが、3.5 sqの電線が接続されています</span></div>
+      <div class="dkrow"><span class="mark fg-info"><i data-i="info" data-s="12"></i></span><span class="where">3 · B2</span><b>1 つの端子に 3 本以上の配線があります。</b></div></div>
+    <p class="frame-note">行をクリックして部品を選択すると、プロパティの「端子の容量」に値を表示します。</p>
+  </section>
+
+  <section>
+    <p class="frame-title">利用者の判断が必要な点 (推奨案で作図)</p>
+    <ul class="decisions">
+      <li>ルールの使用順: 上の行を優先し、上へ、下へのボタンで並べ替えます (推奨)。コードと同じ動きです。別の案は、条件が細かい行を自動で優先する方法です。</li>
+      <li>端子の容量の入力場所: 部品のプロパティから開く小さいダイアログです (推奨)。部品DBの管理画面を作るときは、同じ欄をそこにも置きます。</li>
+      <li>配置済みの部品への反映: 保存と同時に、開いている図面の同じ型番の部品にも反映します (推奨)。反映しない案では、部品を配置し直すまで古い値で検証します。</li>
+      <li>初期のルール: 用意しません (推奨)。端末処理は会社ごとに違うため、例の値を標準値と誤解するおそれがあります。</li>
+    </ul>
+  </section>
+  <section>
+    <p class="frame-title">いまのコードにないデータと処理<span class="need-tag">データが必要</span></p>
+    <ul class="decisions">
+      <li>端子に接続する本数を条件にしたルール。「棒端子 (2線用)」を 2 本の端子だけに使用する指定はできません。</li>
+      <li>端子の形状 (ねじ、スプリング)、ねじの大きさ、電線の種類を条件にしたルール。</li>
+      <li>端子台以外の部品の端子の種類。「すべて」の行だけが合います。</li>
+      <li>端子ごとの容量。いまは部品ごとに 1 つの値です。</li>
+      <li>保存した容量を、配置済みの部品へ反映する処理。画面では「この図面の同じ型番の部品にも反映する」に印を付けています。この処理を実装するまで、チェックボックスは表示しません。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
