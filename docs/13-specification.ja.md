@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6431仕様項目**。
+全6領域・**6453仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -31,12 +31,32 @@
 - 許容電流 (低減係数を掛けた値) を超える電線は指摘します。 <sub>`ampacity_is_compared_with_the_sum`</sub>
 - ヒューズ・遮断器・接点の定格を超える電流は指摘し、定格がなければ判定しません。 <sub>`fuse_and_contact_ratings`</sub>
 - 図面の状態で計算するとき、開いた接点の先の負荷は判定しません。 <sub>`a_load_behind_an_open_contact_is_not_judged`</sub>
-- 変圧器の一次電流は、定格容量の電流と、二次の負荷を換算した電流の大きいほうです。 <sub>`a_transformer_reflects_to_the_primary`</sub>
+- 変圧器の一次電流は、二次の負荷の電流を電圧の比で換算した値です。 <sub>`a_transformer_reflects_to_the_primary`</sub>
 - データのない変圧器の先の負荷は、変圧器の名前を付けて判定しません。 <sub>`a_transformer_without_data_is_not_judged`</sub>
 - 整流器と、電圧を読み取れない電源は、名前を付けて判定していないことを知らせます。 <sub>`unknown_consumers_and_sources_are_named`</sub>
 - 2つの相の負荷が中性線を共用すると、その負荷の電圧降下は判定しません。 <sub>`a_shared_neutral_is_not_judged`</sub>
 - プロジェクトの検証は、回路計算プログラムなしで交流の電圧降下を指摘し、計算の前提を示します。 <sub>`the_verification_reports_the_ac_drop`</sub>
 - 交流だけのプロジェクトのシミュレーションは、ngspiceなしで電流、電線の負荷率、電圧降下を返します。 <sub>`the_simulation_returns_the_ac_results`</sub>
+- 変圧器の一次側のヒューズの定格が、負荷の電流と定格容量の電流の間なら、合格にも超過にもせず、判定していないと示します。 <sub>`a_fuse_below_the_rated_current_of_a_light_transformer_is_not_judged`</sub>
+- 二次側の負荷が定格容量を超えると、VAの値を示して指摘します。 <sub>`an_overloaded_transformer_is_reported`</sub>
+- 変圧器の一次側が開いた接点の先にあれば、二次側の負荷に電流の値は付きません。 <sub>`a_transformer_behind_an_open_contact_feeds_nothing`</sub>
+- 変圧器が2段つながるとき、1段目の一次電圧が回路と違えば、2段目の先の負荷も判定しません。 <sub>`a_wrong_primary_voltage_reaches_the_second_transformer`</sub>
+- 複数の相の負荷で使う中性線の遮断器は、大きさの合計では比べず、判定していないと示します。 <sub>`a_neutral_breaker_is_not_charged_with_the_sum`</sub>
+- 正転と逆転の電磁接触器は同時に閉じないものとして計算し、電動機と、同じ電源のほかの負荷を判定します。 <sub>`a_reversing_circuit_is_calculated_one_contactor_at_a_time`</sub>
+- 図面で相どうしがつながっていれば、電流を示さず、そのことを理由にします。 <sub>`a_drawn_short_between_phases_is_the_reason`</sub>
+- 切り替え接点の両側の負荷を判定し、共通の電線には大きいほうの電流だけが流れます。 <sub>`both_sides_of_a_changeover_are_judged`</sub>
+- 電流の分からない負荷が1つあれば、ほかの負荷の電圧降下は値として示しません。 <sub>`a_drop_from_an_incomplete_sum_is_not_shown`</sub>
+- コネクタの相手側の負荷は合計に入らないので、その電源の電流が足りないことを示します。 <sub>`a_connector_leaves_the_sum_incomplete`</sub>
+- 定格電圧は、範囲が回路の電圧を含むとき、並べた値の1つが同じとき、値が同じときに合うとみなします。 <sub>`rated_voltages_may_be_ranges_or_lists`</sub>
+- 定格電流のある負荷の定格電圧が回路と違えば、電流は定格電流で計算し、電圧が違うことを知らせます。 <sub>`a_rated_current_on_another_voltage_is_told`</sub>
+- 消費電力の欄のVAと、1を超える力率は、それぞれの理由で判定しません。 <sub>`volt_amperes_and_a_power_factor_above_one_are_refused`</sub>
+- 計算できた交流の負荷がなければ、検証もシミュレーションも「計算済み」にしません。 <sub>`a_supply_that_cannot_be_read_is_never_called_calculated`</sub>
+- 消費電力から計算した負荷に、電流が未入力という指摘は出しません。 <sub>`a_load_judged_by_power_is_not_called_excluded`</sub>
+- 入力が交流の電源装置について、直流の回路で計算した出力の結果は、部品の表に残ります。 <sub>`the_dc_result_of_a_converter_is_kept`</sub>
+- 低減した許容電流は、計算の端数なしで表示します。 <sub>`a_reduced_ampacity_has_no_tail`</sub>
+- ネットラベルでつながる別のシートの負荷も、電源の電線の電流に合計します。 <sub>`a_load_on_another_sheet_is_added`</sub>
+- 並列の2本の電線は判定せず、電流を2倍にも半分にもしません。 <sub>`parallel_wires_are_not_judged`</sub>
+- 電源、正転・逆転の接触器、負荷のある48枚のプロジェクトの計算時間を表示します (手動で実行する計測用です)。 <sub>`the_time_to_calculate_48_sheets_is_printed`</sub>
 
 ### autosave
 
@@ -1308,7 +1328,7 @@
 - 変圧器を通して交流の電源につながる電源装置は、出力を計算します。 <sub>`a_power_supply_behind_a_transformer_keeps_its_output`</sub>
 - 別のシートの、値を読み取れない電源だけにつながるシートは、電源がないとは示さず、その電源を示します。 <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - 交流の電源と値を読み取れない電源しか無いときは、エラーに両方を示します。 <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
-- 電源が交流だけのときは式で計算し、判定できないものを示します。 <sub>`only_ac_supplies_are_named_in_the_error`</sub>
+- 電源が交流だけのときは式で計算し、判定できないものを示します。 <sub>`only_ac_supplies_are_calculated_by_formula`</sub>
 
 ### rating
 
@@ -4185,6 +4205,7 @@
 - 読み取れない値は、未評価の件数ではなくエラーとして表示します。 <sub>`verify_shows_an_unreadable_value_as_an_error`</sub>
 - 食い違いのあるネットは、不明ではなく不一致と表示します。 <sub>`a_conflicted_net_reads_as_mismatch`</sub>
 - 交流の結果は交流の計算として表示し、部品ごとの電流、電圧、電圧降下を並べます。 <sub>`an_ac_result_lists_the_parts`</sub>
+- 計算できた負荷がない交流の結果は、未評価と理由を表示します。 <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
 
 
 ## フロントエンド (エディタUI)
@@ -5709,6 +5730,7 @@
 - 図面を変更したあとは「未実行」にする。 <sub>`simulation status band`</sub>
 - 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
 - 交流の計算があるときは、直流の動作点だけとは表示しない <sub>`simulationBand with AC`</sub>
+- 計算できた交流の負荷がないときは、「計算済み」と表示しない <sub>`simulationBand with AC`</sub>
 
 ### symbolApply
 

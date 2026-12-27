@@ -821,18 +821,18 @@ fn an_ac_supply_and_an_unreadable_supply_are_both_named() {
 /// When every supply is AC, the result is calculated by formula and names what it cannot judge.
 /// 電源が交流だけのときは式で計算し、判定できないものを示します。
 #[test]
-fn only_ac_supplies_are_named_in_the_error() {
+fn only_ac_supplies_are_calculated_by_formula() {
     let mut p = project(2);
     part(&mut p, 0, "ac3_source", "G1", "AC200V", &[], &[("L1", "R"), ("L2", "S")]);
     battery(&mut p, 0, "BT2", "AC100V", "U", "V");
     lamp(&mut p, 1, "L1", "R", "S");
     for view in [None, Some(0), Some(1)] {
-        if view == Some(0) {
-            continue;
-        }
         let Some(r) = solve(&p, view, &SimOptions::default()) else { return };
         let r = r.unwrap();
         assert!(r.ac.as_ref().is_some_and(|a| !a.with_dc), "{view:?}");
-        assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.message.starts_with("L1: ")), "{:?}", r.findings);
+        assert_eq!(r.status, crate::verify::SolveStatus::Solved);
+        // 長さのない電線の電圧降下は判定できない。負荷の指摘は、負荷のあるシートだけに示す
+        let told = r.findings.iter().any(|f| f.code == "sim.not_judged" && f.message.starts_with("L1: "));
+        assert_eq!(told, view != Some(0), "{view:?}: {:?}", r.findings);
     }
 }

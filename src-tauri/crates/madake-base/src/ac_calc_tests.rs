@@ -270,8 +270,8 @@ fn a_load_behind_an_open_contact_is_not_judged() {
     close(sink(&operated, "H1").0, 1.0);
 }
 
-/// The transformer primary takes the larger of the rated current and the reflected load current.
-/// 変圧器の一次電流は、定格容量の電流と、二次の負荷を換算した電流の大きいほうです。
+/// The transformer primary carries the secondary load current reflected by the voltage ratio.
+/// 変圧器の一次電流は、二次の負荷の電流を電圧の比で換算した値です。
 #[test]
 fn a_transformer_reflects_to_the_primary() {
     let mut p = project();
@@ -280,7 +280,7 @@ fn a_transformer_reflects_to_the_primary() {
     part(&mut p, "transformer", "T1", "", attrs, &[("1", "U", 1.0, 2.0), ("2", "V", 1.0, 2.0), ("3", "A", 1.0, 2.0), ("4", "B", 1.0, 2.0)]);
     load1(&mut p, "H1", &[("current_a", "3")], ("A", "B"), 9.0, 2.0);
     let r = run(&p);
-    close(sink(&r, "T1").0, 500.0 / 200.0); // 換算は 3×100÷200 = 1.5 A で、定格の 2.5 A が大きい
+    close(sink(&r, "T1").0, 3.0 * 100.0 / 200.0); // 1.5 A。定格容量の電流は 500÷200 = 2.5 A
     // 二次側: e = 35.6 × 10 × 3 ÷ 2000 = 0.534 V = 0.534%
     close(sink(&r, "H1").1, 35.6 * 10.0 * 3.0 / 2000.0 / 100.0 * 100.0);
     assert!(of(&r, AcCode::NotJudged).is_empty(), "{:#?}", r.findings);
@@ -355,4 +355,358 @@ fn the_simulation_returns_the_ac_results() {
     assert!(r.findings.iter().any(|f| f.code == "sim.voltage_drop"), "{:?}", r.findings);
     assert!(r.loads.iter().all(|l| l.amps == Some(10.0) && l.ratio.is_some()), "{:?}", r.loads);
     close(r.devices.iter().find(|d| d.reference == "H1").and_then(|d| d.volts), 200.0 - 7.12);
+}
+
+/// 200/100V、500VA の変圧器 T1。一次は `primary` と V、二次は A と B。
+fn transformer(p: &mut Project, primary: &str) -> EntityId {
+    let attrs: &[(&str, &str)] = &[("primary_v", "200"), ("secondary_v", "100"), ("rated_va", "500")];
+    part(p, "transformer", "T1", "", attrs, &[("1", primary, 1.0, 2.0), ("2", "V", 1.0, 2.0), ("3", "A", 1.0, 2.0), ("4", "B", 1.0, 2.0)])
+}
+
+/// 3極の電磁接触器。`nets` はピン1〜6のネット。
+fn contactor(p: &mut Project, reference: &str, nets: [&str; 6]) {
+    let numbers = ["1", "2", "3", "4", "5", "6"];
+    let leads: Vec<Lead> = numbers.iter().zip(nets).map(|(n, net)| (*n, net, 1.0, 2.0)).collect();
+    part(p, "contactor_3p", reference, "", &[("contact_a", "20")], &leads);
+}
+
+/// A primary fuse between the load current and the rated current of a transformer is neither passed nor called overloaded.
+/// 変圧器の一次側のヒューズの定格が、負荷の電流と定格容量の電流の間なら、合格にも超過にもせず、判定していないと示します。
+#[test]
+fn a_fuse_below_the_rated_current_of_a_light_transformer_is_not_judged() {
+    let build = |fuse: &str, load: &str| {
+        let mut p = project();
+        source1(&mut p, 1.0, 2.0);
+        part(&mut p, "fuse", "F1", fuse, &[], &[("1", "U", 1.0, 2.0), ("2", "U1", 1.0, 2.0)]);
+        transformer(&mut p, "U1");
+        load1(&mut p, "H1", &[("current_a", load)], ("A", "B"), 1.0, 2.0);
+        run(&p)
+    };
+    // 負荷 1A の換算は 0.5 A、定格容量の電流は 2.5 A
+    let between = build("2A", "1");
+    assert!(of(&between, AcCode::FuseRating).is_empty(), "{:#?}", between.findings);
+    not_judged(&between, "F1: 変圧器の定格容量の電流では 2.50A");
+    // 3A なら、どちらの電流でも内側
+    let above = build("3A", "1");
+    assert!(above.findings.is_empty(), "{:#?}", above.findings);
+    // 負荷 5A の換算は 2.5 A で、2A を超える
+    let over = build("2A", "5");
+    assert!(of(&over, AcCode::FuseRating)[0].contains("2.50A"), "{:#?}", over.findings);
+}
+
+/// A secondary load above the rated capacity is reported with its volt-amperes.
+/// 二次側の負荷が定格容量を超えると、VAの値を示して指摘します。
+#[test]
+fn an_overloaded_transformer_is_reported() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    transformer(&mut p, "U");
+    load1(&mut p, "H1", &[("current_a", "6")], ("A", "B"), 1.0, 2.0); // 6 × 100 = 600 VA
+    let r = run(&p);
+    assert!(of(&r, AcCode::TransformerRating)[0].contains("600VA"), "{:#?}", r.findings);
+    close(sink(&r, "T1").0, 3.0);
+}
+
+/// The loads of a transformer whose primary is behind an open contact have no current.
+/// 変圧器の一次側が開いた接点の先にあれば、二次側の負荷に電流の値は付きません。
+#[test]
+fn a_transformer_behind_an_open_contact_feeds_nothing() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    part(&mut p, "relay_contact_no", "K1", "", &[("contact_a", "5")], &[("1", "U", 1.0, 2.0), ("2", "U1", 1.0, 2.0)]);
+    transformer(&mut p, "U1");
+    load1(&mut p, "H1", &[("current_a", "1")], ("A", "B"), 1.0, 2.0);
+    let r = calculate(&p, &DeckOptions::default());
+    assert_eq!(sink(&r, "H1"), (None, None));
+    not_judged(&r, "T1: 開いている接点か開閉器の先");
+    close(sink(&run(&p), "H1").0, 1.0);
+}
+
+/// A chain of transformers whose first primary voltage differs from the circuit leaves the last loads unjudged too.
+/// 変圧器が2段つながるとき、1段目の一次電圧が回路と違えば、2段目の先の負荷も判定しません。
+#[test]
+fn a_wrong_primary_voltage_reaches_the_second_transformer() {
+    let mut p = project();
+    part(&mut p, "ac_source", "G1", "AC400V", &[], &[("1", "U", 1.0, 2.0), ("2", "V", 1.0, 2.0)]);
+    transformer(&mut p, "U");
+    let attrs: &[(&str, &str)] = &[("primary_v", "100"), ("secondary_v", "24"), ("rated_va", "50")];
+    part(&mut p, "transformer", "T2", "", attrs, &[("1", "A", 1.0, 2.0), ("2", "B", 1.0, 2.0), ("3", "C", 1.0, 2.0), ("4", "D", 1.0, 2.0)]);
+    load1(&mut p, "H1", &[("current_a", "1")], ("C", "D"), 1.0, 2.0);
+    let r = run(&p);
+    not_judged(&r, "T1: 一次電圧 200V が回路の電圧 400V と違う");
+    assert_eq!((sink(&r, "T2"), sink(&r, "H1")), ((None, None), (None, None)));
+}
+
+/// The neutral pole of a breaker used by several phases is not judged, because its current is not the sum of the magnitudes.
+/// 複数の相の負荷で使う中性線の遮断器は、大きさの合計では比べず、判定していないと示します。
+#[test]
+fn a_neutral_breaker_is_not_charged_with_the_sum() {
+    let mut p = project();
+    source3(&mut p, 1.0, 2.0);
+    part(&mut p, "breaker_1p", "QN", "15A", &[], &[("1", "N", 1.0, 2.0), ("2", "N1", 1.0, 2.0)]);
+    for (reference, phase) in [("H1", "R"), ("H2", "S"), ("H3", "T")] {
+        load1(&mut p, reference, &[("current_a", "10")], (phase, "N1"), 1.0, 2.0);
+    }
+    let r = run(&p);
+    assert!(of(&r, AcCode::FuseRating).is_empty(), "{:#?}", r.findings);
+    not_judged(&r, "G1: 複数の相の負荷で使う中性線の電流は計算しない");
+    assert!(r.devices.iter().all(|d| d.partial), "{:?}", r.devices);
+}
+
+/// A forward and a reverse contactor are not closed together, so the motor and the other loads on the supply are judged.
+/// 正転と逆転の電磁接触器は同時に閉じないものとして計算し、電動機と、同じ電源のほかの負荷を判定します。
+#[test]
+fn a_reversing_circuit_is_calculated_one_contactor_at_a_time() {
+    let mut p = project();
+    source3(&mut p, 1.0, 2.0);
+    contactor(&mut p, "KMF", ["R", "U1", "S", "V1", "T", "W1"]);
+    contactor(&mut p, "KMR", ["R", "W1", "S", "V1", "T", "U1"]);
+    part(&mut p, "motor_3ph", "M1", "", &[("current_a", "10")], &[("U", "U1", 1.0, 2.0), ("V", "V1", 1.0, 2.0), ("W", "W1", 1.0, 2.0)]);
+    let r = run(&p);
+    close(sink(&r, "M1").0, 10.0);
+    // e = 30.8 × 4 m (電源 1、接触器の前後 1+1、電動機 1) × 10 ÷ 2000 = 0.616 V
+    close(sink(&r, "M1").1, 30.8 * 4.0 * 10.0 / 2000.0 / 200.0 * 100.0);
+    assert!(r.findings.is_empty(), "{:#?}", r.findings);
+    assert_eq!(r.devices.iter().map(|d| d.amps).collect::<Vec<_>>(), [10.0, 10.0]);
+    let report = crate::verify::verify_project_report(&p);
+    let told = report.diagnostics.iter().find(|d| d.code == "elec.exclusive_contacts").expect("同時に閉じないことの通知");
+    assert!(told.message.contains("KMF・KMR"), "{}", told.message);
+}
+
+/// Phases joined by the drawing itself are named as the reason, instead of a current.
+/// 図面で相どうしがつながっていれば、電流を示さず、そのことを理由にします。
+#[test]
+fn a_drawn_short_between_phases_is_the_reason() {
+    let mut p = project();
+    source3(&mut p, 1.0, 2.0);
+    part(&mut p, "switch_spst", "S1", "", &[], &[("1", "R", 1.0, 2.0), ("2", "S", 1.0, 2.0)]);
+    load1(&mut p, "H1", &[("current_a", "1")], ("R", "T"), 1.0, 2.0);
+    not_judged(&run(&p), "H1: G1 の違う端子どうしが、負荷を通らずにつながっている");
+}
+
+/// Loads on both sides of a changeover contact are judged, and the common wire carries only the larger one.
+/// 切り替え接点の両側の負荷を判定し、共通の電線には大きいほうの電流だけが流れます。
+#[test]
+fn both_sides_of_a_changeover_are_judged() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    part(&mut p, "relay_contact_co", "K1", "", &[("contact_a", "10")], &[("11", "U", 1.0, 2.0), ("12", "B1", 1.0, 2.0), ("14", "A1", 1.0, 2.0)]);
+    load1(&mut p, "H1", &[("current_a", "3")], ("A1", "V"), 1.0, 2.0);
+    load1(&mut p, "H2", &[("current_a", "5")], ("B1", "V"), 1.0, 2.0);
+    let r = run(&p);
+    assert!(r.findings.is_empty(), "{:#?}", r.findings);
+    assert_eq!((sink(&r, "H1").0, sink(&r, "H2").0), (Some(3.0), Some(5.0)));
+    assert_eq!(r.devices[0].amps, 5.0);
+    assert!(r.wires.iter().all(|w| w.amps <= 5.0 && !w.partial), "{:?}", r.wires);
+}
+
+/// With one load missing its current, the drop of the others is not shown as a value.
+/// 電流の分からない負荷が1つあれば、ほかの負荷の電圧降下は値として示しません。
+#[test]
+fn a_drop_from_an_incomplete_sum_is_not_shown() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    load1(&mut p, "H1", &[("current_a", "1")], ("U", "V"), 1.0, 2.0);
+    load1(&mut p, "H2", &[], ("U", "V"), 1.0, 2.0);
+    let r = run(&p);
+    assert_eq!(sink(&r, "H1"), (Some(1.0), None));
+    not_judged(&r, "G1: 判定していない負荷がある");
+}
+
+/// A connector leaves its supply incomplete, because loads on the mated side are not added.
+/// コネクタの相手側の負荷は合計に入らないので、その電源の電流が足りないことを示します。
+#[test]
+fn a_connector_leaves_the_sum_incomplete() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    load1(&mut p, "H1", &[("current_a", "1")], ("U", "V"), 1.0, 2.0);
+    for net in ["U", "V"] {
+        part(&mut p, "connector_plug", "CN1", "", &[], &[("1", net, 1.0, 2.0)]);
+    }
+    let r = run(&p);
+    not_judged(&r, "CN1: コネクタの相手側");
+    assert!(r.wires.iter().all(|w| w.partial), "{:?}", r.wires);
+}
+
+/// A rated voltage is met by a range that contains the circuit voltage, by one of several listed values, or by the same value.
+/// 定格電圧は、範囲が回路の電圧を含むとき、並べた値の1つが同じとき、値が同じときに合うとみなします。
+#[test]
+fn rated_voltages_may_be_ranges_or_lists() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    let texts = [("AC100-240V", true), ("200/220V", true), ("200", true), ("AC100/110V", false), ("210V", false)];
+    for (i, (text, _)) in texts.iter().enumerate() {
+        load1(&mut p, &format!("H{i}"), &[("rated_w", "1000"), ("power_factor", "1"), ("rated_v", text)], ("U", "V"), 1.0, 2.0);
+    }
+    let r = run(&p);
+    for (i, (text, fits)) in texts.iter().enumerate() {
+        assert_eq!(sink(&r, &format!("H{i}")).0, fits.then_some(5.0), "{text}"); // 1000 ÷ 200
+    }
+    not_judged(&r, "H3: 定格電圧が回路の電圧 200V と違う");
+}
+
+/// A load with a rated current on another voltage keeps its current, and the difference is told.
+/// 定格電流のある負荷の定格電圧が回路と違えば、電流は定格電流で計算し、電圧が違うことを知らせます。
+#[test]
+fn a_rated_current_on_another_voltage_is_told() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    load1(&mut p, "H1", &[("current_a", "2"), ("rated_v", "100")], ("U", "V"), 1.0, 2.0);
+    part(&mut p, "relay_coil", "K1", "AC100V", &[("current_a", "0.02")], &[("A1", "U", 1.0, 2.0), ("A2", "V", 1.0, 2.0)]);
+    let r = run(&p);
+    close(sink(&r, "H1").0, 2.0);
+    not_judged(&r, "H1: 定格電圧が回路の電圧 200V と違います");
+    not_judged(&r, "K1: 定格電圧が回路の電圧 200V と違います");
+}
+
+/// Volt-amperes in the power field and a power factor above one are refused with their own reasons.
+/// 消費電力の欄のVAと、1を超える力率は、それぞれの理由で判定しません。
+#[test]
+fn volt_amperes_and_a_power_factor_above_one_are_refused() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    load1(&mut p, "H1", &[("rated_w", "500VA"), ("power_factor", "0.5")], ("U", "V"), 1.0, 2.0);
+    load1(&mut p, "H2", &[("rated_w", "500"), ("power_factor", "1.2")], ("U", "V"), 1.0, 2.0);
+    let r = run(&p);
+    not_judged(&r, "H1: 消費電力が皮相電力 (VA)");
+    not_judged(&r, "H2: 力率が 1 を超えている");
+}
+
+/// When no AC load can be calculated, the verification and the simulation are not called calculated.
+/// 計算できた交流の負荷がなければ、検証もシミュレーションも「計算済み」にしません。
+#[test]
+fn a_supply_that_cannot_be_read_is_never_called_calculated() {
+    let mut p = project();
+    part(&mut p, "ac_source", "G1", "AC", &[], &[("1", "U", 1.0, 2.0), ("2", "V", 1.0, 2.0)]);
+    load1(&mut p, "H1", &[("current_a", "5")], ("U", "V"), 1.0, 2.0);
+    let not_run = |status: &crate::verify::SolveStatus| matches!(status, crate::verify::SolveStatus::NotRun { reason, .. } if reason.contains("交流の負荷"));
+    let whole = crate::verify::verify_project_report(&p);
+    assert!(not_run(&whole.solve), "{:?}", whole.solve);
+    let sheet = crate::device_function::verify_sheet_report_named(&p, &p.sheets[0]);
+    assert!(not_run(&sheet.solve), "{:?}", sheet.solve);
+    let sim = crate::project_sim::simulate_project(&p, None, &Default::default()).expect("理由を返す");
+    assert!(not_run(&sim.status), "{:?}", sim.status);
+}
+
+/// A load judged by its power is not also told to have no current.
+/// 消費電力から計算した負荷に、電流が未入力という指摘は出しません。
+#[test]
+fn a_load_judged_by_power_is_not_called_excluded() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    load1(&mut p, "H1", &[("rated_w", "100"), ("power_factor", "1")], ("U", "V"), 1.0, 2.0);
+    let r = crate::verify::verify_project_report(&p);
+    assert!(r.diagnostics.iter().all(|d| d.code != "elec.no_current_attr"), "{:?}", r.diagnostics);
+}
+
+/// The DC result of a power supply with an AC input stays in the result table.
+/// 入力が交流の電源装置について、直流の回路で計算した出力の結果は、部品の表に残ります。
+#[test]
+fn the_dc_result_of_a_converter_is_kept() {
+    let id = Uuid::new_v4();
+    let device = |amps, rating| crate::sim::DeviceResult {
+        entity_id: id,
+        reference: "PS1".into(),
+        symbol_id: "ps".into(),
+        volts: Some(24.0),
+        amps,
+        rating,
+        rating_unit: None,
+        unjudged: None,
+    };
+    let sink = crate::ac_calc::AcSink { entity_id: id, reference: "PS1".into(), symbol_id: "ps".into(), amps: None, volts: None, drop_percent: None };
+    let mut ac = AcReport::default();
+    (ac.active, ac.sinks) = (true, vec![sink]);
+    for (amps, kept) in [(Some(2.0), Some(2.0)), (None, None)] {
+        let mut result = crate::ac_calc::simulation_of(&AcReport::default());
+        result.devices = vec![device(amps, Some(5.0))];
+        crate::ac_calc::apply_to_simulation(&ac, &mut result, true);
+        assert_eq!(result.devices.len(), 1);
+        assert_eq!((result.devices[0].amps, result.devices[0].rating), (kept, kept.map(|_| 5.0)));
+    }
+}
+
+/// The reduced ampacity is shown without a rounding tail.
+/// 低減した許容電流は、計算の端数なしで表示します。
+#[test]
+fn a_reduced_ampacity_has_no_tail() {
+    let mut p = project();
+    p.electrical.reduction_factor = 0.7;
+    source1(&mut p, 1.0, 3.5);
+    load1(&mut p, "H1", &[("current_a", "30")], ("U", "V"), 1.0, 3.5);
+    let r = run(&p);
+    let cap = crate::rating::ampacity(3.5).expect("3.5sq は表にある") * 0.7;
+    assert!(of(&r, AcCode::WireAmpacity)[0].contains(&format!("許容電流 {cap:.1}A を")), "{:#?}", r.findings);
+}
+
+/// Loads on two sheets joined by net labels add up on the wire of the source sheet.
+/// ネットラベルでつながる別のシートの負荷も、電源の電線の電流に合計します。
+#[test]
+fn a_load_on_another_sheet_is_added() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    load1(&mut p, "H1", &[("current_a", "2")], ("U", "V"), 1.0, 2.0);
+    let mut other = project();
+    load1(&mut other, "H2", &[("current_a", "3")], ("U", "V"), 1.0, 2.0);
+    other.sheets[0].name = "2".into();
+    p.sheets.append(&mut other.sheets);
+    let r = run(&p);
+    assert_eq!(r.wires.iter().filter(|w| w.amps == 5.0).count(), 2, "{:?}", r.wires);
+    assert!(of(&r, AcCode::NotJudged).is_empty(), "{:#?}", r.findings);
+}
+
+/// Two wires in parallel are not judged: the current is neither doubled nor halved.
+/// 並列の2本の電線は判定せず、電流を2倍にも半分にもしません。
+#[test]
+fn parallel_wires_are_not_judged() {
+    let mut p = project();
+    let id = source1(&mut p, 1.0, 2.0);
+    load1(&mut p, "H1", &[("current_a", "2")], ("U", "V"), 1.0, 2.0);
+    // 電源の1番の端子から U のネットラベルへ、もう1本引く
+    let sheet = &mut p.sheets[0];
+    let label = sheet.entities.values().find_map(|e| match e {
+        Entity::NetLabel(l) if l.name == "U" => Some(l.at),
+        _ => None,
+    });
+    let Some(Entity::Symbol(s)) = sheet.entities.get(&id).cloned() else { panic!("電源") };
+    let defs = sheet_symbol_defs(sheet);
+    let def = defs.iter().find(|d| d.id == "ac_source").expect("同梱");
+    let at = crate::netlist::pin_positions(&s, def)[0].1;
+    let end = label.expect("U");
+    insert(sheet, Entity::Wire(wire(&[(at.x, at.y), (at.x + 7.5, at.y), (at.x + 7.5, end.y), (end.x, end.y)])));
+    let r = run(&p);
+    not_judged(&r, "H1: 電源からの経路が2つ以上");
+}
+
+/// The time to calculate a project of 48 sheets with a supply, reversing contactors and loads is printed (run by hand).
+/// 電源、正転・逆転の接触器、負荷のある48枚のプロジェクトの計算時間を表示します (手動で実行する計測用です)。
+#[test]
+#[ignore = "計測用"]
+fn the_time_to_calculate_48_sheets_is_printed() {
+    for ac in [false, true] {
+        let mut p = project();
+        p.sheets.clear();
+        for n in 0..48 {
+            let mut one = project();
+            let net = |name: &str| format!("{name}{n}");
+            let (r, s, t, u, v, w) = (net("R"), net("S"), net("T"), net("U"), net("V"), net("W"));
+            if ac {
+                part(&mut one, "ac3_source", &net("G"), "AC200V", &[], &[("L1", &r, 1.0, 2.0), ("L2", &s, 1.0, 2.0), ("L3", &t, 1.0, 2.0)]);
+            } else {
+                part(&mut one, "battery", &net("BT"), "DC24V", &[], &[("1", &r, 1.0, 2.0), ("2", &s, 1.0, 2.0)]);
+            }
+            contactor(&mut one, &net("KMF"), [&r, &u, &s, &v, &t, &w]);
+            contactor(&mut one, &net("KMR"), [&r, &w, &s, &v, &t, &u]);
+            for i in 0..30 {
+                load1(&mut one, &format!("H{n}_{i}"), &[("current_a", "0.1")], (&r, &s), 1.0, 2.0);
+            }
+            p.sheets.append(&mut one.sheets);
+        }
+        let start = std::time::Instant::now();
+        let r = run(&p);
+        println!("交流 {ac}: {:?} (負荷 {})", start.elapsed(), r.sinks.len());
+        let start = std::time::Instant::now();
+        crate::device_function::verify_sheet_report_named(&p, &p.sheets[0]);
+        println!("シート1枚の検証: {:?}", start.elapsed());
+    }
 }

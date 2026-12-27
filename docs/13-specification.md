@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6431 specification clauses** across 6 areas.
+**6453 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -31,12 +31,32 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A conductor above its ampacity times the reduction factor is reported. <sub>`ampacity_is_compared_with_the_sum`</sub>
 - A current above a fuse, breaker or contact rating is reported, and a missing rating is not judged. <sub>`fuse_and_contact_ratings`</sub>
 - With contacts as drawn, a load behind an open contact is not judged. <sub>`a_load_behind_an_open_contact_is_not_judged`</sub>
-- The transformer primary takes the larger of the rated current and the reflected load current. <sub>`a_transformer_reflects_to_the_primary`</sub>
+- The transformer primary carries the secondary load current reflected by the voltage ratio. <sub>`a_transformer_reflects_to_the_primary`</sub>
 - Loads behind a transformer without its data are not judged and the transformer is named. <sub>`a_transformer_without_data_is_not_judged`</sub>
 - A rectifier and a source without a readable voltage are named as not judged. <sub>`unknown_consumers_and_sources_are_named`</sub>
 - A neutral used by loads of two phases leaves their drop unjudged. <sub>`a_shared_neutral_is_not_judged`</sub>
 - The project verification reports an AC voltage drop and states the assumptions, without a solver. <sub>`the_verification_reports_the_ac_drop`</sub>
 - The simulation of an AC-only project returns currents, wire ratios and drop, without a solver. <sub>`the_simulation_returns_the_ac_results`</sub>
+- A primary fuse between the load current and the rated current of a transformer is neither passed nor called overloaded. <sub>`a_fuse_below_the_rated_current_of_a_light_transformer_is_not_judged`</sub>
+- A secondary load above the rated capacity is reported with its volt-amperes. <sub>`an_overloaded_transformer_is_reported`</sub>
+- The loads of a transformer whose primary is behind an open contact have no current. <sub>`a_transformer_behind_an_open_contact_feeds_nothing`</sub>
+- A chain of transformers whose first primary voltage differs from the circuit leaves the last loads unjudged too. <sub>`a_wrong_primary_voltage_reaches_the_second_transformer`</sub>
+- The neutral pole of a breaker used by several phases is not judged, because its current is not the sum of the magnitudes. <sub>`a_neutral_breaker_is_not_charged_with_the_sum`</sub>
+- A forward and a reverse contactor are not closed together, so the motor and the other loads on the supply are judged. <sub>`a_reversing_circuit_is_calculated_one_contactor_at_a_time`</sub>
+- Phases joined by the drawing itself are named as the reason, instead of a current. <sub>`a_drawn_short_between_phases_is_the_reason`</sub>
+- Loads on both sides of a changeover contact are judged, and the common wire carries only the larger one. <sub>`both_sides_of_a_changeover_are_judged`</sub>
+- With one load missing its current, the drop of the others is not shown as a value. <sub>`a_drop_from_an_incomplete_sum_is_not_shown`</sub>
+- A connector leaves its supply incomplete, because loads on the mated side are not added. <sub>`a_connector_leaves_the_sum_incomplete`</sub>
+- A rated voltage is met by a range that contains the circuit voltage, by one of several listed values, or by the same value. <sub>`rated_voltages_may_be_ranges_or_lists`</sub>
+- A load with a rated current on another voltage keeps its current, and the difference is told. <sub>`a_rated_current_on_another_voltage_is_told`</sub>
+- Volt-amperes in the power field and a power factor above one are refused with their own reasons. <sub>`volt_amperes_and_a_power_factor_above_one_are_refused`</sub>
+- When no AC load can be calculated, the verification and the simulation are not called calculated. <sub>`a_supply_that_cannot_be_read_is_never_called_calculated`</sub>
+- A load judged by its power is not also told to have no current. <sub>`a_load_judged_by_power_is_not_called_excluded`</sub>
+- The DC result of a power supply with an AC input stays in the result table. <sub>`the_dc_result_of_a_converter_is_kept`</sub>
+- The reduced ampacity is shown without a rounding tail. <sub>`a_reduced_ampacity_has_no_tail`</sub>
+- Loads on two sheets joined by net labels add up on the wire of the source sheet. <sub>`a_load_on_another_sheet_is_added`</sub>
+- Two wires in parallel are not judged: the current is neither doubled nor halved. <sub>`parallel_wires_are_not_judged`</sub>
+- The time to calculate a project of 48 sheets with a supply, reversing contactors and loads is printed (run by hand). <sub>`the_time_to_calculate_48_sheets_is_printed`</sub>
 
 ### autosave
 
@@ -1308,7 +1328,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A power supply fed by AC through a transformer keeps its output. <sub>`a_power_supply_behind_a_transformer_keeps_its_output`</sub>
 - A sheet fed only by a supply on another sheet whose value cannot be read is told so, not that it has no supply. <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - When the only supplies are an AC supply and one whose value cannot be read, the error names both. <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
-- When every supply is AC, the result is calculated by formula and names what it cannot judge. <sub>`only_ac_supplies_are_named_in_the_error`</sub>
+- When every supply is AC, the result is calculated by formula and names what it cannot judge. <sub>`only_ac_supplies_are_calculated_by_formula`</sub>
 
 ### rating
 
@@ -4185,6 +4205,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An unreadable value is shown as an error, not only counted as an item that was not judged. <sub>`verify_shows_an_unreadable_value_as_an_error`</sub>
 - A net in conflict is shown as 不一致, not as 不明. <sub>`a_conflicted_net_reads_as_mismatch`</sub>
 - An AC result is headed as an AC calculation and lists the current, voltage and drop of each part. <sub>`an_ac_result_lists_the_parts`</sub>
+- An AC result without any calculated load is shown as not evaluated. <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
 
 
 ## Frontend (editor UI)
@@ -5709,6 +5730,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows not run after the drawing changed <sub>`simulation status band`</sub>
 - shows solved with the sheet and time of the result <sub>`simulation status band`</sub>
 - does not call an AC calculation a DC operating point <sub>`simulationBand with AC`</sub>
+- does not say calculated when no AC load could be calculated <sub>`simulationBand with AC`</sub>
 
 ### symbolApply
 

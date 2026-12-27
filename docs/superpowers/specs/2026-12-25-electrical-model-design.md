@@ -335,11 +335,18 @@ Running an analysis is not a command; it changes nothing in the document.
      phase path for a three-phase load. A line-to-neutral voltage is `V / √3`.
    - Currents add arithmetically. A three-phase load on a conductor that also feeds single-phase loads, and a
      load whose neutral carries two phases, have no drop (not judged).
-   - A transformer primary takes `max(rated_va / primary_v, I2·secondary_v / primary_v)`.
-   - Verification closes every contact and switch (changeover at the operated side); simulation uses the drawn
-     and operated state. AC coils do not operate contacts by themselves.
-   - A supply with any load that cannot be judged reports excesses only, never a ratio within the limit.
-   - `rated_v` must equal the circuit voltage (to the whole volt), otherwise the load is not judged.
+   - A transformer primary takes the reflected load current `I2·secondary_v / primary_v`, without the exciting
+     current. A limit that only `rated_va / primary_v` would exceed is not judged: calling it an excess is false for
+     a lightly loaded transformer, and passing it hides that the transformer may draw its rated current.
+   - The neutral of loads on several phases is not judged for wires, protective devices and contacts.
+   - Verification closes every contact and switch, both sides of a changeover contact in turn, and splits contactors
+     that would short the supply into states with the same search as the DC part; the largest current counts.
+     Simulation uses the drawn and operated state. AC coils do not operate contacts by themselves.
+   - A supply with any load that cannot be judged reports excesses only, never a ratio or drop within the limit. A
+     connector counts as such a load. Without any calculated AC load the status is `NotRun`.
+   - `rated_v` must equal the circuit voltage (to the whole volt), be one of several listed values or a range that
+     contains it. Otherwise the current is not calculated from power; an entered rated current is still used, and the
+     difference is reported as not judged.
 6. **Protection checks.** Level 5 and the two report kinds.
 
 ## Test plan

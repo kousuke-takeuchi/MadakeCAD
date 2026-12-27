@@ -1161,7 +1161,7 @@ pub(crate) fn is_bridging(def: &SymbolDef) -> bool {
 }
 
 /// 両側を計算する接点 (c接点・3位置の切替) がシートにあるか。
-fn has_switching_contact(sheet: &Sheet, symbols: &[SymbolDef]) -> bool {
+pub(crate) fn has_switching_contact(sheet: &Sheet, symbols: &[SymbolDef]) -> bool {
     let defs = crate::symbol::DefIndex::new(symbols);
     sheet.entities.values().any(|e| {
         matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| is_bridging(&d)
@@ -1187,9 +1187,9 @@ fn all_closed_deck(
 }
 
 /// c接点の側ごとに、計算する状態。
-struct ContactPlan {
+pub(crate) struct ContactPlan {
     /// 開く機器の組。分けないときは「何も開かない」の1つ。
-    open_sets: Vec<BTreeSet<String>>,
+    pub(crate) open_sets: Vec<BTreeSet<String>>,
     /// 同時に閉じないものとした機器の組と、その接点の部品。
     groups: Vec<Vec<String>>,
     contacts: BTreeSet<EntityId>,
@@ -1212,7 +1212,7 @@ impl Default for ContactPlan {
 }
 
 /// コイルで動く接点か (リレーと電磁接触器の接点)。人が操作するスイッチと保護機器は含まない。
-fn is_coil_contact(def: &SymbolDef) -> bool {
+pub(crate) fn is_coil_contact(def: &SymbolDef) -> bool {
     use crate::relay_xref::{relay_role, RelayRole};
     let relay = match relay_role(&def.id) {
         Some(role) => role != RelayRole::Coil,
@@ -1278,7 +1278,7 @@ fn shorted_supplies(deck: &SpiceDeck, edges: &[Edge]) -> BTreeSet<EntityId> {
 /// 接点をすべて閉じると短絡する回路を、同時に閉じない組に分ける。
 /// 図面の状態でも短絡している電源と、1つの機器が動くだけで短絡する電源は、図面の短絡なので分けない。
 fn plan_contacts(sheet: &Sheet, symbols: &[SymbolDef], changeover: ContactPosition, left_out: &BTreeSet<EntityId>) -> ContactPlan {
-    let mut plan = ContactPlan::default();
+    let plan = ContactPlan::default();
     let Ok(deck) = all_closed_deck(sheet, symbols, changeover, &BTreeSet::new(), left_out) else { return plan };
     let (edges, owners) = conductor_edges(sheet, symbols, &deck, changeover);
     let shorted = shorted_supplies(&deck, &edges);
@@ -1294,33 +1294,41 @@ fn plan_contacts(sheet: &Sheet, symbols: &[SymbolDef], changeover: ContactPositi
         .filter(|s| shorted.contains(&s.entity_id) && !at_rest.contains(&s.entity_id))
         .map(|s| (s.plus.as_str(), s.minus.as_str()))
         .collect();
-    let split = split_shorts(&edges, &supplies);
+    ContactPlan::new(&edges, &owners, &supplies)
+}
 
-    let contacts_of = |reference: &str| -> BTreeSet<EntityId> {
-        let same = |e: &Edge| e.contact.is_some_and(|c| c.reference == reference);
-        edges.iter().zip(&owners).filter(|(e, _)| same(e)).map(|(_, id)| *id).collect()
-    };
-    plan.undecided = split.undecided.iter().map(|&i| owners[i]).collect();
-    plan.contacts = split.groups.iter().flatten().flat_map(|r| contacts_of(r)).collect();
-    plan.unclosed = split.unclosed.iter().map(|r| (r.clone(), contacts_of(r).into_iter().collect())).collect();
-    plan.groups = split.groups;
-    if !split.open_sets.is_empty() {
-        plan.open_sets = split.open_sets;
+impl ContactPlan {
+    /// `supplies` の端子どうしの短絡を、同時に閉じない組に分ける。`owners` は辺ごとの部品。
+    pub(crate) fn new<'a>(edges: &[Edge<'a>], owners: &[EntityId], supplies: &[(&'a str, &'a str)]) -> Self {
+        let mut plan = Self::default();
+        let split = split_shorts(edges, supplies);
+        let contacts_of = |reference: &str| -> BTreeSet<EntityId> {
+            let same = |e: &Edge| e.contact.is_some_and(|c| c.reference == reference);
+            edges.iter().zip(owners).filter(|(e, _)| same(e)).map(|(_, id)| *id).collect()
+        };
+        plan.undecided = split.undecided.iter().map(|&i| owners[i]).collect();
+        plan.contacts = split.groups.iter().flatten().flat_map(|r| contacts_of(r)).collect();
+        plan.unclosed = split.unclosed.iter().map(|r| (r.clone(), contacts_of(r).into_iter().collect())).collect();
+        plan.groups = split.groups;
+        if !split.open_sets.is_empty() {
+            plan.open_sets = split.open_sets;
+        }
+        plan
     }
-    plan
 }
 
 /// 接点の扱いについての通知。
-struct ContactNote {
-    severity: Severity,
-    message: String,
-    contacts: Vec<EntityId>,
+#[derive(Debug, Clone)]
+pub(crate) struct ContactNote {
+    pub(crate) severity: Severity,
+    pub(crate) message: String,
+    pub(crate) contacts: Vec<EntityId>,
     /// 計算の前提にも載せる。
     assumed: bool,
 }
 
 /// 接点を分けて計算したこと、計算しきれなかったこと、分けられなかったことの通知。
-fn contact_notes(plans: &[&ContactPlan]) -> Vec<ContactNote> {
+pub(crate) fn contact_notes(plans: &[&ContactPlan]) -> Vec<ContactNote> {
     let mut groups: Vec<String> = Vec::new();
     let mut unclosed: Vec<&str> = Vec::new();
     let (mut split, mut left_out, mut stuck) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
@@ -1442,7 +1450,7 @@ const VOLTAGE_DROP_NO_SUPPLY: &str = "elec.voltage_drop_unevaluated_load";
 /// 回路計算で電流が流れなかった負荷。
 const LOAD_NOT_ENERGIZED: &str = "elec.load_not_energized";
 /// 接点を閉じると短絡する回路の計算のしかた。
-const EXCLUSIVE_CONTACTS: &str = "elec.exclusive_contacts";
+pub(crate) const EXCLUSIVE_CONTACTS: &str = "elec.exclusive_contacts";
 /// 電圧降下の指摘に載せる電線の数の上限。
 const VOLTAGE_DROP_WIRES: usize = 5;
 
@@ -6383,11 +6391,15 @@ mod tests {
             for exe in [None, solver()] {
                 // プロジェクト全体では式で計算するが、判定できないものが残るので合格にはならない
                 let all = project_report_with(&project_of(vec![sheet.clone()]), exe.as_deref());
-                assert_eq!(all.solve, SolveStatus::Solved, "{source:?}");
+                if source.0 == "ac3_source" {
+                    // 三相のこの図は、L1とL2が短絡しているので、計算できた負荷がない
+                    assert!(matches!(all.solve, SolveStatus::NotRun { cause: NotRunCause::NoSource, .. }), "{:?}", all.solve);
+                } else {
+                    assert_eq!(all.solve, SolveStatus::Solved, "{source:?}");
+                }
                 for name in ["L2", "L3"] {
                     assert!(with_code(&all, NOT_JUDGED).iter().any(|d| d.message.contains(name)), "{source:?} {name}: {:?}", all.diagnostics);
                 }
-                // 三相のこの図は、L1とL2が短絡しているので、電流は比べない
                 assert_eq!(with_code(&all, "elec.wire_ampacity").is_empty(), source.0 == "ac3_source", "{:?}", all.diagnostics);
                 assert!(all.assumptions.iter().any(|a| a.contains("交流")), "{:?}", all.assumptions);
                 for r in [report(&sheet, exe.as_deref())] {
