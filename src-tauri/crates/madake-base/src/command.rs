@@ -2139,7 +2139,7 @@ impl Engine {
                 self.apply_terminal_numbers(*sheet_id, *entity_id, numbers.clone())
             }
             Command::SetTerminalLevels { sheet_id, entity_id, levels } => {
-                self.apply_terminal_levels(*sheet_id, *entity_id, *levels)
+                self.apply_strip_levels(*sheet_id, *entity_id, *levels)
             }
             Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old } => {
                 self.apply_restore_terminal_attrs(*sheet_id, *entity_id, left, old)
@@ -2599,6 +2599,32 @@ impl Engine {
             inverse.push(Command::RestoreTerminalAttrs { sheet_id, entity_id: id, left, old });
         }
         inverse.reverse();
+        Ok((ops, inverse))
+    }
+
+    /// [`Command::SetTerminalLevels`]: 端子台を描く全部のシンボルの段数を変える。
+    /// どれか1つで変えられなければ何も変えない。
+    fn apply_strip_levels(&mut self, sheet_id: SheetId, entity_id: EntityId, levels: usize) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        self.terminal_symbol(sheet_id, entity_id)?;
+        let group = crate::strip::group(&self.project, sheet_id, entity_id);
+        if group.len() < 2 {
+            return self.apply_terminal_levels(sheet_id, entity_id, levels);
+        }
+        let snapshot = self.project.clone();
+        let (mut ops, mut inverse) = (Vec::new(), Vec::new());
+        for (sheet_id, id, _) in group {
+            match self.apply_terminal_levels(sheet_id, id, levels) {
+                Ok((o, i)) => {
+                    ops.extend(o);
+                    inverse.splice(0..0, i);
+                }
+                Err(e) => {
+                    self.nets = Default::default();
+                    self.project = snapshot;
+                    return Err(e);
+                }
+            }
+        }
         Ok((ops, inverse))
     }
 

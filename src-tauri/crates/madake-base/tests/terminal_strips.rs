@@ -572,3 +572,21 @@ fn clearing_a_symbol_attribute_keeps_the_crossing_jumper() {
     let c = content(&engine, 1);
     assert_eq!(c.jumpers, [StripJumper { from: "3".into(), to: "7".into(), ..Default::default() }]);
 }
+
+/// Changing the number of levels on one symbol of a strip changes every symbol of the strip in one undo step.
+/// 端子台の1つのシンボルで段数を変えると全シンボルの段数が変わり、1回の操作で元に戻る。
+#[test]
+fn levels_cover_the_whole_strip() {
+    let (mut engine, first, _) = split_strip();
+    for wire in [100, 200] {
+        let ids: Vec<Uuid> = (0..8).map(|i| id(wire + i)).collect();
+        let sheet_id = engine.project().sheets[(wire / 100 - 1) as usize].id;
+        run(&mut engine, Command::DeleteEntities { sheet_id, ids });
+    }
+    let before = state(&engine);
+    run(&mut engine, Command::SetTerminalLevels { sheet_id: first, entity_id: id(1), levels: 2 });
+    assert_eq!(symbol(engine.project(), 2).symbol_id, "terminal_block_4p_2l");
+    assert_eq!(chart(&engine, 1).rows.len(), 16);
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+}
