@@ -25,9 +25,45 @@ const isCableEntity = (e: Entity): e is Extract<Entity, { kind: "cable" | "run_c
 
 const drainCore = (c: Cable) => c.shield?.drain_core;
 
-/** 芯数のうち、図に描いていない芯の数 (ドレイン線は芯数に含めない)。 */
-export function spareCores(c: Cable): number {
-  return Math.max(0, c.core_count - c.cores.filter((k) => k.core !== drainCore(c)).length);
+/** 図の芯が芯数を超えているか (ドレイン線は芯数に含めない)。 */
+export function coresOverflow(c: Cable): boolean {
+  return c.cores.filter((k) => k.core !== drainCore(c)).length > c.core_count;
+}
+
+type CableEntity = Extract<Entity, { kind: "cable" | "run_cable" }>;
+
+/** 1本のケーブルを描くすべての図 (配置比較用の複製を除く)。 */
+function drawingsOf(project: Project | null | undefined, drawing: CableEntity): CableEntity[] {
+  return (project?.sheets ?? [])
+    .filter((s) => !s.variant_of)
+    .flatMap((s) => Object.values(s.entities))
+    .filter((e): e is CableEntity => isCableEntity(e))
+    .filter((e) => e.id === drawing.id || (!!drawing.device && e.device === drawing.device));
+}
+
+/** ケーブルの芯の一覧: 定めた芯の表か、どれかの図にある芯に、芯数まで番号を補ったもの。 */
+function coreTable(project: Project | null | undefined, drawing: CableEntity, drawings: CableEntity[]) {
+  const content = drawing.device ? project?.devices?.[drawing.device]?.content : undefined;
+  const table = content?.type === "cable" && content.defined ? (content.cores ?? []) : [];
+  if (table.length) return table;
+  const drawn = drawings.flatMap((d) => d.cores);
+  const keys = new Set(drawn.map((k) => k.core));
+  const drain = drainCore(drawing);
+  const wanted = drawing.core_count + (drain && keys.has(drain) ? 1 : 0);
+  for (let n = 1; keys.size < wanted; n++) keys.add(String(n));
+  return [...keys]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .map((key) => ({ key, color: drawn.find((k) => k.core === key)?.color }));
+}
+
+/** ケーブルの芯のうち、どの図でも使っていない芯の呼び (ドレイン線は含めない)。 */
+export function spareCores(project: Project | null | undefined, drawing: CableEntity): string[] {
+  const listed = drawingsOf(project, drawing);
+  const drawings = listed.length ? listed : [drawing];
+  const used = new Set([...drawings, drawing].flatMap((d) => d.cores.map((k) => k.core)));
+  return coreTable(project, drawing, drawings)
+    .map((k) => k.key)
+    .filter((key) => !used.has(key) && key !== drainCore(drawing));
 }
 
 /** 配線`wireId`を芯にしているケーブルと、選べる芯。ケーブルの芯でなければnull。 */
@@ -46,21 +82,9 @@ export function coreChoices(
   if (!project || !drawing) return null;
   const row = drawing.cores.findIndex(holds);
   const current = drawing.cores[row].core;
-  const content = drawing.device ? project.devices?.[drawing.device]?.content : undefined;
-  const drawings = project.sheets
-    .filter((s) => !s.variant_of)
-    .flatMap((s) => Object.values(s.entities))
-    .filter((e): e is Extract<Entity, { kind: "cable" | "run_cable" }> => isCableEntity(e))
-    .filter((e) => e.id === drawing.id || (!!drawing.device && e.device === drawing.device));
+  const drawings = drawingsOf(project, drawing);
   const drawn = drawings.flatMap((d) => d.cores.map((k, i) => ({ ...k, here: d.id === drawing.id && i === row })));
-  let table = content?.type === "cable" && content.defined ? (content.cores ?? []) : [];
-  if (!table.length) {
-    const keys = new Set(drawn.map((k) => k.core));
-    for (let n = 1; keys.size < drawing.core_count; n++) keys.add(String(n));
-    table = [...keys]
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-      .map((key) => ({ key, color: drawn.find((k) => k.core === key)?.color }));
-  }
+  const table = coreTable(project, drawing, drawings);
   const choices = table.map(({ key, color }) => {
     const other = drawn.find((k) => k.core === key && !k.here);
     const to = connections.find((c) => c.cores.includes(`${drawing.reference}/${key}`))?.to;

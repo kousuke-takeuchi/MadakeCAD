@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ipc, type Cable, type ConnectionInfo, type Device, type Project } from "../ipc";
 import { useDocumentStore } from "../stores/document";
-import { applyCableEdit, coreChangeCommand, coreChoices, spareCores } from "./cableCores";
+import { applyCableEdit, coreChangeCommand, coreChoices, coresOverflow, spareCores } from "./cableCores";
 
 const cable = (id: string, cores: Cable["cores"]): Cable & { kind: "cable" } => ({
   kind: "cable",
@@ -72,7 +72,25 @@ describe("cable core selection", () => {
   // ja: 空きの芯の数は、ドレイン線を芯数に含めずに数える
   it("does not count the drain core as a used core", () => {
     const shielded = { ...cable("a", [row("1", "w1"), row("SH", "w9")]), shield: { grounded: true, drain_core: "SH" } };
-    expect(spareCores(shielded)).toBe(2);
+    expect(spareCores(null, shielded)).toEqual(["2", "3"]);
+    expect(coresOverflow({ ...shielded, core_count: 1 })).toBe(false);
+    expect(coresOverflow({ ...shielded, core_count: 0 })).toBe(true);
+  });
+
+  // ja: ほかの図で使っている芯は、空きの芯に数えない
+  it("does not list cores used by the other drawings as spare", () => {
+    const p = project();
+    const a = p.sheets[0].entities.a as unknown as Parameters<typeof spareCores>[1];
+    expect(spareCores(p, a)).toEqual([]);
+    expect(spareCores(p, { ...a, core_count: 5 })).toEqual(["4", "5"]);
+  });
+
+  // ja: 芯の表があるケーブルの空きの芯は、表の呼び名で示す
+  it("names the spare cores by the core table", () => {
+    const table: Device["content"] = { type: "cable", core_count: 4, defined: true, cores: [{ key: "1" }, { key: "2" }, { key: "3" }, { key: "PE" }] };
+    const p = project(table);
+    const a = p.sheets[0].entities.a as unknown as Parameters<typeof spareCores>[1];
+    expect(spareCores(p, a)).toEqual(["PE"]);
   });
 });
 

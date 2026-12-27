@@ -25,7 +25,7 @@ import { referenceState, type ReferenceScope } from "./deviceReference";
 import WireNumberPanel from "./WireNumberPanel.vue";
 import { ipc } from "../ipc";
 import type { CoreEnd, Entity, TextAnchor, TextColorToken, Wire } from "../ipc";
-import { coreEndPin, isCable, isRunCable } from "../canvas/cable";
+import { coreEndPin, coreEndSheet, isCable, isRunCable } from "../canvas/cable";
 import { FUNCTION_LABEL_ATTR, TEXT_ANCHORS, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
 import { COIL_SYMBOL_ID, isDeviceBlock } from "../canvas/relayXref";
 import { MATES_WITH_ATTR, isConnectorInstance } from "../canvas/mate";
@@ -46,7 +46,7 @@ import {
 import { createSymbolApply } from "./symbolApply";
 import ElectricalSection from "./ElectricalSection.vue";
 import ConnectionSection from "./ConnectionSection.vue";
-import { applyCableEdit, spareCores } from "./cableCores";
+import { applyCableEdit, coresOverflow, spareCores } from "./cableCores";
 import {
   MAX_ANNOTATION_TEXT_MM,
   MIN_ANNOTATION_TEXT_MM,
@@ -81,7 +81,7 @@ const selectedIsRun = computed(() => isCable(selected.value) && isRunCable(selec
 function coreEndText(end: CoreEnd | null | undefined): string {
   if (!end) return "—";
   const sheet = store.activeSheet;
-  return (sheet ? coreEndPin(sheet, end, store.project?.devices) : null) ?? t("cable.endWire");
+  return (sheet ? coreEndPin(coreEndSheet(store.project, sheet, end), end, store.project?.devices) : null) ?? t("cable.endWire");
 }
 
 const sqValues = [0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.5, 5.5];
@@ -775,15 +775,15 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             <td v-if="selectedIsRun" class="mono">{{ coreEndText(c.end_a) }}</td>
             <td v-if="selectedIsRun" class="mono">{{ coreEndText(c.end_b) }}</td>
           </tr>
-          <tr v-for="n in spareCores(selected)" :key="`spare-${n}`" class="spare">
-            <td class="mono">{{ selected.cores.length + n }}</td>
+          <tr v-for="key in spareCores(store.project, selected)" :key="`spare-${key}`" class="spare">
+            <td class="mono">{{ key }}</td>
             <td>—</td>
             <td>{{ t("cable.spare") }}</td>
             <td v-if="selectedIsRun">—</td>
           </tr>
         </tbody>
       </table>
-      <p v-if="selected.cores.length > selected.core_count" class="cable-hint warn">{{ t("cable.overflowHint") }}</p>
+      <p v-if="coresOverflow(selected)" class="cable-hint warn">{{ t("cable.overflowHint") }}</p>
       <p class="cable-hint">{{ selectedIsRun ? t("cable.runHint") : t("cable.hint") }}</p>
     </template>
 

@@ -53,6 +53,12 @@ export function coreEndPin(sheet: Sheet, end: CoreEnd, devices?: Project["device
   return `${ref}.${terminal ?? end.pin}`;
 }
 
+/** 芯の行き先の部品があるシート (表示中のシートを先に探す。ほかのシートの部品へ行く芯がある)。 */
+export function coreEndSheet(project: Project | null | undefined, sheet: Sheet, end: CoreEnd): Sheet {
+  if (end.kind !== "pin" || sheet.entities[end.part]) return sheet;
+  return project?.sheets.find((s) => !s.variant_of && s.entities[end.part]) ?? sheet;
+}
+
 /** 区間のいちばん長い線分の中点 (同じ長さなら後ろの線分。Rust `run_mid` と同じ)。 */
 export function runMid(c: Cable): Point | null {
   const run = c.run ?? [];
