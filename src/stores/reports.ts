@@ -19,7 +19,13 @@ export const REPORT_KINDS: ReportKind[] = [
   "plc-io",
   "panel-placement",
   "panel-wiring",
+  "harness",
+  "mark-tubes",
+  "wire-cut",
 ];
+
+/** 製造用の帳票。PDF一括出力には選んだときだけ付ける。 */
+const ON_REQUEST_KINDS: ReportKind[] = ["harness", "mark-tubes", "wire-cut"];
 
 /** 端子台1つを対象に選べる帳票 (それ以外は常にプロジェクト全体)。 */
 const TERMINAL_KINDS: ReportKind[] = ["terminal-chart", "terminal-diagram"];
@@ -198,14 +204,17 @@ interface PdfBookState {
   session: number;
 }
 
-function allReports(on: boolean): Record<ReportKind, boolean> {
-  return Object.fromEntries(REPORT_KINDS.map((k) => [k, on])) as Record<ReportKind, boolean>;
+/** PDF一括出力が最初に選んでいる帳票。 */
+function defaultReports(): Record<ReportKind, boolean> {
+  return Object.fromEntries(
+    REPORT_KINDS.map((k) => [k, !ON_REQUEST_KINDS.includes(k)]),
+  ) as Record<ReportKind, boolean>;
 }
 
 export const usePdfBookStore = defineStore("pdfBook", {
   state: (): PdfBookState => ({
     open: false,
-    reports: allReports(true),
+    reports: defaultReports(),
     cover: true,
     path: "",
     running: false,
@@ -227,10 +236,10 @@ export const usePdfBookStore = defineStore("pdfBook", {
   },
 
   actions: {
-    /** 既定 (表紙あり・全帳票) で開く。 */
+    /** 既定 (表紙あり・製造用を除く全帳票) で開く。 */
     openDialog() {
       this.session++;
-      this.reports = allReports(true);
+      this.reports = defaultReports();
       this.cover = true;
       this.path = "";
       this.error = null;

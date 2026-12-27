@@ -44,6 +44,9 @@ const ELLIPSIS: &str = "…";
 const COVER_NAME_FONT: f64 = 8.0;
 /// 表紙の見出し・注記の文字高さ (mm)。
 const COVER_NOTE_FONT: f64 = 3.0;
+#[path = "manufacturing_sheet.rs"]
+mod manufacturing_sheet;
+
 /// 表紙のシート一覧の列見出し。
 pub const COVER_SHEET_COLUMNS: [&str; 5] = ["No", "シート名", "図番", "品名", "Rev"];
 
@@ -107,6 +110,12 @@ pub enum ReportKind {
     /// PLC I/O割付表 (モジュール1つぶんのアドレス・信号名・コメント。CSVは読み込み直せる)。
     /// 対象はモジュールのシンボルのentity idで指定する (モジュールが1つなら省略できる)。
     PlcAssignments,
+    /// ハーネス表 (ハーネスごとの接続の両端・長さ・端末処理)。
+    Harness,
+    /// マークチューブデータ (接続の端ごとの線番と個数)。
+    MarkTubes,
+    /// 電線切断リスト (配線の接続ごとの品番・線色・線径・長さ・端末処理)。
+    WireCut,
 }
 
 impl ReportKind {
@@ -136,6 +145,9 @@ impl ReportKind {
             ReportKind::CableList => "ケーブル一覧",
             ReportKind::PanelWiring => "盤内配線図",
             ReportKind::PlcAssignments => "PLC I/O割付表",
+            ReportKind::Harness => "ハーネス表",
+            ReportKind::MarkTubes => "マークチューブデータ",
+            ReportKind::WireCut => "電線切断リスト",
         }
     }
 
@@ -163,6 +175,9 @@ impl ReportKind {
                 .iter()
                 .flat_map(|module_ref| plc_assignments_sheet_svg(project, module_ref))
                 .collect(),
+            ReportKind::Harness | ReportKind::MarkTubes | ReportKind::WireCut => {
+                manufacturing_sheet::pages(project, self)
+            }
         }
     }
 }
@@ -234,6 +249,9 @@ pub fn report_bytes_with(
 ) -> Result<(Vec<u8>, usize), ReportError> {
     match format {
         ReportFormat::Csv => {
+            if let Some(table) = manufacturing_sheet::table(project, kind) {
+                return Ok((madake_base::reports::csv_file_bytes(&table.csv()), table.rows.len()));
+            }
             let csv = report_csv_with(project, kind, entity_id, catalog)?;
             // 見出し行を除いた本文の行数
             let rows = csv.lines().count().saturating_sub(1);
@@ -267,6 +285,9 @@ pub fn report_csv_with(
 ) -> Result<String, ReportError> {
     match (kind, entity_id) {
         (ReportKind::WireList, _) => Ok(madake_base::reports::wire_list_csv(project)),
+        (ReportKind::Harness, _) => Ok(madake_base::manufacturing::harness_table(project).csv()),
+        (ReportKind::MarkTubes, _) => Ok(madake_base::manufacturing::mark_tube_data(project).csv()),
+        (ReportKind::WireCut, _) => Ok(madake_base::manufacturing::wire_cut_list(project).csv()),
         (ReportKind::Bom, _) => Ok(madake_base::reports::bom_csv_with(project, catalog)),
         (ReportKind::Xref, _) => Ok(madake_base::xref::xref_table_csv(project)),
         (ReportKind::PlcIo, _) => Ok(madake_base::plc::plc_io_csv(project)),
@@ -1693,3 +1714,7 @@ mod cable_list_tests {
         assert_eq!(count, 1);
     }
 }
+
+#[cfg(test)]
+#[path = "manufacturing_sheet_tests.rs"]
+mod manufacturing_sheet_tests;

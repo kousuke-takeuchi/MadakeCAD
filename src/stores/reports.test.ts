@@ -8,6 +8,9 @@ import { useUiStore } from "./ui";
 import { ipc, type TerminalBlockInfo } from "../ipc";
 import { REPORT_KINDS, usePdfBookStore, useReportDialogStore } from "./reports";
 
+/** PDF一括出力が最初に選ぶ帳票。 */
+const BOOK_DEFAULT = REPORT_KINDS.filter((k) => !["harness", "mark-tubes", "wire-cut"].includes(k));
+
 const tb1: TerminalBlockInfo = {
   entity_id: "tb1",
   sheet_id: "s1",
@@ -31,8 +34,8 @@ describe("report generation dialog store", () => {
     mockBlocks();
   });
 
-  // ja: 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図 の9つ
-  it("offers the nine report kinds of the reports tab", () => {
+  // ja: 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図・ハーネス表・マークチューブデータ・電線切断リスト の12種
+  it("offers the twelve report kinds of the reports tab", () => {
     expect(REPORT_KINDS).toEqual([
       "wire-list",
       "terminal-chart",
@@ -43,6 +46,9 @@ describe("report generation dialog store", () => {
       "plc-io",
       "panel-placement",
       "panel-wiring",
+      "harness",
+      "mark-tubes",
+      "wire-cut",
     ]);
   });
 
@@ -168,11 +174,21 @@ describe("PDF book dialog store", () => {
     vi.restoreAllMocks();
   });
 
-  // ja: 既定では表紙付きで、全ての帳票が回路図の後ろに付く
-  it("includes the cover and every report by default", () => {
+  // ja: 既定では表紙付きで、製造用の3帳票を除く全ての帳票が回路図の後ろに付く
+  it("includes the cover and every report but the manufacturing outputs by default", () => {
     const store = usePdfBookStore();
     store.openDialog();
     expect(store.cover).toBe(true);
+    expect(store.selectedReports).toEqual(BOOK_DEFAULT);
+  });
+
+  // ja: ハーネス表、マークチューブデータ、電線切断リストは、選ぶとPDF一括出力に付く
+  it("binds the manufacturing outputs once they are chosen", () => {
+    const store = usePdfBookStore();
+    store.openDialog();
+    store.reports.harness = true;
+    store.reports["mark-tubes"] = true;
+    store.reports["wire-cut"] = true;
     expect(store.selectedReports).toEqual(REPORT_KINDS);
   });
 
@@ -213,7 +229,7 @@ describe("PDF book dialog store", () => {
     store.openDialog();
     store.path = "/tmp/book.pdf";
     expect(await store.run()).toBe(9);
-    expect(spy).toHaveBeenCalledWith("/tmp/book.pdf", REPORT_KINDS, true);
+    expect(spy).toHaveBeenCalledWith("/tmp/book.pdf", BOOK_DEFAULT, true);
     expect(store.open).toBe(false);
   });
 });

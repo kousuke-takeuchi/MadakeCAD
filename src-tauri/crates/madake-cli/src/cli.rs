@@ -381,7 +381,7 @@ fn resolve_terminal(
     }
 }
 
-/// `--reports` を一括PDFに付ける帳票にする。省略は全部 (アプリのダイアログの初期状態と同じ)、
+/// `--reports` を一括PDFに付ける帳票にする。省略は製造用を除く全部 (アプリのダイアログの初期状態と同じ)、
 /// `none` は帳票なし。
 fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError> {
     if chosen == [ReportChoice::None] {
@@ -391,7 +391,8 @@ fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError
         // `--reports` の選択肢の並びはダイアログと同じ
         <ReportChoice as clap::ValueEnum>::value_variants()
             .iter()
-            .filter(|c| **c != ReportChoice::None)
+            // 製造用の帳票は指定したときだけ付ける
+            .filter(|c| matches!(c, ReportChoice::Kind(kind) if !kind.on_request_only()))
             .copied()
             .collect()
     } else {
@@ -1223,6 +1224,29 @@ mod tests {
     }
 
     /// `madake export panel-wiring` writes the panel wiring diagram report.
+    /// `madake export harness`, `mark-tubes` and `wire-cut` write the three manufacturing outputs.
+    /// `madake export harness`、`mark-tubes`、`wire-cut` は製造用の3帳票を書き出す。
+    #[test]
+    fn export_writes_the_manufacturing_outputs() {
+        for kind in ["harness", "mark-tubes", "wire-cut"] {
+            let api = FakeApi::default();
+            let path = tmp("m.csv");
+            run(&parse(&["madake", "export", kind, &path]), &api).unwrap();
+            assert_eq!(api.calls(), vec![format!("export_report({kind}, csv, {path}, None)")]);
+        }
+    }
+
+    /// --reports of madake export pdf-book accepts the three manufacturing outputs.
+    /// madake export pdf-book の --reports には製造用の3帳票も指定できる。
+    #[test]
+    fn export_pdf_book_binds_the_manufacturing_outputs_on_request() {
+        let api = FakeApi::default();
+        let path = tmp("book.pdf");
+        run(&parse(&["madake", "export", "pdf-book", &path, "--reports", "harness,mark-tubes,wire-cut"]), &api).unwrap();
+        let chosen = ["harness", "mark-tubes", "wire-cut"];
+        assert_eq!(api.calls(), vec![format!("export_pdf_book({path}, {chosen:?}, cover=true)")]);
+    }
+
     /// `madake export panel-wiring` は盤内配線図の帳票を書き出す。
     #[test]
     fn export_panel_wiring_writes_the_panel_wiring_report() {

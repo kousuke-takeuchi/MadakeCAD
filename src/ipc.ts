@@ -1827,7 +1827,10 @@ export type ReportKind =
   | "plc-io"
   | "panel-placement"
   | "cable-list"
-  | "panel-wiring";
+  | "panel-wiring"
+  | "harness"
+  | "mark-tubes"
+  | "wire-cut";
 /** 帳票の出力形式 (CSV or 図枠付き図面シートのPDF)。 */
 export type ReportFormat = "csv" | "pdf";
 

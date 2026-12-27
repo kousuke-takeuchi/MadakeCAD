@@ -589,6 +589,9 @@ mod tests {
                 ReportKind::PanelPlacement,
                 ReportKind::CableList,
                 ReportKind::PanelWiring,
+                ReportKind::Harness,
+                ReportKind::MarkTubes,
+                ReportKind::WireCut,
             ],
             cover: true,
         };

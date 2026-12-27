@@ -874,7 +874,10 @@
       "plc-io": "Rapport E/S automate",
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
-      "panel-wiring": "Panel wiring diagram"
+      "panel-wiring": "Panel wiring diagram",
+      "harness": "Tableau des faisceaux",
+      "mark-tubes": "Données des manchons de repérage",
+      "wire-cut": "Liste de coupe des fils"
     },
     "targetLabel": "Cible :",
     "targetProject": "Projet entier",
