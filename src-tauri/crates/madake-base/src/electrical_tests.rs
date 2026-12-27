@@ -307,6 +307,11 @@ fn several_parts_share_one_view() {
 
 /// 版37の図面 (属性で定格を持つ) を読み込む。
 fn old_file(entities: Vec<Entity>) -> crate::io::Loaded {
+    old_file_with(entities, |_| {})
+}
+
+/// `old_file`と同じ。編集では作れない古い内容を、書き出す前に`change`で作る。
+fn old_file_with(entities: Vec<Entity>, change: impl FnOnce(&mut Project)) -> crate::io::Loaded {
     let mut engine = Engine::new(Project::new("t"));
     let sheet_id = engine.project().sheets[0].id;
     for entity in entities {
@@ -314,6 +319,7 @@ fn old_file(entities: Vec<Entity>) -> crate::io::Loaded {
     }
     let mut project = engine.project().clone();
     project.format_version = ELECTRICAL_DATA_FORMAT - 1;
+    change(&mut project);
     let dir = std::env::temp_dir().join(format!("madake-elec-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("old.mdkproj");
@@ -367,7 +373,17 @@ fn the_conversion_list_separates_changes_from_values_to_check() {
 /// 誤って同じ参照記号を付けた2つの部品は別の機器のままで、それぞれの値を移します。
 #[test]
 fn migration_keeps_each_duplicate_value() {
-    let loaded = old_file(vec![symbol("lamp", "L1", "", &[("current_a", "1")]), symbol("lamp", "L1", "", &[("current_a", "2")])]);
+    // 重複した参照記号は、いまの版の編集では作れない
+    let lamps = vec![symbol("lamp", "L1", "", &[("current_a", "1")]), symbol("lamp", "L2", "", &[("current_a", "2")])];
+    let loaded = old_file_with(lamps, |project| {
+        project.devices.values_mut().for_each(|d| d.tag.product = "L1".into());
+        for e in project.sheets[0].entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                s.reference = "L1".into();
+            }
+        }
+    });
+    assert_eq!(loaded.project.devices.len(), 2);
     let mut values: Vec<_> = loaded.project.devices.values().filter_map(|d| d.electrical.get(&Field::RatedA)).collect();
     values.sort_by(|a, b| format!("{a:?}").cmp(&format!("{b:?}")));
     assert_eq!(values, vec![&number(1.0), &number(2.0)]);
