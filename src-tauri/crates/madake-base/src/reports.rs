@@ -96,6 +96,11 @@ pub(crate) fn fmt_num(v: f64) -> String {
     }
 }
 
+/// 部品表の「参照記号」欄。空の参照記号は書かない (数量には数える)。
+pub(crate) fn join_references(refs: &[String]) -> String {
+    refs.iter().map(String::as_str).filter(|r| !r.trim().is_empty()).collect::<Vec<_>>().join(", ")
+}
+
 /// 部品表の列見出し。
 ///
 /// 先頭の「アイテム番号」は**盤レイアウトのバルーンと同じ番号** (M4仕様 §8)。
@@ -470,7 +475,7 @@ fn base_bom_rows_with(
                     .map(|n| n.to_string())
                     .collect::<Vec<_>>()
                     .join(", "),
-                refs.join(", "),
+                join_references(&refs),
                 value,
                 names.get(&symbol_id).cloned().unwrap_or(symbol_id),
                 quantity.to_string(),
@@ -520,7 +525,7 @@ fn accessory_rows(project: &Project) -> Vec<Vec<String>> {
             refs.sort_by(|a, b| natural_cmp(a, b));
             vec![
                 String::new(),
-                refs.join(", "),
+                join_references(&refs),
                 part_no,
                 BOM_ACCESSORY_KIND.into(),
                 count.to_string(),
@@ -3003,5 +3008,30 @@ mod tests {
             ],
         );
         assert_eq!(ends(&project), vec![end("P24", "R1:2", REMARK_MULTI_ENDED)]);
+    }
+
+    /// Parts, terminal blocks and cables without a reference are counted in the BOM, but leave no gap or comma in the reference column.
+    /// 参照記号のない部品、端子台、ケーブルも部品表の数量に数えるが、参照記号の欄に空の項目やカンマは残さない。
+    #[test]
+    fn blank_references_are_counted_but_not_printed_in_the_bom() {
+        use crate::cable::test_support::run_cable;
+        let mut project = Project::new("t");
+        let sheet = &mut project.sheets[0];
+        for reference in ["", "2", " ", "1"] {
+            let name = |prefix: &str| if reference.trim().is_empty() { reference.to_string() } else { format!("{prefix}{reference}") };
+            let entities = [
+                sym(&name("R"), "SAMPLE-R"),
+                tb_with_accessories(&name("TB"), 2, "end:end_bracket:SAMPLE-EB"),
+                run_cable(&name("W"), 0.5, Vec::new()),
+            ];
+            for e in entities {
+                sheet.entities.insert(e.id(), e);
+            }
+        }
+        let rows = bom_rows(&project);
+        let row = |part: &str| rows.iter().find(|r| r[2] == part).unwrap_or_else(|| panic!("{part}: {rows:?}"));
+        assert_eq!([&row("SAMPLE-R")[1], &row("SAMPLE-R")[4]], ["R1, R2", "4"]);
+        assert_eq!([&row("SAMPLE-EB")[1], &row("SAMPLE-EB")[4]], ["TB1, TB2", "4"]);
+        assert_eq!([&row("CAB")[1], &row("CAB")[4]], ["W1, W2", "4"]);
     }
 }
