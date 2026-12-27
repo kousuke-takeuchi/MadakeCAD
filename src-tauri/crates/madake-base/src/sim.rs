@@ -490,7 +490,11 @@ pub(crate) fn alternating_coil(opts: &crate::spice::DeckOptions, s: &crate::mode
         Some(t) if t.to_ascii_lowercase().starts_with("ac") || t.contains("交流") => true,
         _ => {
             let written = opts.attr(s, "coil_v").filter(|t| !t.trim().is_empty());
-            written.map_or_else(|| crate::rating::is_alternating_coil_value(&s.value), crate::rating::is_alternating_coil)
+            // 数字だけの入力は交流か直流かを言っていないので、値の欄で判断する
+            match written {
+                Some(t) if t.trim().parse::<f64>().is_err() => crate::rating::is_alternating_coil(t),
+                _ => crate::rating::is_alternating_coil_value(&s.value),
+            }
         }
     }
 }
@@ -1321,6 +1325,28 @@ pub(crate) mod tests {
             sheet.entities.insert(e.id(), e);
         }
         sheet
+    }
+
+    /// A coil whose entered voltage is a bare number takes AC or DC from the value field.
+    /// コイルの入力電圧が数字だけのときは、交流か直流かを値の欄で判断します。
+    #[test]
+    fn a_bare_coil_voltage_takes_the_kind_from_the_value() {
+        let coil = |value: &str, coil_v: &str| SymbolInstance {
+            device: None,
+            function: None,
+            id: Uuid::new_v4(),
+            symbol_id: "relay_coil".into(),
+            at: Point::new(0.0, 0.0),
+            rotation: 0,
+            mirror: false,
+            reference: "K1".into(),
+            value: value.into(),
+            attrs: [("coil_v".to_string(), coil_v.to_string())].into(),
+        };
+        let opts = crate::spice::DeckOptions::default();
+        assert!(alternating_coil(&opts, &coil("AC200V", "200")));
+        assert!(!alternating_coil(&opts, &coil("AC200V", "DC24V")));
+        assert!(!alternating_coil(&opts, &coil("DC24V", "24")));
     }
 
     /// Simulation with an invalid ngspice binary fails with an explicit error (no silent fallback).

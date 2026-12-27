@@ -570,7 +570,11 @@ pub fn potentials(value: &Value) -> String {
     let mut out: Vec<String> = nets
         .iter()
         .map(|n| {
-            let kind = word(&n["kind"], &[("dc", "直流"), ("ac", "交流"), ("pe", "保護接地"), ("signal", "信号"), ("unknown", "不明")]);
+            let kind = if n["conflicted"].as_bool() == Some(true) {
+                "不一致".to_string()
+            } else {
+                word(&n["kind"], &[("dc", "直流"), ("ac", "交流"), ("pe", "保護接地"), ("signal", "信号"), ("unknown", "不明")])
+            };
             let pole = word(&n["pole"], &[("plus", "+"), ("minus", "−"), ("l", "L"), ("l1", "L1"), ("l2", "L2"), ("l3", "L3"), ("n", "N")]);
             let volts = n["nominal_v"].as_f64().map_or_else(|| "-".into(), |v| format!("{v} V"));
             let system = word(&n["system"], &[("dc", "直流"), ("ac1", "単相"), ("ac3", "三相")]);
@@ -1464,4 +1468,13 @@ mod tests {
         let out = verification(&report_of(diags, json!({"state": "solved"})));
         assert!(out.contains("✗ [elec.unreadable_value] x") && !out.contains("未評価"), "{out}");
     }
+
+    /// A net in conflict is shown as 不一致, not as 不明.
+    /// 食い違いのあるネットは、不明ではなく不一致と表示します。
+    #[test]
+    fn a_conflicted_net_reads_as_mismatch() {
+        let value = serde_json::json!({"nets": [{"name": "A", "kind": "unknown", "origin": "entered", "conflicted": true}], "conflicts": []});
+        assert!(potentials(&value).starts_with("A\t不一致\t"), "{}", potentials(&value));
+    }
+
 }

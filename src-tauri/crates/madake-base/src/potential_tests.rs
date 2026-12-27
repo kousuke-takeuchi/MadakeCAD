@@ -514,3 +514,29 @@ fn undo_and_redo_of_a_potential_are_exact() {
     engine.redo().unwrap();
     assert_eq!(text(&engine), after);
 }
+
+/// A single-phase source drawn between two phases takes the phase entered on its second terminal instead of N.
+/// 2つの相の間に描いた単相電源は、2番の端子をNとせず、そこに指定した相を使います。
+#[test]
+fn an_entered_phase_overrides_the_neutral_of_a_single_phase_source() {
+    let mut p = project(1);
+    part(&mut p, 0, "ac_source", "G1", "AC200V", &[], &[("1", "U"), ("2", "V")]);
+    define(&mut p, 0, "U", r#"{"kind":"ac","nominal_v":200.0,"pole":"l1"}"#);
+    define(&mut p, 0, "V", r#"{"kind":"ac","nominal_v":200.0,"pole":"l2"}"#);
+    let r = project_potentials(&p);
+    assert_eq!(net(&r, "V").pole, Some(Pole::L2));
+    assert!(r.conflicts.is_empty(), "{:?}", messages(&r));
+    assert!(!net(&r, "V").conflicted);
+}
+
+/// A net whose potentials disagree is marked as conflicted.
+/// 電位が食い違うネットには、不一致の印が付きます。
+#[test]
+fn a_conflicted_net_is_marked() {
+    let mut p = project(1);
+    part(&mut p, 0, "battery", "BT1", "DC24V", &[], &[("1", "A"), ("2", "B")]);
+    define(&mut p, 0, "A", r#"{"kind":"ac","nominal_v":100.0,"pole":"l"}"#);
+    let r = project_potentials(&p);
+    assert!(net(&r, "A").conflicted);
+    assert!(!net(&r, "B").conflicted);
+}
