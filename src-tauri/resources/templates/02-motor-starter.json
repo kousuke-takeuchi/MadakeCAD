@@ -178,7 +178,7 @@
           }
         ],
         "color": "blue",
-        "sq": 0.75,
+        "sq": 2,
         "length_m": null,
         "part_no": null,
         "net": null
@@ -201,7 +201,7 @@
           }
         ],
         "color": "blue",
-        "sq": 0.75,
+        "sq": 2,
         "length_m": null,
         "part_no": null,
         "net": null

@@ -414,6 +414,26 @@ mod tests {
         }
     }
 
+    /// The motor starter draws its 24 V bus (the feed from the battery and the rail labelled 24V) at 2 sq and every other blue wire, the 0 V rail and the control wires, at 0.75 sq.
+    /// モータ起動回路は、24V母線 (電池からの引き出しと24Vのラベルがある母線) を2sq、ほかの青の配線 (0Vの母線と制御の配線) を0.75sqで描く。
+    #[test]
+    fn the_motor_starter_supply_bus_is_two_square() {
+        let (mut engine, sheet_id) = engine();
+        apply_by_id(&mut engine, "motor_starter", sheet_id);
+        let sheet = engine.project().sheet(sheet_id).unwrap();
+        let mut bus = 0;
+        for wire in sheet.entities.values().filter_map(|e| match e {
+            Entity::Wire(w) if w.color == "blue" => Some(w),
+            _ => None,
+        }) {
+            let start = (wire.points[0].x, wire.points[0].y);
+            let supply = start == (67.5, 120.0) || start == (117.5, 70.0);
+            assert_eq!(wire.sq, if supply { 2.0 } else { 0.75 }, "{:?}", wire.points);
+            bus += usize::from(supply);
+        }
+        assert_eq!(bus, 2);
+    }
+
     /// The same template can be applied twice: the second copy gets fresh entity ids instead of colliding with the first.
     /// 同じテンプレートは2回適用できる(2回目は新しいidが振られ、1回目と衝突しない)。
     #[test]
