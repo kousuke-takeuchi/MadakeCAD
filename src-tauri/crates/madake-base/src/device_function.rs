@@ -483,6 +483,8 @@ pub fn verify_sheet_report_named(project: &Project, sheet: &Sheet) -> crate::ver
     if !sheet.is_panel() && !sheet.is_variant() {
         crate::ac_calc::apply_to_report(project, &mut report, Some(sheet.id));
         crate::protection::apply_to_report(project, &mut report, Some(sheet.id));
+    } else if sheet.is_variant() {
+        crate::protection::apply_to_sheet(sheet, &mut report);
     }
     name_terminals(project, &mut report.diagnostics);
     report

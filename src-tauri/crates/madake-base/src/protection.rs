@@ -5,19 +5,20 @@
 //! - 1つのネットでの直流と交流の混在、保護接地の有無
 //!
 //! 保護機器を取り除いてもつながったままの範囲を「区画」と呼ぶ。区画の上流の保護機器は、区画の境にあって、
-//! 反対側が電源の端子に届くもの。電源の端子につながる区画 (0V側、中性線側、最初の保護機器までの線) は、
-//! そこにつながる負荷に給電する保護機器で判定する。保護協調と動作特性曲線は判定しない。
+//! 反対側が電源の端子に届くもの。電源の戻り側 (0V側、中性線側) の区画は、そこにつながる負荷に給電する
+//! 保護機器で判定する。戻り側の極だけの保護機器では、電圧側の電線を適合としない。
+//! 保護協調と動作特性曲線は判定しない。
 //!
-//! 電源から保護機器までの線は、上流に保護機器がないので比較しない (計算の前提に書く)。図面に保護機器が
-//! 1つもないときは、電線ごとの指摘は出さず、比較していないことを計算の前提に書く。
+//! 比較できない電線 (電源から最初の保護機器まで、保護機器のない図面など) は、理由とシートごとに1件の
+//! 「判定していません」にまとめる。黙って通さない。
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ac_calc::{Topology, TopoEdge};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::electrical::{role_of, Field, RatingValue, Role};
 use crate::model::{Entity, Project, Sheet, SheetId, SymbolInstance};
-use crate::potential::PotentialKind;
+use crate::potential::{Pole, PotentialKind};
 use crate::rating::{ampacity, AMPACITY_SHORT};
 use crate::relay_xref::{relay_role, RelayRole};
 use crate::spice::DeckOptions;
@@ -31,10 +32,7 @@ pub const VOLTAGE_CLASS_MIXED: &str = "elec.voltage_class_mixed";
 pub const PE_MISSING: &str = "elec.pe_missing";
 
 /// 計算の前提に添える、保護の確認の範囲。
-const ASSUMPTION: &str = "保護の確認は定格どうしの比較です。保護協調 (選択性)、動作特性曲線、短絡電流の計算は判定していません。遮断容量は、電源に入力した短絡電流と比べます。電圧の区分は直流と交流の違いを比べ、電圧の高さによる区分は判定していません。電源と保護機器の間の電線は、上流に保護機器がないため比較していません。保護接地は、PEのピンがある部品の接続と、交流の電源がある図面に保護接地があるかを確認します。";
-
-/// 保護機器が1つもない図面の、計算の前提。
-const NO_GUARD_ASSUMPTION: &str = "保護機器がないため、電線の許容電流と保護機器の定格は比較していません。";
+const ASSUMPTION: &str = "保護の確認は定格どうしの比較です。保護協調 (選択性)、動作特性曲線、短絡電流の計算は判定していません。遮断容量は、電源に入力した短絡電流と比べます。電圧の区分は直流と交流の違いを比べ、電圧の高さによる区分は判定していません。保護接地は、PEのピンがある部品の接続と、交流の電源がある図面に保護接地があるかを確認します。";
 
 /// 判定の結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,17 +40,6 @@ pub(crate) enum Verdict {
     Pass,
     NotJudged,
     Excess,
-}
-
-/// 保護機器の下流の電線かケーブルの芯。
-#[derive(Debug, Clone)]
-pub(crate) struct ProtectedWire {
-    pub id: EntityId,
-    pub core: Option<String>,
-    pub sq: f64,
-    /// 低減係数を掛けた許容電流。表にない太さは None。
-    pub ampacity: Option<f64>,
-    pub verdict: Verdict,
 }
 
 /// 保護機器1つ。
@@ -65,8 +52,13 @@ pub(crate) struct Guard {
     pub breaking_ka: Option<f64>,
     /// つながる電源に入力した短絡電流の最大。
     pub short_circuit_ka: Option<f64>,
-    pub wires: Vec<ProtectedWire>,
-    pub verdict: Verdict,
+    /// 判定に使う電線と芯の本数。
+    pub wires: usize,
+    /// 一番細い電線の太さ (sq) と、低減係数を掛けた許容電流 (表にない太さは None)。
+    pub thinnest: Option<(f64, Option<f64>)>,
+    pub wire_verdict: Verdict,
+    /// 遮断容量の判定。None は対象外 (サーマルリレー)。
+    pub breaking_verdict: Option<Verdict>,
     /// 超過と、判定していない理由。
     pub notes: BTreeSet<String>,
 }
@@ -82,12 +74,60 @@ struct Finding {
 /// 「判定していません」は、理由とシートごとに1件にまとめる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Reason {
+    /// 図面に保護機器がない。
+    NoDevice,
+    /// 電源と最初の保護機器の間。
+    Lead,
     Unprotected,
+    /// PLCの出力など、部品を通して給電する。
+    ThroughPart,
+    /// 戻り側に、相手側の回路が分からないコネクタがつながる。
+    Connector,
+    NoLoad,
     NotFed,
     Unrated(usize),
     Merged(usize),
+    /// 並列に使う極。
+    Paralleled(usize),
     NoSize,
     NotInTable,
+}
+
+impl Reason {
+    /// 保護機器一覧に載せる理由。
+    fn note(self) -> &'static str {
+        match self {
+            Self::NoDevice | Self::Lead | Self::NotFed | Self::ThroughPart => "電源か負荷とのつながりをたどれない電線は判定していません",
+            Self::NoLoad => "負荷が見つからない戻り側の電線は判定していません",
+            Self::Unprotected => "保護機器を通らない回路と共用する電線は判定していません",
+            Self::Connector => "コネクタの相手側の回路と共用する電線は判定していません",
+            Self::Unrated(_) => "定格電流が未入力か読み取れない保護機器があるため、電線は判定していません",
+            Self::Merged(_) => "ほかの保護機器と電流が合流する電線は判定していません",
+            Self::Paralleled(_) => "極を並列に使う電線は判定していません",
+            Self::NoSize => "太さが未入力の電線は判定していません",
+            Self::NotInTable => "太さが許容電流の表の範囲外の電線は判定していません",
+        }
+    }
+}
+
+/// 遮断容量を判定していない理由。シートと理由ごとに1件にまとめる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum BreakingGap {
+    NoCapacity,
+    NoField,
+    NoShortCircuit,
+    SeveralSources,
+}
+
+impl BreakingGap {
+    fn note(self) -> &'static str {
+        match self {
+            Self::NoCapacity => "遮断容量が未入力か読み取れないため、短絡電流との比較は判定していません",
+            Self::NoField => "変圧器と電源装置の出力側は短絡電流を入力できないため、遮断容量は判定していません",
+            Self::NoShortCircuit => "電源の短絡電流が未入力か読み取れないため、遮断容量は判定していません",
+            Self::SeveralSources => "複数の電源の短絡電流の合計は計算しないため、遮断容量は判定していません",
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -98,6 +138,8 @@ pub(crate) struct Analysis {
     skipped: BTreeMap<Reason, BTreeSet<EntityId>>,
     /// 合流する保護機器の組。[`Reason::Merged`] の番号。
     merged: Vec<Vec<usize>>,
+    /// 遮断容量を判定していない保護機器。
+    breaking_gaps: BTreeMap<BreakingGap, Vec<usize>>,
     owner: BTreeMap<EntityId, SheetId>,
     /// 電源か保護機器がある。
     active: bool,
@@ -134,20 +176,33 @@ fn text(topology: &Topology, s: &SymbolInstance, key: &str, field: Field) -> Opt
     }
 }
 
-/// 電源の端子のピン番号。
-fn source_pins(def: &SymbolDef) -> Vec<String> {
-    let own = |numbers: &[&str]| numbers.iter().map(|n| n.to_string()).collect();
+/// 電源の端子のピン番号と、戻り側 (0V側、中性線側) の端子か。
+fn source_pins(def: &SymbolDef) -> Vec<(String, bool)> {
+    let own = |numbers: &[&str]| numbers.iter().enumerate().map(|(i, n)| (n.to_string(), i == 1)).collect();
     match def.id.as_str() {
-        "ac3_source" => own(&["L1", "L2", "L3", "N"]),
+        "ac3_source" => ["L1", "L2", "L3", "N"].iter().map(|n| (n.to_string(), *n == "N")).collect(),
         "ac_source" => own(&["1", "2"]),
         "transformer" | "rectifier_bridge" => own(&["3", "4"]),
-        "battery" => def.pins.iter().map(|p| p.number.clone()).collect(),
+        "battery" => own(&def.pins.iter().map(|p| p.number.as_str()).collect::<Vec<_>>()),
         _ => match &def.sim {
-            Some(sim) if sim.role == SimRole::Source => sim.pins.iter().take(2).cloned().collect(),
-            Some(sim) if sim.role == SimRole::Converter => sim.pins.iter().skip(2).cloned().collect(),
+            Some(sim) if sim.role == SimRole::Source => own(&sim.pins.iter().take(2).map(String::as_str).collect::<Vec<_>>()),
+            Some(sim) if sim.role == SimRole::Converter => own(&sim.pins.iter().skip(2).map(String::as_str).collect::<Vec<_>>()),
             _ => Vec::new(),
         },
     }
+}
+
+/// 電源の端子1つ。
+#[derive(Debug, Clone, Copy)]
+struct Feed {
+    node: usize,
+    /// 0V側か中性線側。
+    back: bool,
+}
+
+/// 相手側の回路が図面のつながりに入らないコネクタ。
+fn open_connector(id: &str) -> bool {
+    crate::mate::is_connector_instance(id) && id != "connector_contact"
 }
 
 fn symbols_of(topology: &Topology) -> impl Iterator<Item = &SymbolInstance> {
@@ -157,31 +212,62 @@ fn symbols_of(topology: &Topology) -> impl Iterator<Item = &SymbolInstance> {
     })
 }
 
-/// 区画の上流。
-enum Upstream {
-    /// 保護機器。`through_load` は、区画が電源の端子につながり、負荷を通して調べた。
-    Devices { ids: BTreeSet<usize>, through_load: bool },
-    Unprotected,
-    NotFed,
-    /// 電源から保護機器までの線。
-    Lead,
-    /// 電流の通り道ではない保護接地。
-    Earth,
+/// 区画の電線の限度。許容電流と比べる値と、判定できないときの理由。
+struct Limit {
+    /// 一覧で電線を数える保護機器。
+    devices: Vec<usize>,
+    /// この定格が許容電流を超えれば、超過といえる保護機器。
+    over: Option<(usize, f64)>,
+    /// 許容電流がこの値以上なら適合。
+    bound: Option<f64>,
+    /// どちらでもないときの理由。
+    reason: Reason,
 }
 
+impl Limit {
+    fn unjudged(reason: Reason) -> Self {
+        Self { devices: Vec::new(), over: None, bound: None, reason }
+    }
+}
+
+/// 負荷を通して見つけた、区画に電流を流す保護機器。
+#[derive(Default)]
+struct Feeders {
+    ids: BTreeSet<usize>,
+    /// 保護機器を通らずに電源につながる負荷がある。
+    unprotected: bool,
+    /// 相手側の分からないコネクタがある。
+    unknown: bool,
+}
+
+#[derive(Default)]
 struct Zones {
     of_node: Vec<usize>,
     supplied: Vec<bool>,
     earthed: Vec<bool>,
+    /// 相手側の分からないコネクタがつながる。
+    open: Vec<bool>,
     /// 保護機器をはさんで隣り合う区画と、その保護機器の番号。
     across: Vec<Vec<(usize, usize)>>,
     /// 負荷をはさんで隣り合う区画。
     loads: Vec<Vec<usize>>,
+    /// 保護機器を通ると、電源の電圧側の端子に届く。
+    live: Vec<bool>,
+    /// 保護機器を通ると、電源の戻り側の端子に届く。
+    back: Vec<bool>,
+    /// 電源の端子までに通る保護機器の数。
+    distance: Vec<usize>,
+    /// 同じ2つの区画の間で並列になる極の数 (保護機器ごと)。
+    poles: Vec<usize>,
 }
 
 impl Zones {
     /// `from` から `without` を通らずに、電源の端子のある区画へ届く。
     fn reaches_supply(&self, from: usize, without: usize) -> bool {
+        // 電源に近い側は、`without` を通らない近道がある
+        if self.distance[from] != usize::MAX && self.distance[from] <= self.distance[without] {
+            return true;
+        }
         let mut seen = BTreeSet::from([without, from]);
         let mut queue = vec![from];
         while let Some(z) = queue.pop() {
@@ -201,43 +287,101 @@ impl Zones {
         self.across[zone].iter().filter(|(far, _)| self.reaches_supply(*far, zone)).map(|&(_, device)| device).collect()
     }
 
-    fn resolve(&self, zone: usize) -> Upstream {
-        let direct = self.upstream(zone);
-        if !self.supplied[zone] && !direct.is_empty() {
-            return Upstream::Devices { ids: direct, through_load: false };
-        }
+    /// 区画につながる負荷に、電圧側から給電する保護機器。
+    fn feeders(&self, zone: usize) -> Feeders {
+        let mut found = Feeders { unknown: self.open[zone], ..Default::default() };
         let mut seen = BTreeSet::from([zone]);
-        let mut queue = VecDeque::from([zone]);
-        let mut ids = BTreeSet::new();
-        let mut unprotected = false;
-        while let Some(at) = queue.pop_front() {
+        let mut queue = vec![zone];
+        while let Some(at) = queue.pop() {
             for &next in &self.loads[at] {
                 if !seen.insert(next) {
                     continue;
                 }
-                let found = self.upstream(next);
-                if self.supplied[next] {
-                    unprotected = true;
-                } else if found.is_empty() {
-                    queue.push_back(next);
-                } else {
-                    ids.extend(found);
+                if self.live[next] {
+                    if self.supplied[next] {
+                        found.unprotected = true;
+                    } else {
+                        found.ids.extend(self.upstream(next));
+                    }
+                } else if !self.back[next] {
+                    // 電源に直接届かない区画 (直列の負荷の間、PLCの出力など)
+                    found.unknown |= self.open[next];
+                    queue.push(next);
                 }
             }
         }
-        if unprotected {
-            Upstream::Unprotected
-        } else if !ids.is_empty() {
-            Upstream::Devices { ids, through_load: true }
-        } else if self.supplied[zone] && self.loads[zone].is_empty() && !self.across[zone].is_empty() {
-            Upstream::Lead
-        } else if self.supplied[zone] {
-            Upstream::Unprotected
-        } else if self.earthed[zone] {
-            Upstream::Earth
+        found
+    }
+
+    /// 定格の合計。定格の分からない機器があれば None。
+    fn total(&self, ids: &BTreeSet<usize>, guards: &[Guard]) -> Option<f64> {
+        ids.iter().map(|&i| Some(guards[i].rating? * self.poles[i] as f64)).sum()
+    }
+
+    /// 保護機器 `ids` の電流が流れる電線の限度。
+    fn behind(&self, ids: &BTreeSet<usize>, over: bool, analysis: &mut Analysis) -> Limit {
+        let guards = &analysis.guards;
+        let bound = self.total(ids, guards);
+        let largest = ids.iter().filter_map(|&i| Some((i, guards[i].rating?))).max_by(|a, b| a.1.total_cmp(&b.1));
+        let reason = if let Some(&i) = ids.iter().find(|&&i| guards[i].rating.is_none()) {
+            Reason::Unrated(i)
+        } else if let (1, Some(&i)) = (ids.len(), ids.first()) {
+            Reason::Paralleled(i)
         } else {
-            Upstream::NotFed
+            let set: Vec<usize> = ids.iter().copied().collect();
+            Reason::Merged(analysis.merged.iter().position(|m| *m == set).unwrap_or_else(|| {
+                analysis.merged.push(set);
+                analysis.merged.len() - 1
+            }))
+        };
+        Limit { devices: ids.iter().copied().collect(), over: largest.filter(|_| over), bound, reason }
+    }
+
+    /// 区画の電線の限度。保護接地だけの区画は None。
+    fn limit(&self, zone: usize, analysis: &mut Analysis) -> Option<Limit> {
+        let connected = self.live[zone] || self.back[zone];
+        if self.earthed[zone] && !connected {
+            return None;
         }
+        if analysis.guards.is_empty() {
+            return Some(Limit::unjudged(Reason::NoDevice));
+        }
+        if self.supplied[zone] && self.loads[zone].is_empty() && !self.open[zone] && !self.across[zone].is_empty() {
+            return Some(Limit::unjudged(Reason::Lead));
+        }
+        if self.live[zone] {
+            if self.supplied[zone] {
+                return Some(Limit::unjudged(Reason::Unprotected));
+            }
+            return Some(self.behind(&self.upstream(zone), true, analysis));
+        }
+        let found = self.feeders(zone);
+        if !connected {
+            // 部品を通した電流は部品が制限することがあるので、超過とはしない
+            let judged = !found.unprotected && !found.unknown && !found.ids.is_empty();
+            let reason = if found.unprotected || !found.ids.is_empty() { Reason::ThroughPart } else { Reason::NotFed };
+            let bound = judged.then(|| self.total(&found.ids, &analysis.guards)).flatten();
+            return Some(Limit { bound, ..Limit::unjudged(reason) });
+        }
+        // 戻り側。戻り側の極がある保護機器は、合計の電流の限度になる
+        let own = if self.supplied[zone] { BTreeSet::new() } else { self.upstream(zone) };
+        let own_total = if own.is_empty() { None } else { self.total(&own, &analysis.guards) };
+        let every = |ids: &BTreeSet<usize>| ids.union(&own).copied().collect::<Vec<_>>();
+        let open = if found.unknown { Some(Reason::Connector) } else if found.unprotected { Some(Reason::Unprotected) } else { None };
+        if let Some(reason) = open {
+            if reason == Reason::Unprotected && !own.is_empty() {
+                let limit = self.behind(&own, true, analysis);
+                return Some(Limit { devices: every(&found.ids), ..limit });
+            }
+            return Some(Limit { devices: every(&found.ids), over: None, bound: own_total, reason });
+        }
+        if found.ids.is_empty() {
+            return Some(Limit { devices: every(&found.ids), over: None, bound: own_total, reason: Reason::NoLoad });
+        }
+        // 複数の保護機器の回路が共用する電線は、片方の定格だけでは超過といえない
+        let limit = self.behind(&found.ids, found.ids.len() == 1, analysis);
+        let bound = [limit.bound, own_total].into_iter().flatten().min_by(f64::total_cmp);
+        Some(Limit { devices: every(&found.ids), bound, ..limit })
     }
 }
 
@@ -251,7 +395,8 @@ pub(crate) fn analyze(project: &Project, whole: bool) -> Analysis {
     let defs = DefIndex::new(&topology.symbols);
     let opts = DeckOptions::default();
     let mut guard_of: BTreeMap<EntityId, usize> = BTreeMap::new();
-    let mut sources: BTreeMap<EntityId, Vec<usize>> = BTreeMap::new();
+    let mut sources: BTreeMap<EntityId, Vec<Feed>> = BTreeMap::new();
+    let mut open_nodes: Vec<usize> = Vec::new();
     let mut load_nodes: Vec<Vec<usize>> = Vec::new();
     let mut earth_nodes: Vec<usize> = Vec::new();
     for s in symbols_of(&topology) {
@@ -259,23 +404,41 @@ pub(crate) fn analyze(project: &Project, whole: bool) -> Analysis {
         let node = |no: &String| topology.pins.get(&(s.id, no.trim().to_string())).copied();
         if is_guard(&def) {
             guard_of.insert(s.id, analysis.guards.len());
+            let kind = text(&topology, s, "protective_kind", Field::ProtectiveKind);
             analysis.guards.push(Guard {
                 id: s.id,
                 reference: label(s).to_string(),
-                kind: text(&topology, s, "protective_kind", Field::ProtectiveKind),
+                // サーマルリレーは短絡電流を遮断する機器ではない
+                breaking_verdict: (kind.as_deref().map(str::trim) != Some("thermal")).then_some(Verdict::NotJudged),
+                kind,
                 rating: opts.fuse_rating(s).filter(|a| *a > 0.0),
                 breaking_ka: number(&topology, s.id, Field::BreakingKa),
                 short_circuit_ka: None,
-                wires: Vec::new(),
-                verdict: Verdict::Pass,
+                wires: 0,
+                thinnest: None,
+                wire_verdict: Verdict::NotJudged,
                 notes: BTreeSet::new(),
             });
         }
-        let supplies: Vec<usize> = source_pins(&def).iter().filter_map(node).collect();
+        let supplies: Vec<Feed> = source_pins(&def)
+            .iter()
+            .filter_map(|(no, back)| {
+                // 電圧側の2線から取る単相は、ネットに指定した相に従う
+                let net = topology.net_of.get(&(s.id, no.trim().to_string())).and_then(|&n| topology.potentials.nets.get(n));
+                let back = match net.and_then(|n| n.pole) {
+                    Some(Pole::L | Pole::L1 | Pole::L2 | Pole::L3) => false,
+                    Some(Pole::N) => true,
+                    _ => *back,
+                };
+                Some(Feed { node: node(no)?, back })
+            })
+            .collect();
         if !supplies.is_empty() {
             sources.insert(s.id, supplies);
         }
-        if !crate::mate::is_mate_half(&def.id) {
+        if open_connector(&def.id) {
+            open_nodes.extend(def.pins.iter().filter_map(|p| node(&p.number)));
+        } else {
             if let Some(numbers) = crate::ac_calc::sink_pins(&def) {
                 load_nodes.push(numbers.iter().filter_map(node).collect());
             }
@@ -287,11 +450,11 @@ pub(crate) fn analyze(project: &Project, whole: bool) -> Analysis {
     }
     analysis.active = !sources.is_empty() || !analysis.guards.is_empty();
 
-    let zones = zones(&topology, &guard_of, &sources, &load_nodes, &earth_nodes);
-    if !sources.is_empty() && !analysis.guards.is_empty() {
+    let zones = zones(&topology, &guard_of, &sources, &load_nodes, &earth_nodes, &open_nodes);
+    if analysis.active {
         judge_wires(&topology, &zones, &mut analysis);
     }
-    judge_breaking(&topology, &defs, &sources, &mut analysis);
+    judge_breaking(&topology, &defs, &zones, &sources, &mut analysis);
     judge_voltage_class(&topology, &defs, &mut analysis);
     judge_earth(&topology, &defs, whole, &mut analysis);
     analysis
@@ -300,9 +463,10 @@ pub(crate) fn analyze(project: &Project, whole: bool) -> Analysis {
 fn zones(
     topology: &Topology,
     guard_of: &BTreeMap<EntityId, usize>,
-    sources: &BTreeMap<EntityId, Vec<usize>>,
+    sources: &BTreeMap<EntityId, Vec<Feed>>,
     load_nodes: &[Vec<usize>],
     earth_nodes: &[usize],
+    open_nodes: &[usize],
 ) -> Zones {
     let guard = |e: &TopoEdge| e.device.and_then(|id| guard_of.get(&id).copied());
     let mut groups: crate::spice::Groups<usize> = crate::spice::Groups::new();
@@ -321,35 +485,70 @@ fn zones(
     let mut zones = Zones {
         supplied: vec![false; count],
         earthed: vec![false; count],
+        open: vec![false; count],
         across: vec![Vec::new(); count],
         loads: vec![Vec::new(); count],
+        poles: vec![1; guard_of.len()],
         of_node,
+        ..Default::default()
     };
-    for &node in sources.values().flatten() {
-        zones.supplied[zones.of_node[node]] = true;
-    }
     for &node in earth_nodes {
         zones.earthed[zones.of_node[node]] = true;
     }
+    for &node in open_nodes {
+        zones.open[zones.of_node[node]] = true;
+    }
+    let mut poles: BTreeMap<(usize, usize, usize), usize> = BTreeMap::new();
     for e in &topology.edges {
         let Some(device) = guard(e) else { continue };
         let (a, b) = (zones.of_node[e.a], zones.of_node[e.b]);
         if a != b {
             zones.across[a].push((b, device));
             zones.across[b].push((a, device));
+            let count = poles.entry((device, a.min(b), a.max(b))).or_default();
+            *count += 1;
+            zones.poles[device] = zones.poles[device].max(*count);
         }
     }
     for nodes in load_nodes {
-        for &a in nodes {
-            for &b in nodes {
-                let (a, b) = (zones.of_node[a], zones.of_node[b]);
-                if a != b {
-                    zones.loads[a].push(b);
+        let own: BTreeSet<usize> = nodes.iter().map(|&n| zones.of_node[n]).collect();
+        for &a in &own {
+            zones.loads[a].extend(own.iter().copied().filter(|&b| b != a));
+        }
+    }
+    for loads in &mut zones.loads {
+        loads.sort_unstable();
+        loads.dedup();
+    }
+    let feeds = |back: bool| -> Vec<usize> {
+        sources.values().flatten().filter(|f| f.back == back).map(|f| zones.of_node[f.node]).collect()
+    };
+    let (live, back) = (zones.distances(&feeds(false)), zones.distances(&feeds(true)));
+    zones.distance = live.iter().zip(&back).map(|(a, b)| *a.min(b)).collect();
+    zones.supplied = zones.distance.iter().map(|d| *d == 0).collect();
+    zones.live = live.iter().map(|d| *d != usize::MAX).collect();
+    zones.back = back.iter().map(|d| *d != usize::MAX).collect();
+    zones
+}
+
+impl Zones {
+    /// 区画 `from` から、保護機器をはさんで隣へ進んだ回数。届かなければ [`usize::MAX`]。
+    fn distances(&self, from: &[usize]) -> Vec<usize> {
+        let mut out = vec![usize::MAX; self.across.len()];
+        let mut queue: std::collections::VecDeque<usize> = from.iter().copied().collect();
+        for &z in from {
+            out[z] = 0;
+        }
+        while let Some(z) = queue.pop_front() {
+            for &(next, _) in &self.across[z] {
+                if out[next] == usize::MAX {
+                    out[next] = out[z] + 1;
+                    queue.push_back(next);
                 }
             }
         }
+        out
     }
-    zones
 }
 
 /// 掛け算の端数 (33×0.7 = 23.0999…) は、比較と表示に出さない。
@@ -357,193 +556,149 @@ fn rounded(amps: f64) -> f64 {
     (amps * 1e6).round() / 1e6
 }
 
-/// 電線・ケーブルの芯1本の、区間をまとめた判定。
-#[derive(Default)]
-struct Judged {
-    sq: f64,
-    cap: Option<f64>,
-    devices: BTreeSet<usize>,
-    /// 超過した保護機器。定格の一番大きいもの。
-    excess: Option<(usize, f64)>,
-    reasons: BTreeSet<Reason>,
-}
-
+/// 電線と芯を、区画ごとに判定する。1本の電線は1つの区画に入る (途中に保護機器をはさまない)。
 fn judge_wires(topology: &Topology, zones: &Zones, analysis: &mut Analysis) {
     let reduction = topology.sheet.electrical.reduction_factor;
-    let mut found: BTreeMap<(EntityId, Option<String>), Judged> = BTreeMap::new();
-    let mut upstream: BTreeMap<usize, Upstream> = BTreeMap::new();
+    let mut by_zone: BTreeMap<usize, BTreeMap<(EntityId, Option<&str>), f64>> = BTreeMap::new();
     for edge in &topology.edges {
         let Some((id, core, sq)) = &edge.conductor else { continue };
-        let zone = zones.of_node[edge.a];
-        let up = upstream.entry(zone).or_insert_with(|| zones.resolve(zone));
-        if matches!(up, Upstream::Earth | Upstream::Lead) {
-            continue;
-        }
-        let wire = found.entry((*id, core.clone())).or_default();
-        wire.sq = *sq;
-        wire.cap = ampacity(*sq).map(|a| rounded(a * reduction));
-        let (ids, through_load) = match up {
-            Upstream::Unprotected => {
-                wire.reasons.insert(Reason::Unprotected);
-                continue;
-            }
-            Upstream::NotFed => {
-                wire.reasons.insert(Reason::NotFed);
-                continue;
-            }
-            Upstream::Devices { ids, through_load } => (ids, *through_load),
-            Upstream::Earth | Upstream::Lead => continue,
-        };
-        wire.devices.extend(ids.iter().copied());
-        if *sq <= 0.0 {
-            wire.reasons.insert(Reason::NoSize);
-            continue;
-        }
-        let Some(cap) = wire.cap else {
-            wire.reasons.insert(Reason::NotInTable);
-            continue;
-        };
-        let ratings: Vec<(usize, Option<f64>)> = ids.iter().map(|&i| (i, analysis.guards[i].rating)).collect();
-        // 負荷を通して複数の保護機器が見つかる電線は、どの電流が流れるかが分からないので超過としない
-        let over = ratings
-            .iter()
-            .filter(|_| !through_load || ratings.len() == 1)
-            .filter_map(|&(i, r)| r.filter(|r| *r > cap + 1e-9).map(|r| (i, r)))
-            .max_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some(over) = over {
-            if wire.excess.is_none_or(|(_, r)| over.1 > r) {
-                wire.excess = Some(over);
-            }
-        } else if let Some(&(i, _)) = ratings.iter().find(|(_, r)| r.is_none()) {
-            wire.reasons.insert(Reason::Unrated(i));
-        } else if ratings.iter().filter_map(|(_, r)| *r).sum::<f64>() > cap + 1e-9 && ratings.len() > 1 {
-            let set: Vec<usize> = ids.iter().copied().collect();
-            let at = analysis.merged.iter().position(|m| *m == set).unwrap_or_else(|| {
-                analysis.merged.push(set);
-                analysis.merged.len() - 1
-            });
-            wire.reasons.insert(Reason::Merged(at));
-        }
+        by_zone.entry(zones.of_node[edge.a]).or_default().insert((*id, core.as_deref()), *sq);
     }
-    for ((id, core), wire) in found {
-        let verdict = if wire.excess.is_some() {
-            Verdict::Excess
-        } else if wire.reasons.is_empty() {
-            Verdict::Pass
-        } else {
-            Verdict::NotJudged
-        };
-        for &reason in wire.reasons.iter().filter(|_| wire.excess.is_none()) {
+    for (zone, wires) in by_zone {
+        let Some(limit) = zones.limit(zone, analysis) else { continue };
+        let rated = limit.over.is_some() || limit.bound.is_some();
+        let mut reasons: BTreeSet<Reason> = BTreeSet::new();
+        let mut thinnest: Option<(f64, Option<f64>)> = None;
+        for (&(id, core), &sq) in &wires {
+            let cap = ampacity(sq).map(|a| rounded(a * reduction));
+            if sq > 0.0 && thinnest.is_none_or(|(least, _)| sq < least) {
+                thinnest = Some((sq, cap));
+            }
+            let reason = match cap {
+                _ if rated && sq <= 0.0 => Reason::NoSize,
+                None if rated => Reason::NotInTable,
+                Some(cap) if limit.bound.is_some_and(|b| b <= cap + 1e-9) => continue,
+                Some(cap) if limit.over.is_some_and(|(_, r)| r > cap + 1e-9) => {
+                    let (i, rating) = limit.over.expect("上で確かめた");
+                    exceeds(topology, analysis, i, rating, (id, core, sq), cap);
+                    continue;
+                }
+                _ => limit.reason,
+            };
+            reasons.insert(reason);
             analysis.skipped.entry(reason).or_default().insert(id);
         }
-        for &i in &wire.devices {
+        for &i in &limit.devices {
             let guard = &mut analysis.guards[i];
-            guard.wires.push(ProtectedWire { id, core: core.clone(), sq: wire.sq, ampacity: wire.cap, verdict });
-        }
-        if let (Some((i, rating)), Some(cap)) = (wire.excess, wire.cap) {
-            let name = match (&core, topology.sheet.entities.get(&id)) {
-                (Some(core), Some(Entity::Cable(c))) => format!("ケーブル {} の芯 {core} ({}sq)", c.reference, wire.sq),
-                _ => format!("電線 {}sq", wire.sq),
-            };
-            let guard = &mut analysis.guards[i];
-            let message = format!(
-                "{} の定格電流 {rating}A が、{name}の許容電流 {cap}A を超えています ({AMPACITY_SHORT})",
-                guard.reference
-            );
-            guard.verdict = Verdict::Excess;
-            guard.notes.insert(format!("定格電流が{name}の許容電流 {cap}A を超えています"));
-            analysis.findings.push(Finding { severity: Severity::Warning, code: EXCEEDS_WIRE, message, entity_ids: vec![id, guard.id] });
-        }
-    }
-    let reasons: Vec<Reason> = analysis.skipped.keys().copied().collect();
-    for reason in reasons {
-        let (devices, note) = match reason {
-            Reason::Unrated(i) => (vec![i], "定格電流が未入力か読み取れないため、下流の電線は判定していません"),
-            Reason::Merged(at) => (analysis.merged[at].clone(), "ほかの保護機器と電流が合流する電線は判定していません"),
-            _ => continue,
-        };
-        for i in devices {
-            let guard = &mut analysis.guards[i];
-            guard.verdict = guard.verdict.max(Verdict::NotJudged);
-            guard.notes.insert(note.to_string());
-        }
-    }
-    for guard in &mut analysis.guards {
-        if guard.wires.iter().any(|w| w.verdict == Verdict::NotJudged) {
-            guard.verdict = guard.verdict.max(Verdict::NotJudged);
+            // 最初の電線で「未判定」から始める
+            if guard.wires == 0 && guard.wire_verdict == Verdict::NotJudged {
+                guard.wire_verdict = Verdict::Pass;
+            }
+            guard.wires += wires.len();
+            if let Some(found) = thinnest.filter(|t| guard.thinnest.is_none_or(|own| t.0 < own.0)) {
+                guard.thinnest = Some(found);
+            }
+            if !reasons.is_empty() {
+                guard.wire_verdict = guard.wire_verdict.max(Verdict::NotJudged);
+                guard.notes.extend(reasons.iter().map(|r| r.note().to_string()));
+            }
         }
     }
 }
 
-/// 判定していない指摘を1件足す。
-fn skip(analysis: &mut Analysis, guard: usize, note: &str) {
-    let g = &mut analysis.guards[guard];
-    g.verdict = g.verdict.max(Verdict::NotJudged);
-    g.notes.insert(note.to_string());
-    let message = format!("{}: {note}", g.reference);
-    analysis.findings.push(Finding { severity: Severity::Info, code: NOT_JUDGED, message, entity_ids: vec![g.id] });
+/// 許容電流より定格の大きい保護機器の指摘。
+fn exceeds(topology: &Topology, analysis: &mut Analysis, device: usize, rating: f64, wire: (EntityId, Option<&str>, f64), cap: f64) {
+    let (id, core, sq) = wire;
+    let name = match (core, topology.sheet.entities.get(&id)) {
+        (Some(core), Some(Entity::Cable(c))) => format!("ケーブル {} の芯 {core} ({sq}sq)", c.reference),
+        _ => format!("電線 {sq}sq"),
+    };
+    let guard = &mut analysis.guards[device];
+    let message = format!("{} の定格電流 {rating}A が、{name}の許容電流 {cap}A を超えています ({AMPACITY_SHORT})", guard.reference);
+    guard.wire_verdict = Verdict::Excess;
+    guard.notes.insert(format!("定格電流が{name}の許容電流 {cap}A を超えています"));
+    analysis.findings.push(Finding { severity: Severity::Warning, code: EXCEEDS_WIRE, message, entity_ids: vec![id, guard.id] });
 }
 
 fn judge_breaking(
     topology: &Topology,
     defs: &DefIndex,
-    sources: &BTreeMap<EntityId, Vec<usize>>,
+    zones: &Zones,
+    sources: &BTreeMap<EntityId, Vec<Feed>>,
     analysis: &mut Analysis,
 ) {
-    let mut adjacent: Vec<Vec<usize>> = vec![Vec::new(); topology.nodes];
-    for (i, e) in topology.edges.iter().enumerate() {
-        adjacent[e.a].push(i);
-        adjacent[e.b].push(i);
-    }
     let by_id: BTreeMap<EntityId, &SymbolInstance> = symbols_of(topology).map(|s| (s.id, s)).collect();
+    // 区画ごとの、電源とその端子が戻り側か
+    let mut feeds: BTreeMap<usize, Vec<(EntityId, bool)>> = BTreeMap::new();
+    for (&id, terminals) in sources {
+        for f in terminals {
+            feeds.entry(zones.of_node[f.node]).or_default().push((id, f.back));
+        }
+    }
+    let mut own: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); analysis.guards.len()];
+    for (zone, next) in zones.across.iter().enumerate() {
+        for &(_, device) in next {
+            own[device].insert(zone);
+        }
+    }
+    let mut visited = vec![usize::MAX; zones.across.len()];
     for i in 0..analysis.guards.len() {
+        if analysis.guards[i].breaking_verdict.is_none() {
+            continue;
+        }
         let id = analysis.guards[i].id;
-        // この機器を通らずに届く節点
-        let mut seen: BTreeSet<usize> = topology.pins.iter().filter(|((part, _), _)| *part == id).map(|(_, &n)| n).collect();
-        let mut queue: Vec<usize> = seen.iter().copied().collect();
-        while let Some(n) = queue.pop() {
-            for &e in &adjacent[n] {
-                let edge = &topology.edges[e];
-                let next = if edge.a == n { edge.b } else { edge.a };
-                if edge.device != Some(id) && seen.insert(next) {
+        // この機器を通らずに届く電源。0V側と中性線側は電源どうしで共用するので、電圧側で届く電源を先に採る
+        let (mut live, mut back) = (BTreeSet::new(), BTreeSet::new());
+        let mut queue: Vec<usize> = own[i].iter().copied().collect();
+        for &z in &queue {
+            visited[z] = i;
+        }
+        while let Some(z) = queue.pop() {
+            for &(source, returns) in feeds.get(&z).into_iter().flatten() {
+                if returns { back.insert(source) } else { live.insert(source) };
+            }
+            for &(next, device) in &zones.across[z] {
+                if device != i && visited[next] != i {
+                    visited[next] = i;
                     queue.push(next);
                 }
             }
         }
-        let feeding: Vec<&SymbolInstance> = sources
-            .iter()
-            .filter(|(source, nodes)| **source != id && nodes.iter().any(|n| seen.contains(n)))
-            .map(|(source, _)| by_id[source])
-            .collect();
+        let feeding = if live.is_empty() { back } else { live };
         let values: Vec<(&SymbolInstance, Option<f64>)> =
-            feeding.iter().map(|s| (*s, number(topology, s.id, Field::ShortCircuitKa))).collect();
+            feeding.iter().map(|s| (by_id[s], number(topology, *s, Field::ShortCircuitKa))).collect();
         let largest = values.iter().filter_map(|(s, v)| v.map(|v| (*s, v))).max_by(|a, b| a.1.total_cmp(&b.1));
         analysis.guards[i].short_circuit_ka = largest.map(|(_, v)| v);
-        if values.is_empty() {
-            continue;
-        }
         let Some(breaking) = analysis.guards[i].breaking_ka else {
-            if largest.is_some() {
-                skip(analysis, i, "遮断容量が未入力のため、短絡電流との比較は判定していません");
+            let written = text(topology, by_id[&id], "breaking_ka", Field::BreakingKa).is_some();
+            if largest.is_some() || written {
+                analysis.breaking_gaps.entry(BreakingGap::NoCapacity).or_default().push(i);
             }
             continue;
         };
+        if values.is_empty() {
+            continue;
+        }
         if let Some((source, short)) = largest.filter(|(_, short)| *short > breaking) {
             let guard = &mut analysis.guards[i];
             let message = format!("{}: 遮断容量 {breaking}kA が、電源 {} の短絡電流 {short}kA より小さい値です", guard.reference, label(source));
-            guard.verdict = Verdict::Excess;
+            guard.breaking_verdict = Some(Verdict::Excess);
             guard.notes.insert("遮断容量が電源の短絡電流より小さい値です".into());
             analysis.findings.push(Finding { severity: Severity::Error, code: BREAKING_CAPACITY, message, entity_ids: vec![id, source.id] });
             continue;
         }
         let without_field = |s: &SymbolInstance| defs.get(s).is_some_and(|d| role_of(&d) != Some(Role::Source));
-        if values.iter().any(|(s, v)| v.is_none() && without_field(s)) {
-            skip(analysis, i, "変圧器と電源装置の出力側は短絡電流を入力できないため、遮断容量は判定していません");
+        let gap = if values.iter().any(|(s, v)| v.is_none() && without_field(s)) {
+            BreakingGap::NoField
         } else if values.iter().any(|(_, v)| v.is_none()) {
-            skip(analysis, i, "電源の短絡電流が未入力のため、遮断容量は判定していません");
+            BreakingGap::NoShortCircuit
         } else if values.len() > 1 {
-            skip(analysis, i, "複数の電源の短絡電流の合計は計算しないため、遮断容量は判定していません");
-        }
+            BreakingGap::SeveralSources
+        } else {
+            analysis.guards[i].breaking_verdict = Some(Verdict::Pass);
+            continue;
+        };
+        analysis.breaking_gaps.entry(gap).or_default().push(i);
     }
 }
 
@@ -663,7 +818,7 @@ fn judge_earth(topology: &Topology, defs: &DefIndex, whole: bool, analysis: &mut
             }
             let mated = |n: usize| {
                 nets[n].iter().any(|(id, _)| {
-                    matches!(topology.sheet.entities.get(id), Some(Entity::Symbol(c)) if crate::mate::is_mate_half(&c.symbol_id))
+                    matches!(topology.sheet.entities.get(id), Some(Entity::Symbol(c)) if open_connector(&c.symbol_id))
                 })
             };
             let name = label(s);
@@ -683,21 +838,45 @@ fn judge_earth(topology: &Topology, defs: &DefIndex, whole: bool, analysis: &mut
         on_earth(topology, i, pins) && (pins.len() > 1 || !topology.potentials.nets[i].labels.is_empty())
     });
     if let Some(s) = supply.filter(|_| whole && !present) {
-        let message = format!("交流の電源 {} がありますが、図面に保護接地がありません", label(s));
+        let message = format!("交流の電源 {} がありますが、図面に保護接地がありません。保護接地が必要か確認してください", label(s));
         analysis.findings.push(Finding { severity: Severity::Warning, code: PE_MISSING, message, entity_ids: vec![s.id] });
     }
 }
 
 impl Analysis {
+    /// 保護機器一覧に載せる、遮断容量を判定していない理由。
+    pub(crate) fn breaking_note(&self, guard: usize) -> &'static str {
+        self.breaking_gaps
+            .iter()
+            .find(|(_, guards)| guards.binary_search(&guard).is_ok())
+            .map_or("遮断容量と短絡電流が未入力です", |(gap, _)| gap.note())
+    }
+
     fn skipped_message(&self, reason: Reason, count: usize) -> String {
-        let refs = |ids: &[usize]| ids.iter().map(|&i| self.guards[i].reference.as_str()).collect::<Vec<_>>().join(", ");
         match reason {
+            Reason::NoDevice => format!("保護機器がないため、電線 {count}本は、許容電流と保護機器の定格との比較を判定していません"),
+            Reason::Lead => format!("電源と最初の保護機器の間の電線 {count}本は、上流に保護機器がないため、保護機器の定格との比較を判定していません"),
             Reason::Unprotected => format!("保護機器を通らずに電源の端子につながる電線 {count}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません)"),
+            Reason::ThroughPart => format!("部品を通して電源につながる電線 {count}本 (PLCの出力など) は、保護機器の定格との比較を判定していません"),
+            Reason::Connector => format!("コネクタの相手側の回路の電流が流れる可能性がある戻り側の電線 {count}本は、保護機器の定格との比較を判定していません"),
+            Reason::NoLoad => format!("負荷が見つからない戻り側の電線 {count}本は、保護機器の定格との比較を判定していません"),
             Reason::NotFed => format!("電源とのつながりをたどれない電線 {count}本は、保護機器の定格との比較を判定していません (コネクタの相手側から給電する回路を含みます)"),
-            Reason::Unrated(i) => format!("{} の定格電流が未入力か読み取れないため、下流の電線 {count}本は定格との比較を判定していません", self.guards[i].reference),
-            Reason::Merged(at) => format!("{} の電流が合流する電線 {count}本は、定格の合計が許容電流を超えるため、判定していません", refs(&self.merged[at])),
+            Reason::Unrated(i) => format!("{} の定格電流が未入力か読み取れないため、電線 {count}本は定格との比較を判定していません", self.guards[i].reference),
+            Reason::Merged(at) => format!("{} の電流が合流する電線 {count}本は、定格の合計が許容電流を超えるため、判定していません", self.names(&self.merged[at])),
+            Reason::Paralleled(i) => format!("{} の極を並列に使う電線 {count}本は、定格の合計が許容電流を超えるため、判定していません", self.guards[i].reference),
             Reason::NoSize => format!("太さ (sq) が未入力の電線 {count}本は、保護機器の定格との比較を判定していません"),
             Reason::NotInTable => format!("太さが許容電流の表の範囲外の電線 {count}本は、保護機器の定格との比較を判定していません"),
+        }
+    }
+
+    /// 保護機器の参照記号。多いときは先頭だけを書く (指摘は全部の部品を示す)。
+    fn names(&self, ids: &[usize]) -> String {
+        const SHOWN: usize = 5;
+        let shown = ids.iter().take(SHOWN).map(|&i| self.guards[i].reference.as_str()).collect::<Vec<_>>().join(", ");
+        if ids.len() > SHOWN {
+            format!("{shown} ほか{}台", ids.len() - SHOWN)
+        } else {
+            shown
         }
     }
 
@@ -706,9 +885,6 @@ impl Analysis {
             return;
         }
         assumptions.push(ASSUMPTION.to_string());
-        if self.guards.is_empty() {
-            assumptions.push(NO_GUARD_ASSUMPTION.to_string());
-        }
     }
 
     /// 指摘をシートごとに作る。`others` はほかの検査の指摘で、同じことを2回知らせないために使う。
@@ -725,6 +901,19 @@ impl Analysis {
         for f in &self.findings {
             let Some(&sheet_id) = f.entity_ids.iter().find_map(|id| self.owner.get(id)) else { continue };
             out.push(Diagnostic { severity: f.severity, code: f.code.into(), message: f.message.clone(), sheet_id, entity_ids: f.entity_ids.clone() });
+        }
+        for (&gap, guards) in &self.breaking_gaps {
+            let mut sheets: BTreeMap<SheetId, Vec<usize>> = BTreeMap::new();
+            for &i in guards {
+                if let Some(&sheet) = self.owner.get(&self.guards[i].id) {
+                    sheets.entry(sheet).or_default().push(i);
+                }
+            }
+            for (sheet_id, found) in sheets {
+                let message = format!("{}: {}", self.names(&found), gap.note());
+                let entity_ids = found.iter().map(|&i| self.guards[i].id).collect();
+                out.push(Diagnostic { severity: Severity::Info, code: NOT_JUDGED.into(), message, sheet_id, entity_ids });
+            }
         }
         for (&reason, wires) in &self.skipped {
             if matches!(reason, Reason::Unrated(i) if told.contains(&self.guards[i].id)) {

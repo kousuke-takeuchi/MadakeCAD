@@ -1578,7 +1578,7 @@ fn voltage_drop_finding(
 
 /// 回路計算で、負荷に電流が流れたとみなす割合 (属性 current_a に対する比)。
 /// 開いた経路でも漏れ抵抗や、電流が未入力の負荷 (1 MΩ) を通ってわずかに流れるため、0 とは比べない。
-const ENERGIZED_RATIO: f64 = 0.01;
+pub(crate) const ENERGIZED_RATIO: f64 = 0.01;
 
 /// 負荷の両端が、同じ電源の + 側と − 側につながる組 (電源、負荷の + 側と − 側の節点、電源の電圧)。
 fn load_supply<'a>(
@@ -1616,7 +1616,7 @@ impl DcLoad {
 }
 
 /// プロジェクトの直流の負荷の計算値。検証と同じく、回路図シートを1枚にまとめ、接点を閉じた状態で計算する。
-pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -> BTreeMap<EntityId, DcLoad> {
+pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -> Result<BTreeMap<EntityId, DcLoad>, String> {
     let project = &*crate::connection_data::with_connection_lengths(project);
     let resolved: Vec<std::borrow::Cow<Sheet>> = project
         .real_sheets()
@@ -1624,7 +1624,7 @@ pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -
         .map(|s| crate::electrical::resolved_sheet(project, s))
         .collect();
     let mut out: BTreeMap<EntityId, DcLoad> = BTreeMap::new();
-    let Some(first) = resolved.first() else { return out };
+    let Some(first) = resolved.first() else { return Ok(out) };
     let parts: Vec<(&Sheet, Vec<SymbolDef>)> = resolved.iter().map(|s| (&**s, crate::symbol::sheet_symbol_defs(s))).collect();
     let (mut sheet, symbols, _) = crate::project_sim::merged_sheet(parts.iter().map(|(s, d)| (*s, d.as_slice())));
     sheet.electrical = first.electrical.clone();
@@ -1643,6 +1643,10 @@ pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -
     for changeover in sides {
         for open in &plan_contacts(&sheet, &symbols, changeover, &left_out).open_sets {
             let solve = simulate(all_closed_deck(&sheet, &symbols, changeover, open, &left_out), Some(exe));
+            // 計算できない接点の状態があれば、ほかの状態の値だけで「適合」としない
+            if let SolveStatus::Failed { reason, .. } = &solve.status {
+                return Err(reason.clone());
+            }
             let Some(sim) = &solve.result else { continue };
             let component = sim.deck.conductor_groups();
             let same = |a: &str, b: &str| a == b || component.get(a).is_some_and(|c| component.get(b) == Some(c));
@@ -1686,7 +1690,7 @@ pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// 回路計算の解から、電源から負荷まで (往復) の電圧降下を負荷ごとに判定する。
@@ -3160,7 +3164,16 @@ mod tests {
             .iter()
             .filter(|d| d.code.starts_with("elec.") && d.code != "elec.approximate_mode" && d.code != "elec.assumptions")
             .collect();
+        // 上流に保護機器のない電線は、問題ではなく「判定していません」として示す (protection_tests)
+        let (uncompared, elec): (Vec<&Diagnostic>, Vec<_>) = elec.into_iter().partition(|d| uncompared_wires(d));
+        assert!(uncompared.iter().all(|d| d.severity == Severity::Info), "{uncompared:?}");
         assert!(elec.is_empty(), "{elec:?}");
+    }
+
+    /// 電線を保護機器の定格と比べていないことの「判定していません」。
+    fn uncompared_wires(d: &Diagnostic) -> bool {
+        d.code == "elec.not_judged" && d.message.ends_with("は、上流に保護機器がないため、保護機器の定格との比較を判定していません")
+            || d.code == "elec.not_judged" && d.message.starts_with("保護機器を通らずに電源の端子につながる電線")
     }
 
     /// A load cut off from the power source (broken wire or open path) is reported as unreachable.
@@ -4348,7 +4361,8 @@ mod tests {
             assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Deck, .. }), "{:?}", r.solve);
             assert_eq!(with_code(&r, "elec.solve_failed").len(), 1);
             assert!(with_code(&r, "elec.voltage_drop").is_empty(), "{:?}", r.diagnostics);
-            let skipped = with_code(&r, "elec.not_judged");
+            let mut skipped = with_code(&r, "elec.not_judged");
+            skipped.retain(|d| !uncompared_wires(d));
             assert_eq!(skipped.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(skipped[0].message, "L1: 電源の電圧を読み取れないため、電圧降下は判定していません");
         }
@@ -6457,7 +6471,8 @@ mod tests {
     #[test]
     fn a_fuse_without_a_rating_is_not_judged() {
         for r in both_paths(&series_circuit(Some("1"), "", 0.75, None, false)) {
-            let found = with_code(&r, "elec.not_judged");
+            let mut found = with_code(&r, "elec.not_judged");
+            found.retain(|d| !uncompared_wires(d));
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(
                 (found[0].severity, found[0].message.as_str()),

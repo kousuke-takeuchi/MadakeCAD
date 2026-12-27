@@ -71,6 +71,10 @@ fn battery(p: &mut Project, attrs: &[(&str, &str)]) -> EntityId {
     place(p, 0, "battery", "G1", "DC24V", attrs, &[("1", "P", 2.0), ("2", "M", 2.0)]).0
 }
 
+fn battery_on(p: &mut Project, sheet: usize) {
+    place(p, sheet, "battery", "G1", "DC24V", &[], &[("1", "P", 2.0), ("2", "M", 2.0)]);
+}
+
 fn fuse(p: &mut Project, reference: &str, value: &str, nets: (&str, &str), sq: f64) -> (EntityId, Vec<EntityId>) {
     place(p, 0, "fuse", reference, value, &[], &[("1", nets.0, sq), ("2", nets.1, sq)])
 }
@@ -175,30 +179,157 @@ fn wires_without_a_protective_device_are_not_judged() {
     assert!(load.iter().all(|w| names(&skipped, *w)));
 }
 
-/// The lead between the source and the first device has nothing upstream, and the assumptions say it is not compared.
-/// 電源と最初の保護機器の間の電線は上流に保護機器がないので比較せず、そのことを計算の前提に書く。
+/// The lead between the source and the first device has nothing upstream, so it is reported as not judged, in one entry.
+/// 電源と最初の保護機器の間の電線は上流に保護機器がないので、1件の「判定していません」にまとめて知らせる。
 #[test]
 fn the_lead_from_the_source_to_the_first_device_is_not_judged() {
     let mut p = project();
     battery(&mut p, &[]);
     let (_, f) = fuse(&mut p, "F1", "10A", ("P", "Q"), 0.75);
-    lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 0.75);
-    let report = verify_project_report(&p);
+    let (_, load) = lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 0.75);
     assert!(exceeds(&p).is_empty());
-    assert!(report.diagnostics.iter().all(|d| d.code != "elec.not_judged" || !d.entity_ids.contains(&f[0])), "{:?}", report.diagnostics);
-    assert!(report.assumptions.iter().any(|a| a.contains("電源と保護機器の間の電線")), "{:?}", report.assumptions);
+    let skipped = unjudged(&p, "電源と最初の保護機器の間の電線 2本");
+    assert!(skipped.len() == 1 && names(&skipped, f[0]), "{skipped:?}");
+    assert!(load.iter().chain([&f[1]]).all(|w| !names(&found(&p, "elec.not_judged"), *w)));
 }
 
-/// A drawing without any protective device says in the assumptions that wires were not compared with ratings.
-/// 保護機器が1つもない図面では、電線と定格を比較していないことを計算の前提に書く。
+/// A drawing without any protective device says in one entry per sheet that no wire was compared with a rating.
+/// 保護機器が1つもない図面では、どの電線も定格と比較していないことを、シートごとに1件の「判定していません」で知らせる。
 #[test]
 fn a_drawing_without_protective_devices_says_nothing_was_compared() {
     let mut p = project();
     battery(&mut p, &[]);
-    lamp(&mut p, "PL1", "0.1A", ("P", "M"), 0.5);
-    let report = verify_project_report(&p);
+    let (_, load) = lamp(&mut p, "PL1", "0.1A", ("P", "M"), 0.5);
     assert!(exceeds(&p).is_empty() && unjudged(&p, NO_DEVICE).is_empty());
-    assert!(report.assumptions.iter().any(|a| a.starts_with("保護機器がないため")), "{:?}", report.assumptions);
+    let skipped = unjudged(&p, "保護機器がないため、電線 4本");
+    assert!(skipped.len() == 1 && skipped[0].severity == Severity::Info && load.iter().all(|w| names(&skipped, *w)), "{skipped:?}");
+}
+
+/// A three-phase motor with a breaker in only two phases has an unprotected third phase, which is never passed.
+/// 三相のうち2相だけに遮断器がある場合、残りの1相の電線は適合とせず「判定していません」と知らせる。
+#[test]
+fn a_phase_without_a_breaker_is_not_passed() {
+    let mut p = project();
+    place(&mut p, 0, "ac3_source", "G1", "AC200V", &[], &[("L1", "R", 2.0), ("L2", "S", 2.0), ("L3", "T", 2.0)]);
+    place(&mut p, 0, "breaker_2p", "CB1", "5A", &[], &[("1", "R", 2.0), ("2", "U", 2.0), ("3", "S", 2.0), ("4", "V", 2.0)]);
+    let (_, load) = place(&mut p, 0, "motor_3ph", "M1", "", &[], &[("U", "U", 2.0), ("V", "V", 2.0), ("W", "T", 2.0)]);
+    let skipped = unjudged(&p, NO_DEVICE);
+    assert!(names(&skipped, load[2]) && !names(&skipped, load[0]), "{skipped:?}");
+}
+
+/// A fuse only in the 0 V side does not make the wire on the supply side count as protected.
+/// 0V側だけにヒューズがある場合、電源の＋側から負荷までの電線は適合とせず「判定していません」と知らせる。
+#[test]
+fn a_device_only_in_the_return_does_not_protect_the_supply_side() {
+    let mut p = project();
+    battery(&mut p, &[]);
+    let (_, load) = lamp(&mut p, "PL1", "0.1A", ("P", "X"), 2.0);
+    fuse(&mut p, "F1", "3A", ("X", "M"), 2.0);
+    assert!(names(&unjudged(&p, NO_DEVICE), load[0]));
+}
+
+/// 両極を切る主遮断器 CB1 (30A) と、その先のヒューズ F1 (3A)。戻りの電線は主遮断器の極を通る。
+fn main_breaker_with_branch(branch: bool) -> (Project, Vec<EntityId>) {
+    let mut p = project();
+    battery(&mut p, &[]);
+    place(&mut p, 0, "breaker_2p", "CB1", "30A", &[], &[("1", "P", 5.5), ("2", "A", 5.5), ("3", "M", 5.5), ("4", "B", 5.5)]);
+    if branch {
+        fuse(&mut p, "F1", "3A", ("A", "Q"), 5.5);
+    }
+    let (_, load) = lamp(&mut p, "PL1", "0.1A", (if branch { "Q" } else { "A" }, "B"), 0.5);
+    (p, load)
+}
+
+/// Behind a two-pole main breaker, the return wire of a branch is compared with the branch fuse, not the main breaker.
+/// 両極の主遮断器がある回路では、分岐の戻りの電線は主遮断器ではなく分岐のヒューズの定格と比べる。
+#[test]
+fn a_branch_return_behind_a_two_pole_main_breaker_is_compared_with_the_branch_fuse() {
+    let (p, load) = main_breaker_with_branch(true);
+    assert!(exceeds(&p).is_empty(), "{:?}", exceeds(&p));
+    assert!(!names(&found(&p, "elec.not_judged"), load[1]));
+    // 分岐のヒューズがなければ、往復とも主遮断器と比べる
+    let (p, load) = main_breaker_with_branch(false);
+    let found = exceeds(&p);
+    assert!(load.iter().all(|w| names(&found, *w)), "{found:?}");
+}
+
+/// A return wire that also serves a connector may carry the current of the unseen side, so it is not passed.
+/// コネクタの相手側の回路と共用する戻りの電線は、見えない回路の電流が流れるかもしれないので適合としない。
+#[test]
+fn a_return_wire_shared_with_a_connector_is_not_judged() {
+    for symbol in ["connector_plug", "connector_4p"] {
+        let mut p = project();
+        battery(&mut p, &[]);
+        fuse(&mut p, "F1", "3A", ("P", "Q"), 2.0);
+        let (_, load) = lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 2.0);
+        place(&mut p, 0, symbol, "J1", "", &[], &[("1", "M", 2.0)]);
+        let skipped = unjudged(&p, "コネクタの相手側の回路");
+        assert!(names(&skipped, load[1]) && !names(&skipped, load[0]), "{symbol}: {skipped:?}");
+    }
+}
+
+/// A wire from an output of a block, such as a PLC output, is said to be fed through a part, not to lack a device.
+/// PLCの出力のように部品を通して給電する電線は、「保護機器を通らない」ではなく、部品を通すため判定していないと知らせる。
+#[test]
+fn a_wire_fed_through_a_part_is_named_as_such() {
+    let mut p = project();
+    battery(&mut p, &[]);
+    fuse(&mut p, "F1", "10A", ("P", "Q"), 2.0);
+    let pins = r#"{"left":[{"no":"1"},{"no":"2"},{"no":"3"}]}"#;
+    place(&mut p, 0, "block", "U1", "", &[("block_pins", pins)], &[("1", "Q", 2.0), ("2", "M", 2.0), ("3", "Y", 0.5)]);
+    let (_, load) = lamp(&mut p, "PL1", "0.1A", ("Y", "M"), 0.5);
+    assert!(!names(&exceeds(&p), load[0]));
+    assert!(names(&unjudged(&p, "部品を通して"), load[0]));
+    assert!(unjudged(&p, NO_DEVICE).is_empty());
+}
+
+/// Poles of one breaker wired in parallel can pass more than its rating, so a wire is passed only for the sum.
+/// 1台の遮断器の極を並列に使うと定格より大きい電流が流れるので、極の数だけ足した定格が許容電流以下のときだけ適合とする。
+#[test]
+fn parallel_poles_of_one_breaker_are_added_up() {
+    for (rating, open) in [("8A", true), ("5A", false)] {
+        let mut p = project();
+        battery(&mut p, &[]);
+        place(&mut p, 0, "breaker_2p", "CB1", rating, &[], &[("1", "P", 2.0), ("2", "Q", 2.0), ("3", "P", 2.0), ("4", "Q", 2.0)]);
+        let (_, load) = lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 0.75);
+        assert!(exceeds(&p).is_empty(), "{rating}");
+        assert_eq!(names(&unjudged(&p, "極を並列"), load[0]), open, "{rating}");
+    }
+}
+
+/// When contacts can join the fused side to 0 V, as in a reversing circuit, the wires are still reported as not judged.
+/// 正逆転の回路のように、接点がヒューズの先と0V側をつなぐ場合も、電線を黙って通さず「判定していません」と知らせる。
+#[test]
+fn wires_of_a_reversing_circuit_are_not_silently_passed() {
+    let mut p = project();
+    battery(&mut p, &[]);
+    fuse(&mut p, "F1", "10A", ("P", "Q"), 2.0);
+    for (reference, a, b) in [("K1", "Q", "X"), ("K2", "X", "M"), ("K3", "Q", "Y"), ("K4", "Y", "M")] {
+        place(&mut p, 0, "relay_contact_no", reference, "", &[], &[("1", a, 2.0), ("2", b, 2.0)]);
+    }
+    let (_, load) = place(&mut p, 0, "motor_dc", "M1", "", &[], &[("1", "X", 0.5), ("2", "Y", 0.5)]);
+    assert!(load.iter().all(|w| names(&found(&p, "elec.not_judged"), *w)));
+}
+
+/// A copied layout variant gets the same wire comparison, whether it is checked alone or with the project.
+/// 整えバリアントの複製シートは、そのシートだけの検証でも、プロジェクト全体の検証と同じく電線と保護機器を比べる。
+#[test]
+fn a_layout_variant_is_compared_in_both_checks() {
+    let mut p = project();
+    battery(&mut p, &[]);
+    fuse(&mut p, "F1", "10A", ("P", "Q"), 2.0);
+    lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 0.5);
+    let mut copy = Sheet::new("1-2", PaperSize::A3, Orientation::Landscape);
+    copy.variant_of = Some(p.sheets[0].id);
+    p.sheets.push(copy);
+    battery_on(&mut p, 1);
+    place(&mut p, 1, "fuse", "F1", "10A", &[], &[("1", "P", 2.0), ("2", "Q", 2.0)]);
+    let (_, load) = place(&mut p, 1, "lamp", "PL1", "0.1A", &[], &[("1", "Q", 0.5), ("2", "M", 0.5)]);
+    let alone = crate::device_function::verify_sheet_report_named(&p, &p.sheets[1]).diagnostics;
+    for all in [exceeds(&p), alone] {
+        let count = all.iter().filter(|d| d.code == "elec.protection_exceeds_wire" && d.entity_ids.contains(&load[0])).count();
+        assert_eq!(count, 1, "{all:?}");
+    }
 }
 
 /// Checking one sheet alone applies the same wire comparison as the project check.
@@ -466,6 +597,47 @@ fn a_breaking_capacity_with_one_value_is_not_judged() {
     assert!(unjudged(&p, "遮断容量").is_empty() && unjudged(&p, "短絡電流").is_empty());
 }
 
+/// A breaker behind a rectifier that only shares 0 V with another source is not compared with that source.
+/// 整流器の出力側の遮断器が、別の電源と0Vだけを共用する場合、その電源の短絡電流とは比べない。
+#[test]
+fn a_shared_zero_volt_does_not_make_a_source_feed_the_breaker() {
+    let mut p = project();
+    battery(&mut p, &[("part_ratings", r#"{"short_circuit_ka":10}"#)]);
+    fused_circuit(&mut p);
+    place(&mut p, 0, "ac_source", "G2", "AC24V", &[], &[("1", "U", 2.0), ("2", "V", 2.0)]);
+    place(&mut p, 0, "rectifier_bridge", "BD1", "", &[], &[("1", "U", 2.0), ("2", "V", 2.0), ("3", "C", 2.0), ("4", "M", 2.0)]);
+    let leads = [("1", "C", 2.0), ("2", "D", 2.0), ("3", "M", 2.0), ("4", "E", 2.0)];
+    let (cb, _) = place(&mut p, 0, "breaker_2p", "CB1", "5A", &[("part_ratings", r#"{"breaking_ka":5}"#)], &leads);
+    lamp(&mut p, "PL1", "0.1A", ("D", "E"), 2.0);
+    assert!(found(&p, "elec.breaking_capacity").is_empty(), "{:?}", found(&p, "elec.breaking_capacity"));
+    assert!(names(&unjudged(&p, "変圧器と電源装置の出力側"), cb));
+}
+
+/// A thermal relay does not interrupt a short circuit, so it is not asked for a breaking capacity.
+/// サーマルリレーは短絡電流を遮断する機器ではないので、遮断容量を求めない。
+#[test]
+fn a_thermal_relay_has_no_breaking_capacity_check() {
+    let mut p = project();
+    battery(&mut p, &[("part_ratings", r#"{"short_circuit_ka":10}"#)]);
+    let (th, _) = place(&mut p, 0, "breaker_1p", "THR1", "5A", &[("protective_kind", "thermal")], &[("1", "P", 2.0), ("2", "Q", 2.0)]);
+    lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 2.0);
+    assert!(!names(&unjudged(&p, "遮断容量"), th));
+    let rows = protection_table_rows(&p);
+    assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, row_of(&rows, "THR1"), "遮断容量の判定"), "対象外");
+}
+
+/// Devices without a breaking capacity are gathered into one entry per sheet, naming the first five.
+/// 遮断容量のない保護機器は、シートごとに1件にまとめ、先頭の5台の参照記号と残りの台数を示す。
+#[test]
+fn missing_breaking_capacities_are_one_entry_per_sheet() {
+    let mut p = project();
+    battery(&mut p, &[("part_ratings", r#"{"short_circuit_ka":10}"#)]);
+    let ids: Vec<EntityId> = (1..=7).map(|i| fuse(&mut p, &format!("F{i}"), "3A", ("P", &format!("Q{i}")), 2.0).0).collect();
+    let skipped = unjudged(&p, "遮断容量が未入力");
+    assert!(skipped.len() == 1 && ids.iter().all(|id| names(&skipped, *id)), "{skipped:?}");
+    assert!(skipped[0].message.contains("ほか2台"), "{skipped:?}");
+}
+
 /// An AC supply and a DC coil on the same net are reported as mixed voltage classes, once.
 /// 交流の電源の線に直流のコイルをつなぐと、電圧の区分の混在を1件指摘する。
 #[test]
@@ -595,7 +767,7 @@ fn the_protection_table_lists_the_device_and_its_thinnest_wire() {
     assert_eq!(get("保護する電線"), "4本");
     assert_eq!(get("最小の太さ(sq)"), "0.5");
     assert_eq!(get("最小の許容電流(A)"), "5");
-    assert_eq!(get("判定"), "超過");
+    assert_eq!(get("電線の判定"), "超過");
     assert!(get("理由").contains("0.5sq"), "{row:?}");
     assert!(protection_table_csv(&p).starts_with(&PROTECTION_TABLE_COLUMNS.join(",")));
 }
@@ -612,9 +784,9 @@ fn the_protection_table_tells_passing_from_not_judged() {
     lamp(&mut p, "PL2", "0.1A", ("R", "M2"), 2.0);
     place(&mut p, 0, "battery", "G2", "DC24V", &[], &[("1", "P2", 2.0), ("2", "M2", 2.0)]);
     let rows = protection_table_rows(&p);
-    assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, row_of(&rows, "F1"), "判定"), "適合");
+    assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, row_of(&rows, "F1"), "電線の判定"), "適合");
     let unrated = row_of(&rows, "F2");
-    assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, unrated, "判定"), "未判定");
+    assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, unrated, "電線の判定"), "未判定");
     assert!(cell(&PROTECTION_TABLE_COLUMNS, unrated, "理由").contains("定格電流"), "{unrated:?}");
 }
 
@@ -628,7 +800,7 @@ fn the_load_table_without_a_solver_says_why_it_is_not_judged() {
     let rows = load_table_rows_with(&p, None);
     let row = row_of(&rows, "PL1");
     assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "定格電流(A)"), "0.1");
-    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "判定"), "未判定");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下の判定"), "未判定");
     assert!(cell(&LOAD_TABLE_COLUMNS, row, "理由").contains("ngspice"), "{row:?}");
     assert!(load_table_csv(&p).starts_with(&LOAD_TABLE_COLUMNS.join(",")));
 }
@@ -648,7 +820,10 @@ fn the_load_table_gives_the_direct_current_drop() {
     assert!(cell(&LOAD_TABLE_COLUMNS, row, "計算電流(A)").starts_with('0') || cell(&LOAD_TABLE_COLUMNS, row, "計算電流(A)").starts_with('1'), "{row:?}");
     assert!(!cell(&LOAD_TABLE_COLUMNS, row, "負荷の電圧(V)").is_empty(), "{row:?}");
     assert!(!cell(&LOAD_TABLE_COLUMNS, row, "電圧降下(%)").is_empty(), "{row:?}");
-    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "判定"), "適合");
+    // 手計算: 2m × 0.0175 ÷ 0.75 + 2m × 0.0175 ÷ 2 = 0.0642Ω、負荷 24Ω。0.0642 ÷ 24.0642 = 0.27%
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下(%)"), "0.27", "{row:?}");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "負荷の電圧(V)"), "23.94", "{row:?}");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下の判定"), "適合");
 }
 
 /// A load whose wires have no length is not judged for its drop, never passed.
@@ -661,7 +836,7 @@ fn a_load_behind_wires_without_length_is_not_passed() {
     lamp(&mut p, "PL1", "1A", ("P", "M"), 0.75);
     let rows = load_table_rows_with(&p, Some(&exe));
     let row = row_of(&rows, "PL1");
-    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "判定"), "未判定");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下の判定"), "未判定");
     assert!(cell(&LOAD_TABLE_COLUMNS, row, "理由").contains("長さ"), "{row:?}");
     assert!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下(%)").is_empty(), "{row:?}");
 }
@@ -685,5 +860,93 @@ fn the_load_table_gives_the_alternating_current_drop() {
     let row = row_of(&rows, "H1");
     assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電源方式"), "交流");
     assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "計算電流(A)"), "10");
-    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "判定"), "超過", "{row:?}");
+    // 手計算: 片道 20m、35.6 × 20 × 10 ÷ (1000 × 2) = 3.56V (100V の 3.56%)
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下(%)"), "3.56");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "負荷の電圧(V)"), "96.44");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下の判定"), "超過", "{row:?}");
+}
+
+/// The protection table judges wires and breaking capacity in separate columns, each never passed without its values.
+/// 保護機器一覧は、電線と遮断容量を別の列で判定する。遮断容量と短絡電流がなければ、遮断容量は「未判定」になる。
+#[test]
+fn the_protection_table_judges_wires_and_breaking_capacity_apart() {
+    for (values, expected) in [((None, None), "未判定"), ((Some(5.0), Some(10.0)), "超過"), ((Some(10.0), Some(5.0)), "適合")] {
+        let (p, _) = breaking_circuit(values.0, values.1);
+        let rows = protection_table_rows(&p);
+        let row = row_of(&rows, "CB1");
+        assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, row, "電線の判定"), "適合", "{row:?}");
+        assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, row, "遮断容量の判定"), expected, "{row:?}");
+        assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, row, "理由").is_empty(), expected == "適合", "{row:?}");
+    }
+}
+
+/// A device whose return wire is shared with an unprotected circuit is listed as not judged, with the reason.
+/// 戻りの電線を保護機器のない回路と共用する機器は、一覧で「適合」にせず「未判定」と理由を載せる。
+#[test]
+fn the_protection_table_does_not_pass_a_device_with_unjudged_wires() {
+    let mut p = project();
+    battery(&mut p, &[]);
+    fused_circuit(&mut p);
+    lamp(&mut p, "PL1", "0.1A", ("P", "M"), 2.0);
+    let rows = protection_table_rows(&p);
+    let row = row_of(&rows, "F9");
+    assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, row, "電線の判定"), "未判定", "{row:?}");
+    assert!(cell(&PROTECTION_TABLE_COLUMNS, row, "理由").contains("共用"), "{row:?}");
+}
+
+/// A load behind a second load, with almost no current, is not listed as passing.
+/// 電流がほとんど流れない負荷は、電圧降下がなくても「適合」にせず「未判定」にする。
+#[test]
+fn a_load_without_current_is_not_passed() {
+    let Some(exe) = crate::ngspice::find_ngspice() else { return };
+    let mut p = project();
+    battery(&mut p, &[]);
+    // 電流の分からない負荷 (1 MΩ) と直列
+    lamp(&mut p, "PL1", "1A", ("P", "X"), 0.75);
+    lamp(&mut p, "PL2", "", ("X", "M"), 0.75);
+    lengths(&mut p, 1.0);
+    let rows = load_table_rows_with(&p, Some(&exe));
+    let row = row_of(&rows, "PL1");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下の判定"), "未判定", "{row:?}");
+    assert!(cell(&LOAD_TABLE_COLUMNS, row, "計算電流(A)").is_empty(), "{row:?}");
+}
+
+/// A current worked out from the power is shown as calculated; the rated current stays blank when it was not entered.
+/// 消費電力から求めた電流は計算電流に載せ、入力していない定格電流は空欄にする。
+#[test]
+fn a_rated_current_that_was_not_entered_is_blank() {
+    let mut p = project();
+    place(&mut p, 0, "ac_source", "G1", "AC100V", &[], &[("1", "U", 2.0), ("2", "V", 2.0)]);
+    let attrs = [("rated_v", "100V"), ("rated_w", "500W"), ("power_factor", "1")];
+    place(&mut p, 0, "lamp", "H1", "", &attrs, &[("1", "U", 2.0), ("2", "V", 2.0)]);
+    let rows = load_table_rows_with(&p, None);
+    let row = row_of(&rows, "H1");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "計算電流(A)"), "5", "{row:?}");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "定格電流(A)"), "", "{row:?}");
+}
+
+/// A part number in the value field is not listed as a rated voltage, while a written voltage is.
+/// 値の欄が型番だけなら定格電圧は空欄にし、電圧が書かれていればその文字を載せる。名称は日本語で載せる。
+#[test]
+fn a_part_number_is_not_listed_as_a_rated_voltage() {
+    for (value, shown) in [("SAMPLE-RY-24", ""), ("DC24V", "DC24V")] {
+        let mut p = project();
+        battery(&mut p, &[]);
+        place(&mut p, 0, "relay_coil", "K1", value, &[], &[("A1", "P", 2.0), ("A2", "M", 2.0)]);
+        let rows = load_table_rows_with(&p, None);
+        let row = row_of(&rows, "K1");
+        assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "定格電圧"), shown);
+        assert!(!cell(&LOAD_TABLE_COLUMNS, row, "名称").is_ascii(), "{row:?}");
+    }
+}
+
+/// A device without a rating and without wires says both in the protection table.
+/// 定格がなく下流の電線もたどれない保護機器は、保護機器一覧に両方の理由を載せる。
+#[test]
+fn a_device_without_rating_or_wires_gives_both_reasons() {
+    let mut p = project();
+    fuse(&mut p, "F1", "", ("P", "Q"), 2.0);
+    let rows = protection_table_rows(&p);
+    let reason = cell(&PROTECTION_TABLE_COLUMNS, row_of(&rows, "F1"), "理由");
+    assert!(reason.contains("定格電流が未入力") && reason.contains("下流の電線をたどれません"), "{reason}");
 }

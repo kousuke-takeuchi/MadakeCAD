@@ -525,6 +525,11 @@ fn voltages(chars: &[char]) -> Vec<(Option<Mark>, Result<f64, RatingError>)> {
     found
 }
 
+/// 文字に電圧が書かれている。
+pub(crate) fn names_voltage(text: &str) -> bool {
+    !voltages(&normalize(text)).is_empty()
+}
+
 /// 電圧に直流か交流の印が書かれた文字の種類 (true は交流)。印がないもの、両用 (AC/DC)、混在は None。
 pub(crate) fn marked_alternating(text: &str) -> Option<bool> {
     let chars = normalize(text);

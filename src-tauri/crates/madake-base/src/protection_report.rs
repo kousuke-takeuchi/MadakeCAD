@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::ac_calc::{AcCode, AcReport};
+use crate::ac_calc::{AcCode, AcSink};
 use crate::model::{Entity, Project, SymbolInstance};
 use crate::natural::natural_cmp;
 use crate::protection::{analyze, Verdict};
@@ -16,18 +16,27 @@ use crate::symbol::{sheet_symbol_defs, DefIndex, SymbolDef};
 use crate::verify::DcLoad;
 use crate::EntityId;
 
-pub const PROTECTION_TABLE_COLUMNS: [&str; 11] = [
+pub const PROTECTION_TABLE_COLUMNS: [&str; 12] = [
     "シート", "保護機器", "種類", "定格電流(A)", "遮断容量(kA)", "短絡電流(kA)", "保護する電線", "最小の太さ(sq)",
-    "最小の許容電流(A)", "判定", "理由",
+    "最小の許容電流(A)", "電線の判定", "遮断容量の判定", "理由",
 ];
 
 pub const LOAD_TABLE_COLUMNS: [&str; 11] = [
-    "シート", "機器", "名称", "電源方式", "定格電圧", "定格電流(A)", "計算電流(A)", "負荷の電圧(V)", "電圧降下(%)", "判定", "理由",
+    "シート", "機器", "名称", "電源方式", "定格電圧", "定格電流(A)", "計算電流(A)", "負荷の電圧(V)", "電圧降下(%)", "電圧降下の判定", "理由",
 ];
 
 const PASS: &str = "適合";
 const EXCESS: &str = "超過";
 const NOT_JUDGED: &str = "未判定";
+const NOT_APPLICABLE: &str = "対象外";
+
+fn verdict_label(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Pass => PASS,
+        Verdict::NotJudged => NOT_JUDGED,
+        Verdict::Excess => EXCESS,
+    }
+}
 
 /// 小数2桁までの数値。
 fn number(v: f64) -> String {
@@ -62,34 +71,18 @@ pub fn protection_table_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows: Vec<Vec<String>> = analysis
         .guards
         .iter()
-        .map(|g| {
-            let wires: std::collections::BTreeSet<(EntityId, &Option<String>)> = g.wires.iter().map(|w| (w.id, &w.core)).collect();
-            let thinnest = g
-                .wires
-                .iter()
-                .filter(|w| w.sq > 0.0)
-                .min_by(|a, b| a.sq.total_cmp(&b.sq));
+        .enumerate()
+        .map(|(i, g)| {
             let mut notes: Vec<&str> = g.notes.iter().map(String::as_str).collect();
-            let unjudged_wires = g.wires.iter().any(|w| w.verdict == Verdict::NotJudged);
-            let mut verdict = g.verdict;
-            if verdict != Verdict::Excess {
-                if g.rating.is_none() {
-                    verdict = Verdict::NotJudged;
-                    if notes.is_empty() {
-                        notes.push("定格電流が未入力か読み取れません");
-                    }
-                } else if g.wires.is_empty() {
-                    verdict = Verdict::NotJudged;
-                    notes.push("下流の電線をたどれません");
-                } else if unjudged_wires && notes.is_empty() {
-                    notes.push("判定していない電線があります");
-                }
+            if g.rating.is_none() && !notes.iter().any(|n| n.contains("定格電流")) {
+                notes.push("定格電流が未入力か読み取れません");
             }
-            let verdict = match verdict {
-                Verdict::Pass => PASS,
-                Verdict::NotJudged => NOT_JUDGED,
-                Verdict::Excess => EXCESS,
-            };
+            if g.wires == 0 {
+                notes.push("下流の電線をたどれません");
+            }
+            if g.breaking_verdict == Some(Verdict::NotJudged) {
+                notes.push(analysis.breaking_note(i));
+            }
             vec![
                 sheets.get(&g.id).cloned().unwrap_or_default(),
                 g.reference.clone(),
@@ -97,10 +90,11 @@ pub fn protection_table_rows(project: &Project) -> Vec<Vec<String>> {
                 optional(g.rating),
                 optional(g.breaking_ka),
                 optional(g.short_circuit_ka),
-                format!("{}本", wires.len()),
-                optional(thinnest.map(|w| w.sq)),
-                optional(thinnest.and_then(|w| w.ampacity)),
-                verdict.to_string(),
+                format!("{}本", g.wires),
+                optional(g.thinnest.map(|t| t.0)),
+                optional(g.thinnest.and_then(|t| t.1)),
+                verdict_label(g.wire_verdict).to_string(),
+                g.breaking_verdict.map_or(NOT_APPLICABLE, verdict_label).to_string(),
                 notes.join("。"),
             ]
         })
@@ -120,7 +114,12 @@ pub fn load_table_rows_with(project: &Project, exe: Option<&Path>) -> Vec<Vec<St
         project,
         &DeckOptions { contacts: crate::spice::ContactMode::AllClosed { changeover: crate::symbol::ContactPosition::Operated }, ..Default::default() },
     );
-    let dc = exe.map(|exe| crate::verify::dc_loads(project, exe)).unwrap_or_default();
+    let sinks: BTreeMap<EntityId, &AcSink> = ac.sinks.iter().map(|sink| (sink.entity_id, sink)).collect();
+    let mut reasons: BTreeMap<EntityId, Vec<&str>> = BTreeMap::new();
+    for f in ac.findings.iter().filter(|f| f.code == AcCode::NotJudged) {
+        reasons.entry(f.entity_id).or_default().push(&f.message);
+    }
+    let dc = exe.map(|exe| crate::verify::dc_loads(project, exe));
     let mut rows = Vec::new();
     for sheet in project.real_sheets().filter(|s| !s.is_panel()) {
         let resolved = crate::electrical::resolved_sheet(project, sheet);
@@ -132,10 +131,11 @@ pub fn load_table_rows_with(project: &Project, exe: Option<&Path>) -> Vec<Vec<St
             let Some(def) = defs.get(s) else { continue };
             let coil = relay_role(&def.id) == Some(RelayRole::Coil);
             let load = coil || crate::verify::draws_current(&def) || def.id.starts_with("motor");
-            if !load && !ac.sinks.iter().any(|sink| sink.entity_id == s.id) {
+            let sink = sinks.get(&s.id).copied();
+            if !load && sink.is_none() {
                 continue;
             }
-            rows.push(load_row(&sheet.name, s, &def, coil, &ac, dc.get(&s.id), exe.is_some(), limit, &opts));
+            rows.push(load_row(&sheet.name, s, &def, coil, (sink, reasons.get(&s.id)), dc.as_ref(), limit, &opts));
         }
     }
     rows.sort_by(|a, b| natural_cmp(&a[1], &b[1]).then_with(|| a.cmp(b)));
@@ -148,20 +148,22 @@ fn load_row(
     s: &SymbolInstance,
     def: &SymbolDef,
     coil: bool,
-    ac: &AcReport,
-    dc: Option<&DcLoad>,
-    solver: bool,
+    (sink, reasons): (Option<&AcSink>, Option<&Vec<&str>>),
+    dc: Option<&Result<BTreeMap<EntityId, DcLoad>, String>>,
     limit: f64,
     opts: &DeckOptions,
 ) -> Vec<String> {
-    let sink = ac.sinks.iter().find(|sink| sink.entity_id == s.id);
     let volts_key = if coil { "coil_v" } else { "rated_v" };
-    let rated_volts = Some(written(s, volts_key)).filter(|v| !v.is_empty()).unwrap_or_else(|| s.value.clone());
+    // 値の欄は、電圧が書かれているときだけ使う (型番を定格電圧として載せない)
+    let rated_volts = Some(written(s, volts_key))
+        .filter(|v| !v.is_empty())
+        .or_else(|| Some(s.value.clone()).filter(|v| crate::rating::names_voltage(v)))
+        .unwrap_or_default();
     let rated = crate::spice::load_current(s, opts);
     let mut row = vec![
         sheet.to_string(),
         if s.reference.is_empty() { def.id.clone() } else { s.reference.clone() },
-        def.name.clone(),
+        def.name_ja.clone(),
         String::new(),
         rated_volts,
         optional(rated),
@@ -172,42 +174,46 @@ fn load_row(
         String::new(),
     ];
     if let Some(sink) = sink {
-        let reasons: Vec<&str> = ac
-            .findings
-            .iter()
-            .filter(|f| f.entity_id == s.id && f.code == AcCode::NotJudged)
-            .map(|f| f.message.as_str())
-            .collect();
         row[3] = "交流".into();
-        row[5] = optional(sink.amps);
         row[6] = optional(sink.amps);
         row[7] = optional(sink.volts.zip(sink.drop_percent).map(|(v, p)| v * (1.0 - p / 100.0)));
         row[8] = optional(sink.drop_percent);
         match sink.drop_percent {
             Some(p) if p > limit + 1e-9 => row[9] = EXCESS.into(),
             Some(_) if sink.amps.is_some() => row[9] = PASS.into(),
-            _ => row[10] = reasons.join("。"),
+            _ => row[10] = reasons.map(|r| r.join("。")).unwrap_or_default(),
         }
         if row[9] == NOT_JUDGED && row[10].is_empty() {
-            row[10] = "電流が分からないため、電圧降下は判定していません".into();
+            row[10] = if sink.amps.is_some() {
+                "同じ電源に電流の分からない負荷があるため、電圧降下は判定していません".into()
+            } else {
+                "電流が分からないため、電圧降下は判定していません".into()
+            };
         }
         return row;
     }
-    if !solver {
-        row[3] = "直流".into();
-        row[10] = "直流の回路計算プログラム (ngspice) がないため、計算していません".into();
-        return row;
-    }
-    let Some(dc) = dc else {
+    let solved = match dc {
+        None => {
+            row[10] = "直流の回路計算プログラム (ngspice) がないため、計算していません".into();
+            return row;
+        }
+        Some(Err(reason)) => {
+            row[10] = format!("直流の回路計算ができないため、判定していません ({reason})");
+            return row;
+        }
+        Some(Ok(solved)) => solved,
+    };
+    let Some(dc) = solved.get(&s.id) else {
         row[10] = "電源につながる回路として計算していません".into();
         return row;
     };
     row[3] = "直流".into();
-    if rated.is_none() {
+    let Some(rated) = rated else {
         row[10] = "定格電流と消費電力が未入力のため、判定していません".into();
         return row;
-    }
-    if dc.amps <= 1e-6 || dc.volts.is_none() {
+    };
+    // 開いた回路でも計算上はわずかに流れるので、検証と同じ割合で「流れていない」とみなす
+    if dc.amps < rated * crate::verify::ENERGIZED_RATIO || dc.volts.is_none() {
         row[10] = "電流が流れていないか、電源までたどれないため、判定していません".into();
         return row;
     }
