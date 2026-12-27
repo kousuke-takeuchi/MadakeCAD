@@ -189,33 +189,89 @@
     "ribbonButton": "Números de hilo",
     "title": "Numeración automática de hilos",
     "close": "Cerrar",
-    "note": "IEC 62491: un número por red. Se dibuja una sola vez en un punto representativo del plano y se traslada a la lista de hilos.",
-    "method": "Esquema de numeración",
-    "sequential": "Secuencial",
-    "sequentialExample": "1, 2, 3, ...",
-    "start": "Número inicial",
-    "startInvalid": "Introduzca un número entero igual o mayor que 1.",
-    "scope": "Alcance",
-    "scopeSheet": "Hoja actual",
-    "scopeProject": "Todo el proyecto",
-    "existing": "Números de hilo existentes",
-    "existingKeep": "Solo sin número",
-    "existingRenumber": "Renumerar todo",
+    "scope": "Alcance:",
+    "existing": "Números a asignar:",
     "cancel": "Cancelar",
-    "run": "Ejecutar numeración",
+    "run": "Numerar",
     "running": "Numerando...",
+    "format": "Formato de número:",
+    "formatSequential": "Secuencial 1, 2, 3",
     "openLog": "Números de hilo: numerando \"{sheet}\"",
     "doneSheetLog": "Números de hilo: {count} red(es) numerada(s) en \"{sheet}\" (deshacer con Cmd+Z)",
     "doneProjectLog": "Números de hilo: {count} red(es) numerada(s) en todo el proyecto (deshacer con Cmd+Z)",
     "changedLog": "Números de hilo: {count} número(s) existente(s) cambiado(s): {list}",
     "otherSheetsLog": "Números de hilo: también se numeraron las hojas donde continúan las redes: {sheets}",
     "noSheetLog": "Números de hilo: no hay ninguna hoja abierta",
-    "invalidLog": "Números de hilo: el número inicial debe ser un entero igual o mayor que 1",
     "propertyLabel": "N.º de hilo",
     "propertyHint": "Número de esta red",
     "setLog": "Números de hilo: número de hilo establecido en {number} (deshacer con Cmd+Z)",
     "clearedLog": "Números de hilo: número de hilo borrado (deshacer con Cmd+Z)",
-    "borrowedLog": "Números de hilo: este hilo muestra el número {number} de otro hilo de su red. Bórrelo en el hilo que lo lleva"
+    "borrowedLog": "Números de hilo: este hilo muestra el número {number} de otro hilo de su red. Bórrelo en el hilo que lo lleva",
+    "scopes": {
+      "project": "Todo el proyecto",
+      "sheet": "Hoja actual",
+      "selection": "Hilos seleccionados"
+    },
+    "modes": {
+      "append": "Solo sin número",
+      "except_manual": "Todo salvo los manuales",
+      "renumber": "Todo"
+    },
+    "modeHints": {
+      "append": "Conserva los números existentes",
+      "except_manual": "Renumera los números automáticos",
+      "renumber": "Renumera los números automáticos y manuales"
+    },
+    "table": {
+      "state": "Estado",
+      "count": "Cantidad",
+      "after": "Resultado"
+    },
+    "after": {
+      "number": "Numerar",
+      "keep": "Conservar",
+      "renumber": "Renumerar"
+    },
+    "unnumbered": "Sin número",
+    "none": "Ninguno",
+    "stateRow": "Estado del número",
+    "varies": "Varios valores",
+    "state": {
+      "auto": "Automático",
+      "manual": "Manual",
+      "issued": "Emitido"
+    },
+    "replaceManual": "También se sustituyen {count} números manuales por números nuevos.",
+    "nothingToNumber": "No hay hilos sin número. Para volver a numerar, seleccione \"Todo salvo los manuales\".",
+    "duplicate": "{number} se usa en otra red. Introduzca otro número.",
+    "allowDuplicate": "Permitir duplicado",
+    "twoNumbers": "Esta red tiene los números {first} y {second}. Se muestra {first}.",
+    "unify": "Unificar en {number}",
+    "shared": "{count} redes no conectadas usan el número {number}.",
+    "giveNew": "Asignar un número nuevo",
+    "confirm": {
+      "title": "Cambiar un número emitido",
+      "question": "El número {from} está emitido. ¿Cambiarlo a {to}?",
+      "detail": "Cambia el número de {count} hilo(s) de esta red. El estado sigue siendo Emitido.",
+      "change": "Cambiar"
+    },
+    "menu": {
+      "edit": "Cambiar número de hilo",
+      "fix": "Emitir número de hilo",
+      "unfix": "Anular emisión del número",
+      "auto": "Numeración automática..."
+    },
+    "stateDialog": {
+      "ribbonButton": "Estado de números",
+      "title": "Cambiar el estado de los números",
+      "from": "Estado actual:",
+      "to": "Estado nuevo:",
+      "digitsOnly": "Solo números formados por cifras",
+      "summary": "{count} número(s) ({states}) pasan a \"{to}\". Los números no cambian.",
+      "separator": ", ",
+      "none": "No hay números que coincidan.",
+      "doneLog": "Números de hilo: estado de {count} número(s) cambiado (deshacer con Cmd+Z)"
+    }
   },
   "harness": {
     "ribbonButton": "Mazo de cables",

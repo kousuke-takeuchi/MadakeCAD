@@ -95,7 +95,7 @@ fn a_wire_reports_the_numbers_of_its_net_and_the_wire_count() {
     let got = info(&engine, 1, "");
     assert_eq!(texts(&got), ["102", "108"]);
     assert_eq!(got.net_wires, 2);
-    assert!(!got.shared);
+    assert_eq!(got.shared_nets, 1);
 }
 
 /// Typing a number that another net uses is reported as a duplicate, while the net's own number is not.
@@ -122,7 +122,7 @@ fn a_number_on_two_nets_is_reported_as_shared() {
     add_wire(&mut engine, s[0], 2, 40.0);
     set_number(&mut engine, 1, "103", "auto");
     set_number(&mut engine, 2, "103", "auto");
-    assert!(info(&engine, 1, "").shared && info(&engine, 2, "").shared);
+    assert_eq!((info(&engine, 1, "").shared_nets, info(&engine, 2, "").shared_nets), (2, 2));
 }
 
 /// The information names the supply name of a supply net that has no number, and fails for an id that is not a wire.

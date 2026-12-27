@@ -164,7 +164,7 @@ pub enum Commands {
         /// シートID (省略時はプロジェクト全体で一意に採番)
         #[arg(long, value_name = "ID")]
         sheet: Option<String>,
-        /// 採番方式: append (new)=未採番のネットだけ追い番 / except-manual=手入力を除いて振り直し / renumber (all)=手入力も含めて振り直し (確定の線番は保持)
+        /// 採番方式: append (new)=未採番のネットだけ追い番 / except-manual=手動を除いて振り直し / renumber (all)=手動も含めて振り直し (確定の線番は保持)
         #[arg(long, value_enum, default_value_t = RenumberMode::Append)]
         mode: RenumberMode,
         /// 開始番号
@@ -180,9 +180,9 @@ pub enum Commands {
         #[arg(long)]
         duplicates: bool,
     },
-    /// 線番の状態を変える (issued=固定。どの採番でも変わらない。undo可)
+    /// 線番の状態を変える (issued=確定。どの採番でも変わらない。undo可)
     WireNumberState {
-        /// auto=自動 / manual=手入力 / issued=固定
+        /// auto=自動 / manual=手動 / issued=確定
         state: WireNumberStateArg,
         /// 対象の線番の文字 (空白かカンマで区切って複数指定)
         #[arg(num_args = 1.., value_delimiter = ',', value_name = "線番", required_unless_present = "all", conflicts_with = "all")]
@@ -223,7 +223,7 @@ impl WireNumberStateArg {
         match self {
             Self::Auto => "自動",
             Self::Manual => "手入力",
-            Self::Issued => "固定",
+            Self::Issued => "確定",
         }
     }
 }
@@ -1842,9 +1842,9 @@ mod tests {
         let api = FakeApi { project: numbered_project(), ..Default::default() };
         let out = run(&parse(&["madake", "wire-numbers"]), &api).unwrap();
         let at = |text: &str| out.find(text).unwrap_or_else(|| panic!("{text}: {out}"));
-        assert!(at("固定") < at("自動") && at("自動") < at("手入力"), "{out}");
+        assert!(at("確定") < at("自動") && at("自動") < at("手動"), "{out}");
         let out = run(&parse(&["madake", "wire-numbers", "--duplicates"]), &api).unwrap();
-        assert!(!out.contains("固定") && out.contains("手入力"), "{out}");
+        assert!(!out.contains("確定") && out.contains("手動"), "{out}");
     }
 
     /// madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist.
@@ -1888,9 +1888,9 @@ mod tests {
         let result = json!([{ "revision": 5, "ops": [{ "op": "wire_number_upserted" }, { "op": "entity_upserted" }] }]);
         let api = FakeApi { project: numbered_project(), result, ..Default::default() };
         let out = run(&parse(&["madake", "wire-number-state", "issued", "--all"]), &api).unwrap();
-        assert!(out.contains("線番 1 件の状態を固定にしました"), "{out}");
+        assert!(out.contains("線番 1 件の状態を確定にしました"), "{out}");
         let api = FakeApi { project: numbered_project(), result: json!([{ "revision": 5, "ops": [] }]), ..Default::default() };
         let out = run(&parse(&["madake", "wire-number-state", "issued", "--all"]), &api).unwrap();
-        assert!(out.contains("線番 3 件の状態はすでに固定です"), "{out}");
+        assert!(out.contains("線番 3 件の状態はすでに確定です"), "{out}");
     }
 }

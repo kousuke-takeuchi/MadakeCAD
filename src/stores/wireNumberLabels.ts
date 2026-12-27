@@ -20,7 +20,9 @@ export const useWireNumberLabelsStore = defineStore("wireNumberLabels", () => {
   function wanted(): string | null {
     const sheet = document.activeSheet;
     const project = document.project;
-    const mayBorrow = (project?.sheets.length ?? 0) > 1 && Object.keys(project?.wire_numbers ?? {}).length > 0;
+    // 番号の無い配線が、別のシートの番号か電源・接地の名前を借りることがある図面
+    const named = Object.values(sheet?.entities ?? {}).some((e) => e.kind === "net_label" || e.kind === "symbol");
+    const mayBorrow = ((project?.sheets.length ?? 0) > 1 || named) && Object.keys(project?.wire_numbers ?? {}).length > 0;
     return sheet && needsWireNumberGroups(sheet, mayBorrow) ? sheet.id : null;
   }
 

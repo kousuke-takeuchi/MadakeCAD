@@ -455,6 +455,28 @@ export interface WireNumberEntry {
 }
 
 /** シートに描く線番1件 (印刷と同じまとまり)。 */
+/** 配線1本のネットの線番の状況 (プロパティパネル用)。 */
+export interface WireNumberInfo {
+  /** ネットの配線が指す線番 (表示する番号が先)。 */
+  numbers: WireNumberEntry[];
+  net_wires: number;
+  /** 表示する番号を持つネットの数 (2以上なら、つながっていない別のネットがある)。 */
+  shared_nets: number;
+  /** 指定した文字を、別のネットが使っている。 */
+  duplicate: boolean;
+  supply_name: string | null;
+}
+
+/** 採番の対象にあるネットの、状態ごとの件数。 */
+export interface NumberCounts {
+  unnumbered: number;
+  auto: number;
+  manual: number;
+  issued: number;
+  /** 「未採番のみ」の採番で変わる線番がある。 */
+  changes: boolean;
+}
+
 export interface WireNumberGroup {
   number: string;
   wire_ids: string[];
@@ -601,8 +623,20 @@ export type Command =
       type: "renumber_wires";
       sheet_id?: string | null;
       mode: "append" | "except_manual" | "renumber";
-      start: number;
+      /** 省略すると線番の書式の開始番号。 */
+      start?: number;
+      /** 指定すると、この配線があるネットだけを採番する。 */
+      wires?: string[];
     }
+  /** ネットの配線すべてに1つの線番を付ける。textが空なら消す。stateを省くと手動。 */
+  | {
+      type: "set_wire_number";
+      anchors: string[];
+      text: string;
+      state?: WireNumberEntry["state"];
+      allow_duplicate?: boolean;
+    }
+  | { type: "set_wire_number_state"; ids: string[]; state: WireNumberEntry["state"] }
   /** 線番の直接指定(個別編集)。numberがnullなら線番を消す。 */
   | {
       type: "set_wire_numbers";
@@ -1606,6 +1640,8 @@ interface Ipc extends RecoveryIpc {
   getNetlist(sheetId: string): Promise<Net[]>;
   /** シートに描く線番のまとまり。 */
   getWireNumberLabels(sheetId: string): Promise<WireNumberGroup[]>;
+  getWireNumberInfo(wireId: string, text: string): Promise<WireNumberInfo | null>;
+  getWireNumberCounts(sheetId: string | null, wires: string[]): Promise<NumberCounts>;
   /** 図面検証 (ERC+電気検証)。sheetId=nullで全シート。 */
   verify(sheetId: string | null): Promise<Diagnostic[]>;
   /** 図面検証に、電気の計算の状態と前提を添えた結果。sheetId=nullで全シート。 */
@@ -1745,6 +1781,10 @@ const tauriIpc: Ipc = {
   openMacrosFolder: () => invoke<string>("open_macros_folder"),
   getNetlist: (sheetId: string) => invoke<Net[]>("get_netlist", { sheetId }),
   getWireNumberLabels: (sheetId: string) => invoke<WireNumberGroup[]>("get_wire_number_labels", { sheetId }),
+  getWireNumberInfo: (wireId: string, text: string) =>
+    invoke<WireNumberInfo | null>("get_wire_number_info", { wireId, text }),
+  getWireNumberCounts: (sheetId: string | null, wires: string[]) =>
+    invoke<NumberCounts>("get_wire_number_counts", { sheetId, wires }),
   verify: (sheetId: string | null) => invoke<Diagnostic[]>("run_verification", { sheetId }),
   verifyReport: (sheetId: string | null) => invoke<VerifyReport>("run_verification_report", { sheetId }),
   searchParts: (query: string, category?: string) =>
@@ -1956,6 +1996,13 @@ const httpIpc: Ipc = {
   openMacrosFolder: () => Promise.reject(new Error("browser mode: not supported")),
   getNetlist: (sheetId) => http<Net[]>(`/netlist?sheet_id=${sheetId}`),
   getWireNumberLabels: (sheetId) => http<WireNumberGroup[]>(`/wire-numbers?sheet_id=${sheetId}`),
+  getWireNumberInfo: (wireId, text) =>
+    http<WireNumberInfo | null>(`/wire-numbers/info?wire_id=${wireId}&text=${encodeURIComponent(text)}`),
+  getWireNumberCounts: (sheetId, wires) => {
+    const query = new URLSearchParams({ wires: wires.join(",") });
+    if (sheetId) query.set("sheet_id", sheetId);
+    return http<NumberCounts>(`/wire-numbers/counts?${query}`);
+  },
   verify: (sheetId) => http<Diagnostic[]>(sheetId ? `/verify?sheet_id=${sheetId}` : "/verify"),
   verifyReport: (sheetId) => http<VerifyReport>(sheetId ? `/verify/report?sheet_id=${sheetId}` : "/verify/report"),
   simulateOp: (sheetId, openSwitches, options) =>

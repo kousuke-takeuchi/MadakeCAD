@@ -3,25 +3,26 @@
 // モデル(document ストアのミラー)を直接書き換えてはならない。
 
 import { defineStore } from "pinia";
-import type { Command, Patch, Sheet } from "../ipc";
+import { ipc, type Command, type NumberCounts, type Patch, type Sheet } from "../ipc";
 import { useDocumentStore } from "./document";
 
-/** 採番方式。ゾーン基準 (参照ベース) はM4予定でまだ選べない。 */
-export type NumberingMethod = "sequential" | "zone";
 /** 採番の対象範囲。 */
-export type NumberingScope = "sheet" | "project";
-/** 既存の線番の扱い。keep=追い番 (未採番のみ)、renumber=すべて振り直し。 */
-export type ExistingPolicy = "keep" | "renumber";
+export type NumberingScope = "project" | "sheet" | "selection";
 
 interface WireNumbersState {
   open: boolean;
   sheetId: string | null;
-  sheetName: string;
-  method: NumberingMethod;
-  /** 開始番号 (入力欄の生テキスト)。 */
-  start: string;
   scope: NumberingScope;
-  existing: ExistingPolicy;
+  mode: RenumberMode;
+  /** ダイアログを開いたときに選んでいた配線。 */
+  selected: string[];
+  /** 対象の状態ごとの件数 (問い合わせ中は null)。 */
+  counts: NumberCounts | null;
+  /** 「線番の状態の変更」を開いている。 */
+  stateOpen: boolean;
+  /** プロパティの線番欄へ移る要求の回数 (F2・右クリックメニュー)。 */
+  focusRequest: number;
+  sheetName: string;
   running: boolean;
   error: string | null;
   /** 直前の採番で変わった、付いていた線番 (「前→後」の形)。 */
@@ -29,6 +30,8 @@ interface WireNumbersState {
   /** 直前の採番で線番を書いた、対象のほかのシートの名前。 */
   otherSheets: string[];
 }
+
+export type RenumberMode = "append" | "except_manual" | "renumber";
 
 /** 採番したネット数 = patchで書き換わったワイヤの線番の種類数。 */
 function numberedNetCount(patch: Patch): number {
@@ -47,10 +50,12 @@ export const useWireNumbersStore = defineStore("wireNumbers", {
     open: false,
     sheetId: null,
     sheetName: "",
-    method: "sequential",
-    start: "1",
-    scope: "sheet",
-    existing: "keep",
+    scope: "project",
+    mode: "append",
+    selected: [],
+    counts: null,
+    stateOpen: false,
+    focusRequest: 0,
     running: false,
     error: null,
     changed: [],
@@ -58,45 +63,65 @@ export const useWireNumbersStore = defineStore("wireNumbers", {
   }),
 
   getters: {
-    /** ゾーン基準の採番が使えるか (M4で実装予定)。 */
-    zoneAvailable(): boolean {
-      return false;
+    /** 対象のシート (プロジェクト全体は null)。 */
+    targetSheet(state): string | null {
+      return state.scope === "project" ? null : state.sheetId;
     },
-    /** 開始番号 (1以上の整数)。不正ならnull。 */
-    startValue(state): number | null {
-      const text = state.start.trim();
-      if (!/^\d+$/.test(text)) return null;
-      const value = Number(text);
-      return value >= 1 ? value : null;
+    targetWires(state): string[] {
+      return state.scope === "selection" ? state.selected : [];
     },
-    startValid(): boolean {
-      return this.startValue !== null;
-    },
-    /** 実行するコマンド。入力が不正、またはシートが無ければnull。 */
+    /** 実行するコマンド。シートが無ければnull。 */
     command(state): Command | null {
-      const start = this.startValue;
-      if (start === null || !state.sheetId) return null;
+      if (!state.sheetId) return null;
+      const wires = this.targetWires;
       return {
         type: "renumber_wires",
-        // 「プロジェクト全体」はシート指定を省く (図面全体で一意に採番)
-        sheet_id: state.scope === "sheet" ? state.sheetId : null,
-        mode: state.existing === "keep" ? "append" : "renumber",
-        start,
+        sheet_id: this.targetSheet,
+        mode: state.mode,
+        ...(wires.length ? { wires } : {}),
       };
+    },
+    /** いまの対象と方式で、採番するものがある。 */
+    canRun(state): boolean {
+      const c = state.counts;
+      if (!c) return false;
+      if (state.mode === "append") return c.changes;
+      return c.unnumbered + c.auto + (state.mode === "renumber" ? c.manual : 0) > 0;
     },
   },
 
   actions: {
-    /** 対象シートを覚えて既定値でダイアログを開く。 */
-    openFor(sheet: Sheet) {
+    /** 対象シートと選んでいる配線を覚えて、既定値でダイアログを開く。 */
+    openFor(sheet: Sheet, selected: string[] = []) {
       this.sheetId = sheet.id;
       this.sheetName = sheet.name;
-      this.method = "sequential";
-      this.start = "1";
-      this.scope = "sheet";
-      this.existing = "keep";
+      this.scope = "project";
+      this.mode = "append";
+      this.selected = selected;
+      this.counts = null;
       this.error = null;
       this.open = true;
+    },
+
+    /** 対象の件数を問い合わせる。待つ間に対象が変わった答えは使わない。 */
+    async refreshCounts() {
+      const sheetId = this.targetSheet;
+      const wires = this.targetWires;
+      this.counts = null;
+      try {
+        const counts = await ipc.getWireNumberCounts(sheetId, wires);
+        if (sheetId === this.targetSheet && wires.join() === this.targetWires.join()) this.counts = counts;
+      } catch (e) {
+        this.error = String(e);
+      }
+    },
+
+    /** 「線番の状態の変更」を開く。 */
+    openState(sheet: Sheet, selected: string[] = []) {
+      this.sheetId = sheet.id;
+      this.sheetName = sheet.name;
+      this.selected = selected;
+      this.stateOpen = true;
     },
 
     cancel() {

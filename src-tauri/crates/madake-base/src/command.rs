@@ -219,7 +219,7 @@ pub enum Command {
         mode: RenumberMode,
         #[serde(default = "crate::wire_no::default_start")]
         start: u32,
-        /// このコマンドに限って固定する線番 (配線の固定の印に加えて扱う)。
+        /// このコマンドに限って確定する線番 (配線の確定の印に加えて扱う)。
         #[serde(default)]
         fixed: Vec<String>,
         /// 指定すると、この配線があるネットだけを採番する (空は対象のシート全体)。
@@ -227,7 +227,7 @@ pub enum Command {
         wires: Vec<EntityId>,
     },
     /// 線番を付ける。`anchors` の配線があるネット (ラベルでつながるシートと端子台の渡りを含む) の
-    /// 配線すべてが、1つの線番を指す。`text` が空なら線番を消す。`state` を省くと手入力。
+    /// 配線すべてが、1つの線番を指す。`text` が空なら線番を消す。`state` を省くと手動。
     /// ほかのネットで使っている文字は、`allow_duplicate` が無ければ断る。
     SetWireNumber {
         anchors: Vec<EntityId>,
@@ -237,7 +237,7 @@ pub enum Command {
         #[serde(default)]
         allow_duplicate: bool,
     },
-    /// 選んだ線番 (線番の表のid) の状態を変える。`issued` は固定で、どの採番でも変わらない。
+    /// 選んだ線番 (線番の表のid) の状態を変える。`issued` は確定で、どの採番でも変わらない。
     SetWireNumberState {
         ids: Vec<crate::wire_number::WireNumberId>,
         state: crate::wire_number::WireNumberState,
@@ -1851,7 +1851,7 @@ impl Engine {
                 let fixed = fixed.iter().cloned().collect();
                 let mut ops = Vec::new();
                 let mut inverse = Vec::new();
-                // 同じまとまりの前の編集で書いた線番は、採番の前に手入力として表へ入れる
+                // 同じまとまりの前の編集で書いた線番は、採番の前に手動として表へ入れる
                 let written = crate::number_table::unsettled(&self.project);
                 if !written.is_empty() {
                     let state = crate::wire_number::WireNumberState::Manual;
@@ -1881,7 +1881,7 @@ impl Engine {
                 }
                 let blank = |number: &Option<String>| number.as_deref().is_none_or(|n| n.trim().is_empty());
                 if numbers.iter().any(|n| n.fixed == Some(true) && blank(&n.number)) {
-                    return Err(CoreError::InvalidCommand("線番の無い配線は固定できません".to_string()));
+                    return Err(CoreError::InvalidCommand("線番の無い配線は確定できません".to_string()));
                 }
                 Ok(crate::number_table::set_numbers_of_nets(&mut self.project, &mut self.nets, *sheet_id, numbers))
             }
@@ -2718,7 +2718,7 @@ impl Engine {
         // 元に戻すときは、以前図面にあった状態をそのまま戻す
         let restoring = self.restoring;
         if !restoring && numbers.iter().any(|n| n.fixed == Some(true) && blank(&n.number)) {
-            return Err(CoreError::InvalidCommand("線番の無い配線は固定できません".to_string()));
+            return Err(CoreError::InvalidCommand("線番の無い配線は確定できません".to_string()));
         }
         let mut ops = Vec::new();
         let mut old = Vec::new();
@@ -2793,14 +2793,14 @@ fn rewrite_pin_group_ranges(spec: &str, rename: &std::collections::BTreeMap<Stri
         .join(",")
 }
 
-/// 線番の無い配線に付いた固定の印を外す。
+/// 線番の無い配線に付いた確定の印を外す。
 pub(crate) fn clear_stray_mark(entity: &mut Entity) {
     if let Entity::Wire(w) = entity {
         w.net_fixed &= w.net.as_deref().is_some_and(|n| !n.trim().is_empty());
     }
 }
 
-/// 線番の無い配線に固定の印が付かないようにした写し。
+/// 線番の無い配線に確定の印が付かないようにした写し。
 fn without_stray_mark(entity: &Entity) -> Entity {
     let mut entity = entity.clone();
     clear_stray_mark(&mut entity);
@@ -7146,7 +7146,7 @@ mod tests {
         assert_eq!(terminal_pin_points(&engine, sheet_id, id, "1"), moved);
     }
 
-    /// 線番の無い配線に固定の印が付いた図面 (手で書き換えたファイルなど) と、その配線のid。
+    /// 線番の無い配線に確定の印が付いた図面 (手で書き換えたファイルなど) と、その配線のid。
     fn engine_with_stray_mark() -> (Engine, SheetId, EntityId) {
         let mut project = Project::new("t");
         let sheet_id = project.sheets[0].id;
@@ -7158,7 +7158,7 @@ mod tests {
     }
 
     /// A number edit can be undone even when the wire had a fixed mark without a number before.
-    /// 線番の無い配線に固定の印だけが付いていた図面でも、線番の変更は元に戻せる。
+    /// 線番の無い配線に確定の印だけが付いていた図面でも、線番の変更は元に戻せる。
     #[test]
     fn a_number_edit_on_a_wire_with_a_stray_mark_can_be_undone() {
         let (mut engine, sheet_id, id) = engine_with_stray_mark();
@@ -7192,7 +7192,7 @@ mod tests {
     }
 
     /// Duplicating a sheet drops the fixed marks together with the wire numbers.
-    /// シートを複製すると、線番と一緒に固定の印も外れる。
+    /// シートを複製すると、線番と一緒に確定の印も外れる。
     #[test]
     fn duplicated_wires_lose_their_fixed_marks() {
         let (mut engine, sheet_id) = test_engine();
@@ -7207,7 +7207,7 @@ mod tests {
     }
 
     /// A wire without a wire number never keeps a fixed mark, whether it is added or changed that way.
-    /// 線番の無い配線は、追加や変更で固定の印を指定しても印が付かない。
+    /// 線番の無い配線は、追加や変更で確定の印を指定しても印が付かない。
     #[test]
     fn a_wire_without_a_number_never_keeps_a_fixed_mark() {
         let (mut engine, sheet_id) = test_engine();
@@ -9110,7 +9110,7 @@ mod tests {
         }
     }
 
-    /// 線番の表と配線が合っていること: 番号のある配線は表の1件を指し、文字と固定の印が表と同じで、
+    /// 線番の表と配線が合っていること: 番号のある配線は表の1件を指し、文字と確定の印が表と同じで、
     /// どの配線も指さない番号は表に無い。
     fn assert_number_table(project: &Project, described: &str) {
         let mut used = std::collections::BTreeSet::new();
@@ -9122,7 +9122,7 @@ mod tests {
                     Some(r) => {
                         let entry = project.wire_numbers.get(&r.id).unwrap_or_else(|| panic!("表に無い番号: {described}"));
                         assert_eq!(Some(entry.text.as_str()), text, "文字: {described}");
-                        assert_eq!(entry.state == WireNumberState::Issued, w.net_fixed, "固定の印: {described}");
+                        assert_eq!(entry.state == WireNumberState::Issued, w.net_fixed, "確定の印: {described}");
                         used.insert(r.id);
                     }
                     None => assert_eq!(text, None, "表を指さない番号: {described}"),

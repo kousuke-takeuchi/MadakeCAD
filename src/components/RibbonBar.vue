@@ -171,8 +171,24 @@ function openWireNumbers() {
     ui.log(t("wireNumbers.noSheetLog"), "warning");
     return;
   }
-  wireNumbers.openFor(sheet);
+  wireNumbers.openFor(sheet, selectedWireIds());
   ui.hint(t("wireNumbers.openLog", { sheet: sheet.name }));
+}
+
+/** 選んでいる配線のid。 */
+function selectedWireIds(): string[] {
+  const store = useDocumentStore();
+  return [...store.selection].filter((id) => store.activeSheet?.entities[id]?.kind === "wire");
+}
+
+/** 「線番の状態の変更」を開く。 */
+function openWireNumberState() {
+  const sheet = useDocumentStore().activeSheet;
+  if (!sheet) {
+    ui.log(t("wireNumbers.noSheetLog"), "warning");
+    return;
+  }
+  wireNumbers.openState(sheet, selectedWireIds());
 }
 
 /**
@@ -911,6 +927,11 @@ const groups = computed<RibbonGroup[]>(() => [
       isDisabled: schematicOnly,
     },
     small: [[
+      {
+        label: t("wireNumbers.stateDialog.ribbonButton"),
+        icon: ListChecks,
+        action: () => openWireNumberState(),
+      },
       {
         label: t("wireLegend.ribbonButton"),
         icon: Table2,

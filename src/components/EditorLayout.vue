@@ -21,6 +21,8 @@ import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import SheetPaperDialog from "./SheetPaperDialog.vue";
 import PartModelDialog from "./PartModelDialog.vue";
 import WireNumberDialog from "./WireNumberDialog.vue";
+import WireNumberStateDialog from "./WireNumberStateDialog.vue";
+import { useWireNumbersStore } from "../stores/wireNumbers";
 import TerminalEditorDialog from "./TerminalEditorDialog.vue";
 import PlcIoDialog from "./PlcIoDialog.vue";
 import PlcGenerateDialog from "./PlcGenerateDialog.vue";
@@ -113,6 +115,12 @@ async function onKeyDown(ev: KeyboardEvent) {
   }
   // モーダル表示中はキャンバスのショートカットを走らせない
   if (anyModalOpen()) return;
+  // F2: 選んでいる配線の線番の欄へ移る
+  if (ev.key === "F2") {
+    ev.preventDefault();
+    useWireNumbersStore().focusRequest++;
+    return;
+  }
   // ブラウザ既定の動作 (Spaceのスクロール、Tabのフォーカス移動、Backspaceの「戻る」) は、
   // 動作を待つ前に止める (待ってからでは間に合わない)
   // フォーカスのあるボタンやリンクの Space / Enter は、そのボタンの操作として通す
@@ -196,6 +204,7 @@ onBeforeUnmount(() => {
     <SheetPaperDialog />
     <PartModelDialog />
     <WireNumberDialog />
+    <WireNumberStateDialog />
     <TerminalEditorDialog />
     <PlcIoDialog />
     <PlcGenerateDialog />

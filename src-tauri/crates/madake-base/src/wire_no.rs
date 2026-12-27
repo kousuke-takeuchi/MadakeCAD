@@ -21,7 +21,7 @@ use crate::supply_net::{mark_names, supply_name};
 use crate::symbol::sheet_symbol_defs;
 use crate::wire_number::{WireNumberId, WireNumberState};
 
-/// 自動採番の方式 (IEC 62491 / ACADE慣行: 既定は連番)。固定した (発行済みの) 線番はどの方式でも変えない。
+/// 自動採番の方式 (IEC 62491 / ACADE慣行: 既定は連番)。確定した (発行済みの) 線番はどの方式でも変えない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RenumberMode {
@@ -29,9 +29,9 @@ pub enum RenumberMode {
     /// 1つのネットに2つ以上の番号があるときは、自動の番号だけを勝ちの番号にそろえる。
     #[serde(alias = "new")]
     Append,
-    /// 手入力を除く振り直し: 自動の番号を捨てて振り直す。手入力の番号は保持する。
+    /// 手動を除く振り直し: 自動の番号を捨てて振り直す。手動の番号は保持する。
     ExceptManual,
-    /// すべて振り直し (`all` とも書く): 自動と手入力の番号を捨てて振り直す。固定した番号は保持する。
+    /// すべて振り直し (`all` とも書く): 自動と手動の番号を捨てて振り直す。確定した番号は保持する。
     #[serde(alias = "all")]
     Renumber,
 }
@@ -253,7 +253,7 @@ impl<'a> Plan<'a> {
             let marked = self.winner(unit.wires.iter().filter(|k| self.info[*k].marked));
             let given = self.winner(unit.wires.iter().filter(|k| listed(k)));
             let keep = marked.or(given);
-            // 固定されている別の番号を持つWireは書き換えない
+            // 確定した別の番号を持つWireは書き換えない
             let wires = unit
                 .wires
                 .iter()
@@ -495,7 +495,7 @@ pub struct WireNumberChange {
 }
 
 /// 採番を実行せずに、変わる線番だけを返す。計画は `Command::RenumberWires` と同じ ([`plan_renumber`])。
-/// `fixed` の線番と固定の印がある線番は保持し、ほかのネットには配らない。
+/// `fixed` の線番と確定の印がある線番は保持し、ほかのネットには配らない。
 /// `sheet_id` が None なら複製シートを除く全シート。存在しないシートなら空。
 pub fn preview_renumber(
     project: &Project,
@@ -637,7 +637,7 @@ mod tests {
     }
 
     /// Marking a wire number as fixed, changing it without mentioning the mark, and unmarking it each do only what they say, and undo restores each step.
-    /// 線番の固定は、印の指定があるときだけ付け外しされ、指定なしの線番変更では印が残る。各操作はundoで元に戻る。
+    /// 線番の確定は、印の指定があるときだけ付け外しされ、指定なしの線番変更では印が残る。各操作はundoで元に戻る。
     #[test]
     fn the_fixed_mark_is_set_kept_cleared_and_undone() {
         let (mut engine, sid, ids) = three_rows(Some("5"));
@@ -658,7 +658,7 @@ mod tests {
     }
 
     /// Clearing a wire number also removes its fixed mark, and undo brings both back.
-    /// 線番を消すと固定の印も外れ、undoで両方とも戻る。
+    /// 線番を消すと確定の印も外れ、undoで両方とも戻る。
     #[test]
     fn clearing_a_wire_number_removes_the_fixed_mark() {
         let (mut engine, sid, ids) = three_rows(Some("5"));
@@ -671,7 +671,7 @@ mod tests {
     }
 
     /// Marking a wire that has no wire number as fixed is refused and nothing on the drawing changes.
-    /// 線番の無い配線を固定しようとすると拒否され、図面は何も変わらない。
+    /// 線番の無い配線を確定しようとすると拒否され、図面は何も変わらない。
     #[test]
     fn fixing_a_wire_without_a_number_is_refused() {
         let (mut engine, sid, ids) = three_rows(Some("5"));
@@ -684,7 +684,7 @@ mod tests {
     }
 
     /// A wire number marked as fixed survives a full renumber and is not given to any other net.
-    /// 固定の印がある線番は全振り直しでも変わらず、ほかのネットには配られない。
+    /// 確定の印がある線番は全振り直しでも変わらず、ほかのネットには配られない。
     #[test]
     fn a_marked_number_survives_renumbering_and_is_not_reused() {
         let (mut engine, sid, ids) = three_rows(Some("2"));
@@ -697,7 +697,7 @@ mod tests {
     }
 
     /// A number passed as fixed to the renumber command is kept for that one run and not given to any other net.
-    /// 採番コマンドに固定として渡した線番は、その回は変わらず、ほかのネットにも配られない。
+    /// 採番コマンドに確定として渡した線番は、その回は変わらず、ほかのネットにも配られない。
     #[test]
     fn a_number_passed_to_the_command_is_kept_and_not_reused() {
         let (mut engine, sid, ids) = three_rows(Some("100"));
@@ -709,7 +709,7 @@ mod tests {
     }
 
     /// Two nets that both carry the fixed mark with the same number both keep it.
-    /// 同じ線番に固定の印がある2つのネットは、どちらもその線番のままになる。
+    /// 同じ線番に確定の印がある2つのネットは、どちらもその線番のままになる。
     #[test]
     fn two_marked_nets_with_the_same_number_both_keep_it() {
         let (mut engine, sid, ids) = three_rows(Some("5"));
@@ -721,7 +721,7 @@ mod tests {
     }
 
     /// An unmarked net that shares its number with a marked one gets a new number when renumbering, even when it comes first on the drawing.
-    /// 固定した線番と同じ番号を持つ印の無いネットは、振り直しでは、図面で先にあっても新しい番号になる。
+    /// 確定した線番と同じ番号を持つ印の無いネットは、振り直しでは、図面で先にあっても新しい番号になる。
     #[test]
     fn renumber_changes_an_unmarked_duplicate_of_a_marked_number() {
         let (mut engine, sid, ids) = three_rows(Some("5"));
@@ -732,7 +732,7 @@ mod tests {
     }
 
     /// Top-up numbering never changes a written number, so an unmarked net keeps the number it shares with a marked one.
-    /// 追い番は書いてある番号を変えないので、固定した線番と同じ番号を持つ印の無いネットも、その番号のままになる。
+    /// 追い番は書いてある番号を変えないので、確定した線番と同じ番号を持つ印の無いネットも、その番号のままになる。
     #[test]
     fn append_keeps_an_unmarked_duplicate_of_a_marked_number() {
         let (mut engine, sid, ids) = three_rows(Some("5"));
@@ -744,7 +744,7 @@ mod tests {
     }
 
     /// Renumbering the whole project gives a new number to an unmarked net that shares its number with a marked net on another sheet, whichever sheet comes first. Top-up numbering leaves both as they are.
-    /// 図面全体の振り直しでは、別のシートで固定した線番と同じ番号を持つ印の無いネットは、シートの順番に関係なく新しい番号になる。追い番では、どちらの番号も変わらない。
+    /// 図面全体の振り直しでは、別のシートで確定した線番と同じ番号を持つ印の無いネットは、シートの順番に関係なく新しい番号になる。追い番では、どちらの番号も変わらない。
     #[test]
     fn an_unmarked_duplicate_of_a_number_marked_on_another_sheet_changes_only_when_renumbering() {
         for (mode, expected) in [(RenumberMode::Renumber, "6"), (RenumberMode::Append, "5")] {
@@ -767,7 +767,7 @@ mod tests {
     }
 
     /// Wires on two sheets joined by the same net label keep the number they share, even when it is fixed on one of the sheets.
-    /// 同じネットラベルで2枚のシートにまたがるネットは、片方のシートで線番を固定していても、両方の配線が同じ線番のままになる。
+    /// 同じネットラベルで2枚のシートにまたがるネットは、片方のシートで線番を確定していても、両方の配線が同じ線番のままになる。
     #[test]
     fn a_number_shared_through_a_net_label_stays_on_both_sheets() {
         let entities = || {
@@ -790,7 +790,7 @@ mod tests {
     }
 
     /// An unnumbered wire newly joined to a fixed net takes the fixed number and the mark in both numbering modes, and undo removes both.
-    /// 固定したネットに後からつないだ番号の無い配線には、追い番でも振り直しでも固定の線番と印が付き、undoで両方とも外れる。
+    /// 確定したネットに後からつないだ番号の無い配線には、追い番でも振り直しでも確定の線番と印が付き、undoで両方とも外れる。
     #[test]
     fn an_unnumbered_wire_joined_to_a_marked_net_takes_the_number_and_the_mark() {
         for mode in [RenumberMode::Append, RenumberMode::Renumber] {
@@ -809,7 +809,7 @@ mod tests {
     }
 
     /// A wire that has another number when it is joined to a fixed net takes the fixed number and the mark only when renumbering. Top-up numbering leaves its number alone.
-    /// 別の番号を持つ配線を固定したネットにつなぐと、振り直しでは固定の線番と印が付く。追い番では、その配線の番号は変わらない。
+    /// 別の番号を持つ配線を確定したネットにつなぐと、振り直しでは確定の線番と印が付く。追い番では、その配線の番号は変わらない。
     #[test]
     fn a_numbered_wire_joined_to_a_marked_net_changes_only_when_renumbering() {
         for (mode, expected) in [(RenumberMode::Renumber, "7"), (RenumberMode::Append, "3")] {
@@ -825,7 +825,7 @@ mod tests {
     }
 
     /// When a jumper joins wires numbered 5 and 6 and the 6 is fixed, top-up numbering gives an unnumbered wire on that side the number 6 and the mark, and undo removes both.
-    /// 渡りでつないだ線番5と6の配線のうち6が固定のとき、追い番では6の側の番号の無い配線に6と固定の印が付き、undoで両方とも外れる。
+    /// 渡りでつないだ線番5と6の配線のうち6が確定のとき、追い番では6の側の番号の無い配線に6と確定の印が付き、undoで両方とも外れる。
     #[test]
     fn append_marks_a_wire_that_takes_a_marked_number_in_a_net_with_two_numbers() {
         let (mut engine, sid, ids) = jumpered(Some("5"), Some("6"), Some(None));
@@ -839,7 +839,7 @@ mod tests {
     }
 
     /// When a jumper joins two fixed numbers, renumbering keeps both and gives neither of them to another net.
-    /// 渡りでつないだ2つの線番がどちらも固定なら、振り直しでも両方の番号が残り、ほかのネットには使われない。
+    /// 渡りでつないだ2つの線番がどちらも確定なら、振り直しでも両方の番号が残り、ほかのネットには使われない。
     #[test]
     fn renumber_keeps_two_marked_numbers_of_a_jumpered_net() {
         let (mut engine, sid, ids) = jumpered(Some("5"), Some("6"), None);
@@ -854,7 +854,7 @@ mod tests {
     }
 
     /// The preview shows exactly what renumbering one sheet would write, including numbers reserved by other sheets and by fixed marks.
-    /// プレビューは1シートの採番で実際に書かれる内容と一致し、ほかのシートの線番と固定の印も同じように避ける。
+    /// プレビューは1シートの採番で実際に書かれる内容と一致し、ほかのシートの線番と確定の印も同じように避ける。
     #[test]
     fn preview_matches_the_command_for_one_sheet() {
         let (mut engine, sid, ids) = three_rows(Some("2"));
@@ -878,7 +878,7 @@ mod tests {
     }
 
     /// The renumber command accepts the fixed list as plain JSON and works without it.
-    /// 採番コマンドは固定する線番の一覧を素のJSONで受け取り、省略もできる。
+    /// 採番コマンドは確定する線番の一覧を素のJSONで受け取り、省略もできる。
     #[test]
     fn the_renumber_command_reads_the_fixed_list_from_json() {
         let cmd: Command = serde_json::from_value(serde_json::json!({"type": "renumber_wires", "mode": "renumber", "fixed": ["100"]})).unwrap();
@@ -921,7 +921,7 @@ mod tests {
     }
 
     /// A full renumber also replaces a typed number that is not plain digits (for example "24V_1").
-    /// 全振り直しは、数字ではない手入力の番号 (例: "24V_1") も置き換える。
+    /// 全振り直しは、数字ではない手動の番号 (例: "24V_1") も置き換える。
     #[test]
     fn renumber_replaces_a_typed_number_that_is_not_digits() {
         let (mut engine, sid, ids) = three_rows(Some("24V_1"));
@@ -1057,6 +1057,7 @@ mod tests {
             mode,
             start,
             fixed: _,
+            wires: _,
         } = cmd
         else {
             panic!("renumber_wiresとして解釈されない")
@@ -1161,7 +1162,7 @@ mod tests {
     }
 
     /// In renumber mode, a number listed as fixed that is found on two separate nets stays on both.
-    /// 振り直しでは、固定する線番に指定した番号が別々の2つのネットにある場合、どちらのネットもその番号のままになります。
+    /// 振り直しでは、確定する線番に指定した番号が別々の2つのネットにある場合、どちらのネットもその番号のままになります。
     #[test]
     fn renumber_keeps_a_duplicate_fixed_number_on_both_nets() {
         let (engine, sid, _) = engine_with(vec![
@@ -1193,7 +1194,7 @@ mod tests {
     }
 
     /// The renumber preview lists a hand-typed number as changing when it is not on the fixed list.
-    /// 固定する線番に入れていない手入力の番号は、振り直しのプレビューに「変わる線番」として出る。
+    /// 確定する線番に入れていない手動の番号は、振り直しのプレビューに「変わる線番」として出る。
     #[test]
     fn preview_lists_a_number_that_is_not_fixed() {
         let (engine, sid, ids) = three_rows(Some("100"));
@@ -1203,7 +1204,7 @@ mod tests {
     }
 
     /// A fixed number stays on its wire and is not given to any other net.
-    /// 固定した線番はその配線に残り、ほかのネットには使われない。
+    /// 確定した線番はその配線に残り、ほかのネットには使われない。
     #[test]
     fn a_fixed_number_is_kept_and_not_reused() {
         let (engine, sid, ids) = three_rows(Some("100"));
@@ -1237,7 +1238,7 @@ mod tests {
     }
 
     /// With no fixed numbers the preview gives the same result as actually renumbering.
-    /// 固定する線番が無ければ、プレビューは実際の振り直しと同じ結果になる。
+    /// 確定する線番が無ければ、プレビューは実際の振り直しと同じ結果になる。
     #[test]
     fn preview_without_fixed_numbers_matches_renumbering() {
         for mode in [RenumberMode::Append, RenumberMode::Renumber] {

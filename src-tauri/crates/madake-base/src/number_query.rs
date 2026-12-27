@@ -15,8 +15,8 @@ pub struct WireNumberInfo {
     pub numbers: Vec<WireNumberEntry>,
     /// ネットの配線の本数。
     pub net_wires: usize,
-    /// 表示する番号の文字を、つながっていない別のネットも持っている。
-    pub shared: bool,
+    /// 表示する番号の文字を持つネットの数 (つながっていない別のネットがあれば2以上、番号が無ければ0)。
+    pub shared_nets: usize,
     /// 指定した文字を、別のネットが使っている。
     pub duplicate: bool,
     /// 電源・接地のネットの名前。
@@ -58,12 +58,13 @@ pub fn wire_number_info(project: &Project, wire_id: EntityId, text: &str) -> Opt
     let own = units.iter().position(|u| u.wires.contains(&(sheet.id, wire_id)))?;
     let numbers: Vec<WireNumberEntry> = entries(project, &units[own].wires).into_iter().cloned().collect();
     let text = text.trim();
-    let used = |wanted: &str| {
-        units.iter().enumerate().any(|(n, u)| n != own && entries(project, &u.wires).iter().any(|e| e.text == wanted))
+    let others = |wanted: &str| {
+        let has = |u: &&crate::wire_no::Unit| entries(project, &u.wires).iter().any(|e| e.text == wanted);
+        units.iter().enumerate().filter(|(n, _)| *n != own).map(|(_, u)| u).filter(has).count()
     };
     Some(WireNumberInfo {
-        shared: numbers.first().is_some_and(|e| used(&e.text)),
-        duplicate: !text.is_empty() && numbers.iter().all(|e| e.text != text) && used(text),
+        shared_nets: numbers.first().map_or(0, |e| others(&e.text) + 1),
+        duplicate: !text.is_empty() && numbers.iter().all(|e| e.text != text) && others(text) > 0,
         net_wires: units[own].wires.len(),
         supply_name: units[own].supply_name.clone(),
         numbers,

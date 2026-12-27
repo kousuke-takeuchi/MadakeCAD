@@ -7,7 +7,7 @@ import { onFrameImageLoaded } from "../canvas/frameImages";
 import { setActiveStrokeFont, strokeFontLoader, textPenOf, textSpacingOf, textStretchOf } from "../canvas/strokeFont";
 import { AgentOverlay, patchOverlayTargets } from "../canvas/agentOverlay";
 import type { EditorController } from "../tools/controller";
-import { ipc, type Patch } from "../ipc";
+import { ipc, type Entity, type Patch, type Wire } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useChatStore, type ChatToolCall } from "../stores/chat";
 import { useUiStore } from "../stores/ui";
@@ -16,6 +16,9 @@ import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import ChatPanel from "./chat/ChatPanel.vue";
 import SearchBar from "./SearchBar.vue";
 import SurferPopup from "./SurferPopup.vue";
+import WireContextMenu from "./WireContextMenu.vue";
+import { wireMenuItems, type WireMenuItem } from "./wireNumberStates";
+import { useWireNumbersStore } from "../stores/wireNumbers";
 import SimContextMenu from "./SimContextMenu.vue";
 import { simMenuItems, type SimMenuItem } from "../canvas/simMenu";
 import { useSurferStore } from "../stores/surfer";
@@ -58,12 +61,44 @@ function onContextMenu(e: MouseEvent) {
   simMenu.value = null;
   // 配線・折れ線の作図中の右クリックは「確定」(メニューは出さない)
   if (controller.onRightClick()) return;
+  wireMenu.value = null;
   const sheet = store.activeSheet;
-  if (!sim.panelOpen || !sheet) return;
+  if (!sheet) return;
   const p = toLocal(e);
   const world = controller.vp.toWorld(p);
-  const items = simMenuItems(controller.hitTest(world), sheet, store.resolveInstance, world, sim.selectedCase, store.project?.devices);
-  if (items.length) simMenu.value = { x: p.x, y: p.y, items };
+  // シミュレーションのパネルが開いている間は、そのメニューを優先する
+  if (sim.panelOpen) {
+    const items = simMenuItems(controller.hitTest(world), sheet, store.resolveInstance, world, sim.selectedCase, store.project?.devices);
+    if (items.length) simMenu.value = { x: p.x, y: p.y, items };
+    return;
+  }
+  const id = controller.hitTest(world);
+  if (!id || sheet.entities[id]?.kind !== "wire" || !store.project) return;
+  if (!store.selection.has(id)) store.selection = new Set([id]);
+  wireMenu.value = { x: p.x, y: p.y, items: wireMenuItems(store.project, selectedWires()) };
+}
+
+const wireMenu = ref<{ x: number; y: number; items: WireMenuItem[] } | null>(null);
+const numbering = useWireNumbersStore();
+
+function selectedWires(): Wire[] {
+  const sheet = store.activeSheet;
+  if (!sheet) return [];
+  return [...store.selection]
+    .map((id) => sheet.entities[id])
+    .filter((e): e is Extract<Entity, { kind: "wire" }> => e?.kind === "wire");
+}
+
+async function onWireMenuPick(item: WireMenuItem) {
+  wireMenu.value = null;
+  const sheet = store.activeSheet;
+  if (!sheet) return;
+  if (item.kind === "edit") numbering.focusRequest++;
+  else if (item.kind === "auto") numbering.openFor(sheet, selectedWires().map((w) => w.id));
+  else {
+    const state = item.kind === "fix" ? "issued" : "manual";
+    await store.execute({ type: "set_wire_number_state", ids: item.ids, state }).catch((err) => ui.log(String(err), "error"));
+  }
 }
 
 function onSimMenuPick(item: SimMenuItem) {
@@ -396,6 +431,7 @@ watch(() => wireNumbers.groups, () => scheduleDraw());
       <div>{{ t("simulation.voltages") }} {{ probe.text.volts }}</div>
       <div v-if="probe.text.limit">{{ t("simulation.limit") }} {{ probe.text.limit }} ({{ probe.text.ratio }})</div>
     </div>
+    <WireContextMenu v-if="wireMenu" v-bind="wireMenu" @pick="onWireMenuPick" @close="wireMenu = null" />
     <SimContextMenu v-if="simMenu" :x="simMenu.x" :y="simMenu.y" :items="simMenu.items" @pick="onSimMenuPick" @close="simMenu = null" />
     <SearchBar />
     <SurferPopup />

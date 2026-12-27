@@ -189,33 +189,89 @@
     "ribbonButton": "Leitungsnummern",
     "title": "Automatische Leitungsnummerierung",
     "close": "Schließen",
-    "note": "IEC 62491: eine Nummer je Netz. Sie wird einmal an einer repräsentativen Stelle der Zeichnung eingetragen und in die Leitungsliste übernommen.",
-    "method": "Nummerierungsschema",
-    "sequential": "Fortlaufend",
-    "sequentialExample": "1, 2, 3, ...",
-    "start": "Startnummer",
-    "startInvalid": "Geben Sie eine ganze Zahl ab 1 ein.",
-    "scope": "Bereich",
-    "scopeSheet": "Aktuelles Blatt",
-    "scopeProject": "Gesamtes Projekt",
-    "existing": "Vorhandene Leitungsnummern",
-    "existingKeep": "Nur nicht nummerierte",
-    "existingRenumber": "Alles neu nummerieren",
+    "scope": "Bereich:",
+    "existing": "Zu nummerieren:",
     "cancel": "Abbrechen",
-    "run": "Nummerierung ausführen",
+    "run": "Nummerieren",
     "running": "Nummerierung läuft...",
+    "format": "Nummernformat:",
+    "formatSequential": "Fortlaufend 1, 2, 3",
     "openLog": "Leitungsnummern: „{sheet}“ wird nummeriert",
     "doneSheetLog": "Leitungsnummern: {count} Netz(e) auf „{sheet}“ nummeriert (rückgängig mit Cmd+Z)",
     "doneProjectLog": "Leitungsnummern: {count} Netz(e) im gesamten Projekt nummeriert (rückgängig mit Cmd+Z)",
     "changedLog": "Leitungsnummern: {count} vorhandene Nummer(n) geändert: {list}",
     "otherSheetsLog": "Leitungsnummern: Auch auf den Blättern nummeriert, auf denen sich die Netze fortsetzen: {sheets}",
     "noSheetLog": "Leitungsnummern: kein Blatt geöffnet",
-    "invalidLog": "Leitungsnummern: Die Startnummer muss eine ganze Zahl ab 1 sein",
     "propertyLabel": "Leitungsnr.",
     "propertyHint": "Nummer dieses Netzes",
     "setLog": "Leitungsnummern: Leitungsnummer auf {number} gesetzt (rückgängig mit Cmd+Z)",
     "clearedLog": "Leitungsnummern: Leitungsnummer entfernt (rückgängig mit Cmd+Z)",
-    "borrowedLog": "Leitungsnummern: Diese Leitung zeigt die Nummer {number} einer anderen Leitung ihres Netzes. Entfernen Sie sie an der Leitung, die sie trägt"
+    "borrowedLog": "Leitungsnummern: Diese Leitung zeigt die Nummer {number} einer anderen Leitung ihres Netzes. Entfernen Sie sie an der Leitung, die sie trägt",
+    "scopes": {
+      "project": "Gesamtes Projekt",
+      "sheet": "Aktuelles Blatt",
+      "selection": "Ausgewählte Leitungen"
+    },
+    "modes": {
+      "append": "Nur nicht nummerierte",
+      "except_manual": "Alle außer manuelle",
+      "renumber": "Alle"
+    },
+    "modeHints": {
+      "append": "Behält vorhandene Nummern",
+      "except_manual": "Nummeriert automatische Nummern neu",
+      "renumber": "Nummeriert automatische und manuelle Nummern neu"
+    },
+    "table": {
+      "state": "Status",
+      "count": "Anzahl",
+      "after": "Danach"
+    },
+    "after": {
+      "number": "Nummerieren",
+      "keep": "Behalten",
+      "renumber": "Neu nummerieren"
+    },
+    "unnumbered": "Nicht nummeriert",
+    "none": "Keine",
+    "stateRow": "Nummernstatus",
+    "varies": "Mehrere Werte",
+    "state": {
+      "auto": "Automatisch",
+      "manual": "Manuell",
+      "issued": "Festgeschrieben"
+    },
+    "replaceManual": "Auch {count} manuelle Nummern werden durch neue Nummern ersetzt.",
+    "nothingToNumber": "Es gibt keine nicht nummerierten Leitungen. Um neu zu nummerieren, wählen Sie „Alle außer manuelle“.",
+    "duplicate": "{number} wird von einem anderen Netz verwendet. Geben Sie eine andere Nummer ein.",
+    "allowDuplicate": "Doppelte zulassen",
+    "twoNumbers": "Dieses Netz hat die Nummern {first} und {second}. {first} wird angezeigt.",
+    "unify": "Auf {number} vereinheitlichen",
+    "shared": "{count} nicht verbundene Netze verwenden die Nummer {number}.",
+    "giveNew": "Neue Nummer vergeben",
+    "confirm": {
+      "title": "Festgeschriebene Nummer ändern",
+      "question": "Die Nummer {from} ist festgeschrieben. In {to} ändern?",
+      "detail": "Die Nummer von {count} Leitung(en) dieses Netzes wird geändert. Der Status bleibt „Festgeschrieben“.",
+      "change": "Ändern"
+    },
+    "menu": {
+      "edit": "Leitungsnummer ändern",
+      "fix": "Leitungsnummer festschreiben",
+      "unfix": "Festschreibung aufheben",
+      "auto": "Automatische Nummerierung..."
+    },
+    "stateDialog": {
+      "ribbonButton": "Nummernstatus",
+      "title": "Status der Leitungsnummern ändern",
+      "from": "Aus Status:",
+      "to": "In Status:",
+      "digitsOnly": "Nur Nummern aus Ziffern",
+      "summary": "{count} Nummer(n) ({states}) werden zu „{to}“. Die Nummern selbst ändern sich nicht.",
+      "separator": ", ",
+      "none": "Keine passenden Nummern.",
+      "doneLog": "Leitungsnummern: Status von {count} Nummer(n) geändert (rückgängig mit Cmd+Z)"
+    }
   },
   "harness": {
     "ribbonButton": "Kabelbaum",

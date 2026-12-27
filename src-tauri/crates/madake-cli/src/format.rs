@@ -528,8 +528,8 @@ pub fn wire_numbers(list: &Value) -> String {
         .map(|r| {
             let state = match r["state"].as_str() {
                 Some("auto") => "自動",
-                Some("issued") => "固定",
-                _ => "手入力",
+                Some("issued") => "確定",
+                _ => "手動",
             };
             format!("{:<12} {state}  配線 {} 本", text(r, "text"), r["wires"].as_u64().unwrap_or(0))
         })

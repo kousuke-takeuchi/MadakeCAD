@@ -104,12 +104,30 @@ describe("controls without a function", () => {
     expect(html).not.toContain("ゾーン基準");
   });
 
-  // ja: 採番方式は「連番」だけなので、選択ボタンを付けずに値として表示する
-  it("shows the numbering method as plain text instead of a single radio button", async () => {
+  // ja: 線番の書式は、選択ボタンを付けずに値として表示する
+  it("shows the number format as plain text instead of a single radio button", async () => {
     useWireNumbersStore().$patch({ open: true });
     const html = await render(WireNumberDialog);
-    expect(html).toContain("採番方式");
+    expect(html).toContain("線番の書式");
     expect(html).not.toContain('value="sequential"');
+  });
+
+  // ja: 線番の自動採番は、選んでいる配線が無ければ「選択した配線」を選べず、すべて振り直すときは手動の件数を警告する
+  it("disables the selected-wires target without a selection and warns about manual numbers", async () => {
+    const counts = { unnumbered: 0, auto: 1, manual: 5, issued: 0, changes: false };
+    useWireNumbersStore().$patch({ open: true, sheetId: "s1", mode: "renumber", counts });
+    const html = await render(WireNumberDialog);
+    expect(html).toContain("手動の線番 5 件も、新しい番号に置き換えます。");
+    expect(html).toMatch(/value="selection"[^>]*disabled/);
+  });
+
+  // ja: 未採番の配線が無いときは、付け直す方式を案内して「採番」を押せなくする
+  it("explains what to choose and disables numbering when nothing is unnumbered", async () => {
+    const counts = { unnumbered: 0, auto: 1, manual: 0, issued: 0, changes: false };
+    useWireNumbersStore().$patch({ open: true, sheetId: "s1", counts });
+    const html = await render(WireNumberDialog);
+    expect(html).toContain("未採番の配線はありません。");
+    expect(html).toMatch(/<button class="btn primary" disabled/);
   });
 
   // ja: 端子番号の振り直しに、選べない「選択行」の指定は表示しない

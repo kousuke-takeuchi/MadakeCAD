@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6094 specification clauses** across 6 areas.
+**6115 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1921,6 +1921,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Applying "24 V control basics" puts its parts on the sheet: the DC source, the fuse, the 4-pole terminal block and the 24V/0V net labels. <sub>`applying_the_24v_template_places_its_parts_on_the_sheet`</sub>
 - A template is applied as one edit: a single undo empties the drawing again, and a single redo brings the whole template back. <sub>`applying_a_template_is_undone_in_one_step`</sub>
 - Every bundled template passes verification with zero errors and zero ERC warnings: they are fully wired starting points, not sketches with loose pins. <sub>`every_bundled_template_verifies_without_errors_or_erc_warnings`</sub>
+- The motor starter draws its 24 V bus (the feed from the battery and the rail labelled 24V) at 2 sq and every other blue wire, the 0 V rail and the control wires, at 0.75 sq. <sub>`the_motor_starter_supply_bus_is_two_square`</sub>
 - The same template can be applied twice: the second copy gets fresh entity ids instead of colliding with the first. <sub>`the_same_template_can_be_applied_twice`</sub>
 - A template lands on the sheet it was asked for, even when the project has several sheets. <sub>`a_template_lands_on_the_requested_sheet`</sub>
 - An unknown template id is refused with an error naming the id, and the drawing is left untouched. <sub>`an_unknown_template_id_is_refused`</sub>
@@ -2405,7 +2406,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Append mode numbers only the nets that have no number yet, leaving already numbered nets untouched. <sub>`append_numbers_only_unnumbered_nets`</sub>
 - New numbers never collide with numbers that are already used on the drawing. <sub>`append_skips_numbers_already_in_use`</sub>
 - Renumber mode throws away every numeric wire number and assigns fresh consecutive numbers from the start value. <sub>`renumber_reassigns_every_numeric_wire_number`</sub>
-- A hand-written name that is not a plain number (for example "24V_1") survives a full renumber. <sub>`renumber_keeps_manual_non_numeric_names`</sub>
+- A full renumber also replaces a typed number that is not plain digits (for example "24V_1"). <sub>`renumber_replaces_a_typed_number_that_is_not_digits`</sub>
 - A net that carries a net label keeps the label as its name and is never given a wire number. <sub>`nets_with_a_net_label_are_never_numbered`</sub>
 - All wires of one net receive the very same wire number, even when they were drawn as separate segments. <sub>`every_wire_of_a_net_gets_the_same_number`</sub>
 - Undo after an automatic renumbering restores every previous wire number, including wires that had none. <sub>`undo_restores_previous_wire_numbers`</sub>
@@ -4981,15 +4982,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks only when the text alone cannot tell the groups apart <sub>`needsWireNumberGroups`</sub>
 - asks for a sheet of blank wires when the number may come from another sheet <sub>`needsWireNumberGroups`</sub>
 - draws the number the backend gives to wires without their own <sub>`a number borrowed from another sheet`</sub>
-- opens with sequential numbering from 1 over the current sheet, keeping existing numbers <sub>`wire numbering dialog store`</sub>
-- numbers only the current sheet in append mode when keeping existing numbers <sub>`wire numbering dialog store`</sub>
-- renumbers only the current sheet when all numbers are reassigned <sub>`wire numbering dialog store`</sub>
-- omits the sheet id for the whole project so numbers stay unique across sheets <sub>`wire numbering dialog store`</sub>
-- accepts only whole numbers of 1 or more as the start number <sub>`wire numbering dialog store`</sub>
-- does not offer zone-based numbering yet <sub>`wire numbering dialog store`</sub>
+- opens on the whole project, numbering only unnumbered wires <sub>`wire numbering dialog store`</sub>
+- omits the sheet id for the whole project and sends it for the current sheet <sub>`wire numbering dialog store`</sub>
+- sends the chosen mode <sub>`wire numbering dialog store`</sub>
+- limits the run to the wires selected when the dialog was opened <sub>`wire numbering dialog store`</sub>
+- asks for the counts of the target and can run only when the mode has something to number <sub>`wire numbering dialog store`</sub>
 - runs one command, reports how many nets were numbered and closes <sub>`wire numbering dialog store`</sub>
 - keeps the changed numbers and the other sheets of the last run for the result message <sub>`wire numbering dialog store`</sub>
-- refuses to run while the start number is invalid <sub>`wire numbering dialog store`</sub>
+- does not run without a sheet <sub>`wire numbering dialog store`</sub>
 - sends nothing when the dialog is cancelled <sub>`wire numbering dialog store`</sub>
 - keeps the dialog open and reports the error when numbering fails <sub>`wire numbering dialog store`</sub>
 
@@ -5121,7 +5121,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - has no place-all entry in the device context menu <sub>`controls without a function`</sub>
 - offers only attachments and the drawing in the chat context menu <sub>`controls without a function`</sub>
 - does not list the zone-based scheme in the wire numbering dialog <sub>`controls without a function`</sub>
-- shows the numbering method as plain text instead of a single radio button <sub>`controls without a function`</sub>
+- shows the number format as plain text instead of a single radio button <sub>`controls without a function`</sub>
+- disables the selected-wires target without a selection and warns about manual numbers <sub>`controls without a function`</sub>
+- explains what to choose and disables numbering when nothing is unnumbered <sub>`controls without a function`</sub>
 - has no selected-rows choice when renumbering terminals <sub>`controls without a function`</sub>
 
 ### diagnosticText
@@ -5468,6 +5470,30 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows wires that read alike only once <sub>`wire cell of the terminal editor`</sub>
 - leaves unknown colours and cells without a colour as written <sub>`wire cell of the terminal editor`</sub>
 - is what the terminal table of the dialog shows <sub>`wire cell of the terminal editor`</sub>
+
+### wireNumberPanel
+
+- sends nothing when neither the number nor the state changes <sub>`planNumberApply`</sub>
+- sets a typed number as a manual number <sub>`planNumberApply`</sub>
+- uses the chosen state when the number and the state both change <sub>`planNumberApply`</sub>
+- holds a duplicate number until duplicates are allowed <sub>`planNumberApply`</sub>
+- asks before changing an issued number and keeps it issued <sub>`planNumberApply`</sub>
+- changes only the state of every number on the net <sub>`planNumberApply`</sub>
+- clears the number when the field is emptied <sub>`planNumberApply`</sub>
+- puts the shown number and its state on the whole net <sub>`unifyCommand`</sub>
+- renumbers only the chosen net, replacing a manual number <sub>`sharedCommand`</sub>
+- is not offered for an issued number <sub>`sharedCommand`</sub>
+- returns the shared value of a selection, or null when they differ <sub>`commonValue`</sub>
+
+### wireNumberStates
+
+- picks each digit number of the chosen state once across the project, without variant sheets <sub>`numbersToChange`</sub>
+- includes numbers with letters when the digit filter is off <sub>`numbersToChange`</sub>
+- narrows to the sheet or to the chosen wires <sub>`numbersToChange`</sub>
+- does not count numbers already in the target state <sub>`numbersToChange`</sub>
+- offers to issue a number that is not issued, not to release it <sub>`wireMenuItems`</sub>
+- offers release for issued numbers and no single edit for several wires <sub>`wireMenuItems`</sub>
+- disables the state items for an unnumbered wire <sub>`wireMenuItems`</sub>
 
 ### chatCard
 
@@ -6513,6 +6539,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not ask when the sheet has no numbers or every wire has its own number <sub>`線番のまとまりの問い合わせ`</sub>
 - ignores an answer that arrives after the last number was removed <sub>`線番のまとまりの問い合わせ`</sub>
 - asks for a blank sheet when another sheet of a numbered drawing may lend a number <sub>`線番のまとまりの問い合わせ`</sub>
+- asks for a single labelled sheet of a numbered drawing so that supply names can be drawn <sub>`電源・接地の名前の問い合わせ`</sub>
 
 ### blockPlacement
 

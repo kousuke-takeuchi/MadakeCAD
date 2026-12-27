@@ -1,0 +1,26 @@
+/* 線番のダイアログの枠と部品 (design/opendesign/app.css の .dialog 系と同じ形) */
+.overlay { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--scrim); }
+.dialog { max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; background: var(--ribbon-bg); border: 1px solid var(--ribbon-line); border-radius: 8px; box-shadow: var(--shadow-panel-lg); color: var(--ui-text); text-align: left; }
+.dhead { display: flex; align-items: center; justify-content: space-between; flex: none; padding: 8px 12px; background: var(--palette-head); font-size: 12px; font-weight: 600; }
+.close { display: flex; border: none; background: transparent; padding: 0; color: var(--ui-muted); cursor: pointer; }
+.dbody { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; }
+.dfoot { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--ribbon-line); }
+.btn { min-width: 72px; padding: 5px 14px; border: 1px solid var(--ribbon-line); border-radius: 4px; background: var(--card-bg); color: var(--ui-text); font-size: 11px; font-weight: 600; cursor: pointer; }
+.btn.primary { background: var(--acad-blue); border-color: var(--acad-blue); color: var(--card-bg); }
+.btn:disabled { background: var(--off-bg); border-color: var(--off-bg); color: var(--off-fg); cursor: default; }
+.frow { display: flex; align-items: flex-start; gap: 8px; font-size: 11px; }
+.flabel { width: 120px; flex: none; }
+.choices { display: flex; flex-direction: column; gap: 6px; }
+.choice { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.choice.off { color: var(--off-fg); cursor: default; }
+.choice input { margin: 0; accent-color: var(--acad-blue); }
+.sub { font-size: 10px; color: var(--ui-placeholder); }
+.msgbox { margin: 0; padding: 7px 9px; border-radius: 4px; font-size: 10px; line-height: 1.5; }
+.msgbox.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.msgbox.info { background: var(--info-bg); color: var(--info-fg); }
+.msgbox.err { background: var(--err-bg); color: var(--err-fg); }
+.caption { margin: 0; font-size: 10px; line-height: 15px; color: var(--ui-muted); }
+.error { margin: 0; font-size: 10px; color: var(--err-fg); }
+.tbl { width: 100%; border-collapse: collapse; border: 1px solid var(--ribbon-line); background: var(--card-bg); font-size: 11px; }
+.tbl th { background: var(--input-bg); font-size: 10px; font-weight: 600; color: var(--ui-placeholder); text-align: left; }
+.tbl th, .tbl td { padding: 4px 8px; border-bottom: 1px solid var(--ribbon-line); }

@@ -25,7 +25,7 @@ fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
-/// 配線のidごとの (線番の文字, 固定の印)。
+/// 配線のidごとの (線番の文字, 確定の印)。
 fn printed(project: &Project) -> BTreeMap<Uuid, (String, bool)> {
     wires(project).map(|w| (w.id, (w.net.clone().unwrap_or_default(), w.net_fixed))).collect()
 }
@@ -86,7 +86,7 @@ fn set_number(engine: &mut Engine, anchor: u128, text: &str, state: &str, duplic
 }
 
 /// Opening a drawing made before the wire number table keeps every printed number and fixed mark on every wire, including conflicts, supply names used as numbers and unnumbered wires.
-/// 線番の表が無かった形式の図面を開くと、食い違いや電源名の線番、番号の無い配線も含め、すべての配線の線番の文字と固定の印が変わらない。
+/// 線番の表が無かった形式の図面を開くと、食い違いや電源名の線番、番号の無い配線も含め、すべての配線の線番の文字と確定の印が変わらない。
 #[test]
 fn migration_keeps_every_printed_number() {
     let before: Value = serde_json::from_str(FORMAT34).unwrap();
@@ -102,7 +102,7 @@ fn migration_keeps_every_printed_number() {
     let after = printed(&project);
     for (id, (net, fixed)) in &expected {
         assert_eq!(&after[id].0, net, "{id}");
-        // 同じネットの固定の番号と同じ文字の配線は、固定になる
+        // 同じネットの確定の番号と同じ文字の配線は、確定になる
         assert!(after[id].1 >= *fixed, "{id}");
     }
     assert_eq!(state_of(&project, 1), Some(WireNumberState::Issued));
@@ -539,7 +539,7 @@ fn two_resistors(fixed: bool) -> (Engine, Uuid) {
 }
 
 /// Re-routing the wires or arranging the parts keeps the number, its fixed mark and its single entry in the table, and one undo restores the drawing.
-/// 配線の引き直しと部品の並べ直しで、線番・固定の印・表の1件は変わらず、1回で元に戻る。
+/// 配線の引き直しと部品の並べ直しで、線番・確定の印・表の1件は変わらず、1回で元に戻る。
 #[test]
 fn rerouting_and_arranging_keep_the_number() {
     for fixed in [false, true] {
@@ -701,7 +701,7 @@ fn random_edit(rng: &mut Rng, project: &Project, next: &mut u128) -> Command {
             copy["id"] = json!(new_id());
             json!({"type": "add_entity", "sheet_id": sheet_id, "entity": copy})
         }
-        // 更新: 線番を変える、線番の表を知らないクライアント、固定の印
+        // 更新: 線番を変える、線番の表を知らないクライアント、確定の印
         (7..=9, Some(w)) => {
             let mut entity = serde_json::to_value(Entity::Wire(w.clone())).unwrap();
             if rng.below(2) == 0 {

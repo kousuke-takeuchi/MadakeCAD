@@ -477,7 +477,7 @@ pub(crate) fn set_number(
     }
     let text = text.trim();
     if text.is_empty() && state == Some(WireNumberState::Issued) {
-        return invalid("線番の無い配線は固定できません");
+        return invalid("線番の無い配線は確定できません");
     }
     let state = state.unwrap_or(WireNumberState::Manual);
     if !text.is_empty() && !allow_duplicate {
@@ -685,7 +685,7 @@ pub(crate) fn numbers_left(project: &Project, inverse: &[Command]) -> HashSet<Wi
 ///
 /// 同じネットで同じ文字を持つ配線は1つの線番を指す。ネットにその文字の線番があればそれを使い、
 /// なければ、書き換えた配線だけが指していた線番の文字を変える (どちらもなければ新しい番号)。
-/// 新しい番号と文字を変えた番号の状態は `state` (固定の印があれば発行済み)。
+/// 新しい番号と文字を変えた番号の状態は `state` (確定の印があれば発行済み)。
 /// `left` の線番とこの処理で指されなくなった線番のうち、どの配線も指さないものを表から消す。
 pub(crate) fn reconcile(
     project: &mut Project,
@@ -893,7 +893,7 @@ pub(crate) fn sync(project: &mut Project) {
 }
 
 /// 表を指していない線番 (形式34以前のファイル、DXFの読み込み、プログラムが組み立てた図面) を表へ移す。
-/// 文字は変えない。ネットごと・文字ごとに1つの線番を作り、固定の印があれば発行済み、なければ手入力。
+/// 文字は変えない。ネットごと・文字ごとに1つの線番を作り、確定の印があれば発行済み、なければ手動。
 /// 1つのネットに2種類の文字があれば2つの線番になり、これまで線番に使っていた文字 ([`wire_no_order`])
 /// を先に発行する。`keep_names` なら、数字でない番号をネットの名前 ([`Wire::net_name`]) にも残す。
 pub(crate) fn adopt(project: &mut Project, keep_names: bool) {

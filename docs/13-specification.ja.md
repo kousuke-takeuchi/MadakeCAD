@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6094仕様項目**。
+全6領域・**6115仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -360,10 +360,10 @@
 - 消える段の端子に内外の入れ替えが残っていると、段を減らす操作は拒否される。 <sub>`decreasing_levels_is_refused_when_a_swap_names_a_vanishing_level`</sub>
 - 段数の変更を元に戻すと、内外の入れ替え・ジャンパ・付属品が、端子台に無い番号を指していた項目も含めてそのまま戻る。 <sub>`undoing_a_level_change_restores_unknown_labels_exactly`</sub>
 - エージェントの段数変更を巻き戻しても、後から動かした端子台の位置は残る。消える段に利用者が配線をつないでいる間は、巻き戻しは拒否される。 <sub>`reverting_a_level_change_keeps_later_edits`</sub>
-- 線番の無い配線に固定の印だけが付いていた図面でも、線番の変更は元に戻せる。 <sub>`a_number_edit_on_a_wire_with_a_stray_mark_can_be_undone`</sub>
+- 線番の無い配線に確定の印だけが付いていた図面でも、線番の変更は元に戻せる。 <sub>`a_number_edit_on_a_wire_with_a_stray_mark_can_be_undone`</sub>
 - 1つのコマンドで同じ配線の線番を2回変えても、1回のundoでコマンドの前の線番に戻る。 <sub>`undo_restores_the_first_number_when_a_wire_is_listed_twice`</sub>
-- シートを複製すると、線番と一緒に固定の印も外れる。 <sub>`duplicated_wires_lose_their_fixed_marks`</sub>
-- 線番の無い配線は、追加や変更で固定の印を指定しても印が付かない。 <sub>`a_wire_without_a_number_never_keeps_a_fixed_mark`</sub>
+- シートを複製すると、線番と一緒に確定の印も外れる。 <sub>`duplicated_wires_lose_their_fixed_marks`</sub>
+- 線番の無い配線は、追加や変更で確定の印を指定しても印が付かない。 <sub>`a_wire_without_a_number_never_keeps_a_fixed_mark`</sub>
 - 0個の指定は、図面を変えずに拒否される。 <sub>`inserting_zero_spares_is_refused_without_touching_the_drawing`</sub>
 - 端子台に無い端子番号を挿入位置に指定すると拒否される。 <sub>`inserting_after_an_unknown_terminal_is_refused`</sub>
 - 動的シンボルの極数上限を超える挿入は拒否される。 <sub>`inserting_past_the_pole_cap_is_refused`</sub>
@@ -1921,6 +1921,7 @@
 - 「24V制御基本」を適用すると、直流電源・ヒューズ・4極端子台と24V/0Vのネットラベルが図面に入る。 <sub>`applying_the_24v_template_places_its_parts_on_the_sheet`</sub>
 - テンプレートの適用は1回の編集なので、undo一発で図面が空に戻り、redo一発で全部戻ってくる。 <sub>`applying_a_template_is_undone_in_one_step`</sub>
 - 同梱テンプレートはどれも検証でエラー0・ERC警告0になる(浮いたピンの無い、そのまま使える出発点)。 <sub>`every_bundled_template_verifies_without_errors_or_erc_warnings`</sub>
+- モータ起動回路は、24V母線 (電池からの引き出しと24Vのラベルがある母線) を2sq、ほかの青の配線 (0Vの母線と制御の配線) を0.75sqで描く。 <sub>`the_motor_starter_supply_bus_is_two_square`</sub>
 - 同じテンプレートは2回適用できる(2回目は新しいidが振られ、1回目と衝突しない)。 <sub>`the_same_template_can_be_applied_twice`</sub>
 - テンプレートは複数シートのプロジェクトでも、指定したシートにだけ入る。 <sub>`a_template_lands_on_the_requested_sheet`</sub>
 - 知らないテンプレートidはidを添えたエラーで拒否され、図面は変わらない。 <sub>`an_unknown_template_id_is_refused`</sub>
@@ -2386,26 +2387,26 @@
 
 ### 線番採番
 
-- 線番の固定は、印の指定があるときだけ付け外しされ、指定なしの線番変更では印が残る。各操作はundoで元に戻る。 <sub>`the_fixed_mark_is_set_kept_cleared_and_undone`</sub>
-- 線番を消すと固定の印も外れ、undoで両方とも戻る。 <sub>`clearing_a_wire_number_removes_the_fixed_mark`</sub>
-- 線番の無い配線を固定しようとすると拒否され、図面は何も変わらない。 <sub>`fixing_a_wire_without_a_number_is_refused`</sub>
-- 固定の印がある線番は全振り直しでも変わらず、ほかのネットには配られない。 <sub>`a_marked_number_survives_renumbering_and_is_not_reused`</sub>
-- 採番コマンドに固定として渡した線番は、その回は変わらず、ほかのネットにも配られない。 <sub>`a_number_passed_to_the_command_is_kept_and_not_reused`</sub>
-- 同じ線番に固定の印がある2つのネットは、どちらもその線番のままになる。 <sub>`two_marked_nets_with_the_same_number_both_keep_it`</sub>
-- 固定した線番と同じ番号を持つ印の無いネットは、振り直しでは、図面で先にあっても新しい番号になる。 <sub>`renumber_changes_an_unmarked_duplicate_of_a_marked_number`</sub>
-- 追い番は書いてある番号を変えないので、固定した線番と同じ番号を持つ印の無いネットも、その番号のままになる。 <sub>`append_keeps_an_unmarked_duplicate_of_a_marked_number`</sub>
-- 図面全体の振り直しでは、別のシートで固定した線番と同じ番号を持つ印の無いネットは、シートの順番に関係なく新しい番号になる。追い番では、どちらの番号も変わらない。 <sub>`an_unmarked_duplicate_of_a_number_marked_on_another_sheet_changes_only_when_renumbering`</sub>
-- 同じネットラベルで2枚のシートにまたがるネットは、片方のシートで線番を固定していても、両方の配線が同じ線番のままになる。 <sub>`a_number_shared_through_a_net_label_stays_on_both_sheets`</sub>
-- 固定したネットに後からつないだ番号の無い配線には、追い番でも振り直しでも固定の線番と印が付き、undoで両方とも外れる。 <sub>`an_unnumbered_wire_joined_to_a_marked_net_takes_the_number_and_the_mark`</sub>
-- 別の番号を持つ配線を固定したネットにつなぐと、振り直しでは固定の線番と印が付く。追い番では、その配線の番号は変わらない。 <sub>`a_numbered_wire_joined_to_a_marked_net_changes_only_when_renumbering`</sub>
-- 渡りでつないだ線番5と6の配線のうち6が固定のとき、追い番では6の側の番号の無い配線に6と固定の印が付き、undoで両方とも外れる。 <sub>`append_marks_a_wire_that_takes_a_marked_number_in_a_net_with_two_numbers`</sub>
-- 渡りでつないだ2つの線番がどちらも固定なら、振り直しでも両方の番号が残り、ほかのネットには使われない。 <sub>`renumber_keeps_two_marked_numbers_of_a_jumpered_net`</sub>
-- プレビューは1シートの採番で実際に書かれる内容と一致し、ほかのシートの線番と固定の印も同じように避ける。 <sub>`preview_matches_the_command_for_one_sheet`</sub>
-- 採番コマンドは固定する線番の一覧を素のJSONで受け取り、省略もできる。 <sub>`the_renumber_command_reads_the_fixed_list_from_json`</sub>
+- 線番の確定は、印の指定があるときだけ付け外しされ、指定なしの線番変更では印が残る。各操作はundoで元に戻る。 <sub>`the_fixed_mark_is_set_kept_cleared_and_undone`</sub>
+- 線番を消すと確定の印も外れ、undoで両方とも戻る。 <sub>`clearing_a_wire_number_removes_the_fixed_mark`</sub>
+- 線番の無い配線を確定しようとすると拒否され、図面は何も変わらない。 <sub>`fixing_a_wire_without_a_number_is_refused`</sub>
+- 確定の印がある線番は全振り直しでも変わらず、ほかのネットには配られない。 <sub>`a_marked_number_survives_renumbering_and_is_not_reused`</sub>
+- 採番コマンドに確定として渡した線番は、その回は変わらず、ほかのネットにも配られない。 <sub>`a_number_passed_to_the_command_is_kept_and_not_reused`</sub>
+- 同じ線番に確定の印がある2つのネットは、どちらもその線番のままになる。 <sub>`two_marked_nets_with_the_same_number_both_keep_it`</sub>
+- 確定した線番と同じ番号を持つ印の無いネットは、振り直しでは、図面で先にあっても新しい番号になる。 <sub>`renumber_changes_an_unmarked_duplicate_of_a_marked_number`</sub>
+- 追い番は書いてある番号を変えないので、確定した線番と同じ番号を持つ印の無いネットも、その番号のままになる。 <sub>`append_keeps_an_unmarked_duplicate_of_a_marked_number`</sub>
+- 図面全体の振り直しでは、別のシートで確定した線番と同じ番号を持つ印の無いネットは、シートの順番に関係なく新しい番号になる。追い番では、どちらの番号も変わらない。 <sub>`an_unmarked_duplicate_of_a_number_marked_on_another_sheet_changes_only_when_renumbering`</sub>
+- 同じネットラベルで2枚のシートにまたがるネットは、片方のシートで線番を確定していても、両方の配線が同じ線番のままになる。 <sub>`a_number_shared_through_a_net_label_stays_on_both_sheets`</sub>
+- 確定したネットに後からつないだ番号の無い配線には、追い番でも振り直しでも確定の線番と印が付き、undoで両方とも外れる。 <sub>`an_unnumbered_wire_joined_to_a_marked_net_takes_the_number_and_the_mark`</sub>
+- 別の番号を持つ配線を確定したネットにつなぐと、振り直しでは確定の線番と印が付く。追い番では、その配線の番号は変わらない。 <sub>`a_numbered_wire_joined_to_a_marked_net_changes_only_when_renumbering`</sub>
+- 渡りでつないだ線番5と6の配線のうち6が確定のとき、追い番では6の側の番号の無い配線に6と確定の印が付き、undoで両方とも外れる。 <sub>`append_marks_a_wire_that_takes_a_marked_number_in_a_net_with_two_numbers`</sub>
+- 渡りでつないだ2つの線番がどちらも確定なら、振り直しでも両方の番号が残り、ほかのネットには使われない。 <sub>`renumber_keeps_two_marked_numbers_of_a_jumpered_net`</sub>
+- プレビューは1シートの採番で実際に書かれる内容と一致し、ほかのシートの線番と確定の印も同じように避ける。 <sub>`preview_matches_the_command_for_one_sheet`</sub>
+- 採番コマンドは確定する線番の一覧を素のJSONで受け取り、省略もできる。 <sub>`the_renumber_command_reads_the_fixed_list_from_json`</sub>
 - 追い番モードは線番の無いネットにだけ番号を振り、すでに線番を持つネットはそのまま残す。 <sub>`append_numbers_only_unnumbered_nets`</sub>
 - 新しく振る番号は、図面ですでに使われている番号とは決して衝突しない。 <sub>`append_skips_numbers_already_in_use`</sub>
 - 振り直しモードは数字の線番を全て捨て、開始番号から順に新しい連番を振り直す。 <sub>`renumber_reassigns_every_numeric_wire_number`</sub>
-- 数字ではない手書きの名前 (例: "24V_1") は、全振り直しをしても消えずに残る。 <sub>`renumber_keeps_manual_non_numeric_names`</sub>
+- 全振り直しは、数字ではない手動の番号 (例: "24V_1") も置き換える。 <sub>`renumber_replaces_a_typed_number_that_is_not_digits`</sub>
 - ネットラベルが付いたネットはラベル名がそのまま名前になり、線番は振られない。 <sub>`nets_with_a_net_label_are_never_numbered`</sub>
 - 1つのネットに属する全ワイヤには、別々に描かれていても同じ線番が入る。 <sub>`every_wire_of_a_net_gets_the_same_number`</sub>
 - 自動採番のundoは、線番が無かったワイヤも含めて全ての線番を元の状態へ戻す。 <sub>`undo_restores_previous_wire_numbers`</sub>
@@ -2418,13 +2419,13 @@
 - 2つの USB ポートの間の配線は接点のネットを4つ運ぶが線番は1つで、次の配線には次の番号が付く。 <sub>`a_usb_wire_between_two_ports_gets_one_wire_number`</sub>
 - 渡りでつないだ端子は1つのネットなので、自動採番では両方の端子の配線に同じ線番が入る。 <sub>`jumpered_terminals_get_one_wire_number`</sub>
 - 別々の2つのネットに同じ番号がある場合 (ネットを2つに分けた後など) も、追い番ではどちらの番号も変わりません。 <sub>`append_keeps_a_duplicate_number_on_two_nets`</sub>
-- 振り直しでは、固定する線番に指定した番号が別々の2つのネットにある場合、どちらのネットもその番号のままになります。 <sub>`renumber_keeps_a_duplicate_fixed_number_on_both_nets`</sub>
+- 振り直しでは、確定する線番に指定した番号が別々の2つのネットにある場合、どちらのネットもその番号のままになります。 <sub>`renumber_keeps_a_duplicate_fixed_number_on_both_nets`</sub>
 - 別々の2つのネットに付いた同じ手書きの名前は、そのまま残る。 <sub>`a_hand_written_name_on_two_nets_is_left_alone`</sub>
-- 固定する線番に入れていない手入力の番号は、振り直しのプレビューに「変わる線番」として出る。 <sub>`preview_lists_a_number_that_is_not_fixed`</sub>
-- 固定した線番はその配線に残り、ほかのネットには使われない。 <sub>`a_fixed_number_is_kept_and_not_reused`</sub>
+- 確定する線番に入れていない手動の番号は、振り直しのプレビューに「変わる線番」として出る。 <sub>`preview_lists_a_number_that_is_not_fixed`</sub>
+- 確定した線番はその配線に残り、ほかのネットには使われない。 <sub>`a_fixed_number_is_kept_and_not_reused`</sub>
 - 振り直しのプレビューをしても、図面は変わらない。 <sub>`preview_changes_nothing`</sub>
 - プレビューの内容を反映すると、プレビューに出たとおりの線番が書き込まれる。 <sub>`applying_the_preview_writes_the_previewed_numbers`</sub>
-- 固定する線番が無ければ、プレビューは実際の振り直しと同じ結果になる。 <sub>`preview_without_fixed_numbers_matches_renumbering`</sub>
+- 確定する線番が無ければ、プレビューは実際の振り直しと同じ結果になる。 <sub>`preview_without_fixed_numbers_matches_renumbering`</sub>
 - 図面全体の採番では、配置比較用の複製シートの配線は変わらない。 <sub>`numbering_the_project_skips_layout_comparison_copies`</sub>
 - 追い番では、ラベル名が5のネットが別にあっても、線番5のネットの番号は変わりません。 <sub>`append_keeps_a_number_that_is_the_label_of_another_net`</sub>
 - 追い番では、渡りで1つのネットになった線番5と6の配線は、どちらも番号が変わりません。 <sub>`append_keeps_both_numbers_of_a_jumpered_net`</sub>
@@ -4981,15 +4982,14 @@
 - 同じ番号が2本以上の配線にあるシートと、番号のある配線と無い配線が混ざるシートだけ、バックエンドに調べてもらう <sub>`needsWireNumberGroups`</sub>
 - 番号のある図面に2枚以上のシートがあれば、番号の無い配線だけのシートも、別のシートの番号を問い合わせる <sub>`needsWireNumberGroups`</sub>
 - 番号の無い配線のまとまりを、バックエンドが別のシートの番号として答えたら、その番号を1回描く <sub>`a number borrowed from another sheet`</sub>
-- 既定は「連番・開始1・現在のシート・既存の線番は保持」で開く <sub>`wire numbering dialog store`</sub>
-- 「現在のシート」+「保持する」は、そのシートだけを追い番で採番するコマンドになる <sub>`wire numbering dialog store`</sub>
-- 「現在のシート」+「すべて振り直す」は、そのシートを振り直すコマンドになる <sub>`wire numbering dialog store`</sub>
-- 「プロジェクト全体」はシート指定を省いたコマンドになり、図面全体で一意の線番が振られる <sub>`wire numbering dialog store`</sub>
-- 開始番号は1以上の整数だけを受け付ける(0・負数・小数・文字は入力エラー) <sub>`wire numbering dialog store`</sub>
-- 参照ベースの「ゾーン基準」はまだ選べない(M4予定) <sub>`wire numbering dialog store`</sub>
+- 既定は「プロジェクト全体・未採番のみ」で開く <sub>`wire numbering dialog store`</sub>
+- 「プロジェクト全体」はシート指定を省き、「現在のシート」はそのシートだけを指定する <sub>`wire numbering dialog store`</sub>
+- 「手動を除くすべて」と「すべて」は、それぞれの方式のコマンドになる <sub>`wire numbering dialog store`</sub>
+- 「選択した配線」は、開いたときに選んでいた配線だけを指定する。配線を選んでいなければ使えない <sub>`wire numbering dialog store`</sub>
+- 対象の件数を問い合わせ、方式ごとに採番するものがあるときだけ実行できる <sub>`wire numbering dialog store`</sub>
 - 採番実行はコマンドを1回だけ送り、採番したネット数を返して閉じる <sub>`wire numbering dialog store`</sub>
 - 採番で変わった既存の線番は前後の番号で、続きのシートへ書いたことはシート名で控え、次の採番で変わらなければ空に戻る <sub>`wire numbering dialog store`</sub>
-- 開始番号が不正なままでは採番せず、ダイアログは開いたまま残る <sub>`wire numbering dialog store`</sub>
+- 対象のシートが無いままでは採番せず、何も送らない <sub>`wire numbering dialog store`</sub>
 - キャンセルするとコマンドは送られずに閉じる <sub>`wire numbering dialog store`</sub>
 - 採番に失敗したらダイアログは開いたままエラーを表示する <sub>`wire numbering dialog store`</sub>
 
@@ -5121,7 +5121,9 @@
 - デバイスの右クリックメニューに「未配置をまとめて配置」は表示しない <sub>`controls without a function`</sub>
 - チャットの「コンテキストに追加」メニューは添付と図面からの追加だけを表示する <sub>`controls without a function`</sub>
 - 線番の自動採番ダイアログに、選べない「ゾーン基準」は表示しない <sub>`controls without a function`</sub>
-- 採番方式は「連番」だけなので、選択ボタンを付けずに値として表示する <sub>`controls without a function`</sub>
+- 線番の書式は、選択ボタンを付けずに値として表示する <sub>`controls without a function`</sub>
+- 線番の自動採番は、選んでいる配線が無ければ「選択した配線」を選べず、すべて振り直すときは手動の件数を警告する <sub>`controls without a function`</sub>
+- 未採番の配線が無いときは、付け直す方式を案内して「採番」を押せなくする <sub>`controls without a function`</sub>
 - 端子番号の振り直しに、選べない「選択行」の指定は表示しない <sub>`controls without a function`</sub>
 
 ### diagnosticText
@@ -5468,6 +5470,30 @@
 - 表示する色名が同じになる電線は、1回だけ表示する <sub>`wire cell of the terminal editor`</sub>
 - 標準にない線色と、線色のない欄は、入力したとおりに表示する <sub>`wire cell of the terminal editor`</sub>
 - 端子台エディタの端子表は、電線の欄を表示言語の色名で表示する <sub>`wire cell of the terminal editor`</sub>
+
+### wireNumberPanel
+
+- 番号も状態も変えていなければ何も送らない <sub>`planNumberApply`</sub>
+- 番号を打ち替えると、手動の番号としてネットに付ける <sub>`planNumberApply`</sub>
+- 番号と状態を一緒に変えると、選んだ状態で付ける <sub>`planNumberApply`</sub>
+- ほかのネットで使っている番号は、重複を許可するまで送らない <sub>`planNumberApply`</sub>
+- 確定した番号の変更は確認を求め、状態は確定のまま <sub>`planNumberApply`</sub>
+- 状態だけを変えると、ネットの番号すべての状態を変える <sub>`planNumberApply`</sub>
+- 番号を空にすると、ネットの番号を消す <sub>`planNumberApply`</sub>
+- 「そろえる」は、表示している番号とその状態をネット全体に付ける <sub>`unifyCommand`</sub>
+- 「新しい線番を付ける」は選んだ配線のネットだけを採番し、手動の番号は置き換える方式で送る <sub>`sharedCommand`</sub>
+- 確定した番号には「新しい線番を付ける」を出さない <sub>`sharedCommand`</sub>
+- 複数選択の値がそろっていればその値、違えば「複数」になる <sub>`commonValue`</sub>
+
+### wireNumberStates
+
+- プロジェクト全体では、整えの複製を除くシートの、指定した状態の数字の線番を1つずつ対象にする <sub>`numbersToChange`</sub>
+- 「数字だけの線番に限る」を外すと、文字を含む線番も対象にする <sub>`numbersToChange`</sub>
+- 対象を現在のシートや選んだ配線にすると、その配線の線番だけになる <sub>`numbersToChange`</sub>
+- 変更後と同じ状態の線番は数えない <sub>`numbersToChange`</sub>
+- 確定していない線番には「線番を確定」が使え、「線番の確定を解除」は使えない <sub>`wireMenuItems`</sub>
+- 確定した線番を含む複数選択では解除が使え、番号の打ち替えは使えない <sub>`wireMenuItems`</sub>
+- 番号の無い配線では、状態の操作は使えず、自動採番は使える <sub>`wireMenuItems`</sub>
 
 ### chatCard
 
@@ -6513,6 +6539,7 @@
 - 線番が無いシートと、番号がすべて違うシートでは問い合わせない <sub>`線番のまとまりの問い合わせ`</sub>
 - 最後の番号を消したあとに届いた答えは使わない <sub>`線番のまとまりの問い合わせ`</sub>
 - 番号の無い配線だけのシートでも、ほかのシートがある番号付きの図面では問い合わせる <sub>`線番のまとまりの問い合わせ`</sub>
+- 線番がある図面では、ラベルのある1枚のシートでも番号の無い配線のまとまりを問い合わせる (電源の名前を描くため) <sub>`電源・接地の名前の問い合わせ`</sub>
 
 ### blockPlacement
 
