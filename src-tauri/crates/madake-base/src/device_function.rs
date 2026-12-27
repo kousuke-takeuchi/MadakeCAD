@@ -498,6 +498,16 @@ pub fn fault_pin_names(project: &Project, faults: &[crate::model::SimFault]) -> 
     faults.iter().filter_map(name).collect()
 }
 
+/// 端子台のシンボルの (ピン番号, 端子番号)。端子台でないか、番号が同じなら空。
+fn strip_labels(s: &SymbolInstance) -> Vec<(String, String)> {
+    if !crate::terminal_chart::is_terminal_block(&s.symbol_id) {
+        return Vec::new();
+    }
+    let Some(def) = crate::symbol::resolve_symbol(&s.symbol_id) else { return Vec::new() };
+    let labels = crate::terminal_chart::TerminalLabels::of(&def, &s.attrs);
+    labels.display_map().into_iter().flatten().map(|(pin, l)| (pin.clone(), l.clone())).collect()
+}
+
 /// 配線の検証の指摘に挙げたピン番号を、帳票に出る端子番号にする。
 pub fn name_terminals(project: &Project, diags: &mut [Diagnostic]) {
     const UNCONNECTED: &str = "未接続のピン: ";
@@ -505,9 +515,12 @@ pub fn name_terminals(project: &Project, diags: &mut [Diagnostic]) {
         if !["erc.unconnected_pin", crate::verify::PIN_ON_WIRE, crate::port::PORT_TO_PLAIN_PIN].contains(&d.code.as_str()) {
             continue;
         }
-        let labels = d.entity_ids.first().and_then(|id| symbol_in(project, *id)).and_then(|s| pin_labels(&project.devices, s));
-        let Some(labels) = labels else { continue };
-        let named = |raw: &str| labels.iter().find(|(pin, _)| *pin == raw).map_or(raw.to_string(), |(_, l)| l.clone());
+        let Some(s) = d.entity_ids.first().and_then(|id| symbol_in(project, *id)) else { continue };
+        let labels = match pin_labels(&project.devices, s) {
+            Some(labels) => labels.into_iter().map(|(pin, l)| (pin.to_string(), l)).collect(),
+            None => strip_labels(s),
+        };
+        let named = |raw: &str| labels.iter().find(|(pin, _)| pin == raw).map_or(raw.to_string(), |(_, l)| l.clone());
         if d.code == "erc.unconnected_pin" {
             if let Some((head, pins)) = d.message.split_once(UNCONNECTED) {
                 let pins: Vec<String> = pins.split(", ").map(named).collect();

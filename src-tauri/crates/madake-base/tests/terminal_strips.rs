@@ -1124,65 +1124,74 @@ fn removing_a_sheet_drops_the_content_of_its_symbol() {
 /// 自動で作った多数の端子台の編集 (単独、まとめて) で、断った編集は何も変えず、元に戻す・やり直すは完全に一致し、保存して開いた図面は同じになり、チャートは端子台のジャンパをそのまま載せる。
 #[test]
 fn generated_strip_edits_are_exact() {
-    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let mut accepted = 0;
-    for series in 0..40 {
-        let (mut engine, _) = engine();
-        run(&mut engine, Command::AddSheet { name: "2".into(), size: PaperSize::A3, orientation: Orientation::Landscape, id: None, kind: Default::default() });
-        let mut states = vec![state(&engine)];
-        for step in 0..40 {
-            let commands: Vec<Command> =
-                (0..1 + rng.below(3)).map(|_| random_strip_command(&mut rng, engine.project())).collect();
-            let context = format!("series {series} step {step}: {commands:?}");
-            let depth = engine.undo_depth();
-            if engine.execute_batch(commands, EditOrigin::User).is_err() {
-                assert_same(&state(&engine), states.last().unwrap(), &format!("refused {context}"));
-                continue;
-            }
-            if engine.undo_depth() == depth {
-                continue;
-            }
-            accepted += 1;
-            let after = state(&engine);
-            engine.undo().unwrap();
-            assert_same(&state(&engine), states.last().unwrap(), &format!("undo {context}"));
-            engine.redo().unwrap();
-            assert_same(&state(&engine), &after, &format!("redo {context}"));
-            assert_same(&state(&reopen(&engine, |_| {})), &after, &format!("reopened {context}"));
-            for device in engine.project().devices.values() {
-                let Some(c) = device.content.strip() else { continue };
-                let Some(first) = madake_base::strip::members(engine.project(), device.id).first().map(|m| m.id) else { continue };
-                let chart = terminal_chart_in_project(engine.project(), first).unwrap();
-                let drawn = |key: &str| chart.rows.iter().any(|r| r.key == key);
-                let wanted: std::collections::BTreeSet<_> = c
-                    .jumpers
-                    .iter()
-                    .filter(|j| !j.rejected && drawn(&j.from) && drawn(&j.to))
-                    .map(|j| {
-                        let mut ends = [c.number_of(&j.from).to_string(), c.number_of(&j.to).to_string()];
-                        ends.sort();
-                        ends
-                    })
-                    .collect();
-                let listed: std::collections::BTreeSet<_> = chart
-                    .jumpers
-                    .iter()
-                    .map(|(a, b)| {
-                        let mut ends = [a.clone(), b.clone()];
-                        ends.sort();
-                        ends
-                    })
-                    .collect();
-                assert_eq!(listed, wanted, "{context}");
-            }
-            states.push(after);
-        }
-        for expected in states.iter().rev().skip(1) {
-            engine.undo().unwrap();
-            assert_same(&state(&engine), expected, &format!("series {series}"));
-        }
-    }
+    // 系列は互いに独立なので、8本のスレッドに分ける
+    let accepted: usize = std::thread::scope(|scope| {
+        let workers: Vec<_> =
+            (0..8).map(|w| scope.spawn(move || (w..40).step_by(8).map(strip_edit_series).sum::<usize>())).collect();
+        workers.into_iter().map(|w| w.join().unwrap()).sum()
+    });
     assert!(accepted > 500, "{accepted}");
+}
+
+/// 端子台の編集を40回続けて確かめ、受け付けられた回数を返す。
+fn strip_edit_series(series: u64) -> usize {
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (series + 1).wrapping_mul(0xBF58_476D_1CE4_E5B9));
+    let mut accepted = 0;
+    let (mut engine, _) = engine();
+    run(&mut engine, Command::AddSheet { name: "2".into(), size: PaperSize::A3, orientation: Orientation::Landscape, id: None, kind: Default::default() });
+    let mut states = vec![state(&engine)];
+    for step in 0..40 {
+        let commands: Vec<Command> =
+            (0..1 + rng.below(3)).map(|_| random_strip_command(&mut rng, engine.project())).collect();
+        let context = format!("series {series} step {step}: {commands:?}");
+        let depth = engine.undo_depth();
+        if engine.execute_batch(commands, EditOrigin::User).is_err() {
+            assert_same(&state(&engine), states.last().unwrap(), &format!("refused {context}"));
+            continue;
+        }
+        if engine.undo_depth() == depth {
+            continue;
+        }
+        accepted += 1;
+        let after = state(&engine);
+        engine.undo().unwrap();
+        assert_same(&state(&engine), states.last().unwrap(), &format!("undo {context}"));
+        engine.redo().unwrap();
+        assert_same(&state(&engine), &after, &format!("redo {context}"));
+        assert_same(&state(&reopen(&engine, |_| {})), &after, &format!("reopened {context}"));
+        for device in engine.project().devices.values() {
+            let Some(c) = device.content.strip() else { continue };
+            let Some(first) = madake_base::strip::members(engine.project(), device.id).first().map(|m| m.id) else { continue };
+            let chart = terminal_chart_in_project(engine.project(), first).unwrap();
+            let drawn = |key: &str| chart.rows.iter().any(|r| r.key == key);
+            let wanted: std::collections::BTreeSet<_> = c
+                .jumpers
+                .iter()
+                .filter(|j| !j.rejected && drawn(&j.from) && drawn(&j.to))
+                .map(|j| {
+                    let mut ends = [c.number_of(&j.from).to_string(), c.number_of(&j.to).to_string()];
+                    ends.sort();
+                    ends
+                })
+                .collect();
+            let listed: std::collections::BTreeSet<_> = chart
+                .jumpers
+                .iter()
+                .map(|(a, b)| {
+                    let mut ends = [a.clone(), b.clone()];
+                    ends.sort();
+                    ends
+                })
+                .collect();
+            assert_eq!(listed, wanted, "{context}");
+        }
+        states.push(after);
+    }
+    for expected in states.iter().rev().skip(1) {
+        engine.undo().unwrap();
+        assert_same(&state(&engine), expected, &format!("series {series}"));
+    }
+    accepted
 }
 
 /// 部品をネットラベルだけでつなぐ。`nets`は (ピン番号, ネット名)。
@@ -1230,4 +1239,21 @@ fn a_jumper_between_symbols_carries_current_in_the_calculation() {
         let got = amps(&engine).unwrap_or_default();
         assert!((got - 1.0).abs() < 0.01, "across {across}: {got}");
     }
+}
+
+/// The unconnected pin finding of a strip symbol names the terminals of the strip, not the pin numbers of the symbol.
+/// 端子台の未接続のピンの指摘は、シンボルのピン番号ではなく、端子台の端子番号を挙げる。
+#[test]
+fn the_unconnected_pin_finding_names_the_terminals_of_the_strip() {
+    let (mut engine, _, second) = split_strip();
+    let entity = serde_json::from_value(json!({"kind": "symbol", "id": id(3), "symbol_id": "terminal_block_4p",
+        "at": {"x": 200.0, "y": 60.0}, "reference": "TB1", "attrs": {"strip_poles": "9-12"}}))
+    .unwrap();
+    run(&mut engine, Command::AddEntity { sheet_id: second, entity });
+    let messages: Vec<String> = madake_base::verify::verify_project(engine.project())
+        .into_iter()
+        .filter(|d| d.code == "erc.unconnected_pin")
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(messages, ["TB1: 未接続のピン: 9, 10, 11, 12"]);
 }
