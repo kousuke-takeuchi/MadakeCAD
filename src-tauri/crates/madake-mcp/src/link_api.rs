@@ -996,6 +996,19 @@ async fn get_devices(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Va
     .await
 }
 
+/// 参照記号の振り直しの一覧 (現在と変更後)。図面は変えない (実行は`renumber_devices`コマンド)。
+async fn post_renumber_preview(
+    State(doc): State<SharedDoc>,
+    Json(request): Json<madake_core::device_edit::RenumberRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let project = doc.snapshot().project;
+        let rows = madake_core::device_edit::renumber_plan(&project, &request.scope, request.start, &request.overrides);
+        Ok(Json(serde_json::json!({ "rows": rows })))
+    })
+    .await
+}
+
 /// 端子台1つのチャート (端子ごとの行・ジャンパ)。端子台でなければ400。
 async fn get_terminal_chart(
     State(doc): State<SharedDoc>,
@@ -1576,6 +1589,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/variants/finish", post(post_variants_finish))
         .route("/api/v1/search", get(get_search))
         .route("/api/v1/devices", get(get_devices))
+        .route("/api/v1/devices/renumber-preview", axum::routing::post(post_renumber_preview))
         .route("/api/v1/terminals", get(get_terminals))
         .route("/api/v1/terminals/chart", get(get_terminal_chart))
         .route("/api/v1/terminals/check", get(get_terminal_check))

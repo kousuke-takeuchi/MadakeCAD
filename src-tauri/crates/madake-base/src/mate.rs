@@ -57,7 +57,7 @@ struct MateEntry {
 }
 
 /// 参照記号→索引情報。参照記号が重複しているときは最初に見つかった1件だけを使う
-/// (重複自体は`erc.duplicate_reference`が別に報告する)。
+/// (重複自体は`device.tag_duplicate`が別に報告する)。
 fn collect(project: &Project) -> BTreeMap<String, MateEntry> {
     let mut out: BTreeMap<String, MateEntry> = BTreeMap::new();
     for sheet in &project.sheets {

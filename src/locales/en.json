@@ -1077,7 +1077,11 @@
     "menu": {
       "reveal": "Go to drawing",
       "delete": "Delete",
-      "place": "Place"
+      "place": "Place",
+      "rename": "Change reference",
+      "fix": "Fix number",
+      "unfix": "Unfix number",
+      "renumber": "Renumber references..."
     },
     "revealLog": "Devices: showing {function} of {reference} ({address})",
     "deletedLog": "Devices: deleted {reference} from the drawing ({count} items, Cmd+Z undoes it)",
@@ -1918,6 +1922,7 @@
     "unknownCode": "There is an item to check.",
     "codes": {
       "device": {
+        "tag_duplicate": "A reference designation is duplicated.",
         "function_unassigned": "The part has no free terminals for this symbol.",
         "generated_terminals": "The terminal numbers are generated from the contact configuration, not taken from the part.",
         "invalid_function_template": "The terminal definition of the part cannot be read."
@@ -1940,7 +1945,6 @@
         "contact_pole_repeated": "One connector pole is on different nets.",
         "dangling_label": "A net label is not connected to anything.",
         "dangling_wire": "A wire end is not connected.",
-        "duplicate_reference": "A reference designation is duplicated.",
         "empty_net_name": "A power symbol has no net name.",
         "empty_reference": "A symbol has no reference designation.",
         "invalid_contact_config": "The contact configuration cannot be read.",
@@ -2377,5 +2381,66 @@
     "browsePrompt": "Enter the path of the 3D model file",
     "savedLog": "Saved the 3D model of {partNo}",
     "saveFailed": "Could not save the 3D model. {error}"
+  },
+  "deviceRef": {
+    "scope": "Apply to",
+    "scopeAll": "All of {reference} ({count})",
+    "scopeOne": "Only this symbol",
+    "renameAll": "Renames {count} symbols of {from} to {to}. Sheets: {sheets}.",
+    "used": "Another device uses {reference}. Enter a different reference.",
+    "useNumber": "Use {reference}",
+    "empty": "Enter a reference.",
+    "moveContact": "This contact becomes a contact of {to}. The other {others} symbols of {from} do not change.",
+    "moveCoil": "This coil becomes the coil of {to}. The other {others} symbols of {from} do not change.",
+    "moveSymbol": "This symbol becomes a symbol of {to}. The other {others} symbols of {from} do not change.",
+    "noFree": "{reference} has no free {contact}. Enter a different reference.",
+    "duplicate": "{count} devices use {reference}. Change the reference of one of them.",
+    "fixed": "Fix number",
+    "fixedBadge": "Fixed",
+    "usage": "Used at",
+    "contact": {
+      "coil": "coil",
+      "no": "NO contact",
+      "nc": "NC contact",
+      "co": "changeover contact",
+      "main": "main contact"
+    }
+  },
+  "renumber": {
+    "title": "Renumber references",
+    "ribbonButton": "Renumber references",
+    "scope": "Target:",
+    "scopeProject": "Whole project",
+    "scopeSheet": "Current sheet",
+    "scopeSelection": "Selected parts",
+    "start": "Start number:",
+    "order": "Numbers are given per prefix, by sheet order, top to bottom, then left to right.",
+    "current": "Current",
+    "next": "New",
+    "part": "Part",
+    "place": "Sheet and zone",
+    "state": "State",
+    "changed": "Change",
+    "same": "No change",
+    "collision": "Duplicate",
+    "empty": "No parts have a reference.",
+    "summary": "Changes {count} of {total} devices. Fixed references and their numbers are not used.",
+    "fixedConflict": "{reference} is a fixed reference. Enter a different number.",
+    "duplicate": "{reference} is duplicated. Enter a different number.",
+    "noChange": "The numbers are already in order. Nothing changes.",
+    "run": "Renumber",
+    "cancel": "Cancel",
+    "doneLog": "Renumbered references ({count}).",
+    "kind": {
+      "relay": "Relay",
+      "contactor": "Contactor",
+      "breaker": "Breaker",
+      "switch": "Switch",
+      "terminal_strip": "Terminal strip",
+      "connector": "Connector",
+      "cable": "Cable",
+      "plc_module": "PLC module",
+      "block": "Block"
+    }
   }
 }

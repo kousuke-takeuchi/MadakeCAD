@@ -1077,7 +1077,11 @@
     "menu": {
       "reveal": "转到图纸",
       "delete": "删除",
-      "place": "Place"
+      "place": "Place",
+      "rename": "更改代号",
+      "fix": "固定编号",
+      "unfix": "取消固定编号",
+      "renumber": "重新编号代号..."
     },
     "revealLog": "设备: 已显示 {reference} 的{function} ({address})",
     "deletedLog": "设备: 已从图纸中删除 {reference}({count} 项,Cmd+Z 可撤销)",
@@ -1918,6 +1922,7 @@
     "unknownCode": "有需要确认的项目。",
     "codes": {
       "device": {
+        "tag_duplicate": "位号重复。",
         "function_unassigned": "元件没有可分配给该符号的空闲端子。",
         "generated_terminals": "端子号由触点配置生成，并非来自元件数据。",
         "invalid_function_template": "无法读取元件的端子定义。"
@@ -1940,7 +1945,6 @@
         "contact_pole_repeated": "连接器的同一极位于不同网络。",
         "dangling_label": "有网络标签未连接。",
         "dangling_wire": "有导线端点未连接。",
-        "duplicate_reference": "位号重复。",
         "empty_net_name": "电源符号未填写网络名。",
         "empty_reference": "有符号未填写位号。",
         "invalid_contact_config": "无法读取触点配置。",
@@ -2377,5 +2381,66 @@
     "browsePrompt": "请输入3D模型文件的路径",
     "savedLog": "已保存 {partNo} 的3D模型",
     "saveFailed": "无法保存3D模型。{error}"
+  },
+  "deviceRef": {
+    "scope": "更改对象",
+    "scopeAll": "{reference} 的全部 ({count})",
+    "scopeOne": "仅此符号",
+    "renameAll": "将 {from} 的 {count} 个符号改为 {to}。涉及图页:{sheets}。",
+    "used": "{reference} 已被其他设备使用。请输入其他代号。",
+    "useNumber": "使用 {reference}",
+    "empty": "请输入代号。",
+    "moveContact": "此触点将成为 {to} 的触点。{from} 的其他 {others} 个符号不变。",
+    "moveCoil": "此线圈将成为 {to} 的线圈。{from} 的其他 {others} 个符号不变。",
+    "moveSymbol": "此符号将成为 {to} 的符号。{from} 的其他 {others} 个符号不变。",
+    "noFree": "{reference} 没有空闲的{contact}。请输入其他代号。",
+    "duplicate": "{count} 个设备使用了 {reference}。请更改其中一个代号。",
+    "fixed": "固定编号",
+    "fixedBadge": "已固定",
+    "usage": "使用位置",
+    "contact": {
+      "coil": "线圈",
+      "no": "常开触点",
+      "nc": "常闭触点",
+      "co": "转换触点",
+      "main": "主触点"
+    }
+  },
+  "renumber": {
+    "title": "重新编号代号",
+    "ribbonButton": "重新编号代号",
+    "scope": "范围:",
+    "scopeProject": "整个项目",
+    "scopeSheet": "当前图页",
+    "scopeSelection": "所选部件",
+    "start": "起始编号:",
+    "order": "按前缀分别编号,顺序为图页、从上到下、从左到右。",
+    "current": "当前",
+    "next": "更改后",
+    "part": "部件",
+    "place": "图页和位置",
+    "state": "状态",
+    "changed": "更改",
+    "same": "不变",
+    "collision": "重复",
+    "empty": "没有带代号的部件。",
+    "summary": "将更改 {total} 个设备中的 {count} 个。不使用已固定的代号及其编号。",
+    "fixedConflict": "{reference} 是已固定的代号。请输入其他编号。",
+    "duplicate": "{reference} 重复。请输入其他编号。",
+    "noChange": "编号已按顺序排列。没有更改。",
+    "run": "重新编号",
+    "cancel": "取消",
+    "doneLog": "已重新编号代号 ({count})。",
+    "kind": {
+      "relay": "继电器",
+      "contactor": "接触器",
+      "breaker": "断路器",
+      "switch": "开关",
+      "terminal_strip": "端子排",
+      "connector": "连接器",
+      "cable": "电缆",
+      "plc_module": "PLC 模块",
+      "block": "功能块"
+    }
   }
 }

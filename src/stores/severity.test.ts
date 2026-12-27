@@ -39,7 +39,7 @@ describe("finding severity", () => {
   // ja: 件数はエラー、警告、情報、未評価に分けて数え、1件を二重に数えない。
   it("counts errors, warnings, info and not evaluated without counting a finding twice", () => {
     const findings = [
-      { severity: "error", code: "erc.duplicate_reference" },
+      { severity: "error", code: "device.tag_duplicate" },
       { severity: "warning", code: "elec.wire_unchecked" },
       { severity: "info", code: "panel.rail_fill" },
     ];

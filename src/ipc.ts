@@ -528,6 +528,31 @@ export interface PlcAssignment {
   device?: string | null;
 }
 
+export type RenumberScope =
+  | { type: "project" }
+  | { type: "sheet"; sheet_id: string }
+  | { type: "selection"; sheet_id: string; entity_ids: string[] };
+
+/** 振り直しの一覧の1行。 */
+export interface RenumberRow {
+  device: string;
+  current: string;
+  next: string;
+  kind: Device["kind"];
+  part_no: string;
+  symbol_id: string;
+  sheet_id: string;
+  sheet_no: number;
+  zone: string;
+  state: "fixed" | "change" | "same" | "duplicate" | "fixed_conflict" | "empty";
+}
+
+export interface RenumberRequest {
+  scope: RenumberScope;
+  start: number;
+  overrides: Record<string, string>;
+}
+
 export type Command =
   | {
       type: "add_sheet";
@@ -596,6 +621,18 @@ export type Command =
       sheet_id: string;
       lengths: { wire_id: string; length_m: number | null; source: LengthSource }[];
     }
+  /** デバイスの参照記号・部品・番号の確定を変える。指定しない項目は変えない。 */
+  | {
+      type: "update_device";
+      id: string;
+      tag?: Device["tag"];
+      parts?: { part_no: string; quantity: number }[];
+      tag_fixed?: boolean;
+    }
+  /** 参照記号の振り直し。 */
+  | { type: "renumber_devices"; scope: RenumberScope; start: number; overrides: Record<string, string> }
+  /** このシンボルだけを別のデバイスへ移す。 */
+  | { type: "move_to_device"; sheet_id: string; entity_id: string; reference: string }
   /** 線番のネット単位自動採番。sheet_id省略(null)で全シート。 */
   | {
       type: "renumber_wires";
@@ -1635,6 +1672,8 @@ interface Ipc extends RecoveryIpc {
   searchProject(query: string, kinds: SearchKind[]): Promise<SearchHit[]>;
   /** デバイスナビゲータのツリー (参照記号 → 機能)。 */
   getDeviceTree(): Promise<DeviceNode[]>;
+  /** 参照記号の振り直しの一覧 (図面は変えない)。 */
+  renumberPreview(request: RenumberRequest): Promise<RenumberRow[]>;
   /**
    * 未配置部品 (回路図にあって、どの盤レイアウトシートにもフットプリントが無い部品)。
    * 外形寸法は部品DBから引き、登録の無い型番は既定の矩形になる (M4仕様 §8)。
@@ -1772,6 +1811,7 @@ const tauriIpc: Ipc = {
   searchProject: (query: string, kinds: SearchKind[]) =>
     invoke<SearchHit[]>("search_project", { query, kinds }),
   getDeviceTree: () => invoke<DeviceNode[]>("get_device_tree"),
+  renumberPreview: (request: RenumberRequest) => invoke<RenumberRow[]>("renumber_preview", { request }),
   unplacedComponents: () => invoke<UnplacedComponent[]>("unplaced_components"),
   listTerminalBlocks: (sheetId: string | null) =>
     invoke<TerminalBlockInfo[]>("list_terminal_blocks", { sheetId }),
@@ -2018,6 +2058,8 @@ const httpIpc: Ipc = {
     return res.hits;
   },
   getDeviceTree: async () => (await http<{ devices: DeviceNode[] }>("/devices")).devices,
+  renumberPreview: async (request) =>
+    (await http<{ rows: RenumberRow[] }>("/devices/renumber-preview", { method: "POST", body: JSON.stringify(request) })).rows,
   unplacedComponents: async () =>
     (await http<{ unplaced: UnplacedComponent[] }>("/panel/unplaced")).unplaced,
   listTerminalBlocks: (sheetId) =>

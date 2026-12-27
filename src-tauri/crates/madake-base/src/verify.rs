@@ -88,7 +88,7 @@ const SHEET_CHECKS: &[&str] = &[
     "erc.contact_pole_repeated",
     "erc.dangling_label",
     "erc.dangling_wire",
-    "erc.duplicate_reference",
+    "device.tag_duplicate",
     "erc.empty_net_name",
     "erc.empty_reference",
     "erc.label_conflict",
@@ -768,6 +768,7 @@ struct RefMember {
     kind: String,
     /// リレーのコイルか ([`crate::relay_xref::relay_role`])。
     coil: bool,
+    device: Option<crate::device::DeviceId>,
 }
 
 /// シートのシンボルを参照記号ごとに集める。空の参照記号と、ネットの印 (接地・電源) は数えない。
@@ -799,11 +800,13 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
             entity_id: s.id,
             kind,
             coil: crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil),
+            device: s.device,
         });
     }
 }
 
-/// 参照記号の重複 (`erc.duplicate_reference`)。1枚のシートとプロジェクト全体で同じ規則を使う。
+/// 参照記号の重複 (`device.tag_duplicate`)。1枚のシートとプロジェクト全体で同じ規則を使う。
+/// 指摘の文には、その参照記号を使うデバイスの数を書く。
 /// 分け合えるのは、部分表示どうし、嵌合するプラグ+ソケット、同じ貫通シンボル、
 /// コイルが1個以下のリレー (コイル+接点)、別々のモジュールではないPLCモジュール
 /// (`separate_plc` = [`crate::plc::duplicate_module_refs`] の規則で別々と見なした参照記号)。
@@ -832,8 +835,11 @@ fn duplicate_reference_findings(
                 sheets.push(m.sheet_id);
             }
         }
-        let message = if relay {
+        let devices: std::collections::BTreeSet<_> = members.iter().filter_map(|m| m.device).collect();
+        let message = if relay && coils > 1 {
             format!("リレー {reference} のコイルが{coils}個あります。コイルは1つの参照記号に1個だけ置けます")
+        } else if devices.len() > 1 {
+            format!("{reference} を{}つのデバイスで使用しています", devices.len())
         } else if sheets.len() > 1 {
             let names: Vec<String> = sheets.iter().map(|id| sheet_name(*id)).collect();
             format!("参照記号 {reference} が{}回使われています (シート: {})", members.len(), names.join("、"))
@@ -1041,7 +1047,7 @@ fn view_diagnostics(project: &crate::model::Project) -> Vec<Diagnostic> {
 }
 
 /// 参照記号の重複の診断コード。
-const DUPLICATE_REFERENCE: &str = "erc.duplicate_reference";
+const DUPLICATE_REFERENCE: &str = "device.tag_duplicate";
 /// 1つの線番が別々のネットに分かれている、の診断コード。
 const WIRE_NUMBER_SHARED: &str = "wireno.shared_by_nets";
 /// 同じ文字の線番が2つ以上ある、の診断コード。
@@ -2652,13 +2658,13 @@ mod tests {
         );
         let dups: Vec<_> = diags
             .iter()
-            .filter(|d| d.code == "erc.duplicate_reference")
+            .filter(|d| d.code == "device.tag_duplicate")
             .collect();
         assert_eq!(dups.len(), 1, "{dups:?}");
         assert_eq!(dups[0].severity, Severity::Error);
         assert!(dups[0].message.contains("R1"));
         assert_eq!(dups[0].entity_ids.len(), 2);
-        assert!(!diags.iter().any(|d| d.code == "erc.duplicate_reference" && d.message.contains("K1")));
+        assert!(!diags.iter().any(|d| d.code == "device.tag_duplicate" && d.message.contains("K1")));
     }
 
     /// A plug and a socket that share one designator are one mated connector, so they raise no duplicate error, while a plug sharing a designator with an unrelated part still does.
@@ -2673,7 +2679,7 @@ mod tests {
         ]);
         let dups: Vec<_> = run(&sheet)
             .into_iter()
-            .filter(|d| d.code == "erc.duplicate_reference")
+            .filter(|d| d.code == "device.tag_duplicate")
             .collect();
         assert_eq!(dups.len(), 1, "{dups:?}");
         assert!(dups[0].message.contains("J6"));
@@ -3114,7 +3120,7 @@ mod tests {
         let sheet = sheet_with(vec![wire(&[(0.0, 10.0), (20.0, 10.0)]), a, b]);
         let mut symbols = sheet_symbol_defs(&sheet);
         symbols.push(crate::symbol::test_net_mark("test_gnd_mark", "GND"));
-        let dups: Vec<_> = verify_sheet(&sheet, &symbols).into_iter().filter(|d| d.code == "erc.duplicate_reference").collect();
+        let dups: Vec<_> = verify_sheet(&sheet, &symbols).into_iter().filter(|d| d.code == "device.tag_duplicate").collect();
         assert!(dups.is_empty(), "{dups:?}");
     }
 
@@ -3163,7 +3169,7 @@ mod tests {
             with_ref_value(mark("power_rail", 60.0, 10.0), "PWR", "V5"),
         ]);
         let diags = verify_sheet(&sheet, &sheet_symbol_defs(&sheet));
-        assert!(!diags.iter().any(|d| d.code == "erc.empty_reference" || d.code == "erc.duplicate_reference"), "{diags:?}");
+        assert!(!diags.iter().any(|d| d.code == "erc.empty_reference" || d.code == "device.tag_duplicate"), "{diags:?}");
     }
 
     /// Several connector contacts of one designator are not duplicates, a contact with no designator is still reported, and a contact sharing a designator with an ordinary part is a duplicate.
@@ -3180,7 +3186,7 @@ mod tests {
             let sheet = sheet_with(v);
             verify_sheet(&sheet, &sheet_symbol_defs(&sheet))
         };
-        let dups = |d: &[Diagnostic]| d.iter().filter(|x| x.code == "erc.duplicate_reference").count();
+        let dups = |d: &[Diagnostic]| d.iter().filter(|x| x.code == "device.tag_duplicate").count();
         let empties = |d: &[Diagnostic]| d.iter().filter(|x| x.code == "erc.empty_reference").count();
         let d = contacts(&["J7", "J7", "J7"], vec![]);
         assert_eq!((dups(&d), empties(&d)), (0, 0), "{d:?}");
@@ -3639,7 +3645,7 @@ mod tests {
             crate::block::test_view("U7", "P24X", 40.0, 40.0, PINS_AB),
             crate::block::test_view("U7", "P24X", 140.0, 40.0, PINS_CD),
         ]);
-        assert!(of_code(&run(&sheet), "erc.duplicate_reference").is_empty(), "{:?}", run(&sheet));
+        assert!(of_code(&run(&sheet), "device.tag_duplicate").is_empty(), "{:?}", run(&sheet));
     }
 
     /// A view that shares its reference with an ordinary symbol is still a duplicate.
@@ -3650,7 +3656,7 @@ mod tests {
             crate::block::test_view("U7", "P24X", 40.0, 40.0, PINS_AB),
             symbol("resistor", "U7", 140.0, 40.0),
         ]);
-        assert_eq!(of_code(&run(&sheet), "erc.duplicate_reference").len(), 1);
+        assert_eq!(of_code(&run(&sheet), "device.tag_duplicate").len(), 1);
     }
 
     /// A view on one sheet and an ordinary symbol of the same reference on another sheet are one duplicate, reported once by the project check with both entities.
@@ -3660,7 +3666,7 @@ mod tests {
         let (v, r) = (crate::block::test_view("U7", "P24X", 40.0, 40.0, PINS_AB), symbol("resistor", "U7", 40.0, 40.0));
         let (idv, idr) = (v.id(), r.id());
         let project = project_with(vec![vec![v], vec![r]]);
-        let hits = of_code(&verify_project(&project), "erc.duplicate_reference");
+        let hits = of_code(&verify_project(&project), "device.tag_duplicate");
         assert_eq!(hits.len(), 1, "{hits:?}");
         assert_eq!(hits[0].severity, Severity::Error);
         assert!(hits[0].entity_ids.contains(&idv) && hits[0].entity_ids.contains(&idr), "{hits:?}");
@@ -3679,7 +3685,7 @@ mod tests {
             address_style: crate::plc::PlcAddressStyle::Mitsubishi,
         };
         crate::plc::generate_plc_sheet(&mut engine, "PLC1", &spec, &Default::default(), crate::command::EditOrigin::User).unwrap();
-        let hits = of_code(&verify_project(engine.project()), "erc.duplicate_reference");
+        let hits = of_code(&verify_project(engine.project()), "device.tag_duplicate");
         assert!(hits.is_empty(), "{hits:?}");
     }
 
@@ -3688,7 +3694,7 @@ mod tests {
     #[test]
     fn an_input_and_an_output_plc_module_of_one_reference_are_a_duplicate() {
         let project = project_with(vec![vec![symbol("plc_di_4p", "PLC1", 100.0, 100.0)], vec![symbol("plc_do_4p", "PLC1", 100.0, 100.0)]]);
-        assert_eq!(of_code(&verify_project(&project), "erc.duplicate_reference").len(), 1);
+        assert_eq!(of_code(&verify_project(&project), "device.tag_duplicate").len(), 1);
     }
 
     /// A PLC module and an ordinary symbol that use one reference are a duplicate.
@@ -3696,7 +3702,7 @@ mod tests {
     #[test]
     fn a_plc_module_and_a_plain_symbol_of_one_reference_are_a_duplicate() {
         let project = project_with(vec![vec![symbol("plc_di_4p", "PLC1", 100.0, 100.0), symbol("resistor", "PLC1", 40.0, 40.0)]]);
-        assert_eq!(of_code(&verify_project(&project), "erc.duplicate_reference").len(), 1);
+        assert_eq!(of_code(&verify_project(&project), "device.tag_duplicate").len(), 1);
     }
 
     /// When one sheet already holds a view and an ordinary symbol of one reference, a further view on another sheet does not add a second report.
@@ -3707,7 +3713,7 @@ mod tests {
             vec![crate::block::test_view("U7", "P24X", 40.0, 40.0, PINS_AB), symbol("resistor", "U7", 140.0, 40.0)],
             vec![crate::block::test_view("U7", "P24X", 40.0, 40.0, PINS_CD)],
         ]);
-        assert_eq!(of_code(&verify_project(&project), "erc.duplicate_reference").len(), 1);
+        assert_eq!(of_code(&verify_project(&project), "device.tag_duplicate").len(), 1);
     }
 
     /// Views of one reference spread over several sheets, with no ordinary symbol of that reference, are not a duplicate.
@@ -3718,7 +3724,7 @@ mod tests {
             vec![crate::block::test_view("U7", "P24X", 40.0, 40.0, PINS_AB)],
             vec![crate::block::test_view("U7", "P24X", 40.0, 40.0, PINS_CD)],
         ]);
-        assert!(of_code(&verify_project(&project), "erc.duplicate_reference").is_empty());
+        assert!(of_code(&verify_project(&project), "device.tag_duplicate").is_empty());
     }
 
     /// Two plain blocks of one reference (not views) are still duplicates.
@@ -3729,7 +3735,7 @@ mod tests {
             crate::block::test_block("U7", "P24X", 40.0, 40.0, PINS_AB),
             crate::block::test_block("U7", "P24X", 140.0, 40.0, PINS_CD),
         ]);
-        assert_eq!(of_code(&run(&sheet), "erc.duplicate_reference").len(), 1);
+        assert_eq!(of_code(&run(&sheet), "device.tag_duplicate").len(), 1);
     }
 
     /// The same pin shown by two views on one sheet is an error that names both views.
@@ -4677,7 +4683,7 @@ mod tests {
         }
     }
 
-    const DUP_REF: &str = "erc.duplicate_reference";
+    const DUP_REF: &str = "device.tag_duplicate";
 
     fn numbered(no: &str, points: &[(f64, f64)]) -> Entity {
         let mut e = wire(points);

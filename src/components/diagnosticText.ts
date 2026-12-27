@@ -16,7 +16,7 @@ export const DIAGNOSTIC_CODES = [
   "erc.contact_pole_repeated",
   "erc.dangling_label",
   "erc.dangling_wire",
-  "erc.duplicate_reference",
+  "device.tag_duplicate",
   "erc.empty_net_name",
   "erc.empty_reference",
   "erc.invalid_contact_config",

@@ -1077,7 +1077,11 @@
     "menu": {
       "reveal": "Aller au schéma",
       "delete": "Supprimer",
-      "place": "Place"
+      "place": "Place",
+      "rename": "Modifier le repère",
+      "fix": "Figer le numéro",
+      "unfix": "Libérer le numéro",
+      "renumber": "Renuméroter les repères..."
     },
     "revealLog": "Appareils : affichage de {function} de {reference} ({address})",
     "deletedLog": "Appareils : {reference} supprimé du schéma ({count} éléments, Cmd+Z l'annule)",
@@ -1918,6 +1922,7 @@
     "unknownCode": "Un élément est à vérifier.",
     "codes": {
       "device": {
+        "tag_duplicate": "Un repère est en double.",
         "function_unassigned": "La pièce n'a plus de bornes libres pour ce symbole.",
         "generated_terminals": "Les numéros de borne sont générés à partir de la configuration des contacts, pas des données de la pièce.",
         "invalid_function_template": "La définition des bornes de la pièce est illisible."
@@ -1940,7 +1945,6 @@
         "contact_pole_repeated": "Un pôle de connecteur est sur des équipotentielles différentes.",
         "dangling_label": "Une étiquette de net n'est pas connectée.",
         "dangling_wire": "Une extrémité de fil n'est pas connectée.",
-        "duplicate_reference": "Un repère est en double.",
         "empty_net_name": "Un symbole d'alimentation n'a pas de nom de net.",
         "empty_reference": "Un symbole n'a pas de repère.",
         "invalid_contact_config": "La configuration des contacts est illisible.",
@@ -2377,5 +2381,66 @@
     "browsePrompt": "Saisissez le chemin du fichier du modèle 3D",
     "savedLog": "Modèle 3D de {partNo} enregistré",
     "saveFailed": "Impossible d'enregistrer le modèle 3D. {error}"
+  },
+  "deviceRef": {
+    "scope": "Appliquer à",
+    "scopeAll": "Tous ceux de {reference} ({count})",
+    "scopeOne": "Ce symbole seulement",
+    "renameAll": "Renomme {count} symboles de {from} en {to}. Feuilles : {sheets}.",
+    "used": "Un autre appareil utilise {reference}. Saisissez un autre repère.",
+    "useNumber": "Utiliser {reference}",
+    "empty": "Saisissez un repère.",
+    "moveContact": "Ce contact devient un contact de {to}. Les {others} autres symboles de {from} ne changent pas.",
+    "moveCoil": "Cette bobine devient la bobine de {to}. Les {others} autres symboles de {from} ne changent pas.",
+    "moveSymbol": "Ce symbole devient un symbole de {to}. Les {others} autres symboles de {from} ne changent pas.",
+    "noFree": "{reference} n'a pas de libre : {contact}. Saisissez un autre repère.",
+    "duplicate": "{count} appareils utilisent {reference}. Modifiez le repère de l'un d'eux.",
+    "fixed": "Figer le numéro",
+    "fixedBadge": "Figé",
+    "usage": "Utilisé dans",
+    "contact": {
+      "coil": "bobine",
+      "no": "contact NO",
+      "nc": "contact NF",
+      "co": "contact inverseur",
+      "main": "contact principal"
+    }
+  },
+  "renumber": {
+    "title": "Renuméroter les repères",
+    "ribbonButton": "Renuméroter les repères",
+    "scope": "Portée :",
+    "scopeProject": "Tout le projet",
+    "scopeSheet": "Feuille actuelle",
+    "scopeSelection": "Pièces sélectionnées",
+    "start": "Premier numéro :",
+    "order": "Numérotation par préfixe, par ordre de feuille, de haut en bas puis de gauche à droite.",
+    "current": "Actuel",
+    "next": "Nouveau",
+    "part": "Pièce",
+    "place": "Feuille et zone",
+    "state": "État",
+    "changed": "Modifié",
+    "same": "Inchangé",
+    "collision": "Doublon",
+    "empty": "Aucune pièce n'a de repère.",
+    "summary": "Modifie {count} appareils sur {total}. Les repères figés et leurs numéros ne sont pas utilisés.",
+    "fixedConflict": "{reference} est un repère figé. Saisissez un autre numéro.",
+    "duplicate": "{reference} est en double. Saisissez un autre numéro.",
+    "noChange": "Les numéros sont déjà dans l'ordre. Rien ne change.",
+    "run": "Renuméroter",
+    "cancel": "Annuler",
+    "doneLog": "Repères renumérotés ({count}).",
+    "kind": {
+      "relay": "Relais",
+      "contactor": "Contacteur",
+      "breaker": "Disjoncteur",
+      "switch": "Interrupteur",
+      "terminal_strip": "Bornier",
+      "connector": "Connecteur",
+      "cable": "Câble",
+      "plc_module": "Module API",
+      "block": "Bloc"
+    }
   }
 }

@@ -526,17 +526,22 @@ fn shifting_references_in_one_edit_keeps_every_device() {
     assert_eq!(e.project().devices.values().filter(|d| !d.parts.is_empty()).count(), 1);
 }
 
-/// Renaming a relay to the reference of a coil that already exists leaves both coils on their own devices.
-/// リレーを、既にあるコイルの参照記号へ改名しても、2つのコイルは別々の機器のままになる。
+/// Renaming a relay to the reference of a coil that already exists is refused.
+/// リレーを、既にあるコイルの参照記号へ改名する編集は断る。
 #[test]
-fn renaming_a_relay_to_a_used_reference_does_not_merge_the_coils() {
+fn renaming_a_relay_to_a_used_reference_is_refused() {
     let (mut e, sheet) = engine();
-    let first = add(&mut e, sheet, sym("relay_coil", "K1", "A"));
+    add(&mut e, sheet, sym("relay_coil", "K1", "A"));
     let ids = [add(&mut e, sheet, sym("relay_coil", "K2", "B")), add(&mut e, sheet, sym("relay_contact_no", "K2", ""))];
-    let device = get(&e, ids[0]).device;
-    rename_all(&mut e, &[(ids[0], "K1"), (ids[1], "K1")]);
-    assert_eq!(ids.map(|id| get(&e, id).device), [device; 2]);
-    assert_ne!(get(&e, first).device, device);
+    let before = text(&e);
+    let commands = ids.iter().map(|id| {
+        let mut s = get(&e, *id);
+        s.reference = "K1".into();
+        Command::UpdateEntity { sheet_id: sheet, entity: Entity::Symbol(s) }
+    });
+    let commands = commands.collect();
+    assert!(e.execute_batch(commands, EditOrigin::User).is_err());
+    assert_eq!(text(&e), before);
 }
 
 /// Renaming a part to the reference of a deleted part does not hand it the deleted part's number.
@@ -553,19 +558,19 @@ fn renaming_to_the_reference_of_a_deleted_part_does_not_take_its_part_number() {
     assert_eq!(part(e.project(), device.unwrap()), None);
 }
 
-/// Changing a contact into a second coil takes it off the relay instead of leaving two coils on one device.
-/// 接点を2つ目のコイルに変えると、1台の機器にコイルが2個ある状態にはならず、別の機器になる。
+/// Changing a contact into a second coil is refused, because one reference would then name two devices.
+/// 接点を2つ目のコイルに変える編集は、1つの参照記号が2台を指すことになるので断り、何も変えない。
 #[test]
-fn a_contact_changed_into_a_second_coil_leaves_the_device() {
+fn a_contact_changed_into_a_second_coil_is_refused() {
     let (mut e, sheet) = engine();
-    let coil = add(&mut e, sheet, sym("relay_coil", "K1", "A"));
+    add(&mut e, sheet, sym("relay_coil", "K1", "A"));
     let contact = add(&mut e, sheet, sym("relay_contact_no", "K1", ""));
-    let device = get(&e, coil).device;
     let before = text(&e);
-    update(&mut e, contact, |s| s.symbol_id = "relay_coil".into());
-    assert_eq!(get(&e, coil).device, device);
-    assert_ne!(get(&e, contact).device, device);
-    undo_redo_is_exact(&mut e, &before);
+    let mut coil = get(&e, contact);
+    coil.symbol_id = "relay_coil".into();
+    let refused = e.execute(Command::UpdateEntity { sheet_id: sheet, entity: Entity::Symbol(coil) });
+    assert!(matches!(refused, Err(CoreError::InvalidCommand(_))), "{refused:?}");
+    assert_eq!(text(&e), before);
 }
 
 /// References that differ only in surrounding spaces are one tag and the text on the drawing stays as typed; upper and lower case are different tags.
@@ -677,23 +682,25 @@ fn adding_by_reference_creates_a_device_and_contacts_join_the_coil() {
     undo_redo_is_exact(&mut e, &before);
 }
 
-/// A second resistor with a used reference is its own device with the same tag, so nothing is refused or renamed.
-/// 使用中の参照記号の抵抗をもう1個置くと、断らず名前も変えず、同じタグの別の機器になる。
+/// A second resistor with a used reference is refused, and nothing is renamed.
+/// 使用中の参照記号の抵抗をもう1個置く操作は断り、参照記号を勝手に変えない。
 #[test]
-fn a_second_part_with_a_used_reference_is_its_own_device() {
+fn a_second_part_with_a_used_reference_is_refused() {
     let (mut e, sheet) = engine();
-    let a = add(&mut e, sheet, sym("resistor", "R1", "1k"));
-    let b = add(&mut e, sheet, sym("resistor", "R1", "2k"));
-    assert_ne!(get(&e, a).device, get(&e, b).device);
-    assert_eq!(tagged(e.project(), "R1").len(), 2);
+    add(&mut e, sheet, sym("resistor", "R1", "1k"));
+    let before = text(&e);
+    let refused = e.execute(Command::AddEntity { sheet_id: sheet, entity: sym("resistor", "R1", "2k") });
+    assert!(refused.is_err());
+    assert_eq!(text(&e), before);
+    assert_eq!(tagged(e.project(), "R1").len(), 1);
 }
 
-/// A symbol added without a reference has no device, and the patch of an added symbol carries its device.
-/// 参照記号の無いシンボルは機器を持たない。機器のあるシンボルを置いた通知には、機器の追加とシンボルの機器idが入る。
+/// A power mark has no device, and the patch of an added part carries its device.
+/// 電源の印は機器を持たない。部品のシンボルを置いた通知には、機器の追加とシンボルの機器idが入る。
 #[test]
 fn the_patch_carries_the_device_and_an_unnamed_symbol_has_none() {
     let (mut e, sheet) = engine();
-    let unnamed = add(&mut e, sheet, sym("resistor", "", ""));
+    let unnamed = add(&mut e, sheet, sym("power_rail", "", "24V"));
     assert_eq!(get(&e, unnamed).device, None);
     let patch = e.execute(Command::AddEntity { sheet_id: sheet, entity: sym("lamp", "H1", "") }).unwrap();
     let mut device = None;
@@ -765,9 +772,9 @@ fn renaming_all_symbols_of_a_device_at_once_keeps_the_device() {
 /// 機器idを落として更新する利用側でも、シンボルは同じ機器のままになる。
 #[test]
 fn an_update_without_a_device_id_keeps_the_device() {
-    let (mut e, sheet) = engine();
-    let a = add(&mut e, sheet, sym("resistor", "R1", "1k"));
-    let b = add(&mut e, sheet, sym("resistor", "R1", "2k"));
+    // 同じ参照記号の抵抗2本は、前の形式の図面にだけある
+    let mut e = Engine::new(migrated(&[("resistor", "R1", "1k"), ("resistor", "R1", "2k")]));
+    let (a, b) = (by_value(e.project(), "1k")[0], by_value(e.project(), "2k")[0]);
     let device = get(&e, b).device;
     update(&mut e, b, |s| {
         s.device = None;
@@ -805,10 +812,10 @@ fn deleting_the_last_symbol_keeps_a_device_only_when_it_has_a_part() {
     assert_eq!(part(e.project(), kept), Some("1k"));
 }
 
-/// A pasted copy of a contact joins the relay, while a pasted copy of a resistor becomes its own device even when it carries the same device id.
-/// 接点を貼り付けた写しは同じリレーに入り、抵抗の写しは元の機器idを持っていても別の機器になる。
+/// A copy of a contact joins the relay, while a copy of a resistor with the same reference is refused.
+/// 接点の写しは同じリレーに入り、同じ参照記号の抵抗の写しは断られる。
 #[test]
-fn pasted_copies_join_only_where_a_device_can_be_shared() {
+fn copies_join_only_where_a_device_can_be_shared() {
     let (mut e, sheet) = engine();
     let contact = add(&mut e, sheet, sym("relay_contact_no", "K1", ""));
     let resistor = add(&mut e, sheet, sym("resistor", "R1", "1k"));
@@ -819,10 +826,11 @@ fn pasted_copies_join_only_where_a_device_can_be_shared() {
     };
     let contact_copy = copy(&e, contact);
     let contact_copy = add(&mut e, sheet, contact_copy);
-    let resistor_copy = copy(&e, resistor);
-    let resistor_copy = add(&mut e, sheet, resistor_copy);
     assert_eq!(get(&e, contact_copy).device, get(&e, contact).device);
-    assert_ne!(get(&e, resistor_copy).device, get(&e, resistor).device);
+    let resistor_copy = copy(&e, resistor);
+    let before = text(&e);
+    assert!(e.execute(Command::AddEntity { sheet_id: sheet, entity: resistor_copy }).is_err());
+    assert_eq!(text(&e), before);
 }
 
 /// Symbols brought from another drawing with unknown device ids are attached by their reference.
@@ -867,7 +875,7 @@ fn duplicating_a_sheet_gives_the_copies_their_own_devices() {
     assert_eq!(relay.len(), 2);
     assert_eq!(relay[0], relay[1]);
     assert_ne!(Some(relay[0]), original);
-    assert_eq!(tagged(e.project(), "SW").len(), 2, "番号の無い参照記号の写しも別の機器");
+    assert_eq!(tagged(e.project(), "SW2").len(), 1, "番号の無い参照記号の写しは番号を付けて別の機器");
     undo_redo_is_exact(&mut e, &before);
 }
 
@@ -945,10 +953,10 @@ fn reverting_an_agent_edit_restores_the_device_and_keeps_later_edits() {
     undo_redo_is_exact(&mut e, &before);
 }
 
-/// A relay pasted again with the same reference stays together: the copied coil and contact share one new device.
-/// 同じ参照記号のまま貼り付けたリレーは分かれず、写しのコイルと接点が1台の新しい機器になる。
+/// A relay copied under a new reference stays together: the copied coil and contact share one new device.
+/// 新しい参照記号で写したリレーは分かれず、写しのコイルと接点が1台の新しい機器になる。
 #[test]
-fn a_pasted_relay_with_the_same_reference_stays_together() {
+fn a_relay_added_with_a_new_reference_stays_together() {
     let (mut e, sheet) = engine();
     let ids = [add(&mut e, sheet, sym("relay_coil", "K1", "")), add(&mut e, sheet, sym("relay_contact_no", "K1", ""))];
     let original = get(&e, ids[0]).device;
@@ -958,6 +966,7 @@ fn a_pasted_relay_with_the_same_reference_stays_together() {
         .map(|id| {
             let mut s = get(&e, *id);
             s.id = Uuid::new_v4();
+            (s.reference, s.device, s.function) = ("K2".into(), None, None);
             Command::AddEntity { sheet_id: sheet, entity: Entity::Symbol(s) }
         })
         .collect();

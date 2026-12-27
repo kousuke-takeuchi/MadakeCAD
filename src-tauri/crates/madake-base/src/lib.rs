@@ -16,6 +16,7 @@ pub mod connector;
 mod contact_short;
 pub mod derived;
 pub mod device;
+pub mod device_edit;
 pub mod device_function;
 #[cfg(test)]
 mod device_function_tests;
