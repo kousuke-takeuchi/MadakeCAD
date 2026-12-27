@@ -78,15 +78,16 @@ fn cores_leaving(sheet: &Sheet) -> impl Iterator<Item = EntityId> + '_ {
     })
 }
 
-/// ほかのシートの部品へ行く芯の端を空にする。シートの写しを別の図面として使うとき、写しのケーブルまで
-/// 同じ部品へつなぐと、元の回路と写しの回路が1つのネットになる。空にした端は検証が知らせる。
+/// ほかのシートの部品へ行く芯の端を、部品の無い端にする。シートの写しを別の図面として使うとき、写しのケーブルまで
+/// 同じ部品へつなぐと、元の回路と写しの回路が1つのネットになる。外した端は検証が知らせる。
 pub(crate) fn detach_leaving_cores(sheet: &mut Sheet) {
     let own: BTreeSet<EntityId> = sheet.entities.keys().copied().collect();
     for entity in sheet.entities.values_mut() {
         let Entity::Cable(c) = entity else { continue };
         for end in c.cores.iter_mut().flat_map(|k| [&mut k.end_a, &mut k.end_b]) {
-            if matches!(end, Some(CoreEnd::Pin { part, .. }) if !own.contains(part)) {
-                *end = None;
+            // 端そのものを消すと、ケーブルの編集が断られる。部品の無い端なら、編集でき、検証も知らせる
+            if let Some(CoreEnd::Pin { part, .. }) = end.as_mut().filter(|e| !own.contains(&e.target())) {
+                *part = Uuid::new_v4();
             }
         }
     }

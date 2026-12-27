@@ -473,6 +473,20 @@ fn a_duplicated_sheet_does_not_reach_the_same_far_part() {
     assert_eq!(state(&e), before);
 }
 
+/// The cable of a duplicated sheet can still be edited while its far end is open.
+/// 複製したシートのケーブルは、ほかのシートへの端が未接続のままでも編集できます。
+#[test]
+fn the_cable_of_a_duplicated_sheet_stays_editable() {
+    let (mut e, s) = plain();
+    run(&mut e, Command::DuplicateSheet { sheet_id: s[0], name: None });
+    let sheet = &e.project().sheets[1];
+    let sheet_id = sheet.id;
+    let mut copy = sheet.entities.values().find_map(|x| if let Entity::Cable(c) = x { Some(c.clone()) } else { None }).unwrap();
+    copy.length_m = Some(8.0);
+    run(&mut e, Command::UpdateEntity { sheet_id, entity: Entity::Cable(copy.clone()) });
+    assert_eq!(cable_of(&e, s[0], 1).length_m, Some(5.0));
+}
+
 /// Pasting a cable without the part on the other sheet leaves that end open, so the copy never joins the original circuit.
 /// ほかのシートの部品を含めずにケーブルを貼り付けると、その端は未接続になり、元の回路とはつながりません。
 #[test]
