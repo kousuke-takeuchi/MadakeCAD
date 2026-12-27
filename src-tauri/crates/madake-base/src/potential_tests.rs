@@ -298,3 +298,153 @@ fn verification_reports_the_conflict_once() {
     let defs = sheet_symbol_defs(&p.sheets[0]);
     assert_eq!(count(&crate::verify::verify_sheet(&p.sheets[0], &defs)), 1);
 }
+
+const PE: &str = r#"{"kind":"pe"}"#;
+
+/// The neutral and the protective earth joined at the source, an earthed 0 V beside an earthed neutral, and an earthed inverter output are not errors.
+/// 電源でつないだ中性線と保護接地、接地した0Vと中性線、接地したインバータの出力は、エラーにしません。
+#[test]
+fn ordinary_earthing_is_not_an_error() {
+    let mut pen = project(1);
+    part(&mut pen, 0, "ac3_source", "G1", "AC200V", &[], &[("L1", "R"), ("N", "X"), ("PE", "X")]);
+    let mut common = project(1);
+    part(&mut common, 0, "battery", "BT1", "DC24V", &[], &[("1", "P"), ("2", "E")]);
+    part(&mut common, 0, "ac_source", "G1", "AC100V", &[], &[("1", "U"), ("2", "E")]);
+    part(&mut common, 0, "earth_protective", "", "", &[], &[("1", "E")]);
+    let mut entered = project(2);
+    define(&mut entered, 0, "E", N24);
+    define(&mut entered, 1, "E", PE);
+    let mut neutral = project(1);
+    define(&mut neutral, 0, "E", r#"{"kind":"ac","pole":"n"}"#);
+    define(&mut neutral, 0, "E", PE);
+    for p in [pen, common, entered, neutral] {
+        let r = project_potentials(&p);
+        assert!(r.conflicts.is_empty(), "{:?}", messages(&r));
+    }
+}
+
+/// Without an earth on it, a net that joins a DC 0 V to an AC neutral is an error, and so is an earth on a phase or on an entered 24 V.
+/// 接地のないネットで直流の0Vと交流の中性線をつなぐとエラーです。相や、指定した24Vを接地してもエラーです。
+#[test]
+fn wrong_joins_with_earth_or_neutral_are_errors() {
+    let mut neutral = project(1);
+    part(&mut neutral, 0, "battery", "BT1", "DC24V", &[], &[("1", "P"), ("2", "E")]);
+    part(&mut neutral, 0, "ac_source", "G1", "AC100V", &[], &[("1", "U"), ("2", "E")]);
+    let mut phase = project(1);
+    part(&mut phase, 0, "ac3_source", "G1", "AC200V", &[], &[("L1", "R"), ("PE", "R")]);
+    let mut plus = project(1);
+    define(&mut plus, 0, "P", P24);
+    define(&mut plus, 0, "P", PE);
+    for p in [neutral, phase, plus] {
+        assert_eq!(project_potentials(&p).conflicts.len(), 1);
+    }
+}
+
+/// An entered voltage that differs from the AC source on the net is an error, and an entered single-phase L agrees with any phase.
+/// 指定した電圧が、そのネットの交流電源の電圧と違えばエラーです。相を決めないLの指定は、どの相とも食い違いません。
+#[test]
+fn an_entered_ac_voltage_must_match_the_source() {
+    let mut p = project(1);
+    part(&mut p, 0, "ac_source", "G1", "AC200V", &[], &[("1", "U"), ("2", "V")]);
+    define(&mut p, 0, "U", r#"{"kind":"ac","nominal_v":100.0}"#);
+    let r = project_potentials(&p);
+    assert_eq!(r.conflicts.len(), 1);
+    assert!(r.conflicts[0].message.contains("100 V") && r.conflicts[0].message.contains("200 V"), "{:?}", messages(&r));
+    let mut same = project(2);
+    define(&mut same, 0, "R", r#"{"kind":"ac","nominal_v":200.0,"pole":"l"}"#);
+    define(&mut same, 1, "R", r#"{"kind":"ac","nominal_v":200.0,"pole":"l1"}"#);
+    assert!(project_potentials(&same).conflicts.is_empty());
+}
+
+/// An entered voltage on the positive net alone is checked against the DC source, but not when the source may be one of several in series.
+/// +側だけに指定した電圧も直流電源の電圧と比べます。ただし、直列の電源の1つかもしれないときは比べません。
+#[test]
+fn an_entered_positive_voltage_is_checked_without_the_negative_one() {
+    for (volts, errors) in [("DC48V", 1), ("DC12V", 1), ("DC24V", 0), ("", 0)] {
+        let mut p = project(1);
+        part(&mut p, 0, "battery", "BT1", volts, &[], &[("1", "A"), ("2", "B")]);
+        define(&mut p, 0, "A", P24);
+        let r = project_potentials(&p);
+        assert_eq!(r.conflicts.len(), errors, "{volts}: {:?}", messages(&r));
+    }
+    // ヒューズをはさんだ直列の電池
+    let mut series = project(1);
+    part(&mut series, 0, "battery", "BT1", "DC12V", &[], &[("1", "M"), ("2", "G")]);
+    part(&mut series, 0, "fuse", "F1", "5A", &[], &[("1", "M"), ("2", "M2")]);
+    part(&mut series, 0, "battery", "BT2", "DC12V", &[], &[("1", "A"), ("2", "M2")]);
+    define(&mut series, 0, "A", P24);
+    let r = project_potentials(&series);
+    assert!(r.conflicts.is_empty(), "{:?}", messages(&r));
+}
+
+/// Sources of different voltage in parallel are a warning that names both. Equal voltages, or a voltage that is not entered, are not.
+/// 電圧の違う電源を並列につなぐと、両方を示す警告になります。同じ電圧や、電圧の指定がない電源では警告しません。
+#[test]
+fn parallel_sources_of_different_voltage_are_a_warning() {
+    for (symbol, first, second, warnings) in [
+        ("battery", "DC24V", "DC12V", 1),
+        ("battery", "DC24V", "DC24V", 0),
+        ("battery", "DC24V", "", 0),
+        ("ac_source", "AC200V", "AC100V", 1),
+    ] {
+        let mut p = project(2);
+        part(&mut p, 0, symbol, "S1", first, &[], &[("1", "A"), ("2", "B")]);
+        part(&mut p, 1, symbol, "S2", second, &[], &[("1", "A"), ("2", "B")]);
+        let r = project_potentials(&p);
+        assert_eq!(r.conflicts.len(), warnings, "{symbol} {second}: {:?}", messages(&r));
+        for d in &r.conflicts {
+            assert_eq!(d.severity, crate::diagnostic::Severity::Warning);
+            assert!(d.message.contains("S1") && d.message.contains("S2"), "{}", d.message);
+        }
+    }
+}
+
+/// The outputs of an AC converter may be earthed, but joining the two output terminals is an error.
+/// 交流を出力する変換器の出力は接地できますが、2つの出力端子をつなぐとエラーになります。
+#[test]
+fn an_ac_converter_output_may_be_earthed_but_not_shorted() {
+    for (nets, errors) in [(["A", "E"], 0), (["A", "A"], 1)] {
+        let mut p = project(1);
+        part(&mut p, 0, "earth_protective", "", "", &[], &[("1", "E")]);
+        let sheet = &mut p.sheets[0];
+        let s = SymbolInstance {
+            device: None,
+            function: None,
+            id: Uuid::new_v4(),
+            symbol_id: "u_inv".into(),
+            at: Point::new(400.0, 100.0),
+            rotation: 0,
+            mirror: false,
+            reference: "INV1".into(),
+            value: String::new(),
+            attrs: [("v_out".to_string(), "AC100V".to_string())].into(),
+        };
+        insert(sheet, Entity::Symbol(s));
+        for (net, y) in nets.into_iter().zip([100.0, 110.0]) {
+            label_with(sheet, net, Point::new(420.0, y), None);
+        }
+        let defs = |sheet: &Sheet| {
+            let mut defs = sheet_symbol_defs(sheet);
+            let pins = [("i+", 0.0, 0.0), ("i-", 0.0, 10.0), ("o+", 20.0, 0.0), ("o-", 20.0, 10.0)];
+            defs.push(crate::sim::tests::role_def("u_inv", crate::symbol::SimRole::Converter, &pins, &["i+", "i-", "o+", "o-"]));
+            defs
+        };
+        let r = crate::potential::potentials_with(&p, &defs);
+        assert_eq!(r.conflicts.len(), errors, "{:?}", messages(&r));
+    }
+}
+
+/// A net with a conflict stays unknown and does not take the potential of the net behind a breaker.
+/// 食い違いのあるネットは不明のままで、遮断器の先のネットの電位を引き継ぎません。
+#[test]
+fn a_net_with_a_conflict_stays_unknown() {
+    let mut p = project(1);
+    part(&mut p, 0, "battery", "BT1", "DC24V", &[], &[("1", "A"), ("2", "B")]);
+    part(&mut p, 0, "ac_source", "G1", "AC100V", &[], &[("1", "A"), ("2", "C")]);
+    part(&mut p, 0, "ac_source", "G2", "AC100V", &[], &[("1", "D"), ("2", "E")]);
+    part(&mut p, 0, "breaker_1p", "QF1", "", &[], &[("1", "A"), ("2", "D")]);
+    part(&mut p, 0, "breaker_1p", "QF2", "", &[], &[("1", "A"), ("2", "F")]);
+    let r = project_potentials(&p);
+    assert_eq!(r.conflicts.len(), 1);
+    assert_eq!((net(&r, "A").kind, net(&r, "F").kind), (PotentialKind::Unknown, PotentialKind::Unknown));
+}

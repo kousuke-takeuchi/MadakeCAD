@@ -158,6 +158,8 @@ struct Fact {
     entity_id: EntityId,
     sheet_id: SheetId,
     reference: String,
+    /// 電源の端子のピン番号。指定なら空。
+    pin: String,
     /// 指摘の文に使う場所。
     place: String,
 }
@@ -185,32 +187,59 @@ impl Fact {
         format!("{kind}{pole}{volts} ({})", self.place)
     }
 
+    /// 交流の電圧側と分かっているか。相の分からない端子 (交流を出力する変換器) は、中性線かもしれない。
     fn live(&self) -> bool {
-        self.kind == PotentialKind::Ac && self.pole != Some(Pole::N)
+        self.kind == PotentialKind::Ac && self.pole.map_or(self.volts.is_some_and(|v| v > 0.0), |p| p != Pole::N)
+    }
+
+    /// 接地できる側か (直流の0Vと、交流の中性線)。
+    fn groundable(&self) -> bool {
+        match self.kind {
+            PotentialKind::Dc => self.pole == Some(Pole::Minus) || self.volts == Some(0.0),
+            PotentialKind::Ac => self.pole == Some(Pole::N),
+            _ => false,
+        }
+    }
+
+    /// 1つの電源の違う端子が同じネットにあるか (短絡)。中性線と保護接地は、電源でつなぐことがある。
+    fn shorts(&self, other: &Self) -> bool {
+        use PotentialKind::Pe;
+        !self.entered
+            && !other.entered
+            && self.entity_id == other.entity_id
+            && self.pin != other.pin
+            && !matches!((self.kind, other.kind), (Pe, _) if other.groundable())
+            && !matches!((self.kind, other.kind), (_, Pe) if self.groundable())
     }
 
     /// 1本の導体に同時には持てない組か。直流の+と−は、直列の電源では同じネットになるので含めない。
-    fn contradicts(&self, other: &Self) -> bool {
+    /// `earthed` は、そのネットに保護接地があるか。
+    fn contradicts(&self, other: &Self, earthed: bool) -> bool {
         use PotentialKind::*;
-        // 指定どうしは、種類・極(相)・電圧のどれが違ってもエラー
-        if self.entered && other.entered {
-            let both = |a: Option<bool>| a.unwrap_or(false);
-            let known = self.kind != Unknown && other.kind != Unknown;
-            return (known && self.kind != other.kind)
-                || both(self.pole.zip(other.pole).map(|(a, b)| a != b))
-                || both(self.volts.zip(other.volts).map(|(a, b)| (a - b).abs() > 1e-9));
-        }
+        let differ = |a: Option<f64>, b: Option<f64>| a.zip(b).is_some_and(|(a, b)| (a - b).abs() > 1e-9);
+        let both_entered = self.entered && other.entered;
         match (self.kind, other.kind) {
-            (Dc, Ac) | (Ac, Dc) => true,
+            (Unknown, _) | (_, Unknown) => false,
+            // 接地した0Vと中性線は、同じ導体になることがある
+            (Dc, Ac) | (Ac, Dc) => !(earthed && self.groundable() && other.groundable()),
             (Pe, Ac) => other.live(),
             (Ac, Pe) => self.live(),
-            (Ac, Ac) => match (self.pole, other.pole) {
-                (Some(a), Some(b)) if a != b => {
-                    a == Pole::N || b == Pole::N || (a != Pole::L && b != Pole::L)
-                }
-                _ => false,
-            },
-            _ => false,
+            (Pe, Dc) => both_entered && other.volts.is_some_and(|v| v != 0.0),
+            (Dc, Pe) => both_entered && self.volts.is_some_and(|v| v != 0.0),
+            (Ac, Ac) => {
+                let phases = match (self.pole, other.pole) {
+                    (Some(a), Some(b)) if a != b => a == Pole::N || b == Pole::N || (a != Pole::L && b != Pole::L),
+                    _ => false,
+                };
+                // 指定した電圧は、指定どうしと、電源の電圧側の端子の電圧と比べる
+                let volts = both_entered || ((self.entered || other.entered) && self.live() && other.live());
+                phases || (volts && differ(self.volts, other.volts))
+            }
+            (Dc, Dc) => {
+                let poles = self.pole.zip(other.pole).is_some_and(|(a, b)| a != b);
+                both_entered && (poles || differ(self.volts, other.volts))
+            }
+            _ => both_entered && self.kind != other.kind,
         }
     }
 }
@@ -362,6 +391,7 @@ pub(crate) fn potentials_with(project: &Project, defs_for: &dyn Fn(&Sheet) -> Ve
                             entity_id: id,
                             sheet_id: sheet.id,
                             reference: String::new(),
+                            pin: String::new(),
                             place,
                         };
                         entered.insert(id, fact);
@@ -390,6 +420,7 @@ pub(crate) fn potentials_with(project: &Project, defs_for: &dyn Fn(&Sheet) -> Ve
                     entity_id: s.id,
                     sheet_id: sheet.id,
                     reference: s.reference.clone(),
+                    pin: t.pin.clone(),
                     place: format!("シート「{}」の{label}のピン{}", sheet.name, t.pin),
                 };
                 supplied.insert((s.id, t.pin), fact);
@@ -482,19 +513,32 @@ fn fill(net: &mut NetPotential, facts: &[Fact]) {
     }
     net.supplies = supply.iter().map(|f| f.reference.clone()).filter(|r| !r.is_empty()).collect::<BTreeSet<_>>().into_iter().collect();
     let base = if entered.is_empty() { &supply } else { &entered };
+    if base.is_empty() {
+        return;
+    }
+    net.origin = if entered.is_empty() { Origin::Supply } else { Origin::Entered };
     let Some(kind) = agreed(base.iter().map(|f| f.kind)) else {
-        // 保護接地は、直流の0Vや中性線と同じ導体になることがある
-        if base.iter().any(|f| f.kind == PotentialKind::Pe) {
-            (net.kind, net.origin) = (PotentialKind::Pe, Origin::Supply);
+        // 保護接地は、直流の0Vや中性線と同じ導体になることがある。それ以外の食い違いは不明のままにする
+        let earth = |f: &&Fact| f.kind == PotentialKind::Pe || f.groundable();
+        if base.iter().any(|f| f.kind == PotentialKind::Pe) && base.iter().all(|f| earth(f)) {
+            net.kind = PotentialKind::Pe;
         }
         return;
     };
     net.kind = kind;
-    net.origin = if entered.is_empty() { Origin::Supply } else { Origin::Entered };
     let matching: Vec<&&Fact> = supply.iter().filter(|f| f.kind == kind).collect();
     net.pole = agreed(entered.iter().filter_map(|f| f.pole)).or_else(|| agreed(matching.iter().map(|f| f.pole)).flatten());
     net.nominal_v = agreed(entered.iter().filter_map(|f| f.volts)).or_else(|| agreed(matching.iter().map(|f| f.volts)).flatten());
     net.system = agreed(matching.iter().filter_map(|f| f.system));
+}
+
+/// 食い違いの種類。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Clash {
+    /// 1つのネットに、同時には持てない電位がある。
+    Conflict,
+    /// 電圧の違う電源が並列につながっている。
+    Parallel,
 }
 
 /// ネットごとに1件の食い違い。
@@ -504,58 +548,75 @@ fn conflicts(
     supplied: &BTreeMap<(EntityId, String), Fact>,
     pin_net: &BTreeMap<(EntityId, String), usize>,
 ) -> Vec<Diagnostic> {
-    let mut found: BTreeMap<usize, (Fact, Fact)> = BTreeMap::new();
+    use Clash::{Conflict, Parallel};
+    let mut found: BTreeMap<usize, (Fact, Fact, Clash)> = BTreeMap::new();
+    let differ = |a: f64, b: f64| (a - b).abs() > a.abs().max(1.0) * 1e-6;
     for (ni, own) in facts.iter().enumerate() {
         let strong: Vec<&Fact> = own.iter().filter(|f| f.strong).collect();
+        let earthed = strong.iter().any(|f| f.kind == PotentialKind::Pe);
         for (i, a) in strong.iter().enumerate() {
-            // 1つの電源の違う極が同じネットなら、短絡
-            let against = strong[i + 1..]
-                .iter()
-                .find(|b| a.contradicts(b) || (!a.entered && !b.entered && a.entity_id == b.entity_id && a.pole != b.pole));
-            if let Some(b) = against {
-                found.entry(ni).or_insert(((*a).clone(), (*b).clone()));
+            if let Some(b) = strong[i + 1..].iter().find(|b| a.contradicts(b, earthed) || a.shorts(b)) {
+                found.entry(ni).or_insert(((*a).clone(), (*b).clone(), Conflict));
                 break;
             }
         }
     }
 
-    // 電源の2つの端子のネット (+側, −側)
+    // 2端子の電源のネット (+側か電圧側, −側か中性線側)
     let mut sources: BTreeMap<EntityId, [Option<(usize, &Fact)>; 2]> = BTreeMap::new();
-    for (key, fact) in supplied.iter().filter(|(_, f)| f.strong && f.kind == PotentialKind::Dc) {
-        let side = usize::from(fact.pole == Some(Pole::Minus));
+    for (key, fact) in supplied.iter().filter(|(_, f)| f.strong) {
+        let side = match fact.pole {
+            Some(Pole::Plus | Pole::L) => 0,
+            Some(Pole::Minus) => 1,
+            Some(Pole::N) if fact.system != Some(PowerSystem::Ac3) => 1,
+            _ => continue,
+        };
         if let Some(ni) = pin_net.get(key) {
             sources.entry(fact.entity_id).or_default()[side] = Some((*ni, fact));
         }
     }
-    let pairs: Vec<((usize, &Fact), (usize, &Fact))> = sources.values().filter_map(|s| Some((s[0]?, s[1]?))).collect();
+    let mut pairs: Vec<((usize, &Fact), (usize, &Fact))> = sources.values().filter_map(|s| Some((s[0]?, s[1]?))).collect();
+    pairs.retain(|((plus, _), (minus, _))| plus != minus);
+    let direct = pairs.iter().filter(|p| p.0 .1.kind == PotentialKind::Dc).count();
     let entered_volts = |ni: usize| facts[ni].iter().find(|f| f.entered && f.kind == PotentialKind::Dc && f.volts.is_some());
-    let differ = |a: f64, b: f64| (a - b).abs() > a.abs().max(1.0) * 1e-6;
     for (i, ((plus, fact), (minus, _))) in pairs.iter().enumerate() {
-        if plus == minus {
-            continue;
-        }
-        // 両側に指定した電圧の差は、電源の電圧と合うはず
-        if let (Some(e), Some(high), Some(low)) = (fact.volts, entered_volts(*plus), entered_volts(*minus)) {
-            if differ(e, high.volts.unwrap_or(0.0) - low.volts.unwrap_or(0.0)) {
-                found.entry(*plus).or_insert(((*high).clone(), (*fact).clone()));
+        // 指定した電圧の差は、電源の電圧と合うはず。−側に指定がなければ 0V とみなす。電源が2つ以上あると直列の
+        // 1つかもしれないので、電源の電圧のほうが高いときだけ比べる
+        if let (PotentialKind::Dc, Some(e), Some(high)) = (fact.kind, fact.volts, entered_volts(*plus)) {
+            let v = high.volts.unwrap_or(0.0);
+            let wrong = match entered_volts(*minus) {
+                Some(low) => differ(e, v - low.volts.unwrap_or(0.0)),
+                None => v > 0.0 && differ(e, v) && (direct == 1 || e > v),
+            };
+            if wrong {
+                found.entry(*plus).or_insert((high.clone(), (*fact).clone(), Conflict));
             }
         }
-        // 逆向きの並列は短絡
         for ((p2, f2), (m2, _)) in &pairs[i + 1..] {
             if p2 == minus && m2 == plus {
-                found.entry(*plus).or_insert(((*fact).clone(), (*f2).clone()));
+                // 逆向きの並列は短絡
+                found.entry(*plus).or_insert(((*fact).clone(), (*f2).clone(), Conflict));
+            } else if p2 == plus && m2 == minus && fact.kind == f2.kind && fact.volts.zip(f2.volts).is_some_and(|(a, b)| differ(a, b)) {
+                found.entry(*plus).or_insert(((*fact).clone(), (*f2).clone(), Parallel));
             }
         }
     }
 
     found
         .into_iter()
-        .map(|(ni, (a, b))| Diagnostic {
-            severity: Severity::Error,
-            code: CONFLICT.into(),
-            message: format!("ネット「{}」の電位が一致しません: {} と {}", netlist.nets[ni].name, a.describe(), b.describe()),
-            sheet_id: a.sheet_id,
-            entity_ids: if a.entity_id == b.entity_id { vec![a.entity_id] } else { vec![a.entity_id, b.entity_id] },
+        .map(|(ni, (a, b, clash))| {
+            let name = &netlist.nets[ni].name;
+            let (severity, message) = match clash {
+                Conflict => (Severity::Error, format!("ネット「{name}」の電位が一致しません: {} と {}", a.describe(), b.describe())),
+                Parallel => (Severity::Warning, format!("ネット「{name}」に、電圧の違う電源が並列につながっています: {} と {}", a.describe(), b.describe())),
+            };
+            Diagnostic {
+                severity,
+                code: CONFLICT.into(),
+                message,
+                sheet_id: a.sheet_id,
+                entity_ids: if a.entity_id == b.entity_id { vec![a.entity_id] } else { vec![a.entity_id, b.entity_id] },
+            }
         })
         .collect()
 }
@@ -586,7 +647,7 @@ fn follow(nets: &mut [NetPotential], poles: &[Vec<(EntityId, String)>], pin_net:
                 }
             }
         }
-        let Some(kind) = agreed(from.iter().map(|&i| nets[i].kind)) else { continue };
+        let Some(kind) = agreed(from.iter().map(|&i| nets[i].kind)).filter(|k| *k != PotentialKind::Unknown) else { continue };
         let pole = agreed(from.iter().map(|&i| nets[i].pole)).flatten();
         let nominal_v = agreed(from.iter().map(|&i| nets[i].nominal_v)).flatten();
         let system = agreed(from.iter().map(|&i| nets[i].system)).flatten();
