@@ -426,3 +426,73 @@ fn an_older_drawing_reports_what_was_merged() {
     assert!(notes.iter().any(|n| n.contains("W1") && n.contains("まとめました")), "{notes:?}");
     assert!(notes.iter().any(|n| n.contains("W3") && n.contains("別のケーブル")), "{notes:?}");
 }
+
+fn part(engine: &mut Engine, sheet: SheetId, n: u32, symbol: &str, reference: &str, x: f64) {
+    let entity = serde_json::from_value(json!({"kind": "symbol", "id": id(n), "symbol_id": symbol,
+        "at": {"x": x, "y": 60.0}, "reference": reference}))
+    .unwrap();
+    run(engine, Command::AddEntity { sheet_id: sheet, entity });
+}
+
+/// W1の芯1が、シート1のTB1のピン1から、シート2のTB2のピン1へ行く図面。
+fn across_sheets() -> (Engine, SheetId, SheetId) {
+    let (mut engine, first) = engine();
+    let sheet = serde_json::from_value(json!({"id": id(900), "name": "2", "size": "A3", "orientation": "Landscape",
+        "zone_cols": 4, "zone_rows": 6, "title_block": {}, "revisions": [], "entities": {}}))
+    .unwrap();
+    run(&mut engine, Command::RestoreSheet { index: 1, sheet: Box::new(sheet) });
+    let second = engine.project().sheets[1].id;
+    part(&mut engine, first, 11, "terminal_block_4p", "TB1", 50.0);
+    part(&mut engine, second, 12, "terminal_block_4p", "TB2", 150.0);
+    let pin = |n: u32| Some(CoreEnd::Pin { part: id(n), pin: "1".into(), index: None, contact: None });
+    let mut c = drawing(1, "W1", &[]);
+    c.points.clear();
+    c.run = vec![Point::new(52.5, 60.0), Point::new(147.5, 60.0)];
+    c.cores = vec![CableCore { end_a: pin(11), end_b: pin(12), ..core("1", "black") }];
+    add(&mut engine, first, c);
+    (engine, first, second)
+}
+
+/// A core of a single-line cable can end on a part on another sheet, and both pins are then in one net.
+/// 1本線のケーブルの芯はほかのシートの部品へ行けて、両方のピンは同じネットになる。
+#[test]
+fn a_core_across_sheets_joins_the_two_pins_into_one_net() {
+    let (engine, _, _) = across_sheets();
+    let netlist = madake_base::netlist::extract_netlist_project(engine.project());
+    let nets: Vec<Vec<String>> = netlist
+        .nets
+        .iter()
+        .map(|n| {
+            let mut pins: Vec<String> =
+                n.members.iter().flat_map(|m| m.net.pins.iter().map(|p| format!("{}:{}", p.reference, p.pin))).collect();
+            pins.sort();
+            pins
+        })
+        .collect();
+    assert_eq!(nets, [["TB1:1", "TB2:1"]]);
+}
+
+/// The connection table and the wire list show a core across sheets as one connection.
+/// ほかのシートへ行く芯は、接続の一覧に1つの接続として出る。
+#[test]
+fn a_core_across_sheets_is_one_connection() {
+    let (engine, _, _) = across_sheets();
+    let list = madake_base::connection_data::listing(engine.project());
+    let pairs: Vec<(String, String)> = list.connections.iter().map(|c| (c.from.clone(), c.to.clone())).collect();
+    assert_eq!(pairs.len(), 1, "{pairs:?}");
+    assert!(pairs[0].0.starts_with("TB1") && pairs[0].1.starts_with("TB2"), "{pairs:?}");
+}
+
+/// The cable list names the part on the other sheet, and verification reports neither a detached end nor an unconnected pin.
+/// ケーブル一覧はほかのシートの部品を行き先に挙げ、検証は外れた端や未接続のピンを指摘しない。
+#[test]
+fn a_core_across_sheets_is_not_reported_as_loose() {
+    let (engine, _, _) = across_sheets();
+    let row = madake_base::cable::cable_list_rows(engine.project()).remove(0);
+    assert!(row.iter().any(|c| c.contains("TB1")) && row.iter().any(|c| c.contains("TB2")), "{row:?}");
+    let report = madake_base::verify::verify_project(engine.project());
+    let text = serde_json::to_string(&report).unwrap();
+    assert!(!text.contains("cable_run_end_detached"), "{text}");
+    let pins: Vec<&str> = text.matches("TB2:1").collect();
+    assert!(!text.contains("TB1:1 ") && pins.is_empty(), "{text}");
+}

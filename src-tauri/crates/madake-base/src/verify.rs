@@ -563,8 +563,9 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     let resolved: Vec<std::borrow::Cow<Sheet>> =
         project.sheets.iter().map(|s| crate::electrical::resolved_sheet(project, s)).collect();
     // 盤レイアウトと整えバリアントを除く、回路図シートのネットリスト (電気検証でも使う)
-    let schematic: Vec<SheetNets> =
+    let mut schematic: Vec<SheetNets> =
         resolved.iter().map(|s| &**s).filter(|s| !s.is_panel() && !s.is_variant()).map(SheetNets::new).collect();
+    crate::netlist::link_sheets(&mut schematic.iter_mut().map(|s| (s.sheet, s.defs.as_slice(), &mut s.netlist)).collect::<Vec<_>>());
     let joined = joined_nets(&schematic);
     let connected = connected_pins(&joined);
     let mut own_nets = schematic.iter();
@@ -581,7 +582,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
         } else {
             let own = own_nets.next().expect("回路図シートごとに1つある");
             let mut found = erc(sheet, &own.defs, &own.netlist, &connected);
-            found.extend(crate::cable::check_cables(sheet));
+            found.extend(crate::cable::check_cables_in(project, sheet));
             found.extend(crate::port::check_ports(sheet));
             found
         };

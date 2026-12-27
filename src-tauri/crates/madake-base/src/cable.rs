@@ -248,7 +248,7 @@ pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
         for e in sheet.entities.values() {
             let Entity::Cable(c) = e else { continue };
             let (from, to) = if c.is_run() {
-                (run_end_devices(&project.devices, sheet, c, RunEnd::A), run_end_devices(&project.devices, sheet, c, RunEnd::B))
+                (run_end_devices(project, sheet, c, RunEnd::A), run_end_devices(project, sheet, c, RunEnd::B))
             } else {
                 let wires: Vec<&crate::model::Wire> = live_cores(sheet, c).collect();
                 (end_devices(&project.devices, sheet, &wires, true), end_devices(&project.devices, sheet, &wires, false))
@@ -328,6 +328,29 @@ pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
 /// - 区間ケーブルの芯の行き先が無ければ Error ([`CABLE_CORE_UNASSIGNED`])
 /// - 芯が着く部品から1本線の端が [`RUN_END_DETACH_MM`] より離れていれば Warning ([`CABLE_RUN_END_DETACHED`])
 pub fn check_cables(sheet: &Sheet) -> Vec<Diagnostic> {
+    check_sheet(sheet, &BTreeSet::new())
+}
+
+/// [`check_cables`]に、ほかのシートと突き合わせて分かる指摘 ([`crate::cable_device::check_devices`]) を
+/// 足したもの。ほかのシートの部品へ行く芯は、外れた端にしない。
+pub fn check_cables_in(project: &Project, sheet: &Sheet) -> Vec<Diagnostic> {
+    // ほかのシートにある部品のピン
+    let mut elsewhere: BTreeSet<(EntityId, String)> = BTreeSet::new();
+    for other in project.real_sheets().filter(|s| s.id != sheet.id && !sheet.is_variant()) {
+        let defs = sheet_symbol_defs(other);
+        let index = crate::symbol::DefIndex::new(&defs);
+        for e in other.entities.values() {
+            let Entity::Symbol(s) = e else { continue };
+            let Some(def) = index.get(s) else { continue };
+            elsewhere.extend(def.pins.iter().map(|p| (s.id, p.number.clone())));
+        }
+    }
+    let mut out = check_sheet(sheet, &elsewhere);
+    out.extend(crate::cable_device::check_devices(project, sheet));
+    out
+}
+
+fn check_sheet(sheet: &Sheet, elsewhere: &BTreeSet<(EntityId, String)>) -> Vec<Diagnostic> {
     let defs = sheet_symbol_defs(sheet);
     let nets = crate::netlist::extract_netlist_without_jumpers(sheet, &defs);
     let mut out = Vec::new();
@@ -340,7 +363,11 @@ pub fn check_cables(sheet: &Sheet) -> Vec<Diagnostic> {
             sheet_id: sheet.id,
             entity_ids: vec![c.id],
         };
-        let used = if c.is_run() { c.cores.len() } else { live_cores(sheet, c).count() };
+        let used = if c.is_run() {
+            c.cores.iter().filter(|k| !c.is_drain(k)).count()
+        } else {
+            live_cores(sheet, c).count() - c.cores.iter().filter(|k| c.is_drain(k) && k.wire.is_some()).count()
+        };
         if used > c.core_count {
             out.push(diag(
                 Severity::Error,
@@ -382,7 +409,14 @@ pub fn check_cables(sheet: &Sheet) -> Vec<Diagnostic> {
         let missing: Vec<&str> = c
             .cores
             .iter()
-            .filter(|k| RunEnd::BOTH.iter().any(|&end| !end_is_live(sheet, &defs, k.end(end))))
+            .filter(|k| {
+                let drain = c.is_drain(k) && (k.end_a.is_some() || k.end_b.is_some());
+                RunEnd::BOTH.iter().any(|&end| match k.end(end) {
+                    None => !drain,
+                    Some(CoreEnd::Pin { part, pin, .. }) if elsewhere.contains(&(*part, pin.clone())) => false,
+                    e => !end_is_live(sheet, &defs, e),
+                })
+            })
             .map(|k| k.core.as_str())
             .collect();
         if !missing.is_empty() {
@@ -608,17 +642,21 @@ fn used_cores(sheet: &Sheet, c: &Cable) -> usize {
 }
 
 /// 区間ケーブルの端`end`側の機器 (ピンの行き先は部品の参照記号、分岐の配線は反対側の端の機器)。
-fn run_end_devices(devices: &Devices, sheet: &Sheet, c: &Cable, end: RunEnd) -> String {
+fn run_end_devices(project: &Project, sheet: &Sheet, c: &Cable, end: RunEnd) -> String {
     let defs = sheet_symbol_defs(sheet);
     let mut out: Vec<String> = Vec::new();
     for core in &c.cores {
         let device = match core.end(end) {
-            Some(CoreEnd::Pin { part, .. }) => match sheet.entities.get(part) {
+            Some(CoreEnd::Pin { part, .. }) => match sheet
+                .entities
+                .get(part)
+                .or_else(|| project.real_sheets().find_map(|s| s.entities.get(part)))
+            {
                 Some(Entity::Symbol(s)) => s.reference.clone(),
                 _ => String::new(),
             },
             Some(CoreEnd::Wire { wire }) => breakout_far_point(sheet, c, end, *wire)
-                .map(|far| endpoint_label(devices, sheet, &defs, &far))
+                .map(|far| endpoint_label(&project.devices, sheet, &defs, &far))
                 .and_then(|label| label.split(':').next().map(|d| d.trim().to_string()))
                 .unwrap_or_default(),
             None => String::new(),

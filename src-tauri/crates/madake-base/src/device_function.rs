@@ -467,6 +467,7 @@ pub fn named_netlist(project: &Project, sheet: &Sheet) -> Vec<crate::netlist::Ne
 pub fn verify_sheet_named(project: &Project, sheet: &Sheet) -> Vec<Diagnostic> {
     let resolved = crate::electrical::resolved_sheet(project, sheet);
     let mut diags = crate::verify::verify_sheet(&resolved, &crate::symbol::sheet_symbol_defs(&resolved));
+    cables_across_sheets(project, &resolved, &mut diags);
     name_terminals(project, &mut diags);
     diags
 }
@@ -475,8 +476,19 @@ pub fn verify_sheet_named(project: &Project, sheet: &Sheet) -> Vec<Diagnostic> {
 pub fn verify_sheet_report_named(project: &Project, sheet: &Sheet) -> crate::verify::VerifyReport {
     let sheet = &*crate::electrical::resolved_sheet(project, sheet);
     let mut report = crate::verify::verify_sheet_report(sheet, &crate::symbol::sheet_symbol_defs(sheet));
+    cables_across_sheets(project, sheet, &mut report.diagnostics);
     name_terminals(project, &mut report.diagnostics);
     report
+}
+
+/// ケーブルの指摘を、ほかのシートも見て作り直す ([`crate::cable::check_cables_in`])。
+fn cables_across_sheets(project: &Project, sheet: &Sheet, diags: &mut Vec<Diagnostic>) {
+    if !sheet.entities.values().any(|e| matches!(e, Entity::Cable(_))) {
+        return;
+    }
+    let local = crate::cable::check_cables(sheet);
+    diags.retain(|d| !local.iter().any(|l| l.code == d.code && l.entity_ids == d.entity_ids));
+    diags.extend(crate::cable::check_cables_in(project, sheet));
 }
 
 fn symbol_in(project: &Project, id: EntityId) -> Option<&SymbolInstance> {

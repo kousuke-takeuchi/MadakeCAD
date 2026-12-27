@@ -215,6 +215,66 @@ impl SheetNetlist {
 /// ジャンパの名前の先頭 (ラベル名に使えない制御文字)。
 const TIE_PREFIX: char = '\u{1}';
 
+/// ほかのシートの部品へ行くケーブルの芯の名前の先頭。区切りは`TIE_PREFIX`。
+const CROSS_PREFIX: &str = "\u{1}x\u{1}";
+
+/// 区間ケーブルの芯が、ほかのシートの部品のピンへ行くネットを、そのピンのネットと結べるようにする。
+/// 芯の側の名前はネットリストを作るときに付いている ([`CROSS_PREFIX`])。ここでは、ピンの側のネットへ同じ名前を
+/// 付け、ネットの無いピンは名前だけの端子として足す。
+pub(crate) fn link_sheets(sheets: &mut [(&Sheet, &[SymbolDef], &mut SheetNetlist)]) {
+    let wanted: BTreeSet<String> = sheets
+        .iter()
+        .flat_map(|s| s.2.names.iter().flat_map(|n| n.names.iter()))
+        .filter(|n| n.starts_with(CROSS_PREFIX))
+        .cloned()
+        .collect();
+    for name in wanted {
+        let mut fields = name[CROSS_PREFIX.len()..].split(TIE_PREFIX);
+        let (Some(part), Some(pin), Some(contact), Some(core)) = (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        let Ok(part) = part.parse::<EntityId>() else { continue };
+        for (sheet, symbols, list) in sheets.iter_mut() {
+            let Some(Entity::Symbol(s)) = sheet.entities.get(&part) else { continue };
+            let Some(def) = crate::symbol::DefIndex::new(symbols).get(s) else { continue };
+            let Some(found) = def.pins.iter().find(|p| p.number == pin) else { continue };
+            let contact = match contact {
+                "" if found.contacts.iter().any(|c| c == core) => Some(core.to_string()),
+                "" => None,
+                c => Some(c.to_string()),
+            };
+            let holds = |net: &Net| net.pins.iter().any(|p| p.entity_id == part && p.pin == pin && p.contact == contact);
+            if let Some(i) = list.nets.iter().position(holds) {
+                list.names[i].names.insert(name.clone());
+            } else if let Some(i) = list.loose.iter().position(|l| holds(&l.0)) {
+                list.loose[i].1.names.insert(name.clone());
+            } else {
+                let net = Net {
+                    name: String::new(),
+                    pins: vec![NetPin {
+                        reference: s.reference.clone(),
+                        entity_id: part,
+                        pin: pin.to_string(),
+                        contact,
+                        terminal: None,
+                    }],
+                    wire_ids: Vec::new(),
+                    label: None,
+                    wire_no: None,
+                    other_wire_nos: Vec::new(),
+                    cable_cores: Vec::new(),
+                    contact: None,
+                    contact_labels: Vec::new(),
+                };
+                let names = NetNames { names: [name.clone()].into(), label_ids: BTreeSet::new(), places: 1, marks: 0 };
+                list.loose.push((net, names));
+            }
+            break;
+        }
+    }
+}
+
 /// [`NetNames::names`]の名前がジャンパのものか。
 pub(crate) fn is_tie(name: &str) -> bool {
     name.starts_with(TIE_PREFIX)
@@ -329,10 +389,11 @@ pub(crate) fn extract_netlist_project_with(
     project: &Project,
     defs_for: impl Fn(&Sheet) -> Vec<SymbolDef>,
 ) -> ProjectNetlist {
-    let (ids, sheets): (Vec<_>, Vec<_>) = project
-        .real_sheets_numbered()
-        .map(|(sheet_no, sheet)| ((sheet.id, sheet_no), sheet_netlist(sheet, &defs_for(sheet), true)))
-        .unzip();
+    let drawn: Vec<(usize, &Sheet, Vec<SymbolDef>)> =
+        project.real_sheets_numbered().map(|(sheet_no, sheet)| (sheet_no, sheet, defs_for(sheet))).collect();
+    let ids: Vec<_> = drawn.iter().map(|(sheet_no, sheet, _)| (sheet.id, *sheet_no)).collect();
+    let mut sheets: Vec<SheetNetlist> = drawn.iter().map(|(_, sheet, defs)| sheet_netlist(sheet, defs, true)).collect();
+    link_sheets(&mut drawn.iter().zip(&mut sheets).map(|((_, s, d), l)| (*s, d.as_slice(), l)).collect::<Vec<_>>());
     let sites_by_name = crate::xref::label_sites(project);
     let placed = crate::xref::label_points(project);
     let nets = join_sheets(&sheets.iter().collect::<Vec<_>>())
@@ -864,6 +925,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         }
     };
 
+    // ほかのシートの部品へ行く芯 (芯の番号, 結ぶための名前)
+    let mut cross: Vec<(usize, String)> = Vec::new();
+
     // 芯 ⇔ 行き先 (割当てだけで結ぶ。区間の線はどの位置判定にも出てこない)
     for (k, (c, core)) in cores.iter().enumerate() {
         let me = slots.count + k;
@@ -881,7 +945,14 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                 },
                 // 同じ番号の接続点は内部短絡済みなので、最初の1つを見れば足りる (index は描画用)
                 CoreEnd::Pin { part, pin, contact, .. } => match pins.iter().position(|n| n.entity_id == *part && n.no == *pin) {
-                    None => None,
+                    None => {
+                        if !sheet.entities.contains_key(part) {
+                            let contact = contact.as_deref().unwrap_or("");
+                            let core = core.core.trim();
+                            cross.push((k, format!("{CROSS_PREFIX}{part}\u{1}{pin}\u{1}{contact}\u{1}{core}")));
+                        }
+                        None
+                    }
                     Some(p) => {
                         let node = &pins[p];
                         let r = roots[pi + p];
@@ -1034,6 +1105,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                 }
             }
         }
+    }
+    for (k, name) in cross {
+        groups.entry(sd.find(slots.count + k)).or_default().ties.insert(name);
     }
     for (p, name) in &ties {
         for (s, _) in pin_slots(*p) {
