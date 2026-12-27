@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6406 specification clauses** across 6 areas.
+**6419 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4064,6 +4064,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - --format is refused for schematic exports (svg/pdf/pdf-book), which are not reports. <sub>`export_rejects_format_option_on_schematic_exports`</sub>
 - madake status calls the health endpoint and the project snapshot. <sub>`status_queries_health_and_project`</sub>
 - --json prints raw pretty-printed JSON for piping into jq and similar tools. <sub>`json_flag_emits_raw_json`</sub>
+- madake net-order --order turns the shown numbers into terminals and sends one order command. <sub>`net_order_sends_the_terminals_in_the_new_order`</sub>
 - madake connections forwards only the filters given and prints each connection with its length and end treatments. <sub>`connections_forwards_the_filters_and_prints_a_table`</sub>
 - madake netlist forwards the --sheet option to the API. <sub>`netlist_forwards_sheet_option`</sub>
 - madake sim --case accepts a study case's name or id and sends its id; an unknown case is refused with the names that exist. <sub>`sim_resolves_a_case_name_to_its_id`</sub>
@@ -5302,6 +5303,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### connectionDialog
 
 - shows the net, one row per connection and the fields of the selected connection <sub>`connection dialog`</sub>
+- lists the terminals in order with the move buttons <sub>`connection dialog`</sub>
+- says why a net of two terminals cannot be reordered <sub>`connection dialog`</sub>
+- warns about a stale order and marks the added terminal <sub>`connection dialog`</sub>
+- explains a refused order and does not let it be applied <sub>`connection dialog`</sub>
+- tells how many connections change and lose their data <sub>`connection dialog`</sub>
 - says none for a net without a name and a wire number <sub>`connection dialog`</sub>
 - ties a label to every field <sub>`connection dialog`</sub>
 - explains a wrong number and does not let it be applied <sub>`connection dialog`</sub>
@@ -6152,6 +6158,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - cannot apply a length or stripping length that is not above zero <sub>`connection editing store`</sub>
 - sends both kinds of change as one batch <sub>`connection editing store`</sub>
 - shows the data without a connection and deletes it with one command <sub>`connection editing store`</sub>
+- previews a moved terminal and sends the order on apply <sub>`connection order in the store`</sub>
+- keeps the input of a connection across a move and records it after the order <sub>`connection order in the store`</sub>
+- sends no order when the terminals are moved back <sub>`connection order in the store`</sub>
+- does not move beyond the ends or in a net of two terminals <sub>`connection order in the store`</sub>
+- cannot apply a refused order <sub>`connection order in the store`</sub>
+- removes a stored order after returning to the drawing order <sub>`connection order in the store`</sub>
+- confirms the shown order when the stored order is stale <sub>`connection order in the store`</sub>
 
 ### devices
 

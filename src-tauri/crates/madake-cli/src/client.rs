@@ -381,6 +381,8 @@ pub trait LinkApi {
     fn project(&self) -> Result<Value, CliError>;
     /// `GET /api/v1/connections[?device=..&strip=..&cable=..&net=..]`
     fn connections(&self, filter: &[(&str, &str)]) -> Result<Value, CliError>;
+    /// `POST /api/v1/net-order` (`{"sheet_id": ..., "wire_id": ..., "order": [..], "reset": ..}`)
+    fn net_order(&self, request: Value) -> Result<Value, CliError>;
     /// `GET /api/v1/netlist[?sheet_id=..]`
     fn netlist(&self, sheet_id: Option<&str>) -> Result<Value, CliError>;
     /// `GET /api/v1/verify/report[?sheet_id=..]`
@@ -499,6 +501,10 @@ impl LinkApi for HttpClient {
 
     fn connections(&self, filter: &[(&str, &str)]) -> Result<Value, CliError> {
         self.get(connections_url(self.port, filter))
+    }
+
+    fn net_order(&self, request: Value) -> Result<Value, CliError> {
+        self.post("/net-order", request)
     }
 
     fn netlist(&self, sheet_id: Option<&str>) -> Result<Value, CliError> {

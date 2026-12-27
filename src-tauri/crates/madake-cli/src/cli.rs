@@ -66,6 +66,19 @@ pub enum Commands {
         #[arg(long, value_name = "NAME")]
         net: Option<String>,
     },
+    /// ネットの接続順の表示と指定 (配線1本でネットを指す。指定はundo可)
+    NetOrder {
+        /// シートID
+        sheet: String,
+        /// ネットの配線のID
+        wire: String,
+        /// 表示の番号を新しい順に並べる (例: 1,3,2,4)
+        #[arg(long, value_delimiter = ',', value_name = "NUMBERS", conflicts_with = "reset")]
+        order: Vec<usize>,
+        /// 図面の順に戻す
+        #[arg(long)]
+        reset: bool,
+    },
     /// 部品DBを検索する (グローバル共有マスタ)
     Parts {
         /// 型番・名称・メーカの部分一致 (省略時は全件)
@@ -434,6 +447,31 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                 return Ok(pretty(&list));
             }
             Ok(format::connections(&list))
+        }
+        Commands::NetOrder { sheet, wire, order, reset } => {
+            let request = serde_json::json!({ "sheet_id": sheet, "wire_id": wire });
+            let view = api.net_order(request.clone())?;
+            if view.is_null() {
+                return Ok("この配線はどの接続にもつながっていません。".to_string());
+            }
+            if order.is_empty() && !reset {
+                return Ok(if cli.json { pretty(&view) } else { format::net_order(&view) });
+            }
+            let terminals = view["terminals"].as_array().cloned().unwrap_or_default();
+            let command = if *reset {
+                let ends: Vec<_> = terminals.iter().map(|t| t["end"].clone()).collect();
+                serde_json::json!({ "type": "remove_net_sequence", "ends": ends })
+            } else {
+                let ends: Option<Vec<_>> =
+                    order.iter().map(|n| terminals.get(n.checked_sub(1)?).map(|t| t["end"].clone())).collect();
+                let Some(ends) = ends else {
+                    return Ok(format!("順の番号は1から{}の間で指定してください。", terminals.len()));
+                };
+                serde_json::json!({ "type": "set_net_sequence", "ends": ends })
+            };
+            api.exec(serde_json::json!([command]))?;
+            let view = api.net_order(request)?;
+            Ok(if cli.json { pretty(&view) } else { format::net_order(&view) })
         }
         Commands::Parts { query, category } => {
             let parts = api.parts(query.as_deref(), category.as_deref())?;
@@ -842,6 +880,10 @@ mod tests {
         }
         fn connections(&self, filter: &[(&str, &str)]) -> Result<Value, CliError> {
             self.record(format!("connections({filter:?})"));
+            Ok(self.result.clone())
+        }
+        fn net_order(&self, request: Value) -> Result<Value, CliError> {
+            self.record(format!("net_order({request})"));
             Ok(self.result.clone())
         }
         fn netlist(&self, sheet_id: Option<&str>) -> Result<Value, CliError> {
@@ -1369,6 +1411,24 @@ mod tests {
         let out = run(&parse(&["madake", "netlist", "--json"]), &api).unwrap();
         let parsed: Value = serde_json::from_str(&out).expect("生JSON");
         assert_eq!(parsed[0]["name"], "N001");
+    }
+
+    /// madake net-order --order turns the shown numbers into terminals and sends one order command.
+    /// madake net-orderの--orderは、表示の番号を端子に直して、接続順の指定コマンドを1件送ります。
+    #[test]
+    fn net_order_sends_the_terminals_in_the_new_order() {
+        let api = FakeApi {
+            result: json!({"custom": false, "terminals": [
+                {"end": {"entity": "a", "pin": "1"}, "text": "R1:1"},
+                {"end": {"entity": "b", "pin": "1"}, "text": "R2:1"},
+                {"end": {"entity": "c", "pin": "1"}, "text": "R3:1"}], "connections": []}),
+            ..Default::default()
+        };
+        run(&parse(&["madake", "net-order", "s", "w", "--order", "1,3,2"]), &api).unwrap();
+        assert_eq!(
+            api.calls()[1],
+            r#"exec([{"ends":[{"entity":"a","pin":"1"},{"entity":"c","pin":"1"},{"entity":"b","pin":"1"}],"type":"set_net_sequence"}])"#
+        );
     }
 
     /// madake connections forwards only the filters given and prints each connection with its length and end treatments.

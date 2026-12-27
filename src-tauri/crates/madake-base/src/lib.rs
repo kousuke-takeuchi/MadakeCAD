@@ -37,6 +37,7 @@ pub mod mate;
 pub mod model;
 #[doc(hidden)]
 pub mod natural;
+pub mod net_sequence;
 pub mod net_tag;
 pub mod netlist;
 pub mod ngspice;

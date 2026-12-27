@@ -507,6 +507,18 @@ pub enum Command {
     },
     /// 接続がないデータを削除する。
     PruneConnectionData {},
+    /// ネットの接続順を指定する ([`crate::net_sequence`])。`ends`は同じネットの端子を1回ずつ並べる。端子は
+    /// `get_connections`の鍵と同じ形。図面に描いた事実と食い違う順は断る。
+    SetNetSequence {
+        ends: Vec<crate::connection_data::EndRef>,
+        /// 指定できない順は何もしない (貼り付け)。
+        #[serde(default)]
+        skip_unfit: bool,
+    },
+    /// `ends`のどれかの端子を指す接続順を削除し、図面の順に戻す。
+    RemoveNetSequence { ends: Vec<crate::connection_data::EndRef> },
+    /// 接続順の指定をまるごと書き戻す (元に戻すためのコマンド)。
+    RestoreNetSequences { sequences: Vec<crate::net_sequence::NetSequence> },
     /// 端末処理のルールを置き換える。
     SetTerminationRules {
         rules: Vec<crate::connection_data::TerminationRule>,
@@ -665,6 +677,7 @@ pub enum PatchOp {
     ConnectionDataReplaced { entries: Vec<crate::connection_data::ConnectionDataEntry> },
     /// 端末処理のルールが置き換わった。
     TerminationRulesReplaced { rules: Vec<crate::connection_data::TerminationRule> },
+    NetSequencesReplaced { sequences: Vec<crate::net_sequence::NetSequence> },
     /// 電気の設定が変わった。
     ElectricalSettingsChanged { settings: crate::electrical::ElectricalSettings },
     /// 機器が足された・変わった。
@@ -1527,6 +1540,9 @@ impl Engine {
                 let ids = id_map;
                 let mut inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
                 let mut ops = vec![PatchOp::SheetAdded { index, sheet }];
+                let (order_ops, order_inverse) = crate::net_sequence::duplicate(&mut self.project, &ids);
+                ops.extend(order_ops);
+                inverse.splice(0..0, order_inverse);
                 let (data_ops, data_inverse) = crate::connection_data::duplicate(&mut self.project, &ids);
                 ops.extend(data_ops);
                 inverse.splice(0..0, data_inverse);
@@ -1538,7 +1554,16 @@ impl Engine {
             Command::SetConnectionLengths { lengths } => {
                 crate::connection_data::set_lengths(&mut self.project, lengths, self.restoring)
             }
-            Command::PruneConnectionData {} => Ok(crate::connection_data::prune(&mut self.project)),
+            Command::PruneConnectionData {} => {
+                let (mut ops, mut inverse) = crate::connection_data::prune(&mut self.project);
+                let (more, back) = crate::net_sequence::prune(&mut self.project);
+                ops.extend(more);
+                inverse.extend(back);
+                Ok((ops, inverse))
+            }
+            Command::SetNetSequence { ends, skip_unfit } => crate::net_sequence::set(&mut self.project, ends, *skip_unfit),
+            Command::RemoveNetSequence { ends } => Ok(crate::net_sequence::remove(&mut self.project, ends)),
+            Command::RestoreNetSequences { sequences } => Ok(crate::net_sequence::restore(&mut self.project, sequences)),
             Command::SetTerminationRules { rules } => {
                 crate::connection_data::set_rules(&mut self.project, rules, self.restoring)
             }
@@ -2923,9 +2948,11 @@ impl Engine {
             .flat_map(|p| (0..kept).map(move |j| (p * old_levels + j, p * levels + j)))
             .map(|(from, to)| (old_pins[from].clone(), new_pins[to].clone()))
             .collect();
+        let (more_ops, more_back) = crate::net_sequence::rename_pins(&mut self.project, entity_id, &pins);
         let (more, back) = crate::connection_data::rename_pins(&mut self.project, entity_id, &pins);
+        ops.extend(more_ops);
         ops.extend(more);
-        inverse.splice(0..0, back);
+        inverse.splice(0..0, back.into_iter().chain(more_back));
         Ok((ops, inverse))
     }
 

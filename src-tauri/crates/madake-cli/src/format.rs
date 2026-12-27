@@ -465,6 +465,19 @@ pub fn netlist(nets: &Value) -> String {
     )
 }
 
+/// ネットの接続順 (`POST /net-order`)。
+pub fn net_order(view: &Value) -> String {
+    let rows: Vec<Vec<String>> = view["terminals"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, t)| vec![(i + 1).to_string(), text(t, "text"), text(t, "part_ja"), format!("{} · {}", t["sheet"], text(t, "zone"))])
+        .collect();
+    let order = if view["custom"].as_bool() == Some(true) { "指定した順" } else { "図面の順" };
+    format!("順序: {order}\n\n{}\n\n{}", table(&["順序", "端子", "部品", "シート・位置"], &rows), connections(view))
+}
+
 /// 接続の一覧 (`GET /connections`)。
 pub fn connections(list: &Value) -> String {
     let rows: Vec<Vec<String>> = list["connections"]

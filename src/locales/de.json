@@ -316,7 +316,7 @@
       "fix": "Leitungsnummer festschreiben",
       "unfix": "Festschreibung aufheben",
       "auto": "Automatische Nummerierung...",
-      "connections": "Verbindungen bearbeiten..."
+      "connections": "Verbindungsreihenfolge bearbeiten..."
     },
     "stateDialog": {
       "ribbonButton": "Nummernstatus",
@@ -2697,7 +2697,7 @@
     "log": "„{name}“ wurde in das neue Format umgewandelt und geöffnet ({summary})."
   },
   "connections": {
-    "title": "Verbindungen bearbeiten",
+    "title": "Verbindungsreihenfolge bearbeiten",
     "close": "Schließen",
     "net": "Netz:",
     "wireNumber": "Leitungsnummer {numbers}",
@@ -2733,6 +2733,43 @@
       "fork": "Gabelkabelschuh",
       "pin": "Stiftkabelschuh",
       "other": "Sonstige"
+    },
+    "order": {
+      "label": "Reihenfolge:",
+      "drawing": "Zeichnungsreihenfolge",
+      "custom": "Festgelegte Reihenfolge",
+      "reset": "Zur Zeichnungsreihenfolge zurückkehren",
+      "changed": "{count} Verbindungen ändern sich.",
+      "noLength": "Die geänderten Verbindungen haben keine Länge.",
+      "lost": "Längen und Endenbehandlungen von {count} entfallenden Verbindungen bleiben als Daten ohne Verbindung erhalten.",
+      "confirm": "Prüfen Sie die Reihenfolge und klicken Sie auf \"Übernehmen\".",
+      "twoTerminals": "Ein Netz mit 2 Anschlüssen hat 1 Verbindung. Die Reihenfolge kann nicht geändert werden. Die Endenbehandlung kann geändert werden.",
+      "added": "Neu",
+      "columns": {
+        "order": "Nr.",
+        "terminal": "Anschluss",
+        "part": "Bauteil",
+        "place": "Blatt und Position",
+        "move": "Verschieben"
+      },
+      "up": "Nach oben",
+      "down": "Nach unten",
+      "separator": ", ",
+      "stale": {
+        "added": "Die festgelegte Reihenfolge wird nicht verwendet, weil Anschluss {list} hinzugekommen ist.",
+        "removed": "Die festgelegte Reihenfolge wird nicht verwendet, weil Anschluss {list} nicht mehr zum Netz gehört.",
+        "deleted": "Die festgelegte Reihenfolge wird nicht verwendet, weil einer ihrer Anschlüsse gelöscht wurde.",
+        "changed": "Die festgelegte Reihenfolge wird nicht verwendet, weil sich die Anschlüsse des Netzes geändert haben.",
+        "other": "Die festgelegte Reihenfolge wird nicht verwendet, weil sie nicht zu den gezeichneten Leitungen passt."
+      },
+      "error": {
+        "capacity": "An {list} kann nur 1 Leitung angeschlossen werden. Verschieben Sie {list} an den Anfang oder das Ende.",
+        "core": "Diese Reihenfolge passt nicht zu den Kabeladern zwischen {list}.",
+        "stacked": "{list} liegen übereinander und müssen aufeinander folgen.",
+        "length": "{list} sind durch eine Leitung mit eingegebener Länge verbunden und müssen aufeinander folgen.",
+        "mixed": "Die Reihenfolge kann nicht geändert werden, weil sich die Leitungen in Farbe, Querschnitt, Artikelnummer oder Leitungsnummer unterscheiden.",
+        "other": "Diese Reihenfolge kann nicht festgelegt werden."
+      }
     },
     "orphan": {
       "title": "Daten ohne Verbindung löschen",

@@ -316,7 +316,7 @@
       "fix": "确定线号",
       "unfix": "取消线号确定",
       "auto": "自动线号编号...",
-      "connections": "编辑连接..."
+      "connections": "编辑连接顺序..."
     },
     "stateDialog": {
       "ribbonButton": "线号状态",
@@ -2697,7 +2697,7 @@
     "log": "已将“{name}”转换为新格式并打开（{summary}）。"
   },
   "connections": {
-    "title": "编辑连接",
+    "title": "编辑连接顺序",
     "close": "关闭",
     "net": "网络:",
     "wireNumber": "线号 {numbers}",
@@ -2733,6 +2733,43 @@
       "fork": "叉形端子",
       "pin": "针形端子",
       "other": "其他"
+    },
+    "order": {
+      "label": "顺序：",
+      "drawing": "图纸顺序",
+      "custom": "指定顺序",
+      "reset": "恢复图纸顺序",
+      "changed": "将更改 {count} 条连接。",
+      "noLength": "更改后的连接没有长度。",
+      "lost": "将消失的 {count} 条连接的长度和端头处理会保留为无连接的数据。",
+      "confirm": "请确认顺序后单击“应用”。",
+      "twoTerminals": "只有 2 个端子的网络只有 1 条连接。不能更改顺序。可以更改端头处理。",
+      "added": "新增",
+      "columns": {
+        "order": "顺序",
+        "terminal": "端子",
+        "part": "部件",
+        "place": "图页和位置",
+        "move": "移动"
+      },
+      "up": "上移",
+      "down": "下移",
+      "separator": "、",
+      "stale": {
+        "added": "由于新增了端子 {list}，未使用指定顺序。",
+        "removed": "由于端子 {list} 已不在网络中，未使用指定顺序。",
+        "deleted": "由于指定顺序中的端子已删除，未使用指定顺序。",
+        "changed": "由于网络的端子已变化，未使用指定顺序。",
+        "other": "指定顺序与图纸中的导线不一致，未使用。"
+      },
+      "error": {
+        "capacity": "{list} 只能连接 1 根导线。请将 {list} 移到最前或最后。",
+        "core": "该顺序与 {list} 之间的电缆芯线不一致。",
+        "stacked": "{list} 重叠放置，请将其相邻排列。",
+        "length": "{list} 由已输入长度的导线连接，请将其相邻排列。",
+        "mixed": "导线的颜色、线径、型号或线号不同，无法更改顺序。",
+        "other": "无法指定该顺序。"
+      }
     },
     "orphan": {
       "title": "删除无连接的数据",

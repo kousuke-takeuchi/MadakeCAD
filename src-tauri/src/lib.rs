@@ -481,6 +481,19 @@ async fn connection_listing(doc: &SharedDoc) -> Result<madake_core::connection_d
     .await
 }
 
+/// 接続順の画面の内容 (順を指定した場合の確認を含む。図面は変えない)。
+#[tauri::command]
+async fn get_net_order(
+    state: State<'_, AppState>,
+    request: madake_core::net_sequence::NetOrderRequest,
+) -> Result<Option<madake_core::net_sequence::NetOrderView>, String> {
+    off_main(&state.doc, move |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, |p| madake_core::net_sequence::view(p, &request)))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn get_netlist(
     state: State<'_, AppState>,
@@ -1252,6 +1265,7 @@ pub fn run() {
             file_state,
             get_netlist,
             get_connections,
+            get_net_order,
             get_wire_number_labels,
             get_wire_number_info,
             get_wire_number_counts,

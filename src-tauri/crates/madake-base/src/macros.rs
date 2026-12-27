@@ -483,6 +483,13 @@ fn relative_commands(project: &Project, picked: &[&Entity]) -> Result<(Point, Ve
     }
     // 両端を選んだ接続の長さと端末処理も持って行く (id は貼り付けのたびに付け替わる)
     let picked_ids: BTreeSet<EntityId> = picked.iter().map(|e| e.id()).collect();
+    // 端子が全部選ばれた接続順も持って行く。長さと端末処理は順の接続に記録するので、順が先
+    for sequence in &project.net_sequences {
+        if sequence.ends.iter().all(|e| picked_ids.contains(&e.entity)) {
+            let command = Command::SetNetSequence { ends: sequence.ends.clone(), skip_unfit: true };
+            commands.push(serde_json::to_value(command)?);
+        }
+    }
     let entries: Vec<crate::connection_data::ConnectionDataChange> = project
         .connection_data
         .iter()

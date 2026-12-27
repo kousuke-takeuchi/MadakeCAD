@@ -18,6 +18,11 @@
 //! - 並びと組み合わせは図面の位置と文字だけで決まり、内部のid (UUID) には左右されない。
 //! - どの接続にも載らない配線と芯は [`ConnectionTable::open`] に残る (黙って落とさない)。
 
+#[path = "connection_order.rs"]
+mod order;
+pub use order::{OrderGroup, OrderProblem, ProblemKind, Unapplied};
+pub(crate) use order::Stored;
+
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -108,6 +113,8 @@ pub struct End {
     pub pos: Point,
     /// 別の端子が直接重なっている。
     pub stacked: bool,
+    /// 部品の端子に接続できる電線が1本。
+    pub single: bool,
     /// この端点を描く端子 (読み順で最初のものが先)。接続のデータの鍵に使う。
     pub refs: Vec<EndRef>,
 }
@@ -152,6 +159,8 @@ pub struct Connection {
     pub ends: [usize; 2],
     pub conductor: Conductor,
     pub data: WireData,
+    /// 指定した接続順の接続 (From は順の先の端子。帳票もこの向きで出す)。
+    pub sequenced: bool,
     /// 端ごとの、その端から出ていく配線の反対側の点 (端子台チャートのページ順が使う)。
     far: [Vec<(usize, Point)>; 2],
     /// 端ごとの、その端に直接着く配線 (芯が直接着く端は None)。
@@ -212,6 +221,10 @@ pub struct ConnectionTable {
     pub ends: Vec<End>,
     pub connections: Vec<Connection>,
     pub open: Vec<Open>,
+    /// 接続順の単位ごとの順。
+    pub orders: Vec<OrderGroup>,
+    /// 使っていない接続順の指定。
+    pub unapplied: Vec<Unapplied>,
     /// 表を作ったシート。
     pub sheets: Vec<SheetId>,
     instances: HashMap<(EntityId, String), Vec<Instance>>,
@@ -471,6 +484,7 @@ struct Terminal {
     /// 端子の表記 ([`PinLabels`])。
     label: String,
     stacked: bool,
+    single: bool,
     /// ポートの接点 (接点の節を持つピンだけ)。
     contacts: Vec<String>,
     /// この端子の鍵 (接点の節は接点を持つ)。
@@ -505,6 +519,8 @@ struct WireRef<'a> {
     harness: String,
     /// 定義線ケーブルの芯の配線なら `W1/1`。
     core_label: Option<String>,
+    /// 区間ケーブルの分岐の配線。
+    breakout: bool,
     /// 線色・線径・品番。区間ケーブルの分岐の配線は、空の欄を芯とケーブルから借りる
     /// ([`crate::cable::effective_wire`] と同じ)。
     color: String,
@@ -513,6 +529,7 @@ struct WireRef<'a> {
 }
 
 struct Builder<'a> {
+    stored: Stored<'a>,
     /// 端子番号を引く機器表。
     devices: &'a Devices,
     sheets: &'a [&'a Sheet],
@@ -704,6 +721,7 @@ impl<'a> Builder<'a> {
                 pin: pin.clone(),
                 label,
                 stacked,
+                single: s.attrs.get(crate::connection_data::MAX_WIRES_ATTR).and_then(|v| v.trim().parse::<f64>().ok()) == Some(1.0),
                 contacts,
                 end_ref: crate::connection_data::end_ref(s.id, &pin, local, None),
             });
@@ -780,7 +798,8 @@ impl<'a> Builder<'a> {
                 }
             }
             let core_label = core_labels.get(&wire.id).cloned();
-            self.wires.push(WireRef { sheet: si, wire, length, harness, core_label, color, sq, part_no });
+            let breakout = borrowed.contains_key(&wire.id);
+            self.wires.push(WireRef { sheet: si, wire, length, harness, core_label, breakout, color, sq, part_no });
         }
         let attach: Vec<Point> = junctions
             .iter()
@@ -887,7 +906,8 @@ impl<'a> Builder<'a> {
         let new = self.terminals.len();
         self.nodes[n].terminal = Some(new);
         let end_ref = EndRef { contact: Some(contact.to_string()), ..self.terminals[t].end_ref.clone() };
-        self.terminals.push(Terminal { node: n, key, text, reference, entity, pin: pin.clone(), label, stacked: false, contacts, end_ref });
+        let single = self.terminals[t].single;
+        self.terminals.push(Terminal { node: n, key, text, reference, entity, pin: pin.clone(), label, stacked: false, single, contacts, end_ref });
         let pos = self.nodes[n].pos;
         self.instances.entry((entity, pin)).or_default().push((new, pos));
         self.electrical(node, n);
@@ -986,6 +1006,7 @@ impl Builder<'_> {
                 pin: first.pin.clone(),
                 pos: at.pos,
                 stacked: g.iter().any(|&t| self.terminals[t].stacked),
+                single: g.iter().any(|&t| self.terminals[t].single),
                 refs: g.iter().map(|&t| self.terminals[t].end_ref.clone()).collect(),
             });
             end_of_node.insert(first.node, end);
@@ -1018,12 +1039,16 @@ impl Builder<'_> {
         let mut visited = vec![false; n];
         let mut tree = Tree::new(n);
         let mut found: Vec<Route> = Vec::new();
+        // 順の単位ごとの、着いた順の端点
+        let mut arrival: Vec<Vec<usize>> = Vec::new();
         let starts: Vec<usize> = groups.iter().map(|g| self.terminals[g[0]].node).collect();
         for start in starts {
             if visited[start] {
                 continue;
             }
             let root = electrical.find(start);
+            let group = arrival.len();
+            arrival.push(vec![end_of_node[&start]]);
             let mut last = start;
             let mut stack: Vec<(usize, Option<(usize, usize)>)> = vec![(start, None)];
             // 名前の集まる節は、描いた配線をたどり終えてから進む
@@ -1044,7 +1069,8 @@ impl Builder<'_> {
                     }
                     let own = path.iter().copied().filter(|&e| !std::mem::replace(&mut used[e], true)).collect();
                     // 線色などは From の端から順に並べる (`path`は`v`の側から)
-                    found.push(Route { nodes: [to, v], ends: [end_of_node[&to], end_of_node[&v]], path, own, root });
+                    arrival[group].push(end_of_node[&v]);
+                    found.push(Route { nodes: [to, v], ends: [end_of_node[&to], end_of_node[&v]], path, own, root, group, sequenced: false });
                     last = v;
                 }
                 // 次に進む先。まっすぐ進む側が先、その次は読み順
@@ -1071,19 +1097,32 @@ impl Builder<'_> {
             }
         }
 
+        let mut node_of_end = vec![0usize; ends.len()];
+        for (&node, &end) in &end_of_node {
+            node_of_end[end] = node;
+        }
+        let (found, orders, unapplied) = self.apply_orders(found, arrival, &tree, &ends, &node_of_end);
+        // 順を変えても道の区間の和は同じだが、配線の余りは使った区間で決まるので数え直す
+        let mut used = vec![false; self.edges.len()];
+        for &e in found.iter().flat_map(|r| &r.path) {
+            used[e] = true;
+        }
         let specs = self.spec_edges(&found);
         let mut connections: Vec<Connection> = Vec::new();
         let mut net_numbers: Option<[HashMap<usize, String>; 2]> = None;
         for (r, mut spec) in found.into_iter().zip(specs) {
             let [a, b] = r.ends;
             let (mut route, mut own) = (r.path.clone(), r.own);
-            if ordered(a, b, &ends)[0] == a {
+            let from = if r.sequenced { a } else { ordered(a, b, &ends)[0] };
+            if from == a {
                 route.reverse();
                 own.reverse();
                 spec.reverse();
             }
             let data = self.wire_data(&spec, &own, &route, names.get(&r.root));
-            let mut made = self.connection(r.nodes, [a, b], &r.path, data, &ends);
+            let pair = if from == a { [a, b] } else { [b, a] };
+            let mut made = self.connection(r.nodes, [a, b], pair, &r.path, data, &ends);
+            made.sequenced = r.sequenced;
             // 端子に置いたラベルだけでつなぐ接続には描いた配線が無い。両端の端子の配線の番号か、無ければ
             // 同じネットの番号を付ける
             if made.conductor == Conductor::Wire && made.data.wires.is_empty() {
@@ -1105,6 +1144,7 @@ impl Builder<'_> {
                 ends: ordered(a, b, &ends),
                 conductor: Conductor::Jumper,
                 data,
+                sequenced: false,
                 far: Default::default(),
                 lead: [None, None],
             });
@@ -1136,7 +1176,7 @@ impl Builder<'_> {
             ends_of_net.entry(root).or_default().push(end);
         }
         let sheets = self.sheets.iter().map(|s| s.id).collect();
-        ConnectionTable { ends, connections, open, sheets, instances, by_end, open_by_end, net_of_end, ends_of_net, net_names: names }
+        ConnectionTable { ends, connections, open, orders, unapplied, sheets, instances, by_end, open_by_end, net_of_end, ends_of_net, net_names: names }
     }
 
     /// 辺がケーブルの芯か (両方の種類のケーブル)。
@@ -1220,6 +1260,7 @@ impl Builder<'_> {
                     ends: ordered(i, j, ends),
                     conductor: Conductor::Internal,
                     data,
+                    sequenced: false,
                     far: Default::default(),
                     lead: [None, None],
                 });
@@ -1229,7 +1270,15 @@ impl Builder<'_> {
     }
 
     /// 端点の節 `nodes` (端点は `[a, b]`) の間の道 `path` (b の側から a の側へ並ぶ) の接続1件。
-    fn connection(&self, nodes: [usize; 2], [a, b]: [usize; 2], path: &[usize], data: WireData, ends: &[End]) -> Connection {
+    fn connection(
+        &self,
+        nodes: [usize; 2],
+        [a, b]: [usize; 2],
+        ordered: [usize; 2],
+        path: &[usize],
+        data: WireData,
+        ends: &[End],
+    ) -> Connection {
         let lead_of = |e: Option<&usize>, at: usize| -> (Option<EntityId>, Vec<(usize, Point)>) {
             let Some(&e) = e else { return (None, Vec::new()) };
             let Cond::Wire(w, _) = self.edges[e].cond else { return (None, Vec::new()) };
@@ -1246,7 +1295,7 @@ impl Builder<'_> {
                 .min_by(|x, y| x.distance_to(other).total_cmp(&y.distance_to(other)));
             (Some(w.wire.id), far.map(|p| (w.sheet, p)).into_iter().collect())
         };
-        let ordered = ordered(a, b, ends);
+        debug_assert!(ordered == [a, b] || ordered == [b, a]);
         let (lead_a, far_a) = lead_of(path.last(), nodes[0]);
         let (lead_b, far_b) = lead_of(path.first(), nodes[1]);
         let (lead, far) = if ordered[0] == a { ([lead_a, lead_b], [far_a, far_b]) } else { ([lead_b, lead_a], [far_b, far_a]) };
@@ -1262,7 +1311,7 @@ impl Builder<'_> {
             Conductor::Direct
         };
         let data = if data.sheet == usize::MAX { WireData { sheet: ends[ordered[0]].sheet, ..data } } else { data };
-        Connection { ends: ordered, conductor, data, far, lead }
+        Connection { ends: ordered, conductor, data, sequenced: false, far, lead }
     }
 
     /// 節ごとの、端子台の渡りを越えないまとまりの線番 (状態・発行順で勝つもの)。`by_name` なら、同じ名前の
@@ -1608,6 +1657,10 @@ struct Route {
     own: Vec<usize>,
     /// 電気的なまとまり。
     root: usize,
+    /// 順の単位の番号。
+    group: usize,
+    /// 指定した順の道 (`ends`は順の先と後)。
+    sequenced: bool,
 }
 
 /// たどった順にできる木。
@@ -1696,9 +1749,11 @@ impl Tree {
 pub(crate) fn table_of<'a>(
     devices: &'a Devices,
     sheets: &'a [&'a Sheet],
+    stored: Stored<'a>,
     defs_for: impl Fn(&Sheet) -> Vec<SymbolDef>,
 ) -> ConnectionTable {
     let mut b = Builder {
+        stored,
         devices,
         sheets,
         nodes: Vec::new(),
@@ -1733,17 +1788,31 @@ pub fn connection_table(project: &Project) -> ConnectionTable {
 pub(crate) fn shown_with_table(project: &Project) -> (Cow<'_, Project>, ConnectionTable) {
     let shown = crate::number_table::shown(project);
     let sheets: Vec<&Sheet> = shown.real_sheets().collect();
-    let mut table = crate::derived::connection_table(project, || table_of(&shown.devices, &sheets, sheet_symbol_defs));
+    let mut table = crate::derived::connection_table(project, || table_of(&shown.devices, &sheets, stored_of(project), sheet_symbol_defs));
     drop(sheets);
     crate::connection_data::apply_lengths(project, &mut table);
     (shown, table)
+}
+
+fn stored_of(project: &Project) -> Stored<'_> {
+    Stored { sequences: &project.net_sequences, data: &project.connection_data, forced: None }
+}
+
+/// [`connection_table`]と同じ表を、指定`forced`は使えなくても使って作る (接続順の確認の画面)。
+pub(crate) fn previewed_table(project: &Project, forced: Option<usize>) -> ConnectionTable {
+    let shown = crate::number_table::shown(project);
+    let sheets: Vec<&Sheet> = shown.real_sheets().collect();
+    let stored = Stored { forced, ..stored_of(project) };
+    let mut table = table_of(&shown.devices, &sheets, stored, sheet_symbol_defs);
+    crate::connection_data::apply_lengths(project, &mut table);
+    table
 }
 
 /// シート1枚だけの接続の表 (他のシートのラベルはたどらない)。機器表を持たないので、端子はシンボルの表記になる。
 pub fn sheet_connection_table(sheet: &Sheet) -> ConnectionTable {
     let defs = sheet_symbol_defs(sheet);
     let sheet = &*crate::number_table::shown_sheet(sheet, &defs);
-    table_of(&Default::default(), &[sheet], |_| defs.clone())
+    table_of(&Default::default(), &[sheet], Default::default(), |_| defs.clone())
 }
 
 /// 1つの接続の配線で線色・線径・品番が食い違うときの警告。1本の電線では配線できないので、図面のどちらかが

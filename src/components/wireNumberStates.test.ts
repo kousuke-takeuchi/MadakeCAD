@@ -67,7 +67,7 @@ describe("numbersToChange", () => {
 describe("wireMenuItems", () => {
   const items = (wires: Wire[]) => Object.fromEntries(wireMenuItems(project, wires).map((i) => [i.kind, i]));
 
-  // ja: 「接続の編集」は配線を1本だけ選んでいるときに使える
+  // ja: 「接続順の編集」は配線を1本だけ選んでいるときに使える
   it("offers to edit the connections for one selected wire only", () => {
     expect(items([wire("a", "n1")]).connections.disabled).toBe(false);
     expect(items([wire("a", "n1"), wire("c", "n2")]).connections.disabled).toBe(true);

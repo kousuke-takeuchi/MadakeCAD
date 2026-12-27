@@ -331,8 +331,31 @@ No command stores a connection. Topology is edited by drawing.
    - Capacity is `terminal_max_wires` / `terminal_max_sq` of the part (symbol attributes), entered through the
      parts API. A one-conductor terminal is reported when overfilled but the default order does not move it to an
      end of the chain; that belongs with net sequences (stage 5).
-   - The screen has no order controls (stage 5) and no rule editor (no approved design).
+   - The screen had no order controls (added in stage 5) and has no rule editor (no approved design).
 5. **Net sequences.** Editing the order of a net in the interface (designed first, per the project's design workflow).
+
+   As built (format 42):
+   - `Project.net_sequences` holds terminals as in connection keys (`EndRef`), so an order survives renumbering,
+     renaming, moving and rerouting.
+   - The unit of an order is the set of terminals joined by drawn wires, junctions, labels and cores. The two
+     sides of a strip terminal are separate units; jumpers are not part.
+   - An order applies only when its terminals are exactly those of the unit and nothing drawn contradicts it;
+     otherwise the drawing order is used and `conn.sequence_stale` says why. Refused: a one-conductor terminal in
+     the middle, a cable core used twice or torn from its pair, a stacked pair or a wire with its own entered
+     length torn apart, and, when the pairs change, wires of the unit that differ in colour, size, part number or
+     wire number.
+   - A sequence only changes which tree paths are one connection. The union of the paths stays the same, so no
+     wire is lost or counted twice.
+   - Records of pairs that are no longer connections stay as data without a connection and are never moved to
+     another pair. A wire length that only mirrored such a record is cleared with it and comes back with the pair.
+   - The default order moves a one-conductor terminal that would hold two conductors to the nearer end (only
+     for parts with `terminal_max_wires` = 1). This is the only change for drawings without a stored order.
+   - Voltage drop is still calculated from drawn wires, so the order alone does not change it; recorded lengths
+     reach the calculation through the connections, and a record without a connection is not used. Building the
+     deck from connections is not done.
+   - The count in the dialog is the number of connected pairs that are new, so a reversed pair does not count.
+   - No control returns an end treatment to the rule's proposal (screen 35 has none). Check variants and
+     variant adoption do not carry sequences over.
 6. **Cables as devices.** Cores from the part, runs across sheets, shield drain as a core.
 7. **Manufacturing outputs.** Harness table, mark tube data, wire cut list.
 
