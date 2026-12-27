@@ -27,7 +27,6 @@ import {
   terminalNumbers,
   terminalNumbersOfInstance,
   terminalRenumberPlan,
-  terminalsAreAdjacent,
   validTerminalNumbers,
 } from "../canvas/terminalJumpers";
 import type { RevealTarget } from "../composables/reveal";
@@ -38,6 +37,8 @@ import {
   type Command,
   type Diagnostic,
   type RowOrder,
+  type StripContent,
+  type StripJumper,
   type SymbolDef,
   type SymbolInstance,
   type TerminalBlockInfo,
@@ -198,14 +199,13 @@ export function toggleSwapped(spec: string, terminals: readonly string[]): strin
 
 /**
  * 選んだ端子どうしにジャンパを掛けた指定を返す。既存のジャンパは残る。
- * 端子が2つ未満、または隣り合っていない端子が混ざっていればnull (掛けられない)。
+ * 端子が2つ未満ならnull (掛けられない)。
  */
 export function withJumpers(spec: string, terminals: readonly string[]): string | null {
   if (terminals.length < 2) return null;
   const pairs = parseJumperSpec(spec);
   for (let i = 1; i < terminals.length; i++) {
     const [a, b] = [terminals[i - 1], terminals[i]];
-    if (!terminalsAreAdjacent(a, b)) return null;
     if (!pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) pairs.push([a, b]);
   }
   return formatJumperSpec(parseJumperSpec(formatJumperSpec(pairs)));
@@ -248,6 +248,15 @@ interface TerminalsState {
 /** 重大度の並び順 (エラー→警告→情報)。 */
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
+/** チャートの行を端子の鍵の順 (極→段) に並べる。 */
+function rowsByKey(chart: TerminalChart | null): TerminalChart["rows"] {
+  return [...(chart?.rows ?? [])].sort((a, b) => {
+    const [poleA, levelA] = parseTerminalNo(a.key ?? "");
+    const [poleB, levelB] = parseTerminalNo(b.key ?? "");
+    return poleA - poleB || (levelA ?? "").localeCompare(levelB ?? "");
+  });
+}
+
 export const useTerminalsStore = defineStore("terminals", {
   state: (): TerminalsState => ({
     open: false,
@@ -267,6 +276,16 @@ export const useTerminalsStore = defineStore("terminals", {
   }),
 
   getters: {
+    /**
+     * 複数のシンボルで描く端子台の内容。1個で描く端子台はnull
+     * (その場合の編集はシンボルの属性を書き換える)。
+     */
+    splitStrip(state): { id: string; content: StripContent } | null {
+      const id = state.chart?.device;
+      if (!id || (state.chart?.symbols ?? 1) < 2) return null;
+      const content = useDocumentStore().project?.devices?.[id]?.content;
+      return content ? { id, content } : null;
+    },
     /** 表示中の端子台の概要。 */
     block(state): TerminalBlockInfo | null {
       return state.blocks.find((b) => b.entity_id === state.entityId) ?? null;
@@ -361,7 +380,8 @@ export const useTerminalsStore = defineStore("terminals", {
      * 表示中の端子台の生の端子番号 (ピン順、シンボル定義の既定)。採番ポップオーバーの
      * プレビュー計算に使う (取れなければ空)。
      */
-    rawTerminalNumbers(): string[] {
+    rawTerminalNumbers(state): string[] {
+      if ((state.chart?.symbols ?? 1) > 1) return rowsByKey(state.chart).map((r) => r.key ?? "");
       const def = this.blockDef;
       return def ? terminalNumbers(def) : [];
     },
@@ -387,7 +407,8 @@ export const useTerminalsStore = defineStore("terminals", {
      * 上書きが無ければ生の番号と同じ。採番プレビューがジャンパの追従を見せるのに使う
      * (今のジャンパ指定はこのラベルで書かれている)。
      */
-    displayTerminalNumbers(): string[] {
+    displayTerminalNumbers(state): string[] {
+      if ((state.chart?.symbols ?? 1) > 1) return rowsByKey(state.chart).map((r) => r.terminal);
       const inst = this.blockInstance;
       const def = this.blockDef;
       return def && inst ? terminalNumbersOfInstance(def, inst.attrs) : [];
@@ -403,7 +424,7 @@ export const useTerminalsStore = defineStore("terminals", {
     spareAfterOptions(): string[] {
       return this.rows.filter((r) => r.level === "" || r.level === levelLetter(0)).map((r) => r.terminal);
     },
-    /** 選択中の端子にジャンパを掛けられるか (隣り合う2端子以上)。 */
+    /** 選択中の端子にジャンパを掛けられるか (2端子以上)。 */
     canAddJumper(): boolean {
       return withJumpers(this.jumperSpec, this.selectedTerminals) !== null;
     },
@@ -551,6 +572,20 @@ export const useTerminalsStore = defineStore("terminals", {
 
     /** 付属品の指定を書き換える (update_entity 1回。行が無ければ属性ごと消す)。 */
     async applyAccessories(rows: AccessoryDraft[]): Promise<boolean> {
+      const strip = this.splitStrip;
+      if (strip) {
+        const unreadable = (strip.content.accessories ?? []).filter((a) => !a.kind);
+        const accessories = rows.map((r) => {
+          const before = r.position === ACCESSORY_END ? undefined : this.keyOf(r.position);
+          const part_no = r.partNo.replace(/[,:]/g, "").trim();
+          return { ...(before ? { before } : {}), kind: r.kind, ...(part_no ? { part_no } : {}) };
+        });
+        return this.applyUpdate({
+          type: "set_strip_accessories",
+          id: strip.id,
+          accessories: [...accessories, ...unreadable],
+        });
+      }
       return this.applyUpdate(this.symbolUpdateCommand({ attrs: { accessories: formatAccessories(rows) } }));
     },
 
@@ -560,6 +595,17 @@ export const useTerminalsStore = defineStore("terminals", {
      */
     async toggleSwap(): Promise<boolean> {
       if (!this.canSwap) return false;
+      const strip = this.splitStrip;
+      if (strip) {
+        const picked = this.selectedTerminals.map((t) => this.keyOf(t)).filter((k) => k !== undefined);
+        const sides = strip.content.sides ?? {};
+        const spec = toggleSwapped((sides.swapped ?? []).join(","), picked);
+        return this.applyUpdate({
+          type: "set_strip_sides",
+          id: strip.id,
+          sides: { ...sides, swapped: spec ? spec.split(",") : [] },
+        });
+      }
       const spec = this.blockInstance?.attrs.swapped ?? "";
       return this.applyUpdate(
         this.symbolUpdateCommand({ attrs: { swapped: toggleSwapped(spec, this.selectedTerminals) } }),
@@ -568,6 +614,8 @@ export const useTerminalsStore = defineStore("terminals", {
 
     /** ジャンパ指定を書き換える update_entity コマンド。端子台が見つからなければnull。 */
     jumperCommand(spec: string): Command | null {
+      const strip = this.splitStrip;
+      if (strip) return { type: "set_strip_jumpers", id: strip.id, jumpers: this.stripJumpers(spec) };
       const doc = useDocumentStore();
       const block = this.block;
       if (!block) return null;
@@ -585,7 +633,30 @@ export const useTerminalsStore = defineStore("terminals", {
       };
     },
 
-    /** 選択中の隣り合う端子にジャンパを掛ける (Command 1回)。 */
+    /** 端子番号の端子の鍵 (チャートに無ければundefined)。 */
+    keyOf(terminal: string): string | undefined {
+      return this.chart?.rows.find((r) => r.terminal === terminal)?.key;
+    },
+
+    /**
+     * 端子番号で書いた指定を、端子台のジャンパの一覧にする。同じ2端子のジャンパは種類を残し、
+     * 表に出ない指定 (読めないもの、端子台に無い端子、前の版の無効な指定) はそのまま残す。
+     */
+    stripJumpers(spec: string): StripJumper[] {
+      const old = this.splitStrip?.content.jumpers ?? [];
+      const keys = new Set((this.chart?.rows ?? []).map((r) => r.key));
+      const kept = old.filter((j) => !j.to || j.rejected || !keys.has(j.from) || !keys.has(j.to));
+      const wanted = parseJumperSpec(spec).map(([a, b]) => {
+        const [from, to] = [this.keyOf(a) ?? a, this.keyOf(b) ?? b];
+        const same = old.find(
+          (j) => !j.rejected && ((j.from === from && j.to === to) || (j.from === to && j.to === from)),
+        );
+        return same ?? { from, to, kind: "bar" as const };
+      });
+      return [...wanted, ...kept];
+    },
+
+    /** 選択中の端子にジャンパを掛ける (Command 1回)。 */
     async addJumper(): Promise<boolean> {
       const spec = withJumpers(this.jumperSpec, this.selectedTerminals);
       if (spec === null) return false;
@@ -891,13 +962,13 @@ export const useTerminalsStore = defineStore("terminals", {
      * デザイン「予備端子の挿入 (エラー)」がプレビュー枠自体を出さないのと同じ形)。
      */
     sparePreview(after: string | null, count: number, renumberFollowing = true): SparePreview | null {
-      const inst = this.blockInstance;
-      const def = this.blockDef;
-      if (!inst || !def) return null;
+      const basis = this.spareBasis(after);
+      if (!basis) return null;
+      const { inst, def, display } = basis;
       const [poles, levels] = polesAndLevelsOf(def);
       const plan = insertSpareTerminalsPlan(
         inst.symbol_id,
-        this.displayTerminalNumbers,
+        display,
         poles,
         levels,
         after,
@@ -923,10 +994,11 @@ export const useTerminalsStore = defineStore("terminals", {
      */
     spareIssue(after: string | null, count: number, renumberFollowing = true): SpareIssue | null {
       if (!Number.isInteger(count) || count < 1) return { code: "count" };
-      const [poles, levels] = polesAndLevelsOf(this.blockDef);
+      const basis = this.spareBasis(after);
+      const [poles, levels] = polesAndLevelsOf(basis?.def ?? null);
       if (poles > 0 && poles + count > DYNAMIC_PIN_MAX) return { code: "poleCap", max: DYNAMIC_PIN_MAX };
       if (this.sparePreview(after, count, renumberFollowing) !== null) return null;
-      const display = this.displayTerminalNumbers;
+      const display = basis?.display ?? [];
       const step = Math.max(levels, 1);
       const refLabel =
         after === null
@@ -939,6 +1011,26 @@ export const useTerminalsStore = defineStore("terminals", {
         return { code: "keepDuplicate" };
       }
       return { code: "invalid" };
+    },
+
+    /**
+     * 予備を足すシンボルと、そのシンボルの端子番号。複数のシンボルで描く端子台は、`after`の
+     * 端子を描くシンボル (指定が無ければ最後の端子のシンボル)。
+     */
+    spareBasis(after: string | null): { inst: SymbolInstance; def: SymbolDef; display: string[] } | null {
+      if ((this.chart?.symbols ?? 1) < 2) {
+        const inst = this.blockInstance;
+        const def = this.blockDef;
+        return inst && def ? { inst, def, display: this.displayTerminalNumbers } : null;
+      }
+      const rows = rowsByKey(this.chart);
+      const row = after === null ? rows[rows.length - 1] : rows.find((r) => r.terminal === after);
+      const sheet = useDocumentStore().project?.sheets.find((s) => s.id === row?.sheet_id);
+      const inst = row?.entity_id ? sheet?.entities[row.entity_id] : undefined;
+      if (!inst || inst.kind !== "symbol") return null;
+      const def = dynamicSymbol(inst.symbol_id);
+      const display = rows.filter((r) => r.entity_id === inst.id).map((r) => r.terminal);
+      return def ? { inst, def, display } : null;
     },
 
     /** 予備挿入 (InsertSpareTerminals) コマンド。端子台が見つからなければnull。 */
@@ -999,7 +1091,12 @@ export const useTerminalsStore = defineStore("terminals", {
         entityId: block.entity_id,
         selected: [...this.selected],
       };
-      const target: RevealTarget = { sheetId: block.sheet_id, entityIds: [block.entity_id] };
+      // 端子を選んでいれば、その端子を描くシンボルへ移動する
+      const row = this.chart?.rows.find((r) => r.terminal === this.selectedTerminals[0]);
+      const target: RevealTarget =
+        row?.entity_id && row.sheet_id
+          ? { sheetId: row.sheet_id, entityIds: [row.entity_id] }
+          : { sheetId: block.sheet_id, entityIds: [block.entity_id] };
       this.close();
       this.resume = memo;
       reveal(target);
