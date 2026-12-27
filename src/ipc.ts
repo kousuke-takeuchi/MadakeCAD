@@ -72,6 +72,8 @@ export interface Device {
   description?: string;
   attrs?: Record<string, string>;
   functions?: { key: string; kind: string; terminals?: string[]; origin: string }[];
+  /** この図面で入力した電気の定格 (項目名 → 値)。 */
+  electrical?: Record<string, RatingValue>;
 }
 
 export interface Wire {
@@ -470,6 +472,8 @@ export interface Project {
   wire_parts: WirePart[];
   /** PLC I/O割付表 (信号名・コメントの正。接続先・線番は図面から導出)。 */
   plc_assignments: PlcAssignment[];
+  /** 電気の設定 (既定なら省かれる)。 */
+  electrical?: ElectricalSettings;
   /**
    * 図枠テンプレート (プロットフレーム、M4 §9) のid。全シートの図枠・表題欄・改訂欄が
    * この定義で描かれる。未指定・未知idは既定の`jis-a3`。
@@ -570,6 +574,9 @@ export type Command =
   | { type: "set_sheet_paper"; sheet_id: string; size: PaperSize; orientation: Orientation; scale?: number }
   | { type: "add_entity"; sheet_id: string; entity: Entity }
   | { type: "update_entity"; sheet_id: string; entity: Entity }
+  /** 機器の電気特性を変える。null は入力の取り消し。 */
+  | { type: "set_device_electrical"; id: string; values: Record<string, RatingValue | null> }
+  | { type: "set_electrical_settings"; settings: ElectricalSettings }
   | { type: "delete_entities"; sheet_id: string; ids: string[] }
   | { type: "move_entities"; sheet_id: string; ids: string[]; dx: number; dy: number }
   | { type: "set_wire_parts"; wire_parts: WirePart[] }
@@ -710,7 +717,39 @@ export type PatchOp =
   | { op: "project_meta_changed"; name: string; no: string | null }
   | { op: "mech_links_replaced"; mech_links: MechLink[] }
   | { op: "device_upserted"; device: Device }
-  | { op: "device_removed"; id: string };
+  | { op: "device_removed"; id: string }
+  | { op: "electrical_settings_changed"; settings: ElectricalSettings };
+
+/** 電気の設定 (プロジェクトごと)。 */
+export interface ElectricalSettings {
+  ampacity_table: string;
+  reduction_factor: number;
+  voltage_drop_percent: number;
+  default_source_voltage: number;
+}
+
+/** 型付きの定格の値 (Rust側 electrical::RatingValue)。 */
+export type RatingValue = number | string;
+
+/** 電気特性の1項目の表示内容 (Rust側 electrical::FieldView)。 */
+export interface ElectricalField {
+  field: string;
+  control: "number" | "choice" | "text";
+  options?: string[];
+  text: string;
+  source: "part" | "input" | "unset" | "default";
+  part_text?: string;
+  old_text?: string;
+  error?: "format" | "unit" | "range";
+  detail: boolean;
+  mixed: boolean;
+}
+
+export interface ElectricalView {
+  role: "coil" | "protective" | "source" | "converter" | "transformer" | "load" | "passive" | "contact";
+  devices: string[];
+  fields: ElectricalField[];
+}
 
 export interface Patch {
   revision: number;
@@ -828,6 +867,8 @@ export interface Part {
   symbol_id: string;
   rated_voltage: string;
   rated_current_a: number | null;
+  /** 型付きの定格 (項目名 → 値)。 */
+  ratings?: Record<string, RatingValue>;
   purchase_url: string;
   datasheet_url: string;
   price: number | null;
@@ -1635,6 +1676,8 @@ interface Ipc extends RecoveryIpc {
   searchProject(query: string, kinds: SearchKind[]): Promise<SearchHit[]>;
   /** デバイスナビゲータのツリー (参照記号 → 機能)。 */
   getDeviceTree(): Promise<DeviceNode[]>;
+  /** 選んだシンボルの電気特性。役割のない部品と、役割の違う部品を混ぜて選んだときは null。 */
+  electricalView(sheetId: string, entityIds: string[], drafts: Record<string, string>): Promise<ElectricalView | null>;
   /**
    * 未配置部品 (回路図にあって、どの盤レイアウトシートにもフットプリントが無い部品)。
    * 外形寸法は部品DBから引き、登録の無い型番は既定の矩形になる (M4仕様 §8)。
@@ -1772,6 +1815,8 @@ const tauriIpc: Ipc = {
   searchProject: (query: string, kinds: SearchKind[]) =>
     invoke<SearchHit[]>("search_project", { query, kinds }),
   getDeviceTree: () => invoke<DeviceNode[]>("get_device_tree"),
+  electricalView: (sheetId, entityIds, drafts) =>
+    invoke<ElectricalView | null>("electrical_view", { sheetId, entityIds, drafts }),
   unplacedComponents: () => invoke<UnplacedComponent[]>("unplaced_components"),
   listTerminalBlocks: (sheetId: string | null) =>
     invoke<TerminalBlockInfo[]>("list_terminal_blocks", { sheetId }),
@@ -2018,6 +2063,13 @@ const httpIpc: Ipc = {
     return res.hits;
   },
   getDeviceTree: async () => (await http<{ devices: DeviceNode[] }>("/devices")).devices,
+  electricalView: async (sheetId, entityIds, drafts) =>
+    (
+      await http<{ view: ElectricalView | null }>("/electrical/view", {
+        method: "POST",
+        body: JSON.stringify({ sheet_id: sheetId, entity_ids: entityIds, drafts }),
+      })
+    ).view,
   unplacedComponents: async () =>
     (await http<{ unplaced: UnplacedComponent[] }>("/panel/unplaced")).unplaced,
   listTerminalBlocks: (sheetId) =>

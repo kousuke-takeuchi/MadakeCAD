@@ -192,3 +192,44 @@ describe("messages about ratings from the parts database", () => {
     expect(s.logs[s.logs.length - 1]).toContain("relay.deviceBlockChangedLog");
   });
 });
+
+describe("applying symbol properties together with electrical ratings", () => {
+  const ratings: Command = { type: "set_device_electrical", id: "d1", values: { rated_a: "2" } };
+  function batched(initial: SymbolEntity, parts: Part[] = [], inputs?: Record<string, number>) {
+    const batches: Command[][] = [];
+    const apply = createSymbolApply({
+      find: () => initial,
+      resolve: (e) => ({ id: e.symbol_id, category: "", pins: [] }) as unknown as SymbolDef,
+      search: async (q) => parts.filter((p) => p.part_no === q),
+      execute: async () => undefined,
+      executeBatch: async (commands) => batches.push(commands),
+      inputs: () => inputs,
+      log: () => {},
+      t: (key) => key,
+    });
+    return { batches, apply };
+  }
+
+  // ja: シンボルの変更と電気特性の入力は、元に戻す1回で戻る1つの操作にまとめる
+  it("sends the symbol change and the ratings as one operation", async () => {
+    const s = batched(symbol());
+    await s.apply("s1", "e1", edit({ reference: "L2" }), [ratings]);
+    expect(s.batches).toHaveLength(1);
+    expect(s.batches[0].map((c) => c.type)).toEqual(["update_entity", "set_device_electrical"]);
+  });
+
+  // ja: シンボルに変更がなくても、入力した電気特性は適用する
+  it("applies the ratings when the symbol itself is unchanged", async () => {
+    const s = batched(symbol());
+    await s.apply("s1", "e1", edit(), [ratings]);
+    expect(s.batches).toEqual([[ratings]]);
+  });
+
+  // ja: 型番を変えると、以前の版の配置で入った前の部品の定格を取り消す
+  it("cancels the old part's migrated rating on a part number change", async () => {
+    const drawn = symbol({ value: "OLD", device: "d1" } as Partial<SymbolEntity>);
+    const s = batched(drawn, [part("OLD", { rated_current_a: 5 })], { rated_a: 5 });
+    await s.apply("s1", "e1", edit({ value: "NEW" }));
+    expect(s.batches[0]).toContainEqual({ type: "set_device_electrical", id: "d1", values: { rated_a: null } });
+  });
+});

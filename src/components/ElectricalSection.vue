@@ -1,0 +1,206 @@
+<script setup lang="ts">
+// プロパティの「電気特性」(画面34)。表示内容は組み込みの計算 (electricalView) から読み、
+// 書き込みは set_device_electrical だけで行う。
+import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { ChevronDown, ChevronRight } from "lucide-vue-next";
+import { ipc, type Command, type ElectricalField, type ElectricalView } from "../ipc";
+import { useDocumentStore } from "../stores/document";
+import { useUiStore } from "../stores/ui";
+import {
+  badgeOf,
+  changedValues,
+  deviceCommands,
+  fieldHints,
+  fieldLabel,
+  placeholderKey,
+  sectionHints,
+  shownText,
+  type Drafts,
+} from "./electrical";
+
+const props = defineProps<{ sheetId: string; entityIds: string[] }>();
+const store = useDocumentStore();
+const ui = useUiStore();
+const { t } = useI18n();
+
+const view = ref<ElectricalView | null>(null);
+const drafts = ref<Drafts>({});
+const open = ref(false);
+const selectionKey = computed(() => `${props.sheetId}:${props.entityIds.join(",")}`);
+let request = 0;
+
+async function load(): Promise<ElectricalView | null> {
+  const current = ++request;
+  const next = await ipc.electricalView(props.sheetId, props.entityIds, { ...drafts.value }).catch(() => null);
+  if (current === request) view.value = next;
+  return next;
+}
+
+watch(selectionKey, () => {
+  drafts.value = {};
+  view.value = null;
+  void load();
+}, { immediate: true });
+
+// 図面が変わったら読み直す。読めずに適用していない文字は、直せるように残す
+watch(() => store.revision, () => {
+  const errors = new Set(view.value?.fields.filter((f) => f.error).map((f) => f.field));
+  drafts.value = Object.fromEntries(Object.entries(drafts.value).filter(([k]) => errors.has(k)));
+  void load();
+});
+
+function edit(field: ElectricalField, event: Event) {
+  drafts.value = { ...drafts.value, [field.field]: (event.target as HTMLInputElement).value };
+  void load();
+}
+
+/** 入力中の値を反映するコマンド (パネルの「適用」が、ほかの変更と1回の操作にまとめる)。 */
+async function commands(): Promise<Command[]> {
+  if (Object.keys(drafts.value).length === 0) return [];
+  const fresh = await load();
+  return fresh ? deviceCommands(fresh.devices, changedValues(fresh, drafts.value)) : [];
+}
+
+async function run(list: Command[]) {
+  try {
+    await store.executeBatch(list);
+  } catch (e) {
+    ui.log(t("electrical.applyFailedLog", { message: String(e) }), "error");
+  }
+}
+
+async function apply() {
+  await run(await commands());
+}
+
+async function revert(field: ElectricalField) {
+  if (view.value) await run(deviceCommands(view.value.devices, { [field.field]: null }));
+}
+
+const main = computed(() => view.value?.fields.filter((f) => !f.detail) ?? []);
+const detail = computed(() => view.value?.fields.filter((f) => f.detail) ?? []);
+const rows = computed(() => (open.value ? [...main.value, ...detail.value] : main.value));
+
+defineExpose({ commands });
+</script>
+
+<template>
+  <template v-if="view">
+    <div class="sec"><ChevronDown :size="10" /> {{ t("electrical.title") }}</div>
+    <template v-for="(field, index) in rows" :key="field.field">
+      <button v-if="index === main.length" type="button" class="sec more" @click="open = false">
+        <ChevronDown :size="10" /> {{ t("electrical.detail", { count: detail.length }) }}
+      </button>
+      <div class="prow">
+        <span class="plabel">{{ fieldLabel(field.field, t) }}</span>
+        <span class="pvalue">
+          <select
+            v-if="field.control === 'choice'"
+            class="bare"
+            :value="shownText(field, drafts)"
+            :aria-label="fieldLabel(field.field, t)"
+            @change="edit(field, $event)"
+          >
+            <option v-if="!field.text" value="">{{ t(placeholderKey(field)) }}</option>
+            <option v-for="option in field.options" :key="option" :value="option">
+              {{ t(`electrical.option.${option}`) }}
+            </option>
+          </select>
+          <input
+            v-else
+            class="bare mono"
+            spellcheck="false"
+            :value="shownText(field, drafts)"
+            :placeholder="t(placeholderKey(field))"
+            :aria-label="fieldLabel(field.field, t)"
+            @input="edit(field, $event)"
+            @keyup.enter="apply"
+          />
+          <span
+            v-if="badgeOf(field, view.devices.length)"
+            class="source"
+            :data-tone="badgeOf(field, view.devices.length)!.tone"
+          >{{ t(badgeOf(field, view.devices.length)!.key) }}</span>
+        </span>
+      </div>
+      <div v-for="hint in fieldHints(view, field, t)" :key="hint.text" class="phint" :data-tone="hint.tone">
+        {{ hint.text }}
+        <button v-if="hint.revert" type="button" class="link" @click="revert(field)">{{ t("electrical.revert") }}</button>
+      </div>
+    </template>
+    <div v-for="hint in sectionHints(view, open, t)" :key="hint.text" class="phint" :data-tone="hint.tone">{{ hint.text }}</div>
+    <button v-if="detail.length && !open" type="button" class="sec more" @click="open = true">
+      <ChevronRight :size="10" /> {{ t("electrical.detail", { count: detail.length }) }}
+    </button>
+    <div v-if="view.devices.length > 1" class="apply-row">
+      <button type="button" class="apply" @click="apply">{{ t("properties.apply") }}</button>
+    </div>
+  </template>
+</template>
+
+<style scoped>
+.sec {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ui-text);
+  background: var(--hover-bg);
+}
+.more { border: none; cursor: pointer; text-align: left; }
+.prow { display: flex; border-bottom: 1px solid var(--ribbon-line); font-size: 10px; }
+.plabel { width: 88px; flex: none; padding: 5px 9px; color: var(--ui-muted); }
+.pvalue {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: var(--card-bg);
+  color: var(--ui-text);
+}
+.bare {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 10px;
+  color: var(--ui-text);
+  padding: 2px 0;
+}
+.bare::placeholder { color: var(--ui-placeholder); }
+.mono { font-family: var(--mono-font); }
+.source { flex: none; font-size: 10px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.source[data-tone="info"] { color: var(--info-fg); background: var(--info-bg); }
+.source[data-tone="off"] { color: var(--ui-muted); background: var(--off-bg); }
+.source[data-tone="warn"] { color: var(--warn-fg); background: var(--warn-bg); }
+.source[data-tone="muted"] { color: var(--ui-muted); font-weight: 400; padding: 1px 0; }
+.phint { font-size: 10px; line-height: 1.45; padding: 5px 9px; color: var(--ui-muted); }
+.phint[data-tone="warn"] { color: var(--warn-fg); }
+.phint[data-tone="err"] { color: var(--err-fg); }
+.link {
+  display: block;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--acad-blue);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.apply-row { display: flex; justify-content: flex-end; padding: 10px; }
+.apply {
+  background: var(--acad-blue);
+  color: var(--card-bg);
+  border: none;
+  border-radius: 4px;
+  padding: 5px 16px;
+  font-size: 12px;
+  cursor: pointer;
+}
+</style>

@@ -2,8 +2,17 @@
 // 送る内容は調べ終えた時点のシンボルから作る。
 
 import { CONTACT_CONFIG_ATTR, isDeviceBlock } from "../canvas/relayXref";
-import type { Command, Entity, Part, SymbolDef } from "../ipc";
-import { attrsForPartChange, currentAttr, FUNCTION_TEMPLATE_ATTR, lookupPart, ratingTarget, type RatingTarget } from "./partRating";
+import type { Command, Entity, Part, RatingValue, SymbolDef } from "../ipc";
+import {
+  attrsForPartChange,
+  currentAttr,
+  FUNCTION_TEMPLATE_ATTR,
+  lookupPart,
+  PART_RATINGS_ATTR,
+  ratingTarget,
+  type RatingTarget,
+} from "./partRating";
+import { staleInputs } from "./electrical";
 import { symbolAttrs } from "./propertyCommands";
 
 export type SymbolEntity = Extract<Entity, { kind: "symbol" }>;
@@ -24,6 +33,10 @@ export interface SymbolApplyDeps {
   resolve: (entity: SymbolEntity) => SymbolDef | undefined;
   search: (query: string) => Promise<Part[]>;
   execute: (command: Command) => Promise<unknown>;
+  /** 複数のコマンドを1回の操作として実行する。 */
+  executeBatch?: (commands: Command[]) => Promise<unknown>;
+  /** 機器の入力値 (型番を変えたとき、前の部品の値を取り消すのに使う)。 */
+  inputs?: (deviceId: string) => Record<string, RatingValue> | undefined;
   log: (line: string, severity?: Severity) => void;
   t: (key: string, values?: Record<string, unknown>) => string;
 }
@@ -42,7 +55,9 @@ function ratingMessage(
   t: SymbolApplyDeps["t"],
 ): string | null {
   const key = currentAttr(target);
-  const currentChanged = before[key] !== after[key];
+  const ratingsChanged = before[PART_RATINGS_ATTR] !== after[PART_RATINGS_ATTR];
+  if (ratingsChanged && after[PART_RATINGS_ATTR] !== undefined) return t("properties.ratingsFromPartLog", { reference });
+  const currentChanged = before[key] !== after[key] || ratingsChanged;
   const contactsChanged = before[CONTACT_CONFIG_ATTR] !== after[CONTACT_CONFIG_ATTR];
   if (currentChanged && after[key] !== undefined) {
     return t("properties.ratingFromPartLog", { reference, amps: after[key] });
@@ -58,7 +73,7 @@ function ratingMessage(
  * 2回目は反映済みの内容と同じになり、何も送らない。
  */
 export function createSymbolApply(deps: SymbolApplyDeps) {
-  async function run(sheetId: string, entityId: string, edited: SymbolEdit): Promise<void> {
+  async function run(sheetId: string, entityId: string, edited: SymbolEdit, extra: Command[]): Promise<void> {
     let entity = deps.find(sheetId, entityId);
     if (!entity) return;
     let newPartSearch: Promise<Part | null> | undefined;
@@ -86,16 +101,27 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     const attrs = attrsForPartChange(kept, oldPart, newPart, target);
     const unchanged =
       entity.reference === edited.reference && entity.value === edited.value && sameAttrs(entity.attrs ?? {}, attrs);
-    if (unchanged) return;
+    if (unchanged) {
+      if (extra.length) await batch(extra, edited.reference.trim() || deps.t("simulation.unnamedPart"));
+      return;
+    }
+    const stale =
+      entity.value.trim() === edited.value.trim()
+        ? []
+        : staleInputs(entity.device, entity.device ? deps.inputs?.(entity.device) : undefined, entity.attrs ?? {}, oldPart);
 
     const reference = edited.reference.trim() || deps.t("simulation.unnamedPart");
     const blockChanged = isDeviceBlock(entity) !== edited.deviceBlock;
     try {
-      await deps.execute({
+      const update: Command = {
         type: "update_entity",
         sheet_id: sheetId,
         entity: { ...entity, reference: edited.reference, value: edited.value, attrs },
-      });
+      };
+      // 型番の変更の取り消しが先、入力欄の値が後 (同じ項目は入力欄の値になる)
+      const commands = [update, ...stale, ...extra];
+      if (commands.length > 1 && deps.executeBatch) await deps.executeBatch(commands);
+      else await deps.execute(update);
     } catch (e) {
       deps.log(deps.t("properties.applyFailedLog", { reference, message: String(e) }), "error");
       return;
@@ -108,9 +134,17 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     if (message) deps.log(message);
   }
 
+  async function batch(commands: Command[], reference: string) {
+    try {
+      await deps.executeBatch?.(commands);
+    } catch (e) {
+      deps.log(deps.t("properties.applyFailedLog", { reference, message: String(e) }), "error");
+    }
+  }
+
   let last: Promise<void> = Promise.resolve();
-  return (sheetId: string, entityId: string, edited: SymbolEdit): Promise<void> => {
-    last = last.then(() => run(sheetId, entityId, edited));
+  return (sheetId: string, entityId: string, edited: SymbolEdit, extra: Command[] = []): Promise<void> => {
+    last = last.then(() => run(sheetId, entityId, edited, extra));
     return last;
   };
 }
