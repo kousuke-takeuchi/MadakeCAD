@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>40 端子台を複数のシンボルに分ける</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+  .tbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--ribbon-line); }
+  .tbar .tool { padding: 0 8px; }
+  .sortl { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); }
+  .sortl .input { height: 24px; width: 130px; }
+  .dk { width: 711px; border: 1px solid var(--ribbon-line); }
+  .dk .dkrow b { font-weight: 600; white-space: nowrap; }
+  .dialog.edt { overflow: visible; }
+  .tb { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .tb .er b { font-weight: 600; }
+  .rads { display: flex; flex-direction: column; gap: 5px; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>40 端子台を複数のシンボルに分ける<span class="new-tag">承認待ち</span></h1>
+  <p class="lead">1 つの端子台を複数のシンボルで描くための範囲の指定、内部側の向き、ジャンパの種類と、離れた端子へのジャンパの図示です。画面 13 の端子台エディタに追加します。</p>
+  <section>
+    <p class="frame-title">端子台エディタ: ジャンパの種類</p>
+    <div class="row">
+      <div style="width:1096px">
+        <p class="frame-title">隣の端子を選択して「ジャンパ生成」をクリック</p>
+        <div class="scrim-wrap"><div class="dialog edt" style="width:1040px">
+          <div class="dhead">端子台エディタ: X1 (8極)<span class="input sel-in mono" style="height:24px;width:200px;margin-left:10px;font-weight:400;font-size:var(--fs-label)"><span>X1 (8極・制御回路)</span><span class="caret">▼</span></span><i data-i="x" data-s="13"></i></div>
+          <div class="tbar"><span class="anchor"><span class="tool open">ジャンパ生成</span><span class="popover"><span class="poptitle">ジャンパの種類</span><span class="rads"><span class="opt"><span class="radio on"></span>バー (隣の端子に適します)</span><span class="opt"><span class="radio"></span>プラグ (差し込み式)</span><span class="opt"><span class="radio"></span>電線 (離れた端子に適します)</span></span><span class="popnote">作成するジャンパ</span><span class="popbox"><span>1-2</span></span><span class="popacts"><span class="btn primary">作成</span><span class="btn">キャンセル</span></span></span></span><span class="tool dim">ジャンパ削除</span><span class="tsep"></span><span class="anchor"><span class="tool"><i data-i="panel-left" data-s="12"></i>内部側</span></span><span class="tool"><i data-i="arrow-left-right" data-s="12"></i>内外スワップ</span><span class="tsep"></span><span class="sortl">並べ替え:<span class="input sel-in"><span>数値順</span><span class="caret">▼</span></span></span><span class="tsep"></span><span class="tool"><i data-i="list-ordered" data-s="12"></i>自動採番</span><span class="tool"><i data-i="layers" data-s="12"></i>多段生成</span><span class="tool"><i data-i="square-stack" data-s="12"></i>予備挿入</span><span class="tool"><i data-i="package" data-s="12"></i>部品割当</span><span class="tool"><i data-i="puzzle" data-s="12"></i>付属品</span><span class="tsep"></span><span class="tool"><i data-i="scissors" data-s="12"></i>シンボルを分ける...</span><span class="tool"><i data-i="unplug" data-s="12"></i>図面へジャンプ</span></div>
+          <div class="tb">
+          <div class="egrid">
+            <div class="er head"><span style="width:36px">行</span><span style="width:118px">外部ターゲット</span><span style="width:92px">外部ケーブル</span><span style="width:104px">ジャンパ</span><span style="width:52px">端子</span><span style="width:118px">内部ターゲット</span><span style="width:56px">線番</span><span style="flex:1;min-width:0">電線</span><span style="width:124px">シート・位置</span><span style="width:64px">状態</span></div>
+            <div class="er sel"><span style="width:36px">1</span><span class="mono" style="width:118px">PB1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>1</b></span><span class="mono" style="width:118px">K1:A1</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er sel"><span style="width:36px">2</span><span class="mono" style="width:118px">PB2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>2</b></span><span class="mono" style="width:118px">K1:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">3</span><span class="mono" style="width:118px">LS1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>3</b></span><span class="mono" style="width:118px">PLC1:X0</span><span class="mono" style="width:56px">102</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">4</span><span class="mono" style="width:118px">LS2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>4</b></span><span class="mono" style="width:118px">PLC1:X1</span><span class="mono" style="width:56px">103</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">5</span><span class="mono" style="width:118px">SV1:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>5</b></span><span class="mono" style="width:118px">K2:14</span><span class="mono" style="width:56px">201</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">6</span><span class="mono" style="width:118px">SV2:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>6</b></span><span class="mono" style="width:118px">K3:14</span><span class="mono" style="width:56px">202</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">7</span><span class="mono" style="width:118px">PB3:13</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>7</b></span><span class="mono" style="width:118px">K4:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">8</span><span class="mono" style="width:118px"></span><span class="mono" style="width:92px"></span><span style="width:104px"></span><span class="mono" style="width:52px"><b>8</b></span><span class="mono" style="width:118px"></span><span class="mono" style="width:56px"></span><span style="flex:1;min-width:0"></span><span style="width:124px">入出力 · B5</span><span style="width:64px"><span class="pill">予備</span></span></div>
+          </div>
+          <p class="cap">グリッドは図面から導出しています (結線・線番・電線はここでは編集できません)。内部側は盤内、外部側は盤外です。</p></div>
+          <div class="dfoot std"><span class="btn" style="margin-right:auto">端子台チェック</span><span class="btn">端子接続図を生成</span><span class="btn primary">チャートを生成</span></div>
+        </div></div>
+        <p class="frame-note" style="width:1096px">2 つ以上の端子を選択すると「ジャンパ生成」を使用できます。3 つ以上を選択した場合は、番号の順に 2 つずつ結びます。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:1096px">
+        <p class="frame-title">別のシートの離れた端子を選択</p>
+        <div class="scrim-wrap"><div class="dialog edt" style="width:1040px">
+          <div class="dhead">端子台エディタ: X1 (8極)<span class="input sel-in mono" style="height:24px;width:200px;margin-left:10px;font-weight:400;font-size:var(--fs-label)"><span>X1 (8極・制御回路)</span><span class="caret">▼</span></span><i data-i="x" data-s="13"></i></div>
+          <div class="tbar"><span class="anchor"><span class="tool open">ジャンパ生成</span><span class="popover"><span class="poptitle">ジャンパの種類</span><span class="rads"><span class="opt"><span class="radio"></span>バー (隣の端子に適します)</span><span class="opt"><span class="radio"></span>プラグ (差し込み式)</span><span class="opt"><span class="radio on"></span>電線 (離れた端子に適します)</span></span><span class="popnote">作成するジャンパ</span><span class="popbox"><span>2-7</span></span><span class="msgbox info"><i data-i="info" data-s="12"></i><span>端子 3 から 6 には接続しません。</span></span><span class="popacts"><span class="btn primary">作成</span><span class="btn">キャンセル</span></span></span></span><span class="tool">ジャンパ削除</span><span class="tsep"></span><span class="anchor"><span class="tool"><i data-i="panel-left" data-s="12"></i>内部側</span></span><span class="tool"><i data-i="arrow-left-right" data-s="12"></i>内外スワップ</span><span class="tsep"></span><span class="sortl">並べ替え:<span class="input sel-in"><span>数値順</span><span class="caret">▼</span></span></span><span class="tsep"></span><span class="tool"><i data-i="list-ordered" data-s="12"></i>自動採番</span><span class="tool"><i data-i="layers" data-s="12"></i>多段生成</span><span class="tool"><i data-i="square-stack" data-s="12"></i>予備挿入</span><span class="tool"><i data-i="package" data-s="12"></i>部品割当</span><span class="tool"><i data-i="puzzle" data-s="12"></i>付属品</span><span class="tsep"></span><span class="tool"><i data-i="scissors" data-s="12"></i>シンボルを分ける...</span><span class="tool"><i data-i="unplug" data-s="12"></i>図面へジャンプ</span></div>
+          <div class="tb">
+          <div class="egrid">
+            <div class="er head"><span style="width:36px">行</span><span style="width:118px">外部ターゲット</span><span style="width:92px">外部ケーブル</span><span style="width:104px">ジャンパ</span><span style="width:52px">端子</span><span style="width:118px">内部ターゲット</span><span style="width:56px">線番</span><span style="flex:1;min-width:0">電線</span><span style="width:124px">シート・位置</span><span style="width:64px">状態</span></div>
+            <div class="er"><span style="width:36px">1</span><span class="mono" style="width:118px">PB1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px">1-2 バー</span><span class="mono" style="width:52px"><b>1</b></span><span class="mono" style="width:118px">K1:A1</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er sel"><span style="width:36px">2</span><span class="mono" style="width:118px">PB2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px">1-2 バー</span><span class="mono" style="width:52px"><b>2</b></span><span class="mono" style="width:118px">K1:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">3</span><span class="mono" style="width:118px">LS1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>3</b></span><span class="mono" style="width:118px">PLC1:X0</span><span class="mono" style="width:56px">102</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">4</span><span class="mono" style="width:118px">LS2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>4</b></span><span class="mono" style="width:118px">PLC1:X1</span><span class="mono" style="width:56px">103</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">5</span><span class="mono" style="width:118px">SV1:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>5</b></span><span class="mono" style="width:118px">K2:14</span><span class="mono" style="width:56px">201</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">6</span><span class="mono" style="width:118px">SV2:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>6</b></span><span class="mono" style="width:118px">K3:14</span><span class="mono" style="width:56px">202</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er sel"><span style="width:36px">7</span><span class="mono" style="width:118px">PB3:13</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>7</b></span><span class="mono" style="width:118px">K4:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">8</span><span class="mono" style="width:118px"></span><span class="mono" style="width:92px"></span><span style="width:104px"></span><span class="mono" style="width:52px"><b>8</b></span><span class="mono" style="width:118px"></span><span class="mono" style="width:56px"></span><span style="flex:1;min-width:0"></span><span style="width:124px">入出力 · B5</span><span style="width:64px"><span class="pill">予備</span></span></div>
+          </div>
+          <p class="cap">グリッドは図面から導出しています (結線・線番・電線はここでは編集できません)。内部側は盤内、外部側は盤外です。</p></div>
+          <div class="dfoot std"><span class="btn" style="margin-right:auto">端子台チェック</span><span class="btn">端子接続図を生成</span><span class="btn primary">チャートを生成</span></div>
+        </div></div>
+        <p class="frame-note" style="width:1096px">種類の初期値はバーです。間の端子には接続しないことを表示します。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:1096px">
+        <p class="frame-title">作成後。1-2 の種類を変更</p>
+        <div class="scrim-wrap"><div class="dialog edt" style="width:1040px">
+          <div class="dhead">端子台エディタ: X1 (8極)<span class="input sel-in mono" style="height:24px;width:200px;margin-left:10px;font-weight:400;font-size:var(--fs-label)"><span>X1 (8極・制御回路)</span><span class="caret">▼</span></span><i data-i="x" data-s="13"></i></div>
+          <div class="tbar"><span class="anchor"><span class="tool open">ジャンパ生成</span><span class="popover"><span class="poptitle">ジャンパの種類</span><span class="rads"><span class="opt"><span class="radio"></span>バー (隣の端子に適します)</span><span class="opt"><span class="radio on"></span>プラグ (差し込み式)</span><span class="opt"><span class="radio"></span>電線 (離れた端子に適します)</span></span><span class="popnote">選択した端子のジャンパ</span><span class="popbox"><span>1-2</span></span><span class="popacts"><span class="btn primary">変更</span><span class="btn">キャンセル</span></span></span></span><span class="tool">ジャンパ削除</span><span class="tsep"></span><span class="anchor"><span class="tool"><i data-i="panel-left" data-s="12"></i>内部側</span></span><span class="tool"><i data-i="arrow-left-right" data-s="12"></i>内外スワップ</span><span class="tsep"></span><span class="sortl">並べ替え:<span class="input sel-in"><span>数値順</span><span class="caret">▼</span></span></span><span class="tsep"></span><span class="tool"><i data-i="list-ordered" data-s="12"></i>自動採番</span><span class="tool"><i data-i="layers" data-s="12"></i>多段生成</span><span class="tool"><i data-i="square-stack" data-s="12"></i>予備挿入</span><span class="tool"><i data-i="package" data-s="12"></i>部品割当</span><span class="tool"><i data-i="puzzle" data-s="12"></i>付属品</span><span class="tsep"></span><span class="tool"><i data-i="scissors" data-s="12"></i>シンボルを分ける...</span><span class="tool"><i data-i="unplug" data-s="12"></i>図面へジャンプ</span></div>
+          <div class="tb">
+          <div class="egrid">
+            <div class="er head"><span style="width:36px">行</span><span style="width:118px">外部ターゲット</span><span style="width:92px">外部ケーブル</span><span style="width:104px">ジャンパ</span><span style="width:52px">端子</span><span style="width:118px">内部ターゲット</span><span style="width:56px">線番</span><span style="flex:1;min-width:0">電線</span><span style="width:124px">シート・位置</span><span style="width:64px">状態</span></div>
+            <div class="er sel"><span style="width:36px">1</span><span class="mono" style="width:118px">PB1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px">1-2 バー</span><span class="mono" style="width:52px"><b>1</b></span><span class="mono" style="width:118px">K1:A1</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er sel"><span style="width:36px">2</span><span class="mono" style="width:118px">PB2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px">1-2 バー、2-7 電線</span><span class="mono" style="width:52px"><b>2</b></span><span class="mono" style="width:118px">K1:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">3</span><span class="mono" style="width:118px">LS1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>3</b></span><span class="mono" style="width:118px">PLC1:X0</span><span class="mono" style="width:56px">102</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">4</span><span class="mono" style="width:118px">LS2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>4</b></span><span class="mono" style="width:118px">PLC1:X1</span><span class="mono" style="width:56px">103</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">5</span><span class="mono" style="width:118px">SV1:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>5</b></span><span class="mono" style="width:118px">K2:14</span><span class="mono" style="width:56px">201</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">6</span><span class="mono" style="width:118px">SV2:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>6</b></span><span class="mono" style="width:118px">K3:14</span><span class="mono" style="width:56px">202</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">7</span><span class="mono" style="width:118px">PB3:13</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px">2-7 電線</span><span class="mono" style="width:52px"><b>7</b></span><span class="mono" style="width:118px">K4:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">8</span><span class="mono" style="width:118px"></span><span class="mono" style="width:92px"></span><span style="width:104px"></span><span class="mono" style="width:52px"><b>8</b></span><span class="mono" style="width:118px"></span><span class="mono" style="width:56px"></span><span style="flex:1;min-width:0"></span><span style="width:124px">入出力 · B5</span><span style="width:64px"><span class="pill">予備</span></span></div>
+          </div>
+          <p class="cap">グリッドは図面から導出しています (結線・線番・電線はここでは編集できません)。内部側は盤内、外部側は盤外です。</p></div>
+          <div class="dfoot std"><span class="btn" style="margin-right:auto">端子台チェック</span><span class="btn">端子接続図を生成</span><span class="btn primary">チャートを生成</span></div>
+        </div></div>
+        <p class="frame-note" style="width:1096px">選択した端子にジャンパがあるときは、種類を変更します。「ジャンパ」の列に端子と種類を表示し、収まらないときは末尾を省略します。</p>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">端子台エディタ: 内部側にする向き</p>
+    <div class="row">
+      <div style="width:1096px">
+        <p class="frame-title">いまの設定 (初期値は左側)</p>
+        <div class="scrim-wrap"><div class="dialog edt" style="width:1040px">
+          <div class="dhead">端子台エディタ: X1 (8極)<span class="input sel-in mono" style="height:24px;width:200px;margin-left:10px;font-weight:400;font-size:var(--fs-label)"><span>X1 (8極・制御回路)</span><span class="caret">▼</span></span><i data-i="x" data-s="13"></i></div>
+          <div class="tbar"><span class="anchor"><span class="tool">ジャンパ生成</span></span><span class="tool dim">ジャンパ削除</span><span class="tsep"></span><span class="anchor"><span class="tool open"><i data-i="panel-left" data-s="12"></i>内部側</span><span class="popover"><span class="poptitle">内部側にする向き</span><span class="rads"><span class="opt"><span class="radio on"></span>左側</span><span class="opt"><span class="radio"></span>右側</span></span><span class="popnote">端子台のすべてのシンボルに使用します。回転したシンボルでは、回転する前の左右です。「内外スワップ」を指定した端子は、逆の側になります。</span><span class="popacts"><span class="btn primary dim">適用</span><span class="btn">キャンセル</span></span></span></span><span class="tool dim"><i data-i="arrow-left-right" data-s="12"></i>内外スワップ</span><span class="tsep"></span><span class="sortl">並べ替え:<span class="input sel-in"><span>数値順</span><span class="caret">▼</span></span></span><span class="tsep"></span><span class="tool"><i data-i="list-ordered" data-s="12"></i>自動採番</span><span class="tool"><i data-i="layers" data-s="12"></i>多段生成</span><span class="tool"><i data-i="square-stack" data-s="12"></i>予備挿入</span><span class="tool"><i data-i="package" data-s="12"></i>部品割当</span><span class="tool"><i data-i="puzzle" data-s="12"></i>付属品</span><span class="tsep"></span><span class="tool"><i data-i="scissors" data-s="12"></i>シンボルを分ける...</span><span class="tool"><i data-i="unplug" data-s="12"></i>図面へジャンプ</span></div>
+          <div class="tb">
+          <div class="egrid">
+            <div class="er head"><span style="width:36px">行</span><span style="width:118px">外部ターゲット</span><span style="width:92px">外部ケーブル</span><span style="width:104px">ジャンパ</span><span style="width:52px">端子</span><span style="width:118px">内部ターゲット</span><span style="width:56px">線番</span><span style="flex:1;min-width:0">電線</span><span style="width:124px">シート・位置</span><span style="width:64px">状態</span></div>
+            <div class="er"><span style="width:36px">1</span><span class="mono" style="width:118px">PB1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>1</b></span><span class="mono" style="width:118px">K1:A1</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">2</span><span class="mono" style="width:118px">PB2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>2</b></span><span class="mono" style="width:118px">K1:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">3</span><span class="mono" style="width:118px">LS1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>3</b></span><span class="mono" style="width:118px">PLC1:X0</span><span class="mono" style="width:56px">102</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">4</span><span class="mono" style="width:118px">LS2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>4</b></span><span class="mono" style="width:118px">PLC1:X1</span><span class="mono" style="width:56px">103</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">5</span><span class="mono" style="width:118px">SV1:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>5</b></span><span class="mono" style="width:118px">K2:14</span><span class="mono" style="width:56px">201</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">6</span><span class="mono" style="width:118px">SV2:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>6</b></span><span class="mono" style="width:118px">K3:14</span><span class="mono" style="width:56px">202</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">7</span><span class="mono" style="width:118px">PB3:13</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>7</b></span><span class="mono" style="width:118px">K4:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">8</span><span class="mono" style="width:118px"></span><span class="mono" style="width:92px"></span><span style="width:104px"></span><span class="mono" style="width:52px"><b>8</b></span><span class="mono" style="width:118px"></span><span class="mono" style="width:56px"></span><span style="flex:1;min-width:0"></span><span style="width:124px">入出力 · B5</span><span style="width:64px"><span class="pill">予備</span></span></div>
+          </div>
+          <p class="cap">グリッドは図面から導出しています (結線・線番・電線はここでは編集できません)。内部側は盤内、外部側は盤外です。</p></div>
+          <div class="dfoot std"><span class="btn" style="margin-right:auto">端子台チェック</span><span class="btn">端子接続図を生成</span><span class="btn primary">チャートを生成</span></div>
+        </div></div>
+        <p class="frame-note" style="width:1096px">変更がないあいだ「適用」は無効です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:1096px">
+        <p class="frame-title">右側に変更。内外スワップがある場合</p>
+        <div class="scrim-wrap"><div class="dialog edt" style="width:1040px">
+          <div class="dhead">端子台エディタ: X1 (8極)<span class="input sel-in mono" style="height:24px;width:200px;margin-left:10px;font-weight:400;font-size:var(--fs-label)"><span>X1 (8極・制御回路)</span><span class="caret">▼</span></span><i data-i="x" data-s="13"></i></div>
+          <div class="tbar"><span class="anchor"><span class="tool">ジャンパ生成</span></span><span class="tool dim">ジャンパ削除</span><span class="tsep"></span><span class="anchor"><span class="tool open"><i data-i="panel-left" data-s="12"></i>内部側</span><span class="popover"><span class="poptitle">内部側にする向き</span><span class="rads"><span class="opt"><span class="radio"></span>左側</span><span class="opt"><span class="radio on"></span>右側</span></span><span class="popnote">端子台のすべてのシンボルに使用します。回転したシンボルでは、回転する前の左右です。「内外スワップ」を指定した端子は、逆の側になります。</span><span class="msgbox warn"><i data-i="triangle-alert" data-s="12"></i><span>端子 3 の「内外スワップ」は残ります。</span></span><span class="popacts"><span class="btn primary">適用</span><span class="btn">キャンセル</span></span></span></span><span class="tool dim"><i data-i="arrow-left-right" data-s="12"></i>内外スワップ</span><span class="tsep"></span><span class="sortl">並べ替え:<span class="input sel-in"><span>数値順</span><span class="caret">▼</span></span></span><span class="tsep"></span><span class="tool"><i data-i="list-ordered" data-s="12"></i>自動採番</span><span class="tool"><i data-i="layers" data-s="12"></i>多段生成</span><span class="tool"><i data-i="square-stack" data-s="12"></i>予備挿入</span><span class="tool"><i data-i="package" data-s="12"></i>部品割当</span><span class="tool"><i data-i="puzzle" data-s="12"></i>付属品</span><span class="tsep"></span><span class="tool"><i data-i="scissors" data-s="12"></i>シンボルを分ける...</span><span class="tool"><i data-i="unplug" data-s="12"></i>図面へジャンプ</span></div>
+          <div class="tb">
+          <div class="egrid">
+            <div class="er head"><span style="width:36px">行</span><span style="width:118px">外部ターゲット</span><span style="width:92px">外部ケーブル</span><span style="width:104px">ジャンパ</span><span style="width:52px">端子</span><span style="width:118px">内部ターゲット</span><span style="width:56px">線番</span><span style="flex:1;min-width:0">電線</span><span style="width:124px">シート・位置</span><span style="width:64px">状態</span></div>
+            <div class="er"><span style="width:36px">1</span><span class="mono" style="width:118px">PB1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>1</b></span><span class="mono" style="width:118px">K1:A1</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">2</span><span class="mono" style="width:118px">PB2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>2</b></span><span class="mono" style="width:118px">K1:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">3</span><span class="mono" style="width:118px">LS1:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>3</b></span><span class="mono" style="width:118px">PLC1:X0</span><span class="mono" style="width:56px">102</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">4</span><span class="mono" style="width:118px">LS2:13</span><span class="mono" style="width:92px">CB-01</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>4</b></span><span class="mono" style="width:118px">PLC1:X1</span><span class="mono" style="width:56px">103</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">制御回路 · C2</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">5</span><span class="mono" style="width:118px">SV1:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>5</b></span><span class="mono" style="width:118px">K2:14</span><span class="mono" style="width:56px">201</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">6</span><span class="mono" style="width:118px">SV2:1</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>6</b></span><span class="mono" style="width:118px">K3:14</span><span class="mono" style="width:56px">202</span><span style="flex:1;min-width:0">青 0.75 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">7</span><span class="mono" style="width:118px">PB3:13</span><span class="mono" style="width:92px">CB-02</span><span style="width:104px"></span><span class="mono" style="width:52px"><b>7</b></span><span class="mono" style="width:118px">K4:14</span><span class="mono" style="width:56px">101</span><span style="flex:1;min-width:0">黒 1.25 sq</span><span style="width:124px">入出力 · B5</span><span style="width:64px"></span></div>
+            <div class="er"><span style="width:36px">8</span><span class="mono" style="width:118px"></span><span class="mono" style="width:92px"></span><span style="width:104px"></span><span class="mono" style="width:52px"><b>8</b></span><span class="mono" style="width:118px"></span><span class="mono" style="width:56px"></span><span style="flex:1;min-width:0"></span><span style="width:124px">入出力 · B5</span><span style="width:64px"><span class="pill">予備</span></span></div>
+          </div>
+          <p class="cap">グリッドは図面から導出しています (結線・線番・電線はここでは編集できません)。内部側は盤内、外部側は盤外です。</p></div>
+          <div class="dfoot std"><span class="btn" style="margin-right:auto">端子台チェック</span><span class="btn">端子接続図を生成</span><span class="btn primary">チャートを生成</span></div>
+        </div></div>
+        <p class="frame-note" style="width:1096px">図面の配線は変わりません。端子台チャートと端子接続図の内部側、外部側が入れ替わります。</p>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">シンボルを分けるダイアログ<span class="need-tag">データが必要</span></p>
+    <div class="row">
+      <div style="width:616px">
+        <p class="frame-title">通常</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:560px">
+          <div class="dhead">シンボルを分ける: X1<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">1 つの端子台を、端子の範囲を分けて複数のシンボルで描きます。端子台エディタでは、1 つの端子台として表示します。</p>
+          <div class="gbox"><div class="gtitle">分けるシンボル</div>
+          <div class="egrid">
+            <div class="er head"><span style="flex:1;min-width:0">シート・位置</span><span style="width:110px">描く端子</span><span style="width:60px">極数</span></div>
+            <div class="er sel"><span style="flex:1;min-width:0">制御回路 · C2</span><span class="mono" style="width:110px">1-8</span><span class="mono" style="width:60px">8</span></div>
+          </div>
+          </div>
+          <div class="frow"><label>新しいシンボルに描く端子:</label><span class="input mono" style="flex:none;width:140px">5-8</span><span class="muted">例: 5-8、1-4,9</span></div>
+          <div class="gbox"><div class="gtitle">分けた後</div>
+          <div class="egrid">
+            <div class="er head"><span style="width:170px">シンボル</span><span style="width:110px">描く端子</span><span style="width:60px">極数</span><span style="flex:1;min-width:0">位置</span></div>
+            <div class="er"><span style="width:170px">いまのシンボル</span><span class="mono" style="width:110px">1-4</span><span class="mono" style="width:60px">4</span><span style="flex:1;min-width:0">変わりません</span></div>
+            <div class="er"><span style="width:170px">新しいシンボル</span><span class="mono" style="width:110px">5-8</span><span class="mono" style="width:60px">4</span><span style="flex:1;min-width:0">「配置」の後に指定します</span></div>
+          </div>
+          </div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">配置</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:616px">初期値は後ろの半分です。「配置」を押すとダイアログを閉じ、配置する位置を図面で指定します。</p>
+      </div>
+      <div style="width:616px">
+        <p class="frame-title">分けたシンボルを、もう一度分ける</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:560px">
+          <div class="dhead">シンボルを分ける: X1<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">1 つの端子台を、端子の範囲を分けて複数のシンボルで描きます。端子台エディタでは、1 つの端子台として表示します。</p>
+          <div class="gbox"><div class="gtitle">分けるシンボル</div>
+          <div class="egrid">
+            <div class="er head"><span style="flex:1;min-width:0">シート・位置</span><span style="width:110px">描く端子</span><span style="width:60px">極数</span></div>
+            <div class="er"><span style="flex:1;min-width:0">制御回路 · C2</span><span class="mono" style="width:110px">1-4</span><span class="mono" style="width:60px">4</span></div>
+            <div class="er sel"><span style="flex:1;min-width:0">入出力 · B5</span><span class="mono" style="width:110px">5-8</span><span class="mono" style="width:60px">4</span></div>
+          </div>
+          </div>
+          <div class="frow"><label>新しいシンボルに描く端子:</label><span class="input mono" style="flex:none;width:140px">7-8</span><span class="muted">例: 5-8、1-4,9</span></div>
+          <div class="gbox"><div class="gtitle">分けた後</div>
+          <div class="egrid">
+            <div class="er head"><span style="width:170px">シンボル</span><span style="width:110px">描く端子</span><span style="width:60px">極数</span><span style="flex:1;min-width:0">位置</span></div>
+            <div class="er"><span style="width:170px">いまのシンボル</span><span class="mono" style="width:110px">5-6</span><span class="mono" style="width:60px">2</span><span style="flex:1;min-width:0">変わりません</span></div>
+            <div class="er"><span style="width:170px">新しいシンボル</span><span class="mono" style="width:110px">7-8</span><span class="mono" style="width:60px">2</span><span style="flex:1;min-width:0">「配置」の後に指定します</span></div>
+          </div>
+          </div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">配置</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:616px">
+        <p class="frame-title">入力の誤り</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:560px">
+          <div class="dhead">シンボルを分ける: X1<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">1 つの端子台を、端子の範囲を分けて複数のシンボルで描きます。端子台エディタでは、1 つの端子台として表示します。</p>
+          <div class="gbox"><div class="gtitle">分けるシンボル</div>
+          <div class="egrid">
+            <div class="er head"><span style="flex:1;min-width:0">シート・位置</span><span style="width:110px">描く端子</span><span style="width:60px">極数</span></div>
+            <div class="er sel"><span style="flex:1;min-width:0">制御回路 · C2</span><span class="mono" style="width:110px">1-8</span><span class="mono" style="width:60px">8</span></div>
+          </div>
+          </div>
+          <div class="frow"><label>新しいシンボルに描く端子:</label><span class="input mono bad" style="flex:none;width:140px">5-12</span><span class="muted">例: 5-8、1-4,9</span></div>
+          <div class="msgbox err"><i data-i="circle-x" data-s="12"></i><span>端子 9 から 12 は、このシンボルにありません。1 から 8 の端子を入力してください。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary dim">配置</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:616px">ほかの誤り: 「端子を入力してください。」「すべての端子は指定できません。1 つ以上の端子を残してください。」「端子は「5-8」か「1-4,9」の形式で入力してください。」</p>
+      </div>
+      <div style="width:616px">
+        <p class="frame-title">分けられない端子台 (1 極)</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:560px">
+          <div class="dhead">シンボルを分ける: X1<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">1 つの端子台を、端子の範囲を分けて複数のシンボルで描きます。端子台エディタでは、1 つの端子台として表示します。</p>
+          <div class="gbox"><div class="gtitle">分けるシンボル</div>
+          <div class="egrid">
+            <div class="er head"><span style="flex:1;min-width:0">シート・位置</span><span style="width:110px">描く端子</span><span style="width:60px">極数</span></div>
+            <div class="er sel"><span style="flex:1;min-width:0">制御回路 · C2</span><span class="mono" style="width:110px">1</span><span class="mono" style="width:60px">1</span></div>
+          </div>
+          </div>
+          <div class="frow"><label>新しいシンボルに描く端子:</label><span class="input mono ro" style="flex:none;width:140px"></span><span class="muted">例: 5-8、1-4,9</span></div>
+          <div class="msgbox info"><i data-i="info" data-s="12"></i><span>端子が 1 つのシンボルは分けられません。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary dim">配置</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:616px">
+        <p class="frame-title">多段の端子台、最も長い文字</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:560px">
+          <div class="dhead">シンボルを分ける: TERMINAL-STRIP-X100<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">1 つの端子台を、端子の範囲を分けて複数のシンボルで描きます。端子台エディタでは、1 つの端子台として表示します。</p>
+          <div class="gbox"><div class="gtitle">分けるシンボル</div>
+          <div class="egrid">
+            <div class="er head"><span style="flex:1;min-width:0">シート・位置</span><span style="width:110px">描く端子</span><span style="width:60px">極数</span></div>
+            <div class="er sel"><span style="flex:1;min-width:0">非常停止回路と安全リレーの入出力 (予備系統を含む) · C2</span><span class="mono" style="width:110px">1-12,15,17-20</span><span class="mono" style="width:60px">17</span></div>
+          </div>
+          </div>
+          <div class="frow"><label>新しいシンボルに描く端子:</label><span class="input mono" style="flex:none;width:140px">15,17-20</span><span class="muted">例: 5-8、1-4,9</span></div>
+          <div class="gbox"><div class="gtitle">分けた後</div>
+          <div class="egrid">
+            <div class="er head"><span style="width:170px">シンボル</span><span style="width:110px">描く端子</span><span style="width:60px">極数</span><span style="flex:1;min-width:0">位置</span></div>
+            <div class="er"><span style="width:170px">いまのシンボル</span><span class="mono" style="width:110px">1-12</span><span class="mono" style="width:60px">12</span><span style="flex:1;min-width:0">変わりません</span></div>
+            <div class="er"><span style="width:170px">新しいシンボル</span><span class="mono" style="width:110px">15,17-20</span><span class="mono" style="width:60px">5</span><span style="flex:1;min-width:0">「配置」の後に指定します</span></div>
+          </div>
+          </div>
+          <div class="msgbox info"><i data-i="info" data-s="12"></i><span>多段の端子台は、極の番号で分けます。同じ極の段は分けられません。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn primary">配置</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">配置と図面での図示</p>
+    <div class="row">
+      <div style="width:420px">
+        <p class="frame-title">新しいシンボルの配置</p>
+        <div class="canvas" style="width:420px;height:220px;flex:none"><svg viewBox="0 0 420 220"><rect class="cv-sym" x="95" y="45" width="30" height="120"/><text class="cv-txt" x="110" y="33" text-anchor="middle">X1</text><circle class="cv-sym" cx="110" cy="60" r="10.8"/><text class="cv-txt" x="110" y="64" text-anchor="middle">1</text><path class="cv-sym" d="M95 60H99.2M120.8 60H125M95 60H35M125 60H185"/><circle class="cv-sym" cx="110" cy="90" r="10.8"/><text class="cv-txt" x="110" y="94" text-anchor="middle">2</text><path class="cv-sym" d="M95 90H99.2M120.8 90H125M95 90H35M125 90H185"/><circle class="cv-sym" cx="110" cy="120" r="10.8"/><text class="cv-txt" x="110" y="124" text-anchor="middle">3</text><path class="cv-sym" d="M95 120H99.2M120.8 120H125M95 120H35M125 120H185"/><circle class="cv-sym" cx="110" cy="150" r="10.8"/><text class="cv-txt" x="110" y="154" text-anchor="middle">4</text><path class="cv-sym" d="M95 150H99.2M120.8 150H125M95 150H35M125 150H185"/><g class="cv-ghost"><rect class="cv-sym" x="285" y="45" width="30" height="120"/><text class="cv-txt" x="300" y="33" text-anchor="middle">X1</text><circle class="cv-sym" cx="300" cy="60" r="10.8"/><text class="cv-txt" x="300" y="64" text-anchor="middle">5</text><path class="cv-sym" d="M285 60H289.2M310.8 60H315M285 60H225M315 60H375"/><circle class="cv-sym" cx="300" cy="90" r="10.8"/><text class="cv-txt" x="300" y="94" text-anchor="middle">6</text><path class="cv-sym" d="M285 90H289.2M310.8 90H315M285 90H225M315 90H375"/><circle class="cv-sym" cx="300" cy="120" r="10.8"/><text class="cv-txt" x="300" y="124" text-anchor="middle">7</text><path class="cv-sym" d="M285 120H289.2M310.8 120H315M285 120H225M315 120H375"/><circle class="cv-sym" cx="300" cy="150" r="10.8"/><text class="cv-txt" x="300" y="154" text-anchor="middle">8</text><path class="cv-sym" d="M285 150H289.2M310.8 150H315M285 150H225M315 150H375"/></g></svg><span class="cv-chip" style="left:12px;bottom:10px">X1 (端子 5 から 8) を配置する位置をクリックしてください。Esc でキャンセルします。</span></div>
+        <p class="frame-note" style="width:420px">ほかのシートに切り替えてから配置できます。キャンセルすると、いまのシンボルは元のままです。配置の後は、元に戻す 1 回で 1 つのシンボルに戻ります。</p>
+      </div>
+      <div style="width:420px">
+        <p class="frame-title">同じシンボルの離れた端子</p>
+        <div class="canvas" style="width:420px;height:290px;flex:none"><svg viewBox="0 0 420 290"><rect class="cv-sym" x="95" y="45" width="30" height="180"/><text class="cv-txt" x="110" y="33" text-anchor="middle">X1</text><circle class="cv-sym" cx="110" cy="60" r="10.8"/><text class="cv-txt" x="110" y="64" text-anchor="middle">1</text><path class="cv-sym" d="M95 60H99.2M120.8 60H125M95 60H35M125 60H185"/><circle class="cv-sym" cx="110" cy="90" r="10.8"/><text class="cv-txt" x="110" y="94" text-anchor="middle">2</text><path class="cv-sym" d="M95 90H99.2M120.8 90H125M95 90H35M125 90H185"/><circle class="cv-sym" cx="110" cy="120" r="10.8"/><text class="cv-txt" x="110" y="124" text-anchor="middle">3</text><path class="cv-sym" d="M95 120H99.2M120.8 120H125M95 120H35M125 120H185"/><circle class="cv-sym" cx="110" cy="150" r="10.8"/><text class="cv-txt" x="110" y="154" text-anchor="middle">4</text><path class="cv-sym" d="M95 150H99.2M120.8 150H125M95 150H35M125 150H185"/><circle class="cv-sym" cx="110" cy="180" r="10.8"/><text class="cv-txt" x="110" y="184" text-anchor="middle">5</text><path class="cv-sym" d="M95 180H99.2M120.8 180H125M95 180H35M125 180H185"/><circle class="cv-sym" cx="110" cy="210" r="10.8"/><text class="cv-txt" x="110" y="214" text-anchor="middle">6</text><path class="cv-sym" d="M95 210H99.2M120.8 210H125M95 210H35M125 210H185"/><path class="cv-jbar" d="M110 70.8V79.2"/><path class="cv-jbar" d="M87.5 90V180"/><circle class="cv-jdot" cx="87.5" cy="90" r="3.6"/><circle class="cv-jdot" cx="87.5" cy="180" r="3.6"/><rect class="cv-sym" x="295" y="45" width="30" height="180"/><text class="cv-txt" x="310" y="33" text-anchor="middle">X2</text><circle class="cv-sym" cx="310" cy="60" r="10.8"/><text class="cv-txt" x="310" y="64" text-anchor="middle">1</text><path class="cv-sym" d="M295 60H299.2M320.8 60H325M295 60H235M325 60H385"/><circle class="cv-sym" cx="310" cy="90" r="10.8"/><text class="cv-txt" x="310" y="94" text-anchor="middle">2</text><path class="cv-sym" d="M295 90H299.2M320.8 90H325M295 90H235M325 90H385"/><circle class="cv-sym" cx="310" cy="120" r="10.8"/><text class="cv-txt" x="310" y="124" text-anchor="middle">3</text><path class="cv-sym" d="M295 120H299.2M320.8 120H325M295 120H235M325 120H385"/><circle class="cv-sym" cx="310" cy="150" r="10.8"/><text class="cv-txt" x="310" y="154" text-anchor="middle">4</text><path class="cv-sym" d="M295 150H299.2M320.8 150H325M295 150H235M325 150H385"/><circle class="cv-sym" cx="310" cy="180" r="10.8"/><text class="cv-txt" x="310" y="184" text-anchor="middle">5</text><path class="cv-sym" d="M295 180H299.2M320.8 180H325M295 180H235M325 180H385"/><circle class="cv-sym" cx="310" cy="210" r="10.8"/><text class="cv-txt" x="310" y="214" text-anchor="middle">6</text><path class="cv-sym" d="M295 210H299.2M320.8 210H325M295 210H235M325 210H385"/><path class="cv-jwire" d="M287.5 60V150"/><circle class="cv-jdot" cx="287.5" cy="60" r="3.6"/><circle class="cv-jdot" cx="287.5" cy="150" r="3.6"/><path class="cv-jwire" d="M280.0 120V210"/><circle class="cv-jdot" cx="280.0" cy="120" r="3.6"/><circle class="cv-jdot" cx="280.0" cy="210" r="3.6"/></svg></div>
+        <p class="frame-note" style="width:420px">X1: 1-2 と 2-5 のバー。X2: 1-4 と 3-6 の電線。途中の端子には黒丸を付けません。範囲が重なるジャンパは、外側へ 1.25 mm ずらします。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:420px">
+        <p class="frame-title">別のシンボル、別のシートの端子</p>
+        <div class="canvas" style="width:420px;height:220px;flex:none"><svg viewBox="0 0 420 220"><text class="cv-txt" x="20" y="22" text-anchor="start">制御回路</text><rect class="cv-sym" x="185" y="55" width="30" height="120"/><text class="cv-txt" x="200" y="43" text-anchor="middle">X1</text><circle class="cv-sym" cx="200" cy="70" r="10.8"/><text class="cv-txt" x="200" y="74" text-anchor="middle">1</text><path class="cv-sym" d="M185 70H189.2M210.8 70H215M185 70H35M215 70H305"/><circle class="cv-sym" cx="200" cy="100" r="10.8"/><text class="cv-txt" x="200" y="104" text-anchor="middle">2</text><path class="cv-sym" d="M185 100H189.2M210.8 100H215M185 100H35M215 100H305"/><circle class="cv-sym" cx="200" cy="130" r="10.8"/><text class="cv-txt" x="200" y="134" text-anchor="middle">3</text><path class="cv-sym" d="M185 130H189.2M210.8 130H215M185 130H35M215 130H305"/><circle class="cv-sym" cx="200" cy="160" r="10.8"/><text class="cv-txt" x="200" y="164" text-anchor="middle">4</text><path class="cv-sym" d="M185 160H189.2M210.8 160H215M185 160H35M215 160H305"/><path class="cv-jbar" d="M200 80.8V89.2"/><circle class="cv-jdot" cx="177.5" cy="100" r="3.6"/><path class="cv-jwire" d="M177.5 100L169.5 91"/><text class="cv-txt" x="166.5" y="94" text-anchor="end">X1:7 /3.B5</text><circle class="cv-jdot" cx="177.5" cy="160" r="3.6"/><path class="cv-jbar" d="M177.5 160L169.5 151"/><text class="cv-txt" x="166.5" y="154" text-anchor="end">X1:5 /3.B5</text></svg></div>
+        <p class="frame-note" style="width:420px">相手の端子とシートの位置を表示します。表記は、ネットラベルの相手先と同じ「/シート.ゾーン」です。</p>
+      </div>
+      <div style="width:420px">
+        <p class="frame-title">相手側のシート</p>
+        <div class="canvas" style="width:420px;height:220px;flex:none"><svg viewBox="0 0 420 220"><text class="cv-txt" x="20" y="22" text-anchor="start">入出力</text><rect class="cv-sym" x="185" y="55" width="30" height="120"/><text class="cv-txt" x="200" y="43" text-anchor="middle">X1</text><circle class="cv-sym" cx="200" cy="70" r="10.8"/><text class="cv-txt" x="200" y="74" text-anchor="middle">5</text><path class="cv-sym" d="M185 70H189.2M210.8 70H215M185 70H35M215 70H305"/><circle class="cv-sym" cx="200" cy="100" r="10.8"/><text class="cv-txt" x="200" y="104" text-anchor="middle">6</text><path class="cv-sym" d="M185 100H189.2M210.8 100H215M185 100H35M215 100H305"/><circle class="cv-sym" cx="200" cy="130" r="10.8"/><text class="cv-txt" x="200" y="134" text-anchor="middle">7</text><path class="cv-sym" d="M185 130H189.2M210.8 130H215M185 130H35M215 130H305"/><circle class="cv-sym" cx="200" cy="160" r="10.8"/><text class="cv-txt" x="200" y="164" text-anchor="middle">8</text><path class="cv-sym" d="M185 160H189.2M210.8 160H215M185 160H35M215 160H305"/><circle class="cv-jdot" cx="177.5" cy="70" r="3.6"/><path class="cv-jbar" d="M177.5 70L169.5 61"/><text class="cv-txt" x="166.5" y="64" text-anchor="end">X1:4 /2.C2</text><circle class="cv-jdot" cx="177.5" cy="130" r="3.6"/><path class="cv-jwire" d="M177.5 130L169.5 121"/><text class="cv-txt" x="166.5" y="124" text-anchor="end">X1:2 /2.C2</text></svg></div>
+        <p class="frame-note" style="width:420px">両方の端子に表示します。同じシートの別のシンボルでも同じ図示です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:420px">
+        <p class="frame-title">内部側が右の場合</p>
+        <div class="canvas" style="width:420px;height:220px;flex:none"><svg viewBox="0 0 420 220"><rect class="cv-sym" x="185" y="45" width="30" height="120"/><text class="cv-txt" x="200" y="33" text-anchor="middle">X1</text><circle class="cv-sym" cx="200" cy="60" r="10.8"/><text class="cv-txt" x="200" y="64" text-anchor="middle">1</text><path class="cv-sym" d="M185 60H189.2M210.8 60H215M185 60H95M215 60H365"/><circle class="cv-sym" cx="200" cy="90" r="10.8"/><text class="cv-txt" x="200" y="94" text-anchor="middle">2</text><path class="cv-sym" d="M185 90H189.2M210.8 90H215M185 90H95M215 90H365"/><circle class="cv-sym" cx="200" cy="120" r="10.8"/><text class="cv-txt" x="200" y="124" text-anchor="middle">3</text><path class="cv-sym" d="M185 120H189.2M210.8 120H215M185 120H95M215 120H365"/><circle class="cv-sym" cx="200" cy="150" r="10.8"/><text class="cv-txt" x="200" y="154" text-anchor="middle">4</text><path class="cv-sym" d="M185 150H189.2M210.8 150H215M185 150H95M215 150H365"/><path class="cv-jbar" d="M222.5 60V120"/><circle class="cv-jdot" cx="222.5" cy="60" r="3.6"/><circle class="cv-jdot" cx="222.5" cy="120" r="3.6"/><circle class="cv-jdot" cx="222.5" cy="150" r="3.6"/><path class="cv-jwire" d="M222.5 150L230.5 141"/><text class="cv-txt" x="233.5" y="144" text-anchor="start">X1:12 /3.C2</text></svg></div>
+        <p class="frame-note" style="width:420px">図示は、常に内部側に置きます。</p>
+      </div>
+      <div style="width:420px">
+        <p class="frame-title">最も長い相手先</p>
+        <div class="canvas" style="width:420px;height:220px;flex:none"><svg viewBox="0 0 420 220"><rect class="cv-sym" x="285" y="45" width="30" height="60"/><text class="cv-txt" x="300" y="33" text-anchor="middle">X1</text><circle class="cv-sym" cx="300" cy="60" r="10.8"/><text class="cv-txt" x="300" y="64" text-anchor="middle">1</text><path class="cv-sym" d="M285 60H289.2M310.8 60H315M285 60H15M315 60H375"/><circle class="cv-sym" cx="300" cy="90" r="10.8"/><text class="cv-txt" x="300" y="94" text-anchor="middle">2</text><path class="cv-sym" d="M285 90H289.2M310.8 90H315M285 90H15M315 90H375"/><circle class="cv-jdot" cx="277.5" cy="60" r="3.6"/><path class="cv-jwire" d="M277.5 60L269.5 51"/><text class="cv-txt" x="266.5" y="54" text-anchor="end">TERMINAL-STRIP-X100:12b /12.C10</text></svg></div>
+        <p class="frame-note" style="width:420px">相手先の文字は配線の上に置きます。線番や配線の文字と重なるときは、線番を移動します。</p>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="frame-title">プロパティと端子台チェック</p>
+    <div class="row">
+      <div style="width:240px">
+        <p class="frame-title">分けていない端子台</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare mono">X1</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>端子台</div>
+          <div class="prow"><span class="plabel">描く端子</span><span class="pvalue"><span class="bare"><span class="muted">1-8 (すべて)</span></span></span></div>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+      </div>
+      <div style="width:240px">
+        <p class="frame-title">分けた端子台</p>
+        <div class="props">
+          <div class="phead"><span>プロパティ</span><i data-i="pin" data-s="11" class="muted"></i></div>
+          <div class="ptype"><span>シンボル (1)</span><i data-i="chevron-down" data-s="11" class="muted"></i></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>識別</div>
+          <div class="prow"><span class="plabel">参照記号</span><span class="pvalue"><span class="bare mono">X1</span></span></div>
+          <div class="psection"><i data-i="chevron-down" data-s="10"></i>端子台</div>
+          <div class="prow"><span class="plabel">描く端子</span><span class="pvalue"><span class="bare"><span class="muted">1-4 (全 8 極)</span></span></span></div>
+          <div class="prow"><span class="plabel">ほかの端子</span><span class="pvalue stacked"><span>5-8 <span class="xref-link">/3.B5</span></span></span></div>
+          <p class="phint">このシンボルを削除すると、端子 1 から 4 の番号、ジャンパ、付属品も削除します。</p>
+          <div class="papply"><span class="btn primary dim">適用</span></div>
+        </div>
+        <p class="frame-note" style="width:240px">「/3.B5」をクリックすると、そのシンボルを表示します。</p>
+      </div>
+      <div style="width:711px">
+        <p class="frame-title">旧形式のファイルの、接続しないジャンパ</p>
+        <div class="dock dk"><div class="dkrow"><span class="mark fg-warn"><i data-i="triangle-alert" data-s="12"></i></span><span class="where">2 · C2</span><b>ジャンパに存在しない端子があります。</b><span class="detail">X1: 存在しない端子 9 を指しています (端子は1-8)</span></div></div>
+        <p class="frame-note" style="width:711px">端子台チェックと検証結果の指摘です (実装済み)。接続しないジャンパは、図面に描きません。端子台エディタの「ジャンパ」の列にも表示しません。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">利用者の判断が必要な点 (推奨案で作図)</p>
+    <ul class="decisions">
+      <li>離れた端子へのジャンパの図示: 同じシンボルの中は内部側の線、別のシンボルは「X1:7 /3.B5」の文字です (推奨)。規格の裏付けは確認できていません。</li>
+      <li>バーとプラグの図示: 同じ太線です (推奨)。種類は端子台エディタの「ジャンパ」の列で区別します。別の案は、プラグの両端に短い直線を付ける方法です。</li>
+      <li>ジャンパの種類の表記: バー、プラグ、電線です (推奨)。EPLAN はサドル、挿入、ワイヤです。</li>
+      <li>分け方の指定: 新しいシンボルに描く端子を入力します (推奨)。連続しない範囲も指定できます。</li>
+    </ul>
+  </section>
+  <section>
+    <p class="frame-title">いまのコードにないデータと処理<span class="need-tag">データが必要</span></p>
+    <ul class="decisions">
+      <li>1 つのシンボルを 2 つに分ける処理。いまは端子を減らすと、減らした端子の番号、ジャンパ、付属品が残りません。内容を保ったまま、元に戻す 1 回で戻せる処理が必要です。</li>
+      <li>分けたシンボルを 1 つにまとめる処理。処理がないため、操作を表示していません。</li>
+      <li>離れた端子へのジャンパの描画 (画面、SVG、PDF、DXF、KiCad)。</li>
+      <li>端子台チャートでのジャンパの種類の表示。いまは端子の組だけです。</li>
+      <li>シンボルごとの内部側の向き。いまは端子台の全体で 1 つです。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
