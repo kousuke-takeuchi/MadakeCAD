@@ -285,7 +285,7 @@ No command stores a connection. Topology is edited by drawing.
    strips over several symbols.
 
    As built (format 40):
-   - `Device.content` holds `{ terminals, jumpers, accessories, sides }` (`core/strip.rs`). The terminal key is
+   - `Device.content` holds `{ terminals, jumpers, accessories, sides }` (types in `core/strip_content.rs`, behaviour in `core/strip.rs`). The terminal key is
      the pole number plus the level letter (`5`, `2a`); `terminals` lists only numbers that differ from the key.
      `part_no` and `spare` per terminal are not stored: nothing reads them, and a spare is derived from the table.
    - The symbol attributes `terminal_numbers`, `jumpers`, `accessories`, `swapped`, `strip_ties` and

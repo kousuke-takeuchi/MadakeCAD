@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6266仕様項目**。
+全6領域・**6272仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -965,7 +965,8 @@
 - 番号のあるピンが1つも無いブロックは、ピン名でネットに参加する。そのピンへ届いた配線は、名前のついたネットのピンになり、未接続にはならない。 <sub>`unnumbered_block_pins_join_nets_under_their_names`</sub>
 - 端子台の2つの端子に渡りを入れると、両方の端子の配線が1つのネットになる。 <sub>`a_terminal_jumper_joins_the_two_terminals_into_one_net`</sub>
 - 端子番号を振り直した端子台では、振り直した番号で書いた渡りが効く。 <sub>`a_jumper_on_renumbered_terminals_joins_them`</sub>
-- 隣り合わない端子の渡りは無効なので、何もつながない。 <sub>`an_invalid_jumper_joins_nothing`</sub>
+- 隣り合わない端子の渡りも、その2つの端子をつなぐ。 <sub>`a_jumper_between_distant_terminals_joins_them`</sub>
+- 端子台に無い端子を指す渡りは、何もつながない。 <sub>`a_jumper_to_a_missing_terminal_joins_nothing`</sub>
 - シートの渡りの一覧には、端子台と、渡りでつながる2つの端子が並ぶ。 <sub>`jumper_links_list_the_shorted_terminals`</sub>
 - ネットラベル名の前後の空白は無視するので、「P24 」と「P24」は同じネットになる。 <sub>`net_label_names_ignore_surrounding_spaces`</sub>
 - 名前が空白だけのネットラベルは、配線をつながず、ネットの名前にもならない。 <sub>`blank_net_labels_are_ignored`</sub>
@@ -2018,7 +2019,7 @@
 - 保存した色の書き方が違っても、印字する色名が同じ電線は1回だけ印字する。 <sub>`wires_that_print_alike_are_printed_once`</sub>
 - 行は各側の電線が属するハーネス名を持ち、どのハーネスにも属さない電線では空欄になる。 <sub>`a_row_records_the_harness_of_each_side`</sub>
 - ジャンパの記述は正規化される。各組は小さい番号が先になり、重複は除かれ、昇順に並ぶ。 <sub>`jumpers_are_normalized`</sub>
-- 隣り合っていない端子どうしのジャンパは受け付けられず、同じ記述内の正しいジャンパは残る。 <sub>`a_jumper_between_non_adjacent_terminals_is_rejected`</sub>
+- 隣り合っていない端子どうしもジャンパで接続でき、同じ端子どうしの指定は受け付けない。 <sub>`a_jumper_joins_non_adjacent_terminals_but_not_one_terminal`</sub>
 - 端子番号2つの組になっていないジャンパの記述は、異常終了せずエラーとして報告される。 <sub>`unreadable_jumper_text_is_reported`</sub>
 - 端子台に無い端子番号を指すジャンパは、存在しない端子として報告される。 <sub>`a_jumper_to_a_terminal_that_does_not_exist_is_reported`</sub>
 - ジャンパの記述が空なら、ジャンパは無いという意味になる。 <sub>`no_jumper_text_means_no_jumpers`</sub>
@@ -2036,12 +2037,12 @@
 - 多段端子台でも、同じ段の隣り合う極どうしのジャンパ ("1a-2a") は単段の端子台と同じように受け付けられる。 <sub>`a_jumper_can_link_neighbouring_poles_of_one_level`</sub>
 - 多段端子台に段記号なしのジャンパ ("1-2") を書くと、どの段に掛けるのか分からないので受け付けられない。 <sub>`a_jumper_without_a_level_letter_is_refused_on_a_multilevel_block`</sub>
 - 多段端子台に無い段を指すジャンパ (2段の端子台への "1a-1c") は、存在しない端子として受け付けられない。 <sub>`a_jumper_to_a_level_the_block_does_not_have_is_refused`</sub>
-- 斜めのジャンパ ("1a-2b"、極も段も違う組) は、その2端子が隣り合っていないので受け付けられない。 <sub>`a_diagonal_jumper_across_a_pole_and_a_level_is_refused`</sub>
+- 極も段も違う端子どうし ("1a-2b") もジャンパで接続できる。 <sub>`a_jumper_across_a_pole_and_a_level_is_accepted`</sub>
 - 多段端子台のチャートのジャンパ欄には、そのジャンパが実際に繋ぐ2行にだけ表示され、同じ極の別の段には出ない。 <sub>`a_multilevel_jumper_is_shown_only_on_the_rows_it_links`</sub>
 - 端子台チェックは、多段端子台に段記号なしで書かれたジャンパをエラーとして報告するので、図面と帳票が食い違うことはない。 <sub>`the_check_reports_a_jumper_without_a_level_letter_as_an_error`</sub>
 - 端子台ではないものにチャートを求めても何も返らない。 <sub>`only_terminal_blocks_have_a_chart`</sub>
 - 端子台チェックは未結線の端子をすべて情報として報告するので、予備端子は間違い扱いされずに見える。 <sub>`the_check_reports_unwired_terminals_as_information`</sub>
-- 端子台チェックは、隣り合わない端子に掛けられたジャンパをエラーとして報告する。 <sub>`the_check_reports_an_invalid_jumper_as_an_error`</sub>
+- 端子台チェックは、同じ端子どうしのジャンパをエラーとして報告する。 <sub>`the_check_reports_an_invalid_jumper_as_an_error`</sub>
 - 端子台チェックは、存在しない端子へのジャンパをエラーとして報告する。 <sub>`the_check_reports_a_jumper_to_a_missing_terminal_as_an_error`</sub>
 - 全端子が結線されジャンパも正しい端子台は、チェックで何も指摘されない。 <sub>`a_fully_wired_terminal_block_passes_the_check`</sub>
 - 端子台エディタの一覧には、プロジェクトの全端子台がシート順・参照記号順に、所在シート・極数・ジャンパ付きで並ぶ。 <sub>`the_editor_lists_every_terminal_block_with_its_sheet_poles_and_jumpers`</sub>
@@ -4883,12 +4884,13 @@
 
 ### terminalJumpers
 
-- 隣り合う端子どうしのジャンパは正規化され、隣り合わない組は捨てられる <sub>`parseJumperSpec`</sub>
+- ジャンパは離れた端子どうしも指定でき、同じ端子どうしは捨てられる <sub>`parseJumperSpec`</sub>
 - 複数のジャンパはそれぞれ組として残り、端子番号順に並ぶ <sub>`parseJumperSpec`</sub>
 - 空文字や読めない記述はジャンパ無しとして扱う <sub>`parseJumperSpec`</sub>
 - 多段端子台では段記号付きのジャンパ(同じ極の段をまたぐ組・同じ段の隣の極)だけが通る <sub>`parseJumperSpec`</sub>
 - 多段端子台に段記号なしの指定("1-2")を書いても、どの段か決まらないので捨てられる <sub>`parseJumperSpec`</sub>
-- 端子台に無い段を指すジャンパ("1a-1c")と斜めの組("1a-2b")は捨てられる <sub>`parseJumperSpec`</sub>
+- 端子台に無い段を指すジャンパ("1a-1c")は捨てられ、斜めの組("1a-2b")は通る <sub>`parseJumperSpec`</sub>
+- 離れた端子どうしのジャンパにはバーを描かない <sub>`jumper bars`</sub>
 - ジャンパバーの寸法(線幅・端子の印の半径・端子番号の文字高さ)はRust側と同じ数値になる <sub>`jumper bar dimensions`</sub>
 - 同じ列の2端子を繋ぐジャンパは、列の中心線上の2つの印の隙間だけに描かれる <sub>`jumperBars`</sub>
 - ジャンパバーの長さは、その端子台の端子の間隔から両端の印の半径を引いた長さちょうどになる <sub>`jumperBars`</sub>
@@ -4928,7 +4930,7 @@
 - 0個以下の指定はnull (プレビューを出さない) <sub>`insertSpareTerminals (Task 4: 予備端子の挿入, Rust側 insert_spare_terminals の双子)`</sub>
 - 端子台に無い端子番号を挿入位置に指定するとnull <sub>`insertSpareTerminals (Task 4: 予備端子の挿入, Rust側 insert_spare_terminals の双子)`</sub>
 - 多段端子台では、挿入した1つの予備極が段の数だけの端子になる <sub>`insertSpareTerminals (Task 4: 予備端子の挿入, Rust側 insert_spare_terminals の双子)`</sub>
-- 増分2で採番したような表示ラベル(11,13,15,17)でも、隣接判定は生のピン配置で決まるので、物理的に隣り合う極どうしのジャンパは通る (Rust側 adjacency_after_an_override_is_based_on_the_raw_pin_layout_not_the_label_arithmetic とparity) <sub>`parseJumperSpec with an overridden display order`</sub>
+- 増分2で採番した表示ラベル(11,13,15,17)でも、表示ラベルで書いたジャンパがそのまま通る <sub>`parseJumperSpec with an overridden display order`</sub>
 
 ### textSize
 
@@ -6526,10 +6528,10 @@
 ### terminals
 
 - ジャンパ指定は「小さい端子番号が先・昇順・重複なし」に正規化される <sub>`jumper specification`</sub>
-- 壊れた記述と隣り合わない端子のジャンパは読み飛ばす <sub>`jumper specification`</sub>
+- 壊れた記述は読み飛ばし、離れた端子どうしのジャンパは残す <sub>`jumper specification`</sub>
 - 隣り合う端子を選んでジャンパを掛けると既存のジャンパは残る <sub>`jumper specification`</sub>
 - 3つ以上の端子を選ぶと隣どうしを順につないだジャンパになる <sub>`jumper specification`</sub>
-- 隣り合わない端子どうしにはジャンパを掛けられない <sub>`jumper specification`</sub>
+- 離れた端子どうしにもジャンパを掛けられ、1端子だけでは掛けられない <sub>`jumper specification`</sub>
 - ジャンパ削除は選んだ端子に掛かっているものだけを外す <sub>`jumper specification`</sub>
 - 5つの並べ替え順はRust側`RowOrder`のバリアントと同じ5つ、同じ表記 <sub>`row order (parity with madake-core terminal_chart::RowOrder)`</sub>
 - 未設定・未知語は数値順に落ちる(Rust側 row_order_of と同じ既定) <sub>`row order (parity with madake-core terminal_chart::RowOrder)`</sub>
@@ -6545,7 +6547,7 @@
 - 端子台の一覧より先にチャートだけが読めているときは、極数をチャートの行から数える(4極2段のチャートなら「4極」) <sub>`terminal strip editor store`</sub>
 - チャートも端子台の一覧も読めていなければ極数は0極になる <sub>`terminal strip editor store`</sub>
 - 端子を選んでいないとジャンパは生成できない <sub>`terminal strip editor store`</sub>
-- 隣り合わない端子を選んでもジャンパは生成できない <sub>`terminal strip editor store`</sub>
+- 離れた端子を2つ選んでもジャンパを生成できる <sub>`terminal strip editor store`</sub>
 - ジャンパ削除は選んだ端子に掛かるジャンパだけを外したコマンドになる <sub>`terminal strip editor store`</sub>
 - ジャンパが1本も残らないときは属性ごと消す <sub>`terminal strip editor store`</sub>
 - ジャンパを編集したらチャートを読み直し、グリッドが図面と一致し続ける <sub>`terminal strip editor store`</sub>
@@ -6614,6 +6616,10 @@
 - チェックの途中で図面が変わった場合、変わる前の図面に対する指摘は表示しない <sub>`terminal editor with answers that arrive out of order`</sub>
 - 別の端子台を選んだあとに前のチェックが失敗しても、そのエラーは表示しない <sub>`terminal editor with answers that arrive out of order`</sub>
 - 端子台の一覧の応答が前後して届いても、最後に読み直した一覧を表示する。閉じたあとに届いた一覧は使わない <sub>`terminal editor with answers that arrive out of order`</sub>
+- ジャンパの追加は端子の鍵で端子台に指定し、既存のジャンパの種類を残す <sub>`a strip drawn by several symbols`</sub>
+- 内外の入れ替えは端子台の向きの指定として送る <sub>`a strip drawn by several symbols`</sub>
+- 付属品は直前の端子の鍵を付けて端子台に指定する <sub>`a strip drawn by several symbols`</sub>
+- 採番のプレビューは端子台の全端子を対象にする <sub>`a strip drawn by several symbols`</sub>
 
 ### toasts
 

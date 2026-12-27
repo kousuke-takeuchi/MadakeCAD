@@ -57,6 +57,7 @@ pub mod sheet_names;
 pub mod sim;
 pub mod spice;
 pub mod strip;
+pub mod strip_content;
 pub mod supply_net;
 pub mod stroke_font;
 pub mod svg;

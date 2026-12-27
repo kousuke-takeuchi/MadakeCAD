@@ -68,44 +68,8 @@ pub fn swapped_terminals(spec: &str, labels: &[String]) -> (BTreeSet<String>, Ve
     (swapped, unknown)
 }
 
-/// 端子台の付属品の種別 (spec §1.1 の3種だけ。EPLANの端子台アクセサリと同じ分類)。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum AccessoryKind {
-    /// エンドブラケット (端子台の両端の固定金具)。
-    EndBracket,
-    /// 仕切り板 (端子の間の絶縁板)。
-    Partition,
-    /// エンドプレート (端子台の端を覆う板)。
-    EndPlate,
-}
+pub use crate::strip_content::AccessoryKind;
 
-impl AccessoryKind {
-    /// 属性の書式で使う語 (`end_bracket` / `partition` / `end_plate`)。
-    pub fn as_str(self) -> &'static str {
-        match self {
-            AccessoryKind::EndBracket => "end_bracket",
-            AccessoryKind::Partition => "partition",
-            AccessoryKind::EndPlate => "end_plate",
-        }
-    }
-    /// 帳票に出す名前。
-    pub fn label(self) -> &'static str {
-        match self {
-            AccessoryKind::EndBracket => "エンドブラケット",
-            AccessoryKind::Partition => "仕切り板",
-            AccessoryKind::EndPlate => "エンドプレート",
-        }
-    }
-    fn parse(s: &str) -> Option<Self> {
-        match s {
-            "end_bracket" => Some(AccessoryKind::EndBracket),
-            "partition" => Some(AccessoryKind::Partition),
-            "end_plate" => Some(AccessoryKind::EndPlate),
-            _ => None,
-        }
-    }
-}
 
 /// 端子台の付属品1個 (`attrs["accessories"]` の1項)。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

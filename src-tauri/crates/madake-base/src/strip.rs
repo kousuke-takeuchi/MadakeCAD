@@ -12,7 +12,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use serde::{Deserialize, Serialize};
+pub use crate::strip_content::*;
 
 use crate::command::{Command, PatchOp};
 use crate::device::{Device, DeviceId};
@@ -20,12 +20,10 @@ use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, SheetId, SymbolInstance};
 use crate::symbol::{parse_terminal_no, resolve_symbol, SymbolDef};
 use crate::terminal_chart::{
-    is_terminal_block, terminal_numbers_of, valid_terminal_numbers, AccessoryKind,
+    is_terminal_block, terminal_numbers_of, valid_terminal_numbers,
     ACCESSORIES_ATTR, ACCESSORY_END, SWAPPED_ATTR, TERMINAL_NUMBERS_ATTR,
 };
 
-/// 端子台の内容を機器が持つ形式の版。コードの中の版番号はここだけに書く。
-pub const STRIP_FORMAT: u32 = 40;
 /// ジャンパの属性。
 pub const JUMPERS_ATTR: &str = "jumpers";
 /// シンボルが描く極 (`"5-8"` や `"5,6,9"`)。省略時は1から順。写しではなく図面の内容。
@@ -36,128 +34,6 @@ pub const TIES_ATTR: &str = "strip_ties";
 pub const SIDE_ATTR: &str = "strip_side";
 
 const VIEW_ATTRS: [&str; 6] = [TERMINAL_NUMBERS_ATTR, JUMPERS_ATTR, ACCESSORIES_ATTR, SWAPPED_ATTR, TIES_ATTR, SIDE_ATTR];
-
-/// 機器の種類ごとの内容。
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum DeviceContent {
-    #[default]
-    None,
-    TerminalStrip(StripContent),
-}
-
-impl DeviceContent {
-    pub fn is_none(&self) -> bool {
-        matches!(self, DeviceContent::None)
-    }
-
-    pub fn strip(&self) -> Option<&StripContent> {
-        match self {
-            DeviceContent::TerminalStrip(s) => Some(s),
-            DeviceContent::None => None,
-        }
-    }
-}
-
-/// 端子台の内容。
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct StripContent {
-    /// 番号を指定した端子。載っていない端子の番号は鍵と同じ。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub terminals: Vec<StripTerminal>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub jumpers: Vec<StripJumper>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub accessories: Vec<StripAccessory>,
-    #[serde(default)]
-    pub sides: StripSides,
-}
-
-/// 端子の番号。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct StripTerminal {
-    /// 端子の鍵 (極の番号と段記号。例 `"3"`, `"3a"`)。
-    pub key: String,
-    pub number: String,
-}
-
-/// ジャンパの種類。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum JumperKind {
-    #[default]
-    Bar,
-    Wire,
-    Plug,
-}
-
-/// ジャンパ1本。`to`が空のものは読めなかった指定で、`from`は指定を書いたシンボルの端子、`text`は指定の文字。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct StripJumper {
-    /// 端子の鍵。
-    pub from: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub to: String,
-    #[serde(default)]
-    pub kind: JumperKind,
-    /// 書いたとおりの指定 (端子番号どおりの書き方と違うときだけ)。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    /// 前の版では無効だった指定 (隣り合わない端子)。つながず、指摘する。
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub rejected: bool,
-}
-
-/// 付属品1個。`kind`が無いものは読めなかった指定で、`before`は指定を書いたシンボルの端子。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct StripAccessory {
-    /// この端子の直前に入る (鍵)。Noneは端子台の末尾。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<AccessoryKind>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub part_no: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-}
-
-/// シンボルの左右 (回転・反転する前の向き)。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PinSide {
-    #[default]
-    Left,
-    Right,
-}
-
-impl PinSide {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            PinSide::Left => "left",
-            PinSide::Right => "right",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "left" => Some(PinSide::Left),
-            "right" => Some(PinSide::Right),
-            _ => None,
-        }
-    }
-}
-
-/// 端子の内部側・外部側の決め方。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct StripSides {
-    /// 内部側にするシンボルの側。まだ決まっていなければ、置いた向きで用紙の左 (上) にある側。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub internal: Option<PinSide>,
-    /// 内外を入れ替える端子の鍵。端子台に無い番号の指定は`?番号`で残す。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub swapped: Vec<String>,
-}
 
 fn poles_of_def(def: &SymbolDef) -> usize {
     terminal_numbers_of(def).iter().map(|n| parse_terminal_no(n).0).collect::<BTreeSet<_>>().len()

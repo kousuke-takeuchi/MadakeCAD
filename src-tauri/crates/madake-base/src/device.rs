@@ -130,8 +130,8 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub electrical: crate::electrical_data::Ratings,
     /// 種類ごとの内容 (v40、端子台は[`crate::strip`])。
-    #[serde(default, skip_serializing_if = "crate::strip::DeviceContent::is_none")]
-    pub content: crate::strip::DeviceContent,
+    #[serde(default, skip_serializing_if = "crate::strip_content::DeviceContent::is_none")]
+    pub content: crate::strip_content::DeviceContent,
 }
 
 /// シンボル1個の機器の指し先 (元に戻すときに使う)。

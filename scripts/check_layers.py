@@ -39,6 +39,7 @@ MODEL_LAYER = {
     "numbering_rule",
     "plc_options",
     "shape",
+    "strip_content",
     "stroke_font",
     "text_color",
     "wire_number",

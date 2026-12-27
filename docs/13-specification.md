@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6266 specification clauses** across 6 areas.
+**6272 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -965,7 +965,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A block whose only pins have no numbers joins nets under the pin names, so a wire to such a pin is a named net pin and not an unconnected one. <sub>`unnumbered_block_pins_join_nets_under_their_names`</sub>
 - A jumper between two terminals of a terminal block joins the wires on both terminals into one net. <sub>`a_terminal_jumper_joins_the_two_terminals_into_one_net`</sub>
 - A jumper written with renumbered terminal numbers joins those terminals. <sub>`a_jumper_on_renumbered_terminals_joins_them`</sub>
-- A jumper between terminals that are not next to each other is ignored and joins nothing. <sub>`an_invalid_jumper_joins_nothing`</sub>
+- A jumper between terminals that are not next to each other joins them. <sub>`a_jumper_between_distant_terminals_joins_them`</sub>
+- A jumper to a terminal the block does not have joins nothing. <sub>`a_jumper_to_a_missing_terminal_joins_nothing`</sub>
 - The list of jumpers on a sheet names the terminal block and the two terminals each jumper shorts. <sub>`jumper_links_list_the_shorted_terminals`</sub>
 - Spaces before or after a net label name are ignored, so "P24 " and "P24" are the same net. <sub>`net_label_names_ignore_surrounding_spaces`</sub>
 - Net labels with a blank name neither join wires nor name a net. <sub>`blank_net_labels_are_ignored`</sub>
@@ -2018,7 +2019,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Two wires whose colours are stored differently but print the same name are printed once. <sub>`wires_that_print_alike_are_printed_once`</sub>
 - Each row records the harness the wire of that side belongs to, and stays empty for a wire in no harness. <sub>`a_row_records_the_harness_of_each_side`</sub>
 - Jumper text is normalized: each pair is written smaller-larger, duplicates are dropped and the pairs come out in ascending order. <sub>`jumpers_are_normalized`</sub>
-- A jumper between terminals that are not next to each other is rejected, and the valid jumpers in the same text are still kept. <sub>`a_jumper_between_non_adjacent_terminals_is_rejected`</sub>
+- A jumper may join terminals that are not next to each other, and a jumper from a terminal to itself is rejected. <sub>`a_jumper_joins_non_adjacent_terminals_but_not_one_terminal`</sub>
 - Jumper text that is not a pair of terminal numbers is reported instead of crashing. <sub>`unreadable_jumper_text_is_reported`</sub>
 - A jumper pointing at a terminal the block does not have is reported as such. <sub>`a_jumper_to_a_terminal_that_does_not_exist_is_reported`</sub>
 - An empty jumper attribute simply means no jumpers. <sub>`no_jumper_text_means_no_jumpers`</sub>
@@ -2036,12 +2037,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - On a multi-level terminal block a jumper between neighbouring poles of the same level ("1a-2a") is accepted just like on a single-level block. <sub>`a_jumper_can_link_neighbouring_poles_of_one_level`</sub>
 - A jumper written without the level letter ("1-2") on a multi-level terminal block is refused, because it does not say which level it is on. <sub>`a_jumper_without_a_level_letter_is_refused_on_a_multilevel_block`</sub>
 - A jumper pointing at a level the multi-level terminal block does not have ("1a-1c" on a 2-level block) is refused as a terminal that does not exist. <sub>`a_jumper_to_a_level_the_block_does_not_have_is_refused`</sub>
-- A diagonal jumper ("1a-2b" — a different pole and a different level at once) is refused, because those two terminals are not next to each other. <sub>`a_diagonal_jumper_across_a_pole_and_a_level_is_refused`</sub>
+- A jumper across a pole and a level at once ("1a-2b") is accepted. <sub>`a_jumper_across_a_pole_and_a_level_is_accepted`</sub>
 - The jumper column of a multi-level chart shows a jumper only on the two rows it actually links, never on the other levels of the same poles. <sub>`a_multilevel_jumper_is_shown_only_on_the_rows_it_links`</sub>
 - The terminal block check reports a jumper written without its level letter on a multi-level block as an error, so the drawing and the report can never disagree about it. <sub>`the_check_reports_a_jumper_without_a_level_letter_as_an_error`</sub>
 - Asking for the chart of something that is not a terminal block gives nothing. <sub>`only_terminal_blocks_have_a_chart`</sub>
 - The terminal block check reports every unwired terminal as information, so spares are visible without being treated as mistakes. <sub>`the_check_reports_unwired_terminals_as_information`</sub>
-- The terminal block check reports a jumper between non-adjacent terminals as an error. <sub>`the_check_reports_an_invalid_jumper_as_an_error`</sub>
+- The terminal block check reports a jumper from a terminal to itself as an error. <sub>`the_check_reports_an_invalid_jumper_as_an_error`</sub>
 - The terminal block check reports a jumper to a terminal that does not exist as an error. <sub>`the_check_reports_a_jumper_to_a_missing_terminal_as_an_error`</sub>
 - A terminal block with every terminal wired and correct jumpers passes the check with nothing to report. <sub>`a_fully_wired_terminal_block_passes_the_check`</sub>
 - The editor lists every terminal block of the project with its sheet, its pole count and its jumpers, sheet by sheet and in reference-designator order. <sub>`the_editor_lists_every_terminal_block_with_its_sheet_poles_and_jumpers`</sub>
@@ -4883,12 +4884,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### terminalJumpers
 
-- keeps jumpers between adjacent terminals and drops non-adjacent ones <sub>`parseJumperSpec`</sub>
+- keeps jumpers between any two terminals and drops a terminal joined to itself <sub>`parseJumperSpec`</sub>
 - keeps every jumper when there are several, in terminal order <sub>`parseJumperSpec`</sub>
 - treats empty or unreadable text as no jumpers <sub>`parseJumperSpec`</sub>
 - accepts level-aware jumpers on a multi-level block <sub>`parseJumperSpec`</sub>
 - drops a jumper written without its level letter on a multi-level block <sub>`parseJumperSpec`</sub>
-- drops a jumper to a level the block does not have and a diagonal one <sub>`parseJumperSpec`</sub>
+- drops a jumper to a level the block does not have and keeps a diagonal one <sub>`parseJumperSpec`</sub>
+- draws no bar between terminals that are not neighbours <sub>`jumper bars`</sub>
 - keeps the same millimetre values as the Rust side <sub>`jumper bar dimensions`</sub>
 - is drawn in the gap between the two marks, on the column's centre line <sub>`jumperBars`</sub>
 - is exactly as long as the gap between the two marks it joins <sub>`jumperBars`</sub>
@@ -4928,7 +4930,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns null for a non-positive count <sub>`insertSpareTerminals (Task 4: 予備端子の挿入, Rust側 insert_spare_terminals の双子)`</sub>
 - returns null when the insertion point names an unknown terminal <sub>`insertSpareTerminals (Task 4: 予備端子の挿入, Rust側 insert_spare_terminals の双子)`</sub>
 - adds one terminal per level on a multi-level block <sub>`insertSpareTerminals (Task 4: 予備端子の挿入, Rust側 insert_spare_terminals の双子)`</sub>
-- keeps adjacency based on the raw pin layout, not on the arithmetic difference between displayed labels <sub>`parseJumperSpec with an overridden display order`</sub>
+- reads jumpers written with renumbered labels <sub>`parseJumperSpec with an overridden display order`</sub>
 
 ### textSize
 
@@ -6526,10 +6528,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### terminals
 
 - normalizes a jumper list to ascending, low-first, duplicate-free pairs <sub>`jumper specification`</sub>
-- drops malformed entries and jumpers between terminals that are not neighbours <sub>`jumper specification`</sub>
+- drops malformed entries and keeps jumpers between distant terminals <sub>`jumper specification`</sub>
 - adds a jumper for adjacent terminals while keeping the existing ones <sub>`jumper specification`</sub>
 - chains jumpers along a run of three or more adjacent terminals <sub>`jumper specification`</sub>
-- refuses to jumper terminals that are not adjacent <sub>`jumper specification`</sub>
+- jumpers distant terminals but not a single one <sub>`jumper specification`</sub>
 - removes only the jumpers that touch the selected terminals <sub>`jumper specification`</sub>
 - lists the same five row orders as the Rust RowOrder enum <sub>`row order (parity with madake-core terminal_chart::RowOrder)`</sub>
 - falls back to number order for an unset or unrecognised attribute <sub>`row order (parity with madake-core terminal_chart::RowOrder)`</sub>
@@ -6545,7 +6547,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts the pole count from the chart rows while the block list is not loaded yet <sub>`terminal strip editor store`</sub>
 - reports no poles while neither the block list nor the chart is loaded <sub>`terminal strip editor store`</sub>
 - cannot generate a jumper while no terminal is selected <sub>`terminal strip editor store`</sub>
-- cannot generate a jumper between terminals that are not adjacent <sub>`terminal strip editor store`</sub>
+- can generate a jumper between distant terminals <sub>`terminal strip editor store`</sub>
 - clears only the jumpers on the selected terminals <sub>`terminal strip editor store`</sub>
 - drops the jumper attribute entirely once no jumper is left <sub>`terminal strip editor store`</sub>
 - reloads the chart after editing a jumper so the grid keeps matching the model <sub>`terminal strip editor store`</sub>
@@ -6614,6 +6616,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - drops the findings of a check that the drawing has moved past <sub>`terminal editor with answers that arrive out of order`</sub>
 - does not show the failure of a check that is no longer wanted <sub>`terminal editor with answers that arrive out of order`</sub>
 - keeps the list of terminal blocks asked for last and nothing after closing <sub>`terminal editor with answers that arrive out of order`</sub>
+- adds a jumper on the strip by terminal key and keeps the kind of the others <sub>`a strip drawn by several symbols`</sub>
+- swaps the sides through the strip command <sub>`a strip drawn by several symbols`</sub>
+- writes accessories on the strip with the key of the following terminal <sub>`a strip drawn by several symbols`</sub>
+- previews renumbering over every terminal of the strip <sub>`a strip drawn by several symbols`</sub>
 
 ### toasts
 
