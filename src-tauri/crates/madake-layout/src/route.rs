@@ -2289,6 +2289,7 @@ mod tests {
                 shield: None,
                 length_m: None,
                 run: vec![p(10.0, 100.0), p(20.0, 100.0)],
+                device: None,
             }),
         );
         let plan = run(&sheet);
@@ -2730,6 +2731,7 @@ mod tests {
                 shield: None,
                 length_m: None,
                 run: vec![],
+                device: None,
             }),
         );
         let plan = run(&sheet);
