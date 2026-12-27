@@ -315,7 +315,8 @@
       "edit": "線番の変更",
       "fix": "線番を確定",
       "unfix": "線番の確定を解除",
-      "auto": "線番の自動採番..."
+      "auto": "線番の自動採番...",
+      "connections": "接続の編集..."
     },
     "stateDialog": {
       "ribbonButton": "線番の状態の変更",
@@ -2124,7 +2125,10 @@
         "shared_by_nets": "1つの線番が2つのネットに分かれています。"
       },
       "conn": {
-        "attribute_conflict": "1つの接続の配線で線色や線径が違います。"
+        "attribute_conflict": "1つの接続の配線で線色や線径が違います。",
+        "data_orphaned": "接続がないデータがあります。",
+        "terminal_many_wires": "1 つの端子に 3 本以上の配線があります。",
+        "terminal_overfilled": "端子に接続できる本数か線径を超えています。"
       },
       "erc": {
         "cable_core_overflow": "ケーブルの芯数を超えて割り当てています。",
@@ -2688,5 +2692,53 @@
     "toastTitle": "新しい形式に変換して開きました。",
     "toastBody": "保存すると、新しい形式で保存します。",
     "log": "「{name}」を新しい形式に変換して開きました ({summary})。"
+  },
+  "connections": {
+    "title": "接続の編集",
+    "close": "閉じる",
+    "net": "ネット:",
+    "wireNumber": "線番 {numbers}",
+    "from": "From",
+    "to": "To",
+    "conductor": "電線、芯",
+    "fromEnd": "From の端末処理",
+    "toEnd": "To の端末処理",
+    "length": "長さ m",
+    "noLength": "なし",
+    "lengthField": "長さ:",
+    "fromEndField": "From の端末処理:",
+    "toEndField": "To の端末処理:",
+    "partNo": "品番:",
+    "strip": "ストリップ長:",
+    "ruleNote": "端末処理の初期値は、線径と端子の種類で決まります。変更すると、この接続だけの値になります。",
+    "invalid": "0 より大きい数値を入力してください。",
+    "empty": "このネットには、接続できる端子が 1 個以下です。",
+    "emptyHint": "配線の端を部品の端子に接続してください。",
+    "apply": "適用",
+    "cancel": "キャンセル",
+    "section": "接続",
+    "treatment": "端末処理",
+    "proposed": "初期値",
+    "edit": "編集...",
+    "cable": "ケーブル",
+    "core": "芯",
+    "kinds": {
+      "none": "なし",
+      "ferrule": "棒端子",
+      "twin_ferrule": "棒端子 (2線用)",
+      "ring": "丸形端子",
+      "fork": "Y形端子",
+      "pin": "ピン端子",
+      "other": "その他"
+    },
+    "orphan": {
+      "title": "接続がなくなったデータの削除",
+      "question": "接続がなくなったデータ {count} 件を削除しますか？",
+      "data": "データ",
+      "length": "長さ {length} m",
+      "separator": "、",
+      "note": "配線を削除した接続の、長さと端末処理だけを削除します。図面は変わりません。",
+      "delete": "削除"
+    }
   }
 }

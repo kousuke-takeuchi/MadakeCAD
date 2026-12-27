@@ -315,7 +315,8 @@
       "edit": "Leitungsnummer ändern",
       "fix": "Leitungsnummer festschreiben",
       "unfix": "Festschreibung aufheben",
-      "auto": "Automatische Nummerierung..."
+      "auto": "Automatische Nummerierung...",
+      "connections": "Verbindungen bearbeiten..."
     },
     "stateDialog": {
       "ribbonButton": "Nummernstatus",
@@ -2124,7 +2125,10 @@
         "shared_by_nets": "Eine Leitungsnummer liegt auf zwei getrennten Netzen."
       },
       "conn": {
-        "attribute_conflict": "Die Leitungen einer Verbindung unterscheiden sich in Farbe oder Querschnitt."
+        "attribute_conflict": "Die Leitungen einer Verbindung unterscheiden sich in Farbe oder Querschnitt.",
+        "data_orphaned": "Es gibt Daten ohne Verbindung.",
+        "terminal_many_wires": "An einer Klemme liegen drei oder mehr Leitungen.",
+        "terminal_overfilled": "Eine Klemme überschreitet die zulässige Anzahl oder den Querschnitt."
       },
       "erc": {
         "cable_core_overflow": "Mehr Adern belegt, als das Kabel hat.",
@@ -2688,5 +2692,53 @@
     "toastTitle": "Die Datei wurde in das neue Format umgewandelt.",
     "toastBody": "Beim Speichern wird das neue Format verwendet.",
     "log": "„{name}“ wurde in das neue Format umgewandelt und geöffnet ({summary})."
+  },
+  "connections": {
+    "title": "Verbindungen bearbeiten",
+    "close": "Schließen",
+    "net": "Netz:",
+    "wireNumber": "Leitungsnummer {numbers}",
+    "from": "Von",
+    "to": "Nach",
+    "conductor": "Leitung oder Ader",
+    "fromEnd": "Ende Von",
+    "toEnd": "Ende Nach",
+    "length": "Länge m",
+    "noLength": "Keine",
+    "lengthField": "Länge:",
+    "fromEndField": "Ende Von:",
+    "toEndField": "Ende Nach:",
+    "partNo": "Artikelnummer:",
+    "strip": "Abisolierlänge:",
+    "ruleNote": "Die Vorgabe der Endenbehandlung folgt dem Querschnitt und der Klemmenart. Eine Änderung gilt nur für diese Verbindung.",
+    "invalid": "Geben Sie eine Zahl größer als 0 ein.",
+    "empty": "Dieses Netz hat höchstens eine anschließbare Klemme.",
+    "emptyHint": "Verbinden Sie die Leitungsenden mit Klemmen von Bauteilen.",
+    "apply": "Übernehmen",
+    "cancel": "Abbrechen",
+    "section": "Verbindung",
+    "treatment": "Ende",
+    "proposed": "Vorgabe",
+    "edit": "Bearbeiten...",
+    "cable": "Kabel",
+    "core": "Ader",
+    "kinds": {
+      "none": "Keine",
+      "ferrule": "Aderendhülse",
+      "twin_ferrule": "Zwillings-Aderendhülse",
+      "ring": "Ringkabelschuh",
+      "fork": "Gabelkabelschuh",
+      "pin": "Stiftkabelschuh",
+      "other": "Sonstige"
+    },
+    "orphan": {
+      "title": "Daten ohne Verbindung löschen",
+      "question": "{count} Datensätze ohne Verbindung löschen?",
+      "data": "Daten",
+      "length": "Länge {length} m",
+      "separator": ", ",
+      "note": "Nur die Längen und Endenbehandlungen entfernter Verbindungen werden gelöscht. Die Zeichnung ändert sich nicht.",
+      "delete": "Löschen"
+    }
   }
 }

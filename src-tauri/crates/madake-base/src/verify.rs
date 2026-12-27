@@ -113,6 +113,9 @@ const SHEET_CHECKS: &[&str] = &[
 /// プロジェクト全体の検証で追加する図面の検査の種類 (指摘コード)。
 const PROJECT_CHECKS: &[&str] = &[
     "conn.attribute_conflict",
+    "conn.data_orphaned",
+    "conn.terminal_many_wires",
+    "conn.terminal_overfilled",
     "erc.coil_without_contact",
     "erc.contact_overflow",
     "erc.invalid_contact_config",

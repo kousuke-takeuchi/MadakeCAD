@@ -12,7 +12,7 @@ const { t } = useI18n();
   <div class="backdrop" @click="emit('close')" @contextmenu.prevent="emit('close')" />
   <div class="menu" :style="{ left: x + 'px', top: y + 'px' }">
     <template v-for="item in items" :key="item.kind">
-      <div v-if="item.kind === 'auto'" class="sep" />
+      <div v-if="item.kind === 'auto' || item.kind === 'connections'" class="sep" />
       <button class="item" :disabled="item.disabled" @click="emit('pick', item)">
         <span>{{ t(`wireNumbers.menu.${item.kind}`) }}</span>
         <span v-if="item.kind === 'edit'" class="key">F2</span>

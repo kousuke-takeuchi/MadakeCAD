@@ -315,7 +315,8 @@
       "edit": "Cambiar número de hilo",
       "fix": "Emitir número de hilo",
       "unfix": "Anular emisión del número",
-      "auto": "Numeración automática..."
+      "auto": "Numeración automática...",
+      "connections": "Editar conexiones..."
     },
     "stateDialog": {
       "ribbonButton": "Estado de números",
@@ -2124,7 +2125,10 @@
         "shared_by_nets": "Un número de cable está en dos redes separadas."
       },
       "conn": {
-        "attribute_conflict": "Los cables de una misma conexión difieren en color o sección."
+        "attribute_conflict": "Los cables de una misma conexión difieren en color o sección.",
+        "data_orphaned": "Hay datos sin conexión.",
+        "terminal_many_wires": "Un borne tiene tres o más cables.",
+        "terminal_overfilled": "Un borne supera el número o la sección de cables que admite."
       },
       "erc": {
         "cable_core_overflow": "Se asignan más conductores de los que tiene el cable.",
@@ -2688,5 +2692,53 @@
     "toastTitle": "El archivo se ha convertido al nuevo formato.",
     "toastBody": "Al guardar se escribe en el nuevo formato.",
     "log": "«{name}» se ha convertido al nuevo formato y se ha abierto ({summary})."
+  },
+  "connections": {
+    "title": "Editar conexiones",
+    "close": "Cerrar",
+    "net": "Red:",
+    "wireNumber": "número de cable {numbers}",
+    "from": "Desde",
+    "to": "Hasta",
+    "conductor": "Cable o conductor",
+    "fromEnd": "Terminación Desde",
+    "toEnd": "Terminación Hasta",
+    "length": "Longitud m",
+    "noLength": "Ninguna",
+    "lengthField": "Longitud:",
+    "fromEndField": "Terminación Desde:",
+    "toEndField": "Terminación Hasta:",
+    "partNo": "Referencia:",
+    "strip": "Longitud de pelado:",
+    "ruleNote": "La terminación inicial depende de la sección y del tipo de borne. Un cambio se aplica solo a esta conexión.",
+    "invalid": "Introduzca un número mayor que 0.",
+    "empty": "Esta red tiene como máximo un borne conectable.",
+    "emptyHint": "Conecte los extremos de los cables a bornes de componentes.",
+    "apply": "Aplicar",
+    "cancel": "Cancelar",
+    "section": "Conexión",
+    "treatment": "Terminación",
+    "proposed": "por defecto",
+    "edit": "Editar...",
+    "cable": "Manguera",
+    "core": "Conductor",
+    "kinds": {
+      "none": "Ninguna",
+      "ferrule": "Puntera",
+      "twin_ferrule": "Puntera doble",
+      "ring": "Terminal redondo",
+      "fork": "Terminal de horquilla",
+      "pin": "Terminal de pin",
+      "other": "Otro"
+    },
+    "orphan": {
+      "title": "Eliminar datos sin conexión",
+      "question": "¿Eliminar {count} registros sin conexión?",
+      "data": "Datos",
+      "length": "Longitud {length} m",
+      "separator": ", ",
+      "note": "Solo se eliminan las longitudes y terminaciones de las conexiones quitadas. El plano no cambia.",
+      "delete": "Eliminar"
+    }
   }
 }

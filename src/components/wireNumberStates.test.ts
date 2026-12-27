@@ -67,6 +67,12 @@ describe("numbersToChange", () => {
 describe("wireMenuItems", () => {
   const items = (wires: Wire[]) => Object.fromEntries(wireMenuItems(project, wires).map((i) => [i.kind, i]));
 
+  // ja: 「接続の編集」は配線を1本だけ選んでいるときに使える
+  it("offers to edit the connections for one selected wire only", () => {
+    expect(items([wire("a", "n1")]).connections.disabled).toBe(false);
+    expect(items([wire("a", "n1"), wire("c", "n2")]).connections.disabled).toBe(true);
+  });
+
   // ja: 確定していない線番には「線番を確定」が使え、「線番の確定を解除」は使えない
   it("offers to issue a number that is not issued, not to release it", () => {
     const menu = items([wire("a", "n1")]);

@@ -19,6 +19,7 @@ import SurferPopup from "./SurferPopup.vue";
 import WireContextMenu from "./WireContextMenu.vue";
 import { wireMenuItems, type WireMenuItem } from "./wireNumberStates";
 import { useWireNumbersStore } from "../stores/wireNumbers";
+import { useConnectionsStore } from "../stores/connections";
 import SimContextMenu from "./SimContextMenu.vue";
 import { simMenuItems, type SimMenuItem } from "../canvas/simMenu";
 import { useSurferStore } from "../stores/surfer";
@@ -93,7 +94,8 @@ async function onWireMenuPick(item: WireMenuItem) {
   wireMenu.value = null;
   const sheet = store.activeSheet;
   if (!sheet) return;
-  if (item.kind === "edit") numbering.focusRequest++;
+  if (item.kind === "connections") void useConnectionsStore().open(sheet.id, selectedWires()[0].id);
+  else if (item.kind === "edit") numbering.focusRequest++;
   else if (item.kind === "auto") numbering.openFor(sheet, selectedWires().map((w) => w.id));
   else {
     const state = item.kind === "fix" ? "issued" : "manual";

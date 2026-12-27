@@ -315,7 +315,8 @@
       "edit": "Modifier le numéro de fil",
       "fix": "Figer le numéro de fil",
       "unfix": "Libérer le numéro figé",
-      "auto": "Numérotation automatique..."
+      "auto": "Numérotation automatique...",
+      "connections": "Modifier les liaisons..."
     },
     "stateDialog": {
       "ribbonButton": "État des numéros",
@@ -2124,7 +2125,10 @@
         "shared_by_nets": "Un numéro de fil se trouve sur deux équipotentiels séparés."
       },
       "conn": {
-        "attribute_conflict": "Les fils d'une même liaison diffèrent en couleur ou en section."
+        "attribute_conflict": "Les fils d'une même liaison diffèrent en couleur ou en section.",
+        "data_orphaned": "Des données n'ont pas de liaison.",
+        "terminal_many_wires": "Une borne a trois fils ou plus.",
+        "terminal_overfilled": "Une borne dépasse le nombre ou la section de fils admis."
       },
       "erc": {
         "cable_core_overflow": "Plus de conducteurs affectés que le câble n'en a.",
@@ -2688,5 +2692,53 @@
     "toastTitle": "Le fichier a été converti au nouveau format.",
     "toastBody": "L'enregistrement utilise le nouveau format.",
     "log": "« {name} » a été converti au nouveau format et ouvert ({summary})."
+  },
+  "connections": {
+    "title": "Modifier les liaisons",
+    "close": "Fermer",
+    "net": "Équipotentielle :",
+    "wireNumber": "numéro de fil {numbers}",
+    "from": "De",
+    "to": "Vers",
+    "conductor": "Fil ou conducteur",
+    "fromEnd": "Extrémité De",
+    "toEnd": "Extrémité Vers",
+    "length": "Longueur m",
+    "noLength": "Aucune",
+    "lengthField": "Longueur :",
+    "fromEndField": "Extrémité De :",
+    "toEndField": "Extrémité Vers :",
+    "partNo": "Référence :",
+    "strip": "Longueur de dénudage :",
+    "ruleNote": "La valeur initiale dépend de la section et du type de borne. Une modification ne s'applique qu'à cette liaison.",
+    "invalid": "Saisissez un nombre supérieur à 0.",
+    "empty": "Cette équipotentielle a au plus une borne à relier.",
+    "emptyHint": "Reliez les extrémités des fils aux bornes des composants.",
+    "apply": "Appliquer",
+    "cancel": "Annuler",
+    "section": "Liaison",
+    "treatment": "Extrémité",
+    "proposed": "par défaut",
+    "edit": "Modifier...",
+    "cable": "Câble",
+    "core": "Conducteur",
+    "kinds": {
+      "none": "Aucune",
+      "ferrule": "Embout",
+      "twin_ferrule": "Embout double",
+      "ring": "Cosse ronde",
+      "fork": "Cosse à fourche",
+      "pin": "Cosse à broche",
+      "other": "Autre"
+    },
+    "orphan": {
+      "title": "Supprimer les données sans liaison",
+      "question": "Supprimer {count} enregistrements sans liaison ?",
+      "data": "Données",
+      "length": "Longueur {length} m",
+      "separator": ", ",
+      "note": "Seules les longueurs et extrémités des liaisons retirées sont supprimées. Le dessin ne change pas.",
+      "delete": "Supprimer"
+    }
   }
 }

@@ -207,11 +207,11 @@ describe("document store", () => {
     store.applyPatch({
       revision: 1,
       ops: [
-        { op: "connection_data_replaced", entries: [{ key, length_m: 1 }] },
+        { op: "connection_data_replaced", entries: [{ key, data: { length_m: 1 } }] },
         { op: "termination_rules_replaced", rules: [rule] },
       ],
     });
-    expect(store.project?.connection_data).toEqual([{ key, length_m: 1 }]);
+    expect(store.project?.connection_data).toEqual([{ key, data: { length_m: 1 } }]);
     expect(store.project?.termination_rules).toEqual([rule]);
     store.applyPatch({
       revision: 2,

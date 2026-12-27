@@ -315,7 +315,8 @@
       "edit": "Change wire number",
       "fix": "Issue wire number",
       "unfix": "Release issued number",
-      "auto": "Automatic wire numbering..."
+      "auto": "Automatic wire numbering...",
+      "connections": "Edit connections..."
     },
     "stateDialog": {
       "ribbonButton": "Number states",
@@ -2124,7 +2125,10 @@
         "shared_by_nets": "One wire number is on two separate nets."
       },
       "conn": {
-        "attribute_conflict": "The wires of one connection differ in color or size."
+        "attribute_conflict": "The wires of one connection differ in color or size.",
+        "data_orphaned": "Some data has no connection.",
+        "terminal_many_wires": "A terminal has three or more wires.",
+        "terminal_overfilled": "A terminal exceeds the number or size of wires it takes."
       },
       "erc": {
         "cable_core_overflow": "More cores are assigned than the cable has.",
@@ -2688,5 +2692,53 @@
     "toastTitle": "The file was converted to the new format.",
     "toastBody": "Saving writes it in the new format.",
     "log": "Converted \"{name}\" to the new format and opened it ({summary})."
+  },
+  "connections": {
+    "title": "Edit connections",
+    "close": "Close",
+    "net": "Net:",
+    "wireNumber": "wire number {numbers}",
+    "from": "From",
+    "to": "To",
+    "conductor": "Wire or core",
+    "fromEnd": "From end",
+    "toEnd": "To end",
+    "length": "Length m",
+    "noLength": "None",
+    "lengthField": "Length:",
+    "fromEndField": "From end:",
+    "toEndField": "To end:",
+    "partNo": "Part number:",
+    "strip": "Strip length:",
+    "ruleNote": "The initial end treatment follows the wire size and the terminal type. A change applies to this connection only.",
+    "invalid": "Enter a number greater than 0.",
+    "empty": "This net has one terminal or none to connect.",
+    "emptyHint": "Connect the wire ends to terminals of parts.",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "section": "Connection",
+    "treatment": "End",
+    "proposed": "default",
+    "edit": "Edit...",
+    "cable": "Cable",
+    "core": "Core",
+    "kinds": {
+      "none": "None",
+      "ferrule": "Ferrule",
+      "twin_ferrule": "Twin ferrule",
+      "ring": "Ring terminal",
+      "fork": "Fork terminal",
+      "pin": "Pin terminal",
+      "other": "Other"
+    },
+    "orphan": {
+      "title": "Delete data without a connection",
+      "question": "Delete {count} records without a connection?",
+      "data": "Data",
+      "length": "Length {length} m",
+      "separator": ", ",
+      "note": "Only the lengths and end treatments of removed connections are deleted. The drawing does not change.",
+      "delete": "Delete"
+    }
   }
 }

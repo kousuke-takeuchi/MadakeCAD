@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConnectionsStore } from "../stores/connections";
 import { useDeviceReferenceStore } from "../stores/deviceReference";
 // 検証結果パネル (デザイン: design/opendesign/screens/06-results.html)。
 // 見出し: 区分の件数 (押すと絞り込み)、シートの絞り込み、再検証。状態の帯の下に「区分・シートと位置・内容」の一覧。
@@ -82,6 +83,8 @@ function pick(r: FindingRow) {
     return;
   }
   controller.reveal(r.diagnostic.entity_ids);
+  // 接続がなくなったデータは、行から削除の確認を開く (画面35)
+  if (r.diagnostic.code === "conn.data_orphaned") void useConnectionsStore().openOrphans();
 }
 </script>
 
