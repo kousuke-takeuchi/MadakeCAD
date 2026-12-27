@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6229 specification clauses** across 6 areas.
+**6230 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5980,6 +5980,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - collapsing a device hides its functions and expanding brings them back <sub>`折りたたみと選択`</sub>
 - a picked row stays selected <sub>`折りたたみと選択`</sub>
 - deletes a device on two sheets in one undo step <sub>`デバイスの削除`</sub>
+- does not move the selection to the next row when a contact leaves the device <sub>`デバイスの削除`</sub>
 - keeps the selected row when deleting the device fails <sub>`デバイスの削除`</sub>
 - a terminal block whose one symbol carries several functions is deleted only once <sub>`デバイスの削除`</sub>
 - deleting the selected device clears the selection and reloads the tree <sub>`デバイスの削除`</sub>

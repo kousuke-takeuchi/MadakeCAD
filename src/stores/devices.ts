@@ -13,7 +13,7 @@ interface DevicesState {
   devices: DeviceNode[];
   /** 折りたたんでいるデバイスの参照記号。 */
   collapsed: Set<string>;
-  /** 選択中の行のキー (`参照記号` または `参照記号#機能の番号`)。 */
+  /** 選択中の行のキー (`参照記号` または `参照記号#シンボルと端子`)。 */
   selectedKey: string | null;
   loading: boolean;
   /** 最後に読み込んだときのドキュメントrevision (図面が変わったら読み直す)。 */
@@ -27,7 +27,9 @@ interface DevicesState {
 /** ツリーの行のキー (選択状態の保持に使う)。 */
 export function rowKey(row: DeviceRow): string {
   if (row.type === "device") return row.reference;
-  return row.type === "unplaced" ? `${row.reference}#u${row.index}` : `${row.reference}#${row.index}`;
+  if (row.type === "unplaced") return `${row.reference}#u${row.index}`;
+  // 行の順番は編集で変わるので、描いているシンボルで見分ける (1つのブロックが複数の機能を持つこともある)
+  return `${row.reference}#${row.fn.entity_id}/${row.fn.terminals}`;
 }
 
 export const useDevicesStore = defineStore("devices", {

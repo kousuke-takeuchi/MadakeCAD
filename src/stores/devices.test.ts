@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { ipc, type DeviceFunction, type DeviceNode } from "../ipc";
-import { useDevicesStore } from "./devices";
+import { rowKey, useDevicesStore } from "./devices";
 import { useDocumentStore } from "./document";
 
 function fn(over: Partial<DeviceFunction> = {}): DeviceFunction {
@@ -119,6 +119,18 @@ describe("デバイスの削除", () => {
       { type: "delete_entities", sheet_id: "sheet-1", ids: ["e1"] },
       { type: "delete_entities", sheet_id: "sheet-2", ids: ["e2"] },
     ]);
+  });
+
+  // ja: 上の接点が別のデバイスへ移っても、選択は次の行へずれない
+  it("does not move the selection to the next row when a contact leaves the device", async () => {
+    const devices = useDevicesStore();
+    const before = relay();
+    const load = vi.spyOn(ipc, "getDeviceTree").mockResolvedValue([before]);
+    await devices.load();
+    devices.select(rowKey(devices.rows[1]));
+    load.mockResolvedValue([{ ...before, functions: before.functions.slice(1) }]);
+    await devices.load(true);
+    expect(devices.rows.map(rowKey)).not.toContain(devices.selectedKey);
   });
 
   // ja: デバイスの削除に失敗したときは、選択中の行をそのまま残す
