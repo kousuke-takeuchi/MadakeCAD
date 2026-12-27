@@ -1828,6 +1828,8 @@ export type ReportKind =
   | "panel-placement"
   | "cable-list"
   | "panel-wiring"
+  | "load-table"
+  | "protection-table"
   | "harness"
   | "mark-tubes"
   | "wire-cut";

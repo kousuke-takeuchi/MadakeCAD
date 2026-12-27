@@ -875,6 +875,8 @@
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
       "panel-wiring": "Panel wiring diagram",
+      "load-table": "Tabla de cargas y caídas de tensión",
+      "protection-table": "Tabla de dispositivos de protección",
       "harness": "Tabla de mazos de cables",
       "mark-tubes": "Datos de tubos marcadores",
       "wire-cut": "Lista de corte de cables"
@@ -2181,7 +2183,7 @@
       "elec": {
         "approximate_mode": "Las corrientes y tensiones son aproximadas.",
         "coil_voltage": "Una bobina recibe menos que su tensión de activación.",
-        "fuse_rating": "La corriente supera el calibre del fusible.",
+        "fuse_rating": "La corriente supera el calibre de un dispositivo de protección.",
         "no_current_attr": "Un componente no tiene valor de corriente.",
         "unreachable_load": "Una carga no está conectada a la alimentación.",
         "voltage_drop": "La caída de tensión supera el límite.",
@@ -2198,7 +2200,11 @@
         "device_excluded": "Algunos dispositivos quedan fuera del cálculo.",
         "exclusive_contacts": "Cerrar todos los contactos a la vez cortocircuitaría la alimentación.",
         "contact_rating": "Una corriente supera la corriente asignada de un contacto.",
-        "transformer_rating": "Una carga supera la potencia asignada de un transformador."
+        "transformer_rating": "Una carga supera la potencia asignada de un transformador.",
+        "breaking_capacity": "El poder de corte es insuficiente.",
+        "pe_missing": "Falta la tierra de protección.",
+        "protection_exceeds_wire": "El calibre de un dispositivo de protección supera la corriente admisible de un cable.",
+        "voltage_class_mixed": "Se mezclan corriente alterna y continua."
       },
       "panel": {
         "off_rail": "Un componente no está montado en carril DIN.",

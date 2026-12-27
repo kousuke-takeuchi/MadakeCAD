@@ -1242,7 +1242,7 @@ pub struct ImportDxfParams {
 pub struct ExportPdfBookParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring` / `harness` / `mark-tubes` / `wire-cut`。省略時は製造用 (harness / mark-tubes / wire-cut) を除く全部 (この順)、空の配列は帳票なし。
+    /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring` / `load-table` / `protection-table` / `harness` / `mark-tubes` / `wire-cut`。省略時は load-table / protection-table / harness / mark-tubes / wire-cut を除く9種 (この順)、空の配列は帳票なし。
     #[serde(default)]
     pub include_reports: Option<Vec<madake_core::report_sheet::ReportKind>>,
     /// 表紙を付けるか。省略時は付ける。
@@ -1266,7 +1266,7 @@ pub struct TerminalRefParams {
 pub struct ExportReportParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `plc-assignments` / `harness` / `mark-tubes` / `wire-cut`。
+    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `load-table` / `protection-table` / `plc-assignments` / `harness` / `mark-tubes` / `wire-cut`。
     pub kind: madake_core::report_sheet::ReportKind,
     /// 出力形式。`csv`(表計算用) / `pdf`(図枠+表題欄付きのA4横ページ)。
     pub format: madake_core::report_sheet::ReportFormat,
@@ -2456,7 +2456,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / cable-list(ケーブル一覧) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / panel-wiring(盤内配線図) / harness(ハーネス表) / mark-tubes(マークチューブデータ) / wire-cut(電線切断リスト) を並べた順に帳票ページが付く。include_reportsを省くと製造用の3種を除く9種がこの順で付き(アプリの「PDF一括出力」の初期状態と同じ)、空の配列なら帳票は付かない。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
+        description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / cable-list(ケーブル一覧) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / panel-wiring(盤内配線図) / load-table(負荷・電圧降下一覧) / protection-table(保護機器一覧) / harness(ハーネス表) / mark-tubes(マークチューブデータ) / wire-cut(電線切断リスト) を並べた順に帳票ページが付く。include_reportsを省くとload-table以降の5種を除く9種がこの順で付き(アプリの「PDF一括出力」の初期状態と同じ)、空の配列なら帳票は付かない。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
     )]
     async fn export_pdf_book(
         &self,
@@ -2600,8 +2600,8 @@ impl ServerHandler for MadakeMcp {
             "MadakeCAD - 産業用電気図面CAD。開いているプロジェクトの図面(シンボル配置・配線)を \
              読み取り・編集できる。座標系は用紙mm単位・左上原点。編集はundo/redo履歴に乗り、\
              UIへリアルタイム反映される。帳票はFrom-To電線リスト・端子台チャート・端子接続図・\
-             部品表・クロスリファレンス表・PLC I/Oレポート・盤内部品配置表・ケーブル一覧・盤内配線図の\
-             9種で、export_report(CSV/図枠付きPDF)または\
+             部品表・クロスリファレンス表・PLC I/Oレポート・盤内部品配置表・ケーブル一覧・盤内配線図・負荷・電圧降下一覧・保護機器一覧・\
+             ハーネス表・マークチューブデータ・電線切断リストの14種で、export_report(CSV/図枠付きPDF)または\
              export_pdf_book(表紙+回路図全シート+帳票を1PDFへ)で出力する。"
                 .into(),
         );

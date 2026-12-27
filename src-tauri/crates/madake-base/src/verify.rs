@@ -150,11 +150,15 @@ const PANEL_CHECKS: &[&str] = &[
 
 /// 電気の検査の種類 (指摘コード)。
 const ELECTRICAL_CHECKS: &[&str] = &[
+    "elec.breaking_capacity",
     "elec.coil_voltage",
     "elec.fuse_rating",
     "elec.load_not_energized",
+    "elec.pe_missing",
+    "elec.protection_exceeds_wire",
     "elec.unreachable_load",
     "elec.unreadable_value",
+    "elec.voltage_class_mixed",
     "elec.voltage_drop",
     "elec.wire_ampacity",
 ];
@@ -172,7 +176,9 @@ pub(crate) fn sheet_report_in(project: &crate::model::Project, sheet: &Sheet) ->
 
 /// ngspiceの実行ファイルを指定して検証する (None は未検出)。
 fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>) -> VerifyReport {
-    report_linked(sheet, symbols, &CrossCores::default(), exe)
+    let mut report = report_linked(sheet, symbols, &CrossCores::default(), exe);
+    crate::protection::apply_to_sheet(sheet, &mut report);
+    report
 }
 
 fn report_linked(sheet: &Sheet, symbols: &[SymbolDef], cross: &CrossCores, exe: Option<&std::path::Path>) -> VerifyReport {
@@ -667,6 +673,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     let mut report =
         VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions, checks, partial: electrical.partial };
     crate::ac_calc::apply_to_report(project, &mut report, None);
+    crate::protection::apply_to_report(project, &mut report, None);
     report
 }
 
@@ -1571,7 +1578,120 @@ fn voltage_drop_finding(
 
 /// 回路計算で、負荷に電流が流れたとみなす割合 (属性 current_a に対する比)。
 /// 開いた経路でも漏れ抵抗や、電流が未入力の負荷 (1 MΩ) を通ってわずかに流れるため、0 とは比べない。
-const ENERGIZED_RATIO: f64 = 0.01;
+pub(crate) const ENERGIZED_RATIO: f64 = 0.01;
+
+/// 負荷の両端が、同じ電源の + 側と − 側につながる組 (電源、負荷の + 側と − 側の節点、電源の電圧)。
+fn load_supply<'a>(
+    sim: &'a SimResult,
+    t: &'a crate::spice::LoadTerminals,
+    same: &dyn Fn(&str, &str) -> bool,
+) -> Option<(&'a crate::spice::SupplyTerminals, &'a String, &'a String, f64)> {
+    sim.deck
+        .supplies
+        .iter()
+        .filter_map(|supply| {
+            [(&t.plus, &t.minus), (&t.minus, &t.plus)]
+                .into_iter()
+                .find(|(p, m)| same(p, &supply.plus) && same(m, &supply.minus))
+                .map(|(p, m)| (supply, p, m, sim.volt(&supply.plus) - sim.volt(&supply.minus)))
+        })
+        .max_by(|a, b| a.3.total_cmp(&b.3))
+}
+
+/// 一覧に出す、直流の負荷1つの計算値。接点の状態ごとの計算のうち、電圧降下の一番大きいもの。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DcLoad {
+    pub amps: f64,
+    /// 電源の電圧と、負荷の両端の電圧。電源までたどれない負荷は None。
+    pub supply_volts: Option<f64>,
+    pub volts: Option<f64>,
+    /// 給電する回路に、長さが未入力で電流の流れる電線がある。
+    pub unmeasured: bool,
+}
+
+impl DcLoad {
+    pub(crate) fn drop_percent(&self) -> Option<f64> {
+        self.supply_volts.zip(self.volts).filter(|(s, _)| *s > 1e-9).map(|(s, v)| (s - v) / s * 100.0)
+    }
+}
+
+/// プロジェクトの直流の負荷の計算値。検証と同じく、回路図シートを1枚にまとめ、接点を閉じた状態で計算する。
+pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -> Result<BTreeMap<EntityId, DcLoad>, String> {
+    let project = &*crate::connection_data::with_connection_lengths(project);
+    let resolved: Vec<std::borrow::Cow<Sheet>> = project
+        .real_sheets()
+        .filter(|s| !s.is_panel())
+        .map(|s| crate::electrical::resolved_sheet(project, s))
+        .collect();
+    let mut out: BTreeMap<EntityId, DcLoad> = BTreeMap::new();
+    let Some(first) = resolved.first() else { return Ok(out) };
+    let parts: Vec<(&Sheet, Vec<SymbolDef>)> = resolved.iter().map(|s| (&**s, crate::symbol::sheet_symbol_defs(s))).collect();
+    let (mut sheet, symbols, _) = crate::project_sim::merged_sheet(parts.iter().map(|(s, d)| (*s, d.as_slice())));
+    sheet.electrical = first.electrical.clone();
+    let ac: BTreeSet<EntityId> = crate::rating::rating_issues(&sheet, &symbols, &DeckOptions::default())
+        .into_iter()
+        .filter(|i| i.error == crate::rating::RatingError::Alternating)
+        .map(|i| i.entity_id)
+        .collect();
+    let without_ac = DeckOptions { left_out: ac.clone(), ..Default::default() };
+    let left_out: BTreeSet<EntityId> =
+        ac.into_iter().chain(crate::spice::unreadable_supplies(&sheet, &symbols, &without_ac).iter().map(|d| d.0)).collect();
+    let mut sides = vec![ContactPosition::Rest];
+    if has_switching_contact(&sheet, &symbols) {
+        sides.push(ContactPosition::Operated);
+    }
+    for changeover in sides {
+        for open in &plan_contacts(&sheet, &symbols, changeover, &left_out).open_sets {
+            let solve = simulate(all_closed_deck(&sheet, &symbols, changeover, open, &left_out), Some(exe));
+            // 計算できない接点の状態があれば、ほかの状態の値だけで「適合」としない
+            if let SolveStatus::Failed { reason, .. } = &solve.status {
+                return Err(reason.clone());
+            }
+            let Some(sim) = &solve.result else { continue };
+            let component = sim.deck.conductor_groups();
+            let same = |a: &str, b: &str| a == b || component.get(a).is_some_and(|c| component.get(b) == Some(c));
+            let unmeasured: BTreeSet<usize> = sim
+                .deck
+                .wire_elements
+                .iter()
+                .chain(&sim.deck.cable_elements)
+                .filter(|el| {
+                    let length = match sheet.entities.get(&el.entity_id) {
+                        Some(Entity::Wire(w)) => w.length_m,
+                        Some(Entity::Cable(c)) => c.length_m,
+                        _ => return false,
+                    };
+                    length.is_none_or(|l| l <= 0.0) && sim.amps(el) > 1e-6
+                })
+                .filter_map(|el| component.get(el.node_a.as_str()).copied())
+                .collect();
+            for t in &sim.deck.load_terminals {
+                let amps = sim
+                    .deck
+                    .component_elements
+                    .iter()
+                    .filter(|el| el.entity_id == t.entity_id && el.kind == crate::spice::ElementKind::Load)
+                    .map(|el| sim.amps(el))
+                    .fold(0.0f64, f64::max);
+                let mut read = DcLoad { amps, ..Default::default() };
+                if let Some((supply, plus, minus, volts)) = load_supply(sim, t, &same) {
+                    read.supply_volts = Some(volts);
+                    read.volts = Some(sim.volt(plus) - sim.volt(minus));
+                    read.unmeasured = [&supply.plus, &supply.minus]
+                        .iter()
+                        .any(|n| component.get(n.as_str()).is_some_and(|c| unmeasured.contains(c)));
+                }
+                let kept = out.entry(t.entity_id).or_insert_with(|| read.clone());
+                // 電流の流れる状態を残し、その中で降下の一番大きいものを残す
+                let rank = |r: &DcLoad| (r.amps > 1e-6, r.drop_percent().unwrap_or(f64::MIN));
+                if rank(&read).partial_cmp(&rank(kept)) == Some(std::cmp::Ordering::Greater) {
+                    *kept = read;
+                }
+            }
+        }
+    }
+    Ok(out)
+}
 
 /// 回路計算の解から、電源から負荷まで (往復) の電圧降下を負荷ごとに判定する。
 fn solved_voltage_drops(
@@ -1620,18 +1740,7 @@ fn solved_voltage_drops(
         }
         let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
         // 負荷の両端が、同じ電源の + 側と − 側につながる組を探す (直列の負荷や直列の電源では見つからない)
-        let supply = sim
-            .deck
-            .supplies
-            .iter()
-            .filter_map(|supply| {
-                [(&t.plus, &t.minus), (&t.minus, &t.plus)]
-                    .into_iter()
-                    .find(|(p, m)| same(p, &supply.plus) && same(m, &supply.minus))
-                    .map(|(p, m)| (supply, p, m, sim.volt(&supply.plus) - sim.volt(&supply.minus)))
-            })
-            .max_by(|a, b| a.3.total_cmp(&b.3));
-        let Some((supply, plus, minus, volts)) = supply else {
+        let Some((supply, plus, minus, volts)) = load_supply(sim, t, &same) else {
             if amps >= rated * ENERGIZED_RATIO {
                 found.push(no_supply_finding(sheet.id, label, s.id));
             }
@@ -1790,6 +1899,8 @@ fn electrical(
         let converter = def.sim.as_ref().is_some_and(|sim| sim.role == SimRole::Converter);
         let message = if is_fuse(&def) && opts.fuse_rating_missing(s) {
             crate::rating::no_fuse_rating_message(label)
+        } else if !is_fuse(&def) && crate::protection::is_guard(&def) && opts.fuse_rating(s).is_none() {
+            format!("{label}: 定格電流が未入力か読み取れないため、保護機器の定格は判定していません。「電気特性」の「定格電流」を入力してください")
         } else if converter && unreadable_supplies.contains(&s.id) {
             format!("{label}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています")
         } else {
@@ -2072,19 +2183,22 @@ fn electrical(
             let Entity::Symbol(s) = e else { continue };
             let Some(def) = defs.get(s) else { continue };
             // 定格は属性 rating_a、無ければ値の文字
-            if !is_fuse(&def) {
+            // 交流の電源につながる機器は、交流の計算が調べる
+            let guard = crate::protection::is_guard(&def) && !nets_of(s, &def).iter().any(|&ni| on_ac[ni]);
+            if !(is_fuse(&def) || guard) {
                 continue;
             }
             let rating = opts.fuse_rating(s);
             let Some(rating) = rating else { continue };
+            let (fallback, what) = if is_fuse(&def) { ("fuse", "ヒューズ") } else { ("breaker", "保護機器の") };
             let amps = comp_amps.get(&s.id).copied().unwrap_or(0.0);
-            let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
+            let label = if s.reference.is_empty() { fallback } else { s.reference.as_str() };
             if amps > rating + 1e-9 {
                 found.push(rated(
                     Severity::Warning,
                     "elec.fuse_rating",
                     format!(
-                        "{label}: 電流 {amps:.2}A がヒューズ定格 {rating}A を超えています (シミュレーション値)"
+                        "{label}: 電流 {amps:.2}A が{what}定格 {rating}A を超えています (シミュレーション値)"
                     ),
                     vec![s.id],
                     amps,
@@ -2265,12 +2379,14 @@ fn electrical(
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
-        if !is_fuse(&def) {
+        let guard = crate::protection::is_guard(&def) && !nets_of(s, &def).iter().any(|&ni| on_ac[ni]);
+        if !(is_fuse(&def) || guard) {
             continue;
         }
         let rating = opts.fuse_rating(s);
         let Some(rating) = rating else { continue };
-        let label = if s.reference.is_empty() { "fuse" } else { s.reference.as_str() };
+        let (fallback, what) = if is_fuse(&def) { ("fuse", "ヒューズ") } else { ("breaker", "保護機器の") };
+        let label = if s.reference.is_empty() { fallback } else { s.reference.as_str() };
         let max_amps = nets_of(s, &def)
             .into_iter()
             .map(|ni| net_current[ni])
@@ -2279,7 +2395,7 @@ fn electrical(
             found.push(diag(
                 Severity::Warning,
                 "elec.fuse_rating",
-                format!("{label}: 負荷電流 {max_amps}A がヒューズ定格 {rating}A を超えています"),
+                format!("{label}: 負荷電流 {max_amps}A が{what}定格 {rating}A を超えています"),
                 vec![s.id],
             ));
         }
@@ -3048,7 +3164,16 @@ mod tests {
             .iter()
             .filter(|d| d.code.starts_with("elec.") && d.code != "elec.approximate_mode" && d.code != "elec.assumptions")
             .collect();
+        // 上流に保護機器のない電線は、問題ではなく「判定していません」として示す (protection_tests)
+        let (uncompared, elec): (Vec<&Diagnostic>, Vec<_>) = elec.into_iter().partition(|d| uncompared_wires(d));
+        assert!(uncompared.iter().all(|d| d.severity == Severity::Info), "{uncompared:?}");
         assert!(elec.is_empty(), "{elec:?}");
+    }
+
+    /// 電線を保護機器の定格と比べていないことの「判定していません」。
+    fn uncompared_wires(d: &Diagnostic) -> bool {
+        d.code == "elec.not_judged" && d.message.ends_with("は、上流に保護機器がないため、保護機器の定格との比較を判定していません")
+            || d.code == "elec.not_judged" && d.message.starts_with("保護機器を通らずに電源の端子につながる電線")
     }
 
     /// A load cut off from the power source (broken wire or open path) is reported as unreachable.
@@ -4236,7 +4361,8 @@ mod tests {
             assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Deck, .. }), "{:?}", r.solve);
             assert_eq!(with_code(&r, "elec.solve_failed").len(), 1);
             assert!(with_code(&r, "elec.voltage_drop").is_empty(), "{:?}", r.diagnostics);
-            let skipped = with_code(&r, "elec.not_judged");
+            let mut skipped = with_code(&r, "elec.not_judged");
+            skipped.retain(|d| !uncompared_wires(d));
             assert_eq!(skipped.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(skipped[0].message, "L1: 電源の電圧を読み取れないため、電圧降下は判定していません");
         }
@@ -6345,7 +6471,8 @@ mod tests {
     #[test]
     fn a_fuse_without_a_rating_is_not_judged() {
         for r in both_paths(&series_circuit(Some("1"), "", 0.75, None, false)) {
-            let found = with_code(&r, "elec.not_judged");
+            let mut found = with_code(&r, "elec.not_judged");
+            found.retain(|d| !uncompared_wires(d));
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(
                 (found[0].severity, found[0].message.as_str()),

@@ -47,6 +47,10 @@ pub enum ExportKind {
     /// 盤内配線図 (帳票。盤に置いた部品ごとの端子の線番・行き先・線色/sq)。
     #[value(name = "panel-wiring")]
     PanelWiring,
+    #[value(name = "load-table")]
+    LoadTable,
+    #[value(name = "protection-table")]
+    ProtectionTable,
     /// ハーネス表 (帳票。ハーネスごとの接続の両端・長さ・端末処理)。
     #[value(name = "harness")]
     Harness,
@@ -87,6 +91,8 @@ impl ExportKind {
             ExportKind::PanelPlacement => Some(ReportKind::PanelPlacement),
             ExportKind::CableList => Some(ReportKind::CableList),
             ExportKind::PanelWiring => Some(ReportKind::PanelWiring),
+            ExportKind::LoadTable => Some(ReportKind::LoadTable),
+            ExportKind::ProtectionTable => Some(ReportKind::ProtectionTable),
             ExportKind::Harness => Some(ReportKind::Harness),
             ExportKind::MarkTubes => Some(ReportKind::MarkTubes),
             ExportKind::WireCut => Some(ReportKind::WireCut),
@@ -122,6 +128,8 @@ impl ExportKind {
             ExportKind::PanelPlacement => "盤内部品配置表",
             ExportKind::CableList => "ケーブル一覧",
             ExportKind::PanelWiring => "盤内配線図",
+            ExportKind::LoadTable => "負荷・電圧降下一覧",
+            ExportKind::ProtectionTable => "保護機器一覧",
             ExportKind::Harness => "ハーネス表",
             ExportKind::MarkTubes => "マークチューブデータ",
             ExportKind::WireCut => "電線切断リスト",
@@ -195,6 +203,12 @@ pub enum ReportKind {
     /// 盤内配線図。
     #[value(name = "panel-wiring")]
     PanelWiring,
+    /// 負荷・電圧降下一覧。
+    #[value(name = "load-table")]
+    LoadTable,
+    /// 保護機器一覧。
+    #[value(name = "protection-table")]
+    ProtectionTable,
     /// ハーネス表。
     Harness,
     /// マークチューブデータ。
@@ -225,6 +239,8 @@ impl clap::ValueEnum for ReportChoice {
             Self::Kind(PlcIo),
             Self::Kind(PanelPlacement),
             Self::Kind(PanelWiring),
+            Self::Kind(LoadTable),
+            Self::Kind(ProtectionTable),
             Self::Kind(Harness),
             Self::Kind(MarkTubes),
             Self::Kind(WireCut),
@@ -253,15 +269,24 @@ impl ReportKind {
             ReportKind::PanelPlacement => "panel-placement",
             ReportKind::CableList => "cable-list",
             ReportKind::PanelWiring => "panel-wiring",
+            ReportKind::LoadTable => "load-table",
+            ReportKind::ProtectionTable => "protection-table",
             ReportKind::Harness => "harness",
             ReportKind::MarkTubes => "mark-tubes",
             ReportKind::WireCut => "wire-cut",
         }
     }
 
-    /// 指定したときだけ一括PDFに付ける帳票 (製造用)。
+    /// 指定したときだけ一括PDFに付ける帳票 (保護の確認と製造用)。
     pub fn on_request_only(self) -> bool {
-        matches!(self, ReportKind::Harness | ReportKind::MarkTubes | ReportKind::WireCut)
+        matches!(
+            self,
+            ReportKind::LoadTable
+                | ReportKind::ProtectionTable
+                | ReportKind::Harness
+                | ReportKind::MarkTubes
+                | ReportKind::WireCut
+        )
     }
 }
 

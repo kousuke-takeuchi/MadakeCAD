@@ -996,8 +996,8 @@ async fn post_export_pdf(
 #[derive(Deserialize)]
 struct ExportPdfBookBody {
     path: String,
-    /// 回路図の後ろに付ける帳票 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring` / `harness` / `mark-tubes` / `wire-cut`)。
-    /// 省略時は製造用を除く全部 (この順)、空の配列は帳票なし。
+    /// 回路図の後ろに付ける帳票 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring` / `load-table` / `protection-table` / `harness` / `mark-tubes` / `wire-cut`)。
+    /// 省略時は `load-table` 以降の5種を除く9種 (この順)、空の配列は帳票なし。
     #[serde(default)]
     include_reports: Option<Vec<madake_core::report_sheet::ReportKind>>,
     /// 表紙を付けるか (既定: 付ける)。
@@ -1159,7 +1159,7 @@ async fn get_terminal_check(
 #[derive(Deserialize)]
 struct ExportReportBody {
     path: String,
-    /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `plc-assignments` / `harness` / `mark-tubes` / `wire-cut`)。
+    /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `load-table` / `protection-table` / `plc-assignments` / `harness` / `mark-tubes` / `wire-cut`)。
     kind: madake_core::report_sheet::ReportKind,
     /// 出力形式 (`csv` / `pdf`)。
     format: madake_core::report_sheet::ReportFormat,

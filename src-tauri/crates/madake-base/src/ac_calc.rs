@@ -405,6 +405,58 @@ fn is_source(def: Option<&SymbolDef>, s: &SymbolInstance, opts: &DeckOptions) ->
     source && opts.alternating_supply(s, "voltage")
 }
 
+/// 導体・保護機器・接点をまたぐ辺1本。
+pub(crate) struct TopoEdge {
+    pub a: usize,
+    pub b: usize,
+    /// 電線か区間ケーブルの芯 (部品, 芯の呼び, 太さ sq)。
+    pub conductor: Option<(EntityId, Option<String>, f64)>,
+    /// 通り抜ける保護機器か接点。
+    pub device: Option<EntityId>,
+}
+
+/// 図面のつながり (接点はどの状態のものも含む)。全シートを1枚にまとめたもの。保護の確認が使う。
+pub(crate) struct Topology {
+    pub nodes: usize,
+    pub edges: Vec<TopoEdge>,
+    pub pins: BTreeMap<(EntityId, String), usize>,
+    pub sheet: Sheet,
+    pub symbols: Vec<SymbolDef>,
+    /// 機器の入力と部品DBの値。
+    pub ratings: BTreeMap<EntityId, Ratings>,
+    /// (部品, ピン) → [`Potentials::nets`] の番号。
+    pub net_of: BTreeMap<(EntityId, String), usize>,
+    pub potentials: Potentials,
+}
+
+pub(crate) fn sink_pins(def: &SymbolDef) -> Option<Vec<String>> {
+    Calc::sink_pins(def)
+}
+
+pub(crate) fn topology(project: &Project) -> Topology {
+    let project = &*crate::connection_data::with_connection_lengths(project);
+    let drawing = Drawing::new(project);
+    let opts = DeckOptions { contacts: ContactMode::AllClosed { changeover: ContactPosition::Operated }, ..Default::default() };
+    let nobody = BTreeSet::new();
+    let (nodes, edges, pins) = {
+        let calc = Calc::new(&drawing, &opts, &nobody);
+        let edges = calc
+            .graph
+            .edges
+            .iter()
+            .map(|e| TopoEdge {
+                a: e.a,
+                b: e.b,
+                conductor: e.conductor.as_ref().map(|c| (c.entity, c.core.clone(), c.sq)),
+                device: e.device,
+            })
+            .collect();
+        (calc.graph.adjacent.len(), edges, calc.pins)
+    };
+    let Drawing { sheet, symbols, ratings, net_of, potentials, .. } = drawing;
+    Topology { nodes, edges, pins, sheet, symbols, ratings, net_of, potentials }
+}
+
 /// プロジェクト全体の交流の計算。`opts` は接点の扱い、操作と開路の指定、値の置き換え。
 /// 接点をすべて閉じる計算では、切り替え接点の両側と、同時に閉じると短絡する接点の組み合わせを順に計算し、
 /// 一番大きい電流を結果にする。

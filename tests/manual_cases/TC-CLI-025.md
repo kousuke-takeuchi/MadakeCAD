@@ -1,6 +1,6 @@
 ---
 id: TC-CLI-025
-title: pdf-bookは既定ですべての帳票を付ける
+title: pdf-bookは既定の帳票を付ける
 objective: --reports を省いた場合と none を指定した場合のページを確認する
 priority: medium
 platforms: [macos, windows, linux]

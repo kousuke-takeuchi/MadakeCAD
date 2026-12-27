@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6533 specification clauses** across 6 areas.
+**6593 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1369,6 +1369,65 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A sheet fed only by a supply on another sheet whose value cannot be read is told so, not that it has no supply. <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - When the only supplies are an AC supply and one whose value cannot be read, the error names both. <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
 - When every supply is AC, the result is calculated by formula and names what it cannot judge. <sub>`only_ac_supplies_are_calculated_by_formula`</sub>
+
+### protection_tests
+
+- A wire behind a protective device rated above the wire's ampacity is reported, naming the wire and the device. <sub>`a_wire_thinner_than_its_protective_device_is_reported`</sub>
+- A circuit whose wires, including the return to the source, carry at least the fuse rating raises nothing. <sub>`wires_that_carry_the_rating_pass_including_the_return_wire`</sub>
+- The return wire of a single fused circuit is compared with that fuse. <sub>`the_return_wire_is_compared_with_the_device_that_feeds_the_load`</sub>
+- Only the nearest device upstream counts: behind a small fuse fed from a large one, a thin wire passes. <sub>`only_the_nearest_upstream_device_counts`</sub>
+- A circuit without a protective device, next to a protected one, is reported as not judged with a wire count. <sub>`wires_without_a_protective_device_are_not_judged`</sub>
+- The lead between the source and the first device has nothing upstream, so it is reported as not judged, in one entry. <sub>`the_lead_from_the_source_to_the_first_device_is_not_judged`</sub>
+- A drawing without any protective device says in one entry per sheet that no wire was compared with a rating. <sub>`a_drawing_without_protective_devices_says_nothing_was_compared`</sub>
+- A three-phase motor with a breaker in only two phases has an unprotected third phase, which is never passed. <sub>`a_phase_without_a_breaker_is_not_passed`</sub>
+- A fuse only in the 0 V side does not make the wire on the supply side count as protected. <sub>`a_device_only_in_the_return_does_not_protect_the_supply_side`</sub>
+- Behind a two-pole main breaker, the return wire of a branch is compared with the branch fuse, not the main breaker. <sub>`a_branch_return_behind_a_two_pole_main_breaker_is_compared_with_the_branch_fuse`</sub>
+- A return wire that also serves a connector may carry the current of the unseen side, so it is not passed. <sub>`a_return_wire_shared_with_a_connector_is_not_judged`</sub>
+- A wire from an output of a block, such as a PLC output, is said to be fed through a part, not to lack a device. <sub>`a_wire_fed_through_a_part_is_named_as_such`</sub>
+- Poles of one breaker wired in parallel can pass more than its rating, so a wire is passed only for the sum. <sub>`parallel_poles_of_one_breaker_are_added_up`</sub>
+- When contacts can join the fused side to 0 V, as in a reversing circuit, the wires are still reported as not judged. <sub>`wires_of_a_reversing_circuit_are_not_silently_passed`</sub>
+- A copied layout variant gets the same wire comparison, whether it is checked alone or with the project. <sub>`a_layout_variant_is_compared_in_both_checks`</sub>
+- Checking one sheet alone applies the same wire comparison as the project check. <sub>`a_single_sheet_check_compares_the_wires_too`</sub>
+- Two fuses in parallel whose ratings add up to more than the wire's ampacity are not judged; a sum within it passes. <sub>`parallel_devices_are_judged_only_when_their_sum_fits`</sub>
+- With two parallel fuses, one rated above the wire is already an excess. <sub>`one_parallel_device_above_the_ampacity_is_an_excess`</sub>
+- A return wire shared by two fused circuits carries both currents, so it is never reported as an excess from one fuse. <sub>`a_shared_return_wire_is_not_judged_against_one_fuse`</sub>
+- A device without a rating is named as not judged for the wires behind it, and no excess is claimed. <sub>`a_device_without_a_rating_is_not_judged`</sub>
+- An open push button between the fuse and the wire does not hide the wire from the check. <sub>`open_contacts_do_not_hide_a_wire`</sub>
+- A disconnector is not a protective device, so the wire behind it is compared with the fuse before it. <sub>`a_disconnector_is_not_a_protective_device`</sub>
+- A fuse on the primary side of a transformer does not judge the wires on the secondary side. <sub>`a_device_before_a_transformer_does_not_protect_the_secondary`</sub>
+- The output limit of a power supply is not treated as a protective device. <sub>`a_current_limit_of_a_supply_is_not_a_protective_device`</sub>
+- The project's reduction factor lowers the ampacity used for the comparison. <sub>`the_reduction_factor_applies`</sub>
+- A size outside the ampacity table and a missing size are each reported once as not judged. <sub>`a_size_that_cannot_be_judged_is_reported_once`</sub>
+- Each cable core is compared with the device using the core's own size. <sub>`a_cable_core_is_judged_with_its_own_size`</sub>
+- A device on one sheet protects wires on another sheet joined by a net label. <sub>`devices_apply_across_sheets`</sub>
+- The assumptions state that coordination and trip curves are not judged. <sub>`the_assumptions_say_coordination_is_not_judged`</sub>
+- A circuit breaker rated below the load current of a direct current circuit is reported like a fuse. <sub>`a_breaker_below_its_load_current_is_reported`</sub>
+- A circuit breaker without a readable rating is reported as not judged. <sub>`a_breaker_without_a_rating_is_not_judged`</sub>
+- A breaking capacity below the short-circuit value entered for the source is an error; at or above it passes. <sub>`a_breaking_capacity_below_the_short_circuit_value_is_reported`</sub>
+- With only one of the two values entered the breaking capacity is not judged; with neither nothing is said. <sub>`a_breaking_capacity_with_one_value_is_not_judged`</sub>
+- A breaker behind a rectifier that only shares 0 V with another source is not compared with that source. <sub>`a_shared_zero_volt_does_not_make_a_source_feed_the_breaker`</sub>
+- A thermal relay does not interrupt a short circuit, so it is not asked for a breaking capacity. <sub>`a_thermal_relay_has_no_breaking_capacity_check`</sub>
+- Devices without a breaking capacity are gathered into one entry per sheet, naming the first five. <sub>`missing_breaking_capacities_are_one_entry_per_sheet`</sub>
+- An AC supply and a DC coil on the same net are reported as mixed voltage classes, once. <sub>`alternating_and_direct_parts_on_one_net_are_reported`</sub>
+- Different voltages of the same kind on one net are not called a mix, because no voltage bands are defined. <sub>`different_voltages_of_one_kind_are_not_a_mix`</sub>
+- A contact rating written on a coil, such as AC250V 5A, is not read as the coil's supply. <sub>`a_contact_rating_on_a_coil_is_not_a_voltage_class`</sub>
+- A part with a PE pin that reaches no protective earth is reported. <sub>`a_pe_pin_without_protective_earth_is_reported`</sub>
+- A PE pin wired to the protective earth mark passes. <sub>`a_pe_pin_on_the_protective_earth_passes`</sub>
+- A net only named PE, with no earth mark or potential, is not judged rather than passed. <sub>`a_net_only_named_pe_is_not_judged`</sub>
+- An AC supply in a drawing with no protective earth anywhere is reported. <sub>`an_ac_supply_without_any_protective_earth_is_reported`</sub>
+- Protective conductors are not compared with protective devices. <sub>`protective_conductors_are_left_out_of_the_wire_check`</sub>
+- The protection table lists each device with its rating, the wires behind it and the smallest ampacity. <sub>`the_protection_table_lists_the_device_and_its_thinnest_wire`</sub>
+- A device whose wires all carry its rating is listed as passing, and one without a rating as not judged. <sub>`the_protection_table_tells_passing_from_not_judged`</sub>
+- Without the circuit solver the load table still lists direct-current loads and says they are not judged. <sub>`the_load_table_without_a_solver_says_why_it_is_not_judged`</sub>
+- With wire lengths entered, the load table gives the current, the voltage at the load and the drop. <sub>`the_load_table_gives_the_direct_current_drop`</sub>
+- A load whose wires have no length is not judged for its drop, never passed. <sub>`a_load_behind_wires_without_length_is_not_passed`</sub>
+- An alternating-current load is listed with its drop, without the circuit solver. <sub>`the_load_table_gives_the_alternating_current_drop`</sub>
+- The protection table judges wires and breaking capacity in separate columns, each never passed without its values. <sub>`the_protection_table_judges_wires_and_breaking_capacity_apart`</sub>
+- A device whose return wire is shared with an unprotected circuit is listed as not judged, with the reason. <sub>`the_protection_table_does_not_pass_a_device_with_unjudged_wires`</sub>
+- A load behind a second load, with almost no current, is not listed as passing. <sub>`a_load_without_current_is_not_passed`</sub>
+- A current worked out from the power is shown as calculated; the rated current stays blank when it was not entered. <sub>`a_rated_current_that_was_not_entered_is_blank`</sub>
+- A part number in the value field is not listed as a rated voltage, while a written voltage is. <sub>`a_part_number_is_not_listed_as_a_rated_voltage`</sub>
+- A device without a rating and without wires says both in the protection table. <sub>`a_device_without_rating_or_wires_gives_both_reasons`</sub>
 
 ### rating
 
@@ -3317,6 +3376,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A sheet drawn with a template whose logo was loaded from a real PNG file is exported to a PDF that contains the image. <sub>`a_loaded_logo_reaches_the_pdf`</sub>
 - A logo file that has an image extension but is not a readable image does not stop the export: the sheet still becomes a PDF. <sub>`a_broken_logo_image_does_not_stop_the_pdf_export`</sub>
 
+### protection_sheets
+
+- The load table and the protection table are written as CSV and as framed pages, even with nothing to list. <sub>`the_protection_reports_have_csv_and_pages`</sub>
+- The two reports are named load-table and protection-table in requests, and are not part of the default PDF book. <sub>`the_protection_reports_are_requested_by_name`</sub>
+- On the framed page a long reason continues on the rows below, so all of it can be read, and no heading is cut. <sub>`long_reasons_continue_on_the_rows_below`</sub>
+
 ### raster
 
 - A sheet becomes a PNG whose size is the paper size times the requested pixels per millimetre. <sub>`a_sheet_becomes_a_png_of_the_paper_size`</sub>
@@ -4149,14 +4214,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The export kind accepts the 'wire-list' spelling used in documentation. <sub>`export_kind_accepts_wire_list_spelling`</sub>
 - madake export pdf-book sends the reports listed with --reports, in that order, and asks for a cover by default. <sub>`export_pdf_book_sends_the_requested_reports_in_order`</sub>
 - --no-cover drops the cover page from the PDF book. <sub>`export_pdf_book_can_drop_the_cover`</sub>
-- Without --reports, madake export pdf-book attaches all nine reports, in the same order as the dialog in the app. <sub>`export_pdf_book_attaches_every_report_by_default`</sub>
+- Without --reports, madake export pdf-book attaches the nine default reports, in the same order as the dialog in the app. <sub>`export_pdf_book_attaches_the_default_reports`</sub>
+- `madake export load-table` and `protection-table` write the two protection reports. <sub>`export_writes_the_load_and_protection_tables`</sub>
 - --reports none together with a report name is refused before anything is written. <sub>`export_pdf_book_refuses_none_mixed_with_reports`</sub>
 - madake terminals lists the terminal blocks of the whole project, or of one sheet with --sheet. <sub>`terminals_lists_blocks_and_forwards_sheet`</sub>
 - madake export terminal-chart writes the whole project's chart, choosing CSV from the .csv extension. <sub>`export_terminal_chart_defaults_to_csv_for_the_whole_project`</sub>
 - A .pdf output path selects the PDF (framed drawing sheet) form of a report without asking for --format. <sub>`export_report_picks_pdf_from_the_extension`</sub>
 - `madake export cable-list` writes the cable list report (CSV by default). <sub>`export_cable_list_writes_the_cable_list_report`</sub>
 - `madake export harness`, `mark-tubes` and `wire-cut` write the three manufacturing outputs. <sub>`export_writes_the_manufacturing_outputs`</sub>
-- --reports of madake export pdf-book accepts the three manufacturing outputs. <sub>`export_pdf_book_binds_the_manufacturing_outputs_on_request`</sub>
+- --reports of madake export pdf-book accepts the protection reports and the manufacturing outputs. <sub>`export_pdf_book_binds_the_other_reports_on_request`</sub>
 - `madake export panel-wiring` writes the panel wiring diagram report. <sub>`export_panel_wiring_writes_the_panel_wiring_report`</sub>
 - --format wins over the file extension. <sub>`export_report_format_option_overrides_the_extension`</sub>
 - --terminal takes a reference designator (TB1) and looks its entity id up in the terminal list. <sub>`export_terminal_diagram_resolves_a_reference_designator`</sub>
@@ -6644,7 +6710,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### Reports (BOM / wire list)
 
-- offers the twelve report kinds of the reports tab <sub>`report generation dialog store`</sub>
+- offers the fourteen report kinds of the reports tab <sub>`report generation dialog store`</sub>
 - opens a project-wide report as a CSV export <sub>`report generation dialog store`</sub>
 - switches the same report to a framed drawing-sheet PDF <sub>`report generation dialog store`</sub>
 - lets the terminal chart target one terminal block as well as the whole project <sub>`report generation dialog store`</sub>
@@ -6656,8 +6722,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - cannot generate anything while the output path is empty <sub>`report generation dialog store`</sub>
 - writes the report once, reports how much it wrote and closes <sub>`report generation dialog store`</sub>
 - keeps the dialog open and shows the error when the export fails <sub>`report generation dialog store`</sub>
-- includes the cover and every report but the manufacturing outputs by default <sub>`PDF book dialog store`</sub>
-- binds the manufacturing outputs once they are chosen <sub>`PDF book dialog store`</sub>
+- includes the cover and every report but the protection reports and the manufacturing outputs by default <sub>`PDF book dialog store`</sub>
+- binds the protection reports and the manufacturing outputs once they are chosen <sub>`PDF book dialog store`</sub>
 - keeps the chosen reports in the fixed report order <sub>`PDF book dialog store`</sub>
 - can drop the cover and every report to export the schematics alone <sub>`PDF book dialog store`</sub>
 - cannot export while the output path is empty <sub>`PDF book dialog store`</sub>

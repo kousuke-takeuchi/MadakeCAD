@@ -348,6 +348,25 @@ Running an analysis is not a command; it changes nothing in the document.
      contains it. Otherwise the current is not calculated from power; an entered rated current is still used, and the
      difference is reported as not judged.
 6. **Protection checks.** Level 5 and the two report kinds.
+   As built (2026-12-27, `protection.rs`, `protection_report.rs`), where the text above left a point open:
+   - Ratings only. Disconnectors and a supply's output current limit are not protective devices.
+   - A zone is what stays connected when protective devices are removed (contacts in any state count as
+     connected). Zones on the return side (0 V, neutral), also behind a pole of a main breaker, are judged by the
+     devices feeding their loads. A device in the return never protects the line side.
+   - Wires that cannot be compared are `elec.not_judged`, one entry per sheet and reason with the wire count: the
+     lead from a source to the first device, a drawing or circuit without a device, wires fed through a part
+     (PLC output), a return shared with a connector whose far side is not in the drawing's connections.
+   - Poles of one device in parallel count with the sum of their ratings.
+   - Several devices: an excess when any of them alone exceeds the ampacity of a wire they feed directly;
+     otherwise a pass only when the sum fits, else `elec.not_judged`.
+   - `elec.breaking_capacity` is a new code (the text above named none). Several sources are not added up.
+     Transformer and converter outputs have no short-circuit field, so they are not judged.
+     Thermal relays are left out. A source that shares only the return with a device does not feed it.
+   - `elec.voltage_class_mixed` compares AC with DC only; no voltage bands are defined.
+   - `elec.pe_missing`: a pin named or numbered `PE` without protective earth, or an AC supply in a project with
+     no protective earth. Parts without a PE pin are not judged.
+   - Reports `load-table` and `protection-table`, CSV and framed pages. Each judgement column names what it judges
+     (wires, breaking capacity, voltage drop); the load current of a device is judged by the verification only.
 
 ## Test plan
 

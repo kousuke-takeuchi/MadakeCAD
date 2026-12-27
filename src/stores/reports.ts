@@ -19,13 +19,21 @@ export const REPORT_KINDS: ReportKind[] = [
   "plc-io",
   "panel-placement",
   "panel-wiring",
+  "load-table",
+  "protection-table",
   "harness",
   "mark-tubes",
   "wire-cut",
 ];
 
-/** 製造用の帳票。PDF一括出力には選んだときだけ付ける。 */
-const ON_REQUEST_KINDS: ReportKind[] = ["harness", "mark-tubes", "wire-cut"];
+/** 保護の確認と製造用の帳票。PDF一括出力には選んだときだけ付ける。 */
+const ON_REQUEST_KINDS: ReportKind[] = [
+  "load-table",
+  "protection-table",
+  "harness",
+  "mark-tubes",
+  "wire-cut",
+];
 
 /** 端子台1つを対象に選べる帳票 (それ以外は常にプロジェクト全体)。 */
 const TERMINAL_KINDS: ReportKind[] = ["terminal-chart", "terminal-diagram"];
@@ -236,7 +244,7 @@ export const usePdfBookStore = defineStore("pdfBook", {
   },
 
   actions: {
-    /** 既定 (表紙あり・製造用を除く全帳票) で開く。 */
+    /** 既定 (表紙あり・選んだときだけ付ける帳票を除く全部) で開く。 */
     openDialog() {
       this.session++;
       this.reports = defaultReports();

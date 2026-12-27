@@ -23,7 +23,7 @@
    madake export pdf ~/madakecad-demo/sheet.pdf
    ```
 
-2. 表紙、全シート、部品表と電線リストを1つのPDFに書き出します。`--reports` を省くと、ハーネス表、マークチューブデータ、電線切断リストを除く9種の帳票が付きます。`--reports none` を指定すると、帳票は付きません。
+2. 表紙、全シート、部品表と電線リストを1つのPDFに書き出します。`--reports` を省くと、負荷・電圧降下一覧、保護機器一覧、ハーネス表、マークチューブデータ、電線切断リストを除く9種の帳票が付きます。`--reports none` を指定すると、帳票は付きません。
 
    ```bash
    madake export pdf-book ~/madakecad-demo/book.pdf --reports wire-list,bom
@@ -63,6 +63,8 @@
 | `panel-placement`（別名 `panel`） | 盤内部品配置表 | プロジェクト全体 |
 | `cable-list`（別名 `cables`） | ケーブル一覧 | プロジェクト全体 |
 | `panel-wiring` | 盤内配線図 | プロジェクト全体 |
+| `load-table` | 負荷・電圧降下一覧 | プロジェクト全体 |
+| `protection-table` | 保護機器一覧 | プロジェクト全体 |
 
 帳票の形式は、拡張子が `.pdf` ならPDF、それ以外はCSVです。`--format csv` または `--format pdf` でも指定できます。
 

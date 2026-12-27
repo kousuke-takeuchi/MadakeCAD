@@ -107,6 +107,10 @@ pub enum ReportKind {
     CableList,
     /// 盤内配線図 (盤に置いた部品ごとに、端子の線番・行き先・線色/sq)。
     PanelWiring,
+    /// 負荷・電圧降下一覧 (負荷ごとの定格電流、計算電流、負荷の電圧、電圧降下)。
+    LoadTable,
+    /// 保護機器一覧 (保護機器ごとの定格、下流の電線、最小の許容電流)。
+    ProtectionTable,
     /// PLC I/O割付表 (モジュール1つぶんのアドレス・信号名・コメント。CSVは読み込み直せる)。
     /// 対象はモジュールのシンボルのentity idで指定する (モジュールが1つなら省略できる)。
     PlcAssignments,
@@ -119,7 +123,7 @@ pub enum ReportKind {
 }
 
 impl ReportKind {
-    /// 全部の帳票。アプリの「PDF一括出力」が最初に選んでいる並び (綴じる順)。
+    /// アプリの「PDF一括出力」が最初に選んでいる帳票 (綴じる順)。保護の確認と製造用の帳票は、選んだときだけ付くので含まない。
     pub const ALL: [ReportKind; 9] = [
         ReportKind::WireList,
         ReportKind::TerminalChart,
@@ -144,6 +148,8 @@ impl ReportKind {
             ReportKind::PanelPlacement => "盤内部品配置表",
             ReportKind::CableList => "ケーブル一覧",
             ReportKind::PanelWiring => "盤内配線図",
+            ReportKind::LoadTable => "負荷・電圧降下一覧",
+            ReportKind::ProtectionTable => "保護機器一覧",
             ReportKind::PlcAssignments => "PLC I/O割付表",
             ReportKind::Harness => "ハーネス表",
             ReportKind::MarkTubes => "マークチューブデータ",
@@ -171,6 +177,8 @@ impl ReportKind {
             ReportKind::PanelPlacement => panel_placement_sheet_svg(project),
             ReportKind::CableList => cable_list_sheet_svg(project),
             ReportKind::PanelWiring => crate::panel_wiring::panel_wiring_svg(project),
+            ReportKind::LoadTable => crate::protection_sheets::load_table_sheet_svg(project),
+            ReportKind::ProtectionTable => crate::protection_sheets::protection_table_sheet_svg(project),
             ReportKind::PlcAssignments => madake_base::plc::assigned_module_refs(project)
                 .iter()
                 .flat_map(|module_ref| plc_assignments_sheet_svg(project, module_ref))
@@ -294,6 +302,8 @@ pub fn report_csv_with(
         (ReportKind::PanelPlacement, _) => Ok(panel_placement_csv(project)),
         (ReportKind::CableList, _) => Ok(madake_base::cable::cable_list_csv(project)),
         (ReportKind::PanelWiring, _) => Ok(crate::panel_wiring::panel_wiring_csv(project)),
+        (ReportKind::LoadTable, _) => Ok(madake_base::protection_report::load_table_csv(project)),
+        (ReportKind::ProtectionTable, _) => Ok(madake_base::protection_report::protection_table_csv(project)),
         (ReportKind::PlcAssignments, id) => Ok(madake_base::plc::assignments_csv(
             project,
             &plc_module_ref(project, id)?,
@@ -399,6 +409,29 @@ pub(crate) fn fit_text(s: &str, max_w: f64, font: f64) -> String {
         used += w;
     }
     out.push_str(ELLIPSIS);
+    out
+}
+
+/// 最後の列に収まらない文字を、下の行 (ほかの列は空欄) に続ける。`ratios`は[`ReportMeta::with_col_ratios`]と同じ。
+pub(crate) fn wrap_last_column(rows: Vec<Vec<String>>, ratios: &[f64]) -> Vec<Vec<String>> {
+    let (pw, _) = REPORT_PAPER.dimensions_mm();
+    let share = ratios.last().copied().unwrap_or(1.0) / ratios.iter().sum::<f64>().max(1.0);
+    let width = (pw - FRAME_MARGIN * 2.0) * share - CELL_PAD * 2.0;
+    let mut out = Vec::with_capacity(rows.len());
+    for mut row in rows {
+        let Some(text) = row.last_mut().map(std::mem::take) else { continue };
+        let columns = row.len();
+        let mut line = String::new();
+        for c in text.chars() {
+            if !line.is_empty() && text_width(&line, TABLE_FONT) + text_width(&c.to_string(), TABLE_FONT) > width {
+                row[columns - 1] = std::mem::take(&mut line);
+                out.push(std::mem::replace(&mut row, vec![String::new(); columns]));
+            }
+            line.push(c);
+        }
+        row[columns - 1] = line;
+        out.push(row);
+    }
     out
 }
 

@@ -161,7 +161,7 @@ pub enum Commands {
         /// 帳票の出力形式 (省略時は出力先の拡張子から判定。.pdf以外はcsv)
         #[arg(long, value_enum, value_name = "FORMAT")]
         format: Option<ReportFormat>,
-        /// 一括PDFに付ける帳票 (pdf-bookのみ有効。カンマ区切りで並べた順に付く。省略時は9種すべて、noneで帳票なし)
+        /// 一括PDFに付ける帳票 (pdf-bookのみ有効。カンマ区切りで並べた順に付く。省略時は負荷・電圧降下一覧、保護機器一覧、製造用の3種を除く9種、noneで帳票なし)
         #[arg(long, value_enum, value_delimiter = ',', value_name = "KIND")]
         reports: Vec<ReportChoice>,
         /// 一括PDFの表紙を付けない (pdf-bookのみ有効)
@@ -381,7 +381,7 @@ fn resolve_terminal(
     }
 }
 
-/// `--reports` を一括PDFに付ける帳票にする。省略は製造用を除く全部 (アプリのダイアログの初期状態と同じ)、
+/// `--reports` を一括PDFに付ける帳票にする。省略は選んだときだけ付ける帳票を除く全部 (アプリのダイアログの初期状態と同じ)、
 /// `none` は帳票なし。
 fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError> {
     if chosen == [ReportChoice::None] {
@@ -391,7 +391,7 @@ fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError
         // `--reports` の選択肢の並びはダイアログと同じ
         <ReportChoice as clap::ValueEnum>::value_variants()
             .iter()
-            // 製造用の帳票は指定したときだけ付ける
+            // 保護の確認と製造用の帳票は指定したときだけ付ける
             .filter(|c| matches!(c, ReportChoice::Kind(kind) if !kind.on_request_only()))
             .copied()
             .collect()
@@ -1099,10 +1099,10 @@ mod tests {
         );
     }
 
-    /// Without --reports, madake export pdf-book attaches all nine reports, in the same order as the dialog in the app.
-    /// --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で9種の帳票をすべて付ける。
+    /// Without --reports, madake export pdf-book attaches the nine default reports, in the same order as the dialog in the app.
+    /// --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で、最初に選ばれている9種の帳票を付ける。
     #[test]
-    fn export_pdf_book_attaches_every_report_by_default() {
+    fn export_pdf_book_attaches_the_default_reports() {
         let api = FakeApi::default();
         run(&parse(&["madake", "export", "pdf-book", &tmp("book.pdf")]), &api).unwrap();
         let all = [
@@ -1112,6 +1112,22 @@ mod tests {
         assert_eq!(
             api.calls(),
             vec![format!("export_pdf_book({}, {all:?}, cover=true)", tmp("book.pdf"))]
+        );
+    }
+
+    /// `madake export load-table` and `protection-table` write the two protection reports.
+    /// `madake export load-table` と `protection-table` は、保護の確認の2つの帳票を書き出す。
+    #[test]
+    fn export_writes_the_load_and_protection_tables() {
+        let api = FakeApi::default();
+        run(&parse(&["madake", "export", "load-table", &tmp("l.csv")]), &api).unwrap();
+        run(&parse(&["madake", "export", "protection-table", &tmp("g.pdf")]), &api).unwrap();
+        assert_eq!(
+            api.calls(),
+            vec![
+                format!("export_report(load-table, csv, {}, None)", tmp("l.csv")),
+                format!("export_report(protection-table, pdf, {}, None)", tmp("g.pdf")),
+            ]
         );
     }
 
@@ -1235,14 +1251,14 @@ mod tests {
         }
     }
 
-    /// --reports of madake export pdf-book accepts the three manufacturing outputs.
-    /// madake export pdf-book の --reports には製造用の3帳票も指定できる。
+    /// --reports of madake export pdf-book accepts the protection reports and the manufacturing outputs.
+    /// madake export pdf-book の --reports には、保護の確認の2帳票と製造用の3帳票も指定できる。
     #[test]
-    fn export_pdf_book_binds_the_manufacturing_outputs_on_request() {
+    fn export_pdf_book_binds_the_other_reports_on_request() {
         let api = FakeApi::default();
         let path = tmp("book.pdf");
-        run(&parse(&["madake", "export", "pdf-book", &path, "--reports", "harness,mark-tubes,wire-cut"]), &api).unwrap();
-        let chosen = ["harness", "mark-tubes", "wire-cut"];
+        run(&parse(&["madake", "export", "pdf-book", &path, "--reports", "load-table,protection-table,harness,mark-tubes,wire-cut"]), &api).unwrap();
+        let chosen = ["load-table", "protection-table", "harness", "mark-tubes", "wire-cut"];
         assert_eq!(api.calls(), vec![format!("export_pdf_book({path}, {chosen:?}, cover=true)")]);
     }
 

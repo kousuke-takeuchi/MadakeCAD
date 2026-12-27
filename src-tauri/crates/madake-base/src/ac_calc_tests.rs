@@ -335,7 +335,10 @@ fn the_verification_reports_the_ac_drop() {
     let r = crate::verify::verify_project_report(&p);
     assert_eq!(r.solve, crate::verify::SolveStatus::Solved);
     let codes: Vec<&str> = r.diagnostics.iter().map(|d| d.code.as_str()).collect();
-    assert!(codes.contains(&"elec.voltage_drop") && !codes.contains(&"elec.not_judged"), "{codes:?}");
+    assert!(codes.contains(&"elec.voltage_drop"), "{codes:?}");
+    // 残る「判定していません」は、保護機器のない図面の電線についての1件だけ
+    let skipped: Vec<&str> = r.diagnostics.iter().filter(|d| d.code == "elec.not_judged").map(|d| d.message.as_str()).collect();
+    assert!(skipped.len() == 1 && skipped[0].starts_with("保護機器がないため、電線"), "{skipped:?}");
     assert!(r.assumptions.iter().any(|a| a.contains("35.6")), "{:?}", r.assumptions);
     let sheet = crate::device_function::verify_sheet_report_named(&p, &p.sheets[0]);
     assert!(sheet.diagnostics.iter().any(|d| d.code == "elec.voltage_drop"), "{:?}", sheet.diagnostics);
