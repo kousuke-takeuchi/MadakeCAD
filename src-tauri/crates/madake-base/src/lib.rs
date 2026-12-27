@@ -34,6 +34,7 @@ pub mod natural;
 pub mod net_tag;
 pub mod netlist;
 pub mod ngspice;
+pub mod number_query;
 pub mod number_table;
 pub mod panel;
 pub mod parts;

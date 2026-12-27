@@ -1056,6 +1056,7 @@ mod tests {
                 mode: madake_base::wire_no::RenumberMode::Append,
                 start: 1,
                 fixed: Vec::new(),
+                wires: Vec::new(),
             })
             .expect("線番");
         (engine.project().clone(), tb_id)

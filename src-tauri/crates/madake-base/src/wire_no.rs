@@ -87,14 +87,16 @@ struct Info<'a> {
 }
 
 /// プロジェクトのネット1つ (端子の渡りを含む)。
-struct Unit {
-    wires: Vec<WireKey>,
+pub(crate) struct Unit {
+    pub(crate) wires: Vec<WireKey>,
     /// ネットラベル (またはネット名の印) がある。
-    named: bool,
+    pub(crate) named: bool,
     /// 2枚以上のシートにある。
     spans: bool,
     /// 電源・接地の名前を持つ ([`crate::supply_net`])。採番は番号を付けない。
-    supply: bool,
+    pub(crate) supply: bool,
+    /// 電源・接地の名前。
+    pub(crate) supply_name: Option<String>,
 }
 
 /// 線番を書く配線の集まり1つ。`keep` が None なら新しい番号を振る。
@@ -106,7 +108,7 @@ struct Item {
     anchor: (usize, f64, f64, EntityId),
 }
 
-struct Plan<'a> {
+pub(crate) struct Plan<'a> {
     project: &'a Project,
     /// ネットを結ぶシート (複製シートを採番するときは、その1枚)。
     sheets: Vec<&'a Sheet>,
@@ -125,7 +127,7 @@ struct Direct {
 }
 
 impl<'a> Plan<'a> {
-    fn new(project: &'a Project, sheet_id: Option<SheetId>, mode: RenumberMode, fixed: &BTreeSet<String>) -> Self {
+    pub(crate) fn new(project: &'a Project, sheet_id: Option<SheetId>, mode: RenumberMode, fixed: &BTreeSet<String>) -> Self {
         let sheets: Vec<&Sheet> = match sheet_id.and_then(|id| project.sheet(id)) {
             Some(s) if s.is_variant() => vec![s],
             _ => project.real_sheets().collect(),
@@ -155,7 +157,7 @@ impl<'a> Plan<'a> {
         Self { project, sheets, netlists, info, mode, fixed, direct: OnceCell::new() }
     }
 
-    fn units(&self) -> Vec<Unit> {
+    pub(crate) fn units(&self) -> Vec<Unit> {
         let marks: BTreeSet<String> =
             self.sheets.iter().flat_map(|s| mark_names(s, &sheet_symbol_defs(s))).collect();
         join_sheets(&self.netlists.iter().collect::<Vec<_>>())
@@ -169,8 +171,8 @@ impl<'a> Plan<'a> {
                 wires.dedup();
                 let named = group.iter().any(|m| !m.2.names.is_empty());
                 let spans = group.iter().any(|m| m.0 != group[0].0);
-                let supply = group.iter().any(|m| supply_name(&m.2.names, &marks).is_some());
-                (!wires.is_empty()).then_some(Unit { wires, named, spans, supply })
+                let found = group.iter().find_map(|m| supply_name(&m.2.names, &marks)).cloned();
+                (!wires.is_empty()).then_some(Unit { wires, named, spans, supply: found.is_some(), supply_name: found })
             })
             .collect()
     }
@@ -357,21 +359,25 @@ impl<'a> Plan<'a> {
         })
     }
 
+    /// 採番の対象 (`target` のシートと、`picked` があればその配線) にかかるネットか。
+    pub(crate) fn targeted(&self, unit: &Unit, target: Option<SheetId>, picked: &[EntityId]) -> bool {
+        unit.wires.iter().any(|k| target.is_none_or(|t| k.0 == t) && (picked.is_empty() || picked.contains(&k.1)))
+    }
+
+    /// 採番が番号を扱わないネット: 電源・接地のネットと、置き換える番号の無い1枚に閉じたラベル付きのネット。
+    pub(crate) fn skipped(&self, unit: &Unit) -> bool {
+        unit.supply || unit.named && !unit.spans && !unit.wires.iter().any(|k| self.replaceable(k))
+    }
+
     /// 書くものを決める。`target` が None なら全シート。
-    fn items(&self, target: Option<SheetId>) -> Vec<Item> {
+    fn items(&self, target: Option<SheetId>, picked: &[EntityId]) -> Vec<Item> {
         let units = self.units();
         let owners = if self.mode == RenumberMode::Append { self.owners(&units) } else { HashMap::new() };
         let mut out = Vec::new();
         for (n, unit) in units.iter().enumerate() {
-            if !unit.wires.iter().any(|k| target.is_none_or(|t| k.0 == t)) {
-                continue;
-            }
-            // 電源・接地のネットは名前を番号の代わりに書くので、ある番号もそのままにする
-            if unit.supply {
-                continue;
-            }
-            // 1枚に閉じたラベル付きのネットは、名前があるので番号を付けない (この採番が置き換える番号があれば扱う)
-            if unit.named && !unit.spans && !unit.wires.iter().any(|k| self.replaceable(k)) {
+            // 電源・接地のネットは名前を番号の代わりに書くので、ある番号もそのままにする。1枚に閉じた
+            // ラベル付きのネットは名前があるので番号を付けない
+            if !self.targeted(unit, target, picked) || self.skipped(unit) {
                 continue;
             }
             let foreign: HashSet<WireKey> = unit
@@ -446,6 +452,7 @@ impl<'a> Plan<'a> {
 pub(crate) fn plan_renumber(
     project: &Project,
     sheet_id: Option<SheetId>,
+    wires: &[EntityId],
     mode: RenumberMode,
     start: u32,
     fixed: &BTreeSet<String>,
@@ -454,7 +461,7 @@ pub(crate) fn plan_renumber(
         return Vec::new();
     }
     let plan = Plan::new(project, sheet_id, mode, fixed);
-    let items = plan.items(sheet_id);
+    let items = plan.items(sheet_id, wires);
     let mut numberer = plan.numberer(sheet_id, &items, start);
     let mut out: Vec<(SheetId, Vec<WireNumber>)> = plan.sheets.iter().map(|s| (s.id, Vec::new())).collect();
     out.sort_by_key(|(id, _)| Some(*id) != sheet_id);
@@ -498,7 +505,7 @@ pub fn preview_renumber(
     fixed: &BTreeSet<String>,
 ) -> Vec<WireNumberChange> {
     let mut out = Vec::new();
-    for (sheet_id, numbers) in plan_renumber(project, sheet_id, mode, start, fixed) {
+    for (sheet_id, numbers) in plan_renumber(project, sheet_id, &[], mode, start, fixed) {
         let Some(sheet) = project.sheet(sheet_id) else { continue };
         for WireNumber { wire_id, number, .. } in numbers {
             let (Some(Entity::Wire(w)), Some(new)) = (sheet.entities.get(&wire_id), number) else { continue };
@@ -607,6 +614,7 @@ mod tests {
                 mode,
                 start,
                 fixed: Vec::new(),
+                wires: Vec::new(),
             })
             .unwrap();
     }
@@ -625,7 +633,7 @@ mod tests {
 
     fn renumber_keeping(engine: &mut Engine, sheet_id: Option<SheetId>, mode: RenumberMode, start: u32, fixed: &[&str]) {
         let fixed = fixed.iter().map(|s| s.to_string()).collect();
-        engine.execute(Command::RenumberWires { sheet_id, mode, start, fixed }).unwrap();
+        engine.execute(Command::RenumberWires { sheet_id, mode, start, fixed, wires: Vec::new() }).unwrap();
     }
 
     /// Marking a wire number as fixed, changing it without mentioning the mark, and unmarking it each do only what they say, and undo restores each step.
@@ -1061,6 +1069,7 @@ mod tests {
             mode: RenumberMode::Renumber,
             start: 10,
             fixed: Vec::new(),
+            wires: Vec::new(),
         })
         .unwrap();
         assert!(back.contains("\"mode\":\"renumber\""), "{back}");

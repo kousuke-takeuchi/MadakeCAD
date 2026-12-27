@@ -222,6 +222,9 @@ pub enum Command {
         /// このコマンドに限って固定する線番 (配線の固定の印に加えて扱う)。
         #[serde(default)]
         fixed: Vec<String>,
+        /// 指定すると、この配線があるネットだけを採番する (空は対象のシート全体)。
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        wires: Vec<EntityId>,
     },
     /// 線番を付ける。`anchors` の配線があるネット (ラベルでつながるシートと端子台の渡りを含む) の
     /// 配線すべてが、1つの線番を指す。`text` が空なら線番を消す。`state` を省くと手入力。
@@ -1839,7 +1842,7 @@ impl Engine {
                     vec![Command::SetTextFont { text_font: old }],
                 ))
             }
-            Command::RenumberWires { sheet_id, mode, start, fixed } => {
+            Command::RenumberWires { sheet_id, mode, start, fixed, wires } => {
                 if let Some(id) = sheet_id {
                     if self.project.sheet(*id).is_none() {
                         return Err(CoreError::SheetNotFound(*id));
@@ -1855,7 +1858,7 @@ impl Engine {
                     self.reconcile_wire_numbers(&written, state, Default::default(), &mut ops, &mut inverse);
                 }
                 // プレビュー (`wire_no::preview_renumber`) と同じ計画を書き込む
-                let plan = crate::wire_no::plan_renumber(&self.project, *sheet_id, *mode, *start, &fixed);
+                let plan = crate::wire_no::plan_renumber(&self.project, *sheet_id, wires, *mode, *start, &fixed);
                 self.renumber_report.add(&self.project, *sheet_id, &plan);
                 let mut touched = Vec::new();
                 for (id, numbers) in plan {
@@ -5292,7 +5295,7 @@ mod tests {
     fn numbering_one_sheet_skips_numbers_used_on_other_sheets() {
         let (mut engine, s1, s2) = two_sheet_wires([None, None]);
         engine
-            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Append, start: 1, fixed: Vec::new() })
+            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Append, start: 1, fixed: Vec::new(), wires: Vec::new() })
             .unwrap();
         assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
         assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
@@ -5304,7 +5307,7 @@ mod tests {
     fn renumbering_one_sheet_from_scratch_skips_numbers_on_other_sheets() {
         let (mut engine, s1, s2) = two_sheet_wires([Some("8"), Some("9")]);
         engine
-            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Renumber, start: 1, fixed: Vec::new() })
+            .execute(Command::RenumberWires { sheet_id: Some(s2), mode: RenumberMode::Renumber, start: 1, fixed: Vec::new(), wires: Vec::new() })
             .unwrap();
         assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
         assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
@@ -5325,7 +5328,7 @@ mod tests {
             let mut engine = Engine::new(project.clone());
             for (start, expected) in [(1, ["1", "2"]), (3, ["3", "5"])] {
                 engine
-                    .execute(Command::RenumberWires { sheet_id: Some(target), mode: RenumberMode::Renumber, start, fixed: Vec::new() })
+                    .execute(Command::RenumberWires { sheet_id: Some(target), mode: RenumberMode::Renumber, start, fixed: Vec::new(), wires: Vec::new() })
                     .unwrap();
                 assert_eq!(wire_numbers(&engine, target), expected);
             }
@@ -5338,7 +5341,7 @@ mod tests {
     fn renumbering_the_whole_project_starts_from_the_first_number() {
         let (mut engine, s1, s2) = two_sheet_wires([Some("8"), Some("9")]);
         engine
-            .execute(Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1, fixed: Vec::new() })
+            .execute(Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1, fixed: Vec::new(), wires: Vec::new() })
             .unwrap();
         assert_eq!(wire_numbers(&engine, s1), ["1", "2"]);
         assert_eq!(wire_numbers(&engine, s2), ["3", "4"]);
@@ -8941,7 +8944,7 @@ mod tests {
                 sheet_id,
                 numbers: vec![WireNumber { wire_id: wire, number: Some(name(rng)), fixed: Some(rng.below(2) == 0) }],
             },
-            28 => Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1, fixed: Vec::new() },
+            28 => Command::RenumberWires { sheet_id: None, mode: RenumberMode::Renumber, start: 1, fixed: Vec::new(), wires: Vec::new() },
             29 => Command::SetSimCase {
                 case: SimCase {
                     id: rng.pick(&project.sim_cases).map_or_else(|| rng.id(), |c| c.id),
