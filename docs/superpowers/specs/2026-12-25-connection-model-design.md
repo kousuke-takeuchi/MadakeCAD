@@ -362,6 +362,21 @@ No command stores a connection. Topology is edited by drawing.
    - No control returns an end treatment to the rule's proposal (screen 35 has none). Check variants
      do not use sequences. Adopting a variant keeps the orders of the original sheet, because its entity ids stay.
 6. **Cables as devices.** Cores from the part, runs across sheets, shield drain as a core.
+
+   As built (format 43):
+   - `Cable.device` links a drawing to a `cable` device. `Device.content` has `core_count`, `sq`, `length_m`,
+     `shield`, `cores` and `defined`; the part number is the device part. `length_source` and `Core.number` are
+     not stored (nothing reads them).
+   - Drawing fields are views of the device and are still written to the file. Layout-comparison sheets point at
+     the device and never change it.
+   - Drawings join one device only with equal data and disjoint core names; otherwise they stay apart and
+     `erc.cable_core_duplicate` reports the shared cores (also two drawings with one reference on one sheet).
+   - The core table is collected from the drawings until `set_cable_cores` (or the part's table) defines it;
+     `erc.cable_core_free` is reported only for a defined table.
+   - `drain_core` has no screen; migration sets none, so no existing net changes.
+   - Run ends on other sheets join nets in the project netlist, verification and the connection table. Wire
+     numbering and the DC simulation do not follow them yet.
+   - Cable numbers are proposed over the whole project.
 7. **Manufacturing outputs.** Harness table, mark tube data, wire cut list.
 
 **Convergence of today's stopgaps.** A stopgap that makes `netlist.rs` read jumpers from the symbol attribute, or

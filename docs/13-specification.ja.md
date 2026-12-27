@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6428仕様項目**。
+全6領域・**6436仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3419,6 +3419,7 @@
 - 番号のあるピンが無いブロックは、どこでもピン名が鍵になる: place_symbol と get_pins は名前を鍵として返し、すき間と見出しの行は返さず、connect_pins は名前で配線でき、検証は未接続ピンを出さず、ネットリストもピン名で並ぶ。 <sub>`a_block_of_unnumbered_pins_is_keyed_by_name_in_every_pin_tool`</sub>
 - place_symbol の説明には、番号なしのピン・すき間と見出しの行・block_pin_text が書かれている。 <sub>`place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size`</sub>
 - place_symbolは、参照記号を省いて置いた部品に付いた参照記号を返す。 <sub>`place_symbol_returns_the_given_reference`</sub>
+- 部品DBに芯の表がある型番で connect_cable を呼ぶと、同じ1回の編集で、ケーブルの芯が表の線色になる。 <sub>`connect_cable_takes_the_core_table_of_the_part`</sub>
 
 ### 図枠テンプレート (REST)
 
@@ -4286,6 +4287,7 @@
 - ケーブルの注記は参照記号・型番・芯数×線径・長さの順に並び、空の項は飛ばす (Rust側と同じ) <sub>`多芯ケーブル`</sub>
 - シールドの楕円は定義線の中点を中心に、定義線より少し長く囲む <sub>`多芯ケーブル`</sub>
 - 新しいケーブルの参照記号は、シート上のケーブルとハーネスのW番号の続きになる <sub>`多芯ケーブル`</sub>
+- ほかのシートのケーブルで使っているW番号は、次の参照記号に使わない <sub>`多芯ケーブル`</sub>
 - 定義線のドラッグは、芯数0 (横切った本数にする) のadd_cableコマンドになり、クリックしただけでは何も作らない <sub>`多芯ケーブル`</sub>
 - 定義線の近くをクリックするとケーブルを掴める <sub>`多芯ケーブル`</sub>
 - isCable は区間の有無にかかわらずケーブル (cable と run_cable) を見分け、cablePoints は定義線と区間の点を両方返す <sub>`多芯ケーブル`</sub>
@@ -5290,6 +5292,15 @@
 - チェック結果は、指摘の配列でも、配列を包んだ形でも読める <sub>`check result shapes`</sub>
 - 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
 - 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
+
+### cableCores
+
+- 選択肢はケーブルの芯で、使用中の芯には接続先が付き、選んだ配線の芯は現在の芯になる <sub>`cable core selection`</sub>
+- 芯の表があるケーブルは、表の芯と線色を選択肢にする <sub>`cable core selection`</sub>
+- 芯を選び直すと、その行の芯の呼びと表の線色だけを変えるコマンドになる <sub>`cable core selection`</sub>
+- 空きの芯の数は、ドレイン線を芯数に含めずに数える <sub>`cable core selection`</sub>
+- 型番を変え、その部品に芯の表があると、型番の変更と芯の表の設定を1回の編集にする <sub>`applying a cable edit`</sub>
+- 芯の表の無い部品の型番は、型番の変更だけになる <sub>`applying a cable edit`</sub>
 
 ### chatDelete
 

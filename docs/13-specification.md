@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6428 specification clauses** across 6 areas.
+**6436 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3419,6 +3419,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A block whose only pins have no numbers is keyed by pin name everywhere: place_symbol and get_pins return the name as the key and skip spacer and caption rows, connect_pins wires by name, verification finds no unconnected pin, and the netlist lists the pins by name. <sub>`a_block_of_unnumbered_pins_is_keyed_by_name_in_every_pin_tool`</sub>
 - The place_symbol description tells the agent about unnumbered pins, spacer and caption rows and block_pin_text. <sub>`place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size`</sub>
 - place_symbol returns the reference that the application gave to a part placed without one. <sub>`place_symbol_returns_the_given_reference`</sub>
+- connect_cable with a part number that has a core table in the parts database gives the cable that table's colours in the same edit. <sub>`connect_cable_takes_the_core_table_of_the_part`</sub>
 
 ### Frame templates (REST)
 
@@ -4286,6 +4287,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - labels a cable with designator, part, cores times gauge and length, skipping empty items <sub>`多芯ケーブル`</sub>
 - draws the shield as an ellipse around the definition line, a little longer than it <sub>`多芯ケーブル`</sub>
 - numbers a new cable after the W numbers of the cables and harnesses on the sheet <sub>`多芯ケーブル`</sub>
+- skips the W numbers of cables on other sheets <sub>`多芯ケーブル`</sub>
 - turns a drag into an add_cable command with no core count, and a mere click into nothing <sub>`多芯ケーブル`</sub>
 - is picked by clicking near its definition line <sub>`多芯ケーブル`</sub>
 - recognises both cable kinds and lists the points of the run <sub>`多芯ケーブル`</sub>
@@ -5290,6 +5292,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reads a plain list of findings and a wrapped list <sub>`check result shapes`</sub>
 - treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
 - treats an unreadable result as no findings <sub>`check result shapes`</sub>
+
+### cableCores
+
+- lists the cores with where each used one goes <sub>`cable core selection`</sub>
+- takes the choices from the core table <sub>`cable core selection`</sub>
+- renames the core row of the wire <sub>`cable core selection`</sub>
+- does not count the drain core as a used core <sub>`cable core selection`</sub>
+- sets the core table of a new part in the same edit <sub>`applying a cable edit`</sub>
+- only changes the part number of a part without a core table <sub>`applying a cable edit`</sub>
 
 ### chatDelete
 

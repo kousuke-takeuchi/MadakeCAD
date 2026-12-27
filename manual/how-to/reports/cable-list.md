@@ -56,6 +56,8 @@
 | シールド | シールドがある場合は「あり」、接地している場合は「あり (接地)」 |
 | シート | ケーブルがあるシートの名前 |
 
+1本のケーブルは、図が複数あっても1行です。［From機器］［To機器］［シート］には、すべての図の内容をまとめて表示します。部品表の長さも1回だけ数えます。
+
 行はケーブルの参照記号の番号の順に並びます（W2はW10より前）。ケーブルがないプロジェクトでは、見出し行だけを出力します。ケーブルの配置は{doc}`/how-to/wiring/cable`を参照してください。
 
 ## コマンドラインで書き出す
@@ -68,5 +70,5 @@ madake export cable-list ~/madakecad-demo/cable-list.csv
 
 ## テストケース
 
-```{testcase-links} TC-REPORT-007 TC-REPORT-020
+```{testcase-links} TC-REPORT-007 TC-REPORT-020 TC-REPORT-031
 ```
