@@ -766,6 +766,10 @@ struct HistoryEntry {
     shared: crate::device_edit::SharedTags,
 }
 
+fn new_undo_stack() -> crate::history::UndoStack<HistoryEntry> {
+    crate::history::UndoStack::new(|entry| entry.origin)
+}
+
 /// 写し ([`Engine::snapshot`]) と中身を分け合う図面。写しを持つものがある間の最初の書き換えで複製し、
 /// なければその場で書き換える (copy on write)。
 #[derive(Clone)]
@@ -796,7 +800,8 @@ pub struct Engine {
     revision: u64,
     /// 図面を最後に丸ごと置き換えたときのrevision ([`Engine::drawing_revision`])。
     drawing_revision: u64,
-    undo_stack: Vec<HistoryEntry>,
+    /// 新しいものから[`crate::history::HISTORY_LIMIT`]件。
+    undo_stack: crate::history::UndoStack<HistoryEntry>,
     redo_stack: Vec<HistoryEntry>,
     /// undo/redoと巻き戻し ([`Engine::revert_range`]) の適用中だけtrue。以前図面にあったものを
     /// そのまま戻すので、`AddEntity`/`UpdateEntity`の検証 ([`validate_entity`]) と、表題欄・文字高・
@@ -821,7 +826,7 @@ impl Engine {
             project: project.into(),
             revision: 0,
             drawing_revision: 0,
-            undo_stack: Vec::new(),
+            undo_stack: new_undo_stack(),
             redo_stack: Vec::new(),
             restoring: false,
             reverting: false,
@@ -862,7 +867,7 @@ impl Engine {
         crate::device_table::normalize(&mut project);
         crate::connection_data::normalize(&mut project);
         self.project = project.into();
-        self.undo_stack.clear();
+        self.undo_stack = new_undo_stack();
         self.redo_stack.clear();
         self.revision += 1;
         self.drawing_revision = self.revision;
@@ -996,20 +1001,28 @@ impl Engine {
     ///   (消える段への結線、戻した要素が指す相手の有無)。戻す順の途中ではなく、戻し終えた図面で調べる
     /// - 戻す内容がすでにすべて無くなっていれば、図面もrevisionも履歴も変えない
     /// - 区間に対象の編集が1件も無ければ`Ok(None)`(図面もrevisionも変わらない)
+    /// - 区間の対象の編集が件数の上限で1件でも捨てられていれば[`CoreError::RevertConflict`]
     pub fn revert_range(
         &mut self,
         start_depth: usize,
         end_depth: usize,
         origin: EditOrigin,
     ) -> Result<Option<Reverted>> {
-        let end = end_depth.min(self.undo_stack.len());
+        let end = end_depth.min(self.undo_stack.depth());
         let start = start_depth.min(end);
+        // 件数の上限で区間の編集が一部でも捨てられていたら、残りだけを戻さない
+        if self.undo_stack.lost(start, end, origin) {
+            return Err(CoreError::RevertConflict(format!(
+                "元に戻せる回数 ({}回) を超えた古い編集が含まれています",
+                crate::history::HISTORY_LIMIT
+            )));
+        }
         // 新しい編集から順に戻す(逆コマンドはLIFOで適用しないと前提が崩れる)
         let mut commands = 0usize;
         let mut inverses: Vec<Command> = Vec::new();
         let shared = crate::device_edit::shared_tags(&self.project);
         let mut allowed = shared.clone();
-        for entry in self.undo_stack[start..end].iter().rev() {
+        for entry in self.undo_stack.range(start, end).rev() {
             if entry.origin != origin {
                 continue;
             }
@@ -1098,13 +1111,13 @@ impl Engine {
         !self.undo_stack.is_empty()
     }
 
-    /// undo履歴に積まれている編集の数。
+    /// undo履歴の深さ: 積んでまだ戻していない編集の数。件数の上限で捨てた編集も数える。
     ///
     /// `revision`はundo/redoでも進むため「ある区間で何コマンド積まれたか」を測るのに
     /// 使えない。区間の前後でこの深さを比べれば、増分がそのまま巻き戻しに必要な
     /// undo回数になる(AIエージェントのターン単位undoが利用する)。
     pub fn undo_depth(&self) -> usize {
-        self.undo_stack.len()
+        self.undo_stack.depth()
     }
 
     pub fn can_redo(&self) -> bool {

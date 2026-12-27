@@ -39,6 +39,7 @@ pub mod electrical_data;
 pub mod frame_template;
 pub mod geometry;
 pub mod harness;
+pub mod history;
 pub mod io;
 pub mod leader;
 pub mod macros;
