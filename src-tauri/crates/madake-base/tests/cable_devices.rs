@@ -534,8 +534,8 @@ fn a_cable_part_keeps_its_core_table() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// A parts database made before core tables opens with its parts and gains the column.
-/// 芯の表ができる前の部品DBは、部品を保ったまま開ける。
+/// A parts database made before core tables opens with its parts and gains the column, and a copy of the old database stays next to it.
+/// 芯の表ができる前の部品DBは、部品を保ったまま開ける。更新する前のデータベースの写しは、隣に残る。
 #[test]
 fn an_older_parts_database_gains_the_core_table() {
     let dir = temp_dir();
@@ -552,6 +552,13 @@ fn an_older_parts_database_gains_the_core_table() {
     let db = PartsDb::open(&path).unwrap();
     assert_eq!(db.get_part("SAMPLE-CBL").unwrap().unwrap().cable_cores, None);
     drop(db);
+    // 更新する前の写しは、前の版のまま残る
+    let copy = rusqlite::Connection::open(dir.join("parts.v10.sqlite.bak")).unwrap();
+    let version: String = copy.query_row("SELECT value FROM meta WHERE key='schema_version'", [], |r| r.get(0)).unwrap();
+    assert_eq!(version, "10");
+    let kept: u32 = copy.query_row("SELECT count(*) FROM parts WHERE part_no='SAMPLE-CBL'", [], |r| r.get(0)).unwrap();
+    assert_eq!(kept, 1);
+    drop(copy);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -574,6 +581,101 @@ fn a_pasted_copy_is_another_cable() {
     for n in [2, 3] {
         assert_eq!(device_of(&engine, n).content.cable().unwrap().cores.len(), 2);
     }
+}
+
+/// 図面を、ケーブルのデバイスができる前の版 (42) のファイルの内容にする。
+fn as_version_42(project: &Project) -> String {
+    let mut v: Value = serde_json::from_str(&project_text(project).unwrap()).unwrap();
+    v["format_version"] = json!(42);
+    let devices = v["devices"].as_object_mut().unwrap();
+    devices.retain(|_, d| d["kind"] != "cable");
+    for sheet in v["sheets"].as_array_mut().unwrap() {
+        for e in sheet["entities"].as_object_mut().unwrap().values_mut().filter(|e| e["kind"] == "cable") {
+            e.as_object_mut().unwrap().remove("device");
+        }
+    }
+    serde_json::to_string_pretty(&v).unwrap()
+}
+
+/// An older file with cables that share a reference opens without losing or silently joining any of them, saves next to a copy of the old file, and reopens unchanged.
+/// 同じ参照記号のケーブルがある以前の図面を開いても、ケーブルは無くならず、別のものがまとまることもありません。保存すると元のファイルの写しが残り、開き直しても変わりません。
+#[test]
+fn an_older_file_is_converted_safely() {
+    let (mut engine, first) = engine();
+    let other = serde_json::from_value(json!({"id": id(900), "name": "2", "size": "A3", "orientation": "Landscape",
+        "zone_cols": 4, "zone_rows": 6, "title_block": {}, "revisions": [], "entities": {}}))
+    .unwrap();
+    run(&mut engine, Command::RestoreSheet { index: 1, sheet: Box::new(other) });
+    let second = engine.project().sheets[1].id;
+    // W1: 2枚のシートで芯が重なる / W2: 芯の無い同じ内容の図が2つ / W3: 部品と同じ参照記号 / 空欄
+    add(&mut engine, first, drawing(1, "W1", &["1", "2"]));
+    add(&mut engine, second, drawing(2, "W1", &["2", "3"]));
+    add(&mut engine, first, drawing(3, "W2", &[]));
+    add(&mut engine, second, drawing(4, "W2", &[]));
+    part(&mut engine, first, 11, "terminal_block_4p", "W3", 50.0);
+    add(&mut engine, first, drawing(5, "W3", &["1"]));
+    add(&mut engine, first, drawing(6, "", &["1"]));
+    let dir = temp_dir();
+    let path = dir.join("a.mdkproj");
+    let old = as_version_42(engine.project());
+    std::fs::write(&path, &old).unwrap();
+
+    let loaded = load_project_with_notes(&path).unwrap();
+    let project = &loaded.project;
+    let device = |n: u32| get_in(project, n).device;
+    for n in 1..=6 {
+        assert_eq!(get_in(project, n).cores, get(&engine, n).cores, "{n}");
+    }
+    assert_ne!(device(1), device(2));
+    assert_ne!(device(3), device(4), "続きと分からないケーブルはまとめない");
+    assert_eq!(device(6), None);
+    let Some(Entity::Symbol(tb)) = project.sheets[0].entities.get(&id(11)) else { panic!() };
+    assert!(tb.device.is_some() && tb.device != device(5));
+    assert_eq!(cable_devices(project).len(), 5);
+    let notes = format!("{:?}", loaded.migration_notes);
+    assert!(notes.contains("W1") && notes.contains("W2"), "{notes}");
+
+    madake_base::io::save_project(&path, project).unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join("a.v42.mdkproj.bak")).unwrap(), old);
+    let saved = std::fs::read_to_string(&path).unwrap();
+    let again = load_project(&path).unwrap();
+    assert_eq!(project_text(&again).unwrap(), saved);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A panel outline stays linked to its part when a cable has the same reference.
+/// ケーブルと部品の参照記号が同じでも、盤の外形は部品のデバイスに結び付いたままです。
+#[test]
+fn a_cable_with_the_reference_of_a_part_keeps_the_panel_link() {
+    let (mut engine, sheet) = engine();
+    part(&mut engine, sheet, 11, "terminal_block_4p", "TB1", 50.0);
+    let footprint = serde_json::from_value(json!({"kind": "footprint", "id": id(12), "reference": "TB1",
+        "at": {"x": 100, "y": 100}, "w": 20, "h": 30}))
+    .unwrap();
+    let panel = serde_json::from_value(json!({"id": id(900), "name": "盤", "kind": "panel", "size": "A3", "orientation": "Landscape",
+        "zone_cols": 4, "zone_rows": 6, "title_block": {}, "revisions": [], "entities": {}}))
+    .unwrap();
+    run(&mut engine, Command::RestoreSheet { index: 1, sheet: Box::new(panel) });
+    run(&mut engine, Command::AddEntity { sheet_id: id(900), entity: footprint });
+    let link = |e: &Engine| match e.project().sheets[1].entities.get(&id(12)) {
+        Some(Entity::Footprint(f)) => f.device,
+        _ => panic!(),
+    };
+    let before = link(&engine);
+    assert!(before.is_some());
+    add(&mut engine, sheet, drawing(1, "TB1", &["1"]));
+    part(&mut engine, sheet, 13, "terminal_block_4p", "TB9", 150.0);
+    assert_eq!(link(&engine), before);
+    let reopened: Project = {
+        let dir = temp_dir();
+        let path = dir.join("a.mdkproj");
+        std::fs::write(&path, as_version_42(engine.project())).unwrap();
+        let p = load_project(&path).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        p
+    };
+    let Some(Entity::Footprint(f)) = reopened.sheets[1].entities.get(&id(12)) else { panic!() };
+    assert_eq!(f.device, before);
 }
 
 struct Rng(u64);
