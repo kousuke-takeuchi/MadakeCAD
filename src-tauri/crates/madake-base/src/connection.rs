@@ -792,7 +792,7 @@ impl<'a> Builder<'a> {
             for core in &cable.cores {
                 for end in RunEnd::BOTH {
                     if let Some(CoreEnd::Wire { wire }) = core.end(end) {
-                        borrowed.entry(*wire).or_insert((core.color.as_str(), cable.sq, cable.part_no.trim()));
+                        borrowed.entry(*wire).or_insert((core.color.as_str(), core.sq_in(cable), cable.part_no.trim()));
                     }
                 }
             }
@@ -1418,7 +1418,7 @@ impl Builder<'_> {
         for c in cores_of(spec) {
             let (_, cable, k) = self.cores[c];
             text(&cable.cores[k].color).into_iter().for_each(|c| add_color(&mut out.colors, c));
-            add_sq(&mut out.sqs, cable.sq);
+            add_sq(&mut out.sqs, cable.cores[k].sq_in(cable));
             text(&cable.part_no).into_iter().for_each(|p| push_unique(&mut out.part_nos, p));
         }
         let from_core = (!out.colors.is_empty(), !out.sqs.is_empty(), !out.part_nos.is_empty());

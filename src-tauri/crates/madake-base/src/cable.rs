@@ -599,7 +599,7 @@ pub fn effective_wire(sheet: &Sheet, w: &crate::model::Wire) -> crate::model::Wi
                 out.color = core.color.clone();
             }
             if out.sq <= 0.0 {
-                out.sq = c.sq;
+                out.sq = core.sq_in(c);
             }
             if out.part_no.as_deref().is_none_or(|p| p.trim().is_empty()) && !c.part_no.trim().is_empty() {
                 out.part_no = Some(c.part_no.trim().to_string());

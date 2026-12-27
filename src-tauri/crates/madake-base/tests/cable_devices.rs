@@ -689,3 +689,18 @@ fn random_cable_edits_stay_consistent_and_undo_exactly() {
         }
     }
 }
+
+/// A core with its own size in the core table shows that size on its connection.
+/// 芯の表で芯ごとの線径を指定すると、その芯の接続はその線径になる。
+#[test]
+fn a_core_size_reaches_its_connection() {
+    let (engine_and, _, _) = across_sheets();
+    let mut engine = engine_and;
+    let device = get(&engine, 1).device.unwrap();
+    let mut cores = table(&[("1", "black")]);
+    cores[0].sq = Some(0.3);
+    run(&mut engine, Command::SetCableCores { cable: device, cores });
+    let list = madake_base::connection_data::listing(engine.project());
+    let text = serde_json::to_string(&list.connections[0]).unwrap();
+    assert!(text.contains("0.3") && !text.contains("0.75"), "{text}");
+}
