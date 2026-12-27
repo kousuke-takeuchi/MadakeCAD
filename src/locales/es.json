@@ -1756,10 +1756,6 @@
     "sheet": "Hoja",
     "entities": "Entidades"
   },
-  "fileTabs": {
-    "lastSheetLog": "No se puede eliminar la última hoja",
-    "deleteConfirm": "¿Eliminar esta hoja? (deshacer la restaura)"
-  },
   "properties": {
     "title": "Propiedades",
     "selectedCount": "{count} seleccionados",
@@ -2377,5 +2373,31 @@
     "browsePrompt": "Introduzca la ruta del archivo del modelo 3D",
     "savedLog": "Se guardó el modelo 3D de {partNo}",
     "saveFailed": "No se pudo guardar el modelo 3D. {error}"
+  },
+  "sheetOps": {
+    "open": "Abrir",
+    "rename": "Cambiar nombre",
+    "duplicate": "Duplicar",
+    "moveUp": "Subir",
+    "moveDown": "Bajar",
+    "moveLeft": "Mover a la izquierda",
+    "moveRight": "Mover a la derecha",
+    "add": "Añadir hoja",
+    "delete": "Eliminar",
+    "nameLabel": "Nombre de la hoja",
+    "nameRequired": "Introduzca un nombre de hoja.",
+    "nameTaken": "Ya existe una hoja con este nombre.",
+    "lastSheet": "No se puede eliminar la última hoja.",
+    "deleteTitle": "Eliminar hoja",
+    "deleteMessage": "Se eliminará la hoja «{name}».",
+    "deleteCounts": "Contiene {parts} componente(s) y {wires} cable(s). ",
+    "deleteUndo": "Puede recuperarla con Deshacer.",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "duplicatedTitle": "Se ha añadido «{name}».",
+    "duplicatedRefs": "{count} componente(s) tienen nuevas referencias. ",
+    "duplicatedUnnumbered": "Los cables no están numerados.",
+    "numberWires": "Numerar cables...",
+    "failed": "No se pudo modificar la hoja"
   }
 }

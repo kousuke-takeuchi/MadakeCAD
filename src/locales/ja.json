@@ -1756,10 +1756,6 @@
     "sheet": "シート",
     "entities": "要素数"
   },
-  "fileTabs": {
-    "lastSheetLog": "最後のシートは削除できません",
-    "deleteConfirm": "このシートを削除しますか。(Cmd+Zで元に戻せます)"
-  },
   "properties": {
     "title": "プロパティ",
     "selectedCount": "{count} 個選択",
@@ -2377,5 +2373,31 @@
     "browsePrompt": "3Dモデルのファイルのパスを入力してください",
     "savedLog": "{partNo} の3Dモデルを保存しました",
     "saveFailed": "3Dモデルを保存できませんでした。{error}"
+  },
+  "sheetOps": {
+    "open": "開く",
+    "rename": "名前の変更",
+    "duplicate": "複製",
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動",
+    "moveLeft": "左へ移動",
+    "moveRight": "右へ移動",
+    "add": "シートを追加",
+    "delete": "削除",
+    "nameLabel": "シート名",
+    "nameRequired": "シート名を入力してください。",
+    "nameTaken": "同じ名前のシートがあります。",
+    "lastSheet": "最後のシートは削除できません。",
+    "deleteTitle": "シートの削除",
+    "deleteMessage": "シート「{name}」を削除します。",
+    "deleteCounts": "部品 {parts} 個と配線 {wires} 本が含まれています。",
+    "deleteUndo": "削除後も「元に戻す」で戻せます。",
+    "cancel": "キャンセル",
+    "close": "閉じる",
+    "duplicatedTitle": "「{name}」を追加しました。",
+    "duplicatedRefs": "部品 {count} 個に新しい参照記号を付けました。",
+    "duplicatedUnnumbered": "線番は未採番です。",
+    "numberWires": "線番を採番...",
+    "failed": "シートを変更できませんでした"
   }
 }

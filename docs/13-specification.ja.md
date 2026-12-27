@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6094仕様項目**。
+全6領域・**6115仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1436,6 +1436,15 @@
 - 図形は整頓メトリクスの対象外なので、注記の枠をグリッドから外して描いても図面の点数は下がらない。 <sub>`shapes_are_left_out_of_the_tidy_metrics`</sub>
 - シートの図形を数えると図形だけが返り、配線・注記・ハーネス境界は混ざらない。 <sub>`only_shapes_are_listed`</sub>
 - 終点に矢印を付けた線・折れ線には三角が付く。先端は最後の点で、最後の区間の向きを向く。長さは2mm+線幅の2倍。指定が無いとき、矩形や円には矢印は付かない。 <sub>`an_arrow_sits_at_the_end_of_a_line`</sub>
+
+### sheet_names
+
+- シート名は、前後の空白を取り除いて登録される。 <sub>`spaces_around_a_sheet_name_are_removed`</sub>
+- 空の名前と空白だけの名前は断り、何も変わらない。 <sub>`an_empty_sheet_name_is_refused`</sub>
+- ほかのシートが使っている名前は、前後の空白が違うだけでも断る。 <sub>`a_sheet_name_in_use_is_refused`</sub>
+- 今と同じ名前への変更は何も変えず、元に戻す操作も増えない。 <sub>`renaming_to_the_same_name_is_not_an_edit`</sub>
+- 同じ名前のシートがある古いファイルでも名前を変更でき、元に戻すと元の名前に戻る。 <sub>`duplicate_names_of_an_old_file_stay_editable`</sub>
+- 複製で指定する名前も、名前の変更と同じ規則で確認する。 <sub>`a_duplicate_cannot_take_a_name_in_use`</sub>
 
 ### DCシミュレーション
 
@@ -5400,6 +5409,14 @@
 - プロジェクトツリーのシートには、並び順に1からの番号を付ける <sub>`project tree rows`</sub>
 - 盤レイアウトシートの行は、盤レイアウトのアイコンで区別する <sub>`project tree rows`</sub>
 
+### sheetMenu
+
+- プロジェクトツリーでは、開くから削除までを表示し、先頭のシートの「上へ移動」は選べない <sub>`sheet context menu`</sub>
+- 図面タブでは左右の移動を表示し、最後のタブの「右へ移動」は選べない <sub>`sheet context menu`</sub>
+- シートが1枚だけのときは移動と削除を選べず、削除には理由を表示する <sub>`sheet context menu`</sub>
+- 削除するシートの名前と、含まれる部品と配線の数を表示する <sub>`sheet delete dialog`</sub>
+- 部品も配線もないシートは、数を表示しない <sub>`sheet delete dialog`</sub>
+
 ### solveBand
 
 - 実行した時刻は、端末の時刻で「月-日 時:分」を2桁ずつ表示する。 <sub>`run time on the status band`</sub>
@@ -6231,6 +6248,19 @@
 - 判定できなかった指摘のコードは「未評価」とみなし、それ以外のコードはみなさない。 <sub>`finding severity`</sub>
 - 判定できなかった指摘は、重さに関わらず「未評価」として表示する。 <sub>`finding severity`</sub>
 - 件数はエラー、警告、情報、未評価に分けて数え、1件を二重に数えない。 <sub>`finding severity`</sub>
+
+### sheetOps
+
+- 前後の空白を取り除いた名前で変更する <sub>`renaming a sheet`</sub>
+- 空の名前と重複した名前は確定できず、入力欄を開いたままにする <sub>`renaming a sheet`</sub>
+- エラーの状態で欄の外へ移ると、元の名前に戻す <sub>`renaming a sheet`</sub>
+- 名前を変えずに確定しても、編集は行わない <sub>`renaming a sheet`</sub>
+- 上へ移動と下へ移動は1枚ずつ移動し、端より先へは移動しない <sub>`moving a sheet`</sub>
+- ドラッグした位置は行の中央で決め、挿入位置を移動後の順番に直す <sub>`moving a sheet`</sub>
+- 複製したシートを開き、新しい参照記号の数と線番が未採番であることを通知する <sub>`duplicating a sheet`</sub>
+- 部品も配線もないシートの通知には、本文も採番の操作も付けない <sub>`duplicating a sheet`</sub>
+- 削除の前に確認し、確定すると削除する <sub>`deleting a sheet`</sub>
+- 最後の1枚は削除せず、確認も表示しない <sub>`deleting a sheet`</sub>
 
 ### sheetPaper
 

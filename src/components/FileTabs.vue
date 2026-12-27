@@ -3,16 +3,21 @@
 // M4 §8: シートには種別 (回路図 / 盤レイアウト) があり、追加時に選ぶ。表示中のシートの
 // 種別は行の右端に出し、盤レイアウトシートを開くとリボン・左ドックも盤の面へ切り替わる。
 import { LayoutPanelTop, Plus, X } from "lucide-vue-next";
-import { computed, watch } from "vue";
+import { computed, onBeforeUnmount, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { isPanelSheet, sheetKind, sheetKindLabelKey } from "../canvas/sheets";
 import { useAddSheet } from "../composables/addSheet";
-import { nativeDialogs } from "../composables/nativeDialogs";
 import { usePopover } from "../composables/popover";
+import { useSheetDrag } from "../composables/sheetDrag";
 import type { SheetKind } from "../ipc";
 import { useDocumentStore } from "../stores/document";
+import { useSheetOpsStore } from "../stores/sheetOps";
 import { useUiStore } from "../stores/ui";
 import AddSheetMenu from "./AddSheetMenu.vue";
+import { anyModalOpen } from "./modalRegistry";
+import SheetDeleteDialog from "./SheetDeleteDialog.vue";
+import SheetMenu from "./SheetMenu.vue";
+import SheetNameInput from "./SheetNameInput.vue";
 
 const store = useDocumentStore();
 const ui = useUiStore();
@@ -28,15 +33,21 @@ async function addSheet(kind: SheetKind) {
   await addSheetOfKind(kind);
 }
 
-async function closeSheet(id: string) {
-  if ((store.project?.sheets.length ?? 0) <= 1) {
-    ui.log(t("fileTabs.lastSheetLog"), "warning");
-    return;
-  }
-  // webviewの`window.confirm`は実装が無く無言でfalseになるので、ネイティブ層を通す
-  if (!(await nativeDialogs.confirm(t("fileTabs.deleteConfirm"), { kind: "warning" }))) return;
-  await store.execute({ type: "remove_sheet", sheet_id: id });
+const ops = useSheetOpsStore();
+const drag = useSheetDrag("tab");
+const renaming = (id: string) => ops.renaming?.where === "tab" && ops.renaming.id === id;
+
+/** F2は表示中のシートの名前をプロジェクトツリーで変更する (左ドックを閉じていれば開く)。 */
+function onKeyDown(ev: KeyboardEvent) {
+  if (ev.key !== "F2" || anyModalOpen() || ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
+  const id = store.activeSheet?.id;
+  if (!id) return;
+  ev.preventDefault();
+  ui.setLeftPanelTab("project");
+  ops.startRename(id, "tree");
 }
+if (typeof window !== "undefined") window.addEventListener("keydown", onKeyDown);
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown));
 
 // 表示中のシートの種別に合わせてリボン (パネルタブ) と左ドック (未配置部品) を切り替える
 watch(
@@ -48,22 +59,35 @@ watch(
 
 <template>
   <div class="file-tabs">
-    <button
-      v-for="s in store.project?.sheets ?? []"
-      :key="s.id"
-      class="tab"
-      :class="{ active: s.id === store.activeSheet?.id }"
-      @click="store.activeSheetId = s.id"
-    >
-      <LayoutPanelTop v-if="isPanelSheet(s)" :size="10" class="kind-icon" />
-      {{ s.name }}
-      <X
-        v-if="s.id === store.activeSheet?.id"
-        :size="10"
-        class="close"
-        @click.stop="closeSheet(s.id)"
-      />
-    </button>
+    <div class="tabs">
+      <template v-for="(s, i) in store.project?.sheets ?? []" :key="s.id">
+        <div v-if="ops.drag?.where === 'tab' && ops.drag.gap === i" class="drop-line" />
+        <component
+          :is="renaming(s.id) ? 'div' : 'button'"
+          class="tab"
+          data-sheet
+          :class="{ active: s.id === store.activeSheet?.id, dragging: ops.drag?.id === s.id }"
+          @click="store.activeSheetId = s.id"
+          @pointerdown="!renaming(s.id) && drag.start($event, s.id)"
+          @contextmenu.prevent="ops.openMenu(s.id, 'tab', $event.clientX, $event.clientY)"
+        >
+          <LayoutPanelTop v-if="isPanelSheet(s)" :size="10" class="kind-icon" />
+          <SheetNameInput v-if="renaming(s.id)" />
+          <template v-else>{{ s.name }}</template>
+          <span v-if="renaming(s.id) && ops.renameError" class="name-error" role="alert">{{ ops.renameError }}</span>
+          <X
+            v-if="s.id === store.activeSheet?.id && !renaming(s.id)"
+            :size="10"
+            class="close"
+            @pointerdown.stop
+            @click.stop="ops.requestDelete(s.id)"
+          />
+        </component>
+      </template>
+      <div v-if="ops.drag?.where === 'tab' && ops.drag.gap === (store.project?.sheets.length ?? 0)" class="drop-line" />
+    </div>
+    <SheetMenu />
+    <SheetDeleteDialog />
     <div class="add-wrap">
       <button class="add" :title="t('sheets.addTitle')" @click="toggleAdd()">
         <Plus :size="12" />
@@ -88,7 +112,23 @@ watch(
   user-select: none;
   flex: none;
 }
+.tabs { display: flex; align-items: flex-end; gap: 2px; }
+.drop-line { width: 2px; align-self: stretch; margin-top: 3px; background: var(--acad-blue); }
+.tab.dragging { opacity: 0.6; }
+.name-error {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 30;
+  padding: 2px 6px;
+  font-size: 10px;
+  white-space: nowrap;
+  color: var(--err-fg);
+  background: var(--err-bg);
+  border-radius: 3px;
+}
 .tab {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;

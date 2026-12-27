@@ -1756,10 +1756,6 @@
     "sheet": "图页",
     "entities": "实体数"
   },
-  "fileTabs": {
-    "lastSheetLog": "无法删除最后一个图页",
-    "deleteConfirm": "是否删除此图页?(撤销可恢复)"
-  },
   "properties": {
     "title": "属性",
     "selectedCount": "已选择 {count} 项",
@@ -2377,5 +2373,31 @@
     "browsePrompt": "请输入3D模型文件的路径",
     "savedLog": "已保存 {partNo} 的3D模型",
     "saveFailed": "无法保存3D模型。{error}"
+  },
+  "sheetOps": {
+    "open": "打开",
+    "rename": "重命名",
+    "duplicate": "复制",
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "moveLeft": "左移",
+    "moveRight": "右移",
+    "add": "添加图纸",
+    "delete": "删除",
+    "nameLabel": "图纸名称",
+    "nameRequired": "请输入图纸名称。",
+    "nameTaken": "已存在同名图纸。",
+    "lastSheet": "无法删除最后一张图纸。",
+    "deleteTitle": "删除图纸",
+    "deleteMessage": "将删除图纸“{name}”。",
+    "deleteCounts": "其中包含 {parts} 个元件和 {wires} 条导线。",
+    "deleteUndo": "删除后可通过“撤销”恢复。",
+    "cancel": "取消",
+    "close": "关闭",
+    "duplicatedTitle": "已添加“{name}”。",
+    "duplicatedRefs": "已为 {count} 个元件分配新的参照代号。",
+    "duplicatedUnnumbered": "线号未编号。",
+    "numberWires": "编线号...",
+    "failed": "无法修改图纸"
   }
 }

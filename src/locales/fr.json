@@ -1756,10 +1756,6 @@
     "sheet": "Feuille",
     "entities": "Entités"
   },
-  "fileTabs": {
-    "lastSheetLog": "La dernière feuille ne peut pas être supprimée",
-    "deleteConfirm": "Supprimer cette feuille ? (annuler la restaure)"
-  },
   "properties": {
     "title": "Propriétés",
     "selectedCount": "{count} sélectionné(s)",
@@ -2377,5 +2373,31 @@
     "browsePrompt": "Saisissez le chemin du fichier du modèle 3D",
     "savedLog": "Modèle 3D de {partNo} enregistré",
     "saveFailed": "Impossible d'enregistrer le modèle 3D. {error}"
+  },
+  "sheetOps": {
+    "open": "Ouvrir",
+    "rename": "Renommer",
+    "duplicate": "Dupliquer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "moveLeft": "Déplacer à gauche",
+    "moveRight": "Déplacer à droite",
+    "add": "Ajouter une feuille",
+    "delete": "Supprimer",
+    "nameLabel": "Nom de la feuille",
+    "nameRequired": "Saisissez un nom de feuille.",
+    "nameTaken": "Une feuille porte déjà ce nom.",
+    "lastSheet": "La dernière feuille ne peut pas être supprimée.",
+    "deleteTitle": "Supprimer la feuille",
+    "deleteMessage": "La feuille « {name} » sera supprimée.",
+    "deleteCounts": "Elle contient {parts} composant(s) et {wires} fil(s). ",
+    "deleteUndo": "La commande Annuler la rétablit.",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "duplicatedTitle": "« {name} » a été ajoutée.",
+    "duplicatedRefs": "{count} composant(s) ont reçu de nouveaux repères. ",
+    "duplicatedUnnumbered": "Les fils ne sont pas numérotés.",
+    "numberWires": "Numéroter les fils...",
+    "failed": "La feuille n'a pas pu être modifiée"
   }
 }

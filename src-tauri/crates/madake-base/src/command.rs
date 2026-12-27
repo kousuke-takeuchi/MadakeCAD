@@ -1284,12 +1284,22 @@ impl Engine {
                 ))
             }
             Command::RenameSheet { sheet_id, name } => {
+                if self.project.sheet(*sheet_id).is_none() {
+                    return Err(CoreError::SheetNotFound(*sheet_id));
+                }
+                // undo/redoは以前の名前 (古いファイルの空や重複を含む) をそのまま戻す
+                let name = match self.restoring {
+                    true => name.clone(),
+                    false => crate::sheet_names::checked(&self.project, Some(*sheet_id), name)?,
+                };
                 let sheet = self
                     .project
                     .sheet_mut(*sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
-                let old = sheet.name.clone();
-                sheet.name = name.clone();
+                if sheet.name == name {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                let old = std::mem::replace(&mut sheet.name, name);
                 let meta = sheet_meta(sheet);
                 Ok((
                     vec![PatchOp::SheetMetaUpdated { sheet: meta }],
@@ -1328,7 +1338,7 @@ impl Engine {
                 let (mut sheet, _) = crate::variants::duplicate_sheet(source, "");
                 sheet.variant_of = None;
                 sheet.name = match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
-                    Some(name) => name.to_string(),
+                    Some(name) => crate::sheet_names::checked(&self.project, None, name)?,
                     None => {
                         let mut n = 2u32;
                         loop {

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6094 specification clauses** across 6 areas.
+**6115 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1436,6 +1436,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Shapes are left out of the tidy metrics, so drawing an annotation off the grid never counts against the drawing. <sub>`shapes_are_left_out_of_the_tidy_metrics`</sub>
 - Listing the shapes of a sheet returns only shapes, never wires, notes or harness boundaries. <sub>`only_shapes_are_listed`</sub>
 - A line or polyline with an arrow at its end gets a triangle whose tip is the last point and which points along the last segment; its length is 2 mm plus twice the stroke width. Without the switch, and on rectangles and circles, there is no arrow. <sub>`an_arrow_sits_at_the_end_of_a_line`</sub>
+
+### sheet_names
+
+- A new sheet name is saved without the spaces before and after it. <sub>`spaces_around_a_sheet_name_are_removed`</sub>
+- An empty name, or one made of spaces only, is refused and nothing changes. <sub>`an_empty_sheet_name_is_refused`</sub>
+- A name that another sheet already has is refused, also when it only differs in surrounding spaces. <sub>`a_sheet_name_in_use_is_refused`</sub>
+- Giving a sheet the name it already has changes nothing and adds nothing to undo. <sub>`renaming_to_the_same_name_is_not_an_edit`</sub>
+- Sheets of an old file that share a name can be renamed, and undo brings the shared name back. <sub>`duplicate_names_of_an_old_file_stay_editable`</sub>
+- A name given to a duplicated sheet follows the same rule as renaming. <sub>`a_duplicate_cannot_take_a_name_in_use`</sub>
 
 ### DC simulation
 
@@ -5400,6 +5409,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - numbers the sheets from one in their order <sub>`project tree rows`</sub>
 - marks panel layout sheets so that they get their own icon <sub>`project tree rows`</sub>
 
+### sheetMenu
+
+- lists the tree entries and disables move up on the first sheet <sub>`sheet context menu`</sub>
+- lists left and right on a tab and disables right on the last one <sub>`sheet context menu`</sub>
+- disables moving and deleting the only sheet and says why <sub>`sheet context menu`</sub>
+- names the sheet and counts its parts and wires <sub>`sheet delete dialog`</sub>
+- shows no counts for an empty sheet <sub>`sheet delete dialog`</sub>
+
 ### solveBand
 
 - shows the run time as MM-DD HH:mm in local time <sub>`run time on the status band`</sub>
@@ -6231,6 +6248,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - recognises the codes that mean a check could not be judged <sub>`finding severity`</sub>
 - shows an unjudged finding as not evaluated whatever its severity <sub>`finding severity`</sub>
 - counts errors, warnings, info and not evaluated without counting a finding twice <sub>`finding severity`</sub>
+
+### sheetOps
+
+- renames with the spaces around the name removed <sub>`renaming a sheet`</sub>
+- keeps the field open for an empty name and a name in use <sub>`renaming a sheet`</sub>
+- goes back to the old name when the field is left with an error <sub>`renaming a sheet`</sub>
+- does nothing when the name is unchanged <sub>`renaming a sheet`</sub>
+- moves by one and stops at both ends <sub>`moving a sheet`</sub>
+- turns a drop position into the order after the move <sub>`moving a sheet`</sub>
+- opens the copy and reports the new references and the unnumbered wires <sub>`duplicating a sheet`</sub>
+- says only that the sheet was added for an empty sheet <sub>`duplicating a sheet`</sub>
+- asks before deleting and deletes when confirmed <sub>`deleting a sheet`</sub>
+- refuses to delete the last sheet <sub>`deleting a sheet`</sub>
 
 ### sheetPaper
 
