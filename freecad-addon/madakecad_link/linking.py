@@ -1,6 +1,6 @@
 """Part linking and wire-length write-back (M5-2), pure helpers.
 
-Keys: MadakeCAD entity UUIDs. FreeCAD objects carry the same UUID in a ``madake_id``
+Keys: MadakeCAD UUIDs (device id for a part, entity id for a wire). FreeCAD objects carry the same UUID in a ``madake_id``
 property; MadakeCAD keeps ``Project.mech_links``. Every write is a Command sent through
 ``POST /api/v1/commands`` — ``set_mech_link`` / ``remove_mech_link`` / ``set_wire_lengths``.
 """
@@ -36,6 +36,8 @@ class PartRow:
     part_no: str
     model_3d: str
     linked_object: str
+    #: ids of the symbols that draw this part (an older MadakeCAD or add-on stored these instead of the device id)
+    aliases: tuple = ()
 
 
 @dataclass
@@ -49,33 +51,62 @@ class WireRow:
     linked_object: str
 
 
+def _symbols(snapshot: dict):
+    """``(sheet, symbol)`` for every symbol of every sheet."""
+    for sheet in (snapshot.get("project") or {}).get("sheets") or []:
+        for entity in (sheet.get("entities") or {}).values():
+            if entity.get("kind") == "symbol":
+                yield sheet, entity
+
+
 def links_by_entity(snapshot: dict) -> dict:
-    """``entity_id → mech_link`` from a ``GET /project`` snapshot."""
+    """``id → mech_link`` from a ``GET /project`` snapshot.
+
+    Parts are linked by device id; the link is also listed under every symbol id of the
+    device, because nets name symbols. A link stored with a symbol id (older versions)
+    is listed under its device in the same way.
+    """
     project = snapshot.get("project") or {}
-    return {link.get("entity_id"): link for link in project.get("mech_links") or []}
+    links = {link.get("entity_id"): link for link in project.get("mech_links") or []}
+    members: dict = {}
+    for _sheet, symbol in _symbols(snapshot):
+        if symbol.get("device"):
+            members.setdefault(symbol["device"], []).append(symbol.get("id"))
+    for device, ids in members.items():
+        found = links.get(device) or next((links[i] for i in ids if i in links), None)
+        if found:
+            for key in (device, *ids):
+                links.setdefault(key, found)
+    return links
 
 
 def part_rows(snapshot: dict, parts: list) -> list:
-    """One row per symbol on every sheet, with the 3D model path of its part (matched by part number = symbol value) and the linked FreeCAD object, if any."""
+    """One row per device (per symbol with an older MadakeCAD), with the 3D model path of its part (matched by part number = symbol value) and the linked FreeCAD object, if any.
+
+    The row shows the relay coil if the device has one, else its first symbol in sheet order.
+    """
     models = {p.get("part_no"): p.get("model_3d") or "" for p in parts or []}
     links = links_by_entity(snapshot)
+    groups: dict = {}
+    for sheet, symbol in _symbols(snapshot):
+        groups.setdefault(symbol.get("device") or symbol.get("id", ""), []).append((sheet, symbol))
     rows = []
-    for sheet in (snapshot.get("project") or {}).get("sheets") or []:
-        for entity in (sheet.get("entities") or {}).values():
-            if entity.get("kind") != "symbol":
-                continue
-            part_no = entity.get("value") or ""
-            rows.append(
-                PartRow(
-                    entity_id=entity.get("id", ""),
-                    sheet_id=sheet.get("id", ""),
-                    sheet_name=sheet.get("name", ""),
-                    reference=entity.get("reference") or "",
-                    part_no=part_no,
-                    model_3d=models.get(part_no, ""),
-                    linked_object=(links.get(entity.get("id")) or {}).get("object_name", ""),
-                )
+    for key, placed in groups.items():
+        placed.sort(key=lambda p: p[1].get("symbol_id") != "relay_coil")  # stable: sheet order otherwise
+        sheet, main = placed[0]
+        part_no = next((s.get("value") for _sheet, s in placed if s.get("value")), "")
+        rows.append(
+            PartRow(
+                entity_id=key,
+                sheet_id=sheet.get("id", ""),
+                sheet_name=sheet.get("name", ""),
+                reference=main.get("reference") or "",
+                part_no=part_no,
+                model_3d=models.get(part_no, ""),
+                linked_object=(links.get(key) or {}).get("object_name", ""),
+                aliases=tuple(sorted(s.get("id", "") for _sheet, s in placed if s.get("id") != key)),
             )
+        )
     rows.sort(key=lambda r: (r.sheet_name, r.reference))
     return rows
 
@@ -142,8 +173,8 @@ def remove_mech_link_command(entity_id: str) -> dict:
     return {"type": "remove_mech_link", "entity_id": entity_id}
 
 
-def untag_objects(objects, entity_id: str, property_name: str = "madake_id") -> list:
-    """Take the MadakeCAD id off every FreeCAD object that carries ``entity_id``.
+def untag_objects(objects, entity_id: str, property_name: str = "madake_id", aliases: tuple = ()) -> list:
+    """Take the MadakeCAD id off every FreeCAD object that carries ``entity_id`` or one of ``aliases``.
 
     Unlinking only removes the link stored in MadakeCAD. An object that kept its
     ``madake_id`` would be measured, and so linked again, by the next write-back.
@@ -156,15 +187,17 @@ def untag_objects(objects, entity_id: str, property_name: str = "madake_id") -> 
     failed = []
     if not entity_id:
         return changed, failed
+    ids = {entity_id, *aliases}
     for obj in objects:
-        if getattr(obj, property_name, None) != entity_id:
+        current = getattr(obj, property_name, None)
+        if current not in ids:
             continue
         removed = False
         remove = getattr(obj, "removeProperty", None)
         if remove is not None:
             try:
                 remove(property_name)
-                removed = getattr(obj, property_name, None) != entity_id
+                removed = getattr(obj, property_name, None) != current
             except Exception:  # FreeCAD refuses for locked or non-dynamic properties
                 removed = False
         if not removed:

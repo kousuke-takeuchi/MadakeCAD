@@ -285,7 +285,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         except LinkError:
             parts = []
         self._part_rows = part_rows(self._snapshot, parts)
-        links = {l.get("entity_id"): l for l in (self._snapshot.get("project") or {}).get("mech_links") or []}
+        links = links_by_entity(self._snapshot)
         self._fill(
             self._parts,
             [
@@ -315,9 +315,9 @@ class LinkDockWidget(QtWidgets.QDockWidget):
 
     @staticmethod
     def _tag(obj, entity_id: str):
-        """Store the MadakeCAD entity id on a FreeCAD object (custom property ``madake_id``)."""
+        """Store the MadakeCAD id (device for a part, entity for a wire) on a FreeCAD object (custom property ``madake_id``)."""
         if MADAKE_ID_PROPERTY not in obj.PropertiesList:
-            obj.addProperty("App::PropertyString", MADAKE_ID_PROPERTY, "MadakeCAD", "MadakeCAD entity id")
+            obj.addProperty("App::PropertyString", MADAKE_ID_PROPERTY, "MadakeCAD", "MadakeCAD device or entity id")
         setattr(obj, MADAKE_ID_PROPERTY, entity_id)
 
     @staticmethod
@@ -405,7 +405,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         if self._send([remove_mech_link_command(row.entity_id)]):
             # The id comes off the FreeCAD objects too; otherwise the next
             # "write back lengths" would measure the route and link it again.
-            _changed, failed = untag_objects(self._open_objects(), row.entity_id, MADAKE_ID_PROPERTY)
+            _changed, failed = untag_objects(self._open_objects(), row.entity_id, MADAKE_ID_PROPERTY, getattr(row, "aliases", ()))
             link = links_by_entity(self._snapshot or {}).get(row.entity_id) or {}
             for obj in linked_routes(self._open_objects(), row.linked_object, link.get("fcstd_path", ""), MADAKE_CONNECTION_PROPERTY):
                 failed += untag_objects([obj], getattr(obj, MADAKE_CONNECTION_PROPERTY), MADAKE_CONNECTION_PROPERTY)[1]
