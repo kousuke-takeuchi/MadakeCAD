@@ -475,6 +475,54 @@ pub struct Patch {
     /// 添え、画面への配信には入れない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// 線番の採番が、付いていた番号を変えたか、選んだシートのほかにも書いたときの内訳。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renumbered: Option<RenumberReport>,
+}
+
+/// 採番 ([`Command::RenumberWires`]) が利用者に知らせること。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RenumberReport {
+    /// 付いていた番号のうち変わったもの (前の番号と新しい番号の組。前の番号の順、重複なし)。
+    pub changed: Vec<NumberChange>,
+    /// 1枚のシートを採番したときに、同じネットの続きとして番号を書いたほかのシートの名前。
+    pub other_sheets: Vec<String>,
+}
+
+/// 変わった線番1件。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct NumberChange {
+    pub old: String,
+    pub new: String,
+}
+
+impl RenumberReport {
+    /// `plan` をまだ書いていない図面から作る。
+    fn add(&mut self, project: &Project, target: Option<SheetId>, plan: &[(SheetId, Vec<WireNumber>)]) {
+        for (id, numbers) in plan {
+            let Some(sheet) = project.sheet(*id) else { continue };
+            let mut wrote = false;
+            for WireNumber { wire_id, number, .. } in numbers {
+                let (Some(Entity::Wire(w)), Some(new)) = (sheet.entities.get(wire_id), number) else { continue };
+                let old = w.net.as_deref().map(str::trim).unwrap_or_default();
+                if old == new {
+                    continue;
+                }
+                wrote = true;
+                let change = NumberChange { old: old.to_string(), new: new.clone() };
+                if !old.is_empty() && !self.changed.contains(&change) {
+                    self.changed.push(change);
+                }
+            }
+            if wrote && target.is_some_and(|t| t != *id) && !self.other_sheets.contains(&sheet.name) {
+                self.other_sheets.push(sheet.name.clone());
+            }
+        }
+        self.changed.sort_by(|a, b| {
+            let order = crate::netlist::wire_no_order;
+            order(&a.old, &b.old).then_with(|| order(&a.new, &b.new))
+        });
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -592,6 +640,8 @@ pub struct Engine {
     reverting: bool,
     /// 線番を付けるために調べた配線のネット。つながりを変える編集で捨てる。
     nets: crate::number_table::NetCache,
+    /// 実行中の編集にある採番の知らせ。
+    renumber_report: RenumberReport,
 }
 
 impl Engine {
@@ -607,6 +657,7 @@ impl Engine {
             restoring: false,
             reverting: false,
             nets: Default::default(),
+            renumber_report: Default::default(),
         }
     }
 
@@ -648,6 +699,7 @@ impl Engine {
         Patch {
             revision: self.revision,
             notes: Vec::new(),
+            renumbered: None,
             ops: vec![PatchOp::ProjectReplaced {
                 project: Project::clone(&self.project),
             }],
@@ -670,6 +722,7 @@ impl Engine {
     /// 消えてしまうため。
     pub fn execute_as(&mut self, mut cmd: Command, origin: EditOrigin) -> Result<Patch> {
         resolve(&mut cmd);
+        self.renumber_report = Default::default();
         let heirs = self.number_heirs(std::slice::from_ref(&cmd));
         let (mut ops, mut inverse) = self.apply(&cmd)?;
         self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
@@ -678,6 +731,7 @@ impl Engine {
             return Ok(Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                renumbered: None,
                 ops,
             });
         }
@@ -691,6 +745,7 @@ impl Engine {
         Ok(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            renumbered: self.take_renumber_report(),
             ops,
         })
     }
@@ -705,10 +760,12 @@ impl Engine {
     /// 履歴も積まない)。空のコマンド列は何もしない(revisionも進めない)。
     pub fn execute_batch(&mut self, mut cmds: Vec<Command>, origin: EditOrigin) -> Result<Patch> {
         cmds.iter_mut().for_each(resolve);
+        self.renumber_report = Default::default();
         if cmds.is_empty() {
             return Ok(Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                renumbered: None,
                 ops: Vec::new(),
             });
         }
@@ -726,6 +783,7 @@ impl Engine {
         Ok(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            renumbered: self.take_renumber_report(),
             ops,
         })
     }
@@ -810,6 +868,7 @@ impl Engine {
                 patch: Patch {
                     revision: self.revision,
                     notes: Vec::new(),
+                    renumbered: None,
                     ops,
                 },
             }));
@@ -826,6 +885,7 @@ impl Engine {
             patch: Patch {
                 revision: self.revision,
                 notes: Vec::new(),
+                renumbered: None,
                 ops,
             },
         }))
@@ -876,6 +936,7 @@ impl Engine {
         Ok(Some(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            renumbered: None,
             ops,
         }))
     }
@@ -903,6 +964,7 @@ impl Engine {
         Ok(Some(Patch {
             revision: self.revision,
             notes: Vec::new(),
+            renumbered: None,
             ops,
         }))
     }
@@ -936,6 +998,11 @@ impl Engine {
         // 逆コマンドが覚えている配線の優先順は古いことがある
         crate::number_table::refresh_ranks(&mut self.project);
         applied
+    }
+
+    fn take_renumber_report(&mut self) -> Option<RenumberReport> {
+        let report = std::mem::take(&mut self.renumber_report);
+        (report != RenumberReport::default()).then_some(report)
     }
 
     /// この編集が消す配線だけに書いてある線番と、それを表示している残りの配線 ([`crate::number_table::heirs`])。
@@ -1789,6 +1856,7 @@ impl Engine {
                 }
                 // プレビュー (`wire_no::preview_renumber`) と同じ計画を書き込む
                 let plan = crate::wire_no::plan_renumber(&self.project, *sheet_id, *mode, *start, &fixed);
+                self.renumber_report.add(&self.project, *sheet_id, &plan);
                 let mut touched = Vec::new();
                 for (id, numbers) in plan {
                     let (mut o, inv) = self.apply_wire_numbers(id, &numbers)?;

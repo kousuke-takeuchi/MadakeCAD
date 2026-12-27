@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6089 specification clauses** across 6 areas.
+**6093 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3920,6 +3920,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake renumber --mode except-manual, new and all send the matching numbering mode. <sub>`renumber_accepts_the_new_mode_names`</sub>
 - madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts. <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist. <sub>`wire_number_state_sends_the_chosen_ids`</sub>
+- madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers. <sub>`renumber_lists_the_changed_numbers`</sub>
+- madake wire-number-state reports how many numbers changed state, not how many were chosen. <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
 
 ### Link API client
 
@@ -4985,6 +4987,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - accepts only whole numbers of 1 or more as the start number <sub>`wire numbering dialog store`</sub>
 - does not offer zone-based numbering yet <sub>`wire numbering dialog store`</sub>
 - runs one command, reports how many nets were numbered and closes <sub>`wire numbering dialog store`</sub>
+- keeps the changed numbers and the other sheets of the last run for the result message <sub>`wire numbering dialog store`</sub>
 - refuses to run while the start number is invalid <sub>`wire numbering dialog store`</sub>
 - sends nothing when the dialog is cancelled <sub>`wire numbering dialog store`</sub>
 - keeps the dialog open and reports the error when numbering fails <sub>`wire numbering dialog store`</sub>
@@ -5273,6 +5276,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### propertyCommands
 
+- says a number was cleared only when the drawing changed, and explains a number shown from another wire <sub>`wireNumberLog`</sub>
 - sends nothing when the number borrowed from the net is left as shown <sub>`wireNumberCommand`</sub>
 - builds a single set_wire_numbers command for an edited wire number <sub>`wireNumberCommand`</sub>
 - clears the wire number when the field is emptied <sub>`wireNumberCommand`</sub>

@@ -21,7 +21,7 @@ madake wire-number-state issued 2 を実行し、続けて madake wire-numbers �
 ## Step
 線番 3 の配線の［プロパティ］で［線番］を 30 に変更して［適用］をクリックし、madake renumber --mode except-manual --start 101 を実行する
 ## Expect
-線番 1 は 101 になり、固定の 2 と手入力の 30 は変わらない
+線番 1 は 101 になり、固定の 2 と手入力の 30 は変わらない。「変更した既存の線番 1 件: 1 -> 101」と表示される
 
 ## Step
 madake undo を実行する

@@ -474,6 +474,43 @@ fn a_wire_that_arrives_without_a_number_shows_and_then_takes_the_number_of_its_n
     assert_eq!(state(&engine, 8), WireNumberState::Manual);
 }
 
+/// A numbering run tells which numbers that were already there it changed, in every mode, and stays silent when it only added numbers.
+/// 採番の結果は、どの方式でも、付いていた番号のうち変えたものを前後の番号で知らせます。番号を追加しただけなら何も知らせません。
+#[test]
+fn numbering_reports_the_numbers_it_changed() {
+    let report = |engine: &mut Engine, value: Value| -> Vec<(String, String)> {
+        let patch = engine.execute(command(value)).unwrap();
+        patch.renumbered.into_iter().flat_map(|r| r.changed).map(|c| (c.old, c.new)).collect()
+    };
+    let pair = |old: &str, new: &str| (old.to_string(), new.to_string());
+    let append = || json!({"type": "renumber_wires", "mode": "append"});
+    let (mut engine, _, _) = joined_with(("9", "auto"), ("10", "auto"));
+    assert_eq!(report(&mut engine, append()), [pair("10", "9")]);
+    let (mut engine, _, s2) = joined();
+    assert_eq!(report(&mut engine, append()), []);
+    run(&mut engine, json!({"type": "delete_entities", "sheet_id": s2, "ids": [id(102)]}));
+    assert_eq!(report(&mut engine, append()), [pair("1", "4")]);
+    assert_eq!(report(&mut engine, append()), []);
+    let all = json!({"type": "renumber_wires", "mode": "renumber", "start": 7});
+    assert_eq!(report(&mut engine, all), [pair("1", "7"), pair("2", "8"), pair("3", "10"), pair("4", "9")]);
+}
+
+/// Numbering one sheet names the other sheets whose wires got a number because a net continues there.
+/// 1枚のシートの採番は、ネットの続きとして番号を書いたほかのシートの名前を知らせます。
+#[test]
+fn numbering_one_sheet_names_the_other_sheets_it_wrote_on() {
+    let (mut engine, s1, _) = joined();
+    let numbering = |engine: &mut Engine| {
+        let patch = engine.execute(command(json!({"type": "renumber_wires", "sheet_id": s1, "mode": "append"}))).unwrap();
+        patch.renumbered.map(|r| r.other_sheets).unwrap_or_default()
+    };
+    assert_eq!(numbering(&mut engine), ["S2"]);
+    assert!(numbering(&mut engine).is_empty());
+    engine.undo().unwrap();
+    let whole = engine.execute(command(json!({"type": "renumber_wires", "mode": "append"}))).unwrap();
+    assert!(whole.renumbered.is_none());
+}
+
 /// Typing a new number on a wire that shows a number from another sheet changes that number everywhere it is written, also when the net carries a second number.
 /// 別のシートの番号を表示している配線で番号を入力し直すと、ネットに別の番号があっても、表示していた番号の配線がすべて変わります。
 #[test]

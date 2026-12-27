@@ -207,12 +207,15 @@
     "openLog": "Leitungsnummern: „{sheet}“ wird nummeriert",
     "doneSheetLog": "Leitungsnummern: {count} Netz(e) auf „{sheet}“ nummeriert (rückgängig mit Cmd+Z)",
     "doneProjectLog": "Leitungsnummern: {count} Netz(e) im gesamten Projekt nummeriert (rückgängig mit Cmd+Z)",
+    "changedLog": "Leitungsnummern: {count} vorhandene Nummer(n) geändert: {list}",
+    "otherSheetsLog": "Leitungsnummern: Auch auf den Blättern nummeriert, auf denen sich die Netze fortsetzen: {sheets}",
     "noSheetLog": "Leitungsnummern: kein Blatt geöffnet",
     "invalidLog": "Leitungsnummern: Die Startnummer muss eine ganze Zahl ab 1 sein",
     "propertyLabel": "Leitungsnr.",
     "propertyHint": "Nummer dieses Netzes",
     "setLog": "Leitungsnummern: Leitungsnummer auf {number} gesetzt (rückgängig mit Cmd+Z)",
-    "clearedLog": "Leitungsnummern: Leitungsnummer entfernt (rückgängig mit Cmd+Z)"
+    "clearedLog": "Leitungsnummern: Leitungsnummer entfernt (rückgängig mit Cmd+Z)",
+    "borrowedLog": "Leitungsnummern: Diese Leitung zeigt die Nummer {number} einer anderen Leitung ihres Netzes. Entfernen Sie sie an der Leitung, die sie trägt"
   },
   "harness": {
     "ribbonButton": "Kabelbaum",

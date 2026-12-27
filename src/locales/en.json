@@ -207,12 +207,15 @@
     "openLog": "Wire numbers: numbering \"{sheet}\"",
     "doneSheetLog": "Wire numbers: numbered {count} net(s) on \"{sheet}\" (undo with Cmd+Z)",
     "doneProjectLog": "Wire numbers: numbered {count} net(s) across the project (undo with Cmd+Z)",
+    "changedLog": "Wire numbers: changed {count} existing number(s): {list}",
+    "otherSheetsLog": "Wire numbers: also numbered the sheets the nets continue on: {sheets}",
     "noSheetLog": "Wire numbers: no sheet is open",
     "invalidLog": "Wire numbers: the start number must be a whole number of 1 or more",
     "propertyLabel": "Wire no.",
     "propertyHint": "Number of this net",
     "setLog": "Wire numbers: wire number set to {number} (undo with Cmd+Z)",
-    "clearedLog": "Wire numbers: wire number cleared (undo with Cmd+Z)"
+    "clearedLog": "Wire numbers: wire number cleared (undo with Cmd+Z)",
+    "borrowedLog": "Wire numbers: this wire shows the number {number} of another wire of its net. Clear it on the wire that carries it"
   },
   "harness": {
     "ribbonButton": "Harness",

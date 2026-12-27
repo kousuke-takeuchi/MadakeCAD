@@ -24,6 +24,10 @@ interface WireNumbersState {
   existing: ExistingPolicy;
   running: boolean;
   error: string | null;
+  /** 直前の採番で変わった、付いていた線番 (「前→後」の形)。 */
+  changed: string[];
+  /** 直前の採番で線番を書いた、対象のほかのシートの名前。 */
+  otherSheets: string[];
 }
 
 /** 採番したネット数 = patchで書き換わったワイヤの線番の種類数。 */
@@ -49,6 +53,8 @@ export const useWireNumbersStore = defineStore("wireNumbers", {
     existing: "keep",
     running: false,
     error: null,
+    changed: [],
+    otherSheets: [],
   }),
 
   getters: {
@@ -110,6 +116,8 @@ export const useWireNumbersStore = defineStore("wireNumbers", {
       try {
         const patch = await useDocumentStore().execute(command);
         this.open = false;
+        this.changed = (patch.renumbered?.changed ?? []).map((c) => `${c.old}→${c.new}`);
+        this.otherSheets = patch.renumbered?.other_sheets ?? [];
         return numberedNetCount(patch);
       } catch (e) {
         this.error = String(e);

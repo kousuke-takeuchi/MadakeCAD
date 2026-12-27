@@ -207,12 +207,15 @@
     "openLog": "Números de hilo: numerando \"{sheet}\"",
     "doneSheetLog": "Números de hilo: {count} red(es) numerada(s) en \"{sheet}\" (deshacer con Cmd+Z)",
     "doneProjectLog": "Números de hilo: {count} red(es) numerada(s) en todo el proyecto (deshacer con Cmd+Z)",
+    "changedLog": "Números de hilo: {count} número(s) existente(s) cambiado(s): {list}",
+    "otherSheetsLog": "Números de hilo: también se numeraron las hojas donde continúan las redes: {sheets}",
     "noSheetLog": "Números de hilo: no hay ninguna hoja abierta",
     "invalidLog": "Números de hilo: el número inicial debe ser un entero igual o mayor que 1",
     "propertyLabel": "N.º de hilo",
     "propertyHint": "Número de esta red",
     "setLog": "Números de hilo: número de hilo establecido en {number} (deshacer con Cmd+Z)",
-    "clearedLog": "Números de hilo: número de hilo borrado (deshacer con Cmd+Z)"
+    "clearedLog": "Números de hilo: número de hilo borrado (deshacer con Cmd+Z)",
+    "borrowedLog": "Números de hilo: este hilo muestra el número {number} de otro hilo de su red. Bórrelo en el hilo que lo lleva"
   },
   "harness": {
     "ribbonButton": "Mazo de cables",

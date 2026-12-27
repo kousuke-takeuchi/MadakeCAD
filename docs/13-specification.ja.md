@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6089仕様項目**。
+全6領域・**6093仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3920,6 +3920,8 @@
 - madake renumberの--modeは、except-manual・new・allをそれぞれの採番方式としてコマンドへ載せる。 <sub>`renumber_accepts_the_new_mode_names`</sub>
 - madake wire-numbersは線番を数の順に状態と配線の本数を添えて並べ、--duplicatesは同じ文字が2つ以上あるものだけにする。 <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-stateは指定した線番 (--allですべて) の状態を変え、無い線番は断る。 <sub>`wire_number_state_sends_the_chosen_ids`</sub>
+- madake renumberは、付いていた番号のうち変えたものと、番号を書いたほかのシートを表示する。番号を追加しただけなら、どちらも表示しない。 <sub>`renumber_lists_the_changed_numbers`</sub>
+- madake wire-number-stateは、選んだ件数ではなく、状態が変わった線番の件数を表示する。 <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
 
 ### Link APIクライアント
 
@@ -4985,6 +4987,7 @@
 - 開始番号は1以上の整数だけを受け付ける(0・負数・小数・文字は入力エラー) <sub>`wire numbering dialog store`</sub>
 - 参照ベースの「ゾーン基準」はまだ選べない(M4予定) <sub>`wire numbering dialog store`</sub>
 - 採番実行はコマンドを1回だけ送り、採番したネット数を返して閉じる <sub>`wire numbering dialog store`</sub>
+- 採番で変わった既存の線番は前後の番号で、続きのシートへ書いたことはシート名で控え、次の採番で変わらなければ空に戻る <sub>`wire numbering dialog store`</sub>
 - 開始番号が不正なままでは採番せず、ダイアログは開いたまま残る <sub>`wire numbering dialog store`</sub>
 - キャンセルするとコマンドは送られずに閉じる <sub>`wire numbering dialog store`</sub>
 - 採番に失敗したらダイアログは開いたままエラーを表示する <sub>`wire numbering dialog store`</sub>
@@ -5273,6 +5276,7 @@
 
 ### propertyCommands
 
+- 線番の変更と削除は、図面が変わったときだけ「設定しました」「消しました」と知らせ、ほかの配線の番号を表示しているだけの配線では、消えていないことを知らせる <sub>`wireNumberLog`</sub>
 - 線番を持たない配線に表示していたネットの番号を変えずに確定しても、コマンドは送らない <sub>`wireNumberCommand`</sub>
 - 線番を書き換えて確定するとset_wire_numbersコマンドが1件だけ組み立てられる(undoで戻せる) <sub>`wireNumberCommand`</sub>
 - 線番を空にして確定すると、その配線の線番を消すコマンドになる <sub>`wireNumberCommand`</sub>

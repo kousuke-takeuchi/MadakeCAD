@@ -1863,4 +1863,34 @@ mod tests {
         let api = FakeApi { project: numbered_project(), ..Default::default() };
         assert!(run(&parse(&["madake", "wire-number-state", "issued", "99"]), &api).is_err());
     }
+
+    /// madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers.
+    /// madake renumberは、付いていた番号のうち変えたものと、番号を書いたほかのシートを表示する。番号を追加しただけなら、どちらも表示しない。
+    #[test]
+    fn renumber_lists_the_changed_numbers() {
+        let patch = |renumbered: Value| json!([{ "revision": 5, "ops": [{ "op": "entity_upserted" }], "renumbered": renumbered }]);
+        let api = FakeApi {
+            result: patch(json!({"changed": [{"old": "9", "new": "8"}, {"old": "10", "new": "8"}], "other_sheets": ["入出力", "S3"]})),
+            ..Default::default()
+        };
+        let out = run(&parse(&["madake", "renumber"]), &api).unwrap();
+        assert!(out.contains("変更した既存の線番 2 件: 9 -> 8, 10 -> 8"), "{out}");
+        assert!(out.contains("線番を書いたほかのシート: 入出力, S3"), "{out}");
+        let api = FakeApi { result: patch(Value::Null), ..Default::default() };
+        let out = run(&parse(&["madake", "renumber"]), &api).unwrap();
+        assert!(!out.contains("既存の線番") && !out.contains("ほかのシート"), "{out}");
+    }
+
+    /// madake wire-number-state reports how many numbers changed state, not how many were chosen.
+    /// madake wire-number-stateは、選んだ件数ではなく、状態が変わった線番の件数を表示する。
+    #[test]
+    fn wire_number_state_counts_only_the_changed_numbers() {
+        let result = json!([{ "revision": 5, "ops": [{ "op": "wire_number_upserted" }, { "op": "entity_upserted" }] }]);
+        let api = FakeApi { project: numbered_project(), result, ..Default::default() };
+        let out = run(&parse(&["madake", "wire-number-state", "issued", "--all"]), &api).unwrap();
+        assert!(out.contains("線番 1 件の状態を固定にしました"), "{out}");
+        let api = FakeApi { project: numbered_project(), result: json!([{ "revision": 5, "ops": [] }]), ..Default::default() };
+        let out = run(&parse(&["madake", "wire-number-state", "issued", "--all"]), &api).unwrap();
+        assert!(out.contains("線番 3 件の状態はすでに固定です"), "{out}");
+    }
 }
