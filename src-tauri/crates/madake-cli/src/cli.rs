@@ -1223,7 +1223,6 @@ mod tests {
         );
     }
 
-    /// `madake export panel-wiring` writes the panel wiring diagram report.
     /// `madake export harness`, `mark-tubes` and `wire-cut` write the three manufacturing outputs.
     /// `madake export harness`、`mark-tubes`、`wire-cut` は製造用の3帳票を書き出す。
     #[test]
@@ -1247,6 +1246,7 @@ mod tests {
         assert_eq!(api.calls(), vec![format!("export_pdf_book({path}, {chosen:?}, cover=true)")]);
     }
 
+    /// `madake export panel-wiring` writes the panel wiring diagram report.
     /// `madake export panel-wiring` は盤内配線図の帳票を書き出す。
     #[test]
     fn export_panel_wiring_writes_the_panel_wiring_report() {

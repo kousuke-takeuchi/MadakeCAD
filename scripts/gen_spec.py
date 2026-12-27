@@ -70,6 +70,8 @@ MODULES = {
     "pdf": ("PDF output", "PDF出力"),
     "reports": ("Reports (BOM / wire list)", "帳票 (部品表 / 電線リスト)"),
     "report_sheet": ("Reports as drawing sheets", "帳票の図面シート化"),
+    "manufacturing_tests": ("Manufacturing outputs (harness table / mark tubes / wire cut)", "製造用の帳票 (ハーネス表・マークチューブ・電線切断)"),
+    "manufacturing_sheet_tests": ("Manufacturing outputs as reports", "製造用の帳票の書き出し"),
     "terminal_chart": ("Terminal block charts", "端子台チャート"),
     "terminal_diagram": ("Terminal connection diagrams", "端子接続図"),
     "verify": ("Verification (ERC & electrical)", "検証 (ERC・電気検証)"),
