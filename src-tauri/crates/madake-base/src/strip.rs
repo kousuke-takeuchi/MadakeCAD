@@ -863,7 +863,14 @@ pub(crate) fn for_file(project: &Project) -> Cow<'_, Project> {
 
 /// シンボルの写しのうち、ほかのシンボルへ渡るジャンパ (ピン番号, 渡りの名前)。
 pub(crate) fn ties_of(s: &SymbolInstance) -> impl Iterator<Item = (&str, &str)> {
-    s.attrs.get(TIES_ATTR).into_iter().flat_map(|v| v.split(';')).filter_map(|item| item.split_once('='))
+    // 複製したシンボルに残る、ほかの機器の名前は使わない
+    let own = s.device.map(|d| d.to_string());
+    s.attrs
+        .get(TIES_ATTR)
+        .into_iter()
+        .flat_map(|v| v.split(';'))
+        .filter_map(|item| item.split_once('='))
+        .filter(move |(_, tie)| own.as_deref().is_some_and(|d| tie.starts_with(d)))
 }
 
 /// [`Command::SetStripTerminals`]などの実装。`edit`で内容を変える。

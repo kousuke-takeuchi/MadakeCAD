@@ -536,3 +536,39 @@ fn check_messages_point_at_the_right_symbol() {
         .collect();
     assert!(spare.iter().all(|m| m.entity_id == id(2) && m.sheet_id == second), "{spare:?}");
 }
+
+/// A copy of a strip symbol under a new reference becomes its own strip with the same numbers, jumpers and accessories, and is not wired to the original.
+/// 端子台のシンボルを新しい参照記号で複製すると、端子番号・ジャンパ・付属品を引き継いだ別の端子台になり、元の端子台とは接続しない。
+#[test]
+fn a_copy_becomes_its_own_strip() {
+    let (mut engine, _, second) = split_strip();
+    set_attr(&mut engine, 1, "jumpers", Some("1-2"));
+    set_attr(&mut engine, 1, "accessories", Some("2:partition:SAMPLE-PT"));
+    set_attr(&mut engine, 2, "jumpers", Some("1-5"));
+    for reference in ["TB9", ""] {
+        let mut copy = symbol(engine.project(), 1).clone();
+        (copy.id, copy.device, copy.reference) = (Uuid::new_v4(), None, reference.into());
+        copy.at.x += 100.0;
+        let copy_id = copy.id;
+        run(&mut engine, Command::AddEntity { sheet_id: second, entity: Entity::Symbol(copy) });
+        let c = terminal_chart_in_project(engine.project(), copy_id).unwrap();
+        assert_eq!(c.jumpers, [("1".to_string(), "2".to_string())], "{reference}");
+        assert_eq!(c.accessories.len(), 1);
+        let nets = madake_base::netlist::extract_netlist_project(engine.project()).nets;
+        let of_copy = |n: &madake_base::xref::ProjectNet| {
+            n.members.iter().any(|m| m.net.pins.iter().any(|p| p.entity_id == copy_id))
+        };
+        assert!(nets.iter().filter(|n| of_copy(n)).all(|n| n.label_names.is_empty()), "{reference}");
+    }
+}
+
+/// Removing a jumper attribute on one symbol leaves the jumper that reaches another symbol.
+/// 1つのシンボルのジャンパ指定を削除しても、別のシンボルの端子へのジャンパは残る。
+#[test]
+fn clearing_a_symbol_attribute_keeps_the_crossing_jumper() {
+    let (mut engine, _, _) = split_strip();
+    set_attr(&mut engine, 1, "jumpers", Some("1-2,3-7"));
+    set_attr(&mut engine, 1, "jumpers", None);
+    let c = content(&engine, 1);
+    assert_eq!(c.jumpers, [StripJumper { from: "3".into(), to: "7".into(), ..Default::default() }]);
+}
