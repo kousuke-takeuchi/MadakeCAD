@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6611仕様項目**。
+全6領域・**6616仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3739,6 +3739,14 @@
 - シート画像は既定で 4 px/mm のシート全体のPNGで、mm で範囲を指定すると一部を拡大できる。 <sub>`the_sheet_image_is_a_png_of_the_sheet_or_a_region`</sub>
 - ツール結果の画像を表示できない経路 (ツール窓口を通るAPI系) には、巨大なbase64の代わりに短い説明を返す。 <sub>`the_bridge_replaces_the_image_with_a_short_note`</sub>
 - ツールの説明には、編集した後に図面を目で確かめるよう書かれている。 <sub>`the_image_tool_tells_the_agent_to_look_after_editing`</sub>
+
+### split_devices_api
+
+- 図面に参照記号だけを表示する設定でも、すべての帳票は、参照記号が同じ2つの部品を位置を付けて区別する。 <sub>`every_report_tells_two_parts_with_the_same_reference_apart`</sub>
+- アプリ、コマンド、ほかのプログラムが読むネットリスト、一覧、検索、検証も、部品を位置を付けて区別する。 <sub>`every_answer_for_other_programs_tells_the_parts_apart`</sub>
+- 書き出した図面 (SVG、DXF、KiCad) にも位置が付き、紙の図面やほかのソフトでも部品を区別できる。 <sub>`exported_drawings_tell_the_parts_apart`</sub>
+- 図面そのものの参照記号は変わらず、機能と位置を使わない図面の出力は、図面の参照記号のままになる。 <sub>`the_stored_drawing_and_drawings_without_locations_stay_as_they_are`</sub>
+- 書き出したDXFとKiCadを読み込み直しても、2つの盤のリレーは別の部品のままになる。 <sub>`a_round_trip_keeps_the_parts_apart`</sub>
 
 ### stroke_fonts_api
 

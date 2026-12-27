@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::{Command, PatchOp};
-use crate::device::{parse_tag, Device, DeviceId, DeviceKind, DevicePart, DeviceTag, PrefixSet, TagStyle};
+use crate::device::{parse_tag, Device, DeviceId, DeviceKind, DevicePart, DeviceTag, PrefixSet, TagAspects, TagStyle};
 use crate::device_function::{use_of, TEMPLATE_ATTR};
 use crate::electrical::PART_RATINGS_ATTR;
 use crate::model::{Entity, EntityId, Project, SheetId, SimCase, SymbolInstance};
@@ -116,6 +116,16 @@ fn invalid<T>(message: impl Into<String>) -> Result<T> {
 
 fn key(tag: &DeviceTag) -> (String, String, String) {
     (tag.function.trim().into(), tag.location.trim().into(), tag.product.trim().into())
+}
+
+/// 機能と位置に使えない文字が無いか。
+fn check_place_text(function: &str, location: &str) -> Result<()> {
+    for (name, value) in [("機能", function), ("位置", location)] {
+        if value.contains(['=', '+', '-']) {
+            return invalid(format!("{name}に使用できない文字があります。=、+、- を除いて入力してください。"));
+        }
+    }
+    Ok(())
 }
 
 fn taken_message(tag: &DeviceTag) -> String {
@@ -235,6 +245,11 @@ fn retag(project: &mut Project, devices: Vec<Device>) -> Applied {
     retag_from(project, devices, style)
 }
 
+/// `+MP1-K1`のような、機能か位置を付けた書き方か。
+fn signed(text: &str) -> bool {
+    text.trim_start().starts_with(['=', '+', '-'])
+}
+
 /// [`retag`]の本体。`was_style`は図面の文字を書いたときの形式。
 fn retag_from(project: &mut Project, devices: Vec<Device>, was_style: TagStyle) -> Applied {
     let style = project.tag_style;
@@ -248,7 +263,7 @@ fn retag_from(project: &mut Project, devices: Vec<Device>, was_style: TagStyle) 
     for d in in_use.iter().filter_map(|id| project.devices.get(id)) {
         *holders.entry(d.tag.text(was_style)).or_insert(0) += 1;
     }
-    let by_text: BTreeMap<String, String> = devices
+    let mut by_text: BTreeMap<String, String> = devices
         .iter()
         .filter_map(|new| {
             let was = project.devices.get(&new.id)?;
@@ -257,6 +272,13 @@ fn retag_from(project: &mut Project, devices: Vec<Device>, was_style: TagStyle) 
             (from != to && others == 0).then_some((from, to))
         })
         .collect();
+    // 「参照記号だけ」の形式でも、区別が要るデバイスは`+MP1-K1`で指す
+    let full = |new: &Device| -> Option<(String, String)> {
+        let was = project.devices.get(&new.id).filter(|_| was_style == TagStyle::Plain)?;
+        let to = if style == TagStyle::Plain { new.tag.designation() } else { new.tag.text(style) };
+        (was.tag.designation() != to).then(|| (was.tag.designation(), to))
+    };
+    by_text.extend(devices.iter().filter_map(full));
     let mut ops = Vec::new();
     for new in devices {
         let Some(device) = project.devices.get_mut(&new.id) else { continue };
@@ -339,7 +361,14 @@ fn retag_from(project: &mut Project, devices: Vec<Device>, was_style: TagStyle) 
                         f.reference.clone_from(new);
                         true
                     }
-                    _ => false,
+                    _ => match by_text.get(f.reference.trim()).filter(|_| signed(&f.reference)) {
+                        Some(new) => {
+                            texts.push(TagText::Footprint { sheet_id, entity_id: f.id, reference: f.reference.clone() });
+                            f.reference.clone_from(new);
+                            true
+                        }
+                        None => false,
+                    },
                 },
                 _ => false,
             };
@@ -351,8 +380,9 @@ fn retag_from(project: &mut Project, devices: Vec<Device>, was_style: TagStyle) 
 
     let mut assigned = false;
     for a in &mut project.plc_assignments {
-        let Some((was, new)) = a.device.and_then(|d| renamed.get(&d)) else { continue };
-        if a.module_ref.trim() == was {
+        let renamed = a.device.and_then(|d| renamed.get(&d)).filter(|(was, _)| a.module_ref.trim() == was);
+        let full = by_text.get(a.module_ref.trim()).filter(|_| signed(&a.module_ref));
+        if let Some(new) = renamed.map(|(_, new)| new).or(full) {
             texts.push(TagText::Plc { id: a.id, module_ref: a.module_ref.clone() });
             a.module_ref.clone_from(new);
             assigned = true;
@@ -516,10 +546,8 @@ pub(crate) fn update(project: &mut Project, id: DeviceId, change: DeviceChange, 
         if new.tag.product.is_empty() {
             return invalid("参照記号を入力してください");
         }
-        for (name, value) in [("機能", &new.tag.function), ("位置", &new.tag.location)] {
-            if !restoring && value.contains(['=', '+', '-']) {
-                return invalid(format!("{name}に使用できない文字があります。=、+、- を除いて入力してください。"));
-            }
+        if !restoring {
+            check_place_text(&new.tag.function, &new.tag.location)?;
         }
         let taken = placed_devices(project)
             .iter()
@@ -705,13 +733,23 @@ pub(crate) fn renumber(
     Ok(retag(project, devices))
 }
 
-/// [`Command::MoveToDevice`]: 移したあとのシンボル。変わらなければNone。
+/// [`Command::MoveToDevice`]の結果。
+pub(crate) enum Move {
+    Stay,
+    /// ほかにシンボルの無い機器なので、機器ごと名前を変える。
+    Rename { id: DeviceId, tag: DeviceTag },
+    /// シンボルを移す。`made`は、指定した機能と位置の機器が無いときに作る機器。
+    To { symbol: SymbolInstance, made: Option<Device> },
+}
+
+/// [`Command::MoveToDevice`]: 移したあとのシンボル。
 pub(crate) fn moved_symbol(
     project: &Project,
     sheet_id: SheetId,
     entity_id: EntityId,
     reference: &str,
-) -> Result<Option<SymbolInstance>> {
+    aspects: Option<&TagAspects>,
+) -> Result<Move> {
     let sheet = project.sheet(sheet_id).ok_or(CoreError::SheetNotFound(sheet_id))?;
     let Some(Entity::Symbol(s)) = sheet.entities.get(&entity_id) else {
         return invalid(format!("シンボルがありません: {entity_id}"));
@@ -720,11 +758,19 @@ pub(crate) fn moved_symbol(
     if tag.is_empty() {
         return invalid("参照記号を入力してください");
     }
-    if s.reference.trim() == tag {
-        return Ok(None);
-    }
     let style = project.tag_style;
-    let (aspects, product) = parse_tag(style, tag);
+    let own = s.device.and_then(|d| project.devices.get(&d));
+    let (place, product) = match aspects {
+        Some(a) => (Some((a.function.trim().to_string(), a.location.trim().to_string())), tag.to_string()),
+        None if s.reference.trim() == tag => return Ok(Move::Stay),
+        None => crate::device_table::read_tag(project, tag),
+    };
+    if let Some((function, location)) = &place {
+        check_place_text(function, location)?;
+        if own.is_some_and(|d| d.tag == DeviceTag { function: function.clone(), location: location.clone(), product: product.clone() }) {
+            return Ok(Move::Stay);
+        }
+    }
     let mut new = s.clone();
     new.reference = tag.to_string();
     (new.device, new.function) = (None, None);
@@ -733,11 +779,41 @@ pub(crate) fn moved_symbol(
         .filter_map(|id| project.devices.get(&id))
         .filter(|d| d.tag.product == product)
         .collect();
-    let target = crate::device_table::pick(style, &holders, aspects.as_ref()).filter(|d| Some(d.id) != s.device);
+    let near = own.map(|d| crate::device_table::place_of(&d.tag));
+    let found = crate::device_table::pick(&holders, place.as_ref(), near.as_ref());
+    if found.is_none() && place.is_none() && holders.len() > 1 {
+        let names: Vec<String> = holders.iter().map(|d| d.tag.designation()).collect();
+        return invalid(format!("{product} は複数のデバイスで使用しています ({})。機能と位置も指定してください", names.join("、")));
+    }
+    let target = found.filter(|d| Some(d.id) != s.device);
     if let Some(target) = target {
         new.reference = target.tag.text(style);
+        if target.tag.has_aspects() {
+            new.device = Some(target.id);
+        }
+    } else if let (Some((function, location)), Some(own)) = (&place, own) {
+        let tag = DeviceTag { function: function.clone(), location: location.clone(), product };
+        let alone = placed(project).filter(|(_, _, o)| o.device == Some(own.id)).all(|(_, _, o)| o.id == s.id);
+        if alone {
+            return Ok(Move::Rename { id: own.id, tag });
+        }
+        let made = Device {
+            id: Uuid::new_v4(),
+            tag_fixed: false,
+            kind: crate::device_table::kind_of(s),
+            parts: Vec::new(),
+            description: String::new(),
+            attrs: BTreeMap::new(),
+            functions: Vec::new(),
+            electrical: Default::default(),
+            content: Default::default(),
+            tag,
+        };
+        new.reference = made.tag.text(style);
+        new.device = Some(made.id);
+        return Ok(Move::To { symbol: new, made: Some(made) });
     }
-    let Some(target) = target else { return Ok(Some(new)) };
+    let Some(target) = target else { return Ok(Move::To { symbol: new, made: None }) };
     if let Some(used) = use_of(&s.symbol_id).filter(|_| crate::device_function::has_relay_functions(target)) {
         let taken: BTreeSet<&str> = placed(project)
             .filter(|(_, _, o)| o.device == Some(target.id))
@@ -765,5 +841,5 @@ pub(crate) fn moved_symbol(
         new.attrs.remove(TEMPLATE_ATTR);
         new.attrs.remove(PART_RATINGS_ATTR);
     }
-    Ok(Some(new))
+    Ok(Move::To { symbol: new, made: None })
 }

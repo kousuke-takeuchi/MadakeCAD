@@ -85,7 +85,7 @@ fn undo_redo_is_exact(e: &mut Engine, before: &str) {
 }
 
 fn move_to(sheet_id: SheetId, n: u128, reference: &str) -> Command {
-    Command::MoveToDevice { sheet_id, entity_id: Uuid::from_u128(n), reference: reference.into() }
+    Command::MoveToDevice { sheet_id, entity_id: Uuid::from_u128(n), reference: reference.into(), aspects: None }
 }
 
 /// Renaming a device rewrites the reference of all its symbols on every sheet in one step that undo restores.

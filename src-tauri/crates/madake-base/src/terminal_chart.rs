@@ -1042,7 +1042,7 @@ impl<'a> ProjectCharts<'a> {
             chart.swap_unknown.extend(part.swap_unknown);
         }
         chart.entity_id = members[0].id;
-        chart.reference = device.tag.product.clone();
+        chart.reference = crate::device_view::shown(&self.project, device);
         chart.device = Some(device.id);
         chart.symbols = members.len();
         add_content(&mut chart, content, &members);

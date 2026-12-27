@@ -1793,8 +1793,7 @@ impl MadakeMcp {
         let mut reference = String::new();
         let pins = {
             let engine = self.doc.engine.lock().unwrap();
-            engine
-                .project()
+            madake_core::device_view::distinct_view(engine.project())
                 .sheet(sheet_id)
                 .and_then(|sheet| {
                     let mut part = madake_core::pin_wiring::sheet_part_pins(sheet, id)?;
@@ -1857,7 +1856,7 @@ impl MadakeMcp {
         };
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         self.off_runtime(move |doc, _| {
-            let project = doc.snapshot().project;
+            let project = doc.snapshot().view();
             let sheet = project.sheet(sheet_id).ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
             let parts = madake_core::pin_wiring::find_parts(&project.devices, sheet, &sheet_symbol_defs(sheet), &key);
             json_ok(&serde_json::json!({ "parts": parts }))
@@ -1897,10 +1896,9 @@ impl MadakeMcp {
         let (patch, wires) = self.doc.edit_with(|engine| {
             let mut wires = Vec::with_capacity(connections.len());
             {
-                let sheet = engine
-                    .project()
-                    .sheet(sheet_id)
-                    .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
+                let view = madake_core::device_view::distinct_view(engine.project());
+                let sheet =
+                    view.sheet(sheet_id).ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
                 let defs = sheet_symbol_defs(sheet);
                 for (i, c) in connections.into_iter().enumerate() {
                     let points = madake_core::pin_wiring::plan_connection(
@@ -2097,10 +2095,8 @@ impl MadakeMcp {
         // 計画から追加までを同じロックの中で行う (間で部品が動くと端がピンから外れる)
         let origin = self.doc.mcp_origin();
         let (patch, planned) = self.doc.edit_with(|engine| {
-            let sheet = engine
-                .project()
-                .sheet(sheet_id)
-                .ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
+            let view = madake_core::device_view::distinct_view(engine.project());
+            let sheet = view.sheet(sheet_id).ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
             let defs = sheet_symbol_defs(sheet);
             // 前のケーブルで引いた配線・付けた参照記号を次の計画が見るよう、写しのシートへ順に足す
             let mut working = sheet.clone();
@@ -2219,7 +2215,7 @@ impl MadakeMcp {
         description = "ネットの電位を返す。nets の各要素は name・sheets・kind(dc|ac|pe|signal|unknown)・pole(plus|minus|l|l1|l2|l3|n|null)・nominal_v(公称電圧V。直流は電源の−側が0、三相は線間電圧)・system(dc|ac1|ac3|null)・supplies(電源の参照記号)・origin(entered=指定|supply=電源の端子|followed=接点や保護機器の先|unknown)・labels(指定できるネットラベルと印の sheet_id と entity_id)。conflicts は電位の食い違い (potential.conflict)。ネット名からは推定しない。指定は execute_command の set_potential (sheet_id, id=ラベルか印のid, potential={kind, nominal_v?, pole?} か null で解除)。交流の計算はまだしない"
     )]
     async fn get_potentials(&self) -> Result<String, ErrorData> {
-        self.off_runtime(|doc, _| json_ok(&madake_core::potential::project_potentials(&doc.snapshot().project))).await
+        self.off_runtime(|doc, _| json_ok(&madake_core::potential::project_potentials(&doc.snapshot().view()))).await
     }
 
     #[tool(

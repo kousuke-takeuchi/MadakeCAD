@@ -105,7 +105,7 @@ fn the_link_follows_a_symbol_to_its_new_device() {
     let (mut e, s) = engine();
     link(&mut e, Uuid::from_u128(3), "Resistor001");
     let before = text(&e);
-    e.execute(Command::MoveToDevice { sheet_id: s, entity_id: Uuid::from_u128(3), reference: "R9".into() }).unwrap();
+    e.execute(Command::MoveToDevice { sheet_id: s, entity_id: Uuid::from_u128(3), reference: "R9".into(), aspects: None }).unwrap();
     assert_eq!(links(&e), [(device(&e, 3), "Resistor001".to_string())]);
     e.undo().unwrap();
     assert_eq!(text(&e), before);

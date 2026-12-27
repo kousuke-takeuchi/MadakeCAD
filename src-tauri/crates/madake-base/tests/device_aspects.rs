@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use madake_base::device::{DeviceId, DeviceTag, PrefixSet, TagStyle};
+use madake_base::device::{DeviceId, DeviceTag, PrefixSet, TagAspects, TagStyle};
 use madake_base::model::{Entity, Project, SimCase, SymbolInstance};
 use madake_base::{Command, EditOrigin, Engine, SheetId};
 use serde_json::json;
@@ -250,4 +250,184 @@ fn an_aspect_project_reloads_unchanged() {
     let mut project: Project = serde_json::from_str(&text(&e)).unwrap();
     madake_base::device_table::normalize(&mut project);
     assert_eq!(serde_json::to_string(&project).unwrap(), text(&e));
+}
+
+fn move_to(sheet_id: SheetId, n: u128, reference: &str, aspects: Option<(&str, &str)>) -> Command {
+    let aspects = aspects.map(|(f, l)| TagAspects { function: f.into(), location: l.into() });
+    Command::MoveToDevice { sheet_id, entity_id: Uuid::from_u128(n), reference: reference.into(), aspects }
+}
+
+/// With K1 at two locations, a new contact typed as K1 joins neither of them by chance: it is a separate device without a location.
+/// 参照記号がK1の部品が2つの位置にあるとき、K1と入力した新しい接点は、どちらにも黙って入らず、位置の無い別の部品になる。
+#[test]
+fn an_ambiguous_reference_never_joins_a_device_by_chance() {
+    let (mut e, s) = split_k1();
+    let before = text(&e);
+    let (first, second) = (device(&e, 1), device(&e, 11));
+    add(&mut e, s, sym(3, "relay_contact_no", "K1", "", 140.0, &[]));
+    let added = device(&e, 3);
+    assert!(![first, second].contains(&added), "黙って入った");
+    assert_eq!(e.project().devices[&added].tag, tag("", "", "K1"), "機能と位置の無い別のデバイス");
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// The full name printed in the reports can be typed as it is, and the drawing goes on showing the reference alone.
+/// 帳票に出る「+MP2-K1」をそのまま入力するとその部品に入り、図面の表示は参照記号だけのままになる。
+#[test]
+fn a_name_copied_from_a_report_finds_the_device() {
+    let (mut e, s) = split_k1();
+    let second = device(&e, 11);
+    e.execute(Command::DeleteEntities { sheet_id: s, ids: vec![Uuid::from_u128(12)] }).unwrap();
+    let before = text(&e);
+    add(&mut e, s, sym(3, "relay_contact_no", "+MP2-K1", "", 140.0, &[]));
+    assert_eq!((device(&e, 3), get(&e, 3).reference.as_str()), (second, "K1"));
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// Moving one contact to K1 asks for the location while K1 is used at two of them, and moves it in one step when the location is given.
+/// K1が2つの位置にあるときに接点だけをK1へ移すと、機能と位置の指定を求める。指定すると1回の操作で移る。
+#[test]
+fn moving_a_contact_to_an_ambiguous_reference_needs_the_location() {
+    let (mut e, s) = split_k1();
+    add(&mut e, s, sym(21, "relay_coil", "K3", "DEMO-1A", 150.0, &[("contact_config", "2NO")]));
+    add(&mut e, s, sym(22, "relay_contact_no", "K3", "", 170.0, &[]));
+    e.execute(Command::DeleteEntities { sheet_id: s, ids: vec![Uuid::from_u128(12)] }).unwrap();
+    let before = text(&e);
+    let refused = e.execute(move_to(s, 22, "K1", None)).unwrap_err().to_string();
+    assert!(refused.contains("+MP1-K1、+MP2-K1"), "{refused}");
+    assert_eq!(text(&e), before);
+    e.execute(move_to(s, 22, "K1", Some(("", "MP2")))).unwrap();
+    assert_eq!((device(&e, 22), get(&e, 22).reference.as_str()), (device(&e, 11), "K1"));
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// Moving one contact to a reference and location nobody uses makes that device in the same step.
+/// 接点だけを、使われていない参照記号と位置へ移すと、その機能と位置を持つ部品が同じ操作で作られる。
+#[test]
+fn moving_a_contact_to_a_new_location_is_one_step() {
+    let (mut e, s) = split_k1();
+    let first = device(&e, 1);
+    let before = text(&e);
+    e.execute(move_to(s, 2, "K1", Some(("A1", "MP3")))).unwrap();
+    assert_eq!(device(&e, 1), first);
+    assert_eq!(e.project().devices[&first].tag, tag("", "MP1", "K1"), "残りの部品は変わらない");
+    assert_eq!(e.project().devices[&device(&e, 2)].tag, tag("A1", "MP3", "K1"));
+    undo_redo_is_exact(&mut e, &before);
+    let refused = e.execute(move_to(s, 2, "K1", Some(("A+1", "")))).unwrap_err().to_string();
+    assert!(refused.contains("機能に使用できない文字があります"), "{refused}");
+}
+
+/// A copied relay keeps the location of the original, in both display styles, and two copied relays stay two.
+/// 複写したリレーは元の位置を引き継ぎ、位置の違うK1を2台まとめて複写しても2台のままになる。
+#[test]
+fn copies_keep_the_location_of_the_original() {
+    for aspects in [false, true] {
+        let (mut e, s) = split_k1();
+        if aspects {
+            e.execute(style(TagStyle::Aspects)).unwrap();
+        }
+        let before = text(&e);
+        e.execute(Command::DuplicateSheet { sheet_id: s, name: None }).unwrap();
+        let mut tags: Vec<String> = e.project().devices.values().map(|d| d.tag.designation()).collect();
+        tags.sort();
+        assert_eq!(tags, ["+MP1-K1", "+MP1-K2", "+MP2-K1", "+MP2-K2"], "aspects: {aspects}");
+        undo_redo_is_exact(&mut e, &before);
+    }
+}
+
+fn pointers(e: &Engine) -> (String, bool, String, bool, String, Vec<String>) {
+    let p = e.project();
+    let all = || p.sheets.iter().flat_map(|s| s.entities.values());
+    let footprint = all().find_map(|x| match x {
+        Entity::Footprint(f) => Some(f.clone()),
+        _ => None,
+    });
+    let footprint = footprint.unwrap();
+    let plc = p.plc_assignments[0].clone();
+    let mate = get(e, 31).attrs["mates_with"].clone();
+    (footprint.reference, footprint.device.is_some(), plc.module_ref, plc.device.is_some(), mate, p.sim_cases[0].open_switches.clone())
+}
+
+/// 盤の部品K1、PLC割付PLC1、相手がCN1のコネクタ、計算ケースのK1を持つ図面。どれも位置MP1のデバイスを指す。
+fn pointed() -> (Engine, SheetId) {
+    let (mut e, s) = relays();
+    for (n, id, reference, y) in [
+        (41, "plc_di_8p", "PLC1", 200.0),
+        (42, "plc_di_8p", "PLC2", 260.0),
+        (32, "connector_3p", "CN1", 320.0),
+        (33, "connector_3p", "CN2", 360.0),
+    ] {
+        add(&mut e, s, sym(n, id, reference, "", y, &[]));
+    }
+    add(&mut e, s, sym(31, "connector_3p", "CN9", "", 400.0, &[("mates_with", "CN1")]));
+    let plc = json!([{"id": Uuid::from_u128(90), "module_ref": "PLC1", "address": "X0"}]);
+    e.execute(Command::SetPlcAssignments { assignments: serde_json::from_value(plc).unwrap() }).unwrap();
+    let case = json!({"id": Uuid::from_u128(91), "name": "c", "open_switches": ["K1"], "overrides": {}, "faults": []});
+    e.execute(Command::SetSimCase { case: serde_json::from_value(case).unwrap(), at: None }).unwrap();
+    let panel = json!({"type": "add_sheet", "name": "panel", "size": "A3", "orientation": "Landscape", "kind": "panel"});
+    e.execute(serde_json::from_value(panel).unwrap()).unwrap();
+    let sheet = e.project().sheets[1].id;
+    let footprint = json!({"kind": "footprint", "id": Uuid::from_u128(92), "at": {"x": 50.0, "y": 50.0},
+        "w": 20.0, "h": 40.0, "reference": "K1", "part_no": "DEMO"});
+    add(&mut e, sheet, serde_json::from_value(footprint).unwrap());
+    for n in [1, 41, 32] {
+        let id = device(&e, n);
+        let product = e.project().devices[&id].tag.product.clone();
+        e.execute(retag(id, tag("", "MP1", &product))).unwrap();
+    }
+    (e, s)
+}
+
+/// When a second K1 appears at another location, the panel part, PLC table, mating connector and study case go on pointing at the first one by its full name, and return to the short name when it is unique again.
+/// 別の位置に2台目のK1ができると、盤の部品、PLC割付、相手のコネクタ、計算ケースは、元のK1を「+MP1-K1」で指し続ける。1台に戻ると「K1」に戻る。
+#[test]
+fn what_points_at_a_device_by_name_keeps_pointing_at_it() {
+    let (mut e, _) = pointed();
+    let short = ("K1".to_string(), true, "PLC1".to_string(), true, "CN1".to_string(), vec!["K1".to_string()]);
+    let full = |l: &str| {
+        let n = |p: &str| format!("+{l}-{p}");
+        (n("K1"), true, n("PLC1"), true, n("CN1"), vec![n("K1")])
+    };
+    assert_eq!(pointers(&e), short);
+    let before = text(&e);
+    let second = [(11, "K1"), (42, "PLC1"), (33, "CN1")];
+    let commands = second.map(|(n, product)| retag(device(&e, n), tag("", "MP2", product))).to_vec();
+    e.execute_batch(commands, EditOrigin::User).unwrap();
+    assert_eq!(pointers(&e), full("MP1"));
+    undo_redo_is_exact(&mut e, &before);
+    // 指しているデバイスの位置を変える
+    let commands = [1, 41, 32].map(|n| {
+        let id = device(&e, n);
+        retag(id, tag("", "MP3", &e.project().devices[&id].tag.product.clone()))
+    });
+    e.execute_batch(commands.to_vec(), EditOrigin::User).unwrap();
+    assert_eq!(pointers(&e), full("MP3"));
+    // 形式を往復しても同じデバイスを指す
+    e.execute(style(TagStyle::Aspects)).unwrap();
+    assert_eq!(pointers(&e), full("MP3"));
+    e.undo().unwrap();
+    let commands = second.map(|(n, product)| retag(device(&e, n), tag("", "MP2", &format!("{product}9")))).to_vec();
+    e.execute_batch(commands, EditOrigin::User).unwrap();
+    assert_eq!(pointers(&e), short);
+}
+
+/// Swapping the locations of two relays in one step takes the study case and the panel part along with their own relay.
+/// 2台のK1の位置を1回の操作で入れ替えても、計算ケースと盤の部品は、それぞれ元のリレーを指す。
+#[test]
+fn swapping_two_locations_keeps_every_pointer_on_its_own_device() {
+    let (mut e, _) = pointed();
+    let (first, second) = (device(&e, 1), device(&e, 11));
+    e.execute(retag(second, tag("", "MP2", "K1"))).unwrap();
+    let before = text(&e);
+    // 使用中の名前には変えられないので、1台を空いた位置へよけてから入れ替える
+    let swap = [(first, "MP9"), (second, "MP1"), (first, "MP2")].map(|(id, l)| retag(id, tag("", l, "K1")));
+    e.execute_batch(swap.to_vec(), EditOrigin::User).unwrap();
+    let (footprint, _, _, _, _, case) = pointers(&e);
+    assert_eq!((footprint.as_str(), case), ("+MP2-K1", vec!["+MP2-K1".to_string()]));
+    let panel = e.project().sheets[1].entities.values().find_map(|x| match x {
+        Entity::Footprint(f) => f.device,
+        _ => None,
+    });
+    assert_eq!(panel, Some(first));
+    undo_redo_is_exact(&mut e, &before);
 }

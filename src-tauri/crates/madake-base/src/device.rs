@@ -70,6 +70,15 @@ impl DeviceTag {
     }
 }
 
+/// 機能 (=) と位置 (+) の指定 ([`crate::Command::MoveToDevice`])。空は「なし」。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TagAspects {
+    #[serde(default)]
+    pub function: String,
+    #[serde(default)]
+    pub location: String,
+}
+
 /// 利用側が送った参照記号の文字を読む。`(機能と位置, 参照記号)`。
 ///
 /// 「機能と位置を付ける」の形式で`=`・`+`・`-`から始まる文字は3つに分ける。それ以外は全体が参照記号で、

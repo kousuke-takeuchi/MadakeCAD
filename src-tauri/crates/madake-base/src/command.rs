@@ -488,10 +488,13 @@ pub enum Command {
         overrides: std::collections::BTreeMap<crate::device::DeviceId, String>,
     },
     /// このシンボルだけを`reference`の機器へ移す (無ければ新しい機器)。空いた接点の無い機器は断る。
+    /// `aspects`は移る先の機能と位置。省くと同じ機能と位置の機器を優先し、1台に決まらなければ断る。
     MoveToDevice {
         sheet_id: SheetId,
         entity_id: EntityId,
         reference: String,
+        #[serde(default)]
+        aspects: Option<crate::device::TagAspects>,
     },
     /// 参照記号の変更で書き換えた内容を戻す (元に戻す・巻き戻しの内部用。編集には使えない)。
     RestoreTags {
@@ -1032,6 +1035,7 @@ impl Engine {
             crate::device_table::reconcile(&mut self.project, &mut ops, &mut inverse, &removals);
             crate::strip::refresh(&mut self.project, &mut ops);
             crate::cable_device::settle(&mut self.project, &mut ops, &mut inverse);
+            crate::device_view::settle_names(&mut self.project, &mut ops, &mut inverse);
             self.update_links(&mut ops);
             crate::mech::settle(&mut self.project, &crate::mech::linked(&snapshot), &mut ops, &mut inverse);
         }
@@ -1188,6 +1192,7 @@ impl Engine {
         crate::device_table::reconcile(&mut self.project, ops, inverse, &Default::default());
         let repeated = crate::strip::settle(&mut self.project, ops, inverse);
         crate::cable_device::settle(&mut self.project, ops, inverse);
+        crate::device_view::settle_names(&mut self.project, ops, inverse);
         self.update_links(ops);
         repeated
     }
@@ -2411,10 +2416,32 @@ impl Engine {
             Command::RenumberDevices { scope, start, overrides } => {
                 crate::device_edit::renumber(&mut self.project, scope, *start, overrides)
             }
-            Command::MoveToDevice { sheet_id, entity_id, reference } => {
-                match crate::device_edit::moved_symbol(&self.project, *sheet_id, *entity_id, reference)? {
-                    Some(symbol) => self.apply(&Command::UpdateEntity { sheet_id: *sheet_id, entity: Entity::Symbol(symbol) }),
-                    None => Ok((Vec::new(), Vec::new())),
+            Command::MoveToDevice { sheet_id, entity_id, reference, aspects } => {
+                use crate::device_edit::Move;
+                let moved =
+                    crate::device_edit::moved_symbol(&self.project, *sheet_id, *entity_id, reference, aspects.as_ref())?;
+                match moved {
+                    Move::Stay => Ok((Vec::new(), Vec::new())),
+                    Move::Rename { id, tag } => self.apply(&Command::UpdateDevice {
+                        id,
+                        tag: Some(tag),
+                        parts: None,
+                        description: None,
+                        attrs: None,
+                        tag_fixed: None,
+                    }),
+                    Move::To { symbol, made } => {
+                        let entity = Entity::Symbol(symbol);
+                        let (mut ops, mut inverse) =
+                            self.apply(&Command::UpdateEntity { sheet_id: *sheet_id, entity })?;
+                        if let Some(device) = made {
+                            let id = device.id;
+                            self.project.devices.insert(id, device.clone());
+                            ops.insert(0, PatchOp::DeviceUpserted { device });
+                            inverse.push(Command::RestoreDevices { devices: Vec::new(), remove: vec![id], links: Vec::new() });
+                        }
+                        Ok((ops, inverse))
+                    }
                 }
             }
             Command::RestoreTags { devices, texts } => {

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6611 specification clauses** across 6 areas.
+**6616 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3739,6 +3739,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The sheet image is a PNG of the whole sheet at 4 px/mm by default, and a region in millimetres zooms into part of it. <sub>`the_sheet_image_is_a_png_of_the_sheet_or_a_region`</sub>
 - Backends that cannot show tool images (API and Copilot routes through the tool bridge) get a short note instead of a huge base64 string. <sub>`the_bridge_replaces_the_image_with_a_short_note`</sub>
 - The tool tells the agent to look at the drawing after editing it. <sub>`the_image_tool_tells_the_agent_to_look_after_editing`</sub>
+
+### split_devices_api
+
+- Every report names two parts with the same reference by their location, even when the drawing shows the reference alone. <sub>`every_report_tells_two_parts_with_the_same_reference_apart`</sub>
+- The netlist, lists, search and checks that the app, command line and other programs read name each part by its location as well. <sub>`every_answer_for_other_programs_tells_the_parts_apart`</sub>
+- Exported drawings (SVG, DXF and KiCad) carry the location too, so the parts stay apart on paper and in other programs. <sub>`exported_drawings_tell_the_parts_apart`</sub>
+- The drawing itself keeps the reference alone, and a drawing without function and location is exported exactly as it is stored. <sub>`the_stored_drawing_and_drawings_without_locations_stay_as_they_are`</sub>
+- Importing an exported pair of panels back keeps the two relays apart. <sub>`a_round_trip_keeps_the_parts_apart`</sub>
 
 ### stroke_fonts_api
 
