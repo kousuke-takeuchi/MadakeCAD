@@ -766,7 +766,14 @@ export type Command =
   /** 参照記号の振り直し。 */
   | { type: "renumber_devices"; scope: RenumberScope; start: number; overrides: Record<string, string> }
   /** このシンボルだけを別のデバイスへ移す。 */
-  | { type: "move_to_device"; sheet_id: string; entity_id: string; reference: string }
+  | {
+      type: "move_to_device";
+      sheet_id: string;
+      entity_id: string;
+      reference: string;
+      /** 移る先の機能と位置 (省略はエンジンが探す)。 */
+      aspects?: { function: string; location: string };
+    }
   /** 線番のネット単位自動採番。sheet_id省略(null)で全シート。 */
   | {
       type: "renumber_wires";

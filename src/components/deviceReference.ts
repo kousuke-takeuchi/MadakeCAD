@@ -139,17 +139,49 @@ function canShare(symbols: Sym[]): boolean {
   );
 }
 
+/** デバイスの機能と位置。 */
+export function placeOf(device: Device | undefined): Aspects {
+  return { function: device?.tag.function ?? "", location: device?.tag.location ?? "" };
+}
+
+function samePlace(a: Aspects, b: Aspects): boolean {
+  return a.function === b.function && a.location === b.location;
+}
+
+/** 機能と位置の入力値 (省略は、いまの値)。 */
+function enteredPlace(device: Device | undefined, aspects: Aspects | undefined): Aspects {
+  return aspects ? { function: aspects.function.trim(), location: aspects.location.trim() } : placeOf(device);
+}
+
+/**
+ * 参照記号`reference`のシンボルを移す先のデバイス。機能か位置を入力していればそのデバイスだけ、入力していなければ
+ * いまと同じ機能と位置、どちらも無いデバイス、1台だけのときのそのデバイスの順 (エンジンの規則と同じ)。
+ */
+export function targetDevice(project: Project, entity: Sym, reference: string, aspects?: Aspects): Device | undefined {
+  const own = entity.device ? project.devices?.[entity.device] : undefined;
+  const holders = placedDevices(project, placedSymbols(project)).filter(
+    (d) => d.id !== own?.id && d.kind !== "cable" && d.tag.product === reference.trim(),
+  );
+  const at = (place: Aspects) => holders.find((d) => samePlace(placeOf(d), place));
+  const place = enteredPlace(own, aspects);
+  if (!samePlace(place, placeOf(own))) return at(place);
+  return at(place) ?? at({ function: "", location: "" }) ?? (holders.length === 1 ? holders[0] : undefined);
+}
+
 /**
  * 1個だけのシンボルを、使用中の参照記号のデバイスへ移すか。配置した接点の参照記号をコイルと同じにする操作で、
  * 移っても元のデバイスには何も残らないので、「変更の対象」を選ばなくてもよい。
  */
-export function joinsDevice(project: Project, entity: Sym, reference: string): boolean {
+export function joinsDevice(project: Project, entity: Sym, reference: string, aspects?: Aspects): boolean {
   const to = reference.trim();
-  if (!to || to === productOf(project, entity) || !entity.device) return false;
+  const own = entity.device ? project.devices?.[entity.device] : undefined;
+  if (!to || !entity.device) return false;
+  if (to === productOf(project, entity) && samePlace(enteredPlace(own, aspects), placeOf(own))) return false;
   const placed = placedSymbols(project);
   if (placed.filter((p) => p.symbol.device === entity.device).length !== 1) return false;
-  const others = placed.filter((p) => productOf(project, p.symbol) === to).map((p) => p.symbol);
-  return others.length > 0 && new Set(others.map((s) => s.device)).size === 1 && canShare([entity, ...others]);
+  const target = targetDevice(project, entity, to, aspects);
+  const others = target ? placed.filter((p) => p.symbol.device === target.id).map((p) => p.symbol) : [];
+  return others.length > 0 && canShare([entity, ...others]);
 }
 
 export function referenceState(
@@ -168,46 +200,44 @@ export function referenceState(
   const from = productOf(project, entity);
   if (!device) return state;
   if (!to) return { ...state, error: { key: "deviceRef.empty", values: {} } };
-  const f = (aspects?.function ?? device.tag.function ?? "").trim();
-  const l = (aspects?.location ?? device.tag.location ?? "").trim();
+  const place = enteredPlace(device, aspects);
+  const moved = !samePlace(place, placeOf(device));
   // 同じ参照記号でも、機能か位置が違えば別のデバイスとして使える
-  const holders = placedDevices(project, placed).filter(
-    (d) => d.tag.product === to && (d.tag.function ?? "") === f && (d.tag.location ?? "") === l,
-  );
-  const moved = f !== (device.tag.function ?? "") || l !== (device.tag.location ?? "");
+  const holders = placedDevices(project, placed).filter((d) => d.tag.product === to && samePlace(placeOf(d), place));
   if (to === from && !moved) {
     return holders.length > 1
       ? { ...state, error: { key: "deviceRef.duplicate", values: { reference: to, count: holders.length } } }
       : state;
   }
-  const other = holders.find((d) => d.id !== device.id);
-  if (other && (f || l) && (moved || !joinsDevice(project, entity, to)) && !(scope === "one" && count >= 2)) {
-    const name = designation({ function: f, location: l, product: to });
-    return { ...state, error: { key: "deviceAspects.duplicate", values: { name } } };
-  }
-  if (to === from) return state;
-  const one = (scope === "one" && count >= 2) || joinsDevice(project, entity, to);
+  const one = (scope === "one" && count >= 2) || joinsDevice(project, entity, to, aspects);
   if (!one) {
-    if (other) {
+    if (holders.some((d) => d.id !== device.id)) {
+      if (place.function || place.location || to === from) {
+        return { ...state, error: { key: "deviceAspects.duplicate", values: { name: designation({ ...place, product: to }) } } };
+      }
       return { ...state, error: { key: "deviceRef.used", values: { reference: to } }, suggestion: freeReference(project, to) };
     }
-    if (count < 2) return state;
+    if (count < 2 || to === from) return state;
     const sheets = [...new Set(mine.map((p) => p.sheetNo))].sort((a, b) => a - b).join("、");
     return { ...state, hint: { key: "deviceRef.renameAll", values: { from, to, count, sheets } } };
   }
+  const other = targetDevice(project, entity, to, aspects);
+  // 機能か位置のある移り先は、図面の表示が同じでも区別できる名前で示す
+  const goal = other ? placeOf(other) : place;
+  const name = goal.function || goal.location ? designation({ ...goal, product: to }) : to;
   const kind = contactKind(entity.symbol_id);
   if (other && kind && !hasRoom(other, placed, kind)) {
-    return { ...state, error: { key: "deviceRef.noFree", values: { reference: to, contact: kind } } };
+    return { ...state, error: { key: "deviceRef.noFree", values: { reference: name, contact: kind } } };
   }
   // コイルは1台に1個だけ
   const target = other && placed.filter((p) => p.symbol.device === other.id);
   if (kind === "coil" && target?.some((p) => relayRole(p.symbol.symbol_id) === "coil")) {
-    return { ...state, error: { key: "deviceRef.used", values: { reference: to } }, suggestion: freeReference(project, to) };
+    return { ...state, error: { key: "deviceRef.used", values: { reference: name } }, suggestion: freeReference(project, to) };
   }
   const key = kind === "coil" ? "deviceRef.moveCoil" : kind && kind !== "main" ? "deviceRef.moveContact" : "deviceRef.moveSymbol";
   // 元のデバイスにほかのシンボルが無ければ、移すことだけを案内する
-  if (count < 2) return { ...state, hint: { key: `${key}Alone`, values: { to } } };
-  return { ...state, hint: { key, values: { from, to, others: count - 1 } } };
+  if (count < 2) return { ...state, hint: { key: `${key}Alone`, values: { to: name } } };
+  return { ...state, hint: { key, values: { from, to: name, others: count - 1 } } };
 }
 
 /** デバイスの使用箇所 (シートの順、ゾーンの順)。 */

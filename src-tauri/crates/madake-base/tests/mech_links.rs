@@ -128,3 +128,58 @@ fn a_format_43_file_keys_part_links_by_device() {
     assert_eq!(got, [(device, "Relay001"), (wire, "Route_1")]);
     assert!(loaded.migration_notes.iter().any(|n| n.message.contains("Relay002")), "{:?}", loaded.migration_notes);
 }
+
+/// Several links changed by one edit come back in their old order: undo restores the exact list, and redo repeats the edit.
+/// 1回の操作で複数の対応付けが外れたり移ったりしても、元に戻すと並び順まで元どおりになり、やり直しもできます。
+#[test]
+fn many_links_changed_in_one_edit_are_undone_exactly() {
+    let (mut e, s) = engine();
+    for (n, reference) in [(4, "R2"), (5, "R3"), (6, "R4")] {
+        e.execute(Command::AddEntity { sheet_id: s, entity: sym(n, "resistor", reference, 60.0 + n as f64 * 20.0) }).unwrap();
+    }
+    for n in [3, 1, 4, 5, 6] {
+        link(&mut e, Uuid::from_u128(n), &format!("Part{n}"));
+    }
+    let before = text(&e);
+    let ids = [3, 1, 2, 5].map(Uuid::from_u128).to_vec();
+    let rename = |n: u128, reference: &str| Command::MoveToDevice {
+        sheet_id: s,
+        entity_id: Uuid::from_u128(n),
+        reference: reference.into(),
+        aspects: None,
+    };
+    let commands = vec![Command::DeleteEntities { sheet_id: s, ids }, rename(4, "R20"), rename(6, "R40")];
+    e.execute_batch(commands, madake_base::EditOrigin::User).unwrap();
+    assert_eq!(links(&e), [(device(&e, 4), "Part4".to_string()), (device(&e, 6), "Part6".to_string())]);
+    let after = text(&e);
+    e.undo().unwrap();
+    assert_eq!(text(&e), before);
+    e.redo().unwrap();
+    assert_eq!(text(&e), after);
+}
+
+/// Opening a format 43 drawing keeps a link to a deleted symbol and a link to a symbol without a device as they were, and saving over the file leaves a copy of the old version.
+/// 形式43の図面を開くと、削除済みのシンボルへの対応付けと、デバイスの無いシンボルの対応付けはそのまま残ります。上書き保存すると、以前の形式のファイルの写しが残ります。
+#[test]
+fn a_format_43_file_keeps_links_without_a_device_and_leaves_a_copy() {
+    let mut file: serde_json::Value = serde_json::from_str(include_str!("fixtures/before-device-aspects.mdkproj")).unwrap();
+    let ground = json!({"kind": "symbol", "id": Uuid::from_u128(0x20), "symbol_id": "ground",
+        "at": {"x": 50.0, "y": 50.0}, "reference": "", "value": ""});
+    file["sheets"][0]["entities"][Uuid::from_u128(0x20).to_string()] = ground;
+    let links = file["mech_links"].as_array_mut().unwrap();
+    for (n, object) in [(0x20, "Ground001"), (0x99, "Gone001")] {
+        links.push(json!({"entity_id": Uuid::from_u128(n), "fcstd_path": "/tmp/panel.FCStd", "object_name": object}));
+    }
+    let dir = std::env::temp_dir().join(format!("madake-mech-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("drawing.mdkproj");
+    let old = serde_json::to_string(&file).unwrap();
+    std::fs::write(&path, &old).unwrap();
+    let loaded = madake_base::io::load_project_with_notes(&path).unwrap();
+    let got: Vec<(Uuid, &str)> = loaded.project.mech_links.iter().map(|l| (l.entity_id, l.object_name.as_str())).collect();
+    let id = Uuid::from_u128;
+    assert_eq!(got, [(id(0xD1), "Relay001"), (id(0x10), "Route_1"), (id(0x20), "Ground001"), (id(0x99), "Gone001")]);
+    madake_base::io::save_project(&path, &loaded.project).unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join("drawing.v43.mdkproj.bak")).unwrap(), old);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

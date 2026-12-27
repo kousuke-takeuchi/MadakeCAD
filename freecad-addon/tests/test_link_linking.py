@@ -75,6 +75,28 @@ class DeviceRowsTest(unittest.TestCase):
         )
         self.assertEqual(rows[0].aliases, ("c1", "c2"))
 
+    def test_parts_with_one_reference_are_told_apart_by_location(self):
+        """Two parts that share a reference are listed with their function and location; other parts keep the reference of the drawing.
+        参照記号が同じ2つの部品は、機能と位置を付けた名前で表示する。ほかの部品は図面の参照記号のまま表示する。"""
+        def symbol(entity_id, reference, device):
+            return {"kind": "symbol", "id": entity_id, "symbol_id": "relay_coil", "reference": reference, "value": "", "device": device}
+
+        snapshot = {
+            "project": {
+                "devices": {
+                    "d1": {"id": "d1", "kind": "relay", "tag": {"function": "A1", "location": "MP1", "product": "K1"}},
+                    "d2": {"id": "d2", "kind": "relay", "tag": {"location": "MP2", "product": "K1"}},
+                    "d3": {"id": "d3", "kind": "relay", "tag": {"location": "MP2", "product": "K2"}},
+                },
+                "sheets": [{"id": "s1", "name": "1", "entities": {
+                    "a": symbol("a", "K1", "d1"), "b": symbol("b", "K1", "d2"), "c": symbol("c", "K2", "d3"),
+                }}],
+            }
+        }
+        self.assertEqual([r.reference for r in part_rows(snapshot, [])], ["+MP2-K1", "=A1+MP1-K1", "K2"])
+        snapshot["project"]["tag_style"] = "aspects"
+        self.assertEqual([r.reference for r in part_rows(snapshot, [])], ["K1", "K1", "K2"])
+
     def test_an_old_link_by_symbol_id_resolves(self):
         """A link stored with the id of one symbol is shown on the row of its device.
         シンボルのidで保存した対応付けも、そのデバイスの行に表示する。"""

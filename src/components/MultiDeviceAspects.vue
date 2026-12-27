@@ -1,33 +1,18 @@
 <script setup lang="ts">
 // 複数の部品を選んだときの機能 (=) と位置 (+) (画面36)。入力した欄だけを、選択した部品のデバイスへ適用する。
 import { ChevronDown } from "lucide-vue-next";
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
-import { aspectCommands, invalidAspect, selectedDevices } from "./deviceReference";
+import { aspectCommands, invalidAspect } from "./deviceReference";
+import { useMultiAspects } from "./multiAspects";
 
 const store = useDocumentStore();
 const ui = useUiStore();
 const { t } = useI18n();
 
-const picked = computed(() => selectedDevices(store.project, store.activeSheet, store.selection));
-/** 全部が同じ値ならその値、違えば空 (「複数の値」を表示する)。 */
-const common = (key: "function" | "location") => {
-  const values = new Set(picked.value.devices.map((d) => d.tag[key] ?? ""));
-  return values.size === 1 ? [...values][0] : "";
-};
-const mixed = (key: "function" | "location") => new Set(picked.value.devices.map((d) => d.tag[key] ?? "")).size > 1;
-const fn = ref("");
-const location = ref("");
-watch(
-  () => [...store.selection].join(),
-  () => {
-    fn.value = common("function");
-    location.value = common("location");
-  },
-  { immediate: true },
-);
+const { picked, common, mixed, fn, location } = useMultiAspects(store);
 
 const commands = computed(() =>
   aspectCommands(picked.value.devices, {

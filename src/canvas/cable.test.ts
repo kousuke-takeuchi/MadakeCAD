@@ -1,4 +1,4 @@
-import type { Device } from "../ipc";
+import type { Device, Project } from "../ipc";
 // 多芯ケーブル (M4 §5) の作図領域側の仕様テスト。芯線割当そのものはRust側のテストが正。
 import { describe, expect, it } from "vitest";
 import type { Cable, CableCore, CoreEnd, Entity, Sheet, SymbolDef } from "../ipc";
@@ -139,7 +139,7 @@ describe("多芯ケーブル", () => {
       k: { kind: "symbol", id: "k", symbol_id: "relay_contact_no", at: { x: 0, y: 0 }, rotation: 0, mirror: false, reference: "K1", value: "", attrs: {}, device: "d1", function: "23-24" },
     } as unknown as Sheet["entities"]);
     const devices = { d1: { id: "d1", tag: { product: "K1" }, kind: "relay" as const, functions: [{ key: "23-24", kind: "contact_no", terminals: ["23", "24"], origin: "part" }] } };
-    expect(coreEndPin(s, { kind: "pin", part: "k", pin: "1" }, devices)).toBe("K1.23");
+    expect(coreEndPin(s, { kind: "pin", part: "k", pin: "1" }, { sheets: [], devices } as unknown as Project)).toBe("K1.23");
   });
 
   // ja: 区間ケーブルの印は区間のいちばん長い線分の中点を通る45度の斜線で、芯数の文字・注記・シールドの楕円もそこを基準にする (Rust側と同じ)

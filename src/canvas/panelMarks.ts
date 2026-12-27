@@ -4,6 +4,7 @@
 // dimension_geometry) と同じ規則で、SVG出力と画面が同じ位置に描く。編集は必ずCommand経由
 // (銘板・寸法線はadd_entity、揃え・等間隔はalign_footprints / distribute_footprints)。
 
+import { distinctView } from "./deviceTag";
 import { scaleFactor } from "./sheets";
 import type { Command, DimAnchor, Dimension, Entity, Nameplate, Point, Project, Sheet } from "../ipc";
 import { footprintRect } from "./panel";
@@ -43,7 +44,7 @@ export function nameplateRect(sheet: Sheet, np: Nameplate): Rect | null {
 /** 回路図の参照記号 → 説明 (シンボルの機能ラベル。最初に見つかった空でないもの)。 */
 export function deviceDescriptions(project: Project | null): Map<string, string> {
   const out = new Map<string, string>();
-  for (const sheet of project?.sheets ?? []) {
+  for (const sheet of (project && distinctView(project))?.sheets ?? []) {
     for (const e of Object.values(sheet.entities)) {
       if (e.kind !== "symbol") continue;
       const label = e.attrs?.[FUNCTION_LABEL_ATTR]?.trim();

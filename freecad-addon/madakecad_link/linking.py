@@ -80,6 +80,24 @@ def links_by_entity(snapshot: dict) -> dict:
     return links
 
 
+def _designations(snapshot: dict, placed_ids) -> dict:
+    """``device id → =function+location-reference`` for the placed devices that the reference alone cannot tell apart.
+
+    Empty when the drawing already shows function and location, or when no reference is shared.
+    """
+    project = snapshot.get("project") or {}
+    if project.get("tag_style") == "aspects":
+        return {}
+    by_product: dict = {}
+    for key in placed_ids:
+        tag = ((project.get("devices") or {}).get(key) or {}).get("tag") or {}
+        if tag.get("product"):
+            function, location = tag.get("function") or "", tag.get("location") or ""
+            name = (f"={function}" if function else "") + (f"+{location}" if location else "") + f"-{tag['product']}"
+            by_product.setdefault(tag["product"], {})[key] = name
+    return {key: name for names in by_product.values() if len(set(names.values())) > 1 for key, name in names.items()}
+
+
 def part_rows(snapshot: dict, parts: list) -> list:
     """One row per device (per symbol with an older MadakeCAD), with the 3D model path of its part (matched by part number = symbol value) and the linked FreeCAD object, if any.
 
@@ -90,6 +108,7 @@ def part_rows(snapshot: dict, parts: list) -> list:
     groups: dict = {}
     for sheet, symbol in _symbols(snapshot):
         groups.setdefault(symbol.get("device") or symbol.get("id", ""), []).append((sheet, symbol))
+    designations = _designations(snapshot, groups)
     rows = []
     for key, placed in groups.items():
         placed.sort(key=lambda p: p[1].get("symbol_id") != "relay_coil")  # stable: sheet order otherwise
@@ -100,7 +119,7 @@ def part_rows(snapshot: dict, parts: list) -> list:
                 entity_id=key,
                 sheet_id=sheet.get("id", ""),
                 sheet_name=sheet.get("name", ""),
-                reference=main.get("reference") or "",
+                reference=designations.get(key) or main.get("reference") or "",
                 part_no=part_no,
                 model_3d=models.get(part_no, ""),
                 linked_object=(links.get(key) or {}).get("object_name", ""),

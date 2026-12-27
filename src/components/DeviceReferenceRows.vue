@@ -6,9 +6,9 @@ import { useI18n } from "vue-i18n";
 import type { Entity } from "../ipc";
 import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useDocumentStore } from "../stores/document";
-import { productOf, referenceState, type ReferenceScope } from "./deviceReference";
+import { productOf, referenceState, type Aspects, type ReferenceScope } from "./deviceReference";
 
-const props = defineProps<{ entity: Extract<Entity, { kind: "symbol" }> }>();
+const props = defineProps<{ entity: Extract<Entity, { kind: "symbol" }>; aspects?: Aspects }>();
 const reference = defineModel<string>({ required: true });
 const scope = defineModel<ReferenceScope>("scope", { required: true });
 const emit = defineEmits<{ enter: [] }>();
@@ -20,7 +20,7 @@ const requests = useDeviceReferenceStore();
 const device = computed(() => (props.entity.device ? store.project?.devices?.[props.entity.device] : undefined));
 /** 参照記号の入力中は、すぐに反映される番号の確定を表示しない (画面32)。 */
 const editing = computed(() => reference.value.trim() !== productOf(store.project, props.entity));
-const state = computed(() => (store.project ? referenceState(store.project, props.entity, reference.value, scope.value) : null));
+const state = computed(() => (store.project ? referenceState(store.project, props.entity, reference.value, scope.value, props.aspects) : null));
 
 function message(m: { key: string; values: Record<string, unknown> }): string {
   const contact = m.values.contact as string | undefined;

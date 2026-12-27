@@ -246,3 +246,20 @@ fn a_round_trip_keeps_the_parts_apart() {
     let relays: Vec<_> = back.project().devices.values().filter(|d| d.tag.product.ends_with("K1")).collect();
     assert_eq!(relays.len(), 2, "{relays:?}");
 }
+
+/// A tool that places or wires parts answers with the full name and takes it back, and refuses the reference that fits two parts.
+/// 部品を置くツールとピンを調べるツールは位置を付けた名前を返し、その名前で配線できる。2つの部品に当たる参照記号は断る。
+#[tokio::test]
+async fn tools_take_the_names_they_print() {
+    use madake_agent::tools::ToolBridge;
+    let (doc, parts, _) = setup(true);
+    let bridge = madake_mcp::tool_bridge::McpToolBridge::new(doc.clone(), parts);
+    let second = doc.snapshot().project.sheets.iter().find(|s| s.name == "2").unwrap().id;
+    let call = |name: &'static str, input: Value| bridge.call(name, input);
+    let pins = call("get_pins", json!({"sheet_id": second, "reference": "+MP2-K1"})).await;
+    assert!(!pins.is_error && pins.content.contains("+MP2-K1"), "{}", pins.content);
+    let bare = call("connect_pins", json!({"sheet_id": second, "from": "K1.A1", "to": "+MP2-PLC1.2"})).await;
+    assert!(bare.is_error, "{}", bare.content);
+    let wired = call("connect_pins", json!({"sheet_id": second, "from": "+MP2-TB1.4#2", "to": "+MP2-PLC1.4"})).await;
+    assert!(!wired.is_error, "{}", wired.content);
+}

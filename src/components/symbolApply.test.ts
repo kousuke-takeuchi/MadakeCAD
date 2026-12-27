@@ -252,11 +252,11 @@ describe("applying a device reference", () => {
   const ratings: Command = { type: "set_device_electrical", id: "d1", values: { contact_a: "2" } };
   const contact = (id: string, value = "") => symbol({ id, symbol_id: "relay_contact_no", reference: "K1", value, device: "d1" } as Partial<SymbolEntity>);
 
-  function device(scopeValue = "", others: Record<string, SymbolEntity> = {}, contacts = ["e1", "e2"]) {
+  function device(scopeValue = "", others: Record<string, SymbolEntity> = {}, contacts = ["e1", "e2"], more: Record<string, unknown> = {}) {
     const entities: Record<string, SymbolEntity> = { ...Object.fromEntries(contacts.map((id) => [id, contact(id, scopeValue)])), ...others };
     const project = {
       sheets: [{ id: "s1", entities }],
-      devices: { d1: { id: "d1", tag: { product: "K1" }, kind: "relay" } },
+      devices: { d1: { id: "d1", tag: { product: "K1" }, kind: "relay" }, d2: { id: "d2", tag: { product: "K2" }, kind: "relay" }, ...more },
     } as unknown as Project;
     const batches: Command[][] = [];
     const single: Command[] = [];
@@ -303,6 +303,32 @@ describe("applying a device reference", () => {
     const d = device("", { k2: symbol({ id: "k2", symbol_id: "relay_coil", reference: "K2", device: "d2" } as Partial<SymbolEntity>) }, ["e1"]);
     await d.apply(edit({ reference: "K2", scope: "all" }));
     expect(d.single).toEqual([{ type: "move_to_device", sheet_id: "s1", entity_id: "e1", reference: "K2" }]);
+  });
+
+  // ja: 接点だけを移すと同時に位置を変えても、移る先の機能と位置を付けた1つの操作になり、元に戻す1回で戻る
+  it("moves one contact to a new reference and location in one step", async () => {
+    const d = device();
+    await d.apply(edit({ reference: "K2", scope: "one", function: "", location: "MP2" }));
+    const aspects = { function: "", location: "MP2" };
+    expect(d.single).toEqual([{ type: "move_to_device", sheet_id: "s1", entity_id: "e1", reference: "K2", aspects }]);
+    expect(d.batches).toEqual([]);
+  });
+
+  // ja: 接点だけの位置を変えると、参照記号が同じでもその接点だけを移し、元のデバイスの位置は変えない
+  it("moves one contact when only the location changes", async () => {
+    const d = device();
+    await d.apply(edit({ reference: "K1", scope: "one", function: "", location: "MP2" }));
+    expect(d.single.map((c) => c.type)).toEqual(["move_to_device"]);
+  });
+
+  // ja: 1個だけの接点を、同じ参照記号が2台あるときに位置を入力してリレーに入れると、その位置のリレーへ移す
+  it("joins the relay at the entered location when two relays share the reference", async () => {
+    const coil = (id: string, dev: string) => symbol({ id, symbol_id: "relay_coil", reference: "K5", device: dev } as Partial<SymbolEntity>);
+    const at = (id: string, location: string) => ({ id, kind: "relay", tag: { location, product: "K5" } });
+    const d = device("", { a: coil("a", "da"), b: coil("b", "db") }, ["e1"], { da: at("da", "MP1"), db: at("db", "MP2") });
+    await d.apply(edit({ reference: "K5", scope: "all", function: "", location: "MP2" }));
+    const aspects = { function: "", location: "MP2" };
+    expect(d.single).toEqual([{ type: "move_to_device", sheet_id: "s1", entity_id: "e1", reference: "K5", aspects }]);
   });
 
   // ja: 参照記号の変更と電気特性の入力は、元に戻す1回で戻る1つの操作にまとめる

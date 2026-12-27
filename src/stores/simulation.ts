@@ -2,6 +2,7 @@
 // 条件は計算ケース (プロジェクトの sim_cases) に保存する。編集は Command (set_sim_case / remove_sim_case) を通す。
 // 「通常」(caseId = null) は条件の無い基本の状態で、保存しない。
 
+import { distinctView, shownReference } from "../canvas/deviceTag";
 import { pinTerminals } from "../canvas/deviceTerminals";
 import { defineStore } from "pinia";
 import { ipc, type EntityLoad, type Point, type SimCase, type SimFault, type SimFinding, type SimOpResult } from "../ipc";
@@ -136,7 +137,7 @@ export const useSimulationStore = defineStore("simulation", {
         }
       }
       const references = new Set<string>();
-      for (const sh of doc.project?.sheets ?? []) {
+      for (const sh of (doc.project && distinctView(doc.project))?.sheets ?? []) {
         for (const e of Object.values(sh.entities ?? {})) {
           if (e.kind === "symbol" && e.reference) references.add(e.reference);
         }
@@ -154,7 +155,7 @@ export const useSimulationStore = defineStore("simulation", {
           out.push({ key: `short:${i}`, label: "", kind: "short", wire: true, missing: !entityOf(f.target.wire_id) });
         } else {
           const e = entityOf(f.target.entity_id);
-          const reference = e && e.kind === "symbol" ? e.reference || e.symbol_id : "";
+          const reference = e && e.kind === "symbol" ? shownReference(doc.project, e) || e.symbol_id : "";
           // 図面に印字した端子番号で示す
           const pin = (e?.kind === "symbol" && pinTerminals(doc.project?.devices, e)?.[f.target.pin]) || f.target.pin;
           out.push({ key: `short:${i}`, label: "", kind: "short", wire: false, reference, pin, missing: !e });

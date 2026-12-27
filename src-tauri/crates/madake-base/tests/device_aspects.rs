@@ -431,3 +431,27 @@ fn swapping_two_locations_keeps_every_pointer_on_its_own_device() {
     assert_eq!(panel, Some(first));
     undo_redo_is_exact(&mut e, &before);
 }
+
+/// Copying a sheet with two connector pairs that share a reference pairs each copy with the copied partner at the same location.
+/// 参照記号が同じで位置の違う嵌合コネクタのあるシートを複製すると、複製したコネクタは、同じ位置の複製した相手と組になる。
+#[test]
+fn copied_connectors_pair_with_the_copied_partner() {
+    let (mut e, _) = pointed();
+    e.execute(retag(device(&e, 33), tag("", "MP2", "CN1"))).unwrap();
+    assert_eq!(get(&e, 31).attrs["mates_with"], "+MP1-CN1");
+    let s = e.project().sheets[0].id;
+    e.execute(Command::DuplicateSheet { sheet_id: s, name: None }).unwrap();
+    let copy = &e.project().sheets[1];
+    let symbols: Vec<&SymbolInstance> = copy.entities.values().filter_map(|x| match x {
+        Entity::Symbol(s) => Some(s),
+        _ => None,
+    }).collect();
+    let mate = symbols.iter().find_map(|s| s.attrs.get("mates_with")).unwrap();
+    let partner = symbols
+        .iter()
+        .filter_map(|s| e.project().devices.get(&s.device?))
+        .find(|d| d.tag.location == "MP1" && d.tag.product.starts_with("CN"))
+        .unwrap();
+    assert_ne!(partner.tag.product, "CN1");
+    assert!([partner.tag.designation(), partner.tag.product.clone()].contains(mate), "{mate}: {:?}", partner.tag);
+}

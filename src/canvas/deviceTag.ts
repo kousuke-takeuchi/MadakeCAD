@@ -70,6 +70,17 @@ export function plainCollisions(project: Project): string[][] {
     .map(([, list]) => [...list].sort());
 }
 
+/** 参照記号だけの形式でも、区別できないデバイスのシンボルは`+MP1-K1`にした名前 (計算ケースやメッセージに書く)。 */
+export function shownReference(project: Project | null | undefined, symbol: { reference: string; device?: string | null }): string {
+  const device = symbol.device ? project?.devices?.[symbol.device] : undefined;
+  if (!project || !device || project.tag_style === "aspects") return symbol.reference;
+  const same = [...placedIds(project)].some((id) => {
+    const other = project.devices?.[id];
+    return other && other.kind !== "cable" && other.tag.product === device.tag.product && designation(other.tag) !== designation(device.tag);
+  });
+  return same ? designation(device.tag) : symbol.reference;
+}
+
 /**
  * 参照記号の文字でまとめる処理 (接点表、相互参照、デバイスの一覧) が読む図面。参照記号だけの形式で
  * 区別できないデバイスのシンボルだけ、参照記号を`+MP1-K1`にする。区別の要らない図面はそのまま返す。

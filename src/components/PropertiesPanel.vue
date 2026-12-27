@@ -84,7 +84,7 @@ const selectedIsRun = computed(() => isCable(selected.value) && isRunCable(selec
 function coreEndText(end: CoreEnd | null | undefined): string {
   if (!end) return "—";
   const sheet = store.activeSheet;
-  return (sheet ? coreEndPin(coreEndSheet(store.project, sheet, end), end, store.project?.devices) : null) ?? t("cable.endWire");
+  return (sheet ? coreEndPin(coreEndSheet(store.project, sheet, end), end, store.project) : null) ?? t("cable.endWire");
 }
 
 const sqValues = [0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.5, 5.5];
@@ -608,7 +608,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
 
     <template v-else-if="selected?.kind === 'symbol'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.identity") }}</div>
-      <DeviceReferenceRows v-model="buf.reference" v-model:scope="buf.scope" :entity="selected" @enter="apply" />
+      <DeviceReferenceRows v-model="buf.reference" v-model:scope="buf.scope" :entity="selected" :aspects="{ function: buf.function, location: buf.location }" @enter="apply" />
       <DeviceAspectRows v-model:function-name="buf.function" v-model:location="buf.location" :entity="selected" :reference="buf.reference" :scope="buf.scope" @enter="apply" />
       <div class="prow">
         <span class="plabel">{{ t("properties.value") }}</span>

@@ -22,6 +22,7 @@ import { wireMenuItems, type WireMenuItem } from "./wireNumberStates";
 import { useWireNumbersStore } from "../stores/wireNumbers";
 import { useConnectionsStore } from "../stores/connections";
 import SimContextMenu from "./SimContextMenu.vue";
+import { shownReference } from "../canvas/deviceTag";
 import { simMenuItems, type SimMenuItem } from "../canvas/simMenu";
 import { useSurferStore } from "../stores/surfer";
 import { useSimulationStore } from "../stores/simulation";
@@ -53,7 +54,7 @@ function updateProbe(p: { x: number; y: number }) {
     return;
   }
   const e = store.activeSheet?.entities[id];
-  const name = e && e.kind === "symbol" ? e.reference || e.symbol_id : t("simulation.wire");
+  const name = e && e.kind === "symbol" ? shownReference(store.project, e) || e.symbol_id : t("simulation.wire");
   probe.value = { x: p.x + 14, y: p.y + 14, text: formatProbe(load, t("simulation.none")), name, unknown: sim.currentUnknown(id) };
 }
 
@@ -71,7 +72,7 @@ function onContextMenu(e: MouseEvent) {
   const world = controller.vp.toWorld(p);
   // シミュレーションのパネルが開いている間は、そのメニューを優先する
   if (sim.panelOpen) {
-    const items = simMenuItems(controller.hitTest(world), sheet, store.resolveInstance, world, sim.selectedCase, store.project?.devices);
+    const items = simMenuItems(controller.hitTest(world), sheet, store.resolveInstance, world, sim.selectedCase, store.project);
     if (items.length) simMenu.value = { x: p.x, y: p.y, items };
     return;
   }

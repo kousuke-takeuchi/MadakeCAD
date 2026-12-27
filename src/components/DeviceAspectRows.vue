@@ -5,7 +5,7 @@ import { useI18n } from "vue-i18n";
 import { designation, tagText } from "../canvas/deviceTag";
 import type { Entity } from "../ipc";
 import { useDocumentStore } from "../stores/document";
-import { invalidAspect, placedSymbols, productOf, referenceState, type ReferenceScope } from "./deviceReference";
+import { invalidAspect, placedSymbols, referenceState, type ReferenceScope } from "./deviceReference";
 
 const props = defineProps<{ entity: Extract<Entity, { kind: "symbol" }>; reference: string; scope: ReferenceScope }>();
 const fn = defineModel<string>("functionName", { required: true });
@@ -29,7 +29,7 @@ const lookalike = computed(() => {
   if (!project || project.tag_style === "aspects" || !device.value || duplicate.value) return null;
   const others = placedSymbols(project)
     .map((p) => (p.symbol.device ? project.devices?.[p.symbol.device] : undefined))
-    .find((d) => d && d.id !== device.value!.id && d.tag.product === productOf(project, props.entity) && designation(d.tag) !== designation(tag.value));
+    .find((d) => d && d.id !== device.value!.id && d.tag.product === tag.value.product && designation(d.tag) !== designation(tag.value));
   return others ?? null;
 });
 const lookalikeText = computed(() => {

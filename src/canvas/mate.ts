@@ -7,6 +7,7 @@
 //     (それ以外は何も描かず、帳票 (`reports.rs`) だけが対を伝える)
 // svg.rsのrender_mate_links / rect_boundary_point_towardと同一の幾何。
 
+import { distinctView } from "./deviceTag";
 import { resolveInstanceDef } from "./dynamicSymbol";
 import type { Point, Project, Sheet, SymbolDef, SymbolInstance } from "../ipc";
 import { symbolBounds } from "./dynamicSymbol";
@@ -81,7 +82,7 @@ export function declaredMate(sheet: Sheet, reference: string): string {
  * 独立に、宣言さえあれば対を返す。
  */
 export function mateLinks(project: Project, defs: ReadonlyMap<string, SymbolDef>): MateLink[] {
-  const entries = collect(project, defs);
+  const entries = collect(distinctView(project), defs);
   const out: MateLink[] = [];
   const seen = new Set<string>();
   for (const [reference, entry] of entries) {

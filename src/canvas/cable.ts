@@ -5,6 +5,7 @@
 // 「シールド楕円の形」「描画」「当たり判定」だけを持ち、注記とシールドの形はSVG出力
 // (svg.rs) と同じ規則で作る。
 
+import { shownReference } from "./deviceTag";
 import { wireWeightMm } from "./wireStyle";
 import type { Cable, CableCore, Command, CoreEnd, Entity, Point, Sheet, SymbolDef, Wire, Project, Device } from "../ipc";
 import { pinTerminals } from "./deviceTerminals";
@@ -45,11 +46,11 @@ export function cablePoints(c: Cable): Point[] {
 }
 
 /** 芯の行き先がピンなら "USB1.2" (部品が消えていれば "?.2")、分岐の配線ならnull。 */
-export function coreEndPin(sheet: Sheet, end: CoreEnd, devices?: Project["devices"]): string | null {
+export function coreEndPin(sheet: Sheet, end: CoreEnd, project?: Project | null): string | null {
   if (end.kind !== "pin") return null;
   const part = sheet.entities[end.part];
-  const ref = part && part.kind === "symbol" && part.reference ? part.reference : "?";
-  const terminal = part && part.kind === "symbol" ? pinTerminals(devices, part)?.[end.pin] : undefined;
+  const ref = part && part.kind === "symbol" && part.reference ? shownReference(project, part) : "?";
+  const terminal = part && part.kind === "symbol" ? pinTerminals(project?.devices, part)?.[end.pin] : undefined;
   return `${ref}.${terminal ?? end.pin}`;
 }
 

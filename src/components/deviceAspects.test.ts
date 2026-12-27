@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Device, Project, Sheet } from "../ipc";
-import { aspectCommands, invalidAspect, referenceState, selectedDevices } from "./deviceReference";
+import { aspectCommands, invalidAspect, referenceState, selectedDevices, targetDevice } from "./deviceReference";
 
 function sym(id: string, device: string, reference = "K1") {
   return { kind: "symbol" as const, id, symbol_id: "relay_coil", at: { x: 0, y: 0 }, rotation: 0, mirror: false, reference, value: "", attrs: {}, device };
@@ -22,6 +22,21 @@ describe("device aspects", () => {
       key: "deviceAspects.duplicate",
       values: { name: "+MP1-K1" },
     });
+  });
+
+  // ja: 接点の参照記号をK1にして位置を入力すると、その位置のリレーへ移すことを名前で案内し、使用中のエラーにしない
+  it("names the relay a lone contact joins when two relays share the reference", () => {
+    const contact = { ...sym("n", "c", "K9"), symbol_id: "relay_contact_no" };
+    const joined = {
+      ...project,
+      devices: { ...devices, c: { id: "c", kind: "relay", tag: { product: "K9" } } },
+      sheets: [{ ...sheet, entities: { ...sheet.entities, n: contact } }],
+    } as unknown as Project;
+    const state = referenceState(joined, contact, "K1", "all", { function: "", location: "MP2" });
+    expect([state.error, state.hint]).toEqual([null, { key: "deviceRef.moveContactAlone", values: { to: "+MP2-K1" } }]);
+    // 位置を入力しないと1台に決まらないので、どちらにも移さない
+    expect(targetDevice(joined, contact, "K1", { function: "", location: "" })).toBeUndefined();
+    expect(targetDevice(joined, contact, "K1", { function: "", location: "MP1" })?.id).toBe("a");
   });
 
   // ja: 機能と位置に =、+、- は入力できない

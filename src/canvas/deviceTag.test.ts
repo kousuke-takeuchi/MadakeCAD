@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../ipc";
-import { designation, distinctView, parseTag, plainCollisions, prefixFor, tagText } from "./deviceTag";
+import type { SymbolDef, SymbolInstance } from "../ipc";
+import { coreEndPin } from "./cable";
+import { designation, distinctView, parseTag, plainCollisions, prefixFor, shownReference, tagText } from "./deviceTag";
+import { mateLinks } from "./mate";
+import { deviceDescriptions } from "./panelMarks";
+import { simMenuItems } from "./simMenu";
 
 function sym(id: string, reference: string, device: string) {
   return { kind: "symbol", id, symbol_id: "relay_coil", at: { x: 0, y: 0 }, rotation: 0, mirror: false, reference, value: "", attrs: {}, device };
@@ -52,5 +57,43 @@ describe("device tag", () => {
     expect(Object.values(p.sheets[0].entities).map((e) => (e as { reference: string }).reference)).toEqual(["K1", "K1"]);
     const same = project("aspects");
     expect(distinctView(same)).toBe(same);
+  });
+
+  // ja: 計算ケースの右クリックメニューは、同じ参照記号の2台のうち、右クリックした1台だけを指す
+  it("operates only the clicked one of two parts with the same reference", () => {
+    const p = project();
+    const def = { id: "relay_contact_no", category: "relay", pins: [], sim: null } as unknown as SymbolDef;
+    const items = (style: Project) => simMenuItems("s2", style.sheets[0], () => def, { x: 0, y: 0 }, null, style);
+    expect(items(p)).toContainEqual({ kind: "operate", reference: "+MP2-K1" });
+    p.devices!.b.tag.product = "K2";
+    expect(items(p)).toContainEqual({ kind: "operate", reference: "K1" });
+  });
+
+  // ja: ケーブルの芯の行き先は、同じ参照記号の部品が2つあると位置を付けて示す
+  it("names the end of a cable core by its location when the reference is shared", () => {
+    const p = project();
+    const end = { kind: "pin", part: "s2", pin: "1" } as const;
+    expect(coreEndPin(p.sheets[0], end, p)).toBe("+MP2-K1.1");
+    expect(shownReference(null, { reference: "K1", device: "a" })).toBe("K1");
+  });
+
+  // ja: 盤の銘板の説明は、同じ参照記号でも位置ごとの部品の説明になる
+  it("keeps the panel descriptions of two parts with one reference apart", () => {
+    const p = project();
+    const symbols = p.sheets[0].entities as unknown as Record<string, SymbolInstance>;
+    symbols.s1.attrs = { function_label: "start" };
+    symbols.s2.attrs = { function_label: "stop" };
+    expect([...deviceDescriptions(p)]).toEqual([["+MP1-K1", "start"], ["+MP2-K1", "stop"]]);
+  });
+
+  // ja: 参照記号が同じで位置の違うコネクタが2つあっても、嵌合の破線は指定した位置の相手へ引く
+  it("draws the mating line to the partner at the named location", () => {
+    const p = project();
+    const symbols = p.sheets[0].entities as unknown as Record<string, SymbolInstance>;
+    for (const s of Object.values(symbols)) s.symbol_id = "connector_plug";
+    symbols.s3 = { ...sym("s3", "CN9", "c"), symbol_id: "connector_socket", attrs: { mates_with: "+MP2-K1" } } as unknown as SymbolInstance;
+    const def = { id: "x", pins: [], primitives: [] } as unknown as SymbolDef;
+    const defs = new Map([["connector_plug", def], ["connector_socket", def]]);
+    expect(mateLinks(p, defs)).toEqual([{ sheetId: "s", a: "s2", b: "s3" }]);
   });
 });

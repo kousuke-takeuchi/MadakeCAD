@@ -1058,6 +1058,21 @@ fn rename_references(project: &Project, entities: &mut [&mut Entity]) {
             .expect("空いた番号");
         renames.insert(reference, next);
     }
+    // 相手のコネクタは、参照記号だけでは区別できないと`+MP1-CN1`で書いてある。写しは元の機能と位置を引き継ぐ
+    if project.tag_style == crate::device::TagStyle::Plain {
+        let named = entities.iter().filter_map(|e| match &**e {
+            Entity::Symbol(s) => project.devices.get(&s.device?),
+            _ => None,
+        });
+        let full: Vec<(String, String)> = named
+            .filter(|d| d.tag.has_aspects())
+            .filter_map(|d| {
+                let product = renames.get(&d.tag.product)?.clone();
+                Some((d.tag.designation(), crate::device::DeviceTag { product, ..d.tag.clone() }.designation()))
+            })
+            .collect();
+        renames.extend(full);
+    }
     let rename = |reference: &mut String| {
         if let Some(new) = renames.get(reference.trim()) {
             reference.clone_from(new);
