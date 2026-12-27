@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6131 specification clauses** across 6 areas.
+**6155 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -618,6 +618,23 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A parts database of the previous version gets the ratings column, keeps a copy, and reads typed ratings from the older columns. <sub>`an_older_parts_database_reads_typed_ratings`</sub>
 - A copied or registered macro part carries the values entered for it, so pasting does not lose them. <sub>`a_macro_carries_the_entered_values`</sub>
 - A drawing file of format 37 opens with its readable ratings moved to the devices and the rest listed for review. <sub>`a_format_37_file_is_migrated`</sub>
+- A number is not accepted for a choice such as the kind of supply, and an empty text is not stored. <sub>`a_choice_refuses_a_number_and_text_must_not_be_empty`</sub>
+- Decimal commas, thousands separators, shared units and percent in a current are refused; full-width digits are read. <sub>`input_is_never_partly_read`</sub>
+- The pick-up voltage written as an attribute means the same in the panel and in the calculation. <sub>`the_panel_and_the_calculation_read_the_same_pickup`</sub>
+- A value field such as "24V 5W" is shown as voltage and power, and an entered voltage is used with that power. <sub>`the_power_in_the_value_field_is_shown_and_used`</sub>
+- The resistance in the value field of a resistor is shown, with or without the ohm sign. <sub>`the_resistance_comes_from_the_value_field`</sub>
+- A part number in the value field is not shown as an old value that could not be read. <sub>`a_part_number_is_not_an_old_value`</sub>
+- Values that differ between the selected parts are not represented by the value of the first part. <sub>`a_mixed_value_shows_no_text`</sub>
+- A coil renamed away from its contacts keeps the values entered for it, and undo restores the drawing exactly. <sub>`a_renamed_coil_keeps_its_entered_values`</sub>
+- A duplicated sheet keeps the entered values of every part on it. <sub>`a_duplicated_sheet_keeps_the_entered_values`</sub>
+- Values carried by a copy are read back exactly, including percent, hertz and values with many digits. <sub>`carried_values_are_read_back_exactly`</sub>
+- Opening an old drawing says that a part's rated current cannot be told from an entered one, and that it stays entered. <sub>`migration_says_when_the_source_is_unknown`</sub>
+- An AC supply that older versions calculated as DC is listed when the drawing is opened. <sub>`migration_lists_ac_supplies`</sub>
+- Every unreadable value is listed, however many there are, and opening the saved drawing again lists nothing. <sub>`migration_lists_every_unreadable_value_once`</sub>
+- A part with a rating that cannot be read is refused and changes nothing; a readable text is stored as a number. <sub>`registering_a_part_checks_its_ratings`</sub>
+- The AC voltage of a load in the parts database is not used as a DC voltage to work out a current. <sub>`an_ac_part_voltage_gives_no_dc_current`</sub>
+- One unreadable item in the ratings copied from a part does not discard the others. <sub>`one_bad_part_rating_does_not_hide_the_others`</sub>
+- A coil that joins an existing device never overwrites a value of that device; it only adds the missing ones. <sub>`joining_a_device_does_not_overwrite_its_values`</sub>
 
 ### Frame templates (plot frames)
 
@@ -1555,6 +1572,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A self-holding relay operated by hand keeps its coil energized through its own contact. <sub>`a_self_holding_relay_stays_energized`</sub>
 - An interlock works: while K1 is energized its break contact keeps K2 from picking up. <sub>`a_break_contact_interlocks_another_coil`</sub>
 - A coil that gets only half of its rated voltage does not operate its contact. <sub>`a_coil_at_half_voltage_does_not_operate`</sub>
+- Verification warns about a coil below its pick-up voltage exactly when the simulation does not switch it. <sub>`verification_and_simulation_use_the_same_pickup_voltage`</sub>
+- A drawing fed only by an AC source is not simulated, and the message names the source as not calculated. <sub>`an_ac_source_is_named_instead_of_a_missing_source`</sub>
+- An AC source beside a DC circuit is listed as not judged, so the result is not taken for the whole drawing. <sub>`an_ac_source_beside_a_dc_circuit_is_listed`</sub>
+- A supply whose kind says AC in any wording is never calculated as DC. <sub>`a_supply_marked_ac_is_never_dc`</sub>
 - The rated voltage is read from the value field: a 48 V coil does not operate on a 24 V supply. <sub>`a_coil_rated_above_the_supply_does_not_operate`</sub>
 - A coil operates at exactly 85 % of its rated voltage (25.5 V on a 30 V coil). <sub>`a_coil_operates_at_eighty_five_percent_of_its_rating`</sub>
 - Only a direct voltage in the value is the coil rating; the alternating voltage of the contacts is ignored. <sub>`the_coil_rating_is_the_direct_voltage`</sub>
@@ -3309,7 +3330,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### REST Link API
 
-- The REST parts endpoints support searching (sample data included), upserting, category filtering, deleting, and listing wire parts. <sub>`parts_endpoints_search_upsert_delete`</sub>
+- The REST parts endpoints support searching (sample data included), upserting, category filtering, deleting, and listing wire parts; a part with an unreadable rating is refused. <sub>`parts_endpoints_search_upsert_delete`</sub>
 - GET /api/v1/verify returns the drawing's diagnostics as JSON (e.g. empty reference and unconnected pins). <sub>`verify_returns_diagnostics`</sub>
 - GET /api/v1/verify/report returns the diagnostics together with the calculation state, its assumptions and the revision of the drawing it was calculated from. <sub>`verify_report_returns_the_state_and_assumptions`</sub>
 - POST /api/v1/import/kicad replaces the open project with the converted schematic and returns a patch plus an import report. <sub>`import_kicad_replaces_project_and_reports`</sub>
@@ -4697,6 +4718,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - places short marks at the wire start or the pin and break marks halfway along the wire, skipping missing targets <sub>`simulation case view helpers`</sub>
 - offers role values for bundled symbols that carry no role <sub>`simulation case view helpers`</sub>
 - prefers the role of the definition over the id and category <sub>`simulation case view helpers`</sub>
+- reads the attribute, then the entered value, then the part value <sub>`the value of the drawing beside a case value`</sub>
 
 ### simMenu
 
@@ -5185,7 +5207,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows the part value with a way back, and the old unreadable text <sub>`electrical ratings section`</sub>
 - asks for the current or power of a load, and explains a multiple selection <sub>`electrical ratings section`</sub>
 - applies only changed readable fields and clears an emptied entry <sub>`electrical ratings section`</sub>
-- cancels a value left by an older placement but keeps entries made on a newer one <sub>`electrical ratings section`</sub>
+- names the kept entries to check after a part number change <sub>`electrical ratings section`</sub>
+- does not clear differing values when a typed text is deleted again <sub>`electrical ratings section`</sub>
 - writes typed ratings from a part and replaces them on a part number change <sub>`electrical ratings section`</sub>
 
 ### entityKindLabels
@@ -5482,7 +5505,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports a device block switch only after the update succeeds <sub>`messages about ratings from the parts database`</sub>
 - sends the symbol change and the ratings as one operation <sub>`applying symbol properties together with electrical ratings`</sub>
 - applies the ratings when the symbol itself is unchanged <sub>`applying symbol properties together with electrical ratings`</sub>
-- cancels the old part's migrated rating on a part number change <sub>`applying symbol properties together with electrical ratings`</sub>
+- keeps an entered value equal to the old part's rating and says so <sub>`applying symbol properties together with electrical ratings`</sub>
+- does not report an item that is entered together with the part number <sub>`applying symbol properties together with electrical ratings`</sub>
 
 ### symbolPickerDynamic
 

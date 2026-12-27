@@ -268,6 +268,12 @@ Running an analysis is not a command; it changes nothing in the document.
    - The value field is not copied into typed data, so later edits of it still take effect.
    - Pick-up default 85 % is the program's choice and is not checked against a standard. Drop-out is left to
      stage 3.
+   - A part number change never removes an entered value. Older files do not record whether a rated current came
+     from the parts database, so migration keeps it as entered and names the parts in the conversion notes. When
+     the part number changes, the app logs the kept entries that differ from the new part.
+   - A symbol that gets another tag takes the entered values of its own role to the new device. It never
+     overwrites a value of a device that already exists.
+   - `ratings` of a registered part are validated with the same reader as the panel.
    - `SetElectricalSettings` has no screen yet. The only ampacity table is today's.
    - File format 38. AC sources are not calculated.
 3. **Project-wide DC and contact states.** Deck from connections, accumulated drop, switch states and coil
