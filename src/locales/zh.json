@@ -875,8 +875,8 @@
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
       "panel-wiring": "Panel wiring diagram",
-      "load-table": "Load and voltage drop table",
-      "protection-table": "Protection table"
+      "load-table": "负载和电压降表",
+      "protection-table": "保护装置表"
     },
     "targetLabel": "范围:",
     "targetProject": "整个项目",

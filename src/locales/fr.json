@@ -875,8 +875,8 @@
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
       "panel-wiring": "Panel wiring diagram",
-      "load-table": "Load and voltage drop table",
-      "protection-table": "Protection table"
+      "load-table": "Tableau des charges et chutes de tension",
+      "protection-table": "Tableau des appareils de protection"
     },
     "targetLabel": "Cible :",
     "targetProject": "Projet entier",
