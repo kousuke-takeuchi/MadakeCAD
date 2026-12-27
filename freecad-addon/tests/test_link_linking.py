@@ -6,7 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from madakecad_link.routes import key_tag  # noqa: E402
 from madakecad_link.linking import (  # noqa: E402
+    connection_length_commands,
+    connection_measurements,
     length_m_from_mm,
     link_commands_for_routes,
     measurements_from_objects,
@@ -206,6 +209,27 @@ class UnlinkTest(unittest.TestCase):
         blank = _Tagged("Body", "")
         self.assertEqual(untag_objects([blank], ""), ([], []))
         self.assertEqual(blank.madake_id, "")
+
+
+class ConnectionLengthsTest(unittest.TestCase):
+    KEY = {"a": {"entity": "k1", "pin": "1"}, "b": {"entity": "tb1", "pin": "2"}}
+
+    def test_routes_tagged_with_a_connection_key_write_lengths_by_key(self):
+        """Routes tagged with a connection key become one command that writes each length by its key, with source freecad.
+        接続の鍵を持つ経路は、鍵ごとに長さを出所freecadで書き込む1つのコマンドになる。"""
+        connections = [{"key": self.KEY}]
+        objects = [("Route_101", key_tag(self.KEY), 420.4)]
+        measured = connection_measurements(objects, connections)
+        self.assertEqual(measured, [(self.KEY, 0.42, "Route_101")])
+        self.assertEqual(connection_length_commands(measured), [
+            {"type": "set_connection_lengths", "lengths": [{"key": self.KEY, "length_m": 0.42, "source": "freecad"}]}])
+
+    def test_a_route_of_a_connection_that_no_longer_exists_is_left_out(self):
+        """A route whose connection is gone, or whose tag cannot be read, writes nothing.
+        接続がなくなった経路や、読み取れないタグの経路は、何も書き込まない。"""
+        objects = [("Route_1", key_tag(self.KEY), 100.0), ("Route_2", "broken", 100.0)]
+        self.assertEqual(connection_measurements(objects, []), [])
+        self.assertEqual(connection_length_commands([]), [])
 
 
 if __name__ == "__main__":

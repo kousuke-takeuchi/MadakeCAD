@@ -199,8 +199,8 @@ fn saved_drawing_keeps_the_strip_content_on_the_device_only() {
 
     let text = project_text(engine.project()).unwrap();
     let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(saved["format_version"], STRIP_FORMAT);
-    assert_eq!(FORMAT_VERSION, STRIP_FORMAT);
+    assert_eq!(saved["format_version"], FORMAT_VERSION);
+    assert!(FORMAT_VERSION >= STRIP_FORMAT);
     for n in [1, 2, 3] {
         let attrs = &saved["sheets"][0]["entities"][id(n).to_string()]["attrs"];
         for key in ["terminal_numbers", "jumpers", "accessories", "swapped", "strip_side", "strip_ties"] {

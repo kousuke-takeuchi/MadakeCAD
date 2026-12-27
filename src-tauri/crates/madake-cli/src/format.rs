@@ -465,6 +465,50 @@ pub fn netlist(nets: &Value) -> String {
     )
 }
 
+/// 接続の一覧 (`GET /connections`)。
+pub fn connections(list: &Value) -> String {
+    let rows: Vec<Vec<String>> = list["connections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| {
+            let join = |key: &str| {
+                let items = c[key].as_array().cloned().unwrap_or_default();
+                items.iter().map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).collect::<Vec<_>>().join("/")
+            };
+            let end = |key: &str| {
+                let treatment = &c[key]["treatment"];
+                let kind = match treatment["kind"].as_str() {
+                    Some("none") => "なし",
+                    Some("ferrule") => "棒端子",
+                    Some("twin_ferrule") => "棒端子 (2線用)",
+                    Some("ring") => "丸形端子",
+                    Some("fork") => "Y形端子",
+                    Some("pin") => "ピン端子",
+                    Some("other") => "その他",
+                    _ => "",
+                };
+                [kind, &text(treatment, "part_no")].join(" ").trim().to_string()
+            };
+            let length = c["length_m"].as_f64().map(|m| format!("{m:.2}")).unwrap_or_default();
+            vec![text(c, "from"), text(c, "to"), join("colors"), join("sqs"), join("cores"), length, end("from_end"), end("to_end")]
+        })
+        .collect();
+    let mut out = match rows.is_empty() {
+        true => "接続がありません。".to_string(),
+        false => format!(
+            "接続数: {}\n\n{}",
+            rows.len(),
+            table(&["From", "To", "線色", "sq", "芯", "長さ m", "From端末処理", "To端末処理"], &rows)
+        ),
+    };
+    let orphans = list["orphans"].as_array().map(Vec::len).unwrap_or(0);
+    if orphans > 0 {
+        out.push_str(&format!("\n\n接続がないデータ: {orphans} 件"));
+    }
+    out
+}
+
 /// Patch配列から (最終revision, op総数) を取る。
 fn patches_summary(patches: &Value) -> Option<(String, usize)> {
     let arr = patches.as_array()?;

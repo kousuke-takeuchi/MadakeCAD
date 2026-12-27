@@ -22,6 +22,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use crate::conn::{end_text, PinLabels};
+use crate::connection_data::EndRef;
 use crate::device_function::Devices;
 use crate::device::DeviceId;
 use crate::diagnostic::{Diagnostic, Severity};
@@ -107,6 +108,8 @@ pub struct End {
     pub pos: Point,
     /// 別の端子が直接重なっている。
     pub stacked: bool,
+    /// この端点を描く端子 (読み順で最初のものが先)。接続のデータの鍵に使う。
+    pub refs: Vec<EndRef>,
 }
 
 /// 接続1件の道にある電線の仕様。
@@ -127,6 +130,8 @@ pub struct WireData {
     pub cores: Vec<String>,
     /// 道にある描いた配線 (シートid, 配線id)。
     pub wires: Vec<(SheetId, EntityId)>,
+    /// 道が描いた配線1本まるごとなら、その配線 (シートid, 配線id)。
+    pub whole_wire: Option<(SheetId, EntityId)>,
     /// `wires`のうち、線色・線径・品番を取った配線。
     pub spec_wires: Vec<(SheetId, EntityId)>,
     /// 道がある一番前のシート (表を作ったシートの並びの番号)。
@@ -291,6 +296,29 @@ impl ConnectionTable {
         out.into_iter().map(|(_, c)| c).collect()
     }
 
+    /// 端点`end`の電気的なまとまりの番号。
+    pub(crate) fn net_of(&self, end: usize) -> usize {
+        self.net_of_end[end]
+    }
+
+    /// 端点ごとの、端子に着く電線と芯の線径 (線径の無いものは0)。渡り・重ねた端子は数えない。
+    pub(crate) fn conductors(&self) -> Vec<Vec<f64>> {
+        let largest = |data: &WireData| data.sqs.iter().copied().fold(0.0, f64::max);
+        let mut out: Vec<Vec<f64>> = vec![Vec::new(); self.ends.len()];
+        for c in self.connections.iter().filter(|c| matches!(c.conductor, Conductor::Wire | Conductor::Core)) {
+            // 端子の左右ではなく同じ接続点どうしなら、電線は1本
+            for &end in c.ends.iter().take(if c.ends[0] == c.ends[1] { 1 } else { 2 }) {
+                out[end].push(largest(&c.data));
+            }
+        }
+        for o in self.open.iter().filter(|o| matches!(o.conductor, Conductor::Wire | Conductor::Core)) {
+            for &end in &o.touching {
+                out[end].push(largest(&o.data));
+            }
+        }
+        out
+    }
+
     /// シンボル`entity`の端子`raw_pin`が、同じ機器の別の端子ともつながっている (母線など) ときの、
     /// そのネットの名前。1つの端子だけがつながるネットと、名前の無いネットはNone。
     pub(crate) fn shared_net_name(&self, entity: EntityId, raw_pin: &str) -> Option<&str> {
@@ -445,6 +473,8 @@ struct Terminal {
     stacked: bool,
     /// ポートの接点 (接点の節を持つピンだけ)。
     contacts: Vec<String>,
+    /// この端子の鍵 (接点の節は接点を持つ)。
+    end_ref: EndRef,
 }
 
 /// 辺が運ぶ導体。
@@ -663,6 +693,8 @@ impl<'a> Builder<'a> {
             let stacked = node != first && self.terminals[self.nodes[first].terminal.unwrap_or(0)].text != text;
             let t = self.terminals.len();
             self.nodes[node].terminal = Some(t);
+            // 接続点の番号は、回転・反転で変わらないシンボル定義の順
+            let local = side.and_then(|_| pin_points.get(&(s.id, pin.clone()))?.iter().position(|p| same_point(p, &pos))).map(|i| i as u8);
             self.terminals.push(Terminal {
                 node,
                 key: terminal_key(s, label.clone(), side),
@@ -673,6 +705,7 @@ impl<'a> Builder<'a> {
                 label,
                 stacked,
                 contacts,
+                end_ref: crate::connection_data::end_ref(s.id, &pin, local, None),
             });
             self.instances.entry((s.id, pin.clone())).or_default().push((t, pos));
             sides.entry((s.id, pin)).or_default().push(node);
@@ -853,7 +886,8 @@ impl<'a> Builder<'a> {
         let n = self.node(self.nodes[node].sheet, self.nodes[node].pos);
         let new = self.terminals.len();
         self.nodes[n].terminal = Some(new);
-        self.terminals.push(Terminal { node: n, key, text, reference, entity, pin: pin.clone(), label, stacked: false, contacts });
+        let end_ref = EndRef { contact: Some(contact.to_string()), ..self.terminals[t].end_ref.clone() };
+        self.terminals.push(Terminal { node: n, key, text, reference, entity, pin: pin.clone(), label, stacked: false, contacts, end_ref });
         let pos = self.nodes[n].pos;
         self.instances.entry((entity, pin)).or_default().push((new, pos));
         self.electrical(node, n);
@@ -952,6 +986,7 @@ impl Builder<'_> {
                 pin: first.pin.clone(),
                 pos: at.pos,
                 stacked: g.iter().any(|&t| self.terminals[t].stacked),
+                refs: g.iter().map(|&t| self.terminals[t].end_ref.clone()).collect(),
             });
             end_of_node.insert(first.node, end);
             for &t in g {
@@ -1344,12 +1379,16 @@ impl Builder<'_> {
         for c in cores_of(route) {
             out.sheet = out.sheet.min(self.cores[c].0);
         }
-        out.length_m = match (own_cores.as_slice(), all_wires.as_slice()) {
-            ([c], _) => self.cores[*c].1.length_m,
+        let whole = match (own_cores.as_slice(), all_wires.as_slice()) {
             ([], [w]) if own_wires.contains(w) && cores_of(route).is_empty() && (covered - self.wires[*w].length).abs() < CONNECT_EPS => {
-                self.wires[*w].wire.length_m
+                Some(&self.wires[*w])
             }
             _ => None,
+        };
+        out.whole_wire = whole.map(|w| (self.sheets[w.sheet].id, w.wire.id));
+        out.length_m = match own_cores.as_slice() {
+            [c] => self.cores[*c].1.length_m,
+            _ => whole.and_then(|w| w.wire.length_m),
         };
         out
     }
@@ -1694,8 +1733,9 @@ pub fn connection_table(project: &Project) -> ConnectionTable {
 pub(crate) fn shown_with_table(project: &Project) -> (Cow<'_, Project>, ConnectionTable) {
     let shown = crate::number_table::shown(project);
     let sheets: Vec<&Sheet> = shown.real_sheets().collect();
-    let table = crate::derived::connection_table(project, || table_of(&shown.devices, &sheets, sheet_symbol_defs));
+    let mut table = crate::derived::connection_table(project, || table_of(&shown.devices, &sheets, sheet_symbol_defs));
     drop(sheets);
+    crate::connection_data::apply_lengths(project, &mut table);
     (shown, table)
 }
 

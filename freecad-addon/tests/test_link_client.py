@@ -57,6 +57,14 @@ class LinkClientTest(unittest.TestCase):
         paths = [c[1] for c in Handler.calls]
         self.assertEqual(paths, ["/api/v1/netlist", "/api/v1/netlist?sheet_id=s1", "/api/v1/parts?query=relay&category=relay"])
 
+    def test_connections_are_read_and_an_older_app_without_them_gives_none(self):
+        """The connection list is read from the app, and an app too old to have it gives None so the add-on works by wire.
+        接続の一覧をアプリから読み、一覧の無い以前のアプリではNoneを返して、アドオンは配線単位で動く。"""
+        self.assertIsNone(self.client.connections())
+        Handler.connections = {"connections": [{"from": "K1:13"}], "orphans": []}
+        self.addCleanup(setattr, Handler, "connections", None)
+        self.assertEqual(self.client.connections(), [{"from": "K1:13"}])
+
     def test_commands_are_posted_as_a_json_array_and_return_one_patch_each(self):
         """Commands are posted as a JSON array and one patch comes back per command, so every write goes through MadakeCAD's Command engine.
         コマンドはJSON配列として送られ、コマンドごとにpatchが1つ返る(全ての書き込みがMadakeCADのCommandエンジンを通る)。"""

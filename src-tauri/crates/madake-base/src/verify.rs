@@ -113,6 +113,9 @@ const SHEET_CHECKS: &[&str] = &[
 /// プロジェクト全体の検証で追加する図面の検査の種類 (指摘コード)。
 const PROJECT_CHECKS: &[&str] = &[
     "conn.attribute_conflict",
+    "conn.data_orphaned",
+    "conn.terminal_many_wires",
+    "conn.terminal_overfilled",
     "erc.coil_without_contact",
     "erc.contact_overflow",
     "erc.invalid_contact_config",
@@ -546,6 +549,7 @@ pub fn verify_project_report(project: &crate::model::Project) -> VerifyReport {
 
 fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::Path>) -> VerifyReport {
     let mut diags = Vec::new();
+    let project = &*crate::connection_data::with_connection_lengths(project);
     // 電気特性を属性として読めるようにしたシート
     let resolved: Vec<std::borrow::Cow<Sheet>> =
         project.sheets.iter().map(|s| crate::electrical::resolved_sheet(project, s)).collect();
@@ -605,6 +609,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(crate::port::port_label_diagnostics(project));
     // 1つの接続の配線で線色・線径・品番が違う
     diags.extend(crate::connection::conflict_diagnostics(charts.table()));
+    diags.extend(crate::connection_data::diagnostics(project, charts.table()));
     crate::device_function::name_terminals(project, &mut diags);
     let checks = if project.sheets.iter().any(|s| !s.is_panel()) {
         CheckCounts {

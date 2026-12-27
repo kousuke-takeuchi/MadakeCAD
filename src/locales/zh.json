@@ -315,7 +315,8 @@
       "edit": "更改线号",
       "fix": "确定线号",
       "unfix": "取消线号确定",
-      "auto": "自动线号编号..."
+      "auto": "自动线号编号...",
+      "connections": "编辑连接..."
     },
     "stateDialog": {
       "ribbonButton": "线号状态",
@@ -2124,7 +2125,10 @@
         "shared_by_nets": "一个线号分在两个网络上。"
       },
       "conn": {
-        "attribute_conflict": "同一连接的导线颜色或线径不一致。"
+        "attribute_conflict": "同一连接的导线颜色或线径不一致。",
+        "data_orphaned": "存在没有对应连接的数据。",
+        "terminal_many_wires": "一个端子上有 3 根以上导线。",
+        "terminal_overfilled": "端子超过了可接的导线根数或线径。"
       },
       "erc": {
         "cable_core_overflow": "分配的芯数超过了电缆芯数。",
@@ -2688,5 +2692,53 @@
     "toastTitle": "已转换为新格式并打开。",
     "toastBody": "保存时将以新格式保存。",
     "log": "已将“{name}”转换为新格式并打开（{summary}）。"
+  },
+  "connections": {
+    "title": "编辑连接",
+    "close": "关闭",
+    "net": "网络:",
+    "wireNumber": "线号 {numbers}",
+    "from": "From",
+    "to": "To",
+    "conductor": "导线或芯线",
+    "fromEnd": "From 端处理",
+    "toEnd": "To 端处理",
+    "length": "长度 m",
+    "noLength": "无",
+    "lengthField": "长度:",
+    "fromEndField": "From 端处理:",
+    "toEndField": "To 端处理:",
+    "partNo": "型号:",
+    "strip": "剥线长度:",
+    "ruleNote": "端头处理的初始值由线径和端子种类决定。修改后仅对此连接生效。",
+    "invalid": "请输入大于 0 的数值。",
+    "empty": "此网络中可连接的端子不超过 1 个。",
+    "emptyHint": "请将配线两端连接到元件端子。",
+    "apply": "应用",
+    "cancel": "取消",
+    "section": "连接",
+    "treatment": "端头处理",
+    "proposed": "默认值",
+    "edit": "编辑...",
+    "cable": "电缆",
+    "core": "芯线",
+    "kinds": {
+      "none": "无",
+      "ferrule": "管形端子",
+      "twin_ferrule": "双线管形端子",
+      "ring": "圆形端子",
+      "fork": "叉形端子",
+      "pin": "针形端子",
+      "other": "其他"
+    },
+    "orphan": {
+      "title": "删除无连接的数据",
+      "question": "删除 {count} 条无连接的数据吗？",
+      "data": "数据",
+      "length": "长度 {length} m",
+      "separator": "、",
+      "note": "仅删除已移除连接的长度和端头处理。图纸不变。",
+      "delete": "删除"
+    }
   }
 }

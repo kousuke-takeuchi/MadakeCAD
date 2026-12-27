@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6317仕様項目**。
+全6領域・**6359仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -473,6 +473,7 @@
 - ピン番号が同じ2つのリレー接点は別の端子として数え、どれも消えない。 <sub>`relay_contacts_with_the_same_pin_number_are_not_merged`</sub>
 - 2枚のシートに描いた同じPLCの端子は、1つの端子として数える。 <sub>`the_same_terminal_drawn_twice_is_one_end`</sub>
 - ピンからピンへ直接着くケーブルの芯は、その芯の接続1件になり、芯の色とケーブル名を持つ。 <sub>`a_cable_core_from_pin_to_pin_is_a_connection`</sub>
+- ケーブルの芯に記録した長さは、長さをケーブルが持つので、分岐の配線には加えない。 <sub>`a_length_recorded_for_a_core_is_not_given_to_its_breakout_wires`</sub>
 - 端が配線に分かれた芯は、端子から端子への接続1件になり、分岐の配線もその接続に含まれる。 <sub>`a_core_with_breakout_wires_is_one_connection`</sub>
 - 片端が未設定の芯は、端子1つを持つ接続に載らない芯として残る。 <sub>`a_core_with_one_end_is_open`</sub>
 - 「ポートのラベル.接点」と書いたラベルは、別のシートのポートのその接点につながる。 <sub>`a_dotted_label_reaches_the_contact_of_a_port`</sub>
@@ -1091,6 +1092,7 @@
 - 幅か高さの片方しか入っていない部品はフットプリント寸法を持たない扱いになる(外形を描くには両方必要なため)。 <sub>`a_half_filled_footprint_size_is_not_used`</sub>
 - DBパスの既定はOSのアプリデータフォルダで、MADAKE_PARTS_DBで上書きできる。 <sub>`default_path_respects_env_override`</sub>
 - 旧スキーマv7の部品DBは端子の定義の列が足され、登録した端子の定義は読み出せる。 <sub>`a_terminal_definition_is_stored_and_read_back`</sub>
+- 部品は端子に接続できる本数と線径を保持し、以前の部品DBの部品は空欄になる。 <sub>`a_part_keeps_the_capacity_of_its_terminals`</sub>
 - 読み取れない端子の定義を持つ部品は、登録を断る。 <sub>`an_unreadable_terminal_definition_is_refused`</sub>
 - 旧スキーマv6のDBは開いた時点でv7へ移行され、既存データを保持したまま端子台の種別列が使えるようになり、同梱の端子台サンプルに種別が入り、端子台付属品のサンプルが足される。 <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
 - 部品DBから作る部品表の引き当て表には、登録のある型番ごとにメーカ・品名・価格・通貨・購入先が入り、登録の無い型番は入らない。 <sub>`the_bom_catalog_holds_only_registered_part_numbers`</sub>
@@ -3292,6 +3294,13 @@
 - 並べ直しの計算中に別の図面を開くと、同じidのシートがあっても何も変更せず、置き換わったことを伝える。 <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - 並べ直しの計算中にAIの応答を中断すると、そのあと図面は変更されない。応答とは別に頼んだ並べ直しは影響を受けない。 <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
 
+### connections_api
+
+- GET /api/v1/connections は接続の一覧を返し、接続の鍵を指定して書き込んだ長さを読み出せる。 <sub>`a_length_written_by_key_is_read_back`</sub>
+- GET /api/v1/connections は機器・ケーブル・ネットで一覧を絞り込む。 <sub>`the_list_is_narrowed_by_device_cable_and_net`</sub>
+- エージェントは接続の一覧を読み、鍵を指定して長さと端末処理を記録でき、元に戻す1回で両方が戻る。 <sub>`the_agent_tools_read_and_record_connection_data`</sub>
+- 接続のない2つの端子を指定したエージェントにはエラーを返し、図面は変わらない。 <sub>`the_agent_tool_refuses_terminals_without_a_connection`</sub>
+
 ### derived_api
 
 - Link APIで問い合わせたシートの線番には別のシートから借りる番号が入り、そのシートを編集すると答えも変わります。 <sub>`borrowed_wire_numbers_follow_edits_on_the_other_sheet`</sub>
@@ -4009,6 +4018,7 @@
 - 帳票ではない回路図の出力(svg/pdf/pdf-book)に--formatを付けると拒否する。 <sub>`export_rejects_format_option_on_schematic_exports`</sub>
 - madake statusはヘルスチェックとプロジェクト概要を取得する。 <sub>`status_queries_health_and_project`</sub>
 - --jsonはjq等へ渡せる整形JSONをそのまま出力する。 <sub>`json_flag_emits_raw_json`</sub>
+- madake connectionsは指定した絞り込みだけをAPIへ渡し、接続ごとの長さと端末処理を表示する。 <sub>`connections_forwards_the_filters_and_prints_a_table`</sub>
 - madake netlistは--sheetオプションをAPIへ引き渡す。 <sub>`netlist_forwards_sheet_option`</sub>
 - madake sim --case は計算ケースの名前か id を受けて id を送る。無いケースは、あるケースの名前を添えて断る。 <sub>`sim_resolves_a_case_name_to_its_id`</sub>
 - madake sim は、開路のスイッチ、--set 参照記号.属性=値 の置き換え、--short の短絡ネットを1回の依頼にまとめて送る。 <sub>`sim_forwards_overrides_and_shorts`</sub>
@@ -5241,6 +5251,19 @@
 - すべて削除は、削除する件数を表示して確認する <sub>`chat delete confirmation`</sub>
 - 応答中の会話があるすべて削除は、その件数を残すと知らせる <sub>`chat delete confirmation`</sub>
 
+### connectionDialog
+
+- 接続の編集は、ネット名と線番、接続ごとの両端・電線・端末処理・長さと、選択した接続の入力欄を表示する <sub>`connection dialog`</sub>
+- どの入力欄にも、項目名を結び付ける <sub>`connection dialog`</sub>
+- 0以下や数値でない長さを入力すると、理由を表示し、［適用］を押せない <sub>`connection dialog`</sub>
+- 接続がない配線では、配線の線番と、配線の端を端子に接続する案内を表示し、［適用］を押せない <sub>`connection dialog`</sub>
+- Escキーを押すと、変更を記録せずに閉じる <sub>`connection dialog`</sub>
+- 接続がなくなったデータの削除では、件数と、元の両端と記録した内容を表示してから確認する <sub>`connection dialog`</sub>
+
+### connectionText
+
+- 電線の接続は線色の名前と線径を、ケーブル芯の接続は芯を表示する <sub>`conductor text of a connection`</sub>
+
 ### conversionDialog
 
 - 件数、要確認を先にした一覧、古いファイルを残す名前を表示する <sub>`conversion dialog`</sub>
@@ -5439,6 +5462,7 @@
 
 ### partRating
 
+- 部品の端子に接続できる本数と線径は、値があるときだけ属性に書く <sub>`ratings written from a part`</sub>
 - ヒューズ以外のシンボルには、部品の定格電流を属性 current_a に、接点構成を contact_config に書く <sub>`ratings written from a part`</sub>
 - 部品の端子の定義は、属性 function_template に写す <sub>`ratings written from a part`</sub>
 - ヒューズのシンボルには、部品の定格電流をヒューズの定格 (rating_a) に書き、current_a には書かない <sub>`ratings written from a part`</sub>
@@ -5690,6 +5714,7 @@
 - 「数字だけの線番に限る」を外すと、文字を含む線番も対象にする <sub>`numbersToChange`</sub>
 - 対象を現在のシートや選んだ配線にすると、その配線の線番だけになる <sub>`numbersToChange`</sub>
 - 変更後と同じ状態の線番は数えない <sub>`numbersToChange`</sub>
+- 「接続の編集」は配線を1本だけ選んでいるときに使える <sub>`wireMenuItems`</sub>
 - 確定していない線番には「線番を確定」が使え、「線番の確定を解除」は使えない <sub>`wireMenuItems`</sub>
 - 確定した線番を含む複数選択では解除が使え、番号の打ち替えは使えない <sub>`wireMenuItems`</sub>
 - 番号の無い配線では、状態の操作は使えず、自動採番は使える <sub>`wireMenuItems`</sub>
@@ -6066,6 +6091,18 @@
 - 送れない添付は送信する添付に入れない <sub>`pending chat attachments`</sub>
 - 貼り付けで添付するのは画像だけで、ドラッグはファイルを含むときだけ受ける <sub>`pending chat attachments`</sub>
 
+### connections
+
+- 選んだ配線と同じネットの接続だけを一覧にし、その配線の接続を選択する <sub>`connection editing store`</sub>
+- 何も変更していないときは、コマンドを送らずに閉じる <sub>`connection editing store`</sub>
+- 変更した接続だけを1回の操作で記録し、変更していない端の初期値は記録しない <sub>`connection editing store`</sub>
+- FromとToが鍵と逆の接続は、Fromの端末処理を鍵のbの端に記録する <sub>`connection editing store`</sub>
+- 長さを空にすると記録した長さを削除し、ほかの記録は残す。何も残らなければ記録を削除する <sub>`connection editing store`</sub>
+- 配線に入力した長さだけがある接続の長さを空にすると、長さを削除する指示を送る <sub>`connection editing store`</sub>
+- 0以下の値や数値でない値があるときは、適用できない <sub>`connection editing store`</sub>
+- 長さを消した接続と記録した接続が混ざる適用は、1回の操作で送る <sub>`connection editing store`</sub>
+- 接続がなくなったデータは、一覧で確認してから削除のコマンドを1回送る <sub>`connection editing store`</sub>
+
 ### devices
 
 - タブを開くとツリーを読み込み、デバイスの件数が分かる <sub>`デバイスツリーの読み込み`</sub>
@@ -6091,6 +6128,7 @@
 - シートメタ更新のパッチに無い項目は消える。配線の太さと配線注記の非表示を元に戻すと、キャンバスも既定へ戻る <sub>`document store`</sub>
 - 古いrevisionのパッチは破棄される(二重配信しても安全) <sub>`document store`</sub>
 - mech_links_replaced パッチでFreeCAD対応付けの一覧が置き換わる <sub>`document store`</sub>
+- 接続のデータと端末処理ルールのパッチで、図面の一覧が置き換わり、空なら項目ごと消える <sub>`document store`</sub>
 - device_upserted と device_removed のパッチで機器表が更新される <sub>`document store`</sub>
 - 図枠テンプレートを差し替えるパッチはミラーへ反映され、undoでも即座に元へ戻る <sub>`document store`</sub>
 - text_font_changed のパッチで、プロジェクトの書体の設定が切り替わり、undoで元へ戻る <sub>`document store`</sub>
@@ -6267,6 +6305,13 @@
 - 保存していない入力がなければ、確認せずにCSVを読み込む <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - モジュールを続けて切り替えたとき、前のモジュールの表が遅れて届いても、選んだモジュールの表と入力中の内容を残す <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - 読み込みの途中で閉じた場合、あとから届いた表は残らない <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+
+### printedLengths
+
+- 接続に長さを記録した図面では、画面の配線にも電線リストと同じ長さを書き、図面のデータは変えない <sub>`図面に書く配線の長さ`</sub>
+- 接続に長さの記録がない図面では問い合わせず、配線に入力した長さを書く <sub>`図面に書く配線の長さ`</sub>
+- 配線を編集すると新しい形で描き、書く長さをもう一度問い合わせる <sub>`図面に書く配線の長さ`</sub>
+- 問い合わせに失敗したときと、最後の記録を削除したときは、配線に入力した長さを書く <sub>`図面に書く配線の長さ`</sub>
 
 ### プロジェクトファイル (開く/保存/最近使ったファイル)
 
@@ -7121,6 +7166,7 @@
 - クライアントはローカルのMadakeCAD Link API(既定ポート9310)へ接続する。 <sub>`test_base_url_points_at_the_local_link_api`</sub>
 - 接続確認とプロジェクトのスナップショットはJSONを解釈した辞書で返る。 <sub>`test_health_and_project_are_decoded_from_json`</sub>
 - ネットリストと部品の要求は、シートid・検索語・カテゴリをクエリパラメータで渡す。 <sub>`test_netlist_and_parts_pass_their_filters_as_query_parameters`</sub>
+- 接続の一覧をアプリから読み、一覧の無い以前のアプリではNoneを返して、アドオンは配線単位で動く。 <sub>`test_connections_are_read_and_an_older_app_without_them_gives_none`</sub>
 - コマンドはJSON配列として送られ、コマンドごとにpatchが1つ返る(全ての書き込みがMadakeCADのCommandエンジンを通る)。 <sub>`test_commands_are_posted_as_a_json_array_and_return_one_patch_each`</sub>
 - batch指定で送るとコマンド配列全体を1回の編集として実行させる(?batch=true)ので、パネルの1操作はMadakeCADでundo1回で戻る。 <sub>`test_a_batch_post_asks_madakecad_for_a_single_undo_step`</sub>
 - 読み取り中に切れたストリーム(送信途中の終了・ソケットのリセット・無音)は、ポートと再接続の案内が入った文面で報告され、生のソケットエラーは出さない。 <sub>`test_errors_while_reading_the_event_stream_become_readable_link_errors`</sub>
@@ -7159,6 +7205,8 @@
 - FreeCADがオブジェクトからプロパティを削除できない場合は、IDを空にする。この場合も次の計測の対象から外れる。 <sub>`test_an_object_whose_property_cannot_be_removed_gets_an_empty_id`</sub>
 - IDを外せないオブジェクトが1つあっても、残りのオブジェクトのIDは外れる。外せなかったオブジェクトは名前で報告され、利用者が手作業で外せる。 <sub>`test_an_object_that_refuses_the_change_is_reported_and_the_others_are_still_cleared`</sub>
 - 空のIDはどのオブジェクトにも一致しない。IDが空または無いオブジェクトは変更されない。 <sub>`test_unlinking_without_an_id_touches_nothing`</sub>
+- 接続の鍵を持つ経路は、鍵ごとに長さを出所freecadで書き込む1つのコマンドになる。 <sub>`test_routes_tagged_with_a_connection_key_write_lengths_by_key`</sub>
+- 接続がなくなった経路や、読み取れないタグの経路は、何も書き込まない。 <sub>`test_a_route_of_a_connection_that_no_longer_exists_is_left_out`</sub>
 
 ### プロジェクト概要・ネットリスト表示
 
@@ -7167,6 +7215,15 @@
 - ネットリストの各行には、ネット名・線番・ラベル・「K1:A1, TB1:3」形式のピン一覧・配線本数が並ぶ。 <sub>`test_rows_show_net_name_wire_number_label_pins_and_wire_count`</sub>
 - 参照記号の無いシンボルのピンは「?:<ピン番号>」と表示され、行はそのまま読める。 <sub>`test_pins_without_a_designator_show_a_placeholder`</sub>
 - 端子番号のあるピンは、シンボルのピン番号ではなく端子番号で並べる。 <sub>`test_pins_show_the_terminal_number`</sub>
+
+### link_panel
+
+- 経路の対応付けを解除すると、その経路の接続だけが外れ、開いている別のドキュメントの同じ名前の経路は変わらない。 <sub>`test_unlinking_a_route_leaves_a_route_of_the_same_name_in_another_document_alone`</sub>
+- 新しいスタブは、既に経路がある配線には登録しない。前の経路の対応付けは残る。 <sub>`test_new_stubs_do_not_take_a_wire_that_another_route_is_linked_to`</sub>
+- 対応付けた経路がドキュメントから削除されていれば、新しいスタブがその配線の経路になる。 <sub>`test_a_new_stub_replaces_the_link_of_a_route_that_was_deleted`</sub>
+- MadakeCADから接続の一覧を読めないときは、長さを1つも書き込まず、理由を表示する。 <sub>`test_lengths_are_not_written_when_the_connections_cannot_be_read`</sub>
+- ほかの長さは書き込み、MadakeCADに接続がない経路の名前を表示する。 <sub>`test_routes_without_a_connection_are_named_after_the_write_back`</sub>
+- 接続の一覧がない以前のMadakeCADには、配線の経路の長さを書き込み、接続の経路の名前を表示する。 <sub>`test_an_older_madakecad_still_gets_the_lengths_of_wire_routes`</sub>
 
 ### 経路同期・ネットハイライト・配置
 
@@ -7180,4 +7237,7 @@
 - 配置の同期はset_mech_linkで基点をmm(1µm単位)・回転を度で送り、既存の対応付け情報は保つ。 <sub>`test_placement_command_carries_the_base_in_mm_and_the_rotation_in_degrees`</sub>
 - 配置の同期はドキュメントにある対応付け済みオブジェクトごとに1コマンド送り、保存済みの配置と同じものは飛ばす。 <sub>`test_sync_placements_writes_only_linked_objects_whose_placement_changed`</sub>
 - Z軸まわりの回転は軸の向きの符号つきで度で保存し、別の軸に傾いた部品は盤の回転を持たないので、その角度として保存せず報告する。 <sub>`test_only_a_rotation_about_the_z_axis_is_stored_as_a_panel_rotation`</sub>
+- 対応付け済みの部品どうしの接続ごとに、その接続のFromの部品からToの部品へのスタブが1本でき、接続の鍵を持つ。 <sub>`test_each_connection_between_linked_parts_gets_a_stub_between_its_own_two_parts`</sub>
+- 渡り、対応付けの無い部品を含む接続、同じ部品の端子どうしの接続にはスタブを作らない。 <sub>`test_jumpers_unlinked_parts_and_one_part_connections_get_no_stub`</sub>
+- 接続の鍵か、以前の版が付けた配線のidで経路がある接続には、新しいスタブを作らない。 <sub>`test_a_connection_with_a_route_is_not_given_another`</sub>
 

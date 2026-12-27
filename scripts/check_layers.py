@@ -40,6 +40,7 @@ MODEL_LAYER = {
     "plc_options",
     "shape",
     "strip_content",
+    "connection_content",
     "stroke_font",
     "text_color",
     "wire_number",

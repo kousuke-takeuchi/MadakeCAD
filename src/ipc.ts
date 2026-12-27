@@ -569,6 +569,10 @@ export interface Project {
   no?: string | null;
   /** FreeCAD対応付け (entity UUIDがキー)。省略時は空。 */
   mech_links?: MechLink[];
+  /** 接続ごとの長さと端末処理 (v41)。無ければ空。 */
+  connection_data?: ConnectionDataEntry[];
+  /** 端末処理のルール (v41)。上が先。無ければ空。 */
+  termination_rules?: TerminationRule[];
   /** PLC I/O図面の生成設定 (生成ダイアログで「プロジェクトに保存」したもの。format v14)。 */
   plc_generate?: PlcSheetOptions | null;
   /** シミュレーションの計算ケース (v27)。無ければ空。 */
@@ -714,6 +718,11 @@ export type Command =
       sheet_id: string;
       lengths: { wire_id: string; length_m: number | null; source: LengthSource }[];
     }
+  /** 接続ごとの長さと端末処理を記録する。dataがnullの接続は記録を削除する。 */
+  | { type: "set_connection_data"; entries: ConnectionDataChange[]; skip_missing?: boolean }
+  | { type: "set_connection_lengths"; lengths: { key: ConnectionKey; length_m: number | null; source: LengthSource }[] }
+  | { type: "prune_connection_data" }
+  | { type: "set_termination_rules"; rules: TerminationRule[] }
   /** デバイスの参照記号・部品・番号の確定を変える。指定しない項目は変えない。 */
   | {
       type: "update_device";
@@ -859,9 +868,108 @@ export type PatchOp =
   /** プロジェクト名・番号が変わった (G16)。表題欄側は各シートの`sheet_meta_updated`で届く。 */
   | { op: "project_meta_changed"; name: string; no: string | null }
   | { op: "mech_links_replaced"; mech_links: MechLink[] }
+  | { op: "connection_data_replaced"; entries: ConnectionDataEntry[] }
+  | { op: "termination_rules_replaced"; rules: TerminationRule[] }
   | { op: "device_upserted"; device: Device }
   | { op: "device_removed"; id: string }
   | { op: "electrical_settings_changed"; settings: ElectricalSettings };
+
+/** 接続の端の端子。 */
+export interface EndRef {
+  entity: string;
+  pin: string;
+  side?: number;
+  contact?: string;
+}
+
+export interface ConnectionKey {
+  a: EndRef;
+  b: EndRef;
+}
+
+export type EndKind = "none" | "ferrule" | "twin_ferrule" | "ring" | "fork" | "pin" | "other";
+
+export interface EndTreatment {
+  kind: EndKind;
+  part_no?: string;
+  strip_mm?: number;
+}
+
+export interface ConnectionData {
+  length_m?: number;
+  length_source?: LengthSource;
+  a_end?: EndTreatment;
+  b_end?: EndTreatment;
+  note?: string;
+}
+
+export interface ConnectionDataEntry {
+  key: ConnectionKey;
+  data: ConnectionData;
+}
+
+export interface ConnectionDataChange {
+  key: ConnectionKey;
+  data: ConnectionData | null;
+}
+
+export interface TerminationRule {
+  sq_min?: number;
+  sq_max?: number;
+  terminal_kind?: string;
+  treatment: EndTreatment;
+}
+
+export interface ProposedEnd {
+  treatment: EndTreatment;
+  source: "stored" | "rule";
+}
+
+/** 接続1件 (Rustの`ConnectionInfo`)。 */
+export interface ConnectionInfo {
+  key: ConnectionKey;
+  from: string;
+  to: string;
+  from_reference: string;
+  to_reference: string;
+  /** 鍵の`a`がTo側。 */
+  swapped: boolean;
+  net: number;
+  net_name: string;
+  numbers: string[];
+  conductor: "wire" | "core" | "jumper" | "direct" | "internal";
+  colors: string[];
+  sqs: number[];
+  cores: string[];
+  length_m: number | null;
+  length_source: "manual" | "freecad" | "cable" | null;
+  from_end: ProposedEnd | null;
+  to_end: ProposedEnd | null;
+  data: ConnectionData;
+  wires: [string, string][];
+  sheet_id: string | null;
+}
+
+export interface OrphanInfo {
+  key: ConnectionKey;
+  from: string;
+  to: string;
+  data: ConnectionData;
+}
+
+export interface ConnectionListing {
+  connections: ConnectionInfo[];
+  orphans: OrphanInfo[];
+  /** 図面に書く長さが、配線の`length_m`と違う配線。 */
+  printed_lengths: PrintedLength[];
+}
+
+/** 配線1本の、図面に書く長さ。nullなら書かない (同じ接続のほかの配線に書く)。 */
+export interface PrintedLength {
+  sheet_id: string;
+  wire_id: string;
+  length_m: number | null;
+}
 
 /** 電気の設定 (プロジェクトごと)。 */
 export interface ElectricalSettings {
@@ -1041,6 +1149,9 @@ export interface Part {
    * disconnect、付属品なら end_bracket / partition / end_plate。それ以外の部品は空。
    */
   terminal_kind?: string;
+  /** 端子1つに接続できる電線の本数と最大の線径 (部品DB v10)。配置時にattrsへ写る。 */
+  terminal_max_wires?: number | null;
+  terminal_max_sq?: number | null;
 }
 
 /** KiCadインポートの結果要約。 */
@@ -1812,6 +1923,7 @@ interface Ipc extends RecoveryIpc {
   /** ユーザーマクロの置き場をOSのファイラで開く (無ければ作る)。戻り値=そのパス。 */
   openMacrosFolder(): Promise<string>;
   getNetlist(sheetId: string): Promise<Net[]>;
+  getConnections(): Promise<ConnectionListing>;
   /** シートに描く線番のまとまり。 */
   getWireNumberLabels(sheetId: string): Promise<WireNumberGroup[]>;
   getWireNumberInfo(wireId: string, text: string): Promise<WireNumberInfo | null>;
@@ -1959,6 +2071,7 @@ const tauriIpc: Ipc = {
     invoke<Patch>("apply_macro_inline", { macro, variant, valueSet, sheetId, at, rotation }),
   openMacrosFolder: () => invoke<string>("open_macros_folder"),
   getNetlist: (sheetId: string) => invoke<Net[]>("get_netlist", { sheetId }),
+  getConnections: () => invoke<ConnectionListing>("get_connections"),
   getWireNumberLabels: (sheetId: string) => invoke<WireNumberGroup[]>("get_wire_number_labels", { sheetId }),
   getWireNumberInfo: (wireId: string, text: string) =>
     invoke<WireNumberInfo | null>("get_wire_number_info", { wireId, text }),
@@ -2179,6 +2292,7 @@ const httpIpc: Ipc = {
     }),
   openMacrosFolder: () => Promise.reject(new Error("browser mode: not supported")),
   getNetlist: (sheetId) => http<Net[]>(`/netlist?sheet_id=${sheetId}`),
+  getConnections: () => http<ConnectionListing>("/connections"),
   getWireNumberLabels: (sheetId) => http<WireNumberGroup[]>(`/wire-numbers?sheet_id=${sheetId}`),
   getWireNumberInfo: (wireId, text) =>
     http<WireNumberInfo | null>(`/wire-numbers/info?wire_id=${wireId}&text=${encodeURIComponent(text)}`),

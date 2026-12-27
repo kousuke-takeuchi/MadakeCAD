@@ -102,6 +102,7 @@ pub(crate) fn simulate_with_defs(
     opts: &SimOptions,
     defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
 ) -> Result<SimOpResult, SimError> {
+    let project = &*crate::connection_data::with_connection_lengths(project);
     if let Some(sheet) = view.and_then(|id| project.sheet(id)).filter(|s| !solved_together(s)) {
         let sheet = calculated(project, sheet);
         return solve_alone(exe, &sheet, &defs_for(&sheet), opts).map_err(|e| name_sheets(e, |_| Some(sheet.name.as_str())));

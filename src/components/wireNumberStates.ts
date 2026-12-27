@@ -43,7 +43,7 @@ export function numbersToChange(project: Project, change: StateChange): string[]
 }
 
 export interface WireMenuItem {
-  kind: "edit" | "fix" | "unfix" | "auto";
+  kind: "edit" | "fix" | "unfix" | "auto" | "connections";
   disabled: boolean;
   /** 状態を変える線番のid (fix・unfix)。 */
   ids: string[];
@@ -59,5 +59,6 @@ export function wireMenuItems(project: Project, wires: readonly Wire[]): WireMen
     { kind: "fix", disabled: !fix.length, ids: fix },
     { kind: "unfix", disabled: !unfix.length, ids: unfix },
     { kind: "auto", disabled: false, ids: [] },
+    { kind: "connections", disabled: wires.length !== 1, ids: [] },
   ];
 }

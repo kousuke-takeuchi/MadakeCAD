@@ -7,6 +7,7 @@ property; MadakeCAD keeps ``Project.mech_links``. Every write is a Command sent 
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -176,6 +177,18 @@ def untag_objects(objects, entity_id: str, property_name: str = "madake_id") -> 
     return changed, failed
 
 
+def linked_routes(objects, object_name: str, fcstd_path: str, property_name: str) -> list:
+    """The route objects a wire's link points to, among the objects of every open document.
+
+    Objects of different documents may share a name, so the document's file has to match
+    too. A link made before the document was first saved has no path; it is followed only
+    when a single tagged object has that name.
+    """
+    named = [o for o in objects if getattr(o, "Name", None) == object_name and getattr(o, property_name, "")]
+    exact = [o for o in named if (o.Document.FileName or "") == (fcstd_path or "")]
+    return exact or (named if not fcstd_path and len(named) == 1 else [])
+
+
 def length_m_from_mm(length_mm: float) -> float:
     """FreeCAD shape lengths are millimetres; MadakeCAD stores metres rounded to 1 mm."""
     return round(float(length_mm) / 1000.0, 3)
@@ -200,6 +213,31 @@ def measurements_from_objects(objects: list, snapshot: dict) -> list:
             continue
         out.append((sheet_id, madake_id, length_m_from_mm(length_mm), object_name))
     return out
+
+
+def key_tag(key: dict) -> str:
+    """The connection key as the text stored on a route object (same key, same text)."""
+    return json.dumps(key, sort_keys=True, separators=(",", ":"))
+
+
+def connection_measurements(objects: list, connections: list) -> list:
+    """Match route objects tagged with a connection key to connections that still exist.
+
+    ``objects`` are ``(object_name, key_text, length_mm)`` triples; the result is
+    ``[(key, length_m, object_name)]``.
+    """
+    keys = {key_tag(c.get("key")): c.get("key") for c in connections}
+    return [
+        (keys[tag], length_m_from_mm(length_mm), name)
+        for name, tag, length_mm in objects
+        if tag in keys and length_mm is not None
+    ]
+
+
+def connection_length_commands(measurements: list) -> list:
+    """One ``set_connection_lengths`` command (source ``freecad``) for ``connection_measurements``."""
+    lengths = [{"key": key, "length_m": length_m, "source": "freecad"} for key, length_m, _name in measurements]
+    return [{"type": "set_connection_lengths", "lengths": lengths}] if lengths else []
 
 
 def wire_length_commands(measurements: list) -> list:

@@ -317,6 +317,16 @@ pub fn endpoint(port: u16, path: &str) -> String {
     format!("{}{}", base_url(port), path)
 }
 
+/// `/connections` のURL。指定した絞り込みだけをクエリに付ける。
+pub fn connections_url(port: u16, filter: &[(&str, &str)]) -> String {
+    let query: Vec<String> = filter.iter().map(|(k, v)| format!("{k}={}", urlencoding_encode(v))).collect();
+    let url = endpoint(port, "/connections");
+    match query.is_empty() {
+        true => url,
+        false => format!("{url}?{}", query.join("&")),
+    }
+}
+
 /// `/netlist` のURL。シート指定時は `?sheet_id=<uuid>` を付ける
 /// (Link API側のクエリ名は `sheet_id`)。
 pub fn netlist_url(port: u16, sheet_id: Option<&str>) -> String {
@@ -369,6 +379,8 @@ pub trait LinkApi {
     fn health(&self) -> Result<Value, CliError>;
     /// `GET /api/v1/project`
     fn project(&self) -> Result<Value, CliError>;
+    /// `GET /api/v1/connections[?device=..&strip=..&cable=..&net=..]`
+    fn connections(&self, filter: &[(&str, &str)]) -> Result<Value, CliError>;
     /// `GET /api/v1/netlist[?sheet_id=..]`
     fn netlist(&self, sheet_id: Option<&str>) -> Result<Value, CliError>;
     /// `GET /api/v1/verify/report[?sheet_id=..]`
@@ -481,6 +493,10 @@ impl LinkApi for HttpClient {
 
     fn project(&self) -> Result<Value, CliError> {
         self.get(endpoint(self.port, "/project"))
+    }
+
+    fn connections(&self, filter: &[(&str, &str)]) -> Result<Value, CliError> {
+        self.get(connections_url(self.port, filter))
     }
 
     fn netlist(&self, sheet_id: Option<&str>) -> Result<Value, CliError> {

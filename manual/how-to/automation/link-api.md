@@ -121,6 +121,7 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 | メソッド | パス | 内容 |
 |---|---|---|
 | GET | `/netlist` | ネットの一覧を取得します。 |
+| GET | `/connections` | 接続の一覧と、接続がないデータを取得します。`device`、`strip`、`cable`、`net` で絞り込めます。長さと端末処理は、`/commands` の `set_connection_data`、`set_connection_lengths`、`prune_connection_data`、`set_termination_rules` で変更します。 |
 | GET | `/verify` | 図面を検証します。`sheet_id` を省略すると全体が対象です。 |
 | GET | `/tidy-metrics` | 交差と重なりの件数を取得します。 |
 | GET | `/search` | `q` の語をプロジェクト内で検索します。 |

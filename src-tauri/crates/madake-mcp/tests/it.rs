@@ -4,6 +4,7 @@
 //! are shared by the whole process.
 
 mod arrange_api;
+mod connections_api;
 mod derived_api;
 mod derived_cost;
 mod draft_api;

@@ -32,6 +32,9 @@ export function partAttrs(part: Part, target: RatingTarget): Record<string, stri
   if (part.contact_config) attrs[CONTACT_CONFIG_ATTR] = part.contact_config;
   // 端子の定義は端子番号に使う
   if (part.functions) attrs[FUNCTION_TEMPLATE_ATTR] = part.functions;
+  // 端子に接続できる本数と線径 (Rust側 connection_data の検証が読む)
+  if (part.terminal_max_wires != null) attrs.terminal_max_wires = String(part.terminal_max_wires);
+  if (part.terminal_max_sq != null) attrs.terminal_max_sq = String(part.terminal_max_sq);
   return attrs;
 }
 

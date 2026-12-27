@@ -21,6 +21,8 @@ import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import SheetPaperDialog from "./SheetPaperDialog.vue";
 import PartModelDialog from "./PartModelDialog.vue";
 import WireNumberDialog from "./WireNumberDialog.vue";
+import ConnectionDialog from "./ConnectionDialog.vue";
+import ConnectionOrphanDialog from "./ConnectionOrphanDialog.vue";
 import RenumberDialog from "./RenumberDialog.vue";
 import WireNumberStateDialog from "./WireNumberStateDialog.vue";
 import WireNumberFormatDialog from "./WireNumberFormatDialog.vue";
@@ -207,6 +209,8 @@ onBeforeUnmount(() => {
     <SheetPaperDialog />
     <PartModelDialog />
     <WireNumberDialog />
+    <ConnectionDialog />
+    <ConnectionOrphanDialog />
     <RenumberDialog />
     <WireNumberStateDialog />
     <WireNumberFormatDialog />

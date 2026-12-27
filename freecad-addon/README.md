@@ -39,9 +39,11 @@ Registration with the FreeCAD Addon Manager is planned for the open-source relea
    **Measure routes → write back lengths** measures every linked route and writes the lengths to
    MadakeCAD (source `freecad`, **one undo step** — the whole write-back is posted as one batch)
    after a confirmation.
-7. **Create route stubs** (Wires tab, M5-3) draws a straight line between the two linked parts of
-   every wire (tagged with the wire's `madake_id`, and registered as that wire's link) as a starting
-   point for the real route. Parts that still sit at the same position cannot be joined by a line, so
+7. **Create route stubs** (Wires tab, M5-3) draws a straight line for every connection (one
+   conductor between two terminals) between two linked parts, as a starting point for the real route.
+   The route carries the connection key (`madake_connection`), and **Measure routes** writes its length
+   to that connection (`set_connection_lengths`). With a MadakeCAD older than the connection list, the
+   stubs are made per wire and tagged with `madake_id` as before; routes made that way keep working. Parts that still sit at the same position cannot be joined by a line, so
    those wires are named in the status line instead. Selecting a net in the **Netlist** tab highlights
    its parts and routes in the 3D view; **Sync placements** (Parts tab) writes each linked object's
    placement to MadakeCAD for the panel layout (one undo step; only rotations about Z are stored,

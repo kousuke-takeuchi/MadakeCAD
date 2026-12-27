@@ -343,6 +343,18 @@ export const useDocumentStore = defineStore("document", {
               this.project.no = op.no;
             }
             break;
+          case "connection_data_replaced":
+            if (this.project) {
+              if (op.entries.length) this.project.connection_data = op.entries;
+              else delete this.project.connection_data;
+            }
+            break;
+          case "termination_rules_replaced":
+            if (this.project) {
+              if (op.rules.length) this.project.termination_rules = op.rules;
+              else delete this.project.termination_rules;
+            }
+            break;
           case "mech_links_replaced":
             if (this.project) this.project.mech_links = op.mech_links;
             break;

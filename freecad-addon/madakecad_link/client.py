@@ -142,6 +142,20 @@ class LinkClient:
             path += "?" + urllib.parse.urlencode({"sheet_id": sheet_id})
         return self._request("GET", path)
 
+    def connections(self) -> list | None:
+        """``GET /api/v1/connections`` — the connections of the whole project.
+
+        ``None`` when the running MadakeCAD is too old to have them; the caller then
+        works by wire as before.
+        """
+        try:
+            listing = self._request("GET", "/connections")
+        except LinkError as e:
+            if "Link API 404 " in str(e):
+                return None
+            raise
+        return listing.get("connections") or []
+
     def parts(self, query: str = "", category: str | None = None) -> list:
         """``GET /api/v1/parts[?query=&category=]`` — parts database search."""
         params = {}

@@ -487,6 +487,23 @@ pub enum Command {
         sheet_id: SheetId,
         lengths: Vec<WireLength>,
     },
+    /// 接続ごとの長さと端末処理を記録する・消す ([`crate::connection_data`])。接続の無い端子の組は断る
+    /// (`skip_missing`ならその件だけ飛ばす)。配線1本まるごとの接続の長さは、配線にも書く。
+    SetConnectionData {
+        entries: Vec<crate::connection_data::ConnectionDataChange>,
+        #[serde(default)]
+        skip_missing: bool,
+    },
+    /// 接続の長さだけを書き込む (FreeCADの経路計測の書き戻し)。端末処理は残す。
+    SetConnectionLengths {
+        lengths: Vec<crate::connection_data::ConnectionLength>,
+    },
+    /// 接続がないデータを削除する。
+    PruneConnectionData {},
+    /// 端末処理のルールを置き換える。
+    SetTerminationRules {
+        rules: Vec<crate::connection_data::TerminationRule>,
+    },
 }
 
 /// 端子台1台の種類と、端子番号・端子番号を指す指定の値 (`restore_terminal_attrs` コマンドの要素)。
@@ -637,6 +654,10 @@ pub enum PatchOp {
     WireNumberingChanged { rule: crate::numbering_rule::NumberingRule },
     /// FreeCAD対応付けの一覧が置き換わった (1件の登録・解除でも全体を送る)。
     MechLinksReplaced { mech_links: Vec<MechLink> },
+    /// 接続のデータが置き換わった。
+    ConnectionDataReplaced { entries: Vec<crate::connection_data::ConnectionDataEntry> },
+    /// 端末処理のルールが置き換わった。
+    TerminationRulesReplaced { rules: Vec<crate::connection_data::TerminationRule> },
     /// 電気の設定が変わった。
     ElectricalSettingsChanged { settings: crate::electrical::ElectricalSettings },
     /// 機器が足された・変わった。
@@ -731,6 +752,7 @@ impl Engine {
     pub fn new(mut project: Project) -> Self {
         crate::number_table::adopt(&mut project, false);
         crate::device_table::normalize(&mut project);
+        crate::connection_data::normalize(&mut project);
         Self {
             project: project.into(),
             revision: 0,
@@ -774,6 +796,7 @@ impl Engine {
         crate::number_table::adopt(&mut project, false);
         self.nets = Default::default();
         crate::device_table::normalize(&mut project);
+        crate::connection_data::normalize(&mut project);
         self.project = project.into();
         self.undo_stack.clear();
         self.redo_stack.clear();
@@ -1318,7 +1341,13 @@ impl Engine {
         } else if matches!(cmd, Command::RestoreWireNumbers { .. } | Command::SetWireNumberState { .. }) {
             self.nets.forget_numbers();
         }
-        let (mut ops, inverse) = self.apply_command(cmd)?;
+        // 配線の長さを直接変える編集は、接続に記録した長さも変える (戻す・やり直すは記録した値を書き戻す)
+        let lengths = match self.restoring {
+            true => Default::default(),
+            false => crate::connection_data::Plan::before(&self.project, cmd),
+        };
+        let (mut ops, mut inverse) = self.apply_command(cmd)?;
+        lengths.after(&mut self.project, &mut ops, &mut inverse);
         // シートの番号が変わる編集では、PLC I/O図面の続き参照 (/シート番号) も書き直す。
         // 番号は並びから決まり、逆コマンドの適用でもここを通るので、書き直しは履歴に残さない
         // (残すと、取り除いたシートの文字を戻そうとしてundoが失敗する)
@@ -1478,7 +1507,7 @@ impl Engine {
                     .position(|s| s.id == *sheet_id)
                     .ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let source = &self.project.sheets[position];
-                let (mut sheet, _) = crate::variants::duplicate_sheet(source, "");
+                let (mut sheet, id_map) = crate::variants::duplicate_sheet(source, "");
                 sheet.variant_of = None;
                 sheet.name = match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
                     Some(name) => crate::sheet_names::checked(&self.project, None, name)?,
@@ -1488,8 +1517,23 @@ impl Engine {
                 crate::macros::rename_inserted(&self.project, Some(*sheet_id), &mut entities);
                 let index = position + 1;
                 self.project.sheets.insert(index, sheet.clone());
-                let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
-                Ok((vec![PatchOp::SheetAdded { index, sheet }], inverse))
+                let ids = id_map;
+                let mut inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
+                let mut ops = vec![PatchOp::SheetAdded { index, sheet }];
+                let (data_ops, data_inverse) = crate::connection_data::duplicate(&mut self.project, &ids);
+                ops.extend(data_ops);
+                inverse.splice(0..0, data_inverse);
+                Ok((ops, inverse))
+            }
+            Command::SetConnectionData { entries, skip_missing } => {
+                crate::connection_data::set(&mut self.project, entries, *skip_missing, self.restoring)
+            }
+            Command::SetConnectionLengths { lengths } => {
+                crate::connection_data::set_lengths(&mut self.project, lengths, self.restoring)
+            }
+            Command::PruneConnectionData {} => Ok(crate::connection_data::prune(&mut self.project)),
+            Command::SetTerminationRules { rules } => {
+                crate::connection_data::set_rules(&mut self.project, rules, self.restoring)
             }
             Command::SetTitleBlock {
                 sheet_id,
@@ -2676,7 +2720,8 @@ impl Engine {
         }
         let old_def = crate::symbol::resolve_symbol(&inst.symbol_id)
             .ok_or_else(|| CoreError::SymbolNotFound(inst.symbol_id.clone()))?;
-        crate::symbol::resolve_symbol(&new_id).ok_or_else(|| CoreError::SymbolNotFound(new_id.clone()))?;
+        let new_def =
+            crate::symbol::resolve_symbol(&new_id).ok_or_else(|| CoreError::SymbolNotFound(new_id.clone()))?;
 
         let (poles, old_levels) = crate::terminal_chart::poles_and_levels_of(&inst.symbol_id);
         let old_display = crate::terminal_chart::terminal_numbers_of_instance(&old_def, &inst.attrs);
@@ -2849,9 +2894,19 @@ impl Engine {
         }
         follow_terminal_labels(&mut inst.attrs, &rename);
 
-        let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
+        let mut ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
         let left = TerminalBlockState::of(inst);
-        let inverse = vec![Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old }];
+        let mut inverse = vec![Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old }];
+        // 残る段の端子を指す接続のデータも、新しいピン番号 (段記号の有無) に付け替える
+        let old_pins = crate::terminal_chart::terminal_numbers_of(&old_def);
+        let new_pins = crate::terminal_chart::terminal_numbers_of(&new_def);
+        let pins = (0..poles)
+            .flat_map(|p| (0..kept).map(move |j| (p * old_levels + j, p * levels + j)))
+            .map(|(from, to)| (old_pins[from].clone(), new_pins[to].clone()))
+            .collect();
+        let (more, back) = crate::connection_data::rename_pins(&mut self.project, entity_id, &pins);
+        ops.extend(more);
+        inverse.splice(0..0, back);
         Ok((ops, inverse))
     }
 

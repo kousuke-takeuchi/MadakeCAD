@@ -45,6 +45,7 @@ import {
 } from "./propertyCommands";
 import { createSymbolApply } from "./symbolApply";
 import ElectricalSection from "./ElectricalSection.vue";
+import ConnectionSection from "./ConnectionSection.vue";
 import {
   MAX_ANNOTATION_TEXT_MM,
   MIN_ANNOTATION_TEXT_MM,
@@ -1042,6 +1043,12 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         {{ t("annotationText.range", { min: MIN_ANNOTATION_TEXT_MM, max: MAX_ANNOTATION_TEXT_MM }) }}
       </div>
     </template>
+
+    <ConnectionSection
+      v-if="store.activeSheet && selected?.kind === 'wire'"
+      :sheet-id="store.activeSheet.id"
+      :wire-id="selected.id"
+    />
 
     <ElectricalSection
       v-if="store.activeSheet && electricalIds.length"

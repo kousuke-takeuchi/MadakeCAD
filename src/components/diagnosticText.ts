@@ -4,6 +4,9 @@
 /** バックエンドが出しうる指摘コード (madake-core)。増えたらここと全ロケールに足す。 */
 export const DIAGNOSTIC_CODES = [
   "conn.attribute_conflict",
+  "conn.data_orphaned",
+  "conn.terminal_many_wires",
+  "conn.terminal_overfilled",
   "device.function_unassigned",
   "device.generated_terminals",
   "device.invalid_function_template",

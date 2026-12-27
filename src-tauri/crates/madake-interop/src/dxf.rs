@@ -994,7 +994,8 @@ pub fn project_sheet_to_dxf(
     sheet_id: SheetId,
     symbols: &[SymbolDef],
 ) -> Option<(String, ExportReport)> {
-    let sheet = &*madake_base::number_table::printed_sheet(project, project.sheet(sheet_id)?);
+    let sheet = madake_base::number_table::printed_sheet(project, project.sheet(sheet_id)?);
+    let sheet = &*madake_base::connection_data::printed_lengths(project, sheet);
     let frame = madake_base::frame_template::for_sheet(project, sheet);
     Some(write_dxf(
         sheet,

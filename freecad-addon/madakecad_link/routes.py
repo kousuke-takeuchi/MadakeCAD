@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .linking import links_by_entity, now_iso
+from .linking import key_tag, links_by_entity, now_iso
 
 
 @dataclass
@@ -70,6 +70,67 @@ def route_stubs(snapshot: dict, nets: list, placements: dict, existing_route_ids
                 )
             )
     return stubs
+
+
+@dataclass
+class ConnectionStub:
+    key_tag: str
+    label: str
+    from_object: str
+    to_object: str
+    start: tuple
+    end: tuple
+
+    @property
+    def name(self) -> str:
+        """FreeCAD object name for the stub: ``Route_<wire number or net>``."""
+        safe = "".join(c if c.isalnum() else "_" for c in (self.label or "wire"))
+        return f"Route_{safe}"
+
+
+def connection_route_stubs(snapshot: dict, connections: list, placements: dict, existing: set | None = None) -> list:
+    """One stub per connection (wire or cable core) between two linked, placed parts.
+
+    ``existing`` holds what route objects in the document are tagged with already:
+    connection key texts, and wire ids from older versions of the add-on.
+    """
+    links = links_by_entity(snapshot)
+    tagged = existing or set()
+
+    def placed(end: dict):
+        name = (links.get(end.get("entity")) or {}).get("object_name")
+        return name if name in placements else None
+
+    stubs = []
+    for c in connections:
+        key = c.get("key") or {}
+        if c.get("conductor") not in ("wire", "core"):
+            continue
+        ends = (key.get("a") or {}, key.get("b") or {})
+        # the From end of the list, which may be the key's b
+        if c.get("swapped"):
+            ends = (ends[1], ends[0])
+        first, second = placed(ends[0]), placed(ends[1])
+        if not first or not second or first == second:
+            continue
+        if key_tag(key) in tagged or any(wire in tagged for _sheet, wire in c.get("wires") or []):
+            continue
+        label = (c.get("numbers") or [""])[0] or c.get("net_name", "")
+        stubs.append(ConnectionStub(key_tag(key), label, first, second, tuple(placements[first]), tuple(placements[second])))
+    return stubs
+
+
+def wires_with_route(snapshot: dict, fcstd_path: str, object_names: set) -> set:
+    """Entity ids whose linked object still exists, as far as the open document can tell.
+
+    A link into this document whose object was deleted does not count, so a new stub
+    may take its place; a link into another document always counts.
+    """
+    return {
+        entity_id
+        for entity_id, link in links_by_entity(snapshot).items()
+        if link.get("object_name") and ((link.get("fcstd_path") or "") != fcstd_path or link["object_name"] in object_names)
+    }
 
 
 #: Two ends closer than this (mm) cannot be drawn as a line (FreeCAD makes a null shape).

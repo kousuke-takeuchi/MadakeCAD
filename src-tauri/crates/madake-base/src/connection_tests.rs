@@ -297,6 +297,19 @@ fn a_cable_core_from_pin_to_pin_is_a_connection() {
     assert!(cores.iter().all(|c| c.data.cores.len() == 1 && c.data.harnesses == ["W58"] && c.data.wires.is_empty()));
 }
 
+/// A length recorded for a cable core is not added to its breakout wires, because the cable already has the length.
+/// ケーブルの芯に記録した長さは、長さをケーブルが持つので、分岐の配線には加えない。
+#[test]
+fn a_length_recorded_for_a_core_is_not_given_to_its_breakout_wires() {
+    use crate::connection_data::{listing, with_connection_lengths, ConnectionData, ConnectionDataEntry};
+    let mut p = project_with(lte_sheet().sheet);
+    let key = listing(&p).connections[0].key.clone();
+    let data = ConnectionData { length_m: Some(0.5), ..Default::default() };
+    p.connection_data.push(ConnectionDataEntry { key, data });
+    assert_eq!(listing(&p).connections[0].length_m, Some(0.5));
+    assert!(matches!(with_connection_lengths(&p), std::borrow::Cow::Borrowed(_)));
+}
+
 /// A core with breakout wires at its ends is one connection from terminal to terminal that holds those wires.
 /// 端が配線に分かれた芯は、端子から端子への接続1件になり、分岐の配線もその接続に含まれる。
 #[test]

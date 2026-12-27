@@ -12,6 +12,7 @@ import { useDocumentStore } from "../stores/document";
 import { useChatStore, type ChatToolCall } from "../stores/chat";
 import { useUiStore } from "../stores/ui";
 import { useVariantsStore } from "../stores/variants";
+import { usePrintedLengthsStore } from "../stores/printedLengths";
 import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import ChatPanel from "./chat/ChatPanel.vue";
 import SearchBar from "./SearchBar.vue";
@@ -19,6 +20,7 @@ import SurferPopup from "./SurferPopup.vue";
 import WireContextMenu from "./WireContextMenu.vue";
 import { wireMenuItems, type WireMenuItem } from "./wireNumberStates";
 import { useWireNumbersStore } from "../stores/wireNumbers";
+import { useConnectionsStore } from "../stores/connections";
 import SimContextMenu from "./SimContextMenu.vue";
 import { simMenuItems, type SimMenuItem } from "../canvas/simMenu";
 import { useSurferStore } from "../stores/surfer";
@@ -28,6 +30,7 @@ import { useI18n } from "vue-i18n";
 
 const store = useDocumentStore();
 const wireNumbers = useWireNumberLabelsStore();
+const printedLengths = usePrintedLengthsStore();
 const chat = useChatStore();
 const ui = useUiStore();
 const surfer = useSurferStore();
@@ -93,7 +96,8 @@ async function onWireMenuPick(item: WireMenuItem) {
   wireMenu.value = null;
   const sheet = store.activeSheet;
   if (!sheet) return;
-  if (item.kind === "edit") numbering.focusRequest++;
+  if (item.kind === "connections") void useConnectionsStore().open(sheet.id, selectedWires()[0].id);
+  else if (item.kind === "edit") numbering.focusRequest++;
   else if (item.kind === "auto") numbering.openFor(sheet, selectedWires().map((w) => w.id));
   else {
     const state = item.kind === "fix" ? "issued" : "manual";
@@ -141,7 +145,7 @@ function draw() {
   const now = Date.now();
   const regions = overlay.activeRegions(now);
   const annotations = store.sheetAnnotations;
-  renderSheet(ctx, sheet, store.symbols, controller.vp, {
+  renderSheet(ctx, printedLengths.sheet ?? sheet, store.symbols, controller.vp, {
     wireNumberGroups: wireNumbers.groups,
     wireNumberEveryWire: store.project?.wire_numbering?.show === "every_wire",
     selection: store.selection,
@@ -406,7 +410,7 @@ watch(() => [sim.overlay, sim.showOnDrawing], () => scheduleDraw());
 
 // シートの切り替え (表示位置の復元・描きかけの破棄) はコントローラが受ける。ここは描き直すだけ
 watch(() => store.activeSheetId, () => scheduleDraw());
-watch(() => wireNumbers.groups, () => scheduleDraw());
+watch([() => wireNumbers.groups, () => printedLengths.lengths], () => scheduleDraw());
 </script>
 
 <template>
