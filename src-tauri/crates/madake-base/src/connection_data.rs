@@ -190,6 +190,17 @@ fn connection_of(table: &ConnectionTable, key: &ConnectionKey) -> Option<usize> 
     })
 }
 
+/// 書き込む鍵を、その接続に当たっている記録の鍵にそろえる。同じ端子を2つのシンボルが描いていると、1つの接続を
+/// 違う鍵で指せるので、そろえないと新しい記録が前の記録に隠れる。向きが逆なら2つ目の値がtrue。
+fn recorded_key(project: &Project, table: &ConnectionTable, connection: usize, key: &ConnectionKey) -> Option<(ConnectionKey, bool)> {
+    let (entry, swapped) = assign(project, table).swap_remove(connection)?;
+    if entry.key == *key {
+        return None;
+    }
+    let from = &table.ends[table.connections[connection].ends[0]].refs;
+    Some((entry.key.clone(), from.contains(&key.a) == swapped))
+}
+
 /// 長さや端末処理を持てる導体 (渡り・重ねた端子・コネクタのかみ合わせには電線が無い)。
 fn takes_data(conductor: Conductor) -> bool {
     matches!(conductor, Conductor::Wire | Conductor::Core)
@@ -248,8 +259,8 @@ fn write(
     let mut table = None;
     let mut plan: Vec<(ConnectionKey, Option<ConnectionData>, Option<usize>, bool)> = Vec::new();
     for change in changes {
-        let (key, data) = normalized(&change.key, change.data.clone());
-        let data = data.filter(|d| !d.is_empty());
+        let (mut key, data) = normalized(&change.key, change.data.clone());
+        let mut data = data.filter(|d| !d.is_empty());
         let mut connection = None;
         if let Some(data) = data.as_ref().filter(|_| !restoring) {
             check_data(data)?;
@@ -260,6 +271,19 @@ fn write(
                     continue;
                 }
                 return Err(invalid("この2つの端子は接続されていません"));
+            }
+        }
+        // 記録がない鍵の削除は、同じ接続に当たっている記録を削除する
+        if !restoring && data.is_none() && !project.connection_data.is_empty() && position(project, &key).is_err() {
+            let table = table.get_or_insert_with(|| connection_table(project));
+            connection = connection_of(table, &key);
+        }
+        if let Some((other, flipped)) =
+            connection.zip(table.as_ref()).and_then(|(i, table)| recorded_key(project, table, i, &key))
+        {
+            key = other;
+            if let Some(d) = data.as_mut().filter(|_| flipped) {
+                std::mem::swap(&mut d.a_end, &mut d.b_end);
             }
         }
         // 記録した長さを削除する接続は、配線に持たせた長さも削除する
@@ -277,7 +301,12 @@ fn write(
         // 配線1本まるごとの接続は、記録した長さを配線にも持たせる
         if let Some((sheet, wire)) = connection.zip(table.as_ref()).and_then(|(i, t)| t.connections[i].data.whole_wire) {
             let length = data.as_ref().and_then(|d| Some((d.length_m?, d.length_source)));
-            if length.is_some() || clear {
+            // 記録と違う長さが配線にあれば、記録とは別に入力した値なので消さない
+            let same = || {
+                let recorded = position(project, &key).ok().and_then(|i| project.connection_data[i].data.length_m);
+                matches!(project.sheet(sheet).and_then(|s| s.entities.get(&wire)), Some(Entity::Wire(w)) if w.length_m == recorded)
+            };
+            if length.is_some() || (clear && (emptied.contains(&key) || same())) {
                 wires.entry(sheet).or_default().push(crate::command::WireLength {
                     wire_id: wire,
                     length_m: length.map(|l| l.0),
@@ -320,10 +349,16 @@ fn write_wires(project: &mut Project, sheet_id: SheetId, lengths: &[crate::comma
 
 /// [`Command::SetConnectionLengths`]。長さと出所だけを変え、端末処理とメモは残す。
 pub(crate) fn set_lengths(project: &mut Project, lengths: &[ConnectionLength], restoring: bool) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+    let mut table = None;
     let changes: Vec<ConnectionDataChange> = lengths
         .iter()
         .map(|l| {
-            let (key, _) = normalized(&l.key, None);
+            let (mut key, _) = normalized(&l.key, None);
+            if !restoring && !project.connection_data.is_empty() {
+                let table = table.get_or_insert_with(|| connection_table(project));
+                let recorded = connection_of(table, &key).and_then(|i| recorded_key(project, table, i, &key));
+                key = recorded.map_or(key, |r| r.0);
+            }
             let mut data = position(project, &key).map(|i| project.connection_data[i].data.clone()).unwrap_or_default();
             data.length_m = l.length_m;
             data.length_source = if l.length_m.is_some() { l.source } else { LengthSource::Manual };
@@ -372,6 +407,7 @@ pub(crate) fn set_rules(project: &mut Project, rules: &[TerminationRule], restor
 }
 
 /// シートの複製で、両端が複製元にある接続の内容を複製先の id で足す。戻すコマンドは足した分を消す。
+/// 複製先で接続でない組 (複製元で接続がないデータや、ラベルでつながる順が変わった組) は足さない。
 pub(crate) fn duplicate(project: &mut Project, ids: &BTreeMap<EntityId, EntityId>) -> (Vec<PatchOp>, Vec<Command>) {
     let copies: Vec<ConnectionDataEntry> = project
         .connection_data
@@ -382,10 +418,35 @@ pub(crate) fn duplicate(project: &mut Project, ids: &BTreeMap<EntityId, EntityId
             Some(ConnectionDataEntry { key, data: data.unwrap_or_default() })
         })
         .collect();
+    if copies.is_empty() {
+        return Default::default();
+    }
+    let table = connection_table(project);
     let previous: Vec<_> = copies
         .into_iter()
+        .filter(|e| connection_of(&table, &e.key).is_some())
         .filter_map(|e| put(project, &e.key, Some(e.data)))
         .collect();
+    (ops(project, !previous.is_empty()), restore_command(previous))
+}
+
+/// 端子台の段数を変えたシンボルの、端子を指す鍵のピン番号を`rename`で付け替える。
+pub(crate) fn rename_pins(project: &mut Project, entity: EntityId, rename: &BTreeMap<String, String>) -> (Vec<PatchOp>, Vec<Command>) {
+    let renamed = |r: &EndRef| match rename.get(&r.pin).filter(|_| r.entity == entity) {
+        Some(pin) => EndRef { pin: pin.clone(), ..r.clone() },
+        None => r.clone(),
+    };
+    let moved: Vec<(ConnectionDataEntry, ConnectionKey)> = project
+        .connection_data
+        .iter()
+        .map(|e| (e.clone(), ConnectionKey { a: renamed(&e.key.a), b: renamed(&e.key.b) }))
+        .filter(|(e, key)| e.key != *key)
+        .collect();
+    let mut previous: Vec<ConnectionDataChange> = moved.iter().filter_map(|(e, _)| put(project, &e.key, None)).collect();
+    for (e, key) in moved {
+        let (key, data) = normalized(&key, Some(e.data));
+        previous.extend(put(project, &key, data));
+    }
     (ops(project, !previous.is_empty()), restore_command(previous))
 }
 
@@ -394,6 +455,8 @@ pub(crate) fn duplicate(project: &mut Project, ids: &BTreeMap<EntityId, EntityId
 pub(crate) struct Plan {
     /// (シート, 配線, 編集前の長さと出所, 接続の鍵)
     watched: Vec<(SheetId, EntityId, (Option<f64>, LengthSource), ConnectionKey)>,
+    /// 配線の形も変える編集か。編集のあとも同じ接続の配線かを確かめる。
+    reshaped: bool,
 }
 
 impl Plan {
@@ -434,13 +497,23 @@ impl Plan {
                 Some((sheet, wire, now(sheet, wire)?, entry.key.clone()))
             })
             .collect();
-        Self { watched }
+        let reshaped = matches!(cmd, Command::UpdateEntity { sheet_id, entity: Entity::Wire(new) }
+            if matches!(project.sheet(*sheet_id).and_then(|s| s.entities.get(&new.id)), Some(Entity::Wire(w)) if w.points != new.points));
+        Self { watched, reshaped }
     }
 
     /// 編集のあとの配線の長さを、接続の記録にも入れる。
     pub(crate) fn after(self, project: &mut Project, patch: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
         let mut previous = Vec::new();
+        let table = (self.reshaped && !self.watched.is_empty()).then(|| connection_table(project));
         for (sheet, wire, old, key) in self.watched {
+            let still = |t: &ConnectionTable| {
+                connection_of(t, &key).is_some_and(|i| t.connections[i].data.whole_wire == Some((sheet, wire)))
+            };
+            // 別の端子へ移した配線の長さは、元の接続の記録に入れない
+            if table.as_ref().is_some_and(|t| !still(t)) {
+                continue;
+            }
             let Some(Entity::Wire(w)) = project.sheet(sheet).and_then(|s| s.entities.get(&wire)) else { continue };
             let new = (w.length_m, w.length_source);
             let Ok(i) = position(project, &key) else { continue };
@@ -511,6 +584,16 @@ pub struct OrphanInfo {
 pub struct ConnectionListing {
     pub connections: Vec<ConnectionInfo>,
     pub orphans: Vec<OrphanInfo>,
+    /// 図面に書く長さが、配線の`length_m`と違う配線 (画面の配線注記と凡例が使う)。
+    pub printed_lengths: Vec<PrintedLength>,
+}
+
+/// 配線1本の、図面に書く長さ。`null`なら書かない (同じ接続のほかの配線に書く)。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PrintedLength {
+    pub sheet_id: SheetId,
+    pub wire_id: EntityId,
+    pub length_m: Option<f64>,
 }
 
 /// 端子台の端子の種類 (部品DBから写した属性)。
@@ -586,46 +669,99 @@ pub(crate) fn apply_lengths(project: &Project, table: &mut ConnectionTable) {
     }
 }
 
-/// 計算と部品表が読む図面: 接続に記録した長さを、その接続の配線に持たせる。2本以上の配線の接続は描いた
-/// 長さの割合で分ける。ほかの接続が先に使う配線は変えない。記録が無ければ元の図面のまま。
-pub fn with_connection_lengths(project: &Project) -> Cow<'_, Project> {
+/// 1つの接続の長さを、その配線にどう持たせるか。
+#[derive(Clone, Copy, PartialEq)]
+enum Share {
+    /// 描いた長さの割合で分ける (計算と部品表)。
+    ByDrawnLength,
+    /// 一番長い配線がまとめて持ち、ほかの配線は長さを持たない (図面の注記と凡例。電線1本の長さを1回だけ書く)。
+    Longest,
+}
+
+/// 接続に記録した長さを使うと、配線の長さがどうなるか (変わる配線だけ)。
+///
+/// 配線は最初にそこを通る接続のもの。道の配線が全部ほかの接続のものなら (1本の配線が端子を通り抜けるなど)、
+/// その配線へ長さを足す。長さの記録がない接続も通っている配線に、配線全体の長さが入力してあれば変えない。
+/// 区間ケーブルの芯の長さはケーブルが持つので、分岐の配線には入れない。
+fn wire_lengths(project: &Project, share: Share) -> BTreeMap<(SheetId, EntityId), (Option<f64>, LengthSource)> {
     if project.connection_data.iter().all(|e| e.data.length_m.is_none()) {
-        return Cow::Borrowed(project);
+        return BTreeMap::new();
     }
     let table = connection_table(project);
     let data = assign(project, &table);
-    let mut claimed: BTreeSet<(SheetId, EntityId)> = BTreeSet::new();
-    let mut lengths: BTreeMap<(SheetId, EntityId), (f64, LengthSource)> = BTreeMap::new();
-    let drawn = |(sheet, id): &(SheetId, EntityId)| match project.sheet(*sheet).and_then(|s| s.entities.get(id)) {
-        Some(Entity::Wire(w)) => w.points.windows(2).map(|s| s[0].distance_to(&s[1])).sum::<f64>(),
-        _ => 0.0,
+    let wire_of = |(sheet, id): &(SheetId, EntityId)| match project.sheet(*sheet).and_then(|s| s.entities.get(id)) {
+        Some(Entity::Wire(w)) => Some(w),
+        _ => None,
     };
+    let drawn = |at: &(SheetId, EntityId)| {
+        wire_of(at).map_or(0.0, |w| w.points.windows(2).map(|s| s[0].distance_to(&s[1])).sum::<f64>())
+    };
+    let breakouts: BTreeSet<EntityId> = project.sheets.iter().flat_map(crate::cable::breakout_wire_ids).collect();
+    let mut claimed: BTreeSet<(SheetId, EntityId)> = BTreeSet::new();
+    let mut unknown: BTreeSet<(SheetId, EntityId)> = BTreeSet::new();
+    let mut lengths: BTreeMap<(SheetId, EntityId), (Option<f64>, LengthSource)> = BTreeMap::new();
     for (c, d) in table.connections.iter().zip(data) {
-        let own: Vec<(SheetId, EntityId)> = c.data.wires.iter().copied().filter(|w| claimed.insert(*w)).collect();
-        let Some((entry, _)) = d else { continue };
-        let Some(length) = entry.data.length_m else { continue };
+        let wires = || c.data.wires.iter().copied().filter(|w| !breakouts.contains(&w.1));
+        let mut own: Vec<(SheetId, EntityId)> = wires().filter(|w| claimed.insert(*w)).collect();
+        if own.is_empty() {
+            own = wires().collect();
+        }
+        let Some((length, source)) = d.and_then(|(e, _)| Some((e.data.length_m?, e.data.length_source))) else {
+            unknown.extend(own);
+            continue;
+        };
         let total: f64 = own.iter().map(drawn).sum();
         if total <= 0.0 {
             continue;
         }
+        let longest = own.iter().copied().reduce(|a, b| if drawn(&b) > drawn(&a) { b } else { a });
         for wire in own {
-            lengths.insert(wire, (length * drawn(&wire) / total, entry.data.length_source));
+            let part = match share {
+                Share::ByDrawnLength => Some(length * drawn(&wire) / total),
+                Share::Longest => (Some(wire) == longest).then_some(length),
+            };
+            let slot = lengths.entry(wire).or_insert((None, source));
+            if let Some(part) = part {
+                *slot = (Some(slot.0.unwrap_or(0.0) + part), source);
+            }
         }
     }
-    let differs = |(sheet, id): &(SheetId, EntityId), (length, _): &(f64, LengthSource)| {
-        matches!(project.sheet(*sheet).and_then(|s| s.entities.get(id)), Some(Entity::Wire(w)) if w.length_m != Some(*length))
-    };
-    lengths.retain(|wire, value| differs(wire, value));
+    lengths.retain(|at, (length, _)| {
+        wire_of(at).is_some_and(|w| w.length_m != *length && !(w.length_m.is_some() && unknown.contains(at)))
+    });
+    lengths
+}
+
+fn put_lengths(sheet: &mut crate::model::Sheet, lengths: &BTreeMap<(SheetId, EntityId), (Option<f64>, LengthSource)>) {
+    let id = sheet.id;
+    for ((_, wire), value) in lengths.iter().filter(|((sheet, _), _)| *sheet == id) {
+        if let Some(Entity::Wire(w)) = sheet.entities.get_mut(wire) {
+            (w.length_m, w.length_source) = *value;
+        }
+    }
+}
+
+/// 計算と部品表が読む図面: 接続に記録した長さを、その接続の配線に持たせる。2本以上の配線の接続は描いた
+/// 長さの割合で分ける。記録が無ければ元の図面のまま。
+pub fn with_connection_lengths(project: &Project) -> Cow<'_, Project> {
+    let lengths = wire_lengths(project, Share::ByDrawnLength);
     if lengths.is_empty() {
         return Cow::Borrowed(project);
     }
     let mut out = project.clone();
-    for ((sheet, id), (length, source)) in lengths {
-        if let Some(Entity::Wire(w)) = out.sheet_mut(sheet).and_then(|s| s.entities.get_mut(&id)) {
-            (w.length_m, w.length_source) = (Some(length), source);
-        }
+    for sheet in &mut out.sheets {
+        put_lengths(sheet, &lengths);
     }
     Cow::Owned(out)
+}
+
+/// 図面に書く長さ (配線注記と電線品番の凡例) を、電線リストと同じ記録した長さにしたシート。
+pub fn printed_lengths<'a>(project: &Project, mut sheet: Cow<'a, crate::model::Sheet>) -> Cow<'a, crate::model::Sheet> {
+    let lengths = wire_lengths(project, Share::Longest);
+    if lengths.keys().any(|(id, _)| *id == sheet.id) {
+        put_lengths(sheet.to_mut(), &lengths);
+    }
+    sheet
 }
 
 /// 接続の一覧を絞り込む条件 (Link API・MCP・CLI)。指定した条件の全部に合う接続を返す。
@@ -727,7 +863,11 @@ pub fn listing(project: &Project) -> ConnectionListing {
             data: e.data.clone(),
         })
         .collect();
-    ConnectionListing { connections, orphans }
+    let printed_lengths = wire_lengths(project, Share::Longest)
+        .into_iter()
+        .map(|((sheet_id, wire_id), (length_m, _))| PrintedLength { sheet_id, wire_id, length_m })
+        .collect();
+    ConnectionListing { connections, orphans, printed_lengths }
 }
 
 /// 端子の表記。シンボルが削除されていれば空。

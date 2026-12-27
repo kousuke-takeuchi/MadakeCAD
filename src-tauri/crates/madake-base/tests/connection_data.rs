@@ -414,6 +414,172 @@ fn an_empty_length_written_by_key_removes_the_wire_length() {
     assert_eq!(only(&engine).length_m, None);
 }
 
+fn wire_length(engine: &Engine, n: u32) -> Option<f64> {
+    match engine.project().sheets.iter().find_map(|s| s.entities.get(&id(n))) {
+        Some(Entity::Wire(w)) => w.length_m,
+        _ => panic!("wire"),
+    }
+}
+
+/// Changing the number of levels of a terminal strip keeps the recorded data on the connection, and undo restores the drawing exactly.
+/// 端子台の段数を変更しても、記録した内容は同じ接続に残り、元に戻すと図面は完全に元どおりになります。
+#[test]
+fn changing_the_levels_of_a_strip_keeps_the_data() {
+    let (mut engine, sheet, _) = with_data();
+    let before = state(&engine);
+    for levels in [2, 1] {
+        run(&mut engine, Command::SetTerminalLevels { sheet_id: sheet, entity_id: id(2), levels });
+        assert!(assert_data(&engine).from_end.is_some());
+    }
+    let after = state(&engine);
+    engine.undo().unwrap();
+    assert_data(&engine);
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+    engine.redo().unwrap();
+    engine.redo().unwrap();
+    assert_eq!(state(&engine), after);
+}
+
+/// Deleting recorded data does not delete a different length that was entered on the wire later.
+/// 記録した内容を削除しても、後から配線に入力した別の長さは削除されません。
+#[test]
+fn deleting_a_record_keeps_a_different_length_of_the_wire() {
+    let (mut engine, sheet, key) = with_data();
+    run(&mut engine, Command::DeleteEntities { sheet_id: sheet, ids: vec![id(10)] });
+    wire(&mut engine, sheet, 11, (1, "1"), (2, "1"), Some(3.0));
+    set(&mut engine, &key, None);
+    assert_eq!(wire_length(&engine, 11), Some(3.0));
+    assert_eq!(only(&engine).length_m, Some(3.0));
+}
+
+/// Moving a wire to another terminal together with a new length leaves the data of the old connection as it was.
+/// 配線を別の端子へ移しながら長さを変更しても、元の接続のデータの長さは変わりません。
+#[test]
+fn a_wire_moved_to_another_terminal_does_not_change_the_old_record() {
+    let (mut engine, sheet, key) = with_data();
+    let before = state(&engine);
+    let points = elbow(point(&engine, 1, "1", 1), point(&engine, 2, "2", 0), 150.0);
+    run(&mut engine, Command::UpdateEntity { sheet_id: sheet, entity: wire_entity(10, &points, 0.75, Some(3.0)) });
+    let entry = &engine.project().connection_data[0];
+    assert_eq!((&entry.key, entry.data.length_m), (&key, Some(0.42)));
+    assert_eq!(only(&engine).length_m, Some(3.0));
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+}
+
+/// Writing through another drawing of the same terminal replaces the data of that connection instead of adding a second record.
+/// 同じ端子を描いた別のシンボルを指定して書き込んでも、記録は増えず、その接続の内容を置き換えます。
+#[test]
+fn a_terminal_drawn_twice_keeps_one_record() {
+    let (mut engine, sheet) = engine();
+    // 同じ参照記号と同じ番号のコネクタの接点は、1つの端子
+    let contact = |n: u32| -> Entity {
+        serde_json::from_value(json!({"kind": "symbol", "id": id(n), "symbol_id": "connector_plug", "at": {"x": 200.0, "y": 100.0},
+            "reference": "J1", "attrs": {"pole": "1"}}))
+        .unwrap()
+    };
+    run(&mut engine, Command::AddEntity { sheet_id: sheet, entity: contact(3) });
+    block(&mut engine, sheet, 2, "TB2", (100.0, 100.0));
+    wire(&mut engine, sheet, 10, (2, "1"), (3, "1"), None);
+    let pin = point(&engine, 3, "1", 0);
+    let single = only(&engine).key;
+    set(&mut engine, &single, Some(data(Some(0.42), None)));
+    // 2つ目のシンボルが同じ端子を描く
+    let add = json!({"type": "add_sheet", "name": "2", "size": "A3", "orientation": "Landscape"});
+    run(&mut engine, serde_json::from_value(add).unwrap());
+    let second = engine.project().sheets[1].id;
+    run(&mut engine, Command::AddEntity { sheet_id: second, entity: contact(1) });
+    let at = point(&engine, 1, "1", 0);
+    for (sheet_id, n, pos) in [(sheet, 20, pin), (second, 21, at)] {
+        let entity = serde_json::from_value(json!({"kind": "net_label", "id": id(n), "at": pos, "name": "X0"})).unwrap();
+        run(&mut engine, Command::AddEntity { sheet_id, entity });
+    }
+    let c = only(&engine);
+    assert_eq!(c.length_m, Some(0.42), "{c:?}");
+    let other = |r: &madake_base::connection_data::EndRef| match r.entity == id(3) {
+        true => madake_base::connection_data::EndRef { entity: id(1), ..r.clone() },
+        false => r.clone(),
+    };
+    let key = ConnectionKey { a: other(&single.a), b: other(&single.b) };
+    assert_ne!(key, single);
+    let lengths = vec![ConnectionLength { key: key.clone(), length_m: Some(2.0), source: LengthSource::Freecad }];
+    run(&mut engine, Command::SetConnectionLengths { lengths });
+    assert_eq!(engine.project().connection_data.len(), 1);
+    assert_eq!(only(&engine).length_m, Some(2.0));
+    set(&mut engine, &key, Some(data(Some(4.0), None)));
+    assert_eq!(engine.project().connection_data.len(), 1);
+    assert_eq!(only(&engine).length_m, Some(4.0));
+    set(&mut engine, &key, None);
+    assert!(engine.project().connection_data.is_empty());
+}
+
+/// TB1からTB2を通り抜けてTB3まで、1本の配線を引いた図面。
+fn through() -> (Engine, SheetId, Vec<ConnectionInfo>) {
+    let (mut engine, sheet) = engine();
+    for (n, x) in [(1, 100.0), (2, 150.0), (3, 220.0)] {
+        block(&mut engine, sheet, n, &format!("TB{n}"), (x, 60.0));
+    }
+    let points = [point(&engine, 1, "1", 1), point(&engine, 3, "1", 0)];
+    run(&mut engine, Command::AddEntity { sheet_id: sheet, entity: wire_entity(10, &points, 0.75, None) });
+    let list = connections(&engine);
+    assert_eq!(list.len(), 2, "{list:?}");
+    (engine, sheet, list)
+}
+
+fn wire_total(engine: &Engine) -> Vec<String> {
+    bom_rows(engine.project()).into_iter().filter(|r| r[3] == "電線").map(|r| r[4].clone()).collect()
+}
+
+/// When one drawn wire passes a terminal, the parts list adds the lengths recorded for the connections on both sides.
+/// 1本の配線が端子を通り抜けるとき、部品表は前後の接続に記録した長さを合計します。
+#[test]
+fn lengths_of_connections_that_share_a_wire_are_added() {
+    let (mut engine, _, list) = through();
+    set(&mut engine, &list[0].key, Some(data(Some(1.0), None)));
+    set(&mut engine, &list[1].key, Some(data(Some(2.0), None)));
+    assert_eq!(wire_total(&engine), ["3.00 m"]);
+}
+
+/// A length recorded for one part of a drawn wire does not replace the length entered for the whole wire.
+/// 1本の配線の一部にあたる接続に長さを記録しても、配線全体に入力した長さは部品表で変わりません。
+#[test]
+fn a_recorded_part_does_not_replace_the_length_of_the_whole_wire() {
+    let (mut engine, sheet, list) = through();
+    let lengths = vec![madake_base::command::WireLength { wire_id: id(10), length_m: Some(5.0), source: LengthSource::Manual }];
+    run(&mut engine, Command::SetWireLengths { sheet_id: sheet, lengths });
+    let before = wire_total(&engine);
+    set(&mut engine, &list[0].key, Some(data(Some(1.0), None)));
+    assert_eq!(wire_total(&engine), before);
+}
+
+/// The drawing prints a recorded length once, on the longest wire of the connection, and the list for the screen names the same wires.
+/// 図面は、記録した長さを、その接続で一番長い配線に1回だけ書き、画面用の一覧も同じ配線を示します。
+#[test]
+fn the_drawing_prints_the_recorded_length_once() {
+    let (mut engine, sheet, _) = with_data();
+    assert!(listing(engine.project()).printed_lengths.is_empty(), "配線が同じ長さを持つ");
+    let (a, b) = (point(&engine, 1, "1", 1), point(&engine, 2, "1", 0));
+    let near = Point::new(a.x + 20.0, a.y);
+    run(&mut engine, Command::DeleteEntities { sheet_id: sheet, ids: vec![id(10)] });
+    run(&mut engine, Command::AddEntity { sheet_id: sheet, entity: wire_entity(12, &[a, near], 0.75, Some(9.0)) });
+    run(&mut engine, Command::AddEntity { sheet_id: sheet, entity: wire_entity(13, &[near, b], 0.75, None) });
+    let printed: Vec<_> = listing(engine.project()).printed_lengths.iter().map(|p| (p.sheet_id, p.wire_id, p.length_m)).collect();
+    assert_eq!(printed, [(sheet, id(12), None), (sheet, id(13), Some(0.42))]);
+    let svg = madake_base::svg::project_sheet_to_svg(engine.project(), sheet, &madake_base::symbol::builtin_symbols()).unwrap();
+    assert_eq!((svg.matches("0.42m").count(), svg.matches("9m").count()), (1, 0));
+}
+
+/// Duplicating a sheet does not copy data that has no connection.
+/// シートを複製しても、接続がないデータは複製されません。
+#[test]
+fn duplicating_a_sheet_leaves_data_without_a_connection_behind() {
+    let (mut engine, sheet, _) = with_data();
+    run(&mut engine, Command::DeleteEntities { sheet_id: sheet, ids: vec![id(10)] });
+    run(&mut engine, Command::DuplicateSheet { sheet_id: sheet, name: None });
+    assert_eq!(engine.project().connection_data.len(), 1);
+}
+
 /// Changing the length of the wire changes the length of its connection too.
 /// 配線の長さを変更すると、接続の長さも同じ値に変わります。
 #[test]
@@ -654,7 +820,7 @@ fn random_command(rng: &mut Rng, engine: &Engine, next: &mut u32) -> Option<Comm
     let wires: Vec<Uuid> = sheet.entities.values().filter(|e| matches!(e, Entity::Wire(_))).map(Entity::id).collect();
     let pick_key = |rng: &mut Rng| (!keys.is_empty()).then(|| keys[rng.below(keys.len() as u64) as usize].clone());
     let length = |rng: &mut Rng| (rng.below(3) > 0).then(|| 0.5 + rng.below(5) as f64);
-    Some(match rng.below(10) {
+    Some(match rng.below(14) {
         0 | 1 => {
             let data = (rng.below(4) > 0).then(|| ConnectionData {
                 length_m: length(rng),
@@ -673,11 +839,15 @@ fn random_command(rng: &mut Rng, engine: &Engine, next: &mut u32) -> Option<Comm
             let rules = (0..rng.below(3)).map(|_| rule(None, None, "", ring())).collect();
             Command::SetTerminationRules { rules }
         }
-        5 if symbols.len() >= 2 && sheet.id == project.sheets[0].id => {
+        5 if symbols.len() >= 2 => {
             let a = symbols[rng.below(symbols.len() as u64) as usize];
             let b = symbols[rng.below(symbols.len() as u64) as usize];
-            let pin = |rng: &mut Rng| (1 + rng.below(4)).to_string();
-            let (pa, pb) = (point(engine, num(a.id), &pin(rng), 1), point(engine, num(b.id), &pin(rng), 0));
+            // 段を増やした端子台は、どの段の端子も配線の相手になる
+            let pin = |rng: &mut Rng, s: &SymbolInstance| {
+                let pins = pin_positions(s, &resolve_symbol(&s.symbol_id).unwrap());
+                pins[rng.below(pins.len() as u64) as usize].1
+            };
+            let (pa, pb) = (pin(rng, a), pin(rng, b));
             *next += 1;
             Command::AddEntity { sheet_id: sheet.id, entity: wire_entity(*next, &elbow(pa, pb, 150.0), 0.75, length(rng)) }
         }
@@ -695,16 +865,35 @@ fn random_command(rng: &mut Rng, engine: &Engine, next: &mut u32) -> Option<Comm
             s.reference = format!("TB{}", 1 + rng.below(30));
             Command::UpdateEntity { sheet_id: sheet.id, entity: Entity::Symbol(s) }
         }
+        10 if !symbols.is_empty() => {
+            let entity_id = symbols[rng.below(symbols.len() as u64) as usize].id;
+            Command::SetTerminalLevels { sheet_id: sheet.id, entity_id, levels: 1 + rng.below(3) as usize }
+        }
+        11 | 12 if !wires.is_empty() && symbols.len() >= 2 => {
+            // 配線の端を別の端子へ移しながら、長さも変える
+            let wire_id = wires[rng.below(wires.len() as u64) as usize];
+            let Some(Entity::Wire(w)) = sheet.entities.get(&wire_id) else { return None };
+            let mut w = w.clone();
+            let to = symbols[rng.below(symbols.len() as u64) as usize];
+            let pins = pin_positions(to, &resolve_symbol(&to.symbol_id)?);
+            let end = pins[rng.below(pins.len() as u64) as usize].1;
+            if rng.below(3) > 0 {
+                w.points = elbow(w.points[0], end, 150.0);
+            }
+            w.length_m = length(rng);
+            Command::UpdateEntity { sheet_id: sheet.id, entity: Entity::Wire(w) }
+        }
+        13 if !symbols.is_empty() => {
+            let mut s = symbols[rng.below(symbols.len() as u64) as usize].clone();
+            s.at = Point::new(s.at.x + 2.5 * rng.below(5) as f64, s.at.y + 2.5 * rng.below(5) as f64);
+            Command::UpdateEntity { sheet_id: sheet.id, entity: Entity::Symbol(s) }
+        }
         _ => return None,
     })
 }
 
-/// 試験用のid ([`id`]) の番号。複製した要素はテストの番号を持たない。
-fn num(id: Uuid) -> u32 {
-    id.to_string()[24..].parse().unwrap_or(0)
-}
-
-fn series(series: u64) -> usize {
+/// (受け付けたまとまりの数, そのうち接続のデータが変わったものの数)
+fn series(series: u64) -> (usize, usize) {
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (series + 1).wrapping_mul(0xBF58_476D_1CE4_E5B9));
     let (mut engine, sheet) = engine();
     for n in 1..=4 {
@@ -713,16 +902,12 @@ fn series(series: u64) -> usize {
     wire(&mut engine, sheet, 10, (1, "1"), (2, "1"), None);
     wire(&mut engine, sheet, 11, (3, "1"), (4, "1"), Some(1.0));
     let mut next = 1000;
-    let mut accepted = 0;
+    let (mut accepted, mut changed) = (0, 0);
     let mut states = vec![state(&engine)];
     let base = engine.undo_depth();
     for step in 0..30 {
         let commands: Vec<Command> = (0..1 + rng.below(3))
-            .filter_map(|_| {
-                // 要素を番号で引くので、複製したシートの部品は配線の対象にしない
-                let c = random_command(&mut rng, &engine, &mut next);
-                c.filter(|c| !matches!(c, Command::AddEntity { sheet_id, .. } if *sheet_id != sheet))
-            })
+            .filter_map(|_| random_command(&mut rng, &engine, &mut next))
             .collect();
         let context = format!("series {series} step {step}: {commands:?}");
         let depth = engine.undo_depth();
@@ -735,6 +920,7 @@ fn series(series: u64) -> usize {
         }
         accepted += 1;
         let after = state(&engine);
+        changed += usize::from(after["connection_data"] != states.last().unwrap()["connection_data"]);
         engine.undo().unwrap();
         assert_eq!(&state(&engine), states.last().unwrap(), "undo {context}");
         engine.redo().unwrap();
@@ -748,7 +934,7 @@ fn series(series: u64) -> usize {
         assert_eq!(&state(&engine), expected, "series {series}");
     }
     assert_eq!(engine.undo_depth(), base);
-    accepted
+    (accepted, changed)
 }
 
 /// Over many generated edits of the drawing and of connection data, alone or in batches, a refused edit changes nothing, undo and redo are exact, and a saved drawing opens the same.
@@ -756,11 +942,13 @@ fn series(series: u64) -> usize {
 #[test]
 fn generated_connection_edits_are_exact() {
     // 系列は互いに独立なので、8本のスレッドに分ける
-    let accepted: usize = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..8).map(|w| scope.spawn(move || (w..32).step_by(8).map(series).sum::<usize>())).collect();
-        workers.into_iter().map(|w| w.join().unwrap()).sum()
+    let counts: Vec<(usize, usize)> = std::thread::scope(|scope| {
+        let workers: Vec<_> =
+            (0..8).map(|w| scope.spawn(move || (w..48).step_by(8).map(series).collect::<Vec<_>>())).collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap()).collect()
     });
-    assert!(accepted > 300, "{accepted}");
+    let (accepted, changed) = counts.iter().fold((0, 0), |a, c| (a.0 + c.0, a.1 + c.1));
+    assert!(accepted > 400 && changed > 150, "{accepted} {changed}");
 }
 
 /// A length recorded on a connection drawn with two wires is used by the circuit calculation.

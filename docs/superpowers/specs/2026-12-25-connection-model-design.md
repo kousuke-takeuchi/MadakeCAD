@@ -317,7 +317,15 @@ No command stores a connection. Topology is edited by drawing.
      connection is gone is kept, reported as `conn.data_orphaned`, never applied to another connection, and
      removed only by `prune_connection_data`. It applies again when the same pair is connected again.
    - A connection made of one whole wire keeps its length on the wire too. Calculations and the parts list use
-     recorded lengths; wire notes and the wire legend on the sheet still show the wire's own length.
+     recorded lengths. The sheet prints a recorded length once, on the longest wire of the connection, so wire
+     notes, the wire legend and the wire list agree; `listing().printed_lengths` tells the screen which wires
+     differ from their own `length_m`. A wire that two connections share gets the sum. If one of them has no
+     recorded length, a length entered for the whole wire stays.
+   - A recorded length of a cable core goes to the wire list only. The cable holds the length for calculations.
+   - Deleting a recorded length also clears the wire when the wire holds the same length. A different length was
+     entered on its own and stays. `SetConnectionLengths` with null clears both.
+   - A key may name any drawing of a terminal. A write goes to the entry that already applies to the connection.
+     Changing the levels of a strip renames the pins in the keys (`1` to `1a`).
    - `SetConnectionData` takes a list. Rules match a size range and a strip terminal kind; a rule per number of
      conductors and `conn.termination_missing` are not built.
    - Capacity is `terminal_max_wires` / `terminal_max_sq` of the part (symbol attributes), entered through the

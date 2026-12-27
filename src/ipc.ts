@@ -960,6 +960,15 @@ export interface OrphanInfo {
 export interface ConnectionListing {
   connections: ConnectionInfo[];
   orphans: OrphanInfo[];
+  /** 図面に書く長さが、配線の`length_m`と違う配線。 */
+  printed_lengths: PrintedLength[];
+}
+
+/** 配線1本の、図面に書く長さ。nullなら書かない (同じ接続のほかの配線に書く)。 */
+export interface PrintedLength {
+  sheet_id: string;
+  wire_id: string;
+  length_m: number | null;
 }
 
 /** 電気の設定 (プロジェクトごと)。 */

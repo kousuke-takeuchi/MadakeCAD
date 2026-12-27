@@ -2720,7 +2720,8 @@ impl Engine {
         }
         let old_def = crate::symbol::resolve_symbol(&inst.symbol_id)
             .ok_or_else(|| CoreError::SymbolNotFound(inst.symbol_id.clone()))?;
-        crate::symbol::resolve_symbol(&new_id).ok_or_else(|| CoreError::SymbolNotFound(new_id.clone()))?;
+        let new_def =
+            crate::symbol::resolve_symbol(&new_id).ok_or_else(|| CoreError::SymbolNotFound(new_id.clone()))?;
 
         let (poles, old_levels) = crate::terminal_chart::poles_and_levels_of(&inst.symbol_id);
         let old_display = crate::terminal_chart::terminal_numbers_of_instance(&old_def, &inst.attrs);
@@ -2893,9 +2894,19 @@ impl Engine {
         }
         follow_terminal_labels(&mut inst.attrs, &rename);
 
-        let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
+        let mut ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
         let left = TerminalBlockState::of(inst);
-        let inverse = vec![Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old }];
+        let mut inverse = vec![Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old }];
+        // 残る段の端子を指す接続のデータも、新しいピン番号 (段記号の有無) に付け替える
+        let old_pins = crate::terminal_chart::terminal_numbers_of(&old_def);
+        let new_pins = crate::terminal_chart::terminal_numbers_of(&new_def);
+        let pins = (0..poles)
+            .flat_map(|p| (0..kept).map(move |j| (p * old_levels + j, p * levels + j)))
+            .map(|(from, to)| (old_pins[from].clone(), new_pins[to].clone()))
+            .collect();
+        let (more, back) = crate::connection_data::rename_pins(&mut self.project, entity_id, &pins);
+        ops.extend(more);
+        inverse.splice(0..0, back);
         Ok((ops, inverse))
     }
 
