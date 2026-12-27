@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6272仕様項目**。
+全6領域・**6276仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1805,7 +1805,7 @@
 - `attrs["terminal_numbers"]`は各印に描かれるラベルを上書きする: シンボル定義の生のピン番号は一切現れず、上書きラベルはそれぞれちょうど1回だけ現れる。 <sub>`svg_draws_the_overridden_terminal_number_instead_of_the_raw_pin_number`</sub>
 - 採番などで生じた3文字の上書きラベル (多段の"11a"や接頭辞付き"P12") も、シンボル既定の3文字番号で確かめた可読性の範囲に収まる: 自分の印の中央に載り、はみ出しは同じ許容量まで、ジャンパバーにも隣の印にも掛からない。 <sub>`an_overridden_three_character_label_hangs_at_most_a_little_over_its_own_mark`</sub>
 - ジャンパバーはシンボルの普通の線の2倍以上の太さで描かれるので、端子の印どうしの狭い隙間に入る短いバーでも、印刷したときにショートバーだと分かる。 <sub>`the_jumper_bar_is_at_least_twice_as_thick_as_a_symbol_line`</sub>
-- 隣り合わない2端子間のジャンパは(端子台チャートと同じ規則で)不正なので、バーはまったく描かれない。 <sub>`svg_draws_no_bar_for_a_jumper_between_non_adjacent_terminals`</sub>
+- 隣り合わない2端子間のジャンパは2つの端子を接続するが、図面にはバーを描かない。 <sub>`svg_draws_no_bar_for_a_jumper_between_non_adjacent_terminals`</sub>
 - 複数のジャンパを持つ端子台には、ジャンパの数だけバーが描かれる。 <sub>`svg_draws_one_bar_per_jumper_when_there_are_several`</sub>
 - ジャンパの無い端子台にはバーが描かれず、端子台以外のシンボルは"jumpers"属性を持っていてもバーが描かれない。 <sub>`svg_draws_no_bar_without_jumpers_or_on_a_non_terminal_block`</sub>
 - pin_groups の範囲は、角括弧のポリライン1本とそのキャプション文字をシートに描く。 <sub>`svg_draws_a_bracket_and_caption_for_a_pin_group`</sub>
@@ -4889,6 +4889,7 @@
 - 空文字や読めない記述はジャンパ無しとして扱う <sub>`parseJumperSpec`</sub>
 - 多段端子台では段記号付きのジャンパ(同じ極の段をまたぐ組・同じ段の隣の極)だけが通る <sub>`parseJumperSpec`</sub>
 - 多段端子台に段記号なしの指定("1-2")を書いても、どの段か決まらないので捨てられる <sub>`parseJumperSpec`</sub>
+- 多段端子台の端子番号に段記号がなければ、番号だけの指定でジャンパを読む <sub>`parseJumperSpec`</sub>
 - 端子台に無い段を指すジャンパ("1a-1c")は捨てられ、斜めの組("1a-2b")は通る <sub>`parseJumperSpec`</sub>
 - 離れた端子どうしのジャンパにはバーを描かない <sub>`jumper bars`</sub>
 - ジャンパバーの寸法(線幅・端子の印の半径・端子番号の文字高さ)はRust側と同じ数値になる <sub>`jumper bar dimensions`</sub>
@@ -6617,6 +6618,9 @@
 - 別の端子台を選んだあとに前のチェックが失敗しても、そのエラーは表示しない <sub>`terminal editor with answers that arrive out of order`</sub>
 - 端子台の一覧の応答が前後して届いても、最後に読み直した一覧を表示する。閉じたあとに届いた一覧は使わない <sub>`terminal editor with answers that arrive out of order`</sub>
 - ジャンパの追加は端子の鍵で端子台に指定し、既存のジャンパの種類を残す <sub>`a strip drawn by several symbols`</sub>
+- 前の版で無効だったジャンパも、端子を選択して［ジャンパ削除］で削除できる <sub>`a strip drawn by several symbols`</sub>
+- 1つのシンボルで描く端子台でも、前の版で無効だったジャンパを削除できる <sub>`a strip drawn by several symbols`</sub>
+- 前の版で無効だった2端子にジャンパを生成すると、無効な指定は残らない <sub>`a strip drawn by several symbols`</sub>
 - 内外の入れ替えは端子台の向きの指定として送る <sub>`a strip drawn by several symbols`</sub>
 - 付属品は直前の端子の鍵を付けて端子台に指定する <sub>`a strip drawn by several symbols`</sub>
 - 採番のプレビューは端子台の全端子を対象にする <sub>`a strip drawn by several symbols`</sub>

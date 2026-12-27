@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6272 specification clauses** across 6 areas.
+**6276 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1805,7 +1805,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - `attrs["terminal_numbers"]` overrides which label is drawn on each mark: the symbol definition's raw pin number text never appears, and every overridden label appears exactly once. <sub>`svg_draws_the_overridden_terminal_number_instead_of_the_raw_pin_number`</sub>
 - A three-character overridden label (a renumbered multi-level pole like "11a", or a prefixed pole like "P12") stays inside the legibility bounds already proven for a symbol-default three-character number: centred on its own mark, hanging over it by at most the same tolerance, and clear of the jumper bar and neighbouring marks. <sub>`an_overridden_three_character_label_hangs_at_most_a_little_over_its_own_mark`</sub>
 - A jumper bar is drawn at least twice as thick as an ordinary symbol line, so that the short bar in the narrow gap between two terminal marks still reads as a shorting bar when the sheet is printed. <sub>`the_jumper_bar_is_at_least_twice_as_thick_as_a_symbol_line`</sub>
-- A jumper written between two terminals that are not adjacent is invalid (the same rule the terminal chart enforces), so no bar is drawn for it at all. <sub>`svg_draws_no_bar_for_a_jumper_between_non_adjacent_terminals`</sub>
+- A jumper between two terminals that are not adjacent connects them, but the drawing shows no bar for it. <sub>`svg_draws_no_bar_for_a_jumper_between_non_adjacent_terminals`</sub>
 - A terminal block with several jumpers gets one bar per jumper. <sub>`svg_draws_one_bar_per_jumper_when_there_are_several`</sub>
 - A terminal block with no jumpers draws no bar, and a symbol that is not a terminal block never gets one even if it happened to carry a "jumpers" attribute. <sub>`svg_draws_no_bar_without_jumpers_or_on_a_non_terminal_block`</sub>
 - A pin_groups range draws one square-bracket polyline and its caption text on the sheet. <sub>`svg_draws_a_bracket_and_caption_for_a_pin_group`</sub>
@@ -4889,6 +4889,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - treats empty or unreadable text as no jumpers <sub>`parseJumperSpec`</sub>
 - accepts level-aware jumpers on a multi-level block <sub>`parseJumperSpec`</sub>
 - drops a jumper written without its level letter on a multi-level block <sub>`parseJumperSpec`</sub>
+- reads plain numbers on a multi-level block whose terminal numbers have no level letter <sub>`parseJumperSpec`</sub>
 - drops a jumper to a level the block does not have and keeps a diagonal one <sub>`parseJumperSpec`</sub>
 - draws no bar between terminals that are not neighbours <sub>`jumper bars`</sub>
 - keeps the same millimetre values as the Rust side <sub>`jumper bar dimensions`</sub>
@@ -6617,6 +6618,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not show the failure of a check that is no longer wanted <sub>`terminal editor with answers that arrive out of order`</sub>
 - keeps the list of terminal blocks asked for last and nothing after closing <sub>`terminal editor with answers that arrive out of order`</sub>
 - adds a jumper on the strip by terminal key and keeps the kind of the others <sub>`a strip drawn by several symbols`</sub>
+- removes a jumper that an earlier version refused <sub>`a strip drawn by several symbols`</sub>
+- removes a refused jumper from a strip drawn by one symbol <sub>`a strip drawn by several symbols`</sub>
+- replaces a refused jumper when the same two terminals are joined again <sub>`a strip drawn by several symbols`</sub>
 - swaps the sides through the strip command <sub>`a strip drawn by several symbols`</sub>
 - writes accessories on the strip with the key of the following terminal <sub>`a strip drawn by several symbols`</sub>
 - previews renumbering over every terminal of the strip <sub>`a strip drawn by several symbols`</sub>
