@@ -2075,7 +2075,9 @@
       "notRun": "Not run",
       "staleText": "The drawing changed and has not been calculated since. Run again to update.",
       "solved": "Calculated",
-      "solvedText": "DC operating point. Sheet \"{sheet}\", {time}."
+      "solvedText": "DC operating point. Sheet \"{sheet}\", {time}.",
+      "solvedBothText": "DC operating point and AC calculation. Sheet \"{sheet}\", {time}.",
+      "solvedAcText": "AC calculation. Sheet \"{sheet}\", {time}."
     },
     "noResult": "There is no result. Voltage and current values are not shown.",
     "warnings": "Notes ({count})",
@@ -2185,7 +2187,9 @@
         "voltage_drop_unevaluated_load": "The voltage drop of some loads could not be evaluated.",
         "load_not_energized": "Some loads are not energized and were not evaluated.",
         "device_excluded": "Some devices are left out of the calculation.",
-        "exclusive_contacts": "Closing all contacts at once would short the supply."
+        "exclusive_contacts": "Closing all contacts at once would short the supply.",
+        "contact_rating": "A current exceeds a contact rating.",
+        "transformer_rating": "A load exceeds the rated capacity of a transformer."
       },
       "panel": {
         "off_rail": "A component is not mounted on a DIN rail.",
@@ -2211,7 +2215,10 @@
         "wire_unchecked": "A wire ampacity could not be checked.",
         "unreadable_value": "A rating value cannot be read.",
         "not_judged": "Some checks were not performed.",
-        "contacts_unstable": "The contact states do not settle."
+        "contacts_unstable": "The contact states do not settle.",
+        "contact_rating": "A current exceeds a contact rating.",
+        "transformer_rating": "A load exceeds the rated capacity of a transformer.",
+        "voltage_drop": "The voltage drop exceeds the limit."
       }
     },
     "unevaluated": "Not evaluated",

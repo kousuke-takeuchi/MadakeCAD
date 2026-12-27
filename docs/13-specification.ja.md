@@ -10,11 +10,33 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6406仕様項目**。
+全6領域・**6431仕様項目**。
 
 
 ## コアドメイン (madake-core)
 
+
+### ac_calc_tests
+
+- 交流の電源がないプロジェクトでは、何も計算しません。 <sub>`a_dc_project_is_left_alone`</sub>
+- 単相2線式の電圧降下は 35.6×長さ×電流÷(1000×太さ) で、上限の内側なら指摘しません。 <sub>`single_phase_drop_within_the_limit`</sub>
+- 電圧降下がプロジェクトの上限を超えると指摘します。 <sub>`single_phase_drop_over_the_limit`</sub>
+- 三相3線式の電圧降下は 30.8×長さ×線電流÷(1000×太さ) を線間電圧と比べます。 <sub>`three_phase_drop_and_motor_current`</sub>
+- 消費電力からの電流は、単相が P÷(V×力率)、三相が P÷(√3×V×力率) です。 <sub>`current_from_power_and_power_factor`</sub>
+- 電流も電力もない負荷と、力率のない電力だけの負荷は、判定しません。 <sub>`missing_current_or_power_factor_is_not_judged`</sub>
+- 定格電力だけの電動機は、出力と効率が分からないため判定しません。 <sub>`a_motor_with_power_only_is_not_judged`</sub>
+- 電線の長さがなければ電圧降下は判定せず、電流の比較は行います。 <sub>`no_length_leaves_the_drop_unjudged`</sub>
+- 2つの経路で給電される負荷は判定しません。 <sub>`two_paths_are_not_judged`</sub>
+- 共用する電線の電流は、三相の相ごとに足し合わせます。 <sub>`single_phase_loads_add_per_phase`</sub>
+- 許容電流 (低減係数を掛けた値) を超える電線は指摘します。 <sub>`ampacity_is_compared_with_the_sum`</sub>
+- ヒューズ・遮断器・接点の定格を超える電流は指摘し、定格がなければ判定しません。 <sub>`fuse_and_contact_ratings`</sub>
+- 図面の状態で計算するとき、開いた接点の先の負荷は判定しません。 <sub>`a_load_behind_an_open_contact_is_not_judged`</sub>
+- 変圧器の一次電流は、定格容量の電流と、二次の負荷を換算した電流の大きいほうです。 <sub>`a_transformer_reflects_to_the_primary`</sub>
+- データのない変圧器の先の負荷は、変圧器の名前を付けて判定しません。 <sub>`a_transformer_without_data_is_not_judged`</sub>
+- 整流器と、電圧を読み取れない電源は、名前を付けて判定していないことを知らせます。 <sub>`unknown_consumers_and_sources_are_named`</sub>
+- 2つの相の負荷が中性線を共用すると、その負荷の電圧降下は判定しません。 <sub>`a_shared_neutral_is_not_judged`</sub>
+- プロジェクトの検証は、回路計算プログラムなしで交流の電圧降下を指摘し、計算の前提を示します。 <sub>`the_verification_reports_the_ac_drop`</sub>
+- 交流だけのプロジェクトのシミュレーションは、ngspiceなしで電流、電線の負荷率、電圧降下を返します。 <sub>`the_simulation_returns_the_ac_results`</sub>
 
 ### autosave
 
@@ -1241,6 +1263,8 @@
 - 電位は、端子台のジャンパと、別のシートの区間ケーブルの芯の先にも届きます。そこで食い違うとエラーになります。 <sub>`jumpers_and_cable_cores_carry_a_potential`</sub>
 - ラベルの写し、複製したシート、整えバリアントは同じ電位を持つので、食い違いになりません。 <sub>`copies_of_a_potential_are_not_conflicts`</sub>
 - 電源の印の電位の指定を元に戻すと、図面は完全に元どおりになり、やり直すと同じ結果になります。同じ指定の繰り返しは履歴を増やしません。 <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
+- 2つの相の間に描いた単相電源は、2番の端子をNとせず、そこに指定した相を使います。 <sub>`an_entered_phase_overrides_the_neutral_of_a_single_phase_source`</sub>
+- 電位が食い違うネットには、不一致の印が付きます。 <sub>`a_conflicted_net_is_marked`</sub>
 
 ### project_sim_tests
 
@@ -1255,14 +1279,14 @@
 - どの電源にもつながらないシートは、0Vの結果ではなくエラーになります。 <sub>`a_sheet_with_no_path_to_a_source_is_an_error`</sub>
 - 図面で開いている接点の先にあるシートは、エラーにせず、ランプに電流が流れない結果を返します。 <sub>`a_sheet_behind_an_open_contact_is_still_calculated`</sub>
 - プロジェクトに電源が無いときは、そのことを伝えます。 <sub>`a_project_without_a_source_is_an_error`</sub>
-- 別のシートに交流の電源があっても直流の計算は止まらず、交流は計算していないと知らせます。 <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
+- 別のシートに交流の電源があっても直流の計算は止まらず、そのシートには式の計算の結果を表示します。 <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
 - 計算ケースで別のシートのスイッチを操作した状態は、表示するシートの結果にも反映します。 <sub>`case_conditions_apply_across_sheets`</sub>
 - 3枚のシートの電線の電圧降下は、電源から負荷まで合計します。1本ずつは限度内でも、合計が超えれば指摘します。 <sub>`voltage_drop_adds_up_across_sheets`</sub>
 - どの電源にもつながらないシートがあっても、ほかのシートは計算します。そのシートのランプは0Vの結果にせず、計算していないと知らせます。 <sub>`an_unfed_sheet_is_reported_in_the_project_result`</sub>
 - 電源側のラベルを間違えたランプは、もう片方が共通の0Vにつながっていても、計算していないと知らせます。 <sub>`a_lamp_connected_only_to_the_common_zero_volts_is_not_judged`</sub>
 - 別のシートのランプの0V側だけがあるシートも、回路の一部として計算します。 <sub>`a_sheet_on_the_return_side_of_a_load_is_fed`</sub>
 - 開いている接点の先のシートに電源があるかを調べるときも、置き換えた値を使います。 <sub>`a_replaced_supply_value_reaches_a_sheet_behind_an_open_contact`</sub>
-- 交流の電源につながる部品は判定せず、そのリレーの接点は図面の状態で計算したことを知らせます。 <sub>`parts_on_an_ac_supply_are_named_as_not_calculated`</sub>
+- 交流の電源につながるコイルは接点を動作させず、接点は図面の状態で計算したことを知らせます。 <sub>`parts_on_an_ac_supply_are_named_as_not_calculated`</sub>
 - 入力の下限の電圧がある電源装置は、閉じた回路で交流の電源につながっていれば、交流側を計算しなくても直流の出力を保ちます。 <sub>`a_power_supply_fed_by_ac_keeps_its_output`</sub>
 - 入力がどの電源にもつながらない電源装置は出力を0Vとして計算し、その理由を知らせます。 <sub>`a_power_supply_without_an_input_supply_is_named`</sub>
 - 定格電圧の無いコイルは、ほかの部品と直列でも、自分の回路の電源の電圧と比べます。 <sub>`an_unrated_coil_uses_the_supply_of_its_own_system`</sub>
@@ -1284,7 +1308,7 @@
 - 変圧器を通して交流の電源につながる電源装置は、出力を計算します。 <sub>`a_power_supply_behind_a_transformer_keeps_its_output`</sub>
 - 別のシートの、値を読み取れない電源だけにつながるシートは、電源がないとは示さず、その電源を示します。 <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - 交流の電源と値を読み取れない電源しか無いときは、エラーに両方を示します。 <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
-- 電源が交流だけのときは、計算せずに、その電源を示します。 <sub>`only_ac_supplies_are_named_in_the_error`</sub>
+- 電源が交流だけのときは式で計算し、判定できないものを示します。 <sub>`only_ac_supplies_are_named_in_the_error`</sub>
 
 ### rating
 
@@ -1585,6 +1609,7 @@
 
 ### DCシミュレーション
 
+- コイルの入力電圧が数字だけのときは、交流か直流かを値の欄で判断します。 <sub>`a_bare_coil_voltage_takes_the_kind_from_the_value`</sub>
 - 不正なngspice実行ファイルでのシミュレーションは明示的なエラーになる(暗黙のフォールバックはしない)。 <sub>`missing_ngspice_is_an_explicit_error`</sub>
 - スイッチを操作すると、DC動作点はネットごとの電圧(この例では0〜24V)と部品ごとの電流・電力を報告する(2Aランプは約2A/約48W)。 <sub>`op_reports_net_voltages_and_component_currents`</sub>
 - what-ifで操作状態のスイッチを開路指定すると負荷電流はゼロになり、結果にどのスイッチを開いたかが明記される。 <sub>`open_switch_cuts_the_current`</sub>
@@ -2522,11 +2547,11 @@
 - 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 - 入力が交流の電源や値を読み取れない電源につながる電源装置の先の回路は、出力の電圧がある状態で判定します。 <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
-- 電源が交流だけのときは、計算していないことと、その電源とすべての負荷を示します。シート1枚でも全体でも、ngspiceがなくても同じです。 <sub>`only_ac_supplies_is_never_a_pass`</sub>
+- 電源が交流だけのとき、シートの回路計算は電源と負荷を示し、プロジェクトは式で計算します。どちらも合格にはせず、ngspiceがなくても同じです。 <sub>`only_ac_supplies_is_never_a_pass`</sub>
 - 直流の回路の隣で交流の電池につながる負荷は、接点の組み合わせではなく、交流のため判定していないことを知らせます。 <sub>`a_load_on_an_ac_battery_is_named_with_the_reason`</sub>
 - 交流の電池は判定していないことを知らせ、隣の直流の回路は一部だけの計算とせず通常どおり判定します。 <sub>`an_ac_battery_is_not_reported_as_unreadable`</sub>
 - 直流の電圧がかかる交流のコイルは、動作電圧で判定せず、判定していないことを知らせます。 <sub>`an_ac_coil_on_direct_current_is_not_judged`</sub>
-- 交流の電源につながる負荷は、電流が流れない回路とは示さず、交流のため判定していないことを知らせます。 <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
+- 交流の電源につながる負荷は式で計算し、電流が流れない回路とは示しません。 <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
 - 図面の検査と電気の検査の指摘コードは、どれも件数に1回ずつ数えます。 <sub>`every_check_code_is_counted_once`</sub>
 - 検証結果は検査の項目数を返し、図面の検査はシート1枚よりプロジェクト全体のほうが多くなります。 <sub>`the_report_counts_the_checks`</sub>
 - 盤レイアウトだけの図面では盤の検査だけを数え、盤レイアウト1枚の検証は検査をしないので0になります。 <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
@@ -4158,6 +4183,8 @@
 - 判定できなかった指摘があるときは、その件数を表示し、問題がないとは表示しません。 <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
 - エラーがあるときも、判定できなかった項目の件数を表示します。 <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
 - 読み取れない値は、未評価の件数ではなくエラーとして表示します。 <sub>`verify_shows_an_unreadable_value_as_an_error`</sub>
+- 食い違いのあるネットは、不明ではなく不一致と表示します。 <sub>`a_conflicted_net_reads_as_mismatch`</sub>
+- 交流の結果は交流の計算として表示し、部品ごとの電流、電圧、電圧降下を並べます。 <sub>`an_ac_result_lists_the_parts`</sub>
 
 
 ## フロントエンド (エディタUI)
@@ -5681,6 +5708,7 @@
 - 計算できなかったときは、赤い帯に理由を出す。 <sub>`simulation status band`</sub>
 - 図面を変更したあとは「未実行」にする。 <sub>`simulation status band`</sub>
 - 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
+- 交流の計算があるときは、直流の動作点だけとは表示しない <sub>`simulationBand with AC`</sub>
 
 ### symbolApply
 

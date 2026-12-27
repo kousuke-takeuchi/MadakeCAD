@@ -82,6 +82,8 @@ export interface SimulationBandState {
   hasResult: boolean;
   sheetName: string;
   ranAt: Date | null;
+  /** 交流の計算の要約 (交流の電源がない図面では無い)。 */
+  ac?: { with_dc: boolean };
 }
 
 export function simulationBand(s: SimulationBandState): SolveBandState | null {
@@ -91,7 +93,7 @@ export function simulationBand(s: SimulationBandState): SolveBandState | null {
   return {
     kind: "ok",
     titleKey: "simulation.band.solved",
-    textKey: "simulation.band.solvedText",
+    textKey: !s.ac ? "simulation.band.solvedText" : s.ac.with_dc ? "simulation.band.solvedBothText" : "simulation.band.solvedAcText",
     params: { sheet: s.sheetName, time: formatRunTime(s.ranAt) },
   };
 }

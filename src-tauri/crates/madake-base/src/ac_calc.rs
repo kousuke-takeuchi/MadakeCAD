@@ -1202,6 +1202,10 @@ pub(crate) fn apply_to_report(project: &Project, report: &mut VerifyReport, shee
         report.solve = SolveStatus::Solved;
         report.diagnostics.retain(|d| d.code != "elec.not_evaluated");
     }
+    // 接点の定格と変圧器の容量は、交流の計算だけが比べる
+    if report.checks.electrical > 0 {
+        report.checks.electrical += 2;
+    }
     report.assumptions.extend(ac.assumptions);
 }
 

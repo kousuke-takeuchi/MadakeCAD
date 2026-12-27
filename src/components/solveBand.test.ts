@@ -168,3 +168,14 @@ describe("simulation status band", () => {
     });
   });
 });
+
+describe("simulationBand with AC", () => {
+  const solved = { error: null, stale: false, hasResult: true, sheetName: "1", ranAt: null };
+
+  // ja: 交流の計算があるときは、直流の動作点だけとは表示しない
+  it("does not call an AC calculation a DC operating point", () => {
+    expect(simulationBand({ ...solved, ac: { with_dc: false } })?.textKey).toBe("simulation.band.solvedAcText");
+    expect(simulationBand({ ...solved, ac: { with_dc: true } })?.textKey).toBe("simulation.band.solvedBothText");
+    expect(simulationBand(solved)?.textKey).toBe("simulation.band.solvedText");
+  });
+});

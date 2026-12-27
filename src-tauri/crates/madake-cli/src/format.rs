@@ -256,7 +256,12 @@ pub fn imported(what: &str, result: &Value, path: &str) -> String {
 /// `madake sim`
 pub fn sim_op(result: &Value) -> String {
     let voltage = result["voltage"].as_f64().unwrap_or(0.0);
-    let mut out = format!("DC動作点 (電源 {voltage}V)\n");
+    let ac = result.get("ac").filter(|ac| ac.is_object());
+    let mut out = match ac.map(|ac| ac["with_dc"].as_bool() == Some(true)) {
+        None => format!("DC動作点 (電源 {voltage}V)\n"),
+        Some(true) => format!("DC動作点と交流の計算 (直流の電源 {voltage}V)\n"),
+        Some(false) => "交流の計算\n".to_string(),
+    };
     let nets = result["nets"].as_array().cloned().unwrap_or_default();
     if !nets.is_empty() {
         out.push_str("\nネット電圧:\n");
@@ -287,6 +292,20 @@ pub fn sim_op(result: &Value) -> String {
                 continue;
             };
             out.push_str(&format!("  {:<8} {amps:>7.3} A  {watts:>8.2} W\n", text(c, "reference")));
+        }
+    }
+    let parts = ac.and_then(|ac| ac["parts"].as_array()).cloned().unwrap_or_default();
+    if !parts.is_empty() {
+        out.push_str("\n交流の部品 (電流・回路の電圧・電圧降下):\n");
+        for p in &parts {
+            let shown = |key: &str, digits: usize, unit: &str| p[key].as_f64().map_or_else(|| "なし".into(), |v| format!("{v:.digits$} {unit}"));
+            out.push_str(&format!(
+                "  {:<8} {:>10}  {:>8}  {:>8}\n",
+                text(p, "reference"),
+                shown("amps", 3, "A"),
+                shown("volts", 1, "V"),
+                shown("drop_percent", 2, "%")
+            ));
         }
     }
     for w in result["warnings"].as_array().cloned().unwrap_or_default() {
@@ -1475,6 +1494,17 @@ mod tests {
     fn a_conflicted_net_reads_as_mismatch() {
         let value = serde_json::json!({"nets": [{"name": "A", "kind": "unknown", "origin": "entered", "conflicted": true}], "conflicts": []});
         assert!(potentials(&value).starts_with("A\t不一致\t"), "{}", potentials(&value));
+    }
+
+
+    /// An AC result is headed as an AC calculation and lists the current, voltage and drop of each part.
+    /// 交流の結果は交流の計算として表示し、部品ごとの電流、電圧、電圧降下を並べます。
+    #[test]
+    fn an_ac_result_lists_the_parts() {
+        let value = serde_json::json!({"voltage": 200.0, "ac": {"with_dc": false, "parts": [{"reference": "H1", "amps": 10.0, "volts": 200.0, "drop_percent": 3.56}]}});
+        let shown = sim_op(&value);
+        assert!(shown.starts_with("交流の計算") && !shown.contains("DC"), "{shown}");
+        assert!(shown.contains("H1") && shown.contains("10.000 A") && shown.contains("3.56 %"), "{shown}");
     }
 
 }

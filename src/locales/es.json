@@ -2075,7 +2075,9 @@
       "notRun": "Sin ejecutar",
       "staleText": "El plano cambió y no se ha calculado desde entonces. Vuelva a ejecutar para actualizar.",
       "solved": "Calculado",
-      "solvedText": "Punto de operación en CC. Hoja «{sheet}», {time}."
+      "solvedText": "Punto de operación en CC. Hoja «{sheet}», {time}.",
+      "solvedBothText": "Punto de funcionamiento en CC y cálculo de CA. Hoja «{sheet}», {time}.",
+      "solvedAcText": "Cálculo de CA. Hoja «{sheet}», {time}."
     },
     "noResult": "No hay resultado. No se muestran valores de tensión ni de corriente.",
     "warnings": "Avisos ({count})",
@@ -2185,7 +2187,9 @@
         "voltage_drop_unevaluated_load": "No se pudo evaluar la caída de tensión de algunas cargas.",
         "load_not_energized": "Algunas cargas no están alimentadas y no se evaluaron.",
         "device_excluded": "Algunos dispositivos quedan fuera del cálculo.",
-        "exclusive_contacts": "Cerrar todos los contactos a la vez cortocircuitaría la alimentación."
+        "exclusive_contacts": "Cerrar todos los contactos a la vez cortocircuitaría la alimentación.",
+        "contact_rating": "Una corriente supera la corriente asignada de un contacto.",
+        "transformer_rating": "Una carga supera la potencia asignada de un transformador."
       },
       "panel": {
         "off_rail": "Un componente no está montado en carril DIN.",
@@ -2211,7 +2215,10 @@
         "wire_unchecked": "No se pudo comprobar la corriente admisible de un cable.",
         "unreadable_value": "No se puede leer un valor nominal.",
         "not_judged": "Hay comprobaciones que no se realizaron.",
-        "contacts_unstable": "El estado de los contactos no se estabiliza."
+        "contacts_unstable": "El estado de los contactos no se estabiliza.",
+        "contact_rating": "Una corriente supera la corriente asignada de un contacto.",
+        "transformer_rating": "Una carga supera la potencia asignada de un transformador.",
+        "voltage_drop": "La caída de tensión supera el límite."
       }
     },
     "unevaluated": "Sin evaluar",

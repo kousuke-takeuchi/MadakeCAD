@@ -2075,7 +2075,9 @@
       "notRun": "Nicht ausgeführt",
       "staleText": "Die Zeichnung wurde geändert und seitdem nicht berechnet. Zum Aktualisieren erneut ausführen.",
       "solved": "Berechnet",
-      "solvedText": "DC-Arbeitspunkt. Blatt „{sheet}“, {time}."
+      "solvedText": "DC-Arbeitspunkt. Blatt „{sheet}“, {time}.",
+      "solvedBothText": "Gleichstrom-Arbeitspunkt und Wechselstromberechnung. Blatt „{sheet}“, {time}.",
+      "solvedAcText": "Wechselstromberechnung. Blatt „{sheet}“, {time}."
     },
     "noResult": "Es liegt kein Ergebnis vor. Spannungs- und Stromwerte werden nicht angezeigt.",
     "warnings": "Hinweise ({count})",
@@ -2185,7 +2187,9 @@
         "voltage_drop_unevaluated_load": "Der Spannungsfall einiger Verbraucher konnte nicht bewertet werden.",
         "load_not_energized": "Einige Verbraucher sind nicht bestromt und wurden nicht bewertet.",
         "device_excluded": "Einige Geräte sind nicht in die Berechnung einbezogen.",
-        "exclusive_contacts": "Würden alle Kontakte gleichzeitig schließen, wäre die Versorgung kurzgeschlossen."
+        "exclusive_contacts": "Würden alle Kontakte gleichzeitig schließen, wäre die Versorgung kurzgeschlossen.",
+        "contact_rating": "Ein Strom überschreitet den Bemessungsstrom eines Kontakts.",
+        "transformer_rating": "Eine Last überschreitet die Bemessungsleistung eines Transformators."
       },
       "panel": {
         "off_rail": "Ein Bauteil sitzt nicht auf einer Hutschiene.",
@@ -2211,7 +2215,10 @@
         "wire_unchecked": "Eine Strombelastbarkeit konnte nicht geprüft werden.",
         "unreadable_value": "Ein Bemessungswert kann nicht gelesen werden.",
         "not_judged": "Einige Prüfungen wurden nicht durchgeführt.",
-        "contacts_unstable": "Die Kontaktzustände stellen sich nicht stabil ein."
+        "contacts_unstable": "Die Kontaktzustände stellen sich nicht stabil ein.",
+        "contact_rating": "Ein Strom überschreitet den Bemessungsstrom eines Kontakts.",
+        "transformer_rating": "Eine Last überschreitet die Bemessungsleistung eines Transformators.",
+        "voltage_drop": "Der Spannungsfall überschreitet den Grenzwert."
       }
     },
     "unevaluated": "Nicht bewertet",

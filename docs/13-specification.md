@@ -10,11 +10,33 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6406 specification clauses** across 6 areas.
+**6431 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
 
+
+### ac_calc_tests
+
+- A project without an AC source is left alone. <sub>`a_dc_project_is_left_alone`</sub>
+- The single-phase drop is 35.6 x length x current / (1000 x size), and passes within the limit. <sub>`single_phase_drop_within_the_limit`</sub>
+- A drop above the project limit is reported. <sub>`single_phase_drop_over_the_limit`</sub>
+- The three-phase drop is 30.8 x length x line current / (1000 x size) of the line voltage. <sub>`three_phase_drop_and_motor_current`</sub>
+- The current from power is P / (V x pf) for single phase and P / (sqrt3 x V x pf) for three phase. <sub>`current_from_power_and_power_factor`</sub>
+- A load without current or power, or with power but no power factor, is not judged. <sub>`missing_current_or_power_factor_is_not_judged`</sub>
+- A motor with only its power is not judged: the power is its output and the efficiency is unknown. <sub>`a_motor_with_power_only_is_not_judged`</sub>
+- Without a wire length the drop is not judged, while the current is still compared. <sub>`no_length_leaves_the_drop_unjudged`</sub>
+- A load fed through two paths is not judged. <sub>`two_paths_are_not_judged`</sub>
+- Currents on a shared conductor add up, per phase of a three-phase supply. <sub>`single_phase_loads_add_per_phase`</sub>
+- A conductor above its ampacity times the reduction factor is reported. <sub>`ampacity_is_compared_with_the_sum`</sub>
+- A current above a fuse, breaker or contact rating is reported, and a missing rating is not judged. <sub>`fuse_and_contact_ratings`</sub>
+- With contacts as drawn, a load behind an open contact is not judged. <sub>`a_load_behind_an_open_contact_is_not_judged`</sub>
+- The transformer primary takes the larger of the rated current and the reflected load current. <sub>`a_transformer_reflects_to_the_primary`</sub>
+- Loads behind a transformer without its data are not judged and the transformer is named. <sub>`a_transformer_without_data_is_not_judged`</sub>
+- A rectifier and a source without a readable voltage are named as not judged. <sub>`unknown_consumers_and_sources_are_named`</sub>
+- A neutral used by loads of two phases leaves their drop unjudged. <sub>`a_shared_neutral_is_not_judged`</sub>
+- The project verification reports an AC voltage drop and states the assumptions, without a solver. <sub>`the_verification_reports_the_ac_drop`</sub>
+- The simulation of an AC-only project returns currents, wire ratios and drop, without a solver. <sub>`the_simulation_returns_the_ac_results`</sub>
 
 ### autosave
 
@@ -1241,6 +1263,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A potential reaches the net behind a terminal jumper and a cable core on another sheet, so a wrong join there is reported. <sub>`jumpers_and_cable_cores_carry_a_potential`</sub>
 - Copies of a label, a duplicated sheet and a tidy variant repeat the same potential, so none of them is a conflict. <sub>`copies_of_a_potential_are_not_conflicts`</sub>
 - Undoing and redoing a potential on a power symbol restores the project exactly, and the same potential again adds no undo step. <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
+- A single-phase source drawn between two phases takes the phase entered on its second terminal instead of N. <sub>`an_entered_phase_overrides_the_neutral_of_a_single_phase_source`</sub>
+- A net whose potentials disagree is marked as conflicted. <sub>`a_conflicted_net_is_marked`</sub>
 
 ### project_sim_tests
 
@@ -1255,14 +1279,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A sheet whose circuit reaches no source is an error for that sheet, not a result of 0 V. <sub>`a_sheet_with_no_path_to_a_source_is_an_error`</sub>
 - A sheet fed only through a contact that is open in the drawing is calculated, and its lamp is off. <sub>`a_sheet_behind_an_open_contact_is_still_calculated`</sub>
 - A project without any source says so instead of naming one sheet. <sub>`a_project_without_a_source_is_an_error`</sub>
-- An AC supply on another sheet does not stop the DC calculation, and it is reported as not calculated. <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
+- An AC supply on another sheet does not stop the DC calculation, and its sheet shows the calculation by formula. <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
 - A study case that operates a switch on one sheet applies when another sheet is shown. <sub>`case_conditions_apply_across_sheets`</sub>
 - The voltage drop of wires on three sheets is added up from the source to the load: each wire is within the limit, together they are over it. <sub>`voltage_drop_adds_up_across_sheets`</sub>
 - Lamps on a sheet that no source reaches do not stop the calculation of the other sheets, and the project result says they are not calculated instead of showing 0 V as a result. <sub>`an_unfed_sheet_is_reported_in_the_project_result`</sub>
 - A lamp whose supply label is mistyped is reported even when its other end is on the common 0 V. <sub>`a_lamp_connected_only_to_the_common_zero_volts_is_not_judged`</sub>
 - A sheet that holds only the return side of a lamp on another sheet is part of the circuit. <sub>`a_sheet_on_the_return_side_of_a_load_is_fed`</sub>
 - A replaced value applies when the program checks whether a sheet behind an open contact has a source. <sub>`a_replaced_supply_value_reaches_a_sheet_behind_an_open_contact`</sub>
-- A part fed by an AC supply is not judged, and the message says that contacts of its relay stay as drawn. <sub>`parts_on_an_ac_supply_are_named_as_not_calculated`</sub>
+- A coil on an AC supply does not operate its relay, and the message says that the contacts stay as drawn. <sub>`parts_on_an_ac_supply_are_named_as_not_calculated`</sub>
 - A power supply with an input voltage limit keeps its DC output when a closed path connects it to an AC supply, because the AC side is not calculated. <sub>`a_power_supply_fed_by_ac_keeps_its_output`</sub>
 - A power supply whose input reaches no source gives 0 V, and the result says why. <sub>`a_power_supply_without_an_input_supply_is_named`</sub>
 - A coil without a rated voltage is compared with the supply of its own circuit, even when that circuit is in series with another part. <sub>`an_unrated_coil_uses_the_supply_of_its_own_system`</sub>
@@ -1284,7 +1308,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A power supply fed by AC through a transformer keeps its output. <sub>`a_power_supply_behind_a_transformer_keeps_its_output`</sub>
 - A sheet fed only by a supply on another sheet whose value cannot be read is told so, not that it has no supply. <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - When the only supplies are an AC supply and one whose value cannot be read, the error names both. <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
-- When every supply is AC, the calculation is refused with the names of the supplies. <sub>`only_ac_supplies_are_named_in_the_error`</sub>
+- When every supply is AC, the result is calculated by formula and names what it cannot judge. <sub>`only_ac_supplies_are_named_in_the_error`</sub>
 
 ### rating
 
@@ -1585,6 +1609,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### DC simulation
 
+- A coil whose entered voltage is a bare number takes AC or DC from the value field. <sub>`a_bare_coil_voltage_takes_the_kind_from_the_value`</sub>
 - Simulation with an invalid ngspice binary fails with an explicit error (no silent fallback). <sub>`missing_ngspice_is_an_explicit_error`</sub>
 - With the switch operated, the DC operating point reports per-net voltages (0-24 V here) and per-component current and power (a 2 A lamp shows ~2 A / ~48 W). <sub>`op_reports_net_voltages_and_component_currents`</sub>
 - Declaring an operated switch open in the what-if analysis drops the load current to zero, and the result notes which switches were opened. <sub>`open_switch_cuts_the_current`</sub>
@@ -2522,11 +2547,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A fuse without any rating is listed as not judged instead of being passed over. <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - A converter without an output voltage does not stop the calculation of the rest, and its missing input current is told. <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 - The circuit behind a power supply is judged at its output voltage when its input comes from an AC supply or a supply whose value cannot be read. <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
-- When every supply is AC, the result says that nothing was calculated and names the supply and each load, on one sheet and for the project, with and without the solver. <sub>`only_ac_supplies_is_never_a_pass`</sub>
+- When every supply is AC, the sheet calculation alone names the supply and each load, the project calculates by formula, and neither passes, with and without the solver. <sub>`only_ac_supplies_is_never_a_pass`</sub>
 - A load on an AC battery beside a DC circuit is told as not judged because of the AC supply, not because of its contacts. <sub>`a_load_on_an_ac_battery_is_named_with_the_reason`</sub>
 - An AC battery is told as not judged, and the DC circuit beside it is judged as usual, not as partly calculated. <sub>`an_ac_battery_is_not_reported_as_unreadable`</sub>
 - An AC coil with a DC voltage across it is told as not judged instead of being judged by its pickup voltage. <sub>`an_ac_coil_on_direct_current_is_not_judged`</sub>
-- A load on an AC supply is told as not judged because of the AC supply, not as a load that no contact state energizes. <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
+- A load on an AC supply is calculated by formula and is never told as a load that no contact state energizes. <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
 - Every drawing and electrical check code is counted once, so the number shown in the result matches the checks. <sub>`every_check_code_is_counted_once`</sub>
 - The report tells how many kinds of checks were made, with more drawing checks for the whole project than for one sheet. <sub>`the_report_counts_the_checks`</sub>
 - A project with panel sheets only counts the panel checks, and one panel sheet alone counts none. <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
@@ -4158,6 +4183,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Findings that could not be judged are counted on their own line, and the no problems line is not shown. <sub>`verify_counts_unevaluated_items_instead_of_a_pass`</sub>
 - The count of items that were not judged is also shown when there are errors. <sub>`verify_counts_unevaluated_items_beside_errors`</sub>
 - An unreadable value is shown as an error, not only counted as an item that was not judged. <sub>`verify_shows_an_unreadable_value_as_an_error`</sub>
+- A net in conflict is shown as 不一致, not as 不明. <sub>`a_conflicted_net_reads_as_mismatch`</sub>
+- An AC result is headed as an AC calculation and lists the current, voltage and drop of each part. <sub>`an_ac_result_lists_the_parts`</sub>
 
 
 ## Frontend (editor UI)
@@ -5681,6 +5708,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows a red band with the message when the calculation failed <sub>`simulation status band`</sub>
 - shows not run after the drawing changed <sub>`simulation status band`</sub>
 - shows solved with the sheet and time of the result <sub>`simulation status band`</sub>
+- does not call an AC calculation a DC operating point <sub>`simulationBand with AC`</sub>
 
 ### symbolApply
 

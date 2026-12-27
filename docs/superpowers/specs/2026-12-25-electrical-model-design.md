@@ -328,6 +328,18 @@ Running an analysis is not a command; it changes nothing in the document.
      `交流100V` and `AC200` without a unit count as AC; a lower-case `a` is a number of contacts, and a current
      under 0.1 A is read as the coil current. Both limits are the program's choice.
 5. **AC by formula.** Level 4.
+   As built (`ac_calc.rs`), where the text above left a point open:
+   - Current from power is the definition of AC power, `P / (V·pf)` and `P / (√3·V·pf)`, with entered `pf`
+     only. `Load` has no efficiency, so a motor with `rated_w` alone is not judged.
+   - `K = 17.8` per conductor for every two-wire circuit (35.6 for equal conductors); `30.8` times the longest
+     phase path for a three-phase load. A line-to-neutral voltage is `V / √3`.
+   - Currents add arithmetically. A three-phase load on a conductor that also feeds single-phase loads, and a
+     load whose neutral carries two phases, have no drop (not judged).
+   - A transformer primary takes `max(rated_va / primary_v, I2·secondary_v / primary_v)`.
+   - Verification closes every contact and switch (changeover at the operated side); simulation uses the drawn
+     and operated state. AC coils do not operate contacts by themselves.
+   - A supply with any load that cannot be judged reports excesses only, never a ratio within the limit.
+   - `rated_v` must equal the circuit voltage (to the whole volt), otherwise the load is not judged.
 6. **Protection checks.** Level 5 and the two report kinds.
 
 ## Test plan

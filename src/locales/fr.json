@@ -2075,7 +2075,9 @@
       "notRun": "Non exécuté",
       "staleText": "Le plan a été modifié et n'a pas été recalculé. Relancez pour actualiser.",
       "solved": "Calculé",
-      "solvedText": "Point de fonctionnement CC. Feuille « {sheet} », {time}."
+      "solvedText": "Point de fonctionnement CC. Feuille « {sheet} », {time}.",
+      "solvedBothText": "Point de fonctionnement en courant continu et calcul en courant alternatif. Feuille « {sheet} », {time}.",
+      "solvedAcText": "Calcul en courant alternatif. Feuille « {sheet} », {time}."
     },
     "noResult": "Aucun résultat. Les valeurs de tension et de courant ne sont pas affichées.",
     "warnings": "Remarques ({count})",
@@ -2185,7 +2187,9 @@
         "voltage_drop_unevaluated_load": "La chute de tension de certaines charges n’a pas pu être évaluée.",
         "load_not_energized": "Certaines charges ne sont pas alimentées et n’ont pas été évaluées.",
         "device_excluded": "Certains appareils sont exclus du calcul.",
-        "exclusive_contacts": "Fermer tous les contacts en même temps court-circuiterait l’alimentation."
+        "exclusive_contacts": "Fermer tous les contacts en même temps court-circuiterait l’alimentation.",
+        "contact_rating": "Un courant dépasse le courant assigné d'un contact.",
+        "transformer_rating": "Une charge dépasse la puissance assignée d'un transformateur."
       },
       "panel": {
         "off_rail": "Un composant n'est pas monté sur un rail DIN.",
@@ -2211,7 +2215,10 @@
         "wire_unchecked": "L'intensité admissible d'un fil n'a pas pu être vérifiée.",
         "unreadable_value": "Une valeur assignée est illisible.",
         "not_judged": "Certaines vérifications n’ont pas été effectuées.",
-        "contacts_unstable": "L’état des contacts ne se stabilise pas."
+        "contacts_unstable": "L’état des contacts ne se stabilise pas.",
+        "contact_rating": "Un courant dépasse le courant assigné d'un contact.",
+        "transformer_rating": "Une charge dépasse la puissance assignée d'un transformateur.",
+        "voltage_drop": "La chute de tension dépasse la limite."
       }
     },
     "unevaluated": "Non évalué",
