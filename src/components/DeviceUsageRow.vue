@@ -14,7 +14,7 @@ const sites = computed(() => (store.project && props.deviceId ? usageSites(store
 </script>
 
 <template>
-  <div v-if="sites.length > 1" class="prow">
+  <div v-if="sites.length" class="prow">
     <span class="plabel">{{ t("deviceRef.usage") }}</span>
     <span class="pvalue">
       <button v-for="s in sites" :key="s.entity_id" class="xref-link" @click="reveal({ sheetId: s.sheet_id, entityIds: [s.entity_id] })">

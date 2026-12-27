@@ -76,7 +76,8 @@ function pick(r: FindingRow) {
   if (sheetId !== store.activeSheetId) store.activeSheetId = sheetId;
   // 参照記号の重複は1つのシンボルを選び、プロパティの参照記号の欄へ移る (画面32)
   if (r.diagnostic.code === "device.tag_duplicate") {
-    controller.reveal(r.diagnostic.entity_ids.slice(0, 1));
+    const shown = store.activeSheet?.entities ?? {};
+    controller.reveal(r.diagnostic.entity_ids.filter((id) => id in shown).slice(0, 1));
     useDeviceReferenceStore().focusReference();
     return;
   }

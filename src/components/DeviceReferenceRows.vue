@@ -18,6 +18,8 @@ const store = useDocumentStore();
 const requests = useDeviceReferenceStore();
 
 const device = computed(() => (props.entity.device ? store.project?.devices?.[props.entity.device] : undefined));
+/** 参照記号の入力中は、すぐに反映される番号の確定を表示しない (画面32)。 */
+const editing = computed(() => reference.value.trim() !== props.entity.reference.trim());
 const state = computed(() => (store.project ? referenceState(store.project, props.entity, reference.value, scope.value) : null));
 
 function message(m: { key: string; values: Record<string, unknown> }): string {
@@ -66,7 +68,7 @@ onMounted(focus);
   <div v-if="state?.suggestion" class="phint tight">
     <button class="link" @click="reference = state.suggestion!">{{ t("deviceRef.useNumber", { reference: state.suggestion }) }}</button>
   </div>
-  <div v-if="device" class="prow">
+  <div v-if="device && !editing" class="prow">
     <span class="plabel">{{ t("deviceRef.fixed") }}</span>
     <span class="pvalue">
       <input type="checkbox" :checked="!!device.tag_fixed" :aria-label="t('deviceRef.fixed')" @change="setFixed" />

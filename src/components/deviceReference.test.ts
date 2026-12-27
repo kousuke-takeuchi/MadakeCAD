@@ -1,7 +1,7 @@
 // プロパティの参照記号の状態 (画面32)。変更の対象、件数の案内、エラーと空き番号。
 import { describe, expect, it } from "vitest";
 import type { Device, Entity, Project, RenumberRow, Sheet } from "../ipc";
-import { freeReference, referenceState, renumberCaption, usageSites } from "./deviceReference";
+import { freeReference, joinsDevice, referenceState, renumberCaption, usageSites } from "./deviceReference";
 
 type Sym = Extract<Entity, { kind: "symbol" }>;
 
@@ -85,6 +85,38 @@ describe("reference row states", () => {
   it("does not judge free contacts when the target part has no contact configuration", () => {
     const plain = { ...project, devices: { d1: dev("d1", "K1"), d2: dev("d2", "K2") } };
     expect(referenceState(plain, contact, "K2", "one").error).toBeNull();
+  });
+
+  // ja: 1個だけの接点は、変更の対象を選ばなくても、コイルと同じ参照記号にしてリレーの接点にできる
+  it("lets a lone contact take the reference of a coil", () => {
+    const lone = sym("n9", "d9", "K9");
+    const p = {
+      sheets: [sheet("s1", [coil, lone])],
+      devices: { d1: dev("d1", "K1"), d9: dev("d9", "K9") },
+    } as unknown as Project;
+    expect(joinsDevice(p, lone, "K1")).toBe(true);
+    const state = referenceState(p, lone, "K1", "all");
+    expect([state.showScope, state.error]).toEqual([false, null]);
+    expect(state.hint).toEqual({ key: "deviceRef.moveContactAlone", values: { to: "K1" } });
+  });
+
+  // ja: 1個だけのシンボルでも、1つのデバイスを分け合えない部品の参照記号には変更できない
+  it("refuses a used reference for a lone symbol that cannot share the device", () => {
+    const lamp = sym("h1", "d8", "H1", "lamp");
+    const second = sym("c9", "d9", "K9", "relay_coil");
+    const p = {
+      sheets: [sheet("s1", [coil, lamp, second])],
+      devices: { d1: dev("d1", "K1"), d8: dev("d8", "H1"), d9: dev("d9", "K9") },
+    } as unknown as Project;
+    expect(referenceState(p, lamp, "K1", "all").error?.key).toBe("deviceRef.used");
+    expect(referenceState(p, second, "K1", "all").error?.key).toBe("deviceRef.used");
+  });
+
+  // ja: このシンボルだけの変更でも、コイルのあるデバイスへ2個目のコイルは移せない
+  it("refuses a second coil when only this symbol changes", () => {
+    const plain = { ...project, devices: { d1: dev("d1", "K1"), d2: dev("d2", "K2") } };
+    const state = referenceState(plain, coil, "K2", "one");
+    expect([state.error?.key, state.suggestion]).toEqual(["deviceRef.used", "K3"]);
   });
 
   // ja: 旧形式の図面で2台が同じ参照記号なら、重複を知らせる

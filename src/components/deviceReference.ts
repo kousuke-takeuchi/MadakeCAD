@@ -1,7 +1,8 @@
 // プロパティの参照記号の状態 (画面32)。判定はエンジン (madake-base/src/device_edit.rs) と同じ規則で、
 // 送る前に画面で理由を示すためのもの。
 import { hasRelayFunctions } from "../canvas/deviceTerminals";
-import { relayRole } from "../canvas/relayXref";
+import { isBlockView } from "../canvas/dynamicSymbol";
+import { CONTACT_CONFIG_ATTR, relayRole } from "../canvas/relayXref";
 import { zoneAt } from "../canvas/xref";
 import type { Device, Entity, Project, RenumberRow } from "../ipc";
 
@@ -81,6 +82,38 @@ function hasRoom(target: Device, placed: PlacedSymbol[], kind: NonNullable<Retur
   return (target.functions ?? []).some((f) => fits.includes(f.kind) && !taken.has(f.key));
 }
 
+const BREAKERS = ["breaker_1p", "breaker_2p", "breaker_3p"];
+const PUSH_BUTTONS = ["pushbutton_no", "pushbutton_nc", "emergency_stop"];
+const MATE_HALVES = ["connector_plug", "connector_socket"];
+
+/** 1つのデバイスを分けて描けるシンボルの組か (エンジンの分け合いの規則のうち、画面から選べるもの)。 */
+function canShare(symbols: Sym[]): boolean {
+  const all = (test: (s: Sym) => boolean) => symbols.every(test);
+  const breakers = symbols.filter((s) => BREAKERS.includes(s.symbol_id)).length;
+  const coils = symbols.filter((s) => relayRole(s.symbol_id) === "coil").length;
+  if (all((s) => BREAKERS.includes(s.symbol_id) || contactKind(s.symbol_id) !== null)) {
+    if (breakers) return breakers === 1 && coils === 0 && !symbols.some((s) => s.symbol_id === "contactor_3p");
+    return coils <= 1;
+  }
+  if (all((s) => PUSH_BUTTONS.includes(s.symbol_id))) return symbols.some((s) => !!s.attrs?.[CONTACT_CONFIG_ATTR]?.trim());
+  return (
+    all((s) => MATE_HALVES.includes(s.symbol_id)) || all(isBlockView) || all((s) => s.symbol_id === "connector_contact")
+  );
+}
+
+/**
+ * 1個だけのシンボルを、使用中の参照記号のデバイスへ移すか。配置した接点の参照記号をコイルと同じにする操作で、
+ * 移っても元のデバイスには何も残らないので、「変更の対象」を選ばなくてもよい。
+ */
+export function joinsDevice(project: Project, entity: Sym, reference: string): boolean {
+  const to = reference.trim();
+  if (!to || to === entity.reference.trim() || !entity.device) return false;
+  const placed = placedSymbols(project);
+  if (placed.filter((p) => p.symbol.device === entity.device).length !== 1) return false;
+  const others = placed.filter((p) => p.symbol.reference.trim() === to).map((p) => p.symbol);
+  return others.length > 0 && new Set(others.map((s) => s.device)).size === 1 && canShare([entity, ...others]);
+}
+
 export function referenceState(project: Project, entity: Sym, input: string, scope: ReferenceScope): ReferenceState {
   const placed = placedSymbols(project);
   const device = entity.device ? project.devices?.[entity.device] : undefined;
@@ -98,7 +131,7 @@ export function referenceState(project: Project, entity: Sym, input: string, sco
       : state;
   }
   const other = holders.find((d) => d.id !== device.id);
-  const one = scope === "one" && count >= 2;
+  const one = (scope === "one" && count >= 2) || joinsDevice(project, entity, to);
   if (!one) {
     if (other) {
       return { ...state, error: { key: "deviceRef.used", values: { reference: to } }, suggestion: freeReference(project, to) };
@@ -111,7 +144,14 @@ export function referenceState(project: Project, entity: Sym, input: string, sco
   if (other && kind && !hasRoom(other, placed, kind)) {
     return { ...state, error: { key: "deviceRef.noFree", values: { reference: to, contact: kind } } };
   }
+  // コイルは1台に1個だけ
+  const target = other && placed.filter((p) => p.symbol.device === other.id);
+  if (kind === "coil" && target?.some((p) => relayRole(p.symbol.symbol_id) === "coil")) {
+    return { ...state, error: { key: "deviceRef.used", values: { reference: to } }, suggestion: freeReference(project, to) };
+  }
   const key = kind === "coil" ? "deviceRef.moveCoil" : kind && kind !== "main" ? "deviceRef.moveContact" : "deviceRef.moveSymbol";
+  // 元のデバイスにほかのシンボルが無ければ、移すことだけを案内する
+  if (count < 2) return { ...state, hint: { key: `${key}Alone`, values: { to } } };
   return { ...state, hint: { key, values: { from, to, others: count - 1 } } };
 }
 

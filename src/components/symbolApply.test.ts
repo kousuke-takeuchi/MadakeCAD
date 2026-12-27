@@ -197,8 +197,8 @@ describe("messages about ratings from the parts database", () => {
 describe("applying a device reference", () => {
   const contact = (id: string, value = "") => symbol({ id, symbol_id: "relay_contact_no", reference: "K1", value, device: "d1" } as Partial<SymbolEntity>);
 
-  function device(scopeValue = "") {
-    const entities = { e1: contact("e1", scopeValue), e2: contact("e2", scopeValue) };
+  function device(scopeValue = "", others: Record<string, SymbolEntity> = {}, contacts = ["e1", "e2"]) {
+    const entities: Record<string, SymbolEntity> = { ...Object.fromEntries(contacts.map((id) => [id, contact(id, scopeValue)])), ...others };
     const project = {
       sheets: [{ id: "s1", entities }],
       devices: { d1: { id: "d1", tag: { product: "K1" }, kind: "relay" } },
@@ -230,6 +230,13 @@ describe("applying a device reference", () => {
   it("moves only this symbol when the scope is this symbol", async () => {
     const d = device();
     await d.apply(edit({ reference: "K2", scope: "one" }));
+    expect(d.single).toEqual([{ type: "move_to_device", sheet_id: "s1", entity_id: "e1", reference: "K2" }]);
+  });
+
+  // ja: 1個だけの接点をコイルと同じ参照記号にすると、デバイスの改名ではなく移し替えを送る
+  it("moves a lone contact onto the coil's device", async () => {
+    const d = device("", { k2: symbol({ id: "k2", symbol_id: "relay_coil", reference: "K2", device: "d2" } as Partial<SymbolEntity>) }, ["e1"]);
+    await d.apply(edit({ reference: "K2", scope: "all" }));
     expect(d.single).toEqual([{ type: "move_to_device", sheet_id: "s1", entity_id: "e1", reference: "K2" }]);
   });
 

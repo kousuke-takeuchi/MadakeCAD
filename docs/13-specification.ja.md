@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6111仕様項目**。
+全6領域・**6116仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3246,6 +3246,7 @@
 - place_symbol は説明と attrs のスキーマの両方で、コネクタの種類、端子台・JST を connector_ref でまとめること、ピンの位置を get_pins で読むことをエージェントに伝える。 <sub>`place_symbol_describes_connectors`</sub>
 - 番号のあるピンが無いブロックは、どこでもピン名が鍵になる: place_symbol と get_pins は名前を鍵として返し、すき間と見出しの行は返さず、connect_pins は名前で配線でき、検証は未接続ピンを出さず、ネットリストもピン名で並ぶ。 <sub>`a_block_of_unnumbered_pins_is_keyed_by_name_in_every_pin_tool`</sub>
 - place_symbol の説明には、番号なしのピン・すき間と見出しの行・block_pin_text が書かれている。 <sub>`place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size`</sub>
+- place_symbolは、参照記号を省いて置いた部品に付いた参照記号を返す。 <sub>`place_symbol_returns_the_given_reference`</sub>
 
 ### 図枠テンプレート (REST)
 
@@ -5133,6 +5134,9 @@
 - このシンボルだけなら使用中の参照記号を指定でき、ほかのシンボルの数を案内する <sub>`reference row states`</sub>
 - 移った先に空いた接点が無いときはエラーになる <sub>`reference row states`</sub>
 - 移った先の部品に接点構成が無ければ、空きは判定しない <sub>`reference row states`</sub>
+- 1個だけの接点は、変更の対象を選ばなくても、コイルと同じ参照記号にしてリレーの接点にできる <sub>`reference row states`</sub>
+- 1個だけのシンボルでも、1つのデバイスを分け合えない部品の参照記号には変更できない <sub>`reference row states`</sub>
+- このシンボルだけの変更でも、コイルのあるデバイスへ2個目のコイルは移せない <sub>`reference row states`</sub>
 - 旧形式の図面で2台が同じ参照記号なら、重複を知らせる <sub>`reference row states`</sub>
 - デバイスを持たないシンボル (ネットの印など) は、空欄でもエラーにしない <sub>`reference row states`</sub>
 - 空き番号は、使っていない一番小さい番号になる <sub>`reference row states`</sub>
@@ -5459,6 +5463,7 @@
 - 実機ブロックの表示を切り替えると、変更が反映された後にメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
 - すべてを変更するときは、デバイスの参照記号の変更を1回送る <sub>`applying a device reference`</sub>
 - このシンボルだけのときは、このシンボルの移し替えを送る <sub>`applying a device reference`</sub>
+- 1個だけの接点をコイルと同じ参照記号にすると、デバイスの改名ではなく移し替えを送る <sub>`applying a device reference`</sub>
 - 型番と参照記号の変更は、同じ型番のシンボルも含めて1回の操作で送る <sub>`applying a device reference`</sub>
 
 ### symbolPickerDynamic

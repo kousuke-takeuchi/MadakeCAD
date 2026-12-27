@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6111 specification clauses** across 6 areas.
+**6116 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3246,6 +3246,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - place_symbol tells the agent which connector kinds exist, how to group terminal blocks and JST sockets with connector_ref, and to read pin positions with get_pins, both in its description and in the attrs schema. <sub>`place_symbol_describes_connectors`</sub>
 - A block whose only pins have no numbers is keyed by pin name everywhere: place_symbol and get_pins return the name as the key and skip spacer and caption rows, connect_pins wires by name, verification finds no unconnected pin, and the netlist lists the pins by name. <sub>`a_block_of_unnumbered_pins_is_keyed_by_name_in_every_pin_tool`</sub>
 - The place_symbol description tells the agent about unnumbered pins, spacer and caption rows and block_pin_text. <sub>`place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size`</sub>
+- place_symbol returns the reference that the application gave to a part placed without one. <sub>`place_symbol_returns_the_given_reference`</sub>
 
 ### Frame templates (REST)
 
@@ -5133,6 +5134,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - allows a used reference for only this symbol and says how many stay <sub>`reference row states`</sub>
 - refuses a move to a device without a free contact <sub>`reference row states`</sub>
 - does not judge free contacts when the target part has no contact configuration <sub>`reference row states`</sub>
+- lets a lone contact take the reference of a coil <sub>`reference row states`</sub>
+- refuses a used reference for a lone symbol that cannot share the device <sub>`reference row states`</sub>
+- refuses a second coil when only this symbol changes <sub>`reference row states`</sub>
 - reports a reference that two devices already use <sub>`reference row states`</sub>
 - accepts an empty reference on a symbol without a device <sub>`reference row states`</sub>
 - suggests the lowest free number of the prefix <sub>`reference row states`</sub>
@@ -5459,6 +5463,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports a device block switch only after the update succeeds <sub>`messages about ratings from the parts database`</sub>
 - renames the device with one command for all symbols <sub>`applying a device reference`</sub>
 - moves only this symbol when the scope is this symbol <sub>`applying a device reference`</sub>
+- moves a lone contact onto the coil's device <sub>`applying a device reference`</sub>
 - sends the part number and the rename as one operation <sub>`applying a device reference`</sub>
 
 ### symbolPickerDynamic

@@ -3,7 +3,7 @@
 
 import { CONTACT_CONFIG_ATTR, isDeviceBlock } from "../canvas/relayXref";
 import type { Command, Entity, Part, Project, SymbolDef } from "../ipc";
-import { placedSymbols, type ReferenceScope } from "./deviceReference";
+import { joinsDevice, placedSymbols, type ReferenceScope } from "./deviceReference";
 import { attrsForPartChange, currentAttr, FUNCTION_TEMPLATE_ATTR, lookupPart, ratingTarget, type RatingTarget } from "./partRating";
 import { symbolAttrs } from "./propertyCommands";
 
@@ -96,7 +96,8 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     const to = edited.reference.trim();
     const renamed = !!device && to !== entity.reference.trim();
     const peers = project && device ? placedSymbols(project).filter((p) => p.symbol.device === device.id) : [];
-    const one = edited.scope === "one" && peers.length >= 2;
+    const joins = !!project && joinsDevice(project, entity, to);
+    const one = joins || (edited.scope === "one" && peers.length >= 2);
     const partChanged = entity.value.trim() !== edited.value.trim();
     // デバイスの参照記号は専用のコマンドで変える
     const written = renamed ? entity.reference : edited.reference;

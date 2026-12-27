@@ -146,6 +146,7 @@ useModal(() => state.renumberOpen, () => state.closeRenumber());
                   <span v-if="row.state === 'fixed'" class="badge"><Lock :size="9" />{{ t("deviceRef.fixedBadge") }}</span>
                   <span v-else-if="row.state === 'change'">{{ t("renumber.changed") }}</span>
                   <span v-else-if="row.state === 'same'" class="muted">{{ t("renumber.same") }}</span>
+                  <span v-else-if="row.state === 'empty'" class="err">{{ t("renumber.missing") }}</span>
                   <span v-else class="err">{{ t("renumber.collision") }}</span>
                 </td>
               </tr>
