@@ -411,6 +411,26 @@ pub enum Command {
         entity_id: EntityId,
         function: Option<String>,
     },
+    /// 端子台の端子番号を置き換える ([`crate::strip`])。`id`は端子台の機器。
+    SetStripTerminals {
+        id: crate::device::DeviceId,
+        terminals: Vec<crate::strip::StripTerminal>,
+    },
+    /// 端子台のジャンパを置き換える。端子は鍵 (極の番号と段記号) で指す。
+    SetStripJumpers {
+        id: crate::device::DeviceId,
+        jumpers: Vec<crate::strip::StripJumper>,
+    },
+    /// 端子台の付属品を置き換える。
+    SetStripAccessories {
+        id: crate::device::DeviceId,
+        accessories: Vec<crate::strip::StripAccessory>,
+    },
+    /// 端子台の内部側の向きと、内外を入れ替える端子を置き換える。
+    SetStripSides {
+        id: crate::device::DeviceId,
+        sides: crate::strip::StripSides,
+    },
     /// 機器の参照記号・部品・説明・属性・番号の確定を変える。指定しない項目は変えない。参照記号を変えると、
     /// 機器のすべてのシンボル、盤の部品、PLC割付、嵌合相手、計算ケースも合わせる。ほかの機器が使う
     /// 参照記号は断る。
@@ -792,8 +812,8 @@ impl Engine {
         let heirs = self.number_heirs(std::slice::from_ref(&cmd));
         let (mut ops, mut inverse) = self.apply(&cmd)?;
         self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
-        self.update_devices(&mut ops, &mut inverse);
-        self.refuse_shared_tags(&shared, &inverse)?;
+        let repeated = self.update_devices(&mut ops, &mut inverse);
+        self.refuse_conflicts(&shared, repeated, &inverse)?;
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Patch {
                 revision: self.revision,
@@ -845,8 +865,8 @@ impl Engine {
         let shared = crate::device_edit::shared_tags(&self.project);
         let (mut ops, mut inverse) = self.apply_all(&cmds)?;
         self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
-        self.update_devices(&mut ops, &mut inverse);
-        self.refuse_shared_tags(&shared, &inverse)?;
+        let repeated = self.update_devices(&mut ops, &mut inverse);
+        self.refuse_conflicts(&shared, repeated, &inverse)?;
         self.undo_stack.push(HistoryEntry {
             forward: cmds,
             inverse,
@@ -937,6 +957,7 @@ impl Engine {
             .collect();
         if !ops.is_empty() || !inverse.is_empty() {
             crate::device_table::reconcile(&mut self.project, &mut ops, &mut inverse, &removals);
+            crate::strip::refresh(&mut self.project, &mut ops);
             self.update_links(&mut ops);
         }
         // 戻す参照記号を、後の編集がほかの機器に使っていれば戻さない
@@ -1014,6 +1035,7 @@ impl Engine {
                 return Err(CoreError::HistoryCorrupt(e.to_string()));
             }
         };
+        crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
         self.redo_stack.push(HistoryEntry {
             forward,
@@ -1044,6 +1066,7 @@ impl Engine {
                 return Err(e);
             }
         };
+        crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
         self.undo_stack.push(HistoryEntry {
             forward: entry.forward,
@@ -1061,26 +1084,36 @@ impl Engine {
         }))
     }
 
-    /// 編集で同じ参照記号の機器が増えたら、図面を編集の前に戻して断る。
-    fn refuse_shared_tags(
+    /// 編集で同じ参照記号の機器が増えたか、端子台の端子番号が重複したら、図面を編集の前に戻して断る。
+    fn refuse_conflicts(
         &mut self,
         before: &crate::device_edit::SharedTags,
+        repeated: Option<String>,
         inverse: &[Command],
     ) -> Result<()> {
-        let Err(e) = crate::device_edit::check_tags(before, &self.project) else { return Ok(()) };
+        let numbers = match repeated {
+            Some(n) => Err(CoreError::InvalidCommand(format!("端子台の端子番号が重複します: {n}"))),
+            None => Ok(()),
+        };
+        let checked = crate::device_edit::check_tags(before, &self.project).and(numbers);
+        let Err(e) = checked else { return Ok(()) };
         let (mut ops, _) = self.apply_restoring(inverse).expect("直前の編集は戻せる");
+        crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
         self.renumber_report = Default::default();
         Err(e)
     }
 
     /// 編集のあとで機器表を合わせる ([`crate::device_table`])。元に戻す・やり直すでは使わない。
-    fn update_devices(&mut self, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
+    /// 端子台の中で重複する端子番号ができたら、その番号を返す。
+    fn update_devices(&mut self, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) -> Option<String> {
         if ops.is_empty() && inverse.is_empty() {
-            return;
+            return None;
         }
         crate::device_table::reconcile(&mut self.project, ops, inverse, &Default::default());
+        let repeated = crate::strip::settle(&mut self.project, ops, inverse);
         self.update_links(ops);
+        repeated
     }
 
     fn update_links(&mut self, ops: &mut Vec<PatchOp>) {
@@ -2102,18 +2135,19 @@ impl Engine {
                 let Some(Entity::Symbol(inst)) = sheet.entities.get(entity_id) else {
                     return Err(CoreError::EntityNotFound(*entity_id));
                 };
-                let def = crate::symbol::resolve_symbol(&inst.symbol_id)
-                    .ok_or_else(|| CoreError::SymbolNotFound(inst.symbol_id.clone()))?;
                 require_terminal_block(&inst.symbol_id)?;
-                let raw = crate::terminal_chart::terminal_numbers_of(&def);
-                let plan = crate::terminal_chart::terminal_renumber_plan(&raw, *start, *step, prefix);
+                let keys: Vec<String> = crate::strip::group(&self.project, *sheet_id, *entity_id)
+                    .into_iter()
+                    .flat_map(|(_, _, keys)| keys)
+                    .collect();
+                let plan = crate::terminal_chart::terminal_renumber_plan(&keys, *start, *step, prefix);
                 self.apply_terminal_numbers(*sheet_id, *entity_id, Some(plan))
             }
             Command::SetTerminalNumbers { sheet_id, entity_id, numbers } => {
                 self.apply_terminal_numbers(*sheet_id, *entity_id, numbers.clone())
             }
             Command::SetTerminalLevels { sheet_id, entity_id, levels } => {
-                self.apply_terminal_levels(*sheet_id, *entity_id, *levels)
+                self.apply_strip_levels(*sheet_id, *entity_id, *levels)
             }
             Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old } => {
                 self.apply_restore_terminal_attrs(*sheet_id, *entity_id, left, old)
@@ -2189,6 +2223,18 @@ impl Engine {
                     tag_fixed: *tag_fixed,
                 };
                 crate::device_edit::update(&mut self.project, *id, change, self.restoring)
+            }
+            Command::SetStripTerminals { id, terminals } => {
+                crate::strip::set(&mut self.project, *id, self.restoring, |c| c.terminals.clone_from(terminals))
+            }
+            Command::SetStripJumpers { id, jumpers } => {
+                crate::strip::set(&mut self.project, *id, self.restoring, |c| c.jumpers.clone_from(jumpers))
+            }
+            Command::SetStripAccessories { id, accessories } => {
+                crate::strip::set(&mut self.project, *id, self.restoring, |c| c.accessories.clone_from(accessories))
+            }
+            Command::SetStripSides { id, sides } => {
+                crate::strip::set(&mut self.project, *id, self.restoring, |c| c.sides.clone_from(sides))
             }
             Command::RenumberDevices { scope, start, overrides } => {
                 crate::device_edit::renumber(&mut self.project, scope, *start, overrides)
@@ -2496,27 +2542,27 @@ impl Engine {
         entity_id: EntityId,
         numbers: Option<Vec<String>>,
     ) -> Result<(Vec<PatchOp>, Vec<Command>)> {
-        let sheet = self.project.sheet(sheet_id).ok_or(CoreError::SheetNotFound(sheet_id))?;
-        let Some(Entity::Symbol(inst)) = sheet.entities.get(&entity_id) else {
-            return Err(CoreError::EntityNotFound(entity_id));
-        };
-        let def = crate::symbol::resolve_symbol(&inst.symbol_id)
-            .ok_or_else(|| CoreError::SymbolNotFound(inst.symbol_id.clone()))?;
-        require_terminal_block(&inst.symbol_id)?;
-        let raw = crate::terminal_chart::terminal_numbers_of(&def);
-        let old_display = crate::terminal_chart::terminal_numbers_of_instance(&def, &inst.attrs);
-
+        self.terminal_symbol(sheet_id, entity_id)?;
+        // 複数のシンボルで描く端子台は、全部のシンボルの端子をまとめて扱う
+        let group = crate::strip::group(&self.project, sheet_id, entity_id);
+        let mut old_display = Vec::new();
+        let mut keys = Vec::new();
+        for (sheet_id, id, k) in &group {
+            let (inst, def) = self.terminal_symbol(*sheet_id, *id)?;
+            old_display.extend(crate::terminal_chart::terminal_numbers_of_instance(&def, &inst.attrs));
+            keys.extend(k.iter().cloned());
+        }
         let new_display = match &numbers {
             Some(v) => {
-                if !crate::terminal_chart::valid_terminal_numbers(v, raw.len()) {
+                if !crate::terminal_chart::valid_terminal_numbers(v, keys.len()) {
                     return Err(CoreError::InvalidCommand(format!(
                         "端子番号は{}個・重複なし・空欄なしで指定してください (要素に「,」は使えません)",
-                        raw.len()
+                        keys.len()
                     )));
                 }
                 crate::terminal_chart::trimmed_terminal_numbers(v)
             }
-            None => raw.clone(),
+            None => keys.clone(),
         };
 
         if new_display == old_display {
@@ -2526,29 +2572,71 @@ impl Engine {
         let rename: std::collections::BTreeMap<String, String> =
             old_display.iter().cloned().zip(new_display.iter().cloned()).collect();
         // ここまでは読み取りだけ。検証・計算が済んだので、ここから先だけ書き込む
-        let old = TerminalBlockState::of(inst);
-        let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
-        let Some(Entity::Symbol(inst)) = sheet.entities.get_mut(&entity_id) else {
-            unreachable!("直前に存在を確認済み");
-        };
-        match &numbers {
-            Some(_) => {
-                inst.attrs.insert(
-                    crate::terminal_chart::TERMINAL_NUMBERS_ATTR.to_string(),
-                    new_display.join(","),
-                );
+        let (mut ops, mut inverse) = (Vec::new(), Vec::new());
+        let mut rest = new_display.as_slice();
+        for (sheet_id, id, keys) in group {
+            let (mine, tail) = rest.split_at(keys.len());
+            rest = tail;
+            let (inst, def) = self.terminal_symbol(sheet_id, id)?;
+            let old = TerminalBlockState::of(inst);
+            let default = numbers.is_none() && mine == crate::terminal_chart::terminal_numbers_of(&def);
+            let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
+            let Some(Entity::Symbol(inst)) = sheet.entities.get_mut(&id) else {
+                unreachable!("直前に存在を確認済み");
+            };
+            let attr = crate::terminal_chart::TERMINAL_NUMBERS_ATTR;
+            if default {
+                inst.attrs.remove(attr);
+            } else {
+                inst.attrs.insert(attr.to_string(), mine.join(","));
             }
-            None => {
-                inst.attrs.remove(crate::terminal_chart::TERMINAL_NUMBERS_ATTR);
+            follow_terminal_labels(&mut inst.attrs, &rename);
+
+            ops.push(PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) });
+            // 逆コマンドは変えた属性だけを変更前の値へ戻す (後から動かした位置などには触れない)
+            let left = TerminalBlockState::of(inst);
+            inverse.push(Command::RestoreTerminalAttrs { sheet_id, entity_id: id, left, old });
+        }
+        inverse.reverse();
+        Ok((ops, inverse))
+    }
+
+    /// [`Command::SetTerminalLevels`]: 端子台を描く全部のシンボルの段数を変える。
+    /// どれか1つで変えられなければ何も変えない。
+    fn apply_strip_levels(&mut self, sheet_id: SheetId, entity_id: EntityId, levels: usize) -> Result<(Vec<PatchOp>, Vec<Command>)> {
+        self.terminal_symbol(sheet_id, entity_id)?;
+        let group = crate::strip::group(&self.project, sheet_id, entity_id);
+        if group.len() < 2 {
+            return self.apply_terminal_levels(sheet_id, entity_id, levels);
+        }
+        let snapshot = self.project.clone();
+        let (mut ops, mut inverse) = (Vec::new(), Vec::new());
+        for (sheet_id, id, _) in group {
+            match self.apply_terminal_levels(sheet_id, id, levels) {
+                Ok((o, i)) => {
+                    ops.extend(o);
+                    inverse.splice(0..0, i);
+                }
+                Err(e) => {
+                    self.nets = Default::default();
+                    self.project = snapshot;
+                    return Err(e);
+                }
             }
         }
-        follow_terminal_labels(&mut inst.attrs, &rename);
-
-        let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
-        // 逆コマンドは変えた属性だけを変更前の値へ戻す (後から動かした位置などには触れない)
-        let left = TerminalBlockState::of(inst);
-        let inverse = vec![Command::RestoreTerminalAttrs { sheet_id, entity_id, left, old }];
         Ok((ops, inverse))
+    }
+
+    /// 端子台のシンボルとその定義。
+    fn terminal_symbol(&self, sheet_id: SheetId, entity_id: EntityId) -> Result<(&SymbolInstance, crate::symbol::SymbolDef)> {
+        let sheet = self.project.sheet(sheet_id).ok_or(CoreError::SheetNotFound(sheet_id))?;
+        let Some(Entity::Symbol(inst)) = sheet.entities.get(&entity_id) else {
+            return Err(CoreError::EntityNotFound(entity_id));
+        };
+        let def = crate::symbol::resolve_symbol(&inst.symbol_id)
+            .ok_or_else(|| CoreError::SymbolNotFound(inst.symbol_id.clone()))?;
+        require_terminal_block(&inst.symbol_id)?;
+        Ok((inst, def))
     }
 
     /// 端子台1台の段数 (`symbol_id`の`terminal_block_{n}p` <-> `terminal_block_{n}p_{levels}l`)
@@ -2666,6 +2754,15 @@ impl Engine {
                 };
                 return Err(CoreError::InvalidCommand(format!(
                     "端子{label}{where_}に結線が残っているため段を減らせません (先にその結線を外してください)"
+                )));
+            }
+
+            if let Some((pin, _)) =
+                crate::strip::ties_of(inst).find(|(pin, _)| vanishing.contains(&labels.display_of(pin)))
+            {
+                return Err(CoreError::InvalidCommand(format!(
+                    "端子{}のジャンパが別のシンボルの端子に接続しているため段を減らせません (先にそのジャンパを外してください)",
+                    labels.display_of(pin)
                 )));
             }
 
@@ -2859,19 +2956,30 @@ impl Engine {
         count: usize,
         renumber_following: bool,
     ) -> Result<(Vec<PatchOp>, Vec<Command>)> {
-        let sheet = self.project.sheet(sheet_id).ok_or(CoreError::SheetNotFound(sheet_id))?;
-        let Some(Entity::Symbol(inst)) = sheet.entities.get(&entity_id) else {
-            return Err(CoreError::EntityNotFound(entity_id));
+        self.terminal_symbol(sheet_id, entity_id)?;
+        let group = crate::strip::group(&self.project, sheet_id, entity_id);
+        // 挿入するシンボル: `after`の番号を持つもの (指定が無ければ端子台の最後)
+        let mut displays = Vec::new();
+        for (sheet_id, id, _) in &group {
+            let (inst, def) = self.terminal_symbol(*sheet_id, *id)?;
+            displays.push(crate::terminal_chart::terminal_numbers_of_instance(&def, &inst.attrs));
+        }
+        let target = match after {
+            Some(label) if group.len() > 1 => displays
+                .iter()
+                .position(|d| d.iter().any(|l| l == label))
+                .ok_or_else(|| CoreError::InvalidCommand(format!("端子番号 {label} が見つかりません")))?,
+            _ => group.len() - 1,
         };
+        let (sheet_id, entity_id, _) = group[target].clone();
+        let (inst, old_def) = self.terminal_symbol(sheet_id, entity_id)?;
         let (new_id, new_display) =
             crate::terminal_chart::insert_spare_terminals(inst, after, count, renumber_following)
                 .map_err(CoreError::InvalidCommand)?;
         let new_def = crate::symbol::resolve_symbol(&new_id)
             .ok_or_else(|| CoreError::SymbolNotFound(new_id.clone()))?;
         let new_raw = crate::terminal_chart::terminal_numbers_of(&new_def);
-        let old_def = crate::symbol::resolve_symbol(&inst.symbol_id)
-            .ok_or_else(|| CoreError::SymbolNotFound(inst.symbol_id.clone()))?;
-        let old_display = crate::terminal_chart::terminal_numbers_of_instance(&old_def, &inst.attrs);
+        let old_display = displays[target].clone();
         let (poles, _) = crate::terminal_chart::poles_and_levels_of(&inst.symbol_id);
         let new_poles = poles + count;
         let shift = crate::netlist::rotate_local(
@@ -2879,12 +2987,50 @@ impl Engine {
             inst.rotation,
             inst.mirror,
         );
+        // 増える端子の極は、端子台で使っていない番号 (最大の次から)
+        let mut pole_list = crate::strip::symbol_poles(inst, &old_def);
+        let top = group
+            .iter()
+            .flat_map(|(_, _, keys)| keys.iter().map(|k| crate::symbol::parse_terminal_no(k).0))
+            .max()
+            .unwrap_or(0)
+            // 削除したシンボルの端子を指したまま残る指定の番号も使わない
+            .max(crate::strip::top_pole(&self.project, inst.device));
+        pole_list.extend((1..=count as u32).map(|i| top + i));
+
+        // 後ろのシンボルの番号も繰り下げる
+        let mut followers = Vec::new();
+        if renumber_following {
+            for (i, (s, id, _)) in group.iter().enumerate().skip(target + 1) {
+                let labels = displays[i]
+                    .iter()
+                    .map(|l| crate::terminal_chart::bump_label_number(l, count as u32))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| {
+                        CoreError::InvalidCommand(
+                            "数字を含まない端子番号があるので繰り下げ後の番号を決められません".to_string(),
+                        )
+                    })?;
+                followers.push((*s, *id, displays[i].clone(), labels));
+            }
+        }
+        let mut all = std::collections::BTreeSet::new();
+        let others = displays.iter().enumerate().filter(|(i, _)| *i != target && (!renumber_following || *i < target));
+        let duplicated = others
+            .flat_map(|(_, d)| d.iter())
+            .chain(new_display.iter())
+            .chain(followers.iter().flat_map(|f| f.3.iter()))
+            .any(|l| !all.insert(l.as_str()));
+        if duplicated {
+            return Err(CoreError::InvalidCommand("端子番号が重複します".to_string()));
+        }
 
         // 既存の極 (先頭poles*levels個) だけの旧ラベル→新ラベル対応。新しく増える予備極には
         // 旧ラベルが無いので含めない (rewrite_*_labels は知らないラベルの項目をそのまま
         // 残す規則なので、対応が無くても素通しされるだけで壊れない)
         let mut rename: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-        for (old_label, new_label) in old_display.iter().zip(new_display.iter()) {
+        let followed = followers.iter().flat_map(|f| f.2.iter().zip(f.3.iter()));
+        for (old_label, new_label) in old_display.iter().zip(new_display.iter()).chain(followed) {
             if old_label != new_label {
                 rename.insert(old_label.clone(), new_label.clone());
             }
@@ -2897,7 +3043,11 @@ impl Engine {
         };
         inst.symbol_id = new_id;
         inst.at = crate::geometry::Point::new(inst.at.x + shift.x, inst.at.y + shift.y);
-        if new_display == new_raw {
+        let default_poles = pole_list.iter().copied().eq(1..=new_poles as u32);
+        if !default_poles {
+            inst.attrs.insert(crate::strip::POLES_ATTR.to_string(), crate::strip::poles_to_string(&pole_list));
+        }
+        if new_display == new_raw && default_poles {
             inst.attrs.remove(crate::terminal_chart::TERMINAL_NUMBERS_ATTR);
         } else {
             inst.attrs.insert(
@@ -2907,8 +3057,20 @@ impl Engine {
         }
         follow_terminal_labels(&mut inst.attrs, &rename);
 
-        let ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
-        let inverse = vec![Command::UpdateEntity { sheet_id, entity: Entity::Symbol(old) }];
+        let mut ops = vec![PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) }];
+        let mut inverse = vec![Command::UpdateEntity { sheet_id, entity: Entity::Symbol(old) }];
+        for (sheet_id, id, _, labels) in followers {
+            let sheet = self.project.sheet_mut(sheet_id).expect("直前に存在を確認済み");
+            let Some(Entity::Symbol(inst)) = sheet.entities.get_mut(&id) else {
+                unreachable!("直前に存在を確認済み");
+            };
+            let old = TerminalBlockState::of(inst);
+            inst.attrs.insert(crate::terminal_chart::TERMINAL_NUMBERS_ATTR.to_string(), labels.join(","));
+            follow_terminal_labels(&mut inst.attrs, &rename);
+            ops.push(PatchOp::EntityUpserted { sheet_id, entity: Entity::Symbol(inst.clone()) });
+            let left = TerminalBlockState::of(inst);
+            inverse.push(Command::RestoreTerminalAttrs { sheet_id, entity_id: id, left, old });
+        }
         Ok((ops, inverse))
     }
 

@@ -182,7 +182,8 @@ pub fn terminal_jumper_links(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Jumper
 /// ネット1本をシートを跨いで結ぶための名前。
 #[derive(Debug, Clone, Default)]
 pub(crate) struct NetNames {
-    /// ネットが持つ全ラベル名 (配線の上、ピンの上、ネット名を持つシンボル。ポートの接点では「L.接点」)。
+    /// ネットが持つ全ラベル名 (配線の上、ピンの上、ネット名を持つシンボル。ポートの接点では「L.接点」) と、
+    /// ほかのシンボルへ渡るジャンパの名前 ([`is_tie`]。ネットの名前にはしない)。
     pub names: BTreeSet<String>,
     /// その名前を作っているラベル・シンボルの entity id。
     pub label_ids: BTreeSet<EntityId>,
@@ -209,6 +210,14 @@ impl SheetNetlist {
     pub fn named(&self) -> impl Iterator<Item = (&Net, &NetNames)> {
         self.nets.iter().zip(&self.names).chain(self.loose.iter().map(|(net, names)| (net, names)))
     }
+}
+
+/// ジャンパの名前の先頭 (ラベル名に使えない制御文字)。
+const TIE_PREFIX: char = '\u{1}';
+
+/// [`NetNames::names`]の名前がジャンパのものか。
+pub(crate) fn is_tie(name: &str) -> bool {
+    name.starts_with(TIE_PREFIX)
 }
 
 /// ラベルだけで集まった端子がネットになるか: ラベルが離れた2か所以上をつなぎ、機器の端子を含む。
@@ -274,7 +283,8 @@ pub(crate) fn join_sheets<'a>(sheets: &[&'a SheetNetlist]) -> Vec<Vec<Joined<'a>
             let group: Vec<Joined<'a>> = groups[&root].iter().map(|&i| members[i]).collect();
             let places = group.iter().map(|m| m.2.places).sum();
             let marks = group.iter().map(|m| m.2.marks).sum();
-            (groups[&root][0] < real || labels_make_a_net(places, marks)).then_some(group)
+            let labelled = group.iter().any(|m| m.2.names.iter().any(|n| !is_tie(n)));
+            (groups[&root][0] < real || (labelled && labels_make_a_net(places, marks))).then_some(group)
         })
         .collect()
 }
@@ -294,7 +304,7 @@ pub(crate) fn flat_nets(sheets: &[&SheetNetlist]) -> Vec<Net> {
             }
             net.wire_ids.sort();
             net.wire_ids.dedup();
-            if let Some(name) = group.iter().filter_map(|m| m.2.names.first()).min() {
+            if let Some(name) = group.iter().flat_map(|m| m.2.names.iter()).filter(|n| !is_tie(n)).min() {
                 net.name = name.clone();
                 net.label = Some(name.clone());
             }
@@ -328,7 +338,8 @@ pub(crate) fn extract_netlist_project_with(
     let nets = join_sheets(&sheets.iter().collect::<Vec<_>>())
         .into_iter()
         .map(|group| {
-            let label_names: BTreeSet<String> = group.iter().flat_map(|m| m.2.names.iter().cloned()).collect();
+            let label_names: BTreeSet<String> =
+                group.iter().flat_map(|m| m.2.names.iter().filter(|n| !is_tie(n)).cloned()).collect();
             let mut sites: Vec<NetSite> =
                 label_names.iter().filter_map(|n| sites_by_name.get(n)).flatten().cloned().collect();
             sites.sort_by(|a, b| {
@@ -776,6 +787,24 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         }
     }
     // ラベルでつなぐ前の、ピンごとのまとまり
+    // ほかのシンボルへ渡るジャンパ ([`crate::strip`]) は、同じ名前を持つ端子どうしをつなぐ。
+    // ほかのシートの端子は、この名前でまとめる ([`join_sheets`])
+    let mut ties: Vec<(usize, String)> = Vec::new();
+    if jumpers {
+        for entity in sheet.entities.values() {
+            let Entity::Symbol(s) = entity else { continue };
+            for (no, tie) in crate::strip::ties_of(s) {
+                if let Some(p) = pins.iter().position(|n| n.entity_id == s.id && n.no == no) {
+                    ties.push((p, format!("{TIE_PREFIX}{tie}")));
+                }
+            }
+        }
+        for (i, (p, name)) in ties.iter().enumerate() {
+            if let Some((other, _)) = ties[i + 1..].iter().find(|t| t.1 == *name) {
+                ds.union(pi + p, pi + other);
+            }
+        }
+    }
     let places: Vec<usize> = (0..pins.len()).map(|p| ds.find(pi + p)).collect();
     // ラベル ⇔ Wire上の任意点 / シンボルピン、同名ラベル同士
     // (載り判定は[`label_is_attached`]と同じ2つの述語。ERCの浮きラベル判定と揃える)
@@ -935,6 +964,8 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
         /// 名前の候補になるラベル (ポートの接点の枠では「L.接点」)。
         labels: BTreeSet<String>,
         label_ids: BTreeSet<EntityId>,
+        /// ほかのシンボルへ渡るジャンパの名前。
+        ties: BTreeSet<String>,
         /// グループ内のWireに書かれた生の線番 (重複可)。
         wire_nos: Vec<Candidate>,
         /// 名前の候補になる線番 (ポートの接点の枠では「W.接点」)。
@@ -1002,6 +1033,11 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                     g.label_ids.insert(label_ids[l]);
                 }
             }
+        }
+    }
+    for (p, name) in &ties {
+        for (s, _) in pin_slots(*p) {
+            groups.entry(sd.find(s)).or_default().ties.insert(name.clone());
         }
     }
     for (p, node) in pins.iter().enumerate() {
@@ -1159,8 +1195,10 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
             },
         };
         let contact_labels = if g.ports.is_empty() { Vec::new() } else { g.labels.iter().cloned().collect() };
+        let mut joined = g.labels;
+        joined.extend(g.ties);
         let tag = NetNames {
-            names: g.labels,
+            names: joined,
             label_ids: g.label_ids,
             places: g.places.len(),
             marks: g.places.values().filter(|mark| **mark).count(),
@@ -2520,11 +2558,19 @@ mod tests {
         assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "R2:2", "TB1:1", "TB1:2"]]);
     }
 
-    /// A jumper between terminals that are not next to each other is ignored and joins nothing.
-    /// 隣り合わない端子の渡りは無効なので、何もつながない。
+    /// A jumper between terminals that are not next to each other joins them.
+    /// 隣り合わない端子の渡りも、その2つの端子をつなぐ。
     #[test]
-    fn an_invalid_jumper_joins_nothing() {
+    fn a_jumper_between_distant_terminals_joins_them() {
         let (sheet, _) = jumpered_sheet(&[("jumpers", "1-3")], "1", "3");
+        assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "R2:2", "TB1:1", "TB1:3"]]);
+    }
+
+    /// A jumper to a terminal the block does not have joins nothing.
+    /// 端子台に無い端子を指す渡りは、何もつながない。
+    #[test]
+    fn a_jumper_to_a_missing_terminal_joins_nothing() {
+        let (sheet, _) = jumpered_sheet(&[("jumpers", "1-9")], "1", "3");
         assert_eq!(pin_sets(&sheet), vec![vec!["R1:2", "TB1:1"], vec!["R2:2", "TB1:3"]]);
     }
 

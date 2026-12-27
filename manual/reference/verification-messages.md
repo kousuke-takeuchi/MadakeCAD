@@ -166,7 +166,7 @@
 
 | コード | 重大度 | メッセージ |
 |---|---|---|
-| `terminal.jumper_invalid`、`terminal.jumper_unknown_terminal` | エラー | 端子台 {参照記号} のジャンパ「{指定}」: {理由} |
+| `terminal.jumper_invalid`、`strip.jumper_unknown_terminal` | エラー | 端子台 {参照記号} のジャンパ「{指定}」: {理由} |
 | `terminal.accessory_invalid` | 警告 | 端子台 {参照記号} の付属品「{指定}」: {理由} |
 | `erc.terminal_swap_unknown` | 警告 | 端子台 {参照記号} の内外スワップ指定にある端子 {番号} はこの端子台にありません (無視しました) |
 | `terminal.unconnected` | 情報 | 端子台 {参照記号} の端子 {番号} は未結線です (予備端子) |

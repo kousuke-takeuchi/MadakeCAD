@@ -23,10 +23,10 @@ import {
 } from "./terminalJumpers";
 
 describe("parseJumperSpec", () => {
-  // ja: 隣り合う端子どうしのジャンパは正規化され、隣り合わない組は捨てられる
-  it("keeps jumpers between adjacent terminals and drops non-adjacent ones", () => {
+  // ja: ジャンパは離れた端子どうしも指定でき、同じ端子どうしは捨てられる
+  it("keeps jumpers between any two terminals and drops a terminal joined to itself", () => {
     expect(parseJumperSpec("2-1")).toEqual([["1", "2"]]);
-    expect(parseJumperSpec("1-3")).toEqual([]);
+    expect(parseJumperSpec("3-1,2-2")).toEqual([["1", "3"]]);
   });
 
   // ja: 複数のジャンパはそれぞれ組として残り、端子番号順に並ぶ
@@ -57,11 +57,27 @@ describe("parseJumperSpec", () => {
     expect(parseJumperSpec("1-2", terminals)).toEqual([]);
   });
 
-  // ja: 端子台に無い段を指すジャンパ("1a-1c")と斜めの組("1a-2b")は捨てられる
-  it("drops a jumper to a level the block does not have and a diagonal one", () => {
+  // ja: 多段端子台の端子番号に段記号がなければ、番号だけの指定でジャンパを読む
+  it("reads plain numbers on a multi-level block whose terminal numbers have no level letter", () => {
+    const raw = terminalNumbers(dynamicSymbol("terminal_block_4p_2l")!);
+    const shown = raw.map((_, i) => String(i + 1));
+    expect(parseJumperSpec("5-1", shown, raw)).toEqual([["1", "5"]]);
+  });
+
+  // ja: 端子台に無い段を指すジャンパ("1a-1c")は捨てられ、斜めの組("1a-2b")は通る
+  it("drops a jumper to a level the block does not have and keeps a diagonal one", () => {
     const terminals = terminalNumbers(dynamicSymbol("terminal_block_4p_2l")!);
     expect(parseJumperSpec("1a-1c", terminals)).toEqual([]);
-    expect(parseJumperSpec("1a-2b", terminals)).toEqual([]);
+    expect(parseJumperSpec("1a-2b", terminals)).toEqual([["1a", "2b"]]);
+  });
+});
+
+describe("jumper bars", () => {
+  // ja: 離れた端子どうしのジャンパにはバーを描かない
+  it("draws no bar between terminals that are not neighbours", () => {
+    const def = dynamicSymbol("terminal_block_4p")!;
+    expect(jumperBars(def, [["1", "3"]])).toEqual([]);
+    expect(jumperBars(def, [["1", "2"]])).toHaveLength(1);
   });
 });
 
@@ -476,15 +492,13 @@ describe("insertSpareTerminals (Task 4: 予備端子の挿入, Rust側 insert_sp
 });
 
 describe("parseJumperSpec with an overridden display order", () => {
-  // ja: 増分2で採番したような表示ラベル(11,13,15,17)でも、隣接判定は生のピン配置で決まるので、物理的に隣り合う極どうしのジャンパは通る (Rust側 adjacency_after_an_override_is_based_on_the_raw_pin_layout_not_the_label_arithmetic とparity)
-  it("keeps adjacency based on the raw pin layout, not on the arithmetic difference between displayed labels", () => {
+  // ja: 増分2で採番した表示ラベル(11,13,15,17)でも、表示ラベルで書いたジャンパがそのまま通る
+  it("reads jumpers written with renumbered labels", () => {
     const def = dynamicSymbol("terminal_block_4p")!;
     const raw = terminalNumbers(def);
     const display = terminalRenumberPlan(raw, 11, 2, "");
     expect(display).toEqual(["11", "13", "15", "17"]);
     expect(parseJumperSpec("11-13", display, raw)).toEqual([["11", "13"]]);
-    // 表示ラベルの数値差だけで見ると2つ離れているが、生のピン配置では隣り合っていない
-    // (極1と極3) 組は、それでも拒否される
-    expect(parseJumperSpec("11-15", display, raw)).toEqual([]);
+    expect(parseJumperSpec("15-11", display, raw)).toEqual([["11", "15"]]);
   });
 });

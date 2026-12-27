@@ -367,9 +367,9 @@ export function insertSpareTerminals(
 /**
  * ジャンパ指定 (`"1-2,3-4"`、多段端子台なら `"1a-1b"`) を解析して正規化する。
  *
- * `terminals`はその端子台の**表示ラベル**(端子番号の上書きがあればそれ、無ければ生の番号と
+ * ジャンパはどの2端子にも掛けられる。`terminals`はその端子台の**表示ラベル**(端子番号の上書きがあればそれ、無ければ生の番号と
  * 同じ)をチャート順に並べたもの。`spec`はこのラベルで書かれている。`rawTerminals`は同じ並び
- * の**生の端子番号**([`terminalNumbers`])で、隣接判定・多段判定はここから取る(上書きの
+ * の**生の端子番号**([`terminalNumbers`])で、多段判定はここから取る(上書きの
  * 表記がどうであれ、物理的な隣接関係は生の番号の並びだけで決まるため。Rust側 parse_jumpers
  * と同一)。省略時は`terminals`をそのまま使う(上書きの無い既存呼び出しと後方互換)。
  */
@@ -383,14 +383,12 @@ export function parseJumperSpec(
   for (const item of spec.split(",")) {
     const parts = item.split("-").map((p) => p.trim());
     if (parts.length !== 2 || parts.some((p) => p === "")) continue;
-    if (multilevel && parts.every((p) => /^\d+$/.test(p))) continue;
+    if (multilevel && !parts.every((p) => terminals?.includes(p)) && parts.every((p) => /^\d+$/.test(p))) continue;
     if (terminals && parts.some((p) => !terminals.includes(p))) continue;
     const i0 = terminals ? terminals.indexOf(parts[0]) : -1;
     const i1 = terminals ? terminals.indexOf(parts[1]) : -1;
     if (terminals && (i0 === -1 || i1 === -1)) continue;
-    const rawA = terminals ? rawTerminals[i0] : parts[0];
-    const rawB = terminals ? rawTerminals[i1] : parts[1];
-    if (!terminalsAreAdjacent(rawA, rawB)) continue;
+    if (parts[0] === parts[1]) continue;
     const inOrder = terminals ? i0 <= i1 : compareKeys(sortKey(parts[0]), sortKey(parts[1])) <= 0;
     const [a, b] = inOrder ? [parts[0], parts[1]] : [parts[1], parts[0]];
     if (!pairs.some(([x, y]) => x === a && y === b)) pairs.push([a, b]);
@@ -436,6 +434,8 @@ export function jumperBars(
 ): [Point, Point][] {
   const out: [Point, Point][] = [];
   for (const [a, b] of pairs) {
+    // 離れた端子どうしのジャンパはバーを描かない
+    if (!terminalsAreAdjacent(a, b)) continue;
     const pa = terminalCenter(def, a);
     const pb = terminalCenter(def, b);
     if (!pa || !pb) continue;

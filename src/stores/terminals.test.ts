@@ -9,6 +9,7 @@ import {
   type Diagnostic,
   type Project,
   type RowOrder,
+  type StripContent,
   type TerminalBlockInfo,
   type TerminalChart,
   type TerminalRow,
@@ -174,9 +175,9 @@ describe("jumper specification", () => {
     expect(formatJumperSpec(parseJumperSpec("3-2,1-2,2-1"))).toBe("1-2,2-3");
   });
 
-  // ja: 壊れた記述と隣り合わない端子のジャンパは読み飛ばす
-  it("drops malformed entries and jumpers between terminals that are not neighbours", () => {
-    expect(parseJumperSpec("1-3")).toEqual([]);
+  // ja: 壊れた記述は読み飛ばし、離れた端子どうしのジャンパは残す
+  it("drops malformed entries and keeps jumpers between distant terminals", () => {
+    expect(parseJumperSpec("1-3")).toEqual([["1", "3"]]);
     expect(parseJumperSpec("abc, ,1-,1-2")).toEqual([["1", "2"]]);
   });
 
@@ -190,9 +191,9 @@ describe("jumper specification", () => {
     expect(withJumpers("", ["1", "2", "3"])).toBe("1-2,2-3");
   });
 
-  // ja: 隣り合わない端子どうしにはジャンパを掛けられない
-  it("refuses to jumper terminals that are not adjacent", () => {
-    expect(withJumpers("", ["1", "3"])).toBeNull();
+  // ja: 離れた端子どうしにもジャンパを掛けられ、1端子だけでは掛けられない
+  it("jumpers distant terminals but not a single one", () => {
+    expect(withJumpers("", ["1", "3"])).toBe("1-3");
     expect(withJumpers("", ["2"])).toBeNull();
     expect(withJumpers("", [])).toBeNull();
   });
@@ -348,16 +349,17 @@ describe("terminal strip editor store", () => {
     expect(sent).toEqual([]);
   });
 
-  // ja: 隣り合わない端子を選んでもジャンパは生成できない
-  it("cannot generate a jumper between terminals that are not adjacent", async () => {
+  // ja: 離れた端子を2つ選んでもジャンパを生成できる
+  it("can generate a jumper between distant terminals", async () => {
     mockBackend();
     const sent = spyCommands();
     const store = await opened();
     store.toggleRow("1");
     store.toggleRow("3");
-    expect(store.canAddJumper).toBe(false);
+    expect(store.canAddJumper).toBe(true);
     await store.addJumper();
-    expect(sent).toEqual([]);
+    expect(sent).toHaveLength(1);
+    expect((sent[0] as { entity: { attrs: Record<string, string> } }).entity.attrs.jumpers).toBe("1-3");
   });
 
   // ja: ジャンパ削除は選んだ端子に掛かるジャンパだけを外したコマンドになる
@@ -1235,5 +1237,127 @@ describe("terminal editor with answers that arrive out of order", () => {
     await late;
     expect(store.blocks).toEqual([]);
     expect(store.loading).toBe(false);
+  });
+});
+
+/** 端子1-2をシンボル1、端子3-4をシンボル2が描く端子台。 */
+function splitChart(jumpers: [string, string][] = []): TerminalChart {
+  const c = chart([
+    row("1", { key: "1", entity_id: "tb1", sheet_id: "s1" }),
+    row("2", { key: "2", entity_id: "tb1", sheet_id: "s1" }),
+    row("3", { key: "3", entity_id: "tb2", sheet_id: "s2" }),
+    row("4", { key: "4", entity_id: "tb2", sheet_id: "s2" }),
+  ]);
+  return { ...c, jumpers, device: "d1", symbols: 2 };
+}
+
+/** 分割した端子台を開いた状態のストア。 */
+async function openedSplit(content: StripContent, jumpers: [string, string][] = []) {
+  const doc = useDocumentStore();
+  doc.project = project();
+  doc.project.devices = {
+    d1: { id: "d1", tag: { product: "TB1" }, kind: "terminal_strip", content: { type: "terminal_strip", ...content } },
+  };
+  mockBackend({ chart: splitChart(jumpers) });
+  const store = useTerminalsStore();
+  await store.openFor("s1");
+  return store;
+}
+
+describe("a strip drawn by several symbols", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setActivePinia(createPinia());
+  });
+
+  // ja: ジャンパの追加は端子の鍵で端子台に指定し、既存のジャンパの種類を残す
+  it("adds a jumper on the strip by terminal key and keeps the kind of the others", async () => {
+    const store = await openedSplit({ jumpers: [{ from: "1", to: "2", kind: "wire" }] }, [["1", "2"]]);
+    const sent = spyCommands();
+    store.toggleRow("2");
+    store.toggleRow("3");
+    await store.addJumper();
+    expect(sent).toEqual([
+      {
+        type: "set_strip_jumpers",
+        id: "d1",
+        jumpers: [
+          { from: "1", to: "2", kind: "wire" },
+          { from: "2", to: "3", kind: "bar" },
+        ],
+      },
+    ]);
+  });
+
+  // ja: 前の版で無効だったジャンパも、端子を選択して［ジャンパ削除］で削除できる
+  it("removes a jumper that an earlier version refused", async () => {
+    const old = { from: "1", to: "4", rejected: true };
+    const store = await openedSplit({ jumpers: [old, { from: "2", to: "3" }] }, [["2", "3"]]);
+    const sent = spyCommands();
+    expect(store.canRemoveJumper).toBe(false);
+    store.toggleRow("4");
+    expect(store.canRemoveJumper).toBe(true);
+    await store.removeJumper();
+    expect(sent).toEqual([{ type: "set_strip_jumpers", id: "d1", jumpers: [{ from: "2", to: "3" }] }]);
+  });
+
+  // ja: 1つのシンボルで描く端子台でも、前の版で無効だったジャンパを削除できる
+  it("removes a refused jumper from a strip drawn by one symbol", async () => {
+    const store = await openedSplit({ jumpers: [{ from: "1", to: "4", rejected: true }] });
+    store.chart = { ...store.chart!, symbols: 1 };
+    const sent = spyCommands();
+    store.toggleRow("1");
+    expect(store.canRemoveJumper).toBe(true);
+    await store.removeJumper();
+    expect(sent).toEqual([{ type: "set_strip_jumpers", id: "d1", jumpers: [] }]);
+  });
+
+  // ja: 前の版で無効だった2端子にジャンパを生成すると、無効な指定は残らない
+  it("replaces a refused jumper when the same two terminals are joined again", async () => {
+    const store = await openedSplit({ jumpers: [{ from: "1", to: "4", rejected: true }] });
+    const sent = spyCommands();
+    store.toggleRow("1");
+    store.toggleRow("4");
+    await store.addJumper();
+    expect(sent).toEqual([
+      { type: "set_strip_jumpers", id: "d1", jumpers: [{ from: "1", to: "4", kind: "bar" }] },
+    ]);
+  });
+
+  // ja: 内外の入れ替えは端子台の向きの指定として送る
+  it("swaps the sides through the strip command", async () => {
+    const store = await openedSplit({ sides: { internal: "left", swapped: ["4"] } });
+    const sent = spyCommands();
+    store.toggleRow("3");
+    store.toggleRow("4");
+    await store.toggleSwap();
+    expect(sent).toEqual([{ type: "set_strip_sides", id: "d1", sides: { internal: "left", swapped: ["3"] } }]);
+  });
+
+  // ja: 付属品は直前の端子の鍵を付けて端子台に指定する
+  it("writes accessories on the strip with the key of the following terminal", async () => {
+    const store = await openedSplit({});
+    const sent = spyCommands();
+    await store.applyAccessories([
+      { position: "3", kind: "partition", partNo: "SAMPLE-PT" },
+      { position: "end", kind: "end_bracket", partNo: "" },
+    ]);
+    expect(sent).toEqual([
+      {
+        type: "set_strip_accessories",
+        id: "d1",
+        accessories: [
+          { before: "3", kind: "partition", part_no: "SAMPLE-PT" },
+          { kind: "end_bracket" },
+        ],
+      },
+    ]);
+  });
+
+  // ja: 採番のプレビューは端子台の全端子を対象にする
+  it("previews renumbering over every terminal of the strip", async () => {
+    const store = await openedSplit({});
+    expect(store.renumberPreview(11, 1, "")).toEqual(["11", "12", "13", "14"]);
+    expect(store.renumberIssue(11, 1, "")).toBeNull();
   });
 });

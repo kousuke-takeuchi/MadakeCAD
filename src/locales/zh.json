@@ -940,7 +940,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "选择相邻的端子并加装鞍形跳线。可用 Cmd+Z 撤销。",
+    "jumperHint": "选择两个或更多端子并加装鞍形跳线。可用 Cmd+Z 撤销。",
     "check": "检查端子排",
     "checkPending": "尚未检查",
     "checkOk": "未发现问题",
@@ -2186,10 +2186,12 @@
         "overlap": "盘面元件重叠。",
         "rail_fill": "此为DIN导轨的占用率。"
       },
+      "strip": {
+        "jumper_unknown_terminal": "跨接指定了不存在的端子。"
+      },
       "terminal": {
         "accessory_invalid": "端子排附件指定有误。",
         "jumper_invalid": "跨接指定有误。",
-        "jumper_unknown_terminal": "跨接指定了不存在的端子。",
         "unconnected": "有端子未连接。"
       },
       "sim": {

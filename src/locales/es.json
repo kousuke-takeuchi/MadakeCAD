@@ -940,7 +940,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Seleccione bornes contiguos y añada un puente. Cmd+Z lo deshace.",
+    "jumperHint": "Seleccione dos o más bornes y añada un puente. Cmd+Z lo deshace.",
     "check": "Comprobar bornera",
     "checkPending": "Sin comprobar todavía",
     "checkOk": "No se encontraron problemas",
@@ -2186,10 +2186,12 @@
         "overlap": "Hay piezas del cuadro superpuestas.",
         "rail_fill": "Esta es la ocupación del carril DIN."
       },
+      "strip": {
+        "jumper_unknown_terminal": "Un puente indica un borne inexistente."
+      },
       "terminal": {
         "accessory_invalid": "Un accesorio de bornes está mal indicado.",
         "jumper_invalid": "Un puente está mal indicado.",
-        "jumper_unknown_terminal": "Un puente indica un borne inexistente.",
         "unconnected": "Un borne no está conectado."
       },
       "sim": {

@@ -1091,18 +1091,38 @@ pub fn build_deck_with(
     }
 
     // 端子台の渡り: 2つの端子の最初の接続点を 1mΩ で結ぶ
+    let terminal = |id: EntityId, no: &str| -> Option<(i64, i64)> {
+        let Some(Entity::Symbol(s)) = sheet.entities.get(&id) else { return None };
+        let def = defs.get(s.symbol_id.as_str())?;
+        pin_of(&pin_positions(s, def), no).map(node_key)
+    };
+    let mut bridges: Vec<(EntityId, (i64, i64), (i64, i64))> = Vec::new();
     for link in crate::netlist::terminal_jumper_links(sheet, symbols) {
-        let Some(Entity::Symbol(s)) = sheet.entities.get(&link.entity_id) else { continue };
-        let Some(def) = defs.get(s.symbol_id.as_str()) else { continue };
-        let pins = pin_positions(s, def);
-        let (Some(a), Some(b)) = (pin_of(&pins, &link.pin_a), pin_of(&pins, &link.pin_b)) else { continue };
-        let (a, b) = (node_key(a), node_key(b));
+        if let (Some(a), Some(b)) = (terminal(link.entity_id, &link.pin_a), terminal(link.entity_id, &link.pin_b)) {
+            bridges.push((link.entity_id, a, b));
+        }
+    }
+    // ほかのシンボルへ渡るジャンパ: 同じ名前を持つ端子を、最初の1つと結ぶ
+    let mut tied: BTreeMap<&str, (i64, i64)> = BTreeMap::new();
+    for entity in sheet.entities.values() {
+        let Entity::Symbol(s) = entity else { continue };
+        for (no, tie) in crate::strip::ties_of(s) {
+            let Some(at) = terminal(s.id, no) else { continue };
+            match tied.get(tie) {
+                Some(first) => bridges.push((s.id, *first, at)),
+                None => {
+                    tied.insert(tie, at);
+                }
+            }
+        }
+    }
+    for (entity_id, a, b) in bridges {
         if a == b {
             continue;
         }
         used_keys.extend([a, b]);
         component_elements.push(SpiceElement {
-            entity_id: s.id,
+            entity_id,
             name: next_name(&mut seq),
             node_a: format!("{a:?}"),
             node_b: format!("{b:?}"),

@@ -52,7 +52,7 @@ pub fn save_project(path: &Path, project: &Project) -> Result<()> {
 /// バックアップを写す間、編集や画面の読み取りを待たせないため。
 pub fn project_text(project: &Project) -> Result<String> {
     let _file = crate::model::FileWriteGuard::new();
-    Ok(serde_json::to_string_pretty(project)?)
+    Ok(serde_json::to_string_pretty(&*crate::strip::for_file(project))?)
 }
 
 /// 保存される内容のハッシュ。[`project_text`]の文字列の[`text_hash`]と同じ値で、文字列は作らない。
@@ -60,7 +60,7 @@ pub fn project_text(project: &Project) -> Result<String> {
 pub fn content_hash(project: &Project) -> Result<u64> {
     let _file = crate::model::FileWriteGuard::new();
     let mut hasher = std::io::BufWriter::new(Fnv(FNV_OFFSET));
-    serde_json::to_writer_pretty(&mut hasher, project)?;
+    serde_json::to_writer_pretty(&mut hasher, &*crate::strip::for_file(project))?;
     Ok(hasher.into_inner().map_err(std::io::IntoInnerError::into_error)?.0)
 }
 
@@ -417,6 +417,14 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
         typed: Some(crate::electrical::migrate),
     },
     added(crate::numbering_rule::NUMBERING_RULE_FORMAT, "wire numbering format"),
+    MigrationStep {
+        to: crate::strip::STRIP_FORMAT,
+        about: "terminal strip content on the strip device",
+        // 端子番号・ジャンパ・付属品の置き場が機器へ移り、内外の向きが固定になる
+        changes_meaning: true,
+        raw: None,
+        typed: Some(crate::strip::migrate),
+    },
 ];
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの

@@ -940,7 +940,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Select neighbouring terminals and add a saddle jumper. Cmd+Z takes it back.",
+    "jumperHint": "Select two or more terminals and add a saddle jumper. Cmd+Z takes it back.",
     "check": "Check terminal block",
     "checkPending": "Not checked yet",
     "checkOk": "No problem found",
@@ -2186,10 +2186,12 @@
         "overlap": "Panel parts overlap.",
         "rail_fill": "This is the DIN rail fill ratio."
       },
+      "strip": {
+        "jumper_unknown_terminal": "A jumper names a missing terminal."
+      },
       "terminal": {
         "accessory_invalid": "A terminal accessory setting is wrong.",
         "jumper_invalid": "A jumper setting is wrong.",
-        "jumper_unknown_terminal": "A jumper names a missing terminal.",
         "unconnected": "A terminal is not connected."
       },
       "sim": {

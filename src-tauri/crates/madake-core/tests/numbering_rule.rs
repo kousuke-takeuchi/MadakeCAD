@@ -225,7 +225,7 @@ fn a_drawing_of_the_previous_format_gets_the_sequential_rule() {
     std::fs::write(&path, fixture).unwrap();
     let project = madake_core::io::load_project(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert_eq!(project.format_version, madake_core::numbering_rule::NUMBERING_RULE_FORMAT);
+    assert_eq!(project.format_version, madake_core::model::FORMAT_VERSION);
     assert_eq!(project.wire_numbering, NumberingRule::default());
     let texts: Vec<&str> = project.wire_numbers.values().map(|n| n.text.as_str()).collect();
     assert_eq!(texts, ["7"]);

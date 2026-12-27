@@ -14,6 +14,7 @@ renumber-terminals
 swap-sides
 add-spare-terminals
 multi-level
+split-strip
 assign-part
 accessories
 check-terminals

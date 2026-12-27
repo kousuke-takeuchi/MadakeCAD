@@ -940,7 +940,7 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Sélectionnez des bornes voisines et ajoutez un pont. Cmd+Z l'annule.",
+    "jumperHint": "Sélectionnez au moins deux bornes et ajoutez un pont. Cmd+Z l'annule.",
     "check": "Vérifier le bornier",
     "checkPending": "Pas encore vérifié",
     "checkOk": "Aucun problème trouvé",
@@ -2186,10 +2186,12 @@
         "overlap": "Des pièces de l'armoire se chevauchent.",
         "rail_fill": "Voici le taux d'occupation du rail DIN."
       },
+      "strip": {
+        "jumper_unknown_terminal": "Un pontage cite une borne inexistante."
+      },
       "terminal": {
         "accessory_invalid": "Un accessoire de bornier est mal indiqué.",
         "jumper_invalid": "Un pontage est mal indiqué.",
-        "jumper_unknown_terminal": "Un pontage cite une borne inexistante.",
         "unconnected": "Une borne n'est pas connectée."
       },
       "sim": {

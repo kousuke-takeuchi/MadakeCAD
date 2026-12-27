@@ -74,6 +74,42 @@ export interface Device {
   functions?: { key: string; kind: string; terminals?: string[]; origin: string }[];
   /** この図面で入力した電気の定格 (項目名 → 値)。 */
   electrical?: Record<string, RatingValue>;
+  /** 種類ごとの内容 (端子台だけが持つ)。 */
+  content?: { type: "terminal_strip" } & StripContent;
+}
+
+/** 端子台の内容。端子は鍵 (極の番号と段記号) で指す (Rust側 strip.rs)。 */
+export interface StripContent {
+  terminals?: { key: string; number: string }[];
+  jumpers?: StripJumper[];
+  accessories?: StripAccessory[];
+  sides?: StripSides;
+}
+
+export interface StripJumper {
+  from: string;
+  /** 無いものは読めなかった指定 (`text`が指定の文字)。 */
+  to?: string;
+  kind?: "bar" | "wire" | "plug";
+  text?: string;
+  /** 前の版では無効だった指定 (接続しない)。 */
+  rejected?: boolean;
+}
+
+export interface StripAccessory {
+  /** この端子の直前に入る (鍵)。無ければ末尾。 */
+  before?: string;
+  /** 無いものは読めなかった指定。 */
+  kind?: AccessoryKind;
+  part_no?: string;
+  text?: string;
+}
+
+export interface StripSides {
+  /** 内部側にするシンボルの側。 */
+  internal?: "left" | "right";
+  /** 内外を入れ替える端子の鍵。 */
+  swapped?: string[];
 }
 
 export interface Wire {
@@ -756,6 +792,10 @@ export type Command =
    * `jumpers`・`pin_groups`の段記号も追従させる。段を減らして消える段に結線・ジャンパ・
    * ピングループ・付属品の指定が残っていれば、図面を変えずにエラーになる。
    */
+  | { type: "set_strip_terminals"; id: string; terminals: { key: string; number: string }[] }
+  | { type: "set_strip_jumpers"; id: string; jumpers: StripJumper[] }
+  | { type: "set_strip_accessories"; id: string; accessories: StripAccessory[] }
+  | { type: "set_strip_sides"; id: string; sides: StripSides }
   | {
       type: "set_terminal_levels";
       sheet_id: string;
@@ -1208,6 +1248,11 @@ export interface TerminalRow {
   spare: boolean;
   /** 内外を入れ替えた端子 (`attrs["swapped"]`)。`internal`/`external`は入れ替え後の値。 */
   swapped?: boolean;
+  /** 端子の鍵 (採番し直しても変わらない)。 */
+  key?: string;
+  /** この端子を描くシンボルとそのシート。 */
+  entity_id?: string;
+  sheet_id?: string;
 }
 
 /** 読み取れなかったジャンパ指定1件。 */
@@ -1226,6 +1271,10 @@ export type RowOrder = "number" | "alnum" | "page" | "cable" | "jumper";
 /** 端子台1つのチャート (madake-coreの`TerminalChart`)。 */
 export interface TerminalChart {
   entity_id: string;
+  /** 端子台のデバイス (参照記号の無い端子台には無い)。 */
+  device?: string;
+  /** この端子台を描くシンボルの数。 */
+  symbols?: number;
   reference: string;
   value: string;
   sheet_name: string;

@@ -283,6 +283,29 @@ No command stores a connection. Topology is edited by drawing.
    wiring read it (D6, D7, D5 with the resolver of the device model). No file change.
 3. **Terminal strips as devices.** Migration, strip commands, explicit sides, jumpers between any terminals,
    strips over several symbols.
+
+   As built (format 40):
+   - `Device.content` holds `{ terminals, jumpers, accessories, sides }` (types in `core/strip_content.rs`, behaviour in `core/strip.rs`). The terminal key is
+     the pole number plus the level letter (`5`, `2a`); `terminals` lists only numbers that differ from the key.
+     `part_no` and `spare` per terminal are not stored: nothing reads them, and a spare is derived from the table.
+   - The symbol attributes `terminal_numbers`, `jumpers`, `accessories`, `swapped`, `strip_ties` and
+     `strip_side` are a view of the content, like the reference. They are not written to the file. An edit that
+     changes them (`update_entity`, `place_symbol`, templates, macros, import, paste) is taken into the content.
+   - A symbol draws the poles 1..n. `attrs["strip_poles"]` (`5-8`, `1-4,9`) names others. Symbols with the same
+     reference and disjoint poles are one strip; overlapping poles stay a duplicated reference.
+   - `sides.internal` is the symbol-local side. Migration takes the side that was left (or top) on paper, so
+     every chart keeps its inside and outside.
+   - A jumper that was refused before (terminals that are not neighbours) is kept as `rejected`: it connects
+     nothing and the chart reports it.
+     The same holds for a plain number on a multi-level strip (`1-2`), which was refused too. Setting the pair
+     again replaces the refused one. A strip without a reference has no device, so its refused jumpers become
+     unreadable text (`1-3?`).
+   - Terminal numbers are unique within a strip. An edit that would repeat one, also by joining two strips, is refused.
+   - Moving `strip_poles` moves the content with the symbol, and grouping is decided again.
+   - `SetTerminalNumbers`, `RenumberTerminals`, `SetTerminalLevels` and `InsertSpareTerminals` act on every
+     symbol of the strip. An inserted pole gets the next unused pole number.
+   - A jumper bar is drawn only between neighbours on one symbol (no approved drawing for the other cases).
+   - Simulation reads jumpers from one symbol only; a jumper between two symbols is not simulated yet.
 4. **Connection data.** Lengths and end treatments per connection, termination rules, terminal capacity from
    the part; FreeCAD write-back per connection.
 5. **Net sequences.** Editing the order of a net in the interface (designed first, per the project's design workflow).
