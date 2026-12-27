@@ -25,4 +25,5 @@ Spec: `../specs/2026-12-25-connection-model-design.md`, "Reports as views of the
 - Harness table: connections with a harness boundary name, one row each, sorted by harness, From, To.
   Equal names are one harness. Others are counted in a note.
 - Mark tube data: one row per end, quantity 1. No text direction column: the drawing holds no such data.
+- A second wire or core directly between the same two terminals has its own rows.
 - Blank length stays blank and is counted in a note; so are blank numbers and wires that make no connection.

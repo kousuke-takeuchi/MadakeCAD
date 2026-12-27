@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6524仕様項目**。
+全6領域・**6533仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -561,6 +561,7 @@
 - 接続の一覧の行の順は、渡りを含めて、内部のidに左右されない。 <sub>`the_connection_list_order_does_not_depend_on_ids`</sub>
 - 渡りの接続は、内部のidに関係なく、表の端子の順に並ぶ。 <sub>`jumpers_follow_the_order_of_their_terminals`</sub>
 - 接続がなくなった保存データは、端子の番号の順に並べて一覧にする (R2はR10より前)。 <sub>`orphaned_data_is_listed_in_the_natural_order_of_its_terminals`</sub>
+- 端子の表記が同じ (参照記号が空か重複の) 保存データは、内部のidに関係なく、シートと位置の順に並べる。 <sub>`orphaned_data_with_equal_names_is_listed_by_position`</sub>
 
 ### connector
 
@@ -932,6 +933,12 @@
 - 接続のない図面では、3つの帳票は見出しだけになる。 <sub>`an_empty_drawing_gives_headings_only`</sub>
 - 配線が2つのハーネスを通る接続は、両方の名前を並べた1行にする (長さを2回数えない)。 <sub>`a_connection_through_two_harnesses_is_one_row`</sub>
 - ハーネスの中の接続になっていない配線は、ハーネス表の注記で本数を示す。 <sub>`a_loose_wire_inside_a_harness_is_counted`</sub>
+- ハーネスの中の配線を通る接続は、分岐で配線を共有する接続も含めて、すべてハーネス表に出る。 <sub>`every_connection_through_a_harness_wire_is_listed`</sub>
+- 名前のないハーネスの接続は「(名前なし)」として最後に出し、ハーネスに入っていない接続には数えない。 <sub>`a_harness_without_a_name_is_visible`</sub>
+- ハーネスの囲みを横切るだけで一部が外に出る配線はハーネスに入らず、入れ子の囲みでは内側の名前になる。 <sub>`a_crossing_wire_is_outside_and_the_inner_boundary_wins`</sub>
+- 配線のないケーブルの芯のマークチューブには、同じネットの線番を書く (別のシートの配線の線番も使う)。 <sub>`a_cable_core_takes_the_wire_number_of_its_net`</sub>
+- 同じ2つの端子をつなぐ2本目の配線も、切断とマークチューブの行になる。長さはその配線のもの、端末処理はルールのもの。 <sub>`a_parallel_wire_has_its_own_rows`</sub>
+- 2つの接続が共有する配線の長さは、配線全体を使う接続の行に1回だけ書く。もう一方の接続には、接続に記録した長さを書く。 <sub>`the_length_of_a_shared_wire_is_printed_once`</sub>
 
 ### mate
 
@@ -1604,6 +1611,7 @@
 - 2つの端子を重ねた位置で終わる電線は、名前順で先の端子が行き先に書かれ、行き先が複数あることを示す multi が備考に付く。 <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
 - 同じ端子を同じ位置に2回描いても行き先は1つと数えるので、備考は付かない。 <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
 - 重ねた2つの端子からラベルへ引いた電線では、その2つのどちらもラベルの先の機器とは数えない。 <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
+- 参照記号のない部品、端子台、ケーブルも部品表の数量に数えるが、参照記号の欄に空の項目やカンマは残さない。 <sub>`blank_references_are_counted_but_not_printed_in_the_bom`</sub>
 
 ### search
 
@@ -3271,6 +3279,7 @@
 - 製造用の各帳票の図面ページは、帳票名と、右上に足りないものと含めていないものの注記を出す。 <sub>`every_sheet_page_shows_the_notes`</sub>
 - CSVは行の後ろに注記を持ち、件数はデータの行数になる。 <sub>`the_count_leaves_out_the_notes`</sub>
 - 製造用の帳票は選んだときにPDF一括出力へ綴じる。何も指定しないときの帳票には含まれない。 <sub>`the_manufacturing_outputs_are_bound_only_when_selected`</sub>
+- 長い製造用の帳票は複数のページに分かれ、どのページにも列見出しと注記が帳票名と重ならずに出る。 <sub>`a_long_output_repeats_headings_and_notes_on_every_page`</sub>
 
 ### panel_wiring
 

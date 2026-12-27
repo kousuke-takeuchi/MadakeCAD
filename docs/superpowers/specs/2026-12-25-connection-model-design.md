@@ -385,12 +385,17 @@ No command stores a connection. Topology is edited by drawing.
 
    As built (no file change):
    - Report kinds `harness`, `mark-tubes`, `wire-cut` (`core/manufacturing.rs`), read from the connection table only.
-   - Rows are wire and core connections. Jumpers, stacked terminals and mated poles have no row. Wires that make
-     no connection are not rows; their number is in a note.
+   - Rows are wire and core connections. Jumpers, stacked terminals and mated poles have no row. A second wire or
+     core directly between two terminals that are already connected is a real conductor, so it has its own rows, with
+     its own length and the termination of the rules. Other wires that make no connection are counted in a note.
    - The wire cut list has wire connections only: a cable core is not cut as a single wire. It adds no allowance.
-   - The harness table has one row per connection with a harness boundary among its own wires. A cable reference
+   - The harness table has one row per connection with a harness boundary among the wires on its path, also
+     those it shares with another connection: its conductor runs there. The harness column of the wire list keeps its
+     rule (own wires only), so a branch can be blank there. A boundary without a name prints `(名前なし)`. A cable reference
      is not a harness, although the wire list prints it in its harness column. Equal names are one harness; a
      connection through two harnesses is one row naming both. Others are counted in a note.
+   - A core without a number of its own prints the wire number of its net in the three outputs (blank or the net
+     name in the wire list, as before).
    - Mark tube data has one row per connection end, quantity 1. It has no text direction: neither the drawing nor
      a setting holds one, and no convention is assumed.
    - A length is the one of the wire list; a missing one stays blank and is counted.

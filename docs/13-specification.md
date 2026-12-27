@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6524 specification clauses** across 6 areas.
+**6533 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -561,6 +561,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The rows of the connection list come in the same order whatever the internal ids are, also for jumpers. <sub>`the_connection_list_order_does_not_depend_on_ids`</sub>
 - Jumper connections come in the order of their terminals in the table, whatever the internal ids are. <sub>`jumpers_follow_the_order_of_their_terminals`</sub>
 - Saved data whose connection is gone is listed in the natural order of its terminals (R2 before R10). <sub>`orphaned_data_is_listed_in_the_natural_order_of_its_terminals`</sub>
+- Saved data whose terminals print the same (blank or repeated reference designators) is listed by sheet and position, whatever the internal ids are. <sub>`orphaned_data_with_equal_names_is_listed_by_position`</sub>
 
 ### connector
 
@@ -932,6 +933,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A drawing without connections gives the three outputs with headings only. <sub>`an_empty_drawing_gives_headings_only`</sub>
 - A connection whose wires run through two harnesses is one row naming both, so its length is not counted twice. <sub>`a_connection_through_two_harnesses_is_one_row`</sub>
 - A wire inside a harness that makes no connection is counted in the harness table's notes. <sub>`a_loose_wire_inside_a_harness_is_counted`</sub>
+- A wire inside a harness counts for every connection that runs through it, also when a branch shares it with another connection. <sub>`every_connection_through_a_harness_wire_is_listed`</sub>
+- A connection in a harness without a name is listed last as (名前なし), not counted as being outside every harness. <sub>`a_harness_without_a_name_is_visible`</sub>
+- A wire that only crosses a harness boundary, with a part of it outside, does not belong to the harness, and nested boundaries give the inner name. <sub>`a_crossing_wire_is_outside_and_the_inner_boundary_wins`</sub>
+- A cable core without a wire of its own takes the wire number of its net, also from a wire on another sheet. <sub>`a_cable_core_takes_the_wire_number_of_its_net`</sub>
+- A second wire between the same two terminals is a wire to cut and mark too, with its own length and the termination of the rules. <sub>`a_parallel_wire_has_its_own_rows`</sub>
+- The length of a wire that two connections share is printed once, for the connection that uses all of it; the other one needs a length recorded on the connection. <sub>`the_length_of_a_shared_wire_is_printed_once`</sub>
 
 ### mate
 
@@ -1604,6 +1611,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire end on two stacked terminals lists the alphabetically first one, and the remark "multi" tells that there is more than one. <sub>`a_wire_end_on_stacked_pins_is_marked_multi`</sub>
 - The same terminal drawn twice on one point counts as one destination, so no remark is added. <sub>`a_terminal_drawn_twice_on_one_point_is_one_destination`</sub>
 - When a wire runs from two stacked terminals to a label, neither of the two is taken as the device behind the label. <sub>`stacked_pins_are_not_the_destination_of_their_own_label`</sub>
+- Parts, terminal blocks and cables without a reference are counted in the BOM, but leave no gap or comma in the reference column. <sub>`blank_references_are_counted_but_not_printed_in_the_bom`</sub>
 
 ### search
 
@@ -3271,6 +3279,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The drawing page of each manufacturing output shows its title and, at the top right, the notes about what is missing or left out. <sub>`every_sheet_page_shows_the_notes`</sub>
 - The CSV carries the notes after the rows, and the reported count is the number of data rows. <sub>`the_count_leaves_out_the_notes`</sub>
 - The manufacturing outputs are bound into a PDF book when selected, and are not part of the default set. <sub>`the_manufacturing_outputs_are_bound_only_when_selected`</sub>
+- A long manufacturing output goes over several pages, and every page repeats the headings and the notes, clear of the title. <sub>`a_long_output_repeats_headings_and_notes_on_every_page`</sub>
 
 ### panel_wiring
 
