@@ -414,24 +414,40 @@ mod tests {
         }
     }
 
-    /// The motor starter draws its 24 V bus (the feed from the battery and the rail labelled 24V) at 2 sq and every other blue wire, the 0 V rail and the control wires, at 0.75 sq.
-    /// モータ起動回路は、24V母線 (電池からの引き出しと24Vのラベルがある母線) を2sq、ほかの青の配線 (0Vの母線と制御の配線) を0.75sqで描く。
+    /// The motor starter draws both rails from the battery on and the motor circuit at 2 sq, because both carry the motor current, and every control wire at 0.75 sq.
+    /// モータ起動回路は、電池からの24Vと0Vの母線とモータの主回路を、どれもモータの電流が流れるので2sqで描き、制御の配線を0.75sqで描く。
     #[test]
-    fn the_motor_starter_supply_bus_is_two_square() {
+    fn the_motor_starter_rails_are_two_square_on_both_sides() {
         let (mut engine, sheet_id) = engine();
         apply_by_id(&mut engine, "motor_starter", sheet_id);
         let sheet = engine.project().sheet(sheet_id).unwrap();
-        let mut bus = 0;
-        for wire in sheet.entities.values().filter_map(|e| match e {
-            Entity::Wire(w) if w.color == "blue" => Some(w),
-            _ => None,
-        }) {
-            let start = (wire.points[0].x, wire.points[0].y);
-            let supply = start == (67.5, 120.0) || start == (117.5, 70.0);
-            assert_eq!(wire.sq, if supply { 2.0 } else { 0.75 }, "{:?}", wire.points);
-            bus += usize::from(supply);
+        let control = [(220.0, 70.0), (220.0, 102.5), (220.0, 147.5), (250.0, 70.0), (250.0, 102.5)];
+        let mut sizes = [0, 0];
+        for entity in sheet.entities.values() {
+            let Entity::Wire(wire) = entity else { continue };
+            let thin = control.contains(&(wire.points[0].x, wire.points[0].y));
+            assert_eq!(wire.sq, if thin { 0.75 } else { 2.0 }, "{:?}", wire.points);
+            sizes[usize::from(thin)] += 1;
         }
-        assert_eq!(bus, 2);
+        assert_eq!(sizes, [7, 5], "母線3本と主回路4本、制御5本");
+    }
+
+    /// On the 0 V side of the motor starter the motor is wired to the battery at 2 sq throughout, and the contactor coil is a separate connection at 0.75 sq.
+    /// モータ起動回路の0V側は、電池とモータの間が端から端まで2sqで、コンタクタのコイルは別の0.75sqの接続になる。
+    #[test]
+    fn the_motor_starter_return_has_one_size_per_connection() {
+        let (mut engine, sheet_id) = engine();
+        apply_by_id(&mut engine, "motor_starter", sheet_id);
+        let table = crate::connection::connection_table(engine.project());
+        let mut found: Vec<([String; 2], Vec<f64>)> = table
+            .connections
+            .iter()
+            .filter(|c| c.data.net_name == "0V")
+            .map(|c| (c.ends.map(|e| table.ends[e].reference.clone()), c.data.sqs.clone()))
+            .collect();
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        let names = |a: &str, b: &str| [a.to_string(), b.to_string()];
+        assert_eq!(found, [(names("BT1", "M1"), vec![2.0]), (names("KM1", "M1"), vec![0.75])]);
     }
 
     /// The same template can be applied twice: the second copy gets fresh entity ids instead of colliding with the first.

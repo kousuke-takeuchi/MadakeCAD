@@ -308,6 +308,10 @@ Decided on 2026-12-27, together with the approval of design screen 33:
     The old label 「保持する(未採番のみ追加)」 is removed from the interface, the manual and the test cases. The two
     cases in which a run in this mode still changes an `Auto` number (split and merge) are stated in the manual.
 11. **Bundled motor starter.** Its 24 V bus is 2 sq instead of 0.75 sq.
+    - *As built:* both rails (24V and 0V, from the battery on) are 2 sq, because the return carries the same motor
+      current. The return wire of the coil joins the 0V rail before the motor; when it joined after the motor, the
+      connection from the battery to the coil was drawn partly at 2 sq and partly at 0.75 sq, and the check rightly
+      reported `conn.attribute_conflict`.
 
 ## Sources
 
