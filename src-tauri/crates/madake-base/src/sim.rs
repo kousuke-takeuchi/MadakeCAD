@@ -424,6 +424,8 @@ struct CoilVoltage {
     dropout: f64,
     /// このコイルにつながる電源の電圧。分からなければ、最初の電源の電圧。
     supply: f64,
+    /// 交流のコイル。直流の電圧では動かさない。
+    alternating: bool,
 }
 
 impl CoilVoltage {
@@ -434,12 +436,12 @@ impl CoilVoltage {
     /// 接点を動かせるか (定格電圧の [`PICKUP_RATIO`] 以上)。
     fn is_energized(&self) -> bool {
         // 橋の 1mΩ の降下で、ちょうど80%が下回らないように余裕を持たせる
-        self.volts > 1e-9 && self.volts >= self.pickup() - 1e-6
+        !self.alternating && self.volts > 1e-9 && self.volts >= self.pickup() - 1e-6
     }
 
     /// 動作したあと、動作したままでいるか (復帰電圧を超えている)。
     fn holds(&self) -> bool {
-        self.volts > self.dropout * self.rated + 1e-6
+        !self.alternating && self.volts > self.dropout * self.rated + 1e-6
     }
 }
 
@@ -474,9 +476,22 @@ fn coil_voltages(
                 supply,
                 ratio: pickup_ratio(opts, s),
                 dropout: dropout_ratio(opts, s),
+                alternating: alternating_coil(opts, s),
             })
         })
         .collect()
+}
+
+/// 交流のコイルか。コイルの種類の指定が先で、無ければ値の欄の交流の印で決める。
+pub(crate) fn alternating_coil(opts: &crate::spice::DeckOptions, s: &crate::model::SymbolInstance) -> bool {
+    match opts.attr(s, "coil_system").map(str::trim) {
+        Some("dc") => false,
+        Some("ac1" | "ac3") => true,
+        _ => {
+            let written = opts.attr(s, "coil_v").filter(|t| !t.trim().is_empty());
+            written.map_or_else(|| crate::rating::is_alternating_coil_value(&s.value), crate::rating::is_alternating)
+        }
+    }
 }
 
 /// コイルの定格電圧。指定 (`coil_v`)、無ければ値の欄の直流の電圧。
@@ -658,11 +673,16 @@ pub(crate) fn solve(
     let operated: Vec<String> = user.iter().chain(&auto_operated).cloned().collect::<BTreeSet<_>>().into_iter().collect();
     let has_coil = |reference: &str| named_coils(sheet).any(|s| s.reference == reference);
     for r in opts.operated.iter().collect::<BTreeSet<_>>() {
-        if has_coil(r) && !energized.contains(r) {
+        let ac_only = coils.iter().any(|c| &c.reference == r && c.alternating);
+        if has_coil(r) && !ac_only && !energized.contains(r) {
             warnings.push(format!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)"));
         }
     }
     for c in &coils {
+        if c.alternating {
+            // 直流の電圧がかかっている交流のコイルは、判定できない
+            continue;
+        }
         let switched = energized.contains(&c.reference) || user.contains(&c.reference) || deck_opts.operated.contains(&c.reference);
         if !switched && c.volts > LOW_COIL_RATIO * c.supply {
             warnings.push(format!(
@@ -770,6 +790,18 @@ pub(crate) fn solve(
         .collect();
     let mut findings = findings(sheet, symbols, &deck_opts, &deck, &volt_of, &amps_of, &supply_amps);
     // 並び順はエラー → 警告 → 情報。参照記号のない指摘なので、警告の先頭に入る
+    // 交流のコイルに直流の電圧がかかっていても、動作させたことにしない
+    for c in coils.iter().filter(|c| c.alternating && c.volts > LOW_COIL_RATIO * c.supply) {
+        findings.push(SimFinding {
+            code: "sim.not_judged".into(),
+            severity: Severity::Warning,
+            reference: c.reference.clone(),
+            entity_ids: named_coils(sheet).filter(|s| s.reference == c.reference).map(|s| s.id).collect(),
+            value: c.volts,
+            limit: 0.0,
+            message: format!("{}: 交流のコイルのため、直流の計算では動作させていません", c.reference),
+        });
+    }
     if let Some(f) = unstable_finding {
         let at = findings.iter().take_while(|x| x.severity == Severity::Error).count();
         findings.insert(at, f);
@@ -2911,14 +2943,15 @@ mod wiring_tests {
         assert_eq!(r.auto_operated, vec!["K1".to_string()]);
     }
 
-    /// Only a direct voltage in the value is the coil rating; the alternating voltage of the contacts is ignored.
-    /// 値の欄の電圧のうち、コイルの定格として使うのは直流だけで、接点の交流の定格は使いません。
+    /// Only a direct voltage in the value is the coil rating. An alternating voltage next to a current is the contact rating and is ignored, and an alternating voltage alone makes it an AC coil.
+    /// 値の欄の電圧のうち、コイルの定格として使うのは直流だけです。電流と並ぶ交流の電圧は接点の定格として使わず、交流の電圧だけなら交流のコイルとします。
     #[test]
     fn the_coil_rating_is_the_direct_voltage() {
         for (value, operates) in [
             ("G2R-1 24VDC 10A 250VAC", true),
             ("G2R-1 48VDC 10A 250VAC", false),
-            ("AC200V", true),
+            ("10A 250VAC", true),
+            ("AC200V", false),
             ("48V 100V", true),
             ("48V", false),
         ] {
@@ -3019,6 +3052,34 @@ mod wiring_tests {
             "接点の状態が安定しないため、2回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください"
         );
         assert!(r.warnings.contains(&f.message), "{:?}", r.warnings);
+    }
+
+    /// An AC coil in a DC circuit does not move its contacts and is told as not judged.
+    /// 直流の回路にある交流のコイルは接点を動かさず、判定していないことを知らせます。
+    #[test]
+    fn an_ac_coil_is_not_operated_by_direct_current() {
+        for (value, attrs) in [("AC100V", &[][..]), ("", &[("coil_system", "ac1")][..])] {
+            let mut s = sheet();
+            battery(&mut s, &[]);
+            part(&mut s, "relay_coil", "K1", value, attrs, &[("A1", "P"), ("A2", "N")]);
+            contact(&mut s, "relay_contact_no", "K1", "P", "L");
+            lamp(&mut s, "L", "0.5");
+            let Some(r) = solve(&s, &SimOptions::default()) else { return };
+            assert!(amps(&r, "L1") < 0.01 && r.auto_operated.is_empty(), "{:?}", r.auto_operated);
+            let f = finding(&r, "sim.not_judged").expect("指摘");
+            assert!(f.message.starts_with("K1: 交流のコイル"), "{}", f.message);
+        }
+    }
+
+    /// A coil whose type is entered as DC is operated even when its value text mentions AC.
+    /// コイルの種類に直流を指定したコイルは、値の欄に交流とあっても動作させます。
+    #[test]
+    fn a_coil_entered_as_dc_is_operated() {
+        let mut s = sheet();
+        battery(&mut s, &[]);
+        part(&mut s, "relay_coil", "K1", "AC100V", &[("coil_system", "dc")], &[("A1", "P"), ("A2", "N")]);
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert_eq!(r.auto_operated, vec!["K1".to_string()]);
     }
 
     /// Operating by hand a relay whose coil has no voltage is calculated as asked, with a warning.

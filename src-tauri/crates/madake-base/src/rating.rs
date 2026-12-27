@@ -360,6 +360,11 @@ pub(crate) fn is_alternating(text: &str) -> bool {
     !marks.is_empty() && marks.iter().all(|m| *m == Some(Mark::Ac))
 }
 
+/// コイルの値の欄が交流か。交流の電圧があり、電流がない。電流のある文字は接点の定格とみなす。
+pub(crate) fn is_alternating_coil_value(text: &str) -> bool {
+    is_alternating(text) && quantities(&normalize(text)).iter().all(|q| q.unit != Unit::Ampere)
+}
+
 /// 値の文字に書かれた、直流の回路で使う電圧。1つだけなら直流か印のないもの、複数なら直流の印があるただ1つ。
 pub(crate) fn direct_voltage(text: &str) -> Option<f64> {
     let chars = normalize(text);
