@@ -448,3 +448,69 @@ fn a_net_with_a_conflict_stays_unknown() {
     assert_eq!(r.conflicts.len(), 1);
     assert_eq!((net(&r, "A").kind, net(&r, "F").kind), (PotentialKind::Unknown, PotentialKind::Unknown));
 }
+
+/// A potential reaches the net behind a terminal jumper and a cable core on another sheet, so a wrong join there is reported.
+/// 電位は、端子台のジャンパと、別のシートの区間ケーブルの芯の先にも届きます。そこで食い違うとエラーになります。
+#[test]
+fn jumpers_and_cable_cores_carry_a_potential() {
+    use crate::cable::test_support::{core, pin_end, run_cable};
+    let mut p = project(2);
+    part(&mut p, 0, "battery", "BT1", "DC24V", &[], &[("1", "A"), ("2", "B")]);
+    part(&mut p, 0, "terminal_block_3p", "TB1", "", &[("jumpers", "1-2")], &[("1", "A"), ("2", "C")]);
+    let a = part(&mut p, 1, "terminal_block_3p", "TB2", "", &[], &[("1", "C")]);
+    let b = part(&mut p, 1, "terminal_block_3p", "TB3", "", &[], &[("1", "D")]);
+    insert(&mut p.sheets[1], run_cable("W1", 0.75, vec![core("1", "red", pin_end(a, "1"), pin_end(b, "1"))]));
+    let r = project_potentials(&p);
+    assert!(r.conflicts.is_empty(), "{:?}", messages(&r));
+    assert_eq!(r.nets.iter().filter(|n| n.nominal_v == Some(24.0)).count(), 1, "{:?}", r.nets);
+    part(&mut p, 1, "ac_source", "G1", "AC100V", &[], &[("1", "D"), ("2", "E")]);
+    let r = project_potentials(&p);
+    assert_eq!(r.conflicts.len(), 1, "{:?}", messages(&r));
+    for word in ["シート「1」のBT1", "シート「2」のG1"] {
+        assert!(r.conflicts[0].message.contains(word), "{}", r.conflicts[0].message);
+    }
+}
+
+/// Copies of a label, a duplicated sheet and a tidy variant repeat the same potential, so none of them is a conflict.
+/// ラベルの写し、複製したシート、整えバリアントは同じ電位を持つので、食い違いになりません。
+#[test]
+fn copies_of_a_potential_are_not_conflicts() {
+    let mut p = project(1);
+    let id = define(&mut p, 0, "P24", P24);
+    let sheet_id = p.sheets[0].id;
+    let mut engine = Engine::new(p);
+    let Entity::NetLabel(mut copy) = engine.project().sheets[0].entities[&id].clone() else { unreachable!() };
+    (copy.id, copy.at) = (Uuid::new_v4(), Point::new(200.0, 200.0));
+    engine.execute(Command::AddEntity { sheet_id, entity: Entity::NetLabel(copy) }).unwrap();
+    engine.execute(Command::DuplicateSheet { sheet_id, name: None }).unwrap();
+    let mut p = engine.project().clone();
+    let mut variant = p.sheets[0].clone();
+    (variant.id, variant.variant_of) = (Uuid::new_v4(), Some(sheet_id));
+    p.sheets.push(variant);
+    let r = project_potentials(&p);
+    assert!(r.conflicts.is_empty(), "{:?}", messages(&r));
+    // 複製したシートのラベルは名前が変わることがあるが、電位は同じ
+    assert_eq!(r.nets.iter().map(|n| n.labels.len()).sum::<usize>(), 4, "{:?}", r.nets);
+    assert!(r.nets.iter().all(|n| n.nominal_v == Some(24.0)), "{:?}", r.nets);
+}
+
+/// Undoing and redoing a potential on a power symbol restores the project exactly, and the same potential again adds no undo step.
+/// 電源の印の電位の指定を元に戻すと、図面は完全に元どおりになり、やり直すと同じ結果になります。同じ指定の繰り返しは履歴を増やしません。
+#[test]
+fn undo_and_redo_of_a_potential_are_exact() {
+    let mut p = project(1);
+    let id = part(&mut p, 0, "power_rail", "", "V5", &[("memo", "x"), (POTENTIAL_ATTR, "broken")], &[("1", "V5")]);
+    let sheet_id = p.sheets[0].id;
+    let mut engine = Engine::new(p);
+    let text = |e: &Engine| serde_json::to_string(e.project()).unwrap();
+    let before = text(&engine);
+    let set = Command::SetPotential { sheet_id, id, potential: Some(PotentialDef { kind: PotentialKind::Dc, nominal_v: Some(5.0), pole: None }) };
+    engine.execute(set.clone()).unwrap();
+    let after = text(&engine);
+    engine.execute(set).unwrap();
+    assert_eq!(engine.undo_depth(), 1);
+    engine.undo().unwrap();
+    assert_eq!(text(&engine), before);
+    engine.redo().unwrap();
+    assert_eq!(text(&engine), after);
+}
