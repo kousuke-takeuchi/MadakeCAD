@@ -575,11 +575,15 @@ export const useTerminalsStore = defineStore("terminals", {
      * 部品DBの端子台型番を割り当てる (update_entity 1回で`value`=型番と
      * `attrs["terminal_kind"]`=種別を書く。種別が空の部品なら属性を消す)。
      */
-    async assignPart(part: Pick<Part, "part_no" | "terminal_kind">): Promise<boolean> {
+    async assignPart(part: Pick<Part, "part_no" | "terminal_kind" | "terminal_max_wires" | "terminal_max_sq">): Promise<boolean> {
       return this.applyUpdate(
         this.symbolUpdateCommand({
           value: part.part_no,
-          attrs: { terminal_kind: part.terminal_kind ?? null },
+          attrs: {
+            terminal_kind: part.terminal_kind ?? null,
+            terminal_max_wires: part.terminal_max_wires == null ? null : String(part.terminal_max_wires),
+            terminal_max_sq: part.terminal_max_sq == null ? null : String(part.terminal_max_sq),
+          },
         }),
       );
     },

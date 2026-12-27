@@ -7,6 +7,14 @@ const part = (part_no: string, over: Partial<Part> = {}) => ({ part_no, rated_cu
 const def = (id: string, role?: string) => ({ id, category: "x", pins: [], sim: role ? { role } : undefined }) as unknown as SymbolDef;
 
 describe("ratings written from a part", () => {
+  // ja: 部品の端子に接続できる本数と線径は、値があるときだけ属性に書く
+  it("copies the terminal capacity of a part only when it has one", () => {
+    const attrs = partAttrs(part("A", { terminal_max_wires: 2, terminal_max_sq: 2 }), "other");
+    expect(attrs.terminal_max_wires).toBe("2");
+    expect(attrs.terminal_max_sq).toBe("2");
+    expect("terminal_max_wires" in partAttrs(part("B", { terminal_max_wires: null }), "other")).toBe(false);
+  });
+
   // ja: ヒューズ以外のシンボルには、部品の定格電流を属性 current_a に、接点構成を contact_config に書く
   it("writes the rated current to current_a and the contact configuration for a symbol that is not a fuse", () => {
     expect(partAttrs(part("A"), "other")).toEqual({ current_a: "0.5", contact_config: "2NO" });

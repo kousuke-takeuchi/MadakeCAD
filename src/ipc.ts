@@ -1041,6 +1041,9 @@ export interface Part {
    * disconnect、付属品なら end_bracket / partition / end_plate。それ以外の部品は空。
    */
   terminal_kind?: string;
+  /** 端子1つに接続できる電線の本数と最大の線径 (部品DB v10)。配置時にattrsへ写る。 */
+  terminal_max_wires?: number | null;
+  terminal_max_sq?: number | null;
 }
 
 /** KiCadインポートの結果要約。 */
