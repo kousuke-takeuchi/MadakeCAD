@@ -5,17 +5,26 @@ import { X } from "lucide-vue-next";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { positive, useConnectionsStore } from "../stores/connections";
+import { useDocumentStore } from "../stores/document";
 import type { ConnectionInfo } from "../ipc";
 import { conductorText, END_KINDS } from "./connectionText";
 import { useModal } from "./modalRegistry";
 
 const connections = useConnectionsStore();
+const document = useDocumentStore();
 const { t } = useI18n();
 
 const current = computed(() => connections.drafts[connections.selected]);
+/** 接続がない配線の線番。 */
+const ownNumber = computed(() => {
+  const { sheetId, wireId } = connections.target ?? {};
+  const wire = document.project?.sheets.find((s) => s.id === sheetId)?.entities[wireId ?? ""];
+  const number = wire?.kind === "wire" ? wire.net?.trim() : "";
+  return number ? t("connections.wireNumber", { numbers: number }) : "";
+});
 const netText = computed(() => {
   const first = connections.rows[0];
-  if (!first) return "";
+  if (!first) return ownNumber.value;
   const numbers = first.numbers.length ? t("connections.wireNumber", { numbers: first.numbers.join(", ") }) : "";
   return first.net_name && numbers ? `${first.net_name} (${numbers})` : first.net_name || numbers;
 });
@@ -33,10 +42,10 @@ useModal(() => connections.target !== null, () => connections.close());
         <button class="close" :title="t('connections.close')" @click="connections.close()"><X :size="14" /></button>
       </div>
       <div class="dbody">
+        <div v-if="netText || connections.rows.length" class="frow">
+          <span>{{ t("connections.net") }} <b>{{ netText }}</b></span>
+        </div>
         <template v-if="connections.rows.length">
-          <div class="frow">
-            <span>{{ t("connections.net") }} <b>{{ netText }}</b></span>
-          </div>
           <table class="tbl">
             <thead>
               <tr>
@@ -57,6 +66,7 @@ useModal(() => connections.target !== null, () => connections.close());
                 tabindex="0"
                 @click="connections.selected = i"
                 @keydown.enter="connections.selected = i"
+                @keydown.space.prevent="connections.selected = i"
               >
                 <td class="mono">{{ row.from }}</td>
                 <td class="mono">{{ row.to }}</td>
@@ -77,18 +87,18 @@ useModal(() => connections.target !== null, () => connections.close());
             <div class="ends">
               <div v-for="side in (['from', 'to'] as const)" :key="side" class="end">
                 <div class="frow">
-                  <label class="flabel">{{ t(`connections.${side}EndField`) }}</label>
-                  <select v-model="current[side].kind" class="field" :data-field="`${side}-kind`">
+                  <label class="flabel" :for="`conn-${side}-kind`">{{ t(`connections.${side}EndField`) }}</label>
+                  <select v-model="current[side].kind" class="field" :id="`conn-${side}-kind`">
                     <option v-for="k in END_KINDS" :key="k" :value="k">{{ t(`connections.kinds.${k}`) }}</option>
                   </select>
                 </div>
                 <div class="frow">
-                  <label class="flabel">{{ t("connections.partNo") }}</label>
-                  <input v-model="current[side].part_no" class="field mono" :data-field="`${side}-part`" />
+                  <label class="flabel" :for="`conn-${side}-part`">{{ t("connections.partNo") }}</label>
+                  <input v-model="current[side].part_no" class="field mono" :id="`conn-${side}-part`" />
                 </div>
                 <div class="frow">
-                  <label class="flabel">{{ t("connections.strip") }}</label>
-                  <input v-model="current[side].strip_mm" class="field num mono" inputmode="decimal" :data-field="`${side}-strip`" />
+                  <label class="flabel" :for="`conn-${side}-strip`">{{ t("connections.strip") }}</label>
+                  <input v-model="current[side].strip_mm" class="field num mono" inputmode="decimal" :id="`conn-${side}-strip`" />
                   <span class="unit">mm</span>
                 </div>
                 <p v-if="bad(current[side].strip_mm)" class="error">{{ t("connections.invalid") }}</p>
