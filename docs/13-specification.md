@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6317 specification clauses** across 6 areas.
+**6340 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1091,6 +1091,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A part with only one of the two footprint dimensions filled in has no usable footprint size, because both width and height are needed to draw the outline. <sub>`a_half_filled_footprint_size_is_not_used`</sub>
 - The database path defaults to the OS app-data folder and can be overridden with MADAKE_PARTS_DB. <sub>`default_path_respects_env_override`</sub>
 - A schema-v7 parts database gains the terminal definition column, and a part keeps the definition it is saved with. <sub>`a_terminal_definition_is_stored_and_read_back`</sub>
+- A part keeps the number of wires and the wire size its terminals take, and an older database gets the columns empty. <sub>`a_part_keeps_the_capacity_of_its_terminals`</sub>
 - Saving a part whose terminal definition cannot be read is refused. <sub>`an_unreadable_terminal_definition_is_refused`</sub>
 - An old schema-v6 database migrates to v7 on open, keeping its rows, gaining the terminal kind column, filling the bundled terminal block's kind and adding the terminal accessory samples. <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
 - The BOM lookup table built from the parts database holds the maker, name, price, currency and purchase link of every listed part number it knows, and leaves unknown part numbers out. <sub>`the_bom_catalog_holds_only_registered_part_numbers`</sub>
@@ -3292,6 +3293,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When another drawing is opened while the arrange is being planned, it reports that and changes nothing, even if the sheet has the same id. <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - When the AI answer is cancelled while its arrange is still being planned, nothing is changed afterwards; a request from outside the answer is not affected. <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
 
+### connections_api
+
+- GET /api/v1/connections lists the connections, and a length written by its key is read back. <sub>`a_length_written_by_key_is_read_back`</sub>
+- GET /api/v1/connections narrows the list by device, cable and net. <sub>`the_list_is_narrowed_by_device_cable_and_net`</sub>
+
 ### derived_api
 
 - The wire numbers of a sheet asked over the Link API include a number borrowed from another sheet, and follow an edit made on that other sheet. <sub>`borrowed_wire_numbers_follow_edits_on_the_other_sheet`</sub>
@@ -4009,6 +4015,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - --format is refused for schematic exports (svg/pdf/pdf-book), which are not reports. <sub>`export_rejects_format_option_on_schematic_exports`</sub>
 - madake status calls the health endpoint and the project snapshot. <sub>`status_queries_health_and_project`</sub>
 - --json prints raw pretty-printed JSON for piping into jq and similar tools. <sub>`json_flag_emits_raw_json`</sub>
+- madake connections forwards only the filters given and prints each connection with its length and end treatments. <sub>`connections_forwards_the_filters_and_prints_a_table`</sub>
 - madake netlist forwards the --sheet option to the API. <sub>`netlist_forwards_sheet_option`</sub>
 - madake sim --case accepts a study case's name or id and sends its id; an unknown case is refused with the names that exist. <sub>`sim_resolves_a_case_name_to_its_id`</sub>
 - madake sim sends the open switches, every --set REF.ATTR=VALUE as an attribute override and every --short as a net to short, in one request. <sub>`sim_forwards_overrides_and_shorts`</sub>
@@ -5241,6 +5248,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows how many conversations a delete-all removes <sub>`chat delete confirmation`</sub>
 - says which conversations a delete-all keeps <sub>`chat delete confirmation`</sub>
 
+### connectionText
+
+- shows the color name and size of a wire, and the core of a cable <sub>`conductor text of a connection`</sub>
+
 ### conversionDialog
 
 - counts the notes, lists what needs checking first and names the kept copy <sub>`conversion dialog`</sub>
@@ -5439,6 +5450,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### partRating
 
+- copies the terminal capacity of a part only when it has one <sub>`ratings written from a part`</sub>
 - writes the rated current to current_a and the contact configuration for a symbol that is not a fuse <sub>`ratings written from a part`</sub>
 - copies the terminal definition of the part to function_template <sub>`ratings written from a part`</sub>
 - writes the rated current to rating_a instead of current_a for a fuse <sub>`ratings written from a part`</sub>
@@ -5690,6 +5702,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - includes numbers with letters when the digit filter is off <sub>`numbersToChange`</sub>
 - narrows to the sheet or to the chosen wires <sub>`numbersToChange`</sub>
 - does not count numbers already in the target state <sub>`numbersToChange`</sub>
+- offers to edit the connections for one selected wire only <sub>`wireMenuItems`</sub>
 - offers to issue a number that is not issued, not to release it <sub>`wireMenuItems`</sub>
 - offers release for issued numbers and no single edit for several wires <sub>`wireMenuItems`</sub>
 - disables the state items for an unnumbered wire <sub>`wireMenuItems`</sub>
@@ -6066,6 +6079,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leaves attachments with a problem out of what is sent <sub>`pending chat attachments`</sub>
 - takes only images from a paste and reacts only to drags that carry files <sub>`pending chat attachments`</sub>
 
+### connections
+
+- lists the connections of the net of the wire and selects the one of the wire <sub>`connection editing store`</sub>
+- sends nothing when nothing changed <sub>`connection editing store`</sub>
+- records only the changed connections in one command, without the proposed values <sub>`connection editing store`</sub>
+- records the From treatment on the key's b end when the connection is shown swapped <sub>`connection editing store`</sub>
+- removes an emptied length and keeps the rest of the record <sub>`connection editing store`</sub>
+- asks to remove a length that was only on the wire <sub>`connection editing store`</sub>
+- cannot apply a length or stripping length that is not above zero <sub>`connection editing store`</sub>
+- sends both kinds of change as one batch <sub>`connection editing store`</sub>
+- shows the data without a connection and deletes it with one command <sub>`connection editing store`</sub>
+
 ### devices
 
 - opening the tab loads the tree and knows how many devices there are <sub>`デバイスツリーの読み込み`</sub>
@@ -6091,6 +6116,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sheet-meta patches drop the settings that are no longer set <sub>`document store`</sub>
 - patches with an older revision are discarded (duplicate delivery is safe) <sub>`document store`</sub>
 - a mech_links_replaced patch replaces the FreeCAD link list <sub>`document store`</sub>
+- connection data and termination rule patches replace the lists of the mirror <sub>`document store`</sub>
 - device patches update the device table of the mirror <sub>`document store`</sub>
 - frame_template_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
 - text_font_changed patches update the mirror both ways (switch and undo) <sub>`document store`</sub>
@@ -7121,6 +7147,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The client talks to MadakeCAD's Link API on localhost, port 9310 unless told otherwise. <sub>`test_base_url_points_at_the_local_link_api`</sub>
 - The connection check and the project snapshot come back as decoded JSON. <sub>`test_health_and_project_are_decoded_from_json`</sub>
 - Netlist and parts requests pass the sheet id, search text and category as query parameters. <sub>`test_netlist_and_parts_pass_their_filters_as_query_parameters`</sub>
+- The connection list is read from the app, and an app too old to have it gives None so the add-on works by wire. <sub>`test_connections_are_read_and_an_older_app_without_them_gives_none`</sub>
 - Commands are posted as a JSON array and one patch comes back per command, so every write goes through MadakeCAD's Command engine. <sub>`test_commands_are_posted_as_a_json_array_and_return_one_patch_each`</sub>
 - Posting with batch asks for the whole array to be one edit (?batch=true), so a panel action costs the user a single undo in MadakeCAD. <sub>`test_a_batch_post_asks_madakecad_for_a_single_undo_step`</sub>
 - A stream that dies while being read (app quit mid-message, socket reset, nothing arriving) is reported as a sentence naming the port and telling the user to connect again, never as a raw socket error. <sub>`test_errors_while_reading_the_event_stream_become_readable_link_errors`</sub>
@@ -7159,6 +7186,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - If FreeCAD cannot remove the property from an object, the id is emptied instead, which also takes the object out of the next measurement. <sub>`test_an_object_whose_property_cannot_be_removed_gets_an_empty_id`</sub>
 - If one object refuses to give up its id, the remaining objects are still cleared, and the one that kept its id is named so the user can clear it by hand. <sub>`test_an_object_that_refuses_the_change_is_reported_and_the_others_are_still_cleared`</sub>
 - An empty id never matches: objects with an empty or missing id are left alone. <sub>`test_unlinking_without_an_id_touches_nothing`</sub>
+- Routes tagged with a connection key become one command that writes each length by its key, with source freecad. <sub>`test_routes_tagged_with_a_connection_key_write_lengths_by_key`</sub>
+- A route whose connection is gone, or whose tag cannot be read, writes nothing. <sub>`test_a_route_of_a_connection_that_no_longer_exists_is_left_out`</sub>
 
 ### Project overview & netlist view
 
@@ -7180,4 +7209,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Syncing a placement sends set_mech_link with the object's base point in millimetres (1 µm resolution) and its rotation in degrees, keeping the existing link data. <sub>`test_placement_command_carries_the_base_in_mm_and_the_rotation_in_degrees`</sub>
 - Sync placements writes one command per linked object present in the document and skips objects whose stored placement is already the same. <sub>`test_sync_placements_writes_only_linked_objects_whose_placement_changed`</sub>
 - A rotation about Z is stored in degrees, signed by the axis direction; a part tilted about another axis has no panel rotation at all, so it is reported instead of being stored as that angle. <sub>`test_only_a_rotation_about_the_z_axis_is_stored_as_a_panel_rotation`</sub>
+- Each connection between two linked parts gets one stub from the part of its own From end to the part of its To end, tagged with the connection key. <sub>`test_each_connection_between_linked_parts_gets_a_stub_between_its_own_two_parts`</sub>
+- A jumper, a connection with an unlinked part and a connection between two terminals of one part get no stub. <sub>`test_jumpers_unlinked_parts_and_one_part_connections_get_no_stub`</sub>
+- A connection that already has a route, tagged by connection key or by one of its wires as an older version did, gets no new stub. <sub>`test_a_connection_with_a_route_is_not_given_another`</sub>
 

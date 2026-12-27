@@ -305,9 +305,25 @@ No command stores a connection. Topology is edited by drawing.
    - `SetTerminalNumbers`, `RenumberTerminals`, `SetTerminalLevels` and `InsertSpareTerminals` act on every
      symbol of the strip. An inserted pole gets the next unused pole number.
    - A jumper bar is drawn only between neighbours on one symbol (no approved drawing for the other cases).
-   - Simulation reads jumpers from one symbol only; a jumper between two symbols is not simulated yet.
+   - A jumper between two symbols of a strip is simulated (`spice.rs`).
 4. **Connection data.** Lengths and end treatments per connection, termination rules, terminal capacity from
    the part; FreeCAD write-back per connection.
+
+   As built (format 41):
+   - The key of stored data is the pair of drawn terminals, `{ entity, pin, side?, contact? }`, not
+     `{device, function, terminal, side}`: it survives renumbering and renaming without rewriting keys. There is
+     no `ordinal`, because the table never holds two connections between the same pair.
+   - `Project.connection_data` holds `{length_m, length_source, a_end, b_end, note}` per key. Data whose
+     connection is gone is kept, reported as `conn.data_orphaned`, never applied to another connection, and
+     removed only by `prune_connection_data`. It applies again when the same pair is connected again.
+   - A connection made of one whole wire keeps its length on the wire too. Calculations and the parts list use
+     recorded lengths; wire notes and the wire legend on the sheet still show the wire's own length.
+   - `SetConnectionData` takes a list. Rules match a size range and a strip terminal kind; a rule per number of
+     conductors and `conn.termination_missing` are not built.
+   - Capacity is `terminal_max_wires` / `terminal_max_sq` of the part (symbol attributes), entered through the
+     parts API. A one-conductor terminal is reported when overfilled but the default order does not move it to an
+     end of the chain; that belongs with net sequences (stage 5).
+   - The screen has no order controls (stage 5) and no rule editor (no approved design).
 5. **Net sequences.** Editing the order of a net in the interface (designed first, per the project's design workflow).
 6. **Cables as devices.** Cores from the part, runs across sheets, shield drain as a core.
 7. **Manufacturing outputs.** Harness table, mark tube data, wire cut list.
