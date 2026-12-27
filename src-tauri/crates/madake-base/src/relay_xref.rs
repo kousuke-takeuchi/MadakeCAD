@@ -348,12 +348,14 @@ pub struct DeviceBlock {
 ///
 /// 配置比較用の複製シート ([`Sheet::variant_of`]) は数えない。
 pub fn relay_devices(project: &Project) -> Vec<RelayDevice> {
+    let project = &*crate::device_view::distinct_view(project);
     collect_devices(&project.devices, project.real_sheets_numbered())
 }
 
 /// シート`sheet_id`の描画が引くデバイス。`sheet_id`が複製シートなら、元シートの代わりに複製を
 /// 元シートの番号で数える (複製にも元シートと同じ接点表・所在を出し、二重には数えない)。
 fn devices_seen_from(project: &Project, sheet_id: SheetId) -> Vec<RelayDevice> {
+    let project = &*crate::device_view::distinct_view(project);
     let Some(copy) = project.sheet(sheet_id).filter(|s| s.is_variant()) else {
         return relay_devices(project);
     };
@@ -514,6 +516,7 @@ pub fn sheet_contact_maps(
     project: &Project,
     sheet_id: SheetId,
 ) -> BTreeMap<EntityId, Vec<ContactMapRow>> {
+    let project = &*crate::device_view::distinct_view(project);
     let mut out = BTreeMap::new();
     let sheet = project.sheet(sheet_id);
     if hides_references(sheet) {
@@ -552,6 +555,7 @@ fn instance_is_device_block(sheet: Option<&Sheet>, entity_id: EntityId) -> bool 
 /// 相互参照を出さないシート ([`XrefStyle::None`]) では、使用中の接点の所在を空欄にする
 /// (ブロックは部品の図なので、端子対と未使用の「—」は残す)。
 pub fn sheet_device_blocks(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, DeviceBlock> {
+    let project = &*crate::device_view::distinct_view(project);
     let mut out = BTreeMap::new();
     let Some(sheet) = project.sheet(sheet_id) else {
         return out;
@@ -609,6 +613,7 @@ pub fn annotated_instances(project: &Project) -> std::collections::BTreeSet<Enti
 /// シート1枚分のコイル所在表 (接点のentity id → `"(/1.C2)"`)。
 /// コイルの見つからない接点は含まれない (何も描かない)。相互参照を出さないシートでは空。
 pub fn sheet_coil_locations(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, String> {
+    let project = &*crate::device_view::distinct_view(project);
     let mut out = BTreeMap::new();
     if hides_references(project.sheet(sheet_id)) {
         return out;
@@ -1002,6 +1007,7 @@ fn text_rect(at: Point, width: f64, height: f64, align: NoteAlign) -> crate::tid
 /// - 接点数超過 = Error: 部品の実装数を超えて接点を使っている
 /// - 読めない接点構成 = Warning: 接点数の検証が黙って効かなくなるため知らせる
 pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
+    let project = &*crate::device_view::distinct_view(project);
     let mut diags = Vec::new();
     // 遮断器の補助接点は本体が動かすので、コイルは無い
     let breakers: BTreeSet<&str> = project
@@ -1092,6 +1098,7 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
 /// 接点構成から番号を作ったリレーの知らせ (機器ごとに1件)。番号は一般的な並びの仮のもので、部品の番号とは
 /// 限らないので、部品の端子の定義がある機器と見分けられるようにする。
 pub fn generated_terminal_notices(project: &Project) -> Vec<Diagnostic> {
+    let project = &*crate::device_view::distinct_view(project);
     let mut drawn: BTreeMap<DeviceId, Vec<(SheetId, &SymbolInstance)>> = BTreeMap::new();
     for sheet in project.real_sheets() {
         for entity in sheet.entities.values() {

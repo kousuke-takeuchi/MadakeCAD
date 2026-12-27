@@ -610,6 +610,8 @@ export interface Project {
   devices?: Record<string, Device>;
   /** 参照記号の書き方。無ければ"plain"。 */
   tag_style?: "plain" | "aspects";
+  /** 新しい部品の接頭文字。省略はMadakeCADの標準。 */
+  prefix_set?: "standard" | "japanese";
 }
 
 /** ストロークフォントで英数字を半角・全角どちらの字で描くか。 */
@@ -738,6 +740,7 @@ export type Command =
       axis: "horizontal" | "vertical";
       pitch?: number | null;
     }
+  | { type: "set_tag_style"; style: "plain" | "aspects"; prefix_set?: "standard" | "japanese" }
   | { type: "set_mech_link"; link: MechLink }
   | { type: "remove_mech_link"; entity_id: string }
   | {
@@ -763,7 +766,14 @@ export type Command =
   /** 参照記号の振り直し。 */
   | { type: "renumber_devices"; scope: RenumberScope; start: number; overrides: Record<string, string> }
   /** このシンボルだけを別のデバイスへ移す。 */
-  | { type: "move_to_device"; sheet_id: string; entity_id: string; reference: string }
+  | {
+      type: "move_to_device";
+      sheet_id: string;
+      entity_id: string;
+      reference: string;
+      /** 移る先の機能と位置 (省略はエンジンが探す)。 */
+      aspects?: { function: string; location: string };
+    }
   /** 線番のネット単位自動採番。sheet_id省略(null)で全シート。 */
   | {
       type: "renumber_wires";
@@ -902,6 +912,7 @@ export type PatchOp =
   | { op: "termination_rules_replaced"; rules: TerminationRule[] }
   | { op: "net_sequences_replaced"; sequences: NetSequence[] }
   | { op: "device_upserted"; device: Device }
+  | { op: "tag_settings_changed"; tag_style: "plain" | "aspects"; prefix_set: "standard" | "japanese" }
   | { op: "device_removed"; id: string }
   | { op: "electrical_settings_changed"; settings: ElectricalSettings };
 

@@ -6,9 +6,9 @@ import { useI18n } from "vue-i18n";
 import type { Entity } from "../ipc";
 import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useDocumentStore } from "../stores/document";
-import { referenceState, type ReferenceScope } from "./deviceReference";
+import { productOf, referenceState, type Aspects, type ReferenceScope } from "./deviceReference";
 
-const props = defineProps<{ entity: Extract<Entity, { kind: "symbol" }> }>();
+const props = defineProps<{ entity: Extract<Entity, { kind: "symbol" }>; aspects?: Aspects }>();
 const reference = defineModel<string>({ required: true });
 const scope = defineModel<ReferenceScope>("scope", { required: true });
 const emit = defineEmits<{ enter: [] }>();
@@ -19,8 +19,8 @@ const requests = useDeviceReferenceStore();
 
 const device = computed(() => (props.entity.device ? store.project?.devices?.[props.entity.device] : undefined));
 /** 参照記号の入力中は、すぐに反映される番号の確定を表示しない (画面32)。 */
-const editing = computed(() => reference.value.trim() !== props.entity.reference.trim());
-const state = computed(() => (store.project ? referenceState(store.project, props.entity, reference.value, scope.value) : null));
+const editing = computed(() => reference.value.trim() !== productOf(store.project, props.entity));
+const state = computed(() => (store.project ? referenceState(store.project, props.entity, reference.value, scope.value, props.aspects) : null));
 
 function message(m: { key: string; values: Record<string, unknown> }): string {
   const contact = m.values.contact as string | undefined;
@@ -58,12 +58,12 @@ onMounted(focus);
     <span class="plabel">{{ t("deviceRef.scope") }}</span>
     <span class="pvalue">
       <select v-model="scope" class="bare">
-        <option value="all">{{ t("deviceRef.scopeAll", { reference: entity.reference, count: state.count }) }}</option>
+        <option value="all">{{ t("deviceRef.scopeAll", { reference: productOf(store.project, entity), count: state.count }) }}</option>
         <option value="one">{{ t("deviceRef.scopeOne") }}</option>
       </select>
     </span>
   </div>
-  <div v-if="state?.error" class="phint err" role="alert">{{ message(state.error) }}</div>
+  <div v-if="state?.error && state.error.key !== 'deviceAspects.duplicate'" class="phint err" role="alert">{{ message(state.error) }}</div>
   <div v-else-if="state?.hint" class="phint">{{ message(state.hint) }}</div>
   <div v-if="state?.suggestion" class="phint tight">
     <button class="link" @click="reference = state.suggestion!">{{ t("deviceRef.useNumber", { reference: state.suggestion }) }}</button>

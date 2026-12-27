@@ -161,7 +161,7 @@ fn unplaced_components(
         let db = state.parts.lock().unwrap();
         db.footprint_sizes().map_err(|e| e.to_string())?
     };
-    Ok(madake_core::panel::unplaced_components(&state.doc.snapshot().project, &sizes))
+    Ok(madake_core::panel::unplaced_components(&state.doc.snapshot().view(), &sizes))
 }
 
 /// 使える開始テンプレートの一覧(同梱+ユーザーの`~/MadakeCAD/templates`)。
@@ -700,7 +700,7 @@ async fn search_project(
     kinds: Option<Vec<madake_core::search::SearchKind>>,
 ) -> Result<Vec<madake_core::search::SearchHit>, String> {
     off_main(&state.doc, move |doc| {
-        Ok(madake_core::search::search_project(&doc.snapshot().project, &query, &kinds.unwrap_or_default()))
+        Ok(madake_core::search::search_project(&doc.snapshot().view(), &query, &kinds.unwrap_or_default()))
     })
     .await
 }
@@ -714,7 +714,7 @@ async fn electrical_view(
     drafts: std::collections::BTreeMap<madake_core::electrical::Field, String>,
 ) -> Result<Option<madake_core::electrical::ElectricalView>, String> {
     off_main(&state.doc, move |doc| {
-        Ok(madake_core::electrical::view(&doc.snapshot().project, sheet_id, &entity_ids, &drafts))
+        Ok(madake_core::electrical::view(&doc.snapshot().view(), sheet_id, &entity_ids, &drafts))
     })
     .await
 }
@@ -722,7 +722,7 @@ async fn electrical_view(
 /// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
 #[tauri::command]
 async fn get_device_tree(state: State<'_, AppState>) -> Result<Vec<madake_core::search::DeviceNode>, String> {
-    off_main(&state.doc, |doc| Ok(madake_core::search::device_tree(&doc.snapshot().project))).await
+    off_main(&state.doc, |doc| Ok(madake_core::search::device_tree(&doc.snapshot().view()))).await
 }
 
 /// 参照記号の振り直しの一覧 (現在と変更後)。図面は変えない。
@@ -732,7 +732,7 @@ async fn renumber_preview(
     request: madake_core::device_edit::RenumberRequest,
 ) -> Result<Vec<madake_core::device_edit::RenumberRow>, String> {
     off_main(&state.doc, move |doc| {
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         Ok(madake_core::device_edit::renumber_plan(&project, &request.scope, request.start, &request.overrides))
     })
     .await
@@ -744,7 +744,7 @@ fn list_terminal_blocks(
     state: State<AppState>,
     sheet_id: Option<madake_core::SheetId>,
 ) -> Vec<madake_core::terminal_chart::TerminalBlockInfo> {
-    madake_core::terminal_chart::terminal_block_infos(&state.doc.snapshot().project, sheet_id)
+    madake_core::terminal_chart::terminal_block_infos(&state.doc.snapshot().view(), sheet_id)
 }
 
 /// 端子台1つのチャート (端子ごとの行・ジャンパ)。端子台でなければNone。
@@ -778,7 +778,7 @@ async fn check_terminal_block(
 /// 図面に置かれているPLC I/Oモジュールの一覧 (割付表エディタの選択肢)。
 #[tauri::command]
 fn list_plc_modules(state: State<AppState>) -> Vec<madake_core::plc::PlcModuleInfo> {
-    madake_core::plc::plc_modules(&state.doc.snapshot().project)
+    madake_core::plc::plc_modules(&state.doc.snapshot().view())
 }
 
 /// 部品DBのPLCモジュールライブラリ (メーカ別のアドレス体系つき機種一覧)。

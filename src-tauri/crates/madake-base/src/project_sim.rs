@@ -63,6 +63,9 @@ pub fn options_for_view(
     case_id: Option<uuid::Uuid>,
     base: SimOptions,
 ) -> Result<SimOptions, String> {
+    let mut base = base;
+    crate::device_view::expand_options(project, &mut base);
+    let project = &*crate::device_view::distinct_view(project);
     match view.and_then(|id| project.sheet(id)) {
         Some(sheet) if !solved_together(sheet) => sim::options_for_case(project, view, case_id, base),
         _ => options_for_project_case(project, case_id, base),
@@ -109,6 +112,7 @@ pub(crate) fn simulate_with_defs(
     opts: &SimOptions,
     defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
 ) -> Result<SimOpResult, SimError> {
+    let project = &*crate::device_view::distinct_view(project);
     let project = &*crate::connection_data::with_connection_lengths(project);
     if let Some(sheet) = view.and_then(|id| project.sheet(id)).filter(|s| !solved_together(s)) {
         let sheet = calculated(project, sheet);

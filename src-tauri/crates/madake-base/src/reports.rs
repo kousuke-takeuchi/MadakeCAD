@@ -231,6 +231,7 @@ fn fmt_money(v: f64) -> String {
 
 /// 図面から数えた部品表の先頭5列 (カタログを引く前)。
 fn base_bom_rows(project: &Project) -> Vec<Vec<String>> {
+    let project = &*crate::device_view::distinct_view(project);
     base_bom_rows_with(project, crate::symbol::sheet_symbol_defs)
 }
 
@@ -347,7 +348,7 @@ fn base_bom_rows_with(
                         .entry(id)
                         .or_insert_with(|| (s.reference.trim().to_string(), s.symbol_id.clone()));
                 }
-                if crate::block::is_view(s) && !s.reference.trim().is_empty() {
+                if (crate::block::is_view(s) || crate::block::is_unit(s)) && !s.reference.trim().is_empty() {
                     let part = views.entry(s.reference.clone()).or_default();
                     if part.trim().is_empty() {
                         *part = s.value.clone();

@@ -9,6 +9,7 @@ import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatAmps, formatNetVolts, formatProbe } from "../canvas/simOverlay";
+import { shownReference } from "../canvas/deviceTag";
 import { drawingValue, roleAttributes } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
 import { useAtRun } from "../composables/atRun";
@@ -133,7 +134,7 @@ const valueRows = computed(() => {
   const e = selectedSymbol.value;
   if (!e) return [];
   const inputs = e.device ? store.project?.devices?.[e.device]?.electrical : undefined;
-  const caseAttrs = sim.selectedCase?.overrides[e.reference] ?? {};
+  const caseAttrs = sim.selectedCase?.overrides[shownReference(store.project, e)] ?? {};
   return roleAttributes(store.resolveInstance(e)).map((attr) => ({
     attr,
     drawing: drawingValue(e.attrs, inputs, attr) ?? "—",
@@ -144,9 +145,10 @@ function setValue(attr: string, ev: Event) {
   const e = selectedSymbol.value;
   if (!e || !e.reference) return;
   const v = (ev.target as HTMLInputElement).value;
-  const current = sim.selectedCase?.overrides[e.reference]?.[attr] ?? "";
+  const reference = shownReference(store.project, e);
+  const current = sim.selectedCase?.overrides[reference]?.[attr] ?? "";
   if (v.trim() === current) return;
-  void sim.setOverride(e.reference, attr, v);
+  void sim.setOverride(reference, attr, v);
 }
 
 /** 条件のチップの文字。 */
@@ -176,7 +178,7 @@ const selected = computed(() => {
   let name = t("simulation.wire");
   if (e && e.kind === "symbol") {
     const def = store.resolveInstance(e);
-    name = e.reference || (def ? symbolName(def, locale.value) : t("simulation.unnamedPart"));
+    name = shownReference(store.project, e) || (def ? symbolName(def, locale.value) : t("simulation.unnamedPart"));
   } else if (e && e.kind === "cable" && e.reference) {
     // 区間ケーブルの負荷は、いちばん電流の大きい芯の値
     name = e.reference;

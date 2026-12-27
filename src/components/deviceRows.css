@@ -1,0 +1,9 @@
+/* プロパティの行 (デバイスの機能と位置)。DeviceReferenceRows.vueと同じ形。 */
+.prow { display: flex; border-bottom: 1px solid var(--ribbon-line); font-size: 10px; }
+.plabel { width: 88px; flex: none; padding: 5px 9px; color: var(--ui-muted); }
+.pvalue { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 3px 8px; background: var(--card-bg); color: var(--ui-text); }
+.bare { width: 100%; border: none; outline: none; background: transparent; font-size: 10px; color: var(--ui-text); padding: 2px 0; }
+.mono { font-family: var(--mono-font); }
+.phint { font-size: 10px; line-height: 1.45; padding: 5px 9px; color: var(--ui-muted); border-bottom: 1px solid var(--ribbon-line); }
+.phint.err { color: var(--err-fg); }
+.phint.warn { color: var(--warn-fg); }

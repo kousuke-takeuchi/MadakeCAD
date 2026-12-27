@@ -31,6 +31,7 @@ import { fileNameOf, useProjectFileStore } from "../stores/projectFile";
 import { useRecoveryStore } from "../stores/recovery";
 import { useRevisionsStore } from "../stores/revisions";
 import { useProjectInfoStore } from "../stores/projectInfo";
+import { useTagStyleStore } from "../stores/tagStyle";
 import { useSheetPaperStore } from "../stores/sheetPaper";
 import { usePdfBookStore, useReportDialogStore } from "../stores/reports";
 import { useMacrosStore } from "../stores/macros";
@@ -82,6 +83,7 @@ const simulation = useSimulationStore();
 const revisions = useRevisionsStore();
 const wirePartTable = useWirePartTableStore();
 const projectInfo = useProjectInfoStore();
+const tagStyle = useTagStyleStore();
 const sheetPaper = useSheetPaperStore();
 const wireNumbers = useWireNumbersStore();
 const deviceReferences = useDeviceReferenceStore();
@@ -636,7 +638,7 @@ const projectGroups = computed<RibbonGroup[]>(() => [
       color: "var(--acad-blue)",
       action: () => openProjectInfo(),
     },
-    small: [],
+    small: [[{ label: t("tagStyle.ribbonButton"), icon: Tag, action: () => tagStyle.openDialog() }]],
   },
   {
     name: t("ribbon.projectGroup.sheet"),

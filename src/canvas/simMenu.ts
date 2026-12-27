@@ -3,6 +3,7 @@
 
 import type { Point, Project, Sheet, SimCase, SimFault, SymbolDef, SymbolInstance } from "../ipc";
 import { pinTerminals } from "./deviceTerminals";
+import { shownReference } from "./deviceTag";
 import { throughPinKey, transformLocal } from "./dynamicSymbol";
 
 export type SimMenuItem =
@@ -59,7 +60,7 @@ export function simMenuItems(
   resolve: (inst: SymbolInstance) => SymbolDef | undefined,
   world: Point,
   simCase: SimCase | null,
-  devices?: Project["devices"],
+  project?: Project | null,
 ): SimMenuItem[] {
   if (!hitId) return [];
   const e = sheet.entities[hitId];
@@ -71,12 +72,12 @@ export function simMenuItems(
   if (e.kind === "symbol") {
     const def = resolve(e);
     const pin = def ? nearestPin(e, def, world) : null;
-    const label = pin ? pinTerminals(devices, e)?.[pin] : undefined;
+    const label = pin ? pinTerminals(project?.devices, e)?.[pin] : undefined;
     const items: SimMenuItem[] = pin
       ? [{ kind: "short_pin", entityId: hitId, pin, ...(label && label !== pin ? { label } : {}) }]
       : [];
     if (def && e.reference && isSwitchable(def)) {
-      const reference = e.reference;
+      const reference = shownReference(project, e);
       const operated = simCase?.operated?.includes(reference) ?? false;
       // すでに操作指定がある部品は、種類によらず解除できる
       if (operated || isOperable(def)) items.push({ kind: operated ? "release" : "operate", reference });

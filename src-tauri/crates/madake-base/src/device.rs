@@ -21,7 +21,11 @@ pub const PLUG_FUNCTION: &str = "plug";
 /// かみ合わせの組の、受ける側の機能の鍵。
 pub const SOCKET_FUNCTION: &str = "socket";
 
-/// 機器の参照の書き方 (プロジェクト単位)。段階1は`Plain`だけ。
+/// 機能と位置の形式と接頭文字の設定を持つ形式の版。FreeCADとの対応付けの鍵がデバイスのidになる版でもある
+/// ([`crate::mech`])。コードの中の版番号はここだけに書く。
+pub const DEVICE_ASPECTS_FORMAT: u32 = 44;
+
+/// 機器の参照の書き方 (プロジェクト単位)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TagStyle {
@@ -43,6 +47,86 @@ pub struct DeviceTag {
     pub location: String,
     /// "-" (製品)。図面の参照記号にあたる。
     pub product: String,
+}
+
+impl DeviceTag {
+    /// 図面と帳票に書く文字 (このプロジェクトの形式で)。
+    pub fn text(&self, style: TagStyle) -> String {
+        match style {
+            TagStyle::Plain => self.product.clone(),
+            TagStyle::Aspects => self.designation(),
+        }
+    }
+
+    /// `=機能+位置-参照記号`。入力していない機能と位置は省く。
+    pub fn designation(&self) -> String {
+        let part = |sign: &str, value: &str| if value.is_empty() { String::new() } else { format!("{sign}{value}") };
+        format!("{}{}-{}", part("=", &self.function), part("+", &self.location), self.product)
+    }
+
+    /// 機能か位置が入力してある。
+    pub fn has_aspects(&self) -> bool {
+        !self.function.is_empty() || !self.location.is_empty()
+    }
+}
+
+/// 機能 (=) と位置 (+) の指定 ([`crate::Command::MoveToDevice`])。空は「なし」。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TagAspects {
+    #[serde(default)]
+    pub function: String,
+    #[serde(default)]
+    pub location: String,
+}
+
+/// 利用側が送った参照記号の文字を読む。`(機能と位置, 参照記号)`。
+///
+/// 「機能と位置を付ける」の形式で`=`・`+`・`-`から始まる文字は3つに分ける。それ以外は全体が参照記号で、
+/// 機能と位置は指定していない (`None`)。
+pub fn parse_tag(style: TagStyle, text: &str) -> (Option<(String, String)>, String) {
+    let text = text.trim();
+    let whole = || (None, text.to_string());
+    if style == TagStyle::Plain {
+        return whole();
+    }
+    let take = |rest: &str, sign: char| -> (String, usize) {
+        let Some(body) = rest.strip_prefix(sign) else { return (String::new(), 0) };
+        let end = body.find(['=', '+', '-']).unwrap_or(body.len());
+        (body[..end].to_string(), end + sign.len_utf8())
+    };
+    let (function, n) = take(text, '=');
+    let (location, m) = take(&text[n..], '+');
+    match text[n + m..].strip_prefix('-') {
+        Some(product) if !product.is_empty() => (Some((function, location)), product.to_string()),
+        _ => whole(),
+    }
+}
+
+/// 新しく置く部品の接頭文字の選び方 (プロジェクト単位)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PrefixSet {
+    /// シンボルの定義の接頭文字 (K、CB、PBなど)。
+    #[default]
+    Standard,
+    /// 日本の慣用 (MC、CR、MCCB、PL)。
+    Japanese,
+}
+
+impl PrefixSet {
+    /// このシンボルの接頭文字。`library`はシンボル定義の接頭文字。
+    pub fn prefix<'a>(self, symbol_id: &str, library: &'a str) -> &'a str {
+        if self == PrefixSet::Standard {
+            return library;
+        }
+        match symbol_id {
+            "contactor_3p" => "MC",
+            "relay_coil" | "relay_contact_no" | "relay_contact_nc" | "relay_contact_co" => "CR",
+            "breaker_1p" | "breaker_2p" | "breaker_3p" => "MCCB",
+            "lamp" => "PL",
+            _ => library,
+        }
+    }
 }
 
 /// 機器の部品1つ。

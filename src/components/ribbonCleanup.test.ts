@@ -102,10 +102,10 @@ describe("ribbon", () => {
     expect(await groupNames("project")).toEqual(["プロジェクト", "シート", "作図の開始"]);
   });
 
-  // ja: プロジェクト情報、シートの追加、用紙、改訂欄は「プロジェクト」タブにある
-  it("places project information and the sheet actions on the project tab", async () => {
+  // ja: プロジェクト情報、参照記号の形式、シートの追加、用紙、改訂欄は「プロジェクト」タブにある
+  it("places project information, the reference format and the sheet actions on the project tab", async () => {
     expect(await buttonLabels("project")).toEqual([
-      "プロジェクト情報", "シートを追加", "用紙", "改訂欄",
+      "プロジェクト情報", "参照記号の形式", "シートを追加", "用紙", "改訂欄",
       "回路テンプレート", "図枠テンプレート", "テンプレートのフォルダ",
     ]);
   });

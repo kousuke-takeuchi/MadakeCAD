@@ -17,6 +17,7 @@
 //! 要求がたまっても、図面の写しとスレッドは増え続けない。
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
@@ -35,6 +36,17 @@ pub struct Snapshot {
     pub revision: u64,
     /// どの図面のものか ([`madake_core::Engine::drawing_revision`])。図面を置き換えると変わる。
     pub drawing: u64,
+}
+
+impl Snapshot {
+    /// 帳票・書き出し・一覧が読む図面。「参照記号だけ」の形式で区別できないデバイスだけ、参照記号を
+    /// `+MP1-K1`にする ([`madake_core::device_view::distinct_view`])。区別の要らない図面は写さない。
+    pub fn view(&self) -> Arc<Project> {
+        match madake_core::device_view::distinct_view(&self.project) {
+            Cow::Borrowed(_) => Arc::clone(&self.project),
+            Cow::Owned(view) => Arc::new(view),
+        }
+    }
 }
 
 /// 重い処理を頼んだ側。外からの要求がたまっていても画面を待たせないように、順番を分ける。
@@ -263,7 +275,8 @@ impl SharedDoc {
         let stamp = cache.stamp(snapshot);
         let memo = cache.state_for(snapshot.revision, stamp).map(|state| Arc::clone(&state.memo)).unwrap_or_default();
         cache.call_hook(Phase::Computing, &Key::Uncached);
-        let result = memo.scope(&snapshot.project, || run(&snapshot.project));
+        let view = snapshot.view();
+        let result = memo.scope(&view, || run(&view));
         if cache.stamp(snapshot) != stamp {
             cache.forget(&memo);
         }
@@ -283,7 +296,7 @@ impl SharedDoc {
         let entry =
             cache.state_for(snapshot.revision, stamp).map(|mut state| (state.slot(&key), Arc::clone(&state.memo)));
         let Some((slot, memo)) = entry else {
-            return Ok(Arc::new(run(&snapshot.project)?.0));
+            return Ok(Arc::new(run(&snapshot.view())?.0));
         };
         cache.call_hook(Phase::Requested, &key);
         let mut value = lock(&slot);
@@ -291,7 +304,8 @@ impl SharedDoc {
             return Ok(found);
         }
         cache.call_hook(Phase::Computing, &key);
-        let result = memo.scope(&snapshot.project, || run(&snapshot.project));
+        let view = snapshot.view();
+        let result = memo.scope(&view, || run(&view));
         // 計算中に外の入力が変わった結果は、どちらの内容で計算したか分からないので覚えない
         let settled = cache.stamp(snapshot) == stamp;
         if !settled {

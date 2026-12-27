@@ -370,6 +370,12 @@ export const useDocumentStore = defineStore("document", {
           case "device_upserted":
             if (this.project) (this.project.devices ??= {})[op.device.id] = op.device;
             break;
+          case "tag_settings_changed":
+            if (this.project) {
+              this.project.tag_style = op.tag_style;
+              this.project.prefix_set = op.prefix_set;
+            }
+            break;
           case "device_removed":
             delete this.project?.devices?.[op.id];
             break;

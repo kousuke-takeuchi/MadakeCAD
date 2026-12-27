@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::{Command, PatchOp};
-use crate::device::{Device, DeviceId, DeviceKind, DevicePart, DeviceTag};
+use crate::device::{parse_tag, Device, DeviceId, DeviceKind, DevicePart, DeviceTag, PrefixSet, TagAspects, TagStyle};
 use crate::device_function::{use_of, TEMPLATE_ATTR};
 use crate::electrical::PART_RATINGS_ATTR;
 use crate::model::{Entity, EntityId, Project, SheetId, SimCase, SymbolInstance};
@@ -118,6 +118,21 @@ fn key(tag: &DeviceTag) -> (String, String, String) {
     (tag.function.trim().into(), tag.location.trim().into(), tag.product.trim().into())
 }
 
+/// 機能と位置に使えない文字が無いか。
+fn check_place_text(function: &str, location: &str) -> Result<()> {
+    for (name, value) in [("機能", function), ("位置", location)] {
+        if value.contains(['=', '+', '-']) {
+            return invalid(format!("{name}に使用できない文字があります。=、+、- を除いて入力してください。"));
+        }
+    }
+    Ok(())
+}
+
+fn taken_message(tag: &DeviceTag) -> String {
+    let name = if tag.has_aspects() { tag.designation() } else { format!("参照記号 {}", tag.product) };
+    format!("{name} は別のデバイスで使用しています")
+}
+
 /// 整え案でないシートのシンボル。
 fn placed(project: &Project) -> impl Iterator<Item = (usize, &crate::model::Sheet, &SymbolInstance)> {
     project.sheets.iter().enumerate().filter(|(_, s)| !s.is_variant()).flat_map(|(i, sheet)| {
@@ -151,7 +166,7 @@ pub(crate) fn shared_tags(project: &Project) -> SharedTags {
 pub(crate) fn check_tags(before: &SharedTags, project: &Project) -> Result<()> {
     for (tag, n) in shared_tags(project) {
         if n > before.get(&tag).copied().unwrap_or(1) {
-            return invalid(format!("参照記号 {} は別のデバイスで使用しています", tag.2));
+            return invalid(taken_message(&DeviceTag { function: tag.0, location: tag.1, product: tag.2 }));
         }
     }
     Ok(())
@@ -165,6 +180,7 @@ fn next_reference<'a>(
     prefix: &str,
     extra: impl Iterator<Item = &'a str>,
 ) -> String {
+    let style = project.tag_style;
     let sheets = project.sheets.iter().filter(|s| !s.is_variant() || s.id == sheet_id);
     let used = sheets
         .flat_map(|s| s.entities.values())
@@ -175,7 +191,8 @@ fn next_reference<'a>(
         .chain(extra);
     let max = used
         .filter_map(|r| {
-            let rest = r.trim().strip_prefix(prefix)?;
+            let product = parse_tag(style, r).1;
+            let rest = product.strip_prefix(prefix)?;
             let digits = rest.chars().take_while(char::is_ascii_digit).count();
             // 数字の後ろは数字以外だけ ("K12A"は12)
             (digits > 0 && !rest[digits..].chars().any(|c| c.is_ascii_digit()))
@@ -209,47 +226,68 @@ pub(crate) fn number_new_symbols(project: &Project, cmds: &mut [Command]) {
             continue;
         }
         if let Some(device) = s.device.and_then(|d| project.devices.get(&d)) {
-            s.reference = device.tag.product.clone();
+            s.reference = device.tag.text(project.tag_style);
             continue;
         }
         let Some(def) = crate::symbol::resolve_symbol(&s.symbol_id) else { continue };
         if def.is_net_mark() || def.ref_prefix.trim().is_empty() {
             continue;
         }
-        s.reference = next_reference(project, *sheet_id, def.ref_prefix.trim(), given.iter().map(String::as_str));
+        let prefix = project.prefix_set.prefix(&s.symbol_id, def.ref_prefix.trim());
+        s.reference = next_reference(project, *sheet_id, prefix, given.iter().map(String::as_str));
         given.push(s.reference.clone());
     }
 }
 
 /// 機器を`devices`の内容にし、参照記号・型番を写している図面の文字も合わせる (一度に行うので入れ替えもできる)。
 fn retag(project: &mut Project, devices: Vec<Device>) -> Applied {
+    let style = project.tag_style;
+    retag_from(project, devices, style)
+}
+
+/// `+MP1-K1`のような、機能か位置を付けた書き方か。
+fn signed(text: &str) -> bool {
+    text.trim_start().starts_with(['=', '+', '-'])
+}
+
+/// [`retag`]の本体。`was_style`は図面の文字を書いたときの形式。
+fn retag_from(project: &mut Project, devices: Vec<Device>, was_style: TagStyle) -> Applied {
+    let style = project.tag_style;
     let mut old = Vec::new();
-    // 機器id → (元の参照記号, 新しい参照記号)、型番の変わった機器 → (元の型番, 新しい型番)
+    // 機器id → (元の表示, 新しい表示)、型番の変わった機器 → (元の型番, 新しい型番)
     let mut renamed: HashMap<DeviceId, (String, String)> = HashMap::new();
     let mut reparted: HashMap<DeviceId, (String, String)> = HashMap::new();
-    // 1台だけが使っていた参照記号の付け替え (相手の指定と計算ケースは文字で機器を指す)
+    // 1台だけが使っていた表示の付け替え (相手の指定と計算ケースは文字で機器を指す)
     let in_use = placed_devices(project);
-    let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut holders: BTreeMap<String, usize> = BTreeMap::new();
     for d in in_use.iter().filter_map(|id| project.devices.get(id)) {
-        *holders.entry(d.tag.product.as_str()).or_insert(0) += 1;
+        *holders.entry(d.tag.text(was_style)).or_insert(0) += 1;
     }
-    let by_text: BTreeMap<String, String> = devices
+    let mut by_text: BTreeMap<String, String> = devices
         .iter()
         .filter_map(|new| {
             let was = project.devices.get(&new.id)?;
-            let others = holders.get(was.tag.product.as_str()).copied().unwrap_or(0) - usize::from(in_use.contains(&new.id));
-            (was.tag.product != new.tag.product && others == 0)
-                .then(|| (was.tag.product.clone(), new.tag.product.clone()))
+            let (from, to) = (was.tag.text(was_style), new.tag.text(style));
+            let others = holders.get(&from).copied().unwrap_or(0).saturating_sub(usize::from(in_use.contains(&new.id)));
+            (from != to && others == 0).then_some((from, to))
         })
         .collect();
+    // 「参照記号だけ」の形式でも、区別が要るデバイスは`+MP1-K1`で指す
+    let full = |new: &Device| -> Option<(String, String)> {
+        let was = project.devices.get(&new.id).filter(|_| was_style == TagStyle::Plain)?;
+        let to = if style == TagStyle::Plain { new.tag.designation() } else { new.tag.text(style) };
+        (was.tag.designation() != to).then(|| (was.tag.designation(), to))
+    };
+    by_text.extend(devices.iter().filter_map(full));
     let mut ops = Vec::new();
     for new in devices {
         let Some(device) = project.devices.get_mut(&new.id) else { continue };
+        let (from, to) = (device.tag.text(was_style), new.tag.text(style));
+        if from != to {
+            renamed.insert(new.id, (from, to));
+        }
         if *device == new {
             continue;
-        }
-        if device.tag.product != new.tag.product {
-            renamed.insert(new.id, (device.tag.product.clone(), new.tag.product.clone()));
         }
         let main = |d: &Device| d.parts.first().map(|p| p.part_no.clone()).unwrap_or_default();
         if main(device) != main(&new) {
@@ -323,7 +361,14 @@ fn retag(project: &mut Project, devices: Vec<Device>) -> Applied {
                         f.reference.clone_from(new);
                         true
                     }
-                    _ => false,
+                    _ => match by_text.get(f.reference.trim()).filter(|_| signed(&f.reference)) {
+                        Some(new) => {
+                            texts.push(TagText::Footprint { sheet_id, entity_id: f.id, reference: f.reference.clone() });
+                            f.reference.clone_from(new);
+                            true
+                        }
+                        None => false,
+                    },
                 },
                 _ => false,
             };
@@ -335,8 +380,9 @@ fn retag(project: &mut Project, devices: Vec<Device>) -> Applied {
 
     let mut assigned = false;
     for a in &mut project.plc_assignments {
-        let Some((was, new)) = a.device.and_then(|d| renamed.get(&d)) else { continue };
-        if a.module_ref.trim() == was {
+        let renamed = a.device.and_then(|d| renamed.get(&d)).filter(|(was, _)| a.module_ref.trim() == was);
+        let full = by_text.get(a.module_ref.trim()).filter(|_| signed(&a.module_ref));
+        if let Some(new) = renamed.map(|(_, new)| new).or(full) {
             texts.push(TagText::Plc { id: a.id, module_ref: a.module_ref.clone() });
             a.module_ref.clone_from(new);
             assigned = true;
@@ -362,7 +408,11 @@ fn retag(project: &mut Project, devices: Vec<Device>) -> Applied {
         ops.push(PatchOp::SimCasesReplaced { cases: project.sim_cases.clone() });
     }
 
-    let inverse = if old.is_empty() { Vec::new() } else { vec![Command::RestoreTags { devices: old, texts }] };
+    let inverse = if old.is_empty() && texts.is_empty() {
+        Vec::new()
+    } else {
+        vec![Command::RestoreTags { devices: old, texts }]
+    };
     (ops, inverse)
 }
 
@@ -436,6 +486,53 @@ pub(crate) fn restore(project: &mut Project, devices: &[Device], texts: &[TagTex
     (ops, vec![Command::RestoreTags { devices: old_devices, texts: old }])
 }
 
+/// 参照記号だけを書くと同じになる、図面にあるデバイスの組 (機能と位置を付けた表示の一覧)。
+pub fn plain_collisions(project: &Project) -> Vec<Vec<String>> {
+    let mut by_product: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for id in placed_devices(project) {
+        if let Some(d) = project.devices.get(&id).filter(|d| d.kind != DeviceKind::Cable) {
+            by_product.entry(d.tag.product.as_str()).or_default().insert(d.tag.designation());
+        }
+    }
+    by_product.into_values().filter(|list| list.len() > 1).map(|list| list.into_iter().collect()).collect()
+}
+
+/// [`Command::SetTagStyle`]。元に戻すときは設定だけを書き戻し、図面の文字は[`Command::RestoreTags`]が戻す。
+pub(crate) fn set_tag_style(
+    project: &mut Project,
+    style: TagStyle,
+    prefix_set: Option<PrefixSet>,
+    restoring: bool,
+) -> Result<Applied> {
+    let (was_style, was_set) = (project.tag_style, project.prefix_set);
+    let set = prefix_set.unwrap_or(was_set);
+    if (style, set) == (was_style, was_set) {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    if !restoring && style == TagStyle::Plain && was_style != style {
+        let found = plain_collisions(project);
+        if !found.is_empty() {
+            let pairs: Vec<String> = found.iter().map(|list| list.join(" と ")).collect();
+            return invalid(format!(
+                "参照記号だけでは区別できない部品が {} 組あります ({})。参照記号を変更してから、形式を変更してください。",
+                found.len(),
+                pairs.join("、")
+            ));
+        }
+    }
+    (project.tag_style, project.prefix_set) = (style, set);
+    let mut ops = vec![PatchOp::TagSettingsChanged { tag_style: style, prefix_set: set }];
+    let mut inverse = vec![Command::SetTagStyle { style: was_style, prefix_set: Some(was_set) }];
+    if !restoring && style != was_style {
+        // ケーブルは図の参照記号を別に持つので、形式を付けない
+        let devices = project.devices.values().filter(|d| d.kind != DeviceKind::Cable).cloned().collect();
+        let (more, undo) = retag_from(project, devices, was_style);
+        ops.extend(more);
+        inverse.extend(undo);
+    }
+    Ok((ops, inverse))
+}
+
 /// [`Command::UpdateDevice`]。
 pub(crate) fn update(project: &mut Project, id: DeviceId, change: DeviceChange, restoring: bool) -> Result<Applied> {
     let Some(device) = project.devices.get(&id) else { return invalid(format!("デバイスがありません: {id}")) };
@@ -449,11 +546,14 @@ pub(crate) fn update(project: &mut Project, id: DeviceId, change: DeviceChange, 
         if new.tag.product.is_empty() {
             return invalid("参照記号を入力してください");
         }
+        if !restoring {
+            check_place_text(&new.tag.function, &new.tag.location)?;
+        }
         let taken = placed_devices(project)
             .iter()
             .any(|d| *d != id && project.devices.get(d).is_some_and(|d| key(&d.tag) == key(&new.tag)));
         if !restoring && new.tag != device.tag && taken {
-            return invalid(format!("参照記号 {} は別のデバイスで使用しています", new.tag.product));
+            return invalid(taken_message(&new.tag));
         }
     }
     if let Some(parts) = change.parts {
@@ -566,17 +666,21 @@ pub fn renumber_plan(
         });
     }
 
-    // 変えた行の参照記号が、変えた後のほかの機器と重ならないか
+    // 変えた行の参照記号が、変えた後のほかの機器と重ならないか (同じ機能と位置の中で)
     let after: BTreeMap<DeviceId, &str> = first
         .keys()
         .filter_map(|id| project.devices.get(id))
         .map(|d| (d.id, d.tag.product.as_str()))
         .chain(rows.iter().map(|r| (r.device, r.next.as_str())))
         .collect();
-    // 参照記号 → (使う機器の数, 番号を確定した機器の数)
-    let mut users: HashMap<&str, (usize, usize)> = HashMap::new();
+    let place = |id: &DeviceId| {
+        let tag = &project.devices[id].tag;
+        (tag.function.as_str(), tag.location.as_str())
+    };
+    // (機能, 位置, 参照記号) → (使う機器の数, 番号を確定した機器の数)
+    let mut users: HashMap<((&str, &str), &str), (usize, usize)> = HashMap::new();
     for (id, tag) in &after {
-        let n = users.entry(tag).or_default();
+        let n = users.entry((place(id), tag)).or_default();
         n.0 += 1;
         n.1 += usize::from(project.devices[id].tag_fixed);
     }
@@ -593,7 +697,7 @@ pub fn renumber_plan(
                 return RenumberState::Empty;
             }
             // 確定した行はここに来ないので、確定した機器はどれもほかの機器
-            match users[row.next.as_str()] {
+            match users[&(place(&row.device), row.next.as_str())] {
                 (1, _) => RenumberState::Change,
                 (_, 0) => RenumberState::Duplicate,
                 _ => RenumberState::FixedConflict,
@@ -629,13 +733,23 @@ pub(crate) fn renumber(
     Ok(retag(project, devices))
 }
 
-/// [`Command::MoveToDevice`]: 移したあとのシンボル。変わらなければNone。
+/// [`Command::MoveToDevice`]の結果。
+pub(crate) enum Move {
+    Stay,
+    /// ほかにシンボルの無い機器なので、機器ごと名前を変える。
+    Rename { id: DeviceId, tag: DeviceTag },
+    /// シンボルを移す。`made`は、指定した機能と位置の機器が無いときに作る機器。
+    To { symbol: SymbolInstance, made: Option<Device> },
+}
+
+/// [`Command::MoveToDevice`]: 移したあとのシンボル。
 pub(crate) fn moved_symbol(
     project: &Project,
     sheet_id: SheetId,
     entity_id: EntityId,
     reference: &str,
-) -> Result<Option<SymbolInstance>> {
+    aspects: Option<&TagAspects>,
+) -> Result<Move> {
     let sheet = project.sheet(sheet_id).ok_or(CoreError::SheetNotFound(sheet_id))?;
     let Some(Entity::Symbol(s)) = sheet.entities.get(&entity_id) else {
         return invalid(format!("シンボルがありません: {entity_id}"));
@@ -644,17 +758,62 @@ pub(crate) fn moved_symbol(
     if tag.is_empty() {
         return invalid("参照記号を入力してください");
     }
-    if s.reference.trim() == tag {
-        return Ok(None);
+    let style = project.tag_style;
+    let own = s.device.and_then(|d| project.devices.get(&d));
+    let (place, product) = match aspects {
+        Some(a) => (Some((a.function.trim().to_string(), a.location.trim().to_string())), tag.to_string()),
+        None if s.reference.trim() == tag => return Ok(Move::Stay),
+        None => crate::device_table::read_tag(project, tag),
+    };
+    if let Some((function, location)) = &place {
+        check_place_text(function, location)?;
+        if own.is_some_and(|d| d.tag == DeviceTag { function: function.clone(), location: location.clone(), product: product.clone() }) {
+            return Ok(Move::Stay);
+        }
     }
     let mut new = s.clone();
     new.reference = tag.to_string();
     (new.device, new.function) = (None, None);
-    let target = placed_devices(project)
+    let holders: Vec<&Device> = placed_devices(project)
         .into_iter()
         .filter_map(|id| project.devices.get(&id))
-        .find(|d| d.tag.product == tag && Some(d.id) != s.device);
-    let Some(target) = target else { return Ok(Some(new)) };
+        .filter(|d| d.tag.product == product)
+        .collect();
+    let near = own.map(|d| crate::device_table::place_of(&d.tag));
+    let found = crate::device_table::pick(&holders, place.as_ref(), near.as_ref());
+    if found.is_none() && place.is_none() && holders.len() > 1 {
+        let names: Vec<String> = holders.iter().map(|d| d.tag.designation()).collect();
+        return invalid(format!("{product} は複数のデバイスで使用しています ({})。機能と位置も指定してください", names.join("、")));
+    }
+    let target = found.filter(|d| Some(d.id) != s.device);
+    if let Some(target) = target {
+        new.reference = target.tag.text(style);
+        if target.tag.has_aspects() {
+            new.device = Some(target.id);
+        }
+    } else if let (Some((function, location)), Some(own)) = (&place, own) {
+        let tag = DeviceTag { function: function.clone(), location: location.clone(), product };
+        let alone = placed(project).filter(|(_, _, o)| o.device == Some(own.id)).all(|(_, _, o)| o.id == s.id);
+        if alone {
+            return Ok(Move::Rename { id: own.id, tag });
+        }
+        let made = Device {
+            id: Uuid::new_v4(),
+            tag_fixed: false,
+            kind: crate::device_table::kind_of(s),
+            parts: Vec::new(),
+            description: String::new(),
+            attrs: BTreeMap::new(),
+            functions: Vec::new(),
+            electrical: Default::default(),
+            content: Default::default(),
+            tag,
+        };
+        new.reference = made.tag.text(style);
+        new.device = Some(made.id);
+        return Ok(Move::To { symbol: new, made: Some(made) });
+    }
+    let Some(target) = target else { return Ok(Move::To { symbol: new, made: None }) };
     if let Some(used) = use_of(&s.symbol_id).filter(|_| crate::device_function::has_relay_functions(target)) {
         let taken: BTreeSet<&str> = placed(project)
             .filter(|(_, _, o)| o.device == Some(target.id))
@@ -682,5 +841,5 @@ pub(crate) fn moved_symbol(
         new.attrs.remove(TEMPLATE_ATTR);
         new.attrs.remove(PART_RATINGS_ATTR);
     }
-    Ok(Some(new))
+    Ok(Move::To { symbol: new, made: None })
 }

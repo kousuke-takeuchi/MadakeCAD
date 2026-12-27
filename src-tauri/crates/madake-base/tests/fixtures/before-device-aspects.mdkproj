@@ -1,0 +1,90 @@
+{
+  "format_version": 43,
+  "name": "mech",
+  "sheets": [
+    {
+      "id": "00000000-0000-0000-0000-000000000100",
+      "name": "1",
+      "size": "A3",
+      "orientation": "Landscape",
+      "entities": {
+        "00000000-0000-0000-0000-000000000001": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000001",
+          "symbol_id": "relay_coil",
+          "at": {
+            "x": 100.0,
+            "y": 50.0
+          },
+          "reference": "K1",
+          "value": "DEMO-1A",
+          "device": "00000000-0000-0000-0000-0000000000d1"
+        },
+        "00000000-0000-0000-0000-000000000002": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000002",
+          "symbol_id": "relay_contact_no",
+          "at": {
+            "x": 100.0,
+            "y": 80.0
+          },
+          "reference": "K1",
+          "value": "",
+          "device": "00000000-0000-0000-0000-0000000000d1"
+        },
+        "00000000-0000-0000-0000-000000000010": {
+          "kind": "wire",
+          "id": "00000000-0000-0000-0000-000000000010",
+          "color": "red",
+          "sq": 0.75,
+          "points": [
+            {
+              "x": 20.0,
+              "y": 20.0
+            },
+            {
+              "x": 40.0,
+              "y": 20.0
+            }
+          ]
+        }
+      },
+      "zone_cols": 4,
+      "zone_rows": 6,
+      "title_block": {},
+      "revisions": []
+    }
+  ],
+  "devices": {
+    "00000000-0000-0000-0000-0000000000d1": {
+      "id": "00000000-0000-0000-0000-0000000000d1",
+      "tag": {
+        "product": "K1"
+      },
+      "kind": "relay",
+      "parts": [
+        {
+          "part_no": "DEMO-1A",
+          "quantity": 1
+        }
+      ]
+    }
+  },
+  "mech_links": [
+    {
+      "entity_id": "00000000-0000-0000-0000-000000000001",
+      "fcstd_path": "/tmp/panel.FCStd",
+      "object_name": "Relay001"
+    },
+    {
+      "entity_id": "00000000-0000-0000-0000-000000000002",
+      "fcstd_path": "/tmp/panel.FCStd",
+      "object_name": "Relay002"
+    },
+    {
+      "entity_id": "00000000-0000-0000-0000-000000000010",
+      "fcstd_path": "/tmp/panel.FCStd",
+      "object_name": "Route_1"
+    }
+  ]
+}

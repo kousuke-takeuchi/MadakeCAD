@@ -18,6 +18,9 @@ import { autoWirePartNo, WIRE_COLORS } from "../canvas/wireParts";
 import { type NetSite, xrefJumpTarget, xrefSites } from "../canvas/xref";
 import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
+import DeviceAspectRows from "./DeviceAspectRows.vue";
+import MultiDeviceAspects from "./MultiDeviceAspects.vue";
+import { invalidAspect, productOf } from "./deviceReference";
 import PartModelRow from "./PartModelRow.vue";
 import DeviceReferenceRows from "./DeviceReferenceRows.vue";
 import DeviceUsageRow from "./DeviceUsageRow.vue";
@@ -81,7 +84,7 @@ const selectedIsRun = computed(() => isCable(selected.value) && isRunCable(selec
 function coreEndText(end: CoreEnd | null | undefined): string {
   if (!end) return "—";
   const sheet = store.activeSheet;
-  return (sheet ? coreEndPin(coreEndSheet(store.project, sheet, end), end, store.project?.devices) : null) ?? t("cable.endWire");
+  return (sheet ? coreEndPin(coreEndSheet(store.project, sheet, end), end, store.project) : null) ?? t("cable.endWire");
 }
 
 const sqValues = [0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.5, 5.5];
@@ -98,6 +101,9 @@ const buf = reactive({
   part_no: "",
   length_m: "",
   reference: "",
+  /** デバイスの機能 (=) と位置 (+)。 */
+  function: "",
+  location: "",
   scope: "all" as ReferenceScope,
   value: "",
   name: "",
@@ -168,7 +174,9 @@ function jumpToXref(site: NetSite) {
 const mechLink = computed(() => {
   const e = selected.value;
   if (!e) return null;
-  return store.project?.mech_links?.find((l) => l.entity_id === e.id) ?? null;
+  // 部品の対応付けの鍵はデバイスのid、配線は配線のid
+  const key = (e.kind === "symbol" || e.kind === "footprint") && e.device ? e.device : e.id;
+  return store.project?.mech_links?.find((l) => l.entity_id === key) ?? null;
 });
 
 /** 「3D対応付け」行の文面: オブジェクト名と、同期済みなら配置 (mm / deg)。 */
@@ -215,7 +223,10 @@ watch(
       buf.part_no = e.part_no ?? "";
       buf.length_m = e.length_m?.toString() ?? "";
     } else if (e.kind === "symbol") {
-      buf.reference = e.reference;
+      buf.reference = productOf(store.project, e);
+      const device = e.device ? store.project?.devices?.[e.device] : undefined;
+      buf.function = device?.tag.function ?? "";
+      buf.location = device?.tag.location ?? "";
       buf.scope = "all";
       buf.value = e.value;
       buf.functionLabel = e.attrs?.[FUNCTION_LABEL_ATTR] ?? "";
@@ -365,11 +376,15 @@ const applySymbol = createSymbolApply({
 const applyBlocked = computed(() => {
   const e = selected.value;
   if (e?.kind !== "symbol" || !store.project) return false;
-  const state = referenceState(store.project, e, buf.reference, buf.scope);
-  if (state.error && buf.reference.trim() !== e.reference.trim()) return true;
+  const device = e.device ? store.project.devices?.[e.device] : undefined;
+  const moved = buf.function.trim() !== (device?.tag.function ?? "") || buf.location.trim() !== (device?.tag.location ?? "");
+  const state = referenceState(store.project, e, buf.reference, buf.scope, { function: buf.function, location: buf.location });
+  if (state.error && (moved || buf.reference.trim() !== productOf(store.project, e))) return true;
+  if (invalidAspect(buf.function) || invalidAspect(buf.location)) return true;
   if (electrical.value?.dirty) return false;
   return (
-    buf.reference === e.reference &&
+    !moved &&
+    buf.reference === productOf(store.project, e) &&
     buf.value === e.value &&
     buf.functionLabel === (e.attrs?.[FUNCTION_LABEL_ATTR] ?? "") &&
     buf.deviceBlock === isDeviceBlock(e) &&
@@ -534,6 +549,8 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <ChevronDown :size="11" class="muted" />
     </div>
 
+    <MultiDeviceAspects v-if="store.selection.size > 1 && !selectedWires.length" />
+
     <template v-if="selected?.kind === 'wire'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.general") }}</div>
       <div class="prow">
@@ -591,7 +608,8 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
 
     <template v-else-if="selected?.kind === 'symbol'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.identity") }}</div>
-      <DeviceReferenceRows v-model="buf.reference" v-model:scope="buf.scope" :entity="selected" @enter="apply" />
+      <DeviceReferenceRows v-model="buf.reference" v-model:scope="buf.scope" :entity="selected" :aspects="{ function: buf.function, location: buf.location }" @enter="apply" />
+      <DeviceAspectRows v-model:function-name="buf.function" v-model:location="buf.location" :entity="selected" :reference="buf.reference" :scope="buf.scope" @enter="apply" />
       <div class="prow">
         <span class="plabel">{{ t("properties.value") }}</span>
         <span class="pvalue"><input v-model="buf.value" class="bare" placeholder="RLY-24V" /></span>

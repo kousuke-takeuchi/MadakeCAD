@@ -390,6 +390,14 @@ pub enum Command {
         #[serde(default)]
         title: Option<String>,
     },
+    /// 参照記号の形式 (参照記号だけ / 機能と位置を付ける) と、新しい部品の接頭文字を設定する。形式を変えると、
+    /// すべてのシンボルの参照記号と、盤の部品、PLC割付、嵌合相手、計算ケースの指定が変わる。参照記号だけでは
+    /// 区別できないデバイスがある間は「参照記号だけ」に変更できない。`prefix_set`を省くと変えない。
+    SetTagStyle {
+        style: crate::device::TagStyle,
+        #[serde(default)]
+        prefix_set: Option<crate::device::PrefixSet>,
+    },
     /// FreeCADオブジェクトとの対応付けを登録・更新する (entity_idがキー。M5-2)。
     SetMechLink {
         link: MechLink,
@@ -480,10 +488,13 @@ pub enum Command {
         overrides: std::collections::BTreeMap<crate::device::DeviceId, String>,
     },
     /// このシンボルだけを`reference`の機器へ移す (無ければ新しい機器)。空いた接点の無い機器は断る。
+    /// `aspects`は移る先の機能と位置。省くと同じ機能と位置の機器を優先し、1台に決まらなければ断る。
     MoveToDevice {
         sheet_id: SheetId,
         entity_id: EntityId,
         reference: String,
+        #[serde(default)]
+        aspects: Option<crate::device::TagAspects>,
     },
     /// 参照記号の変更で書き換えた内容を戻す (元に戻す・巻き戻しの内部用。編集には使えない)。
     RestoreTags {
@@ -700,6 +711,8 @@ pub enum PatchOp {
     DeviceUpserted { device: crate::device::Device },
     /// 機器が取り除かれた。
     DeviceRemoved { id: crate::device::DeviceId },
+    /// 参照記号の形式と接頭文字の設定が変わった。
+    TagSettingsChanged { tag_style: crate::device::TagStyle, prefix_set: crate::device::PrefixSet },
 }
 
 /// 編集の由来(誰の操作か)。undo履歴の各エントリに記録する。
@@ -869,9 +882,11 @@ impl Engine {
         self.renumber_report = Default::default();
         let shared = crate::device_edit::shared_tags(&self.project);
         let heirs = self.number_heirs(std::slice::from_ref(&cmd));
+        let linked = crate::mech::linked(&self.project);
         let (mut ops, mut inverse) = self.apply(&cmd)?;
         self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
         let repeated = self.update_devices(&mut ops, &mut inverse);
+        crate::mech::settle(&mut self.project, &linked, &mut ops, &mut inverse);
         self.refuse_conflicts(&shared, repeated, &inverse)?;
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Patch {
@@ -922,9 +937,11 @@ impl Engine {
         }
         let heirs = self.number_heirs(&cmds);
         let shared = crate::device_edit::shared_tags(&self.project);
+        let linked = crate::mech::linked(&self.project);
         let (mut ops, mut inverse) = self.apply_all(&cmds)?;
         self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
         let repeated = self.update_devices(&mut ops, &mut inverse);
+        crate::mech::settle(&mut self.project, &linked, &mut ops, &mut inverse);
         self.refuse_conflicts(&shared, repeated, &inverse)?;
         self.undo_stack.push(HistoryEntry {
             forward: cmds,
@@ -1018,7 +1035,9 @@ impl Engine {
             crate::device_table::reconcile(&mut self.project, &mut ops, &mut inverse, &removals);
             crate::strip::refresh(&mut self.project, &mut ops);
             crate::cable_device::settle(&mut self.project, &mut ops, &mut inverse);
+            crate::device_view::settle_names(&mut self.project, &mut ops, &mut inverse);
             self.update_links(&mut ops);
+            crate::mech::settle(&mut self.project, &crate::mech::linked(&snapshot), &mut ops, &mut inverse);
         }
         // 戻す参照記号を、後の編集がほかの機器に使っていれば戻さない
         let checked = validate_reverted(&snapshot, &self.project, &ops)
@@ -1173,6 +1192,7 @@ impl Engine {
         crate::device_table::reconcile(&mut self.project, ops, inverse, &Default::default());
         let repeated = crate::strip::settle(&mut self.project, ops, inverse);
         crate::cable_device::settle(&mut self.project, ops, inverse);
+        crate::device_view::settle_names(&mut self.project, ops, inverse);
         self.update_links(ops);
         repeated
     }
@@ -2279,6 +2299,10 @@ impl Engine {
                 title,
             } => self.apply_project_meta(name, no, company, drawing_no, title),
             Command::SetMechLink { link } => {
+                let mut link = link.clone();
+                if !self.restoring {
+                    link.entity_id = crate::mech::mech_key(&self.project, link.entity_id);
+                }
                 let links = &mut self.project.mech_links;
                 let mut inverse = vec![Command::RemoveMechLink { entity_id: link.entity_id }];
                 if let Some(index) = links.iter().position(|l| l.entity_id == link.entity_id) {
@@ -2294,7 +2318,9 @@ impl Engine {
                 ))
             }
             Command::RemoveMechLink { entity_id } => {
-                let Some(index) = self.project.mech_links.iter().position(|l| l.entity_id == *entity_id) else {
+                let found = |key: EntityId| self.project.mech_links.iter().position(|l| l.entity_id == key);
+                let mapped = || (!self.restoring).then(|| found(crate::mech::mech_key(&self.project, *entity_id))).flatten();
+                let Some(index) = found(*entity_id).or_else(mapped) else {
                     // 巻き戻しでは、要素の削除と一緒に対応付けがすでに解除されていることがある
                     if self.restoring {
                         return Ok((Vec::new(), Vec::new()));
@@ -2324,6 +2350,9 @@ impl Engine {
                     }],
                     vec![Command::RemoveMechLink { entity_id: link.entity_id }],
                 ))
+            }
+            Command::SetTagStyle { style, prefix_set } => {
+                crate::device_edit::set_tag_style(&mut self.project, *style, *prefix_set, self.restoring)
             }
             Command::UpdateDevice { id, tag, parts, description, attrs, tag_fixed } => {
                 let change = crate::device_edit::DeviceChange {
@@ -2387,10 +2416,32 @@ impl Engine {
             Command::RenumberDevices { scope, start, overrides } => {
                 crate::device_edit::renumber(&mut self.project, scope, *start, overrides)
             }
-            Command::MoveToDevice { sheet_id, entity_id, reference } => {
-                match crate::device_edit::moved_symbol(&self.project, *sheet_id, *entity_id, reference)? {
-                    Some(symbol) => self.apply(&Command::UpdateEntity { sheet_id: *sheet_id, entity: Entity::Symbol(symbol) }),
-                    None => Ok((Vec::new(), Vec::new())),
+            Command::MoveToDevice { sheet_id, entity_id, reference, aspects } => {
+                use crate::device_edit::Move;
+                let moved =
+                    crate::device_edit::moved_symbol(&self.project, *sheet_id, *entity_id, reference, aspects.as_ref())?;
+                match moved {
+                    Move::Stay => Ok((Vec::new(), Vec::new())),
+                    Move::Rename { id, tag } => self.apply(&Command::UpdateDevice {
+                        id,
+                        tag: Some(tag),
+                        parts: None,
+                        description: None,
+                        attrs: None,
+                        tag_fixed: None,
+                    }),
+                    Move::To { symbol, made } => {
+                        let entity = Entity::Symbol(symbol);
+                        let (mut ops, mut inverse) =
+                            self.apply(&Command::UpdateEntity { sheet_id: *sheet_id, entity })?;
+                        if let Some(device) = made {
+                            let id = device.id;
+                            self.project.devices.insert(id, device.clone());
+                            ops.insert(0, PatchOp::DeviceUpserted { device });
+                            inverse.push(Command::RestoreDevices { devices: Vec::new(), remove: vec![id], links: Vec::new() });
+                        }
+                        Ok((ops, inverse))
+                    }
                 }
             }
             Command::RestoreTags { devices, texts } => {
@@ -4785,7 +4836,7 @@ mod tests {
         engine.execute(Command::SetMechLink { link }).unwrap();
         duplicate(&mut engine, sheet_id, None);
         let linked: Vec<EntityId> = engine.project().mech_links.iter().map(|l| l.entity_id).collect();
-        assert_eq!(linked, vec![target]);
+        assert_eq!(linked, vec![crate::mech::mech_key(engine.project(), target)]);
     }
 
     /// Duplicating a sheet that does not exist is refused.
@@ -8418,8 +8469,8 @@ mod tests {
         }
     }
 
-    /// Registering a FreeCAD link stores it under the entity id, registering again replaces it, removing it takes it away, and each step undoes back to the previous list.
-    /// FreeCAD対応付けを登録するとentity idをキーに保存され、再登録で置き換わり、解除で消える。各操作はundoで直前の一覧に戻る。
+    /// Registering a FreeCAD link stores it under the wire id (a part: its device id), registering again replaces it, removing it takes it away, and each step undoes back to the previous list.
+    /// FreeCAD対応付けを登録すると配線のid (部品はデバイスのid) をキーに保存され、再登録で置き換わり、解除で消える。各操作はundoで直前の一覧に戻る。
     #[test]
     fn mech_links_are_upserted_removed_and_undone() {
         let (mut engine, _) = test_engine();

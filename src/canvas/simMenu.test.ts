@@ -57,7 +57,7 @@ describe("simulation right-click menu", () => {
     const devices = {
       d1: { id: "d1", tag: { product: "K1" }, kind: "relay", functions: [{ key: "13-14", kind: "contact_no", terminals: ["13", "14"], origin: "derived" }] },
     } as unknown as Project["devices"];
-    const items = simMenuItems("k1", { ...sheet, entities: { k1: contact } } as unknown as Sheet, () => def, at(8, 11), null, devices);
+    const items = simMenuItems("k1", { ...sheet, entities: { k1: contact } } as unknown as Sheet, () => def, at(8, 11), null, { sheets: [], devices } as unknown as Project);
     expect(items).toContainEqual({ kind: "short_pin", entityId: "k1", pin: "2", label: "14" });
   });
 

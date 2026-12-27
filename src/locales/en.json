@@ -2810,5 +2810,51 @@
       "note": "Only the lengths and end treatments of removed connections are deleted. The drawing does not change.",
       "delete": "Delete"
     }
+  },
+  "deviceAspects": {
+    "function": "Function (=)",
+    "location": "Location (+)",
+    "functionName": "Function",
+    "locationName": "Location",
+    "none": "None",
+    "shown": "On drawing",
+    "mixed": "Multiple values",
+    "hidden": "Function and location are not shown on the drawing. Change this in \"Reference format\".",
+    "invalid": "{field} contains characters that cannot be used. Enter it without =, + and -.",
+    "duplicate": "{name} is used by another device. Enter another reference or location.",
+    "lookalike": "The drawing cannot tell it apart from {reference} at {aspects}. Change the format to \"With function and location\".",
+    "lookalikeBare": "The drawing cannot tell it apart from {reference} without function and location. Change the format to \"With function and location\".",
+    "multiHint": "Only the fields you enter are applied to the {count} selected items.",
+    "applyFailedLog": "Could not apply function and location: {message}"
+  },
+  "tagStyle": {
+    "ribbonButton": "Reference format",
+    "title": "Reference format",
+    "close": "Close",
+    "shown": "On drawing",
+    "plain": "Reference only",
+    "aspects": "With function and location",
+    "example": "Example: {text}",
+    "aspectsExample": "Example: {text}. Empty items are omitted.",
+    "prefixGroup": "Letters for new parts",
+    "prefixLabel": "Letters:",
+    "prefixStandard": "MadakeCAD standard (K, CB, PB)",
+    "prefixJapanese": "Japanese practice (MC, CR, MCCB)",
+    "preview": "Preview",
+    "part": "Part",
+    "reference": "Reference",
+    "sample": {
+      "relay": "Relay in panel MP1",
+      "motor": "Motor of function A1",
+      "none": "No function or location"
+    },
+    "longer": "The text becomes longer. Check the drawing for overlapping text.",
+    "note": "This setting applies to the whole project. References of placed parts do not change.",
+    "conflicts": "{count} groups of parts cannot be told apart by the reference alone ({pairs}). Change the references before changing the format.",
+    "pairJoin": " and ",
+    "listJoin": ", ",
+    "save": "Save",
+    "cancel": "Cancel",
+    "savedLog": "Saved the reference format"
   }
 }

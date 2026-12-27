@@ -273,14 +273,14 @@ fn the_panel_sheet_has_k1_and_f1_on_one_rail() {
     assert!(found.is_empty(), "{found:?}");
 }
 
-/// F1 carries one FreeCAD link with a placement, and exactly one wire has a length measured in FreeCAD.
-/// F1には配置の情報を持つFreeCADとのリンクが1件あり、FreeCADで計測した長さを持つ電線は1本です。
+/// The device F1 carries one FreeCAD link with a placement, and exactly one wire has a length measured in FreeCAD.
+/// デバイスF1には配置の情報を持つFreeCADとのリンクが1件あり、FreeCADで計測した長さを持つ電線は1本です。
 #[test]
 fn the_demo_has_one_freecad_link_and_one_measured_length() {
     let p = demo();
     assert_eq!(p.mech_links.len(), 1);
     let f1 = symbols(sheet(&p, "制御回路")).into_iter().find(|s| s.reference == "F1").unwrap();
-    assert_eq!(p.mech_links[0].entity_id, f1.id);
+    assert_eq!(Some(p.mech_links[0].entity_id), f1.device);
     assert!(p.mech_links[0].placement.is_some());
     let measured: Vec<f64> = p
         .sheets

@@ -11,6 +11,7 @@ from madakecad_link.linking import (  # noqa: E402
     connection_length_commands,
     connection_measurements,
     length_m_from_mm,
+    links_by_entity,
     link_commands_for_routes,
     measurements_from_objects,
     model_kind,
@@ -45,6 +46,80 @@ SNAPSHOT = {
     },
 }
 PARTS = [{"part_no": "MY2N", "model_3d": "/models/MY2N.step"}, {"part_no": "OTHER", "model_3d": ""}]
+
+
+def device_snapshot(links):
+    """A relay with a coil on sheet 1 and a contact on sheet 2 (device d1)."""
+    def symbol(entity_id, symbol_id, value):
+        return {"kind": "symbol", "id": entity_id, "symbol_id": symbol_id, "reference": "K1", "value": value, "device": "d1"}
+
+    return {
+        "project": {
+            "mech_links": links,
+            "sheets": [
+                {"id": "s1", "name": "Sheet1", "entities": {"c2": symbol("c2", "relay_contact_no", "")}},
+                {"id": "s2", "name": "Sheet2", "entities": {"c1": symbol("c1", "relay_coil", "MY2N")}},
+            ],
+        }
+    }
+
+
+class DeviceRowsTest(unittest.TestCase):
+    def test_part_rows_have_one_row_per_device(self):
+        """A device drawn with several symbols has one row, keyed by the device and showing the coil's sheet and part.
+        複数のシンボルで描いたデバイスは1行になり、デバイスを鍵にして、コイルのシートと型番を表示する。"""
+        rows = part_rows(device_snapshot([{"entity_id": "d1", "object_name": "Relay001"}]), PARTS)
+        self.assertEqual(
+            [(r.entity_id, r.sheet_name, r.part_no, r.linked_object) for r in rows],
+            [("d1", "Sheet2", "MY2N", "Relay001")],
+        )
+        self.assertEqual(rows[0].aliases, ("c1", "c2"))
+
+    def test_parts_with_one_reference_are_told_apart_by_location(self):
+        """Two parts that share a reference are listed with their function and location; other parts keep the reference of the drawing.
+        参照記号が同じ2つの部品は、機能と位置を付けた名前で表示する。ほかの部品は図面の参照記号のまま表示する。"""
+        def symbol(entity_id, reference, device):
+            return {"kind": "symbol", "id": entity_id, "symbol_id": "relay_coil", "reference": reference, "value": "", "device": device}
+
+        snapshot = {
+            "project": {
+                "devices": {
+                    "d1": {"id": "d1", "kind": "relay", "tag": {"function": "A1", "location": "MP1", "product": "K1"}},
+                    "d2": {"id": "d2", "kind": "relay", "tag": {"location": "MP2", "product": "K1"}},
+                    "d3": {"id": "d3", "kind": "relay", "tag": {"location": "MP2", "product": "K2"}},
+                },
+                "sheets": [{"id": "s1", "name": "1", "entities": {
+                    "a": symbol("a", "K1", "d1"), "b": symbol("b", "K1", "d2"), "c": symbol("c", "K2", "d3"),
+                }}],
+            }
+        }
+        self.assertEqual([r.reference for r in part_rows(snapshot, [])], ["+MP2-K1", "=A1+MP1-K1", "K2"])
+        snapshot["project"]["tag_style"] = "aspects"
+        self.assertEqual([r.reference for r in part_rows(snapshot, [])], ["K1", "K1", "K2"])
+
+    def test_an_old_link_by_symbol_id_resolves(self):
+        """A link stored with the id of one symbol is shown on the row of its device.
+        シンボルのidで保存した対応付けも、そのデバイスの行に表示する。"""
+        rows = part_rows(device_snapshot([{"entity_id": "c2", "object_name": "Relay001"}]), PARTS)
+        self.assertEqual(rows[0].linked_object, "Relay001")
+
+    def test_every_symbol_of_a_linked_device_finds_the_link(self):
+        """The link of a device is found from any of its symbols, so nets reach the linked object.
+        デバイスの対応付けはどのシンボルからも引けるので、ネットから対応付けたオブジェクトにたどれる。"""
+        links = links_by_entity(device_snapshot([{"entity_id": "d1", "object_name": "Relay001"}]))
+        self.assertEqual({k: v["object_name"] for k, v in links.items()}, {"d1": "Relay001", "c1": "Relay001", "c2": "Relay001"})
+
+    def test_untag_removes_old_symbol_ids_too(self):
+        """Unlinking a device also removes the id of its symbols that an older version wrote on FreeCAD objects.
+        デバイスの対応付けを外すと、以前の版がFreeCADのオブジェクトに書いたシンボルのidも削除する。"""
+
+        class Obj:
+            def __init__(self, name, madake_id):
+                self.Name, self.madake_id = name, madake_id
+
+        objects = [Obj("a", "d1"), Obj("b", "c2"), Obj("c", "other")]
+        changed, failed = untag_objects(objects, "d1", aliases=("c1", "c2"))
+        self.assertEqual((changed, failed), (["a", "b"], []))
 
 
 class PartRowsTest(unittest.TestCase):

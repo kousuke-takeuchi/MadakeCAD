@@ -224,7 +224,7 @@ async fn post_net_order(
 /// ネットの電位と、電位の食い違い。
 async fn get_potentials(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, |doc| {
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         Ok(Json(serde_json::json!(madake_core::potential::project_potentials(&project))))
     })
     .await
@@ -543,7 +543,7 @@ struct PlcModuleQuery {
 /// 図面に置かれているPLC I/Oモジュールの一覧 (参照記号・点数・入出力の種別)。
 async fn get_plc_modules(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         Ok(Json(serde_json::json!({ "modules": madake_core::plc::plc_modules(&project) })))
     })
     .await
@@ -973,7 +973,7 @@ async fn get_tidy_metrics(
     Query(q): Query<NetlistQuery>,
 ) -> Result<Json<madake_core::tidy::TidyReport>, ApiError> {
     off_runtime(doc, move |doc| {
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         let sheet = crate::sheet_of(&project, q.sheet_id).map_err(|_| "sheet not found".to_string())?;
         Ok(Json(doc.tidy_report(sheet.id)?))
     })
@@ -1076,7 +1076,7 @@ async fn get_search(
             .collect::<Result<Vec<_>, _>>()?,
     };
     off_runtime(doc, move |doc| {
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         let hits = madake_core::search::search_project(&project, &q.q, &kinds);
         Ok(Json(serde_json::json!({ "count": hits.len(), "hits": hits })))
     })
@@ -1086,7 +1086,7 @@ async fn get_search(
 /// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
 async fn get_devices(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         Ok(Json(serde_json::json!({ "devices": madake_core::search::device_tree(&project) })))
     })
     .await
@@ -1106,7 +1106,7 @@ async fn post_electrical_view(
     Json(body): Json<ElectricalViewBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         let view = madake_core::electrical::view(&project, body.sheet_id, &body.entity_ids, &body.drafts);
         Ok(Json(serde_json::json!({ "view": view })))
     })
@@ -1119,7 +1119,7 @@ async fn post_renumber_preview(
     Json(request): Json<madake_core::device_edit::RenumberRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         let rows = madake_core::device_edit::renumber_plan(&project, &request.scope, request.start, &request.overrides);
         Ok(Json(serde_json::json!({ "rows": rows })))
     })
@@ -1635,7 +1635,7 @@ async fn get_unplaced_components(
             let db = api.parts.lock().unwrap();
             db.footprint_sizes().map_err(|e| e.to_string())?
         };
-        let project = doc.snapshot().project;
+        let project = doc.snapshot().view();
         Ok(Json(serde_json::json!({
             "unplaced": madake_core::panel::unplaced_components(&project, &sizes)
         })))

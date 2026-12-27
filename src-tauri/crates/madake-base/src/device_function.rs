@@ -477,6 +477,9 @@ pub fn verify_sheet_named(project: &Project, sheet: &Sheet) -> Vec<Diagnostic> {
 
 /// [`verify_sheet_named`] の、回路計算の状態を添える版。
 pub fn verify_sheet_report_named(project: &Project, sheet: &Sheet) -> crate::verify::VerifyReport {
+    let view = crate::device_view::distinct_view(project);
+    let sheet = view.sheet(sheet.id).unwrap_or(sheet);
+    let project = &*view;
     let sheet = &*crate::electrical::resolved_sheet(project, sheet);
     let mut report = crate::verify::sheet_report_in(project, sheet);
     cables_across_sheets(project, sheet, &mut report.diagnostics);

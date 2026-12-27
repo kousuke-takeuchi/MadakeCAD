@@ -348,6 +348,7 @@ struct Placement {
 ///
 /// 参照記号の付いていないシンボルはどのデバイスにも属さない (ツリーに出ない)。
 pub fn device_tree(project: &Project) -> Vec<DeviceNode> {
+    let project = &*crate::device_view::distinct_view(project);
     let relays: BTreeMap<String, RelayDevice> = relay_devices(project)
         .into_iter()
         .map(|d| (d.reference.clone(), d))

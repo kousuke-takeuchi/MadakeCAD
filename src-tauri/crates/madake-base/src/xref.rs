@@ -351,6 +351,7 @@ impl DeviceSite {
 /// 元シートにも各案にも存在しない住所注記 (`/2.B3`) が生えてしまう。シート番号は複製を
 /// 飛ばしても変わらない (複製は末尾に並ぶ)。
 pub fn device_sites(project: &Project) -> BTreeMap<String, Vec<DeviceSite>> {
+    let project = &*crate::device_view::distinct_view(project);
     let mut out: BTreeMap<String, Vec<DeviceSite>> = BTreeMap::new();
     let mut placed: BTreeMap<EntityId, Point> = BTreeMap::new();
     let annotated = crate::relay_xref::annotated_instances(project);
@@ -428,6 +429,7 @@ pub fn device_xref_addresses(project: &Project, sheet_id: SheetId, reference: &s
 /// 所在を注記するコイル・接点は含まない ([`crate::relay_xref::annotated_instances`])。
 /// SVG・キャンバスの描画はこれを引く。
 pub fn sheet_device_xrefs(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, String> {
+    let project = &*crate::device_view::distinct_view(project);
     let Some(sheet) = project.sheet(sheet_id) else {
         return BTreeMap::new();
     };

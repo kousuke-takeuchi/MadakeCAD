@@ -2810,5 +2810,51 @@
       "note": "仅删除已移除连接的长度和端头处理。图纸不变。",
       "delete": "删除"
     }
+  },
+  "deviceAspects": {
+    "function": "功能 (=)",
+    "location": "位置 (+)",
+    "functionName": "功能",
+    "locationName": "位置",
+    "none": "无",
+    "shown": "图面显示",
+    "mixed": "多个值",
+    "hidden": "功能和位置未显示在图面上。可在“位号格式”中更改。",
+    "invalid": "{field}包含不能使用的字符。请去掉 =、+、- 后输入。",
+    "duplicate": "{name} 已被其他设备使用。请输入其他位号或位置。",
+    "lookalike": "在图面上无法与 {aspects} 的 {reference} 区分。请将格式改为“带功能和位置”。",
+    "lookalikeBare": "在图面上无法与未填写功能和位置的 {reference} 区分。请将格式改为“带功能和位置”。",
+    "multiHint": "仅将已输入的字段应用到所选的 {count} 个对象。",
+    "applyFailedLog": "无法应用功能和位置: {message}"
+  },
+  "tagStyle": {
+    "ribbonButton": "位号格式",
+    "title": "位号格式",
+    "close": "关闭",
+    "shown": "图面显示",
+    "plain": "仅位号",
+    "aspects": "带功能和位置",
+    "example": "示例: {text}",
+    "aspectsExample": "示例: {text}。未填写的项目会省略。",
+    "prefixGroup": "新元件的前缀字母",
+    "prefixLabel": "前缀字母:",
+    "prefixStandard": "MadakeCAD 标准 (K、CB、PB)",
+    "prefixJapanese": "日本惯用 (MC、CR、MCCB)",
+    "preview": "预览",
+    "part": "元件",
+    "reference": "位号",
+    "sample": {
+      "relay": "盘 MP1 的继电器",
+      "motor": "功能 A1 的电动机",
+      "none": "未填写功能和位置"
+    },
+    "longer": "显示内容变长。请在图面上确认文字是否重叠。",
+    "note": "这是整个项目的设置。已放置元件的位号不会改变。",
+    "conflicts": "有 {count} 组元件仅凭位号无法区分 ({pairs})。请先更改位号再更改格式。",
+    "pairJoin": " 和 ",
+    "listJoin": "、",
+    "save": "保存",
+    "cancel": "取消",
+    "savedLog": "已保存位号格式"
   }
 }

@@ -38,6 +38,15 @@ pub fn is_view(inst: &crate::model::SymbolInstance) -> bool {
     inst.symbol_id == BLOCK_SYMBOL_ID && inst.attrs.get(BLOCK_VIEW_ATTR).is_some_and(|v| v == "1")
 }
 
+/// KiCadのユニットを持つ部品のシンボルに付ける属性 (値はユニット番号)。
+pub const UNIT_ATTR: &str = "kicad_unit";
+
+/// KiCadから読み込んだ、1つの部品のユニットの1つか。同じ参照記号のユニットは1つの部品として扱う
+/// (重複の検査・部品表・デバイス)。
+pub fn is_unit(inst: &crate::model::SymbolInstance) -> bool {
+    inst.attrs.contains_key(UNIT_ATTR)
+}
+
 /// ブロックが持つピンの鍵 (番号。番号が無ければピン名) の一覧。表の並び (左→右→上→下) のまま。
 /// すき間・見出しの行は数えない。ピン表が読めないときは空。部分表示のあいだでピンの重なりを調べるのに使う。
 pub fn pin_keys(attrs: &BTreeMap<String, String>) -> Vec<String> {

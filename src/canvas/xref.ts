@@ -4,6 +4,7 @@
 //   - 住所は「/シート.ゾーン」(例 /2.B3)。シート番号は1始まりの表示順
 //   - ゾーンは zone_cols/zone_rows の分割をラベル座標に当てたもの (行=英字を上から、列=数字を左から)
 
+import { distinctView } from "./deviceTag";
 import { scaleFactor } from "./sheets";
 import type { NetLabel, Point, Project, Sheet, SymbolInstance } from "../ipc";
 import { isBlockView } from "./dynamicSymbol";
@@ -244,6 +245,7 @@ export interface DeviceSite {
  * シート番号は複製を飛ばしても変わらない (複製は末尾に並ぶ)。
  */
 export function deviceSites(project: Project): Map<string, DeviceSite[]> {
+  project = distinctView(project);
   const out = new Map<string, DeviceSite[]>();
   const placed = new Map<string, Point>();
   const annotated = annotatedInstances(project);
@@ -306,6 +308,7 @@ export function deviceXrefAddresses(project: Project, sheetId: string, reference
  * 所在を注記するコイル・接点は含まない (annotatedInstances)。
  */
 export function sheetDeviceXrefs(project: Project | null, sheetId: string): Map<string, string> {
+  project = project && distinctView(project);
   const out = new Map<string, string>();
   const sheet = project?.sheets.find((s) => s.id === sheetId);
   if (!project || !sheet) return out;

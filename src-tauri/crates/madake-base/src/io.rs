@@ -435,6 +435,14 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
         raw: None,
         typed: Some(crate::cable_device::migrate),
     },
+    MigrationStep {
+        to: crate::device::DEVICE_ASPECTS_FORMAT,
+        about: "FreeCAD links of parts keyed by device, part letter setting",
+        // 部品の対応付けの鍵が変わり、同じ部品の2つ目からは外れる
+        changes_meaning: true,
+        raw: None,
+        typed: Some(crate::mech::migrate),
+    },
 ];
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの

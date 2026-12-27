@@ -2810,5 +2810,51 @@
       "note": "Solo se eliminan las longitudes y terminaciones de las conexiones quitadas. El plano no cambia.",
       "delete": "Eliminar"
     }
+  },
+  "deviceAspects": {
+    "function": "Función (=)",
+    "location": "Ubicación (+)",
+    "functionName": "Función",
+    "locationName": "Ubicación",
+    "none": "Ninguna",
+    "shown": "En el plano",
+    "mixed": "Varios valores",
+    "hidden": "La función y la ubicación no se muestran en el plano. Cámbielo en \"Formato de referencia\".",
+    "invalid": "{field} contiene caracteres no permitidos. Introdúzcalo sin =, + ni -.",
+    "duplicate": "{name} ya lo usa otro dispositivo. Introduzca otra referencia u otra ubicación.",
+    "lookalike": "En el plano no se distingue de {reference} en {aspects}. Cambie el formato a \"Con función y ubicación\".",
+    "lookalikeBare": "En el plano no se distingue de {reference} sin función ni ubicación. Cambie el formato a \"Con función y ubicación\".",
+    "multiHint": "Solo los campos introducidos se aplican a los {count} elementos seleccionados.",
+    "applyFailedLog": "No se pudo aplicar la función y la ubicación: {message}"
+  },
+  "tagStyle": {
+    "ribbonButton": "Formato de referencia",
+    "title": "Formato de referencia",
+    "close": "Cerrar",
+    "shown": "En el plano",
+    "plain": "Solo la referencia",
+    "aspects": "Con función y ubicación",
+    "example": "Ejemplo: {text}",
+    "aspectsExample": "Ejemplo: {text}. Se omiten los elementos vacíos.",
+    "prefixGroup": "Letras de los componentes nuevos",
+    "prefixLabel": "Letras:",
+    "prefixStandard": "Estándar de MadakeCAD (K, CB, PB)",
+    "prefixJapanese": "Práctica japonesa (MC, CR, MCCB)",
+    "preview": "Vista previa",
+    "part": "Componente",
+    "reference": "Referencia",
+    "sample": {
+      "relay": "Relé del cuadro MP1",
+      "motor": "Motor de la función A1",
+      "none": "Sin función ni ubicación"
+    },
+    "longer": "El texto es más largo. Compruebe en el plano que no haya textos superpuestos.",
+    "note": "Es un ajuste de todo el proyecto. Las referencias de los componentes colocados no cambian.",
+    "conflicts": "Hay {count} grupos de componentes que no se distinguen solo con la referencia ({pairs}). Cambie las referencias antes de cambiar el formato.",
+    "pairJoin": " y ",
+    "listJoin": ", ",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "savedLog": "Se guardó el formato de referencia"
   }
 }

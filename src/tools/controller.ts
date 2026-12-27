@@ -64,6 +64,7 @@ import {
 import { mirrorMacro } from "./macroMirror";
 import { missingJunctions } from "./junctions";
 import { nextReference as nextProjectReference } from "./reference";
+import { prefixFor } from "../canvas/deviceTag";
 import { expandAnchors, samePoint, type WireAnchor } from "./wireRoute";
 import { i18n } from "../i18n";
 import {
@@ -1553,7 +1554,7 @@ export class EditorController {
       rotation: this.placeRotation,
       mirror: this.placeMirror,
       // 値がネット名になる印 (電源の印) は部品ではないので、参照記号を振らない
-      reference: this.placeReference ?? (def.net_from_value ? "" : this.nextReference(def.ref_prefix)),
+      reference: this.placeReference ?? (def.net_from_value ? "" : this.nextReference(prefixFor(this.store.project?.prefix_set, def.id, def.ref_prefix))),
       value: this.placePart?.value ?? "",
       attrs: this.placePart?.attrs ?? {},
     };

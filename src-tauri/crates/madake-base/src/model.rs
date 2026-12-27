@@ -106,7 +106,9 @@ pub type SheetId = Uuid;
 /// - v42: ネットの接続順 ([`Project::net_sequences`])。指定がなければ書かない
 /// - v43: ケーブルをデバイスとして持つ ([`crate::cable_device`])。図の[`Cable::device`]、芯の表、ドレイン線。
 ///   古いビルドは版番号で断る
-pub const FORMAT_VERSION: u32 = crate::cable_content::CABLE_DEVICE_FORMAT;
+/// - v44: 新しい部品の接頭文字 ([`Project::prefix_set`])。FreeCADとの対応付けのうち部品のものは、
+///   シンボルのidでなくデバイスのidを鍵にする ([`crate::mech`])。古いビルドは版番号で断る
+pub const FORMAT_VERSION: u32 = crate::device::DEVICE_ASPECTS_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];
@@ -225,6 +227,9 @@ pub struct Project {
     /// 参照記号の書き方。
     #[serde(default, skip_serializing_if = "is_plain_tag_style")]
     pub tag_style: crate::device::TagStyle,
+    /// 新しい部品の接頭文字 (v44)。
+    #[serde(default, skip_serializing_if = "is_standard_prefix_set")]
+    pub prefix_set: crate::device::PrefixSet,
     /// 電気の設定 (v38)。
     #[serde(default, skip_serializing_if = "crate::electrical_data::ElectricalSettings::is_default")]
     pub electrical: crate::electrical_data::ElectricalSettings,
@@ -237,6 +242,10 @@ pub struct Project {
     /// ネットの接続順 (v42)。指定がないネットは、図面の順。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub net_sequences: Vec<crate::connection_content::NetSequence>,
+}
+
+fn is_standard_prefix_set(set: &crate::device::PrefixSet) -> bool {
+    *set == crate::device::PrefixSet::Standard
 }
 
 fn is_plain_tag_style(style: &crate::device::TagStyle) -> bool {
@@ -345,6 +354,7 @@ impl Project {
             devices: BTreeMap::new(),
             electrical: Default::default(),
             tag_style: Default::default(),
+            prefix_set: Default::default(),
         }
     }
 
