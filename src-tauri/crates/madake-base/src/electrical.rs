@@ -725,6 +725,22 @@ const ALL_FIELDS: &[Field] = &[
     Field::NominalV, Field::RIntOhm, Field::IMaxA, Field::VOut, Field::IOutA, Field::VInMin, Field::ILimitA, Field::Eta,
 ];
 
+/// 機器を引き継がない複製 (マクロ、コピー) のために、入力した値をシンボルの属性へ写す。属性があればそちらが先。
+pub(crate) fn carry_inputs(project: &Project, entity: &mut Entity) {
+    let Entity::Symbol(s) = entity else { return };
+    let Some(device) = s.device.and_then(|id| project.devices.get(&id)) else { return };
+    let Some(role) = crate::symbol::resolve_symbol(&s.symbol_id).and_then(|d| role_of(&d)) else { return };
+    let (main, detail) = fields(role, &device.electrical);
+    for field in main.into_iter().chain(detail) {
+        let Some(value) = device.electrical.get(&field) else { continue };
+        let name = field.name();
+        let key = check_attr(role, field).unwrap_or(&name);
+        if !s.attrs.contains_key(key) && !s.attrs.contains_key(&name) {
+            s.attrs.insert(key.to_string(), format_value(field, value));
+        }
+    }
+}
+
 /// 機器の電気特性を書き換える前後で、同じ項目を指す属性 (以前からの書き方) を取り除いたシンボル。
 /// 属性が残ると入力値より優先されてしまうため。
 pub(crate) fn without_shadowing_attrs(project: &Project, id: DeviceId, changed: &BTreeSet<Field>) -> Vec<(SheetId, SymbolInstance)> {

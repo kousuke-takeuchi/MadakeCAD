@@ -404,3 +404,15 @@ fn an_older_parts_database_reads_typed_ratings() {
     assert!(dir.join("parts.v8.sqlite.bak").is_file());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A copied or registered macro part carries the values entered for it, so pasting does not lose them.
+/// コピーやマクロに登録した部品は、入力した値を持って行くので、貼り付けても値を失いません。
+#[test]
+fn a_macro_carries_the_entered_values() {
+    let (mut engine, sheet_id, id, device) = placed(symbol("lamp", "L1", "", &[]));
+    set(&mut engine, device, Field::RatedA, Some(number(0.5))).unwrap();
+    let meta = crate::macros::MacroMeta { name: "m".into(), ..Default::default() };
+    let saved = crate::macros::save_macro(engine.project(), sheet_id, &[id], &meta).unwrap();
+    assert_eq!(saved.commands[0]["entity"]["attrs"]["current_a"], "500 mA");
+    assert!(!symbol_of(&engine, id).attrs.contains_key("current_a"), "元の図面は変えない");
+}

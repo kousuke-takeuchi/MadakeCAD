@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6129 specification clauses** across 6 areas.
+**6130 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -616,6 +616,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An AC voltage attribute is not moved into a plain voltage, so the alternating mark is not lost. <sub>`migration_keeps_an_ac_voltage_as_text`</sub>
 - An older file that will change meaning keeps a copy of the original when it is saved. <sub>`saving_a_migrated_drawing_keeps_the_old_file`</sub>
 - A parts database of the previous version gets the ratings column, keeps a copy, and reads typed ratings from the older columns. <sub>`an_older_parts_database_reads_typed_ratings`</sub>
+- A copied or registered macro part carries the values entered for it, so pasting does not lose them. <sub>`a_macro_carries_the_entered_values`</sub>
 
 ### Frame templates (plot frames)
 

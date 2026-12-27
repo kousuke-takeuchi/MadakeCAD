@@ -428,7 +428,7 @@ pub fn save_macro(
         }
     }
 
-    let (base, commands) = relative_commands(&picked)?;
+    let (base, commands) = relative_commands(project, &picked)?;
 
     let id = if meta.id.trim().is_empty() {
         derive_id(&meta.name)
@@ -456,13 +456,15 @@ pub fn save_macro(
 /// 他のエンティティを指すもの ([`Entity::refs`]。ケーブル・引き出し線付きの注記など) は
 /// 指す相手より後に並べる (選択順のままだと、ケーブルを先に選んだハーネスの貼り付けで
 /// ケーブルが配線や部品より先に置かれる。削除の逆コマンドと同じ並べ方)。
-fn relative_commands(picked: &[&Entity]) -> Result<(Point, Vec<serde_json::Value>)> {
+fn relative_commands(project: &Project, picked: &[&Entity]) -> Result<(Point, Vec<serde_json::Value>)> {
     let base = base_point(picked);
     let mut ordered: Vec<&Entity> = picked.to_vec();
     ordered.sort_by_key(|e| !e.refs().is_empty());
     let mut commands = Vec::with_capacity(ordered.len());
     for entity in ordered {
         let mut entity = (*entity).clone();
+        // 貼り付けた部品は別の機器になるので、入力した電気の値は属性で持って行く
+        crate::electrical::carry_inputs(project, &mut entity);
         entity.translate(-base.x, -base.y);
         if let Entity::Wire(w) = &mut entity {
             w.net = None;
@@ -550,7 +552,7 @@ pub fn add_macro_variant(
             picked.push(entity);
         }
     }
-    let (base, commands) = relative_commands(&picked)?;
+    let (base, commands) = relative_commands(project, &picked)?;
     // 置き換える前の 参照記号 → (欄, キー) を覚えておく
     let before = saved_symbol_references(existing);
     let mut m = existing.clone();

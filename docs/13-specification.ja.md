@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6129仕様項目**。
+全6領域・**6130仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -616,6 +616,7 @@
 - 交流の電圧の属性は、交流の印が失われないように移しません。 <sub>`migration_keeps_an_ac_voltage_as_text`</sub>
 - 意味の変わる変換をした図面は、保存すると古いファイルの写しを残します。 <sub>`saving_a_migrated_drawing_keeps_the_old_file`</sub>
 - 前の版の部品DBは、写しを残して定格の列を足し、以前の列から型付きの定格を読み取ります。 <sub>`an_older_parts_database_reads_typed_ratings`</sub>
+- コピーやマクロに登録した部品は、入力した値を持って行くので、貼り付けても値を失いません。 <sub>`a_macro_carries_the_entered_values`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
