@@ -277,6 +277,15 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
      have the same one. Nets without a connection are numbered per net; jumpers and internal connections get none;
      variant sheets keep per-net numbering. KiCad writes no label for a connection number. No screen controls yet
      (CLI `madake wire-numbering`, `set_wire_numbering`).
+   - *As built (2026-12-27, review of stage 6):* one function decides the number of a connection for the drawing, the
+     reports, the queries and the checks: the number on the wires that only this connection uses, else its data, else
+     (only while no connection of the net has data) the number of the net. The numbers stay in use after `scope` is set
+     back to `Net`. The next run or typed number of that net first moves them to the wires, where the per-net rules
+     (state, then order of issue) leave one; an issued number is never lost. Deleting a connection does not pass its
+     number to the rest of the net. A typed or issued number of a removed connection stays reserved for it.
+     With `through_terminal: Change` a blank wire borrows a number only from its own side of the terminal. Verifying one
+     sheet follows the rule of the project. Open: a connection without a stretch of its own (for example the link
+     between two sheets that are wired completely) has its number in the reports but not on the drawing.
 
 ## Test plan
 

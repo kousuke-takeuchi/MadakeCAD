@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6598 specification clauses** across 6 areas.
+**6601 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5965,6 +5965,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - includes numbers with letters when the digit filter is off <sub>`numbersToChange`</sub>
 - narrows to the sheet or to the chosen wires <sub>`numbersToChange`</sub>
 - does not count numbers already in the target state <sub>`numbersToChange`</sub>
+- includes the numbers of connections for the project, a sheet and chosen wires <sub>`numbersToChange`</sub>
+- lets the number of a connection be fixed from its wire <sub>`wireMenuItems`</sub>
 - offers to edit the connections for one selected wire only <sub>`wireMenuItems`</sub>
 - offers to issue a number that is not issued, not to release it <sub>`wireMenuItems`</sub>
 - offers release for issued numbers and no single edit for several wires <sub>`wireMenuItems`</sub>
@@ -7083,6 +7085,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - ignores an answer that arrives after the last number was removed <sub>`線番のまとまりの問い合わせ`</sub>
 - asks for a blank sheet when another sheet of a numbered drawing may lend a number <sub>`線番のまとまりの問い合わせ`</sub>
 - asks for a single labelled sheet of a numbered drawing so that supply names can be drawn <sub>`電源・接地の名前の問い合わせ`</sub>
+- asks for the numbers of connections, also after the rule is set back to one number per net <sub>`電源・接地の名前の問い合わせ`</sub>
 
 ### blockPlacement
 
