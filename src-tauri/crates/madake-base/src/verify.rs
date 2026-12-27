@@ -768,6 +768,8 @@ struct RefMember {
     kind: String,
     /// リレーのコイルか ([`crate::relay_xref::relay_role`])。
     coil: bool,
+    /// 接点構成を持つシンボルか (接点ブロックのある押しボタン)。
+    blocks: bool,
     device: Option<crate::device::DeviceId>,
 }
 
@@ -792,6 +794,10 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
         } else if def.as_ref().is_some_and(|d| d.through) {
             // 貫通のシンボル (コネクタの接点) は、同じ参照記号 (コネクタ名) で何個置いてもよい
             format!("{THROUGH_KIND}:{}", s.symbol_id)
+        } else if crate::device_table::is_breaker(&s.symbol_id) {
+            BREAKER_KIND.to_string()
+        } else if crate::device_table::is_push_button(&s.symbol_id) {
+            BUTTON_KIND.to_string()
         } else {
             def.as_ref().map(|d| d.category.clone()).unwrap_or_default()
         };
@@ -800,6 +806,7 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
             entity_id: s.id,
             kind,
             coil: crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil),
+            blocks: s.attrs.get(crate::relay_xref::CONTACT_CONFIG_ATTR).is_some_and(|v| !v.trim().is_empty()),
             device: s.device,
         });
     }
@@ -820,7 +827,13 @@ fn duplicate_reference_findings(
         let all = |kind: &str| members.iter().all(|m| m.kind == kind);
         let relay = all("relay");
         let coils = members.iter().filter(|m| m.coil).count();
+        let breaker = members.iter().filter(|m| m.kind == BREAKER_KIND).count() == 1
+            && coils == 0
+            && members.iter().all(|m| m.kind == BREAKER_KIND || m.kind == "relay");
+        let button = all(BUTTON_KIND) && members.iter().any(|m| m.blocks);
         let shared_ok = (relay && coils <= 1)
+            || breaker
+            || button
             || all(MATE_HALF)
             || all(VIEW_KIND)
             || (all(PLC_KIND) && !separate_plc.contains(reference))
@@ -1064,6 +1077,10 @@ const MATE_HALF: &str = "mate_half";
 const THROUGH_KIND: &str = "through";
 /// 部分表示のブロック ([`crate::block::is_view`]) の分類の印。同じ参照記号の部分表示どうしは重複にしない。
 const VIEW_KIND: &str = "view";
+/// 遮断器の分類の印 (補助接点と参照記号を分け合う)。
+const BREAKER_KIND: &str = "breaker";
+/// 押しボタンの分類の印 (接点ブロックのある部品は参照記号を分け合う)。
+const BUTTON_KIND: &str = "push_button";
 /// PLCモジュールの分類の印。配置したものと生成したものは、同じ参照記号を分け合える。
 const PLC_KIND: &str = "plc_module";
 

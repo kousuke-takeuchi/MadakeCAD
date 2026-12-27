@@ -287,6 +287,15 @@ Stage 2 as built (`docs/superpowers/plans/2026-12-27-device-tags.md`):
 - `renumber_plan` gives the preview to the dialog (Tauri `renumber_preview`, `POST /api/v1/devices/renumber-preview`).
 - Not built: the MCP tools `list_devices`, `rename_device`, `set_device_part` (agents use `execute_commands`).
 
+Stage 4 as built (same plan):
+
+- One reference is one device since stage 2, so the contact map and cross-references that group by reference are
+  grouped by device. Drawings from older files with duplicates keep the previous display.
+- A contactor was already one device. New kinds: a breaker with coil-less auxiliary contacts (no `erc.orphan_contact`;
+  no terminal numbers for the contacts), and push button symbols where one carries `contact_config`.
+- The bill of materials counts a relay, contactor, breaker or switch once per reference, or once per coil or body in
+  an old duplicate, and lists the further `Device.parts` with their quantities.
+
 Three rules were settled in the review of stage 1:
 
 - **Load.** The engine never writes a file in which a reference and its device disagree, so a disagreement was made

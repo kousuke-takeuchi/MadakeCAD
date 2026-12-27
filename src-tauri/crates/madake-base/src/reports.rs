@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::connection::{Conductor, ConnectionTable, End, WireData};
 use crate::natural::natural_cmp;
+use crate::device::DeviceKind;
 use crate::model::{Entity, Project, Sheet};
 
 /// 電線リスト・From-To帳票の備考欄に立てる、端の端子に別の端子が直接重なっていて、行き先が**複数**ある
@@ -236,6 +237,12 @@ struct Device {
     /// 最初に見つかったシンボル。
     symbol_id: String,
     has_coil: bool,
+    /// 本体のシンボル (電磁接触器の主接点、遮断器)。
+    main_symbol_id: String,
+    /// コイルか本体を持つデバイス。
+    units: BTreeSet<crate::device::DeviceId>,
+    /// 保存しているデバイス (部品の一覧を引く)。
+    devices: BTreeSet<crate::device::DeviceId>,
 }
 
 impl Device {
@@ -244,6 +251,14 @@ impl Device {
             self.symbol_id = s.symbol_id.clone();
         }
         self.has_coil |= coil;
+        let main = s.symbol_id == "contactor_3p" || crate::device_table::is_breaker(&s.symbol_id);
+        if main && self.main_symbol_id.is_empty() {
+            self.main_symbol_id = s.symbol_id.clone();
+        }
+        self.devices.extend(s.device);
+        if coil || main {
+            self.units.extend(s.device);
+        }
         if !s.value.trim().is_empty() {
             if self.value.is_empty() {
                 self.value = s.value.clone();
@@ -303,7 +318,13 @@ fn base_bom_rows_with(
                 let reference = s.reference.trim();
                 if !reference.is_empty() {
                     let relay = crate::relay_xref::relay_role(&s.symbol_id);
-                    if relay.is_some() {
+                    let shared = relay.is_some()
+                        || s.device.is_some_and(|d| {
+                            project.devices.get(&d).is_some_and(|d| {
+                                matches!(d.kind, DeviceKind::Contactor | DeviceKind::Breaker | DeviceKind::Switch)
+                            })
+                        });
+                    if shared {
                         let device = relays.entry(reference.to_string()).or_default();
                         device.add(s, relay == Some(crate::relay_xref::RelayRole::Coil));
                         continue;
@@ -329,10 +350,30 @@ fn base_bom_rows_with(
             }
         }
     }
+    // デバイスの2つ目以降の部品と、2個以上の数量: (型番, シンボル) → 参照記号ごとの数
+    let mut extra: BTreeMap<(String, String), BTreeMap<String, u32>> = BTreeMap::new();
     for (reference, device) in relays {
-        let symbol_id = if device.has_coil { crate::relay_xref::COIL_SYMBOL_ID.to_string() } else { device.symbol_id };
+        let symbol_id = if !device.main_symbol_id.is_empty() {
+            device.main_symbol_id
+        } else if device.has_coil {
+            crate::relay_xref::COIL_SYMBOL_ID.to_string()
+        } else {
+            device.symbol_id
+        };
         let value = if device.coil_value.is_empty() { device.value } else { device.coil_value };
-        groups.entry((value, symbol_id)).or_default().push(reference);
+        // 旧形式の図面の重複は、コイルか本体を持つデバイスの数だけ数える
+        let units = device.units.len().max(1);
+        for id in &device.devices {
+            let Some(stored) = project.devices.get(id) else { continue };
+            for part in &stored.parts {
+                let quantity = if part.part_no == value { part.quantity.saturating_sub(1) } else { part.quantity };
+                if quantity > 0 {
+                    *extra.entry((part.part_no.clone(), symbol_id.clone())).or_default().entry(reference.clone()).or_default() += quantity;
+                }
+            }
+        }
+        let refs = groups.entry((value, symbol_id)).or_default();
+        refs.extend(std::iter::repeat_n(reference, units));
     }
     for (reference, parts) in halves {
         // 型番ごとに1行 (シンボルは名前順で最初のもの)。型番の無い片側は、型番のある行に含める
@@ -361,13 +402,23 @@ fn base_bom_rows_with(
     fn first_reference(refs: &[String]) -> Option<&str> {
         refs.iter().map(|r| r.trim()).find(|r| !r.is_empty())
     }
-    groups.sort_by(|(_, a), (_, b)| match (first_reference(a), first_reference(b)) {
+    // 追加の部品は、そのデバイスの行の後ろに並べる
+    let counted = groups.into_iter().map(|(key, refs)| {
+        let quantity = refs.len();
+        (key, refs, quantity)
+    });
+    let added = extra.into_iter().map(|(key, by_ref)| {
+        let quantity = by_ref.values().sum::<u32>() as usize;
+        (key, by_ref.into_keys().collect::<Vec<_>>(), quantity)
+    });
+    let mut all: Vec<((String, String), Vec<String>, usize)> = counted.chain(added).collect();
+    all.sort_by(|(_, a, _), (_, b, _)| match (first_reference(a), first_reference(b)) {
         (Some(a), Some(b)) => natural_cmp(a, b),
         (a, b) => a.is_none().cmp(&b.is_none()),
     });
-    let mut rows: Vec<Vec<String>> = groups
+    let mut rows: Vec<Vec<String>> = all
         .into_iter()
-        .map(|((value, symbol_id), refs)| {
+        .map(|((value, symbol_id), refs, quantity)| {
             let mut items: Vec<u32> = refs
                 .iter()
                 .filter_map(|r| item_numbers.get(r.trim()).copied())
@@ -383,7 +434,7 @@ fn base_bom_rows_with(
                 refs.join(", "),
                 value,
                 names.get(&symbol_id).cloned().unwrap_or(symbol_id),
-                refs.len().to_string(),
+                quantity.to_string(),
             ]
         })
         .collect();

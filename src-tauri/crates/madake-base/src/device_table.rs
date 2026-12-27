@@ -97,6 +97,10 @@ enum ShareClass {
     View,
     /// PLCモジュール (別々のモジュールは分け合えない)。
     Plc,
+    /// 遮断器 (本体1個と、コイルの無い補助接点)。
+    Breaker,
+    /// 押しボタン。`blocks`は接点構成を持つ (接点ブロックのある部品)。
+    Button { blocks: bool },
     /// 貫通のシンボル (同じ種類どうし)。
     Through(String),
     /// それ以外は1台に1個。
@@ -108,6 +112,26 @@ struct Info {
     net_mark: bool,
     through: bool,
     category: String,
+}
+
+/// 補助接点を持てる遮断器のシンボルか。
+pub(crate) fn is_breaker(symbol_id: &str) -> bool {
+    matches!(symbol_id, "breaker_1p" | "breaker_2p" | "breaker_3p")
+}
+
+/// 接点ブロックを持てる押しボタンのシンボルか。
+pub(crate) fn is_push_button(symbol_id: &str) -> bool {
+    matches!(symbol_id, "pushbutton_no" | "pushbutton_nc" | "emergency_stop")
+}
+
+/// 同じタグの機器をまとめる候補の組。遮断器は、コイルが無ければ補助接点 (リレー接点) と同じ組。
+fn family(class: ShareClass, has_coil: bool) -> ShareClass {
+    match class {
+        ShareClass::Relay { .. } => ShareClass::Relay { coil: false },
+        ShareClass::Breaker if !has_coil => ShareClass::Relay { coil: false },
+        ShareClass::Button { .. } => ShareClass::Button { blocks: false },
+        class => class,
+    }
 }
 
 /// シンボル定義の引き当て (1回の処理の間だけ覚える)。
@@ -165,6 +189,13 @@ impl Defs {
         if crate::mate::is_mate_half(&s.symbol_id) {
             return ShareClass::Mate;
         }
+        if is_breaker(&s.symbol_id) {
+            return ShareClass::Breaker;
+        }
+        if is_push_button(&s.symbol_id) {
+            let blocks = s.attrs.get(crate::relay_xref::CONTACT_CONFIG_ATTR).is_some_and(|v| !v.trim().is_empty());
+            return ShareClass::Button { blocks };
+        }
         let info = self.info(&s.symbol_id);
         if info.through {
             ShareClass::Through(s.symbol_id.clone())
@@ -204,10 +235,17 @@ impl Defs {
     /// これらのシンボルが1台の機器を分け合えるか。
     fn compatible(&mut self, members: &[&SymbolInstance]) -> bool {
         let [first, _, ..] = members else { return true };
-        let class = self.class(first);
         let classes: Vec<ShareClass> = members.iter().map(|s| self.class(s)).collect();
-        match class {
-            ShareClass::Single => false,
+        if classes.contains(&ShareClass::Breaker) {
+            // 遮断器1個と補助接点 (コイルは無い)
+            return classes.iter().filter(|c| **c == ShareClass::Breaker).count() == 1
+                && classes.iter().all(|c| matches!(c, ShareClass::Breaker | ShareClass::Relay { coil: false }));
+        }
+        if classes.iter().all(|c| matches!(c, ShareClass::Button { .. })) {
+            return classes.iter().any(|c| matches!(c, ShareClass::Button { blocks: true }));
+        }
+        match self.class(first) {
+            ShareClass::Single | ShareClass::Breaker | ShareClass::Button { .. } => false,
             ShareClass::Relay { .. } => {
                 classes.iter().all(|c| matches!(c, ShareClass::Relay { .. }))
                     && classes.iter().filter(|c| matches!(c, ShareClass::Relay { coil: true })).count() <= 1
@@ -380,7 +418,10 @@ impl<'a> Table<'a> {
         let project: &Project = self.project;
         if all.is_empty() {
             // 配置の無い機器 (部品だけ残した機器) は、同じ種類のシンボルだけが引き継ぐ
-            let family = |kind: DeviceKind| if kind == DeviceKind::Contactor { DeviceKind::Relay } else { kind };
+            let family = |kind: DeviceKind| match kind {
+                DeviceKind::Contactor | DeviceKind::Breaker => DeviceKind::Relay,
+                kind => kind,
+            };
             let kind = project.devices.get(&id).map(|d| family(d.kind));
             if kind != Some(family(self.defs.kind(symbol(project, *first)))) {
                 return false;
@@ -436,13 +477,14 @@ impl<'a> Table<'a> {
             Some(ids) if ids.len() > 1 => ids.clone(),
             _ => return,
         };
+        let has_coil = ids.iter().flat_map(|id| self.real(*id)).collect::<Vec<_>>().into_iter()
+            .any(|l| self.defs.class(symbol(self.project, l)) == ShareClass::Relay { coil: true });
         let mut same: Vec<(ShareClass, Vec<DeviceId>)> = Vec::new();
         for id in ids {
             let Some(first) = self.real(id).into_iter().min() else { continue };
             let class = match self.defs.class(symbol(self.project, first)) {
                 ShareClass::Single => continue,
-                ShareClass::Relay { .. } => ShareClass::Relay { coil: false },
-                class => class,
+                class => family(class, has_coil),
             };
             match same.iter_mut().find(|(c, _)| *c == class) {
                 Some((_, list)) => list.push(id),
@@ -514,7 +556,8 @@ impl<'a> Table<'a> {
         let list = if real.is_empty() { all } else { real };
         // 主接点のある電磁接触器は、コイルや補助接点の並び順によらず電磁接触器
         let kinds: Vec<DeviceKind> = list.iter().map(|l| self.defs.kind(symbol(self.project, *l))).collect();
-        let kind = if kinds.contains(&DeviceKind::Contactor) { DeviceKind::Contactor } else { kinds[0] };
+        // 補助接点が先に並んでいても、本体が種類を決める
+        let kind = [DeviceKind::Contactor, DeviceKind::Breaker].into_iter().find(|k| kinds.contains(k)).unwrap_or(kinds[0]);
         let project: &Project = self.project;
         let value = list
             .iter()
@@ -709,11 +752,9 @@ fn attach_unlinked(table: &mut Table) {
     }
     for (tag, (real, variants)) in groups {
         let mut classes: Vec<(ShareClass, Vec<Loc>)> = Vec::new();
+        let has_coil = real.iter().any(|l| table.defs.class(symbol(table.project, *l)) == ShareClass::Relay { coil: true });
         for loc in real {
-            let class = match table.defs.class(symbol(table.project, loc)) {
-                ShareClass::Relay { .. } => ShareClass::Relay { coil: false },
-                class => class,
-            };
+            let class = family(table.defs.class(symbol(table.project, loc)), has_coil);
             match classes.iter_mut().find(|(c, _)| *c == class && class != ShareClass::Single) {
                 Some((_, list)) => list.push(loc),
                 None => classes.push((class, vec![loc])),

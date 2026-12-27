@@ -432,10 +432,10 @@ fn migration_keeps_a_relay_together_beside_a_stray_symbol_with_its_reference() {
     assert_eq!(groups, [(DeviceKind::General, 1), (DeviceKind::Relay, 3)]);
 }
 
-/// The main poles, coil and auxiliary contact of a contactor are one contactor device, while a breaker and its auxiliary contact stay two devices with one tag and nothing is lost.
-/// 電磁接触器の主接点・コイル・補助接点は1台の電磁接触器の機器になる。遮断器と補助接点は同じタグの2台のままで、内容は失われない。
+/// The main poles, coil and auxiliary contact of a contactor are one contactor device, and a breaker and its auxiliary contact are one breaker device.
+/// 電磁接触器の主接点・コイル・補助接点は1台の電磁接触器の機器に、遮断器と補助接点は1台の遮断器の機器になる。
 #[test]
-fn migration_joins_a_contactor_and_keeps_a_breaker_beside_its_auxiliary_contact() {
+fn migration_joins_a_contactor_and_a_breaker_with_its_auxiliary_contact() {
     let p = migrated(&[
         ("contactor_3p", "MC1", "DEMO-MC"),
         ("relay_coil", "MC1", ""),
@@ -447,9 +447,9 @@ fn migration_joins_a_contactor_and_keeps_a_breaker_beside_its_auxiliary_contact(
     assert_eq!(mc.len(), 1);
     assert_eq!((p.devices[&mc[0]].kind, part(&p, mc[0])), (DeviceKind::Contactor, Some("DEMO-MC")));
     assert_eq!(device_index(&p).placements[&mc[0]].len(), 3);
-    let mut cb: Vec<_> = tagged(&p, "CB1").iter().map(|d| (part(&p, *d), p.devices[d].kind)).collect();
-    cb.sort_by_key(|(part, _)| part.is_some());
-    assert_eq!(cb, [(None, DeviceKind::Relay), (Some("DEMO-CB"), DeviceKind::Breaker)]);
+    let cb = tagged(&p, "CB1");
+    assert_eq!(cb.len(), 1);
+    assert_eq!((p.devices[&cb[0]].kind, part(&p, cb[0])), (DeviceKind::Breaker, Some("DEMO-CB")));
 }
 
 /// After the duplicate coil that kept a relay apart is renamed, the coil and the contacts left with the reference become one device, and undo brings back the exact drawing.
