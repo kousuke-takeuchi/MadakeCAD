@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6344 specification clauses** across 6 areas.
+**6361 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1229,6 +1229,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Setting a potential writes it on the label, undo puts the label back, and clearing removes it. <sub>`set_potential_is_one_undo_step`</sub>
 - A potential is refused on a part that is not a label or a power symbol, and when its fields do not fit. <sub>`set_potential_refuses_other_targets_and_bad_fields`</sub>
 - Verification reports a potential conflict once, for one sheet and for the whole project. <sub>`verification_reports_the_conflict_once`</sub>
+- The neutral and the protective earth joined at the source, an earthed 0 V beside an earthed neutral, and an earthed inverter output are not errors. <sub>`ordinary_earthing_is_not_an_error`</sub>
+- Without an earth on it, a net that joins a DC 0 V to an AC neutral is an error, and so is an earth on a phase or on an entered 24 V. <sub>`wrong_joins_with_earth_or_neutral_are_errors`</sub>
+- An entered voltage that differs from the AC source on the net is an error, and an entered single-phase L agrees with any phase. <sub>`an_entered_ac_voltage_must_match_the_source`</sub>
+- An entered voltage on the positive net alone is checked against the DC source, but not when the source may be one of several in series. <sub>`an_entered_positive_voltage_is_checked_without_the_negative_one`</sub>
+- Sources of different voltage in parallel are a warning that names both. Equal voltages, or a voltage that is not entered, are not. <sub>`parallel_sources_of_different_voltage_are_a_warning`</sub>
+- The outputs of an AC converter may be earthed, but joining the two output terminals is an error. <sub>`an_ac_converter_output_may_be_earthed_but_not_shorted`</sub>
+- A net with a conflict stays unknown and does not take the potential of the net behind a breaker. <sub>`a_net_with_a_conflict_stays_unknown`</sub>
+- A potential reaches the net behind a terminal jumper and a cable core on another sheet, so a wrong join there is reported. <sub>`jumpers_and_cable_cores_carry_a_potential`</sub>
+- Copies of a label, a duplicated sheet and a tidy variant repeat the same potential, so none of them is a conflict. <sub>`copies_of_a_potential_are_not_conflicts`</sub>
+- Undoing and redoing a potential on a power symbol restores the project exactly, and the same potential again adds no undo step. <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
 
 ### project_sim_tests
 
@@ -1270,6 +1280,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An AC battery on the shown sheet does not stop the DC results of that sheet. <sub>`an_ac_battery_on_the_shown_sheet_is_left_out`</sub>
 - A converter whose input reaches no supply gives no value on its output, also through a second converter. <sub>`a_dead_converter_output_has_no_value`</sub>
 - A power supply fed by AC through a transformer keeps its output. <sub>`a_power_supply_behind_a_transformer_keeps_its_output`</sub>
+- A sheet fed only by a supply on another sheet whose value cannot be read is told so, not that it has no supply. <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
+- When the only supplies are an AC supply and one whose value cannot be read, the error names both. <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
+- When every supply is AC, the calculation is refused with the names of the supplies. <sub>`only_ac_supplies_are_named_in_the_error`</sub>
 
 ### rating
 
@@ -1324,6 +1337,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A converter without any output voltage is reported and not calculated with an assumed voltage. <sub>`a_converter_without_an_output_voltage_is_reported`</sub>
 - An efficiency that is not above 0 and at most 1 is reported and stops the calculation. <sub>`an_impossible_efficiency_is_reported`</sub>
 - A fuse with two currents or a negative current in its value is reported. <sub>`a_fuse_value_with_two_or_negative_currents_is_reported`</sub>
+- A coil value is AC when all its voltages are marked AC, also as a range, in full-width letters or as 交流, and a lower-case a counts contacts. With a contact current, or with any DC voltage, it is not AC. <sub>`an_ac_coil_is_read_from_ordinary_value_texts`</sub>
+- A supply written as 交流100V is an AC supply and is never calculated as 100 V DC. <sub>`a_supply_written_in_japanese_as_ac_is_ac`</sub>
 
 ### relay_xref
 
@@ -2504,6 +2519,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A fuse without any rating is listed as not judged instead of being passed over. <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - A converter without an output voltage does not stop the calculation of the rest, and its missing input current is told. <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 - The circuit behind a power supply is judged at its output voltage when its input comes from an AC supply or a supply whose value cannot be read. <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
+- When every supply is AC, the result says that nothing was calculated and names the supply and each load, on one sheet and for the project, with and without the solver. <sub>`only_ac_supplies_is_never_a_pass`</sub>
+- A load on an AC battery beside a DC circuit is told as not judged because of the AC supply, not because of its contacts. <sub>`a_load_on_an_ac_battery_is_named_with_the_reason`</sub>
 - An AC battery is told as not judged, and the DC circuit beside it is judged as usual, not as partly calculated. <sub>`an_ac_battery_is_not_reported_as_unreadable`</sub>
 - An AC coil with a DC voltage across it is told as not judged instead of being judged by its pickup voltage. <sub>`an_ac_coil_on_direct_current_is_not_judged`</sub>
 - A load on an AC supply is told as not judged because of the AC supply, not as a load that no contact state energizes. <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6344仕様項目**。
+全6領域・**6361仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1229,6 +1229,16 @@
 - 電位を指定するとラベルに書き込み、元に戻すと指定前の状態になり、解除すると指定が消えます。 <sub>`set_potential_is_one_undo_step`</sub>
 - ラベルでも電源の印でもない部品と、項目が合わない指定は受け付けません。 <sub>`set_potential_refuses_other_targets_and_bad_fields`</sub>
 - 検証は、電位の食い違いをシート1枚でもプロジェクト全体でも1件だけ指摘します。 <sub>`verification_reports_the_conflict_once`</sub>
+- 電源でつないだ中性線と保護接地、接地した0Vと中性線、接地したインバータの出力は、エラーにしません。 <sub>`ordinary_earthing_is_not_an_error`</sub>
+- 接地のないネットで直流の0Vと交流の中性線をつなぐとエラーです。相や、指定した24Vを接地してもエラーです。 <sub>`wrong_joins_with_earth_or_neutral_are_errors`</sub>
+- 指定した電圧が、そのネットの交流電源の電圧と違えばエラーです。相を決めないLの指定は、どの相とも食い違いません。 <sub>`an_entered_ac_voltage_must_match_the_source`</sub>
+- +側だけに指定した電圧も直流電源の電圧と比べます。ただし、直列の電源の1つかもしれないときは比べません。 <sub>`an_entered_positive_voltage_is_checked_without_the_negative_one`</sub>
+- 電圧の違う電源を並列につなぐと、両方を示す警告になります。同じ電圧や、電圧の指定がない電源では警告しません。 <sub>`parallel_sources_of_different_voltage_are_a_warning`</sub>
+- 交流を出力する変換器の出力は接地できますが、2つの出力端子をつなぐとエラーになります。 <sub>`an_ac_converter_output_may_be_earthed_but_not_shorted`</sub>
+- 食い違いのあるネットは不明のままで、遮断器の先のネットの電位を引き継ぎません。 <sub>`a_net_with_a_conflict_stays_unknown`</sub>
+- 電位は、端子台のジャンパと、別のシートの区間ケーブルの芯の先にも届きます。そこで食い違うとエラーになります。 <sub>`jumpers_and_cable_cores_carry_a_potential`</sub>
+- ラベルの写し、複製したシート、整えバリアントは同じ電位を持つので、食い違いになりません。 <sub>`copies_of_a_potential_are_not_conflicts`</sub>
+- 電源の印の電位の指定を元に戻すと、図面は完全に元どおりになり、やり直すと同じ結果になります。同じ指定の繰り返しは履歴を増やしません。 <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
 
 ### project_sim_tests
 
@@ -1270,6 +1280,9 @@
 - 表示中のシートに交流の電池があっても、そのシートの直流の結果を表示します。 <sub>`an_ac_battery_on_the_shown_sheet_is_left_out`</sub>
 - 入力が電源につながらない変換器は、出力の値を示しません。その先の変換器も同じです。 <sub>`a_dead_converter_output_has_no_value`</sub>
 - 変圧器を通して交流の電源につながる電源装置は、出力を計算します。 <sub>`a_power_supply_behind_a_transformer_keeps_its_output`</sub>
+- 別のシートの、値を読み取れない電源だけにつながるシートは、電源がないとは示さず、その電源を示します。 <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
+- 交流の電源と値を読み取れない電源しか無いときは、エラーに両方を示します。 <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
+- 電源が交流だけのときは、計算せずに、その電源を示します。 <sub>`only_ac_supplies_are_named_in_the_error`</sub>
 
 ### rating
 
@@ -1324,6 +1337,8 @@
 - 出力電圧が未入力の変換器は指摘し、仮の電圧では計算しません。 <sub>`a_converter_without_an_output_voltage_is_reported`</sub>
 - 0 より大きく 1 以下でない効率は指摘し、回路計算をしません。 <sub>`an_impossible_efficiency_is_reported`</sub>
 - 値の欄に電流が2つあるヒューズと、負の電流のヒューズは指摘します。 <sub>`a_fuse_value_with_two_or_negative_currents_is_reported`</sub>
+- コイルの値は、電圧がすべて交流なら交流です。範囲、全角、「交流」の表記も読み、小文字のaは接点の数とみなします。接点の電流か直流の電圧があれば、交流とはしません。 <sub>`an_ac_coil_is_read_from_ordinary_value_texts`</sub>
+- 「交流100V」と書いた電源は交流の電源で、直流の100Vとしては計算しません。 <sub>`a_supply_written_in_japanese_as_ac_is_ac`</sub>
 
 ### relay_xref
 
@@ -2504,6 +2519,8 @@
 - 定格が未入力のヒューズは、判定していないことを知らせます。 <sub>`a_fuse_without_a_rating_is_not_judged`</sub>
 - 出力電圧が未入力の変換器があっても、ほかの回路は計算し、変換器の入力電流を含めていないことを知らせます。 <sub>`a_converter_without_an_output_voltage_is_told_with_its_input_current`</sub>
 - 入力が交流の電源や値を読み取れない電源につながる電源装置の先の回路は、出力の電圧がある状態で判定します。 <sub>`a_circuit_behind_a_power_supply_on_an_uncalculated_supply_is_judged`</sub>
+- 電源が交流だけのときは、計算していないことと、その電源とすべての負荷を示します。シート1枚でも全体でも、ngspiceがなくても同じです。 <sub>`only_ac_supplies_is_never_a_pass`</sub>
+- 直流の回路の隣で交流の電池につながる負荷は、接点の組み合わせではなく、交流のため判定していないことを知らせます。 <sub>`a_load_on_an_ac_battery_is_named_with_the_reason`</sub>
 - 交流の電池は判定していないことを知らせ、隣の直流の回路は一部だけの計算とせず通常どおり判定します。 <sub>`an_ac_battery_is_not_reported_as_unreadable`</sub>
 - 直流の電圧がかかる交流のコイルは、動作電圧で判定せず、判定していないことを知らせます。 <sub>`an_ac_coil_on_direct_current_is_not_judged`</sub>
 - 交流の電源につながる負荷は、電流が流れない回路とは示さず、交流のため判定していないことを知らせます。 <sub>`a_load_on_an_ac_supply_is_not_called_unenergized`</sub>
