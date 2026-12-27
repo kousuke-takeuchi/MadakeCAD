@@ -24,6 +24,8 @@ pub const PART_RATINGS_ATTR: &str = "part_ratings";
 
 /// コイルが動作するとみなす電圧の、定格に対する割合の既定値。規格で確かめた値ではなく、このアプリの既定。
 pub const DEFAULT_PICKUP_RATIO: f64 = 0.85;
+/// コイルが復帰するとみなす電圧の、定格に対する割合の既定値 (設計の値。規格で確かめた値ではない)。
+pub const DEFAULT_DROPOUT_RATIO: f64 = 0.1;
 
 /// 入力の形。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,7 +56,7 @@ impl Field {
             RatedVa => Kind::Number("VA"),
             RIntOhm | ResistanceOhm => Kind::Number("Ω"),
             FrequencyHz => Kind::Number("Hz"),
-            PickupRatio => Kind::Percent,
+            PickupRatio | DropoutRatio => Kind::Percent,
             BreakingKa | ShortCircuitKa => Kind::KiloAmpere,
             Poles | PowerFactor | Eta | ImpedancePct => Kind::Number(""),
         }
@@ -120,7 +122,7 @@ pub fn role_of(def: &SymbolDef) -> Option<Role> {
 pub fn fields(role: Role, values: &Ratings) -> (Vec<Field>, Vec<Field>) {
     use Field::*;
     match role {
-        Role::Coil => (vec![CoilV, CoilSystem, CoilA, ContactA], vec![PickupRatio]),
+        Role::Coil => (vec![CoilV, CoilSystem, CoilA, ContactA], vec![PickupRatio, DropoutRatio]),
         Role::Contact => (vec![ContactA], vec![]),
         Role::Protective => (vec![ProtectiveKind, RatedA, Poles, BreakingKa], vec![Curve]),
         Role::Load if values.contains_key(&RatedW) && !values.contains_key(&RatedA) => {
@@ -159,6 +161,7 @@ pub fn check_attr(role: Role, field: Field) -> Option<&'static str> {
         (Role::Coil, CoilV) => "coil_v",
         (Role::Coil, CoilSystem) => "coil_system",
         (Role::Coil, PickupRatio) => "pickup_ratio",
+        (Role::Coil, DropoutRatio) => "dropout_ratio",
         _ => return None,
     })
 }
@@ -260,7 +263,7 @@ fn scale_of(suffix: &str, unit: &str) -> Result<f64, InputError> {
 fn in_range(field: Field, n: f64) -> Result<RatingValue, InputError> {
     let ok = n.is_finite()
         && match field {
-            Field::Eta | Field::PowerFactor | Field::PickupRatio => n > 0.0 && n <= 1.0,
+            Field::Eta | Field::PowerFactor | Field::PickupRatio | Field::DropoutRatio => n > 0.0 && n <= 1.0,
             Field::Poles => n >= 1.0 && n.fract() == 0.0,
             _ => n >= 0.0,
         };
@@ -314,6 +317,7 @@ pub(crate) fn attr_label(def: &SymbolDef, key: &str) -> Option<&'static str> {
         Field::CoilV => "コイル電圧",
         Field::CoilSystem => "コイルの種類",
         Field::PickupRatio => "動作電圧",
+        Field::DropoutRatio => "復帰電圧",
         Field::NominalV => "電圧",
         Field::RIntOhm => "内部抵抗",
         Field::IMaxA => "最大電流",
@@ -605,8 +609,12 @@ fn device_view(
                 // 数で始まる文字だけを、読めなかった定格として示す (型番は定格の書き損じではない)
                 Err(raw) => old_text = Some(raw).filter(|t| normalize(t).first().is_some_and(char::is_ascii_digit)),
             }
-        } else if field == Field::PickupRatio {
-            (text, source) = (format_value(field, &RatingValue::Number(DEFAULT_PICKUP_RATIO)), ValueSource::Default);
+        } else if let Some(ratio) = match field {
+            Field::PickupRatio => Some(DEFAULT_PICKUP_RATIO),
+            Field::DropoutRatio => Some(DEFAULT_DROPOUT_RATIO),
+            _ => None,
+        } {
+            (text, source) = (format_value(field, &RatingValue::Number(ratio)), ValueSource::Default);
         }
         if old_text.is_some() {
             source = ValueSource::Unset;
@@ -714,7 +722,7 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<crate::conversion::
             let mut has_current_attr = false;
             for field in ALL_FIELDS {
                 let Some(key) = check_attr(role, *field) else { continue };
-                if matches!(*field, Field::System | Field::CoilV | Field::CoilSystem | Field::PickupRatio) {
+                if matches!(*field, Field::System | Field::CoilV | Field::CoilSystem | Field::PickupRatio | Field::DropoutRatio) {
                     continue;
                 }
                 let raw = s.attrs.get(key).map(|v| v.trim()).filter(|v| !v.is_empty()).map(str::to_string);
@@ -834,7 +842,7 @@ fn review_text(
 
 const ALL_FIELDS: &[Field] = &[
     Field::System, Field::RatedA, Field::VMin, Field::CoilA, Field::CoilV, Field::CoilSystem, Field::PickupRatio,
-    Field::NominalV, Field::RIntOhm, Field::IMaxA, Field::VOut, Field::IOutA, Field::VInMin, Field::ILimitA, Field::Eta,
+    Field::DropoutRatio, Field::NominalV, Field::RIntOhm, Field::IMaxA, Field::VOut, Field::IOutA, Field::VInMin, Field::ILimitA, Field::Eta,
 ];
 
 /// 機器を引き継がない複製 (マクロ、コピー) のために、入力した値をシンボルの属性へ写す。属性があればそちらが先。

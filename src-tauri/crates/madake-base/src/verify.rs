@@ -616,9 +616,6 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions, checks, partial: electrical.partial }
 }
 
-/// シートを離して並べる間隔 (mm)。座標が重ならないので、シートどうしは名前でしかつながらない。
-const SHEET_SPACING_MM: f64 = 100_000.0;
-
 /// 回路図シートを1枚にまとめて電気検証し、指摘を元のシートに割り当てる。
 fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> VerifyReport {
     let Some(first) = sheets.first() else {
@@ -630,7 +627,7 @@ fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> Ve
             partial: false,
         };
     };
-    let (mut merged, defs, owner) = merged_sheet(sheets);
+    let (mut merged, defs, owner) = crate::project_sim::merged_sheet(sheets.iter().map(|s| (s.sheet, s.defs.as_slice())));
     merged.electrical = first.sheet.electrical.clone();
     let nets = SheetNetlist { nets: joined_nets(sheets), ..Default::default() };
     let mut report = report_scoped(&merged, &defs, &nets, exe, Scope::Project);
@@ -660,28 +657,6 @@ impl<'a> SheetNets<'a> {
 /// 全シートを1枚に描いた図面の [`extract_netlist`] と同じまとまりになる。
 fn joined_nets(sheets: &[SheetNets]) -> Vec<Net> {
     crate::netlist::flat_nets(&sheets.iter().map(|s| &s.netlist).collect::<Vec<_>>())
-}
-
-/// 回路図シートを、互いに離して1枚に並べたシート。シンボル定義と、エンティティの元のシートも返す。
-fn merged_sheet(sheets: &[SheetNets]) -> (Sheet, Vec<SymbolDef>, BTreeMap<EntityId, SheetId>) {
-    let mut merged = Sheet::new("project", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
-    let mut owner: BTreeMap<EntityId, SheetId> = BTreeMap::new();
-    let mut defs: Vec<SymbolDef> = Vec::new();
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    for (index, SheetNets { sheet, defs: own, .. }) in sheets.iter().enumerate() {
-        for def in own {
-            if seen.insert(def.id.clone()) {
-                defs.push(def.clone());
-            }
-        }
-        for (id, entity) in &sheet.entities {
-            let mut entity = entity.clone();
-            entity.translate(index as f64 * SHEET_SPACING_MM, 0.0);
-            merged.entities.insert(*id, entity);
-            owner.insert(*id, sheet.id);
-        }
-    }
-    (merged, defs, owner)
 }
 
 /// 1つのネットに異なるネットラベルが混在している状態 (異電位ネットの直結) を
@@ -1370,7 +1345,7 @@ fn simulate(deck: Result<SpiceDeck, SpiceError>, exe: Option<&std::path::Path>) 
         Ok(deck) => deck,
         Err(e) => {
             let device_warnings = match e {
-                SpiceError::NoSource => Vec::new(),
+                SpiceError::NoSource | SpiceError::NoProjectSource | SpiceError::NotFed => Vec::new(),
                 SpiceError::SourceExcluded { devices } => devices,
                 SpiceError::UnreadableValue { devices } => {
                     // 部品ごとの理由は elec.unreadable_value で知らせる
@@ -1532,31 +1507,11 @@ fn solved_voltage_drops(
     sim: &SimResult,
     load_amps: &BTreeMap<EntityId, f64>,
 ) -> Vec<Finding> {
-    use crate::spice::ElementKind;
     let defs = crate::symbol::DefIndex::new(symbols);
     let opts = DeckOptions::default();
 
     // 電線・ピン・導通でつながる節点のまとまり (負荷と電源はまたがない)
-    let mut neighbours: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let elements = sim.deck.wire_elements.iter().chain(&sim.deck.cable_elements).chain(&sim.deck.component_elements);
-    for el in elements.filter(|e| {
-        use ElementKind::{Bridge, CableCore, Jumper, Pin, Wire};
-        matches!(e.kind, Wire | CableCore(_) | Pin(_) | Jumper | Bridge)
-    }) {
-        neighbours.entry(&el.node_a).or_default().push(&el.node_b);
-        neighbours.entry(&el.node_b).or_default().push(&el.node_a);
-    }
-    let mut component: BTreeMap<&str, usize> = BTreeMap::new();
-    for (index, start) in neighbours.keys().enumerate() {
-        let mut queue = vec![*start];
-        while let Some(node) = queue.pop() {
-            if component.contains_key(node) {
-                continue;
-            }
-            component.insert(node, index);
-            queue.extend(neighbours.get(node).into_iter().flatten().copied());
-        }
-    }
+    let component = sim.deck.conductor_groups();
     let same = |a: &str, b: &str| a == b || component.get(a).is_some_and(|c| component.get(b) == Some(c));
 
     // まとまりごとに、降下の大きい電線
@@ -5530,7 +5485,7 @@ mod tests {
         let start = std::time::Instant::now();
         let nets = joined_nets(&sheets);
         println!("ネットの結合 ({} ネット): {:?}", nets.len(), start.elapsed());
-        let (sheet, defs, _) = merged_sheet(&sheets);
+        let (sheet, defs, _) = crate::project_sim::merged_sheet(sheets.iter().map(|s| (s.sheet, s.defs.as_slice())));
         let start = std::time::Instant::now();
         electrical(&sheet, &defs, &nets, None, Scope::Project);
         println!("近似計算の判定: {:?}", start.elapsed());

@@ -31,6 +31,7 @@ pub enum Field {
     CoilA,
     ContactA,
     PickupRatio,
+    DropoutRatio,
     ProtectiveKind,
     Poles,
     BreakingKa,

@@ -48,6 +48,7 @@ pub mod pin_wiring;
 pub mod port;
 pub mod rating;
 pub mod plc;
+pub mod project_sim;
 pub mod plc_options;
 pub mod relay_xref;
 pub mod reports;
