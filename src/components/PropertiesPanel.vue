@@ -46,6 +46,7 @@ import {
 import { createSymbolApply } from "./symbolApply";
 import ElectricalSection from "./ElectricalSection.vue";
 import ConnectionSection from "./ConnectionSection.vue";
+import { applyCableEdit, spareCores } from "./cableCores";
 import {
   MAX_ANNOTATION_TEXT_MM,
   MIN_ANNOTATION_TEXT_MM,
@@ -439,7 +440,7 @@ async function apply() {
       length_m: String(buf.cableLength),
     });
     if (command) {
-      await store.execute(command);
+      await applyCableEdit(store, e, command);
       ui.log(t("cable.updatedLog", { reference: buf.reference.trim() }));
     } else {
       ui.log(t("cable.invalidLog"), "warning");
@@ -774,7 +775,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             <td v-if="selectedIsRun" class="mono">{{ coreEndText(c.end_a) }}</td>
             <td v-if="selectedIsRun" class="mono">{{ coreEndText(c.end_b) }}</td>
           </tr>
-          <tr v-for="n in Math.max(0, selected.core_count - selected.cores.length)" :key="`spare-${n}`" class="spare">
+          <tr v-for="n in spareCores(selected)" :key="`spare-${n}`" class="spare">
             <td class="mono">{{ selected.cores.length + n }}</td>
             <td>—</td>
             <td>{{ t("cable.spare") }}</td>

@@ -2729,6 +2729,13 @@
     "edit": "Bearbeiten...",
     "cable": "Kabel",
     "core": "Ader",
+    "coreSelect": {
+      "option": "Ader {core}",
+      "usedBy": "Belegt durch {end}",
+      "used": "Belegt",
+      "free": "Frei",
+      "hint": "Belegte Adern sind nicht wählbar. Rechts steht ihr Ziel."
+    },
     "kinds": {
       "none": "Keine",
       "ferrule": "Aderendhülse",

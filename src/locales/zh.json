@@ -2729,6 +2729,13 @@
     "edit": "编辑...",
     "cable": "电缆",
     "core": "芯线",
+    "coreSelect": {
+      "option": "芯线 {core}",
+      "usedBy": "{end} 使用中",
+      "used": "使用中",
+      "free": "空闲",
+      "hint": "使用中的芯线无法选择。右侧显示其连接目标。"
+    },
     "kinds": {
       "none": "无",
       "ferrule": "管形端子",

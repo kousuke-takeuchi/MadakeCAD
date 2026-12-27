@@ -2729,6 +2729,13 @@
     "edit": "編集...",
     "cable": "ケーブル",
     "core": "芯",
+    "coreSelect": {
+      "option": "芯 {core}",
+      "usedBy": "{end} で使用中",
+      "used": "使用中",
+      "free": "空き",
+      "hint": "使用中の芯は選べません。接続先を右に表示します。"
+    },
     "kinds": {
       "none": "なし",
       "ferrule": "棒端子",

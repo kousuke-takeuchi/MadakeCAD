@@ -2729,6 +2729,13 @@
     "edit": "Edit...",
     "cable": "Cable",
     "core": "Core",
+    "coreSelect": {
+      "option": "Core {core}",
+      "usedBy": "In use by {end}",
+      "used": "In use",
+      "free": "Free",
+      "hint": "Cores in use cannot be chosen. Their destination is shown on the right."
+    },
     "kinds": {
       "none": "None",
       "ferrule": "Ferrule",

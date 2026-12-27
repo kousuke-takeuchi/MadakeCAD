@@ -2729,6 +2729,13 @@
     "edit": "Editar...",
     "cable": "Manguera",
     "core": "Conductor",
+    "coreSelect": {
+      "option": "Conductor {core}",
+      "usedBy": "En uso por {end}",
+      "used": "En uso",
+      "free": "Libre",
+      "hint": "Los conductores en uso no se pueden elegir. Su destino aparece a la derecha."
+    },
     "kinds": {
       "none": "Ninguna",
       "ferrule": "Puntera",

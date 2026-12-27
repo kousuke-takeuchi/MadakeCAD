@@ -2729,6 +2729,13 @@
     "edit": "Modifier...",
     "cable": "Câble",
     "core": "Conducteur",
+    "coreSelect": {
+      "option": "Conducteur {core}",
+      "usedBy": "Utilisé par {end}",
+      "used": "Utilisé",
+      "free": "Libre",
+      "hint": "Les conducteurs utilisés ne peuvent pas être choisis. Leur destination figure à droite."
+    },
     "kinds": {
       "none": "Aucune",
       "ferrule": "Embout",

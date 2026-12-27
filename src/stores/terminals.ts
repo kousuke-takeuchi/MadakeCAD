@@ -287,7 +287,7 @@ export const useTerminalsStore = defineStore("terminals", {
     deviceContent(state): { id: string; content: StripContent } | null {
       const id = state.chart?.device;
       const content = id ? useDocumentStore().project?.devices?.[id]?.content : undefined;
-      return id && content ? { id, content } : null;
+      return id && content?.type === "terminal_strip" ? { id, content } : null;
     },
     /** 表示中の端子台の概要。 */
     block(state): TerminalBlockInfo | null {
