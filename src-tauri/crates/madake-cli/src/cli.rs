@@ -223,6 +223,18 @@ pub enum Commands {
         #[arg(long, conflicts_with_all = ["kind", "volts", "pole"])]
         clear: bool,
     },
+    /// 線番の書式を表示・変更する (set_wire_numberingコマンド。指定が無ければ表示だけ。undo可。付いている線番は変えない)
+    WireNumbering {
+        /// 書式の型: sequential=連番 / sheet-line=シートと行 / by-potential=電位ごと / per-connection=接続ごと
+        #[arg(long, value_parser = ["sequential", "sheet-line", "by-potential", "per-connection"])]
+        preset: Option<String>,
+        /// 番号を付ける単位: net=ネットごと / connection=接続ごと
+        #[arg(long, value_parser = ["net", "connection"])]
+        scope: Option<String>,
+        /// 端子台の端子: keep=番号を変えない / change=両側を別の番号にする
+        #[arg(long, value_parser = ["keep", "change"])]
+        through_terminal: Option<String>,
+    },
     /// 線番の一覧 (番号・状態・付いている配線の数)
     WireNumbers {
         /// 同じ文字の線番が2つ以上あるものだけ
@@ -277,6 +289,19 @@ impl WireNumberStateArg {
     }
 }
 
+/// `madake wire-numbering --preset` が入れ替える項目。
+fn numbering_preset(preset: &str) -> [(&'static str, Value); 3] {
+    use serde_json::json;
+    let counter = json!({ "type": "counter", "digits": 1 });
+    let (scope, format, reset) = match preset {
+        "sheet-line" => ("net", json!([{ "type": "sheet", "digits": 2 }, { "type": "zone_row" }, counter]), "sheet"),
+        "by-potential" => ("net", json!([{ "type": "potential_name" }, { "type": "text", "text": "-" }, counter]), "potential"),
+        "per-connection" => ("connection", json!([counter]), "project"),
+        _ => ("net", json!([counter]), "project"),
+    };
+    [("scope", json!(scope)), ("format", format), ("reset", json!(reset))]
+}
+
 /// プロジェクト (`/project` の応答の `project`) の線番の表を、配線の数を添えて番号の順に並べる。
 fn wire_number_list(project: &Value, duplicates: bool) -> Value {
     let mut wires: std::collections::HashMap<&str, usize> = Default::default();
@@ -295,6 +320,9 @@ fn wire_number_list(project: &Value, duplicates: bool) -> Value {
         .map(|e| {
             let mut row = (*e).clone();
             row["wires"] = serde_json::json!(e["id"].as_str().and_then(|id| wires.get(id)).copied().unwrap_or(0));
+            // 接続ごとの番号は、配線でなく接続のデータが持つ
+            let connections = project["connection_data"].as_array().into_iter().flatten().filter(|d| d["data"]["number"] == e["id"]).count();
+            row["connections"] = serde_json::json!(connections);
             row
         })
         .collect();
@@ -684,6 +712,35 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             let patches = api.exec(serde_json::json!([
                 { "type": "set_potential", "sheet_id": sheet, "id": id, "potential": potential }
             ]))?;
+            if cli.json {
+                return Ok(pretty(&patches));
+            }
+            Ok(format::exec_result(1, &patches))
+        }
+        Commands::WireNumbering { preset, scope, through_terminal } => {
+            // 省いた項目は、アプリの側の既定値になる
+            let mut rule = match api.project()?["project"]["wire_numbering"].clone() {
+                Value::Null => serde_json::json!({}),
+                rule => rule,
+            };
+            if let Some(preset) = preset {
+                for (key, value) in numbering_preset(preset) {
+                    rule[key] = value;
+                }
+            }
+            if let Some(scope) = scope {
+                rule["scope"] = serde_json::json!(scope);
+            }
+            if let Some(through) = through_terminal {
+                rule["through_terminal"] = serde_json::json!(through);
+            }
+            if preset.is_none() && scope.is_none() && through_terminal.is_none() {
+                return Ok(match rule.as_object() {
+                    Some(o) if !o.is_empty() => pretty(&rule),
+                    _ => "線番の書式は既定 (連番) です。".into(),
+                });
+            }
+            let patches = api.exec(serde_json::json!([{ "type": "set_wire_numbering", "rule": rule }]))?;
             if cli.json {
                 return Ok(pretty(&patches));
             }
@@ -2073,6 +2130,35 @@ mod tests {
         let calls = api.calls();
         assert!(calls[0].contains(r#""potential":{"kind":"dc","nominal_v":-15.0,"pole":"minus"}"#), "{calls:?}");
         assert!(calls[1].contains(r#""potential":null"#), "{calls:?}");
+    }
+
+    /// madake wire-numbering with a preset sends the saved rule with that preset, and without options it only shows the rule.
+    /// madake wire-numberingは、型を指定すると保存済みの書式に型を反映して送り、指定が無ければ表示だけにする。
+    #[test]
+    fn wire_numbering_sends_the_rule() {
+        let project = json!({ "revision": 1, "project": { "sheets": [], "wire_numbering": { "start": 101 } } });
+        let api = FakeApi { project: project.clone(), result: json!([]), ..Default::default() };
+        let shown = run(&parse(&["madake", "wire-numbering"]), &api).unwrap();
+        assert!(shown.contains("101") && !api.calls().iter().any(|c| c.starts_with("exec(")), "{shown}");
+        run(&parse(&["madake", "wire-numbering", "--preset", "per-connection", "--through-terminal", "change"]), &api).unwrap();
+        let call = api.calls().into_iter().find(|c| c.starts_with("exec(")).unwrap();
+        let sent: Value = serde_json::from_str(call.trim_start_matches("exec(").trim_end_matches(')')).unwrap();
+        assert_eq!(
+            sent,
+            json!([{ "type": "set_wire_numbering", "rule": { "start": 101, "scope": "connection",
+                "format": [{ "type": "counter", "digits": 1 }], "reset": "project", "through_terminal": "change" } }])
+        );
+    }
+
+    /// madake wire-numbers counts the connections that hold a number of their own.
+    /// madake wire-numbersは、接続が持つ番号の接続の件数も表示する。
+    #[test]
+    fn wire_numbers_count_connections() {
+        let mut project = numbered_project();
+        project["project"]["connection_data"] = json!([{ "key": {}, "data": { "number": "c" } }]);
+        let api = FakeApi { project, ..Default::default() };
+        let out = run(&parse(&["madake", "wire-numbers"]), &api).unwrap();
+        assert_eq!(out.matches("接続 1 件").count(), 1, "{out}");
     }
 
     /// madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts.

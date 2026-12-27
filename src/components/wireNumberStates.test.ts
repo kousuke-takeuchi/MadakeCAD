@@ -62,10 +62,36 @@ describe("numbersToChange", () => {
   it("does not count numbers already in the target state", () => {
     expect(numbersToChange(project, change({ from: { auto: false, manual: true, issued: true }, to: "issued" }))).toEqual(["n1", "n4"]);
   });
+
+  // ja: 接続ごとの線番は、プロジェクト、シート、選んだ配線のどの対象でも含める
+  it("includes the numbers of connections for the project, a sheet and chosen wires", () => {
+    const key = (entity: string) => ({ a: { entity, pin: "1" }, b: { entity: "other", pin: "1" } });
+    const numbered = {
+      ...project,
+      wire_numbers: { ...project.wire_numbers, n6: entry("n6", "6", "manual"), n7: entry("n7", "7", "manual") },
+      connection_data: [
+        { key: key("e"), data: { number: "n6" } },
+        { key: key("f"), data: { number: "n7" } },
+        { key: key("f"), data: { length_m: 1 } },
+      ],
+    } as unknown as Project;
+    const groups = [{ number: "6", number_id: "n6", wire_ids: ["e"], borrowing_wire_ids: [], segment: [] }];
+    expect(numbersToChange(numbered, change())).toEqual(["n1", "n4", "n6", "n7"]);
+    expect(numbersToChange(numbered, change({ sheetId: "s2" }))).toEqual(["n4", "n7"]);
+    expect(numbersToChange(numbered, change({ sheetId: "s1", wireIds: ["e"] }), groups)).toEqual(["n6"]);
+  });
 });
 
 describe("wireMenuItems", () => {
   const items = (wires: Wire[]) => Object.fromEntries(wireMenuItems(project, wires).map((i) => [i.kind, i]));
+
+  // ja: 接続ごとの線番を持つ配線でも、「線番を確定する」を使える
+  it("lets the number of a connection be fixed from its wire", () => {
+    const groups = [{ number: "4", number_id: "n4", wire_ids: ["e"], borrowing_wire_ids: [], segment: [] }];
+    const fix = (list: typeof groups) => wireMenuItems(project, [wire("e")], list).find((i) => i.kind === "fix");
+    expect(fix(groups)).toMatchObject({ disabled: false, ids: ["n4"] });
+    expect(fix([])).toMatchObject({ disabled: true });
+  });
 
   // ja: 「接続順の編集」は配線を1本だけ選んでいるときに使える
   it("offers to edit the connections for one selected wire only", () => {

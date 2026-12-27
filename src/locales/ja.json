@@ -211,7 +211,8 @@
         "sheet": "シート番号",
         "zone_row": "行",
         "zone_col": "列",
-        "text": "固定の文字"
+        "text": "固定の文字",
+        "potential_name": "電位名"
       },
       "sheetElement": "シート番号 ({digits} 桁)",
       "digits": {
@@ -226,6 +227,7 @@
       "reset": "番号を最初に戻す:",
       "resetProject": "戻さない (プロジェクト全体)",
       "bySheet": "シートごと",
+      "byPotential": "電位ごと",
       "exclude": "除外する番号:",
       "excludeExample": "例: 13, 90-99",
       "duplicateGroup": "重複と表示",

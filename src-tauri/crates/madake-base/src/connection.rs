@@ -144,6 +144,10 @@ pub struct WireData {
     pub wires: Vec<(SheetId, EntityId)>,
     /// 道が描いた配線1本まるごとなら、その配線 (シートid, 配線id)。
     pub whole_wire: Option<(SheetId, EntityId)>,
+    /// この接続だけの区間にある配線 (接続ごとの線番を指定するときの対象)。
+    pub own_wires: Vec<(SheetId, EntityId)>,
+    /// この接続だけの区間の線分 (シートid, 配線id, 両端)。接続ごとの線番を描く位置。
+    pub pieces: Vec<(SheetId, EntityId, Point, Point)>,
     /// `wires`のうち、線色・線径・品番を取った配線。
     pub spec_wires: Vec<(SheetId, EntityId)>,
     /// 道がある一番前のシート (表を作ったシートの並びの番号)。
@@ -1474,6 +1478,8 @@ impl Builder<'_> {
             push_unique(&mut out.cores, format!("{}/{}", cable.reference, cable.cores[k].core));
         }
         let own_wires = wires_of(own).0;
+        out.own_wires = own_wires.iter().map(|&w| (self.sheets[self.wires[w].sheet].id, self.wires[w].wire.id)).collect();
+        out.pieces = self.pieces(own);
         let numbers = |wires: &[usize]| {
             let mut list = Vec::new();
             for no in wires.iter().filter_map(|&w| self.wires[w].wire.net.as_deref().and_then(text)) {
@@ -1514,6 +1520,45 @@ impl Builder<'_> {
             [c] => self.cores[*c].1.length_m,
             _ => whole.and_then(|w| w.wire.length_m),
         };
+        out
+    }
+
+    /// 区間 `edges` のうち配線の部分の線分。
+    fn pieces(&self, edges: &[usize]) -> Vec<(SheetId, EntityId, Point, Point)> {
+        let mut out = Vec::new();
+        for &e in edges {
+            let edge = &self.edges[e];
+            let Cond::Wire(w, _) = edge.cond else { continue };
+            let w = &self.wires[w];
+            let points = &w.wire.points;
+            // 配線に沿った位置。節がほかのシートにあるときは配線の端まで
+            let at = |n: usize, other: f64| {
+                let node = &self.nodes[n];
+                let mut run = 0.0;
+                for s in points.windows(2) {
+                    if node.sheet == w.sheet && segment_distance(&node.pos, &s[0], &s[1]) < CONNECT_EPS {
+                        return run + s[0].distance_to(&node.pos);
+                    }
+                    run += s[0].distance_to(&s[1]);
+                }
+                other
+            };
+            let (a, b) = (at(edge.a, 0.0), at(edge.b, w.length));
+            let (from, to) = (a.min(b), a.max(b));
+            let mut run = 0.0;
+            for s in points.windows(2) {
+                let len = s[0].distance_to(&s[1]);
+                let (lo, hi) = (from.max(run), to.min(run + len));
+                if hi - lo > CONNECT_EPS && len > 0.0 {
+                    let point = |d: f64| {
+                        let t = (d - run) / len;
+                        Point::new(s[0].x + (s[1].x - s[0].x) * t, s[0].y + (s[1].y - s[0].y) * t)
+                    };
+                    out.push((self.sheets[w.sheet].id, w.wire.id, point(lo), point(hi)));
+                }
+                run += len;
+            }
+        }
         out
     }
 
@@ -1827,6 +1872,33 @@ pub(crate) fn table_of<'a>(
     stored: Stored<'a>,
     defs_for: impl Fn(&Sheet) -> Vec<SymbolDef>,
 ) -> ConnectionTable {
+    built(devices, sheets, stored, defs_for).finish()
+}
+
+/// 配線ごとの、端子台の端子と渡りを越えないまとまりの番号 (端子で番号を変える書式の採番の単位)。
+pub(crate) fn wire_sides(sheets: &[&Sheet]) -> HashMap<(SheetId, EntityId), usize> {
+    let devices = Devices::default();
+    let b = built(&devices, sheets, Default::default(), sheet_symbol_defs);
+    let mut dsu = Dsu::new(b.nodes.len());
+    for e in b.edges.iter().filter(|e| !e.electrical_only) {
+        dsu.union(e.a, e.b);
+    }
+    let mut out = HashMap::new();
+    for e in &b.edges {
+        if let Cond::Wire(w, _) = e.cond {
+            let wire = &b.wires[w];
+            out.entry((b.sheets[wire.sheet].id, wire.wire.id)).or_insert_with(|| dsu.find(e.a));
+        }
+    }
+    out
+}
+
+fn built<'a>(
+    devices: &'a Devices,
+    sheets: &'a [&'a Sheet],
+    stored: Stored<'a>,
+    defs_for: impl Fn(&Sheet) -> Vec<SymbolDef>,
+) -> Builder<'a> {
     let mut b = Builder {
         stored,
         devices,
@@ -1852,7 +1924,7 @@ pub(crate) fn table_of<'a>(
     b.link_remote();
     b.tie_jumpers();
     b.dotted_names();
-    b.finish()
+    b
 }
 
 /// プロジェクト全体 (配置比較用の複製シートを除く) の接続の表。線番は帳票に出す形
@@ -1868,6 +1940,7 @@ pub(crate) fn shown_with_table(project: &Project) -> (Cow<'_, Project>, Connecti
     let mut table = crate::derived::connection_table(project, || table_of(&shown.devices, &sheets, stored_of(project), sheet_symbol_defs));
     drop(sheets);
     crate::connection_data::apply_lengths(project, &mut table);
+    crate::connection_number::apply_numbers(project, &mut table);
     (shown, table)
 }
 
@@ -1882,6 +1955,7 @@ pub(crate) fn previewed_table(project: &Project, forced: Option<usize>) -> Conne
     let stored = Stored { forced, ..stored_of(project) };
     let mut table = table_of(&shown.devices, &sheets, stored, sheet_symbol_defs);
     crate::connection_data::apply_lengths(project, &mut table);
+    crate::connection_number::apply_numbers(project, &mut table);
     table
 }
 

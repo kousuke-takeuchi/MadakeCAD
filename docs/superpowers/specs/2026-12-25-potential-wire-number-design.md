@@ -256,6 +256,11 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
      canvas, SVG, PDF and DXF; KiCad keeps one label per net. Releasing an issued number makes it Manual. A supply or
      ground name is the list in `supply_net.rs` plus names given by net mark symbols.
 5. **Potentials.** `PotentialDef` on labels, `potential.conflict`, `PotentialName` token.
+   - *As built (2026-12-27, numbering stage 5):* the potential name is the name of the net label or net mark that
+     carries the `potential` attribute (several: first in natural order); a net behind a contact, fuse or breaker keeps
+     it. `Token::PotentialName`, `Reset::Potential`, `NetPotential.potential_name` and `Net.potential` exist. On a net
+     without a name the element and the fixed text next to it are left out (provisional: the design of the potential
+     screen decides). There is still no entry screen. Format 44.
    - *As built (2026-12-27, electrical stage 4):* `PotentialDef` (kind, nominal voltage, pole or phase) and
      `potential.conflict` exist. It is stored as the label attribute `potential`, not as a typed `NetLabel.potential`
      field. This does not block the later stages: the JSON has the fields of `PotentialDef`, and readers use
@@ -265,6 +270,22 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
      names, so `L1`, `N`, `E` and `P10` still count as supplies there; potentials ignore names.
 6. **Per connection and terminal behaviour.** Scope `Connection` and `through_terminal: Change`. Needs stage 2
    of the connection spec.
+   - *As built (2026-12-27):* `scope` and `through_terminal` (format 45). `through_terminal` acts with scope Net only,
+     because connections already end at terminals. With scope Connection a number lives in `ConnectionData.number`;
+     a connection without one shows the number of its wires, so saving the rule changes nothing. A run writes the
+     data of every connection of the nets it touches; a wire carries a number only when all connections of its net
+     have the same one. Nets without a connection are numbered per net; jumpers and internal connections get none;
+     variant sheets keep per-net numbering. KiCad writes no label for a connection number. No screen controls yet
+     (CLI `madake wire-numbering`, `set_wire_numbering`).
+   - *As built (2026-12-27, review of stage 6):* one function decides the number of a connection for the drawing, the
+     reports, the queries and the checks: the number on the wires that only this connection uses, else its data, else
+     (only while no connection of the net has data) the number of the net. The numbers stay in use after `scope` is set
+     back to `Net`. The next run or typed number of that net first moves them to the wires, where the per-net rules
+     (state, then order of issue) leave one; an issued number is never lost. Deleting a connection does not pass its
+     number to the rest of the net. A typed or issued number of a removed connection stays reserved for it.
+     With `through_terminal: Change` a blank wire borrows a number only from its own side of the terminal. Verifying one
+     sheet follows the rule of the project. Open: a connection without a stretch of its own (for example the link
+     between two sheets that are wired completely) has its number in the reports but not on the drawing.
 
 ## Test plan
 

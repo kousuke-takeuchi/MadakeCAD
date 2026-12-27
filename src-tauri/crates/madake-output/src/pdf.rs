@@ -120,20 +120,23 @@ pub fn project_pdf_pages_with(
 ) -> Vec<String> {
     // 表紙・帳票のページもプロジェクトの書体で描く
     let _font = madake_base::svg::text_font_scope(project.text_font.as_ref());
-    let mut pages = Vec::new();
-    if options.cover {
-        pages.push(crate::report_sheet::cover_sheet_svg(project));
-    }
-    for sheet in project.real_sheets() {
-        if let Some(svg) = madake_base::svg::project_sheet_to_svg(project, sheet.id, &sheet_symbol_defs(sheet))
-        {
-            pages.push(svg);
+    // 全シートと帳票で、接続の表を1回だけ作る
+    madake_base::derived::shared(project, || {
+        let mut pages = Vec::new();
+        if options.cover {
+            pages.push(crate::report_sheet::cover_sheet_svg(project));
         }
-    }
-    for kind in &options.include_reports {
-        pages.extend(kind.pages_with(project, catalog));
-    }
-    pages
+        for sheet in project.real_sheets() {
+            if let Some(svg) = madake_base::svg::project_sheet_to_svg(project, sheet.id, &sheet_symbol_defs(sheet))
+            {
+                pages.push(svg);
+            }
+        }
+        for kind in &options.include_reports {
+            pages.extend(kind.pages_with(project, catalog));
+        }
+        pages
+    })
 }
 
 /// プロジェクト一式を1つのPDF文書として書き出す (表紙+回路図全シート+選択帳票)。

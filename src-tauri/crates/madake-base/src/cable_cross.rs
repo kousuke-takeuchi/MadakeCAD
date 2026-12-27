@@ -170,6 +170,7 @@ fn loose_pin(s: &crate::model::SymbolInstance, a: &Arrival, contact: Option<Stri
         wire_ids: Vec::new(),
         label: None,
         wire_no: None,
+        potential: None,
         other_wire_nos: Vec::new(),
         cable_cores: Vec::new(),
         contact: None,

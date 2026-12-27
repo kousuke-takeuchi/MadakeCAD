@@ -118,7 +118,9 @@ pub(crate) fn simulate_with_defs(
         let sheet = calculated(project, sheet);
         return solve_alone(exe, &sheet, &defs_for(&sheet), opts).map_err(|e| name_sheets(e, |_| Some(sheet.name.as_str())));
     }
-    let sheets: Vec<Sheet> = project.sheets.iter().filter(|s| solved_together(s)).map(|s| calculated(project, s)).collect();
+    let sheets: Vec<Sheet> = crate::derived::shared(project, || {
+        project.sheets.iter().filter(|s| solved_together(s)).map(|s| calculated(project, s)).collect()
+    });
     let own: Vec<Vec<SymbolDef>> = sheets.iter().map(defs_for).collect();
     let (mut merged, defs, owner) = merged_sheet(sheets.iter().zip(&own).map(|(s, d)| (s, d.as_slice())));
     merged.electrical = project.electrical.clone();
@@ -148,7 +150,14 @@ pub(crate) fn simulate_with_defs(
     // 結果に表示する名前 (同じ名前が2つあるネットはシート名付き) でも指定できる
     let short_nets = (!opts.shorts.is_empty()).then(|| {
         let project_nets = nets.iter().filter(|_| view.is_none()).cloned();
-        project_nets.chain(order.iter().flat_map(|&i| extract_netlist(&sheets[i], &own[i]))).collect()
+        let mut list: Vec<Net> = project_nets.chain(order.iter().flat_map(|&i| extract_netlist(&sheets[i], &own[i]))).collect();
+        // 接続ごとの線番は配線に書いていないので、番号を描く配線のネットを足す
+        for name in &opts.shorts {
+            let drawn = order.iter().flat_map(|&i| &sheets[i].connection_numbers).filter(|p| p.text == *name);
+            let found: Vec<Net> = drawn.filter_map(|p| list.iter().find(|n| n.wire_ids.contains(&p.wire_id))).cloned().collect();
+            list.extend(found.into_iter().map(|n| Net { wire_no: Some(name.clone()), ..n }));
+        }
+        list
     });
     let listed = shown.map(|i| {
         let symbols = sheets[i].entities.values().filter_map(|e| match e {

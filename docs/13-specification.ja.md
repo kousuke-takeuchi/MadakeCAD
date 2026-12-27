@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6632仕様項目**。
+全6領域・**6639仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4282,6 +4282,8 @@
 - madake renumberの--modeは、except-manual・new・allをそれぞれの採番方式としてコマンドへ載せる。 <sub>`renumber_accepts_the_new_mode_names`</sub>
 - madake potentialsはネットごとの電位と供給元を並べ、続けて電位の食い違いを出す。 <sub>`potentials_are_listed_with_conflicts`</sub>
 - madake potential-setはset_potentialコマンドを1つ送り、--clearは指定を消す内容を送る。 <sub>`potential_set_sends_the_command`</sub>
+- madake wire-numberingは、型を指定すると保存済みの書式に型を反映して送り、指定が無ければ表示だけにする。 <sub>`wire_numbering_sends_the_rule`</sub>
+- madake wire-numbersは、接続が持つ番号の接続の件数も表示する。 <sub>`wire_numbers_count_connections`</sub>
 - madake wire-numbersは線番を数の順に状態と配線の本数を添えて並べ、--duplicatesは同じ文字が2つ以上あるものだけにする。 <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-stateは指定した線番 (--allですべて) の状態を変え、無い線番は断る。 <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 - madake renumberは、付いていた番号のうち変えたものと、番号を書いたほかのシートを表示する。番号を追加しただけなら、どちらも表示しない。 <sub>`renumber_lists_the_changed_numbers`</sub>
@@ -5368,6 +5370,7 @@
 - 番号のある図面に2枚以上のシートがあれば、番号の無い配線だけのシートも、別のシートの番号を問い合わせる <sub>`needsWireNumberGroups`</sub>
 - 番号の無い配線のまとまりを、バックエンドが別のシートの番号として答えたら、その番号を1回描く <sub>`a number borrowed from another sheet`</sub>
 - 同じ番号の配線が2本あると、1か所ではなく配線ごとに線番を描く <sub>`図面への表示「すべての配線」`</sub>
+- 接続ごとの線番は、指定された線分の中点に描き、配線にその番号を借りさせない <sub>`wireNumberLabels with numbers per connection`</sub>
 - 既定は「プロジェクト全体・未採番のみ」で開く <sub>`wire numbering dialog store`</sub>
 - 「プロジェクト全体」はシート指定を省き、「現在のシート」はそのシートだけを指定する <sub>`wire numbering dialog store`</sub>
 - 「手動を除くすべて」と「すべて」は、それぞれの方式のコマンドになる <sub>`wire numbering dialog store`</sub>
@@ -5693,6 +5696,7 @@
 - 固定の文字が空か、桁数が1から10でなければ保存できない <sub>`ruleOf`</sub>
 - 開始番号と増分は1以上の整数、除外する番号は例の形式だけを受け付ける <sub>`ruleOf`</sub>
 - 番号も重複の禁止もシートごとで、シート番号が無い書式は、シートが違うと同じ線番になる <sub>`repeatsAcrossSheets`</sub>
+- ダイアログで変えられない設定 (番号の単位、端子台の扱い、電位ごと、電位名) は、保存しても残る <sub>`ruleOf with settings that have no control on the screen`</sub>
 
 ### panelReveal
 
@@ -6003,6 +6007,8 @@
 - 「数字だけの線番に限る」を外すと、文字を含む線番も対象にする <sub>`numbersToChange`</sub>
 - 対象を現在のシートや選んだ配線にすると、その配線の線番だけになる <sub>`numbersToChange`</sub>
 - 変更後と同じ状態の線番は数えない <sub>`numbersToChange`</sub>
+- 接続ごとの線番は、プロジェクト、シート、選んだ配線のどの対象でも含める <sub>`numbersToChange`</sub>
+- 接続ごとの線番を持つ配線でも、「線番を確定する」を使える <sub>`wireMenuItems`</sub>
 - 「接続順の編集」は配線を1本だけ選んでいるときに使える <sub>`wireMenuItems`</sub>
 - 確定していない線番には「線番を確定」が使え、「線番の確定を解除」は使えない <sub>`wireMenuItems`</sub>
 - 確定した線番を含む複数選択では解除が使え、番号の打ち替えは使えない <sub>`wireMenuItems`</sub>
@@ -7127,6 +7133,7 @@
 - 最後の番号を消したあとに届いた答えは使わない <sub>`線番のまとまりの問い合わせ`</sub>
 - 番号の無い配線だけのシートでも、ほかのシートがある番号付きの図面では問い合わせる <sub>`線番のまとまりの問い合わせ`</sub>
 - 線番がある図面では、ラベルのある1枚のシートでも番号の無い配線のまとまりを問い合わせる (電源の名前を描くため) <sub>`電源・接地の名前の問い合わせ`</sub>
+- 接続ごとの線番があれば、書式の単位をネットに戻したあとも問い合わせる <sub>`電源・接地の名前の問い合わせ`</sub>
 
 ### blockPlacement
 

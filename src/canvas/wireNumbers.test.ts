@@ -1,7 +1,7 @@
 // 線番テキストの配置計算 (IEC 62491)。Rust側 svg.rs の render_wire_numbers と同一ルールであること。
 import { describe, expect, it } from "vitest";
 
-import type { Entity, Sheet } from "../ipc";
+import type { Entity, Sheet, WireNumberGroup } from "../ipc";
 import {
   WIRE_NO_FONT,
   WIRE_NO_GAP,
@@ -168,5 +168,20 @@ describe("図面への表示「すべての配線」", () => {
     const sheet = { entities: Object.fromEntries(wires.map((w) => [w.id, w])) } as unknown as Parameters<typeof wireNumberLabels>[0];
     expect(wireNumberLabels(sheet)).toHaveLength(1);
     expect(wireNumberLabels(sheet, [], true)).toHaveLength(2);
+  });
+});
+
+describe("wireNumberLabels with numbers per connection", () => {
+  // ja: 接続ごとの線番は、指定された線分の中点に描き、配線にその番号を借りさせない
+  it("draws a connection number at its own segment", () => {
+    const trunk = wire([[0, 10], [100, 10]], null);
+    const groups = [
+      { number: "1", wire_ids: [trunk.id], borrowing_wire_ids: [], segment: [{ x: 0, y: 10 }, { x: 40, y: 10 }] },
+      { number: "2", wire_ids: [trunk.id], borrowing_wire_ids: [], segment: [{ x: 40, y: 10 }, { x: 100, y: 10 }] },
+    ] satisfies WireNumberGroup[];
+    expect(wireNumberLabels(sheet([trunk]), groups).map((l) => [l.number, l.at.x])).toEqual([
+      ["1", 20],
+      ["2", 70],
+    ]);
   });
 });

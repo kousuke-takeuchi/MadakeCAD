@@ -170,7 +170,7 @@ madake sim --operate PB1 --short P24
 | `--operate <REF,...>` | 操作した状態にする機器です。a接点は閉、b接点は開、c接点はa接点側です。既定はなしです。 |
 | `--open <REF,...>` | 開路にするスイッチと接点です。既定はなしです。 |
 | `--set <REF.ATTR=VALUE>` | 属性の置き換えです。繰り返し指定できます。既定はなしです。 |
-| `--short <NET,...>` | 接地へ短絡させるネットです。繰り返し指定できます。既定はなしです。 |
+| `--short <NET,...>` | 接地へ短絡させるネットの名前か線番です。繰り返し指定できます。既定はなしです。 |
 | `--case <NAME\|ID>` | 計算ケースです。既定はなしです。 |
 | 出力 | DC動作点、ネット電圧、部品電流、注意、定格超過、操作した機器、計算の前提 |
 | 終了コード | 0、1、2 |
@@ -314,9 +314,21 @@ madake renumber --mode append --start 1
 | 出力 | 線番を書いた配線の本数。変更がない場合はその旨 |
 | 終了コード | 0、1、2 |
 
+## wire-numbering
+
+線番の書式を表示、変更します。指定がない場合は表示だけです。元に戻すことができます。
+
+```bash
+madake wire-numbering
+madake wire-numbering --preset per-connection
+madake wire-numbering --scope net --through-terminal change
+```
+
+指定できる値は{doc}`/how-to/automation/cli-renumber`を参照してください。
+
 ## wire-numbers
 
-線番の一覧（線番、状態、配線の本数）を表示します。
+線番の一覧（線番、状態、配線の本数）を表示します。接続ごとの番号は、接続の件数も表示します。
 
 ```bash
 madake wire-numbers

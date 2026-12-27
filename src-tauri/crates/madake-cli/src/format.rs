@@ -641,7 +641,11 @@ pub fn wire_numbers(list: &Value) -> String {
                 Some("issued") => "確定",
                 _ => "手動",
             };
-            format!("{:<12} {state}  配線 {} 本", text(r, "text"), r["wires"].as_u64().unwrap_or(0))
+            let connections = match r["connections"].as_u64().unwrap_or(0) {
+                0 => String::new(),
+                n => format!("  接続 {n} 件"),
+            };
+            format!("{:<12} {state}  配線 {} 本{connections}", text(r, "text"), r["wires"].as_u64().unwrap_or(0))
         })
         .collect();
     format!("線番: {}件\n\n{}", rows.len(), lines.join("\n"))

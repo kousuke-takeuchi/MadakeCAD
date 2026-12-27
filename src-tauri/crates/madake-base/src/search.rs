@@ -139,6 +139,14 @@ pub fn search_project(project: &Project, query: &str, kinds: &[SearchKind]) -> V
         false => std::borrow::Cow::Borrowed(project),
     };
 
+    // 配線が指していない接続ごとの番号
+    let mut placed: BTreeMap<EntityId, Vec<crate::connection_number::Placement>> = BTreeMap::new();
+    if numbered {
+        for p in crate::connection_number::placements(project) {
+            placed.entry(p.wire_id).or_default().push(p);
+        }
+    }
+
     let mut hits: Vec<SearchHit> = Vec::new();
     for (i, sheet) in shown.sheets.iter().enumerate() {
         for entity in sheet.entities.values() {
@@ -180,6 +188,11 @@ pub fn search_project(project: &Project, query: &str, kinds: &[SearchKind]) -> V
                     }
                 }
                 Entity::Wire(w) => {
+                    for p in placed.get(&w.id).into_iter().flatten().filter(|p| p.sheet_id == sheet.id) {
+                        if matches(&p.text, &needle) {
+                            push(SearchKind::WireNo, &p.text, "", w.id, crate::svg::midpoint(&p.a, &p.b));
+                        }
+                    }
                     if let Some(no) = w.net.as_deref() {
                         if want(SearchKind::WireNo) && matches(no, &needle) {
                             push(SearchKind::WireNo, no, "", w.id, wire_anchor(w));

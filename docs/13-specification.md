@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6632 specification clauses** across 6 areas.
+**6639 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4282,6 +4282,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake renumber --mode except-manual, new and all send the matching numbering mode. <sub>`renumber_accepts_the_new_mode_names`</sub>
 - madake potentials lists each net with its potential and supply, followed by the potential conflicts. <sub>`potentials_are_listed_with_conflicts`</sub>
 - madake potential-set sends one set_potential command, and --clear sends a null potential. <sub>`potential_set_sends_the_command`</sub>
+- madake wire-numbering with a preset sends the saved rule with that preset, and without options it only shows the rule. <sub>`wire_numbering_sends_the_rule`</sub>
+- madake wire-numbers counts the connections that hold a number of their own. <sub>`wire_numbers_count_connections`</sub>
 - madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts. <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist. <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 - madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers. <sub>`renumber_lists_the_changed_numbers`</sub>
@@ -5368,6 +5370,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks for a sheet of blank wires when the number may come from another sheet <sub>`needsWireNumberGroups`</sub>
 - draws the number the backend gives to wires without their own <sub>`a number borrowed from another sheet`</sub>
 - draws the number beside each wire instead of once <sub>`図面への表示「すべての配線」`</sub>
+- draws a connection number at its own segment <sub>`wireNumberLabels with numbers per connection`</sub>
 - opens on the whole project, numbering only unnumbered wires <sub>`wire numbering dialog store`</sub>
 - omits the sheet id for the whole project and sends it for the current sheet <sub>`wire numbering dialog store`</sub>
 - sends the chosen mode <sub>`wire numbering dialog store`</sub>
@@ -5693,6 +5696,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - rejects an empty text and a digit count outside 1 to 10 <sub>`ruleOf`</sub>
 - reports each invalid field <sub>`ruleOf`</sub>
 - warns when numbers restart and repeat per sheet without a sheet element <sub>`repeatsAcrossSheets`</sub>
+- keeps scope, terminal handling, per-potential reset and the potential name element <sub>`ruleOf with settings that have no control on the screen`</sub>
 
 ### panelReveal
 
@@ -6003,6 +6007,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - includes numbers with letters when the digit filter is off <sub>`numbersToChange`</sub>
 - narrows to the sheet or to the chosen wires <sub>`numbersToChange`</sub>
 - does not count numbers already in the target state <sub>`numbersToChange`</sub>
+- includes the numbers of connections for the project, a sheet and chosen wires <sub>`numbersToChange`</sub>
+- lets the number of a connection be fixed from its wire <sub>`wireMenuItems`</sub>
 - offers to edit the connections for one selected wire only <sub>`wireMenuItems`</sub>
 - offers to issue a number that is not issued, not to release it <sub>`wireMenuItems`</sub>
 - offers release for issued numbers and no single edit for several wires <sub>`wireMenuItems`</sub>
@@ -7127,6 +7133,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - ignores an answer that arrives after the last number was removed <sub>`線番のまとまりの問い合わせ`</sub>
 - asks for a blank sheet when another sheet of a numbered drawing may lend a number <sub>`線番のまとまりの問い合わせ`</sub>
 - asks for a single labelled sheet of a numbered drawing so that supply names can be drawn <sub>`電源・接地の名前の問い合わせ`</sub>
+- asks for the numbers of connections, also after the rule is set back to one number per net <sub>`電源・接地の名前の問い合わせ`</sub>
 
 ### blockPlacement
 

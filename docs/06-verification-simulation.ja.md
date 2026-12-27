@@ -36,7 +36,7 @@
 - **計算ケース**: 名前付きの条件の組をプロジェクトに保存する(`Project.sim_cases`): 値の置き換え、操作と開路、短絡、断線。電線を右クリックで「ここで短絡」「ここで断線」、部品は「ピン N で短絡」。「通常」のまま条件を足すと「ケース N」を作る。CLI `madake sim --case 名前`、Link API・MCP は `case_id`
 - **図面の上に結果を出す**: 電線と部品を負荷率(電流 ÷ 限度)で塗る。80〜100%は橙、100%超は赤。状態の帯が「計算済み」「計算できませんでした」「未実行」(編集後)を示し、計算の前提はリンクで開く。注意(図面にない参照記号、開いている接点、計算から外したポートのピン)はパネルに並ぶ
 - **定格超過**(`sim.*`): ヒューズ(`fuse_rating`)、ピン(`pin_rating`)、電源、変換器、負荷の端子電圧、電線とケーブルの芯の許容電流(`wire_ampacity`)。`wire_unchecked` と `not_judged`(定格のないヒューズ)は未評価、`unreadable_value` はエラーとして示す
-- CLI `madake sim`(`--operate`、`--open`、`--set 参照記号.属性=値`、`--short ネット`、`--case`)、MCP `simulate_op`。ngspiceは`MADAKE_NGSPICE`→PATH→OS既定パスの順で探索
+- CLI `madake sim`(`--operate`、`--open`、`--set 参照記号.属性=値`、`--short ネット` (ネット名か線番。接続ごとの線番も可)、`--case`)、MCP `simulate_op`。ngspiceは`MADAKE_NGSPICE`→PATH→OS既定パスの順で探索
 
 ### 制限
 - 回路計算は直流の動作点だけで、交流は式の計算。不平衡の三相、中性線の電流、過渡現象、突入電流、始動電流、短絡電流は計算しない。ヒューズと遮断器は定格電流との比較だけ

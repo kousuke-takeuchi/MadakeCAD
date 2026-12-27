@@ -192,6 +192,7 @@ classDiagram
 | 42 | ネットの接続順 `Project.net_sequences` (端子の並び。端子の指し方は接続の鍵と同じ)。Command `set_net_sequence` / `remove_net_sequence` | 追加だけ。指定がなければ書かない。使えなくなった指定は残し、検証の`conn.sequence_stale`が挙げる |
 | 43 | ケーブルをデバイス(`kind: cable`)として持つ。図の`Cable.device`、`Device.content`(`core_count`・`sq`・`length_m`・`shield`・芯の表`cores[{key,color,sq}]`・`defined`)、芯の`sq`、`shield.drain_core`。型番はデバイスの部品。部品DBはスキーマv11の`cable_cores` | 参照記号が同じで内容が同じ、芯の重ならない図は1台にまとめ、知らせる。変換の前に元のファイルの控えを残す |
 | 44 | 新しい部品の接頭文字 `Project.prefix_set`。`Project.tag_style`が`aspects`のとき、シンボルの`reference`は`=機能+位置-参照記号`。部品の`mech_links[].entity_id`はデバイスのid(配線は配線のid) | シンボルのidを鍵にした対応付けをデバイスのidに直し、同じデバイスの2つ目からは外して知らせる(意味が変わる変換なので、開く前の版の写しを残す) |
+| 45 | 線番の書式の`scope` (net/connection)・`through_terminal`・要素`potential_name`・`reset: potential`、接続のデータの`number` | 追加だけ。内容は変えないので控えは作らない。新しい項目の無いファイルはネットごとの採番で開く |
 
 出どころの優先順は、手で指定した一覧、属性`function_template`(部品の端子の定義)、属性`contact_config`。どれも無ければ機能を作らず、ピン番号のまま印字する。接点構成から作った番号は`generated`で、検証の`device.generated_terminals`(情報)が機器ごとに挙げる。
 

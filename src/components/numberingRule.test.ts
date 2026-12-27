@@ -88,3 +88,18 @@ describe("repeatsAcrossSheets", () => {
     expect(repeatsAcrossSheets(draftOf({ ...sheetAndLine, unique_in: "sheet" }))).toBe(false);
   });
 });
+
+describe("ruleOf with settings that have no control on the screen", () => {
+  // ja: ダイアログで変えられない設定 (番号の単位、端子台の扱い、電位ごと、電位名) は、保存しても残る
+  it("keeps scope, terminal handling, per-potential reset and the potential name element", () => {
+    const rule: NumberingRule = {
+      ...DEFAULT_RULE,
+      format: [{ type: "potential_name" }, { type: "counter", digits: 1 }],
+      reset: "potential",
+      scope: "connection",
+      through_terminal: "change",
+    };
+    expect(ruleOf(draftOf(rule))).toEqual({ rule, errors: {} });
+    expect(withPreset(draftOf(rule), "sequential")).toMatchObject({ scope: "connection", through_terminal: "change" });
+  });
+});

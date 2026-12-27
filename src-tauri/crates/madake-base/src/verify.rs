@@ -171,7 +171,10 @@ pub fn verify_sheet_report(sheet: &Sheet, symbols: &[SymbolDef]) -> VerifyReport
 /// [`verify_sheet_report`] の、ほかのシートのケーブルの芯が届くピンを接続済みとする版。
 pub(crate) fn sheet_report_in(project: &crate::model::Project, sheet: &Sheet) -> VerifyReport {
     let cross = if sheet.is_variant() { CrossCores::default() } else { CrossCores::collect(project.real_sheets()) };
-    report_linked(sheet, &crate::symbol::sheet_symbol_defs(sheet), &cross, crate::ngspice::find_ngspice().as_deref())
+    let mut report =
+        report_linked(sheet, &crate::symbol::sheet_symbol_defs(sheet), &cross, crate::ngspice::find_ngspice().as_deref());
+    recheck_wire_numbers(project, sheet, &mut report.diagnostics);
+    report
 }
 
 /// ngspiceの実行ファイルを指定して検証する (None は未検出)。
@@ -605,6 +608,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
             // 計算についての通知は、プロジェクト全体の分だけを出す
             let mut found = report_with(sheet, &crate::symbol::sheet_symbol_defs(sheet), exe).diagnostics;
             crate::cable::recheck_cables(&cables, sheet, &mut found);
+            recheck_wire_numbers(project, sheet, &mut found);
             found.retain(|d| {
                 // すべて閉じた状態で計算した警告は残し、分けて計算した通知は出さない
                 let split_note = d.code == EXCLUSIVE_CONTACTS && d.severity == Severity::Info;
@@ -1043,14 +1047,96 @@ fn wire_number_findings<'a>(
 /// 整えバリアントと盤面を除く全シートの線番の検査。同名のネットラベルでつながったシートは1つのネット。
 /// ネットの数え方は線番を付けるときと同じ ([`crate::number_table::wire_groups`])。
 fn project_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
+    if project.wire_numbering.scope == crate::numbering_rule::NumberingScope::Connection {
+        return connection_wire_numbers(project);
+    }
+    let project = &*crate::connection_number::by_net(project);
     let sheets: Vec<&Sheet> = project.sheets.iter().filter(|s| !s.is_variant() && !s.is_panel()).collect();
-    let mut diags = wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&sheets));
+    let mut diags = wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&sheets, project.wire_numbering.through_terminal));
     // 重複の禁止がシートごとなら、同じ文字の線番はシートの中だけで数える
     if project.wire_numbering.unique_in == crate::numbering_rule::Scope::Sheet {
         diags.retain(|d| d.code != WIRE_NUMBER_DUPLICATE);
         for sheet in &sheets {
-            let own = wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&[*sheet]));
+            let own = wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&[*sheet], project.wire_numbering.through_terminal));
             diags.extend(own.into_iter().filter(|d| d.code == WIRE_NUMBER_DUPLICATE));
+        }
+    }
+    diags
+}
+
+/// シート1枚の検証の線番の指摘を、線番の書式に合わせて作り直す。シートの図面だけからは、端子で番号を変える
+/// 書式と接続ごとの番号がわからない。
+fn recheck_wire_numbers(project: &crate::model::Project, sheet: &Sheet, diags: &mut Vec<Diagnostic>) {
+    use crate::numbering_rule::{NumberingScope, ThroughTerminal};
+    let rule = &project.wire_numbering;
+    let plain = rule.scope == NumberingScope::Net && rule.through_terminal == ThroughTerminal::Keep;
+    if sheet.is_panel() || plain && !crate::connection_number::has_numbers(project) {
+        return;
+    }
+    diags.retain(|d| ![WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_SHARED, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()));
+    if sheet.is_variant() {
+        let groups = crate::number_table::wire_groups(&[sheet], rule.through_terminal);
+        diags.extend(wire_number_findings(|_| Some(sheet), &groups));
+        return;
+    }
+    let here = |d: &Diagnostic| d.entity_ids.iter().any(|id| sheet.entities.contains_key(id));
+    diags.extend(project_wire_numbers(project).into_iter().filter(here).map(|mut d| {
+        d.sheet_id = sheet.id;
+        d.entity_ids.retain(|id| sheet.entities.contains_key(id));
+        d
+    }));
+}
+
+/// 接続ごとの書式の線番の検査。同じ番号を持つ接続は1つのネットの中ならよい (書式を変える前の番号)。
+fn connection_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
+    let holders = crate::connection_number::holders(project);
+    let per_sheet = project.wire_numbering.unique_in == crate::numbering_rule::Scope::Sheet;
+    let mut diags = Vec::new();
+    let mut by_text: BTreeMap<(Option<SheetId>, &str), Vec<&crate::connection_number::Holder>> = BTreeMap::new();
+    for holder in &holders {
+        let written = |w: &(SheetId, EntityId)| match project.sheet(w.0)?.entities.get(&w.1)? {
+            Entity::Wire(wire) => wire.net.as_deref().map(str::trim).filter(|n| !n.is_empty()),
+            _ => None,
+        };
+        let own: BTreeSet<&str> = holder.own_wires.iter().filter_map(written).collect();
+        let numbered: Vec<&(SheetId, EntityId)> = holder.own_wires.iter().filter(|w| written(w).is_some()).collect();
+        if own.len() >= 2 {
+            diags.push(Diagnostic {
+                severity: Severity::Warning,
+                code: WIRE_NUMBER_CONFLICT.into(),
+                message: format!("1つの接続に異なる線番があります: {}", own.into_iter().collect::<Vec<_>>().join(", ")),
+                sheet_id: numbered[0].0,
+                entity_ids: numbered.iter().map(|w| w.1).collect(),
+            });
+        }
+        let Some(entry) = &holder.entry else { continue };
+        if per_sheet {
+            for sheet in &holder.sheets {
+                by_text.entry((Some(*sheet), &entry.text)).or_default().push(holder);
+            }
+        } else {
+            by_text.entry((None, &entry.text)).or_default().push(holder);
+        }
+    }
+    for ((_, text), list) in by_text {
+        let ids: BTreeSet<uuid::Uuid> = list.iter().filter_map(|h| h.entry.as_ref().map(|e| e.id)).collect();
+        let nets: BTreeSet<usize> = list.iter().map(|h| h.net).collect();
+        let wires: Vec<(SheetId, EntityId)> = list.iter().flat_map(|h| h.wires.iter().copied()).collect();
+        let sheet_id = wires.first().map(|w| w.0).or_else(|| list[0].sheets.first().copied());
+        let Some(sheet_id) = sheet_id else { continue };
+        let mut push = |code: &str, message: String| {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: code.into(),
+                message,
+                sheet_id,
+                entity_ids: wires.iter().filter(|w| w.0 == sheet_id).map(|w| w.1).collect(),
+            });
+        };
+        if ids.len() >= 2 {
+            push(WIRE_NUMBER_DUPLICATE, format!("線番 {text} が、別々の{}つの接続に使われています", list.len()));
+        } else if nets.len() >= 2 {
+            push(WIRE_NUMBER_SHARED, format!("線番 {text} を持つ接続が、別々の{}つのネットに分かれています", nets.len()));
         }
     }
     diags

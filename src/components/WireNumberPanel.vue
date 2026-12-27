@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import { ipc, type Command, type Patch, type Wire, type WireNumberInfo } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
+import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import { useWireNumbersStore } from "../stores/wireNumbers";
 import WireNumberConfirm from "./WireNumberConfirm.vue";
 import { commonValue, planNumberApply, planUnify, refreshed, sharedCommand, type NumberConfirm, type NumberPlan, type NumberState } from "./wireNumberPanel";
@@ -16,6 +17,7 @@ const { t } = useI18n();
 const store = useDocumentStore();
 const ui = useUiStore();
 const wireNumbers = useWireNumbersStore();
+const labels = useWireNumberLabelsStore();
 
 const STATES: NumberState[] = ["auto", "manual", "issued"];
 const BADGES = { auto: "off", manual: "info", issued: "ok" } as const;
@@ -71,10 +73,11 @@ watch(
   },
 );
 
-const selectedEntries = computed(() => (store.project ? entriesOf(store.project, props.wires) : []));
+const selectedEntries = computed(() => (store.project ? entriesOf(store.project, props.wires, labels.groups) : []));
 const manyText = computed(() => {
-  const byId = store.project?.wire_numbers ?? {};
-  return commonValue(props.wires.map((w) => (w.number && byId[w.number]?.text) || t("wireNumbers.none")));
+  const project = store.project;
+  if (!project) return null;
+  return commonValue(props.wires.map((w) => entriesOf(project, [w], labels.groups)[0]?.text ?? t("wireNumbers.none")));
 });
 const manyState = ref<NumberState | "">("");
 watch(

@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 /// このバージョンで [`crate::model::Project::wire_numbering`] を加えたファイル形式。
 pub const NUMBERING_RULE_FORMAT: u32 = 39;
 
+/// 接続ごとの採番、端子台の扱い、書式の電位名を加えたファイル形式。コードの中の版番号はここだけに書く。
+pub const NUMBER_POTENTIAL_FORMAT: u32 = 45;
+
 /// 線番の文字を作る要素。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -20,6 +23,8 @@ pub enum Token {
     ZoneCol,
     /// 連番。`digits` まで0で埋める。
     Counter { digits: u8 },
+    /// ネットの電位名 (電位を指定したラベルや印の名前。[`crate::potential`])。
+    PotentialName,
 }
 
 /// プロジェクト全体か、シートごとか。
@@ -29,6 +34,39 @@ pub enum Scope {
     #[default]
     Project,
     Sheet,
+}
+
+/// 1つの番号を付ける単位。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NumberingScope {
+    /// ネット (同じ電位の配線) ごと。
+    #[default]
+    Net,
+    /// 接続 (端子から端子への1本) ごと。
+    Connection,
+}
+
+/// 端子台の端子の両側の番号。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ThroughTerminal {
+    /// 両側で同じ番号。
+    #[default]
+    Keep,
+    /// 端子台の端子で番号を変える。
+    Change,
+}
+
+/// 連番を最初の番号に戻す単位。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Reset {
+    #[default]
+    Project,
+    Sheet,
+    /// 電位名ごと (名前の無いネットは、まとめて1つ)。
+    Potential,
 }
 
 /// 図面への線番の表示。
@@ -50,9 +88,11 @@ pub struct Range {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct NumberingRule {
+    pub scope: NumberingScope,
+    pub through_terminal: ThroughTerminal,
     pub format: Vec<Token>,
     /// 連番を最初の番号に戻す単位。
-    pub reset: Scope,
+    pub reset: Reset,
     pub start: u32,
     pub step: u32,
     pub exclude: Vec<Range>,
@@ -64,8 +104,10 @@ pub struct NumberingRule {
 impl Default for NumberingRule {
     fn default() -> Self {
         Self {
+            scope: NumberingScope::Net,
+            through_terminal: ThroughTerminal::Keep,
             format: vec![Token::Counter { digits: 1 }],
-            reset: Scope::Project,
+            reset: Reset::Project,
             start: 1,
             step: 1,
             exclude: Vec::new(),
@@ -116,11 +158,30 @@ impl NumberingRule {
         counter
     }
 
-    /// 線番の文字。`zone` は "A2" の形。
-    pub(crate) fn text(&self, counter: u64, sheet: usize, zone: &str) -> String {
+    pub(crate) fn uses_potential(&self) -> bool {
+        self.reset == Reset::Potential || self.format.contains(&Token::PotentialName)
+    }
+
+    /// 線番の文字。`zone` は "A2" の形。電位名が無ければ、その要素と隣の固定の文字 (区切り) を省く。
+    pub(crate) fn text(&self, counter: u64, sheet: usize, zone: &str, potential: Option<&str>) -> String {
+        let separator = |i: usize| matches!(self.format.get(i), Some(Token::Text { .. }));
+        let mut skip = std::collections::BTreeSet::new();
+        for (i, token) in self.format.iter().enumerate() {
+            if potential.is_none() && *token == Token::PotentialName {
+                skip.insert(i);
+                if separator(i + 1) {
+                    skip.insert(i + 1);
+                } else if i > 0 && separator(i - 1) {
+                    skip.insert(i - 1);
+                }
+            }
+        }
         self.format
             .iter()
-            .map(|token| match token {
+            .enumerate()
+            .filter(|(i, _)| !skip.contains(i))
+            .map(|(_, token)| match token {
+                Token::PotentialName => potential.unwrap_or_default().to_string(),
                 Token::Text { text } => text.clone(),
                 Token::Sheet { digits } => format!("{sheet:0width$}", width = usize::from(*digits)),
                 Token::ZoneRow => zone.chars().take_while(char::is_ascii_alphabetic).collect(),

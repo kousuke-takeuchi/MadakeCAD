@@ -19,7 +19,7 @@ use crate::netlist::{
     wire_number_conflicts, SheetNetlist, WireNumberConflict,
 };
 use crate::number_table::per_sheet;
-use crate::numbering_rule::{NumberingRule, Scope};
+use crate::numbering_rule::{NumberingRule, Reset, Scope, ThroughTerminal};
 use crate::supply_net::{mark_names, supply_name};
 use crate::symbol::sheet_symbol_defs;
 use crate::wire_number::{WireNumberId, WireNumberState};
@@ -53,19 +53,24 @@ pub fn is_generated_number(s: &str) -> bool {
 type WireKey = (SheetId, EntityId);
 
 /// 番号の発行器。既に使われている名前・線番を避けて、線番の書式の番号を配る。
-struct Numberer<'r> {
+pub(crate) struct Numberer<'r> {
     rule: &'r NumberingRule,
     start: u64,
-    /// 連番の次の値 (戻す単位ごと)。
-    next: HashMap<Option<SheetId>, u64>,
+    /// 連番の次の値 (戻す単位ごと: シートか、電位名)。
+    next: HashMap<(Option<SheetId>, Option<String>), u64>,
     /// どのシートでも使えない番号 (固定として渡した番号)。
     everywhere: BTreeSet<String>,
     /// シートで使っている番号。
     used: HashMap<SheetId, BTreeSet<String>>,
 }
 
-impl Numberer<'_> {
-    fn reserve(&mut self, sheet: SheetId, name: &str) {
+impl<'r> Numberer<'r> {
+    pub(crate) fn new(rule: &'r NumberingRule, start: u32, everywhere: BTreeSet<String>) -> Self {
+        let start = if start == 0 { rule.start } else { start };
+        Self { rule, start: start.into(), next: HashMap::new(), everywhere, used: HashMap::new() }
+    }
+
+    pub(crate) fn reserve(&mut self, sheet: SheetId, name: &str) {
         self.used.entry(sheet).or_default().insert(name.to_string());
     }
 
@@ -79,16 +84,19 @@ impl Numberer<'_> {
     }
 
     /// 次の未使用番号を発行する。`sheets` は番号を書くシート、`at` は代表位置のシート番号とゾーン。
-    fn issue(&mut self, home: SheetId, sheets: &[SheetId], at: (usize, &str)) -> String {
-        let key = (self.rule.reset == Scope::Sheet).then_some(home);
+    pub(crate) fn issue(&mut self, home: SheetId, sheets: &[SheetId], at: (usize, &str), potential: Option<&str>) -> String {
+        let key = (
+            (self.rule.reset == Reset::Sheet).then_some(home),
+            potential.filter(|_| self.rule.reset == Reset::Potential).map(str::to_string),
+        );
         // 連番の戻らない書式 (固定の文字とシート番号だけ違う) でも、番号は連番が進めば必ず変わる
         let mut counter = self.next.get(&key).copied().unwrap_or(self.start);
         loop {
             counter = self.rule.allowed(counter);
-            let candidate = self.rule.text(counter, at.0, at.1);
+            let candidate = self.rule.text(counter, at.0, at.1, potential);
             counter += u64::from(self.rule.step);
             if !self.taken(sheets, &candidate) {
-                self.next.insert(key, counter);
+                self.next.insert(key.clone(), counter);
                 for sheet in sheets {
                     self.reserve(*sheet, &candidate);
                 }
@@ -144,6 +152,9 @@ pub(crate) struct Plan<'a> {
     info: HashMap<WireKey, Info<'a>>,
     mode: RenumberMode,
     fixed: BTreeSet<String>,
+    rule: &'a NumberingRule,
+    /// 配線の電位名 (書式が使うときだけ調べる)。
+    potentials: OnceCell<HashMap<WireKey, String>>,
     /// [`Plan::direct`] の控え (番号が2種類残るネットがあるときだけ調べる)。
     direct: OnceCell<Direct>,
 }
@@ -194,13 +205,28 @@ impl<'a> Plan<'a> {
             }
         }
         let fixed = fixed.iter().map(|f| f.trim().to_string()).collect();
-        Self { project, sheets, netlists, info, mode, fixed, direct: OnceCell::new() }
+        let rule = &project.wire_numbering;
+        Self { project, sheets, netlists, info, mode, fixed, rule, potentials: OnceCell::new(), direct: OnceCell::new() }
+    }
+
+    /// 別の書式で調べる (書式の例と、接続ごとの採番)。
+    pub(crate) fn use_rule(&mut self, rule: &'a NumberingRule) {
+        self.rule = rule;
+    }
+
+    /// 配線の電位名 (`wires` のうち最初に見つかるもの)。
+    pub(crate) fn potential(&self, wires: &[WireKey]) -> Option<&str> {
+        if !self.rule.uses_potential() {
+            return None;
+        }
+        let names = self.potentials.get_or_init(|| crate::potential::wire_names(self.project));
+        wires.iter().find_map(|w| names.get(w)).map(String::as_str)
     }
 
     pub(crate) fn units(&self) -> Vec<Unit> {
         let marks: BTreeSet<String> =
             self.sheets.iter().flat_map(|s| mark_names(s, &sheet_symbol_defs(s))).collect();
-        join_sheets(&self.netlists.iter().collect::<Vec<_>>())
+        let nets = join_sheets(&self.netlists.iter().collect::<Vec<_>>())
             .into_iter()
             .filter_map(|group| {
                 let mut wires: Vec<WireKey> = group
@@ -211,8 +237,19 @@ impl<'a> Plan<'a> {
                 wires.dedup();
                 let found = group.iter().find_map(|m| supply_name(&m.2.names, &marks)).cloned();
                 (!wires.is_empty()).then_some(Unit { wires, supply: found.is_some(), supply_name: found })
-            })
-            .collect()
+            });
+        if self.rule.through_terminal == ThroughTerminal::Keep {
+            return nets.collect();
+        }
+        // 端子で番号を変える。電源・接地の名前は、ネット全体のものを両側に使う
+        let sides = crate::connection::wire_sides(&self.sheets);
+        nets.flat_map(|unit| {
+            let Unit { wires, supply, supply_name } = unit;
+            crate::number_table::split_by_side(&sides, vec![wires])
+                .into_iter()
+                .map(move |wires| Unit { wires, supply, supply_name: supply_name.clone() })
+        })
+        .collect()
     }
 
     fn sheet_order(&self, id: SheetId) -> usize {
@@ -224,7 +261,7 @@ impl<'a> Plan<'a> {
         (self.sheet_order(key.0), at.0, at.1, key.1)
     }
 
-    fn anchor(&self, wires: &[WireKey], target: Option<SheetId>) -> (usize, f64, f64, EntityId) {
+    pub(crate) fn anchor(&self, wires: &[WireKey], target: Option<SheetId>) -> (usize, f64, f64, EntityId) {
         let order = |a: &(usize, f64, f64, EntityId), b: &(usize, f64, f64, EntityId)| {
             a.0.cmp(&b.0)
                 .then_with(|| (a.1, a.2).partial_cmp(&(b.1, b.2)).unwrap_or(std::cmp::Ordering::Equal))
@@ -422,7 +459,7 @@ impl<'a> Plan<'a> {
     }
 
     /// 代表位置のシート番号 (何枚目か) とゾーン。
-    fn address(&self, anchor: (usize, f64, f64, EntityId)) -> (&Sheet, usize, String) {
+    pub(crate) fn address(&self, anchor: (usize, f64, f64, EntityId)) -> (&Sheet, usize, String) {
         let sheet = self.sheets[anchor.0];
         let original = sheet.variant_of.unwrap_or(sheet.id);
         let number = self.project.real_sheets().position(|s| s.id == original).map_or(1, |i| i + 1);
@@ -433,7 +470,7 @@ impl<'a> Plan<'a> {
     fn issue(&self, numberer: &mut Numberer, wires: &[WireKey], anchor: (usize, f64, f64, EntityId)) -> String {
         let (sheet, number, zone) = self.address(anchor);
         let sheets: Vec<SheetId> = wires.iter().map(|w| w.0).collect::<BTreeSet<_>>().into_iter().collect();
-        numberer.issue(sheet.id, &sheets, (number, &zone))
+        numberer.issue(sheet.id, &sheets, (number, &zone), self.potential(wires))
     }
 
     /// プロジェクト全体で使えない名前・線番を予約した発行器。予約するのは `fixed` の線番、ラベル名、
@@ -442,15 +479,13 @@ impl<'a> Plan<'a> {
     /// 整えバリアントの複製とその元のシート・複製どうしは同じ回路で同じ番号を持つので、1枚だけ振るときは
     /// 互いに予約しない。
     fn numberer<'r>(&'r self, target: Option<SheetId>, items: &[Item], start: u32) -> Numberer<'r> {
-        let rule = &self.project.wire_numbering;
-        let start = if start == 0 { rule.start } else { start };
-        let mut numberer = Numberer {
-            rule,
-            start: start.into(),
-            next: HashMap::new(),
-            everywhere: self.fixed.clone(),
-            used: HashMap::new(),
-        };
+        let mut numberer = Numberer::new(self.rule, start, self.fixed.clone());
+        // 書式の単位をネットに戻した図面で、対象の外の接続が前から持つ番号
+        for id in crate::number_table::connection_numbers(self.project) {
+            if let Some(entry) = self.project.wire_numbers.get(&id) {
+                self.sheets.iter().for_each(|s| numberer.reserve(s.id, &entry.text));
+            }
+        }
         let rewritten: HashSet<WireKey> = items.iter().flat_map(|i| i.wires.iter().copied()).collect();
         for item in items {
             if let Some(keep) = &item.keep {
@@ -489,9 +524,10 @@ impl<'a> Plan<'a> {
 
 /// `rule` で図面の配線に番号を付けるとしたときの、先頭の `limit` 件 (シート番号, ゾーン, 番号)。
 /// 付いている番号は考えない。
-pub(crate) fn preview_format(project: &Project, rule: &NumberingRule, limit: usize) -> Vec<(usize, String, String)> {
+pub(crate) fn preview_format<'p>(project: &'p Project, rule: &'p NumberingRule, limit: usize) -> Vec<(usize, String, String)> {
     let fixed = BTreeSet::new();
-    let plan = Plan::new(project, None, RenumberMode::Append, &fixed);
+    let mut plan = Plan::new(project, None, RenumberMode::Append, &fixed);
+    plan.use_rule(rule);
     let mut items: Vec<_> = plan
         .units()
         .into_iter()
@@ -503,13 +539,7 @@ pub(crate) fn preview_format(project: &Project, rule: &NumberingRule, limit: usi
             .then_with(|| (a.1, a.2).partial_cmp(&(b.1, b.2)).unwrap_or(std::cmp::Ordering::Equal))
             .then(a.3.cmp(&b.3))
     });
-    let mut numberer = Numberer {
-        rule,
-        start: rule.start.into(),
-        next: HashMap::new(),
-        everywhere: BTreeSet::new(),
-        used: HashMap::new(),
-    };
+    let mut numberer = Numberer::new(rule, 0, BTreeSet::new());
     items
         .into_iter()
         .take(limit)

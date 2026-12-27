@@ -136,6 +136,9 @@ pub struct NetPotential {
     pub supplies: Vec<String>,
     pub origin: Origin,
     pub labels: Vec<LabelRef>,
+    /// 電位名: 電位を指定したラベルや印の名前 (接点や保護機器の先は、元の名前)。線番の書式の要素になる。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub potential_name: Option<String>,
     /// このネットに電位の食い違いがある。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub conflicted: bool,
@@ -360,6 +363,28 @@ pub fn project_potentials(project: &Project) -> Potentials {
     potentials_of(project, &sheet_symbol_defs, &crate::netlist::extract_netlist_project(project))
 }
 
+/// 配線ごとの電位名 (名前のあるネットの配線だけ)。
+pub(crate) fn wire_names(project: &Project) -> std::collections::HashMap<(SheetId, EntityId), String> {
+    let netlist = crate::netlist::extract_netlist_project(project);
+    let potentials = potentials_of(project, &sheet_symbol_defs, &netlist);
+    let mut out = std::collections::HashMap::new();
+    for (net, potential) in netlist.nets.iter().zip(potentials.nets) {
+        let Some(name) = potential.potential_name else { continue };
+        for member in &net.members {
+            out.extend(member.net.wire_ids.iter().map(|id| ((member.sheet_id, *id), name.clone())));
+        }
+    }
+    out
+}
+
+/// ネットリストに電位名を添える。
+pub fn annotate_nets(project: &Project, sheet_id: SheetId, nets: &mut [crate::netlist::Net]) {
+    let names = wire_names(project);
+    for net in nets {
+        net.potential = net.wire_ids.iter().find_map(|id| names.get(&(sheet_id, *id))).cloned();
+    }
+}
+
 /// [`project_potentials`] の本体。シートごとのシンボル定義を `defs_for` で引く。
 pub(crate) fn potentials_with(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>) -> Potentials {
     potentials_of(project, defs_for, &crate::netlist::extract_netlist_project_with(project, defs_for))
@@ -370,6 +395,8 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
     let defs: Vec<Vec<SymbolDef>> = sheets.iter().map(defs_for).collect();
     let opts = DeckOptions::default();
     let mut unreadable = Vec::new();
+    // ネットラベルと印のエンティティ → その名前
+    let mut label_names: BTreeMap<EntityId, String> = BTreeMap::new();
 
     // エンティティ → 指定と、ピンごとの電源の端子
     let mut entered: BTreeMap<EntityId, Fact> = BTreeMap::new();
@@ -384,6 +411,14 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
                 Entity::Symbol(s) => index.get(s).filter(|d| d.is_net_mark()).map(|_| (s.id, &s.attrs, format!("電源の印「{}」", s.value))),
                 _ => None,
             };
+            let name = match e {
+                Entity::NetLabel(l) => Some(l.name.trim().to_string()),
+                Entity::Symbol(s) => index.get(s).and_then(|d| d.net_name().map(|n| n.trim().to_string())),
+                _ => None,
+            };
+            if let Some(name) = name.filter(|n| !n.is_empty()) {
+                label_names.insert(e.id(), name);
+            }
             if let Some((id, attrs, what)) = attrs {
                 let place = format!("シート「{}」の{what}", sheet.name);
                 match PotentialDef::of(attrs) {
@@ -486,6 +521,7 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
             origin: Origin::Unknown,
             labels,
             conflicted: false,
+            potential_name: None,
         });
     }
     // 単相電源の2番の端子は中性線とするが、そのネットに相を指定していれば指定に従う (線間につないだ電源)
@@ -501,6 +537,8 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
     }
     for (net, own) in nets.iter_mut().zip(&facts) {
         fill(net, own);
+        net.potential_name =
+            own.iter().filter(|f| f.entered).filter_map(|f| label_names.get(&f.entity_id)).min_by(|a, b| crate::natural::natural_cmp(a, b)).cloned();
     }
 
     let (clashed, mut conflicts) = conflicts(netlist, &facts, &supplied, &pin_net);
@@ -679,10 +717,12 @@ fn follow(nets: &mut [NetPotential], poles: &[Vec<(EntityId, String)>], pin_net:
         let nominal_v = agreed(from.iter().map(|&i| nets[i].nominal_v)).flatten();
         let system = agreed(from.iter().map(|&i| nets[i].system)).flatten();
         let supplies: BTreeSet<String> = from.iter().flat_map(|&i| nets[i].supplies.clone()).collect();
+        let name = agreed(from.iter().map(|&i| nets[i].potential_name.as_deref())).flatten().map(str::to_string);
         for ni in group {
             let net = &mut nets[ni];
             (net.kind, net.pole, net.nominal_v, net.system, net.origin) = (kind, pole, nominal_v, system, Origin::Followed);
             net.supplies = supplies.iter().cloned().collect();
+            net.potential_name = name.clone();
         }
     }
 }

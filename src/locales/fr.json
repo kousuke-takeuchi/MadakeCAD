@@ -211,7 +211,8 @@
         "sheet": "Numéro de feuille",
         "zone_row": "Ligne",
         "zone_col": "Colonne",
-        "text": "Texte fixe"
+        "text": "Texte fixe",
+        "potential_name": "Nom du potentiel"
       },
       "sheetElement": "Numéro de feuille ({digits} chiffres)",
       "digits": {
@@ -226,6 +227,7 @@
       "reset": "Recommencer la numérotation :",
       "resetProject": "Jamais (projet entier)",
       "bySheet": "Par feuille",
+      "byPotential": "Par potentiel",
       "exclude": "Numéros exclus :",
       "excludeExample": "ex. 13, 90-99",
       "duplicateGroup": "Doublons et affichage",

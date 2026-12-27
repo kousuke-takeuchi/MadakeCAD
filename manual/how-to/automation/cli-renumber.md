@@ -147,7 +147,57 @@
 | 線番がない配線に `"fixed": true` を指定した | エラーになり、図面は変わりません。 |
 | 確定したシートを複製した | 複製したシートには、線番も確定の設定もありません。 |
 
+## 線番の単位と書式の型を変更する
+
+次の設定は、画面の［線番の書式］に入力欄がありません。`madake wire-numbering` で変更します。書式を変更しても、付いている線番は変わりません。次の採番から使用します。
+
+:::{div} steps
+1. 今の書式を表示します。
+
+   ```bash
+   madake wire-numbering
+   ```
+
+2. 電線1本ごとに番号を付ける場合は、次のコマンドを実行します。
+
+   ```bash
+   madake wire-numbering --preset per-connection
+   madake renumber
+   ```
+
+3. 電位名と連番（`CTRL-1` など）にする場合は、次のコマンドを実行します。
+
+   ```bash
+   madake wire-numbering --preset by-potential
+   ```
+
+4. 端子台の端子の両側を別の番号にする場合は、次のコマンドを実行します。
+
+   ```bash
+   madake wire-numbering --through-terminal change
+   ```
+:::
+
+| 指定 | 動作 |
+|---|---|
+| `--preset sequential` | 連番です。 |
+| `--preset sheet-line` | シート番号、行、連番です。連番はシートごとに戻ります。 |
+| `--preset by-potential` | 電位名、`-`、連番です。連番は電位名ごとに戻ります。 |
+| `--preset per-connection` | 接続（電線1本）ごとに番号を付けます。 |
+| `--scope net` / `--scope connection` | 番号を付ける単位を指定します。 |
+| `--through-terminal keep` / `change` | 端子台の端子で番号を変えるかを指定します。ネットごとの番号の場合に働きます。 |
+
+電位名は、電位を指定したネットラベルか電源の印の名前です。電位の指定は、`madake potential-set` で行います。電位名がないネットの番号は、電位名と区切りの文字を省きます。
+
+`P24` や `N24` などの電源と接地の名前を持つネットには、電位名の書式でも番号を振りません。
+
+接続ごとの番号では、分岐したネットの電線それぞれに番号が付きます。番号の異なる電線が通る配線は番号を持たず、図面と帳票には接続の番号が表示されます。ケーブルの芯だけの接続と、ほかの電線と同じ配線だけを通る接続の番号は、帳票にだけ表示されます。KiCadへの書き出しには、接続ごとの番号を出力しません。
+
+配線や接続順の変更で接続先の端子が変わった電線には、線番がなくなります。変更した後に `madake renumber` を実行してください。線番がない電線に、新しい番号が付きます。
+
+ネットごとの番号に戻す場合は、`madake wire-numbering --scope net` の後に `madake renumber` を実行します。採番するまでは、接続ごとの番号が残ります。採番すると、1つのネットの番号が1つになります。確定の線番がある場合は、その番号が残ります。
+
 ## テストケース
 
-```{testcase-links} TC-CLI-019 TC-CLI-020 TC-CLI-024 TC-CLI-028 TC-CLI-029 TC-CLI-036
+```{testcase-links} TC-CLI-019 TC-CLI-020 TC-CLI-024 TC-CLI-028 TC-CLI-029 TC-CLI-036 TC-CLI-038 TC-CLI-039 TC-CLI-040
 ```

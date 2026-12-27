@@ -1,5 +1,5 @@
 // 線番の状態の一括変更と、配線の右クリックメニューの対象を決める (画面33)。
-import type { Entity, Patch, Project, Sheet, Wire, WireNumberEntry } from "../ipc";
+import type { Entity, Patch, Project, Sheet, Wire, WireNumberEntry, WireNumberGroup } from "../ipc";
 
 export type NumberState = WireNumberEntry["state"];
 
@@ -12,10 +12,20 @@ function targetWires(project: Project, sheetId: string | null, wireIds: readonly
     .filter((e): e is Extract<Entity, { kind: "wire" }> => e.kind === "wire" && (!picked || picked.has(e.id)));
 }
 
-/** 配線が指す線番 (重複なし)。 */
-export function entriesOf(project: Project, wires: readonly Wire[]): WireNumberEntry[] {
-  const ids = new Set(wires.map((w) => w.number).filter((n): n is string => !!n));
+/** 配線の線番 (重複なし)。`groups`は表示中のシートの線番で、接続ごとの線番を調べるのに使う。 */
+export function entriesOf(project: Project, wires: readonly Wire[], groups: readonly WireNumberGroup[] = []): WireNumberEntry[] {
+  const picked = new Set(wires.map((w) => w.id));
+  const placed = groups.filter((g) => g.wire_ids.some((id) => picked.has(id))).map((g) => g.number_id);
+  const ids = new Set([...wires.map((w) => w.number), ...placed].filter((n): n is string => !!n));
   return [...ids].map((id) => project.wire_numbers?.[id]).filter((e): e is WireNumberEntry => !!e);
+}
+
+/** 接続ごとの線番のid。`sheetId`があれば、そのシートの端子の接続だけ。 */
+function connectionNumbers(project: Project, sheetId: string | null): string[] {
+  const here = sheetId ? project.sheets.find((s) => s.id === sheetId)?.entities : null;
+  return (project.connection_data ?? [])
+    .filter((e) => !sheetId || here?.[e.key.a.entity] || here?.[e.key.b.entity])
+    .flatMap((e) => e.data.number ?? []);
 }
 
 /** 編集で配線が変わったシートのうち、`sheetId` のほかの名前 (シートの順)。 */
@@ -35,8 +45,11 @@ export interface StateChange {
 }
 
 /** 状態を変える線番のid。 */
-export function numbersToChange(project: Project, change: StateChange): string[] {
-  return entriesOf(project, targetWires(project, change.sheetId, change.wireIds))
+export function numbersToChange(project: Project, change: StateChange, groups: readonly WireNumberGroup[] = []): string[] {
+  const entries = entriesOf(project, targetWires(project, change.sheetId, change.wireIds), change.wireIds ? groups : []);
+  const known = new Set(entries.map((e) => e.id));
+  const more = change.wireIds ? [] : connectionNumbers(project, change.sheetId).filter((id) => !known.has(id));
+  return [...entries, ...[...new Set(more)].flatMap((id) => project.wire_numbers?.[id] ?? [])]
     .filter((e) => change.from[e.state] && e.state !== change.to)
     .filter((e) => !change.digitsOnly || /^\d+$/.test(e.text))
     .map((e) => e.id);
@@ -50,8 +63,8 @@ export interface WireMenuItem {
 }
 
 /** 選んだ配線の右クリックメニュー。 */
-export function wireMenuItems(project: Project, wires: readonly Wire[]): WireMenuItem[] {
-  const entries = entriesOf(project, wires);
+export function wireMenuItems(project: Project, wires: readonly Wire[], groups: readonly WireNumberGroup[] = []): WireMenuItem[] {
+  const entries = entriesOf(project, wires, groups);
   const fix = entries.filter((e) => e.state !== "issued").map((e) => e.id);
   const unfix = entries.filter((e) => e.state === "issued").map((e) => e.id);
   return [

@@ -162,4 +162,16 @@ describe("電源・接地の名前の問い合わせ", () => {
     useWireNumberLabelsStore();
     expect(waiting.map((r) => r.sheetId)).toEqual(["s1"]);
   });
+
+  // ja: 接続ごとの線番があれば、書式の単位をネットに戻したあとも問い合わせる
+  it("asks for the numbers of connections, also after the rule is set back to one number per net", async () => {
+    const { waiting } = heldRequests();
+    const { document } = open(sheet("s1", [null]));
+    expect(waiting).toHaveLength(0);
+    const key = { a: { entity: "x", pin: "1" }, b: { entity: "y", pin: "1" } };
+    document.project = { ...document.project, wire_numbers: { n: {} }, connection_data: [{ key, data: { number: "n" } }] } as unknown as Project;
+    document.revision++;
+    await settle();
+    expect(waiting).toHaveLength(1);
+  });
 });
