@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6671 specification clauses** across 6 areas.
+**6682 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3507,7 +3507,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Cancel and undo-turn endpoints take a stable turn id and reject turns with nothing to roll back. <sub>`cancel_and_undo_turn_respond`</sub>
 - After the user took a turn back with the normal undo, undoing it from the chat leaves a newer turn alone. <sub>`undoing_an_old_turn_does_not_touch_a_newer_turn`</sub>
 - Undoing a longer old turn does not mark a newer turn as undone when that turn's edits stay in the drawing. <sub>`undoing_an_old_turn_keeps_a_newer_turn_undoable`</sub>
-- After a drawing is opened again, its older chat turns no longer offer undo, so they cannot take back edits made since. <sub>`turns_of_an_earlier_session_cannot_be_undone_after_reopening`</sub>
+- After the application is restarted and the drawing is opened again, its older chat turns no longer offer undo, so they cannot take back edits made since. <sub>`turns_of_an_earlier_session_cannot_be_undone_after_reopening`</sub>
+- When the agent imports another drawing during a turn, undoing the turn takes back every edit it made after the import. <sub>`a_turn_that_imported_a_drawing_is_undone_completely`</sub>
+- When older edits are taken back with the normal undo while a turn runs, undoing the turn still takes back all of its own edits. <sub>`a_turn_during_which_older_edits_were_undone_is_undone_completely`</sub>
+- A turn that only redid older edits has nothing of its own to undo; the turn that made those edits can be undone instead. <sub>`a_turn_that_only_redid_older_edits_has_nothing_to_undo`</sub>
+- A turn taken back with the normal undo no longer counts as applied, the turn before it still does, and a redo makes the turn undoable again. <sub>`the_normal_undo_and_redo_change_which_turns_are_applied`</sub>
+- When the user takes back the undo of a turn, the turn counts as applied again and can be undone again; a redo takes that away. <sub>`undoing_the_undo_of_a_turn_makes_it_undoable_again`</sub>
+- When two conversations overlapped, an edit taken back through one turn is not taken back again through the other, so a later manual edit stays. <sub>`an_edit_shared_by_two_turns_is_taken_back_only_once`</sub>
+- GET /agent/live-turns lists only the turns whose edits are in the drawing, with their number, and follows undo and redo. <sub>`live_turns_follow_the_drawing`</sub>
+- Once an edit of a turn is older than the 200 edits that can be undone, the turn stays marked as applied and its undo is refused without changing the drawing. <sub>`a_turn_older_than_the_undo_limit_is_refused`</sub>
 - Undoing a turn rolls back exactly the agent's edits through the command engine, keeping a manual edit the user made during the turn. <sub>`undo_turn_rolls_back_agent_edits_and_keeps_the_manual_edit`</sub>
 - If a manual edit removed what the turn touched, the rollback is refused with a conflict error and the drawing is left untouched. <sub>`undo_turn_refuses_a_conflicting_rollback`</sub>
 - GET /agent/events streams conversation events over SSE, in the same shape as the Tauri agent:event. <sub>`events_endpoint_streams_agent_events`</sub>
@@ -3939,6 +3947,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A tool finish without an id (some Copilot lines) still puts its result on the open call of the same tool, as before. <sub>`a_finish_without_an_id_puts_the_result_on_the_open_call_of_that_tool`</sub>
 - A chat file saved before blocks and tool results existed still loads, its messages have no blocks, and saving it again does not write empty blocks or results. <sub>`an_old_chat_file_without_blocks_still_loads`</sub>
 - A chat file containing a block kind this build does not know still loads: the unknown block is kept as an unknown placeholder and the rest of the history is intact. <sub>`a_chat_file_with_an_unknown_block_kind_still_loads`</sub>
+- The history file does not store how many edits are left; a turn whose edits were all taken back is written without a range, so an older version does not offer to undo it. <sub>`the_history_file_leaves_out_the_number_of_edits_left`</sub>
 
 ### copilot_cli
 
@@ -4055,6 +4064,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - Sending without a conversation id creates a conversation and broadcasts its events. <sub>`send_creates_conversation_and_broadcasts_events`</sub>
 - A turn that edits the document records the applied revisions and emits a turn-applied event with the undo depth. <sub>`turn_records_applied_revisions_and_emits_turn_applied`</sub>
+- A turn that left the drawing with a shorter history than before, for example by importing another drawing, still announces its edits and can be undone. <sub>`a_turn_that_shortened_the_history_still_announces_its_edits`</sub>
+- A turn that only redid an older edit does not announce that it edited the drawing. <sub>`a_turn_that_only_redid_an_edit_announces_nothing`</sub>
 - Edits made while a turn is running count as agent edits, and edits outside a turn stay user edits. <sub>`edits_during_a_turn_are_recorded_as_agent_edits`</sub>
 - Rolling back a turn reverts only the agent's edits and keeps the user's manual edits, even those made during the turn. <sub>`undo_turn_reverts_only_the_agent_edits_of_the_turn`</sub>
 - An older turn can still be rolled back later; edits made after it are kept. <sub>`undo_turn_can_revert_an_older_turn_and_keeps_later_edits`</sub>

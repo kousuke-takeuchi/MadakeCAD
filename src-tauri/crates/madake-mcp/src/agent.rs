@@ -13,9 +13,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use madake_agent::{
-    AgentManager, AppSettings, AppliedRevisions, AppliedUndoDepth, Conversation, DocBridge, DocState, RevertError, RevertReport,
+    AgentManager, AppSettings, AppliedRevisions, Conversation, DocBridge, DocState, RevertError, RevertReport,
 };
-use madake_core::{Entity, Patch};
+use madake_core::{EditOrigin, Entity, Patch};
 use uuid::Uuid;
 
 use crate::session::{DocumentSource, FilesGuard};
@@ -50,11 +50,13 @@ impl DocBridge for SharedDocBridge {
         self.0.cancel_agent_calls();
     }
 
-    fn revert_agent_edits(
-        &self,
-        _depths: AppliedUndoDepth,
-        revisions: AppliedRevisions,
-    ) -> Result<RevertReport, RevertError> {
+    fn live_agent_edits(&self, ranges: &[AppliedRevisions]) -> Vec<u64> {
+        let ranges: Vec<_> = ranges.iter().map(|r| (r.start, r.end)).collect();
+        let live = self.0.engine.lock().unwrap().live_edits(&ranges, EditOrigin::Agent);
+        live.into_iter().map(|n| n as u64).collect()
+    }
+
+    fn revert_agent_edits(&self, revisions: AppliedRevisions) -> Result<RevertReport, RevertError> {
         match self.0.revert_agent_edits((revisions.start, revisions.end)) {
             Ok(reverted) => Ok(RevertReport {
                 reverted: reverted.as_ref().map(|r| r.commands as u64).unwrap_or(0),

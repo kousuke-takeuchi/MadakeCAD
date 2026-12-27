@@ -641,3 +641,25 @@ fn a_chat_file_with_an_unknown_block_kind_still_loads() {
     assert_eq!(m.tool_calls.len(), 2);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// The history file does not store how many edits are left; a turn whose edits were all taken back is written without a range, so an older version does not offer to undo it.
+/// 履歴ファイルには、残っている編集の数を書かない。すべて元に戻したターンは範囲を空にして書くので、以前の版で開いても「元に戻す」の対象にならない。
+#[test]
+fn the_history_file_leaves_out_the_number_of_edits_left() {
+    let dir = temp_dir();
+    let path = dir.join("a.chat.json");
+    let mut conv = Conversation::new();
+    run_turn(&mut conv, 2, 5);
+    run_turn(&mut conv, 5, 7);
+    conv.messages[1].live_edits = Some(3);
+    conv.messages[3].live_edits = Some(0);
+
+    save_chat(&path, std::slice::from_ref(&conv)).unwrap();
+
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("live_edits"));
+    let loaded = load_chat(&path).unwrap().remove(0);
+    assert_eq!(loaded.messages[1].applied_undo_depth, AppliedUndoDepth { start: 2, end: 5 });
+    assert_eq!(loaded.messages[1].applied_revisions, AppliedRevisions { start: 2, end: 5 });
+    assert_eq!(loaded.messages[3].applied_undo_depth, AppliedUndoDepth { start: 5, end: 5 });
+    assert_eq!(loaded.messages[3].applied_revisions, AppliedRevisions { start: 5, end: 5 });
+}

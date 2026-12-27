@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6671仕様項目**。
+全6領域・**6682仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3507,7 +3507,15 @@
 - キャンセルとターン巻き戻しのエンドポイントはターン安定IDを受け取り、戻せる編集が無いターンは拒否する。 <sub>`cancel_and_undo_turn_respond`</sub>
 - ターンの編集を通常の［元に戻す］で戻したあと、チャットからそのターンを取り消しても、新しいターンの編集は残る。 <sub>`undoing_an_old_turn_does_not_touch_a_newer_turn`</sub>
 - 一部を戻してあった古いターンを取り消しても、図面に編集が残る新しいターンは、取り消し済みにならない。 <sub>`undoing_an_old_turn_keeps_a_newer_turn_undoable`</sub>
-- 図面を開き直すと、以前の会話のターンは取り消せなくなる。開いたあとの編集が、代わりに戻ることはない。 <sub>`turns_of_an_earlier_session_cannot_be_undone_after_reopening`</sub>
+- アプリを再起動して図面を開き直すと、以前の会話のターンは取り消せなくなる。開いたあとの編集が、代わりに戻ることはない。 <sub>`turns_of_an_earlier_session_cannot_be_undone_after_reopening`</sub>
+- 応答の途中でAIが別の図面を読み込んだ場合、そのターンを取り消すと、読み込んだあとのAIの編集がすべて戻る。 <sub>`a_turn_that_imported_a_drawing_is_undone_completely`</sub>
+- 応答の途中で、それより前の編集を［元に戻す］で戻しても、そのターンを取り消すと、そのターンの編集がすべて戻る。 <sub>`a_turn_during_which_older_edits_were_undone_is_undone_completely`</sub>
+- 以前の編集をやり直しただけのターンには、取り消す編集が無い。取り消せるのは、その編集を行ったターンになる。 <sub>`a_turn_that_only_redid_older_edits_has_nothing_to_undo`</sub>
+- 通常の［元に戻す］で戻したターンは適用済みではなくなり、その前のターンは適用済みのまま残る。やり直すと、そのターンをまた取り消せる。 <sub>`the_normal_undo_and_redo_change_which_turns_are_applied`</sub>
+- ターンの取り消しを［元に戻す］で取り消すと、そのターンはまた適用済みになり、もう一度取り消せる。やり直すと、取り消し済みに戻る。 <sub>`undoing_the_undo_of_a_turn_makes_it_undoable_again`</sub>
+- 2つの会話の期間が重なったとき、一方のターンで取り消した編集を、もう一方のターンの取り消しで重ねて戻すことはない。後の手作業の編集は残る。 <sub>`an_edit_shared_by_two_turns_is_taken_back_only_once`</sub>
+- GET /agent/live-turns は、図面に編集が残っているターンだけを、残っている数とともに返す。元に戻す・やり直すと変わる。 <sub>`live_turns_follow_the_drawing`</sub>
+- ターンの編集が、元に戻せる200回分より古くなると、そのターンは適用済みのまま残り、取り消しは図面を変えずに断られる。 <sub>`a_turn_older_than_the_undo_limit_is_refused`</sub>
 - ターンの巻き戻しはCommandエンジン経由でエージェントの編集だけを戻し、ターン中にユーザーが手で入れた編集は残す。 <sub>`undo_turn_rolls_back_agent_edits_and_keeps_the_manual_edit`</sub>
 - ターンが触った要素を手編集で消していた場合、巻き戻しは衝突エラーで拒否され、図面は一切変更されない。 <sub>`undo_turn_refuses_a_conflicting_rollback`</sub>
 - GET /agent/events は会話イベントをTauriのagent:eventと同じ形でSSE配信する。 <sub>`events_endpoint_streams_agent_events`</sub>
@@ -3939,6 +3947,7 @@
 - idの無いツール完了 (Copilotの一部の行) でも、今までどおり同じツールの未完了の呼び出しに結果が付く。 <sub>`a_finish_without_an_id_puts_the_result_on_the_open_call_of_that_tool`</sub>
 - ブロックとツールの結果が無かった頃に保存した会話ファイルも読み込め、メッセージのブロックは空になる。保存し直しても空のブロックや結果は書き出さない。 <sub>`an_old_chat_file_without_blocks_still_loads`</sub>
 - このビルドが知らない種類のブロックを含む会話ファイルも読み込める。知らないブロックは「不明」として受け止め、残りの履歴はそのまま残る。 <sub>`a_chat_file_with_an_unknown_block_kind_still_loads`</sub>
+- 履歴ファイルには、残っている編集の数を書かない。すべて元に戻したターンは範囲を空にして書くので、以前の版で開いても「元に戻す」の対象にならない。 <sub>`the_history_file_leaves_out_the_number_of_edits_left`</sub>
 
 ### copilot_cli
 
@@ -4055,6 +4064,8 @@
 
 - 会話IDなしの送信は会話を新規作成し、そのイベントを配信する。 <sub>`send_creates_conversation_and_broadcasts_events`</sub>
 - 図面を編集したターンは適用revisionを記録し、undo深さ付きのターン適用イベントを発行する。 <sub>`turn_records_applied_revisions_and_emits_turn_applied`</sub>
+- 別の図面を読み込むなどして、始めより履歴が短くなったターンも、編集が図面に適用されたことを知らせ、取り消せる。 <sub>`a_turn_that_shortened_the_history_still_announces_its_edits`</sub>
+- 以前の編集をやり直しただけのターンは、図面を編集したことを知らせない。 <sub>`a_turn_that_only_redid_an_edit_announces_nothing`</sub>
 - ターン実行中に入った編集はエージェント編集として記録され、ターン外の編集はユーザー編集のままになる。 <sub>`edits_during_a_turn_are_recorded_as_agent_edits`</sub>
 - ターンの巻き戻しはエージェントの編集だけを戻し、ターン中に入れたものも含めてユーザーの手編集は残す。 <sub>`undo_turn_reverts_only_the_agent_edits_of_the_turn`</sub>
 - 古いターンも後から巻き戻せて、そのあとに入った編集は保持される。 <sub>`undo_turn_can_revert_an_older_turn_and_keeps_later_edits`</sub>

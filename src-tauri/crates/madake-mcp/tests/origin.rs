@@ -136,9 +136,8 @@ async fn the_agent_bridge_reverts_only_agent_edits() {
     doc.end_agent_turn();
     let end = bridge.state();
 
-    let depths = madake_agent::AppliedUndoDepth { start: start.undo_depth, end: end.undo_depth };
     let revisions = madake_agent::AppliedRevisions { start: start.revision, end: end.revision };
-    let report = bridge.revert_agent_edits(depths, revisions).expect("巻き戻し成功");
+    let report = bridge.revert_agent_edits(revisions).expect("巻き戻し成功");
     assert_eq!(report.reverted, 2, "エージェント編集2件だけ");
     let engine = doc.engine.lock().unwrap();
     let entities = &engine.project().sheets[0].entities;

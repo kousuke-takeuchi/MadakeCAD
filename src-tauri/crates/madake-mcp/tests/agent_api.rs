@@ -238,12 +238,12 @@ fn finish_turn(agent: &AgentManager, doc: &SharedDoc) {
     agent.set_conversations(conversations);
 }
 
-/// 会話を1本足し、その中でエージェントが文字を1つ置いたターンを終わらせる。(会話ID, ターンID) を返す。
-fn turn_placing(agent: &AgentManager, doc: &SharedDoc, text: &str) -> (Uuid, Uuid) {
+/// 会話を1本足し、`work`の間をエージェントのターンとして終わらせる。(会話ID, ターンID) を返す。
+fn turn_with(agent: &AgentManager, doc: &SharedDoc, work: impl FnOnce()) -> (Uuid, Uuid) {
     let mut conversation = madake_agent::Conversation::new();
-    let turn = conversation.begin_turn(text, doc_state(doc));
+    let turn = conversation.begin_turn("お願い", doc_state(doc));
     doc.begin_agent_turn();
-    doc.execute(add_text(doc, Uuid::new_v4(), text)).unwrap();
+    work();
     doc.end_agent_turn();
     conversation.current_turn_mut().unwrap().finish_turn(doc_state(doc));
     let id = conversation.id;
@@ -251,6 +251,28 @@ fn turn_placing(agent: &AgentManager, doc: &SharedDoc, text: &str) -> (Uuid, Uui
     all.push(conversation);
     agent.set_conversations(all);
     (id, turn)
+}
+
+/// エージェントとして文字を1つ置く (ターンの間に呼ぶ)。
+fn place(doc: &SharedDoc, text: &str) {
+    doc.execute(add_text(doc, Uuid::new_v4(), text)).unwrap();
+}
+
+/// エージェントが文字を1つ置いたターン。
+fn turn_placing(agent: &AgentManager, doc: &SharedDoc, text: &str) -> (Uuid, Uuid) {
+    turn_with(agent, doc, || place(doc, text))
+}
+
+/// 画面に渡す会話で、そのターンに戻せる編集があるか。
+fn has_edits(agent: &AgentManager, (conversation, turn): (Uuid, Uuid)) -> bool {
+    let conversations = agent.conversations();
+    conversations.iter().find(|c| c.id == conversation).unwrap().turn(turn).unwrap().has_edits()
+}
+
+fn sorted_texts(doc: &SharedDoc) -> Vec<String> {
+    let mut found = texts(doc);
+    found.sort();
+    found
 }
 
 /// 図面にある文字。
@@ -302,26 +324,232 @@ async fn undoing_an_old_turn_keeps_a_newer_turn_undoable() {
     assert!(texts(&doc).is_empty());
 }
 
-/// After a drawing is opened again, its older chat turns no longer offer undo, so they cannot take back edits made since.
-/// 図面を開き直すと、以前の会話のターンは取り消せなくなる。開いたあとの編集が、代わりに戻ることはない。
+/// After the application is restarted and the drawing is opened again, its older chat turns no longer offer undo, so they cannot take back edits made since.
+/// アプリを再起動して図面を開き直すと、以前の会話のターンは取り消せなくなる。開いたあとの編集が、代わりに戻ることはない。
 #[tokio::test]
 async fn turns_of_an_earlier_session_cannot_be_undone_after_reopening() {
-    let (doc, agent, _router) = setup("fake_claude.sh");
-    let old = turn_placing(&agent, &doc, "前回");
     let dir = std::env::temp_dir().join(format!("madake-agent-reopen-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("a.mdkproj");
-    madake_mcp::agent::save_project_with_chat(&doc, &agent, &path).unwrap();
+    let old = {
+        let (doc, agent, _router) = setup("fake_claude.sh");
+        let old = turn_with(&agent, &doc, || {
+            for text in ["前回1", "前回2", "前回3"] {
+                place(&doc, text);
+            }
+        });
+        madake_mcp::agent::save_project_with_chat(&doc, &agent, &path).unwrap();
+        old
+    };
+    // 再起動すると、深さもrevisionも数え直しになり、前回のターンの範囲が今回の編集と重なる
+    let (doc, agent, _router) = setup("fake_claude.sh");
     madake_mcp::agent::load_project_with_chat(&doc, &agent, &path).unwrap();
-    turn_placing(&agent, &doc, "今回");
+    turn_with(&agent, &doc, || {
+        place(&doc, "今回1");
+        place(&doc, "今回2");
+    });
 
+    assert!(!has_edits(&agent, old), "前回のターンには、戻せる編集が無い");
     let err = agent.undo_turn(old.0, old.1).unwrap_err();
 
     assert!(matches!(err, madake_agent::AgentError::TurnNotApplied(_)), "{err}");
-    let mut left = texts(&doc);
-    left.sort();
-    assert_eq!(left, ["今回", "前回"]);
+    assert_eq!(sorted_texts(&doc), ["今回1", "今回2", "前回1", "前回2", "前回3"]);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// When the agent imports another drawing during a turn, undoing the turn takes back every edit it made after the import.
+/// 応答の途中でAIが別の図面を読み込んだ場合、そのターンを取り消すと、読み込んだあとのAIの編集がすべて戻る。
+#[tokio::test]
+async fn a_turn_that_imported_a_drawing_is_undone_completely() {
+    for count in [1, 3] {
+        let (doc, agent, _router) = setup("fake_claude.sh");
+        for text in ["前1", "前2"] {
+            doc.execute_user(add_text(&doc, Uuid::new_v4(), text)).unwrap();
+        }
+        let turn = turn_with(&agent, &doc, || {
+            place(&doc, "読み込む前");
+            doc.replace_document(Project::new("読み込んだ図面"), madake_mcp::DocumentSource::Imported);
+            for i in 0..count {
+                place(&doc, &format!("後{i}"));
+            }
+        });
+
+        assert!(has_edits(&agent, turn), "{count}件");
+        agent.undo_turn(turn.0, turn.1).unwrap();
+
+        assert!(texts(&doc).is_empty(), "{count}件: {:?}", texts(&doc));
+    }
+}
+
+/// When older edits are taken back with the normal undo while a turn runs, undoing the turn still takes back all of its own edits.
+/// 応答の途中で、それより前の編集を［元に戻す］で戻しても、そのターンを取り消すと、そのターンの編集がすべて戻る。
+#[tokio::test]
+async fn a_turn_during_which_older_edits_were_undone_is_undone_completely() {
+    for count in [1, 2, 3] {
+        let (doc, agent, _router) = setup("fake_claude.sh");
+        for text in ["残る", "戻す1", "戻す2"] {
+            doc.execute_user(add_text(&doc, Uuid::new_v4(), text)).unwrap();
+        }
+        let turn = turn_with(&agent, &doc, || {
+            doc.undo().unwrap().unwrap();
+            doc.undo().unwrap().unwrap();
+            for i in 0..count {
+                place(&doc, &format!("AI{i}"));
+            }
+        });
+
+        assert!(has_edits(&agent, turn), "{count}件");
+        agent.undo_turn(turn.0, turn.1).unwrap();
+
+        assert_eq!(texts(&doc), ["残る"], "{count}件");
+    }
+}
+
+/// A turn that only redid older edits has nothing of its own to undo; the turn that made those edits can be undone instead.
+/// 以前の編集をやり直しただけのターンには、取り消す編集が無い。取り消せるのは、その編集を行ったターンになる。
+#[tokio::test]
+async fn a_turn_that_only_redid_older_edits_has_nothing_to_undo() {
+    let (doc, agent, _router) = setup("fake_claude.sh");
+    let first = turn_with(&agent, &doc, || place(&doc, "1回目"));
+    doc.undo().unwrap().unwrap();
+    let redid = turn_with(&agent, &doc, || {
+        doc.redo().unwrap().unwrap();
+    });
+
+    assert!(!has_edits(&agent, redid));
+    assert!(has_edits(&agent, first));
+
+    agent.undo_turn(first.0, first.1).unwrap();
+    assert!(texts(&doc).is_empty());
+}
+
+/// A turn taken back with the normal undo no longer counts as applied, the turn before it still does, and a redo makes the turn undoable again.
+/// 通常の［元に戻す］で戻したターンは適用済みではなくなり、その前のターンは適用済みのまま残る。やり直すと、そのターンをまた取り消せる。
+#[tokio::test]
+async fn the_normal_undo_and_redo_change_which_turns_are_applied() {
+    let (doc, agent, _router) = setup("fake_claude.sh");
+    let first = turn_with(&agent, &doc, || place(&doc, "1回目"));
+    let second = turn_with(&agent, &doc, || {
+        place(&doc, "2回目a");
+        place(&doc, "2回目b");
+    });
+    let applied = || (has_edits(&agent, first), has_edits(&agent, second));
+    assert_eq!(applied(), (true, true));
+
+    doc.undo().unwrap().unwrap();
+    assert_eq!(applied(), (true, true), "1件残っている間は適用済み");
+    doc.undo().unwrap().unwrap();
+    assert_eq!(applied(), (true, false));
+
+    doc.redo().unwrap().unwrap();
+    doc.redo().unwrap().unwrap();
+    assert_eq!(applied(), (true, true));
+    agent.undo_turn(second.0, second.1).unwrap();
+    assert_eq!(texts(&doc), ["1回目"]);
+}
+
+/// When the user takes back the undo of a turn, the turn counts as applied again and can be undone again; a redo takes that away.
+/// ターンの取り消しを［元に戻す］で取り消すと、そのターンはまた適用済みになり、もう一度取り消せる。やり直すと、取り消し済みに戻る。
+#[tokio::test]
+async fn undoing_the_undo_of_a_turn_makes_it_undoable_again() {
+    let (doc, agent, _router) = setup("fake_claude.sh");
+    let turn = turn_with(&agent, &doc, || place(&doc, "AI"));
+    agent.undo_turn(turn.0, turn.1).unwrap();
+    assert!(!has_edits(&agent, turn));
+
+    doc.undo().unwrap().unwrap();
+    assert!(has_edits(&agent, turn));
+    doc.redo().unwrap().unwrap();
+    assert!(!has_edits(&agent, turn));
+    doc.undo().unwrap().unwrap();
+
+    agent.undo_turn(turn.0, turn.1).unwrap();
+    assert!(texts(&doc).is_empty());
+}
+
+/// When two conversations overlapped, an edit taken back through one turn is not taken back again through the other, so a later manual edit stays.
+/// 2つの会話の期間が重なったとき、一方のターンで取り消した編集を、もう一方のターンの取り消しで重ねて戻すことはない。後の手作業の編集は残る。
+#[tokio::test]
+async fn an_edit_shared_by_two_turns_is_taken_back_only_once() {
+    let (doc, agent, _router) = setup("fake_claude.sh");
+    let shared = Uuid::new_v4();
+    doc.execute_user(add_text(&doc, shared, "元")).unwrap();
+    let write = |text: &str| {
+        let madake_core::Command::AddEntity { sheet_id, entity } = add_text(&doc, shared, text) else { unreachable!() };
+        madake_core::Command::UpdateEntity { sheet_id, entity }
+    };
+    let (mut a, mut b) = (madake_agent::Conversation::new(), madake_agent::Conversation::new());
+    let a_turn = (a.id, a.begin_turn("A", doc_state(&doc)));
+    doc.begin_agent_turn();
+    place(&doc, "Aだけ");
+    let b_turn = (b.id, b.begin_turn("B", doc_state(&doc)));
+    doc.execute(write("AI")).unwrap();
+    a.current_turn_mut().unwrap().finish_turn(doc_state(&doc));
+    place(&doc, "Bだけ");
+    b.current_turn_mut().unwrap().finish_turn(doc_state(&doc));
+    doc.end_agent_turn();
+    agent.set_conversations(vec![a, b]);
+
+    agent.undo_turn(a_turn.0, a_turn.1).unwrap();
+    assert_eq!(sorted_texts(&doc), ["Bだけ", "元"], "同じ期間のBの編集も一緒に戻る");
+    assert!(has_edits(&agent, b_turn), "Bには、まだ戻していない編集がある");
+    doc.execute_user(write("手作業")).unwrap();
+
+    agent.undo_turn(b_turn.0, b_turn.1).unwrap();
+    assert_eq!(texts(&doc), ["手作業"]);
+    assert!(!has_edits(&agent, b_turn));
+}
+
+/// GET /agent/live-turns lists only the turns whose edits are in the drawing, with their number, and follows undo and redo.
+/// GET /agent/live-turns は、図面に編集が残っているターンだけを、残っている数とともに返す。元に戻す・やり直すと変わる。
+#[tokio::test]
+async fn live_turns_follow_the_drawing() {
+    let (doc, agent, router) = setup("fake_claude.sh");
+    let live = || async {
+        let (status, body) = call(&router, "GET", "/api/v1/agent/live-turns", None).await;
+        assert_eq!(status, StatusCode::OK);
+        body
+    };
+    assert_eq!(live().await, json!({}));
+    turn_with(&agent, &doc, || ());
+    let first = turn_with(&agent, &doc, || place(&doc, "1")).1;
+    let second = turn_with(&agent, &doc, || {
+        place(&doc, "2a");
+        place(&doc, "2b");
+    });
+    assert_eq!(live().await, json!({ first.to_string(): 1, second.1.to_string(): 2 }));
+
+    doc.undo().unwrap().unwrap();
+    assert_eq!(live().await, json!({ first.to_string(): 1, second.1.to_string(): 1 }));
+    doc.redo().unwrap().unwrap();
+    assert_eq!(live().await, json!({ first.to_string(): 1, second.1.to_string(): 2 }));
+    agent.undo_turn(second.0, second.1).unwrap();
+    assert_eq!(live().await, json!({ first.to_string(): 1 }));
+
+    let (_, body) = call(&router, "GET", "/api/v1/agent/conversations", None).await;
+    let left: Vec<_> = body.as_array().unwrap().iter().map(|c| c["messages"][1]["live_edits"].clone()).collect();
+    assert_eq!(left, [json!(0), json!(1), json!(0)], "会話の一覧にも同じ数が入る");
+}
+
+/// Once an edit of a turn is older than the 200 edits that can be undone, the turn stays marked as applied and its undo is refused without changing the drawing.
+/// ターンの編集が、元に戻せる200回分より古くなると、そのターンは適用済みのまま残り、取り消しは図面を変えずに断られる。
+#[tokio::test]
+async fn a_turn_older_than_the_undo_limit_is_refused() {
+    let (doc, agent, _router) = setup("fake_claude.sh");
+    let turn = turn_with(&agent, &doc, || {
+        place(&doc, "AI1");
+        place(&doc, "AI2");
+    });
+    for i in 0..madake_core::history::HISTORY_LIMIT - 1 {
+        doc.execute_user(add_text(&doc, Uuid::new_v4(), &format!("手{i}"))).unwrap();
+    }
+    let before = doc_state(&doc);
+
+    assert!(has_edits(&agent, turn));
+    let err = agent.undo_turn(turn.0, turn.1).unwrap_err();
+
+    assert!(matches!(err, madake_agent::AgentError::TurnConflict { .. }), "{err}");
+    assert_eq!(doc_state(&doc), before);
 }
 
 /// Undoing a turn rolls back exactly the agent's edits through the command engine, keeping a manual edit the user made during the turn.

@@ -1290,6 +1290,11 @@ async fn get_agent_conversations(State(state): State<AgentApi>) -> Json<Vec<Conv
     Json(state.agent.conversations())
 }
 
+/// 図面に編集が残っているターンと、その数。画面が図面の変更のたびに読む。
+async fn get_agent_live_turns(State(state): State<AgentApi>) -> Json<std::collections::HashMap<Uuid, u64>> {
+    Json(state.agent.live_turns())
+}
+
 /// 会話を1件削除する (履歴ファイルにもすぐ反映する)。
 async fn delete_agent_conversation(
     State(state): State<AgentApi>,
@@ -1454,6 +1459,7 @@ fn agent_router(state: AgentApi) -> Router {
             "/api/v1/agent/conversations/{id}",
             axum::routing::delete(delete_agent_conversation),
         )
+        .route("/api/v1/agent/live-turns", get(get_agent_live_turns))
         .route("/api/v1/agent/undo-turn", post(post_agent_undo_turn))
         .route("/api/v1/agent/detect", get(get_agent_detect))
         .route("/api/v1/agent/provider", get(get_agent_provider))

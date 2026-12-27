@@ -944,9 +944,16 @@ fn agent_cancel(state: State<AppState>, conversation_id: Uuid) -> bool {
     state.agent.cancel(conversation_id)
 }
 
-#[tauri::command]
+// 図面のロックを待つことがあるので、画面のスレッドでは行わない
+#[tauri::command(async)]
 fn agent_list_conversations(state: State<AppState>) -> Vec<Conversation> {
     state.agent.conversations()
+}
+
+/// 図面に編集が残っているターンと、その数。
+#[tauri::command(async)]
+fn agent_live_turns(state: State<AppState>) -> std::collections::HashMap<Uuid, u64> {
+    state.agent.live_turns()
 }
 
 /// 会話を1件削除する (応答中は断る)。保存したプロジェクトでは履歴ファイルにも反映する。
@@ -1314,6 +1321,7 @@ pub fn run() {
             agent_send,
             agent_cancel,
             agent_list_conversations,
+            agent_live_turns,
             agent_delete_conversation,
             agent_delete_all_conversations,
             agent_undo_turn,

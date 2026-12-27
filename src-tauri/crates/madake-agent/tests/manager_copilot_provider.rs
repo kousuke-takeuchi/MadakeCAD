@@ -28,7 +28,10 @@ impl DocBridge for QuietDoc {
     fn undo_depth(&self) -> u64 {
         0
     }
-    fn revert_agent_edits(&self, _: madake_agent::AppliedUndoDepth, _: madake_agent::AppliedRevisions) -> Result<RevertReport, RevertError> {
+    fn live_agent_edits(&self, ranges: &[madake_agent::AppliedRevisions]) -> Vec<u64> {
+        vec![0; ranges.len()]
+    }
+    fn revert_agent_edits(&self, _: madake_agent::AppliedRevisions) -> Result<RevertReport, RevertError> {
         Ok(RevertReport::default())
     }
 }
