@@ -1166,3 +1166,38 @@ fn the_wire_list_of_random_drawings_is_stable() {
         }
     }
 }
+
+/// 渡りのある端子台を左右に`order`の順で並べた図。呼ぶたびに内部のidは変わる。
+fn jumpered_strips() -> Project {
+    let strips = (1..=12).map(|i| {
+        let mut tb = symbol("terminal_block_2p", &format!("TB{i}"), 20.0 + 15.0 * i as f64, 50.0);
+        tb.attrs.insert("jumpers".into(), "1-2".into());
+        Entity::Symbol(tb)
+    });
+    project(vec![strips.collect()])
+}
+
+/// The rows of the connection list are in the natural order of From and To (TB2 before TB10), whatever the internal ids are.
+/// 接続の一覧の行は、内部のidに関係なく、FromとToの番号の順に並ぶ (TB2はTB10より前)。
+#[test]
+fn the_connection_list_is_in_the_natural_order_of_its_ends() {
+    let expected: Vec<String> = (1..=12).map(|i| format!("TB{i}:1")).collect();
+    for _ in 0..3 {
+        let from: Vec<String> =
+            crate::connection_data::listing(&jumpered_strips()).connections.into_iter().map(|c| c.from).collect();
+        assert_eq!(from, expected);
+    }
+}
+
+/// Jumper connections come in the order of their terminals in the table, whatever the internal ids are.
+/// 渡りの接続は、内部のidに関係なく、表の端子の順に並ぶ。
+#[test]
+fn jumpers_follow_the_order_of_their_terminals() {
+    for _ in 0..3 {
+        let t = connection_table(&jumpered_strips());
+        let ends: Vec<[usize; 2]> = t.connections.iter().map(|c| c.ends).collect();
+        let mut sorted = ends.clone();
+        sorted.sort();
+        assert_eq!(ends, sorted);
+    }
+}

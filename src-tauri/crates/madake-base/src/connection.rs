@@ -1178,12 +1178,14 @@ impl Builder<'_> {
             }
             connections.push(made);
         }
-        // 渡り
-        for &(a, b) in &self.jumpers {
-            let (a, b) = (end_of_terminal[a], end_of_terminal[b]);
-            let data = WireData { sheet: ends[a].sheet, ..Default::default() };
+        // 渡り (シートの要素は内部のidの順なので、端子の順に並べる)
+        let mut jumpers: Vec<[usize; 2]> =
+            self.jumpers.iter().map(|&(a, b)| ordered(end_of_terminal[a], end_of_terminal[b], &ends)).collect();
+        jumpers.sort_by_key(|&[a, b]| (a.min(b), a.max(b)));
+        for [a, b] in jumpers {
+            let data = WireData { sheet: ends[a.min(b)].sheet, ..Default::default() };
             connections.push(Connection {
-                ends: ordered(a, b, &ends),
+                ends: [a, b],
                 conductor: Conductor::Jumper,
                 data,
                 sequenced: false,
