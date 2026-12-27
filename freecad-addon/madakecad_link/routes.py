@@ -120,6 +120,19 @@ def connection_route_stubs(snapshot: dict, connections: list, placements: dict, 
     return stubs
 
 
+def wires_with_route(snapshot: dict, fcstd_path: str, object_names: set) -> set:
+    """Entity ids whose linked object still exists, as far as the open document can tell.
+
+    A link into this document whose object was deleted does not count, so a new stub
+    may take its place; a link into another document always counts.
+    """
+    return {
+        entity_id
+        for entity_id, link in links_by_entity(snapshot).items()
+        if link.get("object_name") and ((link.get("fcstd_path") or "") != fcstd_path or link["object_name"] in object_names)
+    }
+
+
 #: Two ends closer than this (mm) cannot be drawn as a line (FreeCAD makes a null shape).
 DEGENERATE_TOLERANCE_MM = 0.001
 

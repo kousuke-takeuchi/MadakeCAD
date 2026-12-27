@@ -177,6 +177,18 @@ def untag_objects(objects, entity_id: str, property_name: str = "madake_id") -> 
     return changed, failed
 
 
+def linked_routes(objects, object_name: str, fcstd_path: str, property_name: str) -> list:
+    """The route objects a wire's link points to, among the objects of every open document.
+
+    Objects of different documents may share a name, so the document's file has to match
+    too. A link made before the document was first saved has no path; it is followed only
+    when a single tagged object has that name.
+    """
+    named = [o for o in objects if getattr(o, "Name", None) == object_name and getattr(o, property_name, "")]
+    exact = [o for o in named if (o.Document.FileName or "") == (fcstd_path or "")]
+    return exact or (named if not fcstd_path and len(named) == 1 else [])
+
+
 def length_m_from_mm(length_mm: float) -> float:
     """FreeCAD shape lengths are millimetres; MadakeCAD stores metres rounded to 1 mm."""
     return round(float(length_mm) / 1000.0, 3)

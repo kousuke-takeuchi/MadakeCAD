@@ -18,6 +18,8 @@ from .linking import (
     connection_measurements,
     key_tag,
     link_commands_for_routes,
+    linked_routes,
+    links_by_entity,
     measurements_from_objects,
     model_kind,
     part_rows,
@@ -37,6 +39,7 @@ from .routes import (
     rotation_deg_about_z,
     route_stubs,
     split_route_stubs,
+    wires_with_route,
 )
 from .settings import load_settings
 
@@ -324,14 +327,6 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             obj.addProperty("App::PropertyString", MADAKE_CONNECTION_PROPERTY, "MadakeCAD", "MadakeCAD connection key")
         setattr(obj, MADAKE_CONNECTION_PROPERTY, tag)
 
-    def _connections(self):
-        """The connections of the project, or None when MadakeCAD has no connection list or cannot be reached."""
-        try:
-            return self._client.connections()
-        except LinkError as e:
-            self._status.setText(str(e))
-            return None
-
     def _send(self, commands: list) -> bool:
         """Post commands as **one** edit (one undo step in MadakeCAD); False on failure."""
         if not commands:
@@ -411,10 +406,9 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             # The id comes off the FreeCAD objects too; otherwise the next
             # "write back lengths" would measure the route and link it again.
             _changed, failed = untag_objects(self._open_objects(), row.entity_id, MADAKE_ID_PROPERTY)
-            for obj in self._open_objects():
-                tag = getattr(obj, MADAKE_CONNECTION_PROPERTY, "")
-                if tag and obj.Name == row.linked_object:
-                    failed += untag_objects([obj], tag, MADAKE_CONNECTION_PROPERTY)[1]
+            link = links_by_entity(self._snapshot or {}).get(row.entity_id) or {}
+            for obj in linked_routes(self._open_objects(), row.linked_object, link.get("fcstd_path", ""), MADAKE_CONNECTION_PROPERTY):
+                failed += untag_objects([obj], getattr(obj, MADAKE_CONNECTION_PROPERTY), MADAKE_CONNECTION_PROPERTY)[1]
             self.refresh()  # the table follows at once, also with "Follow live" off (refresh rewrites the status line, so it goes first)
             if failed:
                 self._status.setText(
@@ -449,8 +443,21 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             elif madake_id:
                 objects.append((obj.Name, madake_id, shape.Length))
         measurements = measurements_from_objects(objects, self._snapshot)
-        by_key = connection_measurements(tagged, self._connections() or []) if tagged else []
+        by_key = []
+        if tagged:
+            try:
+                connections = self._client.connections()
+            except LinkError as e:
+                self._status.setText(f"No length was written: {e}")
+                return
+            by_key = connection_measurements(tagged, connections or [])
+        written = {name for _key, _length, name in by_key}
+        skipped = [name for name, _tag, _length in tagged if name not in written]
+        note = f" · {len(skipped)} skipped, their connection is not in MadakeCAD: {', '.join(skipped)}" if skipped else ""
         count = len(measurements) + len(by_key)
+        if not count and skipped:
+            self._status.setText(f"No length was written{note}")
+            return
         if not count:
             self._status.setText("No route objects linked to wires (tag Draft Wires with a wire's madake_id via 'Link selected route')")
             return
@@ -464,7 +471,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         commands = link_commands_for_routes(measurements, doc.FileName or "", self._snapshot) + wire_length_commands(measurements) + connection_length_commands(by_key)
         if self._send(commands):
             self.refresh()  # 先に読み直す (refreshはステータス行を概要で上書きする)
-            self._status.setText(f"Wrote {count} length(s) back to MadakeCAD (one undo step)")
+            self._status.setText(f"Wrote {count} length(s) back to MadakeCAD (one undo step){note}")
 
     # ---- M5-3: route stubs / net highlight / placements -------------------
 
@@ -502,8 +509,8 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             self._status.setText(str(e))
             return
         # the wire that stands for each connection in the link list (the Wires tab and the net highlight)
-        wires = {key_tag(c["key"]): c["wires"][0][1] for c in connections or [] if c.get("wires")}
-        linked = set()
+        wires = {key_tag(c["key"]): [wire for _sheet, wire in c.get("wires") or []] for c in connections or []}
+        linked = wires_with_route(self._snapshot, doc.FileName or "", {o.Name for o in doc.Objects})
         stubs, degenerate = split_route_stubs(found)
         if not stubs and not degenerate:
             self._status.setText("No new route stubs: every wire between linked parts already has a route, or the parts are not linked/placed")
@@ -531,8 +538,11 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             created.append(obj)
             # ネットハイライトとWiresタブの「Route object」列は対応付けを見るので、
             # 作ったスタブをその場で配線の対応付けとして登録する (配置は保つ)。
-            wire_id = stub.wire_id if connections is None else wires.get(stub.key_tag)
-            if wire_id and wire_id not in linked:
+            if connections is None:
+                wire_id = stub.wire_id
+            else:
+                wire_id = next((w for w in wires.get(stub.key_tag, []) if w not in linked), None)
+            if wire_id:
                 linked.add(wire_id)
                 commands.append(
                     set_mech_link_command(
