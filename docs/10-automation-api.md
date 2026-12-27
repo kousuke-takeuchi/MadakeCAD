@@ -52,7 +52,7 @@ Thin terminal client over the Link API: `status`, `project`, `netlist`, `verify`
 |---|---|
 | `svg`, `pdf`, `dxf`, `kicad` | `--sheet <ID>` (default: first sheet). `dxf` = AutoCAD 2000 DXF for ACADE/EPLAN, `kicad` = `.kicad_sch` |
 | `pdf-book` | `--reports wire-list,terminal-chart,terminal-diagram,bom,xref,panel-placement` (in that order), `--no-cover` |
-| `bom`, `wire-list`, `terminal-chart`, `terminal-diagram`, `xref-table`, `plc-io`, `panel-placement` | `--format csv\|pdf` (default: from the file extension — `.pdf` writes framed drawing sheets), `--terminal <ref\|id>` for the two terminal reports |
+| `bom`, `wire-list`, `terminal-chart`, `terminal-diagram`, `xref-table`, `plc-io`, `panel-placement`, `cable-list`, `panel-wiring`, `load-table`, `protection-table` | `--format csv\|pdf` (default: from the file extension — `.pdf` writes framed drawing sheets), `--terminal <ref\|id>` for the two terminal reports |
 
 Reports always cover the whole project; the only narrowing is `--terminal TB1` (add `--sheet <ID>` when the same designator exists on several sheets). `madake terminals` lists the candidates.
 

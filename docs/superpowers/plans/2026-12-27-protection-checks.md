@@ -10,7 +10,7 @@ Spec: `docs/superpowers/specs/2026-12-25-electrical-model-design.md`, level 5 an
   label and cross-sheet joins. Sources, converters and transformers are boundaries.
 - A zone is what stays connected when protective devices are removed. Upstream devices of a zone are the
   border devices whose far side reaches a supply terminal. A zone on a supply terminal (the 0 V or neutral
-  side, or the lead to the first device) is judged by the devices that feed the loads attached to it.
+  side) is judged by the devices that feed the loads attached to it. See the spec's "As built" for the review changes.
 - `elec.protection_exceeds_wire` (warning): one upstream device rated above the wire's ampacity. With several
   devices: an excess if the zone has no supply terminal and any rating is above; otherwise a pass only if the
   sum is within the ampacity, else not judged.
