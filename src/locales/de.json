@@ -1077,7 +1077,11 @@
     "menu": {
       "reveal": "Zur Zeichnung",
       "delete": "Löschen",
-      "place": "Place"
+      "place": "Place",
+      "rename": "Kennzeichen ändern",
+      "fix": "Nummer festlegen",
+      "unfix": "Festlegung aufheben",
+      "renumber": "Neu nummerieren..."
     },
     "revealLog": "Betriebsmittel: {function} von {reference} ({address}) angezeigt",
     "deletedLog": "Betriebsmittel: {reference} aus der Zeichnung gelöscht ({count} Elemente, Cmd+Z macht es rückgängig)",
@@ -1996,6 +2000,7 @@
     "unknownCode": "Es gibt einen zu prüfenden Punkt.",
     "codes": {
       "device": {
+        "tag_duplicate": "Ein Referenzkennzeichen ist doppelt vergeben.",
         "function_unassigned": "Das Bauteil hat keine freien Klemmen für dieses Symbol.",
         "generated_terminals": "Die Klemmennummern stammen aus der Kontaktbestückung, nicht aus den Bauteildaten.",
         "invalid_function_template": "Die Klemmendefinition des Bauteils ist nicht lesbar."
@@ -2018,7 +2023,6 @@
         "contact_pole_repeated": "Ein Steckverbinderpol liegt auf verschiedenen Netzen.",
         "dangling_label": "Ein Netzlabel ist nicht verbunden.",
         "dangling_wire": "Ein Leitungsende ist nicht verbunden.",
-        "duplicate_reference": "Ein Referenzkennzeichen ist doppelt vergeben.",
         "empty_net_name": "Ein Versorgungssymbol hat keinen Netznamen.",
         "empty_reference": "Ein Symbol hat kein Referenzkennzeichen.",
         "invalid_contact_config": "Die Kontaktbestückung ist nicht lesbar.",
@@ -2456,6 +2460,71 @@
     "browsePrompt": "Pfad der 3D-Modelldatei eingeben",
     "savedLog": "3D-Modell von {partNo} gespeichert",
     "saveFailed": "Das 3D-Modell konnte nicht gespeichert werden. {error}"
+  },
+  "deviceRef": {
+    "scope": "Anwenden auf",
+    "scopeAll": "Alle von {reference} ({count})",
+    "scopeOne": "Nur dieses Symbol",
+    "renameAll": "Benennt {count} Symbole von {from} in {to} um. Blätter: {sheets}.",
+    "used": "{reference} wird von einem anderen Betriebsmittel verwendet. Geben Sie ein anderes Kennzeichen ein.",
+    "useNumber": "{reference} verwenden",
+    "empty": "Geben Sie ein Kennzeichen ein.",
+    "moveContact": "Dieser Kontakt wird ein Kontakt von {to}. Die anderen {others} Symbole von {from} bleiben unverändert.",
+    "moveContactAlone": "Dieser Kontakt wird ein Kontakt von {to}.",
+    "moveCoil": "Diese Spule wird die Spule von {to}. Die anderen {others} Symbole von {from} bleiben unverändert.",
+    "moveCoilAlone": "Diese Spule wird die Spule von {to}.",
+    "moveSymbol": "Dieses Symbol wird ein Symbol von {to}. Die anderen {others} Symbole von {from} bleiben unverändert.",
+    "moveSymbolAlone": "Dieses Symbol wird ein Symbol von {to}.",
+    "noFree": "{reference} hat keinen freien {contact}. Geben Sie ein anderes Kennzeichen ein.",
+    "duplicate": "{count} Betriebsmittel verwenden {reference}. Ändern Sie eines der Kennzeichen.",
+    "fixed": "Nummer festlegen",
+    "fixedBadge": "Fest",
+    "usage": "Verwendet in",
+    "contact": {
+      "coil": "Spulenplatz",
+      "no": "Schließer",
+      "nc": "Öffner",
+      "co": "Wechsler",
+      "main": "Hauptkontakt"
+    }
+  },
+  "renumber": {
+    "title": "Kennzeichen neu nummerieren",
+    "ribbonButton": "Neu nummerieren",
+    "scope": "Bereich:",
+    "scopeProject": "Gesamtes Projekt",
+    "scopeSheet": "Aktuelles Blatt",
+    "scopeSelection": "Ausgewählte Teile",
+    "start": "Startnummer:",
+    "order": "Nummern je Präfix, nach Blattfolge, von oben nach unten, dann von links nach rechts.",
+    "current": "Aktuell",
+    "next": "Neu",
+    "part": "Teil",
+    "place": "Blatt und Zone",
+    "state": "Status",
+    "changed": "Änderung",
+    "same": "Unverändert",
+    "collision": "Doppelt",
+    "missing": "Leer",
+    "empty": "Kein Teil hat ein Kennzeichen.",
+    "summary": "Ändert {count} von {total} Betriebsmitteln. Feste Kennzeichen und ihre Nummern werden nicht verwendet.",
+    "fixedConflict": "{reference} ist ein festes Kennzeichen. Geben Sie eine andere Nummer ein.",
+    "duplicate": "{reference} ist doppelt. Geben Sie eine andere Nummer ein.",
+    "noChange": "Die Nummern sind bereits in Reihenfolge. Nichts ändert sich.",
+    "run": "Neu nummerieren",
+    "cancel": "Abbrechen",
+    "doneLog": "Kennzeichen neu nummeriert ({count}).",
+    "kind": {
+      "relay": "Relais",
+      "contactor": "Schütz",
+      "breaker": "Leistungsschalter",
+      "switch": "Schalter",
+      "terminal_strip": "Klemmenleiste",
+      "connector": "Steckverbinder",
+      "cable": "Kabel",
+      "plc_module": "SPS-Baugruppe",
+      "block": "Block"
+    }
   },
   "sheetOps": {
     "open": "Öffnen",

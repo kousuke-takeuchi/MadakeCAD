@@ -1077,7 +1077,11 @@
     "menu": {
       "reveal": "図面へジャンプ",
       "delete": "削除",
-      "place": "配置"
+      "place": "配置",
+      "rename": "参照記号の変更",
+      "fix": "番号を確定",
+      "unfix": "番号の確定を解除",
+      "renumber": "参照記号の振り直し..."
     },
     "revealLog": "デバイス: {reference} の{function} ({address}) を表示しました",
     "deletedLog": "デバイス: {reference} を図面から削除しました ({count}件。Cmd+Zで元に戻せます)",
@@ -1996,6 +2000,7 @@
     "unknownCode": "確認が必要な項目があります。",
     "codes": {
       "device": {
+        "tag_duplicate": "参照記号が重複しています。",
         "function_unassigned": "部品に空いた端子が無く、端子番号を割り当てられません。",
         "generated_terminals": "端子番号を接点構成から作成しています。部品の端子番号ではありません。",
         "invalid_function_template": "部品の端子の定義を読み取れません。"
@@ -2018,7 +2023,6 @@
         "contact_pole_repeated": "コネクタの同じ極が別々のネットにあります。",
         "dangling_label": "どこにも接続されていないネットラベルがあります。",
         "dangling_wire": "未接続の配線端があります。",
-        "duplicate_reference": "参照記号が重複しています。",
         "empty_net_name": "電源記号のネット名が未入力です。",
         "empty_reference": "参照記号が未入力のシンボルがあります。",
         "invalid_contact_config": "接点構成を読み取れません。",
@@ -2456,6 +2460,71 @@
     "browsePrompt": "3Dモデルのファイルのパスを入力してください",
     "savedLog": "{partNo} の3Dモデルを保存しました",
     "saveFailed": "3Dモデルを保存できませんでした。{error}"
+  },
+  "deviceRef": {
+    "scope": "変更の対象",
+    "scopeAll": "{reference} のすべて ({count})",
+    "scopeOne": "このシンボルだけ",
+    "renameAll": "{from} のシンボル {count} 個を {to} に変更します。対象はシート {sheets} です。",
+    "used": "{reference} は別のデバイスで使用しています。別の参照記号を入力してください。",
+    "useNumber": "{reference} を使用",
+    "empty": "参照記号を入力してください。",
+    "moveContact": "この接点を {to} の接点にします。{from} のほかのシンボル {others} 個は変わりません。",
+    "moveContactAlone": "この接点を {to} の接点にします。",
+    "moveCoil": "このコイルを {to} のコイルにします。{from} のほかのシンボル {others} 個は変わりません。",
+    "moveCoilAlone": "このコイルを {to} のコイルにします。",
+    "moveSymbol": "このシンボルを {to} のシンボルにします。{from} のほかのシンボル {others} 個は変わりません。",
+    "moveSymbolAlone": "このシンボルを {to} のシンボルにします。",
+    "noFree": "{reference} には空いている{contact}がありません。別の参照記号を入力してください。",
+    "duplicate": "{reference} は {count} つのデバイスで使用しています。どちらかの参照記号を変更してください。",
+    "fixed": "番号の確定",
+    "fixedBadge": "確定",
+    "usage": "使用箇所",
+    "contact": {
+      "coil": "コイル",
+      "no": " a 接点",
+      "nc": " b 接点",
+      "co": " c 接点",
+      "main": "主接点"
+    }
+  },
+  "renumber": {
+    "title": "参照記号の振り直し",
+    "ribbonButton": "参照記号の振り直し",
+    "scope": "対象:",
+    "scopeProject": "プロジェクト全体",
+    "scopeSheet": "現在のシート",
+    "scopeSelection": "選択した部品",
+    "start": "開始番号:",
+    "order": "接頭文字ごとに、シートの順、上から下、左から右の順に番号を付けます。",
+    "current": "現在",
+    "next": "変更後",
+    "part": "部品",
+    "place": "シート・位置",
+    "state": "状態",
+    "changed": "変更",
+    "same": "変更なし",
+    "collision": "重複",
+    "missing": "未入力",
+    "empty": "参照記号のある部品がありません。",
+    "summary": "デバイス {total} 件のうち {count} 件を変更します。確定した参照記号と、その番号は使用しません。",
+    "fixedConflict": "{reference} は確定した参照記号です。別の番号を入力してください。",
+    "duplicate": "{reference} が重複しています。別の番号を入力してください。",
+    "noChange": "番号は順に並んでいます。変更はありません。",
+    "run": "振り直す",
+    "cancel": "キャンセル",
+    "doneLog": "参照記号を振り直しました ({count} 件)。",
+    "kind": {
+      "relay": "リレー",
+      "contactor": "電磁接触器",
+      "breaker": "遮断器",
+      "switch": "スイッチ",
+      "terminal_strip": "端子台",
+      "connector": "コネクタ",
+      "cable": "ケーブル",
+      "plc_module": "PLCユニット",
+      "block": "ブロック"
+    }
   },
   "sheetOps": {
     "open": "開く",

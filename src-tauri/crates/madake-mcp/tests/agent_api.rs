@@ -649,31 +649,30 @@ fn drawing_context_reports_a_clean_drawing_as_no_diagnostics() {
 /// 図面コンテキストは検証サマリ(重要度ごとの件数と先頭数件のcode・メッセージ)を含む。
 #[test]
 fn drawing_context_summarizes_the_verification_result() {
-    let doc = SharedDoc::new(Engine::new(Project::new("盤A")));
-    let sheet_id = doc.engine.lock().unwrap().project().sheets[0].id;
-    // 同じ参照記号R1を2つ置く → erc.duplicate_reference (エラー) + 未接続ピン (警告)
+    // 同じ参照記号R1の抵抗2本 (編集では作れないので、アプリの外で作ったファイルを開いた状態)
+    // → device.tag_duplicate (エラー) + 未接続ピン (警告)
+    let mut project = Project::new("盤A");
     for x in [100.0, 150.0] {
-        doc.execute_user(madake_core::Command::AddEntity {
-            sheet_id,
-            entity: madake_core::Entity::Symbol(madake_core::model::SymbolInstance {
-                device: None,
-                function: None,
-                id: Uuid::new_v4(),
-                symbol_id: "resistor".into(),
-                at: madake_core::geometry::Point::new(x, 50.0),
-                rotation: 0,
-                mirror: false,
-                reference: "R1".into(),
-                value: String::new(),
-                attrs: Default::default(),
-            }),
-        })
-        .unwrap();
+        let id = Uuid::new_v4();
+        let entity = madake_core::Entity::Symbol(madake_core::model::SymbolInstance {
+            device: None,
+            function: None,
+            id,
+            symbol_id: "resistor".into(),
+            at: madake_core::geometry::Point::new(x, 50.0),
+            rotation: 0,
+            mirror: false,
+            reference: "R1".into(),
+            value: String::new(),
+            attrs: Default::default(),
+        });
+        project.sheets[0].entities.insert(id, entity);
     }
+    let doc = SharedDoc::new(Engine::new(project));
 
     let context = madake_mcp::agent::drawing_context(&doc);
     assert!(context.contains("エラー 1件"), "{context}");
-    assert!(context.contains("erc.duplicate_reference"), "{context}");
+    assert!(context.contains("device.tag_duplicate"), "{context}");
     // 先頭数件だけを載せ、全件はrun_verificationで取りに行かせる
     assert!(context.contains("run_verification"), "{context}");
 }

@@ -39,6 +39,7 @@ import { useSymbolEditorStore } from "../stores/symbolEditor";
 import { usePlcIoStore } from "../stores/plcIo";
 import { useTerminalsStore } from "../stores/terminals";
 import { useWireNumbersStore } from "../stores/wireNumbers";
+import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useWirePartTableStore } from "../stores/wireParts";
 import { useSimulationStore } from "../stores/simulation";
 import { useVerificationStore } from "../stores/verification";
@@ -82,6 +83,7 @@ const wirePartTable = useWirePartTableStore();
 const projectInfo = useProjectInfoStore();
 const sheetPaper = useSheetPaperStore();
 const wireNumbers = useWireNumbersStore();
+const deviceReferences = useDeviceReferenceStore();
 const { t } = useI18n();
 
 const reportDialog = useReportDialogStore();
@@ -938,6 +940,7 @@ const groups = computed<RibbonGroup[]>(() => [
     },
     small: [[
       { label: t("ribbon.buttons.delete"), icon: Trash2, action: () => controller.deleteSelection() },
+      { label: t("renumber.ribbonButton"), icon: Tag, action: () => deviceReferences.openRenumber() },
     ]],
   },
   {

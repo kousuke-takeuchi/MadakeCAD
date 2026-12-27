@@ -275,6 +275,32 @@ Stage 1 as built (`docs/superpowers/plans/2026-12-27-device-table.md`): migratio
 is done in stage 3, when the terminal numbers are first read from the functions; renaming every symbol of a device
 renames the device; new edits do not refuse a duplicate tag before stage 2.
 
+Stage 2 as built (`docs/superpowers/plans/2026-12-27-device-tags.md`):
+
+- Only devices with a symbol on a real (not comparison) sheet hold a tag. A device left without symbols does not block it.
+- An edit is refused when it would give any tag one more device than it had. Old duplicates can still be edited and
+  resolved. Restoring edits (undo) are not checked.
+- A symbol added with an empty reference is numbered over the project. A template or macro whose references are used is
+  renumbered on insertion.
+- A rename also updates footprints, PLC rows, `mates_with` and study cases, for a tag held by one device.
+- An agent turn is not reverted when a later edit gave the old reference to another device (`RevertConflict`).
+- A device drawn by one symbol has no "変更の対象" row. Giving it the reference of a device it can share (a placed
+  contact and its coil) moves the symbol there; the interface sends `MoveToDevice`.
+- `UpdateDevice` with new parts writes the part number only on symbols that carried the old one.
+- Moving one symbol to another device is its own command, `MoveToDevice`, which refuses a full device.
+- `renumber_plan` gives the preview to the dialog (Tauri `renumber_preview`, `POST /api/v1/devices/renumber-preview`).
+- Not built: the MCP tools `list_devices`, `rename_device`, `set_device_part` (agents use `execute_commands`).
+
+Stage 4 as built (same plan):
+
+- One reference is one device since stage 2, so the contact map and cross-references that group by reference are
+  grouped by device. Drawings from older files with duplicates keep the previous display.
+- A contactor was already one device. New kinds: a breaker with coil-less auxiliary contacts (no `erc.orphan_contact`;
+  no terminal numbers for the contacts), and push button symbols where one carries `contact_config`.
+- The bill of materials counts a relay, contactor, breaker or switch once per reference, or once per coil or body in
+  an old duplicate (each with its own part number), and lists the further `Device.parts` of every kind of device with
+  their quantities.
+
 Three rules were settled in the review of stage 1:
 
 - **Load.** The engine never writes a file in which a reference and its device disagree, so a disagreement was made

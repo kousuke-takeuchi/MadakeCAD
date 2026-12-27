@@ -649,6 +649,19 @@ async fn get_device_tree(state: State<'_, AppState>) -> Result<Vec<madake_core::
     off_main(&state.doc, |doc| Ok(madake_core::search::device_tree(&doc.snapshot().project))).await
 }
 
+/// 参照記号の振り直しの一覧 (現在と変更後)。図面は変えない。
+#[tauri::command]
+async fn renumber_preview(
+    state: State<'_, AppState>,
+    request: madake_core::device_edit::RenumberRequest,
+) -> Result<Vec<madake_core::device_edit::RenumberRow>, String> {
+    off_main(&state.doc, move |doc| {
+        let project = doc.snapshot().project;
+        Ok(madake_core::device_edit::renumber_plan(&project, &request.scope, request.start, &request.overrides))
+    })
+    .await
+}
+
 /// 端子台エディタ・帳票の対象選択に出す端子台の一覧 (sheet_id省略でプロジェクト全体)。
 #[tauri::command]
 fn list_terminal_blocks(
@@ -1202,6 +1215,7 @@ pub fn run() {
             search_project,
             get_device_tree,
             electrical_view,
+            renumber_preview,
             list_terminal_blocks,
             get_terminal_chart,
             check_terminal_block,

@@ -82,7 +82,10 @@ const main = computed(() => view.value?.fields.filter((f) => !f.detail) ?? []);
 const detail = computed(() => view.value?.fields.filter((f) => f.detail) ?? []);
 const rows = computed(() => (open.value ? [...main.value, ...detail.value] : main.value));
 
-defineExpose({ commands });
+/** 適用していない入力があるか。 */
+const dirty = computed(() => Object.keys(drafts.value).length > 0);
+
+defineExpose({ commands, dirty });
 </script>
 
 <template>

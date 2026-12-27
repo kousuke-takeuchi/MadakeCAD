@@ -99,6 +99,11 @@ describe("attributes after the part number changes", () => {
     expect(attrsForPartChange({ current_a: "0.5" }, null, null, "other")).toEqual({ current_a: "0.5" });
   });
 
+  // ja: 前の型番が部品DBから無くなっていても、型番を変えたら前の部品の定格を残さない
+  it("drops the old part's ratings even when the old part is no longer in the database", () => {
+    expect(attrsForPartChange({ part_ratings: "{}", current_a: "0.5" }, null, null, "other", true)).toEqual({ current_a: "0.5" });
+  });
+
   // ja: 新しい型番が部品DBにあれば、別の方法で入れた属性も新しい部品の定格に置き換える
   it("overwrites attributes entered another way with the new part's ratings", () => {
     expect(attrsForPartChange({ current_a: "0.7" }, null, part("B", { rated_current_a: 2 }), "other")).toEqual({

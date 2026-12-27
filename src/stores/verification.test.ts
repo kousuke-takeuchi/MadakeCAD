@@ -38,7 +38,7 @@ describe("verification store", () => {
   it("run fetches the findings, opens the panel, and counts errors, warnings, info and not evaluated", async () => {
     const store = useVerificationStore();
     const spy = answer(report([
-      diag("error", "erc.duplicate_reference"),
+      diag("error", "device.tag_duplicate"),
       diag("warning", "erc.unconnected_pin"),
       diag("warning", "elec.voltage_drop"),
       diag("info", "panel.rail_fill"),
@@ -195,7 +195,7 @@ describe("verification store", () => {
   // ja: エラー、警告、未評価のどれかが1件でもあれば合格としない
   it("does not pass with any error, warning or unjudged finding", async () => {
     const store = useVerificationStore();
-    for (const d of [diag("error", "erc.duplicate_reference"), diag("warning", "erc.dangling_wire"), diag("info", "elec.not_evaluated")]) {
+    for (const d of [diag("error", "device.tag_duplicate"), diag("warning", "erc.dangling_wire"), diag("info", "elec.not_evaluated")]) {
       answer(report([d]));
       await store.run(null);
       expect(store.passed, d.code).toBe(false);

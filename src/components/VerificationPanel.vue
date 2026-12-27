@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDeviceReferenceStore } from "../stores/deviceReference";
 // 検証結果パネル (デザイン: design/opendesign/screens/06-results.html)。
 // 見出し: 区分の件数 (押すと絞り込み)、シートの絞り込み、再検証。状態の帯の下に「区分・シートと位置・内容」の一覧。
 // 行クリックで該当エンティティを選択+ズームする。
@@ -73,6 +74,13 @@ function pick(r: FindingRow) {
   const sheetId = sheetToOpen(r, verification.shownSheet, store.project);
   if (!sheetId) return;
   if (sheetId !== store.activeSheetId) store.activeSheetId = sheetId;
+  // 参照記号の重複は1つのシンボルを選び、プロパティの参照記号の欄へ移る (画面32)
+  if (r.diagnostic.code === "device.tag_duplicate") {
+    const shown = store.activeSheet?.entities ?? {};
+    controller.reveal(r.diagnostic.entity_ids.filter((id) => id in shown).slice(0, 1));
+    useDeviceReferenceStore().focusReference();
+    return;
+  }
   controller.reveal(r.diagnostic.entity_ids);
 }
 </script>

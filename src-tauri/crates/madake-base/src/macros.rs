@@ -970,6 +970,20 @@ pub fn rename_inserted(project: &Project, exclude_sheet: Option<SheetId>, entiti
     }
 }
 
+/// 一群の参照記号のどれかが図面で使われていれば、[`rename_inserted`]と同じ規則で振り直す。
+pub(crate) fn rename_if_used(project: &Project, entities: &mut [&mut Entity]) {
+    let used: BTreeSet<&str> = used_references(project);
+    let collides = entities.iter().filter_map(|e| device_reference(e)).any(|r| used.contains(r.trim()));
+    if collides {
+        rename_references(project, entities);
+    }
+}
+
+fn used_references(project: &Project) -> BTreeSet<&str> {
+    let entities = project.sheets.iter().flat_map(|s| s.entities.values());
+    entities.filter_map(device_reference).map(str::trim).filter(|r| !r.is_empty()).collect()
+}
+
 /// 名前を付け替える対象の参照記号 (シンボルとケーブル)。
 fn device_reference(entity: &Entity) -> Option<&str> {
     match entity {
@@ -1006,6 +1020,23 @@ fn rename_references(project: &Project, entities: &mut [&mut Entity]) {
             next = next.saturating_add(1);
             renames.insert(old, format!("{prefix}{next:0width$}"));
         }
+    }
+    // 番号の無い参照記号が図面にもあれば、図面にも一群にも無い番号を付けて別の機器にする
+    let taken = used_references(project);
+    let bare: BTreeSet<String> = entities
+        .iter()
+        .filter_map(|e| device_reference(e))
+        .map(str::trim)
+        .filter(|r| split_reference(r).is_none() && taken.contains(r))
+        .map(str::to_string)
+        .collect();
+    for reference in bare {
+        let given: BTreeSet<&str> = renames.values().map(String::as_str).collect();
+        let next = (2u32..)
+            .map(|n| format!("{reference}{n}"))
+            .find(|r| !taken.contains(r.as_str()) && !given.contains(r.as_str()))
+            .expect("空いた番号");
+        renames.insert(reference, next);
     }
     let rename = |reference: &mut String| {
         if let Some(new) = renames.get(reference.trim()) {
@@ -2633,7 +2664,6 @@ mod tests {
         let (mut engine, sheet_id) = new_engine();
         let small = symbol(&mut engine, sheet_id, "motor", "M1", 50.0, 50.0);
         let lamp = symbol(&mut engine, sheet_id, "lamp", "L1", 150.0, 50.0);
-        let big = symbol(&mut engine, sheet_id, "motor", "M1", 250.0, 50.0);
         let m = save_macro(
             engine.project(),
             sheet_id,
@@ -2645,6 +2675,9 @@ mod tests {
             },
         )
         .expect("A");
+        // 同じ参照記号のモータは2台置けないので、Aのモータを消してからBのモータを置く
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![small] }).expect("削除");
+        let big = symbol(&mut engine, sheet_id, "motor", "M1", 250.0, 50.0);
         let m = add_macro_variant(&m, engine.project(), sheet_id, &[lamp, big], "B").expect("B");
         assert_eq!(m.placeholders[0].targets.len(), 2, "Aの行き先+BのM1");
         let (mut target, target_sheet) = new_engine();

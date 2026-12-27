@@ -2,7 +2,8 @@
 // 送る内容は調べ終えた時点のシンボルから作る。
 
 import { CONTACT_CONFIG_ATTR, isDeviceBlock } from "../canvas/relayXref";
-import type { Command, Entity, Part, RatingValue, SymbolDef } from "../ipc";
+import type { Command, Entity, Part, Project, RatingValue, SymbolDef } from "../ipc";
+import { joinsDevice, placedSymbols, type ReferenceScope } from "./deviceReference";
 import {
   attrsForPartChange,
   currentAttr,
@@ -25,6 +26,8 @@ export interface SymbolEdit {
   functionLabel: string;
   deviceBlock: boolean;
   mate: string;
+  /** 参照記号の変更の対象 (省略はすべて)。 */
+  scope?: ReferenceScope;
 }
 
 export interface SymbolApplyDeps {
@@ -33,7 +36,9 @@ export interface SymbolApplyDeps {
   resolve: (entity: SymbolEntity) => SymbolDef | undefined;
   search: (query: string) => Promise<Part[]>;
   execute: (command: Command) => Promise<unknown>;
-  /** 複数のコマンドを1回の操作として実行する。 */
+  /** いまの図面 (デバイスを持つシンボルの変更に使う)。 */
+  project?: () => Project | null;
+  /** 2つ以上のコマンドを1回の操作にする。 */
   executeBatch?: (commands: Command[]) => Promise<unknown>;
   /** 機器の入力値 (型番を変えたとき、残した値を知らせるのに使う)。 */
   inputs?: (deviceId: string) => Record<string, RatingValue> | undefined;
@@ -98,31 +103,64 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     const kept = { ...base };
     // 端子の定義は型番ごとのもの。前の部品のものが残ると、新しい部品に無い端子番号を印字する
     if (entity.value.trim() !== edited.value.trim()) delete kept[FUNCTION_TEMPLATE_ATTR];
-    const attrs = attrsForPartChange(kept, oldPart, newPart, target);
-    const unchanged =
-      entity.reference === edited.reference && entity.value === edited.value && sameAttrs(entity.attrs ?? {}, attrs);
-    if (unchanged) {
-      if (extra.length) await batch(extra, edited.reference.trim() || deps.t("simulation.unnamedPart"));
-      return;
+    const attrs = attrsForPartChange(kept, oldPart, newPart, target, entity.value.trim() !== edited.value.trim());
+    const project = deps.project?.() ?? null;
+    const device = entity.device ? project?.devices?.[entity.device] : undefined;
+    const to = edited.reference.trim();
+    const renamed = !!device && to !== entity.reference.trim();
+    const peers = project && device ? placedSymbols(project).filter((p) => p.symbol.device === device.id) : [];
+    const joins = !!project && joinsDevice(project, entity, to);
+    const one = joins || (edited.scope === "one" && peers.length >= 2);
+    const partChanged = entity.value.trim() !== edited.value.trim();
+    // デバイスの参照記号は専用のコマンドで変える
+    const written = renamed ? entity.reference : edited.reference;
+
+    const commands: Command[] = [];
+    // すべてを変更するときは、同じ型番を持つほかのシンボルも合わせる (入力した属性は残る)
+    if (!one && partChanged && entity.value.trim()) {
+      for (const { sheetId: other, symbol } of peers) {
+        if (symbol.id === entity.id || symbol.value.trim() !== entity.value.trim()) continue;
+        const rest = { ...(symbol.attrs ?? {}) };
+        delete rest[FUNCTION_TEMPLATE_ATTR];
+        const next = attrsForPartChange(rest, oldPart, newPart, ratingTarget(deps.resolve(symbol)), true);
+        commands.push({ type: "update_entity", sheet_id: other, entity: { ...symbol, value: edited.value, attrs: next } });
+      }
     }
+    if (entity.reference !== written || entity.value !== edited.value || !sameAttrs(entity.attrs ?? {}, attrs)) {
+      commands.push({
+        type: "update_entity",
+        sheet_id: sheetId,
+        entity: { ...entity, reference: written, value: edited.value, attrs },
+      });
+    }
+    if (renamed) {
+      commands.push(
+        one
+          ? { type: "move_to_device", sheet_id: sheetId, entity_id: entity.id, reference: to }
+          : { type: "update_device", id: device.id, tag: { ...device.tag, product: to } },
+      );
+    }
+    // 移し替えるときの電気特性は、移った先のデバイスへ書く (元のデバイスの値を変えない)
+    const moves = renamed && one;
+    if (!moves) commands.push(...extra);
+    if (!commands.length) return;
+
     // 同時に入力した項目は、いま決めた値なので知らせない
     const entering = new Set(extra.flatMap((c) => (c.type === "set_device_electrical" ? Object.keys(c.values) : [])));
     const keptFields =
-      entity.value.trim() === edited.value.trim() || !entity.device
+      !partChanged || !entity.device
         ? []
         : keptInputs(deps.inputs?.(entity.device), entity.attrs ?? {}, oldPart, newPart).filter((f) => !entering.has(f));
 
-    const reference = edited.reference.trim() || deps.t("simulation.unnamedPart");
+    const reference = to || deps.t("simulation.unnamedPart");
     const blockChanged = isDeviceBlock(entity) !== edited.deviceBlock;
     try {
-      const update: Command = {
-        type: "update_entity",
-        sheet_id: sheetId,
-        entity: { ...entity, reference: edited.reference, value: edited.value, attrs },
-      };
-      const commands = [update, ...extra];
-      if (commands.length > 1 && deps.executeBatch) await deps.executeBatch(commands);
-      else await deps.execute(update);
+      if (commands.length === 1 && commands[0].type !== "set_device_electrical") await deps.execute(commands[0]);
+      else await deps.executeBatch!(commands);
+      if (moves && extra.length) {
+        const moved = deps.find(sheetId, entityId)?.device;
+        if (moved) await deps.executeBatch!(extra.map((c) => (c.type === "set_device_electrical" ? { ...c, id: moved } : c)));
+      }
     } catch (e) {
       deps.log(deps.t("properties.applyFailedLog", { reference, message: String(e) }), "error");
       return;
@@ -136,14 +174,6 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     if (keptFields.length) {
       const fields = keptFields.map((f) => fieldLabel(f, deps.t)).join(", ");
       deps.log(deps.t("properties.inputsKeptLog", { reference, fields }), "warning");
-    }
-  }
-
-  async function batch(commands: Command[], reference: string) {
-    try {
-      await deps.executeBatch?.(commands);
-    } catch (e) {
-      deps.log(deps.t("properties.applyFailedLog", { reference, message: String(e) }), "error");
     }
   }
 

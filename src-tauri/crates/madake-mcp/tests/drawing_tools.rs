@@ -198,8 +198,16 @@ async fn connect_pins_refuses_bad_specifiers_and_creates_nothing() {
     let (doc, bridge) = fixture();
     let sheet = first_sheet(&doc);
     place_block(&bridge, sheet, "U1", 60.0, 60.0, TWO_PIN_BLOCK).await;
-    place_block(&bridge, sheet, "J1", 20.0, 20.0, ONE_PIN_BLOCK).await;
-    place_block(&bridge, sheet, "J1", 20.0, 60.0, ONE_PIN_BLOCK).await;
+    // 同じ参照記号J1を2つ置けるのは、1つの部品の部分表示だけ
+    for y in [20.0, 60.0] {
+        call(
+            &bridge,
+            "place_symbol",
+            json!({"sheet_id": sheet, "symbol_id": "block", "x": 20.0, "y": y, "reference": "J1",
+                   "attrs": {"block_pins": ONE_PIN_BLOCK, "block_view": "1"}}),
+        )
+        .await;
+    }
     let count = |doc: &SharedDoc| {
         doc.engine.lock().unwrap().project().sheets[0]
             .entities
@@ -287,7 +295,7 @@ async fn place_mate_puts_a_pair_that_one_undo_removes() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|d| d["code"] == "erc.empty_reference" || d["code"] == "erc.duplicate_reference"),
+            .any(|d| d["code"] == "erc.empty_reference" || d["code"] == "device.tag_duplicate"),
         "{diags}"
     );
     doc.undo().expect("元に戻せる");
@@ -786,4 +794,16 @@ fn place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size() {
     }
     let get = &tools.iter().find(|(t, _)| t == "get_pins").expect("get_pins").1;
     assert!(get.contains("すき間") && get.contains("見出し"), "{get}");
+}
+
+/// place_symbol returns the reference that the application gave to a part placed without one.
+/// place_symbolは、参照記号を省いて置いた部品に付いた参照記号を返す。
+#[tokio::test]
+async fn place_symbol_returns_the_given_reference() {
+    let (doc, bridge) = fixture();
+    let sheet = first_sheet(&doc);
+    for reference in ["K1", "K2"] {
+        let placed = call(&bridge, "place_symbol", json!({"sheet_id": sheet, "symbol_id": "relay_coil", "x": 40.0, "y": 40.0})).await;
+        assert_eq!(placed["reference"], reference, "{placed}");
+    }
 }

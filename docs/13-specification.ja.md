@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6204仕様項目**。
+全6領域・**6229仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3317,6 +3317,7 @@
 - place_symbol は説明と attrs のスキーマの両方で、コネクタの種類、端子台・JST を connector_ref でまとめること、ピンの位置を get_pins で読むことをエージェントに伝える。 <sub>`place_symbol_describes_connectors`</sub>
 - 番号のあるピンが無いブロックは、どこでもピン名が鍵になる: place_symbol と get_pins は名前を鍵として返し、すき間と見出しの行は返さず、connect_pins は名前で配線でき、検証は未接続ピンを出さず、ネットリストもピン名で並ぶ。 <sub>`a_block_of_unnumbered_pins_is_keyed_by_name_in_every_pin_tool`</sub>
 - place_symbol の説明には、番号なしのピン・すき間と見出しの行・block_pin_text が書かれている。 <sub>`place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size`</sub>
+- place_symbolは、参照記号を省いて置いた部品に付いた参照記号を返す。 <sub>`place_symbol_returns_the_given_reference`</sub>
 
 ### 図枠テンプレート (REST)
 
@@ -5204,6 +5205,26 @@
 - 採番方式は「連番」だけなので、選択ボタンを付けずに値として表示する <sub>`controls without a function`</sub>
 - 端子番号の振り直しに、選べない「選択行」の指定は表示しない <sub>`controls without a function`</sub>
 
+### deviceReference
+
+- 同じ参照記号のシンボルが2個以上あるときだけ「変更の対象」を表示し、比較用のシートは数えない <sub>`reference row states`</sub>
+- すべてを変更するときは、件数と対象のシートを案内する <sub>`reference row states`</sub>
+- 使用中の参照記号はエラーにし、同じ接頭文字の空いている番号を1つ示す <sub>`reference row states`</sub>
+- 空欄はエラーになる <sub>`reference row states`</sub>
+- このシンボルだけなら使用中の参照記号を指定でき、ほかのシンボルの数を案内する <sub>`reference row states`</sub>
+- 移った先に空いた接点が無いときはエラーになる <sub>`reference row states`</sub>
+- 移った先の部品に接点構成が無ければ、空きは判定しない <sub>`reference row states`</sub>
+- 1個だけの接点は、変更の対象を選ばなくても、コイルと同じ参照記号にしてリレーの接点にできる <sub>`reference row states`</sub>
+- 1個だけのシンボルでも、1つのデバイスを分け合えない部品の参照記号には変更できない <sub>`reference row states`</sub>
+- このシンボルだけの変更でも、コイルのあるデバイスへ2個目のコイルは移せない <sub>`reference row states`</sub>
+- 旧形式の図面で2台が同じ参照記号なら、重複を知らせる <sub>`reference row states`</sub>
+- デバイスを持たないシンボル (ネットの印など) は、空欄でもエラーにしない <sub>`reference row states`</sub>
+- 空き番号は、使っていない一番小さい番号になる <sub>`reference row states`</sub>
+- 使用箇所は、シート番号とゾーンをシートの順に並べる <sub>`reference row states`</sub>
+- 変更する件数を案内し、実行できる <sub>`renumbering caption`</sub>
+- 確定した参照記号や重複と重なるとき、空欄のときは、エラーを示して実行できない <sub>`renumbering caption`</sub>
+- 変更が無いときと対象が無いときは、実行できない <sub>`renumbering caption`</sub>
+
 ### diagnosticText
 
 - 知っている指摘コードには、すべて英語と日本語の文がある。 <sub>`diagnostic titles`</sub>
@@ -5362,6 +5383,7 @@
 - ヒューズでは、前の部品から入ったヒューズの定格 (rating_a) を削除する <sub>`attributes after the part number changes`</sub>
 - 前の部品の値と異なる属性は別の方法で入れたものなので、部品DBに無い値へ変えても残す <sub>`attributes after the part number changes`</sub>
 - 前の値が部品DBの型番でなければ、属性を変えない <sub>`attributes after the part number changes`</sub>
+- 前の型番が部品DBから無くなっていても、型番を変えたら前の部品の定格を残さない <sub>`attributes after the part number changes`</sub>
 - 新しい型番が部品DBにあれば、別の方法で入れた属性も新しい部品の定格に置き換える <sub>`attributes after the part number changes`</sub>
 - 新しい部品に無い項目は、前の部品から入った値を残さない <sub>`attributes after the part number changes`</sub>
 - 計算に使った元の属性は書き換えない <sub>`attributes after the part number changes`</sub>
@@ -5543,6 +5565,12 @@
 - シンボルに変更がなくても、入力した電気特性は適用する <sub>`applying symbol properties together with electrical ratings`</sub>
 - 型番を変えても、前の部品の定格と同じ入力値を取り消さず、残した項目をメッセージで知らせる <sub>`applying symbol properties together with electrical ratings`</sub>
 - 型番と同時に入力した項目は、残した値として知らせない <sub>`applying symbol properties together with electrical ratings`</sub>
+- すべてを変更するときは、デバイスの参照記号の変更を1回送る <sub>`applying a device reference`</sub>
+- このシンボルだけのときは、このシンボルの移し替えを送る <sub>`applying a device reference`</sub>
+- 1個だけの接点をコイルと同じ参照記号にすると、デバイスの改名ではなく移し替えを送る <sub>`applying a device reference`</sub>
+- 参照記号の変更と電気特性の入力は、元に戻す1回で戻る1つの操作にまとめる <sub>`applying a device reference`</sub>
+- このシンボルだけを別のデバイスへ移すとき、入力した電気特性は移った先のデバイスに付き、元のデバイスは変わらない <sub>`applying a device reference`</sub>
+- 型番と参照記号の変更は、同じ型番のシンボルも含めて1回の操作で送る <sub>`applying a device reference`</sub>
 
 ### symbolPickerDynamic
 

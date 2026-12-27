@@ -56,6 +56,7 @@ export function attrsForPartChange(
   oldPart: Part | null,
   newPart: Part | null,
   target: RatingTarget,
+  partChanged = !!oldPart,
 ): Record<string, string> {
   const attrs = { ...current };
   for (const [key, value] of Object.entries(oldPart ? partAttrs(oldPart, target) : {})) {
@@ -66,7 +67,7 @@ export function attrsForPartChange(
   if (written != null && current[PART_RATINGS_ATTR] === undefined && attrs[currentAttr(target)] === String(written)) {
     delete attrs[currentAttr(target)];
   }
-  // 型番を変えたら、前の部品の定格は残さない
-  if (oldPart) delete attrs[PART_RATINGS_ATTR];
+  // 型番を変えたら、前の部品の定格は残さない (前の部品が部品DBに無いときも)
+  if (partChanged) delete attrs[PART_RATINGS_ATTR];
   return { ...attrs, ...(newPart ? partAttrs(newPart, target) : {}) };
 }

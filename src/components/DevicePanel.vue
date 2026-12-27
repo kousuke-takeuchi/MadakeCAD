@@ -22,6 +22,7 @@ import { confirmAndRemoveDevice } from "../composables/deviceRemoval";
 import { useReveal } from "../composables/reveal";
 import type { DeviceNode, UnplacedFunction } from "../ipc";
 import { rowKey, useDevicesStore } from "../stores/devices";
+import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
 
@@ -101,6 +102,32 @@ function jumpToDevice(device: DeviceNode) {
   reveal(deviceJumpTarget(first));
 }
 
+const references = useDeviceReferenceStore();
+
+/** ツリーの行に対応する、保存しているデバイス。 */
+function storedDevice(device: DeviceNode) {
+  const first = device.functions[0];
+  const entity = first && store.project?.sheets.find((s) => s.id === first.sheet_id)?.entities[first.entity_id];
+  return entity?.kind === "symbol" && entity.device ? store.project?.devices?.[entity.device] : undefined;
+}
+
+/** 「参照記号の変更」: デバイスのシンボルを選び、プロパティの参照記号の欄へ移る。 */
+function renameDevice(device: DeviceNode) {
+  jumpToDevice(device);
+  references.focusReference();
+}
+
+async function toggleFixed(device: DeviceNode) {
+  menu.value = null;
+  const stored = storedDevice(device);
+  if (stored) await store.execute({ type: "update_device", id: stored.id, tag_fixed: !stored.tag_fixed });
+}
+
+function openRenumber() {
+  menu.value = null;
+  references.openRenumber();
+}
+
 async function removeDevice(device: DeviceNode) {
   menu.value = null;
   await confirmAndRemoveDevice(device);
@@ -138,6 +165,7 @@ watch(
           class="row device"
           :class="{ on: devices.selectedKey === rowKey(row) }"
           @click="onRow(row)"
+          @keydown.f2.prevent="renameDevice(row.device)"
           @contextmenu.prevent="onContextMenu($event, row.device)"
         >
           <span class="glyph">{{ row.expanded ? "▾" : "▸" }}</span>
@@ -183,6 +211,13 @@ watch(
       </div>
       <div v-else class="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
         <button @click="jumpToDevice(menu.device)">{{ t("devices.menu.reveal") }}</button>
+        <button @click="renameDevice(menu.device)">{{ t("devices.menu.rename") }}<span class="key">F2</span></button>
+        <button v-if="storedDevice(menu.device)" @click="toggleFixed(menu.device)">
+          {{ storedDevice(menu.device)?.tag_fixed ? t("devices.menu.unfix") : t("devices.menu.fix") }}
+        </button>
+        <hr />
+        <button @click="openRenumber">{{ t("devices.menu.renumber") }}</button>
+        <hr />
         <button class="danger" @click="removeDevice(menu.device)">
           {{ t("devices.menu.delete") }}
         </button>
@@ -338,6 +373,17 @@ watch(
 }
 .menu button:hover {
   background: var(--hover-bg);
+}
+.menu hr {
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--ribbon-line);
+  margin: 4px 0;
+}
+.menu .key {
+  float: right;
+  margin-left: 16px;
+  color: var(--ui-muted);
 }
 .menu button.danger {
   color: var(--err-fg);

@@ -225,7 +225,13 @@ pub fn apply_template(
     if engine.project().sheet(sheet_id).is_none() {
         return Err(CoreError::SheetNotFound(sheet_id));
     }
-    let commands = template.commands_for(sheet_id)?;
+    let mut commands = template.commands_for(sheet_id)?;
+    // 2回目の適用などで参照記号が図面と重なるときは、マクロの挿入と同じく振り直す
+    let symbols = commands.iter_mut().filter_map(|c| match c {
+        Command::AddEntity { entity, .. } => Some(entity),
+        _ => None,
+    });
+    crate::macros::rename_if_used(engine.project(), &mut symbols.collect::<Vec<_>>());
     engine.execute_batch(commands, origin)
 }
 

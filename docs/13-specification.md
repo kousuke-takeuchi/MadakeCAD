@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6204 specification clauses** across 6 areas.
+**6229 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3317,6 +3317,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - place_symbol tells the agent which connector kinds exist, how to group terminal blocks and JST sockets with connector_ref, and to read pin positions with get_pins, both in its description and in the attrs schema. <sub>`place_symbol_describes_connectors`</sub>
 - A block whose only pins have no numbers is keyed by pin name everywhere: place_symbol and get_pins return the name as the key and skip spacer and caption rows, connect_pins wires by name, verification finds no unconnected pin, and the netlist lists the pins by name. <sub>`a_block_of_unnumbered_pins_is_keyed_by_name_in_every_pin_tool`</sub>
 - The place_symbol description tells the agent about unnumbered pins, spacer and caption rows and block_pin_text. <sub>`place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size`</sub>
+- place_symbol returns the reference that the application gave to a part placed without one. <sub>`place_symbol_returns_the_given_reference`</sub>
 
 ### Frame templates (REST)
 
@@ -5204,6 +5205,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows the numbering method as plain text instead of a single radio button <sub>`controls without a function`</sub>
 - has no selected-rows choice when renumbering terminals <sub>`controls without a function`</sub>
 
+### deviceReference
+
+- shows the scope row only for two or more symbols, not counting comparison sheets <sub>`reference row states`</sub>
+- says how many symbols and which sheets a rename of all changes <sub>`reference row states`</sub>
+- refuses a used reference and suggests a free number <sub>`reference row states`</sub>
+- refuses an empty reference <sub>`reference row states`</sub>
+- allows a used reference for only this symbol and says how many stay <sub>`reference row states`</sub>
+- refuses a move to a device without a free contact <sub>`reference row states`</sub>
+- does not judge free contacts when the target part has no contact configuration <sub>`reference row states`</sub>
+- lets a lone contact take the reference of a coil <sub>`reference row states`</sub>
+- refuses a used reference for a lone symbol that cannot share the device <sub>`reference row states`</sub>
+- refuses a second coil when only this symbol changes <sub>`reference row states`</sub>
+- reports a reference that two devices already use <sub>`reference row states`</sub>
+- accepts an empty reference on a symbol without a device <sub>`reference row states`</sub>
+- suggests the lowest free number of the prefix <sub>`reference row states`</sub>
+- lists the places of use by sheet and zone <sub>`reference row states`</sub>
+- counts the devices that change and allows the run <sub>`renumbering caption`</sub>
+- shows the reason and blocks the run for a collision or an empty cell <sub>`renumbering caption`</sub>
+- blocks the run when nothing changes or nothing is listed <sub>`renumbering caption`</sub>
+
 ### diagnosticText
 
 - has an English and a Japanese sentence for every known code <sub>`diagnostic titles`</sub>
@@ -5362,6 +5383,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - removes the fuse rating that came from the old part <sub>`attributes after the part number changes`</sub>
 - leaves attributes that differ from the old part's values <sub>`attributes after the part number changes`</sub>
 - changes nothing when neither the old nor the new value is a part <sub>`attributes after the part number changes`</sub>
+- drops the old part's ratings even when the old part is no longer in the database <sub>`attributes after the part number changes`</sub>
 - overwrites attributes entered another way with the new part's ratings <sub>`attributes after the part number changes`</sub>
 - does not keep an old part's value for an item the new part lacks <sub>`attributes after the part number changes`</sub>
 - does not modify the attributes it was given <sub>`attributes after the part number changes`</sub>
@@ -5543,6 +5565,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - applies the ratings when the symbol itself is unchanged <sub>`applying symbol properties together with electrical ratings`</sub>
 - keeps an entered value equal to the old part's rating and says so <sub>`applying symbol properties together with electrical ratings`</sub>
 - does not report an item that is entered together with the part number <sub>`applying symbol properties together with electrical ratings`</sub>
+- renames the device with one command for all symbols <sub>`applying a device reference`</sub>
+- moves only this symbol when the scope is this symbol <sub>`applying a device reference`</sub>
+- moves a lone contact onto the coil's device <sub>`applying a device reference`</sub>
+- sends a rename and the entered ratings as one operation <sub>`applying a device reference`</sub>
+- writes the entered ratings to the device the symbol moved to <sub>`applying a device reference`</sub>
+- sends the part number and the rename as one operation <sub>`applying a device reference`</sub>
 
 ### symbolPickerDynamic
 

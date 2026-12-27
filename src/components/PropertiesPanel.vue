@@ -21,6 +21,9 @@ import { type NetSite, xrefJumpTarget, xrefSites } from "../canvas/xref";
 import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
 import PartModelRow from "./PartModelRow.vue";
+import DeviceReferenceRows from "./DeviceReferenceRows.vue";
+import DeviceUsageRow from "./DeviceUsageRow.vue";
+import { referenceState, type ReferenceScope } from "./deviceReference";
 import { ipc } from "../ipc";
 import type { CoreEnd, Entity, TextAnchor, TextColorToken } from "../ipc";
 import { coreEndPin, isCable, isRunCable } from "../canvas/cable";
@@ -98,6 +101,7 @@ const buf = reactive({
   /** 線番 (ネット単位。確定でset_wire_numbersコマンドを送る)。 */
   wire_no: "",
   reference: "",
+  scope: "all" as ReferenceScope,
   value: "",
   name: "",
   /** ハーネスの備考。 */
@@ -218,6 +222,7 @@ watch(
       buf.wire_no = shownNumber.value;
     } else if (e.kind === "symbol") {
       buf.reference = e.reference;
+      buf.scope = "all";
       buf.value = e.value;
       buf.functionLabel = e.attrs?.[FUNCTION_LABEL_ATTR] ?? "";
       buf.deviceBlock = isDeviceBlock(e);
@@ -359,9 +364,27 @@ const applySymbol = createSymbolApply({
   inputs: (deviceId) => store.project?.devices?.[deviceId]?.electrical,
   log: (line, severity) => ui.log(line, severity),
   t: (key, values) => t(key, values ?? {}),
+  project: () => store.project,
+});
+
+/** 参照記号がエラーのとき、またはシンボルに変更が無いときは適用できない (画面32)。 */
+const applyBlocked = computed(() => {
+  const e = selected.value;
+  if (e?.kind !== "symbol" || !store.project) return false;
+  const state = referenceState(store.project, e, buf.reference, buf.scope);
+  if (state.error && buf.reference.trim() !== e.reference.trim()) return true;
+  if (electrical.value?.dirty) return false;
+  return (
+    buf.reference === e.reference &&
+    buf.value === e.value &&
+    buf.functionLabel === (e.attrs?.[FUNCTION_LABEL_ATTR] ?? "") &&
+    buf.deviceBlock === isDeviceBlock(e) &&
+    buf.mate === (e.attrs?.[MATES_WITH_ATTR] ?? "")
+  );
 });
 
 async function apply() {
+  if (applyBlocked.value) return;
   const sheet = store.activeSheet;
   const e = selected.value;
   if (!sheet || !e) return;
@@ -593,10 +616,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
 
     <template v-else-if="selected?.kind === 'symbol'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.identity") }}</div>
-      <div class="prow">
-        <span class="plabel">{{ t("properties.reference") }}</span>
-        <span class="pvalue"><input v-model="buf.reference" class="bare" /></span>
-      </div>
+      <DeviceReferenceRows v-model="buf.reference" v-model:scope="buf.scope" :entity="selected" @enter="apply" />
       <div class="prow">
         <span class="plabel">{{ t("properties.value") }}</span>
         <span class="pvalue"><input v-model="buf.value" class="bare" placeholder="RLY-24V" /></span>
@@ -613,6 +633,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
           />
         </span>
       </div>
+      <DeviceUsageRow :device-id="selected.device" />
       <div class="prow">
         <span class="plabel">{{ t("properties.symbol") }}</span>
         <span class="pvalue" :title="selected.symbol_id">{{ symbolDisplayName(selected.symbol_id, store.resolveSymbol(selected.symbol_id), locale) }}</span>
@@ -1055,7 +1076,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
     />
 
     <div v-if="selected && hasApplicableProperties(selected.kind)" class="apply-row">
-      <button class="apply" @click="apply">{{ t("properties.apply") }}</button>
+      <button class="apply" :disabled="applyBlocked" @click="apply">{{ t("properties.apply") }}</button>
     </div>
   </aside>
 </template>
@@ -1193,6 +1214,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
   font-size: 10px;
   cursor: pointer;
 }
+.apply:disabled { opacity: 0.5; cursor: default; }
 .apply-row {
   display: flex;
   justify-content: flex-end;

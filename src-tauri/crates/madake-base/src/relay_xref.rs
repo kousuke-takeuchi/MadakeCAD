@@ -1003,8 +1003,20 @@ fn text_rect(at: Point, width: f64, height: f64, align: NoteAlign) -> crate::tid
 /// - 読めない接点構成 = Warning: 接点数の検証が黙って効かなくなるため知らせる
 pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
+    // 遮断器の補助接点は本体が動かすので、コイルは無い
+    let breakers: BTreeSet<&str> = project
+        .real_sheets()
+        .flat_map(|s| s.entities.values())
+        .filter_map(|e| match e {
+            Entity::Symbol(s) if crate::device_table::is_breaker(&s.symbol_id) => Some(s.reference.trim()),
+            _ => None,
+        })
+        .collect();
     for device in relay_devices(project) {
         let reference = &device.reference;
+        if device.coils.is_empty() && breakers.contains(reference.as_str()) {
+            continue;
+        }
         if device.coils.is_empty() {
             let sheet_id = device.contacts[0].sheet_id;
             diags.push(Diagnostic {

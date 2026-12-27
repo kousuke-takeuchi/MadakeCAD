@@ -1077,7 +1077,11 @@
     "menu": {
       "reveal": "Ir al plano",
       "delete": "Eliminar",
-      "place": "Place"
+      "place": "Place",
+      "rename": "Cambiar referencia",
+      "fix": "Fijar número",
+      "unfix": "Liberar número",
+      "renumber": "Renumerar referencias..."
     },
     "revealLog": "Dispositivos: mostrando {function} de {reference} ({address})",
     "deletedLog": "Dispositivos: {reference} eliminado del plano ({count} elementos, Cmd+Z lo deshace)",
@@ -1996,6 +2000,7 @@
     "unknownCode": "Hay un elemento que revisar.",
     "codes": {
       "device": {
+        "tag_duplicate": "Hay una referencia duplicada.",
         "function_unassigned": "La pieza no tiene bornes libres para este símbolo.",
         "generated_terminals": "Los números de borne se generan a partir de la configuración de contactos, no de los datos de la pieza.",
         "invalid_function_template": "No se puede leer la definición de bornes de la pieza."
@@ -2018,7 +2023,6 @@
         "contact_pole_repeated": "Un polo del conector está en redes distintas.",
         "dangling_label": "Una etiqueta de red no está conectada.",
         "dangling_wire": "Un extremo de cable no está conectado.",
-        "duplicate_reference": "Hay una referencia duplicada.",
         "empty_net_name": "Un símbolo de alimentación no tiene nombre de red.",
         "empty_reference": "Un símbolo no tiene referencia.",
         "invalid_contact_config": "No se puede leer la configuración de contactos.",
@@ -2456,6 +2460,71 @@
     "browsePrompt": "Introduzca la ruta del archivo del modelo 3D",
     "savedLog": "Se guardó el modelo 3D de {partNo}",
     "saveFailed": "No se pudo guardar el modelo 3D. {error}"
+  },
+  "deviceRef": {
+    "scope": "Aplicar a",
+    "scopeAll": "Todos los de {reference} ({count})",
+    "scopeOne": "Solo este símbolo",
+    "renameAll": "Cambia {count} símbolos de {from} a {to}. Hojas: {sheets}.",
+    "used": "Otro dispositivo usa {reference}. Introduzca otra referencia.",
+    "useNumber": "Usar {reference}",
+    "empty": "Introduzca una referencia.",
+    "moveContact": "Este contacto pasa a ser de {to}. Los otros {others} símbolos de {from} no cambian.",
+    "moveContactAlone": "Este contacto pasa a ser de {to}.",
+    "moveCoil": "Esta bobina pasa a ser la de {to}. Los otros {others} símbolos de {from} no cambian.",
+    "moveCoilAlone": "Esta bobina pasa a ser la de {to}.",
+    "moveSymbol": "Este símbolo pasa a ser de {to}. Los otros {others} símbolos de {from} no cambian.",
+    "moveSymbolAlone": "Este símbolo pasa a ser de {to}.",
+    "noFree": "{reference} no tiene libre: {contact}. Introduzca otra referencia.",
+    "duplicate": "{count} dispositivos usan {reference}. Cambie la referencia de uno.",
+    "fixed": "Fijar número",
+    "fixedBadge": "Fijo",
+    "usage": "Usado en",
+    "contact": {
+      "coil": "bobina",
+      "no": "contacto NA",
+      "nc": "contacto NC",
+      "co": "contacto conmutado",
+      "main": "contacto principal"
+    }
+  },
+  "renumber": {
+    "title": "Renumerar referencias",
+    "ribbonButton": "Renumerar referencias",
+    "scope": "Ámbito:",
+    "scopeProject": "Todo el proyecto",
+    "scopeSheet": "Hoja actual",
+    "scopeSelection": "Piezas seleccionadas",
+    "start": "Número inicial:",
+    "order": "Se numera por prefijo, por orden de hoja, de arriba abajo y de izquierda a derecha.",
+    "current": "Actual",
+    "next": "Nueva",
+    "part": "Pieza",
+    "place": "Hoja y zona",
+    "state": "Estado",
+    "changed": "Cambia",
+    "same": "Sin cambios",
+    "collision": "Duplicada",
+    "missing": "Vacía",
+    "empty": "No hay piezas con referencia.",
+    "summary": "Cambia {count} de {total} dispositivos. No se usan las referencias fijas ni sus números.",
+    "fixedConflict": "{reference} es una referencia fija. Introduzca otro número.",
+    "duplicate": "{reference} está duplicada. Introduzca otro número.",
+    "noChange": "Los números ya están en orden. No hay cambios.",
+    "run": "Renumerar",
+    "cancel": "Cancelar",
+    "doneLog": "Referencias renumeradas ({count}).",
+    "kind": {
+      "relay": "Relé",
+      "contactor": "Contactor",
+      "breaker": "Interruptor automático",
+      "switch": "Interruptor",
+      "terminal_strip": "Regleta de bornes",
+      "connector": "Conector",
+      "cable": "Cable",
+      "plc_module": "Módulo PLC",
+      "block": "Bloque"
+    }
   },
   "sheetOps": {
     "open": "Abrir",

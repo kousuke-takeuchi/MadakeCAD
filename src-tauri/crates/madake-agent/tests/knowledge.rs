@@ -29,7 +29,7 @@ fn bundled_standards_cover_the_drawing_conventions() {
         "0.75",
         "2.5mm",
         "renumber_wires",
-        "erc.duplicate_reference",
+        "device.tag_duplicate",
     ] {
         assert!(text.contains(needle), "同梱の規格知識に「{needle}」が無い");
     }

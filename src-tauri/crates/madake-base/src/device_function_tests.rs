@@ -826,16 +826,14 @@ fn the_contact_table_agrees_with_the_pins_when_a_reference_is_shared() {
         let attrs: &[(&str, &str)] = if n == 11 { &[("contact_config", "2NO")] } else { &[] };
         add(&mut e, symbol(n, id, "K2", x, attrs));
     }
-    let sheet_id = sheet(&e);
-    let renamed: Vec<Command> = [11, 12]
-        .into_iter()
-        .map(|n| {
-            let mut s = get(&e, n).clone();
+    // 同じ参照記号の2台は編集では作れない (アプリの外で作ったファイルを開いた状態)
+    let mut project = e.project().clone();
+    for n in [11, 12] {
+        if let Some(Entity::Symbol(s)) = project.sheets[0].entities.get_mut(&uid(n)) {
             s.reference = "K1".into();
-            Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }
-        })
-        .collect();
-    e.execute_batch(renamed, EditOrigin::User).unwrap();
+        }
+    }
+    let e = Engine::new(project);
     assert_ne!(device_of(&e, 1), device_of(&e, 11));
     let relay = &crate::relay_xref::relay_devices(e.project())[0];
     for row in relay.contact_map().iter().filter(|r| r.entity_id.is_some()) {
