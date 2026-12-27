@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6453 specification clauses** across 6 areas.
+**6454 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -57,6 +57,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Loads on two sheets joined by net labels add up on the wire of the source sheet. <sub>`a_load_on_another_sheet_is_added`</sub>
 - Two wires in parallel are not judged: the current is neither doubled nor halved. <sub>`parallel_wires_are_not_judged`</sub>
 - The time to calculate a project of 48 sheets with a supply, reversing contactors and loads is printed (run by hand). <sub>`the_time_to_calculate_48_sheets_is_printed`</sub>
+- In a drawing with both DC and AC, a fuse without a rating on the AC circuit is reported once. <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
 
 ### autosave
 

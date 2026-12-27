@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6453仕様項目**。
+全6領域・**6454仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -57,6 +57,7 @@
 - ネットラベルでつながる別のシートの負荷も、電源の電線の電流に合計します。 <sub>`a_load_on_another_sheet_is_added`</sub>
 - 並列の2本の電線は判定せず、電流を2倍にも半分にもしません。 <sub>`parallel_wires_are_not_judged`</sub>
 - 電源、正転・逆転の接触器、負荷のある48枚のプロジェクトの計算時間を表示します (手動で実行する計測用です)。 <sub>`the_time_to_calculate_48_sheets_is_printed`</sub>
+- 直流と交流のある図面で、交流の回路にある定格のないヒューズの指摘は1件だけです。 <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
 
 ### autosave
 

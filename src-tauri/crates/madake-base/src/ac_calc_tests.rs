@@ -664,15 +664,17 @@ fn parallel_wires_are_not_judged() {
     load1(&mut p, "H1", &[("current_a", "2")], ("U", "V"), 1.0, 2.0);
     // 電源の1番の端子から U のネットラベルへ、もう1本引く
     let sheet = &mut p.sheets[0];
-    let label = sheet.entities.values().find_map(|e| match e {
-        Entity::NetLabel(l) if l.name == "U" => Some(l.at),
-        _ => None,
-    });
     let Some(Entity::Symbol(s)) = sheet.entities.get(&id).cloned() else { panic!("電源") };
     let defs = sheet_symbol_defs(sheet);
     let def = defs.iter().find(|d| d.id == "ac_source").expect("同梱");
     let at = crate::netlist::pin_positions(&s, def)[0].1;
-    let end = label.expect("U");
+    // U のネットラベルは電源側と負荷側にある。電源に近いほうを使う
+    let distance = |x: f64, y: f64| (x - at.x).hypot(y - at.y);
+    let labels = sheet.entities.values().filter_map(|e| match e {
+        Entity::NetLabel(l) if l.name == "U" => Some(l.at),
+        _ => None,
+    });
+    let end = labels.min_by(|a, b| distance(a.x, a.y).total_cmp(&distance(b.x, b.y))).expect("U");
     insert(sheet, Entity::Wire(wire(&[(at.x, at.y), (at.x + 7.5, at.y), (at.x + 7.5, end.y), (end.x, end.y)])));
     let r = run(&p);
     not_judged(&r, "H1: 電源からの経路が2つ以上");
@@ -709,4 +711,20 @@ fn the_time_to_calculate_48_sheets_is_printed() {
         crate::device_function::verify_sheet_report_named(&p, &p.sheets[0]);
         println!("シート1枚の検証: {:?}", start.elapsed());
     }
+}
+
+/// In a drawing with both DC and AC, a fuse without a rating on the AC circuit is reported once.
+/// 直流と交流のある図面で、交流の回路にある定格のないヒューズの指摘は1件だけです。
+#[test]
+fn an_ac_fuse_without_a_rating_is_reported_once() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    let fuse = part(&mut p, "fuse", "F1", "", &[], &[("1", "U", 1.0, 2.0), ("2", "U1", 1.0, 2.0)]);
+    load1(&mut p, "H1", &[("current_a", "1")], ("U1", "V"), 1.0, 2.0);
+    part(&mut p, "battery", "BT1", "DC24V", &[], &[("1", "P24", 1.0, 2.0), ("2", "N24", 1.0, 2.0)]);
+    load1(&mut p, "H2", &[("current_a", "1")], ("P24", "N24"), 1.0, 2.0);
+    let r = crate::verify::verify_project_report(&p);
+    let told: Vec<_> = r.diagnostics.iter().filter(|d| d.code == "elec.not_judged" && d.entity_ids == [fuse]).collect();
+    assert_eq!(told.len(), 1, "{told:#?}");
+    assert!(told[0].message.contains("電流 1.00A"), "{}", told[0].message);
 }

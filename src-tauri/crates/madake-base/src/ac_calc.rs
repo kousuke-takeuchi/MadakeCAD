@@ -1489,8 +1489,13 @@ pub(crate) fn apply_to_report(project: &Project, report: &mut VerifyReport, shee
     if sheet.is_some() && !ac.handled.iter().chain(ac.wires.iter().map(|w| &w.entity_id)).any(shown) {
         return;
     }
-    // 直流の計算が出す「交流のため判定していない」指摘は、式で計算した結果に置き換える
+    // 直流の計算が出す「交流のため判定していない」指摘は、式で計算した結果に置き換える。
+    // 定格のない保護機器も、交流の計算が電流を添えて知らせるので、直流の指摘は重ねない
+    let unrated: BTreeSet<EntityId> = ac.devices.iter().filter(|d| d.rating.is_none() && d.amps > 0.0).map(|d| d.entity_id).collect();
     report.diagnostics.retain(|d| {
+        if d.code == NOT_JUDGED && !d.entity_ids.is_empty() && d.entity_ids.iter().all(|id| unrated.contains(id)) {
+            return false;
+        }
         let replaced = [NOT_JUDGED, "elec.unreachable_load", "elec.no_current_attr"].contains(&d.code.as_str())
             && !d.entity_ids.is_empty()
             && d.entity_ids.iter().all(|id| ac.handled.contains(id));
