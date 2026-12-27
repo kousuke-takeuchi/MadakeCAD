@@ -70,5 +70,5 @@ madake export cable-list ~/madakecad-demo/cable-list.csv
 
 ## テストケース
 
-```{testcase-links} TC-REPORT-007 TC-REPORT-020 TC-REPORT-031
+```{testcase-links} TC-REPORT-007 TC-REPORT-020 TC-REPORT-037
 ```
