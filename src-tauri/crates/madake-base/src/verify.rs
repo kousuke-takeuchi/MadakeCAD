@@ -631,7 +631,10 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     } else {
         CheckCounts::default()
     };
-    VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions, checks, partial: electrical.partial }
+    let mut report =
+        VerifyReport { diagnostics: diags, solve: electrical.solve, assumptions: electrical.assumptions, checks, partial: electrical.partial };
+    crate::ac_calc::apply_to_report(project, &mut report, None);
+    report
 }
 
 /// 回路図シートを1枚にまとめて電気検証し、指摘を元のシートに割り当てる。
@@ -1432,7 +1435,7 @@ const COPPER_RESISTIVITY: f64 = 0.0175;
 /// 電圧降下の許容率 (電源電圧比)。
 const VOLTAGE_DROP: &str = "elec.voltage_drop";
 const UNREADABLE_VALUE: &str = "elec.unreadable_value";
-const NOT_JUDGED: &str = "elec.not_judged";
+pub(crate) const NOT_JUDGED: &str = "elec.not_judged";
 const VOLTAGE_DROP_UNEVALUATED: &str = "elec.voltage_drop_unevaluated";
 /// 給電する電源を1つに決められず、電圧降下を判定していない負荷。
 const VOLTAGE_DROP_NO_SUPPLY: &str = "elec.voltage_drop_unevaluated_load";
@@ -6371,14 +6374,23 @@ mod tests {
         all
     }
 
-    /// When every supply is AC, the result says that nothing was calculated and names the supply and each load, on one sheet and for the project, with and without the solver.
-    /// 電源が交流だけのときは、計算していないことと、その電源とすべての負荷を示します。シート1枚でも全体でも、ngspiceがなくても同じです。
+    /// When every supply is AC, the sheet calculation alone names the supply and each load, the project calculates by formula, and neither passes, with and without the solver.
+    /// 電源が交流だけのとき、シートの回路計算は電源と負荷を示し、プロジェクトは式で計算します。どちらも合格にはせず、ngspiceがなくても同じです。
     #[test]
     fn only_ac_supplies_is_never_a_pass() {
         for source in [("ac_source", "AC100V"), ("ac3_source", "AC200V"), ("battery", "AC100V")] {
             let sheet = sheet_with(ac_lamps(source));
             for exe in [None, solver()] {
-                for r in [report(&sheet, exe.as_deref()), project_report_with(&project_of(vec![sheet.clone()]), exe.as_deref())] {
+                // プロジェクト全体では式で計算するが、判定できないものが残るので合格にはならない
+                let all = project_report_with(&project_of(vec![sheet.clone()]), exe.as_deref());
+                assert_eq!(all.solve, SolveStatus::Solved, "{source:?}");
+                for name in ["L2", "L3"] {
+                    assert!(with_code(&all, NOT_JUDGED).iter().any(|d| d.message.contains(name)), "{source:?} {name}: {:?}", all.diagnostics);
+                }
+                // 三相のこの図は、L1とL2が短絡しているので、電流は比べない
+                assert_eq!(with_code(&all, "elec.wire_ampacity").is_empty(), source.0 == "ac3_source", "{:?}", all.diagnostics);
+                assert!(all.assumptions.iter().any(|a| a.contains("交流")), "{:?}", all.assumptions);
+                for r in [report(&sheet, exe.as_deref())] {
                     let SolveStatus::NotRun { reason, cause } = &r.solve else { panic!("{source:?} {:?}", r.solve) };
                     assert_eq!(*cause, NotRunCause::NoSource);
                     assert!(reason.contains("交流") && reason.contains("G1"), "{reason}");
@@ -6403,7 +6415,9 @@ mod tests {
                 assert!(!matches!(r.solve, SolveStatus::Failed { .. }), "{:?}", r.solve);
                 assert!(with_code(&r, LOAD_NOT_ENERGIZED).is_empty(), "{:?}", r.diagnostics);
                 let told = with_code(&r, NOT_JUDGED);
-                assert!(told.iter().any(|d| d.message.starts_with("L2: 交流の電源につながるため")), "{told:?}");
+                // シートの回路計算は交流の電源を、プロジェクトの式の計算は足りないデータを理由にする
+                let reasons = ["L2: 交流の電源につながるため", "L2: 長さが未入力の電線があるため"];
+                assert!(told.iter().any(|d| reasons.iter().any(|reason| d.message.starts_with(reason))), "{told:?}");
             }
         }
     }
@@ -6432,8 +6446,8 @@ mod tests {
         assert!(with_code(&r, NOT_JUDGED).iter().any(|d| d.message.starts_with("K1: 交流のコイル")), "{:?}", r.diagnostics);
     }
 
-    /// A load on an AC supply is told as not judged because of the AC supply, not as a load that no contact state energizes.
-    /// 交流の電源につながる負荷は、電流が流れない回路とは示さず、交流のため判定していないことを知らせます。
+    /// A load on an AC supply is calculated by formula and is never told as a load that no contact state energizes.
+    /// 交流の電源につながる負荷は式で計算し、電流が流れない回路とは示しません。
     #[test]
     fn a_load_on_an_ac_supply_is_not_called_unenergized() {
         let Some(exe) = solver() else { return };
@@ -6449,7 +6463,7 @@ mod tests {
             assert!(with_code(&r, code).is_empty(), "{:?}", r.diagnostics);
         }
         let told = with_code(&r, NOT_JUDGED);
-        assert!(told.iter().any(|d| d.entity_ids == [id] && d.message.contains("交流")), "{told:?}");
+        assert!(told.iter().any(|d| d.entity_ids == [id] && d.message.contains("長さが未入力の電線")), "{told:?}");
     }
 
     /// Every drawing and electrical check code is counted once, so the number shown in the result matches the checks.

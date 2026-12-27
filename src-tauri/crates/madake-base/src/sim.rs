@@ -249,6 +249,9 @@ pub struct SimOpResult {
     pub operated: Vec<String>,
     /// `operated` のうち、コイルに電圧がかかったことだけで操作している機器の参照記号 (昇順)。
     pub auto_operated: Vec<String>,
+    /// 交流の計算の要約。交流の電源がない図面では出さない。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ac: Option<crate::ac_calc::AcSummary>,
 }
 
 /// コイルが動作したとみなす、定格電圧に対する割合。
@@ -827,6 +830,7 @@ pub(crate) fn solve(
         assumptions: assumptions_for(ContactMode::AsDrawn, &sheet.electrical),
         operated,
         auto_operated,
+        ac: None,
     };
     Ok(Solved { result, deck, deck_opts })
 }
@@ -2934,7 +2938,7 @@ mod wiring_tests {
         assert!(found.iter().all(|d| d.code != "elec.not_evaluated"), "{found:?}");
         let Some(exe) = crate::ngspice::find_ngspice() else { return };
         let err = simulate_op_opts_with(&exe, &s, &sheet_symbol_defs(&s), &SimOptions::default()).unwrap_err();
-        assert!(err.to_string().contains("G1: 交流の電源はまだ計算できない"), "{err}");
+        assert!(err.to_string().contains("G1: 交流の電源は直流の回路計算に含めない"), "{err}");
     }
 
     /// An AC source beside a DC circuit is listed as not judged, so the result is not taken for the whole drawing.

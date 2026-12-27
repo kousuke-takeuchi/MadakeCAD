@@ -324,3 +324,35 @@ fn a_shared_neutral_is_not_judged() {
     let r = run(&p);
     not_judged(&r, "H1: 中性線を複数の相");
 }
+
+/// The project verification reports an AC voltage drop and states the assumptions, without a solver.
+/// プロジェクトの検証は、回路計算プログラムなしで交流の電圧降下を指摘し、計算の前提を示します。
+#[test]
+fn the_verification_reports_the_ac_drop() {
+    let mut p = project();
+    source1(&mut p, 30.0, 2.0);
+    load1(&mut p, "H1", &[("current_a", "10")], ("U", "V"), 10.0, 2.0);
+    let r = crate::verify::verify_project_report(&p);
+    assert_eq!(r.solve, crate::verify::SolveStatus::Solved);
+    let codes: Vec<&str> = r.diagnostics.iter().map(|d| d.code.as_str()).collect();
+    assert!(codes.contains(&"elec.voltage_drop") && !codes.contains(&"elec.not_judged"), "{codes:?}");
+    assert!(r.assumptions.iter().any(|a| a.contains("35.6")), "{:?}", r.assumptions);
+    let sheet = crate::device_function::verify_sheet_report_named(&p, &p.sheets[0]);
+    assert!(sheet.diagnostics.iter().any(|d| d.code == "elec.voltage_drop"), "{:?}", sheet.diagnostics);
+}
+
+/// The simulation of an AC-only project returns currents, wire ratios and drop, without a solver.
+/// 交流だけのプロジェクトのシミュレーションは、ngspiceなしで電流、電線の負荷率、電圧降下を返します。
+#[test]
+fn the_simulation_returns_the_ac_results() {
+    let mut p = project();
+    source1(&mut p, 30.0, 2.0);
+    load1(&mut p, "H1", &[("current_a", "10")], ("U", "V"), 10.0, 2.0);
+    let r = crate::project_sim::simulate_project(&p, None, &Default::default()).expect("計算できる");
+    let ac = r.ac.as_ref().expect("交流の要約");
+    assert!(!ac.with_dc);
+    close(ac.parts[0].drop_percent, 35.6 * 40.0 * 10.0 / 2000.0 / 200.0 * 100.0);
+    assert!(r.findings.iter().any(|f| f.code == "sim.voltage_drop"), "{:?}", r.findings);
+    assert!(r.loads.iter().all(|l| l.amps == Some(10.0) && l.ratio.is_some()), "{:?}", r.loads);
+    close(r.devices.iter().find(|d| d.reference == "H1").and_then(|d| d.volts), 200.0 - 7.12);
+}

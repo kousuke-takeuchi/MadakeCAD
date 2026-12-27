@@ -259,8 +259,8 @@ fn a_project_without_a_source_is_an_error() {
     assert!(r.unwrap_err().to_string().contains("プロジェクトに電源がありません"));
 }
 
-/// An AC supply on another sheet does not stop the DC calculation, and it is reported as not calculated.
-/// 別のシートに交流の電源があっても直流の計算は止まらず、交流は計算していないと知らせます。
+/// An AC supply on another sheet does not stop the DC calculation, and its sheet shows the calculation by formula.
+/// 別のシートに交流の電源があっても直流の計算は止まらず、そのシートには式の計算の結果を表示します。
 #[test]
 fn an_ac_supply_elsewhere_does_not_stop_the_dc_calculation() {
     let mut p = project(2);
@@ -268,12 +268,12 @@ fn an_ac_supply_elsewhere_does_not_stop_the_dc_calculation() {
     lamp(&mut p, 0, "L1", "P", "N");
     let ac = battery(&mut p, 1, "BT2", "AC100V", "U", "V");
     let (Some(all), Some(first)) = (ok(&p, None), ok(&p, Some(0))) else { return };
-    assert!(all.findings.iter().any(|f| f.code == "sim.not_judged" && f.entity_ids == [ac]), "{:?}", all.findings);
+    assert!(all.ac.as_ref().is_some_and(|a| a.with_dc), "{:?}", all.ac);
     assert!((amps(&first, "L1") - 1.0).abs() < 0.01);
-    assert!(first.warnings.iter().any(|w| w.contains("BT2")), "{:?}", first.warnings);
-    let Some(second) = solve(&p, Some(1), &SimOptions::default()) else { return };
-    let message = second.unwrap_err().to_string();
-    assert!(message.contains("交流"), "{message}");
+    assert!(first.warnings.iter().all(|w| !w.contains("BT2")), "{:?}", first.warnings);
+    let Some(second) = ok(&p, Some(1)) else { return };
+    assert!(second.components.iter().all(|c| c.entity_id == ac), "{:?}", second.components);
+    assert!(second.assumptions.iter().any(|a| a.contains("交流")), "{:?}", second.assumptions);
 }
 
 /// A study case that operates a switch on one sheet applies when another sheet is shown.
@@ -376,8 +376,8 @@ fn a_replaced_supply_value_reaches_a_sheet_behind_an_open_contact() {
     assert!((r.unwrap().voltage - 24.0).abs() < 1e-9);
 }
 
-/// A part fed by an AC supply is not judged, and the message says that contacts of its relay stay as drawn.
-/// 交流の電源につながる部品は判定せず、そのリレーの接点は図面の状態で計算したことを知らせます。
+/// A coil on an AC supply does not operate its relay, and the message says that the contacts stay as drawn.
+/// 交流の電源につながるコイルは接点を動作させず、接点は図面の状態で計算したことを知らせます。
 #[test]
 fn parts_on_an_ac_supply_are_named_as_not_calculated() {
     for supply in ["battery", "ac_source"] {
@@ -389,13 +389,12 @@ fn parts_on_an_ac_supply_are_named_as_not_calculated() {
         let k1 = part(&mut p, 1, "relay_coil", "K1", "AC100V", &[("current_a", "0.04")], &[("A1", "U"), ("A2", "V")]);
         let Some(r) = ok(&p, None) else { return };
         let named = r.findings.iter().filter(|f| f.code == "sim.not_judged").collect::<Vec<_>>();
-        assert!(named.iter().any(|f| f.entity_ids == [ac]), "{supply} {named:?}");
         let coil = named.iter().find(|f| f.entity_ids == [k1]).expect("コイル");
         assert!(coil.message.contains("交流") && coil.message.contains("図面の状態"), "{}", coil.message);
         // 電池は電源として部品の一覧に載る。交流電源のシンボルは定格を持たないので、もともと載らない
         assert_eq!(r.devices.iter().any(|d| d.entity_id == ac), supply == "battery");
-        let Some(view) = solve(&p, Some(1), &SimOptions::default()) else { return };
-        assert!(view.unwrap_err().to_string().contains("交流"), "{supply}");
+        let Some(view) = ok(&p, Some(1)) else { return };
+        assert!(view.findings.iter().any(|f| f.entity_ids == [k1]), "{supply}: {:?}", view.findings);
     }
 }
 
@@ -819,8 +818,8 @@ fn an_ac_supply_and_an_unreadable_supply_are_both_named() {
     }
 }
 
-/// When every supply is AC, the calculation is refused with the names of the supplies.
-/// 電源が交流だけのときは、計算せずに、その電源を示します。
+/// When every supply is AC, the result is calculated by formula and names what it cannot judge.
+/// 電源が交流だけのときは式で計算し、判定できないものを示します。
 #[test]
 fn only_ac_supplies_are_named_in_the_error() {
     let mut p = project(2);
@@ -828,8 +827,12 @@ fn only_ac_supplies_are_named_in_the_error() {
     battery(&mut p, 0, "BT2", "AC100V", "U", "V");
     lamp(&mut p, 1, "L1", "R", "S");
     for view in [None, Some(0), Some(1)] {
+        if view == Some(0) {
+            continue;
+        }
         let Some(r) = solve(&p, view, &SimOptions::default()) else { return };
-        let message = r.unwrap_err().to_string();
-        assert!(message.contains("G1: 交流") && message.contains("BT2: 交流"), "{message}");
+        let r = r.unwrap();
+        assert!(r.ac.as_ref().is_some_and(|a| !a.with_dc), "{view:?}");
+        assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.message.starts_with("L1: ")), "{:?}", r.findings);
     }
 }

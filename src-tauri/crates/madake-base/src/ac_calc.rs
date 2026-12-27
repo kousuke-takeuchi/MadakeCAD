@@ -10,12 +10,15 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::electrical_data::{Field, RatingValue, Ratings};
-use crate::model::{Entity, EntityId, Project, Sheet, SimFault, SymbolInstance};
+use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SimFault, SymbolInstance};
+use crate::sim::{DeviceResult, EntityLoad, LimitKind, LoadKind, RatingUnit, SimFinding, SimOpResult, Unjudged};
 use crate::potential::Pole;
 use crate::rating::{normalize, parse_quantity, Unit, AMPACITY_NOTE};
 use crate::spice::{point_key, ContactMode, DeckOptions, Groups};
-use crate::symbol::{DefIndex, SimRole, SymbolDef};
+use crate::symbol::{ContactPosition, DefIndex, SimRole, SymbolDef};
+use crate::verify::{NotRunCause, SolveStatus, VerifyReport, NOT_JUDGED};
 
 /// 電圧降下の係数 (導体1本あたり)。2線式は往復の2本で 35.6 になる。
 const K_PER_CONDUCTOR: f64 = 17.8;
@@ -46,7 +49,7 @@ pub struct AcFinding {
 }
 
 /// 電流を消費する部品1つ (負荷、変圧器の一次側、消費の分からない部品)。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, schemars::JsonSchema)]
 pub struct AcSink {
     pub entity_id: EntityId,
     pub reference: String,
@@ -362,6 +365,7 @@ pub fn calculate(project: &Project, opts: &DeckOptions) -> AcReport {
     calc.bridge = calc.graph.bridges();
     calc.sinks();
     calc.transformers();
+    calc.coil_contacts();
     calc.conductors();
     calc.assumptions();
     calc.report
@@ -804,6 +808,28 @@ impl Calc<'_> {
         Ok(watts / (factor * volts * pf))
     }
 
+    /// 交流のコイルは接点を動作させないので、図面の状態で計算するときは、そのことを知らせる。
+    fn coil_contacts(&mut self) {
+        if self.opts.contacts != ContactMode::AsDrawn {
+            return;
+        }
+        let coil = |s: &SymbolInstance| crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil);
+        let driven: Vec<EntityId> = self
+            .report
+            .sinks
+            .iter()
+            .filter(|sink| self.raw.get(&sink.entity_id).is_some_and(|s| {
+                coil(s)
+                    && !self.opts.operated.contains(&s.reference)
+                    && self.raw.values().any(|c| !coil(c) && !s.reference.is_empty() && c.reference == s.reference)
+            }))
+            .map(|sink| sink.entity_id)
+            .collect();
+        for id in driven {
+            self.not_judged(id, "交流のコイルによる接点の動作は計算していないため、接点は図面の状態で計算しています");
+        }
+    }
+
     /// 変圧器の一次側。二次につながる変圧器を先に計算する。
     fn transformers(&mut self) {
         let mut waiting: Vec<usize> = (0..self.supplies.len()).filter(|&i| self.supplies[i].transformer).collect();
@@ -1094,7 +1120,7 @@ impl Calc<'_> {
 
     fn assumptions(&mut self) {
         let contacts = if self.opts.contacts == ContactMode::AsDrawn {
-            "交流の接点と開閉器は、図面の状態と操作の指定で計算しています。コイルによる接点の動作は計算していません。"
+            "交流の接点と開閉器は、図面の状態と操作の指定で計算しています。直流の回路で電圧がかかるコイルの接点は動作させ、交流のコイルの接点は操作の指定で動かします。"
         } else {
             "交流の接点と開閉器は、すべて閉じているとして計算しています (切り替え接点は操作した側)。"
         };
@@ -1110,4 +1136,153 @@ impl Calc<'_> {
         self.report.findings.sort_by(|a, b| (a.code, a.entity_id, &a.message).cmp(&(b.code, b.entity_id, &b.message)));
         self.report.findings.dedup_by(|a, b| a.code == b.code && a.entity_id == b.entity_id && a.message == b.message);
     }
+}
+
+impl AcCode {
+    fn name(self) -> &'static str {
+        match self {
+            Self::WireAmpacity => "wire_ampacity",
+            Self::WireUnchecked => "wire_unchecked",
+            Self::FuseRating => "fuse_rating",
+            Self::ContactRating => "contact_rating",
+            Self::TransformerRating => "transformer_rating",
+            Self::VoltageDrop => "voltage_drop",
+            Self::NotJudged => "not_judged",
+        }
+    }
+
+    fn severity(self) -> Severity {
+        match self {
+            Self::WireAmpacity => Severity::Error,
+            Self::FuseRating | Self::ContactRating | Self::TransformerRating | Self::VoltageDrop => Severity::Warning,
+            Self::WireUnchecked | Self::NotJudged => Severity::Info,
+        }
+    }
+}
+
+/// シミュレーションの結果に載せる、交流の計算の要約。
+#[derive(Debug, Clone, serde::Serialize, schemars::JsonSchema)]
+pub struct AcSummary {
+    /// 直流の回路も計算した。
+    pub with_dc: bool,
+    /// 交流の部品ごとの電流、回路の電圧、電圧降下。
+    pub parts: Vec<AcSink>,
+}
+
+/// 検証の結果に交流の計算を反映する。`sheet` を指定すると、そのシートの指摘だけを足す。
+pub(crate) fn apply_to_report(project: &Project, report: &mut VerifyReport, sheet: Option<SheetId>) {
+    let ac = calculate(project, &DeckOptions { contacts: ContactMode::AllClosed { changeover: ContactPosition::Operated }, ..Default::default() });
+    if !ac.active {
+        return;
+    }
+    let owner: BTreeMap<EntityId, SheetId> =
+        project.real_sheets().flat_map(|s| s.entities.keys().map(|id| (*id, s.id))).collect();
+    let shown = |id: &EntityId| sheet.is_none_or(|s| owner.get(id) == Some(&s));
+    if sheet.is_some() && !ac.handled.iter().chain(ac.wires.iter().map(|w| &w.entity_id)).any(shown) {
+        return;
+    }
+    // 直流の計算が出す「交流のため判定していない」指摘は、式で計算した結果に置き換える
+    report.diagnostics.retain(|d| {
+        let replaced = [NOT_JUDGED, "elec.unreachable_load"].contains(&d.code.as_str())
+            && !d.entity_ids.is_empty()
+            && d.entity_ids.iter().all(|id| ac.handled.contains(id));
+        !replaced
+    });
+    for f in ac.findings.iter().filter(|f| shown(&f.entity_id)) {
+        let Some(&sheet_id) = owner.get(&f.entity_id) else { continue };
+        report.diagnostics.push(Diagnostic {
+            severity: f.code.severity(),
+            code: format!("elec.{}", f.code.name()),
+            message: f.message.clone(),
+            sheet_id,
+            entity_ids: vec![f.entity_id],
+        });
+    }
+    if matches!(report.solve, SolveStatus::NotRun { cause: NotRunCause::NoSource, .. }) {
+        report.solve = SolveStatus::Solved;
+        report.diagnostics.retain(|d| d.code != "elec.not_evaluated");
+    }
+    report.assumptions.extend(ac.assumptions);
+}
+
+/// シミュレーションの結果に交流の計算を足す。`with_dc` は直流の回路も計算したか。
+pub(crate) fn apply_to_simulation(ac: &AcReport, result: &mut SimOpResult, with_dc: bool) {
+    let replaced = |ids: &[EntityId]| !ids.is_empty() && ids.iter().all(|id| ac.handled.contains(id));
+    result.findings.retain(|f| !(f.code == "sim.not_judged" && replaced(&f.entity_ids)));
+    result.findings.extend(ac.findings.iter().map(|f| SimFinding {
+        code: format!("sim.{}", f.code.name()),
+        severity: f.code.severity(),
+        reference: f.reference.clone(),
+        entity_ids: vec![f.entity_id],
+        value: f.value,
+        limit: f.limit,
+        message: f.message.clone(),
+    }));
+    result.findings.sort_by_key(|f| match f.severity {
+        Severity::Error => 0,
+        Severity::Warning => 1,
+        Severity::Info => 2,
+    });
+    for wire in &ac.wires {
+        // 合計が足りない電線は、超過のときだけ値を出す
+        let over = wire.limit.is_some_and(|l| wire.amps > l);
+        let amps = (!wire.partial || over).then_some(wire.amps);
+        let load = EntityLoad {
+            entity_id: wire.entity_id,
+            kind: LoadKind::Wire,
+            amps,
+            volts: vec![None, None],
+            limit: wire.limit,
+            limit_kind: wire.limit.map(|_| LimitKind::WireAmpacity),
+            ratio: amps.zip(wire.limit).map(|(a, l)| a / l),
+        };
+        match result.loads.iter_mut().find(|l| l.entity_id == wire.entity_id) {
+            Some(found) if found.amps.is_none_or(|a| a < 1e-6) => *found = load,
+            Some(_) => {}
+            None => result.loads.push(load),
+        }
+    }
+    let device = |entity_id, reference: &str, symbol_id: &str, volts, amps: Option<f64>, rating: Option<f64>, partial: bool| DeviceResult {
+        entity_id,
+        reference: reference.to_string(),
+        symbol_id: symbol_id.to_string(),
+        volts,
+        amps,
+        rating,
+        rating_unit: rating.map(|_| RatingUnit::A),
+        unjudged: if amps.is_none() || partial {
+            Some(Unjudged::NoCurrent)
+        } else {
+            rating.is_none().then_some(Unjudged::NoRating)
+        },
+    };
+    result.devices.retain(|d| !ac.sinks.iter().any(|s| s.entity_id == d.entity_id) && !ac.devices.iter().any(|a| a.entity_id == d.entity_id));
+    result.devices.extend(ac.sinks.iter().map(|s| {
+        let volts = s.volts.zip(s.drop_percent).map(|(v, p)| v * (1.0 - p / 100.0));
+        device(s.entity_id, &s.reference, &s.symbol_id, volts, s.amps, None, false)
+    }));
+    result.devices.extend(ac.devices.iter().map(|d| device(d.entity_id, &d.reference, &d.symbol_id, None, Some(d.amps), d.rating, d.partial)));
+    result.devices.sort_by(|a, b| crate::natural::natural_cmp(&a.reference, &b.reference));
+    result.assumptions.extend(ac.assumptions.iter().cloned());
+    result.ac = Some(AcSummary { with_dc, parts: ac.sinks.clone() });
+}
+
+/// 直流の回路がない図面の、交流の計算の結果。
+pub(crate) fn simulation_of(ac: &AcReport) -> SimOpResult {
+    let mut result = SimOpResult {
+        voltage: ac.voltage,
+        nets: Vec::new(),
+        components: Vec::new(),
+        warnings: Vec::new(),
+        findings: Vec::new(),
+        loads: Vec::new(),
+        devices: Vec::new(),
+        status: SolveStatus::Solved,
+        assumptions: Vec::new(),
+        operated: Vec::new(),
+        auto_operated: Vec::new(),
+        ac: None,
+    };
+    apply_to_simulation(ac, &mut result, false);
+    result
 }

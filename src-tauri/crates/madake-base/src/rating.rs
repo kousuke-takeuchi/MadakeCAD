@@ -70,7 +70,7 @@ pub enum RatingError {
     WrongUnit,
     /// 負の値 (読み取れるが、定格としては使えない)。
     Negative,
-    /// 交流の電源 (まだ計算できない)。
+    /// 交流の電源 (直流の回路計算に含めない)。
     Alternating,
 }
 
@@ -658,11 +658,11 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
                 Some(text) => (supply_key, text),
                 None => ("value", s.value.as_str()),
             };
-            let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
+            let message = format!("{label}: 交流の電源は直流の回路計算に含めないため、この部品がある回路は「未評価」です");
             push(field, text, RatingError::Alternating, message);
         }
         if def.as_ref().is_some_and(|d| d.id == "ac_source" || d.id == "ac3_source") {
-            let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
+            let message = format!("{label}: 交流の電源は直流の回路計算に含めないため、この部品がある回路は「未評価」です");
             push("value", s.value.as_str(), RatingError::Alternating, message);
         }
         for &(key, unit) in ATTRIBUTES {
