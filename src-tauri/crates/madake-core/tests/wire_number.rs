@@ -402,14 +402,14 @@ fn a_typed_number_stays_manual_in_a_batch_with_a_numbering_run() {
     assert_settled(engine.project(), "batch");
 }
 
-/// Numbering everything again keeps a typed name on a net even when the net also carries an earlier numeric number.
-/// すべて振り直しても、数字の線番が先に付いていたネットに入力した名前は残る。
+/// Numbering everything again gives a net with two typed numbers, one of them not digits, one new number.
+/// すべて振り直すと、手で入力した番号が2つある (片方は数字でない) ネットは、新しい1つの番号になる。
 #[test]
-fn a_name_survives_renumbering_next_to_an_earlier_number() {
+fn numbering_everything_replaces_both_typed_numbers_of_a_net() {
     let (mut engine, _) = engine_with_chain([Some("7"), Some("P24"), None]);
     engine.execute(command(json!({"type": "renumber_wires", "mode": "renumber", "start": 100}))).unwrap();
-    assert_eq!(printed(engine.project())[&id(1)].0, "P24");
-    assert_eq!(printed(engine.project())[&id(2)].0, "P24");
+    assert_eq!(printed(engine.project())[&id(1)].0, "100");
+    assert_eq!(printed(engine.project())[&id(2)].0, "100");
 }
 
 /// The command that puts back the number table is only for undo and is refused from outside.

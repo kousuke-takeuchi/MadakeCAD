@@ -164,7 +164,7 @@ pub enum Commands {
         /// シートID (省略時はプロジェクト全体で一意に採番)
         #[arg(long, value_name = "ID")]
         sheet: Option<String>,
-        /// 採番方式: append (new)=未採番のネットだけ追い番 / except-manual=手入力を除いて振り直し / renumber (all)=全て振り直し
+        /// 採番方式: append (new)=未採番のネットだけ追い番 / except-manual=手入力を除いて振り直し / renumber (all)=手入力も含めて振り直し (確定の線番は保持)
         #[arg(long, value_enum, default_value_t = RenumberMode::Append)]
         mode: RenumberMode,
         /// 開始番号

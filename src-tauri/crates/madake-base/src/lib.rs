@@ -49,6 +49,7 @@ pub mod search;
 pub mod shape;
 pub mod sim;
 pub mod spice;
+pub mod supply_net;
 pub mod stroke_font;
 pub mod svg;
 pub mod symbol;

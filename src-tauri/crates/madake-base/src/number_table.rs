@@ -17,6 +17,7 @@ use crate::netlist::{
     extract_wire_nets_without_jumpers, join_sheets, merge_by_name, sheet_netlist, sheet_netlist_without_jumpers,
     wire_no_order, Net,
 };
+use crate::supply_net::{is_supply_name, mark_names, supply_name};
 use crate::symbol::{sheet_symbol_defs, SymbolDef};
 use crate::wire_number::{
     WireNumberEntry, WireNumberFields, WireNumberId, WireNumberSlot, WireNumberState,
@@ -1236,17 +1237,44 @@ fn written<'a>(sheet: Cow<'a, Sheet>, list: Vec<Loan>) -> Cow<'a, Sheet> {
     Cow::Owned(out)
 }
 
+/// 番号が1つも無い電源・接地のまとまりの配線に、番号の代わりに書く名前を写す。番号は持たせない。
+/// 名前は番号を書く所に出すものなので、線番が1つも無い図面には写さない。
+fn supply_named<'a>(project: &Project, sheet: Cow<'a, Sheet>, symbols: &[SymbolDef]) -> Cow<'a, Sheet> {
+    if project.wire_numbers.is_empty()
+        || !sheet.entities.values().any(|e| matches!(e, Entity::Wire(w) if text_of(w).is_none()))
+    {
+        return sheet;
+    }
+    let marks = mark_names(&sheet, symbols);
+    let labelled = |e: &Entity| matches!(e, Entity::NetLabel(l) if is_supply_name(&l.name));
+    if marks.is_empty() && !sheet.entities.values().any(labelled) {
+        return sheet;
+    }
+    let list = sheet_netlist_without_jumpers(&sheet, symbols);
+    let loans: Vec<Loan> = list
+        .named()
+        .filter_map(|(net, names)| {
+            let name = supply_name(&names.names, &marks)?;
+            net.wire_ids.iter().all(|id| sheet_wire(&sheet, id).and_then(text_of).is_none()).then_some((net, name))
+        })
+        .flat_map(|(net, name)| net.wire_ids.iter().map(|id| Loan { wire: *id, text: name.clone(), number: None }))
+        .collect();
+    written(sheet, loans)
+}
+
 /// 図面に描く形のシート。番号が1つも無いまとまりに、ラベルでつながる別のシートの番号を写す。
 /// 画面・SVG・PDF・DXF・KiCad・ネットリストが使う。写すものが無ければそのまま返す。
+/// 番号の無い電源・接地のまとまりには名前を写す。
 pub fn printed_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
-    written(Cow::Borrowed(sheet), lend(project, |l| l.borrowed(sheet)))
+    let numbered = written(Cow::Borrowed(sheet), lend(project, |l| l.borrowed(sheet)));
+    supply_named(project, numbered, &sheet_symbol_defs(sheet))
 }
 
 /// [`printed_sheet`] と同じ形を、まだ図面へ書いていないシート (引き直し・並べ直し・下書きの案) で作る。
 /// 同じidの元のシートを調べた結果は使わない。
 pub fn printed_plan<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
     let loans = Lender { project, known: Default::default() }.borrowed(sheet);
-    written(Cow::Borrowed(sheet), loans)
+    supply_named(project, written(Cow::Borrowed(sheet), loans), &sheet_symbol_defs(sheet))
 }
 
 /// 古い形式のファイルを開いたときの知らせ: 線番の無い配線に、ほかのシートの線番を印字するシートと、その番号。
@@ -1275,9 +1303,14 @@ pub(crate) fn borrowing_note(project: &Project) -> Option<String> {
 /// 画面に描く線番 ([`number_labels`]) を、別のシートから借りる番号も含めて返す。
 pub fn project_number_labels(project: &Project, sheet: &Sheet) -> Vec<WireNumberLabel> {
     let list = lend(project, |l| l.borrowed(sheet));
-    let lent: HashSet<EntityId> = list.iter().map(|loan| loan.wire).collect();
-    let sheet = written(Cow::Borrowed(sheet), list);
-    let mut labels = number_labels(&sheet, &sheet_symbol_defs(&sheet));
+    let printed = printed_sheet(project, sheet);
+    let blank = |id: &EntityId| sheet_wire(sheet, id).and_then(text_of).is_none();
+    let lent: HashSet<EntityId> = list
+        .iter()
+        .map(|loan| loan.wire)
+        .chain(printed.entities.keys().copied().filter(|id| sheet_wire(&printed, id).and_then(text_of).is_some() && blank(id)))
+        .collect();
+    let mut labels = number_labels(&printed, &sheet_symbol_defs(&printed));
     for label in labels.iter_mut().filter(|l| l.wire_ids.iter().all(|id| lent.contains(id))) {
         label.borrowing_wire_ids = label.wire_ids.clone();
     }
@@ -1294,7 +1327,9 @@ pub fn shown(project: &Project) -> Cow<'_, Project> {
     let mut out = Cow::Borrowed(project);
     let lent: Vec<Vec<Loan>> = lend(project, |l| project.sheets.iter().map(|s| l.borrowed(s)).collect());
     for ((i, sheet), lent) in project.sheets.iter().enumerate().zip(lent) {
-        if let Cow::Owned(sheet) = written(shown_sheet(sheet, &sheet_symbol_defs(sheet)), lent) {
+        let symbols = sheet_symbol_defs(sheet);
+        let numbered = written(written(Cow::Borrowed(sheet), borrowed(sheet, &symbols)), lent);
+        if let Cow::Owned(sheet) = supply_named(project, numbered, &symbols) {
             out.to_mut().sheets[i] = sheet;
         }
     }

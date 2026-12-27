@@ -17,6 +17,7 @@ use crate::netlist::{
     wire_number_conflicts, SheetNetlist, WireNumberConflict,
 };
 use crate::number_table::per_sheet;
+use crate::supply_net::{mark_names, supply_name};
 use crate::symbol::sheet_symbol_defs;
 use crate::wire_number::{WireNumberId, WireNumberState};
 
@@ -30,7 +31,7 @@ pub enum RenumberMode {
     Append,
     /// 手入力を除く振り直し: 自動の番号を捨てて振り直す。手入力の番号は保持する。
     ExceptManual,
-    /// 振り直し (`all` とも書く): 数字の線番を全て捨てて振り直す。数字でない手動の名前は保持する。
+    /// すべて振り直し (`all` とも書く): 自動と手入力の番号を捨てて振り直す。固定した番号は保持する。
     #[serde(alias = "all")]
     Renumber,
 }
@@ -92,6 +93,8 @@ struct Unit {
     named: bool,
     /// 2枚以上のシートにある。
     spans: bool,
+    /// 電源・接地の名前を持つ ([`crate::supply_net`])。採番は番号を付けない。
+    supply: bool,
 }
 
 /// 線番を書く配線の集まり1つ。`keep` が None なら新しい番号を振る。
@@ -153,6 +156,8 @@ impl<'a> Plan<'a> {
     }
 
     fn units(&self) -> Vec<Unit> {
+        let marks: BTreeSet<String> =
+            self.sheets.iter().flat_map(|s| mark_names(s, &sheet_symbol_defs(s))).collect();
         join_sheets(&self.netlists.iter().collect::<Vec<_>>())
             .into_iter()
             .filter_map(|group| {
@@ -164,9 +169,19 @@ impl<'a> Plan<'a> {
                 wires.dedup();
                 let named = group.iter().any(|m| !m.2.names.is_empty());
                 let spans = group.iter().any(|m| m.0 != group[0].0);
-                (!wires.is_empty()).then_some(Unit { wires, named, spans })
+                let supply = group.iter().any(|m| supply_name(&m.2.names, &marks).is_some());
+                (!wires.is_empty()).then_some(Unit { wires, named, spans, supply })
             })
             .collect()
+    }
+
+    /// この採番が置き換えうる番号を持つ配線か。
+    fn replaceable(&self, key: &WireKey) -> bool {
+        let info = &self.info[key];
+        match self.mode {
+            RenumberMode::Renumber => info.text.is_some() && !info.marked,
+            _ => info.auto,
+        }
     }
 
     fn sheet_order(&self, id: SheetId) -> usize {
@@ -235,11 +250,7 @@ impl<'a> Plan<'a> {
         if self.mode == RenumberMode::Renumber {
             let marked = self.winner(unit.wires.iter().filter(|k| self.info[*k].marked));
             let given = self.winner(unit.wires.iter().filter(|k| listed(k)));
-            // 数字の番号が先に発行されていても、名前のほうを残す
-            let name = || {
-                self.winner(unit.wires.iter().filter(|k| self.info[*k].text.is_some_and(|t| !is_generated_number(t))))
-            };
-            let keep = marked.or(given).or_else(name);
+            let keep = marked.or(given);
             // 固定されている別の番号を持つWireは書き換えない
             let wires = unit
                 .wires
@@ -355,8 +366,12 @@ impl<'a> Plan<'a> {
             if !unit.wires.iter().any(|k| target.is_none_or(|t| k.0 == t)) {
                 continue;
             }
-            // 1枚に閉じたラベル付きのネットは、名前があるので番号を付けない (自動で付けた番号があれば扱う)
-            if unit.named && !unit.spans && !unit.wires.iter().any(|k| self.info[k].auto) {
+            // 電源・接地のネットは名前を番号の代わりに書くので、ある番号もそのままにする
+            if unit.supply {
+                continue;
+            }
+            // 1枚に閉じたラベル付きのネットは、名前があるので番号を付けない (この採番が置き換える番号があれば扱う)
+            if unit.named && !unit.spans && !unit.wires.iter().any(|k| self.replaceable(k)) {
                 continue;
             }
             let foreign: HashSet<WireKey> = unit
@@ -897,15 +912,15 @@ mod tests {
         assert_eq!(net_of(&engine, sid, ids[2]).as_deref(), Some("3"));
     }
 
-    /// A hand-written name that is not a plain number (for example "24V_1") survives a full renumber.
-    /// 数字ではない手書きの名前 (例: "24V_1") は、全振り直しをしても消えずに残る。
+    /// A full renumber also replaces a typed number that is not plain digits (for example "24V_1").
+    /// 全振り直しは、数字ではない手入力の番号 (例: "24V_1") も置き換える。
     #[test]
-    fn renumber_keeps_manual_non_numeric_names() {
+    fn renumber_replaces_a_typed_number_that_is_not_digits() {
         let (mut engine, sid, ids) = three_rows(Some("24V_1"));
         renumber(&mut engine, Some(sid), RenumberMode::Renumber, 1);
         assert_eq!(net_of(&engine, sid, ids[0]).as_deref(), Some("1"));
-        assert_eq!(net_of(&engine, sid, ids[1]).as_deref(), Some("24V_1"));
-        assert_eq!(net_of(&engine, sid, ids[2]).as_deref(), Some("2"));
+        assert_eq!(net_of(&engine, sid, ids[1]).as_deref(), Some("2"));
+        assert_eq!(net_of(&engine, sid, ids[2]).as_deref(), Some("3"));
     }
 
     /// A net that carries a net label keeps the label as its name and is never given a wire number.
