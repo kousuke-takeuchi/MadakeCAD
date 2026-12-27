@@ -42,8 +42,8 @@ pub enum SpiceError {
     /// 電源のシンボルはあるが、役割が使うピンが見つからない。部品ごとの注意が付く。
     #[error("このシートに電源がありません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
     SourceExcluded { devices: Vec<(EntityId, String)> },
-    /// 電源か変換器の値を読み取れない。推定した値では計算しない。
-    #[error("定格の値を読み取れないため、回路を計算できません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
+    /// 電源か変換器の値を読み取れないか、電源が交流だけ。推定した値では計算しない。理由は部品ごとの文が示す。
+    #[error("回路を計算できません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
     UnreadableValue { devices: Vec<(EntityId, String)> },
 }
 

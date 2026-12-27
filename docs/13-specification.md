@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6405 specification clauses** across 6 areas.
+**6406 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1635,6 +1635,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A 14 sq wire carrying 90 A is an error that states the conditions of the allowable current. <sub>`a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions`</sub>
 - A 400 sq wire carrying current is noted as not judged and has no limit. <sub>`a_400_sq_wire_is_unchecked_and_has_no_limit`</sub>
 - A source whose voltage cannot be read is not simulated with a guessed voltage. <sub>`an_unreadable_source_voltage_stops_the_simulation`</sub>
+- When the only supply is AC, the message says that the AC supply is not calculated and does not blame an unreadable rating. <sub>`an_ac_only_circuit_is_refused_with_the_real_reason`</sub>
 - A replaced rating that cannot be read is an error with the device name, and the rating is not judged. <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
 - A lamp behind a make pushbutton draws no current until the pushbutton is operated. <sub>`a_make_pushbutton_passes_current_only_when_operated`</sub>
 - A lamp behind an emergency stop draws current until the emergency stop is operated. <sub>`an_emergency_stop_cuts_the_current_when_operated`</sub>
@@ -1991,7 +1992,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The relay changeover contact uses the IEC terminal numbers 11 (common), 12 (break) and 14 (make). <sub>`relay_contact_co_uses_iec_terminal_numbers`</sub>
 - The two-winding transformer draws both windings as arcs on either side of the core, with primary terminals 1/2 and secondary 3/4. <sub>`transformer_has_two_windings_around_a_core`</sub>
 - The AC source is a circle with a sine wave inside and two connection points. <sub>`ac_source_is_a_circle_with_a_sine_wave`</sub>
-- The three-phase supply is a plain box marked "3~" with the terminals L1, L2, L3, N and PE on the 2.5 mm grid. <sub>`the_three_phase_source_has_five_terminals_on_the_grid`</sub>
+- The three-phase supply is a plain box marked "3~" with the terminals L1, L2, L3, N and PE on the 2.5 mm grid, each with its name beside it. <sub>`the_three_phase_source_has_five_terminals_on_the_grid`</sub>
 - The bridge rectifier is a diamond with a diode inside, the AC terminals on the left and right and the DC terminals on top (+) and bottom (-). <sub>`rectifier_bridge_has_ac_and_dc_terminals`</sub>
 - Protective earth encloses the earth symbol in a circle, while functional (frame) earth uses the chassis symbol; both have a single connection point. <sub>`earth_symbols_distinguish_protective_and_frame_earth`</sub>
 - The zener diode keeps the diode outline and bends both ends of the cathode bar. <sub>`zener_diode_bends_the_cathode_bar`</sub>

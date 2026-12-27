@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6405仕様項目**。
+全6領域・**6406仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1635,6 +1635,7 @@
 - 14sq の電線に 90A が流れるとエラーになり、許容電流の条件も示されます。 <sub>`a_14_sq_wire_at_90_a_is_a_finding_with_the_conditions`</sub>
 - 400sq の電線に電流が流れると、判定していないことを知らせ、限度は出しません。 <sub>`a_400_sq_wire_is_unchecked_and_has_no_limit`</sub>
 - 電圧を読み取れない電源は、電圧を推定して計算することはしません。 <sub>`an_unreadable_source_voltage_stops_the_simulation`</sub>
+- 電源が交流だけのときの文は、交流を計算しないことを示し、値を読み取れないとは書きません。 <sub>`an_ac_only_circuit_is_refused_with_the_real_reason`</sub>
 - 置き換えた定格が読み取れないときは、機器名つきのエラーにし、その定格は判定しません。 <sub>`an_unreadable_replaced_rating_is_a_finding`</sub>
 - a接点の押しボタンの先のランプは、押しボタンを操作すると電流が流れます。 <sub>`a_make_pushbutton_passes_current_only_when_operated`</sub>
 - 非常停止の先のランプは、非常停止を操作すると電流が止まります。 <sub>`an_emergency_stop_cuts_the_current_when_operated`</sub>
@@ -1991,7 +1992,7 @@
 - リレーの切替接点(c接点)は、IECの端子番号11(共通)・12(b接点)・14(a接点)を使う。 <sub>`relay_contact_co_uses_iec_terminal_numbers`</sub>
 - 変圧器(2巻線)は鉄心を挟んで両側に巻線を半円で描き、一次側が端子1/2、二次側が端子3/4になる。 <sub>`transformer_has_two_windings_around_a_core`</sub>
 - 交流電源は円の中に正弦波を描いた記号で、接続点は2つである。 <sub>`ac_source_is_a_circle_with_a_sine_wave`</sub>
-- 三相交流電源は「3~」と書いた四角の記号で、L1、L2、L3、N、PEの端子が2.5mmグリッドに並ぶ。 <sub>`the_three_phase_source_has_five_terminals_on_the_grid`</sub>
+- 三相交流電源は「3~」と書いた四角の記号で、L1、L2、L3、N、PEの端子が2.5mmグリッドに並び、端子の横に名前を書く。 <sub>`the_three_phase_source_has_five_terminals_on_the_grid`</sub>
 - 整流器(ブリッジ)は菱形の中にダイオードを描いた記号で、交流側が左右、直流側が上(+)と下(-)の端子になる。 <sub>`rectifier_bridge_has_ac_and_dc_terminals`</sub>
 - 保護接地は接地記号を円で囲み、機能接地(フレーム接地)はシャーシ記号で表す。どちらも接続点は1つ。 <sub>`earth_symbols_distinguish_protective_and_frame_earth`</sub>
 - ツェナーダイオードはダイオードの形を保ちつつ、陰極バーの両端を折り曲げた形で描く。 <sub>`zener_diode_bends_the_cathode_bar`</sub>

@@ -786,10 +786,10 @@ pub fn builtin_symbols() -> Vec<SymbolDef> {
         ac,
         pins_lr("1", "L", "2", "N"),
     ));
-    // 三相交流電源: 四角に「3~」。端子は右側に L1 L2 L3 N PE の順で5mmおきに並べる
+    // 三相交流電源: 四角に「3~」と端子の名前。端子は右側に L1 L2 L3 N PE の順で5mmおきに並べる
     let three_phase = [("L1", -10.0), ("L2", -5.0), ("L3", 0.0), ("N", 5.0), ("PE", 10.0)];
-    let mut shape = vec![rect(-10.0, -12.5, 7.5, 12.5, false), text(-4.0, 1.5, "3~", 4.0)];
-    shape.extend(three_phase.iter().map(|&(_, y)| line(&[(7.5, y), (10.0, y)])));
+    let mut shape = vec![rect(-10.0, -12.5, 7.5, 12.5, false), text(-5.0, 0.0, "3~", 4.0)];
+    shape.extend(three_phase.iter().flat_map(|&(name, y)| [line(&[(7.5, y), (10.0, y)]), text(4.0, y, name, 2.5)]));
     out.push(sym(
         "ac3_source",
         "Three-phase AC source",
@@ -2827,8 +2827,8 @@ mod tests {
         assert!(d.primitives.iter().any(|p| matches!(p, Primitive::Circle { .. })));
     }
 
-    /// The three-phase supply is a plain box marked "3~" with the terminals L1, L2, L3, N and PE on the 2.5 mm grid.
-    /// 三相交流電源は「3~」と書いた四角の記号で、L1、L2、L3、N、PEの端子が2.5mmグリッドに並ぶ。
+    /// The three-phase supply is a plain box marked "3~" with the terminals L1, L2, L3, N and PE on the 2.5 mm grid, each with its name beside it.
+    /// 三相交流電源は「3~」と書いた四角の記号で、L1、L2、L3、N、PEの端子が2.5mmグリッドに並び、端子の横に名前を書く。
     #[test]
     fn the_three_phase_source_has_five_terminals_on_the_grid() {
         let d = def("ac3_source");
@@ -2837,6 +2837,10 @@ mod tests {
         assert_eq!(numbers, ["L1", "L2", "L3", "N", "PE"]);
         assert!(d.pins.iter().all(|p| (p.at.x / 2.5).fract() == 0.0 && (p.at.y / 2.5).fract() == 0.0));
         assert!(d.primitives.iter().any(|p| matches!(p, Primitive::Text { text, .. } if text == "3~")));
+        for pin in &d.pins {
+            let named = |p: &Primitive| matches!(p, Primitive::Text { at, text, .. } if *text == pin.number && at.y == pin.at.y);
+            assert!(d.primitives.iter().any(named), "{}", pin.number);
+        }
     }
 
     /// The bridge rectifier is a diamond with a diode inside, the AC terminals on the left and right and the DC terminals on top (+) and bottom (-).

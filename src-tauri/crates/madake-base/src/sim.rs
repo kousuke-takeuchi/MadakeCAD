@@ -25,7 +25,7 @@ pub enum SimError {
         "ngspiceが見つかりません。導入してください (macOS: brew install ngspice / Linux: apt install ngspice / Windows: 公式インストーラ)。実行ファイルは環境変数MADAKE_NGSPICEでも指定できます"
     )]
     NgspiceNotFound,
-    #[error("SPICE変換に失敗しました: {0}")]
+    #[error("{0}")]
     Deck(#[from] crate::spice::SpiceError),
     #[error("ngspiceの実行に失敗しました: {0}")]
     Ngspice(#[from] crate::ngspice::NgspiceError),
@@ -2283,6 +2283,17 @@ pub(crate) mod tests {
         let message = err.to_string();
         assert!(matches!(err, SimError::Deck(crate::spice::SpiceError::UnreadableValue { .. })), "{message}");
         assert!(message.contains("BT1: 「電気特性」の「電圧」の値「abc」"), "{message}");
+    }
+
+    /// When the only supply is AC, the message says that the AC supply is not calculated and does not blame an unreadable rating.
+    /// 電源が交流だけのときの文は、交流を計算しないことを示し、値を読み取れないとは書きません。
+    #[test]
+    fn an_ac_only_circuit_is_refused_with_the_real_reason() {
+        let sheet = role_series(&[("voltage", "AC200V")], &[("rating_a", "5")], &[("current_a", "2")]);
+        let Some(exe) = crate::ngspice::find_ngspice() else { return };
+        let message = simulate_op_opts_with(&exe, &sheet, &role_defs(), &SimOptions::default()).unwrap_err().to_string();
+        assert!(message.starts_with("回路を計算できません。") && message.contains("BT1") && message.contains("交流"), "{message}");
+        assert!(!message.contains("読み取れない") && !message.contains("SPICE"), "{message}");
     }
 
     /// A replaced rating that cannot be read is an error with the device name, and the rating is not judged.
