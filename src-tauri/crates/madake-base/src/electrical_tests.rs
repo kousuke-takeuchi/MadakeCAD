@@ -416,3 +416,15 @@ fn a_macro_carries_the_entered_values() {
     assert_eq!(saved.commands[0]["entity"]["attrs"]["current_a"], "500 mA");
     assert!(!symbol_of(&engine, id).attrs.contains_key("current_a"), "元の図面は変えない");
 }
+
+/// A drawing file of format 37 opens with its readable ratings moved to the devices and the rest listed for review.
+/// 形式37の図面ファイルは、読み取れる定格を機器へ移し、残りを確認の対象として知らせて開きます。
+#[test]
+fn a_format_37_file_is_migrated() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/electrical-v37.mdkproj");
+    let loaded = crate::io::load_project_with_notes(&path).unwrap();
+    assert_eq!(loaded.project.format_version, crate::model::FORMAT_VERSION);
+    let values: Vec<&Ratings> = loaded.project.devices.values().map(|d| &d.electrical).filter(|r| !r.is_empty()).collect();
+    assert_eq!(values, vec![&BTreeMap::from([(Field::RatedA, number(0.5))])]);
+    assert!(loaded.migration_notes.iter().any(|n| n.message.starts_with("F1: ")));
+}

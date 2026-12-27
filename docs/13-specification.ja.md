@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6130仕様項目**。
+全6領域・**6131仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -617,6 +617,7 @@
 - 意味の変わる変換をした図面は、保存すると古いファイルの写しを残します。 <sub>`saving_a_migrated_drawing_keeps_the_old_file`</sub>
 - 前の版の部品DBは、写しを残して定格の列を足し、以前の列から型付きの定格を読み取ります。 <sub>`an_older_parts_database_reads_typed_ratings`</sub>
 - コピーやマクロに登録した部品は、入力した値を持って行くので、貼り付けても値を失いません。 <sub>`a_macro_carries_the_entered_values`</sub>
+- 形式37の図面ファイルは、読み取れる定格を機器へ移し、残りを確認の対象として知らせて開きます。 <sub>`a_format_37_file_is_migrated`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
