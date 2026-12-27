@@ -384,9 +384,11 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
     },
 ];
 
-/// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。
-fn wire_number_table(project: &mut Project, _notes: &mut Vec<String>) -> Result<()> {
+/// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの
+/// 線番を印字するようになったシートは知らせる。
+fn wire_number_table(project: &mut Project, notes: &mut Vec<String>) -> Result<()> {
     crate::number_table::adopt(project, true);
+    notes.extend(crate::number_table::borrowing_note(project));
     Ok(())
 }
 

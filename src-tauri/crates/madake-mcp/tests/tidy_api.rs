@@ -174,3 +174,39 @@ async fn tidy_metrics_list_each_problem_with_its_place() {
         total - madake_core::tidy::TIDY_DETAILS_LIMIT as u64
     );
 }
+
+/// A wire number shown from another sheet is measured like any printed text: a text on top of it counts as an overlap, in the metrics and before and after a reroute.
+/// ほかのシートから表示している線番も、印字する文字として測る。文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。
+#[test]
+fn a_number_shown_from_another_sheet_counts_as_an_overlapping_text() {
+    let mut project = Project::new("借りる線番");
+    let mut second = project.sheets[0].clone();
+    second.id = uuid::Uuid::new_v4();
+    second.name = "S2".into();
+    project.sheets.push(second);
+    let label = || -> Entity {
+        serde_json::from_value(serde_json::json!({"kind": "net_label", "id": uuid::Uuid::new_v4(), "at": {"x": 50.0, "y": 50.0}, "name": "X"})).unwrap()
+    };
+    let mut lender = wire(&[(50.0, 50.0), (100.0, 50.0)]);
+    if let Entity::Wire(w) = &mut lender {
+        w.net = Some("42".into());
+    }
+    let sheet_id = project.sheets[1].id;
+    let borrower = wire(&[(50.0, 50.0), (100.0, 50.0)]);
+    for (sheet, entities) in [(0, vec![lender, label()]), (1, vec![borrower, label()])] {
+        for e in entities {
+            project.sheets[sheet].entities.insert(e.id(), e);
+        }
+    }
+    madake_core::io::migrate(&mut project).unwrap();
+    let printed = madake_core::number_table::printed_sheet(&project, &project.sheets[1]).into_owned();
+    let boxes = madake_core::tidy::text_boxes(&printed, &madake_core::symbol::sheet_symbol_defs(&printed));
+    let number = boxes.iter().find(|b| b.text == "42").expect("number").rect;
+    let note: Entity = serde_json::from_value(serde_json::json!({"kind": "text", "id": uuid::Uuid::new_v4(),
+        "at": {"x": number.min.x, "y": number.max.y}, "text": "NOTE", "height": 3.0})).unwrap();
+    project.sheets[1].entities.insert(note.id(), note);
+    let doc = SharedDoc::new(Engine::new(project));
+    assert_eq!(doc.tidy_report(sheet_id).unwrap().metrics.label_overlaps, 1);
+    let reply = doc.reroute_wires(sheet_id, &Default::default(), madake_core::EditOrigin::User).unwrap();
+    assert_eq!(reply["before"]["label_overlaps"], 1, "{reply}");
+}

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6093 specification clauses** across 6 areas.
+**6094 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3433,6 +3433,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The tidy metrics tool tells the agent it is the target to aim at while tidying, and names the three things it counts. <sub>`the_tidy_metrics_tool_is_advertised_as_the_tidy_loop_target`</sub>
 - GET /api/v1/tidy-metrics returns the sheet's crossing, label overlap, symbol overlap and off-grid counts as JSON. <sub>`tidy_metrics_endpoint_returns_the_four_counts`</sub>
 - The tidy metrics also list each counted problem (kind, entities, text, place), so the agent can find what to fix; the list is capped and says how many were left out. <sub>`tidy_metrics_list_each_problem_with_its_place`</sub>
+- A wire number shown from another sheet is measured like any printed text: a text on top of it counts as an overlap, in the metrics and before and after a reroute. <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
 
 ### tool_bridge
 

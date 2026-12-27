@@ -1103,7 +1103,7 @@ impl Lender<'_> {
         let blank = |e: &Entity| matches!(e, Entity::Wire(w) if text_of(w).is_none());
         if project.wire_numbers.is_empty()
             || sheet.is_variant()
-            || project.real_sheets().nth(1).is_none()
+            || !project.real_sheets().any(|s| s.id != sheet.id)
             || !sheet.entities.values().any(blank)
             || sheet_names(sheet).is_empty()
         {
@@ -1240,6 +1240,36 @@ fn written<'a>(sheet: Cow<'a, Sheet>, list: Vec<Loan>) -> Cow<'a, Sheet> {
 /// 画面・SVG・PDF・DXF・KiCad・ネットリストが使う。写すものが無ければそのまま返す。
 pub fn printed_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
     written(Cow::Borrowed(sheet), lend(project, |l| l.borrowed(sheet)))
+}
+
+/// [`printed_sheet`] と同じ形を、まだ図面へ書いていないシート (引き直し・並べ直し・下書きの案) で作る。
+/// 同じidの元のシートを調べた結果は使わない。
+pub fn printed_plan<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
+    let loans = Lender { project, known: Default::default() }.borrowed(sheet);
+    written(Cow::Borrowed(sheet), loans)
+}
+
+/// 古い形式のファイルを開いたときの知らせ: 線番の無い配線に、ほかのシートの線番を印字するシートと、その番号。
+/// 前の版では何も印字しなかった所なので、配った図面と見比べられるように挙げる。
+pub(crate) fn borrowing_note(project: &Project) -> Option<String> {
+    let sheets: Vec<String> = lend(project, |lender| {
+        let mut out = Vec::new();
+        for sheet in project.real_sheets() {
+            let mut texts: Vec<String> = lender.borrowed(sheet).into_iter().map(|loan| loan.text).collect();
+            texts.sort_by(|a, b| wire_no_order(a, b));
+            texts.dedup();
+            if !texts.is_empty() {
+                out.push(format!("{} ({})", sheet.name, texts.join(", ")));
+            }
+        }
+        out
+    });
+    (!sheets.is_empty()).then(|| {
+        format!(
+            "ネットラベルでつながるほかのシートの線番を、線番の無い配線にも印字します: {}。配線には線番を保存していません",
+            sheets.join("、")
+        )
+    })
 }
 
 /// 画面に描く線番 ([`number_labels`]) を、別のシートから借りる番号も含めて返す。

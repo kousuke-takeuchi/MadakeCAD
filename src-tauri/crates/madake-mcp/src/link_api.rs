@@ -18,7 +18,7 @@ use axum::routing::{get, post};
 use axum::{http::StatusCode, Json, Router};
 use futures::stream::Stream;
 use madake_agent::{AgentManager, AppSettings, Conversation, DetectResult};
-use madake_core::{sheet_symbol_defs, Command, Patch};
+use madake_core::{Command, Patch};
 use serde::Deserialize;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use uuid::Uuid;
@@ -879,7 +879,7 @@ async fn get_tidy_metrics(
     off_runtime(doc, move |doc| {
         let project = doc.snapshot().project;
         let sheet = crate::sheet_of(&project, q.sheet_id).map_err(|_| "sheet not found".to_string())?;
-        Ok(Json(madake_core::tidy::tidy_report(sheet, &sheet_symbol_defs(sheet))))
+        Ok(Json(doc.tidy_report(sheet.id)?))
     })
     .await
 }

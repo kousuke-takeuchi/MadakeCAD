@@ -635,6 +635,29 @@ fn removing_the_sheet_in_between_keeps_the_shown_number() {
     assert_eq!(numbers(&engine, &[1, 2, 3]), ["42", "", ""]);
 }
 
+/// Opening a file of an older format names the sheets whose wires without a number now print the number of another sheet, and says nothing when there are none.
+/// 古い形式のファイルを開くと、線番の無い配線にほかのシートの線番を印字するようになったシートを、番号とともに知らせます。無ければ何も知らせません。
+#[test]
+fn opening_an_older_file_names_the_sheets_that_print_borrowed_numbers() {
+    let folder = std::env::temp_dir().join(format!("madake-notes-{}", Uuid::new_v4()));
+    std::fs::create_dir(&folder).unwrap();
+    let notes = |name: &str, number: Option<&str>| {
+        let (engine, _, _) = joined();
+        let mut file = serde_json::to_value(engine.project()).unwrap();
+        file["format_version"] = json!(34);
+        file["sheets"][0]["entities"][id(1).to_string()]["net"] = json!(number);
+        let path = folder.join(name);
+        std::fs::write(&path, file.to_string()).unwrap();
+        let loaded = madake_core::io::load_project_with_notes(&path).unwrap();
+        loaded.migration_notes.into_iter().map(|n| n.message).collect::<Vec<_>>()
+    };
+    let found = notes("a.mdkproj", Some("42"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("S2 (42)") && found[0].contains("保存していません"), "{}", found[0]);
+    assert!(notes("b.mdkproj", None).is_empty());
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
 /// Searching for a wire number also finds the wires that show it from another wire or sheet.
 /// 線番で検索すると、別の配線や別のシートの番号を表示している配線も見つかります。
 #[test]

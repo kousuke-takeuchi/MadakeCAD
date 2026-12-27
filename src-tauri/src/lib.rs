@@ -6,7 +6,7 @@ mod updates;
 use std::sync::Arc;
 
 use madake_agent::{AgentManager, AppSettings, Conversation, DetectResult};
-use madake_core::{sheet_symbol_defs, Command, Engine, Patch, Project, SymbolDef};
+use madake_core::{Command, Engine, Patch, Project, SymbolDef};
 use madake_mcp::SharedDoc;
 use tauri::{Emitter, State};
 use uuid::Uuid;
@@ -269,11 +269,7 @@ fn get_tidy_metrics(
     state: State<AppState>,
     sheet_id: madake_core::SheetId,
 ) -> Result<madake_core::tidy::TidyMetrics, String> {
-    let project = state.doc.snapshot().project;
-    let sheet = project
-        .sheet(sheet_id)
-        .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-    Ok(madake_core::tidy::tidy_metrics(sheet, &sheet_symbol_defs(sheet)))
+    Ok(state.doc.tidy_report(sheet_id)?.metrics)
 }
 
 /// 使える回路マクロの一覧(ユーザーの`~/MadakeCAD/macros`)。

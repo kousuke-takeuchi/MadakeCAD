@@ -21,6 +21,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use madake_core::macros::Mirror;
+use madake_core::number_table::printed_plan;
 use madake_core::{resolve_symbol, sheet_symbol_defs, Command, EditOrigin, Engine, Entity, Patch, Point, SymbolInstance, Wire};
 use axum::response::IntoResponse;
 use rmcp::handler::server::wrapper::Parameters;
@@ -245,7 +246,7 @@ impl SharedDoc {
         // 最初に計画した図面。途中で置き換わったら、別の図面へは適用しない
         let mut drawing = None;
         for _ in 0..3 {
-            let (planned_on, sheet, protected) = {
+            let (planned_on, project, sheet, protected) = {
                 let Snapshot { project, revision, drawing: now } = self.snapshot();
                 let planned_on = (revision, *drawing.get_or_insert(now));
                 let sheet = project
@@ -253,11 +254,11 @@ impl SharedDoc {
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
                 let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
-                (planned_on, sheet, protected)
+                (planned_on, project, sheet, protected)
             };
             let defs = sheet_symbol_defs(&sheet);
             let plan = madake_core::route::plan_reroute(&sheet, &defs, options, &protected)?;
-            let before = madake_core::tidy::tidy_metrics(&sheet, &defs);
+            let before = madake_core::tidy::tidy_metrics(&printed_plan(&project, &sheet), &defs);
             let length_before = total_wire_length_mm(&sheet);
             let nothing = plan.remove.is_empty() && plan.add.is_empty();
             let mut after_sheet = sheet.clone();
@@ -267,7 +268,9 @@ impl SharedDoc {
             for e in &plan.add {
                 after_sheet.entities.insert(e.id(), e.clone());
             }
-            let after = madake_core::tidy::tidy_metrics(&after_sheet, &defs);
+            let after = madake_core::tidy::tidy_metrics(&printed_plan(&project, &after_sheet), &defs);
+            // 写しを持ったまま適用すると、図面全体の複製が要る
+            drop(project);
             let length_after = total_wire_length_mm(&after_sheet);
             // 同じネットが何度も出る (配線のかたまりごとに調べる) ので、(ネット, 理由) の重複を省く。
             // 「選ばれなかった」ネットは頼まれていないので返さない
@@ -322,6 +325,14 @@ impl SharedDoc {
         self.arrange_sheet_with(sheet_id, options, origin, || {})
     }
 
+    /// シートの整え指標。ほかのシートから借りて印字する線番の文字も数える。
+    pub fn tidy_report(&self, sheet_id: Uuid) -> Result<madake_core::tidy::TidyReport, String> {
+        let project = self.snapshot().project;
+        let sheet = project.sheet(sheet_id).ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
+        let printed = madake_core::number_table::printed_sheet(&project, sheet);
+        Ok(madake_core::tidy::tidy_report(&printed, &sheet_symbol_defs(sheet)))
+    }
+
     /// [`Self::arrange_sheet`] の本体。`between` は計画を作った後、適用のロックを取る前に呼ばれる
     /// (試験で、その間に図面が変わった場合を作るため。普段は [`Self::arrange_sheet`] を使う)。
     #[doc(hidden)]
@@ -335,7 +346,7 @@ impl SharedDoc {
         options.validate()?;
         let mut drawing = None;
         for _ in 0..3 {
-            let (planned_on, sheet, ctx) = {
+            let (planned_on, project, sheet, ctx) = {
                 let Snapshot { project, revision, drawing: now } = self.snapshot();
                 let planned_on = (revision, *drawing.get_or_insert(now));
                 let sheet = project
@@ -367,14 +378,16 @@ impl SharedDoc {
                 taken_names.dedup();
                 let tag_dests = madake_core::xref::sheet_tag_dests(&project, sheet_id);
                 let ctx = madake_core::arrange::ArrangeContext { protected, frame, title_block, taken_names, tag_dests };
-                (planned_on, sheet, ctx)
+                (planned_on, project, sheet, ctx)
             };
             let defs = sheet_symbol_defs(&sheet);
             let plan = madake_core::arrange::plan_arrange(&sheet, &defs, options, &ctx)?;
-            let before = madake_core::tidy::tidy_metrics(&sheet, &defs);
+            let before = madake_core::tidy::tidy_metrics(&printed_plan(&project, &sheet), &defs);
             let length_before = total_wire_length_mm(&sheet);
             let after_sheet = plan.after.clone().unwrap_or_else(|| sheet.clone());
-            let after = madake_core::tidy::tidy_metrics(&after_sheet, &defs);
+            let after = madake_core::tidy::tidy_metrics(&printed_plan(&project, &after_sheet), &defs);
+            // 写しを持ったまま適用すると、図面全体の複製が要る
+            drop(project);
             let length_after = total_wire_length_mm(&after_sheet);
             let labelled: Vec<serde_json::Value> = plan
                 .labelled
@@ -459,9 +472,9 @@ impl SharedDoc {
             let planned_on = (revision, *drawing.get_or_insert(now));
             let index = open.sheets.len();
             let plan = madake_core::draft::plan_function_sheet(&source, &open, request)?;
-            drop(open);
             let defs = sheet_symbol_defs(&plan.sheet);
-            let metrics = madake_core::tidy::tidy_metrics(&plan.sheet, &defs);
+            let metrics = madake_core::tidy::tidy_metrics(&printed_plan(&open, &plan.sheet), &defs);
+            drop(open);
             let mut reply = serde_json::to_value(&plan).map_err(|e| e.to_string())?;
             if let Some(obj) = reply.as_object_mut() {
                 obj.insert("sheet_id".into(), serde_json::json!(plan.sheet.id));
@@ -2223,9 +2236,7 @@ impl MadakeMcp {
     ) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         self.off_runtime(move |doc, _| {
-            let project = doc.snapshot().project;
-            let sheet = project.sheet(sheet_id).ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-            json_ok(&madake_core::tidy::tidy_report(sheet, &sheet_symbol_defs(sheet)))
+            json_ok(&doc.tidy_report(sheet_id).map_err(|e| ErrorData::invalid_params(e, None))?)
         })
         .await
     }
