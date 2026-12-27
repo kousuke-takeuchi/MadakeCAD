@@ -555,6 +555,8 @@ const ATTRIBUTES: &[(&str, Unit)] = &[
     ("coil_v", Unit::Volt),
     ("pickup_ratio", Unit::Ratio),
     ("dropout_ratio", Unit::Ratio),
+    ("primary_v", Unit::Volt),
+    ("secondary_v", Unit::Volt),
 ];
 
 /// メッセージで示す属性の名前。画面の「電気特性」に項目があればその名前、なければ属性名。
@@ -631,7 +633,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
             let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
             push(field, text, RatingError::Alternating, message);
         }
-        if def.as_ref().is_some_and(|d| d.id == "ac_source") {
+        if def.as_ref().is_some_and(|d| d.id == "ac_source" || d.id == "ac3_source") {
             let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
             push("value", s.value.as_str(), RatingError::Alternating, message);
         }

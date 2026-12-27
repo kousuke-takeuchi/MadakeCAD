@@ -98,7 +98,7 @@ pub fn role_of(def: &SymbolDef) -> Option<Role> {
     if def.id == "resistor" {
         return Some(Role::Passive);
     }
-    if def.id == "ac_source" {
+    if def.id == "ac_source" || def.id == "ac3_source" {
         return Some(Role::Source);
     }
     if def.id == "rectifier_bridge" {
@@ -162,6 +162,8 @@ pub fn check_attr(role: Role, field: Field) -> Option<&'static str> {
         (Role::Coil, CoilSystem) => "coil_system",
         (Role::Coil, PickupRatio) => "pickup_ratio",
         (Role::Coil, DropoutRatio) => "dropout_ratio",
+        (Role::Transformer, PrimaryV) => "primary_v",
+        (Role::Transformer, SecondaryV) => "secondary_v",
         _ => return None,
     })
 }
