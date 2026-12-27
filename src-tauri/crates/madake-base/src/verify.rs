@@ -203,7 +203,7 @@ fn report_scoped(
     let skipped: BTreeSet<EntityId> = unreadable.iter().map(|d| d.0).collect();
     let left_out: BTreeSet<EntityId> = match exe {
         Some(_) => skipped.union(&ac_sources).copied().collect(),
-        None => BTreeSet::new(),
+        None => ac_sources.clone(),
     };
     let mut partly = false;
     let nets = &netlist.nets;
@@ -332,12 +332,8 @@ fn report_scoped(
             .entities
             .values()
             .any(|e| matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| draws_current(&d))));
-        // 交流の電源だけのときは、その電源の指摘が理由を示す
-        let has_ac = sheet
-            .entities
-            .values()
-            .any(|e| matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| d.id == "ac_source" || d.id == "ac3_source")));
-        if has_load && !has_ac && ac_sources.is_empty() {
+        // 交流の電源だけのときは、その電源と負荷ごとの指摘が理由を示す
+        if has_load && ac_sources.is_empty() {
             let message = match scope {
                 Scope::Sheet => "このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します",
                 Scope::Project => "電源がないため、電流と電圧は計算していません",
@@ -350,7 +346,10 @@ fn report_scoped(
                 entity_ids: Vec::new(),
             });
         }
-        if scope == Scope::Project {
+        if !ac_sources.is_empty() {
+            let reason = format!("計算できる電源がありません。交流の電源は計算しません: {}", part_names(sheet, &ac_sources));
+            solved.status = SolveStatus::NotRun { reason, cause: NotRunCause::NoSource };
+        } else if scope == Scope::Project {
             solved.status = SolveStatus::NotRun { reason: "プロジェクトに電源がありません".into(), cause: NotRunCause::NoSource };
         }
     }
@@ -358,9 +357,9 @@ fn report_scoped(
     VerifyReport { diagnostics, solve: solved.status, assumptions, checks, partial: partly }
 }
 
-/// 値を読み取れない部品につながる回路だけを、近似計算で判定したことの説明。
-fn partly_reason(sheet: &Sheet, skipped: &BTreeSet<EntityId>) -> String {
-    let names: BTreeSet<&str> = skipped
+/// 部品の参照記号 (無ければシンボルの種類) を並べた文字。
+fn part_names(sheet: &Sheet, ids: &BTreeSet<EntityId>) -> String {
+    let names: BTreeSet<&str> = ids
         .iter()
         .filter_map(|id| match sheet.entities.get(id) {
             Some(Entity::Symbol(s)) if s.reference.is_empty() => Some(s.symbol_id.as_str()),
@@ -368,7 +367,12 @@ fn partly_reason(sheet: &Sheet, skipped: &BTreeSet<EntityId>) -> String {
             _ => None,
         })
         .collect();
-    let names = names.into_iter().collect::<Vec<_>>().join(", ");
+    names.into_iter().collect::<Vec<_>>().join(", ")
+}
+
+/// 値を読み取れない部品につながる回路だけを、近似計算で判定したことの説明。
+fn partly_reason(sheet: &Sheet, skipped: &BTreeSet<EntityId>) -> String {
+    let names = part_names(sheet, skipped);
     format!("電源か変換器の値を読み取れないため、{names} につながる回路は近似計算で判定しています。ほかの回路は回路計算の結果で判定しています")
 }
 
@@ -1668,6 +1672,10 @@ fn electrical(
     let mut supplies: Vec<Supply> = Vec::new();
     for e in sheet.entities.values() {
         let Entity::Symbol(s) = e else { continue };
+        // 交流の電源につながる回路は計算しない
+        if alternating_ids.contains(&s.id) {
+            continue;
+        }
         let Some(def) = defs.get(s) else { continue };
         let nets_at = |numbers: &[String]| -> Vec<usize> {
             let found = numbers.iter().filter_map(|n| pin_net.get(&(s.id, n.trim())));
@@ -1719,12 +1727,14 @@ fn electrical(
             None => {}
         }
     }
-    if supplies.is_empty() {
+    // 交流の電源だけなら、判定していない負荷を示すところまで行う
+    let only_ac = supplies.is_empty() && !alternating_ids.is_empty();
+    if supplies.is_empty() && !only_ac {
         return found;
     }
 
     // 定格や出力電圧が分からず、判定に入らないもの
-    for e in sheet.entities.values() {
+    for e in sheet.entities.values().filter(|_| !only_ac) {
         let Entity::Symbol(s) = e else { continue };
         let Some(def) = defs.get(s) else { continue };
         let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
@@ -1900,6 +1910,14 @@ fn electrical(
                 vec![s.id],
             ));
             unreachable.insert(s.id);
+        } else if only_ac {
+            // 電源装置として扱えない部品の先かもしれないので、断線とはしない
+            found.push(diag(
+                Severity::Info,
+                NOT_JUDGED,
+                format!("{label}: 計算できる電源につながっていないため、電流と電圧は判定していません"),
+                vec![s.id],
+            ));
         } else if !all_pins_wired || dead {
             found.push(diag(
                 Severity::Warning,
@@ -1909,6 +1927,9 @@ fn electrical(
             ));
             unreachable.insert(s.id);
         }
+    }
+    if only_ac {
+        return found;
     }
     // 電流が入力され、両端が配線され、このシートの電源で判定する負荷 (指摘済みのものを除く)
     let mut judged_loads: Vec<(&crate::model::SymbolInstance, String, f64, [usize; 2])> = Vec::new();
@@ -6330,6 +6351,55 @@ mod tests {
             let r = report_with(&sheet, &defs, Some(&exe));
             assert!(with_code(&r, LOAD_NOT_ENERGIZED).is_empty(), "{source:?} {:?}", r.diagnostics);
             assert!(!with_code(&r, "elec.wire_ampacity").is_empty(), "{source:?} {:?}", r.diagnostics);
+        }
+    }
+
+    /// 電源 `source` (U、V) につながるランプ L2 と、どこにもつながらないランプ L3。電線は 5A に足りない太さ。
+    fn ac_lamps(source: (&str, &str)) -> Vec<Entity> {
+        let mut all = tagged(source.0, "G1", source.1, (120.0, 40.0), &["U", "V"], 0.3);
+        for (reference, y, nets) in [("L2", 80.0, ["U", "V"]), ("L3", 180.0, ["X", "Y"])] {
+            let mut lamp = tagged("lamp", reference, "", (120.0, y), &nets, 0.3);
+            let Entity::Symbol(s) = &mut lamp[0] else { unreachable!() };
+            s.attrs.insert("current_a".into(), "5".into());
+            all.extend(lamp);
+        }
+        all
+    }
+
+    /// When every supply is AC, the result says that nothing was calculated and names the supply and each load, on one sheet and for the project, with and without the solver.
+    /// 電源が交流だけのときは、計算していないことと、その電源とすべての負荷を示します。シート1枚でも全体でも、ngspiceがなくても同じです。
+    #[test]
+    fn only_ac_supplies_is_never_a_pass() {
+        for source in [("ac_source", "AC100V"), ("ac3_source", "AC200V"), ("battery", "AC100V")] {
+            let sheet = sheet_with(ac_lamps(source));
+            for exe in [None, solver()] {
+                for r in [report(&sheet, exe.as_deref()), project_report_with(&project_of(vec![sheet.clone()]), exe.as_deref())] {
+                    let SolveStatus::NotRun { reason, cause } = &r.solve else { panic!("{source:?} {:?}", r.solve) };
+                    assert_eq!(*cause, NotRunCause::NoSource);
+                    assert!(reason.contains("交流") && reason.contains("G1"), "{reason}");
+                    for name in ["G1", "L2", "L3"] {
+                        assert!(with_code(&r, NOT_JUDGED).iter().any(|d| d.message.contains(name)), "{source:?} {name}: {:?}", r.diagnostics);
+                    }
+                    assert!(with_code(&r, "elec.wire_ampacity").is_empty() && r.assumptions.is_empty(), "{:?}", r.diagnostics);
+                }
+            }
+        }
+    }
+
+    /// A load on an AC battery beside a DC circuit is told as not judged because of the AC supply, not because of its contacts.
+    /// 直流の回路の隣で交流の電池につながる負荷は、接点の組み合わせではなく、交流のため判定していないことを知らせます。
+    #[test]
+    fn a_load_on_an_ac_battery_is_named_with_the_reason() {
+        let mut all = fed_lamp(("BT1", "DC24V"), "L1", "1", 40.0, ["P", "N"], 0.75);
+        all.extend(ac_lamps(("battery", "AC100V")).into_iter().take_while(|e| !matches!(e, Entity::Symbol(s) if s.reference == "L3")));
+        let sheet = sheet_with(all);
+        for exe in [None, solver()] {
+            for r in [report(&sheet, exe.as_deref()), project_report_with(&project_of(vec![sheet.clone()]), exe.as_deref())] {
+                assert!(!matches!(r.solve, SolveStatus::Failed { .. }), "{:?}", r.solve);
+                assert!(with_code(&r, LOAD_NOT_ENERGIZED).is_empty(), "{:?}", r.diagnostics);
+                let told = with_code(&r, NOT_JUDGED);
+                assert!(told.iter().any(|d| d.message.starts_with("L2: 交流の電源につながるため")), "{told:?}");
+            }
         }
     }
 
