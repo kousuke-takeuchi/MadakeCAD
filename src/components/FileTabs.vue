@@ -43,11 +43,17 @@ function onKeyDown(ev: KeyboardEvent) {
   const id = store.activeSheet?.id;
   if (!id) return;
   ev.preventDefault();
+  ui.closeAgentTab();
   ui.setLeftPanelTab("project");
   ops.startRename(id, "tree");
 }
 if (typeof window !== "undefined") window.addEventListener("keydown", onKeyDown);
 onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown));
+
+watch(
+  () => (store.project?.sheets ?? []).map((s) => s.id).join(),
+  () => ops.sheetsChanged(),
+);
 
 // 表示中のシートの種別に合わせてリボン (パネルタブ) と左ドック (未配置部品) を切り替える
 watch(

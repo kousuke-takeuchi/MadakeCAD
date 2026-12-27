@@ -7,7 +7,7 @@ import { i18n } from "../i18n";
 import { ipc, type Command, type Patch, type Sheet } from "../ipc";
 import { useDocumentStore } from "./document";
 import { useMessagesStore } from "./messages";
-import { gapAt, gapToIndex, useSheetOpsStore } from "./sheetOps";
+import { gapAt, gapToIndex, renameKey, useSheetOpsStore } from "./sheetOps";
 import { useToastsStore } from "./toasts";
 import { useWireNumbersStore } from "./wireNumbers";
 
@@ -39,7 +39,7 @@ beforeEach(() => {
   const doc = useDocumentStore();
   doc.project = {
     sheets: [
-      sheet("s1", "電源回路", { a: symbol("a", "K1"), w: { kind: "wire", id: "w" } }),
+      sheet("s1", "電源回路", { a: symbol("a", "K1"), j: symbol("j", "J1"), w: { kind: "wire", id: "w" } }),
       sheet("s2", "制御回路"),
       sheet("s3", "PLC 入力"),
     ],
@@ -90,6 +90,61 @@ describe("renaming a sheet", () => {
     await ops.commitRename();
     expect(sent).toEqual([]);
   });
+
+  // ja: 入力中にほかの利用側が名前を変更しても、入力欄を触らずに閉じれば、その変更を元に戻さない
+  it("does not undo a rename made by another client when the field is left untouched", async () => {
+    const ops = useSheetOpsStore();
+    ops.startRename("s2", "tree");
+    useDocumentStore().project!.sheets[1].name = "操作回路";
+    useDocumentStore().project!.sheets[2].name = "制御回路";
+    expect(ops.renameError).toBe("");
+    await ops.blurRename();
+    expect(sent).toEqual([]);
+  });
+
+  // ja: 名前の変更を始めても表示中のシートは変わらない (盤レイアウトのシートでも入力欄が隠れない)
+  it("does not switch the sheet in view when renaming starts", () => {
+    useSheetOpsStore().startRename("s3", "tree");
+    expect(useDocumentStore().activeSheetId).toBe("s1");
+  });
+
+  // ja: Enterで確定、Escで取り消し。日本語入力の変換中のEnterとEscでは、どちらも行わない
+  it("commits with Enter and cancels with Esc, but not while Japanese text is being composed", () => {
+    const key = (key: string, over = {}) => ({ key, isComposing: false, keyCode: 0, ...over });
+    expect([renameKey(key("Enter")), renameKey(key("Escape")), renameKey(key("a"))]).toEqual(["commit", "cancel", null]);
+    for (const name of ["Enter", "Escape"]) {
+      expect(renameKey(key(name, { isComposing: true }))).toBeNull();
+      expect(renameKey(key(name, { keyCode: 229 }))).toBeNull();
+    }
+  });
+});
+
+describe("sheets changed by another client", () => {
+  // ja: 操作中のシートをほかの利用側が削除すると、名前の変更、メニュー、削除の確認を閉じる。元に戻しても再び開かない
+  it("closes the rename field, the menu and the delete dialog of a sheet that is gone", () => {
+    const ops = useSheetOpsStore();
+    const doc = useDocumentStore();
+    ops.openMenu("s2", "tree", 0, 0);
+    ops.requestDelete("s2");
+    ops.openMenu("s2", "tree", 0, 0);
+    ops.renaming = { id: "s2", where: "tree", draft: "x", original: "制御回路" };
+    const before = doc.project!.sheets;
+    doc.project!.sheets = before.filter((s) => s.id !== "s2");
+    ops.sheetsChanged();
+    doc.project!.sheets = before;
+    expect([ops.renaming, ops.menu, ops.deleting]).toEqual([null, null, null]);
+  });
+
+  // ja: ドラッグ中にシートの並びが変わると、古い位置へは移動しない。残っているシートの名前の入力は続けられる
+  it("drops the outdated drag position but keeps the rename of a sheet that is still there", async () => {
+    const ops = useSheetOpsStore();
+    ops.startRename("s1", "tree");
+    ops.drag = { id: "s3", where: "tree", gap: 0 };
+    ops.sheetsChanged();
+    await ops.drop();
+    expect(sent).toEqual([]);
+    expect(ops.renaming?.id).toBe("s1");
+  });
 });
 
 describe("moving a sheet", () => {
@@ -116,10 +171,10 @@ describe("moving a sheet", () => {
 
 describe("duplicating a sheet", () => {
   const copy = () =>
-    sheet("s4", "電源回路 (2)", { b: symbol("b", "K2"), x: { kind: "wire", id: "x" } });
+    sheet("s4", "電源回路 (2)", { b: symbol("b", "K2"), c: symbol("c", "J1"), x: { kind: "wire", id: "x" } });
 
-  // ja: 複製したシートを開き、新しい参照記号の数と線番が未採番であることを通知する
-  it("opens the copy and reports the new references and the unnumbered wires", async () => {
+  // ja: 複製したシートを開き、新しい参照記号の数 (同じ記号のままの部品は数えない) と線番が未採番であることを通知する
+  it("opens the copy and reports the new references (not the parts that keep theirs) and the unnumbered wires", async () => {
     added = copy();
     await useSheetOpsStore().duplicate("s1");
     expect(sent).toEqual([{ type: "duplicate_sheet", sheet_id: "s1" }]);

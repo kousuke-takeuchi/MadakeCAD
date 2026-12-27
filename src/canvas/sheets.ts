@@ -34,7 +34,7 @@ export function sheetKindLabelKey(sheet: Sheet | null | undefined): string {
 export function nextSheetName(project: Project | null, kind: SheetKind): string {
   const sheets = project?.sheets ?? [];
   const prefix = NAME_PREFIX[kind];
-  const used = new Set(sheets.map((s) => s.name));
+  const used = new Set(sheets.map((s) => s.name.trim()));
   let n = sheets.filter((s) => sheetKind(s) === kind).length + 1;
   while (used.has(`${prefix}${n}`)) n += 1;
   return `${prefix}${n}`;

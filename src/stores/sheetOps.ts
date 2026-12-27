@@ -2,6 +2,7 @@
 // プロジェクトツリーと図面タブが共有する。編集はすべてコマンド1件 (元に戻す1回)。
 
 import { defineStore } from "pinia";
+import { isComposingKey } from "../composables/composingKey";
 import { i18n } from "../i18n";
 import type { Command, Sheet } from "../ipc";
 import { useDocumentStore } from "./document";
@@ -21,6 +22,12 @@ export function gapAt(middles: readonly number[], pointer: number): number {
 export function gapToIndex(from: number, gap: number): number | null {
   const index = gap > from ? gap - 1 : gap;
   return index === from ? null : index;
+}
+
+/** 名前の入力欄のキー操作。日本語入力の変換中のEnterとEscは、変換の操作として何もしない。 */
+export function renameKey(ev: Pick<KeyboardEvent, "key" | "isComposing" | "keyCode">): "commit" | "cancel" | null {
+  if (isComposingKey(ev)) return null;
+  return ev.key === "Enter" ? "commit" : ev.key === "Escape" ? "cancel" : null;
 }
 
 /** シートの部品 (シンボルと盤の部品) と配線の数。 */
@@ -57,7 +64,8 @@ async function run(command: Command) {
 
 export const useSheetOpsStore = defineStore("sheetOps", {
   state: () => ({
-    renaming: null as { id: string; where: SheetPlace; draft: string } | null,
+    /** `original`は入力を始めたときの名前。入力中にほかの利用側が名前を変えても、触っていなければ上書きしない。 */
+    renaming: null as { id: string; where: SheetPlace; draft: string; original: string } | null,
     menu: null as { id: string; where: SheetPlace; x: number; y: number } | null,
     /** ドラッグ中のシートと、挿入する場所。 */
     drag: null as { id: string; where: SheetPlace; gap: number } | null,
@@ -67,9 +75,10 @@ export const useSheetOpsStore = defineStore("sheetOps", {
     /** 入力中の名前を確定できない理由 (確定できるときは空)。 */
     renameError(state): string {
       if (!state.renaming) return "";
-      const { id, draft } = state.renaming;
+      const { id, draft, original } = state.renaming;
       const name = draft.trim();
       if (!name) return t("nameRequired");
+      if (draft === original) return "";
       const others = sheets().filter((s) => s.id !== id);
       const own = sheets().find((s) => s.id === id)?.name.trim();
       return name !== own && others.some((s) => s.name.trim() === name) ? t("nameTaken") : "";
@@ -80,6 +89,14 @@ export const useSheetOpsStore = defineStore("sheetOps", {
     },
   },
   actions: {
+    /** シートの並びが変わった (ほかの利用側の編集、元に戻す)。なくなったシートの操作と、位置の古いドラッグをやめる。 */
+    sheetsChanged() {
+      const gone = (id?: string | null) => !!id && !sheets().some((s) => s.id === id);
+      this.drag = null;
+      if (gone(this.renaming?.id)) this.renaming = null;
+      if (gone(this.menu?.id)) this.menu = null;
+      if (gone(this.deletingId)) this.deletingId = null;
+    },
     openMenu(id: string, where: SheetPlace, x: number, y: number) {
       this.menu = { id, where, x, y };
     },
@@ -90,8 +107,8 @@ export const useSheetOpsStore = defineStore("sheetOps", {
       const sheet = sheets().find((s) => s.id === id);
       if (!sheet) return;
       this.menu = null;
-      useDocumentStore().activeSheetId = id;
-      this.renaming = { id, where, draft: sheet.name };
+      // 表示中のシートは変えない (盤レイアウトのシートを開くと左ドックが切り替わり、入力欄が隠れる)
+      this.renaming = { id, where, draft: sheet.name, original: sheet.name };
     },
     cancelRename() {
       this.renaming = null;
@@ -100,8 +117,9 @@ export const useSheetOpsStore = defineStore("sheetOps", {
     async commitRename(): Promise<boolean> {
       if (!this.renaming) return true;
       if (this.renameError) return false;
-      const { id, draft } = this.renaming;
+      const { id, draft, original } = this.renaming;
       this.renaming = null;
+      if (draft === original) return true;
       const sheet = sheets().find((s) => s.id === id);
       const name = draft.trim();
       if (sheet && sheet.name !== name) await run({ type: "rename_sheet", sheet_id: id, name });

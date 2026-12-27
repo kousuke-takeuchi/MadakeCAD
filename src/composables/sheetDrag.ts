@@ -20,6 +20,8 @@ export function useSheetDrag(where: SheetPlace) {
     const vertical = where === "tree";
 
     const move = (e: PointerEvent) => {
+      // ウィンドウの外で離したときは`pointerup`が届かない
+      if (e.buttons === 0) return cancel();
       if (!ops.drag && Math.hypot(e.clientX - from.x, e.clientY - from.y) < THRESHOLD) return;
       const rows = [...(row.parentElement?.querySelectorAll<HTMLElement>("[data-sheet]") ?? [])];
       const middles = rows.map((r) => {
