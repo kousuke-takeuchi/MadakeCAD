@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6094 specification clauses** across 6 areas.
+**6111 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5124,6 +5124,23 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows the numbering method as plain text instead of a single radio button <sub>`controls without a function`</sub>
 - has no selected-rows choice when renumbering terminals <sub>`controls without a function`</sub>
 
+### deviceReference
+
+- shows the scope row only for two or more symbols, not counting comparison sheets <sub>`reference row states`</sub>
+- says how many symbols and which sheets a rename of all changes <sub>`reference row states`</sub>
+- refuses a used reference and suggests a free number <sub>`reference row states`</sub>
+- refuses an empty reference <sub>`reference row states`</sub>
+- allows a used reference for only this symbol and says how many stay <sub>`reference row states`</sub>
+- refuses a move to a device without a free contact <sub>`reference row states`</sub>
+- does not judge free contacts when the target part has no contact configuration <sub>`reference row states`</sub>
+- reports a reference that two devices already use <sub>`reference row states`</sub>
+- accepts an empty reference on a symbol without a device <sub>`reference row states`</sub>
+- suggests the lowest free number of the prefix <sub>`reference row states`</sub>
+- lists the places of use by sheet and zone <sub>`reference row states`</sub>
+- counts the devices that change and allows the run <sub>`renumbering caption`</sub>
+- shows the reason and blocks the run for a collision or an empty cell <sub>`renumbering caption`</sub>
+- blocks the run when nothing changes or nothing is listed <sub>`renumbering caption`</sub>
+
 ### diagnosticText
 
 - has an English and a Japanese sentence for every known code <sub>`diagnostic titles`</sub>
@@ -5440,6 +5457,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports nothing when the ratings stay the same <sub>`messages about ratings from the parts database`</sub>
 - names a symbol without a reference generically <sub>`messages about ratings from the parts database`</sub>
 - reports a device block switch only after the update succeeds <sub>`messages about ratings from the parts database`</sub>
+- renames the device with one command for all symbols <sub>`applying a device reference`</sub>
+- moves only this symbol when the scope is this symbol <sub>`applying a device reference`</sub>
+- sends the part number and the rename as one operation <sub>`applying a device reference`</sub>
 
 ### symbolPickerDynamic
 

@@ -10,6 +10,7 @@ copy-paste
 undo-redo
 zoom-pan
 properties
+reference
 search
 messages
 view-classes

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6094仕様項目**。
+全6領域・**6111仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5124,6 +5124,23 @@
 - 採番方式は「連番」だけなので、選択ボタンを付けずに値として表示する <sub>`controls without a function`</sub>
 - 端子番号の振り直しに、選べない「選択行」の指定は表示しない <sub>`controls without a function`</sub>
 
+### deviceReference
+
+- 同じ参照記号のシンボルが2個以上あるときだけ「変更の対象」を表示し、比較用のシートは数えない <sub>`reference row states`</sub>
+- すべてを変更するときは、件数と対象のシートを案内する <sub>`reference row states`</sub>
+- 使用中の参照記号はエラーにし、同じ接頭文字の空いている番号を1つ示す <sub>`reference row states`</sub>
+- 空欄はエラーになる <sub>`reference row states`</sub>
+- このシンボルだけなら使用中の参照記号を指定でき、ほかのシンボルの数を案内する <sub>`reference row states`</sub>
+- 移った先に空いた接点が無いときはエラーになる <sub>`reference row states`</sub>
+- 移った先の部品に接点構成が無ければ、空きは判定しない <sub>`reference row states`</sub>
+- 旧形式の図面で2台が同じ参照記号なら、重複を知らせる <sub>`reference row states`</sub>
+- デバイスを持たないシンボル (ネットの印など) は、空欄でもエラーにしない <sub>`reference row states`</sub>
+- 空き番号は、使っていない一番小さい番号になる <sub>`reference row states`</sub>
+- 使用箇所は、シート番号とゾーンをシートの順に並べる <sub>`reference row states`</sub>
+- 変更する件数を案内し、実行できる <sub>`renumbering caption`</sub>
+- 確定した参照記号や重複と重なるとき、空欄のときは、エラーを示して実行できない <sub>`renumbering caption`</sub>
+- 変更が無いときと対象が無いときは、実行できない <sub>`renumbering caption`</sub>
+
 ### diagnosticText
 
 - 知っている指摘コードには、すべて英語と日本語の文がある。 <sub>`diagnostic titles`</sub>
@@ -5440,6 +5457,9 @@
 - 定格が変わらないときは、定格のメッセージを表示しない <sub>`messages about ratings from the parts database`</sub>
 - 参照記号が空の部品は、メッセージで「部品」と表示する <sub>`messages about ratings from the parts database`</sub>
 - 実機ブロックの表示を切り替えると、変更が反映された後にメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
+- すべてを変更するときは、デバイスの参照記号の変更を1回送る <sub>`applying a device reference`</sub>
+- このシンボルだけのときは、このシンボルの移し替えを送る <sub>`applying a device reference`</sub>
+- 型番と参照記号の変更は、同じ型番のシンボルも含めて1回の操作で送る <sub>`applying a device reference`</sub>
 
 ### symbolPickerDynamic
 

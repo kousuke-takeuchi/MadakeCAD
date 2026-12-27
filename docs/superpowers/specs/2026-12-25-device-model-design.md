@@ -275,6 +275,18 @@ Stage 1 as built (`docs/superpowers/plans/2026-12-27-device-table.md`): migratio
 is done in stage 3, when the terminal numbers are first read from the functions; renaming every symbol of a device
 renames the device; new edits do not refuse a duplicate tag before stage 2.
 
+Stage 2 as built (`docs/superpowers/plans/2026-12-27-device-tags.md`):
+
+- Only devices with a symbol on a real (not comparison) sheet hold a tag. A device left without symbols does not block it.
+- An edit is refused when it would give any tag one more device than it had. Old duplicates can still be edited and
+  resolved. Restoring edits (undo) are not checked.
+- A symbol added with an empty reference is numbered over the project. A template or macro whose references are used is
+  renumbered on insertion.
+- A rename also updates footprints, PLC rows, `mates_with` and study cases, for a tag held by one device.
+- Moving one symbol to another device is its own command, `MoveToDevice`, which refuses a full device.
+- `renumber_plan` gives the preview to the dialog (Tauri `renumber_preview`, `POST /api/v1/devices/renumber-preview`).
+- Not built: the MCP tools `list_devices`, `rename_device`, `set_device_part` (agents use `execute_commands`).
+
 Three rules were settled in the review of stage 1:
 
 - **Load.** The engine never writes a file in which a reference and its device disagree, so a disagreement was made
