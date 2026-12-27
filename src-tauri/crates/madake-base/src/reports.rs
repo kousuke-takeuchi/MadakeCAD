@@ -652,6 +652,40 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
     rows_from(&project, &sheets, &table)
 }
 
+/// 接続の電線品番の表記。芯はケーブルの品番。配線は、書いた品番が無ければ線色+線径で電線品番表を引く。
+pub(crate) fn connection_part(project: &Project, sheets: &[&Sheet], data: &WireData, core: bool) -> String {
+    if core {
+        return data.part_nos.join(" / ");
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for (sheet, wire) in &data.spec_wires {
+        let wire = sheets.iter().find(|s| s.id == *sheet).and_then(|s| s.entities.get(wire));
+        if let Some(Entity::Wire(w)) = wire {
+            let part = crate::wire_parts::wire_part_number(project, w).unwrap_or_default();
+            if !part.is_empty() && !parts.contains(&part) {
+                parts.push(part);
+            }
+        }
+    }
+    parts.join(" / ")
+}
+
+/// 接続の線色の表記 (帳票の日本語名)。
+pub(crate) fn color_text(data: &WireData) -> String {
+    let mut colors: Vec<String> = Vec::new();
+    for c in data.colors.iter().map(|c| crate::wire_note::color_report(c)) {
+        if !colors.contains(&c) {
+            colors.push(c);
+        }
+    }
+    colors.join(" / ")
+}
+
+/// 接続の線番の表記。線番が無ければネットの名前 (ラベル・印)。
+pub(crate) fn number_text(data: &WireData) -> String {
+    if data.numbers.is_empty() { data.net_name.clone() } else { data.numbers.join("/") }
+}
+
 /// [`wire_list_rows`] の本体。`table`は`sheets`から作った接続の表。
 fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> Vec<Vec<String>> {
     // (シート, 行)
@@ -680,29 +714,9 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
                 mates.push(m);
             }
         }
-        let part = if core {
-            data.part_nos.join(" / ")
-        } else {
-            // 書いた品番が無い配線は、線色+線径で電線品番表を引く
-            let mut parts: Vec<String> = Vec::new();
-            for (sheet, wire) in &data.spec_wires {
-                let wire = sheets.iter().find(|s| s.id == *sheet).and_then(|s| s.entities.get(wire));
-                if let Some(Entity::Wire(w)) = wire {
-                    let part = crate::wire_parts::wire_part_number(project, w).unwrap_or_default();
-                    if !part.is_empty() && !parts.contains(&part) {
-                        parts.push(part);
-                    }
-                }
-            }
-            parts.join(" / ")
-        };
-        let mut colors: Vec<String> = Vec::new();
-        for c in data.colors.iter().map(|c| crate::wire_note::color_report(c)) {
-            if !colors.contains(&c) {
-                colors.push(c);
-            }
-        }
-        let number = if data.numbers.is_empty() { data.net_name.clone() } else { data.numbers.join("/") };
+        let part = connection_part(project, sheets, data, core);
+        let color = color_text(data);
+        let number = number_text(data);
         let sheet = data.sheet.min(sheets.len().saturating_sub(1));
         let extra = match treatments.is_empty() {
             true => Vec::new(),
@@ -717,7 +731,7 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
                 mates.join(", "),
                 remark.to_string(),
                 number,
-                colors.join(" / "),
+                color,
                 data.sqs.iter().map(|q| fmt_num(*q)).collect::<Vec<_>>().join(" / "),
                 data.length_m.map(fmt_num).unwrap_or_default(),
                 part,

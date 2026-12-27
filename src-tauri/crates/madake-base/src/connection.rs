@@ -133,6 +133,8 @@ pub struct WireData {
     /// まとまりのネット名 (ラベル・印)。無ければ空。
     pub net_name: String,
     pub harnesses: Vec<String>,
+    /// この接続だけの配線が入るハーネスの囲みの名前 (ケーブルの参照記号は含まない)。
+    pub boundaries: Vec<String>,
     /// `W45/D-` の形のケーブル芯。
     pub cores: Vec<String>,
     /// 道にある描いた配線 (シートid, 配線id)。
@@ -1446,6 +1448,9 @@ impl Builder<'_> {
             push_unique(&mut out.cores, format!("{}/{}", cable.reference, cable.cores[k].core));
         }
         let own_wires = wires_of(own).0;
+        for &w in &own_wires {
+            text(&self.wires[w].harness).into_iter().for_each(|h| push_unique(&mut out.boundaries, h));
+        }
         let numbers = |wires: &[usize]| {
             let mut list = Vec::new();
             for no in wires.iter().filter_map(|&w| self.wires[w].wire.net.as_deref().and_then(text)) {
