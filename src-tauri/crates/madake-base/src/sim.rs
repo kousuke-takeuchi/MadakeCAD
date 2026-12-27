@@ -485,11 +485,12 @@ fn coil_voltages(
 /// 交流のコイルか。コイルの種類の指定が先で、無ければ値の欄の交流の印で決める。
 pub(crate) fn alternating_coil(opts: &crate::spice::DeckOptions, s: &crate::model::SymbolInstance) -> bool {
     match opts.attr(s, "coil_system").map(str::trim) {
-        Some("dc") => false,
-        Some("ac1" | "ac3") => true,
+        Some(t) if t.eq_ignore_ascii_case("dc") => false,
+        // 「AC」など、選択肢にない書き方でも、交流を直流として扱わない (電源の種類と同じ読み方)
+        Some(t) if t.to_ascii_lowercase().starts_with("ac") || t.contains("交流") => true,
         _ => {
             let written = opts.attr(s, "coil_v").filter(|t| !t.trim().is_empty());
-            written.map_or_else(|| crate::rating::is_alternating_coil_value(&s.value), crate::rating::is_alternating)
+            written.map_or_else(|| crate::rating::is_alternating_coil_value(&s.value), crate::rating::is_alternating_coil)
         }
     }
 }
@@ -3058,7 +3059,12 @@ mod wiring_tests {
     /// 直流の回路にある交流のコイルは接点を動かさず、判定していないことを知らせます。
     #[test]
     fn an_ac_coil_is_not_operated_by_direct_current() {
-        for (value, attrs) in [("AC100V", &[][..]), ("", &[("coil_system", "ac1")][..])] {
+        for (value, attrs) in [
+            ("AC100V", &[][..]),
+            ("AC200/220V 2a", &[]),
+            ("", &[("coil_system", "ac1")]),
+            ("", &[("coil_system", "AC")]),
+        ] {
             let mut s = sheet();
             battery(&mut s, &[]);
             part(&mut s, "relay_coil", "K1", value, attrs, &[("A1", "P"), ("A2", "N")]);
