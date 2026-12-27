@@ -1881,7 +1881,7 @@
     "oldValue": "无法读取旧格式的值“{text}”。请输入{label}。",
     "multiHint": "仅选择同一类作用的部件时显示。",
     "loadUnset": "请输入额定电流或功率。未设置时，电流和电压降检查不进行评价。",
-    "pickupHint": "动作电压是相对于线圈电压的比例。",
+    "pickupHint": "动作电压和释放电压是相对于线圈电压的比例。",
     "applyFailedLog": "无法更改电气特性：{message}",
     "source": {
       "part": "零件库",
@@ -1918,6 +1918,7 @@
       "coil_a": "线圈电流",
       "contact_a": "触点容量",
       "pickup_ratio": "动作电压",
+      "dropout_ratio": "释放电压",
       "protective_kind": "种类",
       "poles": "极数",
       "breaking_ka": "分断能力",

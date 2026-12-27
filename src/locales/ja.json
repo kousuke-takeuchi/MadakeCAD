@@ -1881,7 +1881,7 @@
     "oldValue": "旧形式の値「{text}」を読み取れませんでした。{label}を入力してください。",
     "multiHint": "同じ役割の部品だけを選択したときに表示します。",
     "loadUnset": "定格電流か消費電力を入力してください。未設定の間、電流と電圧降下の検査は「未評価」です。",
-    "pickupHint": "動作電圧は、コイル電圧に対する割合です。",
+    "pickupHint": "動作電圧と復帰電圧は、コイル電圧に対する割合です。",
     "applyFailedLog": "電気特性を変更できませんでした: {message}",
     "source": {
       "part": "部品DB",
@@ -1918,6 +1918,7 @@
       "coil_a": "コイル電流",
       "contact_a": "接点の定格",
       "pickup_ratio": "動作電圧",
+      "dropout_ratio": "復帰電圧",
       "protective_kind": "種類",
       "poles": "極数",
       "breaking_ka": "遮断容量",

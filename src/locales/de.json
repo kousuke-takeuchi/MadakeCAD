@@ -1881,7 +1881,7 @@
     "oldValue": "Der alte Wert \"{text}\" konnte nicht gelesen werden. Geben Sie {label} ein.",
     "multiHint": "Wird angezeigt, wenn nur Teile derselben Funktion ausgewählt sind.",
     "loadUnset": "Geben Sie Nennstrom oder Leistung ein. Bis dahin werden Strom und Spannungsfall nicht bewertet.",
-    "pickupHint": "Die Anzugsspannung ist ein Prozentsatz der Spulenspannung.",
+    "pickupHint": "Anzugs- und Abfallspannung sind Anteile der Spulenspannung.",
     "applyFailedLog": "Die elektrischen Kenndaten konnten nicht geändert werden: {message}",
     "source": {
       "part": "Teile-DB",
@@ -1918,6 +1918,7 @@
       "coil_a": "Spulenstrom",
       "contact_a": "Kontaktbelastbarkeit",
       "pickup_ratio": "Anzugsspannung",
+      "dropout_ratio": "Abfallspannung",
       "protective_kind": "Typ",
       "poles": "Polzahl",
       "breaking_ka": "Ausschaltvermögen",

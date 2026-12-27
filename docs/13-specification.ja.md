@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6266仕様項目**。
+全6領域・**6281仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1210,6 +1210,23 @@
 - 接点をすべて消したピンで、接点を指定している芯は、その接点を名指しで割当て無しと報告される (黙って普通のピンに載せない)。 <sub>`a_core_on_a_pin_without_contacts_is_reported`</sub>
 - あるシートではポートのラベルなのに、別のシートではポートの無いネットに載っているラベルは、シートが繋がらないのでプロジェクトの警告になる。 <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
 - 「ポートのラベル.接点」のラベルが別のシートのポートにつながるときは情報として知らせる (別の信号名のつもりでつながったことに気付けるようにする)。 <sub>`a_dotted_label_joining_a_port_on_another_sheet_is_reported`</sub>
+
+### project_sim_tests
+
+- 2枚目のシートのランプは、ネットラベルを通じて1枚目の電池から給電されます。 <sub>`a_label_carries_the_supply_to_another_sheet`</sub>
+- 自分の電源が無いシートでも、端子台の渡りとケーブルの芯を通じて電流が流れます。 <sub>`a_jumper_and_a_cable_core_conduct_on_another_sheet`</sub>
+- シートを指定すると、プロジェクト全体の計算結果から、そのシートの部品とネットだけを返します。 <sub>`a_sheet_filters_the_project_result`</sub>
+- 導体を共有しない2つの直流の回路は、それぞれの電源の電圧で計算します。 <sub>`two_isolated_systems_keep_their_own_voltages`</sub>
+- あるシートのコイルは、別のシートにある接点を動かします。 <sub>`a_coil_operates_its_contact_on_another_sheet`</sub>
+- 別のシートにある自分のb接点で切れるコイルは状態が定まらず、どのシートの結果にもそのことを示します。 <sub>`a_self_interrupting_relay_is_reported_on_every_view`</sub>
+- 動作したコイルは、電圧が動作電圧を下回っても、復帰電圧 (既定は10%) を超える間は動作したままです。 <sub>`an_operated_coil_holds_above_the_drop_out_voltage`</sub>
+- 入力した復帰電圧より低い電圧になったコイルは、復帰します。 <sub>`a_coil_releases_below_its_entered_drop_out_voltage`</sub>
+- どの電源にもつながらないシートは、0Vの結果ではなくエラーになります。 <sub>`a_sheet_with_no_path_to_a_source_is_an_error`</sub>
+- 図面で開いている接点の先にあるシートは、エラーにせず、ランプに電流が流れない結果を返します。 <sub>`a_sheet_behind_an_open_contact_is_still_calculated`</sub>
+- プロジェクトに電源が無いときは、そのことを伝えます。 <sub>`a_project_without_a_source_is_an_error`</sub>
+- 別のシートに交流の電源があっても直流の計算は止まらず、交流は計算していないと知らせます。 <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
+- 計算ケースで別のシートのスイッチを操作した状態は、表示するシートの結果にも反映します。 <sub>`case_conditions_apply_across_sheets`</sub>
+- 3枚のシートの電線の電圧降下は、電源から負荷まで合計します。1本ずつは限度内でも、合計が超えれば指摘します。 <sub>`voltage_drop_adds_up_across_sheets`</sub>
 
 ### rating
 
@@ -3372,6 +3389,7 @@
 - POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 - RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。 <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
+- sheet_id の無い POST /api/v1/simulate/op は全シートの部品を返し、sheet_id を指定すると、別のシートの電源で計算したそのシートの部品を返します (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 
 ### 回路マクロ (REST)
 

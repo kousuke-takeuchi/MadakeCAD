@@ -1185,7 +1185,7 @@ pub struct GeneratePlcSheetParams {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct SimulateOpParams {
-    /// 対象シートID。省略時は先頭シート。
+    /// 結果を返すシートのID。省略時はプロジェクト全体。回路の計算はどちらも全シートをまとめて行う。
     pub sheet_id: Option<Uuid>,
     /// 開路として扱うスイッチ/接点の参照記号 (what-if)。
     #[serde(default)]
@@ -2415,13 +2415,13 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "DC動作点シミュレーション(ngspice)を実行し、各ネットの電圧(min/max)・各部品の電流/電力を返す。スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の80%以上がかかったコイルと同じ参照記号の接点は切り替わる。operatedに参照記号を渡すとその機器を操作した状態にし、open_switchesでスイッチ/接点を開路にしたwhat-if解析ができる。overridesで部品の属性をその1回だけ置き換え (例: 拘束電流)、shortsでネットを接地へ短絡させる。電源は同梱のbatteryか、シンボル定義のsim.roleがsourceの部品 (属性voltage/r_int_ohm/i_max_a)。負荷の電流は属性current_a、なければvalueの電流か電力と電圧 (下限の電圧はv_min)、ヒューズはrating_a、変換器はv_out/eta/i_out_a/i_limit_a(電流制限)/v_in_min(入力の低電圧停止)、コネクタのピン定格はpin_rating_a。findingsに定格超過 (sim.fuse_rating/pin_rating/source_overload/converter_overload/load_voltage/wire_ampacity) を重い順に返す"
+        description = "DC動作点シミュレーション(ngspice)を実行し、各ネットの電圧(min/max)・各部品の電流/電力を返す。回路は全シートをまとめて1回計算し (ネットラベル・端子台の渡り・ケーブルの芯でつながる)、sheet_idは返すシートの絞り込みだけに使う (省略は全体)。スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、コイル電圧の85% (属性pickup_ratio) 以上がかかったコイルと同じ参照記号の接点は別のシートでも切り替わり、10% (属性dropout_ratio) 以下で復帰する。状態が定まらないときは findings の sim.contacts_unstable。operatedに参照記号を渡すとその機器を操作した状態にし、open_switchesでスイッチ/接点を開路にしたwhat-if解析ができる。overridesで部品の属性をその1回だけ置き換え (例: 拘束電流)、shortsでネットを接地へ短絡させる。電源は同梱のbatteryか、シンボル定義のsim.roleがsourceの部品 (属性voltage/r_int_ohm/i_max_a)。負荷の電流は属性current_a、なければvalueの電流か電力と電圧 (下限の電圧はv_min)、ヒューズはrating_a、変換器はv_out/eta/i_out_a/i_limit_a(電流制限)/v_in_min(入力の低電圧停止)、コネクタのピン定格はpin_rating_a。findingsに定格超過 (sim.fuse_rating/pin_rating/source_overload/converter_overload/load_voltage/wire_ampacity) を重い順に返す"
     )]
     async fn simulate_op(
         &self,
         Parameters(p): Parameters<SimulateOpParams>,
     ) -> Result<String, ErrorData> {
-        let sheet_id = self.resolve_sheet(p.sheet_id)?;
+        let sheet_id = p.sheet_id;
         self.off_runtime(move |doc, _| {
             let options = madake_core::sim::SimOptions {
                 open_switches: p.open_switches,
@@ -2432,7 +2432,7 @@ impl MadakeMcp {
                 ..Default::default()
             };
             let (_, result) = doc
-                .simulate(Some(sheet_id), p.case_id, options)
+                .simulate(sheet_id, p.case_id, options)
                 .map_err(|e| ErrorData::invalid_params(e, None))?;
             json_ok(&*result)
         })

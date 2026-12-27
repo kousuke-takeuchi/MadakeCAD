@@ -67,7 +67,8 @@ pub enum Key {
     Verify(Option<SheetId>),
     Netlist(SheetId),
     NumberLabels(SheetId),
-    Simulation(SheetId, String),
+    /// 返すシート (None はプロジェクト全体) と条件。
+    Simulation(Option<SheetId>, String),
     /// 帳票の種類と対象 (CSVだけ)。
     ReportCsv(String),
     WireList,

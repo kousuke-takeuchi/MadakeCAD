@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6266 specification clauses** across 6 areas.
+**6281 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1210,6 +1210,23 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A core that names a contact on a pin edited to have no contacts at all is reported as unassigned with that contact named, not silently put on the plain pin. <sub>`a_core_on_a_pin_without_contacts_is_reported`</sub>
 - A label that is a port label on one sheet but sits on a net without a port on another sheet is a project warning, because those sheets are not joined. <sub>`a_port_label_without_a_port_on_another_sheet_is_a_warning`</sub>
 - A label written as port label dot contact that joins the port on another sheet is reported as info, so a signal name that only looks like that is noticed. <sub>`a_dotted_label_joining_a_port_on_another_sheet_is_reported`</sub>
+
+### project_sim_tests
+
+- A lamp on the second sheet is fed by the battery on the first one through the net labels. <sub>`a_label_carries_the_supply_to_another_sheet`</sub>
+- Jumpers and cable cores conduct on a sheet that has no source of its own. <sub>`a_jumper_and_a_cable_core_conduct_on_another_sheet`</sub>
+- Asking for one sheet returns only that sheet's parts and nets, taken from the calculation of the whole project. <sub>`a_sheet_filters_the_project_result`</sub>
+- Two DC systems that share no conductor are each calculated from their own source. <sub>`two_isolated_systems_keep_their_own_voltages`</sub>
+- A coil on one sheet operates its contact on another sheet. <sub>`a_coil_operates_its_contact_on_another_sheet`</sub>
+- A coil cut by its own break contact on another sheet has no stable state, and every sheet view says so. <sub>`a_self_interrupting_relay_is_reported_on_every_view`</sub>
+- An operated coil stays operated while its voltage is above the drop-out ratio (10 % by default), even below pick-up. <sub>`an_operated_coil_holds_above_the_drop_out_voltage`</sub>
+- A coil whose entered drop-out ratio is above the holding voltage releases again. <sub>`a_coil_releases_below_its_entered_drop_out_voltage`</sub>
+- A sheet whose circuit reaches no source is an error for that sheet, not a result of 0 V. <sub>`a_sheet_with_no_path_to_a_source_is_an_error`</sub>
+- A sheet fed only through a contact that is open in the drawing is calculated, and its lamp is off. <sub>`a_sheet_behind_an_open_contact_is_still_calculated`</sub>
+- A project without any source says so instead of naming one sheet. <sub>`a_project_without_a_source_is_an_error`</sub>
+- An AC supply on another sheet does not stop the DC calculation, and it is reported as not calculated. <sub>`an_ac_supply_elsewhere_does_not_stop_the_dc_calculation`</sub>
+- A study case that operates a switch on one sheet applies when another sheet is shown. <sub>`case_conditions_apply_across_sheets`</sub>
+- The voltage drop of wires on three sheets is added up from the source to the load: each wire is within the limit, together they are over it. <sub>`voltage_drop_adds_up_across_sheets`</sub>
 
 ### rating
 
@@ -3372,6 +3389,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /api/v1/simulate/op takes the devices to operate from the body and lists them in the result (requires ngspice; skipped otherwise). <sub>`simulate_op_takes_operated_devices`</sub>
 - POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text. <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 - Over REST one part can be read by its part number and only its 3D model path changed; an unregistered part number is refused. <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
+- POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise). <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 
 ### Circuit macros (REST)
 
