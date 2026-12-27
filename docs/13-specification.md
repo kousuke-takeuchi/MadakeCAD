@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6419 specification clauses** across 6 areas.
+**6428 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3346,6 +3346,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - GET /api/v1/connections narrows the list by device, cable and net. <sub>`the_list_is_narrowed_by_device_cable_and_net`</sub>
 - An agent reads the connections, records a length and an end treatment by key, and one undo takes both back. <sub>`the_agent_tools_read_and_record_connection_data`</sub>
 - An agent that names two terminals without a connection gets an error, and the drawing does not change. <sub>`the_agent_tool_refuses_terminals_without_a_connection`</sub>
+- POST /api/v1/net-order lists the terminals of the net, previews an order without editing, and shows the order once it is set. <sub>`the_order_route_reads_and_previews_an_order`</sub>
+- An agent reads the order of a net, sets a new one, and gets the reason when an order leaves out a terminal. <sub>`the_agent_tools_read_and_set_an_order`</sub>
 
 ### derived_api
 
@@ -4065,6 +4067,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake status calls the health endpoint and the project snapshot. <sub>`status_queries_health_and_project`</sub>
 - --json prints raw pretty-printed JSON for piping into jq and similar tools. <sub>`json_flag_emits_raw_json`</sub>
 - madake net-order --order turns the shown numbers into terminals and sends one order command. <sub>`net_order_sends_the_terminals_in_the_new_order`</sub>
+- madake net-order --order with a number that is not in the list fails without editing the drawing. <sub>`net_order_refuses_a_number_outside_the_list`</sub>
 - madake connections forwards only the filters given and prints each connection with its length and end treatments. <sub>`connections_forwards_the_filters_and_prints_a_table`</sub>
 - madake netlist forwards the --sheet option to the API. <sub>`netlist_forwards_sheet_option`</sub>
 - madake sim --case accepts a study case's name or id and sends its id; an unknown case is refused with the names that exist. <sub>`sim_resolves_a_case_name_to_its_id`</sub>
@@ -5306,6 +5309,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lists the terminals in order with the move buttons <sub>`connection dialog`</sub>
 - says why a net of two terminals cannot be reordered <sub>`connection dialog`</sub>
 - warns about a stale order and marks the added terminal <sub>`connection dialog`</sub>
+- lets a stale order be removed when the net has no connection left <sub>`connection dialog`</sub>
 - explains a refused order and does not let it be applied <sub>`connection dialog`</sub>
 - tells how many connections change and lose their data <sub>`connection dialog`</sub>
 - says none for a net without a name and a wire number <sub>`connection dialog`</sub>
@@ -5606,6 +5610,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - opens the sheet of the finding, or the filtered sheet when it holds a target <sub>`sheet and zone of a finding`</sub>
 - does not switch the sheet for the whole drawing or a deleted sheet <sub>`sheet and zone of a finding`</sub>
 - opens the confirmation for data without a connection although nothing is on the sheet <sub>`sheet and zone of a finding`</sub>
+- opens the sheet and the order editor for an order that is not used <sub>`sheet and zone of a finding`</sub>
 - marks a part within the rating it was compared with <sub>`simulation result of each part`</sub>
 - marks a part over its rating and keeps the finding <sub>`simulation result of each part`</sub>
 - never shows a part that was not judged as within its rating <sub>`simulation result of each part`</sub>
@@ -6164,6 +6169,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not move beyond the ends or in a net of two terminals <sub>`connection order in the store`</sub>
 - cannot apply a refused order <sub>`connection order in the store`</sub>
 - removes a stored order after returning to the drawing order <sub>`connection order in the store`</sub>
+- adds up moves made before the answer arrives <sub>`connection order in the store`</sub>
+- shows the previous order again when the question fails <sub>`connection order in the store`</sub>
+- removes a stale order opened from the check result without any wire <sub>`connection order in the store`</sub>
+- opens nothing when the reported order is gone <sub>`connection order in the store`</sub>
 - confirms the shown order when the stored order is stale <sub>`connection order in the store`</sub>
 
 ### devices

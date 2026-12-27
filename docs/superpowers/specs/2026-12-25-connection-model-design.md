@@ -349,13 +349,18 @@ No command stores a connection. Topology is edited by drawing.
    - Records of pairs that are no longer connections stay as data without a connection and are never moved to
      another pair. A wire length that only mirrored such a record is cleared with it and comes back with the pair.
    - The default order moves a one-conductor terminal that would hold two conductors to the nearer end (only
-     for parts with `terminal_max_wires` = 1). This is the only change for drawings without a stored order.
+     for parts with `terminal_max_wires` = 1). This is the only change for drawings without a stored order. The
+     terminal stays where it is drawn when the move would leave a recorded length or end treatment without its
+     connection; `conn.terminal_overfilled` then reports it.
+   - After a net is split and one part gets a new order, the old order stays until the other part is confirmed too,
+     and is reported on that part. The finding opens the dialog, also when the net has no wire left.
    - Voltage drop is still calculated from drawn wires, so the order alone does not change it; recorded lengths
      reach the calculation through the connections, and a record without a connection is not used. Building the
-     deck from connections is not done.
+     deck from connections is not done, so the drop can be understated for a terminal that an order moves further
+     from the source. The assumptions of the check and the simulation say so while an order is in use.
    - The count in the dialog is the number of connected pairs that are new, so a reversed pair does not count.
-   - No control returns an end treatment to the rule's proposal (screen 35 has none). Check variants and
-     variant adoption do not carry sequences over.
+   - No control returns an end treatment to the rule's proposal (screen 35 has none). Check variants
+     do not use sequences. Adopting a variant keeps the orders of the original sheet, because its entity ids stay.
 6. **Cables as devices.** Cores from the part, runs across sheets, shield drain as a core.
 7. **Manufacturing outputs.** Harness table, mark tube data, wire cut list.
 
