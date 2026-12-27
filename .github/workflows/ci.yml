@@ -208,4 +208,13 @@ jobs:
       # tagged release. No signing: no secrets are used and nothing is uploaded — release.yml owns
       # the artifacts (M6 spec §3 keeps signing/notarization as post-release work).
       # (No signing env vars are set at all — Tauri only signs when a key is provided.)
-      - run: npx tauri build
+      # The Linux bundler downloads its AppImage tools from GitHub on every run, and a passing
+      # `http status: 503` failed this job twice on 2026-12-27. One retry: the compiled code is
+      # reused, and a real packaging error still fails the second time.
+      - name: Build the installers (one retry for failed downloads)
+        shell: bash
+        run: |
+          npx tauri build && exit 0
+          echo "::warning::tauri build failed; trying once more in 30 s"
+          sleep 30
+          npx tauri build
