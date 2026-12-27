@@ -199,7 +199,7 @@
     "scopeSheet": "Current sheet",
     "scopeProject": "Whole project",
     "existing": "Existing wire numbers",
-    "existingKeep": "Keep them (number only what has none)",
+    "existingKeep": "Unnumbered only",
     "existingRenumber": "Renumber everything",
     "cancel": "Cancel",
     "run": "Run numbering",

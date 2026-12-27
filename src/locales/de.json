@@ -199,7 +199,7 @@
     "scopeSheet": "Aktuelles Blatt",
     "scopeProject": "Gesamtes Projekt",
     "existing": "Vorhandene Leitungsnummern",
-    "existingKeep": "Beibehalten (nur unnummerierte Netze nummerieren)",
+    "existingKeep": "Nur nicht nummerierte",
     "existingRenumber": "Alles neu nummerieren",
     "cancel": "Abbrechen",
     "run": "Nummerierung ausführen",

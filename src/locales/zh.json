@@ -199,7 +199,7 @@
     "scopeSheet": "当前图页",
     "scopeProject": "整个项目",
     "existing": "已有线号",
-    "existingKeep": "保留(仅为无线号的网络编号)",
+    "existingKeep": "仅未编号",
     "existingRenumber": "全部重新编号",
     "cancel": "取消",
     "run": "执行编号",

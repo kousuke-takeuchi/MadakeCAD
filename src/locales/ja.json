@@ -199,7 +199,7 @@
     "scopeSheet": "現在のシート",
     "scopeProject": "プロジェクト全体",
     "existing": "既存の線番",
-    "existingKeep": "保持する(未採番のみ追加)",
+    "existingKeep": "未採番のみ",
     "existingRenumber": "すべて振り直す",
     "cancel": "キャンセル",
     "run": "採番実行",

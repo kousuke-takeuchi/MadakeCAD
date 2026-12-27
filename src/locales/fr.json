@@ -199,7 +199,7 @@
     "scopeSheet": "Feuille courante",
     "scopeProject": "Projet entier",
     "existing": "Numéros de fil existants",
-    "existingKeep": "Les conserver (numéroter seulement les fils sans numéro)",
+    "existingKeep": "Non numérotés uniquement",
     "existingRenumber": "Tout renuméroter",
     "cancel": "Annuler",
     "run": "Lancer la numérotation",
