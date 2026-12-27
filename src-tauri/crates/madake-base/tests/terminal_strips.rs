@@ -148,6 +148,31 @@ fn state(engine: &Engine) -> serde_json::Value {
     serde_json::to_value(engine.project()).unwrap()
 }
 
+/// 2つの図面の違う場所。
+fn differences(a: &serde_json::Value, b: &serde_json::Value, at: &str, out: &mut Vec<String>) {
+    if let (Some(x), Some(y)) = (a.as_array(), b.as_array()) {
+        if x.len() == y.len() {
+            return x.iter().zip(y).enumerate().for_each(|(i, (x, y))| differences(x, y, &format!("{at}/{i}"), out));
+        }
+    }
+    match (a.as_object(), b.as_object()) {
+        (Some(x), Some(y)) => {
+            for key in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
+                let null = serde_json::Value::Null;
+                differences(x.get(key).unwrap_or(&null), y.get(key).unwrap_or(&null), &format!("{at}/{key}"), out);
+            }
+        }
+        _ if a != b => out.push(format!("{at}: {a} != {b}")),
+        _ => {}
+    }
+}
+
+fn assert_same(a: &serde_json::Value, b: &serde_json::Value, context: &str) {
+    let mut out = Vec::new();
+    differences(a, b, "", &mut out);
+    assert!(out.is_empty(), "{context}\n{}", out.join("\n"));
+}
+
 /// Converting a drawing of the previous format keeps every terminal chart, the wire list and the netlist.
 /// 前の形式の図面を変換しても、端子台チャート、電線リスト、ネットの内容は変わらない。
 #[test]
@@ -440,8 +465,8 @@ fn deleting_a_symbol_drops_only_its_content() {
     assert_eq!(state(&engine), before);
 }
 
-/// Two symbols with the same reference whose terminal ranges overlap stay a duplicated reference.
-/// 端子の範囲が重なる2つのシンボルに同じ参照記号を付けると、参照記号の重複として扱う。
+/// A second symbol whose terminal range overlaps the first is refused as a duplicated reference.
+/// 端子の範囲が重なる2つ目のシンボルは、参照記号の重複として断る。
 #[test]
 fn overlapping_ranges_are_not_one_strip() {
     let (mut engine, sheet_id) = engine();
@@ -449,10 +474,10 @@ fn overlapping_ranges_are_not_one_strip() {
     let entity: Entity = serde_json::from_value(json!({"kind": "symbol", "id": id(2),
         "symbol_id": "terminal_block_4p", "at": {"x": 200.0, "y": 60.0}, "reference": "TB1"}))
     .unwrap();
-    let result = engine.execute(Command::AddEntity { sheet_id, entity });
-    if result.is_ok() {
-        assert_ne!(device(&engine, 1), device(&engine, 2));
-    }
+    let before = state(&engine);
+    let error = engine.execute(Command::AddEntity { sheet_id, entity }).unwrap_err().to_string();
+    assert!(error.contains("TB1"), "{error}");
+    assert_eq!(state(&engine), before);
 }
 
 /// An edit that rewrites the old symbol attributes (MCP, Link API, CLI) changes the strip device.
@@ -562,6 +587,28 @@ fn a_copy_becomes_its_own_strip() {
     }
 }
 
+/// Clearing the reference of one symbol takes it out of the strip, and its jumpers to the other symbols connect nothing.
+/// 参照記号を削除したシンボルは端子台から外れ、ほかのシンボルへのジャンパは接続しない。
+#[test]
+fn a_symbol_without_a_reference_leaves_its_crossing_jumpers() {
+    let (mut engine, first, _) = split_strip();
+    set_attr(&mut engine, 2, "jumpers", Some("1-5"));
+    let joined = |engine: &Engine| {
+        madake_base::netlist::extract_netlist_project(engine.project())
+            .nets
+            .iter()
+            .any(|n| n.label_names.iter().any(|l| l == "L1-1") && n.label_names.iter().any(|l| l == "L2-1"))
+    };
+    assert!(joined(&engine));
+    let mut s = symbol(engine.project(), 1).clone();
+    s.reference = String::new();
+    run(&mut engine, Command::UpdateEntity { sheet_id: first, entity: Entity::Symbol(s) });
+    assert_eq!(symbol(engine.project(), 1).device, None);
+    assert!(!joined(&engine));
+    engine.undo().unwrap();
+    assert!(joined(&engine));
+}
+
 /// Removing a jumper attribute on one symbol leaves the jumper that reaches another symbol.
 /// 1つのシンボルのジャンパ指定を削除しても、別のシンボルの端子へのジャンパは残る。
 #[test]
@@ -589,4 +636,551 @@ fn levels_cover_the_whole_strip() {
     assert_eq!(chart(&engine, 1).rows.len(), 16);
     engine.undo().unwrap();
     assert_eq!(state(&engine), before);
+}
+
+fn jumper(from: &str, to: &str) -> StripJumper {
+    StripJumper { from: from.into(), to: to.into(), ..Default::default() }
+}
+
+fn renumber(sheet_id: SheetId, n: u32, numbers: &[&str]) -> Command {
+    let numbers = Some(numbers.iter().map(|s| s.to_string()).collect());
+    Command::SetTerminalNumbers { sheet_id, entity_id: id(n), numbers }
+}
+
+/// 前の形式の図面 (JSONを書き換えたもの) を開く。
+fn open_old(edit: impl FnOnce(&mut serde_json::Value)) -> madake_base::io::Loaded {
+    let mut value: serde_json::Value = serde_json::from_str(&expected("before-terminal-strips.mdkproj")).unwrap();
+    edit(&mut value);
+    let path = std::env::temp_dir().join(format!("strip-{}.mdkproj", Uuid::new_v4()));
+    std::fs::write(&path, value.to_string()).unwrap();
+    let loaded = load_project_with_notes(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    loaded
+}
+
+/// 保存した図面を書き換えて開き直す。
+fn reopen(engine: &Engine, edit: impl FnOnce(&mut serde_json::Value)) -> Engine {
+    let mut value: serde_json::Value = serde_json::from_str(&project_text(engine.project()).unwrap()).unwrap();
+    edit(&mut value);
+    let path = std::env::temp_dir().join(format!("strip-{}.mdkproj", Uuid::new_v4()));
+    std::fs::write(&path, value.to_string()).unwrap();
+    let project = load_project(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    Engine::new(project)
+}
+
+/// Jumpers and terminal numbers set together in one batch are both kept, in either order, and one undo restores both.
+/// ジャンパと端子番号を1回の操作でまとめて指定すると、順序によらず両方が残り、1回で元に戻る。
+#[test]
+fn a_batch_keeps_both_the_strip_command_and_the_symbol_command() {
+    for numbers_first in [false, true] {
+        let (mut engine, sheet_id) = engine();
+        place(&mut engine, sheet_id, 1, "TB1", (100.0, 60.0), json!({"jumpers": "1-2"}));
+        let before = state(&engine);
+        let device = device(&engine, 1);
+        let mut commands = vec![
+            Command::SetStripJumpers { id: device, jumpers: vec![jumper("1", "4")] },
+            renumber(sheet_id, 1, &["11", "12", "13", "14"]),
+        ];
+        if numbers_first {
+            commands.reverse();
+        }
+        engine.execute_batch(commands, EditOrigin::User).unwrap();
+        assert_eq!(content(&engine, 1).jumpers, [jumper("1", "4")], "{numbers_first}");
+        assert_eq!(attr(&engine, 1, "terminal_numbers"), Some("11,12,13,14"), "{numbers_first}");
+        assert_eq!(attr(&engine, 1, "jumpers"), Some("11-14"), "{numbers_first}");
+        engine.undo().unwrap();
+        assert_eq!(state(&engine), before);
+    }
+}
+
+/// A terminal number that another terminal of the strip already shows is refused, on one symbol and across symbols.
+/// 端子台のほかの端子が使っている番号は、同じシンボルでも別のシンボルでも指定できない。
+#[test]
+fn a_number_used_by_another_terminal_is_refused() {
+    let (mut engine, _, second) = split_strip();
+    let before = state(&engine);
+    let device = device(&engine, 1);
+    for (key, number) in [("2", "1"), ("2", "7"), ("99", "A")] {
+        let terminals = vec![StripTerminal { key: key.into(), number: number.into() }];
+        assert!(engine.execute(Command::SetStripTerminals { id: device, terminals }).is_err(), "{key} {number}");
+    }
+    let mut s = symbol(engine.project(), 2).clone();
+    s.attrs.insert("terminal_numbers".into(), "1,2,3,4".into());
+    assert!(engine.execute(Command::UpdateEntity { sheet_id: second, entity: Entity::Symbol(s) }).is_err());
+    assert_eq!(state(&engine), before);
+}
+
+/// Changing the range a symbol draws to one that overlaps another symbol of the strip is refused.
+/// シンボルが描く端子の範囲を、同じ端子台の別のシンボルと重なる範囲へ変更する編集は拒否する。
+#[test]
+fn a_range_that_starts_to_overlap_is_refused() {
+    let (mut engine, _, second) = split_strip();
+    let before = state(&engine);
+    let mut s = symbol(engine.project(), 2).clone();
+    s.attrs.insert("strip_poles".into(), "4-7".into());
+    assert!(engine.execute(Command::UpdateEntity { sheet_id: second, entity: Entity::Symbol(s) }).is_err());
+    assert_eq!(state(&engine), before);
+}
+
+/// Two old strips with the same reference stay two strips with their own jumpers, and become one strip when their ranges no longer overlap.
+/// 参照記号が重複した前の版の2つの端子台は、それぞれのジャンパを持つ別の端子台のまま開き、範囲の重なりがなくなると1台になる。
+#[test]
+fn old_duplicates_join_when_their_ranges_stop_overlapping() {
+    let loaded = open_old(|v| {
+        for (n, jumpers) in [(1, "11-12"), (2, "3-4")] {
+            let s = &mut v["sheets"][0]["entities"][id(n).to_string()];
+            s["reference"] = json!("TB1");
+            s["attrs"]["jumpers"] = json!(jumpers);
+        }
+    });
+    let mut engine = Engine::new(loaded.project);
+    assert_ne!(device(&engine, 1), device(&engine, 2));
+    assert_eq!(content(&engine, 1).jumpers.len(), 1);
+    assert_eq!(content(&engine, 2).jumpers.len(), 1);
+    let before = state(&engine);
+    set_attr(&mut engine, 2, "strip_poles", Some("21-24"));
+    assert_eq!(device(&engine, 1), device(&engine, 2));
+    let joined = content(&engine, 1).jumpers;
+    assert_eq!(joined.len(), 2, "{joined:?}");
+    let again = reopen(&engine, |_| {});
+    assert_eq!(content(&again, 1), content(&engine, 1));
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+}
+
+/// Moving a symbol to another range of terminals takes its numbers, jumpers and accessories along.
+/// シンボルが描く端子の範囲を変更すると、端子番号、ジャンパ、付属品も新しい端子へ移る。
+#[test]
+fn changing_the_range_moves_the_content() {
+    let (mut engine, _, _) = split_strip();
+    set_attr(&mut engine, 2, "terminal_numbers", Some("A,B,C,D"));
+    set_attr(&mut engine, 2, "jumpers", Some("A-C"));
+    let before = state(&engine);
+    set_attr(&mut engine, 2, "strip_poles", Some("9-12"));
+    assert_eq!(attr(&engine, 2, "terminal_numbers"), Some("A,B,C,D"));
+    assert_eq!(content(&engine, 1).jumpers, [jumper("9", "11")]);
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+}
+
+/// A new spare terminal never takes over a jumper that was left behind by a deleted symbol.
+/// 新しい予備端子は、削除したシンボルの端子を指したまま残るジャンパにつながらない。
+#[test]
+fn a_new_terminal_does_not_inherit_a_leftover_jumper() {
+    let (mut engine, first, second) = split_strip();
+    let device = device(&engine, 1);
+    run(&mut engine, Command::SetStripJumpers { id: device, jumpers: vec![jumper("1", "5")] });
+    run(&mut engine, Command::DeleteEntities { sheet_id: second, ids: vec![id(2)] });
+    run(&mut engine, Command::InsertSpareTerminals {
+        sheet_id: first,
+        entity_id: id(1),
+        after: None,
+        count: 1,
+        renumber_following: true,
+    });
+    assert_eq!(chart(&engine, 1).terminal_count, 5);
+    assert!(chart(&engine, 1).jumpers.is_empty(), "{:?}", chart(&engine, 1).jumpers);
+    assert!(attr(&engine, 1, "jumpers").is_none());
+}
+
+/// Accessories and side swaps on terminals that a smaller symbol no longer has are reported, not hidden.
+/// 極数を減らして無くなった端子の付属品と内外の入れ替えは、隠さずに指摘する。
+#[test]
+fn content_of_vanished_terminals_is_reported() {
+    let (mut engine, sheet_id) = engine();
+    place(&mut engine, sheet_id, 1, "TB1", (100.0, 60.0), json!({"accessories": "4:partition:SAMPLE-PT", "swapped": "4"}));
+    let mut s = symbol(engine.project(), 1).clone();
+    s.symbol_id = "terminal_block_3p".into();
+    run(&mut engine, Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) });
+    let c = chart(&engine, 1);
+    assert_eq!(c.accessory_issues.len(), 1, "{c:?}");
+    assert_eq!(c.swap_unknown, ["4"]);
+}
+
+/// Adopting a comparison sheet keeps the accessory at the end of the strip.
+/// 比較用の複製シートを採用しても、端子台の末尾の付属品は残る。
+#[test]
+fn adopting_a_comparison_sheet_keeps_the_end_accessory() {
+    let (mut engine, sheet_id) = engine();
+    place(&mut engine, sheet_id, 1, "TB1", (100.0, 60.0), json!({"accessories": "end:end_bracket:SAMPLE-EB"}));
+    let original = engine.project().sheets[0].clone();
+    let (copy, map) = madake_base::variants::duplicate_sheet(&original, "案A");
+    let (copy_sheet, copy_id) = (copy.id, map[&id(1)]);
+    run(&mut engine, Command::RestoreSheet { index: 1, sheet: Box::new(copy) });
+    run(&mut engine, Command::MoveEntities { sheet_id: copy_sheet, ids: vec![copy_id], dx: 10.0, dy: 0.0 });
+    let chosen = engine.project().sheets[1].clone();
+    let commands = madake_base::variants::adopt_commands(&original, &chosen, &map, &[copy_sheet]);
+    engine.execute_batch(commands, EditOrigin::User).unwrap();
+    assert_eq!(content(&engine, 1).accessories.len(), 1);
+    assert_eq!(symbol(engine.project(), 1).at.x, 110.0);
+}
+
+/// The same jumper listed twice between two symbols still appears as a jumper in the connection table.
+/// 別のシンボルへのジャンパを同じ指定で2回書いても、接続表にはジャンパとして載る。
+#[test]
+fn a_repeated_crossing_jumper_still_connects() {
+    let (mut engine, _, _) = split_strip();
+    let device = device(&engine, 1);
+    let jumpers = vec![jumper("1", "7"), jumper("1", "7")];
+    run(&mut engine, Command::SetStripJumpers { id: device, jumpers });
+    let table = connection_table(engine.project());
+    assert_eq!(table.connections.iter().filter(|c| matches!(c.conductor, Conductor::Jumper)).count(), 1);
+}
+
+/// A jumper kept unconnected from the previous version stays through other jumper edits, and naming the same terminals again connects it.
+/// 前の版で接続していなかったジャンパは、ほかのジャンパを編集しても残り、同じ端子を指定し直すと接続する。
+#[test]
+fn an_unconnected_old_jumper_stays_until_it_is_set_again() {
+    let mut engine = Engine::new(old());
+    assert_eq!(attr(&engine, 1, "jumpers"), Some("11-12"));
+    set_attr(&mut engine, 1, "jumpers", Some("11-12,13-14"));
+    let c = content(&engine, 1);
+    assert_eq!(c.jumpers.iter().filter(|j| j.rejected).count(), 1, "{c:?}");
+    set_attr(&mut engine, 1, "jumpers", Some("11-13"));
+    assert_eq!(content(&engine, 1).jumpers, [jumper("1", "3")]);
+}
+
+/// A strip without a reference keeps an old jumper between distant terminals unconnected and reports it.
+/// 参照記号の無い端子台でも、前の版で無効だった離れた端子のジャンパは接続せず、知らせる。
+#[test]
+fn an_old_strip_without_a_reference_gains_no_connection() {
+    let loaded = open_old(|v| {
+        let s = v["sheets"][0]["entities"][id(1).to_string()].as_object_mut().unwrap();
+        s.insert("reference".into(), json!(""));
+        s.remove("device");
+    });
+    assert_eq!(netlist_text(&loaded.project), expected("before-terminal-strips.netlist.txt"));
+    assert!(loaded.migration_notes.iter().any(|n| n.message.contains("11-13")), "{:?}", loaded.migration_notes);
+    let c = terminal_chart_in_project(&loaded.project, id(1)).unwrap();
+    assert_eq!(c.jumper_issues.len(), 1);
+}
+
+/// A symbol moved to another strip keeps the kind of its jumpers.
+/// シンボルを別の端子台へ移しても、ジャンパの種類は変わらない。
+#[test]
+fn a_symbol_moved_to_another_strip_keeps_the_jumper_kind() {
+    let (mut engine, _, second) = split_strip();
+    let device = device(&engine, 1);
+    let wire = StripJumper { kind: JumperKind::Wire, ..jumper("5", "7") };
+    run(&mut engine, Command::SetStripJumpers { id: device, jumpers: vec![wire.clone()] });
+    let before = state(&engine);
+    let mut s = symbol(engine.project(), 2).clone();
+    s.reference = "TB2".into();
+    run(&mut engine, Command::UpdateEntity { sheet_id: second, entity: Entity::Symbol(s) });
+    assert_eq!(content(&engine, 2).jumpers, [wire]);
+    assert!(content(&engine, 1).jumpers.is_empty());
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+}
+
+/// Copying every symbol of a strip under a new reference copies the jumper between the symbols too.
+/// 端子台の全シンボルを新しい参照記号で複製すると、シンボル間のジャンパも複製する。
+#[test]
+fn copying_all_symbols_copies_the_crossing_jumper() {
+    let (mut engine, first, second) = split_strip();
+    let device_id = device(&engine, 1);
+    run(&mut engine, Command::SetStripJumpers { id: device_id, jumpers: vec![jumper("1", "7")] });
+    let commands = [(1, first), (2, second)]
+        .into_iter()
+        .map(|(n, sheet_id)| {
+            let mut copy = symbol(engine.project(), n).clone();
+            (copy.id, copy.reference) = (id(n + 10), "TB9".into());
+            copy.at.x += 100.0;
+            Command::AddEntity { sheet_id, entity: Entity::Symbol(copy) }
+        })
+        .collect();
+    engine.execute_batch(commands, EditOrigin::User).unwrap();
+    assert_ne!(device(&engine, 11), device_id);
+    assert_eq!(content(&engine, 11).jumpers, [jumper("1", "7")]);
+    assert_eq!(content(&engine, 1).jumpers, [jumper("1", "7")]);
+}
+
+/// A jumper written before the symbol of its other terminal is placed connects once that symbol is placed.
+/// 相手の端子を描くシンボルより先に指定したジャンパは、そのシンボルを配置すると接続する。
+#[test]
+fn a_jumper_connects_when_its_other_symbol_is_placed() {
+    let (mut engine, sheet_id) = engine();
+    place(&mut engine, sheet_id, 1, "TB1", (100.0, 60.0), json!({"jumpers": "1-7"}));
+    assert_eq!(chart(&engine, 1).jumper_issues.len(), 1);
+    let before = state(&engine);
+    let entity: Entity = serde_json::from_value(json!({"kind": "symbol", "id": id(2), "symbol_id": "terminal_block_4p",
+        "at": {"x": 200.0, "y": 60.0}, "reference": "TB1", "attrs": {"strip_poles": "5-8"}}))
+    .unwrap();
+    run(&mut engine, Command::AddEntity { sheet_id, entity });
+    let c = chart(&engine, 1);
+    assert_eq!(c.jumpers, [("1".to_string(), "7".to_string())]);
+    assert!(c.jumper_issues.is_empty());
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+}
+
+/// A file whose symbol reference was edited outside the application keeps the numbers of that symbol.
+/// アプリの外でシンボルの参照記号を書き換えたファイルを開いても、そのシンボルの端子番号は残る。
+#[test]
+fn a_reference_edited_in_the_file_keeps_the_numbers() {
+    let (mut engine, _, _) = split_strip();
+    set_attr(&mut engine, 2, "terminal_numbers", Some("A,B,C,D"));
+    let again = reopen(&engine, |v| v["sheets"][1]["entities"][id(2).to_string()]["reference"] = json!("TB2"));
+    assert_eq!(attr(&again, 2, "terminal_numbers"), Some("A,B,C,D"));
+}
+
+/// The row order set on the listed symbol applies to the whole strip even when the first terminals are drawn on a later sheet.
+/// 先頭の端子を後ろのシートに描いた端子台でも、一覧が示すシンボルに指定した並べ替えが端子台全体に反映される。
+#[test]
+fn the_listed_symbol_controls_the_row_order() {
+    let (mut engine, first, second) = split_strip();
+    set_attr(&mut engine, 1, "strip_poles", Some("11-14"));
+    for sheet in [None, Some(first), Some(second)] {
+        let info = &terminal_block_infos(engine.project(), sheet)[0];
+        assert_eq!((info.entity_id, info.sheet_id), (id(2), second), "{sheet:?}");
+    }
+    set_attr(&mut engine, 2, "row_order", Some("alnum"));
+    assert_eq!(chart(&engine, 1).row_order, madake_base::terminal_chart::RowOrder::Alnum);
+}
+
+/// Automatic wire numbering gives both sides of a jumper between two sheets one wire number.
+/// 線番の自動採番は、別のシートへのジャンパでつながる両側の配線に同じ線番を付ける。
+#[test]
+fn wire_numbering_follows_a_crossing_jumper() {
+    let (mut engine, _, _) = split_strip();
+    let device = device(&engine, 1);
+    run(&mut engine, Command::SetStripJumpers { id: device, jumpers: vec![jumper("1", "7")] });
+    let json = json!({"type": "renumber_wires", "mode": "renumber", "start": 1});
+    run(&mut engine, serde_json::from_value(json).unwrap());
+    let net = |n: u32| {
+        engine.project().sheets.iter().find_map(|s| match s.entities.get(&id(n)) {
+            Some(Entity::Wire(w)) => w.net.clone(),
+            _ => None,
+        })
+    };
+    assert!(net(100).is_some());
+    assert_eq!(net(100), net(208), "1番の左と7番の左");
+}
+
+/// 固定の種から同じ並びを作る乱数 (xorshift64)。
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as usize
+    }
+    fn of<'a>(&mut self, items: &[&'a str]) -> &'a str {
+        items[self.below(items.len())]
+    }
+}
+
+/// 端子台の編集を1つ作る (断られる指定も混ざる)。
+fn random_strip_command(rng: &mut Rng, project: &Project) -> Command {
+    let symbols: Vec<(SheetId, SymbolInstance)> = project
+        .sheets
+        .iter()
+        .flat_map(|s| s.entities.values().filter_map(move |e| match e {
+            Entity::Symbol(i) => Some((s.id, i.clone())),
+            _ => None,
+        }))
+        .collect();
+    const KEYS: [&str; 10] = ["1", "2", "4", "5", "7", "8", "9", "1a", "2b", "6a"];
+    let new_sheet = project.sheets[rng.below(project.sheets.len())].id;
+    let place = |rng: &mut Rng| {
+        let attrs = match rng.below(4) {
+            0 => json!({}),
+            1 => json!({"strip_poles": "5-8"}),
+            2 => json!({"strip_poles": "9-12", "jumpers": "9-11"}),
+            _ => json!({"jumpers": "1-7,2-3", "accessories": "end:end_bracket:SAMPLE-EB", "swapped": "2"}),
+        };
+        let entity = serde_json::from_value(json!({"kind": "symbol", "id": id(1000 + rng.below(1_000_000) as u32),
+            "symbol_id": "terminal_block_4p", "at": {"x": 100.0 + rng.below(9) as f64 * 10.0, "y": 60.0},
+            "rotation": rng.below(4) * 90, "mirror": rng.below(2) == 0,
+            "reference": rng.of(&["TB1", "TB1", "TB2", ""]), "attrs": attrs}))
+        .unwrap();
+        Command::AddEntity { sheet_id: new_sheet, entity }
+    };
+    if symbols.is_empty() {
+        return place(rng);
+    }
+    let (sheet_id, mut s) = symbols[rng.below(symbols.len())].clone();
+    let strip = s.device.unwrap_or_else(Uuid::nil);
+    match rng.below(19) {
+        0..=2 => place(rng),
+        3 => Command::DeleteEntities { sheet_id, ids: vec![s.id] },
+        4..=5 => {
+            let jumpers = (0..rng.below(3))
+                .map(|_| StripJumper {
+                    kind: [JumperKind::Bar, JumperKind::Wire][rng.below(2)],
+                    rejected: rng.below(4) == 0,
+                    ..jumper(rng.of(&KEYS), rng.of(&KEYS))
+                })
+                .collect();
+            Command::SetStripJumpers { id: strip, jumpers }
+        }
+        6 => {
+            let terminals = vec![StripTerminal { key: rng.of(&KEYS).into(), number: rng.of(&["A", "B", "3", "17"]).into() }];
+            Command::SetStripTerminals { id: strip, terminals }
+        }
+        7 => {
+            let kind = Some(madake_base::terminal_chart::AccessoryKind::Partition);
+            let before = (rng.below(3) > 0).then(|| rng.of(&KEYS).to_string());
+            Command::SetStripAccessories { id: strip, accessories: vec![StripAccessory { before, kind, ..Default::default() }] }
+        }
+        8 => {
+            let internal = [Some(PinSide::Left), Some(PinSide::Right)][rng.below(2)];
+            Command::SetStripSides { id: strip, sides: StripSides { internal, swapped: vec![rng.of(&KEYS).into()] } }
+        }
+        9 => Command::SetTerminalLevels { sheet_id, entity_id: s.id, levels: 1 + rng.below(3) },
+        10 => Command::RenumberTerminals { sheet_id, entity_id: s.id, start: rng.below(30) as u32, step: 1, prefix: String::new() },
+        11 => Command::InsertSpareTerminals {
+            sheet_id,
+            entity_id: s.id,
+            after: None,
+            count: 1,
+            renumber_following: rng.below(2) == 0,
+        },
+        12 => {
+            s.reference = rng.of(&["TB1", "TB2", "TB3", ""]).into();
+            Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }
+        }
+        13 => {
+            s.attrs.insert("strip_poles".into(), rng.of(&["1-4", "5-8", "9-12", "x"]).into());
+            Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }
+        }
+        14 => {
+            let (key, value) = [
+                ("jumpers", "1-2,3-8"),
+                ("jumpers", ""),
+                ("terminal_numbers", "21,22,23,24"),
+                ("terminal_numbers", "1,1"),
+                ("swapped", "3,99"),
+                ("accessories", "2:partition,bad"),
+            ][rng.below(6)];
+            match value {
+                "" => s.attrs.remove(key),
+                _ => s.attrs.insert(key.into(), value.into()),
+            };
+            Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }
+        }
+        15 => {
+            (s.rotation, s.mirror) = ((rng.below(4) * 90) as _, rng.below(2) == 0);
+            s.symbol_id = rng.of(&["terminal_block_4p", "terminal_block_3p", "terminal_block_4p_2l"]).into();
+            Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s) }
+        }
+        16 if project.sheets.len() > 2 => Command::RemoveSheet { sheet_id },
+        16 | 17 => Command::DuplicateSheet { sheet_id, name: None },
+        _ => {
+            s.id = id(1000 + rng.below(1_000_000) as u32);
+            s.reference = rng.of(&["TB2", "TB3", ""]).into();
+            Command::AddEntity { sheet_id: new_sheet, entity: Entity::Symbol(s) }
+        }
+    }
+}
+
+/// A jumper connects two terminals of a multi-level strip even when the terminal numbers carry no level letter.
+/// 多段端子台の端子番号に段記号がなくても、ジャンパは2つの端子を接続する。
+#[test]
+fn a_multilevel_strip_with_plain_numbers_connects_its_jumpers() {
+    let (mut engine, sheet) = engine();
+    place(&mut engine, sheet, 1, "TB1", (100.0, 60.0), json!({}));
+    run(&mut engine, Command::SetTerminalLevels { sheet_id: sheet, entity_id: id(1), levels: 2 });
+    set_attr(&mut engine, 1, "terminal_numbers", Some("1,2,3,4,5,6,7,8"));
+    let device = device(&engine, 1);
+    run(&mut engine, Command::SetStripJumpers { id: device, jumpers: vec![jumper("1a", "3a")] });
+    let chart = terminal_chart_in_project(engine.project(), id(1)).unwrap();
+    assert_eq!(chart.jumpers, [("1".to_string(), "5".to_string())], "{:?}", chart.jumper_issues);
+}
+
+/// Swapped sides stay on their terminal when the strip gains or loses levels.
+/// 段数を増やしても減らしても、内外を入れ替えた端子は入れ替わったまま変わらない。
+#[test]
+fn swapped_sides_follow_a_level_change() {
+    let (mut engine, sheet_id) = engine();
+    let entity = serde_json::from_value(json!({"kind": "symbol", "id": id(1), "symbol_id": "terminal_block_4p",
+        "at": {"x": 100.0, "y": 60.0}, "reference": "TB1", "attrs": {"swapped": "2"}}))
+    .unwrap();
+    run(&mut engine, Command::AddEntity { sheet_id, entity });
+    run(&mut engine, Command::SetTerminalLevels { sheet_id, entity_id: id(1), levels: 2 });
+    assert_eq!(attr(&engine, 1, "swapped"), Some("2a"));
+    assert!(chart(&engine, 1).swap_unknown.is_empty());
+    run(&mut engine, Command::SetTerminalLevels { sheet_id, entity_id: id(1), levels: 1 });
+    assert_eq!(attr(&engine, 1, "swapped"), Some("2"));
+}
+
+/// Removing the sheet of one symbol drops its terminals from the strip, and undo restores them.
+/// 端子台のシンボルがあるシートを削除するとその端子の内容も消え、元に戻すと復元する。
+#[test]
+fn removing_a_sheet_drops_the_content_of_its_symbol() {
+    let (mut engine, _, second) = split_strip();
+    set_attr(&mut engine, 2, "terminal_numbers", Some("A,B,C,D"));
+    let before = state(&engine);
+    run(&mut engine, Command::RemoveSheet { sheet_id: second });
+    assert!(content(&engine, 1).terminals.is_empty(), "{:?}", content(&engine, 1));
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+}
+
+/// Over many generated terminal strip edits, alone or in batches, a refused edit changes nothing, undo and redo are exact, a saved file opens to the same drawing, and the chart lists exactly the jumpers of the strip.
+/// 自動で作った多数の端子台の編集 (単独、まとめて) で、断った編集は何も変えず、元に戻す・やり直すは完全に一致し、保存して開いた図面は同じになり、チャートは端子台のジャンパをそのまま載せる。
+#[test]
+fn generated_strip_edits_are_exact() {
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    let mut accepted = 0;
+    for series in 0..40 {
+        let (mut engine, _) = engine();
+        run(&mut engine, Command::AddSheet { name: "2".into(), size: PaperSize::A3, orientation: Orientation::Landscape, id: None, kind: Default::default() });
+        let mut states = vec![state(&engine)];
+        for step in 0..40 {
+            let commands: Vec<Command> =
+                (0..1 + rng.below(3)).map(|_| random_strip_command(&mut rng, engine.project())).collect();
+            let context = format!("series {series} step {step}: {commands:?}");
+            let depth = engine.undo_depth();
+            if engine.execute_batch(commands, EditOrigin::User).is_err() {
+                assert_same(&state(&engine), states.last().unwrap(), &format!("refused {context}"));
+                continue;
+            }
+            if engine.undo_depth() == depth {
+                continue;
+            }
+            accepted += 1;
+            let after = state(&engine);
+            engine.undo().unwrap();
+            assert_same(&state(&engine), states.last().unwrap(), &format!("undo {context}"));
+            engine.redo().unwrap();
+            assert_same(&state(&engine), &after, &format!("redo {context}"));
+            assert_same(&state(&reopen(&engine, |_| {})), &after, &format!("reopened {context}"));
+            for device in engine.project().devices.values() {
+                let Some(c) = device.content.strip() else { continue };
+                let Some(first) = madake_base::strip::members(engine.project(), device.id).first().map(|m| m.id) else { continue };
+                let chart = terminal_chart_in_project(engine.project(), first).unwrap();
+                let drawn = |key: &str| chart.rows.iter().any(|r| r.key == key);
+                let wanted: std::collections::BTreeSet<_> = c
+                    .jumpers
+                    .iter()
+                    .filter(|j| !j.rejected && drawn(&j.from) && drawn(&j.to))
+                    .map(|j| {
+                        let mut ends = [c.number_of(&j.from).to_string(), c.number_of(&j.to).to_string()];
+                        ends.sort();
+                        ends
+                    })
+                    .collect();
+                let listed: std::collections::BTreeSet<_> = chart
+                    .jumpers
+                    .iter()
+                    .map(|(a, b)| {
+                        let mut ends = [a.clone(), b.clone()];
+                        ends.sort();
+                        ends
+                    })
+                    .collect();
+                assert_eq!(listed, wanted, "{context}");
+            }
+            states.push(after);
+        }
+        for expected in states.iter().rev().skip(1) {
+            engine.undo().unwrap();
+            assert_same(&state(&engine), expected, &format!("series {series}"));
+        }
+    }
+    assert!(accepted > 500, "{accepted}");
 }

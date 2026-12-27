@@ -1112,7 +1112,7 @@ fn render_symbol(out: &mut String, inst: &crate::model::SymbolInstance, def: &Sy
 /// 端子台のジャンパバー (G5): `attrs["jumpers"]` を、隣り合う端子の印の隙間を埋める
 /// 太い線(ショートバー)としてシンボルの上に描く。パース・妥当性検証は端子台チャートと同じ
 /// [`crate::terminal_chart::parse_jumpers`] を再利用するので、隣り合わない端子どうしの
-/// 指定は(チャート同様)描かれない。
+/// ジャンパは、接続してもバーは描かない。
 fn render_jumper_bars(out: &mut String, inst: &crate::model::SymbolInstance, def: &SymbolDef) {
     if !crate::terminal_chart::is_terminal_block(&inst.symbol_id) {
         return;
@@ -5141,8 +5141,8 @@ mod tests {
         );
     }
 
-    /// A jumper written between two terminals that are not adjacent is invalid (the same rule the terminal chart enforces), so no bar is drawn for it at all.
-    /// 隣り合わない2端子間のジャンパは(端子台チャートと同じ規則で)不正なので、バーはまったく描かれない。
+    /// A jumper between two terminals that are not adjacent connects them, but the drawing shows no bar for it.
+    /// 隣り合わない2端子間のジャンパは2つの端子を接続するが、図面にはバーを描かない。
     #[test]
     fn svg_draws_no_bar_for_a_jumper_between_non_adjacent_terminals() {
         let mut sheet = Sheet::new("t", PaperSize::A4, Orientation::Landscape);

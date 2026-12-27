@@ -297,6 +297,11 @@ No command stores a connection. Topology is edited by drawing.
      every chart keeps its inside and outside.
    - A jumper that was refused before (terminals that are not neighbours) is kept as `rejected`: it connects
      nothing and the chart reports it.
+     The same holds for a plain number on a multi-level strip (`1-2`), which was refused too. Setting the pair
+     again replaces the refused one. A strip without a reference has no device, so its refused jumpers become
+     unreadable text (`1-3?`).
+   - Terminal numbers are unique within a strip. An edit that would repeat one, also by joining two strips, is refused.
+   - Moving `strip_poles` moves the content with the symbol, and grouping is decided again.
    - `SetTerminalNumbers`, `RenumberTerminals`, `SetTerminalLevels` and `InsertSpareTerminals` act on every
      symbol of the strip. An inserted pole gets the next unused pole number.
    - A jumper bar is drawn only between neighbours on one symbol (no approved drawing for the other cases).

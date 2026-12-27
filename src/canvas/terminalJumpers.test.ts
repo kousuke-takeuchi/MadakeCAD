@@ -57,6 +57,13 @@ describe("parseJumperSpec", () => {
     expect(parseJumperSpec("1-2", terminals)).toEqual([]);
   });
 
+  // ja: 多段端子台の端子番号に段記号がなければ、番号だけの指定でジャンパを読む
+  it("reads plain numbers on a multi-level block whose terminal numbers have no level letter", () => {
+    const raw = terminalNumbers(dynamicSymbol("terminal_block_4p_2l")!);
+    const shown = raw.map((_, i) => String(i + 1));
+    expect(parseJumperSpec("5-1", shown, raw)).toEqual([["1", "5"]]);
+  });
+
   // ja: 端子台に無い段を指すジャンパ("1a-1c")は捨てられ、斜めの組("1a-2b")は通る
   it("drops a jumper to a level the block does not have and keeps a diagonal one", () => {
     const terminals = terminalNumbers(dynamicSymbol("terminal_block_4p_2l")!);

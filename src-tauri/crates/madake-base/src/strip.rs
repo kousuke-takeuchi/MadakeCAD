@@ -20,7 +20,7 @@ use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, SheetId, SymbolInstance};
 use crate::symbol::{parse_terminal_no, resolve_symbol, SymbolDef};
 use crate::terminal_chart::{
-    is_terminal_block, terminal_numbers_of, valid_terminal_numbers,
+    is_terminal_block, terminal_numbers_of, terminal_numbers_of_instance, valid_terminal_numbers,
     ACCESSORIES_ATTR, ACCESSORY_END, SWAPPED_ATTR, TERMINAL_NUMBERS_ATTR,
 };
 
@@ -167,11 +167,19 @@ impl StripContent {
                 *k = new;
             }
         };
-        self.terminals.iter_mut().for_each(|t| swap(&mut t.key));
+        if self.terminals.iter().any(|t| f(&t.key).is_some()) {
+            self.terminals.iter_mut().for_each(|t| swap(&mut t.key));
+            // 段の付け替えで同じ端子になった番号は、先の1つを残す
+            let mut seen = BTreeSet::new();
+            self.terminals.retain(|t| seen.insert(t.key.clone()));
+            self.terminals.sort_by_cached_key(|t| parse_terminal_no(&t.key));
+        }
         for j in &mut self.jumpers {
             swap(&mut j.from);
             swap(&mut j.to);
         }
+        // 段の付け替えで両端が同じ端子になった指定は、何もつながない
+        self.jumpers.retain(|j| j.from != j.to);
         self.accessories.iter_mut().filter_map(|a| a.before.as_mut()).for_each(swap);
         self.sides.swapped.iter_mut().for_each(swap);
     }
@@ -188,11 +196,11 @@ fn by_number(content: &StripContent, members: &[Member]) -> HashMap<String, Stri
     out
 }
 
-/// 末尾の付属品を持つシンボル (最も大きい極を描くもの)。
-fn end_holder(members: &[Member]) -> Option<EntityId> {
+/// `m`が末尾の付属品を持つシンボル (最も大きい極を描くもの) か。整え案のシートの写しも、元と同じに持つ。
+fn holds_end(members: &[Member], m: &Member) -> bool {
     let top = |m: &Member| m.keys.iter().map(|k| parse_terminal_no(k).0).max();
-    let real = members.iter().filter(|m| !m.variant).max_by_key(|m| top(m))?;
-    Some(real.id)
+    let last = members.iter().filter(|m| !m.variant).map(top).max();
+    last.or_else(|| members.iter().map(top).max()) == Some(top(m))
 }
 
 /// 書いたとおりの指定`text`が、いまの番号でも同じ内容を指すならそれを使う。
@@ -250,7 +258,10 @@ fn view(content: &StripContent, device: DeviceId, members: &[Member], index: usi
                 // 相手を描くシンボルが無ければ、つながない
                 if members.iter().any(|o| o.keys.iter().any(|k| k == there)) {
                     if let Some(i) = m.keys.iter().position(|k| k == here) {
-                        ties.push(format!("{}={device}:{}:{}", raw[i], j.from, j.to));
+                        let tie = format!("{}={device}:{}:{}", raw[i], j.from, j.to);
+                        if !ties.contains(&tie) {
+                            ties.push(tie);
+                        }
                     }
                 }
             }
@@ -258,7 +269,7 @@ fn view(content: &StripContent, device: DeviceId, members: &[Member], index: usi
     }
     put(JUMPERS_ATTR, jumpers, ",");
     put(TIES_ATTR, ties, ";");
-    let holds_end = end_holder(members) == Some(m.id) || (m.variant && index == 0);
+    let holds_end = holds_end(members, m);
     let accessories = content
         .accessories
         .iter()
@@ -314,6 +325,11 @@ fn apply_view(attrs: &mut BTreeMap<String, String>, view: &BTreeMap<&'static str
     }
 }
 
+/// 同じ2つの端子のジャンパか (向きは問わない)。
+fn same_ends(a: &StripJumper, b: &StripJumper) -> bool {
+    (&a.from, &a.to) == (&b.from, &b.to) || (&a.from, &a.to) == (&b.to, &b.from)
+}
+
 /// `items`のうち`owned`のものを`new`に置き換える (位置は最初の`owned`の場所)。
 fn replace_owned<T>(items: &mut Vec<T>, owned: impl Fn(&T) -> bool, new: Vec<T>) {
     let at = items.iter().position(&owned).unwrap_or(items.len());
@@ -332,7 +348,6 @@ fn absorb(content: &mut StripContent, s: &SymbolInstance, members: &[Member], in
     let items = |key: &str| spec(key).split(',').filter(|i| !i.trim().is_empty()).map(str::to_string).collect::<Vec<_>>();
     if changed.contains(&JUMPERS_ATTR) {
         let old = content.jumpers.clone();
-        let owned = |j: &StripJumper| if j.to.is_empty() { has(&j.from) } else { has(&j.from) && has(&j.to) };
         let mut new: Vec<StripJumper> = Vec::new();
         for item in items(JUMPERS_ATTR) {
             let parts: Vec<&str> = item.split('-').map(str::trim).collect();
@@ -342,7 +357,8 @@ fn absorb(content: &mut StripContent, s: &SymbolInstance, members: &[Member], in
             };
             new.push(match ends {
                 Some((from, to)) => {
-                    let same = old.iter().find(|j| (&j.from, &j.to) == (from, to) || (&j.from, &j.to) == (to, from));
+                    let wanted = StripJumper { from: from.clone(), to: to.clone(), ..Default::default() };
+                    let same = old.iter().find(|j| same_ends(j, &wanted));
                     let canonical = format!("{}-{}", content.number_of(from), content.number_of(to));
                     StripJumper {
                         from: from.clone(),
@@ -359,12 +375,18 @@ fn absorb(content: &mut StripContent, s: &SymbolInstance, members: &[Member], in
         new.retain(|n| {
             n.to.is_empty()
                 || (has(&n.from) && has(&n.to))
-                || !old.iter().any(|o| (&o.from, &o.to) == (&n.from, &n.to) || (&o.from, &o.to) == (&n.to, &n.from))
+                || !old.iter().any(|o| same_ends(o, n))
         });
+        // 無効のままの指定は写しに出ないので、同じ端子を指定し直したときだけ置き換える
+        let again: Vec<StripJumper> = new.iter().filter(|j| !j.to.is_empty()).cloned().collect();
+        let owned = |j: &StripJumper| match j.to.is_empty() {
+            true => has(&j.from),
+            false => has(&j.from) && has(&j.to) && (!j.rejected || again.iter().any(|n| same_ends(n, j))),
+        };
         replace_owned(&mut content.jumpers, owned, new);
     }
     if changed.contains(&ACCESSORIES_ATTR) {
-        let holds_end = end_holder(members) == Some(m.id);
+        let holds_end = holds_end(members, m);
         let new = items(ACCESSORIES_ATTR)
             .into_iter()
             .map(|item| {
@@ -417,6 +439,75 @@ fn absorb_numbers(content: &mut StripContent, s: &SymbolInstance, m: &Member) {
     }
 }
 
+/// 指定した時点で相手の端子が無く読めなかったジャンパのうち、いまは両端の端子があるものを端子につなぐ。
+fn resolve_texts(content: &mut StripContent, members: &[Member]) {
+    if !content.jumpers.iter().any(|j| j.to.is_empty()) {
+        return;
+    }
+    let keys = by_number(content, members);
+    for j in content.jumpers.iter_mut().filter(|j| j.to.is_empty()) {
+        let Some(text) = j.text.clone() else { continue };
+        let Some((a, b)) = text.split_once('-').map(|(a, b)| (a.trim(), b.trim())) else { continue };
+        if let Some((from, to)) = keys.get(a).zip(keys.get(b)).filter(|(from, to)| from != to) {
+            let written = (text != format!("{a}-{b}")).then(|| text.clone());
+            *j = StripJumper { from: from.clone(), to: to.clone(), text: written, ..Default::default() };
+        }
+    }
+}
+
+/// 描く極の範囲だけを変えたシンボルの端子を指す鍵を、新しい範囲の鍵に付け替える。
+fn follow_ranges(content: &mut StripContent, members: &[Member], before: impl Fn(&EntityId) -> Option<Vec<String>>) {
+    let mut moved: HashMap<String, String> = HashMap::new();
+    for m in members.iter().filter(|m| !m.variant) {
+        if let Some(old) = before(&m.id).filter(|old| old.len() == m.keys.len() && *old != m.keys) {
+            moved.extend(old.into_iter().zip(m.keys.iter().cloned()).filter(|(a, b)| a != b));
+        }
+    }
+    if !moved.is_empty() {
+        content.map_keys(|key| moved.get(key).cloned());
+    }
+}
+
+/// 同じ編集で入った`arrived`のシンボルどうしに渡るジャンパを、写し ([`TIES_ATTR`]) から足す
+/// (端子台の全部のシンボルを複製・貼り付けしたとき)。
+fn adopt_ties(content: &mut StripContent, project: &Project, members: &[Member], arrived: &[usize]) {
+    let mut ends: BTreeMap<&str, usize> = BTreeMap::new();
+    for &i in arrived {
+        let spec = symbol(project, &members[i]).attrs.get(TIES_ATTR).map(String::as_str).unwrap_or_default();
+        for (_, tie) in spec.split(';').filter_map(|item| item.split_once('=')) {
+            *ends.entry(tie).or_default() += 1;
+        }
+    }
+    for (tie, _) in ends.into_iter().filter(|(_, n)| *n == 2) {
+        let mut parts = tie.rsplitn(3, ':');
+        let (Some(to), Some(from)) = (parts.next(), parts.next()) else { continue };
+        let j = StripJumper { from: from.into(), to: to.into(), ..Default::default() };
+        let drawn = |key: &str| arrived.iter().any(|&i| members[i].keys.iter().any(|k| k == key));
+        if drawn(from) && drawn(to) && !content.jumpers.iter().any(|o| same_ends(o, &j)) {
+            content.jumpers.push(j);
+        }
+    }
+}
+
+/// 別の端子台`source`から移ってきたシンボルのジャンパに、写しに出ない内容 (種類、無効のままの指定) を引き継ぐ。
+fn carry_jumpers(content: &mut StripContent, source: &StripContent, m: &Member) {
+    let has = |k: &str| m.keys.iter().any(|x| x == k);
+    for j in source.jumpers.iter().filter(|j| has(&j.from) && has(&j.to)) {
+        match content.jumpers.iter_mut().find(|n| same_ends(n, j)) {
+            Some(n) if !j.rejected => n.kind = j.kind,
+            None if j.rejected => content.jumpers.push(j.clone()),
+            _ => {}
+        }
+    }
+}
+
+/// 端子台の中で重複している端子番号。
+fn repeated_numbers(content: &StripContent, members: &[Member]) -> BTreeSet<String> {
+    let mut seen = BTreeSet::new();
+    let keys = members.iter().filter(|m| !m.variant).flat_map(|m| &m.keys);
+    keys.map(|k| content.number_of(k)).filter(|n| !seen.insert(*n)).map(str::to_string).collect()
+}
+
 /// 段を変えたシンボルの端子を指す鍵を、段記号の有無を合わせて付け替える。
 fn relevel(content: &mut StripContent, members: &[Member]) {
     let all: BTreeSet<String> = members.iter().flat_map(|m| m.keys.iter().cloned()).collect();
@@ -451,6 +542,19 @@ fn settle_side(content: &mut StripContent, project: &Project, members: &[Member]
             content.sides.internal = Some(paper_side(symbol(project, m)));
         }
     }
+}
+
+/// 写しで上書きされる、読めない端子番号の指定を持つシンボルを戻すコマンド。内容からは作り直せない。
+fn overwritten(project: &Project, device: DeviceId, members: &[Member]) -> Vec<Command> {
+    let Some(content) = project.devices.get(&device).and_then(|d| d.content.strip()) else { return Vec::new() };
+    let lost = |(i, m): (usize, &Member)| {
+        let s = symbol(project, m);
+        let written = s.attrs.get(TERMINAL_NUMBERS_ATTR).filter(|v| unreadable_numbers(TERMINAL_NUMBERS_ATTR, v, m))?;
+        let shown = view(content, device, members, i).remove(TERMINAL_NUMBERS_ATTR)?;
+        let sheet_id = project.sheets[m.sheet].id;
+        (*written != shown).then(|| Command::UpdateEntity { sheet_id, entity: Entity::Symbol(s.clone()) })
+    };
+    members.iter().enumerate().filter_map(lost).collect()
 }
 
 /// 機器の内容を、描くシンボルへ写す。変わったシンボルを返す。
@@ -494,8 +598,11 @@ fn touched_devices(project: &Project, ops: &[PatchOp]) -> BTreeSet<DeviceId> {
 
 /// 写しを内容に合わせ直す (元に戻す・やり直すのあと。内容は変えない)。
 pub(crate) fn refresh(project: &mut Project, ops: &mut Vec<PatchOp>) {
-    let devices = touched_devices(project, ops);
-    if devices.is_empty() {
+    // シンボルが離れた端子台も、残ったシンボルの写し (渡るジャンパ、末尾の付属品) が変わる。離れた元は
+    // `ops`から分からないので、端子台は全部見直す
+    let devices: BTreeSet<DeviceId> =
+        project.devices.values().filter(|d| !d.content.is_none()).map(|d| d.id).collect();
+    if devices.is_empty() || ops.is_empty() {
         return;
     }
     let mut changed = Vec::new();
@@ -524,9 +631,10 @@ fn restore_commands(id: DeviceId, old: &StripContent, new: &StripContent) -> Vec
 }
 
 /// 編集のあとで ([`crate::device_table::reconcile`]の後)、編集で変わった属性を端子台の内容へ取り込み、
-/// 写しを合わせる。内容の変更は`ops`へ足し、戻すコマンドを`inverse`の後ろへ足す。
-pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
-    let touched: BTreeSet<EntityId> = ops
+/// 写しを合わせる。内容の変更は`ops`へ足し、戻すコマンドを`inverse`の先頭へ入れる。
+/// 端子台の中で重複する端子番号ができたら、その番号を返す (呼び出し側が編集を断る)。
+pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) -> Option<String> {
+    let mut touched: BTreeSet<EntityId> = ops
         .iter()
         .flat_map(|op| match op {
             PatchOp::EntityUpserted { entity: Entity::Symbol(s), .. } => vec![s.id],
@@ -536,19 +644,29 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
         })
         .collect();
     let previous = crate::device_table::previous(project, inverse);
+    if ops.iter().any(|op| matches!(op, PatchOp::SheetRemoved { .. })) {
+        touched.extend(previous.keys().copied());
+    }
     let strip_before = |id: &EntityId| {
         previous.get(id).and_then(|p| p.symbol.as_ref()).filter(|s| is_terminal_block(&s.symbol_id))
     };
     let mut devices = touched_devices(project, ops);
     devices.extend(touched.iter().filter_map(|id| strip_before(id).and_then(|s| s.device)));
-    devices.extend(ops.iter().filter_map(|op| match op {
-        PatchOp::EntityRemoved { id, .. } => strip_before(id).and_then(|s| s.device),
-        _ => None,
-    }));
     devices.retain(|d| project.devices.contains_key(d));
     if devices.is_empty() {
-        return;
+        return None;
     }
+    // この編集で取り除いた機器 (別の端子台へまとめたもの) の内容
+    let removed: HashMap<DeviceId, StripContent> = inverse
+        .iter()
+        .filter_map(|c| match c {
+            Command::RestoreDevices { devices, .. } => Some(devices),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|d| Some((d.id, d.content.strip()?.clone())))
+        .collect();
+    let mut repeated = None;
     // この編集で作った機器は、機器を戻すコマンドが取り除く
     let made: BTreeSet<DeviceId> = inverse
         .iter()
@@ -558,6 +676,10 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
         })
         .flatten()
         .collect();
+    // 移る前の端子台の内容 (この編集で書き換える前)
+    let mut sources: HashMap<DeviceId, StripContent> =
+        devices.iter().filter_map(|d| Some((*d, project.devices[d].content.strip()?.clone()))).collect();
+    sources.extend(removed);
     let mut by_device = members_by_device(project, &devices);
     let mut changed = Vec::new();
     for id in devices {
@@ -568,6 +690,11 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
             continue;
         }
         let mut content = old.clone().unwrap_or_default();
+        follow_ranges(&mut content, &members, |e| {
+            let before = strip_before(e).filter(|s| s.device == Some(id))?;
+            Some(symbol_keys(before, &resolve_symbol(&before.symbol_id)?))
+        });
+        let known = repeated_numbers(&content, &members);
 
         // この端子台から離れた (削除か、別の端子台へ移った) シンボルの分を捨てる
         let left: BTreeSet<String> = touched
@@ -612,19 +739,82 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
         for (i, keys) in &writes {
             absorb(&mut content, symbol(project, &members[*i]), &members, *i, keys);
         }
+        let arrived: Vec<usize> = (0..members.len())
+            .filter(|&i| !members[i].variant)
+            .filter(|&i| {
+                previous.get(&members[i].id).is_some_and(|p| p.symbol.as_ref().is_none_or(|b| b.device != Some(id)))
+            })
+            .collect();
+        adopt_ties(&mut content, project, &members, &arrived);
+        for &i in &arrived {
+            let from = strip_before(&members[i].id).and_then(|s| s.device);
+            if let Some(source) = from.and_then(|d| sources.get(&d)) {
+                carry_jumpers(&mut content, source, &members[i]);
+            }
+        }
+        resolve_texts(&mut content, &members);
         settle_side(&mut content, project, &members);
+        if let Some(n) = repeated_numbers(&content, &members).difference(&known).next() {
+            repeated.get_or_insert_with(|| n.clone());
+        }
 
         let device = project.devices.get_mut(&id).expect("直前に確認した");
         if old.as_ref() != Some(&content) {
             device.content = DeviceContent::TerminalStrip(content.clone());
             ops.push(PatchOp::DeviceUpserted { device: device.clone() });
             if !made.contains(&id) {
-                inverse.extend(restore_commands(id, &old.unwrap_or_default(), &content));
+                // 最後にした変更なので最初に戻す
+                inverse.splice(0..0, restore_commands(id, &old.unwrap_or_default(), &content));
             }
         }
+        inverse.splice(0..0, overwritten(project, id, &members));
         changed.extend(project_views(project, id, &members));
     }
     crate::device_table::patch_entities(ops, changed);
+    repeated
+}
+
+/// まとめた編集の途中で、シンボルの属性だけを変えた分を端子台の内容へ取り込む。
+fn absorb_pending(project: &Project, id: DeviceId, content: &mut StripContent, members: &[Member]) {
+    relevel(content, members);
+    let writes: Vec<(usize, Vec<&str>)> = members
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| !m.variant)
+        .map(|(i, m)| {
+            let (s, now) = (symbol(project, m), view(content, id, members, i));
+            let changed = VIEW_ATTRS
+                .into_iter()
+                .filter(|k| s.attrs.get(*k) != now.get(k))
+                .filter(|k| s.attrs.get(*k).is_none_or(|v| !unreadable_numbers(k, v, m)))
+                .collect();
+            (i, changed)
+        })
+        .collect();
+    for (i, keys) in &writes {
+        if keys.contains(&TERMINAL_NUMBERS_ATTR) {
+            absorb_numbers(content, symbol(project, &members[*i]), &members[*i]);
+        }
+    }
+    for (i, keys) in &writes {
+        absorb(content, symbol(project, &members[*i]), members, *i, keys);
+    }
+}
+
+/// 保存した図面には無いシンボルの写しを、機器の内容から補う。参照記号をアプリの外で書き換えた
+/// シンボルも、これで元の端子番号などを持って別の端子台へ移る。
+pub(crate) fn fill_views(project: &mut Project) {
+    let devices: BTreeSet<DeviceId> = project.devices.values().filter(|d| !d.content.is_none()).map(|d| d.id).collect();
+    for (id, members) in members_by_device(project, &devices) {
+        let Some(content) = project.devices[&id].content.strip().cloned() else { continue };
+        for (i, m) in members.iter().enumerate() {
+            let v = view(&content, id, &members, i);
+            let Some(Entity::Symbol(s)) = project.sheets[m.sheet].entities.get_mut(&m.id) else { continue };
+            for (key, value) in v {
+                s.attrs.entry(key.to_string()).or_insert(value);
+            }
+        }
+    }
 }
 
 /// 読み込んだ図面の属性を内容へ取り込み、写しを合わせる (何度行っても同じ結果)。属性の無いシンボルは
@@ -678,9 +868,11 @@ pub(crate) fn adopt(project: &mut Project, legacy: bool) -> Vec<(String, String)
                     (Some((a, x)), Some((b, y))) => a == b && crate::terminal_chart::terminals_are_adjacent(x, y),
                     _ => true,
                 };
-                if !adjacent {
+                let ends = [numbers.number_of(&j.from), numbers.number_of(&j.to)];
+                let multilevel = raw_of.get(j.from.as_str()).is_some_and(|(_, raw)| parse_terminal_no(raw).1.is_some());
+                if !adjacent || multilevel && digits_only(ends) {
                     j.rejected = true;
-                    rejected.push((tag.clone(), format!("{}-{}", numbers.number_of(&j.from), numbers.number_of(&j.to))));
+                    rejected.push((tag.clone(), ends.join("-")));
                 }
             }
         }
@@ -689,7 +881,52 @@ pub(crate) fn adopt(project: &mut Project, legacy: bool) -> Vec<(String, String)
         }
         project_views(project, id, &members);
     }
+    if legacy {
+        rejected.extend(disable_unowned(project));
+    }
     rejected
+}
+
+/// 段記号の無い番号どうしか。前の版は、多段端子台のこの指定を無効にしていた。
+fn digits_only(ends: [&str; 2]) -> bool {
+    ends.iter().all(|n| n.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// 端子台の機器を持たないシンボル (参照記号が無い) の、前の版で無効だったジャンパを読めない指定
+/// (`"1-3?"`) にする。前の版と同じく接続せず、端子台チェックが指摘する。
+fn disable_unowned(project: &mut Project) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for sheet in &mut project.sheets {
+        for e in sheet.entities.values_mut() {
+            let Entity::Symbol(s) = e else { continue };
+            if s.device.is_some() || !is_terminal_block(&s.symbol_id) {
+                continue;
+            }
+            let (Some(spec), Some(def)) = (s.attrs.get(JUMPERS_ATTR), resolve_symbol(&s.symbol_id)) else { continue };
+            let (raw, shown) = (terminal_numbers_of(&def), terminal_numbers_of_instance(&def, &s.attrs));
+            let at = |n: &str| shown.iter().position(|x| x == n.trim());
+            let mut found = Vec::new();
+            let items: Vec<String> = spec
+                .split(',')
+                .map(|item| match item.split_once('-').and_then(|(a, b)| at(a).zip(at(b))) {
+                    Some((a, b))
+                        if a != b
+                            && (!crate::terminal_chart::terminals_are_adjacent(&raw[a], &raw[b])
+                                || parse_terminal_no(&raw[a]).1.is_some() && digits_only([&shown[a], &shown[b]])) =>
+                    {
+                        found.push(item.trim().to_string());
+                        format!("{}?", item.trim())
+                    }
+                    _ => item.to_string(),
+                })
+                .collect();
+            if !found.is_empty() {
+                s.attrs.insert(JUMPERS_ATTR.to_string(), items.join(","));
+                out.extend(found.into_iter().map(|j| ("参照記号のない端子台".to_string(), j)));
+            }
+        }
+    }
+    out
 }
 
 /// 版を上げるときの変換 ([`crate::io::MIGRATION_STEPS`])。
@@ -705,7 +942,7 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<crate::conversion::
     if !rejected.is_empty() {
         let list: Vec<String> = rejected.iter().take(20).map(|(tag, j)| format!("{tag}の{j}")).collect();
         notes.push(crate::conversion::Note::check(format!(
-            "隣り合わない端子に指定したジャンパがあります: {}。これまでと同じく接続していません。\
+            "前の版で無効だったジャンパがあります: {}。これまでと同じく接続していません。\
              端子台エディタで確認してください",
             list.join(", ")
         )));
@@ -755,12 +992,12 @@ pub(crate) fn set(
     id: DeviceId,
     restoring: bool,
     edit: impl FnOnce(&mut StripContent),
-) -> crate::Result<(Vec<PatchOp>, StripContent)> {
+) -> crate::Result<(Vec<PatchOp>, Vec<Command>)> {
     let invalid = |m: String| crate::CoreError::InvalidCommand(m);
     let device: Option<&mut Device> = project.devices.get_mut(&id);
     let Some(device) = device else {
         return if restoring {
-            Ok((Vec::new(), StripContent::default()))
+            Ok((Vec::new(), Vec::new()))
         } else {
             Err(invalid(format!("デバイスがありません: {id}")))
         };
@@ -770,19 +1007,36 @@ pub(crate) fn set(
     }
     let old = device.content.strip().cloned().unwrap_or_default();
     let mut new = old.clone();
+    let members = if restoring { Vec::new() } else { members(project, id) };
+    absorb_pending(project, id, &mut new, &members);
+    let base = new.clone();
     edit(&mut new);
     if !restoring {
-        check(&new, &old).map_err(invalid)?;
+        check(&new, &base, &members).map_err(invalid)?;
     }
     if new == old {
-        return Ok((Vec::new(), old));
+        return Ok((Vec::new(), Vec::new()));
     }
+    let mut inverse = restore_commands(id, &old, &new);
+    let device = project.devices.get_mut(&id).expect("直前に確認した");
     device.content = DeviceContent::TerminalStrip(new);
-    Ok((vec![PatchOp::DeviceUpserted { device: device.clone() }], old))
+    let mut ops = vec![PatchOp::DeviceUpserted { device: device.clone() }];
+    // 同じ編集の続きのコマンドが、いまの番号とジャンパを読めるようにする
+    inverse.splice(0..0, overwritten(project, id, &members));
+    let views = project_views(project, id, &members);
+    ops.extend(views.into_iter().map(|(sheet_id, entity)| PatchOp::EntityUpserted { sheet_id, entity }));
+    Ok((ops, inverse))
 }
 
-fn check(new: &StripContent, old: &StripContent) -> std::result::Result<(), String> {
+fn check(new: &StripContent, old: &StripContent, members: &[Member]) -> std::result::Result<(), String> {
     if new.terminals != old.terminals {
+        let drawn = |key: &str| members.is_empty() || members.iter().any(|m| m.keys.iter().any(|k| k == key));
+        if let Some(t) = new.terminals.iter().find(|t| !drawn(&t.key) && !old.terminals.contains(t)) {
+            return Err(format!("端子台に無い端子です: {}", t.key));
+        }
+        if let Some(n) = repeated_numbers(new, members).difference(&repeated_numbers(old, members)).next() {
+            return Err(format!("端子番号が重複しています: {n}"));
+        }
         let mut keys = BTreeSet::new();
         let mut numbers = BTreeSet::new();
         for t in &new.terminals {
@@ -800,6 +1054,18 @@ fn check(new: &StripContent, old: &StripContent) -> std::result::Result<(), Stri
         return Err("ジャンパは異なる2つの端子を指定してください".into());
     }
     Ok(())
+}
+
+/// 端子台の内容が指す、最も大きい極の番号 (内容が無ければ0)。
+pub(crate) fn top_pole(project: &Project, device: Option<DeviceId>) -> u32 {
+    let Some(content) = device.and_then(|d| project.devices.get(&d)).and_then(|d| d.content.strip()) else { return 0 };
+    let jumpers = content.jumpers.iter().flat_map(|j| [&j.from, &j.to]);
+    let keys = jumpers
+        .chain(content.terminals.iter().map(|t| &t.key))
+        .chain(content.accessories.iter().filter_map(|a| a.before.as_ref()))
+        .chain(&content.sides.swapped);
+    // 数字の無い鍵 (手で書いた指定) は極の番号ではない
+    keys.map(|k| parse_terminal_no(k).0).filter(|p| *p < u32::MAX / 2).max().unwrap_or(0)
 }
 
 /// 端子台全体を対象にする操作の相手: このシンボルと同じ端子台を描く実シートのシンボル (端子の順)。

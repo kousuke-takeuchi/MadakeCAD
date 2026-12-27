@@ -903,6 +903,7 @@ const NOTED_RELAYS: usize = 20;
 /// (スクリプト・手での編集) で変えたもの。図面に印刷される参照記号を正とし、編集で参照記号が
 /// 変わったときと同じ規則で機器の側を合わせる。参照記号は書き換えない。
 pub fn normalize(project: &mut Project) {
+    crate::strip::fill_views(project);
     normalize_links(project);
     crate::strip::adopt(project, false);
 }
@@ -1009,6 +1010,8 @@ fn class_changed(a: &SymbolInstance, b: &SymbolInstance) -> bool {
     let ladder = |s: &SymbolInstance| s.attrs.contains_key(crate::plc::PLC_LADDER_ATTR);
     a.symbol_id != b.symbol_id
         || crate::block::is_view(a) != crate::block::is_view(b)
+        || crate::terminal_chart::is_terminal_block(&b.symbol_id)
+            && a.attrs.get(crate::strip::POLES_ATTR) != b.attrs.get(crate::strip::POLES_ATTR)
         || crate::plc::is_plc_module(&b.symbol_id) && (a.value != b.value || ladder(a) != ladder(b))
 }
 

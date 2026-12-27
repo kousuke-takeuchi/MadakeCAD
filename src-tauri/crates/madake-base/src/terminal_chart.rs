@@ -932,6 +932,15 @@ pub fn terminal_block_infos(project: &Project, sheet_id: Option<SheetId>) -> Vec
             if strip.is_some_and(|(d, _)| !seen.insert(d)) {
                 return None;
             }
+            // 複数のシンボルで描く端子台は、並べ替えと型番を持つ先頭の端子のシンボルを示す
+            let first = strip.and_then(|(_, m)| {
+                let sheet = &project.sheets[m[0].sheet];
+                match sheet.entities.get(&m[0].id) {
+                    Some(Entity::Symbol(s)) => Some((sheet, s)),
+                    _ => None,
+                }
+            });
+            let (sheet, tb) = first.unwrap_or((sheet, tb));
             let (mut poles, levels) = poles_and_levels_of(&tb.symbol_id);
             let mut terminal_count = terminal_count_of(&tb.symbol_id);
             let mut jumpers = tb.attrs.get(crate::strip::JUMPERS_ATTR).cloned().unwrap_or_default();
@@ -1061,11 +1070,22 @@ fn add_content(chart: &mut TerminalChart, content: &crate::strip::StripContent, 
             }
             (Some(_), Some(_)) => chart.jumper_issues.push(issue(
                 JUMPER_INVALID,
-                "隣り合わない端子に指定した前の版のジャンパです。接続していません".into(),
+                "前の版で無効だったジャンパです。接続していません".into(),
             )),
             _ => chart.jumper_issues.push(issue(JUMPER_UNKNOWN_TERMINAL, "端子台に無い端子を指しています".into())),
         }
     }
+    for a in &content.accessories {
+        let (Some(key), Some(kind)) = (&a.before, a.kind) else { continue };
+        if at(key).is_none() {
+            chart.accessory_issues.push(AccessoryIssue {
+                text: format!("{}:{}:{}", content.number_of(key), kind.as_str(), a.part_no),
+                message: "端子台に無い端子を指しています".into(),
+            });
+        }
+    }
+    let gone = content.sides.swapped.iter().filter(|k| !k.starts_with('?') && at(k).is_none());
+    chart.swap_unknown.extend(gone.map(|k| content.number_of(k).to_string()));
     if !crossing && chart.symbols <= 1 {
         return;
     }
@@ -1282,10 +1302,10 @@ pub(crate) fn terminals_are_adjacent(a: &str, b: &str) -> bool {
 ///
 /// - 各項は「端子番号-端子番号」。チャート順で先に来る端子が前になるよう入れ替え、重複を除き、
 ///   チャート順に並べる
-/// - 掛けられるのは**隣り合う端子どうし**だけ ([`terminals_are_adjacent`]。`"1-3"` は不正)
+/// - 異なる2つの端子ならどれでもつなげる (隣り合っていなくてもよい)
 /// - `terminals` (その端子台が実際に持つ端子番号) に無い番号は「存在しない端子」として報告する
-/// - 多段端子台に段記号なしの数字だけの指定 (`"1-2"`) を書いた場合は、どの段に掛けるのか
-///   決まらないので不正として報告する (図面のバーと帳票が食い違わないようにするため)
+/// - 多段端子台に段記号なしの数字だけの指定 (`"1-2"`) を書き、その番号の端子が無い場合は、どの段に
+///   掛けるのか決まらないので不正として報告する
 /// - 空白と空の項は無視する。不正な項があってもパニックせず、問題は [`Jumpers::issues`] に並ぶ
 pub fn parse_jumpers(spec: &str, terminals: &[String], raw_terminals: &[String]) -> Jumpers {
     let mut pairs: Vec<(String, String)> = Vec::new();
@@ -1316,7 +1336,8 @@ pub fn parse_jumpers(spec: &str, terminals: &[String], raw_terminals: &[String])
             ));
             continue;
         }
-        if multilevel && parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit())) {
+        let drawn = |p: &&str| terminals.iter().any(|t| t == p);
+        if multilevel && !parts.iter().all(drawn) && parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit())) {
             issues.push(issue(
                 text,
                 JUMPER_INVALID,

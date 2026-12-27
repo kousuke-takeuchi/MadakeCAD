@@ -812,8 +812,8 @@ impl Engine {
         let heirs = self.number_heirs(std::slice::from_ref(&cmd));
         let (mut ops, mut inverse) = self.apply(&cmd)?;
         self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
-        self.update_devices(&mut ops, &mut inverse);
-        self.refuse_shared_tags(&shared, &inverse)?;
+        let repeated = self.update_devices(&mut ops, &mut inverse);
+        self.refuse_conflicts(&shared, repeated, &inverse)?;
         if ops.is_empty() && inverse.is_empty() {
             return Ok(Patch {
                 revision: self.revision,
@@ -865,8 +865,8 @@ impl Engine {
         let shared = crate::device_edit::shared_tags(&self.project);
         let (mut ops, mut inverse) = self.apply_all(&cmds)?;
         self.settle_wire_numbers(&heirs, &mut ops, &mut inverse);
-        self.update_devices(&mut ops, &mut inverse);
-        self.refuse_shared_tags(&shared, &inverse)?;
+        let repeated = self.update_devices(&mut ops, &mut inverse);
+        self.refuse_conflicts(&shared, repeated, &inverse)?;
         self.undo_stack.push(HistoryEntry {
             forward: cmds,
             inverse,
@@ -1084,13 +1084,19 @@ impl Engine {
         }))
     }
 
-    /// 編集で同じ参照記号の機器が増えたら、図面を編集の前に戻して断る。
-    fn refuse_shared_tags(
+    /// 編集で同じ参照記号の機器が増えたか、端子台の端子番号が重複したら、図面を編集の前に戻して断る。
+    fn refuse_conflicts(
         &mut self,
         before: &crate::device_edit::SharedTags,
+        repeated: Option<String>,
         inverse: &[Command],
     ) -> Result<()> {
-        let Err(e) = crate::device_edit::check_tags(before, &self.project) else { return Ok(()) };
+        let numbers = match repeated {
+            Some(n) => Err(CoreError::InvalidCommand(format!("端子台の端子番号が重複します: {n}"))),
+            None => Ok(()),
+        };
+        let checked = crate::device_edit::check_tags(before, &self.project).and(numbers);
+        let Err(e) = checked else { return Ok(()) };
         let (mut ops, _) = self.apply_restoring(inverse).expect("直前の編集は戻せる");
         crate::strip::refresh(&mut self.project, &mut ops);
         self.update_links(&mut ops);
@@ -1099,13 +1105,15 @@ impl Engine {
     }
 
     /// 編集のあとで機器表を合わせる ([`crate::device_table`])。元に戻す・やり直すでは使わない。
-    fn update_devices(&mut self, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
+    /// 端子台の中で重複する端子番号ができたら、その番号を返す。
+    fn update_devices(&mut self, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) -> Option<String> {
         if ops.is_empty() && inverse.is_empty() {
-            return;
+            return None;
         }
         crate::device_table::reconcile(&mut self.project, ops, inverse, &Default::default());
-        crate::strip::settle(&mut self.project, ops, inverse);
+        let repeated = crate::strip::settle(&mut self.project, ops, inverse);
         self.update_links(ops);
+        repeated
     }
 
     fn update_links(&mut self, ops: &mut Vec<PatchOp>) {
@@ -2217,25 +2225,16 @@ impl Engine {
                 crate::device_edit::update(&mut self.project, *id, change, self.restoring)
             }
             Command::SetStripTerminals { id, terminals } => {
-                let (ops, old) = crate::strip::set(&mut self.project, *id, self.restoring, |c| c.terminals.clone_from(terminals))?;
-                let inverse = strip_inverse(&ops, Command::SetStripTerminals { id: *id, terminals: old.terminals });
-                Ok((ops, inverse))
+                crate::strip::set(&mut self.project, *id, self.restoring, |c| c.terminals.clone_from(terminals))
             }
             Command::SetStripJumpers { id, jumpers } => {
-                let (ops, old) = crate::strip::set(&mut self.project, *id, self.restoring, |c| c.jumpers.clone_from(jumpers))?;
-                let inverse = strip_inverse(&ops, Command::SetStripJumpers { id: *id, jumpers: old.jumpers });
-                Ok((ops, inverse))
+                crate::strip::set(&mut self.project, *id, self.restoring, |c| c.jumpers.clone_from(jumpers))
             }
             Command::SetStripAccessories { id, accessories } => {
-                let (ops, old) =
-                    crate::strip::set(&mut self.project, *id, self.restoring, |c| c.accessories.clone_from(accessories))?;
-                let inverse = strip_inverse(&ops, Command::SetStripAccessories { id: *id, accessories: old.accessories });
-                Ok((ops, inverse))
+                crate::strip::set(&mut self.project, *id, self.restoring, |c| c.accessories.clone_from(accessories))
             }
             Command::SetStripSides { id, sides } => {
-                let (ops, old) = crate::strip::set(&mut self.project, *id, self.restoring, |c| c.sides.clone_from(sides))?;
-                let inverse = strip_inverse(&ops, Command::SetStripSides { id: *id, sides: old.sides });
-                Ok((ops, inverse))
+                crate::strip::set(&mut self.project, *id, self.restoring, |c| c.sides.clone_from(sides))
             }
             Command::RenumberDevices { scope, start, overrides } => {
                 crate::device_edit::renumber(&mut self.project, scope, *start, overrides)
@@ -2994,7 +2993,9 @@ impl Engine {
             .iter()
             .flat_map(|(_, _, keys)| keys.iter().map(|k| crate::symbol::parse_terminal_no(k).0))
             .max()
-            .unwrap_or(0);
+            .unwrap_or(0)
+            // 削除したシンボルの端子を指したまま残る指定の番号も使わない
+            .max(crate::strip::top_pole(&self.project, inst.device));
         pole_list.extend((1..=count as u32).map(|i| top + i));
 
         // 後ろのシンボルの番号も繰り下げる
@@ -3072,7 +3073,6 @@ impl Engine {
         }
         Ok((ops, inverse))
     }
-
 
     /// 指定Wireの線番を書き換える。値が変わるものだけをpatch・逆コマンドに含める。
     fn apply_wire_numbers(
@@ -3161,15 +3161,6 @@ fn rewrite_pin_group_ranges(spec: &str, rename: &std::collections::BTreeMap<Stri
         })
         .collect::<Vec<_>>()
         .join(",")
-}
-
-/// 端子台の内容を変えたときだけ、戻すコマンドを持つ。
-fn strip_inverse(ops: &[PatchOp], inverse: Command) -> Vec<Command> {
-    if ops.is_empty() {
-        Vec::new()
-    } else {
-        vec![inverse]
-    }
 }
 
 /// 線番の無い配線に付いた確定の印を外す。

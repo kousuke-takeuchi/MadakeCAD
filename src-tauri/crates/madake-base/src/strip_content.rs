@@ -70,7 +70,7 @@ pub struct StripJumper {
     /// 書いたとおりの指定 (端子番号どおりの書き方と違うときだけ)。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    /// 前の版では無効だった指定 (隣り合わない端子)。つながず、指摘する。
+    /// 前の版では無効だった指定 (隣り合わない端子、多段端子台の段記号の無い番号)。つながず、指摘する。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rejected: bool,
 }

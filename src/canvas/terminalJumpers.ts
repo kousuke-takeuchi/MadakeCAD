@@ -383,7 +383,7 @@ export function parseJumperSpec(
   for (const item of spec.split(",")) {
     const parts = item.split("-").map((p) => p.trim());
     if (parts.length !== 2 || parts.some((p) => p === "")) continue;
-    if (multilevel && parts.every((p) => /^\d+$/.test(p))) continue;
+    if (multilevel && !parts.every((p) => terminals?.includes(p)) && parts.every((p) => /^\d+$/.test(p))) continue;
     if (terminals && parts.some((p) => !terminals.includes(p))) continue;
     const i0 = terminals ? terminals.indexOf(parts[0]) : -1;
     const i1 = terminals ? terminals.indexOf(parts[1]) : -1;
