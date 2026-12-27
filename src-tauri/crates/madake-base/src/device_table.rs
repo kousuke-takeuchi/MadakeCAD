@@ -216,7 +216,7 @@ impl Defs {
         if crate::terminal_chart::is_terminal_block(&s.symbol_id) {
             return ShareClass::Strip;
         }
-        if crate::block::is_view(s) {
+        if crate::block::is_view(s) || crate::block::is_unit(s) {
             return ShareClass::View;
         }
         if crate::mate::is_mate_half(&s.symbol_id) {
@@ -1066,6 +1066,7 @@ fn class_changed(a: &SymbolInstance, b: &SymbolInstance) -> bool {
     let ladder = |s: &SymbolInstance| s.attrs.contains_key(crate::plc::PLC_LADDER_ATTR);
     a.symbol_id != b.symbol_id
         || crate::block::is_view(a) != crate::block::is_view(b)
+        || crate::block::is_unit(a) != crate::block::is_unit(b)
         || crate::terminal_chart::is_terminal_block(&b.symbol_id)
             && a.attrs.get(crate::strip::POLES_ATTR) != b.attrs.get(crate::strip::POLES_ATTR)
         || crate::plc::is_plc_module(&b.symbol_id) && (a.value != b.value || ladder(a) != ladder(b))

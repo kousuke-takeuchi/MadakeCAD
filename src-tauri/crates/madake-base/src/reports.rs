@@ -348,7 +348,7 @@ fn base_bom_rows_with(
                         .entry(id)
                         .or_insert_with(|| (s.reference.trim().to_string(), s.symbol_id.clone()));
                 }
-                if crate::block::is_view(s) && !s.reference.trim().is_empty() {
+                if (crate::block::is_view(s) || crate::block::is_unit(s)) && !s.reference.trim().is_empty() {
                     let part = views.entry(s.reference.clone()).or_default();
                     if part.trim().is_empty() {
                         *part = s.value.clone();

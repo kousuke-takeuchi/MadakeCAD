@@ -834,7 +834,7 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
         let kind = if crate::plc::is_plc_module(&s.symbol_id) {
             // PLCモジュールは、配置したものとI/O図面に生成したもの (分割片を含む) が1つの参照記号を分け合う
             PLC_KIND.to_string()
-        } else if crate::block::is_view(s) {
+        } else if crate::block::is_view(s) || crate::block::is_unit(s) {
             // 部分表示は、同じ参照記号どうしなら何個あっても1つの部品 (普通のシンボルと分け合えば重複)
             VIEW_KIND.to_string()
         } else if crate::mate::is_mate_half(&s.symbol_id) {

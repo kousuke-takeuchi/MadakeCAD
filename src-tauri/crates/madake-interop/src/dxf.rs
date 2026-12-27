@@ -552,15 +552,43 @@ fn write_symbol_block_body(w: &mut Writer, owner: &str, def: &SymbolDef) {
     }
 }
 
+/// 機器の主な働きでないシンボル (TAG1でなくTAG2を書くもの)。主な働きはコイル、無ければ接点でないシンボル、
+/// どちらも無ければシートと位置の順で最初のシンボル。整え案のシートは数えない。
+fn secondary_symbols(project: &Project) -> std::collections::HashSet<madake_base::model::EntityId> {
+    use madake_base::relay_xref::{relay_role, RelayRole};
+    let mut placed: BTreeMap<madake_base::device::DeviceId, Vec<((u8, usize, f64, f64), madake_base::model::EntityId)>> =
+        BTreeMap::new();
+    for (order, sheet) in project.sheets.iter().enumerate().filter(|(_, s)| !s.is_variant()) {
+        for entity in sheet.entities.values() {
+            let Entity::Symbol(s) = entity else { continue };
+            let Some(device) = s.device else { continue };
+            let rank = match relay_role(&s.symbol_id) {
+                Some(RelayRole::Coil) => 0,
+                None => 1,
+                Some(_) => 2,
+            };
+            placed.entry(device).or_default().push(((rank, order, s.at.y, s.at.x), s.id));
+        }
+    }
+    placed
+        .into_values()
+        .flat_map(|mut list| {
+            list.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            list.into_iter().skip(1).map(|(_, id)| id)
+        })
+        .collect()
+}
+
 /// シンボルインスタンスの属性値 (タグ, 値, 非表示) を書き出し順に並べる。
 fn instance_attributes(
     inst: &SymbolInstance,
     def: &SymbolDef,
     devices: &madake_base::device_function::Devices,
+    secondary: bool,
 ) -> Vec<(String, String, bool)> {
     let terminals = madake_base::device_function::pin_labels(devices, inst).unwrap_or_default();
     let mut out = vec![
-        ("TAG1".to_string(), inst.reference.clone(), false),
+        (if secondary { "TAG2" } else { "TAG1" }.to_string(), inst.reference.clone(), false),
         ("CAT".to_string(), inst.value.clone(), false),
         (
             "DESC1".to_string(),
@@ -1004,6 +1032,7 @@ pub fn project_sheet_to_dxf(
         &BindContext::for_project(project, sheet),
         &project.wire_parts,
         &project.devices,
+        &secondary_symbols(project),
     ))
 }
 
@@ -1015,7 +1044,7 @@ pub fn sheet_to_dxf_with_frame(
     ctx: &BindContext,
     wire_parts: &[WirePart],
 ) -> (String, ExportReport) {
-    write_dxf(sheet, symbols, frame, ctx, wire_parts, &Default::default())
+    write_dxf(sheet, symbols, frame, ctx, wire_parts, &Default::default(), &Default::default())
 }
 
 /// `devices`は端子番号を引く機器表 (持たない呼び出しではピン番号を書く)。
@@ -1026,6 +1055,7 @@ fn write_dxf(
     ctx: &BindContext,
     wire_parts: &[WirePart],
     devices: &madake_base::device_function::Devices,
+    secondary: &std::collections::HashSet<madake_base::model::EntityId>,
 ) -> (String, ExportReport) {
     // モデル空間は実寸。盤レイアウトの尺度では用紙が映す範囲がS倍になる (AutoCADと同じく図枠を拡大する)
     let k = sheet.scale_factor();
@@ -1428,9 +1458,9 @@ fn write_dxf(
         let cx = (min.x + max.x) / 2.0;
         // 上辺にピンのあるブロックの参照記号・型番は外形の左上の角へ右揃え (DXF 水平位置 72 = 2)
         let (tag_x, tag_halign) = if caption.end { (caption.x, 2) } else { (cx, 1) };
-        for (i, (tag, value, invisible)) in instance_attributes(inst, &def, devices).into_iter().enumerate() {
+        for (i, (tag, value, invisible)) in instance_attributes(inst, &def, devices, secondary.contains(&inst.id)).into_iter().enumerate() {
             let (layer, at) = match tag.as_str() {
-                "TAG1" => (LAYER_TAGS, (tag_x, fy(caption.top - madake_base::svg::REF_LABEL_DY))),
+                "TAG1" | "TAG2" => (LAYER_TAGS, (tag_x, fy(caption.top - madake_base::svg::REF_LABEL_DY))),
                 "CAT" => (LAYER_DESC, (tag_x, fy(caption.top - madake_base::svg::VALUE_LABEL_DY))),
                 "DESC1" => (
                     LAYER_DESC,
@@ -1448,7 +1478,7 @@ fn write_dxf(
                 &tag,
                 &value,
                 invisible,
-                if matches!(tag.as_str(), "TAG1" | "CAT") { tag_halign } else { 1 },
+                if matches!(tag.as_str(), "TAG1" | "TAG2" | "CAT") { tag_halign } else { 1 },
             );
         }
         w.entity("SEQEND", &insert, LAYER_SYMS);
@@ -2105,9 +2135,14 @@ pub fn import_dxf(
                     let mut attrs = BTreeMap::new();
                     let mut reference = String::new();
                     let mut value = String::new();
+                    // TAG2は主な働きでないシンボルの参照記号 (TAG1があれば使わない)
+                    if let Some(v) = attribs.get("TAG2") {
+                        reference = v.clone();
+                    }
                     for (tag, v) in &attribs {
                         match tag.as_str() {
                             "TAG1" | "TAG" => reference = v.clone(),
+                            "TAG2" => {}
                             "CAT" => value = v.clone(),
                             "DESC1" => {
                                 if !v.is_empty() {
@@ -2185,6 +2220,7 @@ pub fn import_dxf(
                     let tag = attribs
                         .get("TAG1")
                         .or_else(|| attribs.get("TAG"))
+                        .or_else(|| attribs.get("TAG2"))
                         .cloned()
                         .unwrap_or_default();
                     let key = if tag.is_empty() {
@@ -2448,6 +2484,37 @@ mod tests {
         for t in ["A1", "A2", "13", "14"] {
             assert!(terms.iter().any(|v| v == t), "{t}: {terms:?}");
         }
+    }
+
+    fn attrib_texts(dxf: &str, tag: &str) -> Vec<String> {
+        entity_records(dxf)
+            .iter()
+            .filter(|r| r.kind == "ATTRIB" && r.get(2) == Some(tag))
+            .map(|r| r.text().to_string())
+            .collect()
+    }
+
+    /// The DXF export writes TAG1 on the coil of a relay and TAG2 on its contacts, and reading the file back keeps both references.
+    /// DXF書き出しはリレーのコイルにTAG1、接点にTAG2を書き、読み込むとどちらも参照記号になる。
+    #[test]
+    fn contacts_are_written_with_tag2() {
+        let project = relay_project();
+        let sheet = &project.sheets[0];
+        let dxf = project_sheet_to_dxf(&project, sheet.id, &defs(sheet)).unwrap().0;
+        assert_eq!(attrib_texts(&dxf, "TAG1"), ["K1"]);
+        assert_eq!(attrib_texts(&dxf, "TAG2"), ["K1"]);
+        let (back, _) = import_dxf(&dxf, "back", &DxfImportOptions::default()).unwrap();
+        let mut references: Vec<String> = back.sheets[0]
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) => Some(s.reference.clone()),
+                _ => None,
+            })
+            .collect();
+        references.sort();
+        assert_eq!(references, ["K1", "K1"]);
+        assert!(back.sheets[0].entities.values().all(|e| !matches!(e, Entity::Symbol(s) if s.attrs.contains_key("TAG2"))));
     }
 
     fn entity_records(dxf: &str) -> Vec<Record> {

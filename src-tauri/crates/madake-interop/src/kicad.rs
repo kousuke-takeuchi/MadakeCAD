@@ -264,6 +264,24 @@ fn read_at(e: &SExpr) -> Option<(f64, f64, f64)> {
     Some((at.arg_num(0)?, at.arg_num(1)?, at.arg_num(2).unwrap_or(0.0)))
 }
 
+/// ユニット番号の属性は、同じ参照記号に2つ以上のユニットがある部品にだけ残す。
+fn keep_shared_units(sheet: &mut madake_base::model::Sheet) {
+    use madake_base::model::Entity;
+    let mut units: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = Default::default();
+    for e in sheet.entities.values() {
+        let Entity::Symbol(s) = e else { continue };
+        if let Some(unit) = s.attrs.get(madake_base::block::UNIT_ATTR) {
+            units.entry(s.reference.clone()).or_default().insert(unit.clone());
+        }
+    }
+    for e in sheet.entities.values_mut() {
+        let Entity::Symbol(s) = e else { continue };
+        if units.get(&s.reference).is_none_or(|u| u.len() < 2) {
+            s.attrs.remove(madake_base::block::UNIT_ATTR);
+        }
+    }
+}
+
 /// `.kicad_sch`の中身をProjectへ変換する。
 pub fn import_kicad_sch(
     input: &str,
@@ -499,6 +517,11 @@ pub fn import_kicad_sch(
         let (terminals, function) =
             madake_base::device_function::imported_terminals(&symbol_id, |name| Some(prop(name)));
         attrs.extend(terminals);
+        // リレーのコイルと接点は、ユニットでなくても1台にまとまる
+        let unit = sym.child("unit").and_then(|u| u.arg_num(0));
+        if let Some(unit) = unit.filter(|_| madake_base::relay_xref::relay_role(&symbol_id).is_none()) {
+            attrs.insert(madake_base::block::UNIT_ATTR.to_string(), unit.to_string());
+        }
         push(
             &mut sheet,
             Entity::Symbol(SymbolInstance {
@@ -528,6 +551,7 @@ pub fn import_kicad_sch(
         "KiCadと本ライブラリでピン形状が異なるため、接続は検証(ERC)で確認してください".into(),
     );
 
+    keep_shared_units(&mut sheet);
     let mut project = Project::new(project_name);
     project.sheets = vec![sheet];
     // 取り込まない要素は黙って落とさず、種類と件数を返す (画面とCLIには警告として出る)
@@ -1114,6 +1138,41 @@ mod tests {
     (property "Reference" "Q1" (at 0 0 0))
     (property "Value" "2N2222" (at 0 0 0)))
 )"##;
+
+    /// Units of one KiCad part (same reference, different unit numbers) become one device, without a duplicate reference error.
+    /// KiCadの1つの部品のユニット (同じ参照記号でユニット番号が違うもの) は1つのデバイスになり、参照記号の重複にもならない。
+    #[test]
+    fn units_of_one_part_become_one_device() {
+        let symbol = |reference: &str, unit: u32, x: u32| {
+            format!(
+                r#"(symbol (lib_id "Device:R") (at {x} 50 0) (unit {unit}) (property "Reference" "{reference}" (at 0 0 0)) (property "Value" "DEMO" (at 0 0 0)))"#
+            )
+        };
+        let text = format!(
+            r#"(kicad_sch (version 20250114) (generator "eeschema") (paper "A3") {} {} {})"#,
+            symbol("U1", 1, 50),
+            symbol("U1", 2, 90),
+            symbol("R2", 1, 130)
+        );
+        let (mut project, _) = import_kicad_sch(&text, "units").unwrap();
+        madake_base::device_table::normalize(&mut project);
+        let devices: Vec<_> = project.sheets[0]
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) => Some((s.reference.clone(), s.device.unwrap())),
+                _ => None,
+            })
+            .collect();
+        let of = |r: &str| -> std::collections::BTreeSet<_> {
+            devices.iter().filter(|d| d.0 == r).map(|d| d.1).collect()
+        };
+        assert_eq!((of("U1").len(), of("R2").len()), (1, 1), "{devices:?}");
+        let found = madake_base::verify::verify_project(&project);
+        assert!(found.iter().all(|d| d.code != "device.tag_duplicate"), "{found:?}");
+        let rows = madake_base::reports::bom_rows(&project);
+        assert!(rows.iter().any(|r| r.iter().any(|c| c == "U1") && r.iter().any(|c| c == "1")), "{rows:?}");
+    }
 
     fn entities_of<'a>(sheet: &'a Sheet) -> Vec<&'a Entity> {
         sheet.entities.values().collect()
