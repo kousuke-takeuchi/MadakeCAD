@@ -2136,7 +2136,10 @@
       },
       "erc": {
         "cable_core_overflow": "ケーブルの芯数を超えて割り当てています。",
+        "cable_core_duplicate": "ケーブルの同じ芯を2か所以上で使っています。",
+        "cable_core_free": "ケーブルに使っていない芯があります。",
         "cable_core_unassigned": "行き先がないケーブルの芯があります。",
+        "cable_core_unknown": "ケーブルの芯の表にない芯を使っています。",
         "cable_cores_shorted": "同じケーブルの芯が短絡しています。",
         "cable_run_end_detached": "ケーブルの端が部品から離れています。",
         "coil_without_contact": "接点を持たないコイルがあります。",

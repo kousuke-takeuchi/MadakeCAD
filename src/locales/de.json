@@ -2136,7 +2136,10 @@
       },
       "erc": {
         "cable_core_overflow": "Mehr Adern belegt, als das Kabel hat.",
+        "cable_core_duplicate": "Eine Kabelader wird an zwei oder mehr Stellen verwendet.",
+        "cable_core_free": "Ein Kabel hat freie Adern.",
         "cable_core_unassigned": "Eine Kabelader hat kein Ziel.",
+        "cable_core_unknown": "Eine Ader steht nicht in der Aderntabelle des Kabels.",
         "cable_cores_shorted": "Adern eines Kabels sind kurzgeschlossen.",
         "cable_run_end_detached": "Ein Kabelende liegt abseits seines Bauteils.",
         "coil_without_contact": "Eine Spule hat keine Kontakte.",

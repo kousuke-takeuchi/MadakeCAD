@@ -83,6 +83,9 @@ pub struct CheckCounts {
 /// シート1枚で行う図面の検査の種類 (指摘コード)。
 const SHEET_CHECKS: &[&str] = &[
     "potential.conflict",
+    "erc.cable_core_duplicate",
+    "erc.cable_core_free",
+    "erc.cable_core_unknown",
     "erc.cable_core_overflow",
     "erc.cable_core_unassigned",
     "erc.cable_cores_shorted",

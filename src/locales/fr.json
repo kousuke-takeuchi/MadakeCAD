@@ -2136,7 +2136,10 @@
       },
       "erc": {
         "cable_core_overflow": "Plus de conducteurs affectés que le câble n'en a.",
+        "cable_core_duplicate": "Un conducteur de câble est utilisé à deux endroits ou plus.",
+        "cable_core_free": "Le câble a des conducteurs libres.",
         "cable_core_unassigned": "Un conducteur du câble n'a pas de destination.",
+        "cable_core_unknown": "Un conducteur ne figure pas dans la table des conducteurs du câble.",
         "cable_cores_shorted": "Des conducteurs d'un câble sont en court-circuit.",
         "cable_run_end_detached": "Une extrémité de câble est loin de son composant.",
         "coil_without_contact": "Une bobine n'a aucun contact.",

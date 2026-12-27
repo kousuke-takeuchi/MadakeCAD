@@ -2136,7 +2136,10 @@
       },
       "erc": {
         "cable_core_overflow": "More cores are assigned than the cable has.",
+        "cable_core_duplicate": "A cable core is used in two or more places.",
+        "cable_core_free": "A cable has unused cores.",
         "cable_core_unassigned": "A cable core has no destination.",
+        "cable_core_unknown": "A core is not in the cable's core table.",
         "cable_cores_shorted": "Cores of one cable are shorted together.",
         "cable_run_end_detached": "A cable end is away from its component.",
         "coil_without_contact": "A coil has no contacts.",

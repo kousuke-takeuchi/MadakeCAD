@@ -9,6 +9,7 @@ use madake_base::device::{Device, DeviceKind, DeviceTag};
 use madake_base::io::{load_project, load_project_with_notes, project_text};
 use madake_base::macros::{insert_macro, save_macro, MacroMeta};
 use madake_base::model::{Cable, CableCore, CableShield, CoreEnd, Entity, Project, FORMAT_VERSION};
+use madake_base::parts::{Part, PartsDb};
 use madake_base::{Command, EditOrigin, Engine, Point, SheetId};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -507,4 +508,49 @@ fn a_cable_drawn_twice_is_one_report_row() {
     assert_eq!((rows[0][0].as_str(), rows[0][4].as_str(), rows[0][10].as_str()), ("W1", "5", "Sheet1"));
     let bom = madake_base::cable::cable_bom_rows(engine.project());
     assert_eq!((bom[0][1].as_str(), bom[0][4].as_str()), ("W1", "5.00 m"));
+}
+
+fn temp_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("madake-cable-db-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// The parts database keeps the core table of a cable part; saving the part without one keeps it, and an empty one removes it.
+/// 部品DBはケーブル部品の芯の表を保存する。表を指定せずに登録し直すと残り、空の表を指定すると削除される。
+#[test]
+fn a_cable_part_keeps_its_core_table() {
+    let dir = temp_dir();
+    let db = PartsDb::open(&dir.join("parts.sqlite")).unwrap();
+    let part = Part { part_no: "SAMPLE-CBL".into(), cable_cores: Some(table(&[("1", "brown")])), ..Default::default() };
+    db.upsert_part(&part).unwrap();
+    let read = |db: &PartsDb| db.get_part("SAMPLE-CBL").unwrap().unwrap().cable_cores;
+    assert_eq!(read(&db), Some(table(&[("1", "brown")])));
+    db.upsert_part(&Part { cable_cores: None, ..part.clone() }).unwrap();
+    assert_eq!(read(&db), Some(table(&[("1", "brown")])));
+    db.upsert_part(&Part { cable_cores: Some(Vec::new()), ..part }).unwrap();
+    assert_eq!(read(&db), None);
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A parts database made before core tables opens with its parts and gains the column.
+/// 芯の表ができる前の部品DBは、部品を保ったまま開ける。
+#[test]
+fn an_older_parts_database_gains_the_core_table() {
+    let dir = temp_dir();
+    let path = dir.join("parts.sqlite");
+    let db = PartsDb::open(&path).unwrap();
+    db.upsert_part(&Part { part_no: "SAMPLE-CBL".into(), ..Default::default() }).unwrap();
+    drop(db);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE parts DROP COLUMN cable_cores; UPDATE meta SET value='10' WHERE key='schema_version';",
+    )
+    .unwrap();
+    drop(conn);
+    let db = PartsDb::open(&path).unwrap();
+    assert_eq!(db.get_part("SAMPLE-CBL").unwrap().unwrap().cable_cores, None);
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap();
 }

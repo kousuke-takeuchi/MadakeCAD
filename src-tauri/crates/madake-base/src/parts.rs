@@ -19,7 +19,9 @@ use serde::{Deserialize, Serialize};
 ///     同梱の端子台サンプルへ種別を追補し、付属品 (エンドブラケット等) のサンプルを足す。
 /// v8: partsに`functions`列を追加 (リレー・電磁接触器の端子の定義。[`crate::device_function`])。
 /// v9: partsに`ratings`列を追加 (型付きの定格。[`crate::electrical`])。
-pub const SCHEMA_VERSION: u32 = 10;
+/// v10: 端子に接続できる本数と線径の列。
+/// v11: partsに`cable_cores`列を追加 (ケーブル部品の芯の表。[`crate::cable_device`])。同梱のデータは無い。
+pub const SCHEMA_VERSION: u32 = 11;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PartsError {
@@ -107,6 +109,9 @@ pub struct Part {
     /// 端子に接続できる最大の線径 (sq、v10)。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal_max_sq: Option<f64>,
+    /// ケーブル部品の芯の表 (v11)。利用者が登録する。登録し直すとき、省くと今の表を保ち、空の一覧で削除する。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable_cores: Option<Vec<crate::cable_content::CoreDef>>,
 }
 
 /// 端子台の種別 (部品DBの`terminal_kind`列。M4 §1.1)。
@@ -340,7 +345,7 @@ pub fn default_db_path() -> PathBuf {
 const PART_COLUMNS: &str = "part_no, maker, name, category, symbol_id, rated_voltage, \
      rated_current_a, purchase_url, datasheet_url, price, currency, note, model_3d, mounting, \
      spice_model, contact_config, plc_module, footprint_w, footprint_h, terminal_kind, functions, ratings, \
-     terminal_max_wires, terminal_max_sq";
+     terminal_max_wires, terminal_max_sq, cable_cores";
 
 fn row_to_part(row: &rusqlite::Row<'_>) -> rusqlite::Result<Part> {
     Ok(Part {
@@ -368,6 +373,9 @@ fn row_to_part(row: &rusqlite::Row<'_>) -> rusqlite::Result<Part> {
         ratings: Default::default(),
         terminal_max_wires: row.get(22)?,
         terminal_max_sq: row.get(23)?,
+        cable_cores: row
+            .get::<_, String>(24)
+            .map(|s| serde_json::from_str(&s).ok().filter(|c: &Vec<_>| !c.is_empty()))?,
     })
     .and_then(|mut part| {
         let stored: String = row.get(21)?;
@@ -412,7 +420,8 @@ impl PartsDb {
                functions TEXT NOT NULL DEFAULT '',
                ratings TEXT NOT NULL DEFAULT '',
                terminal_max_wires INTEGER,
-               terminal_max_sq REAL
+               terminal_max_sq REAL,
+               cable_cores TEXT NOT NULL DEFAULT ''
              );
              CREATE TABLE IF NOT EXISTS wire_parts (
                part_no TEXT PRIMARY KEY,
@@ -510,6 +519,10 @@ impl PartsDb {
             // v9→v10: 端子に接続できる本数と線径の列 (空欄は判定しない)
             self.add_column("ALTER TABLE parts ADD COLUMN terminal_max_wires INTEGER")?;
             self.add_column("ALTER TABLE parts ADD COLUMN terminal_max_sq REAL")?;
+        }
+        if from < 11 {
+            // v10→v11: ケーブル部品の芯の表の列
+            self.add_column("ALTER TABLE parts ADD COLUMN cable_cores TEXT NOT NULL DEFAULT ''")?;
         }
         if from < 5 {
             // v4→v5: PLCモジュールのサンプルを追補する。
@@ -679,17 +692,21 @@ impl PartsDb {
         } else {
             serde_json::to_string(&typed).unwrap_or_default()
         };
+        let cable_cores = part.cable_cores.as_ref().map(|c| {
+            if c.is_empty() { String::new() } else { serde_json::to_string(c).unwrap_or_default() }
+        });
         self.conn.execute(
             &format!(
                 "INSERT INTO parts ({PART_COLUMNS}) \
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,COALESCE(?25,'')) \
                  ON CONFLICT(part_no) DO UPDATE SET \
                  maker=?2, name=?3, category=?4, symbol_id=?5, rated_voltage=?6, \
                  rated_current_a=?7, purchase_url=?8, datasheet_url=?9, price=?10, \
                  currency=?11, note=?12, model_3d=?13, mounting=?14, spice_model=?15, \
                  contact_config=?16, plc_module=?17, footprint_w=?18, footprint_h=?19, \
                  terminal_kind=?20, functions=?21, ratings=?22, \
-                 terminal_max_wires=?23, terminal_max_sq=?24"
+                 terminal_max_wires=?23, terminal_max_sq=?24, \
+                 cable_cores=COALESCE(?25, cable_cores)"
             ),
             rusqlite::params![
                 part.part_no,
@@ -716,6 +733,7 @@ impl PartsDb {
                 ratings,
                 part.terminal_max_wires,
                 part.terminal_max_sq,
+                cable_cores,
             ],
         )?;
         Ok(())

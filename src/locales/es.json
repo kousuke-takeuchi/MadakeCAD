@@ -2136,7 +2136,10 @@
       },
       "erc": {
         "cable_core_overflow": "Se asignan más conductores de los que tiene el cable.",
+        "cable_core_duplicate": "Un conductor del cable se usa en dos o más sitios.",
+        "cable_core_free": "El cable tiene conductores libres.",
         "cable_core_unassigned": "Un conductor del cable no tiene destino.",
+        "cable_core_unknown": "Un conductor no está en la tabla de conductores del cable.",
         "cable_cores_shorted": "Hay conductores de un cable en cortocircuito.",
         "cable_run_end_detached": "Un extremo de cable está lejos de su componente.",
         "coil_without_contact": "Una bobina no tiene contactos.",

@@ -2136,7 +2136,10 @@
       },
       "erc": {
         "cable_core_overflow": "分配的芯数超过了电缆芯数。",
+        "cable_core_duplicate": "同一根电缆芯线被使用了两处或以上。",
+        "cable_core_free": "电缆有未使用的芯线。",
         "cable_core_unassigned": "有电缆芯线没有去向。",
+        "cable_core_unknown": "使用了电缆芯线表中没有的芯线。",
         "cable_cores_shorted": "同一电缆的芯线发生短接。",
         "cable_run_end_detached": "电缆端部远离元件。",
         "coil_without_contact": "有线圈没有任何触点。",
