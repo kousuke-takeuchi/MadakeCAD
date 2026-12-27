@@ -223,9 +223,14 @@ pub(crate) fn sheet_netlist(sheet: &Sheet, symbols: &[SymbolDef], split: bool) -
     build(sheet, symbols, split, true).0
 }
 
+/// [`sheet_netlist`] (ポートを分けない) の、端子台の渡りを越えない版。
+pub(crate) fn sheet_netlist_without_jumpers(sheet: &Sheet, symbols: &[SymbolDef]) -> SheetNetlist {
+    build(sheet, symbols, false, false).0
+}
+
 /// 名前を1つでも共有するネット同士をまとめ、ネットごとに代表の番号を返す
 /// (`names[i]` はi番目のネットに付いている全名前)。
-fn merge_by_name(names: &[&BTreeSet<String>]) -> Vec<usize> {
+pub(crate) fn merge_by_name(names: &[&BTreeSet<String>]) -> Vec<usize> {
     let mut ds = DisjointSet::new(names.len());
     let mut first_by_name: BTreeMap<&str, usize> = BTreeMap::new();
     for (i, own) in names.iter().enumerate() {

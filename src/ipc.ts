@@ -600,7 +600,7 @@ export type Command =
   | {
       type: "renumber_wires";
       sheet_id?: string | null;
-      mode: "append" | "renumber";
+      mode: "append" | "except_manual" | "renumber";
       start: number;
     }
   /** 線番の直接指定(個別編集)。numberがnullなら線番を消す。 */
@@ -717,6 +717,8 @@ export interface Patch {
   ops: PatchOp[];
   /** 古い形式のファイルを開いたときの、変換の知らせ。 */
   notes?: string[];
+  /** 線番の採番が変えた既存の線番と、選んだシートのほかに番号を書いたシートの名前。 */
+  renumbered?: { changed: { old: string; new: string }[]; other_sheets: string[] };
 }
 
 export interface ProjectSnapshot {

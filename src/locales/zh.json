@@ -207,12 +207,15 @@
     "openLog": "线号: 正在为“{sheet}”编号",
     "doneSheetLog": "线号: 已为“{sheet}”上的 {count} 个网络编号(Cmd+Z 可撤销)",
     "doneProjectLog": "线号: 已为整个项目的 {count} 个网络编号(Cmd+Z 可撤销)",
+    "changedLog": "线号: 已更改 {count} 个现有线号: {list}",
+    "otherSheetsLog": "线号: 网络延续到的其他图纸也已编号: {sheets}",
     "noSheetLog": "线号: 没有打开的图页",
     "invalidLog": "线号: 起始编号必须是 1 或更大的整数",
     "propertyLabel": "线号",
     "propertyHint": "此网络的线号",
     "setLog": "线号: 线号已设为 {number}(Cmd+Z 可撤销)",
-    "clearedLog": "线号: 线号已清除(Cmd+Z 可撤销)"
+    "clearedLog": "线号: 线号已清除(Cmd+Z 可撤销)",
+    "borrowedLog": "线号: 此导线显示的是同一网络中其他导线的线号 {number}。请在带有该线号的导线上清除"
   },
   "harness": {
     "ribbonButton": "线束",

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6079 specification clauses** across 6 areas.
+**6094 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -960,6 +960,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An empty result for a circuit that has nodes is an error. <sub>`an_empty_solution_is_an_error`</sub>
 - A value that is not a finite number is an error. <sub>`a_value_that_is_not_finite_is_an_error`</sub>
 - A solver that ends normally but prints only some of the nodes is an error, not a result. <sub>`a_partial_output_with_a_normal_exit_is_an_error`</sub>
+
+### number_table
+
+- The sheets of a large drawing are examined side by side, and the results always come back in the order of the sheets. <sub>`sheets_examined_side_by_side_come_back_in_order`</sub>
+- When examining one sheet fails, the whole examination fails instead of returning a drawing with a missing sheet. <sub>`a_failure_on_one_sheet_is_not_hidden`</sub>
 
 ### panel
 
@@ -3173,9 +3178,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When another drawing is opened while the arrange is being planned, it reports that and changes nothing, even if the sheet has the same id. <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - When the AI answer is cancelled while its arrange is still being planned, nothing is changed afterwards; a request from outside the answer is not affected. <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
 
+### derived_api
+
+- The wire numbers of a sheet asked over the Link API include a number borrowed from another sheet, and follow an edit made on that other sheet. <sub>`borrowed_wire_numbers_follow_edits_on_the_other_sheet`</sub>
+
 ### derived_cost
 
 - Measurement only: the time of each read and of an edit on a drawing of 48 sheets and 43,000 wires. <sub>`measure_reads_and_edits_of_a_large_drawing`</sub>
+- Measurement only: an edit followed by the wire number refresh of one sheet on a numbered drawing of 48 sheets whose supplies continue over every sheet. <sub>`measure_wire_numbers_across_sheets`</sub>
 
 ### draft_api
 
@@ -3423,6 +3433,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The tidy metrics tool tells the agent it is the target to aim at while tidying, and names the three things it counts. <sub>`the_tidy_metrics_tool_is_advertised_as_the_tidy_loop_target`</sub>
 - GET /api/v1/tidy-metrics returns the sheet's crossing, label overlap, symbol overlap and off-grid counts as JSON. <sub>`tidy_metrics_endpoint_returns_the_four_counts`</sub>
 - The tidy metrics also list each counted problem (kind, entities, text, place), so the agent can find what to fix; the list is capped and says how many were left out. <sub>`tidy_metrics_list_each_problem_with_its_place`</sub>
+- A wire number shown from another sheet is measured like any printed text: a text on top of it counts as an overlap, in the metrics and before and after a reroute. <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
 
 ### tool_bridge
 
@@ -3907,6 +3918,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake undo tells the user when there is nothing to undo. <sub>`undo_reports_empty_history`</sub>
 - madake redo reports the new document revision on success. <sub>`redo_reports_revision`</sub>
 - madake save/open report the file path they acted on. <sub>`save_and_open_report_path`</sub>
+- madake renumber --mode except-manual, new and all send the matching numbering mode. <sub>`renumber_accepts_the_new_mode_names`</sub>
+- madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts. <sub>`wire_numbers_are_listed_with_states`</sub>
+- madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist. <sub>`wire_number_state_sends_the_chosen_ids`</sub>
+- madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers. <sub>`renumber_lists_the_changed_numbers`</sub>
+- madake wire-number-state reports how many numbers changed state, not how many were chosen. <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
 
 ### Link API client
 
@@ -4963,6 +4979,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - falls back to grouping by text for wires the groups do not describe <sub>`wireNumberLabels with the groups of the backend`</sub>
 - shows the borrowed number of the group for a wire without its own <sub>`shownWireNumber`</sub>
 - asks only when the text alone cannot tell the groups apart <sub>`needsWireNumberGroups`</sub>
+- asks for a sheet of blank wires when the number may come from another sheet <sub>`needsWireNumberGroups`</sub>
+- draws the number the backend gives to wires without their own <sub>`a number borrowed from another sheet`</sub>
 - opens with sequential numbering from 1 over the current sheet, keeping existing numbers <sub>`wire numbering dialog store`</sub>
 - numbers only the current sheet in append mode when keeping existing numbers <sub>`wire numbering dialog store`</sub>
 - renumbers only the current sheet when all numbers are reassigned <sub>`wire numbering dialog store`</sub>
@@ -4970,6 +4988,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - accepts only whole numbers of 1 or more as the start number <sub>`wire numbering dialog store`</sub>
 - does not offer zone-based numbering yet <sub>`wire numbering dialog store`</sub>
 - runs one command, reports how many nets were numbered and closes <sub>`wire numbering dialog store`</sub>
+- keeps the changed numbers and the other sheets of the last run for the result message <sub>`wire numbering dialog store`</sub>
 - refuses to run while the start number is invalid <sub>`wire numbering dialog store`</sub>
 - sends nothing when the dialog is cancelled <sub>`wire numbering dialog store`</sub>
 - keeps the dialog open and reports the error when numbering fails <sub>`wire numbering dialog store`</sub>
@@ -5258,6 +5277,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### propertyCommands
 
+- says a number was cleared only when the drawing changed, and explains a number shown from another wire <sub>`wireNumberLog`</sub>
 - sends nothing when the number borrowed from the net is left as shown <sub>`wireNumberCommand`</sub>
 - builds a single set_wire_numbers command for an edited wire number <sub>`wireNumberCommand`</sub>
 - clears the wire number when the field is emptied <sub>`wireNumberCommand`</sub>
@@ -6492,6 +6512,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - draws without groups when the request fails and asks again after the next edit <sub>`線番のまとまりの問い合わせ`</sub>
 - does not ask when the sheet has no numbers or every wire has its own number <sub>`線番のまとまりの問い合わせ`</sub>
 - ignores an answer that arrives after the last number was removed <sub>`線番のまとまりの問い合わせ`</sub>
+- asks for a blank sheet when another sheet of a numbered drawing may lend a number <sub>`線番のまとまりの問い合わせ`</sub>
 
 ### blockPlacement
 

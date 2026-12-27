@@ -486,13 +486,65 @@ pub fn exec_result(command_count: usize, patches: &Value) -> String {
     }
 }
 
-/// `madake renumber` (Patch配列)
+/// Patch配列にある、種類が `kind` の変更の数。
+fn ops_of(patches: &Value, kind: &str) -> usize {
+    let ops = patches.as_array().into_iter().flatten().filter_map(|p| p["ops"].as_array()).flatten();
+    ops.filter(|op| op["op"] == kind).count()
+}
+
+/// `madake renumber` (Patch配列)。付いていた番号を変えたときは、前後の番号をすべて並べる。
 pub fn renumbered(patches: &Value) -> String {
+    let revision = match patches_summary(patches) {
+        Some((_, 0)) | None => return "線番の変更はありません (対象のネットは全て採番済みです)".to_string(),
+        Some((revision, _)) => revision,
+    };
+    let wires = ops_of(patches, "entity_upserted");
+    let mut out = format!("線番を採番しました (revision {revision}, 線番を書いた配線 {wires} 本)");
+    let reports = || patches.as_array().into_iter().flatten().map(|p| &p["renumbered"]);
+    let changed: Vec<String> = reports()
+        .filter_map(|r| r["changed"].as_array())
+        .flatten()
+        .map(|c| format!("{} -> {}", text(c, "old"), text(c, "new")))
+        .collect();
+    if !changed.is_empty() {
+        out.push_str(&format!("\n変更した既存の線番 {} 件: {}", changed.len(), changed.join(", ")));
+    }
+    let others: Vec<&str> =
+        reports().filter_map(|r| r["other_sheets"].as_array()).flatten().filter_map(Value::as_str).collect();
+    if !others.is_empty() {
+        out.push_str(&format!("\n線番を書いたほかのシート: {}", others.join(", ")));
+    }
+    out
+}
+
+/// `madake wire-numbers`
+pub fn wire_numbers(list: &Value) -> String {
+    let rows = list.as_array().cloned().unwrap_or_default();
+    if rows.is_empty() {
+        return "線番がありません。".to_string();
+    }
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            let state = match r["state"].as_str() {
+                Some("auto") => "自動",
+                Some("issued") => "固定",
+                _ => "手入力",
+            };
+            format!("{:<12} {state}  配線 {} 本", text(r, "text"), r["wires"].as_u64().unwrap_or(0))
+        })
+        .collect();
+    format!("線番: {}件\n\n{}", rows.len(), lines.join("\n"))
+}
+
+/// `madake wire-number-state` (Patch配列)
+pub fn wire_number_state(patches: &Value, count: usize, state: &str) -> String {
+    let changed = ops_of(patches, "wire_number_upserted");
     match patches_summary(patches) {
-        Some((_, 0)) | None => "線番の変更はありません (対象のネットは全て採番済みです)".to_string(),
-        Some((revision, wires)) => {
-            format!("線番を採番しました (revision {revision}, 線番を書いた配線 {wires} 本)")
+        Some((revision, _)) if changed > 0 => {
+            format!("線番 {changed} 件の状態を{state}にしました (revision {revision})")
         }
+        _ => format!("線番 {count} 件の状態はすでに{state}です"),
     }
 }
 

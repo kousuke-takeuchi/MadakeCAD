@@ -234,9 +234,13 @@ impl ReportKind {
 /// `madake renumber` の採番方式 (madake-coreの `RenumberMode` と同じJSON表記)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum RenumberMode {
-    /// 追い番: 既存の線番・ネットラベルを保持し、未採番のネットにだけ番号を振る。
+    /// 追い番 (newも可): 既存の線番を保持し、未採番のネットにだけ番号を振る。
+    #[value(alias = "new")]
     Append,
-    /// 振り直し: 自動採番済みの番号を捨てて全ネットを振り直す (手動で付けた名前は保持)。
+    /// 手入力を除く振り直し: 自動の線番だけを振り直す (手入力と固定の線番は保持)。
+    ExceptManual,
+    /// 振り直し (allも可): 数字の線番を捨てて全ネットを振り直す (固定の線番と数字でない名前は保持)。
+    #[value(alias = "all")]
     Renumber,
 }
 
@@ -245,6 +249,7 @@ impl RenumberMode {
     pub fn as_json(self) -> &'static str {
         match self {
             RenumberMode::Append => "append",
+            RenumberMode::ExceptManual => "except_manual",
             RenumberMode::Renumber => "renumber",
         }
     }

@@ -207,12 +207,15 @@
     "openLog": "Numéros de fil : numérotation de « {sheet} »",
     "doneSheetLog": "Numéros de fil : {count} réseau(x) numéroté(s) sur « {sheet} » (annuler avec Cmd+Z)",
     "doneProjectLog": "Numéros de fil : {count} réseau(x) numéroté(s) dans tout le projet (annuler avec Cmd+Z)",
+    "changedLog": "Numéros de fil : {count} numéro(s) existant(s) modifié(s) : {list}",
+    "otherSheetsLog": "Numéros de fil : les feuilles où les réseaux se poursuivent ont aussi été numérotées : {sheets}",
     "noSheetLog": "Numéros de fil : aucune feuille n'est ouverte",
     "invalidLog": "Numéros de fil : le numéro de départ doit être un nombre entier supérieur ou égal à 1",
     "propertyLabel": "N° de fil",
     "propertyHint": "Numéro de ce réseau",
     "setLog": "Numéros de fil : numéro de fil défini sur {number} (annuler avec Cmd+Z)",
-    "clearedLog": "Numéros de fil : numéro de fil effacé (annuler avec Cmd+Z)"
+    "clearedLog": "Numéros de fil : numéro de fil effacé (annuler avec Cmd+Z)",
+    "borrowedLog": "Numéros de fil : ce fil affiche le numéro {number} d'un autre fil de son réseau. Effacez-le sur le fil qui le porte"
   },
   "harness": {
     "ribbonButton": "Faisceau",

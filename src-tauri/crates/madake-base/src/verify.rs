@@ -580,7 +580,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(view_diagnostics(project));
     // 参照記号の重複と線番は、シートを跨いで数える
     diags.extend(project_duplicate_references(project));
-    diags.extend(project_wire_numbers(project, &netlist));
+    diags.extend(project_wire_numbers(project));
     // コイル⇔接点も1デバイスがシートを跨ぐので、プロジェクト全体で評価する
     diags.extend(crate::relay_xref::relay_diagnostics(project));
     diags.extend(crate::relay_xref::generated_terminal_notices(project));
@@ -862,6 +862,23 @@ fn project_duplicate_references(project: &crate::model::Project) -> Vec<Diagnost
     duplicate_reference_findings(&by_ref, &separate_plc, |id| project.sheet(id).map(|s| s.name.clone()).unwrap_or_default())
 }
 
+/// `5 (シート1, シート2)`: 番号と、その番号を書いた配線があるシートの名前。
+fn with_sheets<'a>(
+    sheet_of: &impl Fn(SheetId) -> Option<&'a Sheet>,
+    wires: &[(SheetId, EntityId)],
+    number: &str,
+) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for (sheet_id, id) in wires {
+        let Some(sheet) = sheet_of(*sheet_id) else { continue };
+        let written = matches!(sheet.entities.get(id), Some(Entity::Wire(w)) if w.net.as_deref().map(str::trim) == Some(number));
+        if written && !names.contains(&sheet.name.as_str()) {
+            names.push(&sheet.name);
+        }
+    }
+    format!("{number} ({})", names.join(", "))
+}
+
 /// 線番 ([`crate::model::Wire::net`]) の検査。`nets` はネットごとの配線。
 /// (1) 同じ線番が別々のネットの配線にある、(2) 1つのネットに違う線番がある、を指摘する。
 ///
@@ -904,12 +921,17 @@ fn wire_number_findings<'a>(
             }
         }
         if numbers.len() >= 2 && conflicts.insert(numbered.iter().map(|(_, id)| *id).collect()) {
+            let across = numbered.iter().any(|(sheet, _)| *sheet != numbered[0].0);
             diags.push(Diagnostic {
                 severity: Severity::Warning,
                 code: WIRE_NUMBER_CONFLICT.into(),
                 message: format!(
                     "1つのネットに異なる線番があります: {}",
-                    numbers.into_iter().collect::<Vec<_>>().join(", ")
+                    numbers
+                        .into_iter()
+                        .map(|number| if across { with_sheets(&sheet_of, &numbered, number) } else { number.to_string() })
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
                 sheet_id: numbered[0].0,
                 entity_ids: numbered.iter().map(|(_, id)| *id).collect(),
@@ -947,22 +969,10 @@ fn wire_number_findings<'a>(
 }
 
 /// 整えバリアントと盤面を除く全シートの線番の検査。同名のネットラベルでつながったシートは1つのネット。
-/// `all` はプロジェクトの全シートのネットリスト (除くシートがなければそのまま使う)。
-fn project_wire_numbers(project: &crate::model::Project, all: &crate::xref::ProjectNetlist) -> Vec<Diagnostic> {
-    let excluded = |s: &Sheet| s.is_variant() || s.is_panel();
-    let schematic = project.sheets.iter().any(excluded).then(|| {
-        let mut schematic = project.clone();
-        schematic.sheets.retain(|s| !excluded(s));
-        crate::xref::extract_netlist_project(&schematic)
-    });
-    let nets: Vec<Vec<(SheetId, EntityId)>> = schematic
-        .as_ref()
-        .unwrap_or(all)
-        .nets
-        .iter()
-        .map(|n| n.members.iter().flat_map(|m| m.net.wire_ids.iter().map(|id| (m.sheet_id, *id))).collect())
-        .collect();
-    wire_number_findings(|id| project.sheet(id), &nets)
+/// ネットの数え方は線番を付けるときと同じ ([`crate::number_table::wire_groups`])。
+fn project_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
+    let sheets: Vec<&Sheet> = project.sheets.iter().filter(|s| !s.is_variant() && !s.is_panel()).collect();
+    wire_number_findings(|id| project.sheet(id), &crate::number_table::wire_groups(&sheets))
 }
 
 /// 部分表示 ([`crate::block::is_view`]) のプロジェクト全体の検査。参照記号ごとに、シート順→シート内の並び順で

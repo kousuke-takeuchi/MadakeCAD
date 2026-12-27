@@ -147,6 +147,21 @@ describe("wire numbering dialog store", () => {
     expect(store.open).toBe(false);
   });
 
+  // ja: 採番で変わった既存の線番は前後の番号で、続きのシートへ書いたことはシート名で控え、次の採番で変わらなければ空に戻る
+  it("keeps the changed numbers and the other sheets of the last run for the result message", async () => {
+    const renumbered = { changed: [{ old: "10", new: "9" }], other_sheets: ["S2"] };
+    spyCommands({ ...numberedPatch("9"), renumbered });
+    const store = useWireNumbersStore();
+    store.openFor(sheet());
+    await store.run();
+    expect(store.changed).toEqual(["10→9"]);
+    expect(store.otherSheets).toEqual(["S2"]);
+    spyCommands(numberedPatch("3"));
+    await store.run();
+    expect(store.changed).toEqual([]);
+    expect(store.otherSheets).toEqual([]);
+  });
+
   // ja: 開始番号が不正なままでは採番せず、ダイアログは開いたまま残る
   it("refuses to run while the start number is invalid", async () => {
     const sent = spyCommands();

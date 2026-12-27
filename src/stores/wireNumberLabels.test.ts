@@ -134,4 +134,18 @@ describe("線番のまとまりの問い合わせ", () => {
     expect(store.groups).toEqual([]);
     expect(waiting).toHaveLength(1);
   });
+
+  // ja: 番号の無い配線だけのシートでも、ほかのシートがある番号付きの図面では問い合わせる
+  it("asks for a blank sheet when another sheet of a numbered drawing may lend a number", async () => {
+    const { waiting } = heldRequests();
+    const document = useDocumentStore();
+    document.project = {
+      name: "t",
+      sheets: [sheet("s1", [null]), sheet("s2", ["5"])],
+      wire_numbers: { n: { id: "n", text: "5", state: "auto", seq: 1 } },
+    } as unknown as Project;
+    document.activeSheetId = "s1";
+    useWireNumberLabelsStore();
+    expect(waiting.map((r) => r.sheetId)).toEqual(["s1"]);
+  });
 });

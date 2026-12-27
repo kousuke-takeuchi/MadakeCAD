@@ -207,12 +207,15 @@
     "openLog": "線番: 「{sheet}」を採番します",
     "doneSheetLog": "線番: 「{sheet}」の{count}ネットを採番しました (Cmd+Zで元に戻せます)",
     "doneProjectLog": "線番: プロジェクト全体で{count}ネットを採番しました (Cmd+Zで元に戻せます)",
+    "changedLog": "線番: 付いていた線番を{count}件変更しました: {list}",
+    "otherSheetsLog": "線番: ネットが続くほかのシートにも線番を付けました: {sheets}",
     "noSheetLog": "線番: シートが開かれていません",
     "invalidLog": "線番: 開始番号は1以上の整数で入力してください",
     "propertyLabel": "線番",
     "propertyHint": "このネットの線番",
     "setLog": "線番: {number} に設定しました (Cmd+Zで元に戻せます)",
-    "clearedLog": "線番: 線番を消しました (Cmd+Zで元に戻せます)"
+    "clearedLog": "線番: 線番を消しました (Cmd+Zで元に戻せます)",
+    "borrowedLog": "線番: この配線は、同じネットのほかの配線の線番 {number} を表示しています。線番を付けた配線で削除してください"
   },
   "harness": {
     "ribbonButton": "ハーネス",

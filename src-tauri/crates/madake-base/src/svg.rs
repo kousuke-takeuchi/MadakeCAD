@@ -1955,7 +1955,7 @@ pub fn project_sheet_to_svg(
 ) -> Option<String> {
     // 図面の文字はプロジェクトの書体で描く (書き出しの間だけ有効)
     let _font = text_font_scope(project.text_font.as_ref());
-    let sheet = project.sheet(sheet_id)?;
+    let sheet = &*crate::number_table::printed_sheet(project, project.sheet(sheet_id)?);
     let xrefs = crate::xref::sheet_xrefs(project, sheet_id);
     let device_xrefs = crate::xref::sheet_device_xrefs(project, sheet_id);
     let relay = RelayAnnotations {

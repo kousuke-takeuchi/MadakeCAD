@@ -40,6 +40,7 @@ import {
   nameplateUpdateCommand,
   symbolDisplayName,
   wireNumberCommand,
+  wireNumberLog,
   wireUpdateCommand,
 } from "./propertyCommands";
 import { createSymbolApply } from "./symbolApply";
@@ -362,13 +363,11 @@ async function apply() {
     if (wireEdit.command) await store.execute(wireEdit.command);
     if (wireEdit.overwroteMeasured) ui.log(t("mech.overwroteLog"), "warning");
     if (numberCommand) {
-      await store.execute(numberCommand);
-      const number = buf.wire_no.trim();
-      ui.log(
-        number
-          ? t("wireNumbers.setLog", { number })
-          : t("wireNumbers.clearedLog"),
-      );
+      const shown = shownNumber.value;
+      const log = wireNumberLog(buf.wire_no, shown, await store.execute(numberCommand));
+      ui.log(t(log.key, log.values), log.severity);
+      // 消していない番号は、入力欄へ戻す
+      if (log.severity === "warning") buf.wire_no = shown;
     }
     return;
   } else if (e.kind === "symbol") {

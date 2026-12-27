@@ -108,3 +108,106 @@ fn measure_reads_and_edits_of_a_large_drawing() {
     timed("編集 (写しなし)", || doc.execute_user(mv()).unwrap());
     timed("元に戻す", || doc.undo().unwrap());
 }
+
+/// Measurement only: an edit followed by the wire number refresh of one sheet on a numbered drawing of 48 sheets whose supplies continue over every sheet.
+/// 計測用: 電源のラベルが全シートへ続く、番号を付けた48シートの図面で、編集1回と画面の線番の問い合わせにかかる時間を表示します。
+#[test]
+#[ignore = "計測用。--release --ignored --nocapture で実行する"]
+fn measure_wire_numbers_across_sheets() {
+    crate::isolate_user_folders();
+    let mut project = large_project();
+    for sheet in &mut project.sheets {
+        for (name, y) in [("P24", 20.0), ("N24", 60.0)] {
+            let label = entity(json!({ "kind": "net_label", "id": Uuid::new_v4(), "at": {"x": 27.5, "y": y},
+                "name": name, "rotation": 0 }));
+            sheet.entities.insert(label.id(), label);
+        }
+    }
+    let doc = SharedDoc::new(Engine::new(project));
+    let (sheet_id, other) = {
+        let p = doc.snapshot().project;
+        (p.sheets[0].id, p.sheets[1].id)
+    };
+    let symbol = doc.snapshot().project.sheets[0]
+        .entities
+        .values()
+        .find(|e| matches!(e, Entity::Symbol(s) if s.reference.starts_with('R')))
+        .unwrap()
+        .id();
+    let command = |value: serde_json::Value| -> Command { serde_json::from_value(value).unwrap() };
+    println!("| 処理 | ms |\n|---|---|");
+    let edit = || {
+        doc.execute_user(Command::MoveEntities { sheet_id, ids: vec![symbol], dx: 2.5, dy: 0.0 }).unwrap();
+    };
+    let measure = |what: &str| {
+        for n in 0..3 {
+            timed(&format!("{what}: 編集+線番の問い合わせ {n}"), || {
+                edit();
+                doc.wire_number_labels(Some(sheet_id)).unwrap().len()
+            });
+        }
+    };
+    measure("番号なし");
+    timed("採番 (プロジェクト全体)", || doc.execute_user(command(json!({"type": "renumber_wires", "mode": "append"}))).unwrap());
+    measure("全配線に番号");
+    let stub = Uuid::new_v4();
+    doc.execute_user(command(json!({"type": "add_entity", "sheet_id": sheet_id, "entity": {"kind": "wire", "id": stub,
+        "color": "red", "sq": 0.75, "points": [{"x": 10.0, "y": 280.0}, {"x": 20.0, "y": 280.0}]}})))
+    .unwrap();
+    doc.execute_user(command(json!({"type": "add_entity", "sheet_id": sheet_id, "entity": {"kind": "net_label",
+        "id": Uuid::new_v4(), "at": {"x": 10.0, "y": 280.0}, "name": "P24", "rotation": 0}})))
+    .unwrap();
+    measure("番号を借りる配線あり");
+    let numbered = doc.snapshot().project.sheets[0]
+        .entities
+        .values()
+        .find_map(|e| match e {
+            Entity::Wire(w) if w.net.is_some() => Some(w.id),
+            _ => None,
+        })
+        .unwrap();
+    for text in ["900001", "900002"] {
+        timed("線番の手入力 (1件)", || {
+            doc.execute_user(command(json!({"type": "set_wire_number", "anchors": [numbered], "text": text,
+                "state": "manual"})))
+            .unwrap()
+        });
+    }
+    for y in [281.0, 283.0] {
+        timed("番号を持つ配線の追加 (貼り付け)", || {
+            doc.execute_user(command(json!({"type": "add_entity", "sheet_id": sheet_id, "entity": {"kind": "wire",
+                "id": Uuid::new_v4(), "color": "red", "sq": 0.75, "net": "900002",
+                "points": [{"x": 10.0, "y": y}, {"x": 20.0, "y": y}]}})))
+            .unwrap()
+        });
+    }
+    timed("ラベルでつながる配線の追加 (番号あり)", || {
+        doc.execute_user(command(json!({"type": "add_entity", "sheet_id": sheet_id, "entity": {"kind": "wire",
+            "id": Uuid::new_v4(), "color": "red", "sq": 0.75, "net": "1",
+            "points": [{"x": 10.0, "y": 280.0}, {"x": 10.0, "y": 285.0}]}})))
+        .unwrap()
+    });
+    timed("配線1本の削除", || {
+        doc.execute_user(Command::DeleteEntities { sheet_id, ids: vec![numbered] }).unwrap()
+    });
+    for sheet in doc.snapshot().project.sheets.iter().map(|s| s.id).collect::<Vec<_>>() {
+        for (kind, extra) in [("wire", json!({"color": "red", "sq": 0.75, "points": [{"x": 10.0, "y": 290.0}, {"x": 20.0, "y": 290.0}]})),
+            ("net_label", json!({"at": {"x": 10.0, "y": 290.0}, "name": "P24", "rotation": 0}))]
+        {
+            let mut entity = extra;
+            entity["kind"] = json!(kind);
+            entity["id"] = json!(Uuid::new_v4());
+            doc.execute_user(command(json!({"type": "add_entity", "sheet_id": sheet, "entity": entity}))).unwrap();
+        }
+    }
+    let project = doc.snapshot().project;
+    timed("全シートの図面 (SVG、番号を借りる配線が全シートにある)", || {
+        let memo = std::sync::Arc::new(madake_core::derived::Memo::default());
+        let pages = || project.sheets.iter().filter_map(|s| {
+            madake_core::svg::project_sheet_to_svg(&project, s.id, &madake_core::sheet_symbol_defs(s))
+        });
+        memo.scope(&project, || pages().map(|p| p.len()).sum::<usize>())
+    });
+    timed("検索 (線番)", || madake_core::search::search_project(&project, "900002", &[]).len());
+    assert_ne!(sheet_id, other);
+}

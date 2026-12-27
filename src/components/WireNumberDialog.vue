@@ -36,6 +36,14 @@ async function run() {
       ? t("wireNumbers.doneSheetLog", { count, sheet })
       : t("wireNumbers.doneProjectLog", { count }),
   );
+  if (wireNumbers.otherSheets.length) {
+    ui.log(t("wireNumbers.otherSheetsLog", { sheets: wireNumbers.otherSheets.join(", ") }));
+  }
+  // 図面に付いていた線番が変わったことは、必ず前後の番号で知らせる
+  const { changed } = wireNumbers;
+  if (changed.length) {
+    ui.log(t("wireNumbers.changedLog", { count: changed.length, list: changed.join(", ") }), "warning");
+  }
 }
 
 // 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)

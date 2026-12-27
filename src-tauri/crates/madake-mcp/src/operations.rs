@@ -65,7 +65,7 @@ impl SharedDoc {
         let id = sheet_of(&snapshot.project, sheet_id)?.id;
         self.derived(&snapshot, Key::NumberLabels(id), |project| {
             let sheet = sheet_of(project, Some(id))?;
-            Ok((madake_core::number_table::number_labels(sheet, &sheet_symbol_defs(sheet)), true))
+            Ok((madake_core::number_table::project_number_labels(project, sheet), true))
         })
     }
 
@@ -81,6 +81,7 @@ impl SharedDoc {
         let options = madake_core::sim::options_for_case(&snapshot.project, Some(id), case_id, options)?;
         let result = self.derived(&snapshot, Key::Simulation(id, format!("{options:?}")), |project| {
             let sheet = sheet_of(project, Some(id))?;
+            let sheet = &*madake_core::number_table::printed_sheet(project, sheet);
             let result = madake_core::sim::simulate_op_opts(sheet, &sheet_symbol_defs(sheet), &options)
                 .map_err(|e| e.to_string())?;
             Ok::<_, String>((result, true))

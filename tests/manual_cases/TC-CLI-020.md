@@ -14,7 +14,7 @@ howto: how-to/automation/cli-renumber
 ## Step
 madake renumber --mode renumber --start 101 を実行する
 ## Expect
-「線番を採番しました」と表示され、画面の数字の線番が101以降になる。P24 と N24 は変わらない
+「線番を採番しました」と表示され、画面の数字の線番が101以降になる。2枚のシートにつながる P24 と N24 の配線にも、101以降の番号が付く。「変更した既存の線番」の行に、前後の線番が表示される
 
 ## Step
 madake undo を実行する

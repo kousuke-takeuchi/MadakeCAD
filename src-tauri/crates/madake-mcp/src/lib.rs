@@ -21,6 +21,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use madake_core::macros::Mirror;
+use madake_core::number_table::printed_plan;
 use madake_core::{resolve_symbol, sheet_symbol_defs, Command, EditOrigin, Engine, Entity, Patch, Point, SymbolInstance, Wire};
 use axum::response::IntoResponse;
 use rmcp::handler::server::wrapper::Parameters;
@@ -245,7 +246,7 @@ impl SharedDoc {
         // 最初に計画した図面。途中で置き換わったら、別の図面へは適用しない
         let mut drawing = None;
         for _ in 0..3 {
-            let (planned_on, sheet, protected) = {
+            let (planned_on, project, sheet, protected) = {
                 let Snapshot { project, revision, drawing: now } = self.snapshot();
                 let planned_on = (revision, *drawing.get_or_insert(now));
                 let sheet = project
@@ -253,11 +254,11 @@ impl SharedDoc {
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
                 let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
-                (planned_on, sheet, protected)
+                (planned_on, project, sheet, protected)
             };
             let defs = sheet_symbol_defs(&sheet);
             let plan = madake_core::route::plan_reroute(&sheet, &defs, options, &protected)?;
-            let before = madake_core::tidy::tidy_metrics(&sheet, &defs);
+            let before = madake_core::tidy::tidy_metrics(&printed_plan(&project, &sheet), &defs);
             let length_before = total_wire_length_mm(&sheet);
             let nothing = plan.remove.is_empty() && plan.add.is_empty();
             let mut after_sheet = sheet.clone();
@@ -267,7 +268,9 @@ impl SharedDoc {
             for e in &plan.add {
                 after_sheet.entities.insert(e.id(), e.clone());
             }
-            let after = madake_core::tidy::tidy_metrics(&after_sheet, &defs);
+            let after = madake_core::tidy::tidy_metrics(&printed_plan(&project, &after_sheet), &defs);
+            // 写しを持ったまま適用すると、図面全体の複製が要る
+            drop(project);
             let length_after = total_wire_length_mm(&after_sheet);
             // 同じネットが何度も出る (配線のかたまりごとに調べる) ので、(ネット, 理由) の重複を省く。
             // 「選ばれなかった」ネットは頼まれていないので返さない
@@ -322,6 +325,14 @@ impl SharedDoc {
         self.arrange_sheet_with(sheet_id, options, origin, || {})
     }
 
+    /// シートの整え指標。ほかのシートから借りて印字する線番の文字も数える。
+    pub fn tidy_report(&self, sheet_id: Uuid) -> Result<madake_core::tidy::TidyReport, String> {
+        let project = self.snapshot().project;
+        let sheet = project.sheet(sheet_id).ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
+        let printed = madake_core::number_table::printed_sheet(&project, sheet);
+        Ok(madake_core::tidy::tidy_report(&printed, &sheet_symbol_defs(sheet)))
+    }
+
     /// [`Self::arrange_sheet`] の本体。`between` は計画を作った後、適用のロックを取る前に呼ばれる
     /// (試験で、その間に図面が変わった場合を作るため。普段は [`Self::arrange_sheet`] を使う)。
     #[doc(hidden)]
@@ -335,7 +346,7 @@ impl SharedDoc {
         options.validate()?;
         let mut drawing = None;
         for _ in 0..3 {
-            let (planned_on, sheet, ctx) = {
+            let (planned_on, project, sheet, ctx) = {
                 let Snapshot { project, revision, drawing: now } = self.snapshot();
                 let planned_on = (revision, *drawing.get_or_insert(now));
                 let sheet = project
@@ -367,14 +378,16 @@ impl SharedDoc {
                 taken_names.dedup();
                 let tag_dests = madake_core::xref::sheet_tag_dests(&project, sheet_id);
                 let ctx = madake_core::arrange::ArrangeContext { protected, frame, title_block, taken_names, tag_dests };
-                (planned_on, sheet, ctx)
+                (planned_on, project, sheet, ctx)
             };
             let defs = sheet_symbol_defs(&sheet);
             let plan = madake_core::arrange::plan_arrange(&sheet, &defs, options, &ctx)?;
-            let before = madake_core::tidy::tidy_metrics(&sheet, &defs);
+            let before = madake_core::tidy::tidy_metrics(&printed_plan(&project, &sheet), &defs);
             let length_before = total_wire_length_mm(&sheet);
             let after_sheet = plan.after.clone().unwrap_or_else(|| sheet.clone());
-            let after = madake_core::tidy::tidy_metrics(&after_sheet, &defs);
+            let after = madake_core::tidy::tidy_metrics(&printed_plan(&project, &after_sheet), &defs);
+            // 写しを持ったまま適用すると、図面全体の複製が要る
+            drop(project);
             let length_after = total_wire_length_mm(&after_sheet);
             let labelled: Vec<serde_json::Value> = plan
                 .labelled
@@ -459,9 +472,9 @@ impl SharedDoc {
             let planned_on = (revision, *drawing.get_or_insert(now));
             let index = open.sheets.len();
             let plan = madake_core::draft::plan_function_sheet(&source, &open, request)?;
-            drop(open);
             let defs = sheet_symbol_defs(&plan.sheet);
-            let metrics = madake_core::tidy::tidy_metrics(&plan.sheet, &defs);
+            let metrics = madake_core::tidy::tidy_metrics(&printed_plan(&open, &plan.sheet), &defs);
+            drop(open);
             let mut reply = serde_json::to_value(&plan).map_err(|e| e.to_string())?;
             if let Some(obj) = reply.as_object_mut() {
                 obj.insert("sheet_id".into(), serde_json::json!(plan.sheet.id));
@@ -1480,7 +1493,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "任意の編集コマンド列を実行する。シート追加(add_sheet: name/size/orientation。kind=\"panel\"で2D盤レイアウトシート、省略時は回路図)/削除/改名、エンティティ追加(add_entity)/更新/削除/移動、表題欄設定(set_title_block)のほか、改訂欄の書き換え(set_revisions: 記号/日付/内容/承認の行リスト。表題欄のRevは最新行に連動)、シートの注記文字高の設定(set_sheet_annotation_text: height_mm=1.0〜3.5mm。配線注記・線番・ネットタグの大きさが一緒に変わる。nullで既定2.0mmへ戻す)、シートの配線の描き方の設定(set_sheet_wire_style: weight_mm=0.18〜1.0mm で配線の線の太さ、nullで既定0.35mm。hide_notes=true で配線注記=線径・色名・長さを描かない。symbol_weight_mm=0.18〜1.0mm でシンボル・ブロックの外形の線の太さ、nullで既定0.3mm。vivid_colors=true で配線を純色で描く。hide_numbers=true で線番 (配線のネット名・番号の文字) を描かない。5つは必ず一緒に設定され、省略した値は既定へ戻る。シートのタグの行き先の書き方はset_sheet_xref_style(sheet_id/style=zone|sheet_name|none。zoneはゾーン住所を旗の外へ、sheet_nameは他のシートの名前を旗の中へ書く。noneはそのシートに自動の相互参照 (ラベル・デバイスの住所) を描かない。ネットラベルのattrs.tag_destは行き先の自由な文字、attrs.tag_flow=\"out\"は旗の先端を本体の遠い端へ置く)。配線エンティティは dashed=true と weight_mm=0.18〜2.0mm を、図形の線は arrow_end=true を持てる。set_text_font の text_font.pen_mm=0.1〜1.0mm で文字を一定の太さで描き、text_font.spacing=0.3〜3 で全ての文字の字間を、text_font.stretch=0.3〜3 で字の横の伸縮率 (字形と送り) を変える。注記 (text) も spacing と stretch を持てる)、線番のネット単位自動採番(renumber_wires: mode=append で未採番のネットだけ追い番、mode=renumber で全振り直し、sheet_id省略で図面全体、start=開始番号、fixed=この実行で変えない線番の一覧。固定の印がある線番は指定しなくても変わらず、ほかのネットにも配らない)、線番の個別指定(set_wire_numbers: numbers=[{wire_id,number,fixed?}]。fixed=trueで線番を固定し採番で変わらなくする・falseで解除・省略で変更なし。number=nullは線番と固定の両方を消す。固定や解除はネットの配線すべて(get_netlistのwire_ids)を指定する。固定した配線はエンティティのnet_fixed=true。線番はネット単位で、set_wire_numbersも配線のネット全体に付く。set_wire_number(anchors=[配線id]/text/state=manual|auto|issued/allow_duplicate)はネットに1つの線番を付け、ほかのネットと同じ文字はallow_duplicate=trueでなければ断る。線番の一覧はプロジェクトのwire_numbers、配線のnetはその写し)、PLC I/O割付表の置換(set_plc_assignments)、シートの用紙サイズ・向きの変更(set_sheet_paper: sheet_id/size/orientation、盤レイアウトシートはscale=1|2|5|10|20で尺度1:Sも指定でき、省略すれば変えない。回路図シートにscaleを指定するとエラー。盤の座標と寸法は実寸mmのままで、用紙がS倍の範囲を映す。既存エンティティの座標もゾーン分割もそのまま。新しい用紙の外に出たエンティティはERC警告erc.outside_paperで報告するだけで動かさない)、プロジェクト名・番号・表題欄の一括設定(set_project_meta: name?/no?/company?/drawing_no?/title?。省略した欄は変更しない。noだけは3状態で、null を送るとプロジェクト番号を未設定へ戻す。company/drawing_no/titleは全シートの表題欄へ同じ値を書き込む)が使える。ハーネス境界は専用コマンドではなくadd_entityでkind=\"harness\"のエンティティ(points=矩形4点・name・note)を追加する(内包した配線が電線リストのハーネス列に載る)。**ハーネスは電線をまとめる境界専用**で、筐体・強調枠・注記の枠はadd_entityでkind=\"shape\"の図形(shape=\"rect\"は対角2点・\"line\"は両端2点・\"circle\"は中心と円周上の1点・\"polyline\"はN点。points・stroke=色トークン(default/accent/warning/success/muted)・stroke_width_mm=0.1〜2.0・fill=色トークンかnull・dashed=true/false)を使う。図形は電気的な意味を持たず、ネットリスト・ERC・部品表・電線リストのどれにも出てこないので、筐体をハーネスで囲んだときのように電線リストのハーネス列が汚れない。端子台のサドルジャンパも専用コマンドではなくupdate_entityで端子台シンボルのattrs[\"jumpers\"]を書き換える(値は隣り合う端子の対をカンマ区切りにした\"1-2,3-4\"。端子の並び順に正規化し、全て外すときは属性ごと削除)。**多段端子台 (terminal_block_{n}p_{levels}l) では段記号まで書く**: \"1a-1b\"=同じ極の隣の段、\"1a-2a\"=同じ段の隣の極。段記号なしの数字だけの指定と、存在しない端子・隣り合わない端子を指す指定は拒否され、端子台チェックがエラーとして報告する。ジャンパは端子台エディタ・端子台チャート・端子接続図と図面上のジャンパバーに反映され、undoで戻る。盤レイアウトシートの盤外形・DINレール・ダクト・フットプリントも専用コマンドではなくadd_entityでkind=\"panel_outline\"(at/w/h/name)・\"din_rail\"(y=取付線・x1・x2)・\"duct\"(at/w/h)・\"footprint\"(at/w/h/rotation=0か90/reference=回路図の参照記号/part_no/item_no=バルーンのアイテム番号)・\"panel_legend\"(at=凡例表の左上。中身はそのシートのフットプリントから自動で導出する)を追加する。盤のアイテム番号(バルーン)は renumber_panel_items(sheet_id) で読み順に1..Nを自動採番し、set_panel_item_numbers(sheet_id/numbers=[{footprint_id,item_no}]) で個別に指定できる(item_no=nullで消す)。番号は部品表(BOM)のアイテム番号列と盤内部品配置表(帳票 panel-placement)に連動する。回路図シートには電線品番凡例ブロックもadd_entityでkind=\"wire_legend\"(at=表の左上)として置ける。中身(線色・sq・電線品番・使用長合計)はそのシートの配線から自動で導出し、ネットリスト・ERC・部品表・電線リストのどれにも出てこない。部品表(BOM)には部品行の後ろへ電線品番ごとの集約行(数量欄にプロジェクト全体の使用長合計をm単位・小数第2位まで、品番が引けない配線は\"(未割当)\"の1行にまとめる)が自動で付く。各コマンドの完全なスキーマは入力スキーマを参照。実行結果のpatchを返す"
+        description = "任意の編集コマンド列を実行する。シート追加(add_sheet: name/size/orientation。kind=\"panel\"で2D盤レイアウトシート、省略時は回路図)/削除/改名、エンティティ追加(add_entity)/更新/削除/移動、表題欄設定(set_title_block)のほか、改訂欄の書き換え(set_revisions: 記号/日付/内容/承認の行リスト。表題欄のRevは最新行に連動)、シートの注記文字高の設定(set_sheet_annotation_text: height_mm=1.0〜3.5mm。配線注記・線番・ネットタグの大きさが一緒に変わる。nullで既定2.0mmへ戻す)、シートの配線の描き方の設定(set_sheet_wire_style: weight_mm=0.18〜1.0mm で配線の線の太さ、nullで既定0.35mm。hide_notes=true で配線注記=線径・色名・長さを描かない。symbol_weight_mm=0.18〜1.0mm でシンボル・ブロックの外形の線の太さ、nullで既定0.3mm。vivid_colors=true で配線を純色で描く。hide_numbers=true で線番 (配線のネット名・番号の文字) を描かない。5つは必ず一緒に設定され、省略した値は既定へ戻る。シートのタグの行き先の書き方はset_sheet_xref_style(sheet_id/style=zone|sheet_name|none。zoneはゾーン住所を旗の外へ、sheet_nameは他のシートの名前を旗の中へ書く。noneはそのシートに自動の相互参照 (ラベル・デバイスの住所) を描かない。ネットラベルのattrs.tag_destは行き先の自由な文字、attrs.tag_flow=\"out\"は旗の先端を本体の遠い端へ置く)。配線エンティティは dashed=true と weight_mm=0.18〜2.0mm を、図形の線は arrow_end=true を持てる。set_text_font の text_font.pen_mm=0.1〜1.0mm で文字を一定の太さで描き、text_font.spacing=0.3〜3 で全ての文字の字間を、text_font.stretch=0.3〜3 で字の横の伸縮率 (字形と送り) を変える。注記 (text) も spacing と stretch を持てる)、線番のネット単位自動採番(renumber_wires: mode=append で未採番のネットだけ追い番、mode=renumber で全振り直し、sheet_id省略で図面全体、start=開始番号、fixed=この実行で変えない線番の一覧。固定の印がある線番は指定しなくても変わらず、ほかのネットにも配らない。mode=except_manual は自動の線番だけを振り直し、手入力の線番を保持する。mode=new は append、mode=all は renumber と同じ。同じ名前のネットラベルでシートをまたぐネットはプロジェクト全体で1つの線番になり (sheet_idを指定してもそのネットの配線すべてに付く)、1枚のシートに閉じたラベル付きのネットには番号を付けない)、線番の個別指定(set_wire_numbers: numbers=[{wire_id,number,fixed?}]。fixed=trueで線番を固定し採番で変わらなくする・falseで解除・省略で変更なし。number=nullは線番と固定の両方を消す。固定や解除はネットの配線すべて(get_netlistのwire_ids)を指定する。固定した配線はエンティティのnet_fixed=true。線番はネット単位で、set_wire_numbersも配線のネット全体に付く。set_wire_number(anchors=[配線id]/text/state=manual|auto|issued/allow_duplicate)はネットに1つの線番を付け、ほかのネットと同じ文字はallow_duplicate=trueでなければ断る。線番の状態の変更は set_wire_number_state(ids=[線番の表のid]/state=manual|auto|issued。issued=固定はどの採番でも変わらない)。線番の一覧はプロジェクトのwire_numbers、配線のnetはその写し。netが無い配線でも、ラベルでつながる別のシートの線番は図面とget_netlistのwire_noに出る)、PLC I/O割付表の置換(set_plc_assignments)、シートの用紙サイズ・向きの変更(set_sheet_paper: sheet_id/size/orientation、盤レイアウトシートはscale=1|2|5|10|20で尺度1:Sも指定でき、省略すれば変えない。回路図シートにscaleを指定するとエラー。盤の座標と寸法は実寸mmのままで、用紙がS倍の範囲を映す。既存エンティティの座標もゾーン分割もそのまま。新しい用紙の外に出たエンティティはERC警告erc.outside_paperで報告するだけで動かさない)、プロジェクト名・番号・表題欄の一括設定(set_project_meta: name?/no?/company?/drawing_no?/title?。省略した欄は変更しない。noだけは3状態で、null を送るとプロジェクト番号を未設定へ戻す。company/drawing_no/titleは全シートの表題欄へ同じ値を書き込む)が使える。ハーネス境界は専用コマンドではなくadd_entityでkind=\"harness\"のエンティティ(points=矩形4点・name・note)を追加する(内包した配線が電線リストのハーネス列に載る)。**ハーネスは電線をまとめる境界専用**で、筐体・強調枠・注記の枠はadd_entityでkind=\"shape\"の図形(shape=\"rect\"は対角2点・\"line\"は両端2点・\"circle\"は中心と円周上の1点・\"polyline\"はN点。points・stroke=色トークン(default/accent/warning/success/muted)・stroke_width_mm=0.1〜2.0・fill=色トークンかnull・dashed=true/false)を使う。図形は電気的な意味を持たず、ネットリスト・ERC・部品表・電線リストのどれにも出てこないので、筐体をハーネスで囲んだときのように電線リストのハーネス列が汚れない。端子台のサドルジャンパも専用コマンドではなくupdate_entityで端子台シンボルのattrs[\"jumpers\"]を書き換える(値は隣り合う端子の対をカンマ区切りにした\"1-2,3-4\"。端子の並び順に正規化し、全て外すときは属性ごと削除)。**多段端子台 (terminal_block_{n}p_{levels}l) では段記号まで書く**: \"1a-1b\"=同じ極の隣の段、\"1a-2a\"=同じ段の隣の極。段記号なしの数字だけの指定と、存在しない端子・隣り合わない端子を指す指定は拒否され、端子台チェックがエラーとして報告する。ジャンパは端子台エディタ・端子台チャート・端子接続図と図面上のジャンパバーに反映され、undoで戻る。盤レイアウトシートの盤外形・DINレール・ダクト・フットプリントも専用コマンドではなくadd_entityでkind=\"panel_outline\"(at/w/h/name)・\"din_rail\"(y=取付線・x1・x2)・\"duct\"(at/w/h)・\"footprint\"(at/w/h/rotation=0か90/reference=回路図の参照記号/part_no/item_no=バルーンのアイテム番号)・\"panel_legend\"(at=凡例表の左上。中身はそのシートのフットプリントから自動で導出する)を追加する。盤のアイテム番号(バルーン)は renumber_panel_items(sheet_id) で読み順に1..Nを自動採番し、set_panel_item_numbers(sheet_id/numbers=[{footprint_id,item_no}]) で個別に指定できる(item_no=nullで消す)。番号は部品表(BOM)のアイテム番号列と盤内部品配置表(帳票 panel-placement)に連動する。回路図シートには電線品番凡例ブロックもadd_entityでkind=\"wire_legend\"(at=表の左上)として置ける。中身(線色・sq・電線品番・使用長合計)はそのシートの配線から自動で導出し、ネットリスト・ERC・部品表・電線リストのどれにも出てこない。部品表(BOM)には部品行の後ろへ電線品番ごとの集約行(数量欄にプロジェクト全体の使用長合計をm単位・小数第2位まで、品番が引けない配線は\"(未割当)\"の1行にまとめる)が自動で付く。各コマンドの完全なスキーマは入力スキーマを参照。実行結果のpatchを返す"
     )]
     fn execute_commands(
         &self,
@@ -2223,9 +2236,7 @@ impl MadakeMcp {
     ) -> Result<String, ErrorData> {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         self.off_runtime(move |doc, _| {
-            let project = doc.snapshot().project;
-            let sheet = project.sheet(sheet_id).ok_or_else(|| ErrorData::invalid_params("sheet not found", None))?;
-            json_ok(&madake_core::tidy::tidy_report(sheet, &sheet_symbol_defs(sheet)))
+            json_ok(&doc.tidy_report(sheet_id).map_err(|e| ErrorData::invalid_params(e, None))?)
         })
         .await
     }

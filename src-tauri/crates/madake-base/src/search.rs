@@ -132,8 +132,15 @@ pub fn search_project(project: &Project, query: &str, kinds: &[SearchKind]) -> V
     // シンボルのヒットに「何をしている部品か」を添えるための索引 (entity id → 機能)
     let functions = function_index(project);
 
+    // 線番の無い配線は、図面と帳票に表示している番号で探す (合う番号が無ければ、ネットは調べない)
+    let numbered = want(SearchKind::WireNo) && project.wire_numbers.values().any(|e| matches(&e.text, &needle));
+    let shown = match numbered {
+        true => crate::number_table::shown(project),
+        false => std::borrow::Cow::Borrowed(project),
+    };
+
     let mut hits: Vec<SearchHit> = Vec::new();
-    for (i, sheet) in project.sheets.iter().enumerate() {
+    for (i, sheet) in shown.sheets.iter().enumerate() {
         for entity in sheet.entities.values() {
             let mut push =
                 |kind: SearchKind, text: &str, detail: &str, entity_id: EntityId, at: Point| {
