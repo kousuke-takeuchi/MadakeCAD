@@ -10,7 +10,7 @@ Spec: `../specs/2026-12-25-connection-model-design.md`, "Reports as views of the
 ## Tasks (test first, one commit each)
 
 1. Deterministic connection table rows. Jumpers follow the sheet UUID order today: order them by end.
-   `connection_data::listing` (Link API, MCP, `madake connections`) sorts rows by From, To in natural order.
+   `connection_data::listing` (Link API, MCP, `madake connections`) keeps the table order; orphaned data is sorted by end.
 2. `madake-base/src/manufacturing.rs`: `harness`, `mark_tubes`, `wire_cut`, each returning columns, data rows
    and notes (what is missing). `WireData.boundaries` holds the harness boundary names, without cable references.
 3. Report kinds `harness`, `mark-tubes`, `wire-cut`: CSV, sheet PDF, PDF book (on request, not in the default
