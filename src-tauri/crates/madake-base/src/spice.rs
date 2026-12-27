@@ -170,7 +170,7 @@ impl SpiceDeck {
 }
 
 /// 座標→ノードクラスタキー (0.01mm量子化。実座標は2.5mmグリッド上なので十分)。
-fn point_key(p: Point) -> (i64, i64) {
+pub(crate) fn point_key(p: Point) -> (i64, i64) {
     (((p.x * 100.0).round()) as i64, ((p.y * 100.0).round()) as i64)
 }
 
@@ -394,7 +394,7 @@ pub fn load_current(s: &SymbolInstance, opts: &DeckOptions) -> Option<f64> {
 
 /// 導通部品がつなぐピンのまとまり。None は組を決められない。
 /// `explicit` はシンボル定義で指定した導通ピン (空なら指定なし)。
-fn contact_groups<'a>(
+pub(crate) fn contact_groups<'a>(
     def: &'a SymbolDef,
     explicit: &'a [String],
     mode: ContactMode,
@@ -446,7 +446,7 @@ fn only_explicit<'a>(groups: Vec<Vec<&'a str>>, explicit: &[String]) -> Vec<Vec<
 }
 
 /// シンボル定義で指定した導通ピン (役割がヒューズか導通のとき)。
-fn explicit_pins(def: &SymbolDef) -> &[String] {
+pub(crate) fn explicit_pins(def: &SymbolDef) -> &[String] {
     match &def.sim {
         Some(sim) if matches!(sim.role, SimRole::Fuse | SimRole::Conductor) => &sim.pins,
         _ => &[],
@@ -486,18 +486,18 @@ fn missing_pin_message(s: &SymbolInstance, def: &SymbolDef) -> Option<String> {
 }
 
 /// 両端の行き先が分かる、区間ケーブルの芯。
-struct CoreRun {
-    cable: EntityId,
-    core: String,
+pub(crate) struct CoreRun {
+    pub(crate) cable: EntityId,
+    pub(crate) core: String,
     ohms: f64,
-    a: Point,
-    b: Point,
+    pub(crate) a: Point,
+    pub(crate) b: Point,
 }
 
 /// 区間ケーブルの芯の端の点と抵抗 (銅の抵抗。長さか太さが未入力なら 1mΩ)。端が分からない芯は ERC が
 /// 知らせるので黙って飛ばす。ピンの点は電線の分割点 (`attachments`) に足す。分岐の配線の端は、
 /// その配線の端点なので足さない (下を通るだけの別の配線とつながってしまう)。
-fn cable_cores(
+pub(crate) fn cable_cores(
     sheet: &Sheet,
     symbols: &[SymbolDef],
     attachments: &mut Vec<Point>,
@@ -615,6 +615,58 @@ pub(crate) fn unreadable_supplies(sheet: &Sheet, symbols: &[SymbolDef], opts: &D
         .collect()
 }
 
+/// 電線を、上に乗る接続点 (`attachments`、`by_x` は x の順の索引) で区切った点の列と全長 (mm)。
+/// 長さのない電線は None。点は (始点からの弧長, 座標) で、弧長の順。
+pub(crate) fn wire_cuts(
+    w: &crate::model::Wire,
+    attachments: &[Point],
+    by_x: &[(f64, usize)],
+) -> Option<(Vec<(f64, Point)>, f64)> {
+    use crate::netlist::{segment_distance, CONNECT_EPS};
+    // ポリラインの弧長パラメータ
+    let mut cum = vec![0.0f64];
+    for seg in w.points.windows(2) {
+        cum.push(cum.last().unwrap() + seg[0].distance_to(&seg[1]));
+    }
+    let total = *cum.last().unwrap();
+    if total < 1e-9 {
+        return None;
+    }
+    // 分割点: 端点 + ワイヤ上に乗る接続点(射影で弧長tを求める)
+    let mut cuts: Vec<(f64, crate::geometry::Point)> = vec![
+        (0.0, w.points[0]),
+        (total, *w.points.last().unwrap()),
+    ];
+    let mut hits: Vec<(usize, usize)> = Vec::new(); // (分割点, 線分)
+    for (i, seg) in w.points.windows(2).enumerate() {
+        let (min_x, max_x) = (seg[0].x.min(seg[1].x) - CONNECT_EPS, seg[0].x.max(seg[1].x) + CONNECT_EPS);
+        let (min_y, max_y) = (seg[0].y.min(seg[1].y) - CONNECT_EPS, seg[0].y.max(seg[1].y) + CONNECT_EPS);
+        let from = by_x.partition_point(|(x, _)| *x < min_x);
+        for &(_, index) in by_x[from..].iter().take_while(|(x, _)| *x <= max_x) {
+            let ap = &attachments[index];
+            if (min_y..=max_y).contains(&ap.y) && segment_distance(ap, &seg[0], &seg[1]) < CONNECT_EPS {
+                hits.push((index, i));
+            }
+        }
+    }
+    hits.sort_unstable();
+    hits.dedup_by_key(|h| h.0);
+    for (index, i) in hits {
+        let (ap, seg) = (&attachments[index], &w.points[i..i + 2]);
+        let (dx, dy) = (seg[1].x - seg[0].x, seg[1].y - seg[0].y);
+        let len2 = dx * dx + dy * dy;
+        let t = if len2 < 1e-12 {
+            0.0
+        } else {
+            (((ap.x - seg[0].x) * dx + (ap.y - seg[0].y) * dy) / len2).clamp(0.0, 1.0)
+        };
+        cuts.push((cum[i] + t * (cum[i + 1] - cum[i]), *ap));
+    }
+    cuts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    cuts.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-6);
+    Some((cuts, total))
+}
+
 /// オプション付きでSPICEデッキを組み立てる。
 pub fn build_deck_with(
     sheet: &Sheet,
@@ -622,7 +674,7 @@ pub fn build_deck_with(
     opts: &DeckOptions,
 ) -> Result<SpiceDeck, SpiceError> {
     use crate::model::Entity;
-    use crate::netlist::{pin_positions, segment_distance, CONNECT_EPS};
+    use crate::netlist::pin_positions;
     use crate::verify::{is_conductor, is_load};
 
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
@@ -802,47 +854,7 @@ pub fn build_deck_with(
         if w.points.len() < 2 || opened.contains(&w.id) {
             continue;
         }
-        // ポリラインの弧長パラメータ
-        let mut cum = vec![0.0f64];
-        for seg in w.points.windows(2) {
-            cum.push(cum.last().unwrap() + seg[0].distance_to(&seg[1]));
-        }
-        let total = *cum.last().unwrap();
-        if total < 1e-9 {
-            continue;
-        }
-        // 分割点: 端点 + ワイヤ上に乗る接続点(射影で弧長tを求める)
-        let mut cuts: Vec<(f64, crate::geometry::Point)> = vec![
-            (0.0, w.points[0]),
-            (total, *w.points.last().unwrap()),
-        ];
-        let mut hits: Vec<(usize, usize)> = Vec::new(); // (分割点, 線分)
-        for (i, seg) in w.points.windows(2).enumerate() {
-            let (min_x, max_x) = (seg[0].x.min(seg[1].x) - CONNECT_EPS, seg[0].x.max(seg[1].x) + CONNECT_EPS);
-            let (min_y, max_y) = (seg[0].y.min(seg[1].y) - CONNECT_EPS, seg[0].y.max(seg[1].y) + CONNECT_EPS);
-            let from = by_x.partition_point(|(x, _)| *x < min_x);
-            for &(_, index) in by_x[from..].iter().take_while(|(x, _)| *x <= max_x) {
-                let ap = &attachments[index];
-                if (min_y..=max_y).contains(&ap.y) && segment_distance(ap, &seg[0], &seg[1]) < CONNECT_EPS {
-                    hits.push((index, i));
-                }
-            }
-        }
-        hits.sort_unstable();
-        hits.dedup_by_key(|h| h.0);
-        for (index, i) in hits {
-            let (ap, seg) = (&attachments[index], &w.points[i..i + 2]);
-            let (dx, dy) = (seg[1].x - seg[0].x, seg[1].y - seg[0].y);
-            let len2 = dx * dx + dy * dy;
-            let t = if len2 < 1e-12 {
-                0.0
-            } else {
-                (((ap.x - seg[0].x) * dx + (ap.y - seg[0].y) * dy) / len2).clamp(0.0, 1.0)
-            };
-            cuts.push((cum[i] + t * (cum[i + 1] - cum[i]), *ap));
-        }
-        cuts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-        cuts.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-6);
+        let Some((cuts, total)) = wire_cuts(w, &attachments, &by_x) else { continue };
         let r_total = match (w.length_m, w.sq) {
             (Some(l), sq) if l > 0.0 && sq > 0.0 => COPPER_RESISTIVITY * l / sq,
             _ => BRIDGE_OHMS,

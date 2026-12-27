@@ -1615,7 +1615,7 @@ fn solved_voltage_drops(
 }
 
 /// 太さが未入力の電線の指摘。
-const NO_SIZE_MESSAGE: &str = "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません";
+pub(crate) const NO_SIZE_MESSAGE: &str = "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません";
 
 /// 電気検証。`nets` は `sheet` のネットリスト。
 fn electrical(

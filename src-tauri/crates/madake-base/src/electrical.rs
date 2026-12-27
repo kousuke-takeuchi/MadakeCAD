@@ -386,6 +386,22 @@ fn has_attr(s: &SymbolInstance, key: &str) -> bool {
     std::iter::once(&key).chain(attr_aliases(key)).any(|k| s.attrs.get(*k).is_some_and(|v| !v.trim().is_empty()))
 }
 
+/// 部品ごとの定格 (配置した部品DBの値に、機器の入力値を重ねたもの)。交流の計算が属性に写さない項目も読む。
+pub(crate) fn symbol_ratings(project: &Project) -> BTreeMap<EntityId, Ratings> {
+    let parts = device_part_values(project);
+    let mut out = BTreeMap::new();
+    for e in project.real_sheets().flat_map(|s| s.entities.values()) {
+        let Entity::Symbol(s) = e else { continue };
+        let mut values = part_values(s);
+        if let Some(id) = s.device {
+            values.extend(parts.get(&id).cloned().unwrap_or_default());
+        }
+        values.extend(s.device.and_then(|id| project.devices.get(&id)).map(|d| d.electrical.clone()).unwrap_or_default());
+        out.insert(s.id, values);
+    }
+    out
+}
+
 /// 回路計算と検証に渡すシート。機器の入力値と部品DBの値を、書かれていない属性に写し、
 /// プロジェクトの電気設定を添える。
 pub fn resolved_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {

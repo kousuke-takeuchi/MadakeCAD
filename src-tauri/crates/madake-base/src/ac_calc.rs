@@ -1,0 +1,1113 @@
+//! 交流の計算 (単相と平衡した三相)。回路計算プログラムは使わず、式で求める。
+//!
+//! - 負荷の電流: 定格電流。無ければ 単相 `P ÷ (V × 力率)`、三相 `P ÷ (√3 × V × 力率)`
+//! - 電圧降下: `e = K × 長さ(m) × 電流(A) ÷ (1000 × 太さ(mm2))`。K は1本あたり17.8 (2線式は往復で35.6)、
+//!   三相3線式は30.8
+//! - 変圧器の一次電流: 定格容量 ÷ 一次電圧 と、二次の負荷の換算の大きいほう
+//!
+//! 判断できないものは、理由と部品を付けて「判定していません」にする。そういう負荷のある電源の
+//! 電線と保護機器は、超過のときだけ指摘し、超過していないことは示さない。
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use crate::electrical_data::{Field, RatingValue, Ratings};
+use crate::model::{Entity, EntityId, Project, Sheet, SimFault, SymbolInstance};
+use crate::potential::Pole;
+use crate::rating::{normalize, parse_quantity, Unit, AMPACITY_NOTE};
+use crate::spice::{point_key, ContactMode, DeckOptions, Groups};
+use crate::symbol::{DefIndex, SimRole, SymbolDef};
+
+/// 電圧降下の係数 (導体1本あたり)。2線式は往復の2本で 35.6 になる。
+const K_PER_CONDUCTOR: f64 = 17.8;
+/// 電圧降下の係数 (三相3線式の線間)。
+const K_THREE_PHASE: f64 = 30.8;
+
+/// 指摘の種類。コードは検証が `elec.`、シミュレーションが `sim.` を付ける。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum AcCode {
+    WireAmpacity,
+    WireUnchecked,
+    FuseRating,
+    ContactRating,
+    TransformerRating,
+    VoltageDrop,
+    NotJudged,
+}
+
+#[derive(Debug, Clone)]
+pub struct AcFinding {
+    pub code: AcCode,
+    pub message: String,
+    pub reference: String,
+    pub entity_id: EntityId,
+    /// 測った値と限度 (A、%、VA)。判定していない指摘は 0。
+    pub value: f64,
+    pub limit: f64,
+}
+
+/// 電流を消費する部品1つ (負荷、変圧器の一次側、消費の分からない部品)。
+#[derive(Debug, Clone)]
+pub struct AcSink {
+    pub entity_id: EntityId,
+    pub reference: String,
+    pub symbol_id: String,
+    pub amps: Option<f64>,
+    /// 回路の電圧 (線間、または相と中性線の間)。
+    pub volts: Option<f64>,
+    pub drop_percent: Option<f64>,
+}
+
+/// 電線・区間ケーブル1本の電流。
+#[derive(Debug, Clone)]
+pub struct AcWire {
+    pub entity_id: EntityId,
+    pub amps: f64,
+    /// 低減係数を掛けた許容電流。表にない太さは None。
+    pub limit: Option<f64>,
+    /// 電流の分からない負荷がある電源の電線。`amps` は分かっている分だけ。
+    pub partial: bool,
+}
+
+/// 保護機器と接点1つの電流と定格。
+#[derive(Debug, Clone)]
+pub struct AcDevice {
+    pub entity_id: EntityId,
+    pub reference: String,
+    pub symbol_id: String,
+    pub amps: f64,
+    pub rating: Option<f64>,
+    pub partial: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct AcReport {
+    /// 交流の電源がある。無ければ、ほかの項目は空。
+    pub active: bool,
+    /// 最初の電源の電圧 (V)。
+    pub voltage: f64,
+    pub sinks: Vec<AcSink>,
+    pub wires: Vec<AcWire>,
+    pub devices: Vec<AcDevice>,
+    pub findings: Vec<AcFinding>,
+    /// 交流の計算が扱った電源と負荷。直流側の「判定していません」はこの部品には出さない。
+    pub handled: BTreeSet<EntityId>,
+    pub assumptions: Vec<String>,
+}
+
+struct Conductor {
+    entity: EntityId,
+    length_m: Option<f64>,
+    sq: f64,
+}
+
+struct Edge {
+    a: usize,
+    b: usize,
+    conductor: Option<Conductor>,
+    /// 通り抜ける保護機器か接点。
+    device: Option<EntityId>,
+    /// 今の接点の状態でつながっている。
+    closed: bool,
+}
+
+#[derive(Default)]
+struct Graph {
+    nodes: BTreeMap<String, usize>,
+    edges: Vec<Edge>,
+    adjacent: Vec<Vec<usize>>,
+}
+
+impl Graph {
+    fn node(&mut self, key: String) -> usize {
+        let next = self.nodes.len();
+        let at = *self.nodes.entry(key).or_insert(next);
+        if at == next {
+            self.adjacent.push(Vec::new());
+        }
+        at
+    }
+
+    fn edge(&mut self, a: usize, b: usize, conductor: Option<Conductor>, device: Option<EntityId>, closed: bool) {
+        if a == b {
+            return;
+        }
+        let index = self.edges.len();
+        self.edges.push(Edge { a, b, conductor, device, closed });
+        self.adjacent[a].push(index);
+        self.adjacent[b].push(index);
+    }
+
+    fn other(&self, edge: usize, node: usize) -> usize {
+        let e = &self.edges[edge];
+        if e.a == node {
+            e.b
+        } else {
+            e.a
+        }
+    }
+
+    /// `from` からたどった木。届いた節点の、来た辺。`all` は開いている接点も通る。
+    fn tree(&self, from: usize, all: bool) -> BTreeMap<usize, Option<usize>> {
+        let mut came = BTreeMap::from([(from, None)]);
+        let mut queue = VecDeque::from([from]);
+        while let Some(n) = queue.pop_front() {
+            for &e in &self.adjacent[n] {
+                if !(all || self.edges[e].closed) {
+                    continue;
+                }
+                let next = self.other(e, n);
+                came.entry(next).or_insert_with(|| {
+                    queue.push_back(next);
+                    Some(e)
+                });
+            }
+        }
+        came
+    }
+
+    /// 橋 (外すと行けなくなる辺)。橋でない辺を通る経路には、別の道がある。
+    fn bridges(&self) -> Vec<bool> {
+        let n = self.adjacent.len();
+        let (mut order, mut low) = (vec![0usize; n], vec![0usize; n]);
+        let mut bridge = vec![false; self.edges.len()];
+        let mut time = 0;
+        for root in 0..n {
+            if order[root] != 0 {
+                continue;
+            }
+            time += 1;
+            (order[root], low[root]) = (time, time);
+            // (節点, 来た辺, 次に見る隣の番号)
+            let mut stack: Vec<(usize, Option<usize>, usize)> = vec![(root, None, 0)];
+            while let Some(&mut (at, came, ref mut next)) = stack.last_mut() {
+                if let Some(&e) = self.adjacent[at].get(*next) {
+                    *next += 1;
+                    if !self.edges[e].closed || came == Some(e) {
+                        continue;
+                    }
+                    let to = self.other(e, at);
+                    if order[to] == 0 {
+                        time += 1;
+                        (order[to], low[to]) = (time, time);
+                        stack.push((to, Some(e), 0));
+                    } else {
+                        low[at] = low[at].min(order[to]);
+                    }
+                } else {
+                    stack.pop();
+                    if let (Some(e), Some(&(parent, ..))) = (came, stack.last()) {
+                        low[parent] = low[parent].min(low[at]);
+                        bridge[e] = low[at] > order[parent];
+                    }
+                }
+            }
+        }
+        bridge
+    }
+}
+
+/// 交流の電源 (電源の部品か、変圧器の二次側)。
+struct Supply {
+    entity_id: EntityId,
+    reference: String,
+    three_phase: bool,
+    /// 線間電圧 (単相は端子間)。読み取れなければ None。
+    volts: Option<f64>,
+    transformer: bool,
+    /// 使えない理由。
+    problem: Option<String>,
+}
+
+/// 電源の端子1つ。
+struct Feed {
+    supply: usize,
+    pole: Pole,
+    node: usize,
+    tree: BTreeMap<usize, Option<usize>>,
+}
+
+/// 経路が決まった負荷。
+struct Run {
+    sink: usize,
+    supply: usize,
+    volts: f64,
+    amps: f64,
+    three_phase: bool,
+    /// 端子ごとの (電源側の相, 電源の端子から負荷の端子までの辺)。
+    paths: Vec<(Pole, Vec<usize>)>,
+}
+
+struct Calc<'a> {
+    sheet: &'a Sheet,
+    defs: DefIndex<'a>,
+    raw: BTreeMap<EntityId, &'a SymbolInstance>,
+    ratings: BTreeMap<EntityId, Ratings>,
+    opts: &'a DeckOptions,
+    graph: Graph,
+    pins: BTreeMap<(EntityId, String), usize>,
+    supplies: Vec<Supply>,
+    feeds: Vec<Feed>,
+    bridge: Vec<bool>,
+    report: AcReport,
+    runs: Vec<Run>,
+    /// 電流の分からない負荷がある電源。
+    partial: BTreeSet<usize>,
+    /// 計算中の変圧器の一次電流 (A)。
+    primary: Option<f64>,
+}
+
+fn label_of(s: &SymbolInstance) -> &str {
+    if s.reference.is_empty() {
+        &s.symbol_id
+    } else {
+        &s.reference
+    }
+}
+
+fn ampere(a: f64) -> String {
+    format!("{a:.2}A")
+}
+
+impl<'a> Calc<'a> {
+    /// 部品の項目の値 (置き換え、属性、機器の入力と部品DBの順)。
+    fn text(&self, id: EntityId, keys: &[&str], field: Option<Field>) -> Option<String> {
+        let s = self.raw.get(&id)?;
+        if let Some(found) = self.opts.overrides.get(&s.reference).and_then(|m| keys.iter().find_map(|k| m.get(*k))) {
+            return Some(found.clone()).filter(|t| !t.trim().is_empty());
+        }
+        if let Some(found) = keys.iter().find_map(|k| s.attrs.get(*k)).filter(|t| !t.trim().is_empty()) {
+            return Some(found.clone());
+        }
+        match self.ratings.get(&id)?.get(&field?)? {
+            RatingValue::Number(n) => Some(n.to_string()),
+            RatingValue::Text(t) => Some(t.clone()),
+        }
+    }
+
+    /// 正の数の項目。書かれていなければ Ok(None)、読み取れなければ Err。
+    fn number(&self, id: EntityId, keys: &[&str], field: Option<Field>, unit: Unit) -> Result<Option<f64>, String> {
+        let Some(text) = self.text(id, keys, field) else { return Ok(None) };
+        let read = if unit == Unit::Ratio { crate::rating::parse_share(&text) } else { parse_quantity(&text, unit) };
+        match read {
+            Ok(n) if n.is_finite() && n > 0.0 => Ok(Some(n)),
+            _ => Err(format!("「{text}」を数値として読み取れません")),
+        }
+    }
+
+    fn not_judged(&mut self, id: EntityId, reason: &str) {
+        let label = self.raw.get(&id).map_or("", |s| label_of(s)).to_string();
+        self.report.findings.push(AcFinding {
+            code: AcCode::NotJudged,
+            message: format!("{label}: {reason}"),
+            reference: label,
+            entity_id: id,
+            value: 0.0,
+            limit: 0.0,
+        });
+    }
+
+    fn pin(&self, id: EntityId, no: &str) -> Option<usize> {
+        self.pins.get(&(id, no.to_string())).copied()
+    }
+}
+
+/// 端子ごとの、届く電源の端子の番号。
+fn reaching(feeds: &[Feed], node: usize) -> Vec<usize> {
+    feeds.iter().enumerate().filter(|(_, f)| f.tree.contains_key(&node)).map(|(i, _)| i).collect()
+}
+
+/// プロジェクト全体の交流の計算。`opts` は接点の扱い、操作と開路の指定、値の置き換え。
+pub fn calculate(project: &Project, opts: &DeckOptions) -> AcReport {
+    let project = &*crate::connection_data::with_connection_lengths(project);
+    let resolved: Vec<(std::borrow::Cow<Sheet>, Vec<SymbolDef>)> = project
+        .real_sheets()
+        .filter(|s| !s.is_panel())
+        .map(|s| (crate::electrical::resolved_sheet(project, s), crate::symbol::sheet_symbol_defs(s)))
+        .collect();
+    let (sheet, symbols, _) = crate::project_sim::merged_sheet(resolved.iter().map(|(s, d)| (&**s, d.as_slice())));
+    let mut sheet = sheet;
+    sheet.electrical = project.electrical.clone();
+    let defs = DefIndex::new(&symbols);
+    let raw: BTreeMap<EntityId, &SymbolInstance> = project
+        .real_sheets()
+        .flat_map(|s| s.entities.values())
+        .filter_map(|e| match e {
+            Entity::Symbol(s) => Some((s.id, s)),
+            _ => None,
+        })
+        .collect();
+    // 交流の電源がなければ、何もしない (直流だけの図面の結果を変えない)
+    let mut calc = Calc {
+        sheet: &sheet,
+        defs,
+        raw,
+        ratings: crate::electrical::symbol_ratings(project),
+        opts,
+        graph: Graph::default(),
+        pins: BTreeMap::new(),
+        supplies: Vec::new(),
+        feeds: Vec::new(),
+        bridge: Vec::new(),
+        report: AcReport::default(),
+        runs: Vec::new(),
+        partial: BTreeSet::new(),
+        primary: None,
+    };
+    if !calc.sheet.entities.values().any(|e| matches!(e, Entity::Symbol(s) if calc.is_source(s))) {
+        return AcReport::default();
+    }
+    calc.report.active = true;
+    calc.build(&symbols);
+    calc.supplies(project);
+    calc.bridge = calc.graph.bridges();
+    calc.sinks();
+    calc.transformers();
+    calc.conductors();
+    calc.assumptions();
+    calc.report
+}
+
+impl Calc<'_> {
+    /// 交流を出力する電源の部品。
+    fn is_source(&self, s: &SymbolInstance) -> bool {
+        if matches!(s.symbol_id.as_str(), "ac_source" | "ac3_source") {
+            return true;
+        }
+        let Some(def) = self.defs.get(s) else { return false };
+        let source = def.id == "battery" || def.sim.as_ref().is_some_and(|sim| sim.role == SimRole::Source);
+        source && self.opts.alternating_supply(s, "voltage")
+    }
+
+    /// 電線・区間ケーブル・部品の導通から、節点と辺を作る。
+    fn build(&mut self, symbols: &[SymbolDef]) {
+        let sheet = self.sheet;
+        let mut attachments = Vec::new();
+        let mut labels: BTreeMap<String, Vec<(i64, i64)>> = BTreeMap::new();
+        for e in sheet.entities.values() {
+            match e {
+                Entity::Symbol(s) => {
+                    let Some(def) = self.defs.get(s) else { continue };
+                    let pins = crate::netlist::pin_positions(s, &def);
+                    attachments.extend(pins.iter().map(|(_, p)| *p));
+                    let name = if def.net_from_value { Some(s.value.trim()).filter(|v| !v.is_empty()) } else { def.net_name() };
+                    if let Some(name) = name {
+                        labels.entry(name.to_string()).or_default().extend(pins.iter().map(|(_, p)| point_key(*p)));
+                    }
+                }
+                Entity::Junction(j) => attachments.push(j.at),
+                Entity::NetLabel(l) => {
+                    attachments.push(l.at);
+                    if !l.name.trim().is_empty() {
+                        labels.entry(l.name.trim().to_string()).or_default().push(point_key(l.at));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let cores = crate::spice::cable_cores(sheet, symbols, &mut attachments, &mut Vec::new());
+        let mut groups = Groups::new();
+        for points in labels.values() {
+            for p in points {
+                groups.union(&points[0], p);
+            }
+        }
+        let alias: BTreeMap<(i64, i64), (i64, i64)> =
+            labels.values().flatten().map(|p| (*p, groups.find(p))).collect();
+        let key = |p: crate::geometry::Point| {
+            let k = point_key(p);
+            format!("{:?}", alias.get(&k).copied().unwrap_or(k))
+        };
+        let opened: BTreeSet<EntityId> = self
+            .opts
+            .faults
+            .iter()
+            .filter_map(|f| match f {
+                SimFault::Open { wire_id } => Some(*wire_id),
+                _ => None,
+            })
+            .collect();
+        let mut by_x: Vec<(f64, usize)> = attachments.iter().enumerate().map(|(i, p)| (p.x, i)).collect();
+        by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for e in sheet.entities.values() {
+            let Entity::Wire(w) = e else { continue };
+            if w.points.len() < 2 || opened.contains(&w.id) {
+                continue;
+            }
+            let Some((cuts, total)) = crate::spice::wire_cuts(w, &attachments, &by_x) else { continue };
+            for pair in cuts.windows(2) {
+                let ((t0, p0), (t1, p1)) = (pair[0], pair[1]);
+                let (a, b) = (self.graph.node(key(p0)), self.graph.node(key(p1)));
+                let length_m = w.length_m.filter(|l| *l > 0.0).map(|l| l * (t1 - t0) / total);
+                self.graph.edge(a, b, Some(Conductor { entity: w.id, length_m, sq: w.sq }), None, true);
+            }
+        }
+        for core in cores {
+            let Some(Entity::Cable(c)) = sheet.entities.get(&core.cable) else { continue };
+            let (a, b) = (self.graph.node(key(core.a)), self.graph.node(key(core.b)));
+            let length_m = c.length_m.filter(|l| *l > 0.0);
+            self.graph.edge(a, b, Some(Conductor { entity: c.id, length_m, sq: c.sq }), None, true);
+        }
+        let operated_refs: BTreeSet<&str> = sheet
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) if self.opts.attr(s, "sim_state").is_some_and(|v| v.trim() == "operated") => Some(s.reference.as_str()),
+                _ => None,
+            })
+            .chain(self.opts.operated.iter().map(String::as_str))
+            .filter(|r| !r.is_empty())
+            .collect();
+        for e in sheet.entities.values() {
+            let Entity::Symbol(s) = e else { continue };
+            let Some(def) = self.defs.get(s) else { continue };
+            let mut by_no: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+            let positions = crate::netlist::pin_positions(s, &def);
+            for (no, p) in &positions {
+                by_no.entry(no.trim()).or_default().push(self.graph.node(key(*p)));
+            }
+            for (no, nodes) in &by_no {
+                self.pins.insert((s.id, no.to_string()), nodes[0]);
+                for pair in nodes.windows(2) {
+                    self.graph.edge(pair[0], pair[1], None, None, true);
+                }
+            }
+            let conductor = match &def.sim {
+                Some(sim) => matches!(sim.role, SimRole::Fuse | SimRole::Conductor),
+                None => crate::verify::is_conductor(&def),
+            };
+            if !conductor {
+                continue;
+            }
+            let is_open = self.opts.open_switches.contains(&s.reference);
+            let operated = operated_refs.contains(s.reference.as_str());
+            let explicit: &[String] = def.sim.as_ref().map_or(&[], |sim| &sim.pins);
+            let closed = if is_open {
+                Vec::new()
+            } else {
+                crate::spice::contact_groups(&def, explicit, self.opts.contacts, operated).unwrap_or_default()
+            };
+            for group in &closed {
+                for no in group.iter().skip(1) {
+                    if let (Some(a), Some(b)) = (self.pin(s.id, group[0].trim()), self.pin(s.id, no.trim())) {
+                        self.graph.edge(a, b, None, Some(s.id), true);
+                    }
+                }
+            }
+            for group in crate::spice::potential_groups(&def) {
+                for no in group.iter().skip(1) {
+                    if closed.iter().any(|g| g.contains(&group[0]) && g.contains(no)) {
+                        continue;
+                    }
+                    if let (Some(a), Some(b)) = (self.pin(s.id, group[0].trim()), self.pin(s.id, no.trim())) {
+                        self.graph.edge(a, b, None, Some(s.id), false);
+                    }
+                }
+            }
+        }
+        // 端子台の渡りと、ほかのシンボルへのジャンパ
+        for link in crate::netlist::terminal_jumper_links(sheet, symbols) {
+            if let (Some(a), Some(b)) = (self.pin(link.entity_id, link.pin_a.trim()), self.pin(link.entity_id, link.pin_b.trim())) {
+                self.graph.edge(a, b, None, None, true);
+            }
+        }
+        let mut tied: BTreeMap<String, usize> = BTreeMap::new();
+        for e in sheet.entities.values() {
+            let Entity::Symbol(s) = e else { continue };
+            for (no, tie) in crate::strip::ties_of(s) {
+                let Some(at) = self.pin(s.id, no.trim()) else { continue };
+                let first = *tied.entry(tie.to_string()).or_insert(at);
+                self.graph.edge(first, at, None, None, true);
+            }
+        }
+    }
+
+    /// 電源の端子を集める。相は、ネットに指定した電位を優先する。
+    fn supplies(&mut self, project: &Project) {
+        let netlist = crate::netlist::extract_netlist_project(project);
+        let potentials = crate::potential::project_potentials(project);
+        let mut net_of: BTreeMap<(EntityId, String), usize> = BTreeMap::new();
+        for (i, net) in netlist.nets.iter().enumerate() {
+            for member in &net.members {
+                for pin in &member.net.pins {
+                    net_of.insert((pin.entity_id, pin.pin.trim().to_string()), i);
+                }
+            }
+        }
+        let ids: Vec<EntityId> = self.sheet.entities.keys().copied().collect();
+        for id in ids {
+            let Some(Entity::Symbol(s)) = self.sheet.entities.get(&id) else { continue };
+            let Some(def) = self.defs.get(s).map(|d| d.into_owned()) else { continue };
+            let transformer = def.id == "transformer";
+            if !transformer && !self.is_source(s) {
+                continue;
+            }
+            let reference = label_of(s).to_string();
+            let written = self.text(id, &["voltage"], Some(Field::NominalV)).unwrap_or_else(|| s.value.clone());
+            let three_phase = def.id == "ac3_source" || self.text(id, &["system"], Some(Field::System)).is_some_and(|v| v.trim() == "ac3");
+            let pins: Vec<(String, Pole)> = match def.id.as_str() {
+                "ac3_source" => [("L1", Pole::L1), ("L2", Pole::L2), ("L3", Pole::L3), ("N", Pole::N)]
+                    .iter()
+                    .map(|(n, p)| (n.to_string(), *p))
+                    .collect(),
+                "transformer" => vec![("3".into(), Pole::L), ("4".into(), Pole::N)],
+                _ => {
+                    let numbers: Vec<String> = match &def.sim {
+                        Some(sim) => sim.pins.clone(),
+                        None => def.pins.iter().map(|p| p.number.clone()).collect(),
+                    };
+                    let entered = |no: &str| net_of.get(&(id, no.to_string())).and_then(|&i| potentials.nets.get(i)?.pole);
+                    numbers
+                        .iter()
+                        .take(2)
+                        .enumerate()
+                        .map(|(i, no)| {
+                            let pole = match entered(no) {
+                                Some(p @ (Pole::L | Pole::L1 | Pole::L2 | Pole::L3 | Pole::N)) => p,
+                                _ => [Pole::L, Pole::N][i],
+                            };
+                            (no.clone(), pole)
+                        })
+                        .collect()
+                }
+            };
+            let conflicted = pins
+                .iter()
+                .any(|(no, _)| net_of.get(&(id, no.clone())).is_some_and(|&i| potentials.nets.get(i).is_some_and(|n| n.conflicted)));
+            let volts = if transformer {
+                self.number(id, &["secondary_v"], Some(Field::SecondaryV), Unit::Volt).ok().flatten()
+            } else {
+                crate::rating::supply_voltage(&written, crate::rating::SupplyKind::Source).ok().filter(|v| *v > 0.0)
+            };
+            let problem = if conflicted {
+                Some("電源の端子の電位が一致していないため".to_string())
+            } else if three_phase && def.id != "ac3_source" {
+                Some(format!("電源 {reference} は端子が2つの三相の指定で、相が分からないため"))
+            } else if volts.is_none() {
+                Some(if transformer {
+                    format!("変圧器 {reference} の二次電圧が未入力のため")
+                } else {
+                    format!("電源 {reference} の電圧を読み取れないため")
+                })
+            } else {
+                None
+            };
+            let index = self.supplies.len();
+            if !transformer {
+                self.report.handled.insert(id);
+                if self.report.voltage == 0.0 {
+                    self.report.voltage = volts.unwrap_or(0.0);
+                }
+                if let Some(problem) = &problem {
+                    self.not_judged(id, &format!("{problem}、この電源の回路は判定していません"));
+                }
+            }
+            self.supplies.push(Supply { entity_id: id, reference, three_phase, volts, transformer, problem });
+            for (no, pole) in pins {
+                if let Some(node) = self.pin(id, &no) {
+                    let tree = self.graph.tree(node, false);
+                    self.feeds.push(Feed { supply: index, pole, node, tree });
+                }
+            }
+        }
+    }
+
+    /// 電流を消費する部品の端子。
+    fn sink_pins(def: &SymbolDef) -> Option<Vec<String>> {
+        let numbered = |n: usize| def.pins.iter().take(n).map(|p| p.number.clone()).collect::<Vec<_>>();
+        let role = def.sim.as_ref().map(|s| s.role);
+        match def.id.as_str() {
+            "transformer" => return Some(vec!["1".into(), "2".into()]),
+            "rectifier_bridge" => return Some(vec!["1".into(), "2".into()]),
+            "motor_3ph" => return Some(vec!["U".into(), "V".into(), "W".into()]),
+            "ac_source" | "ac3_source" | "battery" => return None,
+            _ => {}
+        }
+        let listed = def.sim.as_ref().map(|s| s.pins.iter().take(2).cloned().collect::<Vec<_>>());
+        match role {
+            Some(SimRole::Load | SimRole::Converter) => listed,
+            Some(SimRole::Source | SimRole::Fuse | SimRole::Conductor) => None,
+            _ if crate::verify::draws_current(def) => Some(numbered(2)),
+            _ if ["plc", "block", "user", "semiconductor", "instrument", "passive"].contains(&def.category.as_str()) => {
+                Some(def.pins.iter().filter(|p| p.number != "PE").map(|p| p.number.clone()).collect())
+            }
+            _ => None,
+        }
+    }
+
+    /// 消費する部品をすべて調べる。変圧器の一次側は、二次の電流が出てから [`Self::transformers`] で計算する。
+    fn sinks(&mut self) {
+        let ids: Vec<EntityId> = self.sheet.entities.keys().copied().collect();
+        for id in ids {
+            let Some(Entity::Symbol(s)) = self.sheet.entities.get(&id) else { continue };
+            let Some(def) = self.defs.get(s).map(|d| d.into_owned()) else { continue };
+            if def.id != "transformer" {
+                self.sink(id, &def);
+            }
+        }
+    }
+
+    /// 部品1つを調べて、計算できれば経路と電流を `runs` に足す。
+    fn sink(&mut self, id: EntityId, def: &SymbolDef) {
+        if self.report.handled.contains(&id) {
+            return;
+        }
+        let Some(numbers) = Self::sink_pins(def) else { return };
+        let nodes: Vec<usize> = numbers.iter().filter_map(|n| self.pin(id, n.trim())).collect();
+        if nodes.is_empty() {
+            return;
+        }
+        let found: Vec<Vec<usize>> = nodes.iter().map(|&n| reaching(&self.feeds, n)).collect();
+        // 開いた接点の先にある端子は、状態が分からないので判定しない
+        let behind: BTreeSet<usize> = nodes
+            .iter()
+            .zip(&found)
+            .filter(|(_, f)| f.is_empty())
+            .flat_map(|(&n, _)| {
+                let all = self.graph.tree(n, true);
+                self.feeds.iter().filter(move |f| all.contains_key(&f.node)).map(|f| f.supply)
+            })
+            .collect();
+        let touched: BTreeSet<usize> = found.iter().flatten().map(|&f| self.feeds[f].supply).chain(behind.iter().copied()).collect();
+        if touched.is_empty() {
+            return;
+        }
+        if !behind.is_empty() {
+            return self.fail(id, &touched, "開いている接点か開閉器の先にあるため、電流と電圧は判定していません");
+        }
+        if found.iter().any(Vec::is_empty) || numbers.len() != nodes.len() {
+            return self.fail(id, &touched, "電源につながらない端子があるため、電流と電圧は判定していません");
+        }
+        if found.iter().any(|f| f.len() > 1) {
+            return self.fail(id, &touched, "端子が2つ以上の電源の端子につながるため、判定していません");
+        }
+        let feeds: Vec<usize> = found.iter().map(|f| f[0]).collect();
+        if touched.len() != 1 {
+            return self.fail(id, &touched, "端子ごとに違う電源につながるため、判定していません");
+        }
+        let supply = self.feeds[feeds[0]].supply;
+        if let Some(problem) = self.supplies[supply].problem.clone() {
+            return self.fail(id, &touched, &format!("{problem}、電流と電圧は判定していません"));
+        }
+        let poles: Vec<Pole> = feeds.iter().map(|&f| self.feeds[f].pole).collect();
+        if poles.iter().enumerate().any(|(i, p)| poles[..i].contains(p)) {
+            return self.fail(id, &touched, "端子が同じ相につながるため、判定していません");
+        }
+        // 相と回路の電圧
+        let line = self.supplies[supply].volts.expect("電圧のない電源は problem がある");
+        let three_source = self.supplies[supply].three_phase;
+        let (three_phase, volts) = match poles.as_slice() {
+            [a, b] if *a != Pole::N && *b != Pole::N => (false, line),
+            [_, _] if three_source => (false, line / 3f64.sqrt()),
+            [_, _] => (false, line),
+            [_, _, _] if three_source && !poles.contains(&Pole::N) => (true, line),
+            _ => return self.fail(id, &touched, "端子のつながる相の組み合わせを判定できません"),
+        };
+        let system = self.text(id, &["system"], Some(Field::System)).map(|t| t.trim().to_string());
+        let mismatch = match system.as_deref() {
+            Some("dc") => true,
+            Some("ac1") => three_phase,
+            Some("ac3") => !three_phase,
+            _ => def.id == "motor_dc" || (def.id == "motor_1ph" && three_phase) || (def.id == "motor_3ph" && !three_phase),
+        };
+        if mismatch {
+            return self.fail(id, &touched, "部品の電源方式が、つながる回路の相と合わないため、判定していません");
+        }
+        // 経路
+        let mut paths = Vec::new();
+        for (&node, &f) in nodes.iter().zip(&feeds) {
+            let feed = &self.feeds[f];
+            let mut at = node;
+            let mut path = Vec::new();
+            while let Some(&Some(edge)) = feed.tree.get(&at) {
+                if !self.bridge[edge] {
+                    return self.fail(id, &touched, "電源からの経路が2つ以上あるため、電流と電圧は判定していません");
+                }
+                path.push(edge);
+                at = self.graph.other(edge, at);
+            }
+            paths.push((feed.pole, path));
+        }
+        match self.current(id, def, three_phase, volts) {
+            Ok(amps) => {
+                self.report.handled.insert(id);
+                let sink = self.report.sinks.len();
+                self.push_sink(id, Some(amps), Some(volts));
+                self.runs.push(Run { sink, supply, volts, amps, three_phase, paths });
+            }
+            Err(reason) => self.fail(id, &touched, &reason),
+        }
+    }
+
+    fn push_sink(&mut self, id: EntityId, amps: Option<f64>, volts: Option<f64>) {
+        let s = self.raw[&id];
+        self.report.sinks.push(AcSink {
+            entity_id: id,
+            reference: label_of(s).to_string(),
+            symbol_id: s.symbol_id.clone(),
+            amps,
+            volts,
+            drop_percent: None,
+        });
+    }
+
+    /// 判定できない部品。電流が合計に入らないので、つながる電源は部分的な計算になる。
+    fn fail(&mut self, id: EntityId, supplies: &BTreeSet<usize>, reason: &str) {
+        self.report.handled.insert(id);
+        self.partial.extend(supplies);
+        self.push_sink(id, None, None);
+        self.not_judged(id, reason);
+    }
+
+    /// 部品の定格の電流 (三相は線電流)。
+    fn current(&self, id: EntityId, def: &SymbolDef, three_phase: bool, volts: f64) -> Result<f64, String> {
+        if let Some(amps) = self.primary.filter(|_| def.id == "transformer") {
+            return Ok(amps);
+        }
+        let s = self.raw[&id];
+        let coil = crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil);
+        if def.id == "rectifier_bridge" || def.sim.as_ref().is_some_and(|sim| sim.role == SimRole::Converter) {
+            return Err("電源装置と整流器の入力電流は計算できないため、判定していません".into());
+        }
+        let written: &[&str] = if coil { &["current_a", "coil_a"] } else { &["current_a", "rated_a"] };
+        let field = if coil { Field::CoilA } else { Field::RatedA };
+        if let Some(amps) = self.number(id, written, Some(field), Unit::Ampere)? {
+            return Ok(amps);
+        }
+        if !coil {
+            if let Some(amps) = crate::rating::written_current(&s.value).map_err(|_| format!("値の欄「{}」の電流を1つに決められないため、判定していません", s.value))? {
+                return Ok(amps).and_then(|a| if a > 0.0 { Ok(a) } else { Err("電流が 0A のため、判定していません".into()) });
+            }
+        }
+        if !crate::verify::draws_current(def) {
+            return Err("消費する電流が分からない部品のため、判定していません".into());
+        }
+        let typed = self.number(id, &["rated_w"], Some(Field::RatedW), Unit::Watt)?;
+        // 値の欄の VA は皮相電力なので、電力としては読まない
+        let in_value = normalize(&s.value).contains(&'W').then(|| parse_quantity(&s.value, Unit::Watt).ok()).flatten();
+        let Some(watts) = typed.or(in_value).filter(|w| *w > 0.0) else {
+            return Err("電流も消費電力も未入力のため、判定していません".into());
+        };
+        if def.id.starts_with("motor") {
+            return Err("電動機の定格電力は出力で、効率が分からないため、電流を計算できません。定格電流を入力してください".into());
+        }
+        let Some(pf) = self.number(id, &["power_factor"], Some(Field::PowerFactor), Unit::Ratio)?.filter(|p| *p <= 1.0) else {
+            return Err("力率が未入力のため、消費電力から電流を計算できません".into());
+        };
+        // 定格電圧の指定が回路の電圧と違えば、定格の値は当てはまらない (1V未満の端数は同じとみなす)
+        let rated = self.number(id, &["rated_v"], Some(Field::RatedV), Unit::Volt)?.or_else(|| {
+            crate::rating::is_alternating(&s.value).then(|| parse_quantity(&s.value, Unit::Volt).ok()).flatten()
+        });
+        if rated.is_some_and(|r| r != volts && r != volts.floor() && r != volts.round()) {
+            return Err(format!("定格電圧が回路の電圧 {}V と違うため、判定していません", volts.round()));
+        }
+        let factor = if three_phase { 3f64.sqrt() } else { 1.0 };
+        Ok(watts / (factor * volts * pf))
+    }
+
+    /// 変圧器の一次側。二次につながる変圧器を先に計算する。
+    fn transformers(&mut self) {
+        let mut waiting: Vec<usize> = (0..self.supplies.len()).filter(|&i| self.supplies[i].transformer).collect();
+        while !waiting.is_empty() {
+            // 二次側の先に、まだ計算していない変圧器の一次側がないもの
+            let ready = waiting.iter().position(|&i| {
+                !waiting.iter().any(|&other| {
+                    other != i
+                        && ["1", "2"].iter().any(|no| {
+                            self.pin(self.supplies[other].entity_id, no)
+                                .is_some_and(|n| reaching(&self.feeds, n).iter().any(|&f| self.feeds[f].supply == i))
+                        })
+                })
+            });
+            let Some(at) = ready else {
+                for i in std::mem::take(&mut waiting) {
+                    let id = self.supplies[i].entity_id;
+                    self.fail(id, &BTreeSet::from([i]), "変圧器の接続が循環しているため、判定していません");
+                }
+                return;
+            };
+            let index = waiting.remove(at);
+            self.transformer(index);
+        }
+    }
+
+    fn transformer(&mut self, index: usize) {
+        let id = self.supplies[index].entity_id;
+        let reference = self.supplies[index].reference.clone();
+        let secondary: f64 = self.runs.iter().filter(|r| r.supply == index).map(|r| r.amps).sum();
+        let [Some(a), Some(b)] = ["1", "2"].map(|no| self.pin(id, no)) else { return };
+        let primary_feeds: Vec<usize> = [a, b].iter().flat_map(|&n| reaching(&self.feeds, n)).collect();
+        if primary_feeds.is_empty() {
+            // 一次側が交流の電源につながらなければ、二次側の回路は判定できない
+            if self.runs.iter().any(|r| r.supply == index) || self.partial.contains(&index) {
+                let sinks: Vec<usize> = self.runs.iter().filter(|r| r.supply == index).map(|r| r.sink).collect();
+                self.drop_runs(index);
+                for sink in sinks {
+                    let entity = self.report.sinks[sink].entity_id;
+                    self.not_judged(entity, &format!("変圧器 {reference} の一次側が電源につながらないため、判定していません"));
+                }
+                self.fail(id, &BTreeSet::from([index]), "一次側が電源につながらないため、判定していません");
+            }
+            return;
+        }
+        let upstream: BTreeSet<usize> = primary_feeds.iter().map(|&f| self.feeds[f].supply).collect();
+        let read = |calc: &Self, keys: &[&str], field, unit| calc.number(id, keys, Some(field), unit).ok().flatten();
+        let primary_v = read(self, &["primary_v"], Field::PrimaryV, Unit::Volt);
+        let rated_va = read(self, &["rated_va"], Field::RatedVa, Unit::Watt);
+        let secondary_v = self.supplies[index].volts;
+        let (Some(primary_v), Some(rated_va), Some(secondary_v)) = (primary_v, rated_va, secondary_v) else {
+            let missing: Vec<&str> = [("一次電圧", primary_v), ("二次電圧", secondary_v), ("定格容量", rated_va)]
+                .iter()
+                .filter(|(_, v)| v.is_none())
+                .map(|(n, _)| *n)
+                .collect();
+            let reason = format!("変圧器の{}が未入力のため、判定していません", missing.join("と"));
+            let sinks: Vec<usize> = self.runs.iter().filter(|r| r.supply == index).map(|r| r.sink).collect();
+            self.drop_runs(index);
+            for sink in sinks {
+                let entity = self.report.sinks[sink].entity_id;
+                self.not_judged(entity, &format!("変圧器 {reference} のデータが未入力のため、判定していません"));
+            }
+            return self.fail(id, &upstream, &reason);
+        };
+        let load_va = secondary * secondary_v;
+        if load_va > rated_va + 1e-9 {
+            self.report.findings.push(AcFinding {
+                code: AcCode::TransformerRating,
+                message: format!("{reference}: 二次側の負荷 {}VA が、定格容量 {rated_va}VA を超えています", load_va.round()),
+                reference: reference.clone(),
+                entity_id: id,
+                value: load_va,
+                limit: rated_va,
+            });
+        }
+        if self.partial.contains(&index) {
+            self.partial.extend(&upstream);
+        }
+        // 一次側は、定格容量の電流と、二次の負荷を換算した電流の大きいほう
+        let amps = (rated_va / primary_v).max(load_va / primary_v);
+        let Some(Entity::Symbol(s)) = self.sheet.entities.get(&id) else { return };
+        let Some(def) = self.defs.get(s).map(|d| d.into_owned()) else { return };
+        self.primary = Some(amps);
+        self.sink(id, &def);
+        self.primary = None;
+        if let Some(run) = self.runs.iter().find(|r| self.report.sinks[r.sink].entity_id == id) {
+            if run.volts != primary_v && run.volts.floor() != primary_v && run.volts.round() != primary_v {
+                let volts = run.volts.round();
+                let sinks: Vec<usize> = self.runs.iter().filter(|r| r.supply == index).map(|r| r.sink).collect();
+                self.drop_runs(index);
+                for sink in sinks {
+                    let entity = self.report.sinks[sink].entity_id;
+                    self.not_judged(entity, &format!("変圧器 {reference} の一次電圧が回路の電圧と違うため、判定していません"));
+                }
+                self.not_judged(id, &format!("一次電圧 {primary_v}V が回路の電圧 {volts}V と違うため、二次側は判定していません"));
+                self.partial.extend(&upstream);
+            }
+        }
+    }
+
+    /// 電源 `index` の負荷を、判定していないものにする。
+    fn drop_runs(&mut self, index: usize) {
+        for run in self.runs.iter().filter(|r| r.supply == index) {
+            let sink = &mut self.report.sinks[run.sink];
+            (sink.amps, sink.volts) = (None, None);
+        }
+        self.runs.retain(|r| r.supply != index);
+        self.partial.insert(index);
+    }
+
+    /// 電線と保護機器の電流を合計し、許容電流、定格、電圧降下を調べる。
+    fn conductors(&mut self) {
+        let mut amps = vec![0.0f64; self.graph.edges.len()];
+        let mut single = vec![false; self.graph.edges.len()];
+        let mut phases: Vec<BTreeSet<Pole>> = vec![BTreeSet::new(); self.graph.edges.len()];
+        let mut owner: Vec<Option<usize>> = vec![None; self.graph.edges.len()];
+        for run in &self.runs {
+            for (pole, path) in &run.paths {
+                for &e in path {
+                    amps[e] += run.amps;
+                    owner[e] = Some(run.supply);
+                    single[e] |= !run.three_phase;
+                    if *pole == Pole::N {
+                        // 中性線は、戻る電流がどの相のものかを数える
+                        phases[e].extend(run.paths.iter().map(|p| p.0).filter(|p| *p != Pole::N));
+                    }
+                }
+            }
+        }
+        let shared_neutral = |e: usize| phases[e].len() > 1;
+        // 電線・区間ケーブル
+        let reduction = self.sheet.electrical.reduction_factor;
+        let mut wires: BTreeMap<EntityId, AcWire> = BTreeMap::new();
+        let mut sizes: BTreeMap<EntityId, f64> = BTreeMap::new();
+        for (e, edge) in self.graph.edges.iter().enumerate() {
+            let Some(c) = &edge.conductor else { continue };
+            let Some(supply) = owner[e] else { continue };
+            let partial = self.partial.contains(&supply) || shared_neutral(e);
+            sizes.insert(c.entity, c.sq);
+            let wire = wires.entry(c.entity).or_insert(AcWire {
+                entity_id: c.entity,
+                amps: 0.0,
+                limit: crate::rating::ampacity(c.sq).map(|a| a * reduction),
+                partial: false,
+            });
+            if !shared_neutral(e) {
+                wire.amps = wire.amps.max(amps[e]);
+            }
+            wire.partial |= partial;
+        }
+        for (id, wire) in &wires {
+            let sq = sizes[id];
+            let mut add = |code, message: String, value: f64, limit: f64| {
+                self.report.findings.push(AcFinding { code, message, reference: String::new(), entity_id: *id, value, limit });
+            };
+            if wire.amps <= 0.0 {
+                continue;
+            }
+            match wire.limit {
+                _ if sq <= 0.0 => add(AcCode::WireUnchecked, crate::verify::NO_SIZE_MESSAGE.into(), wire.amps, 0.0),
+                Some(cap) if wire.amps > cap + 1e-9 => add(
+                    AcCode::WireAmpacity,
+                    format!("電線 {sq}sq の許容電流 {cap}A を、電流 {} が超えています ({})", ampere(wire.amps), crate::rating::AMPACITY_SHORT),
+                    wire.amps,
+                    cap,
+                ),
+                Some(_) => {}
+                None => add(AcCode::WireUnchecked, crate::rating::unchecked_message(sq, wire.amps), wire.amps, 0.0),
+            }
+        }
+        // 保護機器と接点
+        let mut devices: BTreeMap<EntityId, (f64, bool)> = BTreeMap::new();
+        for (e, edge) in self.graph.edges.iter().enumerate() {
+            let (Some(id), Some(supply)) = (edge.device, owner[e]) else { continue };
+            let found = devices.entry(id).or_insert((0.0, false));
+            found.0 = found.0.max(amps[e]);
+            found.1 |= self.partial.contains(&supply);
+        }
+        for (id, (amps, partial)) in devices {
+            let Some(Entity::Symbol(s)) = self.sheet.entities.get(&id) else { continue };
+            let Some(def) = self.defs.get(s).map(|d| d.into_owned()) else { continue };
+            let role = crate::electrical::role_of(&def);
+            let protective = role == Some(crate::electrical::Role::Protective);
+            if !protective && role != Some(crate::electrical::Role::Contact) {
+                continue;
+            }
+            let s = self.raw[&id];
+            let reference = label_of(s).to_string();
+            let rating = if protective {
+                self.number(id, &["rating_a", "rated_a"], Some(Field::RatedA), Unit::Ampere)
+                    .ok()
+                    .flatten()
+                    .or_else(|| crate::rating::rated_current(&s.value).ok().filter(|a| *a > 0.0))
+            } else {
+                self.number(id, &["contact_a"], Some(Field::ContactA), Unit::Ampere).ok().flatten()
+            };
+            let (code, what) = if protective { (AcCode::FuseRating, "保護機器") } else { (AcCode::ContactRating, "接点") };
+            match rating {
+                Some(limit) if amps > limit + 1e-9 => self.report.findings.push(AcFinding {
+                    code,
+                    message: format!("{reference}: {what}の定格 {limit}A を、電流 {} が超えています", ampere(amps)),
+                    reference: reference.clone(),
+                    entity_id: id,
+                    value: amps,
+                    limit,
+                }),
+                Some(_) => {}
+                None => self.not_judged(id, &format!("{what}の定格電流が未入力のため、電流 {} との比較は判定していません", ampere(amps))),
+            }
+            self.report.devices.push(AcDevice { entity_id: id, reference, symbol_id: s.symbol_id.clone(), amps, rating, partial });
+        }
+        self.drops(&amps, &single, &shared_neutral);
+        self.report.wires = wires.into_values().collect();
+        // 電流の分からない負荷がある電源は、合計が足りないことを電源にも示す
+        let partial: Vec<EntityId> = self.partial.iter().filter(|&&i| self.supplies[i].problem.is_none()).map(|&i| self.supplies[i].entity_id).collect();
+        for id in partial {
+            self.not_judged(id, "判定していない負荷があるため、電線と保護機器の電流は、分かっている負荷の合計です");
+        }
+    }
+
+    fn drops(&mut self, amps: &[f64], single: &[bool], shared_neutral: &dyn Fn(usize) -> bool) {
+        let limit = self.sheet.electrical.voltage_drop_percent;
+        let mut found = Vec::new();
+        for run in &self.runs {
+            let id = self.report.sinks[run.sink].entity_id;
+            // 端子ごとの Σ(長さ × 電流 ÷ 太さ)
+            let sums: Result<Vec<f64>, &str> = run
+                .paths
+                .iter()
+                .map(|(_, path)| {
+                    let mut sum = 0.0;
+                    let mut wired = false;
+                    for &e in path {
+                        let Some(c) = &self.graph.edges[e].conductor else { continue };
+                        let Some(length) = c.length_m else { return Err("長さが未入力の電線があるため") };
+                        if c.sq <= 0.0 {
+                            return Err("太さが未入力の電線があるため");
+                        }
+                        if shared_neutral(e) {
+                            return Err("中性線を複数の相の負荷で使い、中性線の電流を計算しないため");
+                        }
+                        if run.three_phase && single[e] {
+                            return Err("三相の電線に単相の負荷があり、平衡していないため");
+                        }
+                        wired = true;
+                        sum += length * amps[e] / c.sq;
+                    }
+                    if wired {
+                        Ok(sum)
+                    } else {
+                        Err("電源との間に長さを持つ電線がないため")
+                    }
+                })
+                .collect();
+            match sums {
+                Ok(sums) => {
+                    let volts = if run.three_phase {
+                        K_THREE_PHASE * sums.iter().fold(0.0f64, |a, b| a.max(*b)) / 1000.0
+                    } else {
+                        K_PER_CONDUCTOR * sums.iter().sum::<f64>() / 1000.0
+                    };
+                    found.push((run.sink, id, Ok((volts, volts / run.volts * 100.0))));
+                }
+                Err(reason) => found.push((run.sink, id, Err(reason))),
+            }
+        }
+        for (sink, id, result) in found {
+            match result {
+                Ok((volts, percent)) => {
+                    self.report.sinks[sink].drop_percent = Some(percent);
+                    if percent > limit + 1e-9 {
+                        let reference = self.report.sinks[sink].reference.clone();
+                        self.report.findings.push(AcFinding {
+                            code: AcCode::VoltageDrop,
+                            message: format!("{reference}: 電圧降下 {percent:.2}% ({volts:.2}V) が、上限 {limit}% を超えています"),
+                            reference,
+                            entity_id: id,
+                            value: percent,
+                            limit,
+                        });
+                    }
+                }
+                Err(reason) => self.not_judged(id, &format!("{reason}、電圧降下は判定していません")),
+            }
+        }
+    }
+
+    fn assumptions(&mut self) {
+        let contacts = if self.opts.contacts == ContactMode::AsDrawn {
+            "交流の接点と開閉器は、図面の状態と操作の指定で計算しています。コイルによる接点の動作は計算していません。"
+        } else {
+            "交流の接点と開閉器は、すべて閉じているとして計算しています (切り替え接点は操作した側)。"
+        };
+        self.report.assumptions = [
+            "交流は、定常状態の単相と平衡した三相を式で計算しています。負荷はすべて同時に定格の電流が流れるとし、力率の違いは見込まず電流の大きさを足し合わせます。",
+            contacts,
+            "交流の電圧降下は e = K × 長さ(m) × 電流(A) ÷ (1000 × 太さ(mm2)) で求めます。Kは三相3線式が30.8、単相2線式が35.6 (電線1本あたり17.8) です。電源と変圧器の内部、変圧器より電源側の降下は含みません。",
+            "中性線を複数の相で使う場合の電流、突入電流、短絡電流、高調波は計算していません。",
+            AMPACITY_NOTE,
+        ]
+        .map(str::to_string)
+        .to_vec();
+        self.report.findings.sort_by(|a, b| (a.code, a.entity_id, &a.message).cmp(&(b.code, b.entity_id, &b.message)));
+        self.report.findings.dedup_by(|a, b| a.code == b.code && a.entity_id == b.entity_id && a.message == b.message);
+    }
+}
