@@ -54,25 +54,26 @@ pub(crate) fn settle(
     let mut index = 0;
     while index < project.mech_links.len() {
         let key = project.mech_links[index].entity_id;
+        // デバイスが残っていれば (部品だけのデバイスも) そのまま。`None`は移る先が無い
         let target = if project.devices.contains_key(&key) {
-            // デバイスが残っていれば (部品だけのデバイスも) そのまま
-            key
+            Some(key)
         } else {
-            let placed = before.iter().find(|(k, _)| *k == key).map_or(&[][..], |(_, p)| p);
-            let heir = placed.iter().find(|id| project.sheets.iter().any(|s| s.entities.contains_key(*id)));
-            match heir {
-                Some(id) => mech_key(project, *id),
-                None => mech_key(project, key),
+            match before.iter().find(|(k, _)| *k == key) {
+                Some((_, placed)) => placed
+                    .iter()
+                    .find(|id| project.sheets.iter().any(|s| s.entities.contains_key(*id)))
+                    .map(|id| mech_key(project, *id)),
+                None => Some(mech_key(project, key)),
             }
         };
-        if target == key {
+        if target == Some(key) {
             index += 1;
             continue;
         }
         let at = index;
         let old = project.mech_links.remove(index);
         let mut taken = None;
-        if !project.mech_links.iter().any(|l| l.entity_id == target) {
+        if let Some(target) = target.filter(|t| !project.mech_links.iter().any(|l| l.entity_id == *t)) {
             project.mech_links.insert(index, crate::model::MechLink { entity_id: target, ..old.clone() });
             taken = Some(Command::RemoveMechLink { entity_id: target });
             index += 1;
