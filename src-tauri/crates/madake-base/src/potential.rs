@@ -354,12 +354,15 @@ pub(crate) fn with_potential(
 
 /// プロジェクト全体の電位。整えバリアントのシートは含めない。
 pub fn project_potentials(project: &Project) -> Potentials {
-    potentials_with(project, &sheet_symbol_defs)
+    potentials_of(project, &sheet_symbol_defs, &crate::netlist::extract_netlist_project(project))
 }
 
 /// [`project_potentials`] の本体。シートごとのシンボル定義を `defs_for` で引く。
 pub(crate) fn potentials_with(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>) -> Potentials {
-    let netlist = crate::netlist::extract_netlist_project_with(project, defs_for);
+    potentials_of(project, defs_for, &crate::netlist::extract_netlist_project_with(project, defs_for))
+}
+
+fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>, netlist: &crate::xref::ProjectNetlist) -> Potentials {
     let sheets: Vec<Sheet> = project.real_sheets().map(|s| crate::electrical::resolved_sheet(project, s).into_owned()).collect();
     let defs: Vec<Vec<SymbolDef>> = sheets.iter().map(defs_for).collect();
     let opts = DeckOptions::default();
@@ -481,7 +484,7 @@ pub(crate) fn potentials_with(project: &Project, defs_for: &dyn Fn(&Sheet) -> Ve
         fill(net, own);
     }
 
-    let mut conflicts = conflicts(&netlist, &facts, &supplied, &pin_net);
+    let mut conflicts = conflicts(netlist, &facts, &supplied, &pin_net);
     conflicts.extend(unreadable);
     follow(&mut nets, &poles, &pin_net);
     Potentials { nets, conflicts }

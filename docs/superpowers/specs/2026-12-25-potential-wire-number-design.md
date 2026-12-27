@@ -258,7 +258,9 @@ Patches: `WireNumberUpserted`, `WireNumberRemoved`, `WireNumberingChanged`; wire
 5. **Potentials.** `PotentialDef` on labels, `potential.conflict`, `PotentialName` token.
    - *As built (2026-12-27, electrical stage 4):* `PotentialDef` (kind, nominal voltage, pole or phase) and
      `potential.conflict` exist. It is stored as the label attribute `potential`, not as a typed `NetLabel.potential`
-     field. Left for the numbering stages: a potential name, the `PotentialName` token, `Net.potential` in the
+     field. This does not block the later stages: the JSON has the fields of `PotentialDef`, and readers use
+     `potential::project_potentials`. To change it, add the typed field on `NetLabel` and on net mark symbols with
+     one format step that parses the attribute, keeps an unreadable text with a note, and removes the attribute. Left for the numbering stages: a potential name, the `PotentialName` token, `Net.potential` in the
      netlist, the entry screen and the reset per potential. Numbering still takes supply nets from `supply_net.rs`
      names, so `L1`, `N`, `E` and `P10` still count as supplies there; potentials ignore names.
 6. **Per connection and terminal behaviour.** Scope `Connection` and `through_terminal: Change`. Needs stage 2
