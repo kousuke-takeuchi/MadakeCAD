@@ -554,3 +554,138 @@ fn an_older_parts_database_gains_the_core_table() {
     drop(db);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A pasted copy of a drawing with the same reference stays a separate cable, and keeps the core table.
+/// 同じ参照記号で貼り付けた図の写しは別のケーブルになり、芯の表を引き継ぐ。
+#[test]
+fn a_pasted_copy_is_another_cable() {
+    let (mut engine, sheet) = engine();
+    add(&mut engine, sheet, drawing(1, "W1", &["1"]));
+    let device = get(&engine, 1).device.unwrap();
+    run(&mut engine, Command::SetCableCores { cable: device, cores: table(&[("1", "brown"), ("2", "blue")]) });
+    let mut copy = get(&engine, 1);
+    copy.id = id(2);
+    add(&mut engine, sheet, copy.clone());
+    copy.id = id(3);
+    copy.reference = "W9".into();
+    add(&mut engine, sheet, copy);
+    assert_ne!(get(&engine, 2).device, Some(device));
+    assert_ne!(get(&engine, 3).device, Some(device));
+    for n in [2, 3] {
+        assert_eq!(device_of(&engine, n).content.cable().unwrap().cores.len(), 2);
+    }
+}
+
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+}
+
+/// 図とデバイスの約束: 参照記号のある図は同じ参照記号のデバイスを指して内容が同じで、どの図も指さない
+/// デバイスは無く、読み込み直しても何も変わらない。
+fn assert_cables_consistent(engine: &Engine, context: &str) {
+    let project = engine.project();
+    let mut used = std::collections::BTreeSet::new();
+    for sheet in &project.sheets {
+        for e in sheet.entities.values() {
+            let Entity::Cable(c) = e else { continue };
+            if c.reference.is_empty() {
+                assert_eq!(c.device, None, "{context}");
+                continue;
+            }
+            let device = &project.devices[&c.device.expect(context)];
+            assert_eq!(device.tag.product, c.reference, "{context}");
+            let content = device.content.cable().expect(context);
+            assert_eq!(
+                (content.core_count, content.sq, content.length_m, &content.shield),
+                (c.core_count, c.sq, c.length_m, &c.shield),
+                "{context}"
+            );
+            used.insert(device.id);
+        }
+    }
+    assert!(cable_devices(project).iter().all(|d| used.contains(&d.id)), "{context}");
+    let text = project_text(project).unwrap();
+    let dir = temp_dir();
+    let path = dir.join("a.mdkproj");
+    std::fs::write(&path, &text).unwrap();
+    let loaded = load_project(&path);
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(project_text(&loaded.unwrap()).unwrap(), text, "{context}");
+}
+
+/// After any series of cable edits every drawing agrees with its device, and undoing everything restores the start exactly.
+/// ケーブルをどう編集しても図とデバイスは一致し、すべて元に戻すと最初の状態に戻る。
+#[test]
+fn random_cable_edits_stay_consistent_and_undo_exactly() {
+    for seed in 1..=40u64 {
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let (mut engine, sheet) = engine();
+        let start = state(&engine);
+        let mut states = Vec::new();
+        for step in 0..25u32 {
+            let context = format!("seed {seed} step {step}");
+            let cables: Vec<(SheetId, Cable)> = engine
+                .project()
+                .sheets
+                .iter()
+                .flat_map(|s| s.entities.values().map(move |e| (s.id, e.clone())))
+                .filter_map(|(s, e)| match e {
+                    Entity::Cable(c) => Some((s, c)),
+                    _ => None,
+                })
+                .collect();
+            let reference = ["W1", "W2", ""][rng.below(3) as usize];
+            let cores = ["1", "2", "3"][rng.below(3) as usize];
+            let action = if cables.is_empty() { 0 } else { rng.below(9) };
+            let pick = cables.get(rng.below(cables.len().max(1) as u64) as usize).cloned();
+            let command = match (action, pick) {
+                (0, _) => {
+                    let c = drawing(1000 + step, reference, &[cores]);
+                    Command::AddEntity { sheet_id: sheet, entity: Entity::Cable(c) }
+                }
+                (kind @ 1..=5, Some((sheet_id, mut c))) => {
+                    match kind {
+                        1 => c.reference = reference.into(),
+                        2 => c.length_m = Some(f64::from(step)),
+                        3 => c.part_no = format!("SAMPLE-{}", rng.below(2)),
+                        4 => c.cores = vec![core(cores, "red")],
+                        _ => c.shield = Some(CableShield { grounded: rng.below(2) == 0, drain_core: None }),
+                    }
+                    Command::UpdateEntity { sheet_id, entity: Entity::Cable(c) }
+                }
+                (6, Some((sheet_id, c))) => Command::DeleteEntities { sheet_id, ids: vec![c.id] },
+                (7, Some((_, Cable { device: Some(device), .. }))) => {
+                    let cores = if rng.below(3) == 0 { Vec::new() } else { table(&[("1", "brown"), ("2", "")]) };
+                    Command::SetCableCores { cable: device, cores }
+                }
+                (8, Some((sheet_id, _))) if engine.project().sheets.len() < 3 => {
+                    Command::DuplicateSheet { sheet_id, name: None }
+                }
+                _ => continue,
+            };
+            let depth = engine.undo_depth();
+            if engine.execute(command).is_err() || engine.undo_depth() == depth {
+                continue;
+            }
+            assert_cables_consistent(&engine, &context);
+            states.push(state(&engine));
+        }
+        let mut back = states.len();
+        while back > 0 {
+            back -= 1;
+            engine.undo().unwrap();
+            assert_eq!(state(&engine), if back == 0 { start.clone() } else { states[back - 1].clone() }, "seed {seed}");
+        }
+        for (i, expected) in states.iter().enumerate() {
+            engine.redo().unwrap();
+            assert_eq!(&state(&engine), expected, "seed {seed} redo {i}");
+        }
+    }
+}
