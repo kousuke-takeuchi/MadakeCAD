@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6359仕様項目**。
+全6領域・**6361仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5254,6 +5254,7 @@
 ### connectionDialog
 
 - 接続の編集は、ネット名と線番、接続ごとの両端・電線・端末処理・長さと、選択した接続の入力欄を表示する <sub>`connection dialog`</sub>
+- 名前も線番もないネットでは、ネットの欄に［なし］と表示する <sub>`connection dialog`</sub>
 - どの入力欄にも、項目名を結び付ける <sub>`connection dialog`</sub>
 - 0以下や数値でない長さを入力すると、理由を表示し、［適用］を押せない <sub>`connection dialog`</sub>
 - 接続がない配線では、配線の線番と、配線の端を端子に接続する案内を表示し、［適用］を押せない <sub>`connection dialog`</sub>
@@ -5550,6 +5551,7 @@
 - 行はエラー、警告、未評価、情報の順に並べ、同じ区分の中の順は変えない。 <sub>`sheet and zone of a finding`</sub>
 - 行を押すと指摘のシートを開く。絞り込んだシートにも対象があれば、そのシートを開く。 <sub>`sheet and zone of a finding`</sub>
 - 図面全体の指摘と、削除したシートの指摘では、シートを切り替えない。 <sub>`sheet and zone of a finding`</sub>
+- 接続がないデータの指摘を押すと、図面上に対象がなくても、削除の確認を開く。ほかの指摘では開かない。 <sub>`sheet and zone of a finding`</sub>
 - 定格と比べて超えていない部品は「定格内」にする。 <sub>`simulation result of each part`</sub>
 - 定格を超えた指摘がある部品は、超過にして指摘を添える。 <sub>`simulation result of each part`</sub>
 - 判定していない理由がある部品、または定格が無い部品は、合格にせず「未評価」にする。 <sub>`simulation result of each part`</sub>

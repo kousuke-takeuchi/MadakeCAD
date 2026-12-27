@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6359 specification clauses** across 6 areas.
+**6361 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5254,6 +5254,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### connectionDialog
 
 - shows the net, one row per connection and the fields of the selected connection <sub>`connection dialog`</sub>
+- says none for a net without a name and a wire number <sub>`connection dialog`</sub>
 - ties a label to every field <sub>`connection dialog`</sub>
 - explains a wrong number and does not let it be applied <sub>`connection dialog`</sub>
 - names the wire number and tells what to do when the wire has no connection <sub>`connection dialog`</sub>
@@ -5550,6 +5551,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lists errors first, then warnings, not evaluated and info <sub>`sheet and zone of a finding`</sub>
 - opens the sheet of the finding, or the filtered sheet when it holds a target <sub>`sheet and zone of a finding`</sub>
 - does not switch the sheet for the whole drawing or a deleted sheet <sub>`sheet and zone of a finding`</sub>
+- opens the confirmation for data without a connection although nothing is on the sheet <sub>`sheet and zone of a finding`</sub>
 - marks a part within the rating it was compared with <sub>`simulation result of each part`</sub>
 - marks a part over its rating and keeps the finding <sub>`simulation result of each part`</sub>
 - never shows a part that was not judged as within its rating <sub>`simulation result of each part`</sub>

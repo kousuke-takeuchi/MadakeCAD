@@ -1,7 +1,7 @@
 // 下部パネルの表 (検証結果の位置の欄と、シミュレーションの部品ごとの結果) の仕様。
 import { describe, expect, it } from "vitest";
 import type { Diagnostic, Project, SimDevice, SimFinding, SimOpResult } from "../ipc";
-import { diagnosticPlace, findingRows, onSheet, sheetToOpen, shownReason, simRows, tableItems, unknownLoadCount } from "./resultTables";
+import { diagnosticPlace, findingAction, findingRows, onSheet, sheetToOpen, shownReason, simRows, tableItems, unknownLoadCount } from "./resultTables";
 
 const symbol = (id: string, x: number, y: number) => ({ kind: "symbol", id, symbol_id: "lamp", at: { x, y }, rotation: 0, reference: "L1", value: "" });
 const sheet = (id: string, entities: unknown[]) => ({
@@ -100,6 +100,14 @@ describe("sheet and zone of a finding", () => {
   it("does not switch the sheet for the whole drawing or a deleted sheet", () => {
     const rows = findingRows([diag({ entity_ids: [] }), diag({ sheet_id: "gone", entity_ids: ["x"] })], project);
     expect(rows.map((r) => sheetToOpen(r, null, project))).toEqual([null, null]);
+  });
+
+  // ja: 接続がないデータの指摘を押すと、図面上に対象がなくても、削除の確認を開く。ほかの指摘では開かない。
+  it("opens the confirmation for data without a connection although nothing is on the sheet", () => {
+    const rows = findingRows([diag({ code: "conn.data_orphaned", severity: "warning", entity_ids: [] }), diag({ code: "e1", entity_ids: ["a"] })], project);
+    const action = (code: string) => findingAction(rows.find((r) => r.code === code)!, null, project);
+    expect(action("conn.data_orphaned")).toEqual({ orphans: true, sheetId: null });
+    expect(action("e1")).toEqual({ orphans: false, sheetId: "s1" });
   });
 });
 

@@ -14,7 +14,7 @@ import { useAtRun } from "../composables/atRun";
 import { useSeverityFilter } from "../composables/severityFilter";
 import { classOf, countClasses, FINDING_CLASSES, type FindingClass } from "../stores/severity";
 import { diagnosticTitle } from "./diagnosticText";
-import { findingRows, onSheet, sheetToOpen, type FindingRow } from "./resultTables";
+import { findingRows, onSheet, findingAction, type FindingRow } from "./resultTables";
 import SolveBand from "./SolveBand.vue";
 import { verificationBand } from "./solveBand";
 
@@ -72,7 +72,8 @@ watch(
 
 function pick(r: FindingRow) {
   picked.value = r;
-  const sheetId = sheetToOpen(r, verification.shownSheet, store.project);
+  const { orphans, sheetId } = findingAction(r, verification.shownSheet, store.project);
+  if (orphans) void useConnectionsStore().openOrphans();
   if (!sheetId) return;
   if (sheetId !== store.activeSheetId) store.activeSheetId = sheetId;
   // 参照記号の重複は1つのシンボルを選び、プロパティの参照記号の欄へ移る (画面32)
@@ -83,8 +84,6 @@ function pick(r: FindingRow) {
     return;
   }
   controller.reveal(r.diagnostic.entity_ids);
-  // 接続がなくなったデータは、行から削除の確認を開く (画面35)
-  if (r.diagnostic.code === "conn.data_orphaned") void useConnectionsStore().openOrphans();
 }
 </script>
 

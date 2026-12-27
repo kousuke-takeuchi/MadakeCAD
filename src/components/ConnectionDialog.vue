@@ -26,7 +26,7 @@ const netText = computed(() => {
   const first = connections.rows[0];
   if (!first) return ownNumber.value;
   const numbers = first.numbers.length ? t("connections.wireNumber", { numbers: first.numbers.join(", ") }) : "";
-  return first.net_name && numbers ? `${first.net_name} (${numbers})` : first.net_name || numbers;
+  return first.net_name && numbers ? `${first.net_name} (${numbers})` : first.net_name || numbers || t("connections.noLength");
 });
 const conductor = (row: ConnectionInfo) => conductorText(row, t);
 const bad = (text: string) => positive(text) === undefined;

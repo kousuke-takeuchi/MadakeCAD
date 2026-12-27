@@ -939,7 +939,7 @@ pub(crate) fn diagnostics(project: &Project, table: &ConnectionTable) -> Vec<Dia
         out.push(Diagnostic {
             severity: Severity::Warning,
             code: CONN_DATA_ORPHANED.into(),
-            message: format!("接続がないデータがあります。({orphans}件)"),
+            message: format!("長さか端末処理のデータが{orphans}件残っています"),
             sheet_id: *sheet_id,
             entity_ids: Vec::new(),
         });

@@ -83,6 +83,12 @@ describe("connection dialog", () => {
     expect(applyButton(html)).not.toContain("disabled");
   });
 
+  // ja: 名前も線番もないネットでは、ネットの欄に［なし］と表示する
+  it("says none for a net without a name and a wire number", async () => {
+    await open([connection(1, { net_name: "", numbers: [] })]);
+    expect(await render(ConnectionDialog)).toContain("ネット: <b>なし</b>");
+  });
+
   // ja: どの入力欄にも、項目名を結び付ける
   it("ties a label to every field", async () => {
     await open([connection(1)]);
