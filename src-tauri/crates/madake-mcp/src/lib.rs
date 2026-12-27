@@ -981,7 +981,7 @@ pub struct MateSpec {
 pub struct ConnectCableParams {
     /// 配線先シートID。省略時は先頭シート。
     pub sheet_id: Option<Uuid>,
-    /// 参照記号 (省略時はシートの次のW番号)。1本だけ引くときに使う (複数はcables)。
+    /// 参照記号 (省略時は次のW番号。既にあるケーブルの参照記号なら、そのケーブルの続きの図)。1本だけ引くときに使う (複数はcables)。
     pub reference: Option<String>,
     /// 型番 (部品表に載る)。
     pub part_no: Option<String>,
@@ -2086,6 +2086,14 @@ impl MadakeMcp {
                 ))
             }
         };
+        // 型番に芯の表が登録されていれば、その表をケーブルの芯の表にする
+        let tables: Vec<_> = {
+            let db = self.parts.lock().unwrap();
+            specs
+                .iter()
+                .map(|s| s.part_no.as_deref().and_then(|p| db.get_part(p.trim()).ok().flatten()).and_then(|p| p.cable_cores))
+                .collect()
+        };
         // 計画から追加までを同じロックの中で行う (間で部品が動くと端がピンから外れる)
         let origin = self.doc.mcp_origin();
         let (patch, planned) = self.doc.edit_with(|engine| {
@@ -2107,11 +2115,16 @@ impl MadakeMcp {
                 }
                 planned.push(plan);
             }
-            let commands = planned
+            let mut commands: Vec<Command> = planned
                 .iter()
                 .flat_map(|plan| plan.entities())
                 .map(|entity| Command::AddEntity { sheet_id, entity })
                 .collect();
+            for (plan, table) in planned.iter().zip(&tables) {
+                if let Some(cores) = table {
+                    commands.push(Command::SetCableCores { cable: plan.cable.id, cores: cores.clone() });
+                }
+            }
             let patch = engine
                 .execute_batch(commands, origin)
                 .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;

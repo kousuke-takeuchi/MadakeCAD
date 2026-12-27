@@ -633,16 +633,21 @@ pub(crate) fn set_cores(
                     return Err(invalid("参照記号の無いケーブルには芯の表を持てません".into()));
                 }
                 let before = Entity::Cable(cable(project, loc).clone());
-                let id = create(project, loc, None);
+                // 同じ参照記号のケーブルの続きなら、そのデバイスに入る
+                let joined = find(project, loc, true, None);
+                let id = joined.unwrap_or_else(|| create(project, loc, None));
+                cable_mut(project, loc).device = Some(id);
                 let sheet_id = project.sheets[loc.sheet].id;
                 ops.push(PatchOp::EntityUpserted { sheet_id, entity: Entity::Cable(cable(project, loc).clone()) });
                 inverse.push(Command::UpdateEntity { sheet_id, entity: before });
-                inverse.push(Command::RestoreDevices { devices: Vec::new(), remove: vec![id], links: Vec::new() });
+                if joined.is_none() {
+                    inverse.push(Command::RestoreDevices { devices: Vec::new(), remove: vec![id], links: Vec::new() });
+                }
                 id
             }
         }
     };
-    let made = !inverse.is_empty();
+    let made = inverse.iter().any(|c| matches!(c, Command::RestoreDevices { .. }));
     let device = project.devices.get_mut(&id).ok_or_else(|| invalid(format!("デバイスがありません: {id}")))?;
     if device.kind != DeviceKind::Cable {
         return Err(invalid(format!("ケーブルではありません: {}", device.tag.product)));

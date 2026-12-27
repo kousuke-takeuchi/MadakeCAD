@@ -807,3 +807,42 @@ async fn place_symbol_returns_the_given_reference() {
         assert_eq!(placed["reference"], reference, "{placed}");
     }
 }
+
+/// connect_cable with a part number that has a core table in the parts database gives the cable that table's colours in the same edit.
+/// 部品DBに芯の表がある型番で connect_cable を呼ぶと、同じ1回の編集で、ケーブルの芯が表の線色になる。
+#[tokio::test]
+async fn connect_cable_takes_the_core_table_of_the_part() {
+    let doc = SharedDoc::new(Engine::new(Project::new("芯の表")));
+    let path = std::env::temp_dir().join(format!("madake-cores-{}.sqlite", Uuid::new_v4()));
+    let parts = madake_mcp::open_parts(&path).expect("部品DB");
+    let core = |key: &str, color: &str| madake_core::cable_content::CoreDef { key: key.into(), color: color.into(), sq: None };
+    parts
+        .lock()
+        .unwrap()
+        .upsert_part(&madake_core::parts::Part {
+            part_no: "SAMPLE-CBL".into(),
+            cable_cores: Some(vec![core("1", "brown"), core("2", "blue")]),
+            ..Default::default()
+        })
+        .unwrap();
+    let bridge = McpToolBridge::new(doc.clone(), parts);
+    let sheet = first_sheet(&doc);
+    call(&bridge, "place_symbol", json!({"sheet_id": sheet, "symbol_id": "connector_2p", "x": 50.0, "y": 50.0, "reference": "J1"})).await;
+    call(&bridge, "place_symbol", json!({"sheet_id": sheet, "symbol_id": "connector_2p", "x": 150.0, "y": 50.0, "rotation": 180, "reference": "J2"})).await;
+    let depth = doc.engine.lock().unwrap().undo_depth();
+    call(&bridge, "connect_cable", json!({"sheet_id": sheet, "part_no": "SAMPLE-CBL", "cores": ["1", "2"],
+        "a": {"part": "J1", "style": "single"}, "b": {"part": "J2", "style": "single"}})).await;
+    let engine = doc.engine.lock().unwrap();
+    let cable = engine.project().sheets[0]
+        .entities
+        .values()
+        .find_map(|e| match e {
+            madake_core::Entity::Cable(c) => Some(c.clone()),
+            _ => None,
+        })
+        .expect("ケーブル");
+    assert_eq!(cable.cores.iter().map(|c| c.color.as_str()).collect::<Vec<_>>(), ["brown", "blue"]);
+    assert_eq!(engine.undo_depth(), depth + 1);
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
