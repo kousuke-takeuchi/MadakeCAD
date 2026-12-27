@@ -542,6 +542,8 @@ pub const BOM_WIRE_KIND: &str = "電線";
 /// 数量欄は部品行と違い**単位付き** (`"3.75 m"`)。個数ではなく長さであることを一目で示すため。
 /// 部品行の**後ろ**に付く (呼び出し元の[`bom_rows`])。列数は部品行と同じ5列のまま。
 fn wire_rollup_rows(project: &Project) -> Vec<Vec<String>> {
+    // 接続に記録した長さは、その接続の配線の長さとして数える
+    let project = &*crate::connection_data::with_connection_lengths(project);
     let mut totals: BTreeMap<String, f64> = BTreeMap::new();
     let mut unassigned = 0.0_f64;
     let mut has_unassigned = false;
@@ -620,7 +622,19 @@ pub const WIRE_LIST_COLUMNS: [&str; 12] = [
     "ケーブル芯",
 ];
 
-/// From-To電線リストの行 ([`WIRE_LIST_COLUMNS`] と同じ並び)。図面シート化からも使う。
+/// 端末処理がある図面の電線リストで、[`WIRE_LIST_COLUMNS`] の後ろに足す列。
+pub const WIRE_LIST_TREATMENT_COLUMNS: [&str; 2] = ["From端末処理", "To端末処理"];
+
+/// `rows` ([`wire_list_rows`]) の列見出し。端末処理が無ければ [`WIRE_LIST_COLUMNS`] のまま。
+pub fn wire_list_columns(rows: &[Vec<String>]) -> Vec<&'static str> {
+    let mut columns = WIRE_LIST_COLUMNS.to_vec();
+    if rows.first().is_some_and(|r| r.len() > columns.len()) {
+        columns.extend(WIRE_LIST_TREATMENT_COLUMNS);
+    }
+    columns
+}
+
+/// From-To電線リストの行 ([`wire_list_columns`] と同じ並び)。図面シート化からも使う。
 ///
 /// 端子から端子への接続1件が1行 ([`crate::connection`] の表の配線と芯の接続。渡りと重ねた端子は配線では
 /// ないので出さない)。どの接続にも載らない配線と芯も1行ずつ出し、備考で知らせる:
@@ -642,7 +656,9 @@ pub fn wire_list_rows(project: &Project) -> Vec<Vec<String>> {
 fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> Vec<Vec<String>> {
     // (シート, 行)
     let mut rows: Vec<(usize, Vec<String>)> = Vec::new();
-    let mut push = |data: &WireData, core: bool, ends: &[usize], mut texts: Vec<String>, remark: &str| {
+    // 端末処理 (接続ごとの [From, To]、無ければ空)
+    let treatments = crate::connection_data::treatment_texts(project, table);
+    let mut push = |data: &WireData, core: bool, ends: &[usize], mut texts: Vec<String>, remark: &str, treatment: Option<[String; 2]>| {
         texts.sort_by(|x, y| (x.is_empty(), x.as_str()).cmp(&(y.is_empty(), y.as_str())));
         texts.resize(texts.len().max(2), String::new());
         let from = texts.remove(0);
@@ -685,6 +701,10 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
         }
         let number = if data.numbers.is_empty() { data.net_name.clone() } else { data.numbers.join("/") };
         let sheet = data.sheet.min(sheets.len().saturating_sub(1));
+        let extra = match treatments.is_empty() {
+            true => Vec::new(),
+            false => treatment.unwrap_or_default().to_vec(),
+        };
         rows.push((
             sheet,
             vec![
@@ -700,17 +720,21 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
                 part,
                 data.harnesses.join(", "),
                 data.cores.join(", "),
-            ],
+            ]
+            .into_iter()
+            .chain(extra)
+            .collect(),
         ));
     };
-    for c in &table.connections {
+    for (i, c) in table.connections.iter().enumerate() {
         if !matches!(c.conductor, Conductor::Wire | Conductor::Core) {
             continue;
         }
         let stacked = c.ends.iter().any(|&e| table.ends[e].stacked);
         let texts = c.ends.iter().map(|&e| table.ends[e].text.clone()).collect();
         let remark = if stacked { REMARK_MULTI_ENDED } else { "" };
-        push(&c.data, c.conductor == Conductor::Core, &c.ends, texts, remark);
+        // 行のFromは表記の順なので、接続の端と同じ
+        push(&c.data, c.conductor == Conductor::Core, &c.ends, texts, remark, treatments.get(i).cloned());
     }
     for o in &table.open {
         // 印に重ねただけで配線の無い端子は、電線リストには出さない
@@ -738,7 +762,7 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
         } else {
             ""
         };
-        push(&o.data, o.conductor == Conductor::Core, &o.ends, texts, remark);
+        push(&o.data, o.conductor == Conductor::Core, &o.ends, texts, remark, None);
     }
     rows.sort_by(|a, b| (a.0, &a.1[1], &a.1[2], &a.1[5]).cmp(&(b.0, &b.1[1], &b.1[2], &b.1[5])));
     rows.into_iter().map(|r| r.1).collect()
@@ -750,9 +774,10 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
 /// 電線品番の列は、ワイヤに書かれた品番か、無ければ線色+線径で電線品番表
 /// ([`crate::wire_parts`]) を引いた品番で埋まる。
 pub fn wire_list_csv(project: &Project) -> String {
-    let mut out = WIRE_LIST_COLUMNS.join(",");
+    let rows = wire_list_rows(project);
+    let mut out = wire_list_columns(&rows).join(",");
     out.push('\n');
-    for row in wire_list_rows(project) {
+    for row in rows {
         out.push_str(&csv_row(&row));
         out.push('\n');
     }

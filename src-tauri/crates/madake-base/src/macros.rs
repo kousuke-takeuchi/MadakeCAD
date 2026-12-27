@@ -481,6 +481,17 @@ fn relative_commands(project: &Project, picked: &[&Entity]) -> Result<(Point, Ve
             entity,
         })?);
     }
+    // 両端を選んだ接続の長さと端末処理も持って行く (id は貼り付けのたびに付け替わる)
+    let picked_ids: BTreeSet<EntityId> = picked.iter().map(|e| e.id()).collect();
+    let entries: Vec<crate::connection_data::ConnectionDataChange> = project
+        .connection_data
+        .iter()
+        .filter(|e| picked_ids.contains(&e.key.a.entity) && picked_ids.contains(&e.key.b.entity))
+        .map(|e| crate::connection_data::ConnectionDataChange { key: e.key.clone(), data: Some(e.data.clone()) })
+        .collect();
+    if !entries.is_empty() {
+        commands.push(serde_json::to_value(Command::SetConnectionData { entries, skip_missing: true })?);
+    }
     Ok((base, commands))
 }
 

@@ -565,14 +565,16 @@ pub fn report_sheet_svg(
 
 /// From-To電線リストの図面ページ。内容はCSV ([`madake_base::reports::wire_list_csv`]) と同一。
 pub fn wire_list_sheet_svg(project: &Project) -> Vec<String> {
-    let meta = ReportMeta::from_project(project)
-        // シート・From・To・電線品番を広めに、線色/sq/長さ/備考を狭く
-        // (シート,From,To,嵌合相手,備考,線番,線色,線径sq,長さm,電線品番,ハーネス,ケーブル芯)
-        .with_col_ratios(&[8.0, 14.0, 14.0, 10.0, 8.0, 7.0, 6.0, 5.0, 5.0, 12.0, 8.0, 8.0]);
+    let rows = madake_base::reports::wire_list_rows(project);
+    let columns = madake_base::reports::wire_list_columns(&rows);
+    // シート・From・To・電線品番を広めに、線色/sq/長さ/備考を狭く
+    // (シート,From,To,嵌合相手,備考,線番,線色,線径sq,長さm,電線品番,ハーネス,ケーブル芯,From端末処理,To端末処理)
+    let ratios = [8.0, 14.0, 14.0, 10.0, 8.0, 7.0, 6.0, 5.0, 5.0, 12.0, 8.0, 8.0, 14.0, 14.0];
+    let meta = ReportMeta::from_project(project).with_col_ratios(&ratios[..columns.len()]);
     report_sheet_svg(
         ReportKind::WireList.title(),
-        &madake_base::reports::WIRE_LIST_COLUMNS,
-        &madake_base::reports::wire_list_rows(project),
+        &columns,
+        &rows,
         &meta,
     )
 }
