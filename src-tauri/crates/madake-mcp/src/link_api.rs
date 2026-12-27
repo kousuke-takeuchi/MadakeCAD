@@ -208,6 +208,15 @@ async fn get_connections(
     .await
 }
 
+/// ネットの電位と、電位の食い違い。
+async fn get_potentials(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, |doc| {
+        let project = doc.snapshot().project;
+        Ok(Json(serde_json::json!(madake_core::potential::project_potentials(&project))))
+    })
+    .await
+}
+
 /// シートに描く線番 (印刷と同じまとまり)。画面の描画用。
 async fn get_wire_numbers(
     State(doc): State<SharedDoc>,
@@ -1677,6 +1686,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/symbols/duplicate", post(post_duplicate_symbol))
         .route("/api/v1/netlist", get(get_netlist))
         .route("/api/v1/connections", get(get_connections))
+        .route("/api/v1/potentials", get(get_potentials))
         .route("/api/v1/wire-numbers", get(get_wire_numbers))
         .route("/api/v1/wire-numbers/info", get(get_wire_number_info))
         .route("/api/v1/wire-numbers/counts", get(get_wire_number_counts))

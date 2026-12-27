@@ -81,6 +81,8 @@ scripts/check-all.sh              # 全検査を並列に実行して1つの表�
 cargo run -p madake-cli -- status                    # 接続確認+概要 (cargo install --path crates/madake-cli で madake として常用)
 cargo run -p madake-cli -- netlist [--sheet <ID>]
 cargo run -p madake-cli -- verify [--sheet <ID>]     # 図面検証 (ERC+電気検証)
+cargo run -p madake-cli -- potentials                # ネットの電位の一覧 (種類・相・電圧・供給元と、食い違い)
+cargo run -p madake-cli -- potential-set <シートID> <ラベルID> --kind dc --volts 24 --pole plus  # ネットラベルか電源の印に電位を指定 (--clear で解除。undo可)
 cargo run -p madake-cli -- parts [<検索語>] [--category <c>]  # 部品DB検索
 cargo run -p madake-cli -- sim [--open SW1,K1] [--operate K1] [--set M1.current_a=40] [--short P24] [--case NAME]  # DC動作点シミュレーション (属性の置き換え・地絡・計算ケース・定格超過)
 cargo run -p madake-cli -- reroute [--sheet <ID>] [--net <NAME>]...  # 配線の自動の引き直し (接続は変えない。undo一発)

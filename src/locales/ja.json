@@ -2113,6 +2113,9 @@
     "filterHidden": "絞り込みにより {count} 件を表示していません。",
     "unknownCode": "確認が必要な項目があります。",
     "codes": {
+      "potential": {
+        "conflict": "ネットの電位が一致していません。"
+      },
       "device": {
         "tag_duplicate": "参照記号が重複しています。",
         "function_unassigned": "部品に空いた端子が無く、端子番号を割り当てられません。",

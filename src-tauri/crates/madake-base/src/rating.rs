@@ -74,10 +74,10 @@ pub enum RatingError {
     Alternating,
 }
 
-/// 全角の英数字と記号を半角にし、単位の記号 (Ω、µ、㎟ など) と横線の表記をそろえる。
+/// 全角の英数字と記号を半角にし、単位の記号 (Ω、µ、㎟ など)、横線、交流と直流の表記をそろえる。
 pub(crate) fn normalize(text: &str) -> Vec<char> {
     let mut out = Vec::new();
-    for c in text.trim().chars() {
+    for c in text.trim().replace("交流", "AC").replace("直流", "DC").chars() {
         let unit = match c {
             '㎟' => "mm2",
             '㎜' => "mm",
@@ -360,6 +360,29 @@ pub(crate) fn is_alternating(text: &str) -> bool {
     !marks.is_empty() && marks.iter().all(|m| *m == Some(Mark::Ac))
 }
 
+/// コイルの電圧の文字が交流か。範囲 (AC100-240V) と、V を省いた「AC200」も読む。
+pub(crate) fn is_alternating_coil(text: &str) -> bool {
+    let chars = normalize(text);
+    let found = voltages(&chars);
+    if !found.is_empty() {
+        return found.iter().all(|(mark, _)| *mark == Some(Mark::Ac));
+    }
+    // 使用負荷種別 (AC15 など) と区別するため、24 以上の数だけを電圧とみなす
+    (0..chars.len()).filter(|&at| starts_token(&chars, at)).any(|at| {
+        let Some(digits) = eat(&chars, at, "AC").map(|end| skip_spaces(&chars, end)) else { return false };
+        let end = skip_digits(&chars, digits);
+        let volts: Option<u32> = chars[digits..end].iter().collect::<String>().parse().ok();
+        volts.is_some_and(|v| v >= 24) && ends_token(&chars, end)
+    })
+}
+
+/// コイルの値の欄が交流か。交流の電圧があり、接点の定格の電流がない。小文字の a は接点の数、
+/// 0.1A 未満はコイルの電流とみなす。
+pub(crate) fn is_alternating_coil_value(text: &str) -> bool {
+    let contact = |q: &Quantity| q.unit == Unit::Ampere && q.upper && !q.value.is_ok_and(|a| a < 0.1);
+    is_alternating_coil(text) && !quantities(&normalize(text)).iter().any(contact)
+}
+
 /// 値の文字に書かれた、直流の回路で使う電圧。1つだけなら直流か印のないもの、複数なら直流の印があるただ1つ。
 pub(crate) fn direct_voltage(text: &str) -> Option<f64> {
     let chars = normalize(text);
@@ -412,29 +435,34 @@ pub(crate) enum SupplyKind {
     Converter,
 }
 
-/// 値の文字に書かれた、電源か変換器の出力の電圧。
-///
-/// 電圧が1つだけならその値。複数なら、直流の印があるものが1つだけで、残りがすべて交流の印のある入力のとき
-/// (AC100-240V/DC24V) だけ、その直流の値。どちらが出力か分からないものは読み取らない。
-pub(crate) fn supply_voltage(text: &str, kind: SupplyKind) -> Result<f64, RatingError> {
-    let chars = normalize(text);
-    let mut found: Vec<(Option<Mark>, Result<f64, RatingError>)> = Vec::new();
+/// 文字の中の電圧すべての、印と値 (範囲は1つと数え、値はエラー)。
+fn voltages(chars: &[char]) -> Vec<(Option<Mark>, Result<f64, RatingError>)> {
+    let mut found = Vec::new();
     let mut i = 0;
     while i < chars.len() {
-        if !starts_token(&chars, i) {
+        if !starts_token(chars, i) {
             i += 1;
-        } else if let Some((mark, end)) = voltage_range(&chars, i) {
+        } else if let Some((mark, end)) = voltage_range(chars, i) {
             found.push((mark, Err(RatingError::Ambiguous)));
             i = end;
-        } else if let Some(q) = quantity_at(&chars, i) {
+        } else if let Some(q) = quantity_at(chars, i) {
             if q.unit == Unit::Volt {
-                found.push((mark_of(&chars, &q), q.value));
+                found.push((mark_of(chars, &q), q.value));
             }
             i = q.end;
         } else {
             i += 1;
         }
     }
+    found
+}
+
+/// 値の文字に書かれた、電源か変換器の出力の電圧。
+///
+/// 電圧が1つだけならその値。複数なら、直流の印があるものが1つだけで、残りがすべて交流の印のある入力のとき
+/// (AC100-240V/DC24V) だけ、その直流の値。どちらが出力か分からないものは読み取らない。
+pub(crate) fn supply_voltage(text: &str, kind: SupplyKind) -> Result<f64, RatingError> {
+    let found = voltages(&normalize(text));
     let of_mark = |wanted: Mark| found.iter().filter(move |(mark, _)| *mark == Some(wanted));
     match found.as_slice() {
         // 数だけの値と、電圧がない文字
@@ -555,6 +583,8 @@ const ATTRIBUTES: &[(&str, Unit)] = &[
     ("coil_v", Unit::Volt),
     ("pickup_ratio", Unit::Ratio),
     ("dropout_ratio", Unit::Ratio),
+    ("primary_v", Unit::Volt),
+    ("secondary_v", Unit::Volt),
 ];
 
 /// メッセージで示す属性の名前。画面の「電気特性」に項目があればその名前、なければ属性名。
@@ -631,7 +661,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
             let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
             push(field, text, RatingError::Alternating, message);
         }
-        if def.as_ref().is_some_and(|d| d.id == "ac_source") {
+        if def.as_ref().is_some_and(|d| d.id == "ac_source" || d.id == "ac3_source") {
             let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
             push("value", s.value.as_str(), RatingError::Alternating, message);
         }
@@ -1266,5 +1296,31 @@ mod tests {
         }
         assert!(issues("u_fuse", "2P1E 30AF/20AT", &[]).is_empty());
         assert!(issues("u_fuse", "", &[("rating_a", "30AF/20AT")]).is_empty());
+    }
+
+    /// A coil value is AC when all its voltages are marked AC, also as a range, in full-width letters or as 交流, and a lower-case a counts contacts. With a contact current, or with any DC voltage, it is not AC.
+    /// コイルの値は、電圧がすべて交流なら交流です。範囲、全角、「交流」の表記も読み、小文字のaは接点の数とみなします。接点の電流か直流の電圧があれば、交流とはしません。
+    #[test]
+    fn an_ac_coil_is_read_from_ordinary_value_texts() {
+        for text in [
+            "AC200V", "24VAC", "24V AC", "ac100v", "ＡＣ１００Ｖ", "交流100V", "AC100-240V", "AC200/220V", "100-110VAC",
+            "MY2N AC100/110V 50Hz", "AC100V 2a", "AC200V 2a2b", "AC200V 10mA", "AC200",
+        ] {
+            assert!(is_alternating_coil_value(text), "{text}");
+        }
+        for text in [
+            "", "200V", "DC24V", "24VDC", "AC/DC24V", "AC/DC100-240V", "DC24V / AC250V 5A", "10A 250VAC", "0.5A 125VAC",
+            "5A 250VAC/30VDC", "AC24V/DC24V", "RAC24 DC24V", "RAC200", "AC15 DC24V", "AC15",
+        ] {
+            assert!(!is_alternating_coil_value(text), "{text}");
+        }
+    }
+
+    /// A supply written as 交流100V is an AC supply and is never calculated as 100 V DC.
+    /// 「交流100V」と書いた電源は交流の電源で、直流の100Vとしては計算しません。
+    #[test]
+    fn a_supply_written_in_japanese_as_ac_is_ac() {
+        assert!(is_alternating("交流100V") && !is_alternating("直流24V"));
+        assert_eq!(supply_voltage("直流24V", SupplyKind::Source), Ok(24.0));
     }
 }

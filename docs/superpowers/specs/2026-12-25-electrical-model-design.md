@@ -297,6 +297,36 @@ Running an analysis is not a command; it changes nothing in the document.
      carries no current.
 4. **Other sources.** Roles on the bundled power symbols, three-phase supply symbol, potentials on nets,
    separate decks per DC system.
+
+   As built (2026-12-27):
+   - A bundled `ac3_source` symbol (L1, L2, L3, N, PE). Its look (a box with `3~`) is not from an approved design.
+   - The roles of the bundled power symbols are read in one function (`potential::terminals`), not from
+     `SymbolDef.sim`: a simulation role on `battery` would change DC results. `power_rail` is not a source of the
+     deck; it carries the potential entered on it.
+   - A potential is `PotentialDef { kind, nominal_v, pole }`, stored as the JSON attribute `potential` on a net
+     label or net mark (no file format step). `SetPotential` writes it. Net potentials come from entered values,
+     supply terminals and followed contact and protective devices. Nothing is guessed from a net name.
+   - `potential.conflict` is reported for contradicting entered or supply potentials, two poles of one source on
+     one net, entered voltages that do not match the source, and reversed parallel DC sources. Two-terminal
+     sources of different entered voltage in direct parallel are a warning with the same code.
+   - When only the positive net of a DC source has an entered voltage, its negative net counts as 0 V. With
+     several DC sources this is checked only when the source voltage is the higher one, because the source may be
+     one of a series.
+   - Not a conflict: N and PE of one source, a 0 V and an AC neutral on a net with a protective earth, an earthed
+     output of an AC converter (its neutral side is not known), an entered L beside a phase.
+   - Conflicts are judged on nets only. A potential followed through a contact, fuse or breaker is listed and not
+     compared, and it does not pass a mated connector.
+   - DC systems stay in one deck. A separate deck gives the same numbers for isolated systems. What the user
+     needs is the exclusion per circuit: an unreadable supply leaves out only its own circuit (a shared 0 V wire
+     has no value). With no other usable supply the calculation stops as before.
+   - All AC sources are left out, also on the shown sheet, and reach through transformers and rectifiers.
+     When every source is AC, verification is `NotRun` with the names of the sources as the reason, and each load
+     is "not judged"; the approximation is not used. The simulation is refused with the same names.
+   - A converter with `v_in_min` whose input reaches no supply has no output value.
+   - An AC coil is not operated by DC. It is AC when `coil_system` or `coil_v` says so, or the value text has an
+     AC voltage and no current (with a current the text is read as the contact rating). Ranges (`AC100-240V`),
+     `交流100V` and `AC200` without a unit count as AC; a lower-case `a` is a number of contacts, and a current
+     under 0.1 A is read as the coil current. Both limits are the program's choice.
 5. **AC by formula.** Level 4.
 6. **Protection checks.** Level 5 and the two report kinds.
 

@@ -81,6 +81,38 @@ madake connections --device TB1
 | 出力 | 接続数と、From、To、線色、sq、芯、長さ、端末処理の表。接続がないデータがある場合は件数 |
 | 終了コード | 0、1、2 |
 
+## potentials
+
+ネットの電位の一覧と、電位の食い違いを表示します。
+
+```bash
+madake potentials
+```
+
+| 項目 | 内容 |
+|---|---|
+| 出力 | ネット名、種類、極と相、公称電圧、系統、判断の根拠、供給元の表。続けて食い違いのメッセージを表示します。 |
+| `--json` | ネットラベルと電源の印の`sheet_id`と`entity_id`を含みます。 |
+
+## potential-set
+
+ネットラベルか電源の印に、電位を指定します。元に戻すことができます。
+
+```bash
+madake potential-set <シートID> <要素ID> --kind dc --volts 24 --pole plus
+madake potential-set <シートID> <要素ID> --clear
+```
+
+| 項目 | 内容 |
+|---|---|
+| `--kind` | `dc`（直流）、`ac`（交流）、`pe`（保護接地）、`signal`（信号）、`unknown`（不明） |
+| `--volts` | 公称電圧（V）。三相は線間電圧です。 |
+| `--pole` | `plus`、`minus`、`l`、`l1`、`l2`、`l3`、`n` |
+| `--clear` | 指定を解除します。 |
+
+```{testcase-links} TC-CLI-037
+```
+
 ## verify
 
 図面を検証します。

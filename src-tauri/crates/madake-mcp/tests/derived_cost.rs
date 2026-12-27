@@ -94,6 +94,7 @@ fn measure_reads_and_edits_of_a_large_drawing() {
     timed("tidy_metrics", || core::tidy::tidy_metrics(sheet, &core::sheet_symbol_defs(sheet)));
     timed("unplaced_components", || core::panel::unplaced_components(&project, &Default::default()).len());
     timed("connection_table", || core::connection::connection_table(&project).connections.len());
+    timed("project_potentials", || core::potential::project_potentials(&project).nets.len());
     timed("project clone", || Project::clone(&project));
     timed("verify (1回目)", || doc.verify_report(None).unwrap());
     timed("verify (2回目)", || doc.verify_report(None).unwrap());

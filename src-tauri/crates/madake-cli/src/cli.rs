@@ -189,6 +189,27 @@ pub enum Commands {
         #[arg(long, num_args = 1.., value_delimiter = ',', value_name = "線番")]
         fixed: Vec<String>,
     },
+    /// ネットの電位の一覧 (種類・相・電圧・供給元と、食い違い)
+    Potentials,
+    /// ネットラベルか電源の印に電位を指定する (set_potentialコマンド。undo可)
+    PotentialSet {
+        /// シートID
+        sheet: String,
+        /// ネットラベルか印のID (madake potentials --json の labels)
+        id: String,
+        /// 電位の種類: dc / ac / pe / signal / unknown
+        #[arg(long, required_unless_present = "clear", value_parser = ["dc", "ac", "pe", "signal", "unknown"])]
+        kind: Option<String>,
+        /// 公称電圧 (V)。三相は線間電圧
+        #[arg(long, allow_hyphen_values = true)]
+        volts: Option<f64>,
+        /// 極と相: plus / minus / l / l1 / l2 / l3 / n
+        #[arg(long, value_parser = ["plus", "minus", "l", "l1", "l2", "l3", "n"])]
+        pole: Option<String>,
+        /// 指定を消す
+        #[arg(long, conflicts_with_all = ["kind", "volts", "pole"])]
+        clear: bool,
+    },
     /// 線番の一覧 (番号・状態・付いている配線の数)
     WireNumbers {
         /// 同じ文字の線番が2つ以上あるものだけ
@@ -603,6 +624,32 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             }
             Ok(format::renumbered(&patches))
         }
+        Commands::Potentials => {
+            let potentials = api.potentials()?;
+            if cli.json {
+                return Ok(pretty(&potentials));
+            }
+            Ok(format::potentials(&potentials))
+        }
+        Commands::PotentialSet { sheet, id, kind, volts, pole, clear } => {
+            let potential = (!clear).then(|| {
+                let mut def = serde_json::json!({ "kind": kind });
+                if let Some(volts) = volts {
+                    def["nominal_v"] = serde_json::json!(volts);
+                }
+                if let Some(pole) = pole {
+                    def["pole"] = serde_json::json!(pole);
+                }
+                def
+            });
+            let patches = api.exec(serde_json::json!([
+                { "type": "set_potential", "sheet_id": sheet, "id": id, "potential": potential }
+            ]))?;
+            if cli.json {
+                return Ok(pretty(&patches));
+            }
+            Ok(format::exec_result(1, &patches))
+        }
         Commands::WireNumbers { duplicates } => {
             let list = wire_number_list(&api.project()?["project"], *duplicates);
             if cli.json {
@@ -800,6 +847,10 @@ mod tests {
         fn netlist(&self, sheet_id: Option<&str>) -> Result<Value, CliError> {
             self.record(format!("netlist({sheet_id:?})"));
             Ok(self.netlist.clone())
+        }
+        fn potentials(&self) -> Result<Value, CliError> {
+            self.record("potentials".into());
+            Ok(self.result.clone())
         }
         fn exec(&self, commands: Value) -> Result<Value, CliError> {
             self.record(format!("exec({commands})"));
@@ -1883,6 +1934,33 @@ mod tests {
                 "c": { "id": "c", "text": "10", "state": "manual", "seq": 3 }
             }
         } })
+    }
+
+    /// madake potentials lists each net with its potential and supply, followed by the potential conflicts.
+    /// madake potentialsはネットごとの電位と供給元を並べ、続けて電位の食い違いを出す。
+    #[test]
+    fn potentials_are_listed_with_conflicts() {
+        let result = json!({
+            "nets": [{"name": "R", "kind": "ac", "pole": "l1", "nominal_v": 200.0, "system": "ac3", "supplies": ["G1"], "origin": "supply"}],
+            "conflicts": [{"message": "ネット「P」の電位が一致しません"}],
+        });
+        let api = FakeApi { result, ..Default::default() };
+        let out = run(&parse(&["madake", "potentials"]), &api).unwrap();
+        for word in ["R", "交流", "L1", "200 V", "三相", "G1", "電位が一致しません"] {
+            assert!(out.contains(word), "{word}: {out}");
+        }
+    }
+
+    /// madake potential-set sends one set_potential command, and --clear sends a null potential.
+    /// madake potential-setはset_potentialコマンドを1つ送り、--clearは指定を消す内容を送る。
+    #[test]
+    fn potential_set_sends_the_command() {
+        let api = FakeApi { result: json!([]), ..Default::default() };
+        run(&parse(&["madake", "potential-set", "s", "e", "--kind", "dc", "--volts", "-15", "--pole", "minus"]), &api).unwrap();
+        run(&parse(&["madake", "potential-set", "s", "e", "--clear"]), &api).unwrap();
+        let calls = api.calls();
+        assert!(calls[0].contains(r#""potential":{"kind":"dc","nominal_v":-15.0,"pole":"minus"}"#), "{calls:?}");
+        assert!(calls[1].contains(r#""potential":null"#), "{calls:?}");
     }
 
     /// madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts.

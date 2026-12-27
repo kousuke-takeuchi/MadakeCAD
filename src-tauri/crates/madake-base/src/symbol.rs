@@ -786,6 +786,20 @@ pub fn builtin_symbols() -> Vec<SymbolDef> {
         ac,
         pins_lr("1", "L", "2", "N"),
     ));
+    // 三相交流電源: 四角に「3~」。端子は右側に L1 L2 L3 N PE の順で5mmおきに並べる
+    let three_phase = [("L1", -10.0), ("L2", -5.0), ("L3", 0.0), ("N", 5.0), ("PE", 10.0)];
+    let mut shape = vec![rect(-10.0, -12.5, 7.5, 12.5, false), text(-4.0, 1.5, "3~", 4.0)];
+    shape.extend(three_phase.iter().map(|&(_, y)| line(&[(7.5, y), (10.0, y)])));
+    out.push(sym(
+        "ac3_source",
+        "Three-phase AC source",
+        "三相交流電源",
+        "power",
+        "G",
+        &["ac", "three", "phase", "3ph", "source", "supply", "三相", "交流電源", "電源", "動力"],
+        shape,
+        three_phase.iter().map(|&(name, y)| pin(name, name, 10.0, y, PinDir::Right)).collect(),
+    ));
     // 変圧器 (2巻線): 鉄心 (縦2本) を挟んで一次・二次の巻線を半円3山で描く
     let mut tr = Vec::new();
     for (x, bulge_left) in [(-2.5, true), (2.5, false)] {
@@ -2811,6 +2825,18 @@ mod tests {
         assert_eq!((d.category.as_str(), d.ref_prefix.as_str()), ("power", "G"));
         assert_eq!(pin_map(&d), vec![("1".into(), -7.5, 0.0), ("2".into(), 7.5, 0.0)]);
         assert!(d.primitives.iter().any(|p| matches!(p, Primitive::Circle { .. })));
+    }
+
+    /// The three-phase supply is a plain box marked "3~" with the terminals L1, L2, L3, N and PE on the 2.5 mm grid.
+    /// 三相交流電源は「3~」と書いた四角の記号で、L1、L2、L3、N、PEの端子が2.5mmグリッドに並ぶ。
+    #[test]
+    fn the_three_phase_source_has_five_terminals_on_the_grid() {
+        let d = def("ac3_source");
+        assert_eq!((d.category.as_str(), d.ref_prefix.as_str(), d.name_ja.as_str()), ("power", "G", "三相交流電源"));
+        let numbers: Vec<&str> = d.pins.iter().map(|p| p.number.as_str()).collect();
+        assert_eq!(numbers, ["L1", "L2", "L3", "N", "PE"]);
+        assert!(d.pins.iter().all(|p| (p.at.x / 2.5).fract() == 0.0 && (p.at.y / 2.5).fract() == 0.0));
+        assert!(d.primitives.iter().any(|p| matches!(p, Primitive::Text { text, .. } if text == "3~")));
     }
 
     /// The bridge rectifier is a diamond with a diode inside, the AC terminals on the left and right and the DC terminals on top (+) and bottom (-).

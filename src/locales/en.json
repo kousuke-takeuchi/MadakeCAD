@@ -2113,6 +2113,9 @@
     "filterHidden": "Hidden by the filter: {count}",
     "unknownCode": "There is an item to check.",
     "codes": {
+      "potential": {
+        "conflict": "A net has conflicting potentials."
+      },
       "device": {
         "tag_duplicate": "A reference designation is duplicated.",
         "function_unassigned": "The part has no free terminals for this symbol.",

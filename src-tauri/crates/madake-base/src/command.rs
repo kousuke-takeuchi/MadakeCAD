@@ -205,6 +205,13 @@ pub enum Command {
     },
     /// プロジェクトの電気の設定を差し替える。逆コマンドは元の設定。
     SetElectricalSettings { settings: crate::electrical::ElectricalSettings },
+    /// ネットラベルかネット名の印に、電位を指定する ([`crate::potential`])。null は指定を消す。逆コマンドは元の内容。
+    SetPotential {
+        sheet_id: SheetId,
+        id: EntityId,
+        #[serde(default)]
+        potential: Option<crate::potential::PotentialDef>,
+    },
     /// 計算ケースを消す。逆コマンドは消したケースを同じ位置へ戻す SetSimCase。
     RemoveSimCase { id: uuid::Uuid },
     /// 図枠テンプレートの差し替え (プロジェクト単位。M4仕様 §9)。全シートの図枠・
@@ -2023,6 +2030,18 @@ impl Engine {
                 Ok((
                     vec![PatchOp::ElectricalSettingsChanged { settings: settings.clone() }],
                     vec![Command::SetElectricalSettings { settings: old }],
+                ))
+            }
+            Command::SetPotential { sheet_id, id, potential } => {
+                let entity = crate::potential::with_potential(&self.project, *sheet_id, *id, potential.as_ref())?;
+                let sheet = self.project.sheet_mut(*sheet_id).ok_or(CoreError::SheetNotFound(*sheet_id))?;
+                if serde_json::to_value(&entity)? == serde_json::to_value(sheet.entities.get(id))? {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                let was = sheet.entities.insert(*id, entity.clone()).expect("直前に確かめた対象");
+                Ok((
+                    vec![PatchOp::EntityUpserted { sheet_id: *sheet_id, entity }],
+                    vec![Command::UpdateEntity { sheet_id: *sheet_id, entity: was }],
                 ))
             }
             Command::RemoveSimCase { id } => {

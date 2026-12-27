@@ -13,7 +13,7 @@ use crate::rating::{rating_issues, RatingError, RatingIssue};
 use crate::relay_xref::{relay_role, RelayRole};
 use crate::sim::{self, SimError, SimFinding, SimOpResult, SimOptions, Unjudged};
 use crate::spice::{label_of, ContactMode, DeckOptions, ElementKind, SpiceDeck, SpiceError};
-use crate::symbol::{sheet_symbol_defs, ContactPosition, DefIndex, SymbolDef};
+use crate::symbol::{sheet_symbol_defs, ContactPosition, DefIndex, SimRole, SymbolDef};
 use crate::verify::Severity;
 use crate::EntityId;
 
@@ -115,18 +115,12 @@ pub(crate) fn simulate_with_defs(
     if view.is_some() && shown.is_none() {
         return Err(SimError::Deck(SpiceError::NoSource));
     }
-    let on_view = |id: &EntityId| view.is_none_or(|v| owner.get(id) == Some(&v));
-
     let sheet_name = |id: &EntityId| owner.get(id).and_then(|o| sheets.iter().find(|s| s.id == *o)).map(|s| s.name.as_str());
 
-    // 交流の電源は外して、直流の回路を計算する (外したことは知らせる)。表示するシートの電源で、値を直流として
-    // 使うはずのもの (電池など) は、外さずに計算を止める
-    let alternating = alternating_supplies(&merged, &defs, opts);
-    let left_out: BTreeSet<EntityId> = alternating
-        .iter()
-        .filter(|i| view.is_none() || !i.blocks_solve || !on_view(&i.entity_id))
-        .map(|i| i.entity_id)
-        .collect();
+    // 交流の電源と、値を読み取れない電源は外して、残りの直流の回路を計算する (外したことは知らせる)
+    let out = left_out_supplies(&merged, &defs, opts);
+    let LeftOut { alternating, unreadable, ids: left_out } = &out;
+    let unreadable_error = || name_sheets(out.error(), sheet_name);
 
     let ranks = sheets.iter().enumerate().flat_map(|(i, s)| s.entities.keys().map(move |id| (*id, i))).collect();
     // 短絡のネット名は、表示するシートの名前を先に探す
@@ -156,14 +150,23 @@ pub(crate) fn simulate_with_defs(
     let extras = sim::Project { source_rank: ranks, left_out: left_out.clone(), short_nets, nets: Some(nets), listed };
 
     let solved = sim::solve(exe, &merged, &defs, opts, &extras).map_err(|e| match (view, e) {
+        (_, SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. })) if !left_out.is_empty() => unreadable_error(),
         (None, SimError::Deck(SpiceError::NoSource)) => SimError::Deck(SpiceError::NoProjectSource),
         (_, e) => name_sheets(e, sheet_name),
     })?;
     let sim::Solved { mut result, deck, deck_opts } = solved;
     result.warnings.extend(notes);
-    result.warnings.extend(alternating.iter().filter(|i| left_out.contains(&i.entity_id)).map(|i| i.message.clone()));
-    let reach = Reach::new(&merged, &defs, &deck, &deck_opts);
-    note_unfed(&mut result, &sheets, &own, &deck, &deck_opts, &reach);
+    result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
+    let reach = Reach::new(&merged, &defs, &deck, &deck_opts, unreadable);
+    // 読み取れる電源がほかの回路に1つも届かないときは、エラーにする
+    if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
+        return Err(unreadable_error());
+    }
+    for (id, message) in unreadable {
+        let sheet = sheet_name(id).unwrap_or_default();
+        result.warnings.push(format!("シート「{sheet}」の{message}。この電源につながる回路は計算していません"));
+    }
+    note_unfed(&mut result, &sheets, &own, &deck, &reach);
     if sheets.len() > 1 {
         result.assumptions.push("回路図の全シートを、配線、ジャンパ、ケーブルの芯、ネットラベルでつないで計算しています。".into());
     }
@@ -171,14 +174,22 @@ pub(crate) fn simulate_with_defs(
     let Some(view) = view else { return Ok(result) };
     let ids: BTreeSet<EntityId> = owner.iter().filter(|(_, sheet)| **sheet == view).map(|(id, _)| *id).collect();
     if !reach.feeds(&ids) {
+        let mut devices: Vec<_> = unreadable.iter().filter(|(id, _)| ids.contains(id)).cloned().collect();
+        if devices.is_empty() && !reach.unknown.is_disjoint(&ids) {
+            // 別のシートの、値を読み取れない電源につながる
+            devices = unreadable.clone();
+        }
+        if !devices.is_empty() {
+            return Err(name_sheets(SimError::Deck(SpiceError::UnreadableValue { devices }), sheet_name));
+        }
         // 交流の電源につながるシートは、そのことを示す
-        if !reach.ac.is_disjoint(&ids) {
+        if !reach.ac.is_disjoint(&ids) || alternating.iter().any(|i| ids.contains(&i.entity_id)) {
             let devices = alternating.iter().map(|i| (i.entity_id, i.message.clone())).collect();
             return Err(name_sheets(SimError::Deck(SpiceError::UnreadableValue { devices }), sheet_name));
         }
         return Err(SimError::Deck(SpiceError::NotFed));
     }
-    result.voltage = view_voltage(&deck, &ids).unwrap_or(result.voltage);
+    result.voltage = view_voltage(&deck, &ids, &reach).unwrap_or(result.voltage);
     result.components.retain(|c| ids.contains(&c.entity_id));
     result.loads.retain(|l| ids.contains(&l.entity_id));
     result.devices.retain(|d| ids.contains(&d.entity_id));
@@ -197,15 +208,49 @@ fn alternating_supplies(sheet: &Sheet, defs: &[SymbolDef], opts: &SimOptions) ->
         .collect()
 }
 
+/// 計算から外す電源。
+struct LeftOut {
+    /// 交流の電源と、その理由。
+    alternating: Vec<RatingIssue>,
+    /// 値を読み取れない電源と変換器、その理由。
+    unreadable: Vec<(EntityId, String)>,
+    ids: BTreeSet<EntityId>,
+}
+
+impl LeftOut {
+    /// 計算できる電源がないことを、外した電源ごとの理由で示すエラー。
+    fn error(&self) -> SimError {
+        let alternating = self.alternating.iter().map(|i| (i.entity_id, i.message.clone()));
+        SimError::Deck(SpiceError::UnreadableValue { devices: self.unreadable.iter().cloned().chain(alternating).collect() })
+    }
+}
+
+fn left_out_supplies(sheet: &Sheet, defs: &[SymbolDef], opts: &SimOptions) -> LeftOut {
+    let alternating = alternating_supplies(sheet, defs, opts);
+    let mut ids: BTreeSet<EntityId> = alternating.iter().map(|i| i.entity_id).collect();
+    let deck = DeckOptions { overrides: opts.overrides.clone(), left_out: ids.clone(), ..Default::default() };
+    let unreadable = crate::spice::unreadable_supplies(sheet, defs, &deck);
+    ids.extend(unreadable.iter().map(|(id, _)| *id));
+    LeftOut { alternating, unreadable, ids }
+}
+
 /// 整えバリアントのように、1枚だけで解くシートの結果。電源につながらない所は、全体の計算と同じく値を示さない。
 fn solve_alone(exe: &std::path::Path, sheet: &Sheet, defs: &[SymbolDef], opts: &SimOptions) -> Result<SimOpResult, SimError> {
-    let alternating: Vec<_> = alternating_supplies(sheet, defs, opts).into_iter().filter(|i| !i.blocks_solve).collect();
-    let left_out = alternating.iter().map(|i| i.entity_id).collect();
-    let extras = sim::Project { left_out, ..Default::default() };
-    let sim::Solved { mut result, deck, deck_opts } = sim::solve(exe, sheet, defs, opts, &extras)?;
-    result.warnings.extend(alternating.into_iter().map(|i| i.message));
-    let reach = Reach::new(sheet, defs, &deck, &deck_opts);
-    note_unfed(&mut result, std::slice::from_ref(sheet), &[defs.to_vec()], &deck, &deck_opts, &reach);
+    let out = left_out_supplies(sheet, defs, opts);
+    let LeftOut { alternating, unreadable, ids } = &out;
+    let extras = sim::Project { left_out: ids.clone(), ..Default::default() };
+    let solved = sim::solve(exe, sheet, defs, opts, &extras).map_err(|e| match e {
+        SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. }) if !ids.is_empty() => out.error(),
+        e => e,
+    })?;
+    let sim::Solved { mut result, deck, deck_opts } = solved;
+    result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
+    let reach = Reach::new(sheet, defs, &deck, &deck_opts, unreadable);
+    if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
+        return Err(out.error());
+    }
+    result.warnings.extend(unreadable.iter().map(|(_, m)| format!("{m}。この電源につながる回路は計算していません")));
+    note_unfed(&mut result, std::slice::from_ref(sheet), &[defs.to_vec()], &deck, &reach);
     Ok(result)
 }
 
@@ -264,12 +309,12 @@ fn nodes_of<'a>(deck: &'a SpiceDeck, ids: &'a BTreeSet<EntityId>) -> impl Iterat
 }
 
 /// `ids` のシートの電源の電圧。そのシートの導体に + 側がつながる最初の電源。
-fn view_voltage(deck: &SpiceDeck, ids: &BTreeSet<EntityId>) -> Option<f64> {
+fn view_voltage(deck: &SpiceDeck, ids: &BTreeSet<EntityId>, reach: &Reach) -> Option<f64> {
     let groups = deck.conductor_groups();
     // 同じ節点は、間に素子が無くてもつながっている (ラベル・ピンの直結)
     let nodes: BTreeSet<&str> = nodes_of(deck, ids).collect();
     let here: BTreeSet<usize> = nodes.iter().filter_map(|n| groups.get(n).copied()).collect();
-    let feeds = deck.supplies.iter().find(|s| {
+    let feeds = deck.supplies.iter().filter(|s| !reach.dead.contains(&s.entity_id)).find(|s| {
         nodes.contains(s.plus.as_str()) || groups.get(s.plus.as_str()).is_some_and(|g| here.contains(g))
     });
     feeds.map(|s| s.volts)
@@ -316,28 +361,45 @@ struct Reach {
     ac_ends: BTreeSet<EntityId>,
     /// 計算した直流の電源か、その 0V 側の導体につながる、部品のピン。
     pins: BTreeSet<(EntityId, String)>,
+    /// 値を読み取れない電源の回路にあり、値を示せないもの。
+    unknown: BTreeSet<EntityId>,
+    /// 入力が電源につながらず、出力を計算しない変換器。
+    dead: BTreeSet<EntityId>,
 }
 
 impl Reach {
-    fn new(sheet: &Sheet, defs: &[SymbolDef], deck: &SpiceDeck, opts: &DeckOptions) -> Self {
-        let mut out = Self::default();
-        out.add(deck, &opts.left_out);
-        for changeover in [ContactPosition::Rest, ContactPosition::Operated] {
-            let closed = DeckOptions {
-                contacts: ContactMode::AllClosed { changeover },
-                overrides: opts.overrides.clone(),
-                left_out: opts.left_out.clone(),
-                source_rank: opts.source_rank.clone(),
-                ..Default::default()
-            };
-            if let Ok(deck) = crate::spice::build_deck_with(sheet, defs, &closed) {
-                out.add(&deck, &opts.left_out);
+    fn new(sheet: &Sheet, defs: &[SymbolDef], deck: &SpiceDeck, opts: &DeckOptions, unreadable: &[(EntityId, String)]) -> Self {
+        let closed: Vec<SpiceDeck> = [ContactPosition::Rest, ContactPosition::Operated]
+            .into_iter()
+            .filter_map(|changeover| {
+                let closed = DeckOptions {
+                    contacts: ContactMode::AllClosed { changeover },
+                    overrides: opts.overrides.clone(),
+                    left_out: opts.left_out.clone(),
+                    source_rank: opts.source_rank.clone(),
+                    ..Default::default()
+                };
+                crate::spice::build_deck_with(sheet, defs, &closed).ok()
+            })
+            .collect();
+        let parts = Parts::of(sheet, defs, opts, unreadable);
+        let mut dead = BTreeSet::new();
+        loop {
+            let mut out = Self { dead: dead.clone(), ..Default::default() };
+            for deck in std::iter::once(deck).chain(&closed) {
+                out.add(deck, &parts);
             }
+            // 入力がどの電源にも届かない変換器の出力は、電源とみなさずにたどり直す
+            let found: BTreeSet<EntityId> =
+                parts.needs_input.iter().filter(|id| !out.fed_ends.contains(id) && !out.ac_ends.contains(id)).copied().collect();
+            if found.is_subset(&dead) {
+                return out;
+            }
+            dead.extend(found);
         }
-        out
     }
 
-    fn add(&mut self, deck: &SpiceDeck, left_out: &BTreeSet<EntityId>) {
+    fn add(&mut self, deck: &SpiceDeck, parts: &Parts) {
         let groups = deck.conductor_groups();
         let place = |node| groups.get(node).map_or(Place::Node(node), |g| Place::Group(*g));
         let ends = || deck.load_terminals.iter().chain(&deck.converter_inputs);
@@ -349,18 +411,58 @@ impl Reach {
             links.entry(p).or_default().push(m);
             links.entry(m).or_default().push(p);
         }
-        let zero: BTreeSet<Place> = deck.supplies.iter().map(|s| place(&s.minus)).collect();
-        let fed = walk(deck.supplies.iter().map(|s| place(&s.plus)).collect(), &links, &zero);
-        let ac_pins = deck.pin_nodes.iter().filter(|(id, _)| left_out.contains(id)).flat_map(|(_, pins)| pins);
-        let ac = walk(ac_pins.map(|(_, node)| place(node)).filter(|p| !zero.contains(p)).collect(), &links, &zero);
+        let supplies = || deck.supplies.iter().filter(|s| !self.dead.contains(&s.entity_id));
+        let zero: BTreeSet<Place> = supplies().map(|s| place(&s.minus)).collect();
+        let fed = walk(supplies().map(|s| place(&s.plus)).collect(), &links, &zero);
+        let pins_of = |id: &EntityId| deck.pin_nodes.iter().find(|(owner, _)| owner == id).map(|(_, pins)| pins);
+
+        // 交流は、変圧器と整流器の先へも届く
+        let mut ac_links = links.clone();
+        for id in &parts.passes_ac {
+            let places: Vec<Place> = pins_of(id).into_iter().flatten().map(|(_, node)| place(node)).collect();
+            for a in &places {
+                ac_links.entry(*a).or_default().extend(places.iter().copied());
+            }
+        }
+        let ac_pins = parts.alternating.iter().filter_map(pins_of).flatten().filter(|(no, _)| no != "PE");
+        let ac = walk(ac_pins.map(|(_, node)| place(node)).filter(|p| !zero.contains(p)).collect(), &ac_links, &zero);
+
+        // 値を読み取れない電源の回路。変換器の入力がそこにあれば、出力の回路も含める
+        let mut bad_links = links.clone();
+        for t in &deck.converter_inputs {
+            let outputs: Vec<Place> = parts.outputs.get(&t.entity_id).into_iter().flatten()
+                .filter_map(|no| pins_of(&t.entity_id)?.iter().find(|(n, _)| n == no).map(|(_, node)| place(node)))
+                .collect();
+            for end in [place(&t.plus), place(&t.minus)] {
+                bad_links.entry(end).or_default().extend(outputs.iter().copied());
+            }
+        }
+        let bad_pins: Vec<Place> = parts
+            .unreadable
+            .iter()
+            .flat_map(|(id, only)| {
+                let pins = pins_of(id).into_iter().flatten();
+                pins.filter(move |(no, _)| only.as_ref().is_none_or(|only| only.contains(no))).map(|(_, node)| place(node))
+            })
+            .collect();
+        let shared_zero: BTreeSet<Place> = bad_pins.iter().copied().filter(|p| zero.contains(p)).collect();
+        let bad = walk(bad_pins.into_iter().filter(|p| !zero.contains(p)).collect(), &bad_links, &zero);
 
         let mut touched: BTreeMap<EntityId, BTreeSet<Place>> = BTreeMap::new();
         for el in deck.wire_elements.iter().chain(&deck.cable_elements) {
-            touched.entry(el.entity_id).or_default().extend([place(&el.node_a), place(&el.node_b)]);
+            let places = [place(&el.node_a), place(&el.node_b)];
+            // 読み取れない電源の 0V と共通の電線は、流れる電流が分からない
+            if places.iter().any(|p| shared_zero.contains(p)) {
+                self.unknown.insert(el.entity_id);
+            }
+            touched.entry(el.entity_id).or_default().extend(places);
         }
         for (id, pins) in &deck.pin_nodes {
             touched.entry(*id).or_default().extend(pins.iter().map(|(_, node)| place(node)));
-            let known = pins.iter().filter(|(_, node)| fed.contains(&place(node)) || zero.contains(&place(node)));
+            let known = pins.iter().filter(|(_, node)| {
+                let at = place(node);
+                !bad.contains(&at) && (fed.contains(&at) || zero.contains(&at))
+            });
             self.pins.extend(known.map(|(no, _)| (*id, no.clone())));
         }
         let mut users: BTreeMap<Place, usize> = BTreeMap::new();
@@ -372,6 +474,7 @@ impl Reach {
                     (&mut self.ac, ac.contains(p)),
                     (&mut self.zero, zero.contains(p)),
                     (&mut self.beyond_zero, !zero.contains(p)),
+                    (&mut self.unknown, bad.contains(p)),
                 ] {
                     if holds {
                         set.insert(*id);
@@ -395,12 +498,58 @@ impl Reach {
 
     /// 計算した電圧がある電線・ケーブル・部品か。電源につながらない所の解は 0V だが、計算した値ではない。
     fn calculated(&self, id: &EntityId) -> bool {
-        self.fed.contains(id) || self.zero.contains(id)
+        !self.unknown.contains(id) && (self.fed.contains(id) || self.zero.contains(id))
     }
 
     /// `ids` のシートの回路が、直流の電源につながるか。0V 側の導体だけのシートも、つながるとみなす。
     fn feeds(&self, ids: &BTreeSet<EntityId>) -> bool {
         !self.fed.is_disjoint(ids) || (!self.zero.is_disjoint(ids) && self.beyond_zero.is_disjoint(ids))
+    }
+}
+
+/// 回路のたどり方に使う、部品ごとの性質。
+#[derive(Default)]
+struct Parts {
+    /// 外した交流の電源。
+    alternating: Vec<EntityId>,
+    /// 外した、値を読み取れない電源 (None はすべてのピン) と変換器 (出力のピン)。
+    unreadable: Vec<(EntityId, Option<Vec<String>>)>,
+    /// 交流を先へ伝える部品 (変圧器と整流器)。
+    passes_ac: Vec<EntityId>,
+    /// 入力の下限の電圧がある変換器。
+    needs_input: Vec<EntityId>,
+    /// 変換器の出力のピン。
+    outputs: BTreeMap<EntityId, Vec<String>>,
+}
+
+impl Parts {
+    fn of(sheet: &Sheet, defs: &[SymbolDef], opts: &DeckOptions, unreadable: &[(EntityId, String)]) -> Self {
+        let index = DefIndex::new(defs);
+        let mut out = Self::default();
+        for e in sheet.entities.values() {
+            let Entity::Symbol(s) = e else { continue };
+            let Some(def) = index.get(s) else { continue };
+            let converter = def.sim.as_ref().filter(|sim| sim.role == SimRole::Converter);
+            let outputs: Option<Vec<String>> = converter.map(|sim| sim.pins.iter().skip(2).map(|n| n.trim().to_string()).collect());
+            if unreadable.iter().any(|(id, _)| *id == s.id) {
+                out.unreadable.push((s.id, outputs));
+                continue;
+            }
+            if opts.left_out.contains(&s.id) {
+                out.alternating.push(s.id);
+                continue;
+            }
+            if matches!(s.symbol_id.as_str(), "transformer" | "rectifier_bridge") {
+                out.passes_ac.push(s.id);
+            }
+            if let Some(outputs) = outputs {
+                out.outputs.insert(s.id, outputs);
+                if opts.number(s, "v_in_min").is_some_and(|v| v > 0.0) {
+                    out.needs_input.push(s.id);
+                }
+            }
+        }
+        out
     }
 }
 
@@ -410,7 +559,6 @@ fn note_unfed(
     sheets: &[Sheet],
     defs: &[Vec<SymbolDef>],
     deck: &SpiceDeck,
-    opts: &DeckOptions,
     reach: &Reach,
 ) {
     /// 参照記号を示す数の上限。
@@ -420,26 +568,29 @@ fn note_unfed(
     let mut found = Vec::new();
     for (sheet, defs) in sheets.iter().zip(defs) {
         let index = DefIndex::new(defs);
-        let (mut on_ac, mut alone) = (Vec::new(), Vec::new());
+        let (mut unknown, mut on_ac, mut alone) = (Vec::new(), Vec::new(), Vec::new());
         for e in sheet.entities.values() {
             let Entity::Symbol(s) = e else { continue };
             let Some(def) = index.get(s) else { continue };
             let label = label_of(s, &def).to_string();
             let coil = relay_role(&s.symbol_id) == Some(RelayRole::Coil);
-            if loads.contains(&s.id) && reach.ac_ends.contains(&s.id) {
+            let load = deck.load_terminals.iter().any(|t| t.entity_id == s.id);
+            if load && reach.unknown.contains(&s.id) {
+                unknown.push((label, s.id, coil));
+            } else if loads.contains(&s.id) && reach.ac_ends.contains(&s.id) {
                 on_ac.push((label, s.id, coil));
             } else if loads.contains(&s.id) && reach.joined.contains(&s.id) {
                 alone.push((label, s.id, coil));
-            } else if inputs.contains(&s.id)
-                && !reach.fed_ends.contains(&s.id)
-                && !reach.ac_ends.contains(&s.id)
-                && opts.number(s, "v_in_min").is_some_and(|v| v > 0.0)
-            {
-                let message = format!("{label}: 入力が計算できる電源につながっていないため、出力を0Vとして計算しています");
+            } else if inputs.contains(&s.id) && reach.dead.contains(&s.id) {
+                let message = format!("{label}: 入力が計算できる電源につながっていないため、出力を計算していません");
                 found.push(not_judged(s.reference.clone(), vec![s.id], message));
             }
         }
-        for (mut parts, reason) in [(on_ac, "交流の電源につながるため"), (alone, "計算できる電源につながっていないため")] {
+        for (mut parts, reason) in [
+            (unknown, "値を読み取れない電源につながるため"),
+            (on_ac, "交流の電源につながるため"),
+            (alone, "計算できる電源につながっていないため"),
+        ] {
             if parts.is_empty() {
                 continue;
             }
@@ -459,6 +610,7 @@ fn note_unfed(
         }
     }
     let without_value = |id: &EntityId| loads.contains(id) || !reach.calculated(id);
+    result.findings.retain(|f| f.entity_ids.is_empty() || !f.entity_ids.iter().all(|id| reach.unknown.contains(id)));
     for d in result.devices.iter_mut().filter(|d| without_value(&d.entity_id)) {
         (d.volts, d.amps, d.unjudged) = (None, None, Some(Unjudged::NotInCircuit));
     }
