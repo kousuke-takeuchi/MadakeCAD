@@ -107,4 +107,76 @@ mod tests {
         engine.redo().unwrap().unwrap();
         assert!(std::ptr::eq(engine.project(), place), "redo");
     }
+
+    /// Taking back a batch that failed after adding a part keeps a FreeCAD link that already named that part.
+    /// 部品を置いたあとで失敗した編集を取り消しても、前からその部品を指していたFreeCADの対応付けは残る。
+    #[test]
+    fn taking_back_an_added_part_keeps_the_link_that_named_it() {
+        let part = resistor("R1", 100.0);
+        let mut project = Project::new("t");
+        let sheet_id = project.sheets[0].id;
+        project.mech_links = serde_json::from_value(json!([
+            {"entity_id": part.id(), "fcstd_path": "panel.FCStd", "object_name": "R1"}
+        ]))
+        .unwrap();
+        let mut engine = Engine::new(project);
+        let before = json_of(&engine);
+        assert_eq!(before["mech_links"].as_array().unwrap().len(), 1);
+
+        let missing = Command::UpdateEntity { sheet_id, entity: wire(90.0, "9") };
+        let add = Command::AddEntity { sheet_id, entity: part };
+        assert!(engine.execute_batch(vec![add.clone(), missing], EditOrigin::User).is_err());
+        assert_eq!(json_of(&engine), before, "batch");
+
+        engine.execute(add).unwrap();
+        engine.undo().unwrap().unwrap();
+        assert_eq!(json_of(&engine), before, "undo");
+    }
+
+    /// Taking back an edit of a wire writes back exactly what was there, even a "fixed" mark on a wire without a number.
+    /// 配線の編集を取り消すと、線番の無い配線に付いていた確定の印も含めて、編集の前と同じ内容に戻る。
+    #[test]
+    fn taking_back_a_wire_edit_restores_a_mark_without_a_number() {
+        let mut line = wire(20.0, "");
+        if let Entity::Wire(w) = &mut line {
+            (w.net, w.net_fixed) = (None, true);
+        }
+        let mut project = Project::new("t");
+        let sheet_id = project.sheets[0].id;
+        project.sheets[0].entities.insert(line.id(), line.clone());
+        let mut moved = line.clone();
+        moved.translate(0.0, 5.0);
+        for change in [
+            Command::UpdateEntity { sheet_id, entity: moved },
+            Command::DeleteEntities { sheet_id, ids: vec![line.id()] },
+        ] {
+            let mut engine = Engine::new(project.clone());
+            let before = json_of(&engine);
+            let missing = Command::UpdateEntity { sheet_id, entity: wire(90.0, "9") };
+            assert!(engine.execute_batch(vec![change.clone(), missing], EditOrigin::User).is_err());
+            assert_eq!(json_of(&engine), before, "batch {change:?}");
+            engine.execute(change.clone()).unwrap();
+            engine.undo().unwrap().unwrap();
+            assert_eq!(json_of(&engine), before, "undo {change:?}");
+        }
+    }
+
+    /// When wire numbers are kept per connection and one of several numbers cannot be set, none of them is set.
+    /// 接続ごとの線番で、いくつかの線番をまとめて付けて1つでも付けられなければ、どの線番も付かない。
+    #[test]
+    fn wire_numbers_of_connections_are_all_set_or_none() {
+        let (mut engine, sheet_id, _) = drawing();
+        let line = engine.project().sheets[0].entities.values().find(|e| matches!(e, Entity::Wire(_))).unwrap().id();
+        let mut rule = serde_json::to_value(crate::numbering_rule::NumberingRule::default()).unwrap();
+        rule["scope"] = json!("connection");
+        engine.execute(serde_json::from_value(json!({"type": "set_wire_numbering", "rule": rule})).unwrap()).unwrap();
+        let (before, revision) = (json_of(&engine), engine.revision());
+        let numbers = json!([{"wire_id": line, "number": "77"}, {"wire_id": Uuid::new_v4(), "number": "78"}]);
+        let command = json!({"type": "set_wire_numbers", "sheet_id": sheet_id, "numbers": numbers});
+
+        assert!(engine.execute(serde_json::from_value(command).unwrap()).is_err());
+
+        assert_eq!(json_of(&engine), before);
+        assert_eq!(engine.revision(), revision);
+    }
 }

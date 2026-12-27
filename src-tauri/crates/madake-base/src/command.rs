@@ -1872,7 +1872,6 @@ impl Engine {
                         "entity already exists: {id}"
                     )));
                 }
-                let entity = without_stray_mark(entity);
                 sheet.entities.insert(id, entity.clone());
                 Ok((
                     vec![PatchOp::EntityUpserted { sheet_id: *sheet_id, entity }],
@@ -1890,6 +1889,7 @@ impl Engine {
             Command::DistributeFootprints { sheet_id, ids, axis, pitch } => {
                 let sheet = self.project.sheet(*sheet_id).ok_or(CoreError::SheetNotFound(*sheet_id))?;
                 let moves = crate::panel::distribute_moves(sheet, ids, *axis, *pitch)?;
+                let entity = self.checked_mark(entity);
                 self.apply_footprint_moves(*sheet_id, moves)
             }
             Command::AddCable { sheet_id, cable } => {
@@ -1945,7 +1945,6 @@ impl Engine {
                 if !sheet.entities.contains_key(&id) {
                     return Err(CoreError::EntityNotFound(id));
                 }
-                let mut entity = without_stray_mark(entity);
                 // 線番の表を知らないクライアントは`number`と`net_name`を落として送る。前の指し先を引き継ぐ
                 if let (false, Entity::Wire(new), Some(Entity::Wire(old))) =
                     (self.restoring, &mut entity, sheet.entities.get(&id))
@@ -1963,6 +1962,7 @@ impl Engine {
                     vec![PatchOp::EntityUpserted { sheet_id: *sheet_id, entity }],
                     vec![Command::UpdateEntity {
                         sheet_id: *sheet_id,
+                let mut entity = self.checked_mark(entity);
                         entity: old,
                     }],
                 ))
@@ -2335,7 +2335,13 @@ impl Engine {
                     let (mut ops, mut inverse) = (Vec::new(), Vec::new());
                     for edit in numbers {
                         self.nets.forget_numbers();
-                        let (o, inv) = match crate::connection_number::set_legacy(&mut self.project, edit)? {
+                        let legacy = crate::connection_number::set_legacy(&mut self.project, edit).inspect_err(|_| {
+                            if let Some(before) = &before {
+                                self.project = before.clone();
+                                self.nets = Default::default();
+                            }
+                        })?;
+                        let (o, inv) = match legacy {
                             Some(done) => done,
                             None => set(&mut self.project, &mut self.nets, *sheet_id, std::slice::from_ref(edit)),
                         };
@@ -2361,6 +2367,8 @@ impl Engine {
                 let allowed = crate::number_table::Allowed { duplicate: *allow_duplicate, issued: *change_issued };
                 if !*allow_duplicate && !self.restoring && crate::connection_number::used_elsewhere(&self.project, anchors, text.trim()) {
                     return Err(CoreError::InvalidCommand(format!("線番 {} は別の接続で使われています", text.trim())));
+                    // 途中の配線に付けられなければ、先に付けた分も戻す
+                    let before = (numbers.len() > 1).then(|| self.project.clone());
                 }
                 self.on_nets(|w| anchors.contains(&w.1), |project, nets| {
                     crate::number_table::set_number(project, nets, anchors, text, *state, allowed)
@@ -2710,7 +2718,17 @@ impl Engine {
         }
     }
 
-    /// `entity_ids`を指すFreeCAD対応付けを解除する (要素・シートの削除で使う)。
+    /// 図面へ書く要素の写し。線番の無い配線の確定の印は外す。履歴を戻す適用では、覚えた内容のまま書く。
+    fn checked_mark(&self, entity: &Entity) -> Entity {
+        let mut entity = entity.clone();
+        if !self.stepping_history() {
+            clear_stray_mark(&mut entity);
+        }
+        entity
+    }
+
+    /// `entity_ids`を指すFreeCAD対応付けを解除する (要素・シートの削除で使う)。履歴を1段ずつ戻す適用では
+    /// 何もしない: 編集が変えた対応付けは専用の逆コマンドが戻すので、残っているのは編集の前からあったもの。
     /// 逆コマンドは解除した対応付けを元の位置へ戻すもの。元の位置の小さい順に並べてあるので、
     /// 順に適用すると一覧の並びが元どおりになる。
     fn remove_mech_links(
@@ -2745,6 +2763,9 @@ impl Engine {
         name: &Option<String>,
         no: &Option<Option<String>>,
         company: &Option<String>,
+        if self.stepping_history() {
+            return (Vec::new(), Vec::new());
+        }
         drawing_no: &Option<String>,
         title: &Option<String>,
     ) -> Result<(Vec<PatchOp>, Vec<Command>)> {
@@ -3511,13 +3532,6 @@ pub(crate) fn clear_stray_mark(entity: &mut Entity) {
     if let Entity::Wire(w) = entity {
         w.net_fixed &= w.net.as_deref().is_some_and(|n| !n.trim().is_empty());
     }
-}
-
-/// 線番の無い配線に確定の印が付かないようにした写し。
-fn without_stray_mark(entity: &Entity) -> Entity {
-    let mut entity = entity.clone();
-    clear_stray_mark(&mut entity);
-    entity
 }
 
 /// 端子番号が `rename` (旧表示ラベル→新表示ラベル) で変わるとき、端子番号を指している指定
@@ -10138,3 +10152,112 @@ mod tests {
         assert!(taken_back > 100, "コマンドを取り消して戻す場合が足りない: {taken_back}");
     }
 }
+
+    /// 必ず断られるコマンド。
+    fn refused_command(rng: &mut Rng, project: &Project) -> Command {
+        let sheet_id = project.sheets[0].id;
+        match rng.below(5) {
+            0 => Command::RenameSheet { sheet_id: Uuid::new_v4(), name: "missing".into() },
+            1 => Command::UpdateEntity { sheet_id, entity: sample_wire() },
+            2 => Command::AddEntity { sheet_id, entity: leader_note(Uuid::new_v4()) },
+            3 => Command::MoveEntities { sheet_id: Uuid::new_v4(), ids: Vec::new(), dx: 2.5, dy: 0.0 },
+            _ => Command::SetTerminalNumbers { sheet_id, entity_id: Uuid::new_v4(), numbers: None },
+        }
+    }
+
+    /// 前の内容が残りやすい図面: 図面に無い要素を指す対応付けと、線番の無い配線の確定の印がある。`by_connection`なら
+    /// 線番を接続ごとに付ける。戻り値の要素は、対応付けが指すidを持つ、まだ置いていない部品。
+    fn drawing_with_leftovers(rng: &mut Rng, by_connection: bool) -> (Engine, Vec<Entity>) {
+        let mut project = Project::new("generated");
+        project.sheets[0].id = rng.id();
+        if by_connection {
+            let mut rule = serde_json::to_value(&project.wire_numbering).unwrap();
+            rule["scope"] = "connection".into();
+            project.wire_numbering = serde_json::from_value(rule).unwrap();
+        }
+        let mut line = sample_wire();
+        if let Entity::Wire(w) = &mut line {
+            (w.id, w.net, w.net_fixed) = (rng.id(), None, true);
+        }
+        project.sheets[0].entities.insert(line.id(), line);
+        let mut absent = Vec::new();
+        for n in 0..3 {
+            let mut entity = sample_wire();
+            entity.set_id(rng.id());
+            project.mech_links.push(mech_link(entity.id(), &format!("L{n}")));
+            absent.push(entity);
+        }
+        (Engine::new(project), absent)
+    }
+
+    /// Over many generated drawings, a batch that fails at any position and for any reason, an undo that fails part way and a single edit that is refused all leave the drawing exactly as it was.
+    /// 自動で作った多数の図面で、まとめた編集がどの位置でどの理由で失敗しても、元に戻す操作が途中で失敗しても、1つの編集が断られても、図面は前とまったく同じになる。
+    #[test]
+    fn any_failure_leaves_a_generated_drawing_as_before() {
+        // 保存しない値 (配線の優先順) も比べる
+        let state = |engine: &Engine| (serde_json::to_value(engine.project()).unwrap(), format!("{:?}", engine.project()));
+        let mut rng = Rng(0xA076_1D64_78BD_642F);
+        let (mut taken_back, mut steps_back, mut refused) = (0, 0, 0);
+        for series in 0..40 {
+            let (mut engine, absent) = drawing_with_leftovers(&mut rng, series % 2 == 0);
+            let mut made: Vec<EntityId> = engine.project().sheets[0].entities.keys().copied().collect();
+            for step in 0..40 {
+                if engine.project.sheets.is_empty() {
+                    break;
+                }
+                let sheet_id = engine.project().sheets[0].id;
+                let mut commands: Vec<Command> = (0..1 + rng.below(4))
+                    .map(|_| match rng.below(6) {
+                        0 => Command::AddEntity { sheet_id, entity: rng.pick(&absent).unwrap() },
+                        1 => {
+                            let ids: Vec<EntityId> = made.iter().copied().chain([Uuid::nil()]).collect();
+                            let numbers = (0..3)
+                                .map(|n| WireNumber {
+                                    wire_id: rng.pick(&ids).unwrap(),
+                                    number: Some(format!("w{n}")),
+                                    fixed: None,
+                                })
+                                .collect();
+                            Command::SetWireNumbers { sheet_id, numbers }
+                        }
+                        _ => random_command(&mut rng, engine.project(), &mut made),
+                    })
+                    .collect();
+                if engine.project.sheets.len() == 1 && commands.iter().any(|c| matches!(c, Command::RemoveSheet { .. })) {
+                    continue;
+                }
+                let context = format!("series {series} step {step}: {commands:?}");
+                let (before, revision, depth) = (state(&engine), engine.revision(), engine.undo_depth());
+
+                let mut failing = commands.clone();
+                failing.insert(rng.below(failing.len() + 1), refused_command(&mut rng, engine.project()));
+                taken_back += usize::from(failing.iter().all(crate::rollback::rolls_back_by_inverse));
+                assert!(engine.execute_batch(failing, EditOrigin::User).is_err(), "{context}");
+                assert_eq!(state(&engine), before, "batch {context}");
+
+                let single = commands.remove(0);
+                match engine.execute(single) {
+                    Err(_) => {
+                        refused += 1;
+                        assert_eq!(state(&engine), before, "single {context}");
+                        assert_eq!((engine.revision(), engine.undo_depth()), (revision, depth), "single {context}");
+                    }
+                    Ok(_) if engine.undo_depth() > depth => {
+                        let after = state(&engine);
+                        let mut back = engine.undo_stack.iter().last().unwrap().inverse.clone();
+                        let missing = Command::RenameSheet { sheet_id: Uuid::new_v4(), name: "missing".into() };
+                        back.insert(rng.below(back.len() + 1), missing);
+                        steps_back += usize::from(back.iter().all(crate::rollback::rolls_back_by_inverse));
+                        assert!(engine.apply_restoring(&back).is_err(), "{context}");
+                        assert_eq!(state(&engine), after, "failed undo {context}");
+                        engine.undo().unwrap().unwrap();
+                        assert_eq!(state(&engine), before, "undo {context}");
+                        engine.redo().unwrap().unwrap();
+                        assert_eq!(state(&engine), after, "redo {context}");
+                    }
+                    Ok(_) => {}
+                }
+            }
+        }
+        assert!(taken_back > 100 && steps_back > 100 && refused > 100, "{taken_back} {steps_back} {refused}");
+    }
