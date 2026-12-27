@@ -197,17 +197,19 @@ describe("applying symbol properties together with electrical ratings", () => {
   const ratings: Command = { type: "set_device_electrical", id: "d1", values: { rated_a: "2" } };
   function batched(initial: SymbolEntity, parts: Part[] = [], inputs?: Record<string, number>) {
     const batches: Command[][] = [];
+    const sent: Command[] = [];
+    const logs: string[] = [];
     const apply = createSymbolApply({
       find: () => initial,
       resolve: (e) => ({ id: e.symbol_id, category: "", pins: [] }) as unknown as SymbolDef,
       search: async (q) => parts.filter((p) => p.part_no === q),
-      execute: async () => undefined,
+      execute: async (command) => sent.push(command),
       executeBatch: async (commands) => batches.push(commands),
       inputs: () => inputs,
-      log: () => {},
-      t: (key) => key,
+      log: (line) => logs.push(line),
+      t: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key),
     });
-    return { batches, apply };
+    return { batches, sent, logs, apply };
   }
 
   // ja: シンボルの変更と電気特性の入力は、元に戻す1回で戻る1つの操作にまとめる
@@ -225,11 +227,22 @@ describe("applying symbol properties together with electrical ratings", () => {
     expect(s.batches).toEqual([[ratings]]);
   });
 
-  // ja: 型番を変えると、以前の版の配置で入った前の部品の定格を取り消す
-  it("cancels the old part's migrated rating on a part number change", async () => {
+  // ja: 型番を変えても、前の部品の定格と同じ入力値を取り消さず、残した項目をメッセージで知らせる
+  it("keeps an entered value equal to the old part's rating and says so", async () => {
     const drawn = symbol({ value: "OLD", device: "d1" } as Partial<SymbolEntity>);
     const s = batched(drawn, [part("OLD", { rated_current_a: 5 })], { rated_a: 5 });
     await s.apply("s1", "e1", edit({ value: "NEW" }));
-    expect(s.batches[0]).toContainEqual({ type: "set_device_electrical", id: "d1", values: { rated_a: null } });
+    expect(s.batches).toEqual([]);
+    expect(s.sent.map((c) => c.type)).toEqual(["update_entity"]);
+    expect(s.logs).toContain('properties.inputsKeptLog {"reference":"L1","fields":"electrical.field.rated_a"}');
+  });
+
+  // ja: 型番と同時に入力した項目は、残した値として知らせない
+  it("does not report an item that is entered together with the part number", async () => {
+    const drawn = symbol({ value: "OLD", device: "d1" } as Partial<SymbolEntity>);
+    const s = batched(drawn, [part("OLD", { rated_current_a: 5 })], { rated_a: 5 });
+    await s.apply("s1", "e1", edit({ value: "NEW" }), [ratings]);
+    expect(s.batches).toHaveLength(1);
+    expect(s.logs).toEqual([]);
   });
 });

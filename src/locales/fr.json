@@ -1781,9 +1781,18 @@
     "error": {
       "format": "Saisissez {label} sous la forme \"{example}\".",
       "poles": " Saisissez le nombre de pôles dans le champ Pôles.",
-      "unit": "L'unité de {label} est {unit}. Saisissez \"{example}\" ou \"{number}\".",
+      "unit": "L'unité pour {quantity} est {unit}. Saisissez \"{example}\" ou \"{number}\".",
       "number": "Saisissez {label} sous forme de nombre.",
       "range": "{label} est hors de la plage autorisée."
+    },
+    "quantity": {
+      "voltage": "tension",
+      "current": "courant",
+      "power": "puissance",
+      "capacity": "puissance apparente",
+      "frequency": "fréquence",
+      "resistance": "résistance",
+      "ratio": "rapport"
     },
     "field": {
       "system": "Type d'alimentation",
@@ -1834,6 +1843,7 @@
   },
   "properties": {
     "ratingsFromPartLog": "{reference} : caractéristiques de la base de pièces appliquées",
+    "inputsKeptLog": "{reference} : valeurs saisies conservées après le changement de référence ({fields}). Vérifiez-les avec la nouvelle pièce",
     "title": "Propriétés",
     "selectedCount": "{count} sélectionné(s)",
     "none": "Aucune sélection",

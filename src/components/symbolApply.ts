@@ -12,13 +12,13 @@ import {
   ratingTarget,
   type RatingTarget,
 } from "./partRating";
-import { staleInputs } from "./electrical";
+import { fieldLabel, keptInputs } from "./electrical";
+import type { Severity } from "../stores/severity";
 import { symbolAttrs } from "./propertyCommands";
 
 export type SymbolEntity = Extract<Entity, { kind: "symbol" }>;
 
 /** プロパティの入力欄の内容。 */
-import type { Severity } from "../stores/severity";
 export interface SymbolEdit {
   reference: string;
   value: string;
@@ -35,7 +35,7 @@ export interface SymbolApplyDeps {
   execute: (command: Command) => Promise<unknown>;
   /** 複数のコマンドを1回の操作として実行する。 */
   executeBatch?: (commands: Command[]) => Promise<unknown>;
-  /** 機器の入力値 (型番を変えたとき、前の部品の値を取り消すのに使う)。 */
+  /** 機器の入力値 (型番を変えたとき、残した値を知らせるのに使う)。 */
   inputs?: (deviceId: string) => Record<string, RatingValue> | undefined;
   log: (line: string, severity?: Severity) => void;
   t: (key: string, values?: Record<string, unknown>) => string;
@@ -105,10 +105,12 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
       if (extra.length) await batch(extra, edited.reference.trim() || deps.t("simulation.unnamedPart"));
       return;
     }
-    const stale =
-      entity.value.trim() === edited.value.trim()
+    // 同時に入力した項目は、いま決めた値なので知らせない
+    const entering = new Set(extra.flatMap((c) => (c.type === "set_device_electrical" ? Object.keys(c.values) : [])));
+    const keptFields =
+      entity.value.trim() === edited.value.trim() || !entity.device
         ? []
-        : staleInputs(entity.device, entity.device ? deps.inputs?.(entity.device) : undefined, entity.attrs ?? {}, oldPart);
+        : keptInputs(deps.inputs?.(entity.device), entity.attrs ?? {}, oldPart, newPart).filter((f) => !entering.has(f));
 
     const reference = edited.reference.trim() || deps.t("simulation.unnamedPart");
     const blockChanged = isDeviceBlock(entity) !== edited.deviceBlock;
@@ -118,8 +120,7 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
         sheet_id: sheetId,
         entity: { ...entity, reference: edited.reference, value: edited.value, attrs },
       };
-      // 型番の変更の取り消しが先、入力欄の値が後 (同じ項目は入力欄の値になる)
-      const commands = [update, ...stale, ...extra];
+      const commands = [update, ...extra];
       if (commands.length > 1 && deps.executeBatch) await deps.executeBatch(commands);
       else await deps.execute(update);
     } catch (e) {
@@ -132,6 +133,10 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
     }
     const message = ratingMessage(base, attrs, target, reference, deps.t);
     if (message) deps.log(message);
+    if (keptFields.length) {
+      const fields = keptFields.map((f) => fieldLabel(f, deps.t)).join(", ");
+      deps.log(deps.t("properties.inputsKeptLog", { reference, fields }), "warning");
+    }
   }
 
   async function batch(commands: Command[], reference: string) {

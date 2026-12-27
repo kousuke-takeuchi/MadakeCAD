@@ -1781,9 +1781,18 @@
     "error": {
       "format": "{label}は「{example}」の形式で入力してください。",
       "poles": "極数は「極数」の欄に入力してください。",
-      "unit": "{label}の単位は {unit} です。「{example}」または「{number}」と入力してください。",
+      "unit": "{quantity}の単位は {unit} です。「{example}」または「{number}」と入力してください。",
       "number": "{label}は数値で入力してください。",
       "range": "{label}は、入力できる範囲の値を入力してください。"
+    },
+    "quantity": {
+      "voltage": "電圧",
+      "current": "電流",
+      "power": "電力",
+      "capacity": "容量",
+      "frequency": "周波数",
+      "resistance": "抵抗",
+      "ratio": "割合"
     },
     "field": {
       "system": "電源の種類",
@@ -1834,6 +1843,7 @@
   },
   "properties": {
     "ratingsFromPartLog": "{reference}: 部品DBの定格を反映しました",
+    "inputsKeptLog": "{reference}: 入力した値は、型番を変更しても残しています ({fields})。新しい型番の定格と合うか確認してください",
     "title": "プロパティ",
     "selectedCount": "{count} 個選択",
     "none": "選択なし",

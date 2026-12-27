@@ -1781,9 +1781,18 @@
     "error": {
       "format": "Enter {label} as \"{example}\".",
       "poles": " Enter the number of poles in the Poles field.",
-      "unit": "The unit of {label} is {unit}. Enter \"{example}\" or \"{number}\".",
+      "unit": "The unit of {quantity} is {unit}. Enter \"{example}\" or \"{number}\".",
       "number": "Enter {label} as a number.",
       "range": "{label} is out of range."
+    },
+    "quantity": {
+      "voltage": "voltage",
+      "current": "current",
+      "power": "power",
+      "capacity": "capacity",
+      "frequency": "frequency",
+      "resistance": "resistance",
+      "ratio": "ratio"
     },
     "field": {
       "system": "Supply type",
@@ -1834,6 +1843,7 @@
   },
   "properties": {
     "ratingsFromPartLog": "{reference}: applied the ratings from the parts database",
+    "inputsKeptLog": "{reference}: kept the entered values after the part number change ({fields}). Check them against the new part",
     "title": "Properties",
     "selectedCount": "{count} selected",
     "none": "Nothing selected",

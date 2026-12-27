@@ -1,7 +1,7 @@
 // プロパティの「電気特性」の表示内容と、送るコマンドの仕様。
 import { describe, expect, it } from "vitest";
 import type { ElectricalField, ElectricalView, Part } from "../ipc";
-import { badgeOf, changedValues, deviceCommands, errorText, fieldHints, sectionHints, staleInputs } from "./electrical";
+import { badgeOf, changedValues, deviceCommands, errorText, fieldHints, keptInputs, sectionHints } from "./electrical";
 import { attrsForPartChange, partAttrs } from "./partRating";
 
 const t = (key: string, values?: Record<string, unknown>) => (values ? `${key} ${JSON.stringify(values)}` : key);
@@ -34,7 +34,7 @@ describe("electrical ratings section", () => {
     expect(errorText(view("protective", [rated]), rated, t)).toContain('"example":"20 A"');
     expect(errorText(view("protective", [rated]), rated, t)).toContain("electrical.error.poles");
     const coil = field("coil_v", { error: "unit" });
-    expect(errorText(view("coil", [coil]), coil, t)).toContain('"unit":"V"');
+    expect(errorText(view("coil", [coil]), coil, t)).toContain('"quantity":"electrical.quantity.voltage","unit":"V"');
   });
 
   // ja: 部品DBと違う値には部品DBの値と戻す操作を、読み取れなかった以前の値には元の文字を表示する
@@ -66,14 +66,21 @@ describe("electrical ratings section", () => {
     expect(deviceCommands(["a"], {})).toEqual([]);
   });
 
-  // ja: 型番を変えると、以前の版の配置で残った前の部品の定格は取り消し、新しい版で入力した値は残す
-  it("cancels a value left by an older placement but keeps entries made on a newer one", () => {
+  // ja: 型番を変えても入力値は残し、新しい部品の定格と違うものと、前の部品から写した可能性があるものを挙げる
+  it("names the kept entries to check after a part number change", () => {
     const old = { rated_current_a: 5 } as Part;
-    expect(staleInputs("d", { rated_a: 5 }, {}, old)).toEqual([
-      { type: "set_device_electrical", id: "d", values: { rated_a: null } },
-    ]);
-    expect(staleInputs("d", { rated_a: 3 }, {}, old)).toEqual([]);
-    expect(staleInputs("d", { rated_a: 5 }, { part_ratings: "{}" }, old)).toEqual([]);
+    const next = { rated_current_a: 10, ratings: { rated_a: 10 } } as unknown as Part;
+    expect(keptInputs({ rated_a: 5 }, {}, old, null)).toEqual(["rated_a"]);
+    expect(keptInputs({ rated_a: 3, poles: 3 }, {}, old, next)).toEqual(["rated_a"]);
+    expect(keptInputs({ rated_a: 10 }, {}, old, next)).toEqual([]);
+    expect(keptInputs({ rated_a: 5 }, { part_ratings: "{}" }, old, null)).toEqual([]);
+    expect(keptInputs(undefined, {}, old, next)).toEqual([]);
+  });
+
+  // ja: 値が違う部品をまとめて選び、入力した文字を消しただけの欄は、どの部品の値も取り消さない
+  it("does not clear differing values when a typed text is deleted again", () => {
+    const mixed = field("rated_a", { mixed: true, source: "input" });
+    expect(changedValues(view("load", [mixed], ["a", "b"]), { rated_a: "" })).toEqual({});
   });
 
   // ja: 型付きの定格を持つ部品は part_ratings に写し、型番を変えると前の部品の定格を残さない

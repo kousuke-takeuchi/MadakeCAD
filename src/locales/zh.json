@@ -1781,9 +1781,18 @@
     "error": {
       "format": "请按“{example}”的格式输入{label}。",
       "poles": "极数请在“极数”栏输入。",
-      "unit": "{label}的单位是 {unit}。请输入“{example}”或“{number}”。",
+      "unit": "{quantity}的单位是 {unit}。请输入“{example}”或“{number}”。",
       "number": "请用数值输入{label}。",
       "range": "{label}超出可输入的范围。"
+    },
+    "quantity": {
+      "voltage": "电压",
+      "current": "电流",
+      "power": "功率",
+      "capacity": "容量",
+      "frequency": "频率",
+      "resistance": "电阻",
+      "ratio": "比例"
     },
     "field": {
       "system": "电源类型",
@@ -1834,6 +1843,7 @@
   },
   "properties": {
     "ratingsFromPartLog": "{reference}：已应用零件库的额定值",
+    "inputsKeptLog": "{reference}：更改型号后保留了输入的值（{fields}）。请确认与新型号的额定值是否相符",
     "title": "属性",
     "selectedCount": "已选择 {count} 项",
     "none": "未选择任何对象",
