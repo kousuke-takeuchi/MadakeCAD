@@ -275,6 +275,24 @@ are refused by the engine (`add_sheet`, `rename_sheet`, `duplicate_sheet`); undo
 were. Generated names (PLC pages, tidy variants, copies) take a free number. The last sheet cannot be removed, and
 reverting an agent turn is refused when it would leave no sheet or repeat a name. `restore_sheet` does not check.
 
+As built (2026-12-27, stage 7):
+
+- Rule C was already done in stage 2. Rule D: 200 entries (`madake-base/src/history.rs`). `undo_depth` also counts
+  dropped entries, because agent turns remember depth ranges. `revert_range` returns `RevertConflict` for a range
+  whose edits of that origin were dropped, instead of reverting part of a turn.
+- Benchmark `madake-base/tests/engine_copy_cost.rs` (release, Apple Silicon 12 cores, load average 17 to 67 from
+  other builds, median of 31). Before, at 200 sheets and 40,000 wires: clone 6.3 ms, drop 3.7 ms, one edit 19.9 ms,
+  the same edit as a batch 33.9 ms, undo 12.5 ms, redo 12.4 ms. At 50 sheets and 10,000 wires: batch 7.3 ms against
+  3.8 ms, undo 2.5 ms. The copy was about 30% of a batch edit and most of an undo, so the gate of decision 1 is met.
+- After: batch 21.5 ms (one edit 21.2 ms), undo 0.94 ms, redo 0.93 ms; at 10,000 wires 4.0 ms, 0.09 ms, 0.09 ms.
+- `apply_all` skips the copy only when every command is listed in `madake-base/src/rollback.rs` (add, update, delete,
+  move, rename sheet and the restore commands these leave). A listed command changes nothing when it fails and its
+  inverses restore the drawing exactly. All other commands keep the copy, so a new command is safe by default.
+  `revert_range` still takes its own copy, which it needs for its checks. Unit tests compare every rollback with a
+  full copy.
+- Not changed: a single `execute` never copied the drawing for rollback, and a snapshot held by a running
+  calculation still makes the next edit copy it.
+
 ## Test plan
 
 Each test carries the two-line English and Japanese specification sentence the project requires.

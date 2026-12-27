@@ -70,6 +70,7 @@ pub mod project_sim;
 pub mod plc_options;
 pub mod relay_xref;
 pub mod reports;
+mod rollback;
 pub mod search;
 pub mod shape;
 pub mod sheet_names;

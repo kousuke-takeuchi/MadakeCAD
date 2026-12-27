@@ -1,4 +1,5 @@
-//! `Engine::apply_all` が毎回取るプロジェクト全体のコピーの費用の計測
+//! プロジェクト全体のコピーの費用の計測。`Engine::apply_all` は、よく使うコマンドでは写しを取らず
+//! 逆コマンドで戻すが、ほかのコマンドでは毎回写しを取る
 //! (再設計spec `docs/superpowers/specs/2026-12-25-engine-build-design.md` の判断1の材料)。
 //!
 //! 通常の検査では実行しない (`#[ignore]`)。計測するとき:
@@ -23,7 +24,8 @@ fn entity(value: serde_json::Value) -> Entity {
     serde_json::from_value(value).expect("entity json")
 }
 
-fn sheet_entities() -> Vec<Entity> {
+/// 参照記号は図面全体で重ならないよう、シートごとに番号をずらす。
+fn sheet_entities(sheet: usize) -> Vec<Entity> {
     let mut out = Vec::with_capacity(PER_SHEET);
     for i in 0..100 {
         let x = 20.0 + (i % 20) as f64 * 17.5;
@@ -31,7 +33,7 @@ fn sheet_entities() -> Vec<Entity> {
         out.push(entity(json!({
             "kind": "symbol", "id": Uuid::new_v4(), "symbol_id": "resistor",
             "at": {"x": x, "y": y}, "rotation": 0, "mirror": false,
-            "reference": format!("R{}", i + 1), "value": "10k",
+            "reference": format!("R{}", sheet * 100 + i + 1), "value": "10k",
         })));
         for k in 0..2 {
             let yy = y + 10.0 + k as f64 * 5.0;
@@ -63,8 +65,8 @@ fn build(sheets: usize) -> (Engine, SheetId, Uuid) {
     let mut engine = Engine::new(project);
     let ids: Vec<SheetId> = engine.project().sheets.iter().map(|s| s.id).collect();
     let mut first = None;
-    for sheet_id in &ids {
-        let commands: Vec<Command> = sheet_entities()
+    for (n, sheet_id) in ids.iter().enumerate() {
+        let commands: Vec<Command> = sheet_entities(n)
             .into_iter()
             .map(|entity| {
                 first.get_or_insert(entity.id());
@@ -101,17 +103,23 @@ fn us(d: Duration) -> f64 {
 #[ignore = "計測用。--ignored --nocapture で実行する"]
 fn measure_the_cost_of_the_whole_project_copy() {
     println!(
-        "| シート | 要素 | JSON MB | clone µs | execute(1件) µs | execute_batch(1件) µs | batch(10件) µs | undo µs | redo µs | コピーの割合 |"
+        "| シート | 要素 | 配線 | JSON MB | clone µs | drop µs | execute(1件) µs | execute_batch(1件) µs | batch(10件) µs | undo µs | redo µs | コピー(clone+drop)÷batch(1件) |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|");
     for sheets in [1usize, 10, 50, 200] {
         let (mut engine, sheet_id, id) = build(sheets);
         let entities: usize = engine.project().sheets.iter().map(|s| s.entities.len()).sum();
+        let wires: usize = engine.project().sheets.iter().flat_map(|s| s.entities.values()).filter(|e| matches!(e, Entity::Wire(_))).count();
         let json_mb = serde_json::to_vec(engine.project()).unwrap().len() as f64 / 1e6;
         let mv = |dx: f64| Command::MoveEntities { sheet_id, ids: vec![id], dx, dy: 0.0 };
         let runs = 31;
 
         let clone = median(runs, || timed(|| engine.project().clone()));
+        // 写しは編集のあとに放すので、放す時間もコピーの費用に含まれる
+        let release = median(runs, || {
+            let copy = engine.project().clone();
+            timed(|| drop(copy))
+        });
         let single = median(runs, || timed(|| engine.execute(mv(2.5)).unwrap()));
         let batch1 = median(runs, || {
             timed(|| engine.execute_batch(vec![mv(2.5)], EditOrigin::User).unwrap())
@@ -123,7 +131,7 @@ fn measure_the_cost_of_the_whole_project_copy() {
                     .unwrap()
             })
         });
-        // undo / redo は1件の移動を対象にする (どちらも apply_all を通るのでコピーを伴う)
+        // undo / redo は1件の移動を対象にする (どちらも apply_all を通る)
         engine.execute(mv(2.5)).unwrap();
         let mut undo_times = Vec::new();
         let mut redo_times = Vec::new();
@@ -137,14 +145,15 @@ fn measure_the_cost_of_the_whole_project_copy() {
         let redo = redo_times[runs / 2];
 
         println!(
-            "| {sheets} | {entities} | {json_mb:.2} | {:.0} | {:.1} | {:.0} | {:.0} | {:.0} | {:.0} | {:.0}% |",
+            "| {sheets} | {entities} | {wires} | {json_mb:.2} | {:.0} | {:.0} | {:.1} | {:.0} | {:.0} | {:.0} | {:.0} | {:.0}% |",
             us(clone),
+            us(release),
             us(single),
             us(batch1),
             us(batch10),
             us(undo),
             us(redo),
-            100.0 * us(clone) / us(batch1).max(1e-9),
+            100.0 * (us(clone) + us(release)) / us(batch1).max(1e-9),
         );
     }
 }

@@ -1389,8 +1389,15 @@ impl Engine {
     ///
     /// 戻り値は (生成patch, 逆コマンド列)。逆コマンドは適用と逆順に並べてあるので、
     /// そのまま順に適用すれば元へ戻る。
+    ///
+    /// 全部が[`crate::rollback::rolls_back_by_inverse`]のコマンドなら、図面の写しを取らず、失敗したときは
+    /// それまでの逆コマンドで戻す (手間が図面の大きさでなく編集の大きさで決まる)。
     fn apply_all(&mut self, cmds: &[Command]) -> Result<(Vec<PatchOp>, Vec<Command>)> {
-        let snapshot = self.project.clone();
+        let by_inverse = cmds.iter().all(crate::rollback::rolls_back_by_inverse);
+        let snapshot = (!by_inverse).then(|| self.project.clone());
+        // 試験では、逆コマンドで戻した図面が適用前と同じことを、毎回確かめる
+        #[cfg(test)]
+        let expected = serde_json::to_value(&*self.project).expect("図面は書き出せる");
         let mut ops = Vec::new();
         let mut groups: Vec<Vec<Command>> = Vec::new();
         for cmd in cmds {
@@ -1400,14 +1407,30 @@ impl Engine {
                     groups.push(inv);
                 }
                 Err(e) => {
+                    match snapshot {
+                        Some(snapshot) => self.project = snapshot,
+                        None => self.roll_back(&groups),
+                    }
                     self.nets = Default::default();
-                    self.project = snapshot;
+                    #[cfg(test)]
+                    assert_eq!(serde_json::to_value(&*self.project).expect("図面は書き出せる"), expected);
                     return Err(e);
                 }
             }
         }
         groups.reverse();
         Ok((ops, groups.into_iter().flatten().collect()))
+    }
+
+    /// 適用し終えたコマンドの逆コマンドを、新しい順に適用して戻す。以前の図面へ戻すので、undoと同じく
+    /// 検査をせず、覚えた値をそのまま書く。
+    fn roll_back(&mut self, groups: &[Vec<Command>]) {
+        let flags = (self.restoring, self.reverting);
+        (self.restoring, self.reverting) = (true, false);
+        for cmd in groups.iter().rev().flatten() {
+            self.apply(cmd).expect("直前の適用は戻せる");
+        }
+        (self.restoring, self.reverting) = flags;
     }
 
     /// コマンドを適用し、(生成patch, 逆コマンド列) を返す。履歴には触れない。
@@ -10078,5 +10101,40 @@ mod tests {
                 assert_eq!(json(&engine), states[depth], "series {series} redo to {depth}");
             }
         }
+    }
+
+    /// Over many generated batches that fail at their last command, the drawing stays exactly as it was, whether it is restored from a copy or by taking the commands back.
+    /// 自動で作った多数のまとめた編集を最後のコマンドで失敗させても、図面は編集の前と同じになる (写しから戻す場合も、コマンドを取り消して戻す場合も)。
+    #[test]
+    fn generated_batches_that_fail_leave_the_drawing_as_before() {
+        let mut rng = Rng(0xD1B5_4A32_D192_ED03);
+        let mut taken_back = 0;
+        for series in 0..40 {
+            let mut project = Project::new("generated");
+            project.sheets[0].id = rng.id();
+            let mut engine = Engine::new(project);
+            let mut made = Vec::new();
+            for step in 0..60 {
+                if engine.project.sheets.is_empty() {
+                    break;
+                }
+                let mut commands: Vec<Command> =
+                    (0..1 + rng.below(3)).map(|_| random_command(&mut rng, engine.project(), &mut made)).collect();
+                if engine.project.sheets.len() == 1 && commands.iter().any(|c| matches!(c, Command::RemoveSheet { .. })) {
+                    continue;
+                }
+                let before = serde_json::to_value(engine.project()).unwrap();
+                let mut failing = commands.clone();
+                failing.push(Command::RenameSheet { sheet_id: Uuid::new_v4(), name: "missing".into() });
+                if failing.iter().all(crate::rollback::rolls_back_by_inverse) {
+                    taken_back += 1;
+                }
+                assert!(engine.execute_batch(failing, EditOrigin::User).is_err());
+                assert_eq!(serde_json::to_value(engine.project()).unwrap(), before, "series {series} step {step}: {commands:?}");
+                commands.truncate(1);
+                let _ = engine.execute(commands.remove(0));
+            }
+        }
+        assert!(taken_back > 100, "コマンドを取り消して戻す場合が足りない: {taken_back}");
     }
 }
