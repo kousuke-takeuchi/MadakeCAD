@@ -84,12 +84,22 @@ export interface SimulationBandState {
   ranAt: Date | null;
   /** 交流の計算の要約 (交流の電源がない図面では無い)。 */
   ac?: { with_dc: boolean };
+  /** 計算の状態。交流だけの図面で、計算できた負荷がなければ not_run。 */
+  status?: SolveStatus;
 }
 
 export function simulationBand(s: SimulationBandState): SolveBandState | null {
   if (s.error !== null) return { kind: "err", titleKey: "simulation.band.failed", text: s.error };
   if (!s.hasResult) return null;
   if (s.stale) return { kind: "off", titleKey: "simulation.band.notRun", textKey: "simulation.band.staleText" };
+  if (s.status?.state === "not_run") {
+    return {
+      kind: "off",
+      titleKey: "simulation.band.notEvaluated",
+      textKey: "simulation.band.notEvaluatedAc",
+      params: { sheet: s.sheetName, time: formatRunTime(s.ranAt) },
+    };
+  }
   return {
     kind: "ok",
     titleKey: "simulation.band.solved",

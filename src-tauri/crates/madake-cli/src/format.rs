@@ -262,6 +262,9 @@ pub fn sim_op(result: &Value) -> String {
         Some(true) => format!("DC動作点と交流の計算 (直流の電源 {voltage}V)\n"),
         Some(false) => "交流の計算\n".to_string(),
     };
+    if result["status"]["state"].as_str() == Some("not_run") {
+        out.push_str(&format!("未評価: {}\n", text(&result["status"], "reason")));
+    }
     let nets = result["nets"].as_array().cloned().unwrap_or_default();
     if !nets.is_empty() {
         out.push_str("\nネット電圧:\n");
@@ -1496,7 +1499,6 @@ mod tests {
         assert!(potentials(&value).starts_with("A\t不一致\t"), "{}", potentials(&value));
     }
 
-
     /// An AC result is headed as an AC calculation and lists the current, voltage and drop of each part.
     /// 交流の結果は交流の計算として表示し、部品ごとの電流、電圧、電圧降下を並べます。
     #[test]
@@ -1507,4 +1509,11 @@ mod tests {
         assert!(shown.contains("H1") && shown.contains("10.000 A") && shown.contains("3.56 %"), "{shown}");
     }
 
+    /// An AC result without any calculated load is shown as not evaluated.
+    /// 計算できた負荷がない交流の結果は、未評価と理由を表示します。
+    #[test]
+    fn an_ac_result_without_a_load_reads_as_not_evaluated() {
+        let value = serde_json::json!({"voltage": 0.0, "status": {"state": "not_run", "reason": "負荷がありません", "cause": "no_source"}, "ac": {"with_dc": false, "parts": []}});
+        assert!(sim_op(&value).contains("未評価: 負荷がありません"), "{}", sim_op(&value));
+    }
 }

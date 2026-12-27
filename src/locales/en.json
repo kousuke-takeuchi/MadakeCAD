@@ -2077,7 +2077,9 @@
       "solved": "Calculated",
       "solvedText": "DC operating point. Sheet \"{sheet}\", {time}.",
       "solvedBothText": "DC operating point and AC calculation. Sheet \"{sheet}\", {time}.",
-      "solvedAcText": "AC calculation. Sheet \"{sheet}\", {time}."
+      "solvedAcText": "AC calculation. Sheet \"{sheet}\", {time}.",
+      "notEvaluated": "Not evaluated",
+      "notEvaluatedAc": "No AC load could be calculated. The reasons are listed as not evaluated. Sheet \"{sheet}\", {time}."
     },
     "noResult": "There is no result. Voltage and current values are not shown.",
     "warnings": "Notes ({count})",

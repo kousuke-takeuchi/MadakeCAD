@@ -178,4 +178,11 @@ describe("simulationBand with AC", () => {
     expect(simulationBand({ ...solved, ac: { with_dc: true } })?.textKey).toBe("simulation.band.solvedBothText");
     expect(simulationBand(solved)?.textKey).toBe("simulation.band.solvedText");
   });
+
+  // ja: 計算できた交流の負荷がないときは、「計算済み」と表示しない
+  it("does not say calculated when no AC load could be calculated", () => {
+    const band = simulationBand({ ...solved, ac: { with_dc: false }, status: { state: "not_run", reason: "x", cause: "no_source" } });
+    expect(band?.kind).toBe("off");
+    expect(band?.titleKey).toBe("simulation.band.notEvaluated");
+  });
 });

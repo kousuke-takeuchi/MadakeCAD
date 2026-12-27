@@ -2076,8 +2076,10 @@
       "staleText": "El plano cambió y no se ha calculado desde entonces. Vuelva a ejecutar para actualizar.",
       "solved": "Calculado",
       "solvedText": "Punto de operación en CC. Hoja «{sheet}», {time}.",
-      "solvedBothText": "Punto de funcionamiento en CC y cálculo de CA. Hoja «{sheet}», {time}.",
-      "solvedAcText": "Cálculo de CA. Hoja «{sheet}», {time}."
+      "solvedBothText": "Punto de operación en CC y cálculo de CA. Hoja «{sheet}», {time}.",
+      "solvedAcText": "Cálculo de CA. Hoja «{sheet}», {time}.",
+      "notEvaluated": "Sin evaluar",
+      "notEvaluatedAc": "No se pudo calcular ninguna carga de CA. Los motivos figuran en la lista como sin evaluar. Hoja «{sheet}», {time}."
     },
     "noResult": "No hay resultado. No se muestran valores de tensión ni de corriente.",
     "warnings": "Avisos ({count})",

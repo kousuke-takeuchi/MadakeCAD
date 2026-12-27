@@ -2077,7 +2077,9 @@
       "solved": "計算済み",
       "solvedText": "直流の動作点。シート「{sheet}」、{time}。",
       "solvedBothText": "直流の動作点と交流の計算。シート「{sheet}」、{time}。",
-      "solvedAcText": "交流の計算。シート「{sheet}」、{time}。"
+      "solvedAcText": "交流の計算。シート「{sheet}」、{time}。",
+      "notEvaluated": "評価していません",
+      "notEvaluatedAc": "電流を計算できた交流の負荷がありません。理由は一覧の「未評価」に表示します。シート「{sheet}」、{time}。"
     },
     "noResult": "結果はありません。電圧と電流の値は表示しません。",
     "warnings": "注意 {count} 件",

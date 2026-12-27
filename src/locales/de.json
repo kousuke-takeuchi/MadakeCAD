@@ -2077,7 +2077,9 @@
       "solved": "Berechnet",
       "solvedText": "DC-Arbeitspunkt. Blatt „{sheet}“, {time}.",
       "solvedBothText": "Gleichstrom-Arbeitspunkt und Wechselstromberechnung. Blatt „{sheet}“, {time}.",
-      "solvedAcText": "Wechselstromberechnung. Blatt „{sheet}“, {time}."
+      "solvedAcText": "Wechselstromberechnung. Blatt „{sheet}“, {time}.",
+      "notEvaluated": "Nicht bewertet",
+      "notEvaluatedAc": "Für keine Wechselstromlast konnte der Strom berechnet werden. Die Gründe stehen in der Liste unter „nicht bewertet“. Blatt „{sheet}“, {time}."
     },
     "noResult": "Es liegt kein Ergebnis vor. Spannungs- und Stromwerte werden nicht angezeigt.",
     "warnings": "Hinweise ({count})",

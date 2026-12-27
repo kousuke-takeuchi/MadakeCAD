@@ -2076,8 +2076,10 @@
       "staleText": "图纸修改后尚未计算。重新运行即可更新。",
       "solved": "已计算",
       "solvedText": "直流工作点。图页“{sheet}”，{time}。",
-      "solvedBothText": "直流工作点与交流计算。图纸“{sheet}”，{time}。",
-      "solvedAcText": "交流计算。图纸“{sheet}”，{time}。"
+      "solvedBothText": "直流工作点与交流计算。图页“{sheet}”，{time}。",
+      "solvedAcText": "交流计算。图页“{sheet}”，{time}。",
+      "notEvaluated": "未评估",
+      "notEvaluatedAc": "没有可以计算电流的交流负载。原因在列表中显示为未评估。图页“{sheet}”，{time}。"
     },
     "noResult": "没有结果。不显示电压和电流值。",
     "warnings": "注意事项 {count} 条",
