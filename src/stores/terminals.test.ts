@@ -1289,6 +1289,41 @@ describe("a strip drawn by several symbols", () => {
     ]);
   });
 
+  // ja: 前の版で無効だったジャンパも、端子を選択して［ジャンパ削除］で削除できる
+  it("removes a jumper that an earlier version refused", async () => {
+    const old = { from: "1", to: "4", rejected: true };
+    const store = await openedSplit({ jumpers: [old, { from: "2", to: "3" }] }, [["2", "3"]]);
+    const sent = spyCommands();
+    expect(store.canRemoveJumper).toBe(false);
+    store.toggleRow("4");
+    expect(store.canRemoveJumper).toBe(true);
+    await store.removeJumper();
+    expect(sent).toEqual([{ type: "set_strip_jumpers", id: "d1", jumpers: [{ from: "2", to: "3" }] }]);
+  });
+
+  // ja: 1つのシンボルで描く端子台でも、前の版で無効だったジャンパを削除できる
+  it("removes a refused jumper from a strip drawn by one symbol", async () => {
+    const store = await openedSplit({ jumpers: [{ from: "1", to: "4", rejected: true }] });
+    store.chart = { ...store.chart!, symbols: 1 };
+    const sent = spyCommands();
+    store.toggleRow("1");
+    expect(store.canRemoveJumper).toBe(true);
+    await store.removeJumper();
+    expect(sent).toEqual([{ type: "set_strip_jumpers", id: "d1", jumpers: [] }]);
+  });
+
+  // ja: 前の版で無効だった2端子にジャンパを生成すると、無効な指定は残らない
+  it("replaces a refused jumper when the same two terminals are joined again", async () => {
+    const store = await openedSplit({ jumpers: [{ from: "1", to: "4", rejected: true }] });
+    const sent = spyCommands();
+    store.toggleRow("1");
+    store.toggleRow("4");
+    await store.addJumper();
+    expect(sent).toEqual([
+      { type: "set_strip_jumpers", id: "d1", jumpers: [{ from: "1", to: "4", kind: "bar" }] },
+    ]);
+  });
+
   // ja: 内外の入れ替えは端子台の向きの指定として送る
   it("swaps the sides through the strip command", async () => {
     const store = await openedSplit({ sides: { internal: "left", swapped: ["4"] } });

@@ -281,10 +281,13 @@ export const useTerminalsStore = defineStore("terminals", {
      * (その場合の編集はシンボルの属性を書き換える)。
      */
     splitStrip(state): { id: string; content: StripContent } | null {
+      return (state.chart?.symbols ?? 1) < 2 ? null : this.deviceContent;
+    },
+    /** 端子台の機器が持つ内容 (参照記号の無い端子台はnull)。 */
+    deviceContent(state): { id: string; content: StripContent } | null {
       const id = state.chart?.device;
-      if (!id || (state.chart?.symbols ?? 1) < 2) return null;
-      const content = useDocumentStore().project?.devices?.[id]?.content;
-      return content ? { id, content } : null;
+      const content = id ? useDocumentStore().project?.devices?.[id]?.content : undefined;
+      return id && content ? { id, content } : null;
     },
     /** 表示中の端子台の概要。 */
     block(state): TerminalBlockInfo | null {
@@ -435,7 +438,18 @@ export const useTerminalsStore = defineStore("terminals", {
     /** 選択中の端子に外せるジャンパがあるか。 */
     canRemoveJumper(): boolean {
       if (this.selectedTerminals.length === 0) return false;
-      return withoutJumpers(this.jumperSpec, this.selectedTerminals) !== this.jumperSpec;
+      return (
+        this.refusedJumpers.length > 0 ||
+        withoutJumpers(this.jumperSpec, this.selectedTerminals) !== this.jumperSpec
+      );
+    },
+    /** 選択中の端子に指定が残っている、前の版で無効だったジャンパ (チャートの列には出ない)。 */
+    refusedJumpers(state): StripJumper[] {
+      const jumpers = this.deviceContent?.content.jumpers ?? [];
+      const keys = new Set(
+        (state.chart?.rows ?? []).filter((r) => this.selectedTerminals.includes(r.terminal)).map((r) => r.key),
+      );
+      return jumpers.filter((j) => j.rejected && (keys.has(j.from) || keys.has(j.to ?? "")));
     },
     /** チェック結果の件数 (重大度ごと)。未実行なら全て0。 */
     checkCounts(state): { error: number; warning: number; info: number } {
@@ -643,9 +657,8 @@ export const useTerminalsStore = defineStore("terminals", {
      * 表に出ない指定 (読めないもの、端子台に無い端子、前の版の無効な指定) はそのまま残す。
      */
     stripJumpers(spec: string): StripJumper[] {
-      const old = this.splitStrip?.content.jumpers ?? [];
+      const old = this.deviceContent?.content.jumpers ?? [];
       const keys = new Set((this.chart?.rows ?? []).map((r) => r.key));
-      const kept = old.filter((j) => !j.to || j.rejected || !keys.has(j.from) || !keys.has(j.to));
       const wanted = parseJumperSpec(spec).map(([a, b]) => {
         const [from, to] = [this.keyOf(a) ?? a, this.keyOf(b) ?? b];
         const same = old.find(
@@ -653,6 +666,11 @@ export const useTerminalsStore = defineStore("terminals", {
         );
         return same ?? { from, to, kind: "bar" as const };
       });
+      const again = (j: StripJumper) =>
+        wanted.some((w) => (w.from === j.from && w.to === j.to) || (w.from === j.to && w.to === j.from));
+      const kept = old.filter(
+        (j) => !j.to || (j.rejected && !again(j)) || !keys.has(j.from) || !keys.has(j.to),
+      );
       return [...wanted, ...kept];
     },
 
@@ -666,12 +684,21 @@ export const useTerminalsStore = defineStore("terminals", {
     /** 選択中の端子に掛かっているジャンパを外す (Command 1回)。 */
     async removeJumper(): Promise<boolean> {
       if (!this.canRemoveJumper) return false;
-      return this.applyJumperSpec(withoutJumpers(this.jumperSpec, this.selectedTerminals));
+      const spec = withoutJumpers(this.jumperSpec, this.selectedTerminals);
+      const [strip, refused] = [this.deviceContent, this.refusedJumpers];
+      if (!strip || refused.length === 0) return this.applyJumperSpec(spec);
+      // 前の版で無効だった指定はシンボルの属性には出ないので、端子台の内容を直接書き換える
+      const jumpers = this.stripJumpers(spec).filter((j) => !refused.includes(j));
+      return this.sendJumpers({ type: "set_strip_jumpers", id: strip.id, jumpers });
     },
 
     /** ジャンパ指定を実際に適用し、チャートを読み直す。 */
     async applyJumperSpec(spec: string): Promise<boolean> {
-      const command = this.jumperCommand(spec);
+      return this.sendJumpers(this.jumperCommand(spec));
+    },
+
+    /** ジャンパを変えるコマンドを送り、選択を解除してチャートを読み直す。 */
+    async sendJumpers(command: Command | null): Promise<boolean> {
       if (!command || this.busy) return false;
       this.busy = true;
       this.error = null;
