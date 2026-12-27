@@ -7,6 +7,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::ac_calc;
 use crate::model::{Entity, Orientation, PaperSize, Project, Sheet, SheetId};
 use crate::netlist::{extract_netlist, extract_wire_nets, Net};
 use crate::rating::{rating_issues, RatingError, RatingIssue};
@@ -70,8 +71,14 @@ pub fn options_for_view(
 
 /// プロジェクトの直流の動作点。`view` はそのシートの分だけを返す指定 (None はプロジェクト全体)。
 pub fn simulate_project(project: &Project, view: Option<SheetId>, opts: &SimOptions) -> Result<SimOpResult, SimError> {
-    let exe = crate::ngspice::find_ngspice().ok_or(SimError::NgspiceNotFound)?;
-    simulate_project_with(&exe, project, view, opts)
+    match crate::ngspice::find_ngspice() {
+        Some(exe) => simulate_project_with(&exe, project, view, opts),
+        // 交流だけの図面は式で計算するので、ngspiceがなくても結果を返す
+        None => match simulate_project_with(std::path::Path::new(""), project, view, opts) {
+            Ok(result) if result.ac.as_ref().is_some_and(|ac| !ac.with_dc) => Ok(result),
+            _ => Err(SimError::NgspiceNotFound),
+        },
+    }
 }
 
 /// 回路計算が読む写し (印字する線番と、入力した電気特性を足したもの)。
@@ -149,14 +156,44 @@ pub(crate) fn simulate_with_defs(
     });
     let extras = sim::Project { source_rank: ranks, left_out: left_out.clone(), short_nets, nets: Some(nets), listed };
 
-    let solved = sim::solve(exe, &merged, &defs, opts, &extras).map_err(|e| match (view, e) {
+    // 交流の回路は式で計算する。直流の回路で動作したコイルの接点も反映する
+    let alternate = |operated: &[String]| {
+        let mut names = opts.operated.clone();
+        names.extend(operated.iter().cloned());
+        ac_calc::calculate(
+            project,
+            &DeckOptions {
+                operated: names,
+                open_switches: opts.open_switches.clone(),
+                overrides: opts.overrides.clone(),
+                faults: opts.faults.clone(),
+                ..Default::default()
+            },
+        )
+    };
+    let in_view = |ac: &ac_calc::AcReport| {
+        let parts = ac.handled.iter().chain(ac.wires.iter().map(|w| &w.entity_id));
+        view.is_none() || parts.filter_map(|id| owner.get(id)).any(|sheet| Some(*sheet) == view)
+    };
+    let solved = sim::solve(exe, &merged, &defs, opts, &extras);
+    // 直流の電源がなく交流の電源があれば、交流の計算の結果だけを返す
+    if let Err(SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. })) = &solved {
+        let ac = alternate(&[]);
+        if ac.active && unreadable.is_empty() && in_view(&ac) {
+            return Ok(shown_on(ac_calc::simulation_of(&ac), view, &owner));
+        }
+    }
+    let solved = solved.map_err(|e| match (view, e) {
         (_, SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. })) if !left_out.is_empty() => unreadable_error(),
         (None, SimError::Deck(SpiceError::NoSource)) => SimError::Deck(SpiceError::NoProjectSource),
         (_, e) => name_sheets(e, sheet_name),
     })?;
     let sim::Solved { mut result, deck, deck_opts } = solved;
     result.warnings.extend(notes);
-    result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
+    let ac = alternate(&result.operated);
+    if !ac.active {
+        result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
+    }
     let reach = Reach::new(&merged, &defs, &deck, &deck_opts, unreadable);
     // 読み取れる電源がほかの回路に1つも届かないときは、エラーにする
     if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
@@ -175,9 +212,15 @@ pub(crate) fn simulate_with_defs(
         result.assumptions.extend(note.map(String::from));
     }
 
+    if ac.active {
+        ac_calc::apply_to_simulation(&ac, &mut result, true);
+    }
     let Some(view) = view else { return Ok(result) };
     let ids: BTreeSet<EntityId> = owner.iter().filter(|(_, sheet)| **sheet == view).map(|(id, _)| *id).collect();
     if !reach.feeds(&ids) {
+        if ac.active && in_view(&ac) {
+            return Ok(shown_on(result, Some(view), &owner));
+        }
         let mut devices: Vec<_> = unreadable.iter().filter(|(id, _)| ids.contains(id)).cloned().collect();
         if devices.is_empty() && !reach.unknown.is_disjoint(&ids) {
             // 別のシートの、値を読み取れない電源につながる
@@ -194,14 +237,24 @@ pub(crate) fn simulate_with_defs(
         return Err(SimError::Deck(SpiceError::NotFed));
     }
     result.voltage = view_voltage(&deck, &ids, &reach).unwrap_or(result.voltage);
+    Ok(shown_on(result, Some(view), &owner))
+}
+
+/// 表示するシートの分だけにした結果。
+fn shown_on(mut result: SimOpResult, view: Option<SheetId>, owner: &BTreeMap<EntityId, SheetId>) -> SimOpResult {
+    let Some(view) = view else { return result };
+    let ids: BTreeSet<EntityId> = owner.iter().filter(|(_, sheet)| **sheet == view).map(|(id, _)| *id).collect();
     result.components.retain(|c| ids.contains(&c.entity_id));
     result.loads.retain(|l| ids.contains(&l.entity_id));
     result.devices.retain(|d| ids.contains(&d.entity_id));
+    if let Some(ac) = &mut result.ac {
+        ac.parts.retain(|p| ids.contains(&p.entity_id));
+    }
     result.findings.retain(|f| {
         // 状態が定まらないことは、どのシートの結果にも出す
         f.code == "sim.contacts_unstable" || f.entity_ids.is_empty() || f.entity_ids.iter().any(|id| ids.contains(id))
     });
-    Ok(result)
+    result
 }
 
 /// 交流のため計算しない電源と、その理由。

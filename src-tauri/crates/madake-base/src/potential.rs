@@ -136,6 +136,9 @@ pub struct NetPotential {
     pub supplies: Vec<String>,
     pub origin: Origin,
     pub labels: Vec<LabelRef>,
+    /// このネットに電位の食い違いがある。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conflicted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
@@ -371,6 +374,7 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
     // エンティティ → 指定と、ピンごとの電源の端子
     let mut entered: BTreeMap<EntityId, Fact> = BTreeMap::new();
     let mut supplied: BTreeMap<(EntityId, String), Fact> = BTreeMap::new();
+    let mut neutral_by_default: BTreeSet<(EntityId, String)> = BTreeSet::new();
     let mut poles: Vec<Vec<(EntityId, String)>> = Vec::new();
     for (sheet, defs) in sheets.iter().zip(&defs) {
         let index = DefIndex::new(defs);
@@ -426,6 +430,9 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
                     pin: t.pin.clone(),
                     place: format!("シート「{}」の{label}のピン{}", sheet.name, t.pin),
                 };
+                if def.id == "ac_source" && t.pin == "2" {
+                    neutral_by_default.insert((s.id, t.pin.clone()));
+                }
                 supplied.insert((s.id, t.pin), fact);
             }
             let switching = def.category == "switch"
@@ -478,13 +485,28 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
             supplies: Vec::new(),
             origin: Origin::Unknown,
             labels,
+            conflicted: false,
         });
+    }
+    // 単相電源の2番の端子は中性線とするが、そのネットに相を指定していれば指定に従う (線間につないだ電源)
+    for (key, fact) in &mut supplied {
+        let Some(&ni) = pin_net.get(key) else { continue };
+        let phase = |f: &Fact| f.entered && matches!(f.pole, Some(Pole::L | Pole::L1 | Pole::L2 | Pole::L3));
+        if neutral_by_default.contains(key) && facts[ni].iter().any(phase) {
+            (fact.pole, fact.volts) = (None, None);
+            for own in facts[ni].iter_mut().filter(|f| !f.entered && f.entity_id == key.0 && f.pin == key.1) {
+                (own.pole, own.volts) = (None, None);
+            }
+        }
     }
     for (net, own) in nets.iter_mut().zip(&facts) {
         fill(net, own);
     }
 
-    let mut conflicts = conflicts(netlist, &facts, &supplied, &pin_net);
+    let (clashed, mut conflicts) = conflicts(netlist, &facts, &supplied, &pin_net);
+    for ni in clashed {
+        nets[ni].conflicted = true;
+    }
     conflicts.extend(unreadable);
     follow(&mut nets, &poles, &pin_net);
     Potentials { nets, conflicts }
@@ -550,7 +572,7 @@ fn conflicts(
     facts: &[Vec<Fact>],
     supplied: &BTreeMap<(EntityId, String), Fact>,
     pin_net: &BTreeMap<(EntityId, String), usize>,
-) -> Vec<Diagnostic> {
+) -> (Vec<usize>, Vec<Diagnostic>) {
     use Clash::{Conflict, Parallel};
     let mut found: BTreeMap<usize, (Fact, Fact, Clash)> = BTreeMap::new();
     let differ = |a: f64, b: f64| (a - b).abs() > a.abs().max(1.0) * 1e-6;
@@ -605,7 +627,8 @@ fn conflicts(
         }
     }
 
-    found
+    let clashed = found.iter().filter(|(_, (_, _, clash))| *clash == Conflict).map(|(ni, _)| *ni).collect();
+    let messages = found
         .into_iter()
         .map(|(ni, (a, b, clash))| {
             let name = &netlist.nets[ni].name;
@@ -621,7 +644,8 @@ fn conflicts(
                 entity_ids: if a.entity_id == b.entity_id { vec![a.entity_id] } else { vec![a.entity_id, b.entity_id] },
             }
         })
-        .collect()
+        .collect();
+    (clashed, messages)
 }
 
 /// 手がかりの無いネットへ、接点と保護機器の先として電位を引き継ぐ。届く電位が2つ以上違えば不明のまま。

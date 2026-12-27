@@ -1276,6 +1276,8 @@ export interface SimOpResult {
   operated?: string[];
   /** operated のうち、コイルが励磁されて動作したもの。 */
   auto_operated?: string[];
+  /** 交流の計算の要約。交流の電源がない図面では返らない。 */
+  ac?: { with_dc: boolean; parts: { entity_id: string; reference: string; symbol_id: string; amps: number | null; volts: number | null; drop_percent: number | null }[] };
   /** 定格超過 (重い順)。code は sim.fuse_rating / sim.pin_rating / sim.source_overload / sim.converter_overload / sim.load_voltage / sim.wire_ampacity / sim.wire_unchecked。 */
   findings?: SimFinding[];
   /** 電線・部品ごとの負荷 (電線が先)。 */
