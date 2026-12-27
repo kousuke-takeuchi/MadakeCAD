@@ -275,6 +275,69 @@ are refused by the engine (`add_sheet`, `rename_sheet`, `duplicate_sheet`); undo
 were. Generated names (PLC pages, tidy variants, copies) take a free number. The last sheet cannot be removed, and
 reverting an agent turn is refused when it would leave no sheet or repeat a name. `restore_sheet` does not check.
 
+As built (2026-12-27, stage 7):
+
+- Rule C was already done in stage 2. Rule D: 200 entries (`madake-base/src/history.rs`). `undo_depth` also counts
+  dropped entries, because agent turns remember depth ranges. `revert_range` returns `RevertConflict` for a range
+  whose edits of that origin were dropped, instead of reverting part of a turn.
+- Benchmark `madake-base/tests/engine_copy_cost.rs` (release, Apple Silicon 12 cores, load average 17 to 67 from
+  other builds, median of 31). Before, at 200 sheets and 40,000 wires: clone 6.3 ms, drop 3.7 ms, one edit 19.9 ms,
+  the same edit as a batch 33.9 ms, undo 12.5 ms, redo 12.4 ms. At 50 sheets and 10,000 wires: batch 7.3 ms against
+  3.8 ms, undo 2.5 ms. The copy was about 30% of a batch edit and most of an undo, so the gate of decision 1 is met.
+- After: batch 21.5 ms (one edit 21.2 ms), undo 0.94 ms, redo 0.93 ms; at 10,000 wires 4.0 ms, 0.09 ms, 0.09 ms.
+- `apply_all` skips the copy only when every command is listed in `madake-base/src/rollback.rs` (add, update, delete,
+  move, rename sheet and the restore commands these leave). A listed command changes nothing when it fails and its
+  inverses restore the drawing exactly. All other commands keep the copy, so a new command is safe by default.
+  `revert_range` still takes its own copy, which it needs for its checks. Unit tests compare every rollback with a
+  full copy.
+- Not changed: a single `execute` never copied the drawing for rollback, and a snapshot held by a running
+  calculation still makes the next edit copy it.
+- After review (2026-12-28): stepping through history writes stored values back as they were (a fixed mark on a wire
+  without a number, a FreeCAD link that named the part before it was placed). `set_wire_numbers` with numbers per
+  connection sets all or none. `HistoryCorrupt` keeps `undo_depth`, so an older agent turn is refused and cannot
+  reach newer edits. A rollback that fails no longer panics while the engine lock is held: the engine takes back what
+  it can, drops the history, advances the revision (the screen then reads the drawing again) and returns
+  `HistoryCorrupt`. A refused edit that cannot be taken back is kept and recorded.
+
+As built (2026-12-27, stage 8): no further cut. One line changed in `madake-base/src/command.rs`, then
+`cargo test --workspace --no-run --timings` (3 jobs, 12 cores, load average 9 to 12):
+
+| Unit | Time |
+|---|---|
+| whole build | 120 s |
+| `madake-base` library | 80 s |
+| `madake-base` library test binary (in parallel with the library) | 120 s |
+| every other crate and test binary together | each 4 s or less, mostly under 1 s |
+
+- The rebuild is `madake-base` itself. Only a cut inside it can shorten this.
+- The one cut that is nearly mechanical is `madake-model` (the model layer, already checked by
+  `scripts/check_layers.py`). It holds 4,300 of 60,000 production lines and 1,200 of 53,000 test lines of the base, so
+  a change elsewhere in the base would save roughly 7% of the library build and 2% of the test lines. That is not a
+  clear gain, and it was not measured by doing the cut.
+- A large gain needs the engine, check and render layers apart, which needs the upward uses in the table of section 8
+  removed first. That is design work in modules other branches are changing, not a mechanical cut.
+- Not measured: whether `opt-level = 1` for `madake-base` in the dev profile (`src-tauri/Cargo.toml`) is still worth
+  its compile time now that the drafting tests live in `madake-layout`.
+
+As built (2026-12-27, stage 9): not built. Measured with `madake-base/tests/derived_cost.rs` (release, loaded
+machine, median of 5) after one edit:
+
+| Sheets / wires | edit | one sheet's netlist | all sheets' netlists | shown netlist | shown wire numbers | connection listing | wire list | project verification |
+|---|---|---|---|---|---|---|---|---|
+| 1 / 200 | 0.04 ms | 0.6 ms | 0.6 ms | 0.7 ms | 0.8 ms | 1.3 ms | 1.7 ms | 11 ms |
+| 20 / 4,000 | 1.4 ms | 0.6 ms | 12.5 ms | 0.7 ms | 0.8 ms | 31 ms | 36 ms | 229 ms |
+| 100 / 20,000 | 8.3 ms | 0.7 ms | 62 ms | 0.7 ms | 0.8 ms | 253 ms | 198 ms | 1,691 ms |
+
+- What the active sheet shows stays under 1 ms at any project size.
+- Netlists of untouched sheets are recomputed by project-wide values, but they are at most 62 ms: about a quarter of
+  the connection listing, a third of the wire list and 4% of the verification. Those run outside the document lock.
+- A per-sheet cache needs a per-sheet revision for every command and every input a sheet's netlist depends on
+  (project devices and terminal strips, user symbols), in the engine and both `derived` modules. That is not a
+  contained change for this gain.
+- Open for later: the connection listing and the verification grow faster than the netlists. A profile of those two
+  is the next step if large projects feel slow. The canvas asks for the connection listing after each edit when
+  connection lengths are printed.
+
 ## Test plan
 
 Each test carries the two-line English and Japanese specification sentence the project requires.

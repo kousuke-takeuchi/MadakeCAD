@@ -632,6 +632,16 @@ pub(crate) fn set_cores(
     restoring: bool,
 ) -> crate::Result<(Vec<PatchOp>, Vec<Command>)> {
     let invalid = |m: String| crate::CoreError::InvalidCommand(m);
+    // デバイスを作る前に調べ終える (断るときに図面を変えない)
+    let mut keys = BTreeSet::new();
+    for c in cores {
+        if c.key.trim().is_empty() || c.key.trim() != c.key || !keys.insert(c.key.as_str()) {
+            return Err(invalid(format!("芯の呼び名が空欄か重複しています: {}", c.key)));
+        }
+        if c.sq.is_some_and(|sq| !(sq.is_finite() && sq > 0.0)) {
+            return Err(invalid(format!("芯 {} の線径は0より大きい値を指定してください", c.key)));
+        }
+    }
     let mut ops = Vec::new();
     let mut inverse = Vec::new();
     let id = if project.devices.contains_key(&target) {
@@ -665,15 +675,6 @@ pub(crate) fn set_cores(
     let device = project.devices.get_mut(&id).ok_or_else(|| invalid(format!("デバイスがありません: {id}")))?;
     if device.kind != DeviceKind::Cable {
         return Err(invalid(format!("ケーブルではありません: {}", device.tag.product)));
-    }
-    let mut keys = BTreeSet::new();
-    for c in cores {
-        if c.key.trim().is_empty() || c.key.trim() != c.key || !keys.insert(c.key.as_str()) {
-            return Err(invalid(format!("芯の呼び名が空欄か重複しています: {}", c.key)));
-        }
-        if c.sq.is_some_and(|sq| !(sq.is_finite() && sq > 0.0)) {
-            return Err(invalid(format!("芯 {} の線径は0より大きい値を指定してください", c.key)));
-        }
     }
     let before = device.clone();
     let mut new = content(device);

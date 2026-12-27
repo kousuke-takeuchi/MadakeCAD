@@ -200,6 +200,7 @@ struct ActiveFont {
 }
 
 /// ストロークフォントが有効な間だけ、字間にさらに倍率を掛ける (注記の字間)。`None`・1・範囲外ならそのまま。
+#[cfg(test)]
 fn spacing_scope(spacing: Option<f64>) -> TextFontScope {
     note_text_scope(spacing, None)
 }

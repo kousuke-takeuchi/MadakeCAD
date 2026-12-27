@@ -88,6 +88,8 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 |---|---|
 | `model.rs` | Project/Sheet/Entity(Symbol・Wire・Junction・NetLabel・Text)、表題欄・改訂欄 |
 | `command.rs` | `Command` enum(全編集操作)+`Engine`(execute/undo/redo、Patch生成、revision) |
+| `history.rs` | undo履歴の件数の上限と、捨てた段を含む深さ |
+| `rollback.rs` | 図面の写しを取らずに逆コマンドで戻せるコマンドの一覧 |
 | `geometry.rs` | Point(mm)、グリッドピッチ、回転/ミラー(`rotate_local`・`transform_local`・`rotate_arc_angles`)、文字幅の見積り(`text_width`) |
 | `device.rs` | 機器表の型(`Device`/`DeviceTag`/`TagStyle`)と、機器表を持つ形式の版番号`DEVICE_TABLE_FORMAT` |
 | `device_table.rs` | 機器表を保つ処理: 移行・読み込みの直し(`normalize`)・編集のあとの付け替え(`reconcile`)・フットプリントとPLC割付の指し先(`sync_links`)・索引(`device_index`) |
@@ -218,13 +220,18 @@ execute(cmd) ─► undoスタックにpush、redoスタックをクリア
 undo()       ─► undoからpop→逆適用→redoへpush
 redo()       ─► その逆
 revision     ─► execute/undo/redoすべてで単調増加(ミラーの重複排除キー)
+上限         ─► undoスタックは新しいものから200件(`history.rs`の`HISTORY_LIMIT`)
 ```
 
 - undo/redo は復元モードで適用する。形の検査(シートや要素があるか、idが空いているか)はするが、図面のほかの内容と突き合わせる検査(引き出し先の有無、消える段への結線など)と値の範囲の検査はしない。以前図面にあった状態は、必ずもう一度受け入れる
 - 作るコマンドの生成値は履歴に残る。`add_sheet` の `id` はエンジンが実行の前に埋め、redo は undo が返した逆コマンド(`restore_sheet` など、値をすべて持つ)を適用するので、idは変わらない
 - 計算で戻すと端数が残る値(移動の座標、段数を変えた端子台の位置)は、逆コマンド(`restore_moved`、`restore_terminal_attrs`)が元の値を持ち、undo/redo ではその値をそのまま書く。`revert_range` では後の編集を残すため、差分だけを戻す
 - 機器表は`Engine`がコマンド(まとめて実行なら列全体)の適用後に1回`device_table::reconcile`で合わせ、戻し方は逆コマンドの先頭の`restore_devices`に残す(まとめ直しで指し先だけが変わった、編集で触っていないシンボルは`links`)。undo/redo では合わせ直さず、覚えた値をそのまま書く。`revert_range` では`restore_devices`は無い機器を足すだけにして、戻し終えてから合わせる。フットプリントとPLC割付の指し先は図面の内容だけから決まるので、逆コマンドを持たず、毎回合わせる
-- 復元モードでも戻せない undo は不具合で、`CoreError::HistoryCorrupt` を返して undo 履歴を空にする(下の段はその状態を前提にするため)。図面と redo 履歴はそのまま
+- まとめた適用(`apply_all`: バッチ、undo、redo、巻き戻し)の失敗は、図面の写しで戻す。ただし全部のコマンドが`rollback.rs`の一覧にあれば写しを取らず、適用済みの逆コマンドで戻す。一覧に足す条件は、失敗時に何も書き換えないことと、逆コマンドで完全に戻ること。一覧にないコマンドは写し(これまでと同じ)
+- 1つの`execute`は図面の写しを取らないので、`apply`の各コマンドが、失敗するときに図面を変えないことを守る(途中で失敗しうるものは、そのコマンドの中で写しを取って戻す)
+- 戻す処理の失敗(不具合)で、ロックを持ったままパニックしない。一覧のコマンドの取り消しに失敗したら、残りを戻し、履歴を捨て、revisionを進めて`HistoryCorrupt`を返す(画面は次の差分で番号が飛んだことに気付いて読み直す)。断る編集を戻せないときは、断らずに認めて差分を届ける
+- 復元モードでも戻せない undo は不具合で、`CoreError::HistoryCorrupt` を返して undo 履歴を空にする(下の段はその状態を前提にするため)。図面、redo 履歴、`undo_depth` はそのまま
+- undo 履歴は新しいものから200件だけを持つ。`undo_depth` は捨てた段(上限と、失敗した undo)も数える(エージェントのターンが深さの区間を覚えるため)。`revert_range` は、区間の中の対象の由来の段が捨てられていれば `RevertConflict` で断り、一部だけを戻さない
 - `revert_range` は後入れ先出しではないので、状態の衝突に加えて、戻すと指す相手の無い参照や同じ名前の計算ケースが増える場合も `RevertConflict` にする
 
 ### 5.4 ファイル状態と自動保存
