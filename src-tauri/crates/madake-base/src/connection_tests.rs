@@ -1177,15 +1177,21 @@ fn jumpered_strips() -> Project {
     project(vec![strips.collect()])
 }
 
-/// The rows of the connection list are in the natural order of From and To (TB2 before TB10), whatever the internal ids are.
-/// 接続の一覧の行は、内部のidに関係なく、FromとToの番号の順に並ぶ (TB2はTB10より前)。
+/// The rows of the connection list come in the same order whatever the internal ids are, also for jumpers.
+/// 接続の一覧の行の順は、渡りを含めて、内部のidに左右されない。
 #[test]
-fn the_connection_list_is_in_the_natural_order_of_its_ends() {
-    let expected: Vec<String> = (1..=12).map(|i| format!("TB{i}:1")).collect();
+fn the_connection_list_order_does_not_depend_on_ids() {
+    let rows = |p: &Project| {
+        let list = crate::connection_data::listing(p).connections;
+        list.into_iter().map(|c| format!("{}>{} {}", c.from, c.to, c.conductor)).collect::<Vec<_>>()
+    };
+    let expected = rows(&jumpered_strips());
+    assert_eq!(expected.first().map(String::as_str), Some("TB1:1>TB1:2 jumper"));
     for _ in 0..3 {
-        let from: Vec<String> =
-            crate::connection_data::listing(&jumpered_strips()).connections.into_iter().map(|c| c.from).collect();
-        assert_eq!(from, expected);
+        assert_eq!(rows(&jumpered_strips()), expected);
+    }
+    for case in 0..200 {
+        assert_eq!(rows(&random_drawing(case)), rows(&random_drawing(case)), "case {case}");
     }
 }
 
@@ -1200,4 +1206,24 @@ fn jumpers_follow_the_order_of_their_terminals() {
         sorted.sort();
         assert_eq!(ends, sorted);
     }
+}
+
+/// Saved data whose connection is gone is listed in the natural order of its terminals (R2 before R10).
+/// 接続がなくなった保存データは、端子の番号の順に並べて一覧にする (R2はR10より前)。
+#[test]
+fn orphaned_data_is_listed_in_the_natural_order_of_its_terminals() {
+    use crate::connection_data::{end_ref, listing, ConnectionData, ConnectionDataEntry, ConnectionKey};
+    let entities: Vec<Entity> = (1..=12).map(|i| r(&format!("R{i}"), 20.0 * i as f64, 50.0)).collect();
+    let ids: Vec<EntityId> = entities.iter().map(Entity::id).collect();
+    let mut p = project(vec![entities]);
+    p.connection_data = ids
+        .iter()
+        .map(|&id| ConnectionDataEntry {
+            key: ConnectionKey { a: end_ref(id, "1", None, None), b: end_ref(id, "2", None, None) },
+            data: ConnectionData { length_m: Some(1.0), ..Default::default() },
+        })
+        .collect();
+    crate::connection_data::normalize(&mut p);
+    let from: Vec<String> = listing(&p).orphans.into_iter().map(|o| o.from).collect();
+    assert_eq!(from, (1..=12).map(|i| format!("R{i}:1")).collect::<Vec<_>>());
 }

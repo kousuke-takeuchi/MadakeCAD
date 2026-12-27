@@ -798,10 +798,8 @@ pub fn filtered(project: &Project, filter: &ConnectionFilter) -> ConnectionListi
 /// 図面の接続と、接続がないデータの一覧。
 pub fn listing(project: &Project) -> ConnectionListing {
     let table = connection_table(project);
-    // 行は From、To の番号の順。同じ表記の行は表の順 (読み順) のまま
-    let order = |a: (&str, &str), b: (&str, &str)| natural_cmp(a.0, b.0).then_with(|| natural_cmp(a.1, b.1));
-    let mut connections = infos(project, &table);
-    connections.sort_by(|a, b| order((&a.from, &a.to), (&b.from, &b.to)));
+    let connections = infos(project, &table);
+    // 接続は表の順 (読み順、接続順を指定したネットはその順)。保存データは内部のidの順なので並べ直す
     let mut orphans: Vec<OrphanInfo> = orphan_entries(project, &table)
         .into_iter()
         .map(|e| OrphanInfo {
@@ -811,7 +809,7 @@ pub fn listing(project: &Project) -> ConnectionListing {
             data: e.data.clone(),
         })
         .collect();
-    orphans.sort_by(|a, b| order((&a.from, &a.to), (&b.from, &b.to)));
+    orphans.sort_by(|a, b| natural_cmp(&a.from, &b.from).then_with(|| natural_cmp(&a.to, &b.to)));
     let printed_lengths = wire_lengths(project, Share::Longest)
         .into_iter()
         .map(|((sheet_id, wire_id), (length_m, _))| PrintedLength { sheet_id, wire_id, length_m })
