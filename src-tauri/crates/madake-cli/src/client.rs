@@ -388,6 +388,8 @@ pub trait LinkApi {
     fn draft_check(&self, source_path: &str, ignore_references: &[String]) -> Result<Value, CliError>;
     /// `POST /api/v1/commands` (Command配列 → Patch配列)
     fn exec(&self, commands: Value) -> Result<Value, CliError>;
+    /// `GET /api/v1/potentials`
+    fn potentials(&self) -> Result<Value, CliError>;
     /// `POST /api/v1/undo`
     fn undo(&self) -> Result<Value, CliError>;
     /// `POST /api/v1/redo`
@@ -526,6 +528,10 @@ impl LinkApi for HttpClient {
 
     fn exec(&self, commands: Value) -> Result<Value, CliError> {
         self.post("/commands", commands)
+    }
+
+    fn potentials(&self) -> Result<Value, CliError> {
+        self.get(endpoint(self.port, "/potentials"))
     }
 
     fn undo(&self) -> Result<Value, CliError> {

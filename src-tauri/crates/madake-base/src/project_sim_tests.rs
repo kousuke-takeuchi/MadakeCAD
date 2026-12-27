@@ -272,7 +272,8 @@ fn an_ac_supply_elsewhere_does_not_stop_the_dc_calculation() {
     assert!((amps(&first, "L1") - 1.0).abs() < 0.01);
     assert!(first.warnings.iter().any(|w| w.contains("BT2")), "{:?}", first.warnings);
     let Some(second) = solve(&p, Some(1), &SimOptions::default()) else { return };
-    assert!(second.unwrap_err().to_string().contains("交流"));
+    let message = second.unwrap_err().to_string();
+    assert!(message.contains("交流"), "{message}");
 }
 
 /// A study case that operates a switch on one sheet applies when another sheet is shown.
@@ -687,8 +688,8 @@ fn the_input_pins_of_a_power_supply_on_ac_have_no_voltage() {
     assert!(volts[2].is_some_and(|v| (v - 24.0).abs() < 0.1), "{volts:?}");
 }
 
-/// The error for a supply whose value cannot be read names the sheet and the part.
-/// 値を読み取れない電源のエラーは、シートと部品の名前を示します。
+/// A supply whose value cannot be read is named with its sheet, and the other circuits are still calculated.
+/// 値を読み取れない電源はシートと部品の名前で知らせ、ほかの回路は計算します。
 #[test]
 fn an_unreadable_supply_is_named_with_its_sheet() {
     let mut p = project(2);
@@ -696,9 +697,95 @@ fn an_unreadable_supply_is_named_with_its_sheet() {
     lamp(&mut p, 0, "L1", "P", "N");
     p.sheets[1].name = "電源盤".into();
     battery(&mut p, 1, "BT2", "DC24V/12V", "Q", "M");
+    lamp(&mut p, 1, "L2", "Q", "M");
     for view in [None, Some(0)] {
         let Some(r) = solve(&p, view, &SimOptions::default()) else { return };
-        let message = r.unwrap_err().to_string();
-        assert!(message.contains("シート「電源盤」のBT2: "), "{message}");
+        let r = r.unwrap();
+        assert!(r.warnings.iter().any(|w| w.contains("シート「電源盤」のBT2: ")), "{:?}", r.warnings);
+        assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{:?}", r.components);
+        assert!(amps(&r, "L2").is_nan(), "{:?}", r.components);
+    }
+    let Some(r) = solve(&p, Some(1), &SimOptions::default()) else { return };
+    let message = r.unwrap_err().to_string();
+    assert!(message.contains("シート「電源盤」のBT2: "), "{message}");
+}
+
+/// A supply whose value cannot be read and that is the only supply stops the calculation.
+/// 値を読み取れない電源しか無いときは、計算せずにエラーを返します。
+#[test]
+fn an_unreadable_only_supply_stops_the_calculation() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V/12V", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    let Some(r) = solve(&p, None, &SimOptions::default()) else { return };
+    let message = r.unwrap_err().to_string();
+    assert!(message.contains("BT1: "), "{message}");
+}
+
+/// A circuit shared by an unreadable supply and a readable one gives no values.
+/// 値を読み取れない電源と読み取れる電源が同じ回路にあるときは、その回路の値を示しません。
+#[test]
+fn a_circuit_shared_with_an_unreadable_supply_has_no_values() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    battery(&mut p, 0, "BT2", "DC24V/12V", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    battery(&mut p, 0, "BT3", "DC24V", "Q", "M");
+    lamp(&mut p, 0, "L3", "Q", "M");
+    let Some(r) = ok(&p, None) else { return };
+    assert!(amps(&r, "L1").is_nan(), "{:?}", r.components);
+    assert!((amps(&r, "L3") - 1.0).abs() < 0.01, "{:?}", r.components);
+    assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.message.contains("L1")), "{:?}", r.findings);
+}
+
+/// An AC battery on the shown sheet does not stop the DC results of that sheet.
+/// 表示中のシートに交流の電池があっても、そのシートの直流の結果を表示します。
+#[test]
+fn an_ac_battery_on_the_shown_sheet_is_left_out() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    battery(&mut p, 0, "BT2", "AC100V", "R", "S");
+    lamp(&mut p, 0, "L2", "R", "S");
+    let Some(r) = ok(&p, Some(0)) else { return };
+    assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{:?}", r.components);
+    assert!(amps(&r, "L2").is_nan(), "{:?}", r.components);
+}
+
+/// A converter whose input reaches no supply gives no value on its output, also through a second converter.
+/// 入力が電源につながらない変換器は、出力の値を示しません。その先の変換器も同じです。
+#[test]
+fn a_dead_converter_output_has_no_value() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    psu(&mut p, 0, "PS1", ["X", "Y", "P5", "M5"]);
+    psu(&mut p, 0, "PS2", ["P5", "M5", "P3", "M3"]);
+    lamp(&mut p, 0, "L2", "P3", "M3");
+    let Some(r) = solve_with_psu(&p, None) else { return };
+    let r = r.unwrap();
+    assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{:?}", r.components);
+    assert!(amps(&r, "L2").is_nan(), "{:?}", r.components);
+    for name in ["P5", "P3"] {
+        let net = r.nets.iter().find(|n| n.name == name);
+        assert!(net.is_none_or(|n| n.volts_max.is_none()), "{net:?}");
+    }
+    for reference in ["PS1", "PS2"] {
+        assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.message.starts_with(reference)), "{:?}", r.findings);
     }
 }
+
+/// A power supply fed by AC through a transformer keeps its output.
+/// 変圧器を通して交流の電源につながる電源装置は、出力を計算します。
+#[test]
+fn a_power_supply_behind_a_transformer_keeps_its_output() {
+    let mut p = project(1);
+    part(&mut p, 0, "ac_source", "G1", "AC200V", &[], &[("1", "R"), ("2", "S")]);
+    part(&mut p, 0, "transformer", "T1", "", &[], &[("1", "R"), ("2", "S"), ("3", "U"), ("4", "V")]);
+    psu(&mut p, 0, "PS1", ["U", "V", "P", "N"]);
+    lamp(&mut p, 0, "L1", "P", "N");
+    let Some(r) = solve_with_psu(&p, None) else { return };
+    let r = r.unwrap();
+    assert!((amps(&r, "L1") - 1.0).abs() < 0.01, "{:?} {:?}", r.components, r.findings);
+}
+

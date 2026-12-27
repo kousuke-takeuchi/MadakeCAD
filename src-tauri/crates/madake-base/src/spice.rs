@@ -1156,6 +1156,13 @@ pub fn build_deck_with(
         for el in conductors.filter(|el| el.kind.conducts()) {
             joined.union(&el.node_a, &el.node_b);
         }
+        // 交流は変圧器と整流器の先へも届く
+        for (id, pins) in &raw_pin_nodes {
+            let passes = matches!(sheet.entities.get(id), Some(Entity::Symbol(s)) if matches!(s.symbol_id.as_str(), "transformer" | "rectifier_bridge"));
+            for pair in pins.windows(2).filter(|_| passes) {
+                joined.union(&pair[0].1, &pair[1].1);
+            }
+        }
         let mut supplied: BTreeSet<EntityId> = BTreeSet::new();
         for (_, pins) in raw_pin_nodes.iter().filter(|(id, _)| opts.left_out.contains(id)) {
             let ends: BTreeSet<String> = pins.iter().map(|(_, node)| joined.find(node)).collect();
@@ -1368,6 +1375,16 @@ pub fn build_deck_with(
             unwired &= used_keys.insert(key) && key != gnd_key;
         }
         floating_source |= unwired;
+    }
+
+    // 外した電源と、交流を通す部品のピンも、どこにつながるかを調べられるように節点にする
+    if !opts.left_out.is_empty() {
+        for (id, pins) in &raw_pin_nodes {
+            let passes = matches!(sheet.entities.get(id), Some(Entity::Symbol(s)) if matches!(s.symbol_id.as_str(), "transformer" | "rectifier_bridge"));
+            if passes || opts.left_out.contains(id) {
+                used_keys.extend(pins.iter().filter_map(|(_, node)| parse_key(node)));
+            }
+        }
     }
 
     // ノード命名: GND=0、その他はキー昇順にn1..

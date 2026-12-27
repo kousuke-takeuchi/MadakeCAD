@@ -517,6 +517,33 @@ pub fn renumbered(patches: &Value) -> String {
     out
 }
 
+/// `madake potentials`
+pub fn potentials(value: &Value) -> String {
+    let word = |v: &Value, pairs: &[(&str, &str)]| {
+        pairs.iter().find(|(key, _)| v.as_str() == Some(key)).map_or("-", |p| p.1).to_string()
+    };
+    let nets = value["nets"].as_array().cloned().unwrap_or_default();
+    let mut out: Vec<String> = nets
+        .iter()
+        .map(|n| {
+            let kind = word(&n["kind"], &[("dc", "直流"), ("ac", "交流"), ("pe", "保護接地"), ("signal", "信号"), ("unknown", "不明")]);
+            let pole = word(&n["pole"], &[("plus", "+"), ("minus", "−"), ("l", "L"), ("l1", "L1"), ("l2", "L2"), ("l3", "L3"), ("n", "N")]);
+            let volts = n["nominal_v"].as_f64().map_or_else(|| "-".into(), |v| format!("{v} V"));
+            let system = word(&n["system"], &[("dc", "直流"), ("ac1", "単相"), ("ac3", "三相")]);
+            let origin = word(&n["origin"], &[("entered", "指定"), ("supply", "電源"), ("followed", "引き継ぎ"), ("unknown", "-")]);
+            let supplies: Vec<&str> = n["supplies"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let name = n["name"].as_str().unwrap_or_default();
+            format!("{name}\t{kind}\t{pole}\t{volts}\t{system}\t{origin}\t{}", supplies.join(","))
+        })
+        .collect();
+    if out.is_empty() {
+        out.push("ネットがありません。".into());
+    }
+    let conflicts = value["conflicts"].as_array().into_iter().flatten();
+    out.extend(conflicts.filter_map(|d| d["message"].as_str()).map(str::to_string));
+    out.join("\n")
+}
+
 /// `madake wire-numbers`
 pub fn wire_numbers(list: &Value) -> String {
     let rows = list.as_array().cloned().unwrap_or_default();
