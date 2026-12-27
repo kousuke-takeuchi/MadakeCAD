@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6484 specification clauses** across 6 areas.
+**6489 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -58,6 +58,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Two wires in parallel are not judged: the current is neither doubled nor halved. <sub>`parallel_wires_are_not_judged`</sub>
 - The time to calculate a project of 48 sheets with a supply, reversing contactors and loads is printed (run by hand). <sub>`the_time_to_calculate_48_sheets_is_printed`</sub>
 - In a drawing with both DC and AC, a fuse without a rating on the AC circuit is reported once. <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
+- Every core of a cable is compared with the ampacity of its own size, and the finding names the cable and the core. <sub>`each_core_is_compared_by_its_own_size`</sub>
+- The voltage drop through a cable uses the size of each core. <sub>`the_drop_uses_the_size_of_each_core`</sub>
 
 ### autosave
 
@@ -1706,6 +1708,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Two terminals joined only by a terminal block jumper carry the current to the lamp behind them. <sub>`a_terminal_jumper_carries_current`</sub>
 - A lamp fed only through a core of a run cable lights: the supply voltage reaches it. <sub>`a_run_cable_core_feeds_a_lamp`</sub>
 - A cable with a length and a wire size drops voltage by its copper resistance (100 m of 0.75 sq at 2 A drops about 4.67 V). <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
+- A core that is thinner than the rest of the cable drops voltage by its own size. <sub>`a_thin_core_drops_voltage_by_its_own_size`</sub>
+- The allowable current of a core comes from its own size, not from the size of the cable. <sub>`a_thin_core_is_judged_by_its_own_size`</sub>
 - A core end that points at a pin that does not exist is skipped silently, and the calculation still succeeds. <sub>`a_core_with_an_unresolvable_end_is_ignored`</sub>
 - Cores that land on a port pin are not calculated, and one warning is given for the cable however many such cores it has. <sub>`a_core_on_a_port_pin_is_a_warning`</sub>
 - A core that lands on an ordinary pin of a block is calculated like any other pin. <sub>`a_core_on_a_block_pin_is_calculated`</sub>
@@ -2550,6 +2554,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A load with neither a current attribute nor a current in the value is told how to enter one. <sub>`a_load_without_any_current_is_told_how_to_enter_it`</sub>
 - A lamp fed through a terminal jumper is connected to the supply and carries current. <sub>`a_lamp_behind_a_terminal_jumper_is_fed`</sub>
 - A lamp fed only through a run cable is connected to the supply and carries current. <sub>`a_lamp_behind_a_run_cable_is_fed`</sub>
+- A core with its own size is checked against that size, not against the size of the cable. <sub>`a_thin_core_is_checked_by_its_own_size`</sub>
 - A cable core above the allowable current of its size is an error that names the cable and the core. <sub>`an_overloaded_cable_core_is_an_error`</sub>
 - A cable core outside the allowable current table, or without a size, is reported as not judged. <sub>`a_cable_core_without_a_usable_size_is_unchecked`</sub>
 - The voltage drop includes the resistance of a run cable that has a length. <sub>`a_long_run_cable_causes_a_voltage_drop`</sub>

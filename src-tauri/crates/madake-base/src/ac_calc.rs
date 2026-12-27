@@ -16,7 +16,7 @@ use crate::electrical_data::{Field, RatingValue, Ratings};
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SimFault, SymbolInstance};
 use crate::sim::{DeviceResult, EntityLoad, LimitKind, LoadKind, RatingUnit, SimFinding, SimOpResult, Unjudged};
 use crate::potential::{Pole, Potentials};
-use crate::rating::{normalize, parse_quantity, Unit, AMPACITY_NOTE};
+use crate::rating::{normalize, parse_quantity, tighter, Unit, AMPACITY_NOTE};
 use crate::spice::{point_key, ContactMode, DeckOptions, Groups};
 use crate::symbol::{ContactKind, ContactPosition, DefIndex, SimRole, SymbolDef};
 use crate::verify::{ContactNote, ContactPlan, NotRunCause, SolveStatus, VerifyReport, NOT_JUDGED};
@@ -49,6 +49,8 @@ pub struct AcFinding {
     pub limit: f64,
     /// 接点の状態ごとに計算したときに、一番大きいものを1つだけ残す指摘の大きさ。0 は文が同じものだけをまとめる。
     weight: f64,
+    /// ケーブルの芯の指摘の、芯の呼び。芯ごとに1つ残す。
+    core: Option<String>,
 }
 
 /// 電流を消費する部品1つ (負荷、変圧器の一次側、消費の分からない部品)。
@@ -67,6 +69,8 @@ pub struct AcSink {
 #[derive(Debug, Clone)]
 pub struct AcWire {
     pub entity_id: EntityId,
+    /// 区間ケーブル。値は、余裕の一番少ない芯のもの。
+    pub cable: bool,
     pub amps: f64,
     /// 低減係数を掛けた許容電流。表にない太さは None。
     pub limit: Option<f64>,
@@ -125,6 +129,8 @@ const NOTHING_JUDGED: &str = "電流を計算できた交流の負荷があり�
 
 struct Conductor {
     entity: EntityId,
+    /// 区間ケーブルの芯の呼び。電線は None。
+    core: Option<String>,
     length_m: Option<f64>,
     sq: f64,
 }
@@ -375,6 +381,7 @@ impl<'a> Calc<'a> {
             value: 0.0,
             limit: 0.0,
             weight: 0.0,
+            core: None,
         });
     }
 
@@ -472,7 +479,11 @@ impl AcReport {
             }
         });
         fold(&mut self.wires, other.wires, |w| w.entity_id, |found, wire| {
-            (found.amps, found.partial) = (found.amps.max(wire.amps), found.partial || wire.partial);
+            let partial = found.partial || wire.partial;
+            if tighter((wire.amps, wire.limit), (found.amps, found.limit)) {
+                *found = wire;
+            }
+            found.partial = partial;
         });
         fold(&mut self.devices, other.devices, |d| d.entity_id, |found, device| {
             (found.amps, found.partial) = (found.amps.max(device.amps), found.partial || device.partial);
@@ -487,13 +498,13 @@ impl AcReport {
     /// 指摘を並べ、同じ部品の同じ指摘を1つにする (値のある指摘は一番大きいもの)。
     fn sort_findings(&mut self) {
         self.findings.sort_by(|a, b| {
-            (a.code, a.entity_id, a.weight == 0.0)
-                .cmp(&(b.code, b.entity_id, b.weight == 0.0))
+            (a.code, a.entity_id, &a.core, a.weight == 0.0)
+                .cmp(&(b.code, b.entity_id, &b.core, b.weight == 0.0))
                 .then_with(|| b.weight.total_cmp(&a.weight))
                 .then_with(|| a.message.cmp(&b.message))
         });
         self.findings.dedup_by(|b, a| {
-            a.code == b.code && a.entity_id == b.entity_id && (a.message == b.message || (a.weight > 0.0 && b.weight > 0.0))
+            a.code == b.code && a.entity_id == b.entity_id && a.core == b.core && (a.message == b.message || (a.weight > 0.0 && b.weight > 0.0))
         });
     }
 }
@@ -656,14 +667,14 @@ impl Calc<'_> {
                 let ((t0, p0), (t1, p1)) = (pair[0], pair[1]);
                 let (a, b) = (self.graph.node(key(p0)), self.graph.node(key(p1)));
                 let length_m = w.length_m.filter(|l| *l > 0.0).map(|l| l * (t1 - t0) / total);
-                self.graph.edge(a, b, Some(Conductor { entity: w.id, length_m, sq: w.sq }), None, true);
+                self.graph.edge(a, b, Some(Conductor { entity: w.id, core: None, length_m, sq: w.sq }), None, true);
             }
         }
         for core in cores {
             let Some(Entity::Cable(c)) = sheet.entities.get(&core.cable) else { continue };
             let (a, b) = (self.graph.node(key(core.a)), self.graph.node(key(core.b)));
             let length_m = c.length_m.filter(|l| *l > 0.0);
-            self.graph.edge(a, b, Some(Conductor { entity: c.id, length_m, sq: c.sq }), None, true);
+            self.graph.edge(a, b, Some(Conductor { entity: c.id, core: Some(core.core.clone()), length_m, sq: core.sq }), None, true);
         }
         let operated_refs: BTreeSet<&str> = sheet
             .entities
@@ -1192,6 +1203,7 @@ impl Calc<'_> {
                 value: load_va,
                 limit: rated_va,
                 weight: load_va,
+                core: None,
             });
         }
         if self.partial.contains(&index) {
@@ -1261,43 +1273,66 @@ impl Calc<'_> {
 
     fn wires(&mut self, flow: &[Flow]) {
         let reduction = self.sheet.electrical.reduction_factor;
-        // 電線・区間ケーブルごとの、太さ、結果、定格容量の電流まで見込んだ電流
-        let mut wires: BTreeMap<EntityId, (f64, AcWire, f64)> = BTreeMap::new();
+        // 電線・区間ケーブルの芯ごとの、太さ、結果、定格容量の電流まで見込んだ電流
+        let mut wires: BTreeMap<(EntityId, Option<String>), (f64, AcWire, f64)> = BTreeMap::new();
         for (edge, f) in self.graph.edges.iter().zip(flow) {
             let (Some(c), Some(supply)) = (&edge.conductor, f.supply) else { continue };
             // 掛け算の端数 (33×0.7 = 23.0999…) は、比較と表示に出さない
             let limit = crate::rating::ampacity(c.sq).map(|a| (a * reduction * 1e6).round() / 1e6);
             let (_, wire, high) =
-                wires.entry(c.entity).or_insert((c.sq, AcWire { entity_id: c.entity, amps: 0.0, limit, partial: false }, 0.0));
+                wires.entry((c.entity, c.core.clone())).or_insert((c.sq, AcWire { entity_id: c.entity, cable: c.core.is_some(), amps: 0.0, limit, partial: false }, 0.0));
             wire.partial |= self.partial.contains(&supply) || f.shared_neutral();
             if !f.shared_neutral() {
                 wire.amps = wire.amps.max(f.amps);
                 *high = high.max(f.high);
             }
         }
-        for (id, (sq, wire, high)) in &mut wires {
+        for ((id, core), (sq, wire, high)) in &mut wires {
             let amps = wire.amps;
+            // 直流の計算と同じ書き方で、ケーブルと芯を示す
+            let (reference, head) = match (core.as_ref(), self.sheet.entities.get(id)) {
+                (Some(core), Some(Entity::Cable(c))) => (c.reference.clone(), Some(format!("ケーブル {} の芯 {core}", c.reference))),
+                _ => (String::new(), None),
+            };
+            let sized = head.as_ref().map_or(format!("電線 {sq}sq"), |h| format!("{h} ({sq}sq)"));
+            let headed = |text: String| head.as_ref().map_or(text.clone(), |h| format!("{h}: {text}"));
             let mut add = |code, message: String, value: f64, limit: f64| {
-                self.report.findings.push(AcFinding { code, message, reference: String::new(), entity_id: *id, value, limit, weight: amps });
+                self.report.findings.push(AcFinding { code, message, reference: reference.clone(), entity_id: *id, value, limit, weight: amps, core: core.clone() });
             };
             if *high <= 0.0 {
                 continue;
             }
             match wire.limit {
-                _ if *sq <= 0.0 => add(AcCode::WireUnchecked, crate::verify::NO_SIZE_MESSAGE.into(), amps, 0.0),
+                _ if *sq <= 0.0 => add(AcCode::WireUnchecked, headed(crate::verify::NO_SIZE_MESSAGE.into()), amps, 0.0),
                 Some(cap) if amps > cap + 1e-9 => {
                     let note = crate::rating::AMPACITY_SHORT;
-                    add(AcCode::WireAmpacity, format!("電線 {sq}sq の許容電流 {cap}A を、電流 {} が超えています ({note})", ampere(amps)), amps, cap);
+                    add(AcCode::WireAmpacity, format!("{sized} の許容電流 {cap}A を、電流 {} が超えています ({note})", ampere(amps)), amps, cap);
                 }
                 Some(cap) if *high > cap + 1e-9 => {
                     wire.partial = true;
-                    add(AcCode::NotJudged, format!("電線 {sq}sq: {}", within_rating(amps, *high, "許容電流", cap)), 0.0, 0.0);
+                    add(AcCode::NotJudged, format!("{sized}: {}", within_rating(amps, *high, "許容電流", cap)), 0.0, 0.0);
                 }
                 Some(_) => {}
-                None => add(AcCode::WireUnchecked, crate::rating::unchecked_message(*sq, amps), amps, 0.0),
+                None => add(AcCode::WireUnchecked, headed(crate::rating::unchecked_message(*sq, amps)), amps, 0.0),
             }
         }
-        self.report.wires = wires.into_values().map(|(_, wire, _)| wire).collect();
+        // ケーブルは、余裕の一番少ない芯で表す
+        let mut shown: BTreeMap<EntityId, AcWire> = BTreeMap::new();
+        for (_, wire, _) in wires.into_values() {
+            match shown.get_mut(&wire.entity_id) {
+                Some(found) => {
+                    let partial = found.partial || wire.partial;
+                    if tighter((wire.amps, wire.limit), (found.amps, found.limit)) {
+                        *found = wire;
+                    }
+                    found.partial = partial;
+                }
+                None => {
+                    shown.insert(wire.entity_id, wire);
+                }
+            }
+        }
+        self.report.wires = shown.into_values().collect();
     }
 
     /// 保護機器と接点。
@@ -1331,7 +1366,7 @@ impl Calc<'_> {
             };
             let (code, what) = if protective { (AcCode::FuseRating, "保護機器") } else { (AcCode::ContactRating, "接点") };
             let mut add = |code, message: String, value: f64, limit: f64| {
-                self.report.findings.push(AcFinding { code, message, reference: reference.clone(), entity_id: id, value, limit, weight: amps });
+                self.report.findings.push(AcFinding { code, message, reference: reference.clone(), entity_id: id, value, limit, weight: amps, core: None });
             };
             match rating {
                 _ if high <= 0.0 => {}
@@ -1415,6 +1450,7 @@ impl Calc<'_> {
                     value: percent,
                     limit,
                     weight: percent,
+                    core: None,
                 });
             } else if partial {
                 // 合計が足りない電流の電圧降下は、値として示さない (電源の指摘が理由を示す)
@@ -1569,6 +1605,8 @@ pub(crate) fn apply_to_simulation(ac: &AcReport, result: &mut SimOpResult, with_
         };
         match result.loads.iter_mut().find(|l| l.entity_id == wire.entity_id) {
             Some(found) if found.amps.is_none_or(|a| a < 1e-6) => *found = load,
+            // 直流と交流の芯が混ざるケーブルは、余裕の少ない芯で表す
+            Some(found) if wire.cable && amps.is_some_and(|a| tighter((a, wire.limit), (found.amps.unwrap_or(0.0), found.limit))) => *found = load,
             Some(_) => {}
             None => result.loads.push(load),
         }

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{Entity, Sheet};
 use crate::relay_xref::{relay_role, RelayRole};
-use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
+use crate::rating::{ampacity, rating_issues, tighter, unchecked_message, AMPACITY_SHORT};
 use crate::spice::{effective_role, ContactMode, ElementKind};
 use crate::symbol::{SimRole, SymbolDef};
 use crate::verify::Severity;
@@ -870,18 +870,26 @@ fn loads(
         });
     }
 
-    // 区間ケーブル: 芯のうち電流の一番大きいもの
-    let mut by_cable: BTreeMap<EntityId, &crate::spice::SpiceElement> = BTreeMap::new();
+    // 区間ケーブル: 芯のうち許容電流に対する余裕の一番少ないもの
+    let mut by_cable: BTreeMap<EntityId, (&crate::spice::SpiceElement, f64, Option<f64>)> = BTreeMap::new();
     for el in &deck.cable_elements {
-        let e = by_cable.entry(el.entity_id).or_insert(el);
-        if amps_of(el) > amps_of(e) {
-            *e = el;
+        let Some(Entity::Cable(c)) = sheet.entities.get(&el.entity_id) else { continue };
+        let ElementKind::CableCore(core) = &el.kind else { continue };
+        let sq = c.core_sq(core);
+        let limit = (sq > 0.0).then(|| ampacity(sq).map(|a| a * sheet.electrical.reduction_factor)).flatten();
+        let amps = amps_of(el);
+        match by_cable.entry(el.entity_id) {
+            std::collections::btree_map::Entry::Vacant(e) => {
+                e.insert((el, amps, limit));
+            }
+            std::collections::btree_map::Entry::Occupied(mut e) => {
+                if tighter((amps, limit), (e.get().1, e.get().2)) {
+                    e.insert((el, amps, limit));
+                }
+            }
         }
     }
-    for (id, el) in by_cable {
-        let Some(Entity::Cable(c)) = sheet.entities.get(&id) else { continue };
-        let amps = amps_of(el);
-        let limit = (c.sq > 0.0).then(|| ampacity(c.sq).map(|a| a * sheet.electrical.reduction_factor)).flatten();
+    for (id, (el, amps, limit)) in by_cable {
         out.push(EntityLoad {
             entity_id: id,
             kind: LoadKind::Wire,
@@ -1219,20 +1227,20 @@ fn findings(
     for el in &deck.cable_elements {
         let Some(Entity::Cable(c)) = sheet.entities.get(&el.entity_id) else { continue };
         let ElementKind::CableCore(core) = &el.kind else { continue };
-        let amps = amps_of(el);
-        if c.sq <= 0.0 || amps <= 1e-6 {
+        let (amps, sq) = (amps_of(el), c.core_sq(core));
+        if sq <= 0.0 || amps <= 1e-6 {
             continue;
         }
         let head = format!("ケーブル {} の芯 {core}", c.reference);
-        let (code, severity, limit, message) = match ampacity(c.sq).map(|a| a * sheet.electrical.reduction_factor) {
+        let (code, severity, limit, message) = match ampacity(sq).map(|a| a * sheet.electrical.reduction_factor) {
             Some(cap) if amps > cap + 1e-9 => (
                 "sim.wire_ampacity",
                 Severity::Error,
                 cap,
-                format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", c.sq),
+                format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", sq),
             ),
             Some(_) => continue,
-            None => ("sim.wire_unchecked", Severity::Info, 0.0, format!("{head}: {}", unchecked_message(c.sq, amps))),
+            None => ("sim.wire_unchecked", Severity::Info, 0.0, format!("{head}: {}", unchecked_message(sq, amps))),
         };
         out.push(SimFinding {
             code: code.into(),
@@ -2713,6 +2721,38 @@ mod wiring_tests {
         let (s, _, l) = cabled(0.75, Some(100.0), "2");
         let Some(r) = solve(&s, &SimOptions::default()) else { return };
         assert!((voltage_across(&r, l) - (24.0 - 2.0 * 0.0175 * 100.0 / 0.75)).abs() < 0.05, "{}", voltage_across(&r, l));
+    }
+
+    /// 0.75sq のケーブルの芯1を 0.3sq にした図。
+    fn thin_core(length_m: Option<f64>, current: &str) -> (Sheet, EntityId, EntityId) {
+        let (mut s, w, l) = cabled(0.75, length_m, current);
+        let Some(Entity::Cable(c)) = s.entities.get_mut(&w) else { panic!("ケーブル") };
+        c.cores[0].sq = Some(0.3);
+        (s, w, l)
+    }
+
+    /// A core that is thinner than the rest of the cable drops voltage by its own size.
+    /// ケーブルの線径より細い芯の電圧降下は、その芯の太さで計算します。
+    #[test]
+    fn a_thin_core_drops_voltage_by_its_own_size() {
+        let (s, _, l) = thin_core(Some(20.0), "2");
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        assert!((voltage_across(&r, l) - (24.0 - 2.0 * 0.0175 * 20.0 / 0.3)).abs() < 0.05, "{}", voltage_across(&r, l));
+    }
+
+    /// The allowable current of a core comes from its own size, not from the size of the cable.
+    /// 芯の許容電流は、ケーブルの線径ではなく、その芯の太さで判定します。
+    #[test]
+    fn a_thin_core_is_judged_by_its_own_size() {
+        let cap = ampacity(0.3).unwrap();
+        let amps = cap + 0.5;
+        assert!(amps < ampacity(0.75).unwrap(), "ケーブルの線径なら合格する電流");
+        let (s, w, _) = thin_core(None, &amps.to_string());
+        let Some(r) = solve(&s, &SimOptions::default()) else { return };
+        let f = r.findings.iter().find(|f| f.code == "sim.wire_ampacity").unwrap_or_else(|| panic!("{:?}", r.findings));
+        assert!(f.message.contains("W1") && f.message.contains("0.3sq"), "{}", f.message);
+        let load = r.loads.iter().find(|l| l.entity_id == w).unwrap();
+        assert_eq!(load.limit, Some(cap));
     }
 
     /// A core end that points at a pin that does not exist is skipped silently, and the calculation still succeeds.

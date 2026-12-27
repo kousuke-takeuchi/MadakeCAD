@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6484仕様項目**。
+全6領域・**6489仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -58,6 +58,8 @@
 - 並列の2本の電線は判定せず、電流を2倍にも半分にもしません。 <sub>`parallel_wires_are_not_judged`</sub>
 - 電源、正転・逆転の接触器、負荷のある48枚のプロジェクトの計算時間を表示します (手動で実行する計測用です)。 <sub>`the_time_to_calculate_48_sheets_is_printed`</sub>
 - 直流と交流のある図面で、交流の回路にある定格のないヒューズの指摘は1件だけです。 <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
+- ケーブルの芯は、1本ずつその芯の太さの許容電流と比べ、ケーブルと芯の名前を示して指摘します。 <sub>`each_core_is_compared_by_its_own_size`</sub>
+- ケーブルの電圧降下は、芯ごとの太さで計算します。 <sub>`the_drop_uses_the_size_of_each_core`</sub>
 
 ### autosave
 
@@ -1706,6 +1708,8 @@
 - 端子台の渡りだけでつながった2つの端子を通って、その先のランプに電流が流れます。 <sub>`a_terminal_jumper_carries_current`</sub>
 - 区間ケーブルの芯だけでつながったランプは点灯し、電源の電圧がそのまま届きます。 <sub>`a_run_cable_core_feeds_a_lamp`</sub>
 - 長さと太さのあるケーブルは、銅の抵抗の分だけ電圧が下がります (0.75sq で 100 m、2A なら約 4.67V)。 <sub>`a_run_cable_drops_voltage_by_its_length_and_size`</sub>
+- ケーブルの線径より細い芯の電圧降下は、その芯の太さで計算します。 <sub>`a_thin_core_drops_voltage_by_its_own_size`</sub>
+- 芯の許容電流は、ケーブルの線径ではなく、その芯の太さで判定します。 <sub>`a_thin_core_is_judged_by_its_own_size`</sub>
 - 存在しないピンを指す芯の端は、何も言わずに飛ばし、計算はそのまま成功します。 <sub>`a_core_with_an_unresolvable_end_is_ignored`</sub>
 - ポートのピンに着く芯は計算せず、その芯が何本あっても注意はケーブルごとに1件だけ出します。 <sub>`a_core_on_a_port_pin_is_a_warning`</sub>
 - ブロックの普通のピンに着く芯は、ほかのピンと同じように計算します。 <sub>`a_core_on_a_block_pin_is_calculated`</sub>
@@ -2550,6 +2554,7 @@
 - 属性にも値にも電流がない負荷には、入力のしかたを知らせます。 <sub>`a_load_without_any_current_is_told_how_to_enter_it`</sub>
 - 端子台の渡りを通して給電するランプは、電源につながっていて電流が流れます。 <sub>`a_lamp_behind_a_terminal_jumper_is_fed`</sub>
 - 区間ケーブルだけで給電するランプは、電源につながっていて電流が流れます。 <sub>`a_lamp_behind_a_run_cable_is_fed`</sub>
+- 太さを個別に指定した芯の許容電流は、ケーブルの線径ではなく、その芯の太さで判定します。 <sub>`a_thin_core_is_checked_by_its_own_size`</sub>
 - 許容電流を超える電流が流れるケーブルの芯は、ケーブルと芯の名前を示してエラーにします。 <sub>`an_overloaded_cable_core_is_an_error`</sub>
 - 許容電流の表にない太さや太さが未入力のケーブルの芯は、判定していないことを知らせます。 <sub>`a_cable_core_without_a_usable_size_is_unchecked`</sub>
 - 長さを入力した区間ケーブルは、その抵抗の分も電圧降下に含めます。 <sub>`a_long_run_cable_causes_a_voltage_drop`</sub>

@@ -1239,6 +1239,12 @@ impl Cable {
         self.shield.as_ref().and_then(|s| s.drain_core.as_deref()).is_some_and(|d| d.trim() == core.core.trim())
     }
 
+    /// 芯 `name` の線径。同じ呼びの芯が2本あるときは細いほう。
+    pub fn core_sq(&self, name: &str) -> f64 {
+        let sizes = self.cores.iter().filter(|c| c.core == name).map(|c| c.sq_in(self));
+        sizes.min_by(f64::total_cmp).unwrap_or(self.sq)
+    }
+
     /// 1本線の区間を持つか (区間ケーブル)。
     pub fn is_run(&self) -> bool {
         !self.run.is_empty()

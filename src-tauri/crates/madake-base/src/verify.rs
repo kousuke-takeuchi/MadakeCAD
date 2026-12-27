@@ -2012,23 +2012,23 @@ fn electrical(
         for el in &sim.deck.cable_elements {
             let Some(Entity::Cable(c)) = sheet.entities.get(&el.entity_id) else { continue };
             let crate::spice::ElementKind::CableCore(core) = &el.kind else { continue };
-            let amps = sim.amps(el);
+            let (amps, sq) = (sim.amps(el), c.core_sq(core));
             if amps <= 1e-6 {
                 continue;
             }
             let head = format!("ケーブル {} の芯 {core}", c.reference);
-            let (severity, code, message) = if c.sq <= 0.0 {
+            let (severity, code, message) = if sq <= 0.0 {
                 let message = format!("{head}: 太さ (sq) が未入力のため、許容電流と電圧降下は判定していません");
                 (Severity::Info, "elec.wire_unchecked", message)
             } else {
-                match ampacity(c.sq).map(|a| a * sheet.electrical.reduction_factor) {
+                match ampacity(sq).map(|a| a * sheet.electrical.reduction_factor) {
                     Some(cap) if amps > cap + 1e-9 => (
                         Severity::Error,
                         "elec.wire_ampacity",
-                        format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", c.sq),
+                        format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", sq),
                     ),
                     Some(_) => continue,
-                    None => (Severity::Info, "elec.wire_unchecked", format!("{head}: {}", unchecked_message(c.sq, amps))),
+                    None => (Severity::Info, "elec.wire_unchecked", format!("{head}: {}", unchecked_message(sq, amps))),
                 }
             };
             let mut finding = rated(severity, code, message, vec![c.id], amps);
@@ -6065,6 +6065,22 @@ mod tests {
             assert!(with_code(&r, LOAD_NOT_ENERGIZED).is_empty(), "{:?}", r.diagnostics);
             assert!(with_code(&r, VOLTAGE_DROP_NO_SUPPLY).is_empty(), "{:?}", r.diagnostics);
         }
+    }
+
+    /// A core with its own size is checked against that size, not against the size of the cable.
+    /// 太さを個別に指定した芯の許容電流は、ケーブルの線径ではなく、その芯の太さで判定します。
+    #[test]
+    fn a_thin_core_is_checked_by_its_own_size() {
+        let Some(exe) = solver() else { return };
+        let amps = ampacity(0.3).unwrap() + 0.5;
+        assert!(amps < ampacity(0.75).unwrap(), "ケーブルの線径なら合格する電流");
+        let (mut sheet, id) = cabled(0.75, None, &amps.to_string());
+        let Some(Entity::Cable(c)) = sheet.entities.get_mut(&id) else { unreachable!() };
+        c.cores[0].sq = Some(0.3);
+        let r = report(&sheet, Some(&exe));
+        let found = with_code(&r, "elec.wire_ampacity");
+        assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
+        assert!(found[0].message.contains("0.3sq"), "{}", found[0].message);
     }
 
     /// A cable core above the allowable current of its size is an error that names the cable and the core.
