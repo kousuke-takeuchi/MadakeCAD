@@ -57,6 +57,7 @@ Link APIの薄いターミナルクライアント: `status`・`project`・`netl
 
 - `POST /api/v1/electrical/view` に `{"sheet_id", "entity_ids", "drafts"?}` を送ると `{"view": ...}` が返ります。役割、機器、項目ごとの表示文字・出所 (`part`、`input`、`unset`、`default`)・読み取れない元の文字です。電気的な役割のない部品と、役割の違う部品をまとめた指定では `view` は null です。
 - コマンド `set_device_electrical` (`id` は機器のid、`values` は項目名と、数値か `"500mA"` のような文字。null は入力の取り消し)。同じ項目のシンボルの属性は削除します。
+- 部品の `ratings` (`POST /api/v1/parts`、MCP `upsert_part`): 値は基本の単位の数値か `"500mA"` のような文字で、数値として保存します。読み取れない値や範囲外の値がある部品は、型番・項目名・値を示すエラーで断り、何も保存しません。
 - コマンド `set_electrical_settings` (`settings` に `ampacity_table`、`reduction_factor`、`voltage_drop_percent`、`default_source_voltage`)。
 - `current_a` などのシンボルの属性とシミュレーションの置き換えはこれまでどおり使えて、保存した値より優先します。型付きの項目名 (`rated_a`) も同じ値として読みます。
 

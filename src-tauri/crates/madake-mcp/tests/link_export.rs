@@ -28,8 +28,8 @@ fn unique_parts_db(tag: &str) -> std::path::PathBuf {
     ))
 }
 
-/// The REST parts endpoints support searching (sample data included), upserting, category filtering, deleting, and listing wire parts.
-/// RESTの部品エンドポイントは検索(サンプル含む)・登録更新・カテゴリ絞り込み・削除・電線品番一覧に対応する。
+/// The REST parts endpoints support searching (sample data included), upserting, category filtering, deleting, and listing wire parts; a part with an unreadable rating is refused.
+/// RESTの部品エンドポイントは検索(サンプル含む)・登録更新・カテゴリ絞り込み・削除・電線品番一覧に対応し、読み取れない定格を持つ部品の登録は断る。
 #[tokio::test]
 async fn parts_endpoints_search_upsert_delete() {
     let doc = SharedDoc::new(Engine::new(Project::new("部品テスト")));
@@ -56,7 +56,9 @@ async fn parts_endpoints_search_upsert_delete() {
             let res = router.oneshot(req).await.unwrap();
             let status = res.status();
             let bytes = res.into_body().collect().await.unwrap().to_bytes();
-            (status, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+            // エラーの本文は素の文字
+            let text = || Value::String(String::from_utf8_lossy(&bytes).into_owned());
+            (status, serde_json::from_slice::<Value>(&bytes).unwrap_or_else(|_| text()))
         }
     };
 
@@ -65,6 +67,14 @@ async fn parts_endpoints_search_upsert_delete() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body.as_array().unwrap().len(), 1);
     assert_eq!(body[0]["symbol_id"], "fuse");
+
+    // 読み取れない定格を持つ部品は断り、登録しない
+    let bad = json!({"part_no": "TEST-BAD-01", "symbol_id": "fuse", "ratings": {"rated_a": "3P 20A"}});
+    let (status, body) = call("POST", "/api/v1/parts".into(), Some(bad)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body:?}");
+    assert!(body.to_string().contains("rated_a"), "{body:?}");
+    let (_, body) = call("GET", "/api/v1/parts?query=TEST-BAD-01".into(), None).await;
+    assert_eq!(body.as_array().unwrap().len(), 0);
 
     // upsert → 検索でヒット
     let (status, _) = call(

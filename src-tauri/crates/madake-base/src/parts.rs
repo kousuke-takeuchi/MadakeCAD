@@ -31,6 +31,8 @@ pub enum PartsError {
     NotRegistered(String),
     #[error("端子の定義を読み取れません: {0}")]
     InvalidFunctions(String),
+    #[error("部品 {part_no} の定格 {field}「{text}」を読み取れません: {reason}")]
+    InvalidRating { part_no: String, field: String, text: String, reason: crate::electrical::InputError },
 }
 
 /// 部品マスタの1行。
@@ -123,6 +125,7 @@ fn legacy_ratings(part: &Part) -> crate::electrical::Ratings {
     let mut out = crate::electrical::Ratings::new();
     let Some(role) = crate::symbol::resolve_symbol(&part.symbol_id).and_then(|d| role_of(&d)) else { return out };
     let volts = parse_quantity(&part.rated_voltage, Unit::Volt).ok().filter(|v| *v > 0.0);
+    let alternating = is_alternating(&part.rated_voltage);
     let amps = part.rated_current_a.filter(|a| a.is_finite() && *a >= 0.0);
     let mut put = |field: Field, value: Option<f64>| {
         if let Some(v) = value {
@@ -140,7 +143,8 @@ fn legacy_ratings(part: &Part) -> crate::electrical::Ratings {
             None
         }
         Role::Load => {
-            put(Field::RatedV, volts);
+            // 交流の印を落とした電圧は、直流の電圧として電流の計算に使われてしまう
+            put(Field::RatedV, volts.filter(|_| !alternating));
             put(Field::RatedA, amps);
             Some(Field::System)
         }
@@ -149,7 +153,7 @@ fn legacy_ratings(part: &Part) -> crate::electrical::Ratings {
             None
         }
         Role::Converter => {
-            put(Field::VOut, volts.filter(|_| !is_alternating(&part.rated_voltage)));
+            put(Field::VOut, volts.filter(|_| !alternating));
             put(Field::IOutA, amps);
             None
         }
@@ -640,11 +644,24 @@ impl PartsDb {
         if !functions.is_empty() && crate::device_function::parse_template(functions).is_none() {
             return Err(PartsError::InvalidFunctions(part.part_no.clone()));
         }
+        let mut typed = crate::electrical::Ratings::new();
+        for (field, value) in &part.ratings {
+            let read = crate::electrical::parse_input(*field, value).map_err(|reason| PartsError::InvalidRating {
+                part_no: part.part_no.clone(),
+                field: field.name(),
+                text: match value {
+                    crate::electrical::RatingValue::Number(n) => n.to_string(),
+                    crate::electrical::RatingValue::Text(t) => t.clone(),
+                },
+                reason,
+            })?;
+            typed.insert(*field, read);
+        }
         // 以前からの列から作れる定格は書かない (列を直したときに古い値が残らない)
-        let ratings = if part.ratings.is_empty() || part.ratings == legacy_ratings(part) {
+        let ratings = if typed.is_empty() || typed == legacy_ratings(part) {
             String::new()
         } else {
-            serde_json::to_string(&part.ratings).unwrap_or_default()
+            serde_json::to_string(&typed).unwrap_or_default()
         };
         self.conn.execute(
             &format!(
