@@ -374,8 +374,12 @@ No command stores a connection. Topology is edited by drawing.
    - The core table is collected from the drawings until `set_cable_cores` (or the part's table) defines it;
      `erc.cable_core_free` is reported only for a defined table.
    - `drain_core` has no screen; migration sets none, so no existing net changes.
-   - Run ends on other sheets join nets in the project netlist, verification and the connection table. Wire
-     numbering and the DC simulation do not follow them yet.
+     In an older file, a drawing without any cores never joins another one: nothing shows that it is the same run.
+   - Run ends on other sheets join nets in the project netlist, verification (project and sheet), wire numbering,
+     the borrowed numbers of blank wires, the DC and AC calculations and the connection table. Layout-comparison
+     sheets are not joined to other sheets, but keep these ends, and adopting one keeps them in the drawing.
+     Duplicating a sheet or pasting a cable leaves such an end open in the copy, and verification reports it.
+   - The resistance, the voltage drop and the ampacity use the size of each core (`Core.sq`, else the cable's).
    - Cable numbers are proposed over the whole project.
 7. **Manufacturing outputs.** Harness table, mark tube data, wire cut list.
 

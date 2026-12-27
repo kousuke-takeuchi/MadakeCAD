@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6489 specification clauses** across 6 areas.
+**6495 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -204,6 +204,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Cable numbers are listed in numeric order, so W2 comes before W10, both in the cable list and in the parts list. <sub>`cable_references_are_listed_in_numeric_order`</sub>
 - Two cores landing on terminals that are joined only by a terminal block jumper are not reported as a short. <sub>`cores_joined_only_by_a_terminal_jumper_are_not_a_short`</sub>
 - Two cores tied together by a wire are still reported as a short even when a terminal block jumper is present. <sub>`cores_joined_by_a_wire_are_a_short_even_with_a_jumper`</sub>
+
+### cable_cross
+
+- Cores between USB ports on two sheets join contact by contact, by the contact they name or by their own name. <sub>`port_contacts_join_one_by_one_across_sheets`</sub>
+- A core whose contact on the other sheet cannot be decided is reported with the reason, and joins nothing. <sub>`an_undecided_contact_on_another_sheet_is_reported`</sub>
+- The wire numbers see a port as one conductor on both sides of the cores. <sub>`numbering_joins_whole_ports`</sub>
 
 ### cable_run
 
@@ -4346,6 +4352,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - is picked by clicking near its definition line <sub>`多芯ケーブル`</sub>
 - recognises both cable kinds and lists the points of the run <sub>`多芯ケーブル`</sub>
 - names a pin end by designator and pin, and a breakout wire end as null <sub>`多芯ケーブル`</sub>
+- finds the part of a core end on another sheet <sub>`多芯ケーブル`</sub>
 - names the terminal of a relay contact as the core end <sub>`多芯ケーブル`</sub>
 - marks a run with a slash through the middle of its longest segment, like the printed sheet <sub>`多芯ケーブル`</sub>
 - draws a bar across the landed pins and a fan to each breakout wire <sub>`多芯ケーブル`</sub>
@@ -5353,6 +5360,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - takes the choices from the core table <sub>`cable core selection`</sub>
 - renames the core row of the wire <sub>`cable core selection`</sub>
 - does not count the drain core as a used core <sub>`cable core selection`</sub>
+- does not list cores used by the other drawings as spare <sub>`cable core selection`</sub>
+- names the spare cores by the core table <sub>`cable core selection`</sub>
 - sets the core table of a new part in the same edit <sub>`applying a cable edit`</sub>
 - only changes the part number of a part without a core table <sub>`applying a cable edit`</sub>
 

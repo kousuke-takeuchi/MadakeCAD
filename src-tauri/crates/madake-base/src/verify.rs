@@ -9,6 +9,7 @@ use crate::contact_short::{connected, split_shorts, Closes, Contact, Edge};
 pub use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
+use crate::cable_cross::CrossCores;
 use crate::netlist::{on_wire, pin_positions, same_point as near, sheet_netlist, Net, SheetNetlist};
 use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
 use crate::relay_xref::{relay_role, RelayRole};
@@ -163,8 +164,18 @@ pub fn verify_sheet_report(sheet: &Sheet, symbols: &[SymbolDef]) -> VerifyReport
     report_with(sheet, symbols, crate::ngspice::find_ngspice().as_deref())
 }
 
+/// [`verify_sheet_report`] の、ほかのシートのケーブルの芯が届くピンを接続済みとする版。
+pub(crate) fn sheet_report_in(project: &crate::model::Project, sheet: &Sheet) -> VerifyReport {
+    let cross = if sheet.is_variant() { CrossCores::default() } else { CrossCores::collect(project.real_sheets()) };
+    report_linked(sheet, &crate::symbol::sheet_symbol_defs(sheet), &cross, crate::ngspice::find_ngspice().as_deref())
+}
+
 /// ngspiceの実行ファイルを指定して検証する (None は未検出)。
 fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Path>) -> VerifyReport {
+    report_linked(sheet, symbols, &CrossCores::default(), exe)
+}
+
+fn report_linked(sheet: &Sheet, symbols: &[SymbolDef], cross: &CrossCores, exe: Option<&std::path::Path>) -> VerifyReport {
     if sheet.is_panel() {
         return VerifyReport {
             diagnostics: Vec::new(),
@@ -177,7 +188,9 @@ fn report_with(sheet: &Sheet, symbols: &[SymbolDef], exe: Option<&std::path::Pat
             partial: false,
         };
     }
-    report_scoped(sheet, symbols, &sheet_netlist(sheet, symbols, true), exe, Scope::Sheet)
+    let mut netlist = sheet_netlist(sheet, symbols, true);
+    cross.link(sheet, symbols, &mut netlist);
+    report_scoped(sheet, symbols, &netlist, exe, Scope::Sheet)
 }
 
 /// 検証する範囲。
@@ -266,7 +279,11 @@ fn report_scoped(
     let electrical = found.into_iter().map(|f| f.diagnostic);
     let mut diagnostics = match scope {
         Scope::Sheet => {
-            let mut all = erc(sheet, symbols, netlist, &connected_pins(nets));
+            let mut connected = connected_pins(nets);
+            // ほかのシートのケーブルの芯だけがつながるピン
+            let reached = netlist.loose.iter().filter(|(_, names)| names.names.iter().any(|n| crate::cable_cross::is_cross(n)));
+            connected.extend(reached.flat_map(|(net, _)| net.pins.iter().map(|p| (p.entity_id, p.pin.as_str()))));
+            let mut all = erc(sheet, symbols, netlist, &connected);
             all.extend(electrical);
             // 多芯ケーブルの芯数超過 (M4 §5)
             all.extend(crate::cable::check_cables(sheet));
@@ -568,7 +585,11 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     // 盤レイアウトと整えバリアントを除く、回路図シートのネットリスト (電気検証でも使う)
     let mut schematic: Vec<SheetNets> =
         resolved.iter().map(|s| &**s).filter(|s| !s.is_panel() && !s.is_variant()).map(SheetNets::new).collect();
-    crate::netlist::link_sheets(&mut schematic.iter_mut().map(|s| (s.sheet, s.defs.as_slice(), &mut s.netlist)).collect::<Vec<_>>());
+    let cross = CrossCores::collect(schematic.iter().map(|s| s.sheet));
+    for s in &mut schematic {
+        cross.link(s.sheet, &s.defs, &mut s.netlist);
+    }
+    let cables = crate::cable_check::CableIndex::new(project);
     let joined = joined_nets(&schematic);
     let connected = connected_pins(&joined);
     let mut own_nets = schematic.iter();
@@ -576,6 +597,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
         let found = if sheet.is_variant() {
             // 計算についての通知は、プロジェクト全体の分だけを出す
             let mut found = report_with(sheet, &crate::symbol::sheet_symbol_defs(sheet), exe).diagnostics;
+            crate::cable::recheck_cables(&cables, sheet, &mut found);
             found.retain(|d| {
                 // すべて閉じた状態で計算した警告は残し、分けて計算した通知は出さない
                 let split_note = d.code == EXCLUSIVE_CONTACTS && d.severity == Severity::Info;
@@ -585,7 +607,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
         } else {
             let own = own_nets.next().expect("回路図シートごとに1つある");
             let mut found = erc(sheet, &own.defs, &own.netlist, &connected);
-            found.extend(crate::cable::check_cables_in(project, sheet));
+            found.extend(crate::cable::check_cables_with(&cables, sheet));
             found.extend(crate::port::check_ports(sheet));
             found
         };

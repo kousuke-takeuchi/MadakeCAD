@@ -193,6 +193,13 @@ pub(crate) struct NetNames {
     marks: usize,
 }
 
+impl NetNames {
+    /// 端子1つに名前 `name` だけを付けたもの。
+    pub(crate) fn of_pin(name: String) -> Self {
+        Self { names: [name].into(), label_ids: BTreeSet::new(), places: 1, marks: 0 }
+    }
+}
+
 /// シート1枚ぶんのネットと、他のシートと結ぶための名前。
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SheetNetlist {
@@ -212,70 +219,10 @@ impl SheetNetlist {
     }
 }
 
-/// ジャンパの名前の先頭 (ラベル名に使えない制御文字)。
-const TIE_PREFIX: char = '\u{1}';
+/// ジャンパと、シートをまたぐ芯 ([`crate::cable_cross`]) の名前の先頭 (ラベル名に使えない制御文字)。
+pub(crate) const TIE_PREFIX: char = '\u{1}';
 
-/// ほかのシートの部品へ行くケーブルの芯の名前の先頭。区切りは`TIE_PREFIX`。
-const CROSS_PREFIX: &str = "\u{1}x\u{1}";
-
-/// 区間ケーブルの芯が、ほかのシートの部品のピンへ行くネットを、そのピンのネットと結べるようにする。
-/// 芯の側の名前はネットリストを作るときに付いている ([`CROSS_PREFIX`])。ここでは、ピンの側のネットへ同じ名前を
-/// 付け、ネットの無いピンは名前だけの端子として足す。
-pub(crate) fn link_sheets(sheets: &mut [(&Sheet, &[SymbolDef], &mut SheetNetlist)]) {
-    let wanted: BTreeSet<String> = sheets
-        .iter()
-        .flat_map(|s| s.2.names.iter().flat_map(|n| n.names.iter()))
-        .filter(|n| n.starts_with(CROSS_PREFIX))
-        .cloned()
-        .collect();
-    for name in wanted {
-        let mut fields = name[CROSS_PREFIX.len()..].split(TIE_PREFIX);
-        let (Some(part), Some(pin), Some(contact), Some(core)) = (fields.next(), fields.next(), fields.next(), fields.next())
-        else {
-            continue;
-        };
-        let Ok(part) = part.parse::<EntityId>() else { continue };
-        for (sheet, symbols, list) in sheets.iter_mut() {
-            let Some(Entity::Symbol(s)) = sheet.entities.get(&part) else { continue };
-            let Some(def) = crate::symbol::DefIndex::new(symbols).get(s) else { continue };
-            let Some(found) = def.pins.iter().find(|p| p.number == pin) else { continue };
-            let contact = match contact {
-                "" if found.contacts.iter().any(|c| c == core) => Some(core.to_string()),
-                "" => None,
-                c => Some(c.to_string()),
-            };
-            let holds = |net: &Net| net.pins.iter().any(|p| p.entity_id == part && p.pin == pin && p.contact == contact);
-            if let Some(i) = list.nets.iter().position(holds) {
-                list.names[i].names.insert(name.clone());
-            } else if let Some(i) = list.loose.iter().position(|l| holds(&l.0)) {
-                list.loose[i].1.names.insert(name.clone());
-            } else {
-                let net = Net {
-                    name: String::new(),
-                    pins: vec![NetPin {
-                        reference: s.reference.clone(),
-                        entity_id: part,
-                        pin: pin.to_string(),
-                        contact,
-                        terminal: None,
-                    }],
-                    wire_ids: Vec::new(),
-                    label: None,
-                    wire_no: None,
-                    other_wire_nos: Vec::new(),
-                    cable_cores: Vec::new(),
-                    contact: None,
-                    contact_labels: Vec::new(),
-                };
-                let names = NetNames { names: [name.clone()].into(), label_ids: BTreeSet::new(), places: 1, marks: 0 };
-                list.loose.push((net, names));
-            }
-            break;
-        }
-    }
-}
-
-/// [`NetNames::names`]の名前がジャンパのものか。
+/// [`NetNames::names`]の名前がジャンパか、シートをまたぐ芯のものか (ラベルではないか)。
 pub(crate) fn is_tie(name: &str) -> bool {
     name.starts_with(TIE_PREFIX)
 }
@@ -393,7 +340,10 @@ pub(crate) fn extract_netlist_project_with(
         project.real_sheets_numbered().map(|(sheet_no, sheet)| (sheet_no, sheet, defs_for(sheet))).collect();
     let ids: Vec<_> = drawn.iter().map(|(sheet_no, sheet, _)| (sheet.id, *sheet_no)).collect();
     let mut sheets: Vec<SheetNetlist> = drawn.iter().map(|(_, sheet, defs)| sheet_netlist(sheet, defs, true)).collect();
-    link_sheets(&mut drawn.iter().zip(&mut sheets).map(|((_, s, d), l)| (*s, d.as_slice(), l)).collect::<Vec<_>>());
+    let cross = crate::cable_cross::CrossCores::collect(drawn.iter().map(|d| d.1));
+    for ((_, sheet, defs), list) in drawn.iter().zip(&mut sheets) {
+        cross.link(sheet, defs, list);
+    }
     let sites_by_name = crate::xref::label_sites(project);
     let placed = crate::xref::label_points(project);
     let nets = join_sheets(&sheets.iter().collect::<Vec<_>>())
@@ -947,9 +897,7 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                 CoreEnd::Pin { part, pin, contact, .. } => match pins.iter().position(|n| n.entity_id == *part && n.no == *pin) {
                     None => {
                         if !sheet.entities.contains_key(part) {
-                            let contact = contact.as_deref().unwrap_or("");
-                            let core = core.core.trim();
-                            cross.push((k, format!("{CROSS_PREFIX}{part}\u{1}{pin}\u{1}{contact}\u{1}{core}")));
+                            cross.push((k, crate::cable_cross::cross_name(*part, pin, contact.as_deref(), core.core.trim())));
                         }
                         None
                     }

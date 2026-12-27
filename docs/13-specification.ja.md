@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6489仕様項目**。
+全6領域・**6495仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -204,6 +204,12 @@
 - ケーブルの記号は数の順に並ぶので、ケーブル一覧でも部品表でも W2 が W10 より先になる。 <sub>`cable_references_are_listed_in_numeric_order`</sub>
 - 端子台の渡りだけでつながる2つの端子に芯が1本ずつ着いていても、短絡とは報告されない。 <sub>`cores_joined_only_by_a_terminal_jumper_are_not_a_short`</sub>
 - 端子台に渡りがあっても、配線で直結された2本の芯は短絡として報告される。 <sub>`cores_joined_by_a_wire_are_a_short_even_with_a_jumper`</sub>
+
+### cable_cross
+
+- 2枚のシートのUSBポートをつなぐ芯は、指定した接点か、芯の名前と同じ接点どうしをつなぎます。 <sub>`port_contacts_join_one_by_one_across_sheets`</sub>
+- ほかのシートのポートで接点が決まらない芯は、理由を付けて指摘し、何ともつなぎません。 <sub>`an_undecided_contact_on_another_sheet_is_reported`</sub>
+- 線番では、芯の両側のポートをそれぞれ1本の導体として扱います。 <sub>`numbering_joins_whole_ports`</sub>
 
 ### cable_run
 
@@ -4346,6 +4352,7 @@
 - 定義線の近くをクリックするとケーブルを掴める <sub>`多芯ケーブル`</sub>
 - isCable は区間の有無にかかわらずケーブル (cable と run_cable) を見分け、cablePoints は定義線と区間の点を両方返す <sub>`多芯ケーブル`</sub>
 - 芯の行き先がピンなら「参照記号.ピン」(部品が消えていれば「?.ピン」)、分岐の配線ならnull <sub>`多芯ケーブル`</sub>
+- 芯の行き先の部品がほかのシートにあるときは、そのシートの部品の参照記号で表示する (配置比較用の複製は探さない) <sub>`多芯ケーブル`</sub>
 - 芯の行き先がリレーの接点なら、ピン番号ではなく端子番号で表示する <sub>`多芯ケーブル`</sub>
 - 区間ケーブルの印は区間のいちばん長い線分の中点を通る45度の斜線で、芯数の文字・注記・シールドの楕円もそこを基準にする (Rust側と同じ) <sub>`多芯ケーブル`</sub>
 - 部品に着く端は着いたピンの先を結ぶ棒、分岐の端は区間の端から各芯の配線の端への扇になる <sub>`多芯ケーブル`</sub>
@@ -5353,6 +5360,8 @@
 - 芯の表があるケーブルは、表の芯と線色を選択肢にする <sub>`cable core selection`</sub>
 - 芯を選び直すと、その行の芯の呼びと表の線色だけを変えるコマンドになる <sub>`cable core selection`</sub>
 - 空きの芯の数は、ドレイン線を芯数に含めずに数える <sub>`cable core selection`</sub>
+- ほかの図で使っている芯は、空きの芯に数えない <sub>`cable core selection`</sub>
+- 芯の表があるケーブルの空きの芯は、表の呼び名で示す <sub>`cable core selection`</sub>
 - 型番を変え、その部品に芯の表があると、型番の変更と芯の表の設定を1回の編集にする <sub>`applying a cable edit`</sub>
 - 芯の表の無い部品の型番は、型番の変更だけになる <sub>`applying a cable edit`</sub>
 

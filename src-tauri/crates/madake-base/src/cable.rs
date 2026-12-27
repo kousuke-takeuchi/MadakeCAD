@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::cable_check::{CableIndex, Far};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::natural::natural_cmp;
 use crate::geometry::Point;
@@ -230,6 +231,18 @@ pub fn shield_ellipse(c: &Cable) -> Option<(Point, f64, f64, f64)> {
     Some((center, len / 2.0 + 2.5, 3.0, angle))
 }
 
+/// 使っている芯の呼び (ドレイン線を除く)。[`used_cores`]と同じ数え方。
+fn used_core_names<'a>(sheet: &Sheet, c: &'a Cable) -> impl Iterator<Item = &'a str> {
+    let live = |k: &crate::model::CableCore| {
+        if c.is_run() {
+            return k.end_a.is_some() && k.end_b.is_some();
+        }
+        k.wire.is_some_and(|w| matches!(sheet.entities.get(&w), Some(Entity::Wire(_))))
+    };
+    let names: Vec<&str> = c.cores.iter().filter(|k| !c.is_drain(k) && live(k)).map(|k| k.core.trim()).collect();
+    names.into_iter()
+}
+
 /// 割り当てた芯のうち、配線が今もシートにあるもの。
 fn live_cores<'a>(sheet: &'a Sheet, c: &'a Cable) -> impl Iterator<Item = &'a crate::model::Wire> + 'a {
     c.cores.iter().filter_map(move |core| match core.wire.and_then(|id| sheet.entities.get(&id)) {
@@ -278,7 +291,7 @@ pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
                 (end_devices(&project.devices, sheet, &wires, true), end_devices(&project.devices, sheet, &wires, false))
             };
             let used = used_cores(sheet, c);
-            used_names.extend(c.cores.iter().filter(|k| !c.is_drain(k)).map(|k| k.core.as_str()));
+            used_names.extend(used_core_names(sheet, c));
             let row = vec![
                     c.reference.clone(),
                     c.part_no.clone(),
@@ -362,29 +375,30 @@ pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
 /// - 区間ケーブルの芯の行き先が無ければ Error ([`CABLE_CORE_UNASSIGNED`])
 /// - 芯が着く部品から1本線の端が [`RUN_END_DETACH_MM`] より離れていれば Warning ([`CABLE_RUN_END_DETACHED`])
 pub fn check_cables(sheet: &Sheet) -> Vec<Diagnostic> {
-    check_sheet(sheet, &BTreeSet::new())
+    check_sheet(sheet, None)
 }
 
 /// [`check_cables`]に、ほかのシートと突き合わせて分かる指摘 ([`crate::cable_device::check_devices`]) を
 /// 足したもの。ほかのシートの部品へ行く芯は、外れた端にしない。
 pub fn check_cables_in(project: &Project, sheet: &Sheet) -> Vec<Diagnostic> {
-    // ほかのシートにある部品のピン
-    let mut elsewhere: BTreeSet<(EntityId, String)> = BTreeSet::new();
-    for other in project.real_sheets().filter(|s| s.id != sheet.id && !sheet.is_variant()) {
-        let defs = sheet_symbol_defs(other);
-        let index = crate::symbol::DefIndex::new(&defs);
-        for e in other.entities.values() {
-            let Entity::Symbol(s) = e else { continue };
-            let Some(def) = index.get(s) else { continue };
-            elsewhere.extend(def.pins.iter().map(|p| (s.id, p.number.clone())));
-        }
-    }
-    let mut out = check_sheet(sheet, &elsewhere);
-    out.extend(crate::cable_device::check_devices(project, sheet));
+    check_cables_with(&CableIndex::new(project), sheet)
+}
+
+/// [`check_cables_in`]の、作っておいた索引を使う版。
+pub(crate) fn check_cables_with(index: &CableIndex, sheet: &Sheet) -> Vec<Diagnostic> {
+    let mut out = check_sheet(sheet, Some(index));
+    out.extend(index.check_devices(sheet));
     out
 }
 
-fn check_sheet(sheet: &Sheet, elsewhere: &BTreeSet<(EntityId, String)>) -> Vec<Diagnostic> {
+/// シートだけで調べたケーブルの指摘を、ほかのシートも見たものに置き換える。
+pub(crate) fn recheck_cables(index: &CableIndex, sheet: &Sheet, diags: &mut Vec<Diagnostic>) {
+    let local = check_cables(sheet);
+    diags.retain(|d| !local.iter().any(|l| l.code == d.code && l.entity_ids == d.entity_ids && l.message == d.message));
+    diags.extend(check_cables_with(index, sheet));
+}
+
+fn check_sheet(sheet: &Sheet, index: Option<&CableIndex>) -> Vec<Diagnostic> {
     let defs = sheet_symbol_defs(sheet);
     let nets = crate::netlist::extract_netlist_without_jumpers(sheet, &defs);
     let mut out = Vec::new();
@@ -440,19 +454,30 @@ fn check_sheet(sheet: &Sheet, elsewhere: &BTreeSet<(EntityId, String)>) -> Vec<D
         if !c.is_run() {
             continue;
         }
-        let missing: Vec<&str> = c
-            .cores
-            .iter()
-            .filter(|k| {
-                let drain = c.is_drain(k) && (k.end_a.is_some() || k.end_b.is_some());
-                RunEnd::BOTH.iter().any(|&end| match k.end(end) {
-                    None => !drain,
-                    Some(CoreEnd::Pin { part, pin, .. }) if elsewhere.contains(&(*part, pin.clone())) => false,
-                    e => !end_is_live(sheet, &defs, e),
-                })
-            })
-            .map(|k| k.core.as_str())
-            .collect();
+        let mut missing: Vec<&str> = Vec::new();
+        for k in &c.cores {
+            let drain = c.is_drain(k) && (k.end_a.is_some() || k.end_b.is_some());
+            let mut gone = false;
+            for end in RunEnd::BOTH.into_iter().map(|end| k.end(end)) {
+                let Some(e) = end else {
+                    gone |= !drain;
+                    continue;
+                };
+                if end_is_live(sheet, &defs, end) {
+                    continue;
+                }
+                match index.map_or(Far::Missing, |i| i.far(e, &k.core)) {
+                    Far::Connected => {}
+                    Far::Missing => gone = true,
+                    Far::NoContact(why) => {
+                        out.push(diag(Severity::Error, CABLE_CORE_UNASSIGNED, format!("ケーブル {} の芯 {}: {why}", c.reference, k.core)));
+                    }
+                }
+            }
+            if gone {
+                missing.push(k.core.as_str());
+            }
+        }
         if !missing.is_empty() {
             out.push(diag(
                 Severity::Error,

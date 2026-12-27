@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::command::{Command, PatchOp};
 use crate::conversion::Note;
 use crate::device::{Device, DeviceId, DeviceKind, DevicePart, DeviceTag};
-use crate::diagnostic::{Diagnostic, Severity};
+use crate::diagnostic::Diagnostic;
 use crate::model::{Cable, CableCore, Entity, EntityId, Project, Sheet, SheetId};
 use crate::natural::natural_cmp;
 use crate::strip_content::DeviceContent;
@@ -69,7 +69,12 @@ fn cable_mut(project: &mut Project, loc: Loc) -> &mut Cable {
 
 /// デバイスの図。
 fn drawings(project: &Project, id: DeviceId) -> Vec<Loc> {
-    locs(project).into_iter().filter(|l| cable(project, *l).device == Some(id)).collect()
+    drawings_in(project, &locs(project), id)
+}
+
+/// [`drawings`]の、図の場所の一覧 `all` ([`locs`]) を使い回す版。
+fn drawings_in(project: &Project, all: &[Loc], id: DeviceId) -> Vec<Loc> {
+    all.iter().copied().filter(|l| cable(project, *l).device == Some(id)).collect()
 }
 
 /// ドレイン線を除いた芯の呼び名。
@@ -113,8 +118,9 @@ fn same_data(device: &Device, c: &Cable, blank: bool) -> bool {
 }
 
 /// 図`loc`が、デバイス`id`の図に加われるか。同じ芯を2回使うものは加わらない。`count`なら、
-/// 使う芯が芯数を超えるものも加わらない。
-fn joinable(project: &Project, id: DeviceId, loc: Loc, blank: bool, count: bool) -> bool {
+/// 使う芯が芯数を超えるものも加わらない。`blank`でなければ、芯の無い図は、1本のケーブルの続きだと
+/// 分からないので加わらない。
+fn joinable(project: &Project, all_locs: &[Loc], id: DeviceId, loc: Loc, blank: bool, count: bool) -> bool {
     let c = cable(project, loc);
     let Some(device) = project.devices.get(&id) else { return false };
     if device.kind != DeviceKind::Cable || device.tag.product != c.reference.trim() || !same_data(device, c, blank) {
@@ -125,9 +131,9 @@ fn joinable(project: &Project, id: DeviceId, loc: Loc, blank: bool, count: bool)
     }
     let mine = names(c);
     let mut all: BTreeSet<&str> = mine.clone();
-    for other in drawings(project, id).into_iter().filter(|l| *l != loc && !l.variant) {
+    for other in drawings_in(project, all_locs, id).into_iter().filter(|l| *l != loc && !l.variant) {
         let used = names(cable(project, other));
-        if !mine.is_disjoint(&used) {
+        if !mine.is_disjoint(&used) || !blank && (mine.is_empty() || used.is_empty()) {
             return false;
         }
         all.extend(used);
@@ -138,7 +144,7 @@ fn joinable(project: &Project, id: DeviceId, loc: Loc, blank: bool, count: bool)
 }
 
 /// 参照記号が同じで、図`loc`が加われるケーブルのデバイス。
-fn find(project: &Project, loc: Loc, blank: bool, exclude: Option<DeviceId>) -> Option<DeviceId> {
+fn find(project: &Project, all: &[Loc], loc: Loc, blank: bool, exclude: Option<DeviceId>) -> Option<DeviceId> {
     let reference = cable(project, loc).reference.trim();
     let candidates: BTreeSet<DeviceId> = project
         .devices
@@ -147,9 +153,9 @@ fn find(project: &Project, loc: Loc, blank: bool, exclude: Option<DeviceId>) -> 
         .map(|d| d.id)
         .collect();
     let mut ordered: Vec<(Option<Loc>, DeviceId)> =
-        candidates.into_iter().map(|d| (drawings(project, d).into_iter().next(), d)).collect();
+        candidates.into_iter().map(|d| (all.iter().copied().find(|l| cable(project, *l).device == Some(d)), d)).collect();
     ordered.sort();
-    ordered.into_iter().map(|c| c.1).find(|d| joinable(project, *d, loc, blank, true))
+    ordered.into_iter().map(|c| c.1).find(|d| joinable(project, all, *d, loc, blank, true))
 }
 
 /// 図`loc`の内容で新しいデバイスを作り、図を付ける。`source`の定めた芯の表は引き継ぐ。
@@ -195,8 +201,8 @@ fn data_of(c: &Cable) -> CableContent {
 }
 
 /// 定めていない芯の表を、図の芯を集めたものにする (これまでの並びを保つ)。
-fn sync_table(project: &mut Project, id: DeviceId) {
-    let all = drawings(project, id);
+fn sync_table(project: &mut Project, locs: &[Loc], id: DeviceId) {
+    let all = drawings_in(project, locs, id);
     let real: Vec<Loc> = all.iter().copied().filter(|l| !l.variant).collect();
     let mut drawn: Vec<CoreDef> = Vec::new();
     for loc in if real.is_empty() { all } else { real } {
@@ -216,11 +222,11 @@ fn sync_table(project: &mut Project, id: DeviceId) {
 }
 
 /// デバイスの内容を整え案でないシートの図へ写す。変わった図の、写す前の状態を返す。
-fn write_views(project: &mut Project, id: DeviceId) -> Vec<(SheetId, Cable)> {
+fn write_views(project: &mut Project, all: &[Loc], id: DeviceId) -> Vec<(SheetId, Cable)> {
     let Some(device) = project.devices.get(&id) else { return Vec::new() };
     let (reference, part, d) = (device.tag.product.clone(), part_no(device).to_string(), content(device));
     let mut changed = Vec::new();
-    for loc in drawings(project, id).into_iter().filter(|l| !l.variant) {
+    for loc in drawings_in(project, all, id).into_iter().filter(|l| !l.variant) {
         let before = cable(project, loc).clone();
         let mut c = before.clone();
         if c.reference.trim() != reference {
@@ -294,7 +300,7 @@ pub(crate) fn normalize(project: &mut Project) {
             continue;
         }
         // 整え案の写しは、同じ参照記号のデバイスに入る
-        match find(project, loc, false, None) {
+        match find(project, &all, loc, false, None) {
             Some(id) => cable_mut(project, loc).device = Some(id),
             None => {
                 create(project, loc, sources.remove(&loc.id));
@@ -304,16 +310,17 @@ pub(crate) fn normalize(project: &mut Project) {
     let used: BTreeSet<DeviceId> = all.iter().filter_map(|l| cable(project, *l).device).collect();
     project.devices.retain(|id, d| d.kind != DeviceKind::Cable || used.contains(id));
     for id in used {
-        sync_table(project, id);
+        sync_table(project, &all, id);
     }
 }
 
 /// 版を上げるときの変換 ([`crate::io::MIGRATION_STEPS`])。
 pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<Note>) -> crate::Result<()> {
     normalize(project);
+    let all = locs(project);
     let mut by_reference: BTreeMap<String, Vec<(DeviceId, usize)>> = BTreeMap::new();
     for device in project.devices.values().filter(|d| d.kind == DeviceKind::Cable) {
-        let real = drawings(project, device.id).iter().filter(|l| !l.variant).count();
+        let real = drawings_in(project, &all, device.id).iter().filter(|l| !l.variant).count();
         if real > 0 {
             by_reference.entry(device.tag.product.clone()).or_default().push((device.id, real));
         }
@@ -333,7 +340,7 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<Note>) -> crate::Re
         }
         if devices.len() > 1 {
             notes.push(Note::check(format!(
-                "参照記号 {reference} のケーブルが {} 本あります。同じ芯を使っているか、型番・芯数・線径・長さ・シールドが違うため、\
+                "参照記号 {reference} のケーブルが {} 本あります。同じ芯を使っているか、芯の割当てがないか、型番・芯数・線径・長さ・シールドが違うため、\
                  別のケーブルのままにしました。参照記号と芯の割当てを確認してください",
                 devices.len()
             )));
@@ -416,18 +423,19 @@ fn others(project: &Project, all: &[Loc], loc: Loc, id: DeviceId) -> Vec<Loc> {
 /// 変更は`ops`へ足し、戻すコマンドを`inverse`の先頭へ入れる。元に戻す・やり直すでは呼ばない。
 pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mut Vec<Command>) {
     let mut touched: BTreeSet<EntityId> = BTreeSet::new();
+    let mut cables: BTreeSet<EntityId> = BTreeSet::new();
     let mut edited: BTreeSet<DeviceId> = BTreeSet::new();
     let mut sheet_removed = false;
     for op in ops.iter() {
         match op {
             PatchOp::EntityUpserted { entity: Entity::Cable(c), .. } => {
-                touched.insert(c.id);
+                cables.insert(c.id);
             }
             PatchOp::EntityRemoved { id, .. } => {
                 touched.insert(*id);
             }
             PatchOp::SheetAdded { sheet, .. } => {
-                touched.extend(sheet.entities.values().filter(|e| matches!(e, Entity::Cable(_))).map(Entity::id));
+                cables.extend(sheet.entities.values().filter(|e| matches!(e, Entity::Cable(_))).map(Entity::id));
             }
             PatchOp::SheetRemoved { .. } => sheet_removed = true,
             PatchOp::DeviceUpserted { device } if device.kind == DeviceKind::Cable => {
@@ -436,12 +444,18 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
             _ => {}
         }
     }
+    touched.extend(cables.iter().copied());
     if touched.is_empty() && edited.is_empty() && !sheet_removed {
         return;
     }
     let old = previous(project, inverse);
     if sheet_removed {
         touched.extend(old.keys().copied());
+    }
+    // 取り除いた要素のうち、ケーブルだったものだけを見る (配線や部品の削除では何もしない)
+    touched.retain(|id| cables.contains(id) || matches!(old.get(id), Some(Some(_))));
+    if touched.is_empty() && edited.is_empty() {
+        return;
     }
     // この編集の逆コマンドが取り除くデバイス (この編集で作ったもの)
     let made: BTreeSet<DeviceId> = inverse
@@ -481,7 +495,7 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
         affected.extend(linked);
         if loc.variant {
             let same = linked.filter(|d| tag_matches(project, *d, &reference));
-            match same.or_else(|| find(project, loc, true, None)) {
+            match same.or_else(|| find(project, &all, loc, true, None)) {
                 Some(id) => cable_mut(project, loc).device = Some(id),
                 None => {
                     let source = linked.map(|d| content(&project.devices[&d]));
@@ -490,7 +504,7 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
             }
         } else if let Some(before) = before {
             let Some(id) = linked else {
-                match find(project, loc, true, None) {
+                match find(project, &all, loc, true, None) {
                     Some(id) => cable_mut(project, loc).device = Some(id),
                     None => {
                         create(project, loc, None);
@@ -501,7 +515,7 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
             };
             cable_mut(project, loc).device = Some(id);
             if !tag_matches(project, id, &reference) && before.reference.trim() != reference {
-                let target = find(project, loc, true, Some(id));
+                let target = find(project, &all, loc, true, Some(id));
                 if let Some(target) = target {
                     cable_mut(project, loc).device = Some(target);
                 } else if others(project, &all, loc, id).iter().all(|l| cable(project, *l).reference.trim() == reference) {
@@ -519,7 +533,7 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
                 absorb(project.devices.get_mut(&id).expect("直前に確認した"), &before, &now);
                 // 1個だけの図を変えて、ほかのケーブルの続きになったら、まとめる
                 if changed && others(project, &all, loc, id).is_empty() {
-                    if let Some(target) = find(project, loc, false, Some(id)) {
+                    if let Some(target) = find(project, &all, loc, false, Some(id)) {
                         cable_mut(project, loc).device = Some(target);
                     }
                 }
@@ -529,7 +543,7 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
             let explicit = now_cable.filter(|d| tag_matches(project, *d, &reference));
             let target = explicit.filter(|d| {
                 let alone = others(project, &all, loc, *d).is_empty();
-                alone || joinable(project, *d, loc, true, false)
+                alone || joinable(project, &all, *d, loc, true, false)
             });
             match target {
                 Some(id) => {
@@ -545,7 +559,7 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
                 None => {
                     let source = now_cable.map(|d| content(&project.devices[&d]));
                     cable_mut(project, loc).device = None;
-                    match find(project, loc, true, None) {
+                    match find(project, &all, loc, true, None) {
                         Some(id) => cable_mut(project, loc).device = Some(id),
                         None => {
                             create(project, loc, source);
@@ -557,14 +571,14 @@ pub(crate) fn settle(project: &mut Project, ops: &mut Vec<PatchOp>, inverse: &mu
         affected.extend(cable(project, loc).device);
     }
 
-    let used: BTreeSet<DeviceId> = locs(project).into_iter().filter_map(|l| cable(project, l).device).collect();
+    let used: BTreeSet<DeviceId> = all.iter().filter_map(|l| cable(project, *l).device).collect();
     for id in affected {
         if project.devices.get(&id).is_none_or(|d| d.kind != DeviceKind::Cable) {
             continue;
         }
         if used.contains(&id) {
-            sync_table(project, id);
-            write_views(project, id);
+            sync_table(project, &all, id);
+            write_views(project, &all, id);
         } else {
             project.devices.remove(&id);
         }
@@ -634,7 +648,7 @@ pub(crate) fn set_cores(
                 }
                 let before = Entity::Cable(cable(project, loc).clone());
                 // 同じ参照記号のケーブルの続きなら、そのデバイスに入る
-                let joined = find(project, loc, true, None);
+                let joined = find(project, &locs(project), loc, true, None);
                 let id = joined.unwrap_or_else(|| create(project, loc, None));
                 cable_mut(project, loc).device = Some(id);
                 let sheet_id = project.sheets[loc.sheet].id;
@@ -759,84 +773,5 @@ pub fn cables(project: &Project) -> Vec<Vec<(&Sheet, &Cable)>> {
 
 /// シートの図のうち、ほかの図・ほかのシートと突き合わせて分かる指摘。
 pub fn check_devices(project: &Project, sheet: &Sheet) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    if sheet.is_variant() {
-        return out;
-    }
-    let drawn: Vec<&Cable> = project
-        .real_sheets()
-        .flat_map(|s| s.entities.values())
-        .filter_map(|e| match e {
-            Entity::Cable(c) => Some(c),
-            _ => None,
-        })
-        .collect();
-    let groups = cables(project);
-    let list = |names: BTreeSet<&str>| {
-        let mut names: Vec<&str> = names.into_iter().collect();
-        names.sort_by(|a, b| natural_cmp(a, b));
-        names.join(", ")
-    };
-    for e in sheet.entities.values() {
-        let Entity::Cable(c) = e else { continue };
-        let diag = |severity: Severity, code: &str, message: String| Diagnostic {
-            severity,
-            code: code.into(),
-            message,
-            sheet_id: sheet.id,
-            entity_ids: vec![c.id],
-        };
-        let reference = c.reference.trim();
-        let mine = names(c);
-        let shared: BTreeSet<&str> = drawn
-            .iter()
-            .filter(|o| o.id != c.id && !reference.is_empty() && o.reference.trim() == reference)
-            .flat_map(|o| names(o))
-            .filter(|n| mine.contains(n))
-            .collect();
-        if !shared.is_empty() {
-            out.push(diag(
-                Severity::Warning,
-                CABLE_CORE_DUPLICATE,
-                format!("ケーブル {reference} の芯 {} を、2か所以上で使っています", list(shared)),
-            ));
-        }
-        let Some(device) = c.device.and_then(|d| project.devices.get(&d)) else { continue };
-        let d = content(device);
-        let group: Vec<&Cable> = groups
-            .iter()
-            .find(|g| g.iter().any(|(_, o)| o.id == c.id))
-            .map(|g| g.iter().map(|x| x.1).collect())
-            .unwrap_or_default();
-        let used: BTreeSet<&str> = group.iter().flat_map(|o| names(o)).collect();
-        let first = group.first().is_some_and(|o| o.id == c.id);
-        if d.defined {
-            let unknown: BTreeSet<&str> = mine.iter().copied().filter(|n| !d.cores.iter().any(|x| x.key == *n)).collect();
-            if !unknown.is_empty() {
-                out.push(diag(
-                    Severity::Warning,
-                    CABLE_CORE_UNKNOWN,
-                    format!("ケーブル {reference} の芯 {} は、芯の表にありません", list(unknown)),
-                ));
-            }
-            let free: BTreeSet<&str> =
-                d.cores.iter().map(|x| x.key.as_str()).filter(|n| !used.contains(n)).collect();
-            if first && !free.is_empty() {
-                out.push(diag(
-                    Severity::Info,
-                    CABLE_CORE_FREE,
-                    format!("ケーブル {reference} の芯 {} は使っていません", list(free)),
-                ));
-            }
-        }
-        let cores = used.iter().filter(|n| Some(**n) != drain(&d.shield)).count();
-        if first && group.len() > 1 && cores > d.core_count && group.iter().all(|o| o.cores.len() <= d.core_count) {
-            out.push(diag(
-                Severity::Error,
-                crate::cable::CABLE_CORE_OVERFLOW,
-                format!("ケーブル {reference} に {cores} 本の芯が割り当てられていますが、芯数は {} です", d.core_count),
-            ));
-        }
-    }
-    out
+    crate::cable_check::CableIndex::new(project).check_devices(sheet)
 }

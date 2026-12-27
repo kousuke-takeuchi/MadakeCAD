@@ -11,6 +11,8 @@ pub mod block;
 pub mod block_spec;
 pub mod cable;
 pub mod cable_content;
+mod cable_check;
+mod cable_cross;
 pub mod cable_device;
 pub mod cable_run;
 pub mod caption;

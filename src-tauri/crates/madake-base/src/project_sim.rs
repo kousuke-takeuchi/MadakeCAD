@@ -324,7 +324,16 @@ fn name_sheets<'a>(error: SimError, sheet_name: impl Fn(&EntityId) -> Option<&'a
 
 /// シートをまたいで同じ名前のラベルをつないだ、配線のネット。同じ名前が残るネットにはシート名を添える。
 fn project_wire_nets(sheets: &[Sheet], defs: &[Vec<SymbolDef>]) -> Vec<Net> {
-    let lists: Vec<_> = sheets.iter().zip(defs).map(|(s, d)| crate::netlist::sheet_netlist(s, d, false)).collect();
+    let cross = crate::cable_cross::CrossCores::collect(sheets);
+    let lists: Vec<_> = sheets
+        .iter()
+        .zip(defs)
+        .map(|(s, d)| {
+            let mut list = crate::netlist::sheet_netlist(s, d, false);
+            cross.link(s, d, &mut list);
+            list
+        })
+        .collect();
     let mut nets = crate::netlist::flat_nets(&lists.iter().collect::<Vec<_>>());
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     for net in &nets {
