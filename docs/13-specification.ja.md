@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6126仕様項目**。
+全6領域・**6128仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -537,6 +537,7 @@
 
 - 図面の範囲の中では、接続の表とプロジェクトのネットリストは1回だけ作られ、あとは使い回される。 <sub>`tables_are_built_once_for_the_scoped_drawing`</sub>
 - 範囲の中でも、別の図面の表は毎回作り直し、覚えた表を返さない。 <sub>`another_drawing_never_gets_the_remembered_tables`</sub>
+- 線番のプロパティと採番の画面が使うネットは、何度問い合わせても、1つの版の図面で1回だけ調べる。 <sub>`the_nets_of_the_wire_number_screens_are_built_once`</sub>
 - 範囲の外や、パニックで終わった範囲の後では、毎回その場で表を作る。 <sub>`nothing_is_remembered_outside_a_scope`</sub>
 - 接続の表と図面全体のネットリストは、範囲の中でも外でも同じ内容になる。 <sub>`scoped_results_match_unscoped_ones`</sub>
 
@@ -657,6 +658,7 @@
 - 図面のハッシュは保存で書く文字列のハッシュと同じになり、保存した直後の図面は変更なしと分かる。 <sub>`the_hash_of_a_drawing_matches_the_saved_text`</sub>
 - 形式2から現行までのすべての版が、形式の変更の表に順に1つずつ説明付きで載っている。 <sub>`every_format_version_has_one_migration_step`</sub>
 - 古いファイルを開くと、その版より後の変換が、まずファイルの中身に、次に読み込んだ図面に順に行われる。置き場の無かった値と、開いたファイルの版も分かる。 <sub>`an_older_file_runs_the_raw_part_and_then_the_typed_part`</sub>
+- 増分0など使えない線番の書式が書かれたファイルは、書式を既定に戻して知らせます。付いている線番はそのままで、採番も終わります。 <sub>`a_file_with_an_unusable_wire_number_format_opens_with_the_default`</sub>
 - すでに現行の版のファイルには変換を行わず、知らせる内容も無い。 <sub>`a_current_file_runs_no_step`</sub>
 - 変換に失敗したら、途中まで変換した図面を返さず、エラーにして開かない。 <sub>`a_failing_step_refuses_to_open_the_file`</sub>
 - アプリより新しい形式のファイルは、両方の版番号を示して断る。 <sub>`a_newer_file_is_refused_before_its_contents_are_read`</sub>
@@ -1921,7 +1923,8 @@
 - 「24V制御基本」を適用すると、直流電源・ヒューズ・4極端子台と24V/0Vのネットラベルが図面に入る。 <sub>`applying_the_24v_template_places_its_parts_on_the_sheet`</sub>
 - テンプレートの適用は1回の編集なので、undo一発で図面が空に戻り、redo一発で全部戻ってくる。 <sub>`applying_a_template_is_undone_in_one_step`</sub>
 - 同梱テンプレートはどれも検証でエラー0・ERC警告0になる(浮いたピンの無い、そのまま使える出発点)。 <sub>`every_bundled_template_verifies_without_errors_or_erc_warnings`</sub>
-- モータ起動回路は、24V母線 (電池からの引き出しと24Vのラベルがある母線) を2sq、ほかの青の配線 (0Vの母線と制御の配線) を0.75sqで描く。 <sub>`the_motor_starter_supply_bus_is_two_square`</sub>
+- モータ起動回路は、電池からの24Vと0Vの母線とモータの主回路を、どれもモータの電流が流れるので2sqで描き、制御の配線を0.75sqで描く。 <sub>`the_motor_starter_rails_are_two_square_on_both_sides`</sub>
+- モータ起動回路の0V側は、電池とモータの間が端から端まで2sqで、コンタクタのコイルは別の0.75sqの接続になる。 <sub>`the_motor_starter_return_has_one_size_per_connection`</sub>
 - 同じテンプレートは2回適用できる(2回目は新しいidが振られ、1回目と衝突しない)。 <sub>`the_same_template_can_be_applied_twice`</sub>
 - テンプレートは複数シートのプロジェクトでも、指定したシートにだけ入る。 <sub>`a_template_lands_on_the_requested_sheet`</sub>
 - 知らないテンプレートidはidを添えたエラーで拒否され、図面は変わらない。 <sub>`an_unknown_template_id_is_refused`</sub>
@@ -2407,7 +2410,7 @@
 - 新しく振る番号は、図面ですでに使われている番号とは決して衝突しない。 <sub>`append_skips_numbers_already_in_use`</sub>
 - 振り直しモードは数字の線番を全て捨て、開始番号から順に新しい連番を振り直す。 <sub>`renumber_reassigns_every_numeric_wire_number`</sub>
 - 全振り直しは、数字ではない手動の番号 (例: "24V_1") も置き換える。 <sub>`renumber_replaces_a_typed_number_that_is_not_digits`</sub>
-- ネットラベルが付いたネットはラベル名がそのまま名前になり、線番は振られない。 <sub>`nets_with_a_net_label_are_never_numbered`</sub>
+- 信号の名前のネットラベルが付いたネットには、ほかのネットと同じように線番が付き、電源の名前のネットには付かない。 <sub>`a_signal_label_does_not_stop_numbering_and_a_supply_label_does`</sub>
 - 1つのネットに属する全ワイヤには、別々に描かれていても同じ線番が入る。 <sub>`every_wire_of_a_net_gets_the_same_number`</sub>
 - 自動採番のundoは、線番が無かったワイヤも含めて全ての線番を元の状態へ戻す。 <sub>`undo_restores_previous_wire_numbers`</sub>
 - 採番は上から下へ、同じ高さなら左から右へ進むため、同じ図面なら常に同じ線番になる。 <sub>`numbering_order_is_top_to_bottom_then_left_to_right`</sub>
@@ -2427,7 +2430,7 @@
 - プレビューの内容を反映すると、プレビューに出たとおりの線番が書き込まれる。 <sub>`applying_the_preview_writes_the_previewed_numbers`</sub>
 - 確定する線番が無ければ、プレビューは実際の振り直しと同じ結果になる。 <sub>`preview_without_fixed_numbers_matches_renumbering`</sub>
 - 図面全体の採番では、配置比較用の複製シートの配線は変わらない。 <sub>`numbering_the_project_skips_layout_comparison_copies`</sub>
-- 追い番では、ラベル名が5のネットが別にあっても、線番5のネットの番号は変わりません。 <sub>`append_keeps_a_number_that_is_the_label_of_another_net`</sub>
+- 追い番では、ラベル名が5のネットが別にあっても、線番5のネットの番号は変わりません。ラベルのネットには空いている次の番号が付きます。 <sub>`append_keeps_a_number_that_is_the_label_of_another_net`</sub>
 - 追い番では、渡りで1つのネットになった線番5と6の配線は、どちらも番号が変わりません。 <sub>`append_keeps_both_numbers_of_a_jumpered_net`</sub>
 - 番号が2種類あるネットの番号の無い配線には、渡りを越えずに直接つながる配線の番号が付きます。 <sub>`append_gives_a_wire_the_number_of_its_own_side_of_a_jumper`</sub>
 - 番号が2種類あるネットで、渡りを越えずにつながる配線に番号が無い配線は、番号が無いままになります。 <sub>`append_leaves_a_wire_empty_when_its_side_has_no_number`</sub>
@@ -3463,6 +3466,11 @@
 - Link APIから部品を移動しても配線は付いたままになり、元に戻す1回で両方が戻る。 <sub>`a_part_moved_through_the_link_api_keeps_its_wire`</sub>
 - AIのツールで部品を配線ごと移動・回転でき、配線を残す指定もできる。 <sub>`the_transform_tool_drags_wires_by_default`</sub>
 - Link APIから回路マクロを反転して挿入でき、指定しなければ反転しない。 <sub>`a_macro_can_be_inserted_mirrored_through_the_link_api`</sub>
+
+### wire_number_api
+
+- Link APIは、配線1本の線番の状況、対象の件数、書式の例を返し、idでない配線の指定は断ります。 <sub>`the_link_api_answers_the_questions_of_the_screens`</sub>
+- Link APIとMCPのツールは、確定した線番の変更を、コマンドで認めるまで断ります。断ったときの図面は変わりません。 <sub>`the_link_api_and_the_mcp_tool_protect_an_issued_number`</sub>
 
 ### 電線品番・コマンドエラー (REST)
 
@@ -4978,7 +4986,6 @@
 - シートの注記文字高を1.4mmにすると、線番も同じ比率(0.7倍)で小さくなり配線に寄る <sub>`annotation text height`</sub>
 - バックエンドのまとまりがあれば、同じ番号でもつながっていない配線にはそれぞれ番号を描く (印刷と同じ) <sub>`wireNumberLabels with the groups of the backend`</sub>
 - まとまりを受け取ったあとで番号が変わった配線は、まとまりを使わず同じ文字で束ねて描く <sub>`wireNumberLabels with the groups of the backend`</sub>
-- 線番の無い配線は同じまとまりの番号を表示し、番号のある配線は自分の番号を表示する <sub>`shownWireNumber`</sub>
 - 同じ番号が2本以上の配線にあるシートと、番号のある配線と無い配線が混ざるシートだけ、バックエンドに調べてもらう <sub>`needsWireNumberGroups`</sub>
 - 番号のある図面に2枚以上のシートがあれば、番号の無い配線だけのシートも、別のシートの番号を問い合わせる <sub>`needsWireNumberGroups`</sub>
 - 番号の無い配線のまとまりを、バックエンドが別のシートの番号として答えたら、その番号を1回描く <sub>`a number borrowed from another sheet`</sub>
@@ -5293,13 +5300,6 @@
 
 ### propertyCommands
 
-- 線番の変更と削除は、図面が変わったときだけ「設定しました」「消しました」と知らせ、ほかの配線の番号を表示しているだけの配線では、消えていないことを知らせる <sub>`wireNumberLog`</sub>
-- 線番を持たない配線に表示していたネットの番号を変えずに確定しても、コマンドは送らない <sub>`wireNumberCommand`</sub>
-- 線番を書き換えて確定するとset_wire_numbersコマンドが1件だけ組み立てられる(undoで戻せる) <sub>`wireNumberCommand`</sub>
-- 線番を空にして確定すると、その配線の線番を消すコマンドになる <sub>`wireNumberCommand`</sub>
-- 前後の空白は落とされ、空白だけの入力は線番を消す扱いになる <sub>`wireNumberCommand`</sub>
-- 線番が変わっていなければコマンドを送らない(無駄なundo履歴を作らない) <sub>`wireNumberCommand`</sub>
-- 配線以外を選んでいるときは線番コマンドを作らない <sub>`wireNumberCommand`</sub>
 - ハーネス名を書き換えるとupdate_entityコマンドになり、囲みの形はそのまま残る <sub>`harnessUpdateCommand`</sub>
 - 備考だけを変えたときもコマンドになる <sub>`harnessUpdateCommand`</sub>
 - 名前の前後の空白は落とされる <sub>`harnessUpdateCommand`</sub>
@@ -5492,15 +5492,20 @@
 - 番号と状態を一緒に変えると、選んだ状態で付ける <sub>`planNumberApply`</sub>
 - ほかのネットで使っている番号は、重複を許可するまで送らない <sub>`planNumberApply`</sub>
 - 確定した番号の変更は確認を求め、状態は確定のまま <sub>`planNumberApply`</sub>
+- 確定した番号の状態も一緒に変えるときと、番号を空にするときは、確認に変更後の状態 (削除なら無し) を渡す <sub>`planNumberApply`</sub>
+- 2つの番号があるネットでは、表示していない確定の番号が無くなるときも確認を求める <sub>`planNumberApply`</sub>
 - 状態だけを変えると、ネットの番号すべての状態を変える <sub>`planNumberApply`</sub>
 - 番号を空にすると、ネットの番号を消す <sub>`planNumberApply`</sub>
-- 「そろえる」は、表示している番号とその状態をネット全体に付ける <sub>`unifyCommand`</sub>
+- 図面が変わると欄を読み直すが、入力した番号と選び直した状態は適用するまで残す <sub>`refreshed`</sub>
+- 「そろえる」は、表示している番号とその状態をネット全体に付ける <sub>`planUnify`</sub>
+- 2つとも確定しているときの「そろえる」は、無くなる確定の番号を示して確認を求める <sub>`planUnify`</sub>
 - 「新しい線番を付ける」は選んだ配線のネットだけを採番し、手動の番号は置き換える方式で送る <sub>`sharedCommand`</sub>
 - 確定した番号には「新しい線番を付ける」を出さない <sub>`sharedCommand`</sub>
 - 複数選択の値がそろっていればその値、違えば「複数」になる <sub>`commonValue`</sub>
 
 ### wireNumberStates
 
+- 線番の変更が続きのシートにも及んだときは、そのシートの名前を順に返し、編集したシートは含めない <sub>`otherSheetNames`</sub>
 - プロジェクト全体では、整えの複製を除くシートの、指定した状態の数字の線番を1つずつ対象にする <sub>`numbersToChange`</sub>
 - 「数字だけの線番に限る」を外すと、文字を含む線番も対象にする <sub>`numbersToChange`</sub>
 - 対象を現在のシートや選んだ配線にすると、その配線の線番だけになる <sub>`numbersToChange`</sub>
