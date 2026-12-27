@@ -125,7 +125,7 @@ HTTPで、起動中のMadakeCADのプロジェクトを読み取り、編集し�
 | GET | `/tidy-metrics` | 交差と重なりの件数を取得します。 |
 | GET | `/search` | `q` の語をプロジェクト内で検索します。 |
 | GET | `/devices` | 参照記号ごとの機器の一覧を取得します。 |
-| POST | `/simulate/op` | 直流の電圧と電流を計算します。 |
+| POST | `/simulate/op` | 直流の電圧と電流を計算します。`sheet_id` を省略すると、プロジェクト全体の結果を返します。 |
 | POST | `/route/reroute` | 配線を引き直します。 |
 | POST | `/route/arrange` | 部品を並べ直します。 |
 | POST | `/draft/function-sheet` | 機能シートを下書きします。 |
