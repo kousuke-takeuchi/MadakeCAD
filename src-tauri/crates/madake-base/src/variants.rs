@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::command::Command;
-use crate::model::{Entity, EntityId, Project, Sheet, SheetId};
+use crate::model::{CoreEnd, Entity, EntityId, Project, Sheet, SheetId};
 
 /// 案の数の上限 (ポップアップのチップ 2/3/4 と一致)。
 pub const VARIANT_MAX: usize = 4;
@@ -66,6 +66,32 @@ pub fn variant_label(index: usize) -> String {
     format!("案{letter}")
 }
 
+/// ケーブルの芯の行き先のうち、`sheet` に無い部品 (ほかのシートの部品)。
+fn cores_leaving(sheet: &Sheet) -> impl Iterator<Item = EntityId> + '_ {
+    let ends = sheet.entities.values().filter_map(|e| match e {
+        Entity::Cable(c) => Some(c.cores.iter().flat_map(|k| [&k.end_a, &k.end_b]).flatten()),
+        _ => None,
+    });
+    ends.flatten().filter_map(|end| match end {
+        CoreEnd::Pin { part, .. } if !sheet.entities.contains_key(part) => Some(*part),
+        _ => None,
+    })
+}
+
+/// ほかのシートの部品へ行く芯の端を空にする。シートの写しを別の図面として使うとき、写しのケーブルまで
+/// 同じ部品へつなぐと、元の回路と写しの回路が1つのネットになる。空にした端は検証が知らせる。
+pub(crate) fn detach_leaving_cores(sheet: &mut Sheet) {
+    let own: BTreeSet<EntityId> = sheet.entities.keys().copied().collect();
+    for entity in sheet.entities.values_mut() {
+        let Entity::Cable(c) = entity else { continue };
+        for end in c.cores.iter_mut().flat_map(|k| [&mut k.end_a, &mut k.end_b]) {
+            if matches!(end, Some(CoreEnd::Pin { part, .. }) if !own.contains(part)) {
+                *end = None;
+            }
+        }
+    }
+}
+
 /// 元シートの複製を1枚作る。用紙・表題欄・改訂欄・全エンティティは同じ形で、
 /// シートidとエンティティidだけ新しい。戻り値の対応表は元id→複製id。
 ///
@@ -86,9 +112,12 @@ pub fn duplicate_sheet(original: &Sheet, label: &str) -> (Sheet, BTreeMap<Entity
         id_map.insert(*old_id, new_id);
         copy.entities.insert(new_id, e);
     }
-    // idを振り終えてから参照を写す (対応表が揃っていないと写せない)
+    // idを振り終えてから参照を写す (対応表が揃っていないと写せない)。
+    // ほかのシートの部品へ行くケーブルの芯は、同じ部品を指したままにする
+    let mut refs = id_map.clone();
+    refs.extend(cores_leaving(original).map(|part| (part, part)));
     for entity in copy.entities.values_mut() {
-        entity.remap_refs(&id_map);
+        entity.remap_refs(&refs);
     }
     (copy, id_map)
 }
@@ -249,11 +278,13 @@ pub fn adopt_commands(
         }
     }
     surviving.extend(added.iter().map(|(id, _)| *id));
-    let refs: BTreeMap<EntityId, EntityId> = back
+    let mut refs: BTreeMap<EntityId, EntityId> = back
         .iter()
         .filter(|(_, orig_id)| surviving.contains(orig_id))
         .map(|(copy_id, orig_id)| (*copy_id, *orig_id))
         .collect();
+    // ほかのシートの部品へ行く芯は、そのまま残す (案で消した部品は `back` にあるので含まない)
+    refs.extend(cores_leaving(chosen).filter(|part| !back.contains_key(part)).map(|part| (part, part)));
     let to_original = |entity: &Entity, id: EntityId| -> Entity {
         let mut e = entity.clone();
         e.set_id(id);

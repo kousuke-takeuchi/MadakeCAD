@@ -1547,6 +1547,7 @@ impl Engine {
                 let source = &self.project.sheets[position];
                 let (mut sheet, id_map) = crate::variants::duplicate_sheet(source, "");
                 sheet.variant_of = None;
+                crate::variants::detach_leaving_cores(&mut sheet);
                 sheet.name = match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
                     Some(name) => crate::sheet_names::checked(&self.project, None, name)?,
                     None => crate::sheet_names::numbered(&self.project, &source.name),
