@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6593仕様項目**。
+全6領域・**6594仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1404,6 +1404,7 @@
 - 直流の回路で定格が負荷電流より小さい遮断器は、ヒューズと同じく指摘する。 <sub>`a_breaker_below_its_load_current_is_reported`</sub>
 - 定格電流を読み取れない遮断器は、判定していないと知らせる。 <sub>`a_breaker_without_a_rating_is_not_judged`</sub>
 - 遮断容量が電源に入力した短絡電流より小さければエラーにし、以上なら指摘しない。 <sub>`a_breaking_capacity_below_the_short_circuit_value_is_reported`</sub>
+- compared like the values entered in the panel; a text that cannot be read is not judged. <sub>`a_breaking_capacity_written_as_an_attribute_is_compared`</sub>
 - 遮断容量と短絡電流の片方だけなら「判定していません」と知らせ、どちらもなければ何も出さない。 <sub>`a_breaking_capacity_with_one_value_is_not_judged`</sub>
 - 整流器の出力側の遮断器が、別の電源と0Vだけを共用する場合、その電源の短絡電流とは比べない。 <sub>`a_shared_zero_volt_does_not_make_a_source_feed_the_breaker`</sub>
 - サーマルリレーは短絡電流を遮断する機器ではないので、遮断容量を求めない。 <sub>`a_thermal_relay_has_no_breaking_capacity_check`</sub>

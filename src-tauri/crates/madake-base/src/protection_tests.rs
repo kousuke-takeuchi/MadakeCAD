@@ -584,6 +584,29 @@ fn a_breaking_capacity_below_the_short_circuit_value_is_reported() {
     }
 }
 
+/// Breaking capacity and short-circuit value written as symbol attributes, for example by the Link API or an agent, are
+/// compared like the values entered in the panel; a text that cannot be read is not judged.
+/// 遮断容量と短絡電流をシンボルの属性に書いた場合 (Link APIやエージェント) も、画面で入力した値と同じく比較する。
+/// 読み取れない文字は「判定していません」と知らせる。
+#[test]
+fn a_breaking_capacity_written_as_an_attribute_is_compared() {
+    let circuit = |breaking: &str| {
+        let mut p = project();
+        battery(&mut p, &[("short_circuit_ka", "10kA")]);
+        let attrs = [("breaking_ka", breaking)];
+        let cb = place(&mut p, 0, "breaker_1p", "CB1", "10A", &attrs, &[("1", "P", 2.0), ("2", "Q", 2.0)]).0;
+        lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 2.0);
+        (p, cb)
+    };
+    let (p, cb) = circuit("5");
+    let short = found(&p, "elec.breaking_capacity");
+    assert!(short.len() == 1 && names(&short, cb), "{short:?}");
+    let (p, _) = circuit("25 kA");
+    assert!(found(&p, "elec.breaking_capacity").is_empty() && unjudged(&p, "遮断容量").is_empty());
+    let (p, cb) = circuit("不明");
+    assert!(names(&unjudged(&p, "遮断容量が未入力か読み取れない"), cb));
+}
+
 /// With only one of the two values entered the breaking capacity is not judged; with neither nothing is said.
 /// 遮断容量と短絡電流の片方だけなら「判定していません」と知らせ、どちらもなければ何も出さない。
 #[test]

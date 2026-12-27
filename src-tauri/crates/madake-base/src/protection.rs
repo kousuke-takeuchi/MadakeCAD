@@ -158,8 +158,15 @@ fn label(s: &SymbolInstance) -> &str {
     }
 }
 
-fn number(topology: &Topology, id: EntityId, field: Field) -> Option<f64> {
-    match topology.ratings.get(&id)?.get(&field)? {
+/// シンボルの属性、入力値、部品の値の順に読む (「電気特性」の表示と同じ順)。読めない属性は値なしとする。
+fn number(topology: &Topology, s: &SymbolInstance, key: &str, field: Field) -> Option<f64> {
+    if let Some(written) = s.attrs.get(key).filter(|t| !t.trim().is_empty()) {
+        return match crate::electrical::parse_input(field, &RatingValue::Text(written.clone())) {
+            Ok(RatingValue::Number(n)) => Some(n).filter(|n| n.is_finite() && *n > 0.0),
+            _ => None,
+        };
+    }
+    match topology.ratings.get(&s.id)?.get(&field)? {
         RatingValue::Number(n) => Some(*n),
         RatingValue::Text(t) => t.trim().parse().ok(),
     }
@@ -412,7 +419,7 @@ pub(crate) fn analyze(project: &Project, whole: bool) -> Analysis {
                 breaking_verdict: (kind.as_deref().map(str::trim) != Some("thermal")).then_some(Verdict::NotJudged),
                 kind,
                 rating: opts.fuse_rating(s).filter(|a| *a > 0.0),
-                breaking_ka: number(&topology, s.id, Field::BreakingKa),
+                breaking_ka: number(&topology, s, "breaking_ka", Field::BreakingKa),
                 short_circuit_ka: None,
                 wires: 0,
                 thinnest: None,
@@ -666,7 +673,7 @@ fn judge_breaking(
         }
         let feeding = if live.is_empty() { back } else { live };
         let values: Vec<(&SymbolInstance, Option<f64>)> =
-            feeding.iter().map(|s| (by_id[s], number(topology, *s, Field::ShortCircuitKa))).collect();
+            feeding.iter().map(|s| (by_id[s], number(topology, by_id[s], "short_circuit_ka", Field::ShortCircuitKa))).collect();
         let largest = values.iter().filter_map(|(s, v)| v.map(|v| (*s, v))).max_by(|a, b| a.1.total_cmp(&b.1));
         analysis.guards[i].short_circuit_ka = largest.map(|(_, v)| v);
         let Some(breaking) = analysis.guards[i].breaking_ka else {

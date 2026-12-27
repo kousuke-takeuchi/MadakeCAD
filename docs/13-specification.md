@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6593 specification clauses** across 6 areas.
+**6594 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1404,6 +1404,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A circuit breaker rated below the load current of a direct current circuit is reported like a fuse. <sub>`a_breaker_below_its_load_current_is_reported`</sub>
 - A circuit breaker without a readable rating is reported as not judged. <sub>`a_breaker_without_a_rating_is_not_judged`</sub>
 - A breaking capacity below the short-circuit value entered for the source is an error; at or above it passes. <sub>`a_breaking_capacity_below_the_short_circuit_value_is_reported`</sub>
+- Breaking capacity and short-circuit value written as symbol attributes, for example by the Link API or an agent, are <sub>`a_breaking_capacity_written_as_an_attribute_is_compared`</sub>
 - With only one of the two values entered the breaking capacity is not judged; with neither nothing is said. <sub>`a_breaking_capacity_with_one_value_is_not_judged`</sub>
 - A breaker behind a rectifier that only shares 0 V with another source is not compared with that source. <sub>`a_shared_zero_volt_does_not_make_a_source_feed_the_breaker`</sub>
 - A thermal relay does not interrupt a short circuit, so it is not asked for a breaking capacity. <sub>`a_thermal_relay_has_no_breaking_capacity_check`</sub>
