@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SimCase, Sheet, SymbolDef, SymbolInstance } from "../ipc";
-import { faultPoints, roleAttributes } from "./simCaseView";
+import { drawingValue, faultPoints, roleAttributes } from "./simCaseView";
 
 const def = (role?: string) => ({ id: "d", pins: [{ number: "1", at: { x: 0, y: 0 } }, { number: "2", at: { x: 10, y: 0 } }], sim: role ? { role } : undefined }) as unknown as SymbolDef;
 const sym = { kind: "symbol", id: "f1", symbol_id: "d", at: { x: 0, y: 10 }, rotation: 0, mirror: false, reference: "F1", value: "", attrs: {} } as unknown as SymbolInstance;
@@ -60,5 +60,17 @@ describe("simulation case view helpers", () => {
   it("prefers the role of the definition over the id and category", () => {
     const d = { id: "battery", category: "output", pins: [], sim: { role: "none" } } as unknown as SymbolDef;
     expect(roleAttributes(d)).toEqual(["pin_rating_a"]);
+  });
+});
+
+describe("the value of the drawing beside a case value", () => {
+  // ja: 計算ケースの「図面の値」は、計算と同じ順に、属性、入力値、部品DBの値から読む
+  it("reads the attribute, then the entered value, then the part value", () => {
+    const attrs = { part_ratings: '{"rated_a":5}' };
+    expect(drawingValue({ ...attrs, current_a: "2" }, { rated_a: 3 }, "current_a")).toBe("2");
+    expect(drawingValue({ ...attrs, current_a: " " }, { rated_a: 3 }, "current_a")).toBe("3");
+    expect(drawingValue(attrs, undefined, "rating_a")).toBe("5");
+    expect(drawingValue({}, { nominal_v: 24 }, "voltage")).toBe("24");
+    expect(drawingValue({ part_ratings: "x" }, undefined, "current_a")).toBeNull();
   });
 });

@@ -7,6 +7,9 @@ import type { Part, SymbolDef } from "../ipc";
 /** 部品の端子の定義を写す属性 (Rust側 device_function::TEMPLATE_ATTR)。 */
 export const FUNCTION_TEMPLATE_ATTR = "function_template";
 
+/** 部品の型付きの定格を写す属性 (Rust側 electrical::PART_RATINGS_ATTR)。 */
+export const PART_RATINGS_ATTR = "part_ratings";
+
 /** 定格を写す先の種類。ヒューズだけ、定格電流を入れる属性が違う。 */
 export type RatingTarget = "fuse" | "other";
 
@@ -22,7 +25,9 @@ export function currentAttr(target: RatingTarget): "rating_a" | "current_a" {
 /** 部品の定格を図面の属性にしたもの (値の無い項目は入れない)。 */
 export function partAttrs(part: Part, target: RatingTarget): Record<string, string> {
   const attrs: Record<string, string> = {};
-  if (part.rated_current_a != null) attrs[currentAttr(target)] = String(part.rated_current_a);
+  // 型付きの定格があれば、そのまま写す (出所が「部品DB」になる)。ない部品は定格電流だけを写す
+  if (part.ratings && Object.keys(part.ratings).length) attrs[PART_RATINGS_ATTR] = JSON.stringify(part.ratings);
+  else if (part.rated_current_a != null) attrs[currentAttr(target)] = String(part.rated_current_a);
   // 接点構成はコイル⇔接点XRefの接点数検証に使う (図面はDBのスナップショット)
   if (part.contact_config) attrs[CONTACT_CONFIG_ATTR] = part.contact_config;
   // 端子の定義は端子番号に使う
@@ -56,5 +61,12 @@ export function attrsForPartChange(
   for (const [key, value] of Object.entries(oldPart ? partAttrs(oldPart, target) : {})) {
     if (attrs[key] === value) delete attrs[key];
   }
+  // 以前の版が部品から属性へ写した定格電流も、前の部品の値として削除する
+  const written = oldPart?.rated_current_a;
+  if (written != null && current[PART_RATINGS_ATTR] === undefined && attrs[currentAttr(target)] === String(written)) {
+    delete attrs[currentAttr(target)];
+  }
+  // 型番を変えたら、前の部品の定格は残さない
+  if (oldPart) delete attrs[PART_RATINGS_ATTR];
   return { ...attrs, ...(newPart ? partAttrs(newPart, target) : {}) };
 }

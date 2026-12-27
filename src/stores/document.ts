@@ -343,6 +343,9 @@ export const useDocumentStore = defineStore("document", {
           case "mech_links_replaced":
             if (this.project) this.project.mech_links = op.mech_links;
             break;
+          case "electrical_settings_changed":
+            if (this.project) this.project.electrical = op.settings;
+            break;
           case "device_upserted":
             if (this.project) (this.project.devices ??= {})[op.device.id] = op.device;
             break;

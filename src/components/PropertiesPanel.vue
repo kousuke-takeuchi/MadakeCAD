@@ -3,7 +3,7 @@
 import { shownWireNumber } from "../canvas/wireNumbers";
 import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import { ChevronDown, Pin } from "lucide-vue-next";
-import { computed, inject, reactive, watch } from "vue";
+import { computed, inject, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { BLOCK_SYMBOL_ID } from "../canvas/dynamicSymbol";
 import { harnessWireCount } from "../canvas/harness";
@@ -44,6 +44,7 @@ import {
   wireUpdateCommand,
 } from "./propertyCommands";
 import { createSymbolApply } from "./symbolApply";
+import ElectricalSection from "./ElectricalSection.vue";
 import {
   MAX_ANNOTATION_TEXT_MM,
   MIN_ANNOTATION_TEXT_MM,
@@ -61,6 +62,14 @@ const selected = computed<Entity | null>(() => {
   if (!sheet || store.selection.size !== 1) return null;
   const [id] = [...store.selection];
   return sheet.entities[id] ?? null;
+});
+
+/** 「電気特性」を調べるシンボル (シンボルだけを選んでいるとき)。 */
+const electrical = ref<InstanceType<typeof ElectricalSection> | null>(null);
+const electricalIds = computed(() => {
+  const sheet = store.activeSheet;
+  const ids = [...store.selection];
+  return sheet && ids.every((id) => sheet.entities[id]?.kind === "symbol") ? ids : [];
 });
 
 /** 選んでいるのが1本線の区間を持つケーブルか (芯の表に端A・端Bの列を出す)。 */
@@ -346,6 +355,8 @@ const applySymbol = createSymbolApply({
   resolve: (e) => store.resolveInstance(e),
   search: (q) => ipc.searchParts(q),
   execute: (command) => store.execute(command),
+  executeBatch: (commands) => store.executeBatch(commands),
+  inputs: (deviceId) => store.project?.devices?.[deviceId]?.electrical,
   log: (line, severity) => ui.log(line, severity),
   t: (key, values) => t(key, values ?? {}),
 });
@@ -372,7 +383,8 @@ async function apply() {
     return;
   } else if (e.kind === "symbol") {
     // 部品DBを調べる間に図面や選択が変わっても混ざらないよう、先に入力を控えて渡す
-    await applySymbol(sheet.id, e.id, { ...buf });
+    const edited = { ...buf };
+    await applySymbol(sheet.id, e.id, edited, (await electrical.value?.commands()) ?? []);
     return;
   } else if (e.kind === "text") {
     // 注記の装飾 (G4)。既定色は色指定なし (null) に戻して、旧い図面と同じ形で保存する
@@ -1034,6 +1046,13 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         {{ t("annotationText.range", { min: MIN_ANNOTATION_TEXT_MM, max: MAX_ANNOTATION_TEXT_MM }) }}
       </div>
     </template>
+
+    <ElectricalSection
+      v-if="store.activeSheet && electricalIds.length"
+      ref="electrical"
+      :sheet-id="store.activeSheet.id"
+      :entity-ids="electricalIds"
+    />
 
     <div v-if="selected && hasApplicableProperties(selected.kind)" class="apply-row">
       <button class="apply" @click="apply">{{ t("properties.apply") }}</button>

@@ -197,6 +197,14 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<usize>,
     },
+    /// 機器の電気特性を書き換える。値は数か、単位つきの文字 ("500mA")。null はその項目の入力値を消し、
+    /// 部品DBの値に戻す。同じ項目を指す属性はシンボルから取り除く。逆コマンドは元の値と属性。
+    SetDeviceElectrical {
+        id: crate::device::DeviceId,
+        values: std::collections::BTreeMap<crate::electrical::Field, Option<crate::electrical::RatingValue>>,
+    },
+    /// プロジェクトの電気の設定を差し替える。逆コマンドは元の設定。
+    SetElectricalSettings { settings: crate::electrical::ElectricalSettings },
     /// 計算ケースを消す。逆コマンドは消したケースを同じ位置へ戻す SetSimCase。
     RemoveSimCase { id: uuid::Uuid },
     /// 図枠テンプレートの差し替え (プロジェクト単位。M4仕様 §9)。全シートの図枠・
@@ -561,6 +569,8 @@ pub enum PatchOp {
     WireNumberRemoved { id: crate::wire_number::WireNumberId },
     /// FreeCAD対応付けの一覧が置き換わった (1件の登録・解除でも全体を送る)。
     MechLinksReplaced { mech_links: Vec<MechLink> },
+    /// 電気の設定が変わった。
+    ElectricalSettingsChanged { settings: crate::electrical::ElectricalSettings },
     /// 機器が足された・変わった。
     DeviceUpserted { device: crate::device::Device },
     /// 機器が取り除かれた。
@@ -1795,6 +1805,65 @@ impl Engine {
                     }
                 };
                 Ok((vec![PatchOp::SimCasesReplaced { cases: self.project.sim_cases.clone() }], vec![inverse]))
+            }
+            Command::SetDeviceElectrical { id, values } => {
+                let mut parsed = std::collections::BTreeMap::new();
+                for (field, value) in values {
+                    let value = match value {
+                        Some(v) if !self.restoring => Some(crate::electrical::parse_input(*field, v).map_err(|e| {
+                            CoreError::InvalidCommand(format!("電気特性 {}: {e}", field.name()))
+                        })?),
+                        other => other.clone(),
+                    };
+                    parsed.insert(*field, value);
+                }
+                let device = self
+                    .project
+                    .devices
+                    .get(id)
+                    .ok_or_else(|| CoreError::InvalidCommand(format!("機器 {id} がありません")))?;
+                let old: std::collections::BTreeMap<_, _> =
+                    parsed.keys().map(|f| (*f, device.electrical.get(f).cloned())).collect();
+                let changed: std::collections::BTreeSet<_> = parsed.keys().copied().collect();
+                let symbols = if self.restoring {
+                    Vec::new()
+                } else {
+                    crate::electrical::without_shadowing_attrs(&self.project, *id, &changed)
+                };
+                let mut ops = Vec::new();
+                let mut inverse = Vec::new();
+                if old != parsed {
+                    let device = self.project.devices.get_mut(id).expect("直前に確かめた機器");
+                    for (field, value) in parsed {
+                        match value {
+                            Some(v) => device.electrical.insert(field, v),
+                            None => device.electrical.remove(&field),
+                        };
+                    }
+                    ops.push(PatchOp::DeviceUpserted { device: device.clone() });
+                    inverse.push(Command::SetDeviceElectrical { id: *id, values: old });
+                }
+                for (sheet_id, symbol) in symbols {
+                    let sheet = self.project.sheet_mut(sheet_id).ok_or(CoreError::SheetNotFound(sheet_id))?;
+                    let entity = Entity::Symbol(symbol);
+                    let Some(was) = sheet.entities.insert(entity.id(), entity.clone()) else { continue };
+                    ops.push(PatchOp::EntityUpserted { sheet_id, entity });
+                    inverse.push(Command::UpdateEntity { sheet_id, entity: was });
+                }
+                Ok((ops, inverse))
+            }
+            Command::SetElectricalSettings { settings } => {
+                if !self.restoring {
+                    settings.validate().map_err(CoreError::InvalidCommand)?;
+                }
+                if *settings == self.project.electrical {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                let old = std::mem::replace(&mut self.project.electrical, settings.clone());
+                Ok((
+                    vec![PatchOp::ElectricalSettingsChanged { settings: settings.clone() }],
+                    vec![Command::SetElectricalSettings { settings: old }],
+                ))
             }
             Command::RemoveSimCase { id } => {
                 let Some(i) = self.project.sim_cases.iter().position(|c| c.id == *id) else {

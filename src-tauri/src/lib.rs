@@ -629,6 +629,20 @@ async fn search_project(
     .await
 }
 
+/// 選択したシンボルの電気特性 (役割のない部品は null)。
+#[tauri::command]
+async fn electrical_view(
+    state: State<'_, AppState>,
+    sheet_id: uuid::Uuid,
+    entity_ids: Vec<uuid::Uuid>,
+    drafts: std::collections::BTreeMap<madake_core::electrical::Field, String>,
+) -> Result<Option<madake_core::electrical::ElectricalView>, String> {
+    off_main(&state.doc, move |doc| {
+        Ok(madake_core::electrical::view(&doc.snapshot().project, sheet_id, &entity_ids, &drafts))
+    })
+    .await
+}
+
 /// デバイスナビゲータのツリー (参照記号 → 機能: コイル/接点/端子/本体)。
 #[tauri::command]
 async fn get_device_tree(state: State<'_, AppState>) -> Result<Vec<madake_core::search::DeviceNode>, String> {
@@ -1187,6 +1201,7 @@ pub fn run() {
             export_report,
             search_project,
             get_device_tree,
+            electrical_view,
             list_terminal_blocks,
             get_terminal_chart,
             check_terminal_block,

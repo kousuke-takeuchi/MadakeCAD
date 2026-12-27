@@ -9,7 +9,7 @@ import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatAmps, formatProbe } from "../canvas/simOverlay";
-import { roleAttributes } from "../canvas/simCaseView";
+import { drawingValue, roleAttributes } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
 import { useAtRun } from "../composables/atRun";
 import { diagnosticTitle, severityMark } from "./diagnosticText";
@@ -130,10 +130,11 @@ const selectedSymbol = computed(() => {
 const valueRows = computed(() => {
   const e = selectedSymbol.value;
   if (!e) return [];
+  const inputs = e.device ? store.project?.devices?.[e.device]?.electrical : undefined;
   const caseAttrs = sim.selectedCase?.overrides[e.reference] ?? {};
   return roleAttributes(store.resolveInstance(e)).map((attr) => ({
     attr,
-    drawing: e.attrs[attr] ?? "—",
+    drawing: drawingValue(e.attrs, inputs, attr) ?? "—",
     value: caseAttrs[attr] ?? "",
   }));
 });

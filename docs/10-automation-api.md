@@ -53,6 +53,14 @@ Thin terminal client over the Link API: `status`, `project`, `netlist`, `verify`
 
 Reports always cover the whole project; the only narrowing is `--terminal TB1` (add `--sheet <ID>` when the same designator exists on several sheets). `madake terminals` lists the candidates.
 
+## Electrical ratings
+
+- `POST /api/v1/electrical/view` with `{"sheet_id", "entity_ids", "drafts"?}` returns `{"view": ...}`: the role, the devices and one entry per field with its text, source (`part`, `input`, `unset`, `default`) and any unreadable text. `view` is null for parts without an electrical role or of mixed roles.
+- Command `set_device_electrical` (`id` = device id, `values` = field name to a number or a string such as `"500mA"`, null removes the entry). It also removes symbol attributes for the same field.
+- `ratings` of a part (`POST /api/v1/parts`, MCP `upsert_part`): each value is a number in the base unit or a string such as `"500mA"`, and is stored as a number. A part with an unreadable or out-of-range value is refused with an error that names the part number, the field and the value; nothing is stored.
+- Command `set_electrical_settings` (`settings` with `ampacity_table`, `reduction_factor`, `voltage_drop_percent`, `default_source_voltage`).
+- Symbol attributes such as `current_a` and simulation overrides keep working and take priority over stored values. Typed names (`rated_a`) are accepted as aliases.
+
 ## Function sheet draft
 
 A large wiring drawing reads well on paper when it is divided into sheets with one function per sheet. The draft command makes one such sheet in the open project from a **source** project file that holds the complete wiring. The caller decides **what** goes on the sheet (which units, in which column from left to right); MadakeCAD decides **how** it is drawn (box contents, pin sides and order, wires, tags, power and ground marks, spacing). The source file is only read, never written, and it is never the open project.

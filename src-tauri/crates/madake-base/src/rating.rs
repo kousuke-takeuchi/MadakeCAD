@@ -47,7 +47,7 @@ pub(crate) fn unchecked_message(sq: f64, amps: f64) -> String {
 
 /// 定格電流が未入力のヒューズの指摘。
 pub(crate) fn no_fuse_rating_message(label: &str) -> String {
-    format!("{label}: 定格電流が未入力のため、ヒューズの定格は判定していません。属性 rating_a に定格電流を入力してください")
+    format!("{label}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください")
 }
 
 /// 読み取る値の単位。
@@ -70,10 +70,12 @@ pub enum RatingError {
     WrongUnit,
     /// 負の値 (読み取れるが、定格としては使えない)。
     Negative,
+    /// 交流の電源 (まだ計算できない)。
+    Alternating,
 }
 
 /// 全角の英数字と記号を半角にし、単位の記号 (Ω、µ、㎟ など) と横線の表記をそろえる。
-fn normalize(text: &str) -> Vec<char> {
+pub(crate) fn normalize(text: &str) -> Vec<char> {
     let mut out = Vec::new();
     for c in text.trim().chars() {
         let unit = match c {
@@ -351,6 +353,13 @@ fn names_phases(chars: &[char]) -> bool {
     })
 }
 
+/// 文字に交流の印があり、直流の印がない (AC200V、200VAC など)。
+pub(crate) fn is_alternating(text: &str) -> bool {
+    let chars = normalize(text);
+    let marks: Vec<_> = quantities(&chars).iter().filter(|q| q.unit == Unit::Volt).map(|q| mark_of(&chars, q)).collect();
+    !marks.is_empty() && marks.iter().all(|m| *m == Some(Mark::Ac))
+}
+
 /// 値の文字に書かれた、直流の回路で使う電圧。1つだけなら直流か印のないもの、複数なら直流の印があるただ1つ。
 pub(crate) fn direct_voltage(text: &str) -> Option<f64> {
     let chars = normalize(text);
@@ -469,6 +478,11 @@ pub(crate) fn current_from_power(text: &str) -> Option<f64> {
     parse_quantity(text, Unit::Watt).ok().map(|watts| watts / volts)
 }
 
+/// 値の文字の電力から、電流を計算できるか。
+pub(crate) fn names_direct_power(text: &str) -> bool {
+    current_from_power(text).is_some()
+}
+
 /// 文字列を読み、基本単位 (A, V, W, Ω, mm²) の値にする。
 ///
 /// 数値だけの文字はその欄の単位の値。単位つきの数量は文字全体から探し、欲しい単位の値が1つだけならその値。
@@ -489,6 +503,15 @@ pub fn parse_quantity(text: &str, unit: Unit) -> Result<f64, RatingError> {
         Some(_) => Err(RatingError::Ambiguous),
         None if found.is_empty() => Err(RatingError::NoQuantity),
         None => Err(RatingError::WrongUnit),
+    }
+}
+
+/// 割合の属性 (「0.85」か「85%」)。
+pub(crate) fn parse_share(text: &str) -> Result<f64, RatingError> {
+    let whole: String = normalize(text).into_iter().collect();
+    match whole.strip_suffix('%') {
+        Some(percent) => parse_quantity(percent, Unit::Ratio).map(|p| p / 100.0),
+        None => parse_quantity(&whole, Unit::Ratio),
     }
 }
 
@@ -529,17 +552,28 @@ const ATTRIBUTES: &[(&str, Unit)] = &[
     ("v_in_min", Unit::Volt),
     ("r_int_ohm", Unit::Ohm),
     ("eta", Unit::Ratio),
+    ("coil_v", Unit::Volt),
+    ("pickup_ratio", Unit::Ratio),
 ];
 
-fn attribute_message(label: &str, key: &str, text: &str, unit: Unit, error: RatingError) -> String {
+/// メッセージで示す属性の名前。画面の「電気特性」に項目があればその名前、なければ属性名。
+fn shown_name(def: Option<&SymbolDef>, key: &str) -> String {
+    match def.and_then(|d| crate::electrical::attr_label(d, key)) {
+        Some(name) => format!("「電気特性」の「{name}」"),
+        None => format!("属性 {key} "),
+    }
+}
+
+/// `name`は [`shown_name`]。
+fn attribute_message(label: &str, name: &str, text: &str, unit: Unit, error: RatingError) -> String {
     match error {
         RatingError::Ambiguous => {
-            return format!("{label}: 属性 {key} の値「{text}」に数値が複数あります。1つだけ入力してください");
+            return format!("{label}: {name}の値「{text}」に数値が複数あります。1つだけ入力してください");
         }
         RatingError::Negative => {
-            return format!("{label}: 属性 {key} の値「{text}」が負の値です。0 以上の値を入力してください");
+            return format!("{label}: {name}の値「{text}」が負の値です。0 以上の値を入力してください");
         }
-        RatingError::NoQuantity | RatingError::WrongUnit => {}
+        RatingError::NoQuantity | RatingError::WrongUnit | RatingError::Alternating => {}
     }
     let how = match unit {
         Unit::Ampere => "数値と単位 (例: 5A、500mA)",
@@ -549,7 +583,7 @@ fn attribute_message(label: &str, key: &str, text: &str, unit: Unit, error: Rati
         Unit::Sq => "数値と単位 (例: 0.75sq)",
         Unit::Ratio => "数値 (例: 0.9)",
     };
-    format!("{label}: 属性 {key} の値「{text}」を定格として読み取れません。{how} で入力してください")
+    format!("{label}: {name}の値「{text}」を定格として読み取れません。{how} で入力してください")
 }
 
 fn not_negative(value: f64) -> Result<f64, RatingError> {
@@ -586,13 +620,35 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
             });
         };
         let filled = |key: &str| opts.attr(s, key).filter(|t| !t.trim().is_empty());
+        let supply_key = if is_source { "voltage" } else { "v_out" };
+        let alternating = (is_source || is_converter) && opts.alternating_supply(s, supply_key);
+        if alternating {
+            let (field, text) = match filled(supply_key) {
+                Some(text) => (supply_key, text),
+                None => ("value", s.value.as_str()),
+            };
+            let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
+            push(field, text, RatingError::Alternating, message);
+        }
+        if def.as_ref().is_some_and(|d| d.id == "ac_source") {
+            let message = format!("{label}: 交流の電源はまだ計算できないため、この部品がある回路は「未評価」です");
+            push("value", s.value.as_str(), RatingError::Alternating, message);
+        }
         for &(key, unit) in ATTRIBUTES {
             let Some(text) = filled(key) else { continue };
-            let read = if key == "rating_a" { rated_current(text) } else { parse_quantity(text, unit) };
+            let name = shown_name(def.as_deref(), key);
+            let read = match key {
+                "rating_a" => rated_current(text),
+                "pickup_ratio" => parse_share(text),
+                _ => parse_quantity(text, unit),
+            };
             if let Err(error) = read.and_then(not_negative) {
-                push(key, text, error, attribute_message(label, key, text, unit, error));
+                push(key, text, error, attribute_message(label, &name, text, unit, error));
             } else if key == "eta" && !read.is_ok_and(|v| v > 0.0 && v <= 1.0) {
-                let message = format!("{label}: 属性 eta の値「{text}」を効率として使えません。0 より大きく 1 以下の数値 (例: 0.9) を入力してください");
+                let message = format!("{label}: {name}の値「{text}」を効率として使えません。0 より大きく 1 以下の数値 (例: 0.9) を入力してください");
+                push(key, text, RatingError::NoQuantity, message);
+            } else if key == "pickup_ratio" && !read.is_ok_and(|v| v > 0.0 && v <= 1.0) {
+                let message = format!("{label}: {name}の値「{text}」を使えません。0% より大きく 100% 以下の値 (例: 85%) を入力してください");
                 push(key, text, RatingError::NoQuantity, message);
             }
         }
@@ -602,7 +658,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         let value = s.value.as_str();
         if value.trim().is_empty() {
             if is_converter && filled("v_out").is_none() {
-                let message = format!("{label}: 出力電圧が未入力のため、この変換器がある回路を計算していません。属性 v_out に電圧を入力してください");
+                let message = format!("{label}: 出力電圧が未入力のため、この変換器がある回路を計算していません。「電気特性」の「出力電圧」を入力してください");
                 push("value", value, RatingError::NoQuantity, message);
             }
             continue;
@@ -615,17 +671,17 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         if crate::spice::is_fuse(def) && filled("rating_a").is_none() {
             check_value(
                 rated_current(value),
-                format!("{label}: 値「{value}」から定格電流を読み取れません。属性 rating_a に定格電流を入力してください"),
+                format!("{label}: 値「{value}」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください"),
             );
         }
         let source_message = |what: &str, key: &str| {
-            format!("{label}: 値「{value}」から{what}を読み取れないため、この部品がある回路を計算していません。属性 {key} に電圧を入力してください")
+            format!("{label}: 値「{value}」から{what}を読み取れないため、この部品がある回路を計算していません。「電気特性」の「{key}」を入力してください")
         };
-        if is_source && filled("voltage").is_none() {
-            check_value(supply_voltage(value, SupplyKind::Source), source_message("電源電圧", "voltage"));
+        if is_source && filled("voltage").is_none() && !alternating {
+            check_value(supply_voltage(value, SupplyKind::Source), source_message("電源電圧", "電圧"));
         }
-        if is_converter && filled("v_out").is_none() {
-            check_value(supply_voltage(value, SupplyKind::Converter), source_message("出力電圧", "v_out"));
+        if is_converter && filled("v_out").is_none() && !alternating {
+            check_value(supply_voltage(value, SupplyKind::Converter), source_message("出力電圧", "出力電圧"));
         }
         // 負荷の値の電流が1つに決まらない (コイルの値の電流は接点の定格なので読まない)
         let coil = crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil);
@@ -635,7 +691,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
                     "value",
                     value,
                     error,
-                    format!("{label}: 値「{value}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。属性 current_a に電流を入力してください"),
+                    format!("{label}: 値「{value}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください"),
                 );
             }
         }
@@ -950,7 +1006,7 @@ mod tests {
     fn an_ambiguous_attribute_is_reported() {
         let found = issues("u_load", "", &[("current_a", "5A/10A")]);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].message, "X1: 属性 current_a の値「5A/10A」に数値が複数あります。1つだけ入力してください");
+        assert_eq!(found[0].message, "X1: 「電気特性」の「定格電流」の値「5A/10A」に数値が複数あります。1つだけ入力してください");
     }
 
     /// An empty attribute is not reported.
@@ -967,7 +1023,7 @@ mod tests {
         let found = issues("u_load", "", &[("current_a", "-2")]);
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].error, RatingError::Negative);
-        assert_eq!(found[0].message, "X1: 属性 current_a の値「-2」が負の値です。0 以上の値を入力してください");
+        assert_eq!(found[0].message, "X1: 「電気特性」の「定格電流」の値「-2」が負の値です。0 以上の値を入力してください");
     }
 
     /// A negative voltage, resistance or efficiency is reported the same way, and zero is accepted.
@@ -990,7 +1046,7 @@ mod tests {
         assert_eq!((found[0].field.as_str(), found[0].blocks_solve), ("value", true));
         assert_eq!(
             found[0].message,
-            "X1: 値「SD-25B-12」から出力電圧を読み取れないため、この部品がある回路を計算していません。属性 v_out に電圧を入力してください"
+            "X1: 値「SD-25B-12」から出力電圧を読み取れないため、この部品がある回路を計算していません。「電気特性」の「出力電圧」を入力してください"
         );
     }
 
@@ -1021,7 +1077,7 @@ mod tests {
         assert_eq!(found[0].field, "value");
         assert_eq!(
             found[0].message,
-            "X1: 値「0.5A 5A」の電流を1つに決められないため、この負荷は電流の計算に含めていません。属性 current_a に電流を入力してください"
+            "X1: 値「0.5A 5A」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください"
         );
         assert!(issues("u_load", "0.5A 5A", &[("current_a", "1")]).is_empty());
         assert!(issues("u_load", "MY2N", &[]).is_empty());
@@ -1095,11 +1151,11 @@ mod tests {
         assert_eq!(read_as("DC24V 5A"), [Some(24.0), Some(24.0), Some(5.0), Some(5.0)]);
     }
 
-    /// AC200V on a converter is its input, so its output is not read from it.
-    /// 変換器の「AC200V」は入力の電圧なので、出力の電圧としては読み取りません。
+    /// AC200V is not used as a DC voltage, neither for a power source nor as a converter output.
+    /// 「AC200V」は、電源の電圧にも変換器の出力にも、直流の電圧としては使いません。
     #[test]
-    fn an_ac_voltage_alone_is_not_a_converter_output() {
-        assert_eq!(read_as("AC200V"), [Some(200.0), None, None, None]);
+    fn an_ac_voltage_alone_is_not_a_direct_voltage() {
+        assert_eq!(read_as("AC200V"), [None, None, None, None]);
     }
 
     /// 24V 5W is read as a 24 V supply, and as about 0.21 A for a load.
@@ -1183,7 +1239,7 @@ mod tests {
         assert!(found.len() == 1 && found[0].blocks_solve, "{found:?}");
         assert_eq!(
             found[0].message,
-            "X1: 出力電圧が未入力のため、この変換器がある回路を計算していません。属性 v_out に電圧を入力してください"
+            "X1: 出力電圧が未入力のため、この変換器がある回路を計算していません。「電気特性」の「出力電圧」を入力してください"
         );
     }
 

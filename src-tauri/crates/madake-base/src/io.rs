@@ -408,6 +408,14 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
         raw: None,
         typed: Some(crate::device_table::migrate_functions),
     },
+    MigrationStep {
+        to: crate::electrical::ELECTRICAL_DATA_FORMAT,
+        about: "typed electrical data of devices",
+        // 属性が機器の電気特性へ移る
+        changes_meaning: true,
+        raw: None,
+        typed: Some(crate::electrical::migrate),
+    },
 ];
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの

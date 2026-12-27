@@ -1,0 +1,111 @@
+{
+  "format_version": 37,
+  "name": "sample",
+  "sheets": [
+    {
+      "id": "ea6ed3cd-2430-40da-ad5f-3125e6546c9c",
+      "name": "Sheet1",
+      "kind": "schematic",
+      "size": "A3",
+      "orientation": "Landscape",
+      "zone_cols": 4,
+      "zone_rows": 6,
+      "title_block": {
+        "company": "",
+        "title": "",
+        "drawing_no": "",
+        "scale": "",
+        "date": "",
+        "designed": "",
+        "drawn": "",
+        "checked": "",
+        "approved": "",
+        "rev": ""
+      },
+      "revisions": [],
+      "annotation_text_mm": null,
+      "entities": {
+        "6cd14354-8aba-4231-800d-94063c7e6563": {
+          "kind": "symbol",
+          "id": "6cd14354-8aba-4231-800d-94063c7e6563",
+          "symbol_id": "fuse",
+          "at": {
+            "x": 100.0,
+            "y": 100.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "F1",
+          "value": "",
+          "attrs": {
+            "rating_a": "2.5-4A"
+          },
+          "device": "01b52830-efcc-2b52-e50d-94063c7e6562"
+        },
+        "892cbf94-53df-4e63-a3fd-55e36f7dbf36": {
+          "kind": "symbol",
+          "id": "892cbf94-53df-4e63-a3fd-55e36f7dbf36",
+          "symbol_id": "battery",
+          "at": {
+            "x": 100.0,
+            "y": 100.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "G1",
+          "value": "",
+          "attrs": {
+            "voltage": "AC200V"
+          },
+          "device": "e448d4f0-36a9-2700-c6fd-55e36f7dbf37"
+        },
+        "f9feaccf-979f-4a69-aa09-076cc7fc570e": {
+          "kind": "symbol",
+          "id": "f9feaccf-979f-4a69-aa09-076cc7fc570e",
+          "symbol_id": "lamp",
+          "at": {
+            "x": 100.0,
+            "y": 100.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "L1",
+          "value": "",
+          "attrs": {
+            "current_a": "500mA"
+          },
+          "device": "949ac7ab-f2e9-230a-cf09-076cc7fc570f"
+        }
+      }
+    }
+  ],
+  "wire_parts": [],
+  "plc_assignments": [],
+  "frame_template": null,
+  "no": null,
+  "mech_links": [],
+  "plc_generate": null,
+  "devices": {
+    "01b52830-efcc-2b52-e50d-94063c7e6562": {
+      "id": "01b52830-efcc-2b52-e50d-94063c7e6562",
+      "tag": {
+        "product": "F1"
+      },
+      "kind": "general"
+    },
+    "949ac7ab-f2e9-230a-cf09-076cc7fc570f": {
+      "id": "949ac7ab-f2e9-230a-cf09-076cc7fc570f",
+      "tag": {
+        "product": "L1"
+      },
+      "kind": "general"
+    },
+    "e448d4f0-36a9-2700-c6fd-55e36f7dbf37": {
+      "id": "e448d4f0-36a9-2700-c6fd-55e36f7dbf37",
+      "tag": {
+        "product": "G1"
+      },
+      "kind": "general"
+    }
+  }
+}

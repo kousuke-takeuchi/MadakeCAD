@@ -56,6 +56,7 @@ export const DIAGNOSTIC_CODES = [
   "elec.voltage_drop_unevaluated_load",
   "elec.wire_unchecked",
   "elec.fuse_rating",
+  "elec.coil_voltage",
   "elec.no_current_attr",
   "elec.unreachable_load",
   "elec.voltage_drop",

@@ -11,6 +11,7 @@ use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
 use crate::netlist::{on_wire, pin_positions, same_point as near, sheet_netlist, Net, SheetNetlist};
 use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
+use crate::relay_xref::{relay_role, RelayRole};
 use crate::spice::{is_fuse, load_current, potential_groups, ContactMode, DeckOptions, SpiceDeck, SpiceError};
 use crate::symbol::{ContactKind, ContactPosition, SimRole, SymbolDef};
 use crate::EntityId;
@@ -140,6 +141,7 @@ const PANEL_CHECKS: &[&str] = &[
 
 /// 電気の検査の種類 (指摘コード)。
 const ELECTRICAL_CHECKS: &[&str] = &[
+    "elec.coil_voltage",
     "elec.fuse_rating",
     "elec.load_not_energized",
     "elec.unreachable_load",
@@ -299,10 +301,7 @@ fn report_scoped(
                 "ngspiceが見つからないため、電流と電圧は近似計算で判定しています。ngspiceを導入すると回路計算で判定します".into(),
             ),
         }
-        assumptions = crate::sim::assumptions(ContactMode::AllClosed { changeover: ContactPosition::Rest })
-            .into_iter()
-            .map(str::to_string)
-            .collect();
+        assumptions = crate::sim::assumptions_for(ContactMode::AllClosed { changeover: ContactPosition::Rest }, &sheet.electrical);
         for note in contact_notes(&plans.iter().map(|p| &p.1).collect::<Vec<_>>()) {
             if note.assumed {
                 assumptions.push(format!("{}。", note.message));
@@ -325,7 +324,12 @@ fn report_scoped(
             .entities
             .values()
             .any(|e| matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| draws_current(&d))));
-        if has_load {
+        // 交流の電源だけのときは、その電源の指摘が理由を示す
+        let has_ac = sheet
+            .entities
+            .values()
+            .any(|e| matches!(e, Entity::Symbol(s) if defs.get(s).is_some_and(|d| d.id == "ac_source")));
+        if has_load && !has_ac {
             let message = match scope {
                 Scope::Sheet => "このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します",
                 Scope::Project => "電源がないため、電流と電圧は計算していません",
@@ -538,13 +542,16 @@ pub fn verify_project_report(project: &crate::model::Project) -> VerifyReport {
 
 fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::Path>) -> VerifyReport {
     let mut diags = Vec::new();
+    // 電気特性を属性として読めるようにしたシート
+    let resolved: Vec<std::borrow::Cow<Sheet>> =
+        project.sheets.iter().map(|s| crate::electrical::resolved_sheet(project, s)).collect();
     // 盤レイアウトと整えバリアントを除く、回路図シートのネットリスト (電気検証でも使う)
     let schematic: Vec<SheetNets> =
-        project.sheets.iter().filter(|s| !s.is_panel() && !s.is_variant()).map(SheetNets::new).collect();
+        resolved.iter().map(|s| &**s).filter(|s| !s.is_panel() && !s.is_variant()).map(SheetNets::new).collect();
     let joined = joined_nets(&schematic);
     let connected = connected_pins(&joined);
     let mut own_nets = schematic.iter();
-    for sheet in project.sheets.iter().filter(|s| !s.is_panel()) {
+    for sheet in resolved.iter().map(|s| &**s).filter(|s| !s.is_panel()) {
         let found = if sheet.is_variant() {
             // 計算についての通知は、プロジェクト全体の分だけを出す
             let mut found = report_with(sheet, &crate::symbol::sheet_symbol_defs(sheet), exe).diagnostics;
@@ -623,7 +630,8 @@ fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> Ve
             partial: false,
         };
     };
-    let (merged, defs, owner) = merged_sheet(sheets);
+    let (mut merged, defs, owner) = merged_sheet(sheets);
+    merged.electrical = first.sheet.electrical.clone();
     let nets = SheetNetlist { nets: joined_nets(sheets), ..Default::default() };
     let mut report = report_scoped(&merged, &defs, &nets, exe, Scope::Project);
     for d in &mut report.diagnostics {
@@ -1386,7 +1394,6 @@ fn short_reason(error: &crate::ngspice::NgspiceError) -> String {
 /// 銅の抵抗率 (Ω·mm²/m)。
 const COPPER_RESISTIVITY: f64 = 0.0175;
 /// 電圧降下の許容率 (電源電圧比)。
-const VOLTAGE_DROP_RATIO: f64 = 0.03;
 const VOLTAGE_DROP: &str = "elec.voltage_drop";
 const UNREADABLE_VALUE: &str = "elec.unreadable_value";
 const NOT_JUDGED: &str = "elec.not_judged";
@@ -1458,9 +1465,10 @@ fn voltage_drop_finding(
     load: EntityId,
     drop: f64,
     supply_volts: f64,
+    percent: f64,
     wires: impl IntoIterator<Item = (EntityId, f64)>,
 ) -> Option<Finding> {
-    let limit = supply_volts * VOLTAGE_DROP_RATIO;
+    let limit = supply_volts * percent / 100.0;
     if supply_volts <= 0.0 || drop <= limit + 1e-9 {
         return None;
     }
@@ -1473,7 +1481,7 @@ fn voltage_drop_finding(
         message: format!(
             "{label}: 電源から負荷までの電圧降下 {drop:.2}V ({:.1}%) が、許容値 {limit:.2}V (電源電圧 {volts}V の {}%) を超えています (往復の合計)",
             drop / supply_volts * 100.0,
-            (VOLTAGE_DROP_RATIO * 100.0) as u32,
+            percent,
         ),
         sheet_id,
         entity_ids,
@@ -1572,7 +1580,7 @@ fn solved_voltage_drops(
         let drop = volts - (sim.volt(plus) - sim.volt(minus));
         // + 側と − 側が同じまとまりのとき (電源の短絡など) は、同じ電線を2回載せない
         let far = drops_at(&supply.minus).filter(|_| !same(&supply.plus, &supply.minus));
-        found.extend(voltage_drop_finding(sheet.id, label, s.id, drop, volts, drops_at(&supply.plus).chain(far)));
+        found.extend(voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, drops_at(&supply.plus).chain(far)));
     }
     if !unevaluated.is_empty() {
         found.push(Finding {
@@ -1633,6 +1641,11 @@ fn electrical(
     let mut unreadable_values: BTreeSet<EntityId> = BTreeSet::new();
     let mut unreadable_supplies: BTreeSet<EntityId> = BTreeSet::new();
     for issue in rating_issues(sheet, symbols, &opts) {
+        if issue.error == crate::rating::RatingError::Alternating {
+            unreadable_supplies.insert(issue.entity_id);
+            found.push(diag(Severity::Warning, NOT_JUDGED, issue.message, vec![issue.entity_id]));
+            continue;
+        }
         if issue.field == "value" {
             unreadable_values.insert(issue.entity_id);
         }
@@ -1653,9 +1666,9 @@ fn electrical(
         };
         let has_pins = |numbers: &[String]| numbers.iter().all(|n| def.pins.iter().any(|p| p.number.trim() == n.trim()));
         let supply = match &def.sim {
-            None if def.id == "battery" => Some((nets_of(s, &def), opts.source_volts(s))),
+            None if def.id == "battery" => Some((nets_of(s, &def), opts.source_volts_or(s, sheet.electrical.default_source_voltage))),
             Some(sim) if sim.role == SimRole::Source && sim.pins.len() >= 2 && has_pins(&sim.pins[..2]) => {
-                Some((nets_at(&sim.pins[..2]), opts.source_volts(s)))
+                Some((nets_at(&sim.pins[..2]), opts.source_volts_or(s, sheet.electrical.default_source_voltage)))
             }
             Some(sim) if sim.role == SimRole::Converter && sim.pins.len() == 4 && has_pins(&sim.pins) => {
                 Some((nets_at(&sim.pins[2..]), opts.converter_volts(s)))
@@ -1684,11 +1697,12 @@ fn electrical(
             None if opts.attr(s, "current_a").is_none_or(|t| t.trim().is_empty()) && !unreadable_values.contains(&s.id) => {
                 // コイルの値の電流は接点の定格とみなして読まない
                 let coil = crate::relay_xref::relay_role(&def.id) == Some(crate::relay_xref::RelayRole::Coil);
+                let field = if coil { "コイル電流" } else { "定格電流" };
                 let how = if coil { "値の電圧と電力 (例: DC24V 0.9W)" } else { "値 (例: 24V 5W、0.5A)" };
                 found.push(diag(
                     Severity::Info,
                     "elec.no_current_attr",
-                    format!("{label}: 電流が未入力のため、電流計算から除外しました。属性 current_a か、{how} に入力してください"),
+                    format!("{label}: 電流が未入力のため、電流計算から除外しました。「電気特性」の「{field}」か、{how} に入力してください"),
                     vec![s.id],
                 ));
             }
@@ -1715,6 +1729,33 @@ fn electrical(
         };
         if !nets_of(s, &def).is_empty() {
             found.push(diag(Severity::Info, NOT_JUDGED, message, vec![s.id]));
+        }
+    }
+
+    // コイルにかかる電圧が、動作電圧に届かない (回路計算の結果があるときだけ)
+    if let Some(sim) = sim {
+        for e in sheet.entities.values() {
+            let Entity::Symbol(s) = e else { continue };
+            if relay_role(&s.symbol_id) != Some(RelayRole::Coil) {
+                continue;
+            }
+            let alternating = matches!(opts.attr(s, "coil_system"), Some("ac1" | "ac3")) || crate::rating::is_alternating(&s.value);
+            let Some(rated_v) = crate::sim::rated_coil_voltage(&opts, s).filter(|_| !alternating) else { continue };
+            let Some((_, pins)) = sim.deck.pin_nodes.iter().find(|(id, _)| *id == s.id) else { continue };
+            let [(_, a), (_, b), ..] = pins.as_slice() else { continue };
+            let volts = (sim.volt(a) - sim.volt(b)).abs();
+            let ratio = crate::sim::pickup_ratio(&opts, s);
+            let pickup = ratio * rated_v;
+            // 定格の1割以下は電圧がかかっていないものとし、電源到達性などの指摘にまかせる
+            if volts <= rated_v * 0.1 || volts >= pickup - 1e-6 {
+                continue;
+            }
+            let label = if s.reference.is_empty() { s.symbol_id.as_str() } else { s.reference.as_str() };
+            let message = format!(
+                "{label}: コイルの電圧 {volts:.1}V が、動作電圧 {pickup:.1}V (定格 {rated_v}V の{}%) に届きません",
+                (ratio * 1000.0).round() / 10.0
+            );
+            found.push(rated(Severity::Warning, "elec.coil_voltage", message, vec![s.id], (pickup - volts) / rated_v));
         }
     }
 
@@ -1849,7 +1890,7 @@ fn electrical(
             if w.sq <= 0.0 {
                 found.push(diag(Severity::Info, "elec.wire_unchecked", NO_SIZE_MESSAGE.into(), vec![w.id]));
             } else {
-                match ampacity(w.sq) {
+                match ampacity(w.sq).map(|a| a * sheet.electrical.reduction_factor) {
                     Some(cap) if *amps > cap + 1e-9 => found.push(rated(
                         Severity::Error,
                         "elec.wire_ampacity",
@@ -1881,7 +1922,7 @@ fn electrical(
                 let message = format!("{head}: 太さ (sq) が未入力のため、許容電流と電圧降下は判定していません");
                 (Severity::Info, "elec.wire_unchecked", message)
             } else {
-                match ampacity(c.sq) {
+                match ampacity(c.sq).map(|a| a * sheet.electrical.reduction_factor) {
                     Some(cap) if amps > cap + 1e-9 => (
                         Severity::Error,
                         "elec.wire_ampacity",
@@ -1981,7 +2022,7 @@ fn electrical(
                     found.push(diag(Severity::Info, "elec.wire_unchecked", NO_SIZE_MESSAGE.into(), vec![w.id]));
                 }
             } else {
-                match ampacity(w.sq) {
+                match ampacity(w.sq).map(|a| a * sheet.electrical.reduction_factor) {
                     Some(cap) if amps > cap + 1e-9 => found.push(diag(
                         Severity::Error,
                         "elec.wire_ampacity",
@@ -2077,7 +2118,7 @@ fn electrical(
         };
         let drop: f64 = path.iter().map(|ni| net_drops[*ni].0).sum();
         let wires = path.iter().flat_map(|ni| net_drops[*ni].1.iter().copied());
-        if let Some(mut finding) = voltage_drop_finding(sheet.id, label, s.id, drop, volts, wires) {
+        if let Some(mut finding) = voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, wires) {
             finding.diagnostic.message.push_str(" (近似計算)");
             found.push(finding);
         }
@@ -4036,7 +4077,7 @@ mod tests {
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(found[0].severity, Severity::Error);
             assert_eq!(found[0].entity_ids.len(), 1);
-            assert_eq!(found[0].message, "F1: 値「FA-2015」から定格電流を読み取れません。属性 rating_a に定格電流を入力してください");
+            assert_eq!(found[0].message, "F1: 値「FA-2015」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください");
             assert!(with_code(&r, "elec.fuse_rating").is_empty());
         }
     }
@@ -4050,7 +4091,7 @@ mod tests {
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(
                 found[0].message,
-                "L1: 属性 current_a の値「abc」を定格として読み取れません。数値と単位 (例: 5A、500mA) で入力してください"
+                "L1: 「電気特性」の「定格電流」の値「abc」を定格として読み取れません。数値と単位 (例: 5A、500mA) で入力してください"
             );
             assert!(with_code(&r, "elec.no_current_attr").is_empty());
         }
@@ -4068,7 +4109,7 @@ mod tests {
             assert_eq!((found[0].severity, &found[0].entity_ids), (Severity::Error, &vec![id]));
             assert_eq!(
                 found[0].message,
-                "BT1: 値「FA-2015」から電源電圧を読み取れないため、この部品がある回路を計算していません。属性 voltage に電圧を入力してください"
+                "BT1: 値「FA-2015」から電源電圧を読み取れないため、この部品がある回路を計算していません。「電気特性」の「電圧」を入力してください"
             );
             assert!(matches!(r.solve, SolveStatus::Failed { cause: FailCause::Deck, .. }), "{:?}", r.solve);
             assert_eq!(with_code(&r, "elec.solve_failed").len(), 1);
@@ -5844,7 +5885,7 @@ mod tests {
             assert!(with_code(&r, "elec.wire_ampacity").is_empty(), "{:?}", r.diagnostics);
             assert_eq!(
                 with_code(&r, "elec.no_current_attr")[0].message,
-                "K1: 電流が未入力のため、電流計算から除外しました。属性 current_a か、値の電圧と電力 (例: DC24V 0.9W) に入力してください"
+                "K1: 電流が未入力のため、電流計算から除外しました。「電気特性」の「コイル電流」か、値の電圧と電力 (例: DC24V 0.9W) に入力してください"
             );
         }
     }
@@ -5857,7 +5898,7 @@ mod tests {
             let found = with_code(&r, "elec.no_current_attr");
             assert_eq!(
                 found[0].message,
-                "L1: 電流が未入力のため、電流計算から除外しました。属性 current_a か、値 (例: 24V 5W、0.5A) に入力してください"
+                "L1: 電流が未入力のため、電流計算から除外しました。「電気特性」の「定格電流」か、値 (例: 24V 5W、0.5A) に入力してください"
             );
         }
     }
@@ -6170,7 +6211,7 @@ mod tests {
             assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
             assert_eq!(
                 (found[0].severity, found[0].message.as_str()),
-                (Severity::Info, "F1: 定格電流が未入力のため、ヒューズの定格は判定していません。属性 rating_a に定格電流を入力してください")
+                (Severity::Info, "F1: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください")
             );
         }
     }

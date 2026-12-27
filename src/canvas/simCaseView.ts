@@ -1,7 +1,7 @@
 // 計算ケースを画面に出すための純ロジック (spec 2026-11-17-sim-cases-design §3)。
 // 選んだ部品で編集できる値の並びと、図面に描く故障の印の位置。
 
-import type { Point, Sheet, SimCase, SymbolDef, SymbolInstance } from "../ipc";
+import type { Point, RatingValue, Sheet, SimCase, SymbolDef, SymbolInstance } from "../ipc";
 import { transformLocal } from "./dynamicSymbol";
 
 const ROLE_ATTRIBUTES: Record<string, string[]> = {
@@ -24,6 +24,34 @@ export function effectiveRole(def: SymbolDef): string | undefined {
 export function roleAttributes(def: SymbolDef | undefined): string[] {
   const role = def ? effectiveRole(def) : undefined;
   return [...(role ? ROLE_ATTRIBUTES[role] ?? [] : []), "pin_rating_a"];
+}
+
+/** 属性と同じ値を表す、電気特性の項目 (Rust側 electrical::check_attr)。書いていない属性は同じ名前の項目。 */
+const ATTRIBUTE_FIELDS: Record<string, string[]> = {
+  voltage: ["nominal_v"],
+  current_a: ["coil_a", "rated_a"],
+  rating_a: ["rated_a"],
+};
+
+/** 図面の値。計算と同じ順に、属性、機器の入力値、部品DBの値から読む。どれもなければ null。 */
+export function drawingValue(
+  attrs: Record<string, string>,
+  inputs: Record<string, RatingValue> | undefined,
+  attr: string,
+): string | null {
+  if (attrs[attr]?.trim()) return attrs[attr];
+  let part: Record<string, RatingValue> = {};
+  try {
+    part = JSON.parse(attrs.part_ratings ?? "{}") ?? {};
+  } catch {
+    // 読み取れない定格は、ないものとして扱う (計算も同じ)
+  }
+  for (const source of [inputs ?? {}, part]) {
+    for (const field of ATTRIBUTE_FIELDS[attr] ?? [attr]) {
+      if (source[field] !== undefined) return String(source[field]);
+    }
+  }
+  return null;
 }
 
 /** 電線の長さの半分の所。 */

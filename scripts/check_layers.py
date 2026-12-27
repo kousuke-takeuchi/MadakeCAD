@@ -32,6 +32,7 @@ MODEL_LAYER = {
     "caption",
     "device",
     "diagnostic",
+    "electrical_data",
     "geometry",
     "harness",
     "model",

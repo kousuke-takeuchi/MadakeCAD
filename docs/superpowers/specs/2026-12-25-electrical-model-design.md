@@ -257,6 +257,25 @@ Running an analysis is not a command; it changes nothing in the document.
    migration with the review list, the "Electrical"
    section of the properties panel (designed first, per the project's design workflow; this is sub-project 3 of the simulation
    work named in `2026-11-17-sim-cases-design.md:4-5`).
+
+   As built (2026-12-27):
+   - `Device.electrical` is one flat map from a typed field to a value, not one enum variant per role, because a
+     device has symbols of several roles and the value source is per field. It holds entered values only.
+   - Parts database values travel on the symbol as the `part_ratings` attribute. Parts schema 9 adds `ratings`;
+     when empty it is derived from `rated_voltage` and `rated_current_a` on read.
+   - Priority: simulation override, symbol attribute, entered value, part value, value field, default. Older
+     writers (Link API, MCP, CLI `--set`, study cases, templates, macros) keep working unchanged.
+   - The value field is not copied into typed data, so later edits of it still take effect.
+   - Pick-up default 85 % is the program's choice and is not checked against a standard. Drop-out is left to
+     stage 3.
+   - A part number change never removes an entered value. Older files do not record whether a rated current came
+     from the parts database, so migration keeps it as entered and names the parts in the conversion notes. When
+     the part number changes, the app logs the kept entries that differ from the new part.
+   - A symbol that gets another tag takes the entered values of its own role to the new device. It never
+     overwrites a value of a device that already exists.
+   - `ratings` of a registered part are validated with the same reader as the panel.
+   - `SetElectricalSettings` has no screen yet. The only ampacity table is today's.
+   - File format 38. AC sources are not calculated.
 3. **Project-wide DC and contact states.** Deck from connections, accumulated drop, switch states and coil
    coupling, solver outside the lock.
 4. **Other sources.** Roles on the bundled power symbols, three-phase supply symbol, potentials on nets,
